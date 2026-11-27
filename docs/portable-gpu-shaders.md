@@ -1,0 +1,123 @@
+# Kyogre Portable GPU Shaders (`shader ... end`)
+
+This specification defines a backend-agnostic GPU shader language extension for Kyogre — elevating the freestanding runtime IR proven in Phase 2 (`std/gpu/shader_ir.asm` + `std/gpu/adreno/ir3.asm`) into a first-class, zero-overhead assembly construct that targets multiple GPU ISAs from one source definition.
+
+> **Core Invariant:** *Abstract notation, never machine behavior.* A `shader` block declares explicit virtual registers, explicit buffer bindings, explicit scalar uniforms, and deterministic operations. It emits **0 bytes** on declaration or `import`, and lowers 1:1 to inspectable GPU machine code (`--expand`, `--list`, `--map`) only where explicitly emitted via `emit`.
+
+---
+
+## 1. Two-Tier Strategy (Runtime IR Today -> Assembler Extension Next)
+
+1. **Tier 1 — Freestanding Portable IR (Implemented & Silicon-Proven in Phase 2):**
+   - `std/gpu/shader_ir.asm`: Fixed 8-byte `ShaderIrOp { op: u8, dst: u8, src0: u8, src1: u8, imm32: u32 }` stream over virtual 32-bit registers `v0..v15`, abstract storage buffers `buf0..buf3`, scalar uniforms `u0..u7`, and portable system IDs (`LOCAL_ID`, `WG_ID`, `GLOBAL_ID`).
+   - `std/gpu/adreno/ir3.asm`: Freestanding lowering backend emitting native 64-bit Adreno A7xx `ir3` machine code + `ShaderArtifact` metadata (65,536-thread live silicon proof on Qualcomm Adreno X1-85 in `examples/gpu/adreno_compute_ppm.asm`).
+2. **Tier 2 — First-Class Language Extension (This Spec):**
+   - Adds declarative `shader compute <name>, local=(x, y, z) ... end` blocks and `emit [mod.]<name> as <target>` to both `src/` (C17) and `selfhost/` (AArch64), reusing the exact 8-byte `ShaderIrOp` intermediate form and lowering rules proven in Tier 1.
+
+---
+
+## 2. Syntax & Semantics
+
+### Declaration (`0 bytes emitted`)
+
+```asm
+shader compute xor_rgba, local=(8, 8, 1)
+    buffer  fb    @ 0          // abstract storage buffer id 0 (0..3)
+    uniform width @ 0          // scalar u32 uniform slot 0 (0..7)
+
+    let gx @ v0, gy @ v1, w @ v2, idx @ v3, off @ v4
+    let b  @ v5, g8 @ v6, b16 @ v7, px @ v8
+
+    gx  = global_id.x
+    gy  = global_id.y
+    w   = width
+    idx = gy * w
+    idx = idx + gx
+    off = idx << 2
+
+    b   = gx ~ gy              // bitwise XOR uses `~` (matching `do ... end` scoped extensions)
+    g8  = gy << 8
+    b16 = b << 16
+    px  = gx | g8
+    px  = px | b16
+    px  = px | 0xff000000
+
+    store32 fb[off], px
+    end_shader
+end
+```
+
+### Key Lexical & Grammar Rules (Aligned with `docs/scoped-assembly-extensions.md`)
+
+- **Block opener**: `shader <stage> <name>, local=(lx, ly, lz)` (Stage 1 supports `compute`; later stages add `vertex`, `fragment`). `shader` is registered in `is_end_closed_opener()` in both `src/asm_core.c` and `selfhost/core.asm` so conditional skipping (`if_arch ... end`) handles nested `end` tokens accurately.
+- **Zero-byte declaration & module export**: Like `region`, declaring a `shader` advances `$` by **0 bytes** and may live inside any `import`ed module (`import "shaders/xor.asm" as sh`).
+- **Explicit virtual registers (`v0..v15`)**: No implicit register allocation or hidden spilling. `let alias @ vN` binds a lexical name to `vN` with zero cost.
+- **Explicit operators**: One machine operation per statement (exact 1:1 correspondence to `ShaderIrOp`):
+  - Assignments: `d = imm32`, `d = uniform_name`, `d = local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}`
+  - 32-bit unsigned ALU: `d = a + b`, `d = a - b`, `d = a * b` (exact modular `u32`), `d = a & b`, `d = a | b`, `d = a ~ b` (XOR)
+  - Immediate ALU / shifts: `d = a << k`, `d = a >> k` (logical unsigned), `d = a + imm32`, `d = a & imm32`, `d = a | imm32`
+  - Memory: `store32 buf[byte_off], val`, `d = load32 buf[byte_off]`
+  - Termination: `end_shader` (if omitted, assembler either rejects in strict mode or appends `SH_OP_END` explicitly visible under `--expand`)
+- **Stage 2 extensions (Phase 3 / 3D & Float Compute)**:
+  - `f32` scalar ALU (`fadd`, `fsub`, `fmul`, `fma`, `frcp`, `fsqrt`, `u32_to_f32`, `f32_to_u32`)
+  - Structured control flow (`if a < b ... end`, `while ... end`) lowered to structured branches (`br` on `ir3`, `s_cbranch_execz` on RDNA3, `if`/`endif` on Intel Xe, `OpSelectionMerge`/`OpLoopMerge` on SPIR-V)
+  - `shader vertex` and `shader fragment` with explicit `input`/`output` attribute bindings (`@ loc(N)`).
+
+---
+
+## 3. Target-Explicit Emission (`emit ... as <target>`)
+
+Emitting a shader selects its exact target binary format at the emission site:
+
+```asm
+align 128
+sh_xor_adreno:
+    emit xor_rgba as adreno_a7xx      // native 64-bit Qualcomm Adreno A7xx ir3 machine code
+
+// Same portable shader, other targets:
+// sh_xor_ir:    emit xor_rgba as shader_ir    // raw 8-byte ShaderIrOp[] table (for runtime lowering)
+// sh_xor_rdna3: emit xor_rgba as amd_rdna3    // native AMD RDNA 3 (gfx1100) machine code
+// sh_xor_xe:    emit xor_rgba as intel_xe     // native Intel Gen12 / Xe2 EU machine code
+// sh_xor_spv:   emit xor_rgba as spirv10      // SPIR-V 1.0 binary module
+```
+
+### Emitted Metadata Constants
+
+When preceded by a label `<lbl>:` (or via an explicit `meta=<prefix>` parameter), `emit <shader> as <target>` defines compile-time assembly constants matching `ShaderArtifact`:
+
+| Symbol | Meaning | Example (`adreno_a7xx`) |
+| :--- | :--- | :--- |
+| `<lbl>.SIZE` | Aligned code byte length | `512` (multiple of `128`) |
+| `<lbl>.INSTRLEN` | Target instruction-cache units | `4` (`SIZE / 128`) |
+| `<lbl>.FULLREGS` | Per-fiber 32-bit register footprint | `6` (`r0..r5`, excluding `r48` shared) |
+| `<lbl>.CONSTVEC4S` | Constant file size in vec4s | `4` |
+| `<lbl>.LOCAL_X/Y/Z` | Declared workgroup dimensions | `8, 8, 1` |
+
+This eliminates manual synchronization between shader code and host dispatch descriptors (`CsDispatchDesc` / PM4 / AMDGPU CS / Intel `COMPUTE_WALKER`).
+
+---
+
+## 4. Target Backend Lowering Matrix
+
+| Portable Concept | `adreno_a7xx` (`ir3`, **Proven**) | `amd_rdna3` (`gfx1100`) | `intel_xe` (`Gen12/Xe2 EU`) | `spirv10` (Vulkan) |
+| :--- | :--- | :--- | :--- | :--- |
+| `v0..v15` | `r1.x..r4.w` (`r5` scratch) | `v4..v19` (`v20..v23` scratch) | `r4..r19` GRFs | SSA IDs / `OpVariable` |
+| `local_id.xyz` | `r0.x..z` (`LOCALIDREGID=0`) | `v0` (packed 10-bit XYZ in RDNA3) | `r1..r2` per-thread payload | `LocalInvocationId` |
+| `wg_id.xyz` | `r48.x..z` (`WGIDCONSTID=0xc0`) | `s0..s2` (SGPR workgroup IDs) | `r0.1/6/7` thread group ID | `WorkgroupId` |
+| `buf0..buf3` | 64-bit VA in `c[id*2..id*2+1]` + carry `cmps.u.lt` + `stg.u32`/`ldg.u32` | 64-bit VA in `s[base]` + `global_store_b32` / `buffer_store_b32` | Stateless `send` dataport write/read (A64) | Descriptor `StorageBuffer` binding `id` |
+| `uniform 0..7` | `c[num_bufs*2 + slot]` via `CP_LOAD_STATE6_FRAG` | `s[user_data + slot]` | Inline/curbe GRF push constants | `PushConstant` block member |
+| `a * b` (`u32`) | 2× `mull.u` + `shr.b`/`shl.b` + `add.u` | `v_mul_lo_u32` | `mul` (16×32 decomposition) | `OpIMul` |
+| Hazards / Sync | `(rpt3)nop` / `(rpt5)nop` / `(sy)(ss)nop` | `s_waitcnt vmcnt(0)` | SWSB (`@1`, `$0.dst`) scoreboard tokens | Implicit SSA |
+
+---
+
+## 5. `kyogre advise` & Self-Host Implementation Plan
+
+1. **Static Validation (`kyogre advise`)**:
+   - Reject uninitialized virtual register reads (`vN` read before write), out-of-range buffer/uniform/register indices, missing `end_shader`, and `local_x * local_y * local_z > target_max_workgroup_size`.
+   - Report target shader footprint (`code_bytes`, `full_regs`, `const_vec4s`) in `--map`.
+2. **Keeping `selfhost/` Compact and Parity-Verified**:
+   - The frontend parser in `src/asm_core.c` and `selfhost/core.asm` lowers `shader ... end` strictly into the fixed 8-byte `ShaderIrOp[]` buffer (~150 LOC of parser logic).
+   - `emit <name> as shader_ir` dumps the raw portable `ShaderIrOp[]` table directly (useful for multi-GPU runtime dispatch binaries that select the GPU backend at runtime!).
+   - `emit <name> as adreno_a7xx` invokes the exact same compact lowering routine already written and contract-verified in `std/gpu/adreno/ir3.asm` (~2.7 KiB of AArch64 code!), keeping `kyogre-selfhost` well under 210 KiB with 3-stage bootstrap fixed-point parity (`s1 == s2 == s3`).
+   - Subsequent backends (`amd_rdna3`, `intel_xe`, `spirv10`) plug into the identical `ShaderIr -> target_bytes` table without touching the frontend grammar.
