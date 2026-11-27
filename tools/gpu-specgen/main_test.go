@@ -1,0 +1,135 @@
+package main
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestVariantMatches(t *testing.T) {
+	cases := []struct {
+		variants string
+		target   string
+		want     bool
+	}{
+		{"", "A7XX", true},
+		{"A7XX", "A7XX", true},
+		{"A7XX-", "A7XX", true},
+		{"A5XX-", "A7XX", true},
+		{"A8XX-", "A7XX", false},
+		{"A2XX-A6XX", "A7XX", false},
+		{"A5XX-A7XX", "A7XX", true},
+		{"A3XX,A7XX", "A7XX", true},
+		{"A2XX,A4XX", "A7XX", false},
+	}
+	for _, tc := range cases {
+		got := variantMatches(tc.variants, "chip", tc.target)
+		if got != tc.want {
+			t.Errorf("variantMatches(%q, %q) = %v, want %v", tc.variants, tc.target, got, tc.want)
+		}
+	}
+}
+
+func TestFreedrenoParseVariantFiltering(t *testing.T) {
+	xmlData := `<?xml version="1.0"?>
+<database>
+  <enum name="adreno_pm4_type3_packets" varset="chip">
+    <value name="CP_NOP" value="0x10"/>
+    <value name="CP_MEM_WRITE" value="0x3d"/>
+    <value name="CP_EVENT_WRITE" value="0x46" variants="A2XX-A6XX"/>
+    <value name="CP_EVENT_WRITE7" value="0x46" variants="A7XX-"/>
+    <value name="CP_BARRIER" value="0x59" variants="A8XX-"/>
+  </enum>
+  <domain name="CP_EVENT_WRITE7" width="32" varset="chip">
+    <enum name="event_write_src">
+      <value value="0" name="EV_WRITE_USER_32B"/>
+      <value value="1" name="EV_WRITE_USER_64B"/>
+    </enum>
+    <reg32 offset="0" name="0">
+      <bitfield name="EVENT" low="0" high="7"/>
+      <bitfield name="WRITE_SRC" low="20" high="22"/>
+      <bitfield name="WRITE_ENABLED" pos="27"/>
+    </reg32>
+  </domain>
+</database>`
+
+	spec, err := parseFreedreno(strings.NewReader(xmlData), "A7XX", "", nil)
+	if err != nil {
+		t.Fatalf("parseFreedreno failed: %v", err)
+	}
+	asm := string(formatKyogreAsm(spec, "test"))
+	wantPresent := []string{
+		"CP_NOP = 0x10",
+		"CP_MEM_WRITE = 0x3d",
+		"CP_EVENT_WRITE7 = 0x46",
+		"EV_WRITE_USER_32B = 0x0",
+		"EV_WRITE_USER_64B = 0x1",
+		"CP_EVENT_WRITE7_0_WRITE_SRC_SHIFT = 20",
+		"CP_EVENT_WRITE7_0_WRITE_SRC_MASK = 0x700000",
+		"CP_EVENT_WRITE7_0_WRITE_ENABLED_SHIFT = 27",
+		"CP_EVENT_WRITE7_0_WRITE_ENABLED_MASK = 0x8000000",
+	}
+	for _, w := range wantPresent {
+		if !strings.Contains(asm, w) {
+			t.Errorf("missing expected line %q in:\n%s", w, asm)
+		}
+	}
+	for _, banned := range []string{"CP_EVENT_WRITE =", "CP_BARRIER ="} {
+		if strings.Contains(asm, banned) {
+			t.Errorf("unexpected non-A7XX symbol %q in:\n%s", banned, asm)
+		}
+	}
+}
+
+func TestGenXMLParse(t *testing.T) {
+	xmlData := `<genxml name="XE2" gen="20">
+  <instruction name="MI_STORE_DATA_IMM" length="4">
+    <field name="Command Type" start="29" end="31" default="0"/>
+    <field name="MI Command Opcode" start="23" end="28" default="32"/>
+    <field name="DWord Length" start="0" end="9" default="2"/>
+  </instruction>
+</genxml>`
+	spec, err := parseGenXML(strings.NewReader(xmlData), "XE", nil)
+	if err != nil {
+		t.Fatalf("parseGenXML failed: %v", err)
+	}
+	asm := string(formatKyogreAsm(spec, "test-genxml"))
+	for _, w := range []string{
+		"XE_MI_STORE_DATA_IMM_LENGTH = 4",
+		"XE_MI_STORE_DATA_IMM_MI_COMMAND_OPCODE_SHIFT = 23",
+		"XE_MI_STORE_DATA_IMM_MI_COMMAND_OPCODE_MASK = 0x1f800000",
+		"XE_MI_STORE_DATA_IMM_MI_COMMAND_OPCODE_DEFAULT = 0x20",
+	} {
+		if !strings.Contains(asm, w) {
+			t.Errorf("missing expected line %q in:\n%s", w, asm)
+		}
+	}
+}
+
+func TestAMDJSONParse(t *testing.T) {
+	jsonData := `{
+  "enums": {
+    "PM4_OP": { "entries": [ { "name": "PKT3_WRITE_DATA", "value": 55 } ] }
+  },
+  "register_types": {
+    "R_COMPUTE_PGM": { "fields": [ { "name": "VGPRS", "bits": [0, 5] } ] }
+  },
+  "register_mappings": [
+    { "name": "COMPUTE_PGM_RSRC1", "map": { "at": 47120 }, "type_ref": "R_COMPUTE_PGM" }
+  ]
+}`
+	spec, err := parseAMDJSON(strings.NewReader(jsonData), "AMD", nil)
+	if err != nil {
+		t.Fatalf("parseAMDJSON failed: %v", err)
+	}
+	asm := string(formatKyogreAsm(spec, "test-amd"))
+	for _, w := range []string{
+		"AMD_PKT3_WRITE_DATA = 0x37",
+		"AMD_COMPUTE_PGM_RSRC1 = 0xb810",
+		"AMD_COMPUTE_PGM_RSRC1_VGPRS_SHIFT = 0",
+		"AMD_COMPUTE_PGM_RSRC1_VGPRS_MASK = 0x3f",
+	} {
+		if !strings.Contains(asm, w) {
+			t.Errorf("missing expected line %q in:\n%s", w, asm)
+		}
+	}
+}
