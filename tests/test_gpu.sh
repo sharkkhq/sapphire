@@ -370,5 +370,32 @@ EOF
     else
         echo "    SKIP live /dev/dxg run (device not present)"
     fi
+
+    echo "==> 8. Phase 1 raw Adreno X1-85 PM4 silicon proof (CP_MEM_WRITE + CP_EVENT_WRITE7)"
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
+    cmp "$TMP/p1_adv_sh.txt" "$TMP/p1_adv_c.txt"
+    if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
+        echo "FAIL: unproven/violated contract in adreno_phase1.asm"
+        cat "$TMP/p1_adv_sh.txt"
+        exit 1
+    fi
+    p1_find=$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_phase1.asm)
+    if [ -n "$p1_find" ]; then
+        echo "FAIL: unexpected advisor findings in adreno_phase1.asm:"
+        echo "$p1_find"
+        exit 1
+    fi
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_phase1.asm -o "$TMP/adreno_phase1_sh"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_phase1.asm -o "$TMP/adreno_phase1_c"
+    cmp "$TMP/adreno_phase1_sh" "$TMP/adreno_phase1_c"
+    echo "    OK: adreno_phase1 ($(wc -c < "$TMP/adreno_phase1_sh") B, $(grep -c '^\[PROVEN' "$TMP/p1_adv_sh.txt") contracts PROVEN, selfhost == C17)"
+    if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_phase1_sh"
+        "$TMP/adreno_phase1_sh" | tee "$TMP/adreno_phase1.out"
+        grep -q '^ADRENO_PHASE1_SILICON_PROVEN$' "$TMP/adreno_phase1.out"
+    else
+        echo "    SKIP live Adreno /dev/dxg execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0 GPU ABI, specgen, contract, and Adreno PM4 oracle checks passed!"
+echo "PASS: All Phase 0 & Phase 1 GPU ABI, specgen, contract, PM4 oracle, and hardware checks passed!"
