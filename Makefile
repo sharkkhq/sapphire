@@ -17,7 +17,7 @@ LIB_SRCS := \
 
 LIB_OBJS := $(LIB_SRCS:.c=.o)
 
-.PHONY: all clean test test-asan selfhost test-selfhost test-std test-obj test-simd bench-simd
+.PHONY: all clean test test-asan selfhost test-selfhost test-std test-obj test-simd bench-simd test-gfx
 
 all: kyogre
 
@@ -60,6 +60,9 @@ test-simd: kyogre
 
 bench-simd: kyogre
 	bash tests/test_std_simd.sh --bench
+
+test-gfx: kyogre kyogre-selfhost
+	bash tests/test_gfx.sh
 
 test-asan:
 	$(CC) -std=c17 -Wall -Wextra -Werror -Wpedantic -O1 -g -fsanitize=address,undefined \

@@ -6,6 +6,7 @@
 /kyogre_s2
 /kyogre_s3
 *.o
+*.exe
 tests/test_runner
 
 # Editor / OS / WSL artifacts
