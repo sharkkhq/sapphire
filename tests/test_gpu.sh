@@ -459,20 +459,21 @@ int main(void) {
     assert(k_shir_store_u32(&ir, 1, 0, 0) == 0); /* num_bufs=1 -> buf 1 rejected */
     assert(ir.count == 0);
 
-    /* Emit portable compute ops: GLOBAL_ID_X, MUL_U32, OR_U32_IMM(0xff000000), ADD_U32_IMM(-5), STORE_U32, END */
+    /* Emit portable compute ops: GLOBAL_ID_X, LOAD_U32, MUL_U32, OR_U32_IMM(0xff000000), ADD_U32_IMM(-5), STORE_U32, END */
     assert(k_shir_mov_sys(&ir, 0, 6) == 1);                 /* v0 = GLOBAL_ID_X */
     assert(k_shir_mov_uniform(&ir, 1, 0) == 1);             /* v1 = uniform[0] (c2) */
-    assert(k_shir_binop(&ir, 6, 2, 0, 1) == 1);             /* v2 = MUL_U32(v0, v1) */
+    assert(k_shir_immop(&ir, 10, 5, 0, 2) == 1);            /* v5 = v0 << 2 */
+    assert(k_shir_load_u32(&ir, 6, 0, 5) == 1);             /* v6 = buf0[v5] (ldg.u32 + (sy)nop) */
+    assert(k_shir_binop(&ir, 6, 2, 6, 1) == 1);             /* v2 = MUL_U32(v6, v1) (3x mull.u) */
     assert(k_shir_immop(&ir, 14, 3, 2, 0xff000000u) == 1);  /* v3 = v2 | 0xff000000 (must materialize!) */
     assert(k_shir_immop(&ir, 12, 4, 3, (uint32_t)-5) == 1); /* v4 = v3 + (-5) (signed imm11!) */
-    assert(k_shir_immop(&ir, 10, 5, 0, 2) == 1);            /* v5 = v0 << 2 */
-    assert(k_shir_store_u32(&ir, 0, 5, 4) == 1);            /* buf0[v5] = v4 */
+    assert(k_shir_store_u32(&ir, 0, 5, 4) == 1);            /* buf0[v5] = v4 (stg.u32 + (ss)nop) */
     assert(k_shir_end(&ir) == 1);
 
-    uint64_t code[128];
+    uint64_t code[192];
     ShaderArtifact art;
     memset(&art, 0, sizeof(art));
-    assert(k_ir3_lower(&ir, code, 128, &art) == 1);
+    assert(k_ir3_lower(&ir, code, 192, &art) == 1);
     assert(art.code_bytes > 0 && (art.code_bytes % 128) == 0);
     assert(art.instr_units == art.code_bytes / 128);
     assert(art.full_regs == 6);
@@ -480,7 +481,8 @@ int main(void) {
     assert(art.buf_cbase == 0 && art.user_cbase == 2);
 
     /* Decode emitted ir3 words and verify key instruction invariants */
-    int saw_mov_alpha = 0, saw_mull = 0, saw_cmps_lt = 0, saw_stg = 0, saw_end = 0, saw_neg5 = 0;
+    int saw_mov_alpha = 0, saw_mull = 0, saw_cmps_lt = 0, saw_stg = 0, saw_ldg = 0, saw_end = 0, saw_neg5 = 0;
+    int saw_ss_after_stg = 0, saw_sy_after_ldg = 0;
     uint64_t n = art.code_bytes / 8;
     for (uint64_t i = 0; i < n; i++) {
         uint64_t ins = code[i];
@@ -490,14 +492,27 @@ int main(void) {
         if (cat == 2 && ((ins >> 53) & 0x3f) == 50) saw_mull++;
         if (cat == 2 && ((ins >> 53) & 0x3f) == 20 && ((ins >> 48) & 7) == 0) saw_cmps_lt++;
         if (cat == 2 && ((ins >> 53) & 0x3f) == 16 && (((ins >> 16) & 0x3fff) == (0x2000u | ((uint32_t)-5 & 0x7ffu)))) saw_neg5++;
-        if (cat == 6 && ((ins >> 54) & 0x1f) == 3) saw_stg++;
+        if (cat == 6 && ((ins >> 54) & 0x1f) == 3) {
+            saw_stg++;
+            if (i + 1 < n && code[i + 1] == (1ULL << 44)) saw_ss_after_stg++; /* (ss)nop WAR sync */
+        }
+        if (cat == 6 && ((ins >> 54) & 0x1f) == 0 && ((ins >> 22) & 1) == 0) {
+            saw_ldg++;
+            if (i + 1 < n && code[i + 1] == (1ULL << 60)) saw_sy_after_ldg++; /* (sy)nop RAW sync */
+        }
     }
-    assert(saw_mov_alpha == 1); /* large imm32 materialized via cat1 mov */
-    assert(saw_mull == 2);      /* full 32x32 multiply uses 2x mull.u */
-    assert(saw_cmps_lt == 1);   /* 64-bit carry propagation via cmps.u.lt */
-    assert(saw_neg5 == 1);      /* signed imm11 (-5) encoded inline */
-    assert(saw_stg == 1);       /* stg.u32 emitted */
-    assert(saw_end == 1);       /* single END followed by >= 4 trailing NOPs */
+    assert(saw_mov_alpha == 1);     /* large imm32 materialized via cat1 mov */
+    assert(saw_mull == 3);          /* full 32x32 multiply uses 3x 16x16->32 mull.u */
+    assert(saw_cmps_lt == 2);       /* 64-bit carry propagation for both LOAD and STORE */
+    assert(saw_neg5 == 1);          /* signed imm11 (-5) encoded inline */
+    assert(saw_stg == 1 && saw_ss_after_stg == 1);
+    assert(saw_ldg == 1 && saw_sy_after_ldg == 1);
+    assert(saw_end == 1);           /* single END followed by >= 4 trailing NOPs */
+
+    /* Raw-IR bounds rejection check: invalid vreg=20 must fail lowering cleanly */
+    ops[0].dst = 20;
+    assert(k_ir3_lower(&ir, code, 192, &art) == 0);
+    ops[0].dst = 0;
 
     /* Overflow check: tiny output buffer returns 0 */
     assert(k_ir3_lower(&ir, code, 4, &art) == 0);

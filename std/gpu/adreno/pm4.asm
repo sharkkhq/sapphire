@@ -675,8 +675,12 @@ pm4_emit_event_write7_bare:
 pm4_emit_load_state6_consts:
     frame save x30 align 16
         mov x9, x0
+        cbz x2, .fail
         cbz w3, .fail
         cmp w3, 128
+        b.hi .fail
+        add w4, w1, w3
+        cmp w4, 256                 // A7xx/X1-85 compute const file cap (256 vec4s)
         b.hi .fail
         mov w10, w1                 // dst_vec4
         mov x11, x2                 // src_ptr

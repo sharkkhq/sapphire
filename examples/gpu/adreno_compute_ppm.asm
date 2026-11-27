@@ -298,26 +298,24 @@ _start:
     add x10, sp, 8                  // argv
     addr x11, g_out_path
     str xzr, [x11]
-    mov x12, 1
-.arg_lp:
-    add x13, x12, 1
-    cmp x13, x9
-    b.hs .arg_done
-    ldr x0, [x10, x12, lsl 3]
+    cmp x9, 1
+    b.le .arg_done
+    cmp x9, 3
+    b.ne .bad_args
+    ldr x0, [x10, 8]                // argv[1]
     adr x1, s_flag_out
-    stp x9, x10, [sp, -32]!
-    stp x11, x12, [sp, 16]
+    stp x10, x11, [sp, -16]!
     bl str.eq
-    ldp x11, x12, [sp, 16]
-    ldp x9, x10, [sp], 32
-    cbz x0, .arg_next
-    add x13, x12, 1
-    ldr x14, [x10, x13, lsl 3]
+    ldp x10, x11, [sp], 16
+    cbz x0, .bad_args
+    ldr x14, [x10, 16]              // argv[2]
     str x14, [x11]
     b .arg_done
-.arg_next:
-    add x12, x12, 1
-    b .arg_lp
+.bad_args:
+    adr x0, s_err_args
+    mov x1, 0
+    mov x2, 2
+    b fail_code
 .arg_done:
 
     adr x0, s_banner
@@ -815,6 +813,7 @@ _start:
     mov w3, IMG_H
     mov w4, IMG_W * 4               // row_pitch
     mov w5, 0                       // is_bgra = 0 (RGBA8!)
+    mov w6, 0                       // lit_thresh = 0 (unused; satisfies ppm.pack_rgba8 contract)
     bl ppm.pack_rgba8
 
     mov x0, sys.AT_FDCWD
@@ -858,7 +857,9 @@ _start:
     mov x0, x21
     bl linux.close
 .ppm_err:
-    mov x28, 30
+    addr x9, g_ppm_fail
+    mov w1, 1
+    str w1, [x9]
 
 .skip_ppm:
     // 12. Clean teardown of all WDDM handles
@@ -901,16 +902,25 @@ _start:
     mov x0, x19
     bl linux.close
 
-    // Strict verification exit code
+    // Strict verification exit code (separate GPU verification vs PPM I/O failure)
     cbnz x28, .verify_fail
     addr x9, g_dstate
     ldr w0, [x9, dxg.D3dkmtGetDeviceState.state_data]
     cmp w0, dxg.D3DKMT_DEVICEEXECUTION_ACTIVE
     b.ne .verify_fail
+    addr x9, g_ppm_fail
+    ldr w0, [x9]
+    cbnz w0, .ppm_io_fail
 
     adr x0, s_ok
     bl print_cstr
     mov x0, 0
+    b linux.exit
+
+.ppm_io_fail:
+    adr x0, s_fail_ppm
+    bl print_cstr
+    mov x0, 30
     b linux.exit
 
 .verify_fail:
@@ -951,6 +961,8 @@ s_verify_p0:  cstr " sample(45,123)="
 s_ppm_ok:     cstr "ppm_written="
 s_ok:         cstr "ADRENO_PHASE2_COMPUTE_PROVEN\n"
 s_fail:       cstr "ERR compute verification failed\n"
+s_fail_ppm:   cstr "ERR ppm file write failed\n"
+s_err_args:   cstr "Usage: adreno_compute_ppm [--out <path.ppm>] err="
 s_err_open:   cstr "ERR open /dev/dxg: "
 s_err_enum:   cstr "ERR enum_adapters3: "
 s_err_nogpu:  cstr "ERR no render GPU: "
@@ -980,6 +992,7 @@ file_end:
 // ============================================================================
 region bss, address=file_end
     g_out_path:  reserve u64, align=8
+    g_ppm_fail:  reserve u32, align=4
     g_adapters:  reserve u8[16 * dxg.D3dkmtAdapterInfo.SIZE], align=8
     g_pq:        reserve u8[dxg.D3dkmtCreatePagingQueue.SIZE], align=8
     g_sync:      reserve u8[dxg.D3dkmtCreateSynchronizationObject2.SIZE], align=8

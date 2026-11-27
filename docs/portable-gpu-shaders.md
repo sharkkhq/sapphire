@@ -51,16 +51,16 @@ end
 
 - **Block opener**: `shader <stage> <name>, local=(lx, ly, lz)` (Stage 1 supports `compute`; later stages add `vertex`, `fragment`). `shader` is registered in `is_end_closed_opener()` in both `src/asm_core.c` and `selfhost/core.asm` so conditional skipping (`if_arch ... end`) handles nested `end` tokens accurately.
 - **Zero-byte declaration & module export**: Like `region`, declaring a `shader` advances `$` by **0 bytes** and may live inside any `import`ed module (`import "shaders/xor.asm" as sh`).
-- **Explicit virtual registers (`v0..v15`)**: No implicit register allocation or hidden spilling. `let alias @ vN` binds a lexical name to `vN` with zero cost.
+- **Explicit virtual registers (`v0..v15`) & host-independent naming**: No implicit register allocation or hidden spilling. `let alias @ vN`, `buffer`, and `uniform` names are validated against a fixed, host-CPU-independent shader keyword/register set (`v0..v15`, `local_id`, `wg_id`, `global_id`, `buffer`, `uniform`, `load32`, `store32`, `end_shader`) — never against host AArch64/x86-64 register names — so portable shaders assemble identically under `--arch aarch64` and `--arch x86`.
 - **Explicit operators**: One machine operation per statement (exact 1:1 correspondence to `ShaderIrOp`):
-  - Assignments: `d = imm32`, `d = uniform_name`, `d = local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}`
-  - 32-bit unsigned ALU: `d = a + b`, `d = a - b`, `d = a * b` (exact modular `u32`), `d = a & b`, `d = a | b`, `d = a ~ b` (XOR)
-  - Immediate ALU / shifts: `d = a << k`, `d = a >> k` (logical unsigned), `d = a + imm32`, `d = a & imm32`, `d = a | imm32`
+  - Assignments: `d = s` (vreg copy), `d = <const_expr>` (32-bit immediate), `d = uniform_name`, `d = local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}`
+  - 32-bit unsigned ALU: `d = a + b`, `d = a - b`, `d = a * b` (exact modular `u32`), `d = a & b`, `d = a | b`, `d = a ~ b` (binary XOR; when the first RHS token is a vreg/alias followed by `~`, it parses as binary XOR, whereas leading `~<const_expr>` parses as constant unary NOT)
+  - Immediate ALU / shifts: `d = a << k`, `d = a >> k` (logical unsigned), `d = a + <const_expr>`, `d = a & <const_expr>`, `d = a | <const_expr>`
   - Memory: `store32 buf[byte_off], val`, `d = load32 buf[byte_off]`
   - Termination: `end_shader` (if omitted, assembler either rejects in strict mode or appends `SH_OP_END` explicitly visible under `--expand`)
 - **Stage 2 extensions (Phase 3 / 3D & Float Compute)**:
   - `f32` scalar ALU (`fadd`, `fsub`, `fmul`, `fma`, `frcp`, `fsqrt`, `u32_to_f32`, `f32_to_u32`)
-  - Structured control flow (`if a < b ... end`, `while ... end`) lowered to structured branches (`br` on `ir3`, `s_cbranch_execz` on RDNA3, `if`/`endif` on Intel Xe, `OpSelectionMerge`/`OpLoopMerge` on SPIR-V)
+  - Structured control flow (`if <guard> then ... end`, `while <guard> do ... end`, matching `docs/scoped-assembly-extensions.md`) lowered to structured branches (`br` on `ir3`, `s_cbranch_execz` on RDNA3, `if`/`endif` on Intel Xe, `OpSelectionMerge`/`OpLoopMerge` on SPIR-V)
   - `shader vertex` and `shader fragment` with explicit `input`/`output` attribute bindings (`@ loc(N)`).
 
 ---
@@ -83,7 +83,7 @@ sh_xor_adreno:
 
 ### Emitted Metadata Constants
 
-When preceded by a label `<lbl>:` (or via an explicit `meta=<prefix>` parameter), `emit <shader> as <target>` defines compile-time assembly constants matching `ShaderArtifact`:
+When a label `<lbl>:` *immediately* precedes `emit <shader> as <target>` (or via an explicit `meta=<prefix>` parameter — never inheriting an unrelated earlier function label from `cur_scope`), `emit` defines compile-time assembly constants matching `ShaderArtifact`:
 
 | Symbol | Meaning | Example (`adreno_a7xx`) |
 | :--- | :--- | :--- |
@@ -91,6 +91,8 @@ When preceded by a label `<lbl>:` (or via an explicit `meta=<prefix>` parameter)
 | `<lbl>.INSTRLEN` | Target instruction-cache units | `4` (`SIZE / 128`) |
 | `<lbl>.FULLREGS` | Per-fiber 32-bit register footprint | `6` (`r0..r5`, excluding `r48` shared) |
 | `<lbl>.CONSTVEC4S` | Constant file size in vec4s | `4` |
+| `<lbl>.BUF_CBASE` | First scalar const slot for buffer VA lo/hi | `0` |
+| `<lbl>.USER_CBASE` | First scalar const slot for user uniform 0 | `2` (`num_bufs * 2`) |
 | `<lbl>.LOCAL_X/Y/Z` | Declared workgroup dimensions | `8, 8, 1` |
 
 This eliminates manual synchronization between shader code and host dispatch descriptors (`CsDispatchDesc` / PM4 / AMDGPU CS / Intel `COMPUTE_WALKER`).
@@ -106,8 +108,8 @@ This eliminates manual synchronization between shader code and host dispatch des
 | `wg_id.xyz` | `r48.x..z` (`WGIDCONSTID=0xc0`) | `s0..s2` (SGPR workgroup IDs) | `r0.1/6/7` thread group ID | `WorkgroupId` |
 | `buf0..buf3` | 64-bit VA in `c[id*2..id*2+1]` + carry `cmps.u.lt` + `stg.u32`/`ldg.u32` | 64-bit VA in `s[base]` + `global_store_b32` / `buffer_store_b32` | Stateless `send` dataport write/read (A64) | Descriptor `StorageBuffer` binding `id` |
 | `uniform 0..7` | `c[num_bufs*2 + slot]` via `CP_LOAD_STATE6_FRAG` | `s[user_data + slot]` | Inline/curbe GRF push constants | `PushConstant` block member |
-| `a * b` (`u32`) | 2× `mull.u` + `shr.b`/`shl.b` + `add.u` | `v_mul_lo_u32` | `mul` (16×32 decomposition) | `OpIMul` |
-| Hazards / Sync | `(rpt3)nop` / `(rpt5)nop` / `(sy)(ss)nop` | `s_waitcnt vmcnt(0)` | SWSB (`@1`, `$0.dst`) scoreboard tokens | Implicit SSA |
+| `a * b` (`u32`) | 3× `mull.u` (16×16->32) + `shr.b`/`shl.b` + 2× `add.u` | `v_mul_lo_u32` | `mul` (16×32 decomposition) | `OpIMul` |
+| Hazards / Sync | `(rpt3)nop` / `(rpt5)nop` / `(ss)nop` / `(sy)(ss)nop` | `s_waitcnt vmcnt(0)` | SWSB (`@1`, `$0.dst`) scoreboard tokens | Implicit SSA |
 
 ---
 

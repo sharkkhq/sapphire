@@ -40,28 +40,65 @@ end
 
 region text, align=4
 
-// cs_emit_dispatch(x0=Pm4Stream*, x1=CsDispatchDesc*) -> x0=1 ok / 0 overflow or invalid
+// cs_emit_dispatch(x0=Pm4Stream*, x1=CsDispatchDesc*) -> x0=1 ok / 0 overflow or invalid (atomic)
 // Emits the complete A7xx compute state + constant upload + CP_EXEC_CS + UCHE cache flush + WFI sequence.
 cs_emit_dispatch:
-    frame save x30, x19..x26 align 16
+    frame save x30, x19..x27 align 16
         mov x19, x0                 // x19 = Pm4Stream*
         mov x20, x1                 // x20 = CsDispatchDesc*
+        ldr x27, [x19, pm4.Pm4Stream.dwords]   // saved cursor for atomic rollback on failure
         ldr x21, [x20, CsDispatchDesc.artifact_ptr]
         cbz x21, .fail
 
-        // Validate nonzero local and grid dimensions
+        // Validate shader VA (nonzero, 64B aligned), instr_units (>0), full_regs (<=48)
+        ldr x9, [x20, CsDispatchDesc.shader_gpu_va]
+        cbz x9, .fail
+        tst x9, 0x3f
+        b.ne .fail
+        ldr w9, [x21, shir.ShaderArtifact.instr_units]
+        cbz w9, .fail
+        ldr w9, [x21, shir.ShaderArtifact.full_regs]
+        cmp w9, 48
+        b.hi .fail
+
+        // Validate workgroup local dimensions (1..1024 each, product <= 1024) & nonzero grid
         ldr w22, [x20, CsDispatchDesc.local_x]
         ldr w23, [x20, CsDispatchDesc.local_y]
         ldr w24, [x20, CsDispatchDesc.local_z]
         cbz w22, .fail
         cbz w23, .fail
         cbz w24, .fail
+        cmp w22, 1024
+        b.hi .fail
+        cmp w23, 1024
+        b.hi .fail
+        cmp w24, 1024
+        b.hi .fail
+        mul w9, w22, w23
+        mul w9, w9, w24
+        cmp w9, 1024
+        b.hi .fail
         ldr w9,  [x20, CsDispatchDesc.grid_x]
         ldr w10, [x20, CsDispatchDesc.grid_y]
         ldr w11, [x20, CsDispatchDesc.grid_z]
         cbz w9,  .fail
         cbz w10, .fail
         cbz w11, .fail
+
+        // Validate aligned const_vec4s (<= 256) and const_upload_vec4s <= aligned_const_vec4s
+        ldr w9, [x21, shir.ShaderArtifact.const_vec4s]
+        add w9, w9, 3
+        lsr w9, w9, 2
+        lsl w9, w9, 2               // aligned_const_vec4s = align_up(const_vec4s, 4)
+        cmp w9, 256
+        b.hi .fail
+        ldr w10, [x20, CsDispatchDesc.const_upload_vec4s]
+        cmp w10, w9
+        b.hi .fail
+        cbz w10, .const_chk_ok
+        ldr x11, [x20, CsDispatchDesc.consts_ptr]
+        cbz x11, .fail
+    .const_chk_ok:
 
         // 1. CP_THREAD_CONTROL(BR | CONCURRENT_BIN_DISABLE) + CP_SET_MARKER(RM6_COMPUTE)
         mov x0, x19
@@ -93,8 +130,9 @@ cs_emit_dispatch:
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
-        // 3. SP_CS_CONST_CONFIG (constlen >> 2 | ENABLED) + SP_CS_CONFIG (ENABLED)
+        // 3. SP_CS_CONST_CONFIG (ceil(const_vec4s / 4) | ENABLED) + SP_CS_CONFIG (ENABLED)
         ldr w2, [x21, shir.ShaderArtifact.const_vec4s]
+        add w2, w2, 3
         lsr w2, w2, 2
         orr w2, w2, csreg.SP_CS_CONST_CONFIG_ENABLED_MASK
         mov x0, x19
@@ -118,10 +156,18 @@ cs_emit_dispatch:
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
-        // 5. SP_CS_CNTL_1 (shared_size=1, CONSTLEN_128), PC_OFFSET=0, SP_CS_BASE=shader_gpu_va
+        // 5. SP_CS_CNTL_1 (shared_size=1 + dynamic CONSTANTRAMMODE), PC_OFFSET=0, SP_CS_BASE=shader_gpu_va
+        ldr w9, [x21, shir.ShaderArtifact.const_vec4s]
+        mov w2, 1 | (csreg.CONSTLEN_128 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT)
+        cmp w9, 128
+        b.ls .have_crm
+        mov w2, 1 | (csreg.CONSTLEN_192 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT)
+        cmp w9, 192
+        b.ls .have_crm
+        mov w2, 1 | (csreg.CONSTLEN_256 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT)
+    .have_crm:
         mov x0, x19
         movi w1, csreg.SP_CS_CNTL_1_OFFSET
-        mov w2, 1
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
@@ -329,11 +375,13 @@ cs_emit_dispatch:
         mov x0, x19
         bl pm4.pm4_emit_wait_for_idle
         and x25, x25, x0
+        cbz x25, .fail
 
-        mov x0, x25
+        mov x0, 1
         b .done
 
     .fail:
+        str x27, [x19, pm4.Pm4Stream.dwords]   // atomic rollback on any overflow or invalid arg
         mov x0, 0
     .done:
     end
