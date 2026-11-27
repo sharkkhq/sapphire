@@ -2661,6 +2661,19 @@ try_expand_mech_insn:
     mov x4, 512
     bl format_tok_span
     cbz x0, .tm_err_syn
+    // Keep the original expression for contract-aware mechanical call analysis.
+    ldr x8, [sp, 968]
+    str x8, [sp, 944]
+    mov x0, x19
+    mov x1, x20
+    add x2, sp, 944
+    mov x3, x22
+    bl expr.parse
+    str x0, [sp, 952]
+    ldr x8, [sp, 944]
+    ldr x9, [sp, 976]
+    cmp x8, x9
+    b.ne .tm_err_syn
     // Advance pos to rbr + 1
     ldr x9, [sp, 976]
     add x9, x9, 1
@@ -2715,6 +2728,17 @@ try_expand_mech_insn:
     mov x4, x22
     ldr x5, [sp, 1008]
     bl emit_synth_str
+    mov x9, x0
+    mov x0, 16
+    bl sys.alloc
+    mov x1, 2
+    cmp x27, 4
+    mov x2, 1
+    csel x1, x2, x1, eq
+    str x1, [x0]
+    ldr x2, [sp, 952]
+    str x2, [x0, 8]
+    str x0, [x9, kyogre.SN_MECH_CALL]
     b .tm_yes
 .tm_ct_a64:
     // AArch64: adrp x<r>, <expr>
@@ -2785,6 +2809,17 @@ try_expand_mech_insn:
     mov x4, x22
     ldr x5, [sp, 1008]
     bl emit_synth_str
+    mov x9, x0
+    mov x0, 16
+    bl sys.alloc
+    mov x1, 2
+    cmp x27, 4
+    mov x2, 1
+    csel x1, x2, x1, eq
+    str x1, [x0]
+    ldr x2, [sp, 952]
+    str x2, [x0, 8]
+    str x0, [x9, kyogre.SN_MECH_CALL]
     b .tm_yes
 
 .tm_do_vcall:

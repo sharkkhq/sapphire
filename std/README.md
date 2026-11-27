@@ -14,7 +14,7 @@
 | Layer | Responsibility | Allowed Dependencies | Modules |
 | :--- | :--- | :--- | :--- |
 | **Layer 0** | ABI definitions, constants, structs, arch primitives (0 bytes emitted) | None | `std/abi/elf64.asm`, `std/abi/linux.asm`, `std/abi/pe64.asm`, `std/abi/win32.asm`, `std/arch/aarch64.asm`, `std/arch/x86_64.asm`, `std/types.asm`, `std/gfx/{dxgi,d3d12,vulkan,spirv}.asm` |
-| **Layer 1** | Genuinely freestanding routines (kernel / bootloader / firmware safe) | Layer 0 | `std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/arena.asm`, `std/fmt.asm`, `std/cli.asm`, `std/gfx/{ppm,spirv_emit,vk_rt,d3d12_rt}.asm` |
+| **Layer 1** | Genuinely freestanding routines and deterministic binary templates | Layer 0 | `std/mem.asm`, `std/str.asm`, `std/math.asm`, `std/arena.asm`, `std/fmt.asm`, `std/cli.asm`, `std/pe64_exe.asm`, `std/gfx/{ppm,spirv_emit,vk_rt,d3d12_rt}.asm` |
 | **Layer 1 (SIMD)** | Freestanding SIMD routines (requires FP/SIMD unit enabled; explicit CPU feature regions) | Layer 0 | `std/simd/{cpu,mem,f32,f64}.asm`, `std/gfx/{math3d,mesh}.asm` |
 | **Layer 2** | OS interfaces, syscalls, virtual memory, I/O, windowing, hardware GPU runtimes | Layers 0–1 | `std/os/linux.asm`, `std/os/{win32_io,win32_window}.asm`, `std/gfx/{d3d12_win32,vk_win32}.asm` |
 

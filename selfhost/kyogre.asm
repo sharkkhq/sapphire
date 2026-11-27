@@ -67,6 +67,7 @@ REG_ATTR_WRITE        = 2
 REG_ATTR_EXEC         = 4
 REG_ATTR_NOBITS       = 8
 REG_ATTR_HAS_REQUIRES = 16
+REG_ATTR_ADDRESS      = 64
 
 // ---- Advise Flags & Contract Flags ----
 ADVF_CONTRACTS    = 1
@@ -185,8 +186,9 @@ struct State
     adv_ignore_len:  u64
     collect_adv:     u64
     diag_quiet:      u64
+    eval_region:     i64
 end
-assert State.SIZE == 592
+assert State.SIZE == 600
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -262,6 +264,7 @@ ST_ADV_IGNORES     = State.adv_ignores
 ST_ADV_IGNORE_LEN  = State.adv_ignore_len
 ST_COLLECT_ADV     = State.collect_adv
 ST_DIAG_QUIET      = State.diag_quiet
+ST_EVAL_REGION     = State.eval_region
 ST_SIZE            = State.SIZE
 
 struct ContractDecl
@@ -328,8 +331,13 @@ struct RegRec
     data_len:    u64
     relocs:      u64
     reloc_len:   u64
+    address_expr: u64
+    address_mod: i64
+    address_scope: i64
+    params:      u64
+    param_len:   u64
 end
-assert RegRec.SIZE == 168
+assert RegRec.SIZE == 208
 
 RG_MOD       = RegRec.mod_idx
 RG_NAME      = RegRec.name
@@ -352,7 +360,31 @@ RG_DATA_BUF  = RegRec.data_buf
 RG_DATA_LEN  = RegRec.data_len
 RG_RELOCS    = RegRec.relocs
 RG_RELOC_LEN = RegRec.reloc_len
+RG_ADDR_EXPR = RegRec.address_expr
+RG_ADDR_MOD  = RegRec.address_mod
+RG_ADDR_SCOPE = RegRec.address_scope
+RG_PARAMS    = RegRec.params
+RG_PARAM_LEN = RegRec.param_len
 RG_SIZE      = RegRec.SIZE
+
+struct RegionParam
+    name:      u64
+    default_expr: u64
+    arg_expr:  u64
+    arg_mod:   i64
+    arg_scope: i64
+    arg_region: i64
+    evaluating: u64
+end
+assert RegionParam.SIZE == 56
+RP_NAME = RegionParam.name
+RP_DEFAULT = RegionParam.default_expr
+RP_ARG = RegionParam.arg_expr
+RP_ARG_MOD = RegionParam.arg_mod
+RP_ARG_SCOPE = RegionParam.arg_scope
+RP_ARG_REGION = RegionParam.arg_region
+RP_EVAL = RegionParam.evaluating
+RP_SIZE = RegionParam.SIZE
 
 struct ExportDecl
     mod_idx: u64
@@ -662,9 +694,10 @@ enum StmtKind
     FILL
     ALIGN
     PADTO
+    RESERVE
     INSN
 end
-assert StmtKind.COUNT == 7
+assert StmtKind.COUNT == 8
 
 STMT_LABEL  = StmtKind.LABEL
 STMT_ANCHOR = StmtKind.ANCHOR
@@ -672,6 +705,7 @@ STMT_DATA   = StmtKind.DATA
 STMT_FILL   = StmtKind.FILL
 STMT_ALIGN  = StmtKind.ALIGN
 STMT_PADTO  = StmtKind.PADTO
+STMT_RESERVE = StmtKind.RESERVE
 STMT_INSN   = StmtKind.INSN
 
 struct Stmt
@@ -689,8 +723,9 @@ struct Stmt
     src_reg:  u64
     frame_id: u64
     sugar:    u64
+    mech_call: u64
 end
-assert Stmt.SIZE == 112
+assert Stmt.SIZE == 120
 
 SN_KIND     = Stmt.kind
 SN_FILE     = Stmt.file
@@ -706,6 +741,7 @@ SN_ARG3     = Stmt.arg3
 SN_SRC_REG  = Stmt.src_reg
 SN_FRAME_ID = Stmt.frame_id
 SN_SUGAR    = Stmt.sugar
+SN_MECH_CALL = Stmt.mech_call
 SN_SIZE     = Stmt.SIZE
 
 struct DataItem
@@ -748,6 +784,8 @@ _start:
     mov x2, ARENA_SIZE
     add x2, x0, x2
     str x2, [x28, ST_ARENA_END]
+    mov x2, -1
+    str x2, [x28, ST_EVAL_REGION]
 
     // Allocate output buffer (4 MiB) and tmp buffer (4 KiB)
     mov x0, OUT_CAP

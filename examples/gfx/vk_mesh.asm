@@ -12,6 +12,7 @@ bits 64
 org 0
 
 import "std/abi/pe64.asm" as pe
+import "std/pe64_exe.asm" as peexe
 import "std/abi/win32.asm" as w32
 import "std/cli.asm" as cli
 import "std/os/win32_io.asm" as wio
@@ -57,45 +58,7 @@ end
 // ============================================================================
 // PE32+ ARM64 Headers (RVA == FileOffset across .text, .rdata, .data)
 // ============================================================================
-dos_hdr:
-    word pe.IMAGE_DOS_SIGNATURE
-    fill 58, 0
-    dword pe_hdr
-pe_hdr:
-    dword pe.IMAGE_NT_SIGNATURE
-    word pe.IMAGE_FILE_MACHINE_ARM64, 3
-    dword 0, 0, 0
-    word pe.IMAGE_OPT_HDR64_SIZE
-    word pe.IMAGE_FILE_EXECUTABLE_IMAGE | pe.IMAGE_FILE_LARGE_ADDRESS_AWARE
-opt_hdr:
-    word pe.IMAGE_NT_OPTIONAL_PE32P
-    byte 14, 0
-    dword text_end - text_start, rdata_end - rdata_start, DATA_VSIZE
-    dword main_entry, text_start
-    qword pe.PE_IMAGE_BASE
-    dword 0x1000, 0x200
-    word 6, 0, 0, 0, 6, 0
-    dword 0, data_start + DATA_VSIZE, 0x1000, 0
-    word pe.IMAGE_SUBSYSTEM_WINDOWS_CUI, 0x8160
-    qword 0x200000, 0x4000, 0x100000, 0x1000
-    dword 0, 16
-    dword 0, 0, idt_start, idt_end - idt_start
-    fill 10 * 8, 0
-    dword iat_start, iat_end - iat_start
-    fill 3 * 8, 0
-    byte ".text", 0, 0, 0
-    dword text_end - text_start, text_start, text_end - text_start, text_start, 0, 0
-    word 0, 0
-    dword pe.SCN_TEXT
-    byte ".rdata", 0, 0
-    dword rdata_end - rdata_start, rdata_start, rdata_end - rdata_start, rdata_start, 0, 0
-    word 0, 0
-    dword pe.SCN_RDATA
-    byte ".data", 0, 0, 0
-    dword DATA_VSIZE, data_start, 0x200, data_start, 0, 0
-    word 0, 0
-    dword pe.SCN_DATA
-padto 0x1000
+emit peexe.headers(machine=pe.IMAGE_FILE_MACHINE_ARM64, entry=main_entry, text_start=text_start, text_end=text_end, rdata_start=rdata_start, rdata_end=rdata_end, data_start=data_start, data_vsize=DATA_VSIZE, import_rva=idt_start, import_size=idt_end - idt_start, iat_rva=iat_start, iat_size=iat_end - iat_start)
 
 // ============================================================================
 // .text Section
@@ -446,18 +409,20 @@ rdata_end:
 data_start:
 DATA_VSIZE = 0x8000
 
-g_app        = data_start + 0x0000
-g_con        = data_start + 0x0080
-g_clk        = data_start + 0x0090
-g_win        = data_start + 0x00A0
-g_input      = data_start + 0x0100
-g_vk         = data_start + 0x0300   // VkCtx (912B)
-g_mat_proj   = data_start + 0x0700
-g_mat_view   = data_start + 0x0740
-g_mat_vp     = data_start + 0x0780
-g_push_mvp   = data_start + 0x0800   // 128B contiguous { mvp, model }
-g_snap_buf   = data_start + 0x0900
-g_spv_vs     = data_start + 0x1000   // Runtime-emitted SPIR-V 1.0 VS (4 KiB)
-g_spv_fs     = data_start + 0x2000   // Runtime-emitted SPIR-V 1.0 FS (4 KiB)
-
 fill 0x200, 0
+
+region demo_data, address=data_start
+    g_app:      reserve DemoApp
+    g_con:      reserve wio.WinConsole, align=0x80
+    g_clk:      reserve wio.WinClock
+    g_win:      reserve wnd.WinWindow
+    g_input:    reserve u8[wnd.WIN_INPUT_SIZE], align=0x100
+    g_vk:       reserve u8[vkw.VKCTX_TOTAL_SIZE], align=0x100
+    g_mat_proj: reserve f32[16], align=0x100
+    g_mat_view: reserve f32[16]
+    g_mat_vp:   reserve f32[16]
+    g_push_mvp: reserve f32[32], align=0x100
+    g_snap_buf: reserve u8[256], align=0x100
+    g_spv_vs:   reserve u8[4096], align=0x1000
+    g_spv_fs:   reserve u8[4096]
+end

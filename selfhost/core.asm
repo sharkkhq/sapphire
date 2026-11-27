@@ -21,42 +21,42 @@ s_lim_stmt_max: byte "fatal: statement table capacity exceeded\n", 0
 s_lim_reg_max:  byte "fatal: region table capacity exceeded\n", 0
 
 contract mod_ptr
-    inputs    x0
+    inputs    x0, x28
     outputs   x0
     clobbers  x1, x2
     stack_max 0
     stack_net 0
 end
 contract sym_ptr
-    inputs    x0
+    inputs    x0, x28
     outputs   x0
     clobbers  x1, x2
     stack_max 0
     stack_net 0
 end
 contract stmt_ptr
-    inputs    x0
+    inputs    x0, x28
     outputs   x0
     clobbers  x1, x2
     stack_max 0
     stack_net 0
 end
 contract reg_ptr
-    inputs    x0
+    inputs    x0, x28
     outputs   x0
     clobbers  x1, x2
     stack_max 0
     stack_net 0
 end
 contract find_ordinary_sym
-    inputs    x0, x1
+    inputs    x0, x1, x28
     outputs   x0
     clobbers  x2..x6, x8..x15, flags
     stack_max 0
     stack_net 0
 end
 contract find_local_sym
-    inputs    x0, x1
+    inputs    x0, x1, x28
     outputs   x0
     clobbers  x2..x6, x8..x15, flags
     stack_max 0
@@ -226,6 +226,7 @@ is_directive:
 .d_fill:       byte "fill", 0
 .d_align:      byte "align", 0
 .d_padto:      byte "padto", 0
+.d_reserve:    byte "reserve", 0
 .d_include:    byte "include", 0
 .d_import:     byte "import", 0
 .d_region:     byte "region", 0
@@ -244,7 +245,7 @@ is_directive:
 align 8
 .dir_tbl:
     qword .d_bits, .d_org, .d_byte, .d_cstr, .d_word, .d_dword
-    qword .d_qword, .d_f32, .d_f64, .d_fill, .d_align, .d_padto, .d_include
+    qword .d_qword, .d_f32, .d_f64, .d_fill, .d_align, .d_padto, .d_reserve, .d_include
     qword .d_import, .d_region, .d_emit
     qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame
     qword .d_if_arch, .d_eif_arch, .d_if_const, .d_eif_const
@@ -397,6 +398,97 @@ find_local_sym:
     mov x0, -1
     ret
 
+// try_eval_region_param(x0=Expr*) -> normal eval result in x0..x3, x4=1 if found else 0
+align 4
+try_eval_region_param:
+    stp x29, x30, [sp, -96]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    mov x19, x0
+    ldr x20, [x19, kyogre.EX_KIND]
+    cmp x20, kyogre.EXPR_SYM
+    b.ne .tep_none
+    ldr x20, [x28, kyogre.ST_EVAL_REGION]
+    cmp x20, 0
+    b.lt .tep_none
+    mov x0, x20
+    bl reg_ptr
+    mov x21, x0
+    ldr x22, [x21, kyogre.RG_PARAMS]
+    ldr x23, [x21, kyogre.RG_PARAM_LEN]
+    mov x24, 0
+.tep_find:
+    cmp x24, x23
+    b.ge .tep_none
+    mov x0, kyogre.RP_SIZE
+    madd x25, x24, x0, x22
+    ldr x0, [x25, kyogre.RP_NAME]
+    ldr x1, [x19, kyogre.EX_B]
+    bl sys.streq
+    cbnz x0, .tep_found
+    add x24, x24, 1
+    b .tep_find
+.tep_found:
+    ldr x26, [x25, kyogre.RP_EVAL]
+    cbnz x26, .tep_cycle
+    mov x26, 1
+    str x26, [x25, kyogre.RP_EVAL]
+    ldr x26, [x25, kyogre.RP_ARG]
+    cbnz x26, .tep_arg
+    ldr x26, [x25, kyogre.RP_DEFAULT]
+    cbz x26, .tep_none
+    ldr x1, [x21, kyogre.RG_MOD]
+    mov x2, x20
+    b .tep_eval
+.tep_arg:
+    ldr x1, [x25, kyogre.RP_ARG_MOD]
+    ldr x2, [x25, kyogre.RP_ARG_REGION]
+.tep_eval:
+    ldr x3, [x25, kyogre.RP_ARG_SCOPE]
+    ldr x4, [x28, kyogre.ST_CUR_MOD]
+    ldr x5, [x28, kyogre.ST_CUR_SCOPE]
+    ldr x6, [x28, kyogre.ST_EVAL_REGION]
+    stp x4, x5, [sp, -32]!
+    stp x6, x3, [sp, 16]
+    str x1, [x28, kyogre.ST_CUR_MOD]
+    ldr x3, [x25, kyogre.RP_ARG_SCOPE]
+    str x3, [x28, kyogre.ST_CUR_SCOPE]
+    str x2, [x28, kyogre.ST_EVAL_REGION]
+    mov x0, x26
+    bl expr.eval
+    str xzr, [x25, kyogre.RP_EVAL]
+    ldp x4, x5, [sp]
+    ldp x6, x3, [sp, 16]
+    add sp, sp, 32
+    str x4, [x28, kyogre.ST_CUR_MOD]
+    str x5, [x28, kyogre.ST_CUR_SCOPE]
+    str x6, [x28, kyogre.ST_EVAL_REGION]
+    mov x4, 1
+    b .tep_ret
+.tep_cycle:
+    ldr x0, [x19, kyogre.EX_FILE]
+    ldr x1, [x19, kyogre.EX_LINE]
+    adr x2, .m_param_cycle
+    bl sys.diag_err
+    mov x3, 0
+    mov x4, 1
+    b .tep_ret
+.tep_none:
+    mov x4, 0
+.tep_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 96
+    ret
+.m_param_cycle: byte "cyclic region parameter evaluation", 0
+align 4
+
 // ---- Symbol Resolution Callback for expr.eval ----
 // resolve_sym(x0=Expr*) -> x0=lo, x1=hi, x2=flags, x3=ok(1/0)
 resolve_sym:
@@ -414,7 +506,10 @@ resolve_sym:
     b.eq .res_local
     cmp x4, kyogre.EXPR_QUAL
     b.eq .res_qual
-    // EXPR_SYM
+    // EXPR_SYM: parameterized region bindings have precedence over module symbols.
+    mov x0, x19
+    bl try_eval_region_param
+    cbnz x4, .ret
     ldr x0, [x28, kyogre.ST_CUR_MOD]
     ldr x1, [x19, kyogre.EX_B]
     bl find_ordinary_sym
@@ -2202,6 +2297,10 @@ parse_file_tokens:
     adr x1, .kw_padto
     bl sys.strcaseeq
     cbnz x0, .dir_padto
+    mov x0, x27
+    adr x1, .kw_reserve
+    bl sys.strcaseeq
+    cbnz x0, .dir_reserve
 
     // include / import / region / emit / struct / enum / assert
     mov x0, x27
@@ -2508,6 +2607,111 @@ parse_file_tokens:
     ldr x20, [sp], 16
     b .stmt_loop
 
+.dir_reserve:
+    ldr x7, [sp, 152]
+    cmp x7, 0
+    b.lt .err_res_region
+    mov x0, x7
+    bl reg_ptr
+    ldr x8, [x0, kyogre.RG_ATTRS]
+    mov x9, kyogre.REG_ATTR_ADDRESS | kyogre.REG_ATTR_NOBITS
+    and x8, x8, x9
+    cbz x8, .err_res_region
+    ldr x25, [sp, 88]
+    add x25, x25, 1
+    str x25, [sp, 88]
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88
+    mov x3, x24
+    mov x4, x19
+    bl parse_reserve_type
+    cbz x2, .skip_line
+    stp x0, x1, [sp, -32]!      // size, alignment
+    str xzr, [sp, 16]
+    ldr x4, [sp, 88 + 32]
+    cmp x4, x22
+    b.ge .res_eol
+    mov x0, x21
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_NEWLINE
+    b.eq .res_eol
+    cmp x5, kyogre.TOK_EOF
+    b.eq .res_eol
+    cmp x5, kyogre.TOK_COMMA
+    b.ne .res_bad_pop
+    add x4, x4, 1
+    str x4, [sp, 88 + 32]
+    mov x0, x21
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, .kw_align
+    bl sys.strcaseeq
+    cbz x0, .res_bad_pop
+    add x4, x4, 1
+    str x4, [sp, 88 + 32]
+    mov x0, x21
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_EQ
+    b.ne .res_bad_pop
+    add x4, x4, 1
+    str x4, [sp, 88 + 32]
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88 + 32
+    mov x3, x24
+    bl expr.parse
+    cbz x0, .res_bad_pop
+    mov x1, x19
+    mov x2, x23
+    bl eval_layout_int
+    cbz x2, .res_bad_pop
+    cbnz x1, .res_bad_pop
+    cbz x0, .res_bad_pop
+    sub x3, x0, 1
+    tst x0, x3
+    b.ne .res_bad_pop
+    str x0, [sp, 8]
+.res_eol:
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88 + 32
+    mov x3, x24
+    bl expect_eol
+    ldp x25, x27, [sp]          // size, alignment
+    add sp, sp, 32
+    bl mark_org_blocked
+    mov x0, kyogre.STMT_RESERVE
+    mov x1, x24
+    ldr x2, [x26, kyogre.TK_LINE]
+    mov x3, x19
+    mov x4, x23
+    mov x5, x20
+    bl add_stmt
+    str x25, [x0, kyogre.SN_ARG1]
+    str x27, [x0, kyogre.SN_ARG2]
+    b .stmt_loop
+.res_bad_pop:
+    add sp, sp, 32
+    mov x0, x24
+    ldr x1, [x26, kyogre.TK_LINE]
+    adr x2, .m_res_bad
+    bl sys.diag_err
+    b .skip_line
+.err_res_region:
+    mov x0, x24
+    ldr x1, [x26, kyogre.TK_LINE]
+    adr x2, .m_res_region
+    bl sys.diag_err
+    b .skip_line
+.m_res_bad: byte "invalid reserve declaration (expected type[, align=N])", 0
+.m_res_region: byte "'reserve' requires an address or nobits region", 0
+align 4
 .dir_fill:  mov x0, kyogre.STMT_FILL
     b .do_layout
 .dir_align: mov x0, kyogre.STMT_ALIGN
@@ -2829,21 +3033,28 @@ parse_file_tokens:
     mov x0, x27
     bl is_reserved
     cbnz x0, .err_reg_name
-    // Parse optional comma-separated attributes: align=N, requires=feat1+feat2, alloc/write/exec/nobits
     mov x0, x21
     mov x1, x22
     add x2, sp, 88
     mov x3, x24
+    bl parse_region_params
+    stp x0, x1, [sp, -16]!
+    // Parse optional comma-separated attributes: align=N, requires=feat1+feat2, alloc/write/exec/nobits
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88 + 16
+    mov x3, x24
     mov x4, x19                 // mod_idx
     mov x5, x23                 // cur_scope
     bl parse_region_attrs
-    // Returns: x0=ok(1/0), x1=reqs_mask, x2=align_val, x3=has_attrs(1/0), x4=elf_attrs
-    cbz x0, .skip_line
-    stp x1, x2, [sp, -32]!
+    // Returns: x0=ok, x1=reqs, x2=align, x3=has_attrs, x4=elf_attrs, x5=address_expr
+    cbz x0, .skip_line_params
+    stp x1, x2, [sp, -48]!
     stp x3, x4, [sp, 16]
+    str x5, [sp, 32]
     mov x0, x21
     mov x1, x22
-    add x2, sp, 88 + 32
+    add x2, sp, 88 + 64
     mov x3, x24
     bl expect_eol
     mov x0, x19                 // mod_idx
@@ -2853,7 +3064,14 @@ parse_file_tokens:
     bl reg_ptr
     ldp x1, x2, [sp]
     ldp x3, x6, [sp, 16]        // x3=has_attrs, x6=elf_attrs
-    add sp, sp, 32
+    ldr x7, [sp, 32]             // x7=address_expr
+    str x7, [x0, kyogre.RG_ADDR_EXPR]
+    str x19, [x0, kyogre.RG_ADDR_MOD]
+    str x23, [x0, kyogre.RG_ADDR_SCOPE]
+    ldp x7, x8, [sp, 48]
+    str x7, [x0, kyogre.RG_PARAMS]
+    str x8, [x0, kyogre.RG_PARAM_LEN]
+    add sp, sp, 64
     ldr x4, [sp, 144]           // is_import
     cbz x4, .reg_ni
     str x4, [x0, kyogre.RG_FROM_IMP]
@@ -2888,6 +3106,9 @@ parse_file_tokens:
     str x5, [sp, 168]           // region_line
     mov x23, -1                 // reset local label scope
     b .stmt_loop
+.skip_line_params:
+    add sp, sp, 16
+    b .skip_line
 .err_reg_attr_conf:
     mov x0, x24
     ldr x1, [x26, kyogre.TK_LINE]
@@ -2970,24 +3191,36 @@ align 4
     cmp x9, 0
     b.lt .err_emit_mod
 .emit_eol:
-    str x9, [sp, -16]!
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expect_eol
-    ldr x0, [sp], 16            // target_mod
+    mov x0, x9                  // target_mod
     mov x1, x27                 // rname
     bl find_region
     cmp x0, 0
     b.lt .err_emit_reg
-    ldr x7, [sp, 152]           // cur_region
-    cmp x0, x7
-    b.eq .err_emit_self
     mov x25, x0                 // rid
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88
+    mov x3, x24
+    mov x4, x25
+    mov x5, x19                 // caller module
+    mov x6, x23                 // caller scope
+    bl bind_region_params
+    cbz x0, .skip_line
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88
+    mov x3, x24
+    bl expect_eol
+    ldr x7, [sp, 152]           // cur_region
+    cmp x25, x7
+    b.eq .err_emit_self
+    mov x0, x25
     bl reg_ptr
     ldr x4, [x0, kyogre.RG_EMITTED]
     cbnz x4, .err_emit_dup
+    ldr x4, [x0, kyogre.RG_ATTRS]
+    tst x4, kyogre.REG_ATTR_ADDRESS
+    b.ne .err_emit_addr
     mov x0, x25
     bl emit_region_into_current
     b .stmt_loop
@@ -3015,6 +3248,14 @@ align 4
     adr x2, .m_emit_self
     bl sys.diag_err
     b .stmt_loop
+.err_emit_addr:
+    mov x0, x24
+    ldr x1, [x26, kyogre.TK_LINE]
+    adr x2, .m_emit_addr
+    bl sys.diag_err
+    b .stmt_loop
+.m_emit_addr: byte "address region is non-emitting; reference its labels directly", 0
+align 4
 .err_emit_dup:
     mov x0, x24
     ldr x1, [x26, kyogre.TK_LINE]
@@ -3557,6 +3798,7 @@ align 4
 .kw_fill:      byte "fill", 0
 .kw_align:     byte "align", 0
 .kw_padto:     byte "padto", 0
+.kw_reserve:   byte "reserve", 0
 .kw_include:   byte "include", 0
 .kw_import:    byte "import", 0
 .kw_region:    byte "region", 0
@@ -3982,6 +4224,116 @@ parse_float_data_stmt:
 .m_fbad:   byte "expected floating-point literal, integer, 'inf', or 'nan' in f32/f64", 0
 
 align 4
+// layout_address_regions() -> x0=ok
+layout_address_regions:
+    stp x29, x30, [sp, -96]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    ldr x19, [x28, kyogre.ST_REG_LEN]
+    mov x20, 0
+.lar_loop:
+    cmp x20, x19
+    b.ge .lar_ok
+    mov x0, x20
+    bl reg_ptr
+    mov x21, x0
+    ldr x0, [x21, kyogre.RG_ATTRS]
+    tst x0, kyogre.REG_ATTR_ADDRESS
+    b.eq .lar_next
+    ldr x0, [x21, kyogre.RG_FROM_IMP]
+    cbnz x0, .lar_next
+    ldr x0, [x21, kyogre.RG_ADDR_EXPR]
+    cbz x0, .lar_fail
+    ldr x22, [x28, kyogre.ST_CUR_MOD]
+    ldr x23, [x28, kyogre.ST_CUR_SCOPE]
+    str x20, [x28, kyogre.ST_EVAL_REGION]
+    ldr x1, [x21, kyogre.RG_ADDR_MOD]
+    str x1, [x28, kyogre.ST_CUR_MOD]
+    ldr x1, [x21, kyogre.RG_ADDR_SCOPE]
+    str x1, [x28, kyogre.ST_CUR_SCOPE]
+    bl expr.eval
+    str x22, [x28, kyogre.ST_CUR_MOD]
+    str x23, [x28, kyogre.ST_CUR_SCOPE]
+    cbz x3, .lar_fail
+    tst x2, kyogre.EVF_UNRES
+    b.ne .lar_fail
+    mov x24, x0                 // address cursor
+    mov x25, x24                // base
+    ldr x22, [x21, kyogre.RG_STMTS]
+    ldr x23, [x21, kyogre.RG_STMT_LEN]
+    mov x26, 0
+.lar_stmt:
+    cmp x26, x23
+    b.ge .lar_reg_done
+    mov x1, kyogre.SN_SIZE
+    madd x27, x26, x1, x22
+    ldr x0, [x27, kyogre.SN_KIND]
+    cbnz x0, .lar_chk_res
+    add x1, x26, 1
+    cmp x1, x23
+    b.ge .lar_set_label
+    mov x2, kyogre.SN_SIZE
+    madd x2, x1, x2, x22
+    ldr x3, [x2, kyogre.SN_KIND]
+    cmp x3, kyogre.STMT_RESERVE
+    b.ne .lar_set_label
+    ldr x3, [x2, kyogre.SN_ARG2]
+    sub x4, x3, 1
+    and x5, x24, x4
+    cbz x5, .lar_set_label
+    sub x24, x24, x5
+    add x24, x24, x3
+.lar_set_label:
+    ldr x0, [x27, kyogre.SN_ARG1]
+    bl sym_ptr
+    str x24, [x0, kyogre.SM_ADDR]
+    mov x1, 1
+    str x1, [x0, kyogre.SM_ADDR_DEF]
+    str x24, [x27, kyogre.SN_OFFSET]
+    b .lar_stmt_next
+.lar_chk_res:
+    cmp x0, kyogre.STMT_RESERVE
+    b.ne .lar_fail
+    ldr x0, [x27, kyogre.SN_ARG2]
+    sub x1, x0, 1
+    and x2, x24, x1
+    cbz x2, .lar_res_size
+    sub x24, x24, x2
+    add x24, x24, x0
+.lar_res_size:
+    ldr x0, [x27, kyogre.SN_ARG1]
+    str x24, [x27, kyogre.SN_OFFSET]
+    str x0, [x27, kyogre.SN_SIZE_B]
+    add x24, x24, x0
+.lar_stmt_next:
+    add x26, x26, 1
+    b .lar_stmt
+.lar_reg_done:
+    sub x0, x24, x25
+    str x0, [x21, kyogre.RG_DATA_LEN]
+.lar_next:
+    add x20, x20, 1
+    b .lar_loop
+.lar_ok:
+    mov x0, 1
+    b .lar_ret
+.lar_fail:
+    mov x0, 0
+.lar_ret:
+    mov x1, -1
+    str x1, [x28, kyogre.ST_EVAL_REGION]
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 96
+    ret
+
+align 4
 // ---- Multi-pass Layout, Branch Relaxation, and Final Emission ----
 // assemble_file(x0=root_path) -> x0=ok(1/0)
 assemble_file:
@@ -4062,6 +4414,8 @@ assemble_file:
     mov x0, x22
     bl stmt_ptr
     mov x24, x0                 // Stmt*
+    ldr x1, [x24, kyogre.SN_SRC_REG]
+    str x1, [x28, kyogre.ST_EVAL_REGION]
     ldr x1, [x24, kyogre.SN_OFFSET]
     cmp x1, x20
     b.eq .off_same
@@ -4170,6 +4524,8 @@ assemble_file:
     b .lay_stmt
 
 .lay_after:
+    bl layout_address_regions
+    cbz x0, .fail
     ldr x0, [x28, kyogre.ST_ERR_COUNT]
     cbnz x0, .fail
 
@@ -4239,6 +4595,8 @@ assemble_file:
     mov x0, x22
     bl stmt_ptr
     mov x24, x0
+    ldr x3, [x24, kyogre.SN_SRC_REG]
+    str x3, [x28, kyogre.ST_EVAL_REGION]
     ldr x3, [x24, kyogre.SN_FRAME_ID]
     str x3, [x28, kyogre.ST_EVAL_FRAME]
     do
@@ -4250,6 +4608,7 @@ assemble_file:
         when kyogre.StmtKind.FILL goto .em_fill
         when kyogre.StmtKind.ALIGN goto .em_align
         when kyogre.StmtKind.PADTO goto .em_padto
+        when kyogre.StmtKind.RESERVE goto .em_nx
         end
 
         // STMT_INSN
@@ -4663,6 +5022,26 @@ layout_and_emit_obj:
     ldr x4, [x21, kyogre.RG_STMTS]
     mov x5, kyogre.SN_SIZE
     madd x25, x23, x5, x4       // Stmt*
+    ldr x6, [x25, kyogre.SN_SRC_REG]
+    str x6, [x28, kyogre.ST_EVAL_REGION]
+    ldr x6, [x25, kyogre.SN_KIND]
+    cbnz x6, .lo_pre_off
+    add x7, x23, 1
+    cmp x7, x24
+    b.ge .lo_pre_off
+    mov x8, kyogre.SN_SIZE
+    ldr x9, [x21, kyogre.RG_STMTS]
+    madd x9, x7, x8, x9
+    ldr x8, [x9, kyogre.SN_KIND]
+    cmp x8, kyogre.STMT_RESERVE
+    b.ne .lo_pre_off
+    ldr x8, [x9, kyogre.SN_ARG2]
+    sub x9, x8, 1
+    and x9, x22, x9
+    cbz x9, .lo_pre_off
+    sub x22, x22, x9
+    add x22, x22, x8
+.lo_pre_off:
     ldr x6, [x25, kyogre.SN_OFFSET]
     cmp x6, x22
     b.eq .lo_osame
@@ -4672,8 +5051,7 @@ layout_and_emit_obj:
 .lo_osame:
     ldr x6, [x25, kyogre.SN_KIND]
     mov x26, 0                  // sz
-    cmp x6, kyogre.STMT_LABEL
-    b.eq .lo_slbl
+    cbz x6, .lo_slbl
     cmp x6, kyogre.STMT_ANCHOR
     b.eq .lo_sanc
     cmp x6, kyogre.STMT_DATA
@@ -4684,6 +5062,8 @@ layout_and_emit_obj:
     b.eq .lo_saln
     cmp x6, kyogre.STMT_PADTO
     b.eq .lo_spad
+    cmp x6, kyogre.STMT_RESERVE
+    b.eq .lo_sreserve
     // STMT_INSN
     ldr x7, [x28, kyogre.ST_ARCH]
     cmp x7, kyogre.ARCH_AARCH64
@@ -4701,6 +5081,23 @@ layout_and_emit_obj:
     mov x26, x0
     b .lo_szd
 .lo_slbl:
+    add x1, x23, 1
+    cmp x1, x24
+    b.ge .lo_slbl_set
+    mov x2, kyogre.SN_SIZE
+    ldr x3, [x21, kyogre.RG_STMTS]
+    madd x3, x1, x2, x3
+    ldr x4, [x3, kyogre.SN_KIND]
+    cmp x4, kyogre.STMT_RESERVE
+    b.ne .lo_slbl_set
+    ldr x4, [x3, kyogre.SN_ARG2]
+    sub x5, x4, 1
+    and x5, x22, x5
+    cbz x5, .lo_slbl_set
+    sub x22, x22, x5
+    add x22, x22, x4
+    str x22, [x25, kyogre.SN_OFFSET]
+.lo_slbl_set:
     ldr x0, [x25, kyogre.SN_ARG1]
     bl sym_ptr
     str x19, [x0, kyogre.SM_REG_IDX]
@@ -4757,6 +5154,19 @@ layout_and_emit_obj:
     cbz x9, .lo_szd
     sub x26, x7, x9
     b .lo_szd
+.lo_sreserve:
+    ldr x7, [x25, kyogre.SN_ARG2]
+    sub x8, x7, 1
+    and x8, x22, x8
+    cbz x8, .lo_sr_size
+    sub x8, x7, x8
+    b .lo_sr_pad
+.lo_sr_size:
+    mov x8, 0
+.lo_sr_pad:
+    ldr x26, [x25, kyogre.SN_ARG1]
+    add x26, x26, x8
+    b .lo_szd
 .lo_spad:
     ldr x7, [x25, kyogre.SN_ARG1]
     cmp x22, x7
@@ -4778,6 +5188,8 @@ layout_and_emit_obj:
     b .lo_rlp
 
 .lo_after_lay:
+    bl layout_address_regions
+    cbz x0, .lo_fail
     mov x0, -1
     str x0, [x28, kyogre.ST_EMIT_REG]
     ldr x0, [x28, kyogre.ST_ERR_COUNT]
@@ -4882,6 +5294,8 @@ layout_and_emit_obj:
     ldr x4, [x21, kyogre.RG_STMTS]
     mov x5, kyogre.SN_SIZE
     madd x25, x23, x5, x4       // Stmt*
+    ldr x6, [x25, kyogre.SN_SRC_REG]
+    str x6, [x28, kyogre.ST_EVAL_REGION]
     str x22, [x28, kyogre.ST_CUR_STMT_OFF]
     ldr x6, [x25, kyogre.SN_FRAME_ID]
     str x6, [x28, kyogre.ST_EVAL_FRAME]
@@ -4897,6 +5311,8 @@ layout_and_emit_obj:
     b.eq .lo_ealn
     cmp x6, kyogre.STMT_PADTO
     b.eq .lo_epad
+    cmp x6, kyogre.STMT_RESERVE
+    b.eq .lo_eres
     // STMT_INSN
     ldr x7, [x28, kyogre.ST_ARCH]
     cmp x7, kyogre.ARCH_AARCH64
@@ -5078,6 +5494,12 @@ layout_and_emit_obj:
     adr x2, .m_lo_pad
     bl sys.diag_err
 
+.lo_eres:
+    ldr x6, [x25, kyogre.SN_OFFSET]
+    cmp x22, x6
+    csel x22, x6, x22, lt
+    ldr x6, [x25, kyogre.SN_ARG1]
+    add x22, x22, x6
 .lo_es_nx:
     str xzr, [x28, kyogre.ST_EVAL_FRAME]
     add x23, x23, 1
@@ -7045,6 +7467,8 @@ emit_region_into_current:
     str x8, [x0, kyogre.SN_FRAME_ID]
     ldr x8, [x24, kyogre.SN_SUGAR]
     str x8, [x0, kyogre.SN_SUGAR]
+    ldr x8, [x24, kyogre.SN_MECH_CALL]
+    str x8, [x0, kyogre.SN_MECH_CALL]
     // If STMT_LABEL or STMT_ANCHOR with valid sym_idx:
     //   when emitting into an active region, re-home sym->SM_REG_IDX = ST_ACT_REG
     //   for STMT_ANCHOR, update sym->SM_ADDR_DEF = new_idx
@@ -7165,6 +7589,464 @@ emit_region_into_current:
     ldp x29, x30, [sp], 80
     ret
 
+// parse_reserve_type(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=mod) -> x0=size, x1=align, x2=ok
+align 4
+parse_reserve_type:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    str x25, [sp, 64]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    mov x22, x3
+    mov x23, x4
+    ldr x4, [x21]
+    cmp x4, x20
+    b.ge .prt_fail
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    mov x24, x0
+    ldr x5, [x24, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_IDENT
+    b.ne .prt_fail
+    ldr x25, [x24, kyogre.TK_TEXT]
+    add x4, x4, 1
+    str x4, [x21]
+    mov x0, x25
+    adr x1, .prt_u8
+    bl sys.strcaseeq
+    cbnz x0, .prt1
+    mov x0, x25
+    adr x1, .prt_i8
+    bl sys.strcaseeq
+    cbnz x0, .prt1
+    mov x0, x25
+    adr x1, .prt_u16
+    bl sys.strcaseeq
+    cbnz x0, .prt2
+    mov x0, x25
+    adr x1, .prt_i16
+    bl sys.strcaseeq
+    cbnz x0, .prt2
+    mov x0, x25
+    adr x1, .prt_u32
+    bl sys.strcaseeq
+    cbnz x0, .prt4
+    mov x0, x25
+    adr x1, .prt_i32
+    bl sys.strcaseeq
+    cbnz x0, .prt4
+    mov x0, x25
+    adr x1, .prt_f32
+    bl sys.strcaseeq
+    cbnz x0, .prt4
+    mov x0, x25
+    adr x1, .prt_u64
+    bl sys.strcaseeq
+    cbnz x0, .prt8
+    mov x0, x25
+    adr x1, .prt_i64
+    bl sys.strcaseeq
+    cbnz x0, .prt8
+    mov x0, x25
+    adr x1, .prt_f64
+    bl sys.strcaseeq
+    cbnz x0, .prt8
+    ldr x4, [x21]
+    mov x6, x23
+    mov x7, x25
+    add x8, x4, 1
+    cmp x8, x20
+    b.ge .prt_unqual
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_DOT
+    b.ne .prt_unqual
+    mov x0, x19
+    add x1, x4, 1
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_IDENT
+    b.ne .prt_fail
+    ldr x7, [x0, kyogre.TK_TEXT]
+    mov x0, x25
+    bl find_mod_by_name
+    mov x6, x0
+    add x4, x4, 2
+    str x4, [x21]
+.prt_unqual:
+    mov x0, x7
+    adr x1, .prt_s_size
+    bl sys.str_join_dot
+    mov x1, x0
+    mov x0, x6
+    bl find_ordinary_sym
+    cmp x0, 0
+    b.lt .prt_fail
+    mov x24, x0
+    bl sym_ptr
+    ldr x1, [x0, kyogre.SM_KIND]
+    cmp x1, kyogre.SYM_CONST
+    b.ne .prt_fail
+    ldr x0, [x0, kyogre.SM_ADDR]
+    bl expr.eval
+    cbz x3, .prt_fail
+    mov x24, x0
+    mov x25, 8
+    b .prt_array
+.prt1: mov x24, 1
+    mov x25, 1
+    b .prt_array
+.prt2: mov x24, 2
+    mov x25, 2
+    b .prt_array
+.prt4: mov x24, 4
+    mov x25, 4
+    b .prt_array
+.prt8: mov x24, 8
+    mov x25, 8
+.prt_array:
+    mov x6, 1
+    ldr x4, [x21]
+    cmp x4, x20
+    b.ge .prt_done
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_LBRACKET
+    b.ne .prt_done
+    add x4, x4, 1
+    str x4, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expr.parse
+    cbz x0, .prt_fail
+    mov x1, x23
+    mov x2, 0
+    bl eval_layout_int
+    cbz x2, .prt_fail
+    cbnz x1, .prt_fail
+    cbz x0, .prt_fail
+    mov x6, x0
+    ldr x4, [x21]
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_RBRACKET
+    b.ne .prt_fail
+    add x4, x4, 1
+    str x4, [x21]
+.prt_done:
+    mul x0, x24, x6
+    mov x1, x25
+    mov x2, 1
+    b .prt_ret
+.prt_fail:
+    mov x0, 0
+    mov x1, 1
+    mov x2, 0
+.prt_ret:
+    ldr x25, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
+    ret
+.prt_u8: byte "u8",0
+.prt_i8: byte "i8",0
+.prt_u16: byte "u16",0
+.prt_i16: byte "i16",0
+.prt_u32: byte "u32",0
+.prt_i32: byte "i32",0
+.prt_f32: byte "f32",0
+.prt_u64: byte "u64",0
+.prt_i64: byte "i64",0
+.prt_f64: byte "f64",0
+.prt_s_size: byte "SIZE",0
+align 4
+
+// bind_region_params(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=rid, x5=caller_mod, x6=caller_scope) -> x0=ok
+align 4
+bind_region_params:
+    stp x29, x30, [sp, -96]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    mov x22, x3
+    mov x23, x4
+    mov x24, x5
+    mov x25, x6
+    ldr x4, [x21]
+    cmp x4, x20
+    b.ge .brp_no_args
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_LPAREN
+    b.ne .brp_no_args
+    add x4, x4, 1
+    str x4, [x21]
+.brp_loop:
+    ldr x4, [x21]
+    cmp x4, x20
+    b.ge .brp_err
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_RPAREN
+    b.eq .brp_close
+    cmp x5, kyogre.TOK_IDENT
+    b.ne .brp_err
+    mov x26, x0                 // token*
+    ldr x27, [x26, kyogre.TK_TEXT]
+    add x4, x4, 1
+    str x4, [x21]
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_EQ
+    b.ne .brp_err
+    add x4, x4, 1
+    str x4, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expr.parse
+    cbz x0, .brp_err
+    mov x6, x0                 // arg Expr*
+    mov x0, x23
+    bl reg_ptr
+    ldr x7, [x0, kyogre.RG_PARAMS]
+    ldr x8, [x0, kyogre.RG_PARAM_LEN]
+    mov x9, 0
+.brp_find:
+    cmp x9, x8
+    b.ge .brp_unknown
+    mov x10, kyogre.RP_SIZE
+    madd x11, x9, x10, x7
+    ldr x0, [x11, kyogre.RP_NAME]
+    mov x1, x27
+    bl sys.streq
+    cbnz x0, .brp_bind
+    add x9, x9, 1
+    b .brp_find
+.brp_bind:
+    mov x10, kyogre.RP_SIZE
+    madd x11, x9, x10, x7
+    ldr x0, [x11, kyogre.RP_ARG]
+    cbnz x0, .brp_err
+    str x6, [x11, kyogre.RP_ARG]
+    str x24, [x11, kyogre.RP_ARG_MOD]
+    str x25, [x11, kyogre.RP_ARG_SCOPE]
+    ldr x0, [x28, kyogre.ST_ACT_REG]
+    str x0, [x11, kyogre.RP_ARG_REGION]
+    ldr x4, [x21]
+    cmp x4, x20
+    b.ge .brp_err
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_RPAREN
+    b.eq .brp_loop
+    cmp x5, kyogre.TOK_COMMA
+    b.ne .brp_err
+    add x4, x4, 1
+    str x4, [x21]
+    b .brp_loop
+.brp_close:
+    add x4, x4, 1
+    str x4, [x21]
+.brp_no_args:
+    mov x0, x23
+    bl reg_ptr
+    ldr x7, [x0, kyogre.RG_PARAMS]
+    ldr x8, [x0, kyogre.RG_PARAM_LEN]
+    mov x9, 0
+.brp_req:
+    cmp x9, x8
+    b.ge .brp_ok
+    mov x10, kyogre.RP_SIZE
+    madd x11, x9, x10, x7
+    ldr x0, [x11, kyogre.RP_ARG]
+    cbnz x0, .brp_req_nx
+    ldr x0, [x11, kyogre.RP_DEFAULT]
+    cbz x0, .brp_err
+.brp_req_nx:
+    add x9, x9, 1
+    b .brp_req
+.brp_ok:
+    mov x0, 1
+    b .brp_ret
+.brp_unknown:
+.brp_err:
+    mov x0, x22
+    mov x1, 1
+    adr x2, .m_brp
+    bl sys.diag_err
+    mov x0, 0
+.brp_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 96
+    ret
+.m_brp: byte "invalid or incomplete region emit arguments", 0
+align 4
+
+// parse_region_params(x0=toks, x1=ntoks, x2=pos_ptr, x3=file) -> x0=params, x1=count
+align 4
+parse_region_params:
+    ldr x4, [x2]
+    cmp x4, x1
+    b.ge .prp_none
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    mov x22, x3
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_LPAREN
+    b.ne .prp_none_frame
+    add x4, x4, 1
+    str x4, [x21]
+    mov x0, 14336
+    bl sys.alloc
+    mov x23, x0
+    mov x24, 0
+.prp_loop:
+    ldr x4, [x21]
+    cmp x4, x20
+    b.ge .prp_err
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_RPAREN
+    b.eq .prp_done
+    cmp x5, kyogre.TOK_IDENT
+    b.ne .prp_err
+    ldr x6, [x0, kyogre.TK_TEXT]
+    cmp x24, 256
+    b.ge .prp_err
+    mov x9, 0
+.prp_dup_lp:
+    cmp x9, x24
+    b.ge .prp_dup_done
+    mov x7, kyogre.RP_SIZE
+    madd x8, x9, x7, x23
+    str x6, [sp, -16]!
+    ldr x0, [x8, kyogre.RP_NAME]
+    mov x1, x6
+    bl sys.streq
+    ldr x6, [sp], 16
+    cbnz x0, .prp_err
+    add x9, x9, 1
+    b .prp_dup_lp
+.prp_dup_done:
+    mov x7, kyogre.RP_SIZE
+    madd x8, x24, x7, x23
+    str x6, [x8, kyogre.RP_NAME]
+    str xzr, [x8, kyogre.RP_DEFAULT]
+    str xzr, [x8, kyogre.RP_ARG]
+    mov x6, -1
+    str x6, [x8, kyogre.RP_ARG_MOD]
+    str x6, [x8, kyogre.RP_ARG_SCOPE]
+    str x6, [x8, kyogre.RP_ARG_REGION]
+    str xzr, [x8, kyogre.RP_EVAL]
+    add x4, x4, 1
+    str x4, [x21]
+    cmp x4, x20
+    b.ge .prp_err
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_EQ
+    b.ne .prp_after_name
+    add x4, x4, 1
+    str x4, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expr.parse
+    cbz x0, .prp_err
+    mov x7, kyogre.RP_SIZE
+    madd x8, x24, x7, x23
+    str x0, [x8, kyogre.RP_DEFAULT]
+.prp_after_name:
+    add x24, x24, 1
+    ldr x4, [x21]
+    cmp x4, x20
+    b.ge .prp_err
+    mov x0, x19
+    mov x1, x4
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_RPAREN
+    b.eq .prp_loop
+    cmp x5, kyogre.TOK_COMMA
+    b.ne .prp_err
+    add x4, x4, 1
+    str x4, [x21]
+    b .prp_loop
+.prp_done:
+    add x4, x4, 1
+    str x4, [x21]
+    mov x0, x23
+    mov x1, x24
+    b .prp_ret
+.prp_none_frame:
+    mov x0, 0
+    mov x1, 0
+.prp_ret:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+.prp_none:
+    mov x0, 0
+    mov x1, 0
+    ret
+.prp_err:
+    mov x0, x22
+    mov x1, 1
+    adr x2, .m_prp
+    bl sys.diag_err
+    mov x0, 0
+    mov x1, 0
+    b .prp_ret
+.m_prp: byte "invalid parameter list in 'region'", 0
+align 4
+
 // ---- Region Attributes (align=N, requires=feat1+feat2, alloc/write/exec/nobits) ----
 // parse_region_attrs(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=mod_idx, x5=cur_scope)
 //   -> x0=ok(1/0), x1=reqs_mask, x2=align_val, x3=has_attrs(1/0), x4=elf_attrs
@@ -7177,6 +8059,7 @@ parse_region_attrs:
     stp x25, x26, [sp, 64]
     str x27, [sp, 80]
     str xzr, [sp, 88]           // [sp, 88] = elf_attrs
+    str xzr, [sp, 96]           // [sp, 96] = address expression
 
     mov x19, x0                 // toks
     mov x20, x1                 // ntoks
@@ -7227,6 +8110,12 @@ parse_region_attrs:
     adr x1, .ka_align
     bl sys.strcaseeq
     cbnz x0, .pra_align
+
+    // Check 'address'
+    ldr x0, [sp]
+    adr x1, .ka_address
+    bl sys.strcaseeq
+    cbnz x0, .pra_address
 
     // Check ELF attributes (alloc/write/exec/nobits) -> allowed only in FMT_ELF64_OBJ
     ldr x0, [sp]
@@ -7398,12 +8287,41 @@ parse_region_attrs:
     mov x26, x0
     b .pra_loop
 
+.pra_address:
+    add sp, sp, 16
+    ldr x4, [x28, kyogre.ST_OUT_FMT]
+    cmp x4, kyogre.FMT_ELF64_OBJ
+    b.eq .pra_err_addr_obj
+    ldr x1, [x21]
+    cmp x1, x20
+    b.ge .pra_err_attr
+    mov x0, x19
+    bl lexer.tok_ptr
+    ldr x2, [x0, kyogre.TK_KIND]
+    cmp x2, kyogre.TOK_EQ
+    b.ne .pra_err_attr
+    ldr x1, [x21]
+    add x1, x1, 1
+    str x1, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expr.parse
+    cbz x0, .pra_fail
+    str x0, [sp, 96]
+    ldr x4, [sp, 88]
+    orr x4, x4, kyogre.REG_ATTR_ADDRESS
+    str x4, [sp, 88]
+    b .pra_loop
+
 .pra_ok:
     mov x0, 1
     mov x1, x25
     mov x2, x26
     mov x3, x27
     ldr x4, [sp, 88]
+    ldr x5, [sp, 96]
     b .pra_ret
 .pra_err_elf:
     ldr x1, [sp, 8]
@@ -7432,6 +8350,12 @@ parse_region_attrs:
     adr x2, .m_ra_feat
     bl sys.diag_err
     b .pra_fail
+.pra_err_addr_obj:
+    mov x0, x22
+    mov x1, 1
+    adr x2, .m_ra_addr_obj
+    bl sys.diag_err
+    b .pra_fail
 .pra_err_align:
     mov x0, x22
     mov x1, 1
@@ -7449,6 +8373,7 @@ parse_region_attrs:
     mov x2, 1
     mov x3, 0
     mov x4, 0
+    mov x5, 0
 .pra_ret:
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
@@ -7460,6 +8385,7 @@ parse_region_attrs:
 
 .ka_requires: byte "requires", 0
 .ka_align:    byte "align", 0
+.ka_address:  byte "address", 0
 .ka_alloc:    byte "alloc", 0
 .ka_write:    byte "write", 0
 .ka_exec:     byte "exec", 0
@@ -7468,6 +8394,7 @@ parse_region_attrs:
 .m_ra_arch:   byte "CPU feature in 'requires=' is not valid for target architecture", 0
 .m_ra_feat:   byte "unknown or invalid CPU feature in 'requires='", 0
 .m_ra_align:  byte "'region' align must be a positive power of two", 0
+.m_ra_addr_obj: byte "address regions are for raw address spaces; use a 'nobits' region for elf64-obj", 0
 .m_ra_attr:   byte "unknown region attribute", 0
 kf_asimd:     byte "asimd", 0
 kf_sse2:      byte "sse2", 0
@@ -7730,8 +8657,14 @@ write_map_file:
     ldr x1, [x26, kyogre.RG_MOD]
     cmp x1, x21
     b.ne .wm_reg_nx
-    // Sum bytes for region x24
+    // Sum bytes for region x24 (address-only regions use their reservation cursor).
     mov x23, 0
+    ldr x1, [x26, kyogre.RG_ATTRS]
+    tst x1, kyogre.REG_ATTR_ADDRESS
+    b.eq .wm_rb_init
+    ldr x23, [x26, kyogre.RG_DATA_LEN]
+    b .wm_rb_done
+.wm_rb_init:
     mov x27, 0
     ldr x10, [x28, kyogre.ST_STMT_LEN]
 .wm_rb_lp:
@@ -7757,6 +8690,12 @@ write_map_file:
     bl sys.out_cstr
     mov x0, x23
     bl sys.out_dec
+    ldr x1, [x26, kyogre.RG_ATTRS]
+    tst x1, kyogre.REG_ATTR_ADDRESS
+    b.eq .wm_reg_emit_state
+    adr x0, .wm_s_address
+    b .wm_reg_ep
+.wm_reg_emit_state:
     ldr x1, [x26, kyogre.RG_EMITTED]
     cbz x1, .wm_reg_unem
     adr x0, .wm_s_em
@@ -7850,6 +8789,7 @@ write_map_file:
 .wm_s_reg:  byte "  region ", 0
 .wm_s_em:   byte " bytes  [emitted]", 0
 .wm_s_unem: byte " bytes  [unemitted]", 0
+.wm_s_address: byte " bytes  [address-only]", 0
 .wm_s_rreq: byte "  requires=", 0
 .wm_s_syms: byte "\n## Symbols\n", 0
 .wm_s_0x:   byte "0x", 0

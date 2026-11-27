@@ -1285,3 +1285,126 @@ EOF
 ./kyogre asm --arch x86 "$TMP/mech_x64.asm" -o "$TMP/mech_x64_c.bin"
 cmp "$TMP/mech_x64_sh.bin" "$TMP/mech_x64_c.bin"
 echo "PASS: addr/ldsym/movi, call/tail/vcall, cmp -k / bic imm, cstr, region align & split >504B frames verified on AArch64 + x86-64!"
+
+
+echo "=== 16. Stage 7: Address Reservations, Parameterized Regions & Call Contracts ==="
+cat > "$TMP/address_alloc.asm" << 'EOF'
+org 0x400000
+struct Item
+    value: u64
+end
+base:
+fill 4
+region storage, address=base
+first:  reserve u8, align=16
+items:  reserve Item[3], align=8
+bytes:  reserve u8[9]
+end
+assert first == base
+assert items == base + 8
+assert bytes == base + 0x20
+addr x0, bytes
+ret
+EOF
+"$SH" asm --arch aarch64 "$TMP/address_alloc.asm" -o "$TMP/address_alloc_sh.bin"
+./kyogre asm --arch aarch64 "$TMP/address_alloc.asm" -o "$TMP/address_alloc_c.bin"
+cmp "$TMP/address_alloc_sh.bin" "$TMP/address_alloc_c.bin"
+test "$(wc -c < "$TMP/address_alloc_sh.bin")" -eq 16
+"$SH" asm --arch aarch64 --map "$TMP/address_alloc_sh.map" "$TMP/address_alloc.asm" -o "$TMP/address_alloc_map_sh.bin"
+./kyogre asm --arch aarch64 --map "$TMP/address_alloc_c.map" "$TMP/address_alloc.asm" -o "$TMP/address_alloc_map_c.bin"
+grep -q '\[address-only\]' "$TMP/address_alloc_sh.map"
+grep -q '\[address-only\]' "$TMP/address_alloc_c.map"
+grep -q 'address_alloc.first' "$TMP/address_alloc_sh.map"
+grep -q 'first' "$TMP/address_alloc_c.map"
+cat > "$TMP/nobits_reserve.asm" << 'EOF'
+region bss, alloc, write, nobits
+first: reserve u8, align=16
+words: reserve u64[3], align=8
+end
+EOF
+"$SH" asm --arch x86 --format elf64-obj "$TMP/nobits_reserve.asm" -o "$TMP/nobits_reserve_sh.o"
+./kyogre asm --arch x86 --format elf64-obj "$TMP/nobits_reserve.asm" -o "$TMP/nobits_reserve_c.o"
+cmp "$TMP/nobits_reserve_sh.o" "$TMP/nobits_reserve_c.o"
+
+cat > "$TMP/parameter_module.asm" << 'EOF'
+region words(a, b=0x44, c=a + b)
+dword a, b, c
+end
+EOF
+cat > "$TMP/parameter_use.asm" << 'EOF'
+org 0
+import "parameter_module.asm" as pm
+emit pm.words(a=0x11)
+EOF
+"$SH" asm --arch x86 -I "$TMP" "$TMP/parameter_use.asm" -o "$TMP/parameter_sh.bin"
+./kyogre asm --arch x86 -I "$TMP" "$TMP/parameter_use.asm" -o "$TMP/parameter_c.bin"
+cmp "$TMP/parameter_sh.bin" "$TMP/parameter_c.bin"
+printf '\x11\x00\x00\x00\x44\x00\x00\x00\x55\x00\x00\x00' > "$TMP/parameter_expected.bin"
+cmp "$TMP/parameter_sh.bin" "$TMP/parameter_expected.bin"
+
+cat > "$TMP/call_contracts.asm" << 'EOF'
+contract target
+    inputs x0
+    outputs x0
+    clobbers x1
+    stack_max 0
+    stack_net 0
+end
+target:
+    ret
+contract good_callsite
+    outputs x0
+    clobbers x0, x1, x30
+    stack_max 0
+    stack_net 0
+end
+good_callsite:
+    mov x0, 7
+    bl target
+    ret
+contract mechanical_callsite
+    outputs x0
+    clobbers x0, x1, x8, x30
+    stack_max 0
+    stack_net 0
+end
+mechanical_callsite:
+    mov x0, 7
+    call [target] using x8
+    ret
+contract bad_clobbered_read
+    outputs x0
+    clobbers x0, x1, x30
+    stack_max 0
+    stack_net 0
+end
+bad_clobbered_read:
+    mov x0, 7
+    bl target
+    add x0, x1, 1
+    ret
+contract bad_missing_input
+    outputs x0
+    clobbers x0, x1, x30
+    stack_max 0
+    stack_net 0
+end
+bad_missing_input:
+    bl target
+    mov x0, 0
+    ret
+EOF
+"$SH" advise --contracts --arch aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_sh.txt"
+./kyogre advise --contracts --arch aarch64 "$TMP/call_contracts.asm" > "$TMP/call_contracts_c.txt"
+grep -q '^\[PROVEN  \].*target' "$TMP/call_contracts_sh.txt"
+grep -q '^\[PROVEN  \].*good_callsite' "$TMP/call_contracts_sh.txt"
+grep -q '^\[PROVEN  \].*mechanical_callsite' "$TMP/call_contracts_sh.txt"
+grep -q '^\[VIOLATED\].*bad_clobbered_read' "$TMP/call_contracts_sh.txt"
+grep -q '^\[VIOLATED\].*bad_missing_input' "$TMP/call_contracts_sh.txt"
+grep -q '^\[PROVEN  \].*good_callsite' "$TMP/call_contracts_c.txt"
+test "$(grep -c '^\[VIOLATED\]' "$TMP/call_contracts_sh.txt")" -eq 2
+test "$(grep -c '^\[VIOLATED\]' "$TMP/call_contracts_c.txt")" -eq 2
+printf 'import "std/pe64_exe.asm" as peexe\n' > "$TMP/peexe_import.asm"
+./kyogre asm --arch aarch64 -I . "$TMP/peexe_import.asm" -o "$TMP/peexe_import.bin"
+test ! -s "$TMP/peexe_import.bin"
+echo "PASS: address reservations, parameterized regions, PE header import, and defined/unspecified/preserved call contracts verified on C17 + selfhost!"

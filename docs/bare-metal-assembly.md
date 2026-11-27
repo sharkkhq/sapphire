@@ -77,6 +77,38 @@ Source text and strings use UTF-8. Double quotes emit the enclosed bytes in a `b
 
 Instruction and data values may reference forward labels. Layout inputs for `org`, `bits`, `fill`, `align`, and `padto` must be integers computable from earlier numeric constants and literals independently of label placement. Constant definitions may refer forward for other uses. Cycles are errors. `end - start` in a data field is resolved after layout.
 
+### Address-only reservations
+
+`region name, address=base` declares an address-only region. It advances a separate **address cursor**, never the file cursor, and emits no bytes. It is suitable for virtual memory, physical memory, memory-mapped peripherals, boot-time RAM, or any other bare-metal address space; it implies no MMU or runtime allocation.
+
+Inside an address region, a label followed by `reserve Type` or `reserve Type[count]` places a typed zero-length-on-disk allocation at the current address. Primitive scalar types (`u8` through `u64`, `i8` through `i64`, `f32`, `f64`) and struct types, including `module.Type`, are accepted. `align=N` overrides the natural primitive alignment; struct reservation alignment may be stated explicitly. Alignment is applied at the address cursor before the label is placed. Address regions reject initialized data, instructions, and ordinary file layout directives.
+
+```asm
+region ram, address=0x80000000
+obj:   reserve DemoState, align=16
+line:  reserve u32[32], align=64
+scratch: reserve u8[4096], align=4096
+end
+```
+
+The labels are ordinary address symbols usable with `addr`, expressions, contracts, assertions, and map output. Reserving storage has no runtime effect and does not allocate, touch, zero, map, or initialize memory. Initial zero state must be supplied by the target environment or by explicit program writes.
+
+### Parameterized regions
+
+A region may declare compile-time parameters after its name:
+
+```asm
+region pair(a, b=0)
+    dword a, b, a + b
+end
+
+emit pair(a=7)
+```
+
+Parameters are immutable expression bindings scoped to that region. `emit mod.region(name=value, ...)` is the only instantiation operation: it binds every required parameter, applies defaults, and then emits the region at the current explicit location. Unknown, duplicate, and missing arguments are errors. Parameterization is compile-time-only and deterministic; it performs no implicit allocation, emission, relocation, linking, or address assignment. Ordinary unparameterized `emit` syntax remains unchanged.
+
+Defaults are evaluated in the declaring module. Explicit argument expressions are evaluated in the emitting module and may refer to forward labels there. Re-evaluation obeys the normal multi-pass layout rules and does not introduce a second runtime name space. Each region remains single-emission for an image, matching existing region placement semantics.
+
 ## Encoding and diagnostics
 
 Each instruction statement encodes one architectural instruction. Operand registers, flags, memory effects, and widths retain their machine meanings. The assembler may choose a short immediate when its architectural extension gives the requested value. `add rax, 255` therefore requires a wider immediate than `add rax, -1`. `mov rax, 0` retains a 64-bit MOV. For literal fields choose the shortest legal encoding of the written operands. Break equal-length ties by lexicographic byte order among canonical forms, excluding redundant prefixes. For label-dependent immediates and register displacements, reserve the widest normal field for the written form so layout is independent of whether a definition occurs earlier or later. A 64-bit immediate address in `mov rax, item` occupies the full immediate field.

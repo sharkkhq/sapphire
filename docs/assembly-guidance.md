@@ -87,6 +87,19 @@ The decrement leaves Z alone, so this tests an earlier flag. If you meant to tes
 
 `until n == 0` emits `cbnz x1, head` and preserves NZCV. The outcome can differ from branching on the earlier Z, which is why this appears only when the author asks for intent questions. If the earlier comparison was deliberate, the original spelling already communicates the chosen flag.
 
+## Contract-aware callsites
+
+Routine contracts are also interprocedural call effects. During contract proof, every register has one of four states:
+
+- **defined**: a meaningful value is established on the current path;
+- **preserved**: the exact incoming value is still present;
+- **unspecified**: a permitted callee clobber replaced the value with an unknown one;
+- **undefined**: no valid value is established on the current path.
+
+At a direct contracted call, each callee `inputs` register/vector must be defined or preserved. Callee `outputs` become defined after the call when it returns; an output that was already an input may legitimately retain its preserved incoming value along a path. Callee `clobbers` become unspecified, and a subsequent meaningful read is a contract violation until another instruction redefines the register. Registers and vectors outside both sets remain preserved. A `noreturn` callee removes the fallthrough edge. Uncontracted or indirect calls remain `UNPROVEN` rather than inheriting a permissive universal effect.
+
+The same rule applies to x86-64 `call` and AArch64 `bl`. Mechanical call expansion retains source-target metadata so a statically named contracted target can be checked; computed `vcall` destinations remain opaque. Stack `stack_max` and `stack_net` compose at the callsite in the existing proof engine. Contract checking remains a read-only `advise` operation and does not change ordinary assembly bytes.
+
 ## Adding a rule
 
 Each rule is a small definition with a stable ID, target and mode, advice kind, accepted operand patterns, required machine facts, observation points, proof of equivalence or statement of the intent difference, exclusions, benefit calculation, source anchor, message, and fixtures. A rule may reference the extension’s machine-effect contracts. A missing proof obligation or missing effect keeps it out of the default report. Deterministic rules and short message templates are sufficient for the first implementation.

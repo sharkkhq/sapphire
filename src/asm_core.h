@@ -97,6 +97,7 @@ typedef enum {
     STMT_FILL,
     STMT_ALIGN,
     STMT_PADTO,
+    STMT_RESERVE,
     STMT_INSN,
 } StmtKind;
 
@@ -117,6 +118,8 @@ typedef struct {
     int repeat_test_sym;   /* private test label sym_idx, else -1 */
     int repeat_exit_sym;   /* private exit label sym_idx, else -1 */
     char **active_aliases; /* 31-entry phys reg -> alias snapshot at repeat until (advise only) */
+    int mechanical_call_kind; /* 0=none, 1=contracted call, 2=contracted tail */
+    Expr *mechanical_call_target;
 } AdviseStmtMeta;
 
 typedef struct {
@@ -139,9 +142,10 @@ typedef struct {
     DataItem *data_items;
     size_t data_count;
 
-    /* STMT_FILL / STMT_ALIGN / STMT_PADTO */
+    /* STMT_FILL / STMT_ALIGN / STMT_PADTO / STMT_RESERVE */
     uint64_t layout_arg;
     uint8_t fill_byte;
+    uint64_t reserve_align; /* STMT_RESERVE alignment at the address cursor */
 
     /* STMT_INSN */
     void *insn_data;      /* backend-specific parsed instruction (X86Insn* or A64Insn*) */
@@ -233,6 +237,7 @@ enum {
     REG_ATTR_NOBITS       = 1u << 3,
     REG_ATTR_HAS_ALIGN    = 1u << 4,
     REG_ATTR_HAS_REQUIRES = 1u << 5,
+    REG_ATTR_ADDRESS      = 1u << 6,
 };
 
 enum {
@@ -251,6 +256,16 @@ typedef struct {
     int64_t addend;   /* RELA addend */
 } ObjReloc;
 
+typedef struct RegionParam {
+    char *name;
+    Expr *default_expr;       /* optional default, in the declaring module */
+    int arg_module_idx;       /* -1 until explicitly bound at emit */
+    int arg_scope_idx;
+    int arg_region_idx;       /* caller parameter region active at emit, or -1 */
+    Expr *arg_expr;           /* expression, in the emitting module */
+    bool evaluating;          /* cycle guard for parameter/default evaluation */
+} RegionParam;
+
 typedef struct {
     int module_idx;
     char *name;
@@ -259,7 +274,12 @@ typedef struct {
     bool has_attrs;
     uint32_t attrs;
     uint32_t req_features; /* explicit CPU_FEAT_* mask from requires=... */
-    uint64_t align;   /* explicit align=N (default 1) */
+    uint64_t align;        /* explicit align=N (default 1) */
+    Expr *address_expr;    /* absolute address base for a non-emitting address region */
+    int address_module_idx;
+    int address_scope_idx;
+    RegionParam *params;
+    size_t param_len, param_cap;
     SrcLoc first_loc;
     Stmt *stmts;
     size_t stmt_len, stmt_cap;
@@ -296,6 +316,7 @@ struct AsmContext {
     size_t region_len, region_cap;
     int active_region_idx; /* -1 when emitting to ctx->stmts, else index into ctx->regions */
     int emit_region_idx;   /* >= 0 during per-region layout/emit in FMT_ELF64_OBJ, else -1 */
+    int eval_region_idx;   /* source region whose parameters are active during expression evaluation */
 
     ExportDecl *exports;
     size_t export_len, export_cap;

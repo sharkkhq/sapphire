@@ -12,7 +12,7 @@
 bool asm_is_directive(const char *s) {
     static const char *const dirs[] = {
         "bits", "org", "byte", "cstr", "word", "dword", "qword", "f32", "f64",
-        "fill", "align", "padto", "include", "import", "region", "emit",
+        "fill", "align", "padto", "reserve", "include", "import", "region", "emit",
         "export", "extern",
         "struct", "enum", "assert", "contract", "frame",
         "if_arch", "elseif_arch", "if_const", "elseif_const",
@@ -39,6 +39,7 @@ static void free_stmt_array(Arch arch, Stmt *stmts, size_t len) {
     for (size_t i = 0; i < len; i++) {
         Stmt *st = &stmts[i];
         free(st->adv.guard_alias);
+        expr_free(st->adv.mechanical_call_target);
         if (st->adv.active_aliases) {
             for (int r = 0; r < 31; r++) free(st->adv.active_aliases[r]);
             free(st->adv.active_aliases);
@@ -66,6 +67,7 @@ void asm_init(AsmContext *ctx, Arch arch) {
     ctx->output_format = FMT_RAW;
     ctx->active_region_idx = -1;
     ctx->emit_region_idx = -1;
+    ctx->eval_region_idx = -1;
     diag_init(&ctx->diags);
 }
 
@@ -98,6 +100,13 @@ void asm_free(AsmContext *ctx) {
         free(reg->asserts);
         free(reg->match_cases);
         free(reg->match_arms);
+        expr_free(reg->address_expr);
+        for (size_t j = 0; j < reg->param_len; j++) {
+            free(reg->params[j].name);
+            expr_free(reg->params[j].default_expr);
+            expr_free(reg->params[j].arg_expr);
+        }
+        free(reg->params);
         bytebuf_free(&reg->data);
         free(reg->relocs);
     }
@@ -388,6 +397,7 @@ typedef struct {
     AsmContext *ctx;
     int module_idx;
     int scope_label_idx;
+    int region_idx;     /* parameterized source region active for this expression, or -1 */
     bool layout_only;   /* true during parse-time evaluation of org/bits/fill/align/padto */
     int max_parse_order;
 } ResolveEnv;
@@ -396,6 +406,44 @@ static bool resolve_symbol_cb(void *vctx, const Expr *ref, EvalResult *out,
                               bool allow_unresolved, bool *was_unresolved) {
     ResolveEnv *env = (ResolveEnv *)vctx;
     AsmContext *ctx = env->ctx;
+
+    if (ref->kind == EXPR_SYM && env->region_idx >= 0 &&
+        (size_t)env->region_idx < ctx->region_len) {
+        Region *reg = &ctx->regions[env->region_idx];
+        for (size_t pi = 0; pi < reg->param_len; pi++) {
+            RegionParam *p = &reg->params[pi];
+            if (strcmp(p->name, ref->sym_name) != 0) continue;
+            const Expr *bound = p->arg_expr ? p->arg_expr : p->default_expr;
+            if (!bound) {
+                diag_error(&ctx->diags, ref->loc,
+                           "missing region parameter '%s' for '%s'", p->name, reg->name);
+                return false;
+            }
+            ResolveEnv sub = *env;
+            if (p->arg_expr) {
+                sub.module_idx = p->arg_module_idx;
+                sub.scope_label_idx = p->arg_scope_idx;
+                sub.region_idx = p->arg_region_idx;
+            } else {
+                sub.module_idx = reg->module_idx;
+                sub.scope_label_idx = -1;
+                sub.region_idx = env->region_idx;
+            }
+            if (p->evaluating) {
+                diag_error(&ctx->diags, ref->loc,
+                           "cyclic region parameter '%s' in '%s'", p->name, reg->name);
+                return false;
+            }
+            p->evaluating = true;
+            bool unres = false;
+            bool ok = expr_eval(bound, 0, true, resolve_symbol_cb, &sub,
+                                allow_unresolved, &unres, out, &ctx->diags);
+            p->evaluating = false;
+            if (was_unresolved && unres) *was_unresolved = true;
+            return ok;
+        }
+    }
+
     int sid = -1;
 
     if (ref->kind == EXPR_PRIV_SYM) {
@@ -571,6 +619,7 @@ static bool resolve_symbol_cb(void *vctx, const Expr *ref, EvalResult *out,
         .ctx = ctx,
         .module_idx = sym->module_idx,
         .scope_label_idx = sym->parent_sym_idx,
+        .region_idx = env->region_idx,
         .layout_only = env->layout_only,
         .max_parse_order = env->layout_only ? sym->parse_order : env->max_parse_order,
     };
@@ -619,6 +668,7 @@ bool asm_eval_expr(AsmContext *ctx, const Expr *e,
         .ctx = ctx,
         .module_idx = module_idx,
         .scope_label_idx = scope_label_idx,
+        .region_idx = ctx->eval_region_idx,
         .layout_only = false,
         .max_parse_order = INT32_MAX,
     };
@@ -636,6 +686,7 @@ static bool eval_layout_int(AsmContext *ctx, const Expr *e, int module_idx, int 
         .ctx = ctx,
         .module_idx = module_idx,
         .scope_label_idx = scope_label_idx,
+        .region_idx = ctx->eval_region_idx,
         .layout_only = true,
         .max_parse_order = ctx->next_parse_order,
     };
@@ -649,6 +700,71 @@ static bool eval_layout_int(AsmContext *ctx, const Expr *e, int module_idx, int 
         return false;
     }
     *out_val = res.val;
+    return true;
+}
+
+static bool eval_type_size(AsmContext *ctx, int mod_idx,
+                           const Token *toks, size_t ntoks, size_t *pos,
+                           uint64_t *out_size, uint64_t *out_align) {
+    if (*pos >= ntoks || toks[*pos].kind != TOK_IDENT) {
+        diag_error(&ctx->diags, *pos < ntoks ? toks[*pos].loc : (SrcLoc){ NULL, 0, 0 },
+                   "expected type name in 'reserve'");
+        return false;
+    }
+    const char *tn = toks[*pos].text;
+    SrcLoc loc = toks[*pos].loc;
+    (*pos)++;
+    uint64_t elem = 0;
+    if (strcmp(tn, "u8") == 0 || strcmp(tn, "i8") == 0) elem = *out_align = 1;
+    else if (strcmp(tn, "u16") == 0 || strcmp(tn, "i16") == 0) elem = *out_align = 2;
+    else if (strcmp(tn, "u32") == 0 || strcmp(tn, "i32") == 0 || strcmp(tn, "f32") == 0) elem = *out_align = 4;
+    else if (strcmp(tn, "u64") == 0 || strcmp(tn, "i64") == 0 || strcmp(tn, "f64") == 0) elem = *out_align = 8;
+    else {
+        int target_mod = mod_idx;
+        const char *type_name = tn;
+        if (*pos + 1 < ntoks && toks[*pos].kind == TOK_DOT && toks[*pos + 1].kind == TOK_IDENT) {
+            target_mod = find_module_by_name(ctx, tn);
+            type_name = toks[*pos + 1].text;
+            *pos += 2;
+        }
+        char sz_name[256];
+        snprintf(sz_name, sizeof(sz_name), "%s.SIZE", type_name);
+        int sid = target_mod >= 0 ? find_ordinary_sym(ctx, target_mod, sz_name) : -1;
+        if (sid < 0 || ctx->syms[sid].kind != SYM_CONST) {
+            diag_error(&ctx->diags, loc, "unknown reservation type '%s'", tn);
+            return false;
+        }
+        I128 sv;
+        if (!eval_layout_int(ctx, ctx->syms[sid].const_expr, target_mod, -1, &sv) ||
+            i128_is_neg(sv) || !i128_fits_u64(sv)) return false;
+        elem = i128_to_u64(sv);
+        *out_align = 8; /* portable scalar default; callers can state a larger or different struct alignment */
+    }
+
+    uint64_t count = 1;
+    if (*pos < ntoks && toks[*pos].kind == TOK_LBRACKET) {
+        (*pos)++;
+        Expr *e = expr_parse(toks, ntoks, pos, &ctx->diags);
+        if (!e || *pos >= ntoks || toks[*pos].kind != TOK_RBRACKET) {
+            expr_free(e);
+            diag_error(&ctx->diags, loc, "expected closing ']' in reservation array");
+            return false;
+        }
+        (*pos)++;
+        I128 cv;
+        bool ok = eval_layout_int(ctx, e, mod_idx, -1, &cv);
+        expr_free(e);
+        if (!ok || i128_is_neg(cv) || !i128_fits_u64(cv) || i128_is_zero(cv)) {
+            diag_error(&ctx->diags, loc, "reservation array count must be a positive 64-bit integer");
+            return false;
+        }
+        count = i128_to_u64(cv);
+    }
+    if (elem != 0 && count > UINT64_MAX / elem) {
+        diag_error(&ctx->diags, loc, "reservation size overflows 64-bit address space");
+        return false;
+    }
+    *out_size = elem * count;
     return true;
 }
 
@@ -1272,8 +1388,11 @@ static void emit_region_into_current(AsmContext *ctx, int rid, SrcLoc emit_loc) 
         int new_idx = add_stmt(ctx, st);
         if (ctx->active_region_idx < 0) {
             ctx->stmts[new_idx].source_region_idx = orig_reg;
-        } else if ((st.kind == STMT_LABEL || st.kind == STMT_CONST_ANCHOR) && st.sym_idx >= 0) {
-            ctx->syms[st.sym_idx].region_idx = ctx->active_region_idx;
+        } else {
+            ctx->regions[ctx->active_region_idx].stmts[new_idx].source_region_idx = orig_reg;
+            if ((st.kind == STMT_LABEL || st.kind == STMT_CONST_ANCHOR) && st.sym_idx >= 0) {
+                ctx->syms[st.sym_idx].region_idx = ctx->active_region_idx;
+            }
         }
         if (st.kind == STMT_CONST_ANCHOR && st.sym_idx >= 0) {
             ctx->syms[st.sym_idx].const_stmt_idx = new_idx;
@@ -1795,11 +1914,11 @@ static const char *x64_gp64_name_by_num(int num) {
     return (num >= 0 && num < 16) ? names[num] : "rax";
 }
 
-static void emit_synth_insn(AsmContext *ctx, int mod_idx, int cur_scope, int cur_bits,
-                            SrcLoc loc, const char *text) {
+static int emit_synth_insn(AsmContext *ctx, int mod_idx, int cur_scope, int cur_bits,
+                           SrcLoc loc, const char *text) {
     TokenList tl;
     if (!lex_source(loc.file ? loc.file : "<frame>", text, strlen(text), &tl, &ctx->diags)) {
-        return;
+        return -1;
     }
     size_t p = 0;
     void *insn = (ctx->arch == ARCH_X86)
@@ -1809,7 +1928,9 @@ static void emit_synth_insn(AsmContext *ctx, int mod_idx, int cur_scope, int cur
     if (insn) {
         int idx = asm_emit_insn_stmt(ctx, mod_idx, cur_scope, cur_bits, loc, insn, text);
         asm_stmt_at(ctx, (size_t)idx)->from_sugar = true;
+        return idx;
     }
+    return -1;
 }
 
 /* ---- Mechanical Instruction Expansions: addr, ldsym, movi ---- */
@@ -1974,6 +2095,12 @@ bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int c
             if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
             return true;
         }
+        size_t target_pos = expr_start;
+        Expr *call_target = expr_parse(toks, ntoks, &target_pos, &ctx->diags);
+        if (!call_target || target_pos != rbr) {
+            expr_free(call_target);
+            call_target = NULL;
+        }
         *pos = rbr + 1;
         bool is64 = false;
         int rnum = -1;
@@ -1982,6 +2109,7 @@ bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int c
             if (*pos >= ntoks || toks[*pos].kind != TOK_IDENT ||
                 !parse_mech_gp_reg(ctx->arch, toks[*pos].text, &is64, &rnum) || !is64) {
                 diag_error(&ctx->diags, loc, "'%s [sym] using' requires a 64-bit scratch register", kw);
+                expr_free(call_target);
                 skip_to_eol(toks, ntoks, pos);
                 if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
                 return true;
@@ -1989,15 +2117,17 @@ bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int c
             (*pos)++;
         } else if (ctx->arch == ARCH_AARCH64) {
             diag_error(&ctx->diags, loc, "'%s [sym]' requires 'using <x0..x30>' on AArch64", kw);
+            expr_free(call_target);
             skip_to_eol(toks, ntoks, pos);
             if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
             return true;
         }
         expect_eol(toks, ntoks, pos, &ctx->diags);
         char line[512];
+        int final_stmt = -1;
         if (ctx->arch == ARCH_X86) {
             snprintf(line, sizeof(line), "%s qword [rel %s]", is_call ? "call" : "jmp", expr_buf);
-            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            final_stmt = emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
         } else {
             snprintf(line, sizeof(line), "adrp x%d, %s", rnum, expr_buf);
             emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
@@ -2008,7 +2138,14 @@ bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int c
             }
             emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
             snprintf(line, sizeof(line), "%s x%d", is_call ? "blr" : "br", rnum);
-            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            final_stmt = emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        }
+        if (final_stmt >= 0 && call_target) {
+            Stmt *st = asm_stmt_at(ctx, (size_t)final_stmt);
+            st->adv.mechanical_call_kind = is_call ? 1 : 2;
+            st->adv.mechanical_call_target = call_target;
+        } else {
+            expr_free(call_target);
         }
         return true;
     }
@@ -2908,6 +3045,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
         bool forbid_placed = (is_import && cur_region < 0) ||
                              (ctx->output_format == FMT_ELF64_OBJ && cur_region < 0);
         bool in_nobits = (cur_region >= 0 && (ctx->regions[cur_region].attrs & REG_ATTR_NOBITS) != 0);
+        bool in_address = (cur_region >= 0 && (ctx->regions[cur_region].attrs & REG_ATTR_ADDRESS) != 0);
         const char *forbid_ctx = (ctx->output_format == FMT_ELF64_OBJ && !is_import)
                                      ? "in '--format elf64-obj'"
                                      : "in an imported module";
@@ -3142,9 +3280,9 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 continue;
             }
-            if (in_nobits) {
+            if (in_nobits || in_address) {
                 diag_error(&ctx->diags, kw_loc,
-                           "initialized data ('%s') is not allowed inside a 'nobits' region (use 'fill' or 'align' with zero fill)",
+                           "initialized data ('%s') is not allowed inside an address or nobits region (use 'reserve')",
                            kw);
                 skip_to_eol(toks, ntoks, &pos);
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
@@ -3164,14 +3302,68 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 continue;
             }
-            if (in_nobits) {
+            if (in_nobits || in_address) {
                 diag_error(&ctx->diags, kw_loc,
-                           "initialized data ('%s') is not allowed inside a 'nobits' region", kw);
+                           "initialized data ('%s') is not allowed inside an address or nobits region", kw);
                 skip_to_eol(toks, ntoks, &pos);
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 continue;
             }
             parse_float_data_directive(ctx, mod_idx, cur_scope, cur_bits, dw, kw_loc, toks, ntoks, &pos);
+            continue;
+        }
+
+        if (ascii_strcasecmp(kw, "reserve") == 0) {
+            pos++;
+            bool valid_region = cur_region >= 0 &&
+                ((ctx->regions[cur_region].attrs & (REG_ATTR_NOBITS | REG_ATTR_ADDRESS)) != 0);
+            if (!valid_region) {
+                diag_error(&ctx->diags, kw_loc,
+                           "'reserve' requires an address or nobits region");
+                skip_to_eol(toks, ntoks, &pos);
+                if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
+                continue;
+            }
+            uint64_t size = 0, align = 1;
+            bool ok = eval_type_size(ctx, mod_idx, toks, ntoks, &pos, &size, &align);
+            if (ok && pos < ntoks && toks[pos].kind == TOK_COMMA) {
+                pos++;
+                if (pos >= ntoks || toks[pos].kind != TOK_IDENT ||
+                    ascii_strcasecmp(toks[pos].text, "align") != 0 ||
+                    pos + 1 >= ntoks || toks[pos + 1].kind != TOK_EQ) {
+                    diag_error(&ctx->diags, kw_loc,
+                               "expected 'align=N' after ',' in 'reserve'");
+                    ok = false;
+                } else {
+                    pos += 2;
+                    Expr *ae = expr_parse(toks, ntoks, &pos, &ctx->diags);
+                    I128 av;
+                    if (!ae || !eval_layout_int(ctx, ae, mod_idx, cur_scope, &av) ||
+                        i128_is_neg(av) || !i128_fits_u64(av)) {
+                        ok = false;
+                    } else {
+                        align = i128_to_u64(av);
+                        if (align == 0 || (align & (align - 1)) != 0) {
+                            diag_error(&ctx->diags, ae ? ae->loc : kw_loc,
+                                       "reserve alignment must be a positive power of two");
+                            ok = false;
+                        }
+                    }
+                    expr_free(ae);
+                }
+            }
+            if (!expect_eol(toks, ntoks, &pos, &ctx->diags)) ok = false;
+            if (ok) {
+                add_stmt(ctx, (Stmt){
+                    .kind = STMT_RESERVE,
+                    .loc = kw_loc,
+                    .module_idx = mod_idx,
+                    .scope_label_idx = cur_scope,
+                    .bits = cur_bits,
+                    .layout_arg = size,
+                    .reserve_align = align,
+                });
+            }
             continue;
         }
 
@@ -3184,6 +3376,13 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             if (forbid_placed) {
                 diag_error(&ctx->diags, kw_loc,
                            "'%s' is not allowed outside a 'region' %s", kw, forbid_ctx);
+                skip_to_eol(toks, ntoks, &pos);
+                if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
+                continue;
+            }
+            if (in_address) {
+                diag_error(&ctx->diags, kw_loc,
+                           "'%s' is not meaningful in an address region (use reserve alignment)", kw);
                 skip_to_eol(toks, ntoks, &pos);
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 continue;
@@ -3485,6 +3684,62 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             SrcLoc rloc = toks[pos].loc;
             bool is_dot = (toks[pos].kind == TOK_DOT_IDENT);
             pos++;
+            RegionParam *header_params = NULL;
+            size_t header_param_len = 0;
+            size_t header_param_cap = 0;
+            if (pos < ntoks && toks[pos].kind == TOK_LPAREN) {
+                pos++;
+                bool closed_params = false;
+                while (pos < ntoks && toks[pos].kind != TOK_EOF && toks[pos].kind != TOK_NEWLINE) {
+                    if (toks[pos].kind == TOK_RPAREN) {
+                        pos++;
+                        closed_params = true;
+                        break;
+                    }
+                    if (toks[pos].kind != TOK_IDENT) {
+                        diag_error(&ctx->diags, toks[pos].loc, "expected region parameter name");
+                        break;
+                    }
+                    const char *pname = toks[pos].text;
+                    SrcLoc ploc = toks[pos].loc;
+                    pos++;
+                    for (size_t pi = 0; pi < header_param_len; pi++) {
+                        if (strcmp(header_params[pi].name, pname) == 0) {
+                            diag_error(&ctx->diags, ploc, "duplicate region parameter '%s'", pname);
+                            break;
+                        }
+                    }
+                    if (is_reserved_name(ctx->arch, pname)) {
+                        diag_error(&ctx->diags, ploc, "reserved name '%s' cannot be a region parameter", pname);
+                        break;
+                    }
+                    Expr *def = NULL;
+                    if (pos < ntoks && toks[pos].kind == TOK_EQ) {
+                        pos++;
+                        def = expr_parse(toks, ntoks, &pos, &ctx->diags);
+                        if (!def) break;
+                    }
+                    if (header_param_len == header_param_cap) {
+                        header_param_cap = header_param_cap ? header_param_cap * 2 : 4;
+                        header_params = xrealloc(header_params, header_param_cap * sizeof(*header_params));
+                    }
+                    header_params[header_param_len++] = (RegionParam){
+                        .name = xstrdup(pname), .default_expr = def,
+                        .arg_module_idx = -1, .arg_scope_idx = -1, .arg_region_idx = -1,
+                    };
+                    if (pos < ntoks && toks[pos].kind == TOK_COMMA) {
+                        pos++;
+                        continue;
+                    }
+                    if (pos < ntoks && toks[pos].kind == TOK_RPAREN) continue;
+                    diag_error(&ctx->diags, pos < ntoks ? toks[pos].loc : ploc,
+                               "expected ',' or ')' in region parameter list");
+                    break;
+                }
+                if (!closed_params) {
+                    diag_error(&ctx->diags, rloc, "unterminated region parameter list for '%s'", rname);
+                }
+            }
             if (!is_dot && is_reserved_name(ctx->arch, rname)) {
                 diag_error(&ctx->diags, rloc, "'%s' is a reserved name and cannot be used as a region name", rname);
                 skip_to_eol(toks, ntoks, &pos);
@@ -3496,6 +3751,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             uint64_t ralign = 1;
             bool rhas_attrs = false;
             bool rattr_ok = true;
+            Expr *address_expr = NULL;
             while (pos < ntoks && toks[pos].kind == TOK_COMMA) {
                 pos++;
                 if (pos >= ntoks || toks[pos].kind != TOK_IDENT) {
@@ -3580,6 +3836,16 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                         break;
                     }
                     rattrs |= REG_ATTR_HAS_REQUIRES;
+                } else if (ascii_strcasecmp(at, "address") == 0) {
+                    if (pos >= ntoks || toks[pos].kind != TOK_EQ) {
+                        diag_error(&ctx->diags, aloc, "expected '=' after 'address' in 'region %s'", rname);
+                        rattr_ok = false;
+                        break;
+                    }
+                    pos++;
+                    address_expr = expr_parse(toks, ntoks, &pos, &ctx->diags);
+                    if (!address_expr) { rattr_ok = false; break; }
+                    rattrs |= REG_ATTR_ADDRESS;
                 } else if (ascii_strcasecmp(at, "align") == 0) {
                     if (pos >= ntoks || toks[pos].kind != TOK_EQ) {
                         diag_error(&ctx->diags, aloc, "expected '=' after 'align' in 'region %s'", rname);
@@ -3610,21 +3876,44 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                     rattrs |= REG_ATTR_HAS_ALIGN;
                 } else {
                     diag_error(&ctx->diags, aloc,
-                               "unknown region attribute '%s' (expected alloc, write, exec, nobits, align=N, or requires=FEAT)", at);
+                               "unknown region attribute '%s' (expected alloc, write, exec, nobits, address=EXPR, align=N, or requires=FEAT)", at);
                     rattr_ok = false;
                     break;
                 }
             }
             if (!rattr_ok) {
+                expr_free(address_expr);
+                for (size_t pi = 0; pi < header_param_len; pi++) {
+                    free(header_params[pi].name);
+                    expr_free(header_params[pi].default_expr);
+                }
+                free(header_params);
                 skip_to_eol(toks, ntoks, &pos);
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 continue;
             }
             expect_eol(toks, ntoks, &pos, &ctx->diags);
+            if (ctx->output_format == FMT_ELF64_OBJ && (rattrs & REG_ATTR_ADDRESS)) {
+                diag_error(&ctx->diags, kw_loc,
+                           "address regions are for raw address spaces; use a 'nobits' region for '--format elf64-obj'");
+                expr_free(address_expr);
+                for (size_t pi = 0; pi < header_param_len; pi++) {
+                    free(header_params[pi].name);
+                    expr_free(header_params[pi].default_expr);
+                }
+                free(header_params);
+                continue;
+            }
             if (ctx->output_format == FMT_RAW &&
                 (rattrs & (REG_ATTR_ALLOC | REG_ATTR_WRITE | REG_ATTR_EXEC | REG_ATTR_NOBITS)) != 0) {
                 diag_error(&ctx->diags, kw_loc,
                            "region attributes (alloc/write/exec/nobits) cannot be represented in flat-binary ('raw') output (use '--format elf64-obj')");
+                expr_free(address_expr);
+                for (size_t pi = 0; pi < header_param_len; pi++) {
+                    free(header_params[pi].name);
+                    expr_free(header_params[pi].default_expr);
+                }
+                free(header_params);
                 continue;
             }
             int existing_rid = find_region(ctx, mod_idx, rname);
@@ -3635,7 +3924,25 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 ctx->regions[rid].req_features = rreqs;
                 ctx->regions[rid].align = ralign;
                 ctx->regions[rid].has_attrs = rhas_attrs;
-            } else if (rhas_attrs) {
+                ctx->regions[rid].address_expr = address_expr;
+                ctx->regions[rid].address_module_idx = mod_idx;
+                ctx->regions[rid].address_scope_idx = cur_scope;
+                ctx->regions[rid].params = header_params;
+                ctx->regions[rid].param_len = header_param_len;
+                ctx->regions[rid].param_cap = header_param_cap;
+                address_expr = NULL;
+                header_params = NULL;
+            } else {
+                expr_free(address_expr);
+                address_expr = NULL;
+                for (size_t pi = 0; pi < header_param_len; pi++) {
+                    free(header_params[pi].name);
+                    expr_free(header_params[pi].default_expr);
+                }
+                free(header_params);
+                header_params = NULL;
+            }
+            if (existing_rid >= 0 && rhas_attrs) {
                 if (ctx->regions[rid].has_attrs &&
                     (ctx->regions[rid].attrs != rattrs ||
                      ctx->regions[rid].req_features != rreqs ||
@@ -3692,6 +3999,48 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 tloc = toks[pos + 1].loc;
                 pos += 2;
             }
+            char **arg_names = NULL;
+            Expr **arg_exprs = NULL;
+            size_t arg_len = 0, arg_cap = 0;
+            bool emit_args_ok = true;
+            if (pos < ntoks && toks[pos].kind == TOK_LPAREN) {
+                pos++;
+                bool closed = false;
+                while (pos < ntoks && toks[pos].kind != TOK_NEWLINE && toks[pos].kind != TOK_EOF) {
+                    if (toks[pos].kind == TOK_RPAREN) { pos++; closed = true; break; }
+                    if (toks[pos].kind != TOK_IDENT || pos + 1 >= ntoks || toks[pos + 1].kind != TOK_EQ) {
+                        diag_error(&ctx->diags, toks[pos].loc,
+                                   "expected 'name=expression' in region emit arguments");
+                        emit_args_ok = false;
+                        break;
+                    }
+                    const char *aname = toks[pos].text;
+                    for (size_t ai = 0; ai < arg_len; ai++) {
+                        if (strcmp(arg_names[ai], aname) == 0) {
+                            diag_error(&ctx->diags, toks[pos].loc,
+                                       "duplicate region emit argument '%s'", aname);
+                            emit_args_ok = false;
+                        }
+                    }
+                    pos += 2;
+                    Expr *ae = expr_parse(toks, ntoks, &pos, &ctx->diags);
+                    if (!ae) { emit_args_ok = false; break; }
+                    if (arg_len == arg_cap) {
+                        arg_cap = arg_cap ? arg_cap * 2 : 4;
+                        arg_names = xrealloc(arg_names, arg_cap * sizeof(*arg_names));
+                        arg_exprs = xrealloc(arg_exprs, arg_cap * sizeof(*arg_exprs));
+                    }
+                    arg_names[arg_len] = xstrdup(aname);
+                    arg_exprs[arg_len++] = ae;
+                    if (pos < ntoks && toks[pos].kind == TOK_COMMA) { pos++; continue; }
+                    if (pos < ntoks && toks[pos].kind == TOK_RPAREN) continue;
+                    diag_error(&ctx->diags, pos < ntoks ? toks[pos].loc : tloc,
+                               "expected ',' or ')' in region emit arguments");
+                    emit_args_ok = false;
+                    break;
+                }
+                if (!closed) emit_args_ok = false;
+            }
             expect_eol(toks, ntoks, &pos, &ctx->diags);
             int rid = find_region(ctx, target_mod, rname);
             if (rid < 0) {
@@ -3701,10 +4050,21 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 } else {
                     diag_error(&ctx->diags, tloc, "unknown region '%s' in 'emit'", rname);
                 }
+                for (size_t ai = 0; ai < arg_len; ai++) { free(arg_names[ai]); expr_free(arg_exprs[ai]); }
+                free(arg_names); free(arg_exprs);
                 continue;
             }
-            if (rid == cur_region) {
-                diag_error(&ctx->diags, tloc, "cannot emit region '%s' inside itself", rname);
+            if (!emit_args_ok) {
+                for (size_t ai = 0; ai < arg_len; ai++) { free(arg_names[ai]); expr_free(arg_exprs[ai]); }
+                free(arg_names); free(arg_exprs);
+                continue;
+            }
+            if (rid == cur_region || (ctx->regions[rid].attrs & REG_ATTR_ADDRESS)) {
+                diag_error(&ctx->diags, tloc, rid == cur_region
+                           ? "cannot emit region '%s' inside itself"
+                           : "address region '%s' is non-emitting; reference its labels directly", rname);
+                for (size_t ai = 0; ai < arg_len; ai++) { free(arg_names[ai]); expr_free(arg_exprs[ai]); }
+                free(arg_names); free(arg_exprs);
                 continue;
             }
             if (ctx->regions[rid].emitted) {
@@ -3714,8 +4074,43 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 } else {
                     diag_error(&ctx->diags, tloc, "region '%s' has already been emitted", rname);
                 }
+                for (size_t ai = 0; ai < arg_len; ai++) { free(arg_names[ai]); expr_free(arg_exprs[ai]); }
+                free(arg_names); free(arg_exprs);
                 continue;
             }
+            Region *emit_reg = &ctx->regions[rid];
+            for (size_t ai = 0; ai < arg_len; ai++) {
+                RegionParam *match = NULL;
+                for (size_t pi = 0; pi < emit_reg->param_len; pi++) {
+                    if (strcmp(emit_reg->params[pi].name, arg_names[ai]) == 0) {
+                        match = &emit_reg->params[pi];
+                        break;
+                    }
+                }
+                if (!match) {
+                    diag_error(&ctx->diags, tloc, "unknown parameter '%s' for region '%s'",
+                               arg_names[ai], rname);
+                    emit_args_ok = false;
+                    continue;
+                }
+                match->arg_expr = arg_exprs[ai];
+                match->arg_module_idx = mod_idx;
+                match->arg_scope_idx = cur_scope;
+                match->arg_region_idx = ctx->active_region_idx;
+                arg_exprs[ai] = NULL;
+                free(arg_names[ai]);
+                arg_names[ai] = NULL;
+            }
+            for (size_t pi = 0; pi < emit_reg->param_len; pi++) {
+                if (!emit_reg->params[pi].arg_expr && !emit_reg->params[pi].default_expr) {
+                    diag_error(&ctx->diags, tloc, "missing required parameter '%s' for region '%s'",
+                               emit_reg->params[pi].name, rname);
+                    emit_args_ok = false;
+                }
+            }
+            for (size_t ai = 0; ai < arg_len; ai++) { free(arg_names[ai]); expr_free(arg_exprs[ai]); }
+            free(arg_names); free(arg_exprs);
+            if (!emit_args_ok) continue;
             emit_region_into_current(ctx, rid, kw_loc);
             continue;
         }
@@ -3872,9 +4267,9 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
             continue;
         }
-        if (in_nobits) {
+        if (in_nobits || in_address) {
             diag_error(&ctx->diags, kw_loc,
-                       "instruction '%s' is not allowed inside a 'nobits' region", kw);
+                       "instruction '%s' is not allowed inside an address or nobits region", kw);
             skip_to_eol(toks, ntoks, &pos);
             if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
             continue;
@@ -3991,6 +4386,7 @@ static void validate_assert_list(AsmContext *ctx, const AssertCheck *asserts, si
             .ctx = ctx,
             .module_idx = ac->module_idx,
             .scope_label_idx = ac->scope_label_idx,
+            .region_idx = -1,
             .layout_only = false,
             .max_parse_order = INT32_MAX,
         };
@@ -4021,6 +4417,8 @@ static void validate_assert_list(AsmContext *ctx, const AssertCheck *asserts, si
         ctx->eval_frame_id = 0;
     }
 }
+
+static bool layout_address_regions(AsmContext *ctx);
 
 static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
     if (ctx->diags.len > 0) return false;
@@ -4073,6 +4471,12 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
 
             for (size_t i = 0; i < r->stmt_len; i++) {
                 Stmt *st = &r->stmts[i];
+                ctx->eval_region_idx = st->source_region_idx;
+                if (st->kind == STMT_LABEL && i + 1 < r->stmt_len &&
+                    r->stmts[i + 1].kind == STMT_RESERVE) {
+                    uint64_t a = r->stmts[i + 1].reserve_align;
+                    if (a && (cur_off & (a - 1))) cur_off += a - (cur_off & (a - 1));
+                }
                 if (st->offset != cur_off) {
                     st->offset = cur_off;
                     any_changed = true;
@@ -4080,6 +4484,15 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
                 uint64_t sz = 0;
                 switch (st->kind) {
                 case STMT_LABEL: {
+                    if (i + 1 < r->stmt_len && r->stmts[i + 1].kind == STMT_RESERVE) {
+                        uint64_t a = r->stmts[i + 1].reserve_align;
+                        uint64_t pad = (a && (cur_off & (a - 1))) ? (a - (cur_off & (a - 1))) : 0;
+                        if (pad) cur_off += pad;
+                    }
+                    if (st->offset != cur_off) {
+                        st->offset = cur_off;
+                        any_changed = true;
+                    }
                     Symbol *s = &ctx->syms[st->sym_idx];
                     s->region_idx = (int)ri;
                     if (!s->addr_defined || s->addr != cur_off) {
@@ -4109,6 +4522,15 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
                 case STMT_PADTO:
                     sz = (cur_off <= st->layout_arg) ? (st->layout_arg - cur_off) : 0;
                     break;
+                case STMT_RESERVE: {
+                    uint64_t a = st->reserve_align ? st->reserve_align : 1;
+                    uint64_t rem = cur_off & (a - 1);
+                    sz = (rem ? a - rem : 0) + st->layout_arg;
+                    if (i == 0 || r->stmts[i - 1].kind != STMT_LABEL) {
+                        st->offset = cur_off + (rem ? a - rem : 0);
+                    }
+                    break;
+                }
                 case STMT_INSN:
                     ctx->eval_frame_id = st->frame_id;
                     if (ctx->arch == ARCH_AARCH64) {
@@ -4135,6 +4557,7 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
         }
         ctx->emit_region_idx = -1;
         if (ctx->diags.len > 0) return false;
+        if (!layout_address_regions(ctx)) return false;
 
         bool any_widened = false;
         if (ctx->arch == ARCH_X86) {
@@ -4145,6 +4568,7 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
                 ctx->emit_region_idx = (int)ri;
                 for (size_t i = 0; i < r->stmt_len; i++) {
                     Stmt *st = &r->stmts[i];
+                    ctx->eval_region_idx = st->source_region_idx;
                     if (st->kind == STMT_INSN && !st->relaxed_wide) {
                         uint64_t tmp_sz = 0;
                         bool needs_widen = false;
@@ -4196,6 +4620,7 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
 
         for (size_t i = 0; i < r->stmt_len; i++) {
             const Stmt *st = &r->stmts[i];
+            ctx->eval_region_idx = st->source_region_idx;
             uint64_t dollar = cur_off;
 
             switch (st->kind) {
@@ -4283,6 +4708,12 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
                 }
                 break;
 
+            case STMT_RESERVE:
+                /* NOBITS reservations advance the section cursor, including explicit alignment gaps. */
+                if (cur_off < st->offset) cur_off = st->offset;
+                cur_off += st->layout_arg;
+                break;
+
             case STMT_INSN:
                 ctx->eval_frame_id = st->frame_id;
                 if (ctx->arch == ARCH_X86) {
@@ -4338,6 +4769,7 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
                 .ctx = ctx,
                 .module_idx = s->module_idx,
                 .scope_label_idx = s->parent_sym_idx,
+                .region_idx = s->region_idx,
                 .layout_only = false,
                 .max_parse_order = INT32_MAX,
             };
@@ -4365,6 +4797,61 @@ static bool layout_and_emit_obj(AsmContext *ctx, ByteBuf *out_bin) {
     return elf64_write_object(ctx, out_bin);
 }
 
+static bool layout_address_regions(AsmContext *ctx) {
+    for (size_t ri = 0; ri < ctx->region_len; ri++) {
+        Region *r = &ctx->regions[ri];
+        if (!(r->attrs & REG_ATTR_ADDRESS) || r->from_import) continue;
+        if (!r->address_expr) {
+            diag_error(&ctx->diags, r->first_loc, "address region '%s' is missing its address base", r->name);
+            return false;
+        }
+        EvalResult base;
+        ctx->eval_region_idx = (int)ri;
+        bool ok = asm_eval_expr(ctx, r->address_expr, r->address_module_idx,
+                                r->address_scope_idx, ctx->org, false, NULL, &base);
+        ctx->eval_region_idx = -1;
+        if (!ok || !i128_fits_u64(base.val)) return false;
+        uint64_t cur = i128_to_u64(base.val);
+        if (base.val.hi != 0 || i128_is_neg(base.val)) {
+            diag_error(&ctx->diags, r->address_expr->loc,
+                       "address region base must fit in an unsigned 64-bit address");
+            return false;
+        }
+        for (size_t i = 0; i < r->stmt_len; i++) {
+            Stmt *st = &r->stmts[i];
+            st->offset = cur;
+            if (st->kind == STMT_LABEL) {
+                if (i + 1 < r->stmt_len && r->stmts[i + 1].kind == STMT_RESERVE) {
+                    uint64_t a = r->stmts[i + 1].reserve_align;
+                    if (cur & (a - 1)) cur = (cur + a - 1) & ~(a - 1);
+                }
+                Symbol *s = &ctx->syms[st->sym_idx];
+                s->addr = cur;
+                s->addr_defined = true;
+                st->offset = cur;
+                continue;
+            }
+            if (st->kind != STMT_RESERVE) {
+                diag_error(&ctx->diags, st->loc,
+                           "address region '%s' may contain only labels and reserve declarations",
+                           r->name);
+                return false;
+            }
+            uint64_t a = st->reserve_align ? st->reserve_align : 1;
+            if (cur & (a - 1)) cur = (cur + a - 1) & ~(a - 1);
+            st->offset = cur;
+            if (UINT64_MAX - cur < st->layout_arg) {
+                diag_error(&ctx->diags, st->loc, "address reservation overflows 64-bit address space");
+                return false;
+            }
+            st->size = st->layout_arg;
+            cur += st->layout_arg;
+        }
+        r->nobits_size = (cur >= i128_to_u64(base.val)) ? cur - i128_to_u64(base.val) : 0;
+    }
+    return true;
+}
+
 static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
     if (ctx->diags.len > 0) return false;
     if (ctx->output_format == FMT_ELF64_OBJ) {
@@ -4384,6 +4871,7 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
 
         for (size_t i = 0; i < ctx->stmt_len; i++) {
             Stmt *st = &ctx->stmts[i];
+            ctx->eval_region_idx = st->source_region_idx;
             if (st->offset != cur_off) {
                 st->offset = cur_off;
                 any_changed = true;
@@ -4423,6 +4911,10 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
                     sz = 0; /* overrun reported cleanly in final pass */
                 }
                 break;
+            case STMT_RESERVE:
+                /* Reservations never enter the raw file stream. */
+                sz = 0;
+                break;
             case STMT_INSN:
                 ctx->eval_frame_id = st->frame_id;
                 if (ctx->arch == ARCH_AARCH64) {
@@ -4447,6 +4939,7 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
         }
 
         if (ctx->diags.len > 0) return false;
+        if (!layout_address_regions(ctx)) return false;
 
         /* Now all labels have addresses for this layout!
            For x86, check ALL automatic branches against THIS SAME layout and widen every overflowing one. */
@@ -4455,6 +4948,7 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
             reset_const_caches(ctx);
             for (size_t i = 0; i < ctx->stmt_len; i++) {
                 Stmt *st = &ctx->stmts[i];
+                ctx->eval_region_idx = st->source_region_idx;
                 if (st->kind == STMT_INSN && !st->relaxed_wide) {
                     uint64_t tmp_sz = 0;
                     bool needs_widen = false;
@@ -4476,7 +4970,11 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
             break;
         }
         /* For AArch64, pass 0 already set all label addresses and fixed sizes, so pass 1 verifies stability */
-        if (ctx->arch == ARCH_AARCH64 && pass == 0 && !any_widened) {
+        bool has_address_regions = false;
+        for (size_t ri = 0; ri < ctx->region_len; ri++) {
+            if (ctx->regions[ri].attrs & REG_ATTR_ADDRESS) has_address_regions = true;
+        }
+        if (ctx->arch == ARCH_AARCH64 && pass == 0 && !any_widened && !has_address_regions) {
             /* All sizes are fixed (4 bytes for insns, fixed for data/fill/align/padto) */
             converged = true;
             break;
@@ -4495,6 +4993,7 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
 
     for (size_t i = 0; i < ctx->stmt_len; i++) {
         const Stmt *st = &ctx->stmts[i];
+        ctx->eval_region_idx = st->source_region_idx;
         uint64_t dollar = ctx->org + out_bin->len;
 
         switch (st->kind) {
@@ -4568,6 +5067,10 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
             }
             break;
 
+        case STMT_RESERVE:
+            /* Address cursor only; no file bytes. */
+            break;
+
         case STMT_INSN:
             ctx->eval_frame_id = st->frame_id;
             if (ctx->arch == ARCH_X86) {
@@ -4595,6 +5098,7 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
                 .ctx = ctx,
                 .module_idx = s->module_idx,
                 .scope_label_idx = s->parent_sym_idx,
+                .region_idx = s->region_idx,
                 .layout_only = false,
                 .max_parse_order = INT32_MAX,
             };
@@ -4660,6 +5164,7 @@ static bool layout_and_emit(AsmContext *ctx, ByteBuf *out_bin) {
             .ctx = ctx,
             .module_idx = ac->module_idx,
             .scope_label_idx = ac->scope_label_idx,
+            .region_idx = -1,
             .layout_only = false,
             .max_parse_order = INT32_MAX,
         };
@@ -4750,6 +5255,7 @@ static const char *stmt_category_name(StmtKind k) {
     case STMT_FILL:  return "fill";
     case STMT_ALIGN: return "align-pad";
     case STMT_PADTO: return "padto-pad";
+    case STMT_RESERVE: return "reserve";
     default:         return "meta";
     }
 }
@@ -4895,16 +5401,18 @@ void asm_write_map(const AsmContext *ctx, const ByteBuf *bin, FILE *out) {
             for (size_t s = 0; s < ctx->stmt_len; s++) {
                 if (ctx->stmts[s].source_region_idx == (int)r) rbytes += ctx->stmts[s].size;
             }
+            bool address_only = (ctx->regions[r].attrs & REG_ATTR_ADDRESS) != 0;
+            if (address_only) rbytes = ctx->regions[r].nobits_size;
             char rfeat[128];
             format_cpu_features(ctx->regions[r].req_features, rfeat, sizeof(rfeat));
             if (ctx->regions[r].req_features != 0) {
                 fprintf(out, "  region %-18s %10llu bytes  [%s]  requires=%s\n",
                         ctx->regions[r].name, (unsigned long long)rbytes,
-                        ctx->regions[r].emitted ? "emitted" : "unemitted", rfeat);
+                        address_only ? "address-only" : (ctx->regions[r].emitted ? "emitted" : "unemitted"), rfeat);
             } else {
                 fprintf(out, "  region %-18s %10llu bytes  [%s]\n",
                         ctx->regions[r].name, (unsigned long long)rbytes,
-                        ctx->regions[r].emitted ? "emitted" : "unemitted");
+                        address_only ? "address-only" : (ctx->regions[r].emitted ? "emitted" : "unemitted"));
             }
         }
     }

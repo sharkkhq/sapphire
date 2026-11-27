@@ -55,41 +55,42 @@ contract parse_u64
     stack_net 0
 end
 contract out_overflow_fatal
+    inputs    x28
     clobbers  x0..x8, flags
     noreturn
 end
 contract out_push_byte
-    inputs    x0
+    inputs    x0, x28
     clobbers  x1..x3, flags
     stack_max 0
     stack_net 0
 end
 contract out_push_u16
-    inputs    x0
+    inputs    x0, x28
     clobbers  x1..x4, flags
     stack_max 0
     stack_net 0
 end
 contract out_push_u32
-    inputs    x0
+    inputs    x0, x28
     clobbers  x1..x4, flags
     stack_max 0
     stack_net 0
 end
 contract out_push_u64
-    inputs    x0
+    inputs    x0, x28
     clobbers  x1..x4, flags
     stack_max 0
     stack_net 0
 end
 contract out_bytes
-    inputs    x0, x1
+    inputs    x0, x1, x28
     clobbers  x0..x6, flags
     stack_max 0
     stack_net 0
 end
 contract out_fill
-    inputs    x0, x1
+    inputs    x0, x1, x28
     clobbers  x0..x6, flags
     stack_max 0
     stack_net 0

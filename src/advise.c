@@ -3717,6 +3717,12 @@ typedef struct {
     uint32_t mod_regs;
     uint32_t mod_vecs;
     bool mod_flags;
+    uint32_t value_regs;       /* definitely defined or preserved from a declared input */
+    uint32_t preserved_regs;   /* still exactly the incoming value */
+    uint32_t unspecified_regs; /* clobbered or otherwise unknown value */
+    uint32_t value_vecs;
+    uint32_t preserved_vecs;
+    uint32_t unspecified_vecs;
     SavedSlot slots[32];
     int nslots;
 } ContractState;
@@ -3753,8 +3759,19 @@ static void cstate_invalidate_slot(ContractState *st, int64_t frame_off) {
 static bool cstate_try_restore(ContractState *st, int64_t frame_off, int reg_num) {
     for (int i = 0; i < st->nslots; i++) {
         if (st->slots[i].frame_off == frame_off && st->slots[i].reg_num == reg_num) {
-            if (reg_num >= 100 && reg_num < 132) st->mod_vecs &= ~(1u << (reg_num - 100));
-            else st->mod_regs &= ~(1u << reg_num);
+            if (reg_num >= 100 && reg_num < 132) {
+                uint32_t b = 1u << (reg_num - 100);
+                st->mod_vecs &= ~b;
+                st->value_vecs |= b;
+                st->preserved_vecs |= b;
+                st->unspecified_vecs &= ~b;
+            } else {
+                uint32_t b = 1u << reg_num;
+                st->mod_regs &= ~b;
+                st->value_regs |= b;
+                st->preserved_regs |= b;
+                st->unspecified_regs &= ~b;
+            }
             return true;
         }
     }
@@ -3777,6 +3794,35 @@ static void cstate_intersect_slots(ContractState *dst, const ContractState *src)
     dst->nslots = out;
 }
 
+static void cstate_define_regs(ContractState *st, uint32_t regs, uint32_t vecs) {
+    st->value_regs |= regs;
+    st->value_vecs |= vecs;
+    st->preserved_regs &= ~regs;
+    st->preserved_vecs &= ~vecs;
+    st->unspecified_regs &= ~regs;
+    st->unspecified_vecs &= ~vecs;
+}
+
+static void cstate_clobber_regs(ContractState *st, uint32_t regs, uint32_t vecs) {
+    st->value_regs &= ~regs;
+    st->value_vecs &= ~vecs;
+    st->preserved_regs &= ~regs;
+    st->preserved_vecs &= ~vecs;
+    st->unspecified_regs |= regs;
+    st->unspecified_vecs |= vecs;
+}
+
+static uint32_t cstate_apply_callee(ContractState *st, const ContractDecl *callee,
+                                    uint32_t *missing_vecs) {
+    uint32_t missing = callee->inputs_mask & ~st->value_regs;
+    *missing_vecs = callee->inputs_vec_mask & ~st->value_vecs;
+    uint32_t clob_gp = callee->clobbers_mask & ~callee->outputs_mask;
+    uint32_t clob_vec = callee->clobbers_vec_mask & ~callee->outputs_vec_mask;
+    cstate_clobber_regs(st, clob_gp, clob_vec);
+    cstate_define_regs(st, callee->outputs_mask, callee->outputs_vec_mask);
+    return missing;
+}
+
 static bool cstate_merge(ContractState *dst, const ContractState *src, bool *stack_conflict) {
     if (!dst->visited) {
         *dst = *src;
@@ -3790,14 +3836,91 @@ static bool cstate_merge(ContractState *dst, const ContractState *src, bool *sta
     uint32_t new_regs = dst->mod_regs | src->mod_regs;
     uint32_t new_vecs = dst->mod_vecs | src->mod_vecs;
     bool new_flags = dst->mod_flags || src->mod_flags;
+    uint32_t new_value_regs = dst->value_regs & src->value_regs;
+    uint32_t new_preserved_regs = dst->preserved_regs & src->preserved_regs;
+    uint32_t new_unspecified_regs = dst->unspecified_regs | src->unspecified_regs;
+    uint32_t new_value_vecs = dst->value_vecs & src->value_vecs;
+    uint32_t new_preserved_vecs = dst->preserved_vecs & src->preserved_vecs;
+    uint32_t new_unspecified_vecs = dst->unspecified_vecs | src->unspecified_vecs;
     int old_ns = dst->nslots;
     cstate_intersect_slots(dst, src);
     bool changed = (new_regs != dst->mod_regs) || (new_vecs != dst->mod_vecs) ||
-                   (new_flags != dst->mod_flags) || (dst->nslots != old_ns);
+                   (new_flags != dst->mod_flags) || (dst->nslots != old_ns) ||
+                   (new_value_regs != dst->value_regs) ||
+                   (new_preserved_regs != dst->preserved_regs) ||
+                   (new_unspecified_regs != dst->unspecified_regs) ||
+                   (new_value_vecs != dst->value_vecs) ||
+                   (new_preserved_vecs != dst->preserved_vecs) ||
+                   (new_unspecified_vecs != dst->unspecified_vecs);
     dst->mod_regs = new_regs;
     dst->mod_vecs = new_vecs;
     dst->mod_flags = new_flags;
+    dst->value_regs = new_value_regs;
+    dst->preserved_regs = new_preserved_regs;
+    dst->unspecified_regs = new_unspecified_regs;
+    dst->value_vecs = new_value_vecs;
+    dst->preserved_vecs = new_preserved_vecs;
+    dst->unspecified_vecs = new_unspecified_vecs;
     return changed;
+}
+
+static uint32_t x86_contract_writes(const X86Insn *ins) {
+    if (!ins || !ins->mnemonic || ins->op_count < 1) return 0;
+    const char *m = ins->mnemonic;
+    if (strcmp(m, "cmp") == 0 || strcmp(m, "test") == 0 ||
+        strcmp(m, "nop") == 0 || strcmp(m, "cld") == 0 || strcmp(m, "std") == 0 ||
+        strcmp(m, "push") == 0 || strcmp(m, "ret") == 0 || strcmp(m, "call") == 0 ||
+        (m[0] == 'j') || (strcmp(m, "stmxcsr") == 0)) return 0;
+    const X86Operand *o = &ins->ops[0];
+    if (o->kind != X86_OP_REG) return 0;
+    uint32_t b = x86_reg_bit(o->reg);
+    if ((o->reg.cls == X86_REG_GP64 || o->reg.cls == X86_REG_GP32) && b) return b;
+    /* pmovmskb/setcc and other scalar writes through a narrow GP view are not read-before-write. */
+    if (strncmp(m, "set", 3) == 0 || strcmp(m, "pmovmskb") == 0) return b;
+    return 0;
+}
+
+static uint32_t a64_contract_gp_writes(const A64Insn *ins) {
+    if (!ins || !ins->mnemonic || ins->op_count < 1) return 0;
+    const char *m = ins->mnemonic;
+    static const char *const non_write[] = {
+        "cmp", "cmn", "tst", "ccmp", "ccmn", "fcmp", "fcmpe",
+        "b", "br", "bl", "blr", "ret", "cbz", "cbnz", "tbz", "tbnz",
+        "str", "strb", "strh", "stur", "stp", "stnp", "st1", "nop",
+        "dmb", "dsb", "isb", "svc", "hvc", "smc", "brk", "hlt"
+    };
+    for (size_t i = 0; i < sizeof(non_write) / sizeof(non_write[0]); i++) {
+        if (strcmp(m, non_write[i]) == 0 || strncmp(m, "b.", 2) == 0) return 0;
+    }
+    const A64Operand *o = &ins->ops[0];
+    if (o->kind != A64_OP_REG) return 0;
+    return a64_op_read_regs(o) & ~(1u << 31);
+}
+
+static uint32_t a64_contract_vec_writes(const A64Insn *ins) {
+    if (!ins || !ins->mnemonic || ins->op_count < 1) return 0;
+    const char *m = ins->mnemonic;
+    if (strcmp(m, "stp") == 0 || strcmp(m, "stnp") == 0 ||
+        strcmp(m, "str") == 0 || strcmp(m, "strb") == 0 ||
+        strcmp(m, "strh") == 0 || strcmp(m, "stur") == 0 ||
+        strcmp(m, "st1") == 0 || strcmp(m, "cmp") == 0 ||
+        strcmp(m, "cmn") == 0 || strcmp(m, "tst") == 0 ||
+        strcmp(m, "fcmp") == 0 || strcmp(m, "fcmpe") == 0) return 0;
+    const A64Operand *o = &ins->ops[0];
+    if (o->kind == A64_OP_VLIST) {
+        uint32_t mask = 0;
+        if (strcmp(m, "ld1") == 0) {
+            for (int i = 0; i < o->vlist_count; i++) mask |= 1u << ((o->vlist_first + (uint32_t)i) & 31u);
+        }
+        return mask;
+    }
+    if (o->kind != A64_OP_REG) return 0;
+    switch (o->reg.cls) {
+    case A64_REG_B: case A64_REG_H: case A64_REG_S:
+    case A64_REG_D: case A64_REG_Q: case A64_REG_V:
+        return (o->reg.num < 32) ? (1u << o->reg.num) : 0;
+    default: return 0;
+    }
 }
 
 static int find_label_stmt_idx(const AsmContext *ctx, int sym_idx) {
@@ -3856,6 +3979,10 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
         size_t wl_head = 0, wl_tail = 0, wl_cap = ctx->stmt_len * 4 + 16;
 
         states[entry_idx].visited = true;
+        states[entry_idx].value_regs = cd->inputs_mask;
+        states[entry_idx].preserved_regs = cd->inputs_mask;
+        states[entry_idx].value_vecs = cd->inputs_vec_mask;
+        states[entry_idx].preserved_vecs = cd->inputs_vec_mask;
         wl[wl_tail++] = (size_t)entry_idx;
 
         uint32_t actual_regs = 0;
@@ -3869,6 +3996,10 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
         char unproven_reason[256] = "";
         size_t unproven_stmt = (size_t)entry_idx;
         bool ret_in_noreturn = false;
+        bool value_violation = false;
+        char value_violation_reason[256] = "";
+        uint32_t output_missing = 0;
+        uint32_t output_vec_missing = 0;
         size_t violation_stmt = (size_t)entry_idx;
 
         uint32_t permitted_regs = cd->outputs_mask | cd->clobbers_mask;
@@ -3884,6 +4015,8 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
             steps++;
 
             ContractState cur = states[idx];
+            uint32_t prior_mod_regs = cur.mod_regs;
+            uint32_t prior_mod_vecs = cur.mod_vecs;
             const Stmt *st = &ctx->stmts[idx];
 
             if (cur.stack_depth >= 0 && (uint64_t)cur.stack_depth > peak_stack) {
@@ -3919,6 +4052,40 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
             bool falls_through = true;
             int branch_target_idx = -1;
 
+            InsnEffect callsite_ef = (ctx->arch == ARCH_AARCH64)
+                ? analyze_a64_effect((const A64Insn *)st->insn_data)
+                : analyze_x86_effect((const X86Insn *)st->insn_data);
+            bool skip_value_read = callsite_ef.is_call || callsite_ef.is_ret || callsite_ef.escapes;
+            if (ctx->arch == ARCH_AARCH64) {
+                const A64Insn *ai = (const A64Insn *)st->insn_data;
+                if (ai->mnemonic && (strcmp(ai->mnemonic, "stp") == 0 ||
+                                     strcmp(ai->mnemonic, "ldp") == 0 ||
+                                     strcmp(ai->mnemonic, "str") == 0 ||
+                                     strcmp(ai->mnemonic, "stnp") == 0 ||
+                                     strcmp(ai->mnemonic, "ldnp") == 0)) {
+                    skip_value_read = true; /* register save/store, including ABI callee-save prologues */
+                }
+            } else {
+                const X86Insn *xi = (const X86Insn *)st->insn_data;
+                if (xi->mnemonic && (strcmp(xi->mnemonic, "push") == 0 ||
+                                     strcmp(xi->mnemonic, "pop") == 0)) {
+                    skip_value_read = true; /* stack save/restore */
+                }
+            }
+            if (!skip_value_read) {
+                uint32_t ignored_implicit = (ctx->arch == ARCH_AARCH64) ? (1u << 31) : (1u << 4);
+                uint32_t bad_read = callsite_ef.reg_read & ~(cur.value_regs | ignored_implicit);
+                if (bad_read && !value_violation) {
+                    value_violation = true;
+                    violation_stmt = idx;
+                    StrBuf rb; strbuf_init(&rb);
+                    format_reg_mask(ctx->arch, bad_read, 0, false, &rb);
+                    snprintf(value_violation_reason, sizeof(value_violation_reason),
+                             "meaningful read of undefined or unspecified register %s", rb.data);
+                    strbuf_free(&rb);
+                }
+            }
+
             if (ctx->arch == ARCH_AARCH64) {
                 const A64Insn *ins = (const A64Insn *)st->insn_data;
                 const char *m = ins->mnemonic ? ins->mnemonic : "";
@@ -3932,6 +4099,9 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                         ret_in_noreturn = true;
                         violation_stmt = idx;
                     }
+                    output_missing |= cd->outputs_mask & ~cur.value_regs;
+                    output_vec_missing |= cd->outputs_vec_mask & ~cur.value_vecs;
+                    if (output_missing || output_vec_missing) violation_stmt = idx;
                     if (cur.stack_depth != expected_net) {
                         net_mismatch = true;
                         actual_net = cur.stack_depth;
@@ -3945,6 +4115,54 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                     if (cd->noreturn) {
                         falls_through = false;
                     }
+                } else if ((strcmp(m, "br") == 0 || strcmp(m, "blr") == 0) &&
+                           st->adv.mechanical_call_target) {
+                    int tsid = resolve_expr_to_label_sym(ctx, st, st->adv.mechanical_call_target);
+                    const ContractDecl *callee = (tsid >= 0)
+                        ? find_contract_for_sym(ctx, ctx->syms[tsid].module_idx, ctx->syms[tsid].name) : NULL;
+                    if (!callee) {
+                        if (!any_unproven) {
+                            any_unproven = true;
+                            unproven_stmt = idx;
+                            snprintf(unproven_reason, sizeof(unproven_reason),
+                                     "mechanical call target has no contract");
+                        }
+                    } else {
+                        uint32_t miss_vecs = 0;
+                        uint32_t miss_regs = cstate_apply_callee(&cur, callee, &miss_vecs);
+                        if ((miss_regs || miss_vecs) && !value_violation) {
+                            value_violation = true;
+                            violation_stmt = idx;
+                            StrBuf rb; strbuf_init(&rb);
+                            format_reg_mask(ctx->arch, miss_regs, miss_vecs, false, &rb);
+                            snprintf(value_violation_reason, sizeof(value_violation_reason),
+                                     "mechanical call to `%s` reads unavailable contract input %s",
+                                     callee->sym_name, rb.data);
+                            strbuf_free(&rb);
+                        }
+                        cur.mod_regs |= callee->outputs_mask | callee->clobbers_mask;
+                        cur.mod_vecs |= callee->outputs_vec_mask | callee->clobbers_vec_mask;
+                        cur.mod_flags = cur.mod_flags || callee->clobbers_flags;
+                        if (st->adv.mechanical_call_kind == 1) cur.mod_regs |= 1u << 30;
+                        if (callee->has_stack_max && cur.stack_depth >= 0) {
+                            uint64_t sub_peak = (uint64_t)cur.stack_depth + callee->stack_max;
+                            if (sub_peak > peak_stack) peak_stack = sub_peak;
+                        }
+                        if (callee->has_stack_net) cur.stack_depth += callee->stack_net;
+                        falls_through = st->adv.mechanical_call_kind == 1 && !callee->noreturn;
+                        if (st->adv.mechanical_call_kind == 2 && !callee->noreturn) {
+                            saw_ret = true;
+                            actual_regs |= cur.mod_regs;
+                            actual_vecs |= cur.mod_vecs;
+                            actual_flags = actual_flags || cur.mod_flags;
+                            if (cur.stack_depth != expected_net) {
+                                net_mismatch = true;
+                                actual_net = cur.stack_depth;
+                                violation_stmt = idx;
+                            }
+                        }
+                    }
+                    if (st->adv.mechanical_call_kind == 2) falls_through = false;
                 } else if (strcmp(m, "br") == 0 || strcmp(m, "blr") == 0) {
                     if (!any_unproven) {
                         any_unproven = true;
@@ -3969,6 +4187,18 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                                      "calls uncontracted routine `%s`", tname);
                         }
                     } else {
+                        uint32_t miss_vecs = 0;
+                        uint32_t miss_regs = cstate_apply_callee(&cur, callee, &miss_vecs);
+                        if ((miss_regs || miss_vecs) && !value_violation) {
+                            value_violation = true;
+                            violation_stmt = idx;
+                            StrBuf rb; strbuf_init(&rb);
+                            format_reg_mask(ctx->arch, miss_regs, miss_vecs, false, &rb);
+                            snprintf(value_violation_reason, sizeof(value_violation_reason),
+                                     "call to `%s` reads unavailable contract input %s",
+                                     callee->sym_name, rb.data);
+                            strbuf_free(&rb);
+                        }
                         cur.mod_regs |= (callee->outputs_mask | callee->clobbers_mask);
                         cur.mod_vecs |= (callee->outputs_vec_mask | callee->clobbers_vec_mask);
                         cur.mod_flags = cur.mod_flags || callee->clobbers_flags;
@@ -4227,6 +4457,9 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                     actual_vecs |= cur.mod_vecs;
                     actual_flags = actual_flags || cur.mod_flags;
                     if (cd->noreturn) { ret_in_noreturn = true; violation_stmt = idx; }
+                    output_missing |= cd->outputs_mask & ~cur.value_regs;
+                    output_vec_missing |= cd->outputs_vec_mask & ~cur.value_vecs;
+                    if (output_missing || output_vec_missing) violation_stmt = idx;
                     if (cur.stack_depth != expected_net) {
                         net_mismatch = true;
                         actual_net = cur.stack_depth;
@@ -4239,6 +4472,40 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                     cur.mod_regs |= (1u << 0) | (1u << 1) | (1u << 11); /* rax, rcx, r11 */
                     cur.mod_flags = true;
                     if (cd->noreturn) falls_through = false;
+                } else if (strcmp(m, "call") == 0 && st->adv.mechanical_call_target) {
+                    int tsid = resolve_expr_to_label_sym(ctx, st, st->adv.mechanical_call_target);
+                    const ContractDecl *callee = (tsid >= 0)
+                        ? find_contract_for_sym(ctx, ctx->syms[tsid].module_idx, ctx->syms[tsid].name) : NULL;
+                    if (!callee) {
+                        if (!any_unproven) {
+                            any_unproven = true;
+                            unproven_stmt = idx;
+                            snprintf(unproven_reason, sizeof(unproven_reason),
+                                     "mechanical call target has no contract");
+                        }
+                    } else {
+                        uint32_t miss_vecs = 0;
+                        uint32_t miss_regs = cstate_apply_callee(&cur, callee, &miss_vecs);
+                        if ((miss_regs || miss_vecs) && !value_violation) {
+                            value_violation = true;
+                            violation_stmt = idx;
+                            StrBuf rb; strbuf_init(&rb);
+                            format_reg_mask(ctx->arch, miss_regs, miss_vecs, false, &rb);
+                            snprintf(value_violation_reason, sizeof(value_violation_reason),
+                                     "mechanical call to `%s` reads unavailable contract input %s",
+                                     callee->sym_name, rb.data);
+                            strbuf_free(&rb);
+                        }
+                        cur.mod_regs |= callee->outputs_mask | callee->clobbers_mask;
+                        cur.mod_vecs |= callee->outputs_vec_mask | callee->clobbers_vec_mask;
+                        cur.mod_flags = cur.mod_flags || callee->clobbers_flags;
+                        if (callee->has_stack_max && cur.stack_depth >= 0) {
+                            uint64_t sub_peak = (uint64_t)cur.stack_depth + 8 + callee->stack_max;
+                            if (sub_peak > peak_stack) peak_stack = sub_peak;
+                        }
+                        if (callee->has_stack_net) cur.stack_depth += callee->stack_net;
+                        if (callee->noreturn) falls_through = false;
+                    }
                 } else if (strcmp(m, "call") == 0) {
                     if (ins->op_count == 1 && ins->ops[0].kind == X86_OP_IMM) {
                         int tsid = resolve_expr_to_label_sym(ctx, st, ins->ops[0].imm);
@@ -4253,6 +4520,18 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                                 snprintf(unproven_reason, sizeof(unproven_reason), "calls uncontracted routine `%s`", tname);
                             }
                         } else {
+                            uint32_t miss_vecs = 0;
+                            uint32_t miss_regs = cstate_apply_callee(&cur, callee, &miss_vecs);
+                            if ((miss_regs || miss_vecs) && !value_violation) {
+                                value_violation = true;
+                                violation_stmt = idx;
+                                StrBuf rb; strbuf_init(&rb);
+                                format_reg_mask(ctx->arch, miss_regs, miss_vecs, false, &rb);
+                                snprintf(value_violation_reason, sizeof(value_violation_reason),
+                                         "call to `%s` reads unavailable contract input %s",
+                                         callee->sym_name, rb.data);
+                                strbuf_free(&rb);
+                            }
                             cur.mod_regs |= (callee->outputs_mask | callee->clobbers_mask);
                             cur.mod_vecs |= (callee->outputs_vec_mask | callee->clobbers_vec_mask);
                             cur.mod_flags = cur.mod_flags || callee->clobbers_flags;
@@ -4268,6 +4547,49 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                         unproven_stmt = idx;
                         snprintf(unproven_reason, sizeof(unproven_reason), "indirect `call` cannot be statically verified");
                         falls_through = false;
+                    }
+                } else if (strcmp(m, "jmp") == 0 && st->adv.mechanical_call_target) {
+                    falls_through = false;
+                    int tsid = resolve_expr_to_label_sym(ctx, st, st->adv.mechanical_call_target);
+                    const ContractDecl *callee = (tsid >= 0)
+                        ? find_contract_for_sym(ctx, ctx->syms[tsid].module_idx, ctx->syms[tsid].name) : NULL;
+                    if (!callee) {
+                        any_unproven = true;
+                        unproven_stmt = idx;
+                        snprintf(unproven_reason, sizeof(unproven_reason),
+                                 "mechanical tail target has no contract");
+                    } else {
+                        uint32_t miss_vecs = 0;
+                        uint32_t miss_regs = cstate_apply_callee(&cur, callee, &miss_vecs);
+                        if ((miss_regs || miss_vecs) && !value_violation) {
+                            value_violation = true;
+                            violation_stmt = idx;
+                            StrBuf rb; strbuf_init(&rb);
+                            format_reg_mask(ctx->arch, miss_regs, miss_vecs, false, &rb);
+                            snprintf(value_violation_reason, sizeof(value_violation_reason),
+                                     "mechanical tail to `%s` reads unavailable contract input %s",
+                                     callee->sym_name, rb.data);
+                            strbuf_free(&rb);
+                        }
+                        cur.mod_regs |= callee->outputs_mask | callee->clobbers_mask;
+                        cur.mod_vecs |= callee->outputs_vec_mask | callee->clobbers_vec_mask;
+                        cur.mod_flags = cur.mod_flags || callee->clobbers_flags;
+                        if (callee->has_stack_max && cur.stack_depth >= 0) {
+                            uint64_t sub_peak = (uint64_t)cur.stack_depth + callee->stack_max;
+                            if (sub_peak > peak_stack) peak_stack = sub_peak;
+                        }
+                        if (callee->has_stack_net) cur.stack_depth += callee->stack_net;
+                        if (!callee->noreturn) {
+                            saw_ret = true;
+                            actual_regs |= cur.mod_regs;
+                            actual_vecs |= cur.mod_vecs;
+                            actual_flags = actual_flags || cur.mod_flags;
+                            if (cur.stack_depth != expected_net) {
+                                net_mismatch = true;
+                                actual_net = cur.stack_depth;
+                                violation_stmt = idx;
+                            }
+                        }
                     }
                 } else if (strcmp(m, "jmp") == 0) {
                     falls_through = false;
@@ -4437,6 +4759,20 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
                 }
             }
 
+            if (!callsite_ef.is_call && !callsite_ef.is_ret) {
+                uint32_t gp_written = (cur.mod_regs & ~prior_mod_regs) |
+                                     (skip_value_read ? 0 : callsite_ef.reg_write_full);
+                uint32_t vec_written = cur.mod_vecs & ~prior_mod_vecs;
+                if (ctx->arch == ARCH_AARCH64) {
+                    gp_written |= a64_contract_gp_writes((const A64Insn *)st->insn_data);
+                    vec_written |= a64_contract_vec_writes((const A64Insn *)st->insn_data);
+                    gp_written &= ~(1u << 31);
+                } else {
+                    gp_written |= x86_contract_writes((const X86Insn *)st->insn_data);
+                }
+                cstate_define_regs(&cur, gp_written, vec_written);
+            }
+
             if (cur.stack_depth >= 0 && (uint64_t)cur.stack_depth > peak_stack) {
                 peak_stack = (uint64_t)cur.stack_depth;
             }
@@ -4489,7 +4825,9 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
         uint32_t bad_vecs = actual_vecs & ~permitted_vecs;
         bool bad_flags = actual_flags && !cd->clobbers_flags;
         bool bad_stack_max = cd->has_stack_max && (peak_stack > cd->stack_max);
-        bool violated = (bad_regs != 0) || (bad_vecs != 0) || bad_flags || bad_stack_max || net_mismatch || ret_in_noreturn;
+        bool violated = (bad_regs != 0) || (bad_vecs != 0) || bad_flags || bad_stack_max ||
+                        net_mismatch || ret_in_noreturn ||
+                        (!any_unproven && (value_violation || output_missing || output_vec_missing));
 
         ContractStatus status = CONTRACT_PROVEN;
         StrBuf det;
@@ -4507,6 +4845,17 @@ static void check_contracts(const AsmContext *ctx, const AdviseOptions *opts, Ad
             if (bad_flags) {
                 if (det.len > 0) strbuf_append(&det, "; ");
                 strbuf_append(&det, "unpermitted flags clobber");
+            }
+            if (value_violation) {
+                if (det.len > 0) strbuf_append(&det, "; ");
+                strbuf_append(&det, value_violation_reason);
+            }
+            if (output_missing || output_vec_missing) {
+                if (det.len > 0) strbuf_append(&det, "; ");
+                StrBuf rb; strbuf_init(&rb);
+                format_reg_mask(ctx->arch, output_missing, output_vec_missing, false, &rb);
+                strbuf_printf(&det, "contract output lacks a defined or preserved value on return (%s)", rb.data);
+                strbuf_free(&rb);
             }
             if (bad_stack_max) {
                 if (det.len > 0) strbuf_append(&det, "; ");

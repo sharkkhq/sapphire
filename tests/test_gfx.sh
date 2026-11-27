@@ -10,9 +10,10 @@ trap 'rm -rf "$TMP"' EXIT
 KYOGRE="${KYOGRE:-./kyogre}"
 SELFHOST="${SELFHOST:-./kyogre-selfhost}"
 
-echo "==> 1. Zero-byte import guarantee (all 17 ABI/CLI/Win32/GFX modules)"
+echo "==> 1. Zero-byte import guarantee (all 18 ABI/CLI/Win32/GFX modules)"
 cat > "$TMP/zero_import.asm" << 'EOF'
 import "std/abi/pe64.asm" as pe
+import "std/pe64_exe.asm" as peexe
 import "std/abi/win32.asm" as w32
 import "std/cli.asm" as cli
 import "std/os/win32_io.asm" as wio

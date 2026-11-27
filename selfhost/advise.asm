@@ -52,7 +52,13 @@ CS_MVECS   = 24
 CS_MFLAGS  = 32
 CS_NSLOTS  = 40
 CS_SLOTS   = 48     // 32 slots * 16B (off, reg_num)
-CS_SIZE    = 560
+CS_VAL_GP  = 560
+CS_PRES_GP = 568
+CS_UNSP_GP = 576
+CS_VAL_VEC = 584
+CS_PRES_VEC = 592
+CS_UNSP_VEC = 600
+CS_SIZE    = 608
 
 // ---- AdviseFinding Layout (64 bytes) ----
 FD_RULE = 0
@@ -2493,6 +2499,15 @@ cstate_try_restore:
     lsl x10, x10, x2
     bic x9, x9, x10
     str x9, [x0, CS_MREGS]
+    ldr x9, [x0, CS_VAL_GP]
+    orr x9, x9, x10
+    str x9, [x0, CS_VAL_GP]
+    ldr x9, [x0, CS_PRES_GP]
+    orr x9, x9, x10
+    str x9, [x0, CS_PRES_GP]
+    ldr x9, [x0, CS_UNSP_GP]
+    bic x9, x9, x10
+    str x9, [x0, CS_UNSP_GP]
     mov x0, 1
     ret
 .ctr_vec:
@@ -2502,6 +2517,15 @@ cstate_try_restore:
     lsl x10, x10, x11
     bic x9, x9, x10
     str x9, [x0, CS_MVECS]
+    ldr x9, [x0, CS_VAL_VEC]
+    orr x9, x9, x10
+    str x9, [x0, CS_VAL_VEC]
+    ldr x9, [x0, CS_PRES_VEC]
+    orr x9, x9, x10
+    str x9, [x0, CS_PRES_VEC]
+    ldr x9, [x0, CS_UNSP_VEC]
+    bic x9, x9, x10
+    str x9, [x0, CS_UNSP_VEC]
     mov x0, 1
     ret
 .ctr_nx:
@@ -2522,6 +2546,197 @@ cstate_copy:
     b .csc_lp
 .csc_ret:
     ret
+
+// cstate_define(x0=state, x1=gp_write_mask, x2=vec_write_mask)
+cstate_define:
+    ldr x3, [x0, CS_VAL_GP]
+    orr x3, x3, x1
+    str x3, [x0, CS_VAL_GP]
+    ldr x3, [x0, CS_PRES_GP]
+    bic x3, x3, x1
+    str x3, [x0, CS_PRES_GP]
+    ldr x3, [x0, CS_UNSP_GP]
+    bic x3, x3, x1
+    str x3, [x0, CS_UNSP_GP]
+    ldr x3, [x0, CS_VAL_VEC]
+    orr x3, x3, x2
+    str x3, [x0, CS_VAL_VEC]
+    ldr x3, [x0, CS_PRES_VEC]
+    bic x3, x3, x2
+    str x3, [x0, CS_PRES_VEC]
+    ldr x3, [x0, CS_UNSP_VEC]
+    bic x3, x3, x2
+    str x3, [x0, CS_UNSP_VEC]
+    ret
+
+// cstate_clobber(x0=state, x1=gp_mask, x2=vec_mask)
+cstate_clobber:
+    ldr x3, [x0, CS_VAL_GP]
+    bic x3, x3, x1
+    str x3, [x0, CS_VAL_GP]
+    ldr x3, [x0, CS_PRES_GP]
+    bic x3, x3, x1
+    str x3, [x0, CS_PRES_GP]
+    ldr x3, [x0, CS_UNSP_GP]
+    orr x3, x3, x1
+    str x3, [x0, CS_UNSP_GP]
+    ldr x3, [x0, CS_VAL_VEC]
+    bic x3, x3, x2
+    str x3, [x0, CS_VAL_VEC]
+    ldr x3, [x0, CS_PRES_VEC]
+    bic x3, x3, x2
+    str x3, [x0, CS_PRES_VEC]
+    ldr x3, [x0, CS_UNSP_VEC]
+    orr x3, x3, x2
+    str x3, [x0, CS_UNSP_VEC]
+    ret
+
+// check_unsp_a64_reads(x0=state, x1=Insn*) -> x0=mask of unspecified registers meaningfully read
+check_unsp_a64_reads:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    ldr x21, [x20, a64_enc.AI_NOPS]
+    mov x22, 1                  // destination operand 0 is not read for ordinary forms
+    mov x0, 0
+.cur_lp:
+    cmp x22, x21
+    b.ge .cur_done
+    mov x1, a64_enc.AO_SIZE
+    madd x2, x22, x1, x20
+    add x2, x2, a64_enc.AI_OPS
+    ldr x3, [x2, a64_enc.AO_KIND]
+    cmp x3, a64_enc.AOP_REG
+    b.ne .cur_nx
+    ldr x3, [x2, a64_enc.AO_A]
+    cmp x3, a64_enc.RCLS_X
+    b.eq .cur_reg
+    cmp x3, a64_enc.RCLS_W
+    b.ne .cur_nx
+.cur_reg:
+    ldr x3, [x2, a64_enc.AO_B]
+    cmp x3, 31
+    b.ge .cur_nx
+    mov x4, 1
+    lsl x4, x4, x3
+    ldr x5, [x19, CS_UNSP_GP]
+    tst x5, x4
+    b.eq .cur_nx
+    orr x0, x0, x4
+.cur_nx:
+    add x22, x22, 1
+    b .cur_lp
+.cur_done:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// check_unsp_x86_reads(x0=state, x1=Insn*) -> x0=unspecified GPRs read
+check_unsp_x86_reads:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    ldr x21, [x20, x86_enc.XI_NOPS]
+    mov x22, 1
+    mov x0, 0
+.cux_lp:
+    cmp x22, x21
+    b.ge .cux_done
+    mov x1, x86_enc.XO_SIZE
+    madd x2, x22, x1, x20
+    add x2, x2, x86_enc.XI_OPS
+    ldr x3, [x2, x86_enc.XO_KIND]
+    cmp x3, x86_enc.XOP_REG
+    b.ne .cux_mem
+    ldr x3, [x2, x86_enc.XO_RCLS]
+    ldr x4, [x2, x86_enc.XO_RNUM]
+    mov x5, x0
+    mov x0, x3
+    mov x1, x4
+    bl x86_reg_bit
+    mov x4, x0
+    mov x0, x5
+    ldr x5, [x19, CS_UNSP_GP]
+    tst x5, x4
+    b.eq .cux_nx
+    orr x0, x0, x4
+    b .cux_nx
+.cux_mem:
+    cmp x3, x86_enc.XOP_MEM
+    b.ne .cux_nx
+    ldr x3, [x2, x86_enc.XO_BASE_CLS]
+    ldr x4, [x2, x86_enc.XO_BASE_NUM]
+    mov x5, x0
+    mov x0, x3
+    mov x1, x4
+    bl x86_reg_bit
+    mov x4, x0
+    mov x0, x5
+    ldr x5, [x19, CS_UNSP_GP]
+    tst x5, x4
+    b.eq .cux_idx
+    orr x0, x0, x4
+.cux_idx:
+    ldr x3, [x2, x86_enc.XO_IDX_CLS]
+    ldr x4, [x2, x86_enc.XO_IDX_NUM]
+    cbz x3, .cux_nx
+    mov x5, x0
+    mov x0, x3
+    mov x1, x4
+    bl x86_reg_bit
+    mov x4, x0
+    mov x0, x5
+    ldr x5, [x19, CS_UNSP_GP]
+    tst x5, x4
+    b.eq .cux_nx
+    orr x0, x0, x4
+.cux_nx:
+    add x22, x22, 1
+    b .cux_lp
+.cux_done:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// apply_callee_state(x0=state, x1=contract) -> x0=missing input GP, x1=missing input vectors
+apply_callee_state:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    ldr x2, [x20, kyogre.CT_IN_MASK]
+    ldr x3, [x19, CS_VAL_GP]
+    bic x21, x2, x3
+    ldr x2, [x20, kyogre.CT_IN_VEC]
+    ldr x3, [x19, CS_VAL_VEC]
+    bic x4, x2, x3
+    str x4, [sp, -16]!
+    ldr x1, [x20, kyogre.CT_CLOB_MASK]
+    ldr x2, [x20, kyogre.CT_OUT_MASK]
+    bic x1, x1, x2
+    ldr x2, [x20, kyogre.CT_CLOB_VEC]
+    ldr x3, [x20, kyogre.CT_OUT_VEC]
+    bic x2, x2, x3
+    mov x0, x19
+    bl cstate_clobber
+    ldr x1, [x20, kyogre.CT_OUT_MASK]
+    ldr x2, [x20, kyogre.CT_OUT_VEC]
+    mov x0, x19
+    bl cstate_define
+    ldr x1, [sp], 16
+    mov x0, x21
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+align 4
 
 // cstate_merge(x0=dst, x1=src) -> x0=changed(1/0), x1=stack_conflict(1/0)
 cstate_merge:
@@ -2572,6 +2787,47 @@ cstate_merge:
     str x4, [x19, CS_MFLAGS]
     mov x21, 1
 .csm_isect:
+    // Merge value provenance: defined/preserved must hold on every path;
+    // unspecified propagates if any path clobbers the value.
+    mov x10, 0
+.csm_val_lp:
+    cmp x10, 4
+    b.ge .csm_unsp
+    mov x11, CS_VAL_GP
+    add x11, x11, x10, lsl 3
+    cmp x10, 2
+    b.lt .csm_val_off
+    mov x11, CS_VAL_VEC
+    sub x12, x10, 2
+    add x11, x11, x12, lsl 3
+.csm_val_off:
+    ldr x2, [x19, x11]
+    ldr x3, [x20, x11]
+    and x4, x2, x3
+    cmp x4, x2
+    b.eq .csm_val_nx
+    str x4, [x19, x11]
+    mov x21, 1
+.csm_val_nx:
+    add x10, x10, 1
+    b .csm_val_lp
+.csm_unsp:
+    ldr x2, [x19, CS_UNSP_GP]
+    ldr x3, [x20, CS_UNSP_GP]
+    orr x4, x2, x3
+    cmp x4, x2
+    b.eq .csm_uv
+    str x4, [x19, CS_UNSP_GP]
+    mov x21, 1
+.csm_uv:
+    ldr x2, [x19, CS_UNSP_VEC]
+    ldr x3, [x20, CS_UNSP_VEC]
+    orr x4, x2, x3
+    cmp x4, x2
+    b.eq .csm_slots
+    str x4, [x19, CS_UNSP_VEC]
+    mov x21, 1
+.csm_slots:
     // Intersect dst->slots with src->slots
     ldr x22, [x19, CS_NSLOTS]   // old_ns
     ldr x5, [x20, CS_NSLOTS]    // src_ns
@@ -2704,7 +2960,7 @@ d_s_rp_em:   byte ") ", 0xe2, 0x80, 0x94, " ", 0
 //   [sp+272] = expected_net
 //   [sp+280] = cur_stmt_idx
 //   [sp+288] = unproven_stmt
-//   [sp+296..855] = cur ContractState (560B)
+//   [sp+296..903] = cur ContractState (608B)
 align 4
 check_contracts:
     stp x29, x30, [sp, -112]!
@@ -2713,7 +2969,7 @@ check_contracts:
     stp x23, x24, [sp, 48]
     stp x25, x26, [sp, 64]
     str x27, [sp, 80]
-    sub sp, sp, 864             // frame locals [sp+0 .. sp+863]
+    sub sp, sp, 912             // frame locals [sp+0 .. sp+911]
 
     mov x19, x0                 // ctx
     ldr x20, [x28, kyogre.ST_CONTRACT_LEN]
@@ -2813,6 +3069,12 @@ check_contracts:
     madd x0, x26, x1, x0
     mov x2, 1
     str x2, [x0, CS_VISITED]
+    ldr x3, [x25, kyogre.CT_IN_MASK]
+    str x3, [x0, CS_VAL_GP]
+    str x3, [x0, CS_PRES_GP]
+    ldr x3, [x25, kyogre.CT_IN_VEC]
+    str x3, [x0, CS_VAL_VEC]
+    str x3, [x0, CS_PRES_VEC]
     ldr x0, [sp, 136]
     str x26, [x0]
     str xzr, [sp, 144]          // wl_head = 0
@@ -2830,6 +3092,7 @@ check_contracts:
     str x2, [sp, 232]           // unproven_reason
     str xzr, [sp, 240]          // ret_in_noreturn
     str xzr, [sp, 248]          // steps
+    str xzr, [sp, 904]          // value-read violation
     str x26, [sp, 288]          // unproven_stmt = entry_idx
     // expected_net
     ldr x3, [x25, kyogre.CT_FLAGS]
@@ -2865,6 +3128,9 @@ check_contracts:
     mov x2, CS_SIZE
     madd x1, x26, x2, x1
     bl cstate_copy
+    ldr x1, [sp, 296 + CS_MREGS]
+    ldr x2, [sp, 296 + CS_MVECS]
+    stp x1, x2, [sp]
 
     // Update peak_stack
     ldr x1, [sp, 296 + CS_SDEPTH]
@@ -2929,6 +3195,26 @@ check_contracts:
     add x12, x9, a64_enc.AI_OPS
     str x12, [sp, 40]
 
+    ldr x0, [sp, 24]
+    adr x1, m_stp
+    bl sys.streq
+    cbnz x0, .ca_after_read
+    ldr x0, [sp, 24]
+    adr x1, m_str
+    bl sys.streq
+    cbnz x0, .ca_after_read
+    ldr x0, [sp, 24]
+    adr x1, m_ldp
+    bl sys.streq
+    cbnz x0, .ca_after_read
+    add x0, sp, 296
+    mov x1, x9
+    bl check_unsp_a64_reads
+    cbz x0, .ca_after_read
+    mov x1, 1
+    str x1, [sp, 904]
+.ca_after_read:
+
     // 1. ret
     mov x0, x10
     adr x1, m_ret
@@ -2954,11 +3240,97 @@ check_contracts:
     ldr x0, [sp, 24]
     adr x1, d_cm_br
     bl sys.streq
-    cbnz x0, .ca_indir
+    cbz x0, .ca_chk_blr
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    cbnz x4, .ca_mech
+    b .ca_indir
+.ca_chk_blr:
     ldr x0, [sp, 24]
     adr x1, d_cm_blr
     bl sys.streq
     cbz x0, .ca_bl
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    cbz x4, .ca_indir
+.ca_mech:
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x1, [x4, 8]            // target Expr*
+    mov x0, x27
+    str x4, [sp, 48]
+    bl resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .ca_mech_unp
+    bl core.sym_ptr
+    ldr x1, [x0, kyogre.SM_NAME]
+    ldr x0, [x0, kyogre.SM_MOD]
+    bl find_contract_for_sym
+    cbz x0, .ca_mech_unp
+    str x0, [sp, 264]
+    mov x1, x0
+    add x0, sp, 296
+    bl apply_callee_state
+    orr x1, x0, x1
+    cbz x1, .ca_mech_effects
+    mov x1, 2
+    str x1, [sp, 904]
+.ca_mech_effects:
+    ldr x0, [sp, 264]
+    ldr x2, [x0, kyogre.CT_OUT_MASK]
+    ldr x3, [x0, kyogre.CT_CLOB_MASK]
+    orr x2, x2, x3
+    ldr x4, [sp, 296 + CS_MREGS]
+    orr x4, x4, x2
+    str x4, [sp, 296 + CS_MREGS]
+    ldr x2, [x0, kyogre.CT_OUT_VEC]
+    ldr x3, [x0, kyogre.CT_CLOB_VEC]
+    orr x2, x2, x3
+    ldr x4, [sp, 296 + CS_MVECS]
+    orr x4, x4, x2
+    str x4, [sp, 296 + CS_MVECS]
+    ldr x0, [sp, 264]
+    ldr x5, [x0, kyogre.CT_FLAGS]
+    tst x5, kyogre.CT_FLG_HAS_SMAX
+    b.eq .ca_mech_net
+    ldr x6, [sp, 296 + CS_SDEPTH]
+    ldr x7, [x0, kyogre.CT_STACK_MAX]
+    add x6, x6, x7
+    ldr x8, [sp, 192]
+    cmp x6, x8
+    csel x8, x6, x8, hi
+    str x8, [sp, 192]
+.ca_mech_net:
+    tst x5, kyogre.CT_FLG_HAS_SNET
+    b.eq .ca_mech_kind
+    ldr x6, [sp, 296 + CS_SDEPTH]
+    ldr x7, [x0, kyogre.CT_STACK_NET]
+    add x6, x6, x7
+    str x6, [sp, 296 + CS_SDEPTH]
+.ca_mech_kind:
+    ldr x4, [sp, 48]
+    ldr x5, [x4]                // 1=call, 2=tail
+    cmp x5, 1
+    b.ne .ca_mech_tail
+    mov x1, 1
+    str x1, [sp, 256]
+    ldr x6, [sp, 296 + CS_MREGS]
+    orr x6, x6, 1 << 30
+    str x6, [sp, 296 + CS_MREGS]
+    b .cc_propagate
+.ca_mech_tail:
+    str xzr, [sp, 256]
+    ldr x0, [sp, 264]
+    ldr x5, [x0, kyogre.CT_FLAGS]
+    tst x5, kyogre.CT_FLG_NORETURN
+    b.ne .cc_propagate
+    b .cc_do_ret
+.ca_mech_unp:
+    ldr x1, [sp, 224]
+    cbnz x1, .cc_propagate
+    mov x1, 1
+    str x1, [sp, 224]
+    str x26, [sp, 288]
+    adr x1, d_s_ct_uncon
+    str x1, [sp, 232]
+    b .cc_propagate
 .ca_indir:
     str xzr, [sp, 256]
     ldr x1, [sp, 224]
@@ -2995,7 +3367,17 @@ check_contracts:
     ldr x0, [x0, kyogre.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_bl_unp
-    // Apply callee contract
+    // Apply callee contract and distinguish defined outputs from unspecified clobbers.
+    str x0, [sp, 264]           // preserve callee ptr
+    mov x1, x0
+    add x0, sp, 296
+    bl apply_callee_state
+    orr x1, x0, x1
+    cbz x1, .ca_bl_effects
+    mov x1, 2
+    str x1, [sp, 904]           // unavailable call input
+.ca_bl_effects:
+    ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
     ldr x3, [x0, kyogre.CT_CLOB_MASK]
     orr x2, x2, x3
@@ -3814,6 +4196,10 @@ check_contracts:
     ldr x6, [sp, 296 + CS_MVECS]
     orr x6, x6, x5
     str x6, [sp, 296 + CS_MVECS]
+    mov x1, 0
+    mov x2, x5
+    add x0, sp, 296
+    bl cstate_define
     b .ca_pair_chk
 .ca_dst_gp:
     cmp x4, 31
@@ -3823,6 +4209,10 @@ check_contracts:
     ldr x6, [sp, 296 + CS_MREGS]
     orr x6, x6, x5
     str x6, [sp, 296 + CS_MREGS]
+    mov x1, x5
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
 
 .ca_pair_chk:
     // Non-SP stp/ldp/ldnp pre/post base update & 2nd loaded reg
@@ -3909,6 +4299,14 @@ check_contracts:
     add x12, x9, x86_enc.XI_OPS
     str x12, [sp, 40]
 
+    add x0, sp, 296
+    mov x1, x9
+    bl check_unsp_x86_reads
+    cbz x0, .cx_after_read
+    mov x1, 1
+    str x1, [sp, 904]
+.cx_after_read:
+
     // 1. ret
     mov x0, x10
     adr x1, m_ret
@@ -3937,6 +4335,8 @@ check_contracts:
     adr x1, xm_call
     bl sys.streq
     cbz x0, .cx_jmp
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    cbnz x4, .cx_mech_call
     ldr x11, [sp, 32]
     cmp x11, 1
     b.ne .ca_indir
@@ -3954,6 +4354,16 @@ check_contracts:
     ldr x0, [x0, kyogre.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_bl_unp
+    str x0, [sp, 264]
+    mov x1, x0
+    add x0, sp, 296
+    bl apply_callee_state
+    orr x1, x0, x1
+    cbz x1, .cx_apply_effects
+    mov x1, 2
+    str x1, [sp, 904]
+.cx_apply_effects:
+    ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
     ldr x3, [x0, kyogre.CT_CLOB_MASK]
     orr x2, x2, x3
@@ -3997,11 +4407,87 @@ check_contracts:
     str xzr, [sp, 256]
     b .cc_propagate
 
+.cx_mech_call:
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x1, [x4, 8]
+    mov x0, x27
+    bl resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .ca_bl_unp
+    bl core.sym_ptr
+    ldr x1, [x0, kyogre.SM_NAME]
+    ldr x0, [x0, kyogre.SM_MOD]
+    bl find_contract_for_sym
+    cbz x0, .ca_bl_unp
+    str x0, [sp, 264]
+    mov x1, x0
+    add x0, sp, 296
+    bl apply_callee_state
+    orr x1, x0, x1
+    cbz x1, .cx_mc_fx
+    mov x1, 2
+    str x1, [sp, 904]
+.cx_mc_fx:
+    ldr x0, [sp, 264]
+    ldr x2, [x0, kyogre.CT_OUT_MASK]
+    ldr x3, [x0, kyogre.CT_CLOB_MASK]
+    orr x2, x2, x3
+    ldr x4, [sp, 296 + CS_MREGS]
+    orr x4, x4, x2
+    str x4, [sp, 296 + CS_MREGS]
+    ldr x2, [x0, kyogre.CT_OUT_VEC]
+    ldr x3, [x0, kyogre.CT_CLOB_VEC]
+    orr x2, x2, x3
+    ldr x4, [sp, 296 + CS_MVECS]
+    orr x4, x4, x2
+    str x4, [sp, 296 + CS_MVECS]
+    ldr x0, [sp, 264]
+    ldr x5, [x0, kyogre.CT_FLAGS]
+    tst x5, kyogre.CT_FLG_HAS_SMAX
+    b.eq .cx_mc_net
+    ldr x6, [sp, 296 + CS_SDEPTH]
+    ldr x7, [x0, kyogre.CT_STACK_MAX]
+    add x6, x6, x7
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x4]
+    cmp x4, 1
+    b.ne .cx_mc_peak
+    add x6, x6, 8
+.cx_mc_peak:
+    ldr x8, [sp, 192]
+    cmp x6, x8
+    csel x8, x6, x8, hi
+    str x8, [sp, 192]
+.cx_mc_net:
+    tst x5, kyogre.CT_FLG_HAS_SNET
+    b.eq .cx_mc_kind
+    ldr x6, [sp, 296 + CS_SDEPTH]
+    ldr x7, [x0, kyogre.CT_STACK_NET]
+    add x6, x6, x7
+    str x6, [sp, 296 + CS_SDEPTH]
+.cx_mc_kind:
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    ldr x4, [x4]
+    cmp x4, 1
+    b.eq .cx_mc_call_ret
+    str xzr, [sp, 256]
+    ldr x0, [sp, 264]
+    ldr x5, [x0, kyogre.CT_FLAGS]
+    tst x5, kyogre.CT_FLG_NORETURN
+    b.ne .cc_propagate
+    b .cc_do_ret
+.cx_mc_call_ret:
+    mov x1, 1
+    str x1, [sp, 256]
+    b .cc_propagate
+
 .cx_jmp:
     ldr x0, [sp, 24]
     adr x1, xm_jmp
     bl sys.streq
     cbz x0, .cx_jcc
+    ldr x4, [x27, kyogre.SN_MECH_CALL]
+    cbnz x4, .cx_mech_call
     str xzr, [sp, 256]
     ldr x11, [sp, 32]
     cmp x11, 1
@@ -4442,6 +4928,10 @@ check_contracts:
     ldr x2, [sp, 296 + CS_MREGS]
     orr x2, x2, x0
     str x2, [sp, 296 + CS_MREGS]
+    mov x1, x0
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
     b .cc_propagate
 .cx_s_mv:
     mov x2, 1
@@ -4449,6 +4939,9 @@ check_contracts:
     ldr x3, [sp, 296 + CS_MVECS]
     orr x3, x3, x2
     str x3, [sp, 296 + CS_MVECS]
+    mov x1, 0
+    add x0, sp, 296
+    bl cstate_define
     b .cc_propagate
 
 .cx_gp_gen:
@@ -4502,11 +4995,25 @@ check_contracts:
     ldr x2, [sp, 296 + CS_MREGS]
     orr x2, x2, x0
     str x2, [sp, 296 + CS_MREGS]
+    mov x1, x0
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
     b .cc_propagate
 
     // ---- Shared tail-call & ret handlers ----
 .cc_tail_call:
     // x0 = callee ContractDecl*
+    str x0, [sp, 264]
+    mov x1, x0
+    add x0, sp, 296
+    bl apply_callee_state
+    orr x1, x0, x1
+    cbz x1, .cc_tc_fx
+    mov x1, 1
+    str x1, [sp, 904]
+.cc_tc_fx:
+    ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
     ldr x3, [x0, kyogre.CT_CLOB_MASK]
     orr x2, x2, x3
@@ -4540,6 +5047,19 @@ check_contracts:
     tst x5, kyogre.CT_FLG_NORETURN
     b.ne .cc_propagate
 .cc_do_ret:
+    ldr x1, [x25, kyogre.CT_OUT_MASK]
+    ldr x2, [sp, 296 + CS_VAL_GP]
+    bic x1, x1, x2
+    ldr x2, [x25, kyogre.CT_OUT_VEC]
+    ldr x3, [sp, 296 + CS_VAL_VEC]
+    bic x2, x2, x3
+    orr x1, x1, x2
+    cbz x1, .cc_ret_values
+    ldr x2, [sp, 904]
+    cbnz x2, .cc_ret_values
+    mov x1, 3
+    str x1, [sp, 904]
+.cc_ret_values:
     mov x1, 1
     str x1, [sp, 200]           // saw_ret = 1
     ldr x2, [sp, 168]
@@ -4577,6 +5097,18 @@ check_contracts:
 
     // ---- Propagate state to branch_target & fallthrough ----
 .cc_propagate:
+    // Any newly modified register is defined unless a callee marked it unspecified.
+    ldr x1, [sp, 296 + CS_MREGS]
+    ldp x2, x3, [sp]           // prior modified GP/vector
+    bic x1, x1, x2
+    ldr x4, [sp, 296 + CS_UNSP_GP]
+    bic x1, x1, x4
+    ldr x5, [sp, 296 + CS_MVECS]
+    bic x2, x5, x3
+    ldr x4, [sp, 296 + CS_UNSP_VEC]
+    bic x2, x2, x4
+    add x0, sp, 296
+    bl cstate_define
     ldr x1, [sp, 296 + CS_SDEPTH]
     cmp x1, 0
     b.lt .cc_prop_br
@@ -4732,6 +5264,11 @@ check_contracts:
     orr x7, x7, x4
     orr x7, x7, x5
     orr x7, x7, x6
+    ldr x8, [sp, 224]           // value errors are secondary to unresolved proof
+    cbnz x8, .cc_unresolved_value
+    ldr x8, [sp, 904]
+    orr x7, x7, x8
+.cc_unresolved_value:
     cbnz x7, .cc_violated
 
     // Check UNPROVEN
@@ -4847,6 +5384,26 @@ check_contracts:
     adr x0, d_s_ct_vnr
     bl sb_cstr
 .cc_v_fin:
+    ldr x6, [sp, 904]
+    cbz x6, .cc_v_real_fin
+    cbz x27, .cc_vv_nc
+    adr x0, d_s_semi
+    bl sb_cstr
+.cc_vv_nc:
+    cmp x6, 1
+    b.ne .cc_vv_call
+    adr x0, d_s_ct_read_unspec
+    b .cc_vv_emit
+.cc_vv_call:
+    cmp x6, 2
+    b.ne .cc_vv_output
+    adr x0, d_s_ct_call_input
+    b .cc_vv_emit
+.cc_vv_output:
+    adr x0, d_s_ct_output_missing
+.cc_vv_emit:
+    bl sb_cstr
+.cc_v_real_fin:
     mov x0, x26
     bl sb_end
     mov x27, x0                 // det
@@ -4994,7 +5551,7 @@ check_contracts:
     b .cc_outer
 
 .cc_done:
-    add sp, sp, 864
+    add sp, sp, 912
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
@@ -5073,6 +5630,9 @@ d_s_ct_vsm2:  byte " exceeds stack_max ", 0
 d_s_ct_vsn1:  byte "net stack displacement ", 0
 d_s_ct_vsn2:  byte " != expected ", 0
 d_s_ct_vnr:   byte "noreturn routine reaches `ret`", 0
+d_s_ct_read_unspec: byte "meaningful read of undefined or unspecified register", 0
+d_s_ct_call_input: byte "call reads an unavailable contract input", 0
+d_s_ct_output_missing: byte "contract output lacks a defined or preserved value on return", 0
 d_s_cv_m1:    byte "Contract VIOLATED for `", 0
 d_s_cu_m1:    byte "Contract UNPROVEN for `", 0
 d_s_cv_m2:    byte "`: ", 0
