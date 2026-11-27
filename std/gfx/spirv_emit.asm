@@ -129,13 +129,11 @@ spv_init:
     str x2, [x0, SpvWriter.words]
     mov x2, 1
     str x2, [x0, SpvWriter.bound]
-    movz w3, (spv.SPV_MAGIC & 0xFFFF)
-    movk w3, ((spv.SPV_MAGIC >> 16) & 0xFFFF), lsl 16
+    movi w3, spv.SPV_MAGIC
     str w3, [x1, 0]
-    movz w3, ((spv.SPV_VERSION_1_0 >> 16) & 0xFFFF), lsl 16
+    movi w3, spv.SPV_VERSION_1_0
     str w3, [x1, 4]
-    movz w3, (spv.SPV_GEN_KYOGRE & 0xFFFF)
-    movk w3, ((spv.SPV_GEN_KYOGRE >> 16) & 0xFFFF), lsl 16
+    movi w3, spv.SPV_GEN_KYOGRE
     str w3, [x1, 8]
     str wzr, [x1, 12]           // ID bound patched by spv_finish
     str wzr, [x1, 16]           // schema = 0
@@ -285,21 +283,14 @@ spv_ext_glsl:
     ldr x9, [x0, SpvWriter.buf]
     ldr x10, [x0, SpvWriter.words]
     add x11, x9, x10, lsl 2
-    movz w2, (spv.OP_EXT_INST_IMPORT & 0xFFFF)
-    movk w2, 6, lsl 16          // 6 words: op, id, "GLSL", ".std", ".450", "\0\0\0\0"
+    movi w2, (6 << 16) | spv.OP_EXT_INST_IMPORT
     str w2, [x11, 0]
     str w1, [x11, 4]
-    // "GLSL" = 0x4C534C47
-    movz w2, 0x4C47
-    movk w2, 0x4C53, lsl 16
+    movi w2, 0x4C534C47         // "GLSL"
     str w2, [x11, 8]
-    // ".std" = 0x6474732E
-    movz w2, 0x732E
-    movk w2, 0x6474, lsl 16
+    movi w2, 0x6474732E         // ".std"
     str w2, [x11, 12]
-    // ".450" = 0x3035342E
-    movz w2, 0x342E
-    movk w2, 0x3035, lsl 16
+    movi w2, 0x3035342E         // ".450"
     str w2, [x11, 16]
     // "\0\0\0\0"
     str wzr, [x11, 20]
@@ -347,8 +338,7 @@ spv_emit_lit_mesh_vs:
     // OpEntryPoint Vertex %2 "main" %20 %21 %22 %23 %24 %25 %26 (12 words)
     // "main\0" = 2 words: "main" (0x6E69616D), 0x00000000
     mov x0, x19
-    movz w1, (spv.OP_ENTRY_POINT & 0xFFFF)
-    movk w1, 12, lsl 16
+    movi w1, (12 << 16) | spv.OP_ENTRY_POINT
     bl spv_push
     mov x0, x19
     mov w1, spv.SPV_EXEC_VERTEX
@@ -357,8 +347,7 @@ spv_emit_lit_mesh_vs:
     mov w1, 2                   // %2 = main
     bl spv_push
     mov x0, x19
-    movz w1, 0x616D
-    movk w1, 0x6E69, lsl 16     // "main"
+    movi w1, 0x6E69616D         // "main"
     bl spv_push
     mov x0, x19
     mov w1, 0                   // "\0\0\0\0"
@@ -844,8 +833,7 @@ spv_emit_lit_mesh_fs:
 
     // OpEntryPoint Fragment %2 "main" %20 %21 %22 %23 (9 words)
     mov x0, x19
-    movz w1, (spv.OP_ENTRY_POINT & 0xFFFF)
-    movk w1, 9, lsl 16
+    movi w1, (9 << 16) | spv.OP_ENTRY_POINT
     bl spv_push
     mov x0, x19
     mov w1, spv.SPV_EXEC_FRAGMENT
@@ -854,8 +842,7 @@ spv_emit_lit_mesh_fs:
     mov w1, 2
     bl spv_push
     mov x0, x19
-    movz w1, 0x616D
-    movk w1, 0x6E69, lsl 16
+    movi w1, 0x6E69616D         // "main"
     bl spv_push
     mov x0, x19
     mov w1, 0
