@@ -44,14 +44,33 @@ SW_SHOW    = 5
 SW_HIDE    = 0
 IDC_ARROW  = 32512
 
-// ---- Window Messages ----
-WM_DESTROY = 0x0002
-WM_SIZE    = 0x0005
-WM_CLOSE   = 0x0010
-WM_QUIT    = 0x0012
-WM_KEYDOWN = 0x0100
+// ---- Window Messages & Extra Data ----
+WM_DESTROY     = 0x0002
+WM_SIZE        = 0x0005
+WM_CLOSE       = 0x0010
+WM_QUIT        = 0x0012
+WM_KEYDOWN     = 0x0100
+WM_KEYUP       = 0x0101
+WM_MOUSEMOVE   = 0x0200
+WM_LBUTTONDOWN = 0x0201
+WM_LBUTTONUP   = 0x0202
+WM_RBUTTONDOWN = 0x0204
+WM_RBUTTONUP   = 0x0205
 
-VK_ESCAPE  = 0x1B
+GWLP_USERDATA  = -21
+
+// ---- Common Virtual Key Codes ----
+VK_ESCAPE = 0x1B
+VK_SPACE  = 0x20
+VK_LEFT   = 0x25
+VK_UP     = 0x26
+VK_RIGHT  = 0x27
+VK_DOWN   = 0x28
+VK_A      = 0x41
+VK_D      = 0x44
+VK_R      = 0x52
+VK_S      = 0x53
+VK_W      = 0x57
 
 PM_NOREMOVE = 0x0000
 PM_REMOVE   = 0x0001
