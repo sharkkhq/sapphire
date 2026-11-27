@@ -1809,6 +1809,297 @@ static void emit_synth_insn(AsmContext *ctx, int mod_idx, int cur_scope, int cur
     }
 }
 
+/* ---- Mechanical Instruction Expansions: addr, ldsym, movi ---- */
+
+static bool parse_mech_gp_reg(Arch arch, const char *name, bool *out_is64, int *out_num) {
+    if (arch == ARCH_AARCH64) {
+        if ((name[0] == 'x' || name[0] == 'X' || name[0] == 'w' || name[0] == 'W') &&
+            name[1] >= '0' && name[1] <= '9') {
+            int v = name[1] - '0';
+            if (name[2] == '\0') {
+                *out_is64 = (name[0] == 'x' || name[0] == 'X');
+                *out_num = v;
+                return true;
+            }
+            if (name[2] >= '0' && name[2] <= '9' && name[3] == '\0') {
+                v = v * 10 + (name[2] - '0');
+                if (v >= 10 && v <= 30) {
+                    *out_is64 = (name[0] == 'x' || name[0] == 'X');
+                    *out_num = v;
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+    static const char *const r64[16] = {
+        "rax","rcx","rdx","rbx","rsp","rbp","rsi","rdi",
+        "r8","r9","r10","r11","r12","r13","r14","r15"
+    };
+    static const char *const r32[16] = {
+        "eax","ecx","edx","ebx","esp","ebp","esi","edi",
+        "r8d","r9d","r10d","r11d","r12d","r13d","r14d","r15d"
+    };
+    for (int i = 0; i < 16; i++) {
+        if (ascii_strcasecmp(name, r64[i]) == 0) { *out_is64 = true;  *out_num = i; return true; }
+        if (ascii_strcasecmp(name, r32[i]) == 0) { *out_is64 = false; *out_num = i; return true; }
+    }
+    return false;
+}
+
+static bool format_tok_span(const Token *toks, size_t start, size_t end, char *buf, size_t cap) {
+    size_t len = 0;
+    if (cap == 0) return false;
+    buf[0] = '\0';
+    for (size_t i = start; i < end; i++) {
+        const Token *t = &toks[i];
+        char tmp[64];
+        const char *s = NULL;
+        bool sp_before = (i > start);
+        switch (t->kind) {
+            case TOK_IDENT:
+            case TOK_DOT_IDENT: s = t->text; break;
+            case TOK_INT:
+                i128_format(t->int_val, tmp, sizeof(tmp));
+                s = tmp;
+                break;
+            case TOK_DOT:    s = ".";  sp_before = false; break;
+            case TOK_DOLLAR: s = "$";  break;
+            case TOK_LPAREN: s = "(";  break;
+            case TOK_RPAREN: s = ")";  sp_before = false; break;
+            case TOK_PLUS:   s = "+";  break;
+            case TOK_MINUS:  s = "-";  break;
+            case TOK_STAR:   s = "*";  break;
+            case TOK_TILDE:  s = "~";  break;
+            case TOK_AMP:    s = "&";  break;
+            case TOK_CARET:  s = "^";  break;
+            case TOK_PIPE:   s = "|";  break;
+            case TOK_SHL:    s = "<<"; break;
+            case TOK_SHR:    s = ">>"; break;
+            default: return false;
+        }
+        if (i > start && (toks[i - 1].kind == TOK_DOT || toks[i - 1].kind == TOK_LPAREN)) {
+            sp_before = false;
+        }
+        size_t sl = strlen(s);
+        if (len + (sp_before ? 1 : 0) + sl + 1 >= cap) return false;
+        if (sp_before) buf[len++] = ' ';
+        memcpy(buf + len, s, sl);
+        len += sl;
+        buf[len] = '\0';
+    }
+    return len > 0;
+}
+
+static bool a64_fits_single_mov_u64(uint64_t val, bool is64) {
+    int bits = is64 ? 64 : 32;
+    uint64_t mask = is64 ? ~UINT64_C(0) : UINT64_C(0xFFFFFFFF);
+    val &= mask;
+    uint64_t inv = (~val) & mask;
+    for (int sh = 0; sh < bits; sh += 16) {
+        uint64_t lane = UINT64_C(0xFFFF) << sh;
+        if ((val & ~lane) == 0) return true;
+        if ((inv & ~lane) == 0) return true;
+    }
+    uint32_t n = 0, immr = 0, imms = 0;
+    return a64_encode_bitmask_imm(val, bits, &n, &immr, &imms);
+}
+
+static bool try_eval_const_quiet(AsmContext *ctx, const Expr *e, int mod_idx, int scope, I128 *out_val) {
+    size_t saved_diags = ctx->diags.len;
+    I128 val = {0, 0};
+    bool ok = eval_layout_int(ctx, e, mod_idx, scope, &val);
+    if (!ok || ctx->diags.len != saved_diags) {
+        while (ctx->diags.len > saved_diags) {
+            ctx->diags.len--;
+            free(ctx->diags.items[ctx->diags.len].message);
+        }
+        return false;
+    }
+    *out_val = val;
+    return true;
+}
+
+bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int cur_bits,
+                              const Token *toks, size_t ntoks, size_t *pos) {
+    if (*pos >= ntoks || toks[*pos].kind != TOK_IDENT) return false;
+    const char *kw = toks[*pos].text;
+    SrcLoc loc = toks[*pos].loc;
+
+    bool is_addr  = (ascii_strcasecmp(kw, "addr") == 0);
+    bool is_ldsym = (ascii_strcasecmp(kw, "ldsym") == 0);
+    bool is_movi  = (ascii_strcasecmp(kw, "movi") == 0);
+    if (!is_addr && !is_ldsym && !is_movi) return false;
+
+    if (is_movi && ctx->arch == ARCH_AARCH64) {
+        /* Disambiguate GP `movi xN/wN, imm` from native AArch64 NEON `movi vN.T/dN, imm`. */
+        if (*pos + 1 < ntoks && toks[*pos + 1].kind == TOK_IDENT) {
+            bool dummy64 = false;
+            int dummyr = -1;
+            if (!parse_mech_gp_reg(ARCH_AARCH64, toks[*pos + 1].text, &dummy64, &dummyr)) {
+                return false;
+            }
+        }
+    }
+
+    if (ctx->arch == ARCH_X86 && cur_bits != 64) {
+        diag_error(&ctx->diags, loc, "'%s' requires 64-bit mode on x86", kw);
+        skip_to_eol(toks, ntoks, pos);
+        if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+        return true;
+    }
+
+    (*pos)++;
+    if (*pos >= ntoks || toks[*pos].kind != TOK_IDENT) {
+        diag_error(&ctx->diags, loc, "'%s' expects a destination register", kw);
+        skip_to_eol(toks, ntoks, pos);
+        if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+        return true;
+    }
+    const char *reg_name = toks[*pos].text;
+    SrcLoc rloc = toks[*pos].loc;
+    bool is64 = false;
+    int rnum = -1;
+    if (!parse_mech_gp_reg(ctx->arch, reg_name, &is64, &rnum)) {
+        diag_error(&ctx->diags, rloc, "invalid destination register '%s' in '%s'", reg_name, kw);
+        skip_to_eol(toks, ntoks, pos);
+        if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+        return true;
+    }
+    if (is_addr && !is64) {
+        diag_error(&ctx->diags, rloc, "'addr' requires a 64-bit destination register");
+        skip_to_eol(toks, ntoks, pos);
+        if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+        return true;
+    }
+    (*pos)++;
+    if (*pos >= ntoks || toks[*pos].kind != TOK_COMMA) {
+        diag_error(&ctx->diags, loc, "expected ',' after register in '%s'", kw);
+        skip_to_eol(toks, ntoks, pos);
+        if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+        return true;
+    }
+    (*pos)++;
+    if (is_movi && *pos < ntoks && toks[*pos].kind == TOK_HASH) (*pos)++;
+
+    size_t expr_start = *pos;
+    size_t expr_end = expr_start;
+    while (expr_end < ntoks && toks[expr_end].kind != TOK_NEWLINE && toks[expr_end].kind != TOK_EOF) {
+        expr_end++;
+    }
+    if (expr_end == expr_start) {
+        diag_error(&ctx->diags, loc, "missing operand expression in '%s'", kw);
+        expect_eol(toks, ntoks, pos, &ctx->diags);
+        return true;
+    }
+
+    char expr_buf[384];
+    if (!format_tok_span(toks, expr_start, expr_end, expr_buf, sizeof(expr_buf))) {
+        diag_error(&ctx->diags, loc, "invalid or overly long expression in '%s'", kw);
+        skip_to_eol(toks, ntoks, pos);
+        if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+        return true;
+    }
+
+    char line[512];
+    if (is_addr || is_ldsym) {
+        *pos = expr_end;
+        expect_eol(toks, ntoks, pos, &ctx->diags);
+        if (ctx->arch == ARCH_X86) {
+            snprintf(line, sizeof(line), "%s %s, [rel %s]",
+                     is_addr ? "lea" : "mov", reg_name, expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        } else {
+            snprintf(line, sizeof(line), "adrp x%d, %s", rnum, expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            if (ctx->output_format == FMT_ELF64_OBJ) {
+                if (is_addr) {
+                    snprintf(line, sizeof(line), "add x%d, x%d, lo12(%s)", rnum, rnum, expr_buf);
+                } else {
+                    snprintf(line, sizeof(line), "ldr %c%d, [x%d, lo12(%s)]",
+                             is64 ? 'x' : 'w', rnum, rnum, expr_buf);
+                }
+            } else {
+                if (is_addr) {
+                    snprintf(line, sizeof(line), "add x%d, x%d, (%s) & 0xFFF", rnum, rnum, expr_buf);
+                } else {
+                    snprintf(line, sizeof(line), "ldr %c%d, [x%d, (%s) & 0xFFF]",
+                             is64 ? 'x' : 'w', rnum, rnum, expr_buf);
+                }
+            }
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        }
+        return true;
+    }
+
+    /* movi <reg>, <expr> */
+    if (ctx->arch == ARCH_X86) {
+        *pos = expr_end;
+        expect_eol(toks, ntoks, pos, &ctx->diags);
+        snprintf(line, sizeof(line), "mov %s, %s", reg_name, expr_buf);
+        emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        return true;
+    }
+
+    Expr *e = expr_parse(toks, ntoks, pos, &ctx->diags);
+    expect_eol(toks, ntoks, pos, &ctx->diags);
+    if (!e) return true;
+
+    I128 cval;
+    char rpfx = is64 ? 'x' : 'w';
+    if (try_eval_const_quiet(ctx, e, mod_idx, cur_scope, &cval)) {
+        uint64_t mask = is64 ? ~UINT64_C(0) : UINT64_C(0xFFFFFFFF);
+        uint64_t v = i128_to_u64(cval) & mask;
+        if (a64_fits_single_mov_u64(v, is64)) {
+            snprintf(line, sizeof(line), "mov %c%d, 0x%llx", rpfx, rnum, (unsigned long long)v);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        } else {
+            int nc = is64 ? 4 : 2;
+            int nz = 0, nf = 0;
+            uint16_t ch[4];
+            for (int i = 0; i < nc; i++) {
+                ch[i] = (uint16_t)((v >> (i * 16)) & 0xFFFFu);
+                if (ch[i] != 0) nz++;
+                if (ch[i] != 0xFFFFu) nf++;
+            }
+            bool use_movn = (nf < nz);
+            bool first = true;
+            for (int i = 0; i < nc; i++) {
+                if (use_movn ? (ch[i] == 0xFFFFu) : (ch[i] == 0)) continue;
+                if (first) {
+                    uint16_t imm16 = use_movn ? (uint16_t)(~ch[i]) : ch[i];
+                    if (i == 0) {
+                        snprintf(line, sizeof(line), "%s %c%d, 0x%x",
+                                 use_movn ? "movn" : "movz", rpfx, rnum, (unsigned)imm16);
+                    } else {
+                        snprintf(line, sizeof(line), "%s %c%d, 0x%x, lsl %d",
+                                 use_movn ? "movn" : "movz", rpfx, rnum, (unsigned)imm16, i * 16);
+                    }
+                    first = false;
+                } else {
+                    snprintf(line, sizeof(line), "movk %c%d, 0x%x, lsl %d",
+                             rpfx, rnum, (unsigned)ch[i], i * 16);
+                }
+                emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            }
+        }
+    } else {
+        /* Forward-label fallback: fixed-width movz + movk sequence */
+        snprintf(line, sizeof(line), "movz %c%d, (%s) & 0xFFFF", rpfx, rnum, expr_buf);
+        emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        snprintf(line, sizeof(line), "movk %c%d, ((%s) >> 16) & 0xFFFF, lsl 16", rpfx, rnum, expr_buf);
+        emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        if (is64) {
+            snprintf(line, sizeof(line), "movk %c%d, ((%s) >> 32) & 0xFFFF, lsl 32", rpfx, rnum, expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            snprintf(line, sizeof(line), "movk %c%d, ((%s) >> 48) & 0xFFFF, lsl 48", rpfx, rnum, expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        }
+    }
+    expr_free(e);
+    return true;
+}
+
 static void emit_frame_prologue(AsmContext *ctx, int mod_idx, int cur_scope, int cur_bits,
                                 const ActiveFrame *fr, SrcLoc loc) {
     char buf[96];
@@ -3366,6 +3657,11 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                        "instruction '%s' is not allowed inside a 'nobits' region", kw);
             skip_to_eol(toks, ntoks, &pos);
             if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
+            continue;
+        }
+
+        /* Mechanical instruction expansions (addr, ldsym, movi) */
+        if (asm_try_expand_mech_insn(ctx, mod_idx, cur_scope, cur_bits, toks, ntoks, &pos)) {
             continue;
         }
 

@@ -338,6 +338,8 @@ void asm_place_private_label(AsmContext *ctx, int sym_idx, int module_idx,
                              int scope_label_idx, int bits, SrcLoc loc);
 int asm_emit_insn_stmt(AsmContext *ctx, int module_idx, int scope_label_idx,
                        int bits, SrcLoc loc, void *insn_data, const char *expand_note);
+bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int cur_bits,
+                              const Token *toks, size_t ntoks, size_t *pos);
 bool asm_define_user_label(AsmContext *ctx, int mod_idx, int *cur_scope, int cur_bits,
                            const Token *lt);
 bool asm_is_reserved_name(Arch arch, const char *s);

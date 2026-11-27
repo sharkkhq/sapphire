@@ -3652,6 +3652,18 @@ ext_parse_block:
     bl core.is_directive
     cbnz x0, .err_dir
 
+    // Mechanical instruction expansions (addr, ldsym, movi) inside do ... end
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    ldr x4, [x19, EC_MOD]
+    ldr x5, [x19, EC_SCOPE_PTR]
+    ldr x5, [x5]
+    ldr x6, [x19, EC_BITS]
+    bl frames.try_expand_mech_insn
+    cbnz x0, .stmt_loop
+
     // Raw assembly instruction inside do ... end
     ldr x4, [x28, kyogre.ST_ARCH]
     cmp x4, kyogre.ARCH_AARCH64

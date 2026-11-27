@@ -2243,6 +2243,11 @@ bool ext_parse_do_block(AsmContext *ctx, int mod_idx, int *cur_scope, int cur_bi
         }
 
         /* ---- Raw instruction at any nesting depth ---- */
+        /* Mechanical instruction expansions (addr, ldsym, movi) */
+        if (asm_try_expand_mech_insn(ctx, mod_idx, *cur_scope, cur_bits, toks, ntoks, pos)) {
+            continue;
+        }
+
         void *insn = NULL;
         if (ctx->arch == ARCH_X86) {
             insn = x86_parse_insn(toks, ntoks, pos, cur_bits, &ctx->diags);

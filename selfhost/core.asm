@@ -2272,6 +2272,16 @@ parse_file_tokens:
     ldr x8, [x0, kyogre.RG_ATTRS]
     tbnz x8, 3, .err_in_nobits
 .insn_allowed:
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88
+    mov x3, x24
+    mov x4, x19
+    mov x5, x23
+    mov x6, x20
+    bl frames.try_expand_mech_insn
+    cbnz x0, .stmt_loop
+
     ldr x0, [x28, kyogre.ST_ARCH]
     cmp x0, kyogre.ARCH_AARCH64
     b.eq .insn_a64
