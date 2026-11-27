@@ -67,13 +67,13 @@ for arch in aarch64 x86; do
     fi
     ct_out=$(./kyogre advise --arch "$arch" --contracts -I . "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
-    if [ "$proven_cnt" -ne 35 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-        echo "FAIL: expected all 35 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
+    if [ "$proven_cnt" -ne 37 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+        echo "FAIL: expected all 37 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
         echo "$ct_out"
         exit 1
     fi
 done
-echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 35/35 contracts PROVEN on both aarch64 & x86-64!"
+echo "PASS: All std/ regions match C17 vs selfhost byte-for-byte, 0 advise findings, and all 37/37 contracts PROVEN on both aarch64 & x86-64!"
 
 echo "=== 3. Native AArch64 Executable Runtime Test (Layers 0, 1, 2) ==="
 cat > "$TMP/std_runtime.asm" <<'EOF'
@@ -484,6 +484,35 @@ _start:
     mov x0, 50
     b fail_exit
 .os1:
+    // ioctl on invalid fd (-1) must return -EBADF
+    mov x0, -1
+    mov x1, 0
+    mov x2, 0
+    bl linux.ioctl
+    cmn x0, sys.EBADF
+    b.eq .os1b
+    mov x0, 53
+    b fail_exit
+.os1b:
+    // full 6-arg mmap (anonymous) + munmap
+    mov x0, 0
+    mov x1, 4096
+    mov x2, sys.PROT_READ | sys.PROT_WRITE
+    mov x3, sys.MAP_PRIVATE | sys.MAP_ANONYMOUS
+    mov x4, -1
+    mov x5, 0
+    bl linux.mmap
+    cmp x0, 0
+    b.gt .os1c
+    mov x0, 54
+    b fail_exit
+.os1c:
+    mov x1, 4096
+    bl linux.munmap
+    cbz x0, .os1d
+    mov x0, 55
+    b fail_exit
+.os1d:
     mov x0, x19
     mov x1, 65536
     bl linux.munmap

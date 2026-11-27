@@ -54,12 +54,29 @@ ENOTDIR = 20
 EISDIR  = 21
 EINVAL  = 22
 EMFILE  = 24
+ENOTTY  = 25
 ENOSPC  = 28
 ESPIPE  = 29
 EROFS   = 30
 EPIPE   = 32
 ERANGE  = 34
 ENOSYS  = 38
+
+// ---- Linux Generic ioctl (_IOC) Bitfield Constants ----
+IOC_NRBITS    = 8
+IOC_TYPEBITS  = 8
+IOC_SIZEBITS  = 14
+IOC_DIRBITS   = 2
+
+IOC_NRSHIFT   = 0
+IOC_TYPESHIFT = 8
+IOC_SIZESHIFT = 16
+IOC_DIRSHIFT  = 30
+
+IOC_NONE      = 0
+IOC_WRITE     = 1
+IOC_READ      = 2
+IOC_READWRITE = 3
 
 // ---- Linux Timespec (16 bytes) ----
 struct Timespec
@@ -70,6 +87,7 @@ assert Timespec.SIZE == 16
 
 // ---- Architecture-Specific Syscall Numbers ----
 if_arch aarch64
+    SYS_IOCTL         = 29
     SYS_OPENAT        = 56
     SYS_CLOSE         = 57
     SYS_LSEEK         = 62
@@ -95,6 +113,7 @@ elseif_arch x86
     SYS_MPROTECT      = 10
     SYS_MUNMAP        = 11
     SYS_BRK           = 12
+    SYS_IOCTL         = 16
     SYS_NANOSLEEP     = 35
     SYS_GETPID        = 39
     SYS_EXIT          = 60

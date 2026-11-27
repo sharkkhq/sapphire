@@ -51,6 +51,20 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
+    contract ioctl
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract mmap
+        inputs    x0, x1, x2, x3, x4, x5
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
     contract mmap_anon
         inputs    x0, x1
         outputs   x0
@@ -112,6 +126,20 @@ elseif_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract ioctl
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract mmap
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
         stack_max 0
         stack_net 0
     end
@@ -245,6 +273,34 @@ if_arch aarch64
     //   Calls      : svc 0 (SYS_CLOSE)
     close:
         mov x8, sys.SYS_CLOSE
+        svc 0
+        ret
+
+    // ioctl — issue device control ioctl on file descriptor
+    //   Convention : Raw Linux syscall (x0>=0 or -errno)
+    //   Inputs     : x0=fd, x1=request, x2=arg
+    //   Outputs    : x0=result or -errno
+    //   Clobbers   : x0, x8
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : device/request-dependent via arg
+    //   Preconds   : valid fd; valid arg pointer when required by request
+    //   Calls      : svc 0 (SYS_IOCTL)
+    ioctl:
+        mov x8, sys.SYS_IOCTL
+        svc 0
+        ret
+
+    // mmap — map file or anonymous memory region
+    //   Convention : Raw Linux syscall (x0=addr on success, or -errno)
+    //   Inputs     : x0=addr, x1=len, x2=prot, x3=flags, x4=fd, x5=offset
+    //   Outputs    : x0=mapped address or -errno
+    //   Clobbers   : x0, x8
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : creates virtual mapping
+    //   Preconds   : len > 0, offset page-aligned
+    //   Calls      : svc 0 (SYS_MMAP)
+    mmap:
+        mov x8, sys.SYS_MMAP
         svc 0
         ret
 
@@ -401,6 +457,35 @@ elseif_arch x86_64
     //   Calls      : syscall (SYS_CLOSE)
     close:
         mov eax, sys.SYS_CLOSE
+        syscall
+        ret
+
+    // ioctl — issue device control ioctl on file descriptor
+    //   Convention : Raw Linux syscall (rax>=0 or -errno)
+    //   Inputs     : rdi=fd, rsi=request, rdx=arg
+    //   Outputs    : rax=result or -errno
+    //   Clobbers   : rax, rcx, r11
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : device/request-dependent via arg
+    //   Preconds   : valid fd; valid arg pointer when required by request
+    //   Calls      : syscall (SYS_IOCTL)
+    ioctl:
+        mov eax, sys.SYS_IOCTL
+        syscall
+        ret
+
+    // mmap — map file or anonymous memory region
+    //   Convention : Raw Linux syscall (rax=addr on success, or -errno)
+    //   Inputs     : rdi=addr, rsi=len, rdx=prot, rcx=flags, r8=fd, r9=offset
+    //   Outputs    : rax=mapped address or -errno
+    //   Clobbers   : rax, rcx, r10, r11
+    //   Stack      : 0 bytes (leaf)
+    //   Memory     : creates virtual mapping
+    //   Preconds   : len > 0, offset page-aligned
+    //   Calls      : syscall (SYS_MMAP)
+    mmap:
+        mov r10, rcx
+        mov eax, sys.SYS_MMAP
         syscall
         ret
 
