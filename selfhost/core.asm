@@ -236,6 +236,7 @@ is_directive:
 .d_assert:     byte "assert", 0
 .d_contract:   byte "contract", 0
 .d_frame:      byte "frame", 0
+.d_shader:     byte "shader", 0
 .d_if_arch:    byte "if_arch", 0
 .d_eif_arch:   byte "elseif_arch", 0
 .d_if_const:   byte "if_const", 0
@@ -247,7 +248,7 @@ align 8
     qword .d_bits, .d_org, .d_byte, .d_cstr, .d_word, .d_dword
     qword .d_qword, .d_f32, .d_f64, .d_fill, .d_align, .d_padto, .d_reserve, .d_include
     qword .d_import, .d_region, .d_emit
-    qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame
+    qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame, .d_shader
     qword .d_if_arch, .d_eif_arch, .d_if_const, .d_eif_const
     qword .d_export, .d_extern, 0
 
@@ -1517,7 +1518,7 @@ CF_SIZE  = CondFrame.SIZE
 
 // parse_file_tokens(x0=mid, x1=cur_bits, x2=toks, x3=ntoks, x4=is_root, x5=is_import)
 parse_file_tokens:
-    stp x29, x30, [sp, -192]!
+    stp x29, x30, [sp, -208]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
@@ -1527,7 +1528,7 @@ parse_file_tokens:
     // [sp, 88]=pos, [sp, 96]=file_path, [sp, 104]=is_root, [sp, 112]=scope_tmp
     // [sp, 120]=conds_ptr, [sp, 128]=cond_len, [sp, 136]=skip_end_depth
     // [sp, 144]=is_import, [sp, 152]=cur_region, [sp, 160]=region_cond_depth, [sp, 168]=region_line
-    // [sp, 176]=cur_frame* (ActiveFrame*)
+    // [sp, 176]=cur_frame* (ActiveFrame*), [sp, 184]=prev_nonlocal_lbl, [sp, 192]=stmt_prev_lbl
 
     mov x19, x0                 // mid
     mov x20, x1                 // cur_bits
@@ -1541,6 +1542,8 @@ parse_file_tokens:
     str x5, [sp, 144]           // is_import
     mov x6, -1
     str x6, [sp, 152]           // cur_region = -1
+    str x6, [sp, 184]           // prev_nonlocal_lbl = -1
+    str x6, [sp, 192]           // stmt_prev_lbl = -1
     str xzr, [sp, 160]          // region_cond_depth = 0
     str xzr, [sp, 168]          // region_line = 0
     mov x0, 64 * CF_SIZE
@@ -1838,6 +1841,8 @@ parse_file_tokens:
     bl sys.streq
     cbz x0, .chk_labels
     // Active `end`
+    mov x5, -1
+    str x5, [sp, 184]
     ldr x5, [sp, 128]           // cond_len
     // First check active `frame` block
     ldr x6, [sp, 176]           // cur_frame*
@@ -1888,6 +1893,8 @@ parse_file_tokens:
 .act_if_const:
     mov x0, 0
 .act_if_common:
+    mov x5, -1
+    str x5, [sp, 184]
     ldr x25, [sp, 88]
     add x25, x25, 1
     str x25, [sp, 88]
@@ -1953,6 +1960,8 @@ parse_file_tokens:
     b .skip_line
 
 .act_else:
+    mov x5, -1
+    str x5, [sp, 184]
     ldr x5, [sp, 128]
     cbz x5, .err_dup_else
     ldr x6, [sp, 152]
@@ -2031,6 +2040,7 @@ parse_file_tokens:
     ldr x5, [x26, kyogre.TK_LINE]
     bl add_sym
     mov x23, x0                 // cur_scope = sid
+    str x0, [sp, 184]           // prev_nonlocal_lbl = sid
     bl mark_org_blocked
     mov x0, kyogre.STMT_LABEL
     mov x1, x24
@@ -2108,10 +2118,15 @@ parse_file_tokens:
     ldr x4, [x26, kyogre.TK_KIND]
     cbz x4, .done
     cmp x4, kyogre.TOK_NEWLINE
-    b.ne .chk_const
+    b.ne .clr_prev_lbl
     add x25, x25, 1
     str x25, [sp, 88]
     b .stmt_loop
+.clr_prev_lbl:
+    ldr x5, [sp, 184]
+    str x5, [sp, 192]           // stmt_prev_lbl = prev_nonlocal_lbl
+    mov x5, -1
+    str x5, [sp, 184]           // prev_nonlocal_lbl = -1
 
 // Constant definition: NAME = expr
 .chk_const:
@@ -2347,6 +2362,11 @@ parse_file_tokens:
     adr x1, .kw_frame
     bl sys.strcaseeq
     cbnz x0, .dir_frame
+
+    mov x0, x27
+    adr x1, .kw_shader
+    bl sys.strcaseeq
+    cbnz x0, .dir_shader
 
     mov x0, x27
     adr x1, .kw_export
@@ -3012,6 +3032,16 @@ align 4
     bl sys.diag_err
     b .skip_line
 
+.dir_shader:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    mov x3, x22
+    add x4, sp, 88
+    mov x5, x24
+    bl shdr.parse_decl
+    b .stmt_loop
+
 .dir_region:
     ldr x7, [sp, 152]
     cmp x7, 0
@@ -3191,6 +3221,43 @@ align 4
     cmp x9, 0
     b.lt .err_emit_mod
 .emit_eol:
+    // Check if followed by `as` -> shader emission: emit [mod.]<shader> as <target> [, meta=<pfx>]
+    ldr x25, [sp, 88]
+    cmp x25, x22
+    b.ge .emit_reg_cont
+    str x9, [sp, -16]!
+    mov x0, x21
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .emit_not_as
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, .kw_as
+    bl sys.strcaseeq
+    cbz x0, .emit_not_as
+    ldr x9, [sp], 16
+    // Call shader.emit_as(mid, scope, bits, target_mod, sh_name, toks, ntoks, pos_ptr)
+    // Stack extra args: [sp+0]=file, [sp+8]=line, [sp+16]=stmt_prev_lbl, [sp+24]=cur_region
+    ldr x10, [x26, kyogre.TK_LINE]
+    ldr x11, [sp, 192]          // stmt_prev_lbl
+    ldr x12, [sp, 152]          // cur_region
+    stp x24, x10, [sp, -32]!
+    stp x11, x12, [sp, 16]
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    mov x3, x9
+    mov x4, x27
+    mov x5, x21
+    mov x6, x22
+    add x7, sp, 88 + 32
+    bl shdr.emit_as
+    add sp, sp, 32
+    b .stmt_loop
+.emit_not_as:
+    ldr x9, [sp], 16
+.emit_reg_cont:
     mov x0, x9                  // target_mod
     mov x1, x27                 // rname
     bl find_region
@@ -3782,7 +3849,7 @@ align 4
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 192
+    ldp x29, x30, [sp], 208
     ret
 
 .kw_do:        byte "do", 0
@@ -3810,6 +3877,7 @@ align 4
 .kw_assert:    byte "assert", 0
 .kw_contract:  byte "contract", 0
 .kw_frame:     byte "frame", 0
+.kw_shader:    byte "shader", 0
 .kw_export:    byte "export", 0
 .kw_extern:    byte "extern", 0
 .ka_function:  byte "function", 0
@@ -4360,6 +4428,10 @@ assemble_file:
     movk x0, (REG_MAX * kyogre.RG_SIZE) >> 16, lsl 16
     bl sys.alloc
     str x0, [x28, kyogre.ST_REGIONS]
+    mov x0, shdr.SHADER_MAX * shdr.SD_SIZE
+    bl sys.alloc
+    str x0, [x28, kyogre.ST_SHADERS]
+    str xzr, [x28, kyogre.ST_SHADER_LEN]
     movz x0, (4096 * kyogre.ED_SIZE) & 0xffff
     movk x0, (4096 * kyogre.ED_SIZE) >> 16, lsl 16
     bl sys.alloc
@@ -6384,6 +6456,10 @@ is_end_closed_opener:
     bl sys.strcaseeq
     cbnz x0, .yes
     mov x0, x19
+    adr x1, .op_shader
+    bl sys.strcaseeq
+    cbnz x0, .yes
+    mov x0, x19
     adr x1, .op_if
     bl sys.streq
     cbnz x0, .yes
@@ -6409,6 +6485,7 @@ is_end_closed_opener:
 .op_region:   byte "region", 0
 .op_contract: byte "contract", 0
 .op_frame:    byte "frame", 0
+.op_shader:   byte "shader", 0
 .op_if:       byte "if", 0
 .op_while:  byte "while", 0
 .op_match:  byte "match", 0

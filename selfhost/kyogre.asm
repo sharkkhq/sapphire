@@ -187,8 +187,10 @@ struct State
     collect_adv:     u64
     diag_quiet:      u64
     eval_region:     i64
+    shaders:         u64
+    shader_len:      u64
 end
-assert State.SIZE == 600
+assert State.SIZE == 616
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -265,6 +267,8 @@ ST_ADV_IGNORE_LEN  = State.adv_ignore_len
 ST_COLLECT_ADV     = State.collect_adv
 ST_DIAG_QUIET      = State.diag_quiet
 ST_EVAL_REGION     = State.eval_region
+ST_SHADERS         = State.shaders
+ST_SHADER_LEN      = State.shader_len
 ST_SIZE            = State.SIZE
 
 struct ContractDecl
@@ -1487,6 +1491,7 @@ include once "expr.asm"
 align 4
 include once "core.asm"
 align 4
+include once "shader.asm" as shdr
 include once "ext.asm"
 align 4
 include once "frames.asm"
