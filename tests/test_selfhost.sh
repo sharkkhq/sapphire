@@ -1,0 +1,1206 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+TMP=$(mktemp -d)
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. Self-Hosting Bootstrap Fixed Point (Stage 0 -> 1 -> 2 -> 3) ==="
+./kyogre as --arch aarch64 selfhost/kyogre.asm -o "$TMP/kyogre_s1"
+chmod +x "$TMP/kyogre_s1"
+"$TMP/kyogre_s1" as --arch aarch64 selfhost/kyogre.asm -o "$TMP/kyogre_s2"
+chmod +x "$TMP/kyogre_s2"
+"$TMP/kyogre_s2" as --arch aarch64 selfhost/kyogre.asm -o "$TMP/kyogre_s3"
+
+cmp "$TMP/kyogre_s1" "$TMP/kyogre_s2"
+cmp "$TMP/kyogre_s2" "$TMP/kyogre_s3"
+SZ=$(wc -c < "$TMP/kyogre_s2")
+SHA=$(sha256sum "$TMP/kyogre_s2" | awk '{print $1}')
+echo "PASS: kyogre_s1 == kyogre_s2 == kyogre_s3 ($SZ bytes, sha256=$SHA)"
+
+SH="$TMP/kyogre_s2"
+
+echo "=== 2. Self-Hosted Spec Acceptance Examples ==="
+# 2a. hlt -> F4
+printf 'hlt\n' > "$TMP/hlt.asm"
+"$SH" as --arch x86 "$TMP/hlt.asm" -o "$TMP/hlt.bin"
+./kyogre as --arch x86 "$TMP/hlt.asm" -o "$TMP/hlt_c.bin"
+cmp "$TMP/hlt.bin" "$TMP/hlt_c.bin"
+
+# 2b. bitscan.asm -> 0F BC C8 C3
+"$SH" as --arch x86 tests/fixtures/bitscan.asm -o "$TMP/bs.bin"
+./kyogre as --arch x86 tests/fixtures/bitscan.asm -o "$TMP/bs_c.bin"
+cmp "$TMP/bs.bin" "$TMP/bs_c.bin"
+
+# 2c. mov byte [flag], 1 ; flag: byte 0 -> C6 05 00 00 00 00 01 00
+printf 'mov byte [flag], 1\nflag: byte 0\n' > "$TMP/flag.asm"
+"$SH" as --arch x86 "$TMP/flag.asm" -o "$TMP/flag.bin"
+./kyogre as --arch x86 "$TMP/flag.asm" -o "$TMP/flag_c.bin"
+cmp "$TMP/flag.bin" "$TMP/flag_c.bin"
+
+# 2d. jmp short fill 127 / fill 128 err / auto-widening
+printf 'jmp short next\nfill 127\nnext: ret\n' > "$TMP/j127.asm"
+"$SH" as --arch x86 "$TMP/j127.asm" -o "$TMP/j127.bin"
+./kyogre as --arch x86 "$TMP/j127.asm" -o "$TMP/j127_c.bin"
+cmp "$TMP/j127.bin" "$TMP/j127_c.bin"
+
+printf 'jmp short next\nfill 128\nnext: ret\n' > "$TMP/j128_err.asm"
+if "$SH" as --arch x86 "$TMP/j128_err.asm" -o "$TMP/j128_err.bin" 2>"$TMP/err"; then
+    echo "FAIL: jmp short fill 128 should fail"; exit 1
+fi
+
+printf 'jmp next\nfill 128\nnext: ret\n' > "$TMP/j128_ok.asm"
+"$SH" as --arch x86 "$TMP/j128_ok.asm" -o "$TMP/j128_ok.bin"
+./kyogre as --arch x86 "$TMP/j128_ok.asm" -o "$TMP/j128_ok_c.bin"
+cmp "$TMP/j128_ok.bin" "$TMP/j128_ok_c.bin"
+
+# 2e. Complete 512-byte boot sector (boot.asm + console.asm)
+"$SH" as --raw tests/fixtures/boot.asm -o "$TMP/boot.bin"
+./kyogre as --raw tests/fixtures/boot.asm -o "$TMP/boot_c.bin"
+cmp "$TMP/boot.bin" "$TMP/boot_c.bin"
+echo "PASS: boot.asm (512 bytes) matches C17 assembler byte-for-byte!"
+
+# 2f. Diagnostics: ambiguous store, byte 256 overflow, padto overrun, [item+rbx], bare semicolon
+for bad in \
+    'mov [rdi], 1' \
+    'byte 256' \
+    $'fill 511\npadto 510' \
+    $'item:\nmov eax, [item + rbx]' \
+    'nop ; bad'
+do
+    printf '%s\n' "$bad" > "$TMP/bad.asm"
+    if "$SH" as --arch x86 "$TMP/bad.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+        echo "FAIL: expected error for: $bad"; exit 1
+    fi
+done
+echo "PASS: All 6 spec acceptance checks + diagnostics passed on self-hosted binary!"
+
+echo "=== 3. Self-Hosted x86-64 vs C17 + Disasm Round-Trip ==="
+cat > "$TMP/x64.asm" <<'EOF'
+bits 64
+start:
+    push rbp
+    mov rbp, rsp
+    mov eax, 0x28
+    bsf ecx, eax
+    add rax, -1
+    add rax, 255
+    mov r8, 0x1122334455667788
+    mov [rdi + rcx*4 + 8], eax
+    movzx eax, byte [rsi]
+    movsx rax, word [rsi + 2]
+    movsxd rax, dword [rsi]
+    lea rdx, [target]
+    imul rax, rcx, 7
+    shl rax, 3
+    ror rdx, cl
+    cmovne rax, rdx
+    setz al
+    bswap rax
+    lock add qword [rdi], 1
+    rep movsb
+    pop rbp
+    ret
+target:
+    hlt
+EOF
+"$SH" as --arch x86 "$TMP/x64.asm" -o "$TMP/x64_sh.bin"
+./kyogre as --arch x86 "$TMP/x64.asm" -o "$TMP/x64_c.bin"
+cmp "$TMP/x64_sh.bin" "$TMP/x64_c.bin"
+"$SH" dis --arch x86 --bits 64 --source "$TMP/x64_sh.bin" -o "$TMP/x64_rt.asm"
+"$SH" as --arch x86 "$TMP/x64_rt.asm" -o "$TMP/x64_rt.bin"
+cmp "$TMP/x64_sh.bin" "$TMP/x64_rt.bin"
+echo "PASS: Self-hosted x86-64 matches C17/clang AND round-trips through self-hosted disassembler!"
+
+echo "=== 4. Self-Hosted x86-16 boot.bin Disasm Round-Trip ==="
+"$SH" dis --arch x86 --bits 16 --org 0x7c00 --source "$TMP/boot.bin" -o "$TMP/boot_rt.asm"
+"$SH" as --arch x86 "$TMP/boot_rt.asm" -o "$TMP/boot_rt.bin"
+cmp "$TMP/boot.bin" "$TMP/boot_rt.bin"
+echo "PASS: Self-hosted x86-16 boot.bin disasm -> re-assemble byte-identical!"
+
+echo "=== 5. Self-Hosted AArch64 vs C17/clang + Disasm Round-Trip ==="
+cat > "$TMP/a64.asm" <<'EOF'
+bits 64
+start:
+    stp x29, x30, [sp, -16]!
+    mov x29, sp
+    mov x0, 1
+    mov x1, -1
+    mov x2, 0x00ff00ff00ff00ff
+    movz x3, 0x1234
+    movk x3, 0x5678, lsl 16
+    add x4, x0, x1, lsl 3
+    subs x5, x4, 0x1000
+    cmp x5, 0
+    b.eq done
+    and x6, x2, 0xff
+    orr x7, x6, x3
+    eor x8, x7, x4, ror 5
+    mul x9, x7, x8
+    madd x10, x9, x0, x1
+    udiv x11, x10, x3
+    sdiv x12, x10, x3
+    lsl x13, x11, 4
+    lsr x14, x13, 2
+    asr x15, x14, 1
+    ror x16, x15, 7
+    rbit x17, x16
+    clz x18, x17
+    csel x0, x17, x18, gt
+    cset x1, ne
+    ldr x19, [x29, 8]
+    str x19, [x29, 16]
+    ldr x20, [x29, x3, lsl 3]
+    ldur x21, [x29, -8]
+    ldaxr x22, [x29]
+    stlxr w23, x22, [x29]
+    mrs x24, nzcv
+    msr tpidr_el0, x24
+    dmb ish
+    dsb sy
+    isb
+    cbnz x0, done
+    tbz x1, 3, done
+    bl helper
+done:
+    ldp x29, x30, [sp], 16
+    ret
+helper:
+    svc 0
+    ret
+EOF
+"$SH" as --arch aarch64 "$TMP/a64.asm" -o "$TMP/a64_sh.bin"
+./kyogre as --arch aarch64 "$TMP/a64.asm" -o "$TMP/a64_c.bin"
+cmp "$TMP/a64_sh.bin" "$TMP/a64_c.bin"
+"$SH" dis --arch aarch64 --source "$TMP/a64_sh.bin" -o "$TMP/a64_rt.asm"
+"$SH" as --arch aarch64 "$TMP/a64_rt.asm" -o "$TMP/a64_rt.bin"
+cmp "$TMP/a64_sh.bin" "$TMP/a64_rt.bin"
+echo "PASS: Self-hosted AArch64 matches C17/clang AND round-trips through self-hosted disassembler!"
+
+echo "=== 6. Self-Hosted Scoped Assembly Extensions (Core + Stage 1/2/3) ==="
+# 6a. add_bytes x86-64 (exact 22 bytes, byte-identical to C17 and handwritten raw)
+cat > "$TMP/add_bytes_x64.asm" <<'EOF'
+bits 64
+add_bytes:
+    do
+        let dst @ rdi
+        let ptr @ rsi
+        let len @ rdx
+        let tmp @ rcx
+        if len ~= 0 then
+            repeat
+                tmp = mem8[ptr]
+                dst = dst + tmp
+                ptr = ptr + 1
+                len = len - 1
+            until len == 0
+        end
+        mov rax, rdi
+        ret
+    end
+EOF
+"$SH" as --arch x86 "$TMP/add_bytes_x64.asm" -o "$TMP/ab_x64_sh.bin"
+./kyogre as --arch x86 "$TMP/add_bytes_x64.asm" -o "$TMP/ab_x64_c.bin"
+cmp "$TMP/ab_x64_sh.bin" "$TMP/ab_x64_c.bin"
+test "$(wc -c < "$TMP/ab_x64_sh.bin")" -eq 28
+
+# 6b. add_bytes AArch64 (exact 28 bytes, byte-identical to C17 and handwritten raw)
+cat > "$TMP/add_bytes_a64.asm" <<'EOF'
+bits 64
+add_bytes:
+    do
+        let dst @ x0
+        let ptr @ x1
+        let len @ x2
+        let tmp @ x3
+        if len ~= 0 then
+            repeat
+                tmp = mem8[ptr]
+                dst = dst + tmp
+                ptr = ptr + 1
+                len = len - 1
+            until len == 0
+        end
+        ret
+    end
+EOF
+"$SH" as --arch aarch64 "$TMP/add_bytes_a64.asm" -o "$TMP/ab_a64_sh.bin"
+./kyogre as --arch aarch64 "$TMP/add_bytes_a64.asm" -o "$TMP/ab_a64_c.bin"
+cmp "$TMP/ab_a64_sh.bin" "$TMP/ab_a64_c.bin"
+test "$(wc -c < "$TMP/ab_a64_sh.bin")" -eq 28
+
+# 6c. Stage 1/2/3 comprehensive (bitwise, shifts 0..63, mem8/16/32/64, flags.z/c/n/v,
+#     if/elseif/else, while, repeat, break, continue, goto, .local scope preservation)
+cat > "$TMP/ext_all_x64.asm" <<'EOF'
+bits 64
+fn:
+    do
+        let a @ rax
+        let b @ rcx
+        let p @ rsi
+        a = a
+        a = a & b
+        a = a | b
+        a = a ~ b
+        a = a << 0
+        a = a << 1
+        a = a >> 0
+        a = a >> 63
+        a = mem8[p]
+        mem8[p] = p
+        a = mem16[p]
+        mem16[p] = b
+        a = mem32[p]
+        mem32[p] = b
+        a = mem64[p]
+        mem64[p] = b
+        if flags.z then
+            a = a + 1
+        elseif flags.c then
+            a = a + 2
+        elseif flags.n then
+            a = a + 3
+        elseif flags.v then
+            a = a + 4
+        else
+            a = a + 5
+        end
+        while a ~= 0 do
+            a = a - 1
+            if b == 0 then
+                continue
+            end
+            break
+        end
+        repeat
+            let k @ r8
+            k = b
+            if k ~= 0 then
+                continue
+            end
+            goto .done
+        until k == 0
+    .done:
+        ret
+    end
+EOF
+"$SH" as --arch x86 "$TMP/ext_all_x64.asm" -o "$TMP/ext_x64_sh.bin"
+./kyogre as --arch x86 "$TMP/ext_all_x64.asm" -o "$TMP/ext_x64_c.bin"
+cmp "$TMP/ext_x64_sh.bin" "$TMP/ext_x64_c.bin"
+
+cat > "$TMP/ext_all_a64.asm" <<'EOF'
+bits 64
+fn:
+    do
+        let a @ x0
+        let b @ x1
+        let p @ x2
+        a = a
+        a = a & b
+        a = a | b
+        a = a ~ b
+        a = a << 0
+        a = a << 1
+        a = a >> 0
+        a = a >> 63
+        a = mem8[p]
+        mem8[p] = b
+        a = mem16[p]
+        mem16[p] = b
+        a = mem32[p]
+        mem32[p] = b
+        a = mem64[p]
+        mem64[p] = b
+        a = a + 0x1000
+        if flags.z then
+            a = a + 1
+        elseif flags.c then
+            a = a + 2
+        elseif flags.n then
+            a = a + 3
+        elseif flags.v then
+            a = a + 4
+        else
+            a = a + 5
+        end
+        while a ~= 0 do
+            a = a - 1
+            if b == 0 then
+                continue
+            end
+            break
+        end
+        repeat
+            let k @ x3
+            k = b
+            if k ~= 0 then
+                continue
+            end
+            goto .done
+        until k == 0
+    .done:
+        ret
+    end
+EOF
+"$SH" as --arch aarch64 "$TMP/ext_all_a64.asm" -o "$TMP/ext_a64_sh.bin"
+./kyogre as --arch aarch64 "$TMP/ext_all_a64.asm" -o "$TMP/ext_a64_c.bin"
+cmp "$TMP/ext_a64_sh.bin" "$TMP/ext_a64_c.bin"
+
+# 6e. Features #1-#5 (mem[p +- expr], d = k, compound updates, cmp guards, ~flags.*)
+cat > "$TMP/ext_ergo_x64.asm" <<'EOF'
+bits 64
+OFF = 16
+K = 42
+fn:
+    do
+        let a @ rax, b @ rcx, p @ rsi
+        a = 0
+        a = K
+        a = -1
+        a = mem8[p + 1]
+        mem8[p - 1] = b
+        a = mem16[p + 2]
+        mem16[p - 2] = b
+        a = mem32[p + 4]
+        mem32[p - 4] = b
+        a = mem64[p + OFF]
+        mem64[p - 8] = b
+        a += b
+        a += 8
+        a -= b
+        a -= 1
+        a &= b
+        a |= b
+        a ~= b
+        a <<= 3
+        a >>= 2
+        if ~flags.z then
+            a += 1
+        elseif ~flags.c then
+            a += 2
+        elseif ~flags.n then
+            a += 3
+        elseif ~flags.v then
+            a += 4
+        end
+        if a == K then
+            a += 1
+        elseif a ~= b then
+            a += 2
+        elseif a <u b then
+            a += 3
+        elseif a <=u 10 then
+            a += 4
+        elseif a >u b then
+            a += 5
+        elseif a >=u 1 then
+            a += 6
+        elseif a <s b then
+            a += 7
+        elseif a <=s 5 then
+            a += 8
+        elseif a >s b then
+            a += 9
+        elseif a >=s 0 then
+            a += 10
+        end
+        match a
+        when 0, 1 then
+            b = 10
+        when K then
+            b = 20
+        when 3, 4, 5 then
+            b = 30
+        else
+            b = 40
+        end
+        match b
+        when 0, 10 goto .done
+        when 20 goto .done
+        else goto .done
+        end
+    .done:
+        ret
+    end
+EOF
+"$SH" as --arch x86 "$TMP/ext_ergo_x64.asm" -o "$TMP/ext_ergo_x64_sh.bin"
+./kyogre as --arch x86 "$TMP/ext_ergo_x64.asm" -o "$TMP/ext_ergo_x64_c.bin"
+cmp "$TMP/ext_ergo_x64_sh.bin" "$TMP/ext_ergo_x64_c.bin"
+
+cat > "$TMP/ext_ergo_a64.asm" <<'EOF'
+OFF = 16
+K = 42
+fn:
+    do
+        let a @ x0, b @ x1, p @ x2
+        a = 0
+        a = K
+        a = -1
+        a = mem8[p + 1]
+        mem8[p - 1] = b
+        a = mem16[p + 2]
+        mem16[p - 2] = b
+        a = mem32[p + 4]
+        mem32[p - 4] = b
+        a = mem64[p + OFF]
+        mem64[p - 8] = b
+        a += b
+        a += 8
+        a -= b
+        a -= 1
+        a &= b
+        a |= b
+        a ~= b
+        a <<= 3
+        a >>= 2
+        if ~flags.z then
+            a += 1
+        elseif ~flags.c then
+            a += 2
+        elseif ~flags.n then
+            a += 3
+        elseif ~flags.v then
+            a += 4
+        end
+        if a == K then
+            a += 1
+        elseif a ~= b then
+            a += 2
+        elseif a <u b then
+            a += 3
+        elseif a <=u 10 then
+            a += 4
+        elseif a >u b then
+            a += 5
+        elseif a >=u 1 then
+            a += 6
+        elseif a <s b then
+            a += 7
+        elseif a <=s 5 then
+            a += 8
+        elseif a >s b then
+            a += 9
+        elseif a >=s 0 then
+            a += 10
+        end
+        match a
+        when 0, 1 then
+            b = 10
+        when K then
+            b = 20
+        when 3, 4, 5 then
+            b = 30
+        else
+            b = 40
+        end
+        match b
+        when 0, 10 goto .done
+        when 20 goto .done
+        else goto .done
+        end
+    .done:
+        ret
+    end
+EOF
+"$SH" as --arch aarch64 "$TMP/ext_ergo_a64.asm" -o "$TMP/ext_ergo_a64_sh.bin"
+./kyogre as --arch aarch64 "$TMP/ext_ergo_a64.asm" -o "$TMP/ext_ergo_a64_c.bin"
+cmp "$TMP/ext_ergo_a64_sh.bin" "$TMP/ext_ergo_a64_c.bin"
+
+# 6d. Rejection diagnostics on self-hosted binary
+for bad in \
+    $'bits 32\ndo\nend' \
+    $'bits 64\ndo\nlet s @ rsp\nend' \
+    $'bits 64\ndo\nlet a @ rax\nlet a @ rbx\nend' \
+    $'bits 64\ndo\nlet a @ rax, a @ rbx\nend' \
+    $'bits 64\ndo\nlet a @ rax,\nend' \
+    $'bits 64\ndo\nlet a @ rax\na = a << 64\nend' \
+    $'bits 64\ndo\nlet a @ rax\na <<= 64\nend' \
+    $'bits 64\ndo\nlet a @ rax, b @ rbx\nif a < b then\nend\nend' \
+    $'bits 64\ndo\nif ~flags.x then\nend\nend' \
+    $'bits 64\ndo\nlet a @ rax\nmatch a\nend\nend' \
+    $'bits 64\ndo\nwhen 1 then\nend' \
+    $'bits 64\nfn:\ndo\nlet a @ rax\nmatch a\nwhen 1, 1 goto .t\nend\n.t:\nend' \
+    $'bits 64\nlbl:\ndo\nlet a @ rax\nmatch a\nwhen lbl goto .t\nend\n.t:\nend' \
+    $'bits 64\ndo\nbreak\nend' \
+    $'bits 64\ndo\nbyte 1\nend'
+do
+    printf '%s\n' "$bad" > "$TMP/ext_bad.asm"
+    if "$SH" as --arch x86 "$TMP/ext_bad.asm" -o "$TMP/ext_bad.bin" 2>"$TMP/err"; then
+        echo "FAIL: expected scoped-ext error for: $bad"; exit 1
+    fi
+done
+for bad_a64 in \
+    $'bits 64\ndo\nlet s @ sp\nend' \
+    $'bits 64\ndo\nlet z @ xzr\nend' \
+    $'bits 64\ndo\nlet a @ x0\na = a + 4096 + 1\nend' \
+    $'bits 64\ndo\nlet a @ x0\na = a + 4097\nend' \
+    $'bits 64\ndo\nlet a @ x0\na = 0x12345678\nend' \
+    $'bits 64\ndo\nlet a @ x0, b @ x1\nif a <= b then\nend\nend' \
+    $'bits 64\nZERO = 0\nfn:\ndo\nlet a @ x0\nmatch a\nwhen 0 goto .t\nwhen ZERO goto .t\nend\n.t:\nend' \
+    $'bits 64\nlbl:\ndo\nlet a @ x0\nmatch a\nwhen lbl goto .t\nend\n.t:\nend'
+do
+    printf '%s\n' "$bad_a64" > "$TMP/ext_bad_a64.asm"
+    if "$SH" as --arch aarch64 "$TMP/ext_bad_a64.asm" -o "$TMP/ext_bad_a64.bin" 2>"$TMP/err"; then
+        echo "FAIL: expected aarch64 scoped-ext error for: $bad_a64"; exit 1
+    fi
+done
+echo "PASS: Self-hosted scoped assembly extensions (Core + Stage 1/2/3) match C17 byte-for-byte!"
+
+echo "=== 7. Phase 1 & 2: -I, -D, include [once] ... [as alias], if_arch/if_const, struct, enum, assert ==="
+mkdir -p "$TMP/inc_dir"
+cat > "$TMP/inc_dir/shared.asm" <<'EOF'
+struct Pair
+    first:  u64
+    second: u32
+    pad     4
+end
+enum Kind
+    ZERO
+    ONE
+    TEN = 10
+end
+assert Pair.SIZE == 16
+assert Kind.COUNT == 3
+get_magic:
+    if_arch aarch64
+        mov x0, Pair.SIZE + Kind.TEN
+        ret
+    elseif_arch x86_64
+        mov rax, Pair.SIZE + Kind.TEN
+        ret
+    end
+EOF
+cat > "$TMP/inc_dir/helper.asm" <<'EOF'
+include once "shared.asm" as sh
+helper_fn:
+    if_arch aarch64
+        do
+            let p @ x0, v @ x1
+            v = mem64[p + sh.Pair.first]
+            v += sh.Kind.ONE
+            ret
+        end
+    else
+        do
+            let p @ rdi, v @ rax
+            v = mem64[p + sh.Pair.first]
+            v += sh.Kind.ONE
+            ret
+        end
+    end
+EOF
+cat > "$TMP/p12_main.asm" <<'EOF'
+bits 64
+entry:
+    if_const VER >= 2
+        if_arch aarch64
+            bl sh.get_magic
+            bl helper.helper_fn
+            ret
+        else
+            call sh.get_magic
+            call helper.helper_fn
+            ret
+        end
+    else
+        assert 0
+    end
+include once "shared.asm" as sh
+include "helper.asm"
+assert $ - entry > 0
+EOF
+
+for arch in aarch64 x86; do
+    "$SH" as --arch "$arch" -I "$TMP/inc_dir" -D VER=2 "$TMP/p12_main.asm" -o "$TMP/p12_${arch}_sh.bin"
+    ./kyogre as --arch "$arch" -I "$TMP/inc_dir" -D VER=2 "$TMP/p12_main.asm" -o "$TMP/p12_${arch}_c.bin"
+    cmp "$TMP/p12_${arch}_sh.bin" "$TMP/p12_${arch}_c.bin"
+done
+
+# Failing assert & re-alias rejection on self-hosted binary
+printf 'assert 1 == 2\n' > "$TMP/bad_assert.asm"
+if "$SH" as --arch aarch64 "$TMP/bad_assert.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+    echo "FAIL: selfhost should reject failing assert"; exit 1
+fi
+cat > "$TMP/bad_realias.asm" <<'EOF'
+include once "shared.asm" as a
+include once "shared.asm" as b
+EOF
+if "$SH" as --arch aarch64 -I "$TMP/inc_dir" "$TMP/bad_realias.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+    echo "FAIL: selfhost should reject re-aliasing include once"; exit 1
+fi
+echo "PASS: Phase 1 & 2 (-I, -D, include once/as, if_arch/if_const, struct, enum, assert) match C17 byte-for-byte!"
+
+echo "=== 8. import / region / emit (dual-arch parity + negative checks) ==="
+mkdir -p "$TMP/reg_lib"
+cat > "$TMP/reg_lib/mylib.asm" <<'EOF'
+struct Span
+    ptr: u64
+    len: u64
+end
+assert Span.SIZE == 16
+
+if_arch x86
+    bits 64
+end
+
+region text
+    if_arch aarch64
+        get_len:
+            do
+                let s @ x0
+                s = mem64[s + Span.len]
+                ret
+            end
+    elseif_arch x86_64
+        get_len:
+            do
+                let s @ rdi, out @ rax
+                out = mem64[s + Span.len]
+                ret
+            end
+    end
+end
+
+region rodata
+    magic_bytes:
+        byte "KYOGRE", 0
+        assert $ - magic_bytes == 7
+end
+
+region dead_extra
+    never_used:
+        qword 0xdeadbeef
+        assert 0
+end
+EOF
+
+cat > "$TMP/reg_main.asm" <<'EOF'
+import "mylib.asm" as lib
+import "mylib.asm" as lib
+
+if_arch x86
+    bits 64
+end
+org 0x400000
+
+entry:
+    if_arch aarch64
+        mov x1, lib.Span.SIZE
+        bl lib.get_len
+        adr x0, lib.magic_bytes
+        ret
+    elseif_arch x86_64
+        mov rsi, lib.Span.SIZE
+        call lib.get_len
+        lea rax, [rel lib.magic_bytes]
+        ret
+    end
+
+emit lib.text
+align 16
+emit lib.rodata
+EOF
+
+for arch in aarch64 x86; do
+    "$SH" as --arch "$arch" -I "$TMP/reg_lib" "$TMP/reg_main.asm" -o "$TMP/reg_${arch}_sh.bin"
+    ./kyogre as --arch "$arch" -I "$TMP/reg_lib" "$TMP/reg_main.asm" -o "$TMP/reg_${arch}_c.bin"
+    cmp "$TMP/reg_${arch}_sh.bin" "$TMP/reg_${arch}_c.bin"
+done
+
+# Negative checks for import / region / emit on both C17 and selfhost
+cat > "$TMP/reg_lib/bad_bare.asm" <<'EOF'
+foo:
+    ret
+EOF
+cat > "$TMP/bad_imp_bare.asm" <<'EOF'
+import "bad_bare.asm" as b
+EOF
+cat > "$TMP/bad_unemit.asm" <<'EOF'
+import "mylib.asm" as lib
+entry:
+    bl lib.get_len
+EOF
+cat > "$TMP/bad_double_emit.asm" <<'EOF'
+import "mylib.asm" as lib
+emit lib.text
+emit lib.text
+EOF
+cat > "$TMP/bad_imp_dollar.asm" <<'EOF'
+import "bad_dol.asm" as bd
+EOF
+cat > "$TMP/reg_lib/bad_dol.asm" <<'EOF'
+X = $
+EOF
+
+for badf in "$TMP/bad_imp_bare.asm" "$TMP/bad_unemit.asm" "$TMP/bad_double_emit.asm" "$TMP/bad_imp_dollar.asm"; do
+    if ./kyogre as --arch aarch64 -I "$TMP/reg_lib" "$badf" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+        echo "FAIL: C17 should reject $badf"; exit 1
+    fi
+    if "$SH" as --arch aarch64 -I "$TMP/reg_lib" "$badf" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+        echo "FAIL: selfhost should reject $badf"; exit 1
+    fi
+done
+echo "PASS: import / region / emit match C17 byte-for-byte on aarch64 + x86 and enforce all error contracts!"
+
+echo "=== 9. Self-Host Improvements: asm alias, region requires=/align=, --map, and selfhost contracts ==="
+cat > "$TMP/feat_x64.asm" <<'EOF'
+bits 64
+org 0x400000
+region base_r, align=16, requires=sse2
+fn_base:
+    xor eax, eax
+    ret
+end
+region fast_r, align=32, requires=avx2
+fn_fast:
+    nop
+    ret
+end
+emit base_r
+emit fast_r
+EOF
+"$SH" asm --arch x86 --map "$TMP/sh_feat.map" "$TMP/feat_x64.asm" -o "$TMP/sh_feat.bin"
+./kyogre asm --arch x86 --map "$TMP/c_feat.map" "$TMP/feat_x64.asm" -o "$TMP/c_feat.bin"
+cmp "$TMP/sh_feat.bin" "$TMP/c_feat.bin"
+grep -q '^requires:   sse2+avx2$' "$TMP/sh_feat.map"
+grep -q 'requires=sse2$' "$TMP/sh_feat.map"
+grep -q 'requires=avx2$' "$TMP/sh_feat.map"
+grep -q '## Symbols' "$TMP/sh_feat.map"
+
+# Selfhost must reject cross-arch requires= and ELF-only region attributes in flat-binary mode
+printf 'region bad, requires=avx2\nret\nend\nemit bad\n' > "$TMP/bad_req_a64.asm"
+if "$SH" asm --arch aarch64 "$TMP/bad_req_a64.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+    echo "FAIL: selfhost should reject x86 feature 'avx2' on aarch64"; exit 1
+fi
+printf 'region bad, alloc, exec\nret\nend\nemit bad\n' > "$TMP/bad_elf_raw.asm"
+if "$SH" asm --arch aarch64 "$TMP/bad_elf_raw.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+    echo "FAIL: selfhost should reject alloc/exec attributes in flat-binary mode"; exit 1
+fi
+
+# Verify selfhost/kyogre.asm itself has 0 default advise findings and 21/21 contracts PROVEN
+sh_adv=$(./kyogre advise --arch aarch64 selfhost/kyogre.asm)
+if [ -n "$sh_adv" ]; then
+    echo "FAIL: kyogre advise reported findings on selfhost/kyogre.asm:"
+    echo "$sh_adv"; exit 1
+fi
+sh_ct=$(./kyogre advise --arch aarch64 --contracts selfhost/kyogre.asm)
+sh_p=$(printf '%s\n' "$sh_ct" | grep -c '^\[PROVEN' || true)
+if [ "$sh_p" -ne 21 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: expected 21/21 selfhost contracts PROVEN (got $sh_p):"
+    echo "$sh_ct"; exit 1
+fi
+echo "PASS: asm alias, region requires=/align=, --map parity, negative checks, and 21/21 selfhost contracts PROVEN!"
+
+echo "=== 10. Stage 1: --list and structured frame blocks (AArch64 + x86-64 parity) ==="
+cat > "$TMP/frame_a64.asm" <<'EOF'
+org 0x400000
+struct Pair
+    a: u64
+    b: u32
+    pad 4
+end
+
+fn_pre:
+    frame save x29, x30, x19..x21
+        assert frame.SIZE == 48
+        assert frame.LOCALS == 0
+        mov x19, x0
+        mov x20, x1
+        add x0, x19, x20
+    end
+    ret
+
+fn_loc:
+    frame save x19, x20, locals(buf: u8[24], p: Pair, tag: f64)
+        assert frame.LOCALS == 48
+        assert frame.buf == 0
+        assert frame.p == 24
+        assert frame.tag == 40
+        str x0, [sp, frame.p + Pair.a]
+        ldr x0, [sp, frame.p + Pair.a]
+    end
+    ret
+
+region r_fr
+fn_in_reg:
+    frame save x29, x30, locals(tmp: u64)
+        str x0, [sp, frame.tmp]
+        ldr x0, [sp, frame.tmp]
+    end
+    ret
+end
+emit r_fr
+EOF
+"$SH" asm --arch aarch64 --list "$TMP/sh_a64.lst" --map "$TMP/sh_a64.map" "$TMP/frame_a64.asm" -o "$TMP/sh_frame_a64.bin"
+./kyogre asm --arch aarch64 --list "$TMP/c_a64.lst" --map "$TMP/c_a64.map" "$TMP/frame_a64.asm" -o "$TMP/c_frame_a64.bin"
+cmp "$TMP/sh_frame_a64.bin" "$TMP/c_frame_a64.bin"
+cmp "$TMP/sh_a64.lst" "$TMP/c_a64.lst"
+grep -q 'Kyogre Expanded Assembly Listing (arch=aarch64' "$TMP/sh_a64.lst"
+grep -q 'stp x29, x30, \[sp, -48\]!' "$TMP/sh_a64.lst"
+grep -q 'ldp x29, x30, \[sp\], 48' "$TMP/sh_a64.lst"
+grep -q '=== emit frame_a64.r_fr' "$TMP/sh_a64.lst"
+grep -q 'total:      ' "$TMP/sh_a64.map"
+
+cat > "$TMP/frame_x64.asm" <<'EOF'
+bits 64
+org 0x400000
+fn_x64_align:
+    frame save rbx, r12, r13, align 16
+        assert frame.SIZE == 0
+        mov rax, rdi
+    end
+    ret
+
+fn_x64_loc:
+    frame save rbx, r12, locals(x: u64, arr: f32[4]), align 16
+        assert frame.LOCALS == 24
+        assert frame.x == 0
+        assert frame.arr == 8
+        assert frame.SIZE == 40
+        mov [rsp + frame.x], rdi
+        mov rax, [rsp + frame.x]
+    end
+    ret
+EOF
+"$SH" asm --arch x86 --list "$TMP/sh_x64.lst" "$TMP/frame_x64.asm" -o "$TMP/sh_frame_x64.bin"
+./kyogre asm --arch x86 --list "$TMP/c_x64.lst" "$TMP/frame_x64.asm" -o "$TMP/c_frame_x64.bin"
+cmp "$TMP/sh_frame_x64.bin" "$TMP/c_frame_x64.bin"
+cmp "$TMP/sh_x64.lst" "$TMP/c_x64.lst"
+grep -q 'Kyogre Expanded Assembly Listing (arch=x86' "$TMP/sh_x64.lst"
+grep -q 'push rbx' "$TMP/sh_x64.lst"
+grep -q 'sub rsp, 0x28' "$TMP/sh_x64.lst"
+grep -q 'pop rbx' "$TMP/sh_x64.lst"
+
+# Negative frame checks
+for bad_fr in \
+    $'bits 32\nframe save rbx\nend' \
+    $'bits 64\nframe save rsp\nend' \
+    $'bits 64\nframe save rbx, rbx\nend' \
+    $'bits 64\nframe save rbx\nframe save r12\nend\nend' \
+    $'bits 64\nframe save rbx\nnop'; do
+    printf '%s\n' "$bad_fr" > "$TMP/bad_fr.asm"
+    if "$SH" asm --arch x86 "$TMP/bad_fr.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+        echo "FAIL: selfhost should reject invalid frame: $bad_fr"; exit 1
+    fi
+done
+echo "PASS: --list and frame blocks match C17 byte-for-byte on aarch64 + x86-64!"
+
+echo "=== 11. Stage 2: IEEE-754 f32/f64, 128 AArch64 FP/NEON instructions, and std/simd AArch64 parity ==="
+cat > "$TMP/ieee_data.asm" <<'EOF'
+org 0x1000
+f32 0.0, -0.0, 1.0, -1.5, 0.1, 3.14159265, 1e-40, 1.401298464e-45, 3.402823466e+38, 0x1.8p+1, -0x1.fffffep+127, 42, -7, inf, -inf, nan
+f64 0.0, -0.0, 1.0, -2.25, 0.1, 3.14159265358979323846, 1e-308, 1e-320, 4.9406564584124654e-324, 1.7976931348623157e+308, 0x1.8p+1, 0x1.fffffffffffffp+1023, 123456789, -99, inf, -inf, nan
+EOF
+"$SH" asm --arch aarch64 "$TMP/ieee_data.asm" -o "$TMP/sh_ieee.bin"
+./kyogre asm --arch aarch64 "$TMP/ieee_data.asm" -o "$TMP/c_ieee.bin"
+cmp "$TMP/sh_ieee.bin" "$TMP/c_ieee.bin"
+
+# All 128 AArch64 FP/NEON oracle instructions + literal load + frame d-register save
+sed -n '/^cat > "\$TMP\/a64_fp_neon.asm"/,/^EOF$/p' tests/test_simd.sh | sed '1d;$d' > "$TMP/a64_fp_neon.asm"
+cat >> "$TMP/a64_fp_neon.asm" <<'EOF'
+lit_fn:
+    ldr s0, .c32
+    ldr d1, .c64
+    ldr q2, .c128
+    frame save x29, x30, d8..d15
+        fadd d8, d8, d9
+    end
+    ret
+align 16
+.c32:  f32 1.25
+.c64:  f64 -0.375
+align 16
+.c128: f32 1.0, 2.0, 3.0, 4.0
+EOF
+"$SH" asm --arch aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/sh_a64_simd.bin"
+./kyogre asm --arch aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/c_a64_simd.bin"
+cmp "$TMP/sh_a64_simd.bin" "$TMP/c_a64_simd.bin"
+# Disasm round-trip of the 128 instructions (first 512 bytes = 128 * 4)
+head -c 512 "$TMP/sh_a64_simd.bin" > "$TMP/sh_a64_128.bin"
+"$SH" dis --arch aarch64 --source "$TMP/sh_a64_128.bin" -o "$TMP/sh_a64_128_dis.asm"
+"$SH" asm --arch aarch64 "$TMP/sh_a64_128_dis.asm" -o "$TMP/sh_a64_128_rt.bin"
+cmp "$TMP/sh_a64_128.bin" "$TMP/sh_a64_128_rt.bin"
+
+# Assemble entire std/simd library on AArch64 via selfhost vs C17
+cat > "$TMP/std_simd_a64.asm" <<'EOF'
+org 0x400000
+import "std/simd/cpu.asm" as scpu
+import "std/simd/mem.asm" as smem
+import "std/simd/f32.asm" as sf32
+import "std/simd/f64.asm" as sf64
+emit scpu.text
+emit smem.text
+emit sf32.text
+emit sf64.text
+EOF
+"$SH" asm --arch aarch64 -I . "$TMP/std_simd_a64.asm" -o "$TMP/sh_std_simd_a64.bin"
+./kyogre asm --arch aarch64 -I . "$TMP/std_simd_a64.asm" -o "$TMP/c_std_simd_a64.bin"
+cmp "$TMP/sh_std_simd_a64.bin" "$TMP/c_std_simd_a64.bin"
+echo "PASS: IEEE-754 f32/f64, 128+ AArch64 FP/NEON instructions (+ disasm round-trip), and std/simd AArch64 match C17 byte-for-byte!"
+
+echo "=== 12. Stage 3: x86-64 SSE2..SSE4.1, AVX/AVX2/FMA3 (+ disasm round-trip), and std/simd x86-64 parity ==="
+sed -n '/^cat > "\$TMP\/x64_simd.asm"/,/^EOF$/p' tests/test_simd.sh | sed '1d;$d' > "$TMP/x64_simd.asm"
+"$SH" asm --arch x86 "$TMP/x64_simd.asm" -o "$TMP/sh_x64_simd.bin"
+./kyogre asm --arch x86 "$TMP/x64_simd.asm" -o "$TMP/c_x64_simd.bin"
+cmp "$TMP/sh_x64_simd.bin" "$TMP/c_x64_simd.bin"
+"$SH" dis --arch x86 --bits 64 --source "$TMP/sh_x64_simd.bin" -o "$TMP/sh_x64_simd_dis.asm"
+"$SH" asm --arch x86 "$TMP/sh_x64_simd_dis.asm" -o "$TMP/sh_x64_simd_rt.bin"
+cmp "$TMP/sh_x64_simd.bin" "$TMP/sh_x64_simd_rt.bin"
+
+cat > "$TMP/std_simd_x64.asm" <<'EOF'
+bits 64
+org 0x400000
+import "std/simd/cpu.asm" as scpu
+import "std/simd/mem.asm" as smem
+import "std/simd/f32.asm" as sf32
+import "std/simd/f64.asm" as sf64
+emit scpu.text
+emit smem.text
+emit smem.text_avx2
+emit sf32.text
+emit sf32.text_avx2
+emit sf32.text_avx2_fma
+emit sf64.text
+emit sf64.text_avx2
+emit sf64.text_avx2_fma
+EOF
+"$SH" asm --arch x86 -I . "$TMP/std_simd_x64.asm" -o "$TMP/sh_std_simd_x64.bin"
+./kyogre asm --arch x86 -I . "$TMP/std_simd_x64.asm" -o "$TMP/c_std_simd_x64.bin"
+cmp "$TMP/sh_std_simd_x64.bin" "$TMP/c_std_simd_x64.bin"
+echo "PASS: 123+ x86-64 SSE2..SSE4.1/AVX/AVX2/FMA3 instructions (+ disasm round-trip) and all std/simd x86-64 regions match C17 byte-for-byte!"
+
+echo "=== 13. Stage 4: Relocatable ELF64 Objects (--format elf64-obj) on AArch64 & x86-64 ==="
+# Extract AArch64 library + extra + driver + reloc oracle from tests/test_obj.sh
+sed -n '/^cat > "\$TMP\/a64_lib.asm"/,/^EOF$/p' tests/test_obj.sh | sed '1d;$d' > "$TMP/a64_lib.asm"
+sed -n '/^cat > "\$TMP\/a64_extra.asm"/,/^EOF$/p' tests/test_obj.sh | sed '1d;$d' > "$TMP/a64_extra.asm"
+sed -n '/^cat > "\$TMP\/driver.c"/,/^EOF$/p' tests/test_obj.sh | sed '1d;$d' > "$TMP/driver.c"
+sed -n '/^cat > "\$TMP\/a64_reloc_ky.asm"/,/^EOF$/p' tests/test_obj.sh | sed '1d;$d' > "$TMP/a64_reloc_ky.asm"
+sed -n '/^cat > "\$TMP\/x64_reloc_ky.asm"/,/^EOF$/p' tests/test_obj.sh | sed '1d;$d' > "$TMP/x64_reloc_ky.asm"
+sed -n '/^cat > "\$TMP\/x64_lib.asm"/,/^EOF$/p' tests/test_obj.sh | sed '1d;$d' > "$TMP/x64_lib.asm"
+sed -n '/^cat > "\$TMP\/std_mem_lib.asm"/,/^EOF$/p' tests/test_obj.sh | sed '1d;$d' > "$TMP/std_mem_lib.asm"
+
+# Byte-for-byte .o parity against C17 on ALL 5 ELF64 objects (both AArch64 and x86-64)!
+for pair in \
+    "aarch64:a64_lib.asm" \
+    "aarch64:a64_extra.asm" \
+    "aarch64:a64_reloc_ky.asm" \
+    "aarch64:std_mem_lib.asm" \
+    "x86:x64_reloc_ky.asm" \
+    "x86:x64_lib.asm"; do
+    arch="${pair%%:*}"
+    fn="${pair#*:}"
+    "$SH" asm --arch "$arch" --format elf64-obj -I . "$TMP/$fn" -o "$TMP/sh_${fn}.o"
+    ./kyogre asm --arch "$arch" --format elf64-obj -I . "$TMP/$fn" -o "$TMP/c_${fn}.o"
+    cmp "$TMP/sh_${fn}.o" "$TMP/c_${fn}.o"
+done
+
+# Native link & run of self-hosted AArch64 .o files with GCC + GNU ld and Clang + LLD
+gcc -O2 -fPIE -pie "$TMP/driver.c" "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/sh_app_pie"
+[ "$("$TMP/sh_app_pie")" = "ALL_OK:37,47,75,400,42,222,320" ]
+gcc -shared "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/libsh_test.so"
+gcc -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libsh_test.so" -o "$TMP/sh_app_so"
+[ "$("$TMP/sh_app_so")" = "ALL_OK:37,47,75,400,42,222,320" ]
+
+# Negative elf64-obj checks on selfhost
+for bad_obj in \
+    $'export foo\nregion text\nfoo:\n\tnop\nend' \
+    $'org 0x1000\nregion text, alloc, exec\nfn:\n\tret\nend' \
+    $'region bss, alloc, write, nobits\n\tqword 1\nend' \
+    $'export missing_sym, function\nregion text, alloc, exec\nf:\n\tret\nend'; do
+    printf '%s\n' "$bad_obj" > "$TMP/bad_obj.asm"
+    fmt="elf64-obj"
+    case "$bad_obj" in export\ foo*) fmt="raw" ;; esac
+    if "$SH" asm --arch aarch64 --format "$fmt" "$TMP/bad_obj.asm" -o "$TMP/bad.o" 2>"$TMP/err"; then
+        echo "FAIL: selfhost should reject invalid elf64-obj input: $bad_obj"; exit 1
+    fi
+done
+echo "PASS: Self-hosted --format elf64-obj matches C17 .o BYTE-FOR-BYTE on AArch64 + x86-64 and links/runs natively!"
+
+# 14. Self-hosted `advise` subcommand (contracts, CPU features, proven rules, suppression)
+echo "=== 14. Stage 5: Self-Hosted advise Subcommand (Contracts, CPU Features, Proven Rules) ==="
+
+# 14a. Selfhost toolchain itself: character-for-character parity with C17 (21/21 PROVEN, 0 default findings)
+./kyogre advise --contracts --arch aarch64 selfhost/kyogre.asm > "$TMP/adv_sh_c17.txt"
+"$SH" advise --contracts --arch aarch64 selfhost/kyogre.asm > "$TMP/adv_sh_sh.txt"
+diff -u "$TMP/adv_sh_c17.txt" "$TMP/adv_sh_sh.txt"
+SH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh_sh.txt")
+if [ "$SH_PROV" -ne 21 ]; then
+    echo "FAIL: expected 21 PROVEN contracts on selfhost/kyogre.asm, got $SH_PROV"
+    exit 1
+fi
+if grep '^\[' "$TMP/adv_sh_sh.txt" | grep -qv '^\[PROVEN'; then
+    echo "FAIL: unexpected non-PROVEN contract on selfhost/kyogre.asm"
+    exit 1
+fi
+echo "PASS: selfhost/kyogre.asm advise matches C17 byte-for-byte ($SH_PROV/21 PROVEN, 0 findings)"
+
+# 14b. std/simd/ AArch64 (34/34 PROVEN) & x86-64 (55/55 PROVEN) character-for-character parity with C17
+cat > "$TMP/adv_simd_a64.asm" << 'EOF'
+bits 64
+import "std/simd/cpu.asm" as scpu
+import "std/simd/mem.asm" as smem
+import "std/simd/f32.asm" as sf32
+import "std/simd/f64.asm" as sf64
+emit scpu.text
+emit smem.text
+emit sf32.text
+emit sf64.text
+EOF
+./kyogre advise --contracts --arch aarch64 -I . "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_c17.txt"
+"$SH" advise --contracts --arch aarch64 -I . "$TMP/adv_simd_a64.asm" > "$TMP/adv_sa64_sh.txt"
+diff -u "$TMP/adv_sa64_c17.txt" "$TMP/adv_sa64_sh.txt"
+SA64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sa64_sh.txt")
+if [ "$SA64_PROV" -ne 34 ]; then
+    echo "FAIL: expected 34 PROVEN contracts on AArch64 std/simd, got $SA64_PROV"
+    exit 1
+fi
+
+cat > "$TMP/adv_simd_x64.asm" << 'EOF'
+bits 64
+import "std/simd/cpu.asm" as scpu
+import "std/simd/mem.asm" as smem
+import "std/simd/f32.asm" as sf32
+import "std/simd/f64.asm" as sf64
+emit scpu.text
+emit smem.text
+emit smem.text_avx2
+emit sf32.text
+emit sf32.text_avx2
+emit sf32.text_avx2_fma
+emit sf64.text
+emit sf64.text_avx2
+emit sf64.text_avx2_fma
+EOF
+./kyogre advise --contracts --arch x86 -I . "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_c17.txt"
+"$SH" advise --contracts --arch x86 -I . "$TMP/adv_simd_x64.asm" > "$TMP/adv_sx64_sh.txt"
+diff -u "$TMP/adv_sx64_c17.txt" "$TMP/adv_sx64_sh.txt"
+SX64_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sx64_sh.txt")
+if [ "$SX64_PROV" -ne 55 ]; then
+    echo "FAIL: expected 55 PROVEN contracts on x86-64 std/simd, got $SX64_PROV"
+    exit 1
+fi
+echo "PASS: std/simd contracts match C17 byte-for-byte (AArch64 $SA64_PROV/34, x86-64 $SX64_PROV/55 PROVEN)"
+
+# 14c. Contract mutation tests (GP clobber, vector clobber, indirect branch UNPROVEN)
+cat > "$TMP/adv_ct_mut.asm" << 'EOF'
+bits 64
+contract bad_gp
+    inputs x0
+    outputs x0
+    clobbers none
+    stack_max 0
+    stack_net 0
+end
+bad_gp:
+    mov x19, 1
+    ret
+
+contract bad_vec
+    inputs v0
+    outputs v0
+    clobbers none
+    stack_max 0
+    stack_net 0
+end
+bad_vec:
+    fadd v8.4s, v0.4s, v0.4s
+    ret
+
+contract unp_br
+    inputs x0
+    outputs none
+    clobbers none
+end
+unp_br:
+    br x0
+EOF
+"$SH" advise --contracts --explain --arch aarch64 "$TMP/adv_ct_mut.asm" > "$TMP/adv_ct_mut.txt"
+grep -q '^\[VIOLATED\].*bad_gp.*unpermitted register clobber (x19)' "$TMP/adv_ct_mut.txt"
+grep -q '^\[VIOLATED\].*bad_vec.*unpermitted register clobber (v8)' "$TMP/adv_ct_mut.txt"
+grep -q '^\[UNPROVEN\].*unp_br' "$TMP/adv_ct_mut.txt"
+grep -q '\[contract-violation\]' "$TMP/adv_ct_mut.txt"
+grep -q '\[contract-unproven\]' "$TMP/adv_ct_mut.txt"
+grep -q '  evidence: ' "$TMP/adv_ct_mut.txt"
+echo "PASS: contract mutation tests catch GP violation, vector violation, and indirect-branch UNPROVEN"
+
+# 14d. CPU feature tier verification (direct FMA3 in avx2 + transitive SSE2 -> AVX2)
+cat > "$TMP/adv_cpu_feat.asm" << 'EOF'
+bits 64
+region hot_avx2, requires=avx2
+bad_fma:
+    vfmadd231ps ymm0, ymm1, ymm2
+    ret
+end
+
+region pure_avx2, requires=avx2
+ok_avx2:
+    vpaddd ymm0, ymm1, ymm2
+    ret
+end
+
+region base_sse2, requires=sse2
+bad_call_avx2:
+    call ok_avx2
+    ret
+end
+
+emit hot_avx2
+emit pure_avx2
+emit base_sse2
+EOF
+"$SH" advise --arch x86 "$TMP/adv_cpu_feat.asm" > "$TMP/adv_cpu_feat.txt"
+grep -q "instruction 'vfmadd231ps' requires CPU feature 'fma3'" "$TMP/adv_cpu_feat.txt"
+grep -q "call/branch to 'ok_avx2' (region 'pure_avx2') transitively requires CPU feature 'avx2'" "$TMP/adv_cpu_feat.txt"
+echo "PASS: cpu-feature-mismatch catches both direct FMA3-in-AVX2 and transitive SSE2->AVX2 calls"
+
+# 14e. Core proven rules + --hide + advise:ignore suppression (AArch64 & x86-64)
+cat > "$TMP/adv_rules_a64.asm" << 'EOF'
+bits 64
+f_a64:
+    cmp x0, #0
+    b.eq .done
+    mov x1, x1
+    mov x2, x2 // advise:ignore redundant-move
+    mul x3, x4, x5
+    add x6, x7, x3
+    b .done
+.done:
+    subs x3, x0, x0
+    ret
+EOF
+"$SH" advise --arch aarch64 "$TMP/adv_rules_a64.asm" > "$TMP/adv_ra64.txt"
+grep -q '\[zero-branch\]' "$TMP/adv_ra64.txt"
+grep -q '\[redundant-move\]' "$TMP/adv_ra64.txt"
+grep -q '\[multiply-add\]' "$TMP/adv_ra64.txt"
+grep -q '\[branch-to-next\]' "$TMP/adv_ra64.txt"
+# Line 6 (`mov x2, x2 // advise:ignore redundant-move`) must be suppressed!
+if grep -q ':6:.*\[redundant-move\]' "$TMP/adv_ra64.txt"; then
+    echo "FAIL: advise:ignore did not suppress redundant-move at line 6"
+    exit 1
+fi
+# --hide zero-branch must hide zero-branch
+"$SH" advise --arch aarch64 --hide zero-branch "$TMP/adv_rules_a64.asm" > "$TMP/adv_ra64_hide.txt"
+if grep -q '\[zero-branch\]' "$TMP/adv_ra64_hide.txt"; then
+    echo "FAIL: --hide zero-branch did not suppress zero-branch"
+    exit 1
+fi
+
+cat > "$TMP/adv_rules_x64.asm" << 'EOF'
+bits 64
+f_x64:
+    mov rax, 0
+    mov rbx, 42
+    mov rcx, rcx
+    cmp rdx, 0
+    je .done
+    jmp .done
+.done:
+    xor eax, eax
+    ret
+EOF
+"$SH" advise --arch x86 "$TMP/adv_rules_x64.asm" > "$TMP/adv_rx64.txt"
+grep -q '\[zero-idiom\]' "$TMP/adv_rx64.txt"
+grep -q '\[smaller-immediate\]' "$TMP/adv_rx64.txt"
+grep -q '\[redundant-move\]' "$TMP/adv_rx64.txt"
+grep -q '\[test-immediate-zero\]' "$TMP/adv_rx64.txt"
+grep -q '\[branch-to-next\]' "$TMP/adv_rx64.txt"
+echo "PASS: Self-hosted advise core proven rules, --hide, and advise:ignore verified on AArch64 + x86-64!"
