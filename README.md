@@ -1,0 +1,90 @@
+# Kyogre
+
+**Assembly with machine-checkable contracts, zero-overhead structure, and a 179 KiB self-hosting binary that compiles itself in 48 ms.**
+
+Kyogre is a dual-architecture (**x86 16/32/64-bit** and **AArch64**) bare-metal assembler, disassembler, ELF64 object generator, and proof-backed static advisor — built around one invariant:
+
+> **Abstract notation, never machine behavior.** Every emitted byte, register write, stack frame, and CPU extension is explicit and deterministic.
+
+---
+
+## Why Kyogre?
+
+- **Self-Hosting in 179 KiB (`~48 ms` self-compile)** — The full assembler, disassembler, ELF64 object writer, and `advise` engine is written in freestanding Kyogre AArch64 assembly ([`selfhost/`](selfhost/kyogre.asm)), reaching a byte-identical 3-stage bootstrap fixed point (`s1 == s2 == s3`) with zero dependencies and zero advisor findings.
+- **Machine-Checkable Contracts & CPU-Tier Proofs (`kyogre advise`)** — Declare register inputs/outputs, GP & SIMD clobbers, flags, `stack_max`, `stack_net`, and `noreturn` in `contract` blocks, plus `region ..., requires=avx2+fma3` hardware tiers. `kyogre advise` statically proves or refutes every path (including transitive cross-region calls) without ever silently rewriting a single instruction.
+- **Zero-Overhead Scoped Assembly (`do ... end`)** — Write lexical register aliases (`let acc @ x0`), typed memory accesses (`mem64[p + 8]`), structured `if`/`while`/`repeat`/`match`, and deterministic `frame save ... locals(...)` blocks right alongside raw instructions — expanding 1:1 to inspectable output via `--list` and `--map`.
+- **Flat Binaries *and* Linkable C-Interop ELF64 Objects** — Emit raw boot sectors and bare-metal images by default, or drop straight into GCC/Clang/GNU `ld`/LLD builds with `--format elf64-obj`, declarative `export`/`extern`, explicit section attributes (`alloc`/`write`/`exec`/`nobits`), and native relocation operators (`lo12()`, `got()`, `gotpcrel()`, `plt()`, `tpoff()`).
+- **Full Native SIMD + Contract-Proven Freestanding `std/`** — First-class AArch64 Scalar FP & 128-bit NEON and x86-64 SSE2–SSE4.1 / AVX / AVX2 / FMA3 (assembler + disassembler round-trip), paired with an optional, 0-byte-on-import standard library ([`std/`](std/README.md)) and SIMD math/memory kernels ([`std/simd/`](std/simd/SPEC.md)).
+
+---
+
+## A Taste of Kyogre
+
+```asm
+bits 64
+
+contract sum_u64
+    inputs x0, x1
+    outputs x0
+    clobbers x1, x2, x3
+    stack_max 0
+    stack_net 0
+end
+
+sum_u64:
+    do
+        let ptr @ x0, n @ x1, acc @ x2, v @ x3
+        acc = 0
+        while n ~= 0
+            v = mem64[ptr]
+            acc += v
+            ptr += 8
+            n -= 1
+        end
+        x0 = acc
+    end
+    ret
+```
+
+```bash
+kyogre asm --arch aarch64 sum.asm -o sum.bin --list sum.lst     # Exact 1:1 machine code + listing
+kyogre advise --contracts --arch aarch64 sum.asm                # [PROVEN  ] ... stack peak=0, net=0
+```
+
+---
+
+## Quick Start
+
+```bash
+make                # Build C17 reference toolchain (./kyogre)
+make selfhost       # Bootstrap & verify 3-stage self-hosted binary (./kyogre-selfhost)
+make test           # Run 271 unit tests + clang/GNU objdump oracle checks
+make test-selfhost  # Run 14-section self-hosting bootstrap, SIMD, ELF64 & advise parity suite
+make test-std       # Run freestanding std/ dual-arch parity & native runtime tests
+make test-obj       # Run GCC/Clang/GNU ld/LLD PIE & shared-library interop tests
+make test-simd      # Run FP/NEON/AVX2/FMA3 oracle, guard-page, ABI & edge-case tests
+```
+
+## CLI
+
+```bash
+# Assemble flat binary (default) or relocatable ELF64 object
+kyogre asm [--arch x86|aarch64] [--format raw|elf64-obj] [-I <dir>] [-D <NAME=VAL>] \
+           [--map <file>] [--list <file>] <input.asm> [-o <output>]
+
+# Disassemble raw binary to listing or re-assemblable source
+kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]
+
+# Static contract verification, CPU feature hygiene, and proven optimization checks (read-only)
+kyogre advise [--arch x86|aarch64] [--contracts] [--explain] [--intent] [--hide <rule>] <input.asm>
+```
+
+## Layout
+
+| Path | Contents |
+| --- | --- |
+| [`src/`](src/) | C17 reference toolchain (`kyogre`) |
+| [`selfhost/`](selfhost/) | Self-hosting freestanding AArch64 Linux ELF64 toolchain (`kyogre-selfhost`) |
+| [`std/`](std/) | Optional layered freestanding standard library & SIMD kernels (AArch64 + x86-64) |
+| [`tests/`](tests/) | Unit, ASan/UBSan, clang/GNU oracle, bootstrap, ELF64 interop & SIMD test suites |
+| [`docs/`](docs/) | Core language ([`bare-metal-assembly.md`](docs/bare-metal-assembly.md)), scoped extensions ([`scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md)), and advisor ([`assembly-guidance.md`](docs/assembly-guidance.md)) specs |
