@@ -1777,9 +1777,12 @@ typedef struct {
     int n_saved;
     int save_dregs[32]; /* AArch64 64-bit FP d0..d31 saves (e.g. d8..d15) */
     int n_saved_d;
+    uint64_t outargs_size;
     uint64_t locals_size;
     uint64_t save_base;
     uint64_t dsave_base;
+    uint64_t save_area;  /* AArch64 reg-save allocation (== frame_size when split_sub == 0) */
+    uint64_t split_sub;  /* AArch64 second sub sp for >504B frames (0 when single-step) */
     uint64_t frame_size; /* AArch64 total sp delta; x86-64 sub rsp bytes */
     bool a64_preindex;
 } ActiveFrame;
@@ -2260,6 +2263,10 @@ bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int c
     return true;
 }
 
+static bool a64_valid_addsub_imm(uint64_t v) {
+    return v <= 4095u || ((v & 0xFFFu) == 0 && v <= (UINT64_C(4095) << 12));
+}
+
 static void emit_frame_prologue(AsmContext *ctx, int mod_idx, int cur_scope, int cur_bits,
                                 const ActiveFrame *fr, SrcLoc loc) {
     char buf[96];
@@ -2267,7 +2274,7 @@ static void emit_frame_prologue(AsmContext *ctx, int mod_idx, int cur_scope, int
         if (fr->frame_size == 0) return;
         if (fr->a64_preindex) {
             snprintf(buf, sizeof(buf), "stp x%d, x%d, [sp, -%llu]!",
-                     fr->save_regs[0], fr->save_regs[1], (unsigned long long)fr->frame_size);
+                     fr->save_regs[0], fr->save_regs[1], (unsigned long long)fr->save_area);
             emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
             for (int i = 2; i + 1 < fr->n_saved; i += 2) {
                 snprintf(buf, sizeof(buf), "stp x%d, x%d, [sp, %llu]",
@@ -2281,7 +2288,7 @@ static void emit_frame_prologue(AsmContext *ctx, int mod_idx, int cur_scope, int
                 emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
             }
         } else {
-            snprintf(buf, sizeof(buf), "sub sp, sp, %llu", (unsigned long long)fr->frame_size);
+            snprintf(buf, sizeof(buf), "sub sp, sp, %llu", (unsigned long long)fr->save_area);
             emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
             for (int i = 0; i + 1 < fr->n_saved; i += 2) {
                 snprintf(buf, sizeof(buf), "stp x%d, x%d, [sp, %llu]",
@@ -2311,6 +2318,10 @@ static void emit_frame_prologue(AsmContext *ctx, int mod_idx, int cur_scope, int
                      (unsigned long long)(fr->dsave_base + (uint64_t)last * 8));
             emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
         }
+        if (fr->split_sub > 0) {
+            snprintf(buf, sizeof(buf), "sub sp, sp, %llu", (unsigned long long)fr->split_sub);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
+        }
     } else {
         for (int i = 0; i < fr->n_saved; i++) {
             snprintf(buf, sizeof(buf), "push %s", x64_gp64_name_by_num(fr->save_regs[i]));
@@ -2328,6 +2339,10 @@ static void emit_frame_epilogue(AsmContext *ctx, int mod_idx, int cur_scope, int
     char buf[96];
     if (ctx->arch == ARCH_AARCH64) {
         if (fr->frame_size == 0) return;
+        if (fr->split_sub > 0) {
+            snprintf(buf, sizeof(buf), "add sp, sp, %llu", (unsigned long long)fr->split_sub);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
+        }
         /* Restore explicit FP d-registers before GP restores */
         if ((fr->n_saved_d & 1) != 0) {
             int last = fr->n_saved_d - 1;
@@ -2357,7 +2372,7 @@ static void emit_frame_epilogue(AsmContext *ctx, int mod_idx, int cur_scope, int
                 emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
             }
             snprintf(buf, sizeof(buf), "ldp x%d, x%d, [sp], %llu",
-                     fr->save_regs[0], fr->save_regs[1], (unsigned long long)fr->frame_size);
+                     fr->save_regs[0], fr->save_regs[1], (unsigned long long)fr->save_area);
             emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
         } else {
             if ((fr->n_saved & 1) != 0) {
@@ -2374,7 +2389,7 @@ static void emit_frame_epilogue(AsmContext *ctx, int mod_idx, int cur_scope, int
                          (unsigned long long)(fr->save_base + (uint64_t)i * 8));
                 emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
             }
-            snprintf(buf, sizeof(buf), "add sp, sp, %llu", (unsigned long long)fr->frame_size);
+            snprintf(buf, sizeof(buf), "add sp, sp, %llu", (unsigned long long)fr->save_area);
             emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, buf);
         }
     } else {
@@ -2431,7 +2446,8 @@ static bool parse_frame_open(AsmContext *ctx, int mod_idx, int cur_scope, int cu
                 }
                 const char *rn = toks[*pos].text;
                 SrcLoc rloc = toks[*pos].loc;
-                if (ascii_strcasecmp(rn, "locals") == 0 || ascii_strcasecmp(rn, "align") == 0) break;
+                if (ascii_strcasecmp(rn, "locals") == 0 || ascii_strcasecmp(rn, "outargs") == 0 ||
+                    ascii_strcasecmp(rn, "align") == 0) break;
                 int rnum = -1;
                 bool is_dreg = false;
                 if (ctx->arch == ARCH_AARCH64) {
@@ -2502,6 +2518,7 @@ static bool parse_frame_open(AsmContext *ctx, int mod_idx, int cur_scope, int cu
                 if (*pos < ntoks && toks[*pos].kind == TOK_COMMA) {
                     if (*pos + 1 < ntoks && toks[*pos + 1].kind == TOK_IDENT &&
                         (ascii_strcasecmp(toks[*pos + 1].text, "locals") == 0 ||
+                         ascii_strcasecmp(toks[*pos + 1].text, "outargs") == 0 ||
                          ascii_strcasecmp(toks[*pos + 1].text, "align") == 0)) {
                         (*pos)++;
                         break;
@@ -2610,6 +2627,20 @@ static bool parse_frame_open(AsmContext *ctx, int mod_idx, int cur_scope, int cu
                 return false;
             }
             (*pos)++;
+        } else if (ascii_strcasecmp(cl, "outargs") == 0) {
+            Expr *oe = expr_parse(toks, ntoks, pos, &ctx->diags);
+            if (!oe) { skip_to_eol(toks, ntoks, pos); if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++; return false; }
+            I128 ov;
+            if (!eval_layout_int(ctx, oe, mod_idx, cur_scope, &ov) || i128_is_neg(ov) || !i128_fits_u64(ov)) {
+                diag_error(&ctx->diags, oe->loc, "'frame outargs' requires a nonnegative integer size");
+                expr_free(oe);
+                skip_to_eol(toks, ntoks, pos);
+                if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+                return false;
+            }
+            uint64_t raw_oa = i128_to_u64(ov);
+            expr_free(oe);
+            fr.outargs_size = (raw_oa + 7u) & ~7u;
         } else if (ascii_strcasecmp(cl, "align") == 0) {
             Expr *ae = expr_parse(toks, ntoks, pos, &ctx->diags);
             if (!ae) { skip_to_eol(toks, ntoks, pos); if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++; return false; }
@@ -2624,7 +2655,7 @@ static bool parse_frame_open(AsmContext *ctx, int mod_idx, int cur_scope, int cu
             expr_free(ae);
             want_call_align = true;
         } else {
-            diag_error(&ctx->diags, cl_loc, "unknown clause '%s' in 'frame' (expected save, locals, or align)", cl);
+            diag_error(&ctx->diags, cl_loc, "unknown clause '%s' in 'frame' (expected save, outargs, locals, or align)", cl);
             skip_to_eol(toks, ntoks, pos);
             if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
             return false;
@@ -2632,19 +2663,47 @@ static bool parse_frame_open(AsmContext *ctx, int mod_idx, int cur_scope, int cu
     }
     expect_eol(toks, ntoks, pos, &ctx->diags);
 
+    /* Shift any registered local offsets up above outargs (clause-order independent). */
+    if (fr.outargs_size > 0) {
+        for (size_t i = 0; i < ctx->frame_const_len; i++) {
+            if (ctx->frame_consts[i].frame_id == fr.frame_id) {
+                ctx->frame_consts[i].val += fr.outargs_size;
+            }
+        }
+    }
+
+    uint64_t body_size = fr.outargs_size + fr.locals_size;
     if (ctx->arch == ARCH_AARCH64) {
-        fr.save_base = (fr.locals_size + 7u) & ~7u;
+        fr.save_base = (body_size + 7u) & ~7u;
         fr.dsave_base = fr.save_base + (uint64_t)fr.n_saved * 8u;
         uint64_t raw_sz = fr.dsave_base + (uint64_t)fr.n_saved_d * 8u;
-        fr.frame_size = (raw_sz + 15u) & ~15u;
-        if (fr.frame_size > 4096 || ((fr.n_saved + fr.n_saved_d) > 0 && raw_sz > 504)) {
-            diag_error(&ctx->diags, kw_loc, "AArch64 'frame' size %llu exceeds single-instruction addressing range",
-                       (unsigned long long)fr.frame_size);
-            return false;
+        if ((fr.n_saved + fr.n_saved_d) > 0 && raw_sz > 504u) {
+            /* Automatic split frame: save regs in upper save_area, then sub sp for body */
+            fr.save_base = 0;
+            fr.dsave_base = (uint64_t)fr.n_saved * 8u;
+            uint64_t raw_save = (uint64_t)(fr.n_saved + fr.n_saved_d) * 8u;
+            fr.save_area = (raw_save + 15u) & ~15u;
+            fr.split_sub = (body_size + 15u) & ~15u;
+            fr.frame_size = fr.save_area + fr.split_sub;
+            if (!a64_valid_addsub_imm(fr.split_sub) || !a64_valid_addsub_imm(fr.save_area)) {
+                diag_error(&ctx->diags, kw_loc, "AArch64 'frame' size %llu exceeds single-instruction addressing range",
+                           (unsigned long long)fr.frame_size);
+                return false;
+            }
+            fr.a64_preindex = (fr.n_saved >= 2 && fr.save_area <= 504u);
+        } else {
+            fr.frame_size = (raw_sz + 15u) & ~15u;
+            fr.save_area = fr.frame_size;
+            fr.split_sub = 0;
+            if (!a64_valid_addsub_imm(fr.frame_size)) {
+                diag_error(&ctx->diags, kw_loc, "AArch64 'frame' size %llu exceeds single-instruction addressing range",
+                           (unsigned long long)fr.frame_size);
+                return false;
+            }
+            fr.a64_preindex = (body_size == 0 && fr.n_saved >= 2 && fr.frame_size <= 504u);
         }
-        fr.a64_preindex = (fr.locals_size == 0 && fr.n_saved >= 2 && fr.frame_size <= 512);
     } else {
-        uint64_t sub_b = (fr.locals_size > 0) ? ((fr.locals_size + 15u) & ~15u) : 0;
+        uint64_t sub_b = (body_size > 0) ? ((body_size + 15u) & ~15u) : 0;
         if (want_call_align) {
             /* SysV AMD64: entry rsp % 16 == 8; align body rsp % 16 == 0 => (n_saved*8 + sub_b) % 16 == 8 */
             if (((uint64_t)fr.n_saved * 8u + sub_b) % 16u != 8u) {
@@ -2656,6 +2715,7 @@ static bool parse_frame_open(AsmContext *ctx, int mod_idx, int cur_scope, int cu
 
     add_frame_const(ctx, fr.frame_id, "SIZE", fr.frame_size);
     add_frame_const(ctx, fr.frame_id, "LOCALS", fr.locals_size);
+    add_frame_const(ctx, fr.frame_id, "OUTARGS", fr.outargs_size);
 
     fr.active = true;
     *out_fr = fr;

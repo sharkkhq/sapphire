@@ -4,21 +4,24 @@
 FRAME_CONST_MAX = 4096
 
 struct ActiveFrame
-    active:      u64
-    frame_id:    u64
-    cond_depth:  u64
-    open_line:   u64
-    n_saved:     u64
-    n_saved_d:   u64
-    locals_size: u64
-    save_base:   u64
-    dsave_base:  u64
-    frame_size:  u64
-    a64_preidx:  u64
-    save_regs:   u8[32]
-    save_dregs:  u8[32]
+    active:       u64
+    frame_id:     u64
+    cond_depth:   u64
+    open_line:    u64
+    n_saved:      u64
+    n_saved_d:    u64
+    outargs_size: u64
+    locals_size:  u64
+    save_base:    u64
+    dsave_base:   u64
+    save_area:    u64
+    split_sub:    u64
+    frame_size:   u64
+    a64_preidx:   u64
+    save_regs:    u8[32]
+    save_dregs:   u8[32]
 end
-assert ActiveFrame.SIZE == 152
+assert ActiveFrame.SIZE == 176
 
 FR_ACTIVE     = ActiveFrame.active
 FR_ID         = ActiveFrame.frame_id
@@ -26,9 +29,12 @@ FR_CDEPTH     = ActiveFrame.cond_depth
 FR_LINE       = ActiveFrame.open_line
 FR_NSAVED     = ActiveFrame.n_saved
 FR_NSAVED_D   = ActiveFrame.n_saved_d
+FR_OUTARGS_SZ = ActiveFrame.outargs_size
 FR_LOCALS_SZ  = ActiveFrame.locals_size
 FR_SAVE_BASE  = ActiveFrame.save_base
 FR_DSAVE_BASE = ActiveFrame.dsave_base
+FR_SAVE_AREA  = ActiveFrame.save_area
+FR_SPLIT_SUB  = ActiveFrame.split_sub
 FR_FRAME_SZ   = ActiveFrame.frame_size
 FR_A64_PRE    = ActiveFrame.a64_preidx
 FR_SAVED      = ActiveFrame.save_regs
@@ -491,6 +497,7 @@ emit_prologue:
     // AArch64 prologue
     ldr x21, [x19, FR_FRAME_SZ]
     cbz x21, .pr_ret
+    ldr x21, [x19, FR_SAVE_AREA]
     ldr x22, [x19, FR_NSAVED]
     ldr x6, [x19, FR_A64_PRE]
     cbz x6, .pr_a64_sub
@@ -572,7 +579,7 @@ emit_prologue:
 
 .pr_a64_d:
     ldr x22, [x19, FR_NSAVED_D]
-    cbz x22, .pr_ret
+    cbz x22, .pr_a64_split
     ldr x24, [x19, FR_DSAVE_BASE]
     mov x23, 0
 .pr_d_lp:
@@ -593,7 +600,7 @@ emit_prologue:
     b .pr_d_lp
 .pr_d_odd:
     tst x22, 1
-    b.eq .pr_ret
+    b.eq .pr_a64_split
     sub x23, x22, 1
     adr x0, s_str
     mov x1, 'd'
@@ -602,6 +609,13 @@ emit_prologue:
     add x3, x24, x23, lsl 3
     mov x4, x20
     bl emit_a64_single
+.pr_a64_split:
+    ldr x21, [x19, FR_SPLIT_SUB]
+    cbz x21, .pr_ret
+    adr x0, s_a64_sub
+    mov x1, x21
+    mov x2, x20
+    bl emit_prefix_u64
     b .pr_ret
 
 .pr_x64:
@@ -656,6 +670,14 @@ emit_epilogue:
 
     ldr x21, [x19, FR_FRAME_SZ]
     cbz x21, .ep_ret
+    ldr x21, [x19, FR_SPLIT_SUB]
+    cbz x21, .ep_a64_d
+    adr x0, s_a64_add
+    mov x1, x21
+    mov x2, x20
+    bl emit_prefix_u64
+.ep_a64_d:
+    ldr x21, [x19, FR_SAVE_AREA]
 
     // Restore d-registers in reverse order
     ldr x22, [x19, FR_NSAVED_D]
@@ -900,6 +922,11 @@ parse_open:
     cbnz x0, .cl_locals
 
     mov x0, x25
+    adr x1, .kw_outargs
+    bl sys.strcaseeq
+    cbnz x0, .cl_outargs
+
+    mov x0, x25
     adr x1, .kw_align
     bl sys.strcaseeq
     cbnz x0, .cl_align
@@ -920,9 +947,13 @@ parse_open:
     b.ne .err_save_reg
     ldr x25, [x24, kyogre.TK_TEXT]
 
-    // Stop if next clause keyword ('locals' or 'align')
+    // Stop if next clause keyword ('locals', 'outargs', or 'align')
     mov x0, x25
     adr x1, .kw_locals
+    bl sys.strcaseeq
+    cbnz x0, .po_clause_lp
+    mov x0, x25
+    adr x1, .kw_outargs
     bl sys.strcaseeq
     cbnz x0, .po_clause_lp
     mov x0, x25
@@ -1040,6 +1071,10 @@ parse_open:
     ldr x25, [x0, kyogre.TK_TEXT]
     mov x0, x25
     adr x1, .kw_locals
+    bl sys.strcaseeq
+    cbnz x0, .po_clause_lp
+    mov x0, x25
+    adr x1, .kw_outargs
     bl sys.strcaseeq
     cbnz x0, .po_clause_lp
     mov x0, x25
@@ -1279,6 +1314,24 @@ parse_open:
     str x8, [x21]
     b .po_clause_lp
 
+// ---- outargs <expr> ----
+.cl_outargs:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expr.parse
+    cbz x0, .fail_skip
+    ldr x1, [sp, 88]
+    ldr x2, [sp, 96]
+    bl core.eval_layout_int
+    cbz x2, .fail_skip
+    cbnz x1, .err_outargs
+    add x0, x0, 7
+    and x0, x0, ~7
+    str x0, [x23, FR_OUTARGS_SZ]
+    b .po_clause_lp
+
 // ---- align 16 ----
 .cl_align:
     mov x0, x19
@@ -1306,12 +1359,38 @@ parse_open:
     mov x3, x22
     bl core.expect_eol
 
+    // Shift local constants by outargs_size (clause-order independent)
+    ldr x7, [x23, FR_OUTARGS_SZ]
+    cbz x7, .lay_arch
+    ldr x8, [x28, kyogre.ST_FRAME_CONSTS]
+    cbz x8, .lay_arch
+    ldr x9, [x28, kyogre.ST_FRAME_CONST_LEN]
+    ldr x10, [x23, FR_ID]
+    mov x11, 0
+.oa_shift_lp:
+    cmp x11, x9
+    b.ge .lay_arch
+    mov x12, FC_SIZE
+    madd x13, x11, x12, x8
+    ldr x14, [x13, FC_FID]
+    cmp x14, x10
+    b.ne .oa_shift_nx
+    ldr x15, [x13, FC_VAL]
+    add x15, x15, x7
+    str x15, [x13, FC_VAL]
+.oa_shift_nx:
+    add x11, x11, 1
+    b .oa_shift_lp
+
+.lay_arch:
     ldr x6, [x28, kyogre.ST_ARCH]
     cmp x6, kyogre.ARCH_AARCH64
     b.ne .lay_x64
 
-    // AArch64 layout
-    ldr x7, [x23, FR_LOCALS_SZ]
+    // AArch64 layout: body_size = outargs_size + locals_size
+    ldr x7, [x23, FR_OUTARGS_SZ]
+    ldr x8, [x23, FR_LOCALS_SZ]
+    add x7, x7, x8              // body_size
     add x8, x7, 7
     and x8, x8, ~7              // save_base
     str x8, [x23, FR_SAVE_BASE]
@@ -1320,30 +1399,75 @@ parse_open:
     str x10, [x23, FR_DSAVE_BASE]
     ldr x11, [x23, FR_NSAVED_D]
     add x12, x10, x11, lsl 3    // raw_sz
+
+    add x14, x9, x11            // total saved regs
+    cbz x14, .lay_a64_single
+    cmp x12, 504
+    b.hi .lay_a64_split
+
+.lay_a64_single:
     add x13, x12, 15
     and x13, x13, ~15           // frame_size
     str x13, [x23, FR_FRAME_SZ]
-
-    cmp x13, 4096
+    str x13, [x23, FR_SAVE_AREA]
+    str xzr, [x23, FR_SPLIT_SUB]
+    // Validate add/sub imm: <= 4095 or (low12 == 0 && <= 4095<<12)
+    cmp x13, 4095
+    b.ls .lay_a64_s_ok
+    tst x13, 0xFFF
+    b.ne .err_a64_sz
+    lsr x15, x13, 12
+    cmp x15, 4095
     b.hi .err_a64_sz
-    add x14, x9, x11
-    cbz x14, .lay_a64_pre
-    cmp x12, 504
-    b.hi .err_a64_sz
-.lay_a64_pre:
+.lay_a64_s_ok:
     mov x14, 0
     cbnz x7, .lay_a64_pre_st
     cmp x9, 2
     b.lt .lay_a64_pre_st
-    cmp x13, 512
+    cmp x13, 504
     b.hi .lay_a64_pre_st
     mov x14, 1
 .lay_a64_pre_st:
     str x14, [x23, FR_A64_PRE]
     b .lay_consts
 
+.lay_a64_split:
+    // Automatic >504B split frame: save regs in upper save_area, then sub sp for body
+    str xzr, [x23, FR_SAVE_BASE]
+    lsl x10, x9, 3
+    str x10, [x23, FR_DSAVE_BASE]
+    lsl x15, x14, 3             // raw_save = (n_saved + n_saved_d) * 8
+    add x15, x15, 15
+    and x15, x15, ~15           // save_area
+    add x16, x7, 15
+    and x16, x16, ~15           // split_sub = align16(body_size)
+    add x13, x15, x16           // frame_size = save_area + split_sub
+    str x15, [x23, FR_SAVE_AREA]
+    str x16, [x23, FR_SPLIT_SUB]
+    str x13, [x23, FR_FRAME_SZ]
+    // Validate split_sub as AArch64 add/sub imm
+    cmp x16, 4095
+    b.ls .lay_a64_sp_ok
+    tst x16, 0xFFF
+    b.ne .err_a64_sz
+    lsr x17, x16, 12
+    cmp x17, 4095
+    b.hi .err_a64_sz
+.lay_a64_sp_ok:
+    mov x14, 0
+    cmp x9, 2
+    b.lt .lay_a64_sp_st
+    cmp x15, 504
+    b.hi .lay_a64_sp_st
+    mov x14, 1
+.lay_a64_sp_st:
+    str x14, [x23, FR_A64_PRE]
+    b .lay_consts
+
 .lay_x64:
-    ldr x7, [x23, FR_LOCALS_SZ]
+    ldr x7, [x23, FR_OUTARGS_SZ]
+    ldr x8, [x23, FR_LOCALS_SZ]
+    add x7, x7, x8              // body_size
     mov x8, 0                   // sub_b
     cbz x7, .lay_x64_al
     add x8, x7, 15
@@ -1369,6 +1493,10 @@ parse_open:
     ldr x0, [x23, FR_ID]
     adr x1, .s_LOCALS
     ldr x2, [x23, FR_LOCALS_SZ]
+    bl add_const
+    ldr x0, [x23, FR_ID]
+    adr x1, .s_OUTARGS
+    ldr x2, [x23, FR_OUTARGS_SZ]
     bl add_const
 
     mov x9, 1
@@ -1416,6 +1544,9 @@ parse_open:
 .err_loc_type:
     adr x2, .m_loc_type
     b .err_emit
+.err_outargs:
+    adr x2, .m_outargs
+    b .err_emit
 .err_align:
     adr x2, .m_align
     b .err_emit
@@ -1445,11 +1576,13 @@ parse_open:
     ldp x29, x30, [sp], 176
     ret
 
-.kw_save:   byte "save", 0
-.kw_locals: byte "locals", 0
-.kw_align:  byte "align", 0
-.s_SIZE:    byte "SIZE", 0
-.s_LOCALS:  byte "LOCALS", 0
+.kw_save:    byte "save", 0
+.kw_locals:  byte "locals", 0
+.kw_outargs: byte "outargs", 0
+.kw_align:   byte "align", 0
+.s_SIZE:     byte "SIZE", 0
+.s_LOCALS:   byte "LOCALS", 0
+.s_OUTARGS:  byte "OUTARGS", 0
 .t_u8:      byte "u8", 0
 .t_i8:      byte "i8", 0
 .t_u16:     byte "u16", 0
@@ -1470,6 +1603,7 @@ parse_open:
 .m_loc_rp:   byte "expected ')' to close 'frame locals(...)'", 0
 .m_loc_syn:  byte "malformed local declaration in 'frame locals(...)'", 0
 .m_loc_type: byte "unknown type in 'frame locals(...)'", 0
+.m_outargs:  byte "'frame outargs' requires a nonnegative integer size", 0
 .m_align:    byte "'frame align' currently supports 'align 16'", 0
 .m_a64_sz:   byte "AArch64 'frame' size exceeds single-instruction addressing range", 0
 
