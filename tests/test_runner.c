@@ -3310,6 +3310,126 @@ static void test_fp_and_simd(void) {
     bytebuf_free(&b);
 }
 
+static void test_portable_shaders(void) {
+    ByteBuf b1, b2;
+    bytebuf_init(&b1);
+    bytebuf_init(&b2);
+
+    /* 1. Portable compute shader lowers identically under AArch64 and x86-64 hosts */
+    const char *sh_ok =
+        "shader compute xor_k, local=(8, 8, 1)\n"
+        "\tbuffer fb @ 0\n"
+        "\tuniform width @ 0\n"
+        "\tlet gx @ v0\n"
+        "\tlet gy @ v1\n"
+        "\tlet w  @ v2\n"
+        "\tlet off @ v3\n"
+        "\tlet x  @ v4\n"
+        "\tlet px @ v5\n"
+        "\tgx = global_id.x\n"
+        "\tgy = global_id.y\n"
+        "\tw = width\n"
+        "\toff = gy * w\n"
+        "\toff = off + gx\n"
+        "\toff = off << 2\n"
+        "\tx = gx ^ gy\n"
+        "\tpx = x | 0xff000000\n"
+        "\tstore32 fb[off], px\n"
+        "\tend_shader\n"
+        "end\n"
+        "if_const 0\n"
+        "shader compute skipped_k, local=(1, 1, 1)\n"
+        "\tend_shader\n"
+        "end\n"
+        "end\n"
+        "k_gpu:\n"
+        "\temit xor_k as adreno_a7xx\n"
+        "k_ir:\n"
+        "\temit xor_k as shader_ir\n"
+        "\temit xor_k as adreno_a7xx, meta=km\n"
+        "assert k_gpu.SIZE == 512\n"
+        "assert k_gpu.INSTRLEN == 4\n"
+        "assert k_gpu.FULLREGS == 6\n"
+        "assert k_gpu.CONSTVEC4S == 4\n"
+        "assert k_gpu.BUF_CBASE == 0\n"
+        "assert k_gpu.USER_CBASE == 2\n"
+        "assert k_gpu.LOCAL_X == 8\n"
+        "assert k_gpu.LOCAL_Y == 8\n"
+        "assert k_gpu.LOCAL_Z == 1\n"
+        "assert k_gpu.NUM_BUFS == 1\n"
+        "assert k_ir.OP_COUNT == 10\n"
+        "assert k_ir.SIZE == 80\n"
+        "assert km.SIZE == 512\n";
+    CHECK(assemble_raw_mem(ARCH_AARCH64, sh_ok, &b1) &&
+          assemble_raw_mem(ARCH_X86, sh_ok, &b2) &&
+          b1.len == 512 + 80 + 512 &&
+          b1.len == b2.len && memcmp(b1.data, b2.data, b1.len) == 0,
+          "phase2.5: shader compute lowers identically under AArch64 and x86 hosts (adreno_a7xx + shader_ir)");
+
+    /* 2. Sparse buffer binding computes NUM_BUFS = max(id) + 1 and USER_CBASE = NUM_BUFS * 2 */
+    const char *sh_sparse =
+        "shader compute sp_k, local=(4, 2, 1)\n"
+        "\tbuffer out2 @ 2\n"
+        "\tuniform u0 @ 0\n"
+        "\tv0 = local_id.x\n"
+        "\tv1 = wg_id.y\n"
+        "\tv2 = v0 + v1\n"
+        "\tv3 = u0\n"
+        "\tv4 = v2 - v3\n"
+        "\tv5 = v4\n"
+        "\tstore32 out2[v0], v5\n"
+        "\tend_shader\n"
+        "end\n"
+        "k_sp:\n"
+        "\temit sp_k as adreno_a7xx\n"
+        "assert k_sp.NUM_BUFS == 3\n"
+        "assert k_sp.USER_CBASE == 6\n"
+        "assert k_sp.LOCAL_X == 4\n"
+        "assert k_sp.LOCAL_Y == 2\n";
+    CHECK(assemble_raw_mem(ARCH_AARCH64, sh_sparse, &b1) && b1.len > 0 && (b1.len & 127) == 0,
+          "phase2.5: sparse buffer binding sets NUM_BUFS=3 and USER_CBASE=6");
+
+    /* 3. elf64-obj accepts emit ... as in alloc region and rejects in nobits */
+    const char *sh_obj =
+        "shader compute obj_k, local=(1, 1, 1)\n"
+        "\tend_shader\n"
+        "end\n"
+        "region rodata, alloc, align=128\n"
+        "k_obj:\n"
+        "\temit obj_k as adreno_a7xx\n"
+        "end\n";
+    CHECK(assemble_obj_mem(ARCH_AARCH64, sh_obj, &b1) && b1.len >= 128,
+          "phase2.5: elf64-obj emits shader binary cleanly inside alloc region");
+
+    const char *sh_nobits =
+        "shader compute nb_k, local=(1, 1, 1)\n"
+        "\tend_shader\n"
+        "end\n"
+        "region bss, alloc, write, nobits\n"
+        "\temit nb_k as adreno_a7xx\n"
+        "end\n";
+    CHECK(!assemble_obj_mem(ARCH_AARCH64, sh_nobits, &b1),
+          "phase2.5: emit ... as rejected inside nobits region");
+
+    /* 4. Negative diagnostics: unknown target, duplicate shader, missing end_shader, bad local */
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(1,1,1)\n\tend_shader\nend\nemit s as bad_target\n", &b1),
+          "phase2.5: unknown shader target rejected");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(1,1,1)\n\tend_shader\nend\n"
+                            "shader compute s, local=(1,1,1)\n\tend_shader\nend\n", &b1),
+          "phase2.5: duplicate shader name rejected");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(1,1,1)\n\tv16 = 1\n\tend_shader\nend\n", &b1),
+          "phase2.5: out-of-range virtual register v16 rejected");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(0,1,1)\n\tend_shader\nend\n", &b1),
+          "phase2.5: local_x=0 rejected");
+
+    bytebuf_free(&b1);
+    bytebuf_free(&b2);
+}
+
 int main(void) {
     test_spec_acceptance();
     test_lexer_and_exprs();
@@ -3322,6 +3442,7 @@ int main(void) {
     test_expanded_advise_rules();
     test_elf64_objects();
     test_fp_and_simd();
+    test_portable_shaders();
 
     printf("C17 test suite: %d passed, %d failed\n", g_pass, g_fail);
     return g_fail == 0 ? 0 : 1;

@@ -610,5 +610,178 @@ EOF
     else
         echo "    SKIP live Adreno Phase 2 compute execution (device not present)"
     fi
+
+    echo "==> 10. Phase 2.5 first-class shader compute ... end + emit ... as ... (parity, oracle & live silicon)"
+    cat > "$TMP/p25_shmod.asm" << 'EOF'
+shader compute xor_rgba, local=(8, 8, 1)
+    buffer fb @ 0
+    uniform width @ 0
+
+    let gx  @ v0
+    let gy  @ v1
+    let w   @ v2
+    let off @ v3
+    let x   @ v4
+    let g8  @ v5
+    let b16 @ v6
+    let px  @ v7
+
+    gx  = global_id.x
+    gy  = global_id.y
+    w   = width
+    off = gy * w
+    off = off + gx
+    off = off << 2
+
+    x   = gx ^ gy
+    g8  = gy << 8
+    px  = gx | g8
+    b16 = x << 16
+    px  = px | b16
+    px  = px | 0xff000000
+
+    store32 fb[off], px
+    end_shader
+end
+EOF
+    # Zero-byte import guarantee for shader-only module
+    cat > "$TMP/p25_zero.asm" << EOF
+import "$TMP/p25_shmod.asm" as shmod
+EOF
+    for arch in aarch64 x86; do
+        "$SELFHOST" as --arch "$arch" "$TMP/p25_zero.asm" -o "$TMP/p25z_sh_${arch}.bin"
+        "$KYOGRE"   as --arch "$arch" "$TMP/p25_zero.asm" -o "$TMP/p25z_c_${arch}.bin"
+        cmp "$TMP/p25z_sh_${arch}.bin" "$TMP/p25z_c_${arch}.bin"
+        test "$(wc -c < "$TMP/p25z_sh_${arch}.bin")" -eq 0
+    done
+
+    # Cross-oracle check: emit xor_rgba as adreno_a7xx == runtime ir3_lower_shader_ir(emit xor_rgba as shader_ir)
+    cat > "$TMP/p25_emit_ir3.asm" << EOF
+import "$TMP/p25_shmod.asm" as shmod
+k_a7xx:
+    emit shmod.xor_rgba as adreno_a7xx
+EOF
+    cat > "$TMP/p25_emit_ir.asm" << EOF
+import "$TMP/p25_shmod.asm" as shmod
+k_ir:
+    emit shmod.xor_rgba as shader_ir
+EOF
+    for arch in aarch64 x86; do
+        "$SELFHOST" as --arch "$arch" "$TMP/p25_emit_ir3.asm" -o "$TMP/p25_ir3_sh_${arch}.bin"
+        "$KYOGRE"   as --arch "$arch" "$TMP/p25_emit_ir3.asm" -o "$TMP/p25_ir3_c_${arch}.bin"
+        cmp "$TMP/p25_ir3_sh_${arch}.bin" "$TMP/p25_ir3_c_${arch}.bin"
+        "$SELFHOST" as --arch "$arch" "$TMP/p25_emit_ir.asm" -o "$TMP/p25_ir_sh_${arch}.bin"
+        "$KYOGRE"   as --arch "$arch" "$TMP/p25_emit_ir.asm" -o "$TMP/p25_ir_c_${arch}.bin"
+        cmp "$TMP/p25_ir_sh_${arch}.bin" "$TMP/p25_ir_c_${arch}.bin"
+    done
+    cmp "$TMP/p25_ir3_sh_aarch64.bin" "$TMP/p25_ir3_sh_x86.bin"
+    cmp "$TMP/p25_ir_sh_aarch64.bin" "$TMP/p25_ir_sh_x86.bin"
+
+    cat > "$TMP/p25_cross_oracle.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct { uint8_t op, dst, src0, src1; uint32_t imm32; } ShaderIrOp;
+typedef struct {
+    ShaderIrOp *ops; uint64_t count; uint64_t cap;
+    uint32_t local_x, local_y, local_z, num_bufs;
+} ShaderIr;
+typedef struct {
+    uint64_t code_bytes;
+    uint32_t instr_units, full_regs, const_vec4s, buf_cbase, user_cbase, flags;
+} ShaderArtifact;
+
+extern uint64_t k_ir3_lower(ShaderIr*, uint64_t*, uint64_t, ShaderArtifact*);
+
+static uint8_t *read_all(const char *path, size_t *out_len) {
+    FILE *f = fopen(path, "rb");
+    assert(f != NULL);
+    fseek(f, 0, SEEK_END);
+    long sz = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    uint8_t *buf = malloc((size_t)sz);
+    assert(buf != NULL);
+    assert(fread(buf, 1, (size_t)sz, f) == (size_t)sz);
+    fclose(f);
+    *out_len = (size_t)sz;
+    return buf;
+}
+
+int main(int argc, char **argv) {
+    assert(argc == 3);
+    size_t ir3_len = 0, ir_len = 0;
+    uint8_t *emitted_ir3 = read_all(argv[1], &ir3_len);
+    uint8_t *emitted_ir  = read_all(argv[2], &ir_len);
+    assert(ir_len > 0 && (ir_len % sizeof(ShaderIrOp)) == 0);
+    ShaderIr ir = {
+        .ops = (ShaderIrOp *)emitted_ir,
+        .count = ir_len / sizeof(ShaderIrOp),
+        .cap = ir_len / sizeof(ShaderIrOp),
+        .local_x = 8, .local_y = 8, .local_z = 1, .num_bufs = 1
+    };
+    uint64_t rt_code[256];
+    ShaderArtifact art;
+    memset(&art, 0, sizeof(art));
+    assert(k_ir3_lower(&ir, rt_code, 256, &art) == 1);
+    assert(art.code_bytes == ir3_len);
+    assert(memcmp(emitted_ir3, rt_code, ir3_len) == 0);
+    printf("P25_CROSS_ORACLE_OK (compile-time emit == runtime ir3_lower_shader_ir, %zu bytes)\n", ir3_len);
+    free(emitted_ir3);
+    free(emitted_ir);
+    return 0;
+}
+EOF
+    gcc -O2 "$TMP/p25_cross_oracle.c" "$TMP/ir3_sh.o" -o "$TMP/p25_cross_oracle"
+    "$TMP/p25_cross_oracle" "$TMP/p25_ir3_sh_aarch64.bin" "$TMP/p25_ir_sh_aarch64.bin"
+
+    # Negative diagnostic parity (both selfhost and C17 must reject)
+    for bad in \
+        $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nemit s as nope\n' \
+        $'shader compute s, local=(0,1,1)\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tv16 = 1\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nregion b, address=0x1000\n\temit s as adreno_a7xx\nend\n'; do
+        printf '%s' "$bad" > "$TMP/p25_bad.asm"
+        if "$SELFHOST" as --arch aarch64 "$TMP/p25_bad.asm" -o "$TMP/p25_bad.bin" 2>/dev/null; then
+            echo "FAIL: selfhost accepted invalid Phase 2.5 shader input"; exit 1
+        fi
+        if "$KYOGRE" as --arch aarch64 "$TMP/p25_bad.asm" -o "$TMP/p25_bad.bin" 2>/dev/null; then
+            echo "FAIL: C17 accepted invalid Phase 2.5 shader input"; exit 1
+        fi
+    done
+
+    # Live Adreno X1-85 silicon proof of examples/gpu/adreno_shader_lang.asm
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_c.txt"
+    cmp "$TMP/p25_adv_sh.txt" "$TMP/p25_adv_c.txt"
+    p25_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p25_adv_sh.txt")
+    if [ "$p25_proven" -ne 78 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p25_adv_sh.txt"; then
+        echo "FAIL: expected 78/78 PROVEN contracts in adreno_shader_lang.asm (got $p25_proven)"
+        cat "$TMP/p25_adv_sh.txt"
+        exit 1
+    fi
+    p25_find=$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm)
+    if [ -n "$p25_find" ]; then
+        echo "FAIL: unexpected advisor findings in adreno_shader_lang.asm:"
+        echo "$p25_find"
+        exit 1
+    fi
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_sh"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_c"
+    cmp "$TMP/adreno_lang_sh" "$TMP/adreno_lang_c"
+    echo "    OK: adreno_shader_lang ($(wc -c < "$TMP/adreno_lang_sh") B, ${p25_proven}/78 contracts PROVEN, selfhost == C17)"
+    if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_lang_sh"
+        "$TMP/adreno_lang_sh" --out "$TMP/gpu_lang_xor.ppm" | tee "$TMP/adreno_lang.out"
+        grep -q 'mismatches=0 exec_state=1' "$TMP/adreno_lang.out"
+        grep -q '^ADRENO_PHASE25_SHADER_LANG_PROVEN$' "$TMP/adreno_lang.out"
+        test "$(wc -c < "$TMP/gpu_lang_xor.ppm")" -eq 196623
+        cmp "$TMP/gpu_xor.ppm" "$TMP/gpu_lang_xor.ppm"
+        echo "    OK: Phase 2.5 PPM matches Phase 2 PPM byte-for-byte (196,623 bytes)!"
+    else
+        echo "    SKIP live Adreno Phase 2.5 execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0, Phase 1 & Phase 2 GPU ABI, specgen, ShaderIr/ir3 oracle, and live silicon checks passed!"
+echo "PASS: All Phase 0, Phase 1, Phase 2 & Phase 2.5 GPU ABI, specgen, shader language, ir3 oracle, and live silicon checks passed!"
