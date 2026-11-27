@@ -1,0 +1,1741 @@
+// AArch64 (ARMv8-A A64) Disassembler (written in AArch64 assembly)
+
+align 4
+// out_reg(x0=rnum, x1=is64, x2=sp_mode)
+out_reg:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    and x19, x0, 31
+    mov x20, x1
+    cmp x19, 31
+    b.eq .r31
+    mov w0, 'w'
+    mov w3, 'x'
+    cmp x20, 0
+    csel w0, w3, w0, ne
+    bl sys.out_push_byte
+    mov x0, x19
+    bl sys.out_dec
+    b .ret
+.r31:
+    cbnz x20, .r31_64
+    adr x0, .s_wzr
+    adr x1, .s_wsp
+    cmp x2, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    b .ret
+.r31_64:
+    adr x0, .s_xzr
+    adr x1, .s_sp
+    cmp x2, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+.ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+.s_xzr: byte "xzr", 0
+.s_sp:  byte "sp", 0
+.s_wzr: byte "wzr", 0
+.s_wsp: byte "wsp", 0
+
+align 4
+// out_comma()
+out_comma:
+    stp x29, x30, [sp, -16]!
+    adr x0, .s_cm
+    bl sys.out_cstr
+    ldp x29, x30, [sp], 16
+    ret
+.s_cm: byte ", ", 0
+
+align 4
+// sign_ext(x0=val, x1=bits) -> x0
+sign_ext:
+    mov x2, 64
+    sub x2, x2, x1
+    lsl x0, x0, x2
+    asr x0, x0, x2
+    ret
+
+// out_cond(x0=cond 0..15)
+out_cond:
+    stp x29, x30, [sp, -16]!
+    and x0, x0, 15
+    adr x1, .cond_names
+    ldr x0, [x1, x0, lsl 3]
+    bl sys.out_cstr
+    ldp x29, x30, [sp], 16
+    ret
+
+.cn0:  byte "eq", 0
+.cn1:  byte "ne", 0
+.cn2:  byte "hs", 0
+.cn3:  byte "lo", 0
+.cn4:  byte "mi", 0
+.cn5:  byte "pl", 0
+.cn6:  byte "vs", 0
+.cn7:  byte "vc", 0
+.cn8:  byte "hi", 0
+.cn9:  byte "ls", 0
+.cn10: byte "ge", 0
+.cn11: byte "lt", 0
+.cn12: byte "gt", 0
+.cn13: byte "le", 0
+.cn14: byte "al", 0
+.cn15: byte "nv", 0
+align 8
+.cond_names:
+    qword .cn0, .cn1, .cn2, .cn3, .cn4, .cn5, .cn6, .cn7
+    qword .cn8, .cn9, .cn10, .cn11, .cn12, .cn13, .cn14, .cn15
+
+t_sh0: byte "lsl", 0
+t_sh1: byte "lsr", 0
+t_sh2: byte "asr", 0
+t_sh3: byte "ror", 0
+align 8
+t_sh_names:
+    qword t_sh0, t_sh1, t_sh2, t_sh3
+
+t_ex0: byte "uxtb", 0
+t_ex1: byte "uxth", 0
+t_ex2: byte "uxtw", 0
+t_ex3: byte "uxtx", 0
+t_ex4: byte "sxtb", 0
+t_ex5: byte "sxth", 0
+t_ex6: byte "sxtw", 0
+t_ex7: byte "sxtx", 0
+align 8
+t_ext_names:
+    qword t_ex0, t_ex1, t_ex2, t_ex3, t_ex4, t_ex5, t_ex6, t_ex7
+
+align 4
+// disasm_one(w0=word, x1=pc) — appends decoded instruction text to ST_OUT_BUF
+disasm_one:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+
+    mov w19, w0                 // word (zero-extended in x19)
+    mov x20, x1                 // pc
+    and x21, x19, 31            // rd
+    lsr x22, x19, 5
+    and x22, x22, 31            // rn
+    lsr x23, x19, 16
+    and x23, x23, 31            // rm
+    lsr x24, x19, 31            // sf
+
+    // ---- 1. Exact fixed encodings ----
+    movz x4, 0x201f
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f1
+    adr x0, t_s_nop
+    bl sys.out_cstr
+    b .ret
+.f1: movz x4, 0x203f
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f2
+    adr x0, t_s_yield
+    bl sys.out_cstr
+    b .ret
+.f2: movz x4, 0x205f
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f3
+    adr x0, t_s_wfe
+    bl sys.out_cstr
+    b .ret
+.f3: movz x4, 0x207f
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f4
+    adr x0, t_s_wfi
+    bl sys.out_cstr
+    b .ret
+.f4: movz x4, 0x209f
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f5
+    adr x0, t_s_sev
+    bl sys.out_cstr
+    b .ret
+.f5: movz x4, 0x20bf
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f6
+    adr x0, t_s_sevl
+    bl sys.out_cstr
+    b .ret
+.f6: movz x4, 0x03e0
+    movk x4, 0xd69f, lsl 16
+    cmp x19, x4
+    b.ne .f7
+    adr x0, t_s_eret
+    bl sys.out_cstr
+    b .ret
+.f7: movz x4, 0x3fdf
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f8
+    adr x0, t_s_isb
+    bl sys.out_cstr
+    b .ret
+.f8: movz x4, 0x3f5f
+    movk x4, 0xd503, lsl 16
+    cmp x19, x4
+    b.ne .f9
+    adr x0, t_s_clrex
+    bl sys.out_cstr
+    b .ret
+.f9:
+
+    // Barriers: dsb/dmb
+    movz x4, 0xf0ff
+    movk x4, 0xffff, lsl 16
+    and x5, x19, x4
+    movz x6, 0x309f
+    movk x6, 0xd503, lsl 16
+    cmp x5, x6
+    b.eq .d_dsb
+    movz x6, 0x30bf
+    movk x6, 0xd503, lsl 16
+    cmp x5, x6
+    b.ne .not_bar
+    adr x0, t_s_dmb_sp
+    b .d_bar_go
+.d_dsb:
+    adr x0, t_s_dsb_sp
+.d_bar_go:
+    bl sys.out_cstr
+    lsr x0, x19, 8
+    and x0, x0, 15
+    bl sys.out_hex
+    b .ret
+
+.not_bar:
+    // MRS / MSR
+    movz x4, 0xfff0, lsl 16
+    and x5, x19, x4
+    movz x6, 0xd530, lsl 16
+    cmp x5, x6
+    b.eq .d_mrs
+    movz x6, 0xd510, lsl 16
+    cmp x5, x6
+    b.eq .d_msr
+    b .not_sysr
+.d_mrs:
+    adr x0, t_s_mrs_sp
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 5
+    and x0, x0, 0x7fff
+    bl out_sysreg
+    b .ret
+.d_msr:
+    adr x0, t_s_msr_sp
+    bl sys.out_cstr
+    lsr x0, x19, 5
+    and x0, x0, 0x7fff
+    bl out_sysreg
+    bl out_comma
+    mov x0, x21
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    b .ret
+
+.not_sysr:
+    // Exceptions: svc/hvc/smc/brk/hlt
+    movz x4, 0x001f
+    movk x4, 0xffe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0001
+    movk x6, 0xd400, lsl 16
+    cmp x5, x6
+    b.eq .d_svc
+    movz x6, 0x0002
+    movk x6, 0xd400, lsl 16
+    cmp x5, x6
+    b.eq .d_hvc
+    movz x6, 0x0003
+    movk x6, 0xd400, lsl 16
+    cmp x5, x6
+    b.eq .d_smc
+    movz x6, 0xd420, lsl 16
+    cmp x5, x6
+    b.eq .d_brk
+    movz x6, 0xd440, lsl 16
+    cmp x5, x6
+    b.eq .d_hlt
+    b .not_exc
+.d_svc: adr x0, t_s_svc_sp
+    b .d_exc_go
+.d_hvc: adr x0, t_s_hvc_sp
+    b .d_exc_go
+.d_smc: adr x0, t_s_smc_sp
+    b .d_exc_go
+.d_brk: adr x0, t_s_brk_sp
+    b .d_exc_go
+.d_hlt: adr x0, t_s_hlt_sp
+.d_exc_go:
+    bl sys.out_cstr
+    lsr x0, x19, 5
+    and x0, x0, 0xffff
+    bl sys.out_hex
+    b .ret
+
+.not_exc:
+    // br / blr / ret
+    movz x4, 0xfc1f
+    movk x4, 0xffff, lsl 16
+    and x5, x19, x4
+    movz x6, 0xd61f, lsl 16
+    cmp x5, x6
+    b.eq .d_br
+    movz x6, 0xd63f, lsl 16
+    cmp x5, x6
+    b.eq .d_blr
+    movz x6, 0xd65f, lsl 16
+    cmp x5, x6
+    b.ne .not_rbr
+    cmp x22, 30
+    b.ne .d_ret_r
+    adr x0, t_s_ret
+    bl sys.out_cstr
+    b .ret
+.d_ret_r: adr x0, t_s_ret_sp
+    b .d_rbr_go
+.d_br:    adr x0, t_s_br_sp
+    b .d_rbr_go
+.d_blr:   adr x0, t_s_blr_sp
+.d_rbr_go:
+    bl sys.out_cstr
+    mov x0, x22
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    b .ret
+
+.not_rbr:
+    // B / BL
+    movz x4, 0x7c00, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1400, lsl 16
+    cmp x5, x6
+    b.ne .not_b
+    adr x0, t_s_b_sp
+    adr x1, t_s_bl_sp
+    cmp x24, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    and x0, x19, 0x3ffffff
+    mov x1, 26
+    bl sign_ext
+    add x0, x20, x0, lsl 2
+    bl sys.out_hex
+    b .ret
+
+.not_b:
+    // B.cond
+    movz x4, 0x0010
+    movk x4, 0xff00, lsl 16
+    and x5, x19, x4
+    movz x6, 0x5400, lsl 16
+    cmp x5, x6
+    b.ne .not_bcond
+    adr x0, t_s_bdot
+    bl sys.out_cstr
+    and x0, x19, 15
+    bl out_cond
+    mov w0, ' '
+    bl sys.out_push_byte
+    lsr x0, x19, 5
+    and x0, x0, 0x7ffff
+    mov x1, 19
+    bl sign_ext
+    add x0, x20, x0, lsl 2
+    bl sys.out_hex
+    b .ret
+
+.not_bcond:
+    // CBZ / CBNZ
+    movz x4, 0x7e00, lsl 16
+    and x5, x19, x4
+    movz x6, 0x3400, lsl 16
+    cmp x5, x6
+    b.ne .not_cbz
+    adr x0, t_s_cbz_sp
+    adr x1, t_s_cbnz_sp
+    tst x19, 1 << 24
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 5
+    and x0, x0, 0x7ffff
+    mov x1, 19
+    bl sign_ext
+    add x0, x20, x0, lsl 2
+    bl sys.out_hex
+    b .ret
+
+.not_cbz:
+    // TBZ / TBNZ
+    movz x6, 0x3600, lsl 16
+    cmp x5, x6
+    b.ne .not_tbz
+    adr x0, t_s_tbz_sp
+    adr x1, t_s_tbnz_sp
+    tst x19, 1 << 24
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    lsr x25, x19, 19
+    and x25, x25, 31
+    orr x25, x25, x24, lsl 5
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x25
+    bl sys.out_dec
+    bl out_comma
+    lsr x0, x19, 5
+    and x0, x0, 0x3fff
+    mov x1, 14
+    bl sign_ext
+    add x0, x20, x0, lsl 2
+    bl sys.out_hex
+    b .ret
+
+.not_tbz:
+    // ADR / ADRP
+    movz x4, 0x1f00, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1000, lsl 16
+    cmp x5, x6
+    b.ne .not_adr
+    adr x0, t_s_adr_sp
+    adr x1, t_s_adrp_sp
+    cmp x24, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x5, x19, 29
+    and x5, x5, 3
+    lsr x6, x19, 5
+    and x6, x6, 0x7ffff
+    orr x0, x5, x6, lsl 2
+    mov x1, 21
+    bl sign_ext
+    cbnz x24, .d_adrp
+    add x0, x20, x0
+    bl sys.out_hex
+    b .ret
+.d_adrp:
+    and x4, x20, ~0xfff
+    add x0, x4, x0, lsl 12
+    bl sys.out_hex
+    b .ret
+
+.not_adr:
+    // Add/Sub imm
+    movz x4, 0x1f80, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1100, lsl 16
+    cmp x5, x6
+    b.ne .not_asi
+    lsr x25, x19, 29
+    and x25, x25, 3             // (op<<1)|S
+    lsr x26, x19, 10
+    and x26, x26, 0xfff
+    tst x19, 1 << 22
+    b.eq .asi_nosh
+    lsl x26, x26, 12
+.asi_nosh:
+    // mov sp alias: add rd, rn, #0 with rd==31 or rn==31
+    cbnz x25, .asi_nc
+    cbnz x26, .asi_nc
+    cmp x21, 31
+    b.eq .asi_movsp
+    cmp x22, 31
+    b.ne .asi_nc
+.asi_movsp:
+    adr x0, t_s_mov_sp
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 1
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 1
+    bl out_reg
+    b .ret
+.asi_nc:
+    // cmp/cmn if S==1 and rd==31
+    tst x25, 1
+    b.eq .asi_3op
+    cmp x21, 31
+    b.ne .asi_3op
+    adr x0, t_s_cmn_sp
+    adr x1, t_s_cmp_sp
+    tst x25, 2
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x22
+    mov x1, x24
+    mov x2, 1
+    bl out_reg
+    bl out_comma
+    mov x0, x26
+    bl sys.out_hex
+    b .ret
+.asi_3op:
+    adr x4, t_as_names
+    ldr x0, [x4, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    eor x2, x25, 1
+    and x2, x2, 1
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 1
+    bl out_reg
+    bl out_comma
+    mov x0, x26
+    bl sys.out_hex
+    b .ret
+
+.not_asi:
+    // Logical immediate
+    movz x6, 0x1200, lsl 16
+    cmp x5, x6
+    b.ne .not_logi
+    lsr x0, x19, 22
+    and x0, x0, 1
+    lsr x1, x19, 16
+    and x1, x1, 0x3f
+    lsr x2, x19, 10
+    and x2, x2, 0x3f
+    mov x3, 32
+    mov x4, 64
+    cmp x24, 0
+    csel x3, x3, x4, eq
+    bl a64_enc.decode_bitmask
+    cbz x0, .unknown
+    mov x26, x1                 // val
+    lsr x25, x19, 29
+    and x25, x25, 3
+    cmp x25, 1
+    b.ne .li_nt
+    cmp x22, 31
+    b.ne .li_nt
+    adr x0, t_s_mov_sp
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 1
+    bl out_reg
+    bl out_comma
+    mov x0, x26
+    bl sys.out_hex
+    b .ret
+.li_nt:
+    adr x4, t_li_names
+    ldr x0, [x4, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    cmp x25, 3
+    cset x2, ne
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x26
+    bl sys.out_hex
+    b .ret
+
+.not_logi:
+    // Move wide (movn/movz/movk)
+    movz x6, 0x1280, lsl 16
+    cmp x5, x6
+    b.ne .not_mw
+    lsr x25, x19, 29
+    and x25, x25, 3
+    cmp x25, 1
+    b.eq .unknown
+    lsr x26, x19, 21
+    and x26, x26, 3
+    adr x4, t_mw_names
+    ldr x0, [x4, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 5
+    and x0, x0, 0xffff
+    bl sys.out_hex
+    cbz x26, .ret
+    adr x0, t_s_lsl_sp
+    bl sys.out_cstr
+    lsl x0, x26, 4
+    bl sys.out_dec
+    b .ret
+
+.not_mw:
+    // Bitfield (lsl/lsr/asr/sbfm/bfm/ubfm)
+    movz x6, 0x1300, lsl 16
+    cmp x5, x6
+    b.ne .not_bf
+    lsr x25, x19, 29
+    and x25, x25, 3
+    cmp x25, 3
+    b.eq .unknown
+    lsr x4, x19, 16
+    and x4, x4, 0x3f  // immr
+    lsr x5, x19, 10
+    and x5, x5, 0x3f  // imms
+    mov x6, 32
+    mov x7, 64
+    cmp x24, 0
+    csel x6, x6, x7, eq
+    sub x7, x6, 1
+    cmp x25, 2
+    b.ne .bf_asr
+    add x8, x5, 1
+    cmp x8, x4
+    b.ne .bf_lsr
+    cmp x5, x7
+    b.eq .bf_lsr
+    // lsl
+    adr x0, t_s_lsl_op
+    str x5, [sp, -16]!
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    ldr x5, [sp], 16
+    mov x6, 31
+    mov x7, 63
+    cmp x24, 0
+    csel x6, x6, x7, eq
+    sub x0, x6, x5
+    bl sys.out_dec
+    b .ret
+.bf_lsr:
+.bf_asr:
+    cmp x5, x7
+    b.ne .unknown
+    adr x0, t_s_asr_op
+    adr x1, t_s_lsr_op
+    cmp x25, 0
+    csel x0, x0, x1, eq
+    str x4, [sp, -16]!
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ret
+
+.not_bf:
+    // Extract (ror imm)
+    movz x4, 0x7fa0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1380, lsl 16
+    cmp x5, x6
+    b.ne .not_ext
+    cmp x22, x23
+    b.ne .unknown
+    adr x0, t_s_ror_op
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 10
+    and x0, x0, 0x3f
+    bl sys.out_dec
+    b .ret
+
+.not_ext:
+    // Logical shifted register
+    movz x4, 0x1f00, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0a00, lsl 16
+    cmp x5, x6
+    b.ne .not_logr
+    lsr x25, x19, 29
+    and x25, x25, 3
+    lsr x4, x19, 21
+    and x4, x4, 1
+    orr x25, x4, x25, lsl 1
+    lsr x26, x19, 10
+    and x26, x26, 0x3f // amt
+    lsr x4, x19, 22
+    and x4, x4, 3       // sh
+    // mov reg alias: orr (idx=2), rn=31, sh=0, amt=0
+    cmp x25, 2
+    b.ne .lr_nm
+    cmp x22, 31
+    b.ne .lr_nm
+    cbnz x4, .lr_nm
+    cbnz x26, .lr_nm
+    adr x0, t_s_mov_sp
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    b .ret
+.lr_nm:
+    str x4, [sp, -16]!
+    adr x5, t_lr_names
+    ldr x0, [x5, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    ldr x4, [sp], 16
+    orr x5, x4, x26
+    cbz x5, .ret
+    str x4, [sp, -16]!
+    bl out_comma
+    ldr x4, [sp], 16
+    adr x5, t_sh_names
+    ldr x0, [x5, x4, lsl 3]
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x26
+    bl sys.out_dec
+    b .ret
+
+.not_logr:
+    // Add/Sub shifted or extended register
+    movz x6, 0x0b00, lsl 16
+    cmp x5, x6
+    b.ne .not_asr
+    lsr x25, x19, 29
+    and x25, x25, 3
+    tst x19, 1 << 21
+    b.ne .d_as_ext
+    lsr x26, x19, 10
+    and x26, x26, 0x3f
+    lsr x4, x19, 22
+    and x4, x4, 3
+    str x4, [sp, -16]!
+    adr x5, t_as_names
+    ldr x0, [x5, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    ldr x4, [sp], 16
+    orr x5, x4, x26
+    cbz x5, .ret
+    str x4, [sp, -16]!
+    bl out_comma
+    ldr x4, [sp], 16
+    adr x5, t_sh_names
+    ldr x0, [x5, x4, lsl 3]
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x26
+    bl sys.out_dec
+    b .ret
+.d_as_ext:
+    lsr x26, x19, 13
+    and x26, x26, 7
+    lsr x4, x19, 10
+    and x4, x4, 7
+    str x4, [sp, -16]!
+    adr x5, t_as_names
+    ldr x0, [x5, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    eor x2, x25, 1
+    and x2, x2, 1
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 1
+    bl out_reg
+    bl out_comma
+    mov x1, 0
+    cmp x26, 3
+    b.eq .ae_rm64
+    cmp x26, 7
+    b.ne .ae_rmw
+.ae_rm64: mov x1, x24
+.ae_rmw:
+    mov x0, x23
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    adr x5, t_ext_names
+    ldr x0, [x5, x26, lsl 3]
+    bl sys.out_cstr
+    ldr x4, [sp], 16
+    cbz x4, .ret
+    mov w0, ' '
+    str x4, [sp, -16]!
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ret
+
+.not_asr:
+    // ADC / SBC
+    movz x4, 0xfc00
+    movk x4, 0x1fe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1a00, lsl 16
+    cmp x5, x6
+    b.ne .not_adc
+    lsr x25, x19, 29
+    and x25, x25, 3
+    adr x4, t_adc_names
+    ldr x0, [x4, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    b .ret
+
+.not_adc:
+    // CSEL / CSINC / CSINV / CSNEG / CSET
+    movz x4, 0x0800
+    movk x4, 0x1fe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1a80, lsl 16
+    cmp x5, x6
+    b.ne .not_csel
+    lsr x25, x19, 30
+    and x25, x25, 1
+    lsr x26, x19, 10
+    and x26, x26, 1
+    orr x25, x26, x25, lsl 1
+    adr x4, t_csel_names
+    ldr x0, [x4, x25, lsl 3]
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 12
+    and x0, x0, 15
+    bl out_cond
+    b .ret
+
+.not_csel:
+    // Data proc 2-source (udiv/sdiv/lsl/lsr/asr/ror)
+    movz x4, 0x5fe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1ac0, lsl 16
+    cmp x5, x6
+    b.ne .not_dp2
+    lsr x25, x19, 10
+    and x25, x25, 0x3f
+    adr x0, t_s_udiv_op
+    cmp x25, 2
+    b.eq .dp2_go
+    adr x0, t_s_sdiv_op
+    cmp x25, 3
+    b.eq .dp2_go
+    adr x0, t_s_lsl_op
+    cmp x25, 8
+    b.eq .dp2_go
+    adr x0, t_s_lsr_op
+    cmp x25, 9
+    b.eq .dp2_go
+    adr x0, t_s_asr_op
+    cmp x25, 10
+    b.eq .dp2_go
+    adr x0, t_s_ror_op
+    cmp x25, 11
+    b.ne .unknown
+.dp2_go:
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    b .ret
+
+.not_dp2:
+    // Data proc 1-source
+    and x5, x19, 0x7ffff000
+    movz x6, 0x5ac0, lsl 16
+    cmp x5, x6
+    b.ne .not_dp1
+    lsr x25, x19, 10
+    and x25, x25, 0x3f
+    adr x0, t_s_rbit_op
+    cmp x25, 0
+    b.eq .dp1_go
+    adr x0, t_s_rev16_op
+    cmp x25, 1
+    b.eq .dp1_go
+    adr x0, t_s_clz_op
+    cmp x25, 4
+    b.eq .dp1_go
+    adr x0, t_s_cls_op
+    cmp x25, 5
+    b.eq .dp1_go
+    cmp x25, 3
+    b.eq .dp1_rev
+    cmp x25, 2
+    b.ne .unknown
+    adr x0, t_s_rev_op
+    adr x1, t_s_rev32_op
+    cmp x24, 0
+    csel x0, x1, x0, ne
+    b .dp1_go
+.dp1_rev:
+    cbz x24, .unknown
+    adr x0, t_s_rev_op
+.dp1_go:
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    b .ret
+
+.not_dp1:
+    // Multiply 3-source (mul/mneg/madd/msub)
+    movz x4, 0x7fe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1b00, lsl 16
+    cmp x5, x6
+    b.ne .not_mul
+    lsr x25, x19, 10
+    and x25, x25, 31  // ra
+    tst x19, 1 << 15
+    b.ne .d_msub
+    adr x0, t_s_madd_op
+    adr x1, t_s_mul_op
+    cmp x25, 31
+    csel x0, x1, x0, eq
+    b .mul_go
+.d_msub:
+    adr x0, t_s_msub_op
+    adr x1, t_s_mneg_op
+    cmp x25, 31
+    csel x0, x1, x0, eq
+.mul_go:
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    cmp x25, 31
+    b.eq .ret
+    bl out_comma
+    mov x0, x25
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    b .ret
+
+.not_mul:
+    // UMULH / SMULH
+    movz x4, 0xfc00
+    movk x4, 0xff60, lsl 16
+    and x5, x19, x4
+    movz x6, 0x7c00
+    movk x6, 0x9b40, lsl 16
+    cmp x5, x6
+    b.ne .not_mulh
+    adr x0, t_s_smulh_op
+    adr x1, t_s_umulh_op
+    tst x19, 1 << 23
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x22
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x23
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    b .ret
+
+.not_mulh:
+    // Try FP & NEON (AdvSIMD) before integer loads/stores
+    mov w0, w19
+    mov x1, x20
+    bl a64_simd.disasm_fp_simd
+    cbnz x0, .ret
+
+    // ---- 5. Loads & Stores ----
+    // Literal LDR
+    movz x4, 0x3f00, lsl 16
+    and x5, x19, x4
+    movz x6, 0x1800, lsl 16
+    cmp x5, x6
+    b.ne .not_lit
+    lsr x25, x19, 30
+    cmp x25, 3
+    b.eq .unknown
+    adr x0, t_s_ldr_op
+    adr x1, t_s_ldrsw_op
+    cmp x25, 2
+    csel x0, x1, x0, eq
+    bl sys.out_cstr
+    mov x0, x21
+    cmp x25, 0
+    cset x1, ne
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 5
+    and x0, x0, 0x7ffff
+    mov x1, 19
+    bl sign_ext
+    add x0, x20, x0, lsl 2
+    bl sys.out_hex
+    b .ret
+
+.not_lit:
+    // Load/Store Pair
+    movz x4, 0x3e00, lsl 16
+    and x5, x19, x4
+    movz x6, 0x2800, lsl 16
+    cmp x5, x6
+    b.ne .not_pair
+    lsr x25, x19, 30            // opc
+    lsr x26, x19, 23
+    and x26, x26, 3 // mode
+    tst x19, 1 << 22
+    cset x4, ne                 // is_load
+    cmp x25, 3
+    b.eq .unknown
+    adr x0, t_s_stp_op
+    adr x1, t_s_ldp_op
+    cmp x4, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    cmp x25, 0
+    cset x24, ne                // r64
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 10
+    and x0, x0, 31
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    lsr x0, x19, 15
+    and x0, x0, 0x7f
+    mov x1, 7
+    bl sign_ext
+    mov x4, 4
+    mov x5, 8
+    cmp x25, 2
+    csel x4, x5, x4, eq
+    mul x25, x0, x4             // signed offset
+    cmp x26, 1
+    b.eq .pr_post
+    cbz x25, .pr_nooff
+    bl out_comma
+    mov x0, x25
+    bl sys.out_dec
+.pr_nooff:
+    mov w0, ']'
+    bl sys.out_push_byte
+    cmp x26, 3
+    b.ne .ret
+    mov w0, '!'
+    bl sys.out_push_byte
+    b .ret
+.pr_post:
+    mov w0, ']'
+    bl sys.out_push_byte
+    bl out_comma
+    mov x0, x25
+    bl sys.out_dec
+    b .ret
+
+.not_pair:
+    // Single-register Load/Store
+    movz x6, 0x3800, lsl 16
+    cmp x5, x6
+    b.ne .not_ls
+    lsr x25, x19, 30            // sz
+    lsr x26, x19, 22
+    and x26, x26, 3 // opc
+    // Select mnemonic + rt64
+    mov x24, 0                  // rt64
+    cbz x25, .ls0
+    cmp x25, 1
+    b.eq .ls1
+    cmp x25, 2
+    b.eq .ls2
+    mov x24, 1
+    adr x0, t_s_str_op
+    cbz x26, .ls_mn
+    adr x0, t_s_ldr_op
+    cmp x26, 1
+    b.eq .ls_mn
+    b .unknown
+.ls0:
+    adr x0, t_s_strb_op
+    cbz x26, .ls_mn
+    adr x0, t_s_ldrb_op
+    cmp x26, 1
+    b.eq .ls_mn
+    adr x0, t_s_ldrsb_op
+    cmp x26, 2
+    cset x24, eq
+    b .ls_mn
+.ls1:
+    adr x0, t_s_strh_op
+    cbz x26, .ls_mn
+    adr x0, t_s_ldrh_op
+    cmp x26, 1
+    b.eq .ls_mn
+    adr x0, t_s_ldrsh_op
+    cmp x26, 2
+    cset x24, eq
+    b .ls_mn
+.ls2:
+    adr x0, t_s_str_op
+    cbz x26, .ls_mn
+    adr x0, t_s_ldr_op
+    cmp x26, 1
+    b.eq .ls_mn
+    cmp x26, 2
+    b.ne .unknown
+    mov x24, 1
+    adr x0, t_s_ldrsw_op
+.ls_mn:
+    tst x19, 1 << 24
+    b.ne .ls_uoff
+    // Reg offset?
+    movz x4, 0x0c00
+    movk x4, 0x0020, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0800
+    movk x6, 0x0020, lsl 16
+    cmp x5, x6
+    b.eq .ls_roff
+    // Unscaled / pre / post
+    tst x19, 1 << 21
+    b.ne .unknown
+    lsr x26, x19, 10
+    and x26, x26, 3
+    cmp x26, 2
+    b.eq .unknown
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    lsr x0, x19, 12
+    and x0, x0, 0x1ff
+    mov x1, 9
+    bl sign_ext
+    mov x25, x0
+    cmp x26, 1
+    b.eq .ls_post
+    cbz x25, .ls_cl
+    bl out_comma
+    mov x0, x25
+    bl sys.out_dec
+.ls_cl:
+    mov w0, ']'
+    bl sys.out_push_byte
+    cmp x26, 3
+    b.ne .ret
+    mov w0, '!'
+    bl sys.out_push_byte
+    b .ret
+.ls_post:
+    mov w0, ']'
+    bl sys.out_push_byte
+    bl out_comma
+    mov x0, x25
+    bl sys.out_dec
+    b .ret
+
+.ls_uoff:
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    lsr x4, x19, 10
+    and x4, x4, 0xfff
+    lsl x4, x4, x25
+    cbz x4, .ls_uend
+    str x4, [sp, -16]!
+    bl out_comma
+    ldr x0, [sp], 16
+    bl sys.out_hex
+.ls_uend:
+    mov w0, ']'
+    bl sys.out_push_byte
+    b .ret
+
+.ls_roff:
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    bl out_comma
+    lsr x26, x19, 13
+    and x26, x26, 7
+    mov x1, 0
+    cmp x26, 3
+    b.eq .lr_64
+    cmp x26, 7
+    b.ne .lr_w
+.lr_64: mov x1, 1
+.lr_w:
+    mov x0, x23
+    mov x2, 0
+    bl out_reg
+    tst x19, 1 << 12
+    cset x4, ne                 // S
+    cmp x26, 3
+    b.ne .lr_ext
+    cbz x4, .lr_end
+    adr x0, t_s_lsl_sp
+    bl sys.out_cstr
+    mov x0, x25
+    bl sys.out_dec
+    b .lr_end
+.lr_ext:
+    str x4, [sp, -16]!
+    bl out_comma
+    adr x5, t_ext_names
+    ldr x0, [x5, x26, lsl 3]
+    bl sys.out_cstr
+    ldr x4, [sp], 16
+    cbz x4, .lr_end
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x25
+    bl sys.out_dec
+.lr_end:
+    mov w0, ']'
+    bl sys.out_push_byte
+    b .ret
+
+.not_ls:
+    // Exclusive / Load-Acquire / Store-Release
+    movz x4, 0x3f20, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0800, lsl 16
+    cmp x5, x6
+    b.ne .unknown
+    lsr x25, x19, 30
+    cmp x25, 2
+    b.lt .unknown
+    cmp x25, 3
+    cset x24, eq
+    tst x19, 1 << 23
+    cset x4, ne // o2
+    tst x19, 1 << 22
+    cset x5, ne // L
+    tst x19, 1 << 15
+    cset x6, ne // o0
+    cbz x4, .ex_xr
+    adr x0, t_s_stlr_op
+    adr x1, t_s_ldar_op
+    cmp x5, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    mov w0, ']'
+    bl sys.out_push_byte
+    b .ret
+.ex_xr:
+    cbz x5, .ex_st
+    adr x0, t_s_ldxr_op
+    adr x1, t_s_ldaxr_op
+    cmp x6, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    mov w0, ']'
+    bl sys.out_push_byte
+    b .ret
+.ex_st:
+    adr x0, t_s_stxr_op
+    adr x1, t_s_stlxr_op
+    cmp x6, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x23
+    mov x1, 0
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov x0, x21
+    mov x1, x24
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    mov w0, ']'
+    bl sys.out_push_byte
+    b .ret
+
+.unknown:
+    adr x0, t_s_dword_sp
+    bl sys.out_cstr
+    mov x0, x19
+    bl sys.out_hex
+.ret:
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
+    ret
+
+// out_sysreg(x0=enc15)
+out_sysreg:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    and x19, x0, 0x7fff
+    adr x20, .sys_d_tbl
+.loop:
+    ldr x1, [x20]
+    cbz x1, .raw
+    ldr x2, [x20, 8]
+    cmp x2, x19
+    b.eq .found
+    add x20, x20, 16
+    b .loop
+.found:
+    mov x0, x1
+    bl sys.out_cstr
+    b .ret
+.raw:
+    adr x0, .s_nzcv             // fallback generic
+    bl sys.out_cstr
+.ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+.s_nzcv:   byte "nzcv", 0
+.s_daif:   byte "daif", 0
+.s_tpidr0: byte "tpidr_el0", 0
+.s_sctlr1: byte "sctlr_el1", 0
+align 8
+.sys_d_tbl:
+    qword .s_nzcv,   (1<<14)|(3<<11)|(4<<7)|(2<<3)|0
+    qword .s_daif,   (1<<14)|(3<<11)|(4<<7)|(2<<3)|1
+    qword .s_tpidr0, (1<<14)|(3<<11)|(13<<7)|(0<<3)|2
+    qword .s_sctlr1, (1<<14)|(0<<11)|(1<<7)|(0<<3)|0
+    qword 0, 0
+
+align 4
+// disasm_buffer(x0=code, x1=len)
+disasm_buffer:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+
+    mov x19, x0                 // code
+    mov x20, x1                 // len
+    ldr x21, [x28, kyogre.ST_ORG]
+    ldr x22, [x28, kyogre.ST_DIS_SRC]
+
+    cbz x22, .loop_start
+    adr x0, t_s_hdr64
+    bl sys.out_cstr
+    cbz x21, .hdr_nl
+    adr x0, t_s_org_sp
+    bl sys.out_cstr
+    mov x0, x21
+    bl sys.out_hex
+    mov w0, 10
+    bl sys.out_push_byte
+.hdr_nl:
+    mov w0, 10
+    bl sys.out_push_byte
+
+.loop_start:
+    mov x23, 0                  // off
+.loop:
+    add x4, x23, 4
+    cmp x4, x20
+    b.gt .tail
+    ldr w24, [x19, x23]
+    cbnz x22, .src_line
+    add x0, x21, x23
+    mov x1, 8
+    bl sys.out_hex_pad
+    adr x0, t_s_col2
+    bl sys.out_cstr
+    mov x0, x24
+    mov x1, 8
+    bl sys.out_hex_pad
+    adr x0, t_s_sp3
+    bl sys.out_cstr
+    b .dec_one
+.src_line:
+    mov w0, 9
+    bl sys.out_push_byte
+.dec_one:
+    mov w0, w24
+    add x1, x21, x23
+    bl disasm_one
+    mov w0, 10
+    bl sys.out_push_byte
+    add x23, x23, 4
+    b .loop
+
+.tail:
+    cmp x23, x20
+    b.ge .done
+    ldrb w24, [x19, x23]
+    cbnz x22, .tsrc
+    add x0, x21, x23
+    mov x1, 8
+    bl sys.out_hex_pad
+    adr x0, t_s_col2
+    bl sys.out_cstr
+    mov x0, x24
+    mov x1, 2
+    bl sys.out_hex_pad
+    adr x0, t_s_sp9
+    bl sys.out_cstr
+    b .tbyte
+.tsrc:
+    mov w0, 9
+    bl sys.out_push_byte
+.tbyte:
+    adr x0, t_s_byte_sp
+    bl sys.out_cstr
+    mov x0, x24
+    bl sys.out_hex
+    mov w0, 10
+    bl sys.out_push_byte
+    add x23, x23, 1
+    b .tail
+
+.done:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+t_s_hdr64:   byte "bits 64\n", 0
+t_s_org_sp:  byte "org ", 0
+t_s_col2:    byte ":  ", 0
+t_s_sp3:     byte "   ", 0
+t_s_sp9:     byte "         ", 0
+t_s_byte_sp: byte "byte ", 0
+t_s_dword_sp: byte "dword ", 0
+t_s_nop:     byte "nop", 0
+t_s_yield:   byte "yield", 0
+t_s_wfe:     byte "wfe", 0
+t_s_wfi:     byte "wfi", 0
+t_s_sev:     byte "sev", 0
+t_s_sevl:    byte "sevl", 0
+t_s_ret:     byte "ret", 0
+t_s_eret:    byte "eret", 0
+t_s_isb:     byte "isb", 0
+t_s_clrex:   byte "clrex", 0
+t_s_dmb_sp:  byte "dmb ", 0
+t_s_dsb_sp:  byte "dsb ", 0
+t_s_mrs_sp:  byte "mrs ", 0
+t_s_msr_sp:  byte "msr ", 0
+t_s_svc_sp:  byte "svc ", 0
+t_s_hvc_sp:  byte "hvc ", 0
+t_s_smc_sp:  byte "smc ", 0
+t_s_brk_sp:  byte "brk ", 0
+t_s_hlt_sp:  byte "hlt ", 0
+t_s_br_sp:   byte "br ", 0
+t_s_blr_sp:  byte "blr ", 0
+t_s_ret_sp:  byte "ret ", 0
+t_s_b_sp:    byte "b ", 0
+t_s_bl_sp:   byte "bl ", 0
+t_s_bdot:    byte "b.", 0
+t_s_cbz_sp:  byte "cbz ", 0
+t_s_cbnz_sp: byte "cbnz ", 0
+t_s_tbz_sp:  byte "tbz ", 0
+t_s_tbnz_sp: byte "tbnz ", 0
+t_s_adr_sp:  byte "adr ", 0
+t_s_adrp_sp: byte "adrp ", 0
+t_s_mov_sp:  byte "mov ", 0
+t_s_cmp_sp:  byte "cmp ", 0
+t_s_cmn_sp:  byte "cmn ", 0
+t_s_lsl_sp:  byte ", lsl ", 0
+t_s_lsl_op:  byte "lsl ", 0
+t_s_lsr_op:  byte "lsr ", 0
+t_s_asr_op:  byte "asr ", 0
+t_s_ror_op:  byte "ror ", 0
+t_s_udiv_op: byte "udiv ", 0
+t_s_sdiv_op: byte "sdiv ", 0
+t_s_rbit_op: byte "rbit ", 0
+t_s_rev16_op: byte "rev16 ", 0
+t_s_rev32_op: byte "rev32 ", 0
+t_s_rev_op:  byte "rev ", 0
+t_s_clz_op:  byte "clz ", 0
+t_s_cls_op:  byte "cls ", 0
+t_s_mul_op:  byte "mul ", 0
+t_s_mneg_op: byte "mneg ", 0
+t_s_madd_op: byte "madd ", 0
+t_s_msub_op: byte "msub ", 0
+t_s_smulh_op: byte "smulh ", 0
+t_s_umulh_op: byte "umulh ", 0
+t_s_ldr_op:  byte "ldr ", 0
+t_s_str_op:  byte "str ", 0
+t_s_ldrb_op: byte "ldrb ", 0
+t_s_strb_op: byte "strb ", 0
+t_s_ldrh_op: byte "ldrh ", 0
+t_s_strh_op: byte "strh ", 0
+t_s_ldrsb_op: byte "ldrsb ", 0
+t_s_ldrsh_op: byte "ldrsh ", 0
+t_s_ldrsw_op: byte "ldrsw ", 0
+t_s_ldp_op:  byte "ldp ", 0
+t_s_stp_op:  byte "stp ", 0
+t_s_ldxr_op: byte "ldxr ", 0
+t_s_ldaxr_op: byte "ldaxr ", 0
+t_s_stxr_op: byte "stxr ", 0
+t_s_stlxr_op: byte "stlxr ", 0
+t_s_ldar_op: byte "ldar ", 0
+t_s_stlr_op: byte "stlr ", 0
+
+t_an0: byte "add ", 0
+t_an1: byte "adds ", 0
+t_an2: byte "sub ", 0
+t_an3: byte "subs ", 0
+align 8
+t_as_names: qword t_an0, t_an1, t_an2, t_an3
+
+t_li0: byte "and ", 0
+t_li1: byte "orr ", 0
+t_li2: byte "eor ", 0
+t_li3: byte "ands ", 0
+align 8
+t_li_names: qword t_li0, t_li1, t_li2, t_li3
+
+t_mw0: byte "movn ", 0
+t_mw1: byte "movz ", 0
+t_mw2: byte "movk ", 0
+align 8
+t_mw_names: qword t_mw0, t_mw0, t_mw1, t_mw2
+
+t_lr0: byte "and ", 0
+t_lr1: byte "bic ", 0
+t_lr2: byte "orr ", 0
+t_lr3: byte "orn ", 0
+t_lr4: byte "eor ", 0
+t_lr5: byte "eon ", 0
+t_lr6: byte "ands ", 0
+t_lr7: byte "bics ", 0
+align 8
+t_lr_names: qword t_lr0, t_lr1, t_lr2, t_lr3, t_lr4, t_lr5, t_lr6, t_lr7
+
+t_ad0: byte "adc ", 0
+t_ad1: byte "adcs ", 0
+t_ad2: byte "sbc ", 0
+t_ad3: byte "sbcs ", 0
+align 8
+t_adc_names: qword t_ad0, t_ad1, t_ad2, t_ad3
+
+t_cs0: byte "csel ", 0
+t_cs1: byte "csinc ", 0
+t_cs2: byte "csinv ", 0
+t_cs3: byte "csneg ", 0
+align 8
+t_csel_names: qword t_cs0, t_cs1, t_cs2, t_cs3
