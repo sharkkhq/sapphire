@@ -343,5 +343,32 @@ int main(void) {
 EOF
     gcc -O2 "$TMP/pm4_oracle.c" "$TMP/pm4_sh.o" -o "$TMP/pm4_oracle"
     "$TMP/pm4_oracle"
+
+    echo "==> 7. Phase 1 /dev/dxg freestanding runtime & live Adreno X1-85 probe"
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_c.txt"
+    cmp "$TMP/dxg_adv_sh.txt" "$TMP/dxg_adv_c.txt"
+    if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/dxg_adv_sh.txt"; then
+        echo "FAIL: unproven/violated contract in dxg_probe.asm"
+        cat "$TMP/dxg_adv_sh.txt"
+        exit 1
+    fi
+    dxg_find=$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/dxg_probe.asm)
+    if [ -n "$dxg_find" ]; then
+        echo "FAIL: unexpected advisor findings in dxg_probe.asm:"
+        echo "$dxg_find"
+        exit 1
+    fi
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_sh"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_c"
+    cmp "$TMP/dxg_probe_sh" "$TMP/dxg_probe_c"
+    echo "    OK: dxg_probe ($(wc -c < "$TMP/dxg_probe_sh") B, $(grep -c '^\[PROVEN' "$TMP/dxg_adv_sh.txt") contracts PROVEN, selfhost == C17)"
+    if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/dxg_probe_sh"
+        "$TMP/dxg_probe_sh" | tee "$TMP/dxg_probe.out"
+        grep -q '^DXG_PROBE_OK$' "$TMP/dxg_probe.out"
+    else
+        echo "    SKIP live /dev/dxg run (device not present)"
+    fi
 fi
 echo "PASS: All Phase 0 GPU ABI, specgen, contract, and Adreno PM4 oracle checks passed!"
