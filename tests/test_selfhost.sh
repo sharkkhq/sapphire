@@ -1204,3 +1204,84 @@ grep -q '\[redundant-move\]' "$TMP/adv_rx64.txt"
 grep -q '\[test-immediate-zero\]' "$TMP/adv_rx64.txt"
 grep -q '\[branch-to-next\]' "$TMP/adv_rx64.txt"
 echo "PASS: Self-hosted advise core proven rules, --hide, and advise:ignore verified on AArch64 + x86-64!"
+
+echo "=== 15. Stage 6: Mechanical Expansions, Aliases, cstr, region align & Large Split Frames ==="
+cat > "$TMP/mech_a64.asm" << 'EOF'
+org 0x400000
+K_MASK = 0x5555555555555555
+struct BigDesc
+    pad 704
+end
+region rdata, align=8
+g_sym:   qword 0x12345678
+g_u32:   dword 42
+g_str:   cstr "kyogre"
+end
+contract fn_mech_split
+    outputs x0
+    clobbers x1, x2, x3, x4, x5, x6, x7, x8, x9, x10, x11, x12, flags
+    stack_max 816
+end
+fn_mech_split:
+    frame save x29, x30, x19..x22, d8..d9, outargs 32, locals(desc: BigDesc, out_v: u64) align 16
+        assert frame.OUTARGS == 32
+        assert frame.LOCALS == 712
+        assert frame.desc == 32
+        assert frame.out_v == 736
+        assert frame.SIZE == 816
+        addr x0, g_sym
+        ldsym x1, g_sym
+        ldsym w2, g_u32
+        movi w3, 0x3F800001
+        movi x4, K_MASK
+        movi x5, 0x1122334455667788
+        movi w6, end_m - fn_mech_split
+        cmp x1, -1
+        bic w2, w2, 3
+        mov x19, 11
+        fmov d8, x19
+        str x19, [sp, frame.out_v]
+        ldr x0, [sp, frame.out_v]
+    end
+    ret
+fn_calls:
+    call [g_sym] using x8
+    vcall x0, 24 using x9
+    tail [g_sym] using x10
+byte 0xAA
+emit rdata
+assert (g_sym & 7) == 0
+end_m:
+EOF
+"$SH" asm --arch aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_sh.bin"
+./kyogre asm --arch aarch64 "$TMP/mech_a64.asm" -o "$TMP/mech_a64_c.bin"
+cmp "$TMP/mech_a64_sh.bin" "$TMP/mech_a64_c.bin"
+"$SH" advise --arch aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_sh.txt"
+./kyogre advise --arch aarch64 --contracts "$TMP/mech_a64.asm" > "$TMP/mech_adv_c.txt"
+cmp "$TMP/mech_adv_sh.txt" "$TMP/mech_adv_c.txt"
+grep -q '\[PROVEN  \] mech_a64.fn_mech_split' "$TMP/mech_adv_sh.txt"
+
+cat > "$TMP/mech_x64.asm" << 'EOF'
+bits 64
+org 0x400000
+fn_x:
+    frame save rbx, r12, outargs 32, locals(a: u64, b: u64) align 16
+        assert frame.OUTARGS == 32
+        assert frame.a == 32
+        assert frame.b == 40
+        addr rax, g_x
+        ldsym rcx, g_x
+        movi r8, 0x1122334455667788
+        call [g_x] using r11
+        vcall rdi, 24 using r11
+        tail [g_x] using r10
+    end
+    ret
+align 8
+g_x: qword 0
+g_xs: cstr "ok"
+EOF
+"$SH" asm --arch x86 "$TMP/mech_x64.asm" -o "$TMP/mech_x64_sh.bin"
+./kyogre asm --arch x86 "$TMP/mech_x64.asm" -o "$TMP/mech_x64_c.bin"
+cmp "$TMP/mech_x64_sh.bin" "$TMP/mech_x64_c.bin"
+echo "PASS: addr/ldsym/movi, call/tail/vcall, cmp -k / bic imm, cstr, region align & split >504B frames verified on AArch64 + x86-64!"

@@ -1092,6 +1092,9 @@ diag_err:
         errs = errs + 1
         str x3, [x28, kyogre.ST_ERR_COUNT]
 
+        ldr x4, [x28, kyogre.ST_DIAG_QUIET]
+        cbnz x4, .de_ret
+
         if file ~= 0 then
             mov x0, 2
             a1 = file
@@ -1116,6 +1119,7 @@ diag_err:
         adr x1, .s_nl
         bl write_cstr
     end
+.de_ret:
     ldr x21, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48

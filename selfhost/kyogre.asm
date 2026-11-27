@@ -106,7 +106,7 @@ SYS_MMAP   = lsys.SYS_MMAP
 AT_FDCWD   = lsys.AT_FDCWD
 O_RDONLY   = lsys.O_RDONLY
 O_WRCREAT  = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
-ARENA_SIZE = 128 * 1024 * 1024  // 128 MiB bump arena
+ARENA_SIZE = 256 * 1024 * 1024  // 256 MiB bump arena
 OUT_CAP    = 4 * 1024 * 1024    // 4 MiB output buffer
 
 // ---- Global State Struct (pointed to by x28) ----
@@ -184,8 +184,9 @@ struct State
     adv_ignores:     u64
     adv_ignore_len:  u64
     collect_adv:     u64
+    diag_quiet:      u64
 end
-assert State.SIZE == 584
+assert State.SIZE == 592
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -260,6 +261,7 @@ ST_ADV_HIDE_LEN    = State.adv_hide_len
 ST_ADV_IGNORES     = State.adv_ignores
 ST_ADV_IGNORE_LEN  = State.adv_ignore_len
 ST_COLLECT_ADV     = State.collect_adv
+ST_DIAG_QUIET      = State.diag_quiet
 ST_SIZE            = State.SIZE
 
 struct ContractDecl
@@ -727,7 +729,7 @@ _start:
     ldr x19, [sp]               // x19 = argc
     add x20, sp, 8              // x20 = argv
 
-    // Allocate 32 MiB via mmap(NULL, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
+    // Allocate the bump arena via mmap(NULL, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
     mov x0, 0
     mov x1, ARENA_SIZE
     mov x2, 3

@@ -115,52 +115,40 @@ emit vkw.text
 // draw_torus(s0 = angle_rad, x0 = rb_buf_or_0)
 align 4
 draw_torus:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x21, x0                 // rb_buf_or_0
-    adrp x19, g_app
-    add x19, x19, g_app & 0xFFF
-    adrp x20, g_vk
-    add x20, x20, g_vk & 0xFFF
+    frame save x29, x30, x19..x22 align 16
+        mov x21, x0                 // rb_buf_or_0
+        addr x19, g_app
+        addr x20, g_vk
 
-    // Compute contiguous 128-byte Push Constants { mvp, model } via NEON math3d
-    adrp x9, f_consts
-    add x9, x9, f_consts & 0xFFF
-    ldr s2, [x9, 0]             // 0.65
-    ldr s3, [x9, 4]             // 0.35
-    fmul s1, s0, s2
-    fadd s1, s1, s3
-    adrp x0, g_push_mvp
-    add x0, x0, g_push_mvp & 0xFFF
-    add x1, x0, 64              // g_push_model
-    adrp x2, g_mat_vp
-    add x2, x2, g_mat_vp & 0xFFF
-    bl m3d.mat4_spin_mvp
+        // Compute contiguous 128-byte Push Constants { mvp, model } via NEON math3d
+        addr x9, f_consts
+        ldr s2, [x9, 0]             // 0.65
+        ldr s3, [x9, 4]             // 0.35
+        fmul s1, s0, s2
+        fadd s1, s1, s3
+        addr x0, g_push_mvp
+        add x1, x0, 64              // g_push_model
+        addr x2, g_mat_vp
+        bl m3d.mat4_spin_mvp
 
-    mov x0, x20
-    adrp x1, vk_clear_vals
-    add x1, x1, vk_clear_vals & 0xFFF
-    bl vkw.vk_begin_frame
-    mov w22, w0                 // img_idx
+        mov x0, x20
+        addr x1, vk_clear_vals
+        bl vkw.vk_begin_frame
+        mov w22, w0                 // img_idx
 
-    mov x0, x20
-    add x1, x19, DemoApp.vb_buf
-    ldr x2, [x19, DemoApp.ib_buf]
-    adrp x3, g_push_mvp
-    add x3, x3, g_push_mvp & 0xFFF
-    mov w4, 128
-    ldr w5, [x19, DemoApp.num_indices]
-    bl vkw.vk_cmd_draw_pnc
+        mov x0, x20
+        add x1, x19, DemoApp.vb_buf
+        ldr x2, [x19, DemoApp.ib_buf]
+        addr x3, g_push_mvp
+        mov w4, 128
+        ldr w5, [x19, DemoApp.num_indices]
+        bl vkw.vk_cmd_draw_pnc
 
-    mov x0, x20
-    mov w1, w22
-    mov x2, x21
-    bl vkw.vk_end_frame
-
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
+        mov x0, x20
+        mov w1, w22
+        mov x2, x21
+        bl vkw.vk_end_frame
+    end
     ret
 
 // ============================================================================
@@ -168,276 +156,236 @@ draw_torus:
 // ============================================================================
 align 4
 main_entry:
-    stp x29, x30, [sp, -96]!
-    mov x29, sp
+    frame save x29, x30, locals(ppm_hdr: u8[32]) align 16
+        addr x19, g_app
+        addr x20, g_con
+        addr x21, g_vk
 
-    adrp x19, g_app
-    add x19, x19, g_app & 0xFFF
-    adrp x20, g_con
-    add x20, x20, g_con & 0xFFF
-    adrp x21, g_vk
-    add x21, x21, g_vk & 0xFFF
+        // 1. Console I/O & CLI --snapshot parsing
+        mov x0, x20
+        bl wio.con_init
+        bl wio.get_cmdline
+        addr x1, s_flag_snap
+        addr x2, g_snap_buf
+        mov x3, 256
+        bl cli.find_flag_value
+        str x0, [x19, DemoApp.snap_path]
 
-    // 1. Console I/O & CLI --snapshot parsing
-    mov x0, x20
-    bl wio.con_init
-    bl wio.get_cmdline
-    adrp x1, s_flag_snap
-    add x1, x1, s_flag_snap & 0xFFF
-    adrp x2, g_snap_buf
-    add x2, x2, g_snap_buf & 0xFFF
-    mov x3, 256
-    bl cli.find_flag_value
-    str x0, [x19, DemoApp.snap_path]
-
-    // 2. Win32 Window & Input (hidden in --snapshot mode)
-    bl wio.get_module_handle
-    mov x22, x0                 // hinst
-    ldr x9, [x19, DemoApp.snap_path]
-    cmp x9, 0
-    cset w6, eq
-    adrp x0, g_win
-    add x0, x0, g_win & 0xFFF
-    mov x1, x22
-    adrp x2, s_win_cls
-    add x2, x2, s_win_cls & 0xFFF
-    adrp x3, s_win_title
-    add x3, x3, s_win_title & 0xFFF
-    mov w4, WIN_W
-    mov w5, WIN_H
-    adrp x7, g_input
-    add x7, x7, g_input & 0xFFF
-    bl wnd.win_create
-    cbnz x0, .have_win
-    mov x2, 0
-    adrp x1, s_st_win
-    add x1, x1, s_st_win & 0xFFF
-    b .fail
+        // 2. Win32 Window & Input (hidden in --snapshot mode)
+        bl wio.get_module_handle
+        mov x22, x0                 // hinst
+        ldr x9, [x19, DemoApp.snap_path]
+        cmp x9, 0
+        cset w6, eq
+        addr x0, g_win
+        mov x1, x22
+        addr x2, s_win_cls
+        addr x3, s_win_title
+        mov w4, WIN_W
+        mov w5, WIN_H
+        addr x7, g_input
+        bl wnd.win_create
+        cbnz x0, .have_win
+        mov x2, 0
+        addr x1, s_st_win
+        b .fail
 .have_win:
-    mov x23, x0                 // hwnd
+        mov x23, x0                 // hwnd
 
-    // 3. Hardware Vulkan Core Init
-    mov x0, x21
-    mov x1, x22
-    mov x2, x23
-    mov w3, WIN_W
-    mov w4, WIN_H
-    bl vkw.vk_init_core
-    cbnz w0, .err_vk
+        // 3. Hardware Vulkan Core Init
+        mov x0, x21
+        mov x1, x22
+        mov x2, x23
+        mov w3, WIN_W
+        mov w4, WIN_H
+        bl vkw.vk_init_core
+        cbnz w0, .err_vk
 
-    // 4. Emit Native SPIR-V 1.0 Shaders & Create VertexPNC Graphics Pipeline
-    adrp x0, g_spv_vs
-    add x0, x0, g_spv_vs & 0xFFF
-    bl spve.spv_emit_lit_mesh_vs
-    mov x2, x0
-    ldr x0, [x21, vkw.VkCtx.device]
-    adrp x1, g_spv_vs
-    add x1, x1, g_spv_vs & 0xFFF
-    add x3, x19, DemoApp.vs_mod
-    bl vkw.vk_create_shader_module
-    cbnz w0, .err_pipe
+        // 4. Emit Native SPIR-V 1.0 Shaders & Create VertexPNC Graphics Pipeline
+        addr x0, g_spv_vs
+        bl spve.spv_emit_lit_mesh_vs
+        mov x2, x0
+        ldr x0, [x21, vkw.VkCtx.device]
+        addr x1, g_spv_vs
+        add x3, x19, DemoApp.vs_mod
+        bl vkw.vk_create_shader_module
+        cbnz w0, .err_pipe
 
-    adrp x0, g_spv_fs
-    add x0, x0, g_spv_fs & 0xFFF
-    bl spve.spv_emit_lit_mesh_fs
-    mov x2, x0
-    ldr x0, [x21, vkw.VkCtx.device]
-    adrp x1, g_spv_fs
-    add x1, x1, g_spv_fs & 0xFFF
-    add x3, x19, DemoApp.fs_mod
-    bl vkw.vk_create_shader_module
-    cbnz w0, .err_pipe
+        addr x0, g_spv_fs
+        bl spve.spv_emit_lit_mesh_fs
+        mov x2, x0
+        ldr x0, [x21, vkw.VkCtx.device]
+        addr x1, g_spv_fs
+        add x3, x19, DemoApp.fs_mod
+        bl vkw.vk_create_shader_module
+        cbnz w0, .err_pipe
 
-    mov x0, x21
-    ldr x1, [x19, DemoApp.vs_mod]
-    ldr x2, [x19, DemoApp.fs_mod]
-    mov w3, 128                 // 128-byte vertex push constants { mvp, model }
-    bl vkw.vk_create_pnc_pipeline
-    cbnz w0, .err_pipe
+        mov x0, x21
+        ldr x1, [x19, DemoApp.vs_mod]
+        ldr x2, [x19, DemoApp.fs_mod]
+        mov w3, 128                 // 128-byte vertex push constants { mvp, model }
+        bl vkw.vk_create_pnc_pipeline
+        cbnz w0, .err_pipe
 
-    // 5. Host-Visible VB & IB + Procedural Lit Torus Mesh
-    mov x0, x21
-    mov x1, VB_BYTES
-    mov w2, vk.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
-    add x3, x19, DemoApp.vb_buf
-    add x4, x19, DemoApp.vb_mem
-    add x5, x19, DemoApp.vb_ptr
-    bl vkw.vk_create_host_buf
-    cbnz w0, .err_buf
+        // 5. Host-Visible VB & IB + Procedural Lit Torus Mesh
+        mov x0, x21
+        mov x1, VB_BYTES
+        mov w2, vk.VK_BUFFER_USAGE_VERTEX_BUFFER_BIT
+        add x3, x19, DemoApp.vb_buf
+        add x4, x19, DemoApp.vb_mem
+        add x5, x19, DemoApp.vb_ptr
+        bl vkw.vk_create_host_buf
+        cbnz w0, .err_buf
 
-    mov x0, x21
-    mov x1, IB_BYTES
-    mov w2, vk.VK_BUFFER_USAGE_INDEX_BUFFER_BIT
-    add x3, x19, DemoApp.ib_buf
-    add x4, x19, DemoApp.ib_mem
-    add x5, x19, DemoApp.ib_ptr
-    bl vkw.vk_create_host_buf
-    cbnz w0, .err_buf
+        mov x0, x21
+        mov x1, IB_BYTES
+        mov w2, vk.VK_BUFFER_USAGE_INDEX_BUFFER_BIT
+        add x3, x19, DemoApp.ib_buf
+        add x4, x19, DemoApp.ib_mem
+        add x5, x19, DemoApp.ib_ptr
+        bl vkw.vk_create_host_buf
+        cbnz w0, .err_buf
 
-    adrp x9, f_consts
-    add x9, x9, f_consts & 0xFFF
-    ldr s0, [x9, 8]             // R = 1.25
-    ldr s1, [x9, 12]            // r = 0.48
-    ldr x0, [x19, DemoApp.vb_ptr]
-    ldr x1, [x19, DemoApp.ib_ptr]
-    mov x2, TORUS_M
-    mov x3, TORUS_N
-    bl mesh.mesh_gen_torus
-    str x0, [x19, DemoApp.num_verts]
-    str x1, [x19, DemoApp.num_indices]
+        addr x9, f_consts
+        ldr s0, [x9, 8]             // R = 1.25
+        ldr s1, [x9, 12]            // r = 0.48
+        ldr x0, [x19, DemoApp.vb_ptr]
+        ldr x1, [x19, DemoApp.ib_ptr]
+        mov x2, TORUS_M
+        mov x3, TORUS_N
+        bl mesh.mesh_gen_torus
+        str x0, [x19, DemoApp.num_verts]
+        str x1, [x19, DemoApp.num_indices]
 
-    // 6. Camera View-Projection Matrix (Vulkan Y-down clip space via math3d)
-    adrp x9, f_consts
-    add x9, x9, f_consts & 0xFFF
-    ldr s0, [x9, 16]
-    ldr s1, [x9, 20]
-    ldr s2, [x9, 24]
-    ldr s3, [x9, 28]
-    adrp x0, g_mat_proj
-    add x0, x0, g_mat_proj & 0xFFF
-    bl m3d.mat4_perspective_vk_rh_zo
+        // 6. Camera View-Projection Matrix (Vulkan Y-down clip space via math3d)
+        addr x9, f_consts
+        ldr s0, [x9, 16]
+        ldr s1, [x9, 20]
+        ldr s2, [x9, 24]
+        ldr s3, [x9, 28]
+        addr x0, g_mat_proj
+        bl m3d.mat4_perspective_vk_rh_zo
 
-    adrp x0, g_mat_view
-    add x0, x0, g_mat_view & 0xFFF
-    adrp x1, cam_eye
-    add x1, x1, cam_eye & 0xFFF
-    adrp x2, cam_tgt
-    add x2, x2, cam_tgt & 0xFFF
-    adrp x3, cam_up
-    add x3, x3, cam_up & 0xFFF
-    bl m3d.mat4_look_at_rh
+        addr x0, g_mat_view
+        addr x1, cam_eye
+        addr x2, cam_tgt
+        addr x3, cam_up
+        bl m3d.mat4_look_at_rh
 
-    adrp x0, g_mat_vp
-    add x0, x0, g_mat_vp & 0xFFF
-    adrp x1, g_mat_proj
-    add x1, x1, g_mat_proj & 0xFFF
-    adrp x2, g_mat_view
-    add x2, x2, g_mat_view & 0xFFF
-    bl m3d.mat4_mul
+        addr x0, g_mat_vp
+        addr x1, g_mat_proj
+        addr x2, g_mat_view
+        bl m3d.mat4_mul
 
-    // 7. --snapshot Mode vs Live Desktop Loop
-    ldr x9, [x19, DemoApp.snap_path]
-    cbz x9, .live_mode
+        // 7. --snapshot Mode vs Live Desktop Loop
+        ldr x9, [x19, DemoApp.snap_path]
+        cbz x9, .live_mode
 
-    mov x0, x21
-    movz x1, (RB_BYTES & 0xFFFF)
-    movk x1, ((RB_BYTES >> 16) & 0xFFFF), lsl 16
-    mov w2, vk.VK_BUFFER_USAGE_TRANSFER_DST_BIT
-    add x3, x19, DemoApp.rb_buf
-    add x4, x19, DemoApp.rb_mem
-    add x5, x19, DemoApp.rb_ptr
-    bl vkw.vk_create_host_buf
-    cbnz w0, .err_buf
+        mov x0, x21
+        movi x1, RB_BYTES
+        mov w2, vk.VK_BUFFER_USAGE_TRANSFER_DST_BIT
+        add x3, x19, DemoApp.rb_buf
+        add x4, x19, DemoApp.rb_mem
+        add x5, x19, DemoApp.rb_ptr
+        bl vkw.vk_create_host_buf
+        cbnz w0, .err_buf
 
-    adrp x9, f_consts
-    add x9, x9, f_consts & 0xFFF
-    ldr s0, [x9, 32]            // 0.72 rad hero pose (matches D3D12 1:1!)
-    ldr x0, [x19, DemoApp.rb_buf]
-    bl draw_torus
+        addr x9, f_consts
+        ldr s0, [x9, 32]            // 0.72 rad hero pose (matches D3D12 1:1!)
+        ldr x0, [x19, DemoApp.rb_buf]
+        bl draw_torus
 
-    // Readback -> PPM P6 via composable std/gfx/ppm.asm + std/os/win32_io.asm
-    movz x0, (RGB_BYTES & 0xFFFF)
-    movk x0, ((RGB_BYTES >> 16) & 0xFFFF), lsl 16
-    bl wio.vmem_alloc
-    mov x22, x0                 // rgb_buf
+        // Readback -> PPM P6 via composable std/gfx/ppm.asm + std/os/win32_io.asm
+        movi x0, RGB_BYTES
+        bl wio.vmem_alloc
+        mov x22, x0                 // rgb_buf
 
-    ldr x9, [x21, vkw.VkCtx.sc_format]
-    cmp w9, vk.VK_FORMAT_B8G8R8A8_UNORM
-    cset w5, eq                 // is_bgra
-    mov x0, x22
-    ldr x1, [x19, DemoApp.rb_ptr]
-    mov w2, WIN_W
-    mov w3, WIN_H
-    mov w4, ROW_PITCH
-    mov w6, 90
-    bl ppm.pack_rgba8
-    mov x23, x0                 // lit_pixels
+        ldr x9, [x21, vkw.VkCtx.sc_format]
+        cmp w9, vk.VK_FORMAT_B8G8R8A8_UNORM
+        cset w5, eq                 // is_bgra
+        mov x0, x22
+        ldr x1, [x19, DemoApp.rb_ptr]
+        mov w2, WIN_W
+        mov w3, WIN_H
+        mov w4, ROW_PITCH
+        mov w6, 90
+        bl ppm.pack_rgba8
+        mov x23, x0                 // lit_pixels
 
-    add x0, sp, 48
-    mov w1, WIN_W
-    mov w2, WIN_H
-    bl ppm.write_header
-    mov x2, x0
-    ldr x0, [x19, DemoApp.snap_path]
-    add x1, sp, 48
-    mov x3, x22
-    movz x4, (RGB_BYTES & 0xFFFF)
-    movk x4, ((RGB_BYTES >> 16) & 0xFFFF), lsl 16
-    bl wio.file_write_two
+        add x0, sp, frame.ppm_hdr
+        mov w1, WIN_W
+        mov w2, WIN_H
+        bl ppm.write_header
+        mov x2, x0
+        ldr x0, [x19, DemoApp.snap_path]
+        add x1, sp, frame.ppm_hdr
+        mov x3, x22
+        movi x4, RGB_BYTES
+        bl wio.file_write_two
 
-    mov x0, x22
-    bl wio.vmem_free
+        mov x0, x22
+        bl wio.vmem_free
 
-    mov x0, x20
-    adrp x1, s_snap_ok
-    add x1, x1, s_snap_ok & 0xFFF
-    bl wio.con_puts
-    mov x0, x20
-    mov x1, x23
-    bl wio.con_put_u64
-    mov x0, x20
-    adrp x1, s_nl
-    add x1, x1, s_nl & 0xFFF
-    bl wio.con_puts
-    b .exit_ok
+        mov x0, x20
+        addr x1, s_snap_ok
+        bl wio.con_puts
+        mov x0, x20
+        mov x1, x23
+        bl wio.con_put_u64
+        mov x0, x20
+        addr x1, s_nl
+        bl wio.con_puts
+        b .exit_ok
 
 .live_mode:
-    mov x0, x20
-    adrp x1, s_live_msg
-    add x1, x1, s_live_msg & 0xFFF
-    bl wio.con_puts
-    adrp x0, g_clk
-    add x0, x0, g_clk & 0xFFF
-    bl wio.clock_init
+        mov x0, x20
+        addr x1, s_live_msg
+        bl wio.con_puts
+        addr x0, g_clk
+        bl wio.clock_init
 
 .live_loop:
-    adrp x0, g_win
-    add x0, x0, g_win & 0xFFF
-    bl wnd.win_poll_events
-    cbz w0, .exit_ok
+        addr x0, g_win
+        bl wnd.win_poll_events
+        cbz w0, .exit_ok
 
-    adrp x0, g_input
-    add x0, x0, g_input & 0xFFF
-    mov w1, w32.VK_SPACE
-    bl wnd.win_key_down
-    cbnz w0, .live_draw
-    adrp x0, g_clk
-    add x0, x0, g_clk & 0xFFF
-    bl wio.clock_elapsed_f32
-    str s0, [x19, DemoApp.angle_f32]
+        addr x0, g_input
+        mov w1, w32.VK_SPACE
+        bl wnd.win_key_down
+        cbnz w0, .live_draw
+        addr x0, g_clk
+        bl wio.clock_elapsed_f32
+        str s0, [x19, DemoApp.angle_f32]
 .live_draw:
-    ldr s0, [x19, DemoApp.angle_f32]
-    mov x0, 0
-    bl draw_torus
-    b .live_loop
+        ldr s0, [x19, DemoApp.angle_f32]
+        mov x0, 0
+        bl draw_torus
+        b .live_loop
 
 .exit_ok:
-    mov x0, x21
-    bl vkw.vk_shutdown
-    mov w0, 0
-    bl wio.exit_process
+        mov x0, x21
+        bl vkw.vk_shutdown
+        mov w0, 0
+        bl wio.exit_process
 
 .err_vk:
-    sxtw x2, w0
-    adrp x1, s_st_vk
-    add x1, x1, s_st_vk & 0xFFF
-    b .fail
+        sxtw x2, w0
+        addr x1, s_st_vk
+        b .fail
 .err_pipe:
-    sxtw x2, w0
-    adrp x1, s_st_pipe
-    add x1, x1, s_st_pipe & 0xFFF
-    b .fail
+        sxtw x2, w0
+        addr x1, s_st_pipe
+        b .fail
 .err_buf:
-    sxtw x2, w0
-    adrp x1, s_st_buf
-    add x1, x1, s_st_buf & 0xFFF
+        sxtw x2, w0
+        addr x1, s_st_buf
 .fail:
-    mov x0, x20
-    mov x3, x2
-    mov x2, x1
-    adrp x1, s_err_pfx
-    add x1, x1, s_err_pfx & 0xFFF
-    bl wio.con_fail
+        mov x0, x20
+        mov x3, x2
+        mov x2, x1
+        addr x1, s_err_pfx
+        bl wio.con_fail
+    end
 
 align 0x1000
 text_end:
@@ -477,17 +425,17 @@ cam_eye: f32 0.0, 1.4, 4.2
 cam_tgt: f32 0.0, 0.0, 0.0
 cam_up:  f32 0.0, 1.0, 0.0
 
-s_win_cls:   byte "KyogreVulkanWnd", 0
-s_win_title: byte "Kyogre Vulkan + SPIR-V — Hardware Adreno ARM64 (100% Pure Assembly)", 0
-s_flag_snap: byte "--snapshot", 0
-s_live_msg:  byte "Kyogre Vulkan running (SPACE=pause, ESC=exit)...\n", 0
-s_snap_ok:   byte "VK_GPU_OK: rendered 1280x720 torus on hardware GPU, lit_pixels=", 0
-s_err_pfx:   byte "VK_FAIL: ", 0
-s_st_win:    byte "CreateWindow", 0
-s_st_vk:     byte "VkInitCore", 0
-s_st_pipe:   byte "VkShaderPipeline", 0
-s_st_buf:    byte "VkBuffers", 0
-s_nl:        byte "\n", 0
+s_win_cls:   cstr "KyogreVulkanWnd"
+s_win_title: cstr "Kyogre Vulkan + SPIR-V — Hardware Adreno ARM64 (100% Pure Assembly)"
+s_flag_snap: cstr "--snapshot"
+s_live_msg:  cstr "Kyogre Vulkan running (SPACE=pause, ESC=exit)...\n"
+s_snap_ok:   cstr "VK_GPU_OK: rendered 1280x720 torus on hardware GPU, lit_pixels="
+s_err_pfx:   cstr "VK_FAIL: "
+s_st_win:    cstr "CreateWindow"
+s_st_vk:     cstr "VkInitCore"
+s_st_pipe:   cstr "VkShaderPipeline"
+s_st_buf:    cstr "VkBuffers"
+s_nl:        cstr "\n"
 
 align 0x1000
 rdata_end:

@@ -1906,11 +1906,13 @@ try_eval_const_quiet:
     mov x3, 1
     str x3, [x28, kyogre.ST_LAYOUT_ONLY]
     str x3, [x28, kyogre.ST_ALLOW_UNRES]
+    str x3, [x28, kyogre.ST_DIAG_QUIET]
     ldr x3, [x28, kyogre.ST_PARSE_ORD]
     str x3, [x28, kyogre.ST_MAX_ORD]
     bl core.reset_const_caches
     mov x0, x19
     bl expr.eval
+    str xzr, [x28, kyogre.ST_DIAG_QUIET]
     str xzr, [x28, kyogre.ST_LAYOUT_ONLY]
     str xzr, [x28, kyogre.ST_ALLOW_UNRES]
     ldr x21, [x28, kyogre.ST_ERR_COUNT]
