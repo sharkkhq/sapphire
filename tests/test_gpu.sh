@@ -19,6 +19,7 @@ import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
+import "std/gpu/adreno/compute.asm" as adcs
 import "std/gpu/dxg/rt.asm" as dxgrt
 EOF
 for arch in aarch64 x86; do
@@ -30,7 +31,7 @@ done
 if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -564,5 +565,35 @@ EOF
     else
         echo "    SKIP live Adreno /dev/dxg execution (device not present)"
     fi
+
+    echo "==> 9. Phase 2 portable ShaderIr -> Adreno A7xx ir3 65,536-thread compute + PPM proof"
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
+    cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
+    p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
+    if [ "$p2_proven" -ne 99 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 99/99 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+        cat "$TMP/p2_adv_sh.txt"
+        exit 1
+    fi
+    p2_find=$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm)
+    if [ -n "$p2_find" ]; then
+        echo "FAIL: unexpected advisor findings in adreno_compute_ppm.asm:"
+        echo "$p2_find"
+        exit 1
+    fi
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
+    cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
+    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/99 contracts PROVEN, selfhost == C17)"
+    if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_compute_sh"
+        "$TMP/adreno_compute_sh" --out "$TMP/gpu_xor.ppm" | tee "$TMP/adreno_compute.out"
+        grep -q 'mismatches=0 exec_state=1' "$TMP/adreno_compute.out"
+        grep -q '^ADRENO_PHASE2_COMPUTE_PROVEN$' "$TMP/adreno_compute.out"
+        test "$(wc -c < "$TMP/gpu_xor.ppm")" -eq 196623
+    else
+        echo "    SKIP live Adreno Phase 2 compute execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0 & Phase 1 GPU ABI, specgen, contract, PM4 oracle, and hardware checks passed!"
+echo "PASS: All Phase 0, Phase 1 & Phase 2 GPU ABI, specgen, ShaderIr/ir3 oracle, and live silicon checks passed!"
