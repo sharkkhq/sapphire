@@ -17,6 +17,8 @@ import "std/abi/dxg.asm" as dxg
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/dxg/rt.asm" as dxgrt
 EOF
 for arch in aarch64 x86; do
@@ -28,7 +30,7 @@ done
 if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/adreno/pm4.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -368,6 +370,143 @@ int main(void) {
 EOF
     gcc -O2 "$TMP/pm4_oracle.c" "$TMP/pm4_sh.o" -o "$TMP/pm4_oracle"
     "$TMP/pm4_oracle"
+
+    echo "==> 6b. Portable ShaderIr + Adreno A7xx ir3 lowering oracle (contracts + ISA decoder)"
+    cat > "$TMP/ir3_adv.asm" << 'EOF'
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/adreno/ir3.asm" as ir3
+org 0x400000
+emit shir.text
+emit ir3.text
+EOF
+    "$SELFHOST" advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
+    cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
+    ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
+    if [ "$ir3_proven" -ne 21 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
+        echo "FAIL: expected 21/21 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
+        cat "$TMP/ir3_adv_sh.txt"
+        exit 1
+    fi
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/ir3_adv.asm")"
+
+    cat > "$TMP/ir3_mod.asm" << 'EOF'
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/adreno/ir3.asm" as ir3
+export k_shir_init
+export k_shir_mov_imm
+export k_shir_mov_uniform
+export k_shir_mov_sys
+export k_shir_binop
+export k_shir_immop
+export k_shir_store_u32
+export k_shir_load_u32
+export k_shir_end
+export k_ir3_lower
+region text, align=16
+k_shir_init:        b shir.shir_init
+k_shir_mov_imm:     b shir.shir_mov_imm
+k_shir_mov_uniform: b shir.shir_mov_uniform
+k_shir_mov_sys:     b shir.shir_mov_sys
+k_shir_binop:       b shir.shir_binop
+k_shir_immop:       b shir.shir_immop
+k_shir_store_u32:   b shir.shir_store_u32
+k_shir_load_u32:    b shir.shir_load_u32
+k_shir_end:         b shir.shir_end
+k_ir3_lower:        b ir3.ir3_lower_shader_ir
+emit shir.text
+emit ir3.text
+end
+EOF
+    "$SELFHOST" as --arch aarch64 -I . --format elf64-obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_sh.o"
+    "$KYOGRE"   as --arch aarch64 -I . --format elf64-obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_c.o"
+    cmp "$TMP/ir3_sh.o" "$TMP/ir3_c.o"
+
+    cat > "$TMP/ir3_oracle.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { uint8_t op, dst, src0, src1; uint32_t imm32; } ShaderIrOp;
+typedef struct {
+    ShaderIrOp *ops; uint64_t count; uint64_t cap;
+    uint32_t local_x, local_y, local_z, num_bufs;
+} ShaderIr;
+typedef struct {
+    uint64_t code_bytes;
+    uint32_t instr_units, full_regs, const_vec4s, buf_cbase, user_cbase, flags;
+} ShaderArtifact;
+
+extern uint64_t k_shir_init(ShaderIr*, ShaderIrOp*, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_shir_mov_imm(ShaderIr*, uint32_t, uint32_t);
+extern uint64_t k_shir_mov_uniform(ShaderIr*, uint32_t, uint32_t);
+extern uint64_t k_shir_mov_sys(ShaderIr*, uint32_t, uint32_t);
+extern uint64_t k_shir_binop(ShaderIr*, uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_shir_immop(ShaderIr*, uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_shir_store_u32(ShaderIr*, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_shir_load_u32(ShaderIr*, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_shir_end(ShaderIr*);
+extern uint64_t k_ir3_lower(ShaderIr*, uint64_t*, uint64_t, ShaderArtifact*);
+
+int main(void) {
+    ShaderIrOp ops[32];
+    ShaderIr ir;
+    assert(k_shir_init(&ir, ops, 32, 8, 8, 1, 1) == 1);
+    /* Bounds rejection checks */
+    assert(k_shir_mov_imm(&ir, 16, 0) == 0);
+    assert(k_shir_store_u32(&ir, 1, 0, 0) == 0); /* num_bufs=1 -> buf 1 rejected */
+    assert(ir.count == 0);
+
+    /* Emit portable compute ops: GLOBAL_ID_X, MUL_U32, OR_U32_IMM(0xff000000), ADD_U32_IMM(-5), STORE_U32, END */
+    assert(k_shir_mov_sys(&ir, 0, 6) == 1);                 /* v0 = GLOBAL_ID_X */
+    assert(k_shir_mov_uniform(&ir, 1, 0) == 1);             /* v1 = uniform[0] (c2) */
+    assert(k_shir_binop(&ir, 6, 2, 0, 1) == 1);             /* v2 = MUL_U32(v0, v1) */
+    assert(k_shir_immop(&ir, 14, 3, 2, 0xff000000u) == 1);  /* v3 = v2 | 0xff000000 (must materialize!) */
+    assert(k_shir_immop(&ir, 12, 4, 3, (uint32_t)-5) == 1); /* v4 = v3 + (-5) (signed imm11!) */
+    assert(k_shir_immop(&ir, 10, 5, 0, 2) == 1);            /* v5 = v0 << 2 */
+    assert(k_shir_store_u32(&ir, 0, 5, 4) == 1);            /* buf0[v5] = v4 */
+    assert(k_shir_end(&ir) == 1);
+
+    uint64_t code[128];
+    ShaderArtifact art;
+    memset(&art, 0, sizeof(art));
+    assert(k_ir3_lower(&ir, code, 128, &art) == 1);
+    assert(art.code_bytes > 0 && (art.code_bytes % 128) == 0);
+    assert(art.instr_units == art.code_bytes / 128);
+    assert(art.full_regs == 6);
+    assert(art.const_vec4s == 4);
+    assert(art.buf_cbase == 0 && art.user_cbase == 2);
+
+    /* Decode emitted ir3 words and verify key instruction invariants */
+    int saw_mov_alpha = 0, saw_mull = 0, saw_cmps_lt = 0, saw_stg = 0, saw_end = 0, saw_neg5 = 0;
+    uint64_t n = art.code_bytes / 8;
+    for (uint64_t i = 0; i < n; i++) {
+        uint64_t ins = code[i];
+        uint32_t cat = (uint32_t)(ins >> 61);
+        if (cat == 0 && ((ins >> 55) & 0xf) == 6) saw_end++;
+        if (cat == 1 && ((ins >> 53) & 3) == 2 && (uint32_t)ins == 0xff000000u) saw_mov_alpha++;
+        if (cat == 2 && ((ins >> 53) & 0x3f) == 50) saw_mull++;
+        if (cat == 2 && ((ins >> 53) & 0x3f) == 20 && ((ins >> 48) & 7) == 0) saw_cmps_lt++;
+        if (cat == 2 && ((ins >> 53) & 0x3f) == 16 && (((ins >> 16) & 0x3fff) == (0x2000u | ((uint32_t)-5 & 0x7ffu)))) saw_neg5++;
+        if (cat == 6 && ((ins >> 54) & 0x1f) == 3) saw_stg++;
+    }
+    assert(saw_mov_alpha == 1); /* large imm32 materialized via cat1 mov */
+    assert(saw_mull == 2);      /* full 32x32 multiply uses 2x mull.u */
+    assert(saw_cmps_lt == 1);   /* 64-bit carry propagation via cmps.u.lt */
+    assert(saw_neg5 == 1);      /* signed imm11 (-5) encoded inline */
+    assert(saw_stg == 1);       /* stg.u32 emitted */
+    assert(saw_end == 1);       /* single END followed by >= 4 trailing NOPs */
+
+    /* Overflow check: tiny output buffer returns 0 */
+    assert(k_ir3_lower(&ir, code, 4, &art) == 0);
+    printf("IR3_ORACLE_OK (%llu bytes / %u units, 21/21 contracts PROVEN)\n",
+           (unsigned long long)art.code_bytes, art.instr_units);
+    return 0;
+}
+EOF
+    gcc -O2 "$TMP/ir3_oracle.c" "$TMP/ir3_sh.o" -o "$TMP/ir3_oracle"
+    "$TMP/ir3_oracle"
 
     echo "==> 7. Phase 1 /dev/dxg freestanding runtime & live Adreno X1-85 probe"
     "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_sh.txt"

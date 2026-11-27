@@ -1,0 +1,333 @@
+// std/gpu/shader_ir.asm — Layer 1: Backend-Agnostic Portable GPU Compute Shader IR (AArch64)
+// Dependencies: none (strictly freestanding, 0 bytes emitted on import, zero vendor/OS assumptions).
+//
+// Write compute shaders ONCE against virtual 32-bit scalar registers v0..v15, abstract storage
+// buffers buf0..buf3, scalar uniforms u0..u7, and portable system IDs (LOCAL_ID, WG_ID, GLOBAL_ID).
+// Lower the resulting ShaderIr stream through any GPU ISA backend (e.g. std/gpu/adreno/ir3.asm,
+// or future AMD RDNA3 / Intel Xe / SPIR-V backends).
+
+if_arch aarch64
+
+// ---- Portable Virtual Registers (v0..v15) ----
+VREG_MAX = 16
+BUF_MAX  = 4
+UNIF_MAX = 8
+
+// ---- Portable System Input IDs (for SH_OP_MOV_SYS) ----
+SH_SYS_LOCAL_ID_X  = 0
+SH_SYS_LOCAL_ID_Y  = 1
+SH_SYS_LOCAL_ID_Z  = 2
+SH_SYS_WG_ID_X     = 3
+SH_SYS_WG_ID_Y     = 4
+SH_SYS_WG_ID_Z     = 5
+SH_SYS_GLOBAL_ID_X = 6
+SH_SYS_GLOBAL_ID_Y = 7
+SH_SYS_GLOBAL_ID_Z = 8
+SH_SYS_COUNT       = 9
+
+// ---- Portable Compute IR Opcodes ----
+SH_OP_END         = 0     // terminate shader invocation
+SH_OP_MOV_IMM     = 1     // dst = imm32
+SH_OP_MOV_UNIFORM = 2     // dst = uniform[src0]
+SH_OP_MOV_SYS     = 3     // dst = sys[src0]
+SH_OP_ADD_U32     = 4     // dst = src0 + src1
+SH_OP_SUB_U32     = 5     // dst = src0 - src1
+SH_OP_MUL_U32     = 6     // dst = (src0 * src1) mod 2^32
+SH_OP_AND_U32     = 7     // dst = src0 & src1
+SH_OP_OR_U32      = 8     // dst = src0 | src1
+SH_OP_XOR_U32     = 9     // dst = src0 ^ src1
+SH_OP_SHL_U32_IMM = 10    // dst = src0 << (imm32 & 31)
+SH_OP_SHR_U32_IMM = 11    // dst = (u32)src0 >> (imm32 & 31)
+SH_OP_ADD_U32_IMM = 12    // dst = src0 + imm32
+SH_OP_AND_U32_IMM = 13    // dst = src0 & imm32
+SH_OP_OR_U32_IMM  = 14    // dst = src0 | imm32
+SH_OP_STORE_U32   = 15    // buf[dst][byte_off=src0] = val=src1
+SH_OP_LOAD_U32    = 16    // dst = buf[src0][byte_off=src1]
+
+// ---- Fixed 8-Byte Portable IR Instruction ----
+struct ShaderIrOp
+    op:    u8
+    dst:   u8
+    src0:  u8
+    src1:  u8
+    imm32: u32
+end
+assert ShaderIrOp.SIZE == 8
+
+// ---- Caller-Owned Portable Compute Shader IR Builder (40 bytes) ----
+struct ShaderIr
+    ops:      u64           // pointer to ShaderIrOp[]
+    count:    u64           // number of emitted ops
+    cap:      u64           // buffer capacity in ops
+    local_x:  u32           // workgroup local size X
+    local_y:  u32           // workgroup local size Y
+    local_z:  u32           // workgroup local size Z
+    num_bufs: u32           // number of abstract storage buffers (0..BUF_MAX)
+end
+assert ShaderIr.SIZE == 40
+
+// ---- Portable Lowered Shader Artifact Metadata (32 bytes) ----
+struct ShaderArtifact
+    code_bytes:  u64        // emitted machine-code byte length (target-aligned)
+    instr_units: u32        // target instruction size units (e.g. Adreno instrlen)
+    full_regs:   u32        // target per-fiber 32-bit register footprint
+    const_vec4s: u32        // required constant vec4 count
+    buf_cbase:   u32        // scalar const slot for buf0 VA lo/hi
+    user_cbase:  u32        // scalar const slot for user uniform 0
+    flags:       u32
+end
+assert ShaderArtifact.SIZE == 32
+
+// ============================================================================
+// Machine-Checkable Contracts
+// ============================================================================
+
+contract shir_init
+    inputs    x0, x1, x2, x3, x4, x5, x6
+    outputs   x0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_emit
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x6, x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_mov_imm
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_mov_uniform
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_mov_sys
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_binop
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_immop
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_store_u32
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_load_u32
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_end
+    inputs    x0
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+// ============================================================================
+// Implementation
+// ============================================================================
+
+region text, align=4
+
+// shir_init(x0=ir, x1=ops_buf, x2=cap, w3=local_x, w4=local_y, w5=local_z, w6=num_bufs) -> x0=1 ok / 0 invalid
+shir_init:
+    cbz w3, .bad
+    cbz w4, .bad
+    cbz w5, .bad
+    cmp w6, BUF_MAX
+    b.hi .bad
+    str x1,  [x0, ShaderIr.ops]
+    str xzr, [x0, ShaderIr.count]
+    str x2,  [x0, ShaderIr.cap]
+    str w3,  [x0, ShaderIr.local_x]
+    str w4,  [x0, ShaderIr.local_y]
+    str w5,  [x0, ShaderIr.local_z]
+    str w6,  [x0, ShaderIr.num_bufs]
+    mov x0, 1
+    ret
+.bad:
+    mov x0, 0
+    ret
+
+// shir_emit(x0=ir, w1=op, w2=dst, w3=src0, w4=src1, w5=imm32) -> x0=1 ok / 0 overflow
+shir_emit:
+    ldr x6, [x0, ShaderIr.count]
+    ldr x7, [x0, ShaderIr.cap]
+    cmp x6, x7
+    b.hs .full
+    ldr x9, [x0, ShaderIr.ops]
+    add x9, x9, x6, lsl 3
+    strb w1, [x9, ShaderIrOp.op]
+    strb w2, [x9, ShaderIrOp.dst]
+    strb w3, [x9, ShaderIrOp.src0]
+    strb w4, [x9, ShaderIrOp.src1]
+    str  w5, [x9, ShaderIrOp.imm32]
+    add x6, x6, 1
+    str x6, [x0, ShaderIr.count]
+    mov x0, 1
+    ret
+.full:
+    mov x0, 0
+    ret
+
+// shir_mov_imm(x0=ir, w1=dst_vreg, w2=imm32) -> x0=1 ok / 0 fail
+shir_mov_imm:
+    cmp w1, VREG_MAX
+    b.hs .fail
+    mov w5, w2
+    mov w2, w1
+    mov w1, SH_OP_MOV_IMM
+    mov w3, 0
+    mov w4, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_mov_uniform(x0=ir, w1=dst_vreg, w2=uniform_slot) -> x0=1 ok / 0 fail
+shir_mov_uniform:
+    cmp w1, VREG_MAX
+    b.hs .fail
+    cmp w2, UNIF_MAX
+    b.hs .fail
+    mov w3, w2
+    mov w2, w1
+    mov w1, SH_OP_MOV_UNIFORM
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_mov_sys(x0=ir, w1=dst_vreg, w2=sys_id) -> x0=1 ok / 0 fail
+shir_mov_sys:
+    cmp w1, VREG_MAX
+    b.hs .fail
+    cmp w2, SH_SYS_COUNT
+    b.hs .fail
+    mov w3, w2
+    mov w2, w1
+    mov w1, SH_OP_MOV_SYS
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_binop(x0=ir, w1=op, w2=dst, w3=src0, w4=src1) -> x0=1 ok / 0 fail
+shir_binop:
+    cmp w2, VREG_MAX
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    cmp w4, VREG_MAX
+    b.hs .fail
+    mov w5, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_immop(x0=ir, w1=op, w2=dst, w3=src0, w4=imm32) -> x0=1 ok / 0 fail
+shir_immop:
+    cmp w2, VREG_MAX
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    mov w5, w4
+    mov w4, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_store_u32(x0=ir, w1=buf_id, w2=byte_off_vreg, w3=val_vreg) -> x0=1 ok / 0 fail
+shir_store_u32:
+    ldr w9, [x0, ShaderIr.num_bufs]
+    cmp w1, w9
+    b.hs .fail
+    cmp w2, VREG_MAX
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    mov w4, w3
+    mov w3, w2
+    mov w2, w1
+    mov w1, SH_OP_STORE_U32
+    mov w5, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_load_u32(x0=ir, w1=dst_vreg, w2=buf_id, w3=byte_off_vreg) -> x0=1 ok / 0 fail
+shir_load_u32:
+    ldr w9, [x0, ShaderIr.num_bufs]
+    cmp w2, w9
+    b.hs .fail
+    cmp w1, VREG_MAX
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    mov w4, w3
+    mov w3, w2
+    mov w2, w1
+    mov w1, SH_OP_LOAD_U32
+    mov w5, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_end(x0=ir) -> x0=1 ok / 0 overflow
+shir_end:
+    mov w1, SH_OP_END
+    mov w2, 0
+    mov w3, 0
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+
+end
+end
