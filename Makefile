@@ -7,6 +7,7 @@ LIB_SRCS := \
 	src/lexer.c \
 	src/expr.c \
 	src/asm_core.c \
+	src/shader.c \
 	src/elf64_obj.c \
 	src/scoped_ext.c \
 	src/advise.c \
@@ -37,7 +38,7 @@ selfhost: kyogre-selfhost
 tests/test_runner: $(LIB_OBJS) tests/test_runner.o
 	$(CC) $(CFLAGS) -o $@ $^ $(LDFLAGS)
 
-%.o: %.c src/common.h src/lexer.h src/expr.h src/asm_core.h src/elf64_obj.h src/scoped_ext.h src/advise.h src/x86.h src/aarch64.h
+%.o: %.c src/common.h src/lexer.h src/expr.h src/asm_core.h src/shader.h src/elf64_obj.h src/scoped_ext.h src/advise.h src/x86.h src/aarch64.h
 	$(CC) $(CFLAGS) -Isrc -c $< -o $@
 
 test: kyogre tests/test_runner

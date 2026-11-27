@@ -813,6 +813,23 @@ ir3_lower_shader_ir:
         b .next_op
     .not_store:
 
+        // ---- SH_OP_MOV_REG: dst = src0 ----
+        cmp w9, shir.SH_OP_MOV_REG
+        b.ne .not_mov_reg
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        add w0, w27, IR3_REG_V0_BASE
+        add w1, w28, IR3_REG_V0_BASE
+        bl ir3_enc_mov_gpr
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_mov_reg:
+
         // ---- SH_OP_LOAD_U32: dst = buf[src0][byte_off=src1] ----
         cmp w9, shir.SH_OP_LOAD_U32
         b.ne .fail                          // unknown opcode

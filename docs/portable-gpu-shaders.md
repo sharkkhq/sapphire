@@ -35,7 +35,7 @@ shader compute xor_rgba, local=(8, 8, 1)
     idx = idx + gx
     off = idx << 2
 
-    b   = gx ~ gy              // bitwise XOR uses `~` (matching `do ... end` scoped extensions)
+    b   = gx ^ gy              // bitwise XOR uses `^` (matching Kyogre expressions)
     g8  = gy << 8
     b16 = b << 16
     px  = gx | g8
@@ -54,7 +54,7 @@ end
 - **Explicit virtual registers (`v0..v15`) & host-independent naming**: No implicit register allocation or hidden spilling. `let alias @ vN`, `buffer`, and `uniform` names are validated against a fixed, host-CPU-independent shader keyword/register set (`v0..v15`, `local_id`, `wg_id`, `global_id`, `buffer`, `uniform`, `load32`, `store32`, `end_shader`) — never against host AArch64/x86-64 register names — so portable shaders assemble identically under `--arch aarch64` and `--arch x86`.
 - **Explicit operators**: One machine operation per statement (exact 1:1 correspondence to `ShaderIrOp`):
   - Assignments: `d = s` (vreg copy), `d = <const_expr>` (32-bit immediate), `d = uniform_name`, `d = local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}`
-  - 32-bit unsigned ALU: `d = a + b`, `d = a - b`, `d = a * b` (exact modular `u32`), `d = a & b`, `d = a | b`, `d = a ~ b` (binary XOR; when the first RHS token is a vreg/alias followed by `~`, it parses as binary XOR, whereas leading `~<const_expr>` parses as constant unary NOT)
+  - 32-bit unsigned ALU: `d = a + b`, `d = a - b`, `d = a * b` (exact modular `u32`), `d = a & b`, `d = a | b`, `d = a ^ b` (binary XOR; `~` remains unary constant NOT inside `<const_expr>`)
   - Immediate ALU / shifts: `d = a << k`, `d = a >> k` (logical unsigned), `d = a + <const_expr>`, `d = a & <const_expr>`, `d = a | <const_expr>`
   - Memory: `store32 buf[byte_off], val`, `d = load32 buf[byte_off]`
   - Termination: `end_shader` (if omitted, assembler either rejects in strict mode or appends `SH_OP_END` explicitly visible under `--expand`)

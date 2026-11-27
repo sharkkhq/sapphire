@@ -43,6 +43,7 @@ SH_OP_AND_U32_IMM = 13    // dst = src0 & imm32
 SH_OP_OR_U32_IMM  = 14    // dst = src0 | imm32
 SH_OP_STORE_U32   = 15    // buf[dst][byte_off=src0] = val=src1
 SH_OP_LOAD_U32    = 16    // dst = buf[src0][byte_off=src1]
+SH_OP_MOV_REG     = 17    // dst = src0 (vreg-to-vreg copy)
 
 // ---- Fixed 8-Byte Portable IR Instruction ----
 struct ShaderIrOp

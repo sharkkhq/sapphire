@@ -4,6 +4,7 @@
 #include "common.h"
 #include "expr.h"
 #include "lexer.h"
+#include "shader.h"
 
 typedef struct AsmContext AsmContext;
 
@@ -317,6 +318,9 @@ struct AsmContext {
     int active_region_idx; /* -1 when emitting to ctx->stmts, else index into ctx->regions */
     int emit_region_idx;   /* >= 0 during per-region layout/emit in FMT_ELF64_OBJ, else -1 */
     int eval_region_idx;   /* source region whose parameters are active during expression evaluation */
+
+    ShaderDecl *shaders;
+    size_t shader_len, shader_cap;
 
     ExportDecl *exports;
     size_t export_len, export_cap;

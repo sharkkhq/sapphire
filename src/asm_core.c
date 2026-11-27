@@ -14,7 +14,7 @@ bool asm_is_directive(const char *s) {
         "bits", "org", "byte", "cstr", "word", "dword", "qword", "f32", "f64",
         "fill", "align", "padto", "reserve", "include", "import", "region", "emit",
         "export", "extern",
-        "struct", "enum", "assert", "contract", "frame",
+        "struct", "enum", "assert", "contract", "frame", "shader",
         "if_arch", "elseif_arch", "if_const", "elseif_const",
     };
     for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
@@ -111,6 +111,8 @@ void asm_free(AsmContext *ctx) {
         free(reg->relocs);
     }
     free(ctx->regions);
+    for (size_t i = 0; i < ctx->shader_len; i++) shader_decl_free(&ctx->shaders[i]);
+    free(ctx->shaders);
     for (size_t i = 0; i < ctx->export_len; i++) free(ctx->exports[i].name);
     free(ctx->exports);
 
@@ -1340,9 +1342,40 @@ static bool is_end_closed_opener(const char *kw, const Token *toks, size_t ntoks
     }
     if (ascii_strcasecmp(kw, "struct") == 0 || ascii_strcasecmp(kw, "enum") == 0 ||
         ascii_strcasecmp(kw, "region") == 0 || ascii_strcasecmp(kw, "contract") == 0 ||
-        ascii_strcasecmp(kw, "frame") == 0) return true;
+        ascii_strcasecmp(kw, "frame") == 0 || ascii_strcasecmp(kw, "shader") == 0) return true;
     if (strcmp(kw, "if") == 0 || strcmp(kw, "while") == 0 || strcmp(kw, "match") == 0) return true;
     return false;
+}
+
+typedef struct {
+    AsmContext *ctx;
+    int mod_idx;
+    int cur_scope;
+} ShaderEvalUd;
+
+static bool shader_eval_cb(void *ud, const Expr *e, I128 *out) {
+    ShaderEvalUd *su = (ShaderEvalUd *)ud;
+    return eval_layout_int(su->ctx, e, su->mod_idx, su->cur_scope, out);
+}
+
+static int find_shader_decl(const AsmContext *ctx, int mod_idx, const char *name) {
+    for (size_t i = 0; i < ctx->shader_len; i++) {
+        if (ctx->shaders[i].module_idx == mod_idx && strcmp(ctx->shaders[i].name, name) == 0) {
+            return (int)i;
+        }
+    }
+    return -1;
+}
+
+static void define_shader_meta_const(AsmContext *ctx, int mod_idx, int cur_scope, int cur_bits,
+                                     const char *pfx, const char *field, uint64_t val, SrcLoc loc) {
+    size_t lp = strlen(pfx), lf = strlen(field);
+    char *full = xmalloc(lp + 1 + lf + 1);
+    memcpy(full, pfx, lp);
+    full[lp] = '.';
+    memcpy(full + lp + 1, field, lf + 1);
+    add_const_int(ctx, mod_idx, cur_scope, cur_bits, full, i128_from_u64(val), loc);
+    free(full);
 }
 
 static void emit_region_into_current(AsmContext *ctx, int rid, SrcLoc emit_loc) {
@@ -2869,6 +2902,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
 
     int cur_bits = inherited_bits;
     int cur_scope = -1; /* own label scope; no ordinary label yet */
+    int prev_nonlocal_lbl = -1; /* immediately preceding non-local label for shader emit meta */
     size_t start_errs = ctx->diags.len;
     CondFrame conds[64];
     size_t cond_len = 0;
@@ -2978,6 +3012,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             SrcLoc cloc = toks[pos].loc;
             bool c_next_eol = (pos + 1 >= ntoks || toks[pos + 1].kind == TOK_NEWLINE || toks[pos + 1].kind == TOK_EOF);
             if (ascii_strcasecmp(cw, "if_arch") == 0 || ascii_strcasecmp(cw, "if_const") == 0) {
+                prev_nonlocal_lbl = -1;
                 bool is_arch = (ascii_strcasecmp(cw, "if_arch") == 0);
                 pos++;
                 bool val = false;
@@ -3012,6 +3047,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 continue;
             }
             if (strcmp(cw, "else") == 0 && c_next_eol) {
+                prev_nonlocal_lbl = -1;
                 pos++;
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 if (cond_len == 0 || (cur_region >= 0 && cond_len == region_cond_depth) || conds[cond_len - 1].has_else) {
@@ -3085,6 +3121,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                     .parse_order = ctx->next_parse_order++,
                 });
                 cur_scope = sid;
+                prev_nonlocal_lbl = sid;
                 if (ctx->active_region_idx < 0) ctx->org_blocked = true;
                 add_stmt(ctx, (Stmt){
                     .kind = STMT_LABEL,
@@ -3132,6 +3169,9 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
             continue;
         }
+
+        int stmt_prev_lbl = prev_nonlocal_lbl;
+        prev_nonlocal_lbl = -1;
 
         /* Constant definition: NAME = expr */
         if (pos + 1 < ntoks && toks[pos].kind == TOK_IDENT && toks[pos + 1].kind == TOK_EQ) {
@@ -3666,6 +3706,24 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             continue;
         }
 
+        if (ascii_strcasecmp(kw, "shader") == 0) {
+            ShaderEvalUd su = { ctx, mod_idx, cur_scope };
+            ShaderDecl decl;
+            if (shader_parse_decl(toks, ntoks, &pos, mod_idx, shader_eval_cb, &su, &ctx->diags, &decl)) {
+                if (find_shader_decl(ctx, mod_idx, decl.name) >= 0) {
+                    diag_error(&ctx->diags, decl.loc, "duplicate shader declaration '%s'", decl.name);
+                    shader_decl_free(&decl);
+                } else {
+                    if (ctx->shader_len == ctx->shader_cap) {
+                        ctx->shader_cap = ctx->shader_cap ? ctx->shader_cap * 2 : 8;
+                        ctx->shaders = xrealloc(ctx->shaders, ctx->shader_cap * sizeof(ShaderDecl));
+                    }
+                    ctx->shaders[ctx->shader_len++] = decl;
+                }
+            }
+            continue;
+        }
+
         if (ascii_strcasecmp(kw, "region") == 0) {
             pos++;
             if (cur_region >= 0) {
@@ -3998,6 +4056,112 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 rname = toks[pos + 1].text;
                 tloc = toks[pos + 1].loc;
                 pos += 2;
+            }
+            /* Shader emission: emit [mod.]<shader> as <target> [, meta=<prefix>] */
+            if (pos < ntoks && toks[pos].kind == TOK_IDENT && ascii_strcasecmp(toks[pos].text, "as") == 0) {
+                pos++;
+                if (in_nobits || in_address) {
+                    diag_error(&ctx->diags, kw_loc,
+                               "shader 'emit ... as ...' is not allowed inside an address or nobits region");
+                    skip_to_eol(toks, ntoks, &pos);
+                    if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
+                    continue;
+                }
+                if (pos >= ntoks || toks[pos].kind != TOK_IDENT) {
+                    diag_error(&ctx->diags, kw_loc, "expected GPU target name after 'as' (e.g. adreno_a7xx or shader_ir)");
+                    skip_to_eol(toks, ntoks, &pos);
+                    if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
+                    continue;
+                }
+                const char *target_name = toks[pos].text;
+                SrcLoc tgt_loc = toks[pos].loc;
+                pos++;
+                const char *meta_pfx = NULL;
+                SrcLoc meta_loc = kw_loc;
+                bool meta_ok = true;
+                if (pos < ntoks && toks[pos].kind == TOK_COMMA) {
+                    pos++;
+                    if (pos + 2 >= ntoks || toks[pos].kind != TOK_IDENT ||
+                        ascii_strcasecmp(toks[pos].text, "meta") != 0 ||
+                        toks[pos + 1].kind != TOK_EQ || toks[pos + 2].kind != TOK_IDENT) {
+                        diag_error(&ctx->diags, kw_loc, "expected 'meta=<prefix>' after ',' in shader emit");
+                        meta_ok = false;
+                    } else {
+                        meta_pfx = toks[pos + 2].text;
+                        meta_loc = toks[pos + 2].loc;
+                        pos += 3;
+                        if (is_reserved_name(ctx->arch, meta_pfx) || find_module_by_name(ctx, meta_pfx) >= 0) {
+                            diag_error(&ctx->diags, meta_loc,
+                                       "shader meta prefix '%s' cannot be a reserved name or imported module alias",
+                                       meta_pfx);
+                            meta_ok = false;
+                        }
+                    }
+                }
+                if (!meta_ok) {
+                    skip_to_eol(toks, ntoks, &pos);
+                    if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
+                    continue;
+                }
+                expect_eol(toks, ntoks, &pos, &ctx->diags);
+                int shid = find_shader_decl(ctx, target_mod, rname);
+                if (shid < 0) {
+                    if (target_mod != mod_idx) {
+                        diag_error(&ctx->diags, tloc, "unknown shader '%s.%s' in 'emit ... as ...'",
+                                   ctx->modules[target_mod].mod_name, rname);
+                    } else {
+                        diag_error(&ctx->diags, tloc, "unknown shader '%s' in 'emit ... as ...'", rname);
+                    }
+                    continue;
+                }
+                ByteBuf sbytes;
+                bytebuf_init(&sbytes);
+                ShaderArtifactMeta smeta;
+                if (!shader_lower_target(&ctx->shaders[shid], target_name, &sbytes, &smeta, &ctx->diags, tgt_loc)) {
+                    bytebuf_free(&sbytes);
+                    continue;
+                }
+                if (ctx->active_region_idx < 0) ctx->org_blocked = true;
+                DataItem *di = xmalloc(sizeof(DataItem));
+                uint8_t *copy = sbytes.len > 0 ? xmalloc(sbytes.len) : NULL;
+                if (sbytes.len > 0) memcpy(copy, sbytes.data, sbytes.len);
+                di[0] = (DataItem){
+                    .kind = DATA_STRING,
+                    .loc = kw_loc,
+                    .bytes = copy,
+                    .len = sbytes.len,
+                };
+                bytebuf_free(&sbytes);
+                add_stmt(ctx, (Stmt){
+                    .kind = STMT_DATA,
+                    .loc = kw_loc,
+                    .module_idx = mod_idx,
+                    .scope_label_idx = cur_scope,
+                    .bits = cur_bits,
+                    .data_width = 1,
+                    .data_items = di,
+                    .data_count = 1,
+                });
+                const char *pfx = meta_pfx;
+                if (!pfx && stmt_prev_lbl >= 0 && (size_t)stmt_prev_lbl < ctx->sym_len &&
+                    ctx->syms[stmt_prev_lbl].kind == SYM_LABEL &&
+                    find_module_by_name(ctx, ctx->syms[stmt_prev_lbl].name) < 0) {
+                    pfx = ctx->syms[stmt_prev_lbl].name;
+                }
+                if (pfx) {
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "SIZE",       smeta.code_bytes,  meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "INSTRLEN",   smeta.instr_units, meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "FULLREGS",   smeta.full_regs,   meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "CONSTVEC4S", smeta.const_vec4s, meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "BUF_CBASE",  smeta.buf_cbase,   meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "USER_CBASE", smeta.user_cbase,  meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "OP_COUNT",   smeta.op_count,    meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "NUM_BUFS",   smeta.num_bufs,    meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_X",    smeta.local_x,     meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_Y",    smeta.local_y,     meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_Z",    smeta.local_z,     meta_loc);
+                }
+                continue;
             }
             char **arg_names = NULL;
             Expr **arg_exprs = NULL;
