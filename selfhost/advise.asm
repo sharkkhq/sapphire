@@ -4007,6 +4007,10 @@ check_contracts:
     ldr x5, [sp, 296 + CS_MREGS]
     orr x5, x5, x4
     str x5, [sp, 296 + CS_MREGS]
+    mov x1, x4
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
 .ca_ldr_mv:
     cmp x15, 0
     b.lt .cc_propagate
@@ -4015,6 +4019,10 @@ check_contracts:
     ldr x5, [sp, 296 + CS_MVECS]
     orr x5, x5, x4
     str x5, [sp, 296 + CS_MVECS]
+    mov x1, 0
+    mov x2, x4
+    add x0, sp, 296
+    bl cstate_define
     b .cc_propagate
 
 .ca_ld1:
