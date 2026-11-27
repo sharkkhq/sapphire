@@ -1929,7 +1929,167 @@ bool asm_try_expand_mech_insn(AsmContext *ctx, int mod_idx, int cur_scope, int c
     bool is_addr  = (ascii_strcasecmp(kw, "addr") == 0);
     bool is_ldsym = (ascii_strcasecmp(kw, "ldsym") == 0);
     bool is_movi  = (ascii_strcasecmp(kw, "movi") == 0);
-    if (!is_addr && !is_ldsym && !is_movi) return false;
+    bool is_call  = (ascii_strcasecmp(kw, "call") == 0);
+    bool is_tail  = (ascii_strcasecmp(kw, "tail") == 0);
+    bool is_vcall = (ascii_strcasecmp(kw, "vcall") == 0);
+    if (!is_addr && !is_ldsym && !is_movi && !is_call && !is_tail && !is_vcall) return false;
+
+    if (is_call || is_tail) {
+        /* Only intercept `call [sym] ...` / `tail [sym] ...` (never `call label` or `call rax`). */
+        if (*pos + 1 >= ntoks || toks[*pos + 1].kind != TOK_LBRACKET) {
+            return false;
+        }
+        size_t expr_start = *pos + 2;
+        size_t rbr = expr_start;
+        while (rbr < ntoks && toks[rbr].kind != TOK_RBRACKET &&
+               toks[rbr].kind != TOK_NEWLINE && toks[rbr].kind != TOK_EOF) {
+            rbr++;
+        }
+        bool has_using = (rbr + 1 < ntoks && toks[rbr].kind == TOK_RBRACKET &&
+                          toks[rbr + 1].kind == TOK_IDENT &&
+                          ascii_strcasecmp(toks[rbr + 1].text, "using") == 0);
+        if (is_call && ctx->arch == ARCH_X86 && !has_using) {
+            /* Leave raw x86 `call [rax]` / `call [rbp - 8]` untouched. */
+            return false;
+        }
+        if (ctx->arch == ARCH_X86 && cur_bits != 64) {
+            diag_error(&ctx->diags, loc, "'%s [sym]' requires 64-bit mode on x86", kw);
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        if (rbr >= ntoks || toks[rbr].kind != TOK_RBRACKET || rbr == expr_start) {
+            diag_error(&ctx->diags, loc, "expected '[sym]' in '%s'", kw);
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        char expr_buf[384];
+        if (!format_tok_span(toks, expr_start, rbr, expr_buf, sizeof(expr_buf))) {
+            diag_error(&ctx->diags, loc, "invalid or overly long symbol expression in '%s'", kw);
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        *pos = rbr + 1;
+        bool is64 = false;
+        int rnum = -1;
+        if (has_using) {
+            (*pos)++; /* consume 'using' */
+            if (*pos >= ntoks || toks[*pos].kind != TOK_IDENT ||
+                !parse_mech_gp_reg(ctx->arch, toks[*pos].text, &is64, &rnum) || !is64) {
+                diag_error(&ctx->diags, loc, "'%s [sym] using' requires a 64-bit scratch register", kw);
+                skip_to_eol(toks, ntoks, pos);
+                if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+                return true;
+            }
+            (*pos)++;
+        } else if (ctx->arch == ARCH_AARCH64) {
+            diag_error(&ctx->diags, loc, "'%s [sym]' requires 'using <x0..x30>' on AArch64", kw);
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        expect_eol(toks, ntoks, pos, &ctx->diags);
+        char line[512];
+        if (ctx->arch == ARCH_X86) {
+            snprintf(line, sizeof(line), "%s qword [rel %s]", is_call ? "call" : "jmp", expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        } else {
+            snprintf(line, sizeof(line), "adrp x%d, %s", rnum, expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            if (ctx->output_format == FMT_ELF64_OBJ) {
+                snprintf(line, sizeof(line), "ldr x%d, [x%d, lo12(%s)]", rnum, rnum, expr_buf);
+            } else {
+                snprintf(line, sizeof(line), "ldr x%d, [x%d, (%s) & 0xFFF]", rnum, rnum, expr_buf);
+            }
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            snprintf(line, sizeof(line), "%s x%d", is_call ? "blr" : "br", rnum);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        }
+        return true;
+    }
+
+    if (is_vcall) {
+        if (ctx->arch == ARCH_X86 && cur_bits != 64) {
+            diag_error(&ctx->diags, loc, "'vcall' requires 64-bit mode on x86");
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        (*pos)++;
+        bool obj64 = false;
+        int obj_num = -1;
+        if (*pos >= ntoks || toks[*pos].kind != TOK_IDENT ||
+            !parse_mech_gp_reg(ctx->arch, toks[*pos].text, &obj64, &obj_num) || !obj64) {
+            diag_error(&ctx->diags, loc, "'vcall' expects a 64-bit object pointer register");
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        const char *obj_name = toks[*pos].text;
+        (*pos)++;
+        if (*pos >= ntoks || toks[*pos].kind != TOK_COMMA) {
+            diag_error(&ctx->diags, loc, "expected ',' after object register in 'vcall'");
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        (*pos)++;
+        size_t expr_start = *pos;
+        size_t using_pos = expr_start;
+        while (using_pos < ntoks && toks[using_pos].kind != TOK_NEWLINE &&
+               toks[using_pos].kind != TOK_EOF) {
+            if (toks[using_pos].kind == TOK_IDENT &&
+                ascii_strcasecmp(toks[using_pos].text, "using") == 0) {
+                break;
+            }
+            using_pos++;
+        }
+        if (using_pos == expr_start || using_pos >= ntoks ||
+            toks[using_pos].kind != TOK_IDENT ||
+            ascii_strcasecmp(toks[using_pos].text, "using") != 0) {
+            diag_error(&ctx->diags, loc, "'vcall' expects '<obj>, <offset> using <scratch>'");
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        char expr_buf[384];
+        if (!format_tok_span(toks, expr_start, using_pos, expr_buf, sizeof(expr_buf))) {
+            diag_error(&ctx->diags, loc, "invalid or overly long offset expression in 'vcall'");
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        *pos = using_pos + 1;
+        bool scr64 = false;
+        int scr_num = -1;
+        if (*pos >= ntoks || toks[*pos].kind != TOK_IDENT ||
+            !parse_mech_gp_reg(ctx->arch, toks[*pos].text, &scr64, &scr_num) || !scr64) {
+            diag_error(&ctx->diags, loc, "'vcall ... using' requires a 64-bit scratch register");
+            skip_to_eol(toks, ntoks, pos);
+            if (*pos < ntoks && toks[*pos].kind == TOK_NEWLINE) (*pos)++;
+            return true;
+        }
+        const char *scr_name = toks[*pos].text;
+        (*pos)++;
+        expect_eol(toks, ntoks, pos, &ctx->diags);
+        char line[512];
+        if (ctx->arch == ARCH_X86) {
+            snprintf(line, sizeof(line), "mov %s, qword [%s]", scr_name, obj_name);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            snprintf(line, sizeof(line), "call qword [%s + (%s)]", scr_name, expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        } else {
+            snprintf(line, sizeof(line), "ldr x%d, [x%d]", scr_num, obj_num);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            snprintf(line, sizeof(line), "ldr x%d, [x%d, %s]", scr_num, scr_num, expr_buf);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+            snprintf(line, sizeof(line), "blr x%d", scr_num);
+            emit_synth_insn(ctx, mod_idx, cur_scope, cur_bits, loc, line);
+        }
+        return true;
+    }
 
     if (is_movi && ctx->arch == ARCH_AARCH64) {
         /* Disambiguate GP `movi xN/wN, imm` from native AArch64 NEON `movi vN.T/dN, imm`. */

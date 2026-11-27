@@ -1829,7 +1829,7 @@ try_expand_mech_insn:
     b.ne .tm_no
     ldr x27, [x26, kyogre.TK_TEXT]
 
-    // Match addr (1), ldsym (2), movi (3)
+    // Match addr (1), ldsym (2), movi (3), call (4), tail (5), vcall (6)
     mov x0, x27
     adr x1, .kw_addr
     bl sys.strcaseeq
@@ -1842,6 +1842,18 @@ try_expand_mech_insn:
     adr x1, .kw_movi
     bl sys.strcaseeq
     cbnz x0, .tm_is_movi
+    mov x0, x27
+    adr x1, .kw_call
+    bl sys.strcaseeq
+    cbnz x0, .tm_is_call
+    mov x0, x27
+    adr x1, .kw_tail
+    bl sys.strcaseeq
+    cbnz x0, .tm_is_tail
+    mov x0, x27
+    adr x1, .kw_vcall
+    bl sys.strcaseeq
+    cbnz x0, .tm_is_vcall
     b .tm_no
 
 .tm_is_addr:
@@ -1852,6 +1864,16 @@ try_expand_mech_insn:
     b .tm_go
 .tm_is_movi:
     mov x27, 3
+    b .tm_go
+.tm_is_call:
+    mov x27, 4
+    b .tm_do_calltail
+.tm_is_tail:
+    mov x27, 5
+    b .tm_do_calltail
+.tm_is_vcall:
+    mov x27, 6
+    b .tm_do_vcall
 
 .tm_go:
     // Save line in [sp, 1008]
@@ -2407,6 +2429,430 @@ try_expand_mech_insn:
     add x19, x19, 1
     b .tm_fwd_lp
 
+.tm_do_calltail:
+    // Save line in [sp, 1008]
+    ldr x8, [x26, kyogre.TK_LINE]
+    str x8, [sp, 1008]
+    // Must be followed by '['
+    ldr x7, [x21]
+    add x7, x7, 1
+    cmp x7, x20
+    b.ge .tm_no
+    mov x0, x19
+    mov x1, x7
+    bl lexer.tok_ptr
+    ldr x8, [x0, kyogre.TK_KIND]
+    cmp x8, kyogre.TOK_LBRACKET
+    b.ne .tm_no
+    // Scan from expr_start = pos+2 to matching ']'
+    ldr x8, [x21]
+    add x8, x8, 2               // expr_start
+    mov x9, x8                  // rbr
+.tm_ct_scan:
+    cmp x9, x20
+    b.ge .tm_ct_scand
+    mov x0, x19
+    mov x1, x9
+    stp x8, x9, [sp, -16]!
+    bl lexer.tok_ptr
+    ldp x8, x9, [sp], 16
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_RBRACKET
+    b.eq .tm_ct_scand
+    cmp x10, kyogre.TOK_NEWLINE
+    b.eq .tm_ct_scand
+    cbz x10, .tm_ct_scand
+    add x9, x9, 1
+    b .tm_ct_scan
+.tm_ct_scand:
+    str x8, [sp, 968]           // expr_start
+    str x9, [sp, 976]           // rbr
+    // Check has_using = (rbr < ntoks && toks[rbr]==']' && rbr+1 < ntoks && toks[rbr+1]=="using")
+    mov x11, 0                  // has_using
+    cmp x9, x20
+    b.ge .tm_ct_chkx
+    mov x0, x19
+    mov x1, x9
+    bl lexer.tok_ptr
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_RBRACKET
+    b.ne .tm_ct_chkx
+    add x1, x9, 1
+    cmp x1, x20
+    b.ge .tm_ct_chkx
+    mov x0, x19
+    bl lexer.tok_ptr
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_IDENT
+    b.ne .tm_ct_chkx
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, .kw_using
+    bl sys.strcaseeq
+    mov x11, x0
+.tm_ct_chkx:
+    str x11, [sp, 960]          // has_using
+    // On x86, `call [...]` without `using` must fall through to raw x86 `call [rax]`
+    cmp x27, 4
+    b.ne .tm_ct_m64
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_ct_m64
+    cbz x11, .tm_no
+.tm_ct_m64:
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_ct_vbr
+    cmp x25, 64
+    b.eq .tm_ct_vbr
+    adr x2, .m_mech_64
+    b .tm_err
+.tm_ct_vbr:
+    ldr x8, [sp, 968]           // expr_start
+    ldr x9, [sp, 976]           // rbr
+    cmp x9, x20
+    b.ge .tm_err_syn
+    cmp x9, x8
+    b.eq .tm_err_syn
+    mov x0, x19
+    mov x1, x9
+    bl lexer.tok_ptr
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_RBRACKET
+    b.ne .tm_err_syn
+    // Format expr_start..rbr into [sp, 0]
+    mov x0, x19
+    ldr x1, [sp, 968]
+    ldr x2, [sp, 976]
+    mov x3, sp
+    mov x4, 512
+    bl format_tok_span
+    cbz x0, .tm_err_syn
+    // Advance pos to rbr + 1
+    ldr x9, [sp, 976]
+    add x9, x9, 1
+    str x9, [x21]
+    ldr x11, [sp, 960]          // has_using
+    cbnz x11, .tm_ct_parse_u
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_err_reg        // AArch64 requires `using xN`
+    b .tm_ct_eol
+.tm_ct_parse_u:
+    add x9, x9, 1               // consume 'using'
+    str x9, [x21]
+    cmp x9, x20
+    b.ge .tm_err_reg
+    mov x0, x19
+    mov x1, x9
+    bl lexer.tok_ptr
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_IDENT
+    b.ne .tm_err_reg
+    ldr x0, [x0, kyogre.TK_TEXT]
+    bl parse_mech_gp_reg
+    cbz x0, .tm_err_reg
+    cbz x1, .tm_err_reg         // must be 64-bit reg
+    str x2, [sp, 1000]          // rnum
+    ldr x9, [x21]
+    add x9, x9, 1
+    str x9, [x21]
+.tm_ct_eol:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl core.expect_eol
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_ct_a64
+    // x86-64: call/jmp qword [rel <expr>]
+    add x0, sp, 512
+    adr x1, .s_call_qrel
+    adr x2, .s_jmp_qrel
+    cmp x27, 4
+    csel x1, x1, x2, eq
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    adr x1, .s_rbr
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    b .tm_yes
+.tm_ct_a64:
+    // AArch64: adrp x<r>, <expr>
+    add x0, sp, 512
+    adr x1, .s_adrp_x
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    adr x1, .s_cm_sp
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    // ldr x<r>, [x<r>, (<expr>) & 0xFFF]  OR  lo12(<expr>)
+    add x0, sp, 512
+    adr x1, .s_ldr_x
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    adr x1, .s_cm_lbr_x
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    ldr x10, [x28, kyogre.ST_OUT_FMT]
+    cmp x10, kyogre.FMT_ELF64_OBJ
+    b.eq .tm_ct_lo12
+    adr x1, .s_cm_lp
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    adr x1, .s_and_fff_rb
+    bl buf_cstr
+    b .tm_ct_emldr
+.tm_ct_lo12:
+    adr x1, .s_cm_lo12
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    adr x1, .s_rp_rb
+    bl buf_cstr
+.tm_ct_emldr:
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    // blr x<r> or br x<r>
+    add x0, sp, 512
+    adr x1, .s_blr_x
+    adr x2, .s_br_x
+    cmp x27, 4
+    csel x1, x1, x2, eq
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    b .tm_yes
+
+.tm_do_vcall:
+    ldr x8, [x26, kyogre.TK_LINE]
+    str x8, [sp, 1008]
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_vc_obj
+    cmp x25, 64
+    b.eq .tm_vc_obj
+    adr x2, .m_mech_64
+    b .tm_err
+.tm_vc_obj:
+    ldr x7, [x21]
+    add x7, x7, 1
+    str x7, [x21]
+    cmp x7, x20
+    b.ge .tm_err_reg
+    mov x0, x19
+    mov x1, x7
+    bl lexer.tok_ptr
+    ldr x8, [x0, kyogre.TK_KIND]
+    cmp x8, kyogre.TOK_IDENT
+    b.ne .tm_err_reg
+    ldr x0, [x0, kyogre.TK_TEXT]
+    str x0, [sp, 984]           // obj_name
+    bl parse_mech_gp_reg
+    cbz x0, .tm_err_reg
+    cbz x1, .tm_err_reg
+    str x2, [sp, 992]           // obj_num
+    // Expect ','
+    ldr x7, [x21]
+    add x7, x7, 1
+    str x7, [x21]
+    cmp x7, x20
+    b.ge .tm_err_syn
+    mov x0, x19
+    mov x1, x7
+    bl lexer.tok_ptr
+    ldr x8, [x0, kyogre.TK_KIND]
+    cmp x8, kyogre.TOK_COMMA
+    b.ne .tm_err_syn
+    ldr x8, [x21]
+    add x8, x8, 1               // expr_start
+    str x8, [x21]
+    str x8, [sp, 968]
+    mov x9, x8                  // using_pos
+.tm_vc_scan:
+    cmp x9, x20
+    b.ge .tm_err_syn
+    mov x0, x19
+    mov x1, x9
+    stp x8, x9, [sp, -16]!
+    bl lexer.tok_ptr
+    ldp x8, x9, [sp], 16
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_NEWLINE
+    b.eq .tm_err_syn
+    cbz x10, .tm_err_syn
+    cmp x10, kyogre.TOK_IDENT
+    b.ne .tm_vc_nx
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, .kw_using
+    stp x8, x9, [sp, -16]!
+    bl sys.strcaseeq
+    ldp x8, x9, [sp], 16
+    cbnz x0, .tm_vc_found
+.tm_vc_nx:
+    add x9, x9, 1
+    b .tm_vc_scan
+.tm_vc_found:
+    cmp x9, x8
+    b.eq .tm_err_syn
+    str x9, [sp, 976]           // using_pos
+    mov x0, x19
+    mov x1, x8
+    mov x2, x9
+    mov x3, sp
+    mov x4, 512
+    bl format_tok_span
+    cbz x0, .tm_err_syn
+    // Parse scratch reg after 'using'
+    ldr x9, [sp, 976]
+    add x9, x9, 1
+    str x9, [x21]
+    cmp x9, x20
+    b.ge .tm_err_reg
+    mov x0, x19
+    mov x1, x9
+    bl lexer.tok_ptr
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_IDENT
+    b.ne .tm_err_reg
+    ldr x0, [x0, kyogre.TK_TEXT]
+    str x0, [sp, 960]           // scr_name
+    bl parse_mech_gp_reg
+    cbz x0, .tm_err_reg
+    cbz x1, .tm_err_reg
+    str x2, [sp, 1000]          // scr_num
+    ldr x9, [x21]
+    add x9, x9, 1
+    str x9, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl core.expect_eol
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_vc_a64
+    // x86-64: mov <scr>, qword [<obj>]  ;  call qword [<scr> + (<expr>)]
+    add x0, sp, 512
+    adr x1, .s_mov_sp
+    bl buf_cstr
+    ldr x1, [sp, 960]
+    bl buf_cstr
+    adr x1, .s_cm_qlbr
+    bl buf_cstr
+    ldr x1, [sp, 984]
+    bl buf_cstr
+    adr x1, .s_rbr
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    add x0, sp, 512
+    adr x1, .s_call_qlbr
+    bl buf_cstr
+    ldr x1, [sp, 960]
+    bl buf_cstr
+    adr x1, .s_plus_lp
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    adr x1, .s_rp_rb
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    b .tm_yes
+.tm_vc_a64:
+    // AArch64: ldr x<snum>, [x<onum>]
+    add x0, sp, 512
+    adr x1, .s_ldr_x
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    adr x1, .s_cm_lbr_x
+    bl buf_cstr
+    ldr x1, [sp, 992]
+    bl buf_u64
+    adr x1, .s_rbr
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    // ldr x<snum>, [x<snum>, <expr>]
+    add x0, sp, 512
+    adr x1, .s_ldr_x
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    adr x1, .s_cm_lbr_x
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    adr x1, .s_cm_sp
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    adr x1, .s_rbr
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    // blr x<snum>
+    add x0, sp, 512
+    adr x1, .s_blr_x
+    bl buf_cstr
+    ldr x1, [sp, 1000]
+    bl buf_u64
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    b .tm_yes
+
 .tm_err_reg:
     adr x2, .m_mech_reg
     b .tm_err
@@ -2438,6 +2884,17 @@ try_expand_mech_insn:
 .kw_addr:       byte "addr", 0
 .kw_ldsym:      byte "ldsym", 0
 .kw_movi:       byte "movi", 0
+.kw_call:       byte "call", 0
+.kw_tail:       byte "tail", 0
+.kw_vcall:      byte "vcall", 0
+.kw_using:      byte "using", 0
+.s_call_qrel:   byte "call qword [rel ", 0
+.s_jmp_qrel:    byte "jmp qword [rel ", 0
+.s_call_qlbr:   byte "call qword [", 0
+.s_cm_qlbr:     byte ", qword [", 0
+.s_plus_lp:     byte " + (", 0
+.s_blr_x:       byte "blr x", 0
+.s_br_x:        byte "br x", 0
 .s_lea_sp:      byte "lea ", 0
 .s_mov_sp:      byte "mov ", 0
 .s_rip_l:       byte ", [rel ", 0
