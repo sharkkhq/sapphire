@@ -24,8 +24,9 @@ type ConstDef struct {
 }
 
 type SpecOutput struct {
-	Header string
-	Defs   []ConstDef
+	Header    string
+	Defs      []ConstDef
+	Conflicts []string
 }
 
 func (s *SpecOutput) add(name string, val uint64, hex bool, seen map[string]uint64) {
@@ -37,6 +38,7 @@ func (s *SpecOutput) add(name string, val uint64, hex bool, seen map[string]uint
 		if prev == val {
 			return
 		}
+		s.Conflicts = append(s.Conflicts, fmt.Sprintf("%s: 0x%x vs 0x%x", id, prev, val))
 		return
 	}
 	seen[id] = val
@@ -224,8 +226,22 @@ func parseFreedreno(r io.Reader, variant, prefix string, allow map[string]bool) 
 			}
 			return
 		case "stripe":
+			sp := domainPrefix
+			if varset != "" && varset != "chip" {
+				qual := n.attr("prefix")
+				if qual == "" {
+					qual = variants
+				}
+				if qual != "" {
+					if sp != "" {
+						sp = sp + "_" + qual
+					} else {
+						sp = qual
+					}
+				}
+			}
 			for i := range n.Nodes {
-				walk(&n.Nodes[i], domainPrefix, inAllowed)
+				walk(&n.Nodes[i], sp, inAllowed)
 			}
 			return
 		case "reg32", "reg64":
@@ -283,6 +299,9 @@ func parseFreedreno(r io.Reader, variant, prefix string, allow map[string]bool) 
 	}
 
 	walk(&root, "", false)
+	if len(out.Conflicts) > 0 {
+		return nil, fmt.Errorf("freedreno xml: conflicting symbol values: %s", strings.Join(out.Conflicts, "; "))
+	}
 	return out, nil
 }
 
@@ -395,6 +414,9 @@ func parseGenXML(r io.Reader, prefix string, allow map[string]bool) (*SpecOutput
 	for _, ins := range root.Instructions {
 		emitBlock(ins)
 	}
+	if len(out.Conflicts) > 0 {
+		return nil, fmt.Errorf("genxml: conflicting symbol values: %s", strings.Join(out.Conflicts, "; "))
+	}
 	return out, nil
 }
 
@@ -471,6 +493,9 @@ func parseAMDJSON(r io.Reader, prefix string, allow map[string]bool) (*SpecOutpu
 				out.add(base+"_MASK", bitMask(f.Bits[0], f.Bits[1]), true, seen)
 			}
 		}
+	}
+	if len(out.Conflicts) > 0 {
+		return nil, fmt.Errorf("amd-json: conflicting symbol values: %s", strings.Join(out.Conflicts, "; "))
 	}
 	return out, nil
 }

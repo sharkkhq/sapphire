@@ -382,6 +382,10 @@ _start:
     addr x9, g_mapva
     ldr x27, [x9, dxg.D3dddiMapGpuVirtualAddress.virtual_address]     // x27 = GPU VA
     ldr x3,  [x9, dxg.D3dddiMapGpuVirtualAddress.paging_fence_value]
+    addr x10, g_pfence
+    ldr x4, [x10]
+    cmp x3, x4
+    csel x3, x3, x4, hi             // max(make_resident_fence, map_gpu_va_fence)
     cbz x3, .paging_done
     mov x0, x19
     mov w1, w23
@@ -428,18 +432,21 @@ _start:
     addr x0, g_pm4
     mov w1, 2
     bl pm4.pm4_emit_nop
+    mov x28, x0
 
     // CP_MEM_WRITE32(gpu_va + 256, 0xCAFEBABE)
     addr x0, g_pm4
     add x1, x27, OFF_OUT32
     movi w2, EXPECT_32
     bl pm4.pm4_emit_mem_write32
+    and x28, x28, x0
 
     // CP_MEM_WRITE64(gpu_va + 264, 0x4B594F4752453031)
     addr x0, g_pm4
     add x1, x27, OFF_OUT64
     movi x2, (EXPECT_64_HI << 32) | EXPECT_64_LO
     bl pm4.pm4_emit_mem_write64
+    and x28, x28, x0
 
     // CP_EVENT_WRITE7(CACHE_FLUSH_TS | WRITE_ENABLED, gpu_va + 272, 0x1337C0DE)
     addr x0, g_pm4
@@ -447,12 +454,22 @@ _start:
     add x2, x27, OFF_OUT_EV7
     movi w3, EXPECT_EV7
     bl pm4.pm4_emit_event_write7_ts32
+    and x28, x28, x0
 
     // CP_WAIT_MEM_WRITES + CP_WAIT_FOR_IDLE
     addr x0, g_pm4
     bl pm4.pm4_emit_wait_mem_writes
+    and x28, x28, x0
     addr x0, g_pm4
     bl pm4.pm4_emit_wait_for_idle
+    and x28, x28, x0
+
+    cbnz x28, .pm4_ok
+    adr x0, s_err_pm4
+    mov x1, 0
+    mov x2, 16
+    b fail_code
+.pm4_ok:
 
     addr x0, g_pm4
     bl pm4.pm4_len_bytes
@@ -525,6 +542,13 @@ _start:
     mov x3, 0
     mov x4, 4096
     bl dxgrt.dxg_invalidate_cache
+    cmp x0, 0
+    b.ge .inv_ok
+    mov x1, x0
+    adr x0, s_err_inv
+    mov x2, 17
+    b fail_code
+.inv_ok:
     dsb sy
 
     mov x0, x19
@@ -532,6 +556,13 @@ _start:
     mov w2, dxg.D3DKMT_DEVICESTATE_EXECUTION
     addr x3, g_dstate
     bl dxgrt.dxg_get_device_state
+    cmp x0, 0
+    b.ge .dstate_ok
+    mov x1, x0
+    adr x0, s_err_state
+    mov x2, 18
+    b fail_code
+.dstate_ok:
 
     // Print readback values
     adr x0, s_res_w32
@@ -693,6 +724,9 @@ s_err_pwait:   cstr "ERR wait_paging_fence: "
 s_err_sub:     cstr "ERR submit_command: "
 s_err_sig:     cstr "ERR signal_fence_gpu2: "
 s_err_wait:    cstr "ERR wait_fence_cpu: "
+s_err_pm4:     cstr "ERR pm4_emit overflow: "
+s_err_inv:     cstr "ERR invalidate_cache: "
+s_err_state:   cstr "ERR get_device_state: "
 
 align 8
 file_end:

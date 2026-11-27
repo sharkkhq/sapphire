@@ -10,12 +10,13 @@ trap 'rm -rf "$TMP"' EXIT
 SELFHOST="${SELFHOST:-./kyogre-selfhost}"
 KYOGRE="${KYOGRE:-./kyogre}"
 
-echo "==> 1. Zero-byte import guarantee (GPU ABI + Adreno PM4 modules, selfhost + C17)"
+echo "==> 1. Zero-byte import guarantee & Layer 0/1 boundaries (selfhost + C17)"
 cat > "$TMP/zero_gpu.asm" << 'EOF'
 import "std/abi/drm.asm" as drm
 import "std/abi/dxg.asm" as dxg
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/dxg/rt.asm" as dxgrt
 EOF
 for arch in aarch64 x86; do
     "$SELFHOST" as --arch "$arch" -I . "$TMP/zero_gpu.asm" -o "$TMP/z_sh_${arch}.bin"
@@ -23,7 +24,13 @@ for arch in aarch64 x86; do
     cmp "$TMP/z_sh_${arch}.bin" "$TMP/z_c_${arch}.bin"
     test "$(wc -c < "$TMP/z_sh_${arch}.bin")" -eq 0
 done
-echo "    OK: 0 bytes on import (aarch64 + x86, selfhost + C17 parity)"
+if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/adreno/pm4_regs.asm; then
+    echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
+fi
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/adreno/pm4.asm; then
+    echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
+fi
+echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
 
 echo "==> 2. Bit-31 _IOWR ioctl constant encoding parity (selfhost vs C17, aarch64 + x86)"
 cat > "$TMP/ioctl_imm.asm" << 'EOF'
@@ -145,8 +152,8 @@ EOF
 "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
 cmp "$TMP/adv_sh.txt" "$TMP/adv_c.txt"
 proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh.txt")
-if [ "$proven_cnt" -ne 16 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
-    echo "FAIL: expected 16/16 PROVEN contracts (got $proven_cnt)"
+if [ "$proven_cnt" -ne 17 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
+    echo "FAIL: expected 17/17 PROVEN contracts (got $proven_cnt)"
     cat "$TMP/adv_sh.txt"
     exit 1
 fi
@@ -156,7 +163,7 @@ if [ -n "$adv_find" ]; then
     echo "$adv_find"
     exit 1
 fi
-echo "    OK: 16/16 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
+echo "    OK: 17/17 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
 
 if [ "$(uname -m)" = "aarch64" ]; then
     echo "==> 6. Native AArch64 Adreno PM4 oracle test (Mesa freedreno_pm4.h decoder)"
@@ -254,14 +261,21 @@ int main(void) {
     for (uint32_t v = 0; v < 4096; v++) {
         assert(k_pm4_odd_parity(v) == ref_odd_parity(v));
     }
+    const uint32_t hi_vals[] = {0x3ffffu, 0x10000u, 0x80000000u, 0xdeadbeefu, 0xffffffffu};
+    for (size_t i = 0; i < sizeof(hi_vals)/sizeof(hi_vals[0]); i++) {
+        assert(k_pm4_odd_parity(hi_vals[i]) == ref_odd_parity(hi_vals[i]));
+    }
     assert(k_pm4_odd_parity(0) == 1);
     assert(k_pm4_odd_parity(0x3d) == 0); /* 0b111101 -> 5 ones -> odd parity 0 */
+    assert(ref_pkt_is_type4(k_pm4_pkt4_hdr(0x3ffffu, 0x7fu)));
+    assert(ref_pkt_is_type7(k_pm4_pkt7_hdr(0x7fu, 0x3fffu)));
 
     uint32_t buf[64];
     memset(buf, 0xaa, sizeof(buf));
     Pm4Stream s;
     assert(k_pm4_init(&s, buf, 64) == &s);
 
+    assert(k_pm4_emit_nop(&s, 0) == 1);
     assert(k_pm4_emit_nop(&s, 2) == 1);
     assert(k_pm4_emit_pkt4_reg1(&s, 0x8801, 0x12345678u) == 1);
     assert(k_pm4_emit_mem_write32(&s, 0x00000012cafe0000ULL, 0xcafebabeu) == 1);
@@ -275,6 +289,9 @@ int main(void) {
 
     /* Walk and validate every packet in the stream */
     uint64_t idx = 0;
+    /* 0. CP_NOP (cnt=0) */
+    assert(ref_pkt_is_type7(buf[idx]) && buf[idx] == 0x70108000u);
+    idx += 1;
     /* 1. CP_NOP (cnt=2) */
     assert(ref_pkt_is_type7(buf[idx]));
     assert(((buf[idx] >> 16) & 0x7f) == 0x10 && (buf[idx] & 0x3fff) == 2);
@@ -331,10 +348,17 @@ int main(void) {
     assert(s.dwords == idx);
     assert(k_pm4_len_bytes(&s) == idx * 4);
 
-    /* Overflow check: cap=2 rejects a 4-dword CP_MEM_WRITE cleanly */
-    uint32_t tiny[2];
+    /* Atomic overflow check: cap=2 rejects 4-dword CP_MEM_WRITE with s.dwords untouched */
+    uint32_t tiny[2] = {0x55555555u, 0x66666666u};
     k_pm4_init(&s, tiny, 2);
     assert(k_pm4_emit_mem_write32(&s, 0x1000, 1) == 0);
+    assert(s.dwords == 0 && tiny[0] == 0x55555555u && tiny[1] == 0x66666666u);
+
+    /* Range rejection checks: oversized NOP and zero/oversized IB */
+    k_pm4_init(&s, buf, 64);
+    assert(k_pm4_emit_nop(&s, 0x4000u) == 0 && s.dwords == 0);
+    assert(k_pm4_emit_indirect_buffer(&s, 0x1000, 0) == 0 && s.dwords == 0);
+    assert(k_pm4_emit_indirect_buffer(&s, 0x1000, 0x100000u) == 0 && s.dwords == 0);
 
     printf("PM4_ORACLE_OK (%llu dwords / %llu bytes verified)\n",
            (unsigned long long)idx, (unsigned long long)(idx * 4));
@@ -348,8 +372,9 @@ EOF
     "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_sh.txt"
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_c.txt"
     cmp "$TMP/dxg_adv_sh.txt" "$TMP/dxg_adv_c.txt"
-    if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/dxg_adv_sh.txt"; then
-        echo "FAIL: unproven/violated contract in dxg_probe.asm"
+    dxg_proven=$(grep -c '^\[PROVEN  \]' "$TMP/dxg_adv_sh.txt")
+    if [ "$dxg_proven" -ne 52 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/dxg_adv_sh.txt"; then
+        echo "FAIL: expected 52/52 PROVEN contracts in dxg_probe.asm (got $dxg_proven)"
         cat "$TMP/dxg_adv_sh.txt"
         exit 1
     fi
@@ -362,10 +387,11 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_c"
     cmp "$TMP/dxg_probe_sh" "$TMP/dxg_probe_c"
-    echo "    OK: dxg_probe ($(wc -c < "$TMP/dxg_probe_sh") B, $(grep -c '^\[PROVEN' "$TMP/dxg_adv_sh.txt") contracts PROVEN, selfhost == C17)"
+    echo "    OK: dxg_probe ($(wc -c < "$TMP/dxg_probe_sh") B, ${dxg_proven}/52 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/dxg_probe_sh"
         "$TMP/dxg_probe_sh" | tee "$TMP/dxg_probe.out"
+        grep -q 'device_exec_state=1' "$TMP/dxg_probe.out"
         grep -q '^DXG_PROBE_OK$' "$TMP/dxg_probe.out"
     else
         echo "    SKIP live /dev/dxg run (device not present)"
@@ -375,8 +401,9 @@ EOF
     "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_sh.txt"
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
     cmp "$TMP/p1_adv_sh.txt" "$TMP/p1_adv_c.txt"
-    if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
-        echo "FAIL: unproven/violated contract in adreno_phase1.asm"
+    p1_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p1_adv_sh.txt")
+    if [ "$p1_proven" -ne 69 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
+        echo "FAIL: expected 69/69 PROVEN contracts in adreno_phase1.asm (got $p1_proven)"
         cat "$TMP/p1_adv_sh.txt"
         exit 1
     fi

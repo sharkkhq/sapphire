@@ -617,10 +617,13 @@ dxg_wait_fence_cpu:
         str x5,  [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.objects]
         add x5, sp, frame.fval
         str x5,  [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.fence_values]
+    .retry:
         mov x0, x19
         movi w1, dxg.LX_DXWAITFORSYNCHRONIZATIONOBJECTFROMCPU
         add x2, sp, frame.req
         bl linux.ioctl
+        cmn x0, sys.EINTR
+        b.eq .retry
     end
     ret
 

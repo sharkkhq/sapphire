@@ -422,6 +422,7 @@ _start:
     mov w2, dxg.D3DKMT_DEVICESTATE_EXECUTION
     addr x3, g_dstate
     bl dxgrt.dxg_get_device_state
+    mov x28, x0                     // x28 = get_device_state ret
     adr x0, s_dstate
     bl print_cstr
     addr x9, g_dstate
@@ -453,9 +454,24 @@ _start:
     mov x0, x19
     bl linux.close
 
+    // Verify context creation and active device execution state strictly
+    cmp x27, 0
+    b.lt .err_ctx_state
+    cbz w26, .err_ctx_state
+    cmp x28, 0
+    b.lt .err_ctx_state
+    addr x9, g_dstate
+    ldr w0, [x9, dxg.D3dkmtGetDeviceState.state_data]
+    cmp w0, dxg.D3DKMT_DEVICEEXECUTION_ACTIVE
+    b.ne .err_ctx_state
+
     adr x0, s_ok
     bl print_cstr
     mov x0, 0
+    b linux.exit
+
+.err_ctx_state:
+    mov x0, 7
     b linux.exit
 
 .err_dev:

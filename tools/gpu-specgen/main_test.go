@@ -133,3 +133,39 @@ func TestAMDJSONParse(t *testing.T) {
 		}
 	}
 }
+
+func TestFreedrenoConflictAndNonChipStripe(t *testing.T) {
+	stripeXML := `<database>
+  <domain name="CP_DRAW_TEST" width="32">
+    <stripe varset="mode" variants="MODE_A">
+      <reg32 offset="3" name="OFF"/>
+    </stripe>
+    <stripe varset="mode" variants="MODE_B">
+      <reg32 offset="6" name="OFF"/>
+    </stripe>
+  </domain>
+</database>`
+	spec, err := parseFreedreno(strings.NewReader(stripeXML), "A7XX", "", nil)
+	if err != nil {
+		t.Fatalf("non-chip stripe should qualify instead of colliding: %v", err)
+	}
+	asm := string(formatKyogreAsm(spec, "stripe"))
+	for _, w := range []string{
+		"CP_DRAW_TEST_MODE_A_OFF_OFFSET = 0x3",
+		"CP_DRAW_TEST_MODE_B_OFF_OFFSET = 0x6",
+	} {
+		if !strings.Contains(asm, w) {
+			t.Errorf("missing expected line %q in:\n%s", w, asm)
+		}
+	}
+
+	conflictXML := `<database>
+  <enum name="bad_enum">
+    <value name="DUP_SYM" value="0x1"/>
+    <value name="DUP_SYM" value="0x2"/>
+  </enum>
+</database>`
+	if _, err := parseFreedreno(strings.NewReader(conflictXML), "A7XX", "", nil); err == nil {
+		t.Fatalf("expected conflict error on duplicate symbol with different values")
+	}
+}

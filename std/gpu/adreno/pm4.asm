@@ -48,6 +48,14 @@ contract pm4_push
     stack_net 0
 end
 
+contract pm4_reserve
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x2, x3, x4, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract pm4_odd_parity
     inputs    x0
     outputs   x0
@@ -187,6 +195,21 @@ pm4_push:
     mov x0, 0
     ret
 
+// pm4_reserve(x0=stream, x1=needed_dwords) -> x0=1 if (cap - dwords) >= needed, else 0
+pm4_reserve:
+    ldr x2, [x0, Pm4Stream.dwords]
+    ldr x3, [x0, Pm4Stream.cap]
+    cmp x2, x3
+    b.hi .no_room
+    sub x4, x3, x2
+    cmp x4, x1
+    b.lo .no_room
+    mov x0, 1
+    ret
+.no_room:
+    mov x0, 0
+    ret
+
 // pm4_odd_parity(w0=val) -> w0=odd parity bit (0 or 1)
 // Formula: (~0x6996 >> ((v ^ (v>>16) ^ (v>>8) ^ (v>>4)) & 0xf)) & 1
 // Note: (~0x6996 & 0xffff) == 0x9669
@@ -250,18 +273,21 @@ pm4_pkt7_hdr:
     orr w0, w0, w4, lsl 23
     ret
 
-// pm4_emit_pkt4_reg1(x0=stream, w1=reg, w2=val) -> x0=1 ok / 0 overflow
+// pm4_emit_pkt4_reg1(x0=stream, w1=reg, w2=val) -> x0=1 ok / 0 overflow (atomic)
 pm4_emit_pkt4_reg1:
     frame save x30 align 16
         mov x9, x0
         mov w10, w2
-        mov w0, w1
+        mov w7, w1
+        mov x1, 2
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, w7
         mov w1, 1
         bl pm4_pkt4_hdr
         mov w1, w0
         mov x0, x9
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w10
         bl pm4_push
@@ -269,28 +295,35 @@ pm4_emit_pkt4_reg1:
     end
     ret
 
-// pm4_emit_nop(x0=stream, w1=payload_dwords) -> x0=1 ok / 0 overflow
+// pm4_emit_nop(x0=stream, w1=payload_dwords) -> x0=1 ok / 0 overflow or out-of-range (atomic)
 pm4_emit_nop:
     frame save x30 align 16
         mov x9, x0
-        and w10, w1, 0x3fff
+        mov w10, w1
+        mov w2, 0x3fff
+        cmp w10, w2
+        b.hi .fail
+        add x1, x10, 1              // 1 header + payload_dwords
+        bl pm4_reserve
+        cbz x0, .done
         mov w0, pm4r.CP_NOP
         mov w1, w10
         bl pm4_pkt7_hdr
         mov w1, w0
         mov x0, x9
         bl pm4_push
-        cbz x0, .done
     .lp:
         cbz w10, .ok
         mov x0, x9
         mov w1, 0
         bl pm4_push
-        cbz x0, .done
         sub w10, w10, 1
         b .lp
     .ok:
         mov x0, 1
+        b .done
+    .fail:
+        mov x0, 0
     .done:
     end
     ret
@@ -334,28 +367,28 @@ pm4_emit_wait_for_me:
     end
     ret
 
-// pm4_emit_mem_write32(x0=stream, x1=gpu_va, w2=val32) -> x0=1 ok / 0 overflow
-// Payload: [addr_lo, addr_hi, val32] (cnt=3)
+// pm4_emit_mem_write32(x0=stream, x1=gpu_va, w2=val32) -> x0=1 ok / 0 overflow (atomic)
+// Payload: [addr_lo, addr_hi, val32] (cnt=3, total=4 dwords)
 pm4_emit_mem_write32:
     frame save x30 align 16
         mov x9, x0
         mov x7, x1
         mov w10, w2
+        mov x1, 4
+        bl pm4_reserve
+        cbz x0, .done
         mov w0, pm4r.CP_MEM_WRITE
         mov w1, 3
         bl pm4_pkt7_hdr
         mov w1, w0
         mov x0, x9
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w7
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         lsr x1, x7, 32
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w10
         bl pm4_push
@@ -363,32 +396,31 @@ pm4_emit_mem_write32:
     end
     ret
 
-// pm4_emit_mem_write64(x0=stream, x1=gpu_va, x2=val64) -> x0=1 ok / 0 overflow
-// Payload: [addr_lo, addr_hi, val_lo, val_hi] (cnt=4)
+// pm4_emit_mem_write64(x0=stream, x1=gpu_va, x2=val64) -> x0=1 ok / 0 overflow (atomic)
+// Payload: [addr_lo, addr_hi, val_lo, val_hi] (cnt=4, total=5 dwords)
 pm4_emit_mem_write64:
     frame save x30 align 16
         mov x9, x0
         mov x7, x1
         mov x10, x2
+        mov x1, 5
+        bl pm4_reserve
+        cbz x0, .done
         mov w0, pm4r.CP_MEM_WRITE
         mov w1, 4
         bl pm4_pkt7_hdr
         mov w1, w0
         mov x0, x9
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w7
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         lsr x1, x7, 32
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w10
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         lsr x1, x10, 32
         bl pm4_push
@@ -396,38 +428,44 @@ pm4_emit_mem_write64:
     end
     ret
 
-// pm4_emit_indirect_buffer(x0=stream, x1=ib_gpu_va, w2=ib_dwords) -> x0=1 ok / 0 overflow
-// Payload: [ib_lo, ib_hi, ib_dwords & 0xfffff] (cnt=3)
+// pm4_emit_indirect_buffer(x0=stream, x1=ib_gpu_va, w2=ib_dwords) -> x0=1 ok / 0 overflow or out-of-range (atomic)
+// Payload: [ib_lo, ib_hi, ib_dwords] (1 <= ib_dwords <= 0xfffff, cnt=3, total=4 dwords)
 pm4_emit_indirect_buffer:
     frame save x30 align 16
         mov x9, x0
         mov x7, x1
-        movi w10, pm4r.CP_INDIRECT_BUFFER_2_IB_SIZE_MASK
-        and w10, w2, w10
+        mov w10, w2
+        cbz w10, .fail
+        movi w3, pm4r.CP_INDIRECT_BUFFER_2_IB_SIZE_MASK
+        cmp w10, w3
+        b.hi .fail
+        mov x1, 4
+        bl pm4_reserve
+        cbz x0, .done
         mov w0, pm4r.CP_INDIRECT_BUFFER
         mov w1, 3
         bl pm4_pkt7_hdr
         mov w1, w0
         mov x0, x9
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w7
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         lsr x1, x7, 32
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w10
         bl pm4_push
+        b .done
+    .fail:
+        mov x0, 0
     .done:
     end
     ret
 
-// pm4_emit_event_write7_ts32(x0=stream, w1=event_id, x2=gpu_va, w3=val32) -> x0=1 ok / 0 overflow
-// Payload: [ctrl(EVENT | WRITE_ENABLED | EV_WRITE_USER_32B | EV_DST_RAM), addr_lo, addr_hi, val32] (cnt=4)
+// pm4_emit_event_write7_ts32(x0=stream, w1=event_id, x2=gpu_va, w3=val32) -> x0=1 ok / 0 overflow (atomic)
+// Payload: [ctrl(EVENT | WRITE_ENABLED | EV_WRITE_USER_32B | EV_DST_RAM), addr_lo, addr_hi, val32] (cnt=4, total=5 dwords)
 pm4_emit_event_write7_ts32:
     frame save x30 align 16
         mov x9, x0
@@ -436,25 +474,24 @@ pm4_emit_event_write7_ts32:
         orr w10, w10, w4            // EV_WRITE_USER_32B=0, EV_DST_RAM=0
         mov x7, x2
         mov w11, w3
+        mov x1, 5
+        bl pm4_reserve
+        cbz x0, .done
         mov w0, pm4r.CP_EVENT_WRITE7
         mov w1, 4
         bl pm4_pkt7_hdr
         mov w1, w0
         mov x0, x9
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w10
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w7
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         lsr x1, x7, 32
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w11
         bl pm4_push
@@ -462,8 +499,9 @@ pm4_emit_event_write7_ts32:
     end
     ret
 
-// pm4_emit_reg_to_mem(x0=stream, w1=reg, w2=cnt, x3=gpu_va) -> x0=1 ok / 0 overflow
-// Payload: [(reg & 0x3ffff) | ((cnt & 0xfff) << 18), addr_lo, addr_hi] (cnt=3)
+// pm4_emit_reg_to_mem(x0=stream, w1=reg, w2=cnt, x3=gpu_va) -> x0=1 ok / 0 overflow (atomic)
+// Note: per adreno_pm4.xml, hardware copies max(cnt, 1) consecutive 32-bit registers.
+// Payload: [(reg & 0x3ffff) | ((cnt & 0xfff) << 18), addr_lo, addr_hi] (cnt=3, total=4 dwords)
 pm4_emit_reg_to_mem:
     frame save x30 align 16
         mov x9, x0
@@ -472,21 +510,21 @@ pm4_emit_reg_to_mem:
         and w11, w2, 0xfff
         orr w10, w10, w11, lsl pm4r.CP_REG_TO_MEM_0_CNT_SHIFT
         mov x7, x3
+        mov x1, 4
+        bl pm4_reserve
+        cbz x0, .done
         mov w0, pm4r.CP_REG_TO_MEM
         mov w1, 3
         bl pm4_pkt7_hdr
         mov w1, w0
         mov x0, x9
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w10
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         mov w1, w7
         bl pm4_push
-        cbz x0, .done
         mov x0, x9
         lsr x1, x7, 32
         bl pm4_push
