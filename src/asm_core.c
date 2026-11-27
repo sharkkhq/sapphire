@@ -11,7 +11,7 @@
 
 bool asm_is_directive(const char *s) {
     static const char *const dirs[] = {
-        "bits", "org", "byte", "word", "dword", "qword", "f32", "f64",
+        "bits", "org", "byte", "cstr", "word", "dword", "qword", "f32", "f64",
         "fill", "align", "padto", "include", "import", "region", "emit",
         "export", "extern",
         "struct", "enum", "assert", "contract", "frame",
@@ -909,7 +909,7 @@ static bool parse_include_file(AsmContext *ctx, const char *path, SrcLoc inc_loc
 }
 
 static bool parse_data_directive(AsmContext *ctx, int mod_idx, int scope_label_idx, int bits,
-                                 int width_bytes, SrcLoc loc,
+                                 int width_bytes, bool nul_terminate, SrcLoc loc,
                                  const Token *toks, size_t ntoks, size_t *pos) {
     DataItem *items = NULL;
     size_t count = 0, cap = 0;
@@ -957,6 +957,21 @@ static bool parse_data_directive(AsmContext *ctx, int mod_idx, int scope_label_i
             continue;
         }
         break;
+    }
+
+    if (nul_terminate) {
+        if (count == cap) {
+            cap = cap ? cap * 2 : 8;
+            items = xrealloc(items, cap * sizeof(DataItem));
+        }
+        uint8_t *z = xmalloc(1);
+        z[0] = 0;
+        items[count++] = (DataItem){
+            .kind = DATA_STRING,
+            .loc = loc,
+            .bytes = z,
+            .len = 1,
+        };
     }
 
     expect_eol(toks, ntoks, pos, &ctx->diags);
@@ -1231,6 +1246,24 @@ static void emit_region_into_current(AsmContext *ctx, int rid, SrcLoc emit_loc) 
     }
     r->emitted = true;
     if (ctx->active_region_idx < 0) ctx->org_blocked = true;
+
+    if (r->align > 1 && r->stmt_len > 0) {
+        if (ctx->active_region_idx >= 0 && r->align > ctx->regions[ctx->active_region_idx].align) {
+            ctx->regions[ctx->active_region_idx].align = r->align;
+        }
+        int aidx = add_stmt(ctx, (Stmt){
+            .kind = STMT_ALIGN,
+            .loc = emit_loc,
+            .module_idx = r->stmts[0].module_idx,
+            .scope_label_idx = -1,
+            .bits = r->stmts[0].bits,
+            .layout_arg = r->align,
+            .fill_byte = 0,
+        });
+        if (ctx->active_region_idx < 0) {
+            ctx->stmts[aidx].source_region_idx = rid;
+        }
+    }
 
     size_t base = asm_stmt_count(ctx);
     for (size_t i = 0; i < r->stmt_len; i++) {
@@ -2582,10 +2615,12 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
         }
 
         if (ascii_strcasecmp(kw, "byte") == 0 ||
+            ascii_strcasecmp(kw, "cstr") == 0 ||
             ascii_strcasecmp(kw, "word") == 0 ||
             ascii_strcasecmp(kw, "dword") == 0 ||
             ascii_strcasecmp(kw, "qword") == 0) {
-            int dw = (ascii_strcasecmp(kw, "byte") == 0) ? 1 :
+            bool is_cstr = (ascii_strcasecmp(kw, "cstr") == 0);
+            int dw = (ascii_strcasecmp(kw, "byte") == 0 || is_cstr) ? 1 :
                      (ascii_strcasecmp(kw, "word") == 0) ? 2 :
                      (ascii_strcasecmp(kw, "dword") == 0) ? 4 : 8;
             pos++;
@@ -2604,7 +2639,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 continue;
             }
-            parse_data_directive(ctx, mod_idx, cur_scope, cur_bits, dw, kw_loc, toks, ntoks, &pos);
+            parse_data_directive(ctx, mod_idx, cur_scope, cur_bits, dw, is_cstr, kw_loc, toks, ntoks, &pos);
             continue;
         }
 

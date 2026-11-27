@@ -995,15 +995,22 @@ static bool encode_add_sub(AsmContext *ctx, const Stmt *stmt, const A64Insn *ins
                         (imm12 << 10) | (rn.num << 5) | rd.num;
             return true;
         }
-        /* No explicit shift: auto-select lsl #12 if divisible by 4096 */
-        if (i128_fits_unsigned(imm.val, 12)) {
-            uint32_t imm12 = (uint32_t)i128_to_u64(imm.val);
-            *out_word = (sf << 31) | (op << 30) | (S << 29) | (0x22u << 23) | (imm12 << 10) | (rn.num << 5) | rd.num;
+        /* No explicit shift: auto-select lsl #12 if divisible by 4096.
+           For cmp/cmn aliases, negative immediate -k flips cmp <-> cmn. */
+        I128 val = imm.val;
+        uint32_t eff_op = op;
+        if (is_cmp_alias && i128_is_neg(val)) {
+            val = i128_neg(val);
+            eff_op = 1u - op;
+        }
+        if (i128_fits_unsigned(val, 12)) {
+            uint32_t imm12 = (uint32_t)i128_to_u64(val);
+            *out_word = (sf << 31) | (eff_op << 30) | (S << 29) | (0x22u << 23) | (imm12 << 10) | (rn.num << 5) | rd.num;
             return true;
         }
-        if (i128_fits_unsigned(imm.val, 24) && (i128_to_u64(imm.val) & 0xFFFu) == 0) {
-            uint32_t imm12 = (uint32_t)(i128_to_u64(imm.val) >> 12);
-            *out_word = (sf << 31) | (op << 30) | (S << 29) | (0x22u << 23) | (1u << 22) |
+        if (i128_fits_unsigned(val, 24) && (i128_to_u64(val) & 0xFFFu) == 0) {
+            uint32_t imm12 = (uint32_t)(i128_to_u64(val) >> 12);
+            *out_word = (sf << 31) | (eff_op << 30) | (S << 29) | (0x22u << 23) | (1u << 22) |
                         (imm12 << 10) | (rn.num << 5) | rd.num;
             return true;
         }
@@ -2277,11 +2284,13 @@ bool a64_encode_insn(AsmContext *ctx, const Stmt *stmt, const A64Insn *insn,
             const A64Operand *src2 = &insn->ops[bi + 1];
             const A64Operand *mod  = (nops == bi + 3) ? &insn->ops[bi + 2] : NULL;
 
-            if (src2->kind == A64_OP_IMM && !mod && linv == 0 && is_reg_zr_gp(rn)) {
+            if (src2->kind == A64_OP_IMM && !mod && (linv == 0 || lopc == 0 || lopc == 3) && is_reg_zr_gp(rn)) {
                 EvalResult imm;
                 if (!eval_op_imm(ctx, stmt, src2->imm, false, &imm)) return false;
+                uint64_t bm_val = i128_to_u64(imm.val);
+                if (linv) bm_val = ~bm_val;
                 uint32_t n = 0, immr = 0, imms = 0;
-                if (!a64_encode_bitmask_imm(i128_to_u64(imm.val), sf ? 64 : 32, &n, &immr, &imms)) {
+                if (!a64_encode_bitmask_imm(bm_val, sf ? 64 : 32, &n, &immr, &imms)) {
                     char buf[64]; i128_format(imm.val, buf, sizeof(buf));
                     diag_error(&ctx->diags, src2->loc, "immediate %s is not a valid AArch64 bitmask immediate", buf);
                     return false;

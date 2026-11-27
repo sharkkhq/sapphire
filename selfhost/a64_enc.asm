@@ -1952,7 +1952,16 @@ enc_add_sub:
     b.hi .err_imm
     b .emit_imm
 .imm_auto:
+    cbz x12, .imm_pos
+    // For cmp/cmn aliases, negative immediate -k flips cmp <-> cmn
+    cbz x22, .err_imm
+    cmn x12, 1
+    b.ne .err_imm
+    negs x11, x11
+    sbc x12, xzr, x12
     cbnz x12, .err_imm
+    eor x20, x20, 1
+.imm_pos:
     cmp x11, 4095
     b.ls .emit_imm
     tst x11, 0xfff
@@ -2917,7 +2926,12 @@ encode_stmt:
 
 .log_imm:
     tst x26, 1
+    b.eq .log_imm_ok
+    // Allow bic (opc=0) and bics (opc=3) with inverted bitmask immediate
+    cbz x27, .log_imm_ok
+    cmp x27, 3
     b.ne .unsup
+.log_imm_ok:
     stp x8, x13, [sp, -32]!
     str x14, [sp, 16]
     ldr x0, [x11, AO_E]
@@ -2925,6 +2939,10 @@ encode_stmt:
     ldr x14, [sp, 16]
     ldp x8, x13, [sp], 32
     cbz x3, .done
+    tst x26, 1
+    b.eq .log_imm_noinv
+    mvn x0, x0
+.log_imm_noinv:
     mov x1, 32
     mov x2, 64
     cmp x8, 0

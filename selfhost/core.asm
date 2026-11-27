@@ -217,6 +217,7 @@ is_directive:
 .d_bits:    byte "bits", 0
 .d_org:     byte "org", 0
 .d_byte:    byte "byte", 0
+.d_cstr:    byte "cstr", 0
 .d_word:    byte "word", 0
 .d_dword:   byte "dword", 0
 .d_qword:   byte "qword", 0
@@ -242,7 +243,7 @@ is_directive:
 .d_extern:     byte "extern", 0
 align 8
 .dir_tbl:
-    qword .d_bits, .d_org, .d_byte, .d_word, .d_dword
+    qword .d_bits, .d_org, .d_byte, .d_cstr, .d_word, .d_dword
     qword .d_qword, .d_f32, .d_f64, .d_fill, .d_align, .d_padto, .d_include
     qword .d_import, .d_region, .d_emit
     qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame
@@ -2158,11 +2159,15 @@ parse_file_tokens:
     bl sys.strcaseeq
     cbnz x0, .dir_org
 
-    // byte / word / dword / qword
+    // byte / cstr / word / dword / qword
     mov x0, x27
     adr x1, .kw_byte
     bl sys.strcaseeq
     cbnz x0, .dir_byte
+    mov x0, x27
+    adr x1, .kw_cstr
+    bl sys.strcaseeq
+    cbnz x0, .dir_cstr
     mov x0, x27
     adr x1, .kw_word
     bl sys.strcaseeq
@@ -2421,6 +2426,8 @@ parse_file_tokens:
     b .stmt_loop
 
 .dir_byte:  mov x0, 1
+    b .do_data
+.dir_cstr:  mov x0, 0
     b .do_data
 .dir_word:  mov x0, 2
     b .do_data
@@ -3531,6 +3538,7 @@ align 4
 .kw_bits:      byte "bits", 0
 .kw_org:       byte "org", 0
 .kw_byte:      byte "byte", 0
+.kw_cstr:      byte "cstr", 0
 .kw_word:      byte "word", 0
 .kw_dword:     byte "dword", 0
 .kw_qword:     byte "qword", 0
@@ -3668,7 +3676,7 @@ parse_data_stmt:
 
 .is_str:
     cmp x19, 1
-    b.ne .err_str_w
+    b.hi .err_str_w
     mov x11, 1
     str x11, [x10, kyogre.DI_KIND]
     ldr x11, [x27, kyogre.TK_LINE]
@@ -3698,6 +3706,20 @@ parse_data_stmt:
     b .item_loop
 
 .finish:
+    // If x19 == 0 (cstr), append trailing NUL byte and set width = 1
+    cbnz x19, .fin_w_ok
+    mov x10, kyogre.DI_SIZE
+    madd x10, x26, x10, x25
+    mov x11, 1
+    str x11, [x10, kyogre.DI_KIND]
+    str x24, [x10, kyogre.DI_LINE]
+    adr x11, .cstr_nul
+    str x11, [x10, kyogre.DI_PTR]
+    mov x11, 1
+    str x11, [x10, kyogre.DI_LEN]
+    add x26, x26, 1
+    mov x19, 1
+.fin_w_ok:
     mov x0, x20
     mov x1, x21
     mov x2, x22
@@ -3742,6 +3764,7 @@ parse_data_stmt:
     ldp x29, x30, [sp], 96
     ret
 .m_empty: byte "data directive requires at least one value", 0
+.cstr_nul: byte 0
 .m_str_w: byte "string literals are only allowed in 'byte' directives", 0
 
 align 4
@@ -6930,12 +6953,52 @@ emit_region_into_current:
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
     str x25, [sp, 64]
+    str x0, [sp, -16]!          // save rid on stack
 
     bl reg_ptr
     mov x19, x0                 // Region* r
     mov x1, 1
     str x1, [x19, kyogre.RG_EMITTED]
     bl mark_org_blocked
+
+    // Honor region align=N on emit (raw mode & enclosing region)
+    ldr x9, [x19, kyogre.RG_ALIGN]
+    cmp x9, 1
+    b.ls .es_no_align
+    ldr x10, [x19, kyogre.RG_STMT_LEN]
+    cbz x10, .es_no_align
+    ldr x11, [x28, kyogre.ST_ACT_REG]
+    cmp x11, 0
+    b.lt .es_add_al
+    mov x0, x11
+    str x9, [sp, -16]!
+    bl reg_ptr
+    ldr x9, [sp], 16
+    ldr x12, [x0, kyogre.RG_ALIGN]
+    cmp x9, x12
+    b.ls .es_add_al
+    str x9, [x0, kyogre.RG_ALIGN]
+.es_add_al:
+    ldr x24, [x19, kyogre.RG_STMTS]
+    mov x0, kyogre.STMT_ALIGN
+    ldr x1, [x24, kyogre.SN_FILE]
+    ldr x2, [x24, kyogre.SN_LINE]
+    ldr x3, [x24, kyogre.SN_MOD]
+    mov x4, -1
+    ldr x5, [x24, kyogre.SN_BITS]
+    str x9, [sp, -16]!
+    bl add_stmt
+    ldr x9, [sp], 16
+    str x9, [x0, kyogre.SN_ARG1]
+    str xzr, [x0, kyogre.SN_ARG2]
+    ldr x11, [x28, kyogre.ST_ACT_REG]
+    cmp x11, 0
+    b.ge .es_no_align
+    ldr x12, [sp]               // saved rid
+    str x12, [x0, kyogre.SN_SRC_REG]
+.es_no_align:
+    add sp, sp, 16              // pop saved rid
+
     bl cur_stmt_count
     mov x20, x0                 // base = cur_stmt_count()
 
