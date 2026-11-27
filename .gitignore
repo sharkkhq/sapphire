@@ -1,0 +1,17 @@
+# Build outputs
+/kyogre
+/kyogre-selfhost
+/kyogre-selfhost.s1
+/kyogre_s1
+/kyogre_s2
+/kyogre_s3
+*.o
+tests/test_runner
+
+# Editor / OS / WSL artifacts
+*.swp
+*.swo
+*~
+.DS_Store
+*:Zone.Identifier
+*:sec.endpointdlp

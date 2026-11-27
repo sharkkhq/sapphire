@@ -1,0 +1,107 @@
+# Kyogre Assembly Guidance System
+
+The `kyogre advise` command reads an assembly program and points out specific choices the author could make. A finding names the source line, explains what the machine does, and offers a change only when the evidence supports it. The author makes every edit. The first edition covers raw x86-64 and AArch64 instructions and the scoped `do … end` extension.
+
+## What the author sees
+
+```text
+boot.asm:18:2 [smaller-immediate]
+`mov eax, 1` also sets all of RAX to 1 and preserves flags. It saves 2 bytes here.
+```
+
+One finding normally fits in two lines. The header gives the source location and a stable rule ID. The message gives one observation and one useful choice. Use the names the author wrote. Name a physical register or flag when it explains the result. Show the alternative in the input dialect, without a patch or an instruction to apply it.
+
+| Command | Behavior |
+| --- | --- |
+| `kyogre advise FILE` | Analyze using the normal target, mode, include and layout settings. Print proven opportunities in source order. |
+| `kyogre advise FILE --intent` | Also show narrowly defined questions about intent. A question must point to an observable machine effect and state the choice that belongs to the author. |
+| `kyogre advise FILE --explain` | For each reported finding, show its source span, actual expansion, candidate or alternative intent, evidence, and cost scope. |
+| `kyogre advise FILE --hide RULE` | Hide that rule for this invocation. Repeat the option for additional rules. |
+
+Ordinary assembly runs independently of guidance. `advise` reads its inputs and writes a report to standard output. It creates no image, changes no source, and has no apply mode. A valid, completed analysis exits successfully with any number of findings. With none, standard output is empty. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default assembly path does no guidance analysis.
+
+For a deliberate spelling that recurs in review, a trailing `// advise:ignore RULE` on the reported statement hides that rule at that statement only. The base assembler treats it as an ordinary comment. The advisor reads the lexer’s comment spans, so quoted text and commented-out statements cannot create a suppression. Suppression changes reporting only.
+
+## What a finding can claim
+
+| Kind of advice | Evidence required | Typical wording |
+| --- | --- | --- |
+| Proven opportunity · default | Both spellings are legal on this target. Their modeled behavior agrees at the stated observation points, and the claimed benefit follows from the actual expansions. | “It saves 2 bytes here.” |
+| Intent question · `--intent` | A specific fact about the current source is certain. The alternative intentionally changes behavior under a clearly stated interpretation. | “If you meant to test the new count, use `until n == 0`.” |
+| CPU tuning · future opt-in | A named CPU, an explicit objective and a documented model or a supplied measurement. Identify which one supports the claim. | “On this CPU the model predicts …” or “In this benchmark …” |
+
+Keep byte count, static instruction count, instructions executed on a stated path, and execution time separate. Measure both local encodings with the active encoder. A local saving refers only to the named instructions. A final image-size claim requires a complete hypothetical layout, including alignment, fixed origins, padding and branch relaxation. A speed claim requires CPU-specific evidence. The first edition reports local size or instruction-count differences.
+
+The proof concerns synchronous architectural behavior between named points in the analyzed control flow. It accounts for registers, flags, memory and faults. Instruction addresses, individual step or interrupt boundaries, patch slots, timing and inspection of the code bytes can themselves be part of a bare-metal program’s intent. Suppress change suggestions at known layout-sensitive or deliberately fixed encodings. Elsewhere scope the wording to the measured local effect. Exact machine equivalence in every possible embedding is a stronger claim than the advisor can establish.
+
+## Analysis inputs and proof
+
+The advisor consumes a read-only snapshot from the assembler after expansion and layout. It needs source spans and include origins, the target and active mode, encoded instructions and sizes, explicit encoding constraints, labels and fixups, control-flow edges and per-instruction machine effects. The extension’s contract links each generated instruction back to the source construct that owns it. Raw instructions use corresponding ISA effects. A copy of the encoder may check a proposed spelling in private storage. That candidate never enters the program’s instruction stream.
+
+1. **Match an actual instruction sequence.** Use normalized opcodes, operand widths and physical register identities. Preserve the author’s aliases for the message. Treat data directives and unsupported or undecodable regions as opaque. Start with bounded patterns inside known code.
+2. **Check every entry and exit the rule depends on.** Resolve direct branches and alternate labels. At a merge, rely only on facts true on every relevant incoming path. An unresolved transfer that could enter the matched sequence invalidates a single-entry proof. At an unknown call, return or indirect transfer, assume any live architectural register or flag may be inspected. Apply the raw instruction’s own machine effects and infer no calling convention.
+3. **Compare observable effects.** The rule needs a value identity or an ISA-backed predicate identity as well as the effect sets. Equal read/write sets alone cannot distinguish addition from subtraction. Track overlapping registers by bit range. Track flags individually, including undefined results. A changed value is dead only if every relevant path definitely overwrites it before inspection or escape. Unknown effects and time or analysis limits yield no proof. Treat a modeled fault as an exit whose handler may inspect the state.
+4. **Check the benefit and report at the original line.** Validate native operand and branch encodability in the proposed context. When a range or fixup depends on layout, use a disposable layout or withhold the finding. Resolve the suggestion to something the author can write. A match seen both in a source construct and in its expansion produces one finding.
+
+The first rules preserve every explicit data access. An ordinary load can fault, read device state, or acknowledge an interrupt. A repeated store can publish state to a device. Equal addresses, an unused result, or identical stored values do not establish that an access may be removed. Apply the same care to atomics, barriers, ordering, access width, implicit stack accesses, and address writeback. A rule that lacks those semantics stays silent across the operation.
+
+Unknown liveness can disqualify a proven opportunity. It does not turn the same unproved suggestion into an intent question. An intent rule needs its own independently provable observation. No finding means no enabled rule established a useful claim for this input.
+
+## Initial rules
+
+| Rule and target | Emit when | Keep quiet when |
+| --- | --- | --- |
+| `smaller-immediate` · x86-64 | `mov r64, k` loads a plain unsigned 32-bit literal into an eligible data register. A write to its 32-bit view establishes the identical full 64-bit value and preserves flags. Both encodings are measured and the second is shorter. | The literal is negative or needs more than 32 bits, the operand has a relocation or an explicit encoding constraint, or there is no saving. |
+| `repeat-zero-test` · x86-64 | A register `sub` immediately precedes a `repeat` loop’s `until n == 0`. Its full-width result is the same physical `n` tested by the guard. Reusing ZF gives the same branch outcome, and every differing flag is proven dead or has an identical defined value before inspection. | Another entry bypasses the producer, the widths differ, or CF, OF or AF could escape with a different value or definedness. An unmodeled successor blocks the proof. |
+| `zero-branch` · AArch64 | Raw `cmp Xn, #0` and `b.eq L` or `b.ne L` can be written `cbz Xn, L` or `cbnz Xn, L`. The same target is reachable, entry is through the compare, and differences in NZCV are unobserved on both paths. | A label admits entry at the conditional branch, downstream code can read the compare’s flags, or the proposed target is out of range. A scoped guard that already emits `cbz` or `cbnz` has no saving. |
+| `flag-source` · AArch64, intent only | At the bottom of a `repeat`, a plain `sub` updates the count immediately before `until flags.z`. Every path into that guard passes the decrement. The decrement preserves Z. Say where Z came from only if its producer is known. | The decrement is `subs`, the guard already tests the count, control can enter past the decrement, or the suggested spelling is unavailable in this profile. |
+
+## Worked example with a loop
+
+In this x86-64 fragment, the author wants the result of a comparison in the flags on return. The advisor can account for the loop’s two successors.
+
+```text
+do
+	let n @ rcx
+	repeat
+		sub rcx, 1
+	until n == 0
+end
+cmp rax, rdx
+ret
+```
+
+```text
+scan.asm:5:2 [repeat-zero-test]
+The decrement already sets ZF from `n`. `until flags.z` saves one test (3 bytes here).
+```
+
+The written guard expands to `test rcx, rcx` and `jnz head`. The alternative emits only `jnz head`. Both branch on the same ZF. `test` clears CF and OF and leaves AF undefined, while `sub` computes all three. On the back edge the next `sub` overwrites those flags. On exit `cmp rax, rdx` overwrites them before `ret`. Both paths discharge the proof. Replacing the exit comparison with a bare `ret` makes those flags observable to an unknown caller and blocks this rule under its conservative policy.
+
+On AArch64 the same reasoning can yield a question. Assume `n` aliases `x1`, and the loop ends with `sub x1, x1, #1` followed by `until flags.z`.
+
+```text
+scan.asm:9:2 [flag-source]
+The decrement leaves Z alone, so this tests an earlier flag. If you meant to test the new count, use `until n == 0`.
+```
+
+`until n == 0` emits `cbnz x1, head` and preserves NZCV. The outcome can differ from branching on the earlier Z, which is why this appears only when the author asks for intent questions. If the earlier comparison was deliberate, the original spelling already communicates the chosen flag.
+
+## Adding a rule
+
+Each rule is a small definition with a stable ID, target and mode, advice kind, accepted operand patterns, required machine facts, observation points, proof of equivalence or statement of the intent difference, exclusions, benefit calculation, source anchor, message, and fixtures. A rule may reference the extension’s machine-effect contracts. A missing proof obligation or missing effect keeps it out of the default report. Deterministic rules and short message templates are sufficient for the first implementation.
+
+Sort findings by source origin, position and rule ID. When alternatives compete for the same operation and objective, show one best established benefit and use the rule ID to break a tie. Distinct tradeoffs can appear in `--explain`. Savings from overlapping findings must never be summed. Keep configured rules and output order independent of worker count.
+
+## Acceptance tests
+
+| Fixture | Required result |
+| --- | --- |
+| Build with guidance unused, then run it with each option | The input sources and existing outputs keep their bytes. Under the same assembly settings, the original image, symbols, fixups and listing are identical. Findings never make valid assembly fail. |
+| `mov rax, 1` and `mov rax, -1` | The first reports 7 → 5 instruction bytes when those are the measured encodings. The second stays silent. Writing `eax` would produce `0x00000000ffffffff`, not the 64-bit all-ones word. |
+| Guard reuse with two proven successors, then a return or a second entry | One finding on the authored guard in the first case. Silence when the proof is incomplete. Run source and candidate on representative inputs and compare the live registers, flags and branch destinations. |
+| AArch64 compare and branch, then a successor consuming C | The first case needs dead NZCV on both successors. The carry-consuming variant must suppress the suggestion. Check branch reach again after hypothetical layout. |
+| AArch64 flag-preserving decrement before `until flags.z` | Default output is empty for this rule. `--intent` reports the flag dependency. Seed Z both ways while keeping the count fixed to demonstrate the distinction. |
+| Suppression, aliases, alignment and parallel runs | A suppressed rule disappears at its chosen scope, alias names point to the right source statement, alignment can absorb a local saving, and repeated runs produce the same report. |
+
+[Scoped Extensions for Raw Assembly](https://chatgpt.com/space/page_e06be968c8988191a5343df22dc20b5e) · [Intel 64 and IA-32 Architectures Software Developer’s Manuals](https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html) · [Arm A64 Instruction Set Architecture Guide](https://documentation-service.arm.com/static/68cd1a81cccf2a5517018d62)
