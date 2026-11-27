@@ -98,6 +98,22 @@ contract mat4_look_at_rh
     stack_net 0
 end
 
+contract mat4_perspective_vk_rh_zo
+    inputs x0, v0, v1, v2, v3
+    outputs none
+    clobbers x0, x1, x30, v0..v7, flags
+    stack_max 80
+    stack_net 0
+end
+
+contract mat4_spin_mvp
+    inputs x0, x1, x2, v0, v1
+    outputs none
+    clobbers x0..x2, x30, v0..v7, v16..v19, flags
+    stack_max 224
+    stack_net 0
+end
+
 region text, requires=asimd, align=16
 
 // ---- Constants (PC-relative inside text region for PIC / PE64 / ELF64) ----
@@ -430,6 +446,60 @@ mat4_look_at_rh:
     str s6, [x0, 56]
 
     str s7, [x0, 60]            // 1.0
+    ret
+
+// mat4_perspective_vk_rh_zo(x0=out, s0=fovy, s1=aspect, s2=near, s3=far)
+// Same as mat4_perspective_rh_zo, with m11 negated for Vulkan clip-space +Y down.
+align 4
+mat4_perspective_vk_rh_zo:
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    mov x19, x0
+    bl mat4_perspective_rh_zo
+    ldr s0, [x19, 20]
+    fneg s0, s0
+    str s0, [x19, 20]
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// mat4_spin_mvp(x0=out_mvp, x1=out_model, x2=vp_mat, s0=angle_y, s1=angle_x)
+// Computes model = rot_y(angle_y) * rot_x(angle_x) and mvp = vp_mat * model.
+align 4
+mat4_spin_mvp:
+    stp x29, x30, [sp, -192]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp d8, d9, [sp, 48]
+    mov x19, x0                 // out_mvp
+    mov x20, x1                 // out_model
+    mov x21, x2                 // vp_mat
+    fmov s8, s0                 // angle_y
+    fmov s9, s1                 // angle_x
+
+    // [sp, 64..127] = rot_y, [sp, 128..191] = rot_x
+    add x0, sp, 64
+    fmov s0, s8
+    bl mat4_rot_y
+
+    add x0, sp, 128
+    fmov s0, s9
+    bl mat4_rot_x
+
+    mov x0, x20
+    add x1, sp, 64
+    add x2, sp, 128
+    bl mat4_mul
+
+    mov x0, x19
+    mov x1, x21
+    mov x2, x20
+    bl mat4_mul
+
+    ldp d8, d9, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 192
     ret
 end
 
