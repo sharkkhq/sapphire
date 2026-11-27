@@ -15,6 +15,7 @@ cat > "$TMP/zero_gpu.asm" << 'EOF'
 import "std/abi/drm.asm" as drm
 import "std/abi/dxg.asm" as dxg
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
+import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/dxg/rt.asm" as dxgrt
 EOF
@@ -24,7 +25,7 @@ for arch in aarch64 x86; do
     cmp "$TMP/z_sh_${arch}.bin" "$TMP/z_c_${arch}.bin"
     test "$(wc -c < "$TMP/z_sh_${arch}.bin")" -eq 0
 done
-if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/adreno/pm4_regs.asm; then
+if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
 if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/adreno/pm4.asm; then
@@ -152,8 +153,8 @@ EOF
 "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
 cmp "$TMP/adv_sh.txt" "$TMP/adv_c.txt"
 proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh.txt")
-if [ "$proven_cnt" -ne 17 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
-    echo "FAIL: expected 17/17 PROVEN contracts (got $proven_cnt)"
+if [ "$proven_cnt" -ne 23 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
+    echo "FAIL: expected 23/23 PROVEN contracts (got $proven_cnt)"
     cat "$TMP/adv_sh.txt"
     exit 1
 fi
@@ -163,7 +164,7 @@ if [ -n "$adv_find" ]; then
     echo "$adv_find"
     exit 1
 fi
-echo "    OK: 17/17 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
+echo "    OK: 23/23 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
 
 if [ "$(uname -m)" = "aarch64" ]; then
     echo "==> 6. Native AArch64 Adreno PM4 oracle test (Mesa freedreno_pm4.h decoder)"
@@ -402,8 +403,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
     cmp "$TMP/p1_adv_sh.txt" "$TMP/p1_adv_c.txt"
     p1_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p1_adv_sh.txt")
-    if [ "$p1_proven" -ne 69 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
-        echo "FAIL: expected 69/69 PROVEN contracts in adreno_phase1.asm (got $p1_proven)"
+    if [ "$p1_proven" -ne 75 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
+        echo "FAIL: expected 75/75 PROVEN contracts in adreno_phase1.asm (got $p1_proven)"
         cat "$TMP/p1_adv_sh.txt"
         exit 1
     fi

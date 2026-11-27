@@ -52,7 +52,7 @@ func TestFreedrenoParseVariantFiltering(t *testing.T) {
   </domain>
 </database>`
 
-	spec, err := parseFreedreno(strings.NewReader(xmlData), "A7XX", "", nil)
+	spec, err := parseFreedreno(strings.NewReader(xmlData), "A7XX", "", nil, nil)
 	if err != nil {
 		t.Fatalf("parseFreedreno failed: %v", err)
 	}
@@ -145,7 +145,7 @@ func TestFreedrenoConflictAndNonChipStripe(t *testing.T) {
     </stripe>
   </domain>
 </database>`
-	spec, err := parseFreedreno(strings.NewReader(stripeXML), "A7XX", "", nil)
+	spec, err := parseFreedreno(strings.NewReader(stripeXML), "A7XX", "", nil, nil)
 	if err != nil {
 		t.Fatalf("non-chip stripe should qualify instead of colliding: %v", err)
 	}
@@ -165,7 +165,39 @@ func TestFreedrenoConflictAndNonChipStripe(t *testing.T) {
     <value name="DUP_SYM" value="0x2"/>
   </enum>
 </database>`
-	if _, err := parseFreedreno(strings.NewReader(conflictXML), "A7XX", "", nil); err == nil {
+	if _, err := parseFreedreno(strings.NewReader(conflictXML), "A7XX", "", nil, nil); err == nil {
 		t.Fatalf("expected conflict error on duplicate symbol with different values")
+	}
+
+	bitsetXML := `<database>
+  <domain name="A6XX" width="32">
+    <bitset name="sp_xs_cntl_0" inline="yes">
+      <bitfield name="THREADMODE" pos="0"/>
+      <bitfield name="FULLREGFOOTPRINT" low="7" high="12"/>
+    </bitset>
+    <reg32 offset="0xa9b0" name="SP_CS_CNTL_0" type="sp_xs_cntl_0">
+      <bitfield name="MERGEDREGS" pos="31"/>
+    </reg32>
+    <reg32 offset="0xdead" name="UNRELATED_REG"/>
+  </domain>
+</database>`
+	bsSpec, err := parseFreedreno(strings.NewReader(bitsetXML), "A7XX", "", nil, parseAllowList("SP_CS_CNTL_0"))
+	if err != nil {
+		t.Fatalf("bitset expansion failed: %v", err)
+	}
+	bsAsm := string(formatKyogreAsm(bsSpec, "bitset"))
+	for _, w := range []string{
+		"SP_CS_CNTL_0_OFFSET = 0xa9b0",
+		"SP_CS_CNTL_0_THREADMODE_SHIFT = 0",
+		"SP_CS_CNTL_0_FULLREGFOOTPRINT_SHIFT = 7",
+		"SP_CS_CNTL_0_FULLREGFOOTPRINT_MASK = 0x1f80",
+		"SP_CS_CNTL_0_MERGEDREGS_SHIFT = 31",
+	} {
+		if !strings.Contains(bsAsm, w) {
+			t.Errorf("missing expected bitset line %q in:\n%s", w, bsAsm)
+		}
+	}
+	if strings.Contains(bsAsm, "UNRELATED_REG") {
+		t.Errorf("unexpected filtered reg UNRELATED_REG in:\n%s", bsAsm)
 	}
 }

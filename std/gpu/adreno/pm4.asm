@@ -160,6 +160,54 @@ contract pm4_emit_reg_to_mem
     stack_net 0
 end
 
+contract pm4_emit_pkt4_reg2
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9, x10, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_set_marker
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1..x7, x9, x10, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_thread_control
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1..x7, x9, x10, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_event_write7_bare
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1..x7, x9, x10, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_load_state6_consts
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x7, x9, x10, x11, x12, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_exec_cs
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x7, x9, x10, x11, flags
+    stack_max 16
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -527,6 +575,182 @@ pm4_emit_reg_to_mem:
         bl pm4_push
         mov x0, x9
         lsr x1, x7, 32
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_pkt4_reg2(x0=stream, w1=reg, x2=val64) -> x0=1 ok / 0 overflow (atomic)
+// Writes 64-bit register pair (lo at reg, hi at reg+1), total=3 dwords.
+pm4_emit_pkt4_reg2:
+    frame save x30 align 16
+        mov x9, x0
+        mov w7, w1
+        mov x10, x2
+        mov x1, 3
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, w7
+        mov w1, 2
+        bl pm4_pkt4_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+        mov x0, x9
+        lsr x1, x10, 32
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_set_marker(x0=stream, w1=marker_mode) -> x0=1 ok / 0 overflow (atomic)
+pm4_emit_set_marker:
+    frame save x30 align 16
+        mov x9, x0
+        mov w10, w1
+        mov x1, 2
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_SET_MARKER
+        mov w1, 1
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_thread_control(x0=stream, w1=ctrl_bits) -> x0=1 ok / 0 overflow (atomic)
+pm4_emit_thread_control:
+    frame save x30 align 16
+        mov x9, x0
+        mov w10, w1
+        mov x1, 2
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_THREAD_CONTROL
+        mov w1, 1
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_event_write7_bare(x0=stream, w1=event_id) -> x0=1 ok / 0 overflow (atomic)
+// Emits CP_EVENT_WRITE7 without memory writeback (e.g. CACHE_FLUSH7 = 0x32).
+pm4_emit_event_write7_bare:
+    frame save x30 align 16
+        mov x9, x0
+        and w10, w1, pm4r.CP_EVENT_WRITE7_0_EVENT_MASK
+        mov x1, 2
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_EVENT_WRITE7
+        mov w1, 1
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_load_state6_consts(x0=stream, w1=dst_vec4, x2=src_dwords_ptr, w3=num_vec4s) -> x0=1 ok / 0 fail (atomic)
+// Emits CP_LOAD_STATE6_FRAG(SB6_CS_SHADER, ST6_CONSTANTS, SS6_DIRECT) with inline vec4 payload.
+pm4_emit_load_state6_consts:
+    frame save x30 align 16
+        mov x9, x0
+        cbz w3, .fail
+        cmp w3, 128
+        b.hi .fail
+        mov w10, w1                 // dst_vec4
+        mov x11, x2                 // src_ptr
+        lsl w12, w3, 2              // dword_count = num_vec4s * 4
+        add x1, x12, 4              // 1 hdr + 3 state6 dwords + dword_count
+        bl pm4_reserve
+        cbz x0, .done
+        // PKT7 header: CP_LOAD_STATE6_FRAG, cnt = 3 + dword_count
+        mov w0, pm4r.CP_LOAD_STATE6_FRAG
+        add w1, w12, 3
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        // DW0: DST_OFF | (ST6_CONSTANTS<<14) | (SS6_DIRECT<<16) | (SB6_CS_SHADER<<18) | (num_vec4s<<22)
+        and w7, w10, 0x3fff
+        movi w4, (pm4r.ST6_CONSTANTS << pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT) | (pm4r.SS6_DIRECT << pm4r.CP_LOAD_STATE6_0_STATE_SRC_SHIFT) | (pm4r.SB6_CS_SHADER << pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT)
+        orr w7, w7, w4
+        lsr w5, w12, 2              // num_vec4s
+        orr w7, w7, w5, lsl pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        // DW1, DW2 = 0 (direct inline payload)
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+    .lp:
+        cbz w12, .ok
+        ldr w1, [x11]
+        add x11, x11, 4
+        mov x0, x9
+        bl pm4_push
+        sub w12, w12, 1
+        b .lp
+    .ok:
+        mov x0, 1
+        b .done
+    .fail:
+        mov x0, 0
+    .done:
+    end
+    ret
+
+// pm4_emit_exec_cs(x0=stream, w1=grid_x, w2=grid_y, w3=grid_z) -> x0=1 ok / 0 overflow (atomic)
+pm4_emit_exec_cs:
+    frame save x30 align 16
+        mov x9, x0
+        mov w7, w1
+        mov w10, w2
+        mov w11, w3
+        mov x1, 5
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_EXEC_CS
+        mov w1, 4
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+        mov x0, x9
+        mov w1, w11
         bl pm4_push
     .done:
     end

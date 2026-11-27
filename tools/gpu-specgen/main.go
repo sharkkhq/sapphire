@@ -164,7 +164,7 @@ func (n *fdNode) attr(k string) string {
 	return ""
 }
 
-func parseFreedreno(r io.Reader, variant, prefix string, allow map[string]bool) (*SpecOutput, error) {
+func parseFreedreno(r io.Reader, variant, prefix string, allow, allowRegs map[string]bool) (*SpecOutput, error) {
 	dec := xml.NewDecoder(r)
 	var root fdNode
 	if err := dec.Decode(&root); err != nil {
@@ -172,6 +172,58 @@ func parseFreedreno(r io.Reader, variant, prefix string, allow map[string]bool) 
 	}
 	out := &SpecOutput{}
 	seen := make(map[string]uint64)
+
+	// Pass 1: index <bitset name="..."> definitions (filtered by chip variant)
+	bitsets := make(map[string][]*fdNode)
+	var collectBitsets func(n *fdNode)
+	collectBitsets = func(n *fdNode) {
+		if !variantMatches(n.attr("variants"), n.attr("varset"), variant) {
+			return
+		}
+		if n.XMLName.Local == "bitset" {
+			if name := n.attr("name"); name != "" {
+				bitsets[name] = append(bitsets[name], n)
+			}
+		}
+		for i := range n.Nodes {
+			collectBitsets(&n.Nodes[i])
+		}
+	}
+	collectBitsets(&root)
+
+	emitBitfields := func(regPrefix string, nodes []fdNode) {
+		for i := range nodes {
+			bf := &nodes[i]
+			if bf.XMLName.Local != "bitfield" {
+				continue
+			}
+			if !variantMatches(bf.attr("variants"), bf.attr("varset"), variant) {
+				continue
+			}
+			bfName := bf.attr("name")
+			if bfName == "" {
+				continue
+			}
+			var lo, hi uint64
+			if posStr := bf.attr("pos"); posStr != "" {
+				p, err := parseUint(posStr)
+				if err != nil {
+					continue
+				}
+				lo, hi = p, p
+			} else {
+				var err1, err2 error
+				lo, err1 = parseUint(bf.attr("low"))
+				hi, err2 = parseUint(bf.attr("high"))
+				if err1 != nil || err2 != nil {
+					continue
+				}
+			}
+			full := regPrefix + "_" + bfName
+			out.add(full+"_SHIFT", lo, false, seen)
+			out.add(full+"_MASK", bitMask(lo, hi), true, seen)
+		}
+	}
 
 	var walk func(n *fdNode, domainPrefix string, inAllowed bool)
 	walk = func(n *fdNode, domainPrefix string, inAllowed bool) {
@@ -182,9 +234,13 @@ func parseFreedreno(r io.Reader, variant, prefix string, allow map[string]bool) 
 			return
 		}
 		switch tag {
+		case "bitset":
+			return
 		case "enum":
 			ename := n.attr("name")
-			allowed := inAllowed || len(allow) == 0 || allow[ename]
+			allowed := (inAllowed && len(allowRegs) == 0) ||
+				(len(allow) == 0 && len(allowRegs) == 0) ||
+				allow[ename] || allowRegs[ename]
 			if !allowed {
 				return
 			}
@@ -213,16 +269,23 @@ func parseFreedreno(r io.Reader, variant, prefix string, allow map[string]bool) 
 			return
 		case "domain":
 			dname := n.attr("name")
-			allowed := len(allow) == 0 || allow[dname]
-			if !allowed {
+			domAllowed := len(allow) == 0 || allow[dname]
+			if !domAllowed && len(allowRegs) == 0 {
 				return
 			}
 			dp := dname
+			if len(allowRegs) > 0 && !allow[dname] {
+				dp = ""
+			}
 			if prefix != "" {
-				dp = prefix + "_" + dname
+				if dp != "" {
+					dp = prefix + "_" + dp
+				} else {
+					dp = prefix
+				}
 			}
 			for i := range n.Nodes {
-				walk(&n.Nodes[i], dp, true)
+				walk(&n.Nodes[i], dp, domAllowed)
 			}
 			return
 		case "stripe":
@@ -245,51 +308,34 @@ func parseFreedreno(r io.Reader, variant, prefix string, allow map[string]bool) 
 			}
 			return
 		case "reg32", "reg64":
-			if !inAllowed {
+			rname := n.attr("name")
+			if len(allowRegs) > 0 {
+				if !allowRegs[rname] {
+					return
+				}
+			} else if !inAllowed {
 				return
 			}
-			rname := n.attr("name")
 			offStr := n.attr("offset")
 			regPrefix := domainPrefix
 			if rname != "" {
-				regPrefix = domainPrefix + "_" + rname
+				if regPrefix != "" {
+					regPrefix = regPrefix + "_" + rname
+				} else {
+					regPrefix = rname
+				}
 			}
 			if offStr != "" {
 				if off, err := parseUint(offStr); err == nil {
 					out.add(regPrefix+"_OFFSET", off, true, seen)
 				}
 			}
-			for i := range n.Nodes {
-				bf := &n.Nodes[i]
-				if bf.XMLName.Local != "bitfield" {
-					continue
+			if typeRef := n.attr("type"); typeRef != "" {
+				for _, bs := range bitsets[typeRef] {
+					emitBitfields(regPrefix, bs.Nodes)
 				}
-				if !variantMatches(bf.attr("variants"), bf.attr("varset"), variant) {
-					continue
-				}
-				bfName := bf.attr("name")
-				if bfName == "" {
-					continue
-				}
-				var lo, hi uint64
-				if posStr := bf.attr("pos"); posStr != "" {
-					p, err := parseUint(posStr)
-					if err != nil {
-						continue
-					}
-					lo, hi = p, p
-				} else {
-					var err1, err2 error
-					lo, err1 = parseUint(bf.attr("low"))
-					hi, err2 = parseUint(bf.attr("high"))
-					if err1 != nil || err2 != nil {
-						continue
-					}
-				}
-				full := regPrefix + "_" + bfName
-				out.add(full+"_SHIFT", lo, false, seen)
-				out.add(full+"_MASK", bitMask(lo, hi), true, seen)
 			}
+			emitBitfields(regPrefix, n.Nodes)
 			return
 		default:
 			for i := range n.Nodes {
@@ -539,6 +585,7 @@ func main() {
 	variant := flag.String("variant", "", "target chip variant for freedreno XML (e.g. A7XX)")
 	prefix := flag.String("prefix", "", "optional identifier prefix")
 	domains := flag.String("domains", "", "optional comma-separated enum/domain/register allowlist")
+	regs := flag.String("regs", "", "optional comma-separated register/enum allowlist inside freedreno domains")
 	flag.Parse()
 
 	if *inPath == "" {
@@ -553,10 +600,11 @@ func main() {
 	defer f.Close()
 
 	allow := parseAllowList(*domains)
+	allowRegs := parseAllowList(*regs)
 	var spec *SpecOutput
 	switch *format {
 	case "freedreno":
-		spec, err = parseFreedreno(f, *variant, *prefix, allow)
+		spec, err = parseFreedreno(f, *variant, *prefix, allow, allowRegs)
 	case "genxml":
 		spec, err = parseGenXML(f, *prefix, allow)
 	case "amd-json":
