@@ -3726,6 +3726,10 @@ check_contracts:
     ldr x9, [sp, 296 + CS_MREGS]
     orr x9, x9, x8
     str x9, [sp, 296 + CS_MREGS]
+    mov x1, x8
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
     b .ca_ldp_knx
 .ca_ldp_dq:
     add x0, sp, 296
@@ -3739,6 +3743,10 @@ check_contracts:
     ldr x9, [sp, 296 + CS_MVECS]
     orr x9, x9, x8
     str x9, [sp, 296 + CS_MVECS]
+    mov x1, 0
+    mov x2, x8
+    add x0, sp, 296
+    bl cstate_define
 .ca_ldp_knx:
     ldr x7, [sp, 80]
     add x7, x7, 1
@@ -4050,17 +4058,23 @@ check_contracts:
     ldr x3, [x12, a64_enc.AO_A] // first
     ldr x4, [x12, a64_enc.AO_B] // count
     ldr x5, [sp, 296 + CS_MVECS]
+    mov x8, 0
 .ca_ld1_lp:
     cbz x4, .ca_ld1_st
     and x6, x3, 31
     mov x7, 1
     lsl x7, x7, x6
     orr x5, x5, x7
+    orr x8, x8, x7
     add x3, x3, 1
     sub x4, x4, 1
     b .ca_ld1_lp
 .ca_ld1_st:
     str x5, [sp, 296 + CS_MVECS]
+    mov x1, 0
+    mov x2, x8
+    add x0, sp, 296
+    bl cstate_define
 .ca_ld1_wb:
     ldr x12, [sp, 40]
     add x13, x12, a64_enc.AO_SIZE
@@ -4260,6 +4274,10 @@ check_contracts:
     ldr x6, [sp, 296 + CS_MVECS]
     orr x6, x6, x5
     str x6, [sp, 296 + CS_MVECS]
+    mov x1, 0
+    mov x2, x5
+    add x0, sp, 296
+    bl cstate_define
     b .ca_pc_wb
 .ca_pc_lgp:
     cmp x4, 31
@@ -4269,6 +4287,10 @@ check_contracts:
     ldr x6, [sp, 296 + CS_MREGS]
     orr x6, x6, x5
     str x6, [sp, 296 + CS_MREGS]
+    mov x1, x5
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
 .ca_pc_wb:
     ldr x11, [sp, 32]
     cmp x11, 3
@@ -4602,6 +4624,10 @@ check_contracts:
     ldr x6, [sp, 296 + CS_MREGS]
     orr x6, x6, x5
     str x6, [sp, 296 + CS_MREGS]
+    mov x1, x5
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
 .cx_pop_dec:
     ldr x1, [sp, 296 + CS_SDEPTH]
     sub x1, x1, 8
@@ -4845,6 +4871,10 @@ check_contracts:
     ldr x6, [sp, 296 + CS_MREGS]
     orr x6, x6, x5
     str x6, [sp, 296 + CS_MREGS]
+    mov x1, x5
+    mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
     b .cc_propagate
 
 .cx_gen:

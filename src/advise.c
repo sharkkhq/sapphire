@@ -3892,9 +3892,14 @@ static uint32_t a64_contract_gp_writes(const A64Insn *ins) {
     for (size_t i = 0; i < sizeof(non_write) / sizeof(non_write[0]); i++) {
         if (strcmp(m, non_write[i]) == 0 || strncmp(m, "b.", 2) == 0) return 0;
     }
+    uint32_t mask = 0;
     const A64Operand *o = &ins->ops[0];
-    if (o->kind != A64_OP_REG) return 0;
-    return a64_op_read_regs(o) & ~(1u << 31);
+    if (o->kind == A64_OP_REG) mask |= a64_op_read_regs(o) & ~(1u << 31);
+    if ((strcmp(m, "ldp") == 0 || strcmp(m, "ldnp") == 0) && ins->op_count >= 2 &&
+        ins->ops[1].kind == A64_OP_REG) {
+        mask |= a64_op_read_regs(&ins->ops[1]) & ~(1u << 31);
+    }
+    return mask;
 }
 
 static uint32_t a64_contract_vec_writes(const A64Insn *ins) {
@@ -3914,13 +3919,20 @@ static uint32_t a64_contract_vec_writes(const A64Insn *ins) {
         }
         return mask;
     }
-    if (o->kind != A64_OP_REG) return 0;
-    switch (o->reg.cls) {
-    case A64_REG_B: case A64_REG_H: case A64_REG_S:
-    case A64_REG_D: case A64_REG_Q: case A64_REG_V:
-        return (o->reg.num < 32) ? (1u << o->reg.num) : 0;
-    default: return 0;
+    uint32_t mask = 0;
+    int lim = ((strcmp(m, "ldp") == 0 || strcmp(m, "ldnp") == 0) && ins->op_count >= 2) ? 2 : 1;
+    for (int i = 0; i < lim; i++) {
+        const A64Operand *op = &ins->ops[i];
+        if (op->kind != A64_OP_REG) continue;
+        switch (op->reg.cls) {
+        case A64_REG_B: case A64_REG_H: case A64_REG_S:
+        case A64_REG_D: case A64_REG_Q: case A64_REG_V:
+            if (op->reg.num < 32) mask |= (1u << op->reg.num);
+            break;
+        default: break;
+        }
     }
+    return mask;
 }
 
 static int find_label_stmt_idx(const AsmContext *ctx, int sym_idx) {
