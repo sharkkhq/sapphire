@@ -333,11 +333,11 @@ dev_open:
         ldr x9, [sp, frame.pq + dxg.D3dkmtCreatePagingQueue.fence_cpu_virtual_address]
         str x9, [x19, GpuDevice.pfence_cpu]
 
-        // 5. Create virtual context on node 0
+        // 5. Create virtual context on node 0 (flags=0; bit 0 is NULLRENDERING!)
         mov x0, x20
         mov w1, w21
         mov w2, 0
-        mov w3, 1
+        mov w3, 0
         mov w4, 0
         mov w5, 0
         bl dxgrt.dxg_create_context
