@@ -519,6 +519,112 @@ int main(void) {
 EOF
     cc -O2 "$TMP/mg_test.c" "$TMP/mg.o" -lm -o "$TMP/mg_test"
     "$TMP/mg_test"
+
+    echo "==> 6. std/gfx/image.asm (QOI encode/decode, TGA 24/32+RLE, procedural PBR textures)"
+    cat > "$TMP/img_adv.asm" << 'EOF'
+import "std/gfx/image.asm" as img
+org 0x400000
+emit img.text
+EOF
+    "$SELFHOST" advise --arch aarch64 -I . --contracts "$TMP/img_adv.asm" > "$TMP/img_adv.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/img_adv.asm" > "$TMP/img_adv_c17.txt"
+    cmp "$TMP/img_adv.txt" "$TMP/img_adv_c17.txt"
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/img_adv.txt")" -eq 5
+    ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/img_adv.txt"
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/img_adv.asm")"
+    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gfx/image.asm; then
+        echo "FAIL: std/gfx/image.asm must remain freestanding"; exit 1
+    fi
+    cat > "$TMP/img_wrap.asm" << 'EOF'
+import "std/gfx/image.asm" as img
+export k_qoi_enc
+export k_qoi_dec
+export k_tga_dec
+export k_gen_chk
+export k_gen_pbr
+region text, alloc, exec, align=16
+k_qoi_enc: b img.img_encode_qoi
+k_qoi_dec: b img.img_decode_qoi
+k_tga_dec: b img.img_decode_tga
+k_gen_chk: b img.img_gen_checker
+k_gen_pbr: b img.img_gen_pbr_tile
+emit img.text
+end
+EOF
+    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/img_wrap.asm" -o "$TMP/img.o"
+    "$KYOGRE"   as --arch aarch64 --format elf64-obj -I . "$TMP/img_wrap.asm" -o "$TMP/img_c17.o"
+    cmp "$TMP/img.o" "$TMP/img_c17.o"
+    cat > "$TMP/img_test.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct { uint32_t w, h, ch, fmt; } ImageInfo;
+extern uint64_t k_qoi_enc(const void*, uint32_t, uint32_t, void*, uint64_t);
+extern uint64_t k_qoi_dec(const void*, uint64_t, void*, uint64_t, ImageInfo*);
+extern uint64_t k_tga_dec(const void*, uint64_t, void*, uint64_t, ImageInfo*);
+extern uint64_t k_gen_chk(void*, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t);
+extern uint64_t k_gen_pbr(void*, uint32_t, uint32_t);
+int main(void) {
+    static uint8_t raw[64*64*4], dec[64*64*4], qoi[32768];
+    ImageInfo info;
+    assert(k_gen_pbr(raw, 64, 64) == 1);
+    uint64_t qlen = k_qoi_enc(raw, 64, 64, qoi, sizeof(qoi));
+    assert(qlen > 22 && qlen < sizeof(raw));
+    memset(&info, 0, sizeof(info));
+    assert(k_qoi_dec(qoi, qlen, dec, sizeof(dec), &info) == 1);
+    assert(info.w == 64 && info.h == 64 && info.ch == 4 && info.fmt == 0);
+    assert(memcmp(raw, dec, sizeof(raw)) == 0);
+    /* Checkerboard + alpha round-trip */
+    assert(k_gen_chk(raw, 16, 16, 4, 0x80112233U, 0xffeeddccU) == 1);
+    qlen = k_qoi_enc(raw, 16, 16, qoi, sizeof(qoi));
+    assert(qlen > 22 && k_qoi_dec(qoi, qlen, dec, 16*16*4, &info) == 1);
+    assert(memcmp(raw, dec, 16*16*4) == 0);
+    /* QOI spec regression: leading opaque black QOI_OP_RUN must populate index[53] before QOI_OP_INDEX(53)! */
+    uint8_t qoi_run_idx[14 + 6 + 8] = {
+        'q','o','i','f', 0,0,0,3, 0,0,0,1, 4,0,
+        0xc0,                   /* QOI_OP_RUN(1) -> (0,0,0,255), MUST populate index[53] */
+        0xfe, 10, 20, 30,       /* QOI_OP_RGB -> (10,20,30,255) */
+        53,                     /* QOI_OP_INDEX(53) -> MUST recover (0,0,0,255), NOT (0,0,0,0)! */
+        0,0,0,0, 0,0,0,1
+    };
+    assert(k_qoi_dec(qoi_run_idx, sizeof(qoi_run_idx), dec, 12, &info) == 1);
+    assert(dec[8] == 0 && dec[9] == 0 && dec[10] == 0 && dec[11] == 255);
+    /* QOI negative checks: bad magic, truncated stream, too-small dst_cap */
+    assert(k_qoi_dec(qoi, qlen - 4, dec, 16*16*4, &info) == 0);
+    assert(k_qoi_dec(qoi, qlen, dec, 16*16*4 - 4, &info) == 0);
+    qoi[0] = 'X';
+    assert(k_qoi_dec(qoi, qlen, dec, 16*16*4, &info) == 0);
+    /* TGA 24-bit bottom-left uncompressed (2x2 -> flipped vertically!) */
+    uint8_t tga24[18 + 12] = {0,0,2, 0,0,0,0,0, 0,0,0,0, 2,0, 2,0, 24, 0x00,
+        0x10,0x20,0x30, 0x40,0x50,0x60,   /* bottom row y=1 */
+        0x70,0x80,0x90, 0xa0,0xb0,0xc0};  /* top row y=0 */
+    assert(k_tga_dec(tga24, sizeof(tga24), dec, 16, &info) == 1);
+    assert(info.w == 2 && info.h == 2 && info.ch == 3);
+    assert(dec[0]==0x90 && dec[1]==0x80 && dec[2]==0x70 && dec[3]==0xff);
+    assert(dec[8]==0x30 && dec[9]==0x20 && dec[10]==0x10 && dec[11]==0xff);
+    /* TGA 32-bit RLE top-left (3x1) */
+    uint8_t tga32_rle[18 + 1 + 4] = {0,0,10, 0,0,0,0,0, 0,0,0,0, 3,0, 1,0, 32, 0x20,
+        0x82, 0x11,0x22,0x33,0x44};
+    assert(k_tga_dec(tga32_rle, sizeof(tga32_rle), dec, 12, &info) == 1);
+    assert(info.w == 3 && info.h == 1 && info.ch == 4);
+    for (int i = 0; i < 3; i++) {
+        assert(dec[i*4+0]==0x33 && dec[i*4+1]==0x22 && dec[i*4+2]==0x11 && dec[i*4+3]==0x44);
+    }
+    /* TGA negative checks: truncated, interleaved descriptor, unsupported image_type, dst_cap too small */
+    assert(k_tga_dec(tga32_rle, 17, dec, 12, &info) == 0);
+    assert(k_tga_dec(tga32_rle, sizeof(tga32_rle), dec, 8, &info) == 0);
+    tga32_rle[17] = 0x60;       /* interleaved bits [7:6] != 0 -> must reject */
+    assert(k_tga_dec(tga32_rle, sizeof(tga32_rle), dec, 12, &info) == 0);
+    tga32_rle[17] = 0x20;
+    tga32_rle[2] = 1;
+    assert(k_tga_dec(tga32_rle, sizeof(tga32_rle), dec, 12, &info) == 0);
+    printf("    OK: std/gfx/image.asm QOI + TGA 24/32/RLE + negative tests passed (5/5 PROVEN, C17==selfhost)\n");
+    return 0;
+}
+EOF
+    cc -O2 "$TMP/img_test.c" "$TMP/img.o" -o "$TMP/img_test"
+    "$TMP/img_test"
 fi
 
 echo "ALL GFX TESTS PASSED!"

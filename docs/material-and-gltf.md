@@ -73,6 +73,16 @@ Parsed into `MaterialPbr` via `mat_parse_text(src, src_len, mat_out*) -> 1|0`.
   - `gltf_extract_primitive(asset*, prim_idx, verts_out*, max_verts, idx_out*, max_idx, out_nv_ni*) -> 1|0`: Extracts `POSITION`, optional `NORMAL`, `TEXCOORD_0` (`f32`/`u8n`/`u16n`), `COLOR_0` (`VEC3`/`VEC4` `f32`/`u8n`/`u16n`, default white), and expands `u8`/`u16`/`u32` (or sequential) indices into `u32[]` with strict bounds and primitive-restart sentinel rejection.
   - `gltf_bake_adreno_verts(verts_in*, count, mat_or_null*, model_mat_or_null*, cam_pos3*, light_dir3*, out_32b*) -> 1|0`: Transforms positions by `model_mat`, transforms normals by the 3×3 cofactor (inverse-transpose) matrix, shades via `mat_shade_lit`, and outputs 32-byte `AdrenoVertex` records directly consumable by `std/gpu/adreno/gfx.asm`.
 
-## 3. Live Hardware Proof
+## 3. Freestanding Image Codec & Procedural Textures (`std/gfx/image.asm`)
 
-See `examples/gpu/adreno_gltf_render.asm`: parses a 2-mesh, 3-node hierarchical GLB 2.0 scene (`SceneRoot -> GemNode + PedestalNode`), applies a round-tripped text→binary `.kmat` emerald-chrome material override to the pedestal while preserving the GLB's brushed-gold PBR material on the octahedron gem, and renders both meshes in a single PM4 submission with `TILE6_3` Z32 hardware depth on live Qualcomm Adreno X1-85 silicon.
+Zero-dependency Layer 1 RGBA8 image library (5/5 contracts PROVEN, 0 bytes emitted on import, preserves `x18`):
+
+- `img_encode_qoi(rgba*, w, h, dst*, dst_cap) -> bytes|0` & `img_decode_qoi(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Lossless QOI (Quite OK Image) encoder/decoder implementing all 6 opcodes (`RUN`, `INDEX`, `DIFF`, `LUMA`, `RGB`, `RGBA`).
+- `img_decode_tga(src*, src_len, rgba*, dst_cap, ImageInfo*) -> 1|0`: Truevision TGA 24-bit BGR & 32-bit BGRA decoder supporting uncompressed (type 2) and RLE (type 10), bottom-up and top-down origins.
+- `img_gen_checker(rgba*, w, h, cell, col_a, col_b) -> 1|0` & `img_gen_pbr_tile(rgba*, w, h) -> 1|0`: Procedural RGBA8 textures for GPU texturing.
+
+## 4. Live Hardware Proofs
+
+- `examples/gpu/adreno_gltf_render.asm` (Linux WSL2 `/dev/dxg`): Parses a 2-mesh, 3-node hierarchical GLB 2.0 scene (`SceneRoot -> GemNode + PedestalNode`), applies a round-tripped `.kmat` emerald-chrome material override to the pedestal, and renders both meshes in a single PM4 submission with `TILE6_3` Z32 depth on live Qualcomm Adreno X1-85 silicon.
+- `examples/gpu/adreno_hw_tex_pbr.asm` (Linux WSL2 `/dev/dxg`): Generates a 64×64 procedural PBR tile, QOI-encodes and decodes it directly into Adreno GPU VRAM, and renders a rotating 3D cube using live Adreno A7xx `TPL1` hardware bilinear texture sampling (`sample2d`) + per-pixel fragment PBR shading.
+- `examples/gpu/adreno_gltf_viewer_win.asm` (Native Windows 11 ARM64 PE32+ `.exe`, 65 KiB): Standalone Windows glTF 2.0 + `.kmat` + QOI + Adreno `TPL1` hardware-textured PBR turntable viewer rendering directly to native Win32 BGRA8 (`color_swap = 1`) via zero-copy `StretchDIBits` (`SPACE` pause, `ESC` exit, `--snapshot <path.ppm>` headless verification).

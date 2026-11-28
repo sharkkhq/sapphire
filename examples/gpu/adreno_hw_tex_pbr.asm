@@ -73,41 +73,41 @@ shader vertex tex_pbr_vs
     v1  = in_pos.y
     v2  = in_pos.z
 
-    // clip.x = m00*px + m01*py + m02*pz + m03 -> v4
-    v16 = m03
-    v17 = m00
-    v4  = fma(v17, v0, v16)
-    v17 = m01
-    v4  = fma(v17, v1, v4)
-    v17 = m02
-    v4  = fma(v17, v2, v4)
+    // clip.x = m00*px + m01*py + m02*pz + m03 -> v4 (scratch v20..v21 outside varying range v8..v19)
+    v20 = m03
+    v21 = m00
+    v4  = fma(v21, v0, v20)
+    v21 = m01
+    v4  = fma(v21, v1, v4)
+    v21 = m02
+    v4  = fma(v21, v2, v4)
 
     // clip.y = m10*px + m11*py + m12*pz + m13 -> v5
-    v16 = m13
-    v17 = m10
-    v5  = fma(v17, v0, v16)
-    v17 = m11
-    v5  = fma(v17, v1, v5)
-    v17 = m12
-    v5  = fma(v17, v2, v5)
+    v20 = m13
+    v21 = m10
+    v5  = fma(v21, v0, v20)
+    v21 = m11
+    v5  = fma(v21, v1, v5)
+    v21 = m12
+    v5  = fma(v21, v2, v5)
 
     // clip.z = m20*px + m21*py + m22*pz + m23 -> v6
-    v16 = m23
-    v17 = m20
-    v6  = fma(v17, v0, v16)
-    v17 = m21
-    v6  = fma(v17, v1, v6)
-    v17 = m22
-    v6  = fma(v17, v2, v6)
+    v20 = m23
+    v21 = m20
+    v6  = fma(v21, v0, v20)
+    v21 = m21
+    v6  = fma(v21, v1, v6)
+    v21 = m22
+    v6  = fma(v21, v2, v6)
 
     // clip.w = m30*px + m31*py + m32*pz + m33 -> v7
-    v16 = m33
-    v17 = m30
-    v7  = fma(v17, v0, v16)
-    v17 = m31
-    v7  = fma(v17, v1, v7)
-    v17 = m32
-    v7  = fma(v17, v2, v7)
+    v20 = m33
+    v21 = m30
+    v7  = fma(v21, v0, v20)
+    v21 = m31
+    v7  = fma(v21, v1, v7)
+    v21 = m32
+    v7  = fma(v21, v2, v7)
     end_shader
 end
 
@@ -291,6 +291,9 @@ _start:
     b.lo .no_ppm
     ldr x0, [sp, 16]                    // argv[1]
     ldrb w1, [x0, 0]
+    cmp w1, '-'
+    b.ne .no_ppm
+    ldrb w1, [x0, 1]
     cmp w1, '-'
     b.ne .no_ppm
     ldrb w1, [x0, 2]

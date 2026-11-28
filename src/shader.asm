@@ -3128,9 +3128,9 @@ lower_target:
     bl sys.strcaseeq
     cbz x0, .lt_bad
 
-    // Allocate generous u32 buffer: (op_len * 32 + 1024) words (covers preamble + 32 vregs + VS/FS epilogue)
+    // Allocate generous u32 buffer: (op_len * 128 + 1024) words (covers preamble + 32 vregs + 78-word sample2d ops)
     ldr x22, [x19, SD_OP_LEN]
-    lsl x23, x22, 5
+    lsl x23, x22, 7
     add x23, x23, 1024          // cap_words
     lsl x0, x23, 2
     bl sys.alloc

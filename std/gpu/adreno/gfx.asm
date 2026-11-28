@@ -115,15 +115,31 @@ region text, align=4
 // Builds & loads A6XX_TEX_MEMOBJ (16 dwords/tex, ST6_SHADER=0) and A6XX_TEX_SAMP (4 dwords/tex,
 // ST6_CONSTANTS=1) via CP_LOAD_STATE6_FRAG(SB6_FS_TEX=4), plus TPL1_MODE_CNTL=0.
 gfx_emit_tex_state:
-    frame save x30, x19..x24, locals(memobj: u32[64], samp: u32[16]) align 16
+    frame save x30, x19..x25, locals(memobj: u32[64], samp: u32[16]) align 16
+        cbz x0, .fail_no_rb
+        cbz x1, .fail_no_rb
         mov x19, x0                 // Pm4Stream*
         mov x20, x1                 // GfxDrawExt*
+        ldr x25, [x19, pm4.Pm4Stream.dwords]
         ldr w21, [x20, GfxDrawExt.tex_count]
         cbz w21, .ok
         cmp w21, 4
         b.hi .fail
         ldr x22, [x20, GfxDrawExt.tex_ptr]
         cbz x22, .fail
+        // Validate optional GPU descriptor scratch upfront (before emitting any PM4 words)
+        ldr x9,  [x20, GfxDrawExt.desc_cpu_va]
+        ldr x10, [x20, GfxDrawExt.desc_gpu_va]
+        cbz x9, .chk_dir_gpu
+        cbz x10, .fail
+        tst x9, 7                   // 8B aligned for 64-bit descriptor copies
+        b.ne .fail
+        tst x10, 63                 // 64B aligned for SP_FS_TEX_CONST
+        b.ne .fail
+        b .zero_desc
+    .chk_dir_gpu:
+        cbnz x10, .fail
+    .zero_desc:
 
         // Zero local descriptor tables (64+16 = 80 dwords = 320 bytes)
         add x23, sp, frame.memobj
@@ -157,6 +173,9 @@ gfx_emit_tex_state:
         lsl w15, w12, 2
         cmp w14, w15
         b.lo .fail
+        movi w15, 0x3fffc0          // max 64B-aligned stride fitting A6XX_TEX_CONST_2_PITCH[28:7]
+        cmp w14, w15
+        b.hi .fail
         tst w14, 63                 // 64B multiple pitch
         b.ne .fail
         ldr w4,  [x10, GfxTexDesc.filter]
@@ -214,16 +233,12 @@ gfx_emit_tex_state:
         bl pm4.pm4_emit_pkt4_reg1
         cbz x0, .fail
 
-        // If caller supplied a 64B-aligned GPU descriptor scratch buffer (desc_cpu_va + desc_gpu_va),
+        // If caller supplied a 64B-aligned GPU descriptor scratch buffer (validated upfront),
         // copy A6XX_TEX_SAMP (+0, 64B) & A6XX_TEX_CONST (+64, 256B) there and bind BOTH
         // CP_LOAD_STATE6_FRAG(SS6_INDIRECT) AND SP_FS_TEX_SAMP(0xa9e0)/SP_FS_TEX_CONST(0xa9e4)
         // exactly as Mesa fd6_texture.cc requires on Adreno A6xx/A7xx!
         ldr x9,  [x20, GfxDrawExt.desc_cpu_va]
-        ldr x10, [x20, GfxDrawExt.desc_gpu_va]
         cbz x9, .emit_direct
-        cbz x10, .fail
-        tst x10, 63                 // SP_FS_TEX_CONST requires 64B alignment
-        b.ne .fail
         // Copy samp (64B -> desc+0) and memobj (256B -> desc+64)
         mov x11, 0
     .cp_samp:
@@ -275,7 +290,6 @@ gfx_emit_tex_state:
 
     .emit_direct:
         // Fallback for PM4-only callers without GPU descriptor scratch: SS6_DIRECT
-        cbnz x10, .fail
         mov x0, x19
         mov w1, r3d.CP_LOAD_STATE6_FRAG
         mov w2, r3d.SB6_FS_TEX
@@ -298,6 +312,8 @@ gfx_emit_tex_state:
         mov x0, 1
         b .done
     .fail:
+        str x25, [x19, pm4.Pm4Stream.dwords]
+    .fail_no_rb:
         mov x0, 0
     .done:
     end
@@ -419,10 +435,14 @@ gfx_emit_draw_ex:
         cbz w9, .fail
 
         // Validate VS/FS full_regs & optional upper-16-bit branchstack
+        // Min VS full_regs = 3 + (nvars >> 2): 4 for 4 vars (r0..r3), 5 for 8 vars (r0..r4), 6 for 12 vars (r0..r5)
         ldr w9, [x20, GfxDrawDesc.vs_full_regs]
         and w10, w9, 0xffff
         lsr w11, w9, 16
-        cmp w10, 4
+        ldr w12, [sp, frame.nvars]
+        lsr w12, w12, 2
+        add w12, w12, 3
+        cmp w10, w12
         b.lo .fail
         cmp w10, 48
         b.hi .fail

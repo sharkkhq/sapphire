@@ -210,9 +210,9 @@ img_decode_qoi:
         b.eq .op_diff                   // 01xxxxxx: QOI_OP_DIFF
         cmp w6, 0x80
         b.eq .op_luma                   // 10xxxxxx: QOI_OP_LUMA
-        // 11xxxxxx (0..61 -> run 1..62): QOI_OP_RUN
+        // 11xxxxxx (0..61 -> run 1..62): QOI_OP_RUN (still updates index[hash(px)] per QOI 1.0 spec)
         and w19, w5, 0x3f               // remaining repeats after emitting this pixel
-        b .emit_px
+        b .upd_idx
 
     .op_rgb:
         sub x6, x25, x24
@@ -243,7 +243,7 @@ img_decode_qoi:
     .op_index:
         and w6, w5, 0x3f
         ldr w28, [x23, x6, lsl 2]
-        b .emit_px
+        b .upd_idx
 
     .op_diff:
         // dr = ((b1 >> 4) & 3) - 2, dg = ((b1 >> 2) & 3) - 2, db = (b1 & 3) - 2
@@ -625,9 +625,10 @@ img_decode_tga:
         b.ne .fail
     .bpp_ok:
         lsr w22, w22, 3                 // bytes_per_pixel (3 or 4)
-        ldrb w23, [x0, 17]              // descriptor (bit 5 = top-down, bit 4 = right-to-left)
-        tst w23, 0x10
-        b.ne .fail                      // right-to-left unsupported
+        ldrb w23, [x0, 17]              // descriptor (bit 5=top-down, bit 4=RTL, bits 7:6=interleave)
+        mov w6, 0xd0
+        tst w23, w6
+        b.ne .fail                      // right-to-left & interleaved variants unsupported
         ubfx w23, w23, 5, 1             // top_down = (desc >> 5) & 1
 
         // Skip 18-byte header + id_len

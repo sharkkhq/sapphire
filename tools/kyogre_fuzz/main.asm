@@ -20,6 +20,7 @@ import "std/json.asm" as json
 import "std/os/linux.asm" as linux
 import "std/gfx/math3d.asm" as m3d
 import "std/gfx/material.asm" as mat
+import "std/gfx/image.asm" as img
 import "std/gfx/gltf.asm" as gltf
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/spirv.asm" as gspv
@@ -31,6 +32,7 @@ import "core.asm" as fc
 import "t_parse.asm" as tp
 import "t_json.asm" as tj
 import "t_material.asm" as tm
+import "t_image.asm" as ti
 import "t_gltf.asm" as tg
 import "t_gpu_mem.asm" as tgm
 import "t_gpu_ir.asm" as tgi
@@ -88,6 +90,7 @@ s_all:       byte "all", 0
 s_t_parse:   byte "parse", 0
 s_t_json:    byte "json", 0
 s_t_mat:     byte "material", 0
+s_t_img:     byte "image", 0
 s_t_gltf:    byte "gltf", 0
 s_t_gmem:    byte "gpu_mem", 0
 s_t_gir:     byte "gpu_ir", 0
@@ -100,6 +103,7 @@ s_t_dis:     byte "dis_diff", 0
 s_d_parse:   byte "std/parse.asm ground-truth round-trip + overflow/guard-page oracle", 0
 s_d_json:    byte "std/json.asm RFC 8259 DOM/writer/surrogate/depth/guard-page oracle", 0
 s_d_mat:     byte "std/gfx/material.asm (.kmat + GGX) & math3d inverse-transpose oracle", 0
+s_d_img:     byte "std/gfx/image.asm QOI lossless round-trip + TGA 24/32 RLE guard-page oracle", 0
 s_d_gltf:    byte "std/gfx/gltf.asm GLB/glTF ground-truth + adversarial negative oracle", 0
 s_d_gmem:    byte "std/gpu/mem.asm TigerBeetle GpuPool/GpuArena state-machine model checker", 0
 s_d_gir:     byte "std/gpu/adreno/ir3 + spirv.asm + native SPIR-V 1.0 structural/CFG validator", 0
@@ -145,6 +149,7 @@ target_tbl:
     qword s_t_parse, s_d_parse, 2000, tp.fuzz_parse_one
     qword s_t_json,  s_d_json,  1500, tj.fuzz_json_one
     qword s_t_mat,   s_d_mat,   1500, tm.fuzz_material_one
+    qword s_t_img,   s_d_img,   1500, ti.fuzz_image_one
     qword s_t_gltf,  s_d_gltf,  1000, tg.fuzz_gltf_one
     qword s_t_gmem,  s_d_gmem,   500, tgm.fuzz_gpu_mem_one
     qword s_t_gir,   s_d_gir,   1000, tgi.fuzz_gpu_ir_one
@@ -552,6 +557,7 @@ emit json.text_fp
 emit linux.text
 emit m3d.text
 emit mat.text
+emit img.text
 emit gltf.text
 emit gmem.text
 emit gspv.text
@@ -563,6 +569,7 @@ emit fc.text
 emit tp.text
 emit tj.text
 emit tm.text
+emit ti.text
 emit tg.text
 emit tgm.text
 emit tgi.text

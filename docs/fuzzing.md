@@ -27,6 +27,7 @@ make kyogre_fuzz
 | `parse` | `t_parse.asm` | Ground-truth `u32`/`u64`/`i64`/`hex`/`f64`/`f32` round-trips, overflow/syntax negative oracle, `-0.0` & subnormals, mutated guard-page slices |
 | `json` | `t_json.asm` | Ground-truth `JsonWriter` → `json_validate`/`json_parse`/`json_skip_value`/DOM/`json_unescape_str` round-trip, UTF-16 surrogates, depth 64/65, tight `cap`, RFC 8259 negative oracle |
 | `material` | `t_material.asm` | `.kmat` text/binary unaligned round-trip, `mat_validate`, degenerate-vector GGX shading finiteness, `math3d` `M^T*N == I` + `dst==src` aliasing |
+| `image` | `t_image.asm` | `std/gfx/image.asm` QOI lossless round-trip across all opcodes, TGA 24/32-bit raw & RLE ground-truth, adversarial mutated/truncated guard-page streams |
 | `gltf` | `t_gltf.asm` | Valid GLB 2.0 hierarchy/extract/bake ground-truth + cyclic/OOB/`matrix`+TRS/alignment negative oracle + mutated GLB guard pages |
 | `gpu_mem` | `t_gpu_mem.asm` | `GpuPool`/`GpuArena` state-machine model checker (overlap, alignment, double-free, negative ops, 100% coalescing to 1 free block) |
 | `gpu_ir` | `t_gpu_ir.asm` | Structured + raw random `ShaderIr` → `ir3` + `spirv` lowering + native SPIR-V 1.0 structural/merge-CFG validator + tight `cap` |

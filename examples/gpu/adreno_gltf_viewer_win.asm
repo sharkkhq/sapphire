@@ -85,37 +85,37 @@ shader vertex gltf_pbr_vs
     v1  = in_pos.y
     v2  = in_pos.z
 
-    v16 = m03
-    v17 = m00
-    v4  = fma(v17, v0, v16)
-    v17 = m01
-    v4  = fma(v17, v1, v4)
-    v17 = m02
-    v4  = fma(v17, v2, v4)
+    v20 = m03
+    v21 = m00
+    v4  = fma(v21, v0, v20)
+    v21 = m01
+    v4  = fma(v21, v1, v4)
+    v21 = m02
+    v4  = fma(v21, v2, v4)
 
-    v16 = m13
-    v17 = m10
-    v5  = fma(v17, v0, v16)
-    v17 = m11
-    v5  = fma(v17, v1, v5)
-    v17 = m12
-    v5  = fma(v17, v2, v5)
+    v20 = m13
+    v21 = m10
+    v5  = fma(v21, v0, v20)
+    v21 = m11
+    v5  = fma(v21, v1, v5)
+    v21 = m12
+    v5  = fma(v21, v2, v5)
 
-    v16 = m23
-    v17 = m20
-    v6  = fma(v17, v0, v16)
-    v17 = m21
-    v6  = fma(v17, v1, v6)
-    v17 = m22
-    v6  = fma(v17, v2, v6)
+    v20 = m23
+    v21 = m20
+    v6  = fma(v21, v0, v20)
+    v21 = m21
+    v6  = fma(v21, v1, v6)
+    v21 = m22
+    v6  = fma(v21, v2, v6)
 
-    v16 = m33
-    v17 = m30
-    v7  = fma(v17, v0, v16)
-    v17 = m31
-    v7  = fma(v17, v1, v7)
-    v17 = m32
-    v7  = fma(v17, v2, v7)
+    v20 = m33
+    v21 = m30
+    v7  = fma(v21, v0, v20)
+    v21 = m31
+    v7  = fma(v21, v1, v7)
+    v21 = m32
+    v7  = fma(v21, v2, v7)
     end_shader
 end
 
@@ -198,6 +198,9 @@ shader fragment gltf_pbr_fs
     v15 = fmul(v15, v15)
     v10 = u_spec
     v15 = fmul(v15, v10)
+    if f32 v13 <= v14 then
+        v15 = 0.0                       // mask specular on backfacing unlit surfaces
+    end
 
     // Combine ambient + diffuse + tinted metallic specular, clamp to [0, 1]
     v11 = u_amb
@@ -240,9 +243,9 @@ struct ViewerApp
     qoi_bytes:  u64
     scratch:    u64                     // 64 KiB vmem_alloc scratch: +0=GltfAsset, +12288=vtmp, +16384=raw_tex, +32768=qoi_buf
     angle_f32:  f32
+    prev_t_f32: f32
     paused:     u32
     space_prev: u32
-    _pad0:      u32
 end
 
 SCR_ASSET   = 0
@@ -1204,14 +1207,18 @@ main_entry:
         eor w10, w10, 1
         str w10, [x19, ViewerApp.paused]
 .no_toggle:
-        ldr w10, [x19, ViewerApp.paused]
-        cbnz w10, .do_frame
         addr x0, g_clk
         bl wio.clock_elapsed_f32
+        ldr s2, [x19, ViewerApp.prev_t_f32]
+        str s0, [x19, ViewerApp.prev_t_f32]
+        ldr w10, [x19, ViewerApp.paused]
+        cbnz w10, .do_frame
+        fsub s0, s0, s2                 // frame dt (prevents angle jump after unpausing)
         addr x9, f_orbit_speed
         ldr s1, [x9]
-        fmul s0, s0, s1
-        str s0, [x19, ViewerApp.angle_f32]
+        ldr s3, [x19, ViewerApp.angle_f32]
+        fmadd s3, s0, s1, s3
+        str s3, [x19, ViewerApp.angle_f32]
 .do_frame:
         ldr s0, [x19, ViewerApp.angle_f32]
         bl render_gpu_frame

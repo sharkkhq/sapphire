@@ -600,7 +600,7 @@ ir3_lower_shader_ir:
         str wzr, [sp, frame.saw_bary_ei]
 
         ldr w9, [x19, shir.ShaderIr.num_bufs]
-        ubfx w10, w9, 8, 8
+        lsr w10, w9, 8
         cmp w10, shir.SH_STAGE_COUNT
         b.hs .fail
         and w9, w9, 0xff
@@ -1957,8 +1957,8 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // (rpt3)nop: ALU -> Cat5 coordinate hazard wait
-        mov w0, 3
+        // (rpt5)nop: 6-cycle ALU -> Cat5 texture coordinate hazard wait (A6xx/A7xx non_alu delay)
+        mov w0, 5
         mov w1, 0
         mov w2, 0
         bl ir3_enc_nop

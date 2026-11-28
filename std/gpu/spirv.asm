@@ -709,14 +709,9 @@ spv_pass0:
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
+        // For SH_STAGE_VERTEX, record written output varying Locations from dst in [8..19] (never from scratch v20..v31!)
         cmp w4, shir.SH_OP_STORE_U32
         b.eq .p0_store
-        cmp w4, shir.SH_OP_LOAD_U32
-        b.eq .p0_load
-        cmp w4, shir.SH_OP_MOV_UNIFORM
-        b.eq .p0_unif
-        cmp w4, shir.SH_OP_MOV_SYS
-        b.eq .p0_sys
         cmp w4, shir.SH_OP_IF
         b.eq .p0_cmp
         cmp w4, shir.SH_OP_WHILE_COND
@@ -729,16 +724,39 @@ spv_pass0:
         b.eq .p0_nx
         cmp w4, shir.SH_OP_WHILE_END
         b.eq .p0_nx
-        cmp w4, shir.SH_OP_LOAD_SHARED_U32
-        b.eq .p0_ld_sh
         cmp w4, shir.SH_OP_STORE_SHARED_U32
         b.eq .p0_st_sh
         cmp w4, shir.SH_OP_BARRIER
         b.eq .p0_bar
-        cmp w4, shir.SH_OP_ATOMIC_ADD_U32
-        b.eq .p0_atom
         cmp w4, shir.SH_OP_SHARED_BYTES
         b.eq .p0_shbytes
+
+        // Remaining ops write `dst` (w5); in VS, track varying outputs v8..v19 -> Location 0..2
+        ldr w9, [x21, SpvCtx.stage]
+        cmp w9, shir.SH_STAGE_VERTEX
+        b.ne .p0_not_vs_dst
+        cmp w5, 8
+        b.lo .p0_not_vs_dst
+        cmp w5, 20
+        b.hs .p0_not_vs_dst
+        sub w10, w5, 8
+        lsr w10, w10, 2
+        add w10, w10, 1
+        ldr w11, [x21, SpvCtx.gfx_out]
+        cmp w10, w11
+        csel w10, w10, w11, hi
+        str w10, [x21, SpvCtx.gfx_out]
+    .p0_not_vs_dst:
+        cmp w4, shir.SH_OP_LOAD_U32
+        b.eq .p0_load
+        cmp w4, shir.SH_OP_MOV_UNIFORM
+        b.eq .p0_unif
+        cmp w4, shir.SH_OP_MOV_SYS
+        b.eq .p0_sys
+        cmp w4, shir.SH_OP_LOAD_SHARED_U32
+        b.eq .p0_ld_sh
+        cmp w4, shir.SH_OP_ATOMIC_ADD_U32
+        b.eq .p0_atom
         cmp w4, shir.SH_OP_BARY_F
         b.eq .p0_bary
         cmp w4, shir.SH_OP_SAMPLE_TEX2D
@@ -943,10 +961,15 @@ spv_pass0:
         ldr w9, [x21, SpvCtx.stage]
         cmp w9, shir.SH_STAGE_FRAGMENT
         b.ne .p0_fail
+        tst w27, 2                  // reject any bary() after bary_last() (parity with ir3)
+        b.ne .p0_fail
         cmp w5, shir.VREG_MAX
         b.hs .p0_fail
         cmp w6, 12                  // up to 3 vec4 varying locations (slots 0..11)
         b.hs .p0_fail
+        cbz w8, .p0_bary_no_ei
+        orr w27, w27, 2
+    .p0_bary_no_ei:
         cmp w5, w26
         csel w26, w5, w26, hi
         lsr w10, w6, 2
@@ -982,30 +1005,19 @@ spv_pass0:
         str w11, [x21, SpvCtx.tex_mask]
         b .p0_nx
     .p0_end:
-        mov w27, 1
+        orr w27, w27, 1
         b .p0_done
     .p0_nx:
         add x25, x25, 1
         b .p0_lp
     .p0_done:
-        cbz w27, .p0_fail              // shader must terminate with SH_OP_END
-        // Ensure VS/FS allocate all epilogue output vregs and compute gfx_out count
+        tst w27, 1
+        b.eq .p0_fail               // shader must terminate with SH_OP_END
+        // Ensure VS/FS allocate all epilogue output vregs using exact tracked gfx_out
         ldr w9, [x21, SpvCtx.stage]
         cmp w9, shir.SH_STAGE_VERTEX
         b.ne .p0_chk_fs
-        // VS outputs: out_pos=v4..v7 (always), var0=v8..v11 (if max_vreg>=8), var1=v12..v15 (>=12), var2=v16..v19 (>=16)
-        mov w10, 0
-        cmp w26, 8
-        b.lo .p0_vs_min
-        mov w10, 1
-        cmp w26, 12
-        b.lo .p0_vs_min
-        mov w10, 2
-        cmp w26, 16
-        b.lo .p0_vs_min
-        mov w10, 3
-    .p0_vs_min:
-        str w10, [x21, SpvCtx.gfx_out]
+        ldr w10, [x21, SpvCtx.gfx_out]
         lsl w11, w10, 2
         add w11, w11, 7             // 7 (pos only), 11 (1 var), 15 (2 vars), 19 (3 vars)
         cmp w26, w11
@@ -1446,7 +1458,7 @@ spv_emit_preamble:
         mov w1, SPV_DEC_BINDING
         bl spv_w
         mov x0, x21
-        mov w1, w27
+        add w1, w27, shir.BUF_MAX   // Binding 4..7 (disjoint from SSBO Binding 0..3!)
         bl spv_w
     .dec_ft_nx:
         add w27, w27, 1
@@ -2337,7 +2349,7 @@ spirv_lower_shader_ir:
         cbz x22, .fail
         cbz x23, .fail
         ldr w24, [x19, shir.ShaderIr.num_bufs]
-        ubfx w4, w24, 8, 8          // stage (0=compute, 1=vertex, 2=fragment)
+        lsr w4, w24, 8              // stage (0=compute, 1=vertex, 2=fragment); rejects nonzero [31:16]
         cmp w4, shir.SH_STAGE_COUNT
         b.hs .fail
         str w4, [x21, SpvCtx.stage]
