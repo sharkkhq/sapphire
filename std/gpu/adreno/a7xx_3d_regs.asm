@@ -45,13 +45,14 @@ DI_SRC_SEL_DMA          = 0
 DI_SRC_SEL_AUTO_INDEX   = 2
 DI_VIS_IGNORE           = 0
 DI_VIS_USE              = 1
-DI_INDEX_SIZE_16        = 0
-DI_INDEX_SIZE_32        = 1
+DI_INDEX_SIZE_8         = 0
+DI_INDEX_SIZE_16        = 1
+DI_INDEX_SIZE_32        = 2
 
 // ---- CP_LOAD_STATE6 Opcodes & Blocks for 3D Stages ----
 CP_LOAD_STATE6_GEOM     = 0x32
-SB6_VS_SHADER           = 0x0
-SB6_FS_SHADER           = 0x4
+SB6_VS_SHADER           = 0x8
+SB6_FS_SHADER           = 0xc
 
 // ---- GRAS (Geometry / Clip / Viewport / Setup / Scissor / LRZ) ----
 GRAS_CL_CNTL_OFFSET                 = 0x8000

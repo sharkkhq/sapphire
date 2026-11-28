@@ -846,7 +846,7 @@ pm4_emit_exec_cs:
     end
     ret
 
-// pm4_emit_load_state6_stage(x0=stream, w1=opcode(0x32=GEOM|0x34=FRAG), w2=state_block, w3=dst_vec4, x4=src_dwords, w5=num_vec4s) -> x0=1 ok / 0 fail
+// pm4_emit_load_state6_stage(x0=stream, w1=opcode(0x32=GEOM|0x34=FRAG|0x36=SHARED), w2=state_block(0..15), w3=dst_vec4, x4=src_dwords, w5=num_vec4s) -> x0=1 ok / 0 fail
 pm4_emit_load_state6_stage:
     frame save x30 align 16
         mov x9, x0
@@ -854,9 +854,20 @@ pm4_emit_load_state6_stage:
         cbz w5, .fail
         cmp w5, 128
         b.hi .fail
+        cmp w3, 256
+        b.hs .fail
         add w6, w3, w5
         cmp w6, 256
         b.hi .fail
+        cmp w2, 0xf
+        b.hi .fail
+        cmp w1, 0x32
+        b.eq .op_ok
+        cmp w1, 0x34
+        b.eq .op_ok
+        cmp w1, 0x36
+        b.ne .fail
+    .op_ok:
         mov w13, w1                 // opcode
         mov w14, w2                 // state_block
         mov w10, w3                 // dst_vec4
@@ -935,11 +946,18 @@ pm4_emit_draw_indx_offset:
     end
     ret
 
-// pm4_emit_draw_indx_offset_dma(x0=stream, w1=initiator, w2=num_instances, w3=num_indices, x4=ib_gpu_va, w5=max_indices) -> x0=1 ok / 0 overflow
+// pm4_emit_draw_indx_offset_dma(x0=stream, w1=initiator, w2=num_instances, w3=num_indices, x4=ib_gpu_va, w5=max_indices) -> x0=1 ok / 0 fail (atomic)
 // Indexed hardware 3D draw via DMA index buffer (cnt=7, total=8 dwords).
 pm4_emit_draw_indx_offset_dma:
     frame save x30 align 16
         mov x9, x0
+        cbz x4, .fail
+        tst x4, 3
+        b.ne .fail
+        cbz w2, .fail
+        cbz w3, .fail
+        cmp w5, w3
+        b.lo .fail
         mov w7, w1
         mov w10, w2
         mov w11, w3
@@ -975,6 +993,9 @@ pm4_emit_draw_indx_offset_dma:
         mov x0, x9
         mov w1, w13                 // max_indices
         bl pm4_push
+        b .done
+    .fail:
+        mov x0, 0
     .done:
     end
     ret

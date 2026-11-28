@@ -18,7 +18,9 @@ import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
+import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
 import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/gfx.asm" as gfx
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/spirv.asm" as gspv
 import "std/gpu/adreno/ir3.asm" as ir3
@@ -35,10 +37,10 @@ for arch in aarch64 x86; do
     cmp "$TMP/z_sh_${arch}.bin" "$TMP/z_c_${arch}.bin"
     test "$(wc -c < "$TMP/z_sh_${arch}.bin")" -eq 0
 done
-if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm; then
+if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm std/gpu/adreno/a7xx_3d_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/adreno/gfx.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -171,8 +173,8 @@ EOF
 "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
 cmp "$TMP/adv_sh.txt" "$TMP/adv_c.txt"
 proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh.txt")
-if [ "$proven_cnt" -ne 24 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
-    echo "FAIL: expected 24/24 PROVEN contracts (got $proven_cnt)"
+if [ "$proven_cnt" -ne 29 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
+    echo "FAIL: expected 29/29 PROVEN contracts (got $proven_cnt)"
     cat "$TMP/adv_sh.txt"
     exit 1
 fi
@@ -182,7 +184,7 @@ if [ -n "$adv_find" ]; then
     echo "$adv_find"
     exit 1
 fi
-echo "    OK: 24/24 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
+echo "    OK: 29/29 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
 
 if [ "$(uname -m)" = "aarch64" ]; then
     echo "==> 6. Native AArch64 Adreno PM4 oracle test (Mesa freedreno_pm4.h decoder)"
@@ -399,8 +401,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
-    if [ "$ir3_proven" -ne 41 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
-        echo "FAIL: expected 41/41 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
+    if [ "$ir3_proven" -ne 43 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
+        echo "FAIL: expected 43/43 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
         cat "$TMP/ir3_adv_sh.txt"
         exit 1
     fi
@@ -587,8 +589,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
     cmp "$TMP/p1_adv_sh.txt" "$TMP/p1_adv_c.txt"
     p1_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p1_adv_sh.txt")
-    if [ "$p1_proven" -ne 78 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
-        echo "FAIL: expected 78/78 PROVEN contracts in adreno_phase1.asm (got $p1_proven)"
+    if [ "$p1_proven" -ne 83 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
+        echo "FAIL: expected 83/83 PROVEN contracts in adreno_phase1.asm (got $p1_proven)"
         cat "$TMP/p1_adv_sh.txt"
         exit 1
     fi
@@ -615,8 +617,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
-    if [ "$p2_proven" -ne 122 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
-        echo "FAIL: expected 122/122 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+    if [ "$p2_proven" -ne 129 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 129/129 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi
@@ -629,7 +631,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
     cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
-    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/122 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/129 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_compute_sh"
         "$TMP/adreno_compute_sh" --out "$TMP/gpu_xor.ppm" | tee "$TMP/adreno_compute.out"
@@ -815,8 +817,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_c.txt"
     cmp "$TMP/p25_adv_sh.txt" "$TMP/p25_adv_c.txt"
     p25_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p25_adv_sh.txt")
-    if [ "$p25_proven" -ne 81 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p25_adv_sh.txt"; then
-        echo "FAIL: expected 81/81 PROVEN contracts in adreno_shader_lang.asm (got $p25_proven)"
+    if [ "$p25_proven" -ne 86 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p25_adv_sh.txt"; then
+        echo "FAIL: expected 86/86 PROVEN contracts in adreno_shader_lang.asm (got $p25_proven)"
         cat "$TMP/p25_adv_sh.txt"
         exit 1
     fi
@@ -829,7 +831,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_c"
     cmp "$TMP/adreno_lang_sh" "$TMP/adreno_lang_c"
-    echo "    OK: adreno_shader_lang ($(wc -c < "$TMP/adreno_lang_sh") B, ${p25_proven}/81 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_shader_lang ($(wc -c < "$TMP/adreno_lang_sh") B, ${p25_proven}/86 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_lang_sh"
         "$TMP/adreno_lang_sh" --out "$TMP/gpu_lang_xor.ppm" | tee "$TMP/adreno_lang.out"
@@ -939,8 +941,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_c.txt"
     cmp "$TMP/p3_adv_sh.txt" "$TMP/p3_adv_c.txt"
     p3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3_adv_sh.txt")
-    if [ "$p3_proven" -ne 81 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3_adv_sh.txt"; then
-        echo "FAIL: expected 81/81 PROVEN contracts in adreno_3d_raytrace.asm (got $p3_proven)"
+    if [ "$p3_proven" -ne 86 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3_adv_sh.txt"; then
+        echo "FAIL: expected 86/86 PROVEN contracts in adreno_3d_raytrace.asm (got $p3_proven)"
         cat "$TMP/p3_adv_sh.txt"
         exit 1
     fi
@@ -953,7 +955,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_c"
     cmp "$TMP/adreno_3d_sh" "$TMP/adreno_3d_c"
-    echo "    OK: adreno_3d_raytrace ($(wc -c < "$TMP/adreno_3d_sh") B, ${p3_proven}/81 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_3d_raytrace ($(wc -c < "$TMP/adreno_3d_sh") B, ${p3_proven}/86 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_3d_sh"
         "$TMP/adreno_3d_sh" --out "$TMP/gpu_3d.ppm" | tee "$TMP/adreno_3d.out"
@@ -969,8 +971,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_c.txt"
     cmp "$TMP/p3w_adv_sh.txt" "$TMP/p3w_adv_c.txt"
     p3w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3w_adv_sh.txt")
-    if [ "$p3w_proven" -ne 45 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
-        echo "FAIL: expected 45/45 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
+    if [ "$p3w_proven" -ne 50 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
+        echo "FAIL: expected 50/50 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
         cat "$TMP/p3w_adv_sh.txt"
         exit 1
     fi
@@ -978,7 +980,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
     cmp "$TMP/adreno_3d_sh.exe" "$TMP/adreno_3d_c.exe"
-    echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/45 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/50 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_3d_sh.exe"
         "$TMP/adreno_3d_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p3_win_test.ppm" | tee "$TMP/adreno_3d_win.out"
@@ -1256,8 +1258,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_c.txt"
     cmp "$TMP/p4_adv_sh.txt" "$TMP/p4_adv_c.txt"
     p4_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4_adv_sh.txt")
-    if [ "$p4_proven" -ne 121 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4_adv_sh.txt"; then
-        echo "FAIL: expected 121/121 PROVEN contracts in adreno_multipass_post.asm (got $p4_proven)"
+    if [ "$p4_proven" -ne 126 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4_adv_sh.txt"; then
+        echo "FAIL: expected 126/126 PROVEN contracts in adreno_multipass_post.asm (got $p4_proven)"
         cat "$TMP/p4_adv_sh.txt"
         exit 1
     fi
@@ -1265,7 +1267,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_c"
     cmp "$TMP/adreno_p4_sh" "$TMP/adreno_p4_c"
-    echo "    OK: adreno_multipass_post ($(wc -c < "$TMP/adreno_p4_sh") B, ${p4_proven}/121 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_multipass_post ($(wc -c < "$TMP/adreno_p4_sh") B, ${p4_proven}/126 contracts PROVEN, selfhost == C17)"
 
     if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_p4_sh"
@@ -1375,8 +1377,8 @@ PYEOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_c.txt"
     cmp "$TMP/p4w_adv_sh.txt" "$TMP/p4w_adv_c.txt"
     p4w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4w_adv_sh.txt")
-    if [ "$p4w_proven" -ne 68 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4w_adv_sh.txt"; then
-        echo "FAIL: expected 68/68 PROVEN contracts in adreno_multipass_win.asm (got $p4w_proven)"
+    if [ "$p4w_proven" -ne 73 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4w_adv_sh.txt"; then
+        echo "FAIL: expected 73/73 PROVEN contracts in adreno_multipass_win.asm (got $p4w_proven)"
         cat "$TMP/p4w_adv_sh.txt"
         exit 1
     fi
@@ -1384,7 +1386,7 @@ PYEOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_sh.exe"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
     cmp "$TMP/adreno_p4_sh.exe" "$TMP/adreno_p4_c.exe"
-    echo "    OK: adreno_multipass_bloom.exe ($(wc -c < "$TMP/adreno_p4_sh.exe") B, ${p4w_proven}/68 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_multipass_bloom.exe ($(wc -c < "$TMP/adreno_p4_sh.exe") B, ${p4w_proven}/73 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_p4_sh.exe"
         "$TMP/adreno_p4_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p4_win_test.ppm" | tee "$TMP/adreno_p4_win.out"
@@ -1563,14 +1565,14 @@ PYEOF
     echo "==> 15. Track 3: Workgroup Shared Memory (LDS), barrier & Global Atomics (Adreno X1-85 + SPIR-V 1.0)"
     "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_sgemm_atomic.asm > "$TMP/t3_adv_sh.txt"
     t3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/t3_adv_sh.txt")
-    if [ "$t3_proven" -ne 121 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/t3_adv_sh.txt"; then
-        echo "FAIL: expected 121/121 PROVEN contracts in adreno_sgemm_atomic.asm (got $t3_proven)"
+    if [ "$t3_proven" -ne 126 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/t3_adv_sh.txt"; then
+        echo "FAIL: expected 126/126 PROVEN contracts in adreno_sgemm_atomic.asm (got $t3_proven)"
         cat "$TMP/t3_adv_sh.txt"
         exit 1
     fi
     test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_sgemm_atomic.asm)"
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_sgemm_atomic.asm -o "$TMP/adreno_t3_sh"
-    echo "    OK: adreno_sgemm_atomic ($(wc -c < "$TMP/adreno_t3_sh") B, ${t3_proven}/121 contracts PROVEN, 0 findings)"
+    echo "    OK: adreno_sgemm_atomic ($(wc -c < "$TMP/adreno_t3_sh") B, ${t3_proven}/126 contracts PROVEN, 0 findings)"
     if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_t3_sh"
         "$TMP/adreno_t3_sh" | tee "$TMP/adreno_t3.out"
@@ -1578,5 +1580,222 @@ PYEOF
     else
         echo "    SKIP live Adreno Track 3 execution (device not present)"
     fi
+
+    echo "==> 16. Track 4: Bare-Metal A7xx Hardware 3D Rasterizer + shader vertex/fragment (Adreno X1-85)"
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_hw_3d_cube.asm > "$TMP/t4_adv_sh.txt"
+    t4_proven=$(grep -c '^\[PROVEN  \]' "$TMP/t4_adv_sh.txt")
+    if [ "$t4_proven" -ne 122 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/t4_adv_sh.txt"; then
+        echo "FAIL: expected 122/122 PROVEN contracts in adreno_hw_3d_cube.asm (got $t4_proven)"
+        cat "$TMP/t4_adv_sh.txt"
+        exit 1
+    fi
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_hw_3d_cube.asm)"
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_hw_3d_cube.asm -o "$TMP/adreno_t4_sh"
+    echo "    OK: adreno_hw_3d_cube ($(wc -c < "$TMP/adreno_t4_sh") B, ${t4_proven}/122 contracts PROVEN, 0 findings)"
+    # Stage/target negative checks + cslot>=16 widening + aarch64==x86 cross-arch parity
+    for neg_case in \
+        $'shader fragment f_spv\n v0 = 1.0\n end_shader\nend\norg 0x400000\nemit f_spv as spirv10' \
+        $'shader vertex v_spv\n v0 = 1.0\n end_shader\nend\norg 0x400000\nemit v_spv as spirv10' \
+        $'shader compute c_bary, local=(1,1,1)\n v0 = bary(0)\n end_shader\nend\norg 0x400000\nemit c_bary as adreno_a7xx' \
+        $'shader fragment f_ipos\n v0 = in_pos.x\n end_shader\nend\norg 0x400000\nemit f_ipos as adreno_a7xx' \
+        $'shader vertex v_bar\n barrier\n end_shader\nend\norg 0x400000\nemit v_bar as adreno_a7xx' \
+        $'shader fragment f_ei\n v0 = bary_last(0)\n v1 = bary(1)\n end_shader\nend\norg 0x400000\nemit f_ei as adreno_a7xx'
+    do
+        printf '%s\n' "$neg_case" > "$TMP/t4_neg.asm"
+        if "$SELFHOST" as --arch aarch64 "$TMP/t4_neg.asm" -o "$TMP/t4_neg.bin" 2>/dev/null; then
+            echo "FAIL: expected Track 4 negative shader test to be rejected:"
+            cat "$TMP/t4_neg.asm"
+            exit 1
+        fi
+    done
+
+    # Cross-arch aarch64 == x86 parity on vertex+fragment emit + cslot >= 16 -> CONSTVEC4S == 8
+    cat > "$TMP/t4_par.asm" << 'EOF'
+shader vertex v_par
+    uniform m0 @ 0
+    uniform m15 @ 15
+    v8 = in_col.x
+    v4 = in_pos.x
+    v12 = m0
+    v13 = m15
+    v4 = fma(v12, v4, v13)
+    end_shader
+end
+shader fragment f_par
+    v0 = bary(0)
+    v1 = bary_last(1)
+    end_shader
+end
+shader compute c_wide, local=(1,1,1)
+    buffer b0 @ 0
+    uniform u15 @ 15
+    v0 = u15
+    v1 = 0
+    store32 b0[v1], v0
+    end_shader
+end
+org 0x400000
+vs_p: emit v_par as adreno_a7xx
+fs_p: emit f_par as adreno_a7xx
+cw_p: emit c_wide as adreno_a7xx
+assert vs_p.CONSTVEC4S == 4
+assert cw_p.CONSTVEC4S == 8
+EOF
+    "$SELFHOST" as --arch aarch64 "$TMP/t4_par.asm" -o "$TMP/t4_par_arm.bin"
+    "$SELFHOST" as --arch x86     "$TMP/t4_par.asm" -o "$TMP/t4_par_x86.bin"
+    cmp "$TMP/t4_par_arm.bin" "$TMP/t4_par_x86.bin"
+
+    # Native AArch64 unit tests for Track 4 pm4 3D emitters & gfx_emit_draw validation/rollback
+    cat > "$TMP/t4_gfx_wrap.asm" << 'EOF'
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/gfx.asm" as gfx
+export k_pm4_init
+export k_load_stage
+export k_draw_dma
+export k_gfx_draw
+region text, alloc, exec, align=16
+k_pm4_init:   b pm4.pm4_init
+k_load_stage: b pm4.pm4_emit_load_state6_stage
+k_draw_dma:   b pm4.pm4_emit_draw_indx_offset_dma
+k_gfx_draw:   b gfx.gfx_emit_draw
+emit pm4.text
+emit gfx.text
+end
+EOF
+    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/t4_gfx_wrap.asm" -o "$TMP/t4_gfx.o"
+    cat > "$TMP/t4_gfx_test.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct { uint64_t base, dwords, cap; } Pm4Stream;
+typedef struct {
+    uint64_t color_gpu_va; uint32_t color_pitch, width, height, depth_pitch;
+    uint64_t depth_gpu_va, vs_gpu_va;
+    uint32_t vs_instrlen, vs_full_regs, vs_const_vec4s, vs_const_upload_vec4s;
+    uint64_t vs_consts_ptr, fs_gpu_va;
+    uint32_t fs_instrlen, fs_full_regs, fs_const_vec4s, fs_const_upload_vec4s;
+    uint64_t fs_consts_ptr, vb_gpu_va;
+    uint32_t vb_size, vb_stride;
+    uint64_t ib_gpu_va;
+    uint32_t vertex_count, cull_mode;
+} GfxDrawDesc;
+extern uint64_t k_pm4_init(Pm4Stream*, void*, uint64_t);
+extern uint64_t k_load_stage(Pm4Stream*, uint32_t, uint32_t, uint32_t, const void*, uint32_t);
+extern uint64_t k_draw_dma(Pm4Stream*, uint32_t, uint32_t, uint32_t, uint64_t, uint32_t);
+extern uint64_t k_gfx_draw(Pm4Stream*, const GfxDrawDesc*);
+static uint32_t buf[2048];
+static uint32_t consts[16] = {1};
+int main(void) {
+    Pm4Stream s;
+    k_pm4_init(&s, buf, 2048);
+    /* pm4_emit_load_state6_stage: reject dst_vec4 wrap, bad opcode, bad block */
+    assert(k_load_stage(&s, 0x32, 0x8, 0xffffffffU, consts, 4) == 0 && s.dwords == 0);
+    assert(k_load_stage(&s, 0x10, 0x8, 0, consts, 4) == 0 && s.dwords == 0);
+    assert(k_load_stage(&s, 0x32, 0x10, 0, consts, 4) == 0 && s.dwords == 0);
+    assert(k_load_stage(&s, 0x32, 0x8, 0, consts, 4) == 1 && s.dwords == 20);
+    /* pm4_emit_draw_indx_offset_dma: reject null/unaligned ib, 0 count, max < count */
+    assert(k_draw_dma(&s, 0x804, 1, 36, 0, 36) == 0);
+    assert(k_draw_dma(&s, 0x804, 1, 36, 0x1002, 36) == 0);
+    assert(k_draw_dma(&s, 0x804, 1, 36, 0x1000, 12) == 0);
+    assert(k_draw_dma(&s, 0x804, 1, 36, 0x1000, 36) == 1 && s.dwords == 28);
+    /* gfx_emit_draw: valid + bad TILE6_3 depth + bad regs + const overflow + atomic rollback */
+    GfxDrawDesc ok = {
+        .color_gpu_va = 0x10000, .color_pitch = 1024, .width = 256, .height = 256,
+        .depth_gpu_va = 0x50000, .depth_pitch = 1024,
+        .vs_gpu_va = 0x2000, .vs_instrlen = 2, .vs_full_regs = 6 | (8U << 16), .vs_const_vec4s = 4,
+        .vs_const_upload_vec4s = 4, .vs_consts_ptr = (uint64_t)(uintptr_t)consts,
+        .fs_gpu_va = 0x3000, .fs_instrlen = 2, .fs_full_regs = 6, .fs_const_vec4s = 4,
+        .vb_gpu_va = 0x4000, .vb_size = 256, .vb_stride = 32,
+        .ib_gpu_va = 0x4400, .vertex_count = 36, .cull_mode = 0,
+    };
+    k_pm4_init(&s, buf, 2048);
+    assert(k_gfx_draw(&s, &ok) == 1 && s.dwords > 100);
+    GfxDrawDesc bad;
+    /* depth VA must be 4096B aligned (TILE6_3), depth pitch 256B aligned */
+    bad = ok; bad.depth_gpu_va = 0x50040; k_pm4_init(&s, buf, 2048); assert(k_gfx_draw(&s, &bad) == 0 && s.dwords == 0);
+    bad = ok; bad.depth_pitch = 1088;     k_pm4_init(&s, buf, 2048); assert(k_gfx_draw(&s, &bad) == 0 && s.dwords == 0);
+    bad = ok; bad.color_pitch = 256;      k_pm4_init(&s, buf, 2048); assert(k_gfx_draw(&s, &bad) == 0 && s.dwords == 0);
+    bad = ok; bad.vs_full_regs = 3;       k_pm4_init(&s, buf, 2048); assert(k_gfx_draw(&s, &bad) == 0 && s.dwords == 0);
+    bad = ok; bad.vs_full_regs = 64;      k_pm4_init(&s, buf, 2048); assert(k_gfx_draw(&s, &bad) == 0 && s.dwords == 0);
+    bad = ok; bad.vs_const_vec4s = 0;     k_pm4_init(&s, buf, 2048); assert(k_gfx_draw(&s, &bad) == 0 && s.dwords == 0);
+    bad = ok; bad.cull_mode = 3;          k_pm4_init(&s, buf, 2048); assert(k_gfx_draw(&s, &bad) == 0 && s.dwords == 0);
+    /* Atomic rollback on stream capacity overflow */
+    k_pm4_init(&s, buf, 64); s.dwords = 5;
+    assert(k_gfx_draw(&s, &ok) == 0 && s.dwords == 5);
+    printf("    OK: Track 4 pm4/gfx native AArch64 validation & atomic rollback tests passed\n");
+    return 0;
+}
+EOF
+    gcc -O2 "$TMP/t4_gfx_test.c" "$TMP/t4_gfx.o" -o "$TMP/t4_gfx_test"
+    "$TMP/t4_gfx_test"
+
+    if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_t4_sh"
+        "$TMP/adreno_t4_sh" | tee "$TMP/adreno_t4.out"
+        grep -q '^ADRENO_HW_3D_CUBE: color_pixels=37364 depth_pixels=37364 ' "$TMP/adreno_t4.out"
+        "$TMP/adreno_t4_sh" --ppm > "$TMP/cube_t4.ppm"
+        python3 - "$TMP/cube_t4.ppm" << 'PYEOF'
+import math, sys
+raw = open(sys.argv[1], "rb").read()
+assert raw[:15] == b"P6\n256 256\n255\n" and len(raw) == 15 + 256*256*3
+gpu_rgb = raw[15:]
+M = [
+    [1.9531398,  0.0000000,  1.4190391, 0.0000000],
+    [0.5771752,  2.2054938, -0.7944135, 0.0000000],
+    [0.5966317, -0.4519296, -0.8211931, 3.5555556],
+    [0.5369685, -0.4067366, -0.7390738, 4.2000000],
+]
+verts = [
+    ((-1,-1,-1,1), (0.10,0.15,0.35)), (( 1,-1,-1,1), (0.95,0.15,0.15)),
+    (( 1, 1,-1,1), (0.95,0.90,0.15)), ((-1, 1,-1,1), (0.15,0.90,0.25)),
+    ((-1,-1, 1,1), (0.15,0.45,0.95)), (( 1,-1, 1,1), (0.95,0.20,0.85)),
+    (( 1, 1, 1,1), (0.98,0.98,0.98)), ((-1, 1, 1,1), (0.15,0.92,0.95)),
+]
+indices = [4,5,6,4,6,7, 0,4,7,0,7,3, 3,7,6,3,6,2, 1,0,3,1,3,2, 5,1,2,5,2,6, 0,1,5,0,5,4]
+def xform(p):
+    c = [sum(M[r][k]*p[k] for k in range(4)) for r in range(4)]
+    iw = 1.0 / c[3]
+    return (c[0]*iw*128.0+128.0, c[1]*iw*(-128.0)+128.0, c[2]*iw, iw)
+proj = [(xform(p), col) for p, col in verts]
+ref_rgb = bytearray([16, 20, 30] * 65536)
+ref_z = [1.0] * 65536
+def edge(ax, ay, bx, by, px, py): return (px-ax)*(by-ay) - (py-ay)*(bx-ax)
+for t in range(0, 36, 3):
+    (p0, c0), (p1, c1), (p2, c2) = proj[indices[t]], proj[indices[t+1]], proj[indices[t+2]]
+    area = edge(p0[0], p0[1], p1[0], p1[1], p2[0], p2[1])
+    if abs(area) < 1e-6: continue
+    if area < 0: p1, c1, p2, c2 = p2, c2, p1, c1; area = -area
+    for y in range(max(0, int(math.floor(min(p0[1],p1[1],p2[1])))), min(255, int(math.ceil(max(p0[1],p1[1],p2[1]))))+1):
+        py = y + 0.5
+        for x in range(max(0, int(math.floor(min(p0[0],p1[0],p2[0])))), min(255, int(math.ceil(max(p0[0],p1[0],p2[0]))))+1):
+            px = x + 0.5
+            w0, w1, w2 = edge(p1[0],p1[1],p2[0],p2[1],px,py), edge(p2[0],p2[1],p0[0],p0[1],px,py), edge(p0[0],p0[1],p1[0],p1[1],px,py)
+            if w0 >= 0 and w1 >= 0 and w2 >= 0:
+                b0, b1, b2 = w0/area, w1/area, w2/area
+                z = b0*p0[2] + b1*p1[2] + b2*p2[2]
+                idx = y*256 + x
+                if z < ref_z[idx]:
+                    ref_z[idx] = z
+                    q0, q1, q2 = b0*p0[3], b1*p1[3], b2*p2[3]; qs = q0+q1+q2
+                    for ch in range(3):
+                        ref_rgb[idx*3+ch] = max(0, min(255, int(round((q0*c0[ch]+q1*c1[ch]+q2*c2[ch])/qs*255.0))))
+interior_gt2 = 0
+edge_gt2 = 0
+for y in range(256):
+    for x in range(256):
+        i = (y*256+x)*3
+        if max(abs(gpu_rgb[i+c]-ref_rgb[i+c]) for c in range(3)) > 2:
+            if any(max(abs(ref_rgb[((y+dy)*256+x+dx)*3+c]-ref_rgb[i+c]) for c in range(3)) > 20
+                   for dy in (-1,0,1) for dx in (-1,0,1) if 0<=y+dy<256 and 0<=x+dx<256):
+                edge_gt2 += 1
+            else:
+                interior_gt2 += 1
+assert interior_gt2 == 0 and edge_gt2 <= 16, f"expected 0 interior & <=16 edge mismatches, got {interior_gt2}/{edge_gt2}"
+print(f"    OK: Adreno X1-85 hardware 3D Z32 cube matched CPU perspective Z-buffer oracle (interior={interior_gt2}, edge={edge_gt2})")
+PYEOF
+    else
+        echo "    SKIP live Adreno Track 4 execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0-4 & Track 1-3 GPU ABI, specgen, zero-cost library, shader language (adreno_a7xx + spirv10 + LDS/barrier/atomics), and live silicon checks passed!"
+echo "PASS: All Phase 0-4 & Track 1-4 GPU ABI, specgen, zero-cost library, shader language (adreno_a7xx + spirv10 + LDS/barrier/atomics + HW 3D vertex/fragment), and live silicon checks passed!"

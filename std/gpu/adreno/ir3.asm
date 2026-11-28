@@ -564,7 +564,7 @@ ir3_emit_addr64:
 
 // ir3_lower_shader_ir(x0=ShaderIr*, x1=out_u64_buf, x2=cap_qwords, x3=ShaderArtifact*) -> x0=1 ok / 0 fail
 ir3_lower_shader_ir:
-    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32) align 16
+    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32, saw_bary_ei: u32) align 16
         mov x19, x0                 // x19 = ShaderIr*
         mov x20, x3                 // x20 = ShaderArtifact*
         str x1,  [sp, frame.out + Ir3Out.base]
@@ -575,6 +575,7 @@ ir3_lower_shader_ir:
         str wzr, [sp, frame.max_cf_depth]
         str wzr, [sp, frame.shared_kib]
         str wzr, [sp, frame.max_cslot]
+        str wzr, [sp, frame.saw_bary_ei]
 
         ldr w9, [x19, shir.ShaderIr.num_bufs]
         cmp w9, shir.BUF_MAX
@@ -1869,6 +1870,8 @@ ir3_lower_shader_ir:
         // ---- Track 4: SH_OP_BARY_F (dst = bary.f(vpc_slot=src0, ei=imm32&1)) ----
         cmp w9, shir.SH_OP_BARY_F
         b.ne .fail
+        ldr w10, [sp, frame.saw_bary_ei]
+        cbnz w10, .fail                     // reject bary after (ei) VPC release!
         cmp w27, shir.VREG_MAX
         b.hs .fail
         cmp w28, 64
@@ -1877,6 +1880,9 @@ ir3_lower_shader_ir:
         mov w1, w28
         ldr w2, [x26, shir.ShaderIrOp.imm32]
         and w2, w2, 1
+        cbz w2, .bary_emit
+        str w2, [sp, frame.saw_bary_ei]
+    .bary_emit:
         bl ir3_enc_bary_f
         mov x1, x0
         mov x0, x21

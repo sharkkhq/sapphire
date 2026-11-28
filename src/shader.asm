@@ -90,6 +90,7 @@ SD_LOCAL_X  = 16
 SD_LOCAL_Y  = 24
 SD_LOCAL_Z  = 32
 SD_NUM_BUFS = 40
+SD_STAGE    = 44                // u32: 0=compute, 1=vertex, 2=fragment
 SD_OPS      = 48
 SD_OP_LEN   = 56
 SD_SIZE     = 64
@@ -576,7 +577,7 @@ sh_push_alias:
 // Parses `shader compute <name>, local=(lx, ly, lz) ... end` and stores ShaderDecl.
 // ============================================================================
 parse_decl:
-    stp x29, x30, [sp, -272]!
+    stp x29, x30, [sp, -288]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
@@ -598,6 +599,7 @@ parse_decl:
     // [sp, 208] = op_cap (must stay at [sp+152 + 56] for sh_push_op)
     // [sp, 216] = cf_depth, [sp, 224..239] = cf_stack[16], [sp, 240] = tmp2, [sp, 248] = tmp3
     // [sp, 256] = alias_cap (must stay at [sp+160 + 96] for sh_push_alias)
+    // [sp, 264] = shared_bytes, [sp, 272] = stage (0=compute, 1=vertex, 2=fragment)
     mov x19, x0                 // mid
     str x1, [sp, 88]            // scope
     mov x20, x2                 // toks
@@ -624,7 +626,7 @@ parse_decl:
     cmp x4, kyogre.TOK_IDENT
     b.ne .pd_hdr_err
     ldr x25, [x0, kyogre.TK_TEXT]
-    mov x24, 0                  // stage_kind: 0=compute, 1=vertex/fragment
+    mov x24, 0                  // stage: 0=compute, 1=vertex, 2=fragment
     mov x0, x25
     adr x1, sh_s_compute
     bl sys.strcaseeq
@@ -634,11 +636,13 @@ parse_decl:
     adr x1, sh_s_vertex
     bl sys.strcaseeq
     cbnz x0, .pd_stage_ok
+    mov x24, 2
     mov x0, x25
     adr x1, sh_s_fragment
     bl sys.strcaseeq
     cbz x0, .pd_hdr_err
 .pd_stage_ok:
+    str x24, [sp, 272]          // persist stage across body parsing
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
@@ -1656,11 +1660,13 @@ parse_decl:
     b .pd_body
 .pd_not_st_sh:
 
-    // Check `barrier`
+    // Check `barrier` (compute stage only)
     mov x0, x25
     adr x1, sh_s_barrier
     bl sys.strcaseeq
     cbz x0, .pd_not_bar
+    ldr x0, [sp, 272]
+    cbnz x0, .pd_line_err       // barrier is valid only in shader compute
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
@@ -2006,6 +2012,9 @@ parse_decl:
 .pd_bary_0:
     mov x27, 0                  // ei = 0
 .pd_bary_parse:
+    ldr x0, [sp, 272]
+    cmp x0, 2
+    b.ne .pd_line_err           // bary()/bary_last() valid only in shader fragment
     ldr x1, [x22]
     add x1, x1, 2               // consume fn and '('
     str x1, [x22]
@@ -2233,9 +2242,14 @@ parse_decl:
     mov x27, SH_SYS_IN_COL_X
     b .pd_sys_ax4
 .pd_sys_ax3:
+    ldr x0, [sp, 272]
+    cbnz x0, .pd_line_err       // local_id/wg_id/global_id valid only in shader compute
     mov x4, 0                   // allow_w = 0
     b .pd_sys_ax
 .pd_sys_ax4:
+    ldr x0, [sp, 272]
+    cmp x0, 1
+    b.ne .pd_line_err           // in_pos/in_col valid only in shader vertex
     mov x4, 1                   // allow_w = 1
 .pd_sys_ax:
     str x4, [sp, 200]
@@ -2689,8 +2703,10 @@ parse_decl:
     str x1, [x0, SD_LOCAL_Y]
     ldr x1, [sp, 128]
     str x1, [x0, SD_LOCAL_Z]
-    ldr x1, [sp, 136]
-    str x1, [x0, SD_NUM_BUFS]
+    ldr w1, [sp, 136]
+    str w1, [x0, SD_NUM_BUFS]
+    ldr w1, [sp, 272]
+    str w1, [x0, SD_STAGE]
     ldr x1, [sp, 144]
     str x1, [x0, SD_OPS]
     ldr x1, [sp, 152]
@@ -2701,7 +2717,7 @@ parse_decl:
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 272
+    ldp x29, x30, [sp], 288
     ret
 
 // ============================================================================
@@ -2728,7 +2744,7 @@ lower_target:
     // Populate common meta fields
     ldr x3, [x19, SD_OP_LEN]
     str x3, [x21, SMETA_OP_COUNT]
-    ldr x4, [x19, SD_NUM_BUFS]
+    ldr w4, [x19, SD_NUM_BUFS]
     str x4, [x21, SMETA_NUM_BUFS]
     str xzr, [x21, SMETA_BUF_CBASE]
     lsl x4, x4, 1
@@ -2822,12 +2838,14 @@ lower_target:
     mov x1, x25
     b .lt_ret
 
-    // Target 3: spirv10 (delegates directly to Layer 1 std/gpu/spirv.asm!)
+    // Target 3: spirv10 (compute only; delegates directly to Layer 1 std/gpu/spirv.asm!)
 .lt_spirv:
     mov x0, x20
     adr x1, sh_s_tgt_spv
     bl sys.strcaseeq
     cbz x0, .lt_bad
+    ldr w4, [x19, SD_STAGE]
+    cbnz w4, .lt_bad            // spirv10 backend supports shader compute only
 
     // Allocate generous u32 buffer: (op_len * 32 + 256) words
     ldr x22, [x19, SD_OP_LEN]

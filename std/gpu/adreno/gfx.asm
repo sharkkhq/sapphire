@@ -2,11 +2,11 @@
 // Dependencies: Layer 0 (pm4_regs.asm, a7xx_3d_regs.asm), Layer 1 (pm4.asm).
 // Zero OS/kernel dependencies; 0 bytes emitted on import; preserves x18.
 // Drives the Qualcomm Adreno A7xx fixed-function 3D rasterizer directly in sysmem mode:
-//   VFD (2x vec4 vertex attrs: pos->r0.xyzw, col->r1.xyzw)
+//   VFD (2x vec4 vertex attrs: in_pos->r0.xyzw, in_col->r1.xyzw; note in_col aliases v0..v3!)
 //   -> SP VS (outputs out_col->r3.xyzw @ VPC loc 0..3, out_pos->r2.xyzw @ VPC loc 4..7)
 //   -> VPC / PC / GRAS (clipping, perspective divide, hardware viewport transform, triangle setup)
 //   -> SP FS (hardware perspective barycentric ij in r0.xy, bary.f -> r1.xyzw RGBA output)
-//   -> RB MRT0 (linear FMT6_8_8_8_8_UNORM RGBA8) + optional linear Z32_FLOAT hardware depth test!
+//   -> RB MRT0 (linear FMT6_8_8_8_8_UNORM RGBA8) + optional TILE6_3 macrotiled Z32_FLOAT depth!
 // All routines are contract-verified by kyogre advise --contracts.
 
 if_arch aarch64
@@ -16,29 +16,34 @@ import "a7xx_3d_regs.asm" as r3d
 import "pm4.asm" as pm4
 
 // Caller-supplied Adreno A7xx Hardware 3D Draw Descriptor (128 bytes)
+// Note: vs_full_regs / fs_full_regs may optionally pack branchstack (0..64) in upper 16 bits.
+// When depth_gpu_va != 0, hardware uses TILE6_3 macrotiled Z32_FLOAT:
+//   - depth_gpu_va must be 4096-byte aligned
+//   - depth_pitch must be a 256-byte multiple in [align_up(width, 64)*4 .. 0xfffc0]
+//   - backing allocation must be >= depth_pitch * align_up(height, 16) bytes
 struct GfxDrawDesc
     color_gpu_va:          u64      // +0   64B-aligned linear RGBA8 render target GPU VA
-    color_pitch:           u32      // +8   bytes per row (multiple of 64)
+    color_pitch:           u32      // +8   bytes per row (64B multiple, width*4 .. 0x3fffc0)
     width:                 u32      // +12  render target width (1..16384)
     height:                u32      // +16  render target height (1..16384)
-    depth_pitch:           u32      // +20  bytes per row for Z32_FLOAT (multiple of 64, if depth_gpu_va != 0)
-    depth_gpu_va:          u64      // +24  0 = depth disabled, nonzero = 64B-aligned linear Z32_FLOAT GPU VA
+    depth_pitch:           u32      // +20  bytes per row for TILE6_3 Z32_FLOAT (256B mult, if depth != 0)
+    depth_gpu_va:          u64      // +24  0 = depth disabled, nonzero = 4096B-aligned TILE6_3 Z32_FLOAT VA
     vs_gpu_va:             u64      // +32  128B-aligned VS ir3 code GPU VA
     vs_instrlen:           u32      // +40  VS size / 128
-    vs_full_regs:          u32      // +44  VS full register footprint (1..48)
-    vs_const_vec4s:        u32      // +48  VS const file vec4s (multiple of 4, <= 256)
-    vs_const_upload_vec4s: u32      // +52  VS const vec4s to upload via CP_LOAD_STATE6_GEOM
-    vs_consts_ptr:         u64      // +56  CPU pointer to VS constants (e.g. 4x4 MVP matrix)
+    vs_full_regs:          u32      // +44  [15:0]=VS full_regs (4..48), [31:16]=optional branchstack (0..64)
+    vs_const_vec4s:        u32      // +48  VS const file vec4s (0..256)
+    vs_const_upload_vec4s: u32      // +52  VS const vec4s to upload (<= align_up(vs_const_vec4s, 4))
+    vs_consts_ptr:         u64      // +56  CPU pointer to VS constants (required if vs_const_upload_vec4s > 0)
     fs_gpu_va:             u64      // +64  128B-aligned FS ir3 code GPU VA
     fs_instrlen:           u32      // +72  FS size / 128
-    fs_full_regs:          u32      // +76  FS full register footprint (1..48)
-    fs_const_vec4s:        u32      // +80  FS const file vec4s (multiple of 4, <= 256)
-    fs_const_upload_vec4s: u32      // +84  FS const vec4s to upload via CP_LOAD_STATE6_FRAG
-    fs_consts_ptr:         u64      // +88  CPU pointer to FS constants
-    vb_gpu_va:             u64      // +96  vertex buffer GPU VA (stride bytes/vertex: vec4 pos + vec4 col)
-    vb_size:               u32      // +104 vertex buffer byte size
-    vb_stride:             u32      // +108 bytes per vertex (typically 32)
-    ib_gpu_va:             u64      // +112 0 = non-indexed AUTO_INDEX, nonzero = u32 index buffer GPU VA
+    fs_full_regs:          u32      // +76  [15:0]=FS full_regs (2..48), [31:16]=optional branchstack (0..64)
+    fs_const_vec4s:        u32      // +80  FS const file vec4s (0..256)
+    fs_const_upload_vec4s: u32      // +84  FS const vec4s to upload (<= align_up(fs_const_vec4s, 4))
+    fs_consts_ptr:         u64      // +88  CPU pointer to FS constants (required if fs_const_upload_vec4s > 0)
+    vb_gpu_va:             u64      // +96  4B-aligned vertex buffer GPU VA (stride B/vertex: vec4 pos + vec4 col)
+    vb_size:               u32      // +104 vertex buffer byte size (>= 32)
+    vb_stride:             u32      // +108 bytes per vertex (4B-aligned, 32..4095)
+    ib_gpu_va:             u64      // +112 0 = non-indexed AUTO_INDEX, nonzero = 4B-aligned u32 index buffer VA
     vertex_count:          u32      // +120 vertex count (non-indexed) or index count (indexed)
     cull_mode:             u32      // +124 0=none, 1=cull_back, 2=cull_front
 end
@@ -77,15 +82,7 @@ gfx_emit_draw:
         ldr x27, [x19, pm4.Pm4Stream.dwords]
         cbz x20, .fail
 
-        // Validate basic dimensions, buffers, shaders, and alignment
-        ldr x9, [x20, GfxDrawDesc.color_gpu_va]
-        cbz x9, .fail
-        tst x9, 63
-        b.ne .fail
-        ldr w9, [x20, GfxDrawDesc.color_pitch]
-        cbz w9, .fail
-        tst w9, 63
-        b.ne .fail
+        // Upfront complete validation (atomic: never mutates Pm4Stream on invalid GfxDrawDesc)
         ldr w22, [x20, GfxDrawDesc.width]
         ldr w23, [x20, GfxDrawDesc.height]
         cbz w22, .fail
@@ -94,6 +91,41 @@ gfx_emit_draw:
         b.hi .fail
         cmp w23, 16384
         b.hi .fail
+
+        ldr x9, [x20, GfxDrawDesc.color_gpu_va]
+        cbz x9, .fail
+        tst x9, 63
+        b.ne .fail
+        ldr w9, [x20, GfxDrawDesc.color_pitch]
+        cbz w9, .fail
+        tst w9, 63
+        b.ne .fail
+        lsl w10, w22, 2                     // min color_pitch = width * 4
+        cmp w9, w10
+        b.lo .fail
+        movi w10, 0x3fffc0                  // RB_MRT_PITCH max (16-bit << 6)
+        cmp w9, w10
+        b.hi .fail
+
+        // Optional TILE6_3 Z32_FLOAT depth validation: 4096B base, 256B pitch, >= align_up(width,64)*4
+        ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
+        cbz x9, .val_depth_ok
+        tst x9, 4095
+        b.ne .fail
+        ldr w9, [x20, GfxDrawDesc.depth_pitch]
+        cbz w9, .fail
+        tst w9, 255
+        b.ne .fail
+        add w10, w22, 63
+        and w10, w10, 0xffffffc0
+        lsl w10, w10, 2                     // min depth_pitch = align_up(width, 64) * 4
+        cmp w9, w10
+        b.lo .fail
+        movi w10, 0xfffc0                   // RB_DEPTH_BUFFER_PITCH max (14-bit << 6)
+        cmp w9, w10
+        b.hi .fail
+    .val_depth_ok:
+
         ldr x9, [x20, GfxDrawDesc.vs_gpu_va]
         cbz x9, .fail
         tst x9, 127
@@ -106,14 +138,84 @@ gfx_emit_draw:
         cbz w9, .fail
         ldr w9, [x20, GfxDrawDesc.fs_instrlen]
         cbz w9, .fail
+
+        // Validate VS/FS full_regs & optional upper-16-bit branchstack
+        ldr w9, [x20, GfxDrawDesc.vs_full_regs]
+        and w10, w9, 0xffff
+        lsr w11, w9, 16
+        cmp w10, 4
+        b.lo .fail
+        cmp w10, 48
+        b.hi .fail
+        cmp w11, 64
+        b.hi .fail
+
+        ldr w9, [x20, GfxDrawDesc.fs_full_regs]
+        and w10, w9, 0xffff
+        lsr w11, w9, 16
+        cmp w10, 2
+        b.lo .fail
+        cmp w10, 48
+        b.hi .fail
+        cmp w11, 64
+        b.hi .fail
+
+        // Validate VS/FS const file sizes & upload counts against allocated CONSTLEN
+        ldr w9, [x20, GfxDrawDesc.vs_const_vec4s]
+        cmp w9, 256
+        b.hi .fail
+        add w10, w9, 3
+        and w10, w10, 0xfffffffc            // allocated vec4s = align_up(vs_const_vec4s, 4)
+        ldr w11, [x20, GfxDrawDesc.vs_const_upload_vec4s]
+        cmp w11, w10
+        b.hi .fail
+        cbz w11, .val_vs_c_ok
+        cmp w11, 128
+        b.hi .fail
+        ldr x12, [x20, GfxDrawDesc.vs_consts_ptr]
+        cbz x12, .fail
+    .val_vs_c_ok:
+
+        ldr w9, [x20, GfxDrawDesc.fs_const_vec4s]
+        cmp w9, 256
+        b.hi .fail
+        add w10, w9, 3
+        and w10, w10, 0xfffffffc
+        ldr w11, [x20, GfxDrawDesc.fs_const_upload_vec4s]
+        cmp w11, w10
+        b.hi .fail
+        cbz w11, .val_fs_c_ok
+        cmp w11, 128
+        b.hi .fail
+        ldr x12, [x20, GfxDrawDesc.fs_consts_ptr]
+        cbz x12, .fail
+    .val_fs_c_ok:
+
+        // Validate VB, IB, vertex_count, and cull_mode
         ldr w9, [x20, GfxDrawDesc.vertex_count]
         cbz w9, .fail
         ldr x9, [x20, GfxDrawDesc.vb_gpu_va]
         cbz x9, .fail
+        tst x9, 3
+        b.ne .fail
         ldr w9, [x20, GfxDrawDesc.vb_size]
-        cbz w9, .fail
+        cmp w9, 32
+        b.lo .fail
         ldr w9, [x20, GfxDrawDesc.vb_stride]
-        cbz w9, .fail
+        cmp w9, 32
+        b.lo .fail
+        cmp w9, 4095
+        b.hi .fail
+        tst w9, 3
+        b.ne .fail
+        ldr x9, [x20, GfxDrawDesc.ib_gpu_va]
+        cbz x9, .val_ib_ok
+        tst x9, 3
+        b.ne .fail
+    .val_ib_ok:
+        ldr w9, [x20, GfxDrawDesc.cull_mode]
+        cmp w9, 2
+        b.hi .fail
 
         // 1. Direct sysmem render pass preamble: thread control, invalidate caches, disable draw states
         mov x0, x19
@@ -224,7 +326,7 @@ gfx_emit_draw:
 
         mov x0, x19
         movi w1, r3d.RB_CCU_CNTL2_OFFSET
-        movi w2, 0x60 << 23                     // CCU bypass: depth_off=0, color_off=384KiB, FULL cache
+        movi w2, 0x180 << 23                    // CCU bypass: depth_off=0 (1.5MiB), color_off=1.5MiB (384KiB), FULL
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
@@ -698,8 +800,12 @@ gfx_emit_draw:
         and x25, x25, x0
 
         // 6. Vertex Shader (SP_VS_*) + VPC Linkage (out_col=r3.xyzw @ loc 0..3, out_pos=r2.xyzw @ loc 4..7)
-        ldr w2, [x20, GfxDrawDesc.vs_full_regs]
+        ldr w9, [x20, GfxDrawDesc.vs_full_regs]
+        and w2, w9, 0x3f
         lsl w2, w2, 7
+        lsr w9, w9, 16
+        and w9, w9, 0x7e                        // branchstack even-aligned (bits [19:14])
+        orr w2, w2, w9, lsl 13
         movi w3, (1 << 20)                      // SP_VS_CTRL_REG0: MERGEDREGS(20), THREADMODE=MULTI(0)
         orr w2, w2, w3
         mov x0, x19
@@ -754,7 +860,8 @@ gfx_emit_draw:
         and x25, x25, x0
         ldr w2, [x20, GfxDrawDesc.vs_const_vec4s]
         add w2, w2, 3
-        lsr w2, w2, 2
+        lsr w2, w2, 2                           // CONSTLEN shr=2 (units of 4 vec4s)
+        and w2, w2, 0xff
         orr w2, w2, 0x100                       // HLSQ_VS_CNTL: constlen | ENABLED
         mov x0, x19
         movi w1, r3d.HLSQ_VS_CNTL_OFFSET
@@ -876,8 +983,12 @@ gfx_emit_draw:
         and x25, x25, x0
 
         // 7. Fragment Shader (SP_FS_*, HLSQ_CONTROL_*, GRAS_CNTL, RB_RENDER_CONTROL0)
-        ldr w2, [x20, GfxDrawDesc.fs_full_regs]
+        ldr w9, [x20, GfxDrawDesc.fs_full_regs]
+        and w2, w9, 0x3f
         lsl w2, w2, 7
+        lsr w9, w9, 16
+        and w9, w9, 0x7e                        // branchstack even-aligned (bits [19:14])
+        orr w2, w2, w9, lsl 13
         movi w3, (1 << 31) | (1 << 24) | (1 << 22) | (1 << 20)  // MERGEDREGS | UNK24 | VARYING | THREAD128
         orr w2, w2, w3
         mov x0, x19
@@ -957,8 +1068,9 @@ gfx_emit_draw:
         and x25, x25, x0
         ldr w2, [x20, GfxDrawDesc.fs_const_vec4s]
         add w2, w2, 3
-        lsr w2, w2, 2
-        orr w2, w2, 0x100
+        lsr w2, w2, 2                           // CONSTLEN shr=2 (units of 4 vec4s)
+        and w2, w2, 0xff
+        orr w2, w2, 0x100                       // HLSQ_FS_CNTL: constlen | ENABLED
         mov x0, x19
         movi w1, r3d.HLSQ_FS_CNTL_OFFSET
         bl pm4.pm4_emit_pkt4_reg1
@@ -972,7 +1084,7 @@ gfx_emit_draw:
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.HLSQ_CONTROL_1_REG_OFFSET
-        mov w2, 0
+        mov w2, 7                               // A7xx prim_alloc_threshold = 7
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
@@ -1118,12 +1230,6 @@ gfx_emit_draw:
 
         ldr x9, [x20, GfxDrawDesc.depth_gpu_va]
         cbz x9, .no_depth
-        tst x9, 63
-        b.ne .fail
-        ldr w10, [x20, GfxDrawDesc.depth_pitch]
-        cbz w10, .fail
-        tst w10, 63
-        b.ne .fail
 
         // Depth enabled: Z_TEST_ENABLE | Z_WRITE_ENABLE | FUNC_LESS<<2 | Z_READ_ENABLE
         mov x0, x19
@@ -1138,7 +1244,7 @@ gfx_emit_draw:
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_DEPTH_BUFFER_INFO_OFFSET
-        mov w2, r3d.DEPTH6_32                   // linear Z32_FLOAT
+        mov w2, r3d.DEPTH6_32 | (3 << 5)        // A7xx Z32_FLOAT + TILE6_3 (macrotiled; HW depth requires TILE6_3)
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
