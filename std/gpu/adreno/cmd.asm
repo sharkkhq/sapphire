@@ -37,7 +37,7 @@ contract adreno_pipeline_create
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x1..x12, flags
-    stack_max 160
+    stack_max 176
     stack_net 0
 end
 
@@ -134,15 +134,27 @@ adreno_pipeline_init:
         cmp x6, x4
         b.ne .bad
 
-        // Validate register, branchstack, buffer, and workgroup limits
+        // Validate register, branchstack, consts, buffer, and workgroup limits
         ldr w5, [x20, gt.GpuShaderDesc.full_regs]
         cmp w5, 48
+        b.hi .bad
+        ldr w5, [x20, gt.GpuShaderDesc.const_vec4s]
+        cmp w5, 256
         b.hi .bad
         ldr w5, [x20, gt.GpuShaderDesc.branchstack]
         cmp w5, 64
         b.hi .bad
         ldr w5, [x20, gt.GpuShaderDesc.num_bufs]
         cmp w5, gt.GPU_MAX_BUFFERS
+        b.hi .bad
+        ldr w6, [x20, gt.GpuShaderDesc.buf_cbase]
+        cmp w6, 16
+        b.hi .bad
+        add w7, w6, w5, lsl 1
+        cmp w7, 16
+        b.hi .bad
+        ldr w6, [x20, gt.GpuShaderDesc.user_cbase]
+        cmp w6, 16
         b.hi .bad
         ldr w5, [x20, gt.GpuShaderDesc.local_x]
         ldr w6, [x20, gt.GpuShaderDesc.local_y]
@@ -216,7 +228,7 @@ adreno_pipeline_init:
 
 // adreno_pipeline_create(x0=GpuArena* code_arena, x1=GpuShaderDesc* desc, x2=GpuPipeline* out) -> x0=GPU_OK / -err
 adreno_pipeline_create:
-    frame save x30, x19..x21, locals(cbuf: gt.GpuBuffer) align 16
+    frame save x30, x19..x23, locals(cbuf: gt.GpuBuffer) align 16
         cbz x0, .bad
         cbz x1, .bad
         cbz x2, .bad
@@ -226,6 +238,8 @@ adreno_pipeline_create:
 
         ldr x1, [x20, gt.GpuShaderDesc.code_bytes]
         cbz x1, .bad
+        ldr x22, [x19, gt.GpuArena.cursor]      // saved cursor for rollback on init failure
+        ldr x23, [x19, gt.GpuArena.high_water]
         mov x0, x19
         mov x2, 128                 // A7xx 128-byte instruction cache alignment
         mov w3, gt.GPU_MEM_SHADER_CODE
@@ -237,6 +251,9 @@ adreno_pipeline_create:
         mov x1, x20
         add x2, sp, frame.cbuf
         bl adreno_pipeline_init
+        cbz x0, .done
+        str x22, [x19, gt.GpuArena.cursor]      // rollback arena on failed init
+        str x23, [x19, gt.GpuArena.high_water]
         b .done
     .bad:
         mov x0, gt.GPU_ERR_INVALID
@@ -255,6 +272,8 @@ adreno_cmd_begin:
     tst x2, 3
     b.ne .bad
     cbz x3, .bad
+    tst x3, 3
+    b.ne .bad
     bic x4, x4, 3
     cbz x4, .bad
     str x2,  [x0, gt.GpuCmdBuf.ib_gpu_va]
@@ -279,10 +298,18 @@ adreno_cmd_dispatch:
         ldrsw x2, [x19, gt.GpuCmdBuf.err]
         cbnz x2, .sticky
         cbz x1, .fail_inv
+        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
+        cbz x5, .fail_inv
         mov x20, x1                 // disp
 
         ldr x21, [x20, gt.GpuDispatch.pipeline_ptr]
         cbz x21, .fail_inv
+        ldr w5, [x20, gt.GpuDispatch.grid_x]
+        cbz w5, .fail_inv
+        ldr w5, [x20, gt.GpuDispatch.grid_y]
+        cbz w5, .fail_inv
+        ldr w5, [x20, gt.GpuDispatch.grid_z]
+        cbz w5, .fail_inv
 
         ldr w2, [x21, gt.GpuPipeline.num_bufs]
         cmp w2, gt.GPU_MAX_BUFFERS
@@ -302,11 +329,15 @@ adreno_cmd_dispatch:
         str xzr, [x4, 48]
         str xzr, [x4, 56]
 
-        // Pack buffer 64-bit VAs at consts[buf_cbase + i*2 .. +1]
+        // Pack buffer 64-bit VAs at consts[buf_cbase + i*2 .. +1] (wrap-safe)
         ldr w5, [x21, gt.GpuPipeline.buf_cbase]
+        cmp w5, 16
+        b.hi .fail_inv
         add w6, w5, w2, lsl 1       // end_buf_slot = buf_cbase + num_bufs * 2
         cmp w6, 16
         b.hi .fail_inv
+        mov w12, w5                 // save buf_cbase for overlap check
+        mov w13, w6                 // save end_buf_slot
         mov w7, 0                   // i = 0
         add x8, x20, gt.GpuDispatch.buf_va
     .pack_bufs:
@@ -323,12 +354,21 @@ adreno_cmd_dispatch:
         b .pack_bufs
 
     .pack_unifs_init:
-        mov w22, w6                 // max_slot = end_buf_slot
+        mov w22, w13                // max_slot = end_buf_slot
         cbz w3, .calc_v4
         ldr w5, [x21, gt.GpuPipeline.user_cbase]
+        cmp w5, 16
+        b.hi .fail_inv
         add w6, w5, w3              // end_unif_slot = user_cbase + num_uniforms
         cmp w6, 16
         b.hi .fail_inv
+        // Reject overlap between [buf_cbase, end_buf_slot) and [user_cbase, end_unif_slot) when num_bufs > 0
+        cbz w2, .no_ovl
+        cmp w6, w12
+        b.ls .no_ovl
+        cmp w5, w13
+        b.lo .fail_inv
+    .no_ovl:
         cmp w6, w22
         csel w22, w6, w22, hi
         mov w7, 0
@@ -420,10 +460,13 @@ adreno_cmd_barrier:
         mov x19, x0
         ldrsw x2, [x19, gt.GpuCmdBuf.err]
         cbnz x2, .sticky
+        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
+        cbz x5, .fail_inv
         mov w20, w1
+        bic w9, w20, gt.GPU_BARRIER_ALL
+        cbnz w9, .fail_inv
         cbz w20, .ok
 
-        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
         ldr x6, [x19, gt.GpuCmdBuf.cursor_bytes]
         ldr x7, [x19, gt.GpuCmdBuf.ib_cap_bytes]
         lsr x6, x6, 2
@@ -431,6 +474,16 @@ adreno_cmd_barrier:
         str x5, [sp, frame.stream + pm4.Pm4Stream.base]
         str x6, [sp, frame.stream + pm4.Pm4Stream.dwords]
         str x7, [sp, frame.stream + pm4.Pm4Stream.cap]
+
+        // Atomic pre-reserve: 4 dwords (flush+wmw+wfi) or 8 dwords (+inv+wfi+wfm)
+        mov w9, gt.GPU_BARRIER_COMPUTE_TO_COMPUTE | gt.GPU_BARRIER_TRANSFER_TO_COMPUTE
+        tst w20, w9
+        mov x1, 4
+        mov x2, 8
+        csel x1, x2, x1, ne
+        add x0, sp, frame.stream
+        bl pm4.pm4_reserve
+        cbz x0, .fail_ovf
 
         // 1. Flush dirty UCHE/L2 writes & drain before invalidating read caches
         add x0, sp, frame.stream
@@ -477,6 +530,11 @@ adreno_cmd_barrier:
         str w2, [x19, gt.GpuCmdBuf.err]
         mov x0, gt.GPU_ERR_OVERFLOW
         b .done
+    .fail_inv:
+        mov w2, gt.GPU_ERR_INVALID
+        str w2, [x19, gt.GpuCmdBuf.err]
+        mov x0, gt.GPU_ERR_INVALID
+        b .done
     .sticky:
         mov x0, x2
         b .done
@@ -493,11 +551,12 @@ adreno_cmd_write32:
         mov x19, x0
         ldrsw x3, [x19, gt.GpuCmdBuf.err]
         cbnz x3, .sticky
+        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
+        cbz x5, .fail_inv
         cbz x1, .fail_inv
         tst x1, 3
         b.ne .fail_inv
 
-        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
         ldr x6, [x19, gt.GpuCmdBuf.cursor_bytes]
         ldr x7, [x19, gt.GpuCmdBuf.ib_cap_bytes]
         lsr x6, x6, 2
@@ -540,11 +599,12 @@ adreno_cmd_write64:
         mov x19, x0
         ldrsw x3, [x19, gt.GpuCmdBuf.err]
         cbnz x3, .sticky
+        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
+        cbz x5, .fail_inv
         cbz x1, .fail_inv
         tst x1, 7
         b.ne .fail_inv
 
-        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
         ldr x6, [x19, gt.GpuCmdBuf.cursor_bytes]
         ldr x7, [x19, gt.GpuCmdBuf.ib_cap_bytes]
         lsr x6, x6, 2
@@ -588,12 +648,13 @@ adreno_cmd_timestamp:
         mov x19, x0
         ldrsw x3, [x19, gt.GpuCmdBuf.err]
         cbnz x3, .sticky
+        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
+        cbz x5, .fail_inv
         cbz x1, .fail_inv
         tst x1, 7
         b.ne .fail_inv
         mov x20, x1
 
-        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
         ldr x6, [x19, gt.GpuCmdBuf.cursor_bytes]
         ldr x7, [x19, gt.GpuCmdBuf.ib_cap_bytes]
         lsr x6, x6, 2
@@ -601,6 +662,12 @@ adreno_cmd_timestamp:
         str x5, [sp, frame.stream + pm4.Pm4Stream.base]
         str x6, [sp, frame.stream + pm4.Pm4Stream.dwords]
         str x7, [sp, frame.stream + pm4.Pm4Stream.cap]
+
+        // Atomic pre-reserve: 4 dwords (ALWAYSON) + 1 dword (WAIT_MEM_WRITES) = 5 dwords
+        add x0, sp, frame.stream
+        mov x1, 5
+        bl pm4.pm4_reserve
+        cbz x0, .fail_ovf
 
         add x0, sp, frame.stream
         mov w1, pm4r.RB_DONE_TS
@@ -644,13 +711,14 @@ adreno_cmd_marker32:
         mov x19, x0
         ldrsw x3, [x19, gt.GpuCmdBuf.err]
         cbnz x3, .sticky
+        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
+        cbz x5, .fail_inv
         cbz x1, .fail_inv
         tst x1, 3
         b.ne .fail_inv
         mov x20, x1
         mov w21, w2
 
-        ldr x5, [x19, gt.GpuCmdBuf.ib_cpu_va]
         ldr x6, [x19, gt.GpuCmdBuf.cursor_bytes]
         ldr x7, [x19, gt.GpuCmdBuf.ib_cap_bytes]
         lsr x6, x6, 2
@@ -658,6 +726,12 @@ adreno_cmd_marker32:
         str x5, [sp, frame.stream + pm4.Pm4Stream.base]
         str x6, [sp, frame.stream + pm4.Pm4Stream.dwords]
         str x7, [sp, frame.stream + pm4.Pm4Stream.cap]
+
+        // Atomic pre-reserve: 5 dwords (CACHE_FLUSH_TS) + 1 dword (WAIT_MEM_WRITES) = 6 dwords
+        add x0, sp, frame.stream
+        mov x1, 6
+        bl pm4.pm4_reserve
+        cbz x0, .fail_ovf
 
         add x0, sp, frame.stream
         mov w1, pm4r.CACHE_FLUSH_TS

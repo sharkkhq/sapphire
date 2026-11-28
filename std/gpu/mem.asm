@@ -317,7 +317,8 @@ gpu_pool_alloc:
         cbz x21, .no_tcnt
         add w22, w22, 1
     .no_tcnt:
-        add w23, w7, w22            // new_count
+        adds w23, w7, w22           // new_count (overflow-safe)
+        b.cs .next
         cmp w23, w8
         b.hi .next                  // not enough block slots for this split; try a tighter fit
 
@@ -576,8 +577,6 @@ gpu_buf_slice:
 gpu_buf_upload:
     frame save x30 align 16
         cbz x0, .bad
-        cbz x3, .ok
-        cbz x2, .bad
         ldr x4, [x0, gt.GpuBuffer.cpu_va]
         cbz x4, .bad
         ldr x5, [x0, gt.GpuBuffer.size]
@@ -585,6 +584,8 @@ gpu_buf_upload:
         b.cs .bad
         cmp x6, x5
         b.hi .bad
+        cbz x3, .ok
+        cbz x2, .bad
         add x0, x4, x1
         mov x1, x2
         mov x2, x3
@@ -604,8 +605,6 @@ gpu_buf_upload:
 gpu_buf_download:
     frame save x30 align 16
         cbz x0, .bad
-        cbz x3, .ok
-        cbz x2, .bad
         ldr x4, [x0, gt.GpuBuffer.cpu_va]
         cbz x4, .bad
         ldr x5, [x0, gt.GpuBuffer.size]
@@ -613,6 +612,8 @@ gpu_buf_download:
         b.cs .bad
         cmp x6, x5
         b.hi .bad
+        cbz x3, .ok
+        cbz x2, .bad
         dsb sy
         mov x0, x2
         add x1, x4, x1
@@ -631,7 +632,6 @@ gpu_buf_download:
 gpu_buf_zero:
     frame save x30 align 16
         cbz x0, .bad
-        cbz x2, .ok
         ldr x4, [x0, gt.GpuBuffer.cpu_va]
         cbz x4, .bad
         ldr x5, [x0, gt.GpuBuffer.size]
@@ -639,6 +639,7 @@ gpu_buf_zero:
         b.cs .bad
         cmp x6, x5
         b.hi .bad
+        cbz x2, .ok
         add x0, x4, x1
         mov x1, x2
         bl mem.zero
@@ -655,7 +656,6 @@ gpu_buf_zero:
 // gpu_buf_fill_u32(x0=GpuBuffer* dst, x1=dst_off, w2=val32, x3=count_dwords) -> x0=GPU_OK / GPU_ERR_INVALID
 gpu_buf_fill_u32:
     cbz x0, .bad
-    cbz x3, .ok
     tst x1, 3
     b.ne .bad
     ldr x4, [x0, gt.GpuBuffer.cpu_va]
@@ -668,6 +668,7 @@ gpu_buf_fill_u32:
     b.cs .bad
     cmp x7, x5
     b.hi .bad
+    cbz x3, .ok
     add x8, x4, x1
 .lp:
     str w2, [x8], 4

@@ -83,6 +83,8 @@ dev_open:
         b.eq .enum_close
         tst w0, dxg.ADAPTERTYPE_COMPUTE_ONLY
         b.ne .enum_close
+        tst w0, dxg.ADAPTERTYPE_SOFTWARE_DEVICE
+        b.ne .enum_close
         cbnz w23, .enum_close
         mov x9, dxg.D3dkmtAdapterInfo.SIZE
         madd x10, x22, x9, x24
@@ -179,6 +181,9 @@ dev_close:
     frame save x29, x30, x19 align 16
         cbz x0, .done
         mov x19, x0
+        ldr w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+        cmp w9, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .zero_out
         ldr w0, [x19, GpuDevice.fence_sync]
         cbz w0, .no_f
         bl dxgw.d3dkmt_destroy_syncobj
@@ -199,6 +204,7 @@ dev_close:
         cbz w0, .no_a
         bl dxgw.d3dkmt_close_adapter
     .no_a:
+    .zero_out:
         mov x0, x19
         mov x1, GpuDevice.SIZE
         bl mem.zero
@@ -224,6 +230,9 @@ slab_alloc:
         movi x9, SLAB_MAX_BYTES
         cmp x22, x9
         b.hi .oom
+        ldr w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+        cmp w9, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .bad
         ldr w24, [x19, GpuDevice.device]
         cbz w24, .bad
 
@@ -374,6 +383,11 @@ slab_free:
         mov x20, x1
         ldr w21, [x20, gt.GpuSlab.handle]
         cbz w21, .ok
+        ldr w9, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+        cmp w9, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .bad
+        ldr w9, [x19, GpuDevice.device]
+        cbz w9, .bad
         str w21, [sp, frame.h_alloc]
 
         ldr w0, [x19, GpuDevice.device]
@@ -417,7 +431,7 @@ slab_sync_host:
         ldr x4, [x1, gt.GpuSlab.size]
         cbnz x3, .chk_rng
         cmp x2, x4
-        b.hi .bad
+        b.hs .bad
         sub x3, x4, x2
     .chk_rng:
         adds x5, x2, x3
@@ -426,7 +440,11 @@ slab_sync_host:
         b.hi .bad
         ldr w6, [x1, gt.GpuSlab.handle]
         cbz w6, .bad
+        ldr w7, [x0, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+        cmp w7, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .bad
         ldr w0, [x0, GpuDevice.device]
+        cbz w0, .bad
         mov w1, w6
         bl dxgw.d3dkmt_invalidate_cache
         dsb sy
@@ -466,11 +484,16 @@ submit:
         mov x21, x2
 
         ldrsw x3, [x20, gt.GpuCmdBuf.err]
-        cbnz x3, .bad
+        cbnz x3, .sticky
         ldr x4, [x20, gt.GpuCmdBuf.cursor_bytes]
         cbz x4, .bad
         lsr x5, x4, 32
         cbnz x5, .bad
+        ldr w5, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+        cmp w5, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .bad
+        ldr w5, [x19, GpuDevice.device]
+        cbz w5, .bad
         dsb sy
 
         add x0, sp, frame.sub
@@ -492,15 +515,17 @@ submit:
 
         ldr x2, [x19, GpuDevice.fence_val]
         add x2, x2, 1
-        str x2, [x19, GpuDevice.fence_val]
         ldr w0, [x19, GpuDevice.context]
         ldr w1, [x19, GpuDevice.fence_sync]
         bl dxgw.d3dkmt_signal_fence_gpu2
         cmp x0, 0
         b.lt .fail_io
 
-        cbz x21, .ok
         ldr x3, [x19, GpuDevice.fence_val]
+        add x3, x3, 1
+        str x3, [x19, GpuDevice.fence_val]
+
+        cbz x21, .ok
         ldr x4, [x19, GpuDevice.fence_cpu_va]
         ldr w5, [x19, GpuDevice.fence_sync]
         mov w6, gt.GPU_BACKEND_ADRENO_WIN32
@@ -510,6 +535,9 @@ submit:
         str w6, [x21, gt.GpuFence.backend_tag]
     .ok:
         mov x0, gt.GPU_OK
+        b .done
+    .sticky:
+        mov x0, x3
         b .done
     .fail_io:
         mov x0, gt.GPU_ERR_IO
@@ -529,9 +557,18 @@ wait:
         mov x19, x0
         mov x20, x1
 
+        ldr w4, [x19, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+        cmp w4, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .bad
         ldr w0, [x19, GpuDevice.device]
+        cbz w0, .bad
         ldr w1, [x20, gt.GpuFence.sync_obj]
+        cbz w1, .bad
         ldr x2, [x20, gt.GpuFence.value]
+        cbz x2, .bad
+        ldr w4, [x20, gt.GpuFence.backend_tag]
+        cmp w4, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .bad
         bl dxgw.d3dkmt_wait_fence_cpu
         cmp x0, 0
         b.lt .fail_io
@@ -566,7 +603,10 @@ poll:
     cbz x0, .not_ready
     ldr x1, [x0, gt.GpuFence.fence_cpu_va]
     cbz x1, .not_ready
+    tst x1, 7
+    b.ne .not_ready
     ldr x2, [x0, gt.GpuFence.value]
+    cbz x2, .not_ready
     ldar x1, [x1]
     cmp x1, x2
     b.lo .not_ready
@@ -581,7 +621,11 @@ align 4
 exec_state:
     frame save x29, x30, locals(st: dxg.D3dkmtGetDeviceState) align 16
         cbz x0, .bad
+        ldr w1, [x0, GpuDevice.info + gt.GpuDeviceInfo.backend_id]
+        cmp w1, gt.GPU_BACKEND_ADRENO_WIN32
+        b.ne .bad
         ldr w0, [x0, GpuDevice.device]
+        cbz w0, .bad
         mov w1, dxg.D3DKMT_DEVICESTATE_EXECUTION
         add x2, sp, frame.st
         bl dxgw.d3dkmt_get_device_state

@@ -1085,6 +1085,146 @@ EOF
     gcc -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_sh.o" -o "$TMP/p4_gmem_test"
     "$TMP/p4_gmem_test"
 
+    # 13a2. Native AArch64 unit tests for std/gpu/adreno/cmd.asm & adreno_dxg fill_ops/dev_close guards
+    cat > "$TMP/p4_cmd_wrap.asm" << 'EOF'
+import "std/mem.asm" as mem
+import "std/os/linux.asm" as linux
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/compute.asm" as adcs
+import "std/gpu/adreno/cmd.asm" as acmd
+import "std/gpu/dxg/rt.asm" as dxgrt
+import "std/gpu/backend/adreno_dxg.asm" as gpu
+export k_arena_init
+export k_pipe_create
+export k_cmd_begin
+export k_cmd_dispatch
+export k_cmd_barrier
+export k_cmd_write32
+export k_cmd_write64
+export k_cmd_timestamp
+export k_cmd_marker32
+export k_cmd_end
+export k_dev_close
+export k_slab_free
+export k_poll
+export k_fill_ops
+region text, alloc, exec, align=16
+k_arena_init:    b gmem.gpu_arena_init
+k_pipe_create:   b acmd.adreno_pipeline_create
+k_cmd_begin:     b acmd.adreno_cmd_begin
+k_cmd_dispatch:  b acmd.adreno_cmd_dispatch
+k_cmd_barrier:   b acmd.adreno_cmd_barrier
+k_cmd_write32:   b acmd.adreno_cmd_write32
+k_cmd_write64:   b acmd.adreno_cmd_write64
+k_cmd_timestamp: b acmd.adreno_cmd_timestamp
+k_cmd_marker32:  b acmd.adreno_cmd_marker32
+k_cmd_end:       b acmd.adreno_cmd_end
+k_dev_close:     b gpu.dev_close
+k_slab_free:     b gpu.slab_free
+k_poll:          b gpu.poll
+k_fill_ops:      b gpu.fill_ops
+emit mem.text
+emit linux.text
+emit gmem.text
+emit pm4.text
+emit adcs.text
+emit acmd.text
+emit dxgrt.text
+emit gpu.text
+end
+EOF
+    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/p4_cmd_wrap.asm" -o "$TMP/p4_cmd_sh.o"
+    "$KYOGRE"   as --arch aarch64 --format elf64-obj -I . "$TMP/p4_cmd_wrap.asm" -o "$TMP/p4_cmd_c.o"
+    cmp "$TMP/p4_cmd_sh.o" "$TMP/p4_cmd_c.o"
+    cat > "$TMP/p4_cmd_test.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+typedef struct { uint64_t gpu_va, cpu_va, size; uint32_t handle, resource, flags, backend_tag; uint64_t pad0; } GpuSlab;
+typedef struct { uint64_t gpu_va, cpu_va, size, offset; uint32_t flags, pad0; } GpuBuffer;
+typedef struct { uint64_t slab_gpu_va, slab_cpu_va, size, cursor, high_water; uint32_t flags, pad0; } GpuArena;
+typedef struct { uint64_t code_ptr, code_bytes; uint32_t instr_units, full_regs, const_vec4s, buf_cbase, user_cbase, branchstack, lx, ly, lz, num_bufs; } GpuShaderDesc;
+typedef struct { GpuBuffer code_buf; uint64_t code_bytes; uint32_t instr_units, full_regs, const_vec4s, buf_cbase, user_cbase, branchstack, lx, ly, lz, num_bufs; } GpuPipeline;
+typedef struct { uint64_t pipeline_ptr; uint64_t buf_va[4]; uint32_t uniforms[8]; uint32_t gx, gy, gz, num_unifs, flags, pad0; } GpuDispatch;
+typedef struct { uint64_t ib_gpu_va, ib_cpu_va, ib_cap_bytes, cursor_bytes; uint32_t dispatch_count, flags; int32_t err; uint32_t pad0; } GpuCmdBuf;
+typedef struct { uint64_t value, fence_cpu_va; uint32_t sync_obj, backend_tag; } GpuFence;
+typedef struct { uint64_t fns[16]; } GpuBackendOps;
+extern int64_t k_arena_init(GpuArena*, const GpuSlab*);
+extern int64_t k_pipe_create(GpuArena*, const GpuShaderDesc*, GpuPipeline*);
+extern int64_t k_cmd_begin(GpuCmdBuf*, const GpuBuffer*);
+extern int64_t k_cmd_dispatch(GpuCmdBuf*, const GpuDispatch*);
+extern int64_t k_cmd_barrier(GpuCmdBuf*, uint32_t);
+extern int64_t k_cmd_write32(GpuCmdBuf*, uint64_t, uint32_t);
+extern int64_t k_cmd_write64(GpuCmdBuf*, uint64_t, uint64_t);
+extern int64_t k_cmd_timestamp(GpuCmdBuf*, uint64_t);
+extern int64_t k_cmd_marker32(GpuCmdBuf*, uint64_t, uint32_t);
+extern int64_t k_cmd_end(GpuCmdBuf*);
+extern int64_t k_dev_close(void*);
+extern int64_t k_slab_free(void*, GpuSlab*);
+extern int64_t k_poll(const GpuFence*);
+extern int64_t k_fill_ops(GpuBackendOps*);
+
+static uint8_t code_mem[4096] __attribute__((aligned(128)));
+static uint8_t fake_sh[128]   __attribute__((aligned(128)));
+static uint32_t ib_mem[256]   __attribute__((aligned(64)));
+
+int main(void) {
+    /* 1. Zeroed .bss GpuDevice must not close STDIN (fd==0) and slab_free must reject closed device! */
+    uint8_t zero_dev[128] = {0};
+    GpuSlab live_slab = { .gpu_va = 0x1000, .cpu_va = (uint64_t)(uintptr_t)code_mem, .size = 4096, .handle = 42 };
+    assert(k_slab_free(zero_dev, &live_slab) == -1 && live_slab.handle == 42);
+    assert(k_dev_close(zero_dev) == 0);
+    /* 2. pipeline_create rolls back arena on invalid shader desc */
+    GpuArena ar;
+    assert(k_arena_init(&ar, &live_slab) == 0);
+    GpuShaderDesc bad_desc = { .code_ptr = (uint64_t)(uintptr_t)fake_sh, .code_bytes = 128, .instr_units = 2, .full_regs = 6, .const_vec4s = 4, .lx = 8, .ly = 8, .lz = 1, .num_bufs = 1 };
+    GpuPipeline pipe;
+    assert(k_pipe_create(&ar, &bad_desc, &pipe) == -1 && ar.cursor == 0 && ar.high_water == 0);
+    /* 3. Valid pipeline + write32/write64/timestamp/marker32/barrier/dispatch */
+    GpuShaderDesc ok_desc = { .code_ptr = (uint64_t)(uintptr_t)fake_sh, .code_bytes = 128, .instr_units = 1, .full_regs = 6, .const_vec4s = 4, .buf_cbase = 0, .user_cbase = 2, .branchstack = 0, .lx = 8, .ly = 8, .lz = 1, .num_bufs = 1 };
+    assert(k_pipe_create(&ar, &ok_desc, &pipe) == 0 && ar.cursor == 128);
+    GpuBuffer ib = { .gpu_va = 0x2000, .cpu_va = (uint64_t)(uintptr_t)ib_mem, .size = sizeof(ib_mem) };
+    GpuCmdBuf cmd;
+    assert(k_cmd_begin(&cmd, &ib) == 0);
+    assert(k_cmd_write32(&cmd, 0x3000, 0x11223344U) == 0);
+    assert(k_cmd_write64(&cmd, 0x3008, 0x0102030405060708ULL) == 0);
+    assert(k_cmd_timestamp(&cmd, 0x3010) == 0);
+    assert(k_cmd_marker32(&cmd, 0x3018, 0x50483421U) == 0);
+    assert(k_cmd_barrier(&cmd, 7) == 0);
+    GpuDispatch disp = { .pipeline_ptr = (uint64_t)(uintptr_t)&pipe, .buf_va = { 0x4000, 0, 0, 0 }, .uniforms = { 256 }, .gx = 4, .gy = 4, .gz = 1, .num_unifs = 1 };
+    assert(k_cmd_dispatch(&cmd, &disp) == 0 && cmd.dispatch_count == 1);
+    assert(k_cmd_end(&cmd) == 0 && cmd.cursor_bytes > 0);
+    /* 4. Reject buf_cbase u32 wrap, buf/uniform overlap, bad grid=0, bad barrier flags, and sticky overflow */
+    GpuPipeline evil = pipe; evil.buf_cbase = 0xfffffffeU; evil.num_bufs = 2;
+    GpuDispatch d2 = disp; d2.pipeline_ptr = (uint64_t)(uintptr_t)&evil; d2.buf_va[1] = 0x5000;
+    assert(k_cmd_begin(&cmd, &ib) == 0 && k_cmd_dispatch(&cmd, &d2) == -1 && cmd.err == -1);
+    GpuPipeline ovl = pipe; ovl.buf_cbase = 0; ovl.user_cbase = 1; ovl.num_bufs = 1;
+    d2.pipeline_ptr = (uint64_t)(uintptr_t)&ovl;
+    assert(k_cmd_begin(&cmd, &ib) == 0 && k_cmd_dispatch(&cmd, &d2) == -1);
+    d2 = disp; d2.gz = 0;
+    assert(k_cmd_begin(&cmd, &ib) == 0 && k_cmd_dispatch(&cmd, &d2) == -1);
+    assert(k_cmd_begin(&cmd, &ib) == 0 && k_cmd_barrier(&cmd, 0x80) == -1);
+    GpuBuffer tiny_ib = { .gpu_va = 0x2000, .cpu_va = (uint64_t)(uintptr_t)ib_mem, .size = 16 }; /* 4 dwords -> timestamp(5) overflows atomically! */
+    assert(k_cmd_begin(&cmd, &tiny_ib) == 0 && k_cmd_timestamp(&cmd, 0x3010) == -5 && cmd.cursor_bytes == 0);
+    assert(k_cmd_write32(&cmd, 0x3000, 1) == -5); /* sticky overflow preserved */
+    /* 5. poll + fill_ops (all 16 non-null) */
+    uint64_t fmem = 5;
+    GpuFence f = { .value = 5, .fence_cpu_va = (uint64_t)(uintptr_t)&fmem, .sync_obj = 1, .backend_tag = 1 };
+    assert(k_poll(&f) == 1);
+    f.value = 6; assert(k_poll(&f) == 0);
+    GpuBackendOps ops = {0};
+    assert(k_fill_ops(&ops) == 0);
+    for (int i = 0; i < 16; i++) assert(ops.fns[i] != 0);
+    printf("    OK: std/gpu/adreno/cmd.asm + adreno_dxg native AArch64 unit tests passed (rollback, wrap/overlap, sticky overflow, fill_ops)\n");
+    return 0;
+}
+EOF
+    gcc -O2 "$TMP/p4_cmd_test.c" "$TMP/p4_cmd_sh.o" -o "$TMP/p4_cmd_test"
+    "$TMP/p4_cmd_test"
+
     # 13b. Layer 2 Windows backend build parity + 0 findings
     cat > "$TMP/p4_win_be.asm" << 'EOF'
 import "std/mem.asm" as mem

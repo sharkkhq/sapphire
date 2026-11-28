@@ -358,7 +358,7 @@ d3dkmt_signal_fence_gpu2:
 // d3dkmt_wait_fence_cpu(w0=device, w1=syncobj, x2=fence_val) -> x0=ntstatus
 align 4
 d3dkmt_wait_fence_cpu:
-    frame save x29, x30, locals(req: dxg.D3dkmtWaitForSynchronizationObjectFromCpu, syn_a: u32, val_a: u64) align 16
+    frame save x29, x30, locals(req: dxg.D3dkmtWaitForSynchronizationObjectFromCpu, syn_a: u32, _p0: u32, val_a: u64) align 16
         str w1, [sp, frame.syn_a]
         str x2, [sp, frame.val_a]
         str w0, [sp, frame.req + dxg.D3dkmtWaitForSynchronizationObjectFromCpu.device]

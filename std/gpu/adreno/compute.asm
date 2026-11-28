@@ -90,6 +90,8 @@ cs_emit_dispatch:
 
         // Validate aligned const_vec4s (<= 256) and const_upload_vec4s <= aligned_const_vec4s
         ldr w9, [x21, shir.ShaderArtifact.const_vec4s]
+        cmp w9, 256
+        b.hi .fail
         add w9, w9, 3
         lsr w9, w9, 2
         lsl w9, w9, 2               // aligned_const_vec4s = align_up(const_vec4s, 4)
