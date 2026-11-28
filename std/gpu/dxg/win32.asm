@@ -233,8 +233,12 @@ d3dkmt_lock2:
         add x0, sp, frame.req
         call [iat_D3DKMTLock2] using x8
         sxtw x0, w0
+        cmp x0, 0
+        b.lt .lock_done
+        cbz x19, .lock_done
         ldr x9, [sp, frame.req + dxg.D3dkmtLock2.data]
         str x9, [x19]
+    .lock_done:
     end
     ret
 
@@ -266,8 +270,42 @@ d3dkmt_make_resident:
         add x0, sp, frame.req
         call [iat_D3DKMTMakeResident] using x8
         sxtw x0, w0
+        cmp x0, 0
+        b.lt .res_done
+        cbz x19, .res_done
         ldr x9, [sp, frame.req + dxg.D3dddiMakeResident.paging_fence_value]
         str x9, [x19]
+    .res_done:
+    end
+    ret
+
+// d3dkmt_evict(w0=device, x1=u32* allocs, w2=count) -> x0=ntstatus
+align 4
+d3dkmt_evict:
+    frame save x29, x30, locals(req: dxg.D3dkmtEvict) align 16
+        str w0,  [sp, frame.req + dxg.D3dkmtEvict.device]
+        str w2,  [sp, frame.req + dxg.D3dkmtEvict.alloc_count]
+        str x1,  [sp, frame.req + dxg.D3dkmtEvict.allocations]
+        str wzr, [sp, frame.req + dxg.D3dkmtEvict.flags]
+        str wzr, [sp, frame.req + dxg.D3dkmtEvict.reserved]
+        str xzr, [sp, frame.req + dxg.D3dkmtEvict.num_bytes_to_trim]
+        add x0, sp, frame.req
+        call [iat_D3DKMTEvict] using x8
+        sxtw x0, w0
+    end
+    ret
+
+// d3dkmt_free_gpu_va(w0=adapter, x1=base_address, x2=size_bytes) -> x0=ntstatus
+align 4
+d3dkmt_free_gpu_va:
+    frame save x29, x30, locals(req: dxg.D3dkmtFreeGpuVirtualAddress) align 16
+        str w0,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.adapter]
+        str wzr, [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.reserved]
+        str x1,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.base_address]
+        str x2,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.size]
+        add x0, sp, frame.req
+        call [iat_D3DKMTFreeGpuVirtualAddress] using x8
+        sxtw x0, w0
     end
     ret
 
@@ -438,7 +476,9 @@ iat_D3DKMTDestroyAllocation2:                 qword hn_D3DKMTDestroyAllocation2
 iat_D3DKMTLock2:                              qword hn_D3DKMTLock2
 iat_D3DKMTUnlock2:                            qword hn_D3DKMTUnlock2
 iat_D3DKMTMakeResident:                       qword hn_D3DKMTMakeResident
+iat_D3DKMTEvict:                              qword hn_D3DKMTEvict
 iat_D3DKMTMapGpuVirtualAddress:               qword hn_D3DKMTMapGpuVirtualAddress
+iat_D3DKMTFreeGpuVirtualAddress:              qword hn_D3DKMTFreeGpuVirtualAddress
 iat_D3DKMTSubmitCommand:                      qword hn_D3DKMTSubmitCommand
 iat_D3DKMTSignalSynchronizationObjectFromGpu2: qword hn_D3DKMTSignalSynchronizationObjectFromGpu2
 iat_D3DKMTWaitForSynchronizationObjectFromCpu: qword hn_D3DKMTWaitForSynchronizationObjectFromCpu
@@ -470,7 +510,9 @@ ilt_gdi:
     qword hn_D3DKMTLock2
     qword hn_D3DKMTUnlock2
     qword hn_D3DKMTMakeResident
+    qword hn_D3DKMTEvict
     qword hn_D3DKMTMapGpuVirtualAddress
+    qword hn_D3DKMTFreeGpuVirtualAddress
     qword hn_D3DKMTSubmitCommand
     qword hn_D3DKMTSignalSynchronizationObjectFromGpu2
     qword hn_D3DKMTWaitForSynchronizationObjectFromCpu
@@ -530,8 +572,14 @@ align 2
 hn_D3DKMTMakeResident:                       word 0
                                              cstr "D3DKMTMakeResident"
 align 2
+hn_D3DKMTEvict:                              word 0
+                                             cstr "D3DKMTEvict"
+align 2
 hn_D3DKMTMapGpuVirtualAddress:               word 0
                                              cstr "D3DKMTMapGpuVirtualAddress"
+align 2
+hn_D3DKMTFreeGpuVirtualAddress:              word 0
+                                             cstr "D3DKMTFreeGpuVirtualAddress"
 align 2
 hn_D3DKMTSubmitCommand:                      word 0
                                              cstr "D3DKMTSubmitCommand"

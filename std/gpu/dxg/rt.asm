@@ -222,6 +222,22 @@ contract dxg_invalidate_cache
     stack_net 0
 end
 
+contract dxg_evict
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1, x2, x8
+    stack_max 32
+    stack_net 0
+end
+
+contract dxg_free_gpu_va
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1, x2, x8
+    stack_max 32
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -654,6 +670,36 @@ dxg_invalidate_cache:
         str x3, [sp, frame.req + dxg.D3dkmtInvalidateCache.offset]
         str x4, [sp, frame.req + dxg.D3dkmtInvalidateCache.length]
         movi w1, dxg.LX_DXINVALIDATECACHE
+        add x2, sp, frame.req
+        mov x8, sys.SYS_IOCTL
+        svc 0
+    end
+    ret
+
+// dxg_evict(x0=fd, w1=device, x2=alloc_list, w3=count) -> x0=ioctl_ret
+dxg_evict:
+    frame locals(req: dxg.D3dkmtEvict) align 16
+        str w1,  [sp, frame.req + dxg.D3dkmtEvict.device]
+        str w3,  [sp, frame.req + dxg.D3dkmtEvict.alloc_count]
+        str x2,  [sp, frame.req + dxg.D3dkmtEvict.allocations]
+        str wzr, [sp, frame.req + dxg.D3dkmtEvict.flags]
+        str wzr, [sp, frame.req + dxg.D3dkmtEvict.reserved]
+        str xzr, [sp, frame.req + dxg.D3dkmtEvict.num_bytes_to_trim]
+        movi w1, dxg.LX_DXEVICT
+        add x2, sp, frame.req
+        mov x8, sys.SYS_IOCTL
+        svc 0
+    end
+    ret
+
+// dxg_free_gpu_va(x0=fd, w1=adapter, x2=base_address, x3=size_bytes) -> x0=ioctl_ret
+dxg_free_gpu_va:
+    frame locals(req: dxg.D3dkmtFreeGpuVirtualAddress) align 16
+        str w1,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.adapter]
+        str wzr, [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.reserved]
+        str x2,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.base_address]
+        str x3,  [sp, frame.req + dxg.D3dkmtFreeGpuVirtualAddress.size]
+        movi w1, dxg.LX_DXFREEGPUVIRTUALADDRESS
         add x2, sp, frame.req
         mov x8, sys.SYS_IOCTL
         svc 0

@@ -126,11 +126,19 @@ int main(void) {
     assert(offsetof(struct d3dkmt_submitcommand, broadcast_context) == 28);
     assert(offsetof(struct d3dkmt_submitcommand, priv_drv_data) == 288);
     assert(offsetof(struct d3dkmt_submitcommand, history_buffer_array) == 376);
+    assert(sizeof(struct d3dkmt_evict) == 32);
+    assert(offsetof(struct d3dkmt_evict, allocations) == 8);
+    assert(offsetof(struct d3dkmt_evict, num_bytes_to_trim) == 24);
+    assert(sizeof(struct d3dkmt_freegpuvirtualaddress) == 24);
+    assert(offsetof(struct d3dkmt_freegpuvirtualaddress, base_address) == 8);
+    assert(offsetof(struct d3dkmt_freegpuvirtualaddress, size) == 16);
     assert(LX_DXENUMADAPTERS3 == 0xc018473eUL);
     assert(LX_DXQUERYCLOCKCALIBRATION == 0xc028473dUL);
     assert(LX_DXSUBMITCOMMAND == 0xc180470fUL);
     assert(LX_DXMAPGPUVIRTUALADDRESS == 0xc068470cUL);
     assert(LX_DXCREATESYNCHRONIZATIONOBJECT == 0xc0604710UL);
+    assert(LX_DXEVICT == 0xc020471eUL);
+    assert(LX_DXFREEGPUVIRTUALADDRESS == 0xc0184720UL);
     printf("ABI_ORACLE_OK (DRM + d3dkmthk.h)\n");
 #else
     printf("ABI_ORACLE_OK (DRM)\n");
@@ -157,8 +165,8 @@ EOF
 "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/pm4_adv.asm" > "$TMP/adv_c.txt"
 cmp "$TMP/adv_sh.txt" "$TMP/adv_c.txt"
 proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh.txt")
-if [ "$proven_cnt" -ne 23 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
-    echo "FAIL: expected 23/23 PROVEN contracts (got $proven_cnt)"
+if [ "$proven_cnt" -ne 24 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_sh.txt"; then
+    echo "FAIL: expected 24/24 PROVEN contracts (got $proven_cnt)"
     cat "$TMP/adv_sh.txt"
     exit 1
 fi
@@ -168,7 +176,7 @@ if [ -n "$adv_find" ]; then
     echo "$adv_find"
     exit 1
 fi
-echo "    OK: 23/23 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
+echo "    OK: 24/24 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
 
 if [ "$(uname -m)" = "aarch64" ]; then
     echo "==> 6. Native AArch64 Adreno PM4 oracle test (Mesa freedreno_pm4.h decoder)"
@@ -544,8 +552,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_c.txt"
     cmp "$TMP/dxg_adv_sh.txt" "$TMP/dxg_adv_c.txt"
     dxg_proven=$(grep -c '^\[PROVEN  \]' "$TMP/dxg_adv_sh.txt")
-    if [ "$dxg_proven" -ne 52 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/dxg_adv_sh.txt"; then
-        echo "FAIL: expected 52/52 PROVEN contracts in dxg_probe.asm (got $dxg_proven)"
+    if [ "$dxg_proven" -ne 54 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/dxg_adv_sh.txt"; then
+        echo "FAIL: expected 54/54 PROVEN contracts in dxg_probe.asm (got $dxg_proven)"
         cat "$TMP/dxg_adv_sh.txt"
         exit 1
     fi
@@ -558,7 +566,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/dxg_probe.asm -o "$TMP/dxg_probe_c"
     cmp "$TMP/dxg_probe_sh" "$TMP/dxg_probe_c"
-    echo "    OK: dxg_probe ($(wc -c < "$TMP/dxg_probe_sh") B, ${dxg_proven}/52 contracts PROVEN, selfhost == C17)"
+    echo "    OK: dxg_probe ($(wc -c < "$TMP/dxg_probe_sh") B, ${dxg_proven}/54 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/dxg_probe_sh"
         "$TMP/dxg_probe_sh" | tee "$TMP/dxg_probe.out"
@@ -573,8 +581,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_phase1.asm > "$TMP/p1_adv_c.txt"
     cmp "$TMP/p1_adv_sh.txt" "$TMP/p1_adv_c.txt"
     p1_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p1_adv_sh.txt")
-    if [ "$p1_proven" -ne 75 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
-        echo "FAIL: expected 75/75 PROVEN contracts in adreno_phase1.asm (got $p1_proven)"
+    if [ "$p1_proven" -ne 78 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p1_adv_sh.txt"; then
+        echo "FAIL: expected 78/78 PROVEN contracts in adreno_phase1.asm (got $p1_proven)"
         cat "$TMP/p1_adv_sh.txt"
         exit 1
     fi
@@ -601,8 +609,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
-    if [ "$p2_proven" -ne 114 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
-        echo "FAIL: expected 114/114 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+    if [ "$p2_proven" -ne 117 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 117/117 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi
@@ -615,7 +623,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
     cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
-    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/114 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/117 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_compute_sh"
         "$TMP/adreno_compute_sh" --out "$TMP/gpu_xor.ppm" | tee "$TMP/adreno_compute.out"
@@ -801,8 +809,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_c.txt"
     cmp "$TMP/p25_adv_sh.txt" "$TMP/p25_adv_c.txt"
     p25_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p25_adv_sh.txt")
-    if [ "$p25_proven" -ne 78 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p25_adv_sh.txt"; then
-        echo "FAIL: expected 78/78 PROVEN contracts in adreno_shader_lang.asm (got $p25_proven)"
+    if [ "$p25_proven" -ne 81 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p25_adv_sh.txt"; then
+        echo "FAIL: expected 81/81 PROVEN contracts in adreno_shader_lang.asm (got $p25_proven)"
         cat "$TMP/p25_adv_sh.txt"
         exit 1
     fi
@@ -815,7 +823,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_shader_lang.asm -o "$TMP/adreno_lang_c"
     cmp "$TMP/adreno_lang_sh" "$TMP/adreno_lang_c"
-    echo "    OK: adreno_shader_lang ($(wc -c < "$TMP/adreno_lang_sh") B, ${p25_proven}/78 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_shader_lang ($(wc -c < "$TMP/adreno_lang_sh") B, ${p25_proven}/81 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_lang_sh"
         "$TMP/adreno_lang_sh" --out "$TMP/gpu_lang_xor.ppm" | tee "$TMP/adreno_lang.out"
@@ -925,8 +933,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_c.txt"
     cmp "$TMP/p3_adv_sh.txt" "$TMP/p3_adv_c.txt"
     p3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3_adv_sh.txt")
-    if [ "$p3_proven" -ne 78 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3_adv_sh.txt"; then
-        echo "FAIL: expected 78/78 PROVEN contracts in adreno_3d_raytrace.asm (got $p3_proven)"
+    if [ "$p3_proven" -ne 81 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3_adv_sh.txt"; then
+        echo "FAIL: expected 81/81 PROVEN contracts in adreno_3d_raytrace.asm (got $p3_proven)"
         cat "$TMP/p3_adv_sh.txt"
         exit 1
     fi
@@ -939,7 +947,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_c"
     cmp "$TMP/adreno_3d_sh" "$TMP/adreno_3d_c"
-    echo "    OK: adreno_3d_raytrace ($(wc -c < "$TMP/adreno_3d_sh") B, ${p3_proven}/78 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_3d_raytrace ($(wc -c < "$TMP/adreno_3d_sh") B, ${p3_proven}/81 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_3d_sh"
         "$TMP/adreno_3d_sh" --out "$TMP/gpu_3d.ppm" | tee "$TMP/adreno_3d.out"
@@ -955,8 +963,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_c.txt"
     cmp "$TMP/p3w_adv_sh.txt" "$TMP/p3w_adv_c.txt"
     p3w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3w_adv_sh.txt")
-    if [ "$p3w_proven" -ne 44 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
-        echo "FAIL: expected 44/44 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
+    if [ "$p3w_proven" -ne 45 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
+        echo "FAIL: expected 45/45 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
         cat "$TMP/p3w_adv_sh.txt"
         exit 1
     fi
@@ -964,7 +972,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
     cmp "$TMP/adreno_3d_sh.exe" "$TMP/adreno_3d_c.exe"
-    echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/44 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/45 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_3d_sh.exe"
         "$TMP/adreno_3d_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p3_win_test.ppm" | tee "$TMP/adreno_3d_win.out"

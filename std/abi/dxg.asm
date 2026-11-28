@@ -492,6 +492,29 @@ struct D3dkmtInvalidateCache
 end
 assert D3dkmtInvalidateCache.SIZE == 24
 
+struct D3dkmtEvict
+    device:            u32
+    alloc_count:       u32
+    allocations:       u64
+    flags:             u32
+    reserved:          u32
+    num_bytes_to_trim: u64
+end
+assert D3dkmtEvict.SIZE == 32
+assert D3dkmtEvict.allocations == 8
+assert D3dkmtEvict.flags == 16
+assert D3dkmtEvict.num_bytes_to_trim == 24
+
+struct D3dkmtFreeGpuVirtualAddress
+    adapter:      u32
+    reserved:     u32
+    base_address: u64
+    size:         u64
+end
+assert D3dkmtFreeGpuVirtualAddress.SIZE == 24
+assert D3dkmtFreeGpuVirtualAddress.base_address == 8
+assert D3dkmtFreeGpuVirtualAddress.size == 16
+
 // ============================================================================
 // WSL2 /dev/dxg IOCTL Codes
 // ============================================================================
@@ -515,6 +538,8 @@ LX_DXCLOSEADAPTER                        = (IOC_READWRITE << IOC_DIRSHIFT) | (D3
 LX_DXDESTROYDEVICE                       = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dkmtDestroyDevice.SIZE                       << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x19
 LX_DXDESTROYPAGINGQUEUE                  = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dddiDestroyPagingQueue.SIZE                  << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x1c
 LX_DXDESTROYSYNCHRONIZATIONOBJECT        = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dkmtDestroySynchronizationObject.SIZE        << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x1d
+LX_DXEVICT                               = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dkmtEvict.SIZE                               << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x1e
+LX_DXFREEGPUVIRTUALADDRESS               = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dkmtFreeGpuVirtualAddress.SIZE               << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x20
 LX_DXINVALIDATECACHE                     = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dkmtInvalidateCache.SIZE                     << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x24
 LX_DXLOCK2                               = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dkmtLock2.SIZE                               << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x25
 LX_DXSIGNALSYNCHRONIZATIONOBJECTFROMGPU2 = (IOC_READWRITE << IOC_DIRSHIFT) | (D3dkmtSignalSynchronizationObjectFromGpu2.SIZE << IOC_SIZESHIFT) | (DXG_IOCTL_TYPE << IOC_TYPESHIFT) | 0x33
@@ -544,6 +569,8 @@ assert LX_DXCLOSEADAPTER                        == 0xc0044715
 assert LX_DXDESTROYDEVICE                       == 0xc0044719
 assert LX_DXDESTROYPAGINGQUEUE                  == 0xc004471c
 assert LX_DXDESTROYSYNCHRONIZATIONOBJECT        == 0xc004471d
+assert LX_DXEVICT                               == 0xc020471e
+assert LX_DXFREEGPUVIRTUALADDRESS               == 0xc0184720
 assert LX_DXINVALIDATECACHE                     == 0xc0184724
 assert LX_DXLOCK2                               == 0xc0184725
 assert LX_DXSIGNALSYNCHRONIZATIONOBJECTFROMGPU2 == 0xc0604733

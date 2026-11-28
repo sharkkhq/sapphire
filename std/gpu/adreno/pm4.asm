@@ -192,6 +192,14 @@ contract pm4_emit_event_write7_bare
     stack_net 0
 end
 
+contract pm4_emit_event_write7_alwayson
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9, x10, flags
+    stack_max 16
+    stack_net 0
+end
+
 contract pm4_emit_load_state6_consts
     inputs    x0, x1, x2, x3
     outputs   x0
@@ -666,6 +674,44 @@ pm4_emit_event_write7_bare:
         mov x0, x9
         mov w1, w10
         bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_event_write7_alwayson(x0=stream, w1=event_id, x2=gpu_va_8b_aligned) -> x0=1 ok / 0 fail (atomic)
+// Emits CP_EVENT_WRITE7(EVENT | WRITE_ENABLED | EV_WRITE_ALWAYSON | EV_DST_RAM) writing the 64-bit
+// hardware Always-On GPU counter (19.2 MHz on Adreno X1-85) to RAM. Payload: [ctrl, addr_lo, addr_hi] (cnt=3, total=4 dwords).
+pm4_emit_event_write7_alwayson:
+    frame save x30 align 16
+        mov x9, x0
+        cbz x2, .fail
+        tst x2, 7
+        b.ne .fail
+        and w10, w1, pm4r.CP_EVENT_WRITE7_0_EVENT_MASK
+        movi w4, pm4r.CP_EVENT_WRITE7_0_WRITE_ENABLED_MASK | (pm4r.EV_WRITE_ALWAYSON << pm4r.CP_EVENT_WRITE7_0_WRITE_SRC_SHIFT)
+        orr w10, w10, w4
+        mov x7, x2
+        mov x1, 4
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_EVENT_WRITE7
+        mov w1, 3
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        mov x0, x9
+        lsr x1, x7, 32
+        bl pm4_push
+        b .done
+    .fail:
+        mov x0, 0
     .done:
     end
     ret
