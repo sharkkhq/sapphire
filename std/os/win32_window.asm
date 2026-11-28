@@ -315,6 +315,22 @@ win_poll_events:
     end
     ret
 
+// win_get_dc(x0=hwnd) -> x0=hdc
+align 4
+win_get_dc:
+    frame save x29, x30 align 16
+        call [iat_GetDC] using x8
+    end
+    ret
+
+// win_release_dc(x0=hwnd, x1=hdc) -> w0
+align 4
+win_release_dc:
+    frame save x29, x30 align 16
+        call [iat_ReleaseDC] using x8
+    end
+    ret
+
 end
 
 // ---- Composable PE32+ Import Regions for USER32.dll ----
@@ -332,6 +348,8 @@ iat_PostQuitMessage:   qword hn_PostQuitMessage
 iat_SetWindowLongPtrA: qword hn_SetWindowLongPtrA
 iat_GetWindowLongPtrA: qword hn_GetWindowLongPtrA
 iat_LoadCursorA:       qword hn_LoadCursorA
+iat_GetDC:             qword hn_GetDC
+iat_ReleaseDC:         qword hn_ReleaseDC
                        qword 0
 end
 
@@ -344,7 +362,8 @@ ilt_u32:
     qword hn_RegisterClassExA, hn_AdjustWindowRect, hn_CreateWindowExA
     qword hn_ShowWindow, hn_PeekMessageA, hn_TranslateMessage
     qword hn_DispatchMessageA, hn_DefWindowProcA, hn_PostQuitMessage
-    qword hn_SetWindowLongPtrA, hn_GetWindowLongPtrA, hn_LoadCursorA, 0
+    qword hn_SetWindowLongPtrA, hn_GetWindowLongPtrA, hn_LoadCursorA
+    qword hn_GetDC, hn_ReleaseDC, 0
 
 dll_u32: cstr "USER32.dll"
 
@@ -384,6 +403,12 @@ hn_GetWindowLongPtrA: word 0
 align 2
 hn_LoadCursorA:       word 0
     cstr "LoadCursorA"
+align 2
+hn_GetDC:             word 0
+    cstr "GetDC"
+align 2
+hn_ReleaseDC:         word 0
+    cstr "ReleaseDC"
 end
 
 end

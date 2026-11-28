@@ -21,6 +21,7 @@ import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/adreno/compute.asm" as adcs
 import "std/gpu/dxg/rt.asm" as dxgrt
+import "std/gpu/dxg/win32.asm" as dxgw
 EOF
 for arch in aarch64 x86; do
     "$SELFHOST" as --arch "$arch" -I . "$TMP/zero_gpu.asm" -o "$TMP/z_sh_${arch}.bin"
@@ -947,6 +948,33 @@ EOF
         test "$(wc -c < "$TMP/gpu_3d.ppm")" -eq 196623
     else
         echo "    SKIP live Adreno Phase 3 3D raytracer execution (device not present)"
+    fi
+
+    echo "==> 12. Native Windows 11 ARM64 PE32+ D3DKMT 3D Raytracer (.exe parity + live Windows silicon)"
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_c.txt"
+    cmp "$TMP/p3w_adv_sh.txt" "$TMP/p3w_adv_c.txt"
+    p3w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3w_adv_sh.txt")
+    if [ "$p3w_proven" -ne 44 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
+        echo "FAIL: expected 44/44 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
+        cat "$TMP/p3w_adv_sh.txt"
+        exit 1
+    fi
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm)"
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
+    cmp "$TMP/adreno_3d_sh.exe" "$TMP/adreno_3d_c.exe"
+    echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/44 contracts PROVEN, selfhost == C17)"
+    if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
+        chmod +x "$TMP/adreno_3d_sh.exe"
+        "$TMP/adreno_3d_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p3_win_test.ppm" | tee "$TMP/adreno_3d_win.out"
+        grep -q '^ADRENO_WIN32_3D_RAYTRACE_PROVEN$' "$TMP/adreno_3d_win.out"
+        test "$(wc -c < /mnt/c/Users/Public/kyogre_p3_win_test.ppm)" -eq 196623
+        if [ -f "$TMP/gpu_3d.ppm" ]; then
+            cmp "$TMP/gpu_3d.ppm" /mnt/c/Users/Public/kyogre_p3_win_test.ppm
+            echo "    OK: Native Windows 11 .exe PPM matches Linux WSL2 PPM byte-for-byte (196,623 bytes)!"
+        fi
+        rm -f /mnt/c/Users/Public/kyogre_p3_win_test.ppm
     fi
 fi
 echo "PASS: All Phase 0, Phase 1, Phase 2, Phase 2.5 & Phase 3 GPU ABI, specgen, shader language, ir3 oracle, and live silicon checks passed!"
