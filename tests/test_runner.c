@@ -3420,8 +3420,8 @@ static void test_portable_shaders(void) {
                             "shader compute s, local=(1,1,1)\n\tend_shader\nend\n", &b1),
           "phase2.5: duplicate shader name rejected");
     CHECK(!assemble_raw_mem(ARCH_AARCH64,
-                            "shader compute s, local=(1,1,1)\n\tv16 = 1\n\tend_shader\nend\n", &b1),
-          "phase2.5: out-of-range virtual register v16 rejected");
+                            "shader compute s, local=(1,1,1)\n\tv32 = 1\n\tend_shader\nend\n", &b1),
+          "phase2.5: out-of-range virtual register v32 rejected");
     CHECK(!assemble_raw_mem(ARCH_AARCH64,
                             "shader compute s, local=(0,1,1)\n\tend_shader\nend\n", &b1),
           "phase2.5: local_x=0 rejected");

@@ -4170,9 +4170,10 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                     define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "USER_CBASE", smeta.user_cbase,  meta_loc);
                     define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "OP_COUNT",   smeta.op_count,    meta_loc);
                     define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "NUM_BUFS",   smeta.num_bufs,    meta_loc);
-                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_X",    smeta.local_x,     meta_loc);
-                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_Y",    smeta.local_y,     meta_loc);
-                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_Z",    smeta.local_z,     meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_X",     smeta.local_x,     meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_Y",     smeta.local_y,     meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "LOCAL_Z",     smeta.local_z,     meta_loc);
+                    define_shader_meta_const(ctx, mod_idx, cur_scope, cur_bits, pfx, "BRANCHSTACK", smeta.branchstack, meta_loc);
                 }
                 continue;
             }

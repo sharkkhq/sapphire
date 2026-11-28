@@ -7,9 +7,23 @@
 
 /* Portable 8-byte Compute Shader IR instruction (matches std/gpu/shader_ir.asm) */
 enum {
-    SH_VREG_MAX = 16,
-    SH_BUF_MAX  = 4,
-    SH_UNIF_MAX = 8,
+    SH_VREG_MAX     = 32,
+    SH_BUF_MAX      = 4,
+    SH_UNIF_MAX     = 8,
+    SH_CF_MAX_DEPTH = 16,
+
+    SH_CMP_LT    = 0,
+    SH_CMP_LE    = 1,
+    SH_CMP_GT    = 2,
+    SH_CMP_GE    = 3,
+    SH_CMP_EQ    = 4,
+    SH_CMP_NE    = 5,
+    SH_CMP_COUNT = 6,
+
+    SH_CMPTYPE_U32   = 0,
+    SH_CMPTYPE_F32   = 1,
+    SH_CMPTYPE_S32   = 2,
+    SH_CMPTYPE_COUNT = 3,
 
     SH_SYS_LOCAL_ID_X  = 0,
     SH_SYS_LOCAL_ID_Y  = 1,
@@ -40,6 +54,28 @@ enum {
     SH_OP_STORE_U32   = 15,
     SH_OP_LOAD_U32    = 16,
     SH_OP_MOV_REG     = 17,
+    SH_OP_FADD        = 18,
+    SH_OP_FSUB        = 19,
+    SH_OP_FMUL        = 20,
+    SH_OP_FMIN        = 21,
+    SH_OP_FMAX        = 22,
+    SH_OP_FMA         = 23,
+    SH_OP_FNEG        = 24,
+    SH_OP_FABS        = 25,
+    SH_OP_FRCP        = 26,
+    SH_OP_FRSQ        = 27,
+    SH_OP_FSQRT       = 28,
+    SH_OP_FFLOOR      = 29,
+    SH_OP_U32_TO_F32  = 30,
+    SH_OP_F32_TO_U32  = 31,
+    SH_OP_S32_TO_F32  = 32,
+    SH_OP_F32_TO_S32  = 33,
+    SH_OP_IF          = 34,
+    SH_OP_ELSE        = 35,
+    SH_OP_ENDIF       = 36,
+    SH_OP_WHILE_BEGIN = 37,
+    SH_OP_WHILE_COND  = 38,
+    SH_OP_WHILE_END   = 39,
 };
 
 typedef struct {
@@ -75,6 +111,7 @@ typedef struct {
     uint32_t local_x;
     uint32_t local_y;
     uint32_t local_z;
+    uint32_t branchstack;
 } ShaderArtifactMeta;
 
 typedef bool (*ShaderEvalConstFn)(void *ud, const Expr *e, I128 *out);
