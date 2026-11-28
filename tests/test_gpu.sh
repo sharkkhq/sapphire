@@ -971,8 +971,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace_win.asm > "$TMP/p3w_adv_c.txt"
     cmp "$TMP/p3w_adv_sh.txt" "$TMP/p3w_adv_c.txt"
     p3w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3w_adv_sh.txt")
-    if [ "$p3w_proven" -ne 50 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
-        echo "FAIL: expected 50/50 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
+    if [ "$p3w_proven" -ne 54 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3w_adv_sh.txt"; then
+        echo "FAIL: expected 54/54 PROVEN contracts in adreno_3d_raytrace_win.asm (got $p3w_proven)"
         cat "$TMP/p3w_adv_sh.txt"
         exit 1
     fi
@@ -980,7 +980,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_sh.exe"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace_win.asm -o "$TMP/adreno_3d_c.exe"
     cmp "$TMP/adreno_3d_sh.exe" "$TMP/adreno_3d_c.exe"
-    echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/50 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_3d_raytrace.exe ($(wc -c < "$TMP/adreno_3d_sh.exe") B, ${p3w_proven}/54 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_3d_sh.exe"
         "$TMP/adreno_3d_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p3_win_test.ppm" | tee "$TMP/adreno_3d_win.out"
@@ -1377,8 +1377,8 @@ PYEOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_c.txt"
     cmp "$TMP/p4w_adv_sh.txt" "$TMP/p4w_adv_c.txt"
     p4w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4w_adv_sh.txt")
-    if [ "$p4w_proven" -ne 73 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4w_adv_sh.txt"; then
-        echo "FAIL: expected 73/73 PROVEN contracts in adreno_multipass_win.asm (got $p4w_proven)"
+    if [ "$p4w_proven" -ne 77 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4w_adv_sh.txt"; then
+        echo "FAIL: expected 77/77 PROVEN contracts in adreno_multipass_win.asm (got $p4w_proven)"
         cat "$TMP/p4w_adv_sh.txt"
         exit 1
     fi
@@ -1386,7 +1386,7 @@ PYEOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_sh.exe"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
     cmp "$TMP/adreno_p4_sh.exe" "$TMP/adreno_p4_c.exe"
-    echo "    OK: adreno_multipass_bloom.exe ($(wc -c < "$TMP/adreno_p4_sh.exe") B, ${p4w_proven}/73 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_multipass_bloom.exe ($(wc -c < "$TMP/adreno_p4_sh.exe") B, ${p4w_proven}/77 contracts PROVEN, selfhost == C17)"
     if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
         chmod +x "$TMP/adreno_p4_sh.exe"
         "$TMP/adreno_p4_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p4_win_test.ppm" | tee "$TMP/adreno_p4_win.out"
@@ -1801,14 +1801,14 @@ PYEOF
     echo "==> 17. Live Adreno X1-85 GLB 2.0 + Reusable .kmat PBR Hardware 3D Pipeline"
     "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_gltf_render.asm > "$TMP/gltf_adv_sh.txt"
     gltf_proven=$(grep -c '^\[PROVEN  \]' "$TMP/gltf_adv_sh.txt")
-    if [ "$gltf_proven" -ne 165 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/gltf_adv_sh.txt"; then
-        echo "FAIL: expected 165/165 PROVEN contracts in adreno_gltf_render.asm (got $gltf_proven)"
+    if [ "$gltf_proven" -ne 208 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/gltf_adv_sh.txt"; then
+        echo "FAIL: expected 208/208 PROVEN contracts in adreno_gltf_render.asm (got $gltf_proven)"
         cat "$TMP/gltf_adv_sh.txt"
         exit 1
     fi
     test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_gltf_render.asm)"
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_gltf_render.asm -o "$TMP/adreno_gltf_sh"
-    echo "    OK: adreno_gltf_render ($(wc -c < "$TMP/adreno_gltf_sh") B, ${gltf_proven}/165 contracts PROVEN, 0 findings)"
+    echo "    OK: adreno_gltf_render ($(wc -c < "$TMP/adreno_gltf_sh") B, ${gltf_proven}/208 contracts PROVEN, 0 findings)"
     if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_gltf_sh"
         "$TMP/adreno_gltf_sh" | tee "$TMP/adreno_gltf.out"

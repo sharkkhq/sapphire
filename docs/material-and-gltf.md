@@ -1,9 +1,11 @@
 # Reusable PBR Material Format (`.kmat`) & glTF 2.0 / GLB 2.0 Library
 
-Kyogre provides two freestanding Layer 0/1 graphics libraries with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`kyogre advise --contracts`):
+Kyogre provides two freestanding Layer 0/1 graphics libraries built directly on top of Kyogre's reusable stdlib (`std/parse.asm`, `std/json.asm`, and `std/gfx/math3d.asm`), with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`kyogre advise --contracts`):
 
-- **`std/gfx/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser, and GGX + Schlick Fresnel shading.
-- **`std/gfx/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser, hierarchical node transform resolver, geometry extractor, and direct Adreno A7xx hardware 3D vertex baker.
+- **`std/gfx/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser (via `std/parse.asm`), and GGX + Schlick Fresnel shading.
+- **`std/gfx/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser (via `std/json.asm`'s zero-memory streaming cursor), hierarchical node transform & normal-matrix resolver (via `std/gfx/math3d.asm`), geometry extractor, and direct Adreno A7xx hardware 3D vertex baker.
+
+> **Required region emits**: Programs calling `std/gfx/material.asm` must also emit `prs.text` + `prs.text_fp`; programs calling `std/gfx/gltf.asm` must emit `prs.text`, `prs.text_fp`, `json.text`, `json.text_fp`, `m3d.text`, `mat.text`, and `gltf.text`. See [`docs/json-and-parse.md`](json-and-parse.md) for the underlying parsing libraries.
 
 ---
 

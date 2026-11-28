@@ -10,12 +10,14 @@ trap 'rm -rf "$TMP"' EXIT
 KYOGRE="${KYOGRE:-./bootstrap/kyogre}"
 SELFHOST="${SELFHOST:-./kyogre}"
 
-echo "==> 1. Zero-byte import guarantee (all 20 ABI/CLI/Win32/GFX/Material/glTF modules)"
+echo "==> 1. Zero-byte import guarantee (all 22 ABI/CLI/Parse/JSON/Win32/GFX/Material/glTF modules)"
 cat > "$TMP/zero_import.asm" << 'EOF'
 import "std/abi/pe64.asm" as pe
 import "std/pe64_exe.asm" as peexe
 import "std/abi/win32.asm" as w32
 import "std/cli.asm" as cli
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 import "std/os/win32_io.asm" as wio
 import "std/os/win32_window.asm" as wnd
 import "std/gfx/dxgi.asm" as dxgi
@@ -39,17 +41,17 @@ cmp "$TMP/zero1.bin" "$TMP/zero2.bin"
 test "$(wc -c < "$TMP/zero1.bin")" -eq 0
 echo "    OK: 0 bytes emitted on import (reference + selfhost parity)"
 
-echo "==> 2. Independent composability & 100% contract verification (16 D3D12 / 33 Vulkan)"
+echo "==> 2. Independent composability & 100% contract verification (20 D3D12 / 37 Vulkan)"
 "$KYOGRE" advise --arch aarch64 -I . --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_ref.txt"
 "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gfx/d3d12_mesh.asm > "$TMP/adv_d12_sh.txt"
 cmp "$TMP/adv_d12_ref.txt" "$TMP/adv_d12_sh.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_ref.txt")" -eq 16
+test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_d12_ref.txt")" -eq 20
 
 "$KYOGRE" advise --arch aarch64 -I . --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_ref.txt"
 "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gfx/vk_mesh.asm > "$TMP/adv_vk_sh.txt"
 cmp "$TMP/adv_vk_ref.txt" "$TMP/adv_vk_sh.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_ref.txt")" -eq 33
-echo "    OK: D3D12 (16/16 PROVEN) + Vulkan (33/33 PROVEN), 0 findings, exact advisor parity"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/adv_vk_ref.txt")" -eq 37
+echo "    OK: D3D12 (20/20 PROVEN) + Vulkan (37/37 PROVEN), 0 findings, exact advisor parity"
 
 echo "==> 3. Standalone Windows 11 ARM64 PE32+ build parity (reference vs selfhost)"
 "$KYOGRE" asm --arch aarch64 -I . examples/gfx/d3d12_mesh.asm -o "$TMP/d3d12_ref.exe"
@@ -80,6 +82,10 @@ export k_mat4_persp
 export k_mat4_persp_vk
 export k_mat4_lookat
 export k_mat4_spin_mvp
+export k_mat4_from_trs
+export k_mat3_normal
+export k_mat4_xform_pt
+export k_mat3_xform_v3
 export k_gen_torus
 export k_spv_vs
 export k_spv_fs
@@ -95,6 +101,10 @@ k_mat4_persp:    b m3d.mat4_perspective_rh_zo
 k_mat4_persp_vk: b m3d.mat4_perspective_vk_rh_zo
 k_mat4_lookat:   b m3d.mat4_look_at_rh
 k_mat4_spin_mvp: b m3d.mat4_spin_mvp
+k_mat4_from_trs: b m3d.mat4_from_trs
+k_mat3_normal:   b m3d.mat3_normal_from_mat4
+k_mat4_xform_pt: b m3d.mat4_transform_point3
+k_mat3_xform_v3: b m3d.mat3_transform_vec3
 k_gen_torus:     b mesh.mesh_gen_torus
 k_spv_vs:        b spve.spv_emit_lit_mesh_vs
 k_spv_fs:        b spve.spv_emit_lit_mesh_fs
@@ -132,6 +142,10 @@ extern void k_mat4_persp(float *out, float fovy, float aspect, float zn, float z
 extern void k_mat4_persp_vk(float *out, float fovy, float aspect, float zn, float zf);
 extern void k_mat4_lookat(float *out, const float *eye, const float *tgt, const float *up);
 extern void k_mat4_spin_mvp(float *mvp, float *model, const float *vp, float ay, float ax);
+extern void k_mat4_from_trs(float *out, const float *t, const float *q, const float *s);
+extern void k_mat3_normal(float *out9, const float *m16);
+extern void k_mat4_xform_pt(float *out3, const float *m16, const float *p3);
+extern void k_mat3_xform_v3(float *out3, const float *m9, const float *v3);
 extern mesh_counts_t k_gen_torus(vtx_t *v, uint16_t *idx, uint64_t m, uint64_t n, float R, float r);
 extern size_t k_spv_vs(uint32_t *out);
 extern size_t k_spv_fs(uint32_t *out);
@@ -195,6 +209,24 @@ int main(void) {
     assert(fabsf(P[11] + 1.0f) < 1e-5f && fabsf(M[15] - 1.0f) < 1e-5f);
     assert(fabsf(VP[15] - sqrtf(1.4f * 1.4f + 4.2f * 4.2f)) < 1e-3f);
 
+    /* 4b. mat4_from_trs, mat3_normal_from_mat4 (incl. mirrored + aliasing), point/vec xform */
+    float trs[16], nrm9[9];
+    float tt[3] = {2.0f, 3.0f, 4.0f}, qq[4] = {0, 0, 0.70710678f, 0.70710678f}, ss[3] = {-2.0f, 4.0f, 1.0f};
+    k_mat4_from_trs(trs, tt, qq, ss);
+    float pt[3] = {1.0f, 0.0f, 0.0f};
+    k_mat4_xform_pt(pt, trs, pt); /* aliasing dst==src */
+    assert(fabsf(pt[0] - 2.0f) < 1e-4f && fabsf(pt[1] - 1.0f) < 1e-4f && fabsf(pt[2] - 4.0f) < 1e-4f);
+    k_mat3_normal(nrm9, trs);
+    float nv[3] = {0.0f, 0.0f, 1.0f};
+    k_mat3_xform_v3(nv, nrm9, nv); /* aliasing dst==src */
+    assert(fabsf(nv[0]) < 1e-4f && fabsf(nv[1]) < 1e-4f && fabsf(nv[2] - 1.0f) < 1e-4f);
+    float nx[3] = {1.0f, 0.0f, 0.0f};
+    k_mat3_xform_v3(nx, nrm9, nx); /* Rz(+90) * diag(-1/2, 1/4, 1) * (1,0,0) = (0, -0.5, 0) */
+    assert(fabsf(nx[0]) < 1e-4f && fabsf(nx[1] + 0.5f) < 1e-4f && fabsf(nx[2]) < 1e-4f);
+    /* Aliasing dst==src on mat3_normal_from_mat4 must match out-of-place result */
+    k_mat3_normal(trs, trs);
+    for (int i = 0; i < 9; i++) assert(fabsf(trs[i] - nrm9[i]) < 1e-6f);
+
     /* 5. Procedural torus mesh */
     vtx_t verts[1024];
     uint16_t idx[6144];
@@ -232,10 +264,16 @@ EOF
 
     echo "==> 5. Freestanding Material (.kmat) & glTF 2.0 / GLB 2.0 contracts + native AArch64 unit/fuzz tests"
     cat > "$TMP/mat_gltf_adv.asm" << 'EOF'
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 import "std/gfx/material.asm" as mat
 import "std/gfx/math3d.asm" as m3d
 import "std/gfx/gltf.asm" as gltf
 org 0x400000
+emit prs.text
+emit prs.text_fp
+emit json.text
+emit json.text_fp
 emit mat.text
 emit m3d.text
 emit gltf.text
@@ -243,22 +281,26 @@ EOF
     "$SELFHOST" advise --arch aarch64 -I . --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
     "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
     cmp "$TMP/mg_adv.txt" "$TMP/mg_adv_c17.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -eq 43
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -eq 86
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/mg_adv.txt"
     test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/mat_gltf_adv.asm")"
     # Dual-arch x86 zero-byte import check for Layer 0 constants/structs
     cat > "$TMP/mg_z.asm" << 'EOF'
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 import "std/gfx/material.asm" as mat
 import "std/gfx/gltf.asm" as gltf
 EOF
     "$SELFHOST" as --arch x86 -I . "$TMP/mg_z.asm" -o "$TMP/mg_z_x86.bin"
     test "$(wc -c < "$TMP/mg_z_x86.bin")" -eq 0
     # Verify freestanding Layer 1 boundary (zero OS/syscall references)
-    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gfx/material.asm std/gfx/gltf.asm; then
-        echo "FAIL: std/gfx/material.asm and gltf.asm must remain freestanding"; exit 1
+    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/parse.asm std/json.asm std/gfx/material.asm std/gfx/gltf.asm; then
+        echo "FAIL: std/parse, std/json, std/gfx/material, and gltf must remain freestanding"; exit 1
     fi
 
     cat > "$TMP/mg_wrap.asm" << 'EOF'
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 import "std/gfx/material.asm" as mat
 import "std/gfx/math3d.asm" as m3d
 import "std/gfx/gltf.asm" as gltf
@@ -287,6 +329,10 @@ k_gltf_json:     b gltf.gltf_parse_json
 k_gltf_world:    b gltf.gltf_node_world_matrix
 k_gltf_extract:  b gltf.gltf_extract_primitive
 k_gltf_bake:     b gltf.gltf_bake_adreno_verts
+emit prs.text
+emit prs.text_fp
+emit json.text
+emit json.text_fp
 emit mat.text
 emit m3d.text
 emit gltf.text
@@ -459,7 +505,15 @@ int main(void) {
     uint16_t rst_idx[3] = {0, 1, 0xffff}; memcpy(bin + 96, rst_idx, 6);
     glb_len = build_glb(glb, json, bin, 102);
     assert(k_gltf_glb(glb, glb_len, &asset) == 1 && k_gltf_extract(&asset, 0, verts, 8, idx, 8, counts) == 0);
-    printf("    OK: material.asm + gltf.asm (43/43 contracts PROVEN, 0 findings, GLB/KMAT unit & fuzz tests passed)\n");
+    /* Strict RFC 8259 & glTF 2.0 checks enabled by std/json.asm:
+     * trailing comma rejected, matrix+TRS mutual exclusion rejected, escaped keys accepted */
+    const char *trail_c = "{\"asset\":{\"version\":\"2.0\",}}";
+    assert(k_gltf_json(trail_c, strlen(trail_c), NULL, 0, &asset) == 0);
+    const char *mat_trs = "{\"nodes\":[{\"matrix\":[1,0,0,0,0,1,0,0,0,0,1,0,0,0,0,1],\"translation\":[1,2,3]}]}";
+    assert(k_gltf_json(mat_trs, strlen(mat_trs), NULL, 0, &asset) == 0);
+    const char *esc_mat = "{\"materials\":[{\"pbrMetallicRoughness\":{\"base\\u0043olorFactor\":[0.25,0.5,0.75,1.0]}}]}";
+    assert(k_gltf_json(esc_mat, strlen(esc_mat), NULL, 0, &asset) == 1 && fabsf(asset.materials[0].base_r - 0.25f) < 1e-5f);
+    printf("    OK: parse + json + math3d + material + gltf (86/86 contracts PROVEN, 0 findings, GLB/KMAT unit & fuzz tests passed)\n");
     return 0;
 }
 EOF

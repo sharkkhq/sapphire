@@ -1,0 +1,62 @@
+# Freestanding Text/Number Scanner (`std/parse.asm`) & Full RFC 8259 JSON Library (`std/json.asm`)
+
+Kyogre ships two freestanding Layer 1 parsing libraries with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import` (both `aarch64` and `x86`), and 100% machine-verified contracts (`kyogre advise --contracts`):
+
+- **`std/parse.asm`** — Slice-bounded text, token, integer, hex, and high-precision floating-point scanning (`10` contracts).
+- **`std/json.asm`** — Full RFC 8259 JSON validator, zero-memory streaming cursor, token-tape DOM, UTF-16 surrogate-pair → UTF-8 unescaper, and atomic overflow-safe `JsonWriter` (`38` contracts).
+
+Both modules split their code into a **pure-scalar** `region text` (no SIMD/FP instructions) and an optional `region text_fp, requires=asimd`, so integer/scalar-only consumers do not incur an ASIMD requirement.
+
+---
+
+## 1. `std/parse.asm` — Slice-Bounded Scanning Primitives
+
+Every `scan_*` routine accepts a half-open byte slice `(x0=cur, x1=end)` and returns `x0 = next_cur` (`0` on syntax/overflow failure) plus the parsed value in `x1` (integers) or `d0`/`s0` (floats).
+
+### Pure-Scalar (`region text`)
+| Function | Signature | Behavior |
+| :--- | :--- | :--- |
+| `skip_ws` | `(cur, end) -> next` | Skips ASCII ` `, `\t`, `\r`, `\n` (`0x20`, `0x09`, `0x0d`, `0x0a`). |
+| `skip_hws` | `(cur, end) -> next` | Skips horizontal whitespace (` `, `\t`). |
+| `skip_hws_req` | `(cur, end) -> next\|0` | Requires at least one horizontal whitespace byte. |
+| `tok_eq` | `(ptr, len, cstr*) -> 1\|0` | Compares a bounded byte slice against a NUL-terminated C string. |
+| `scan_u32` | `(cur, end) -> (next\|0, w1)` | Unsigned decimal `u32` with exact overflow check (`<= 4294967295`). |
+| `scan_u64` | `(cur, end) -> (next\|0, x1)` | Unsigned decimal `u64` with exact overflow check (`<= UINT64_MAX`). |
+| `scan_i64` | `(cur, end) -> (next\|0, x1)` | Signed decimal `i64` (`-` or optional `+`, exact `INT64_MIN..INT64_MAX`). |
+| `scan_hex_u32` | `(cur, end, ndigits) -> (next\|0, w1)` | Exactly `ndigits` (`1..8`) ASCII hex digits. |
+
+### Floating-Point (`region text_fp, requires=asimd`)
+| Function | Signature | Behavior |
+| :--- | :--- | :--- |
+| `scan_f64` | `(cur, end) -> (next\|0, d0)` | 19-digit `u64` significand + exact signed exponent + binary power-of-10 table (`10^1..10^256`) with two-step subnormal scaling (`5e-324..1.797e308`), rejecting overflow to `Inf`. |
+| `scan_f32` | `(cur, end) -> (next\|0, s0)` | Calls `scan_f64` and narrows to finite `f32`, rejecting overflow to `±Inf`. |
+
+---
+
+## 2. `std/json.asm` — Full RFC 8259 JSON Library
+
+Designed with **two composable APIs** over the same strict RFC 8259 scanner:
+
+1. **Zero-Memory Streaming Cursor** (`json_obj_begin/key/step`, `json_arr_begin/step`, `json_skip_value`, `json_scan_string`, `json_str_eq_cstr`, `json_read_*`): Consumes arbitrary-size JSON documents (like glTF 2.0) with `O(1)` stack memory, zero token-array allocation, and iterative depth-64 nesting protection (zero recursion).
+2. **Caller-Owned Token-Tape DOM** (`json_parse`, `JsonToken`, `JsonDoc`, `json_first_child`, `json_next`, `json_obj_get`, `json_arr_get`, `json_as_*`, `json_tok_str_eq`): Parses into a flat caller-provided `JsonToken[]` buffer (`24` bytes/token) with precomputed `next_sibling` indices for `O(1)` subtree skipping.
+
+### Strict RFC 8259 Compliance
+- Rejects leading zeros (`01`, `-01`), leading `+`, bare `.5` or `1.`, incomplete exponents (`1e+`), trailing commas (`[1,]`, `{"a":1,}`), trailing non-whitespace garbage, single-quoted strings, raw control characters (`< 0x20`), invalid escapes, and nesting depth `> 64`.
+- Strictly validates UTF-8 multibyte sequences inside strings (rejects overlong encodings, UTF-8 encoded surrogates `U+D800..U+DFFF`, and code points `> U+10FFFF`).
+- `json_unescape_span(start, end, dst, dst_cap) -> written|-1` and `json_unescape_str(doc*, tok_idx, dst, dst_cap) -> written|-1` decode all JSON escapes and pair UTF-16 surrogates (`\uD800..\uDBFF` + `\uDC00..\uDFFF`) into 4-byte UTF-8, rejecting lone surrogates.
+- `json_str_eq_cstr` compares both raw strings (fast path) and `\uXXXX`/escaped strings against a NUL-terminated UTF-8 key without allocating a scratch buffer.
+
+### Atomic Serialization (`JsonWriter`)
+- Caller-owned `JsonWriter` (`32` bytes) writes into a caller buffer via `json_w_init`, `json_w_raw`, `json_w_string` (escaping quotes, backslash, and `\u00XX` for control bytes `< 0x20`), `json_w_i64` (including `INT64_MIN`), `json_w_u64`, `json_w_bool`, and `json_w_null`.
+- On buffer overflow, `err` latches to `1` and `len` rolls back atomically to the pre-call position.
+
+### Regions to Emit
+```asm
+import "std/parse.asm" as prs
+import "std/json.asm"  as json
+
+emit prs.text
+emit prs.text_fp     // omit if only using pure-scalar APIs
+emit json.text
+emit json.text_fp    // omit if only using pure-scalar APIs
+```

@@ -16,6 +16,8 @@ import "std/str.asm" as str
 import "std/math.asm" as math
 import "std/arena.asm" as arena
 import "std/fmt.asm" as fmt
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 import "std/os/linux.asm" as linux
 EOF
 
@@ -568,7 +570,7 @@ if grep -rnE '^\s*(import|include)\b' std/abi/ std/arch/ std/types.asm; then
     echo "FAIL: Layer 0 module must not import or include other files"; exit 1
 fi
 # Layer 1 must have zero OS/Linux dependencies (genuinely freestanding)
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math.asm std/arena.asm std/fmt.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math.asm std/arena.asm std/fmt.asm std/parse.asm std/json.asm; then
     echo "FAIL: Layer 1 module must be genuinely freestanding (no OS/syscall references)"; exit 1
 fi
 # Disassemble full x86-64 std/ output cleanly via kyogre dis
@@ -577,3 +579,330 @@ if grep -q 'db 0x' "$TMP/all_x86.dis"; then
     echo "FAIL: x86-64 std/ disassembly contained undecoded bytes"; exit 1
 fi
 echo "PASS: Layer 0/1 freestanding boundaries enforced and x86-64 std/ disassembles cleanly!"
+
+if [ "$(uname -m)" = "aarch64" ]; then
+    echo "=== 5. Freestanding std/parse.asm & std/json.asm (RFC 8259) Contracts & Native Tests ==="
+    # 5a. Pure-scalar region check (zero asimd requirement when text_fp is not emitted)
+    cat > "$TMP/pj_scalar.asm" <<'EOF'
+import "std/parse.asm" as prs
+import "std/json.asm" as json
+org 0x400000
+emit prs.text
+emit json.text
+EOF
+    ./kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_scalar.asm" > "$TMP/pj_sc_sh.txt"
+    ./bootstrap/kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_scalar.asm" > "$TMP/pj_sc_c17.txt"
+    cmp "$TMP/pj_sc_c17.txt" "$TMP/pj_sc_sh.txt"
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_sc_sh.txt")" -eq 40
+    ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_sc_sh.txt"
+    test -z "$(./kyogre advise --arch aarch64 -I . "$TMP/pj_scalar.asm")"
+
+    # 5b. Full parse + json (scalar + fp) contract parity & native AArch64 unit/fuzz tests
+    cat > "$TMP/pj_adv.asm" <<'EOF'
+import "std/parse.asm" as prs
+import "std/json.asm" as json
+org 0x400000
+emit prs.text
+emit prs.text_fp
+emit json.text
+emit json.text_fp
+EOF
+    ./kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_adv.asm" > "$TMP/pj_ct_sh.txt"
+    ./bootstrap/kyogre advise --arch aarch64 --contracts -I . "$TMP/pj_adv.asm" > "$TMP/pj_ct_c17.txt"
+    cmp "$TMP/pj_ct_c17.txt" "$TMP/pj_ct_sh.txt"
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/pj_ct_sh.txt")" -eq 48
+    ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/pj_ct_sh.txt"
+    test -z "$(./kyogre advise --arch aarch64 -I . "$TMP/pj_adv.asm")"
+
+    cat > "$TMP/pj_wrap.asm" <<'EOF'
+import "std/parse.asm" as prs
+import "std/json.asm" as json
+
+export k_skip_ws
+export k_skip_hws_req
+export k_tok_eq
+export k_scan_u32
+export k_scan_u64
+export k_scan_i64
+export k_scan_hex_u32
+export k_scan_f64
+export k_scan_f32
+
+export k_json_validate
+export k_json_skip_value
+export k_json_scan_string
+export k_json_str_eq_cstr
+export k_json_unescape_span
+export k_json_unescape_str
+export k_json_obj_begin
+export k_json_obj_key
+export k_json_obj_step
+export k_json_arr_begin
+export k_json_arr_step
+export k_json_read_i64
+export k_json_read_u32
+export k_json_read_bool
+export k_json_read_f32_arr
+export k_json_parse
+export k_json_first_child
+export k_json_next
+export k_json_obj_get
+export k_json_arr_get
+export k_json_tok_eq
+export k_json_as_i64
+export k_json_as_u32
+export k_json_as_bool
+export k_json_as_f64_out
+export k_json_as_f32_out
+export k_json_as_f32_arr
+export k_jw_init
+export k_jw_raw
+export k_jw_str
+export k_jw_i64
+export k_jw_u64
+export k_jw_bool
+export k_jw_null
+
+region text, requires=asimd, alloc, exec, align=16
+k_skip_ws:            b prs.skip_ws
+k_skip_hws_req:       b prs.skip_hws_req
+k_tok_eq:             b prs.tok_eq
+k_scan_u32:           b prs.scan_u32
+k_scan_u64:           b prs.scan_u64
+k_scan_i64:           b prs.scan_i64
+k_scan_hex_u32:       b prs.scan_hex_u32
+k_scan_f64:           b prs.scan_f64
+k_scan_f32:           b prs.scan_f32
+k_json_validate:      b json.json_validate
+k_json_skip_value:    b json.json_skip_value
+k_json_scan_string:   b json.json_scan_string
+k_json_str_eq_cstr:   b json.json_str_eq_cstr
+k_json_unescape_span: b json.json_unescape_span
+k_json_unescape_str:  b json.json_unescape_str
+k_json_obj_begin:     b json.json_obj_begin
+k_json_obj_key:       b json.json_obj_key
+k_json_obj_step:      b json.json_obj_step
+k_json_arr_begin:     b json.json_arr_begin
+k_json_arr_step:      b json.json_arr_step
+k_json_read_i64:      b json.json_read_i64
+k_json_read_u32:      b json.json_read_u32
+k_json_read_bool:     b json.json_read_bool
+k_json_read_f32_arr:  b json.json_read_f32_array
+k_json_parse:         b json.json_parse
+k_json_first_child:   b json.json_first_child
+k_json_next:          b json.json_next
+k_json_obj_get:       b json.json_obj_get
+k_json_arr_get:       b json.json_arr_get
+k_json_tok_eq:        b json.json_tok_str_eq
+k_json_as_i64:        b json.json_as_i64
+k_json_as_u32:        b json.json_as_u32
+k_json_as_bool:       b json.json_as_bool
+k_json_as_f64_out:
+    frame save x30, x19 align 16
+        mov x19, x2
+        bl json.json_as_f64
+        cbz x0, .d
+        str d0, [x19]
+    .d:
+    end
+    ret
+k_json_as_f32_out:
+    frame save x30, x19 align 16
+        mov x19, x2
+        bl json.json_as_f32
+        cbz x0, .d
+        str s0, [x19]
+    .d:
+    end
+    ret
+k_json_as_f32_arr:    b json.json_as_f32_array
+k_jw_init:            b json.json_w_init
+k_jw_raw:             b json.json_w_raw
+k_jw_str:             b json.json_w_string
+k_jw_i64:             b json.json_w_i64
+k_jw_u64:             b json.json_w_u64
+k_jw_bool:            b json.json_w_bool
+k_jw_null:            b json.json_w_null
+emit prs.text
+emit prs.text_fp
+emit json.text
+emit json.text_fp
+end
+EOF
+    ./kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/pj_wrap.asm" -o "$TMP/pj_sh.o"
+    ./bootstrap/kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/pj_wrap.asm" -o "$TMP/pj_c17.o"
+    cmp "$TMP/pj_c17.o" "$TMP/pj_sh.o"
+
+    cat > "$TMP/pj_test.c" <<'EOF'
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct { const char *next; uint64_t val; } scan_u64_t;
+typedef struct { const char *next; int64_t  val; } scan_i64_t;
+typedef struct { const char *next; uint32_t val; } scan_u32_t;
+typedef struct { uint64_t ok; uint64_t val; } ok_u64_t;
+typedef struct { uint64_t ok; int64_t  val; } ok_i64_t;
+typedef struct { uint64_t ok; uint32_t val; } ok_u32_t;
+typedef struct { uint8_t kind, flags; uint16_t pad0; int32_t parent; uint32_t start, end_off, size; int32_t next_sib; } JsonToken;
+typedef struct { const char *src; uint64_t len; JsonToken *tokens; uint32_t count, cap; } JsonDoc;
+typedef struct { uint8_t *buf; uint64_t len, cap; uint32_t err, pad0; } JsonWriter;
+
+extern scan_u32_t k_scan_u32(const char*, const char*);
+extern scan_u64_t k_scan_u64(const char*, const char*);
+extern scan_i64_t k_scan_i64(const char*, const char*);
+extern scan_u32_t k_scan_hex_u32(const char*, const char*, uint64_t);
+extern uint64_t   k_json_validate(const char*, uint64_t);
+extern int64_t    k_json_unescape_span(const char*, const char*, uint8_t*, uint64_t);
+extern int64_t    k_json_unescape_str(const JsonDoc*, uint32_t, uint8_t*, uint64_t);
+extern uint64_t   k_json_parse(const char*, uint64_t, JsonToken*, uint64_t, JsonDoc*);
+extern int64_t    k_json_first_child(const JsonDoc*, uint32_t);
+extern int64_t    k_json_next(const JsonDoc*, uint32_t);
+extern int64_t    k_json_obj_get(const JsonDoc*, uint32_t, const char*);
+extern int64_t    k_json_arr_get(const JsonDoc*, uint32_t, uint32_t);
+extern uint64_t   k_json_tok_eq(const JsonDoc*, uint32_t, const char*);
+extern ok_i64_t   k_json_as_i64(const JsonDoc*, uint32_t);
+extern ok_u32_t   k_json_as_u32(const JsonDoc*, uint32_t);
+extern ok_u32_t   k_json_as_bool(const JsonDoc*, uint32_t);
+extern uint64_t   k_json_as_f64_out(const JsonDoc*, uint32_t, double*);
+extern uint64_t   k_json_as_f32_out(const JsonDoc*, uint32_t, float*);
+extern int64_t    k_json_as_f32_arr(const JsonDoc*, uint32_t, float*, uint64_t, uint64_t);
+extern void       k_jw_init(JsonWriter*, void*, uint64_t);
+extern uint64_t   k_jw_raw(JsonWriter*, const char*, uint64_t);
+extern uint64_t   k_jw_str(JsonWriter*, const char*, uint64_t);
+extern uint64_t   k_jw_i64(JsonWriter*, int64_t);
+extern uint64_t   k_jw_u64(JsonWriter*, uint64_t);
+extern uint64_t   k_jw_bool(JsonWriter*, uint64_t);
+extern uint64_t   k_jw_null(JsonWriter*);
+
+int main(void) {
+    /* 1. std/parse integer & hex scanning */
+    const char *s1 = "4294967295";
+    scan_u32_t r32 = k_scan_u32(s1, s1 + strlen(s1));
+    assert(r32.next == s1 + 10 && r32.val == 4294967295U);
+    const char *s1_ov = "4294967296";
+    assert(k_scan_u32(s1_ov, s1_ov + strlen(s1_ov)).next == NULL);
+
+    const char *s_u64 = "18446744073709551615";
+    scan_u64_t r64 = k_scan_u64(s_u64, s_u64 + 20);
+    assert(r64.next == s_u64 + 20 && r64.val == UINT64_MAX);
+    const char *s_u64_ov = "18446744073709551616";
+    assert(k_scan_u64(s_u64_ov, s_u64_ov + 20).next == NULL);
+
+    const char *s_imin = "-9223372036854775808";
+    scan_i64_t ri = k_scan_i64(s_imin, s_imin + 20);
+    assert(ri.next == s_imin + 20 && ri.val == INT64_MIN);
+    const char *s_imin_ov = "-9223372036854775809";
+    assert(k_scan_i64(s_imin_ov, s_imin_ov + 20).next == NULL);
+
+    const char *s_hex = "dEaD";
+    scan_u32_t rh = k_scan_hex_u32(s_hex, s_hex + 4, 4);
+    assert(rh.next == s_hex + 4 && rh.val == 0xdeadU);
+
+    /* 2. RFC 8259 strict validation (accept + reject malformed inputs) */
+    const char *good_cases[] = {
+        "null", "true", "false", "0", "-0", "123.456e-7", "1E+20",
+        "\"\"", "\"hello\\n\\t\\u0041\"", "[]", "{}", "[1,true,false,null,{},[]]",
+        " \t\r\n{\"a\":[1,2,3],\"b\":{\"c\":\"ok\"}} \n"
+    };
+    for (size_t i = 0; i < sizeof(good_cases)/sizeof(good_cases[0]); i++) {
+        assert(k_json_validate(good_cases[i], strlen(good_cases[i])) == 1);
+    }
+    const char *bad_cases[] = {
+        "", "   ", "01", "-01", "+1", ".5", "1.", "1e", "1e+", "-",
+        "[1,]", "{\"a\":1,}", "{\"a\":1} trailing", "'single'",
+        "\"unterminated", "\"bad\\a\"", "\"bad\\u123g\"",
+        "\"raw\x01""ctrl\"",
+        "\"\x80\"", "\"\xc0\x80\"", "\"\xed\xa0\x80\"", "\"\xf4\x90\x80\x80\"",
+        "[1 2]", "{1:2}", "tru", "fals", "nul", "NaN", "Infinity"
+    };
+    for (size_t i = 0; i < sizeof(bad_cases)/sizeof(bad_cases[0]); i++) {
+        assert(k_json_validate(bad_cases[i], strlen(bad_cases[i])) == 0);
+    }
+    /* Depth > 64 rejection */
+    char deep[140];
+    memset(deep, '[', 65); memset(deep + 65, ']', 65); deep[130] = 0;
+    assert(k_json_validate(deep, 130) == 0);
+    memset(deep, '[', 64); memset(deep + 64, ']', 64); deep[128] = 0;
+    assert(k_json_validate(deep, 128) == 1);
+
+    /* 3. Token-tape DOM, O(1) sibling skip, f64 subnormals, escaped keys, UTF-16 surrogates */
+    const char *doc_src =
+        "{\"ver\":2,\"neg\":-9223372036854775808,\"flag\":true,"
+        "\"sub\":5e-324,\"big\":1e308,\"arr\":[1.25,-2.5,3.75],"
+        "\"esc\\u004bey\":\"caf\\u00e9 \\u20ac \\ud83d\\ude00\","
+        "\"nested\":{\"skip\":[1,{\"x\":2}],\"hit\":42}}";
+    JsonToken toks[64];
+    JsonDoc doc;
+    /* Token capacity overflow must fail cleanly */
+    assert(k_json_parse(doc_src, strlen(doc_src), toks, 4, &doc) == 0);
+    assert(k_json_parse(doc_src, strlen(doc_src), toks, 64, &doc) == 1 && doc.count > 10);
+
+    int64_t idx;
+    double f64v = 0; float f32v = 0; float arr3[3];
+    idx = k_json_obj_get(&doc, 0, "ver");
+    assert(idx > 0 && k_json_as_u32(&doc, (uint32_t)idx).ok == 1 && k_json_as_u32(&doc, (uint32_t)idx).val == 2);
+    idx = k_json_obj_get(&doc, 0, "neg");
+    assert(idx > 0 && k_json_as_i64(&doc, (uint32_t)idx).ok == 1 && k_json_as_i64(&doc, (uint32_t)idx).val == INT64_MIN);
+    idx = k_json_obj_get(&doc, 0, "flag");
+    assert(idx > 0 && k_json_as_bool(&doc, (uint32_t)idx).ok == 1 && k_json_as_bool(&doc, (uint32_t)idx).val == 1);
+    idx = k_json_obj_get(&doc, 0, "sub");
+    assert(idx > 0 && k_json_as_f64_out(&doc, (uint32_t)idx, &f64v) == 1 && f64v > 0.0 && f64v <= 1e-323);
+    idx = k_json_obj_get(&doc, 0, "big");
+    assert(idx > 0 && k_json_as_f64_out(&doc, (uint32_t)idx, &f64v) == 1 && fabs(f64v - 1e308) / 1e308 < 1e-12);
+    assert(k_json_as_f32_out(&doc, (uint32_t)idx, &f32v) == 0); /* 1e308 overflows f32 */
+    idx = k_json_obj_get(&doc, 0, "arr");
+    assert(idx > 0 && k_json_as_f32_arr(&doc, (uint32_t)idx, arr3, 3, 3) == 3);
+    assert(fabsf(arr3[0] - 1.25f) < 1e-6f && fabsf(arr3[1] + 2.5f) < 1e-6f && fabsf(arr3[2] - 3.75f) < 1e-6f);
+    assert(k_json_arr_get(&doc, (uint32_t)idx, 2) > 0 && k_json_arr_get(&doc, (uint32_t)idx, 3) == -1);
+
+    /* Escaped key lookup + UTF-16 surrogate pair unescape -> UTF-8 */
+    idx = k_json_obj_get(&doc, 0, "escKey");
+    assert(idx > 0);
+    uint8_t ubuf[64];
+    int64_t ulen = k_json_unescape_str(&doc, (uint32_t)idx, ubuf, sizeof(ubuf));
+    const uint8_t expect_utf8[14] = {'c','a','f',0xc3,0xa9,' ',0xe2,0x82,0xac,' ',0xf0,0x9f,0x98,0x80};
+    assert(ulen == 14 && memcmp(ubuf, expect_utf8, 14) == 0);
+    /* Unpaired high & low surrogates must fail unescape */
+    const char *bad_hi = "\\ud83d", *bad_lo = "\\ude00", *bad_hx = "\\ud83dX";
+    assert(k_json_unescape_span(bad_hi, bad_hi + 6, ubuf, sizeof(ubuf)) == -1);
+    assert(k_json_unescape_span(bad_lo, bad_lo + 6, ubuf, sizeof(ubuf)) == -1);
+    assert(k_json_unescape_span(bad_hx, bad_hx + 7, ubuf, sizeof(ubuf)) == -1);
+
+    /* Nested object + O(1) sibling skip */
+    int64_t nested = k_json_obj_get(&doc, 0, "nested");
+    assert(nested > 0);
+    int64_t hit = k_json_obj_get(&doc, (uint32_t)nested, "hit");
+    assert(hit > 0 && k_json_as_u32(&doc, (uint32_t)hit).val == 42);
+
+    /* 4. JsonWriter serialization + round-trip parse + atomic overflow latch */
+    uint8_t wbuf[256];
+    JsonWriter jw;
+    k_jw_init(&jw, wbuf, sizeof(wbuf));
+    assert(k_jw_raw(&jw, "{\"msg\":", 7) == 1);
+    assert(k_jw_str(&jw, "a\"b\\c\n\x01", 7) == 1);
+    assert(k_jw_raw(&jw, ",\"nums\":[", 9) == 1);
+    assert(k_jw_i64(&jw, INT64_MIN) == 1 && k_jw_raw(&jw, ",", 1) == 1);
+    assert(k_jw_u64(&jw, 42) == 1 && k_jw_raw(&jw, ",", 1) == 1);
+    assert(k_jw_bool(&jw, 0) == 1 && k_jw_raw(&jw, ",", 1) == 1);
+    assert(k_jw_null(&jw) == 1 && k_jw_raw(&jw, "]}", 2) == 1 && jw.err == 0);
+    assert(k_json_validate((const char*)wbuf, jw.len) == 1);
+    assert(k_json_parse((const char*)wbuf, jw.len, toks, 64, &doc) == 1);
+    idx = k_json_obj_get(&doc, 0, "msg");
+    ulen = k_json_unescape_str(&doc, (uint32_t)idx, ubuf, sizeof(ubuf));
+    assert(ulen == 7 && memcmp(ubuf, "a\"b\\c\n\x01", 7) == 0);
+
+    /* Atomic overflow rollback on tiny JsonWriter buffer */
+    uint8_t tiny[4];
+    k_jw_init(&jw, tiny, sizeof(tiny));
+    assert(k_jw_raw(&jw, "{", 1) == 1 && k_jw_str(&jw, "longkey", 7) == 0 && jw.err == 1 && jw.len == 1);
+
+    printf("PASS: std/parse.asm + std/json.asm (48/48 PROVEN, 40/40 pure-scalar, RFC 8259 DOM/streaming/writer verified)!\n");
+    return 0;
+}
+EOF
+    cc -O2 "$TMP/pj_test.c" "$TMP/pj_sh.o" -lm -o "$TMP/pj_test"
+    "$TMP/pj_test"
+fi
