@@ -58,10 +58,15 @@ OP_SHIFT_LEFT_LOGICAL    = 196
 OP_BITWISE_OR            = 197
 OP_BITWISE_XOR           = 198
 OP_BITWISE_AND           = 199
+OP_CONTROL_BARRIER       = 224
+OP_ATOMIC_IADD           = 234
 OP_LOOP_MERGE            = 246
 OP_SELECTION_MERGE       = 247
 OP_BRANCH                = 249
 OP_BRANCH_CONDITIONAL    = 250
+
+SPV_SC_WORKGROUP         = 4
+SPV_SEM_ACQREL_WG        = 0x108    // AcquireRelease(8) | WorkgroupMemory(0x100)
 
 GLSL_FABS                = 4
 GLSL_FLOOR               = 8
@@ -99,7 +104,11 @@ ID_V_WG_ID     = 26
 ID_V_GLOBAL_ID = 27
 ID_V_PC        = 28
 ID_V_BUF0      = 29                 // buf0..buf3 = 29..32
-ID_CONST_BASE  = 33
+ID_T_SH_ARR    = 33                 // OpTypeArray %u32 %c_sh_words (when shared_bytes > 0)
+ID_PTR_WG_ARR  = 34                 // OpTypePointer Workgroup %ID_T_SH_ARR
+ID_PTR_WG_U32  = 35                 // OpTypePointer Workgroup %u32
+ID_V_SHARED    = 36                 // OpVariable %ID_PTR_WG_ARR Workgroup
+ID_CONST_BASE  = 37
 
 SPV_MAX_CONSTS = 256
 
@@ -133,7 +142,7 @@ struct SpvCtx
     max_cf:     u32
     saw_end:    u32
     err:        u32                 // nonzero on overflow/invalid
-    _pad0:      u32
+    shared_w:   u32                 // workgroup shared memory size in u32 words (0..8192)
     cf_stack:   u64                 // SpvCfEntry[SH_CF_MAX_DEPTH]
 end
 assert SpvCtx.SIZE == 88
@@ -609,6 +618,7 @@ spirv_lower_shader_ir:
         str wzr, [x21, SpvCtx.max_cf]
         str wzr, [x21, SpvCtx.saw_end]
         str wzr, [x21, SpvCtx.err]
+        str wzr, [x21, SpvCtx.shared_w]
         add x9, sp, frame.cfstk
         str x9,  [x21, SpvCtx.cf_stack]
 
@@ -627,7 +637,7 @@ spirv_lower_shader_ir:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_WHILE_END
+        cmp w4, shir.SH_OP_SHARED_BYTES
         b.hi .fail
 
         // Track vreg bounds per opcode class
@@ -651,6 +661,16 @@ spirv_lower_shader_ir:
         b.eq .p0_nx
         cmp w4, shir.SH_OP_WHILE_END
         b.eq .p0_nx
+        cmp w4, shir.SH_OP_LOAD_SHARED_U32
+        b.eq .p0_ld_sh
+        cmp w4, shir.SH_OP_STORE_SHARED_U32
+        b.eq .p0_st_sh
+        cmp w4, shir.SH_OP_BARRIER
+        b.eq .p0_bar
+        cmp w4, shir.SH_OP_ATOMIC_ADD_U32
+        b.eq .p0_atom
+        cmp w4, shir.SH_OP_SHARED_BYTES
+        b.eq .p0_shbytes
 
         // Standard dst vreg check
         cmp w5, shir.VREG_MAX
@@ -755,6 +775,68 @@ spirv_lower_shader_ir:
     .p0_shimm:
         and w8, w8, 31
     .p0_imm:
+        mov x0, x21
+        mov w1, w8
+        bl spv_intern_const
+        cbz w0, .fail
+        b .p0_nx
+    .p0_ld_sh:
+        cmp w5, shir.VREG_MAX
+        b.hs .fail
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w5, w26
+        csel w26, w5, w26, hi
+        cmp w6, w26
+        csel w26, w6, w26, hi
+        b .p0_nx
+    .p0_st_sh:
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w6, w26
+        csel w26, w6, w26, hi
+        cmp w7, w26
+        csel w26, w7, w26, hi
+        b .p0_nx
+    .p0_bar:
+        mov x0, x21
+        mov w1, SPV_SEM_ACQREL_WG
+        bl spv_intern_const
+        cbz w0, .fail
+        b .p0_nx
+    .p0_atom:
+        cmp w5, shir.VREG_MAX
+        b.hs .fail
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, w24                 // imm32 = buf_id < num_bufs
+        b.hs .fail
+        cmp w5, w26
+        csel w26, w5, w26, hi
+        cmp w6, w26
+        csel w26, w6, w26, hi
+        cmp w7, w26
+        csel w26, w7, w26, hi
+        mov x0, x21
+        mov w1, 1                   // ScopeDevice = 1
+        bl spv_intern_const
+        cbz w0, .fail
+        b .p0_nx
+    .p0_shbytes:
+        cbz w8, .p0_nx
+        tst w8, 3
+        b.ne .fail
+        cmp w8, shir.SH_MAX_SHARED_BYTES
+        b.hi .fail
+        lsr w8, w8, 2               // word count
+        ldr w9, [x21, SpvCtx.shared_w]
+        cmp w8, w9
+        csel w8, w8, w9, hi
+        str w8, [x21, SpvCtx.shared_w]
         mov x0, x21
         mov w1, w8
         bl spv_intern_const
@@ -1379,8 +1461,72 @@ spirv_lower_shader_ir:
         add w26, w26, 1
         b .cv_lp
 
-        // Global interface variables (%25..%27 Input, optional %28 PushConstant, %29.. Uniform SSBOs)
+        // Global interface variables (%25..%27 Input, optional %28 PushConstant, %29.. Uniform SSBOs, optional %36 Workgroup)
     .emit_gvars:
+        ldr w4, [x21, SpvCtx.shared_w]
+        cbz w4, .gv_in
+        // Emit Workgroup shared array type & pointers AFTER emit_cvals (so array length constant is already defined!)
+        mov x0, x21
+        mov w1, w4
+        bl spv_intern_const
+        mov w26, w0                 // shlen_const_id
+        mov x0, x21
+        mov w1, OP_TYPE_ARRAY
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_SH_ARR
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, w26
+        bl spv_w
+
+        mov x0, x21
+        mov w1, spv.OP_TYPE_POINTER
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_WG_ARR
+        bl spv_w
+        mov x0, x21
+        mov w1, SPV_SC_WORKGROUP
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_SH_ARR
+        bl spv_w
+
+        mov x0, x21
+        mov w1, spv.OP_TYPE_POINTER
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_WG_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, SPV_SC_WORKGROUP
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_w
+
+        mov x0, x21
+        mov w1, spv.OP_VARIABLE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_WG_ARR
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_SHARED
+        bl spv_w
+        mov x0, x21
+        mov w1, SPV_SC_WORKGROUP
+        bl spv_w
+
+    .gv_in:
         mov x0, x21
         mov w1, spv.OP_VARIABLE
         mov w2, 4
@@ -1618,6 +1764,16 @@ spirv_lower_shader_ir:
         b.eq .op_wcond
         cmp w4, shir.SH_OP_WHILE_END
         b.eq .op_wend
+        cmp w4, shir.SH_OP_LOAD_SHARED_U32
+        b.eq .op_ld_sh
+        cmp w4, shir.SH_OP_STORE_SHARED_U32
+        b.eq .op_st_sh
+        cmp w4, shir.SH_OP_BARRIER
+        b.eq .op_bar
+        cmp w4, shir.SH_OP_ATOMIC_ADD_U32
+        b.eq .op_atom
+        cmp w4, shir.SH_OP_SHARED_BYTES
+        b.eq .op_nx
         b .fail
 
     .op_mov_imm:
@@ -2632,6 +2788,209 @@ spirv_lower_shader_ir:
         ldr w1, [sp, 16]            // L_exit
         bl spv_w
         add sp, sp, 32
+        b .op_nx
+
+    .op_ld_sh:
+        // dst(w26) = shared[byte_off=src0(w27)]
+        ldr w4, [x21, SpvCtx.shared_w]
+        cbz w4, .fail
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w3, w0
+        mov x0, x21
+        mov w1, OP_SHIFT_RIGHT_LOGICAL
+        mov w2, ID_T_U32
+        mov w4, ID_C_2
+        bl spv_emit_binop
+        mov w14, w0                 // word_idx
+        mov x0, x21
+        bl spv_new_id
+        mov w15, w0                 // ptr_id
+        mov x0, x21
+        mov w1, spv.OP_ACCESS_CHAIN
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_WG_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, w15
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_SHARED
+        bl spv_w
+        mov x0, x21
+        mov w1, w14
+        bl spv_w
+        mov x0, x21
+        bl spv_new_id
+        mov w14, w0                 // val_id
+        mov x0, x21
+        mov w1, spv.OP_LOAD
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, w14
+        bl spv_w
+        mov x0, x21
+        mov w1, w15
+        bl spv_w
+        mov x0, x21
+        mov w1, w26
+        mov w2, w14
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_st_sh:
+        // shared[byte_off=src0(w27)] = val=src1(w14)
+        ldr w4, [x21, SpvCtx.shared_w]
+        cbz w4, .fail
+        stp x14, xzr, [sp, -16]!
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w3, w0
+        mov x0, x21
+        mov w1, OP_SHIFT_RIGHT_LOGICAL
+        mov w2, ID_T_U32
+        mov w4, ID_C_2
+        bl spv_emit_binop
+        str w0, [sp, 8]             // word_idx
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_load_vreg
+        str w0, [sp, 12]            // val_id
+        mov x0, x21
+        bl spv_new_id
+        mov w17, w0                 // ptr_id
+        mov x0, x21
+        mov w1, spv.OP_ACCESS_CHAIN
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_WG_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, w17
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_SHARED
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.OP_STORE
+        mov w2, 3
+        bl spv_hdr
+        mov x0, x21
+        mov w1, w17
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 12]
+        bl spv_w
+        add sp, sp, 16
+        b .op_nx
+
+    .op_bar:
+        // OpControlBarrier %Workgroup(2) %Workgroup(2) %Sem(0x108)
+        mov x0, x21
+        mov w1, SPV_SEM_ACQREL_WG
+        bl spv_intern_const
+        mov w14, w0
+        mov x0, x21
+        mov w1, OP_CONTROL_BARRIER
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_C_2              // ScopeWorkgroup = 2
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_C_2              // ScopeWorkgroup = 2
+        bl spv_w
+        mov x0, x21
+        mov w1, w14                 // AcquireRelease | WorkgroupMemory
+        bl spv_w
+        b .op_nx
+
+    .op_atom:
+        // dst(w26) = OpAtomicIAdd(buf[imm32(w15)][byte_off=src0(w27)], val=src1(w14))
+        stp x14, x15, [sp, -32]!    // [sp,0]=val_vreg, [sp,8]=buf_id
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w3, w0
+        mov x0, x21
+        mov w1, OP_SHIFT_RIGHT_LOGICAL
+        mov w2, ID_T_U32
+        mov w4, ID_C_2
+        bl spv_emit_binop
+        str w0, [sp, 16]            // word_idx
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_load_vreg
+        str w0, [sp, 20]            // val_id
+        mov x0, x21
+        mov w1, 1                   // ScopeDevice = 1
+        bl spv_intern_const
+        str w0, [sp, 24]            // scope_dev_id
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 28]            // ptr_id
+        mov x0, x21
+        mov w1, spv.OP_ACCESS_CHAIN
+        mov w2, 6
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_UNI_U32
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 8]
+        add w1, w1, ID_V_BUF0
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_C_0
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        bl spv_new_id
+        mov w17, w0                 // old_val_id
+        mov x0, x21
+        mov w1, OP_ATOMIC_IADD
+        mov w2, 7
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, w17
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]            // ptr
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]            // ScopeDevice = 1
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_C_0              // Relaxed = 0
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]            // val
+        bl spv_w
+        add sp, sp, 32
+        mov x0, x21
+        mov w1, w26
+        mov w2, w17
+        bl spv_store_vreg
 
     .op_nx:
         add x25, x25, 1

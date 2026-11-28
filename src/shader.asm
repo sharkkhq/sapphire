@@ -66,9 +66,15 @@ SH_OP_F32_TO_S32  = 33
 SH_OP_IF          = 34
 SH_OP_ELSE        = 35
 SH_OP_ENDIF       = 36
-SH_OP_WHILE_BEGIN = 37
-SH_OP_WHILE_COND  = 38
-SH_OP_WHILE_END   = 39
+SH_OP_WHILE_BEGIN      = 37
+SH_OP_WHILE_COND       = 38
+SH_OP_WHILE_END        = 39
+SH_OP_LOAD_SHARED_U32  = 40
+SH_OP_STORE_SHARED_U32 = 41
+SH_OP_BARRIER          = 42
+SH_OP_ATOMIC_ADD_U32   = 43
+SH_OP_SHARED_BYTES     = 44
+SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
 SH_ALIAS_BUF  = 1
@@ -729,7 +735,7 @@ parse_decl:
     cmp x0, 1024
     b.hi .pd_hdr_err
 
-    // Expect ')' and EOL
+    // Expect ')', optional `, shared=<bytes>`, and EOL
     ldr x1, [x22]
     cmp x1, x21
     b.ge .pd_hdr_err
@@ -741,6 +747,66 @@ parse_decl:
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
+    str xzr, [sp, 264]          // shared_bytes = 0 (default)
+
+    // Optional `, shared=<expr>`
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbnz x0, .pd_hdr_eol
+    ldr x1, [x22]
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_hdr_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_hdr_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_hdr_err
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, sh_s_shared
+    bl sys.strcaseeq
+    cbz x0, .pd_hdr_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_hdr_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_EQ
+    b.ne .pd_hdr_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    mov x3, 64
+    mov x4, x19
+    ldr x5, [sp, 88]
+    mov x6, 0
+    mov x7, 0
+    bl sh_eval_const
+    cbz x2, .pd_hdr_err
+    cbnz x1, .pd_hdr_err
+    tst x0, 3
+    b.ne .pd_hdr_err
+    movi x4, SH_MAX_SHARED_BYTES
+    cmp x0, x4
+    b.hi .pd_hdr_err
+    str x0, [sp, 264]           // shared_bytes
+
+.pd_hdr_eol:
     mov x0, x20
     mov x1, x21
     ldr x2, [x22]
@@ -768,6 +834,17 @@ parse_decl:
     str xzr, [sp, 176]
     str xzr, [sp, 184]
     str xzr, [sp, 216]          // cf_depth = 0
+
+    // If shared_bytes > 0, emit SH_OP_SHARED_BYTES as op 0
+    ldr x6, [sp, 264]
+    cbz x6, .pd_body
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_SHARED_BYTES
+    mov w3, 0
+    mov w4, 0
+    mov w5, 0
+    bl sh_push_op
 
     // ---- Body statement loop ----
 .pd_body:
@@ -1460,6 +1537,128 @@ parse_decl:
     b .pd_body
 .pd_not_store:
 
+    // Check `store_shared32 [<off>], <val>`
+    mov x0, x25
+    adr x1, sh_s_st_sh32
+    bl sys.strcaseeq
+    cbz x0, .pd_not_st_sh
+    ldr x0, [sp, 264]
+    cbz x0, .pd_line_err        // requires shared=<bytes> > 0
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_LBRACKET
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    str x0, [sp, 200]           // off_v
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_RBRACKET
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    mov x27, x0                 // val_v
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_STORE_SHARED_U32
+    mov w3, 0
+    ldr x4, [sp, 200]
+    mov w5, w27
+    mov w6, 0
+    bl sh_push_op
+    b .pd_body
+.pd_not_st_sh:
+
+    // Check `barrier`
+    mov x0, x25
+    adr x1, sh_s_barrier
+    bl sys.strcaseeq
+    cbz x0, .pd_not_bar
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_BARRIER
+    mov w3, 0
+    mov w4, 0
+    mov w5, 0
+    mov w6, 0
+    bl sh_push_op
+    b .pd_body
+.pd_not_bar:
+
     // Assignment: <dst_vreg> = <rhs>
     ldr x0, [sp, 160]
     ldr x1, [sp, 168]
@@ -1501,7 +1700,7 @@ parse_decl:
     mov x0, x25
     adr x1, sh_s_load32
     bl sys.strcaseeq
-    cbz x0, .pd_rhs_builtin
+    cbz x0, .pd_rhs_ld_sh
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
@@ -1576,6 +1775,183 @@ parse_decl:
     ldr x4, [sp, 200]
     mov w5, w27
     mov w6, 0
+    bl sh_push_op
+    b .pd_body
+
+    // RHS Form 1a: load_shared32 [<off_vreg>]
+.pd_rhs_ld_sh:
+    mov x0, x25
+    adr x1, sh_s_ld_sh32
+    bl sys.strcaseeq
+    cbz x0, .pd_rhs_atom
+    ldr x0, [sp, 264]
+    cbz x0, .pd_line_err        // requires shared=<bytes> > 0
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_LBRACKET
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    mov x27, x0                 // off_v
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_RBRACKET
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_LOAD_SHARED_U32
+    ldr x3, [sp, 192]
+    mov w4, w27
+    mov w5, 0
+    mov w6, 0
+    bl sh_push_op
+    b .pd_body
+
+    // RHS Form 1a2: atomic_add32 <buf>[<off_vreg>], <val_vreg>
+.pd_rhs_atom:
+    mov x0, x25
+    adr x1, sh_s_atom_add
+    bl sys.strcaseeq
+    cbz x0, .pd_rhs_builtin
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    mov x3, SH_ALIAS_BUF
+    bl find_alias
+    cmp x0, 0
+    b.lt .pd_line_err
+    str x0, [sp, 200]           // bid
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_LBRACKET
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    str x0, [sp, 240]           // off_v
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_RBRACKET
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    mov x27, x0                 // val_v
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_ATOMIC_ADD_U32
+    ldr x3, [sp, 192]           // dst_v
+    ldr x4, [sp, 240]           // off_v
+    mov w5, w27                 // val_v
+    ldr x6, [sp, 200]           // imm32 = bid
     bl sh_push_op
     b .pd_body
 
@@ -2218,224 +2594,6 @@ parse_decl:
 // ============================================================================
 // Low-level Adreno A7xx ir3 Encoders (Bit-Exact Mirror of src/shader.c)
 // ============================================================================
-sh_ir3_push:
-    // x0=buf, x1=len_bytes_ptr, x2=insn64
-    ldr x3, [x1]
-    str x2, [x0, x3]
-    add x3, x3, 8
-    str x3, [x1]
-    ret
-
-sh_ir3_nop:
-    // w0=rpt, w1=sy, w2=ss -> x0=insn64
-    and x0, x0, 7
-    lsl x0, x0, 40
-    and x1, x1, 1
-    orr x0, x0, x1, lsl 60
-    and x2, x2, 1
-    orr x0, x0, x2, lsl 44
-    ret
-
-sh_ir3_end:
-    movi x0, 6 << 55
-    ret
-
-sh_ir3_jp_nop:
-    movi x0, 1 << 59
-    ret
-
-sh_ir3_br:
-    // w0=inv1(0/1), w1=signed_off32 -> x0
-    mov w1, w1
-    and x0, x0, 1
-    movi x2, 1 << 55
-    orr x2, x2, x0, lsl 52
-    orr x0, x2, x1
-    ret
-
-sh_ir3_jump:
-    // w0=signed_off32 -> x0
-    mov w0, w0
-    movi x1, 2 << 55
-    orr x0, x1, x0
-    ret
-
-sh_ir3_cov:
-    // w0=dst, w1=src, w2=src_type, w3=dst_type -> x0
-    and x0, x0, 0xff
-    and x1, x1, 0xff
-    and x2, x2, 7
-    and x3, x3, 7
-    movi x4, 1 << 61
-    cmp w3, IR3_TYPE_F32
-    b.ne .cov_no_even
-    orr x4, x4, 1 << 55
-.cov_no_even:
-    orr x4, x4, x2, lsl 50
-    orr x4, x4, x3, lsl 46
-    orr x4, x4, x0, lsl 32
-    orr x0, x4, x1
-    ret
-
-sh_ir3_mad_f32:
-    // w0=dst, w1=s1, w2=s2, w3=s3 -> x0
-    and x0, x0, 0xff
-    and x1, x1, 0xff
-    and x2, x2, 0xff
-    and x3, x3, 0xff
-    movi x4, (3 << 61) | (7 << 55)
-    orr x4, x4, x2, lsl 47
-    orr x4, x4, x0, lsl 32
-    orr x4, x4, x3, lsl 16
-    orr x0, x4, x1
-    ret
-
-sh_ir3_cat4:
-    // w0=opc, w1=dst, w2=src -> x0
-    and x0, x0, 0x3f
-    and x1, x1, 0xff
-    and x2, x2, 0xffff
-    movi x3, (4 << 61) | (1 << 52)
-    orr x3, x3, x0, lsl 53
-    orr x3, x3, x1, lsl 32
-    orr x0, x3, x2
-    ret
-
-sh_ir3_mov_imm:
-    mov w1, w1
-    and x0, x0, 0xff
-    movi x2, (1 << 61) | (2 << 53) | (3 << 50) | (3 << 46)
-    orr x0, x2, x0, lsl 32
-    orr x0, x0, x1
-    ret
-
-sh_ir3_mov_const:
-    and x0, x0, 0xff
-    and x1, x1, 0x7ff
-    movi x2, (1 << 61) | (1 << 53) | (3 << 50) | (3 << 46)
-    orr x0, x2, x0, lsl 32
-    orr x0, x0, x1
-    ret
-
-sh_ir3_mov_gpr:
-    and x0, x0, 0xff
-    and x1, x1, 0xff
-    movi x2, (1 << 61) | (3 << 50) | (3 << 46)
-    orr x0, x2, x0, lsl 32
-    orr x0, x0, x1
-    ret
-
-sh_ir3_cat2:
-    // w0=op, w1=cond, w2=dst, x3=s1, x4=s2 -> x0
-    and x0, x0, 0x3f
-    and x1, x1, 7
-    and x2, x2, 0xff
-    and x3, x3, 0xffff
-    and x4, x4, 0xffff
-    movi x5, (2 << 61) | (1 << 52)
-    orr x5, x5, x0, lsl 53
-    orr x5, x5, x1, lsl 48
-    orr x5, x5, x2, lsl 32
-    orr x5, x5, x4, lsl 16
-    orr x0, x5, x3
-    ret
-
-sh_ir3_stg_u32:
-    and x0, x0, 0xff
-    and x1, x1, 0xff
-    movi x2, (6 << 61) | (3 << 54) | (3 << 49) | (1 << 40) | (1 << 24) | (3 << 22)
-    orr x2, x2, x0, lsl 41
-    orr x0, x2, x1, lsl 1
-    ret
-
-sh_ir3_ldg_u32:
-    and x0, x0, 0xff
-    and x1, x1, 0xff
-    movi x2, (6 << 61) | (3 << 49) | (1 << 24) | (1 << 23) | 1
-    orr x2, x2, x0, lsl 32
-    orr x0, x2, x1, lsl 14
-    ret
-
-// sh_emit_addr64(x0=buf, x1=len_ptr, w2=base_cslot, w3=off_gpr, w4=scr0)
-sh_emit_addr64:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
-    mov x19, x0
-    mov x20, x1
-    mov w21, w2
-    mov w22, w3
-    mov w23, w4                 // scr0
-
-    mov w0, IR3_ADD_U
-    mov w1, 0
-    mov w2, w23
-    mov w3, w22
-    orr w4, w21, 0x1000
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x19
-    mov x1, x20
-    bl sh_ir3_push
-
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x19
-    mov x1, x20
-    bl sh_ir3_push
-
-    mov w0, IR3_CMPS_U
-    mov w1, 0
-    add w2, w23, 1
-    mov w3, w23
-    mov w4, w22
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x19
-    mov x1, x20
-    bl sh_ir3_push
-
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x19
-    mov x1, x20
-    bl sh_ir3_push
-
-    mov w0, IR3_ADD_U
-    mov w1, 0
-    add w2, w23, 1
-    add w3, w23, 1
-    add w4, w21, 1
-    orr w4, w4, 0x1000
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x19
-    mov x1, x20
-    bl sh_ir3_push
-
-    mov w0, 5
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x19
-    mov x1, x20
-    bl sh_ir3_push
-
-    ldr x23, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
-
-// lower_target(x0=ShaderDecl*, x1=target_cstr, x2=ShaderMeta*) -> x0=bytes_ptr (x1=bytes_len), 0 on error
 lower_target:
     stp x29, x30, [sp, -400]!
     stp x19, x20, [sp, 16]
@@ -2501,7 +2659,7 @@ lower_target:
     mov x1, x23
     b .lt_ret
 
-    // Target 2: adreno_a7xx
+    // Target 2: adreno_a7xx (delegates directly to Layer 1 std/gpu/adreno/ir3.asm!)
 .lt_adreno:
     mov x0, x20
     adr x1, sh_s_tgt_a7
@@ -2510,1041 +2668,45 @@ lower_target:
 
     // Allocate generous buffer: (op_len * 16 + 32) * 8 bytes
     ldr x22, [x19, SD_OP_LEN]
-    lsl x0, x22, 4
-    add x0, x0, 32
-    lsl x0, x0, 3
+    lsl x23, x22, 4
+    add x23, x23, 32            // cap_insns
+    lsl x0, x23, 3
     bl sys.alloc
-    mov x22, x0                 // x22 = out_buf
-    str xzr, [sp, 88]           // out_len = 0
-    str xzr, [sp, 96]           // saw_end = 0
-    str xzr, [sp, 120]          // cf_depth = 0
-    str xzr, [sp, 128]          // max_cf_depth = 0
+    mov x24, x0                 // out_buf (u64*)
 
-    ldr x23, [x19, SD_OPS]
-    ldr x24, [x19, SD_OP_LEN]
+    // Build shir.ShaderIr (40 B) at [sp, 88] and shir.ShaderArtifact (32 B) at [sp, 128]
+    ldr x4, [x19, SD_OPS]
+    str x4,  [sp, 88 + shir.ShaderIr.ops]
+    str x22, [sp, 88 + shir.ShaderIr.count]
+    str x22, [sp, 88 + shir.ShaderIr.cap]
+    ldr w4, [x19, SD_LOCAL_X]
+    str w4,  [sp, 88 + shir.ShaderIr.local_x]
+    ldr w4, [x19, SD_LOCAL_Y]
+    str w4,  [sp, 88 + shir.ShaderIr.local_y]
+    ldr w4, [x19, SD_LOCAL_Z]
+    str w4,  [sp, 88 + shir.ShaderIr.local_z]
+    ldr w4, [x19, SD_NUM_BUFS]
+    str w4,  [sp, 88 + shir.ShaderIr.num_bufs]
 
-    // Two-tier scratch pre-scan (exact mirror of src/shader.c & std/gpu/adreno/ir3.asm)
-    mov w10, 0                  // max_vreg = 0
-    mov x11, 0
-.lt_scan_lp:
-    cmp x11, x24
-    b.hs .lt_scan_done
-    add x12, x23, x11, lsl 3
-    ldrb w9,  [x12, 0]
-    ldrb w13, [x12, 1]
-    ldrb w14, [x12, 2]
-    ldrb w15, [x12, 3]
-    cbz w9, .lt_scan_done
-    cmp w9, SH_OP_STORE_U32
-    b.eq .lt_sc_ndst
-    cmp w9, SH_OP_IF
-    b.hs .lt_sc_ndst
-    cmp w13, w10
-    csel w10, w13, w10, hi
-.lt_sc_ndst:
-    cmp w9, SH_OP_ADD_U32
-    b.lo .lt_sc_ns0
-    cmp w9, SH_OP_LOAD_U32
-    b.eq .lt_sc_ns0
-    cmp w9, SH_OP_ELSE
-    b.eq .lt_sc_ns0
-    cmp w9, SH_OP_ENDIF
-    b.eq .lt_sc_ns0
-    cmp w9, SH_OP_WHILE_BEGIN
-    b.eq .lt_sc_ns0
-    cmp w9, SH_OP_WHILE_END
-    b.eq .lt_sc_ns0
-    cmp w14, w10
-    csel w10, w14, w10, hi
-.lt_sc_ns0:
-    cmp w9, SH_OP_ADD_U32
-    b.lo .lt_sc_ns1
-    cmp w9, SH_OP_XOR_U32
-    b.ls .lt_sc_cs1
-    cmp w9, SH_OP_STORE_U32
-    b.eq .lt_sc_cs1
-    cmp w9, SH_OP_LOAD_U32
-    b.eq .lt_sc_cs1
-    cmp w9, SH_OP_FADD
-    b.lo .lt_sc_ns1
-    cmp w9, SH_OP_FMA
-    b.ls .lt_sc_cs1
-    cmp w9, SH_OP_IF
-    b.eq .lt_sc_cs1
-    cmp w9, SH_OP_WHILE_COND
-    b.ne .lt_sc_ns1
-.lt_sc_cs1:
-    cmp w15, w10
-    csel w10, w15, w10, hi
-.lt_sc_ns1:
-    cmp w9, SH_OP_FMA
-    b.ne .lt_sc_nx
-    ldr w15, [x12, 4]
-    cmp w15, w10
-    csel w10, w15, w10, hi
-.lt_sc_nx:
-    add x11, x11, 1
-    b .lt_scan_lp
-.lt_scan_done:
-    mov x11, IR3_SCR0_LO
-    mov x12, IR3_FULL_REGS_LO
-    cmp w10, 16
-    b.lo .lt_set_tier
-    mov x11, IR3_SCR0_HI
-    mov x12, IR3_FULL_REGS_HI
-.lt_set_tier:
-    str x11, [sp, 104]          // scr0
-    str x12, [sp, 112]          // full_regs
+    add x0, sp, 88
+    mov x1, x24
+    mov x2, x23
+    add x3, sp, 128
+    bl gpu_ir3.ir3_lower_shader_ir
+    cbz x0, .lt_bad
 
-    mov x25, 0                  // i = 0
-.lt_lp:
-    cmp x25, x24
-    b.ge .lt_fin
-    add x26, x23, x25, lsl 3
-    ldrb w9,  [x26, 0]          // op
-    ldrb w10, [x26, 1]          // dst
-    ldrb w11, [x26, 2]          // src0
-    ldrb w12, [x26, 3]          // src1
-    ldr  w13, [x26, 4]          // imm32
-
-    // SH_OP_END
-    cmp w9, SH_OP_END
-    b.ne .lt_not_end
-    ldr x0, [sp, 120]
-    cbnz x0, .lt_bad
-    mov w0, 0
-    mov w1, 1
-    mov w2, 1
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    bl sh_ir3_end
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov x0, 1
-    str x0, [sp, 96]
-    b .lt_fin
-.lt_not_end:
-
-    // SH_OP_MOV_IMM
-    cmp w9, SH_OP_MOV_IMM
-    b.ne .lt_not_mimm
-    add w0, w10, IR3_V0_BASE
-    mov w1, w13
-    bl sh_ir3_mov_imm
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_not_mimm:
-
-    // SH_OP_MOV_UNIFORM
-    cmp w9, SH_OP_MOV_UNIFORM
-    b.ne .lt_not_munif
-    ldr x1, [x19, SD_NUM_BUFS]
-    add w1, w11, w1, lsl 1
-    add w0, w10, IR3_V0_BASE
-    bl sh_ir3_mov_const
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_not_munif:
-
-    // SH_OP_MOV_REG
-    cmp w9, SH_OP_MOV_REG
-    b.ne .lt_not_mreg
-    add w0, w10, IR3_V0_BASE
-    add w1, w11, IR3_V0_BASE
-    bl sh_ir3_mov_gpr
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_not_mreg:
-
-    // SH_OP_MOV_SYS
-    cmp w9, SH_OP_MOV_SYS
-    b.ne .lt_not_msys
-    cmp w11, SH_SYS_WG_ID_X
-    b.hs .lt_sys_wg
-    add w0, w10, IR3_V0_BASE
-    mov w1, w11
-    bl sh_ir3_mov_gpr
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_sys_wg:
-    cmp w11, SH_SYS_GLOBAL_ID_X
-    b.hs .lt_sys_gl
-    add w0, w10, IR3_V0_BASE
-    sub w1, w11, SH_SYS_WG_ID_X
-    add w1, w1, IR3_WGID_X
-    bl sh_ir3_mov_gpr
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_sys_gl:
-    sub w14, w11, SH_SYS_GLOBAL_ID_X    // axis = 0..2
-    add x15, x19, SD_LOCAL_X
-    ldr x1, [x15, x14, lsl 3]           // local_dim
-    mov w27, w10                        // save dst
-    mov w15, w14                        // save axis
-    ldr x0, [sp, 104]
-    bl sh_ir3_mov_imm
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_MUL_U24
-    mov w1, 0
-    ldr x4, [sp, 104]
-    add w2, w4, 1
-    add w3, w15, IR3_WGID_X
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_ADD_U
-    mov w1, 0
-    add w2, w27, IR3_V0_BASE
-    ldr x3, [sp, 104]
-    add w3, w3, 1
-    mov w4, w15
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_not_msys:
-
-    // Binary GPR-GPR: ADD, SUB, AND, OR, XOR
-    cmp w9, SH_OP_ADD_U32
-    b.ne .lt_nsub
-    mov w0, IR3_ADD_U
-    b .lt_do_bin
-.lt_nsub:
-    cmp w9, SH_OP_SUB_U32
-    b.ne .lt_nand
-    mov w0, IR3_SUB_U
-    b .lt_do_bin
-.lt_nand:
-    cmp w9, SH_OP_AND_U32
-    b.ne .lt_nor
-    mov w0, IR3_AND_B
-    b .lt_do_bin
-.lt_nor:
-    cmp w9, SH_OP_OR_U32
-    b.ne .lt_nxor
-    mov w0, IR3_OR_B
-    b .lt_do_bin
-.lt_nxor:
-    cmp w9, SH_OP_XOR_U32
-    b.ne .lt_nmul
-    mov w0, IR3_XOR_B
-.lt_do_bin:
-    mov w1, 0
-    add w2, w10, IR3_V0_BASE
-    add w3, w11, IR3_V0_BASE
-    add w4, w12, IR3_V0_BASE
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_nmul:
-
-    // SH_OP_MUL_U32: exact 32x32->low32 via 3x mull.u
-    cmp w9, SH_OP_MUL_U32
-    b.ne .lt_nshl
-    mov w27, w10                        // dst
-    add w14, w11, IR3_V0_BASE           // ag
-    add w15, w12, IR3_V0_BASE           // bg
-    mov w0, IR3_MULL_U
-    mov w1, 0
-    ldr x2, [sp, 104]
-    mov w3, w14
-    mov w4, w15
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_SHR_B
-    mov w1, 0
-    ldr x2, [sp, 104]
-    add w2, w2, 1
-    mov w3, w14
-    mov w4, 0x2000 | 16
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_SHR_B
-    mov w1, 0
-    ldr x2, [sp, 104]
-    add w2, w2, 3
-    mov w3, w15
-    mov w4, 0x2000 | 16
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_MULL_U
-    mov w1, 0
-    ldr x2, [sp, 104]
-    add w2, w2, 1
-    mov w3, w2
-    mov w4, w15
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_MULL_U
-    mov w1, 0
-    ldr x2, [sp, 104]
-    add w4, w2, 3
-    add w2, w2, 2
-    mov w3, w14
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_ADD_U
-    mov w1, 0
-    ldr x2, [sp, 104]
-    add w3, w2, 1
-    add w2, w2, 2
-    mov w4, w2
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_SHL_B
-    mov w1, 0
-    ldr x2, [sp, 104]
-    add w2, w2, 2
-    mov w3, w2
-    mov w4, 0x2000 | 16
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, IR3_ADD_U
-    mov w1, 0
-    add w2, w27, IR3_V0_BASE
-    ldr x3, [sp, 104]
-    add w4, w3, 2
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_nshl:
-
-    // Shifts: SHL_U32_IMM, SHR_U32_IMM
-    cmp w9, SH_OP_SHL_U32_IMM
-    b.ne .lt_nshr
-    mov w0, IR3_SHL_B
-    b .lt_do_sh
-.lt_nshr:
-    cmp w9, SH_OP_SHR_U32_IMM
-    b.ne .lt_naddi
-    mov w0, IR3_SHR_B
-.lt_do_sh:
-    mov w1, 0
-    add w2, w10, IR3_V0_BASE
-    add w3, w11, IR3_V0_BASE
-    and w4, w13, 31
-    orr w4, w4, 0x2000
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_naddi:
-
-    // Immediate ALU: ADD/AND/OR_U32_IMM
-    cmp w9, SH_OP_ADD_U32_IMM
-    b.ne .lt_nandi
-    mov w15, IR3_ADD_U
-    b .lt_do_imm32
-.lt_nandi:
-    cmp w9, SH_OP_AND_U32_IMM
-    b.ne .lt_nori
-    mov w15, IR3_AND_B
-    b .lt_do_imm32
-.lt_nori:
-    cmp w9, SH_OP_OR_U32_IMM
-    b.ne .lt_nstore
-    mov w15, IR3_OR_B
-.lt_do_imm32:
-    add w14, w13, 1024
-    cmp w14, 2047
-    b.hi .lt_imm_mat
-    mov w0, w15
-    mov w1, 0
-    add w2, w10, IR3_V0_BASE
-    add w3, w11, IR3_V0_BASE
-    and w4, w13, 0x7ff
-    orr w4, w4, 0x2000
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_imm_mat:
-    mov w27, w10
-    mov w14, w11
-    ldr x0, [sp, 104]
-    mov w1, w13
-    bl sh_ir3_mov_imm
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, w15
-    mov w1, 0
-    add w2, w27, IR3_V0_BASE
-    add w3, w14, IR3_V0_BASE
-    ldr x4, [sp, 104]
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_nstore:
-
-    // SH_OP_STORE_U32
-    cmp w9, SH_OP_STORE_U32
-    b.ne .lt_nload
-    mov w27, w12                        // val_v
-    mov x0, x22
-    add x1, sp, 88
-    lsl w2, w10, 1                      // buf_id * 2
-    add w3, w11, IR3_V0_BASE            // off_gpr
-    ldr x4, [sp, 104]
-    bl sh_emit_addr64
-    ldr x0, [sp, 104]
-    add w1, w27, IR3_V0_BASE
-    bl sh_ir3_stg_u32
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 0
-    mov w1, 0
-    mov w2, 1                           // (ss)nop WAR sync
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_nx
-.lt_nload:
-
-    // SH_OP_LOAD_U32
-    cmp w9, SH_OP_LOAD_U32
-    b.ne .lt_nfadd
-    mov w27, w10                        // dst_v
-    mov x0, x22
-    add x1, sp, 88
-    lsl w2, w11, 1                      // buf_id * 2
-    add w3, w12, IR3_V0_BASE            // off_gpr
-    ldr x4, [sp, 104]
-    bl sh_emit_addr64
-    add w0, w27, IR3_V0_BASE
-    ldr x1, [sp, 104]
-    bl sh_ir3_ldg_u32
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 0
-    mov w1, 1                           // (sy)nop RAW sync
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_nx
-
-    // Phase 3: f32 binary ALU (FADD, FMUL, FMIN, FMAX, FSUB)
-.lt_nfadd:
-    cmp w9, SH_OP_FADD
-    b.ne .lt_nfmul
-    mov w0, IR3_ADD_F
-    b .lt_do_bin
-.lt_nfmul:
-    cmp w9, SH_OP_FMUL
-    b.ne .lt_nfmin
-    mov w0, IR3_MUL_F
-    b .lt_do_bin
-.lt_nfmin:
-    cmp w9, SH_OP_FMIN
-    b.ne .lt_nfmax
-    mov w0, IR3_MIN_F
-    b .lt_do_bin
-.lt_nfmax:
-    cmp w9, SH_OP_FMAX
-    b.ne .lt_nfsub
-    mov w0, IR3_MAX_F
-    b .lt_do_bin
-.lt_nfsub:
-    cmp w9, SH_OP_FSUB
-    b.ne .lt_nfma
-    mov w0, IR3_ADD_F
-    mov w1, 0
-    add w2, w10, IR3_V0_BASE
-    add w3, w11, IR3_V0_BASE
-    add w4, w12, IR3_V0_BASE
-    orr w4, w4, 0x4000
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_nfma:
-    cmp w9, SH_OP_FMA
-    b.ne .lt_nfneg
-    add w0, w10, IR3_V0_BASE
-    add w1, w11, IR3_V0_BASE
-    add w2, w12, IR3_V0_BASE
-    add w3, w13, IR3_V0_BASE
-    bl sh_ir3_mad_f32
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_nfneg:
-    cmp w9, SH_OP_FNEG
-    b.ne .lt_nfabs
-    mov w0, IR3_ABSNEG_F
-    mov w1, 0
-    add w2, w10, IR3_V0_BASE
-    add w3, w11, IR3_V0_BASE
-    orr w3, w3, 0x4000
-    mov w4, 0
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_nfabs:
-    cmp w9, SH_OP_FABS
-    b.ne .lt_nffloor
-    mov w0, IR3_ABSNEG_F
-    mov w1, 0
-    add w2, w10, IR3_V0_BASE
-    add w3, w11, IR3_V0_BASE
-    orr w3, w3, 0x8000
-    mov w4, 0
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-.lt_nffloor:
-    cmp w9, SH_OP_FFLOOR
-    b.ne .lt_nfrcp
-    mov w0, IR3_FLOOR_F
-    mov w1, 0
-    add w2, w10, IR3_V0_BASE
-    add w3, w11, IR3_V0_BASE
-    mov w4, 0
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-
-    // Cat4 SFU: FRCP, FRSQ, FSQRT
-.lt_nfrcp:
-    cmp w9, SH_OP_FRCP
-    b.ne .lt_nfrsq
-    mov w15, IR3_CAT4_RCP
-    b .lt_do_cat4
-.lt_nfrsq:
-    cmp w9, SH_OP_FRSQ
-    b.ne .lt_nfsqrt
-    mov w15, IR3_CAT4_RSQ
-    b .lt_do_cat4
-.lt_nfsqrt:
-    cmp w9, SH_OP_FSQRT
-    b.ne .lt_nu2f
-    mov w15, IR3_CAT4_SQRT
-.lt_do_cat4:
-    mov w27, w10
-    mov w14, w11
-    mov w0, 5
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, w15
-    add w1, w27, IR3_V0_BASE
-    add w2, w14, IR3_V0_BASE
-    bl sh_ir3_cat4
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 0
-    mov w1, 0
-    mov w2, 1
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_nx
-
-    // Cat1 Conversions
-.lt_nu2f:
-    cmp w9, SH_OP_U32_TO_F32
-    b.ne .lt_nf2u
-    mov w2, IR3_TYPE_U32
-    mov w3, IR3_TYPE_F32
-    b .lt_do_cov
-.lt_nf2u:
-    cmp w9, SH_OP_F32_TO_U32
-    b.ne .lt_ns2f
-    mov w2, IR3_TYPE_F32
-    mov w3, IR3_TYPE_U32
-    b .lt_do_cov
-.lt_ns2f:
-    cmp w9, SH_OP_S32_TO_F32
-    b.ne .lt_nf2s
-    mov w2, IR3_TYPE_S32
-    mov w3, IR3_TYPE_F32
-    b .lt_do_cov
-.lt_nf2s:
-    cmp w9, SH_OP_F32_TO_S32
-    b.ne .lt_nif
-    mov w2, IR3_TYPE_F32
-    mov w3, IR3_TYPE_S32
-.lt_do_cov:
-    add w0, w10, IR3_V0_BASE
-    add w1, w11, IR3_V0_BASE
-    bl sh_ir3_cov
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_alu_sync
-
-    // Structured Control Flow: IF, ELSE, ENDIF, WHILE_BEGIN, WHILE_COND, WHILE_END
-.lt_nif:
-    cmp w9, SH_OP_IF
-    b.ne .lt_nelse
-    ldr x14, [sp, 120]
-    cmp x14, SH_CF_MAX_DEPTH
-    b.hs .lt_bad
-    and w1, w13, 0xff                   // cond
-    lsr w15, w13, 8                     // cmptype
-    mov w0, IR3_CMPS_U
-    cmp w15, SH_CMPTYPE_F32
-    b.ne .lt_if_s
-    mov w0, IR3_CMPS_F
-    b .lt_if_ct
-.lt_if_s:
-    cmp w15, SH_CMPTYPE_S32
-    b.ne .lt_if_ct
-    mov w0, IR3_CMPS_S
-.lt_if_ct:
-    mov w2, IR3_P0_X
-    add w3, w11, IR3_V0_BASE
-    add w4, w12, IR3_V0_BASE
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 5
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x27, [sp, 88]
-    lsr x27, x27, 3                     // br_idx
-    mov w0, 1
-    mov w1, 0
-    bl sh_ir3_br
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x14, [sp, 120]
-    add x15, sp, 136
-    add x15, x15, x14, lsl 4
-    mov w0, IR3_CF_IF
-    str w0, [x15, 0]
-    str w27, [x15, 4]
-    str wzr, [x15, 8]
-    add x14, x14, 1
-    str x14, [sp, 120]
-    ldr x0, [sp, 128]
-    cmp x14, x0
-    csel x0, x14, x0, hi
-    str x0, [sp, 128]
-    b .lt_nx
-
-.lt_nelse:
-    cmp w9, SH_OP_ELSE
-    b.ne .lt_nendif
-    ldr x14, [sp, 120]
-    cbz x14, .lt_bad
-    sub x14, x14, 1
-    add x15, sp, 136
-    add x15, x15, x14, lsl 4
-    ldr w0, [x15, 0]
-    cmp w0, IR3_CF_IF
-    b.ne .lt_bad
-    ldr x27, [sp, 88]
-    lsr x27, x27, 3                     // jmp_idx
-    mov w0, 0
-    bl sh_ir3_jump
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x15, [sp, 88]
-    lsr x15, x15, 3                     // else_idx
-    bl sh_ir3_jp_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x14, [sp, 120]
-    sub x14, x14, 1
-    add x9, sp, 136
-    add x9, x9, x14, lsl 4
-    ldr w10, [x9, 4]                    // br_idx
-    sub w11, w15, w10
-    add x12, x22, x10, lsl 3
-    str w11, [x12]
-    mov w0, IR3_CF_IF_ELSE
-    str w0, [x9, 0]
-    str w27, [x9, 4]
-    b .lt_nx
-
-.lt_nendif:
-    cmp w9, SH_OP_ENDIF
-    b.ne .lt_nwbegin
-    ldr x14, [sp, 120]
-    cbz x14, .lt_bad
-    sub x14, x14, 1
-    add x15, sp, 136
-    add x15, x15, x14, lsl 4
-    ldr w0, [x15, 0]
-    cmp w0, IR3_CF_IF
-    b.eq .lt_eif_ok
-    cmp w0, IR3_CF_IF_ELSE
-    b.ne .lt_bad
-.lt_eif_ok:
-    ldr x27, [sp, 88]
-    lsr x27, x27, 3                     // merge_idx
-    bl sh_ir3_jp_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x14, [sp, 120]
-    sub x14, x14, 1
-    str x14, [sp, 120]
-    add x9, sp, 136
-    add x9, x9, x14, lsl 4
-    ldr w10, [x9, 4]
-    sub w11, w27, w10
-    add x12, x22, x10, lsl 3
-    str w11, [x12]
-    b .lt_nx
-
-.lt_nwbegin:
-    cmp w9, SH_OP_WHILE_BEGIN
-    b.ne .lt_nwcond
-    ldr x14, [sp, 120]
-    cmp x14, SH_CF_MAX_DEPTH
-    b.hs .lt_bad
-    ldr x27, [sp, 88]
-    lsr x27, x27, 3                     // hdr_idx
-    bl sh_ir3_jp_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x14, [sp, 120]
-    add x15, sp, 136
-    add x15, x15, x14, lsl 4
-    mov w0, IR3_CF_WHILE_HDR
-    str w0, [x15, 0]
-    str wzr, [x15, 4]
-    str w27, [x15, 8]
-    add x14, x14, 1
-    str x14, [sp, 120]
-    ldr x0, [sp, 128]
-    cmp x14, x0
-    csel x0, x14, x0, hi
-    str x0, [sp, 128]
-    b .lt_nx
-
-.lt_nwcond:
-    cmp w9, SH_OP_WHILE_COND
-    b.ne .lt_nwend
-    ldr x14, [sp, 120]
-    cbz x14, .lt_bad
-    sub x14, x14, 1
-    add x15, sp, 136
-    add x15, x15, x14, lsl 4
-    ldr w0, [x15, 0]
-    cmp w0, IR3_CF_WHILE_HDR
-    b.ne .lt_bad
-    and w1, w13, 0xff
-    lsr w15, w13, 8
-    mov w0, IR3_CMPS_U
-    cmp w15, SH_CMPTYPE_F32
-    b.ne .lt_wc_s
-    mov w0, IR3_CMPS_F
-    b .lt_wc_ct
-.lt_wc_s:
-    cmp w15, SH_CMPTYPE_S32
-    b.ne .lt_wc_ct
-    mov w0, IR3_CMPS_S
-.lt_wc_ct:
-    mov w2, IR3_P0_X
-    add w3, w11, IR3_V0_BASE
-    add w4, w12, IR3_V0_BASE
-    bl sh_ir3_cat2
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    mov w0, 5
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x27, [sp, 88]
-    lsr x27, x27, 3                     // br_idx
-    mov w0, 1
-    mov w1, 0
-    bl sh_ir3_br
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x14, [sp, 120]
-    sub x14, x14, 1
-    add x15, sp, 136
-    add x15, x15, x14, lsl 4
-    mov w0, IR3_CF_WHILE_COND
-    str w0, [x15, 0]
-    str w27, [x15, 4]
-    b .lt_nx
-
-.lt_nwend:
-    cmp w9, SH_OP_WHILE_END
-    b.ne .lt_bad
-    ldr x14, [sp, 120]
-    cbz x14, .lt_bad
-    sub x14, x14, 1
-    add x15, sp, 136
-    add x15, x15, x14, lsl 4
-    ldr w0, [x15, 0]
-    cmp w0, IR3_CF_WHILE_COND
-    b.ne .lt_bad
-    ldr w10, [x15, 8]                   // hdr_idx
-    ldr x27, [sp, 88]
-    lsr x27, x27, 3                     // back_idx
-    sub w0, w10, w27
-    bl sh_ir3_jump
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x27, [sp, 88]
-    lsr x27, x27, 3                     // exit_idx
-    bl sh_ir3_jp_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    ldr x14, [sp, 120]
-    sub x14, x14, 1
-    str x14, [sp, 120]
-    add x9, sp, 136
-    add x9, x9, x14, lsl 4
-    ldr w10, [x9, 4]
-    sub w11, w27, w10
-    add x12, x22, x10, lsl 3
-    str w11, [x12]
-    b .lt_nx
-
-.lt_alu_sync:
-    mov w0, 3
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-
-.lt_nx:
-    add x25, x25, 1
-    b .lt_lp
-
-.lt_fin:
-    ldr x0, [sp, 120]
-    cbnz x0, .lt_bad
-    ldr x0, [sp, 96]
-    cbnz x0, .lt_pad
-    mov w0, 0
-    mov w1, 1
-    mov w2, 1
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    bl sh_ir3_end
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-
-.lt_pad:
-    ldr x25, [sp, 88]
-    lsr x25, x25, 3                     // insns
-    add x26, x25, 4 + IR3_ALIGN - 1
-    lsr x26, x26, 4
-    lsl x26, x26, 4                     // target_insns
-    lsl x27, x26, 3                     // target_bytes
-.lt_pad_lp:
-    ldr x25, [sp, 88]
-    cmp x25, x27
-    b.hs .lt_meta
-    mov w0, 0
-    mov w1, 0
-    mov w2, 0
-    bl sh_ir3_nop
-    mov x2, x0
-    mov x0, x22
-    add x1, sp, 88
-    bl sh_ir3_push
-    b .lt_pad_lp
-
-.lt_meta:
-    str x27, [x21, SMETA_SIZE]
-    lsr x0, x26, 4
-    str x0,  [x21, SMETA_INSTRLEN]
-    ldr x0, [sp, 112]
-    str x0,  [x21, SMETA_FULLREGS]
-    mov x0, 4
-    str x0,  [x21, SMETA_CONSTVEC4S]
-    ldr x0, [sp, 128]
-    lsl x0, x0, 1
-    cmp x0, 64
-    mov x1, 64
-    csel x0, x1, x0, hi
-    str x0,  [x21, SMETA_BSTACK]
-    mov x0, x22
-    mov x1, x27
+    ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
+    ldr w26, [sp, 128 + shir.ShaderArtifact.instr_units]
+    str x25, [x21, SMETA_SIZE]
+    str x26, [x21, SMETA_INSTRLEN]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.full_regs]
+    str x4,  [x21, SMETA_FULLREGS]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.const_vec4s]
+    str x4,  [x21, SMETA_CONSTVEC4S]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.flags]
+    str x4,  [x21, SMETA_BSTACK]
+    mov x0, x24
+    mov x1, x25
     b .lt_ret
 
     // Target 3: spirv10 (delegates directly to Layer 1 std/gpu/spirv.asm!)
@@ -3851,6 +3013,11 @@ sh_s_uniform:    byte "uniform", 0
 sh_s_let:        byte "let", 0
 sh_s_load32:     byte "load32", 0
 sh_s_store32:    byte "store32", 0
+sh_s_shared:     byte "shared", 0
+sh_s_ld_sh32:    byte "load_shared32", 0
+sh_s_st_sh32:    byte "store_shared32", 0
+sh_s_barrier:    byte "barrier", 0
+sh_s_atom_add:   byte "atomic_add32", 0
 sh_s_local_id:   byte "local_id", 0
 sh_s_wg_id:      byte "wg_id", 0
 sh_s_global_id:  byte "global_id", 0
@@ -3919,6 +3086,7 @@ sh_res_tbl:
     qword sh_s_local_id, sh_s_wg_id, sh_s_global_id
     qword sh_s_buffer, sh_s_uniform, sh_s_let
     qword sh_s_load32, sh_s_store32, sh_s_end_shader, sh_s_end
+    qword sh_s_shared, sh_s_ld_sh32, sh_s_st_sh32, sh_s_barrier, sh_s_atom_add
     qword sh_s_shader, sh_s_compute, sh_s_local, sh_s_as, sh_s_meta
     qword sh_s_if, sh_s_then, sh_s_else, sh_s_elseif, sh_s_while, sh_s_do
     qword sh_s_repeat, sh_s_until, sh_s_match, sh_s_when

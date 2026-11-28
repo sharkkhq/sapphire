@@ -7,7 +7,7 @@ bootstrap/kyogre:
 
 bootstrap: bootstrap/kyogre
 
-kyogre: bootstrap/kyogre src/*.asm std/abi/*.asm std/gpu/shader_ir.asm std/gpu/spirv.asm std/gfx/spirv.asm
+kyogre: bootstrap/kyogre src/*.asm std/abi/*.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/spirv.asm std/gfx/spirv.asm
 	./bootstrap/kyogre as --arch aarch64 src/kyogre.asm -o kyogre.s1
 	chmod +x kyogre.s1
 	./kyogre.s1 as --arch aarch64 src/kyogre.asm -o $@

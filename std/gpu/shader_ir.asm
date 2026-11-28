@@ -82,6 +82,14 @@ SH_OP_ENDIF       = 36    // reconvergence merge point of innermost SH_OP_IF
 SH_OP_WHILE_BEGIN = 37    // structured while loop header (reconvergence target)
 SH_OP_WHILE_COND  = 38    // while guard (cmptype)(src0 <cmp> src1): imm32 = cmp | (cmptype << 8)
 SH_OP_WHILE_END   = 39    // structured while back-edge + loop exit reconvergence
+// Track 3: Workgroup shared memory (LDS), execution/memory barrier, and global u32 atomics
+SH_OP_LOAD_SHARED_U32  = 40 // dst = shared[byte_off=src0]
+SH_OP_STORE_SHARED_U32 = 41 // shared[byte_off=src0] = val=src1
+SH_OP_BARRIER          = 42 // workgroup execution + local/global memory barrier
+SH_OP_ATOMIC_ADD_U32   = 43 // dst = atomic_add(buf[imm32][byte_off=src0], val=src1)
+SH_OP_SHARED_BYTES     = 44 // declare workgroup shared memory size in bytes (imm32, 4..32768)
+
+SH_MAX_SHARED_BYTES = 32768
 
 // ---- Fixed 8-Byte Portable IR Instruction ----
 struct ShaderIrOp

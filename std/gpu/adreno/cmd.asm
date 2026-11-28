@@ -142,8 +142,14 @@ adreno_pipeline_init:
         cmp w5, 256
         b.hi .bad
         ldr w5, [x20, gt.GpuShaderDesc.branchstack]
-        cmp w5, 64
+        and w6, w5, 0x7f            // branchstack (0..64)
+        cmp w6, 64
         b.hi .bad
+        ubfx w6, w5, 8, 8           // shared_kib (0..32)
+        cmp w6, 32
+        b.hi .bad
+        lsr w6, w5, 16
+        cbnz w6, .bad
         ldr w5, [x20, gt.GpuShaderDesc.num_bufs]
         cmp w5, gt.GPU_MAX_BUFFERS
         b.hi .bad

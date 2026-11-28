@@ -50,7 +50,8 @@ cs_emit_dispatch:
         ldr x21, [x20, CsDispatchDesc.artifact_ptr]
         cbz x21, .fail
 
-        // Validate shader VA (nonzero, 64B aligned), instr_units (>0), full_regs (<=48)
+        // Validate shader VA (nonzero, 64B aligned), instr_units (>0), full_regs (<=48),
+        // flags[6:0] = branchstack (<=64), flags[15:8] = shared_kib (<=32)
         ldr x9, [x20, CsDispatchDesc.shader_gpu_va]
         cbz x9, .fail
         tst x9, 0x3f
@@ -61,8 +62,15 @@ cs_emit_dispatch:
         cmp w9, 48
         b.hi .fail
         ldr w9, [x21, shir.ShaderArtifact.flags]
-        cmp w9, 64
+        and w10, w9, 0x7f           // branchstack
+        cmp w10, 64
         b.hi .fail
+        lsr w10, w9, 8
+        and w10, w10, 0xff          // shared_kib (0..32)
+        cmp w10, 32
+        b.hi .fail
+        lsr w10, w9, 16
+        cbnz w10, .fail
 
         // Validate workgroup local dimensions (1..1024 each, product <= 1024) & nonzero grid
         ldr w22, [x20, CsDispatchDesc.local_x]
@@ -164,16 +172,23 @@ cs_emit_dispatch:
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
-        // 5. SP_CS_CNTL_1 (shared_size=1 + dynamic CONSTANTRAMMODE), PC_OFFSET=0, SP_CS_BASE=shader_gpu_va
+        // 5. SP_CS_CNTL_1 (shared_size = max(shared_kib - 1, 1) + dynamic CONSTANTRAMMODE)
+        ldr w4, [x21, shir.ShaderArtifact.flags]
+        ubfx w4, w4, 8, 8           // shared_kib (0..32)
+        mov w3, 1
+        cmp w4, 2
+        sub w10, w4, 1
+        csel w3, w10, w3, hi        // shared_size = max(shared_kib - 1, 1) (1=2KiB .. 31=32KiB)
         ldr w9, [x21, shir.ShaderArtifact.const_vec4s]
-        mov w2, 1 | (csreg.CONSTLEN_128 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT)
+        mov w2, csreg.CONSTLEN_128 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT
         cmp w9, 128
         b.ls .have_crm
-        mov w2, 1 | (csreg.CONSTLEN_192 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT)
+        mov w2, csreg.CONSTLEN_192 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT
         cmp w9, 192
         b.ls .have_crm
-        mov w2, 1 | (csreg.CONSTLEN_256 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT)
+        mov w2, csreg.CONSTLEN_256 << csreg.SP_CS_CNTL_1_CONSTANTRAMMODE_SHIFT
     .have_crm:
+        orr w2, w2, w3
         mov x0, x19
         movi w1, csreg.SP_CS_CNTL_1_OFFSET
         bl pm4.pm4_emit_pkt4_reg1

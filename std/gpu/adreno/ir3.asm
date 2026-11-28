@@ -196,6 +196,46 @@ contract ir3_enc_ldg_u32
     stack_net 0
 end
 
+contract ir3_enc_ldl_u32
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1, x2
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_stl_u32
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1, x2
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_fence_glrw
+    inputs    none
+    outputs   x0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_bar_glrw
+    inputs    none
+    outputs   x0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_atomic_g_add_u32
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x3
+    stack_max 0
+    stack_net 0
+end
+
 contract ir3_emit_addr64
     inputs    x0, x1, x2, x3
     outputs   x0
@@ -208,7 +248,7 @@ contract ir3_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
-    stack_max 432
+    stack_max 448
     stack_net 0
 end
 
@@ -375,6 +415,50 @@ ir3_enc_ldg_u32:
     orr x0, x2, x1, lsl 14
     ret
 
+// ir3_enc_ldl_u32(w0=dst_gpr, w1=addr_gpr) -> x0=insn64
+// Load 32-bit word from workgroup shared local memory: ldl.u32 r{dst}, l[r{addr}+0], 1 (cat6, opc=1).
+ir3_enc_ldl_u32:
+    and x0, x0, 0xff
+    and x1, x1, 0xff
+    movi x2, (6 << 61) | (1 << 54) | (3 << 49) | (1 << 24) | (1 << 23) | 1
+    orr x2, x2, x0, lsl 32
+    orr x0, x2, x1, lsl 14
+    ret
+
+// ir3_enc_stl_u32(w0=addr_gpr, w1=val_gpr) -> x0=insn64
+// Store 32-bit word to workgroup shared local memory: stl.u32 l[r{addr}+0], r{val}, 1 (cat6, opc=4).
+ir3_enc_stl_u32:
+    and x0, x0, 0xff
+    and x1, x1, 0xff
+    movi x2, (6 << 61) | (4 << 54) | (3 << 49) | (1 << 40) | (1 << 24) | (1 << 23)
+    orr x2, x2, x0, lsl 41
+    orr x0, x2, x1, lsl 1
+    ret
+
+// ir3_enc_fence_glrw() -> x0=insn64
+// (sy)fence.g.l.r.w (cat7, opc=1, SY=1, G|L|R|W=0xf, bit49=1).
+ir3_enc_fence_glrw:
+    movi x0, (7 << 61) | (1 << 60) | (1 << 55) | (0xf << 51) | (1 << 49)
+    ret
+
+// ir3_enc_bar_glrw() -> x0=insn64
+// (sy)bar.g.l.r.w (cat7, opc=0, SY=1, G|L|R|W=0xf, bit49=1).
+ir3_enc_bar_glrw:
+    movi x0, (7 << 61) | (1 << 60) | (0xf << 51) | (1 << 49)
+    ret
+
+// ir3_enc_atomic_g_add_u32(w0=dst_gpr, w1=addr64_pair, w2=val_gpr) -> x0=insn64
+// atomic.g.add.untyped.1d.u32.1.g r{dst}, r{addr64}, r{val} (cat6, opc=16, G=1, type=u32).
+ir3_enc_atomic_g_add_u32:
+    and x0, x0, 0xff
+    and x1, x1, 0xff
+    and x2, x2, 0xff
+    movi x3, (6 << 61) | (16 << 54) | (1 << 52) | (3 << 49) | 1
+    orr x3, x3, x0, lsl 32
+    orr x3, x3, x1, lsl 14
+    orr x0, x3, x2, lsl 24
+    ret
+
 // ir3_emit_addr64(x0=Ir3Out*, w1=base_cslot, w2=off_gpr, w3=scr0_gpr) -> x0=1 ok / 0 overflow
 // Computes exact 64-bit GPU VA with unsigned 32-bit carry into scr0:scr1:
 ir3_emit_addr64:
@@ -460,7 +544,7 @@ ir3_emit_addr64:
 
 // ir3_lower_shader_ir(x0=ShaderIr*, x1=out_u64_buf, x2=cap_qwords, x3=ShaderArtifact*) -> x0=1 ok / 0 fail
 ir3_lower_shader_ir:
-    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32) align 16
+    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32) align 16
         mov x19, x0                 // x19 = ShaderIr*
         mov x20, x3                 // x20 = ShaderArtifact*
         str x1,  [sp, frame.out + Ir3Out.base]
@@ -469,6 +553,7 @@ ir3_lower_shader_ir:
         add x21, sp, frame.out      // x21 = &out
         str wzr, [sp, frame.cf_depth]
         str wzr, [sp, frame.max_cf_depth]
+        str wzr, [sp, frame.shared_kib]
 
         ldr w9, [x19, shir.ShaderIr.num_bufs]
         cmp w9, shir.BUF_MAX
@@ -491,11 +576,16 @@ ir3_lower_shader_ir:
         ldrb w14, [x12, shir.ShaderIrOp.src0]
         ldrb w15, [x12, shir.ShaderIrOp.src1]
         cbz w9, .scan_done
-        // Check dst vreg (all ops except STORE_U32, IF, ELSE, ENDIF, WHILE_*)
+        // Check dst vreg (all ops < IF except STORE_U32, plus LOAD_SHARED_U32 and ATOMIC_ADD_U32)
         cmp w9, shir.SH_OP_STORE_U32
         b.eq .scan_no_dst
+        cmp w9, shir.SH_OP_LOAD_SHARED_U32
+        b.eq .scan_chk_dst
+        cmp w9, shir.SH_OP_ATOMIC_ADD_U32
+        b.eq .scan_chk_dst
         cmp w9, shir.SH_OP_IF
         b.hs .scan_no_dst
+    .scan_chk_dst:
         cmp w13, w10
         csel w10, w13, w10, hi
     .scan_no_dst:
@@ -512,10 +602,14 @@ ir3_lower_shader_ir:
         b.eq .scan_no_s0
         cmp w9, shir.SH_OP_WHILE_END
         b.eq .scan_no_s0
+        cmp w9, shir.SH_OP_BARRIER
+        b.eq .scan_no_s0
+        cmp w9, shir.SH_OP_SHARED_BYTES
+        b.eq .scan_no_s0
         cmp w14, w10
         csel w10, w14, w10, hi
     .scan_no_s0:
-        // Check src1 vreg (ADD..XOR, STORE, LOAD, FADD..FMA, IF, WHILE_COND)
+        // Check src1 vreg (ADD..XOR, STORE, LOAD, FADD..FMA, IF, WHILE_COND, STORE_SHARED, ATOMIC_ADD)
         cmp w9, shir.SH_OP_ADD_U32
         b.lo .scan_no_s1
         cmp w9, shir.SH_OP_XOR_U32
@@ -531,6 +625,10 @@ ir3_lower_shader_ir:
         cmp w9, shir.SH_OP_IF
         b.eq .scan_chk_s1
         cmp w9, shir.SH_OP_WHILE_COND
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_STORE_SHARED_U32
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_ATOMIC_ADD_U32
         b.ne .scan_no_s1
     .scan_chk_s1:
         cmp w15, w10
@@ -1538,7 +1636,7 @@ ir3_lower_shader_ir:
     .not_wcond:
 
         cmp w9, shir.SH_OP_WHILE_END
-        b.ne .fail                          // unknown opcode
+        b.ne .not_wend
         ldr w10, [sp, frame.cf_depth]
         cbz w10, .fail
         sub w10, w10, 1
@@ -1573,6 +1671,156 @@ ir3_lower_shader_ir:
         ldr x12, [x21, Ir3Out.base]
         add x12, x12, x13, lsl 3
         str w9, [x12]
+        b .next_op
+    .not_wend:
+
+        // ---- Track 3: SH_OP_LOAD_SHARED_U32 (dst = l[src0]) ----
+        cmp w9, shir.SH_OP_LOAD_SHARED_U32
+        b.ne .not_ld_sh
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        // (rpt5)nop ensures ALU -> cat6 ldl address writeback is visible on A7xx
+        mov w0, 5
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        add w0, w27, IR3_REG_V0_BASE
+        add w1, w28, IR3_REG_V0_BASE
+        bl ir3_enc_ldl_u32
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 0
+        mov w1, 1                           // (sy)(ss)nop resolves cat6 ldl RAW hazard (A7xx LDS uses (ss)!)
+        mov w2, 1
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .next_op
+    .not_ld_sh:
+
+        // ---- Track 3: SH_OP_STORE_SHARED_U32 (l[src0] = src1) ----
+        cmp w9, shir.SH_OP_STORE_SHARED_U32
+        b.ne .not_st_sh
+        ldrb w14, [x26, shir.ShaderIrOp.src1]
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        cmp w14, shir.VREG_MAX
+        b.hs .fail
+        // (rpt5)nop ensures ALU -> cat6 stl address/value writeback is visible on A7xx
+        mov w0, 5
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        add w0, w28, IR3_REG_V0_BASE
+        add w1, w14, IR3_REG_V0_BASE
+        bl ir3_enc_stl_u32
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 0
+        mov w1, 0
+        mov w2, 1                           // (ss)nop resolves cat6 WAR hazard
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .next_op
+    .not_st_sh:
+
+        // ---- Track 3: SH_OP_BARRIER ((sy)fence.g.l.r.w + (sy)bar.g.l.r.w + (sy)(ss)nop) ----
+        cmp w9, shir.SH_OP_BARRIER
+        b.ne .not_bar
+        bl ir3_enc_fence_glrw
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        bl ir3_enc_bar_glrw
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 0
+        mov w1, 1
+        mov w2, 1
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .next_op
+    .not_bar:
+
+        // ---- Track 3: SH_OP_ATOMIC_ADD_U32 (dst = atomic_add(buf[imm32][src0], src1)) ----
+        cmp w9, shir.SH_OP_ATOMIC_ADD_U32
+        b.ne .not_atom_add
+        ldrb w14, [x26, shir.ShaderIrOp.src1]
+        ldr  w15, [x26, shir.ShaderIrOp.imm32]  // buf_id
+        ldr w10, [x19, shir.ShaderIr.num_bufs]
+        cmp w15, w10
+        b.hs .fail
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        cmp w14, shir.VREG_MAX
+        b.hs .fail
+        mov x0, x21
+        lsl w1, w15, 1                      // base_cslot = buf_id * 2
+        add w2, w28, IR3_REG_V0_BASE        // byte_off GPR
+        ldr w3, [sp, frame.scr0]
+        bl ir3_emit_addr64
+        cbz x0, .fail
+        add w0, w27, IR3_REG_V0_BASE        // dst GPR (old value)
+        ldr w1, [sp, frame.scr0]            // 64-bit IOVA pair
+        add w2, w14, IR3_REG_V0_BASE        // val GPR
+        bl ir3_enc_atomic_g_add_u32
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 0
+        mov w1, 1                           // (sy)(ss)nop resolves atomic RAW & WAR hazards
+        mov w2, 1
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .next_op
+    .not_atom_add:
+
+        // ---- Track 3: SH_OP_SHARED_BYTES (declare workgroup shared memory size 4..32768) ----
+        cmp w9, shir.SH_OP_SHARED_BYTES
+        b.ne .fail
+        ldr w10, [x26, shir.ShaderIrOp.imm32]
+        cbz w10, .next_op
+        tst w10, 3
+        b.ne .fail
+        cmp w10, shir.SH_MAX_SHARED_BYTES
+        b.hi .fail
+        add w10, w10, 1023
+        lsr w10, w10, 10                    // shared_kib = ceil(bytes / 1024) (1..32)
+        ldr w11, [sp, frame.shared_kib]
+        cmp w10, w11
+        csel w10, w10, w11, hi
+        str w10, [sp, frame.shared_kib]
         b .next_op
 
     .emit_alu_sync:
@@ -1649,6 +1897,8 @@ ir3_lower_shader_ir:
         cmp w2, 64
         mov w3, 64
         csel w2, w3, w2, hi
+        ldr w3, [sp, frame.shared_kib]
+        orr w2, w2, w3, lsl 8               // flags[15:8] = shared_kib (0..32)
         str w2, [x20, shir.ShaderArtifact.flags]
         mov x0, 1
         b .ret_ok

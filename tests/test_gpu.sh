@@ -399,8 +399,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
-    if [ "$ir3_proven" -ne 36 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
-        echo "FAIL: expected 36/36 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
+    if [ "$ir3_proven" -ne 41 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
+        echo "FAIL: expected 41/41 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
         cat "$TMP/ir3_adv_sh.txt"
         exit 1
     fi
@@ -615,8 +615,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
-    if [ "$p2_proven" -ne 117 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
-        echo "FAIL: expected 117/117 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+    if [ "$p2_proven" -ne 122 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 122/122 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi
@@ -629,7 +629,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
     cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
-    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/117 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/122 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_compute_sh"
         "$TMP/adreno_compute_sh" --out "$TMP/gpu_xor.ppm" | tee "$TMP/adreno_compute.out"
@@ -1559,5 +1559,24 @@ for op, ops in insns:
     elif op == 246: assert ops[0] in labels and ops[1] in labels and ops[0] != ops[1]
 print(f"    OK: SPIR-V 1.0 validator passed (bound={bound}, insns={len(insns)}, labels={len(labels)})")
 PYEOF
+
+    echo "==> 15. Track 3: Workgroup Shared Memory (LDS), barrier & Global Atomics (Adreno X1-85 + SPIR-V 1.0)"
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_sgemm_atomic.asm > "$TMP/t3_adv_sh.txt"
+    t3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/t3_adv_sh.txt")
+    if [ "$t3_proven" -ne 121 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/t3_adv_sh.txt"; then
+        echo "FAIL: expected 121/121 PROVEN contracts in adreno_sgemm_atomic.asm (got $t3_proven)"
+        cat "$TMP/t3_adv_sh.txt"
+        exit 1
+    fi
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_sgemm_atomic.asm)"
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_sgemm_atomic.asm -o "$TMP/adreno_t3_sh"
+    echo "    OK: adreno_sgemm_atomic ($(wc -c < "$TMP/adreno_t3_sh") B, ${t3_proven}/121 contracts PROVEN, 0 findings)"
+    if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_t3_sh"
+        "$TMP/adreno_t3_sh" | tee "$TMP/adreno_t3.out"
+        grep -q '^ADRENO_TRACK3_LDS_BARRIER_ATOMIC_PROVEN$' "$TMP/adreno_t3.out"
+    else
+        echo "    SKIP live Adreno Track 3 execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0-4 & Track 2 GPU ABI, specgen, zero-cost library, shader language (adreno_a7xx + spirv10), ir3/SPIR-V oracles, and live silicon checks passed!"
+echo "PASS: All Phase 0-4 & Track 1-3 GPU ABI, specgen, zero-cost library, shader language (adreno_a7xx + spirv10 + LDS/barrier/atomics), and live silicon checks passed!"
