@@ -114,6 +114,38 @@ contract mat4_spin_mvp
     stack_net 0
 end
 
+contract mat4_from_trs
+    inputs x0, x1, x2, x3
+    outputs none
+    clobbers x4, v0..v7, v16..v22, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mat3_normal_from_mat4
+    inputs x0, x1
+    outputs none
+    clobbers x2, v0..v7, v16..v29, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mat4_transform_point3
+    inputs x0, x1, x2
+    outputs none
+    clobbers v0..v6
+    stack_max 0
+    stack_net 0
+end
+
+contract mat3_transform_vec3
+    inputs x0, x1, x2
+    outputs none
+    clobbers v0..v6
+    stack_max 0
+    stack_net 0
+end
+
 region text, requires=asimd, align=16
 
 // ---- Constants (PC-relative inside text region for PIC / PE64 / ELF64) ----
@@ -500,6 +532,253 @@ mat4_spin_mvp:
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 192
+    ret
+
+// mat4_from_trs(x0=out_mat4*, x1=t3*, x2=q4_xyzw*, x3=s3*)
+// Builds column-major Mat4 = T * R(quat) * S with defensive quaternion normalization.
+align 4
+mat4_from_trs:
+    fmov s16, wzr                       // 0.0f
+    movi w4, 0x3f800000                 // 1.0f
+    fmov s17, w4
+    movi w4, 0x40000000                 // 2.0f
+    fmov s18, w4
+    movi w4, 0x358637bd                 // 1e-6f
+    fmov s19, w4
+
+    ldr s0, [x2, 0]                     // qx
+    ldr s1, [x2, 4]                     // qy
+    ldr s2, [x2, 8]                     // qz
+    ldr s3, [x2, 12]                    // qw
+    fmul s4, s0, s0
+    fmadd s4, s1, s1, s4
+    fmadd s4, s2, s2, s4
+    fmadd s4, s3, s3, s4
+    fcmp s4, s19
+    b.gt .q_norm
+    fmov s0, s16
+    fmov s1, s16
+    fmov s2, s16
+    fmov s3, s17
+    b .q_mat
+.q_norm:
+    fsqrt s4, s4
+    fdiv s4, s17, s4
+    fmul s0, s0, s4
+    fmul s1, s1, s4
+    fmul s2, s2, s4
+    fmul s3, s3, s4
+.q_mat:
+    ldr s20, [x3, 0]                    // sx
+    ldr s21, [x3, 4]                    // sy
+    ldr s22, [x3, 8]                    // sz
+    fmul s4, s0, s18                    // 2x
+    fmul s5, s1, s18                    // 2y
+    fmul s6, s2, s18                    // 2z
+
+    // Col 0 = R.col0 * sx
+    fmul s7,  s1, s5
+    fmadd s7, s2, s6, s7
+    fsub s7,  s17, s7
+    fmul s7,  s7, s20
+    str s7, [x0, 0]
+    fmul s7,  s0, s5
+    fmadd s7, s3, s6, s7
+    fmul s7,  s7, s20
+    str s7, [x0, 4]
+    fmul s7,  s0, s6
+    fmsub s7, s3, s5, s7
+    fmul s7,  s7, s20
+    str s7, [x0, 8]
+    str s16, [x0, 12]
+
+    // Col 1 = R.col1 * sy
+    fmul s7,  s0, s5
+    fmsub s7, s3, s6, s7
+    fmul s7,  s7, s21
+    str s7, [x0, 16]
+    fmul s7,  s0, s4
+    fmadd s7, s2, s6, s7
+    fsub s7,  s17, s7
+    fmul s7,  s7, s21
+    str s7, [x0, 20]
+    fmul s7,  s1, s6
+    fmadd s7, s3, s4, s7
+    fmul s7,  s7, s21
+    str s7, [x0, 24]
+    str s16, [x0, 28]
+
+    // Col 2 = R.col2 * sz
+    fmul s7,  s0, s6
+    fmadd s7, s3, s5, s7
+    fmul s7,  s7, s22
+    str s7, [x0, 32]
+    fmul s7,  s1, s6
+    fmsub s7, s3, s4, s7
+    fmul s7,  s7, s22
+    str s7, [x0, 36]
+    fmul s7,  s0, s4
+    fmadd s7, s1, s5, s7
+    fsub s7,  s17, s7
+    fmul s7,  s7, s22
+    str s7, [x0, 40]
+    str s16, [x0, 44]
+
+    // Col 3 = (tx, ty, tz, 1.0)
+    ldr s7, [x1, 0]
+    str s7, [x0, 48]
+    ldr s7, [x1, 4]
+    str s7, [x0, 52]
+    ldr s7, [x1, 8]
+    str s7, [x0, 56]
+    str s17, [x0, 60]
+    ret
+
+// mat3_normal_from_mat4(x0=out_mat3_9f*, x1=in_mat4*)
+// Computes tightly-packed column-major 3x3 (36 bytes) inverse-transpose (A^-1)^T = cof(A) / det(A).
+// Preserves sign for mirrored scales (det < 0) and avoids underflow on tiny scales; aliasing-safe.
+align 4
+mat3_normal_from_mat4:
+    // Load all 9 entries of upper-left 3x3 before writing any outputs (aliasing-safe)
+    ldr s0,  [x1, 0]                    // c0.x
+    ldr s1,  [x1, 4]                    // c0.y
+    ldr s2,  [x1, 8]                    // c0.z
+    ldr s3,  [x1, 16]                   // c1.x
+    ldr s4,  [x1, 20]                   // c1.y
+    ldr s5,  [x1, 24]                   // c1.z
+    ldr s6,  [x1, 32]                   // c2.x
+    ldr s7,  [x1, 36]                   // c2.y
+    ldr s16, [x1, 40]                   // c2.z
+
+    // n0 = c1 x c2, det = dot(c0, n0)
+    fmul s17, s4, s16
+    fmsub s17, s5, s7, s17
+    fmul s18, s5, s6
+    fmsub s18, s3, s16, s18
+    fmul s19, s3, s7
+    fmsub s19, s4, s6, s19
+
+    fmul s20, s0, s17
+    fmadd s20, s1, s18, s20
+    fmadd s20, s2, s19, s20
+    fabs s21, s20
+    movi w2, 0x0da24260                 // ~1e-30f
+    fmov s22, w2
+    movi w2, 0x3f800000                 // 1.0f
+    fmov s23, w2
+    fcmp s21, s22
+    b.gt .det_ok
+    fmov s20, s23
+    b .scale_cols
+.det_ok:
+    fdiv s20, s23, s20                  // inv_det = 1.0 / det
+.scale_cols:
+    // n1 = (c2 x c0) / det -> s24..s26
+    fmul s24, s7, s2
+    fmsub s24, s16, s1, s24
+    fmul s25, s16, s0
+    fmsub s25, s6, s2, s25
+    fmul s26, s6, s1
+    fmsub s26, s7, s0, s26
+
+    // n2 = (c0 x c1) / det -> s27..s29
+    fmul s27, s1, s5
+    fmsub s27, s2, s4, s27
+    fmul s28, s2, s3
+    fmsub s28, s0, s5, s28
+    fmul s29, s0, s4
+    fmsub s29, s1, s3, s29
+
+    fmul s17, s17, s20
+    fmul s18, s18, s20
+    fmul s19, s19, s20
+    fmul s24, s24, s20
+    fmul s25, s25, s20
+    fmul s26, s26, s20
+    fmul s27, s27, s20
+    fmul s28, s28, s20
+    fmul s29, s29, s20
+
+    str s17, [x0, 0]
+    str s18, [x0, 4]
+    str s19, [x0, 8]
+    str s24, [x0, 12]
+    str s25, [x0, 16]
+    str s26, [x0, 20]
+    str s27, [x0, 24]
+    str s28, [x0, 28]
+    str s29, [x0, 32]
+    ret
+
+// mat4_transform_point3(x0=out3*, x1=mat4*, x2=in3*)
+// Transforms affine 3D point M * (x, y, z, 1); aliasing-safe (out == in).
+align 4
+mat4_transform_point3:
+    ldr s0, [x2, 0]
+    ldr s1, [x2, 4]
+    ldr s2, [x2, 8]
+
+    ldr s3, [x1, 48]
+    ldr s6, [x1, 0]
+    fmadd s3, s0, s6, s3
+    ldr s6, [x1, 16]
+    fmadd s3, s1, s6, s3
+    ldr s6, [x1, 32]
+    fmadd s3, s2, s6, s3
+
+    ldr s4, [x1, 52]
+    ldr s6, [x1, 4]
+    fmadd s4, s0, s6, s4
+    ldr s6, [x1, 20]
+    fmadd s4, s1, s6, s4
+    ldr s6, [x1, 36]
+    fmadd s4, s2, s6, s4
+
+    ldr s5, [x1, 56]
+    ldr s6, [x1, 8]
+    fmadd s5, s0, s6, s5
+    ldr s6, [x1, 24]
+    fmadd s5, s1, s6, s5
+    ldr s6, [x1, 40]
+    fmadd s5, s2, s6, s5
+
+    str s3, [x0, 0]
+    str s4, [x0, 4]
+    str s5, [x0, 8]
+    ret
+
+// mat3_transform_vec3(x0=out3*, x1=mat3_9f*, x2=in3*)
+// Transforms 3D vector by tightly-packed column-major 3x3 (36 bytes); aliasing-safe (out == in).
+align 4
+mat3_transform_vec3:
+    ldr s0, [x2, 0]
+    ldr s1, [x2, 4]
+    ldr s2, [x2, 8]
+
+    ldr s6, [x1, 0]
+    fmul s3, s6, s0
+    ldr s6, [x1, 12]
+    fmadd s3, s6, s1, s3
+    ldr s6, [x1, 24]
+    fmadd s3, s6, s2, s3
+
+    ldr s6, [x1, 4]
+    fmul s4, s6, s0
+    ldr s6, [x1, 16]
+    fmadd s4, s6, s1, s4
+    ldr s6, [x1, 28]
+    fmadd s4, s6, s2, s4
+
+    ldr s6, [x1, 8]
+    fmul s5, s6, s0
+    ldr s6, [x1, 20]
+    fmadd s5, s6, s1, s5
+    ldr s6, [x1, 32]
+    fmadd s5, s6, s2, s5
+
+    str s3, [x0, 0]
+    str s4, [x0, 4]
+    str s5, [x0, 8]
     ret
 end
 

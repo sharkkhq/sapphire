@@ -1,12 +1,11 @@
 // std/gfx/material.asm — Layer 0/1: Freestanding Reusable PBR Material Format (`.kmat`)
-// Dependencies: none (zero OS, zero graphics-API dependencies). Emits 0 bytes on import.
-// Preserves x18 (Windows ARM64 TEB). All routines contract-verified by kyogre advise --contracts.
+// Dependencies: Layer 1 only (std/parse.asm). Zero OS, zero graphics-API dependencies.
+// Emits 0 bytes on import, preserves x18. All routines contract-verified by kyogre advise --contracts.
 //
 // Provides:
 //   - MaterialPbr (64 bytes = 4 x vec4, std140/GPU-uniform aligned, 1:1 with glTF 2.0 metallic-roughness)
 //   - Binary `.kmat` container (16B KmatHeader + N * 64B MaterialPbr) pack & zero-copy validated parse
-//   - Human-readable text `.kmat` parser (`key = value`, `#` comments, CRLF/LF safe)
-//   - Reusable freestanding `mat_parse_f32` / `mat_parse_u32` (also consumed by std/gfx/gltf.asm)
+//   - Human-readable text `.kmat` parser (`key = value`, `#` comments, CRLF/LF safe) via std/parse.asm
 //   - GGX microfacet + Schlick Fresnel PBR surface shader (`mat_shade_lit`) with zero powf/expf
 
 // ============================================================================
@@ -63,6 +62,8 @@ assert MaterialPbr.SIZE == 64
 
 if_arch aarch64
 
+import "../parse.asm" as prs
+
 // ============================================================================
 // Machine-Checkable Contracts
 // ============================================================================
@@ -115,38 +116,6 @@ contract mat_parse_kmat
     stack_net 0
 end
 
-contract mat_parse_u32
-    inputs    x0, x1
-    outputs   x0, x1
-    clobbers  x2..x6, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract mat_parse_f32
-    inputs    x0, x1
-    outputs   x0, v0
-    clobbers  x1..x7, x9..x15, v1..v2, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract mat_tok_eq
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x3..x6, flags
-    stack_max 0
-    stack_net 0
-end
-
-contract mat_skip_hws_req
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x2, flags
-    stack_max 0
-    stack_net 0
-end
-
 contract mat_parse_text
     inputs    x0, x1, x2
     outputs   x0
@@ -184,11 +153,6 @@ mat_f32_consts:
     f32 2.8             // [40] directional key light radiance
     f32 1e-20           // [44] squared vector length epsilon
     f32 0.96            // [48] 1 - 0.04
-
-align 8
-mat_f64_10:
-    f64 10.0
-    f64 0.1
 
 // Text `.kmat` keyword strings (NUL-terminated)
 k_base_color:   byte "base_color", 0
@@ -506,260 +470,6 @@ mat_parse_kmat:
     end
     ret
 
-// mat_parse_u32(x0=ptr, x1=end) -> x0=next_ptr (0 on fail), x1=u32_val
-// Parses unsigned decimal integer with strict u32 overflow checking.
-mat_parse_u32:
-    cmp x0, x1
-    b.hs .fail
-    ldrb w2, [x0]
-    sub w3, w2, '0'
-    cmp w3, 9
-    b.hi .fail
-    mov x4, 0                           // acc (u64)
-    mov x5, 10
-    movi x6, 0xffffffff
-.lp:
-    cmp x0, x1
-    b.hs .ok
-    ldrb w2, [x0]
-    sub w3, w2, '0'
-    cmp w3, 9
-    b.hi .ok
-    madd x4, x4, x5, x3
-    cmp x4, x6
-    b.hi .fail
-    add x0, x0, 1
-    b .lp
-.ok:
-    mov x1, x4
-    ret
-.fail:
-    mov x0, 0
-    mov x1, 0
-    ret
-
-// mat_parse_f32(x0=ptr, x1=end) -> x0=next_ptr (0 on fail), s0=f32 value
-// Parses [+-]? digits (.digits)? ([eE][+-]?digits)? using a 19-digit u64 significand +
-// exact signed decimal exponent so arbitrary leading/trailing zero runs never overflow f64.
-mat_parse_f32:
-    cmp x0, x1
-    b.hs .fail
-    mov w2, 0                           // neg = 0
-    ldrb w3, [x0]
-    cmp w3, '-'
-    b.ne .chk_plus
-    mov w2, 1
-    add x0, x0, 1
-    b .digits
-.chk_plus:
-    cmp w3, '+'
-    b.ne .digits
-    add x0, x0, 1
-.digits:
-    mov x12, 0                          // mant (u64, up to 19 significant digits)
-    mov w13, 0                          // sig_digits (0..19)
-    mov w14, 0                          // dec_exp (signed i32)
-    mov w4, 0                           // saw_digit = 0
-    mov x15, 10
-.int_lp:
-    cmp x0, x1
-    b.hs .chk_seen
-    ldrb w3, [x0]
-    sub w5, w3, '0'
-    cmp w5, 9
-    b.hi .chk_dot
-    mov w4, 1
-    cbnz w13, .int_sig
-    cbz w5, .int_adv                    // skip leading zeros
-.int_sig:
-    cmp w13, 19
-    b.hs .int_extra
-    madd x12, x12, x15, x5
-    add w13, w13, 1
-    b .int_adv
-.int_extra:
-    cmp w14, 4000
-    b.ge .int_adv
-    add w14, w14, 1                     // extra integer digit beyond 19
-.int_adv:
-    add x0, x0, 1
-    b .int_lp
-
-.chk_dot:
-    cmp w3, '.'
-    b.ne .chk_seen
-    add x0, x0, 1
-.frac_lp:
-    cmp x0, x1
-    b.hs .chk_seen
-    ldrb w3, [x0]
-    sub w5, w3, '0'
-    cmp w5, 9
-    b.hi .chk_seen
-    mov w4, 1
-    cbnz w13, .frac_sig
-    cbnz w5, .frac_sig
-    // Leading fractional zero before first significant digit
-    cmp w14, -4000
-    b.le .frac_adv
-    sub w14, w14, 1
-    b .frac_adv
-.frac_sig:
-    cmp w13, 19
-    b.hs .frac_adv                      // ignore trailing frac digits past 19 sig digits
-    madd x12, x12, x15, x5
-    add w13, w13, 1
-    sub w14, w14, 1
-.frac_adv:
-    add x0, x0, 1
-    b .frac_lp
-
-.chk_seen:
-    cbz w4, .fail
-    // Optional exponent [eE][+-]?digits
-    mov w7, 0                           // signed exp_val = 0
-    cmp x0, x1
-    b.hs .apply_exp
-    ldrb w3, [x0]
-    cmp w3, 'e'
-    b.eq .parse_exp
-    cmp w3, 'E'
-    b.ne .apply_exp
-.parse_exp:
-    add x0, x0, 1
-    cmp x0, x1
-    b.hs .fail
-    mov w6, 0                           // exp_neg = 0
-    ldrb w3, [x0]
-    cmp w3, '-'
-    b.ne .exp_plus
-    mov w6, 1
-    add x0, x0, 1
-    b .exp_dig
-.exp_plus:
-    cmp w3, '+'
-    b.ne .exp_dig
-    add x0, x0, 1
-.exp_dig:
-    mov w9, 0                           // saw_exp_digit = 0
-.exp_lp:
-    cmp x0, x1
-    b.hs .exp_done
-    ldrb w3, [x0]
-    sub w5, w3, '0'
-    cmp w5, 9
-    b.hi .exp_done
-    mov w9, 1
-    cmp w7, 1000
-    b.hs .exp_skip
-    mov w10, 10
-    madd w7, w7, w10, w5
-.exp_skip:
-    add x0, x0, 1
-    b .exp_lp
-.exp_done:
-    cbz w9, .fail
-    cbz w6, .apply_exp
-    neg w7, w7
-
-.apply_exp:
-    // Zero significand -> exact +/- 0.0f regardless of exponent
-    cbnz x12, .nonzero
-    fmov d0, xzr
-    b .finish
-.nonzero:
-    // eff_exp = dec_exp + signed_exp; normalized magnitude ~ 10^(eff_exp + sig_digits - 1)
-    add w14, w14, w7                    // eff_exp (signed)
-    add w6, w14, w13
-    sub w6, w6, 1                       // floor(log10(|val|))
-    cmp w6, 39
-    b.gt .fail                          // guaranteed > FLT_MAX (3.4e38)
-    cmp w6, -47
-    b.ge .scale_d0
-    fmov d0, xzr                        // guaranteed underflow to 0.0f
-    b .finish
-.scale_d0:
-    ucvtf d0, x12
-    adr x11, mat_f64_10
-    ldr d1, [x11, 0]                    // exact 10.0
-    cmp w14, 0
-    b.eq .finish
-    b.lt .scale_neg
-.scale_pos:
-    cbz w14, .finish
-    fmul d0, d0, d1
-    sub w14, w14, 1
-    b .scale_pos
-.scale_neg:
-    neg w14, w14
-.scale_neg_lp:
-    cbz w14, .finish
-    fdiv d0, d0, d1                     // exact division by 10.0 avoids repeated 0.1 rounding drift
-    sub w14, w14, 1
-    b .scale_neg_lp
-.finish:
-    cbz w2, .cvt
-    fneg d0, d0
-.cvt:
-    fcvt s0, d0
-    // Reject non-finite result (Inf/NaN)
-    fmov w5, s0
-    movi w6, 0x7f800000
-    and w5, w5, w6
-    cmp w5, w6
-    b.eq .fail
-    ret
-.fail:
-    mov x0, 0
-    fmov s0, wzr
-    ret
-
-// Internal helper (not exported): compare slice [x0..x1) to NUL-terminated cstr x2 -> x0=1/0
-// Leaf helper; clobbers x3, x4, x5, flags.
-mat_tok_eq:
-    mov x3, x0
-    mov x4, x2
-.lp:
-    ldrb w5, [x4], 1
-    cbz w5, .end_str
-    cmp x3, x1
-    b.hs .no
-    ldrb w6, [x3], 1
-    cmp w5, w6
-    b.ne .no
-    b .lp
-.end_str:
-    cmp x3, x1
-    b.ne .no
-    mov x0, 1
-    ret
-.no:
-    mov x0, 0
-    ret
-
-// mat_skip_hws_req(x0=cur, x1=end) -> x0=next_cur (0 if <1 horizontal ws or reaches end)
-mat_skip_hws_req:
-    cmp x0, x1
-    b.hs .sh_no
-    ldrb w2, [x0]
-    cmp w2, ' '
-    b.eq .sh_lp
-    cmp w2, 9
-    b.ne .sh_no
-.sh_lp:
-    add x0, x0, 1
-    cmp x0, x1
-    b.hs .sh_no
-    ldrb w2, [x0]
-    cmp w2, ' '
-    b.eq .sh_lp
-    cmp w2, 9
-    b.eq .sh_lp
-    ret
-.sh_no:
-    mov x0, 0
-    ret
-
 // mat_parse_text(x0=src, x1=src_len, x2=MaterialPbr*) -> x0=1 ok / 0 fail
 // Parses human-readable `.kmat` key-value text starting from mat_init_default.
 // Supports `#` comments, CRLF/LF, and keys:
@@ -896,25 +606,25 @@ mat_parse_text:
         mov x0, x22
         mov x1, x23
         adr x2, k_base_color
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .k_emissive
         mov x0, x19
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, MaterialPbr.base_r]
         mov x1, x24
-        bl mat_skip_hws_req
+        bl prs.skip_hws_req
         cbz x0, .fail
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, MaterialPbr.base_g]
         mov x1, x24
-        bl mat_skip_hws_req
+        bl prs.skip_hws_req
         cbz x0, .fail
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, MaterialPbr.base_b]
         mov x19, x0
@@ -922,10 +632,10 @@ mat_parse_text:
         b.eq .base_a_def
         mov x0, x19
         mov x1, x24
-        bl mat_skip_hws_req
+        bl prs.skip_hws_req
         cbz x0, .fail
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, MaterialPbr.base_a]
         mov x19, x0
@@ -940,25 +650,25 @@ mat_parse_text:
         mov x0, x22
         mov x1, x23
         adr x2, k_emissive
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .k_metallic
         mov x0, x19
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, MaterialPbr.emissive_r]
         mov x1, x24
-        bl mat_skip_hws_req
+        bl prs.skip_hws_req
         cbz x0, .fail
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, MaterialPbr.emissive_g]
         mov x1, x24
-        bl mat_skip_hws_req
+        bl prs.skip_hws_req
         cbz x0, .fail
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, MaterialPbr.emissive_b]
         mov x19, x0
@@ -970,36 +680,36 @@ mat_parse_text:
         mov x0, x22
         mov x1, x23
         adr x2, k_metallic
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .parse_scalar_f32
         mov x25, MaterialPbr.roughness
         mov x0, x22
         mov x1, x23
         adr x2, k_roughness
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .parse_scalar_f32
         mov x25, MaterialPbr.ao_strength
         mov x0, x22
         mov x1, x23
         adr x2, k_ao
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .parse_scalar_f32
         mov x25, MaterialPbr.alpha_cutoff
         mov x0, x22
         mov x1, x23
         adr x2, k_alpha_cutoff
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .parse_scalar_f32
         mov x25, MaterialPbr.ior
         mov x0, x22
         mov x1, x23
         adr x2, k_ior
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .k_alpha_mode
     .parse_scalar_f32:
         mov x0, x19
         mov x1, x24
-        bl mat_parse_f32
+        bl prs.scan_f32
         cbz x0, .fail
         str s0, [x21, x25]
         mov x19, x0
@@ -1010,25 +720,25 @@ mat_parse_text:
         mov x0, x22
         mov x1, x23
         adr x2, k_alpha_mode
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .k_bools
         mov w25, MAT_ALPHA_OPAQUE
         mov x0, x19
         mov x1, x24
         adr x2, v_opaque
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .set_alpha
         mov w25, MAT_ALPHA_MASK
         mov x0, x19
         mov x1, x24
         adr x2, v_mask
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .set_alpha
         mov w25, MAT_ALPHA_BLEND
         mov x0, x19
         mov x1, x24
         adr x2, v_blend
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .fail
     .set_alpha:
         ldr w4, [x21, MaterialPbr.flags]
@@ -1044,24 +754,24 @@ mat_parse_text:
         mov x0, x22
         mov x1, x23
         adr x2, k_double_sided
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .parse_bool
         mov w25, MAT_FLAG_UNLIT
         mov x0, x22
         mov x1, x23
         adr x2, k_unlit
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .k_tex
     .parse_bool:
         mov x0, x19
         mov x1, x24
         adr x2, v_true
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .bool_true
         mov x0, x19
         mov x1, x24
         adr x2, v_false
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .fail
         ldr w4, [x21, MaterialPbr.flags]
         bic w4, w4, w25
@@ -1082,27 +792,27 @@ mat_parse_text:
         mov x0, x22
         mov x1, x23
         adr x2, k_base_tex
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .parse_tex
         mov x25, MaterialPbr.mr_tex
         mov w26, MAT_FLAG_HAS_MR_TEX
         mov x0, x22
         mov x1, x23
         adr x2, k_mr_tex
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbnz x0, .parse_tex
         mov x25, MaterialPbr.normal_tex
         mov w26, MAT_FLAG_HAS_NORMAL_TEX
         mov x0, x22
         mov x1, x23
         adr x2, k_normal_tex
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .fail                   // reject unknown key!
     .parse_tex:
         mov x0, x19
         mov x1, x24
         adr x2, v_none
-        bl mat_tok_eq
+        bl prs.tok_eq
         cbz x0, .tex_num
         movi w4, MAT_TEX_NONE
         str w4, [x21, x25]
@@ -1114,7 +824,7 @@ mat_parse_text:
     .tex_num:
         mov x0, x19
         mov x1, x24
-        bl mat_parse_u32
+        bl prs.scan_u32
         cbz x0, .fail
         cmp w1, -1
         b.eq .fail                      // 0xffffffff reserved for MAT_TEX_NONE

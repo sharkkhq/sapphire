@@ -18,6 +18,8 @@ import "std/abi/elf64.asm" as elf
 import "std/mem.asm" as mem
 import "std/fmt.asm" as fmt
 import "std/os/linux.asm" as linux
+import "std/parse.asm" as prs
+import "std/json.asm" as json
 import "std/gfx/material.asm" as mat
 import "std/gfx/math3d.asm" as m3d
 import "std/gfx/gltf.asm" as gltf
@@ -693,6 +695,10 @@ print_hex32:
 emit mem.text
 emit fmt.text
 emit linux.text
+emit prs.text
+emit prs.text_fp
+emit json.text
+emit json.text_fp
 emit mat.text
 emit m3d.text
 emit gltf.text
