@@ -384,8 +384,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
-    if [ "$ir3_proven" -ne 21 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
-        echo "FAIL: expected 21/21 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
+    if [ "$ir3_proven" -ne 22 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
+        echo "FAIL: expected 22/22 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
         cat "$TMP/ir3_adv_sh.txt"
         exit 1
     fi
@@ -396,6 +396,7 @@ import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
 export k_shir_init
 export k_shir_mov_imm
+export k_shir_mov_reg
 export k_shir_mov_uniform
 export k_shir_mov_sys
 export k_shir_binop
@@ -407,6 +408,7 @@ export k_ir3_lower
 region text, align=16
 k_shir_init:        b shir.shir_init
 k_shir_mov_imm:     b shir.shir_mov_imm
+k_shir_mov_reg:     b shir.shir_mov_reg
 k_shir_mov_uniform: b shir.shir_mov_uniform
 k_shir_mov_sys:     b shir.shir_mov_sys
 k_shir_binop:       b shir.shir_binop
@@ -441,6 +443,7 @@ typedef struct {
 
 extern uint64_t k_shir_init(ShaderIr*, ShaderIrOp*, uint64_t, uint32_t, uint32_t, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_imm(ShaderIr*, uint32_t, uint32_t);
+extern uint64_t k_shir_mov_reg(ShaderIr*, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_uniform(ShaderIr*, uint32_t, uint32_t);
 extern uint64_t k_shir_mov_sys(ShaderIr*, uint32_t, uint32_t);
 extern uint64_t k_shir_binop(ShaderIr*, uint32_t, uint32_t, uint32_t, uint32_t);
@@ -456,10 +459,12 @@ int main(void) {
     assert(k_shir_init(&ir, ops, 32, 8, 8, 1, 1) == 1);
     /* Bounds rejection checks */
     assert(k_shir_mov_imm(&ir, 16, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 16, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 0, 16) == 0);
     assert(k_shir_store_u32(&ir, 1, 0, 0) == 0); /* num_bufs=1 -> buf 1 rejected */
     assert(ir.count == 0);
 
-    /* Emit portable compute ops: GLOBAL_ID_X, LOAD_U32, MUL_U32, OR_U32_IMM(0xff000000), ADD_U32_IMM(-5), STORE_U32, END */
+    /* Emit portable compute ops: GLOBAL_ID_X, LOAD_U32, MUL_U32, OR_U32_IMM(0xff000000), ADD_U32_IMM(-5), MOV_REG, STORE_U32, END */
     assert(k_shir_mov_sys(&ir, 0, 6) == 1);                 /* v0 = GLOBAL_ID_X */
     assert(k_shir_mov_uniform(&ir, 1, 0) == 1);             /* v1 = uniform[0] (c2) */
     assert(k_shir_immop(&ir, 10, 5, 0, 2) == 1);            /* v5 = v0 << 2 */
@@ -467,7 +472,8 @@ int main(void) {
     assert(k_shir_binop(&ir, 6, 2, 6, 1) == 1);             /* v2 = MUL_U32(v6, v1) (3x mull.u) */
     assert(k_shir_immop(&ir, 14, 3, 2, 0xff000000u) == 1);  /* v3 = v2 | 0xff000000 (must materialize!) */
     assert(k_shir_immop(&ir, 12, 4, 3, (uint32_t)-5) == 1); /* v4 = v3 + (-5) (signed imm11!) */
-    assert(k_shir_store_u32(&ir, 0, 5, 4) == 1);            /* buf0[v5] = v4 (stg.u32 + (ss)nop) */
+    assert(k_shir_mov_reg(&ir, 7, 4) == 1);                 /* v7 = v4 (cat1 mov.u32u32) */
+    assert(k_shir_store_u32(&ir, 0, 5, 7) == 1);            /* buf0[v5] = v7 (stg.u32 + (ss)nop) */
     assert(k_shir_end(&ir) == 1);
 
     uint64_t code[192];
@@ -516,7 +522,7 @@ int main(void) {
 
     /* Overflow check: tiny output buffer returns 0 */
     assert(k_ir3_lower(&ir, code, 4, &art) == 0);
-    printf("IR3_ORACLE_OK (%llu bytes / %u units, 21/21 contracts PROVEN)\n",
+    printf("IR3_ORACLE_OK (%llu bytes / %u units, 22/22 contracts PROVEN)\n",
            (unsigned long long)art.code_bytes, art.instr_units);
     return 0;
 }
@@ -586,8 +592,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
-    if [ "$p2_proven" -ne 99 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
-        echo "FAIL: expected 99/99 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+    if [ "$p2_proven" -ne 100 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 100/100 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi
@@ -600,7 +606,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
     cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
-    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/99 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/100 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_compute_sh"
         "$TMP/adreno_compute_sh" --out "$TMP/gpu_xor.ppm" | tee "$TMP/adreno_compute.out"
@@ -742,7 +748,9 @@ EOF
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nemit s as nope\n' \
         $'shader compute s, local=(0,1,1)\n\tend_shader\nend\n' \
         $'shader compute s, local=(1,1,1)\n\tv16 = 1\n\tend_shader\nend\n' \
-        $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nregion b, address=0x1000\n\temit s as adreno_a7xx\nend\n'; do
+        $'width = 123\nshader compute s, local=(1,1,1)\n\tuniform width @ 0\n\tv0 = v0 + width\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nregion b, address=0x1000\n\temit s as adreno_a7xx\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nif_const 1\nlbl:\nelseif_const 0\n\tnop\nend\n\temit s as adreno_a7xx\nassert lbl.SIZE > 0\n'; do
         printf '%s' "$bad" > "$TMP/p25_bad.asm"
         if "$SELFHOST" as --arch aarch64 "$TMP/p25_bad.asm" -o "$TMP/p25_bad.bin" 2>/dev/null; then
             echo "FAIL: selfhost accepted invalid Phase 2.5 shader input"; exit 1
@@ -751,6 +759,33 @@ EOF
             echo "FAIL: C17 accepted invalid Phase 2.5 shader input"; exit 1
         fi
     done
+
+    # Dynamic ops growth (>512 ops), inactive if_const with `frame = ...` alias, and `v01` alias parity
+    {
+        echo 'if_const 0'
+        echo 'shader compute skipped_frame_alias, local=(1,1,1)'
+        echo '    let frame @ v0'
+        echo '    frame = 7'
+        echo '    end_shader'
+        echo 'end'
+        echo 'end'
+        echo 'shader compute big_unrolled, local=(8,1,1)'
+        echo '    let v01 @ v1'
+        echo '    v0 = 1'
+        echo '    v01 = v0'
+        for i in $(seq 1 550); do
+            echo '    v0 = v0 + 1'
+        done
+        echo '    end_shader'
+        echo 'end'
+        echo 'k_big:'
+        echo '    emit big_unrolled as adreno_a7xx'
+        echo 'assert k_big.OP_COUNT == 553'
+    } > "$TMP/p25_big.asm"
+    "$SELFHOST" as --arch aarch64 "$TMP/p25_big.asm" -o "$TMP/p25_big_sh.bin"
+    "$KYOGRE"   as --arch aarch64 "$TMP/p25_big.asm" -o "$TMP/p25_big_c.bin"
+    cmp "$TMP/p25_big_sh.bin" "$TMP/p25_big_c.bin"
+    echo "    OK: >512-op dynamic shader growth + inactive frame= skipping + v01 parity verified (selfhost == C17)"
 
     # Live Adreno X1-85 silicon proof of examples/gpu/adreno_shader_lang.asm
     "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_shader_lang.asm > "$TMP/p25_adv_sh.txt"

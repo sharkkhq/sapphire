@@ -55,7 +55,7 @@ end
 - **Explicit operators**: One machine operation per statement (exact 1:1 correspondence to `ShaderIrOp`):
   - Assignments: `d = s` (vreg copy), `d = <const_expr>` (32-bit immediate), `d = uniform_name`, `d = local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}`
   - 32-bit unsigned ALU: `d = a + b`, `d = a - b`, `d = a * b` (exact modular `u32`), `d = a & b`, `d = a | b`, `d = a ^ b` (binary XOR; `~` remains unary constant NOT inside `<const_expr>`)
-  - Immediate ALU / shifts: `d = a << k`, `d = a >> k` (logical unsigned), `d = a + <const_expr>`, `d = a & <const_expr>`, `d = a | <const_expr>`
+  - Immediate ALU / shifts: `d = a << k`, `d = a >> k` (logical unsigned), `d = a + <const_expr>`, `d = a - <const_expr>`, `d = a & <const_expr>`, `d = a | <const_expr>`
   - Memory: `store32 buf[byte_off], val`, `d = load32 buf[byte_off]`
   - Termination: `end_shader` (if omitted, assembler either rejects in strict mode or appends `SH_OP_END` explicitly visible under `--expand`)
 - **Stage 2 extensions (Phase 3 / 3D & Float Compute)**:
@@ -93,6 +93,8 @@ When a label `<lbl>:` *immediately* precedes `emit <shader> as <target>` (or via
 | `<lbl>.CONSTVEC4S` | Constant file size in vec4s | `4` |
 | `<lbl>.BUF_CBASE` | First scalar const slot for buffer VA lo/hi | `0` |
 | `<lbl>.USER_CBASE` | First scalar const slot for user uniform 0 | `2` (`num_bufs * 2`) |
+| `<lbl>.OP_COUNT` | Number of portable `ShaderIrOp` instructions | `14` |
+| `<lbl>.NUM_BUFS` | Buffer slot count (`max_buf_id + 1`, or `0` if none) | `1` |
 | `<lbl>.LOCAL_X/Y/Z` | Declared workgroup dimensions | `8, 8, 1` |
 
 This eliminates manual synchronization between shader code and host dispatch descriptors (`CsDispatchDesc` / PM4 / AMDGPU CS / Intel `COMPUTE_WALKER`).

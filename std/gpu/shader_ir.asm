@@ -107,6 +107,14 @@ contract shir_mov_imm
     stack_net 0
 end
 
+contract shir_mov_reg
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract shir_mov_uniform
     inputs    x0, x1, x2
     outputs   x0
@@ -219,6 +227,22 @@ shir_mov_imm:
     mov w1, SH_OP_MOV_IMM
     mov w3, 0
     mov w4, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_mov_reg(x0=ir, w1=dst_vreg, w2=src_vreg) -> x0=1 ok / 0 fail
+shir_mov_reg:
+    cmp w1, VREG_MAX
+    b.hs .fail
+    cmp w2, VREG_MAX
+    b.hs .fail
+    mov w3, w2
+    mov w2, w1
+    mov w1, SH_OP_MOV_REG
+    mov w4, 0
+    mov w5, 0
     b shir_emit
 .fail:
     mov x0, 0

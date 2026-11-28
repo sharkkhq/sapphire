@@ -3425,6 +3425,20 @@ static void test_portable_shaders(void) {
     CHECK(!assemble_raw_mem(ARCH_AARCH64,
                             "shader compute s, local=(0,1,1)\n\tend_shader\nend\n", &b1),
           "phase2.5: local_x=0 rejected");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "width = 99\nshader compute s, local=(1,1,1)\n\tuniform width @ 0\n"
+                            "\tv0 = v0 + width\n\tend_shader\nend\n", &b1),
+          "phase2.5: shader uniform shadows outer host constant in constant expression");
+    CHECK(assemble_raw_mem(ARCH_AARCH64,
+                           "if_const 0\nshader compute sk, local=(1,1,1)\n\tlet frame @ v0\n"
+                           "\tframe = 1\n\tend_shader\nend\nend\n"
+                           "shader compute ok, local=(1,1,1)\n\tlet v01 @ v1\n\tv01 = 5\n\tend_shader\nend\n"
+                           "k:\n\temit ok as shader_ir\nassert k.OP_COUNT == 2\n", &b1),
+          "phase2.5: inactive if_const skips shader with `frame = 1` and `v01` alias matches selfhost");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(1,1,1)\n\tend_shader\nend\n"
+                            "if_const 1\nlbl:\nend\n\temit s as adreno_a7xx\nassert lbl.SIZE > 0\n", &b1),
+          "phase2.5: prev_nonlocal_lbl does not bleed across conditional 'end'");
 
     bytebuf_free(&b1);
     bytebuf_free(&b2);

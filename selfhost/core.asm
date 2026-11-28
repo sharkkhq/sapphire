@@ -1602,6 +1602,10 @@ parse_file_tokens:
     b.eq .inact_got_eol
     cmp x11, kyogre.TOK_EOF
     b.eq .inact_got_eol
+    cmp x11, kyogre.TOK_EQ
+    b.eq .skip_line
+    cmp x11, kyogre.TOK_COLON
+    b.eq .skip_line
     mov x9, 0
 .inact_got_eol:
     ldr x10, [sp, 136]          // skip_end_depth
@@ -1779,6 +1783,8 @@ parse_file_tokens:
 
 .inact_end:
     add sp, sp, 16
+    mov x5, -1
+    str x5, [sp, 184]
     ldr x5, [sp, 128]
     sub x5, x5, 1
     str x5, [sp, 128]
@@ -1941,6 +1947,8 @@ parse_file_tokens:
     b .stmt_loop
 
 .act_eif:
+    mov x5, -1
+    str x5, [sp, 184]
     ldr x5, [sp, 128]
     cbz x5, .err_eif_after_else
     ldr x6, [sp, 152]

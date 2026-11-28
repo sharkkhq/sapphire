@@ -1337,6 +1337,9 @@ static bool add_const_int(AsmContext *ctx, int mod_idx, int cur_scope, int cur_b
 }
 
 static bool is_end_closed_opener(const char *kw, const Token *toks, size_t ntoks, size_t pos) {
+    if (pos + 1 < ntoks && (toks[pos + 1].kind == TOK_EQ || toks[pos + 1].kind == TOK_COLON)) {
+        return false;
+    }
     if (strcmp(kw, "do") == 0) {
         return (pos + 1 >= ntoks || toks[pos + 1].kind == TOK_NEWLINE || toks[pos + 1].kind == TOK_EOF);
     }
@@ -2924,7 +2927,14 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
             if (toks[pos].kind == TOK_IDENT) {
                 const char *sw = toks[pos].text;
                 SrcLoc sloc = toks[pos].loc;
+                bool sw_next_eq_or_colon = (pos + 1 < ntoks &&
+                    (toks[pos + 1].kind == TOK_EQ || toks[pos + 1].kind == TOK_COLON));
                 bool sw_next_eol = (pos + 1 >= ntoks || toks[pos + 1].kind == TOK_NEWLINE || toks[pos + 1].kind == TOK_EOF);
+                if (sw_next_eq_or_colon) {
+                    skip_to_eol(toks, ntoks, &pos);
+                    if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
+                    continue;
+                }
                 if (skip_end_depth > 0) {
                     if (ascii_strcasecmp(sw, "if_arch") == 0 || ascii_strcasecmp(sw, "if_const") == 0 ||
                         is_end_closed_opener(sw, toks, ntoks, pos)) {
@@ -2992,6 +3002,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                     continue;
                 }
                 if (strcmp(sw, "end") == 0 && sw_next_eol) {
+                    prev_nonlocal_lbl = -1;
                     pos++;
                     if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                     cond_len--;
@@ -3036,6 +3047,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 continue;
             }
             if (ascii_strcasecmp(cw, "elseif_arch") == 0 || ascii_strcasecmp(cw, "elseif_const") == 0) {
+                prev_nonlocal_lbl = -1;
                 pos++;
                 if (cond_len == 0 || (cur_region >= 0 && cond_len == region_cond_depth) || conds[cond_len - 1].has_else) {
                     diag_error(&ctx->diags, cloc, "'%s' without matching open conditional", cw);
@@ -3059,6 +3071,7 @@ static bool parse_file_tokens(AsmContext *ctx, int mod_idx, int inherited_bits,
                 continue;
             }
             if (strcmp(cw, "end") == 0 && c_next_eol) {
+                prev_nonlocal_lbl = -1;
                 pos++;
                 if (pos < ntoks && toks[pos].kind == TOK_NEWLINE) pos++;
                 if (cur_frame.active && cond_len == cur_frame.cond_depth) {

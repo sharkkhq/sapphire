@@ -15,26 +15,6 @@ enum {
     SH_ALIAS_UNIF = 2,
 };
 
-static bool sh_is_reserved_name(const char *s) {
-    if (!s || !s[0]) return true;
-    /* v0..v15 */
-    if ((s[0] == 'v' || s[0] == 'V') && s[1] >= '0' && s[1] <= '9') {
-        char *endp = NULL;
-        unsigned long n = strtoul(s + 1, &endp, 10);
-        if (endp && *endp == '\0' && n < SH_VREG_MAX) return true;
-    }
-    static const char *const kws[] = {
-        "local_id", "wg_id", "global_id",
-        "buffer", "uniform", "let",
-        "load32", "store32", "end_shader", "end",
-        "shader", "compute", "local", "as", "meta",
-    };
-    for (size_t i = 0; i < sizeof(kws) / sizeof(kws[0]); i++) {
-        if (ascii_strcasecmp(s, kws[i]) == 0) return true;
-    }
-    return false;
-}
-
 static int sh_parse_raw_vreg(const char *s) {
     if (!s || (s[0] != 'v' && s[0] != 'V')) return -1;
     if (s[1] < '0' || s[1] > '9') return -1;
@@ -43,6 +23,23 @@ static int sh_parse_raw_vreg(const char *s) {
     unsigned long n = strtoul(s + 1, &endp, 10);
     if (!endp || *endp != '\0' || n >= SH_VREG_MAX) return -1;
     return (int)n;
+}
+
+static bool sh_is_reserved_name(const char *s) {
+    if (!s || !s[0]) return true;
+    if (sh_parse_raw_vreg(s) >= 0) return true;
+    static const char *const kws[] = {
+        "local_id", "wg_id", "global_id",
+        "buffer", "uniform", "let",
+        "load32", "store32", "end_shader", "end",
+        "shader", "compute", "local", "as", "meta",
+        "if", "then", "else", "elseif", "while", "do",
+        "repeat", "until", "match", "when",
+    };
+    for (size_t i = 0; i < sizeof(kws) / sizeof(kws[0]); i++) {
+        if (ascii_strcasecmp(s, kws[i]) == 0) return true;
+    }
+    return false;
 }
 
 static int sh_find_alias(const ShAlias *aliases, size_t n, const char *name, uint8_t kind) {
@@ -88,11 +85,34 @@ static bool sh_at_eol(const Token *toks, size_t ntoks, size_t pos) {
     return pos >= ntoks || toks[pos].kind == TOK_NEWLINE || toks[pos].kind == TOK_EOF;
 }
 
+static const char *sh_expr_uses_binding(const Expr *e, const ShAlias *aliases, size_t alias_len) {
+    if (!e) return NULL;
+    if (e->kind == EXPR_SYM && e->sym_name) {
+        if (sh_parse_raw_vreg(e->sym_name) >= 0 || sh_has_any_alias(aliases, alias_len, e->sym_name)) {
+            return e->sym_name;
+        }
+    }
+    if (e->kind == EXPR_UNARY) return sh_expr_uses_binding(e->lhs, aliases, alias_len);
+    if (e->kind == EXPR_BINARY) {
+        const char *l = sh_expr_uses_binding(e->lhs, aliases, alias_len);
+        if (l) return l;
+        return sh_expr_uses_binding(e->rhs, aliases, alias_len);
+    }
+    return NULL;
+}
+
 static bool sh_eval_const_expr(const Token *toks, size_t ntoks, size_t *pos,
                                ShaderEvalConstFn eval_fn, void *eval_ud,
+                               const ShAlias *aliases, size_t alias_len,
                                DiagList *diags, SrcLoc loc, I128 *out) {
     Expr *e = expr_parse(toks, ntoks, pos, diags);
     if (!e) return false;
+    const char *bad_bind = sh_expr_uses_binding(e, aliases, alias_len);
+    if (bad_bind) {
+        diag_error(diags, loc, "shader binding or register '%s' cannot be used in a compile-time constant expression", bad_bind);
+        expr_free(e);
+        return false;
+    }
     bool ok = eval_fn(eval_ud, e, out);
     expr_free(e);
     if (!ok) {
@@ -171,7 +191,7 @@ bool shader_parse_decl(const Token *toks, size_t ntoks, size_t *pos,
     for (int d = 0; d < 3; d++) {
         I128 dv;
         SrcLoc dloc = (*pos < ntoks) ? toks[*pos].loc : kw_loc;
-        if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, diags, dloc, &dv)) {
+        if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, NULL, 0, diags, dloc, &dv)) {
             sh_skip_eol(toks, ntoks, pos);
             shader_decl_free(out_decl);
             return false;
@@ -277,7 +297,7 @@ bool shader_parse_decl(const Token *toks, size_t ntoks, size_t *pos,
             }
             (*pos)++;
             I128 bid;
-            if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, diags, aloc, &bid) ||
+            if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, aliases, alias_len, diags, aloc, &bid) ||
                 bid.hi != 0 || bid.lo >= SH_BUF_MAX) {
                 diag_error(diags, aloc, "shader buffer id must be in range 0..%d", SH_BUF_MAX - 1);
                 had_err = true; sh_skip_eol(toks, ntoks, pos); continue;
@@ -318,7 +338,7 @@ bool shader_parse_decl(const Token *toks, size_t ntoks, size_t *pos,
             }
             (*pos)++;
             I128 uid;
-            if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, diags, aloc, &uid) ||
+            if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, aliases, alias_len, diags, aloc, &uid) ||
                 uid.hi != 0 || uid.lo >= SH_UNIF_MAX) {
                 diag_error(diags, aloc, "shader uniform slot must be in range 0..%d", SH_UNIF_MAX - 1);
                 had_err = true; sh_skip_eol(toks, ntoks, pos); continue;
@@ -583,7 +603,7 @@ bool shader_parse_decl(const Token *toks, size_t ntoks, size_t *pos,
 
             /* Otherwise right operand is a compile-time constant expression */
             I128 iv;
-            if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, diags, oploc, &iv)) {
+            if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, aliases, alias_len, diags, oploc, &iv)) {
                 had_err = true; sh_skip_eol(toks, ntoks, pos); continue;
             }
             if (!sh_at_eol(toks, ntoks, *pos)) {
@@ -627,7 +647,7 @@ bool shader_parse_decl(const Token *toks, size_t ntoks, size_t *pos,
 
         /* RHS Form 5: compile-time constant expression -> SH_OP_MOV_IMM */
         I128 cv;
-        if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, diags, lloc, &cv)) {
+        if (!sh_eval_const_expr(toks, ntoks, pos, eval_fn, eval_ud, aliases, alias_len, diags, lloc, &cv)) {
             had_err = true; sh_skip_eol(toks, ntoks, pos); continue;
         }
         if (!i128_fits_data_width(cv, 32)) {

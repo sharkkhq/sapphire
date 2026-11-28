@@ -3,7 +3,7 @@
 // x28 = State* throughout.
 
 SHADER_MAX   = 64
-SH_OPS_MAX   = 512
+SH_OPS_INIT  = 64
 SH_ALIAS_MAX = 64
 
 SH_VREG_MAX  = 16
@@ -312,15 +312,90 @@ sh_skip_line:
     ldp x29, x30, [sp], 48
     ret
 
-// sh_eval_const(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=mid, x5=scope) -> x0=lo, x1=hi, x2=ok(1/0)
-sh_eval_const:
+// sh_expr_uses_binding(x0=expr, x1=aliases_buf, x2=alias_len) -> x0=1 if uses shader binding/vreg else 0
+sh_expr_uses_binding:
+    cbz x0, .seb_no
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     str x21, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    ldr x3, [x19, kyogre.EX_KIND]
+    cmp x3, kyogre.EXPR_SYM
+    b.eq .seb_sym
+    cmp x3, kyogre.EXPR_UNARY
+    b.eq .seb_un
+    cmp x3, kyogre.EXPR_BINARY
+    b.eq .seb_bin
+    mov x0, 0
+    b .seb_ret
+.seb_sym:
+    ldr x3, [x19, kyogre.EX_B]
+    cbz x3, .seb_ret0
+    mov x0, x3
+    bl parse_raw_vreg
+    cmp x0, 0
+    b.ge .seb_ret1
+    cbz x20, .seb_ret0
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x19, kyogre.EX_B]
+    mov x3, -1
+    bl find_alias
+    cmp x0, 0
+    b.ge .seb_ret1
+    b .seb_ret0
+.seb_un:
+    ldr x0, [x19, kyogre.EX_A]
+    mov x1, x20
+    mov x2, x21
+    bl sh_expr_uses_binding
+    b .seb_ret
+.seb_bin:
+    ldr x0, [x19, kyogre.EX_A]
+    mov x1, x20
+    mov x2, x21
+    bl sh_expr_uses_binding
+    cbnz x0, .seb_ret1
+    ldr x0, [x19, kyogre.EX_B]
+    mov x1, x20
+    mov x2, x21
+    bl sh_expr_uses_binding
+    b .seb_ret
+.seb_ret1:
+    mov x0, 1
+    b .seb_ret
+.seb_ret0:
+    mov x0, 0
+.seb_ret:
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+.seb_no:
+    mov x0, 0
+    ret
+
+// sh_eval_const(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=mid, x5=scope, x6=aliases_buf, x7=alias_len)
+// -> x0=lo, x1=hi, x2=ok(1/0)
+sh_eval_const:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
     mov x19, x4                 // mid
     mov x20, x5                 // scope
+    mov x21, x6                 // aliases_buf
+    mov x22, x7                 // alias_len
     bl expr.parse
     cbz x0, .sec_fail
+    mov x23, x0                 // expr*
+    mov x1, x21
+    mov x2, x22
+    bl sh_expr_uses_binding
+    cbnz x0, .sec_fail
+    mov x0, x23
     mov x1, x19
     mov x2, x20
     bl core.eval_layout_int
@@ -330,16 +405,45 @@ sh_eval_const:
     mov x1, 0
     mov x2, 0
 .sec_ret:
-    ldr x21, [sp, 32]
+    ldr x23, [sp, 48]
+    ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
+    ldp x29, x30, [sp], 64
     ret
 
-// sh_push_op(x0=ops_buf, x1=op_len_ptr, w2=op, w3=dst, w4=src0, w5=src1, w6=imm32) -> x0=1/0
+// sh_push_op(x0=ops_buf, x1=op_len_ptr, w2=op, w3=dst, w4=src0, w5=src1, w6=imm32) -> x0=1
+// Dynamically grows ops_buf via [x1,-8]=ops_buf, [x1,0]=op_len, [x1,56]=op_cap (parse_decl frame).
 sh_push_op:
     ldr x7, [x1]
-    cmp x7, SH_OPS_MAX
-    b.ge .spo_full
+    ldr x8, [x1, 56]
+    cmp x7, x8
+    b.lt .spo_write
+    // Grow ops_buf: new_cap = cap * 2
+    stp x29, x30, [sp, -64]!
+    stp x1, x2, [sp, 16]
+    stp x3, x4, [sp, 32]
+    stp x5, x6, [sp, 48]
+    lsl x8, x8, 1
+    str x8, [x1, 56]
+    lsl x0, x8, 3
+    bl sys.alloc                // x0 = new_buf
+    ldp x1, x2, [sp, 16]
+    ldr x9, [x1, -8]            // old_buf
+    ldr x7, [x1]                // op_len
+    mov x10, 0
+.spo_cp:
+    cmp x10, x7
+    b.ge .spo_cp_done
+    ldr x11, [x9, x10, lsl 3]
+    str x11, [x0, x10, lsl 3]
+    add x10, x10, 1
+    b .spo_cp
+.spo_cp_done:
+    str x0, [x1, -8]
+    ldp x3, x4, [sp, 32]
+    ldp x5, x6, [sp, 48]
+    ldp x29, x30, [sp], 64
+.spo_write:
     add x9, x0, x7, lsl 3
     strb w2, [x9, 0]
     strb w3, [x9, 1]
@@ -350,16 +454,13 @@ sh_push_op:
     str x7, [x1]
     mov x0, 1
     ret
-.spo_full:
-    mov x0, 0
-    ret
 
 // ============================================================================
 // parse_decl(x0=mid, x1=scope, x2=toks, x3=ntoks, x4=pos_ptr, x5=file)
 // Parses `shader compute <name>, local=(lx, ly, lz) ... end` and stores ShaderDecl.
 // ============================================================================
 parse_decl:
-    stp x29, x30, [sp, -208]!
+    stp x29, x30, [sp, -224]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
@@ -378,6 +479,7 @@ parse_decl:
     // [sp, 176] = had_err
     // [sp, 184] = closed
     // [sp, 192] = tmp0, [sp, 200] = tmp1
+    // [sp, 208] = op_cap (must stay at [sp+152 + 56] for sh_push_op)
     mov x19, x0                 // mid
     str x1, [sp, 88]            // scope
     mov x20, x2                 // toks
@@ -483,6 +585,8 @@ parse_decl:
     mov x3, x23
     mov x4, x19
     ldr x5, [sp, 88]
+    mov x6, 0
+    mov x7, 0
     bl sh_eval_const
     cbz x2, .pd_hdr_err
     cbnz x1, .pd_hdr_err
@@ -538,11 +642,13 @@ parse_decl:
     mov x2, x22
     bl sh_skip_line
 
-    // Allocate ops_buf and aliases_buf
-    mov x0, SH_OPS_MAX * 8
+    // Allocate ops_buf (dynamically grown by sh_push_op) and aliases_buf
+    mov x0, SH_OPS_INIT * 8
     bl sys.alloc
     str x0, [sp, 144]
     str xzr, [sp, 152]
+    mov x0, SH_OPS_INIT
+    str x0, [sp, 208]
     str xzr, [sp, 136]
     mov x0, SH_ALIAS_MAX * SA_SIZE
     bl sys.alloc
@@ -569,10 +675,10 @@ parse_decl:
     b .pd_body
 
 .pd_line:
+    ldr x26, [x24, kyogre.TK_LINE]  // lline (load before checking TOK_IDENT!)
     cmp x4, kyogre.TOK_IDENT
     b.ne .pd_line_err
     ldr x25, [x24, kyogre.TK_TEXT]  // kw
-    ldr x26, [x24, kyogre.TK_LINE]  // lline
 
     // Check `end` (at EOL)
     mov x0, x25
@@ -668,6 +774,8 @@ parse_decl:
     mov x3, x23
     mov x4, x19
     ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
     bl sh_eval_const
     cbz x2, .pd_line_err
     cbnz x1, .pd_line_err
@@ -750,6 +858,8 @@ parse_decl:
     mov x3, x23
     mov x4, x19
     ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
     bl sh_eval_const
     cbz x2, .pd_line_err
     cbnz x1, .pd_line_err
@@ -1328,6 +1438,8 @@ parse_decl:
     mov x3, x23
     mov x4, x19
     ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
     bl sh_eval_const
     cbz x2, .pd_line_err
     stp x0, x1, [sp, -16]!
@@ -1404,6 +1516,8 @@ parse_decl:
     mov x3, x23
     mov x4, x19
     ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
     bl sh_eval_const
     cbz x2, .pd_line_err
     stp x0, x1, [sp, -16]!
@@ -1514,7 +1628,7 @@ parse_decl:
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 208
+    ldp x29, x30, [sp], 224
     ret
 
 // ============================================================================
@@ -2524,6 +2638,16 @@ sh_s_global_id:  byte "global_id", 0
 sh_s_shader:     byte "shader", 0
 sh_s_as:         byte "as", 0
 sh_s_meta:       byte "meta", 0
+sh_s_if:         byte "if", 0
+sh_s_then:       byte "then", 0
+sh_s_else:       byte "else", 0
+sh_s_elseif:     byte "elseif", 0
+sh_s_while:      byte "while", 0
+sh_s_do:         byte "do", 0
+sh_s_repeat:     byte "repeat", 0
+sh_s_until:      byte "until", 0
+sh_s_match:      byte "match", 0
+sh_s_when:       byte "when", 0
 sh_s_tgt_ir:     byte "shader_ir", 0
 sh_s_tgt_a7:     byte "adreno_a7xx", 0
 
@@ -2555,7 +2679,9 @@ sh_res_tbl:
     qword sh_s_local_id, sh_s_wg_id, sh_s_global_id
     qword sh_s_buffer, sh_s_uniform, sh_s_let
     qword sh_s_load32, sh_s_store32, sh_s_end_shader, sh_s_end
-    qword sh_s_shader, sh_s_compute, sh_s_local, sh_s_as, sh_s_meta, 0
+    qword sh_s_shader, sh_s_compute, sh_s_local, sh_s_as, sh_s_meta
+    qword sh_s_if, sh_s_then, sh_s_else, sh_s_elseif, sh_s_while, sh_s_do
+    qword sh_s_repeat, sh_s_until, sh_s_match, sh_s_when, 0
 
 sh_meta_fields:
     qword sh_mf_size, sh_mf_ilen, sh_mf_fregs, sh_mf_cv4, sh_mf_bcb, sh_mf_ucb
