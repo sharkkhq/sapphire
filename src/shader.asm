@@ -2,9 +2,9 @@
 // Byte-for-byte mirror of src/shader.c and std/gpu/adreno/ir3.asm.
 // x28 = State* throughout.
 
-SHADER_MAX   = 256
-SH_OPS_INIT  = 64
-SH_ALIAS_MAX = 256
+SHADER_INIT   = 32
+SH_OPS_INIT   = 64
+SH_ALIAS_INIT = 32
 
 SH_VREG_MAX     = 32
 SH_BUF_MAX      = 4
@@ -513,12 +513,61 @@ sh_push_op:
     mov x0, 1
     ret
 
+// sh_push_alias(x0=alias_buf_ptr(&[sp,160]), x1=name, x2=kind, x3=index)
+// Expects [x0,0]=aliases_buf, [x0,8]=alias_len, [x0,96]=alias_cap (at [sp,256] in parse_decl).
+sh_push_alias:
+    ldr x5, [x0, 8]             // alias_len
+    ldr x6, [x0, 96]            // alias_cap
+    cmp x5, x6
+    b.lt .spa_write
+    // Grow aliases_buf: new_cap = cap * 2
+    stp x29, x30, [sp, -48]!
+    stp x0, x1, [sp, 16]
+    stp x2, x3, [sp, 32]
+    lsl x6, x6, 1
+    str x6, [x0, 96]
+    mov x7, SA_SIZE
+    mul x0, x6, x7
+    bl sys.alloc                // x0 = new_buf
+    ldp x4, x1, [sp, 16]        // x4 = alias_buf_ptr
+    ldr x8, [x4, 0]             // old_buf
+    ldr x5, [x4, 8]             // alias_len
+    mov x9, 0
+    mov x10, SA_SIZE
+.spa_cp:
+    cmp x9, x5
+    b.ge .spa_cp_done
+    madd x11, x9, x10, x8
+    madd x12, x9, x10, x0
+    ldp x13, x14, [x11, 0]
+    ldr x15, [x11, 16]
+    stp x13, x14, [x12, 0]
+    str x15, [x12, 16]
+    add x9, x9, 1
+    b .spa_cp
+.spa_cp_done:
+    str x0, [x4, 0]
+    mov x0, x4
+    ldp x2, x3, [sp, 32]
+    ldp x29, x30, [sp], 48
+.spa_write:
+    ldr x7, [x0, 0]             // aliases_buf
+    ldr x5, [x0, 8]             // alias_len
+    mov x8, SA_SIZE
+    madd x7, x5, x8, x7
+    str x1, [x7, SA_NAME]
+    str x2, [x7, SA_KIND]
+    str x3, [x7, SA_INDEX]
+    add x5, x5, 1
+    str x5, [x0, 8]
+    ret
+
 // ============================================================================
 // parse_decl(x0=mid, x1=scope, x2=toks, x3=ntoks, x4=pos_ptr, x5=file)
 // Parses `shader compute <name>, local=(lx, ly, lz) ... end` and stores ShaderDecl.
 // ============================================================================
 parse_decl:
-    stp x29, x30, [sp, -256]!
+    stp x29, x30, [sp, -272]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
@@ -539,6 +588,7 @@ parse_decl:
     // [sp, 192] = tmp0, [sp, 200] = tmp1
     // [sp, 208] = op_cap (must stay at [sp+152 + 56] for sh_push_op)
     // [sp, 216] = cf_depth, [sp, 224..239] = cf_stack[16], [sp, 240] = tmp2, [sp, 248] = tmp3
+    // [sp, 256] = alias_cap (must stay at [sp+160 + 96] for sh_push_alias)
     mov x19, x0                 // mid
     str x1, [sp, 88]            // scope
     mov x20, x2                 // toks
@@ -709,10 +759,12 @@ parse_decl:
     mov x0, SH_OPS_INIT
     str x0, [sp, 208]
     str xzr, [sp, 136]
-    mov x0, SH_ALIAS_MAX * SA_SIZE
+    mov x0, SH_ALIAS_INIT * SA_SIZE
     bl sys.alloc
     str x0, [sp, 160]
     str xzr, [sp, 168]
+    mov x0, SH_ALIAS_INIT
+    str x0, [sp, 256]
     str xzr, [sp, 176]
     str xzr, [sp, 184]
     str xzr, [sp, 216]          // cf_depth = 0
@@ -1127,19 +1179,12 @@ parse_decl:
     mov x1, x21
     mov x2, x22
     bl sh_skip_line
-    ldr x6, [sp, 168]
-    cmp x6, SH_ALIAS_MAX
-    b.ge .pd_line_err
-    ldr x7, [sp, 160]
-    mov x8, SA_SIZE
-    madd x7, x6, x8, x7
-    str x27, [x7, SA_NAME]
-    mov x9, SH_ALIAS_BUF
-    str x9, [x7, SA_KIND]
+    add x0, sp, 160
+    mov x1, x27
+    mov x2, SH_ALIAS_BUF
+    ldr x3, [sp, 192]
+    bl sh_push_alias
     ldr x0, [sp, 192]
-    str x0, [x7, SA_INDEX]
-    add x6, x6, 1
-    str x6, [sp, 168]
     add x0, x0, 1
     ldr x1, [sp, 136]
     cmp x0, x1
@@ -1211,19 +1256,11 @@ parse_decl:
     mov x1, x21
     mov x2, x22
     bl sh_skip_line
-    ldr x6, [sp, 168]
-    cmp x6, SH_ALIAS_MAX
-    b.ge .pd_line_err
-    ldr x7, [sp, 160]
-    mov x8, SA_SIZE
-    madd x7, x6, x8, x7
-    str x27, [x7, SA_NAME]
-    mov x9, SH_ALIAS_UNIF
-    str x9, [x7, SA_KIND]
-    ldr x0, [sp, 192]
-    str x0, [x7, SA_INDEX]
-    add x6, x6, 1
-    str x6, [sp, 168]
+    add x0, sp, 160
+    mov x1, x27
+    mov x2, SH_ALIAS_UNIF
+    ldr x3, [sp, 192]
+    bl sh_push_alias
     b .pd_body
 .pd_not_unif:
 
@@ -1283,18 +1320,11 @@ parse_decl:
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
-    ldr x6, [sp, 168]
-    cmp x6, SH_ALIAS_MAX
-    b.ge .pd_line_err
-    ldr x7, [sp, 160]
-    mov x8, SA_SIZE
-    madd x7, x6, x8, x7
-    str x27, [x7, SA_NAME]
-    mov x9, SH_ALIAS_VREG
-    str x9, [x7, SA_KIND]
-    str x0, [x7, SA_INDEX]
-    add x6, x6, 1
-    str x6, [sp, 168]
+    mov x3, x0
+    add x0, sp, 160
+    mov x1, x27
+    mov x2, SH_ALIAS_VREG
+    bl sh_push_alias
     ldr x1, [x22]
     cmp x1, x21
     b.ge .pd_let_done
@@ -2135,8 +2165,28 @@ parse_decl:
     b .pd_ret
 .pd_store:
     ldr x5, [x28, kyogre.ST_SHADER_LEN]
-    cmp x5, SHADER_MAX
-    b.ge .pd_lim
+    ldr x6, [x28, kyogre.ST_SHADER_CAP]
+    cmp x5, x6
+    b.lt .pd_st_ok
+    // Dynamically grow ST_SHADERS: new_cap = cap * 2
+    lsl x6, x6, 1
+    str x6, [x28, kyogre.ST_SHADER_CAP]
+    lsl x0, x6, 6               // * 64 (SD_SIZE)
+    bl sys.alloc
+    ldr x7, [x28, kyogre.ST_SHADERS]
+    ldr x5, [x28, kyogre.ST_SHADER_LEN]
+    lsl x8, x5, 3               // qwords = len * 8 (64 bytes per ShaderDecl)
+    mov x9, 0
+.pd_st_cp:
+    cmp x9, x8
+    b.ge .pd_st_cp_done
+    ldr x10, [x7, x9, lsl 3]
+    str x10, [x0, x9, lsl 3]
+    add x9, x9, 1
+    b .pd_st_cp
+.pd_st_cp_done:
+    str x0, [x28, kyogre.ST_SHADERS]
+.pd_st_ok:
     add x6, x5, 1
     str x6, [x28, kyogre.ST_SHADER_LEN]
     mov x0, x5
@@ -2156,19 +2206,13 @@ parse_decl:
     str x1, [x0, SD_OPS]
     ldr x1, [sp, 152]
     str x1, [x0, SD_OP_LEN]
-    b .pd_ret
-.pd_lim:
-    mov x0, x23
-    ldr x1, [sp, 104]
-    adr x2, sh_m_sh_lim
-    bl sys.diag_err
 .pd_ret:
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 256
+    ldp x29, x30, [sp], 272
     ret
 
 // ============================================================================

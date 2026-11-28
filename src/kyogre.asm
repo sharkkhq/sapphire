@@ -189,9 +189,10 @@ struct State
     eval_region:     i64
     shaders:         u64
     shader_len:      u64
+    shader_cap:      u64
     show_expand:     u64
 end
-assert State.SIZE == 624
+assert State.SIZE == 632
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -270,6 +271,7 @@ ST_DIAG_QUIET      = State.diag_quiet
 ST_EVAL_REGION     = State.eval_region
 ST_SHADERS         = State.shaders
 ST_SHADER_LEN      = State.shader_len
+ST_SHADER_CAP      = State.shader_cap
 ST_SHOW_EXPAND     = State.show_expand
 ST_SIZE            = State.SIZE
 

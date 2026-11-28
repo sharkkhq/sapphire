@@ -4441,10 +4441,12 @@ assemble_file:
     movk x0, (REG_MAX * kyogre.RG_SIZE) >> 16, lsl 16
     bl sys.alloc
     str x0, [x28, kyogre.ST_REGIONS]
-    mov x0, shdr.SHADER_MAX * shdr.SD_SIZE
+    mov x0, shdr.SHADER_INIT * shdr.SD_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_SHADERS]
     str xzr, [x28, kyogre.ST_SHADER_LEN]
+    mov x0, shdr.SHADER_INIT
+    str x0, [x28, kyogre.ST_SHADER_CAP]
     movz x0, (4096 * kyogre.ED_SIZE) & 0xffff
     movk x0, (4096 * kyogre.ED_SIZE) >> 16, lsl 16
     bl sys.alloc
