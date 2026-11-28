@@ -1797,5 +1797,35 @@ PYEOF
     else
         echo "    SKIP live Adreno Track 4 execution (device not present)"
     fi
+
+    echo "==> 17. Live Adreno X1-85 GLB 2.0 + Reusable .kmat PBR Hardware 3D Pipeline"
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_gltf_render.asm > "$TMP/gltf_adv_sh.txt"
+    gltf_proven=$(grep -c '^\[PROVEN  \]' "$TMP/gltf_adv_sh.txt")
+    if [ "$gltf_proven" -ne 165 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/gltf_adv_sh.txt"; then
+        echo "FAIL: expected 165/165 PROVEN contracts in adreno_gltf_render.asm (got $gltf_proven)"
+        cat "$TMP/gltf_adv_sh.txt"
+        exit 1
+    fi
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_gltf_render.asm)"
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_gltf_render.asm -o "$TMP/adreno_gltf_sh"
+    echo "    OK: adreno_gltf_render ($(wc -c < "$TMP/adreno_gltf_sh") B, ${gltf_proven}/165 contracts PROVEN, 0 findings)"
+    if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_gltf_sh"
+        "$TMP/adreno_gltf_sh" | tee "$TMP/adreno_gltf.out"
+        grep -q '^ADRENO_GLTF_KMAT_RENDER: glb_meshes=2 glb_nodes=3 kmat_bytes=80 color_pixels=22646 depth_pixels=22646 ' "$TMP/adreno_gltf.out"
+        "$TMP/adreno_gltf_sh" --ppm > "$TMP/gltf_t5.ppm"
+        python3 - "$TMP/gltf_t5.ppm" << 'PYEOF'
+import sys
+raw = open(sys.argv[1], "rb").read()
+assert raw[:15] == b"P6\n256 256\n255\n" and len(raw) == 15 + 256*256*3
+rgb = raw[15:]
+gold_px = sum(1 for i in range(0, len(rgb), 3) if rgb[i] > 60 and rgb[i] > rgb[i+1] > rgb[i+2] + 15)
+em_px   = sum(1 for i in range(0, len(rgb), 3) if rgb[i+1] > 100 and rgb[i+1] > rgb[i+2] and rgb[i+1] > rgb[i] + 50)
+assert gold_px > 4000 and em_px > 6000, f"unexpected gold/emerald counts: {gold_px}/{em_px}"
+print(f"    OK: Adreno X1-85 GLB 2.0 + .kmat PBR scene verified (gold_gem={gold_px} px, emerald_pedestal={em_px} px)")
+PYEOF
+    else
+        echo "    SKIP live Adreno GLB/KMAT execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0-4 & Track 1-4 GPU ABI, specgen, zero-cost library, shader language (adreno_a7xx + spirv10 + LDS/barrier/atomics + HW 3D vertex/fragment), and live silicon checks passed!"
+echo "PASS: All Phase 0-4, Track 1-4 & GLB/.kmat GPU ABI, specgen, zero-cost library, shader language, and live silicon checks passed!"

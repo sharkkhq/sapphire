@@ -10,7 +10,7 @@ trap 'rm -rf "$TMP"' EXIT
 KYOGRE="${KYOGRE:-./bootstrap/kyogre}"
 SELFHOST="${SELFHOST:-./kyogre}"
 
-echo "==> 1. Zero-byte import guarantee (all 18 ABI/CLI/Win32/GFX modules)"
+echo "==> 1. Zero-byte import guarantee (all 20 ABI/CLI/Win32/GFX/Material/glTF modules)"
 cat > "$TMP/zero_import.asm" << 'EOF'
 import "std/abi/pe64.asm" as pe
 import "std/pe64_exe.asm" as peexe
@@ -30,6 +30,8 @@ import "std/gfx/vk_win32.asm" as vkw
 import "std/gfx/math3d.asm" as m3d
 import "std/gfx/mesh.asm" as mesh
 import "std/gfx/ppm.asm" as ppm
+import "std/gfx/material.asm" as mat
+import "std/gfx/gltf.asm" as gltf
 EOF
 "$KYOGRE" asm --arch aarch64 -I . "$TMP/zero_import.asm" -o "$TMP/zero1.bin"
 "$SELFHOST" asm --arch aarch64 -I . "$TMP/zero_import.asm" -o "$TMP/zero2.bin"
@@ -227,6 +229,242 @@ int main(void) {
 EOF
     cc -O2 "$TMP/gfx_rt_test.c" "$TMP/gfx_rt1.o" -lm -o "$TMP/gfx_rt_test"
     "$TMP/gfx_rt_test"
+
+    echo "==> 5. Freestanding Material (.kmat) & glTF 2.0 / GLB 2.0 contracts + native AArch64 unit/fuzz tests"
+    cat > "$TMP/mat_gltf_adv.asm" << 'EOF'
+import "std/gfx/material.asm" as mat
+import "std/gfx/math3d.asm" as m3d
+import "std/gfx/gltf.asm" as gltf
+org 0x400000
+emit mat.text
+emit m3d.text
+emit gltf.text
+EOF
+    "$SELFHOST" advise --arch aarch64 -I . --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/mat_gltf_adv.asm" > "$TMP/mg_adv_c17.txt"
+    cmp "$TMP/mg_adv.txt" "$TMP/mg_adv_c17.txt"
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/mg_adv.txt")" -eq 43
+    ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/mg_adv.txt"
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/mat_gltf_adv.asm")"
+    # Dual-arch x86 zero-byte import check for Layer 0 constants/structs
+    cat > "$TMP/mg_z.asm" << 'EOF'
+import "std/gfx/material.asm" as mat
+import "std/gfx/gltf.asm" as gltf
+EOF
+    "$SELFHOST" as --arch x86 -I . "$TMP/mg_z.asm" -o "$TMP/mg_z_x86.bin"
+    test "$(wc -c < "$TMP/mg_z_x86.bin")" -eq 0
+    # Verify freestanding Layer 1 boundary (zero OS/syscall references)
+    if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gfx/material.asm std/gfx/gltf.asm; then
+        echo "FAIL: std/gfx/material.asm and gltf.asm must remain freestanding"; exit 1
+    fi
+
+    cat > "$TMP/mg_wrap.asm" << 'EOF'
+import "std/gfx/material.asm" as mat
+import "std/gfx/math3d.asm" as m3d
+import "std/gfx/gltf.asm" as gltf
+export k_mat_def
+export k_mat_gltf
+export k_mat_val
+export k_mat_pack
+export k_mat_parse_bin
+export k_mat_parse_txt
+export k_mat_shade
+export k_gltf_glb
+export k_gltf_json
+export k_gltf_world
+export k_gltf_extract
+export k_gltf_bake
+region text, requires=asimd, alloc, exec, align=16
+k_mat_def:       b mat.mat_init_default
+k_mat_gltf:      b mat.mat_init_gltf_default
+k_mat_val:       b mat.mat_validate
+k_mat_pack:      b mat.mat_pack_kmat
+k_mat_parse_bin: b mat.mat_parse_kmat
+k_mat_parse_txt: b mat.mat_parse_text
+k_mat_shade:     b mat.mat_shade_lit
+k_gltf_glb:      b gltf.gltf_parse_glb
+k_gltf_json:     b gltf.gltf_parse_json
+k_gltf_world:    b gltf.gltf_node_world_matrix
+k_gltf_extract:  b gltf.gltf_extract_primitive
+k_gltf_bake:     b gltf.gltf_bake_adreno_verts
+emit mat.text
+emit m3d.text
+emit gltf.text
+end
+EOF
+    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/mg_wrap.asm" -o "$TMP/mg.o"
+    "$KYOGRE"   as --arch aarch64 --format elf64-obj -I . "$TMP/mg_wrap.asm" -o "$TMP/mg_c17.o"
+    cmp "$TMP/mg.o" "$TMP/mg_c17.o"
+    cat > "$TMP/mg_test.c" << 'EOF'
+#include <assert.h>
+#include <math.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+typedef struct {
+    float base_r, base_g, base_b, base_a;
+    float em_r, em_g, em_b, metallic;
+    float roughness, ao, alpha_cutoff, ior;
+    uint32_t flags, base_tex, mr_tex, nrm_tex;
+} MaterialPbr;
+typedef struct {
+    uint64_t bin_ptr, bin_len;
+    uint32_t num_views, num_accessors, num_materials, num_meshes, num_prims, num_nodes;
+    uint64_t pad0;
+    uint8_t views[512];
+    uint8_t accessors[1536];
+    MaterialPbr materials[16];
+    struct { uint32_t first_prim, prim_count; } meshes[16];
+    struct { uint32_t pos, nrm, uv0, col0, indices, material, mode, mesh_idx; } prims[32];
+    uint8_t nodes[4096];
+} GltfAsset;
+typedef struct { float px, py, pz, nx, ny, nz, u, v, cr, cg, cb, ca; } GltfVertex;
+typedef struct { float px, py, pz, pw, cr, cg, cb, ca; } AdrenoVertex;
+
+extern void     k_mat_def(MaterialPbr*);
+extern void     k_mat_gltf(MaterialPbr*);
+extern uint64_t k_mat_val(const MaterialPbr*);
+extern uint64_t k_mat_pack(void*, uint64_t, const MaterialPbr*, uint64_t);
+extern int64_t  k_mat_parse_bin(const void*, uint64_t, MaterialPbr*, uint64_t);
+extern uint64_t k_mat_parse_txt(const char*, uint64_t, MaterialPbr*);
+extern void     k_mat_shade(const MaterialPbr*, const float*, const float*, const float*, const float*, float*);
+extern uint64_t k_gltf_glb(const void*, uint64_t, GltfAsset*);
+extern uint64_t k_gltf_json(const char*, uint64_t, const void*, uint64_t, GltfAsset*);
+extern uint64_t k_gltf_world(const GltfAsset*, uint64_t, float*);
+extern uint64_t k_gltf_extract(const GltfAsset*, uint64_t, GltfVertex*, uint64_t, uint32_t*, uint64_t, uint32_t*);
+extern uint64_t k_gltf_bake(const GltfVertex*, uint64_t, const MaterialPbr*, const float*, const float*, const float*, AdrenoVertex*);
+
+static size_t build_glb(uint8_t *out, const char *json, const void *bin, size_t bin_len) {
+    size_t jlen = strlen(json), jpad = (jlen + 3) & ~3ULL, bpad = (bin_len + 3) & ~3ULL;
+    size_t total = 12 + 8 + jpad + (bin_len ? (8 + bpad) : 0);
+    uint32_t hdr[3] = { 0x46546c67U, 2U, (uint32_t)total };
+    memcpy(out, hdr, 12);
+    uint32_t jhdr[2] = { (uint32_t)jpad, 0x4e4f534aU };
+    memcpy(out + 12, jhdr, 8);
+    memcpy(out + 20, json, jlen);
+    for (size_t i = jlen; i < jpad; i++) out[20 + i] = ' ';
+    if (bin_len) {
+        size_t off = 20 + jpad;
+        uint32_t bhdr[2] = { (uint32_t)bpad, 0x004e4942U };
+        memcpy(out + off, bhdr, 8);
+        memcpy(out + off + 8, bin, bin_len);
+        for (size_t i = bin_len; i < bpad; i++) out[off + 8 + i] = 0;
+    }
+    return total;
+}
+
+int main(void) {
+    /* Material (.kmat) text + binary round-trip + NaN/Inf/flag validation + GGX shading */
+    MaterialPbr m, gold, out[2];
+    k_mat_def(&m); assert(k_mat_val(&m) == 1);
+    MaterialPbr bad = m; bad.roughness = NAN; assert(k_mat_val(&bad) == 0);
+    bad = m; bad.base_r = INFINITY;           assert(k_mat_val(&bad) == 0);
+    bad = m; bad.flags = (1U << 4);           assert(k_mat_val(&bad) == 0);
+    const char *txt = "# Gold\r\nbase_color = 0.95 0.72 0.25 1.0 # c\r\nemissive = 1e-2 0 0\nmetallic = 0.95\nroughness = 0.22\nalpha_mode = mask\nalpha_cutoff = 0.35\ndouble_sided = true\nbase_color_tex = 3\nnormal_tex = none";
+    assert(k_mat_parse_txt(txt, strlen(txt), &gold) == 1);
+    assert(k_mat_parse_txt("unknown = 1\n", 12, &bad) == 0);
+    MaterialPbr lib[2] = { m, gold };
+    uint8_t kbuf[256] = {0};
+    uint64_t nb = k_mat_pack(kbuf + 3, 250, lib, 2);
+    assert(nb == 144 && k_mat_parse_bin(kbuf + 3, nb, out, 2) == 2 && memcmp(lib, out, sizeof(lib)) == 0);
+    assert(k_mat_parse_bin(kbuf + 3, nb - 1, out, 2) == -1);
+    float N[3]={0,0,1}, V[3]={0,0,1}, L[3]={0,0,1}, rgba[4];
+    MaterialPbr mir = gold; mir.roughness = 0.0f;
+    k_mat_shade(&mir, N, V, L, NULL, rgba);
+    assert(isfinite(rgba[0]) && rgba[0] > 0.8f && rgba[3] == 1.0f);
+
+    /* GLB 2.0 + glTF 2.0 parse, interleaved stride, u16/u8 normalized attrs, node hierarchy, fuzz */
+    struct __attribute__((packed)) { float px,py,pz,nx,ny,nz; uint16_t u,v; uint8_t r,g,b,a; } iv[3] = {
+        { 0, 1, 0, 0,0,1, 0,     65535, 255,0,0,255 },
+        {-1,-1, 0, 0,0,1, 32768, 0,     0,255,0,255 },
+        { 1,-1, 0, 0,0,1, 65535, 0,     0,0,255,255 },
+    };
+    uint16_t idx16[3] = {0, 1, 2};
+    uint8_t bin[256] = {0};
+    memcpy(bin, iv, sizeof(iv));
+    memcpy(bin + 96, idx16, sizeof(idx16));
+    const char *json =
+        "{\"asset\":{\"version\":\"2.0\"},"
+        "\"bufferViews\":[{\"buffer\":0,\"byteOffset\":0,\"byteLength\":96,\"byteStride\":32},{\"buffer\":0,\"byteOffset\":96,\"byteLength\":6}],"
+        "\"accessors\":["
+          "{\"bufferView\":0,\"byteOffset\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+          "{\"bufferView\":0,\"byteOffset\":12,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},"
+          "{\"bufferView\":0,\"byteOffset\":24,\"componentType\":5123,\"count\":3,\"type\":\"VEC2\",\"normalized\":true},"
+          "{\"bufferView\":0,\"byteOffset\":28,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\",\"normalized\":true},"
+          "{\"bufferView\":1,\"byteOffset\":0,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}"
+        "],"
+        "\"materials\":["
+          "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.95,0.75,0.2,1.0],\"metallicFactor\":0.9,\"roughnessFactor\":0.25}},"
+          "{\"pbrMetallicRoughness\":{\"baseColorFactor\":[0.1,0.8,0.3,1.0]},\"doubleSided\":true,\"extensions\":{\"KHR_materials_unlit\":{}}}"
+        "],"
+        "\"meshes\":[{\"primitives\":["
+          "{\"attributes\":{\"POSITION\":0,\"NORMAL\":1,\"TEXCOORD_0\":2,\"COLOR_0\":3},\"indices\":4,\"material\":0},"
+          "{\"attributes\":{\"POSITION\":0},\"material\":1}"
+        "]}],"
+        "\"nodes\":["
+          "{\"children\":[1],\"translation\":[2,0,0],\"rotation\":[0,0,0.70710678,0.70710678]},"
+          "{\"mesh\":0,\"translation\":[1,0,0],\"scale\":[1,2,1]}"
+        "]}";
+    uint8_t glb[4096];
+    size_t glb_len = build_glb(glb, json, bin, 102);
+    static GltfAsset asset;
+    assert(k_gltf_glb(glb, glb_len, &asset) == 1 && asset.num_meshes == 1 && asset.num_prims == 2 && asset.num_nodes == 2);
+    assert((asset.materials[1].flags & 3U) == 3U); /* doubleSided | unlit */
+    float mw[16]; assert(k_gltf_world(&asset, 1, mw) == 1 && fabsf(mw[12] - 2.0f) < 1e-4f && fabsf(mw[13] - 1.0f) < 1e-4f);
+    GltfVertex verts[8]; uint32_t idx[8], counts[2];
+    assert(k_gltf_extract(&asset, 0, verts, 8, idx, 8, counts) == 1 && counts[0] == 3 && counts[1] == 3);
+    assert(fabsf(verts[0].v - 1.0f) < 1e-4f && fabsf(verts[1].cg - 1.0f) < 1e-4f);
+    AdrenoVertex av[8]; float cam[3]={0,1,5};
+    assert(k_gltf_bake(verts, 3, &asset.materials[0], mw, cam, L, av) == 1 && av[0].cr > 0.9f);
+    /* Fuzz rejections */
+    glb[0] ^= 1; assert(k_gltf_glb(glb, glb_len, &asset) == 0); glb[0] ^= 1;
+    assert(k_gltf_glb(glb, glb_len - 4, &asset) == 0);
+    const char *cyc = "{\"nodes\":[{\"children\":[1]},{\"children\":[0]}]}";
+    assert(k_gltf_json(cyc, strlen(cyc), NULL, 0, &asset) == 0);
+    const char *sp = "{\"bufferViews\":[{\"buffer\":0,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"VEC3\",\"sparse\":{}}]}";
+    assert(k_gltf_json(sp, strlen(sp), bin, 12, &asset) == 0);
+    uint16_t bad_idx[3] = {0, 1, 99}; memcpy(bin + 96, bad_idx, 6);
+    glb_len = build_glb(glb, json, bin, 102);
+    assert(k_gltf_glb(glb, glb_len, &asset) == 1 && k_gltf_extract(&asset, 0, verts, 8, idx, 8, counts) == 0);
+    /* Rubber-duck regression tests: OOB children, mirrored & 0.001-scaled normals, f32 extreme exp,
+     * index byteStride!=0, unaligned byteOffset, non-normalized U8 COLOR_0, primitive restart, dup BIN */
+    const char *oob_ch = "{\"nodes\":[{\"children\":[5]},{}]}";
+    assert(k_gltf_json(oob_ch, strlen(oob_ch), NULL, 0, &asset) == 0);
+    const char *dup_sec = "{\"nodes\":[{}],\"nodes\":[{}]}";
+    assert(k_gltf_json(dup_sec, strlen(dup_sec), NULL, 0, &asset) == 0);
+    const char *f32_big = "metallic = 100000000000000000000000000000000000000000000000000e-50\nroughness = 0.000000000000000000000000000000000000000000000000005e50\n";
+    MaterialPbr m_exp;
+    assert(k_mat_parse_txt(f32_big, strlen(f32_big), &m_exp) == 1);
+    assert(fabsf(m_exp.metallic - 1.0f) < 1e-5f && fabsf(m_exp.roughness - 0.5f) < 1e-5f);
+    const char *f32_ovf = "emissive = 0.0000000001e50 0 0\n";
+    assert(k_mat_parse_txt(f32_ovf, strlen(f32_ovf), &m_exp) == 0);
+    /* Mirrored scale (-1, 1, 1) and tiny scale (0.001) must preserve outward top normal (0, +1, 0) */
+    GltfVertex gv = { 0,0,0, 0,1,0, 0,0, 1,1,1,1 };
+    AdrenoVertex av1, av2;
+    MaterialPbr diff_m; k_mat_def(&diff_m); diff_m.roughness = 0.8f;
+    float mir_m[16]  = { -1,0,0,0,  0,1,0,0,  0,0,1,0,  0,0,0,1 };
+    float tiny_m[16] = { 0.001f,0,0,0, 0,0.001f,0,0, 0,0,0.001f,0, 0,0,0,1 };
+    float top_l[3] = {0,1,0}, top_c[3] = {0,2,0};
+    assert(k_gltf_bake(&gv, 1, &diff_m, mir_m,  top_c, top_l, &av1) == 1 && av1.cr > 0.7f);
+    assert(k_gltf_bake(&gv, 1, &diff_m, tiny_m, top_c, top_l, &av2) == 1 && av2.cr > 0.7f);
+    /* Reject non-normalized U8 COLOR_0, unaligned byteOffset, and byteStride on index bufferView */
+    const char *bad_col = "{\"bufferViews\":[{\"buffer\":0,\"byteLength\":36}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":0,\"componentType\":5121,\"count\":3,\"type\":\"VEC4\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0,\"COLOR_0\":1}}]}]}";
+    assert(k_gltf_json(bad_col, strlen(bad_col), bin, 36, &asset) == 0);
+    const char *bad_aln = "{\"bufferViews\":[{\"buffer\":0,\"byteOffset\":1,\"byteLength\":12}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":1,\"type\":\"VEC3\"}]}";
+    assert(k_gltf_json(bad_aln, strlen(bad_aln), bin, 16, &asset) == 0);
+    const char *bad_ist = "{\"bufferViews\":[{\"buffer\":0,\"byteLength\":36},{\"buffer\":0,\"byteLength\":12,\"byteStride\":4}],\"accessors\":[{\"bufferView\":0,\"componentType\":5126,\"count\":3,\"type\":\"VEC3\"},{\"bufferView\":1,\"componentType\":5123,\"count\":3,\"type\":\"SCALAR\"}],\"meshes\":[{\"primitives\":[{\"attributes\":{\"POSITION\":0},\"indices\":1}]}]}";
+    assert(k_gltf_json(bad_ist, strlen(bad_ist), bin, 36, &asset) == 0);
+    /* Reject primitive-restart sentinel 0xffff */
+    uint16_t rst_idx[3] = {0, 1, 0xffff}; memcpy(bin + 96, rst_idx, 6);
+    glb_len = build_glb(glb, json, bin, 102);
+    assert(k_gltf_glb(glb, glb_len, &asset) == 1 && k_gltf_extract(&asset, 0, verts, 8, idx, 8, counts) == 0);
+    printf("    OK: material.asm + gltf.asm (43/43 contracts PROVEN, 0 findings, GLB/KMAT unit & fuzz tests passed)\n");
+    return 0;
+}
+EOF
+    cc -O2 "$TMP/mg_test.c" "$TMP/mg.o" -lm -o "$TMP/mg_test"
+    "$TMP/mg_test"
 fi
 
 echo "ALL GFX TESTS PASSED!"

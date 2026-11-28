@@ -195,7 +195,7 @@ end
 contract json_parse_f32_array
     inputs    x0, x1, x2, x3, x4
     outputs   x0, x1
-    clobbers  x2..x7, x9..x11, v0..v4, flags
+    clobbers  x2..x7, x9..x15, v0..v4, flags
     stack_max 64
     stack_net 0
 end
@@ -227,7 +227,7 @@ end
 contract gltf_parse_pbr_block
     inputs    x0, x1, x2
     outputs   x0
-    clobbers  x1..x7, x9..x12, v0..v4, flags
+    clobbers  x1..x7, x9..x15, v0..v4, flags
     stack_max 144
     stack_net 0
 end
@@ -235,7 +235,7 @@ end
 contract gltf_parse_materials
     inputs    x0, x1, x2
     outputs   x0
-    clobbers  x1..x7, x9..x12, v0..v4, flags
+    clobbers  x1..x7, x9..x15, v0..v4, flags
     stack_max 224
     stack_net 0
 end
@@ -259,7 +259,7 @@ end
 contract gltf_parse_nodes
     inputs    x0, x1, x2
     outputs   x0
-    clobbers  x1..x7, x9..x12, v0..v4, flags
+    clobbers  x1..x7, x9..x15, v0..v4, flags
     stack_max 144
     stack_net 0
 end
@@ -782,6 +782,8 @@ json_parse_tex_index:
         cmp w2, '}'
         b.ne .fail
     .ok:
+        cmp w21, -1
+        b.eq .fail                      // textureInfo requires "index"
         add x0, x19, 1
         mov x1, x21
         b .done
@@ -1714,6 +1716,8 @@ gltf_parse_prim_attrs:
         mov x1, x20
         bl mat.mat_parse_u32
         cbz x0, .fail
+        cmp w1, -1
+        b.eq .fail                      // reject GLTF_NONE sentinel
         str w1, [x21, x9]
         mov x19, x0
         b .comma
@@ -1936,6 +1940,8 @@ gltf_parse_meshes:
         mov x1, x20
         bl mat.mat_parse_u32
         cbz x0, .fail
+        cmp w1, -1
+        b.eq .fail                      // reject GLTF_NONE sentinel
         str w1, [x27, x9]
         mov x19, x0
         b .pobj_comma
@@ -2007,6 +2013,8 @@ gltf_parse_meshes:
         cmp w2, '}'
         b.ne .fail
     .mobj_done:
+        ldr w4, [x23, GltfMesh.prim_count]
+        cbz w4, .fail                   // glTF 2.0 requires >= 1 primitive per mesh
         add x19, x19, 1
         add w22, w22, 1
         str w22, [x21, GltfAsset.num_meshes]
@@ -2143,6 +2151,8 @@ gltf_parse_nodes:
         mov x1, x20
         bl mat.mat_parse_u32
         cbz x0, .fail
+        cmp w1, -1
+        b.eq .fail                      // reject GLTF_NONE sentinel
         str w1, [x23, GltfNode.mesh]
         mov x19, x0
         b .obj_comma
@@ -2370,23 +2380,39 @@ gltf_validate_asset:
 .cs_ok:
     ldr w11, [x6, GltfAccessor.elem_comps]
     cbz w11, .bad
+    // glTF 2.0 §5.1: normalized is only valid on integer types (U8/U16), never F32/U32 (comp_size==4)
+    ldr w9, [x6, GltfAccessor.normalized]
+    cbz w9, .norm_ok
+    cmp x10, 4
+    b.eq .bad
+.norm_ok:
     mul x13, x10, x11                   // elem_size = comp_size * elem_comps
     add x14, x0, GltfAsset.views
     add x14, x14, x7, lsl 4             // &views[bv]
+    // glTF 2.0 §3.6.2.4: both bufferView.byteOffset and accessor.byteOffset must be multiples of comp_size
+    ldr w9, [x14, GltfBufferView.byte_offset]
+    ldr w11, [x6, GltfAccessor.byte_offset]
+    orr w9, w9, w11
+    sub x15, x10, 1
+    tst x9, x15
+    b.ne .bad
     ldr w15, [x14, GltfBufferView.byte_stride]
     cbnz w15, .chk_stride
     mov x15, x13                        // eff_stride = elem_size
     b .stride_ok
 .chk_stride:
+    // glTF 2.0 §5.11: byteStride must be in [4..252], multiple of 4, and >= elem_size
+    cmp x15, 4
+    b.lo .bad
+    cmp x15, 252
+    b.hi .bad
+    tst x15, 3
+    b.ne .bad
     cmp x15, x13
     b.lo .bad                           // byteStride < elem_size
-    // Require eff_stride % comp_size == 0
-    sub x9, x10, 1
-    tst x15, x9
-    b.ne .bad
 .stride_ok:
     ldr w9, [x6, GltfAccessor.count]
-    cbz w9, .ac_nx
+    cbz w9, .bad                        // glTF 2.0 §5.1: accessor.count >= 1
     ldr w10, [x6, GltfAccessor.byte_offset]
     sub x11, x9, 1                      // count - 1 (u64)
     madd x11, x11, x15, x13             // (count - 1) * eff_stride + elem_size
@@ -2448,7 +2474,7 @@ gltf_validate_asset:
     b.ne .bad
 
 .p_uv:
-    // Optional TEXCOORD_0 (VEC2, F32/U8/U16, count == pos_count)
+    // Optional TEXCOORD_0 (VEC2, F32 or normalized U8/U16, count == pos_count)
     ldr w7, [x6, GltfPrimitive.attr_uv0]
     cmp w7, -1
     b.eq .p_col
@@ -2462,12 +2488,17 @@ gltf_validate_asset:
     sub w10, w10, 0x1000
     cmp w10, GLTF_COMP_U32 - 0x1000
     b.eq .bad
+    cmp w10, GLTF_COMP_F32 - 0x1000
+    b.eq .p_uv_cnt
+    ldr w10, [x9, GltfAccessor.normalized]
+    cbz w10, .bad                       // glTF 2.0 §3.7.2.1: integer TEXCOORD_0 must be normalized
+.p_uv_cnt:
     ldr w10, [x9, GltfAccessor.count]
     cmp w10, w11
     b.ne .bad
 
 .p_col:
-    // Optional COLOR_0 (VEC3 or VEC4, F32/U8/U16, count == pos_count)
+    // Optional COLOR_0 (VEC3 or VEC4, F32 or normalized U8/U16, count == pos_count)
     ldr w7, [x6, GltfPrimitive.attr_col0]
     cmp w7, -1
     b.eq .p_idx
@@ -2484,15 +2515,27 @@ gltf_validate_asset:
     sub w10, w10, 0x1000
     cmp w10, GLTF_COMP_U32 - 0x1000
     b.eq .bad
+    cmp w10, GLTF_COMP_F32 - 0x1000
+    b.eq .p_col_cnt
+    ldr w10, [x9, GltfAccessor.normalized]
+    cbz w10, .bad                       // glTF 2.0 §3.7.2.1: integer COLOR_0 must be normalized
+.p_col_cnt:
     ldr w10, [x9, GltfAccessor.count]
     cmp w10, w11
     b.ne .bad
 
 .p_idx:
-    // Optional indices (SCALAR, U8/U16/U32, count > 0, count % 3 == 0)
+    // Optional indices (SCALAR, U8/U16/U32, tightly packed byteStride==0, count % 3 == 0)
     ldr w7, [x6, GltfPrimitive.indices]
     cmp w7, -1
-    b.eq .p_mat
+    b.ne .p_idx_has
+    // Non-indexed TRIANGLES requires pos_count % 3 == 0
+    mov w9, 3
+    udiv w10, w11, w9
+    msub w10, w10, w9, w11
+    cbnz w10, .bad
+    b .p_mat
+.p_idx_has:
     cmp w7, w12
     b.hs .bad
     madd x9, x7, x15, x14
@@ -2503,6 +2546,12 @@ gltf_validate_asset:
     sub w10, w10, 0x1000
     cmp w10, GLTF_COMP_F32 - 0x1000
     b.eq .bad
+    // Reject byteStride != 0 on index bufferView (glTF 2.0 §5.11)
+    ldr w7, [x9, GltfAccessor.buffer_view]
+    add x10, x0, GltfAsset.views
+    add x10, x10, x7, lsl 4
+    ldr w7, [x10, GltfBufferView.byte_stride]
+    cbnz w7, .bad
     ldr w10, [x9, GltfAccessor.count]
     cbz w10, .bad
     mov w9, 3
@@ -2529,7 +2578,7 @@ gltf_validate_asset:
     mov w5, 0
 .nd_lp:
     cmp w5, w3
-    b.hs .ok
+    b.hs .val_oob_children
     add x6, x4, x5, lsl 7
     ldr w7, [x6, GltfNode.mesh]
     cmp w7, -1
@@ -2537,7 +2586,7 @@ gltf_validate_asset:
     cmp w7, w12
     b.hs .bad
 .nd_par:
-    // Walk parent chain: must terminate at -1 in < num_nodes steps (catches cycles & OOB children)
+    // Walk parent chain: must terminate at -1 in < num_nodes steps (catches cycles)
     mov w9, w5
     mov w10, 0
 .par_walk:
@@ -2554,6 +2603,19 @@ gltf_validate_asset:
 .nd_nx:
     add w5, w5, 1
     b .nd_lp
+
+    // Reject OOB children[] entries written to slots [num_nodes .. GLTF_MAX_NODES-1]
+.val_oob_children:
+    cbz w3, .ok                         // if nodes[] absent, node table was never initialized
+.oob_ch_lp:
+    cmp w5, GLTF_MAX_NODES
+    b.hs .ok
+    add x6, x4, x5, lsl 7
+    ldr w7, [x6, GltfNode.parent]
+    cmp w7, -1
+    b.ne .bad                           // child index >= num_nodes!
+    add w5, w5, 1
+    b .oob_ch_lp
 
 .ok:
     mov x0, 1
@@ -2581,6 +2643,7 @@ gltf_parse_json:
         str wzr, [x21, GltfAsset.num_meshes]
         str wzr, [x21, GltfAsset.num_prims]
         str wzr, [x21, GltfAsset.num_nodes]
+        mov w24, 0                      // seen top-level section bitmask
 
         mov x0, x19
         mov x1, x20
@@ -2626,6 +2689,9 @@ gltf_parse_json:
         adr x2, js_bufferViews
         bl mat.mat_tok_eq
         cbz x0, .k_acc
+        tst w24, 1
+        b.ne .fail
+        orr w24, w24, 1
         mov x0, x19
         mov x1, x20
         mov x2, x21
@@ -2639,6 +2705,9 @@ gltf_parse_json:
         adr x2, js_accessors
         bl mat.mat_tok_eq
         cbz x0, .k_mat
+        tst w24, 2
+        b.ne .fail
+        orr w24, w24, 2
         mov x0, x19
         mov x1, x20
         mov x2, x21
@@ -2652,6 +2721,9 @@ gltf_parse_json:
         adr x2, js_materials
         bl mat.mat_tok_eq
         cbz x0, .k_mesh
+        tst w24, 4
+        b.ne .fail
+        orr w24, w24, 4
         mov x0, x19
         mov x1, x20
         mov x2, x21
@@ -2665,6 +2737,9 @@ gltf_parse_json:
         adr x2, js_meshes
         bl mat.mat_tok_eq
         cbz x0, .k_node
+        tst w24, 8
+        b.ne .fail
+        orr w24, w24, 8
         mov x0, x19
         mov x1, x20
         mov x2, x21
@@ -2678,6 +2753,9 @@ gltf_parse_json:
         adr x2, js_nodes
         bl mat.mat_tok_eq
         cbz x0, .k_skip
+        tst w24, 16
+        b.ne .fail
+        orr w24, w24, 16
         mov x0, x19
         mov x1, x20
         mov x2, x21
@@ -2741,7 +2819,7 @@ gltf_parse_glb:
         cmp x19, 20
         b.lo .fail
         cmp x19, x1
-        b.hi .fail
+        b.ne .fail                      // exact GLB total length (no truncation or trailing garbage)
 
         // Chunk 0 MUST be JSON (glTF 2.0 spec §4.4)
         ldr w20, [x0, 12]               // json_len
@@ -2759,8 +2837,9 @@ gltf_parse_glb:
         add x22, x0, 20                 // json_ptr
         mov x23, 0                      // bin_ptr = NULL
         mov x24, 0                      // bin_len = 0
+        mov x10, 1                      // chunk_idx = 1
 
-        // Walk optional remaining chunks (BIN and/or unknown chunks per spec §4.4)
+        // Walk optional remaining chunks: BIN allowed only as chunk 1 (at most once) per spec §4.4
     .ck_lp:
         cmp x21, x19
         b.hs .parse_now
@@ -2778,10 +2857,12 @@ gltf_parse_glb:
         movi w4, GLB_CHUNK_BIN
         cmp w7, w4
         b.ne .ck_nx
-        cbnz x23, .ck_nx                // use first BIN chunk
+        cmp x10, 1
+        b.ne .fail                      // BIN chunk must be chunk 1 (reject duplicate or late BIN)
         add x23, x0, x5                 // bin_ptr
         mov x24, x6                     // bin_len
     .ck_nx:
+        add x10, x10, 1
         mov x21, x9
         b .ck_lp
 
@@ -3367,35 +3448,62 @@ gltf_bake_adreno_verts:
         ldr s7, [x22, 36]               // c2.y
         ldr s16, [x22, 40]              // c2.z
 
-        // n_col0 = c1 x c2
+        // n_col0 = c1 x c2, det = dot(c0, n_col0) -> scale by 1/det to form true (A^-1)^T!
+        // Fixes BOTH mirrored scales (det < 0 normal flip) and tiny scales (s^2 underflow)!
         fmul s17, s4, s16
         fmsub s17, s5, s7, s17
         fmul s18, s5, s6
         fmsub s18, s3, s16, s18
         fmul s19, s3, s7
         fmsub s19, s4, s6, s19
+
+        // det = c0.x * n0.x + c0.y * n0.y + c0.z * n0.z -> s20; inv_det -> s20 (1.0 if |det| <= 1e-30)
+        fmul s20, s0, s17
+        fmadd s20, s1, s18, s20
+        fmadd s20, s2, s19, s20
+        fabs s21, s20
+        movi w9, 0x0da24260             // ~1e-30f
+        fmov s22, w9
+        movi w9, 0x3f800000             // 1.0f
+        fmov s23, w9
+        fcmp s21, s22
+        b.gt .inv_det_ok
+        fmov s20, s23
+        b .apply_inv_det
+    .inv_det_ok:
+        fdiv s20, s23, s20              // 1.0 / det (preserves sign for mirrored transforms!)
+    .apply_inv_det:
+        fmul s17, s17, s20
+        fmul s18, s18, s20
+        fmul s19, s19, s20
         str s17, [sp, frame.nmat + 0]
         str s18, [sp, frame.nmat + 4]
         str s19, [sp, frame.nmat + 8]
 
-        // n_col1 = c2 x c0
+        // n_col1 = (c2 x c0) / det
         fmul s17, s7, s2
         fmsub s17, s16, s1, s17
         fmul s18, s16, s0
         fmsub s18, s6, s2, s18
         fmul s19, s6, s1
         fmsub s19, s7, s0, s19
+        fmul s17, s17, s20
+        fmul s18, s18, s20
+        fmul s19, s19, s20
         str s17, [sp, frame.nmat + 12]
         str s18, [sp, frame.nmat + 16]
         str s19, [sp, frame.nmat + 20]
 
-        // n_col2 = c0 x c1
+        // n_col2 = (c0 x c1) / det
         fmul s17, s1, s5
         fmsub s17, s2, s4, s17
         fmul s18, s2, s3
         fmsub s18, s0, s5, s18
         fmul s19, s0, s4
         fmsub s19, s1, s3, s19
+        fmul s17, s17, s20
+        fmul s18, s18, s20
+        fmul s19, s19, s20
         str s17, [sp, frame.nmat + 24]
         str s18, [sp, frame.nmat + 28]
         str s19, [sp, frame.nmat + 32]

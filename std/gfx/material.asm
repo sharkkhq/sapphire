@@ -126,7 +126,7 @@ end
 contract mat_parse_f32
     inputs    x0, x1
     outputs   x0, v0
-    clobbers  x1..x7, x9..x11, v1..v4, flags
+    clobbers  x1..x7, x9..x15, v1..v2, flags
     stack_max 0
     stack_net 0
 end
@@ -177,12 +177,12 @@ mat_f32_consts:
     f32 1.5             // [12]
     f32 5.0             // [16]
     f32 1000000.0       // [20] max finite emissive bound
-    f32 0.04            // [24] min GGX roughness / dielectric F0
-    f32 0.891267681     // [28] key light diffuse radiance (2.8 / pi)
+    f32 0.04            // [24] min GGX roughness
+    f32 0.318309886     // [28] exact 1 / pi
     f32 0.14            // [32] hemisphere ambient term
-    f32 1e-6            // [36] vector length epsilon
-    f32 2.8             // [40] key light radiance (for specular)
-    f32 0.1             // [44]
+    f32 1e-6            // [36] linear NdotV epsilon
+    f32 2.8             // [40] directional key light radiance
+    f32 1e-20           // [44] squared vector length epsilon
     f32 0.96            // [48] 1 - 0.04
 
 align 8
@@ -539,7 +539,8 @@ mat_parse_u32:
     ret
 
 // mat_parse_f32(x0=ptr, x1=end) -> x0=next_ptr (0 on fail), s0=f32 value
-// Parses [+-]? digits (.digits)? ([eE][+-]?digits)? using f64 accumulator -> f32.
+// Parses [+-]? digits (.digits)? ([eE][+-]?digits)? using a 19-digit u64 significand +
+// exact signed decimal exponent so arbitrary leading/trailing zero runs never overflow f64.
 mat_parse_f32:
     cmp x0, x1
     b.hs .fail
@@ -555,11 +556,11 @@ mat_parse_f32:
     b.ne .digits
     add x0, x0, 1
 .digits:
-    adr x11, mat_f64_10
-    ldr d1, [x11, 0]                    // 10.0
-    ldr d2, [x11, 8]                    // 0.1
-    fmov d0, xzr                        // acc = 0.0
+    mov x12, 0                          // mant (u64, up to 19 significant digits)
+    mov w13, 0                          // sig_digits (0..19)
+    mov w14, 0                          // dec_exp (signed i32)
     mov w4, 0                           // saw_digit = 0
+    mov x15, 10
 .int_lp:
     cmp x0, x1
     b.hs .chk_seen
@@ -568,15 +569,26 @@ mat_parse_f32:
     cmp w5, 9
     b.hi .chk_dot
     mov w4, 1
-    ucvtf d3, w5
-    fmadd d0, d0, d1, d3                // acc = acc * 10 + digit
+    cbnz w13, .int_sig
+    cbz w5, .int_adv                    // skip leading zeros
+.int_sig:
+    cmp w13, 19
+    b.hs .int_extra
+    madd x12, x12, x15, x5
+    add w13, w13, 1
+    b .int_adv
+.int_extra:
+    cmp w14, 4000
+    b.ge .int_adv
+    add w14, w14, 1                     // extra integer digit beyond 19
+.int_adv:
     add x0, x0, 1
     b .int_lp
+
 .chk_dot:
     cmp w3, '.'
     b.ne .chk_seen
     add x0, x0, 1
-    fmov d4, d2                         // scale = 0.1
 .frac_lp:
     cmp x0, x1
     b.hs .chk_seen
@@ -585,21 +597,34 @@ mat_parse_f32:
     cmp w5, 9
     b.hi .chk_seen
     mov w4, 1
-    ucvtf d3, w5
-    fmadd d0, d3, d4, d0                // acc += digit * scale
-    fmul d4, d4, d2                     // scale *= 0.1
+    cbnz w13, .frac_sig
+    cbnz w5, .frac_sig
+    // Leading fractional zero before first significant digit
+    cmp w14, -4000
+    b.le .frac_adv
+    sub w14, w14, 1
+    b .frac_adv
+.frac_sig:
+    cmp w13, 19
+    b.hs .frac_adv                      // ignore trailing frac digits past 19 sig digits
+    madd x12, x12, x15, x5
+    add w13, w13, 1
+    sub w14, w14, 1
+.frac_adv:
     add x0, x0, 1
     b .frac_lp
+
 .chk_seen:
     cbz w4, .fail
     // Optional exponent [eE][+-]?digits
+    mov w7, 0                           // signed exp_val = 0
     cmp x0, x1
-    b.hs .finish
+    b.hs .apply_exp
     ldrb w3, [x0]
     cmp w3, 'e'
     b.eq .parse_exp
     cmp w3, 'E'
-    b.ne .finish
+    b.ne .apply_exp
 .parse_exp:
     add x0, x0, 1
     cmp x0, x1
@@ -616,7 +641,6 @@ mat_parse_f32:
     b.ne .exp_dig
     add x0, x0, 1
 .exp_dig:
-    mov w7, 0                           // exp_val = 0
     mov w9, 0                           // saw_exp_digit = 0
 .exp_lp:
     cmp x0, x1
@@ -626,7 +650,7 @@ mat_parse_f32:
     cmp w5, 9
     b.hi .exp_done
     mov w9, 1
-    cmp w7, 100
+    cmp w7, 1000
     b.hs .exp_skip
     mov w10, 10
     madd w7, w7, w10, w5
@@ -635,27 +659,50 @@ mat_parse_f32:
     b .exp_lp
 .exp_done:
     cbz w9, .fail
-    cmp w7, 45                          // clamp to safe IEEE-754 f32 range (underflows to 0 or overflows to Inf)
-    b.ls .exp_apply
-    mov w7, 45
-.exp_apply:
-    cbz w6, .exp_pos_lp
-.exp_neg_lp:
-    cbz w7, .finish
-    fmul d0, d0, d2                     // *= 0.1
-    sub w7, w7, 1
-    b .exp_neg_lp
-.exp_pos_lp:
-    cbz w7, .finish
-    fmul d0, d0, d1                     // *= 10.0
-    sub w7, w7, 1
-    b .exp_pos_lp
+    cbz w6, .apply_exp
+    neg w7, w7
+
+.apply_exp:
+    // Zero significand -> exact +/- 0.0f regardless of exponent
+    cbnz x12, .nonzero
+    fmov d0, xzr
+    b .finish
+.nonzero:
+    // eff_exp = dec_exp + signed_exp; normalized magnitude ~ 10^(eff_exp + sig_digits - 1)
+    add w14, w14, w7                    // eff_exp (signed)
+    add w6, w14, w13
+    sub w6, w6, 1                       // floor(log10(|val|))
+    cmp w6, 39
+    b.gt .fail                          // guaranteed > FLT_MAX (3.4e38)
+    cmp w6, -47
+    b.ge .scale_d0
+    fmov d0, xzr                        // guaranteed underflow to 0.0f
+    b .finish
+.scale_d0:
+    ucvtf d0, x12
+    adr x11, mat_f64_10
+    ldr d1, [x11, 0]                    // exact 10.0
+    cmp w14, 0
+    b.eq .finish
+    b.lt .scale_neg
+.scale_pos:
+    cbz w14, .finish
+    fmul d0, d0, d1
+    sub w14, w14, 1
+    b .scale_pos
+.scale_neg:
+    neg w14, w14
+.scale_neg_lp:
+    cbz w14, .finish
+    fdiv d0, d0, d1                     // exact division by 10.0 avoids repeated 0.1 rounding drift
+    sub w14, w14, 1
+    b .scale_neg_lp
 .finish:
     cbz w2, .cvt
     fneg d0, d0
 .cvt:
     fcvt s0, d0
-    // Reject non-finite result (Inf/NaN from extreme exponent)
+    // Reject non-finite result (Inf/NaN)
     fmov w5, s0
     movi w6, 0x7f800000
     and w5, w5, w6
@@ -1108,7 +1155,8 @@ mat_shade_lit:
     adr x9, mat_f32_consts
     ldr s28, [x9, 0]                    // 0.0
     ldr s29, [x9, 4]                    // 1.0
-    ldr s30, [x9, 36]                   // 1e-6 eps
+    ldr s30, [x9, 36]                   // 1e-6 linear eps
+    ldr s31, [x9, 44]                   // 1e-20 squared length eps
 
     // Albedo = base_color * (vcol4 ? vcol4 : (1,1,1,1)) -> s16, s17, s18, s19
     ldr s16, [x0, MaterialPbr.base_r]
@@ -1139,14 +1187,21 @@ mat_shade_lit:
 
 .lit_path:
     // Load & normalize N (s0,s1,s2), V (s3,s4,s5), L (s6,s7,s20)
+    // Reject non-finite squared length (NaN/+Inf) as well as <= 1e-20
     ldr s0, [x1, 0]
     ldr s1, [x1, 4]
     ldr s2, [x1, 8]
     fmul s21, s0, s0
     fmadd s21, s1, s1, s21
     fmadd s21, s2, s2, s21
-    fcmp s21, s30
+    fmov w7, s21
+    movi w9, 0x7f800000
+    and w7, w7, w9
+    cmp w7, w9
+    b.eq .n_def
+    fcmp s21, s31
     b.gt .n_norm
+.n_def:
     fmov s0, s28
     fmov s1, s29
     fmov s2, s28
@@ -1165,8 +1220,13 @@ mat_shade_lit:
     fmul s21, s3, s3
     fmadd s21, s4, s4, s21
     fmadd s21, s5, s5, s21
-    fcmp s21, s30
+    fmov w7, s21
+    and w7, w7, w9
+    cmp w7, w9
+    b.eq .v_def
+    fcmp s21, s31
     b.gt .v_norm
+.v_def:
     fmov s3, s28
     fmov s4, s28
     fmov s5, s29
@@ -1185,8 +1245,13 @@ mat_shade_lit:
     fmul s21, s6, s6
     fmadd s21, s7, s7, s21
     fmadd s21, s20, s20, s21
-    fcmp s21, s30
+    fmov w7, s21
+    and w7, w7, w9
+    cmp w7, w9
+    b.eq .l_def
+    fcmp s21, s31
     b.gt .l_norm
+.l_def:
     fmov s6, s28
     fmov s7, s29
     fmov s20, s28
@@ -1199,6 +1264,7 @@ mat_shade_lit:
     fmul s20, s20, s21
 
 .check_ds:
+    adr x9, mat_f32_consts              // restore consts base after using w9 as mask
     // NdotV = dot(N, V); if DOUBLE_SIDED and NdotV < 0, flip N = -N
     fmul s21, s0, s3
     fmadd s21, s1, s4, s21
@@ -1227,7 +1293,7 @@ mat_shade_lit:
     fmul s26, s23, s23
     fmadd s26, s24, s24, s26
     fmadd s26, s25, s25, s26
-    fcmp s26, s30
+    fcmp s26, s31
     b.gt .h_norm
     fmov s23, s0
     fmov s24, s1
@@ -1295,9 +1361,16 @@ mat_shade_lit:
     fmul s7, s7, s7                     // u^4
     fmul s6, s7, s6                     // u^5
 
-    // F0 = mix(0.04, albedo.rgb, metallic) -> (s23, s24, s25)
+    // Dielectric F0 from MaterialPbr.ior: F0_d = ((ior - 1) / (ior + 1))^2 (= 0.04 at ior=1.5)
+    ldr s4, [x0, MaterialPbr.ior]
+    fsub s20, s4, s29                   // ior - 1
+    fadd s4, s4, s29                    // ior + 1
+    fdiv s4, s20, s4
+    fmul s4, s4, s4                     // s4 = F0_dielectric
+
+    // F0 = mix(F0_dielectric, albedo.rgb, metallic) -> (s23, s24, s25)
     fsub s7, s29, s0                    // 1 - metallic
-    fmul s20, s4, s7                    // 0.04 * (1 - metallic)
+    fmul s20, s4, s7                    // F0_d * (1 - metallic)
     fmadd s23, s16, s0, s20             // F0.r
     fmadd s24, s17, s0, s20             // F0.g
     fmadd s25, s18, s0, s20             // F0.b
@@ -1310,20 +1383,20 @@ mat_shade_lit:
     fsub s26, s29, s25
     fmadd s25, s26, s6, s25
 
-    // Diffuse weight: kd = (1 - metallic) * NdotL / pi (energy-conserving) -> s20
-    // Ambient term: 0.12 * ao * albedo (keeps shadowed faces readable with subtle tint)
+    // Diffuse weight: kd = (1 - metallic) * NdotL * (I / pi) + ambient * ao
+    // Specular weight: ks = D * G / (4 * NdotV * NdotL) * NdotL * I  (single key light I = 2.8!)
     ldr s26, [x0, MaterialPbr.ao_strength]
-    ldr s27, [x9, 32]                   // 0.08 ambient
-    fmul s26, s26, s27                  // amb = 0.08 * ao
-    ldr s27, [x9, 28]                   // 1 / pi
+    ldr s27, [x9, 32]                   // 0.14 ambient
+    fmul s26, s26, s27                  // amb = 0.14 * ao
+    ldr s27, [x9, 28]                   // exact 1 / pi
+    ldr s4,  [x9, 40]                   // key light radiance I = 2.8
     fmul s20, s7, s22                   // (1 - metallic) * NdotL
-    fmul s20, s20, s27                  // * (1/pi)
-    fadd s20, s20, s26                  // diffuse + ambient scalar for albedo
+    fmul s20, s20, s27                  // * (1 / pi)
+    fmadd s20, s20, s4, s26             // * I + ambient
 
-    // Specular scalar = s5 * NdotL * 2.8 -> s5
-    ldr s27, [x9, 40]                   // 2.8 key light radiance
+    // Specular scalar = s5 * NdotL * I -> s5
     fmul s5, s5, s22
-    fmul s5, s5, s27
+    fmul s5, s5, s4
 
     // Final color = albedo * (diffuse+ambient) + F * spec + emissive -> (s16, s17, s18)
     ldr s0, [x0, MaterialPbr.emissive_r]
@@ -1342,15 +1415,15 @@ mat_shade_lit:
     fadd s18, s18, s2
 
 .clamp_store:
-    // Clamp RGBA to [0.0, 1.0] and store to out_rgba4*
-    fmax s16, s16, s28
-    fmin s16, s16, s29
-    fmax s17, s17, s28
-    fmin s17, s17, s29
-    fmax s18, s18, s28
-    fmin s18, s18, s29
-    fmax s19, s19, s28
-    fmin s19, s19, s29
+    // NaN-safe clamp RGBA to [0.0, 1.0] (fmaxnm/fminnm convert NaN -> 0.0) and store to out_rgba4*
+    fmaxnm s16, s16, s28
+    fminnm s16, s16, s29
+    fmaxnm s17, s17, s28
+    fminnm s17, s17, s29
+    fmaxnm s18, s18, s28
+    fminnm s18, s18, s29
+    fmaxnm s19, s19, s28
+    fminnm s19, s19, s29
     str s16, [x5, 0]
     str s17, [x5, 4]
     str s18, [x5, 8]

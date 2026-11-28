@@ -1,0 +1,76 @@
+# Reusable PBR Material Format (`.kmat`) & glTF 2.0 / GLB 2.0 Library
+
+Kyogre provides two freestanding Layer 0/1 graphics libraries with zero OS dependencies, zero heap allocations, 0 bytes emitted on `import`, and 100% machine-verified contracts (`kyogre advise --contracts`):
+
+- **`std/gfx/material.asm`** — Reusable 64-byte GPU-uniform-aligned PBR metallic-roughness material (`MaterialPbr`), binary `.kmat` container pack/parse, human-readable text `.kmat` parser, and GGX + Schlick Fresnel shading.
+- **`std/gfx/gltf.asm`** — Dedicated freestanding glTF 2.0 & GLB 2.0 parser, hierarchical node transform resolver, geometry extractor, and direct Adreno A7xx hardware 3D vertex baker.
+
+---
+
+## 1. Reusable Material Format (`std/gfx/material.asm`)
+
+### `MaterialPbr` Layout (64 bytes = 4 × `vec4`, 16-byte GPU uniform aligned)
+
+Maps 1:1 to both glTF 2.0 `pbrMetallicRoughness` and GPU constant/UBO/SSBO buffers:
+
+| Offset | Fields | Type | Default (`mat_init_default` / glTF) |
+| :--- | :--- | :--- | :--- |
+| `+0` | `base_r, base_g, base_b, base_a` | `f32 × 4` | `1.0, 1.0, 1.0, 1.0` |
+| `+16` | `emissive_r, emissive_g, emissive_b, metallic` | `f32 × 4` | `0.0, 0.0, 0.0, 0.0` (`1.0` in glTF) |
+| `+32` | `roughness, ao_strength, alpha_cutoff, ior` | `f32 × 4` | `0.5` (`1.0` in glTF), `1.0, 0.5, 1.5` |
+| `+48` | `flags, base_color_tex, mr_tex, normal_tex` | `u32 × 4` | `0, 0xffffffff, 0xffffffff, 0xffffffff` |
+
+- `flags` bitfield:
+  - bit `0`: `MAT_FLAG_DOUBLE_SIDED`
+  - bit `1`: `MAT_FLAG_UNLIT` (`KHR_materials_unlit`)
+  - bits `3:2`: `alpha_mode` (`0 = OPAQUE`, `1 = MASK`, `2 = BLEND`)
+  - bits `4..6`: `MAT_FLAG_HAS_BASE_TEX`, `MAT_FLAG_HAS_MR_TEX`, `MAT_FLAG_HAS_NORMAL_TEX` (enforced coherent with `!= MAT_TEX_NONE` by `mat_validate`).
+
+### Binary `.kmat` Container
+
+A compact little-endian material library container (`16 + count * 64` bytes):
+
+- `KmatHeader` (16 bytes): `magic = "KMAT"` (`0x54414d4b`), `version = 1` (`u16`), `flags = 0` (`u16`), `count` (`u32`), `reserved = 0` (`u32`).
+- Followed by `count` tightly packed 64-byte `MaterialPbr` records.
+- Packed via `mat_pack_kmat(dst, dst_cap, mats*, count) -> bytes` and unpacked via `mat_parse_kmat(src, src_len, mats_out*, max_mats) -> count|-1` (alignment-safe, validates every record for NaN/Inf, range, and flag coherence).
+
+### Human-Readable Text `.kmat`
+
+Line-oriented `key = value` text format (`#` comments, LF or CRLF, scientific notation floats):
+
+```ini
+# Reusable Kyogre PBR material (.kmat)
+base_color   = 0.14 0.82 0.56 1.0
+emissive     = 0.01 0.04 0.03
+metallic     = 0.35
+roughness    = 0.30
+ao           = 1.0
+ior          = 1.52
+alpha_mode   = opaque     # opaque | mask | blend
+alpha_cutoff = 0.5
+double_sided = false
+unlit        = false
+base_color_tex = none     # u32 texture index or none
+```
+
+Parsed into `MaterialPbr` via `mat_parse_text(src, src_len, mat_out*) -> 1|0`.
+
+### Surface Shading (`mat_shade_lit`)
+
+`mat_shade_lit(mat*, nrm3*, view3*, light3*, vcol4_or_null, out_rgba4*)` evaluates GGX microfacet NDF + Smith-Schlick geometry + Schlick Fresnel (`(1 - V·H)^5` without `powf`/`expf`) + diffuse/ambient + emissive, clamping roughness to `>= 0.04`, flipping backfacing normals when `MAT_FLAG_DOUBLE_SIDED` is set, and bypassing lighting when `MAT_FLAG_UNLIT` is set.
+
+---
+
+## 2. Freestanding glTF 2.0 / GLB 2.0 Library (`std/gfx/gltf.asm`)
+
+- **Caller-owned `GltfAsset` (8,368 bytes)**: Zero internal heap allocation (`32` bufferViews, `64` accessors, `16` `MaterialPbr` materials, `16` meshes, `32` primitives, `32` hierarchical nodes).
+- **Entry points**:
+  - `gltf_parse_glb(glb_ptr, glb_len, asset*) -> 1|0`: Validates the 12-byte GLB 2.0 header (`"glTF"`, `version == 2`), JSON chunk, optional BIN chunk, and safely skips unknown trailing chunks per glTF 2.0 §4.4.
+  - `gltf_parse_json(json_ptr, json_len, bin_ptr, bin_len, asset*) -> 1|0`: Standalone `.gltf` JSON + separate binary buffer slice.
+  - `gltf_node_local_matrix(asset*, node_idx, out_mat4*) -> 1|0` and `gltf_node_world_matrix(asset*, node_idx, out_mat4*) -> 1|0`: Resolves explicit `matrix` or `T * R(quat) * S` across arbitrary acyclic parent chains.
+  - `gltf_extract_primitive(asset*, prim_idx, verts_out*, max_verts, idx_out*, max_idx, out_nv_ni*) -> 1|0`: Extracts `POSITION`, optional `NORMAL`, `TEXCOORD_0` (`f32`/`u8n`/`u16n`), `COLOR_0` (`VEC3`/`VEC4` `f32`/`u8n`/`u16n`, default white), and expands `u8`/`u16`/`u32` (or sequential) indices into `u32[]` with strict bounds and primitive-restart sentinel rejection.
+  - `gltf_bake_adreno_verts(verts_in*, count, mat_or_null*, model_mat_or_null*, cam_pos3*, light_dir3*, out_32b*) -> 1|0`: Transforms positions by `model_mat`, transforms normals by the 3×3 cofactor (inverse-transpose) matrix, shades via `mat_shade_lit`, and outputs 32-byte `AdrenoVertex` records directly consumable by `std/gpu/adreno/gfx.asm`.
+
+## 3. Live Hardware Proof
+
+See `examples/gpu/adreno_gltf_render.asm`: parses a 2-mesh, 3-node hierarchical GLB 2.0 scene (`SceneRoot -> GemNode + PedestalNode`), applies a round-tripped text→binary `.kmat` emerald-chrome material override to the pedestal while preserving the GLB's brushed-gold PBR material on the octahedron gem, and renders both meshes in a single PM4 submission with `TILE6_3` Z32 hardware depth on live Qualcomm Adreno X1-85 silicon.
