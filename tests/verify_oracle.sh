@@ -310,11 +310,11 @@ entry:
 	ret
 EOF
 cp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
-./kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_before.bin"
-./kyogre advise --arch x86 "$TMP/adv_x64.asm" > "$TMP/adv_out1.txt"
-./kyogre advise --arch x86 "$TMP/adv_x64.asm" --explain > "$TMP/adv_exp.txt"
-./kyogre advise --arch x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
-./kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_after.bin"
+./bootstrap/kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_before.bin"
+./bootstrap/kyogre advise --arch x86 "$TMP/adv_x64.asm" > "$TMP/adv_out1.txt"
+./bootstrap/kyogre advise --arch x86 "$TMP/adv_x64.asm" --explain > "$TMP/adv_exp.txt"
+./bootstrap/kyogre advise --arch x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
+./bootstrap/kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_after.bin"
 
 cmp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
 cmp "$TMP/adv_before.bin" "$TMP/adv_after.bin"
@@ -332,7 +332,7 @@ fi
 test ! -s "$TMP/adv_bad.out"
 test -s "$TMP/adv_bad.err"
 
-# AArch64 --intent vs default + clean exit on selfhost/kyogre.asm!
+# AArch64 --intent vs default + clean exit on src/kyogre.asm!
 cat > "$TMP/adv_a64.asm" <<'EOF'
 bits 64
 scan:
@@ -344,12 +344,12 @@ scan:
 	end
 	ret
 EOF
-./kyogre advise --arch aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
-./kyogre advise --arch aarch64 "$TMP/adv_a64.asm" --intent > "$TMP/adv_a64_int.txt"
+./bootstrap/kyogre advise --arch aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
+./bootstrap/kyogre advise --arch aarch64 "$TMP/adv_a64.asm" --intent > "$TMP/adv_a64_int.txt"
 test ! -s "$TMP/adv_a64_def.txt"
 grep -q "\[flag-source\]" "$TMP/adv_a64_int.txt"
 grep -q "until n == 0" "$TMP/adv_a64_int.txt"
 
-# Run kyogre advise on our entire 18k-line selfhost/kyogre.asm!
-./kyogre advise --arch aarch64 selfhost/kyogre.asm > "$TMP/adv_sh.txt"
+# Run kyogre advise on our entire self-hosted src/kyogre.asm!
+./kyogre advise --arch aarch64 src/kyogre.asm > "$TMP/adv_sh.txt"
 echo "PASS: kyogre advise CLI (default, --intent, --explain, --hide, error handling, selfhost scan)!"

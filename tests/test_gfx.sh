@@ -7,8 +7,8 @@ cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-KYOGRE="${KYOGRE:-./kyogre}"
-SELFHOST="${SELFHOST:-./kyogre-selfhost}"
+KYOGRE="${KYOGRE:-./bootstrap/kyogre}"
+SELFHOST="${SELFHOST:-./kyogre}"
 
 echo "==> 1. Zero-byte import guarantee (all 18 ABI/CLI/Win32/GFX modules)"
 cat > "$TMP/zero_import.asm" << 'EOF'

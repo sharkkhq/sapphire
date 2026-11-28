@@ -1,5 +1,7 @@
 # Build outputs
 /kyogre
+/kyogre.s1
+/kyogre.next
 /kyogre-selfhost
 /kyogre-selfhost.s1
 /kyogre_s1

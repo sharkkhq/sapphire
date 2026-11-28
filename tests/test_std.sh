@@ -20,8 +20,8 @@ import "std/os/linux.asm" as linux
 EOF
 
 for arch in aarch64 x86; do
-    ./kyogre as --arch "$arch" -I . "$TMP/import_only.asm" -o "$TMP/imp_${arch}_c.bin"
-    ./kyogre-selfhost as --arch "$arch" -I . "$TMP/import_only.asm" -o "$TMP/imp_${arch}_sh.bin"
+    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/import_only.asm" -o "$TMP/imp_${arch}_c.bin"
+    ./kyogre as --arch "$arch" -I . "$TMP/import_only.asm" -o "$TMP/imp_${arch}_sh.bin"
     sz_c=$(wc -c < "$TMP/imp_${arch}_c.bin")
     sz_sh=$(wc -c < "$TMP/imp_${arch}_sh.bin")
     if [ "$sz_c" -ne 0 ] || [ "$sz_sh" -ne 0 ]; then
@@ -56,16 +56,16 @@ emit linux.text
 EOF
 
 for arch in aarch64 x86; do
-    ./kyogre as --arch "$arch" -I . "$TMP/emit_all.asm" -o "$TMP/all_${arch}_c.bin"
-    ./kyogre-selfhost as --arch "$arch" -I . "$TMP/emit_all.asm" -o "$TMP/all_${arch}_sh.bin"
+    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/emit_all.asm" -o "$TMP/all_${arch}_c.bin"
+    ./kyogre as --arch "$arch" -I . "$TMP/emit_all.asm" -o "$TMP/all_${arch}_sh.bin"
     cmp "$TMP/all_${arch}_c.bin" "$TMP/all_${arch}_sh.bin"
-    adv_out=$(./kyogre advise --arch "$arch" -I . "$TMP/emit_all.asm")
+    adv_out=$(./bootstrap/kyogre advise --arch "$arch" -I . "$TMP/emit_all.asm")
     if [ -n "$adv_out" ]; then
         echo "FAIL: kyogre advise reported findings on std/ ($arch):"
         echo "$adv_out"
         exit 1
     fi
-    ct_out=$(./kyogre advise --arch "$arch" --contracts -I . "$TMP/emit_all.asm")
+    ct_out=$(./bootstrap/kyogre advise --arch "$arch" --contracts -I . "$TMP/emit_all.asm")
     proven_cnt=$(printf '%s\n' "$ct_out" | grep -c '^\[PROVEN' || true)
     if [ "$proven_cnt" -ne 37 ] || printf '%s\n' "$ct_out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: expected all 37 std/ contracts PROVEN on $arch (got proven=$proven_cnt):"
@@ -552,8 +552,8 @@ s_ok:         byte "STD_OK\n"
 file_end:
 EOF
 
-./kyogre as --arch aarch64 -I . "$TMP/std_runtime.asm" -o "$TMP/std_rt_c"
-./kyogre-selfhost as --arch aarch64 -I . "$TMP/std_runtime.asm" -o "$TMP/std_rt_sh"
+./bootstrap/kyogre as --arch aarch64 -I . "$TMP/std_runtime.asm" -o "$TMP/std_rt_c"
+./kyogre as --arch aarch64 -I . "$TMP/std_runtime.asm" -o "$TMP/std_rt_sh"
 cmp "$TMP/std_rt_c" "$TMP/std_rt_sh"
 chmod +x "$TMP/std_rt_sh"
 out=$("$TMP/std_rt_sh")
@@ -572,7 +572,7 @@ if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/ma
     echo "FAIL: Layer 1 module must be genuinely freestanding (no OS/syscall references)"; exit 1
 fi
 # Disassemble full x86-64 std/ output cleanly via kyogre dis
-./kyogre dis --arch x86 --bits 64 --org 0x400000 "$TMP/all_x86_c.bin" > "$TMP/all_x86.dis"
+./bootstrap/kyogre dis --arch x86 --bits 64 --org 0x400000 "$TMP/all_x86_c.bin" > "$TMP/all_x86.dis"
 if grep -q 'db 0x' "$TMP/all_x86.dis"; then
     echo "FAIL: x86-64 std/ disassembly contained undecoded bytes"; exit 1
 fi

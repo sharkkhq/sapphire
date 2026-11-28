@@ -7,8 +7,8 @@ cd "$ROOT"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-SELFHOST="${SELFHOST:-./kyogre-selfhost}"
-KYOGRE="${KYOGRE:-./kyogre}"
+SELFHOST="${SELFHOST:-./kyogre}"
+KYOGRE="${KYOGRE:-./bootstrap/kyogre}"
 
 echo "==> 1. Zero-byte import guarantee & Layer 0/1 boundaries (selfhost + C17)"
 cat > "$TMP/zero_gpu.asm" << 'EOF'
