@@ -8,6 +8,8 @@ end
 
 import "../std/abi/elf64.asm" as elf
 import "../std/abi/linux.asm" as lsys
+import "../std/gpu/shader_ir.asm" as shir
+import "../std/gpu/spirv.asm" as gpu_spv
 
 bits 64
 org 0x400000
@@ -1531,6 +1533,7 @@ align 4
 include once "core.asm"
 align 4
 include once "shader.asm" as shdr
+emit gpu_spv.text
 include once "ext.asm"
 align 4
 include once "frames.asm"

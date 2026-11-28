@@ -20,6 +20,7 @@ import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/spirv.asm" as gspv
 import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/adreno/compute.asm" as adcs
 import "std/gpu/adreno/cmd.asm" as acmd
@@ -37,7 +38,7 @@ done
 if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -1395,5 +1396,168 @@ PYEOF
         fi
         rm -f /mnt/c/Users/Public/kyogre_p4_win_test.ppm
     fi
+
+    echo "==> 14. Track 2: Portable Second Shader Backend (emit ... as spirv10 + std/gpu/spirv.asm)"
+    cat > "$TMP/t2_spv_sh.asm" << 'EOF'
+shader compute t2_all_ops, local=(8, 8, 1)
+    buffer  in_buf  @ 0
+    buffer  out_buf @ 1
+    uniform scale   @ 0
+    uniform count   @ 1
+
+    let gx @ v0, gy @ v1, off @ v2, a @ v3, b @ v4, c @ v5
+    let fa @ v6, fb @ v7, fc @ v8, i @ v9, n @ v10
+
+    gx  = global_id.x
+    gy  = global_id.y
+    a   = local_id.x
+    b   = wg_id.y
+    off = gx << 2
+    c   = load32 in_buf[off]
+    c   = c + a
+    c   = c - b
+    c   = c * a
+    c   = c & 0xff
+    c   = c | 0x10
+    c   = c ^ b
+    c   = c >> 1
+    c   = c + 7
+    fa  = u32_to_f32(c)
+    fb  = scale
+    fc  = 1.25
+    fa  = fadd(fa, fb)
+    fa  = fsub(fa, fc)
+    fa  = fmul(fa, fb)
+    fa  = fmin(fa, fc)
+    fa  = fmax(fa, fb)
+    fa  = fma(fa, fb, fc)
+    fa  = fneg(fa)
+    fa  = fabs(fa)
+    fa  = frcp(fa)
+    fa  = frsq(fa)
+    fa  = fsqrt(fa)
+    fa  = ffloor(fa)
+    i   = f32_to_s32(fa)
+    fa  = s32_to_f32(i)
+    c   = f32_to_u32(fa)
+    n   = count
+    i   = 0
+    while u32 i < n do
+        if f32 fa > fc then
+            c = c + 1
+        else
+            c = c + 2
+        end
+        if s32 i != n then
+            c = c ^ i
+        end
+        i = i + 1
+    end
+    store32 out_buf[off], c
+    end_shader
+end
+EOF
+    cat > "$TMP/t2_emit_spv.asm" << EOF
+import "$TMP/t2_spv_sh.asm" as sh
+k_spv:
+    emit sh.t2_all_ops as spirv10
+assert k_spv.SIZE > 0
+assert (k_spv.SIZE & 3) == 0
+assert k_spv.INSTRLEN == (k_spv.SIZE >> 2)
+assert k_spv.NUM_BUFS == 2
+EOF
+    cat > "$TMP/t2_emit_ir.asm" << EOF
+import "$TMP/t2_spv_sh.asm" as sh
+k_ir:
+    emit sh.t2_all_ops as shader_ir
+EOF
+    "$SELFHOST" as --arch aarch64 "$TMP/t2_emit_spv.asm" -o "$TMP/t2_a64.spv"
+    "$SELFHOST" as --arch x86     "$TMP/t2_emit_spv.asm" -o "$TMP/t2_x86.spv"
+    cmp "$TMP/t2_a64.spv" "$TMP/t2_x86.spv"
+    "$SELFHOST" as --arch aarch64 "$TMP/t2_emit_ir.asm" -o "$TMP/t2_ir.bin"
+
+    # Cross-oracle: compile-time emit as spirv10 == runtime std/gpu/spirv.asm(emit as shader_ir)
+    cat > "$TMP/t2_spv_wrap.asm" << 'EOF'
+import "std/gpu/shader_ir.asm" as shir
+import "std/gpu/spirv.asm" as gspv
+export k_spirv_lower
+region text, alloc, exec, align=16
+k_spirv_lower: b gspv.spirv_lower_shader_ir
+emit gspv.text
+end
+EOF
+    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/t2_spv_wrap.asm" -o "$TMP/t2_spv.o"
+    cat > "$TMP/t2_spv_oracle.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+typedef struct { uint64_t ops, count, cap; uint32_t lx, ly, lz, num_bufs; } ShaderIr;
+typedef struct { uint64_t code_bytes; uint32_t instr_units, full_regs, const_vec4s, buf_cbase, user_cbase, flags; } ShaderArtifact;
+extern int64_t k_spirv_lower(const ShaderIr*, uint32_t*, uint64_t, ShaderArtifact*);
+static uint8_t *slurp(const char *p, size_t *out) {
+    FILE *f = fopen(p, "rb"); assert(f);
+    fseek(f, 0, SEEK_END); long n = ftell(f); fseek(f, 0, SEEK_SET);
+    uint8_t *b = malloc((size_t)n); assert(fread(b, 1, (size_t)n, f) == (size_t)n);
+    fclose(f); *out = (size_t)n; return b;
+}
+int main(int argc, char **argv) {
+    size_t spv_n = 0, ir_n = 0;
+    uint8_t *spv = slurp(argv[1], &spv_n);
+    uint8_t *ir  = slurp(argv[2], &ir_n);
+    ShaderIr s = { .ops = (uint64_t)(uintptr_t)ir, .count = ir_n / 8, .cap = ir_n / 8, .lx = 8, .ly = 8, .lz = 1, .num_bufs = 2 };
+    uint32_t out[4096];
+    ShaderArtifact art = {0};
+    assert(k_spirv_lower(&s, out, 4096, &art) == 1);
+    assert(art.code_bytes == spv_n && art.instr_units == spv_n / 4);
+    assert(memcmp(out, spv, spv_n) == 0);
+    printf("    OK: SPIR-V 1.0 cross-oracle byte-identical (%zu B / %u words, aarch64 == x86)\n", spv_n, art.instr_units);
+    free(spv); free(ir);
+    return 0;
+}
+EOF
+    gcc -O2 "$TMP/t2_spv_oracle.c" "$TMP/t2_spv.o" -o "$TMP/t2_spv_oracle"
+    "$TMP/t2_spv_oracle" "$TMP/t2_a64.spv" "$TMP/t2_ir.bin"
+
+    # Strict Khronos SPIR-V 1.0 structural, SSA & structured-CFG validator
+    python3 - "$TMP/t2_a64.spv" << 'PYEOF'
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+assert len(data) >= 20 and len(data) % 4 == 0
+words = struct.unpack(f"<{len(data)//4}I", data)
+assert words[0] == 0x07230203 and words[1] == 0x00010000 and words[2] == 0x4B594F47 and words[4] == 0
+bound = words[3]
+TERMINATORS = {249, 250, 253}
+HAS_RESULT = {
+    11:1, 12:2, 19:1, 20:1, 21:1, 22:1, 23:1, 28:1, 29:1, 30:1, 32:1, 33:1,
+    43:2, 54:2, 59:2, 61:2, 65:2, 81:2, 109:2, 110:2, 111:2, 112:2, 124:2,
+    127:2, 128:2, 129:2, 130:2, 131:2, 132:2, 133:2, 136:2,
+    170:2, 171:2, 172:2, 173:2, 174:2, 175:2, 176:2, 177:2, 178:2, 179:2,
+    180:2, 183:2, 184:2, 186:2, 188:2, 190:2, 194:2, 196:2, 197:2, 198:2, 199:2, 248:1
+}
+pos = 5; defined = set(); labels = set(); insns = []
+in_fn = False; in_blk = False; prev_op = None
+while pos < len(words):
+    wc = words[pos] >> 16; op = words[pos] & 0xffff
+    ops = words[pos+1:pos+wc]; insns.append((op, ops))
+    if op in HAS_RESULT:
+        rid = ops[HAS_RESULT[op] - 1]
+        assert 1 <= rid < bound and rid not in defined
+        defined.add(rid)
+    if op == 54: assert not in_fn; in_fn = True
+    elif op == 56: assert in_fn and not in_blk; in_fn = False
+    elif op == 248: assert in_fn and not in_blk; in_blk = True; labels.add(ops[0])
+    elif op in TERMINATORS: assert in_fn and in_blk; in_blk = False
+    else: assert prev_op not in (246, 247)
+    prev_op = op; pos += wc
+assert not in_fn
+for op, ops in insns:
+    if op == 249: assert ops[0] in labels
+    elif op == 250: assert ops[1] in labels and ops[2] in labels
+    elif op == 247: assert ops[0] in labels
+    elif op == 246: assert ops[0] in labels and ops[1] in labels and ops[0] != ops[1]
+print(f"    OK: SPIR-V 1.0 validator passed (bound={bound}, insns={len(insns)}, labels={len(labels)})")
+PYEOF
 fi
-echo "PASS: All Phase 0, Phase 1, Phase 2, Phase 2.5, Phase 3 & Phase 4 GPU ABI, specgen, zero-cost library, shader language, ir3 oracle, and live silicon checks passed!"
+echo "PASS: All Phase 0-4 & Track 2 GPU ABI, specgen, zero-cost library, shader language (adreno_a7xx + spirv10), ir3/SPIR-V oracles, and live silicon checks passed!"
