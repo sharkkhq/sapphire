@@ -12,7 +12,14 @@ if_arch aarch64
 VREG_MAX = 32
 BUF_MAX  = 4
 UNIF_MAX = 16
+TEX_MAX  = 4
 SH_CF_MAX_DEPTH = 16
+
+// ---- Portable Shader Stages (packed into ShaderIr.num_bufs bits[15:8]) ----
+SH_STAGE_COMPUTE  = 0
+SH_STAGE_VERTEX   = 1
+SH_STAGE_FRAGMENT = 2
+SH_STAGE_COUNT    = 3
 
 // ---- Portable Compare Types & Predicates (for SH_OP_IF / SH_OP_WHILE_COND) ----
 SH_CMP_LT = 0
@@ -48,7 +55,12 @@ SH_SYS_IN_COL_X    = 13
 SH_SYS_IN_COL_Y    = 14
 SH_SYS_IN_COL_Z    = 15
 SH_SYS_IN_COL_W    = 16
-SH_SYS_COUNT       = 17
+// Track 5: 3rd vertex attribute (r2.xyzw = in_uv / custom vec4)
+SH_SYS_IN_UV_X     = 17
+SH_SYS_IN_UV_Y     = 18
+SH_SYS_IN_UV_Z     = 19
+SH_SYS_IN_UV_W     = 20
+SH_SYS_COUNT       = 21
 
 // ---- Portable Compute IR Opcodes ----
 SH_OP_END         = 0     // terminate shader invocation
@@ -100,6 +112,8 @@ SH_OP_ATOMIC_ADD_U32   = 43 // dst = atomic_add(buf[imm32][byte_off=src0], val=s
 SH_OP_SHARED_BYTES     = 44 // declare workgroup shared memory size in bytes (imm32, 4..32768)
 // Track 4: Fragment shader perspective barycentric interpolation
 SH_OP_BARY_F           = 45 // dst = bary.f(vpc_slot=src0, ei=imm32&1)
+// Track 5: 2D hardware texture sampling (writes RGBA f32 into dst..dst+3; dst <= 28)
+SH_OP_SAMPLE_TEX2D     = 46 // (dst..dst+3) = sample2d(tex=imm32, u=src0, v=src1)
 
 SH_MAX_SHARED_BYTES = 32768
 
@@ -121,7 +135,7 @@ struct ShaderIr
     local_x:  u32           // workgroup local size X
     local_y:  u32           // workgroup local size Y
     local_z:  u32           // workgroup local size Z
-    num_bufs: u32           // number of abstract storage buffers (0..BUF_MAX)
+    num_bufs: u32           // bits[7:0]=num_bufs (0..BUF_MAX), bits[15:8]=stage (0=CS,1=VS,2=FS)
 end
 assert ShaderIr.SIZE == 40
 
@@ -301,6 +315,22 @@ contract shir_bary_f
     stack_net 0
 end
 
+contract shir_set_stage
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x2, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_sample_tex2d
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -440,6 +470,7 @@ shir_immop:
 // shir_store_u32(x0=ir, w1=buf_id, w2=byte_off_vreg, w3=val_vreg) -> x0=1 ok / 0 fail
 shir_store_u32:
     ldr w9, [x0, ShaderIr.num_bufs]
+    and w9, w9, 0xff
     cmp w1, w9
     b.hs .fail
     cmp w2, VREG_MAX
@@ -459,6 +490,7 @@ shir_store_u32:
 // shir_load_u32(x0=ir, w1=dst_vreg, w2=buf_id, w3=byte_off_vreg) -> x0=1 ok / 0 fail
 shir_load_u32:
     ldr w9, [x0, ShaderIr.num_bufs]
+    and w9, w9, 0xff
     cmp w2, w9
     b.hs .fail
     cmp w1, VREG_MAX
@@ -604,6 +636,41 @@ shir_bary_f:
     mov w2, w1
     mov w1, SH_OP_BARY_F
     mov w4, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_set_stage(x0=ir, w1=stage(0..2)) -> x0=1 ok / 0 fail
+shir_set_stage:
+    cbz x0, .fail
+    cmp w1, SH_STAGE_COUNT
+    b.hs .fail
+    ldr w2, [x0, ShaderIr.num_bufs]
+    and w2, w2, 0xff
+    orr w2, w2, w1, lsl 8
+    str w2, [x0, ShaderIr.num_bufs]
+    mov x0, 1
+    ret
+.fail:
+    mov x0, 0
+    ret
+
+// shir_sample_tex2d(x0=ir, w1=dst_base(0..28), w2=u_vreg, w3=v_vreg, w4=tex_idx(0..3)) -> x0=1 ok / 0 fail
+shir_sample_tex2d:
+    cmp w1, VREG_MAX - 3
+    b.hs .fail
+    cmp w2, VREG_MAX
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    cmp w4, TEX_MAX
+    b.hs .fail
+    mov w5, w4
+    mov w4, w3
+    mov w3, w2
+    mov w2, w1
+    mov w1, SH_OP_SAMPLE_TEX2D
     b shir_emit
 .fail:
     mov x0, 0

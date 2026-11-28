@@ -244,6 +244,14 @@ contract ir3_enc_bary_f
     stack_net 0
 end
 
+contract ir3_enc_sam_f32
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x3
+    stack_max 0
+    stack_net 0
+end
+
 contract ir3_emit_addr64
     inputs    x0, x1, x2, x3
     outputs   x0
@@ -479,6 +487,20 @@ ir3_enc_bary_f:
     orr x0, x3, x1
     ret
 
+// ir3_enc_sam_f32(w0=dst_gpr, w1=src1_uv_gpr, w2=tex_samp_idx) -> x0=insn64
+// Cat5 sam.f32 (xyzw)r{dst}, r{src1}, s#{idx}, t#{idx} (Mesa ir3-cat5.xml: cat=5, opc=3, TYPE_F32=1,
+// WRMASK=0xf, S2EN_BINDLESS=0, FULL=1).
+ir3_enc_sam_f32:
+    and x0, x0, 0xff
+    and x1, x1, 0xff
+    and x2, x2, 0xf
+    movi x3, (5 << 61) | (3 << 54) | (1 << 44) | (0xf << 40) | 1
+    orr x3, x3, x0, lsl 32
+    orr x3, x3, x2, lsl 25              // TEX (bits 31:25)
+    orr x3, x3, x2, lsl 21              // SAMP (bits 24:21)
+    orr x0, x3, x1, lsl 1               // SRC1 (bits 8:1)
+    ret
+
 // ir3_emit_addr64(x0=Ir3Out*, w1=base_cslot, w2=off_gpr, w3=scr0_gpr) -> x0=1 ok / 0 overflow
 // Computes exact 64-bit GPU VA with unsigned 32-bit carry into scr0:scr1:
 ir3_emit_addr64:
@@ -578,6 +600,10 @@ ir3_lower_shader_ir:
         str wzr, [sp, frame.saw_bary_ei]
 
         ldr w9, [x19, shir.ShaderIr.num_bufs]
+        ubfx w10, w9, 8, 8
+        cmp w10, shir.SH_STAGE_COUNT
+        b.hs .fail
+        and w9, w9, 0xff
         cmp w9, shir.BUF_MAX
         b.hi .fail
 
@@ -607,6 +633,11 @@ ir3_lower_shader_ir:
         b.eq .scan_chk_dst
         cmp w9, shir.SH_OP_BARY_F
         b.eq .scan_chk_dst
+        cmp w9, shir.SH_OP_SAMPLE_TEX2D
+        b.ne .scan_chk_if
+        add w13, w13, 3             // SAMPLE_TEX2D writes dst..dst+3!
+        b .scan_chk_dst
+    .scan_chk_if:
         cmp w9, shir.SH_OP_IF
         b.hs .scan_no_dst
     .scan_chk_dst:
@@ -655,6 +686,8 @@ ir3_lower_shader_ir:
         cmp w9, shir.SH_OP_STORE_SHARED_U32
         b.eq .scan_chk_s1
         cmp w9, shir.SH_OP_ATOMIC_ADD_U32
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_SAMPLE_TEX2D
         b.ne .scan_no_s1
     .scan_chk_s1:
         cmp w15, w10
@@ -736,6 +769,7 @@ ir3_lower_shader_ir:
         cmp w28, shir.UNIF_MAX
         b.hs .fail
         ldr w1, [x19, shir.ShaderIr.num_bufs]
+        and w1, w1, 0xff
         add w1, w28, w1, lsl 1      // cslot = num_bufs * 2 + uniform_slot
         ldr w10, [sp, frame.max_cslot]
         cmp w1, w10
@@ -1145,6 +1179,7 @@ ir3_lower_shader_ir:
         b.ne .not_store
         ldrb w14, [x26, shir.ShaderIrOp.src1]
         ldr w10, [x19, shir.ShaderIr.num_bufs]
+        and w10, w10, 0xff
         cmp w27, w10
         b.hs .fail
         cmp w28, shir.VREG_MAX
@@ -1198,6 +1233,7 @@ ir3_lower_shader_ir:
         b.ne .not_load
         ldrb w14, [x26, shir.ShaderIrOp.src1]
         ldr w10, [x19, shir.ShaderIr.num_bufs]
+        and w10, w10, 0xff
         cmp w28, w10
         b.hs .fail
         cmp w27, shir.VREG_MAX
@@ -1816,6 +1852,7 @@ ir3_lower_shader_ir:
         ldrb w14, [x26, shir.ShaderIrOp.src1]
         ldr  w15, [x26, shir.ShaderIrOp.imm32]  // buf_id
         ldr w10, [x19, shir.ShaderIr.num_bufs]
+        and w10, w10, 0xff
         cmp w15, w10
         b.hs .fail
         cmp w27, shir.VREG_MAX
@@ -1869,7 +1906,7 @@ ir3_lower_shader_ir:
 
         // ---- Track 4: SH_OP_BARY_F (dst = bary.f(vpc_slot=src0, ei=imm32&1)) ----
         cmp w9, shir.SH_OP_BARY_F
-        b.ne .fail
+        b.ne .not_bary_f
         ldr w10, [sp, frame.saw_bary_ei]
         cbnz w10, .fail                     // reject bary after (ei) VPC release!
         cmp w27, shir.VREG_MAX
@@ -1888,6 +1925,66 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
+        b .emit_alu_sync
+    .not_bary_f:
+
+        // ---- Track 5: SH_OP_SAMPLE_TEX2D ((dst..dst+3) = sample2d(tex=imm32, u=src0, v=src1)) ----
+        cmp w9, shir.SH_OP_SAMPLE_TEX2D
+        b.ne .fail
+        ldrb w14, [x26, shir.ShaderIrOp.src1]
+        ldr  w15, [x26, shir.ShaderIrOp.imm32]
+        cmp w27, shir.VREG_MAX - 3
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        cmp w14, shir.VREG_MAX
+        b.hs .fail
+        cmp w15, shir.TEX_MAX
+        b.hs .fail
+        // Copy u -> scr0, v -> scr0+1 so Cat5 sam gets guaranteed contiguous (u, v) GPR pair!
+        ldr w0, [sp, frame.scr0]
+        add w1, w28, IR3_REG_V0_BASE
+        bl ir3_enc_mov_gpr
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        ldr w0, [sp, frame.scr0]
+        add w0, w0, 1
+        add w1, w14, IR3_REG_V0_BASE
+        bl ir3_enc_mov_gpr
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // (rpt3)nop: ALU -> Cat5 coordinate hazard wait
+        mov w0, 3
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Cat5 sam.f32 (xyzw)r{dst+4}, r{scr0}, s#{tex}, t#{tex}
+        add w0, w27, IR3_REG_V0_BASE
+        ldr w1, [sp, frame.scr0]
+        mov w2, w15
+        bl ir3_enc_sam_f32
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // (sy)nop: wait for TPL1 texture return before any consumer reads dst..dst+3
+        mov w0, 0
+        mov w1, 1
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .next_op
 
     .emit_alu_sync:
         mov w0, 3                           // (rpt3)nop: covers A7xx ALU-to-ALU latency
@@ -1960,6 +2057,7 @@ ir3_lower_shader_ir:
         str w2, [x20, shir.ShaderArtifact.const_vec4s]
         str wzr, [x20, shir.ShaderArtifact.buf_cbase]
         ldr w2, [x19, shir.ShaderIr.num_bufs]
+        and w2, w2, 0xff
         lsl w2, w2, 1                       // user_cbase = num_bufs * 2
         str w2, [x20, shir.ShaderArtifact.user_cbase]
         ldr w2, [sp, frame.max_cf_depth]

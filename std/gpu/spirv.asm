@@ -25,8 +25,11 @@ SPV_BUILTIN_LOCAL_ID     = 27
 SPV_BUILTIN_GLOBAL_ID    = 28
 
 OP_TYPE_BOOL             = 20
+OP_TYPE_IMAGE            = 25
+OP_TYPE_SAMPLED_IMAGE    = 27
 OP_TYPE_ARRAY            = 28
 OP_TYPE_RUNTIME_ARRAY    = 29
+OP_IMAGE_SAMPLE_IMPL_LOD = 87
 OP_CONVERT_F_TO_U        = 109
 OP_CONVERT_F_TO_S        = 110
 OP_CONVERT_S_TO_F        = 111
@@ -90,11 +93,11 @@ ID_T_RTARR     = 11
 ID_T_SSBO_BLK  = 12
 ID_PTR_UNI_BLK = 13
 ID_PTR_UNI_U32 = 14
-ID_T_U32_8     = 15
+ID_T_U32_16    = 15
 ID_T_PC_BLK    = 16
 ID_PTR_PC_BLK  = 17
 ID_PTR_PC_U32  = 18
-ID_C_8         = 20
+ID_C_16        = 20
 ID_C_0         = 21
 ID_C_2         = 22
 ID_C_31        = 23
@@ -108,7 +111,28 @@ ID_T_SH_ARR    = 33                 // OpTypeArray %u32 %c_sh_words (when shared
 ID_PTR_WG_ARR  = 34                 // OpTypePointer Workgroup %ID_T_SH_ARR
 ID_PTR_WG_U32  = 35                 // OpTypePointer Workgroup %u32
 ID_V_SHARED    = 36                 // OpVariable %ID_PTR_WG_ARR Workgroup
-ID_CONST_BASE  = 37
+// Track 5: Graphics (Vertex & Fragment) fixed SSA IDs (emitted only when stage != 0)
+ID_T_FVEC4     = 37
+ID_T_FVEC2     = 38
+ID_T_GL_PERV   = 39
+ID_PTR_OUT_GLP = 40
+ID_PTR_OUT_FV4 = 41
+ID_PTR_IN_FV4  = 42
+ID_T_IMG2D     = 43
+ID_T_SAMPIMG   = 44
+ID_PTR_UC_SIMG = 45
+ID_V_GL_PERV   = 46
+ID_V_IN_POS    = 47                 // VS input Location 0
+ID_V_IN_COL    = 48                 // VS input Location 1
+ID_V_IN_UV     = 49                 // VS input Location 2
+ID_V_OUT0      = 50                 // VS Output Location 0 / FS Output Location 0
+ID_V_OUT1      = 51                 // VS Output Location 1
+ID_V_OUT2      = 52                 // VS Output Location 2
+ID_V_VAR0      = 53                 // FS Input Location 0
+ID_V_VAR1      = 54                 // FS Input Location 1
+ID_V_VAR2      = 55                 // FS Input Location 2
+ID_V_TEX0      = 56                 // FS UniformConstant Sampler2D Set 0 Binding 0..3 (56..59)
+ID_CONST_BASE  = 60
 
 SPV_MAX_CONSTS = 256
 
@@ -144,8 +168,12 @@ struct SpvCtx
     err:        u32                 // nonzero on overflow/invalid
     shared_w:   u32                 // workgroup shared memory size in u32 words (0..8192)
     cf_stack:   u64                 // SpvCfEntry[SH_CF_MAX_DEPTH]
+    stage:      u32                 // 0=compute, 1=vertex, 2=fragment
+    gfx_in:     u32                 // VS: attr mask (bits 0..2); FS: input vec4 count (0..3)
+    gfx_out:    u32                 // VS: output varying vec4 count (0..3); FS: 1
+    tex_mask:   u32                 // FS: 4-bit mask of sampled textures t0..t3
 end
-assert SpvCtx.SIZE == 88
+assert SpvCtx.SIZE == 104
 
 // ============================================================================
 // Machine-Checkable Contracts
@@ -236,6 +264,30 @@ contract spv_emit_cmp
     stack_net 0
 end
 
+contract spv_pack_store_vec4
+    inputs    x0, x1, x2
+    outputs   none
+    clobbers  x0..x5, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract spv_pass0
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x12, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract spv_emit_preamble
+    inputs    x0, x1, x2
+    outputs   none
+    clobbers  x0..x5, flags
+    stack_max 128
+    stack_net 0
+end
+
 contract spirv_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
@@ -290,13 +342,13 @@ spv_intern_const:
     ret
 .c2:
     cmp w1, 2
-    b.ne .c8
+    b.ne .c16
     mov w0, ID_C_2
     ret
-.c8:
-    cmp w1, 8
+.c16:
+    cmp w1, 16
     b.ne .c31
-    mov w0, ID_C_8
+    mov w0, ID_C_16
     ret
 .c31:
     cmp w1, 31
@@ -568,60 +620,76 @@ spv_emit_cmp:
     word OP_FORD_LESS_THAN, OP_FORD_LESS_THAN_EQ, OP_FORD_GREATER_THAN, OP_FORD_GREATER_THAN_EQ, OP_FORD_EQUAL, OP_FUNORD_NOT_EQUAL
 
 align 4
-// spirv_lower_shader_ir(x0=ShaderIr*, x1=u32* out_words, x2=out_cap_words, x3=ShaderArtifact* out_art) -> x0=1 ok / 0 fail
-spirv_lower_shader_ir:
-    frame save x30, x19..x27, locals(ctx: SpvCtx, cvals: u32[SPV_MAX_CONSTS], cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH]) align 16
-        cbz x0, .fail
-        cbz x1, .fail
-        cbz x3, .fail
-        cmp x2, 64
-        b.lo .fail
-        mov x19, x0                 // ShaderIr*
-        mov x20, x3                 // ShaderArtifact*
-        add x21, sp, frame.ctx      // SpvCtx*
+// Internal helper: spv_pack_store_vec4(x0=SpvCtx*, w1=vreg_base, w2=dst_ptr_id)
+// Loads v[base..base+3], bitcasts each u32 -> f32, constructs vec4, and emits OpStore dst_ptr_id.
+spv_pack_store_vec4:
+    frame save x30, x19..x23, locals(fids: u32[4]) align 16
+        mov x19, x0
+        mov w20, w1
+        mov w21, w2
+        mov w22, 0
+    .lp:
+        cmp w22, 4
+        b.hs .pack
+        mov x0, x19
+        add w1, w20, w22
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x19
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        add x3, sp, frame.fids
+        str w0, [x3, x22, lsl 2]
+        add w22, w22, 1
+        b .lp
+    .pack:
+        mov x0, x19
+        bl spv_new_id
+        mov w23, w0                 // vec4_id
+        mov x0, x19
+        mov w1, spv.OP_COMPOSITE_CONSTRUCT
+        mov w2, 7
+        bl spv_hdr
+        mov x0, x19
+        mov w1, ID_T_FVEC4
+        bl spv_w
+        mov x0, x19
+        mov w1, w23
+        bl spv_w
+        mov x0, x19
+        ldr w1, [sp, frame.fids + 0]
+        bl spv_w
+        mov x0, x19
+        ldr w1, [sp, frame.fids + 4]
+        bl spv_w
+        mov x0, x19
+        ldr w1, [sp, frame.fids + 8]
+        bl spv_w
+        mov x0, x19
+        ldr w1, [sp, frame.fids + 12]
+        bl spv_w
+        mov x0, x19
+        mov w1, spv.OP_STORE
+        mov w2, 3
+        bl spv_hdr
+        mov x0, x19
+        mov w1, w21
+        bl spv_w
+        mov x0, x19
+        mov w1, w23
+        bl spv_w
+    end
+    ret
 
-        // Validate ShaderIr dimensions & buffer count
+align 4
+// Internal helper: spv_pass0(x0=SpvCtx*, x1=ShaderIr*, w2=num_bufs) -> x0=1 ok / 0 fail
+spv_pass0:
+    frame save x30, x19..x27 align 16
+        mov x21, x0
+        mov x19, x1
+        mov w24, w2
         ldr x22, [x19, shir.ShaderIr.ops]
         ldr x23, [x19, shir.ShaderIr.count]
-        cbz x22, .fail
-        cbz x23, .fail
-        ldr w4, [x19, shir.ShaderIr.local_x]
-        ldr w5, [x19, shir.ShaderIr.local_y]
-        ldr w6, [x19, shir.ShaderIr.local_z]
-        cbz w4, .fail
-        cbz w5, .fail
-        cbz w6, .fail
-        cmp w4, 1024
-        b.hi .fail
-        cmp w5, 1024
-        b.hi .fail
-        cmp w6, 1024
-        b.hi .fail
-        mul w7, w4, w5
-        mul w7, w7, w6
-        cmp w7, 1024
-        b.hi .fail
-        ldr w24, [x19, shir.ShaderIr.num_bufs]
-        cmp w24, shir.BUF_MAX
-        b.hi .fail
-
-        // Initialize SpvCtx
-        str x1,  [x21, SpvCtx.out_buf]
-        str xzr, [x21, SpvCtx.out_words]
-        str x2,  [x21, SpvCtx.out_cap]
-        add x9, sp, frame.cvals
-        str x9,  [x21, SpvCtx.const_vals]
-        str wzr, [x21, SpvCtx.num_consts]
-        str wzr, [x21, SpvCtx.max_vreg]
-        str wzr, [x21, SpvCtx.uses_unif]
-        str wzr, [x21, SpvCtx.cf_depth]
-        str wzr, [x21, SpvCtx.max_cf]
-        str wzr, [x21, SpvCtx.saw_end]
-        str wzr, [x21, SpvCtx.err]
-        str wzr, [x21, SpvCtx.shared_w]
-        add x9, sp, frame.cfstk
-        str x9,  [x21, SpvCtx.cf_stack]
-
         // ---- Pass 0: Validate ops, find max_vreg, collect deduplicated u32 constants, detect uniforms ----
         mov x25, 0                  // op index
         mov w26, 0                  // max_vreg
@@ -637,8 +705,8 @@ spirv_lower_shader_ir:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_SHARED_BYTES
-        b.hi .fail
+        cmp w4, shir.SH_OP_SAMPLE_TEX2D
+        b.hi .p0_fail
 
         // Track vreg bounds per opcode class
         cmp w4, shir.SH_OP_STORE_U32
@@ -671,10 +739,14 @@ spirv_lower_shader_ir:
         b.eq .p0_atom
         cmp w4, shir.SH_OP_SHARED_BYTES
         b.eq .p0_shbytes
+        cmp w4, shir.SH_OP_BARY_F
+        b.eq .p0_bary
+        cmp w4, shir.SH_OP_SAMPLE_TEX2D
+        b.eq .p0_tex2d
 
         // Standard dst vreg check
         cmp w5, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w5, w26
         csel w26, w5, w26, hi
 
@@ -682,7 +754,7 @@ spirv_lower_shader_ir:
         b.eq .p0_imm
         // src0 is a vreg for all remaining ops
         cmp w6, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, w26
         csel w26, w6, w26, hi
 
@@ -702,14 +774,14 @@ spirv_lower_shader_ir:
         b.hs .p0_u1_chk
         // Binary (ADD/SUB/MUL/AND/OR/XOR/FADD/FSUB/FMUL/FMIN/FMAX/FMA) -> check src1
         cmp w7, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w7, w26
         csel w26, w7, w26, hi
         cmp w4, shir.SH_OP_FMA
         b.ne .p0_nx
         // FMA: imm32 is src2 vreg!
         cmp w8, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w8, w26
         csel w26, w8, w26, hi
         b .p0_nx
@@ -718,11 +790,11 @@ spirv_lower_shader_ir:
         b .p0_nx
     .p0_store:
         cmp w5, w24                 // dst = buf_id < num_bufs
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w7, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, w26
         csel w26, w6, w26, hi
         cmp w7, w26
@@ -730,11 +802,11 @@ spirv_lower_shader_ir:
         b .p0_nx
     .p0_load:
         cmp w5, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, w24                 // src0 = buf_id < num_bufs
-        b.hs .fail
+        b.hs .p0_fail
         cmp w7, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w5, w26
         csel w26, w5, w26, hi
         cmp w7, w26
@@ -742,31 +814,48 @@ spirv_lower_shader_ir:
         b .p0_nx
     .p0_unif:
         cmp w5, shir.VREG_MAX
-        b.hs .fail
-        cmp w6, 8
-        b.hs .fail
+        b.hs .p0_fail
+        cmp w6, shir.UNIF_MAX
+        b.hs .p0_fail
         cmp w5, w26
         csel w26, w5, w26, hi
         mov w9, 1
         str w9, [x21, SpvCtx.uses_unif]
         mov x0, x21
-        mov w1, w6                  // intern uniform slot index 0..7
+        mov w1, w6                  // intern uniform slot index 0..15
         bl spv_intern_const
-        cbz w0, .fail
+        cbz w0, .p0_fail
         b .p0_nx
     .p0_sys:
         cmp w5, shir.VREG_MAX
-        b.hs .fail
-        cmp w6, shir.SH_SYS_COMPUTE_COUNT
-        b.hs .fail
+        b.hs .p0_fail
         cmp w5, w26
         csel w26, w5, w26, hi
+        ldr w9, [x21, SpvCtx.stage]
+        cbnz w9, .p0_sys_vs
+        cmp w6, shir.SH_SYS_COMPUTE_COUNT
+        b.hs .p0_fail
+        b .p0_nx
+    .p0_sys_vs:
+        cmp w9, shir.SH_STAGE_VERTEX
+        b.ne .p0_fail
+        cmp w6, shir.SH_SYS_IN_POS_X
+        b.lo .p0_fail
+        cmp w6, shir.SH_SYS_COUNT
+        b.hs .p0_fail
+        sub w10, w6, shir.SH_SYS_IN_POS_X
+        lsr w10, w10, 2             // 0=in_pos, 1=in_col, 2=in_uv
+        mov w11, 1
+        lsl w11, w11, w10
+        ldr w12, [x21, SpvCtx.gfx_in]
+        orr w12, w12, w11
+        str w12, [x21, SpvCtx.gfx_in]
         b .p0_nx
     .p0_cmp:
         cmp w6, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w7, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, w26
         csel w26, w6, w26, hi
         cmp w7, w26
@@ -778,43 +867,49 @@ spirv_lower_shader_ir:
         mov x0, x21
         mov w1, w8
         bl spv_intern_const
-        cbz w0, .fail
+        cbz w0, .p0_fail
         b .p0_nx
     .p0_ld_sh:
+        ldr w9, [x21, SpvCtx.stage]
+        cbnz w9, .p0_fail
         cmp w5, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w5, w26
         csel w26, w5, w26, hi
         cmp w6, w26
         csel w26, w6, w26, hi
         b .p0_nx
     .p0_st_sh:
+        ldr w9, [x21, SpvCtx.stage]
+        cbnz w9, .p0_fail
         cmp w6, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w7, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, w26
         csel w26, w6, w26, hi
         cmp w7, w26
         csel w26, w7, w26, hi
         b .p0_nx
     .p0_bar:
+        ldr w9, [x21, SpvCtx.stage]
+        cbnz w9, .p0_fail
         mov x0, x21
         mov w1, SPV_SEM_ACQREL_WG
         bl spv_intern_const
-        cbz w0, .fail
+        cbz w0, .p0_fail
         b .p0_nx
     .p0_atom:
         cmp w5, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w6, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w7, shir.VREG_MAX
-        b.hs .fail
+        b.hs .p0_fail
         cmp w8, w24                 // imm32 = buf_id < num_bufs
-        b.hs .fail
+        b.hs .p0_fail
         cmp w5, w26
         csel w26, w5, w26, hi
         cmp w6, w26
@@ -824,14 +919,16 @@ spirv_lower_shader_ir:
         mov x0, x21
         mov w1, 1                   // ScopeDevice = 1
         bl spv_intern_const
-        cbz w0, .fail
+        cbz w0, .p0_fail
         b .p0_nx
     .p0_shbytes:
+        ldr w9, [x21, SpvCtx.stage]
+        cbnz w9, .p0_fail
         cbz w8, .p0_nx
         tst w8, 3
-        b.ne .fail
+        b.ne .p0_fail
         cmp w8, shir.SH_MAX_SHARED_BYTES
-        b.hi .fail
+        b.hi .p0_fail
         lsr w8, w8, 2               // word count
         ldr w9, [x21, SpvCtx.shared_w]
         cmp w8, w9
@@ -840,7 +937,49 @@ spirv_lower_shader_ir:
         mov x0, x21
         mov w1, w8
         bl spv_intern_const
-        cbz w0, .fail
+        cbz w0, .p0_fail
+        b .p0_nx
+    .p0_bary:
+        ldr w9, [x21, SpvCtx.stage]
+        cmp w9, shir.SH_STAGE_FRAGMENT
+        b.ne .p0_fail
+        cmp w5, shir.VREG_MAX
+        b.hs .p0_fail
+        cmp w6, 12                  // up to 3 vec4 varying locations (slots 0..11)
+        b.hs .p0_fail
+        cmp w5, w26
+        csel w26, w5, w26, hi
+        lsr w10, w6, 2
+        add w10, w10, 1             // required input vec4 locations (1..3)
+        ldr w11, [x21, SpvCtx.gfx_in]
+        cmp w10, w11
+        csel w10, w10, w11, hi
+        str w10, [x21, SpvCtx.gfx_in]
+        b .p0_nx
+    .p0_tex2d:
+        ldr w9, [x21, SpvCtx.stage]
+        cmp w9, shir.SH_STAGE_FRAGMENT
+        b.ne .p0_fail
+        cmp w5, shir.VREG_MAX - 3
+        b.hs .p0_fail
+        cmp w6, shir.VREG_MAX
+        b.hs .p0_fail
+        cmp w7, shir.VREG_MAX
+        b.hs .p0_fail
+        cmp w8, shir.TEX_MAX
+        b.hs .p0_fail
+        add w10, w5, 3
+        cmp w10, w26
+        csel w26, w10, w26, hi
+        cmp w6, w26
+        csel w26, w6, w26, hi
+        cmp w7, w26
+        csel w26, w7, w26, hi
+        mov w10, 1
+        lsl w10, w10, w8
+        ldr w11, [x21, SpvCtx.tex_mask]
+        orr w11, w11, w10
+        str w11, [x21, SpvCtx.tex_mask]
         b .p0_nx
     .p0_end:
         mov w27, 1
@@ -849,27 +988,56 @@ spirv_lower_shader_ir:
         add x25, x25, 1
         b .p0_lp
     .p0_done:
-        cbz w27, .fail              // shader must terminate with SH_OP_END
+        cbz w27, .p0_fail              // shader must terminate with SH_OP_END
+        // Ensure VS/FS allocate all epilogue output vregs and compute gfx_out count
+        ldr w9, [x21, SpvCtx.stage]
+        cmp w9, shir.SH_STAGE_VERTEX
+        b.ne .p0_chk_fs
+        // VS outputs: out_pos=v4..v7 (always), var0=v8..v11 (if max_vreg>=8), var1=v12..v15 (>=12), var2=v16..v19 (>=16)
+        mov w10, 0
+        cmp w26, 8
+        b.lo .p0_vs_min
+        mov w10, 1
+        cmp w26, 12
+        b.lo .p0_vs_min
+        mov w10, 2
+        cmp w26, 16
+        b.lo .p0_vs_min
+        mov w10, 3
+    .p0_vs_min:
+        str w10, [x21, SpvCtx.gfx_out]
+        lsl w11, w10, 2
+        add w11, w11, 7             // 7 (pos only), 11 (1 var), 15 (2 vars), 19 (3 vars)
+        cmp w26, w11
+        csel w26, w11, w26, lo
+        b .p0_set_max
+    .p0_chk_fs:
+        cmp w9, shir.SH_STAGE_FRAGMENT
+        b.ne .p0_set_max
+        mov w10, 1
+        str w10, [x21, SpvCtx.gfx_out]
+        cmp w26, 3                  // FS outputs out_color = v0..v3
+        mov w11, 3
+        csel w26, w11, w26, lo
+    .p0_set_max:
         str w26, [x21, SpvCtx.max_vreg]
 
-        // Assign non-colliding SSA IDs:
-        //   1..32: fixed types, built-in constants & global interface vars
-        //   33 .. 33+num_consts-1: Pass-0 deduplicated u32 constants
-        //   main_id = 33 + num_consts
-        //   entry_lbl = main_id + 1
-        //   vreg_base = main_id + 2 (v0..v_max)
-        //   next_id = vreg_base + max_vreg + 1
-        ldr w4, [x21, SpvCtx.num_consts]
-        add w5, w4, ID_CONST_BASE
-        str w5, [x21, SpvCtx.main_id]
-        add w6, w5, 1
-        str w6, [x21, SpvCtx.entry_lbl]
-        add w7, w6, 1
-        str w7, [x21, SpvCtx.vreg_base]
-        add w8, w7, w26
-        add w8, w8, 1
-        str w8, [x21, SpvCtx.next_id]
+        mov x0, 1
+        b .p0_ret
+    .p0_fail:
+        mov x0, 0
+    .p0_ret:
+    end
+    ret
 
+align 4
+// Internal helper: spv_emit_preamble(x0=SpvCtx*, x1=ShaderIr*, w2=num_bufs)
+// Emits SPIR-V 1.0 header, capabilities, entry point, execution mode, decorations, types, constants, and globals.
+spv_emit_preamble:
+    frame save x30, x19..x27 align 16
+        mov x21, x0
+        mov x19, x1
+        mov w24, w2
         // ---- 1. SPIR-V 1.0 Header (5 words; bound patched at word[3] on finish) ----
         mov x0, x21
         movi w1, spv.SPV_MAGIC
@@ -929,7 +1097,11 @@ spirv_lower_shader_ir:
         mov w1, spv.SPV_MEM_GLSL450
         bl spv_w
 
-        // ---- 5. OpEntryPoint GLCompute %main "main" %25 %26 %27 (8 words) ----
+        // ---- 5. OpEntryPoint & 6. OpExecutionMode (stage-aware: Compute / Vertex / Fragment) ----
+        ldr w25, [x21, SpvCtx.stage]
+        cbnz w25, .ep_gfx
+
+        // Compute: OpEntryPoint GLCompute %main "main" %25 %26 %27 (8 words)
         mov x0, x21
         mov w1, spv.OP_ENTRY_POINT
         mov w2, 8
@@ -944,7 +1116,7 @@ spirv_lower_shader_ir:
         movi w1, 0x6e69616d         // "main"
         bl spv_w
         mov x0, x21
-        mov w1, 0                   // NUL terminator word
+        mov w1, 0
         bl spv_w
         mov x0, x21
         mov w1, ID_V_LOCAL_ID
@@ -956,7 +1128,7 @@ spirv_lower_shader_ir:
         mov w1, ID_V_GLOBAL_ID
         bl spv_w
 
-        // ---- 6. OpExecutionMode %main LocalSize lx ly lz ----
+        // OpExecutionMode %main LocalSize lx ly lz
         mov x0, x21
         mov w1, spv.OP_EXECUTION_MODE
         mov w2, 6
@@ -976,9 +1148,115 @@ spirv_lower_shader_ir:
         mov x0, x21
         ldr w1, [x19, shir.ShaderIr.local_z]
         bl spv_w
+        b .dec_stage
 
-        // ---- 7. Annotations (BuiltIns, SSBO BufferBlock + Set/Binding, PushConstant Block) ----
-        // BuiltIn LocalInvocationId (27), WorkgroupId (26), GlobalInvocationId (28)
+    .ep_gfx:
+        cmp w25, shir.SH_STAGE_VERTEX
+        b.ne .ep_fs
+        // Vertex: count interface vars = 1 (gl_PerVertex) + popcount(gfx_in[0..2]) + gfx_out
+        ldr w26, [x21, SpvCtx.gfx_in]
+        ldr w27, [x21, SpvCtx.gfx_out]
+        add w2, w27, 6              // 5 fixed words + gl_PerVertex + gfx_out
+        tst w26, 1
+        cinc w2, w2, ne
+        tst w26, 2
+        cinc w2, w2, ne
+        tst w26, 4
+        cinc w2, w2, ne
+        mov x0, x21
+        mov w1, spv.OP_ENTRY_POINT
+        bl spv_hdr
+        mov x0, x21
+        mov w1, spv.SPV_EXEC_VERTEX
+        bl spv_w
+        mov x0, x21
+        ldr w1, [x21, SpvCtx.main_id]
+        bl spv_w
+        mov x0, x21
+        movi w1, 0x6e69616d
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_GL_PERV
+        bl spv_w
+        tst w26, 1
+        b.eq .ep_v1
+        mov x0, x21
+        mov w1, ID_V_IN_POS
+        bl spv_w
+    .ep_v1:
+        tst w26, 2
+        b.eq .ep_v2
+        mov x0, x21
+        mov w1, ID_V_IN_COL
+        bl spv_w
+    .ep_v2:
+        tst w26, 4
+        b.eq .ep_vo
+        mov x0, x21
+        mov w1, ID_V_IN_UV
+        bl spv_w
+    .ep_vo:
+        mov w26, 0
+    .ep_vo_lp:
+        cmp w26, w27
+        b.hs .dec_stage
+        mov x0, x21
+        add w1, w26, ID_V_OUT0
+        bl spv_w
+        add w26, w26, 1
+        b .ep_vo_lp
+
+    .ep_fs:
+        // Fragment: interface vars = 1 (OUT0) + gfx_in (VAR0..N-1)
+        ldr w26, [x21, SpvCtx.gfx_in]
+        add w2, w26, 6
+        mov x0, x21
+        mov w1, spv.OP_ENTRY_POINT
+        bl spv_hdr
+        mov x0, x21
+        mov w1, spv.SPV_EXEC_FRAGMENT
+        bl spv_w
+        mov x0, x21
+        ldr w1, [x21, SpvCtx.main_id]
+        bl spv_w
+        mov x0, x21
+        movi w1, 0x6e69616d
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_OUT0
+        bl spv_w
+        mov w27, 0
+    .ep_fi_lp:
+        cmp w27, w26
+        b.hs .ep_fs_mode
+        mov x0, x21
+        add w1, w27, ID_V_VAR0
+        bl spv_w
+        add w27, w27, 1
+        b .ep_fi_lp
+    .ep_fs_mode:
+        mov x0, x21
+        mov w1, spv.OP_EXECUTION_MODE
+        mov w2, 3
+        bl spv_hdr
+        mov x0, x21
+        ldr w1, [x21, SpvCtx.main_id]
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_MODE_ORIGIN_UPPER_LEFT
+        bl spv_w
+
+        // ---- 7. Annotations ----
+    .dec_stage:
+        ldr w25, [x21, SpvCtx.stage]
+        cbnz w25, .dec_gfx
+        // Compute: BuiltIn LocalInvocationId (27), WorkgroupId (26), GlobalInvocationId (28)
         mov x0, x21
         mov w1, spv.OP_DECORATE
         mov w2, 4
@@ -1020,8 +1298,162 @@ spirv_lower_shader_ir:
         mov x0, x21
         mov w1, SPV_BUILTIN_GLOBAL_ID
         bl spv_w
+        b .dec_ssbo
+
+    .dec_gfx:
+        cmp w25, shir.SH_STAGE_VERTEX
+        b.ne .dec_fs
+        // Vertex: Block on ID_T_GL_PERV, MemberDecorate 0 BuiltIn Position, Locations on inputs & outputs
+        mov x0, x21
+        mov w1, spv.OP_DECORATE
+        mov w2, 3
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_GL_PERV
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_DEC_BLOCK
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.OP_MEMBER_DECORATE
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_GL_PERV
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_DEC_BUILTIN
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_BUILTIN_POSITION
+        bl spv_w
+        ldr w26, [x21, SpvCtx.gfx_in]
+        mov w27, 0
+    .dec_vi_lp:
+        cmp w27, 3
+        b.hs .dec_vo
+        mov w4, 1
+        lsl w4, w4, w27
+        tst w26, w4
+        b.eq .dec_vi_nx
+        mov x0, x21
+        mov w1, spv.OP_DECORATE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        add w1, w27, ID_V_IN_POS
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_DEC_LOCATION
+        bl spv_w
+        mov x0, x21
+        mov w1, w27
+        bl spv_w
+    .dec_vi_nx:
+        add w27, w27, 1
+        b .dec_vi_lp
+    .dec_vo:
+        ldr w26, [x21, SpvCtx.gfx_out]
+        mov w27, 0
+    .dec_vo_lp:
+        cmp w27, w26
+        b.hs .dec_ssbo
+        mov x0, x21
+        mov w1, spv.OP_DECORATE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        add w1, w27, ID_V_OUT0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_DEC_LOCATION
+        bl spv_w
+        mov x0, x21
+        mov w1, w27
+        bl spv_w
+        add w27, w27, 1
+        b .dec_vo_lp
+
+    .dec_fs:
+        // Fragment: OUT0 Location 0, VAR0..N-1 Locations 0..N-1, TEX0..3 DescriptorSet 0 Binding 0..3
+        mov x0, x21
+        mov w1, spv.OP_DECORATE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_V_OUT0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_DEC_LOCATION
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        ldr w26, [x21, SpvCtx.gfx_in]
+        mov w27, 0
+    .dec_fi_lp:
+        cmp w27, w26
+        b.hs .dec_ftex
+        mov x0, x21
+        mov w1, spv.OP_DECORATE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        add w1, w27, ID_V_VAR0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_DEC_LOCATION
+        bl spv_w
+        mov x0, x21
+        mov w1, w27
+        bl spv_w
+        add w27, w27, 1
+        b .dec_fi_lp
+    .dec_ftex:
+        ldr w26, [x21, SpvCtx.tex_mask]
+        mov w27, 0
+    .dec_ft_lp:
+        cmp w27, shir.TEX_MAX
+        b.hs .dec_ssbo
+        mov w4, 1
+        lsl w4, w4, w27
+        tst w26, w4
+        b.eq .dec_ft_nx
+        mov x0, x21
+        mov w1, spv.OP_DECORATE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        add w1, w27, ID_V_TEX0
+        bl spv_w
+        mov x0, x21
+        mov w1, SPV_DEC_DESC_SET
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.OP_DECORATE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        add w1, w27, ID_V_TEX0
+        bl spv_w
+        mov x0, x21
+        mov w1, SPV_DEC_BINDING
+        bl spv_w
+        mov x0, x21
+        mov w1, w27
+        bl spv_w
+    .dec_ft_nx:
+        add w27, w27, 1
+        b .dec_ft_lp
 
         // SSBO decorations (if num_bufs > 0)
+    .dec_ssbo:
         cbz w24, .dec_pc
         mov x0, x21
         mov w1, spv.OP_DECORATE
@@ -1108,7 +1540,7 @@ spirv_lower_shader_ir:
         mov w2, 4
         bl spv_hdr
         mov x0, x21
-        mov w1, ID_T_U32_8
+        mov w1, ID_T_U32_16
         bl spv_w
         mov x0, x21
         mov w1, SPV_DEC_ARRAY_STRIDE
@@ -1258,7 +1690,7 @@ spirv_lower_shader_ir:
         mov w1, ID_T_U32
         bl spv_w
 
-        // Built-in constants %20=8, %21=0, %22=2, %23=31, %24=1.0f (before OpTypeArray!)
+        // Built-in constants %20=16, %21=0, %22=2, %23=31, %24=1.0f (before OpTypeArray!)
         mov x0, x21
         mov w1, spv.OP_CONSTANT
         mov w2, 4
@@ -1267,10 +1699,10 @@ spirv_lower_shader_ir:
         mov w1, ID_T_U32
         bl spv_w
         mov x0, x21
-        mov w1, ID_C_8
+        mov w1, ID_C_16
         bl spv_w
         mov x0, x21
-        mov w1, 8
+        mov w1, shir.UNIF_MAX
         bl spv_w
 
         mov x0, x21
@@ -1383,19 +1815,19 @@ spirv_lower_shader_ir:
 
     .t_pc:
         ldr w4, [x21, SpvCtx.uses_unif]
-        cbz w4, .emit_cvals
+        cbz w4, .t_gfx
         mov x0, x21
         mov w1, OP_TYPE_ARRAY
         mov w2, 4
         bl spv_hdr
         mov x0, x21
-        mov w1, ID_T_U32_8
+        mov w1, ID_T_U32_16
         bl spv_w
         mov x0, x21
         mov w1, ID_T_U32
         bl spv_w
         mov x0, x21
-        mov w1, ID_C_8
+        mov w1, ID_C_16
         bl spv_w
 
         mov x0, x21
@@ -1406,7 +1838,7 @@ spirv_lower_shader_ir:
         mov w1, ID_T_PC_BLK
         bl spv_w
         mov x0, x21
-        mov w1, ID_T_U32_8
+        mov w1, ID_T_U32_16
         bl spv_w
 
         mov x0, x21
@@ -1437,7 +1869,153 @@ spirv_lower_shader_ir:
         mov w1, ID_T_U32
         bl spv_w
 
-        // Emit Pass-0 deduplicated u32 OpConstants at IDs 33..33+num_consts-1
+    .t_gfx:
+        // Emit graphics types (vec4, vec2, gl_PerVertex, pointers, sampler2D) when stage != 0
+        ldr w25, [x21, SpvCtx.stage]
+        cbz w25, .emit_cvals
+        mov x0, x21
+        mov w1, spv.OP_TYPE_VECTOR
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC4
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        mov w1, 4
+        bl spv_w
+
+        mov x0, x21
+        mov w1, spv.OP_TYPE_POINTER
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_OUT_FV4
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_OUTPUT
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_FVEC4
+        bl spv_w
+
+        mov x0, x21
+        mov w1, spv.OP_TYPE_POINTER
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_IN_FV4
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_INPUT
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_FVEC4
+        bl spv_w
+
+        cmp w25, shir.SH_STAGE_VERTEX
+        b.ne .t_fs_tex
+        mov x0, x21
+        mov w1, spv.OP_TYPE_STRUCT
+        mov w2, 3
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_GL_PERV
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_FVEC4
+        bl spv_w
+
+        mov x0, x21
+        mov w1, spv.OP_TYPE_POINTER
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_OUT_GLP
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_OUTPUT
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_GL_PERV
+        bl spv_w
+        b .emit_cvals
+
+    .t_fs_tex:
+        ldr w4, [x21, SpvCtx.tex_mask]
+        cbz w4, .emit_cvals
+        mov x0, x21
+        mov w1, spv.OP_TYPE_VECTOR
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC2
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        mov w1, 2
+        bl spv_w
+
+        // OpTypeImage %ID_T_IMG2D %f32 2D(1) depth=0 arrayed=0 ms=0 sampled=1 Unknown(0) (9 words)
+        mov x0, x21
+        mov w1, OP_TYPE_IMAGE
+        mov w2, 9
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_IMG2D
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        mov w1, 1                   // Dim 2D
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        mov x0, x21
+        mov w1, 0
+        bl spv_w
+        mov x0, x21
+        mov w1, 1                   // Sampled = 1
+        bl spv_w
+        mov x0, x21
+        mov w1, 0                   // ImageFormat Unknown
+        bl spv_w
+
+        mov x0, x21
+        mov w1, OP_TYPE_SAMPLED_IMAGE
+        mov w2, 3
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_SAMPIMG
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_IMG2D
+        bl spv_w
+
+        mov x0, x21
+        mov w1, spv.OP_TYPE_POINTER
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_UC_SIMG
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_UNIFORM_CONSTANT
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_SAMPIMG
+        bl spv_w
+
+        // Emit Pass-0 deduplicated u32 OpConstants at IDs ID_CONST_BASE..
     .emit_cvals:
         ldr w25, [x21, SpvCtx.num_consts]
         mov w26, 0
@@ -1527,6 +2105,8 @@ spirv_lower_shader_ir:
         bl spv_w
 
     .gv_in:
+        ldr w25, [x21, SpvCtx.stage]
+        cbnz w25, .gv_gfx
         mov x0, x21
         mov w1, spv.OP_VARIABLE
         mov w2, 4
@@ -1568,7 +2148,135 @@ spirv_lower_shader_ir:
         mov x0, x21
         mov w1, spv.SPV_SC_INPUT
         bl spv_w
+        b .gv_pc
 
+    .gv_gfx:
+        cmp w25, shir.SH_STAGE_VERTEX
+        b.ne .gv_fs
+        // Vertex globals: gl_PerVertex + active inputs + active outputs
+        mov x0, x21
+        mov w1, spv.OP_VARIABLE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_OUT_GLP
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_GL_PERV
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_OUTPUT
+        bl spv_w
+        ldr w26, [x21, SpvCtx.gfx_in]
+        mov w27, 0
+    .gv_vi_lp:
+        cmp w27, 3
+        b.hs .gv_vo
+        mov w4, 1
+        lsl w4, w4, w27
+        tst w26, w4
+        b.eq .gv_vi_nx
+        mov x0, x21
+        mov w1, spv.OP_VARIABLE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_IN_FV4
+        bl spv_w
+        mov x0, x21
+        add w1, w27, ID_V_IN_POS
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_INPUT
+        bl spv_w
+    .gv_vi_nx:
+        add w27, w27, 1
+        b .gv_vi_lp
+    .gv_vo:
+        ldr w26, [x21, SpvCtx.gfx_out]
+        mov w27, 0
+    .gv_vo_lp:
+        cmp w27, w26
+        b.hs .gv_pc
+        mov x0, x21
+        mov w1, spv.OP_VARIABLE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_OUT_FV4
+        bl spv_w
+        mov x0, x21
+        add w1, w27, ID_V_OUT0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_OUTPUT
+        bl spv_w
+        add w27, w27, 1
+        b .gv_vo_lp
+
+    .gv_fs:
+        // Fragment globals: OUT0 + VAR0..N-1 + sampled textures TEX0..3
+        mov x0, x21
+        mov w1, spv.OP_VARIABLE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_OUT_FV4
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_OUT0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_OUTPUT
+        bl spv_w
+        ldr w26, [x21, SpvCtx.gfx_in]
+        mov w27, 0
+    .gv_fi_lp:
+        cmp w27, w26
+        b.hs .gv_ftex
+        mov x0, x21
+        mov w1, spv.OP_VARIABLE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_IN_FV4
+        bl spv_w
+        mov x0, x21
+        add w1, w27, ID_V_VAR0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_INPUT
+        bl spv_w
+        add w27, w27, 1
+        b .gv_fi_lp
+    .gv_ftex:
+        ldr w26, [x21, SpvCtx.tex_mask]
+        mov w27, 0
+    .gv_ft_lp:
+        cmp w27, shir.TEX_MAX
+        b.hs .gv_pc
+        mov w4, 1
+        lsl w4, w4, w27
+        tst w26, w4
+        b.eq .gv_ft_nx
+        mov x0, x21
+        mov w1, spv.OP_VARIABLE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_UC_SIMG
+        bl spv_w
+        mov x0, x21
+        add w1, w27, ID_V_TEX0
+        bl spv_w
+        mov x0, x21
+        mov w1, spv.SPV_SC_UNIFORM_CONSTANT
+        bl spv_w
+    .gv_ft_nx:
+        add w27, w27, 1
+        b .gv_ft_lp
+
+    .gv_pc:
         ldr w4, [x21, SpvCtx.uses_unif]
         cbz w4, .gv_bufs
         mov x0, x21
@@ -1589,7 +2297,7 @@ spirv_lower_shader_ir:
         mov w25, 0
     .gvb_lp:
         cmp w25, w24
-        b.hs .emit_fn
+        b.hs .pre_done
         mov x0, x21
         mov w1, spv.OP_VARIABLE
         mov w2, 4
@@ -1605,6 +2313,105 @@ spirv_lower_shader_ir:
         bl spv_w
         add w25, w25, 1
         b .gvb_lp
+
+    .pre_done:
+    end
+    ret
+
+align 4
+// spirv_lower_shader_ir(x0=ShaderIr*, x1=u32* out_words, x2=out_cap_words, x3=ShaderArtifact* out_art) -> x0=1 ok / 0 fail
+spirv_lower_shader_ir:
+    frame save x30, x19..x27, locals(ctx: SpvCtx, cvals: u32[SPV_MAX_CONSTS], cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH]) align 16
+        cbz x0, .fail
+        cbz x1, .fail
+        cbz x3, .fail
+        cmp x2, 64
+        b.lo .fail
+        mov x19, x0                 // ShaderIr*
+        mov x20, x3                 // ShaderArtifact*
+        add x21, sp, frame.ctx      // SpvCtx*
+
+        // Validate ShaderIr stage, buffer count, and (for compute) workgroup local size
+        ldr x22, [x19, shir.ShaderIr.ops]
+        ldr x23, [x19, shir.ShaderIr.count]
+        cbz x22, .fail
+        cbz x23, .fail
+        ldr w24, [x19, shir.ShaderIr.num_bufs]
+        ubfx w4, w24, 8, 8          // stage (0=compute, 1=vertex, 2=fragment)
+        cmp w4, shir.SH_STAGE_COUNT
+        b.hs .fail
+        str w4, [x21, SpvCtx.stage]
+        and w24, w24, 0xff          // num_bufs
+        cmp w24, shir.BUF_MAX
+        b.hi .fail
+        cbnz w4, .init_ctx          // vertex/fragment do not use local_x/y/z
+        ldr w4, [x19, shir.ShaderIr.local_x]
+        ldr w5, [x19, shir.ShaderIr.local_y]
+        ldr w6, [x19, shir.ShaderIr.local_z]
+        cbz w4, .fail
+        cbz w5, .fail
+        cbz w6, .fail
+        cmp w4, 1024
+        b.hi .fail
+        cmp w5, 1024
+        b.hi .fail
+        cmp w6, 1024
+        b.hi .fail
+        mul w7, w4, w5
+        mul w7, w7, w6
+        cmp w7, 1024
+        b.hi .fail
+
+    .init_ctx:
+        // Initialize SpvCtx
+        str x1,  [x21, SpvCtx.out_buf]
+        str xzr, [x21, SpvCtx.out_words]
+        str x2,  [x21, SpvCtx.out_cap]
+        add x9, sp, frame.cvals
+        str x9,  [x21, SpvCtx.const_vals]
+        str wzr, [x21, SpvCtx.num_consts]
+        str wzr, [x21, SpvCtx.max_vreg]
+        str wzr, [x21, SpvCtx.uses_unif]
+        str wzr, [x21, SpvCtx.cf_depth]
+        str wzr, [x21, SpvCtx.max_cf]
+        str wzr, [x21, SpvCtx.saw_end]
+        str wzr, [x21, SpvCtx.err]
+        str wzr, [x21, SpvCtx.shared_w]
+        add x9, sp, frame.cfstk
+        str x9,  [x21, SpvCtx.cf_stack]
+        str wzr, [x21, SpvCtx.gfx_in]
+        str wzr, [x21, SpvCtx.gfx_out]
+        str wzr, [x21, SpvCtx.tex_mask]
+
+        mov x0, x21
+        mov x1, x19
+        mov w2, w24
+        bl spv_pass0
+        cbz x0, .fail
+        ldr w26, [x21, SpvCtx.max_vreg]
+
+        // Assign non-colliding SSA IDs:
+        //   1..32: fixed types, built-in constants & global interface vars
+        //   33 .. 33+num_consts-1: Pass-0 deduplicated u32 constants
+        //   main_id = 33 + num_consts
+        //   entry_lbl = main_id + 1
+        //   vreg_base = main_id + 2 (v0..v_max)
+        //   next_id = vreg_base + max_vreg + 1
+        ldr w4, [x21, SpvCtx.num_consts]
+        add w5, w4, ID_CONST_BASE
+        str w5, [x21, SpvCtx.main_id]
+        add w6, w5, 1
+        str w6, [x21, SpvCtx.entry_lbl]
+        add w7, w6, 1
+        str w7, [x21, SpvCtx.vreg_base]
+        add w8, w7, w26
+        add w8, w8, 1
+        str w8, [x21, SpvCtx.next_id]
+
+        mov x0, x21
+        mov x1, x19
+        mov w2, w24
+        bl spv_emit_preamble
 
         // ---- 9. Entry Point Function + Function-Scope v0..v_max Variables ----
     .emit_fn:
@@ -1774,6 +2581,10 @@ spirv_lower_shader_ir:
         b.eq .op_atom
         cmp w4, shir.SH_OP_SHARED_BYTES
         b.eq .op_nx
+        cmp w4, shir.SH_OP_BARY_F
+        b.eq .op_bary
+        cmp w4, shir.SH_OP_SAMPLE_TEX2D
+        b.eq .op_tex2d
         b .fail
 
     .op_mov_imm:
@@ -1846,7 +2657,10 @@ spirv_lower_shader_ir:
         b .op_nx
 
     .op_mov_sys:
-        // sys_id: 0..2=LOCAL_ID, 3..5=WG_ID, 6..8=GLOBAL_ID
+        // Compute: 0..2=LOCAL_ID, 3..5=WG_ID, 6..8=GLOBAL_ID
+        // Vertex:  9..12=IN_POS(Loc0), 13..16=IN_COL(Loc1), 17..20=IN_UV(Loc2)
+        cmp w27, shir.SH_SYS_IN_POS_X
+        b.hs .sys_vs_attr
         mov w14, ID_V_LOCAL_ID
         mov w15, w27
         cmp w27, 3
@@ -1901,6 +2715,186 @@ spirv_lower_shader_ir:
         mov w1, w26
         mov w2, w17
         bl spv_store_vreg
+        b .op_nx
+
+    .sys_vs_attr:
+        sub w14, w27, shir.SH_SYS_IN_POS_X
+        and w15, w14, 3             // component 0..3
+        lsr w14, w14, 2
+        add w14, w14, ID_V_IN_POS   // ID_V_IN_POS / IN_COL / IN_UV
+    .load_fv4_comp:
+        // Load %vec4 from var w14, extract f32 lane w15, bitcast to u32, store into vreg w26
+        stp x14, x15, [sp, -16]!
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 12]            // vec_id
+        mov x0, x21
+        mov w1, spv.OP_LOAD
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC4
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 12]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_w
+        mov x0, x21
+        bl spv_new_id
+        mov w17, w0                 // f32_id
+        mov x0, x21
+        mov w1, spv.OP_COMPOSITE_EXTRACT
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        mov w1, w17
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 12]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_w
+        add sp, sp, 16
+        mov x0, x21
+        mov w1, ID_T_U32
+        mov w2, w17
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_bary:
+        // dst(w26) = bary.f(vpc_slot=src0(w27)) -> Input Location (slot>>2), comp (slot&3)
+        and w15, w27, 3
+        lsr w14, w27, 2
+        add w14, w14, ID_V_VAR0
+        b .load_fv4_comp
+
+    .op_tex2d:
+        // (dst..dst+3) = sample2d(tex=imm32(w15), u=src0(w27), v=src1(w14))
+        stp x14, x15, [sp, -32]!    // [sp,0]=v_vreg, [sp,8]=tex_idx
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 16]            // u_f32
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 20]            // v_f32
+        // %uv = OpCompositeConstruct %vec2 %u %v
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 24]            // uv_id
+        mov x0, x21
+        mov w1, spv.OP_COMPOSITE_CONSTRUCT
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC2
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        // %img = OpLoad %ID_T_SAMPIMG %ID_V_TEX{idx}
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 28]            // img_id
+        mov x0, x21
+        mov w1, spv.OP_LOAD
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_SAMPIMG
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 8]
+        add w1, w1, ID_V_TEX0
+        bl spv_w
+        // %rgba = OpImageSampleImplicitLod %vec4 %img %uv (5 words)
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 16]            // rgba_vec4_id
+        mov x0, x21
+        mov w1, OP_IMAGE_SAMPLE_IMPL_LOD
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC4
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        // Unpack 4 components into v[dst+0..3]
+        str wzr, [sp, 20]           // lane = 0..3
+    .tex_unp:
+        ldr w14, [sp, 20]
+        cmp w14, 4
+        b.hs .tex_done
+        mov x0, x21
+        bl spv_new_id
+        mov w17, w0
+        mov x0, x21
+        mov w1, spv.OP_COMPOSITE_EXTRACT
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        mov w1, w17
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_U32
+        mov w2, w17
+        bl spv_bitcast
+        mov w2, w0
+        ldr w14, [sp, 20]
+        mov x0, x21
+        add w1, w26, w14
+        bl spv_store_vreg
+        ldr w14, [sp, 20]
+        add w14, w14, 1
+        str w14, [sp, 20]
+        b .tex_unp
+    .tex_done:
+        add sp, sp, 32
         b .op_nx
 
         // Binary u32 ALU ops (common tail: w16 = spv opcode)
@@ -2996,10 +3990,58 @@ spirv_lower_shader_ir:
         add x25, x25, 1
         b .op_lp
 
-        // ---- 11. SH_OP_END: OpReturn + OpFunctionEnd + Patch Header Bound ----
+        // ---- 11. SH_OP_END: Stage Epilogue + OpReturn + OpFunctionEnd + Patch Header Bound ----
     .op_end:
         ldr w4, [x21, SpvCtx.cf_depth]
         cbnz w4, .fail              // unclosed if/while at end_shader
+        ldr w25, [x21, SpvCtx.stage]
+        cmp w25, shir.SH_STAGE_VERTEX
+        b.ne .end_chk_fs
+        // Vertex epilogue: gl_PerVertex.gl_Position = vec4(v4..v7), OUT{k} = vec4(v[8+4k..11+4k])
+        mov x0, x21
+        bl spv_new_id
+        mov w26, w0                 // pos_ptr_id
+        mov x0, x21
+        mov w1, spv.OP_ACCESS_CHAIN
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_PTR_OUT_FV4
+        bl spv_w
+        mov x0, x21
+        mov w1, w26
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_V_GL_PERV
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_C_0
+        bl spv_w
+        mov x0, x21
+        mov w1, 4
+        mov w2, w26
+        bl spv_pack_store_vec4
+        ldr w26, [x21, SpvCtx.gfx_out]
+        mov w27, 0
+    .end_vo_lp:
+        cmp w27, w26
+        b.hs .end_ret
+        mov x0, x21
+        lsl w1, w27, 2
+        add w1, w1, 8
+        add w2, w27, ID_V_OUT0
+        bl spv_pack_store_vec4
+        add w27, w27, 1
+        b .end_vo_lp
+    .end_chk_fs:
+        cmp w25, shir.SH_STAGE_FRAGMENT
+        b.ne .end_ret
+        // Fragment epilogue: Location 0 out_color = vec4(v0..v3)
+        mov x0, x21
+        mov w1, 0
+        mov w2, ID_V_OUT0
+        bl spv_pack_store_vec4
+    .end_ret:
         mov x0, x21
         mov w1, spv.OP_RETURN
         mov w2, 1

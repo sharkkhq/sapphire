@@ -9,6 +9,7 @@ SH_ALIAS_INIT = 32
 SH_VREG_MAX     = 32
 SH_BUF_MAX      = 4
 SH_UNIF_MAX     = 16
+SH_TEX_MAX      = 4
 SH_CF_MAX_DEPTH = 16
 
 SH_CMP_LT    = 0
@@ -29,7 +30,8 @@ SH_SYS_WG_ID_X     = 3
 SH_SYS_GLOBAL_ID_X = 6
 SH_SYS_IN_POS_X    = 9
 SH_SYS_IN_COL_X    = 13
-SH_SYS_COUNT       = 17
+SH_SYS_IN_UV_X     = 17
+SH_SYS_COUNT       = 21
 
 SH_OP_END         = 0
 SH_OP_MOV_IMM     = 1
@@ -77,11 +79,13 @@ SH_OP_BARRIER          = 42
 SH_OP_ATOMIC_ADD_U32   = 43
 SH_OP_SHARED_BYTES     = 44
 SH_OP_BARY_F           = 45
+SH_OP_SAMPLE_TEX2D     = 46
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
 SH_ALIAS_BUF  = 1
 SH_ALIAS_UNIF = 2
+SH_ALIAS_TEX  = 3
 
 // ShaderDecl record (64 bytes, stored in State.shaders)
 SD_MOD      = 0
@@ -894,6 +898,8 @@ parse_decl:
 
 .pd_line:
     ldr x26, [x24, kyogre.TK_LINE]  // lline (load before checking TOK_IDENT!)
+    cmp x4, kyogre.TOK_LPAREN
+    b.eq .pd_tuple_sample
     cmp x4, kyogre.TOK_IDENT
     b.ne .pd_line_err
     ldr x25, [x24, kyogre.TK_TEXT]  // kw
@@ -1369,6 +1375,80 @@ parse_decl:
     bl sh_push_alias
     b .pd_body
 .pd_not_unif:
+
+    // Check `texture <alias> @ <slot>` (fragment stage only, slot 0..3)
+    mov x0, x25
+    adr x1, sh_s_texture
+    bl sys.strcaseeq
+    cbz x0, .pd_not_tex
+    ldr x0, [sp, 272]
+    cmp x0, 2
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x27, [x0, kyogre.TK_TEXT]
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x27
+    bl is_sh_reserved
+    cbnz x0, .pd_line_err
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    mov x2, x27
+    mov x3, -1
+    bl find_alias
+    cmp x0, 0
+    b.ge .pd_line_err
+    ldr x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_AT
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x19
+    ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
+    bl sh_eval_const
+    cbz x2, .pd_line_err
+    cbnz x1, .pd_line_err
+    cmp x0, SH_TEX_MAX
+    b.hs .pd_line_err
+    str x0, [sp, 192]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    add x0, sp, 160
+    mov x1, x27
+    mov x2, SH_ALIAS_TEX
+    ldr x3, [sp, 192]
+    bl sh_push_alias
+    b .pd_body
+.pd_not_tex:
 
     // Check `let <alias> @ vN [, ...]`
     mov x0, x25
@@ -2238,8 +2318,15 @@ parse_decl:
     mov x0, x25
     adr x1, sh_s_in_col
     bl sys.strcaseeq
-    cbz x0, .pd_rhs_unif
+    cbz x0, .pd_sys_iuv
     mov x27, SH_SYS_IN_COL_X
+    b .pd_sys_ax4
+.pd_sys_iuv:
+    mov x0, x25
+    adr x1, sh_s_in_uv
+    bl sys.strcaseeq
+    cbz x0, .pd_rhs_unif
+    mov x27, SH_SYS_IN_UV_X
     b .pd_sys_ax4
 .pd_sys_ax3:
     ldr x0, [sp, 272]
@@ -2619,6 +2706,200 @@ parse_decl:
     bl sh_push_op
     b .pd_body
 
+    // ---- Tuple Texture Sample: (r, g, b, a) = sample2d(tex_alias, u, v) ----
+    // Fragment stage only; requires 4 strictly consecutive vregs (r0 <= 28, r1=r0+1, r2=r0+2, r3=r0+3).
+.pd_tuple_sample:
+    ldr x0, [sp, 272]
+    cmp x0, 2
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1               // skip '('
+    str x1, [x22]
+    mov x27, 0                  // idx 0..3
+.ts_rlp:
+    ldr x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    cbnz x27, .ts_chk_seq
+    cmp x0, SH_VREG_MAX - 3
+    b.hs .pd_line_err
+    str x0, [sp, 192]           // dst_base = r0
+    b .ts_sep
+.ts_chk_seq:
+    ldr x4, [sp, 192]
+    add x4, x4, x27
+    cmp x0, x4
+    b.ne .pd_line_err           // must be strictly consecutive vregs!
+.ts_sep:
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x27, 3
+    b.eq .ts_rparen
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    add x27, x27, 1
+    b .ts_rlp
+.ts_rparen:
+    cmp x4, kyogre.TOK_RPAREN
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_EQ
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, sh_s_sample2d
+    bl sys.strcaseeq
+    cbz x0, .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_LPAREN
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    mov x3, SH_ALIAS_TEX
+    bl find_alias
+    cmp x0, 0
+    b.lt .pd_line_err
+    str x0, [sp, 200]           // tex_idx
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    str x0, [sp, 240]           // u_vreg
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .pd_line_err
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .pd_line_err
+    str x0, [sp, 248]           // v_vreg
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_RPAREN
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_SAMPLE_TEX2D
+    ldr x3, [sp, 192]           // dst_base
+    ldr x4, [sp, 240]           // u_vreg
+    ldr x5, [sp, 248]           // v_vreg
+    ldr x6, [sp, 200]           // tex_idx
+    bl sh_push_op
+    b .pd_body
+
 .pd_line_err:
     mov x0, x20
     mov x1, x21
@@ -2815,6 +3096,8 @@ lower_target:
     ldr w4, [x19, SD_LOCAL_Z]
     str w4,  [sp, 88 + shir.ShaderIr.local_z]
     ldr w4, [x19, SD_NUM_BUFS]
+    ldr w5, [x19, SD_STAGE]
+    orr w4, w4, w5, lsl 8
     str w4,  [sp, 88 + shir.ShaderIr.num_bufs]
 
     add x0, sp, 88
@@ -2838,19 +3121,17 @@ lower_target:
     mov x1, x25
     b .lt_ret
 
-    // Target 3: spirv10 (compute only; delegates directly to Layer 1 std/gpu/spirv.asm!)
+    // Target 3: spirv10 (compute, vertex & fragment; delegates directly to Layer 1 std/gpu/spirv.asm!)
 .lt_spirv:
     mov x0, x20
     adr x1, sh_s_tgt_spv
     bl sys.strcaseeq
     cbz x0, .lt_bad
-    ldr w4, [x19, SD_STAGE]
-    cbnz w4, .lt_bad            // spirv10 backend supports shader compute only
 
-    // Allocate generous u32 buffer: (op_len * 32 + 256) words
+    // Allocate generous u32 buffer: (op_len * 32 + 1024) words (covers preamble + 32 vregs + VS/FS epilogue)
     ldr x22, [x19, SD_OP_LEN]
     lsl x23, x22, 5
-    add x23, x23, 256           // cap_words
+    add x23, x23, 1024          // cap_words
     lsl x0, x23, 2
     bl sys.alloc
     mov x24, x0                 // out_buf (u32*)
@@ -2867,6 +3148,8 @@ lower_target:
     ldr w4, [x19, SD_LOCAL_Z]
     str w4,  [sp, 88 + shir.ShaderIr.local_z]
     ldr w4, [x19, SD_NUM_BUFS]
+    ldr w5, [x19, SD_STAGE]
+    orr w4, w4, w5, lsl 8
     str w4,  [sp, 88 + shir.ShaderIr.num_bufs]
 
     add x0, sp, 88
@@ -3143,6 +3426,8 @@ sh_s_end:        byte "end", 0
 sh_s_end_shader: byte "end_shader", 0
 sh_s_buffer:     byte "buffer", 0
 sh_s_uniform:    byte "uniform", 0
+sh_s_texture:    byte "texture", 0
+sh_s_sample2d:   byte "sample2d", 0
 sh_s_let:        byte "let", 0
 sh_s_load32:     byte "load32", 0
 sh_s_store32:    byte "store32", 0
@@ -3158,6 +3443,7 @@ sh_s_wg_id:      byte "wg_id", 0
 sh_s_global_id:  byte "global_id", 0
 sh_s_in_pos:     byte "in_pos", 0
 sh_s_in_col:     byte "in_col", 0
+sh_s_in_uv:      byte "in_uv", 0
 sh_s_shader:     byte "shader", 0
 sh_s_as:         byte "as", 0
 sh_s_meta:       byte "meta", 0
@@ -3220,8 +3506,8 @@ sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, spirv
 
 align 8
 sh_res_tbl:
-    qword sh_s_local_id, sh_s_wg_id, sh_s_global_id, sh_s_in_pos, sh_s_in_col
-    qword sh_s_buffer, sh_s_uniform, sh_s_let
+    qword sh_s_local_id, sh_s_wg_id, sh_s_global_id, sh_s_in_pos, sh_s_in_col, sh_s_in_uv
+    qword sh_s_buffer, sh_s_uniform, sh_s_texture, sh_s_sample2d, sh_s_let
     qword sh_s_load32, sh_s_store32, sh_s_end_shader, sh_s_end
     qword sh_s_shared, sh_s_ld_sh32, sh_s_st_sh32, sh_s_barrier, sh_s_atom_add
     qword sh_s_bary, sh_s_bary_last
