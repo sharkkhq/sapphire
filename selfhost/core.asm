@@ -551,6 +551,11 @@ resolve_sym:
     ldr x1, [x19, kyogre.EX_B]
     bl frames.lookup_const
     cbz x1, .err_bad_frame
+    mov x4, -1
+    str x4,  [x28, kyogre.ST_EV_RSYM]
+    str x4,  [x28, kyogre.ST_EV_RREG]
+    str xzr, [x28, kyogre.ST_EV_RADD]
+    str xzr, [x28, kyogre.ST_EV_ROP]
     mov x1, 0
     mov x2, 0
     mov x3, 1

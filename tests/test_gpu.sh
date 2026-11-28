@@ -384,8 +384,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
-    if [ "$ir3_proven" -ne 22 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
-        echo "FAIL: expected 22/22 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
+    if [ "$ir3_proven" -ne 36 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
+        echo "FAIL: expected 36/36 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
         cat "$TMP/ir3_adv_sh.txt"
         exit 1
     fi
@@ -458,9 +458,9 @@ int main(void) {
     ShaderIr ir;
     assert(k_shir_init(&ir, ops, 32, 8, 8, 1, 1) == 1);
     /* Bounds rejection checks */
-    assert(k_shir_mov_imm(&ir, 16, 0) == 0);
-    assert(k_shir_mov_reg(&ir, 16, 0) == 0);
-    assert(k_shir_mov_reg(&ir, 0, 16) == 0);
+    assert(k_shir_mov_imm(&ir, 32, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 32, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 0, 32) == 0);
     assert(k_shir_store_u32(&ir, 1, 0, 0) == 0); /* num_bufs=1 -> buf 1 rejected */
     assert(ir.count == 0);
 
@@ -515,14 +515,14 @@ int main(void) {
     assert(saw_ldg == 1 && saw_sy_after_ldg == 1);
     assert(saw_end == 1);           /* single END followed by >= 4 trailing NOPs */
 
-    /* Raw-IR bounds rejection check: invalid vreg=20 must fail lowering cleanly */
-    ops[0].dst = 20;
+    /* Raw-IR bounds rejection check: invalid vreg=32 must fail lowering cleanly */
+    ops[0].dst = 32;
     assert(k_ir3_lower(&ir, code, 192, &art) == 0);
     ops[0].dst = 0;
 
     /* Overflow check: tiny output buffer returns 0 */
     assert(k_ir3_lower(&ir, code, 4, &art) == 0);
-    printf("IR3_ORACLE_OK (%llu bytes / %u units, 22/22 contracts PROVEN)\n",
+    printf("IR3_ORACLE_OK (%llu bytes / %u units, 36/36 contracts PROVEN)\n",
            (unsigned long long)art.code_bytes, art.instr_units);
     return 0;
 }
@@ -592,8 +592,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
-    if [ "$p2_proven" -ne 100 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
-        echo "FAIL: expected 100/100 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+    if [ "$p2_proven" -ne 114 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 114/114 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi
@@ -606,7 +606,7 @@ EOF
     "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
     "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
     cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
-    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/100 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/114 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_compute_sh"
         "$TMP/adreno_compute_sh" --out "$TMP/gpu_xor.ppm" | tee "$TMP/adreno_compute.out"
@@ -747,7 +747,7 @@ EOF
     for bad in \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nemit s as nope\n' \
         $'shader compute s, local=(0,1,1)\n\tend_shader\nend\n' \
-        $'shader compute s, local=(1,1,1)\n\tv16 = 1\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tv32 = 1\n\tend_shader\nend\n' \
         $'width = 123\nshader compute s, local=(1,1,1)\n\tuniform width @ 0\n\tv0 = v0 + width\n\tend_shader\nend\n' \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nregion b, address=0x1000\n\temit s as adreno_a7xx\nend\n' \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nif_const 1\nlbl:\nelseif_const 0\n\tnop\nend\n\temit s as adreno_a7xx\nassert lbl.SIZE > 0\n'; do
@@ -818,5 +818,125 @@ EOF
     else
         echo "    SKIP live Adreno Phase 2.5 execution (device not present)"
     fi
+
+    echo "==> 11. Phase 3 Stage 2 shaders (f32 + SFU + nested if/else/while + v0..v31 + live 3D raytracer)"
+    cat > "$TMP/p3_sh_all.asm" << 'EOF'
+shader compute p3_ops, local=(8, 8, 1)
+    buffer fb @ 0
+    uniform w @ 0
+    let tid @ v0
+    let fx  @ v1
+    let c0  @ v2
+    let c1  @ v3
+    let hi  @ v24
+    let acc @ v25
+    let i   @ v26
+    tid = global_id.x
+    fx  = u32_to_f32(tid)
+    c0  = 2.5
+    c1  = -0.25
+    hi  = fma(fx, c0, c1)
+    hi  = fadd(hi, c0)
+    hi  = fsub(hi, c1)
+    hi  = fmul(hi, c0)
+    hi  = fmin(hi, c0)
+    hi  = fmax(hi, c1)
+    hi  = fneg(hi)
+    hi  = fabs(hi)
+    hi  = ffloor(hi)
+    v27 = frcp(c0)
+    v28 = frsq(c0)
+    v29 = fsqrt(c0)
+    v30 = f32_to_u32(hi)
+    v31 = s32_to_f32(v30)
+    v10 = f32_to_s32(v31)
+    acc = 0
+    i   = 0
+    if f32 fx < c0 then
+        if u32 tid ~= acc then
+            acc = 10
+        else
+            acc = 20
+        end
+    else
+        while s32 i != tid do
+            acc = acc + i
+            i   = i + 1
+        end
+    end
+    store32 fb[tid], acc
+    end_shader
+end
+EOF
+    cat > "$TMP/p3_emit_a7.asm" << EOF
+import "$TMP/p3_sh_all.asm" as p3m
+k_p3:
+    emit p3m.p3_ops as adreno_a7xx
+assert k_p3.FULLREGS == 10
+assert k_p3.BRANCHSTACK == 4
+EOF
+    cat > "$TMP/p3_emit_ir.asm" << EOF
+import "$TMP/p3_sh_all.asm" as p3m
+k_p3ir:
+    emit p3m.p3_ops as shader_ir
+EOF
+    for arch in aarch64 x86; do
+        "$SELFHOST" as --arch "$arch" "$TMP/p3_emit_a7.asm" -o "$TMP/p3_a7_sh_${arch}.bin"
+        "$KYOGRE"   as --arch "$arch" "$TMP/p3_emit_a7.asm" -o "$TMP/p3_a7_c_${arch}.bin"
+        cmp "$TMP/p3_a7_sh_${arch}.bin" "$TMP/p3_a7_c_${arch}.bin"
+        "$SELFHOST" as --arch "$arch" "$TMP/p3_emit_ir.asm" -o "$TMP/p3_ir_sh_${arch}.bin"
+        "$KYOGRE"   as --arch "$arch" "$TMP/p3_emit_ir.asm" -o "$TMP/p3_ir_c_${arch}.bin"
+        cmp "$TMP/p3_ir_sh_${arch}.bin" "$TMP/p3_ir_c_${arch}.bin"
+    done
+    cmp "$TMP/p3_a7_sh_aarch64.bin" "$TMP/p3_a7_sh_x86.bin"
+    cmp "$TMP/p3_ir_sh_aarch64.bin" "$TMP/p3_ir_sh_x86.bin"
+    # Cross-oracle: compile-time emit as adreno_a7xx == runtime ir3_lower_shader_ir(emit as shader_ir)!
+    "$TMP/p25_cross_oracle" "$TMP/p3_a7_sh_aarch64.bin" "$TMP/p3_ir_sh_aarch64.bin"
+
+    # Negative Phase 3 diagnostics parity (both selfhost and C17 must reject)
+    for bad in \
+        $'shader compute s, local=(1,1,1)\n\tif u32 v0 < v1 then\n\t\tend_shader\n\tend\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\telse\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tlet fadd @ v0\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tv0 = unknown_fn(v1)\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tif f64 v0 < v1 then\n\tend\n\tend_shader\nend\n'; do
+        printf '%s' "$bad" > "$TMP/p3_bad.asm"
+        if "$SELFHOST" as --arch aarch64 "$TMP/p3_bad.asm" -o "$TMP/p3_bad.bin" 2>/dev/null; then
+            echo "FAIL: selfhost accepted invalid Phase 3 shader input"; exit 1
+        fi
+        if "$KYOGRE" as --arch aarch64 "$TMP/p3_bad.asm" -o "$TMP/p3_bad.bin" 2>/dev/null; then
+            echo "FAIL: C17 accepted invalid Phase 3 shader input"; exit 1
+        fi
+    done
+
+    # Live Adreno X1-85 3D Raytracer proof
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_3d_raytrace.asm > "$TMP/p3_adv_c.txt"
+    cmp "$TMP/p3_adv_sh.txt" "$TMP/p3_adv_c.txt"
+    p3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p3_adv_sh.txt")
+    if [ "$p3_proven" -ne 78 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p3_adv_sh.txt"; then
+        echo "FAIL: expected 78/78 PROVEN contracts in adreno_3d_raytrace.asm (got $p3_proven)"
+        cat "$TMP/p3_adv_sh.txt"
+        exit 1
+    fi
+    p3_find=$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm)
+    if [ -n "$p3_find" ]; then
+        echo "FAIL: unexpected advisor findings in adreno_3d_raytrace.asm:"
+        echo "$p3_find"
+        exit 1
+    fi
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_sh"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_3d_raytrace.asm -o "$TMP/adreno_3d_c"
+    cmp "$TMP/adreno_3d_sh" "$TMP/adreno_3d_c"
+    echo "    OK: adreno_3d_raytrace ($(wc -c < "$TMP/adreno_3d_sh") B, ${p3_proven}/78 contracts PROVEN, selfhost == C17)"
+    if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_3d_sh"
+        "$TMP/adreno_3d_sh" --out "$TMP/gpu_3d.ppm" | tee "$TMP/adreno_3d.out"
+        grep -q 'errors=0 exec_state=1' "$TMP/adreno_3d.out"
+        grep -q '^ADRENO_PHASE3_3D_RAYTRACE_PROVEN$' "$TMP/adreno_3d.out"
+        test "$(wc -c < "$TMP/gpu_3d.ppm")" -eq 196623
+    else
+        echo "    SKIP live Adreno Phase 3 3D raytracer execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0, Phase 1, Phase 2 & Phase 2.5 GPU ABI, specgen, shader language, ir3 oracle, and live silicon checks passed!"
+echo "PASS: All Phase 0, Phase 1, Phase 2, Phase 2.5 & Phase 3 GPU ABI, specgen, shader language, ir3 oracle, and live silicon checks passed!"

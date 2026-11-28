@@ -51,17 +51,17 @@ end
 
 - **Block opener**: `shader <stage> <name>, local=(lx, ly, lz)` (Stage 1 supports `compute`; later stages add `vertex`, `fragment`). `shader` is registered in `is_end_closed_opener()` in both `src/asm_core.c` and `selfhost/core.asm` so conditional skipping (`if_arch ... end`) handles nested `end` tokens accurately.
 - **Zero-byte declaration & module export**: Like `region`, declaring a `shader` advances `$` by **0 bytes** and may live inside any `import`ed module (`import "shaders/xor.asm" as sh`).
-- **Explicit virtual registers (`v0..v15`) & host-independent naming**: No implicit register allocation or hidden spilling. `let alias @ vN`, `buffer`, and `uniform` names are validated against a fixed, host-CPU-independent shader keyword/register set (`v0..v15`, `local_id`, `wg_id`, `global_id`, `buffer`, `uniform`, `load32`, `store32`, `end_shader`) — never against host AArch64/x86-64 register names — so portable shaders assemble identically under `--arch aarch64` and `--arch x86`.
+- **Explicit virtual registers (`v0..v31`) & host-independent naming**: No implicit register allocation or hidden spilling. `let alias @ vN`, `buffer`, and `uniform` names are validated against a fixed, host-CPU-independent shader keyword/register set (`v0..v31`, `local_id`, `wg_id`, `global_id`, `buffer`, `uniform`, `load32`, `store32`, `end_shader`, `u32`/`f32`/`s32`, and math builtins) — never against host AArch64/x86-64 register names — so portable shaders assemble identically under `--arch aarch64` and `--arch x86`. On Adreno A7xx, shaders using only `v0..v15` allocate `full_regs=6` (scratch `r5`), while shaders using `v16..v31` automatically promote to `full_regs=10` (scratch `r9`).
 - **Explicit operators**: One machine operation per statement (exact 1:1 correspondence to `ShaderIrOp`):
-  - Assignments: `d = s` (vreg copy), `d = <const_expr>` (32-bit immediate), `d = uniform_name`, `d = local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}`
+  - Assignments: `d = s` (vreg copy), `d = <const_expr>` (32-bit integer immediate), `d = [+-]<float_literal>` (exact IEEE-754 `f32` bit pattern), `d = uniform_name`, `d = local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}`
   - 32-bit unsigned ALU: `d = a + b`, `d = a - b`, `d = a * b` (exact modular `u32`), `d = a & b`, `d = a | b`, `d = a ^ b` (binary XOR; `~` remains unary constant NOT inside `<const_expr>`)
   - Immediate ALU / shifts: `d = a << k`, `d = a >> k` (logical unsigned), `d = a + <const_expr>`, `d = a - <const_expr>`, `d = a & <const_expr>`, `d = a | <const_expr>`
+  - IEEE-754 `f32` ALU, SFU & conversions (**Phase 3, Proven**): `fadd(a, b)`, `fsub(a, b)`, `fmul(a, b)`, `fmin(a, b)`, `fmax(a, b)`, `fma(a, b, c)`, `fneg(a)`, `fabs(a)`, `ffloor(a)`, `frcp(a)`, `frsq(a)`, `fsqrt(a)`, `u32_to_f32(a)`, `f32_to_u32(a)`, `s32_to_f32(a)`, `f32_to_s32(a)`
+  - Structured control flow (**Phase 3, Proven**, max nesting 16): `if <u32|f32|s32> a <cmp> b then ... [else ...] end`, `while <u32|f32|s32> a <cmp> b do ... end` (`<`, `<=`, `>`, `>=`, `==`, `~=`, `!=`), lowered to hardware predicates (`p0.x`), `(jp)` reconvergence markers, and `<lbl>.BRANCHSTACK`
   - Memory: `store32 buf[byte_off], val`, `d = load32 buf[byte_off]`
-  - Termination: `end_shader` (if omitted, assembler either rejects in strict mode or appends `SH_OP_END` explicitly visible under `--expand`)
-- **Stage 2 extensions (Phase 3 / 3D & Float Compute)**:
-  - `f32` scalar ALU (`fadd`, `fsub`, `fmul`, `fma`, `frcp`, `fsqrt`, `u32_to_f32`, `f32_to_u32`)
-  - Structured control flow (`if <guard> then ... end`, `while <guard> do ... end`, matching `docs/scoped-assembly-extensions.md`) lowered to structured branches (`br` on `ir3`, `s_cbranch_execz` on RDNA3, `if`/`endif` on Intel Xe, `OpSelectionMerge`/`OpLoopMerge` on SPIR-V)
-  - `shader vertex` and `shader fragment` with explicit `input`/`output` attribute bindings (`@ loc(N)`).
+  - Termination: `end_shader` (must appear outside open `if`/`while` blocks)
+- **Stage 3 extensions (Phase 4 / Fixed-Function 3D & Multi-Vendor Backends)**:
+  - `shader vertex` and `shader fragment` with explicit `input`/`output` attribute bindings (`@ loc(N)`), plus `amd_rdna3`, `intel_xe`, and `spirv10` emission targets.
 
 ---
 
@@ -96,6 +96,7 @@ When a label `<lbl>:` *immediately* precedes `emit <shader> as <target>` (or via
 | `<lbl>.OP_COUNT` | Number of portable `ShaderIrOp` instructions | `14` |
 | `<lbl>.NUM_BUFS` | Buffer slot count (`max_buf_id + 1`, or `0` if none) | `1` |
 | `<lbl>.LOCAL_X/Y/Z` | Declared workgroup dimensions | `8, 8, 1` |
+| `<lbl>.BRANCHSTACK` | Hardware SIMT branch-stack slots (`max_cf_depth * 2`) | `8` |
 
 This eliminates manual synchronization between shader code and host dispatch descriptors (`CsDispatchDesc` / PM4 / AMDGPU CS / Intel `COMPUTE_WALKER`).
 

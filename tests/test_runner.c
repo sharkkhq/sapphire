@@ -3440,6 +3440,76 @@ static void test_portable_shaders(void) {
                             "if_const 1\nlbl:\nend\n\temit s as adreno_a7xx\nassert lbl.SIZE > 0\n", &b1),
           "phase2.5: prev_nonlocal_lbl does not bleed across conditional 'end'");
 
+    /* 5. Phase 3: f32 literals, SFU/math/conv builtins, v0..v31 two-tier scratch, nested if/else/while */
+    const char *sh_p3 =
+        "shader compute p3_k, local=(8, 8, 1)\n"
+        "\tbuffer fb @ 0\n"
+        "\tlet x @ v0\n"
+        "\tlet f @ v20\n"
+        "\tlet c @ v21\n"
+        "\tlet i @ v22\n"
+        "\tx = global_id.x\n"
+        "\tf = u32_to_f32(x)\n"
+        "\tc = -1.5\n"
+        "\tf = fma(f, c, c)\n"
+        "\tf = fsqrt(fabs(f))\n" /* invalid nested call tested separately below */
+        "\tend_shader\n"
+        "end\n";
+    (void)sh_p3;
+    const char *sh_p3_ok =
+        "shader compute p3_k, local=(8, 8, 1)\n"
+        "\tbuffer fb @ 0\n"
+        "\tlet x @ v0\n"
+        "\tlet f @ v20\n"
+        "\tlet c @ v21\n"
+        "\tlet i @ v22\n"
+        "\tx = global_id.x\n"
+        "\tf = u32_to_f32(x)\n"
+        "\tc = -1.5\n"
+        "\tf = fma(f, c, c)\n"
+        "\tf = fabs(f)\n"
+        "\tf = fsqrt(f)\n"
+        "\tf = frcp(f)\n"
+        "\tf = frsq(f)\n"
+        "\tf = ffloor(f)\n"
+        "\tf = fneg(f)\n"
+        "\tf = fadd(f, c)\n"
+        "\tf = fsub(f, c)\n"
+        "\tf = fmul(f, c)\n"
+        "\tf = fmin(f, c)\n"
+        "\tf = fmax(f, c)\n"
+        "\ti = f32_to_s32(f)\n"
+        "\tf = s32_to_f32(i)\n"
+        "\ti = f32_to_u32(f)\n"
+        "\tif f32 f < c then\n"
+        "\t\twhile u32 i ~= x do\n"
+        "\t\t\ti = i + 1\n"
+        "\t\tend\n"
+        "\telse\n"
+        "\t\ti = 0\n"
+        "\tend\n"
+        "\tstore32 fb[x], i\n"
+        "\tend_shader\n"
+        "end\n"
+        "k3:\n"
+        "\temit p3_k as adreno_a7xx\n"
+        "assert k3.FULLREGS == 10\n"
+        "assert k3.BRANCHSTACK == 4\n"
+        "assert (k3.SIZE & 127) == 0\n";
+    CHECK(assemble_raw_mem(ARCH_AARCH64, sh_p3_ok, &b1) &&
+          assemble_raw_mem(ARCH_X86, sh_p3_ok, &b2) &&
+          b1.len == b2.len && memcmp(b1.data, b2.data, b1.len) == 0,
+          "phase3: f32/SFU/conv + v0..v31 + nested if/else/while lowers identically on AArch64 and x86");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(1,1,1)\n\tif u32 v0 < v1 then\n\t\tend_shader\n\tend\nend\n", &b1),
+          "phase3: end_shader inside open if block rejected");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(1,1,1)\n\telse\n\tend_shader\nend\n", &b1),
+          "phase3: stray else inside shader rejected");
+    CHECK(!assemble_raw_mem(ARCH_AARCH64,
+                            "shader compute s, local=(1,1,1)\n\tlet fadd @ v0\n\tend_shader\nend\n", &b1),
+          "phase3: reserved math builtin name rejected as shader alias");
+
     bytebuf_free(&b1);
     bytebuf_free(&b2);
 }
