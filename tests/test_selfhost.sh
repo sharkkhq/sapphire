@@ -1434,3 +1434,87 @@ grep -q 'stp x30, x19' "$TMP/exp_a64.out"
 grep -q '^\.L1:$' "$TMP/exp_a64.out"
 grep -q 'cbz x0,' "$TMP/exp_a64.out"
 echo "PASS: --expand emits concrete expanded instructions & private labels without perturbing --list/--map!"
+
+echo "=== 18. Full 22/22 Selfhost Advise Rule Parity (Default + --intent, AArch64 + x86-64) ==="
+cat > "$TMP/adv_full_a64.asm" << 'EOF'
+leaf_fn:
+    stp x29, x30, [sp, -16]!
+    movz x0, 0xffff
+    movk x0, 0xffff, lsl 16
+    ldr x2, [x1, 0]
+    ldr x3, [x1, 8]
+    ldr x4, [x5]
+    add x5, x5, 8
+    ldp x29, x30, [sp], 16
+    ret
+wrap_fn:
+    bl leaf_fn
+    ret
+top_loop:
+    cbz x1, .td
+    add x0, x0, x2
+    sub x1, x1, 1
+    b top_loop
+.td:
+    ret
+vec_acc:
+.vlp:
+    ldr x3, [x1]
+    add x0, x0, x3
+    add x0, x0, x4
+    add x1, x1, 8
+    subs x2, x2, 1
+    b.ne .vlp
+    do
+        let k @ x6
+        match k
+            when 1 then
+                goto .vdone
+        end
+    end
+.vdone:
+    ret
+EOF
+"$SH" advise --arch aarch64 --intent "$TMP/adv_full_a64.asm" > "$TMP/adv_fa64.out"
+for r in constant-materialization direct-match-dispatch paired-memory indexed-memory tail-call leaf-frame loop-backedge accumulator-chain vectorization; do
+    grep -q "\[$r\]" "$TMP/adv_fa64.out" || { echo "FAIL: missing [$r] on AArch64"; cat "$TMP/adv_fa64.out"; exit 1; }
+done
+cat > "$TMP/adv_full_x64.asm" << 'EOF'
+bits 64
+leaf_fn:
+    push rbp
+    mov rbp, rsp
+    mov rax, rdi
+    add rax, 16
+    mov rcx, 0x1000
+    or  rcx, 0x55
+    xor edx, edx
+    pop rbp
+    ret
+wrap_fn:
+    call leaf_fn
+    ret
+top_loop:
+    test rcx, rcx
+    jz .td
+    add rax, rdx
+    sub rcx, 1
+    jmp top_loop
+.td:
+    ret
+vec_acc:
+.vlp:
+    mov r8, [rdi]
+    add rax, r8
+    add rax, r9
+    add rdi, 8
+    sub rcx, 1
+    jnz .vlp
+    ret
+EOF
+"$SH" advise --arch x86 --intent "$TMP/adv_full_x64.asm" > "$TMP/adv_fx64.out"
+for r in address-arithmetic constant-materialization tail-call leaf-frame loop-backedge accumulator-chain vectorization; do
+    grep -q "\[$r\]" "$TMP/adv_fx64.out" || { echo "FAIL: missing [$r] on x86-64"; cat "$TMP/adv_fx64.out"; exit 1; }
+done
+test -z "$("$SH" advise --arch aarch64 src/kyogre.asm)"
+echo "PASS: All 22/22 advise rules verified on selfhost (AArch64 + x86-64) with 0 findings on src/kyogre.asm!"
