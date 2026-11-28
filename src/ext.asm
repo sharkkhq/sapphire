@@ -2927,6 +2927,7 @@ ext_parse_repeat:
 
     cmp x24, STOP_UNTIL
     b.ne .pop_and_ret
+    mov x20, x1                 // update line to `until` line!
 
     // Place test_lbl right before `until g`
     mov x0, x19
@@ -2942,24 +2943,44 @@ ext_parse_repeat:
     bl ext_parse_guard
     cbz x0, .pop_and_ret
 
-    // Emit F(g, top_lbl)
+    // Save pre-guard stmt count, emit F(g, top_lbl), and tag emitted `until` insns SN_SUGAR = 2
+    bl core.cur_stmt_count
+    str x0, [sp, -16]!
     mov x0, x19
-    add x1, sp, 64
+    add x1, sp, 64 + 16
     mov x2, x21
     mov x3, x20
     bl ext_emit_false_branch
+    ldr x24, [sp], 16           // pre_cnt
+    bl core.cur_stmt_count
+    mov x4, x0                  // post_cnt
+    mov x5, x24
+.rep_tag_lp:
+    cmp x5, x4
+    b.ge .rep_tag_done
+    stp x4, x5, [sp, -16]!
+    mov x0, x5
+    bl core.cur_stmt_ptr
+    mov x6, 2                   // SN_SUGAR = 2 uniquely marks repeat-until guard insns
+    str x6, [x0, kyogre.SN_SUGAR]
+    ldp x4, x5, [sp], 16
+    add x5, x5, 1
+    b .rep_tag_lp
+.rep_tag_done:
 
     // If collecting advise metadata, snapshot active register aliases onto the branch stmt's SN_ARG3
     ldr x4, [x28, kyogre.ST_COLLECT_ADV]
     cbz x4, .rep_no_adv
-    ldr x5, [x28, kyogre.ST_STMT_LEN]
-    cbz x5, .rep_no_adv
+    bl core.cur_stmt_count
+    cmp x0, x24
+    b.le .rep_no_adv
+    str x0, [sp, -16]!
     mov x0, x19
     bl ext_snapshot_aliases
     mov x6, x0
-    ldr x5, [x28, kyogre.ST_STMT_LEN]
+    ldr x5, [sp], 16
     sub x0, x5, 1
-    bl core.stmt_ptr
+    bl core.cur_stmt_ptr
     str x6, [x0, kyogre.SN_ARG3]
 .rep_no_adv:
 
@@ -3006,6 +3027,7 @@ ext_snapshot_aliases:
     ret
 
 // ext_record_match_arm(x0=ctx, x1=line, x2=cmp_start, x3=body_start, x4=body_end, x5=has_exit, x6=exit_idx)
+// Records into active region's RG_MARMS when ST_ACT_REG >= 0, else top-level ST_MARMS.
 ext_record_match_arm:
     ldr x7, [x28, kyogre.ST_COLLECT_ADV]
     cbz x7, .erma_noop
@@ -3014,6 +3036,27 @@ ext_record_match_arm:
     stp x2, x3, [sp, 32]
     stp x4, x5, [sp, 48]
     str x6, [sp, -16]!
+    ldr x0, [x28, kyogre.ST_ACT_REG]
+    cmp x0, 0
+    b.lt .erma_main
+    bl core.reg_ptr
+    mov x12, x0
+    ldr x8, [x12, kyogre.RG_MARMS]
+    cbnz x8, .erma_rh
+    str x12, [sp, -16]!
+    mov x0, 1024 * kyogre.MAM_SIZE
+    bl sys.alloc
+    ldr x12, [sp], 16
+    str x0, [x12, kyogre.RG_MARMS]
+    mov x8, x0
+.erma_rh:
+    ldr x9, [x12, kyogre.RG_MARM_LEN]
+    cmp x9, 1024
+    b.ge .erma_full
+    add x10, x9, 1
+    str x10, [x12, kyogre.RG_MARM_LEN]
+    b .erma_store
+.erma_main:
     ldr x8, [x28, kyogre.ST_MARMS]
     cbnz x8, .erma_have
     mov x0, 1024 * kyogre.MAM_SIZE
@@ -3026,6 +3069,7 @@ ext_record_match_arm:
     b.ge .erma_full
     add x10, x9, 1
     str x10, [x28, kyogre.ST_MARM_LEN]
+.erma_store:
     lsl x9, x9, 6               // * 64 (MAM_SIZE)
     add x8, x8, x9
     ldr x6, [sp], 16
@@ -3119,6 +3163,7 @@ ext_parse_match:
 .chk_first_when:
     cmp x4, kyogre.TOK_IDENT
     b.ne .err_no_when
+    ldr x20, [x0, kyogre.TK_LINE]
     ldr x0, [x0, kyogre.TK_TEXT]
     adr x1, ext_kw_when
     bl sys.streq
@@ -3300,6 +3345,9 @@ ext_parse_match:
     b .ret
 .ag_when:
     mov x0, x19
+    bl ext_cur_tok
+    ldr x20, [x0, kyogre.TK_LINE]
+    mov x0, x19
     mov x1, 1
     bl ext_adv                  // consume 'when'
     b .when_arm
@@ -3310,9 +3358,9 @@ ext_parse_match:
     b .m_else_body
 
 .emit_then_arm:
-    // Save when_line and cmp_start for direct-match-dispatch advisor
-    ldr x5, [x28, kyogre.ST_STMT_LEN]
-    str x5, [sp, 144]           // cmp_start
+    // Save when_line and cmp_start (region-aware!) for direct-match-dispatch advisor
+    bl core.cur_stmt_count
+    str x0, [sp, 144]           // cmp_start
     str x20, [sp, 168]          // when_line
     // Create next_lbl (x24) and optional body_lbl ([sp, 128])
     mov x0, x19
@@ -3388,18 +3436,19 @@ ext_parse_match:
     bl ext_place_priv
 
 .parse_arm_body:
-    ldr x5, [x28, kyogre.ST_STMT_LEN]
-    str x5, [sp, 152]           // body_start
+    bl core.cur_stmt_count
+    str x0, [sp, 152]           // body_start
     mov x0, x19
     bl ext_push_scope
     mov x0, x19
     mov x1, STOP_END | STOP_WHEN | STOP_ELSE
     bl ext_parse_block
     mov x25, x0                 // stop_reason
+    str x1, [sp, 176]           // next_when_line (if STOP_WHEN)
     mov x0, x19
     bl ext_pop_scope
-    ldr x5, [x28, kyogre.ST_STMT_LEN]
-    str x5, [sp, 160]           // body_end
+    bl core.cur_stmt_count
+    str x0, [sp, 160]           // body_end
 
     cmp x25, STOP_END
     b.eq .m_end_arm
@@ -3411,7 +3460,8 @@ ext_parse_match:
 
 .m_next_when:
     mov x23, 1
-    ldr x6, [x28, kyogre.ST_STMT_LEN]
+    bl core.cur_stmt_count
+    mov x6, x0
     mov x0, x19
     ldr x1, [sp, 168]
     ldr x2, [sp, 144]
@@ -3427,11 +3477,13 @@ ext_parse_match:
     mov x1, x24
     mov x2, x20
     bl ext_place_priv
+    ldr x20, [sp, 176]          // update line to next `when` line!
     b .when_arm
 
 .m_do_else:
     mov x23, 1
-    ldr x6, [x28, kyogre.ST_STMT_LEN]
+    bl core.cur_stmt_count
+    mov x6, x0
     mov x0, x19
     ldr x1, [sp, 168]
     ldr x2, [sp, 144]
@@ -3809,6 +3861,12 @@ ext_parse_block:
     mov x1, x24
     mov x2, x23
     bl ext_emit_stmt
+    // Raw user-authored instruction inside do...end is NOT sugar (SN_SUGAR = 0)
+    bl core.cur_stmt_count
+    cbz x0, .stmt_loop
+    sub x0, x0, 1
+    bl core.cur_stmt_ptr
+    str xzr, [x0, kyogre.SN_SUGAR]
     b .stmt_loop
 
 .kw_is_end:
@@ -3853,6 +3911,7 @@ ext_parse_block:
     mov x1, 1
     bl ext_adv
     mov x0, STOP_UNTIL
+    mov x1, x23
     b .ret
 
 .kw_is_when:
@@ -3862,6 +3921,7 @@ ext_parse_block:
     mov x1, 1
     bl ext_adv
     mov x0, STOP_WHEN
+    mov x1, x23
     b .ret
 
 .st_do:

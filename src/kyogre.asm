@@ -359,8 +359,10 @@ struct RegRec
     address_scope: i64
     params:      u64
     param_len:   u64
+    marms:       u64
+    marm_len:    u64
 end
-assert RegRec.SIZE == 208
+assert RegRec.SIZE == 224
 
 RG_MOD       = RegRec.mod_idx
 RG_NAME      = RegRec.name
@@ -388,6 +390,8 @@ RG_ADDR_MOD  = RegRec.address_mod
 RG_ADDR_SCOPE = RegRec.address_scope
 RG_PARAMS    = RegRec.params
 RG_PARAM_LEN = RegRec.param_len
+RG_MARMS     = RegRec.marms
+RG_MARM_LEN  = RegRec.marm_len
 RG_SIZE      = RegRec.SIZE
 
 struct RegionParam

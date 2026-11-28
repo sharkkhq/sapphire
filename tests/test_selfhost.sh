@@ -1518,3 +1518,98 @@ for r in address-arithmetic constant-materialization tail-call leaf-frame loop-b
 done
 test -z "$("$SH" advise --arch aarch64 src/kyogre.asm)"
 echo "PASS: All 22/22 advise rules verified on selfhost (AArch64 + x86-64) with 0 findings on src/kyogre.asm!"
+
+echo "=== 19. Regression: --expand elf64-obj, region-scoped repeat/match, SN_SUGAR==2, range checks ==="
+# 19a. --expand with --format elf64-obj emits concrete expanded instructions
+cat > "$TMP/exp_obj.asm" << 'EOF'
+export fn_exp, function
+region text, alloc, exec
+fn_exp:
+    do
+        let a @ x0
+        a = a + 1
+        ret
+    end
+end
+EOF
+"$SH" asm --arch aarch64 --format elf64-obj --expand "$TMP/exp_obj.asm" -o "$TMP/exp_obj.o" > "$TMP/exp_obj.txt"
+grep -q 'add x0, x0, 0x1' "$TMP/exp_obj.txt" || { echo "FAIL: --expand --format elf64-obj missing expanded instruction"; cat "$TMP/exp_obj.txt"; exit 1; }
+
+# 18b. repeat ... until and match inside region ... end (preceded by STMT_DATA) + advise:ignore on until line
+cat > "$TMP/reg_adv.asm" << 'EOF'
+bits 64
+org 0x400000
+region r_code
+    byte 0x90, 0x90, 0x90, 0x90
+fn_reg_rep:
+    do
+        let n @ rcx
+        repeat
+            n = n - 1
+        until n == 0
+        repeat
+            n = n - 1
+        until n == 0 // advise:ignore repeat-zero-test
+        let k @ rax
+        match k
+            when 1 then
+                goto .done
+        end
+    .done:
+        ret
+    end
+end
+emit r_code
+EOF
+"$SH" advise --arch x86 "$TMP/reg_adv.asm" > "$TMP/reg_adv.out"
+grep -q '\[repeat-zero-test\]' "$TMP/reg_adv.out" || { echo "FAIL: missing repeat-zero-test in region"; cat "$TMP/reg_adv.out"; exit 1; }
+grep -q '\[direct-match-dispatch\]' "$TMP/reg_adv.out" || { echo "FAIL: missing direct-match-dispatch in region"; cat "$TMP/reg_adv.out"; exit 1; }
+# Second repeat (line 13) must be suppressed by advise:ignore
+if grep -q ':13:.*\[repeat-zero-test\]' "$TMP/reg_adv.out"; then
+    echo "FAIL: advise:ignore on until line did not suppress repeat-zero-test"
+    cat "$TMP/reg_adv.out"; exit 1
+fi
+
+# 18c. Raw sub/test/jnz inside do ... end must NOT trigger repeat-zero-test or flag-source
+cat > "$TMP/raw_do_x64.asm" << 'EOF'
+bits 64
+fn_raw:
+    do
+        let n @ rcx
+    .lp:
+        sub rcx, 1
+        test rcx, rcx
+        jnz .lp
+        ret
+    end
+EOF
+"$SH" advise --arch x86 "$TMP/raw_do_x64.asm" > "$TMP/raw_do.out"
+if grep -qE '\[(repeat-zero-test|flag-source)\]' "$TMP/raw_do.out"; then
+    echo "FAIL: raw insns in do...end falsely triggered repeat-zero-test/flag-source"
+    cat "$TMP/raw_do.out"; exit 1
+fi
+
+# 18d. x86 constant-materialization emits 32-bit reg name when hi32 == 0, and accumulator-chain tracks xor clobber
+cat > "$TMP/adv_edge_x64.asm" << 'EOF'
+bits 64
+fn_cm:
+    mov rcx, 0x1000
+    or  rcx, 0x55
+    xor edx, edx
+    ret
+fn_acc_clob:
+.lp:
+    add rax, r8
+    xor eax, eax
+    add rax, r9
+    sub rcx, 1
+    jnz .lp
+    ret
+EOF
+"$SH" advise --arch x86 --intent "$TMP/adv_edge_x64.asm" > "$TMP/adv_edge_x64.out"
+grep -q '`mov ecx, imm`' "$TMP/adv_edge_x64.out" || { echo "FAIL: expected 32-bit mov ecx, imm"; cat "$TMP/adv_edge_x64.out"; exit 1; }
+if grep -q '\[accumulator-chain\]' "$TMP/adv_edge_x64.out"; then
+    echo "FAIL: accumulator-chain should not fire across xor eax, eax clobber"
+    cat "$TMP/adv_edge_x64.out"; exit 1
+fi
+echo "PASS: All rubber-duck regression tests (--expand elf64-obj, region repeat/match, SN_SUGAR==2, x86 mov r32/clobber) passed!"

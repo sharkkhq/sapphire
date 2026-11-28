@@ -103,6 +103,19 @@ cur_stmt_count:
     ldr x0, [x28, kyogre.ST_STMT_LEN]
     ret
 
+// cur_stmt_ptr(x0=idx) -> x0=Stmt* in active region or main ST_STMTS
+cur_stmt_ptr:
+    ldr x1, [x28, kyogre.ST_ACT_REG]
+    cmp x1, 0
+    b.lt stmt_ptr
+    ldr x2, [x28, kyogre.ST_REGIONS]
+    mov x3, kyogre.RG_SIZE
+    madd x2, x1, x3, x2
+    ldr x1, [x2, kyogre.RG_STMTS]
+    mov x2, kyogre.SN_SIZE
+    madd x0, x0, x2, x1
+    ret
+
 mark_org_blocked:
     ldr x6, [x28, kyogre.ST_ACT_REG]
     cmp x6, 0
@@ -4437,8 +4450,7 @@ assemble_file:
     mov x0, STMT_MAX * kyogre.SN_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_STMTS]
-    movz x0, (REG_MAX * kyogre.RG_SIZE) & 0xffff
-    movk x0, (REG_MAX * kyogre.RG_SIZE) >> 16, lsl 16
+    movi x0, REG_MAX * kyogre.RG_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_REGIONS]
     mov x0, shdr.SHADER_INIT * shdr.SD_SIZE
@@ -7674,6 +7686,79 @@ emit_region_into_current:
 .em_done:
     str xzr, [x19, kyogre.RG_MCASE_LEN]
 
+    // Splice r->marms[0..marm_len) with +base (x20) rebasing for direct-match-dispatch
+    ldr x21, [x19, kyogre.RG_MARMS]
+    ldr x22, [x19, kyogre.RG_MARM_LEN]
+    cbz x21, .em_marm_done
+    cbz x22, .em_marm_done
+    mov x23, 0
+.em_marm_lp:
+    cmp x23, x22
+    b.ge .em_marm_done
+    lsl x24, x23, 6
+    add x24, x21, x24           // src MatchArmMeta*
+    ldr x0, [x28, kyogre.ST_ACT_REG]
+    cmp x0, 0
+    b.lt .em_marm_main
+    bl reg_ptr
+    mov x25, x0
+    ldr x8, [x25, kyogre.RG_MARMS]
+    cbnz x8, .em_marm_rh
+    mov x0, 1024 * kyogre.MAM_SIZE
+    bl sys.alloc
+    str x0, [x25, kyogre.RG_MARMS]
+    mov x8, x0
+.em_marm_rh:
+    ldr x9, [x25, kyogre.RG_MARM_LEN]
+    cmp x9, 1024
+    b.ge .em_marm_nx
+    add x10, x9, 1
+    str x10, [x25, kyogre.RG_MARM_LEN]
+    b .em_marm_cp
+.em_marm_main:
+    ldr x8, [x28, kyogre.ST_MARMS]
+    cbnz x8, .em_marm_mh
+    mov x0, 1024 * kyogre.MAM_SIZE
+    bl sys.alloc
+    str x0, [x28, kyogre.ST_MARMS]
+    mov x8, x0
+.em_marm_mh:
+    ldr x9, [x28, kyogre.ST_MARM_LEN]
+    cmp x9, 1024
+    b.ge .em_marm_nx
+    add x10, x9, 1
+    str x10, [x28, kyogre.ST_MARM_LEN]
+.em_marm_cp:
+    lsl x9, x9, 6
+    add x8, x8, x9
+    ldr x1, [x24, kyogre.MAM_FILE]
+    str x1, [x8,  kyogre.MAM_FILE]
+    ldr x1, [x24, kyogre.MAM_LINE]
+    str x1, [x8,  kyogre.MAM_LINE]
+    ldr x1, [x24, kyogre.MAM_CMP_START]
+    add x1, x1, x20
+    str x1, [x8,  kyogre.MAM_CMP_START]
+    ldr x1, [x24, kyogre.MAM_BODY_START]
+    add x1, x1, x20
+    str x1, [x8,  kyogre.MAM_BODY_START]
+    ldr x1, [x24, kyogre.MAM_BODY_END]
+    add x1, x1, x20
+    str x1, [x8,  kyogre.MAM_BODY_END]
+    ldr x1, [x24, kyogre.MAM_HAS_EXIT]
+    str x1, [x8,  kyogre.MAM_HAS_EXIT]
+    ldr x2, [x24, kyogre.MAM_EXIT_IDX]
+    cbz x1, .em_marm_ex0
+    add x2, x2, x20
+.em_marm_ex0:
+    str x2, [x8,  kyogre.MAM_EXIT_IDX]
+    ldr x1, [x24, kyogre.MAM_MOD]
+    str x1, [x8,  kyogre.MAM_MOD]
+.em_marm_nx:
+    add x23, x23, 1
+    b .em_marm_lp
+.em_marm_done:
+    str xzr, [x19, kyogre.RG_MARM_LEN]
+
     ldr x25, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -8994,8 +9079,95 @@ out_pad_to:
     ldp x29, x30, [sp], 16
     ret
 
+// we_emit_one_stmt(x0=Stmt*, x1=data_buf, x2=data_len, x3=base_org)
+we_emit_one_stmt:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    mov x19, x0                 // Stmt*
+    mov x20, x1                 // data_buf
+    mov x21, x2                 // data_len
+    mov x22, x3                 // base_org
+    ldr x4, [x19, kyogre.SN_SUGAR]
+    cbz x4, .weo_ret
+    ldr x5, [x19, kyogre.SN_KIND]
+    cbz x5, .weo_lbl            // STMT_LABEL (0)
+    cmp x5, kyogre.STMT_INSN
+    b.ne .weo_ret
+    ldr x23, [x19, kyogre.SN_SIZE_B]
+    cbz x23, .weo_ret
+    cbz x20, .weo_ret
+    ldr x24, [x19, kyogre.SN_OFFSET]
+    add x8, x24, x23
+    cmp x8, x21
+    b.hi .weo_ret
+    ldr x9, [x28, kyogre.ST_ARCH]
+    cmp x9, kyogre.ARCH_AARCH64
+    b.ne .weo_go
+    cmp x23, 4
+    b.ne .weo_ret
+.weo_go:
+    mov w0, '\t'
+    bl sys.out_push_byte
+    ldr x25, [x28, kyogre.ST_OUT_LEN]       // col_start
+    add x26, x22, x24                       // addr
+    ldr x9, [x28, kyogre.ST_ARCH]
+    cmp x9, kyogre.ARCH_AARCH64
+    b.eq .weo_a64
+    add x0, x20, x24
+    mov x1, x23
+    mov x2, x26
+    ldr x3, [x19, kyogre.SN_BITS]
+    bl x86_dis.disasm_one
+    b .weo_pad
+.weo_a64:
+    ldr w0, [x20, x24]
+    mov x1, x26
+    bl a64_dis.disasm_one
+.weo_pad:
+    mov x0, x25
+    mov x1, 28
+    bl out_pad_to
+    adr x0, .we_cmt
+    bl sys.out_cstr
+    ldr x0, [x19, kyogre.SN_FILE]
+    adr x1, .we_mem
+    cbnz x0, .weo_hf
+    mov x0, x1
+.weo_hf:
+    bl sys.out_cstr
+    mov w0, ':'
+    bl sys.out_push_byte
+    ldr x0, [x19, kyogre.SN_LINE]
+    bl sys.out_dec
+    mov w0, '\n'
+    bl sys.out_push_byte
+    b .weo_ret
+.weo_lbl:
+    adr x0, .we_lpfx
+    bl sys.out_cstr
+    ldr x0, [x19, kyogre.SN_ARG1]
+    bl sys.out_dec
+    adr x0, .we_lsfx
+    bl sys.out_cstr
+.weo_ret:
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
+    ret
+.we_cmt:  byte " // ", 0
+.we_mem:  byte "<mem>", 0
+.we_lpfx: byte ".L", 0
+.we_lsfx: byte ":\n", 0
+align 4
+
 // write_expand_stdout()
 // Prints all sugar/mechanical expanded labels & concrete instructions (`--expand`) to stdout.
+// Supports both flat binary (`raw`) and relocatable ELF64 object (`elf64-obj`) modes.
 // Preserves ST_OUT_BUF bytes & ST_OUT_LEN so subsequent --list / --map work identically.
 write_expand_stdout:
     stp x29, x30, [sp, -128]!
@@ -9031,6 +9203,11 @@ write_expand_stdout:
 .we_cp_done:
     str xzr, [x28, kyogre.ST_OUT_LEN]
 
+    ldr x8, [x28, kyogre.ST_OUT_FMT]
+    cmp x8, kyogre.FMT_ELF64_OBJ
+    b.eq .we_obj
+
+    // Flat binary mode: walk ST_STMTS[0..ST_STMT_LEN)
     mov x22, 0
     ldr x23, [x28, kyogre.ST_STMT_LEN]
 .we_lp:
@@ -9038,84 +9215,42 @@ write_expand_stdout:
     b.ge .we_flush
     mov x0, x22
     bl stmt_ptr
-    mov x21, x0
-    ldr x4, [x21, kyogre.SN_SUGAR]
-    cbz x4, .we_nx
-    ldr x5, [x21, kyogre.SN_KIND]
-    cmp x5, kyogre.STMT_LABEL
-    b.eq .we_lbl
-    cmp x5, kyogre.STMT_INSN
-    b.ne .we_nx
-
-    // Expanded instruction: \t<disasm_one> [pad to 28] // <file>:<line>\n
-    ldr x27, [x21, kyogre.SN_SIZE_B]
-    cbz x27, .we_nx
-    ldr x25, [x21, kyogre.SN_OFFSET]
-    ldr x24, [x28, kyogre.ST_ORG]
-    add x24, x24, x25
-    // Select raw buffer (bin_copy) or elf64-obj region payload (RG_DATA_BUF)
-    ldr x6, [sp, 88]
-    ldr x7, [sp, 96]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    cmp x8, kyogre.FMT_ELF64_OBJ
-    b.ne .we_have_buf
-    ldr x0, [x21, kyogre.SN_SRC_REG]
-    cmp x0, 0
-    b.lt .we_nx
-    bl reg_ptr
-    ldr x6, [x0, kyogre.RG_DATA_BUF]
-    ldr x7, [x0, kyogre.RG_DATA_LEN]
-    mov x24, x25
-    cbz x6, .we_nx
-.we_have_buf:
-    add x8, x25, x27
-    cmp x8, x7
-    b.hi .we_nx
-    mov w0, '\t'
-    bl sys.out_push_byte
-    ldr x26, [x28, kyogre.ST_OUT_LEN]       // col_start
-    ldr x9, [x28, kyogre.ST_ARCH]
-    cmp x9, kyogre.ARCH_AARCH64
-    b.eq .we_a64
-    add x0, x6, x25
-    mov x1, x27
-    mov x2, x24
-    ldr x3, [x21, kyogre.SN_BITS]
-    bl x86_dis.disasm_one
-    b .we_pad
-.we_a64:
-    cmp x27, 4
-    b.ne .we_nx
-    ldr w0, [x6, x25]
-    mov x1, x24
-    bl a64_dis.disasm_one
-.we_pad:
-    mov x0, x26
-    mov x1, 28
-    bl out_pad_to
-    adr x0, .we_cmt
-    bl sys.out_cstr
-    ldr x0, [x21, kyogre.SN_FILE]
-    bl sys.out_cstr
-    mov w0, ':'
-    bl sys.out_push_byte
-    ldr x0, [x21, kyogre.SN_LINE]
-    bl sys.out_dec
-    mov w0, '\n'
-    bl sys.out_push_byte
-    b .we_nx
-
-.we_lbl:
-    adr x0, .we_lpfx
-    bl sys.out_cstr
-    ldr x0, [x21, kyogre.SN_ARG1]
-    bl sys.out_dec
-    adr x0, .we_lsfx
-    bl sys.out_cstr
-
-.we_nx:
+    ldr x1, [sp, 88]
+    ldr x2, [sp, 96]
+    ldr x3, [x28, kyogre.ST_ORG]
+    bl we_emit_one_stmt
     add x22, x22, 1
     b .we_lp
+
+    // ELF64 object mode: walk each emitted region's RG_STMTS[0..RG_STMT_LEN)
+.we_obj:
+    mov x22, 0
+    ldr x23, [x28, kyogre.ST_REG_LEN]
+.we_rlp:
+    cmp x22, x23
+    b.ge .we_flush
+    mov x0, x22
+    bl reg_ptr
+    mov x24, x0
+    ldr x4, [x24, kyogre.RG_EMITTED]
+    cbz x4, .we_rnx
+    ldr x25, [x24, kyogre.RG_STMTS]
+    ldr x26, [x24, kyogre.RG_STMT_LEN]
+    mov x27, 0
+.we_rslp:
+    cmp x27, x26
+    b.ge .we_rnx
+    mov x1, kyogre.SN_SIZE
+    madd x0, x27, x1, x25
+    ldr x1, [x24, kyogre.RG_DATA_BUF]
+    ldr x2, [x24, kyogre.RG_DATA_LEN]
+    mov x3, 0
+    bl we_emit_one_stmt
+    add x27, x27, 1
+    b .we_rslp
+.we_rnx:
+    add x22, x22, 1
+    b .we_rlp
 
 .we_flush:
     mov x0, 1                               // stdout
@@ -9149,9 +9284,6 @@ write_expand_stdout:
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 128
     ret
-.we_cmt:  byte " // ", 0
-.we_lpfx: byte ".L", 0
-.we_lsfx: byte ":\n", 0
 align 4
 
 // write_list_file(x0=list_path) -> x0=0 on success, -1 on error

@@ -7438,9 +7438,11 @@ check_repeat_zero_test:
     cmp x1, 64
     b.ne .crz_nx
     ldr x1, [x23, kyogre.SN_SUGAR]
-    cbz x1, .crz_nx
+    cmp x1, 2
+    b.ne .crz_nx
     ldr x1, [x24, kyogre.SN_SUGAR]
-    cbz x1, .crz_nx
+    cmp x1, 2
+    b.ne .crz_nx
 
     // bs must have in_branches == 0 and be a backward conditional branch (jnz/jne)
     add x2, x22, 1
@@ -7525,6 +7527,14 @@ check_repeat_zero_test:
     ldr x1, [x27, x86_enc.XI_NOPS]
     cmp x1, 2
     b.ne .crz_nx
+    ldr x2, [x27, x86_enc.XI_LOCK]
+    ldr x3, [x27, x86_enc.XI_REP]
+    orr x2, x2, x3
+    ldr x3, [x27, x86_enc.XI_OSZ]
+    orr x2, x2, x3
+    ldr x3, [x27, x86_enc.XI_ASZ]
+    orr x2, x2, x3
+    cbnz x2, .crz_nx
     add x6, x27, x86_enc.XI_OPS
     ldr x1, [x6, x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
@@ -7637,7 +7647,8 @@ check_flag_source:
     cmp x1, kyogre.STMT_INSN
     b.ne .cfs_nx
     ldr x1, [x23, kyogre.SN_SUGAR]
-    cbz x1, .cfs_nx
+    cmp x1, 2
+    b.ne .cfs_nx
     ldr x24, [x23, kyogre.SN_ARG1]
     cbz x24, .cfs_nx
     ldr x0, [x24, a64_enc.AI_MNEM]
@@ -7833,6 +7844,14 @@ check_address_arithmetic:
     ldr x1, [x7, x86_enc.XI_NOPS]
     cmp x1, 2
     b.ne .caa_nx
+    ldr x2, [x7, x86_enc.XI_LOCK]
+    ldr x3, [x7, x86_enc.XI_REP]
+    orr x2, x2, x3
+    ldr x3, [x7, x86_enc.XI_OSZ]
+    orr x2, x2, x3
+    ldr x3, [x7, x86_enc.XI_ASZ]
+    orr x2, x2, x3
+    cbnz x2, .caa_nx
     add x8, x7, x86_enc.XI_OPS
     ldr x1, [x8, x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
@@ -8295,6 +8314,14 @@ check_constant_materialization:
     ldr x1, [x24, x86_enc.XI_NOPS]
     cmp x1, 2
     b.ne .ccm_x_nx
+    ldr x2, [x24, x86_enc.XI_LOCK]
+    ldr x3, [x24, x86_enc.XI_REP]
+    orr x2, x2, x3
+    ldr x3, [x24, x86_enc.XI_OSZ]
+    orr x2, x2, x3
+    ldr x3, [x24, x86_enc.XI_ASZ]
+    orr x2, x2, x3
+    cbnz x2, .ccm_x_nx
     add x6, x24, x86_enc.XI_OPS
     ldr x1, [x6, x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
@@ -8352,6 +8379,17 @@ check_constant_materialization:
     adr x1, m_mov
     bl sys.streq
     cbz x0, .ccm_x_nx
+    ldr x1, [x27, x86_enc.XI_NOPS]
+    cmp x1, 2
+    b.ne .ccm_x_nx
+    ldr x2, [x27, x86_enc.XI_LOCK]
+    ldr x3, [x27, x86_enc.XI_REP]
+    orr x2, x2, x3
+    ldr x3, [x27, x86_enc.XI_OSZ]
+    orr x2, x2, x3
+    ldr x3, [x27, x86_enc.XI_ASZ]
+    orr x2, x2, x3
+    cbnz x2, .ccm_x_nx
     add x6, x27, x86_enc.XI_OPS
     ldr x1, [x6, x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
@@ -8401,6 +8439,7 @@ check_constant_materialization:
     mov w10, w10
 .ccm_x_sz64:
     lsr x11, x10, 32
+    str x11, [sp, 120]          // hi32 == 0 -> uses 32-bit mov r32, imm32
     cbnz x11, .ccm_x_s32
     cmp x8, 8
     mov x3, 5
@@ -8430,7 +8469,13 @@ check_constant_materialization:
     adr x0, d_s_cm_x1
     bl sb_cstr
     ldr x0, [sp, 96]
+    ldr x11, [sp, 120]
+    cbnz x11, .ccm_x_r64n
+    bl x64_reg32_name
+    b .ccm_x_rn
+.ccm_x_r64n:
     bl x64_reg64_name
+.ccm_x_rn:
     bl sb_cstr
     adr x0, d_s_cm_x2
     bl sb_cstr
@@ -8573,11 +8618,191 @@ check_direct_match_dispatch:
     cbz x26, .cdm_nx
     ldr x1, [x26, kyogre.EX_KIND]
     cmp x1, kyogre.EXPR_SYM
-    b.eq .cdm_emit
+    b.eq .cdm_eval
     cmp x1, kyogre.EXPR_LOCAL
-    b.eq .cdm_emit
+    b.eq .cdm_eval
     cmp x1, kyogre.EXPR_QUAL
     b.ne .cdm_nx
+.cdm_eval:
+    // Resolve target label to concrete address (reject unresolved/extern)
+    mov x0, x24
+    mov x1, x26
+    bl resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .cdm_nx
+    bl core.sym_ptr
+    ldr x1, [x0, kyogre.SM_ADDR_DEF]
+    cbz x1, .cdm_nx
+    ldr x25, [x0, kyogre.SM_ADDR]       // target_addr
+
+    // Compute orig_bytes across [cmp_start, span_end]
+    ldr x6, [x23, kyogre.MAM_CMP_START]
+    ldr x7, [x23, kyogre.MAM_HAS_EXIT]
+    ldr x8, [x23, kyogre.MAM_EXIT_IDX]
+    ldr x9, [x23, kyogre.MAM_BODY_END]
+    sub x9, x9, 1
+    cbnz x7, .cdm_se_ok
+    mov x8, x9
+.cdm_se_ok:
+    mov x10, 0                          // orig_bytes
+    mov x11, x6
+.cdm_orig_lp:
+    cmp x11, x8
+    b.gt .cdm_orig_done
+    stp x8, x10, [sp, -32]!
+    str x11, [sp, 16]
+    mov x0, x11
+    bl core.stmt_ptr
+    ldr x1, [x0, kyogre.SN_SIZE_B]
+    ldr x11, [sp, 16]
+    ldp x8, x10, [sp], 32
+    add x10, x10, x1
+    add x11, x11, 1
+    b .cdm_orig_lp
+.cdm_orig_done:
+    str x10, [sp, 96]                   // orig_bytes
+
+    ldr x1, [x28, kyogre.ST_ARCH]
+    cmp x1, kyogre.ARCH_AARCH64
+    b.ne .cdm_chk_x86
+
+    // AArch64: verify every conditional branch in [cmp_start, body_start) reaches target_addr within +-1 MiB
+    ldr x11, [x23, kyogre.MAM_CMP_START]
+    ldr x12, [x23, kyogre.MAM_BODY_START]
+.cdm_a_lp:
+    cmp x11, x12
+    b.ge .cdm_a_sz
+    stp x11, x12, [sp, -16]!
+    mov x0, x11
+    bl core.stmt_ptr
+    mov x27, x0
+    ldr x1, [x27, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .cdm_a_nx
+    ldr x2, [x27, kyogre.SN_ARG1]
+    cbz x2, .cdm_a_nx
+    ldr x0, [x2, a64_enc.AI_MNEM]
+    adr x1, m_cbz
+    bl sys.streq
+    cbnz x0, .cdm_a_rng
+    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x0, [x2, a64_enc.AI_MNEM]
+    adr x1, m_cbnz
+    bl sys.streq
+    cbnz x0, .cdm_a_rng
+    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x0, [x2, a64_enc.AI_MNEM]
+    adr x1, d_m_beq
+    bl sys.streq
+    cbnz x0, .cdm_a_rng
+    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x0, [x2, a64_enc.AI_MNEM]
+    adr x1, d_m_bne
+    bl sys.streq
+    cbz x0, .cdm_a_nx
+.cdm_a_rng:
+    ldr x3, [x28, kyogre.ST_ORG]
+    ldr x4, [x27, kyogre.SN_OFFSET]
+    add x3, x3, x4
+    sub x5, x25, x3                     // delta = target_addr - cur_addr
+    tst x5, 3
+    b.ne .cdm_a_bad
+    movi x6, 1048576
+    cmn x5, x6
+    b.lt .cdm_a_bad
+    sub x6, x6, 4
+    cmp x5, x6
+    b.gt .cdm_a_bad
+.cdm_a_nx:
+    ldp x11, x12, [sp], 16
+    add x11, x11, 1
+    b .cdm_a_lp
+.cdm_a_bad:
+    add sp, sp, 16
+    b .cdm_nx
+.cdm_a_sz:
+    ldr x1, [x23, kyogre.MAM_HAS_EXIT]
+    add x1, x1, 1
+    lsl x1, x1, 2                       // insns_saved * 4
+    ldr x10, [sp, 96]
+    cmp x10, x1
+    b.le .cdm_nx
+    b .cdm_emit
+
+.cdm_chk_x86:
+    // x86-64: measure cand_bytes across [cmp_start, body_start) (2B rel8 vs 6B rel32 per jz/jnz)
+    ldr x0, [x23, kyogre.MAM_CMP_START]
+    bl core.stmt_ptr
+    ldr x3, [x28, kyogre.ST_ORG]
+    ldr x4, [x0, kyogre.SN_OFFSET]
+    add x3, x3, x4                      // base_addr
+    str x3, [sp, 104]
+    mov x13, 0                          // cand_bytes
+    ldr x11, [x23, kyogre.MAM_CMP_START]
+    ldr x12, [x23, kyogre.MAM_BODY_START]
+.cdm_x_lp:
+    cmp x11, x12
+    b.ge .cdm_x_done
+    stp x11, x12, [sp, -32]!
+    str x13, [sp, 16]
+    mov x0, x11
+    bl core.stmt_ptr
+    mov x27, x0
+    ldr x1, [x27, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .cdm_x_nins
+    ldr x2, [x27, kyogre.SN_ARG1]
+    cbz x2, .cdm_x_addsz
+    ldr x0, [x2, x86_enc.XI_MNEM]
+    adr x1, d_xm_jnz
+    bl sys.streq
+    cbnz x0, .cdm_x_jcc
+    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x0, [x2, x86_enc.XI_MNEM]
+    adr x1, d_xm_jz
+    bl sys.streq
+    cbnz x0, .cdm_x_jcc
+    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x0, [x2, x86_enc.XI_MNEM]
+    adr x1, d_xm_jne
+    bl sys.streq
+    cbnz x0, .cdm_x_jcc
+    ldr x2, [x27, kyogre.SN_ARG1]
+    ldr x0, [x2, x86_enc.XI_MNEM]
+    adr x1, d_xm_je
+    bl sys.streq
+    cbz x0, .cdm_x_addsz
+.cdm_x_jcc:
+    ldr x13, [sp, 16]
+    ldr x3, [sp, 104 + 32]              // base_addr
+    add x4, x3, x13
+    add x4, x4, 2
+    sub x5, x25, x4                     // rel_short
+    cmn x5, 128
+    b.lt .cdm_x_j6
+    cmp x5, 127
+    b.gt .cdm_x_j6
+    mov x1, 2
+    b .cdm_x_acc
+.cdm_x_j6:
+    mov x1, 6
+    b .cdm_x_acc
+.cdm_x_addsz:
+    ldr x1, [x27, kyogre.SN_SIZE_B]
+.cdm_x_acc:
+    ldr x13, [sp, 16]
+    add x13, x13, x1
+    b .cdm_x_nx
+.cdm_x_nins:
+    ldr x13, [sp, 16]
+.cdm_x_nx:
+    ldp x11, x12, [sp], 32
+    add x11, x11, 1
+    b .cdm_x_lp
+.cdm_x_done:
+    ldr x10, [sp, 96]                   // orig_bytes
+    cmp x13, x10
+    b.ge .cdm_nx
 
 .cdm_emit:
     bl sb_begin
@@ -8620,6 +8845,8 @@ check_direct_match_dispatch:
     ldp x29, x30, [sp], 112
     ret
 d_r_dmd:    byte "direct-match-dispatch", 0
+d_xm_jz:    byte "jz", 0
+d_xm_je:    byte "je", 0
 d_s_dm_m1:  byte "`when ... goto ", 0
 d_s_dm_m2:  byte "` branches directly without an intermediate jump. It saves ", 0
 d_s_dm_m3:  byte " instruction(s).", 0
@@ -9065,9 +9292,15 @@ check_indexed_memory:
     ldr x3, [sp, 88]            // bump base
     cmp x2, x3
     b.ne .cim_nx
-    // Reject Rt == base (writeback with Rt==Rn is UNPREDICTABLE)
+    // Reject Rt == base for GP register transfers (writeback with Rt==Rn is UNPREDICTABLE)
     cmp x3, 31
     b.eq .cim_chk_off
+    ldr x4, [x6, a64_enc.AO_A]  // Rt class
+    cmp x4, a64_enc.RCLS_X
+    b.eq .cim_rt_gp
+    cmp x4, a64_enc.RCLS_W
+    b.ne .cim_chk_off
+.cim_rt_gp:
     ldr x4, [x6, a64_enc.AO_B]  // Rt num
     cmp x4, x3
     b.eq .cim_nx
@@ -9408,11 +9641,17 @@ check_leaf_frame:
     cmp x1, 2
     b.ne .clf_a_scan
     add x6, x2, a64_enc.AI_OPS
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
+    b.ne .clf_a_scan
     ldr x1, [x6, a64_enc.AO_A]
     cmp x1, a64_enc.RCLS_X
     b.ne .clf_a_scan
     ldr x1, [x6, a64_enc.AO_B]
     cmp x1, 29
+    b.ne .clf_a_scan
+    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
     b.ne .clf_a_scan
     ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_A]
     cmp x1, a64_enc.RCLS_SP
@@ -9460,11 +9699,20 @@ check_leaf_frame:
     cmp x1, 3
     b.ne .clf_a_body
     add x6, x2, a64_enc.AI_OPS
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
+    b.ne .clf_a_body
     ldr x1, [x6, a64_enc.AO_A]
     cmp x1, a64_enc.RCLS_X
     b.ne .clf_a_body
     ldr x1, [x6, a64_enc.AO_B]
     cmp x1, 29
+    b.ne .clf_a_body
+    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
+    b.ne .clf_a_body
+    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_A]
+    cmp x1, a64_enc.RCLS_X
     b.ne .clf_a_body
     ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_B]
     cmp x1, 30
@@ -9580,15 +9828,24 @@ check_leaf_frame:
     bl sys.streq
     cbz x0, .clf_nx
     ldr x2, [sp, 112]
+    ldr x1, [x2, x86_enc.XI_NOPS]
+    cmp x1, 2
+    b.ne .clf_nx
     add x6, x2, x86_enc.XI_OPS
     ldr x1, [x6, x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
+    b.ne .clf_nx
+    ldr x1, [x6, x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
     b.ne .clf_nx
     ldr x1, [x6, x86_enc.XO_RNUM]
     cmp x1, 5
     b.ne .clf_nx
     ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
+    b.ne .clf_nx
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
     b.ne .clf_nx
     ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RNUM]
     cmp x1, 4                   // rsp
@@ -9628,9 +9885,15 @@ check_leaf_frame:
     bl sys.streq
     cbz x0, .clf_x_body
     ldr x2, [sp, 112]
+    ldr x1, [x2, x86_enc.XI_NOPS]
+    cmp x1, 1
+    b.ne .clf_x_body
     add x6, x2, x86_enc.XI_OPS
     ldr x1, [x6, x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
+    b.ne .clf_x_body
+    ldr x1, [x6, x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
     b.ne .clf_x_body
     ldr x1, [x6, x86_enc.XO_RNUM]
     cmp x1, 5
@@ -10068,6 +10331,14 @@ check_accumulator_chain:
     ldr x1, [x26, x86_enc.XI_NOPS]
     cmp x1, 2
     b.ne .cac_k_clob
+    ldr x2, [x26, x86_enc.XI_LOCK]
+    ldr x3, [x26, x86_enc.XI_REP]
+    orr x2, x2, x3
+    ldr x3, [x26, x86_enc.XI_OSZ]
+    orr x2, x2, x3
+    ldr x3, [x26, x86_enc.XI_ASZ]
+    orr x2, x2, x3
+    cbnz x2, .cac_k_clob
     add x6, x26, x86_enc.XI_OPS
     ldr x1, [x6, x86_enc.XO_KIND]
     cmp x1, x86_enc.XOP_REG
@@ -10119,6 +10390,77 @@ check_accumulator_chain:
     ldr x10, [x3, CF_WREGS]
     ldr x11, [sp, 112]
     orr x11, x11, x10
+    // Also mark x86 ops[0] reg dest for non-cmp/test/push ops (e.g. xor/sub/inc/dec)
+    ldr x1, [x28, kyogre.ST_ARCH]
+    cbnz x1, .cac_k_clob_a64
+    ldr x1, [x26, x86_enc.XI_NOPS]
+    cbz x1, .cac_k_clob_st
+    add x6, x26, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .cac_k_clob_st
+    ldr x1, [x6, x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.eq .cac_k_clob_xchk
+    cmp x1, x86_enc.XR_GP32
+    b.eq .cac_k_clob_xchk
+    cmp x1, x86_enc.XR_GP16
+    b.eq .cac_k_clob_xchk
+    cmp x1, x86_enc.XR_GP8
+    b.ne .cac_k_clob_st
+.cac_k_clob_xchk:
+    str x11, [sp, 120]
+    mov x0, x27
+    adr x1, m_cmp
+    bl sys.streq
+    cbnz x0, .cac_k_clob_xrst
+    mov x0, x27
+    adr x1, xm_test
+    bl sys.streq
+    cbnz x0, .cac_k_clob_xrst
+    mov x0, x27
+    adr x1, xm_push
+    bl sys.streq
+    cbnz x0, .cac_k_clob_xrst
+    ldr x11, [sp, 120]
+    add x6, x26, x86_enc.XI_OPS
+    ldr x7, [x6, x86_enc.XO_RNUM]
+    cmp x7, 16
+    b.hs .cac_k_clob_st
+    mov x10, 1
+    lsl x10, x10, x7
+    orr x11, x11, x10
+    b .cac_k_clob_st
+.cac_k_clob_xrst:
+    ldr x11, [sp, 120]
+    b .cac_k_clob_st
+.cac_k_clob_a64:
+    ldr x1, [x26, a64_enc.AI_NOPS]
+    cbz x1, .cac_k_clob_st
+    add x6, x26, a64_enc.AI_OPS
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
+    b.ne .cac_k_clob_st
+    ldr x1, [x6, a64_enc.AO_A]
+    cmp x1, a64_enc.RCLS_X
+    b.eq .cac_k_clob_achk
+    cmp x1, a64_enc.RCLS_W
+    b.ne .cac_k_clob_st
+.cac_k_clob_achk:
+    str x11, [sp, 120]
+    mov x0, x27
+    adr x1, d_m_movk
+    bl sys.streq
+    ldr x11, [sp, 120]
+    cbz x0, .cac_k_clob_st
+    add x6, x26, a64_enc.AI_OPS
+    ldr x7, [x6, a64_enc.AO_B]
+    cmp x7, 31
+    b.hs .cac_k_clob_st
+    mov x10, 1
+    lsl x10, x10, x7
+    orr x11, x11, x10
+.cac_k_clob_st:
     str x11, [sp, 112]
 .cac_knx:
     add x24, x24, 1
@@ -10424,7 +10766,24 @@ check_vectorization:
     ldr x0, [x25, x86_enc.XI_MNEM]
     adr x1, d_xm_dec
     bl sys.streq
-    cbnz x0, .cvc_set_cnt
+    cbz x0, .cvc_p2x_2op
+    ldr x1, [x25, x86_enc.XI_NOPS]
+    cmp x1, 1
+    b.ne .cvc_p2n
+    add x6, x25, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .cvc_p2n
+    ldr x27, [x6, x86_enc.XO_RNUM]
+    cmp x27, 16
+    b.hs .cvc_p2n
+    mov x10, 1
+    lsl x10, x10, x27
+    ldr x11, [sp, 112]
+    tst x10, x11
+    b.ne .cvc_p2n
+    b .cvc_set_cnt
+.cvc_p2x_2op:
     ldr x1, [x25, x86_enc.XI_NOPS]
     cmp x1, 2
     b.ne .cvc_p2n
