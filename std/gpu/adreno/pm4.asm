@@ -216,6 +216,46 @@ contract pm4_emit_exec_cs
     stack_net 0
 end
 
+contract pm4_emit_load_state6_stage
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x1..x7, x9..x14, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_draw_indx_offset
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x7, x9, x10, x11, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_draw_indx_offset_dma
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x1..x7, x9..x13, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_pkt7_1
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9, x10, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_disable_draw_states
+    inputs    x0
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 16
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -801,6 +841,188 @@ pm4_emit_exec_cs:
         bl pm4_push
         mov x0, x9
         mov w1, w11
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_load_state6_stage(x0=stream, w1=opcode(0x32=GEOM|0x34=FRAG), w2=state_block, w3=dst_vec4, x4=src_dwords, w5=num_vec4s) -> x0=1 ok / 0 fail
+pm4_emit_load_state6_stage:
+    frame save x30 align 16
+        mov x9, x0
+        cbz x4, .fail
+        cbz w5, .fail
+        cmp w5, 128
+        b.hi .fail
+        add w6, w3, w5
+        cmp w6, 256
+        b.hi .fail
+        mov w13, w1                 // opcode
+        mov w14, w2                 // state_block
+        mov w10, w3                 // dst_vec4
+        mov x11, x4                 // src_ptr
+        lsl w12, w5, 2              // dword_count = num_vec4s * 4
+        add x1, x12, 4              // 1 hdr + 3 state6 dwords + dword_count
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, w13
+        add w1, w12, 3
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        // DW0: DST_OFF | (ST6_CONSTANTS<<14) | (SS6_DIRECT<<16) | (state_block<<18) | (num_vec4s<<22)
+        and w7, w10, 0x3fff
+        movi w4, (pm4r.ST6_CONSTANTS << pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT) | (pm4r.SS6_DIRECT << pm4r.CP_LOAD_STATE6_0_STATE_SRC_SHIFT)
+        orr w7, w7, w4
+        and w6, w14, 0xf
+        orr w7, w7, w6, lsl pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT
+        lsr w5, w12, 2
+        orr w7, w7, w5, lsl pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+    .lp:
+        cbz w12, .ok
+        ldr w1, [x11]
+        add x11, x11, 4
+        mov x0, x9
+        bl pm4_push
+        sub w12, w12, 1
+        b .lp
+    .ok:
+        mov x0, 1
+        b .done
+    .fail:
+        mov x0, 0
+    .done:
+    end
+    ret
+
+// pm4_emit_draw_indx_offset(x0=stream, w1=initiator, w2=num_instances, w3=num_indices) -> x0=1 ok / 0 overflow (atomic)
+// Non-indexed hardware 3D draw (cnt=3, total=4 dwords).
+pm4_emit_draw_indx_offset:
+    frame save x30 align 16
+        mov x9, x0
+        mov w7, w1
+        mov w10, w2
+        mov w11, w3
+        mov x1, 4
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_DRAW_INDX_OFFSET
+        mov w1, 3
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+        mov x0, x9
+        mov w1, w11
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_draw_indx_offset_dma(x0=stream, w1=initiator, w2=num_instances, w3=num_indices, x4=ib_gpu_va, w5=max_indices) -> x0=1 ok / 0 overflow
+// Indexed hardware 3D draw via DMA index buffer (cnt=7, total=8 dwords).
+pm4_emit_draw_indx_offset_dma:
+    frame save x30 align 16
+        mov x9, x0
+        mov w7, w1
+        mov w10, w2
+        mov w11, w3
+        mov x12, x4
+        mov w13, w5
+        mov x1, 8
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_DRAW_INDX_OFFSET
+        mov w1, 7
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+        mov x0, x9
+        mov w1, w11
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0                   // first_index = 0
+        bl pm4_push
+        mov x0, x9
+        mov w1, w12                 // ib_gpu_va lo
+        bl pm4_push
+        mov x0, x9
+        lsr x1, x12, 32             // ib_gpu_va hi
+        bl pm4_push
+        mov x0, x9
+        mov w1, w13                 // max_indices
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_pkt7_1(x0=stream, w1=opcode, w2=dw0) -> x0=1 ok / 0 overflow (atomic)
+pm4_emit_pkt7_1:
+    frame save x30 align 16
+        mov x9, x0
+        mov w7, w1
+        mov w10, w2
+        mov x1, 2
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, w7
+        mov w1, 1
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        mov w1, w10
+        bl pm4_push
+    .done:
+    end
+    ret
+
+// pm4_emit_disable_draw_states(x0=stream) -> x0=1 ok / 0 overflow (atomic)
+// Emits CP_SET_DRAW_STATE(DISABLE_ALL_GROUPS) so stale draw-state IBs cannot fire.
+pm4_emit_disable_draw_states:
+    frame save x30 align 16
+        mov x9, x0
+        mov x1, 4
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, pm4r.CP_SET_DRAW_STATE
+        mov w1, 3
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        mov x0, x9
+        movi w1, 0x40000000         // DISABLE_ALL_GROUPS (bit 30)
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
         bl pm4_push
     .done:
     end
