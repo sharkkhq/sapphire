@@ -367,9 +367,152 @@ if [ "$HOST_ARCH" = "x86_64" ]; then
     out=$("$TMP/test_x64")
     echo "PASS: Native x86-64 execution succeeded: $out"
 elif command -v qemu-x86_64 >/dev/null 2>&1; then
-    clang $CLANG_FLAGS --target=x86_64-linux-gnu -O3 -fuse-ld=lld "$TMP/test_x64.c" "$TMP/x64_lib.o" -lm -o "$TMP/test_x64"
-    out=$(qemu-x86_64 "$TMP/test_x64")
-    echo "PASS: Emulated x86-64 execution (qemu-x86_64) succeeded: $out"
+    # Verify all exported x86-64 symbols (SSE2, AVX2, AVX2+FMA3, ABI trampoline)
+    sym_cnt=$(readelf -Ws "$TMP/libstdsimd_x64.so" | grep -cE 'GLOBAL DEFAULT.*k_(cpu|mem|f32|f64)_|abi_call_x64' || true)
+    if [ "$sym_cnt" -lt 50 ]; then
+        echo "FAIL: expected >= 50 exported x86-64 std/simd symbols (got $sym_cnt)"; exit 1
+    fi
+    # Execute a freestanding pure-Kyogre x86-64 ELF64 binary under qemu-x86_64 -cpu max (no x86-64 C sysroot needed!)
+    cat > "$TMP/x64_qemu_rt.asm" <<'ASM_EOF'
+bits 64
+org 0x400000
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/mem.asm" as mem
+import "std/os/linux.asm" as linux
+import "std/simd/cpu.asm" as cpu
+import "std/simd/mem.asm" as smem
+import "std/simd/f32.asm" as sf32
+import "std/simd/f64.asm" as sf64
+
+ehdr:
+    byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
+    byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
+    fill 8, 0
+    word elf.ET_EXEC, elf.EM_X86_64
+    dword elf.EV_CURRENT
+    qword _start, phdr - ehdr, 0
+    dword 0
+    word elf.Elf64Ehdr.SIZE, elf.Elf64Phdr.SIZE, 1, 0, 0, 0
+phdr:
+    dword elf.PT_LOAD, elf.PF_R | elf.PF_W | elf.PF_X
+    qword 0, ehdr, ehdr, file_end - ehdr, file_end - ehdr, 0x1000
+
+_start:
+    and rsp, -16
+    call cpu.has_avx2
+    test rax, rax
+    jz .fail
+    call cpu.has_avx2_fma
+    test rax, rax
+    jz .fail
+    lea rdi, [rel buf_a]
+    mov rsi, 0x5a
+    mov rdx, 73
+    call smem.set_avx2
+    lea rdi, [rel buf_b]
+    lea rsi, [rel buf_a]
+    mov rdx, 73
+    call smem.copy_avx2
+    lea rdi, [rel buf_a]
+    lea rsi, [rel buf_b]
+    mov rdx, 73
+    call smem.eq_avx2
+    cmp rax, 1
+    jne .fail
+    lea rdi, [rel buf_b]
+    mov rsi, 73
+    mov rdx, 0x5a
+    call smem.count_byte_avx2
+    cmp rax, 73
+    jne .fail
+    lea rdi, [rel vec_a]
+    lea rsi, [rel vec_a]
+    mov rdx, 9
+    call sf32.dot
+    movd eax, xmm0
+    cmp eax, 0x438e8000
+    jne .fail
+    lea rdi, [rel vec_a]
+    lea rsi, [rel vec_a]
+    mov rdx, 9
+    call sf32.dot_avx2
+    movd eax, xmm0
+    cmp eax, 0x438e8000
+    jne .fail
+    lea rdi, [rel vec_a]
+    lea rsi, [rel vec_a]
+    mov rdx, 9
+    call sf32.dot_fma
+    movd eax, xmm0
+    cmp eax, 0x438e8000
+    jne .fail
+    lea rdi, [rel fma_y_avx2]
+    lea rsi, [rel fma_x]
+    mov rdx, 8
+    movss xmm0, [rel fma_a]
+    call sf32.axpy_avx2
+    mov eax, [rel fma_y_avx2]
+    test eax, eax
+    jnz .fail
+    lea rdi, [rel fma_y_fma]
+    lea rsi, [rel fma_x]
+    mov rdx, 8
+    movss xmm0, [rel fma_a]
+    call sf32.axpy_fma
+    mov eax, [rel fma_y_fma]
+    cmp eax, 0x28800000
+    jne .fail
+    lea rdi, [rel dvec_a]
+    lea rsi, [rel dvec_a]
+    mov rdx, 5
+    call sf64.dot_fma
+    movq rax, xmm0
+    mov rcx, 0x404b800000000000
+    cmp rax, rcx
+    jne .fail
+    mov rdi, sys.STDOUT
+    lea rsi, [rel s_ok]
+    mov rdx, s_ok_end - s_ok
+    call linux.write_all
+    xor rdi, rdi
+    call linux.exit
+.fail:
+    mov rdi, 1
+    call linux.exit
+
+emit mem.text
+emit linux.text
+emit cpu.text
+emit smem.text
+emit smem.text_avx2
+emit sf32.text
+emit sf32.text_avx2
+emit sf32.text_avx2_fma
+emit sf64.text
+emit sf64.text_avx2
+emit sf64.text_avx2_fma
+
+align 32
+vec_a:      f32 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0, 9.0
+align 32
+dvec_a:     f64 1.0, 2.0, 3.0, 4.0, 5.0
+align 32
+fma_a:      dword 0x3f800001
+fma_x:      dword 0x3f800001, 0x3f800001, 0x3f800001, 0x3f800001, 0x3f800001, 0x3f800001, 0x3f800001, 0x3f800001
+fma_y_avx2: dword 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002
+fma_y_fma:  dword 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002, 0xbf800002
+s_ok:       byte "X64_FREESTANDING_SIMD_AVX2_FMA3_OK\n"
+s_ok_end:
+align 32
+buf_a:      fill 128, 0
+buf_b:      fill 128, 0
+file_end:
+ASM_EOF
+    ./kyogre as --arch x86 -I . "$TMP/x64_qemu_rt.asm" -o "$TMP/x64_qemu_rt"
+    chmod +x "$TMP/x64_qemu_rt"
+    out=$(qemu-x86_64 -cpu max "$TMP/x64_qemu_rt")
+    echo "PASS: x86-64 shared library exports $sym_cnt symbols & qemu-x86_64 freestanding runtime succeeded: $out"
 else
     # Verify all exported x86-64 symbols (SSE2, AVX2, AVX2+FMA3, ABI trampoline) are present in libstdsimd_x64.so
     sym_cnt=$(readelf -Ws "$TMP/libstdsimd_x64.so" | grep -cE 'GLOBAL DEFAULT.*k_(cpu|mem|f32|f64)_|abi_call_x64' || true)
