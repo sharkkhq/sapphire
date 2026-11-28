@@ -10,7 +10,7 @@ import "../mem.asm" as gmem
 import "../shader_ir.asm" as shir
 import "pm4_regs.asm" as pm4r
 import "pm4.asm" as pm4
-import "compute.asm" as cs
+import "compute.asm" as adcs
 
 // Statically verify GpuPipeline[40..72) matches ShaderArtifact[0..32) field-for-field
 assert gt.GpuPipeline.code_bytes  - gt.GpuPipeline.code_bytes == shir.ShaderArtifact.code_bytes
@@ -273,7 +273,7 @@ adreno_cmd_begin:
 
 // adreno_cmd_dispatch(x0=GpuCmdBuf* cmd, x1=GpuDispatch* disp) -> x0=GPU_OK / -err
 adreno_cmd_dispatch:
-    frame save x30, x19..x23, locals(stream: pm4.Pm4Stream, desc: cs.CsDispatchDesc, consts: u32[16]) align 16
+    frame save x30, x19..x23, locals(stream: pm4.Pm4Stream, desc: adcs.CsDispatchDesc, consts: u32[16]) align 16
         cbz x0, .bad_nocmd
         mov x19, x0                 // cmd
         ldrsw x2, [x19, gt.GpuCmdBuf.err]
@@ -359,28 +359,28 @@ adreno_cmd_dispatch:
 
         // Populate CsDispatchDesc
         ldr x5, [x21, gt.GpuPipeline.code_buf + gt.GpuBuffer.gpu_va]
-        str x5,  [sp, frame.desc + cs.CsDispatchDesc.shader_gpu_va]
-        str x4,  [sp, frame.desc + cs.CsDispatchDesc.consts_ptr]
+        str x5,  [sp, frame.desc + adcs.CsDispatchDesc.shader_gpu_va]
+        str x4,  [sp, frame.desc + adcs.CsDispatchDesc.consts_ptr]
         add x5, x21, gt.GpuPipeline.code_bytes          // matches ShaderArtifact*
-        str x5,  [sp, frame.desc + cs.CsDispatchDesc.artifact_ptr]
+        str x5,  [sp, frame.desc + adcs.CsDispatchDesc.artifact_ptr]
         ldr w5,  [x21, gt.GpuPipeline.local_x]
         ldr w6,  [x21, gt.GpuPipeline.local_y]
         ldr w7,  [x21, gt.GpuPipeline.local_z]
-        str w5,  [sp, frame.desc + cs.CsDispatchDesc.local_x]
-        str w6,  [sp, frame.desc + cs.CsDispatchDesc.local_y]
-        str w7,  [sp, frame.desc + cs.CsDispatchDesc.local_z]
+        str w5,  [sp, frame.desc + adcs.CsDispatchDesc.local_x]
+        str w6,  [sp, frame.desc + adcs.CsDispatchDesc.local_y]
+        str w7,  [sp, frame.desc + adcs.CsDispatchDesc.local_z]
         ldr w5,  [x20, gt.GpuDispatch.grid_x]
         ldr w6,  [x20, gt.GpuDispatch.grid_y]
         ldr w7,  [x20, gt.GpuDispatch.grid_z]
-        str w5,  [sp, frame.desc + cs.CsDispatchDesc.grid_x]
-        str w6,  [sp, frame.desc + cs.CsDispatchDesc.grid_y]
-        str w7,  [sp, frame.desc + cs.CsDispatchDesc.grid_z]
-        str w22, [sp, frame.desc + cs.CsDispatchDesc.const_upload_vec4s]
-        str wzr, [sp, frame.desc + cs.CsDispatchDesc._pad0]
+        str w5,  [sp, frame.desc + adcs.CsDispatchDesc.grid_x]
+        str w6,  [sp, frame.desc + adcs.CsDispatchDesc.grid_y]
+        str w7,  [sp, frame.desc + adcs.CsDispatchDesc.grid_z]
+        str w22, [sp, frame.desc + adcs.CsDispatchDesc.const_upload_vec4s]
+        str wzr, [sp, frame.desc + adcs.CsDispatchDesc._pad0]
 
         add x0, sp, frame.stream
         add x1, sp, frame.desc
-        bl cs.cs_emit_dispatch
+        bl adcs.cs_emit_dispatch
         cbz x0, .fail_ovf
 
         // Commit updated cursor_bytes and dispatch_count

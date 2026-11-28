@@ -29,7 +29,7 @@ import "std/os/linux.asm" as linux
 import "std/gpu/types.asm" as gt
 import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4.asm" as pm4
-import "std/gpu/adreno/compute.asm" as cs
+import "std/gpu/adreno/compute.asm" as adcs
 import "std/gpu/adreno/cmd.asm" as acmd
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/backend/adreno_dxg.asm" as gpu
@@ -1232,7 +1232,7 @@ emit fmt.text
 emit linux.text
 emit gmem.text
 emit pm4.text
-emit cs.text
+emit adcs.text
 emit acmd.text
 emit dxgrt.text
 emit gpu.text

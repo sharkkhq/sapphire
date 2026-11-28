@@ -14,14 +14,19 @@ echo "==> 1. Zero-byte import guarantee & Layer 0/1 boundaries (selfhost + C17)"
 cat > "$TMP/zero_gpu.asm" << 'EOF'
 import "std/abi/drm.asm" as drm
 import "std/abi/dxg.asm" as dxg
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/adreno/compute.asm" as adcs
+import "std/gpu/adreno/cmd.asm" as acmd
 import "std/gpu/dxg/rt.asm" as dxgrt
 import "std/gpu/dxg/win32.asm" as dxgw
+import "std/gpu/backend/adreno_dxg.asm" as gdxg
+import "std/gpu/backend/adreno_win32.asm" as gwin
 EOF
 for arch in aarch64 x86; do
     "$SELFHOST" as --arch "$arch" -I . "$TMP/zero_gpu.asm" -o "$TMP/z_sh_${arch}.bin"
@@ -29,10 +34,10 @@ for arch in aarch64 x86; do
     cmp "$TMP/z_sh_${arch}.bin" "$TMP/z_c_${arch}.bin"
     test "$(wc -c < "$TMP/z_sh_${arch}.bin")" -eq 0
 done
-if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm; then
+if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/adreno/pm4.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -984,5 +989,244 @@ EOF
         fi
         rm -f /mnt/c/Users/Public/kyogre_p3_win_test.ppm
     fi
+
+    echo "==> 13. Phase 4 Zero-Cost std/gpu/ Library (GpuArena/GpuPool/cmd/backends + Live Multi-Pass HDR Bloom)"
+    # 13a. Native AArch64 unit tests for std/gpu/mem.asm (arena, coalescing pool, 3-way split, buf ops)
+    cat > "$TMP/p4_gmem_wrap.asm" << 'EOF'
+import "std/mem.asm" as mem
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
+export k_arena_init
+export k_arena_alloc
+export k_arena_reset
+export k_arena_avail
+export k_pool_init
+export k_pool_alloc
+export k_pool_free
+export k_pool_stats
+export k_buf_slice
+export k_buf_upload
+export k_buf_download
+export k_buf_zero
+export k_buf_fill_u32
+region text, alloc, exec, align=16
+k_arena_init:   b gmem.gpu_arena_init
+k_arena_alloc:  b gmem.gpu_arena_alloc
+k_arena_reset:  b gmem.gpu_arena_reset
+k_arena_avail:  b gmem.gpu_arena_avail
+k_pool_init:    b gmem.gpu_pool_init
+k_pool_alloc:   b gmem.gpu_pool_alloc
+k_pool_free:    b gmem.gpu_pool_free
+k_pool_stats:   b gmem.gpu_pool_stats
+k_buf_slice:    b gmem.gpu_buf_slice
+k_buf_upload:   b gmem.gpu_buf_upload
+k_buf_download: b gmem.gpu_buf_download
+k_buf_zero:     b gmem.gpu_buf_zero
+k_buf_fill_u32: b gmem.gpu_buf_fill_u32
+emit mem.text
+emit gmem.text
+end
+EOF
+    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/p4_gmem_wrap.asm" -o "$TMP/p4_gmem_sh.o"
+    "$KYOGRE"   as --arch aarch64 --format elf64-obj -I . "$TMP/p4_gmem_wrap.asm" -o "$TMP/p4_gmem_c.o"
+    cmp "$TMP/p4_gmem_sh.o" "$TMP/p4_gmem_c.o"
+    cat > "$TMP/p4_gmem_test.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+typedef struct { uint64_t gpu_va, cpu_va, size; uint32_t handle, resource, flags, backend_tag; uint64_t pad0; } GpuSlab;
+typedef struct { uint64_t gpu_va, cpu_va, size, offset; uint32_t flags, pad0; } GpuBuffer;
+typedef struct { uint64_t slab_gpu_va, slab_cpu_va, size, cursor, high_water; uint32_t flags, pad0; } GpuArena;
+typedef struct { uint64_t offset, size; uint32_t state, pad0; } GpuPoolBlock;
+typedef struct { uint64_t slab_gpu_va, slab_cpu_va, slab_size; GpuPoolBlock *blocks; uint32_t count, cap, flags, pad0; } GpuPool;
+extern int64_t k_arena_init(GpuArena*, const GpuSlab*);
+extern int64_t k_arena_alloc(GpuArena*, uint64_t, uint64_t, uint32_t, GpuBuffer*);
+extern int64_t k_arena_reset(GpuArena*);
+extern uint64_t k_arena_avail(const GpuArena*);
+extern int64_t k_pool_init(GpuPool*, const GpuSlab*, GpuPoolBlock*, uint32_t);
+extern int64_t k_pool_alloc(GpuPool*, uint64_t, uint64_t, uint32_t, GpuBuffer*);
+extern int64_t k_pool_free(GpuPool*, const GpuBuffer*);
+extern uint64_t k_pool_stats(const GpuPool*, uint64_t*, uint32_t*);
+extern int64_t k_buf_slice(const GpuBuffer*, uint64_t, uint64_t, GpuBuffer*);
+extern int64_t k_buf_upload(const GpuBuffer*, uint64_t, const void*, uint64_t);
+extern int64_t k_buf_download(const GpuBuffer*, uint64_t, void*, uint64_t);
+extern int64_t k_buf_zero(const GpuBuffer*, uint64_t, uint64_t);
+extern int64_t k_buf_fill_u32(const GpuBuffer*, uint64_t, uint32_t, uint64_t);
+static uint8_t backing[131072];
+int main(void) {
+    GpuSlab slab = { .gpu_va = 0x7fff20001000ULL, .cpu_va = (uint64_t)(uintptr_t)backing, .size = sizeof(backing), .flags = 7 };
+    GpuArena ar; GpuBuffer a1, a2, p1, p2, p3, sl;
+    assert(k_arena_init(&ar, &slab) == 0 && k_arena_avail(&ar) == sizeof(backing));
+    assert(k_arena_alloc(&ar, 100, 64, 8, &a1) == 0 && a1.offset == 0);
+    assert(k_arena_alloc(&ar, 256, 65536, 16, &a2) == 0 && a2.gpu_va == 0x7fff20010000ULL && a2.offset == 0xf000);
+    assert(k_arena_alloc(&ar, 64, 3, 0, &a1) == -1 && k_arena_alloc(&ar, 1<<20, 64, 0, &a1) == -2);
+    assert(k_arena_reset(&ar) == 0 && ar.cursor == 0 && ar.high_water == 0xf100);
+    GpuPool pool; GpuPoolBlock blks[16];
+    assert(k_pool_init(&pool, &slab, blks, 16) == 0);
+    assert(k_pool_alloc(&pool, 1024, 65536, 32, &p1) == 0 && p1.gpu_va == 0x7fff20010000ULL && pool.count == 3);
+    assert(k_pool_alloc(&pool, 4096, 4096, 32, &p2) == 0 && p2.offset == 0);
+    assert(k_pool_alloc(&pool, 0xe000, 4096, 32, &p3) == 0 && p3.offset == 4096);
+    assert(k_buf_slice(&p2, 512, 512, &sl) == 0 && k_pool_free(&pool, &sl) == -1);
+    assert(k_pool_free(&pool, &p3) == 0 && k_pool_free(&pool, &p3) == -1);
+    assert(k_pool_free(&pool, &p1) == 0 && k_pool_free(&pool, &p2) == 0);
+    uint64_t used = 99; uint32_t fblks = 99;
+    assert(k_pool_stats(&pool, &used, &fblks) == sizeof(backing) && used == 0 && fblks == 1);
+    GpuPool tiny; GpuPoolBlock tblks[2];
+    assert(k_pool_init(&tiny, &slab, tblks, 2) == 0 && k_pool_alloc(&tiny, 1024, 65536, 0, &p1) == -2 && tiny.count == 1);
+    assert(k_pool_alloc(&pool, 1024, 64, 0, &p1) == 0 && k_buf_fill_u32(&p1, 0, 0xdeadbeefU, 256) == 0);
+    uint32_t wr[4] = {1,2,3,4}, rd[4] = {0};
+    assert(k_buf_upload(&p1, 16, wr, 16) == 0 && k_buf_download(&p1, 16, rd, 16) == 0);
+    for (int i = 0; i < 4; i++) assert(rd[i] == (uint32_t)(i + 1));
+    assert(k_buf_zero(&p1, 16, 16) == 0 && k_buf_download(&p1, 16, rd, 16) == 0 && rd[0] == 0);
+    printf("    OK: std/gpu/mem.asm native AArch64 unit tests passed (arena, coalescing pool, 3-way split, buf ops)\n");
+    return 0;
+}
+EOF
+    gcc -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_sh.o" -o "$TMP/p4_gmem_test"
+    "$TMP/p4_gmem_test"
+
+    # 13b. Layer 2 Windows backend build parity + 0 findings
+    cat > "$TMP/p4_win_be.asm" << 'EOF'
+import "std/mem.asm" as mem
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/adreno/pm4.asm" as pm4
+import "std/gpu/adreno/compute.asm" as adcs
+import "std/gpu/adreno/cmd.asm" as acmd
+import "std/gpu/backend/adreno_win32.asm" as gpu
+org 0x1000
+emit mem.text
+emit gmem.text
+emit pm4.text
+emit adcs.text
+emit acmd.text
+emit gpu.text
+emit gpu.iat
+emit gpu.idt
+emit gpu.rdata
+EOF
+    "$SELFHOST" as --arch aarch64 -I . "$TMP/p4_win_be.asm" -o "$TMP/p4_win_sh.bin"
+    "$KYOGRE"   as --arch aarch64 -I . "$TMP/p4_win_be.asm" -o "$TMP/p4_win_c.bin"
+    cmp "$TMP/p4_win_sh.bin" "$TMP/p4_win_c.bin"
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/p4_win_be.asm")"
+    echo "    OK: std/gpu/backend/adreno_win32.asm ($(wc -c < "$TMP/p4_win_sh.bin") B, 0 findings, selfhost == C17)"
+
+    # 13c. Phase 4 multi-pass 3D HDR + bloom pipeline (121/121 contracts PROVEN, selfhost == C17, live silicon + CPU oracle)
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_multipass_post.asm > "$TMP/p4_adv_c.txt"
+    cmp "$TMP/p4_adv_sh.txt" "$TMP/p4_adv_c.txt"
+    p4_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4_adv_sh.txt")
+    if [ "$p4_proven" -ne 121 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4_adv_sh.txt"; then
+        echo "FAIL: expected 121/121 PROVEN contracts in adreno_multipass_post.asm (got $p4_proven)"
+        cat "$TMP/p4_adv_sh.txt"
+        exit 1
+    fi
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_multipass_post.asm)"
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_sh"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_multipass_post.asm -o "$TMP/adreno_p4_c"
+    cmp "$TMP/adreno_p4_sh" "$TMP/adreno_p4_c"
+    echo "    OK: adreno_multipass_post ($(wc -c < "$TMP/adreno_p4_sh") B, ${p4_proven}/121 contracts PROVEN, selfhost == C17)"
+
+    if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
+        chmod +x "$TMP/adreno_p4_sh"
+        "$TMP/adreno_p4_sh" "$TMP/gpu_p4_bloom.ppm" | tee "$TMP/adreno_p4.out"
+        grep -q '^pool_coalesced=1_block$' "$TMP/adreno_p4.out"
+        grep -q '^ADRENO_PHASE4_MULTIPASS_PROVEN$' "$TMP/adreno_p4.out"
+        test "$(wc -c < "$TMP/gpu_p4_bloom.ppm")" -eq 196623
+        python3 - "$TMP/gpu_p4_bloom.ppm" << 'PYEOF'
+import math, struct, sys
+W, H = 256, 256
+f32 = lambda x: struct.unpack('<f', struct.pack('<f', float(x)))[0]
+spheres = [
+    (-0.35, 0.25, 0.0,   0.85, 0.88, 0.18, 0.22, 0.0),
+    ( 1.15, 0.55, -0.45, 0.45, 0.40, 2.20, 3.00, 1.0),
+    (-1.15, -0.15, 0.65, 0.35, 3.20, 1.80, 0.35, 1.0),
+]
+lx, ly, lz = f32(0.5504637), f32(0.7206070), f32(0.4203541)
+hdr = [(0.0, 0.0, 0.0)] * (W * H)
+for gy in range(H):
+    for gx in range(W):
+        rdx = f32((gx + 0.5) * 0.0078125 - 1.0)
+        rdy = f32(1.0 - (gy + 0.5) * 0.0078125)
+        rdz = f32(-1.65)
+        inv_l = f32(1.0 / math.sqrt(rdx*rdx + rdy*rdy + rdz*rdz))
+        rdx, rdy, rdz = f32(rdx*inv_l), f32(rdy*inv_l), f32(rdz*inv_l)
+        best_t, hr, hg, hb = 1000.0, 0.0, 0.0, 0.0
+        hnx, hny, hnz, hem = 0.0, 1.0, 0.0, 0.0
+        for (cx, cy, cz, rad, sr, sg, sb, em) in spheres:
+            ocx, ocy, ocz = -cx, 0.25 - cy, 3.4 - cz
+            b = ocx*rdx + ocy*rdy + ocz*rdz
+            c = ocx*ocx + ocy*ocy + ocz*ocz - rad*rad
+            disc = b*b - c
+            if disc > 0.0:
+                t = -b - math.sqrt(disc)
+                if t > 0.01 and t < best_t:
+                    best_t = t
+                    hnx, hny, hnz = (t*rdx - cx)/rad, (0.25 + t*rdy - cy)/rad, (3.4 + t*rdz - cz)/rad
+                    hr, hg, hb, hem = sr, sg, sb, em
+        if best_t < 900.0:
+            if hem > 0.5:
+                sc = 0.75 + 0.45 * max(-(hnx*rdx + hny*rdy + hnz*rdz), 0.0)
+                hr, hg, hb = hr*sc, hg*sc, hb*sc
+            else:
+                ndl = max(hnx*lx + hny*ly + hnz*lz, 0.0)
+                hx, hy, hz = lx - rdx, ly - rdy, lz - rdz
+                ihl = 1.0 / math.sqrt(hx*hx + hy*hy + hz*hz)
+                spec = (max(hnx*hx*ihl + hny*hy*ihl + hnz*hz*ihl, 0.0) ** 32) * 2.4
+                diff = ndl + 0.14
+                hr, hg, hb = hr*diff + spec, hg*diff + spec, hb*diff + spec
+        else:
+            if rdy < -0.005:
+                t = -0.90 / rdy
+                px, pz = t * rdx, 3.4 + t * rdz
+                chk = (math.floor(px * 1.4) ^ math.floor(pz * 1.4)) & 1
+                hr, hg, hb = (0.55, 0.58, 0.64) if chk == 0 else (0.10, 0.12, 0.17)
+                sx, sy, sz = px + 0.35, -0.90, pz
+                bs = sx*lx + sy*ly + sz*lz
+                if bs < 0.0 and (bs*bs - (sx*sx + sy*sy + sz*sz - 0.7225)) > 0.0:
+                    hr, hg, hb = hr*0.22, hg*0.22, hb*0.22
+                fog = min(t * 0.04, 1.0)
+                hr, hg, hb = hr*(1.0-fog)+0.04*fog, hg*(1.0-fog)+0.06*fog, hb*(1.0-fog)+0.12*fog
+            else:
+                s = max(rdy, 0.0)
+                hr, hg, hb = 0.04*(1.0-s)+0.01*s, 0.06*(1.0-s)+0.02*s, 0.12*(1.0-s)+0.06*s
+        hdr[gy*W + gx] = (hr, hg, hb)
+bloom = [(0.0, 0.0, 0.0)] * (W * H)
+for gy in range(H):
+    rb = gy * W
+    for gx in range(W):
+        ar = ag = ab = 0.0
+        for k in range(9):
+            wt = 0.20 - 0.04 * abs(k - 4)
+            sx = max(0, min(W - 1, gx + (k - 4) * 2))
+            sr, sg, sb = hdr[rb + sx]
+            ar += max(sr - 0.85, 0.0) * wt
+            ag += max(sg - 0.85, 0.0) * wt
+            ab += max(sb - 0.85, 0.0) * wt
+        bloom[rb + gx] = (ar, ag, ab)
+raw = open(sys.argv[1], "rb").read()
+assert raw.startswith(b"P6\n256 256\n255\n") and len(raw) == 15 + W*H*3
+pix = raw[15:]
+max_err = 0
+for gy in range(H):
+    for gx in range(W):
+        ar = ag = ab = 0.0
+        for k in range(9):
+            wt = 0.20 - 0.04 * abs(k - 4)
+            sy = max(0, min(H - 1, gy + (k - 4) * 2))
+            sr, sg, sb = bloom[sy*W + gx]
+            ar += sr * wt; ag += sg * wt; ab += sb * wt
+        hr, hg, hb = hdr[gy*W + gx]
+        idx = (gy*W + gx) * 3
+        for ch, (c, bv) in enumerate(((hr, ar), (hg, ag), (hb, ab))):
+            v = c + 0.70 * bv
+            v = math.sqrt(max(0.0, min(1.0, v / (1.0 + v))))
+            d = abs(pix[idx + ch] - int(v * 255.0))
+            if d > max_err: max_err = d
+assert max_err <= 2, f"Phase 4 CPU oracle max_err={max_err}"
+print(f"    OK: Phase 4 65,536-pixel 3-pass HDR+bloom CPU oracle verified (max_channel_diff={max_err}/255)")
+PYEOF
+    else
+        echo "    SKIP live Adreno Phase 4 multi-pass execution (device not present)"
+    fi
 fi
-echo "PASS: All Phase 0, Phase 1, Phase 2, Phase 2.5 & Phase 3 GPU ABI, specgen, shader language, ir3 oracle, and live silicon checks passed!"
+echo "PASS: All Phase 0, Phase 1, Phase 2, Phase 2.5, Phase 3 & Phase 4 GPU ABI, specgen, zero-cost library, shader language, ir3 oracle, and live silicon checks passed!"
