@@ -49,10 +49,21 @@ DI_INDEX_SIZE_8         = 0
 DI_INDEX_SIZE_16        = 1
 DI_INDEX_SIZE_32        = 2
 
-// ---- CP_LOAD_STATE6 Opcodes & Blocks for 3D Stages ----
+// ---- CP_LOAD_STATE6 Opcodes, Blocks & Types for 3D Stages ----
 CP_LOAD_STATE6_GEOM     = 0x32
+CP_LOAD_STATE6_FRAG     = 0x34
+SB6_FS_TEX              = 0x4
 SB6_VS_SHADER           = 0x8
 SB6_FS_SHADER           = 0xc
+ST6_SHADER              = 0
+ST6_CONSTANTS           = 1
+
+// ---- TPL1 Texture / Sampler Enums (Mesa a6xx_enums.xml / a6xx_descriptors.xml) ----
+A6XX_TEX_NEAREST        = 0
+A6XX_TEX_LINEAR         = 1
+A6XX_TEX_REPEAT         = 0
+A6XX_TEX_CLAMP_TO_EDGE  = 1
+A6XX_TEX_2D             = 1
 
 // ---- GRAS (Geometry / Clip / Viewport / Setup / Scissor / LRZ) ----
 GRAS_CL_CNTL_OFFSET                 = 0x8000
@@ -179,13 +190,17 @@ VFD_DECODE_0_INSTR                  = 0xa090
 VFD_DECODE_0_STEP_RATE              = 0xa091
 VFD_DECODE_1_INSTR                  = 0xa092
 VFD_DECODE_1_STEP_RATE              = 0xa093
+VFD_DECODE_2_INSTR                  = 0xa094
+VFD_DECODE_2_STEP_RATE              = 0xa095
 VFD_DEST_CNTL_0                     = 0xa0d0
 VFD_DEST_CNTL_1                     = 0xa0d1
+VFD_DEST_CNTL_2                     = 0xa0d2
 
 // ---- SP & HLSQ (Vertex Shader, Unused HS/DS/GS, Fragment Shader) ----
 SP_VS_CTRL_REG0_OFFSET              = 0xa800
 SP_VS_PRIMITIVE_CNTL_OFFSET         = 0xa802
 SP_VS_OUT_0                         = 0xa803
+SP_VS_OUT_1                         = 0xa804
 SP_VS_VPC_DST_0                     = 0xa813
 SP_VS_OBJ_FIRST_EXEC_OFFSET         = 0xa81b
 SP_VS_OBJ_START_OFFSET              = 0xa81c
@@ -218,6 +233,7 @@ SP_FS_OUTPUT_CNTL1_OFFSET           = 0xa98d
 SP_FS_OUTPUT_0                      = 0xa98e
 SP_FS_MRT_0                         = 0xa996
 SP_FS_PREFETCH_CNTL_OFFSET          = 0xa99e
+SP_PS_TSIZE_OFFSET                  = 0xa9a7
 SP_FS_PVT_MEM_HW_STACK_OFFSET       = 0xa9a9
 HLSQ_FS_UNKNOWN_A9AA_OFFSET         = 0xa9aa
 SP_DITHER_CNTL_OFFSET               = 0xa9ac
@@ -229,6 +245,8 @@ HLSQ_CONTROL_2_REG_OFFSET           = 0xa9c8
 HLSQ_CONTROL_3_REG_OFFSET           = 0xa9c9
 HLSQ_CONTROL_4_REG_OFFSET           = 0xa9ca
 HLSQ_CONTROL_5_REG_OFFSET           = 0xa9cb
+SP_PS_SAMPLER_BASE_OFFSET           = 0xa9e0
+SP_PS_TEXMEMOBJ_BASE_OFFSET         = 0xa9e4
 SP_FS_VGPR_CONFIG_OFFSET            = 0xaa01
 SP_PS_ALIASED_COMPONENTS_CTRL       = 0xaa02
 SP_PS_ALIASED_COMPONENTS            = 0xaa03
@@ -242,3 +260,4 @@ SP_PS_2D_WINDOW_OFFSET_OFFSET       = 0xb2d1
 SP_TP_RAS_MSAA_CNTL_OFFSET          = 0xb300
 SP_TP_DEST_MSAA_CNTL_OFFSET         = 0xb301
 SP_TP_WINDOW_OFFSET_OFFSET          = 0xb307
+TPL1_MODE_CNTL_OFFSET               = 0xb309

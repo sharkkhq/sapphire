@@ -256,6 +256,22 @@ contract pm4_emit_disable_draw_states
     stack_net 0
 end
 
+contract pm4_emit_load_state6_raw
+    inputs    x0, x1, x2, x3, x4, x5, x6
+    outputs   x0
+    clobbers  x1..x7, x9..x15, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract pm4_emit_load_state6_indirect
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x1..x7, x9..x15, flags
+    stack_max 16
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -916,7 +932,134 @@ pm4_emit_load_state6_stage:
     end
     ret
 
-// pm4_emit_draw_indx_offset(x0=stream, w1=initiator, w2=num_instances, w3=num_indices) -> x0=1 ok / 0 overflow (atomic)
+// pm4_emit_load_state6_raw(x0=stream, w1=opcode(0x32|0x34|0x36), w2=state_block(0..15),
+//                          w3=state_type(0..3), x4=src_dwords*, w5=num_unit(1..16), w6=payload_dwords) -> x0=1|0 (atomic)
+// Loads arbitrary direct inline state descriptors (e.g. A6XX_TEX_MEMOBJ via ST6_SHADER=0 or A6XX_TEX_SAMP via ST6_CONSTANTS=1).
+pm4_emit_load_state6_raw:
+    frame save x30 align 16
+        mov x9, x0
+        cbz x4, .fail
+        cbz w5, .fail
+        cmp w5, 16
+        b.hi .fail
+        cbz w6, .fail
+        cmp w6, 256
+        b.hi .fail
+        cmp w2, 16
+        b.hs .fail
+        cmp w3, 4
+        b.hs .fail
+        cmp w1, 0x32
+        b.eq .op_ok
+        cmp w1, 0x34
+        b.eq .op_ok
+        cmp w1, 0x36
+        b.ne .fail
+    .op_ok:
+        mov w13, w1                         // opcode
+        mov w14, w2                         // state_block
+        mov w15, w3                         // state_type
+        mov x11, x4                         // src_dwords*
+        mov w10, w5                         // num_unit
+        mov w12, w6                         // payload_dwords
+        add x1, x12, 4                      // pkt7 hdr + 3 fixed dwords + payload_dwords
+        mov x0, x9
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, w13
+        add w1, w12, 3
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        // DW0: DST_OFF=0 | (state_type<<14) | (SS6_DIRECT<<16) | (state_block<<18) | (num_unit<<22)
+        lsl w7, w15, pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT
+        orr w7, w7, w14, lsl pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT
+        orr w7, w7, w10, lsl pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+        mov x0, x9
+        mov w1, 0
+        bl pm4_push
+    .lp:
+        cbz w12, .ok
+        ldr w1, [x11]
+        add x11, x11, 4
+        mov x0, x9
+        bl pm4_push
+        sub w12, w12, 1
+        b .lp
+    .ok:
+        mov x0, 1
+        b .done
+    .fail:
+        mov x0, 0
+    .done:
+    end
+    ret
+
+// pm4_emit_load_state6_indirect(x0=stream, w1=opcode(0x32|0x34|0x36), w2=state_block(0..15),
+//                               w3=state_type(0..3), x4=src_gpu_va(16B aligned), w5=num_unit(1..16)) -> x0=1|0
+pm4_emit_load_state6_indirect:
+    frame save x30 align 16
+        mov x9, x0
+        cbz x4, .fail
+        tst x4, 15
+        b.ne .fail
+        cbz w5, .fail
+        cmp w5, 16
+        b.hi .fail
+        cmp w2, 16
+        b.hs .fail
+        cmp w3, 4
+        b.hs .fail
+        cmp w1, 0x32
+        b.eq .op_ok
+        cmp w1, 0x34
+        b.eq .op_ok
+        cmp w1, 0x36
+        b.ne .fail
+    .op_ok:
+        mov w13, w1
+        mov w14, w2
+        mov w15, w3
+        mov x11, x4
+        mov w10, w5
+        mov x0, x9
+        mov x1, 4                           // pkt7 hdr + 3 fixed dwords (SS6_INDIRECT)
+        bl pm4_reserve
+        cbz x0, .done
+        mov w0, w13
+        mov w1, 3
+        bl pm4_pkt7_hdr
+        mov w1, w0
+        mov x0, x9
+        bl pm4_push
+        // DW0: DST_OFF=0 | (state_type<<14) | (SS6_INDIRECT(2)<<16) | (state_block<<18) | (num_unit<<22)
+        lsl w7, w15, pm4r.CP_LOAD_STATE6_0_STATE_TYPE_SHIFT
+        orr w7, w7, 2 << pm4r.CP_LOAD_STATE6_0_STATE_SRC_SHIFT
+        orr w7, w7, w14, lsl pm4r.CP_LOAD_STATE6_0_STATE_BLOCK_SHIFT
+        orr w7, w7, w10, lsl pm4r.CP_LOAD_STATE6_0_NUM_UNIT_SHIFT
+        mov x0, x9
+        mov w1, w7
+        bl pm4_push
+        mov x0, x9
+        mov w1, w11                         // src_gpu_va_lo
+        bl pm4_push
+        mov x0, x9
+        lsr x1, x11, 32                     // src_gpu_va_hi
+        bl pm4_push
+        mov x0, 1
+        b .done
+    .fail:
+        mov x0, 0
+    .done:
+    end
+    ret
 // Non-indexed hardware 3D draw (cnt=3, total=4 dwords).
 pm4_emit_draw_indx_offset:
     frame save x30 align 16

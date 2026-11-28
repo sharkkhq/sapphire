@@ -53,15 +53,55 @@ assert GfxDrawDesc.fs_gpu_va == 64
 assert GfxDrawDesc.vb_gpu_va == 96
 assert GfxDrawDesc.ib_gpu_va == 112
 
+// Linear RGBA8 2D Texture Descriptor for Adreno A7xx TPL1 (32 bytes)
+struct GfxTexDesc
+    gpu_va: u64                     // +0   32B-aligned linear RGBA8 pixel buffer GPU VA
+    width:  u32                     // +8   width in texels (1..16384)
+    height: u32                     // +12  height in texels (1..16384)
+    pitch:  u32                     // +16  row stride in bytes (>= width*4, 64B multiple)
+    filter: u32                     // +20  0=NEAREST, 1=LINEAR
+    wrap:   u32                     // +24  0=REPEAT, 1=CLAMP_TO_EDGE
+    pad0:   u32                     // +28
+end
+assert GfxTexDesc.SIZE == 32
+
+// Optional Track 5 Extension Descriptor (40 bytes; zero fields use Track 4 defaults)
+struct GfxDrawExt
+    num_varyings: u32               // +0   0 (default 4), or 4, 8, 12 scalar VPC varyings (v8..v19)
+    num_attrs:    u32               // +4   0 (default 2), or 2, 3 vec4 vertex attrs (in_pos, in_col, in_uv)
+    color_swap:   u32               // +8   0=SWAP_WZYX (RGBA8), 1=SWAP_WXYZ (BGRA8 for Win32!)
+    tex_count:    u32               // +12  0..4 bound FS textures
+    tex_ptr:      u64               // +16  pointer to GfxTexDesc[tex_count]
+    desc_cpu_va:  u64               // +24  optional 64B-aligned GPU-visible descriptor scratch CPU VA (>= 320B)
+    desc_gpu_va:  u64               // +32  optional 64B-aligned GPU VA matching desc_cpu_va (for SP_FS_TEX_*_BASE)
+end
+assert GfxDrawExt.SIZE == 40
+
 // ============================================================================
 // Machine-Checkable Contracts
 // ============================================================================
+
+contract gfx_emit_tex_state
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1..x7, x9..x15, flags
+    stack_max 416
+    stack_net 0
+end
 
 contract gfx_emit_draw
     inputs    x0, x1
     outputs   x0
     clobbers  x1..x7, x9..x15, v0, v1, flags
-    stack_max 112
+    stack_max 528
+    stack_net 0
+end
+
+contract gfx_emit_draw_ex
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x7, x9..x15, v0, v1, flags
+    stack_max 528
     stack_net 0
 end
 
@@ -71,16 +111,255 @@ end
 
 region text, align=4
 
+// gfx_emit_tex_state(x0=Pm4Stream*, x1=GfxDrawExt*) -> x0=1 ok / 0 invalid or overflow
+// Builds & loads A6XX_TEX_MEMOBJ (16 dwords/tex, ST6_SHADER=0) and A6XX_TEX_SAMP (4 dwords/tex,
+// ST6_CONSTANTS=1) via CP_LOAD_STATE6_FRAG(SB6_FS_TEX=4), plus TPL1_MODE_CNTL=0.
+gfx_emit_tex_state:
+    frame save x30, x19..x24, locals(memobj: u32[64], samp: u32[16]) align 16
+        mov x19, x0                 // Pm4Stream*
+        mov x20, x1                 // GfxDrawExt*
+        ldr w21, [x20, GfxDrawExt.tex_count]
+        cbz w21, .ok
+        cmp w21, 4
+        b.hi .fail
+        ldr x22, [x20, GfxDrawExt.tex_ptr]
+        cbz x22, .fail
+
+        // Zero local descriptor tables (64+16 = 80 dwords = 320 bytes)
+        add x23, sp, frame.memobj
+        mov x9, 0
+    .z_lp:
+        str xzr, [x23, x9]
+        add x9, x9, 8
+        cmp x9, 320
+        b.lo .z_lp
+
+        // Validate & pack each GfxTexDesc[i] into memobj[i*16..+15] and samp[i*4..+3]
+        add x24, sp, frame.samp
+        mov w9, 0
+    .t_lp:
+        cmp w9, w21
+        b.hs .emit_tex
+        add x10, x22, x9, lsl 5     // &tex[i] (32B stride)
+        ldr x11, [x10, GfxTexDesc.gpu_va]
+        cbz x11, .fail
+        tst x11, 31                 // 32B aligned for A6XX_TEX_MEMOBJ_4_BASE_LO (shr=5)
+        b.ne .fail
+        ldr w12, [x10, GfxTexDesc.width]
+        ldr w13, [x10, GfxTexDesc.height]
+        cbz w12, .fail
+        cbz w13, .fail
+        cmp w12, 16384
+        b.hi .fail
+        cmp w13, 16384
+        b.hi .fail
+        ldr w14, [x10, GfxTexDesc.pitch]
+        lsl w15, w12, 2
+        cmp w14, w15
+        b.lo .fail
+        tst w14, 63                 // 64B multiple pitch
+        b.ne .fail
+        ldr w4,  [x10, GfxTexDesc.filter]
+        cmp w4, 1
+        b.hi .fail
+        ldr w5,  [x10, GfxTexDesc.wrap]
+        cmp w5, 1
+        b.hi .fail
+
+        // Pack A6XX_TEX_MEMOBJ (16 dwords)
+        add x6, x23, x9, lsl 6      // &memobj[i*16]
+        // dw0: LINEAR(0) | SWIZ(X=0,Y=1,Z=2,W=3) | MIPLVLS=0 | FMT6_8_8_8_8_UNORM(0x30)<<22 | SWAP=0
+        movi w7, (0 << 4) | (1 << 7) | (2 << 10) | (3 << 13) | (r3d.FMT6_8_8_8_8_UNORM << 22)
+        str w7, [x6, 0]
+        // dw1: WIDTH[14:0] | HEIGHT[29:15]
+        orr w7, w12, w13, lsl 15
+        str w7, [x6, 4]
+        // dw2: PITCHALIGN=0 | PITCH[28:7] | TYPE=A6XX_TEX_2D(1)<<29
+        lsl w7, w14, 7
+        orr w7, w7, r3d.A6XX_TEX_2D << 29
+        str w7, [x6, 8]
+        // dw4: BASE_LO (bits 31:5), dw5: BASE_HI | DEPTH(1)<<17
+        and w7, w11, 0xffffffe0
+        str w7, [x6, 16]
+        lsr x7, x11, 32
+        and w7, w7, 0x1ffff
+        orr w7, w7, 1 << 17
+        str w7, [x6, 20]
+
+        // Pack A6XX_TEX_SAMP (4 dwords)
+        add x6, x24, x9, lsl 4      // &samp[i*4]
+        // dw0: XY_MAG[2:1] | XY_MIN[4:3] | WRAP_S[7:5] | WRAP_T[10:8] | WRAP_R[13:11]
+        lsl w7, w4, 1
+        orr w7, w7, w4, lsl 3
+        orr w7, w7, w5, lsl 5
+        orr w7, w7, w5, lsl 8
+        orr w7, w7, w5, lsl 11
+        str w7, [x6, 0]
+        // dw1: CLAMPENABLE=1, MAX_LOD=0, MIN_LOD=0
+        mov w7, 1
+        str w7, [x6, 4]
+
+        add w9, w9, 1
+        b .t_lp
+
+    .emit_tex:
+        mov x0, x19
+        movi w1, r3d.TPL1_MODE_CNTL_OFFSET
+        mov w2, 2                   // ISAMMODE = GL (2), matching SP_MODE_CONTROL
+        bl pm4.pm4_emit_pkt4_reg1
+        cbz x0, .fail
+        mov x0, x19
+        movi w1, r3d.SP_PS_TSIZE_OFFSET
+        mov w2, w21
+        bl pm4.pm4_emit_pkt4_reg1
+        cbz x0, .fail
+
+        // If caller supplied a 64B-aligned GPU descriptor scratch buffer (desc_cpu_va + desc_gpu_va),
+        // copy A6XX_TEX_SAMP (+0, 64B) & A6XX_TEX_CONST (+64, 256B) there and bind BOTH
+        // CP_LOAD_STATE6_FRAG(SS6_INDIRECT) AND SP_FS_TEX_SAMP(0xa9e0)/SP_FS_TEX_CONST(0xa9e4)
+        // exactly as Mesa fd6_texture.cc requires on Adreno A6xx/A7xx!
+        ldr x9,  [x20, GfxDrawExt.desc_cpu_va]
+        ldr x10, [x20, GfxDrawExt.desc_gpu_va]
+        cbz x9, .emit_direct
+        cbz x10, .fail
+        tst x10, 63                 // SP_FS_TEX_CONST requires 64B alignment
+        b.ne .fail
+        // Copy samp (64B -> desc+0) and memobj (256B -> desc+64)
+        mov x11, 0
+    .cp_samp:
+        ldr x12, [x24, x11]
+        str x12, [x9, x11]
+        add x11, x11, 8
+        cmp x11, 64
+        b.lo .cp_samp
+        add x13, x9, 64
+        mov x11, 0
+    .cp_mem:
+        ldr x12, [x23, x11]
+        str x12, [x13, x11]
+        add x11, x11, 8
+        cmp x11, 256
+        b.lo .cp_mem
+        dsb sy
+
+        mov x0, x19
+        mov w1, r3d.CP_LOAD_STATE6_FRAG
+        mov w2, r3d.SB6_FS_TEX
+        mov w3, r3d.ST6_SHADER
+        ldr x4, [x20, GfxDrawExt.desc_gpu_va]
+        mov w5, w21
+        bl pm4.pm4_emit_load_state6_indirect
+        cbz x0, .fail
+        mov x0, x19
+        movi w1, r3d.SP_PS_SAMPLER_BASE_OFFSET
+        ldr x2, [x20, GfxDrawExt.desc_gpu_va]
+        bl pm4.pm4_emit_pkt4_reg2
+        cbz x0, .fail
+
+        mov x0, x19
+        mov w1, r3d.CP_LOAD_STATE6_FRAG
+        mov w2, r3d.SB6_FS_TEX
+        mov w3, r3d.ST6_CONSTANTS
+        ldr x4, [x20, GfxDrawExt.desc_gpu_va]
+        add x4, x4, 64
+        mov w5, w21
+        bl pm4.pm4_emit_load_state6_indirect
+        cbz x0, .fail
+        mov x0, x19
+        movi w1, r3d.SP_PS_TEXMEMOBJ_BASE_OFFSET
+        ldr x2, [x20, GfxDrawExt.desc_gpu_va]
+        add x2, x2, 64
+        bl pm4.pm4_emit_pkt4_reg2
+        cbz x0, .fail
+        b .ok
+
+    .emit_direct:
+        // Fallback for PM4-only callers without GPU descriptor scratch: SS6_DIRECT
+        cbnz x10, .fail
+        mov x0, x19
+        mov w1, r3d.CP_LOAD_STATE6_FRAG
+        mov w2, r3d.SB6_FS_TEX
+        mov w3, r3d.ST6_SHADER
+        mov x4, x24                 // samp (4 dwords/unit)
+        mov w5, w21
+        lsl w6, w21, 2              // num_unit * 4 dwords
+        bl pm4.pm4_emit_load_state6_raw
+        cbz x0, .fail
+        mov x0, x19
+        mov w1, r3d.CP_LOAD_STATE6_FRAG
+        mov w2, r3d.SB6_FS_TEX
+        mov w3, r3d.ST6_CONSTANTS
+        mov x4, x23                 // memobj (16 dwords/unit)
+        mov w5, w21
+        lsl w6, w21, 4              // num_unit * 16 dwords
+        bl pm4.pm4_emit_load_state6_raw
+        cbz x0, .fail
+    .ok:
+        mov x0, 1
+        b .done
+    .fail:
+        mov x0, 0
+    .done:
+    end
+    ret
+
 // gfx_emit_draw(x0=Pm4Stream*, x1=GfxDrawDesc*) -> x0=1 ok / 0 invalid or overflow (atomic)
-// Emits complete Adreno A7xx direct-sysmem 3D rasterization state, VS/FS shaders, VFD, VPC,
-// viewport/scissor, MRT0 (+ optional Z32 depth), CP_DRAW_INDX_OFFSET, and CCU color/depth flush.
 gfx_emit_draw:
-    frame save x30, x19..x27 align 16
+    mov x2, 0
+    // fallthrough into gfx_emit_draw_ex
+
+// gfx_emit_draw_ex(x0=Pm4Stream*, x1=GfxDrawDesc*, x2=GfxDrawExt*_or_null) -> x0=1 ok / 0 fail (atomic)
+// Emits complete Adreno A7xx direct-sysmem 3D rasterization state, optional TPL1 textures,
+// multi-varying VPC (4/8/12 varyings), 2 or 3 vertex attributes, RGBA8/BGRA8 swap, and draw!
+gfx_emit_draw_ex:
+    frame save x30, x19..x28, locals(ext_ptr: u64, nvars: u32, nattrs: u32, cswap: u32, tcnt: u32) align 16
         mov x19, x0                 // Pm4Stream*
         mov x20, x1                 // GfxDrawDesc*
+        str x2,  [sp, frame.ext_ptr]
         cbz x19, .ret_zero
         ldr x27, [x19, pm4.Pm4Stream.dwords]
         cbz x20, .fail
+
+        // Parse optional GfxDrawExt defaults: nvars=4, nattrs=2, cswap=0, tcnt=0
+        mov w9, 4
+        mov w10, 2
+        mov w11, 0
+        mov w12, 0
+        cbz x2, .ext_ok
+        ldr w13, [x2, GfxDrawExt.num_varyings]
+        cbz w13, .ext_a
+        cmp w13, 4
+        b.eq .ext_vok
+        cmp w13, 8
+        b.eq .ext_vok
+        cmp w13, 12
+        b.ne .fail
+    .ext_vok:
+        mov w9, w13
+    .ext_a:
+        ldr w13, [x2, GfxDrawExt.num_attrs]
+        cbz w13, .ext_cs
+        cmp w13, 2
+        b.eq .ext_aok
+        cmp w13, 3
+        b.ne .fail
+    .ext_aok:
+        mov w10, w13
+    .ext_cs:
+        ldr w11, [x2, GfxDrawExt.color_swap]
+        cmp w11, 3
+        b.hi .fail
+        ldr w12, [x2, GfxDrawExt.tex_count]
+        cmp w12, 4
+        b.hi .fail
+        cbz w12, .ext_ok
+        ldr x13, [x2, GfxDrawExt.tex_ptr]
+        cbz x13, .fail
+    .ext_ok:
+        str w9,  [sp, frame.nvars]
+        str w10, [sp, frame.nattrs]
+        str w11, [sp, frame.cswap]
+        str w12, [sp, frame.tcnt]
 
         // Upfront complete validation (atomic: never mutates Pm4Stream on invalid GfxDrawDesc)
         ldr w22, [x20, GfxDrawDesc.width]
@@ -198,11 +477,13 @@ gfx_emit_draw:
         cbz x9, .fail
         tst x9, 3
         b.ne .fail
+        ldr w10, [sp, frame.nattrs]
+        lsl w10, w10, 4                     // min bytes = nattrs * 16 (32 or 48)
         ldr w9, [x20, GfxDrawDesc.vb_size]
-        cmp w9, 32
+        cmp w9, w10
         b.lo .fail
         ldr w9, [x20, GfxDrawDesc.vb_stride]
-        cmp w9, 32
+        cmp w9, w10
         b.lo .fail
         cmp w9, 4095
         b.hi .fail
@@ -700,10 +981,12 @@ gfx_emit_draw:
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
-        // 5. Vertex Fetch & Decode (VFD): 1 interleaved VB (fetch_cnt=1), 2 vec4 float attrs (decode_cnt=2) -> r0.xyzw, r1.xyzw
+        // 5. Vertex Fetch & Decode (VFD): 1 interleaved VB, 2 or 3 vec4 float attrs -> r0, r1 [, r2]
+        ldr w9, [sp, frame.nattrs]
+        mov w2, 1
+        orr w2, w2, w9, lsl 8                   // fetch_cnt = 1, decode_cnt = nattrs (2 or 3)
         mov x0, x19
         movi w1, r3d.VFD_CONTROL_0_OFFSET
-        mov w2, 1 | (2 << 8)                    // fetch_cnt = 1, decode_cnt = 2
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
@@ -799,6 +1082,27 @@ gfx_emit_draw:
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
+        ldr w9, [sp, frame.nattrs]
+        cmp w9, 3
+        b.ne .vfd_done
+        // Optional 3rd vec4 vertex attribute (off=32 -> r2.xyzw = in_uv)
+        mov x0, x19
+        movi w1, r3d.VFD_DECODE_2_INSTR
+        movi w2, (32 << 5) | (r3d.FMT6_32_32_32_32_FLOAT << 20) | (1 << 30) | (1 << 31)
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+        mov x0, x19
+        movi w1, r3d.VFD_DECODE_2_STEP_RATE
+        mov w2, 1
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+        mov x0, x19
+        movi w1, r3d.VFD_DEST_CNTL_2
+        mov w2, 0xf | (8 << 4)                  // r2.xyzw
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+    .vfd_done:
+
         // 6. Vertex Shader (SP_VS_*) + VPC Linkage (out_col=r3.xyzw @ loc 0..3, out_pos=r2.xyzw @ loc 4..7)
         ldr w9, [x20, GfxDrawDesc.vs_full_regs]
         and w2, w9, 0x3f
@@ -868,7 +1172,13 @@ gfx_emit_draw:
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
-        // VS -> VPC outputs: [0] = r3.xyzw (regid 12) -> loc 0, [1] = r2.xyzw (regid 8) -> loc 4
+        // VS -> VPC outputs (parameterized for nvars = 4, 8, or 12!)
+        //   nvars=4:  out[0]=r3(12)->loc0, out[1]=r2(8)->loc4
+        //   nvars=8:  out[0]=r3(12)->loc0, out[1]=r4(16)->loc4, out[2]=r2(8)->loc8
+        //   nvars=12: out[0]=r3(12)->loc0, out[1]=r4(16)->loc4, out[2]=r5(20)->loc8, out[3]=r2(8)->loc12
+        ldr w28, [sp, frame.nvars]
+        cmp w28, 4
+        b.ne .vs_out_8
         mov x0, x19
         movi w1, r3d.SP_VS_OUT_0
         movi w2, (12 | (0xf << 8)) | ((8 | (0xf << 8)) << 16)
@@ -879,13 +1189,47 @@ gfx_emit_draw:
         mov w2, 0 | (4 << 8)
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
+        mov w2, 2
+        b .vs_prim_cntl
+    .vs_out_8:
+        mov x0, x19
+        movi w1, r3d.SP_VS_OUT_0
+        movi w2, (12 | (0xf << 8)) | ((16 | (0xf << 8)) << 16)
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+        cmp w28, 8
+        b.ne .vs_out_12
+        mov x0, x19
+        movi w1, r3d.SP_VS_OUT_1
+        movi w2, 8 | (0xf << 8)
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+        mov x0, x19
+        movi w1, r3d.SP_VS_VPC_DST_0
+        movi w2, 0 | (4 << 8) | (8 << 16)
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+        mov w2, 3
+        b .vs_prim_cntl
+    .vs_out_12:
+        mov x0, x19
+        movi w1, r3d.SP_VS_OUT_1
+        movi w2, (20 | (0xf << 8)) | ((8 | (0xf << 8)) << 16)
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+        mov x0, x19
+        movi w1, r3d.SP_VS_VPC_DST_0
+        movi w2, 0 | (4 << 8) | (8 << 16) | (12 << 24)
+        bl pm4.pm4_emit_pkt4_reg1
+        and x25, x25, x0
+        mov w2, 4
+    .vs_prim_cntl:
         mov x0, x19
         movi w1, r3d.SP_VS_PRIMITIVE_CNTL_OFFSET
-        mov w2, 2                               // OUT=2, FLAGS_REGID=0 (VS has no GS flags)
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
-        // VPC / PC linkage
+        // VPC / PC linkage (STRIDE = nvars + 4, POSLOC = nvars)
         mov x0, x19
         movi w1, r3d.PC_PRIMITIVE_CNTL_0_OFFSET
         mov w2, 0
@@ -896,14 +1240,16 @@ gfx_emit_draw:
         mov w2, 0
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
+        add w2, w28, 4
+        orr w2, w2, w28, lsl 8
+        orr w2, w2, 0xff << 16                  // STRIDE_IN_VPC=nvars+4, POSITIONLOC=nvars, PSIZELOC=0xff
         mov x0, x19
         movi w1, r3d.VPC_VS_PACK_OFFSET
-        movi w2, 8 | (4 << 8) | (0xff << 16)    // STRIDE_IN_VPC=8, POSITIONLOC=4, PSIZELOC=0xff
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
+        add w2, w28, 4                          // STRIDE_IN_VPC=nvars+4
         mov x0, x19
         movi w1, r3d.PC_VS_OUT_CNTL_OFFSET
-        mov w2, 8                               // STRIDE_IN_VPC=8
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
@@ -938,7 +1284,8 @@ gfx_emit_draw:
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_CNTL_0_OFFSET
-        movi w2, 4 | (0xff << 8) | (1 << 16) | (0xff << 24) // NUMNONPOSVAR=4, PRIMIDLOC=0xff, VARYING=1, VIEWIDLOC=0xff
+        movi w2, (0xff << 8) | (1 << 16) | (0xff << 24)
+        orr w2, w2, w28                         // NUMNONPOSVAR=nvars, VARYING=1
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
@@ -948,7 +1295,7 @@ gfx_emit_draw:
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.VPC_VARYING_INTERP_0
-        mov w2, 0                               // smooth perspective interpolation for loc 0..3
+        mov w2, 0                               // smooth perspective interpolation for loc 0..15
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
@@ -956,9 +1303,10 @@ gfx_emit_draw:
         mov w2, 0
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
+        mov w2, -1
+        lsl w2, w2, w28                         // enable varying locs 0..nvars-1 (0xfffffff0 / 0xffffff00 / 0xfffff000)
         mov x0, x19
         movi w1, r3d.VPC_VAR_DISABLE_0
-        movi w2, 0xfffffff0                     // enable varying locs 0..3 only
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
@@ -1056,11 +1404,23 @@ gfx_emit_draw:
         movi w2, 2 | (1 << 8) | (1 << 9)        // sysval_regs_count=2 (r0.xy ij) | UNK8 | UNK9
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
+        ldr w9, [sp, frame.tcnt]
+        mov w2, 0x100                           // ENABLED
+        orr w2, w2, w9, lsl 9                   // NTEX = tex_count
+        orr w2, w2, w9, lsl 17                  // NSAMP = tex_count
         mov x0, x19
         movi w1, r3d.SP_FS_CONFIG_OFFSET
-        mov w2, 0x100                           // ENABLED
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
+
+        // Optional TPL1 FS texture & sampler descriptors (when ext != 0 && tex_count > 0)
+        ldr w9, [sp, frame.tcnt]
+        cbz w9, .fs_tex_done
+        mov x0, x19
+        ldr x1, [sp, frame.ext_ptr]
+        bl gfx_emit_tex_state
+        and x25, x25, x0
+    .fs_tex_done:
         mov x0, x19
         movi w1, r3d.SP_FS_INSTRLEN_OFFSET
         ldr w2, [x20, GfxDrawDesc.fs_instrlen]
@@ -1181,7 +1541,9 @@ gfx_emit_draw:
         and x25, x25, x0
         mov x0, x19
         movi w1, r3d.RB_MRT_BUF_INFO_0
-        mov w2, r3d.FMT6_8_8_8_8_UNORM          // LINEAR, SWAP_WZYX=0 (RGBA8)
+        ldr w9, [sp, frame.cswap]
+        mov w2, r3d.FMT6_8_8_8_8_UNORM          // LINEAR, COLOR_SWAP[14:13] (0=RGBA8, 1=BGRA8)
+        orr w2, w2, w9, lsl 13
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
         mov x0, x19
