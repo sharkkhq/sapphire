@@ -7315,6 +7315,1320 @@ d_s_ti_evs: byte "test agrees with cmp 0 on ZF/SF/PF/CF/OF; AF is proven dead on
 d_s_ti_cs:  byte "local: -1 byte", 0
 
 // ============================================================================
+// Batch 1 Rules: repeat-zero-test, flag-source, address-arithmetic,
+//                constant-materialization, direct-match-dispatch
+// ============================================================================
+
+align 4
+// next_insn_idx(x0=start_idx) -> x0=idx or -1
+next_insn_idx:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0
+    ldr x20, [x28, kyogre.ST_STMT_LEN]
+.ni_lp:
+    cmp x19, x20
+    b.ge .ni_none
+    mov x0, x19
+    bl core.stmt_ptr
+    ldr x1, [x0, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.eq .ni_hit
+    cbz x1, .ni_nx
+    cmp x1, kyogre.STMT_ANCHOR
+    b.ne .ni_none
+.ni_nx:
+    add x19, x19, 1
+    b .ni_lp
+.ni_hit:
+    mov x0, x19
+    b .ni_ret
+.ni_none:
+    mov x0, -1
+.ni_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// a64_can_single_mov_imm(x0=val, x1=is_64) -> x0=1 if fits movz/movn/bitmask else 0
+a64_can_single_mov_imm:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0
+    mov x20, x1
+    cbnz x20, .csm_64
+    mov w19, w19
+.csm_64:
+    // Check movz / movn across 16-bit lanes
+    mvn x2, x19
+    cbnz x20, .csm_l0
+    mov w2, w2
+.csm_l0:
+    mov x3, 0
+    mov x4, 64
+    mov x5, 32
+    cbnz x20, .csm_lim
+    mov x4, x5
+.csm_lim:
+    mov x6, 0xffff
+.csm_lp:
+    cmp x3, x4
+    b.ge .csm_bm
+    lsl x7, x6, x3
+    bic x8, x19, x7
+    cbz x8, .csm_yes
+    bic x8, x2, x7
+    cbz x8, .csm_yes
+    add x3, x3, 16
+    b .csm_lp
+.csm_bm:
+    mov x0, x19
+    mov x1, x4
+    bl a64_enc.encode_bitmask
+    b .csm_ret
+.csm_yes:
+    mov x0, 1
+.csm_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// check_repeat_zero_test(x0=AdviseCtx*) — x86-64 proven
+// Matches: sub r64, ... ; (sugar) test r64, r64 ; (sugar) jnz <backward> with CF|OF|AF dead
+align 4
+check_repeat_zero_test:
+    stp x29, x30, [sp, -112]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+
+    mov x19, x0
+    ldr x1, [x28, kyogre.ST_ARCH]
+    cmp x1, kyogre.ARCH_X86
+    b.ne .crz_ret
+    ldr x1, [x19, AC_CFG_CONV]
+    cbz x1, .crz_ret
+    adr x0, d_r_rzt
+    bl is_rule_hidden
+    cbnz x0, .crz_ret
+
+    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x21, [x19, AC_CFG]
+    mov x22, 0
+.crz_lp:
+    add x0, x22, 1
+    cmp x0, x20
+    b.ge .crz_ret
+    mov x0, x22
+    bl core.stmt_ptr
+    mov x23, x0                 // ts (test)
+    add x0, x22, 1
+    bl core.stmt_ptr
+    mov x24, x0                 // bs (jnz)
+
+    ldr x1, [x23, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .crz_nx
+    ldr x1, [x24, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .crz_nx
+    ldr x1, [x23, kyogre.SN_BITS]
+    cmp x1, 64
+    b.ne .crz_nx
+    ldr x1, [x23, kyogre.SN_SUGAR]
+    cbz x1, .crz_nx
+    ldr x1, [x24, kyogre.SN_SUGAR]
+    cbz x1, .crz_nx
+
+    // bs must have in_branches == 0 and be a backward conditional branch (jnz/jne)
+    add x2, x22, 1
+    mov x3, CF_SIZE
+    madd x4, x2, x3, x21
+    ldr x5, [x4, CF_INBR]
+    cbnz x5, .crz_nx
+    ldr x5, [x4, CF_META]
+    tst x5, CFM_COND
+    b.eq .crz_nx
+    ldr x5, [x4, CF_SUCC1]
+    cmp x5, 0
+    b.lt .crz_nx
+    cmp x5, x22
+    b.ge .crz_nx
+
+    // Check CF|OF|AF dead after bs
+    ldr x5, [x4, CF_LIVE_F]
+    lsr x5, x5, 32
+    mov x6, XF_CF | XF_OF | XF_AF
+    tst x5, x6
+    b.ne .crz_nx
+
+    // ts must be `test r64, r64` (same GP64 reg)
+    ldr x25, [x23, kyogre.SN_ARG1]
+    cbz x25, .crz_nx
+    ldr x0, [x25, x86_enc.XI_MNEM]
+    adr x1, xm_test
+    bl sys.streq
+    cbz x0, .crz_nx
+    ldr x1, [x25, x86_enc.XI_NOPS]
+    cmp x1, 2
+    b.ne .crz_nx
+    add x6, x25, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .crz_nx
+    ldr x1, [x6, x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.ne .crz_nx
+    ldr x26, [x6, x86_enc.XO_RNUM]  // reg
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .crz_nx
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.ne .crz_nx
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+    cmp x1, x26
+    b.ne .crz_nx
+
+    // bs mnemonic must be jnz or jne
+    ldr x7, [x24, kyogre.SN_ARG1]
+    cbz x7, .crz_nx
+    ldr x0, [x7, x86_enc.XI_MNEM]
+    adr x1, d_xm_jnz
+    bl sys.streq
+    cbnz x0, .crz_chk_prev
+    ldr x7, [x24, kyogre.SN_ARG1]
+    ldr x0, [x7, x86_enc.XI_MNEM]
+    adr x1, d_xm_jne
+    bl sys.streq
+    cbz x0, .crz_nx
+
+.crz_chk_prev:
+    mov x0, x19
+    mov x1, x22
+    bl find_single_entry_prev_insn
+    cmp x0, 0
+    b.lt .crz_nx
+    bl core.stmt_ptr
+    mov x25, x0                 // ps
+    ldr x1, [x25, kyogre.SN_BITS]
+    cmp x1, 64
+    b.ne .crz_nx
+    ldr x27, [x25, kyogre.SN_ARG1]
+    cbz x27, .crz_nx
+    ldr x0, [x27, x86_enc.XI_MNEM]
+    adr x1, m_sub
+    bl sys.streq
+    cbz x0, .crz_nx
+    ldr x1, [x27, x86_enc.XI_NOPS]
+    cmp x1, 2
+    b.ne .crz_nx
+    add x6, x27, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .crz_nx
+    ldr x1, [x6, x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.ne .crz_nx
+    ldr x1, [x6, x86_enc.XO_RNUM]
+    cmp x1, x26
+    b.ne .crz_nx
+
+    ldr x0, [x24, kyogre.SN_FILE]
+    ldr x1, [x24, kyogre.SN_LINE]
+    adr x2, d_r_rzt
+    bl is_suppressed_at
+    cbnz x0, .crz_nx
+
+    // Alias name if available in bs->SN_ARG3[reg], else x64 reg64 name
+    mov x0, x26
+    bl x64_reg64_name
+    mov x27, x0
+    ldr x8, [x24, kyogre.SN_ARG3]
+    cbz x8, .crz_mk
+    ldr x9, [x8, x26, lsl 3]
+    cbz x9, .crz_mk
+    mov x27, x9
+.crz_mk:
+    ldr x25, [x23, kyogre.SN_SIZE_B]    // saved bytes (size of `test r, r`)
+    bl sb_begin
+    str x0, [sp, 88]
+    adr x0, d_s_rzt_m1
+    bl sb_cstr
+    mov x0, x27
+    bl sb_cstr
+    adr x0, d_s_rzt_m2
+    bl sb_cstr
+    mov x0, x25
+    bl sb_u64
+    adr x0, d_s_rzt_m3
+    bl sb_cstr
+    bl sb_end
+
+    adr x0, d_s_rzt_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_rzt
+    ldr x2, [x24, kyogre.SN_FILE]
+    ldr x3, [x24, kyogre.SN_LINE]
+    ldr x4, [sp, 88 + 16]
+    adr x5, d_s_rzt_act
+    adr x6, d_s_rzt_can
+    adr x7, d_s_rzt_evs
+    bl push_finding
+    add sp, sp, 16
+
+.crz_nx:
+    add x22, x22, 1
+    b .crz_lp
+.crz_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 112
+    ret
+d_r_rzt:     byte "repeat-zero-test", 0
+d_xm_jnz:    byte "jnz", 0
+d_xm_jne:    byte "jne", 0
+d_s_rzt_m1:  byte "The decrement already sets ZF from `", 0
+d_s_rzt_m2:  byte "`. `until flags.z` saves one test (", 0
+d_s_rzt_m3:  byte " bytes here).", 0
+d_s_rzt_act: byte "test reg, reg + jnz", 0
+d_s_rzt_can: byte "until flags.z -> jnz", 0
+d_s_rzt_evs: byte "single entry from 64-bit `sub` sets ZF identically to `test`; differing CF/OF/AF are proven dead", 0
+d_s_rzt_cs:  byte "local: -1 instruction, -3 bytes", 0
+
+// check_flag_source(x0=AdviseCtx*) — AArch64 --intent
+// Matches: plain `sub xN, ...` immediately before sugar `b.ne <backward>` (`until flags.z`)
+align 4
+check_flag_source:
+    stp x29, x30, [sp, -112]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+
+    mov x19, x0
+    ldr x1, [x28, kyogre.ST_ARCH]
+    cmp x1, kyogre.ARCH_AARCH64
+    b.ne .cfs_ret
+    ldr x1, [x28, kyogre.ST_ADV_FLAGS]
+    tst x1, kyogre.ADVF_INTENT
+    b.eq .cfs_ret
+    adr x0, d_r_flgs
+    bl is_rule_hidden
+    cbnz x0, .cfs_ret
+
+    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x21, [x19, AC_CFG]
+    mov x22, 0
+.cfs_lp:
+    cmp x22, x20
+    b.ge .cfs_ret
+    mov x0, x22
+    bl core.stmt_ptr
+    mov x23, x0                 // bs
+    ldr x1, [x23, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .cfs_nx
+    ldr x1, [x23, kyogre.SN_SUGAR]
+    cbz x1, .cfs_nx
+    ldr x24, [x23, kyogre.SN_ARG1]
+    cbz x24, .cfs_nx
+    ldr x0, [x24, a64_enc.AI_MNEM]
+    adr x1, d_m_bne
+    bl sys.streq
+    cbz x0, .cfs_nx
+    // Must be backward conditional branch (from repeat ... until flags.z)
+    mov x2, CF_SIZE
+    madd x3, x22, x2, x21
+    ldr x4, [x3, CF_SUCC1]
+    cmp x4, 0
+    b.lt .cfs_nx
+    cmp x4, x22
+    b.ge .cfs_nx
+
+    mov x0, x19
+    mov x1, x22
+    bl find_single_entry_prev_insn
+    cmp x0, 0
+    b.lt .cfs_nx
+    bl core.stmt_ptr
+    mov x25, x0                 // ps
+    ldr x26, [x25, kyogre.SN_ARG1]
+    cbz x26, .cfs_nx
+    ldr x0, [x26, a64_enc.AI_MNEM]
+    adr x1, m_sub
+    bl sys.streq
+    cbz x0, .cfs_nx
+    ldr x1, [x26, a64_enc.AI_NOPS]
+    cmp x1, 2
+    b.lt .cfs_nx
+    add x6, x26, a64_enc.AI_OPS
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
+    b.ne .cfs_nx
+    ldr x1, [x6, a64_enc.AO_A]
+    cmp x1, a64_enc.RCLS_X
+    b.ne .cfs_nx
+    ldr x27, [x6, a64_enc.AO_B] // rnum (0..30)
+    cmp x27, 30
+    b.hi .cfs_nx
+
+    ldr x0, [x23, kyogre.SN_FILE]
+    ldr x1, [x23, kyogre.SN_LINE]
+    adr x2, d_r_flgs
+    bl is_suppressed_at
+    cbnz x0, .cfs_nx
+
+    // Resolve authored alias name from bs->SN_ARG3[rnum], else `x<rnum>`
+    mov x25, 0
+    ldr x8, [x23, kyogre.SN_ARG3]
+    cbz x8, .cfs_mk
+    ldr x25, [x8, x27, lsl 3]
+.cfs_mk:
+    bl sb_begin
+    str x0, [sp, 88]
+    adr x0, d_s_fs_m1
+    bl sb_cstr
+    cbz x25, .cfs_reg_fb
+    mov x0, x25
+    bl sb_cstr
+    b .cfs_m2
+.cfs_reg_fb:
+    mov w0, 'x'
+    bl sb_ch
+    mov x0, x27
+    bl sb_u64
+.cfs_m2:
+    adr x0, d_s_fs_m2
+    bl sb_cstr
+    bl sb_end
+
+    adr x0, d_s_fs_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_flgs
+    ldr x2, [x23, kyogre.SN_FILE]
+    ldr x3, [x23, kyogre.SN_LINE]
+    ldr x4, [sp, 88 + 16]
+    adr x5, d_s_fs_act
+    adr x6, d_s_fs_can
+    adr x7, d_s_fs_evs
+    bl push_finding
+    add sp, sp, 16
+
+.cfs_nx:
+    add x22, x22, 1
+    b .cfs_lp
+.cfs_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 112
+    ret
+d_r_flgs:   byte "flag-source", 0
+d_s_fs_m1:  byte "The decrement leaves Z alone, so this tests an earlier flag. If you meant to test the new count, use `until ", 0
+d_s_fs_m2:  byte " == 0`.", 0
+d_s_fs_act: byte "sub xN, ... + b.ne (tests existing Z flag)", 0
+d_s_fs_can: byte "until reg == 0 -> cbnz xN, head", 0
+d_s_fs_evs: byte "every path into `until flags.z` passes plain `sub`, which preserves NZCV", 0
+d_s_fs_cs:  byte "intent question: no equivalence claimed; same 4-byte branch instruction size", 0
+
+// check_address_arithmetic(x0=AdviseCtx*) — x86-64 proven
+// Matches: mov dst, base ; add/sub dst, reg/imm32 OR shl dst, 1 with ALL RFLAGS dead -> lea dst, [...]
+align 4
+check_address_arithmetic:
+    stp x29, x30, [sp, -128]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+
+    mov x19, x0
+    ldr x1, [x28, kyogre.ST_ARCH]
+    cmp x1, kyogre.ARCH_X86
+    b.ne .caa_ret
+    ldr x1, [x19, AC_CFG_CONV]
+    cbz x1, .caa_ret
+    adr x0, d_r_aa
+    bl is_rule_hidden
+    cbnz x0, .caa_ret
+
+    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x21, [x19, AC_CFG]
+    mov x22, 0
+.caa_lp:
+    cmp x22, x20
+    b.ge .caa_ret
+    mov x0, x22
+    bl core.stmt_ptr
+    mov x23, x0                 // st2
+    ldr x1, [x23, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .caa_nx
+    ldr x1, [x23, kyogre.SN_BITS]
+    cmp x1, 64
+    b.ne .caa_nx
+    ldr x1, [x23, kyogre.SN_SUGAR]
+    cbnz x1, .caa_nx
+    // All RFLAGS must be dead after st2
+    mov x2, CF_SIZE
+    madd x3, x22, x2, x21
+    ldr x4, [x3, CF_LIVE_F]
+    lsr x4, x4, 32
+    tst x4, XF_ALL
+    b.ne .caa_nx
+
+    ldr x24, [x23, kyogre.SN_ARG1]
+    cbz x24, .caa_nx
+    ldr x1, [x24, x86_enc.XI_NOPS]
+    cmp x1, 2
+    b.ne .caa_nx
+    ldr x2, [x24, x86_enc.XI_LOCK]
+    ldr x3, [x24, x86_enc.XI_REP]
+    orr x2, x2, x3
+    ldr x3, [x24, x86_enc.XI_OSZ]
+    orr x2, x2, x3
+    ldr x3, [x24, x86_enc.XI_ASZ]
+    orr x2, x2, x3
+    cbnz x2, .caa_nx
+    add x6, x24, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .caa_nx
+    ldr x1, [x6, x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.ne .caa_nx
+    ldr x25, [x6, x86_enc.XO_RNUM]  // dst
+
+    // Single-entry predecessor st1 must be `mov dst, base` (GP64)
+    mov x0, x19
+    mov x1, x22
+    bl find_single_entry_prev_insn
+    cmp x0, 0
+    b.lt .caa_nx
+    bl core.stmt_ptr
+    mov x26, x0                 // st1
+    ldr x1, [x26, kyogre.SN_BITS]
+    cmp x1, 64
+    b.ne .caa_nx
+    ldr x1, [x26, kyogre.SN_SUGAR]
+    cbnz x1, .caa_nx
+    ldr x7, [x26, kyogre.SN_ARG1]
+    cbz x7, .caa_nx
+    ldr x0, [x7, x86_enc.XI_MNEM]
+    adr x1, m_mov
+    bl sys.streq
+    cbz x0, .caa_nx
+    ldr x7, [x26, kyogre.SN_ARG1]
+    ldr x1, [x7, x86_enc.XI_NOPS]
+    cmp x1, 2
+    b.ne .caa_nx
+    add x8, x7, x86_enc.XI_OPS
+    ldr x1, [x8, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .caa_nx
+    ldr x1, [x8, x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.ne .caa_nx
+    ldr x1, [x8, x86_enc.XO_RNUM]
+    cmp x1, x25
+    b.ne .caa_nx
+    ldr x1, [x8, x86_enc.XO_SIZE + x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .caa_nx
+    ldr x1, [x8, x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.ne .caa_nx
+    ldr x27, [x8, x86_enc.XO_SIZE + x86_enc.XO_RNUM] // base
+
+    // Match st2: add dst, r64 | add/sub dst, imm32 | shl dst, 1
+    add x6, x24, x86_enc.XI_OPS
+    ldr x9, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
+    ldr x0, [x24, x86_enc.XI_MNEM]
+    adr x1, m_add
+    bl sys.streq
+    cbnz x0, .caa_is_add
+    ldr x0, [x24, x86_enc.XI_MNEM]
+    adr x1, m_sub
+    bl sys.streq
+    cbnz x0, .caa_is_sub
+    ldr x0, [x24, x86_enc.XI_MNEM]
+    adr x1, d_xm_shl
+    bl sys.streq
+    cbz x0, .caa_nx
+    // shl dst, 1 (base != rsp)
+    cmp x27, 4
+    b.eq .caa_nx
+    cmp x9, x86_enc.XOP_IMM
+    b.ne .caa_nx
+    mov x0, x23
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+    bl eval_pure_i64
+    cbz x1, .caa_nx
+    cmp x0, 1
+    b.ne .caa_nx
+    mov x9, x27                 // idx = base
+    b .caa_emit_regidx
+
+.caa_is_add:
+    cmp x9, x86_enc.XOP_REG
+    b.eq .caa_add_reg
+    cmp x9, x86_enc.XOP_IMM
+    b.ne .caa_nx
+    mov x0, x23
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+    bl eval_pure_i64
+    cbz x1, .caa_nx
+    b .caa_imm_chk
+.caa_is_sub:
+    cmp x9, x86_enc.XOP_IMM
+    b.ne .caa_nx
+    mov x0, x23
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+    bl eval_pure_i64
+    cbz x1, .caa_nx
+    neg x0, x0
+.caa_imm_chk:
+    cbz x0, .caa_nx
+    sxtw x1, w0
+    cmp x0, x1
+    b.ne .caa_nx                // must fit signed 32-bit disp
+    str x0, [sp, 96]            // disp
+    // Conservative lea byte length: 4B (disp8, !rsp) / 5B (disp8, rsp) / 7B (disp32, !rsp) / 8B (disp32, rsp)
+    sxtb x2, w0
+    cmp x0, x2
+    mov x3, 4
+    mov x4, 7
+    csel x3, x3, x4, eq
+    and x5, x27, 7
+    cmp x5, 4
+    cinc x3, x3, eq
+    ldr x6, [x26, kyogre.SN_SIZE_B]
+    ldr x7, [x23, kyogre.SN_SIZE_B]
+    add x6, x6, x7
+    cmp x3, x6
+    b.ge .caa_nx
+    sub x8, x6, x3              // saved
+    str x8, [sp, 104]
+    ldr x0, [x26, kyogre.SN_FILE]
+    ldr x1, [x26, kyogre.SN_LINE]
+    adr x2, d_r_aa
+    bl is_suppressed_at
+    cbnz x0, .caa_nx
+    bl sb_begin
+    str x0, [sp, 88]
+    adr x0, d_s_aa_m1
+    bl sb_cstr
+    mov x0, x25
+    bl x64_reg64_name
+    bl sb_cstr
+    adr x0, d_s_aa_lb
+    bl sb_cstr
+    mov x0, x27
+    bl x64_reg64_name
+    bl sb_cstr
+    ldr x9, [sp, 96]
+    cmp x9, 0
+    b.lt .caa_neg
+    adr x0, d_s_aa_pl
+    bl sb_cstr
+    mov x0, x9
+    bl sb_u64
+    b .caa_im_end
+.caa_neg:
+    adr x0, d_s_aa_mn
+    bl sb_cstr
+    neg x0, x9
+    bl sb_u64
+.caa_im_end:
+    adr x0, d_s_aa_m2
+    bl sb_cstr
+    ldr x0, [sp, 104]
+    bl sb_u64
+    adr x0, d_s_rzt_m3
+    bl sb_cstr
+    bl sb_end
+    b .caa_push
+
+.caa_add_reg:
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+    cmp x1, x86_enc.XR_GP64
+    b.ne .caa_nx
+    ldr x9, [x6, x86_enc.XO_SIZE + x86_enc.XO_RNUM] // idx
+    cmp x9, x25
+    csel x9, x27, x9, eq
+    cmp x9, 4
+    b.ne .caa_emit_regidx
+    cmp x27, 4
+    b.eq .caa_nx
+    mov x10, x27
+    mov x27, x9
+    mov x9, x10
+.caa_emit_regidx:
+    // lea r64, [base + idx] is 4B (or 5B if base&7 == 5)
+    and x5, x27, 7
+    cmp x5, 5
+    mov x3, 4
+    cinc x3, x3, eq
+    ldr x6, [x26, kyogre.SN_SIZE_B]
+    ldr x7, [x23, kyogre.SN_SIZE_B]
+    add x6, x6, x7
+    cmp x3, x6
+    b.ge .caa_nx
+    sub x8, x6, x3
+    str x8, [sp, 104]
+    str x9, [sp, 96]
+    ldr x0, [x26, kyogre.SN_FILE]
+    ldr x1, [x26, kyogre.SN_LINE]
+    adr x2, d_r_aa
+    bl is_suppressed_at
+    cbnz x0, .caa_nx
+    bl sb_begin
+    str x0, [sp, 88]
+    adr x0, d_s_aa_m1
+    bl sb_cstr
+    mov x0, x25
+    bl x64_reg64_name
+    bl sb_cstr
+    adr x0, d_s_aa_lb
+    bl sb_cstr
+    mov x0, x27
+    bl x64_reg64_name
+    bl sb_cstr
+    adr x0, d_s_aa_pl
+    bl sb_cstr
+    ldr x0, [sp, 96]
+    bl x64_reg64_name
+    bl sb_cstr
+    adr x0, d_s_aa_m2
+    bl sb_cstr
+    ldr x0, [sp, 104]
+    bl sb_u64
+    adr x0, d_s_rzt_m3
+    bl sb_cstr
+    bl sb_end
+
+.caa_push:
+    adr x0, d_s_aa_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_aa
+    ldr x2, [x26, kyogre.SN_FILE]
+    ldr x3, [x26, kyogre.SN_LINE]
+    ldr x4, [sp, 88 + 16]
+    adr x5, d_s_aa_act
+    adr x6, d_s_aa_can
+    adr x7, d_s_aa_evs
+    bl push_finding
+    add sp, sp, 16
+
+.caa_nx:
+    add x22, x22, 1
+    b .caa_lp
+.caa_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 128
+    ret
+d_r_aa:     byte "address-arithmetic", 0
+d_xm_shl:   byte "shl", 0
+d_s_aa_m1:  byte "`lea ", 0
+d_s_aa_lb:  byte ", [", 0
+d_s_aa_pl:  byte " + ", 0
+d_s_aa_mn:  byte " - ", 0
+d_s_aa_m2:  byte "]` computes the same 64-bit result (RFLAGS are dead after). It saves 1 instruction (", 0
+d_s_aa_act: byte "mov dst, base + add/sub/shl dst, ...", 0
+d_s_aa_can: byte "lea dst, [base + ...]", 0
+d_s_aa_evs: byte "single entry through mov; all RFLAGS are proven dead after arithmetic; `lea` produces identical 64-bit result", 0
+d_s_aa_cs:  byte "local: -1 instruction", 0
+
+// check_constant_materialization(x0=AdviseCtx*) — Both architectures proven
+align 4
+check_constant_materialization:
+    stp x29, x30, [sp, -144]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+
+    mov x19, x0
+    ldr x1, [x19, AC_CFG_CONV]
+    cbz x1, .ccm_ret
+    adr x0, d_r_cmat
+    bl is_rule_hidden
+    cbnz x0, .ccm_ret
+
+    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    ldr x21, [x19, AC_CFG]
+    ldr x1, [x28, kyogre.ST_ARCH]
+    cmp x1, kyogre.ARCH_AARCH64
+    b.ne .ccm_x86
+
+    // ---- AArch64: movz + movk... that fits single 4-byte `mov` ----
+    mov x22, 0
+.ccm_a_lp:
+    cmp x22, x20
+    b.ge .ccm_ret
+    mov x0, x22
+    bl core.stmt_ptr
+    mov x23, x0                 // st0
+    ldr x1, [x23, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .ccm_a_nx
+    ldr x1, [x23, kyogre.SN_SUGAR]
+    cbnz x1, .ccm_a_nx
+    ldr x24, [x23, kyogre.SN_ARG1]
+    cbz x24, .ccm_a_nx
+    ldr x0, [x24, a64_enc.AI_MNEM]
+    adr x1, d_m_movz
+    bl sys.streq
+    cbz x0, .ccm_a_nx
+    ldr x1, [x24, a64_enc.AI_NOPS]
+    cmp x1, 2
+    b.lt .ccm_a_nx
+    add x6, x24, a64_enc.AI_OPS
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
+    b.ne .ccm_a_nx
+    ldr x7, [x6, a64_enc.AO_A]  // cls
+    ldr x8, [x6, a64_enc.AO_B]  // num
+    cmp x7, a64_enc.RCLS_X
+    b.eq .ccm_a_regok
+    cmp x7, a64_enc.RCLS_W
+    b.ne .ccm_a_nx
+.ccm_a_regok:
+    cmp x8, 30
+    b.hi .ccm_a_nx
+    stp x7, x8, [sp, 88]        // [sp,88]=cls, [sp,96]=num
+    // Extract imm16 + optional lsl shift from st0
+    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_IMM
+    b.ne .ccm_a_nx
+    mov x0, x23
+    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_E]
+    bl eval_pure_u32
+    cbz x1, .ccm_a_nx
+    lsr x10, x0, 16
+    cbnz x10, .ccm_a_nx
+    mov x25, x0                 // imm16
+    mov x9, 0                   // sh = 0
+    ldr x1, [x24, a64_enc.AI_NOPS]
+    cmp x1, 3
+    b.lt .ccm_a_sh0
+    add x6, x24, a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_MOD
+    b.ne .ccm_a_nx
+    mov x0, x23
+    ldr x1, [x6, a64_enc.AO_B]
+    bl eval_pure_u32
+    cbz x1, .ccm_a_nx
+    mov x9, x0
+.ccm_a_sh0:
+    lsl x25, x25, x9            // x25 = val
+    mov x26, x22                // end_idx
+    mov x27, 1                  // count
+.ccm_a_k:
+    add x0, x26, 1
+    bl next_insn_idx
+    cmp x0, 0
+    b.lt .ccm_a_kdone
+    str x0, [sp, 104]           // nx
+    mov x1, x0
+    mov x0, x19
+    bl find_single_entry_prev_insn
+    cmp x0, x26
+    b.ne .ccm_a_kdone
+    ldr x0, [sp, 104]
+    bl core.stmt_ptr
+    str x0, [sp, 112]           // stn
+    ldr x1, [x0, kyogre.SN_SUGAR]
+    cbnz x1, .ccm_a_kdone
+    ldr x2, [x0, kyogre.SN_ARG1]
+    cbz x2, .ccm_a_kdone
+    str x2, [sp, 120]           // insn
+    ldr x0, [x2, a64_enc.AI_MNEM]
+    adr x1, d_m_movk
+    bl sys.streq
+    cbz x0, .ccm_a_kdone
+    ldr x2, [sp, 120]
+    add x6, x2, a64_enc.AI_OPS
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_REG
+    b.ne .ccm_a_kdone
+    ldp x7, x8, [sp, 88]
+    ldr x3, [x6, a64_enc.AO_A]
+    ldr x4, [x6, a64_enc.AO_B]
+    cmp x3, x7
+    b.ne .ccm_a_kdone
+    cmp x4, x8
+    b.ne .ccm_a_kdone
+    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_IMM
+    b.ne .ccm_a_kdone
+    ldr x0, [sp, 112]
+    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_E]
+    bl eval_pure_u32
+    cbz x1, .ccm_a_kdone
+    lsr x10, x0, 16
+    cbnz x10, .ccm_a_kdone
+    str x0, [sp, 128]           // k16
+    mov x9, 0
+    ldr x2, [sp, 120]
+    ldr x1, [x2, a64_enc.AI_NOPS]
+    cmp x1, 3
+    b.lt .ccm_a_ksh
+    add x6, x2, a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_MOD
+    b.ne .ccm_a_kdone
+    ldr x0, [sp, 112]
+    ldr x1, [x6, a64_enc.AO_B]
+    bl eval_pure_u32
+    cbz x1, .ccm_a_kdone
+    mov x9, x0
+.ccm_a_ksh:
+    mov x10, 0xffff
+    lsl x10, x10, x9
+    bic x25, x25, x10
+    ldr x11, [sp, 128]
+    lsl x11, x11, x9
+    orr x25, x25, x11
+    ldr x26, [sp, 104]
+    add x27, x27, 1
+    b .ccm_a_k
+.ccm_a_kdone:
+    cmp x27, 2
+    b.lt .ccm_a_nx
+    ldp x7, x8, [sp, 88]
+    cmp x7, a64_enc.RCLS_X
+    cset x1, eq
+    mov x0, x25
+    bl a64_can_single_mov_imm
+    cbz x0, .ccm_a_adv
+    ldr x0, [x23, kyogre.SN_FILE]
+    ldr x1, [x23, kyogre.SN_LINE]
+    adr x2, d_r_cmat
+    bl is_suppressed_at
+    cbnz x0, .ccm_a_adv
+
+    sub x27, x27, 1             // insns_saved
+    bl sb_begin
+    str x0, [sp, 104]
+    adr x0, s_rm_m1             // "`mov "
+    bl sb_cstr
+    ldp x0, x1, [sp, 88]
+    bl sb_a64_reg
+    adr x0, d_s_cm_hx
+    bl sb_cstr
+    mov x0, x25
+    bl sb_u64
+    adr x0, d_s_cm_a2
+    bl sb_cstr
+    mov x0, x27
+    bl sb_u64
+    adr x0, d_s_cm_a3
+    bl sb_cstr
+    lsl x0, x27, 2
+    bl sb_u64
+    adr x0, d_s_rzt_m3
+    bl sb_cstr
+    bl sb_end
+
+    adr x0, d_s_cm_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_cmat
+    ldr x2, [x23, kyogre.SN_FILE]
+    ldr x3, [x23, kyogre.SN_LINE]
+    ldr x4, [sp, 104 + 16]
+    adr x5, d_s_cm_aact
+    adr x6, d_s_cm_acan
+    adr x7, d_s_cm_aevs
+    bl push_finding
+    add sp, sp, 16
+.ccm_a_adv:
+    mov x22, x26
+.ccm_a_nx:
+    add x22, x22, 1
+    b .ccm_a_lp
+
+    // ---- x86-64: mov dst, k1 ; add/sub/or/xor dst, k2 (flags dead) -> shorter single mov ----
+.ccm_x86:
+    mov x22, 0
+.ccm_x_lp:
+    cmp x22, x20
+    b.ge .ccm_ret
+    mov x0, x22
+    bl core.stmt_ptr
+    mov x23, x0                 // st2
+    ldr x1, [x23, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.ne .ccm_x_nx
+    ldr x1, [x23, kyogre.SN_BITS]
+    cmp x1, 64
+    b.ne .ccm_x_nx
+    ldr x1, [x23, kyogre.SN_SUGAR]
+    cbnz x1, .ccm_x_nx
+    mov x2, CF_SIZE
+    madd x3, x22, x2, x21
+    ldr x4, [x3, CF_LIVE_F]
+    lsr x4, x4, 32
+    tst x4, XF_ALL
+    b.ne .ccm_x_nx
+    ldr x24, [x23, kyogre.SN_ARG1]
+    cbz x24, .ccm_x_nx
+    ldr x1, [x24, x86_enc.XI_NOPS]
+    cmp x1, 2
+    b.ne .ccm_x_nx
+    add x6, x24, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .ccm_x_nx
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_IMM
+    b.ne .ccm_x_nx
+    ldr x7, [x6, x86_enc.XO_RCLS]
+    ldr x8, [x6, x86_enc.XO_RNUM]
+    cmp x8, 4
+    b.eq .ccm_x_nx
+    cmp x7, x86_enc.XR_GP64
+    b.eq .ccm_x_op
+    cmp x7, x86_enc.XR_GP32
+    b.ne .ccm_x_nx
+.ccm_x_op:
+    stp x7, x8, [sp, 88]
+    // Identify op: 0=add, 1=sub, 2=or, 3=xor
+    ldr x0, [x24, x86_enc.XI_MNEM]
+    adr x1, m_add
+    bl sys.streq
+    mov x25, 0
+    cbnz x0, .ccm_x_prev
+    ldr x0, [x24, x86_enc.XI_MNEM]
+    adr x1, m_sub
+    bl sys.streq
+    mov x25, 1
+    cbnz x0, .ccm_x_prev
+    ldr x0, [x24, x86_enc.XI_MNEM]
+    adr x1, d_xm_or
+    bl sys.streq
+    mov x25, 2
+    cbnz x0, .ccm_x_prev
+    ldr x0, [x24, x86_enc.XI_MNEM]
+    adr x1, d_xm_xor
+    bl sys.streq
+    mov x25, 3
+    cbz x0, .ccm_x_nx
+.ccm_x_prev:
+    mov x0, x19
+    mov x1, x22
+    bl find_single_entry_prev_insn
+    cmp x0, 0
+    b.lt .ccm_x_nx
+    bl core.stmt_ptr
+    mov x26, x0                 // st1
+    ldr x1, [x26, kyogre.SN_BITS]
+    cmp x1, 64
+    b.ne .ccm_x_nx
+    ldr x1, [x26, kyogre.SN_SUGAR]
+    cbnz x1, .ccm_x_nx
+    ldr x27, [x26, kyogre.SN_ARG1]
+    cbz x27, .ccm_x_nx
+    ldr x0, [x27, x86_enc.XI_MNEM]
+    adr x1, m_mov
+    bl sys.streq
+    cbz x0, .ccm_x_nx
+    add x6, x27, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_REG
+    b.ne .ccm_x_nx
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_IMM
+    b.ne .ccm_x_nx
+    ldp x7, x8, [sp, 88]
+    ldr x3, [x6, x86_enc.XO_RCLS]
+    ldr x4, [x6, x86_enc.XO_RNUM]
+    cmp x3, x7
+    b.ne .ccm_x_nx
+    cmp x4, x8
+    b.ne .ccm_x_nx
+    // Evaluate k1 and k2
+    mov x0, x26
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+    bl eval_pure_i64
+    cbz x1, .ccm_x_nx
+    str x0, [sp, 104]           // k1
+    add x6, x24, x86_enc.XI_OPS
+    mov x0, x23
+    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+    bl eval_pure_i64
+    cbz x1, .ccm_x_nx
+    ldr x10, [sp, 104]
+    cbnz x25, .ccm_x_s
+    add x10, x10, x0
+    b .ccm_x_c
+.ccm_x_s:
+    cmp x25, 1
+    b.ne .ccm_x_o
+    sub x10, x10, x0
+    b .ccm_x_c
+.ccm_x_o:
+    cmp x25, 2
+    b.ne .ccm_x_xr
+    orr x10, x10, x0
+    b .ccm_x_c
+.ccm_x_xr:
+    eor x10, x10, x0
+.ccm_x_c:
+    // Estimate single mov size: 5/6B if u32, 7B if s32, else 10B
+    ldp x7, x8, [sp, 88]
+    cmp x7, x86_enc.XR_GP32
+    b.ne .ccm_x_sz64
+    mov w10, w10
+.ccm_x_sz64:
+    lsr x11, x10, 32
+    cbnz x11, .ccm_x_s32
+    cmp x8, 8
+    mov x3, 5
+    cinc x3, x3, ge
+    b .ccm_x_cmp
+.ccm_x_s32:
+    sxtw x11, w10
+    cmp x10, x11
+    mov x3, 7
+    mov x4, 10
+    csel x3, x3, x4, eq
+.ccm_x_cmp:
+    ldr x5, [x26, kyogre.SN_SIZE_B]
+    ldr x6, [x23, kyogre.SN_SIZE_B]
+    add x5, x5, x6
+    cmp x3, x5
+    b.ge .ccm_x_nx
+    sub x9, x5, x3
+    str x9, [sp, 112]
+    ldr x0, [x26, kyogre.SN_FILE]
+    ldr x1, [x26, kyogre.SN_LINE]
+    adr x2, d_r_cmat
+    bl is_suppressed_at
+    cbnz x0, .ccm_x_nx
+    bl sb_begin
+    str x0, [sp, 104]
+    adr x0, d_s_cm_x1
+    bl sb_cstr
+    ldr x0, [sp, 96]
+    bl x64_reg64_name
+    bl sb_cstr
+    adr x0, d_s_cm_x2
+    bl sb_cstr
+    ldr x0, [sp, 112]
+    bl sb_u64
+    adr x0, d_s_rzt_m3
+    bl sb_cstr
+    bl sb_end
+
+    adr x0, d_s_cm_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_cmat
+    ldr x2, [x26, kyogre.SN_FILE]
+    ldr x3, [x26, kyogre.SN_LINE]
+    ldr x4, [sp, 104 + 16]
+    adr x5, d_s_cm_xact
+    adr x6, d_s_cm_xcan
+    adr x7, d_s_cm_xevs
+    bl push_finding
+    add sp, sp, 16
+.ccm_x_nx:
+    add x22, x22, 1
+    b .ccm_x_lp
+.ccm_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 144
+    ret
+d_r_cmat:    byte "constant-materialization", 0
+d_s_cm_hx:   byte ", ", 0
+d_s_cm_a2:   byte "` materializes the same constant in 1 instruction and preserves NZCV. It saves ", 0
+d_s_cm_a3:   byte " instruction(s) (", 0
+d_s_cm_aact: byte "multi-instruction movz/movk chain", 0
+d_s_cm_acan: byte "single native AArch64 mov", 0
+d_s_cm_aevs: byte "single-entry movz/movk sequence builds a value encodable in one movz/movn/bitmask mov", 0
+d_s_cm_x1:   byte "Single `mov ", 0
+d_s_cm_x2:   byte ", imm` materializes the folded constant (RFLAGS are dead after). It saves 1 instruction (", 0
+d_s_cm_xact: byte "mov r, k1 + add/sub/or/xor r, k2", 0
+d_s_cm_xcan: byte "mov r, combined_imm", 0
+d_s_cm_xevs: byte "single entry through mov; all RFLAGS are proven dead after arithmetic", 0
+d_s_cm_cs:   byte "local: shorter constant materialization", 0
+
+// check_direct_match_dispatch(x0=AdviseCtx*) — Both architectures proven
+align 4
+check_direct_match_dispatch:
+    stp x29, x30, [sp, -112]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+
+    mov x19, x0
+    adr x0, d_r_dmd
+    bl is_rule_hidden
+    cbnz x0, .cdm_ret
+    ldr x20, [x28, kyogre.ST_MARMS]
+    cbz x20, .cdm_ret
+    ldr x21, [x28, kyogre.ST_MARM_LEN]
+    mov x22, 0
+.cdm_lp:
+    cmp x22, x21
+    b.ge .cdm_ret
+    lsl x1, x22, 6
+    add x23, x20, x1            // MatchArmMeta*
+    ldr x0, [x23, kyogre.MAM_FILE]
+    ldr x1, [x23, kyogre.MAM_LINE]
+    adr x2, d_r_dmd
+    bl is_suppressed_at
+    cbnz x0, .cdm_nx
+
+    // Check [body_start, body_end) has NO labels/data and EXACTLY 1 direct jump
+    ldr x24, [x23, kyogre.MAM_BODY_START]
+    ldr x25, [x23, kyogre.MAM_BODY_END]
+    mov x26, 0                  // insn_count
+    mov x27, 0                  // body_idx
+.cdm_blp:
+    cmp x24, x25
+    b.ge .cdm_bdone
+    mov x0, x24
+    bl core.stmt_ptr
+    ldr x1, [x0, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_INSN
+    b.eq .cdm_binsn
+    cmp x1, kyogre.STMT_ANCHOR
+    b.ne .cdm_nx
+    b .cdm_bnx
+.cdm_binsn:
+    add x26, x26, 1
+    cmp x26, 1
+    b.hi .cdm_nx
+    mov x27, x24
+.cdm_bnx:
+    add x24, x24, 1
+    b .cdm_blp
+.cdm_bdone:
+    cmp x26, 1
+    b.ne .cdm_nx
+
+    mov x0, x27
+    bl core.stmt_ptr
+    mov x24, x0                 // bst
+    ldr x25, [x24, kyogre.SN_ARG1]
+    cbz x25, .cdm_nx
+    ldr x1, [x28, kyogre.ST_ARCH]
+    cmp x1, kyogre.ARCH_AARCH64
+    b.eq .cdm_a64
+    // x86: jmp <imm>
+    ldr x0, [x25, x86_enc.XI_MNEM]
+    adr x1, xm_jmp
+    bl sys.streq
+    cbz x0, .cdm_nx
+    ldr x1, [x25, x86_enc.XI_NOPS]
+    cmp x1, 1
+    b.ne .cdm_nx
+    add x6, x25, x86_enc.XI_OPS
+    ldr x1, [x6, x86_enc.XO_KIND]
+    cmp x1, x86_enc.XOP_IMM
+    b.ne .cdm_nx
+    ldr x26, [x6, x86_enc.XO_BASE_CLS] // tgt_expr
+    b .cdm_tgt
+.cdm_a64:
+    ldr x0, [x25, a64_enc.AI_MNEM]
+    adr x1, m_b
+    bl sys.streq
+    cbz x0, .cdm_nx
+    ldr x1, [x25, a64_enc.AI_NOPS]
+    cmp x1, 1
+    b.ne .cdm_nx
+    add x6, x25, a64_enc.AI_OPS
+    ldr x1, [x6, a64_enc.AO_KIND]
+    cmp x1, a64_enc.AOP_IMM
+    b.ne .cdm_nx
+    ldr x26, [x6, a64_enc.AO_E] // tgt_expr
+.cdm_tgt:
+    cbz x26, .cdm_nx
+    ldr x1, [x26, kyogre.EX_KIND]
+    cmp x1, kyogre.EXPR_SYM
+    b.eq .cdm_emit
+    cmp x1, kyogre.EXPR_LOCAL
+    b.eq .cdm_emit
+    cmp x1, kyogre.EXPR_QUAL
+    b.ne .cdm_nx
+
+.cdm_emit:
+    bl sb_begin
+    str x0, [sp, 88]
+    adr x0, d_s_dm_m1
+    bl sb_cstr
+    mov x0, x26
+    bl sb_target_expr
+    adr x0, d_s_dm_m2
+    bl sb_cstr
+    ldr x1, [x23, kyogre.MAM_HAS_EXIT]
+    add x0, x1, 1
+    bl sb_u64
+    adr x0, d_s_dm_m3
+    bl sb_cstr
+    bl sb_end
+
+    adr x0, d_s_dm_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_dmd
+    ldr x2, [x23, kyogre.MAM_FILE]
+    ldr x3, [x23, kyogre.MAM_LINE]
+    ldr x4, [sp, 88 + 16]
+    adr x5, d_s_dm_act
+    adr x6, d_s_dm_can
+    adr x7, d_s_dm_evs
+    bl push_finding
+    add sp, sp, 16
+
+.cdm_nx:
+    add x22, x22, 1
+    b .cdm_lp
+.cdm_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 112
+    ret
+d_r_dmd:    byte "direct-match-dispatch", 0
+d_s_dm_m1:  byte "`when ... goto ", 0
+d_s_dm_m2:  byte "` branches directly without an intermediate jump. It saves ", 0
+d_s_dm_m3:  byte " instruction(s).", 0
+d_s_dm_act: byte "`when ... then` arm dispatching via `goto`", 0
+d_s_dm_can: byte "`when ... goto <label>` direct dispatch", 0
+d_s_dm_evs: byte "single-entry `when` arm body contains only a direct unconditional jump", 0
+d_s_dm_cs:  byte "local: removes intermediate jump(s)", 0
+
+// ============================================================================
 // Top-Level Entry: run_advise()
 // ============================================================================
 
@@ -7351,7 +8665,9 @@ run_advise:
     mov x0, x19
     bl check_region_features
 
-    // 4. Core proven rules
+    // 4. Proven rules
+    mov x0, x19
+    bl check_repeat_zero_test
     mov x0, x19
     bl check_zero_branch
     mov x0, x19
@@ -7361,7 +8677,17 @@ run_advise:
     mov x0, x19
     bl check_multiply_add
     mov x0, x19
+    bl check_address_arithmetic
+    mov x0, x19
+    bl check_constant_materialization
+    mov x0, x19
+    bl check_direct_match_dispatch
+    mov x0, x19
     bl check_x86_proven_rules
+
+    // 4b. Conditional / intent rules (--intent only)
+    mov x0, x19
+    bl check_flag_source
 
     // 5. Format findings into ST_OUT_BUF
     ldr x20, [x19, AC_FINDINGS]

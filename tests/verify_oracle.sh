@@ -310,11 +310,11 @@ entry:
 	ret
 EOF
 cp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
-./bootstrap/kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_before.bin"
-./bootstrap/kyogre advise --arch x86 "$TMP/adv_x64.asm" > "$TMP/adv_out1.txt"
-./bootstrap/kyogre advise --arch x86 "$TMP/adv_x64.asm" --explain > "$TMP/adv_exp.txt"
-./bootstrap/kyogre advise --arch x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
-./bootstrap/kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_after.bin"
+./kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_before.bin"
+./kyogre advise --arch x86 "$TMP/adv_x64.asm" > "$TMP/adv_out1.txt"
+./kyogre advise --arch x86 "$TMP/adv_x64.asm" --explain > "$TMP/adv_exp.txt"
+./kyogre advise --arch x86 "$TMP/adv_x64.asm" --hide smaller-immediate --hide repeat-zero-test > "$TMP/adv_hidden.txt"
+./kyogre as --arch x86 "$TMP/adv_x64.asm" -o "$TMP/adv_after.bin"
 
 cmp "$TMP/adv_x64.asm" "$TMP/adv_x64_orig.asm"
 cmp "$TMP/adv_before.bin" "$TMP/adv_after.bin"
@@ -344,8 +344,8 @@ scan:
 	end
 	ret
 EOF
-./bootstrap/kyogre advise --arch aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
-./bootstrap/kyogre advise --arch aarch64 "$TMP/adv_a64.asm" --intent > "$TMP/adv_a64_int.txt"
+./kyogre advise --arch aarch64 "$TMP/adv_a64.asm" > "$TMP/adv_a64_def.txt"
+./kyogre advise --arch aarch64 "$TMP/adv_a64.asm" --intent > "$TMP/adv_a64_int.txt"
 test ! -s "$TMP/adv_a64_def.txt"
 grep -q "\[flag-source\]" "$TMP/adv_a64_int.txt"
 grep -q "until n == 0" "$TMP/adv_a64_int.txt"

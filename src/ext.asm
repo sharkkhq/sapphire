@@ -2949,6 +2949,20 @@ ext_parse_repeat:
     mov x3, x20
     bl ext_emit_false_branch
 
+    // If collecting advise metadata, snapshot active register aliases onto the branch stmt's SN_ARG3
+    ldr x4, [x28, kyogre.ST_COLLECT_ADV]
+    cbz x4, .rep_no_adv
+    ldr x5, [x28, kyogre.ST_STMT_LEN]
+    cbz x5, .rep_no_adv
+    mov x0, x19
+    bl ext_snapshot_aliases
+    mov x6, x0
+    ldr x5, [x28, kyogre.ST_STMT_LEN]
+    sub x0, x5, 1
+    bl core.stmt_ptr
+    str x6, [x0, kyogre.SN_ARG3]
+.rep_no_adv:
+
     // Place exit_lbl
     mov x0, x19
     mov x1, x23
@@ -2964,6 +2978,78 @@ ext_parse_repeat:
     ldp x29, x30, [sp], 96
     ret
 
+// ext_snapshot_aliases(x0=ExtCtx*) -> x0=char*[32] allocated in arena (reg_num -> alias cstr)
+ext_snapshot_aliases:
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    mov x19, x0
+    mov x0, 32 * 8
+    bl sys.alloc
+    ldr x1, [x19, EC_ALIASES]
+    ldr x2, [x19, EC_ALIAS_LEN]
+    mov x3, 0
+.esa_lp:
+    cmp x3, x2
+    b.ge .esa_done
+    add x4, x1, x3, lsl 4
+    ldr x5, [x4, 0]             // name
+    ldr x6, [x4, 8]             // reg_num
+    cmp x6, 32
+    b.hs .esa_nx
+    str x5, [x0, x6, lsl 3]
+.esa_nx:
+    add x3, x3, 1
+    b .esa_lp
+.esa_done:
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// ext_record_match_arm(x0=ctx, x1=line, x2=cmp_start, x3=body_start, x4=body_end, x5=has_exit, x6=exit_idx)
+ext_record_match_arm:
+    ldr x7, [x28, kyogre.ST_COLLECT_ADV]
+    cbz x7, .erma_noop
+    stp x29, x30, [sp, -64]!
+    stp x0, x1, [sp, 16]
+    stp x2, x3, [sp, 32]
+    stp x4, x5, [sp, 48]
+    str x6, [sp, -16]!
+    ldr x8, [x28, kyogre.ST_MARMS]
+    cbnz x8, .erma_have
+    mov x0, 1024 * kyogre.MAM_SIZE
+    bl sys.alloc
+    str x0, [x28, kyogre.ST_MARMS]
+    mov x8, x0
+.erma_have:
+    ldr x9, [x28, kyogre.ST_MARM_LEN]
+    cmp x9, 1024
+    b.ge .erma_full
+    add x10, x9, 1
+    str x10, [x28, kyogre.ST_MARM_LEN]
+    lsl x9, x9, 6               // * 64 (MAM_SIZE)
+    add x8, x8, x9
+    ldr x6, [sp], 16
+    ldp x0, x1, [sp, 16]
+    ldp x2, x3, [sp, 32]
+    ldp x4, x5, [sp, 48]
+    ldr x11, [x0, EC_FILE]
+    ldr x12, [x0, EC_MOD]
+    str x11, [x8, kyogre.MAM_FILE]
+    str x1,  [x8, kyogre.MAM_LINE]
+    str x2,  [x8, kyogre.MAM_CMP_START]
+    str x3,  [x8, kyogre.MAM_BODY_START]
+    str x4,  [x8, kyogre.MAM_BODY_END]
+    str x5,  [x8, kyogre.MAM_HAS_EXIT]
+    str x6,  [x8, kyogre.MAM_EXIT_IDX]
+    str x12, [x8, kyogre.MAM_MOD]
+    ldp x29, x30, [sp], 64
+    ret
+.erma_full:
+    add sp, sp, 16
+    ldp x29, x30, [sp], 64
+.erma_noop:
+    ret
+
 // parse_match(x0=ctx, x1=line)
 // match <reg>
 //   when <k1> (, <k2>)* goto <label>
@@ -2972,7 +3058,7 @@ ext_parse_repeat:
 //   [else goto <label> | else <default_body>]
 // end
 ext_parse_match:
-    stp x29, x30, [sp, -160]!
+    stp x29, x30, [sp, -192]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
@@ -2981,6 +3067,7 @@ ext_parse_match:
     // [sp, 96..127] = ExtGuard (32 bytes)
     // [sp, 128]     = body_lbl (or -1)
     // [sp, 136]     = match_id
+    // [sp, 144]=cmp_start, [sp, 152]=body_start, [sp, 160]=body_end, [sp, 168]=when_line
     mov x19, x0                 // ctx
     mov x20, x1                 // line
     mov x1, 1
@@ -3223,6 +3310,10 @@ ext_parse_match:
     b .m_else_body
 
 .emit_then_arm:
+    // Save when_line and cmp_start for direct-match-dispatch advisor
+    ldr x5, [x28, kyogre.ST_STMT_LEN]
+    str x5, [sp, 144]           // cmp_start
+    str x20, [sp, 168]          // when_line
     // Create next_lbl (x24) and optional body_lbl ([sp, 128])
     mov x0, x19
     mov x1, x20
@@ -3297,6 +3388,8 @@ ext_parse_match:
     bl ext_place_priv
 
 .parse_arm_body:
+    ldr x5, [x28, kyogre.ST_STMT_LEN]
+    str x5, [sp, 152]           // body_start
     mov x0, x19
     bl ext_push_scope
     mov x0, x19
@@ -3305,6 +3398,8 @@ ext_parse_match:
     mov x25, x0                 // stop_reason
     mov x0, x19
     bl ext_pop_scope
+    ldr x5, [x28, kyogre.ST_STMT_LEN]
+    str x5, [sp, 160]           // body_end
 
     cmp x25, STOP_END
     b.eq .m_end_arm
@@ -3316,6 +3411,14 @@ ext_parse_match:
 
 .m_next_when:
     mov x23, 1
+    ldr x6, [x28, kyogre.ST_STMT_LEN]
+    mov x0, x19
+    ldr x1, [sp, 168]
+    ldr x2, [sp, 144]
+    ldr x3, [sp, 152]
+    ldr x4, [sp, 160]
+    mov x5, 1                   // has_exit = 1
+    bl ext_record_match_arm
     mov x0, x19
     mov x1, x22
     mov x2, x20
@@ -3328,6 +3431,14 @@ ext_parse_match:
 
 .m_do_else:
     mov x23, 1
+    ldr x6, [x28, kyogre.ST_STMT_LEN]
+    mov x0, x19
+    ldr x1, [sp, 168]
+    ldr x2, [sp, 144]
+    ldr x3, [sp, 152]
+    ldr x4, [sp, 160]
+    mov x5, 1                   // has_exit = 1
+    bl ext_record_match_arm
     mov x0, x19
     mov x1, x22
     mov x2, x20
@@ -3412,6 +3523,14 @@ ext_parse_match:
 
 .m_end_arm:
     mov x0, x19
+    ldr x1, [sp, 168]
+    ldr x2, [sp, 144]
+    ldr x3, [sp, 152]
+    ldr x4, [sp, 160]
+    mov x5, 0                   // has_exit = 0
+    mov x6, 0
+    bl ext_record_match_arm
+    mov x0, x19
     mov x1, x24
     mov x2, x20
     bl ext_place_priv
@@ -3466,7 +3585,7 @@ ext_parse_match:
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 160
+    ldp x29, x30, [sp], 192
     ret
 
 // ---- Block Statement Loop ----

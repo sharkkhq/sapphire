@@ -191,8 +191,10 @@ struct State
     shader_len:      u64
     shader_cap:      u64
     show_expand:     u64
+    marms:           u64
+    marm_len:        u64
 end
-assert State.SIZE == 632
+assert State.SIZE == 648
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -273,7 +275,20 @@ ST_SHADERS         = State.shaders
 ST_SHADER_LEN      = State.shader_len
 ST_SHADER_CAP      = State.shader_cap
 ST_SHOW_EXPAND     = State.show_expand
+ST_MARMS           = State.marms
+ST_MARM_LEN        = State.marm_len
 ST_SIZE            = State.SIZE
+
+// MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
+MAM_FILE       = 0
+MAM_LINE       = 8
+MAM_CMP_START  = 16
+MAM_BODY_START = 24
+MAM_BODY_END   = 32
+MAM_HAS_EXIT   = 40
+MAM_EXIT_IDX   = 48
+MAM_MOD        = 56
+MAM_SIZE       = 64
 
 struct ContractDecl
     mod_idx:   u64
