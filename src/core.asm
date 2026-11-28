@@ -10018,7 +10018,7 @@ parse_contract_decl:
     b .pcd_lp
 .pcd_tok:
     cmp x4, kyogre.TOK_IDENT
-    b.ne .pcd_skip_ln
+    b.ne .pcd_bad_clause
     ldr x9, [x26, kyogre.TK_TEXT]
     // Check 'end'
     mov x0, x9
@@ -10060,6 +10060,7 @@ parse_contract_decl:
     bl sys.strcaseeq
     cbnz x0, .pcd_noret
 
+.pcd_bad_clause:
     mov x0, x24
     ldr x1, [x26, kyogre.TK_LINE]
     adr x2, .m_pc_clause

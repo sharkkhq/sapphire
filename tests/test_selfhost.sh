@@ -1613,3 +1613,64 @@ if grep -q '\[accumulator-chain\]' "$TMP/adv_edge_x64.out"; then
     cat "$TMP/adv_edge_x64.out"; exit 1
 fi
 echo "PASS: All rubber-duck regression tests (--expand elf64-obj, region repeat/match, SN_SUGAR==2, x86 mov r32/clobber) passed!"
+
+echo "=== 20. Regression: Pure-Kyogre Fuzzer Bug-Hunt Fixes (contract, x86_enc/dis, a64_enc/dis/simd) ==="
+# 20a. Non-identifier junk token inside contract block must be rejected
+cat > "$TMP/ct_junk.asm" << 'EOF'
+contract f
+    inputs x0
+    $ stack_max 0
+end
+f:
+    ret
+EOF
+if "$SH" advise --arch aarch64 --contracts "$TMP/ct_junk.asm" 2>/dev/null; then
+    echo "FAIL: non-identifier line inside contract block was silently ignored"; exit 1
+fi
+
+# 20b. x86 invalid operand forms must be rejected (bswap ra, shl rqx, shl rax/rbx, sete rax, inc foo)
+for bad_x86 in "bswap ra" "bswap al" "shl rqx, 3" "shl rax, rbx" "sete rax" "inc not_a_reg" "lea not_a_reg, [rax]"; do
+    printf 'bits 64\n_start:\n    %s\n' "$bad_x86" > "$TMP/bad_x86.asm"
+    if "$SH" as --arch x86 "$TMP/bad_x86.asm" -o "$TMP/bad_x86.bin" 2>/dev/null; then
+        echo "FAIL: x86_enc accepted invalid form '$bad_x86'"; exit 1
+    fi
+done
+
+# 20c. x86_dis: 05 xx xx xx xx is 'add eax, imm32' (not rax), and 4d 90 (REX.B=1) is NOT a 2-byte nop
+printf '\x05\x2c\x4a\x64\x98\x4d\x90' > "$TMP/x86_dis_reg.bin"
+"$SH" dis --arch x86 "$TMP/x86_dis_reg.bin" > "$TMP/x86_dis_reg.out"
+grep -q 'add eax, 0x98644a2c' "$TMP/x86_dis_reg.out" || { echo "FAIL: x86_dis 05 misdecoded"; cat "$TMP/x86_dis_reg.out"; exit 1; }
+grep -q '00000005:  byte 0x4d' "$TMP/x86_dis_reg.out" || { echo "FAIL: x86_dis misdecoded 4d 90 (REX.B=1) as 2-byte nop"; cat "$TMP/x86_dis_reg.out"; exit 1; }
+
+# 20d. a64_enc: logical/neg/adc/add with invalid operands or trailing commas must be rejected
+for bad_a64 in "and x5, 0x0, 0xff" "neg x0, 0x1" "adc x0, 0x1, x2" "add x0, x0" "add x0, x0,"; do
+    printf '_start:\n    %s\n' "$bad_a64" > "$TMP/bad_a64.asm"
+    if "$SH" as --arch aarch64 "$TMP/bad_a64.asm" -o "$TMP/bad_a64.bin" 2>/dev/null; then
+        echo "FAIL: a64_enc accepted invalid form '$bad_a64'"; exit 1
+    fi
+done
+printf 'bits 64\n_start:\n    mov rax,' > "$TMP/bad_x86_comma.asm"
+if "$SH" as --arch x86 "$TMP/bad_x86_comma.asm" -o "$TMP/bad_x86_comma.bin" 2>/dev/null; then
+    echo "FAIL: x86_enc accepted trailing comma at EOF"; exit 1
+fi
+
+# 20e. a64_dis/simd: unallocated ARMv8-A encodings must decode as dword, and ldurh/ldr b lsl 0 round-trip
+python3 - "$TMP/a64_unalloc.bin" << 'PYEOF'
+import struct, sys
+# Unallocated encodings: stp opc=01(0x68bb5da2), sub ror33(0x4bd48442), fcsel bit29=1(0x3e6c9ff0),
+# ldar bad Rs/Rt2(0x88c26df0), ldrsb sxth(0x38bfba70), fmls.1d(0x0fd552c2), ext.8b #8(0x2e0a4291), smax.2d(0x4ee265eb)
+words = [0x68bb5da2, 0x4bd48442, 0x3e6c9ff0, 0x88c26df0, 0x38bfba70, 0x0fd552c2, 0x2e0a4291, 0x4ee265eb]
+open(sys.argv[1], "wb").write(struct.pack(f"<{len(words)}I", *words))
+PYEOF
+"$SH" dis --arch aarch64 "$TMP/a64_unalloc.bin" > "$TMP/a64_unalloc.out"
+test "$(grep -c 'dword 0x' "$TMP/a64_unalloc.out")" -eq 8 || { echo "FAIL: unallocated AArch64 words not decoded as dword"; cat "$TMP/a64_unalloc.out"; exit 1; }
+
+# Unscaled ldurh (0x784da2cc) and byte ldr b with S=1 (0x3c637a18) must round-trip bit-for-bit
+python3 - "$TMP/a64_rt.bin" << 'PYEOF'
+import struct, sys
+open(sys.argv[1], "wb").write(struct.pack("<2I", 0x784da2cc, 0x3c637a18))
+PYEOF
+"$SH" dis --arch aarch64 "$TMP/a64_rt.bin" | sed 's/^.*:  [0-9a-f]\{8\}   //' > "$TMP/a64_rt.asm"
+"$SH" as --arch aarch64 "$TMP/a64_rt.asm" -o "$TMP/a64_rt2.bin"
+cmp "$TMP/a64_rt.bin" "$TMP/a64_rt2.bin"
+echo "PASS: All 15 pure-Kyogre fuzzer regression tests passed!"

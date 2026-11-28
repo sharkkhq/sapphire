@@ -1082,16 +1082,21 @@ parse_insn:
 .op_loop:
     ldr x24, [x21]
     cmp x24, x20
-    b.ge .ops_done
+    cmp x24, x20
+    b.ge .ops_eof_chk
     mov x0, x19
     mov x1, x24
     bl lexer.tok_ptr
     mov x25, x0                 // cur tok
     ldr x4, [x25, kyogre.TK_KIND]
     cmp x4, kyogre.TOK_NEWLINE
-    b.eq .ops_done
+    b.eq .ops_eof_chk
     cmp x4, kyogre.TOK_EOF
-    b.eq .ops_done
+    b.ne .ops_have_tok
+.ops_eof_chk:
+    cbnz x27, .err_too_many     // trailing comma without following operand!
+    b .ops_done
+.ops_have_tok:
 
     cmp x27, 5
     b.ge .err_too_many
@@ -2722,43 +2727,38 @@ encode_stmt:
     mov x1, 0
     mov x2, 0
     mov x3, 0
-    bl enc_add_sub
-    cbnz x1, .emit_w
-    b .done
+    b .do_as_call
 .do_adds: mov x0, x19
     mov x1, 0
     mov x2, 1
     mov x3, 0
-    bl enc_add_sub
-    cbnz x1, .emit_w
-    b .done
+    b .do_as_call
 .do_sub:  mov x0, x19
     mov x1, 1
     mov x2, 0
     mov x3, 0
-    bl enc_add_sub
-    cbnz x1, .emit_w
-    b .done
+    b .do_as_call
 .do_subs: mov x0, x19
     mov x1, 1
     mov x2, 1
     mov x3, 0
-    bl enc_add_sub
-    cbnz x1, .emit_w
-    b .done
+    b .do_as_call
 .do_cmp:  mov x0, x19
     mov x1, 1
     mov x2, 1
     mov x3, 1
-    bl enc_add_sub
-    cbnz x1, .emit_w
-    b .done
+    b .do_as_call
 .do_cmn:  mov x0, x19
     mov x1, 0
     mov x2, 1
     mov x3, 1
+.do_as_call:
+    ldr x26, [x28, kyogre.ST_ERR_COUNT]
     bl enc_add_sub
     cbnz x1, .emit_w
+    ldr x4, [x28, kyogre.ST_ERR_COUNT]
+    cmp x4, x26
+    b.eq .unsup                 // never silently drop malformed add/sub/cmp!
     b .done
 
 .not_addsub:
@@ -2778,6 +2778,12 @@ encode_stmt:
 .neg_go:
     cmp x21, 2
     b.lt .unsup
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     lsl x0, x0, 31
@@ -2824,6 +2830,15 @@ encode_stmt:
 .a_sbcs: mov x26, 1
     mov x27, 1
 .adc_go:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
     ldr x0, [x22, AO_A]
     bl is_r64
     lsl x0, x0, 31
@@ -2856,6 +2871,10 @@ encode_stmt:
     ldr x26, [x26, 16]          // lflags
     tst x26, 2                  // is_tst?
     b.ne .log_tst
+    cmp x21, 3
+    b.lt .unsup
+    cmp x21, 4
+    b.gt .unsup
     mov x9, x22                 // rd_op = o0
     mov x10, x23                // rn_op = o1
     mov x11, x24                // src2_op = o2
@@ -2865,6 +2884,10 @@ encode_stmt:
     mov x12, x25                // mod_op = o3
     b .log_go
 .log_tst:
+    cmp x21, 2
+    b.lt .unsup
+    cmp x21, 3
+    b.gt .unsup
     mov x9, 0                   // rd = ZR
     mov x10, x22                // rn_op = o0
     mov x11, x23                // src2_op = o1
@@ -2873,6 +2896,19 @@ encode_stmt:
     b.ne .log_go
     mov x12, x24                // mod_op = o2
 .log_go:
+    ldr x4, [x10, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    cbz x9, .log_chk_mod
+    ldr x4, [x9, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+.log_chk_mod:
+    cbz x12, .log_regs_ok
+    ldr x4, [x12, AO_KIND]
+    cmp x4, AOP_MOD
+    b.ne .unsup
+.log_regs_ok:
     stp x9, x10, [sp, -32]!
     stp x11, x12, [sp, 16]
     ldr x0, [x10, AO_A]
@@ -4104,6 +4140,9 @@ encode_stmt:
 .k_sturb:   byte "sturb", 0
 .k_ldurh:   byte "ldurh", 0
 .k_sturh:   byte "sturh", 0
+.k_ldursb:  byte "ldursb", 0
+.k_ldursh:  byte "ldursh", 0
+.k_ldursw:  byte "ldursw", 0
 .k_ldxr:    byte "ldxr", 0
 .k_stxr:    byte "stxr", 0
 .k_ldaxr:   byte "ldaxr", 0
@@ -4158,10 +4197,13 @@ align 8
     qword .k_ldrsw, 2, 2
     qword .k_sturb, 0, 0x100
     qword .k_ldurb, 0, 0x101
+    qword .k_ldursb, 0, 0x109
     qword .k_sturh, 1, 0x100
     qword .k_ldurh, 1, 0x101
+    qword .k_ldursh, 1, 0x109
     qword .k_stur,  9, 0x100
     qword .k_ldur,  9, 0x101
+    qword .k_ldursw, 2, 0x102
     qword 0, 0, 0
 
 .bf_tbl:

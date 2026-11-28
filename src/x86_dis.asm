@@ -1090,8 +1090,9 @@ disasm_one:
     mov x27, x0                 // val
     adr x5, t_alu_names
     ldr x0, [x5, x26, lsl 3]
+    mov x26, x4                 // preserve sz across sys.out_cstr!
     bl sys.out_cstr
-    mov x0, x4
+    mov x0, x26
     mov x1, 0
     lsr x2, x24, 5
     and x2, x2, 1
@@ -1099,7 +1100,7 @@ disasm_one:
     bl sys.out_cstr
     adr x0, t_s_cm
     bl sys.out_cstr
-    cmp x4, 8
+    cmp x26, 8
     b.ne .aa_u
     lsl x0, x27, 32
     asr x0, x0, 32
@@ -1478,9 +1479,11 @@ disasm_one:
     b .ok
 
 .not_88:
-    // String & fixed 1-byte
+    // String & fixed 1-byte (0x90 is nop ONLY when REX.B == 0; with REX.B=1 it is xchg r8, rax)
     cmp x21, 0x90
     b.ne .n90
+    tst x24, 0x100
+    b.ne .unk
     adr x0, t_s_nop
     bl sys.out_cstr
     b .ok

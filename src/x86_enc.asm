@@ -864,15 +864,19 @@ parse_insn:
 .op_loop:
     ldr x24, [x21]
     cmp x24, x20
-    b.ge .ops_done
+    b.ge .ops_eof_chk
     mov x0, x19
     mov x1, x24
     bl lexer.tok_ptr
     ldr x5, [x0, kyogre.TK_KIND]
     cmp x5, kyogre.TOK_NEWLINE
-    b.eq .ops_done
+    b.eq .ops_eof_chk
     cmp x5, kyogre.TOK_EOF
-    b.eq .ops_done
+    b.ne .ops_have_tok
+.ops_eof_chk:
+    cbnz x27, .err_mnem         // trailing comma without following operand!
+    b .ops_done
+.ops_have_tok:
     cmp x27, 4
     b.ge .err_mnem
 
@@ -3319,8 +3323,16 @@ encode_stmt:
     adr x1, .k_lea
     bl sys.streq
     cbz x0, .chk_movzx
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cmp x0, 2
+    b.lt .unsup
     mov x26, x0
     mov x0, x19
     mov x1, x24
@@ -3364,18 +3376,34 @@ encode_stmt:
     b .mzx_go
 .do_msx: mov x27, 0xbe
 .mzx_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cmp x0, 2
+    b.lt .unsup
     mov x26, x0
     ldr x4, [x24, XO_KIND]
     cmp x4, XOP_REG
-    b.ne .mzx_m
+    b.ne .mzx_chk_m
     ldr x0, [x24, XO_RCLS]
     bl reg_size
+    cmp x0, 1
+    b.eq .mzx_ssz
+    cmp x0, 2
+    b.ne .unsup
     b .mzx_ssz
+.mzx_chk_m:
+    cmp x4, XOP_MEM
+    b.ne .unsup
 .mzx_m:
     ldr x0, [x24, XO_SZHINT]
     cbz x0, .err_ambig
+    cmp x0, 1
+    b.eq .mzx_ssz
+    cmp x0, 2
+    b.ne .unsup
 .mzx_ssz:
     cmp x0, 2
     cinc x27, x27, eq
@@ -3468,9 +3496,26 @@ encode_stmt:
     b .op0f_r_rm
 .do_bsr: mov x27, 0xbd
 .op0f_r_rm:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cmp x0, 2
+    b.lt .unsup
     mov x26, x0
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.eq .op0f_chk_r2
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    b .op0f_ok
+.op0f_chk_r2:
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+.op0f_ok:
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -3532,8 +3577,12 @@ encode_stmt:
     b .sh_go
 .sh7: mov x27, 7
 .sh_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cbz x0, .unsup
     mov x26, x0
     bl .init_es
     add x0, sp, 48
@@ -3551,6 +3600,8 @@ encode_stmt:
     ldr x4, [x24, XO_KIND]
     cmp x4, XOP_REG
     b.eq .sh_cl
+    cmp x4, XOP_IMM
+    b.ne .unsup
     ldr x0, [x24, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
@@ -3573,6 +3624,13 @@ encode_stmt:
     str x0, [sp, 48 + ES_IVAL]
     b .build_and_finish
 .sh_cl:
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, 1
+    b.ne .unsup
+    ldr x0, [x24, XO_RNUM]
+    cmp x0, 1
+    b.ne .unsup
     mov x6, 0xd3
     mov x7, 0xd2
     cmp x26, 1
@@ -3588,9 +3646,24 @@ encode_stmt:
     adr x1, .k_imul
     bl sys.streq
     cbz x0, .try_simd
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x25, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cmp x0, 2
+    b.lt .unsup
     mov x26, x0
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
     ldr x0, [x25, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
@@ -3671,6 +3744,13 @@ encode_stmt:
     cmp x0, 0
     b.lt .chk_g3
     mov x27, x0
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 1
+    b.ne .unsup
     bl .init_es
     mov x6, 2
     str x6, [sp, 48 + ES_OPLEN]
@@ -3731,8 +3811,12 @@ encode_stmt:
     b .g3_go
 .g3_7: mov x27, 7
 .g3_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cbz x0, .unsup
     mov x26, x0
     bl .init_es
     add x0, sp, 48
@@ -3786,8 +3870,12 @@ encode_stmt:
     b .id_go
 .do_dec: mov x26, 1
 .id_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cbz x0, .unsup
     mov x27, x0
     cmp x21, 64
     b.eq .id_ff
@@ -3829,8 +3917,16 @@ encode_stmt:
     b .build_and_finish
 
 .do_bswap:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cmp x0, 4
+    b.eq .bswap_ok
+    cmp x0, 8
+    b.ne .unsup
+.bswap_ok:
     mov x26, x0
     bl .init_es
     add x0, sp, 48

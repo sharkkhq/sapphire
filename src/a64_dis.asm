@@ -788,6 +788,12 @@ disasm_one:
     and x26, x26, 0x3f
     lsr x4, x19, 22
     and x4, x4, 3
+    cmp x4, 3
+    b.eq .unknown
+    cbnz x24, .as_sh_ok
+    cmp x26, 32
+    b.hs .unknown
+.as_sh_ok:
     str x4, [sp, -16]!
     adr x5, t_as_names
     ldr x0, [x5, x25, lsl 3]
@@ -821,10 +827,15 @@ disasm_one:
     bl sys.out_dec
     b .ret
 .d_as_ext:
+    lsr x4, x19, 22
+    and x4, x4, 3
+    cbnz x4, .unknown
     lsr x26, x19, 13
     and x26, x26, 7
     lsr x4, x19, 10
     and x4, x4, 7
+    cmp x4, 4
+    b.hi .unknown
     str x4, [sp, -16]!
     adr x5, t_as_names
     ldr x0, [x5, x25, lsl 3]
@@ -1144,10 +1155,25 @@ disasm_one:
     cset x4, ne                 // is_load
     cmp x25, 3
     b.eq .unknown
+    cmp x25, 1
+    b.ne .pr_mn
+    cbz x4, .unknown
+    cbz x26, .unknown
+    adr x0, t_s_ldpsw_op
+    b .pr_out_mn
+.pr_mn:
+    cbnz x26, .pr_norm
+    adr x0, t_s_stnp_op
+    adr x1, t_s_ldnp_op
+    cmp x4, 0
+    csel x0, x1, x0, ne
+    b .pr_out_mn
+.pr_norm:
     adr x0, t_s_stp_op
     adr x1, t_s_ldp_op
     cmp x4, 0
     csel x0, x1, x0, ne
+.pr_out_mn:
     bl sys.out_cstr
     cmp x25, 0
     cset x24, ne                // r64
@@ -1269,6 +1295,21 @@ disasm_one:
     and x26, x26, 3
     cmp x26, 2
     b.eq .unknown
+    cbnz x26, .ls_mn_go
+    // Unscaled (mode == 0): emit m[0], m[1], "ur", m[3..] (e.g. "ldrh " -> "ldurh ")
+    str x0, [sp, -16]!
+    ldrb w0, [x0, 0]
+    bl sys.out_push_byte
+    ldr x1, [sp]
+    ldrb w0, [x1, 1]
+    bl sys.out_push_byte
+    mov w0, 'u'
+    bl sys.out_push_byte
+    mov w0, 'r'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    add x0, x0, 3
+.ls_mn_go:
     bl sys.out_cstr
     mov x0, x21
     mov x1, x24
@@ -1335,6 +1376,12 @@ disasm_one:
     b .ret
 
 .ls_roff:
+    // ARMv8 register-offset option ([15:13]) must be 010(uxtw), 011(lsl), 110(sxtw), or 111(sxtx)
+    lsr x26, x19, 13
+    and x26, x26, 7
+    and x4, x26, 3
+    cmp x4, 2
+    b.lo .unknown
     bl sys.out_cstr
     mov x0, x21
     mov x1, x24
@@ -1348,8 +1395,6 @@ disasm_one:
     mov x2, 1
     bl out_reg
     bl out_comma
-    lsr x26, x19, 13
-    and x26, x26, 7
     mov x1, 0
     cmp x26, 3
     b.eq .lr_64
@@ -1405,7 +1450,16 @@ disasm_one:
     cset x5, ne // L
     tst x19, 1 << 15
     cset x6, ne // o0
+    // Single-register exclusive/acquire/release requires Rt2 ([14:10]) == 31
+    lsr x7, x19, 10
+    and x7, x7, 31
+    cmp x7, 31
+    b.ne .unknown
     cbz x4, .ex_xr
+    // ldar/stlr require o0 == 1 and Rs ([20:16] == x23) == 31
+    cbz x6, .unknown
+    cmp x23, 31
+    b.ne .unknown
     adr x0, t_s_stlr_op
     adr x1, t_s_ldar_op
     cmp x5, 0
@@ -1427,6 +1481,9 @@ disasm_one:
     b .ret
 .ex_xr:
     cbz x5, .ex_st
+    // ldxr/ldaxr require Rs ([20:16] == x23) == 31
+    cmp x23, 31
+    b.ne .unknown
     adr x0, t_s_ldxr_op
     adr x1, t_s_ldaxr_op
     cmp x6, 0
@@ -1476,7 +1533,8 @@ disasm_one:
     adr x0, t_s_dword_sp
     bl sys.out_cstr
     mov x0, x19
-    bl sys.out_hex
+    mov x1, 8
+    bl sys.out_hex_pad
 .ret:
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
@@ -1623,7 +1681,7 @@ t_s_col2:    byte ":  ", 0
 t_s_sp3:     byte "   ", 0
 t_s_sp9:     byte "         ", 0
 t_s_byte_sp: byte "byte ", 0
-t_s_dword_sp: byte "dword ", 0
+t_s_dword_sp: byte "dword 0x", 0
 t_s_nop:     byte "nop", 0
 t_s_yield:   byte "yield", 0
 t_s_wfe:     byte "wfe", 0
@@ -1688,6 +1746,9 @@ t_s_ldrsh_op: byte "ldrsh ", 0
 t_s_ldrsw_op: byte "ldrsw ", 0
 t_s_ldp_op:  byte "ldp ", 0
 t_s_stp_op:  byte "stp ", 0
+t_s_ldnp_op: byte "ldnp ", 0
+t_s_stnp_op: byte "stnp ", 0
+t_s_ldpsw_op: byte "ldpsw ", 0
 t_s_ldxr_op: byte "ldxr ", 0
 t_s_ldaxr_op: byte "ldaxr ", 0
 t_s_stxr_op: byte "stxr ", 0

@@ -965,9 +965,11 @@ try_encode:
     ldp x10, x13, [sp, 16]
     ldp x8, x9, [sp], 32
     cbz x3, .te_fail
-    cbz x0, .a2_reg_emit
     cmp x0, x10
-    b.ne .te_unsup
+    b.eq .a2_set_s
+    cbz x0, .a2_reg_emit
+    b .te_unsup
+.a2_set_s:
     mov x14, 1
 .a2_reg_emit:
     ldr x4, [x23, a64_enc.AO_D] // rm
@@ -2959,6 +2961,11 @@ disasm_fp_simd:
     b .d3_rb
 
 .d3_reg:
+    // ARMv8 register-offset option ([15:13]) must be 010(uxtw), 011(lsl), 110(sxtw), or 111(sxtx)
+    ubfx x4, x19, 13, 3
+    and x5, x4, 3
+    cmp x5, 2
+    b.lo .d4
     adr x0, m_str
     adr x1, m_ldr
     cmp x26, 0
@@ -3112,9 +3119,9 @@ disasm_fp_simd:
     bl out_freg
     b .d_yes
 
-    // 6. Scalar FP 2-src, 1-src, cmp, csel, imm8, GP<->FP: (w & 0x5F200000) == 0x1E200000
+    // 6. Scalar FP 2-src, 1-src, cmp, csel, imm8, GP<->FP: (w & 0x7F200000) == 0x1E200000
 .d6:
-    movz x4, 0x5f20, lsl 16
+    movz x4, 0x7f20, lsl 16
     and x5, x19, x4
     movz x6, 0x1e20, lsl 16
     cmp x5, x6
@@ -3370,13 +3377,17 @@ disasm_fp_simd:
     ubfx x26, x19, 29, 1        // U
     ubfx x27, x19, 22, 2        // sz
 
-    // 7a. ext: (w & 0xBFE08400) == 0x2E000000
+    // 7a. ext: (w & 0xBFE08400) == 0x2E000000 (for Q=0 .8b, imm4 must be < 8)
     movz x4, 0x8400
     movk x4, 0xbfe0, lsl 16
     and x5, x19, x4
     movz x6, 0x2e00, lsl 16
     cmp x5, x6
     b.ne .d7b
+    cbnz x25, .d7a_ok
+    tst x19, 1 << 14            // imm4[3] must be 0 when Q=0
+    b.ne .d7b
+.d7a_ok:
     adr x0, m_ext
     mov x1, x21
     mov x2, x22
@@ -3693,6 +3704,10 @@ disasm_fp_simd:
     b.ne .d7h
 .d7g_go:
     ubfx x8, x19, 22, 1         // esz (0=s, 1=d)
+    cbz x8, .d7g_ok
+    cbz x25, .d7h               // .1d (esz=1, Q=0) is unallocated
+    tbnz x19, 21, .d7h          // esz=1 with L=1 is unallocated
+.d7g_ok:
     add x9, x8, 2               // sz (2 or 3)
     mov x1, x21
     mov x2, x22
@@ -3929,6 +3944,11 @@ disasm_fp_simd:
     add x8, x8, 16
     b .d7j_ilp
 .d7j_ihit:
+    cmp x27, 3
+    b.ne .d7j_iok
+    cbz x25, .d_no              // .1d (sz=3, Q=0) is unallocated for vector 3-same
+    tbnz x9, 16, .d_no          // no_d=1 rejects .2d (mul/mla/mls/smax/umax/smin/umin)
+.d7j_iok:
     mov x1, x21
     mov x2, x22
     mov x3, x23
@@ -3959,6 +3979,10 @@ disasm_fp_simd:
     add x8, x8, 16
     b .d7j_flp
 .d7j_fhit:
+    cmp x13, 3
+    b.ne .d7j_fok
+    cbz x25, .d_no              // .1d (fsz=3, Q=0) is unallocated for vector FP 3-same
+.d7j_fok:
     mov x1, x21
     mov x2, x22
     mov x3, x23
