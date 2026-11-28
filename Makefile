@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd bench-simd test-gfx test-gpu
+.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd bench-simd test-gfx test-gpu fuzz
 
 all: kyogre
 
@@ -52,6 +52,16 @@ test-gpu: kyogre bootstrap/kyogre
 test-asan:
 	$(MAKE) -C bootstrap test-asan
 
+kyogre_fuzz: kyogre tools/kyogre_fuzz/*.asm std/*.asm std/gfx/*.asm std/gpu/*.asm std/gpu/adreno/*.asm
+	./kyogre as --arch aarch64 -I . tools/kyogre_fuzz/main.asm -o $@
+	chmod +x $@
+
+fuzz: kyogre_fuzz bootstrap/kyogre
+	@h1=$$(./kyogre_fuzz --target json --seed 12345 --ops 200); \
+	 h2=$$(./kyogre_fuzz --target json --seed 12345 --ops 200); \
+	 test "$$h1" = "$$h2" || { echo "FAIL: fuzz determinism mismatch"; exit 1; }
+	./kyogre_fuzz --target all --seed 42
+
 clean:
-	rm -f kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3
+	rm -f kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz
 	$(MAKE) -C bootstrap clean

@@ -7,6 +7,7 @@
 /kyogre_s1
 /kyogre_s2
 /kyogre_s3
+/kyogre_fuzz
 *.o
 *.exe
 tests/test_runner

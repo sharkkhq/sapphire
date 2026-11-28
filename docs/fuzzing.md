@@ -1,0 +1,42 @@
+# Pure-Kyogre Assembly Fuzzer (`tools/kyogre_fuzz/`)
+
+`kyogre_fuzz` is a **100% freestanding AArch64 Kyogre assembly** fuzzing suite (~77 KiB zero-dependency ELF64 binary, compiled by `./kyogre` itself) modeled on TigerBeetle's deterministic simulation & fuzzing tenets:
+
+- **Deterministic PRNG & Exact Replay**: `xoshiro256**` seeded via `splitmix64` directly from `(seed, op)`. Every failure prints an exact one-line replay command (`./kyogre_fuzz --target <name> --seed <S> --op <K>`), and `make fuzz` enforces bit-identical transcript hashes across repeated runs.
+- **Swarm Testing**: Each seed draws randomized feature/mutation probabilities (`valid_pct`, `mutate_pct`, `deep_pct`, `tight_cap_pct`, `extreme_pct`, `max_depth`) so different seeds hammer radically different input shapes.
+- **`PROT_NONE` Guard Pages & Async-Signal-Safe `SIGSEGV` Handler**: Five reusable `[PROT_NONE | RW | PROT_NONE]` `GuardSlot`s (`mmap` + `mprotect`) right-align slices and structs directly against an unreadable/unwritable page, catching 1-byte over-reads and over-writes immediately on a dedicated `sigaltstack`.
+- **Generic AArch64 ABI Canary Trampoline (`fuzz_abi_call`)**: Loads unique canaries into `x18..x28` and `d8..d15`, poisons caller-saved temps (`x9..x15`, `d16..d31`), and verifies `sp` plus every callee-saved register bit-for-bit on every call.
+- **Genuine Oracles (Zero Crash-Only Shortcuts)**: Ground-truth round-trips, algebraic identities (`M^T * normal_mat == I`), state-machine model checking (`GpuPool` overlap/alignment/100% coalescing), native SPIR-V 1.0 structural/merge-CFG verification, native PM4 Type-4/Type-7 odd-parity decoding, differential `./kyogre` vs `./bootstrap/kyogre` assembly/advise checking, and AArch64 `dis1 -> as -> dis2` fixed-point soundness checking.
+
+---
+
+## Usage
+
+```bash
+make kyogre_fuzz
+./kyogre_fuzz --list
+./kyogre_fuzz --target all --seed 42
+./kyogre_fuzz --target dis_diff --seed 7777 --ops 1000
+./kyogre_fuzz --target asm_diff --seed 2026 --op 69   # exact single-op replay
+```
+
+## Registered Targets
+
+| Target | File | Oracle |
+| :--- | :--- | :--- |
+| `parse` | `t_parse.asm` | Ground-truth `u32`/`u64`/`i64`/`hex`/`f64`/`f32` round-trips, overflow/syntax negative oracle, `-0.0` & subnormals, mutated guard-page slices |
+| `json` | `t_json.asm` | Ground-truth `JsonWriter` → `json_validate`/`json_parse`/`json_skip_value`/DOM/`json_unescape_str` round-trip, UTF-16 surrogates, depth 64/65, tight `cap`, RFC 8259 negative oracle |
+| `material` | `t_material.asm` | `.kmat` text/binary unaligned round-trip, `mat_validate`, degenerate-vector GGX shading finiteness, `math3d` `M^T*N == I` + `dst==src` aliasing |
+| `gltf` | `t_gltf.asm` | Valid GLB 2.0 hierarchy/extract/bake ground-truth + cyclic/OOB/`matrix`+TRS/alignment negative oracle + mutated GLB guard pages |
+| `gpu_mem` | `t_gpu_mem.asm` | `GpuPool`/`GpuArena` state-machine model checker (overlap, alignment, double-free, negative ops, 100% coalescing to 1 free block) |
+| `gpu_ir` | `t_gpu_ir.asm` | Structured + raw random `ShaderIr` → `ir3` + `spirv` lowering + native SPIR-V 1.0 structural/merge-CFG validator + tight `cap` |
+| `gpu_pm4` | `t_gpu_pm4.asm` | `GfxDrawDesc` + `Pm4Stream` atomic rollback on tight `cap` + native PM4 Type-4/Type-7 odd-parity packet decoder |
+| `asm_diff` | `t_cli.asm` | Structured + mutated AArch64/x86-64 `.asm` → `./kyogre` vs `./bootstrap/kyogre` crash/hang/exit-class/byte parity + `dis` check |
+| `shader_asm` | `t_cli.asm` | Structured + mutated `shader compute/vertex/fragment` → `./kyogre as` (`adreno_a7xx`/`spirv10`/`shader_ir`) crash/hang fuzzer |
+| `advise_diff` | `t_cli.asm` | Structured + mutated contract/frame `.asm` → `./kyogre advise --contracts` vs `./bootstrap/kyogre` parity |
+| `dis_diff` | `t_cli.asm` | Random 32-bit AArch64 words → `dis1 -> as -> dis2` fixed-point soundness oracle (+ x86 crash/hang check) |
+
+## Extending with a New Target
+
+1. Create `tools/kyogre_fuzz/t_<name>.asm` implementing `fuzz_<name>_one(x0=FuzzCtx*, x1=op_idx) -> x0=0|1`.
+2. Add one `import`, one `emit`, and one 4-qword row to `target_tbl` in `tools/kyogre_fuzz/main.asm`.
