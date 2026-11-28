@@ -11,7 +11,7 @@ if_arch aarch64
 // ---- Portable Virtual Registers (v0..v31) ----
 VREG_MAX = 32
 BUF_MAX  = 4
-UNIF_MAX = 8
+UNIF_MAX = 16
 SH_CF_MAX_DEPTH = 16
 
 // ---- Portable Compare Types & Predicates (for SH_OP_IF / SH_OP_WHILE_COND) ----
@@ -38,7 +38,17 @@ SH_SYS_WG_ID_Z     = 5
 SH_SYS_GLOBAL_ID_X = 6
 SH_SYS_GLOBAL_ID_Y = 7
 SH_SYS_GLOBAL_ID_Z = 8
-SH_SYS_COUNT       = 9
+SH_SYS_COMPUTE_COUNT = 9
+// Track 4: Vertex shader attribute inputs (r0.xyzw = in_pos, r1.xyzw = in_col)
+SH_SYS_IN_POS_X    = 9
+SH_SYS_IN_POS_Y    = 10
+SH_SYS_IN_POS_Z    = 11
+SH_SYS_IN_POS_W    = 12
+SH_SYS_IN_COL_X    = 13
+SH_SYS_IN_COL_Y    = 14
+SH_SYS_IN_COL_Z    = 15
+SH_SYS_IN_COL_W    = 16
+SH_SYS_COUNT       = 17
 
 // ---- Portable Compute IR Opcodes ----
 SH_OP_END         = 0     // terminate shader invocation
@@ -88,6 +98,8 @@ SH_OP_STORE_SHARED_U32 = 41 // shared[byte_off=src0] = val=src1
 SH_OP_BARRIER          = 42 // workgroup execution + local/global memory barrier
 SH_OP_ATOMIC_ADD_U32   = 43 // dst = atomic_add(buf[imm32][byte_off=src0], val=src1)
 SH_OP_SHARED_BYTES     = 44 // declare workgroup shared memory size in bytes (imm32, 4..32768)
+// Track 4: Fragment shader perspective barycentric interpolation
+SH_OP_BARY_F           = 45 // dst = bary.f(vpc_slot=src0, ei=imm32&1)
 
 SH_MAX_SHARED_BYTES = 32768
 
@@ -275,6 +287,14 @@ end
 
 contract shir_while_end
     inputs    x0
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_bary_f
+    inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9, flags
     stack_max 0
@@ -572,6 +592,22 @@ shir_while_end:
     mov w4, 0
     mov w5, 0
     b shir_emit
+
+// shir_bary_f(x0=ir, w1=dst_vreg, w2=vpc_slot, w3=is_last) -> x0=1 ok / 0 fail
+shir_bary_f:
+    cmp w1, VREG_MAX
+    b.hs .fail
+    cmp w2, 64
+    b.hs .fail
+    and w5, w3, 1
+    mov w3, w2
+    mov w2, w1
+    mov w1, SH_OP_BARY_F
+    mov w4, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
 
 end
 end

@@ -236,6 +236,14 @@ contract ir3_enc_atomic_g_add_u32
     stack_net 0
 end
 
+contract ir3_enc_bary_f
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x3
+    stack_max 0
+    stack_net 0
+end
+
 contract ir3_emit_addr64
     inputs    x0, x1, x2, x3
     outputs   x0
@@ -459,6 +467,18 @@ ir3_enc_atomic_g_add_u32:
     orr x0, x3, x2, lsl 24
     ret
 
+// ir3_enc_bary_f(w0=dst_gpr, w1=vpc_slot, w2=ei) -> x0=insn64
+// bary.f [(ei)] r{dst}, vpc_slot, r0.x (cat2, opc=57, FULL=1, src1=0x2000|slot, src2=r0.x).
+ir3_enc_bary_f:
+    and x0, x0, 0xff
+    and x1, x1, 0x3f
+    and x2, x2, 1
+    movi x3, (2 << 61) | (57 << 53) | (1 << 52) | 0x2000
+    orr x3, x3, x0, lsl 32
+    orr x3, x3, x2, lsl 47
+    orr x0, x3, x1
+    ret
+
 // ir3_emit_addr64(x0=Ir3Out*, w1=base_cslot, w2=off_gpr, w3=scr0_gpr) -> x0=1 ok / 0 overflow
 // Computes exact 64-bit GPU VA with unsigned 32-bit carry into scr0:scr1:
 ir3_emit_addr64:
@@ -544,7 +564,7 @@ ir3_emit_addr64:
 
 // ir3_lower_shader_ir(x0=ShaderIr*, x1=out_u64_buf, x2=cap_qwords, x3=ShaderArtifact*) -> x0=1 ok / 0 fail
 ir3_lower_shader_ir:
-    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32) align 16
+    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32) align 16
         mov x19, x0                 // x19 = ShaderIr*
         mov x20, x3                 // x20 = ShaderArtifact*
         str x1,  [sp, frame.out + Ir3Out.base]
@@ -554,6 +574,7 @@ ir3_lower_shader_ir:
         str wzr, [sp, frame.cf_depth]
         str wzr, [sp, frame.max_cf_depth]
         str wzr, [sp, frame.shared_kib]
+        str wzr, [sp, frame.max_cslot]
 
         ldr w9, [x19, shir.ShaderIr.num_bufs]
         cmp w9, shir.BUF_MAX
@@ -576,12 +597,14 @@ ir3_lower_shader_ir:
         ldrb w14, [x12, shir.ShaderIrOp.src0]
         ldrb w15, [x12, shir.ShaderIrOp.src1]
         cbz w9, .scan_done
-        // Check dst vreg (all ops < IF except STORE_U32, plus LOAD_SHARED_U32 and ATOMIC_ADD_U32)
+        // Check dst vreg (all ops < IF except STORE_U32, plus LOAD_SHARED_U32, ATOMIC_ADD_U32, BARY_F)
         cmp w9, shir.SH_OP_STORE_U32
         b.eq .scan_no_dst
         cmp w9, shir.SH_OP_LOAD_SHARED_U32
         b.eq .scan_chk_dst
         cmp w9, shir.SH_OP_ATOMIC_ADD_U32
+        b.eq .scan_chk_dst
+        cmp w9, shir.SH_OP_BARY_F
         b.eq .scan_chk_dst
         cmp w9, shir.SH_OP_IF
         b.hs .scan_no_dst
@@ -589,7 +612,7 @@ ir3_lower_shader_ir:
         cmp w13, w10
         csel w10, w13, w10, hi
     .scan_no_dst:
-        // Check src0 vreg (ops >= ADD_U32 except LOAD_U32, ELSE, ENDIF, WHILE_BEGIN, WHILE_END)
+        // Check src0 vreg (ops >= ADD_U32 except LOAD_U32, ELSE, ENDIF, WHILE_BEGIN, WHILE_END, BARRIER, SHARED_BYTES, BARY_F)
         cmp w9, shir.SH_OP_ADD_U32
         b.lo .scan_no_s0
         cmp w9, shir.SH_OP_LOAD_U32
@@ -605,6 +628,8 @@ ir3_lower_shader_ir:
         cmp w9, shir.SH_OP_BARRIER
         b.eq .scan_no_s0
         cmp w9, shir.SH_OP_SHARED_BYTES
+        b.eq .scan_no_s0
+        cmp w9, shir.SH_OP_BARY_F
         b.eq .scan_no_s0
         cmp w14, w10
         csel w10, w14, w10, hi
@@ -711,6 +736,10 @@ ir3_lower_shader_ir:
         b.hs .fail
         ldr w1, [x19, shir.ShaderIr.num_bufs]
         add w1, w28, w1, lsl 1      // cslot = num_bufs * 2 + uniform_slot
+        ldr w10, [sp, frame.max_cslot]
+        cmp w1, w10
+        csel w10, w1, w10, hi
+        str w10, [sp, frame.max_cslot]
         add w0, w27, IR3_REG_V0_BASE
         bl ir3_enc_mov_const
         mov x1, x0
@@ -727,6 +756,19 @@ ir3_lower_shader_ir:
         b.hs .fail
         cmp w28, shir.SH_SYS_COUNT
         b.hs .fail
+        cmp w28, shir.SH_SYS_IN_POS_X
+        b.lo .sys_compute
+        // Track 4 VS vertex inputs: IN_POS_{X,Y,Z,W} (9..12 -> r0.xyzw = 0..3),
+        // IN_COL_{X,Y,Z,W} (13..16 -> r1.xyzw = 4..7)
+        add w0, w27, IR3_REG_V0_BASE
+        sub w1, w28, shir.SH_SYS_IN_POS_X   // regid 0..7
+        bl ir3_enc_mov_gpr
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .sys_compute:
         cmp w28, shir.SH_SYS_WG_ID_X
         b.hs .sys_not_local
         // LOCAL_ID_X/Y/Z -> r0.{x,y,z}
@@ -1808,7 +1850,7 @@ ir3_lower_shader_ir:
 
         // ---- Track 3: SH_OP_SHARED_BYTES (declare workgroup shared memory size 4..32768) ----
         cmp w9, shir.SH_OP_SHARED_BYTES
-        b.ne .fail
+        b.ne .not_sh_bytes
         ldr w10, [x26, shir.ShaderIrOp.imm32]
         cbz w10, .next_op
         tst w10, 3
@@ -1822,6 +1864,24 @@ ir3_lower_shader_ir:
         csel w10, w10, w11, hi
         str w10, [sp, frame.shared_kib]
         b .next_op
+    .not_sh_bytes:
+
+        // ---- Track 4: SH_OP_BARY_F (dst = bary.f(vpc_slot=src0, ei=imm32&1)) ----
+        cmp w9, shir.SH_OP_BARY_F
+        b.ne .fail
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, 64
+        b.hs .fail
+        add w0, w27, IR3_REG_V0_BASE
+        mov w1, w28
+        ldr w2, [x26, shir.ShaderIrOp.imm32]
+        and w2, w2, 1
+        bl ir3_enc_bary_f
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
 
     .emit_alu_sync:
         mov w0, 3                           // (rpt3)nop: covers A7xx ALU-to-ALU latency
@@ -1886,7 +1946,11 @@ ir3_lower_shader_ir:
         str w2, [x20, shir.ShaderArtifact.instr_units]
         ldr w2, [sp, frame.full_regs]
         str w2, [x20, shir.ShaderArtifact.full_regs]
-        mov w2, 4                           // 4 vec4s = 16 scalar consts (aligned to 4 vec4s)
+        ldr w3, [sp, frame.max_cslot]
+        mov w2, 4                           // 4 vec4s = 16 scalar consts (default)
+        cmp w3, 16
+        mov w4, 8
+        csel w2, w4, w2, hs                 // widen to 8 vec4s if cslot >= 16
         str w2, [x20, shir.ShaderArtifact.const_vec4s]
         str wzr, [x20, shir.ShaderArtifact.buf_cbase]
         ldr w2, [x19, shir.ShaderIr.num_bufs]

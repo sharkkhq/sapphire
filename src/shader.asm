@@ -8,7 +8,7 @@ SH_ALIAS_INIT = 32
 
 SH_VREG_MAX     = 32
 SH_BUF_MAX      = 4
-SH_UNIF_MAX     = 8
+SH_UNIF_MAX     = 16
 SH_CF_MAX_DEPTH = 16
 
 SH_CMP_LT    = 0
@@ -27,7 +27,9 @@ SH_CMPTYPE_COUNT = 3
 SH_SYS_LOCAL_ID_X  = 0
 SH_SYS_WG_ID_X     = 3
 SH_SYS_GLOBAL_ID_X = 6
-SH_SYS_COUNT       = 9
+SH_SYS_IN_POS_X    = 9
+SH_SYS_IN_COL_X    = 13
+SH_SYS_COUNT       = 17
 
 SH_OP_END         = 0
 SH_OP_MOV_IMM     = 1
@@ -74,6 +76,7 @@ SH_OP_STORE_SHARED_U32 = 41
 SH_OP_BARRIER          = 42
 SH_OP_ATOMIC_ADD_U32   = 43
 SH_OP_SHARED_BYTES     = 44
+SH_OP_BARY_F           = 45
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -612,7 +615,7 @@ parse_decl:
     add x1, x1, 1
     str x1, [x22]
 
-    // Expect 'compute'
+    // Expect 'compute', 'vertex', or 'fragment'
     cmp x1, x21
     b.ge .pd_hdr_err
     mov x0, x20
@@ -620,10 +623,22 @@ parse_decl:
     ldr x4, [x0, kyogre.TK_KIND]
     cmp x4, kyogre.TOK_IDENT
     b.ne .pd_hdr_err
-    ldr x0, [x0, kyogre.TK_TEXT]
+    ldr x25, [x0, kyogre.TK_TEXT]
+    mov x24, 0                  // stage_kind: 0=compute, 1=vertex/fragment
+    mov x0, x25
     adr x1, sh_s_compute
     bl sys.strcaseeq
+    cbnz x0, .pd_stage_ok
+    mov x24, 1
+    mov x0, x25
+    adr x1, sh_s_vertex
+    bl sys.strcaseeq
+    cbnz x0, .pd_stage_ok
+    mov x0, x25
+    adr x1, sh_s_fragment
+    bl sys.strcaseeq
     cbz x0, .pd_hdr_err
+.pd_stage_ok:
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
@@ -641,6 +656,16 @@ parse_decl:
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
+
+    // For vertex/fragment stages: local=(1,1,1), shared=0, expect EOL directly
+    cbz x24, .pd_hdr_compute
+    mov x4, 1
+    str x4, [sp, 112]
+    str x4, [sp, 120]
+    str x4, [sp, 128]
+    str xzr, [sp, 264]
+    b .pd_hdr_eol
+.pd_hdr_compute:
 
     // Expect ',' 'local' '=' '('
     cmp x1, x21
@@ -1955,7 +1980,8 @@ parse_decl:
     bl sh_push_op
     b .pd_body
 
-    // RHS Form 1b: Math / Conversion builtins: fn(a), fn(a, b), fma(a, b, c)
+    // RHS Form 1b: Math / Conversion builtins: fn(a), fn(a, b), fma(a, b, c),
+    // and fragment barycentric interpolation: bary(slot) / bary_last(slot)
 .pd_rhs_builtin:
     ldr x1, [x22]
     add x1, x1, 1
@@ -1966,6 +1992,67 @@ parse_decl:
     ldr x4, [x0, kyogre.TK_KIND]
     cmp x4, kyogre.TOK_LPAREN
     b.ne .pd_rhs_sys
+    // Check bary(slot) / bary_last(slot) first
+    mov x0, x25
+    adr x1, sh_s_bary
+    bl sys.strcaseeq
+    cbnz x0, .pd_bary_0
+    mov x0, x25
+    adr x1, sh_s_bary_last
+    bl sys.strcaseeq
+    cbz x0, .pd_not_bary
+    mov x27, 1                  // ei = 1
+    b .pd_bary_parse
+.pd_bary_0:
+    mov x27, 0                  // ei = 0
+.pd_bary_parse:
+    ldr x1, [x22]
+    add x1, x1, 2               // consume fn and '('
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x19
+    ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
+    bl sh_eval_const
+    cbz x2, .pd_line_err
+    cbnz x1, .pd_line_err
+    cmp x0, 64
+    b.hs .pd_line_err
+    str x0, [sp, 200]           // vpc_slot
+    ldr x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_RPAREN
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_BARY_F
+    ldr x3, [sp, 192]           // dst_v
+    ldr x4, [sp, 200]           // src0 = vpc_slot
+    mov w5, 0
+    mov w6, w27                 // imm32 = ei (0 or 1)
+    bl sh_push_op
+    b .pd_body
+.pd_not_bary:
     // Lookup builtin name in sh_builtin_tbl (entries of {cstr*, op_id, arity})
     adr x24, sh_builtin_tbl
 .bi_lp:
@@ -2098,7 +2185,7 @@ parse_decl:
     bl sh_push_op
     b .pd_body
 
-    // RHS Form 2: local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z}
+    // RHS Form 2: local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z} | in_pos.{x,y,z,w} | in_col.{x,y,z,w}
 .pd_rhs_sys:
     ldr x1, [x22]
     add x2, x1, 2
@@ -2116,21 +2203,42 @@ parse_decl:
     bl sys.strcaseeq
     cbz x0, .pd_sys_wg
     mov x27, SH_SYS_LOCAL_ID_X
-    b .pd_sys_ax
+    b .pd_sys_ax3
 .pd_sys_wg:
     mov x0, x25
     adr x1, sh_s_wg_id
     bl sys.strcaseeq
     cbz x0, .pd_sys_gl
     mov x27, SH_SYS_WG_ID_X
-    b .pd_sys_ax
+    b .pd_sys_ax3
 .pd_sys_gl:
     mov x0, x25
     adr x1, sh_s_global_id
     bl sys.strcaseeq
-    cbz x0, .pd_rhs_unif
+    cbz x0, .pd_sys_ipos
     mov x27, SH_SYS_GLOBAL_ID_X
+    b .pd_sys_ax3
+.pd_sys_ipos:
+    mov x0, x25
+    adr x1, sh_s_in_pos
+    bl sys.strcaseeq
+    cbz x0, .pd_sys_icol
+    mov x27, SH_SYS_IN_POS_X
+    b .pd_sys_ax4
+.pd_sys_icol:
+    mov x0, x25
+    adr x1, sh_s_in_col
+    bl sys.strcaseeq
+    cbz x0, .pd_rhs_unif
+    mov x27, SH_SYS_IN_COL_X
+    b .pd_sys_ax4
+.pd_sys_ax3:
+    mov x4, 0                   // allow_w = 0
+    b .pd_sys_ax
+.pd_sys_ax4:
+    mov x4, 1                   // allow_w = 1
 .pd_sys_ax:
+    str x4, [sp, 200]
     mov x0, x20
     ldr x1, [x22]
     add x1, x1, 2
@@ -2149,6 +2257,11 @@ parse_decl:
     b.eq .pd_ax_ok
     add x27, x27, 1
     cmp w6, 'z'
+    b.eq .pd_ax_ok
+    ldr x4, [sp, 200]
+    cbz x4, .pd_line_err
+    add x27, x27, 1
+    cmp w6, 'w'
     b.ne .pd_line_err
 .pd_ax_ok:
     ldr x1, [x22]
@@ -3005,6 +3118,8 @@ emit_as:
 
 // ---- String Tables ----
 sh_s_compute:    byte "compute", 0
+sh_s_vertex:     byte "vertex", 0
+sh_s_fragment:   byte "fragment", 0
 sh_s_local:      byte "local", 0
 sh_s_end:        byte "end", 0
 sh_s_end_shader: byte "end_shader", 0
@@ -3018,9 +3133,13 @@ sh_s_ld_sh32:    byte "load_shared32", 0
 sh_s_st_sh32:    byte "store_shared32", 0
 sh_s_barrier:    byte "barrier", 0
 sh_s_atom_add:   byte "atomic_add32", 0
+sh_s_bary:       byte "bary", 0
+sh_s_bary_last:  byte "bary_last", 0
 sh_s_local_id:   byte "local_id", 0
 sh_s_wg_id:      byte "wg_id", 0
 sh_s_global_id:  byte "global_id", 0
+sh_s_in_pos:     byte "in_pos", 0
+sh_s_in_col:     byte "in_col", 0
 sh_s_shader:     byte "shader", 0
 sh_s_as:         byte "as", 0
 sh_s_meta:       byte "meta", 0
@@ -3083,11 +3202,12 @@ sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, spirv
 
 align 8
 sh_res_tbl:
-    qword sh_s_local_id, sh_s_wg_id, sh_s_global_id
+    qword sh_s_local_id, sh_s_wg_id, sh_s_global_id, sh_s_in_pos, sh_s_in_col
     qword sh_s_buffer, sh_s_uniform, sh_s_let
     qword sh_s_load32, sh_s_store32, sh_s_end_shader, sh_s_end
     qword sh_s_shared, sh_s_ld_sh32, sh_s_st_sh32, sh_s_barrier, sh_s_atom_add
-    qword sh_s_shader, sh_s_compute, sh_s_local, sh_s_as, sh_s_meta
+    qword sh_s_bary, sh_s_bary_last
+    qword sh_s_shader, sh_s_compute, sh_s_vertex, sh_s_fragment, sh_s_local, sh_s_as, sh_s_meta
     qword sh_s_if, sh_s_then, sh_s_else, sh_s_elseif, sh_s_while, sh_s_do
     qword sh_s_repeat, sh_s_until, sh_s_match, sh_s_when
     qword sh_s_u32, sh_s_f32, sh_s_s32

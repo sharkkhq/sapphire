@@ -743,7 +743,7 @@ spirv_lower_shader_ir:
     .p0_unif:
         cmp w5, shir.VREG_MAX
         b.hs .fail
-        cmp w6, shir.UNIF_MAX
+        cmp w6, 8
         b.hs .fail
         cmp w5, w26
         csel w26, w5, w26, hi
@@ -757,7 +757,7 @@ spirv_lower_shader_ir:
     .p0_sys:
         cmp w5, shir.VREG_MAX
         b.hs .fail
-        cmp w6, shir.SH_SYS_COUNT
+        cmp w6, shir.SH_SYS_COMPUTE_COUNT
         b.hs .fail
         cmp w5, w26
         csel w26, w5, w26, hi
