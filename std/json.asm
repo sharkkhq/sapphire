@@ -998,9 +998,9 @@ json_unescape_span:
     .u8_2:
         cmp w24, 0x800
         b.hs .u8_3
-        add x5, x23, 2
-        cmp x5, x22
-        b.hi .fail
+        sub x5, x22, x23
+        cmp x5, 2
+        b.lo .fail
         lsr w6, w24, 6
         orr w6, w6, 0xc0
         and w7, w24, 0x3f
@@ -1013,9 +1013,9 @@ json_unescape_span:
     .u8_3:
         cmp w24, 0x10000
         b.hs .u8_4
-        add x5, x23, 3
-        cmp x5, x22
-        b.hi .fail
+        sub x5, x22, x23
+        cmp x5, 3
+        b.lo .fail
         lsr w6, w24, 12
         orr w6, w6, 0xe0
         ubfx w7, w24, 6, 6
@@ -1030,9 +1030,9 @@ json_unescape_span:
         add x23, x23, 3
         b .lp
     .u8_4:
-        add x5, x23, 4
-        cmp x5, x22
-        b.hi .fail
+        sub x5, x22, x23
+        cmp x5, 4
+        b.lo .fail
         lsr w6, w24, 18
         orr w6, w6, 0xf0
         ubfx w7, w24, 12, 6
@@ -1419,8 +1419,9 @@ json_parse:
         movi x9, 0xffffffff
         cmp x1, x9
         b.hi .fail                      // reject len > 4 GiB (prevents u32 span wrap)
+        movi x9, 0x7fffffff
         cmp x3, x9
-        b.hi .fail
+        b.hi .fail                      // reject cap > INT32_MAX (parent/next_sibling are i32)
 
         mov x19, x0                     // src_base
         add x20, x0, x1                 // end
@@ -2055,14 +2056,20 @@ json_w_init:
 
 // json_w_raw(x0=JsonWriter*, x1=ptr*, x2=len) -> x0=1 ok / 0 fail (atomic)
 json_w_raw:
+    cbz x0, .fail
     ldr w3, [x0, JsonWriter.err]
     cbnz w3, .fail
+    cbz x2, .ok_empty
+    cbz x1, .ovf
     ldr x3, [x0, JsonWriter.len]
     ldr x4, [x0, JsonWriter.cap]
+    cmp x3, x4
+    b.hi .ovf
     sub x5, x4, x3
     cmp x2, x5
     b.hi .ovf
     ldr x4, [x0, JsonWriter.buf]
+    cbz x4, .ovf
     add x4, x4, x3
     mov x5, 0
 .lp:
@@ -2075,6 +2082,7 @@ json_w_raw:
 .ok:
     add x3, x3, x2
     str x3, [x0, JsonWriter.len]
+.ok_empty:
     mov x0, 1
     ret
 .ovf:
@@ -2086,11 +2094,16 @@ json_w_raw:
 
 // json_w_string(x0=JsonWriter*, x1=ptr*, x2=len) -> x0=1 ok / 0 fail (atomic, RFC 8259 escaped)
 json_w_string:
+    cbz x0, .fail
     ldr w3, [x0, JsonWriter.err]
     cbnz w3, .fail
+    cbz x2, .src_ok
+    cbz x1, .ovf
+.src_ok:
     ldr x3, [x0, JsonWriter.len]        // saved_len for atomic rollback on overflow
     ldr x4, [x0, JsonWriter.cap]
     ldr x5, [x0, JsonWriter.buf]
+    cbz x5, .ovf
     mov x6, x3                          // cur_len
     cmp x6, x4
     b.hs .ovf

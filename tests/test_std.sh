@@ -894,10 +894,13 @@ int main(void) {
     ulen = k_json_unescape_str(&doc, (uint32_t)idx, ubuf, sizeof(ubuf));
     assert(ulen == 7 && memcmp(ubuf, "a\"b\\c\n\x01", 7) == 0);
 
-    /* Atomic overflow rollback on tiny JsonWriter buffer */
+    /* Atomic overflow rollback on tiny JsonWriter buffer + null-buffer & cap>INT32_MAX safety */
     uint8_t tiny[4];
     k_jw_init(&jw, tiny, sizeof(tiny));
     assert(k_jw_raw(&jw, "{", 1) == 1 && k_jw_str(&jw, "longkey", 7) == 0 && jw.err == 1 && jw.len == 1);
+    k_jw_init(&jw, NULL, 16);
+    assert(k_jw_raw(&jw, "a", 1) == 0 && jw.err == 1);
+    assert(k_json_parse("{}", 2, toks, 0x80000000ULL, &doc) == 0);
 
     printf("PASS: std/parse.asm + std/json.asm (48/48 PROVEN, 40/40 pure-scalar, RFC 8259 DOM/streaming/writer verified)!\n");
     return 0;
