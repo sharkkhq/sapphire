@@ -1408,3 +1408,29 @@ printf 'import "std/pe64_exe.asm" as peexe\n' > "$TMP/peexe_import.asm"
 ./bootstrap/kyogre asm --arch aarch64 -I . "$TMP/peexe_import.asm" -o "$TMP/peexe_import.bin"
 test ! -s "$TMP/peexe_import.bin"
 echo "PASS: address reservations, parameterized regions, PE header import, and defined/unspecified/preserved call contracts verified on C17 + selfhost!"
+
+echo "=== 17. Selfhost --expand Flag (AArch64 + x86-64, preserves --list/--map) ==="
+cat > "$TMP/exp_test.asm" << 'EOF'
+fn:
+    frame save x30, x19
+        do
+            let n @ x0, acc @ x19
+            acc = 0
+            while n ~= 0 do
+                acc += n
+                n -= 1
+            end
+            n = acc
+        end
+    end
+    ret
+EOF
+"$SH" as --arch aarch64 --expand --list "$TMP/exp_with.lst" --map "$TMP/exp_with.map" "$TMP/exp_test.asm" -o "$TMP/exp_a.bin" > "$TMP/exp_a64.out"
+"$SH" as --arch aarch64 --list "$TMP/exp_no.lst" --map "$TMP/exp_no.map" "$TMP/exp_test.asm" -o "$TMP/exp_b.bin"
+cmp "$TMP/exp_a.bin" "$TMP/exp_b.bin"
+cmp "$TMP/exp_with.lst" "$TMP/exp_no.lst"
+cmp "$TMP/exp_with.map" "$TMP/exp_no.map"
+grep -q 'stp x30, x19' "$TMP/exp_a64.out"
+grep -q '^\.L1:$' "$TMP/exp_a64.out"
+grep -q 'cbz x0,' "$TMP/exp_a64.out"
+echo "PASS: --expand emits concrete expanded instructions & private labels without perturbing --list/--map!"

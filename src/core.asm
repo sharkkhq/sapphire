@@ -8992,6 +8992,166 @@ out_pad_to:
     ldp x29, x30, [sp], 16
     ret
 
+// write_expand_stdout()
+// Prints all sugar/mechanical expanded labels & concrete instructions (`--expand`) to stdout.
+// Preserves ST_OUT_BUF bytes & ST_OUT_LEN so subsequent --list / --map work identically.
+write_expand_stdout:
+    stp x29, x30, [sp, -128]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    // [sp, 88]=bin_copy_ptr, [sp, 96]=bin_len
+    ldp x19, x20, [x28, kyogre.ST_OUT_BUF]  // x19=out_buf, x20=bin_len
+    str x20, [sp, 96]
+
+    // Snapshot binary bytes into arena before reusing ST_OUT_BUF for stdout text
+    mov x0, x20
+    bl sys.alloc
+    str x0, [sp, 88]
+    mov x1, x19
+    mov x2, x20
+    mov x3, x0
+.we_cp8:
+    cmp x2, 8
+    b.lo .we_cp1
+    ldr x4, [x1], 8
+    str x4, [x3], 8
+    sub x2, x2, 8
+    b .we_cp8
+.we_cp1:
+    cbz x2, .we_cp_done
+    ldrb w4, [x1], 1
+    strb w4, [x3], 1
+    sub x2, x2, 1
+    b .we_cp1
+.we_cp_done:
+    str xzr, [x28, kyogre.ST_OUT_LEN]
+
+    mov x22, 0
+    ldr x23, [x28, kyogre.ST_STMT_LEN]
+.we_lp:
+    cmp x22, x23
+    b.ge .we_flush
+    mov x0, x22
+    bl stmt_ptr
+    mov x21, x0
+    ldr x4, [x21, kyogre.SN_SUGAR]
+    cbz x4, .we_nx
+    ldr x5, [x21, kyogre.SN_KIND]
+    cmp x5, kyogre.STMT_LABEL
+    b.eq .we_lbl
+    cmp x5, kyogre.STMT_INSN
+    b.ne .we_nx
+
+    // Expanded instruction: \t<disasm_one> [pad to 28] // <file>:<line>\n
+    ldr x27, [x21, kyogre.SN_SIZE_B]
+    cbz x27, .we_nx
+    ldr x25, [x21, kyogre.SN_OFFSET]
+    ldr x24, [x28, kyogre.ST_ORG]
+    add x24, x24, x25
+    // Select raw buffer (bin_copy) or elf64-obj region payload (RG_DATA_BUF)
+    ldr x6, [sp, 88]
+    ldr x7, [sp, 96]
+    ldr x8, [x28, kyogre.ST_OUT_FMT]
+    cmp x8, kyogre.FMT_ELF64_OBJ
+    b.ne .we_have_buf
+    ldr x0, [x21, kyogre.SN_SRC_REG]
+    cmp x0, 0
+    b.lt .we_nx
+    bl reg_ptr
+    ldr x6, [x0, kyogre.RG_DATA_BUF]
+    ldr x7, [x0, kyogre.RG_DATA_LEN]
+    mov x24, x25
+    cbz x6, .we_nx
+.we_have_buf:
+    add x8, x25, x27
+    cmp x8, x7
+    b.hi .we_nx
+    mov w0, '\t'
+    bl sys.out_push_byte
+    ldr x26, [x28, kyogre.ST_OUT_LEN]       // col_start
+    ldr x9, [x28, kyogre.ST_ARCH]
+    cmp x9, kyogre.ARCH_AARCH64
+    b.eq .we_a64
+    add x0, x6, x25
+    mov x1, x27
+    mov x2, x24
+    ldr x3, [x21, kyogre.SN_BITS]
+    bl x86_dis.disasm_one
+    b .we_pad
+.we_a64:
+    cmp x27, 4
+    b.ne .we_nx
+    ldr w0, [x6, x25]
+    mov x1, x24
+    bl a64_dis.disasm_one
+.we_pad:
+    mov x0, x26
+    mov x1, 28
+    bl out_pad_to
+    adr x0, .we_cmt
+    bl sys.out_cstr
+    ldr x0, [x21, kyogre.SN_FILE]
+    bl sys.out_cstr
+    mov w0, ':'
+    bl sys.out_push_byte
+    ldr x0, [x21, kyogre.SN_LINE]
+    bl sys.out_dec
+    mov w0, '\n'
+    bl sys.out_push_byte
+    b .we_nx
+
+.we_lbl:
+    adr x0, .we_lpfx
+    bl sys.out_cstr
+    ldr x0, [x21, kyogre.SN_ARG1]
+    bl sys.out_dec
+    adr x0, .we_lsfx
+    bl sys.out_cstr
+
+.we_nx:
+    add x22, x22, 1
+    b .we_lp
+
+.we_flush:
+    mov x0, 1                               // stdout
+    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
+    cbz x2, .we_restore
+    bl sys.write_fd
+.we_restore:
+    // Restore original binary bytes into ST_OUT_BUF & ST_OUT_LEN for --list / --map
+    ldr x1, [sp, 88]                        // bin_copy
+    ldr x2, [sp, 96]                        // bin_len
+    ldr x3, [x28, kyogre.ST_OUT_BUF]
+    str x2, [x28, kyogre.ST_OUT_LEN]
+.we_rcp8:
+    cmp x2, 8
+    b.lo .we_rcp1
+    ldr x4, [x1], 8
+    str x4, [x3], 8
+    sub x2, x2, 8
+    b .we_rcp8
+.we_rcp1:
+    cbz x2, .we_ret
+    ldrb w4, [x1], 1
+    strb w4, [x3], 1
+    sub x2, x2, 1
+    b .we_rcp1
+.we_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 128
+    ret
+.we_cmt:  byte " // ", 0
+.we_lpfx: byte ".L", 0
+.we_lsfx: byte ":\n", 0
+align 4
+
 // write_list_file(x0=list_path) -> x0=0 on success, -1 on error
 // Preserves ST_OUT_LEN = bin_len on return so subsequent --map sees exact binary size.
 write_list_file:

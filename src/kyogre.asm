@@ -189,8 +189,9 @@ struct State
     eval_region:     i64
     shaders:         u64
     shader_len:      u64
+    show_expand:     u64
 end
-assert State.SIZE == 616
+assert State.SIZE == 624
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -269,6 +270,7 @@ ST_DIAG_QUIET      = State.diag_quiet
 ST_EVAL_REGION     = State.eval_region
 ST_SHADERS         = State.shaders
 ST_SHADER_LEN      = State.shader_len
+ST_SHOW_EXPAND     = State.show_expand
 ST_SIZE            = State.SIZE
 
 struct ContractDecl
@@ -908,6 +910,11 @@ _start:
     cbnz x0, .as_opt_list
 
     mov x0, x24
+    adr x1, str_expand
+    bl sys.streq
+    cbnz x0, .as_opt_expand
+
+    mov x0, x24
     adr x1, str_format
     bl sys.streq
     cbnz x0, .as_opt_fmt
@@ -991,6 +998,11 @@ _start:
     str x0, [x28, ST_LIST_PATH]
     b .as_next
 
+.as_opt_expand:
+    mov x0, 1
+    str x0, [x28, ST_SHOW_EXPAND]
+    b .as_next
+
 .as_opt_fmt:
     add x23, x23, 1
     cmp x23, x19
@@ -1033,6 +1045,11 @@ _start:
     bl sys.write_file
     cbnz x0, .write_err
 
+    // Optional --expand output to stdout (restores ST_OUT_BUF/ST_OUT_LEN for --list/--map)
+    ldr x0, [x28, ST_SHOW_EXPAND]
+    cbz x0, .as_chk_list
+    bl core.write_expand_stdout
+.as_chk_list:
     // Optional --list <file> output (runs before --map so binary bytes are still in ST_OUT_BUF)
     ldr x0, [x28, ST_LIST_PATH]
     cbz x0, .as_chk_map
@@ -1456,6 +1473,7 @@ str_source:      byte "--source", 0
 str_o:           byte "-o", 0
 str_map:         byte "--map", 0
 str_list:        byte "--list", 0
+str_expand:      byte "--expand", 0
 str_format:      byte "--format", 0
 str_fmt_raw:     byte "raw", 0
 str_fmt_elfobj:  byte "elf64-obj", 0
@@ -1471,7 +1489,7 @@ str_arm64:       byte "arm64", 0
 msg_usage:
     byte "Kyogre Assembly Toolchain\n"
     byte "Usage:\n"
-    byte "  kyogre as|asm [--arch x86|aarch64] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--format raw|elf64-obj] [--map <file>] [--list <file>] <input.asm> [-o <output.bin>]\n"
+    byte "  kyogre as|asm [--arch x86|aarch64] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] <input.asm> [-o <output.bin>]\n"
     byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
     byte "  kyogre advise [--arch x86|aarch64] [-I <dir>]... [-D <NAME[=VAL]>]... [--contracts] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
 msg_oom:        byte "fatal: mmap failed\n", 0
