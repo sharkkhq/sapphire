@@ -17,19 +17,32 @@ import "../shader_ir.asm" as shir
 
 // ---- Hardware Register IDs & Constants ----
 IR3_REG_LOCAL_X  = 0          // r0.x
-IR3_REG_V0_BASE  = 4          // r1.x (v0..v15 -> regid 4..19)
-IR3_REG_SCR0     = 20         // r5.x (64-bit addr lo / scratch 0)
-IR3_REG_SCR1     = 21         // r5.y (64-bit addr hi / scratch 1)
-IR3_REG_SCR2     = 22         // r5.z (scratch 2)
-IR3_REG_SCR3     = 23         // r5.w (scratch 3)
+IR3_REG_V0_BASE  = 4          // r1.x (v0..v31 -> regid 4..35)
+IR3_REG_SCR0_LO  = 20         // r5.x when max_vreg < 16
+IR3_REG_SCR0_HI  = 36         // r9.x when max_vreg >= 16
 IR3_REG_WGID_X   = 192        // r48.x (0xc0 shared high GPR)
-IR3_FULL_REGS    = 6          // per-fiber r0..r5 (excludes r48 shared GPRs)
+IR3_REG_P0_X     = 248        // p0.x (regid 62*4+0, hardware predicate register)
+IR3_FULL_REGS_LO = 6          // per-fiber r0..r5 (excludes r48 shared GPRs)
+IR3_FULL_REGS_HI = 10         // per-fiber r0..r9 (v0..v31 + r9 scratch)
 IR3_INSTR_ALIGN  = 16         // A7xx SP_CS_INSTR_SIZE unit = 16 insns (128 bytes)
 
+// ---- ir3 Cat1 Type IDs (src/freedreno/isa/ir3-common.xml) ----
+IR3_TYPE_F32     = 1
+IR3_TYPE_U32     = 3
+IR3_TYPE_S32     = 5
+
 // ---- ir3 Cat2 Opcodes (src/freedreno/isa/ir3-cat2.xml) ----
+IR3_OPC_ADD_F    = 0
+IR3_OPC_MIN_F    = 1
+IR3_OPC_MAX_F    = 2
+IR3_OPC_MUL_F    = 3
+IR3_OPC_CMPS_F   = 5
+IR3_OPC_ABSNEG_F = 6
+IR3_OPC_FLOOR_F  = 9
 IR3_OPC_ADD_U    = 16
 IR3_OPC_SUB_U    = 18
 IR3_OPC_CMPS_U   = 20
+IR3_OPC_CMPS_S   = 21
 IR3_OPC_AND_B    = 28
 IR3_OPC_OR_B     = 29
 IR3_OPC_XOR_B    = 31
@@ -38,7 +51,18 @@ IR3_OPC_MULL_U   = 50
 IR3_OPC_SHL_B    = 54
 IR3_OPC_SHR_B    = 55
 
+// ---- ir3 Cat4 SFU Opcodes (src/freedreno/isa/ir3-cat4.xml) ----
+IR3_CAT4_RCP     = 0
+IR3_CAT4_RSQ     = 1
+IR3_CAT4_SQRT    = 6
+
 IR3_COND_LT      = 0
+
+// ---- Structured Control-Flow Frame Kinds ----
+IR3_CF_IF         = 1
+IR3_CF_IF_ELSE    = 2
+IR3_CF_WHILE_HDR  = 3
+IR3_CF_WHILE_COND = 4
 
 // ---- Internal Encoder Stream State (24 bytes) ----
 struct Ir3Out
@@ -72,6 +96,54 @@ contract ir3_enc_end
     inputs    none
     outputs   x0
     clobbers  none
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_jp_nop
+    inputs    none
+    outputs   x0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_br
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x1, x2
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_jump
+    inputs    x0
+    outputs   x0
+    clobbers  x1
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_cov
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x4
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_mad_f32
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x4
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_enc_cat4
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x3
     stack_max 0
     stack_net 0
 end
@@ -125,7 +197,7 @@ contract ir3_enc_ldg_u32
 end
 
 contract ir3_emit_addr64
-    inputs    x0, x1, x2
+    inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x12, flags
     stack_max 48
@@ -136,7 +208,7 @@ contract ir3_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
-    stack_max 160
+    stack_max 432
     stack_net 0
 end
 
@@ -175,6 +247,64 @@ ir3_enc_nop:
 // ir3_enc_end() -> x0=insn64 (cat0, opc=6)
 ir3_enc_end:
     movi x0, 6 << 55
+    ret
+
+// ir3_enc_jp_nop() -> x0=insn64 ((jp)nop: bit 59 = join/reconvergence point)
+ir3_enc_jp_nop:
+    movi x0, 1 << 59
+    ret
+
+// ir3_enc_br(w0=inv1(0/1), w1=signed_off32) -> x0=insn64 (cat0 br [!]p0.x, #off)
+ir3_enc_br:
+    mov w1, w1                      // zero-extend 32-bit signed delta
+    and x0, x0, 1
+    movi x2, 1 << 55
+    orr x2, x2, x0, lsl 52
+    orr x0, x2, x1
+    ret
+
+// ir3_enc_jump(w0=signed_off32) -> x0=insn64 (cat0 jump #off)
+ir3_enc_jump:
+    mov w0, w0                      // zero-extend 32-bit signed delta
+    movi x1, 2 << 55
+    orr x0, x1, x0
+    ret
+
+// ir3_enc_cov(w0=dst_gpr, w1=src_gpr, w2=src_type, w3=dst_type) -> x0=insn64 (cat1 cov)
+ir3_enc_cov:
+    and x0, x0, 0xff
+    and x1, x1, 0xff
+    and x2, x2, 7
+    and x3, x3, 7
+    movi x4, 1 << 61
+    orr x4, x4, x2, lsl 50
+    orr x4, x4, x3, lsl 46
+    orr x4, x4, x0, lsl 32
+    orr x0, x4, x1
+    ret
+
+// ir3_enc_mad_f32(w0=dst_gpr, w1=src1_gpr, w2=src2_gpr, w3=src3_gpr) -> x0=insn64 (cat3 mad.f32)
+ir3_enc_mad_f32:
+    and x0, x0, 0xff
+    and x1, x1, 0xff
+    and x2, x2, 0xff
+    and x3, x3, 0xff
+    movi x4, (3 << 61) | (7 << 55)
+    orr x4, x4, x2, lsl 47
+    orr x4, x4, x0, lsl 32
+    orr x4, x4, x3, lsl 16
+    orr x0, x4, x1
+    ret
+
+// ir3_enc_cat4(w0=opc, w1=dst_gpr, w2=src_multisrc) -> x0=insn64 (cat4 SFU, FULL=1)
+ir3_enc_cat4:
+    and x0, x0, 0x3f
+    and x1, x1, 0xff
+    and x2, x2, 0xffff
+    movi x3, (4 << 61) | (1 << 52)
+    orr x3, x3, x0, lsl 53
+    orr x3, x3, x1, lsl 32
+    orr x0, x3, x2
     ret
 
 // ir3_enc_mov_imm(w0=dst_regid, w1=imm32) -> x0=insn64 (cat1 mov.u32u32 imm)
@@ -240,27 +370,22 @@ ir3_enc_ldg_u32:
     orr x0, x2, x1, lsl 14
     ret
 
-// ir3_emit_addr64(x0=Ir3Out*, w1=base_cslot, w2=off_gpr) -> x0=1 ok / 0 overflow
-// Computes exact 64-bit GPU VA with unsigned 32-bit carry into r5.x:r5.y (SCR0:SCR1):
-//   add.u      r5.x, off_gpr, c[base_cslot]
-//   (rpt3)nop
-//   cmps.u.lt  r5.y, r5.x, off_gpr           (1 on 32-bit wraparound carry, else 0)
-//   (rpt3)nop
-//   add.u      r5.y, r5.y, c[base_cslot+1]
-//   (rpt5)nop                                (ALU -> cat6 hazard spacing)
+// ir3_emit_addr64(x0=Ir3Out*, w1=base_cslot, w2=off_gpr, w3=scr0_gpr) -> x0=1 ok / 0 overflow
+// Computes exact 64-bit GPU VA with unsigned 32-bit carry into scr0:scr1:
 ir3_emit_addr64:
-    frame save x30, x19..x21 align 16
+    frame save x30, x19..x22 align 16
         mov x19, x0                 // Ir3Out*
         mov w20, w1                 // base_cslot
         mov w21, w2                 // off_gpr
+        mov w22, w3                 // scr0_gpr
 
-        // 1. add.u r5.x, off_gpr, c[base_cslot]
+        // 1. add.u scr0, off_gpr, c[base_cslot]
         mov w0, IR3_OPC_ADD_U
         mov w1, 0
-        mov w2, IR3_REG_SCR0
+        mov w2, w22
         mov w3, w21
         mov w4, w20
-        orr w4, w4, 0x1000          // multisrc-const: bits 13:11 = 010 (2 << 11 = 0x1000)
+        orr w4, w4, 0x1000
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x19
@@ -277,11 +402,11 @@ ir3_emit_addr64:
         bl ir3_push
         cbz x0, .done
 
-        // 3. cmps.u.lt r5.y, r5.x, off_gpr
+        // 3. cmps.u.lt scr1, scr0, off_gpr
         mov w0, IR3_OPC_CMPS_U
         mov w1, IR3_COND_LT
-        mov w2, IR3_REG_SCR1
-        mov w3, IR3_REG_SCR0
+        add w2, w22, 1
+        mov w3, w22
         mov w4, w21
         bl ir3_enc_cat2
         mov x1, x0
@@ -299,11 +424,11 @@ ir3_emit_addr64:
         bl ir3_push
         cbz x0, .done
 
-        // 5. add.u r5.y, r5.y, c[base_cslot + 1]
+        // 5. add.u scr1, scr1, c[base_cslot + 1]
         mov w0, IR3_OPC_ADD_U
         mov w1, 0
-        mov w2, IR3_REG_SCR1
-        mov w3, IR3_REG_SCR1
+        add w2, w22, 1
+        add w3, w22, 1
         add w4, w20, 1
         orr w4, w4, 0x1000
         bl ir3_enc_cat2
@@ -330,13 +455,15 @@ ir3_emit_addr64:
 
 // ir3_lower_shader_ir(x0=ShaderIr*, x1=out_u64_buf, x2=cap_qwords, x3=ShaderArtifact*) -> x0=1 ok / 0 fail
 ir3_lower_shader_ir:
-    frame save x30, x19..x28, locals(out: Ir3Out) align 16
+    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32) align 16
         mov x19, x0                 // x19 = ShaderIr*
         mov x20, x3                 // x20 = ShaderArtifact*
         str x1,  [sp, frame.out + Ir3Out.base]
         str xzr, [sp, frame.out + Ir3Out.count]
         str x2,  [sp, frame.out + Ir3Out.cap]
         add x21, sp, frame.out      // x21 = &out
+        str wzr, [sp, frame.cf_depth]
+        str wzr, [sp, frame.max_cf_depth]
 
         ldr w9, [x19, shir.ShaderIr.num_bufs]
         cmp w9, shir.BUF_MAX
@@ -344,6 +471,86 @@ ir3_lower_shader_ir:
 
         ldr x22, [x19, shir.ShaderIr.ops]
         ldr x23, [x19, shir.ShaderIr.count]
+
+        // Pre-scan referenced virtual registers to select two-tier scratch placement:
+        //   all vregs < 16  -> scr0=20 (r5.x..w), full_regs=6  (preserves Phase 2/2.5 binaries!)
+        //   any vreg 16..31 -> scr0=36 (r9.x..w), full_regs=10 (supports full v0..v31!)
+        mov w10, 0                  // max_vreg = 0
+        mov x11, 0
+    .scan_lp:
+        cmp x11, x23
+        b.hs .scan_done
+        add x12, x22, x11, lsl 3
+        ldrb w9,  [x12, shir.ShaderIrOp.op]
+        ldrb w13, [x12, shir.ShaderIrOp.dst]
+        ldrb w14, [x12, shir.ShaderIrOp.src0]
+        ldrb w15, [x12, shir.ShaderIrOp.src1]
+        cbz w9, .scan_done
+        // Check dst vreg (all ops except STORE_U32, IF, ELSE, ENDIF, WHILE_*)
+        cmp w9, shir.SH_OP_STORE_U32
+        b.eq .scan_no_dst
+        cmp w9, shir.SH_OP_IF
+        b.hs .scan_no_dst
+        cmp w13, w10
+        csel w10, w13, w10, hi
+    .scan_no_dst:
+        // Check src0 vreg (ops >= ADD_U32 except LOAD_U32, ELSE, ENDIF, WHILE_BEGIN, WHILE_END)
+        cmp w9, shir.SH_OP_ADD_U32
+        b.lo .scan_no_s0
+        cmp w9, shir.SH_OP_LOAD_U32
+        b.eq .scan_no_s0
+        cmp w9, shir.SH_OP_ELSE
+        b.eq .scan_no_s0
+        cmp w9, shir.SH_OP_ENDIF
+        b.eq .scan_no_s0
+        cmp w9, shir.SH_OP_WHILE_BEGIN
+        b.eq .scan_no_s0
+        cmp w9, shir.SH_OP_WHILE_END
+        b.eq .scan_no_s0
+        cmp w14, w10
+        csel w10, w14, w10, hi
+    .scan_no_s0:
+        // Check src1 vreg (ADD..XOR, STORE, LOAD, FADD..FMA, IF, WHILE_COND)
+        cmp w9, shir.SH_OP_ADD_U32
+        b.lo .scan_no_s1
+        cmp w9, shir.SH_OP_XOR_U32
+        b.ls .scan_chk_s1
+        cmp w9, shir.SH_OP_STORE_U32
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_LOAD_U32
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_FADD
+        b.lo .scan_no_s1
+        cmp w9, shir.SH_OP_FMA
+        b.ls .scan_chk_s1
+        cmp w9, shir.SH_OP_IF
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_WHILE_COND
+        b.ne .scan_no_s1
+    .scan_chk_s1:
+        cmp w15, w10
+        csel w10, w15, w10, hi
+    .scan_no_s1:
+        // Check src2 vreg in imm32 for SH_OP_FMA
+        cmp w9, shir.SH_OP_FMA
+        b.ne .scan_next
+        ldr w15, [x12, shir.ShaderIrOp.imm32]
+        cmp w15, w10
+        csel w10, w15, w10, hi
+    .scan_next:
+        add x11, x11, 1
+        b .scan_lp
+    .scan_done:
+        mov w11, IR3_REG_SCR0_LO
+        mov w12, IR3_FULL_REGS_LO
+        cmp w10, 16
+        b.lo .set_tier
+        mov w11, IR3_REG_SCR0_HI
+        mov w12, IR3_FULL_REGS_HI
+    .set_tier:
+        str w11, [sp, frame.scr0]
+        str w12, [sp, frame.full_regs]
+
         mov x24, 0                  // i = 0
         mov w25, 0                  // saw_end = 0
 
@@ -358,6 +565,8 @@ ir3_lower_shader_ir:
         // ---- SH_OP_END ----
         cmp w9, shir.SH_OP_END
         b.ne .not_end
+        ldr w10, [sp, frame.cf_depth]
+        cbnz w10, .fail             // reject end_shader inside unclosed if/while!
         mov w0, 0
         mov w1, 1                   // (sy) wait for all cat6 stores/loads
         mov w2, 1                   // (ss) wait for short sync
@@ -452,9 +661,9 @@ ir3_lower_shader_ir:
         b.ne .g_have_dim
         ldr w1, [x19, shir.ShaderIr.local_z]
     .g_have_dim:
-        mov w15, w14                // save axis (0..2) in w15 (caller-saved; check clobbers below!)
-        mov w0, IR3_REG_SCR0
-        bl ir3_enc_mov_imm          // r5.x = local_dim
+        mov w15, w14                // save axis (0..2) in w15
+        ldr w0, [sp, frame.scr0]
+        bl ir3_enc_mov_imm          // scr0 = local_dim
         mov x1, x0
         mov x0, x21
         bl ir3_push
@@ -467,12 +676,12 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // mul.u24 r5.y, r48.{axis}, r5.x
+        // mul.u24 scr1, r48.{axis}, scr0
         mov w0, IR3_OPC_MUL_U24
         mov w1, 0
-        mov w2, IR3_REG_SCR1
+        ldr w4, [sp, frame.scr0]
+        add w2, w4, 1
         add w3, w15, IR3_REG_WGID_X
-        mov w4, IR3_REG_SCR0
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x21
@@ -486,11 +695,12 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // add.u dst, r5.y, r0.{axis}
+        // add.u dst, scr1, r0.{axis}
         mov w0, IR3_OPC_ADD_U
         mov w1, 0
         add w2, w27, IR3_REG_V0_BASE
-        mov w3, IR3_REG_SCR1
+        ldr w3, [sp, frame.scr0]
+        add w3, w3, 1
         mov w4, w15                 // r0.{axis}
         bl ir3_enc_cat2
         mov x1, x0
@@ -561,10 +771,10 @@ ir3_lower_shader_ir:
         b.hs .fail
         add w14, w14, IR3_REG_V0_BASE       // w14 = b_gpr
         add w15, w28, IR3_REG_V0_BASE       // w15 = a_gpr
-        // r5.x = mull.u(a, b) = a_lo * b_lo
+        // scr0 = mull.u(a, b) = a_lo * b_lo
         mov w0, IR3_OPC_MULL_U
         mov w1, 0
-        mov w2, IR3_REG_SCR0
+        ldr w2, [sp, frame.scr0]
         mov w3, w15
         mov w4, w14
         bl ir3_enc_cat2
@@ -572,10 +782,11 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // r5.y = shr.b(a, 16) = a_hi
+        // scr1 = shr.b(a, 16) = a_hi
         mov w0, IR3_OPC_SHR_B
         mov w1, 0
-        mov w2, IR3_REG_SCR1
+        ldr w2, [sp, frame.scr0]
+        add w2, w2, 1
         mov w3, w15
         mov w4, 0x2000 | 16
         bl ir3_enc_cat2
@@ -583,10 +794,11 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // r5.w = shr.b(b, 16) = b_hi
+        // scr3 = shr.b(b, 16) = b_hi
         mov w0, IR3_OPC_SHR_B
         mov w1, 0
-        mov w2, IR3_REG_SCR3
+        ldr w2, [sp, frame.scr0]
+        add w2, w2, 3
         mov w3, w14
         mov w4, 0x2000 | 16
         bl ir3_enc_cat2
@@ -602,23 +814,25 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // r5.y = mull.u(r5.y, b) = a_hi * b_lo
+        // scr1 = mull.u(scr1, b) = a_hi * b_lo
         mov w0, IR3_OPC_MULL_U
         mov w1, 0
-        mov w2, IR3_REG_SCR1
-        mov w3, IR3_REG_SCR1
+        ldr w2, [sp, frame.scr0]
+        add w2, w2, 1
+        mov w3, w2
         mov w4, w14
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // r5.z = mull.u(a, r5.w) = a_lo * b_hi
+        // scr2 = mull.u(a, scr3) = a_lo * b_hi
         mov w0, IR3_OPC_MULL_U
         mov w1, 0
-        mov w2, IR3_REG_SCR2
+        ldr w2, [sp, frame.scr0]
+        add w4, w2, 3
+        add w2, w2, 2
         mov w3, w15
-        mov w4, IR3_REG_SCR3
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x21
@@ -632,12 +846,13 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // r5.z = add.u(r5.y, r5.z) = a_hi*b_lo + a_lo*b_hi
+        // scr2 = add.u(scr1, scr2) = a_hi*b_lo + a_lo*b_hi
         mov w0, IR3_OPC_ADD_U
         mov w1, 0
-        mov w2, IR3_REG_SCR2
-        mov w3, IR3_REG_SCR1
-        mov w4, IR3_REG_SCR2
+        ldr w2, [sp, frame.scr0]
+        add w3, w2, 1
+        add w2, w2, 2
+        mov w4, w2
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x21
@@ -651,11 +866,12 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // r5.z = shl.b(r5.z, 16)
+        // scr2 = shl.b(scr2, 16)
         mov w0, IR3_OPC_SHL_B
         mov w1, 0
-        mov w2, IR3_REG_SCR2
-        mov w3, IR3_REG_SCR2
+        ldr w2, [sp, frame.scr0]
+        add w2, w2, 2
+        mov w3, w2
         mov w4, 0x2000 | 16
         bl ir3_enc_cat2
         mov x1, x0
@@ -670,12 +886,12 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // dst = add.u(r5.x, r5.z)
+        // dst = add.u(scr0, scr2)
         mov w0, IR3_OPC_ADD_U
         mov w1, 0
         add w2, w27, IR3_REG_V0_BASE
-        mov w3, IR3_REG_SCR0
-        mov w4, IR3_REG_SCR2
+        ldr w3, [sp, frame.scr0]
+        add w4, w3, 2
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x21
@@ -750,7 +966,7 @@ ir3_lower_shader_ir:
         cbz x0, .fail
         b .emit_alu_sync
     .imm32_mat:
-        mov w0, IR3_REG_SCR0
+        ldr w0, [sp, frame.scr0]
         mov w1, w14
         bl ir3_enc_mov_imm
         mov x1, x0
@@ -769,7 +985,7 @@ ir3_lower_shader_ir:
         mov w1, 0
         add w2, w27, IR3_REG_V0_BASE
         add w3, w28, IR3_REG_V0_BASE
-        mov w4, IR3_REG_SCR0
+        ldr w4, [sp, frame.scr0]
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x21
@@ -792,16 +1008,17 @@ ir3_lower_shader_ir:
         mov x0, x21
         lsl w1, w27, 1                      // base_cslot = buf_id * 2
         add w2, w28, IR3_REG_V0_BASE        // byte_off GPR
+        ldr w3, [sp, frame.scr0]
         bl ir3_emit_addr64
         cbz x0, .fail
-        mov w0, IR3_REG_SCR0
+        ldr w0, [sp, frame.scr0]
         add w1, w14, IR3_REG_V0_BASE
         bl ir3_enc_stg_u32
         mov x1, x0
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
-        // (ss)nop resolves cat6 WAR hazard on r5.x:r5.y and val_gpr (Mesa ir3_legalize.c)
+        // (ss)nop resolves cat6 WAR hazard on scr0:scr1 and val_gpr (Mesa ir3_legalize.c)
         mov w0, 0
         mov w1, 0
         mov w2, 1
@@ -832,7 +1049,7 @@ ir3_lower_shader_ir:
 
         // ---- SH_OP_LOAD_U32: dst = buf[src0][byte_off=src1] ----
         cmp w9, shir.SH_OP_LOAD_U32
-        b.ne .fail                          // unknown opcode
+        b.ne .not_load
         ldrb w14, [x26, shir.ShaderIrOp.src1]
         ldr w10, [x19, shir.ShaderIr.num_bufs]
         cmp w28, w10
@@ -844,10 +1061,11 @@ ir3_lower_shader_ir:
         mov x0, x21
         lsl w1, w28, 1                      // base_cslot = buf_id * 2
         add w2, w14, IR3_REG_V0_BASE        // byte_off GPR
+        ldr w3, [sp, frame.scr0]
         bl ir3_emit_addr64
         cbz x0, .fail
         add w0, w27, IR3_REG_V0_BASE
-        mov w1, IR3_REG_SCR0
+        ldr w1, [sp, frame.scr0]
         bl ir3_enc_ldg_u32
         mov x1, x0
         mov x0, x21
@@ -862,6 +1080,494 @@ ir3_lower_shader_ir:
         mov x0, x21
         bl ir3_push
         cbz x0, .fail
+        b .next_op
+    .not_load:
+
+        // ---- Phase 3: f32 Binary ALU (FADD, FSUB, FMUL, FMIN, FMAX) ----
+        ldrb w14, [x26, shir.ShaderIrOp.src1]
+        cmp w9, shir.SH_OP_FADD
+        b.ne .not_fadd
+        mov w0, IR3_OPC_ADD_F
+        b .do_bin_cat2
+    .not_fadd:
+        cmp w9, shir.SH_OP_FMUL
+        b.ne .not_fmul
+        mov w0, IR3_OPC_MUL_F
+        b .do_bin_cat2
+    .not_fmul:
+        cmp w9, shir.SH_OP_FMIN
+        b.ne .not_fmin
+        mov w0, IR3_OPC_MIN_F
+        b .do_bin_cat2
+    .not_fmin:
+        cmp w9, shir.SH_OP_FMAX
+        b.ne .not_fmax
+        mov w0, IR3_OPC_MAX_F
+        b .do_bin_cat2
+    .not_fmax:
+        cmp w9, shir.SH_OP_FSUB
+        b.ne .not_fsub
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        cmp w14, shir.VREG_MAX
+        b.hs .fail
+        mov w0, IR3_OPC_ADD_F
+        mov w1, 0
+        add w2, w27, IR3_REG_V0_BASE
+        add w3, w28, IR3_REG_V0_BASE
+        add w4, w14, IR3_REG_V0_BASE
+        orr w4, w4, 0x4000                  // (neg) on src2 -> add.f dst, src0, (neg)src1
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_fsub:
+
+        // ---- SH_OP_FMA: cat3 mad.f32 dst, src0, src1, src2(imm32) ----
+        cmp w9, shir.SH_OP_FMA
+        b.ne .not_fma
+        ldr w15, [x26, shir.ShaderIrOp.imm32]
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        cmp w14, shir.VREG_MAX
+        b.hs .fail
+        cmp w15, shir.VREG_MAX
+        b.hs .fail
+        add w0, w27, IR3_REG_V0_BASE
+        add w1, w28, IR3_REG_V0_BASE
+        add w2, w14, IR3_REG_V0_BASE
+        add w3, w15, IR3_REG_V0_BASE
+        bl ir3_enc_mad_f32
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_fma:
+
+        // ---- Unary Float ALU: FNEG, FABS, FFLOOR ----
+        cmp w9, shir.SH_OP_FNEG
+        b.ne .not_fneg
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        mov w0, IR3_OPC_ABSNEG_F
+        mov w1, 0
+        add w2, w27, IR3_REG_V0_BASE
+        add w3, w28, IR3_REG_V0_BASE
+        orr w3, w3, 0x4000                  // (neg)
+        mov w4, 0
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_fneg:
+        cmp w9, shir.SH_OP_FABS
+        b.ne .not_fabs
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        mov w0, IR3_OPC_ABSNEG_F
+        mov w1, 0
+        add w2, w27, IR3_REG_V0_BASE
+        add w3, w28, IR3_REG_V0_BASE
+        orr w3, w3, 0x8000                  // (abs)
+        mov w4, 0
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_fabs:
+        cmp w9, shir.SH_OP_FFLOOR
+        b.ne .not_ffloor
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        mov w0, IR3_OPC_FLOOR_F
+        mov w1, 0
+        add w2, w27, IR3_REG_V0_BASE
+        add w3, w28, IR3_REG_V0_BASE
+        mov w4, 0
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_ffloor:
+
+        // ---- Cat4 SFU: FRCP, FRSQ, FSQRT ----
+        cmp w9, shir.SH_OP_FRCP
+        b.ne .not_frcp
+        mov w15, IR3_CAT4_RCP
+        b .do_cat4
+    .not_frcp:
+        cmp w9, shir.SH_OP_FRSQ
+        b.ne .not_frsq
+        mov w15, IR3_CAT4_RSQ
+        b .do_cat4
+    .not_frsq:
+        cmp w9, shir.SH_OP_FSQRT
+        b.ne .not_fsqrt
+        mov w15, IR3_CAT4_SQRT
+    .do_cat4:
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        // (rpt5)nop guarantees >= 6 cycles ALU->SFU delay regardless of prior op
+        mov w0, 5
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, w15
+        add w1, w27, IR3_REG_V0_BASE
+        add w2, w28, IR3_REG_V0_BASE
+        bl ir3_enc_cat4
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // (ss)nop waits for SFU pipeline completion before consumer reads dst
+        mov w0, 0
+        mov w1, 0
+        mov w2, 1
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .next_op
+    .not_fsqrt:
+
+        // ---- Cat1 Type Conversions: U32_TO_F32, F32_TO_U32, S32_TO_F32, F32_TO_S32 ----
+        cmp w9, shir.SH_OP_U32_TO_F32
+        b.ne .not_u2f
+        mov w2, IR3_TYPE_U32
+        mov w3, IR3_TYPE_F32
+        b .do_cov
+    .not_u2f:
+        cmp w9, shir.SH_OP_F32_TO_U32
+        b.ne .not_f2u
+        mov w2, IR3_TYPE_F32
+        mov w3, IR3_TYPE_U32
+        b .do_cov
+    .not_f2u:
+        cmp w9, shir.SH_OP_S32_TO_F32
+        b.ne .not_s2f
+        mov w2, IR3_TYPE_S32
+        mov w3, IR3_TYPE_F32
+        b .do_cov
+    .not_s2f:
+        cmp w9, shir.SH_OP_F32_TO_S32
+        b.ne .not_f2s
+        mov w2, IR3_TYPE_F32
+        mov w3, IR3_TYPE_S32
+    .do_cov:
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        add w0, w27, IR3_REG_V0_BASE
+        add w1, w28, IR3_REG_V0_BASE
+        bl ir3_enc_cov
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_f2s:
+
+        // ---- Structured Control Flow: IF / ELSE / ENDIF / WHILE_BEGIN / WHILE_COND / WHILE_END ----
+        cmp w9, shir.SH_OP_IF
+        b.ne .not_if
+        ldr w10, [sp, frame.cf_depth]
+        cmp w10, shir.SH_CF_MAX_DEPTH
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        cmp w14, shir.VREG_MAX
+        b.hs .fail
+        ldr w15, [x26, shir.ShaderIrOp.imm32]
+        and w1, w15, 0xff                   // cond
+        lsr w11, w15, 8                     // cmptype
+        cmp w1, shir.SH_CMP_COUNT
+        b.hs .fail
+        cmp w11, shir.SH_CMPTYPE_COUNT
+        b.hs .fail
+        mov w0, IR3_OPC_CMPS_U
+        cmp w11, shir.SH_CMPTYPE_F32
+        b.ne .if_ct_s
+        mov w0, IR3_OPC_CMPS_F
+        b .if_ct_ok
+    .if_ct_s:
+        cmp w11, shir.SH_CMPTYPE_S32
+        b.ne .if_ct_ok
+        mov w0, IR3_OPC_CMPS_S
+    .if_ct_ok:
+        mov w2, IR3_REG_P0_X
+        add w3, w28, IR3_REG_V0_BASE
+        add w4, w14, IR3_REG_V0_BASE
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // (rpt5)nop: 6-cycle ALU -> cat0 flow predicate latency
+        mov w0, 5
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Record br_idx, emit br !p0.x, #0 placeholder
+        ldr x15, [x21, Ir3Out.count]
+        mov w0, 1                           // inv1 = 1 (!p0.x)
+        mov w1, 0
+        bl ir3_enc_br
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Push CF_IF frame
+        ldr w10, [sp, frame.cf_depth]
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        mov w12, IR3_CF_IF
+        str w12, [x11, 0]
+        str w15, [x11, 4]                   // patch_idx = br_idx
+        str wzr, [x11, 8]
+        add w10, w10, 1
+        str w10, [sp, frame.cf_depth]
+        ldr w12, [sp, frame.max_cf_depth]
+        cmp w10, w12
+        csel w12, w10, w12, hi
+        str w12, [sp, frame.max_cf_depth]
+        b .next_op
+    .not_if:
+
+        cmp w9, shir.SH_OP_ELSE
+        b.ne .not_else
+        ldr w10, [sp, frame.cf_depth]
+        cbz w10, .fail
+        sub w10, w10, 1
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        ldr w12, [x11, 0]
+        cmp w12, IR3_CF_IF
+        b.ne .fail
+        // Emit jump #0 (placeholder -> merge_idx)
+        ldr x14, [x21, Ir3Out.count]        // jmp_idx
+        mov w0, 0
+        bl ir3_enc_jump
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Emit (jp)nop at else_idx
+        ldr x15, [x21, Ir3Out.count]        // else_idx
+        bl ir3_enc_jp_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Patch original IF br !p0.x with (else_idx - br_idx)
+        ldr w10, [sp, frame.cf_depth]
+        sub w10, w10, 1
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        ldr w13, [x11, 4]                   // br_idx
+        sub w9, w15, w13
+        ldr x12, [x21, Ir3Out.base]
+        add x12, x12, x13, lsl 3
+        str w9, [x12]                       // low 32 bits = IMMED
+        mov w12, IR3_CF_IF_ELSE
+        str w12, [x11, 0]
+        str w14, [x11, 4]                   // patch_idx = jmp_idx
+        b .next_op
+    .not_else:
+
+        cmp w9, shir.SH_OP_ENDIF
+        b.ne .not_endif
+        ldr w10, [sp, frame.cf_depth]
+        cbz w10, .fail
+        sub w10, w10, 1
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        ldr w12, [x11, 0]
+        cmp w12, IR3_CF_IF
+        b.eq .endif_ok
+        cmp w12, IR3_CF_IF_ELSE
+        b.ne .fail
+    .endif_ok:
+        // Emit (jp)nop at merge_idx
+        ldr x15, [x21, Ir3Out.count]        // merge_idx
+        bl ir3_enc_jp_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Patch br_idx (or jmp_idx) with (merge_idx - patch_idx)
+        ldr w10, [sp, frame.cf_depth]
+        sub w10, w10, 1
+        str w10, [sp, frame.cf_depth]
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        ldr w13, [x11, 4]                   // patch_idx
+        sub w9, w15, w13
+        ldr x12, [x21, Ir3Out.base]
+        add x12, x12, x13, lsl 3
+        str w9, [x12]
+        b .next_op
+    .not_endif:
+
+        cmp w9, shir.SH_OP_WHILE_BEGIN
+        b.ne .not_wbegin
+        ldr w10, [sp, frame.cf_depth]
+        cmp w10, shir.SH_CF_MAX_DEPTH
+        b.hs .fail
+        ldr x15, [x21, Ir3Out.count]        // hdr_idx
+        bl ir3_enc_jp_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        ldr w10, [sp, frame.cf_depth]
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        mov w12, IR3_CF_WHILE_HDR
+        str w12, [x11, 0]
+        str wzr, [x11, 4]
+        str w15, [x11, 8]                   // hdr_idx
+        add w10, w10, 1
+        str w10, [sp, frame.cf_depth]
+        ldr w12, [sp, frame.max_cf_depth]
+        cmp w10, w12
+        csel w12, w10, w12, hi
+        str w12, [sp, frame.max_cf_depth]
+        b .next_op
+    .not_wbegin:
+
+        cmp w9, shir.SH_OP_WHILE_COND
+        b.ne .not_wcond
+        ldr w10, [sp, frame.cf_depth]
+        cbz w10, .fail
+        sub w10, w10, 1
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        ldr w12, [x11, 0]
+        cmp w12, IR3_CF_WHILE_HDR
+        b.ne .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        cmp w14, shir.VREG_MAX
+        b.hs .fail
+        ldr w15, [x26, shir.ShaderIrOp.imm32]
+        and w1, w15, 0xff                   // cond
+        lsr w11, w15, 8                     // cmptype
+        cmp w1, shir.SH_CMP_COUNT
+        b.hs .fail
+        cmp w11, shir.SH_CMPTYPE_COUNT
+        b.hs .fail
+        mov w0, IR3_OPC_CMPS_U
+        cmp w11, shir.SH_CMPTYPE_F32
+        b.ne .wc_ct_s
+        mov w0, IR3_OPC_CMPS_F
+        b .wc_ct_ok
+    .wc_ct_s:
+        cmp w11, shir.SH_CMPTYPE_S32
+        b.ne .wc_ct_ok
+        mov w0, IR3_OPC_CMPS_S
+    .wc_ct_ok:
+        mov w2, IR3_REG_P0_X
+        add w3, w28, IR3_REG_V0_BASE
+        add w4, w14, IR3_REG_V0_BASE
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 5
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        ldr x15, [x21, Ir3Out.count]        // br_idx
+        mov w0, 1                           // inv1 = 1 (!p0.x)
+        mov w1, 0
+        bl ir3_enc_br
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        ldr w10, [sp, frame.cf_depth]
+        sub w10, w10, 1
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        mov w12, IR3_CF_WHILE_COND
+        str w12, [x11, 0]
+        str w15, [x11, 4]                   // patch_idx = br_idx
+        b .next_op
+    .not_wcond:
+
+        cmp w9, shir.SH_OP_WHILE_END
+        b.ne .fail                          // unknown opcode
+        ldr w10, [sp, frame.cf_depth]
+        cbz w10, .fail
+        sub w10, w10, 1
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        ldr w12, [x11, 0]
+        cmp w12, IR3_CF_WHILE_COND
+        b.ne .fail
+        ldr w14, [x11, 8]                   // hdr_idx
+        ldr x15, [x21, Ir3Out.count]        // back_idx
+        sub w0, w14, w15                    // signed negative delta (hdr_idx - back_idx)
+        bl ir3_enc_jump
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Emit (jp)nop at exit_idx
+        ldr x15, [x21, Ir3Out.count]        // exit_idx
+        bl ir3_enc_jp_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        // Patch WHILE_COND br !p0.x with (exit_idx - br_idx)
+        ldr w10, [sp, frame.cf_depth]
+        sub w10, w10, 1
+        str w10, [sp, frame.cf_depth]
+        add x11, sp, frame.cf_stack
+        add x11, x11, x10, lsl 4
+        ldr w13, [x11, 4]
+        sub w9, w15, w13
+        ldr x12, [x21, Ir3Out.base]
+        add x12, x12, x13, lsl 3
+        str w9, [x12]
         b .next_op
 
     .emit_alu_sync:
@@ -879,6 +1585,9 @@ ir3_lower_shader_ir:
         b .op_lp
 
     .finish:
+        // Reject unclosed structured control flow at end of IR stream
+        ldr w10, [sp, frame.cf_depth]
+        cbnz w10, .fail
         // If IR omitted SH_OP_END, append (sy)(ss)nop + end automatically
         cbnz w25, .pad_shader
         mov w0, 0
@@ -922,7 +1631,7 @@ ir3_lower_shader_ir:
         str x1, [x20, shir.ShaderArtifact.code_bytes]
         lsr x2, x25, 4                      // instr_units = target_insns / 16
         str w2, [x20, shir.ShaderArtifact.instr_units]
-        mov w2, IR3_FULL_REGS
+        ldr w2, [sp, frame.full_regs]
         str w2, [x20, shir.ShaderArtifact.full_regs]
         mov w2, 4                           // 4 vec4s = 16 scalar consts (aligned to 4 vec4s)
         str w2, [x20, shir.ShaderArtifact.const_vec4s]
@@ -930,7 +1639,12 @@ ir3_lower_shader_ir:
         ldr w2, [x19, shir.ShaderIr.num_bufs]
         lsl w2, w2, 1                       // user_cbase = num_bufs * 2
         str w2, [x20, shir.ShaderArtifact.user_cbase]
-        str wzr, [x20, shir.ShaderArtifact.flags]
+        ldr w2, [sp, frame.max_cf_depth]
+        lsl w2, w2, 1                       // hw branchstack = max_cf_depth * 2 (even-aligned, <= 32)
+        cmp w2, 64
+        mov w3, 64
+        csel w2, w3, w2, hi
+        str w2, [x20, shir.ShaderArtifact.flags]
         mov x0, 1
         b .ret_ok
 

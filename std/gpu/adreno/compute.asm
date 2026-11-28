@@ -146,9 +146,12 @@ cs_emit_dispatch:
         bl pm4.pm4_emit_pkt4_reg1
         and x25, x25, x0
 
-        // 4. SP_CS_CNTL_0: MERGEDREGS | THREAD128 | (full_regs << 7) | THREADMODE_MULTI(1)
+        // 4. SP_CS_CNTL_0: MERGEDREGS | THREAD128 | (full_regs << 7) | (branchstack << 13) | THREADMODE_MULTI(1)
         ldr w2, [x21, shir.ShaderArtifact.full_regs]
         lsl w2, w2, csreg.SP_CS_CNTL_0_FULLREGFOOTPRINT_SHIFT
+        ldr w4, [x21, shir.ShaderArtifact.flags]
+        and w4, w4, 0x7f
+        orr w2, w2, w4, lsl csreg.SP_CS_CNTL_0_BRANCHSTACK_SHIFT
         movi w3, csreg.SP_CS_CNTL_0_MERGEDREGS_MASK | (csreg.THREAD128 << csreg.SP_CS_CNTL_0_THREADSIZE_SHIFT) | 1
         orr w2, w2, w3
         mov x0, x19

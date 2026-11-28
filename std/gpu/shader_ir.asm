@@ -8,10 +8,25 @@
 
 if_arch aarch64
 
-// ---- Portable Virtual Registers (v0..v15) ----
-VREG_MAX = 16
+// ---- Portable Virtual Registers (v0..v31) ----
+VREG_MAX = 32
 BUF_MAX  = 4
 UNIF_MAX = 8
+SH_CF_MAX_DEPTH = 16
+
+// ---- Portable Compare Types & Predicates (for SH_OP_IF / SH_OP_WHILE_COND) ----
+SH_CMP_LT = 0
+SH_CMP_LE = 1
+SH_CMP_GT = 2
+SH_CMP_GE = 3
+SH_CMP_EQ = 4
+SH_CMP_NE = 5
+SH_CMP_COUNT = 6
+
+SH_CMPTYPE_U32 = 0
+SH_CMPTYPE_F32 = 1
+SH_CMPTYPE_S32 = 2
+SH_CMPTYPE_COUNT = 3
 
 // ---- Portable System Input IDs (for SH_OP_MOV_SYS) ----
 SH_SYS_LOCAL_ID_X  = 0
@@ -44,6 +59,29 @@ SH_OP_OR_U32_IMM  = 14    // dst = src0 | imm32
 SH_OP_STORE_U32   = 15    // buf[dst][byte_off=src0] = val=src1
 SH_OP_LOAD_U32    = 16    // dst = buf[src0][byte_off=src1]
 SH_OP_MOV_REG     = 17    // dst = src0 (vreg-to-vreg copy)
+// Phase 3: IEEE-754 f32 ALU, SFU, conversions, and structured control flow
+SH_OP_FADD        = 18    // dst = f32(src0) + f32(src1)
+SH_OP_FSUB        = 19    // dst = f32(src0) - f32(src1)
+SH_OP_FMUL        = 20    // dst = f32(src0) * f32(src1)
+SH_OP_FMIN        = 21    // dst = min(f32(src0), f32(src1))
+SH_OP_FMAX        = 22    // dst = max(f32(src0), f32(src1))
+SH_OP_FMA         = 23    // dst = f32(src0) * f32(src1) + f32(imm32)
+SH_OP_FNEG        = 24    // dst = -f32(src0)
+SH_OP_FABS        = 25    // dst = |f32(src0)|
+SH_OP_FRCP        = 26    // dst = 1.0 / f32(src0) (SFU)
+SH_OP_FRSQ        = 27    // dst = 1.0 / sqrt(f32(src0)) (SFU)
+SH_OP_FSQRT       = 28    // dst = sqrt(f32(src0)) (SFU)
+SH_OP_FFLOOR      = 29    // dst = floor(f32(src0))
+SH_OP_U32_TO_F32  = 30    // dst = (f32)(u32)src0
+SH_OP_F32_TO_U32  = 31    // dst = (u32)(f32)src0
+SH_OP_S32_TO_F32  = 32    // dst = (f32)(s32)src0
+SH_OP_F32_TO_S32  = 33    // dst = (s32)(f32)src0
+SH_OP_IF          = 34    // if (cmptype)(src0 <cmp> src1): imm32 = cmp | (cmptype << 8)
+SH_OP_ELSE        = 35    // else branch of innermost SH_OP_IF
+SH_OP_ENDIF       = 36    // reconvergence merge point of innermost SH_OP_IF
+SH_OP_WHILE_BEGIN = 37    // structured while loop header (reconvergence target)
+SH_OP_WHILE_COND  = 38    // while guard (cmptype)(src0 <cmp> src1): imm32 = cmp | (cmptype << 8)
+SH_OP_WHILE_END   = 39    // structured while back-edge + loop exit reconvergence
 
 // ---- Fixed 8-Byte Portable IR Instruction ----
 struct ShaderIrOp
@@ -164,6 +202,70 @@ contract shir_load_u32
 end
 
 contract shir_end
+    inputs    x0
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_unop
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_fma
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_if
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_else
+    inputs    x0
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_endif
+    inputs    x0
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_while_begin
+    inputs    x0
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_while_cond
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x7, x9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_while_end
     inputs    x0
     outputs   x0
     clobbers  x1..x7, x9, flags
@@ -348,6 +450,115 @@ shir_load_u32:
 // shir_end(x0=ir) -> x0=1 ok / 0 overflow
 shir_end:
     mov w1, SH_OP_END
+    mov w2, 0
+    mov w3, 0
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+
+// shir_unop(x0=ir, w1=op(FNEG..F32_TO_S32), w2=dst, w3=src0) -> x0=1 ok / 0 fail
+shir_unop:
+    cmp w1, SH_OP_FNEG
+    b.lo .fail
+    cmp w1, SH_OP_F32_TO_S32
+    b.hi .fail
+    cmp w2, VREG_MAX
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_fma(x0=ir, w1=dst, w2=src0, w3=src1, w4=src2) -> x0=1 ok / 0 fail
+shir_fma:
+    cmp w1, VREG_MAX
+    b.hs .fail
+    cmp w2, VREG_MAX
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    cmp w4, VREG_MAX
+    b.hs .fail
+    mov w5, w4                  // imm32 = src2
+    mov w4, w3                  // src1
+    mov w3, w2                  // src0
+    mov w2, w1                  // dst
+    mov w1, SH_OP_FMA
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_if(x0=ir, w1=cmptype, w2=cmp, w3=src0, w4=src1) -> x0=1 ok / 0 fail
+shir_if:
+    cmp w1, SH_CMPTYPE_COUNT
+    b.hs .fail
+    cmp w2, SH_CMP_COUNT
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    cmp w4, VREG_MAX
+    b.hs .fail
+    orr w5, w2, w1, lsl 8       // imm32 = cmp | (cmptype << 8)
+    mov w2, 0                   // dst = 0
+    mov w1, SH_OP_IF
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_else(x0=ir) -> x0=1 ok / 0 fail
+shir_else:
+    mov w1, SH_OP_ELSE
+    mov w2, 0
+    mov w3, 0
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+
+// shir_endif(x0=ir) -> x0=1 ok / 0 fail
+shir_endif:
+    mov w1, SH_OP_ENDIF
+    mov w2, 0
+    mov w3, 0
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+
+// shir_while_begin(x0=ir) -> x0=1 ok / 0 fail
+shir_while_begin:
+    mov w1, SH_OP_WHILE_BEGIN
+    mov w2, 0
+    mov w3, 0
+    mov w4, 0
+    mov w5, 0
+    b shir_emit
+
+// shir_while_cond(x0=ir, w1=cmptype, w2=cmp, w3=src0, w4=src1) -> x0=1 ok / 0 fail
+shir_while_cond:
+    cmp w1, SH_CMPTYPE_COUNT
+    b.hs .fail
+    cmp w2, SH_CMP_COUNT
+    b.hs .fail
+    cmp w3, VREG_MAX
+    b.hs .fail
+    cmp w4, VREG_MAX
+    b.hs .fail
+    orr w5, w2, w1, lsl 8       // imm32 = cmp | (cmptype << 8)
+    mov w2, 0                   // dst = 0
+    mov w1, SH_OP_WHILE_COND
+    b shir_emit
+.fail:
+    mov x0, 0
+    ret
+
+// shir_while_end(x0=ir) -> x0=1 ok / 0 fail
+shir_while_end:
+    mov w1, SH_OP_WHILE_END
     mov w2, 0
     mov w3, 0
     mov w4, 0
