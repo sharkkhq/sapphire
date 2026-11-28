@@ -178,10 +178,10 @@ mat_f32_consts:
     f32 5.0             // [16]
     f32 1000000.0       // [20] max finite emissive bound
     f32 0.04            // [24] min GGX roughness / dielectric F0
-    f32 0.318309886     // [28] 1 / pi
-    f32 0.08            // [32] ambient term
+    f32 0.891267681     // [28] key light diffuse radiance (2.8 / pi)
+    f32 0.14            // [32] hemisphere ambient term
     f32 1e-6            // [36] vector length epsilon
-    f32 10.0            // [40]
+    f32 2.8             // [40] key light radiance (for specular)
     f32 0.1             // [44]
     f32 0.96            // [48] 1 - 0.04
 
@@ -1320,8 +1320,10 @@ mat_shade_lit:
     fmul s20, s20, s27                  // * (1/pi)
     fadd s20, s20, s26                  // diffuse + ambient scalar for albedo
 
-    // Specular scalar = s5 * NdotL -> s5
+    // Specular scalar = s5 * NdotL * 2.8 -> s5
+    ldr s27, [x9, 40]                   // 2.8 key light radiance
     fmul s5, s5, s22
+    fmul s5, s5, s27
 
     // Final color = albedo * (diffuse+ambient) + F * spec + emissive -> (s16, s17, s18)
     ldr s0, [x0, MaterialPbr.emissive_r]
