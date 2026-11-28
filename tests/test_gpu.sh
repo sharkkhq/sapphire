@@ -1368,5 +1368,32 @@ PYEOF
     else
         echo "    SKIP live Adreno Phase 4 multi-pass execution (device not present)"
     fi
+
+    # 13d. Native Windows 11 ARM64 PE32+ Multi-Pass HDR+Bloom on std/gpu/backend/adreno_win32.asm
+    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_sh.txt"
+    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_multipass_win.asm > "$TMP/p4w_adv_c.txt"
+    cmp "$TMP/p4w_adv_sh.txt" "$TMP/p4w_adv_c.txt"
+    p4w_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p4w_adv_sh.txt")
+    if [ "$p4w_proven" -ne 68 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4w_adv_sh.txt"; then
+        echo "FAIL: expected 68/68 PROVEN contracts in adreno_multipass_win.asm (got $p4w_proven)"
+        cat "$TMP/p4w_adv_sh.txt"
+        exit 1
+    fi
+    test -z "$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm)"
+    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_sh.exe"
+    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_multipass_win.asm -o "$TMP/adreno_p4_c.exe"
+    cmp "$TMP/adreno_p4_sh.exe" "$TMP/adreno_p4_c.exe"
+    echo "    OK: adreno_multipass_bloom.exe ($(wc -c < "$TMP/adreno_p4_sh.exe") B, ${p4w_proven}/68 contracts PROVEN, selfhost == C17)"
+    if [ -w /mnt/c/Users/Public ] && [ -x /mnt/c/Windows/System32/cmd.exe ]; then
+        chmod +x "$TMP/adreno_p4_sh.exe"
+        "$TMP/adreno_p4_sh.exe" --snapshot "C:\\Users\\Public\\kyogre_p4_win_test.ppm" | tee "$TMP/adreno_p4_win.out"
+        grep -q '^ADRENO_WIN32_PHASE4_MULTIPASS_PROVEN$' "$TMP/adreno_p4_win.out"
+        test "$(wc -c < /mnt/c/Users/Public/kyogre_p4_win_test.ppm)" -eq 196623
+        if [ -f "$TMP/gpu_p4_bloom.ppm" ]; then
+            cmp "$TMP/gpu_p4_bloom.ppm" /mnt/c/Users/Public/kyogre_p4_win_test.ppm
+            echo "    OK: Native Windows 11 Phase 4 .exe PPM matches Linux WSL2 PPM byte-for-byte (196,623 bytes)!"
+        fi
+        rm -f /mnt/c/Users/Public/kyogre_p4_win_test.ppm
+    fi
 fi
 echo "PASS: All Phase 0, Phase 1, Phase 2, Phase 2.5, Phase 3 & Phase 4 GPU ABI, specgen, zero-cost library, shader language, ir3 oracle, and live silicon checks passed!"

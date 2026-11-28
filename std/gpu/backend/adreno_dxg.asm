@@ -531,7 +531,7 @@ slab_alloc:
         str w25, [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.allocation]
         lsr x9, x22, 12
         str x9,  [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.size_in_pages]
-        mov x9, 1                   // write protection bit
+        mov x9, dxg.D3DDDI_GPUVA_PROT_WRITE | dxg.D3DDDI_GPUVA_PROT_EXECUTE
         str x9,  [sp, frame.mapva + dxg.D3dddiMapGpuVirtualAddress.protection]
         mov x0, x23
         add x1, sp, frame.mapva
