@@ -3509,6 +3509,24 @@ static void test_portable_shaders(void) {
     CHECK(!assemble_raw_mem(ARCH_AARCH64,
                             "shader compute s, local=(1,1,1)\n\tlet fadd @ v0\n\tend_shader\nend\n", &b1),
           "phase3: reserved math builtin name rejected as shader alias");
+    {
+        const char *flt_bits_src =
+            "shader compute flt_k, local=(1, 1, 1)\n"
+            "\tv0 = -0.0\n"
+            "\tv1 = 0x1.8p+1\n"
+            "\tend_shader\n"
+            "end\n"
+            "emit flt_k as shader_ir\n";
+        CHECK(assemble_raw_mem(ARCH_AARCH64, flt_bits_src, &b1) && b1.len == 24,
+              "phase3: -0.0 and hex float literal emit exact 3-op shader_ir");
+        if (b1.len == 24) {
+            uint32_t imm0 = 0, imm1 = 0;
+            memcpy(&imm0, b1.data + 4, 4);
+            memcpy(&imm1, b1.data + 12, 4);
+            CHECK(imm0 == 0x80000000u && imm1 == 0x40400000u,
+                  "phase3: -0.0 preserves 0x80000000 sign bit and 0x1.8p+1 == 0x40400000 (3.0f)");
+        }
+    }
 
     bytebuf_free(&b1);
     bytebuf_free(&b2);

@@ -549,6 +549,7 @@ eval:
 
     cbz x0, .fail
     mov x19, x0                 // Expr*
+    bl clear_ev_reloc
     ldr x4, [x19, kyogre.EX_KIND]
 
     cmp x4, kyogre.EXPR_INT

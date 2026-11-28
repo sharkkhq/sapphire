@@ -515,10 +515,18 @@ int main(void) {
     assert(saw_ldg == 1 && saw_sy_after_ldg == 1);
     assert(saw_end == 1);           /* single END followed by >= 4 trailing NOPs */
 
-    /* Raw-IR bounds rejection check: invalid vreg=32 must fail lowering cleanly */
+    /* Raw-IR bounds rejection checks: invalid vreg=32 and invalid FMA imm32=32 must fail lowering cleanly */
     ops[0].dst = 32;
     assert(k_ir3_lower(&ir, code, 192, &art) == 0);
     ops[0].dst = 0;
+    {
+        ShaderIrOp bad_fma[2] = {
+            { .op = 23, .dst = 0, .src0 = 1, .src1 = 2, .imm32 = 32 },
+            { .op = 0,  .dst = 0, .src0 = 0, .src1 = 0, .imm32 = 0  },
+        };
+        ShaderIr bir = { .ops = bad_fma, .count = 2, .cap = 2, .local_x = 1, .local_y = 1, .local_z = 1, .num_bufs = 0 };
+        assert(k_ir3_lower(&bir, code, 192, &art) == 0);
+    }
 
     /* Overflow check: tiny output buffer returns 0 */
     assert(k_ir3_lower(&ir, code, 4, &art) == 0);
@@ -835,6 +843,8 @@ shader compute p3_ops, local=(8, 8, 1)
     fx  = u32_to_f32(tid)
     c0  = 2.5
     c1  = -0.25
+    v4  = -0.0
+    v5  = 0x1.8p+1
     hi  = fma(fx, c0, c1)
     hi  = fadd(hi, c0)
     hi  = fsub(hi, c1)

@@ -60,6 +60,9 @@ cs_emit_dispatch:
         ldr w9, [x21, shir.ShaderArtifact.full_regs]
         cmp w9, 48
         b.hi .fail
+        ldr w9, [x21, shir.ShaderArtifact.flags]
+        cmp w9, 64
+        b.hi .fail
 
         // Validate workgroup local dimensions (1..1024 each, product <= 1024) & nonzero grid
         ldr w22, [x20, CsDispatchDesc.local_x]

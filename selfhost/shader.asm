@@ -2,9 +2,9 @@
 // Byte-for-byte mirror of src/shader.c and std/gpu/adreno/ir3.asm.
 // x28 = State* throughout.
 
-SHADER_MAX   = 64
+SHADER_MAX   = 256
 SH_OPS_INIT  = 64
-SH_ALIAS_MAX = 64
+SH_ALIAS_MAX = 256
 
 SH_VREG_MAX     = 32
 SH_BUF_MAX      = 4
@@ -2223,6 +2223,10 @@ sh_ir3_cov:
     and x2, x2, 7
     and x3, x3, 7
     movi x4, 1 << 61
+    cmp w3, IR3_TYPE_F32
+    b.ne .cov_no_even
+    orr x4, x4, 1 << 55
+.cov_no_even:
     orr x4, x4, x2, lsl 50
     orr x4, x4, x3, lsl 46
     orr x4, x4, x0, lsl 32

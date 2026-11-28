@@ -958,7 +958,8 @@ static uint64_t ir3_mov_gpr(uint32_t dst, uint32_t src) {
            ((uint64_t)(dst & 0xffu) << 32) | (uint64_t)(src & 0xffu);
 }
 static uint64_t ir3_cov(uint32_t dst, uint32_t src, uint32_t src_type, uint32_t dst_type) {
-    return (1ULL << 61) | ((uint64_t)(src_type & 7u) << 50) | ((uint64_t)(dst_type & 7u) << 46) |
+    uint64_t round = (dst_type == IR3_TYPE_F32) ? (1ULL << 55) : 0ULL;
+    return (1ULL << 61) | round | ((uint64_t)(src_type & 7u) << 50) | ((uint64_t)(dst_type & 7u) << 46) |
            ((uint64_t)(dst & 0xffu) << 32) | (uint64_t)(src & 0xffu);
 }
 static uint64_t ir3_cat2(uint32_t op, uint32_t cond, uint32_t dst, uint32_t s1, uint32_t s2) {

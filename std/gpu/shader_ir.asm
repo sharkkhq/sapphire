@@ -113,7 +113,7 @@ struct ShaderArtifact
     const_vec4s: u32        // required constant vec4 count
     buf_cbase:   u32        // scalar const slot for buf0 VA lo/hi
     user_cbase:  u32        // scalar const slot for user uniform 0
-    flags:       u32
+    flags:       u32        // low 7 bits: target hardware branchstack (0..64)
 end
 assert ShaderArtifact.SIZE == 32
 

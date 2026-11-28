@@ -5,7 +5,7 @@
 //      using Stage 2 IEEE-754 `f32` ALU (`fadd/fsub/fmul/fma/fmin/fmax/fneg/ffloor`), SFU (`frcp/frsq/fsqrt`),
 //      conversions (`u32_to_f32/f32_to_u32/f32_to_s32`), `v0..v31` registers, and nested divergent `if/else/while`
 //   2. Lowers it AT ASSEMBLY TIME via `k_rt: emit raytrace_3d as adreno_a7xx` (with `k_rt.FULLREGS == 10`
-//      and `k_rt.BRANCHSTACK == 6` automatically wired into `SP_CS_CNTL_0`)
+//      and `k_rt.BRANCHSTACK == 8` automatically wired into `SP_CS_CNTL_0`)
 //   3. Dispatches 65,536 GPU threads (32x32 workgroups of 8x8) on live Qualcomm Adreno X1-85 via /dev/dxg
 //   4. Renders a 256x256 Phong-lit 3D sphere + cast-shadowed checkerboard floor + atmospheric sky gradient
 //   5. Verifies all 65,536 GPU pixels + 6 geometric scene landmarks (sky, sphere highlight, diffuse, shadow,
@@ -322,7 +322,7 @@ GRID_X     = IMG_W >> 3             // 32
 GRID_Y     = IMG_H >> 3             // 32
 GRID_Z     = 1
 
-// Single 336 KiB (84-page) GPU allocation layout:
+// Single 320 KiB (80-page) GPU allocation layout:
 //   +0x00000 : PM4 IB1 command stream (4 KiB)
 //   +0x01000 : Native Adreno A7xx ir3 shader binary copied from k_rt (up to 60 KiB)
 //   +0x10000 : 256x256 RGBA8 output framebuffer (256 KiB, 64 KiB aligned)
@@ -1147,6 +1147,7 @@ k_rt:
     emit raytrace_3d as adreno_a7xx
 
 assert k_rt.SIZE > 0
+assert k_rt.SIZE <= (OFF_FB - OFF_SHADER)
 assert (k_rt.SIZE & 127) == 0
 assert k_rt.INSTRLEN == (k_rt.SIZE >> 7)
 assert k_rt.FULLREGS == 10

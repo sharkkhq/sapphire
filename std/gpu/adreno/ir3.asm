@@ -127,7 +127,7 @@ end
 contract ir3_enc_cov
     inputs    x0, x1, x2, x3
     outputs   x0
-    clobbers  x1..x4
+    clobbers  x1..x4, flags
     stack_max 0
     stack_net 0
 end
@@ -271,12 +271,17 @@ ir3_enc_jump:
     ret
 
 // ir3_enc_cov(w0=dst_gpr, w1=src_gpr, w2=src_type, w3=dst_type) -> x0=insn64 (cat1 cov)
+// Uses IEEE-754 ROUND_EVEN (bit 55 = 1) when converting int->f32, ROUND_ZERO (0) for f32->int.
 ir3_enc_cov:
     and x0, x0, 0xff
     and x1, x1, 0xff
     and x2, x2, 7
     and x3, x3, 7
     movi x4, 1 << 61
+    cmp w3, IR3_TYPE_F32
+    b.ne .no_even
+    orr x4, x4, 1 << 55
+.no_even:
     orr x4, x4, x2, lsl 50
     orr x4, x4, x3, lsl 46
     orr x4, x4, x0, lsl 32
