@@ -95,3 +95,55 @@ struct Elf64Shdr
     sh_entsize:   u64
 end
 assert Elf64Shdr.SIZE == 64
+
+// ---- Reusable Parameterized W^X ELF64 Executable Header (232 bytes: Ehdr + RX + RW + NX-Stack) ----
+// Emits 0 bytes on import. Usage:
+//   ehdr:
+//       emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+// Precondition: text_end / rw_start are 0x1000-aligned so RX and RW never share a memory page!
+if_arch aarch64
+    ELF_HOST_MACHINE = EM_AARCH64
+elseif_arch x86
+    ELF_HOST_MACHINE = EM_X86_64
+else
+    ELF_HOST_MACHINE = EM_X86_64
+end
+
+region elf64_wx_header(entry, base, rx_size, rw_off, rw_vaddr, rw_filesz, rw_memsz, machine=ELF_HOST_MACHINE)
+    byte ELF_MAG0, ELF_MAG1, ELF_MAG2, ELF_MAG3
+    byte ELFCLASS64, ELFDATA2LSB, EV_CURRENT, ELFOSABI_NONE
+    fill 8, 0
+    word ET_EXEC
+    word machine
+    dword EV_CURRENT
+    qword entry
+    qword Elf64Ehdr.SIZE        // e_phoff = 64
+    qword 0                     // e_shoff = 0
+    dword 0                     // e_flags = 0
+    word Elf64Ehdr.SIZE         // e_ehsize = 64
+    word Elf64Phdr.SIZE         // e_phentsize = 56
+    word 3                      // e_phnum = 3 (RX PT_LOAD + RW PT_LOAD + NX PT_GNU_STACK)
+    word 0, 0, 0
+    // PT_LOAD[0]: Read + Execute (code & read-only data)
+    dword PT_LOAD
+    dword PF_R | PF_X
+    qword 0
+    qword base
+    qword base
+    qword rx_size
+    qword rx_size
+    qword 0x1000
+    // PT_LOAD[1]: Read + Write (mutable data & zero-initialized BSS; non-executable!)
+    dword PT_LOAD
+    dword PF_R | PF_W
+    qword rw_off
+    qword rw_vaddr
+    qword rw_vaddr
+    qword rw_filesz
+    qword rw_memsz
+    qword 0x1000
+    // PT_GNU_STACK: Read + Write (non-executable stack)
+    dword PT_GNU_STACK
+    dword PF_R | PF_W
+    qword 0, 0, 0, 0, 0, 16
+end
