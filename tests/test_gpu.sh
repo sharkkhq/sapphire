@@ -22,6 +22,7 @@ import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
+import "std/gpu/amd/pm4.asm" as apm4
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/gfx.asm" as gfx
 import "std/gpu/shader_ir.asm" as shir
@@ -43,7 +44,7 @@ done
 if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm std/gpu/adreno/a7xx_3d_regs.asm std/gpu/amd/pm4_regs.asm std/gpu/amd/gfx10_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/adreno/gfx.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/adreno/gfx.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm std/gpu/amd/pm4.asm; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -2043,4 +2044,144 @@ PYEOF
         echo "    SKIP live Windows 11 ARM64 glTF viewer execution"
     fi
 fi
-echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA & Windows glTF viewer checks passed!"
+
+echo "==> 19. AMD RDNA2 (GFX10.3) PM4 Emitter: Contracts, Selfhost/C17 Parity & Native x86-64 Oracle"
+cat > "$TMP/amd_pm4_adv.asm" << 'EOF'
+bits 64
+org 0x400000
+import "std/gpu/amd/pm4.asm" as apm4
+emit apm4.text
+EOF
+"$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
+"$KYOGRE"   advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
+cmp "$TMP/amd_pm4_ct_sh.txt" "$TMP/amd_pm4_ct_c.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 15
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_pm4_ct_sh.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_pm4_adv.asm")"
+
+cat > "$TMP/amd_pm4_wrap.asm" << 'EOF'
+bits 64
+import "std/gpu/amd/pm4.asm" as apm4
+export k_amd_pm4_init, function
+export k_amd_pm4_len_bytes, function
+export k_amd_pm4_pkt3_hdr, function
+export k_amd_pm4_emit_nop, function
+export k_amd_pm4_emit_pad_align, function
+export k_amd_pm4_emit_set_sh_reg1, function
+export k_amd_pm4_emit_set_sh_regs, function
+export k_amd_pm4_emit_set_context_reg1, function
+export k_amd_pm4_emit_set_uconfig_reg1, function
+export k_amd_pm4_emit_write_data32, function
+export k_amd_pm4_emit_write_data64, function
+export k_amd_pm4_emit_release_mem, function
+export k_amd_pm4_emit_acquire_mem, function
+export k_amd_pm4_emit_event_write, function
+export k_amd_pm4_emit_dispatch_direct, function
+region text, alloc, exec, align=16
+k_amd_pm4_init:                 jmp apm4.amd_pm4_init
+k_amd_pm4_len_bytes:            jmp apm4.amd_pm4_len_bytes
+k_amd_pm4_pkt3_hdr:             jmp apm4.amd_pm4_pkt3_hdr
+k_amd_pm4_emit_nop:             jmp apm4.amd_pm4_emit_nop
+k_amd_pm4_emit_pad_align:       jmp apm4.amd_pm4_emit_pad_align
+k_amd_pm4_emit_set_sh_reg1:     jmp apm4.amd_pm4_emit_set_sh_reg1
+k_amd_pm4_emit_set_sh_regs:     jmp apm4.amd_pm4_emit_set_sh_regs
+k_amd_pm4_emit_set_context_reg1: jmp apm4.amd_pm4_emit_set_context_reg1
+k_amd_pm4_emit_set_uconfig_reg1: jmp apm4.amd_pm4_emit_set_uconfig_reg1
+k_amd_pm4_emit_write_data32:    jmp apm4.amd_pm4_emit_write_data32
+k_amd_pm4_emit_write_data64:    jmp apm4.amd_pm4_emit_write_data64
+k_amd_pm4_emit_release_mem:     jmp apm4.amd_pm4_emit_release_mem
+k_amd_pm4_emit_acquire_mem:     jmp apm4.amd_pm4_emit_acquire_mem
+k_amd_pm4_emit_event_write:     jmp apm4.amd_pm4_emit_event_write
+k_amd_pm4_emit_dispatch_direct: jmp apm4.amd_pm4_emit_dispatch_direct
+emit apm4.text
+end
+EOF
+"$SELFHOST" as --arch x86 --format elf64-obj -I . "$TMP/amd_pm4_wrap.asm" -o "$TMP/amd_pm4_sh.o"
+"$KYOGRE"   as --arch x86 --format elf64-obj -I . "$TMP/amd_pm4_wrap.asm" -o "$TMP/amd_pm4_c.o"
+cmp "$TMP/amd_pm4_sh.o" "$TMP/amd_pm4_c.o"
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    cat > "$TMP/amd_pm4_oracle.c" << 'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+
+typedef struct { uint32_t *base; uint64_t dwords; uint64_t cap; } AmdPm4Stream;
+
+extern AmdPm4Stream *k_amd_pm4_init(AmdPm4Stream *s, uint32_t *buf, uint64_t cap);
+extern uint64_t k_amd_pm4_len_bytes(AmdPm4Stream *s);
+extern uint32_t k_amd_pm4_pkt3_hdr(uint32_t op, uint32_t payload_cnt, uint32_t shader_type);
+extern uint64_t k_amd_pm4_emit_nop(AmdPm4Stream *s, uint32_t total_dwords);
+extern uint64_t k_amd_pm4_emit_pad_align(AmdPm4Stream *s, uint32_t align_dwords);
+extern uint64_t k_amd_pm4_emit_set_sh_reg1(AmdPm4Stream *s, uint32_t reg, uint32_t val, uint32_t sh);
+extern uint64_t k_amd_pm4_emit_set_sh_regs(AmdPm4Stream *s, uint32_t reg, const uint32_t *vals, uint32_t cnt, uint32_t sh);
+extern uint64_t k_amd_pm4_emit_set_context_reg1(AmdPm4Stream *s, uint32_t reg, uint32_t val);
+extern uint64_t k_amd_pm4_emit_set_uconfig_reg1(AmdPm4Stream *s, uint32_t reg, uint32_t val);
+extern uint64_t k_amd_pm4_emit_write_data32(AmdPm4Stream *s, uint64_t va, uint32_t val, uint32_t sh);
+extern uint64_t k_amd_pm4_emit_write_data64(AmdPm4Stream *s, uint64_t va, uint64_t val, uint32_t sh);
+extern uint64_t k_amd_pm4_emit_release_mem(AmdPm4Stream *s, uint32_t ev, uint32_t dsel, uint64_t va, uint64_t data, uint32_t gcr);
+extern uint64_t k_amd_pm4_emit_acquire_mem(AmdPm4Stream *s, uint32_t gcr, uint32_t sh);
+extern uint64_t k_amd_pm4_emit_event_write(AmdPm4Stream *s, uint32_t ev, uint32_t idx, uint32_t sh);
+extern uint64_t k_amd_pm4_emit_dispatch_direct(AmdPm4Stream *s, uint32_t gx, uint32_t gy, uint32_t gz, uint32_t init);
+
+#define PKT3_EXPECT(op, cnt, sh) ((3u << 30) | (((cnt) & 0x3fffu) << 16) | (((op) & 0xffu) << 8) | (((sh) & 1u) << 1))
+
+int main(void) {
+    uint32_t buf[64];
+    AmdPm4Stream s;
+    assert(k_amd_pm4_init(&s, buf, 64) == &s);
+    assert(k_amd_pm4_len_bytes(&s) == 0);
+    assert(k_amd_pm4_pkt3_hdr(0x10, 0, 0) == 0xffff1000u);
+    assert(k_amd_pm4_pkt3_hdr(0x76, 2, 1) == PKT3_EXPECT(0x76, 1, 1));
+
+    /* 1-dword header-only NOP + 3-dword NOP */
+    assert(k_amd_pm4_emit_nop(&s, 1) == 1 && buf[0] == 0xffff1000u);
+    assert(k_amd_pm4_emit_nop(&s, 3) == 1 && buf[1] == PKT3_EXPECT(0x10, 1, 0) && buf[2] == 0 && buf[3] == 0);
+
+    /* SET_SH_REG single + multi (COMPUTE_PGM_LO = 0xb830 -> sh_off = 0x20c) */
+    assert(k_amd_pm4_emit_set_sh_reg1(&s, 0xb830, 0x12345678u, 1) == 1);
+    assert(buf[4] == PKT3_EXPECT(0x76, 1, 1) && buf[5] == 0x20cu && buf[6] == 0x12345678u);
+    uint32_t pair[2] = { 0xaaaa1111u, 0xbbbb2222u };
+    assert(k_amd_pm4_emit_set_sh_regs(&s, 0xb900, pair, 2, 1) == 1);
+    assert(buf[7] == PKT3_EXPECT(0x76, 2, 1) && buf[8] == 0x240u && buf[9] == 0xaaaa1111u && buf[10] == 0xbbbb2222u);
+
+    /* WRITE_DATA 32-bit (5 dwords) */
+    assert(k_amd_pm4_emit_write_data32(&s, 0x0000100020000000ULL, 0xdeadbeefu, 1) == 1);
+    assert(buf[11] == PKT3_EXPECT(0x37, 3, 1));
+    assert(buf[12] == ((5u << 8) | (1u << 20)));
+    assert(buf[13] == 0x20000000u && buf[14] == 0x00001000u && buf[15] == 0xdeadbeefu);
+
+    /* RELEASE_MEM BOTTOM_OF_PIPE_TS (0x28 -> idx=5) + GL2_WB (1<<21) */
+    assert(k_amd_pm4_emit_release_mem(&s, 0x28, (3u << 29), 0x0000100020000008ULL, 0, (1u << 21)) == 1);
+    assert(buf[16] == PKT3_EXPECT(0x49, 6, 0));
+    assert(buf[17] == (0x28u | (5u << 8) | (1u << 21)));
+    assert(buf[18] == (3u << 29) && buf[19] == 0x20000008u && buf[20] == 0x00001000u && buf[23] == 0);
+
+    /* ACQUIRE_MEM (8 dwords) + EVENT_WRITE CS_PARTIAL_FLUSH (2 dwords) + DISPATCH_DIRECT (5 dwords) */
+    assert(k_amd_pm4_emit_acquire_mem(&s, 0xc380u, 1) == 1);
+    assert(buf[24] == PKT3_EXPECT(0x58, 6, 1) && buf[26] == 0xffffffffu && buf[27] == 0xffu && buf[30] == 0xau && buf[31] == 0xc380u);
+    assert(k_amd_pm4_emit_event_write(&s, 0x7, 4, 1) == 1);
+    assert(buf[32] == PKT3_EXPECT(0x46, 0, 1) && buf[33] == (0x7u | (4u << 8)));
+    assert(k_amd_pm4_emit_dispatch_direct(&s, 8, 4, 1, 0x8001u) == 1);
+    assert(buf[34] == PKT3_EXPECT(0x15, 3, 1) && buf[35] == 8 && buf[36] == 4 && buf[37] == 1 && buf[38] == 0x8001u);
+    assert(s.dwords == 39);
+
+    /* pad_align to 8 dwords -> pads 39 -> 40 with 1 header-only NOP */
+    assert(k_amd_pm4_emit_pad_align(&s, 8) == 1 && s.dwords == 40 && buf[39] == 0xffff1000u);
+
+    /* Negative & overflow checks (atomic: dwords unchanged on failure) */
+    assert(k_amd_pm4_emit_set_sh_reg1(&s, 0x100, 0, 1) == 0 && s.dwords == 40);
+    assert(k_amd_pm4_emit_write_data32(&s, 0x1001, 0, 1) == 0 && s.dwords == 40);
+    assert(k_amd_pm4_emit_release_mem(&s, 0x28, 0, 0x1004, 0, 0) == 0 && s.dwords == 40);
+    assert(k_amd_pm4_emit_dispatch_direct(&s, 0, 1, 1, 1) == 0 && s.dwords == 40);
+    AmdPm4Stream tiny;
+    assert(k_amd_pm4_init(&tiny, buf, 4) == &tiny);
+    assert(k_amd_pm4_emit_write_data32(&tiny, 0x1000, 1, 1) == 0 && tiny.dwords == 0);
+    printf("    OK: AMD GFX10+ PM4 emitter verified (15/15 PROVEN, 0 findings, %llu dwords oracle-checked)\n",
+           (unsigned long long)s.dwords);
+    return 0;
+}
+EOF
+    gcc -O2 "$TMP/amd_pm4_oracle.c" "$TMP/amd_pm4_sh.o" -o "$TMP/amd_pm4_oracle"
+    "$TMP/amd_pm4_oracle"
+fi
+echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2 checks passed!"
