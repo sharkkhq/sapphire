@@ -179,6 +179,14 @@ contract amd_pm4_emit_draw_auto
     stack_net 0
 end
 
+contract amd_pm4_emit_draw_index2
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -783,6 +791,56 @@ amd_pm4_emit_draw_auto:
     mov [r10 + 12], esi
     mov dword [r10 + 16], apm4r.DI_SRC_SEL_AUTO_INDEX
     mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_draw_index2(rdi=stream, rsi=idx_gpu_va, edx=index_count, ecx=vgt_index_type(0=u16,1=u32), r8d=num_instances) -> rax=1/0
+// Emits PKT3_NUM_INSTANCES (2 dw) + PKT3_INDEX_TYPE (2 dw) + PKT3_DRAW_INDEX_2 (6 dw) = 10 dwords.
+amd_pm4_emit_draw_index2:
+    test rdi, rdi
+    jz .fail
+    test rsi, rsi
+    jz .fail
+    test edx, edx
+    jz .fail
+    test r8d, r8d
+    jz .fail
+    cmp ecx, 1
+    ja .fail
+    // Alignment check: 2B for u16, 4B for u32
+    test ecx, ecx
+    jnz .chk4
+    test rsi, 1
+    jnz .fail
+    jmp .chk_cap
+.chk4:
+    test rsi, 3
+    jnz .fail
+.chk_cap:
+    mov r9, [rdi + AmdPm4Stream.dwords]
+    lea r10, [r9 + 10]
+    cmp r10, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r11, [rdi + AmdPm4Stream.base]
+    test r11, r11
+    jz .fail
+    lea r11, [r11 + r9 * 4]
+    mov dword [r11 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_NUM_INSTANCES << apm4r.PM4_OPCODE_SHIFT)
+    mov [r11 + 4], r8d
+    mov dword [r11 + 8], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_INDEX_TYPE << apm4r.PM4_OPCODE_SHIFT)
+    mov [r11 + 12], ecx
+    mov dword [r11 + 16], (3 << apm4r.PM4_TYPE3_SHIFT) | (4 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DRAW_INDEX_2 << apm4r.PM4_OPCODE_SHIFT)
+    mov [r11 + 20], edx         // max_index_count
+    mov [r11 + 24], esi         // idx_va_lo
+    mov rax, rsi
+    shr rax, 32
+    mov [r11 + 28], eax         // idx_va_hi
+    mov [r11 + 32], edx         // index_count
+    mov dword [r11 + 36], apm4r.DI_SRC_SEL_DMA
+    mov [rdi + AmdPm4Stream.dwords], r10
     mov eax, 1
     ret
 .fail:

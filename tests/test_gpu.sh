@@ -2058,7 +2058,7 @@ EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
 cmp "$TMP/amd_pm4_ct_sh.txt" "$TMP/amd_pm4_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 19
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 20
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_pm4_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_pm4_adv.asm")"
 
@@ -2203,13 +2203,13 @@ echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 33/33 contracts PROVE
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
 cmp "$TMP/amd_p1_ct_sh.txt" "$TMP/amd_p1_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 65
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 66
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_p1_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_phase1.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_sh"
 "$KYOGRE"   as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_c"
 cmp "$TMP/amd_phase1_sh" "$TMP/amd_phase1_c"
-echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 65/65 contracts PROVEN, selfhost == C17)"
+echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 66/66 contracts PROVEN, selfhost == C17)"
 
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
     chmod +x "$TMP/amd_probe_sh" "$TMP/amd_phase1_sh"
@@ -2295,11 +2295,11 @@ fi
 # 21b. Contract proofs, builds, and live RX 6700 XT silicon verification for all 3 compute demos
 for ex in amd_compute_ppm amd_3d_raytrace amd_sgemm_atomic; do
     "$SELFHOST" advise --arch x86 -I . --contracts "examples/gpu/${ex}.asm" > "$TMP/${ex}_ct.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 67
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 68
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/${ex}_ct.txt"
     test -z "$("$SELFHOST" advise --arch x86 -I . "examples/gpu/${ex}.asm")"
     "$SELFHOST" as --arch x86 -I . "examples/gpu/${ex}.asm" -o "$TMP/${ex}_sh"
-    echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 67/67 contracts PROVEN, 0 findings)"
+    echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 68/68 contracts PROVEN, 0 findings)"
 done
 
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
@@ -2327,7 +2327,7 @@ import "std/gpu/amd/gfx.asm" as agfx
 assert ag3d.GE_MULTI_PRIM_IB_RESET_EN == 0x3092c
 assert ag3d.DB_Z_INFO == 0x28040
 assert ag3d.CB_COLOR0_INFO == 0x28c70
-assert agfx.AmdGfxDrawDesc.SIZE == 104
+assert agfx.AmdGfxDrawDesc.SIZE == 120
 EOF
 "$SELFHOST" as --arch x86 -I . "$TMP/amd_3d_zero.asm" -o "$TMP/amd_3d_zero.bin"
 test "$(wc -c < "$TMP/amd_3d_zero.bin")" -eq 0
@@ -2390,11 +2390,11 @@ fi
 
 # 22c. Contract verification & build of examples/gpu/amd_hw_3d_cube.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_3d_cube.asm > "$TMP/amd_cube_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 67
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 68
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_cube_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm -o "$TMP/amd_hw_3d_cube_sh"
-echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 67/67 contracts PROVEN, 0 findings)"
+echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 68/68 contracts PROVEN, 0 findings)"
 
 # 22d. Live AMD RDNA2 hardware 3D depth-buffered cube silicon proof
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
@@ -2450,11 +2450,11 @@ fi
 
 # 23b. Contract verification & build of examples/gpu/amd_hw_tex_pbr.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_tex_pbr.asm > "$TMP/amd_tex_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -eq 68
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -eq 69
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_tex_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm -o "$TMP/amd_hw_tex_pbr_sh"
-echo "    OK: amd_hw_tex_pbr ($(wc -c < "$TMP/amd_hw_tex_pbr_sh") B, 68/68 contracts PROVEN, 0 findings)"
+echo "    OK: amd_hw_tex_pbr ($(wc -c < "$TMP/amd_hw_tex_pbr_sh") B, 69/69 contracts PROVEN, 0 findings)"
 
 # 23c. Live AMD RDNA2 hardware bilinear textured PBR cube silicon proof
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then

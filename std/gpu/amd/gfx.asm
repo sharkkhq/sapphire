@@ -37,12 +37,22 @@ struct AmdGfxDrawDesc
     color_swap:          u32    // +88  0=SWAP_STD (RGBA8), 1=SWAP_ALT (BGRA8)
     _pad0:               u32    // +92
     fs_tex_table_gpu_va: u64    // +96  optional 16B-aligned FS T#/S# descriptor table GPU VA (s[0:1], 48B/slot)
+    idx_gpu_va:          u64    // +104 optional 2B/4B-aligned index buffer GPU VA (used when idx_type != 0)
+    idx_type:            u32    // +112 0=auto/non-indexed, 1=u16 (DRAW_INDEX_2), 2=u32 (DRAW_INDEX_2)
+    draw_flags:          u32    // +116 bit0=AMD_GFX_DRAW_NO_CLEAR_STATE, bit1=AMD_GFX_DRAW_NO_FLUSH
 end
-assert AmdGfxDrawDesc.SIZE == 104
+assert AmdGfxDrawDesc.SIZE == 120
 assert AmdGfxDrawDesc.vs_gpu_va == 24
 assert AmdGfxDrawDesc.fs_gpu_va == 48
 assert AmdGfxDrawDesc.vb_gpu_va == 72
 assert AmdGfxDrawDesc.fs_tex_table_gpu_va == 96
+assert AmdGfxDrawDesc.idx_gpu_va == 104
+
+AMD_GFX_IDX_NONE            = 0
+AMD_GFX_IDX_U16             = 1
+AMD_GFX_IDX_U32             = 2
+AMD_GFX_DRAW_NO_CLEAR_STATE = 1
+AMD_GFX_DRAW_NO_FLUSH       = 2
 
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
@@ -249,8 +259,17 @@ amd_gfx_emit_draw:
         ja .fail_rb
         cmp dword [r12 + AmdGfxDrawDesc.color_swap], 1
         ja .fail_rb
+        cmp dword [r12 + AmdGfxDrawDesc.idx_type], 2
+        ja .fail_rb
+        cmp dword [r12 + AmdGfxDrawDesc.idx_type], 0
+        je .idx_ok
+        cmp qword [r12 + AmdGfxDrawDesc.idx_gpu_va], 0
+        je .fail_rb
+    .idx_ok:
 
-        // 1. Context control + CLEAR_STATE baseline + cache invalidate
+        // 1. Context control + CLEAR_STATE baseline + cache invalidate (optional for multi-draw)
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_NO_CLEAR_STATE
+        jnz .skip_clear_state
         mov rdi, rbx
         call apm4.amd_pm4_emit_context_control
         test rax, rax
@@ -261,10 +280,11 @@ amd_gfx_emit_draw:
         jz .fail_rb
         mov rdi, rbx
         mov esi, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_INV
-        mov edx, apm4r.PM4_SHADER_TYPE_GFX
+        xor edx, edx                // apm4r.PM4_SHADER_TYPE_GFX = 0
         call apm4.amd_pm4_emit_acquire_mem
         test rax, rax
         jz .fail_rb
+    .skip_clear_state:
 
         // 2. Geometry engine, GFX10.3 preamble & legacy Wave32 VS pipeline stages
         mov rdi, rbx
@@ -1212,7 +1232,7 @@ amd_gfx_emit_draw:
         jz .fail_rb
 
     .do_draw:
-        // 9. VGT_PRIMITIVE_TYPE = TRILIST (PKT3_SET_UCONFIG_REG_INDEX idx=1) + DRAW_INDEX_AUTO
+        // 9. VGT_PRIMITIVE_TYPE = TRILIST (PKT3_SET_UCONFIG_REG_INDEX idx=1) + DRAW_INDEX_AUTO or DRAW_INDEX_2
         mov rdi, rbx
         mov esi, ag3d.VGT_PRIMITIVE_TYPE
         mov edx, apm4r.DI_PT_TRILIST
@@ -1221,18 +1241,36 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
+        mov ecx, [r12 + AmdGfxDrawDesc.idx_type]
+        test ecx, ecx
+        jnz .draw_indexed
         mov rdi, rbx
         mov esi, [r12 + AmdGfxDrawDesc.vertex_count]
         mov edx, 1
         call apm4.amd_pm4_emit_draw_auto
         test rax, rax
         jz .fail_rb
+        jmp .post_draw
+
+    .draw_indexed:
+        sub ecx, 1                  // 1->VGT_INDEX_16(0), 2->VGT_INDEX_32(1)
+        mov rdi, rbx
+        mov rsi, [r12 + AmdGfxDrawDesc.idx_gpu_va]
+        mov edx, [r12 + AmdGfxDrawDesc.vertex_count]
+        mov r8d, 1
+        call apm4.amd_pm4_emit_draw_index2
+        test rax, rax
+        jz .fail_rb
+
+    .post_draw:
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_NO_FLUSH
+        jnz .ok_done
 
         // 10. Drain PS -> flush & invalidate CB/DB -> EOP GL2 writeback so rendered pixels are host-visible
         mov rdi, rbx
         mov esi, ag10r.PS_PARTIAL_FLUSH
         mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
-        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        xor ecx, ecx                // apm4r.PM4_SHADER_TYPE_GFX = 0
         call apm4.amd_pm4_emit_event_write
         test rax, rax
         jz .fail_rb
@@ -1254,6 +1292,7 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
+    .ok_done:
         mov eax, 1
         jmp .done
 
