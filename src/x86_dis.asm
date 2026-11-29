@@ -793,8 +793,39 @@ disasm_one:
     bl sys.out_cstr
     b .ok
 .e3: cmp x21, 0xa2
-    b.ne .e4
+    b.ne .e3_ae
     adr x0, t_s_cpuid
+    bl sys.out_cstr
+    b .ok
+.e3_ae:
+    cmp x21, 0xae
+    b.ne .e4
+    ldr x4, [sp, DC_POS]
+    ldr x5, [sp, DC_LEN]
+    cmp x4, x5
+    b.ge .e4
+    ldrb w6, [x19, x4]
+    cmp w6, 0xe8
+    b.eq .e3_lf
+    cmp w6, 0xf0
+    b.eq .e3_mf
+    cmp w6, 0xf8
+    b.ne .e4
+    add x4, x4, 1
+    str x4, [sp, DC_POS]
+    adr x0, t_s_sfence
+    bl sys.out_cstr
+    b .ok
+.e3_lf:
+    add x4, x4, 1
+    str x4, [sp, DC_POS]
+    adr x0, t_s_lfence
+    bl sys.out_cstr
+    b .ok
+.e3_mf:
+    add x4, x4, 1
+    str x4, [sp, DC_POS]
+    adr x0, t_s_mfence
     bl sys.out_cstr
     b .ok
 .e4:
@@ -1962,6 +1993,9 @@ t_s_rdtsc:     byte "rdtsc",0
 t_s_ud2:       byte "ud2",0
 t_s_syscall:   byte "syscall",0
 t_s_xgetbv:    byte "xgetbv",0
+t_s_lfence:    byte "lfence",0
+t_s_mfence:    byte "mfence",0
+t_s_sfence:    byte "sfence",0
 t_s_mm:        byte "mm",0
 t_s_cl:        byte "cl",0
 t_sz_b:        byte "byte ",0

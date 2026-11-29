@@ -4053,6 +4053,9 @@ encode_stmt:
 .k_ud2:        byte "ud2",0
 .k_syscall:    byte "syscall",0
 .k_xgetbv:     byte "xgetbv",0
+.k_lfence:     byte "lfence",0
+.k_mfence:     byte "mfence",0
+.k_sfence:     byte "sfence",0
 .k_vzeroupper: byte "vzeroupper",0
 .k_vzeroall:   byte "vzeroall",0
 .k_iret:  byte "iret",0
@@ -4135,6 +4138,9 @@ align 8
     qword .k_ud2,        (2<<24)|(0x0b<<8)|0x0f, 0
     qword .k_syscall,    (2<<24)|(0x05<<8)|0x0f, 0
     qword .k_xgetbv,     (3<<24)|(0xd0<<16)|(0x01<<8)|0x0f, 0
+    qword .k_lfence,     (3<<24)|(0xe8<<16)|(0xae<<8)|0x0f, 0
+    qword .k_mfence,     (3<<24)|(0xf0<<16)|(0xae<<8)|0x0f, 0
+    qword .k_sfence,     (3<<24)|(0xf8<<16)|(0xae<<8)|0x0f, 0
     qword .k_vzeroupper, (3<<24)|(0x77<<16)|(0xf8<<8)|0xc5, 0
     qword .k_vzeroall,   (3<<24)|(0x77<<16)|(0xfc<<8)|0xc5, 0
     qword 0, 0, 0

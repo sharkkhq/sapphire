@@ -1685,8 +1685,14 @@ fn:
     jmp r15
     int 0x80
     ret 16
+    lfence
+    mfence
+    sfence
 EOF
 "$SH" as --arch x86 "$TMP/x86_ctrl_reg.asm" -o "$TMP/x86_ctrl_reg_sh.bin"
 ./bootstrap/kyogre as --arch x86 "$TMP/x86_ctrl_reg.asm" -o "$TMP/x86_ctrl_reg_c17.bin"
 cmp "$TMP/x86_ctrl_reg_sh.bin" "$TMP/x86_ctrl_reg_c17.bin"
+"$SH" dis --arch x86 --bits 64 --source "$TMP/x86_ctrl_reg_sh.bin" -o "$TMP/x86_ctrl_reg_dis.asm"
+"$SH" as --arch x86 "$TMP/x86_ctrl_reg_dis.asm" -o "$TMP/x86_ctrl_reg_rt.bin"
+cmp "$TMP/x86_ctrl_reg_sh.bin" "$TMP/x86_ctrl_reg_rt.bin"
 echo "PASS: All 16 pure-Kyogre fuzzer & x86_enc regression tests passed!"
