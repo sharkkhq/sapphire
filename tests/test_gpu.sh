@@ -23,6 +23,8 @@ import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/rdna.asm" as rdna
+import "std/gpu/amd/compute.asm" as acs
 import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/gfx.asm" as gfx
@@ -45,7 +47,7 @@ done
 if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm std/gpu/adreno/a7xx_3d_regs.asm std/gpu/amd/pm4_regs.asm std/gpu/amd/gfx10_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/adreno/gfx.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm std/gpu/amd/pm4.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/adreno/gfx.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm std/gpu/amd/pm4.asm std/gpu/amd/rdna.asm std/gpu/amd/compute.asm; then
     echo "FAIL: Layer 1 GPU module must be freestanding (no OS/syscall references)"; exit 1
 fi
 echo "    OK: 0 bytes on import + Layer 0/1 freestanding boundaries verified (aarch64 + x86)"
@@ -2219,5 +2221,100 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
     fi
 else
     echo "    SKIP live AMD RDNA2 execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
+fi
+
+echo "==> 21. AMD RDNA2 Phase 2: emit ... as amd_rdna2 (llvm-mc Oracle + Live Compute/3D Raytrace/LDS+Atomic)"
+# 21a. Cross-arch byte-identical emission + llvm-mc -mcpu=gfx1030 disassemble oracle
+cat > "$TMP/r2_oracle.asm" << 'EOF'
+shader compute r2_all, local=(8, 8, 1), shared=256
+    buffer out_buf @ 0
+    buffer in_buf  @ 1
+    uniform width  @ 0
+    let gx @ v0, gy @ v1, w @ v2, idx @ v3, off @ v4
+    let a @ v5, b @ v6, c @ v7, t @ v8
+    gx  = global_id.x
+    gy  = global_id.y
+    w   = width
+    idx = gy * w
+    idx = idx + gx
+    off = idx << 2
+    a = load32 in_buf[off]
+    b = u32_to_f32(a)
+    c = 1.5
+    t = fma(b, c, b)
+    t = fsqrt(t)
+    t = frcp(t)
+    t = frsq(t)
+    t = ffloor(t)
+    t = fneg(t)
+    t = fabs(t)
+    a = f32_to_u32(t)
+    if u32 gx < gy then
+        a = a + 1
+    else
+        a = a + 2
+    end
+    c = 0
+    while u32 c < w do
+        a = a ^ c
+        c = c + 1
+    end
+    store_shared32 [off], a
+    barrier
+    a = load_shared32 [off]
+    t = atomic_add32 out_buf[off], a
+    store32 out_buf[off], t
+    end_shader
+end
+org 0
+sh_r2:
+    emit r2_all as amd_rdna2
+assert (sh_r2.SIZE & 255) == 0
+assert sh_r2.FULLREGS == 24
+assert sh_r2.CONSTVEC4S == 1
+assert sh_r2.USER_CBASE == 8
+assert sh_r2.BRANCHSTACK == 1
+EOF
+"$SELFHOST" as --arch aarch64 "$TMP/r2_oracle.asm" -o "$TMP/r2_arm.bin"
+"$SELFHOST" as --arch x86     "$TMP/r2_oracle.asm" -o "$TMP/r2_x86.bin"
+cmp "$TMP/r2_arm.bin" "$TMP/r2_x86.bin"
+if command -v llvm-mc >/dev/null 2>&1; then
+    python3 - "$TMP/r2_x86.bin" << 'PYEOF'
+import subprocess, sys
+data = open(sys.argv[1], "rb").read()
+hex_bytes = " ".join(f"0x{b:02x}" for b in data)
+p = subprocess.run(["llvm-mc", "-disassemble", "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx1030"], input=hex_bytes, text=True, capture_output=True)
+assert p.returncode == 0 and "invalid" not in p.stderr.lower() and "warning" not in p.stderr.lower(), p.stderr
+insns = [l.strip() for l in p.stdout.splitlines() if l.strip() and not l.strip().startswith(".")]
+for expect in ("v_mul_lo_u32", "global_load_dword", "v_fma_f32", "v_sqrt_f32", "s_and_saveexec_b32", "s_andn2_b32", "s_or_b32", "ds_write_b32", "s_barrier", "ds_read_b32", "global_atomic_add", "global_store_dword", "s_endpgm"):
+    assert any(expect in x for x in insns), f"missing expected RDNA2 insn {expect}"
+print(f"    OK: emit ... as amd_rdna2 verified via llvm-mc -mcpu=gfx1030 ({len(data)} B, aarch64 == x86)")
+PYEOF
+fi
+
+# 21b. Contract proofs, builds, and live RX 6700 XT silicon verification for all 3 compute demos
+for ex in amd_compute_ppm amd_3d_raytrace amd_sgemm_atomic; do
+    "$SELFHOST" advise --arch x86 -I . --contracts "examples/gpu/${ex}.asm" > "$TMP/${ex}_ct.txt"
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 63
+    ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/${ex}_ct.txt"
+    test -z "$("$SELFHOST" advise --arch x86 -I . "examples/gpu/${ex}.asm")"
+    "$SELFHOST" as --arch x86 -I . "examples/gpu/${ex}.asm" -o "$TMP/${ex}_sh"
+    echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 63/63 contracts PROVEN, 0 findings)"
+done
+
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
+    chmod +x "$TMP/amd_compute_ppm_sh" "$TMP/amd_3d_raytrace_sh" "$TMP/amd_sgemm_atomic_sh"
+    if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        "$TMP/amd_compute_ppm_sh" | tee "$TMP/amd_comp.out"
+        grep -q '^AMD_RDNA2_COMPUTE_PROVEN: dev=0x.* pixels_verified=65536 shader_bytes=256 px_42_100=0xff4e642a$' "$TMP/amd_comp.out"
+        "$TMP/amd_3d_raytrace_sh" | tee "$TMP/amd_rt.out"
+        grep -q '^AMD_RDNA2_3D_RAYTRACE_PROVEN: dev=0x.* shader_bytes=1280 bright_px=9610 center_px=0xff854b22 sky_px=0xffc0835f$' "$TMP/amd_rt.out"
+        "$TMP/amd_sgemm_atomic_sh" | tee "$TMP/amd_lds.out"
+        grep -q '^AMD_RDNA2_LDS_ATOMIC_PROVEN: dev=0x.* lanes=1024 atomic_sum=66560$' "$TMP/amd_lds.out"
+    else
+        echo "    SKIP live AMD RDNA2 Phase 2 compute execution (no AMDGPU render node)"
+    fi
+else
+    echo "    SKIP live AMD RDNA2 Phase 2 compute execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2 checks passed!"
