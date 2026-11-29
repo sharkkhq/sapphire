@@ -2155,6 +2155,7 @@ encode_stmt:
     ldr x0, [x23, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
+    mov x26, x0
     bl .init_es
     mov x4, 1
     str x4, [sp, 48 + ES_OPLEN]
@@ -2162,7 +2163,7 @@ encode_stmt:
     str x4, [sp, 48 + ES_OP0]
     mov x4, 1
     str x4, [sp, 48 + ES_IBYTES]
-    str x0, [sp, 48 + ES_IVAL]
+    str x26, [sp, 48 + ES_IVAL]
     b .build_and_finish
 
 .chk_ret16:
@@ -2182,6 +2183,7 @@ encode_stmt:
     ldr x0, [x23, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
+    mov x26, x0
     bl .init_es
     mov x4, 1
     str x4, [sp, 48 + ES_OPLEN]
@@ -2189,7 +2191,7 @@ encode_stmt:
     str x4, [sp, 48 + ES_OP0]
     mov x4, 2
     str x4, [sp, 48 + ES_IBYTES]
-    str x0, [sp, 48 + ES_IVAL]
+    str x26, [sp, 48 + ES_IVAL]
     b .build_and_finish
 
 .chk_jmp_call:
@@ -2221,6 +2223,7 @@ encode_stmt:
     csel x5, x6, x5, ne
     lsl x5, x5, 16
     str x5, [sp, 48 + ES_MODRM]
+    ldr x4, [x23, XO_KIND]
     cmp x4, XOP_REG
     b.ne .jc_ind_mem
     add x0, sp, 48
