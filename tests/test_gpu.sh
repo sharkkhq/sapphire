@@ -2468,4 +2468,97 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
 else
     echo "    SKIP live AMD RDNA2 Phase 4 textured PBR execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
 fi
-echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2 checks passed!"
+
+echo "==> 24. AMD RDNA3 (gfx1100) Target Oracle & Unified std/gpu/backend/amd_drm.asm"
+cat > "$TMP/r3_oracle.asm" << 'EOF'
+shader compute r3_cs, local=(8, 8, 1), shared=256
+    buffer out_buf @ 0
+    buffer in_buf  @ 1
+    uniform width  @ 0
+    let gx @ v0, gy @ v1, w @ v2, idx @ v3, off @ v4
+    let a @ v5, b @ v6, c @ v7, t @ v8
+    gx  = global_id.x
+    gy  = global_id.y
+    w   = width
+    idx = gy * w
+    idx = idx + gx
+    off = idx << 2
+    a = load32 in_buf[off]
+    b = u32_to_f32(a)
+    c = 1.5
+    t = fma(b, c, b)
+    a = f32_to_u32(t)
+    if u32 gx < gy then
+        a = a + 1
+    else
+        a = a + 2
+    end
+    c = 0
+    while u32 c < w do
+        a = a ^ c
+        c = c + 1
+    end
+    store_shared32 [off], a
+    barrier
+    a = load_shared32 [off]
+    t = atomic_add32 out_buf[off], a
+    store32 out_buf[off], t
+    end_shader
+end
+shader fragment r3_fs
+    texture albedo @ 0
+    v4 = bary(0)
+    v5 = bary(1)
+    (v0, v1, v2, v3) = sample2d(albedo, v4, v5)
+    end_shader
+end
+org 0
+sh_r3_cs: emit r3_cs as amd_rdna3
+sh_r3_fs: emit r3_fs as amd_rdna3
+assert (sh_r3_cs.SIZE & 255) == 0
+assert (sh_r3_fs.SIZE & 255) == 0
+EOF
+"$SELFHOST" as --arch aarch64 "$TMP/r3_oracle.asm" -o "$TMP/r3_a64.bin"
+"$SELFHOST" as --arch x86     "$TMP/r3_oracle.asm" -o "$TMP/r3_x86.bin"
+cmp "$TMP/r3_a64.bin" "$TMP/r3_x86.bin"
+if command -v llvm-mc >/dev/null 2>&1; then
+    python3 - "$TMP/r3_x86.bin" << 'PYEOF'
+import subprocess, sys
+data = open(sys.argv[1], "rb").read()
+hex_bytes = " ".join(f"0x{b:02x}" for b in data)
+p = subprocess.run(["llvm-mc", "-disassemble", "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx1100"], input=hex_bytes, text=True, capture_output=True)
+assert p.returncode == 0 and "invalid" not in p.stderr.lower() and "warning" not in p.stderr.lower(), p.stderr
+out = p.stdout
+for expect in ("global_load_b32", "v_fma_f32", "s_and_saveexec_b32", "s_and_not1_b32", "ds_load_b32", "s_barrier", "global_atomic_add", "s_mov_b32 m0, s6", "lds_param_load", "v_interp_p10_f32", "v_interp_p2_f32", "image_sample v[4:7], v[20:21], s[8:15], s[16:19] dmask:0xf dim:SQ_RSRC_IMG_2D", "exp mrt0, v4, v5, v6, v7 done", "s_endpgm"):
+    assert expect in out, f"missing expected RDNA3 insn: {expect}"
+print(f"    OK: emit ... as amd_rdna3 (gfx1100) verified via llvm-mc ({len(data)} B, aarch64 == x86)")
+PYEOF
+fi
+
+# Verify std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm contracts (86/86 PROVEN, 0 findings)
+cat > "$TMP/amd_drm_ct.asm" << 'EOF'
+bits 64
+org 0x400000
+import "std/mem.asm" as mem
+import "std/os/linux.asm" as linux
+import "std/gpu/mem.asm" as gmem
+import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/compute.asm" as acs
+import "std/gpu/amd/cmd.asm" as acmd
+import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
+import "std/gpu/backend/amd_drm.asm" as gpu
+emit mem.text
+emit linux.text
+emit gmem.text
+emit apm4.text
+emit acs.text
+emit acmd.text
+emit amdgpu.text
+emit gpu.text
+EOF
+"$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_drm_ct.asm" > "$TMP/amd_drm_ct.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 86
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_drm_ct.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_drm_ct.asm")"
+echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (86/86 contracts PROVEN, 0 findings)"
+echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2/3 checks passed!"

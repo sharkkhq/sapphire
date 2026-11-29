@@ -3167,12 +3167,19 @@ lower_target:
     mov x1, x25
     b .lt_ret
 
-    // Target 4: amd_rdna2 (GFX10.3 / gfx1030 Wave32; delegates to Layer 1 std/gpu/amd/rdna.asm!)
+    // Targets 4 & 5: amd_rdna2 (GFX10.3 / gfx1030) & amd_rdna3 (GFX11 / gfx1100) Wave32
 .lt_rdna2:
+    mov w27, 0                  // 0 = rdna2, 1 = rdna3
     mov x0, x20
     adr x1, sh_s_tgt_r2
     bl sys.strcaseeq
+    cbnz x0, .lt_rdna_go
+    mov x0, x20
+    adr x1, sh_s_tgt_r3
+    bl sys.strcaseeq
     cbz x0, .lt_bad
+    mov w27, 1
+.lt_rdna_go:
 
     // Allocate generous u32 buffer: (op_len * 16 + 128) dwords
     ldr x22, [x19, SD_OP_LEN]
@@ -3201,7 +3208,12 @@ lower_target:
     mov x1, x24
     mov x2, x23
     add x3, sp, 128
+    cbnz w27, .lt_call_r3
     bl gpu_rdna.rdna_lower_shader_ir
+    b .lt_rdna_chk
+.lt_call_r3:
+    bl gpu_rdna.rdna3_lower_shader_ir
+.lt_rdna_chk:
     cbz x0, .lt_bad
 
     ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
@@ -3535,6 +3547,7 @@ sh_s_tgt_ir:     byte "shader_ir", 0
 sh_s_tgt_a7:     byte "adreno_a7xx", 0
 sh_s_tgt_spv:    byte "spirv10", 0
 sh_s_tgt_r2:     byte "amd_rdna2", 0
+sh_s_tgt_r3:     byte "amd_rdna3", 0
 
 sh_mf_size:      byte "SIZE", 0
 sh_mf_ilen:      byte "INSTRLEN", 0
@@ -3558,7 +3571,7 @@ sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
-sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, spirv10, shader_ir)", 0
+sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, amd_rdna3, spirv10, shader_ir)", 0
 
 align 8
 sh_res_tbl:
