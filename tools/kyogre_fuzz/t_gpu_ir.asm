@@ -8,13 +8,16 @@
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
 import "std/gpu/spirv.asm" as gspv
+import "std/gpu/amd/rdna.asm" as rdna
 import "core.asm" as fc
 
 region text, requires=asimd, align=16
 
 gi_err_ir3_valid:  byte "gpu_ir: valid compute ShaderIr rejected by ir3_lower_shader_ir", 0
 gi_err_spv_valid:  byte "gpu_ir: valid compute ShaderIr rejected by spirv_lower_shader_ir", 0
+gi_err_rdna_valid: byte "gpu_ir: valid compute ShaderIr rejected by rdna_lower_shader_ir", 0
 gi_err_ir3_inv:    byte "gpu_ir: ir3 ShaderArtifact violated alignment/register/unit bounds", 0
+gi_err_rdna_inv:   byte "gpu_ir: rdna ShaderArtifact violated 256B alignment/register/unit bounds", 0
 gi_err_spv_hdr:    byte "gpu_ir: SPIR-V 1.0 header magic/version/bound/schema invalid", 0
 gi_err_spv_frame:  byte "gpu_ir: SPIR-V 1.0 instruction word-count framing or merge-CFG invalid", 0
 gi_err_cap:        byte "gpu_ir: tight output capacity accepted instead of failing cleanly", 0
@@ -456,6 +459,38 @@ fuzz_gpu_ir_one:
         ldr x1, [x26, shir.ShaderArtifact.code_bytes]
         bl fc.fuzz_mix
 
+        // 1b2. Lower the SAME ShaderIr to AMD RDNA 2 (`rdna_lower_shader_ir`) under PROT_NONE guard!
+        add x0, x19, fc.FuzzCtx.out0_base
+        mov x1, 4096 * 4
+        mov x2, 4
+        bl fc.fuzz_guard_place_aligned
+        mov x25, x0
+        str x24, [x21, fc.AbiFrame.in_x0]
+        str x25, [x21, fc.AbiFrame.in_x1]
+        mov x2, 4096
+        str x2,  [x21, fc.AbiFrame.in_x2]
+        str x26, [x21, fc.AbiFrame.in_x3]
+        mov x0, x19
+        adr x1, rdna.rdna_lower_shader_ir
+        bl fc.fuzz_call
+        cbnz x0, .fail
+        ldr x0, [x21, fc.AbiFrame.out_x0]
+        cmp x0, 1
+        b.ne .bad_rdna_v
+        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
+        cbz x1, .bad_rdna_inv
+        tst x1, 255
+        b.ne .bad_rdna_inv
+        ldr w2, [x26, shir.ShaderArtifact.instr_units]
+        lsr x3, x1, 2
+        cmp x2, x3
+        b.ne .bad_rdna_inv
+        ldr w2, [x26, shir.ShaderArtifact.full_regs]
+        cmp w2, 40
+        b.hi .bad_rdna_inv
+        mov x0, x19
+        bl fc.fuzz_mix
+
         // 1c. Tight capacity test: cap = 4 words MUST fail cleanly without touching guard page!
         add x0, x19, fc.FuzzCtx.out1_base
         mov x1, 32
@@ -486,6 +521,22 @@ fuzz_gpu_ir_one:
         str x26, [x21, fc.AbiFrame.in_x3]
         mov x0, x19
         adr x1, gspv.spirv_lower_shader_ir
+        bl fc.fuzz_call
+        cbnz x0, .fail
+        ldr x0, [x21, fc.AbiFrame.out_x0]
+        cbnz x0, .bad_cap
+
+        add x0, x19, fc.FuzzCtx.out1_base
+        mov x1, 16
+        mov x2, 4
+        bl fc.fuzz_guard_place_aligned
+        str x24, [x21, fc.AbiFrame.in_x0]
+        str x0,  [x21, fc.AbiFrame.in_x1]
+        mov x2, 4
+        str x2,  [x21, fc.AbiFrame.in_x2]
+        str x26, [x21, fc.AbiFrame.in_x3]
+        mov x0, x19
+        adr x1, rdna.rdna_lower_shader_ir
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
@@ -559,7 +610,7 @@ fuzz_gpu_ir_one:
         bl fc.fuzz_call
         cbnz x0, .fail
         ldr x0, [x21, fc.AbiFrame.out_x0]
-        cbz x0, .done_ok
+        cbz x0, .mut_rdna
         // ANY mutated ShaderIr accepted by spirv_lower_shader_ir MUST produce structurally valid SPIR-V!
         ldr x1, [x26, shir.ShaderArtifact.code_bytes]
         lsr x1, x1, 2
@@ -570,6 +621,28 @@ fuzz_gpu_ir_one:
         ldr x2, [x19, fc.FuzzCtx.stat_edge]
         add x2, x2, 1
         str x2, [x19, fc.FuzzCtx.stat_edge]
+
+    .mut_rdna:
+        add x0, x19, fc.FuzzCtx.out0_base
+        mov x1, 4096 * 4
+        mov x2, 4
+        bl fc.fuzz_guard_place_aligned
+        mov x25, x0
+        str x24, [x21, fc.AbiFrame.in_x0]
+        str x25, [x21, fc.AbiFrame.in_x1]
+        mov x2, 4096
+        str x2,  [x21, fc.AbiFrame.in_x2]
+        str x26, [x21, fc.AbiFrame.in_x3]
+        mov x0, x19
+        adr x1, rdna.rdna_lower_shader_ir
+        bl fc.fuzz_call
+        cbnz x0, .fail
+        ldr x0, [x21, fc.AbiFrame.out_x0]
+        cbz x0, .done_ok
+        ldr x1, [x26, shir.ShaderArtifact.code_bytes]
+        cbz x1, .bad_rdna_inv
+        tst x1, 255
+        b.ne .bad_rdna_inv
 
     .done_ok:
         ldr x2, [x19, fc.FuzzCtx.stat_ok]
@@ -595,6 +668,20 @@ fuzz_gpu_ir_one:
     .bad_ir3_inv:
         mov x0, x19
         adr x1, gi_err_ir3_inv
+        mov x2, x20
+        mov x3, 0
+        bl fc.fuzz_set_fail
+        b .done
+    .bad_rdna_v:
+        mov x0, x19
+        adr x1, gi_err_rdna_valid
+        mov x2, x20
+        mov x3, 0
+        bl fc.fuzz_set_fail
+        b .done
+    .bad_rdna_inv:
+        mov x0, x19
+        adr x1, gi_err_rdna_inv
         mov x2, x20
         mov x3, 0
         bl fc.fuzz_set_fail

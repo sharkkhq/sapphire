@@ -27,6 +27,7 @@ import "std/gpu/spirv.asm" as gspv
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/gfx.asm" as gfx
 import "std/gpu/adreno/ir3.asm" as ir3
+import "std/gpu/amd/rdna.asm" as rdna
 
 import "core.asm" as fc
 import "t_parse.asm" as tp
@@ -106,7 +107,7 @@ s_d_mat:     byte "std/gfx/material.asm (.kmat + GGX) & math3d inverse-transpose
 s_d_img:     byte "std/gfx/image.asm QOI lossless round-trip + TGA 24/32 RLE guard-page oracle", 0
 s_d_gltf:    byte "std/gfx/gltf.asm GLB/glTF ground-truth + adversarial negative oracle", 0
 s_d_gmem:    byte "std/gpu/mem.asm TigerBeetle GpuPool/GpuArena state-machine model checker", 0
-s_d_gir:     byte "std/gpu/adreno/ir3 + spirv.asm + native SPIR-V 1.0 structural/CFG validator", 0
+s_d_gir:     byte "std/gpu/adreno/ir3 + spirv + amd/rdna lowering & structural/CFG validator", 0
 s_d_gpm4:    byte "std/gpu/adreno/pm4 + gfx.asm odd-parity decoder & atomic rollback", 0
 s_d_asm:     byte "./kyogre vs ./bootstrap/kyogre differential assembler + disasm fuzzer", 0
 s_d_sh:      byte "./kyogre shader compute/vertex/fragment compiler crash/hang fuzzer", 0
@@ -564,6 +565,7 @@ emit gspv.text
 emit pm4.text
 emit gfx.text
 emit ir3.text
+emit rdna.text
 
 emit fc.text
 emit tp.text
