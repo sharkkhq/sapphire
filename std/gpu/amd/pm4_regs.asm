@@ -38,6 +38,7 @@ PKT3_ACQUIRE_MEM            = 0x58
 PKT3_SET_CONTEXT_REG        = 0x69
 PKT3_SET_SH_REG             = 0x76
 PKT3_SET_UCONFIG_REG        = 0x79
+PKT3_SET_UCONFIG_REG_INDEX  = 0x7a
 PKT3_HDP_FLUSH              = 0x95
 
 // ---- PKT3_WRITE_DATA Control Word Fields ----
@@ -98,3 +99,13 @@ GCR_GL2_WB              = 1 << 15
 GCR_SEQ_PARALLEL        = 0 << 16
 GCR_SEQ_FORWARD         = 1 << 16
 GCR_SEQ_REVERSE         = 2 << 16
+
+// ---- Draw & Surface Tiling Constants (GFX10.3) ----
+DI_PT_TRILIST           = 4
+DI_SRC_SEL_DMA          = 0
+DI_SRC_SEL_AUTO_INDEX   = 2
+ADDR_SW_LINEAR          = 0
+ADDR_SW_4KB_Z           = 4
+ADDR_SW_64KB_Z          = 8
+ADDR_SW_64KB_Z_X        = 24
+RADEON_RESOURCE_2D      = 1

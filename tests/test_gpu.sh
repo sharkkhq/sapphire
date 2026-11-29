@@ -2058,7 +2058,7 @@ EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
 cmp "$TMP/amd_pm4_ct_sh.txt" "$TMP/amd_pm4_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 15
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 19
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_pm4_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_pm4_adv.asm")"
 
@@ -2203,13 +2203,13 @@ echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 33/33 contracts PROVE
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
 cmp "$TMP/amd_p1_ct_sh.txt" "$TMP/amd_p1_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 61
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 65
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_p1_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_phase1.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_sh"
 "$KYOGRE"   as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_c"
 cmp "$TMP/amd_phase1_sh" "$TMP/amd_phase1_c"
-echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 61/61 contracts PROVEN, selfhost == C17)"
+echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 65/65 contracts PROVEN, selfhost == C17)"
 
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
     chmod +x "$TMP/amd_probe_sh" "$TMP/amd_phase1_sh"
@@ -2295,11 +2295,11 @@ fi
 # 21b. Contract proofs, builds, and live RX 6700 XT silicon verification for all 3 compute demos
 for ex in amd_compute_ppm amd_3d_raytrace amd_sgemm_atomic; do
     "$SELFHOST" advise --arch x86 -I . --contracts "examples/gpu/${ex}.asm" > "$TMP/${ex}_ct.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 63
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 67
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/${ex}_ct.txt"
     test -z "$("$SELFHOST" advise --arch x86 -I . "examples/gpu/${ex}.asm")"
     "$SELFHOST" as --arch x86 -I . "examples/gpu/${ex}.asm" -o "$TMP/${ex}_sh"
-    echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 63/63 contracts PROVEN, 0 findings)"
+    echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 67/67 contracts PROVEN, 0 findings)"
 done
 
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
@@ -2316,5 +2316,96 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
     fi
 else
     echo "    SKIP live AMD RDNA2 Phase 2 compute execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
+fi
+
+echo "==> 22. AMD RDNA2 Phase 3: Hardware 3D Rasterizer (VS/FS llvm-mc Oracle + Live Z32 Depth 3D Cube)"
+# 22a. Zero-byte import check for Layer 0 GFX10.3 3D registers + freestanding Layer 1 gfx.asm
+cat > "$TMP/amd_3d_zero.asm" << 'EOF'
+bits 64
+import "std/gpu/amd/gfx10_3d_regs.asm" as ag3d
+import "std/gpu/amd/gfx.asm" as agfx
+assert ag3d.GE_MULTI_PRIM_IB_RESET_EN == 0x3092c
+assert ag3d.DB_Z_INFO == 0x28040
+assert ag3d.CB_COLOR0_INFO == 0x28c70
+assert agfx.AmdGfxDrawDesc.SIZE == 104
+EOF
+"$SELFHOST" as --arch x86 -I . "$TMP/amd_3d_zero.asm" -o "$TMP/amd_3d_zero.bin"
+test "$(wc -c < "$TMP/amd_3d_zero.bin")" -eq 0
+echo "    OK: Layer 0 gfx10_3d_regs.asm + Layer 1 gfx.asm zero-byte import verified"
+
+# 22b. VS/FS emit ... as amd_rdna2 cross-arch parity & llvm-mc -mcpu=gfx1030 oracle
+cat > "$TMP/r2_vsfs_oracle.asm" << 'EOF'
+shader vertex v_test
+    uniform m0 @ 0
+    let px @ v0, py @ v1, pz @ v2, pw @ v3
+    let ox @ v4, oy @ v5, oz @ v6, ow @ v7
+    let cr @ v8, cg @ v9, cb @ v10, ca @ v11
+    let s  @ v12
+    cr = in_col.x
+    cg = in_col.y
+    cb = in_col.z
+    ca = in_col.w
+    px = in_pos.x
+    py = in_pos.y
+    pz = in_pos.z
+    pw = in_pos.w
+    s  = m0
+    ox = fmul(s, px)
+    oy = fmul(s, py)
+    oz = pz
+    ow = pw
+    end_shader
+end
+shader fragment f_test
+    v0 = bary(0)
+    v1 = bary(1)
+    v2 = bary(2)
+    v3 = bary(3)
+    end_shader
+end
+org 0
+sh_vs:
+    emit v_test as amd_rdna2
+sh_fs:
+    emit f_test as amd_rdna2
+assert (sh_vs.SIZE & 255) == 0
+assert (sh_fs.SIZE & 255) == 0
+EOF
+"$SELFHOST" as --arch aarch64 "$TMP/r2_vsfs_oracle.asm" -o "$TMP/r2_vsfs_a64.bin"
+"$SELFHOST" as --arch x86     "$TMP/r2_vsfs_oracle.asm" -o "$TMP/r2_vsfs_x86.bin"
+cmp "$TMP/r2_vsfs_a64.bin" "$TMP/r2_vsfs_x86.bin"
+if command -v llvm-mc >/dev/null 2>&1; then
+    python3 - "$TMP/r2_vsfs_x86.bin" << 'PYEOF'
+import subprocess, sys
+data = open(sys.argv[1], "rb").read()
+hex_bytes = " ".join(f"0x{b:02x}" for b in data)
+p = subprocess.run(["llvm-mc", "-disassemble", "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx1030"], input=hex_bytes, text=True, capture_output=True)
+assert p.returncode == 0 and "invalid" not in p.stderr.lower() and "warning" not in p.stderr.lower(), p.stderr
+out = p.stdout
+for expect in ("global_load_dword", "exp param0", "exp pos0", "s_mov_b32 m0, s6", "v_interp_p1_f32", "v_interp_p2_f32", "exp mrt0", "s_endpgm"):
+    assert expect in out, f"missing expected RDNA2 VS/FS insn {expect}"
+print(f"    OK: RDNA2 VS/FS lowering verified via llvm-mc -mcpu=gfx1030 ({len(data)} B, aarch64 == x86)")
+PYEOF
+fi
+
+# 22c. Contract verification & build of examples/gpu/amd_hw_3d_cube.asm
+"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_3d_cube.asm > "$TMP/amd_cube_ct.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 66
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_cube_ct.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm)"
+"$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm -o "$TMP/amd_hw_3d_cube_sh"
+echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 66/66 contracts PROVEN, 0 findings)"
+
+# 22d. Live AMD RDNA2 hardware 3D depth-buffered cube silicon proof
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
+    chmod +x "$TMP/amd_hw_3d_cube_sh"
+    if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        timeout 10 "$TMP/amd_hw_3d_cube_sh" | tee "$TMP/amd_cube.out"
+        grep -q '^AMD_RDNA2_HW_3D_CUBE_PROVEN: dev=0x.* color_pixels=37364 depth_pixels=37364 center_rgba=0xfff3d144$' "$TMP/amd_cube.out"
+    else
+        echo "    SKIP live AMD RDNA2 Phase 3 3D execution (no AMDGPU render node)"
+    fi
+else
+    echo "    SKIP live AMD RDNA2 Phase 3 3D execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2 checks passed!"

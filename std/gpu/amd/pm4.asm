@@ -99,6 +99,14 @@ contract amd_pm4_emit_set_uconfig_reg1
     stack_net 0
 end
 
+contract amd_pm4_emit_set_uconfig_reg_idx1
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract amd_pm4_emit_write_data32
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
@@ -143,6 +151,30 @@ contract amd_pm4_emit_dispatch_direct
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract amd_pm4_emit_context_control
+    inputs    rdi
+    outputs   rax
+    clobbers  r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract amd_pm4_emit_clear_state
+    inputs    rdi
+    outputs   rax
+    clobbers  r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract amd_pm4_emit_draw_auto
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  r8, r9, r10, flags
     stack_max 0
     stack_net 0
 end
@@ -424,6 +456,39 @@ amd_pm4_emit_set_uconfig_reg1:
     xor eax, eax
     ret
 
+// amd_pm4_emit_set_uconfig_reg_idx1(rdi=stream, esi=reg_byte_off, edx=val, ecx=index) -> rax=1 ok / 0 fail
+amd_pm4_emit_set_uconfig_reg_idx1:
+    test rdi, rdi
+    jz .fail
+    cmp esi, apm4r.CIK_UCONFIG_REG_OFFSET
+    jb .fail
+    test esi, 3
+    jnz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 3]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov eax, (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_UCONFIG_REG_INDEX << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10], eax
+    mov eax, esi
+    sub eax, apm4r.CIK_UCONFIG_REG_OFFSET
+    shr eax, 2
+    and ecx, 0xf
+    shl ecx, 28
+    or eax, ecx
+    mov [r10 + 4], eax
+    mov [r10 + 8], edx
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
 // amd_pm4_emit_write_data32(rdi=stream, rsi=gpu_va, edx=val32, ecx=shader_type) -> rax=1 ok / 0 fail
 // Emits 5-dword PKT3_WRITE_DATA (DST_SEL=MEMORY(5) | WR_CONFIRM, ME engine).
 amd_pm4_emit_write_data32:
@@ -646,6 +711,78 @@ amd_pm4_emit_dispatch_direct:
     mov [r11 + 12], ecx
     mov [r11 + 16], r8d
     mov [rdi + AmdPm4Stream.dwords], r10
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_context_control(rdi=stream) -> rax=1 ok / 0 fail
+amd_pm4_emit_context_control:
+    test rdi, rdi
+    jz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 3]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10], (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_CONTEXT_CONTROL << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], 0x80000000
+    mov dword [r10 + 8], 0x80000000
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_clear_state(rdi=stream) -> rax=1 ok / 0 fail
+amd_pm4_emit_clear_state:
+    test rdi, rdi
+    jz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 2]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_CLEAR_STATE << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], 0
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_draw_auto(rdi=stream, esi=vertex_count, edx=num_instances) -> rax=1 ok / 0 fail
+// Emits PKT3_NUM_INSTANCES (2 dw) + PKT3_DRAW_INDEX_AUTO (3 dw) = 5 dwords.
+amd_pm4_emit_draw_auto:
+    test rdi, rdi
+    jz .fail
+    test esi, esi
+    jz .fail
+    test edx, edx
+    jz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 5]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_NUM_INSTANCES << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 4], edx
+    mov dword [r10 + 8], (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DRAW_INDEX_AUTO << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 12], esi
+    mov dword [r10 + 16], apm4r.DI_SRC_SEL_AUTO_INDEX
+    mov [rdi + AmdPm4Stream.dwords], r9
     mov eax, 1
     ret
 .fail:

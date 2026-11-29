@@ -1,0 +1,1153 @@
+// std/gpu/amd/gfx.asm — Layer 1: Freestanding AMD RDNA 2 (GFX10.3) Hardware 3D Rasterizer (x86-64)
+// Dependencies: Layer 0 (pm4_regs.asm, gfx10_regs.asm, gfx10_3d_regs.asm), Layer 1 (pm4.asm).
+// Zero OS/kernel dependencies, zero hidden allocations, 0 bytes emitted on import.
+// Drives the GFX10.3 fixed-function 3D rasterizer directly on AMDGPU_HW_IP_GFX:
+//   Legacy Wave32 VS (vertex_id * stride + attr_off global_load, exp param0..2 + exp pos0 done)
+//   -> PA/SC (hardware clipping, perspective divide, viewport transform, triangle setup, culling)
+//   -> Wave32 PS (hardware v_interp_p1/p2_f32 perspective barycentrics, exp mrt0 32_ABGR done vm)
+//   -> CB MRT0 (256B-aligned linear RGBA8/BGRA8) + optional DB Z32_FLOAT (64KB_Z) depth test!
+// All routines are contract-verified by kyogre advise --contracts.
+
+import "pm4_regs.asm" as apm4r
+import "gfx10_regs.asm" as ag10r
+import "gfx10_3d_regs.asm" as ag3d
+import "pm4.asm" as apm4
+
+if_arch x86
+    bits 64
+end
+
+// Caller-owned AMD RDNA 2 Hardware 3D Draw Descriptor (104 bytes)
+struct AmdGfxDrawDesc
+    color_gpu_va:   u64         // +0   256B-aligned linear RGBA8/BGRA8 render target GPU VA
+    width:          u32         // +8   width in pixels (64..16384, multiple of 64 for 256B linear pitch)
+    height:         u32         // +12  height in pixels (1..16384)
+    depth_gpu_va:   u64         // +16  0 = depth disabled, nonzero = 64 KiB-aligned Z32_FLOAT (SW_64KB_Z) VA
+    vs_gpu_va:      u64         // +24  256B-aligned Wave32 VS RDNA2 code GPU VA
+    vs_vgprs:       u32         // +32  VS VGPR count (<vs>.FULLREGS, 8..256)
+    vs_num_params:  u32         // +36  VS param export count (<vs>.CONSTVEC4S, 1..3)
+    vs_unif_gpu_va: u64         // +40  optional 4B-aligned VS uniform buffer GPU VA (s[4:5])
+    fs_gpu_va:      u64         // +48  256B-aligned Wave32 FS RDNA2 code GPU VA
+    fs_vgprs:       u32         // +56  FS VGPR count (<fs>.FULLREGS, 8..256)
+    cull_mode:      u32         // +60  0=none, 1=cull_back, 2=cull_front
+    fs_unif_gpu_va: u64         // +64  optional 4B-aligned FS uniform buffer GPU VA (s[4:5])
+    vb_gpu_va:      u64         // +72  4B-aligned vertex buffer GPU VA (s[0:1])
+    vb_stride:      u32         // +80  bytes per vertex (s2, e.g. 32 for pos+col, 48 for pos+col+uv)
+    vertex_count:   u32         // +84  vertex count for DRAW_INDEX_AUTO (>= 3)
+    color_swap:     u32         // +88  0=SWAP_STD (RGBA8), 1=SWAP_ALT (BGRA8)
+    _pad0:          u32         // +92
+    _pad1:          u64         // +96..103
+end
+assert AmdGfxDrawDesc.SIZE == 104
+assert AmdGfxDrawDesc.vs_gpu_va == 24
+assert AmdGfxDrawDesc.fs_gpu_va == 48
+assert AmdGfxDrawDesc.vb_gpu_va == 72
+
+if_arch x86_64
+
+// ============================================================================
+// Machine-Checkable Contracts (x86-64 SysV AMD64)
+// ============================================================================
+
+contract amd_gfx_emit_draw
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
+    stack_max 112
+    stack_net 0
+end
+
+// ============================================================================
+// Implementation
+// ============================================================================
+
+region text, align=16
+
+// amd_gfx_emit_draw(rdi=AmdPm4Stream*, rsi=AmdGfxDrawDesc*) -> rax=1 ok / 0 fail
+// Emits complete self-contained GFX10.3 3D pipeline state + DRAW_INDEX_AUTO + CB/DB cache flush.
+// Atomically rolls back stream->dwords on invalid inputs or buffer overflow.
+amd_gfx_emit_draw:
+    frame save rbx, r12, r13, locals(ud: u32[8]), align 16
+        test rdi, rdi
+        jz .fail_no_rb
+        test rsi, rsi
+        jz .fail_no_rb
+        mov rbx, rdi                // stream
+        mov r12, rsi                // desc
+        mov r13, [rbx + apm4.AmdPm4Stream.dwords]
+
+        // Validate render target, shaders, vertex buffer, and counts
+        mov rax, [r12 + AmdGfxDrawDesc.color_gpu_va]
+        test rax, rax
+        jz .fail_rb
+        test rax, 255
+        jnz .fail_rb
+        mov eax, [r12 + AmdGfxDrawDesc.width]
+        cmp eax, 64
+        jb .fail_rb
+        cmp eax, 16384
+        ja .fail_rb
+        test eax, 63                // linear 256B pitch requirement (width*4 % 256 == 0)
+        jnz .fail_rb
+        mov eax, [r12 + AmdGfxDrawDesc.height]
+        test eax, eax
+        jz .fail_rb
+        cmp eax, 16384
+        ja .fail_rb
+        mov rax, [r12 + AmdGfxDrawDesc.depth_gpu_va]
+        test rax, rax
+        jz .depth_va_ok
+        test rax, 0xffff            // 64 KiB alignment for SW_64KB_Z
+        jnz .fail_rb
+    .depth_va_ok:
+        mov rax, [r12 + AmdGfxDrawDesc.vs_gpu_va]
+        test rax, rax
+        jz .fail_rb
+        test rax, 255
+        jnz .fail_rb
+        mov rax, [r12 + AmdGfxDrawDesc.fs_gpu_va]
+        test rax, rax
+        jz .fail_rb
+        test rax, 255
+        jnz .fail_rb
+        mov eax, [r12 + AmdGfxDrawDesc.vs_vgprs]
+        test eax, eax
+        jz .fail_rb
+        cmp eax, 256
+        ja .fail_rb
+        mov eax, [r12 + AmdGfxDrawDesc.fs_vgprs]
+        test eax, eax
+        jz .fail_rb
+        cmp eax, 256
+        ja .fail_rb
+        mov eax, [r12 + AmdGfxDrawDesc.vs_num_params]
+        test eax, eax
+        jz .fail_rb
+        cmp eax, 3
+        ja .fail_rb
+        cmp qword [r12 + AmdGfxDrawDesc.vb_gpu_va], 0
+        je .fail_rb
+        cmp dword [r12 + AmdGfxDrawDesc.vb_stride], 16
+        jb .fail_rb
+        cmp dword [r12 + AmdGfxDrawDesc.vertex_count], 3
+        jb .fail_rb
+        cmp dword [r12 + AmdGfxDrawDesc.cull_mode], 2
+        ja .fail_rb
+        cmp dword [r12 + AmdGfxDrawDesc.color_swap], 1
+        ja .fail_rb
+
+        // 1. Context control + CLEAR_STATE baseline + cache invalidate
+        mov rdi, rbx
+        call apm4.amd_pm4_emit_context_control
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        call apm4.amd_pm4_emit_clear_state
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_INV
+        mov edx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_acquire_mem
+        test rax, rax
+        jz .fail_rb
+
+        // 2. Geometry engine, GFX10.3 preamble & legacy Wave32 VS pipeline stages
+        mov rdi, rbx
+        mov esi, ag3d.GE_MIN_VTX_INDX
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.GE_INDX_OFFSET
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.GE_MAX_VTX_INDX
+        mov edx, 0xffffffff
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+        // UCONFIG register NOT cleared by CLEAR_STATE; must be 0 so DRAW_INDEX_AUTO doesn't restart on vertex 0!
+        mov rdi, rbx
+        mov esi, ag3d.GE_MULTI_PRIM_IB_RESET_EN
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.VGT_INSTANCE_BASE_ID
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.GE_STEREO_CNTL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.GE_USER_VGPR_EN
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.GE_CNTL
+        mov edx, (256 << ag3d.GE_CNTL_VERT_GRP_SIZE_SHIFT) | 128
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // Mesa GFX10.3 preamble SH registers (SPI request control + user accumulators)
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_REQ_CTRL_PS
+        mov edx, ag3d.SPI_SHADER_REQ_CTRL_PS_SOFT_GROUPING_EN_MASK | (3 << ag3d.SPI_SHADER_REQ_CTRL_PS_NUMBER_OF_REQUESTS_PER_CU_SHIFT)
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_REQ_CTRL_VS
+        xor edx, edx
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_reg1
+        test rax, rax
+        jz .fail_rb
+        xor eax, eax
+        mov [rsp + frame.ud + 0], rax
+        mov [rsp + frame.ud + 8], rax
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_USER_ACCUM_PS_0
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 4
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_USER_ACCUM_VS_0
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 4
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.DB_DFSM_CONTROL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_RMI_L2_CACHE_CONTROL
+        mov edx, 0x00150055
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.CB_RMI_GL2_CACHE_CONTROL
+        mov edx, 0x00555555
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_NGG_MODE_CNTL
+        mov edx, 512
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.VGT_VERTEX_REUSE_BLOCK_CNTL
+        mov edx, 14
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.VGT_OUT_DEALLOC_CNTL
+        mov edx, 16
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.VGT_ESGS_RING_ITEMSIZE
+        mov edx, 1
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_EDGERULE
+        mov edx, 0xaa99aaaa
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_CONSERVATIVE_RASTERIZATION_CNTL
+        mov edx, 0x00100000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SU_SMALL_PRIM_FILTER_CNTL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_NANINF_CNTL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VRS_CNTL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_BINNER_CNTL_1
+        mov edx, 63 | (1023 << ag3d.PA_SC_BINNER_CNTL_1_MAX_PRIM_PER_BATCH_SHIFT)
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SX_PS_DOWNCONVERT_CONTROL
+        mov edx, 0xff
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.VGT_SHADER_STAGES_EN
+        mov edx, ag3d.VGT_SHADER_STAGES_EN_VS_W32_EN_MASK | (2 << ag3d.VGT_SHADER_STAGES_EN_MAX_PRIMGRP_IN_WAVE_SHIFT)
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.VGT_GS_MODE
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.VGT_PRIMITIVEID_EN
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.VGT_REUSE_OFF
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.VGT_DRAW_PAYLOAD_CNTL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // Disable PBB binning (exact Mesa GFX10 disabled state: mode=3, 128x128, fpovs=63, opt=1, dis_sop=1, flush=1)
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_BINNER_CNTL_0
+        mov edx, 3 | (2 << ag3d.PA_SC_BINNER_CNTL_0_BIN_SIZE_X_EXTEND_SHIFT) | (2 << ag3d.PA_SC_BINNER_CNTL_0_BIN_SIZE_Y_EXTEND_SHIFT) | ag3d.PA_SC_BINNER_CNTL_0_DISABLE_START_OF_PRIM_MASK | (63 << ag3d.PA_SC_BINNER_CNTL_0_FPOVS_PER_BATCH_SHIFT) | ag3d.PA_SC_BINNER_CNTL_0_OPTIMAL_BIN_SELECTION_MASK | ag3d.PA_SC_BINNER_CNTL_0_FLUSH_ON_BINNING_TRANSITION_MASK
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.VGT_GS_OUT_PRIM_TYPE
+        mov edx, 2                  // TRISTRIP
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_SHADER_CONTROL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_MODE_CNTL_0
+        mov edx, ag3d.PA_SC_MODE_CNTL_0_VPORT_SCISSOR_ENABLE_MASK
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_MODE_CNTL_1
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_AA_CONFIG
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_AA_MASK_X0Y0_X1Y0
+        mov edx, 0xffffffff
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_AA_MASK_X0Y1_X1Y1
+        mov edx, 0xffffffff
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // 3. Scissors (screen, window, generic, viewport0)
+        // br = (height << 16) | width
+        mov eax, [r12 + AmdGfxDrawDesc.height]
+        shl eax, 16
+        or eax, [r12 + AmdGfxDrawDesc.width]
+        mov [rsp + frame.ud + 0], eax
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_SCREEN_SCISSOR_TL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_SCREEN_SCISSOR_BR
+        mov edx, [rsp + frame.ud + 0]
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_WINDOW_SCISSOR_TL
+        mov edx, 0x80000000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_WINDOW_SCISSOR_BR
+        mov edx, [rsp + frame.ud + 0]
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_GENERIC_SCISSOR_TL
+        mov edx, 0x80000000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_GENERIC_SCISSOR_BR
+        mov edx, [rsp + frame.ud + 0]
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_VPORT_SCISSOR_0_TL
+        mov edx, 0x80000000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_VPORT_SCISSOR_0_BR
+        mov edx, [rsp + frame.ud + 0]
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_WINDOW_OFFSET
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SU_HARDWARE_SCREEN_OFFSET
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_CLIPRECT_RULE
+        mov edx, 0xffff
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // 4. Viewport scale/offset (Y-down: xscale=w/2, xoff=w/2, yscale=-h/2, yoff=h/2, z=[0,1])
+        mov eax, [r12 + AmdGfxDrawDesc.width]
+        cvtsi2ss xmm0, eax
+        mulss xmm0, [rel .f_half]
+        movd edx, xmm0
+        mov [rsp + frame.ud + 4], edx
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_XSCALE
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_XOFFSET
+        mov edx, [rsp + frame.ud + 4]
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov eax, [r12 + AmdGfxDrawDesc.height]
+        cvtsi2ss xmm0, eax
+        mulss xmm0, [rel .f_half]
+        movd edx, xmm0
+        mov [rsp + frame.ud + 4], edx
+        xor edx, 0x80000000         // -height / 2.0f
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_YSCALE
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_YOFFSET
+        mov edx, [rsp + frame.ud + 4]
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_ZSCALE
+        mov edx, 0x3f800000         // 1.0f
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_ZOFFSET
+        xor edx, edx                // 0.0f
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_VPORT_ZMIN_0
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_VPORT_ZMAX_0
+        mov edx, 0x3f800000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // Clip / VTE / Guardband / Setup / Culling
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_CLIP_CNTL
+        mov edx, ag3d.PA_CL_CLIP_CNTL_DX_CLIP_SPACE_DEF_MASK | ag3d.PA_CL_CLIP_CNTL_DX_LINEAR_ATTR_CLIP_ENA_MASK
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VTE_CNTL
+        mov edx, 0x43f              // X/Y/Z scale+offset ena | VTX_W0_FMT
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VS_OUT_CNTL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_GB_VERT_CLIP_ADJ
+        mov edx, 0x3f800000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_GB_VERT_DISC_ADJ
+        mov edx, 0x3f800000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_GB_HORZ_CLIP_ADJ
+        mov edx, 0x3f800000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_GB_HORZ_DISC_ADJ
+        mov edx, 0x3f800000
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.PA_SU_VTX_CNTL
+        mov edx, 5                  // PIX_CENTER=1 (half-pixel center) | ROUND_MODE=2
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // PA_SU_SC_MODE_CNTL: VTX_WINDOW_OFFSET_ENABLE + optional cull_mode
+        mov edx, ag3d.PA_SU_SC_MODE_CNTL_VTX_WINDOW_OFFSET_ENABLE_MASK
+        mov eax, [r12 + AmdGfxDrawDesc.cull_mode]
+        cmp eax, 1
+        jne .chk_cull_f
+        or edx, ag3d.PA_SU_SC_MODE_CNTL_CULL_BACK_MASK
+        jmp .set_sc_mode
+    .chk_cull_f:
+        cmp eax, 2
+        jne .set_sc_mode
+        or edx, ag3d.PA_SU_SC_MODE_CNTL_CULL_FRONT_MASK
+    .set_sc_mode:
+        mov rdi, rbx
+        mov esi, ag3d.PA_SU_SC_MODE_CNTL
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // 5. Vertex Shader (Wave32) SH registers + User Data s0..s5
+        mov rax, [r12 + AmdGfxDrawDesc.vs_gpu_va]
+        shr rax, 8
+        mov [rsp + frame.ud + 0], eax
+        shr rax, 32
+        and eax, 0xff
+        mov [rsp + frame.ud + 4], eax
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_LO_VS
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 2
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+
+        // SPI_SHADER_PGM_RSRC1_VS & RSRC2_VS
+        mov eax, [r12 + AmdGfxDrawDesc.vs_vgprs]
+        add eax, 7
+        shr eax, 3
+        sub eax, 1
+        and eax, 0x3f
+        or eax, (0xc0 << ag3d.SPI_SHADER_PGM_RSRC1_VS_FLOAT_MODE_SHIFT) | ag3d.SPI_SHADER_PGM_RSRC1_VS_MEM_ORDERED_MASK | ag3d.SPI_SHADER_PGM_RSRC1_VS_FWD_PROGRESS_MASK
+        mov [rsp + frame.ud + 0], eax
+        mov dword [rsp + frame.ud + 4], 6 << ag3d.SPI_SHADER_PGM_RSRC2_VS_USER_SGPR_SHIFT
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_RSRC1_VS
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 2
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_RSRC3_VS
+        mov edx, 0x003fffff         // WAVE_LIMIT=0x3f | CU_EN=0xffff (0 hangs SPI!)
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_RSRC4_VS
+        mov edx, 0x0000ffff
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_LATE_ALLOC_VS
+        xor edx, edx
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.GE_PC_ALLOC
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_uconfig_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // VS USER_DATA 0..5: [vb_lo, vb_hi, vb_stride, 0, vs_unif_lo, vs_unif_hi]
+        mov rax, [r12 + AmdGfxDrawDesc.vb_gpu_va]
+        mov [rsp + frame.ud + 0], eax
+        shr rax, 32
+        mov [rsp + frame.ud + 4], eax
+        mov eax, [r12 + AmdGfxDrawDesc.vb_stride]
+        mov [rsp + frame.ud + 8], eax
+        mov dword [rsp + frame.ud + 12], 0
+        mov rax, [r12 + AmdGfxDrawDesc.vs_unif_gpu_va]
+        mov [rsp + frame.ud + 16], eax
+        shr rax, 32
+        mov [rsp + frame.ud + 20], eax
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_USER_DATA_VS_0
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 6
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+
+        // SPI_VS_OUT_CONFIG & SPI_SHADER_POS_FORMAT
+        mov edx, [r12 + AmdGfxDrawDesc.vs_num_params]
+        sub edx, 1
+        shl edx, ag3d.SPI_VS_OUT_CONFIG_VS_EXPORT_COUNT_SHIFT
+        mov rdi, rbx
+        mov esi, ag3d.SPI_VS_OUT_CONFIG
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_POS_FORMAT
+        mov edx, ag3d.SPI_SHADER_4COMP
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // 6. Fragment Shader (Wave32) SH registers + User Data s4..s5 + Interpolators
+        mov rax, [r12 + AmdGfxDrawDesc.fs_gpu_va]
+        shr rax, 8
+        mov [rsp + frame.ud + 0], eax
+        shr rax, 32
+        and eax, 0xff
+        mov [rsp + frame.ud + 4], eax
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_LO_PS
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 2
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+
+        mov eax, [r12 + AmdGfxDrawDesc.fs_vgprs]
+        add eax, 7
+        shr eax, 3
+        sub eax, 1
+        and eax, 0x3f
+        or eax, (0xc0 << ag3d.SPI_SHADER_PGM_RSRC1_PS_FLOAT_MODE_SHIFT) | ag3d.SPI_SHADER_PGM_RSRC1_PS_MEM_ORDERED_MASK | ag3d.SPI_SHADER_PGM_RSRC1_PS_FWD_PROGRESS_MASK
+        mov [rsp + frame.ud + 0], eax
+        mov dword [rsp + frame.ud + 4], 6 << ag3d.SPI_SHADER_PGM_RSRC2_PS_USER_SGPR_SHIFT
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_RSRC1_PS
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 2
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_RSRC3_PS
+        mov edx, 0x003fffff         // WAVE_LIMIT=0x3f | CU_EN=0xffff
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_PGM_RSRC4_PS
+        mov edx, 0x0000ffff
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // PS USER_DATA 4..5: [fs_unif_lo, fs_unif_hi]
+        mov rax, [r12 + AmdGfxDrawDesc.fs_unif_gpu_va]
+        mov [rsp + frame.ud + 0], eax
+        shr rax, 32
+        mov [rsp + frame.ud + 4], eax
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_USER_DATA_PS_4
+        lea rdx, [rsp + frame.ud]
+        mov ecx, 2
+        mov r8d, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_set_sh_regs
+        test rax, rax
+        jz .fail_rb
+
+        // Interpolators: PERSP_CENTER_ENA in v0/v1, PS_W32_EN, NUM_INTERP = vs_num_params
+        mov rdi, rbx
+        mov esi, ag3d.SPI_PS_INPUT_ENA
+        mov edx, ag3d.SPI_PS_INPUT_ENA_PERSP_CENTER_ENA_MASK
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_PS_INPUT_ADDR
+        mov edx, ag3d.SPI_PS_INPUT_ENA_PERSP_CENTER_ENA_MASK
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov edx, [r12 + AmdGfxDrawDesc.vs_num_params]
+        or edx, ag3d.SPI_PS_IN_CONTROL_PS_W32_EN_MASK
+        mov rdi, rbx
+        mov esi, ag3d.SPI_PS_IN_CONTROL
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_BARYC_CNTL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_PS_INPUT_CNTL_0
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_PS_INPUT_CNTL_1
+        mov edx, 1
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_PS_INPUT_CNTL_2
+        mov edx, 2
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // PS exports 4x f32 RGBA (SPI_SHADER_32_ABGR = 9) -> MRT0
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_COL_FORMAT
+        mov edx, ag3d.SPI_SHADER_32_ABGR
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SPI_SHADER_Z_FORMAT
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // 7. Color Target MRT0 (linear RGBA8/BGRA8 UNORM)
+        mov rdi, rbx
+        mov esi, ag3d.CB_TARGET_MASK
+        mov edx, 0xf
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.CB_SHADER_MASK
+        mov edx, 0xf
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR_CONTROL
+        mov edx, (ag3d.CB_NORMAL << ag3d.CB_COLOR_CONTROL_MODE_SHIFT) | (ag3d.ROP3_COPY << ag3d.CB_COLOR_CONTROL_ROP3_SHIFT)
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.CB_BLEND0_CONTROL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SX_PS_DOWNCONVERT
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SX_BLEND_OPT_EPSILON
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.SX_BLEND_OPT_CONTROL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov rax, [r12 + AmdGfxDrawDesc.color_gpu_va]
+        shr rax, 8
+        mov edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_BASE
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rax, [r12 + AmdGfxDrawDesc.color_gpu_va]
+        shr rax, 40
+        and eax, 0xff
+        mov edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_BASE_EXT
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_VIEW
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_ATTRIB
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // CB_COLOR0_INFO: COLOR_8_8_8_8 | NUMBER_UNORM | BLEND_CLAMP | SIMPLE_FLOAT | COMP_SWAP (SW_LINEAR=0 in ATTRIB3)
+        mov edx, (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
+        mov eax, [r12 + AmdGfxDrawDesc.color_swap]
+        shl eax, ag3d.CB_COLOR0_INFO_COMP_SWAP_SHIFT
+        or edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_INFO
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // CB_COLOR0_ATTRIB2: MIP0_WIDTH(w-1) | MIP0_HEIGHT(h-1)
+        mov eax, [r12 + AmdGfxDrawDesc.width]
+        sub eax, 1
+        shl eax, ag3d.CB_COLOR0_ATTRIB2_MIP0_WIDTH_SHIFT
+        mov edx, [r12 + AmdGfxDrawDesc.height]
+        sub edx, 1
+        or edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_ATTRIB2
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // CB_COLOR0_ATTRIB3: MIP0_DEPTH(1) | SW_LINEAR(0) | RESOURCE_2D(1) | RESOURCE_LEVEL(1)
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_ATTRIB3
+        mov edx, 1 | (apm4r.RADEON_RESOURCE_2D << ag3d.CB_COLOR0_ATTRIB3_RESOURCE_TYPE_SHIFT) | (1 << ag3d.CB_COLOR0_ATTRIB3_RESOURCE_LEVEL_SHIFT)
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.CB_COLOR0_DCC_CONTROL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // 8. Optional Hardware Depth Buffer (DB Z32_FLOAT, SW_64KB_Z)
+        mov rdi, rbx
+        mov esi, ag3d.DB_RENDER_CONTROL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_RENDER_OVERRIDE
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_RENDER_OVERRIDE2
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_EQAA
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_ALPHA_TO_MASK
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_SHADER_CONTROL
+        mov edx, ag3d.EARLY_Z_THEN_LATE_Z << ag3d.DB_SHADER_CONTROL_Z_ORDER_SHIFT
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_STENCIL_INFO
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        cmp qword [r12 + AmdGfxDrawDesc.depth_gpu_va], 0
+        je .depth_off
+
+        mov rdi, rbx
+        mov esi, ag3d.DB_DEPTH_CONTROL
+        mov edx, ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK | ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK | (ag3d.FRAG_LESS << ag3d.DB_DEPTH_CONTROL_ZFUNC_SHIFT)
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_RESERVED_REG_2
+        mov edx, 1 << ag3d.DB_RESERVED_REG_2_RESOURCE_LEVEL_SHIFT
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_Z_INFO
+        mov edx, ag3d.Z_32_FLOAT | (apm4r.ADDR_SW_64KB_Z_X << ag3d.DB_Z_INFO_SW_MODE_SHIFT) | ag3d.DB_Z_INFO_ZRANGE_PRECISION_MASK
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rax, [r12 + AmdGfxDrawDesc.depth_gpu_va]
+        shr rax, 8
+        mov edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.DB_Z_READ_BASE
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rax, [r12 + AmdGfxDrawDesc.depth_gpu_va]
+        shr rax, 8
+        mov edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.DB_Z_WRITE_BASE
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rax, [r12 + AmdGfxDrawDesc.depth_gpu_va]
+        shr rax, 40
+        and eax, 0xff
+        mov edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.DB_Z_READ_BASE_HI
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rax, [r12 + AmdGfxDrawDesc.depth_gpu_va]
+        shr rax, 40
+        and eax, 0xff
+        mov edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.DB_Z_WRITE_BASE_HI
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov eax, [r12 + AmdGfxDrawDesc.height]
+        sub eax, 1
+        shl eax, ag3d.DB_DEPTH_SIZE_XY_Y_MAX_SHIFT
+        mov edx, [r12 + AmdGfxDrawDesc.width]
+        sub edx, 1
+        or edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.DB_DEPTH_SIZE_XY
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_DEPTH_VIEW
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_HTILE_SURFACE
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        jmp .do_draw
+
+    .depth_off:
+        mov rdi, rbx
+        mov esi, ag3d.DB_DEPTH_CONTROL
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, ag3d.DB_Z_INFO
+        xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+    .do_draw:
+        // 9. VGT_PRIMITIVE_TYPE = TRILIST (PKT3_SET_UCONFIG_REG_INDEX idx=1) + DRAW_INDEX_AUTO
+        mov rdi, rbx
+        mov esi, ag3d.VGT_PRIMITIVE_TYPE
+        mov edx, apm4r.DI_PT_TRILIST
+        mov ecx, 1
+        call apm4.amd_pm4_emit_set_uconfig_reg_idx1
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, [r12 + AmdGfxDrawDesc.vertex_count]
+        mov edx, 1
+        call apm4.amd_pm4_emit_draw_auto
+        test rax, rax
+        jz .fail_rb
+
+        // 10. Drain PS -> flush & invalidate CB/DB -> EOP GL2 writeback so rendered pixels are host-visible
+        mov rdi, rbx
+        mov esi, ag10r.PS_PARTIAL_FLUSH
+        mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
+        mov ecx, apm4r.PM4_SHADER_TYPE_GFX
+        call apm4.amd_pm4_emit_event_write
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag10r.CACHE_FLUSH_AND_INV_TS_EVENT
+        xor edx, edx                // EOP_DATA_SEL_DISCARD | EOP_DST_SEL_MEM = 0
+        xor ecx, ecx
+        xor r8d, r8d
+        mov r9d, apm4r.RELEASE_MEM_GL2_WB | apm4r.RELEASE_MEM_GL2_INV
+        call apm4.amd_pm4_emit_release_mem
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
+        xor edx, edx                // apm4r.PM4_SHADER_TYPE_GFX = 0
+        call apm4.amd_pm4_emit_acquire_mem
+        test rax, rax
+        jz .fail_rb
+
+        mov eax, 1
+        jmp .done
+
+    .fail_rb:
+        mov [rbx + apm4.AmdPm4Stream.dwords], r13
+    .fail_no_rb:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+align 4
+.f_half:
+    f32 0.5
+
+end
+end
