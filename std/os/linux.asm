@@ -86,6 +86,69 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
+    contract socket
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract connect
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract sendmsg
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract recvmsg
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract poll
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x2..x5, x8, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract ftruncate
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract memfd_create
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract nanosleep
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract clock_gettime
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
 elseif_arch x86_64
     contract exit
         inputs    rdi
@@ -159,6 +222,69 @@ elseif_arch x86_64
     end
     contract getpid
         inputs    none
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract socket
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract connect
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract sendmsg
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract recvmsg
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract poll
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract ftruncate
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract memfd_create
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract nanosleep
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract clock_gettime
+        inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
@@ -534,6 +660,125 @@ elseif_arch x86_64
     //   Calls      : syscall (SYS_GETPID)
     getpid:
         mov eax, sys.SYS_GETPID
+        syscall
+        ret
+else
+    assert 0
+end
+end
+
+// Separate optional region `ipc` for socket, SCM_RIGHTS, poll, memfd, and clock syscalls.
+// Keeping `ipc` separate preserves zero-byte overhead for callers emitting only `linux.text`.
+region ipc
+if_arch aarch64
+    socket:
+        mov x8, sys.SYS_SOCKET
+        svc 0
+        ret
+
+    connect:
+        mov x8, sys.SYS_CONNECT
+        svc 0
+        ret
+
+    sendmsg:
+        mov x8, sys.SYS_SENDMSG
+        svc 0
+        ret
+
+    recvmsg:
+        mov x8, sys.SYS_RECVMSG
+        svc 0
+        ret
+
+    // poll(x0=PollFd*, x1=nfds, x2=timeout_ms_i32) -> x0=ready_cnt or -errno (via SYS_PPOLL)
+    poll:
+        frame locals(ts: sys.Timespec), align 16
+            sxtw x2, w2
+            cmp x2, 0
+            b.lt .inf
+            mov x3, 1000
+            sdiv x4, x2, x3             // tv_sec
+            msub x5, x4, x3, x2         // rem_ms
+            movi x3, 1000000
+            mul x5, x5, x3              // tv_nsec
+            str x4, [sp, frame.ts + sys.Timespec.tv_sec]
+            str x5, [sp, frame.ts + sys.Timespec.tv_nsec]
+            add x2, sp, frame.ts
+            b .go
+        .inf:
+            mov x2, 0
+        .go:
+            mov x3, 0                   // sigmask = NULL
+            mov x4, 0                   // sigsetsize = 0
+            mov x8, sys.SYS_PPOLL
+            svc 0
+        end
+        ret
+
+    ftruncate:
+        mov x8, sys.SYS_FTRUNCATE
+        svc 0
+        ret
+
+    memfd_create:
+        mov x8, sys.SYS_MEMFD_CREATE
+        svc 0
+        ret
+
+    nanosleep:
+        mov x8, sys.SYS_NANOSLEEP
+        svc 0
+        ret
+
+    clock_gettime:
+        mov x8, sys.SYS_CLOCK_GETTIME
+        svc 0
+        ret
+
+elseif_arch x86_64
+    socket:
+        mov eax, sys.SYS_SOCKET
+        syscall
+        ret
+
+    connect:
+        mov eax, sys.SYS_CONNECT
+        syscall
+        ret
+
+    sendmsg:
+        mov eax, sys.SYS_SENDMSG
+        syscall
+        ret
+
+    recvmsg:
+        mov eax, sys.SYS_RECVMSG
+        syscall
+        ret
+
+    poll:
+        mov eax, sys.SYS_POLL
+        syscall
+        ret
+
+    ftruncate:
+        mov eax, sys.SYS_FTRUNCATE
+        syscall
+        ret
+
+    memfd_create:
+        mov eax, sys.SYS_MEMFD_CREATE
+        syscall
+        ret
+
+    nanosleep:
+        mov eax, sys.SYS_NANOSLEEP
+        syscall
+        ret
+
+    clock_gettime:
+        mov eax, sys.SYS_CLOCK_GETTIME
         syscall
         ret
 else
