@@ -1130,6 +1130,64 @@ EOF
     $A64_CC -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_sh.o" -o "$TMP/p4_gmem_test"
     run_a64 "$TMP/p4_gmem_test"
 
+    # 13a1. Dual-arch x86-64 std/gpu/mem.asm contracts + native x86-64 unit test
+    cat > "$TMP/p4_gmem_x64_adv.asm" << 'EOF'
+bits 64
+org 0x400000
+import "std/mem.asm" as mem
+import "std/gpu/mem.asm" as gmem
+emit mem.text
+emit gmem.text
+EOF
+    "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/p4_gmem_x64_adv.asm" > "$TMP/p4_gmem_x64_ct.txt"
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/p4_gmem_x64_ct.txt")" -eq 18
+    ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p4_gmem_x64_ct.txt"
+    test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/p4_gmem_x64_adv.asm")"
+    cat > "$TMP/p4_gmem_x64_wrap.asm" << 'EOF'
+bits 64
+import "std/mem.asm" as mem
+import "std/gpu/types.asm" as gt
+import "std/gpu/mem.asm" as gmem
+export k_arena_init, function
+export k_arena_alloc, function
+export k_arena_reset, function
+export k_arena_avail, function
+export k_pool_init, function
+export k_pool_alloc, function
+export k_pool_free, function
+export k_pool_stats, function
+export k_buf_slice, function
+export k_buf_upload, function
+export k_buf_download, function
+export k_buf_zero, function
+export k_buf_fill_u32, function
+region text, alloc, exec, align=16
+k_arena_init:   jmp gmem.gpu_arena_init
+k_arena_alloc:  jmp gmem.gpu_arena_alloc
+k_arena_reset:  jmp gmem.gpu_arena_reset
+k_arena_avail:  jmp gmem.gpu_arena_avail
+k_pool_init:    jmp gmem.gpu_pool_init
+k_pool_alloc:   jmp gmem.gpu_pool_alloc
+k_pool_free:    jmp gmem.gpu_pool_free
+k_pool_stats:   jmp gmem.gpu_pool_stats
+k_buf_slice:    jmp gmem.gpu_buf_slice
+k_buf_upload:   jmp gmem.gpu_buf_upload
+k_buf_download: jmp gmem.gpu_buf_download
+k_buf_zero:     jmp gmem.gpu_buf_zero
+k_buf_fill_u32: jmp gmem.gpu_buf_fill_u32
+emit mem.text
+emit gmem.text
+end
+EOF
+    "$SELFHOST" as --arch x86 --format elf64-obj -I . "$TMP/p4_gmem_x64_wrap.asm" -o "$TMP/p4_gmem_x64_sh.o"
+    "$KYOGRE"   as --arch x86 --format elf64-obj -I . "$TMP/p4_gmem_x64_wrap.asm" -o "$TMP/p4_gmem_x64_c.o"
+    cmp "$TMP/p4_gmem_x64_sh.o" "$TMP/p4_gmem_x64_c.o"
+    if [ "$HOST_ARCH" = "x86_64" ]; then
+        gcc -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_x64_sh.o" -o "$TMP/p4_gmem_x64_test"
+        "$TMP/p4_gmem_x64_test" >/dev/null
+        echo "    OK: std/gpu/mem.asm native x86-64 unit tests passed (18/18 PROVEN, 0 findings, selfhost == C17)"
+    fi
+
     # 13a2. Native AArch64 unit tests for std/gpu/adreno/cmd.asm & adreno_dxg fill_ops/dev_close guards
     cat > "$TMP/p4_cmd_wrap.asm" << 'EOF'
 import "std/mem.asm" as mem
