@@ -23,6 +23,7 @@ import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
 import "std/gpu/amd/pm4_regs.asm" as apm4r
 import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/gfx.asm" as gfx
 import "std/gpu/shader_ir.asm" as shir
@@ -2183,5 +2184,40 @@ int main(void) {
 EOF
     gcc -O2 "$TMP/amd_pm4_oracle.c" "$TMP/amd_pm4_sh.o" -o "$TMP/amd_pm4_oracle"
     "$TMP/amd_pm4_oracle"
+fi
+
+echo "==> 20. AMD RDNA2 Phase 1: Native x86-64 /dev/dri/renderD* Runtime & Live PM4 Silicon Proof"
+"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_sh.txt"
+"$KYOGRE"   advise --arch x86 -I . --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_c.txt"
+cmp "$TMP/amd_probe_ct_sh.txt" "$TMP/amd_probe_ct_c.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_probe_ct_sh.txt")" -eq 33
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_probe_ct_sh.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_probe.asm)"
+"$SELFHOST" as --arch x86 -I . examples/gpu/amd_probe.asm -o "$TMP/amd_probe_sh"
+"$KYOGRE"   as --arch x86 -I . examples/gpu/amd_probe.asm -o "$TMP/amd_probe_c"
+cmp "$TMP/amd_probe_sh" "$TMP/amd_probe_c"
+echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 33/33 contracts PROVEN, selfhost == C17)"
+
+"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
+"$KYOGRE"   advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
+cmp "$TMP/amd_p1_ct_sh.txt" "$TMP/amd_p1_ct_c.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 61
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_p1_ct_sh.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_phase1.asm)"
+"$SELFHOST" as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_sh"
+"$KYOGRE"   as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_c"
+cmp "$TMP/amd_phase1_sh" "$TMP/amd_phase1_c"
+echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 61/61 contracts PROVEN, selfhost == C17)"
+
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
+    chmod +x "$TMP/amd_probe_sh" "$TMP/amd_phase1_sh"
+    if "$TMP/amd_probe_sh" | tee "$TMP/amd_probe.out" && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        "$TMP/amd_phase1_sh" | tee "$TMP/amd_phase1.out"
+        grep -q '^AMD_RDNA2_PHASE1_PM4_PROVEN: dev=0x.* magic32=0x4b594f47 magic64=0x1122334455667788 fence32=0xc0ffee01 gpu_ts=' "$TMP/amd_phase1.out"
+    else
+        echo "    SKIP live AMD RDNA2 execution (no AMDGPU render node detected)"
+    fi
+else
+    echo "    SKIP live AMD RDNA2 execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2 checks passed!"

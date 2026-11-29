@@ -293,6 +293,8 @@ AMDGPU_FAMILY_NV          = 143
 AMDGPU_FAMILY_GC_11_0_0   = 145
 AMDGPU_FAMILY_GC_10_3_6   = 149
 
+AMDGPU_TIMEOUT_INFINITE   = -1
+
 struct DrmAmdgpuGemCreateIn
     bo_size:        u64
     alignment:      u64
