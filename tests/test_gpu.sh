@@ -111,8 +111,47 @@ int main(void) {
     assert(DRM_IOCTL_MSM_GEM_SUBMIT == 0xc0486446UL);
 
     /* AMDGPU & Intel Xe */
+    assert(sizeof(union drm_amdgpu_gem_create) == 32);
+    assert(sizeof(union drm_amdgpu_gem_mmap) == 8);
+    assert(sizeof(union drm_amdgpu_ctx) == 16);
+    assert(sizeof(union drm_amdgpu_bo_list) == 24);
+    assert(sizeof(struct drm_amdgpu_bo_list_entry) == 8);
+    assert(sizeof(union drm_amdgpu_cs) == 24);
+    assert(sizeof(struct drm_amdgpu_cs_chunk) == 16);
+    assert(sizeof(struct drm_amdgpu_cs_chunk_ib) == 32);
+    assert(sizeof(struct drm_amdgpu_cs_chunk_syncobj) == 16);
+    assert(sizeof(union drm_amdgpu_wait_cs) == 32);
+    assert(sizeof(union drm_amdgpu_gem_wait_idle) == 16);
+    assert(sizeof(struct drm_amdgpu_info) == 32);
+    assert(offsetof(struct drm_amdgpu_info, query_hw_ip.type) == 16);
+    assert(offsetof(struct drm_amdgpu_info, query_hw_ip.ip_instance) == 20);
+    assert(sizeof(struct drm_amdgpu_memory_info) == 96);
+    assert(sizeof(struct drm_amdgpu_info_hw_ip) == 40);
+    assert(offsetof(struct drm_amdgpu_info_hw_ip, ib_start_alignment) == 16);
+    assert(offsetof(struct drm_amdgpu_info_hw_ip, available_rings) == 24);
+    assert(offsetof(struct drm_amdgpu_info_hw_ip, ip_discovery_version) == 28);
+    assert(sizeof(struct drm_amdgpu_info_device) == 440);
+    assert(offsetof(struct drm_amdgpu_info_device, family) == 16);
+    assert(offsetof(struct drm_amdgpu_info_device, gpu_counter_freq) == 28);
+    assert(offsetof(struct drm_amdgpu_info_device, max_engine_clock) == 32);
+    assert(offsetof(struct drm_amdgpu_info_device, cu_active_number) == 48);
+    assert(offsetof(struct drm_amdgpu_info_device, enabled_rb_pipes_mask) == 120);
+    assert(offsetof(struct drm_amdgpu_info_device, virtual_address_offset) == 144);
+    assert(offsetof(struct drm_amdgpu_info_device, virtual_address_max) == 152);
+    assert(offsetof(struct drm_amdgpu_info_device, virtual_address_alignment) == 160);
+    assert(offsetof(struct drm_amdgpu_info_device, wave_front_size) == 240);
+    assert(offsetof(struct drm_amdgpu_info_device, num_shader_visible_vgprs) == 244);
+    assert(offsetof(struct drm_amdgpu_info_device, high_va_offset) == 336);
     assert(sizeof(struct drm_amdgpu_gem_va) == 64);
+    assert(DRM_IOCTL_AMDGPU_GEM_CREATE == 0xc0206440UL);
+    assert(DRM_IOCTL_AMDGPU_GEM_MMAP == 0xc0086441UL);
+    assert(DRM_IOCTL_AMDGPU_CTX == 0xc0106442UL);
+    assert(DRM_IOCTL_AMDGPU_BO_LIST == 0xc0186443UL);
     assert(DRM_IOCTL_AMDGPU_CS == 0xc0186444UL);
+    assert(DRM_IOCTL_AMDGPU_INFO == 0x40206445UL);
+    assert(DRM_IOCTL_AMDGPU_GEM_WAIT_IDLE == 0xc0106447UL);
+    assert(DRM_IOCTL_AMDGPU_GEM_VA == 0x40406448UL);
+    assert(DRM_IOCTL_AMDGPU_WAIT_CS == 0xc0206449UL);
     assert(DRM_IOCTL_XE_VM_BIND == 0x40886445UL);
 
 #ifdef HAVE_D3DKMTHK
