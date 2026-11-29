@@ -478,6 +478,13 @@ rdna_lower_shader_ir:
         csel w12, w11, w12, hi
         str w12, [sp, frame.vs_params]
     .ps_chk_dst16:
+        cmp w6, shir.SH_OP_SAMPLE_TEX2D
+        b.ne .ps_chk_dst16_1
+        cmp w7, 13
+        b.lo .ps_chk_s01
+        mov w24, RDNA_SCR0_HI
+        b .ps_chk_s01
+    .ps_chk_dst16_1:
         cmp w7, 16
         b.lo .ps_chk_s01
         mov w24, RDNA_SCR0_HI
@@ -515,6 +522,8 @@ rdna_lower_shader_ir:
         cmp w6, shir.SH_OP_WHILE_COND
         b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_STORE_SHARED_U32
+        b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_SAMPLE_TEX2D
         b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_ATOMIC_ADD_U32
         b.ne .ps_nx
@@ -1418,7 +1427,7 @@ rdna_lower_shader_ir:
     .c_bary_f:
         // SH_OP_BARY_F (45): dst=vD, src0=slot(0..11) -> v_interp_p1_f32 + v_interp_p2_f32
         cmp w5, shir.SH_OP_BARY_F
-        b.ne .fail
+        b.ne .c_sample_tex2d
         ldr w10, [sp, frame.stage]
         cmp w10, shir.SH_STAGE_FRAGMENT
         b.ne .fail
@@ -1437,6 +1446,76 @@ rdna_lower_shader_ir:
         orr w2, w2, w7, lsl 8
         add x0, sp, frame.out
         bl rdna_push2
+        cbz x0, .fail
+        b .op_nx
+
+    .c_sample_tex2d:
+        // SH_OP_SAMPLE_TEX2D (46): (dst..dst+3) = sample2d(tex=imm32, u=src0, v=src1)
+        // FS USER_DATA s[0:1] = texture/sampler descriptor table (48B per slot: 32B T# + 16B S#).
+        cmp w5, shir.SH_OP_SAMPLE_TEX2D
+        b.ne .fail
+        ldr w10, [sp, frame.stage]
+        cmp w10, shir.SH_STAGE_FRAGMENT
+        b.ne .fail
+        cmp w6, shir.VREG_MAX - 3
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        cmp w9, 16                  // max 16 texture slots (768B table)
+        b.hs .fail
+        // off = tex_id * 48 = (tex_id << 5) + (tex_id << 4)
+        lsl w10, w9, 5
+        add w10, w10, w9, lsl 4
+        // s_load_dwordx8 s[8:15], s[0:1], off: lo=0xf40c0200, hi=0xfa000000 | off
+        movi w1, 0xf40c0200
+        movi w2, 0xfa000000
+        orr w2, w2, w10
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // s_load_dwordx4 s[16:19], s[0:1], off + 32: lo=0xf4080400, hi=0xfa000000 | (off + 32)
+        add w10, w10, 32
+        movi w1, 0xf4080400
+        movi w2, 0xfa000000
+        orr w2, w2, w10
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // s_waitcnt lgkmcnt(0)
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_LGKM0
+        bl rdna_push
+        cbz x0, .fail
+        // Pack (u, v) into consecutive scratch VGPRs v[vScr0 : vScr0+1]
+        // v_mov_b32_e32 vScr0, v(src0+4): 0x7e000300 | (vScr0 << 17) | (src0+4)
+        add w10, w7, RDNA_V0_BASE
+        movi w1, 0x7e000300
+        orr w1, w1, w24, lsl 17
+        orr w1, w1, w10
+        add w11, w8, RDNA_V0_BASE
+        add w12, w24, 1
+        movi w2, 0x7e000300
+        orr w2, w2, w12, lsl 17
+        orr w2, w2, w11
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // image_sample v[dst+4:dst+7], v[vScr0:vScr0+1], s[8:15], s[16:19] dmask:0xf dim:SQ_RSRC_IMG_2D
+        // lo = 0xf0800f08, hi = 0x00820000 | ((dst+4) << 8) | vScr0
+        add w10, w6, RDNA_V0_BASE
+        movi w1, 0xf0800f08
+        movi w2, 0x00820000
+        orr w2, w2, w10, lsl 8
+        orr w2, w2, w24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // s_waitcnt vmcnt(0)
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_VM0
+        bl rdna_push
         cbz x0, .fail
 
     .op_nx:
