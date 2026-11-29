@@ -195,6 +195,14 @@ contract amd_pm4_emit_dma_fill32
     stack_net 0
 end
 
+contract amd_pm4_emit_draw_index2_only
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -915,6 +923,38 @@ amd_pm4_emit_dma_fill32:
         xor eax, eax
     .done:
     end
+    ret
+
+// amd_pm4_emit_draw_index2_only(rdi=stream, rsi=idx_gpu_va, edx=index_count) -> rax=1/0
+// Fast-path 6-dword PKT3_DRAW_INDEX_2 assuming NUM_INSTANCES and INDEX_TYPE are already bound.
+amd_pm4_emit_draw_index2_only:
+    test rdi, rdi
+    jz .fail
+    test rsi, rsi
+    jz .fail
+    test edx, edx
+    jz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 6]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (4 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DRAW_INDEX_2 << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 4], edx          // max_index_count
+    mov [r10 + 8], esi          // idx_va_lo
+    mov rax, rsi
+    shr rax, 32
+    mov [r10 + 12], eax         // idx_va_hi
+    mov [r10 + 16], edx         // index_count
+    mov dword [r10 + 20], apm4r.DI_SRC_SEL_DMA
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
     ret
 
 end

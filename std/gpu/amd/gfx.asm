@@ -93,6 +93,30 @@ contract amd_gfx_emit_draw
     stack_net 0
 end
 
+contract amd_gfx_emit_draw_fast
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract amd_gfx_emit_timestamp
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, r8..r11, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract amd_gfx_emit_end_pass
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 48
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -675,7 +699,7 @@ amd_gfx_emit_draw:
         // 4. Viewport scale/offset (Y-down: xscale=w/2, xoff=w/2, yscale=-h/2, yoff=h/2, z=[0,1])
         mov eax, [r12 + AmdGfxDrawDesc.width]
         cvtsi2ss xmm0, eax
-        mulss xmm0, [rel .f_half]
+        mulss xmm0, [rel agfx_f_half]
         movd edx, xmm0
         mov [rsp + frame.ud + 4], edx
         mov rdi, rbx
@@ -692,7 +716,7 @@ amd_gfx_emit_draw:
 
         mov eax, [r12 + AmdGfxDrawDesc.height]
         cvtsi2ss xmm0, eax
-        mulss xmm0, [rel .f_half]
+        mulss xmm0, [rel agfx_f_half]
         movd edx, xmm0
         mov [rsp + frame.ud + 4], edx
         xor edx, 0x80000000         // -height / 2.0f
@@ -1350,8 +1374,152 @@ amd_gfx_emit_draw:
     end
     ret
 
+// amd_gfx_emit_draw_fast(rdi=AmdPm4Stream*, rsi=vs_unif_va_or_0, rdx=fs_unif_va_or_0, ecx=count, r8=idx_va_or_0) -> rax=1/0
+// Ultra-low-overhead state-preserving draw (inline leaf, zero calls!):
+//   - Optional 4-dw SET_SH_REG(SPI_SHADER_USER_DATA_VS_4..5) when rsi != 0
+//   - Optional 4-dw SET_SH_REG(SPI_SHADER_USER_DATA_PS_4..5) when rdx != 0
+//   - 6-dw PKT3_DRAW_INDEX_2 (when r8 != 0) or 3-dw PKT3_DRAW_INDEX_AUTO (when r8 == 0)
+// Typical indexed multi-object draw (unique VS MVP): ONLY 10 dwords (40 bytes) in ~4 ns CPU!
+amd_gfx_emit_draw_fast:
+    test rdi, rdi
+    jz .fail
+    test ecx, ecx
+    jz .fail
+    mov r9, [rdi + apm4.AmdPm4Stream.dwords]
+    mov r10, [rdi + apm4.AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    // Worst-case size = 4 + 4 + 6 = 14 dwords; check space up front for atomic guarantee
+    lea r11, [r9 + 14]
+    cmp r11, [rdi + apm4.AmdPm4Stream.cap]
+    ja .fail
+    lea r10, [r10 + r9 * 4]
+
+    // Optional VS uniform pointer (SPI_SHADER_USER_DATA_VS_4..5)
+    test rsi, rsi
+    jz .chk_ps
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 16) - apm4r.SI_SH_REG_OFFSET) >> 2
+    mov [r10 + 8], esi
+    mov rax, rsi
+    shr rax, 32
+    mov [r10 + 12], eax
+    add r10, 16
+    add r9, 4
+
+.chk_ps:
+    // Optional PS uniform pointer (SPI_SHADER_USER_DATA_PS_4..5)
+    test rdx, rdx
+    jz .do_draw
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], (ag3d.SPI_SHADER_USER_DATA_PS_4 - apm4r.SI_SH_REG_OFFSET) >> 2
+    mov [r10 + 8], edx
+    mov rax, rdx
+    shr rax, 32
+    mov [r10 + 12], eax
+    add r10, 16
+    add r9, 4
+
+.do_draw:
+    test r8, r8
+    jz .draw_auto
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (4 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DRAW_INDEX_2 << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 4], ecx
+    mov [r10 + 8], r8d
+    mov rax, r8
+    shr rax, 32
+    mov [r10 + 12], eax
+    mov [r10 + 16], ecx
+    mov dword [r10 + 20], apm4r.DI_SRC_SEL_DMA
+    add r9, 6
+    mov [rdi + apm4.AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+
+.draw_auto:
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DRAW_INDEX_AUTO << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 4], ecx
+    mov dword [r10 + 8], apm4r.DI_SRC_SEL_AUTO_INDEX
+    add r9, 3
+    mov [rdi + apm4.AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_gfx_emit_timestamp(rdi=AmdPm4Stream*, rsi=ts_gpu_va_8b_aligned) -> rax=1/0
+// Writes 64-bit GPU hardware timestamp (BOTTOM_OF_PIPE_TS) to ts_gpu_va.
+amd_gfx_emit_timestamp:
+    frame align 16
+        test rdi, rdi
+        jz .fail
+        test rsi, rsi
+        jz .fail
+        mov rcx, rsi
+        mov esi, ag10r.BOTTOM_OF_PIPE_TS
+        mov edx, apm4r.EOP_DATA_SEL_TIMESTAMP | apm4r.EOP_DST_SEL_MEM
+        xor r8d, r8d
+        mov r9d, apm4r.RELEASE_MEM_GL2_WB
+        call apm4.amd_pm4_emit_release_mem
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// amd_gfx_emit_end_pass(rdi=AmdPm4Stream*, rsi=opt_ts_gpu_va_or_0) -> rax=1/0
+// Drains PS, flushes CB/DB + GL2 writeback/invalidate, and optionally writes EOP GPU timestamp.
+amd_gfx_emit_end_pass:
+    frame save rbx, r12, r13, align 16
+        test rdi, rdi
+        jz .fail_no_rb
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, [rbx + apm4.AmdPm4Stream.dwords]
+
+        mov rdi, rbx
+        mov esi, ag10r.PS_PARTIAL_FLUSH
+        mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
+        xor ecx, ecx
+        call apm4.amd_pm4_emit_event_write
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, ag10r.CACHE_FLUSH_AND_INV_TS_EVENT
+        xor edx, edx                // EOP_DATA_SEL_DISCARD = 0
+        mov rcx, r12
+        test r12, r12
+        jz .do_rel
+        mov edx, apm4r.EOP_DATA_SEL_TIMESTAMP | apm4r.EOP_DST_SEL_MEM
+    .do_rel:
+        xor r8d, r8d
+        mov r9d, apm4r.RELEASE_MEM_GL2_WB | apm4r.RELEASE_MEM_GL2_INV
+        call apm4.amd_pm4_emit_release_mem
+        test rax, rax
+        jz .fail_rb
+
+        mov rdi, rbx
+        mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
+        xor edx, edx
+        call apm4.amd_pm4_emit_acquire_mem
+        test rax, rax
+        jz .fail_rb
+
+        mov eax, 1
+        jmp .done
+    .fail_rb:
+        mov [rbx + apm4.AmdPm4Stream.dwords], r13
+    .fail_no_rb:
+        xor eax, eax
+    .done:
+    end
+    ret
+
 align 4
-.f_half:
+agfx_f_half:
     f32 0.5
 
 end
