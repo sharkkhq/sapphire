@@ -2581,7 +2581,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 97
+test "$VIEWER_PROV" -eq 110
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"

@@ -877,6 +877,8 @@ x11_poll:
         jne .drain_more
     .bd_or:
         or [r8 + wl.LinuxInput.mouse_buttons], edx
+        shl edx, 8                  // latch click pulse in bits [10:8]
+        or [r8 + wl.LinuxInput.mouse_buttons], edx
         jmp .drain_more
 
     .ev_bup:

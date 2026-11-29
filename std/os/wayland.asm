@@ -592,6 +592,8 @@ wl_dispatch_one:
         test ecx, ecx
         jz .btn_up
         or [r10 + wl.LinuxInput.mouse_buttons], edx
+        shl edx, 8                  // latch click pulse in bits [10:8] so fast taps never drop!
+        or [r10 + wl.LinuxInput.mouse_buttons], edx
         jmp .ok
     .btn_up:
         not edx
