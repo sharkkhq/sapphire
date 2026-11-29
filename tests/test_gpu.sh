@@ -20,6 +20,8 @@ import "std/gpu/mem.asm" as gmem
 import "std/gpu/adreno/pm4_regs.asm" as pm4r
 import "std/gpu/adreno/a7xx_cs_regs.asm" as csreg
 import "std/gpu/adreno/a7xx_3d_regs.asm" as r3d
+import "std/gpu/amd/pm4_regs.asm" as apm4r
+import "std/gpu/amd/gfx10_regs.asm" as ag10r
 import "std/gpu/adreno/pm4.asm" as pm4
 import "std/gpu/adreno/gfx.asm" as gfx
 import "std/gpu/shader_ir.asm" as shir
@@ -38,7 +40,7 @@ for arch in aarch64 x86; do
     cmp "$TMP/z_sh_${arch}.bin" "$TMP/z_c_${arch}.bin"
     test "$(wc -c < "$TMP/z_sh_${arch}.bin")" -eq 0
 done
-if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm std/gpu/adreno/a7xx_3d_regs.asm; then
+if grep -rnE '^\s*(import|include)\b' std/abi/drm.asm std/abi/dxg.asm std/gpu/types.asm std/gpu/adreno/pm4_regs.asm std/gpu/adreno/a7xx_cs_regs.asm std/gpu/adreno/a7xx_3d_regs.asm std/gpu/amd/pm4_regs.asm std/gpu/amd/gfx10_regs.asm; then
     echo "FAIL: Layer 0 GPU module must not import or include other files"; exit 1
 fi
 if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/gpu/mem.asm std/gpu/spirv.asm std/gpu/adreno/pm4.asm std/gpu/adreno/gfx.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/adreno/compute.asm std/gpu/adreno/cmd.asm; then
