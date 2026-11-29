@@ -542,6 +542,16 @@ rdna_lower_shader_ir:
         mov w27, 0
         mov w28, 0
 
+        // Fragment shader prologue: load hardware prim_mask (s6, right after USER_SGPR=6) into M0
+        // so v_interp_p1_f32 / v_interp_p2_f32 reads the right LDS parameter cache slot!
+        ldr w4, [sp, frame.stage]
+        cmp w4, shir.SH_STAGE_FRAGMENT
+        b.ne .op_lp
+        add x0, sp, frame.out
+        movi w1, 0xbefc0306     // s_mov_b32 m0, s6
+        bl rdna_push
+        cbz x0, .fail
+
     .op_lp:
         cmp x25, x23
         b.hs .after_ops
