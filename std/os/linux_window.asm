@@ -71,12 +71,44 @@ contract win_present_xrgb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 272
+    stack_max 336
     stack_net 0
 end
 
 contract win_present_rgba32
     inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 336
+    stack_net 0
+end
+
+contract win_resize
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 384
+    stack_net 0
+end
+
+contract win_start_move
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 272
+    stack_net 0
+end
+
+contract win_backbuf_ptr
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract win_commit_backbuf
+    inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 272
@@ -143,6 +175,11 @@ win_open_backend:
         test rax, rax
         jnz .wl_failed
         mov dword [rbx + LinuxWindow.backend], LINUX_WIN_WAYLAND
+        // Propagate compositor's initial configured dimensions back into LinuxWindow.width/height!
+        mov eax, [rbx + LinuxWindow.storage + wayland.WlWindow.width]
+        mov [rbx + LinuxWindow.width], eax
+        mov eax, [rbx + LinuxWindow.storage + wayland.WlWindow.height]
+        mov [rbx + LinuxWindow.height], eax
         xor eax, eax
         jmp .done
 
@@ -214,6 +251,76 @@ win_present_rgba32:
     je wayland.wl_present_rgba32
     cmp eax, LINUX_WIN_X11
     je x11.x11_present_rgba32
+.bad:
+    mov rax, -sys.EINVAL
+    ret
+
+// win_resize(rdi=LinuxWindow*, esi=new_w, edx=new_h) -> rax=0 ok / -err
+win_resize:
+    frame save rbx, r12, r13, align 16
+        test rdi, rdi
+        jz .bad
+        mov rbx, rdi
+        mov r12d, esi
+        mov r13d, edx
+        mov eax, [rbx + LinuxWindow.backend]
+        lea rdi, [rbx + LinuxWindow.storage]
+        cmp eax, LINUX_WIN_WAYLAND
+        je .do_wl
+        cmp eax, LINUX_WIN_X11
+        je .do_x11
+    .bad:
+        mov rax, -sys.EINVAL
+        jmp .done
+    .do_wl:
+        call wayland.wl_resize
+        jmp .chk
+    .do_x11:
+        call x11.x11_resize
+    .chk:
+        test rax, rax
+        jnz .done
+        mov [rbx + LinuxWindow.width], r12d
+        mov [rbx + LinuxWindow.height], r13d
+    .done:
+    end
+    ret
+
+// win_start_move(rdi=LinuxWindow*) -> rax=0 ok / -err
+win_start_move:
+    test rdi, rdi
+    jz .bad
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .ok
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_start_move
+.ok:
+    xor eax, eax
+    ret
+.bad:
+    mov rax, -sys.EINVAL
+    ret
+
+// win_backbuf_ptr(rdi=LinuxWindow*) -> rax=u32* active SHM backbuffer (Wayland) or 0 (X11)
+win_backbuf_ptr:
+    test rdi, rdi
+    jz .z
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .z
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_backbuf_ptr
+.z:
+    xor eax, eax
+    ret
+
+// win_commit_backbuf(rdi=LinuxWindow*) -> rax=0 ok / -err (Wayland direct backbuffer commit)
+win_commit_backbuf:
+    test rdi, rdi
+    jz .bad
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .bad
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_commit_backbuf
 .bad:
     mov rax, -sys.EINVAL
     ret

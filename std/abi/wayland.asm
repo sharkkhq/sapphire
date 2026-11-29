@@ -18,7 +18,30 @@ WL_ID_TOPLEVEL   = 9
 WL_ID_SHM_POOL   = 10
 WL_ID_BUFFER0    = 11
 WL_ID_BUFFER1    = 12
-WL_ID_FIRST_DYN  = 13           // dynamic IDs for optional wl_seat, wl_keyboard, wl_pointer
+WL_ID_FIRST_DYN  = 13           // dynamic IDs for optional wl_seat, wl_keyboard, wl_pointer, region, decor, buffers
+
+// ---- wl_compositor & wl_region ----
+WL_COMPOSITOR_REQ_CREATE_SURFACE = 0
+WL_COMPOSITOR_REQ_CREATE_REGION  = 1
+WL_REGION_REQ_DESTROY            = 0
+WL_REGION_REQ_ADD                = 1
+
+// ---- wl_surface extra requests ----
+WL_SURFACE_REQ_SET_OPAQUE_REGION = 4
+
+// ---- xdg_surface & xdg_toplevel extra requests ----
+XDG_SURFACE_REQ_SET_WINDOW_GEOMETRY = 3
+XDG_TOPLEVEL_REQ_MOVE               = 5
+XDG_TOPLEVEL_REQ_SET_MAX_SIZE       = 7
+XDG_TOPLEVEL_REQ_SET_MIN_SIZE       = 8
+
+// ---- zxdg_decoration_manager_v1 & zxdg_toplevel_decoration_v1 ----
+ZXDG_DECOR_MGR_REQ_DESTROY          = 0
+ZXDG_DECOR_MGR_REQ_GET_TOPLEVEL     = 1
+ZXDG_TOPLEVEL_DECOR_REQ_DESTROY     = 0
+ZXDG_TOPLEVEL_DECOR_REQ_SET_MODE    = 1
+ZXDG_TOPLEVEL_DECOR_MODE_CLIENT     = 1
+ZXDG_TOPLEVEL_DECOR_MODE_SERVER     = 2
 
 // ---- wl_display (id=1) ----
 WL_DISPLAY_REQ_SYNC         = 0
@@ -35,7 +58,7 @@ WL_REGISTRY_EV_GLOBAL_REM   = 1
 WL_CALLBACK_EV_DONE         = 0
 
 // ---- wl_compositor ----
-WL_COMPOSITOR_REQ_CREATE_SURFACE = 0
+// (WL_COMPOSITOR_REQ_CREATE_SURFACE / CREATE_REGION defined above)
 
 // ---- wl_shm & wl_shm_pool & wl_buffer ----
 WL_SHM_REQ_CREATE_POOL      = 0

@@ -14,7 +14,7 @@ import "linux.asm" as linux
 
 WL_RX_BUF_CAP = 8192
 
-// Caller-owned Wayland window state (8288 bytes: 96B header + 8192B wire RX ring buffer)
+// Caller-owned Wayland window state (8336 bytes: 144B header + 8192B wire RX ring buffer)
 struct WlWindow
     fd:          i32            // +0   Wayland AF_UNIX socket fd (-1 if closed)
     shm_fd:      i32            // +4   memfd_create fd (-1 if closed)
@@ -25,9 +25,9 @@ struct WlWindow
     width:       u32            // +40
     height:      u32            // +44
     buf_idx:     u32            // +48  active backbuffer index (0 or 1)
-    flags:       u32            // +52  bit0=comp, bit1=shm, bit2=xdg, bit3=seat, bit4=sync_done, bit5=configured, bit6=kbd, bit7=ptr
+    flags:       u32            // +52  WL_F_* bitmask
     rx_len:      u32            // +56  buffered unread bytes in rx_buf
-    _pad0:       u32            // +60
+    decor_name:  u32            // +60  zxdg_decoration_manager_v1 global name
     comp_name:   u32            // +64  global registry names
     shm_name:    u32            // +68
     xdg_name:    u32            // +72
@@ -39,11 +39,15 @@ struct WlWindow
     seat_id:     u32            // +96  bound wl_seat object id (0 if none)
     kbd_id:      u32            // +100 bound wl_keyboard object id (0 if none)
     ptr_id:      u32            // +104 bound wl_pointer object id (0 if none)
-    _pad2:       u32            // +108
-    rx_buf:      u8[WL_RX_BUF_CAP] // +112..8303
+    pool_id:     u32            // +108 active wl_shm_pool object id (0 if none)
+    buf0_id:     u32            // +112 active wl_buffer[0] object id
+    buf1_id:     u32            // +116 active wl_buffer[1] object id
+    btn_serial:  u32            // +120 latest wl_pointer.button serial (for xdg_toplevel.move)
+    _pad2:       u32            // +124
+    rx_buf:      u8[WL_RX_BUF_CAP] // +128..8319
 end
-assert WlWindow.SIZE == 8304
-assert WlWindow.rx_buf == 112
+assert WlWindow.SIZE == 8320
+assert WlWindow.rx_buf == 128
 
 WL_F_HAS_COMP   = 1 << 0
 WL_F_HAS_SHM    = 1 << 1
@@ -53,6 +57,7 @@ WL_F_SYNC_DONE  = 1 << 4
 WL_F_CONFIGURED = 1 << 5
 WL_F_HAS_KBD    = 1 << 6
 WL_F_HAS_PTR    = 1 << 7
+WL_F_HAS_DECOR  = 1 << 8
 
 // ============================================================================
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
@@ -102,7 +107,39 @@ contract wl_open
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 944
+    stack_max 1120
+    stack_net 0
+end
+
+contract wl_resize
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 352
+    stack_net 0
+end
+
+contract wl_start_move
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
+    stack_net 0
+end
+
+contract wl_backbuf_ptr
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract wl_commit_backbuf
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
     stack_net 0
 end
 
@@ -110,7 +147,7 @@ contract wl_present_xrgb32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 256
+    stack_max 320
     stack_net 0
 end
 
@@ -118,7 +155,7 @@ contract wl_present_rgba32
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 256
+    stack_max 320
     stack_net 0
 end
 
@@ -315,7 +352,7 @@ wl_dispatch_one:
     .chk_seat:
         // Match "wl_seat" (8 bytes including NUL)
         cmp r11d, 8
-        jne .ok
+        jne .chk_decor
         lea rsi, [rel wl_s_seat]
         mov edx, 8
         push r10
@@ -332,6 +369,21 @@ wl_dispatch_one:
     .sv_ok:
         mov [rbx + WlWindow.seat_ver], ecx
         or dword [rbx + WlWindow.flags], WL_F_HAS_SEAT
+        jmp .ok
+
+    .chk_decor:
+        // Match "zxdg_decoration_manager_v1" (27 bytes including NUL)
+        cmp r11d, 27
+        jne .ok
+        lea rsi, [rel wl_s_decor]
+        mov edx, 27
+        push r10
+        call mem.eq
+        pop r10
+        test rax, rax
+        jz .ok
+        mov [rbx + WlWindow.decor_name], r10d
+        or dword [rbx + WlWindow.flags], WL_F_HAS_DECOR
         jmp .ok
 
     .chk_cb:
@@ -523,6 +575,8 @@ wl_dispatch_one:
         jne .ok
         cmp edx, 24
         jb .ok
+        mov eax, [r12 + 8]          // button event serial (for xdg_toplevel.move)
+        mov [rbx + WlWindow.btn_serial], eax
         mov eax, [r12 + 16]         // Linux BTN_*
         mov ecx, [r12 + 20]         // state (0=up, 1=down)
         mov edx, 1
@@ -548,10 +602,12 @@ wl_dispatch_one:
     end
     ret
 
-wl_s_comp: byte "wl_compositor", 0
-wl_s_shm:  byte "wl_shm", 0
-wl_s_xdg:  byte "xdg_wm_base", 0
-wl_s_seat: byte "wl_seat", 0
+wl_s_comp:  byte "wl_compositor", 0
+wl_s_shm:   byte "wl_shm", 0
+wl_s_xdg:   byte "xdg_wm_base", 0
+wl_s_seat:  byte "wl_seat", 0
+wl_s_decor: byte "zxdg_decoration_manager_v1", 0
+wl_s_memfd: byte "kyogre-wl", 0
 
 // wl_poll(rdi=WlWindow*, esi=timeout_ms) -> rax=0 ok / -err
 // Polls Wayland fd, drains available wire bytes (closing any SCM_RIGHTS fds), and dispatches events.
@@ -773,7 +829,7 @@ wl_open:
         call mem.zero
         mov dword [rbx + WlWindow.fd], -1
         mov dword [rbx + WlWindow.shm_fd], -1
-        mov dword [rbx + WlWindow.next_id], wl.WL_ID_FIRST_DYN
+        mov dword [rbx + WlWindow.next_id], wl.WL_ID_TOPLEVEL + 1 // 10: strictly monotonic dynamic IDs!
         mov [rbx + WlWindow.input_ptr], r12
         mov [rbx + WlWindow.width], r14d
         mov [rbx + WlWindow.height], r15d
@@ -972,82 +1028,48 @@ wl_open:
         test rax, rax
         jnz .fail_close
 
-        // 6. Create double-buffered memfd SHM pool (id 10) + wl_buffer[0..1] (ids 11, 12)
-        mov eax, r14d
-        mul r15                     // rdx:rax = w * h (r15 upper 32 bits already 0)
-        shl rax, 2                  // frame_bytes = w * h * 4
-        mov [rbx + WlWindow.frame_bytes], rax
-        lea r12, [rax + rax]        // shm_size = 2 * frame_bytes
-        mov [rbx + WlWindow.shm_size], r12
-
-        lea rdi, [rel .s_memfd]
-        mov esi, sys.MFD_CLOEXEC
-        call linux.memfd_create
-        cmp rax, 0
-        jl .fail_close
-        mov [rbx + WlWindow.shm_fd], eax
-
-        mov edi, eax
-        mov rsi, r12
-        call linux.ftruncate
-        cmp rax, 0
-        jl .fail_close
-
-        xor edi, edi
-        mov rsi, r12
-        mov edx, sys.PROT_READ | sys.PROT_WRITE
-        mov ecx, sys.MAP_SHARED
-        mov r8d, [rbx + WlWindow.shm_fd]
-        xor r9d, r9d
-        call linux.mmap
-        cmp rax, -4095
-        jae .fail_close
-        mov [rbx + WlWindow.shm_ptr], rax
-
-        // wl_shm.create_pool(10, shm_fd via SCM_RIGHTS, shm_size)
-        mov dword [rsp + frame.tx + 0], wl.WL_ID_SHM
-        mov dword [rsp + frame.tx + 4], (16 << 16) | wl.WL_SHM_REQ_CREATE_POOL
-        mov dword [rsp + frame.tx + 8], wl.WL_ID_SHM_POOL
-        mov [rsp + frame.tx + 12], r12d
+        // 6. Optional zxdg_decoration_manager_v1 -> request SERVER_SIDE border/shadow decoration!
+        test dword [rbx + WlWindow.flags], WL_F_HAS_DECOR
+        jz .bind_seat
+        mov r12d, [rbx + WlWindow.next_id]     // decor_mgr_id
+        add dword [rbx + WlWindow.next_id], 1
+        mov dword [rsp + frame.tx + 0], wl.WL_ID_REGISTRY
+        mov dword [rsp + frame.tx + 4], (52 << 16) | wl.WL_REGISTRY_REQ_BIND
+        mov eax, [rbx + WlWindow.decor_name]
+        mov [rsp + frame.tx + 8], eax
+        lea rdi, [rsp + frame.tx + 12]
+        lea rsi, [rel wl_s_decor]
+        call wl_append_str          // 32B (27B -> padded 28B + 4B len = 32B: bytes 12..43)
+        mov dword [rsp + frame.tx + 44], 1
+        mov [rsp + frame.tx + 48], r12d
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
-        mov edx, 16
-        mov ecx, [rbx + WlWindow.shm_fd]
-        call wl_send_raw
-        test rax, rax
-        jnz .fail_close
-
-        // wl_shm_pool.create_buffer(11, 0, ...) & create_buffer(12, frame_bytes, ...)
-        mov r12d, r14d
-        shl r12d, 2                 // stride = w * 4
-        mov dword [rsp + frame.tx + 0],  wl.WL_ID_SHM_POOL
-        mov dword [rsp + frame.tx + 4],  (32 << 16) | wl.WL_SHM_POOL_REQ_CREATE_BUF
-        mov dword [rsp + frame.tx + 8],  wl.WL_ID_BUFFER0
-        mov dword [rsp + frame.tx + 12], 0
-        mov [rsp + frame.tx + 16], r14d
-        mov [rsp + frame.tx + 20], r15d
-        mov [rsp + frame.tx + 24], r12d
-        mov dword [rsp + frame.tx + 28], wl.WL_SHM_FORMAT_XRGB8888
-
-        mov dword [rsp + frame.tx + 32], wl.WL_ID_SHM_POOL
-        mov dword [rsp + frame.tx + 36], (32 << 16) | wl.WL_SHM_POOL_REQ_CREATE_BUF
-        mov dword [rsp + frame.tx + 40], wl.WL_ID_BUFFER1
-        mov rax, [rbx + WlWindow.frame_bytes]
-        mov [rsp + frame.tx + 44], eax
-        mov [rsp + frame.tx + 48], r14d
-        mov [rsp + frame.tx + 52], r15d
-        mov [rsp + frame.tx + 56], r12d
-        mov dword [rsp + frame.tx + 60], wl.WL_SHM_FORMAT_XRGB8888
-
-        mov edi, [rbx + WlWindow.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 64
+        mov edx, 52
         mov ecx, -1
         call wl_send_raw
         test rax, rax
         jnz .fail_close
 
-        // 7. Optionally bind wl_seat with strictly monotonic next_id (13) AFTER all fixed IDs (4..12)!
+        // get_toplevel_decoration(decor_id, toplevel) + set_mode(SERVER_SIDE=2)
+        mov eax, [rbx + WlWindow.next_id]      // decor_id
+        add dword [rbx + WlWindow.next_id], 1
+        mov [rsp + frame.tx + 0], r12d
+        mov dword [rsp + frame.tx + 4], (16 << 16) | wl.ZXDG_DECOR_MGR_REQ_GET_TOPLEVEL
+        mov [rsp + frame.tx + 8], eax
+        mov dword [rsp + frame.tx + 12], wl.WL_ID_TOPLEVEL
+        mov [rsp + frame.tx + 16], eax
+        mov dword [rsp + frame.tx + 20], (12 << 16) | wl.ZXDG_TOPLEVEL_DECOR_REQ_SET_MODE
+        mov dword [rsp + frame.tx + 24], wl.ZXDG_TOPLEVEL_DECOR_MODE_SERVER
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 28
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .fail_close
+
+    .bind_seat:
+        // 7. Optionally bind wl_seat with strictly monotonic next_id
         test dword [rbx + WlWindow.flags], WL_F_HAS_SEAT
         jz .set_title
         mov eax, [rbx + WlWindow.next_id]
@@ -1073,7 +1095,7 @@ wl_open:
         jnz .fail_close
 
     .set_title:
-        // Set title (if provided) and app_id ("kyogre")
+        // Set title (if provided), app_id ("kyogre"), and min_size (256x256)
         mov rsi, [rsp + frame.tx + 240]
         test rsi, rsi
         jz .set_appid
@@ -1102,10 +1124,14 @@ wl_open:
         shl ecx, 16
         or ecx, wl.XDG_TOPLEVEL_REQ_SET_APP_ID
         mov [rsp + frame.tx + 4], ecx
-        // Follow immediately with initial empty wl_surface.commit() to trigger xdg_surface.configure!
-        mov dword [rsp + frame.tx + rdx + 0], wl.WL_ID_SURFACE
-        mov dword [rsp + frame.tx + rdx + 4], (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
-        add edx, 8
+        // xdg_toplevel.set_min_size(256, 256) (16B) + initial empty wl_surface.commit() (8B)
+        mov dword [rsp + frame.tx + rdx + 0], wl.WL_ID_TOPLEVEL
+        mov dword [rsp + frame.tx + rdx + 4], (16 << 16) | wl.XDG_TOPLEVEL_REQ_SET_MIN_SIZE
+        mov dword [rsp + frame.tx + rdx + 8], 256
+        mov dword [rsp + frame.tx + rdx + 12], 256
+        mov dword [rsp + frame.tx + rdx + 16], wl.WL_ID_SURFACE
+        mov dword [rsp + frame.tx + rdx + 20], (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
+        add edx, 24
         mov edi, [rbx + WlWindow.fd]
         lea rsi, [rsp + frame.tx]
         mov ecx, -1
@@ -1113,7 +1139,7 @@ wl_open:
         test rax, rax
         jnz .fail_close
 
-        // 8. Wait for initial xdg_surface.configure (auto-acked in wl_dispatch_one)
+        // 8. Wait for initial xdg_surface.configure (adopts compositor's tiled size if nonzero!)
         mov r12d, 40
     .wait_cfg:
         test dword [rbx + WlWindow.flags], WL_F_CONFIGURED
@@ -1129,28 +1155,47 @@ wl_open:
         jmp .fail_close
 
     .cfg_ready:
-        // Attach initial cleared buffer 0 + damage + commit so the toplevel maps right away
-        mov dword [rsp + frame.tx + 0],  wl.WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 4],  (20 << 16) | wl.WL_SURFACE_REQ_ATTACH
-        mov dword [rsp + frame.tx + 8],  wl.WL_ID_BUFFER0
-        mov dword [rsp + frame.tx + 12], 0
-        mov dword [rsp + frame.tx + 16], 0
-        mov dword [rsp + frame.tx + 20], wl.WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 24], (24 << 16) | wl.WL_SURFACE_REQ_DAMAGE
-        mov dword [rsp + frame.tx + 28], 0
-        mov dword [rsp + frame.tx + 32], 0
-        mov [rsp + frame.tx + 36], r14d
-        mov [rsp + frame.tx + 40], r15d
-        mov dword [rsp + frame.tx + 44], wl.WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 48], (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
-        mov edi, [rbx + WlWindow.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 52
-        mov ecx, -1
-        call wl_send_raw
+        // Adopt compositor's initial configured dimensions (e.g. Hyprland tiled geometry!) if > 0
+        mov rax, [rbx + WlWindow.input_ptr]
+        test rax, rax
+        jz .alloc_shm
+        cmp dword [rax + wl.LinuxInput.resized], 0
+        je .alloc_shm
+        mov ecx, [rax + wl.LinuxInput.client_w]
+        mov edx, [rax + wl.LinuxInput.client_h]
+        cmp ecx, 64
+        jb .clr_res
+        cmp edx, 64
+        jb .clr_res
+        mov r14d, ecx
+        mov r15d, edx
+    .clr_res:
+        mov dword [rax + wl.LinuxInput.resized], 0
+
+    .alloc_shm:
+        // 9. Create double-buffered SHM pool at exact configured (r14d, r15d), set opaque region & geometry, and commit!
+        mov rdi, rbx
+        mov esi, r14d
+        mov edx, r15d
+        call wl_resize
         test rax, rax
         jnz .fail_close
-        mov dword [rbx + WlWindow.buf_idx], 1
+
+        // Fill initial buffer 0 with opaque midnight slate (0xff121622) & commit so window maps solid immediately!
+        mov rdi, rbx
+        call wl_backbuf_ptr
+        mov rcx, [rbx + WlWindow.frame_bytes]
+        shr rcx, 2
+        mov edx, 0xff121622
+    .clr_init:
+        mov [rax + rcx * 4 - 4], edx
+        sub rcx, 1
+        jnz .clr_init
+
+        mov rdi, rbx
+        call wl_commit_backbuf
+        test rax, rax
+        jnz .fail_close
         xor eax, eax
         jmp .done
 
@@ -1175,33 +1220,264 @@ wl_open:
 
 .s_env_wl:  byte "WAYLAND_DISPLAY=", 0
 .s_env_xdg: byte "XDG_RUNTIME_DIR=", 0
-.s_memfd:   byte "kyogre-wl", 0
 .s_appid:   byte "kyogre", 0
 
-// wl_present_xrgb32(rdi=WlWindow*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
-// Copies width*height XRGB8888/BGRA8 pixels directly (zero swizzle!) into active SHM buffer & commits.
-wl_present_xrgb32:
+// wl_resize(rdi=WlWindow*, esi=new_w, edx=new_h) -> rax=0 ok / -err
+// Recreates double-buffered memfd wl_shm_pool + wl_buffer0/1 + opaque region + xdg_surface geometry.
+wl_resize:
+    frame save rbx, r12, r13, r14, r15, locals(tx: u32[32]), align 16
+        test rdi, rdi
+        jz .bad
+        cmp esi, 64
+        jb .bad
+        cmp edx, 64
+        jb .bad
+        cmp esi, 4096
+        ja .bad
+        cmp edx, 4096
+        ja .bad
+        mov rbx, rdi
+        mov r14d, esi               // new_w
+        mov r15d, edx               // new_h
+
+        // Destroy old Wayland buffer/pool objects & unmap old SHM if active
+        cmp dword [rbx + WlWindow.pool_id], 0
+        je .unmap_old
+        mov eax, [rbx + WlWindow.buf0_id]
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
+        mov eax, [rbx + WlWindow.buf1_id]
+        mov [rsp + frame.tx + 8], eax
+        mov dword [rsp + frame.tx + 12], (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
+        mov eax, [rbx + WlWindow.pool_id]
+        mov [rsp + frame.tx + 16], eax
+        mov dword [rsp + frame.tx + 20], (8 << 16) | wl.WL_SHM_POOL_REQ_DESTROY
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 24
+        mov ecx, -1
+        call wl_send_raw
+        mov dword [rbx + WlWindow.pool_id], 0
+        mov dword [rbx + WlWindow.buf0_id], 0
+        mov dword [rbx + WlWindow.buf1_id], 0
+
+    .unmap_old:
+        mov rdi, [rbx + WlWindow.shm_ptr]
+        test rdi, rdi
+        jz .close_old_fd
+        mov rsi, [rbx + WlWindow.shm_size]
+        call linux.munmap
+        mov qword [rbx + WlWindow.shm_ptr], 0
+    .close_old_fd:
+        mov edi, [rbx + WlWindow.shm_fd]
+        cmp edi, 0
+        jl .alloc_new
+        call linux.close
+        mov dword [rbx + WlWindow.shm_fd], -1
+
+    .alloc_new:
+        mov [rbx + WlWindow.width], r14d
+        mov [rbx + WlWindow.height], r15d
+        mov dword [rbx + WlWindow.buf_idx], 0
+        mov rcx, [rbx + WlWindow.input_ptr]
+        test rcx, rcx
+        jz .calc_sz
+        mov [rcx + wl.LinuxInput.client_w], r14d
+        mov [rcx + wl.LinuxInput.client_h], r15d
+    .calc_sz:
+        mov eax, r14d
+        mul r15                     // rdx:rax = w * h
+        shl rax, 2                  // frame_bytes
+        mov [rbx + WlWindow.frame_bytes], rax
+        lea r12, [rax + rax]        // shm_size = 2 * frame_bytes
+        mov [rbx + WlWindow.shm_size], r12
+
+        lea rdi, [rel wl_s_memfd]
+        mov esi, sys.MFD_CLOEXEC
+        call linux.memfd_create
+        test rax, rax
+        jl .done
+        mov [rbx + WlWindow.shm_fd], eax
+
+        mov edi, eax
+        mov rsi, r12
+        call linux.ftruncate
+        test rax, rax
+        jl .done
+
+        xor edi, edi
+        mov rsi, r12
+        mov edx, sys.PROT_READ | sys.PROT_WRITE
+        mov ecx, sys.MAP_SHARED
+        mov r8d, [rbx + WlWindow.shm_fd]
+        xor r9d, r9d
+        call linux.mmap
+        cmp rax, -4095
+        jae .nomem
+        mov [rbx + WlWindow.shm_ptr], rax
+
+        // Allocate strictly monotonic IDs: pool_id, buf0_id, buf1_id, region_id
+        mov r13d, [rbx + WlWindow.next_id]
+        mov [rbx + WlWindow.pool_id], r13d
+        lea eax, [r13d + 1]
+        mov [rbx + WlWindow.buf0_id], eax
+        lea eax, [r13d + 2]
+        mov [rbx + WlWindow.buf1_id], eax
+        add dword [rbx + WlWindow.next_id], 4  // +3 is temp wl_region id!
+
+        // wl_shm.create_pool(pool_id, shm_fd via SCM_RIGHTS, shm_size)
+        mov dword [rsp + frame.tx + 0], wl.WL_ID_SHM
+        mov dword [rsp + frame.tx + 4], (16 << 16) | wl.WL_SHM_REQ_CREATE_POOL
+        mov [rsp + frame.tx + 8], r13d
+        mov [rsp + frame.tx + 12], r12d
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 16
+        mov ecx, [rbx + WlWindow.shm_fd]
+        call wl_send_raw
+        test rax, rax
+        jnz .done
+
+        // create_buffer(buf0_id, 0) + create_buffer(buf1_id, frame_bytes)
+        // + wl_compositor.create_region(reg_id) + wl_region.add(0,0,w,h)
+        // + wl_surface.set_opaque_region(reg_id) + wl_region.destroy(reg_id)
+        // + xdg_surface.set_window_geometry(0,0,w,h)  (total 64 + 12 + 24 + 12 + 8 + 24 = 144? Split cleanly in 2 sends!)
+        mov r12d, r14d
+        shl r12d, 2                 // stride = w * 4
+        mov [rsp + frame.tx + 0],  r13d
+        mov dword [rsp + frame.tx + 4],  (32 << 16) | wl.WL_SHM_POOL_REQ_CREATE_BUF
+        mov eax, [rbx + WlWindow.buf0_id]
+        mov [rsp + frame.tx + 8],  eax
+        mov dword [rsp + frame.tx + 12], 0
+        mov [rsp + frame.tx + 16], r14d
+        mov [rsp + frame.tx + 20], r15d
+        mov [rsp + frame.tx + 24], r12d
+        mov dword [rsp + frame.tx + 28], wl.WL_SHM_FORMAT_XRGB8888
+
+        mov [rsp + frame.tx + 32], r13d
+        mov dword [rsp + frame.tx + 36], (32 << 16) | wl.WL_SHM_POOL_REQ_CREATE_BUF
+        mov eax, [rbx + WlWindow.buf1_id]
+        mov [rsp + frame.tx + 40], eax
+        mov rax, [rbx + WlWindow.frame_bytes]
+        mov [rsp + frame.tx + 44], eax
+        mov [rsp + frame.tx + 48], r14d
+        mov [rsp + frame.tx + 52], r15d
+        mov [rsp + frame.tx + 56], r12d
+        mov dword [rsp + frame.tx + 60], wl.WL_SHM_FORMAT_XRGB8888
+
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 64
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .done
+
+        // Opaque region + xdg_surface.set_window_geometry (80 bytes)
+        lea r12d, [r13d + 3]        // temp wl_region id
+        mov dword [rsp + frame.tx + 0],  wl.WL_ID_COMPOSITOR
+        mov dword [rsp + frame.tx + 4],  (12 << 16) | wl.WL_COMPOSITOR_REQ_CREATE_REGION
+        mov [rsp + frame.tx + 8],  r12d
+
+        mov [rsp + frame.tx + 12], r12d
+        mov dword [rsp + frame.tx + 16], (24 << 16) | wl.WL_REGION_REQ_ADD
+        mov dword [rsp + frame.tx + 20], 0
+        mov dword [rsp + frame.tx + 24], 0
+        mov [rsp + frame.tx + 28], r14d
+        mov [rsp + frame.tx + 32], r15d
+
+        mov dword [rsp + frame.tx + 36], wl.WL_ID_SURFACE
+        mov dword [rsp + frame.tx + 40], (12 << 16) | wl.WL_SURFACE_REQ_SET_OPAQUE_REGION
+        mov [rsp + frame.tx + 44], r12d
+
+        mov [rsp + frame.tx + 48], r12d
+        mov dword [rsp + frame.tx + 52], (8 << 16) | wl.WL_REGION_REQ_DESTROY
+
+        mov dword [rsp + frame.tx + 56], wl.WL_ID_XDG_SURF
+        mov dword [rsp + frame.tx + 60], (24 << 16) | wl.XDG_SURFACE_REQ_SET_WINDOW_GEOMETRY
+        mov dword [rsp + frame.tx + 64], 0
+        mov dword [rsp + frame.tx + 68], 0
+        mov [rsp + frame.tx + 72], r14d
+        mov [rsp + frame.tx + 76], r15d
+
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 80
+        mov ecx, -1
+        call wl_send_raw
+        jmp .done
+
+    .nomem:
+        mov rax, -sys.ENOMEM
+        jmp .done
+    .bad:
+        mov rax, -sys.EINVAL
+    .done:
+    end
+    ret
+
+// wl_start_move(rdi=WlWindow*) -> rax=0 ok / -err
+// Initiates interactive compositor window drag using latest wl_pointer.button serial.
+wl_start_move:
+    frame save rbx, locals(tx: u32[8]), align 16
+        test rdi, rdi
+        jz .bad
+        mov rbx, rdi
+        mov eax, [rbx + WlWindow.seat_id]
+        test eax, eax
+        jz .ok
+        mov dword [rsp + frame.tx + 0], wl.WL_ID_TOPLEVEL
+        mov dword [rsp + frame.tx + 4], (16 << 16) | wl.XDG_TOPLEVEL_REQ_MOVE
+        mov [rsp + frame.tx + 8], eax
+        mov eax, [rbx + WlWindow.btn_serial]
+        mov [rsp + frame.tx + 12], eax
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 16
+        mov ecx, -1
+        call wl_send_raw
+        jmp .done
+    .ok:
+        xor eax, eax
+        jmp .done
+    .bad:
+        mov rax, -sys.EINVAL
+    .done:
+    end
+    ret
+
+// wl_backbuf_ptr(rdi=WlWindow*) -> rax=u32* active XRGB8888 backbuffer (or 0)
+wl_backbuf_ptr:
+    test rdi, rdi
+    jz .z
+    mov rax, [rdi + WlWindow.shm_ptr]
+    test rax, rax
+    jz .z
+    mov ecx, [rdi + WlWindow.buf_idx]
+    test ecx, ecx
+    jz .ret
+    add rax, [rdi + WlWindow.frame_bytes]
+.ret:
+    ret
+.z:
+    xor eax, eax
+    ret
+
+// wl_commit_backbuf(rdi=WlWindow*) -> rax=0 ok / -err
+// Attaches active backbuffer, damages entire window, flips buf_idx, and commits surface.
+wl_commit_backbuf:
     frame save rbx, locals(tx: u32[16]), align 16
         test rdi, rdi
         jz .bad
-        test rsi, rsi
-        jz .bad
         mov rbx, rdi
-        mov r8, [rbx + WlWindow.shm_ptr]
-        test r8, r8
-        jz .bad
-        mov r9, [rbx + WlWindow.frame_bytes]
         mov eax, [rbx + WlWindow.buf_idx]
         test eax, eax
-        jz .dst_ok
-        add r8, r9
-    .dst_ok:
-        mov rdi, r8
-        mov rdx, r9
-        call mem.copy
-
-        mov eax, [rbx + WlWindow.buf_idx]
-        lea ecx, [eax + wl.WL_ID_BUFFER0]
+        jnz .use_b1
+        mov ecx, [rbx + WlWindow.buf0_id]
+        jmp .flip
+    .use_b1:
+        mov ecx, [rbx + WlWindow.buf1_id]
+    .flip:
         xor eax, 1
         mov [rbx + WlWindow.buf_idx], eax
 
@@ -1233,63 +1509,55 @@ wl_present_xrgb32:
     end
     ret
 
-// wl_present_rgba32(rdi=WlWindow*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
-// Swizzles RGBA8 (0xAABBGGRR) -> Wayland XRGB8888 (0xFFRRGGBB) into active SHM buffer & commits.
-wl_present_rgba32:
-    frame save rbx, locals(tx: u32[16]), align 16
+// wl_present_xrgb32(rdi=WlWindow*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
+wl_present_xrgb32:
+    frame save rbx, align 16
         test rdi, rdi
         jz .bad
         test rsi, rsi
         jz .bad
         mov rbx, rdi
-        mov r8, [rbx + WlWindow.shm_ptr]
-        test r8, r8
+        call wl_backbuf_ptr
+        test rax, rax
         jz .bad
-        mov r9, [rbx + WlWindow.frame_bytes]
-        mov eax, [rbx + WlWindow.buf_idx]
-        test eax, eax
-        jz .dst_ok
-        add r8, r9
-    .dst_ok:
-        mov rcx, r9
-        shr rcx, 2                  // pixel count
+        mov rdi, rax
+        mov rdx, [rbx + WlWindow.frame_bytes]
+        call mem.copy
+        mov rdi, rbx
+        call wl_commit_backbuf
+        jmp .done
+    .bad:
+        mov rax, -sys.EINVAL
+    .done:
+    end
+    ret
+
+// wl_present_rgba32(rdi=WlWindow*, rsi=u32* rgba_pixels) -> rax=0 ok / -err
+wl_present_rgba32:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .bad
+        test rsi, rsi
+        jz .bad
+        mov rbx, rdi
+        call wl_backbuf_ptr
+        test rax, rax
+        jz .bad
+        mov r8, rax
+        mov rcx, [rbx + WlWindow.frame_bytes]
+        shr rcx, 2
         xor edx, edx
     .swiz:
         mov eax, [rsi + rdx * 4]
-        bswap eax                   // R,G,B,A -> A,B,G,R in bytes [31:24..7:0] -> wait: bswap gives [R<<24 | G<<16 | B<<8 | A]
-        shr eax, 8                  // [0 | R<<16 | G<<8 | B]
-        or eax, 0xff000000          // XRGB8888 (0xFFRRGGBB)
+        bswap eax
+        shr eax, 8
+        or eax, 0xff000000
         mov [r8 + rdx * 4], eax
         add rdx, 1
         cmp rdx, rcx
         jb .swiz
-
-        mov eax, [rbx + WlWindow.buf_idx]
-        lea ecx, [eax + wl.WL_ID_BUFFER0]
-        xor eax, 1
-        mov [rbx + WlWindow.buf_idx], eax
-
-        mov dword [rsp + frame.tx + 0],  wl.WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 4],  (20 << 16) | wl.WL_SURFACE_REQ_ATTACH
-        mov [rsp + frame.tx + 8], ecx
-        mov dword [rsp + frame.tx + 12], 0
-        mov dword [rsp + frame.tx + 16], 0
-        mov dword [rsp + frame.tx + 20], wl.WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 24], (24 << 16) | wl.WL_SURFACE_REQ_DAMAGE
-        mov dword [rsp + frame.tx + 28], 0
-        mov dword [rsp + frame.tx + 32], 0
-        mov eax, [rbx + WlWindow.width]
-        mov [rsp + frame.tx + 36], eax
-        mov eax, [rbx + WlWindow.height]
-        mov [rsp + frame.tx + 40], eax
-        mov dword [rsp + frame.tx + 44], wl.WL_ID_SURFACE
-        mov dword [rsp + frame.tx + 48], (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
-
-        mov edi, [rbx + WlWindow.fd]
-        lea rsi, [rsp + frame.tx]
-        mov edx, 52
-        mov ecx, -1
-        call wl_send_raw
+        mov rdi, rbx
+        call wl_commit_backbuf
         jmp .done
     .bad:
         mov rax, -sys.EINVAL

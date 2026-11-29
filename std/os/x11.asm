@@ -115,6 +115,14 @@ contract x11_close
     stack_net 0
 end
 
+contract x11_resize
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -1120,6 +1128,26 @@ x11_present_rgba32:
         mov rax, -sys.EINVAL
     .done:
     end
+    ret
+
+// x11_resize(rdi=X11Window*, esi=new_w, edx=new_h) -> rax=0 ok / -err
+x11_resize:
+    test rdi, rdi
+    jz .bad
+    cmp esi, 64
+    jb .bad
+    cmp edx, 64
+    jb .bad
+    cmp esi, 4096
+    ja .bad
+    cmp edx, 4096
+    ja .bad
+    mov [rdi + X11Window.width], esi
+    mov [rdi + X11Window.height], edx
+    xor eax, eax
+    ret
+.bad:
+    mov rax, -sys.EINVAL
     ret
 
 // x11_close(rdi=X11Window*) -> rax=0
