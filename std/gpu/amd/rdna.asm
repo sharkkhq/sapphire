@@ -1,0 +1,1297 @@
+// std/gpu/amd/rdna.asm — Layer 1: AMD RDNA 2 (GFX10.3 / gfx1030) Wave32 ISA Lowering Backend (AArch64)
+// Dependencies: Layer 1 (std/gpu/shader_ir.asm). Zero OS/kernel dependencies, 0 bytes on import.
+//
+// Lowers backend-agnostic compute ShaderIr into native 32/64-bit AMD RDNA 2 Wave32 machine code:
+//   - v0..v2             : hardware local_id.x/y/z (TIDIG_COMP_CNT = 2)
+//   - v4..v19 (or v4..v35): portable virtual registers v0..v15 (or v0..v31 when high vregs used)
+//   - v20..v23 (or v36..v39): internal scratch VGPRs (64-bit global VA pair + temp)
+//   - s0..s7             : 4x 64-bit buffer base VAs (buf0..buf3 via COMPUTE_USER_DATA_0..7)
+//   - s8..s15            : 8x 32-bit scalar user uniforms (u0..u7 via COMPUTE_USER_DATA_8..15)
+//   - s16..s18           : hardware wg_id.x/y/z (TGID_X/Y/Z_EN = 1, USER_SGPR = 16)
+//   - s20..s35           : 16-deep Wave32 exec_lo control-flow save stack (zero memory spills)
+//
+// All instruction encodings are verified bit-for-bit against `llvm-mc -triple=amdgcn-amd-amdhsa -mcpu=gfx1030`.
+// All routines are contract-verified by kyogre advise --contracts.
+
+if_arch aarch64
+
+import "../shader_ir.asm" as shir
+
+// ---- Hardware Register & Code Layout Constants (GFX10.3 Wave32) ----
+RDNA_V0_BASE     = 4            // portable v0..v31 -> hardware v4..v35
+RDNA_SCR0_LO     = 20           // v20..v23 when max_vreg < 16 (total 24 VGPRs)
+RDNA_SCR0_HI     = 36           // v36..v39 when max_vreg >= 16 (total 40 VGPRs)
+RDNA_VGPRS_LO    = 24
+RDNA_VGPRS_HI    = 40
+RDNA_SGPR_UNIF0  = 8            // s8..s15 = u0..u7
+RDNA_SGPR_WGID_X = 16           // s16..s18 = wg_id.x/y/z
+RDNA_SGPR_CF0    = 20           // s20..s35 = 16-deep exec_lo save stack
+RDNA_SGPR_VCC_LO = 0x6a
+RDNA_SGPR_EXEC_LO = 0x7e
+RDNA_SRC_LIT32   = 0xff
+RDNA_SRC_INT0    = 0x80         // inline integer 0..64 -> 0x80..0xc0
+RDNA_CODE_ALIGN_DW = 64         // 64 dwords = 256 bytes code alignment
+
+// ---- Fixed SOPP / SOPK Encodings (GFX10.3) ----
+RDNA_S_NOP_0          = 0xbf800000
+RDNA_S_ENDPGM         = 0xbf810000
+RDNA_S_BRANCH_BASE    = 0xbf820000
+RDNA_S_CB_EXECZ_BASE  = 0xbf880000
+RDNA_S_BARRIER        = 0xbf8a0000
+RDNA_S_WAITCNT_ALL    = 0xbf8c0070  // s_waitcnt vmcnt(0) lgkmcnt(0)
+RDNA_S_WAITCNT_VM0    = 0xbf8c3f70  // s_waitcnt vmcnt(0)
+RDNA_S_WAITCNT_LGKM0  = 0xbf8cc07f  // s_waitcnt lgkmcnt(0)
+RDNA_S_WAITCNT_VSCNT0 = 0xbbfd0000  // s_waitcnt_vscnt null, 0
+
+// ---- VOP1 Opcodes (bits 16:9) ----
+RDNA_VOP1_MOV_B32     = 0x01
+RDNA_VOP1_CVT_F32_I32 = 0x05
+RDNA_VOP1_CVT_F32_U32 = 0x06
+RDNA_VOP1_CVT_U32_F32 = 0x07
+RDNA_VOP1_CVT_I32_F32 = 0x08
+RDNA_VOP1_FLOOR_F32   = 0x24
+RDNA_VOP1_RCP_F32     = 0x2a
+RDNA_VOP1_RSQ_F32     = 0x2e
+RDNA_VOP1_SQRT_F32    = 0x33
+
+// ---- VOP2 Opcodes (bits 30:25) ----
+RDNA_VOP2_ADD_F32     = 0x03
+RDNA_VOP2_SUB_F32     = 0x04
+RDNA_VOP2_MUL_F32     = 0x08
+RDNA_VOP2_MIN_F32     = 0x0f
+RDNA_VOP2_MAX_F32     = 0x10
+RDNA_VOP2_LSHRREV_B32 = 0x16
+RDNA_VOP2_LSHLREV_B32 = 0x1a
+RDNA_VOP2_AND_B32     = 0x1b
+RDNA_VOP2_OR_B32      = 0x1c
+RDNA_VOP2_XOR_B32     = 0x1d
+RDNA_VOP2_ADD_NC_U32  = 0x25
+RDNA_VOP2_SUB_NC_U32  = 0x26
+
+// ---- VOP3 Opcodes (bits 25:16) ----
+RDNA_VOP3_ADD_CO_CI   = 0x128       // v_add_co_ci_u32_e64
+RDNA_VOP3_FMA_F32     = 0x14b       // v_fma_f32
+RDNA_VOP3_MUL_LO_U32  = 0x169       // v_mul_lo_u32
+RDNA_VOP3_ADD_CO_U32  = 0x30f       // v_add_co_u32
+
+// ---- Structured Control-Flow Frame Kinds ----
+RDNA_CF_IF         = 1
+RDNA_CF_IF_ELSE    = 2
+RDNA_CF_WHILE_HDR  = 3
+RDNA_CF_WHILE_COND = 4
+
+// ---- Internal u32 Output Stream (24 bytes) ----
+struct RdnaOut
+    base:  u64
+    count: u64
+    cap:   u64
+end
+assert RdnaOut.SIZE == 24
+
+// ============================================================================
+// Machine-Checkable Contracts
+// ============================================================================
+
+contract rdna_push
+    inputs    x0, x1
+    outputs   x0
+    clobbers  x2, x3, x4, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_push2
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x3, x4, x5, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_enc_vop1
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1, x2
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_enc_vop2
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1, x2, x3
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_enc_vop3
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0, x1
+    clobbers  x2, x3, x4, x5, x6
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_enc_vcmp
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1, x2, x3, x4, x5, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_emit_mov_imm
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x1..x6, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract rdna_emit_buf_addr
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x7, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract rdna_patch_branch
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x3, x4, x5, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_lower_shader_ir
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x15, flags
+    stack_max 320
+    stack_net 0
+end
+
+// ============================================================================
+// Implementation
+// ============================================================================
+
+region text, align=4
+
+// rdna_push(x0=RdnaOut*, w1=dword) -> x0=1 ok / 0 overflow
+rdna_push:
+    ldr x2, [x0, RdnaOut.count]
+    ldr x3, [x0, RdnaOut.cap]
+    cmp x2, x3
+    b.hs .ovf
+    ldr x4, [x0, RdnaOut.base]
+    str w1, [x4, x2, lsl 2]
+    add x2, x2, 1
+    str x2, [x0, RdnaOut.count]
+    mov x0, 1
+    ret
+.ovf:
+    mov x0, 0
+    ret
+
+// rdna_push2(x0=RdnaOut*, w1=lo, w2=hi) -> x0=1 ok / 0 overflow
+rdna_push2:
+    ldr x3, [x0, RdnaOut.count]
+    add x4, x3, 2
+    ldr x5, [x0, RdnaOut.cap]
+    cmp x4, x5
+    b.hi .ovf
+    ldr x5, [x0, RdnaOut.base]
+    str w1, [x5, x3, lsl 2]
+    add x3, x3, 1
+    str w2, [x5, x3, lsl 2]
+    str x4, [x0, RdnaOut.count]
+    mov x0, 1
+    ret
+.ovf:
+    mov x0, 0
+    ret
+
+// rdna_enc_vop1(w0=op, w1=vdst, w2=src0_9bit) -> w0=dword
+// 0x7e000000 | ((vdst & 0xff) << 17) | ((op & 0xff) << 9) | (src0 & 0x1ff)
+rdna_enc_vop1:
+    and w0, w0, 0xff
+    and w1, w1, 0xff
+    and w2, w2, 0x1ff
+    lsl w0, w0, 9
+    orr w0, w0, w1, lsl 17
+    orr w0, w0, w2
+    orr w0, w0, 0x7e000000
+    ret
+
+// rdna_enc_vop2(w0=op, w1=vdst, w2=src0_9bit, w3=vsrc1) -> w0=dword
+// ((op & 0x3f) << 25) | ((vdst & 0xff) << 17) | ((vsrc1 & 0xff) << 9) | (src0 & 0x1ff)
+rdna_enc_vop2:
+    and w0, w0, 0x3f
+    and w1, w1, 0xff
+    and w2, w2, 0x1ff
+    and w3, w3, 0xff
+    lsl w0, w0, 25
+    orr w0, w0, w1, lsl 17
+    orr w0, w0, w3, lsl 9
+    orr w0, w0, w2
+    ret
+
+// rdna_enc_vop3(w0=op10, w1=vdst, w2=sdst, w3=src0_9, w4=src1_9, w5=src2_9) -> (w0=lo, w1=hi)
+// lo = 0xd4000000 | ((op10 & 0x3ff) << 16) | ((sdst & 0x7f) << 8) | (vdst & 0xff)
+// hi = ((src2 & 0x1ff) << 18) | ((src1 & 0x1ff) << 9) | (src0 & 0x1ff)
+rdna_enc_vop3:
+    and w0, w0, 0x3ff
+    and w1, w1, 0xff
+    and w2, w2, 0x7f
+    and w3, w3, 0x1ff
+    and w4, w4, 0x1ff
+    and w5, w5, 0x1ff
+    lsl w0, w0, 16
+    orr w0, w0, w2, lsl 8
+    orr w0, w0, w1
+    movi w6, 0xd4000000
+    orr w0, w0, w6
+    orr w1, w3, w4, lsl 9
+    orr w1, w1, w5, lsl 18
+    ret
+
+// rdna_enc_vcmp(w0=cmp_op(0..5), w1=cmptype(0=u32,1=f32,2=s32), w2=vA, w3=vB) -> w0=VOPC dword
+// Encodes GFX10 Wave32 v_cmp_*_e32 vcc_lo, vA, vB:
+//   0x7c000000 | (opc8 << 17) | ((vB & 0xff) << 9) | (0x100 + (vA & 0xff))
+rdna_enc_vcmp:
+    // Map SH_CMP_{LT=0,LE=1,GT=2,GE=3,EQ=4,NE=5} -> subop:
+    //   int (u32/s32): lt=1, le=3, gt=4, ge=6, eq=2, ne=5
+    //   f32:           lt=1, le=3, gt=4, ge=6, eq=2, neq=13 (0x0d, ordered-or-unordered !=)
+    mov w4, 1                   // LT
+    cbz w0, .have_sub
+    mov w4, 3                   // LE
+    cmp w0, shir.SH_CMP_LE
+    b.eq .have_sub
+    mov w4, 4                   // GT
+    cmp w0, shir.SH_CMP_GT
+    b.eq .have_sub
+    mov w4, 6                   // GE
+    cmp w0, shir.SH_CMP_GE
+    b.eq .have_sub
+    mov w4, 2                   // EQ
+    cmp w0, shir.SH_CMP_EQ
+    b.eq .have_sub
+    // NE: 0x0d for f32 (v_cmp_neq_f32), 0x05 for u32/s32 (v_cmp_ne_u32/i32)
+    mov w4, 5
+    cmp w1, shir.SH_CMPTYPE_F32
+    b.ne .have_sub
+    mov w4, 13
+.have_sub:
+    // Base opcode by cmptype: u32=0xc0, f32=0x00, s32=0x80
+    mov w5, 0xc0
+    cmp w1, shir.SH_CMPTYPE_U32
+    b.eq .have_base
+    mov w5, 0x00
+    cmp w1, shir.SH_CMPTYPE_F32
+    b.eq .have_base
+    mov w5, 0x80
+.have_base:
+    orr w4, w4, w5              // opc8
+    and w2, w2, 0xff
+    orr w2, w2, 0x100           // src0 = VGPR vA
+    and w3, w3, 0xff
+    lsl w0, w4, 17
+    orr w0, w0, w3, lsl 9
+    orr w0, w0, w2
+    orr w0, w0, 0x7c000000
+    ret
+
+// rdna_emit_mov_imm(x0=RdnaOut*, w1=vdst, w2=imm32) -> x0=1 ok / 0 fail
+rdna_emit_mov_imm:
+    frame save x30, x19, x20 align 16
+        mov x19, x0
+        mov w20, w2
+        cmp w20, 64
+        b.hi .lit32
+        add w2, w20, RDNA_SRC_INT0
+        mov w0, RDNA_VOP1_MOV_B32
+        bl rdna_enc_vop1
+        mov w1, w0
+        mov x0, x19
+        bl rdna_push
+        b .done
+    .lit32:
+        mov w0, RDNA_VOP1_MOV_B32
+        mov w2, RDNA_SRC_LIT32
+        bl rdna_enc_vop1
+        mov w1, w0
+        mov w2, w20
+        mov x0, x19
+        bl rdna_push2
+    .done:
+    end
+    ret
+
+// rdna_emit_buf_addr(x0=RdnaOut*, w1=buf_id(0..3), w2=vOff, w3=vScr0) -> x0=1 ok / 0 fail
+// Emits 64-bit address calculation into v[vScr0 : vScr0+1]:
+//   v_add_co_u32    vScr0,   vcc_lo, s[buf_id*2],   vOff
+//   v_add_co_ci_u32 vScr0+1, vcc_lo, s[buf_id*2+1], 0, vcc_lo
+rdna_emit_buf_addr:
+    frame save x30, x19, x20, x21 align 16
+        mov x19, x0
+        lsl w20, w1, 1          // sgpr_lo = buf_id * 2
+        mov w21, w3             // vScr0
+
+        // v_add_co_u32 vScr0, vcc_lo, s_lo, vOff
+        mov w0, RDNA_VOP3_ADD_CO_U32
+        mov w1, w21
+        mov w3, w20             // src0 = sgpr_lo
+        and w4, w2, 0xff
+        orr w4, w4, 0x100       // src1 = VGPR vOff
+        mov w2, RDNA_SGPR_VCC_LO
+        mov w5, RDNA_SRC_INT0   // src2 = 0 (unused by add_co)
+        bl rdna_enc_vop3
+        mov w2, w1
+        mov w1, w0
+        mov x0, x19
+        bl rdna_push2
+        cbz x0, .done
+
+        // v_add_co_ci_u32 vScr0+1, vcc_lo, s_hi, 0, vcc_lo
+        mov w0, RDNA_VOP3_ADD_CO_CI
+        add w1, w21, 1
+        mov w2, RDNA_SGPR_VCC_LO
+        add w3, w20, 1          // src0 = sgpr_hi
+        mov w4, RDNA_SRC_INT0   // src1 = 0
+        mov w5, RDNA_SGPR_VCC_LO // src2 = vcc_lo
+        bl rdna_enc_vop3
+        mov w2, w1
+        mov w1, w0
+        mov x0, x19
+        bl rdna_push2
+    .done:
+    end
+    ret
+
+// rdna_patch_branch(x0=RdnaOut*, x1=branch_dw_idx, x2=target_dw_idx) -> x0=1 ok / 0 range error
+// Patches low 16 bits of SOPP branch at branch_dw_idx with simm16 = target - (branch + 1).
+rdna_patch_branch:
+    add x3, x1, 1
+    sub x3, x2, x3              // rel = target - (branch + 1)
+    mov x4, -32768
+    cmp x3, x4
+    b.lt .bad
+    mov x4, 32767
+    cmp x3, x4
+    b.gt .bad
+    ldr x4, [x0, RdnaOut.base]
+    ldr w5, [x4, x1, lsl 2]
+    and w5, w5, 0xffff0000
+    and w3, w3, 0xffff
+    orr w5, w5, w3
+    str w5, [x4, x1, lsl 2]
+    mov x0, 1
+    ret
+.bad:
+    mov x0, 0
+    ret
+
+// rdna_lower_shader_ir(x0=ShaderIr*, x1=u32* out_buf, x2=out_cap_dwords, x3=ShaderArtifact* out_art) -> x0=1 ok / 0 fail
+rdna_lower_shader_ir:
+    frame save x30, x19..x28, locals(out: RdnaOut, cf_kind: u8[16], cf_idx: u32[16], cf_hdr: u32[16], lds_bytes: u64), align 16
+        cbz x0, .fail
+        cbz x1, .fail
+        cbz x2, .fail
+        cbz x3, .fail
+        mov x19, x0             // ShaderIr*
+        mov x20, x3             // ShaderArtifact*
+
+        // Only compute stage (0) is supported in Phase 2 (VS/FS added in Phase 3)
+        ldr w4, [x19, shir.ShaderIr.num_bufs]
+        lsr w5, w4, 8
+        and w5, w5, 0xff
+        cbnz w5, .fail
+        and w21, w4, 0xff       // num_bufs (0..4)
+        cmp w21, shir.BUF_MAX
+        b.hi .fail
+
+        ldr x22, [x19, shir.ShaderIr.ops]
+        ldr x23, [x19, shir.ShaderIr.count]
+        cbz x22, .fail
+        cbz x23, .fail
+
+        // Init RdnaOut
+        str x1,  [sp, frame.out + RdnaOut.base]
+        str xzr, [sp, frame.out + RdnaOut.count]
+        str x2,  [sp, frame.out + RdnaOut.cap]
+        str xzr, [sp, frame.lds_bytes]
+
+        // Pre-scan: determine if any v16..v31 is referenced (selects scr0 = 20 vs 36)
+        mov w24, RDNA_SCR0_LO   // vScr0 (default 20 -> 24 VGPRs)
+        mov x4, 0
+    .prescan:
+        cmp x4, x23
+        b.hs .ps_done
+        add x5, x22, x4, lsl 3
+        ldrb w6, [x5, shir.ShaderIrOp.op]
+        ldrb w7, [x5, shir.ShaderIrOp.dst]
+        ldrb w8, [x5, shir.ShaderIrOp.src0]
+        ldrb w9, [x5, shir.ShaderIrOp.src1]
+        // Skip non-vreg ops
+        cbz w6, .ps_nx
+        cmp w6, shir.SH_OP_BARRIER
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_SHARED_BYTES
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_ELSE
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_ENDIF
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_WHILE_BEGIN
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_WHILE_END
+        b.eq .ps_nx
+        // Ops where dst is NOT a vreg: STORE_U32 (buf), STORE_SHARED_U32 (0), IF (0), WHILE_COND (0)
+        cmp w6, shir.SH_OP_STORE_U32
+        b.eq .ps_chk_s01
+        cmp w6, shir.SH_OP_STORE_SHARED_U32
+        b.eq .ps_chk_s01
+        cmp w6, shir.SH_OP_IF
+        b.eq .ps_chk_s01
+        cmp w6, shir.SH_OP_WHILE_COND
+        b.eq .ps_chk_s01
+        cmp w7, 16
+        b.hs .ps_hi
+    .ps_chk_s01:
+        // Ops where src0 is NOT a vreg: MOV_IMM, MOV_UNIFORM, MOV_SYS, LOAD_U32 (buf)
+        cmp w6, shir.SH_OP_MOV_IMM
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_MOV_UNIFORM
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_MOV_SYS
+        b.eq .ps_nx
+        cmp w6, shir.SH_OP_LOAD_U32
+        b.eq .ps_chk_s1
+        cmp w8, 16
+        b.hs .ps_hi
+        // Ops where src1 is a vreg: binary ALU, STORE_U32, STORE_SHARED, ATOMIC_ADD, IF, WHILE_COND, FMA
+        cmp w6, shir.SH_OP_FMA
+        b.eq .ps_chk_fma
+        cmp w6, shir.SH_OP_ADD_U32
+        b.lo .ps_nx
+        cmp w6, shir.SH_OP_XOR_U32
+        b.ls .ps_chk_s1
+        cmp w6, shir.SH_OP_STORE_U32
+        b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_FADD
+        b.lo .ps_nx
+        cmp w6, shir.SH_OP_FMAX
+        b.ls .ps_chk_s1
+        cmp w6, shir.SH_OP_IF
+        b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_WHILE_COND
+        b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_STORE_SHARED_U32
+        b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_ATOMIC_ADD_U32
+        b.ne .ps_nx
+    .ps_chk_s1:
+        cmp w9, 16
+        b.hs .ps_hi
+        b .ps_nx
+    .ps_chk_fma:
+        cmp w9, 16
+        b.hs .ps_hi
+        ldr w10, [x5, shir.ShaderIrOp.imm32]
+        cmp w10, 16
+        b.hs .ps_hi
+    .ps_nx:
+        add x4, x4, 1
+        b .prescan
+    .ps_hi:
+        mov w24, RDNA_SCR0_HI
+    .ps_done:
+
+        // Main lowering loop: x25=op_idx, w26=cf_depth, w27=max_cf_depth, w28=saw_end
+        mov x25, 0
+        mov w26, 0
+        mov w27, 0
+        mov w28, 0
+
+    .op_lp:
+        cmp x25, x23
+        b.hs .after_ops
+        add x4, x22, x25, lsl 3
+        ldrb w5, [x4, shir.ShaderIrOp.op]
+        ldrb w6, [x4, shir.ShaderIrOp.dst]
+        ldrb w7, [x4, shir.ShaderIrOp.src0]
+        ldrb w8, [x4, shir.ShaderIrOp.src1]
+        ldr  w9, [x4, shir.ShaderIrOp.imm32]
+
+        // ---- SH_OP_END (0) ----
+        cmp w5, shir.SH_OP_END
+        b.ne .c_mov_imm
+        cbnz w26, .fail         // END inside open if/while forbidden
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_ALL
+        movi w2, RDNA_S_WAITCNT_VSCNT0
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, RDNA_S_ENDPGM
+        bl rdna_push
+        cbz x0, .fail
+        mov w28, 1
+        b .op_nx
+
+    .c_mov_imm:
+        cmp w5, shir.SH_OP_MOV_IMM
+        b.ne .c_mov_unif
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        add x0, sp, frame.out
+        add w1, w6, RDNA_V0_BASE
+        mov w2, w9
+        bl rdna_emit_mov_imm
+        cbz x0, .fail
+        b .op_nx
+
+    .c_mov_unif:
+        cmp w5, shir.SH_OP_MOV_UNIFORM
+        b.ne .c_mov_sys
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, 8
+        b.hs .fail              // inline s8..s15 supports u0..u7
+        mov w0, RDNA_VOP1_MOV_B32
+        add w1, w6, RDNA_V0_BASE
+        add w2, w7, RDNA_SGPR_UNIF0
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_mov_sys:
+        cmp w5, shir.SH_OP_MOV_SYS
+        b.ne .c_mov_reg
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.SH_SYS_COMPUTE_COUNT
+        b.hs .fail
+        add w10, w6, RDNA_V0_BASE   // vD
+        // local_id.x/y/z -> v0/v1/v2
+        cmp w7, shir.SH_SYS_WG_ID_X
+        b.hs .sys_wg
+        mov w0, RDNA_VOP1_MOV_B32
+        mov w1, w10
+        orr w2, w7, 0x100           // VGPR v0..v2
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+    .sys_wg:
+        cmp w7, shir.SH_SYS_GLOBAL_ID_X
+        b.hs .sys_glob
+        sub w11, w7, shir.SH_SYS_WG_ID_X
+        mov w0, RDNA_VOP1_MOV_B32
+        mov w1, w10
+        add w2, w11, RDNA_SGPR_WGID_X
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+    .sys_glob:
+        // global_id.axis = wg_id.axis * local_dim + local_id.axis
+        sub w11, w7, shir.SH_SYS_GLOBAL_ID_X    // axis = 0,1,2
+        ldr w12, [x19, shir.ShaderIr.local_x]
+        cmp w11, 0
+        b.eq .sg_dim
+        ldr w12, [x19, shir.ShaderIr.local_y]
+        cmp w11, 1
+        b.eq .sg_dim
+        ldr w12, [x19, shir.ShaderIr.local_z]
+    .sg_dim:
+        // Load local_dim into vScr2 (= vScr0 + 2)
+        // Save w10 (vD), w11 (axis) across calls using x14/x15? No, preserve across calls via stack or recompute!
+        // Recompute from x22+x25*8 after each call? Even cleaner: save vD/axis in w13? No, rdna_emit_mov_imm clobbers x1..x6!
+        // So w10, w11, w12 are preserved across rdna_emit_mov_imm & rdna_enc_vop3 & rdna_push2!
+        add x0, sp, frame.out
+        add w1, w24, 2              // vScr2
+        mov w2, w12
+        bl rdna_emit_mov_imm
+        cbz x0, .fail
+        // v_mul_lo_u32 vD, s[16+axis], vScr2
+        mov w0, RDNA_VOP3_MUL_LO_U32
+        mov w1, w10
+        mov w2, 0
+        add w3, w11, RDNA_SGPR_WGID_X
+        add w4, w24, 2
+        orr w4, w4, 0x100
+        mov w5, RDNA_SRC_INT0
+        bl rdna_enc_vop3
+        mov w2, w1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // v_add_nc_u32 vD, v[axis], vD
+        mov w0, RDNA_VOP2_ADD_NC_U32
+        mov w1, w10
+        orr w2, w11, 0x100
+        mov w3, w10
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_mov_reg:
+        cmp w5, shir.SH_OP_MOV_REG
+        b.ne .c_bin_vop2
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        mov w0, RDNA_VOP1_MOV_B32
+        add w1, w6, RDNA_V0_BASE
+        add w2, w7, RDNA_V0_BASE
+        orr w2, w2, 0x100
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_bin_vop2:
+        // Binary VOP2 reg-reg ops: ADD/SUB/AND/OR/XOR_U32 + FADD/FSUB/FMUL/FMIN/FMAX
+        mov w0, RDNA_VOP2_ADD_NC_U32
+        cmp w5, shir.SH_OP_ADD_U32
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_SUB_NC_U32
+        cmp w5, shir.SH_OP_SUB_U32
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_AND_B32
+        cmp w5, shir.SH_OP_AND_U32
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_OR_B32
+        cmp w5, shir.SH_OP_OR_U32
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_XOR_B32
+        cmp w5, shir.SH_OP_XOR_U32
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_ADD_F32
+        cmp w5, shir.SH_OP_FADD
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_SUB_F32
+        cmp w5, shir.SH_OP_FSUB
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_MUL_F32
+        cmp w5, shir.SH_OP_FMUL
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_MIN_F32
+        cmp w5, shir.SH_OP_FMIN
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_MAX_F32
+        cmp w5, shir.SH_OP_FMAX
+        b.ne .c_mul_u32
+    .do_vop2_rr:
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        add w1, w6, RDNA_V0_BASE
+        add w2, w7, RDNA_V0_BASE
+        orr w2, w2, 0x100
+        add w3, w8, RDNA_V0_BASE
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_mul_u32:
+        cmp w5, shir.SH_OP_MUL_U32
+        b.ne .c_fma
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        mov w0, RDNA_VOP3_MUL_LO_U32
+        add w1, w6, RDNA_V0_BASE
+        mov w2, 0
+        add w3, w7, RDNA_V0_BASE
+        orr w3, w3, 0x100
+        add w4, w8, RDNA_V0_BASE
+        orr w4, w4, 0x100
+        mov w5, RDNA_SRC_INT0
+        bl rdna_enc_vop3
+        mov w2, w1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        b .op_nx
+
+    .c_fma:
+        cmp w5, shir.SH_OP_FMA
+        b.ne .c_shift_imm
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        cmp w9, shir.VREG_MAX
+        b.hs .fail
+        mov w0, RDNA_VOP3_FMA_F32
+        add w1, w6, RDNA_V0_BASE
+        mov w2, 0
+        add w3, w7, RDNA_V0_BASE
+        orr w3, w3, 0x100
+        add w4, w8, RDNA_V0_BASE
+        orr w4, w4, 0x100
+        add w5, w9, RDNA_V0_BASE
+        orr w5, w5, 0x100
+        bl rdna_enc_vop3
+        mov w2, w1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        b .op_nx
+
+    .c_shift_imm:
+        mov w0, RDNA_VOP2_LSHLREV_B32
+        cmp w5, shir.SH_OP_SHL_U32_IMM
+        b.eq .do_sh_imm
+        mov w0, RDNA_VOP2_LSHRREV_B32
+        cmp w5, shir.SH_OP_SHR_U32_IMM
+        b.ne .c_alu_imm
+    .do_sh_imm:
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        add w1, w6, RDNA_V0_BASE
+        and w2, w9, 31
+        add w2, w2, RDNA_SRC_INT0   // inline int 0..31
+        add w3, w7, RDNA_V0_BASE
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_alu_imm:
+        // ADD_U32_IMM, AND_U32_IMM, OR_U32_IMM, FNEG (xor 0x80000000), FABS (and 0x7fffffff)
+        mov w0, RDNA_VOP2_ADD_NC_U32
+        cmp w5, shir.SH_OP_ADD_U32_IMM
+        b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_AND_B32
+        cmp w5, shir.SH_OP_AND_U32_IMM
+        b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_OR_B32
+        cmp w5, shir.SH_OP_OR_U32_IMM
+        b.eq .do_alu_lit
+        cmp w5, shir.SH_OP_FNEG
+        b.ne .c_fabs
+        mov w0, RDNA_VOP2_XOR_B32
+        movi w9, 0x80000000
+        b .do_alu_lit
+    .c_fabs:
+        cmp w5, shir.SH_OP_FABS
+        b.ne .c_vop1_unary
+        mov w0, RDNA_VOP2_AND_B32
+        movi w9, 0x7fffffff
+    .do_alu_lit:
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        mov w10, w9
+        add w1, w6, RDNA_V0_BASE
+        mov w2, RDNA_SRC_LIT32
+        add w3, w7, RDNA_V0_BASE
+        bl rdna_enc_vop2
+        mov w1, w0
+        mov w2, w10
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        b .op_nx
+
+    .c_vop1_unary:
+        // FRCP, FRSQ, FSQRT, FFLOOR, U32_TO_F32, F32_TO_U32, S32_TO_F32, F32_TO_S32
+        mov w0, RDNA_VOP1_RCP_F32
+        cmp w5, shir.SH_OP_FRCP
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_RSQ_F32
+        cmp w5, shir.SH_OP_FRSQ
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_SQRT_F32
+        cmp w5, shir.SH_OP_FSQRT
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_FLOOR_F32
+        cmp w5, shir.SH_OP_FFLOOR
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_CVT_F32_U32
+        cmp w5, shir.SH_OP_U32_TO_F32
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_CVT_U32_F32
+        cmp w5, shir.SH_OP_F32_TO_U32
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_CVT_F32_I32
+        cmp w5, shir.SH_OP_S32_TO_F32
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_CVT_I32_F32
+        cmp w5, shir.SH_OP_F32_TO_S32
+        b.ne .c_store_u32
+    .do_vop1:
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        add w1, w6, RDNA_V0_BASE
+        add w2, w7, RDNA_V0_BASE
+        orr w2, w2, 0x100
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_store_u32:
+        // SH_OP_STORE_U32: dst=buf_id, src0=vOff, src1=vVal
+        cmp w5, shir.SH_OP_STORE_U32
+        b.ne .c_load_u32
+        cmp w6, w21
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        add w10, w8, RDNA_V0_BASE   // vVal (preserved across rdna_emit_buf_addr)
+        add x0, sp, frame.out
+        mov w1, w6
+        add w2, w7, RDNA_V0_BASE
+        mov w3, w24
+        bl rdna_emit_buf_addr
+        cbz x0, .fail
+        // global_store_dword v[vScr0:vScr0+1], vVal, off
+        // lo = 0xdc708000, hi = (0x7d << 16) | (vVal << 8) | vScr0
+        movi w1, 0xdc708000
+        movi w2, 0x007d0000
+        orr w2, w2, w10, lsl 8
+        orr w2, w2, w24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        b .op_nx
+
+    .c_load_u32:
+        // SH_OP_LOAD_U32: dst=vD, src0=buf_id, src1=vOff
+        cmp w5, shir.SH_OP_LOAD_U32
+        b.ne .c_atomic_add
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, w21
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        add w10, w6, RDNA_V0_BASE   // vD
+        add x0, sp, frame.out
+        mov w1, w7
+        add w2, w8, RDNA_V0_BASE
+        mov w3, w24
+        bl rdna_emit_buf_addr
+        cbz x0, .fail
+        // global_load_dword vD, v[vScr0:vScr0+1], off
+        // lo = 0xdc308000, hi = (vD << 24) | (0x7d << 16) | vScr0
+        movi w1, 0xdc308000
+        movi w2, 0x007d0000
+        orr w2, w2, w10, lsl 24
+        orr w2, w2, w24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_VM0
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_atomic_add:
+        // SH_OP_ATOMIC_ADD_U32: dst=vD, src0=vOff, src1=vVal, imm32=buf_id
+        cmp w5, shir.SH_OP_ATOMIC_ADD_U32
+        b.ne .c_lds_load
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        cmp w9, w21
+        b.hs .fail
+        add w10, w6, RDNA_V0_BASE   // vD
+        add w11, w8, RDNA_V0_BASE   // vVal
+        add x0, sp, frame.out
+        mov w1, w9
+        add w2, w7, RDNA_V0_BASE
+        mov w3, w24
+        bl rdna_emit_buf_addr
+        cbz x0, .fail
+        // global_atomic_add vD, v[vScr0:vScr0+1], vVal, off glc
+        // lo = 0xdcc98000, hi = (vD << 24) | (0x7d << 16) | (vVal << 8) | vScr0
+        movi w1, 0xdcc98000
+        movi w2, 0x007d0000
+        orr w2, w2, w10, lsl 24
+        orr w2, w2, w11, lsl 8
+        orr w2, w2, w24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_VM0
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_lds_load:
+        // SH_OP_LOAD_SHARED_U32: dst=vD, src0=vOff
+        cmp w5, shir.SH_OP_LOAD_SHARED_U32
+        b.ne .c_lds_store
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        add w10, w6, RDNA_V0_BASE
+        add w11, w7, RDNA_V0_BASE
+        // ds_read_b32 vD, vOff: lo = 0xd8d80000, hi = (vD << 24) | vOff
+        movi w1, 0xd8d80000
+        orr w2, w11, w10, lsl 24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_LGKM0
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_lds_store:
+        // SH_OP_STORE_SHARED_U32: src0=vOff, src1=vVal
+        cmp w5, shir.SH_OP_STORE_SHARED_U32
+        b.ne .c_barrier
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        add w10, w7, RDNA_V0_BASE   // vOff
+        add w11, w8, RDNA_V0_BASE   // vVal
+        // ds_write_b32 vOff, vVal: lo = 0xd8340000, hi = (vVal << 8) | vOff
+        movi w1, 0xd8340000
+        orr w2, w10, w11, lsl 8
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        b .op_nx
+
+    .c_barrier:
+        cmp w5, shir.SH_OP_BARRIER
+        b.ne .c_shared_bytes
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_ALL
+        movi w2, RDNA_S_WAITCNT_VSCNT0
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, RDNA_S_BARRIER
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_shared_bytes:
+        cmp w5, shir.SH_OP_SHARED_BYTES
+        b.ne .c_if
+        cmp w9, 4
+        b.lo .fail
+        cmp w9, shir.SH_MAX_SHARED_BYTES
+        b.hi .fail
+        mov w4, w9
+        str x4, [sp, frame.lds_bytes]
+        b .op_nx
+
+    .c_if:
+        // SH_OP_IF: src0=vA, src1=vB, imm32 = cmp | (cmptype << 8)
+        cmp w5, shir.SH_OP_IF
+        b.ne .c_else
+        cmp w26, shir.SH_CF_MAX_DEPTH
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        and w0, w9, 0xff
+        lsr w1, w9, 8
+        and w1, w1, 0xff
+        cmp w0, shir.SH_CMP_COUNT
+        b.hs .fail
+        cmp w1, shir.SH_CMPTYPE_COUNT
+        b.hs .fail
+        add w2, w7, RDNA_V0_BASE
+        add w3, w8, RDNA_V0_BASE
+        bl rdna_enc_vcmp
+        mov w1, w0
+        // s_and_saveexec_b32 s[20+depth], vcc_lo: 0xbe803c6a | ((20+depth) << 16)
+        add w2, w26, RDNA_SGPR_CF0
+        movi w10, 0xbe803c6a
+        orr w2, w10, w2, lsl 16
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // Record placeholder s_cbranch_execz index
+        ldr x10, [sp, frame.out + RdnaOut.count]
+        add x11, sp, frame.cf_kind
+        mov w12, RDNA_CF_IF
+        strb w12, [x11, x26]
+        add x11, sp, frame.cf_idx
+        str w10, [x11, x26, lsl 2]
+        add x0, sp, frame.out
+        movi w1, RDNA_S_CB_EXECZ_BASE
+        bl rdna_push
+        cbz x0, .fail
+        add w26, w26, 1
+        cmp w26, w27
+        csel w27, w26, w27, hi
+        b .op_nx
+
+    .c_else:
+        cmp w5, shir.SH_OP_ELSE
+        b.ne .c_endif
+        cbz w26, .fail
+        sub w10, w26, 1
+        add x11, sp, frame.cf_kind
+        ldrb w12, [x11, x10]
+        cmp w12, RDNA_CF_IF
+        b.ne .fail
+        // Patch IF's s_cbranch_execz to land right here (on s_andn2_b32!)
+        add x12, sp, frame.cf_idx
+        ldr w1, [x12, x10, lsl 2]
+        ldr x2, [sp, frame.out + RdnaOut.count]
+        add x0, sp, frame.out
+        bl rdna_patch_branch
+        cbz x0, .fail
+        // Emit s_andn2_b32 exec_lo, s[20+top], exec_lo: 0x8a7e7e00 | (20+top)
+        add w1, w10, RDNA_SGPR_CF0
+        movi w12, 0x8a7e7e00
+        orr w1, w1, w12
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        // Update frame to RDNA_CF_IF_ELSE and record new s_cbranch_execz placeholder
+        ldr x12, [sp, frame.out + RdnaOut.count]
+        add x11, sp, frame.cf_kind
+        mov w13, RDNA_CF_IF_ELSE
+        strb w13, [x11, x10]
+        add x11, sp, frame.cf_idx
+        str w12, [x11, x10, lsl 2]
+        add x0, sp, frame.out
+        movi w1, RDNA_S_CB_EXECZ_BASE
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_endif:
+        cmp w5, shir.SH_OP_ENDIF
+        b.ne .c_while_begin
+        cbz w26, .fail
+        sub w26, w26, 1
+        add x11, sp, frame.cf_kind
+        ldrb w12, [x11, x26]
+        cmp w12, RDNA_CF_IF
+        b.eq .ei_ok
+        cmp w12, RDNA_CF_IF_ELSE
+        b.ne .fail
+    .ei_ok:
+        // Patch IF/ELSE's s_cbranch_execz to land on s_or_b32 restore
+        add x11, sp, frame.cf_idx
+        ldr w1, [x11, x26, lsl 2]
+        ldr x2, [sp, frame.out + RdnaOut.count]
+        add x0, sp, frame.out
+        bl rdna_patch_branch
+        cbz x0, .fail
+        // s_or_b32 exec_lo, exec_lo, s[20+depth]: 0x887e007e | ((20+depth) << 8)
+        add w1, w26, RDNA_SGPR_CF0
+        movi w12, 0x887e007e
+        orr w1, w12, w1, lsl 8
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_while_begin:
+        cmp w5, shir.SH_OP_WHILE_BEGIN
+        b.ne .c_while_cond
+        cmp w26, shir.SH_CF_MAX_DEPTH
+        b.hs .fail
+        // s_mov_b32 s[20+depth], exec_lo: 0xbe80037e | ((20+depth) << 16)
+        add w1, w26, RDNA_SGPR_CF0
+        movi w10, 0xbe80037e
+        orr w1, w10, w1, lsl 16
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        // Record loop header (right after s_mov_b32)
+        ldr x10, [sp, frame.out + RdnaOut.count]
+        add x11, sp, frame.cf_kind
+        mov w12, RDNA_CF_WHILE_HDR
+        strb w12, [x11, x26]
+        add x11, sp, frame.cf_hdr
+        str w10, [x11, x26, lsl 2]
+        add w26, w26, 1
+        cmp w26, w27
+        csel w27, w26, w27, hi
+        b .op_nx
+
+    .c_while_cond:
+        cmp w5, shir.SH_OP_WHILE_COND
+        b.ne .c_while_end
+        cbz w26, .fail
+        sub w10, w26, 1
+        add x11, sp, frame.cf_kind
+        ldrb w12, [x11, x10]
+        cmp w12, RDNA_CF_WHILE_HDR
+        b.ne .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        and w0, w9, 0xff
+        lsr w1, w9, 8
+        and w1, w1, 0xff
+        cmp w0, shir.SH_CMP_COUNT
+        b.hs .fail
+        cmp w1, shir.SH_CMPTYPE_COUNT
+        b.hs .fail
+        add w2, w7, RDNA_V0_BASE
+        add w3, w8, RDNA_V0_BASE
+        bl rdna_enc_vcmp
+        mov w1, w0
+        // s_and_b32 exec_lo, exec_lo, vcc_lo: 0x877e6a7e
+        movi w2, 0x877e6a7e
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // Upgrade frame to RDNA_CF_WHILE_COND and record exit branch placeholder
+        ldr x12, [sp, frame.out + RdnaOut.count]
+        add x11, sp, frame.cf_kind
+        mov w13, RDNA_CF_WHILE_COND
+        strb w13, [x11, x10]
+        add x11, sp, frame.cf_idx
+        str w12, [x11, x10, lsl 2]
+        add x0, sp, frame.out
+        movi w1, RDNA_S_CB_EXECZ_BASE
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_while_end:
+        cmp w5, shir.SH_OP_WHILE_END
+        b.ne .fail
+        cbz w26, .fail
+        sub w26, w26, 1
+        add x11, sp, frame.cf_kind
+        ldrb w12, [x11, x26]
+        cmp w12, RDNA_CF_WHILE_COND
+        b.ne .fail
+        // Emit back-edge s_branch -> hdr_dw
+        ldr x10, [sp, frame.out + RdnaOut.count]
+        add x0, sp, frame.out
+        movi w1, RDNA_S_BRANCH_BASE
+        bl rdna_push
+        cbz x0, .fail
+        add x11, sp, frame.cf_hdr
+        ldr w2, [x11, x26, lsl 2]
+        mov x1, x10
+        add x0, sp, frame.out
+        bl rdna_patch_branch
+        cbz x0, .fail
+        // Patch WHILE_COND exit s_cbranch_execz to land right here (on s_mov_b32 restore)
+        add x11, sp, frame.cf_idx
+        ldr w1, [x11, x26, lsl 2]
+        ldr x2, [sp, frame.out + RdnaOut.count]
+        add x0, sp, frame.out
+        bl rdna_patch_branch
+        cbz x0, .fail
+        // s_mov_b32 exec_lo, s[20+depth]: 0xbefe0300 | (20+depth)
+        add w1, w26, RDNA_SGPR_CF0
+        movi w12, 0xbefe0300
+        orr w1, w1, w12
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+
+    .op_nx:
+        add x25, x25, 1
+        b .op_lp
+
+    .after_ops:
+        cbnz w26, .fail         // unclosed if/while
+        cbz w28, .fail          // missing SH_OP_END
+
+        // Pad code to 256-byte (64-dword) alignment with s_nop 0
+    .pad_lp:
+        ldr x4, [sp, frame.out + RdnaOut.count]
+        tst x4, RDNA_CODE_ALIGN_DW - 1
+        b.eq .pad_done
+        add x0, sp, frame.out
+        movi w1, RDNA_S_NOP_0
+        bl rdna_push
+        cbz x0, .fail
+        b .pad_lp
+
+    .pad_done:
+        // Populate ShaderArtifact
+        ldr x4, [sp, frame.out + RdnaOut.count]
+        lsl x5, x4, 2           // code_bytes = dwords * 4
+        str x5, [x20, shir.ShaderArtifact.code_bytes]
+        str w4, [x20, shir.ShaderArtifact.instr_units]
+        mov w5, RDNA_VGPRS_LO
+        mov w6, RDNA_VGPRS_HI
+        cmp w24, RDNA_SCR0_HI
+        csel w5, w6, w5, eq
+        str w5, [x20, shir.ShaderArtifact.full_regs]
+        // const_vec4s = LDS 512-byte blocks ((lds_bytes + 511) >> 9)
+        ldr x6, [sp, frame.lds_bytes]
+        cbz x6, .no_lds
+        add x6, x6, 511
+        lsr x6, x6, 9
+    .no_lds:
+        str w6, [x20, shir.ShaderArtifact.const_vec4s]
+        str wzr, [x20, shir.ShaderArtifact.buf_cbase]
+        mov w6, RDNA_SGPR_UNIF0
+        str w6, [x20, shir.ShaderArtifact.user_cbase]
+        // flags = max_cf_depth (so host knows SGPR count = 20 + max_cf_depth)
+        str w27, [x20, shir.ShaderArtifact.flags]
+        mov x0, 1
+        b .done
+
+    .fail:
+        mov x0, 0
+    .done:
+    end
+    ret
+
+end
+end

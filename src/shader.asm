@@ -3126,7 +3126,7 @@ lower_target:
     mov x0, x20
     adr x1, sh_s_tgt_spv
     bl sys.strcaseeq
-    cbz x0, .lt_bad
+    cbz x0, .lt_rdna2
 
     // Allocate generous u32 buffer: (op_len * 128 + 1024) words (covers preamble + 32 vregs + 78-word sample2d ops)
     ldr x22, [x19, SD_OP_LEN]
@@ -3163,6 +3163,61 @@ lower_target:
     ldr w26, [sp, 128 + shir.ShaderArtifact.instr_units]
     str x25, [x21, SMETA_SIZE]
     str x26, [x21, SMETA_INSTRLEN]
+    mov x0, x24
+    mov x1, x25
+    b .lt_ret
+
+    // Target 4: amd_rdna2 (GFX10.3 / gfx1030 Wave32; delegates to Layer 1 std/gpu/amd/rdna.asm!)
+.lt_rdna2:
+    mov x0, x20
+    adr x1, sh_s_tgt_r2
+    bl sys.strcaseeq
+    cbz x0, .lt_bad
+
+    // Allocate generous u32 buffer: (op_len * 16 + 128) dwords
+    ldr x22, [x19, SD_OP_LEN]
+    lsl x23, x22, 4
+    add x23, x23, 128           // cap_dwords
+    lsl x0, x23, 2
+    bl sys.alloc
+    mov x24, x0                 // out_buf (u32*)
+
+    ldr x4, [x19, SD_OPS]
+    str x4,  [sp, 88 + shir.ShaderIr.ops]
+    str x22, [sp, 88 + shir.ShaderIr.count]
+    str x22, [sp, 88 + shir.ShaderIr.cap]
+    ldr w4, [x19, SD_LOCAL_X]
+    str w4,  [sp, 88 + shir.ShaderIr.local_x]
+    ldr w4, [x19, SD_LOCAL_Y]
+    str w4,  [sp, 88 + shir.ShaderIr.local_y]
+    ldr w4, [x19, SD_LOCAL_Z]
+    str w4,  [sp, 88 + shir.ShaderIr.local_z]
+    ldr w4, [x19, SD_NUM_BUFS]
+    ldr w5, [x19, SD_STAGE]
+    orr w4, w4, w5, lsl 8
+    str w4,  [sp, 88 + shir.ShaderIr.num_bufs]
+
+    add x0, sp, 88
+    mov x1, x24
+    mov x2, x23
+    add x3, sp, 128
+    bl gpu_rdna.rdna_lower_shader_ir
+    cbz x0, .lt_bad
+
+    ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
+    ldr w26, [sp, 128 + shir.ShaderArtifact.instr_units]
+    str x25, [x21, SMETA_SIZE]
+    str x26, [x21, SMETA_INSTRLEN]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.full_regs]
+    str x4,  [x21, SMETA_FULLREGS]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.const_vec4s]
+    str x4,  [x21, SMETA_CONSTVEC4S]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.buf_cbase]
+    str x4,  [x21, SMETA_BUF_CBASE]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.user_cbase]
+    str x4,  [x21, SMETA_USER_CBASE]
+    ldr w4,  [sp, 128 + shir.ShaderArtifact.flags]
+    str x4,  [x21, SMETA_BSTACK]
     mov x0, x24
     mov x1, x25
     b .lt_ret
@@ -3479,6 +3534,7 @@ sh_s_f2s:        byte "f32_to_s32", 0
 sh_s_tgt_ir:     byte "shader_ir", 0
 sh_s_tgt_a7:     byte "adreno_a7xx", 0
 sh_s_tgt_spv:    byte "spirv10", 0
+sh_s_tgt_r2:     byte "amd_rdna2", 0
 
 sh_mf_size:      byte "SIZE", 0
 sh_mf_ilen:      byte "INSTRLEN", 0
@@ -3502,7 +3558,7 @@ sh_m_ea_nobits:  byte "shader 'emit ... as ...' is not allowed inside an address
 sh_m_ea_meta:    byte "shader meta prefix cannot be a reserved name or module alias", 0
 sh_m_ea_syn:     byte "malformed shader 'emit <name> as <target> [, meta=<prefix>]'", 0
 sh_m_ea_unk:     byte "unknown shader in 'emit ... as ...'", 0
-sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, spirv10, shader_ir)", 0
+sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_rdna2, spirv10, shader_ir)", 0
 
 align 8
 sh_res_tbl:
