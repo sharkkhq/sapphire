@@ -687,12 +687,13 @@ wl_poll:
         test r13d, r13d
         jz .ok
         test eax, eax
-        jz .ok
+        jz .recv_lp                 // drained full buffer; non-blockingly check for more queued events
         lea rdi, [rbx + WlWindow.rx_buf]
         lea rsi, [rbx + WlWindow.rx_buf]
         add rsi, r13
         mov edx, eax
         call mem.copy
+        jmp .recv_lp                // non-blockingly drain any remaining queued events
     .ok:
         xor eax, eax
         jmp .done

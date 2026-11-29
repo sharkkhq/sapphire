@@ -2561,4 +2561,40 @@ test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 86
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_drm_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_drm_ct.asm")"
 echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (86/86 contracts PROVEN, 0 findings)"
-echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2/3 checks passed!"
+
+echo "==> 25. Zero-Dep Linux Windowing (Wayland + X11) & Interactive Bare-Metal RDNA2 PBR Viewer"
+# 25a. Zero-byte import guarantee for Wayland/X11 ABI & OS windowing modules
+cat > "$TMP/lwin_zero.asm" << 'EOF'
+bits 64
+import "std/abi/wayland.asm" as wl
+import "std/abi/x11.asm" as x11p
+import "std/os/wayland.asm" as wayland
+import "std/os/x11.asm" as x11
+import "std/os/linux_window.asm" as lwin
+assert wl.LinuxInput.SIZE == 288
+assert lwin.LinuxWindow.SIZE == 16496
+EOF
+"$SELFHOST" as --arch x86 -I . "$TMP/lwin_zero.asm" -o "$TMP/lwin_zero.bin"
+test "$(wc -c < "$TMP/lwin_zero.bin")" -eq 0
+echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm zero-byte import verified"
+
+# 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm
+"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
+VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
+test "$VIEWER_PROV" -eq 97
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_pbr_viewer.asm)"
+"$SELFHOST" as --arch x86 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
+echo "    OK: amd_pbr_viewer ($(wc -c < "$TMP/amd_pbr_viewer_sh") B, ${VIEWER_PROV}/${VIEWER_PROV} contracts PROVEN, 0 findings)"
+
+# 25c. Live headless Wayland + X11 + RX 6700 XT smoke test if offscreen & AMDGPU present
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
+    chmod +x "$TMP/amd_pbr_viewer_sh"
+    if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        offscreen -n kyogre-test-gpu exec -- timeout 10 "$TMP/amd_pbr_viewer_sh" --wayland --frames 3
+        offscreen -n kyogre-test-gpu exec -- timeout 10 "$TMP/amd_pbr_viewer_sh" --x11 --frames 3
+        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        echo "    OK: Live headless Wayland + X11 RDNA 2 PBR viewer verified (3 frames each, exit 0)!"
+    fi
+fi
+echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11 & AMD RDNA2/3 checks passed!"
