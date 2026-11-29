@@ -1963,6 +1963,32 @@ analyze_x86_cfg_entry:
     adr x1, d_xm_xor
     bl sys.streq
     cbz x0, .ax_inc
+    // xor r32/r64, same_r32/r64 is a zero-idiom (does not read the prior value)
+    cmp x22, 2
+    b.ne .ax_is_alu
+    ldr x4, [x23, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .ax_is_alu
+    add x5, x23, x86_enc.XO_SIZE
+    ldr x4, [x5, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .ax_is_alu
+    ldr x6, [x23, x86_enc.XO_RCLS]
+    ldr x7, [x5, x86_enc.XO_RCLS]
+    cmp x6, x7
+    b.ne .ax_is_alu
+    ldr x4, [x23, x86_enc.XO_RNUM]
+    ldr x7, [x5, x86_enc.XO_RNUM]
+    cmp x4, x7
+    b.ne .ax_is_alu
+    cmp x6, x86_enc.XR_GP32
+    b.eq .ax_xor_self
+    cmp x6, x86_enc.XR_GP64
+    b.ne .ax_is_alu
+.ax_xor_self:
+    mov x2, XF_ALL
+    str x2, [x20, CF_KFLAGS]
+    b .ax_ret
 .ax_is_alu:
     mov x2, XF_ALL
     str x2, [x20, CF_KFLAGS]
@@ -2642,6 +2668,37 @@ check_unsp_x86_reads:
     mov x19, x0
     mov x20, x1
     ldr x21, [x20, x86_enc.XI_NOPS]
+    // xor r32/r64, same_r32/r64 is a zero-idiom (does not read prior register value)
+    cmp x21, 2
+    b.ne .cux_start
+    ldr x0, [x20, x86_enc.XI_MNEM]
+    adr x1, d_xm_xor
+    bl sys.streq
+    cbz x0, .cux_start
+    add x2, x20, x86_enc.XI_OPS
+    add x3, x2, x86_enc.XO_SIZE
+    ldr x4, [x2, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .cux_start
+    ldr x4, [x3, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .cux_start
+    ldr x4, [x2, x86_enc.XO_RCLS]
+    ldr x5, [x3, x86_enc.XO_RCLS]
+    cmp x4, x5
+    b.ne .cux_start
+    ldr x5, [x2, x86_enc.XO_RNUM]
+    ldr x6, [x3, x86_enc.XO_RNUM]
+    cmp x5, x6
+    b.ne .cux_start
+    cmp x4, x86_enc.XR_GP32
+    b.eq .cux_zero_ret
+    cmp x4, x86_enc.XR_GP64
+    b.ne .cux_start
+.cux_zero_ret:
+    mov x0, 0
+    b .cux_done
+.cux_start:
     mov x22, 1
     mov x0, 0
 .cux_lp:
