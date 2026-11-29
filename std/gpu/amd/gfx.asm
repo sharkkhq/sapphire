@@ -34,20 +34,41 @@ struct AmdGfxDrawDesc
     vb_gpu_va:      u64         // +72  4B-aligned vertex buffer GPU VA (s[0:1])
     vb_stride:      u32         // +80  bytes per vertex (s2, e.g. 32 for pos+col, 48 for pos+col+uv)
     vertex_count:   u32         // +84  vertex count for DRAW_INDEX_AUTO (>= 3)
-    color_swap:     u32         // +88  0=SWAP_STD (RGBA8), 1=SWAP_ALT (BGRA8)
-    _pad0:          u32         // +92
-    _pad1:          u64         // +96..103
+    color_swap:          u32    // +88  0=SWAP_STD (RGBA8), 1=SWAP_ALT (BGRA8)
+    _pad0:               u32    // +92
+    fs_tex_table_gpu_va: u64    // +96  optional 16B-aligned FS T#/S# descriptor table GPU VA (s[0:1], 48B/slot)
 end
 assert AmdGfxDrawDesc.SIZE == 104
 assert AmdGfxDrawDesc.vs_gpu_va == 24
 assert AmdGfxDrawDesc.fs_gpu_va == 48
 assert AmdGfxDrawDesc.vb_gpu_va == 72
+assert AmdGfxDrawDesc.fs_tex_table_gpu_va == 96
+
+// GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
+struct AmdGfxTexSlot
+    rsrc: u32[8]                // +0   SQ_IMG_RSRC_WORD0..7 (T#)
+    samp: u32[4]                // +32  SQ_IMG_SAMP_WORD0..3 (S#)
+end
+assert AmdGfxTexSlot.SIZE == 48
+
+AMD_TEX_FILTER_NEAREST  = 0
+AMD_TEX_FILTER_BILINEAR = 1
+AMD_TEX_CLAMP_REPEAT    = 0
+AMD_TEX_CLAMP_EDGE      = 1
 
 if_arch x86_64
 
 // ============================================================================
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
+
+contract amd_gfx_write_tex_desc
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
 
 contract amd_gfx_emit_draw
     inputs    rdi, rsi
@@ -62,6 +83,99 @@ end
 // ============================================================================
 
 region text, align=16
+
+// amd_gfx_write_tex_desc(rdi=AmdGfxTexSlot*, rsi=tex_gpu_va, edx=width, ecx=height, r8d=filter, r9d=clamp) -> rax=1/0
+// Writes a GFX10.3 linear RGBA8 UNORM 2D T# (32B) + S# (16B) descriptor slot.
+// width must be 64..8192 and a multiple of 64 (256B linear pitch); tex_gpu_va must be 256B-aligned.
+amd_gfx_write_tex_desc:
+    test rdi, rdi
+    jz .tfail
+    test rsi, rsi
+    jz .tfail
+    test rsi, 255
+    jnz .tfail
+    cmp edx, 64
+    jb .tfail
+    cmp edx, 8192
+    ja .tfail
+    test edx, 63
+    jnz .tfail
+    test ecx, ecx
+    jz .tfail
+    cmp ecx, 16384
+    ja .tfail
+    cmp r8d, 1
+    ja .tfail
+    cmp r9d, 1
+    ja .tfail
+
+    sub edx, 1                  // w - 1 (63..8191)
+    sub ecx, 1                  // h - 1 (0..16383)
+
+    // rsrc[0] = va >> 8
+    mov rax, rsi
+    shr rax, 8
+    mov [rdi + 0], eax
+
+    // rsrc[1] = ((va >> 40) & 0xff) | (GFX10_FORMAT_8_8_8_8_UNORM=56 << 20) | (((w-1) & 3) << 30)
+    mov rax, rsi
+    shr rax, 40
+    and eax, 0xff
+    or eax, 56 << 20
+    mov r10d, edx
+    and r10d, 3
+    shl r10d, 30
+    or eax, r10d
+    mov [rdi + 4], eax
+
+    // rsrc[2] = ((w-1) >> 2) | ((h-1) << 14) | RESOURCE_LEVEL(1<<31)
+    mov eax, edx
+    shr eax, 2
+    mov r10d, ecx
+    shl r10d, 14
+    or eax, r10d
+    or eax, 0x80000000
+    mov [rdi + 8], eax
+
+    // rsrc[3] = DST_SEL(X=4,Y=5,Z=6,W=7) | SW_MODE(LINEAR=0) | TYPE(SQ_RSRC_IMG_2D=9)
+    mov dword [rdi + 12], 0x90000fac
+
+    // rsrc[4] = DEPTH = pitch_texels - 1 = w - 1 (GFX10.3 linear 2D custom pitch in texels)
+    mov [rdi + 16], edx
+
+    // rsrc[5] = PERF_MOD(4 << 20), rsrc[6..7] = 0
+    mov dword [rdi + 20], 4 << 20
+    mov dword [rdi + 24], 0
+    mov dword [rdi + 28], 0
+
+    // samp[0]: CLAMP_X/Y/Z (0=WRAP, 2=CLAMP_LAST_TEXEL) | DISABLE_CUBE_WRAP(1<<28)
+    xor eax, eax
+    test r9d, r9d
+    jz .clamp_wrap
+    mov eax, 2 | (2 << 3) | (2 << 6)
+.clamp_wrap:
+    or eax, 1 << 28
+    mov [rdi + 32], eax
+
+    // samp[1] = 0 (single mip: MIN_LOD=0, MAX_LOD=0)
+    mov dword [rdi + 36], 0
+
+    // samp[2] = XY_MAG_FILTER(filter<<20) | XY_MIN_FILTER(filter<<22)
+    mov eax, r8d
+    shl eax, 20
+    mov r10d, r8d
+    shl r10d, 22
+    or eax, r10d
+    mov [rdi + 40], eax
+
+    // samp[3] = 0 (BORDER_COLOR_TRANS_BLACK)
+    mov dword [rdi + 44], 0
+
+    mov eax, 1
+    ret
+.tfail:
+    xor eax, eax
+    ret
 
 // amd_gfx_emit_draw(rdi=AmdPm4Stream*, rsi=AmdGfxDrawDesc*) -> rax=1 ok / 0 fail
 // Emits complete self-contained GFX10.3 3D pipeline state + DRAW_INDEX_AUTO + CB/DB cache flush.
@@ -768,15 +882,21 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
-        // PS USER_DATA 4..5: [fs_unif_lo, fs_unif_hi]
-        mov rax, [r12 + AmdGfxDrawDesc.fs_unif_gpu_va]
+        // PS USER_DATA 0..5: [fs_tex_table_lo, fs_tex_table_hi, 0, 0, fs_unif_lo, fs_unif_hi]
+        mov rax, [r12 + AmdGfxDrawDesc.fs_tex_table_gpu_va]
         mov [rsp + frame.ud + 0], eax
         shr rax, 32
         mov [rsp + frame.ud + 4], eax
+        mov dword [rsp + frame.ud + 8], 0
+        mov dword [rsp + frame.ud + 12], 0
+        mov rax, [r12 + AmdGfxDrawDesc.fs_unif_gpu_va]
+        mov [rsp + frame.ud + 16], eax
+        shr rax, 32
+        mov [rsp + frame.ud + 20], eax
         mov rdi, rbx
-        mov esi, ag3d.SPI_SHADER_USER_DATA_PS_4
+        mov esi, ag3d.SPI_SHADER_USER_DATA_PS_0
         lea rdx, [rsp + frame.ud]
-        mov ecx, 2
+        mov ecx, 6
         mov r8d, apm4r.PM4_SHADER_TYPE_GFX
         call apm4.amd_pm4_emit_set_sh_regs
         test rax, rax

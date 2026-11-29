@@ -2390,11 +2390,11 @@ fi
 
 # 22c. Contract verification & build of examples/gpu/amd_hw_3d_cube.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_3d_cube.asm > "$TMP/amd_cube_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 66
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 67
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_cube_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm -o "$TMP/amd_hw_3d_cube_sh"
-echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 66/66 contracts PROVEN, 0 findings)"
+echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 67/67 contracts PROVEN, 0 findings)"
 
 # 22d. Live AMD RDNA2 hardware 3D depth-buffered cube silicon proof
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
@@ -2407,5 +2407,65 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
     fi
 else
     echo "    SKIP live AMD RDNA2 Phase 3 3D execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
+fi
+
+echo "==> 23. AMD RDNA2 Phase 4: Hardware Texture Sampling (MIMG image_sample + T#/S# + Live PBR Cube)"
+# 23a. SH_OP_SAMPLE_TEX2D llvm-mc -mcpu=gfx1030 oracle & cross-arch parity
+cat > "$TMP/r2_tex_oracle.asm" << 'EOF'
+shader fragment tex_oracle_fs
+    texture albedo @ 0
+    texture detail @ 1
+    v4 = bary(0)
+    v5 = bary(1)
+    (v16, v17, v18, v19) = sample2d(albedo, v4, v5)
+    (v0, v1, v2, v3) = sample2d(detail, v4, v5)
+    v0 = fmul(v0, v16)
+    v1 = fmul(v1, v17)
+    v2 = fmul(v2, v18)
+    v3 = 1.0
+    end_shader
+end
+org 0
+sh_tex:
+    emit tex_oracle_fs as amd_rdna2
+assert (sh_tex.SIZE & 255) == 0
+assert sh_tex.FULLREGS == 40
+EOF
+"$SELFHOST" as --arch aarch64 "$TMP/r2_tex_oracle.asm" -o "$TMP/r2_tex_a64.bin"
+"$SELFHOST" as --arch x86     "$TMP/r2_tex_oracle.asm" -o "$TMP/r2_tex_x86.bin"
+cmp "$TMP/r2_tex_a64.bin" "$TMP/r2_tex_x86.bin"
+if command -v llvm-mc >/dev/null 2>&1; then
+    python3 - "$TMP/r2_tex_x86.bin" << 'PYEOF'
+import subprocess, sys
+data = open(sys.argv[1], "rb").read()
+hex_bytes = " ".join(f"0x{b:02x}" for b in data)
+p = subprocess.run(["llvm-mc", "-disassemble", "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx1030"], input=hex_bytes, text=True, capture_output=True)
+assert p.returncode == 0 and "invalid" not in p.stderr.lower() and "warning" not in p.stderr.lower(), p.stderr
+out = p.stdout
+for expect in ("s_load_dwordx8 s[8:15], s[0:1]", "s_load_dwordx4 s[16:19], s[0:1], 0x20", "s_load_dwordx8 s[8:15], s[0:1], 0x30", "image_sample v[20:23], v[36:37], s[8:15], s[16:19] dmask:0xf dim:SQ_RSRC_IMG_2D", "image_sample v[4:7], v[36:37], s[8:15], s[16:19] dmask:0xf dim:SQ_RSRC_IMG_2D"):
+    assert expect in out, f"missing expected RDNA2 texture insn: {expect}"
+print(f"    OK: RDNA2 MIMG image_sample lowering verified via llvm-mc -mcpu=gfx1030 ({len(data)} B, aarch64 == x86)")
+PYEOF
+fi
+
+# 23b. Contract verification & build of examples/gpu/amd_hw_tex_pbr.asm
+"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_tex_pbr.asm > "$TMP/amd_tex_ct.txt"
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -eq 68
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_tex_ct.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm)"
+"$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm -o "$TMP/amd_hw_tex_pbr_sh"
+echo "    OK: amd_hw_tex_pbr ($(wc -c < "$TMP/amd_hw_tex_pbr_sh") B, 68/68 contracts PROVEN, 0 findings)"
+
+# 23c. Live AMD RDNA2 hardware bilinear textured PBR cube silicon proof
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
+    chmod +x "$TMP/amd_hw_tex_pbr_sh"
+    if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        timeout 10 "$TMP/amd_hw_tex_pbr_sh" | tee "$TMP/amd_tex.out"
+        grep -q '^AMD_RDNA2_HW_TEX_PBR_PROVEN: dev=0x.* pixels=37364 warm_tile_px=10489 cool_tile_px=10517 center_rgba=0xff3d5ca5$' "$TMP/amd_tex.out"
+    else
+        echo "    SKIP live AMD RDNA2 Phase 4 textured PBR execution (no AMDGPU render node)"
+    fi
+else
+    echo "    SKIP live AMD RDNA2 Phase 4 textured PBR execution (non-x86_64 host or /dev/dri/renderD128 unavailable)"
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer & AMD RDNA2 checks passed!"
