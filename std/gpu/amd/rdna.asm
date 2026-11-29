@@ -168,7 +168,7 @@ contract rdna_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x15, flags
-    stack_max 320
+    stack_max 336
     stack_net 0
 end
 
@@ -394,7 +394,7 @@ rdna_patch_branch:
 
 // rdna_lower_shader_ir(x0=ShaderIr*, x1=u32* out_buf, x2=out_cap_dwords, x3=ShaderArtifact* out_art) -> x0=1 ok / 0 fail
 rdna_lower_shader_ir:
-    frame save x30, x19..x28, locals(out: RdnaOut, cf_kind: u8[16], cf_idx: u32[16], cf_hdr: u32[16], lds_bytes: u64), align 16
+    frame save x30, x19..x28, locals(out: RdnaOut, cf_kind: u8[16], cf_idx: u32[16], cf_hdr: u32[16], lds_bytes: u64, stage: u32, vs_params: u32), align 16
         cbz x0, .fail
         cbz x1, .fail
         cbz x2, .fail
@@ -402,11 +402,15 @@ rdna_lower_shader_ir:
         mov x19, x0             // ShaderIr*
         mov x20, x3             // ShaderArtifact*
 
-        // Only compute stage (0) is supported in Phase 2 (VS/FS added in Phase 3)
+        // Support Compute (0), Vertex (1), and Fragment (2) stages
         ldr w4, [x19, shir.ShaderIr.num_bufs]
         lsr w5, w4, 8
         and w5, w5, 0xff
-        cbnz w5, .fail
+        cmp w5, shir.SH_STAGE_COUNT
+        b.hs .fail
+        str w5, [sp, frame.stage]
+        mov w6, 1
+        str w6, [sp, frame.vs_params]
         and w21, w4, 0xff       // num_bufs (0..4)
         cmp w21, shir.BUF_MAX
         b.hi .fail
@@ -423,6 +427,7 @@ rdna_lower_shader_ir:
         str xzr, [sp, frame.lds_bytes]
 
         // Pre-scan: determine if any v16..v31 is referenced (selects scr0 = 20 vs 36)
+        // and for VS track highest param export (1..3 for v8..v19).
         mov w24, RDNA_SCR0_LO   // vScr0 (default 20 -> 24 VGPRs)
         mov x4, 0
     .prescan:
@@ -456,20 +461,42 @@ rdna_lower_shader_ir:
         b.eq .ps_chk_s01
         cmp w6, shir.SH_OP_WHILE_COND
         b.eq .ps_chk_s01
+        // Track VS param export count from dst writes to v12..v19
+        ldr w10, [sp, frame.stage]
+        cmp w10, shir.SH_STAGE_VERTEX
+        b.ne .ps_chk_dst16
+        cmp w7, 12
+        b.lo .ps_chk_dst16
+        cmp w7, 20
+        b.hs .ps_chk_dst16
+        mov w11, 2
         cmp w7, 16
-        b.hs .ps_hi
+        mov w12, 3
+        csel w11, w12, w11, hs
+        ldr w12, [sp, frame.vs_params]
+        cmp w11, w12
+        csel w12, w11, w12, hi
+        str w12, [sp, frame.vs_params]
+    .ps_chk_dst16:
+        cmp w7, 16
+        b.lo .ps_chk_s01
+        mov w24, RDNA_SCR0_HI
     .ps_chk_s01:
-        // Ops where src0 is NOT a vreg: MOV_IMM, MOV_UNIFORM, MOV_SYS, LOAD_U32 (buf)
+        // Ops where src0 is NOT a vreg: MOV_IMM, MOV_UNIFORM, MOV_SYS, BARY_F (slot), LOAD_U32 (buf)
         cmp w6, shir.SH_OP_MOV_IMM
         b.eq .ps_nx
         cmp w6, shir.SH_OP_MOV_UNIFORM
         b.eq .ps_nx
         cmp w6, shir.SH_OP_MOV_SYS
         b.eq .ps_nx
+        cmp w6, shir.SH_OP_BARY_F
+        b.eq .ps_nx
         cmp w6, shir.SH_OP_LOAD_U32
         b.eq .ps_chk_s1
         cmp w8, 16
-        b.hs .ps_hi
+        b.lo .ps_chk_s1_gate
+        mov w24, RDNA_SCR0_HI
+    .ps_chk_s1_gate:
         // Ops where src1 is a vreg: binary ALU, STORE_U32, STORE_SHARED, ATOMIC_ADD, IF, WHILE_COND, FMA
         cmp w6, shir.SH_OP_FMA
         b.eq .ps_chk_fma
@@ -493,19 +520,20 @@ rdna_lower_shader_ir:
         b.ne .ps_nx
     .ps_chk_s1:
         cmp w9, 16
-        b.hs .ps_hi
+        b.lo .ps_nx
+        mov w24, RDNA_SCR0_HI
         b .ps_nx
     .ps_chk_fma:
         cmp w9, 16
-        b.hs .ps_hi
+        b.hs .ps_set_hi
         ldr w10, [x5, shir.ShaderIrOp.imm32]
         cmp w10, 16
-        b.hs .ps_hi
+        b.lo .ps_nx
+    .ps_set_hi:
+        mov w24, RDNA_SCR0_HI
     .ps_nx:
         add x4, x4, 1
         b .prescan
-    .ps_hi:
-        mov w24, RDNA_SCR0_HI
     .ps_done:
 
         // Main lowering loop: x25=op_idx, w26=cf_depth, w27=max_cf_depth, w28=saw_end
@@ -528,11 +556,60 @@ rdna_lower_shader_ir:
         cmp w5, shir.SH_OP_END
         b.ne .c_mov_imm
         cbnz w26, .fail         // END inside open if/while forbidden
+        ldr w10, [sp, frame.stage]
+        cmp w10, shir.SH_STAGE_VERTEX
+        b.eq .end_vs
+        cmp w10, shir.SH_STAGE_FRAGMENT
+        b.eq .end_fs
+        // Compute epilogue: drain global/LDS/stores + s_endpgm
         add x0, sp, frame.out
         movi w1, RDNA_S_WAITCNT_ALL
         movi w2, RDNA_S_WAITCNT_VSCNT0
         bl rdna_push2
         cbz x0, .fail
+        b .end_pgm
+    .end_vs:
+        // VS exports: param0 [..param2], then pos0 done
+        // exp param0, v12, v13, v14, v15
+        add x0, sp, frame.out
+        movi w1, 0xf800020f
+        movi w2, 0x0f0e0d0c
+        bl rdna_push2
+        cbz x0, .fail
+        ldr w10, [sp, frame.vs_params]
+        cmp w10, 2
+        b.lo .vs_exp_pos
+        // exp param1, v16, v17, v18, v19
+        add x0, sp, frame.out
+        movi w1, 0xf800021f
+        movi w2, 0x13121110
+        bl rdna_push2
+        cbz x0, .fail
+        ldr w10, [sp, frame.vs_params]
+        cmp w10, 3
+        b.lo .vs_exp_pos
+        // exp param2, v20, v21, v22, v23
+        add x0, sp, frame.out
+        movi w1, 0xf800022f
+        movi w2, 0x17161514
+        bl rdna_push2
+        cbz x0, .fail
+    .vs_exp_pos:
+        // exp pos0, v8, v9, v10, v11 done
+        add x0, sp, frame.out
+        movi w1, 0xf80008cf
+        movi w2, 0x0b0a0908
+        bl rdna_push2
+        cbz x0, .fail
+        b .end_pgm
+    .end_fs:
+        // exp mrt0, v4, v5, v6, v7 done vm
+        add x0, sp, frame.out
+        movi w1, 0xf800180f
+        movi w2, 0x07060504
+        bl rdna_push2
+        cbz x0, .fail
+    .end_pgm:
         add x0, sp, frame.out
         movi w1, RDNA_S_ENDPGM
         bl rdna_push
@@ -557,11 +634,38 @@ rdna_lower_shader_ir:
         b.ne .c_mov_sys
         cmp w6, shir.VREG_MAX
         b.hs .fail
+        ldr w10, [sp, frame.stage]
+        cbnz w10, .unif_gfx
+        // Compute stage: inline s8..s15 supports u0..u7
         cmp w7, 8
-        b.hs .fail              // inline s8..s15 supports u0..u7
+        b.hs .fail
         mov w0, RDNA_VOP1_MOV_B32
         add w1, w6, RDNA_V0_BASE
         add w2, w7, RDNA_SGPR_UNIF0
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+    .unif_gfx:
+        // VS/FS stage: s_load_dword s19, s[4:5], slot*4 (supports u0..u15)
+        cmp w7, shir.UNIF_MAX
+        b.hs .fail
+        add w10, w6, RDNA_V0_BASE   // vD
+        movi w1, 0xf40004c2         // s_load_dword s19, s[4:5], imm
+        movi w2, 0xfa000000
+        orr w2, w2, w7, lsl 2
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_LGKM0
+        bl rdna_push
+        cbz x0, .fail
+        mov w0, RDNA_VOP1_MOV_B32
+        mov w1, w10
+        mov w2, 19                  // s19
         bl rdna_enc_vop1
         mov w1, w0
         add x0, sp, frame.out
@@ -574,9 +678,13 @@ rdna_lower_shader_ir:
         b.ne .c_mov_reg
         cmp w6, shir.VREG_MAX
         b.hs .fail
+        add w10, w6, RDNA_V0_BASE   // vD
+        ldr w11, [sp, frame.stage]
+        cmp w11, shir.SH_STAGE_VERTEX
+        b.eq .sys_vs
+        cbnz w11, .fail
         cmp w7, shir.SH_SYS_COMPUTE_COUNT
         b.hs .fail
-        add w10, w6, RDNA_V0_BASE   // vD
         // local_id.x/y/z -> v0/v1/v2
         cmp w7, shir.SH_SYS_WG_ID_X
         b.hs .sys_wg
@@ -586,6 +694,60 @@ rdna_lower_shader_ir:
         bl rdna_enc_vop1
         mov w1, w0
         add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+    .sys_vs:
+        // Vertex attribute fetch: in_pos (9..12), in_col (13..16), in_uv (17..20)
+        // Byte offset = v0 (vertex_id) * s2 (stride) + (sys_id - 9) * 4; base VA in s[0:1]
+        cmp w7, shir.SH_SYS_IN_POS_X
+        b.lo .fail
+        cmp w7, shir.SH_SYS_COUNT
+        b.hs .fail
+        sub w11, w7, shir.SH_SYS_IN_POS_X
+        lsl w11, w11, 2             // attr_off = 0..44 (fits inline int 0..64)
+        // v_mul_lo_u32 vScr0, s2, v0
+        mov w0, RDNA_VOP3_MUL_LO_U32
+        mov w1, w24
+        mov w2, 0
+        mov w3, 2                   // s2 = vertex stride
+        mov w4, 0x100               // v0 = vertex_id
+        mov w5, RDNA_SRC_INT0
+        bl rdna_enc_vop3
+        mov w2, w1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        cbz w11, .vs_attr_addr
+        // v_add_nc_u32 vScr0, attr_off, vScr0
+        mov w0, RDNA_VOP2_ADD_NC_U32
+        mov w1, w24
+        add w2, w11, RDNA_SRC_INT0
+        mov w3, w24
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+    .vs_attr_addr:
+        // 64-bit VA = s[0:1] + vScr0 -> v[vScr0:vScr0+1]
+        add x0, sp, frame.out
+        mov w1, 0
+        mov w2, w24
+        mov w3, w24
+        bl rdna_emit_buf_addr
+        cbz x0, .fail
+        // global_load_dword vD, v[vScr0:vScr0+1], off + s_waitcnt vmcnt(0)
+        movi w1, 0xdc308000
+        movi w2, 0x007d0000
+        orr w2, w2, w10, lsl 24
+        orr w2, w2, w24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_VM0
         bl rdna_push
         cbz x0, .fail
         b .op_nx
@@ -1208,7 +1370,7 @@ rdna_lower_shader_ir:
 
     .c_while_end:
         cmp w5, shir.SH_OP_WHILE_END
-        b.ne .fail
+        b.ne .c_bary_f
         cbz w26, .fail
         sub w26, w26, 1
         add x11, sp, frame.cf_kind
@@ -1241,6 +1403,31 @@ rdna_lower_shader_ir:
         add x0, sp, frame.out
         bl rdna_push
         cbz x0, .fail
+        b .op_nx
+
+    .c_bary_f:
+        // SH_OP_BARY_F (45): dst=vD, src0=slot(0..11) -> v_interp_p1_f32 + v_interp_p2_f32
+        cmp w5, shir.SH_OP_BARY_F
+        b.ne .fail
+        ldr w10, [sp, frame.stage]
+        cmp w10, shir.SH_STAGE_FRAGMENT
+        b.ne .fail
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, 12
+        b.hs .fail
+        add w10, w6, RDNA_V0_BASE
+        // v_interp_p1_f32 vD, v0, attr(slot/4).(slot%4): 0xc8000000 | (vD<<18) | (slot<<8) | 0
+        movi w1, 0xc8000000
+        orr w1, w1, w10, lsl 18
+        orr w1, w1, w7, lsl 8
+        // v_interp_p2_f32 vD, v1, attr(slot/4).(slot%4): 0xc8010001 | (vD<<18) | (slot<<8)
+        movi w2, 0xc8010001
+        orr w2, w2, w10, lsl 18
+        orr w2, w2, w7, lsl 8
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
 
     .op_nx:
         add x25, x25, 1
@@ -1272,12 +1459,18 @@ rdna_lower_shader_ir:
         cmp w24, RDNA_SCR0_HI
         csel w5, w6, w5, eq
         str w5, [x20, shir.ShaderArtifact.full_regs]
-        // const_vec4s = LDS 512-byte blocks ((lds_bytes + 511) >> 9)
+        // const_vec4s: for VS = vs_params (1..3); for CS = LDS 512B blocks
+        ldr w4, [sp, frame.stage]
+        cmp w4, shir.SH_STAGE_VERTEX
+        b.ne .art_lds
+        ldr w6, [sp, frame.vs_params]
+        b .art_cv4
+    .art_lds:
         ldr x6, [sp, frame.lds_bytes]
-        cbz x6, .no_lds
+        cbz x6, .art_cv4
         add x6, x6, 511
         lsr x6, x6, 9
-    .no_lds:
+    .art_cv4:
         str w6, [x20, shir.ShaderArtifact.const_vec4s]
         str wzr, [x20, shir.ShaderArtifact.buf_cbase]
         mov w6, RDNA_SGPR_UNIF0
