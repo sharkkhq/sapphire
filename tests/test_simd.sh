@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="./kyogre"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-
-CLANG="clang"
-if ! clang -x c -c /dev/null -o "$TMP/probe.o" 2>/dev/null; then
-    CLANG="clang --no-default-config"
-fi
-rm -f "$TMP/probe.o"
 
 echo "=== Floating-Point & SIMD Verification Suite ==="
 
@@ -149,8 +144,8 @@ entry:
 EOF
 
 "$KYOGRE" as --arch aarch64 "$TMP/a64_fp_neon.asm" -o "$TMP/a64_our.bin"
-as "$TMP/a64_fp_neon.asm" -o "$TMP/a64_gas.o"
-objcopy -O binary -j .text "$TMP/a64_gas.o" "$TMP/a64_gas.bin"
+$A64_AS "$TMP/a64_fp_neon.asm" -o "$TMP/a64_gas.o"
+$A64_OBJCOPY -O binary -j .text "$TMP/a64_gas.o" "$TMP/a64_gas.bin"
 cmp "$TMP/a64_our.bin" "$TMP/a64_gas.bin"
 "$KYOGRE" dis --arch aarch64 --source "$TMP/a64_our.bin" -o "$TMP/a64_dis.asm"
 "$KYOGRE" as --arch aarch64 "$TMP/a64_dis.asm" -o "$TMP/a64_rt.bin"
@@ -443,13 +438,13 @@ EOF
 "$KYOGRE" asm --arch aarch64 --format elf64-obj "$TMP/neon_kernels.asm" -o "$TMP/neon_kernels.o"
 readelf -rW "$TMP/neon_kernels.o" | grep -q "R_AARCH64_LDST128_ABS_LO12_NC"
 
-gcc -O2 "$TMP/simd_driver.c" "$TMP/neon_kernels.o" -lm -o "$TMP/simd_gcc"
-OUT=$("$TMP/simd_gcc")
+$A64_CC -O2 "$TMP/simd_driver.c" "$TMP/neon_kernels.o" -lm -o "$TMP/simd_gcc"
+OUT=$(run_a64 "$TMP/simd_gcc")
 [ "$OUT" = "SIMD_OK:dot=103.5,cnt=8,hypot=13.75,vec4=44.5" ]
 echo "PASS: Native AArch64 NEON/FP kernels linked & executed with GCC: $OUT"
 
-$CLANG -O2 -fuse-ld=lld "$TMP/simd_driver.c" "$TMP/neon_kernels.o" -lm -o "$TMP/simd_lld"
-OUT=$("$TMP/simd_lld")
+$A64_CLANG -O2 -fuse-ld=lld "$TMP/simd_driver.c" "$TMP/neon_kernels.o" -lm -o "$TMP/simd_lld"
+OUT=$(run_a64 "$TMP/simd_lld")
 [ "$OUT" = "SIMD_OK:dot=103.5,cnt=8,hypot=13.75,vec4=44.5" ]
 echo "PASS: Native AArch64 NEON/FP kernels linked & executed with Clang + LLVM LLD: $OUT"
 

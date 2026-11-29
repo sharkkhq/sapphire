@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -486,9 +487,10 @@ _start:
     mov x0, 50
     b fail_exit
 .os1:
-    // ioctl on invalid fd (-1) must return -EBADF
+    // ioctl on invalid fd (-1) with TCGETS (0x5401) must return -EBADF
+    // (Use a known Linux ioctl number so qemu-aarch64 user-mode forwards it to the kernel.)
     mov x0, -1
-    mov x1, 0
+    mov x1, 0x5401
     mov x2, 0
     bl linux.ioctl
     cmn x0, sys.EBADF
@@ -558,7 +560,7 @@ EOF
 ./kyogre as --arch aarch64 -I . "$TMP/std_runtime.asm" -o "$TMP/std_rt_sh"
 cmp "$TMP/std_rt_c" "$TMP/std_rt_sh"
 chmod +x "$TMP/std_rt_sh"
-out=$("$TMP/std_rt_sh")
+out=$(run_a64 "$TMP/std_rt_sh")
 if [ "$out" != "STD_OK" ]; then
     echo "FAIL: std_runtime output was '$out' (expected 'STD_OK')"; exit 1
 fi
@@ -580,7 +582,7 @@ if grep -q 'db 0x' "$TMP/all_x86.dis"; then
 fi
 echo "PASS: Layer 0/1 freestanding boundaries enforced and x86-64 std/ disassembles cleanly!"
 
-if [ "$(uname -m)" = "aarch64" ]; then
+if [ "$A64_CAN_RUN" = "1" ]; then
     echo "=== 5. Freestanding std/parse.asm & std/json.asm (RFC 8259) Contracts & Native Tests ==="
     # 5a. Pure-scalar region check (zero asimd requirement when text_fp is not emitted)
     cat > "$TMP/pj_scalar.asm" <<'EOF'
@@ -906,6 +908,6 @@ int main(void) {
     return 0;
 }
 EOF
-    cc -O2 "$TMP/pj_test.c" "$TMP/pj_sh.o" -lm -o "$TMP/pj_test"
-    "$TMP/pj_test"
+    $A64_CC -O2 "$TMP/pj_test.c" "$TMP/pj_sh.o" -lm -o "$TMP/pj_test"
+    run_a64 "$TMP/pj_test"
 fi

@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
@@ -993,12 +994,12 @@ for pair in \
     cmp "$TMP/sh_${fn}.o" "$TMP/c_${fn}.o"
 done
 
-# Native link & run of self-hosted AArch64 .o files with GCC + GNU ld and Clang + LLD
-gcc -O2 -fPIE -pie "$TMP/driver.c" "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/sh_app_pie"
-[ "$("$TMP/sh_app_pie")" = "ALL_OK:37,47,75,400,42,222,320" ]
-gcc -shared "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/libsh_test.so"
-gcc -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libsh_test.so" -o "$TMP/sh_app_so"
-[ "$("$TMP/sh_app_so")" = "ALL_OK:37,47,75,400,42,222,320" ]
+# Link & run of self-hosted AArch64 .o files with GCC + GNU ld (native or cross + qemu-aarch64)
+$A64_CC -O2 -fPIE -pie "$TMP/driver.c" "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/sh_app_pie"
+[ "$(run_a64 "$TMP/sh_app_pie")" = "ALL_OK:37,47,75,400,42,222,320" ]
+$A64_CC -shared "$TMP/sh_a64_lib.asm.o" "$TMP/sh_a64_extra.asm.o" -o "$TMP/libsh_test.so"
+$A64_CC -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libsh_test.so" -o "$TMP/sh_app_so"
+[ "$(run_a64 "$TMP/sh_app_so")" = "ALL_OK:37,47,75,400,42,222,320" ]
 
 # Negative elf64-obj checks on selfhost
 for bad_obj in \
@@ -1673,4 +1674,19 @@ PYEOF
 "$SH" dis --arch aarch64 "$TMP/a64_rt.bin" | sed 's/^.*:  [0-9a-f]\{8\}   //' > "$TMP/a64_rt.asm"
 "$SH" as --arch aarch64 "$TMP/a64_rt.asm" -o "$TMP/a64_rt2.bin"
 cmp "$TMP/a64_rt.bin" "$TMP/a64_rt2.bin"
-echo "PASS: All 15 pure-Kyogre fuzzer regression tests passed!"
+
+# 20f. x86_enc: indirect call/jmp reg + int imm8 + ret imm16 parity against C17
+cat > "$TMP/x86_ctrl_reg.asm" << 'EOF'
+bits 64
+fn:
+    call rax
+    call r11
+    jmp rbx
+    jmp r15
+    int 0x80
+    ret 16
+EOF
+"$SH" as --arch x86 "$TMP/x86_ctrl_reg.asm" -o "$TMP/x86_ctrl_reg_sh.bin"
+./bootstrap/kyogre as --arch x86 "$TMP/x86_ctrl_reg.asm" -o "$TMP/x86_ctrl_reg_c17.bin"
+cmp "$TMP/x86_ctrl_reg_sh.bin" "$TMP/x86_ctrl_reg_c17.bin"
+echo "PASS: All 16 pure-Kyogre fuzzer & x86_enc regression tests passed!"

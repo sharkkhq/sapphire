@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 RUN_BENCH=0
 if [ "${1:-}" = "--bench" ]; then
@@ -8,11 +9,6 @@ fi
 
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-
-CLANG_FLAGS=""
-if ! printf 'int main(void){return 0;}\n' | clang -x c - -o "$TMP/probe" >/dev/null 2>&1; then
-    CLANG_FLAGS="--no-default-config"
-fi
 
 echo "=== 1. std/simd/ Layer 1 Zero-Byte Import, Freestanding Boundary & SPEC.md ==="
 test -f std/simd/SPEC.md
@@ -411,7 +407,7 @@ double clang_fast_f64_dot(const double *restrict a, const double *restrict b, si
     return s;
 }
 EOF
-clang $CLANG_FLAGS -O3 -ffast-math -c "$TMP/clang_fast.c" -o "$TMP/clang_fast.o"
+$A64_CLANG -O3 -ffast-math -c "$TMP/clang_fast.c" -o "$TMP/clang_fast.o"
 
 # Separate GCC -O3 -ffast-math baselines
 cat > "$TMP/gcc_fast.c" <<'EOF'
@@ -427,7 +423,7 @@ double gcc_fast_f64_dot(const double *restrict a, const double *restrict b, size
     return s;
 }
 EOF
-gcc -O3 -ffast-math -c "$TMP/gcc_fast.c" -o "$TMP/gcc_fast.o"
+$A64_CC -O3 -ffast-math -c "$TMP/gcc_fast.c" -o "$TMP/gcc_fast.o"
 
 cat > "$TMP/test_main.c" <<'EOF'
 #define _GNU_SOURCE
@@ -1093,17 +1089,17 @@ if [ "$RUN_BENCH" -eq 1 ]; then
     BENCH_DEF="-DDO_BENCH"
 fi
 
-gcc -O3 $BENCH_DEF "$TMP/test_main.c" "$TMP/a64_lib.o" "$TMP/gcc_fast.o" "$TMP/clang_fast.o" -lm -o "$TMP/test_gcc"
+$A64_CC -O3 $BENCH_DEF "$TMP/test_main.c" "$TMP/a64_lib.o" "$TMP/gcc_fast.o" "$TMP/clang_fast.o" -lm -o "$TMP/test_gcc"
 if [ "$RUN_BENCH" -eq 1 ]; then
     echo "--- Hardware & Toolchain Metadata ---"
     uname -srm
     lscpu | grep -E 'Architecture:|Vendor ID:|CPU\(s\):|L1d|L2' || true
     lscpu -C 2>/dev/null || true
-    gcc --version | head -n 1
-    clang $CLANG_FLAGS --version | head -n 1
-    out_gcc=$(taskset -c 0 "$TMP/test_gcc")
+    $A64_CC --version | head -n 1
+    $A64_CLANG --version | head -n 1
+    out_gcc=$(taskset -c 0 run_a64 "$TMP/test_gcc")
 else
-    out_gcc=$("$TMP/test_gcc")
+    out_gcc=$(run_a64 "$TMP/test_gcc")
 fi
 
 if ! printf '%s\n' "$out_gcc" | head -n 1 | grep -qx 'STD_SIMD_OK'; then
@@ -1115,8 +1111,8 @@ if [ "$RUN_BENCH" -eq 1 ]; then
     printf '%s\n' "$out_gcc" | tail -n +2
 fi
 
-clang $CLANG_FLAGS -O3 -fuse-ld=lld "$TMP/test_main.c" "$TMP/a64_lib.o" "$TMP/gcc_fast.o" "$TMP/clang_fast.o" -lm -o "$TMP/test_clang"
-out_clang=$("$TMP/test_clang")
+$A64_CLANG -O3 -fuse-ld=lld "$TMP/test_main.c" "$TMP/a64_lib.o" "$TMP/gcc_fast.o" "$TMP/clang_fast.o" -lm -o "$TMP/test_clang"
+out_clang=$(run_a64 "$TMP/test_clang")
 if [ "$out_clang" != "STD_SIMD_OK" ]; then
     echo "FAIL: Clang+LLD native AArch64 verification failed: $out_clang"; exit 1
 fi

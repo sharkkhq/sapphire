@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -186,7 +187,7 @@ if [ -n "$adv_find" ]; then
 fi
 echo "    OK: 31/31 Adreno PM4 contracts PROVEN, 0 findings (selfhost == C17)"
 
-if [ "$(uname -m)" = "aarch64" ]; then
+if [ "$A64_CAN_RUN" = "1" ]; then
     echo "==> 6. Native AArch64 Adreno PM4 oracle test (Mesa freedreno_pm4.h decoder)"
     cat > "$TMP/pm4_mod.asm" << 'EOF'
 import "std/gpu/adreno/pm4.asm" as pm4
@@ -386,8 +387,8 @@ int main(void) {
     return 0;
 }
 EOF
-    gcc -O2 "$TMP/pm4_oracle.c" "$TMP/pm4_sh.o" -o "$TMP/pm4_oracle"
-    "$TMP/pm4_oracle"
+    $A64_CC -O2 "$TMP/pm4_oracle.c" "$TMP/pm4_sh.o" -o "$TMP/pm4_oracle"
+    run_a64 "$TMP/pm4_oracle"
 
     echo "==> 6b. Portable ShaderIr + Adreno A7xx ir3 lowering oracle (contracts + ISA decoder)"
     cat > "$TMP/ir3_adv.asm" << 'EOF'
@@ -552,8 +553,8 @@ int main(void) {
     return 0;
 }
 EOF
-    gcc -O2 "$TMP/ir3_oracle.c" "$TMP/ir3_sh.o" -o "$TMP/ir3_oracle"
-    "$TMP/ir3_oracle"
+    $A64_CC -O2 "$TMP/ir3_oracle.c" "$TMP/ir3_sh.o" -o "$TMP/ir3_oracle"
+    run_a64 "$TMP/ir3_oracle"
 
     echo "==> 7. Phase 1 /dev/dxg freestanding runtime & live Adreno X1-85 probe"
     "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/dxg_probe.asm > "$TMP/dxg_adv_sh.txt"
@@ -765,8 +766,8 @@ int main(int argc, char **argv) {
     return 0;
 }
 EOF
-    gcc -O2 "$TMP/p25_cross_oracle.c" "$TMP/ir3_sh.o" -o "$TMP/p25_cross_oracle"
-    "$TMP/p25_cross_oracle" "$TMP/p25_ir3_sh_aarch64.bin" "$TMP/p25_ir_sh_aarch64.bin"
+    $A64_CC -O2 "$TMP/p25_cross_oracle.c" "$TMP/ir3_sh.o" -o "$TMP/p25_cross_oracle"
+    run_a64 "$TMP/p25_cross_oracle" "$TMP/p25_ir3_sh_aarch64.bin" "$TMP/p25_ir_sh_aarch64.bin"
 
     # Negative diagnostic parity (both selfhost and C17 must reject)
     for bad in \
@@ -918,7 +919,7 @@ EOF
     cmp "$TMP/p3_a7_sh_aarch64.bin" "$TMP/p3_a7_sh_x86.bin"
     cmp "$TMP/p3_ir_sh_aarch64.bin" "$TMP/p3_ir_sh_x86.bin"
     # Cross-oracle: compile-time emit as adreno_a7xx == runtime ir3_lower_shader_ir(emit as shader_ir)!
-    "$TMP/p25_cross_oracle" "$TMP/p3_a7_sh_aarch64.bin" "$TMP/p3_ir_sh_aarch64.bin"
+    run_a64 "$TMP/p25_cross_oracle" "$TMP/p3_a7_sh_aarch64.bin" "$TMP/p3_ir_sh_aarch64.bin"
 
     # Negative Phase 3 diagnostics parity (both selfhost and C17 must reject)
     for bad in \
@@ -1085,8 +1086,8 @@ int main(void) {
     return 0;
 }
 EOF
-    gcc -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_sh.o" -o "$TMP/p4_gmem_test"
-    "$TMP/p4_gmem_test"
+    $A64_CC -O2 "$TMP/p4_gmem_test.c" "$TMP/p4_gmem_sh.o" -o "$TMP/p4_gmem_test"
+    run_a64 "$TMP/p4_gmem_test"
 
     # 13a2. Native AArch64 unit tests for std/gpu/adreno/cmd.asm & adreno_dxg fill_ops/dev_close guards
     cat > "$TMP/p4_cmd_wrap.asm" << 'EOF'
@@ -1225,8 +1226,8 @@ int main(void) {
     return 0;
 }
 EOF
-    gcc -O2 "$TMP/p4_cmd_test.c" "$TMP/p4_cmd_sh.o" -o "$TMP/p4_cmd_test"
-    "$TMP/p4_cmd_test"
+    $A64_CC -O2 "$TMP/p4_cmd_test.c" "$TMP/p4_cmd_sh.o" -o "$TMP/p4_cmd_test"
+    run_a64 "$TMP/p4_cmd_test"
 
     # 13b. Layer 2 Windows backend build parity + 0 findings
     cat > "$TMP/p4_win_be.asm" << 'EOF'
@@ -1519,8 +1520,8 @@ int main(int argc, char **argv) {
     return 0;
 }
 EOF
-    gcc -O2 "$TMP/t2_spv_oracle.c" "$TMP/t2_spv.o" -o "$TMP/t2_spv_oracle"
-    "$TMP/t2_spv_oracle" "$TMP/t2_a64.spv" "$TMP/t2_ir.bin"
+    $A64_CC -O2 "$TMP/t2_spv_oracle.c" "$TMP/t2_spv.o" -o "$TMP/t2_spv_oracle"
+    run_a64 "$TMP/t2_spv_oracle" "$TMP/t2_a64.spv" "$TMP/t2_ir.bin"
 
     # Strict Khronos SPIR-V 1.0 structural, SSA & structured-CFG validator
     python3 - "$TMP/t2_a64.spv" << 'PYEOF'
@@ -1727,8 +1728,8 @@ int main(void) {
     return 0;
 }
 EOF
-    gcc -O2 "$TMP/t4_gfx_test.c" "$TMP/t4_gfx.o" -o "$TMP/t4_gfx_test"
-    "$TMP/t4_gfx_test"
+    $A64_CC -O2 "$TMP/t4_gfx_test.c" "$TMP/t4_gfx.o" -o "$TMP/t4_gfx_test"
+    run_a64 "$TMP/t4_gfx_test"
 
     if [ -e /dev/dxg ] && [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_t4_sh"

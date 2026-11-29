@@ -354,7 +354,8 @@ int main(void) {
 
     CHECK(abi_call_x64((const void *)k_mem_copy, (uint64_t)b31, (uint64_t)a31, 131, 0, 0.0) == 1, "x64 ABI mem.copy");
     CHECK(abi_call_x64((const void *)k_f32_l2_norm, (uint64_t)f_huge, 4, 0, 0, 0.0) == 1, "x64 ABI f32.l2_norm");
-    CHECK(read_mxcsr() == mxcsr0, "MXCSR modified unexpectedly!");
+    /* Compare MXCSR control bits (bits 6..15); bits 0..5 are sticky IEEE-754 status flags (equivalent to AArch64 FPSR). */
+    CHECK((read_mxcsr() & ~0x3Fu) == (mxcsr0 & ~0x3Fu), "MXCSR control bits modified unexpectedly!");
     munmap(m1, 4 * pgsz); munmap(m2, 4 * pgsz);
     printf("X64_STD_SIMD_OK (feats=0x%llx)\n", (unsigned long long)feats);
     return 0;

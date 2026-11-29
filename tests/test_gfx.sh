@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
@@ -63,7 +64,7 @@ cmp "$TMP/d3d12_ref.exe" "$TMP/d3d12_sh.exe"
 cmp "$TMP/vk_ref.exe" "$TMP/vk_sh.exe"
 echo "    OK: d3d12_mesh.exe ($(wc -c < "$TMP/d3d12_sh.exe") B) and vk_mesh.exe ($(wc -c < "$TMP/vk_sh.exe") B) byte-for-byte identical"
 
-if [ "$(uname -m)" = "aarch64" ]; then
+if [ "$A64_CAN_RUN" = "1" ]; then
     echo "==> 4. Native AArch64 runtime tests (cli + ppm + math3d + mesh + spirv_emit + vk_rt)"
     cat > "$TMP/gfx_rt.asm" << 'EOF'
 import "std/cli.asm" as cli
@@ -259,8 +260,8 @@ int main(void) {
     return 0;
 }
 EOF
-    cc -O2 "$TMP/gfx_rt_test.c" "$TMP/gfx_rt1.o" -lm -o "$TMP/gfx_rt_test"
-    "$TMP/gfx_rt_test"
+    $A64_CC -O2 "$TMP/gfx_rt_test.c" "$TMP/gfx_rt1.o" -lm -o "$TMP/gfx_rt_test"
+    run_a64 "$TMP/gfx_rt_test"
 
     echo "==> 5. Freestanding Material (.kmat) & glTF 2.0 / GLB 2.0 contracts + native AArch64 unit/fuzz tests"
     cat > "$TMP/mat_gltf_adv.asm" << 'EOF'
@@ -517,8 +518,8 @@ int main(void) {
     return 0;
 }
 EOF
-    cc -O2 "$TMP/mg_test.c" "$TMP/mg.o" -lm -o "$TMP/mg_test"
-    "$TMP/mg_test"
+    $A64_CC -O2 "$TMP/mg_test.c" "$TMP/mg.o" -lm -o "$TMP/mg_test"
+    run_a64 "$TMP/mg_test"
 
     echo "==> 6. std/gfx/image.asm (QOI encode/decode, TGA 24/32+RLE, procedural PBR textures)"
     cat > "$TMP/img_adv.asm" << 'EOF'
@@ -623,8 +624,8 @@ int main(void) {
     return 0;
 }
 EOF
-    cc -O2 "$TMP/img_test.c" "$TMP/img.o" -o "$TMP/img_test"
-    "$TMP/img_test"
+    $A64_CC -O2 "$TMP/img_test.c" "$TMP/img.o" -o "$TMP/img_test"
+    run_a64 "$TMP/img_test"
 fi
 
 echo "ALL GFX TESTS PASSED!"

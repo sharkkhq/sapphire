@@ -1,15 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
+source "$(dirname "$0")/test_common.sh"
 
 KYOGRE="./kyogre"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
-
-CLANG="clang"
-if ! clang -x c -c /dev/null -o "$TMP/probe.o" 2>/dev/null; then
-    CLANG="clang --no-default-config"
-fi
-rm -f "$TMP/probe.o"
 
 echo "=== Priority 4 Verification: Relocatable ELF64 Objects (--format elf64-obj) ==="
 
@@ -221,44 +216,44 @@ readelf -sW "$TMP/a64_lib.o" | grep -q "FUNC.*GLOBAL.*DEFAULT.*UND.*malloc"
 echo "PASS: AArch64 symbol table bindings, visibilities, types, and UND externs verified!"
 
 # Test 1A: GCC + GNU ld (PIE)
-gcc -O2 -fPIE -pie "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_gcc_pie"
-OUT=$("$TMP/app_gcc_pie")
+$A64_CC -O2 -fPIE -pie "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_gcc_pie"
+OUT=$(run_a64 "$TMP/app_gcc_pie")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 GCC + GNU ld (PIE) linked & executed: $OUT"
 
 # Test 1B: GCC + GNU ld (non-PIE)
-gcc -O2 -fno-PIE -no-pie "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_gcc_nopie"
-OUT=$("$TMP/app_gcc_nopie")
+$A64_CC -O2 -fno-PIE -no-pie "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_gcc_nopie"
+OUT=$(run_a64 "$TMP/app_gcc_nopie")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 GCC + GNU ld (non-PIE) linked & executed: $OUT"
 
 # Test 1C: Clang + GNU ld (PIE)
-$CLANG -O2 -fPIE -pie -fuse-ld=bfd "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_clang_bfd"
-OUT=$("$TMP/app_clang_bfd")
+$A64_CLANG -O2 -fPIE -pie -fuse-ld=bfd "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_clang_bfd"
+OUT=$(run_a64 "$TMP/app_clang_bfd")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 Clang + GNU ld (PIE) linked & executed: $OUT"
 
 # Test 1D: Clang + LLVM LLD (PIE)
-$CLANG -O2 -fPIE -pie -fuse-ld=lld "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_clang_lld"
-OUT=$("$TMP/app_clang_lld")
+$A64_CLANG -O2 -fPIE -pie -fuse-ld=lld "$TMP/driver.c" "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/app_clang_lld"
+OUT=$(run_a64 "$TMP/app_clang_lld")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 Clang + LLVM LLD (PIE) linked & executed: $OUT"
 
 # Test 1E: Shared Library (.so) built with GCC and Clang+LLD, linked and executed!
-gcc -shared "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libkyogre_gcc.so"
+$A64_CC -shared "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libkyogre_gcc.so"
 # Verify hidden symbol is NOT dynamically exported in .dynsym
 if readelf --dyn-syms -W "$TMP/libkyogre_gcc.so" | grep -q "asm_hidden_helper"; then
     echo "FAIL: hidden symbol leaked into .dynsym!" >&2
     exit 1
 fi
-gcc -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libkyogre_gcc.so" -o "$TMP/app_so_gcc"
-OUT=$("$TMP/app_so_gcc")
+$A64_CC -O2 "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libkyogre_gcc.so" -o "$TMP/app_so_gcc"
+OUT=$(run_a64 "$TMP/app_so_gcc")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 Shared Library (.so) via GCC + GNU ld linked & executed (hidden symbol stripped from .dynsym)!"
 
-$CLANG -shared -fuse-ld=lld "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libkyogre_lld.so"
-$CLANG -O2 -fuse-ld=lld "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libkyogre_lld.so" -o "$TMP/app_so_lld"
-OUT=$("$TMP/app_so_lld")
+$A64_CLANG -shared -fuse-ld=lld "$TMP/a64_lib.o" "$TMP/a64_extra.o" -o "$TMP/libkyogre_lld.so"
+$A64_CLANG -O2 -fuse-ld=lld "$TMP/driver.c" -Wl,-rpath,"$TMP" -Wl,--export-dynamic "$TMP/libkyogre_lld.so" -o "$TMP/app_so_lld"
+OUT=$(run_a64 "$TMP/app_so_lld")
 [ "$OUT" = "ALL_OK:37,47,75,400,42,222,320" ]
 echo "PASS: AArch64 Shared Library (.so) via Clang + LLVM LLD linked & executed!"
 
@@ -300,8 +295,8 @@ int main(void) {
 EOF
 
 "$KYOGRE" asm --arch aarch64 --format elf64-obj -I . "$TMP/std_mem_lib.asm" -o "$TMP/std_mem_lib.o"
-gcc -O2 "$TMP/test_std_c.c" "$TMP/std_mem_lib.o" -o "$TMP/app_std_c"
-"$TMP/app_std_c"
+$A64_CC -O2 "$TMP/test_std_c.c" "$TMP/std_mem_lib.o" -o "$TMP/app_std_c"
+run_a64 "$TMP/app_std_c"
 echo "PASS: Freestanding std/mem.asm packaged into ELF64 .o and called from C!"
 
 # ----------------------------------------------------------------------------
@@ -379,8 +374,8 @@ ptr_slot:
 EOF
 
 "$KYOGRE" asm --arch aarch64 --format elf64-obj "$TMP/a64_reloc_ky.asm" -o "$TMP/a64_reloc_ky.o"
-as "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_gas.o"
-$CLANG -c "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_clang.o"
+$A64_AS "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_gas.o"
+$A64_CLANG -c "$TMP/a64_reloc_gas.s" -o "$TMP/a64_reloc_clang.o"
 
 extract_relocs() {
     readelf -rW "$1" | awk '/^0000/{print $1, $3, $5, $6, $7}'
