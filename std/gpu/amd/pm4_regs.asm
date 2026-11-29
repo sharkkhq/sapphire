@@ -101,6 +101,17 @@ GCR_SEQ_PARALLEL        = 0 << 16
 GCR_SEQ_FORWARD         = 1 << 16
 GCR_SEQ_REVERSE         = 2 << 16
 
+// ---- PKT3_DMA_DATA (GFX10+ CP DMA constant-fill / copy header word1) ----
+DMA_DATA_ENGINE_ME      = 0 << 0
+DMA_DATA_ENGINE_PFP     = 1 << 0
+DMA_DATA_DST_MC         = 0 << 20
+DMA_DATA_DST_TC_L2      = 3 << 20
+DMA_DATA_SRC_ADDR       = 0 << 29
+DMA_DATA_SRC_DATA       = 2 << 29
+DMA_DATA_SRC_TC_L2      = 3 << 29
+DMA_DATA_CP_SYNC        = 1 << 31
+DMA_DATA_MAX_CHUNK      = 0x02000000 // 32 MiB per packet (GFX9+ supports 26-bit byte_count)
+
 // ---- Draw & Surface Tiling Constants (GFX10.3) ----
 DI_PT_TRILIST           = 4
 DI_SRC_SEL_DMA          = 0

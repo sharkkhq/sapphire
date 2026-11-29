@@ -187,6 +187,14 @@ contract amd_pm4_emit_draw_index2
     stack_net 0
 end
 
+contract amd_pm4_emit_dma_fill32
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rcx, rdx, rsi, r8..r11, flags
+    stack_max 32
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -845,6 +853,68 @@ amd_pm4_emit_draw_index2:
     ret
 .fail:
     xor eax, eax
+    ret
+
+// amd_pm4_emit_dma_fill32(rdi=stream, rsi=dst_gpu_va, rdx=size_bytes, ecx=fill_u32, r8d=shader_type) -> rax=1/0
+// Emits one or more 7-dword GFX10+ PKT3_DMA_DATA constant-fill packets (CP_SYNC | SRC_DATA | DST_TC_L2).
+// Atomically rolls back stream->dwords on invalid inputs or buffer overflow.
+amd_pm4_emit_dma_fill32:
+    frame save rbx, r12, align 16
+        test rdi, rdi
+        jz .fail_no_rb
+        test rsi, rsi
+        jz .fail_no_rb
+        test rsi, 3
+        jnz .fail_no_rb
+        test rdx, rdx
+        jz .fail_no_rb
+        test rdx, 3
+        jnz .fail_no_rb
+        mov rbx, [rdi + AmdPm4Stream.dwords] // rollback snapshot
+        mov r12, [rdi + AmdPm4Stream.base]
+        test r12, r12
+        jz .fail_no_rb
+        and r8d, 1
+        shl r8d, apm4r.PM4_SHADER_TYPE_SHIFT
+        or r8d, (3 << apm4r.PM4_TYPE3_SHIFT) | (5 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DMA_DATA << apm4r.PM4_OPCODE_SHIFT)
+
+    .chunk_lp:
+        test rdx, rdx
+        jz .ok
+        mov r9, [rdi + AmdPm4Stream.dwords]
+        lea r10, [r9 + 7]
+        cmp r10, [rdi + AmdPm4Stream.cap]
+        ja .fail_rb
+        mov rax, rdx
+        mov r11d, apm4r.DMA_DATA_MAX_CHUNK
+        cmp rax, r11
+        jbe .have_chunk
+        mov rax, r11
+    .have_chunk:
+        lea r11, [r12 + r9 * 4]
+        mov [r11 + 0], r8d          // PKT3(PKT3_DMA_DATA, 5, shader_type)
+        mov dword [r11 + 4], apm4r.DMA_DATA_CP_SYNC | apm4r.DMA_DATA_SRC_DATA | apm4r.DMA_DATA_DST_TC_L2
+        mov [r11 + 8], ecx          // src_lo = constant 32-bit fill pattern
+        mov dword [r11 + 12], 0     // src_hi = 0
+        mov [r11 + 16], esi         // dst_lo
+        mov r9, rsi
+        shr r9, 32
+        mov [r11 + 20], r9d         // dst_hi
+        mov [r11 + 24], eax         // byte_count
+        mov [rdi + AmdPm4Stream.dwords], r10
+        add rsi, rax
+        sub rdx, rax
+        jmp .chunk_lp
+
+    .ok:
+        mov eax, 1
+        jmp .done
+    .fail_rb:
+        mov [rdi + AmdPm4Stream.dwords], rbx
+    .fail_no_rb:
+        xor eax, eax
+    .done:
+    end
     ret
 
 end

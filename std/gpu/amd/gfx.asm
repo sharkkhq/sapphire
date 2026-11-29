@@ -39,20 +39,25 @@ struct AmdGfxDrawDesc
     fs_tex_table_gpu_va: u64    // +96  optional 16B-aligned FS T#/S# descriptor table GPU VA (s[0:1], 48B/slot)
     idx_gpu_va:          u64    // +104 optional 2B/4B-aligned index buffer GPU VA (used when idx_type != 0)
     idx_type:            u32    // +112 0=auto/non-indexed, 1=u16 (DRAW_INDEX_2), 2=u32 (DRAW_INDEX_2)
-    draw_flags:          u32    // +116 bit0=AMD_GFX_DRAW_NO_CLEAR_STATE, bit1=AMD_GFX_DRAW_NO_FLUSH
+    draw_flags:          u32    // +116 bit0=NO_CLEAR_STATE, bit1=NO_FLUSH, bit2=CLEAR_COLOR, bit3=CLEAR_DEPTH
+    clear_color:         u32    // +120 GPU CP-DMA clear color (used when draw_flags & CLEAR_COLOR)
+    clear_depth:         u32    // +124 GPU CP-DMA clear depth u32 bits (used when draw_flags & CLEAR_DEPTH)
 end
-assert AmdGfxDrawDesc.SIZE == 120
+assert AmdGfxDrawDesc.SIZE == 128
 assert AmdGfxDrawDesc.vs_gpu_va == 24
 assert AmdGfxDrawDesc.fs_gpu_va == 48
 assert AmdGfxDrawDesc.vb_gpu_va == 72
 assert AmdGfxDrawDesc.fs_tex_table_gpu_va == 96
 assert AmdGfxDrawDesc.idx_gpu_va == 104
+assert AmdGfxDrawDesc.clear_color == 120
 
 AMD_GFX_IDX_NONE            = 0
 AMD_GFX_IDX_U16             = 1
 AMD_GFX_IDX_U32             = 2
 AMD_GFX_DRAW_NO_CLEAR_STATE = 1
 AMD_GFX_DRAW_NO_FLUSH       = 2
+AMD_GFX_DRAW_CLEAR_COLOR    = 4
+AMD_GFX_DRAW_CLEAR_DEPTH    = 8
 
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
@@ -285,6 +290,47 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
     .skip_clear_state:
+
+        // 1b. Optional GPU-side CP DMA clears (PKT3_DMA_DATA constant fill, zero CPU writes!)
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_CLEAR_COLOR | AMD_GFX_DRAW_CLEAR_DEPTH
+        jz .after_gpu_clears
+        mov eax, [r12 + AmdGfxDrawDesc.width]
+        mov ecx, [r12 + AmdGfxDrawDesc.height]
+        mul ecx
+        shl rax, 2                  // fb_bytes = width * height * 4
+        mov [rsp + frame.ud + 0], rax
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_CLEAR_COLOR
+        jz .chk_clr_depth
+        mov rdi, rbx
+        mov rsi, [r12 + AmdGfxDrawDesc.color_gpu_va]
+        mov rdx, [rsp + frame.ud + 0]
+        mov ecx, [r12 + AmdGfxDrawDesc.clear_color]
+        xor r8d, r8d                // PM4_SHADER_TYPE_GFX = 0
+        call apm4.amd_pm4_emit_dma_fill32
+        test rax, rax
+        jz .fail_rb
+    .chk_clr_depth:
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_CLEAR_DEPTH
+        jz .post_clr_sync
+        mov rsi, [r12 + AmdGfxDrawDesc.depth_gpu_va]
+        test rsi, rsi
+        jz .post_clr_sync
+        mov rdi, rbx
+        mov rdx, [rsp + frame.ud + 0]
+        mov ecx, [r12 + AmdGfxDrawDesc.clear_depth]
+        xor r8d, r8d
+        call apm4.amd_pm4_emit_dma_fill32
+        test rax, rax
+        jz .fail_rb
+    .post_clr_sync:
+        // Invalidate GL2/CB/DB caches after CP DMA fill so rasterizer reads fresh cleared targets
+        mov rdi, rbx
+        mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
+        xor edx, edx
+        call apm4.amd_pm4_emit_acquire_mem
+        test rax, rax
+        jz .fail_rb
+    .after_gpu_clears:
 
         // 2. Geometry engine, GFX10.3 preamble & legacy Wave32 VS pipeline stages
         mov rdi, rbx
