@@ -1,13 +1,15 @@
-// examples/gpu/amd_pbr_viewer.asm — Interactive Bare-Metal AMD RDNA 2 Wayland/X11 3D PBR Viewer
+// examples/gpu/amd_pbr_viewer.asm — Zero-Copy DMA-BUF Bare-Metal AMD RDNA 2 Wayland/X11 PBR Viewer
 // ZERO Vulkan, ZERO OpenGL, ZERO Mesa, ZERO libwayland-client, ZERO libX11, ZERO libc!
-// 100% pure self-hosted Kyogre x86-64 assembly + portable RDNA 2 Wave32 shaders:
-//   - Unified zero-dep Linux windowing (`std/os/linux_window.asm`: native Wayland + X11 fallback,
-//     xdg-decoration SSD, opaque region, dynamic tiling/floating resize, interactive titlebar move)
-//   - Built-in 34px sleek dark titlebar chrome with crisp pixel font, border & clickable [X] close button
-//   - Real CLOCK_MONOTONIC delta-time (~0.65 rad/s smooth orbit, 60 FPS paced, rate-independent!)
-//   - Bare-metal GFX10.3 3D rasterizer (`std/gpu/amd/gfx.asm`) with PKT3_DRAW_INDEX_2 (u32 indices),
-//     Z32_FLOAT hardware depth (SW_64KB_Z_X), hardware MIMG bilinear `image_sample` (T#/S#), and
-//     zero-swizzle BGRA8/XRGB8888 direct render target (`color_swap = 1`)!
+// 100% pure self-hosted Kyogre x86-64 assembly showcasing Kyogre's stdlib upgrades:
+//   1. Strict W^X ELF64 binary (`elf.elf64_wx_header`: RX PT_LOAD + RW PT_LOAD + NX PT_GNU_STACK)
+//   2. GPU-side CP DMA clears (`PKT3_DMA_DATA` constant fill for color & Z32 depth — zero CPU clear!)
+//   3. Zero-copy DMA-BUF Wayland scanout (`amdgpu_bo_export_dmabuf` + `zwp_linux_dmabuf_v1` — zero
+//      per-frame CPU pixel copies; GPU renders directly into Wayland compositor scanout buffers,
+//      with automatic X11/SHM fallback when running under `--x11`)
+//   4. Asynchronous double-buffered CPU/GPU pipelining (2 in-flight slots: per-slot DMA-BUF BO,
+//      per-slot IB, per-slot uniform buffers, implicit kernel DMA-BUF fence sync via
+//      `AMDGPU_CHUNK_ID_BO_HANDLES` — no immediate post-submit `amdgpu_wait_cs` stall!)
+//   5. Smooth CLOCK_MONOTONIC delta-time orbit, dynamic tiling/floating resize, and 32px chrome!
 //
 // Controls:
 //   Left-drag (viewport) / WASD / Arrow keys : orbit camera
@@ -47,16 +49,16 @@ INIT_W      = 640
 INIT_H      = 640
 MAX_W       = 2048
 MAX_H       = 2048
-CHROME_H    = 34
+CHROME_H    = 32                // 32px chrome: 32 * stride(mult of 256B) is always 256B-aligned for CB0!
 TEX_W       = 64
 TEX_H       = 64
 TEX_BYTES   = TEX_W * TEX_H * 4
-SLAB_BYTES  = 35651584          // 34 MiB host-visible GPU slab (up to 2048x2048 FB + ZB + assets)
-MAX_FB_B    = MAX_W * MAX_H * 4 // 16 MiB max color/depth target
+SLAB_BYTES  = 18874368          // 18 MiB private GPU slab (Z32 depth 16MiB + shaders/VB/IB/uniforms)
+MAX_FB_B    = MAX_W * MAX_H * 4 // 16 MiB per exportable DMA-BUF framebuffer BO (2x = double-buffered)
 BG_XRGB     = 0xff121622        // deep midnight slate XRGB8888 (R=18, G=22, B=34)
 BAR_BG      = 0xff1b2130        // sleek dark titlebar background
 BAR_TOP     = 0xff2c354c        // top 1px highlight
-BAR_DIV     = 0xff313c56        // bottom 1px divider & outer window border
+BAR_DIV     = 0xff313c56        // bottom 1px divider
 CLOSE_BG    = 0xff44232c        // subtle crimson close button fill
 CLOSE_FG    = 0xffe8eefc        // crisp close X glyph & title text
 ACCENT_1    = 0xff46d0e8        // cyan accent dot
@@ -202,34 +204,10 @@ shader fragment viewer_fs
 end
 
 // ============================================================================
-// Standalone x86-64 ELF64 Executable Header
+// Strict W^X ELF64 Header (RX PT_LOAD + RW PT_LOAD + NX PT_GNU_STACK) via stdlib!
 // ============================================================================
 ehdr:
-    byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
-    byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
-    fill 8, 0
-    word elf.ET_EXEC
-    word elf.EM_X86_64
-    dword elf.EV_CURRENT
-    qword _start
-    qword phdr - ehdr
-    qword 0
-    dword 0
-    word elf.Elf64Ehdr.SIZE
-    word elf.Elf64Phdr.SIZE
-    word 1
-    word 0, 0, 0
-assert $ - ehdr == elf.Elf64Ehdr.SIZE
-
-phdr:
-    dword elf.PT_LOAD
-    dword elf.PF_R | elf.PF_W | elf.PF_X
-    qword 0
-    qword ehdr
-    qword ehdr
-    qword file_end - ehdr
-    qword mem_end - ehdr
-    qword 0x1000
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=text_end - ehdr, rw_vaddr=text_end, rw_filesz=0, rw_memsz=mem_end - text_end)
 
 // ============================================================================
 // Contracts
@@ -274,19 +252,19 @@ contract draw_glyph_5x7
     stack_net 0
 end
 
-contract composite_frame
-    inputs    rdi, rsi, rdx, rcx, r8, r9
+contract draw_titlebar
+    inputs    rdi, rsi, rdx
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 112
     stack_net 0
 end
 
-contract rebuild_gpu_ib
-    inputs    rdi, rsi
+contract rebuild_slot_ibs
+    inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
-    stack_max 144
+    stack_max 352
     stack_net 0
 end
 
@@ -299,10 +277,9 @@ contract parse_u32
 end
 
 // ============================================================================
-// Monotonic Clock, Pure SSE2 Math, Texture & Window Chrome Compositor
+// Monotonic Clock, Pure SSE2 Math, Texture & Static Titlebar Chrome
 // ============================================================================
 
-// now_mono_ns() -> rax = CLOCK_MONOTONIC nanoseconds
 align 16
 now_mono_ns:
     frame locals(ts: sys.Timespec), align 16
@@ -315,7 +292,6 @@ now_mono_ns:
     end
     ret
 
-// fast_sin_f32(xmm0=angle_rad) -> xmm0=sin(angle_rad)
 align 16
 fast_sin_f32:
     movss xmm1, xmm0
@@ -350,7 +326,6 @@ fast_sin_f32:
     ret
 
 // update_camera_uniforms(rdi=mvp_out, rsi=pbr_out, xmm0=yaw, xmm1=pitch, xmm2=fov_x, xmm3=x_shift)
-// Writes aspect-correct, subpixel-centered column-major 4x4 MVP and object-space world-locked L/H.
 align 16
 update_camera_uniforms:
     frame save rbx, r12, locals(sy: f32, cy: f32, sp: f32, cp: f32, fx: f32, xs: f32), align 16
@@ -381,14 +356,14 @@ update_camera_uniforms:
         movss xmm7,  [rsp + frame.cy]
         movss xmm8,  [rsp + frame.sp]
         movss xmm9,  [rsp + frame.cp]
-        movss xmm10, [rel f_fov]        // fov_y = 2.2
-        movss xmm11, [rel f_proj_a]     // A
-        movss xmm12, [rsp + frame.fx]   // fov_x = fov_y * (gpu_h / gpu_w)
-        movss xmm13, [rsp + frame.xs]   // x_shift = (win_w - gpu_w) / gpu_w
+        movss xmm10, [rel f_fov]
+        movss xmm11, [rel f_proj_a]
+        movss xmm12, [rsp + frame.fx]
+        movss xmm13, [rsp + frame.xs]
 
-        // Col 0: w0 = cp*sy; x0 = fov_x*cy + x_shift*w0; y0 = fov_y*sp*sy; z0 = A*w0
+        // Col 0
         movss xmm1, xmm9
-        mulss xmm1, xmm6                // w0 = cp*sy
+        mulss xmm1, xmm6
         movss xmm0, xmm12
         mulss xmm0, xmm7
         movss xmm2, xmm13
@@ -404,9 +379,9 @@ update_camera_uniforms:
         movss [rbx + 8], xmm0
         movss [rbx + 12], xmm1
 
-        // Col 1: w1 = -sp; x1 = x_shift*w1; y1 = fov_y*cp; z1 = A*w1
+        // Col 1
         movss xmm1, xmm8
-        xorps xmm1, [rel f_sign_mask]   // w1 = -sp
+        xorps xmm1, [rel f_sign_mask]
         movss xmm0, xmm13
         mulss xmm0, xmm1
         movss [rbx + 16], xmm0
@@ -418,10 +393,10 @@ update_camera_uniforms:
         movss [rbx + 24], xmm0
         movss [rbx + 28], xmm1
 
-        // Col 2: w2 = -cp*cy; x2 = fov_x*sy + x_shift*w2; y2 = -fov_y*sp*cy; z2 = A*w2
+        // Col 2
         movss xmm1, xmm9
         mulss xmm1, xmm7
-        xorps xmm1, [rel f_sign_mask]   // w2 = -cp*cy
+        xorps xmm1, [rel f_sign_mask]
         movss xmm0, xmm12
         mulss xmm0, xmm6
         movss xmm2, xmm13
@@ -438,7 +413,7 @@ update_camera_uniforms:
         movss [rbx + 40], xmm0
         movss [rbx + 44], xmm1
 
-        // Col 3: w3 = z_dist; x3 = x_shift*z_dist; y3 = 0; z3 = A*z_dist + B
+        // Col 3
         movss xmm1, [rel f_zdist]
         movss xmm0, xmm13
         mulss xmm0, xmm1
@@ -521,7 +496,6 @@ update_camera_uniforms:
     end
     ret
 
-// gen_tile_texture(rdi=u32* rgba_64x64)
 align 16
 gen_tile_texture:
     xor ecx, ecx
@@ -582,17 +556,16 @@ gen_tile_texture:
     ret
 
 // draw_glyph_5x7(rdi=u32* fb, esi=stride_px, edx=x0, ecx=y0, r8d=glyph_idx, r9d=color)
-// Draws a crisp 2x-scaled (10x14) bitmap glyph from font_5x7[glyph_idx*7..+6] into XRGB8888 fb.
 align 16
 draw_glyph_5x7:
     frame save rbx, r12, r13, r14, align 16
         lea r10, [rel font_5x7]
         imul eax, r8d, 7
-        add r10, rax                // glyph row bytes[7]
-        xor r11d, r11d              // row = 0..6
+        add r10, rax
+        xor r11d, r11d
     .ry:
-        movzx ebx, byte [r10 + r11] // 5-bit row mask (MSB bit4 = col 0)
-        xor r12d, r12d              // col = 0..4
+        movzx ebx, byte [r10 + r11]
+        xor r12d, r12d
     .rx:
         mov r13d, 4
         sub r13d, r12d
@@ -603,12 +576,11 @@ draw_glyph_5x7:
         pop rcx
         test eax, 1
         jz .nx_x
-        // Write 2x2 pixel block at (x0 + col*2, y0 + row*2)
-        lea eax, [ecx + r11d * 2]   // py
-        mov r13d, edx               // save x0
-        mul esi                     // eax = py * stride_px (clobbers edx)
-        mov edx, r13d               // restore x0
-        lea r14d, [edx + r12d * 2]  // px
+        lea eax, [ecx + r11d * 2]
+        mov r13d, edx
+        mul esi
+        mov edx, r13d
+        lea r14d, [edx + r12d * 2]
         add eax, r14d
         mov [rdi + rax * 4], r9d
         mov [rdi + rax * 4 + 4], r9d
@@ -625,20 +597,18 @@ draw_glyph_5x7:
     end
     ret
 
-// composite_frame(rdi=u32* dst_fb, esi=win_w, edx=win_h, rcx=u32* gpu_fb, r8d=gpu_w, r9d=gpu_h)
-// Renders the 34px titlebar chrome + [X] close button + border, then blits gpu_fb below chrome.
+// draw_titlebar(rdi=u32* fb, esi=stride_px, edx=vis_w)
+// Renders the 32px dark titlebar chrome ONCE per resize directly into rows [0..32) of each DMA-BUF BO!
+// Because GPU CP-DMA clear & rendering target rows [32..cur_h), this titlebar stays intact with ZERO per-frame CPU writes!
 align 16
-composite_frame:
-    frame save rbx, r12, r13, r14, r15, locals(gpu_fb: u64, gpu_w: u32, gpu_h: u32, win_h: u32), align 16
-        mov rbx, rdi                // dst_fb
-        mov r12d, esi               // win_w
-        mov [rsp + frame.win_h], edx
-        mov [rsp + frame.gpu_fb], rcx
-        mov [rsp + frame.gpu_w], r8d
-        mov [rsp + frame.gpu_h], r9d
+draw_titlebar:
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov rbx, rdi                // fb
+        mov r12d, esi               // stride_px (gpu_w)
+        mov r15d, edx               // vis_w (cur_w)
 
-        // 1. Fill top CHROME_H rows with BAR_BG, row 0 with BAR_TOP, row CHROME_H-1 with BAR_DIV
-        xor r13d, r13d              // y = 0..CHROME_H-1
+        // 1. Fill top 32 rows with BAR_BG, row 0 with BAR_TOP, row 31 with BAR_DIV
+        xor r13d, r13d
     .bar_y:
         mov eax, r13d
         mul r12d
@@ -657,14 +627,14 @@ composite_frame:
     .bar_x:
         mov [rdi + rcx * 4], r14d
         add ecx, 1
-        cmp ecx, r12d
+        cmp ecx, r15d
         jb .bar_x
         add r13d, 1
         cmp r13d, CHROME_H
         jb .bar_y
 
-        // 2. Two crisp accent dots at left of titlebar (x=14..21 cyan, x=26..33 terracotta, y=13..20)
-        mov r13d, 13
+        // 2. Two crisp accent dots (x=14..21 cyan, x=26..33 terracotta, y=12..19)
+        mov r13d, 12
     .dot_y:
         mov eax, r13d
         mul r12d
@@ -682,134 +652,148 @@ composite_frame:
         cmp ecx, 34
         jb .dot2_x
         add r13d, 1
-        cmp r13d, 21
+        cmp r13d, 20
         jb .dot_y
 
-        // 3. Draw title string "KYOGRE RDNA2 PBR" starting at x=46, y=10 (12px advance per 2x glyph)
+        // 3. Draw title string "KYOGRE RDNA2 PBR" at x=46, y=9
         lea r13, [rel title_glyphs]
-        mov r14d, 46                // cursor_x
-        xor r15d, r15d              // char idx
+        mov r14d, 46
+        xor ecx, ecx
     .ttl_lp:
-        movzx r8d, byte [r13 + r15]
+        movzx r8d, byte [r13 + rcx]
         cmp r8d, 0xff
         je .ttl_done
         lea eax, [r14d + 12]
-        lea ecx, [r12d - 40]
-        cmp eax, ecx
+        lea edx, [r15d - 40]
+        cmp eax, edx
         jae .ttl_done
-        cmp r8d, 0xfe               // space
+        cmp r8d, 0xfe
         je .ttl_sp
+        push rcx
         mov rdi, rbx
         mov esi, r12d
         mov edx, r14d
-        mov ecx, 10
+        mov ecx, 9
         mov r9d, CLOSE_FG
         call draw_glyph_5x7
+        pop rcx
     .ttl_sp:
         add r14d, 12
-        add r15d, 1
+        add ecx, 1
         jmp .ttl_lp
     .ttl_done:
 
-        // 4. Close button [X] at right of titlebar: x in [win_w-30 .. win_w-8), y in [6 .. 28)
-        lea r14d, [r12d - 30]
-        mov r13d, 6
+        // 4. Close button [X] at right: x in [vis_w-28 .. vis_w-6), y in [5 .. 27)
+        lea r14d, [r15d - 28]
+        mov r13d, 5
     .cls_y:
         mov eax, r13d
         mul r12d
         lea rdi, [rbx + rax * 4]
         mov ecx, r14d
-        lea edx, [r12d - 8]
+        lea edx, [r15d - 6]
     .cls_x:
         mov dword [rdi + rcx * 4], CLOSE_BG
         add ecx, 1
         cmp ecx, edx
         jb .cls_x
         add r13d, 1
-        cmp r13d, 28
+        cmp r13d, 27
         jb .cls_y
-        // Draw crisp 10x10 diagonal X centered inside close box (x0 = win_w-24, y0 = 12)
-        lea r14d, [r12d - 24]
-        xor ecx, ecx                // k = 0..9
+        // 10x10 X cross at (vis_w-22, 11)
+        lea r14d, [r15d - 22]
+        xor ecx, ecx
     .x_lp:
-        lea eax, [ecx + 12]         // y = 12 + k
+        lea eax, [ecx + 11]
         mul r12d
-        lea edx, [r14d + ecx]       // x1 = x0 + k
+        lea edx, [r14d + ecx]
         add edx, eax
         mov dword [rbx + rdx * 4], CLOSE_FG
         mov dword [rbx + rdx * 4 + 4], CLOSE_FG
         mov edx, 9
         sub edx, ecx
-        add edx, r14d               // x2 = x0 + (9 - k)
+        add edx, r14d
         add edx, eax
         mov dword [rbx + rdx * 4], CLOSE_FG
         mov dword [rbx + rdx * 4 + 4], CLOSE_FG
         add ecx, 1
         cmp ecx, 10
         jb .x_lp
-
-        // 5. Blit GPU framebuffer rows [0..gpu_h) into dst rows [CHROME_H..win_h), cols [0..win_w)
-        mov r13, [rsp + frame.gpu_fb]
-        mov r14d, [rsp + frame.gpu_w]
-        shl r14d, 2                 // gpu_stride_bytes
-        xor r15d, r15d              // row = 0..gpu_h-1
-        mov eax, [rsp + frame.gpu_h]
-        mov ecx, [rsp + frame.win_h]
-        sub ecx, CHROME_H
-        cmp eax, ecx
-        jbe .blit_cnt
-        mov eax, ecx
-    .blit_cnt:
-        mov [rsp + frame.gpu_h], eax
-    .blit_lp:
-        cmp r15d, [rsp + frame.gpu_h]
-        jae .border
-        lea eax, [r15d + CHROME_H]
-        mul r12d
-        lea rdi, [rbx + rax * 4]
-        mov rsi, r13
-        mov edx, r12d
-        shl edx, 2                  // win_w * 4 bytes
-        call mem.copy
-        add r13, r14
-        add r15d, 1
-        jmp .blit_lp
-
-    .border:
-        // 6. Crisp 1px outer frame border (left x=0, right x=win_w-1, bottom y=win_h-1)
-        mov r13d, [rsp + frame.win_h]
-        xor ecx, ecx
-        lea r8d, [r12d - 1]
-    .lr_lp:
-        mov eax, ecx
-        mul r12d
-        mov dword [rbx + rax * 4], BAR_DIV
-        add eax, r8d
-        mov dword [rbx + rax * 4], BAR_DIV
-        add ecx, 1
-        cmp ecx, r13d
-        jb .lr_lp
-        lea eax, [r13d - 1]
-        mul r12d
-        lea rdi, [rbx + rax * 4]
-        xor ecx, ecx
-    .bot_lp:
-        mov dword [rdi + rcx * 4], BAR_DIV
-        add ecx, 1
-        cmp ecx, r12d
-        jb .bot_lp
     end
     ret
 
-// rebuild_gpu_ib(edi=gpu_w, esi=gpu_h) -> rax=1 ok / 0 fail
-// Re-records the GFX10.3 indexed 3D draw PM4 command buffer for the current viewport size.
+// rebuild_slot_ibs(edi=win_w, esi=win_h, edx=gpu_w, ecx=gpu_h) -> rax=1 ok / 0 fail
+// Re-records BOTH async ring slots' PM4 IBs (with GPU-side PKT3_DMA_DATA color+depth clears!),
+// draws the 32px titlebar ONCE into both DMA-BUF BOs, and (re)creates Wayland DMA-BUF wl_buffers!
 align 16
-rebuild_gpu_ib:
-    frame save rbx, r12, align 16
-        mov ebx, edi
-        mov r12d, esi
+rebuild_slot_ibs:
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov r12d, edi               // win_w
+        mov r13d, esi               // win_h
+        mov r14d, edx               // gpu_w (256B linear pitch = gpu_w * 4)
+        mov r15d, ecx               // gpu_h = win_h - CHROME_H
+
+        // Drain any in-flight GPU work before touching titlebar / rebuilding IBs & DMA-BUF wl_buffers
+        xor ebx, ebx
+    .drain_lp:
+        cmp dword [rel g_in_flight + rbx * 4], 0
+        je .drain_nx
+        lea rdi, [rel g_dev]
+        xor esi, esi
+        xor edx, edx
+        mov rcx, [rel g_seq + rbx * 8]
+        mov r8, drm.AMDGPU_TIMEOUT_INFINITE
+        call amdgpu.amdgpu_wait_cs
+        mov dword [rel g_in_flight + rbx * 4], 0
+    .drain_nx:
+        add ebx, 1
+        cmp ebx, 2
+        jb .drain_lp
+
+        // Compute byte offset of row CHROME_H (= 32 * gpu_w * 4, guaranteed 256B-aligned!)
+        mov eax, r14d
+        shl eax, 7                  // 32 * 4 = 128 = 1 << 7!
+        mov [rel g_cb_yoff], eax
+
+        xor ebx, ebx                // slot = 0, 1
+    .slot_lp:
+        // Draw static 32px titlebar chrome into top 32 rows of slot's DMA-BUF BO!
+        imul eax, ebx, gt.GpuSlab.SIZE
+        lea rdi, [rel g_fb_slab]
+        mov rdi, [rdi + rax + gt.GpuSlab.cpu_va]
+        mov esi, r14d
+        mov edx, r12d
+        call draw_titlebar
+        sfence
+
+        // Recreate zero-copy Wayland DMA-BUF wl_buffer if compositor supports zwp_linux_dmabuf_v1!
+        cmp dword [rel g_use_dmabuf], 0
+        je .rec_ib
+        mov esi, [rel g_wl_buf_id + rbx * 4]
+        test esi, esi
+        jz .mk_wl_buf
+        lea rdi, [rel g_win]
+        call lwin.win_destroy_buffer
+        mov dword [rel g_wl_buf_id + rbx * 4], 0
+    .mk_wl_buf:
+        lea rdi, [rel g_win]
+        mov esi, [rel g_dmabuf_fd + rbx * 4]
+        mov edx, r12d               // visible window width
+        mov ecx, r13d               // visible window height
+        mov r8d, r14d
+        shl r8d, 2                  // linear stride = gpu_w * 4 (multiple of 256B!)
+        mov r9d, drm.DRM_FORMAT_XRGB8888
+        call lwin.win_create_dmabuf_buffer
+        test eax, eax
+        jz .fail
+        mov [rel g_wl_buf_id + rbx * 4], eax
+
+    .rec_ib:
+        // Record slot's GFX10.3 PM4 IB: GPU-side PKT3_DMA_DATA color+depth clears + indexed 3D PBR draw!
+        imul eax, ebx, gt.GpuBuffer.SIZE
+        lea rcx, [rel g_ib_buf]
+        mov rsi, [rcx + rax + gt.GpuBuffer.cpu_va]
         lea rdi, [rel g_pm4]
-        mov rsi, [rel g_ib_buf + gt.GpuBuffer.cpu_va]
         mov edx, 2048
         call apm4.amd_pm4_init
         test rax, rax
@@ -818,23 +802,35 @@ rebuild_gpu_ib:
         lea rdi, [rel g_desc]
         mov esi, agfx.AmdGfxDrawDesc.SIZE
         call mem.zero
-        mov rax, [rel g_fb_buf + gt.GpuBuffer.gpu_va]
+
+        // Color target = g_fb_slab[slot].gpu_va + 32 * stride (renders straight below titlebar!)
+        imul eax, ebx, gt.GpuSlab.SIZE
+        lea rcx, [rel g_fb_slab]
+        mov rax, [rcx + rax + gt.GpuSlab.gpu_va]
+        mov ecx, [rel g_cb_yoff]
+        add rax, rcx
         mov [rel g_desc + agfx.AmdGfxDrawDesc.color_gpu_va], rax
-        mov [rel g_desc + agfx.AmdGfxDrawDesc.width], ebx
-        mov [rel g_desc + agfx.AmdGfxDrawDesc.height], r12d
+        mov [rel g_desc + agfx.AmdGfxDrawDesc.width], r14d
+        mov [rel g_desc + agfx.AmdGfxDrawDesc.height], r15d
         mov rax, [rel g_zb_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.depth_gpu_va], rax
         mov rax, [rel g_vs_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.vs_gpu_va], rax
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.vs_vgprs], vs_bin.FULLREGS
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.vs_num_params], vs_bin.CONSTVEC4S
-        mov rax, [rel g_vs_unif_buf + gt.GpuBuffer.gpu_va]
-        mov [rel g_desc + agfx.AmdGfxDrawDesc.vs_unif_gpu_va], rax
+
+        // Per-slot VS & FS uniform buffers (enables lockstep-free async CPU/GPU pipelining!)
+        imul eax, ebx, gt.GpuBuffer.SIZE
+        lea rcx, [rel g_vs_unif_buf]
+        mov rdx, [rcx + rax + gt.GpuBuffer.gpu_va]
+        mov [rel g_desc + agfx.AmdGfxDrawDesc.vs_unif_gpu_va], rdx
+        lea rcx, [rel g_fs_unif_buf]
+        mov rdx, [rcx + rax + gt.GpuBuffer.gpu_va]
+        mov [rel g_desc + agfx.AmdGfxDrawDesc.fs_unif_gpu_va], rdx
+
         mov rax, [rel g_fs_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.fs_gpu_va], rax
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.fs_vgprs], fs_bin.FULLREGS
-        mov rax, [rel g_fs_unif_buf + gt.GpuBuffer.gpu_va]
-        mov [rel g_desc + agfx.AmdGfxDrawDesc.fs_unif_gpu_va], rax
         mov rax, [rel g_tex_tbl_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.fs_tex_table_gpu_va], rax
         mov rax, [rel g_vb_buf + gt.GpuBuffer.gpu_va]
@@ -845,6 +841,10 @@ rebuild_gpu_ib:
         mov rax, [rel g_idx_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.idx_gpu_va], rax
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.idx_type], agfx.AMD_GFX_IDX_U32
+        // GPU-SIDE CP DMA CLEARS FOR BOTH COLOR & DEPTH (ZERO CPU CLEAR!)
+        mov dword [rel g_desc + agfx.AmdGfxDrawDesc.draw_flags], agfx.AMD_GFX_DRAW_CLEAR_COLOR | agfx.AMD_GFX_DRAW_CLEAR_DEPTH
+        mov dword [rel g_desc + agfx.AmdGfxDrawDesc.clear_color], BG_XRGB
+        mov dword [rel g_desc + agfx.AmdGfxDrawDesc.clear_depth], Z_CLEAR
 
         lea rdi, [rel g_pm4]
         lea rsi, [rel g_desc]
@@ -858,7 +858,12 @@ rebuild_gpu_ib:
         jz .fail
         lea rdi, [rel g_pm4]
         call apm4.amd_pm4_len_bytes
-        mov [rel g_ib_bytes], eax
+        mov [rel g_ib_bytes + rbx * 4], eax
+
+        add ebx, 1
+        cmp ebx, 2
+        jb .slot_lp
+
         mov eax, 1
         jmp .done
     .fail:
@@ -867,7 +872,6 @@ rebuild_gpu_ib:
     end
     ret
 
-// parse_u32(rdi=cstr) -> rax=val
 parse_u32:
     xor eax, eax
     test rdi, rdi
@@ -895,6 +899,8 @@ _start:
     mov dword [rel g_win_mode], lwin.LINUX_WIN_AUTO
     mov qword [rel g_dev_path], 0
     mov dword [rel g_max_frames], 0
+    mov dword [rel g_dmabuf_fd + 0], -1
+    mov dword [rel g_dmabuf_fd + 4], -1
     mov ecx, 1
 .arg_lp:
     cmp rcx, r8
@@ -949,7 +955,14 @@ _start:
     test rax, rax
     jnz .fail_win
 
-    // Allocate 16 MiB anonymous staging buffer (used on X11; Wayland composites directly into SHM!)
+    // Check if zero-copy Wayland DMA-BUF presentation is available!
+    lea rdi, [rel g_win]
+    call lwin.win_has_dmabuf
+    mov [rel g_use_dmabuf], eax
+
+    // Only allocate CPU staging buffer when falling back to X11/SHM (zero extra RAM on DMA-BUF path!)
+    test eax, eax
+    jnz .open_gpu
     mov edi, MAX_FB_B
     mov esi, sys.PROT_READ | sys.PROT_WRITE
     call linux.mmap_anon
@@ -957,6 +970,7 @@ _start:
     jae .fail_gpu
     mov [rel g_x11_fb], rax
 
+.open_gpu:
     // 2. Open AMD RDNA 2 GPU
     mov rsi, [rel g_dev_path]
     test rsi, rsi
@@ -971,7 +985,7 @@ _start:
     test rax, rax
     jnz .fail_gpu
 
-    // 3. Allocate 34 MiB host-visible GPU slab (supports dynamic resize up to 2048x2048!)
+    // 3. Allocate 18 MiB private GPU slab (Z32 depth + shaders/VB/IB/uniforms)
     lea rdi, [rel g_dev]
     mov esi, SLAB_BYTES
     mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF | gt.GPU_MEM_SHADER_CODE
@@ -980,18 +994,88 @@ _start:
     test rax, rax
     jnz .fail_bo
 
+    // Allocate 2x 16 MiB exportable DMA-BUF framebuffer BOs (double-buffered for async pipelining!)
+    lea rdi, [rel g_dev]
+    mov esi, MAX_FB_B
+    mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF | gt.GPU_MEM_EXPORTABLE
+    lea rcx, [rel g_fb_slab + 0]
+    call amdgpu.amdgpu_bo_alloc
+    test rax, rax
+    jnz .fail_init
+
+    lea rdi, [rel g_dev]
+    mov esi, MAX_FB_B
+    mov edx, gt.GPU_MEM_HOST_VISIBLE | gt.GPU_MEM_HOST_COHERENT | gt.GPU_MEM_STORAGE_BUF | gt.GPU_MEM_EXPORTABLE
+    lea rcx, [rel g_fb_slab + gt.GpuSlab.SIZE]
+    call amdgpu.amdgpu_bo_alloc
+    test rax, rax
+    jnz .fail_init
+
+    // Export PRIME DMA-BUF fds for zero-copy Wayland scanout when available
+    cmp dword [rel g_use_dmabuf], 0
+    je .suballoc
+    lea rdi, [rel g_dev]
+    lea rsi, [rel g_fb_slab + 0]
+    call amdgpu.amdgpu_bo_export_dmabuf
+    test rax, rax
+    js .dmabuf_fallback
+    mov [rel g_dmabuf_fd + 0], eax
+    lea rdi, [rel g_dev]
+    lea rsi, [rel g_fb_slab + gt.GpuSlab.SIZE]
+    call amdgpu.amdgpu_bo_export_dmabuf
+    test rax, rax
+    js .dmabuf_fallback
+    mov [rel g_dmabuf_fd + 4], eax
+    jmp .suballoc
+.dmabuf_fallback:
+    mov dword [rel g_use_dmabuf], 0
+
+.suballoc:
     lea rdi, [rel g_arena]
     lea rsi, [rel g_slab]
     call gmem.gpu_arena_init
     test rax, rax
     jnz .fail_init
 
+    // Per-slot IBs (slot 0 & slot 1) + per-slot VS/FS uniform buffers (async double-buffering!)
     lea rdi, [rel g_arena]
     mov esi, 8192
     mov edx, 256
     mov ecx, gt.GPU_MEM_CMD_BUFFER
-    lea r8, [rel g_ib_buf]
+    lea r8, [rel g_ib_buf + 0]
     call gmem.gpu_arena_alloc
+    lea rdi, [rel g_arena]
+    mov esi, 8192
+    mov edx, 256
+    mov ecx, gt.GPU_MEM_CMD_BUFFER
+    lea r8, [rel g_ib_buf + gt.GpuBuffer.SIZE]
+    call gmem.gpu_arena_alloc
+    lea rdi, [rel g_arena]
+    mov esi, 256
+    mov edx, 256
+    mov ecx, gt.GPU_MEM_STORAGE_BUF
+    lea r8, [rel g_vs_unif_buf + 0]
+    call gmem.gpu_arena_alloc
+    lea rdi, [rel g_arena]
+    mov esi, 256
+    mov edx, 256
+    mov ecx, gt.GPU_MEM_STORAGE_BUF
+    lea r8, [rel g_vs_unif_buf + gt.GpuBuffer.SIZE]
+    call gmem.gpu_arena_alloc
+    lea rdi, [rel g_arena]
+    mov esi, 256
+    mov edx, 256
+    mov ecx, gt.GPU_MEM_STORAGE_BUF
+    lea r8, [rel g_fs_unif_buf + 0]
+    call gmem.gpu_arena_alloc
+    lea rdi, [rel g_arena]
+    mov esi, 256
+    mov edx, 256
+    mov ecx, gt.GPU_MEM_STORAGE_BUF
+    lea r8, [rel g_fs_unif_buf + gt.GpuBuffer.SIZE]
+    call gmem.gpu_arena_alloc
+
+    // Static assets (VS, FS, texture table, 64x64 texture, 24-vert VB, 36 u32 indices, 16MiB Z32 depth)
     lea rdi, [rel g_arena]
     mov esi, vs_bin.SIZE
     mov edx, 256
@@ -1003,18 +1087,6 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_SHADER_CODE
     lea r8, [rel g_fs_buf]
-    call gmem.gpu_arena_alloc
-    lea rdi, [rel g_arena]
-    mov esi, 256
-    mov edx, 256
-    mov ecx, gt.GPU_MEM_STORAGE_BUF
-    lea r8, [rel g_vs_unif_buf]
-    call gmem.gpu_arena_alloc
-    lea rdi, [rel g_arena]
-    mov esi, 256
-    mov edx, 256
-    mov ecx, gt.GPU_MEM_STORAGE_BUF
-    lea r8, [rel g_fs_unif_buf]
     call gmem.gpu_arena_alloc
     lea rdi, [rel g_arena]
     mov esi, 256
@@ -1039,12 +1111,6 @@ _start:
     mov edx, 256
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_idx_buf]
-    call gmem.gpu_arena_alloc
-    lea rdi, [rel g_arena]
-    mov esi, MAX_FB_B
-    mov edx, 256
-    mov ecx, gt.GPU_MEM_STORAGE_BUF
-    lea r8, [rel g_fb_buf]
     call gmem.gpu_arena_alloc
     lea rdi, [rel g_arena]
     mov esi, MAX_FB_B
@@ -1090,53 +1156,50 @@ _start:
     test rax, rax
     jz .fail_init
 
-    // 5. Configure initial GPU viewport from actual window size (handles Hyprland tiling on Frame 1!)
-    mov eax, [rel g_win + lwin.LinuxWindow.width]
-    mov ecx, [rel g_win + lwin.LinuxWindow.height]
-    cmp eax, MAX_W
+    // 5. Configure initial viewport, draw static titlebar into both BOs, create DMA-BUF wl_buffers, record both IBs!
+    mov edi, [rel g_win + lwin.LinuxWindow.width]
+    mov esi, [rel g_win + lwin.LinuxWindow.height]
+    cmp edi, MAX_W
     jbe .iw_ok
-    mov eax, MAX_W
+    mov edi, MAX_W
 .iw_ok:
-    cmp ecx, MAX_H
+    cmp esi, MAX_H
     jbe .ih_ok
-    mov ecx, MAX_H
+    mov esi, MAX_H
 .ih_ok:
-    mov [rel g_cur_w], eax
-    mov [rel g_cur_h], ecx
-    add eax, 63
-    and eax, -64
-    cmp eax, MAX_W
+    mov [rel g_cur_w], edi
+    mov [rel g_cur_h], esi
+    mov edx, edi
+    add edx, 63
+    and edx, -64
+    cmp edx, MAX_W
     jbe .igw_ok
-    mov eax, MAX_W
+    mov edx, MAX_W
 .igw_ok:
+    mov ecx, esi
     sub ecx, CHROME_H
     cmp ecx, 64
     jae .igh_ok
     mov ecx, 64
 .igh_ok:
-    mov [rel g_gpu_w], eax
+    mov [rel g_gpu_w], edx
     mov [rel g_gpu_h], ecx
-    mov edi, eax
-    mov esi, ecx
-    call rebuild_gpu_ib
+    call rebuild_slot_ibs
     test rax, rax
     jz .fail_init
 
-    // Initial camera & monotonic clock
+    // Initial camera, slot=0, monotonic clock
     movss xmm0, [rel f_init_yaw]
     movss [rel g_yaw], xmm0
     movss xmm0, [rel f_init_pitch]
     movss [rel g_pitch], xmm0
     mov dword [rel g_spin], 1
-    mov dword [rel g_prev_space], 0
-    mov dword [rel g_prev_lmb], 0
-    mov dword [rel g_dragging], 0
-    mov dword [rel g_frame_cnt], 0
+    mov dword [rel g_slot], 0
     call now_mono_ns
     mov [rel g_prev_ns], rax
 
     // ========================================================================
-    // Main Real-Time 60 FPS Render Loop (CLOCK_MONOTONIC delta-time!)
+    // Main Async Double-Buffered 60 FPS Render Loop (Zero CPU Clear, Zero Copy!)
     // ========================================================================
 .frame_lp:
     call now_mono_ns
@@ -1144,7 +1207,6 @@ _start:
     mov rcx, rax
     sub rcx, [rel g_prev_ns]
     mov [rel g_prev_ns], rax
-    // dt = clamp(delta_ns * 1e-9, 0.0001, 0.05) -> 100% framerate-independent!
     cvtsi2ss xmm0, rcx
     mulss xmm0, [rel f_ns_to_sec]
     maxss xmm0, [rel f_dt_min]
@@ -1158,7 +1220,6 @@ _start:
     test rax, rax
     jnz .exit_ok
 
-    // Check quit (Escape, Q, or WM close)
     cmp dword [rel g_inp + wl.LinuxInput.quit_req], 0
     jne .exit_ok
     lea rdi, [rel g_inp]
@@ -1167,7 +1228,7 @@ _start:
     test eax, eax
     jnz .exit_ok
 
-    // Handle dynamic compositor resize (e.g. Hyprland tiling/split/fullscreen!)
+    // Handle dynamic compositor resize
     cmp dword [rel g_inp + wl.LinuxInput.resized], 0
     je .chk_space
     mov dword [rel g_inp + wl.LinuxInput.resized], 0
@@ -1197,21 +1258,23 @@ _start:
     test rax, rax
     jnz .exit_ok
     mov edi, [rel g_cur_w]
-    add edi, 63
-    and edi, -64
-    cmp edi, MAX_W
-    jbe .rgw_ok
-    mov edi, MAX_W
-.rgw_ok:
     mov esi, [rel g_cur_h]
-    sub esi, CHROME_H
-    cmp esi, 64
+    mov edx, edi
+    add edx, 63
+    and edx, -64
+    cmp edx, MAX_W
+    jbe .rgw_ok
+    mov edx, MAX_W
+.rgw_ok:
+    mov ecx, esi
+    sub ecx, CHROME_H
+    cmp ecx, 64
     jae .rgh_ok
-    mov esi, 64
+    mov ecx, 64
 .rgh_ok:
-    mov [rel g_gpu_w], edi
-    mov [rel g_gpu_h], esi
-    call rebuild_gpu_ib
+    mov [rel g_gpu_w], edx
+    mov [rel g_gpu_h], ecx
+    call rebuild_slot_ibs
     test rax, rax
     jz .exit_ok
 
@@ -1242,7 +1305,7 @@ _start:
     movss xmm0, [rel g_yaw]
     movss xmm1, [rel g_pitch]
     movss xmm2, [rel f_key_rate]
-    mulss xmm2, [rel g_dt]          // 2.0 rad/s * dt
+    mulss xmm2, [rel g_dt]
 
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_A
@@ -1299,8 +1362,7 @@ _start:
 .chk_mouse:
     mov eax, [rel g_inp + wl.LinuxInput.mouse_buttons]
     mov ecx, eax
-    and dword [rel g_inp + wl.LinuxInput.mouse_buttons], 0xff // consume click latches
-    // Fast tap on titlebar [X] close button (bit 8 = LMB click latch)
+    and dword [rel g_inp + wl.LinuxInput.mouse_buttons], 0xff
     test ecx, 0x100
     jz .chk_lmb_held
     mov r8d, [rel g_inp + wl.LinuxInput.mouse_x]
@@ -1308,7 +1370,7 @@ _start:
     cmp r9d, CHROME_H
     jae .chk_lmb_held
     mov edx, [rel g_cur_w]
-    sub edx, 34
+    sub edx, 32
     cmp r8d, edx
     jae .exit_ok                    // clicked [X] close button!
 .chk_lmb_held:
@@ -1320,7 +1382,6 @@ _start:
 
     mov r8d, [rel g_inp + wl.LinuxInput.mouse_x]
     mov r9d, [rel g_inp + wl.LinuxInput.mouse_y]
-    // On fresh LMB press inside top 34px titlebar (outside [X]): interactive window move!
     test edx, edx
     jnz .cont_drag
     cmp r9d, CHROME_H
@@ -1355,7 +1416,7 @@ _start:
     mov dword [rel g_dragging], 0
     cmp dword [rel g_spin], 0
     je .apply_cam
-    movss xmm3, [rel f_spin_rate]   // 0.65 rad/s * dt (smooth ~10s per revolution!)
+    movss xmm3, [rel f_spin_rate]
     mulss xmm3, [rel g_dt]
     addss xmm0, xmm3
 
@@ -1365,90 +1426,115 @@ _start:
     movss [rel g_yaw], xmm0
     movss [rel g_pitch], xmm1
 
-    // Aspect-correct fov_x = 2.2 * (gpu_h / gpu_w), centered in visible [0..cur_w) via x_shift = (cur_w - gpu_w) / gpu_w
-    cvtsi2ss xmm2, dword [rel g_gpu_h]
-    cvtsi2ss xmm4, dword [rel g_gpu_w]
-    divss xmm2, xmm4
-    mulss xmm2, [rel f_fov]         // fov_x
-    mov eax, [rel g_cur_w]
-    sub eax, [rel g_gpu_w]
-    cvtsi2ss xmm3, eax
-    divss xmm3, xmm4                // x_shift
-
-    mov rdi, [rel g_vs_unif_buf + gt.GpuBuffer.cpu_va]
-    mov rsi, [rel g_fs_unif_buf + gt.GpuBuffer.cpu_va]
-    call update_camera_uniforms
-
-    // Clear active gpu_w * gpu_h color & depth targets
-    mov eax, [rel g_gpu_w]
-    mov ecx, [rel g_gpu_h]
-    mul ecx
-    mov [rel g_gpu_pixels], eax
-    mov ecx, eax
-    lea rdi, [rel g_fb_buf]
-    xor esi, esi
-    mov edx, BG_XRGB
-    call gmem.gpu_buf_fill_u32
-    lea rdi, [rel g_zb_buf]
-    xor esi, esi
-    mov edx, Z_CLEAR
-    mov ecx, [rel g_gpu_pixels]
-    call gmem.gpu_buf_fill_u32
-    sfence
-
-    // Submit pre-recorded GFX10.3 indexed 3D IB and wait
+    // ---- ASYNC DOUBLE-BUFFERED SUBMISSION (slot s = 0 or 1) ----
+    // 1. Wait ONLY for slot s's PREVIOUS frame (from 2 frames ago; normally already complete!)
+    mov ebx, [rel g_slot]
+    cmp dword [rel g_in_flight + rbx * 4], 0
+    je .slot_ready
     lea rdi, [rel g_dev]
     xor esi, esi
     xor edx, edx
-    mov rcx, [rel g_ib_buf + gt.GpuBuffer.gpu_va]
-    mov r8d, [rel g_ib_bytes]
-    lea r9, [rel g_seq]
-    call amdgpu.amdgpu_submit_ib
-    test rax, rax
-    jnz .exit_ok
-
-    lea rdi, [rel g_dev]
-    xor esi, esi
-    xor edx, edx
-    mov rcx, [rel g_seq]
+    mov rcx, [rel g_seq + rbx * 8]
     mov r8, drm.AMDGPU_TIMEOUT_INFINITE
     call amdgpu.amdgpu_wait_cs
     test rax, rax
     jnz .exit_ok
+    mov dword [rel g_in_flight + rbx * 4], 0
 
-    // Composite 34px titlebar chrome + border + GPU framebuffer -> Wayland SHM (zero-copy!) or X11
-    lea rdi, [rel g_win]
-    call lwin.win_backbuf_ptr
-    test rax, rax
-    jz .pres_x11
-    mov rdi, rax
-    mov esi, [rel g_cur_w]
-    mov edx, [rel g_cur_h]
-    mov rcx, [rel g_fb_buf + gt.GpuBuffer.cpu_va]
-    mov r8d, [rel g_gpu_w]
-    mov r9d, [rel g_gpu_h]
-    call composite_frame
-    lea rdi, [rel g_win]
-    call lwin.win_commit_backbuf
+.slot_ready:
+    // 2. Write slot s's MVP + lighting uniforms while GPU may still be finishing slot (1 - s)!
+    movss xmm0, [rel g_yaw]
+    movss xmm1, [rel g_pitch]
+    cvtsi2ss xmm2, dword [rel g_gpu_h]
+    cvtsi2ss xmm4, dword [rel g_gpu_w]
+    divss xmm2, xmm4
+    mulss xmm2, [rel f_fov]
+    mov eax, [rel g_cur_w]
+    sub eax, [rel g_gpu_w]
+    cvtsi2ss xmm3, eax
+    divss xmm3, xmm4
+
+    imul eax, ebx, gt.GpuBuffer.SIZE
+    lea rdi, [rel g_vs_unif_buf]
+    mov rdi, [rdi + rax + gt.GpuBuffer.cpu_va]
+    lea rsi, [rel g_fs_unif_buf]
+    mov rsi, [rsi + rax + gt.GpuBuffer.cpu_va]
+    call update_camera_uniforms
+
+    // 3. Submit slot s's IB asynchronously with shared DMA-BUF BO handle (attaches kernel implicit fence!)
+    //    IB clears color & depth via GPU CP-DMA (PKT3_DMA_DATA) and rasterizes directly into g_fb_slab[s]!
+    imul eax, ebx, gt.GpuBuffer.SIZE
+    lea rdx, [rel g_ib_buf]
+    mov rdx, [rdx + rax + gt.GpuBuffer.gpu_va]
+    mov ecx, [rel g_ib_bytes + rbx * 4]
+    imul eax, ebx, gt.GpuSlab.SIZE
+    lea r8, [rel g_fb_slab]
+    mov r8d, [r8 + rax + gt.GpuSlab.handle]
+    lea r9, [rel g_seq + rbx * 8]
+    lea rdi, [rel g_dev]
+    xor esi, esi                    // AMDGPU_HW_IP_GFX = 0
+    call amdgpu.amdgpu_submit_ib_bo
     test rax, rax
     jnz .exit_ok
-    jmp .after_pres
+    mov dword [rel g_in_flight + rbx * 4], 1
 
-.pres_x11:
-    mov rdi, [rel g_x11_fb]
-    mov esi, [rel g_cur_w]
-    mov edx, [rel g_cur_h]
-    mov rcx, [rel g_fb_buf + gt.GpuBuffer.cpu_va]
-    mov r8d, [rel g_gpu_w]
-    mov r9d, [rel g_gpu_h]
-    call composite_frame
+    // 4. Present!
+    //    - Wayland DMA-BUF path: ZERO CPU PIXEL COPY, ZERO IMMEDIATE WAIT!
+    //      Hyprland/Sway synchronizes directly on the kernel DMA-BUF fence!
+    cmp dword [rel g_use_dmabuf], 0
+    je .pres_fallback
+    lea rdi, [rel g_win]
+    mov esi, [rel g_wl_buf_id + rbx * 4]
+    call lwin.win_present_buffer
+    test rax, rax
+    jnz .exit_ok
+    jmp .flip_slot
+
+.pres_fallback:
+    // Non-DMA-BUF fallback (e.g. --x11): wait for slot s, compact strided rows into g_x11_fb, PutImage!
+    lea rdi, [rel g_dev]
+    xor esi, esi
+    xor edx, edx
+    mov rcx, [rel g_seq + rbx * 8]
+    mov r8, drm.AMDGPU_TIMEOUT_INFINITE
+    call amdgpu.amdgpu_wait_cs
+    test rax, rax
+    jnz .exit_ok
+    mov dword [rel g_in_flight + rbx * 4], 0
+
+    imul eax, ebx, gt.GpuSlab.SIZE
+    lea r12, [rel g_fb_slab]
+    mov r12, [r12 + rax + gt.GpuSlab.cpu_va]
+    mov r13, [rel g_x11_fb]
+    mov r14d, [rel g_gpu_w]
+    shl r14d, 2                     // src_stride_bytes
+    mov r15d, [rel g_cur_w]
+    shl r15d, 2                     // dst_row_bytes
+    xor ecx, ecx
+.fb_cp:
+    cmp ecx, [rel g_cur_h]
+    jae .fb_send
+    push rcx
+    mov rdi, r13
+    mov rsi, r12
+    mov edx, r15d
+    call mem.copy
+    pop rcx
+    add r12, r14
+    add r13, r15
+    add ecx, 1
+    jmp .fb_cp
+.fb_send:
     lea rdi, [rel g_win]
     mov rsi, [rel g_x11_fb]
     call lwin.win_present_xrgb32
     test rax, rax
     jnz .exit_ok
 
-.after_pres:
+.flip_slot:
+    xor ebx, 1
+    mov [rel g_slot], ebx
+
     add dword [rel g_frame_cnt], 1
     mov eax, [rel g_max_frames]
     test eax, eax
@@ -1457,7 +1543,6 @@ _start:
     jae .exit_ok
 
 .pace:
-    // Sleep remaining frame budget to hold clean ~60 FPS (immune to early wl_buffer.release!)
     call now_mono_ns
     sub rax, [rel g_frame_start_ns]
     mov ecx, FRAME_NS
@@ -1472,6 +1557,33 @@ _start:
     jmp .frame_lp
 
 .exit_ok:
+    // Drain both async slots before freeing BOs!
+    xor ebx, ebx
+.fin_drain:
+    cmp dword [rel g_in_flight + rbx * 4], 0
+    je .fin_nx
+    lea rdi, [rel g_dev]
+    xor esi, esi
+    xor edx, edx
+    mov rcx, [rel g_seq + rbx * 8]
+    mov r8, drm.AMDGPU_TIMEOUT_INFINITE
+    call amdgpu.amdgpu_wait_cs
+.fin_nx:
+    mov edi, [rel g_dmabuf_fd + rbx * 4]
+    cmp edi, 0
+    jl .fin_nx2
+    call linux.close
+.fin_nx2:
+    add ebx, 1
+    cmp ebx, 2
+    jb .fin_drain
+
+    lea rdi, [rel g_dev]
+    lea rsi, [rel g_fb_slab + 0]
+    call amdgpu.amdgpu_bo_free
+    lea rdi, [rel g_dev]
+    lea rsi, [rel g_fb_slab + gt.GpuSlab.SIZE]
+    call amdgpu.amdgpu_bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
     call amdgpu.amdgpu_bo_free
@@ -1489,6 +1601,12 @@ _start:
     call linux.exit
 
 .fail_init:
+    lea rdi, [rel g_dev]
+    lea rsi, [rel g_fb_slab + 0]
+    call amdgpu.amdgpu_bo_free
+    lea rdi, [rel g_dev]
+    lea rsi, [rel g_fb_slab + gt.GpuSlab.SIZE]
+    call amdgpu.amdgpu_bo_free
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
     call amdgpu.amdgpu_bo_free
@@ -1511,7 +1629,7 @@ _start:
     call linux.exit
 
 // ============================================================================
-// Imported Library Code Regions
+// Imported Library Code Regions (Strict RX Segment)
 // ============================================================================
 emit mem.text
 emit linux.text
@@ -1525,7 +1643,7 @@ emit agfx.text
 emit amdgpu.text
 
 // ============================================================================
-// Read-Only Data: RDNA 2 VS/FS, Math Constants, 5x7 Title Font, Indexed Cube
+// Read-Only Data (Strict RX Segment): RDNA 2 VS/FS, Math Constants, Font, Mesh
 // ============================================================================
 align 256
 vs_bin:
@@ -1551,14 +1669,14 @@ f_s7:         f32 -0.0001984127
 f_fov:        f32 1.85
 f_zdist:      f32 4.8
 f_proj_a:     f32 1.02564103
-f_proj_z3:    f32 4.41025641        // 1.02564103 * 4.8 - 0.51282051
+f_proj_z3:    f32 4.41025641
 f_init_yaw:   f32 0.62
 f_init_pitch: f32 0.38
 f_ns_to_sec:  f32 0.000000001
 f_dt_min:     f32 0.0001
 f_dt_max:     f32 0.05
-f_spin_rate:  f32 0.65          // smooth ~0.65 rad/s (~1 rev / 9.7 sec)
-f_key_rate:   f32 2.0           // smooth 2.0 rad/s keyboard orbit
+f_spin_rate:  f32 0.65
+f_key_rate:   f32 2.0
 f_mouse_sens: f32 0.007
 f_max_pitch:  f32 1.35
 f_min_pitch:  f32 -1.35
@@ -1571,7 +1689,6 @@ f_hz:         f32 0.90
 f_amb:        f32 0.22
 f_spec:       f32 0.60
 
-// Compact 5x7 pixel font for titlebar chrome: 0=K,1=Y,2=O,3=G,4=R,5=E,6=D,7=N,8=A,9=2,10=P,11=B
 font_5x7:
     byte 0x11, 0x12, 0x14, 0x18, 0x14, 0x12, 0x11 // 0: K
     byte 0x11, 0x11, 0x0a, 0x04, 0x04, 0x04, 0x04 // 1: Y
@@ -1586,11 +1703,9 @@ font_5x7:
     byte 0x1e, 0x11, 0x11, 0x1e, 0x10, 0x10, 0x10 // 10: P
     byte 0x1e, 0x11, 0x11, 0x1e, 0x11, 0x11, 0x1e // 11: B
 
-// "KYOGRE RDNA2 PBR" (0xfe = space, 0xff = end)
 title_glyphs:
     byte 0, 1, 2, 3, 4, 5, 0xfe, 4, 6, 7, 8, 9, 0xfe, 10, 11, 4, 0xff
 
-// 24 unique vertices (4 per face x 6 faces, 32B each: pos.xyz, u, norm.xyz, v)
 align 16
 cube_verts_24:
     f32 -1.0, -1.0,  1.0, 0.0,   0.0,  0.0,  1.0, 1.0
@@ -1634,24 +1749,27 @@ cube_idx_36:
 
 s_title: byte "Kyogre Bare-Metal RDNA 2 PBR Viewer", 0
 
-align 16
-file_end:
-region bss, address=file_end
+// ============================================================================
+// Page-Separated Strict RW BSS Segment (Non-Executable!)
+// ============================================================================
+align 0x1000
+text_end:
+region bss, address=text_end
     g_win:            reserve lwin.LinuxWindow, align=16
     g_inp:            reserve wl.LinuxInput, align=16
     g_dev:            reserve amdgpu.AmdgpuDevice, align=16
     g_slab:           reserve gt.GpuSlab, align=16
+    g_fb_slab:        reserve gt.GpuSlab[2], align=16
     g_arena:          reserve gt.GpuArena, align=16
-    g_ib_buf:         reserve gt.GpuBuffer, align=16
+    g_ib_buf:         reserve gt.GpuBuffer[2], align=16
+    g_vs_unif_buf:    reserve gt.GpuBuffer[2], align=16
+    g_fs_unif_buf:    reserve gt.GpuBuffer[2], align=16
     g_vs_buf:         reserve gt.GpuBuffer, align=16
     g_fs_buf:         reserve gt.GpuBuffer, align=16
-    g_vs_unif_buf:    reserve gt.GpuBuffer, align=16
-    g_fs_unif_buf:    reserve gt.GpuBuffer, align=16
     g_tex_tbl_buf:    reserve gt.GpuBuffer, align=16
     g_tex_buf:        reserve gt.GpuBuffer, align=16
     g_vb_buf:         reserve gt.GpuBuffer, align=16
     g_idx_buf:        reserve gt.GpuBuffer, align=16
-    g_fb_buf:         reserve gt.GpuBuffer, align=16
     g_zb_buf:         reserve gt.GpuBuffer, align=16
     g_pm4:            reserve apm4.AmdPm4Stream, align=16
     g_desc:           reserve agfx.AmdGfxDrawDesc, align=16
@@ -1659,10 +1777,16 @@ region bss, address=file_end
     g_x11_fb:         reserve u64, align=8
     g_envp:           reserve u64, align=8
     g_dev_path:       reserve u64, align=8
-    g_seq:            reserve u64, align=8
+    g_seq:            reserve u64[2], align=8
     g_prev_ns:        reserve u64, align=8
     g_frame_start_ns: reserve u64, align=8
-    g_ib_bytes:       reserve u32, align=4
+    g_ib_bytes:       reserve u32[2], align=4
+    g_in_flight:      reserve u32[2], align=4
+    g_dmabuf_fd:      reserve i32[2], align=4
+    g_wl_buf_id:      reserve u32[2], align=4
+    g_use_dmabuf:     reserve u32, align=4
+    g_slot:           reserve u32, align=4
+    g_cb_yoff:        reserve u32, align=4
     g_win_mode:       reserve u32, align=4
     g_max_frames:     reserve u32, align=4
     g_frame_cnt:      reserve u32, align=4
@@ -1670,7 +1794,6 @@ region bss, address=file_end
     g_cur_h:          reserve u32, align=4
     g_gpu_w:          reserve u32, align=4
     g_gpu_h:          reserve u32, align=4
-    g_gpu_pixels:     reserve u32, align=4
     g_spin:           reserve u32, align=4
     g_prev_space:     reserve u32, align=4
     g_prev_lmb:       reserve u32, align=4

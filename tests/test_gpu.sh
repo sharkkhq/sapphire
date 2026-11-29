@@ -2058,7 +2058,7 @@ EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
 cmp "$TMP/amd_pm4_ct_sh.txt" "$TMP/amd_pm4_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 20
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 21
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_pm4_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_pm4_adv.asm")"
 
@@ -2192,24 +2192,24 @@ echo "==> 20. AMD RDNA2 Phase 1: Native x86-64 /dev/dri/renderD* Runtime & Live 
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts examples/gpu/amd_probe.asm > "$TMP/amd_probe_ct_c.txt"
 cmp "$TMP/amd_probe_ct_sh.txt" "$TMP/amd_probe_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_probe_ct_sh.txt")" -eq 33
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_probe_ct_sh.txt")" -eq 36
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_probe_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_probe.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_probe.asm -o "$TMP/amd_probe_sh"
 "$KYOGRE"   as --arch x86 -I . examples/gpu/amd_probe.asm -o "$TMP/amd_probe_c"
 cmp "$TMP/amd_probe_sh" "$TMP/amd_probe_c"
-echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 33/33 contracts PROVEN, selfhost == C17)"
+echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 36/36 contracts PROVEN, selfhost == C17)"
 
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
 cmp "$TMP/amd_p1_ct_sh.txt" "$TMP/amd_p1_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 66
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 70
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_p1_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_phase1.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_sh"
 "$KYOGRE"   as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_c"
 cmp "$TMP/amd_phase1_sh" "$TMP/amd_phase1_c"
-echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 66/66 contracts PROVEN, selfhost == C17)"
+echo "    OK: amd_phase1 ($(wc -c < "$TMP/amd_phase1_sh") B, 70/70 contracts PROVEN, selfhost == C17)"
 
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
     chmod +x "$TMP/amd_probe_sh" "$TMP/amd_phase1_sh"
@@ -2295,11 +2295,11 @@ fi
 # 21b. Contract proofs, builds, and live RX 6700 XT silicon verification for all 3 compute demos
 for ex in amd_compute_ppm amd_3d_raytrace amd_sgemm_atomic; do
     "$SELFHOST" advise --arch x86 -I . --contracts "examples/gpu/${ex}.asm" > "$TMP/${ex}_ct.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 68
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 72
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/${ex}_ct.txt"
     test -z "$("$SELFHOST" advise --arch x86 -I . "examples/gpu/${ex}.asm")"
     "$SELFHOST" as --arch x86 -I . "examples/gpu/${ex}.asm" -o "$TMP/${ex}_sh"
-    echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 68/68 contracts PROVEN, 0 findings)"
+    echo "    OK: ${ex} ($(wc -c < "$TMP/${ex}_sh") B, 72/72 contracts PROVEN, 0 findings)"
 done
 
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
@@ -2327,7 +2327,7 @@ import "std/gpu/amd/gfx.asm" as agfx
 assert ag3d.GE_MULTI_PRIM_IB_RESET_EN == 0x3092c
 assert ag3d.DB_Z_INFO == 0x28040
 assert ag3d.CB_COLOR0_INFO == 0x28c70
-assert agfx.AmdGfxDrawDesc.SIZE == 120
+assert agfx.AmdGfxDrawDesc.SIZE == 128
 EOF
 "$SELFHOST" as --arch x86 -I . "$TMP/amd_3d_zero.asm" -o "$TMP/amd_3d_zero.bin"
 test "$(wc -c < "$TMP/amd_3d_zero.bin")" -eq 0
@@ -2390,11 +2390,11 @@ fi
 
 # 22c. Contract verification & build of examples/gpu/amd_hw_3d_cube.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_3d_cube.asm > "$TMP/amd_cube_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 68
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 72
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_cube_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm -o "$TMP/amd_hw_3d_cube_sh"
-echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 68/68 contracts PROVEN, 0 findings)"
+echo "    OK: amd_hw_3d_cube ($(wc -c < "$TMP/amd_hw_3d_cube_sh") B, 72/72 contracts PROVEN, 0 findings)"
 
 # 22d. Live AMD RDNA2 hardware 3D depth-buffered cube silicon proof
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
@@ -2450,11 +2450,11 @@ fi
 
 # 23b. Contract verification & build of examples/gpu/amd_hw_tex_pbr.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_tex_pbr.asm > "$TMP/amd_tex_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -eq 69
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -eq 73
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_tex_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm -o "$TMP/amd_hw_tex_pbr_sh"
-echo "    OK: amd_hw_tex_pbr ($(wc -c < "$TMP/amd_hw_tex_pbr_sh") B, 69/69 contracts PROVEN, 0 findings)"
+echo "    OK: amd_hw_tex_pbr ($(wc -c < "$TMP/amd_hw_tex_pbr_sh") B, 73/73 contracts PROVEN, 0 findings)"
 
 # 23c. Live AMD RDNA2 hardware bilinear textured PBR cube silicon proof
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ]; then
@@ -2557,10 +2557,10 @@ emit amdgpu.text
 emit gpu.text
 EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_drm_ct.asm" > "$TMP/amd_drm_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 86
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 90
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_drm_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_drm_ct.asm")"
-echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (86/86 contracts PROVEN, 0 findings)"
+echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (90/90 contracts PROVEN, 0 findings)"
 
 echo "==> 25. Zero-Dep Linux Windowing (Wayland + X11) & Interactive Bare-Metal RDNA2 PBR Viewer"
 # 25a. Zero-byte import guarantee for Wayland/X11 ABI & OS windowing modules
@@ -2581,11 +2581,17 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 110
+test "$VIEWER_PROV" -eq 122
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
-echo "    OK: amd_pbr_viewer ($(wc -c < "$TMP/amd_pbr_viewer_sh") B, ${VIEWER_PROV}/${VIEWER_PROV} contracts PROVEN, 0 findings)"
+# Verify strict W^X ELF64 segments (zero RWE segments, RX + RW + NX GNU_STACK)
+if command -v readelf >/dev/null 2>&1; then
+    ! readelf -l "$TMP/amd_pbr_viewer_sh" | grep -q 'RWE'
+    readelf -l "$TMP/amd_pbr_viewer_sh" | grep -q 'R E'
+    readelf -l "$TMP/amd_pbr_viewer_sh" | grep -q 'GNU_STACK'
+fi
+echo "    OK: amd_pbr_viewer ($(wc -c < "$TMP/amd_pbr_viewer_sh") B, W^X hardened, ${VIEWER_PROV}/${VIEWER_PROV} contracts PROVEN, 0 findings)"
 
 # 25c. Live headless Wayland + X11 + RX 6700 XT smoke test if offscreen & AMDGPU present
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
