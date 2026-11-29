@@ -94,6 +94,14 @@ XDG_TOPLEVEL_REQ_SET_APP_ID     = 3
 XDG_TOPLEVEL_EV_CONFIGURE       = 0
 XDG_TOPLEVEL_EV_CLOSE           = 1
 
+// ---- zwp_linux_dmabuf_v1 & zwp_linux_buffer_params_v1 ----
+ZWP_DMABUF_REQ_DESTROY          = 0
+ZWP_DMABUF_REQ_CREATE_PARAMS    = 1
+ZWP_PARAMS_REQ_DESTROY          = 0
+ZWP_PARAMS_REQ_ADD              = 1
+ZWP_PARAMS_REQ_CREATE           = 2
+ZWP_PARAMS_REQ_CREATE_IMMED     = 3
+
 // ---- wl_seat / wl_pointer / wl_keyboard ----
 WL_SEAT_REQ_GET_POINTER     = 0
 WL_SEAT_REQ_GET_KEYBOARD    = 1

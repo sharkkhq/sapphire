@@ -112,6 +112,30 @@ contract amdgpu_query_timestamp
     stack_net 0
 end
 
+contract amdgpu_bo_export_dmabuf
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r11, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract amdgpu_submit_ib_bo
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 224
+    stack_net 0
+end
+
+contract amdgpu_poll_cs
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 80
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -492,15 +516,20 @@ amdgpu_bo_alloc:
         // Populate GEM_CREATE
         mov [rsp + frame.gem_cr + drm.DrmAmdgpuGemCreateIn.bo_size], r12
         mov qword [rsp + frame.gem_cr + drm.DrmAmdgpuGemCreateIn.alignment], 4096
-        // Use GTT for host-visible/coherent allocations (universally mappable & GPU-coherent on RDNA)
+        // Use GTT for host-visible/coherent allocations; omit VM_ALWAYS_VALID when GPU_MEM_EXPORTABLE
+        // so DRM_IOCTL_PRIME_HANDLE_TO_FD can export the BO as a zero-copy DMA-BUF!
         mov eax, drm.AMDGPU_GEM_DOMAIN_GTT
         mov ecx, drm.AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
         test r15d, gt.GPU_MEM_HOST_VISIBLE
-        jnz .dom_set
+        jnz .chk_export
         test r15d, gt.GPU_MEM_DEVICE_LOCAL
-        jz .dom_set
+        jz .chk_export
         mov eax, drm.AMDGPU_GEM_DOMAIN_VRAM
         mov ecx, drm.AMDGPU_GEM_CREATE_NO_CPU_ACCESS | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
+    .chk_export:
+        test r15d, gt.GPU_MEM_EXPORTABLE
+        jz .dom_set
+        and ecx, ~drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
     .dom_set:
         mov [rsp + frame.gem_cr + drm.DrmAmdgpuGemCreateIn.domains], rax
         mov [rsp + frame.gem_cr + drm.DrmAmdgpuGemCreateIn.domain_flags], rcx
@@ -818,6 +847,136 @@ amdgpu_query_timestamp:
     .done:
     end
     ret
+
+// amdgpu_bo_export_dmabuf(rdi=AmdgpuDevice*, rsi=GpuSlab*) -> rax=dmabuf_fd (>=0) or -err
+// Exports an exportable (GPU_MEM_EXPORTABLE) GEM handle as a Linux PRIME DMA-BUF fd.
+amdgpu_bo_export_dmabuf:
+    frame locals(pr: drm.DrmPrimeHandle), align 16
+        test rdi, rdi
+        jz .err_inv
+        test rsi, rsi
+        jz .err_inv
+        cmp qword [rdi + AmdgpuDevice.fd], 0
+        jl .err_inv
+        mov eax, [rsi + gt.GpuSlab.handle]
+        test eax, eax
+        jz .err_inv
+        mov [rsp + frame.pr + drm.DrmPrimeHandle.handle], eax
+        mov dword [rsp + frame.pr + drm.DrmPrimeHandle.flags], drm.DRM_CLOEXEC | drm.DRM_RDWR
+        mov dword [rsp + frame.pr + drm.DrmPrimeHandle.fd], -1
+        mov rdi, [rdi + AmdgpuDevice.fd]
+        mov esi, drm.DRM_IOCTL_PRIME_HANDLE_TO_FD
+        lea rdx, [rsp + frame.pr]
+        call linux.ioctl
+        test rax, rax
+        js .err_io
+        movsxd rax, dword [rsp + frame.pr + drm.DrmPrimeHandle.fd]
+        jmp .done
+    .err_io:
+        mov rax, gt.GPU_ERR_IO
+        jmp .done
+    .err_inv:
+        mov rax, gt.GPU_ERR_INVALID
+    .done:
+    end
+    ret
+
+// amdgpu_submit_ib_bo(rdi=dev, esi=ip_type, rdx=ib_gpu_va, ecx=ib_bytes, r8d=shared_bo_handle, r9=u64* out_seq) -> rax=GPU_OK/-err
+// Submits IB on ring 0 and attaches shared_bo_handle via AMDGPU_CHUNK_ID_BO_HANDLES (when r8d != 0),
+// validating the shared DMA-BUF BO and attaching the kernel implicit sync fence for zero-copy Wayland scanout!
+amdgpu_submit_ib_bo:
+    frame save rbx, r12, locals(ib_chunk: drm.DrmAmdgpuCsChunkIb, bo_ent: drm.DrmAmdgpuBoListEntry, bo_list: drm.DrmAmdgpuBoListIn, chunks: drm.DrmAmdgpuCsChunk[2], cptrs: u64[2], cs_req: drm.DrmAmdgpuCsIn), align 16
+        test rdi, rdi
+        jz .err_inv
+        test rdx, rdx
+        jz .err_inv
+        test ecx, ecx
+        jz .err_inv
+        test ecx, 3
+        jnz .err_inv
+        mov rbx, rdi
+        mov r12, r9
+        cmp qword [rbx + AmdgpuDevice.fd], 0
+        jl .err_inv
+
+        xor eax, eax
+        mov [rsp + frame.ib_chunk + drm.DrmAmdgpuCsChunkIb._pad], eax
+        mov [rsp + frame.ib_chunk + drm.DrmAmdgpuCsChunkIb.flags], eax
+        mov [rsp + frame.ib_chunk + drm.DrmAmdgpuCsChunkIb.va_start], rdx
+        mov [rsp + frame.ib_chunk + drm.DrmAmdgpuCsChunkIb.ib_bytes], ecx
+        mov [rsp + frame.ib_chunk + drm.DrmAmdgpuCsChunkIb.ip_type], esi
+        mov [rsp + frame.ib_chunk + drm.DrmAmdgpuCsChunkIb.ip_instance], eax
+        mov [rsp + frame.ib_chunk + drm.DrmAmdgpuCsChunkIb.ring], eax
+
+        mov dword [rsp + frame.chunks + 0 + drm.DrmAmdgpuCsChunk.chunk_id], drm.AMDGPU_CHUNK_ID_IB
+        mov dword [rsp + frame.chunks + 0 + drm.DrmAmdgpuCsChunk.length_dw], drm.DrmAmdgpuCsChunkIb.SIZE >> 2
+        lea rax, [rsp + frame.ib_chunk]
+        mov [rsp + frame.chunks + 0 + drm.DrmAmdgpuCsChunk.chunk_data], rax
+        lea rax, [rsp + frame.chunks + 0]
+        mov [rsp + frame.cptrs + 0], rax
+
+        mov r10d, 1                 // num_chunks = 1
+        test r8d, r8d
+        jz .do_cs
+
+        // Optional chunk[1]: AMDGPU_CHUNK_ID_BO_HANDLES with 1 shared BO handle
+        mov [rsp + frame.bo_ent + drm.DrmAmdgpuBoListEntry.bo_handle], r8d
+        mov dword [rsp + frame.bo_ent + drm.DrmAmdgpuBoListEntry.bo_priority], 0
+        xor eax, eax
+        mov [rsp + frame.bo_list + drm.DrmAmdgpuBoListIn.operation], eax
+        mov [rsp + frame.bo_list + drm.DrmAmdgpuBoListIn.list_handle], eax
+        mov dword [rsp + frame.bo_list + drm.DrmAmdgpuBoListIn.bo_number], 1
+        mov dword [rsp + frame.bo_list + drm.DrmAmdgpuBoListIn.bo_info_size], drm.DrmAmdgpuBoListEntry.SIZE
+        lea rax, [rsp + frame.bo_ent]
+        mov [rsp + frame.bo_list + drm.DrmAmdgpuBoListIn.bo_info_ptr], rax
+
+        mov dword [rsp + frame.chunks + 16 + drm.DrmAmdgpuCsChunk.chunk_id], drm.AMDGPU_CHUNK_ID_BO_HANDLES
+        mov dword [rsp + frame.chunks + 16 + drm.DrmAmdgpuCsChunk.length_dw], drm.DrmAmdgpuBoListIn.SIZE >> 2
+        lea rax, [rsp + frame.bo_list]
+        mov [rsp + frame.chunks + 16 + drm.DrmAmdgpuCsChunk.chunk_data], rax
+        lea rax, [rsp + frame.chunks + 16]
+        mov [rsp + frame.cptrs + 8], rax
+        mov r10d, 2
+
+    .do_cs:
+        mov eax, [rbx + AmdgpuDevice.ctx_id]
+        mov [rsp + frame.cs_req + drm.DrmAmdgpuCsIn.ctx_id], eax
+        xor eax, eax
+        mov [rsp + frame.cs_req + drm.DrmAmdgpuCsIn.bo_list_handle], eax
+        mov [rsp + frame.cs_req + drm.DrmAmdgpuCsIn.num_chunks], r10d
+        mov [rsp + frame.cs_req + drm.DrmAmdgpuCsIn.flags], eax
+        lea rax, [rsp + frame.cptrs]
+        mov [rsp + frame.cs_req + drm.DrmAmdgpuCsIn.chunks], rax
+
+        sfence
+        mov rdi, [rbx + AmdgpuDevice.fd]
+        mov esi, drm.DRM_IOCTL_AMDGPU_CS
+        lea rdx, [rsp + frame.cs_req]
+        call linux.ioctl
+        test rax, rax
+        js .err_io
+
+        mov rax, [rsp + frame.cs_req + drm.DrmAmdgpuCsOut.handle]
+        mov [rbx + AmdgpuDevice.last_seq], rax
+        test r12, r12
+        jz .ok
+        mov [r12], rax
+    .ok:
+        xor eax, eax
+        jmp .done
+    .err_io:
+        mov rax, gt.GPU_ERR_IO
+        jmp .done
+    .err_inv:
+        mov rax, gt.GPU_ERR_INVALID
+    .done:
+    end
+    ret
+
+// amdgpu_poll_cs(rdi=dev, esi=ip_type, edx=ring, rcx=seq) -> rax=GPU_OK (done) / GPU_ERR_TIMEOUT (busy) / -err
+amdgpu_poll_cs:
+    xor r8d, r8d                    // timeout = 0 (non-blocking)
+    jmp amdgpu_wait_cs
 
 end
 end

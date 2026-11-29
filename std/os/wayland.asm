@@ -43,11 +43,13 @@ struct WlWindow
     buf0_id:     u32            // +112 active wl_buffer[0] object id
     buf1_id:     u32            // +116 active wl_buffer[1] object id
     btn_serial:  u32            // +120 latest wl_pointer.button serial (for xdg_toplevel.move)
-    _pad2:       u32            // +124
-    rx_buf:      u8[WL_RX_BUF_CAP] // +128..8319
+    dmabuf_name: u32            // +124 zwp_linux_dmabuf_v1 global name
+    dmabuf_ver:  u32            // +128 zwp_linux_dmabuf_v1 version (clamped to 3)
+    dmabuf_id:   u32            // +132 bound zwp_linux_dmabuf_v1 object id (0 if unavailable)
+    rx_buf:      u8[WL_RX_BUF_CAP] // +136..8327
 end
-assert WlWindow.SIZE == 8320
-assert WlWindow.rx_buf == 128
+assert WlWindow.SIZE == 8328
+assert WlWindow.rx_buf == 136
 
 WL_F_HAS_COMP   = 1 << 0
 WL_F_HAS_SHM    = 1 << 1
@@ -58,6 +60,7 @@ WL_F_CONFIGURED = 1 << 5
 WL_F_HAS_KBD    = 1 << 6
 WL_F_HAS_PTR    = 1 << 7
 WL_F_HAS_DECOR  = 1 << 8
+WL_F_HAS_DMABUF = 1 << 9
 
 // ============================================================================
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
@@ -137,6 +140,38 @@ end
 
 contract wl_commit_backbuf
     inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
+    stack_net 0
+end
+
+contract wl_has_dmabuf
+    inputs    rdi
+    outputs   rax
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract wl_create_dmabuf_buffer
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 288
+    stack_net 0
+end
+
+contract wl_destroy_buffer
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
+    stack_net 0
+end
+
+contract wl_present_buffer
+    inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 256
@@ -374,7 +409,7 @@ wl_dispatch_one:
     .chk_decor:
         // Match "zxdg_decoration_manager_v1" (27 bytes including NUL)
         cmp r11d, 27
-        jne .ok
+        jne .chk_dmabuf
         lea rsi, [rel wl_s_decor]
         mov edx, 27
         push r10
@@ -384,6 +419,30 @@ wl_dispatch_one:
         jz .ok
         mov [rbx + WlWindow.decor_name], r10d
         or dword [rbx + WlWindow.flags], WL_F_HAS_DECOR
+        jmp .ok
+
+    .chk_dmabuf:
+        // Match "zwp_linux_dmabuf_v1" (20 bytes including NUL, requires v2+ for create_immed)
+        cmp r11d, 20
+        jne .ok
+        cmp ecx, 2
+        jb .ok
+        lea rsi, [rel wl_s_dmabuf]
+        mov edx, 20
+        push r10
+        push rcx
+        call mem.eq
+        pop rcx
+        pop r10
+        test rax, rax
+        jz .ok
+        mov [rbx + WlWindow.dmabuf_name], r10d
+        cmp ecx, 3
+        jbe .dv_ok
+        mov ecx, 3
+    .dv_ok:
+        mov [rbx + WlWindow.dmabuf_ver], ecx
+        or dword [rbx + WlWindow.flags], WL_F_HAS_DMABUF
         jmp .ok
 
     .chk_cb:
@@ -608,8 +667,9 @@ wl_s_comp:  byte "wl_compositor", 0
 wl_s_shm:   byte "wl_shm", 0
 wl_s_xdg:   byte "xdg_wm_base", 0
 wl_s_seat:  byte "wl_seat", 0
-wl_s_decor: byte "zxdg_decoration_manager_v1", 0
-wl_s_memfd: byte "kyogre-wl", 0
+wl_s_decor:  byte "zxdg_decoration_manager_v1", 0
+wl_s_dmabuf: byte "zwp_linux_dmabuf_v1", 0
+wl_s_memfd:  byte "kyogre-wl", 0
 
 // wl_poll(rdi=WlWindow*, esi=timeout_ms) -> rax=0 ok / -err
 // Polls Wayland fd, drains available wire bytes (closing any SCM_RIGHTS fds), and dispatches events.
@@ -1071,6 +1131,32 @@ wl_open:
         jnz .fail_close
 
     .bind_seat:
+        // 6b. Optionally bind zwp_linux_dmabuf_v1 for zero-copy GPU DMA-BUF scanout!
+        test dword [rbx + WlWindow.flags], WL_F_HAS_DMABUF
+        jz .bind_seat2
+        mov eax, [rbx + WlWindow.next_id]
+        mov [rbx + WlWindow.dmabuf_id], eax
+        add dword [rbx + WlWindow.next_id], 1
+        mov dword [rsp + frame.tx + 0], wl.WL_ID_REGISTRY
+        mov dword [rsp + frame.tx + 4], (44 << 16) | wl.WL_REGISTRY_REQ_BIND
+        mov ecx, [rbx + WlWindow.dmabuf_name]
+        mov [rsp + frame.tx + 8], ecx
+        lea rdi, [rsp + frame.tx + 12]
+        lea rsi, [rel wl_s_dmabuf]
+        call wl_append_str          // 24B (12..35)
+        mov ecx, [rbx + WlWindow.dmabuf_ver]
+        mov [rsp + frame.tx + 36], ecx
+        mov eax, [rbx + WlWindow.dmabuf_id]
+        mov [rsp + frame.tx + 40], eax
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 44
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .fail_close
+
+    .bind_seat2:
         // 7. Optionally bind wl_seat with strictly monotonic next_id
         test dword [rbx + WlWindow.flags], WL_F_HAS_SEAT
         jz .set_title
@@ -1486,6 +1572,161 @@ wl_commit_backbuf:
         mov dword [rsp + frame.tx + 0],  wl.WL_ID_SURFACE
         mov dword [rsp + frame.tx + 4],  (20 << 16) | wl.WL_SURFACE_REQ_ATTACH
         mov [rsp + frame.tx + 8], ecx
+        mov dword [rsp + frame.tx + 12], 0
+        mov dword [rsp + frame.tx + 16], 0
+        mov dword [rsp + frame.tx + 20], wl.WL_ID_SURFACE
+        mov dword [rsp + frame.tx + 24], (24 << 16) | wl.WL_SURFACE_REQ_DAMAGE
+        mov dword [rsp + frame.tx + 28], 0
+        mov dword [rsp + frame.tx + 32], 0
+        mov eax, [rbx + WlWindow.width]
+        mov [rsp + frame.tx + 36], eax
+        mov eax, [rbx + WlWindow.height]
+        mov [rsp + frame.tx + 40], eax
+        mov dword [rsp + frame.tx + 44], wl.WL_ID_SURFACE
+        mov dword [rsp + frame.tx + 48], (8 << 16) | wl.WL_SURFACE_REQ_COMMIT
+
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 52
+        mov ecx, -1
+        call wl_send_raw
+        jmp .done
+    .bad:
+        mov rax, -sys.EINVAL
+    .done:
+    end
+    ret
+
+// wl_has_dmabuf(rdi=WlWindow*) -> eax=1 if zwp_linux_dmabuf_v1 bound, else 0
+wl_has_dmabuf:
+    xor eax, eax
+    test rdi, rdi
+    jz .ret
+    cmp dword [rdi + WlWindow.dmabuf_id], 0
+    setne al
+.ret:
+    ret
+
+// wl_create_dmabuf_buffer(rdi=WlWindow*, esi=dmabuf_fd, edx=width, ecx=height, r8d=stride_bytes, r9d=fourcc) -> eax=wl_buf_id (0 on fail)
+// Creates a zero-copy Wayland wl_buffer backed directly by a linear (DRM_FORMAT_MOD_LINEAR=0) GPU DMA-BUF fd!
+wl_create_dmabuf_buffer:
+    frame save rbx, r12, r13, r14, r15, locals(tx: u32[20]), align 16
+        test rdi, rdi
+        jz .fail
+        test esi, esi
+        js .fail
+        mov rbx, rdi
+        mov eax, [rbx + WlWindow.dmabuf_id]
+        test eax, eax
+        jz .fail
+        mov r12d, esi               // dmabuf_fd
+        mov r13d, edx               // width
+        mov r14d, ecx               // height
+        mov r15d, r8d               // stride_bytes
+        mov [rsp + frame.tx + 72], r9d // stash fourcc
+
+        // Allocate params_id and buf_id strictly monotonically
+        mov r8d, [rbx + WlWindow.next_id]     // params_id
+        lea r9d, [r8d + 1]                    // buf_id
+        add dword [rbx + WlWindow.next_id], 2
+        mov [rsp + frame.tx + 68], r8d        // save params_id
+        mov [rsp + frame.tx + 76], r9d        // save buf_id
+
+        // 1. zwp_linux_dmabuf_v1.create_params(params_id) (12B)
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (12 << 16) | wl.ZWP_DMABUF_REQ_CREATE_PARAMS
+        mov [rsp + frame.tx + 8], r8d
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 12
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .fail
+
+        // 2. zwp_linux_buffer_params_v1.add(fd via SCM_RIGHTS, plane=0, offset=0, stride, mod_hi=0, mod_lo=0) (28B)
+        mov eax, [rsp + frame.tx + 68]
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (28 << 16) | wl.ZWP_PARAMS_REQ_ADD
+        mov dword [rsp + frame.tx + 8], 0     // plane_idx = 0
+        mov dword [rsp + frame.tx + 12], 0    // offset = 0
+        mov [rsp + frame.tx + 16], r15d       // stride
+        mov dword [rsp + frame.tx + 20], 0    // modifier_hi = 0 (DRM_FORMAT_MOD_LINEAR)
+        mov dword [rsp + frame.tx + 24], 0    // modifier_lo = 0
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 28
+        mov ecx, r12d               // dmabuf_fd via SCM_RIGHTS!
+        call wl_send_raw
+        test rax, rax
+        jnz .fail
+
+        // 3. zwp_linux_buffer_params_v1.create_immed(buf_id, w, h, fourcc, flags=0) (28B) + destroy() (8B) = 36B
+        mov eax, [rsp + frame.tx + 68]        // params_id
+        mov ecx, [rsp + frame.tx + 76]        // buf_id
+        mov edx, [rsp + frame.tx + 72]        // fourcc
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (28 << 16) | wl.ZWP_PARAMS_REQ_CREATE_IMMED
+        mov [rsp + frame.tx + 8], ecx
+        mov [rsp + frame.tx + 12], r13d       // width
+        mov [rsp + frame.tx + 16], r14d       // height
+        mov [rsp + frame.tx + 20], edx        // DRM_FORMAT_XRGB8888
+        mov dword [rsp + frame.tx + 24], 0    // flags = 0
+        mov [rsp + frame.tx + 28], eax
+        mov dword [rsp + frame.tx + 32], (8 << 16) | wl.ZWP_PARAMS_REQ_DESTROY
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 36
+        mov ecx, -1
+        call wl_send_raw
+        test rax, rax
+        jnz .fail
+
+        mov eax, [rsp + frame.tx + 76]        // return wl_buf_id!
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// wl_destroy_buffer(rdi=WlWindow*, esi=wl_buf_id) -> rax=0 ok / -err
+wl_destroy_buffer:
+    frame save rbx, locals(tx: u32[4]), align 16
+        test rdi, rdi
+        jz .bad
+        test esi, esi
+        jz .ok
+        mov rbx, rdi
+        mov [rsp + frame.tx + 0], esi
+        mov dword [rsp + frame.tx + 4], (8 << 16) | wl.WL_BUFFER_REQ_DESTROY
+        mov edi, [rbx + WlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 8
+        mov ecx, -1
+        call wl_send_raw
+        jmp .done
+    .ok:
+        xor eax, eax
+        jmp .done
+    .bad:
+        mov rax, -sys.EINVAL
+    .done:
+    end
+    ret
+
+// wl_present_buffer(rdi=WlWindow*, esi=wl_buf_id) -> rax=0 ok / -err
+// Attaches any wl_buffer (e.g. zero-copy DMA-BUF wl_buffer!), damages full window, and commits!
+wl_present_buffer:
+    frame save rbx, locals(tx: u32[16]), align 16
+        test rdi, rdi
+        jz .bad
+        test esi, esi
+        jz .bad
+        mov rbx, rdi
+        mov dword [rsp + frame.tx + 0],  wl.WL_ID_SURFACE
+        mov dword [rsp + frame.tx + 4],  (20 << 16) | wl.WL_SURFACE_REQ_ATTACH
+        mov [rsp + frame.tx + 8], esi
         mov dword [rsp + frame.tx + 12], 0
         mov dword [rsp + frame.tx + 16], 0
         mov dword [rsp + frame.tx + 20], wl.WL_ID_SURFACE

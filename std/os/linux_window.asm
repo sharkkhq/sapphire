@@ -115,6 +115,38 @@ contract win_commit_backbuf
     stack_net 0
 end
 
+contract win_has_dmabuf
+    inputs    rdi
+    outputs   rax
+    clobbers  rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract win_create_dmabuf_buffer
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 304
+    stack_net 0
+end
+
+contract win_destroy_buffer
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 272
+    stack_net 0
+end
+
+contract win_present_buffer
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 272
+    stack_net 0
+end
+
 contract win_close
     inputs    rdi
     outputs   rax
@@ -321,6 +353,54 @@ win_commit_backbuf:
     jne .bad
     lea rdi, [rdi + LinuxWindow.storage]
     jmp wayland.wl_commit_backbuf
+.bad:
+    mov rax, -sys.EINVAL
+    ret
+
+// win_has_dmabuf(rdi=LinuxWindow*) -> eax=1 if zero-copy Wayland DMA-BUF supported, else 0
+win_has_dmabuf:
+    test rdi, rdi
+    jz .no
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .no
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_has_dmabuf
+.no:
+    xor eax, eax
+    ret
+
+// win_create_dmabuf_buffer(rdi=LinuxWindow*, esi=dmabuf_fd, edx=w, ecx=h, r8d=stride, r9d=fourcc) -> eax=wl_buf_id / 0
+win_create_dmabuf_buffer:
+    test rdi, rdi
+    jz .no
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .no
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_create_dmabuf_buffer
+.no:
+    xor eax, eax
+    ret
+
+// win_destroy_buffer(rdi=LinuxWindow*, esi=wl_buf_id) -> rax=0 / -err
+win_destroy_buffer:
+    test rdi, rdi
+    jz .ok
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .ok
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_destroy_buffer
+.ok:
+    xor eax, eax
+    ret
+
+// win_present_buffer(rdi=LinuxWindow*, esi=wl_buf_id) -> rax=0 / -err
+win_present_buffer:
+    test rdi, rdi
+    jz .bad
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .bad
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_present_buffer
 .bad:
     mov rax, -sys.EINVAL
     ret

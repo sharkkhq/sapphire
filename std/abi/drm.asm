@@ -581,6 +581,24 @@ assert DRM_IOCTL_AMDGPU_GEM_WAIT_IDLE == 0xc0106447
 assert DRM_IOCTL_AMDGPU_GEM_VA        == 0x40406448
 assert DRM_IOCTL_AMDGPU_WAIT_CS       == 0xc0206449
 
+// ---- DRM PRIME (DMA-BUF Export) & FourCC Formats (<drm/drm.h>, <drm/drm_fourcc.h>) ----
+DRM_CLOEXEC           = 0x80000
+DRM_RDWR              = 0x2
+DRM_FORMAT_XRGB8888   = 0x34325258 // 'X','R','2','4'
+DRM_FORMAT_ARGB8888   = 0x34325241 // 'A','R','2','4'
+DRM_FORMAT_MOD_LINEAR = 0
+
+struct DrmPrimeHandle
+    handle: u32                 // +0  GEM buffer handle
+    flags:  u32                 // +4  DRM_CLOEXEC | DRM_RDWR
+    fd:     i32                 // +8  returned DMA-BUF file descriptor
+end
+assert DrmPrimeHandle.SIZE == 12
+assert DrmPrimeHandle.fd == 8
+
+DRM_IOCTL_PRIME_HANDLE_TO_FD = (IOC_READWRITE << IOC_DIRSHIFT) | (DrmPrimeHandle.SIZE << IOC_SIZESHIFT) | (DRM_IOCTL_BASE << IOC_TYPESHIFT) | 0x2d
+assert DRM_IOCTL_PRIME_HANDLE_TO_FD == 0xc00c642d
+
 // ============================================================================
 // Intel Xe DRM uAPI (<drm/xe_drm.h>)
 // ============================================================================
