@@ -149,6 +149,83 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
+    contract bind
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract listen
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract accept4
+        inputs    x0, x1, x2, x3
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract setsockopt
+        inputs    x0, x1, x2, x3, x4
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract sendto
+        inputs    x0, x1, x2, x3, x4, x5
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract recvfrom
+        inputs    x0, x1, x2, x3, x4, x5
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract shutdown
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract epoll_create1
+        inputs    x0
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract epoll_ctl
+        inputs    x0, x1, x2, x3
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
+    contract epoll_wait
+        inputs    x0, x1, x2, x3
+        outputs   x0
+        clobbers  x4, x5, x8
+        stack_max 0
+        stack_net 0
+    end
+    contract getrandom
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x8
+        stack_max 0
+        stack_net 0
+    end
 elseif_arch x86_64
     contract exit
         inputs    rdi
@@ -285,6 +362,83 @@ elseif_arch x86_64
     end
     contract clock_gettime
         inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract bind
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract listen
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract accept4
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract setsockopt
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract sendto
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract recvfrom
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract shutdown
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract epoll_create1
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract epoll_ctl
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract epoll_wait
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, r8..r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract getrandom
+        inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r11, flags
         stack_max 0
@@ -779,6 +933,115 @@ elseif_arch x86_64
 
     clock_gettime:
         mov eax, sys.SYS_CLOCK_GETTIME
+        syscall
+        ret
+else
+    assert 0
+end
+end
+
+// Separate optional region `net` for TCP/UDP, epoll, and getrandom syscalls.
+region net
+if_arch aarch64
+    bind:
+        mov x8, sys.SYS_BIND
+        svc 0
+        ret
+    listen:
+        mov x8, sys.SYS_LISTEN
+        svc 0
+        ret
+    accept4:
+        mov x8, sys.SYS_ACCEPT4
+        svc 0
+        ret
+    setsockopt:
+        mov x8, sys.SYS_SETSOCKOPT
+        svc 0
+        ret
+    sendto:
+        mov x8, sys.SYS_SENDTO
+        svc 0
+        ret
+    recvfrom:
+        mov x8, sys.SYS_RECVFROM
+        svc 0
+        ret
+    shutdown:
+        mov x8, sys.SYS_SHUTDOWN
+        svc 0
+        ret
+    epoll_create1:
+        mov x8, sys.SYS_EPOLL_CREATE1
+        svc 0
+        ret
+    epoll_ctl:
+        mov x8, sys.SYS_EPOLL_CTL
+        svc 0
+        ret
+    // epoll_wait(x0=epfd, x1=events, x2=maxevents, x3=timeout_ms) -> SYS_EPOLL_PWAIT(..., NULL, 8)
+    epoll_wait:
+        mov x4, 0
+        mov x5, 8
+        mov x8, sys.SYS_EPOLL_PWAIT
+        svc 0
+        ret
+    getrandom:
+        mov x8, sys.SYS_GETRANDOM
+        svc 0
+        ret
+elseif_arch x86_64
+    bind:
+        mov eax, sys.SYS_BIND
+        syscall
+        ret
+    listen:
+        mov eax, sys.SYS_LISTEN
+        syscall
+        ret
+    accept4:
+        mov r10, rcx
+        mov eax, sys.SYS_ACCEPT4
+        syscall
+        ret
+    setsockopt:
+        mov r10, rcx
+        mov eax, sys.SYS_SETSOCKOPT
+        syscall
+        ret
+    sendto:
+        mov r10, rcx
+        mov eax, sys.SYS_SENDTO
+        syscall
+        ret
+    recvfrom:
+        mov r10, rcx
+        mov eax, sys.SYS_RECVFROM
+        syscall
+        ret
+    shutdown:
+        mov eax, sys.SYS_SHUTDOWN
+        syscall
+        ret
+    epoll_create1:
+        mov eax, sys.SYS_EPOLL_CREATE1
+        syscall
+        ret
+    epoll_ctl:
+        mov r10, rcx
+        mov eax, sys.SYS_EPOLL_CTL
+        syscall
+        ret
+    // epoll_wait(rdi=epfd, rsi=events, rdx=maxevents, rcx=timeout_ms) -> SYS_EPOLL_PWAIT(..., NULL, 8)
+    epoll_wait:
+        mov r10, rcx
+        xor r8d, r8d
+        mov r9d, 8
+        mov eax, sys.SYS_EPOLL_PWAIT
+        syscall
+        ret
+    getrandom:
+        mov eax, sys.SYS_GETRANDOM
         syscall
         ret
 else

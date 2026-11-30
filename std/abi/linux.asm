@@ -78,14 +78,23 @@ IOC_WRITE     = 1
 IOC_READ      = 2
 IOC_READWRITE = 3
 
-// ---- Socket / IPC / Poll / Memfd / Clock Constants (Verified vs Linux C headers) ----
+// ---- Socket / IPC / Net / Poll / Epoll / Memfd / Clock Constants (Verified vs Linux C headers) ----
 AF_UNIX       = 1
+AF_INET       = 2
 SOCK_STREAM   = 1
+SOCK_DGRAM    = 2
 SOCK_NONBLOCK = 0x800
 SOCK_CLOEXEC  = 0x80000
 
+IPPROTO_TCP   = 6
+IPPROTO_UDP   = 17
+
 SOL_SOCKET    = 1
 SCM_RIGHTS    = 1
+SO_REUSEADDR  = 2
+SO_REUSEPORT  = 15
+TCP_NODELAY   = 1
+SHUT_RDWR     = 2
 MSG_DONTWAIT  = 0x40
 MSG_NOSIGNAL  = 0x4000
 
@@ -93,6 +102,15 @@ POLLIN        = 0x0001
 POLLOUT       = 0x0004
 POLLERR       = 0x0008
 POLLHUP       = 0x0010
+
+EPOLL_CLOEXEC = 0x80000
+EPOLL_CTL_ADD = 1
+EPOLL_CTL_DEL = 2
+EPOLL_CTL_MOD = 3
+EPOLLIN       = 0x0001
+EPOLLOUT      = 0x0004
+EPOLLERR      = 0x0008
+EPOLLHUP      = 0x0010
 
 MFD_CLOEXEC     = 0x0001
 CLOCK_MONOTONIC = 1
@@ -159,8 +177,42 @@ assert PollFd.SIZE == 8
 assert PollFd.events == 4
 assert PollFd.revents == 6
 
+// ---- Linux struct sockaddr_in (16 bytes, IPv4) ----
+struct SockAddrIn
+    sin_family: u16             // +0 (AF_INET = 2)
+    sin_port:   u16             // +2 (big-endian network byte order)
+    sin_addr:   u32             // +4 (big-endian IPv4 address)
+    sin_zero:   u8[8]           // +8 (must be zero)
+end
+assert SockAddrIn.SIZE == 16
+assert SockAddrIn.sin_port == 2
+assert SockAddrIn.sin_addr == 4
+
+// ---- Linux struct epoll_event (12B packed on x86_64; 16B aligned on aarch64) ----
+if_arch aarch64
+    struct EpollEvent
+        events: u32             // +0
+        _pad0:  u32             // +4
+        data:   u64             // +8
+    end
+    assert EpollEvent.SIZE == 16
+    assert EpollEvent.data == 8
+elseif_arch x86
+    struct EpollEvent
+        events: u32             // +0
+        data:   u8[8]           // +4 (unaligned u64 on x86_64 packed epoll_event!)
+    end
+    assert EpollEvent.SIZE == 12
+    assert EpollEvent.data == 4
+else
+    assert 0
+end
+
 // ---- Architecture-Specific Syscall Numbers ----
 if_arch aarch64
+    SYS_EPOLL_CREATE1 = 20
+    SYS_EPOLL_CTL     = 21
+    SYS_EPOLL_PWAIT   = 22
     SYS_IOCTL         = 29
     SYS_FTRUNCATE     = 46
     SYS_OPENAT        = 56
@@ -176,13 +228,21 @@ if_arch aarch64
     SYS_CLOCK_GETTIME = 113
     SYS_GETPID        = 172
     SYS_SOCKET        = 198
+    SYS_BIND          = 200
+    SYS_LISTEN        = 201
     SYS_CONNECT       = 203
+    SYS_SENDTO        = 206
+    SYS_RECVFROM      = 207
+    SYS_SETSOCKOPT    = 208
+    SYS_SHUTDOWN      = 210
     SYS_SENDMSG       = 211
     SYS_RECVMSG       = 212
     SYS_BRK           = 214
     SYS_MUNMAP        = 215
     SYS_MMAP          = 222
     SYS_MPROTECT      = 226
+    SYS_ACCEPT4       = 242
+    SYS_GETRANDOM     = 278
     SYS_MEMFD_CREATE  = 279
 elseif_arch x86
     SYS_READ          = 0
@@ -200,13 +260,24 @@ elseif_arch x86
     SYS_GETPID        = 39
     SYS_SOCKET        = 41
     SYS_CONNECT       = 42
+    SYS_SENDTO        = 44
+    SYS_RECVFROM      = 45
     SYS_SENDMSG       = 46
     SYS_RECVMSG       = 47
+    SYS_SHUTDOWN      = 48
+    SYS_BIND          = 49
+    SYS_LISTEN        = 50
+    SYS_SETSOCKOPT    = 54
     SYS_EXIT          = 60
     SYS_FTRUNCATE     = 77
     SYS_CLOCK_GETTIME = 228
     SYS_EXIT_GROUP    = 231
+    SYS_EPOLL_CTL     = 233
     SYS_OPENAT        = 257
+    SYS_EPOLL_PWAIT   = 281
+    SYS_ACCEPT4       = 288
+    SYS_EPOLL_CREATE1 = 291
+    SYS_GETRANDOM     = 318
     SYS_MEMFD_CREATE  = 319
 else
     assert 0
