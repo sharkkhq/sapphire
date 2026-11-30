@@ -684,6 +684,12 @@ check_contracts:
     cbnz x2, .cc_not_placed     // SYM_LABEL == 0
     ldr x2, [x0, kyogre.SM_ADDR_DEF]
     cbnz x2, .cc_is_placed
+    // Under --gc, silently skip pruned imported library contracts
+    ldr x3, [x28, kyogre.ST_GC_ENABLED]
+    cbz x3, .cc_chk_unem
+    ldr x3, [x0, kyogre.SM_MOD]
+    cbnz x3, .cc_next
+.cc_chk_unem:
     // If inside an unemitted region, skip silently
     ldr x3, [x0, kyogre.SM_REG_IDX]
     cmp x3, 0

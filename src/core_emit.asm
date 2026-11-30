@@ -59,6 +59,11 @@ assemble_file:
     ldr x0, [x28, kyogre.ST_ERR_COUNT]
     cbnz x0, .fail
 
+    ldr x0, [x28, kyogre.ST_GC_ENABLED]
+    cbz x0, .no_gc
+    bl core_gc.run_gc
+.no_gc:
+
     ldr x0, [x28, kyogre.ST_OUT_FMT]
     cmp x0, kyogre.FMT_ELF64_OBJ
     b.ne .raw_layout
@@ -413,6 +418,13 @@ assemble_file:
     b.ne .cc_nx
     ldr x1, [x24, kyogre.SM_EVAL_ST]
     cbnz x1, .cc_nx
+    ldr x1, [x28, kyogre.ST_GC_ENABLED]
+    cbz x1, .cc_chk_reg
+    ldr x1, [x24, kyogre.SM_MOD]
+    cbz x1, .cc_chk_reg
+    ldr x1, [x24, kyogre.SM_OBJ_META]
+    tbz x1, 0, .cc_nx
+.cc_chk_reg:
     ldr x1, [x24, kyogre.SM_REG_IDX]
     cmp x1, 0
     b.lt .cc_do
@@ -1284,6 +1296,13 @@ layout_and_emit_obj:
     b.ne .lo_cc_nx
     ldr x4, [x21, kyogre.SM_EVAL_ST]
     cbnz x4, .lo_cc_nx
+    ldr x4, [x28, kyogre.ST_GC_ENABLED]
+    cbz x4, .lo_cc_chk_reg
+    ldr x4, [x21, kyogre.SM_MOD]
+    cbz x4, .lo_cc_chk_reg
+    ldr x4, [x21, kyogre.SM_OBJ_META]
+    tbz x4, 0, .lo_cc_nx
+.lo_cc_chk_reg:
     ldr x5, [x21, kyogre.SM_REG_IDX]
     cmp x5, 0
     b.lt .lo_cc_go
@@ -1801,6 +1820,30 @@ write_map_file:
     mov x0, x25
     bl sys.out_dec
 
+    ldr x1, [x28, kyogre.ST_GC_ENABLED]
+    cbz x1, .wm_no_gc
+    adr x0, .wm_s_gc1
+    bl sys.out_cstr
+    ldr x0, [x28, kyogre.ST_GC_KEPT]
+    bl sys.out_dec
+    mov w0, '/'
+    bl sys.out_push_byte
+    ldr x0, [x28, kyogre.ST_GC_KEPT]
+    ldr x1, [x28, kyogre.ST_GC_PRUNED]
+    add x0, x0, x1
+    bl sys.out_dec
+    adr x0, .wm_s_gc2
+    bl sys.out_cstr
+    ldr x0, [x28, kyogre.ST_GC_PRUNED]
+    bl sys.out_dec
+    adr x0, .wm_s_gc3
+    bl sys.out_cstr
+    ldr x0, [x28, kyogre.ST_GC_STMTS_RM]
+    bl sys.out_dec
+    adr x0, .wm_s_gc4
+    bl sys.out_cstr
+.wm_no_gc:
+
     // ## Modules & Regions
     adr x0, .wm_s_mods
     bl sys.out_cstr
@@ -1998,6 +2041,10 @@ write_map_file:
 .wm_s_bk3:  byte "  fill=", 0
 .wm_s_bk4:  byte "  align-pad=", 0
 .wm_s_bk5:  byte "  padto-pad=", 0
+.wm_s_gc1:  byte "\ngc:         kept ", 0
+.wm_s_gc2:  byte " imported routines, pruned ", 0
+.wm_s_gc3:  byte " (", 0
+.wm_s_gc4:  byte " stmts)", 0
 .wm_s_mods: byte "\n\n## Modules & Regions\n", 0
 .wm_s_mod:  byte "module ", 0
 .wm_s_sp2:  byte "  ", 0

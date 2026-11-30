@@ -221,8 +221,12 @@ struct State
     inc_logical:     u64
     gpu:             u64
     gpu_name:        u64
+    gc_enabled:      u64
+    gc_kept:         u64
+    gc_pruned:       u64
+    gc_stmts_rm:     u64
 end
-assert State.SIZE == 696
+assert State.SIZE == 728
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -311,6 +315,10 @@ ST_ARCH_EXPLICIT   = State.arch_explicit
 ST_INC_LOGICAL     = State.inc_logical
 ST_GPU             = State.gpu
 ST_GPU_NAME        = State.gpu_name
+ST_GC_ENABLED      = State.gc_enabled
+ST_GC_KEPT         = State.gc_kept
+ST_GC_PRUNED       = State.gc_pruned
+ST_GC_STMTS_RM     = State.gc_stmts_rm
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -982,6 +990,11 @@ _start:
     cbnz x0, .as_opt_expand
 
     mov x0, x24
+    adr x1, str_gc
+    bl sys.streq
+    cbnz x0, .as_opt_gc
+
+    mov x0, x24
     adr x1, str_format
     bl sys.streq
     cbnz x0, .as_opt_fmt
@@ -1086,6 +1099,11 @@ _start:
 .as_opt_expand:
     mov x0, 1
     str x0, [x28, ST_SHOW_EXPAND]
+    b .as_next
+
+.as_opt_gc:
+    mov x0, 1
+    str x0, [x28, ST_GC_ENABLED]
     b .as_next
 
 .as_opt_fmt:
@@ -1371,6 +1389,11 @@ _start:
     bl sys.streq
     cbnz x0, .adv_opt_hide
 
+    mov x0, x24
+    adr x1, str_gc
+    bl sys.streq
+    cbnz x0, .adv_opt_gc
+
     ldrb w0, [x24]
     cmp w0, '-'
     b.ne .adv_pos_arg
@@ -1460,6 +1483,11 @@ _start:
     ldr x0, [x28, ST_ADV_FLAGS]
     orr x0, x0, ADVF_INTENT
     str x0, [x28, ST_ADV_FLAGS]
+    b .adv_next
+
+.adv_opt_gc:
+    mov x0, 1
+    str x0, [x28, ST_GC_ENABLED]
     b .adv_next
 
 .adv_opt_hide:
@@ -1842,6 +1870,7 @@ str_o:           byte "-o", 0
 str_map:         byte "--map", 0
 str_list:        byte "--list", 0
 str_expand:      byte "--expand", 0
+str_gc:          byte "--gc", 0
 str_format:      byte "--format", 0
 str_fmt_raw:     byte "raw", 0
 str_fmt_elfobj:  byte "elf64-obj", 0
@@ -1857,9 +1886,9 @@ str_arm64:       byte "arm64", 0
 msg_usage:
     byte "Kyogre Assembly Toolchain\n"
     byte "Usage:\n"
-    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] <input.asm> [-o <output.bin>]\n"
+    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] <input.asm> [-o <output.bin>]\n"
     byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
-    byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--contracts] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
+    byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
 msg_oom:        byte "fatal: mmap failed\n", 0
 msg_bad_sub:    byte "error: unknown subcommand (expected 'as', 'asm', 'dis', or 'advise')\n", 0
 msg_missing_in: byte "error: missing input file\n", 0
@@ -1880,6 +1909,8 @@ align 4
 include once "core.asm"
 align 4
 include once "core_emit.asm"
+align 4
+include once "core_gc.asm"
 align 4
 include once "core_decl.asm"
 align 4
