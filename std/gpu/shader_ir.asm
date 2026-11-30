@@ -8,12 +8,12 @@
 
 if_arch aarch64
 
-// ---- Portable Virtual Registers (v0..v31) ----
-VREG_MAX = 32
+// ---- Portable Virtual Registers (v0..v95; Adreno ir3 caps at 32) ----
+VREG_MAX = 96
 BUF_MAX  = 4
 UNIF_MAX = 16
 TEX_MAX  = 4
-SH_CF_MAX_DEPTH = 16
+SH_CF_MAX_DEPTH = 32
 
 // ---- Portable Shader Stages (packed into ShaderIr.num_bufs bits[15:8]) ----
 SH_STAGE_COMPUTE  = 0
@@ -122,6 +122,7 @@ SH_OP_FCOS             = 48 // dst = cos(f32(src0))  (radians)
 SH_OP_FEXP2            = 49 // dst = 2^f32(src0)
 SH_OP_FLOG2            = 50 // dst = log2(f32(src0))
 SH_OP_FFRACT           = 51 // dst = fract(f32(src0)) = x - floor(x)
+SH_OP_SELECT           = 52 // dst = (src0 != 0) ? src1 : imm32(src2) (branchless HW select)
 
 SH_MAX_SHARED_BYTES = 32768
 

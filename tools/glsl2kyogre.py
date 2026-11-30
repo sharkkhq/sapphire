@@ -1026,12 +1026,7 @@ class Lowerer:
         if cc is not None:
             return t_r if cc[1] != 0 else f_r
         dst = self.new_reg()
-        z = self.const_u(0)
-        self.emit(('if', 'u32', '!=', cond_b, z))
-        self.emit(('mov', dst, t_r))
-        self.emit(('else',))
-        self.emit(('mov', dst, f_r))
-        self.emit(('endif',))
+        self.emit(('sel', dst, cond_b, t_r, f_r))
         return dst
 
     def select_val(self, cond_b: int, tv: Val, fv: Val) -> Val:
@@ -2219,8 +2214,9 @@ class Lowerer:
             regs = [self.select_reg(ok, self.b_op('fsub', self.b_op('fmul', eta, ir), self.b_op('fmul', fac, nr)), z) for ir, nr in zip(I.regs, N.regs)]
             return Val(I.ty, regs=regs)
         if name in ('dFdx', 'dFdy', 'fwidth'):
-            # Compute shaders have no 2x2 quad derivatives; return clean pixel-scale fallback
-            return Val(args[0].ty, regs=[self.const_f(0.0025)] * len(args[0].regs))
+            # Pixel-scale derivative estimate from actual viewport resolution (2.0 / min(res.x, res.y))
+            px = self.fdiv_op(self.const_f(2.0), self.b_op('fmin', self.u_res.regs[0], self.u_res.regs[1]))
+            return Val(args[0].ty, regs=[px] * len(args[0].regs))
         if name == 'floatBitsToUint':
             return Val(make_vec_type('u', len(args[0].regs)), regs=list(args[0].regs))
         if name == 'uintBitsToFloat':
@@ -2256,6 +2252,7 @@ def op_defs_uses(op: Tuple) -> Tuple[List[int], List[int]]:
     if k == 'bop': return [op[2]], [op[3], op[4]]
     if k == 'bop_imm': return [op[2]], [op[3]]
     if k == 'fma': return [op[1]], [op[2], op[3], op[4]]
+    if k == 'sel': return [op[1]], [op[2], op[3], op[4]]
     if k == 'load': return [op[1]], [op[3]]
     if k == 'store': return [], [op[2], op[3]]
     if k in ('if', 'while_cond'): return [], [op[3], op[4]]
@@ -2294,6 +2291,7 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
             elif k == 'bop': new_ops.append(('bop', op[1], op[2], subst(op[3]), subst(op[4])))
             elif k == 'bop_imm': new_ops.append(('bop_imm', op[1], op[2], subst(op[3]), op[4]))
             elif k == 'fma': new_ops.append(('fma', op[1], subst(op[2]), subst(op[3]), subst(op[4])))
+            elif k == 'sel': new_ops.append(('sel', op[1], subst(op[2]), subst(op[3]), subst(op[4])))
             elif k == 'load': new_ops.append(('load', op[1], op[2], subst(op[3])))
             elif k == 'store': new_ops.append(('store', op[1], subst(op[2]), subst(op[3])))
             elif k in ('if', 'while_cond'): new_ops.append((k, op[1], op[2], subst(op[3]), subst(op[4])))
@@ -2320,7 +2318,7 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
             break
     return ops
 
-def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 8, local_y: int = 8) -> Tuple[str, Dict[str, int]]:
+def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 8, local_y: int = 8, max_vregs: int = 96) -> Tuple[str, Dict[str, int]]:
     """
     Linear-scan live-range allocator targeting Kyogre's portable v0..v31.
     If simultaneous live temps exceed physical register budget, spills cold temps
@@ -2456,10 +2454,10 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
 
         return reg_map, spill_map, peak_spills
 
-    reg_map, spill_map, n_spills = try_alloc(32)
+    reg_map, spill_map, n_spills = try_alloc(max_vregs)
     if n_spills > 0:
-        # Reserve v27 = tid_base, v28..v31 = reload/writeback scratch (4 scratch regs)
-        reg_map, spill_map, n_spills = try_alloc(27)
+        # Reserve top 5 physical vregs: TID_REG + 4 reload/writeback scratch regs
+        reg_map, spill_map, n_spills = try_alloc(max_vregs - 5)
 
     n_threads = local_x * local_y
     shared_bytes = n_threads * n_spills * 4 if n_spills > 0 else 0
@@ -2478,8 +2476,8 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     lines.append("    uniform u_w @ 0")
     lines.append("    uniform u_h @ 1")
 
-    TID_REG = 27
-    SCR = [28, 29, 30, 31]
+    TID_REG = max_vregs - 5
+    SCR = [max_vregs - 4, max_vregs - 3, max_vregs - 2, max_vregs - 1]
 
     if n_spills > 0:
         stride_bytes = n_spills * 4
@@ -2576,6 +2574,13 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             p2 = load_src(op[4], 2)
             pd, so = dst_reg(op[1])
             emit_ln(f"v{pd} = fma(v{p0}, v{p1}, v{p2})")
+            store_dst(pd, so)
+        elif k == 'sel':
+            p0 = load_src(op[2], 0)
+            p1 = load_src(op[3], 1)
+            p2 = load_src(op[4], 2)
+            pd, so = dst_reg(op[1])
+            emit_ln(f"v{pd} = sel(v{p0}, v{p1}, v{p2})")
             store_dst(pd, so)
         elif k == 'load':
             poff = load_src(op[3], 1)
@@ -2677,17 +2682,17 @@ def fix_while_conditions(ops: List[Tuple]) -> List[Tuple]:
     return out
 
 
-def compile_glsl_to_kyogre(src: str, shader_name: str, mode: str = 'auto') -> Tuple[str, bool, Dict[str, int]]:
+def compile_glsl_to_kyogre(src: str, shader_name: str, mode: str = 'auto', max_vregs: int = 96) -> Tuple[str, bool, Dict[str, int]]:
     pre = preprocess_glsl(src)
     toks = tokenize(pre)
     parser = Parser(toks)
     decls = parser.parse_translation_unit()
     low = Lowerer(decls, mode=mode)
     vir, is_3d = low.compile(src)
-    if low.max_cf_depth > 15:
-        raise ValueError(f"Control-flow nesting depth {low.max_cf_depth} exceeds portable limit 15")
+    if low.max_cf_depth > 31:
+        raise ValueError(f"Control-flow nesting depth {low.max_cf_depth} exceeds portable limit 31")
     vir = fix_while_conditions(vir)
-    asm, stats = allocate_and_emit_kyogre(vir, shader_name)
+    asm, stats = allocate_and_emit_kyogre(vir, shader_name, max_vregs=max_vregs)
     stats['cf_depth'] = low.max_cf_depth
     return asm, is_3d, stats
 

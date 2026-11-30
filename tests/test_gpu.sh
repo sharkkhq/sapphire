@@ -447,7 +447,7 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
-    if [ "$ir3_proven" -ne 46 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
+    if [ "$ir3_proven" -ne 47 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
         echo "FAIL: expected 46/46 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
         cat "$TMP/ir3_adv_sh.txt"
         exit 1
@@ -663,8 +663,8 @@ EOF
     "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
-    if [ "$p2_proven" -ne 134 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
-        echo "FAIL: expected 134/134 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+    if [ "$p2_proven" -ne 135 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 135/135 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi

@@ -6,11 +6,11 @@ SHADER_INIT   = 32
 SH_OPS_INIT   = 64
 SH_ALIAS_INIT = 32
 
-SH_VREG_MAX     = 32
+SH_VREG_MAX     = 96
 SH_BUF_MAX      = 4
 SH_UNIF_MAX     = 16
 SH_TEX_MAX      = 4
-SH_CF_MAX_DEPTH = 16
+SH_CF_MAX_DEPTH = 32
 
 SH_CMP_LT    = 0
 SH_CMP_LE    = 1
@@ -86,6 +86,7 @@ SH_OP_FCOS             = 48
 SH_OP_FEXP2            = 49
 SH_OP_FLOG2            = 50
 SH_OP_FFRACT           = 51
+SH_OP_SELECT           = 52
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -3614,6 +3615,7 @@ sh_s_fcos:       byte "fcos", 0
 sh_s_fexp2:      byte "fexp2", 0
 sh_s_flog2:      byte "flog2", 0
 sh_s_ffract:     byte "ffract", 0
+sh_s_sel:        byte "sel", 0
 sh_s_u2f:        byte "u32_to_f32", 0
 sh_s_f2u:        byte "f32_to_u32", 0
 sh_s_s2f:        byte "s32_to_f32", 0
@@ -3663,7 +3665,7 @@ sh_res_tbl:
     qword sh_s_u32, sh_s_f32, sh_s_s32
     qword sh_s_fadd, sh_s_fsub, sh_s_fmul, sh_s_fmin, sh_s_fmax, sh_s_fma
     qword sh_s_fneg, sh_s_fabs, sh_s_frcp, sh_s_frsq, sh_s_fsqrt, sh_s_ffloor
-    qword sh_s_fsin, sh_s_fcos, sh_s_fexp2, sh_s_flog2, sh_s_ffract
+    qword sh_s_fsin, sh_s_fcos, sh_s_fexp2, sh_s_flog2, sh_s_ffract, sh_s_sel
     qword sh_s_u2f, sh_s_f2u, sh_s_s2f, sh_s_f2s, 0
 
 align 8
@@ -3674,6 +3676,7 @@ sh_builtin_tbl:
     qword sh_s_fmin,   SH_OP_FMIN,       2
     qword sh_s_fmax,   SH_OP_FMAX,       2
     qword sh_s_fma,    SH_OP_FMA,        3
+    qword sh_s_sel,    SH_OP_SELECT,     3
     qword sh_s_fneg,   SH_OP_FNEG,       1
     qword sh_s_fabs,   SH_OP_FABS,       1
     qword sh_s_frcp,   SH_OP_FRCP,       1

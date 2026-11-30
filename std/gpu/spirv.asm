@@ -40,6 +40,7 @@ OP_IADD                  = 128
 OP_ISUB                  = 130
 OP_IMUL                  = 132
 OP_FDIV                  = 136
+OP_SELECT                = 169
 OP_IEQUAL                = 170
 OP_INOT_EQUAL            = 171
 OP_UGREATER_THAN         = 172
@@ -297,7 +298,7 @@ contract spirv_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x17, flags
-    stack_max 2048
+    stack_max 2560
     stack_net 0
 end
 
@@ -710,7 +711,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_FFRACT
+        cmp w4, shir.SH_OP_SELECT
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -793,6 +794,8 @@ spv_pass0:
         b.eq .p0_imm
         cmp w4, shir.SH_OP_MOV_REG
         b.eq .p0_nx
+        cmp w4, shir.SH_OP_SELECT
+        b.eq .p0_ternary
         cmp w4, shir.SH_OP_FNEG
         b.hs .p0_u1_chk
         // Binary (ADD/SUB/MUL/AND/OR/XOR/FADD/FSUB/FMUL/FMIN/FMAX/FMA) -> check src1
@@ -802,7 +805,12 @@ spv_pass0:
         csel w26, w7, w26, hi
         cmp w4, shir.SH_OP_FMA
         b.ne .p0_nx
-        // FMA: imm32 is src2 vreg!
+    .p0_ternary:
+        // FMA / SELECT: check src1 and imm32(src2) vregs!
+        cmp w7, shir.VREG_MAX
+        b.hs .p0_fail
+        cmp w7, w26
+        csel w26, w7, w26, hi
         cmp w8, shir.VREG_MAX
         b.hs .p0_fail
         cmp w8, w26
@@ -2612,6 +2620,8 @@ spirv_lower_shader_ir:
         b.eq .op_flog2
         cmp w4, shir.SH_OP_FFRACT
         b.eq .op_ffract
+        cmp w4, shir.SH_OP_SELECT
+        b.eq .op_select
         b .fail
 
     .op_mov_imm:
@@ -3320,6 +3330,71 @@ spirv_lower_shader_ir:
                 b .do_f32_g1
     .op_ffract: mov w16, GLSL_FRACT
                 b .do_f32_g1
+    .op_select:
+        // dst = (src0 != 0) ? src1 : imm32(src2)
+        // Load cond(w27), true_val(w14), false_val(w15)
+        stp x14, x15, [sp, -32]!    // [sp,0]=t_vreg, [sp,8]=f_vreg
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        str w0, [sp, 16]            // c_id
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_load_vreg
+        str w0, [sp, 20]            // t_id
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_load_vreg
+        str w0, [sp, 24]            // f_id
+        // %b = OpINotEqual %bool %c %ID_C_0
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 28]            // b_id
+        mov x0, x21
+        mov w1, OP_INOT_EQUAL
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_BOOL
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_C_0
+        bl spv_w
+        // %res = OpSelect %u32 %b %t %f (6 words)
+        mov x0, x21
+        bl spv_new_id
+        mov w16, w0
+        mov x0, x21
+        mov w1, OP_SELECT
+        mov w2, 6
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, w16
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        add sp, sp, 32
+        mov x0, x21
+        mov w1, w26
+        mov w2, w16
+        bl spv_store_vreg
+        b .op_nx
     .op_ffloor: mov w16, GLSL_FLOOR
     .do_f32_g1:
         stp x16, xzr, [sp, -16]!

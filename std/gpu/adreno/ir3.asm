@@ -184,6 +184,14 @@ contract ir3_enc_cat2
     stack_net 0
 end
 
+contract ir3_enc_sel_b32
+    inputs    x0, x1, x2, x3
+    outputs   x0
+    clobbers  x1..x4
+    stack_max 0
+    stack_net 0
+end
+
 contract ir3_enc_stg_u32
     inputs    x0, x1
     outputs   x0
@@ -268,7 +276,7 @@ contract ir3_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x7, x9..x15, flags
-    stack_max 448
+    stack_max 720
     stack_net 0
 end
 
@@ -355,6 +363,19 @@ ir3_enc_mad_f32:
     and x2, x2, 0xff
     and x3, x3, 0xff
     movi x4, (3 << 61) | (7 << 55)
+    orr x4, x4, x2, lsl 47
+    orr x4, x4, x0, lsl 32
+    orr x4, x4, x3, lsl 16
+    orr x0, x4, x1
+    ret
+
+// ir3_enc_sel_b32(w0=dst_gpr, w1=src1_true, w2=src2_cond, w3=src3_false) -> x0=insn64 (cat3 sel.b32: cond!=0 ? src1 : src3)
+ir3_enc_sel_b32:
+    and x0, x0, 0xff
+    and x1, x1, 0xff
+    and x2, x2, 0xff
+    and x3, x3, 0xff
+    movi x4, (3 << 61) | (8 << 55)
     orr x4, x4, x2, lsl 47
     orr x4, x4, x0, lsl 32
     orr x4, x4, x3, lsl 16
@@ -590,7 +611,7 @@ ir3_emit_addr64:
 
 // ir3_lower_shader_ir(x0=ShaderIr*, x1=out_u64_buf, x2=cap_qwords, x3=ShaderArtifact*) -> x0=1 ok / 0 fail
 ir3_lower_shader_ir:
-    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[256], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32, saw_bary_ei: u32) align 16
+    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[512], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32, saw_bary_ei: u32) align 16
         mov x19, x0                 // x19 = ShaderIr*
         mov x20, x3                 // x20 = ShaderArtifact*
         str x1,  [sp, frame.out + Ir3Out.base]
@@ -694,14 +715,19 @@ ir3_lower_shader_ir:
         cmp w9, shir.SH_OP_ATOMIC_ADD_U32
         b.eq .scan_chk_s1
         cmp w9, shir.SH_OP_SAMPLE_TEX2D
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_SELECT
         b.ne .scan_no_s1
     .scan_chk_s1:
         cmp w15, w10
         csel w10, w15, w10, hi
     .scan_no_s1:
-        // Check src2 vreg in imm32 for SH_OP_FMA
+        // Check src2 vreg in imm32 for SH_OP_FMA and SH_OP_SELECT
         cmp w9, shir.SH_OP_FMA
+        b.eq .scan_chk_imm_reg
+        cmp w9, shir.SH_OP_SELECT
         b.ne .scan_next
+    .scan_chk_imm_reg:
         ldr w15, [x12, shir.ShaderIrOp.imm32]
         cmp w15, w10
         csel w10, w15, w10, hi
@@ -709,6 +735,8 @@ ir3_lower_shader_ir:
         add x11, x11, 1
         b .scan_lp
     .scan_done:
+        cmp w10, 32
+        b.hs .fail
         mov w11, IR3_REG_SCR0_LO
         mov w12, IR3_FULL_REGS_LO
         cmp w10, 16
@@ -1315,17 +1343,17 @@ ir3_lower_shader_ir:
         b .emit_alu_sync
     .not_fsub:
 
-        // ---- SH_OP_FMA: cat3 mad.f32 dst, src0, src1, src2(imm32) ----
+        // ---- SH_OP_FMA / SH_OP_SELECT: cat3 mad.f32 / sel.b32 ----
         cmp w9, shir.SH_OP_FMA
         b.ne .not_fma
         ldr w15, [x26, shir.ShaderIrOp.imm32]
-        cmp w27, shir.VREG_MAX
+        cmp w27, 32
         b.hs .fail
-        cmp w28, shir.VREG_MAX
+        cmp w28, 32
         b.hs .fail
-        cmp w14, shir.VREG_MAX
+        cmp w14, 32
         b.hs .fail
-        cmp w15, shir.VREG_MAX
+        cmp w15, 32
         b.hs .fail
         add w0, w27, IR3_REG_V0_BASE
         add w1, w28, IR3_REG_V0_BASE
@@ -1338,6 +1366,28 @@ ir3_lower_shader_ir:
         cbz x0, .fail
         b .emit_alu_sync
     .not_fma:
+        cmp w9, shir.SH_OP_SELECT
+        b.ne .not_sel
+        ldr w15, [x26, shir.ShaderIrOp.imm32]
+        cmp w27, 32
+        b.hs .fail
+        cmp w28, 32
+        b.hs .fail
+        cmp w14, 32
+        b.hs .fail
+        cmp w15, 32
+        b.hs .fail
+        add w0, w27, IR3_REG_V0_BASE
+        add w1, w14, IR3_REG_V0_BASE        // src1 = true val
+        add w2, w28, IR3_REG_V0_BASE        // src2 = cond
+        add w3, w15, IR3_REG_V0_BASE        // src3 = false val
+        bl ir3_enc_sel_b32
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+    .not_sel:
 
         // ---- Unary Float ALU: FNEG, FABS, FFLOOR ----
         cmp w9, shir.SH_OP_FNEG

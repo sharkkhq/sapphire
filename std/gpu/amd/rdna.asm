@@ -22,9 +22,11 @@ RDNA_GEN_2       = 10           // GFX10.3 / gfx1030 (RDNA 2)
 RDNA_GEN_3       = 11           // GFX11   / gfx1100 (RDNA 3)
 
 // ---- Hardware Register & Code Layout Constants (GFX10.3 / GFX11 Wave32) ----
-RDNA_V0_BASE     = 4            // portable v0..v31 -> hardware v4..v35
+RDNA_V0_BASE     = 4            // portable v0..v95 -> hardware v4..v99
 RDNA_SCR0_LO     = 20           // v20..v23 when max_vreg < 16 (total 24 VGPRs)
-RDNA_SCR0_HI     = 36           // v36..v39 when max_vreg >= 16 (total 40 VGPRs)
+RDNA_SCR0_HI     = 36           // v36..v39 when max_vreg < 32 (total 40 VGPRs)
+RDNA_SCR0_64     = 68           // v68..v71 when max_vreg < 64 (total 72 VGPRs)
+RDNA_SCR0_96     = 100          // v100..v103 when max_vreg < 96 (total 104 VGPRs)
 RDNA_VGPRS_LO    = 24
 RDNA_VGPRS_HI    = 40
 RDNA_SGPR_UNIF0  = 8            // s8..s15 = u0..u7
@@ -73,6 +75,7 @@ RDNA_VOP1_SIN_F32     = 0x35
 RDNA_VOP1_COS_F32     = 0x36
 
 // ---- VOP2 Opcodes (bits 30:25) ----
+RDNA_VOP2_CNDMASK_B32  = 0x01
 RDNA_VOP2_ADD_F32      = 0x03
 RDNA_VOP2_SUB_F32      = 0x04
 RDNA_VOP2_MUL_F32      = 0x08
@@ -193,7 +196,7 @@ contract rdna_lower_shader_ir_gen
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1..x15, flags
-    stack_max 352
+    stack_max 512
     stack_net 0
 end
 
@@ -201,7 +204,7 @@ contract rdna_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x15, flags
-    stack_max 352
+    stack_max 512
     stack_net 0
 end
 
@@ -209,7 +212,7 @@ contract rdna3_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
     clobbers  x1..x15, flags
-    stack_max 352
+    stack_max 512
     stack_net 0
 end
 
@@ -463,7 +466,7 @@ rdna3_lower_shader_ir:
 
 // rdna_lower_shader_ir_gen(x0=ShaderIr*, x1=u32* out_buf, x2=out_cap_dwords, x3=ShaderArtifact* out_art, w4=gen) -> x0=1/0
 rdna_lower_shader_ir_gen:
-    frame save x30, x19..x28, locals(out: RdnaOut, cf_kind: u8[16], cf_idx: u32[16], cf_hdr: u32[16], lds_bytes: u64, stage: u32, vs_params: u32), align 16
+    frame save x30, x19..x28, locals(out: RdnaOut, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, stage: u32, vs_params: u32), align 16
         cbz x0, .fail
         cbz x1, .fail
         cbz x2, .fail
@@ -497,9 +500,9 @@ rdna_lower_shader_ir_gen:
         str x2,  [sp, frame.out + RdnaOut.cap]
         str xzr, [sp, frame.lds_bytes]
 
-        // Pre-scan: determine if any v16..v31 is referenced (selects scr0 = 20 vs 36)
-        // and for VS track highest param export (1..3 for v8..v19).
-        mov w24, RDNA_SCR0_LO   // vScr0 (default 20 -> 24 VGPRs)
+        // Pre-scan: find max referenced virtual register (0..95) to select tightest VGPR tier:
+        //   <16 -> scr0=20 (24 VGPRs), <32 -> scr0=36 (40), <64 -> scr0=68 (72), <96 -> scr0=100 (104)
+        mov w24, 0              // max_vreg
         mov x4, 0
     .prescan:
         cmp x4, x23
@@ -549,16 +552,13 @@ rdna_lower_shader_ir_gen:
         csel w12, w11, w12, hi
         str w12, [sp, frame.vs_params]
     .ps_chk_dst16:
+        mov w10, w7
         cmp w6, shir.SH_OP_SAMPLE_TEX2D
-        b.ne .ps_chk_dst16_1
-        cmp w7, 13
-        b.lo .ps_chk_s01
-        mov w24, RDNA_SCR0_HI
-        b .ps_chk_s01
-    .ps_chk_dst16_1:
-        cmp w7, 16
-        b.lo .ps_chk_s01
-        mov w24, RDNA_SCR0_HI
+        b.ne .ps_chk_dst_max
+        add w10, w7, 3
+    .ps_chk_dst_max:
+        cmp w10, w24
+        csel w24, w10, w24, hi
     .ps_chk_s01:
         // Ops where src0 is NOT a vreg: MOV_IMM, MOV_UNIFORM, MOV_SYS, BARY_F (slot), LOAD_U32 (buf)
         cmp w6, shir.SH_OP_MOV_IMM
@@ -571,12 +571,13 @@ rdna_lower_shader_ir_gen:
         b.eq .ps_nx
         cmp w6, shir.SH_OP_LOAD_U32
         b.eq .ps_chk_s1
-        cmp w8, 16
-        b.lo .ps_chk_s1_gate
-        mov w24, RDNA_SCR0_HI
+        cmp w8, w24
+        csel w24, w8, w24, hi
     .ps_chk_s1_gate:
-        // Ops where src1 is a vreg: binary ALU, STORE_U32, STORE_SHARED, ATOMIC_ADD, IF, WHILE_COND, FMA
+        // Ops where src1 is a vreg: binary ALU, STORE_U32, STORE_SHARED, ATOMIC_ADD, IF, WHILE_COND, FMA, SELECT
         cmp w6, shir.SH_OP_FMA
+        b.eq .ps_chk_fma
+        cmp w6, shir.SH_OP_SELECT
         b.eq .ps_chk_fma
         cmp w6, shir.SH_OP_ADD_U32
         b.lo .ps_nx
@@ -599,22 +600,32 @@ rdna_lower_shader_ir_gen:
         cmp w6, shir.SH_OP_ATOMIC_ADD_U32
         b.ne .ps_nx
     .ps_chk_s1:
-        cmp w9, 16
-        b.lo .ps_nx
-        mov w24, RDNA_SCR0_HI
+        cmp w9, w24
+        csel w24, w9, w24, hi
         b .ps_nx
     .ps_chk_fma:
-        cmp w9, 16
-        b.hs .ps_set_hi
+        cmp w9, w24
+        csel w24, w9, w24, hi
         ldr w10, [x5, shir.ShaderIrOp.imm32]
-        cmp w10, 16
-        b.lo .ps_nx
-    .ps_set_hi:
-        mov w24, RDNA_SCR0_HI
+        cmp w10, w24
+        csel w24, w10, w24, hi
     .ps_nx:
         add x4, x4, 1
         b .prescan
     .ps_done:
+        // Map max_vreg (w24) -> vScr0 tier (20, 36, 68, 100)
+        mov w10, RDNA_SCR0_LO
+        cmp w24, 16
+        b.lo .ps_set_tier
+        mov w10, RDNA_SCR0_HI
+        cmp w24, 32
+        b.lo .ps_set_tier
+        mov w10, RDNA_SCR0_64
+        cmp w24, 64
+        b.lo .ps_set_tier
+        mov w10, RDNA_SCR0_96
+    .ps_set_tier:
+        mov w24, w10
 
         // Main lowering loop: x25=op_idx, w26=cf_depth, w27=max_cf_depth, w28=saw_end
         mov x25, 0
@@ -1195,7 +1206,40 @@ rdna_lower_shader_ir_gen:
         b.eq .do_trig
         mov w10, RDNA_VOP1_COS_F32
         cmp w5, shir.SH_OP_FCOS
+        b.eq .do_trig
+        // SH_OP_SELECT (52): dst = (src0 != 0) ? src1 : imm32(src2)
+        // Emits 2-insn branchless: v_cmp_ne_u32_e32 vcc_lo, 0, v[src0]; v_cndmask_b32_e32 v[dst], v[src2], v[src1], vcc_lo
+        cmp w5, shir.SH_OP_SELECT
         b.ne .c_store_u32
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        cmp w9, shir.VREG_MAX
+        b.hs .fail
+        add w10, w7, RDNA_V0_BASE
+        movi w1, 0x7d8a0080     // GFX10: v_cmp_ne_u32_e32 vcc_lo, 0, vS
+        movi w11, 0x7c9a0080    // GFX11: v_cmp_ne_u32_e32 vcc_lo, 0, vS
+        ldr x15, [sp, frame.out + RdnaOut.gen]
+        cmp w15, RDNA_GEN_3
+        csel w1, w11, w1, eq
+        orr w1, w1, w10, lsl 9
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        mov w0, RDNA_VOP2_CNDMASK_B32
+        add w1, w6, RDNA_V0_BASE
+        add w2, w9, RDNA_V0_BASE
+        orr w2, w2, 0x100       // src0 = false val (v[src2])
+        add w3, w8, RDNA_V0_BASE // vsrc1 = true val (v[src1])
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
     .do_trig:
         cmp w6, shir.VREG_MAX
         b.hs .fail
@@ -1872,10 +1916,7 @@ rdna_lower_shader_ir_gen:
         lsl x5, x4, 2           // code_bytes = dwords * 4
         str x5, [x20, shir.ShaderArtifact.code_bytes]
         str w4, [x20, shir.ShaderArtifact.instr_units]
-        mov w5, RDNA_VGPRS_LO
-        mov w6, RDNA_VGPRS_HI
-        cmp w24, RDNA_SCR0_HI
-        csel w5, w6, w5, eq
+        add w5, w24, 4          // full_regs = vScr0 + 4 (24 / 40 / 72 / 104 VGPRs)
         str w5, [x20, shir.ShaderArtifact.full_regs]
         // const_vec4s: for VS = vs_params (1..3); for CS = LDS 512B blocks
         ldr w4, [sp, frame.stage]
