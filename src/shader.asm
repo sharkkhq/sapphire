@@ -3320,7 +3320,7 @@ emit_as:
     b.ne .ea_err_nobits
 .ea_reg_ok:
 
-    // Parse target name
+    // Parse target name (or `gpu.target` when --gpu is active)
     ldr x1, [x23]
     cmp x1, x22
     b.ge .ea_err_syn
@@ -3334,7 +3334,40 @@ emit_as:
     add x1, x1, 1
     str x1, [x23]
 
+    // Check `gpu.target`
+    mov x0, x24
+    adr x1, sh_s_gpu_ns
+    bl sys.streq
+    cbz x0, .ea_chk_meta
+    ldr x1, [x23]
+    add x2, x1, 1
+    cmp x2, x22
+    b.ge .ea_chk_meta
+    mov x0, x21
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_DOT
+    b.ne .ea_chk_meta
+    mov x0, x21
+    ldr x1, [x23]
+    add x1, x1, 1
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .ea_err_syn
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, sh_s_target
+    bl sys.strcaseeq
+    cbz x0, .ea_err_syn
+    ldr x1, [x23]
+    add x1, x1, 2
+    str x1, [x23]
+    ldr x24, [x28, kyogre.ST_GPU_NAME]
+    cbz x24, .ea_err_tgt
+
+.ea_chk_meta:
     // Optional `, meta=<prefix>`
+    ldr x1, [x23]
     cmp x1, x22
     b.ge .ea_eol
     mov x0, x21
@@ -3580,6 +3613,8 @@ sh_s_tgt_a7:     byte "adreno_a7xx", 0
 sh_s_tgt_spv:    byte "spirv10", 0
 sh_s_tgt_r2:     byte "amd_rdna2", 0
 sh_s_tgt_r3:     byte "amd_rdna3", 0
+sh_s_gpu_ns:     byte "gpu", 0
+sh_s_target:     byte "target", 0
 
 sh_mf_size:      byte "SIZE", 0
 sh_mf_ilen:      byte "INSTRLEN", 0

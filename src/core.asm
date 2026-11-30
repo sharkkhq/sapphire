@@ -254,6 +254,8 @@ is_directive:
 .d_eif_arch:   byte "elseif_arch", 0
 .d_if_abi:     byte "if_abi", 0
 .d_eif_abi:    byte "elseif_abi", 0
+.d_if_gpu:     byte "if_gpu", 0
+.d_eif_gpu:    byte "elseif_gpu", 0
 .d_if_const:   byte "if_const", 0
 .d_eif_const:  byte "elseif_const", 0
 .d_export:     byte "export", 0
@@ -266,7 +268,7 @@ align 8
     qword .d_qword, .d_f32, .d_f64, .d_fill, .d_align, .d_padto, .d_reserve, .d_include
     qword .d_import, .d_region, .d_emit
     qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame, .d_shader
-    qword .d_if_arch, .d_eif_arch, .d_if_abi, .d_eif_abi, .d_if_const, .d_eif_const
+    qword .d_if_arch, .d_eif_arch, .d_if_abi, .d_eif_abi, .d_if_gpu, .d_eif_gpu, .d_if_const, .d_eif_const
     qword .d_export, .d_extern, .d_alias, .d_dll_imp, 0
 
 align 4
@@ -625,13 +627,32 @@ resolve_sym:
     b .ret
 .res_qual_abi:
     ldr x0, [x28, kyogre.ST_ABI]
-    cbz x0, .res_qual_mod
+    cbz x0, .res_qual_gpu
     ldr x0, [x19, kyogre.EX_A]
     adr x1, .s_abi_ns
     bl sys.streq
-    cbz x0, .res_qual_mod
+    cbz x0, .res_qual_gpu
     ldr x0, [x19, kyogre.EX_B]
     bl core_abi.abi_lookup_const
+    cbz x1, .res_qual_mod
+    mov x4, -1
+    str x4,  [x28, kyogre.ST_EV_RSYM]
+    str x4,  [x28, kyogre.ST_EV_RREG]
+    str xzr, [x28, kyogre.ST_EV_RADD]
+    str xzr, [x28, kyogre.ST_EV_ROP]
+    mov x1, 0
+    mov x2, 0
+    mov x3, 1
+    b .ret
+.res_qual_gpu:
+    ldr x0, [x28, kyogre.ST_GPU]
+    cbz x0, .res_qual_mod
+    ldr x0, [x19, kyogre.EX_A]
+    adr x1, .s_gpu_ns
+    bl sys.streq
+    cbz x0, .res_qual_mod
+    ldr x0, [x19, kyogre.EX_B]
+    bl core_abi.gpu_lookup_const
     cbz x1, .res_qual_mod
     mov x4, -1
     str x4,  [x28, kyogre.ST_EV_RSYM]
@@ -890,6 +911,7 @@ resolve_sym:
     b .fail
 .s_frame_ns:  byte "frame", 0
 .s_abi_ns:     byte "abi", 0
+.s_gpu_ns:     byte "gpu", 0
 .m_bad_frame: byte "unknown frame member", 0
 .m_ext_raw:   byte "'extern' symbol cannot be resolved in flat-binary ('raw') output", 0
 align 4
@@ -1739,6 +1761,12 @@ parse_file_tokens:
     ldr x9, [sp], 16
     cbnz x0, .inact_inc_d
     mov x0, x27
+    adr x1, .kw_if_gpu
+    str x9, [sp, -16]!
+    bl sys.strcaseeq
+    ldr x9, [sp], 16
+    cbnz x0, .inact_inc_d
+    mov x0, x27
     adr x1, .kw_if_const
     str x9, [sp, -16]!
     bl sys.strcaseeq
@@ -1777,6 +1805,10 @@ parse_file_tokens:
     bl sys.strcaseeq
     cbnz x0, .inact_push_if
     mov x0, x27
+    adr x1, .kw_if_gpu
+    bl sys.strcaseeq
+    cbnz x0, .inact_push_if
+    mov x0, x27
     adr x1, .kw_if_const
     bl sys.strcaseeq
     cbnz x0, .inact_push_if
@@ -1788,6 +1820,10 @@ parse_file_tokens:
     adr x1, .kw_eif_abi
     bl sys.strcaseeq
     cbnz x0, .inact_eif_abi
+    mov x0, x27
+    adr x1, .kw_eif_gpu
+    bl sys.strcaseeq
+    cbnz x0, .inact_eif_gpu
     mov x0, x27
     adr x1, .kw_eif_const
     bl sys.strcaseeq
@@ -1840,6 +1876,10 @@ parse_file_tokens:
     add sp, sp, 16
     mov x0, 2                   // kind = abi
     b .inact_eif_common
+.inact_eif_gpu:
+    add sp, sp, 16
+    mov x0, 3                   // kind = gpu
+    b .inact_eif_common
 .inact_eif_const:
     add sp, sp, 16
     mov x0, 0                   // kind = const
@@ -1863,6 +1903,8 @@ parse_file_tokens:
     cbz x0, .inact_ev_const
     cmp x0, 2
     b.eq .inact_ev_abi
+    cmp x0, 3
+    b.eq .inact_ev_gpu
     mov x0, x21
     mov x1, x22
     add x2, sp, 104             // 88 + 16
@@ -1878,6 +1920,14 @@ parse_file_tokens:
     mov x3, x24
     ldr x4, [x26, kyogre.TK_LINE]
     bl core_decl.eval_abi_cond
+    b .inact_ev_done
+.inact_ev_gpu:
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 104             // 88 + 16
+    mov x3, x24
+    ldr x4, [x26, kyogre.TK_LINE]
+    bl core_decl.eval_gpu_cond
     b .inact_ev_done
 .inact_ev_const:
     mov x0, x21
@@ -1960,6 +2010,10 @@ parse_file_tokens:
     bl sys.strcaseeq
     cbnz x0, .act_if_abi
     mov x0, x27
+    adr x1, .kw_if_gpu
+    bl sys.strcaseeq
+    cbnz x0, .act_if_gpu
+    mov x0, x27
     adr x1, .kw_if_const
     bl sys.strcaseeq
     cbnz x0, .act_if_const
@@ -1969,6 +2023,10 @@ parse_file_tokens:
     cbnz x0, .act_eif
     mov x0, x27
     adr x1, .kw_eif_abi
+    bl sys.strcaseeq
+    cbnz x0, .act_eif
+    mov x0, x27
+    adr x1, .kw_eif_gpu
     bl sys.strcaseeq
     cbnz x0, .act_eif
     mov x0, x27
@@ -2050,6 +2108,9 @@ parse_file_tokens:
 .act_if_abi:
     mov x0, 2
     b .act_if_common
+.act_if_gpu:
+    mov x0, 3
+    b .act_if_common
 .act_if_const:
     mov x0, 0
 .act_if_common:
@@ -2061,6 +2122,8 @@ parse_file_tokens:
     cbz x0, .act_ev_const
     cmp x0, 2
     b.eq .act_ev_abi
+    cmp x0, 3
+    b.eq .act_ev_gpu
     mov x0, x21
     mov x1, x22
     add x2, sp, 88
@@ -2076,6 +2139,14 @@ parse_file_tokens:
     mov x3, x24
     ldr x4, [x26, kyogre.TK_LINE]
     bl core_decl.eval_abi_cond
+    b .act_ev_done
+.act_ev_gpu:
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88
+    mov x3, x24
+    ldr x4, [x26, kyogre.TK_LINE]
+    bl core_decl.eval_gpu_cond
     b .act_ev_done
 .act_ev_const:
     mov x0, x21
@@ -4217,6 +4288,8 @@ align 4
 .kw_eif_arch:  byte "elseif_arch", 0
 .kw_if_abi:    byte "if_abi", 0
 .kw_eif_abi:   byte "elseif_abi", 0
+.kw_if_gpu:    byte "if_gpu", 0
+.kw_eif_gpu:   byte "elseif_gpu", 0
 .kw_if_const:  byte "if_const", 0
 .kw_eif_const: byte "elseif_const", 0
 .kw_else:      byte "else", 0

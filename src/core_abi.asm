@@ -728,6 +728,112 @@ abi_lookup_const:
 .ac_islp64:  byte "IS_LP64", 0
 
 align 4
+// gpu_lookup_const(x0=member_name) -> x0=val, x1=found(1/0)
+// Assembly-time GPU target constants (0 bytes emitted).
+gpu_lookup_const:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0
+    ldr x20, [x28, kyogre.ST_GPU]
+    cbz x20, .glc_no
+    adr x2, .glc_tbl
+.glc_lp:
+    ldr x1, [x2, 0]
+    cbz x1, .glc_no
+    str x2, [sp, -16]!
+    mov x0, x19
+    bl sys.strcaseeq
+    ldr x2, [sp], 16
+    cbnz x0, .glc_hit
+    add x2, x2, 16
+    b .glc_lp
+.glc_hit:
+    ldr x3, [x2, 8]             // kind 0..10
+    cmp x3, 10
+    b.eq .glc_tid
+    cmp x3, 5
+    b.eq .glc_1024
+    // Check family: is_amd = (x20 == 2 || x20 == 3), is_adreno = (x20 == 1)
+    mov x4, 0
+    cmp x20, kyogre.GPU_AMD_RDNA2
+    b.eq .glc_amd1
+    cmp x20, kyogre.GPU_AMD_RDNA3
+    b.ne .glc_chk_k
+.glc_amd1:
+    mov x4, 1
+.glc_chk_k:
+    cmp x3, 7                   // IS_AMD
+    b.eq .glc_ret_x4
+    cmp x3, 8                   // IS_ADRENO
+    b.eq .glc_is_adr
+    cmp x3, 9                   // IS_SPIRV
+    b.eq .glc_is_spv
+    // Per-GPU numeric tables indexed by (x20 - 1) in 0..4 (a7xx, rdna2, rdna3, spirv10, shader_ir)
+    sub x5, x20, 1
+    // Table of 5x u32 per kind (0..6): SHADER_ALIGN, TEX_PITCH_ALIGN, DEPTH_ALIGN, MIN_BUF_ALIGN, WAVE_SIZE, MAX_WG, TEX_SLOT_BYTES
+    mov x6, 20
+    adr x7, .glc_vals
+    madd x7, x3, x6, x7
+    ldr w0, [x7, x5, lsl 2]
+    mov x1, 1
+    b .glc_ret
+.glc_tid:
+    mov x0, x20
+    mov x1, 1
+    b .glc_ret
+.glc_1024:
+    mov x0, 1024
+    mov x1, 1
+    b .glc_ret
+.glc_ret_x4:
+    mov x0, x4
+    mov x1, 1
+    b .glc_ret
+.glc_is_adr:
+    cmp x20, kyogre.GPU_ADRENO_A7XX
+    cset x0, eq
+    mov x1, 1
+    b .glc_ret
+.glc_is_spv:
+    cmp x20, kyogre.GPU_SPIRV10
+    cset x0, eq
+    mov x1, 1
+    b .glc_ret
+.glc_no:
+    mov x0, 0
+    mov x1, 0
+.glc_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+.gc_shal:   byte "SHADER_ALIGN", 0
+.gc_tpal:   byte "TEX_PITCH_ALIGN", 0
+.gc_dal:    byte "DEPTH_ALIGN", 0
+.gc_bal:    byte "MIN_BUF_ALIGN", 0
+.gc_wave:   byte "WAVE_SIZE", 0
+.gc_wg:     byte "MAX_WG_SIZE", 0
+.gc_tslot:  byte "TEX_SLOT_BYTES", 0
+.gc_isamd:  byte "IS_AMD", 0
+.gc_isadr:  byte "IS_ADRENO", 0
+.gc_isspv:  byte "IS_SPIRV", 0
+.gc_tid:    byte "TARGET_ID", 0
+align 8
+.glc_tbl:
+    qword .gc_shal, 0, .gc_tpal, 1, .gc_dal, 2, .gc_bal, 3
+    qword .gc_wave, 4, .gc_wg, 5, .gc_tslot, 6
+    qword .gc_isamd, 7, .gc_isadr, 8, .gc_isspv, 9, .gc_tid, 10, 0, 0
+align 4
+.glc_vals:
+    // a7xx, rdna2, rdna3, spirv10, shader_ir
+    dword 128, 256, 256, 4, 4               // 0: SHADER_ALIGN
+    dword 64, 256, 256, 4, 4                // 1: TEX_PITCH_ALIGN
+    dword 4096, 65536, 65536, 4096, 4096    // 2: DEPTH_ALIGN
+    dword 4, 256, 256, 16, 4                // 3: MIN_BUF_ALIGN
+    dword 64, 32, 32, 32, 32                // 4: WAVE_SIZE
+    dword 1024, 1024, 1024, 1024, 1024      // 5: MAX_WG_SIZE
+    dword 80, 48, 48, 0, 0                  // 6: TEX_SLOT_BYTES
+
+align 4
 // abi_resolve_role(x0=role_name) -> x0=kind(0=err, 1=gp_reg, 2=vec_reg, 3=mask, 4=lr_noop), x1=val1, x2=val2, x3=flags_bit
 abi_resolve_role:
     stp x29, x30, [sp, -32]!

@@ -1731,6 +1731,15 @@ write_map_file:
     mov w0, '\n'
     bl sys.out_push_byte
 .wm_no_abi:
+    ldr x1, [x28, kyogre.ST_GPU]
+    cbz x1, .wm_no_gpu
+    adr x0, .wm_s_gpu
+    bl sys.out_cstr
+    ldr x0, [x28, kyogre.ST_GPU_NAME]
+    bl sys.out_cstr
+    mov w0, '\n'
+    bl sys.out_push_byte
+.wm_no_gpu:
     adr x0, .wm_s_org
     bl sys.out_cstr
     ldr x0, [x28, kyogre.ST_ORG]
@@ -1979,6 +1988,7 @@ write_map_file:
 .wm_s_a64:  byte "aarch64\n", 0
 .wm_s_x86:  byte "x86\n", 0
 .wm_s_abi:  byte "abi:        ", 0
+.wm_s_gpu:  byte "gpu:        ", 0
 .wm_s_org:  byte "org:        0x", 0
 .wm_s_req:  byte "\nrequires:   ", 0
 .wm_s_tot:  byte "\ntotal:      ", 0

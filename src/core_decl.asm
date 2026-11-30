@@ -620,6 +620,59 @@ eval_abi_cond:
 .m_bad_abi_c:    byte "unknown ABI target in if_abi/elseif_abi", 0
 
 align 4
+// eval_gpu_cond(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=line) -> x0=1/0
+eval_gpu_cond:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x3
+    mov x20, x4
+    mov x21, x2
+    ldr x6, [x21]
+    cmp x6, x1
+    b.ge .egc_bad
+    mov x1, x6
+    bl lexer.tok_ptr
+    ldr x7, [x0, kyogre.TK_KIND]
+    cmp x7, kyogre.TOK_IDENT
+    b.ne .egc_bad
+    ldr x0, [x0, kyogre.TK_TEXT]
+    ldr x6, [x21]
+    add x6, x6, 1
+    str x6, [x21]
+    bl kyogre.lookup_gpu_tag
+    cmp x0, 0
+    b.lt .egc_bad
+    ldr x22, [x28, kyogre.ST_GPU]
+    cmp x0, 5
+    b.le .egc_exact
+    // 10 = amd/rdna (GPU_AMD_RDNA2 | GPU_AMD_RDNA3)
+    cmp x22, kyogre.GPU_AMD_RDNA2
+    b.eq .egc_yes
+    cmp x22, kyogre.GPU_AMD_RDNA3
+    cset x0, eq
+    b .egc_ret
+.egc_yes:
+    mov x0, 1
+    b .egc_ret
+.egc_exact:
+    cmp x22, x0
+    cset x0, eq
+    b .egc_ret
+.egc_bad:
+    mov x0, x19
+    mov x1, x20
+    adr x2, .m_bad_gpu_c
+    bl sys.diag_err
+    mov x0, 0
+.egc_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+.m_bad_gpu_c:    byte "unknown GPU target in if_gpu/elseif_gpu", 0
+
+align 4
 // eval_const_cond(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=mod_idx, x5=cur_scope) -> x0=1/0
 eval_const_cond:
     stp x29, x30, [sp, -80]!
