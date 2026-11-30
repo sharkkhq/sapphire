@@ -579,3 +579,108 @@ for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
     "$KY" advise --abi "$abi" --contracts "$TMP/xabi_frame.asm" | grep -q '\[PROVEN  \] xabi_frame.xabi_fn'
 done
 echo "PASS: x86-64 XMM frame save/restore, Win64 contract proofs, abi.lr/s0/fs0 & shadow outargs verified"
+
+echo "=== 6. Opt-In Native/C Struct Layouts (layout=c/abi/packed), ptr/usize/c_long & ALIGN ==="
+cat > "$TMP/layouts.asm" <<'EOF'
+bits 64
+
+// Default struct stays byte-packed (100% backwards-compatible)
+struct WireHdr
+    tag: u8
+    val: u64
+end
+assert WireHdr.tag == 0
+assert WireHdr.val == 1
+assert WireHdr.SIZE == 9
+assert WireHdr.ALIGN == 1
+
+// Explicit packed
+struct PackedHdr, packed
+    a: u8
+    b: u32
+end
+assert PackedHdr.b == 1
+assert PackedHdr.SIZE == 5
+assert PackedHdr.ALIGN == 1
+
+// Native C layout: natural alignment + tail padding
+struct CInner, layout=c
+    tag:  u8
+    code: u32
+    flag: u8
+    next: ptr
+    tail: u8
+end
+assert CInner.tag  == 0
+assert CInner.code == 4
+assert CInner.flag == 8
+assert CInner.next == 16
+assert CInner.tail == 24
+assert CInner.SIZE == 32
+assert CInner.ALIGN == 8
+
+// Nested C struct preserves inner ALIGN
+struct COuter, layout=c
+    kind:  u8
+    inner: CInner
+    end_b: u8
+end
+assert COuter.kind  == 0
+assert COuter.inner == 8
+assert COuter.end_b == 40
+assert COuter.SIZE  == 48
+assert COuter.ALIGN == 8
+
+// ABI-sensitive c_long (LP64 = 8B vs LLP64 = 4B)
+struct CLongRec, layout=abi
+    tag: u8
+    lv:  c_long
+end
+if_abi llp64
+    assert CLongRec.lv == 4
+    assert CLongRec.SIZE == 8
+    assert CLongRec.ALIGN == 4
+elseif_abi lp64
+    assert CLongRec.lv == 8
+    assert CLongRec.SIZE == 16
+    assert CLongRec.ALIGN == 8
+end
+
+// ptr/usize/c_long in frame locals
+f:
+    frame locals(p: ptr, n: usize, lv: c_long) align 16
+        assert frame.p == 0
+        assert frame.n == 8
+        assert frame.lv == 16
+    end
+    ret
+EOF
+
+for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
+    "$KY" as --abi "$abi" "$TMP/layouts.asm" -o "$TMP/layouts_${abi}.bin"
+done
+
+# Cross-check CInner & COuter offsets/sizes against real C compiler oracle on host
+cat > "$TMP/c_oracle.c" <<'EOF'
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+struct CInner { uint8_t tag; uint32_t code; uint8_t flag; void *next; uint8_t tail; };
+struct COuter { uint8_t kind; struct CInner inner; uint8_t end_b; };
+int main(void) {
+    assert(offsetof(struct CInner, tag) == 0);
+    assert(offsetof(struct CInner, code) == 4);
+    assert(offsetof(struct CInner, flag) == 8);
+    assert(offsetof(struct CInner, next) == 16);
+    assert(offsetof(struct CInner, tail) == 24);
+    assert(sizeof(struct CInner) == 32);
+    assert(_Alignof(struct CInner) == 8);
+    assert(offsetof(struct COuter, inner) == 8);
+    assert(offsetof(struct COuter, end_b) == 40);
+    assert(sizeof(struct COuter) == 48);
+    assert(_Alignof(struct COuter) == 8);
+    return 0;
+}
+EOF
+$CLANG $CLANG_FLAGS "$TMP/c_oracle.c" -o "$TMP/c_oracle" && "$TMP/c_oracle"
+echo "PASS: layout=c/abi/packed, ptr/usize/c_long (LP64 vs LLP64), ALIGN & C compiler oracle verified"

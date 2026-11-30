@@ -7095,15 +7095,88 @@ add_const_int:
 .m_dup_ci: byte "duplicate struct/enum constant name in module", 0
 
 align 4
+// lookup_prim_type(x0=type_name, x1=cur_bits) -> x0=size (1/2/4/8, or 0 if not primitive)
+// Supports u8..u64, i8..i64, f32, f64, ptr, usize, isize, c_long, c_ulong.
+lookup_prim_type:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0                 // name
+    mov x20, x1                 // cur_bits
+    adr x2, .lpt_tbl
+.lpt_lp:
+    ldr x1, [x2, 0]
+    cbz x1, .lpt_no
+    str x2, [sp, -16]!
+    mov x0, x19
+    bl sys.streq
+    ldr x2, [sp], 16
+    cbnz x0, .lpt_hit
+    add x2, x2, 16
+    b .lpt_lp
+.lpt_hit:
+    ldr x0, [x2, 8]
+    cmp x0, 16
+    b.lt .lpt_ret               // fixed size 1, 2, 4, 8
+    cmp x0, 16
+    b.eq .lpt_ptr               // ptr/usize/isize -> cur_bits / 8
+    // 17: c_long / c_ulong -> 4 on LLP64 (win64_x64/win64_a64), else cur_bits / 8
+    ldr x3, [x28, kyogre.ST_ABI]
+    cmp x3, kyogre.ABI_WIN64_X64
+    b.eq .lpt_4
+    cmp x3, kyogre.ABI_WIN64_A64
+    b.eq .lpt_4
+.lpt_ptr:
+    lsr x0, x20, 3
+    cbnz x0, .lpt_ret
+    mov x0, 8
+    b .lpt_ret
+.lpt_4:
+    mov x0, 4
+    b .lpt_ret
+.lpt_no:
+    mov x0, 0
+.lpt_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+.pt_u8:     byte "u8", 0
+.pt_i8:     byte "i8", 0
+.pt_u16:    byte "u16", 0
+.pt_i16:    byte "i16", 0
+.pt_u32:    byte "u32", 0
+.pt_i32:    byte "i32", 0
+.pt_f32:    byte "f32", 0
+.pt_u64:    byte "u64", 0
+.pt_i64:    byte "i64", 0
+.pt_f64:    byte "f64", 0
+.pt_ptr:    byte "ptr", 0
+.pt_usize:  byte "usize", 0
+.pt_isize:  byte "isize", 0
+.pt_clong:  byte "c_long", 0
+.pt_culong: byte "c_ulong", 0
+align 8
+.lpt_tbl:
+    qword .pt_u8, 1, .pt_i8, 1, .pt_u16, 2, .pt_i16, 2
+    qword .pt_u32, 4, .pt_i32, 4, .pt_f32, 4
+    qword .pt_u64, 8, .pt_i64, 8, .pt_f64, 8
+    qword .pt_ptr, 16, .pt_usize, 16, .pt_isize, 16
+    qword .pt_clong, 17, .pt_culong, 17, 0, 0
+
+align 4
 // parse_struct_decl(x0=mod, x1=scope, x2=bits, x3=toks, x4=ntoks, x5=pos_ptr, x6=file, x7=kw_line)
 parse_struct_decl:
-    stp x29, x30, [sp, -112]!
+    stp x29, x30, [sp, -144]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
     stp x25, x26, [sp, 64]
     str x27, [sp, 80]
     stp x0, x1, [sp, 96]        // [sp,96]=mod, [sp,104]=scope
+    // [sp,112]=is_c_layout (0=packed, 1=c/abi), [sp,120]=max_align, [sp,128]=cur_field_align
+    str xzr, [sp, 112]
+    mov x8, 1
+    str x8, [sp, 120]
+    str x8, [sp, 128]
     mov x19, x3                 // toks
     mov x20, x4                 // ntoks
     mov x21, x5                 // pos_ptr
@@ -7131,6 +7204,84 @@ parse_struct_decl:
     bl find_mod_by_name
     cmp x0, 0
     b.ge .err_hdr
+
+    // Optional `, packed` or `, layout=c|abi|packed`
+    ldr x8, [x21]
+    cmp x8, x20
+    b.ge .st_hdr_eol
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    ldr x9, [x0, kyogre.TK_KIND]
+    cmp x9, kyogre.TOK_COMMA
+    b.ne .st_hdr_eol
+    add x8, x8, 1
+    str x8, [x21]
+    cmp x8, x20
+    b.ge .err_hdr
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    ldr x9, [x0, kyogre.TK_KIND]
+    cmp x9, kyogre.TOK_IDENT
+    b.ne .err_hdr
+    ldr x10, [x0, kyogre.TK_TEXT]
+    add x8, x8, 1
+    str x8, [x21]
+    mov x0, x10
+    adr x1, .s_packed
+    str x10, [sp, -16]!
+    bl sys.strcaseeq
+    ldr x10, [sp], 16
+    cbnz x0, .st_hdr_eol        // packed -> is_c_layout remains 0
+    mov x0, x10
+    adr x1, .s_layout
+    bl sys.strcaseeq
+    cbz x0, .err_hdr
+    // Expect '=' <c|abi|packed>
+    ldr x8, [x21]
+    cmp x8, x20
+    b.ge .err_hdr
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    ldr x9, [x0, kyogre.TK_KIND]
+    cmp x9, kyogre.TOK_EQ
+    b.ne .err_hdr
+    add x8, x8, 1
+    str x8, [x21]
+    cmp x8, x20
+    b.ge .err_hdr
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    ldr x9, [x0, kyogre.TK_KIND]
+    cmp x9, kyogre.TOK_IDENT
+    b.ne .err_hdr
+    ldr x10, [x0, kyogre.TK_TEXT]
+    add x8, x8, 1
+    str x8, [x21]
+    mov x0, x10
+    adr x1, .s_lay_c
+    str x10, [sp, -16]!
+    bl sys.strcaseeq
+    ldr x10, [sp], 16
+    cbnz x0, .st_set_c
+    mov x0, x10
+    adr x1, .s_lay_abi
+    str x10, [sp, -16]!
+    bl sys.strcaseeq
+    ldr x10, [sp], 16
+    cbnz x0, .st_set_c
+    mov x0, x10
+    adr x1, .s_packed
+    bl sys.strcaseeq
+    cbz x0, .err_hdr
+    b .st_hdr_eol
+.st_set_c:
+    mov x8, 1
+    str x8, [sp, 112]
+.st_hdr_eol:
     mov x0, x19
     mov x1, x20
     mov x2, x21
@@ -7207,6 +7358,10 @@ parse_struct_decl:
     b.ne .err_al
     add x25, x25, x3
     bic x25, x25, x3
+    ldr x4, [sp, 120]
+    cmp x0, x4
+    csel x4, x0, x4, hi
+    str x4, [sp, 120]
     b .st_eol
 .err_al:
     mov x0, x22
@@ -7258,49 +7413,18 @@ parse_struct_decl:
     str x8, [x21]
     str x10, [sp, -16]!         // save type name
 
-    // Primitive types u8/i8/u16/i16/u32/i32/u64/i64
+    // Primitive types via shared lookup_prim_type
     mov x0, x10
-    adr x1, .t_u8
-    bl sys.streq
-    cbnz x0, .sz1
-    ldr x0, [sp]
-    adr x1, .t_i8
-    bl sys.streq
-    cbnz x0, .sz1
-    ldr x0, [sp]
-    adr x1, .t_u16
-    bl sys.streq
-    cbnz x0, .sz2
-    ldr x0, [sp]
-    adr x1, .t_i16
-    bl sys.streq
-    cbnz x0, .sz2
-    ldr x0, [sp]
-    adr x1, .t_u32
-    bl sys.streq
-    cbnz x0, .sz4
-    ldr x0, [sp]
-    adr x1, .t_i32
-    bl sys.streq
-    cbnz x0, .sz4
-    ldr x0, [sp]
-    adr x1, .t_f32
-    bl sys.streq
-    cbnz x0, .sz4
-    ldr x0, [sp]
-    adr x1, .t_u64
-    bl sys.streq
-    cbnz x0, .sz8
-    ldr x0, [sp]
-    adr x1, .t_i64
-    bl sys.streq
-    cbnz x0, .sz8
-    ldr x0, [sp]
-    adr x1, .t_f64
-    bl sys.streq
-    cbnz x0, .sz8
+    mov x1, x23                 // cur_bits
+    bl lookup_prim_type
+    cbz x0, .st_nested
+    add sp, sp, 16              // drop saved type name
+    mov x10, x0                 // elem_sz
+    str x0, [sp, 128]           // cur_field_align = elem_sz
+    b .chk_arr
 
-    // Nested struct type: Type or mod.Type -> resolve Type.SIZE
+.st_nested:
+    // Nested struct type: Type or mod.Type -> resolve Type.SIZE (+ optional Type.ALIGN)
     ldr x10, [sp], 16           // tn
     ldr x11, [sp, 96]           // target_mod = cur mod
     ldr x8, [x21]
@@ -7338,42 +7462,60 @@ parse_struct_decl:
 .nested_local:
     ldr x11, [sp, 96]
 .nested_lookup:
+    stp x10, x11, [sp, -16]!    // save (type_name, target_mod) for optional ALIGN lookup
     mov x0, x10
     adr x1, .s_SIZE
-    str x11, [sp, -16]!
     bl sys.str_join_dot
-    ldr x11, [sp], 16
     mov x1, x0
-    mov x0, x11
-    str x11, [sp, -16]!
+    ldr x0, [sp, 8]             // target_mod
     bl find_ordinary_sym
-    ldr x11, [sp], 16
     cmp x0, 0
-    b.lt .err_type
+    b.lt .err_type_pop
     bl sym_ptr
     ldr x4, [x0, kyogre.SM_KIND]
     cmp x4, kyogre.SYM_CONST
-    b.ne .err_type
+    b.ne .err_type_pop
     ldr x0, [x0, kyogre.SM_ADDR]
-    mov x1, x11
+    ldr x1, [sp, 8]
     mov x2, -1
     bl eval_layout_int
-    cbz x2, .st_skip
-    cbnz x1, .err_type
+    cbz x2, .st_skip_pop
+    cbnz x1, .err_type_pop
     mov x10, x0                 // elem_sz
+    // Optional Type.ALIGN lookup (default 1)
+    mov x4, 1
+    str x4, [sp, 128 + 16]      // cur_field_align = 1
+    ldr x0, [sp, 0]             // type_name
+    adr x1, .s_ALIGN
+    str x10, [sp, -16]!
+    bl sys.str_join_dot
+    mov x1, x0
+    ldr x0, [sp, 8 + 16]        // target_mod
+    bl find_ordinary_sym
+    cmp x0, 0
+    b.lt .nest_al_done
+    bl sym_ptr
+    ldr x4, [x0, kyogre.SM_KIND]
+    cmp x4, kyogre.SYM_CONST
+    b.ne .nest_al_done
+    ldr x0, [x0, kyogre.SM_ADDR]
+    ldr x1, [sp, 8 + 16]
+    mov x2, -1
+    bl eval_layout_int
+    cbz x2, .nest_al_done
+    cbnz x1, .nest_al_done
+    cbz x0, .nest_al_done
+    str x0, [sp, 128 + 32]      // cur_field_align = Type.ALIGN
+.nest_al_done:
+    ldr x10, [sp], 16
+    add sp, sp, 16
     b .chk_arr
-
-.sz1: add sp, sp, 16
-    mov x10, 1
-    b .chk_arr
-.sz2: add sp, sp, 16
-    mov x10, 2
-    b .chk_arr
-.sz4: add sp, sp, 16
-    mov x10, 4
-    b .chk_arr
-.sz8: add sp, sp, 16
-    mov x10, 8
+.err_type_pop:
+    add sp, sp, 16
+    b .err_type
+.st_skip_pop:
+    add sp, sp, 16
+    b .st_skip
 
 .chk_arr:
     // Optional `[count]`
@@ -7422,6 +7564,18 @@ parse_struct_decl:
     str x8, [x21]
 
 .add_fld:
+    // Apply natural field alignment when `layout=c` / `layout=abi`
+    ldr x4, [sp, 112]
+    cbz x4, .af_no_al
+    ldr x5, [sp, 128]           // cur_field_align
+    sub x6, x5, 1
+    add x25, x25, x6
+    bic x25, x25, x6
+    ldr x7, [sp, 120]           // max_align
+    cmp x5, x7
+    csel x7, x5, x7, hi
+    str x7, [sp, 120]
+.af_no_al:
     mul x12, x10, x11           // field_bytes
     str x12, [sp, -16]!
     mov x0, x19
@@ -7462,6 +7616,14 @@ parse_struct_decl:
     mov x2, x21
     mov x3, x22
     bl expect_eol
+    // Tail-pad struct size to max_align when `layout=c` / `layout=abi`
+    ldr x4, [sp, 112]
+    cbz x4, .st_emit_sz
+    ldr x5, [sp, 120]
+    sub x6, x5, 1
+    add x25, x25, x6
+    bic x25, x25, x6
+.st_emit_sz:
     mov x0, x24
     adr x1, .s_SIZE
     bl sys.str_join_dot
@@ -7470,6 +7632,19 @@ parse_struct_decl:
     ldr x1, [sp, 104]
     mov x2, x23
     mov x4, x25                 // total size
+    mov x5, 0
+    mov x6, x22
+    mov x7, x27
+    bl add_const_int
+    // Emit <Struct>.ALIGN (1 for packed, max_align for layout=c/explicit align)
+    mov x0, x24
+    adr x1, .s_ALIGN
+    bl sys.str_join_dot
+    mov x3, x0
+    ldr x0, [sp, 96]
+    ldr x1, [sp, 104]
+    mov x2, x23
+    ldr x4, [sp, 120]
     mov x5, 0
     mov x6, x22
     mov x7, x27
@@ -7514,22 +7689,17 @@ parse_struct_decl:
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
+    ldp x29, x30, [sp], 144
     ret
-.s_end:   byte "end", 0
-.s_pad:   byte "pad", 0
-.s_align: byte "align", 0
-.s_SIZE:  byte "SIZE", 0
-.t_u8:    byte "u8", 0
-.t_i8:    byte "i8", 0
-.t_u16:   byte "u16", 0
-.t_i16:   byte "i16", 0
-.t_u32:   byte "u32", 0
-.t_i32:   byte "i32", 0
-.t_f32:   byte "f32", 0
-.t_u64:   byte "u64", 0
-.t_i64:   byte "i64", 0
-.t_f64:   byte "f64", 0
+.s_end:    byte "end", 0
+.s_pad:    byte "pad", 0
+.s_align:  byte "align", 0
+.s_SIZE:   byte "SIZE", 0
+.s_ALIGN:  byte "ALIGN", 0
+.s_packed: byte "packed", 0
+.s_layout: byte "layout", 0
+.s_lay_c:  byte "c", 0
+.s_lay_abi: byte "abi", 0
 .m_st_hdr:  byte "malformed or reserved struct name", 0
 .m_st_fld:  byte "malformed field inside struct", 0
 .m_st_type: byte "unknown field type inside struct", 0
@@ -8314,45 +8484,13 @@ parse_reserve_type:
     add x4, x4, 1
     str x4, [x21]
     mov x0, x25
-    adr x1, .prt_u8
-    bl sys.strcaseeq
-    cbnz x0, .prt1
-    mov x0, x25
-    adr x1, .prt_i8
-    bl sys.strcaseeq
-    cbnz x0, .prt1
-    mov x0, x25
-    adr x1, .prt_u16
-    bl sys.strcaseeq
-    cbnz x0, .prt2
-    mov x0, x25
-    adr x1, .prt_i16
-    bl sys.strcaseeq
-    cbnz x0, .prt2
-    mov x0, x25
-    adr x1, .prt_u32
-    bl sys.strcaseeq
-    cbnz x0, .prt4
-    mov x0, x25
-    adr x1, .prt_i32
-    bl sys.strcaseeq
-    cbnz x0, .prt4
-    mov x0, x25
-    adr x1, .prt_f32
-    bl sys.strcaseeq
-    cbnz x0, .prt4
-    mov x0, x25
-    adr x1, .prt_u64
-    bl sys.strcaseeq
-    cbnz x0, .prt8
-    mov x0, x25
-    adr x1, .prt_i64
-    bl sys.strcaseeq
-    cbnz x0, .prt8
-    mov x0, x25
-    adr x1, .prt_f64
-    bl sys.strcaseeq
-    cbnz x0, .prt8
+    mov x1, 64
+    bl lookup_prim_type
+    cbz x0, .prt_struct
+    mov x1, x0
+    mov x2, 1
+    b .prt_ret
+.prt_struct:
     ldr x4, [x21]
     mov x6, x23
     mov x7, x25

@@ -1289,47 +1289,11 @@ parse_open:
     add x8, x8, 1
     str x8, [x21]
 
-    // Primitive types
+    // Primitive types via shared core.lookup_prim_type
     mov x0, x25
-    adr x1, .t_u8
-    bl sys.streq
-    cbnz x0, .lt_1
-    mov x0, x25
-    adr x1, .t_i8
-    bl sys.streq
-    cbnz x0, .lt_1
-    mov x0, x25
-    adr x1, .t_u16
-    bl sys.streq
-    cbnz x0, .lt_2
-    mov x0, x25
-    adr x1, .t_i16
-    bl sys.streq
-    cbnz x0, .lt_2
-    mov x0, x25
-    adr x1, .t_u32
-    bl sys.streq
-    cbnz x0, .lt_4
-    mov x0, x25
-    adr x1, .t_i32
-    bl sys.streq
-    cbnz x0, .lt_4
-    mov x0, x25
-    adr x1, .t_f32
-    bl sys.streq
-    cbnz x0, .lt_4
-    mov x0, x25
-    adr x1, .t_u64
-    bl sys.streq
-    cbnz x0, .lt_8
-    mov x0, x25
-    adr x1, .t_i64
-    bl sys.streq
-    cbnz x0, .lt_8
-    mov x0, x25
-    adr x1, .t_f64
-    bl sys.streq
-    cbnz x0, .lt_8
+    ldr x1, [sp, 104]           // bits
+    bl core.lookup_prim_type
+    cbnz x0, .lt_prim_ok
 
     // Struct type: TypeName or mod.TypeName -> lookup <TypeName>.SIZE
     ldr x26, [sp, 88]           // tmod = mod
@@ -1382,13 +1346,9 @@ parse_open:
     mov x26, x0                 // elem_sz
     b .lt_chk_arr
 
-.lt_1: mov x26, 1
+.lt_prim_ok:
+    mov x26, x0
     b .lt_chk_arr
-.lt_2: mov x26, 2
-    b .lt_chk_arr
-.lt_4: mov x26, 4
-    b .lt_chk_arr
-.lt_8: mov x26, 8
 
 .lt_chk_arr:
     mov x27, 1                  // count = 1
@@ -1736,16 +1696,6 @@ parse_open:
 .s_SIZE:     byte "SIZE", 0
 .s_LOCALS:   byte "LOCALS", 0
 .s_OUTARGS:  byte "OUTARGS", 0
-.t_u8:      byte "u8", 0
-.t_i8:      byte "i8", 0
-.t_u16:     byte "u16", 0
-.t_i16:     byte "i16", 0
-.t_u32:     byte "u32", 0
-.t_i32:     byte "i32", 0
-.t_f32:     byte "f32", 0
-.t_u64:     byte "u64", 0
-.t_i64:     byte "i64", 0
-.t_f64:     byte "f64", 0
 .m_bits64:   byte "'frame' requires 64-bit mode", 0
 .m_hdr:      byte "unexpected token in 'frame' header", 0
 .m_clause:   byte "unknown clause in 'frame' (expected save, locals, or align)", 0
