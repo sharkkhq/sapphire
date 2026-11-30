@@ -2059,7 +2059,7 @@ ext_parse_let:
     mov x1, 5
     bl ext_adv
     mov x0, x22
-    bl core.abi_resolve_role
+    bl core_abi.abi_resolve_role
     cmp x0, 1                   // must resolve to a single GP register
     b.ne .err_reg
     mov x2, x1
@@ -3449,7 +3449,7 @@ ext_parse_match:
     mov x1, x20
     bl ext_new_priv
     mov x22, x0                 // exit_lbl
-    bl core.next_match_id
+    bl core_emit.next_match_id
     str x0, [sp, 136]           // match_id
     mov x23, 0                  // had_multi = 0
     mov x0, 1024
@@ -3600,7 +3600,7 @@ ext_parse_match:
     ldr x2, [x2]
     mov x5, x20                 // line
     ldr x6, [x19, EC_FILE]
-    bl core.record_match_case
+    bl core_emit.record_match_case
     add x5, x26, x25, lsl 4
     ldr x2, [x5]                // is_zero
     ldr x3, [x5, 8]             // expr
@@ -3699,7 +3699,7 @@ ext_parse_match:
     ldr x2, [x2]
     mov x5, x20
     ldr x6, [x19, EC_FILE]
-    bl core.record_match_case
+    bl core_emit.record_match_case
 
     add x5, x26, x25, lsl 4
     ldr x6, [x5]                // is_zero

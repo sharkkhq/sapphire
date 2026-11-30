@@ -996,7 +996,7 @@ _start:
 .as_inc_attached:
     add x0, x24, 2
 .as_inc_add:
-    bl core.add_inc_dir
+    bl core_decl.add_inc_dir
     b .as_next
 
 .as_opt_def:
@@ -1010,7 +1010,7 @@ _start:
 .as_def_attached:
     add x0, x24, 2
 .as_def_add:
-    bl core.add_cli_define
+    bl core_decl.add_cli_define
     cbz x0, .bad_opt
     b .as_next
 
@@ -1098,7 +1098,7 @@ _start:
     csel x22, x1, x22, eq
 .as_have_out:
     mov x0, x21
-    bl core.assemble_file
+    bl core_emit.assemble_file
     cbz x0, .exit_err
 
     // Write output binary
@@ -1110,18 +1110,18 @@ _start:
     // Optional --expand output to stdout (restores ST_OUT_BUF/ST_OUT_LEN for --list/--map)
     ldr x0, [x28, ST_SHOW_EXPAND]
     cbz x0, .as_chk_list
-    bl core.write_expand_stdout
+    bl core_emit.write_expand_stdout
 .as_chk_list:
     // Optional --list <file> output (runs before --map so binary bytes are still in ST_OUT_BUF)
     ldr x0, [x28, ST_LIST_PATH]
     cbz x0, .as_chk_map
-    bl core.write_list_file
+    bl core_emit.write_list_file
     cbnz x0, .write_err
 .as_chk_map:
     // Optional --map <file> output
     ldr x0, [x28, ST_MAP_PATH]
     cbz x0, .as_ok_exit
-    bl core.write_map_file
+    bl core_emit.write_map_file
     cbnz x0, .write_err
 .as_ok_exit:
     mov x0, 0
@@ -1365,7 +1365,7 @@ _start:
 .adv_inc_att:
     add x0, x24, 2
 .adv_inc_add:
-    bl core.add_inc_dir
+    bl core_decl.add_inc_dir
     b .adv_next
 
 .adv_opt_def:
@@ -1379,7 +1379,7 @@ _start:
 .adv_def_att:
     add x0, x24, 2
 .adv_def_add:
-    bl core.add_cli_define
+    bl core_decl.add_cli_define
     cbz x0, .bad_opt
     b .adv_next
 
@@ -1450,7 +1450,7 @@ _start:
     cbz x0, .bad_abi
     cbz x21, .missing_in
     mov x0, x21
-    bl core.assemble_file
+    bl core_emit.assemble_file
     cbz x0, .exit_err
 
     bl advise.run_advise
@@ -1741,6 +1741,12 @@ align 4
 include once "expr.asm"
 align 4
 include once "core.asm"
+align 4
+include once "core_emit.asm"
+align 4
+include once "core_decl.asm"
+align 4
+include once "core_abi.asm"
 align 4
 include once "shader.asm" as shdr
 emit gpu_ir3.text

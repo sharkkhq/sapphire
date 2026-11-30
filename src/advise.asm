@@ -2583,37 +2583,37 @@ expand_cpu_features:
 first_missing_feat_name:
     tst x0, kyogre.CPU_FEAT_SHANI
     b.eq .fmf_f3
-    adr x0, core.kf_shani
+    adr x0, core_decl.kf_shani
     ret
 .fmf_f3:
     tst x0, kyogre.CPU_FEAT_FMA3
     b.eq .fmf_a2
-    adr x0, core.kf_fma3
+    adr x0, core_decl.kf_fma3
     ret
 .fmf_a2:
     tst x0, kyogre.CPU_FEAT_AVX2
     b.eq .fmf_a
-    adr x0, core.kf_avx2
+    adr x0, core_decl.kf_avx2
     ret
 .fmf_a:
     tst x0, kyogre.CPU_FEAT_AVX
     b.eq .fmf_s4
-    adr x0, core.kf_avx
+    adr x0, core_decl.kf_avx
     ret
 .fmf_s4:
     tst x0, kyogre.CPU_FEAT_SSE41
     b.eq .fmf_s2
-    adr x0, core.kf_sse41
+    adr x0, core_decl.kf_sse41
     ret
 .fmf_s2:
     tst x0, kyogre.CPU_FEAT_SSE2
     b.eq .fmf_as
-    adr x0, core.kf_sse2
+    adr x0, core_decl.kf_sse2
     ret
 .fmf_as:
     tst x0, kyogre.CPU_FEAT_ASIMD
     b.eq .fmf_unk
-    adr x0, core.kf_asimd
+    adr x0, core_decl.kf_asimd
     ret
 .fmf_unk:
     adr x0, d_s_unk_f

@@ -3468,7 +3468,7 @@ emit_as:
     mov x5, 0                   // hi = 0
     ldr x6, [sp, 224]           // file
     ldr x7, [sp, 232]           // line
-    bl core.add_const_int
+    bl core_decl.add_const_int
     add x27, x27, 1
     b .ea_m_lp
 

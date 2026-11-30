@@ -1087,7 +1087,7 @@ parse_open:
     ldr x0, [x0, kyogre.TK_TEXT]
     add x8, x8, 3
     str x8, [x21]
-    bl core.abi_resolve_role
+    bl core_abi.abi_resolve_role
     cbz x0, .err_save_reg
     cmp x0, 4                   // abi.lr on x86-64: 0-instruction no-op
     b.eq .sv_after_reg
@@ -1289,10 +1289,10 @@ parse_open:
     add x8, x8, 1
     str x8, [x21]
 
-    // Primitive types via shared core.lookup_prim_type
+    // Primitive types via shared core_decl.lookup_prim_type
     mov x0, x25
     ldr x1, [sp, 104]           // bits
-    bl core.lookup_prim_type
+    bl core_decl.lookup_prim_type
     cbnz x0, .lt_prim_ok
 
     // Struct type: TypeName or mod.TypeName -> lookup <TypeName>.SIZE
