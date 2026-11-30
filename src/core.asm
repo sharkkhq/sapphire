@@ -252,6 +252,8 @@ is_directive:
 .d_shader:     byte "shader", 0
 .d_if_arch:    byte "if_arch", 0
 .d_eif_arch:   byte "elseif_arch", 0
+.d_if_abi:     byte "if_abi", 0
+.d_eif_abi:    byte "elseif_abi", 0
 .d_if_const:   byte "if_const", 0
 .d_eif_const:  byte "elseif_const", 0
 .d_export:     byte "export", 0
@@ -262,7 +264,7 @@ align 8
     qword .d_qword, .d_f32, .d_f64, .d_fill, .d_align, .d_padto, .d_reserve, .d_include
     qword .d_import, .d_region, .d_emit
     qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame, .d_shader
-    qword .d_if_arch, .d_eif_arch, .d_if_const, .d_eif_const
+    qword .d_if_arch, .d_eif_arch, .d_if_abi, .d_eif_abi, .d_if_const, .d_eif_const
     qword .d_export, .d_extern, 0
 
 align 4
@@ -1636,6 +1638,12 @@ parse_file_tokens:
     ldr x9, [sp], 16
     cbnz x0, .inact_inc_d
     mov x0, x27
+    adr x1, .kw_if_abi
+    str x9, [sp, -16]!
+    bl sys.strcaseeq
+    ldr x9, [sp], 16
+    cbnz x0, .inact_inc_d
+    mov x0, x27
     adr x1, .kw_if_const
     str x9, [sp, -16]!
     bl sys.strcaseeq
@@ -1663,10 +1671,14 @@ parse_file_tokens:
     b .skip_line
 
 .inact_d0:
-    // skip_end_depth == 0: check if_arch / if_const / elseif_arch / elseif_const / else / end / nested opener
+    // skip_end_depth == 0: check if_arch / if_abi / if_const / elseif_* / else / end / nested opener
     str x9, [sp, -16]!
     mov x0, x27
     adr x1, .kw_if_arch
+    bl sys.strcaseeq
+    cbnz x0, .inact_push_if
+    mov x0, x27
+    adr x1, .kw_if_abi
     bl sys.strcaseeq
     cbnz x0, .inact_push_if
     mov x0, x27
@@ -1677,6 +1689,10 @@ parse_file_tokens:
     adr x1, .kw_eif_arch
     bl sys.strcaseeq
     cbnz x0, .inact_eif_arch
+    mov x0, x27
+    adr x1, .kw_eif_abi
+    bl sys.strcaseeq
+    cbnz x0, .inact_eif_abi
     mov x0, x27
     adr x1, .kw_eif_const
     bl sys.strcaseeq
@@ -1723,11 +1739,15 @@ parse_file_tokens:
 
 .inact_eif_arch:
     add sp, sp, 16
-    mov x0, 1                   // is_arch = 1
+    mov x0, 1                   // kind = arch
+    b .inact_eif_common
+.inact_eif_abi:
+    add sp, sp, 16
+    mov x0, 2                   // kind = abi
     b .inact_eif_common
 .inact_eif_const:
     add sp, sp, 16
-    mov x0, 0                   // is_arch = 0
+    mov x0, 0                   // kind = const
 .inact_eif_common:
     ldr x5, [sp, 128]
     sub x5, x5, 1
@@ -1746,6 +1766,8 @@ parse_file_tokens:
     str x25, [sp, 88]
     str x6, [sp, -16]!
     cbz x0, .inact_ev_const
+    cmp x0, 2
+    b.eq .inact_ev_abi
     mov x0, x21
     mov x1, x22
     add x2, sp, 104             // 88 + 16
@@ -1753,6 +1775,14 @@ parse_file_tokens:
     mov x4, x20                 // cur_bits
     ldr x5, [x26, kyogre.TK_LINE]
     bl eval_arch_cond
+    b .inact_ev_done
+.inact_ev_abi:
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 104             // 88 + 16
+    mov x3, x24
+    ldr x4, [x26, kyogre.TK_LINE]
+    bl eval_abi_cond
     b .inact_ev_done
 .inact_ev_const:
     mov x0, x21
@@ -1822,7 +1852,7 @@ parse_file_tokens:
     b .skip_line
 
 .chk_active_cond:
-    // Active branch: check top-level if_arch / if_const / elseif_* / else / end
+    // Active branch: check top-level if_arch / if_abi / if_const / elseif_* / else / end
     cmp x4, kyogre.TOK_IDENT
     b.ne .chk_labels
     ldr x27, [x26, kyogre.TK_TEXT]
@@ -1831,11 +1861,19 @@ parse_file_tokens:
     bl sys.strcaseeq
     cbnz x0, .act_if_arch
     mov x0, x27
+    adr x1, .kw_if_abi
+    bl sys.strcaseeq
+    cbnz x0, .act_if_abi
+    mov x0, x27
     adr x1, .kw_if_const
     bl sys.strcaseeq
     cbnz x0, .act_if_const
     mov x0, x27
     adr x1, .kw_eif_arch
+    bl sys.strcaseeq
+    cbnz x0, .act_eif
+    mov x0, x27
+    adr x1, .kw_eif_abi
     bl sys.strcaseeq
     cbnz x0, .act_eif
     mov x0, x27
@@ -1914,6 +1952,9 @@ parse_file_tokens:
 .act_if_arch:
     mov x0, 1
     b .act_if_common
+.act_if_abi:
+    mov x0, 2
+    b .act_if_common
 .act_if_const:
     mov x0, 0
 .act_if_common:
@@ -1923,6 +1964,8 @@ parse_file_tokens:
     add x25, x25, 1
     str x25, [sp, 88]
     cbz x0, .act_ev_const
+    cmp x0, 2
+    b.eq .act_ev_abi
     mov x0, x21
     mov x1, x22
     add x2, sp, 88
@@ -1930,6 +1973,14 @@ parse_file_tokens:
     mov x4, x20
     ldr x5, [x26, kyogre.TK_LINE]
     bl eval_arch_cond
+    b .act_ev_done
+.act_ev_abi:
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88
+    mov x3, x24
+    ldr x4, [x26, kyogre.TK_LINE]
+    bl eval_abi_cond
     b .act_ev_done
 .act_ev_const:
     mov x0, x21
@@ -3918,6 +3969,8 @@ align 4
 .m_ext_conf:   byte "conflicting 'extern' declaration", 0
 .kw_if_arch:   byte "if_arch", 0
 .kw_eif_arch:  byte "elseif_arch", 0
+.kw_if_abi:    byte "if_abi", 0
+.kw_eif_abi:   byte "elseif_abi", 0
 .kw_if_const:  byte "if_const", 0
 .kw_eif_const: byte "elseif_const", 0
 .kw_else:      byte "else", 0
@@ -6375,6 +6428,240 @@ eval_arch_cond:
 .m_bad_arch_c: byte "unknown target in if_arch/elseif_arch", 0
 
 align 4
+// eval_abi_cond(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=line) -> x0=1/0
+eval_abi_cond:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    mov x22, x3
+    mov x23, x4                 // line
+    ldr x6, [x21]
+    cmp x6, x20
+    b.ge .eac_bad
+    mov x0, x19
+    mov x1, x6
+    bl lexer.tok_ptr
+    ldr x7, [x0, kyogre.TK_KIND]
+    cmp x7, kyogre.TOK_IDENT
+    b.ne .eac_bad
+    ldr x19, [x0, kyogre.TK_TEXT]
+    ldr x6, [x21]
+    add x6, x6, 1
+    str x6, [x21]
+
+    ldr x20, [x28, kyogre.ST_ABI]
+
+    // Exact profiles
+    mov x0, x19
+    adr x1, .ab_none
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_none
+
+    mov x0, x19
+    adr x1, .ab_sysv_x64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_sysv_x64
+    mov x0, x19
+    adr x1, .ab_linux_x64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_sysv_x64
+    mov x0, x19
+    adr x1, .ab_sysv_amd64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_sysv_x64
+
+    mov x0, x19
+    adr x1, .ab_win64_x64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_win64_x64
+    mov x0, x19
+    adr x1, .ab_windows_x64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_win64_x64
+
+    mov x0, x19
+    adr x1, .ab_aapcs64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_aapcs64
+    mov x0, x19
+    adr x1, .ab_linux_a64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_aapcs64
+    mov x0, x19
+    adr x1, .ab_sysv_a64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_aapcs64
+
+    mov x0, x19
+    adr x1, .ab_win64_a64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_win64_a64
+    mov x0, x19
+    adr x1, .ab_windows_a64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_win64_a64
+    mov x0, x19
+    adr x1, .ab_win_arm64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_win64_a64
+
+    mov x0, x19
+    adr x1, .ab_darwin_a64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_darwin_a64
+    mov x0, x19
+    adr x1, .ab_macos_a64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_darwin_a64
+
+    mov x0, x19
+    adr x1, .ab_darwin_x64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_darwin_x64
+    mov x0, x19
+    adr x1, .ab_macos_x64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_darwin_x64
+
+    // Families
+    mov x0, x19
+    adr x1, .ab_sysv
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_sysv
+    mov x0, x19
+    adr x1, .ab_linux
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_sysv
+
+    mov x0, x19
+    adr x1, .ab_win64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_win64
+    mov x0, x19
+    adr x1, .ab_windows
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_win64
+
+    mov x0, x19
+    adr x1, .ab_darwin
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_darwin
+    mov x0, x19
+    adr x1, .ab_macos
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_darwin
+
+    mov x0, x19
+    adr x1, .ab_lp64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_lp64
+    mov x0, x19
+    adr x1, .ab_llp64
+    bl sys.strcaseeq
+    cbnz x0, .m_ab_fam_win64
+
+.eac_bad:
+    mov x0, x22
+    mov x1, x23
+    adr x2, .m_bad_abi_c
+    bl sys.diag_err
+    mov x0, 0
+    b .eac_ret
+.m_ab_none:
+    cmp x20, kyogre.ABI_NONE
+    cset x0, eq
+    b .eac_ret
+.m_ab_sysv_x64:
+    cmp x20, kyogre.ABI_SYSV_X64
+    cset x0, eq
+    b .eac_ret
+.m_ab_win64_x64:
+    cmp x20, kyogre.ABI_WIN64_X64
+    cset x0, eq
+    b .eac_ret
+.m_ab_aapcs64:
+    cmp x20, kyogre.ABI_AAPCS64
+    cset x0, eq
+    b .eac_ret
+.m_ab_win64_a64:
+    cmp x20, kyogre.ABI_WIN64_A64
+    cset x0, eq
+    b .eac_ret
+.m_ab_darwin_a64:
+    cmp x20, kyogre.ABI_DARWIN_A64
+    cset x0, eq
+    b .eac_ret
+.m_ab_darwin_x64:
+    cmp x20, kyogre.ABI_DARWIN_X64
+    cset x0, eq
+    b .eac_ret
+.m_ab_fam_sysv:
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .eac_yes
+    cmp x20, kyogre.ABI_AAPCS64
+    cset x0, eq
+    b .eac_ret
+.m_ab_fam_win64:
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .eac_yes
+    cmp x20, kyogre.ABI_WIN64_A64
+    cset x0, eq
+    b .eac_ret
+.m_ab_fam_darwin:
+    cmp x20, kyogre.ABI_DARWIN_A64
+    b.eq .eac_yes
+    cmp x20, kyogre.ABI_DARWIN_X64
+    cset x0, eq
+    b .eac_ret
+.m_ab_fam_lp64:
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .eac_yes
+    cmp x20, kyogre.ABI_AAPCS64
+    b.eq .eac_yes
+    cmp x20, kyogre.ABI_DARWIN_A64
+    b.eq .eac_yes
+    cmp x20, kyogre.ABI_DARWIN_X64
+    cset x0, eq
+    b .eac_ret
+.eac_yes:
+    mov x0, 1
+.eac_ret:
+    ldr x23, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+.ab_none:        byte "none", 0
+.ab_sysv:        byte "sysv", 0
+.ab_linux:       byte "linux", 0
+.ab_win64:       byte "win64", 0
+.ab_windows:     byte "windows", 0
+.ab_darwin:      byte "darwin", 0
+.ab_macos:       byte "macos", 0
+.ab_lp64:        byte "lp64", 0
+.ab_llp64:       byte "llp64", 0
+.ab_sysv_x64:    byte "sysv_x64", 0
+.ab_linux_x64:   byte "linux_x86_64", 0
+.ab_sysv_amd64:  byte "sysv_amd64", 0
+.ab_win64_x64:   byte "win64_x64", 0
+.ab_windows_x64: byte "windows_x86_64", 0
+.ab_aapcs64:     byte "aapcs64", 0
+.ab_linux_a64:   byte "linux_aarch64", 0
+.ab_sysv_a64:    byte "sysv_aarch64", 0
+.ab_win64_a64:   byte "win64_a64", 0
+.ab_windows_a64: byte "windows_aarch64", 0
+.ab_win_arm64:   byte "win_arm64", 0
+.ab_darwin_a64:  byte "darwin_a64", 0
+.ab_macos_a64:   byte "macos_aarch64", 0
+.ab_darwin_x64:  byte "darwin_x64", 0
+.ab_macos_x64:   byte "macos_x86_64", 0
+.m_bad_abi_c:    byte "unknown ABI target in if_abi/elseif_abi", 0
+
+align 4
 // eval_const_cond(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=mod_idx, x5=cur_scope) -> x0=1/0
 eval_const_cond:
     stp x29, x30, [sp, -80]!
@@ -8738,6 +9025,15 @@ write_map_file:
     adr x0, .wm_s_a64
 .wm_arch_p:
     bl sys.out_cstr
+    ldr x1, [x28, kyogre.ST_ABI]
+    cbz x1, .wm_no_abi
+    adr x0, .wm_s_abi
+    bl sys.out_cstr
+    ldr x0, [x28, kyogre.ST_ABI_NAME]
+    bl sys.out_cstr
+    mov w0, '\n'
+    bl sys.out_push_byte
+.wm_no_abi:
     adr x0, .wm_s_org
     bl sys.out_cstr
     ldr x0, [x28, kyogre.ST_ORG]
@@ -8970,6 +9266,7 @@ write_map_file:
 .wm_s_hdr:  byte "# Kyogre Binary Map\narch:       ", 0
 .wm_s_a64:  byte "aarch64\n", 0
 .wm_s_x86:  byte "x86\n", 0
+.wm_s_abi:  byte "abi:        ", 0
 .wm_s_org:  byte "org:        0x", 0
 .wm_s_req:  byte "\nrequires:   ", 0
 .wm_s_tot:  byte "\ntotal:      ", 0
