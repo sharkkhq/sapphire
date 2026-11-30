@@ -172,10 +172,10 @@ if_arch x86_64
         end
         ret
 
-    // net_tcp_accept(rdi=listen_fd, rsi=nonblock_bool) -> rax=client_fd or -errno
+    // net_tcp_accept(rdi=listen_fd, rsi=nonblock_bool) -> rax=client_fd or -errno (sets TCP_NODELAY)
     align 16
     net_tcp_accept:
-        frame align 16
+        frame save rbx, locals(one: u32), align 16
             mov ecx, sys.SOCK_CLOEXEC
             test esi, esi
             jz .go
@@ -184,13 +184,25 @@ if_arch x86_64
             xor esi, esi
             xor edx, edx
             call linux.accept4
+            test rax, rax
+            js .ret
+            mov rbx, rax
+            mov dword [rsp + frame.one], 1
+            mov rdi, rbx
+            mov esi, sys.IPPROTO_TCP
+            mov edx, sys.TCP_NODELAY
+            lea rcx, [rsp + frame.one]
+            mov r8d, 4
+            call linux.setsockopt
+            mov rax, rbx
+        .ret:
         end
         ret
 
-    // net_tcp_connect(rdi=ipv4_net_u32, rsi=port_host_u16) -> rax=fd or -errno
+    // net_tcp_connect(rdi=ipv4_net_u32, rsi=port_host_u16) -> rax=fd or -errno (sets TCP_NODELAY)
     align 16
     net_tcp_connect:
-        frame save rbx, r12, r13, locals(sa: sys.SockAddrIn), align 16
+        frame save rbx, r12, r13, locals(sa: sys.SockAddrIn, one: u32), align 16
             mov r12d, edi
             mov r13d, esi
 
@@ -217,6 +229,13 @@ if_arch x86_64
             call linux.connect
             test rax, rax
             js .fail_close
+            mov dword [rsp + frame.one], 1
+            mov rdi, rbx
+            mov esi, sys.IPPROTO_TCP
+            mov edx, sys.TCP_NODELAY
+            lea rcx, [rsp + frame.one]
+            mov r8d, 4
+            call linux.setsockopt
             mov rax, rbx
             jmp .ret
         .fail_close:

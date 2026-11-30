@@ -2485,7 +2485,7 @@ import "parse.asm" as prs
 contract json_scan_string
     inputs    rdi, rsi
     outputs   rax, rdx, rcx
-    clobbers  r8..r11, flags
+    clobbers  r8..r11, xmm0..xmm5, flags
     stack_max 0
     stack_net 0
 end
@@ -2501,7 +2501,7 @@ end
 contract json_skip_value
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
     stack_max 224
     stack_net 0
 end
@@ -2509,7 +2509,7 @@ end
 contract json_validate
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
     stack_max 256
     stack_net 0
 end
@@ -2525,7 +2525,7 @@ end
 contract json_parse
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
     stack_max 768
     stack_net 0
 end
@@ -2644,8 +2644,13 @@ end
 
 region text, align=16
 
+align 16
+_j_q_mask:   byte 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22, 0x22,0x22,0x22,0x22
+_j_bs_mask:  byte 0x5c,0x5c,0x5c,0x5c, 0x5c,0x5c,0x5c,0x5c, 0x5c,0x5c,0x5c,0x5c, 0x5c,0x5c,0x5c,0x5c
+_j_ctl_mask: byte 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f, 0x1f,0x1f,0x1f,0x1f
+
 // json_scan_string(rdi=cur_at_quote, rsi=end) -> rax=after_quote (0 on fail), rdx=content_end, rcx=flags
-// Strict RFC 8259 string scanner (rejects unescaped control chars < 0x20 & invalid escapes).
+// Strict RFC 8259 string scanner with baseline SSE2 16B-at-a-time UTF-8-safe fast path.
 json_scan_string:
     cmp rdi, rsi
     jae .fail
@@ -2653,6 +2658,84 @@ json_scan_string:
     jne .fail
     lea rax, [rdi + 1]
     xor ecx, ecx                // flags
+    lea r9, [rax + 16]
+    cmp r9, rsi
+    ja .lp
+    movdqa xmm1, oword [rel _j_q_mask]
+    movdqa xmm2, oword [rel _j_bs_mask]
+    movdqa xmm3, oword [rel _j_ctl_mask]
+.vec_lp:
+    lea r9, [rax + 16]
+    cmp r9, rsi
+    ja .lp
+    movdqu xmm0, oword [rax]
+    movdqa xmm4, xmm0
+    pminub xmm4, xmm3           // unsigned min(b, 0x1f) == b iff b < 0x20 (UTF-8 >= 0x80 safe!)
+    pcmpeqb xmm4, xmm0
+    movdqa xmm5, xmm0
+    pcmpeqb xmm5, xmm1          // b == '"'
+    pcmpeqb xmm0, xmm2          // b == '\'
+    por xmm0, xmm5
+    por xmm0, xmm4
+    pmovmskb r8d, xmm0
+    test r8d, r8d
+    jnz .vec_hit
+    add rax, 16
+    jmp .vec_lp
+.vec_hit:
+    bsf r8d, r8d
+    add rax, r8
+    movzx r8d, byte [rax]
+    cmp r8d, '"'
+    je .ok
+    cmp r8d, 0x20
+    jb .fail
+    // Must be '\' escape
+    or ecx, JSON_FLAG_ESCAPED
+    add rax, 1
+    cmp rax, rsi
+    jae .fail
+    movzx r8d, byte [rax]
+    cmp r8d, '"'
+    je .v_adv
+    cmp r8d, 0x5c
+    je .v_adv
+    cmp r8d, '/'
+    je .v_adv
+    cmp r8d, 'b'
+    je .v_adv
+    cmp r8d, 'f'
+    je .v_adv
+    cmp r8d, 'n'
+    je .v_adv
+    cmp r8d, 'r'
+    je .v_adv
+    cmp r8d, 't'
+    je .v_adv
+    cmp r8d, 'u'
+    jne .fail
+    lea r9, [rax + 5]
+    cmp r9, rsi
+    ja .fail
+    mov r10d, 1
+.vhex_lp:
+    movzx r11d, byte [rax + r10]
+    mov r8d, r11d
+    sub r8d, '0'
+    cmp r8d, 9
+    jbe .vhex_ok
+    or r11d, 0x20
+    sub r11d, 'a'
+    cmp r11d, 5
+    ja .fail
+.vhex_ok:
+    add r10d, 1
+    cmp r10d, 5
+    jb .vhex_lp
+    add rax, 4
+.v_adv:
+    add rax, 1
+    jmp .vec_lp
 .lp:
     cmp rax, rsi
     jae .fail

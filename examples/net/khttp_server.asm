@@ -22,6 +22,7 @@ import "../../std/abi/elf64.asm" as elf
 import "../../std/abi/linux.asm" as sys
 import "../../std/mem.asm" as mem
 import "../../std/os/linux.asm" as linux
+import "../../std/simd/cpu.asm" as cpu
 import "../../std/net/http.asm" as http
 import "../../std/net/dns.asm" as dns
 import "../../std/os/net_linux.asm" as net
@@ -31,8 +32,8 @@ import "../../std/crypto/blake3.asm" as blake3
 import "../../std/crypto/argon2.asm" as a2
 
 MAX_CONNS     = 64
-CONN_RX_CAP   = 8192
-CONN_SLOT_SZ  = 8208            // fd: i32 (+0), rx_len: u32 (+4), pad: u64 (+8), rx_buf[8192] (+16)
+CONN_RX_CAP   = 8176
+CONN_SLOT_SZ  = 8192            // power-of-2 (1 << 13): fd:i32(+0), rx_len:u32(+4), pad:u64(+8), rx_buf[8176](+16)
 RESP_BUF_CAP  = 4096
 BODY_BUF_CAP  = 2048
 ARGON_MEM_B   = 65536
@@ -88,7 +89,7 @@ end
 contract handle_request
     inputs    rdi, rsi, rdx
     outputs   rax
-    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm15, flags
     stack_max 6400
     stack_net 0
 end
@@ -327,23 +328,39 @@ handle_request:
         lea rbx, [r13 + rax]            // body_ptr
         mov r15d, [r14 + http.HttpRequest.body_len]
 
-        // Compute SHA-256, BLAKE2b-256, BLAKE3-256 on request body!
+        // Compute SHA-256, BLAKE2b-256, BLAKE3-256 on request body (SHA-NI / AVX2 when available)!
         mov rdi, rbx
         mov rsi, r15
         lea rdx, [rsp + frame.d_sha]
+        cmp dword [rel g_has_shani], 0
+        je .h_sha_sc
+        call sha.sha256_hash_shani      // advise:ignore cpu-feature-mismatch
+        jmp .h_b2b
+    .h_sha_sc:
         call sha.sha256_hash
-
+    .h_b2b:
         mov rdi, rbx
         mov rsi, r15
         lea rdx, [rsp + frame.d_b2b]
         mov ecx, 32
+        cmp dword [rel g_has_avx2], 0
+        je .h_b2b_sc
+        call b2b.blake2b_hash_avx2      // advise:ignore cpu-feature-mismatch
+        jmp .h_b3
+    .h_b2b_sc:
         call b2b.blake2b_hash
-
+    .h_b3:
         mov rdi, rbx
         mov rsi, r15
         lea rdx, [rsp + frame.d_b3]
         mov ecx, 32
+        cmp dword [rel g_has_avx2], 0
+        je .h_b3_sc
+        call blake3.blake3_hash_avx2    // advise:ignore cpu-feature-mismatch
+        jmp .h_json
+    .h_b3_sc:
         call blake3.blake3_hash
+    .h_json:
 
         // Build JSON response
         lea rdi, [rel g_body_buf]
@@ -404,7 +421,13 @@ handle_request:
         lea rdi, [rsp + frame.a2p]
         mov rsi, [rel g_argon_work]
         mov edx, ARGON_MEM_B
+        cmp dword [rel g_has_avx2], 0
+        je .a2_sc
+        call a2.argon2_hash_avx2        // advise:ignore cpu-feature-mismatch
+        jmp .a2_json
+    .a2_sc:
         call a2.argon2_hash
+    .a2_json:
 
         lea rdi, [rel g_body_buf]
         xor esi, esi
@@ -463,6 +486,10 @@ _start:
     jz .port_ok
     mov r12d, eax
 .port_ok:
+    call cpu.has_sha_ni
+    mov [rel g_has_shani], eax
+    call cpu.has_avx2
+    mov [rel g_has_avx2], eax
     call now_ms
     mov [rel g_start_ms], rax
 
@@ -479,7 +506,8 @@ _start:
     // Mark all slots free (fd = -1)
     xor ecx, ecx
 .init_slots:
-    imul rax, rcx, CONN_SLOT_SZ
+    mov rax, rcx
+    shl rax, 13
     add rax, [rel g_conns]
     mov dword [rax], -1
     add ecx, 1
@@ -560,7 +588,8 @@ _start:
 .find_slot:
     cmp ecx, MAX_CONNS
     jae .no_slot
-    imul rax, rcx, CONN_SLOT_SZ
+    mov rax, rcx
+    shl rax, 13
     add rax, [rel g_conns]
     cmp dword [rax], -1
     je .got_slot
@@ -583,8 +612,9 @@ _start:
     jmp .ev_next
 
 .client_ev:
-    // r9 = slot index; store slot* in callee-saved rbp!
-    imul rax, r9, CONN_SLOT_SZ
+    // r9 = slot index; power-of-2 slot shift (8192 = 1 << 13)!
+    mov rax, r9
+    shl rax, 13
     add rax, [rel g_conns]
     mov rbp, rax                    // slot* (preserved across all calls!)
     mov edi, [rbp]                  // cfd
@@ -673,18 +703,25 @@ emit mem.text
 emit linux.text
 emit linux.ipc
 emit linux.net
+emit cpu.text
 emit http.text
 emit dns.text
 emit net.text
 emit sha.text
+emit sha.text_shani
 emit b2b.text
+emit b2b.text_avx2
 emit blake3.text
+emit blake3.text_avx2
 emit a2.text
+emit a2.text_avx2
 
 align 0x1000
 text_end:
 
 region bss, address=text_end
+    g_has_shani:  reserve u32, align=4
+    g_has_avx2:   reserve u32, align=4
     g_start_ms:   reserve u64, align=8
     g_req_count:  reserve u64, align=8
     g_bytes_in:   reserve u64, align=8

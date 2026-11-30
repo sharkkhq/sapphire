@@ -236,6 +236,15 @@ if_arch x86_64
         cmp rax, rdx
         ja .ovf
         xor r9d, r9d
+    .lp8:
+        lea r10, [r9 + 8]
+        cmp r10, r8
+        ja .lp
+        mov r10, qword [rcx + r9]
+        mov qword [rdi + rsi], r10
+        add rsi, 8
+        add r9, 8
+        jmp .lp8
     .lp:
         cmp r9, r8
         jae .ok
