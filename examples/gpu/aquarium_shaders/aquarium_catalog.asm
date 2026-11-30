@@ -122,14 +122,14 @@ sh_title_4: byte "VFX.LAB: Black Hole", 0
 sh_title_5: byte "VFX.LAB: Thunder Strike", 0
 sh_title_6: byte "VFX.LAB: Frost Nova", 0
 sh_title_7: byte "VFX.LAB: Manga Impact", 0
-sh_title_8: byte "VFX_STYLIZED: Violet Void Blackhole Pull", 0
-sh_title_9: byte "VFX_STYLIZED: Jade Wind Tornado Ribbons", 0
-sh_title_10: byte "LIQUIDS: Expanding Capillary Wave Packet", 0
+sh_title_8: byte "VFX_STYLIZED: Violet Void Bla...", 0
+sh_title_9: byte "VFX_STYLIZED: Jade Wind Torna...", 0
+sh_title_10: byte "LIQUIDS: Expanding Capillary ...", 0
 sh_title_11: byte "LIQUIDS: Draining Vortex Funnel", 0
 sh_title_12: byte "LIQUIDS: Rain Rings On A Pond", 0
 sh_title_13: byte "ANIMAL: Fish Scales", 0
-sh_title_14: byte "ANIMAL: Human Iris Fibres Responding ...", 0
-sh_title_15: byte "MINERALS: Oriented Inclusions Produci...", 0
+sh_title_14: byte "ANIMAL: Human Iris Fibres Res...", 0
+sh_title_15: byte "MINERALS: Oriented Inclusions...", 0
 sh_title_16: byte "OPTICS: Fresnel Lens Grooves", 0
 sh_title_17: byte "DEFORMATION: Folding Bellows", 0
 sh_title_18: byte "FIBRES: Milkweed Seed", 0

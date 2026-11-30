@@ -1841,6 +1841,8 @@ class Lowerer:
                 tgt_v = self.lower_expr(arg_exprs[2])
                 scl_v = self.lower_expr(arg_exprs[3])
                 orb_eye = self.orbit_vec3(eye_v, True, tgt_v)
+                if arg_exprs[1][0] == 'ident':
+                    self.assign_val(self.resolve_lvalue(arg_exprs[1]), orb_eye)
                 return self._call_user_fn_vals(name, [uv_v, orb_eye, tgt_v, scl_v], arg_exprs)
             return self.lower_user_call(name, arg_exprs)
 
@@ -2364,6 +2366,14 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
                     last_use[r] = le
                     changed = True
 
+    # Pin all while_cond operands to physical registers (never spilled!) so loop back-edge
+    # always compares live physical registers directly without needing reloads inside the header.
+    pinned_regs: Set[int] = set()
+    for op in ops:
+        if op[0] == 'while_cond':
+            pinned_regs.add(op[3])
+            pinned_regs.add(op[4])
+
     # Also extend if a reg is defined inside an `if`/`else` and also defined/used outside (already covered by first_def..last_use!)
     intervals = sorted(((first_def[r], last_use[r], r) for r in first_def), key=lambda x: (x[0], x[1]))
 
@@ -2410,15 +2420,27 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
                 reg_map[r] = p
                 active.append((e, p, r))
             else:
-                # Spill the active interval with the furthest end (lowest use count tiebreak)
-                active.sort(key=lambda x: (x[0], -use_cnt.get(x[2], 0)))
-                cand_e, cand_p, cand_r = active[-1]
-                if cand_e > e:
-                    active.pop()
-                    del reg_map[cand_r]
-                    alloc_spill_slot(cand_e, cand_r)
-                    reg_map[r] = cand_p
-                    active.append((e, cand_p, r))
+                # Choose spill victim from unpinned active intervals with furthest end
+                spillable = [x for x in active if x[2] not in pinned_regs]
+                if r in pinned_regs and spillable:
+                    spillable.sort(key=lambda x: (x[0], -use_cnt.get(x[2], 0)))
+                    cand = spillable[-1]
+                    active.remove(cand)
+                    del reg_map[cand[2]]
+                    alloc_spill_slot(cand[0], cand[2])
+                    reg_map[r] = cand[1]
+                    active.append((e, cand[1], r))
+                elif spillable:
+                    spillable.sort(key=lambda x: (x[0], -use_cnt.get(x[2], 0)))
+                    cand = spillable[-1]
+                    if cand[0] > e:
+                        active.remove(cand)
+                        del reg_map[cand[2]]
+                        alloc_spill_slot(cand[0], cand[2])
+                        reg_map[r] = cand[1]
+                        active.append((e, cand[1], r))
+                    else:
+                        alloc_spill_slot(e, r)
                 else:
                     alloc_spill_slot(e, r)
         return reg_map, spill_map, peak_spills
@@ -3167,8 +3189,8 @@ def main():
             stem = os.path.splitext(os.path.basename(path))[0]
             slug = 'gs_' + re.sub(r'[^a-z0-9_]', '_', f"{cat}_{stem}".lower())
             pretty = f"{cat.upper()}: " + ' '.join(w.capitalize() for w in stem.split('_')[1:])
-            if len(pretty) > 40:
-                pretty = pretty[:37] + '...'
+            if len(pretty) > 32:
+                pretty = pretty[:29] + '...'
             try:
                 asm, is_3d, stats = compile_glsl_to_kyogre(src, slug)
                 if stats['vir_ops'] > 15000 or stats['spills'] > 90:

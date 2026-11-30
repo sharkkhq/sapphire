@@ -92,6 +92,14 @@ contract swap_submit_present
     stack_net 0
 end
 
+contract swap_submit_present_q
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 384
+    stack_net 0
+end
+
 contract swap_destroy
     inputs    rdi, rsi, rdx
     outputs   none
@@ -367,9 +375,11 @@ swap_acquire:
     ret
 
 // swap_submit_present(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, rcx=GpuCmdBuf*, r8d=slot) -> rax=GPU_OK/-err
-// Submits cb on GPU_QUEUE_GFX with shared DMA-BUF BO handle, presents zero-copy (or X11/SHM fallback),
-// and advances cur_slot ring pointer.
+// Submits cb on GPU_QUEUE_GFX with shared DMA-BUF BO handle, presents zero-copy (or X11/SHM fallback).
 swap_submit_present:
+    xor r9d, r9d                // GPU_QUEUE_GFX == 0
+// swap_submit_present_q(rdi=GpuSwapchain*, rsi=GpuDevice*, rdx=LinuxWindow*, rcx=GpuCmdBuf*, r8d=slot, r9d=queue_type) -> rax=GPU_OK/-err
+swap_submit_present_q:
     frame save rbx, r12, r13, r14, r15, align 16
         test rdi, rdi
         jz .bad
@@ -384,7 +394,8 @@ swap_submit_present:
         mov r13, rdx                // win
         mov r14d, r8d               // slot
 
-        // Submit on GPU_QUEUE_GFX with fb_slab[slot].handle for implicit kernel DMA-BUF fence sync
+        // Submit on requested queue (GPU_QUEUE_GFX or GPU_QUEUE_COMPUTE) with fb_slab[slot].handle
+        mov edx, r9d                // queue_type
         mov rsi, rcx                // cb
         imul eax, r14d, gt.GpuSlab.SIZE
         lea r9, [rbx + GpuSwapchain.fb_slab]
@@ -393,7 +404,6 @@ swap_submit_present:
         lea r8, [rbx + GpuSwapchain.fence]
         add r8, rax
         mov rdi, r12
-        xor edx, edx                // GPU_QUEUE_GFX == 0
         call gpu.submit_queue
         test rax, rax
         jnz .done
