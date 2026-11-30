@@ -244,15 +244,15 @@ slab_sync_host:
     mov rax, gt.GPU_ERR_INVALID
     ret
 
-// Layer 1 command/pipeline forwarders (zero overhead tail jumps)
-pipeline_create: jmp acmd.amd_pipeline_create
-cmd_begin:       jmp acmd.amd_cmd_begin
-cmd_dispatch:    jmp acmd.amd_cmd_dispatch
-cmd_barrier:     jmp acmd.amd_cmd_barrier
-cmd_write32:     jmp acmd.amd_cmd_write32
-cmd_write64:     jmp acmd.amd_cmd_write64
-cmd_timestamp:   jmp acmd.amd_cmd_timestamp
-cmd_end:         jmp acmd.amd_cmd_end
+// Layer 1 command/pipeline zero-byte canonical aliases (0 bytes emitted, 0 jump veneers)
+alias pipeline_create = acmd.amd_pipeline_create
+alias cmd_begin       = acmd.amd_cmd_begin
+alias cmd_dispatch    = acmd.amd_cmd_dispatch
+alias cmd_barrier     = acmd.amd_cmd_barrier
+alias cmd_write32     = acmd.amd_cmd_write32
+alias cmd_write64     = acmd.amd_cmd_write64
+alias cmd_timestamp   = acmd.amd_cmd_timestamp
+alias cmd_end         = acmd.amd_cmd_end
 
 // submit(rdi=GpuDevice* dev, rsi=GpuCmdBuf* cb, rdx=GpuFence* out_fence) -> rax=GPU_OK/-err
 // Submits recorded compute PM4 command buffer to AMDGPU_HW_IP_COMPUTE ring 0.
