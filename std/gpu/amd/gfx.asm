@@ -59,6 +59,9 @@ AMD_GFX_DRAW_NO_FLUSH       = 2
 AMD_GFX_DRAW_CLEAR_COLOR    = 4
 AMD_GFX_DRAW_CLEAR_DEPTH    = 8
 AMD_GFX_DRAW_STATE_ONLY     = 16  // Bind pipeline + clears + NUM_INSTANCES/INDEX_TYPE; caller emits viewports & draws!
+AMD_GFX_DRAW_BLEND_PREMUL   = 32  // CB_BLEND0_CONTROL = ONE / ONE_MINUS_SRC_ALPHA (0x65010501)
+AMD_GFX_DRAW_BLEND_ADDITIVE = 64  // CB_BLEND0_CONTROL = ONE / ONE (0x61010101)
+AMD_GFX_DRAW_DEPTH_NO_WRITE = 128 // DB_DEPTH_CONTROL omits Z_WRITE_ENABLE (transparent pass)
 
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
@@ -1113,6 +1116,16 @@ amd_gfx_emit_draw:
         mov rdi, rbx
         mov esi, ag3d.CB_BLEND0_CONTROL
         xor edx, edx
+        mov eax, [r12 + AmdGfxDrawDesc.draw_flags]
+        test eax, AMD_GFX_DRAW_BLEND_PREMUL
+        jz .chk_add_blend
+        mov edx, 0x65010501         // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=1-SA(5) | ADD
+        jmp .set_blend0
+    .chk_add_blend:
+        test eax, AMD_GFX_DRAW_BLEND_ADDITIVE
+        jz .set_blend0
+        mov edx, 0x61010101         // ENABLE | SEP_ALPHA | SRC=ONE(1) | DST=ONE(1) | ADD
+    .set_blend0:
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
@@ -1253,6 +1266,10 @@ amd_gfx_emit_draw:
         mov rdi, rbx
         mov esi, ag3d.DB_DEPTH_CONTROL
         mov edx, ag3d.DB_DEPTH_CONTROL_Z_ENABLE_MASK | ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK | (ag3d.FRAG_LESS << ag3d.DB_DEPTH_CONTROL_ZFUNC_SHIFT)
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_DEPTH_NO_WRITE
+        jz .set_db_ctl
+        and edx, ~ag3d.DB_DEPTH_CONTROL_Z_WRITE_ENABLE_MASK
+    .set_db_ctl:
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb

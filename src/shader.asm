@@ -8,7 +8,7 @@ SH_ALIAS_INIT = 32
 
 SH_VREG_MAX     = 96
 SH_BUF_MAX      = 4
-SH_UNIF_MAX     = 16
+SH_UNIF_MAX     = 32
 SH_TEX_MAX      = 4
 SH_CF_MAX_DEPTH = 32
 

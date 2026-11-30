@@ -73,6 +73,9 @@ GPU_PASS_NO_FLUSH       = 1 << 1
 GPU_PASS_CLEAR_COLOR    = 1 << 2
 GPU_PASS_CLEAR_DEPTH    = 1 << 3
 GPU_PASS_STATE_ONLY     = 1 << 4
+GPU_PASS_BLEND_PREMUL   = 1 << 5   // Hardware ONE / ONE_MINUS_SRC_ALPHA (premultiplied alpha + additive!)
+GPU_PASS_BLEND_ADDITIVE = 1 << 6   // Hardware ONE / ONE pure additive blending
+GPU_PASS_DEPTH_NO_WRITE = 1 << 7   // Depth test enabled, depth write disabled (transparent VFX passes)
 
 // ============================================================================
 // Dispatch Flags & Limits

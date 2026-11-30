@@ -850,7 +850,10 @@ spv_pass0:
         b.hs .p0_fail
         cmp w5, w26
         csel w26, w5, w26, hi
-        mov w9, 1
+        add w9, w6, 1
+        ldr w10, [x21, SpvCtx.uses_unif]
+        cmp w9, w10
+        csel w9, w9, w10, hi
         str w9, [x21, SpvCtx.uses_unif]
         mov x0, x21
         mov w1, w6                  // intern uniform slot index 0..15
@@ -1727,7 +1730,11 @@ spv_emit_preamble:
         mov w1, ID_C_16
         bl spv_w
         mov x0, x21
-        mov w1, shir.UNIF_MAX
+        ldr w2, [x21, SpvCtx.uses_unif]
+        cmp w2, 16
+        mov w1, 16
+        mov w2, shir.UNIF_MAX
+        csel w1, w2, w1, hi
         bl spv_w
 
         mov x0, x21

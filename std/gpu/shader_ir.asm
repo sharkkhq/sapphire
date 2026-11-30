@@ -11,7 +11,7 @@ if_arch aarch64
 // ---- Portable Virtual Registers (v0..v95; Adreno ir3 caps at 32) ----
 VREG_MAX = 96
 BUF_MAX  = 4
-UNIF_MAX = 16
+UNIF_MAX = 32
 TEX_MAX  = 4
 SH_CF_MAX_DEPTH = 32
 
