@@ -2581,7 +2581,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 126
+test "$VIEWER_PROV" -eq 127
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
@@ -2623,6 +2623,29 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
         timeout 20 "$TMP/amd_bench_sh" --quick | tee "$TMP/amd_bench.out"
         grep -q '^AMD_RDNA2_BENCH: dev=0x' "$TMP/amd_bench.out"
         grep -q '(checksum OK)' "$TMP/amd_bench.out"
+    fi
+fi
+
+echo "==> 27. Interactive Visual RDNA2 Benchmark (Procedural 3D Meshes, font5x7 HUD, Triple-Buffered DMA-BUF)"
+"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_bench_win.asm > "$TMP/amd_vbench_ct.txt"
+VBENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_vbench_ct.txt")
+test "$VBENCH_PROV" -eq 141
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_vbench_ct.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_bench_win.asm)"
+"$SELFHOST" as --arch x86 -I . examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
+if command -v readelf >/dev/null 2>&1; then
+    ! readelf -l "$TMP/amd_bench_win_sh" | grep -q 'RWE'
+    readelf -l "$TMP/amd_bench_win_sh" | grep -q 'R E'
+    readelf -l "$TMP/amd_bench_win_sh" | grep -q 'GNU_STACK'
+fi
+echo "    OK: amd_bench_win ($(wc -c < "$TMP/amd_bench_win_sh") B, W^X hardened, ${VBENCH_PROV}/${VBENCH_PROV} contracts PROVEN, 0 findings)"
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
+    chmod +x "$TMP/amd_bench_win_sh"
+    if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_bench_win_sh" --wayland --objects 256 --compute --frames 5
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_bench_win_sh" --x11 --objects 128 --frames 3
+        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        echo "    OK: Live headless Wayland (DMA-BUF+Async CS) + X11 visual RDNA 2 benchmark verified!"
     fi
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11 & AMD RDNA2/3 checks passed!"
