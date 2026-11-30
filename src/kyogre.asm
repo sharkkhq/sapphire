@@ -210,8 +210,9 @@ struct State
     abi:             u64
     abi_name:        u64
     arch_explicit:   u64
+    inc_logical:     u64
 end
-assert State.SIZE == 672
+assert State.SIZE == 680
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -297,6 +298,7 @@ ST_MARM_LEN        = State.marm_len
 ST_ABI             = State.abi
 ST_ABI_NAME        = State.abi_name
 ST_ARCH_EXPLICIT   = State.arch_explicit
+ST_INC_LOGICAL     = State.inc_logical
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

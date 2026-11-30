@@ -1340,8 +1340,12 @@ parse_include_ex:
     mov x24, x0                 // norm_path
 
     ldr x25, [sp, 96]           // alias_or_0
+    ldr x0, [x28, kyogre.ST_INC_LOGICAL]
+    str xzr, [x28, kyogre.ST_INC_LOGICAL]
     cbnz x25, .have_mname
+    cbnz x0, .mname_from_log
     mov x0, x19
+.mname_from_log:
     bl sys.path_module_name
     mov x25, x0                 // mod_name
 .have_mname:
@@ -3018,6 +3022,7 @@ align 4
     mov x0, x24                 // cur_file
     mov x1, x27                 // rel
     bl resolve_inc_path
+    str x1, [x28, kyogre.ST_INC_LOGICAL]
     ldr x6, [sp]                // is_once
     ldr x5, [sp, 8]             // alias
     add sp, sp, 16
@@ -3085,6 +3090,7 @@ align 4
     mov x0, x24                 // cur_file
     mov x1, x27                 // rel
     bl resolve_inc_path
+    str x1, [x28, kyogre.ST_INC_LOGICAL]
     ldr x5, [sp]                // alias
     add sp, sp, 16
     mov x1, x24
@@ -6213,35 +6219,206 @@ find_cli_define:
     ldp x29, x30, [sp], 48
     ret
 
-// resolve_inc_path(x0=cur_file, x1=rel) -> x0=resolved_path
-resolve_inc_path:
-    stp x29, x30, [sp, -64]!
+// make_abi_variant_path(x0=path, x1=abi_name) -> x0=variant_path or 0
+// Builds <dir>/<stem>_abi<abi_name><ext> unless basename already contains "_abi".
+make_abi_variant_path:
+    stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
+    stp x23, x24, [sp, 48]
+    str x25, [sp, 64]
+    mov x19, x0                 // path
+    mov x20, x1                 // abi_name
+    cbz x20, .mav_none
+
+    // Find basename start (x21) and end (x22)
+    mov x21, x19
+    mov x22, x19
+.mav_sl:
+    ldrb w2, [x22]
+    cbz w2, .mav_sl_done
+    cmp w2, '/'
+    b.ne .mav_sl_nx
+    add x21, x22, 1
+.mav_sl_nx:
+    add x22, x22, 1
+    b .mav_sl
+.mav_sl_done:
+    // Reject if basename already contains "_abi" (explicit suffixed escape)
+    mov x23, x21
+.mav_chk:
+    add x3, x23, 4
+    cmp x3, x22
+    b.hi .mav_chk_ok
+    ldrb w4, [x23, 0]
+    cmp w4, '_'
+    b.ne .mav_chk_nx
+    ldrb w4, [x23, 1]
+    orr w4, w4, 32
+    cmp w4, 'a'
+    b.ne .mav_chk_nx
+    ldrb w4, [x23, 2]
+    orr w4, w4, 32
+    cmp w4, 'b'
+    b.ne .mav_chk_nx
+    ldrb w4, [x23, 3]
+    orr w4, w4, 32
+    cmp w4, 'i'
+    b.eq .mav_none
+.mav_chk_nx:
+    add x23, x23, 1
+    b .mav_chk
+.mav_chk_ok:
+    // Find last '.' in basename (strictly after basename start) -> split point x23
+    mov x23, x22                // default: end of string
+    mov x3, x21
+.mav_dot:
+    cmp x3, x22
+    b.ge .mav_dot_done
+    ldrb w4, [x3]
+    cmp w4, '.'
+    b.ne .mav_dot_nx
+    cmp x3, x21
+    b.eq .mav_dot_nx
+    mov x23, x3
+.mav_dot_nx:
+    add x3, x3, 1
+    b .mav_dot
+.mav_dot_done:
+    // Allocate len(path) + 4 ("_abi") + len(abi_name) + 1
+    mov x0, x20
+    bl sys.strlen
+    mov x24, x0                 // abi_len
+    sub x25, x22, x19           // path_len
+    add x0, x25, x24
+    add x0, x0, 5
+    bl sys.alloc
+    mov x25, x0                 // dst
+
+    // Copy [path .. split)
+    sub x2, x23, x19
+    mov x3, 0
+.mav_c1:
+    cmp x3, x2
+    b.ge .mav_c1_d
+    ldrb w4, [x19, x3]
+    strb w4, [x25, x3]
+    add x3, x3, 1
+    b .mav_c1
+.mav_c1_d:
+    add x5, x25, x2             // out cursor
+    mov w4, '_'
+    strb w4, [x5], 1
+    mov w4, 'a'
+    strb w4, [x5], 1
+    mov w4, 'b'
+    strb w4, [x5], 1
+    mov w4, 'i'
+    strb w4, [x5], 1
+    // Copy abi_name
+    mov x3, 0
+.mav_c2:
+    cmp x3, x24
+    b.ge .mav_c2_d
+    ldrb w4, [x20, x3]
+    strb w4, [x5], 1
+    add x3, x3, 1
+    b .mav_c2
+.mav_c2_d:
+    // Copy [split .. end]
+    mov x3, x23
+.mav_c3:
+    cmp x3, x22
+    b.ge .mav_c3_d
+    ldrb w4, [x3], 1
+    strb w4, [x5], 1
+    b .mav_c3
+.mav_c3_d:
+    strb wzr, [x5]
+    mov x0, x25
+    b .mav_ret
+.mav_none:
+    mov x0, 0
+.mav_ret:
+    ldr x25, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
+    ret
+
+// resolve_inc_path(x0=cur_file, x1=rel) -> x0=resolved_path, x1=logical_path_or_0
+resolve_inc_path:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    str x25, [sp, 64]
     mov x19, x0                 // cur_file
     mov x20, x1                 // rel
+
+    // Compute optional ABI variant path when --abi is active
+    mov x24, 0                  // abi_rel
+    ldr x2, [x28, kyogre.ST_ABI]
+    cbz x2, .rip_chk_abs
+    mov x0, x20
+    ldr x1, [x28, kyogre.ST_ABI_NAME]
+    bl make_abi_variant_path
+    mov x24, x0
+
+.rip_chk_abs:
     ldrb w2, [x20]
     cmp w2, '/'
     b.ne .try_rel
+    cbz x24, .abs_plain
+    mov x0, x24
+    bl sys.read_file
+    cbnz x0, .abs_abi_hit
+.abs_plain:
     mov x0, x20
+    mov x1, 0
     b .ret
+.abs_abi_hit:
+    mov x0, x24
+    mov x1, x20
+    b .ret
+
 .try_rel:
     mov x0, x19
     bl sys.path_dirname
+    mov x25, x0                 // cur_dir
+    cbz x24, .try_rel_plain
+    mov x0, x25
+    mov x1, x24
+    bl sys.path_join
+    mov x21, x0
+    bl sys.read_file
+    cbnz x0, .use_abi_found
+.try_rel_plain:
+    mov x0, x25
     mov x1, x20
     bl sys.path_join
     mov x21, x0                 // primary cand
     bl sys.read_file
     cbnz x0, .use_primary
-    // Search -I dirs
+    // Search -I dirs (per dir: try ABI variant first, then logical path)
     ldr x22, [x28, kyogre.ST_INC_LEN]
     mov x23, 0
 .inc_lp:
     cmp x23, x22
     b.ge .use_primary
     ldr x4, [x28, kyogre.ST_INC_DIRS]
-    ldr x0, [x4, x23, lsl 3]
+    ldr x25, [x4, x23, lsl 3]   // inc_dir
+    cbz x24, .inc_plain
+    mov x0, x25
+    mov x1, x24
+    bl sys.path_join
+    str x0, [sp, -16]!
+    bl sys.read_file
+    ldr x1, [sp], 16
+    cbnz x0, .use_abi_inc
+.inc_plain:
+    mov x0, x25
     mov x1, x20
     bl sys.path_join
     str x0, [sp, -16]!
@@ -6250,16 +6427,27 @@ resolve_inc_path:
     cbnz x0, .use_found
     add x23, x23, 1
     b .inc_lp
+.use_abi_found:
+    mov x0, x21
+    mov x1, x20
+    b .ret
+.use_abi_inc:
+    mov x0, x1
+    mov x1, x20
+    b .ret
 .use_found:
     mov x0, x1
+    mov x1, 0
     b .ret
 .use_primary:
     mov x0, x21
+    mov x1, 0
 .ret:
-    ldr x23, [sp, 48]
+    ldr x25, [sp, 64]
+    ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
+    ldp x29, x30, [sp], 80
     ret
 
 // is_cmp_op(x0=tok_kind) -> x0=1/0

@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd bench-simd test-gfx test-gpu fuzz
+.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd bench-simd test-gfx test-gpu test-abi fuzz
 
 all: kyogre
 
@@ -48,6 +48,9 @@ test-gfx: kyogre bootstrap/kyogre
 
 test-gpu: kyogre bootstrap/kyogre
 	bash tests/test_gpu.sh
+
+test-abi: kyogre
+	bash tests/test_abi.sh
 
 test-asan:
 	$(MAKE) -C bootstrap test-asan
