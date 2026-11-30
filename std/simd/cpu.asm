@@ -13,6 +13,9 @@ FEAT_SSE41    = 2           // x86-64 SSE4.1
 FEAT_AVX      = 4           // x86-64 AVX (with OS XMM+YMM state enabled via XGETBV)
 FEAT_AVX2     = 8           // x86-64 AVX2 (independent of FMA3; with OS XMM+YMM state)
 FEAT_FMA3     = 16          // x86-64 FMA3 (independent of AVX2; with OS XMM+YMM state)
+FEAT_SHA_NI   = 32          // x86-64 SHA Extensions (CPUID.7.0:EBX[29], with SSE4.1)
+FEAT_AES_NI   = 64          // x86-64 AES-NI (CPUID.1:ECX[25])
+FEAT_BMI2     = 128         // x86-64 BMI2 (CPUID.7.0:EBX[8])
 
 if_arch aarch64
     contract features
@@ -34,6 +37,12 @@ if_arch aarch64
         stack_net 0
     end
     contract has_avx2_fma
+        outputs   x0
+        clobbers  none
+        stack_max 0
+        stack_net 0
+    end
+    contract has_sha_ni
         outputs   x0
         clobbers  none
         stack_max 0
@@ -66,6 +75,12 @@ elseif_arch x86_64
         stack_net 0
     end
     contract has_avx2_fma
+        outputs   rax
+        clobbers  rcx, rdx, r8..r10, flags
+        stack_max 8
+        stack_net 0
+    end
+    contract has_sha_ni
         outputs   rax
         clobbers  rcx, rdx, r8..r10, flags
         stack_max 8
@@ -119,6 +134,11 @@ if_arch aarch64
     //   Clobbers   : none
     //   Stack      : 0 bytes (leaf, reentrant)
     has_avx2_fma:
+        mov x0, 0
+        ret
+
+    // has_sha_ni — return 1 if x86-64 SHA-NI + SSE4.1 available, else 0
+    has_sha_ni:
         mov x0, 0
         ret
 
@@ -306,6 +326,34 @@ elseif_arch x86_64
         xor ecx, ecx
         cpuid
         test ebx, 0x00000020
+        jz .done
+        mov r8d, 1
+    .done:
+        mov eax, r8d
+        pop rbx
+        ret
+
+    // has_sha_ni — return 1 if CPU supports SHA-NI + SSE4.1 (no AVX required), else 0
+    //   Convention : Single value (rax)
+    //   Clobbers   : rax, rcx, rdx, r8..r10, flags (rbx preserved)
+    //   Stack      : 8 bytes max, 0 net (leaf, reentrant)
+    has_sha_ni:
+        push rbx
+        xor r8d, r8d
+        xor eax, eax
+        cpuid
+        mov r9d, eax
+        cmp r9d, 7
+        jb .done
+        mov eax, 1
+        xor ecx, ecx
+        cpuid
+        test ecx, 0x00080000            // SSE4.1 (needed for palignr/pblendw/pshufb)
+        jz .done
+        mov eax, 7
+        xor ecx, ecx
+        cpuid
+        test ebx, 0x20000000            // bit 29: SHA Extensions (SHA-NI)
         jz .done
         mov r8d, 1
     .done:
