@@ -57,16 +57,19 @@ import "std/gpu/drm/amdgpu_rt.asm" as amdgpu
 
 INIT_W          = 1152
 INIT_H          = 768
-MAX_W           = 2048
-MAX_H           = 2048
+MAX_W           = 3840
+MAX_H           = 2160
 CHROME_H        = 64                // 64px two-row HUD bar (64 * stride is 16 KiB aligned for CB0!)
 TEX_W           = 64
 TEX_H           = 64
 TEX_BYTES       = TEX_W * TEX_H * 4
 MAX_OBJECTS     = 4096
-IB_BYTES        = 262144            // 256 KiB per GFX slot IB (fits >4,500 56B fast draws)
-SLAB_BYTES      = 25165824          // 24 MiB private GPU slab
-MAX_FB_B        = MAX_W * MAX_H * 4 // 16 MiB per exportable DMA-BUF BO (3x = tear-free triple-buffered!)
+SUB_RADAR_MAX   = 512               // Top-right radar sub-viewport objects (in --multi / V mode)
+SUB_HERO_MAX    = 64                // Bottom-right hero close-up sub-viewport objects
+SLOT_MVP_BYTES  = (MAX_OBJECTS + SUB_RADAR_MAX + SUB_HERO_MAX) * 64
+IB_BYTES        = 327680            // 320 KiB per GFX slot IB (fits >5,000 56B fast draws + 3 viewports!)
+MAX_FB_B        = 3840 * 2176 * 4   // 31.9 MiB per exportable 4K DMA-BUF BO (3x = tear-free triple-buffered!)
+SLAB_BYTES      = 46137344          // 44 MiB private GPU slab (4K Z32 depth + 3x IBs + 3x MVPs + shaders)
 VRAM_BW_B       = 33554432          // 32 MiB per VRAM BW buffer (32 passes x 64 MiB R+W = 2048 MiB)
 VRAM_BW_PASSES  = 32
 VRAM_BW_GROUPS  = 32768             // VRAM_BW_B / 1024 (64 lanes * 16B = 1024B/group)
@@ -445,16 +448,16 @@ end
 contract record_slot_ib
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, flags
-    stack_max 352
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, xmm1, flags
+    stack_max 448
     stack_net 0
 end
 
 contract rebuild_all_slots
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm3, flags
-    stack_max 448
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm5, flags
+    stack_max 544
     stack_net 0
 end
 
@@ -1192,6 +1195,25 @@ draw_hud_bar:
         call f57.font5x7_draw_str
         lea r14d, [eax + 16]
 
+        // Badge: VIEW: 1VP / 3VP (multi-region split-viewport!)
+        mov eax, r15d
+        sub eax, 130
+        cmp r14d, eax
+        jae .draw_close
+        lea r8, [rel s_vp1]
+        mov r9, f57.FONT5X7_SCALE_1X | COL_MUTED
+        cmp dword [rel g_multi_vp], 0
+        je .vp_draw
+        lea r8, [rel s_vp3]
+        mov r9, f57.FONT5X7_SCALE_2X | COL_PINK
+    .vp_draw:
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, r14d
+        mov ecx, 9
+        call f57.font5x7_draw_str
+        lea r14d, [eax + 14]
+
         // Badge: DMABUF or SHM
         mov eax, r15d
         sub eax, 100
@@ -1211,35 +1233,11 @@ draw_hud_bar:
         call f57.font5x7_draw_str
 
     .draw_close:
-        // Close button [X] at right: x in [vis_w-28 .. vis_w-6), y in [5 .. 27)
-        lea r14d, [r15d - 28]
+        // Consistent stdlib crimson [X] close button matching lwin.win_handle_chrome!
         mov rdi, rbx
         mov esi, r12d
-        mov edx, 5 << 16
-        or edx, r14d
-        mov ecx, (22 << 16) | 22
-        mov r8d, CLOSE_BG
-        mov r9d, r15d
-        call f57.font5x7_fill_rect
-
-        lea r14d, [r15d - 22]
-        xor ecx, ecx
-    .x_lp:
-        lea eax, [ecx + 11]
-        mul r12d
-        lea edx, [r14d + ecx]
-        add edx, eax
-        mov dword [rbx + rdx * 4], COL_WHITE
-        mov dword [rbx + rdx * 4 + 4], COL_WHITE
-        mov edx, 9
-        sub edx, ecx
-        add edx, r14d
-        add edx, eax
-        mov dword [rbx + rdx * 4], COL_WHITE
-        mov dword [rbx + rdx * 4 + 4], COL_WHITE
-        add ecx, 1
-        cmp ecx, 10
-        jb .x_lp
+        mov edx, r15d
+        call f57.font5x7_draw_close_btn
 
         // 4. Row 2 Live Telemetry Strip (y=36, bold 2x values on wide windows >= 1000px!)
         mov r13, f57.FONT5X7_SCALE_1X
@@ -1532,12 +1530,18 @@ measure_vram_bw:
     ret
 
 // ============================================================================
-// Multi-Mesh Fast-Path PM4 IB Recording (with Hardware Start/End Timestamps!)
+// Multi-Mesh & Multi-Region Fast-Path PM4 IB Recording (with GPU Timestamps!)
 // ============================================================================
 // record_slot_ib(edi=slot, esi=gpu_w, edx=gpu_h, ecx=num_objects) -> rax=ib_bytes (0 on fail)
+// Uses AMD_GFX_DRAW_STATE_ONLY + amd_gfx_emit_viewport() so:
+//   - Single mode: exact visible-window hardware viewport (0, 0, cur_w, gpu_h)
+//   - Multi-region mode (g_multi_vp != 0): 3 independent live camera viewports in ONE pass:
+//       Region 0 (left 70%):         Main interactive orbiting galaxy (N objects)
+//       Region 1 (top-right 30%):    Top-down orbital radar (up to 512 objects)
+//       Region 2 (bottom-right 30%): Hero macro close-up (up to 64 objects)
 align 16
 record_slot_ib:
-    frame save rbx, r12, r13, r14, r15, locals(slot: u32, num_obj: u32, mesh_mode: u32, pad0: u32, vs_base: u64, mats_base: u64, ts_base: u64, tot_tris: u64), align 16
+    frame save rbx, r12, r13, r14, r15, locals(slot: u32, num_obj: u32, mesh_mode: u32, region_idx: u32, vs_base: u64, mats_base: u64, ts_base: u64, tot_tris: u64, vp: agfx.AmdGfxViewport), align 16
         mov [rsp + frame.slot], edi
         mov r14d, esi               // gpu_w
         mov r15d, edx               // gpu_h
@@ -1556,7 +1560,7 @@ record_slot_ib:
         test rax, rax
         jz .fail
 
-        // Per-slot VS uniform base & timestamp base (slot 0: +0/+8, slot 1: +16/+24)
+        // Per-slot VS uniform base & timestamp base (slot 0: +0/+8, slot 1: +16/+24, slot 2: +32/+40)
         mov eax, [rsp + frame.slot]
         imul ecx, eax, gt.GpuBuffer.SIZE
         lea rdx, [rel g_vs_unif_buf]
@@ -1575,7 +1579,7 @@ record_slot_ib:
         test rax, rax
         jz .fail
 
-        // Draw 0: Hero Gold Torus with full GFX10.3 state + GPU CP-DMA color & depth clears + NO_FLUSH!
+        // Bind full GFX10.3 pipeline + GPU CP-DMA color & Z32 depth clears (STATE_ONLY: no draw yet!)
         lea rdi, [rel g_desc]
         mov esi, agfx.AmdGfxDrawDesc.SIZE
         call mem.zero
@@ -1600,20 +1604,16 @@ record_slot_ib:
         mov rax, [rel g_fs_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.fs_gpu_va], rax
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.fs_vgprs], fs_bin.FULLREGS
-        mov rax, [rsp + frame.mats_base]        // Mat 0 = Burnished Gold
+        mov rax, [rsp + frame.mats_base]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.fs_unif_gpu_va], rax
         mov rax, [rel g_tex_tbl_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.fs_tex_table_gpu_va], rax
         mov rax, [rel g_vb_buf + gt.GpuBuffer.gpu_va]
         mov [rel g_desc + agfx.AmdGfxDrawDesc.vb_gpu_va], rax
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.vb_stride], 32
-        mov eax, [rel g_mesh_icnt + 0]          // Mesh 0 = Hero Torus
-        mov [rel g_desc + agfx.AmdGfxDrawDesc.vertex_count], eax
-        mov dword [rel g_desc + agfx.AmdGfxDrawDesc.color_swap], 1 // BGRA8 / XRGB8888
-        mov rax, [rel g_mesh_ibva + 0]
-        mov [rel g_desc + agfx.AmdGfxDrawDesc.idx_gpu_va], rax
+        mov dword [rel g_desc + agfx.AmdGfxDrawDesc.color_swap], 1
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.idx_type], agfx.AMD_GFX_IDX_U32
-        mov dword [rel g_desc + agfx.AmdGfxDrawDesc.draw_flags], agfx.AMD_GFX_DRAW_CLEAR_COLOR | agfx.AMD_GFX_DRAW_CLEAR_DEPTH | agfx.AMD_GFX_DRAW_NO_FLUSH
+        mov dword [rel g_desc + agfx.AmdGfxDrawDesc.draw_flags], agfx.AMD_GFX_DRAW_CLEAR_COLOR | agfx.AMD_GFX_DRAW_CLEAR_DEPTH | agfx.AMD_GFX_DRAW_STATE_ONLY
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.clear_color], BG_XRGB
         mov dword [rel g_desc + agfx.AmdGfxDrawDesc.clear_depth], Z_CLEAR
 
@@ -1623,61 +1623,105 @@ record_slot_ib:
         test rax, rax
         jz .fail
 
-        // Accumulate Hero Torus triangles
-        mov eax, [rel g_mesh_icnt + 0]
-        xor edx, edx
-        mov ecx, 3
-        div ecx
-        add [rsp + frame.tot_tris], rax
-
-        // Draws 1 .. N-1: Ultra-fast 56B inline PM4 draws across Toruses, Spheres, Crystals, Cubes!
-        mov r12d, 1
-        mov r13d, [rsp + frame.num_obj]
+        // Loop over active draw regions: 1 region (full visible window) OR 3 regions (split-screen!)
+        mov dword [rsp + frame.region_idx], 0
+    .reg_lp:
+        mov eax, [rsp + frame.region_idx]
+        test eax, eax
+        jnz .reg_sub1
+        // Region 0: Full window (if !g_multi_vp) or Left 70% main pane (if g_multi_vp)
+        mov dword [rsp + frame.vp + agfx.AmdGfxViewport.x], 0
+        mov dword [rsp + frame.vp + agfx.AmdGfxViewport.y], 0
+        mov ecx, [rel g_main_vp_w]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.w], ecx
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.h], r15d
         mov rbx, [rsp + frame.vs_base]
-        add rbx, 64
+        mov r13d, [rsp + frame.num_obj]
+        jmp .reg_emit_vp
+
+    .reg_sub1:
+        cmp eax, 1
+        jne .reg_sub2
+        // Region 1: Top-Right 30% x 50% (Top-Down Orbital Radar)
+        mov ecx, [rel g_sub_vp_x]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.x], ecx
+        mov dword [rsp + frame.vp + agfx.AmdGfxViewport.y], 0
+        mov ecx, [rel g_sub_vp_w]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.w], ecx
+        mov ecx, [rel g_sub_vp_h]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.h], ecx
+        mov rbx, [rsp + frame.vs_base]
+        add rbx, MAX_OBJECTS * 64
+        mov r13d, [rsp + frame.num_obj]
+        cmp r13d, SUB_RADAR_MAX
+        jbe .reg_emit_vp
+        mov r13d, SUB_RADAR_MAX
+        jmp .reg_emit_vp
+
+    .reg_sub2:
+        // Region 2: Bottom-Right 30% x 50% (Hero Macro Close-Up)
+        mov ecx, [rel g_sub_vp_x]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.x], ecx
+        mov ecx, [rel g_sub_vp_y2]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.y], ecx
+        mov ecx, [rel g_sub_vp_w]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.w], ecx
+        mov ecx, [rel g_sub_vp_h2]
+        mov [rsp + frame.vp + agfx.AmdGfxViewport.h], ecx
+        mov rbx, [rsp + frame.vs_base]
+        add rbx, (MAX_OBJECTS + SUB_RADAR_MAX) * 64
+        mov r13d, [rsp + frame.num_obj]
+        cmp r13d, SUB_HERO_MAX
+        jbe .reg_emit_vp
+        mov r13d, SUB_HERO_MAX
+
+    .reg_emit_vp:
+        lea rdi, [rel g_pm4]
+        lea rsi, [rsp + frame.vp]
+        call agfx.amd_gfx_emit_viewport
+        test rax, rax
+        jz .fail
+
+        // Emit all objects 0 .. r13d-1 inside this hardware viewport & scissor!
+        xor r12d, r12d
     .drw_lp:
         cmp r12d, r13d
-        jae .end_pass
+        jae .reg_next
 
-        // Select mesh index (0..4):
-        //   obj 1 -> Mesh 3 (Inner Hero Cyan Crystal)
-        //   obj >= 2: depends on g_mesh_mode:
-        //     0 (MIX):    1=Torus, 2=Sphere, 3=Crystal, 4=Cube (cycling rich mix!)
-        //     1 (TORUS):  all Orbit Toruses (Mesh 1)
-        //     2 (SPHERE): all Smooth UV Spheres (Mesh 2)
-        //     3 (CRYST):  all Faceted Crystals (Mesh 3)
-        //     4 (CUBE):   all PBR Cubes (Mesh 4)
+        test r12d, r12d
+        jnz .chk_obj1
+        xor eax, eax                // obj 0 = Mesh 0 (Hero Torus)
+        xor edx, edx                // Mat 0 = Burnished Gold
+        jmp .emit_one
+    .chk_obj1:
         cmp r12d, 1
         jne .sel_sat
-        mov eax, 3                  // Hero Crystal
+        mov eax, 3                  // obj 1 = Mesh 3 (Hero Crystal)
         mov edx, 1                  // Mat 1 = Cyan Titanium
         jmp .emit_one
     .sel_sat:
         mov eax, [rsp + frame.mesh_mode]
         test eax, eax
         jnz .mode_fixed
-        // Mixed Galaxy: (i & 3) + 1 -> {1=Torus, 2=Sphere, 3=Crystal, 4=Cube}
         mov eax, r12d
         and eax, 3
         add eax, 1
     .mode_fixed:
         mov edx, r12d
-        and edx, 7                  // Mat 0..7
+        and edx, 7
     .emit_one:
-        mov r10d, edx               // save mat_idx (0..7)
+        mov r10d, edx
         lea r9, [rel g_mesh_icnt]
         mov ecx, [r9 + rax * 4]
         lea r9, [rel g_mesh_ibva]
         mov r8, [r9 + rax * 8]
 
-        // Track frame triangle count (zero stack push/pop!)
         mov eax, ecx
         xor edx, edx
         mov r9d, 3
         div r9d
         add [rsp + frame.tot_tris], rax
 
-        // Set FS material uniform VA in rdx right before fast draw
         mov edx, r10d
         shl edx, 6
         add rdx, [rsp + frame.mats_base]
@@ -1690,6 +1734,13 @@ record_slot_ib:
         add rbx, 64
         add r12d, 1
         jmp .drw_lp
+
+    .reg_next:
+        cmp dword [rel g_multi_vp], 0
+        je .end_pass
+        add dword [rsp + frame.region_idx], 1
+        cmp dword [rsp + frame.region_idx], 3
+        jb .reg_lp
 
     .end_pass:
         // Flush CB/DB caches ONCE at end of frame AND write EOP GPU timestamp (ts_base + 8)!
@@ -1762,14 +1813,86 @@ rebuild_all_slots:
         cmp ebx, 3
         jb .drain_lp
 
-        // Update aspect-correct camera fx/fy & FS material inv_fx/inv_fy!
-        cvtsi2ss xmm0, r15d
-        cvtsi2ss xmm1, r14d
-        divss xmm0, xmm1
-        mulss xmm0, [rel f_fov_y]
-        movss xmm1, [rel f_fov_y]
+        // Compute viewport region geometry (Single full-window OR 3-region split-screen!)
+        //   Single: main_vp_w = win_w
+        //   Multi:  main_vp_w = win_w * 7 / 10; sub_vp_x = main_vp_w + 2; sub_vp_w = win_w - sub_vp_x
+        //           sub_vp_h = (gpu_h - 2) / 2; sub_vp_y2 = sub_vp_h + 2; sub_vp_h2 = gpu_h - sub_vp_y2
+        mov eax, r12d
+        cmp dword [rel g_multi_vp], 0
+        je .vp_single
+        imul eax, eax, 7
+        xor edx, edx
+        mov ecx, 10
+        div ecx
+        mov [rel g_main_vp_w], eax
+        lea ecx, [eax + 2]
+        mov [rel g_sub_vp_x], ecx
+        mov edx, r12d
+        sub edx, ecx
+        mov [rel g_sub_vp_w], edx
+        mov ecx, r15d
+        sub ecx, 2
+        shr ecx, 1
+        mov [rel g_sub_vp_h], ecx
+        lea edx, [ecx + 2]
+        mov [rel g_sub_vp_y2], edx
+        mov eax, r15d
+        sub eax, edx
+        mov [rel g_sub_vp_h2], eax
+        jmp .vp_aspect
+    .vp_single:
+        mov [rel g_main_vp_w], eax
+        mov dword [rel g_sub_vp_x], 0
+        mov dword [rel g_sub_vp_w], 0
+        mov dword [rel g_sub_vp_h], 0
+        mov dword [rel g_sub_vp_y2], 0
+        mov dword [rel g_sub_vp_h2], 0
+
+    .vp_aspect:
+        // True isotropic viewport scaling for Main Viewport (scales cleanly for wide AND tall windows!)
+        mov eax, [rel g_main_vp_w]
+        cvtsi2ss xmm4, eax          // main_w
+        cvtsi2ss xmm5, r15d         // main_h (gpu_h)
+        cmp eax, r15d
+        jb .main_tall
+        movss xmm0, xmm5
+        divss xmm0, xmm4
+        mulss xmm0, [rel f_fov_y]   // fx = fov * (h/w)
+        movss xmm1, [rel f_fov_y]   // fy = fov
+        jmp .main_set
+    .main_tall:
+        movss xmm0, [rel f_fov_y]   // fx = fov
+        movss xmm1, xmm4
+        divss xmm1, xmm5
+        mulss xmm1, [rel f_fov_y]   // fy = fov * (w/h)
+    .main_set:
         movss [rel g_fx], xmm0
         movss [rel g_fy], xmm1
+
+        // Also compute isotropic (sub_fx, sub_fy) for sub-viewports when g_multi_vp != 0
+        cmp dword [rel g_multi_vp], 0
+        je .upd_mats
+        mov eax, [rel g_sub_vp_w]
+        mov ecx, [rel g_sub_vp_h]
+        cvtsi2ss xmm4, eax
+        cvtsi2ss xmm5, ecx
+        cmp eax, ecx
+        jb .sub_tall
+        movss xmm2, xmm5
+        divss xmm2, xmm4
+        mulss xmm2, [rel f_fov_y]
+        movss xmm3, [rel f_fov_y]
+        jmp .sub_set
+    .sub_tall:
+        movss xmm2, [rel f_fov_y]
+        movss xmm3, xmm4
+        divss xmm3, xmm5
+        mulss xmm3, [rel f_fov_y]
+    .sub_set:
+        movss [rel g_sub_fx], xmm2
+        movss [rel g_sub_fy], xmm3
+
+    .upd_mats:
         movss xmm2, [rel f_one]
         divss xmm2, xmm0
         movss xmm3, [rel f_one]
@@ -1937,8 +2060,13 @@ _start:
     jmp .arg_nx
 .chk_cs:
     cmp dword [r9], 0x6f632d2d                  // "--co"
-    jne .arg_nx
+    jne .chk_mul
     mov dword [rel g_async_cs], 1
+    jmp .arg_nx
+.chk_mul:
+    cmp dword [r9], 0x756d2d2d                  // "--mu" (--multi split-viewport!)
+    jne .arg_nx
+    mov dword [rel g_multi_vp], 1
 .arg_nx:
     add ecx, 1
     jmp .arg_lp
@@ -2155,7 +2283,7 @@ _start:
 
     imul eax, ebx, gt.GpuBuffer.SIZE
     lea rdi, [rel g_arena]
-    mov esi, MAX_OBJECTS * 64
+    mov esi, SLOT_MVP_BYTES
     mov edx, 256
     xor ecx, ecx
     lea r8, [rel g_vs_unif_buf]
@@ -2398,54 +2526,57 @@ _start:
     test rax, rax
     jnz .cleanup
 
-    // Dynamic window resize (Wayland tiled/floating)
+    // Consistent stdlib dynamic resize (auto-rescales up to 3840x2160!)
+    lea rdi, [rel g_win]
+    lea rsi, [rel g_inp]
+    mov edx, MAX_W
+    mov ecx, MAX_H
+    call lwin.win_check_resize
+    test rax, rax
+    js .cleanup
+    jz .chk_chrome
     mov eax, [rel g_win + lwin.LinuxWindow.width]
     mov ecx, [rel g_win + lwin.LinuxWindow.height]
-    cmp eax, 320
-    jb .chk_keys
-    cmp ecx, 200
-    jb .chk_keys
-    cmp eax, MAX_W
-    jbe .rw_ok
-    mov eax, MAX_W
-.rw_ok:
-    cmp ecx, MAX_H
-    jbe .rh_ok
-    mov ecx, MAX_H
-.rh_ok:
-    cmp eax, [rel g_cur_w]
-    jne .do_resize
-    cmp ecx, [rel g_cur_h]
-    je .chk_keys
-.do_resize:
     mov [rel g_cur_w], eax
     mov [rel g_cur_h], ecx
     mov edx, eax
     add edx, 63
     and edx, -64
-    mov [rel g_gpu_w], edx
+    cmp edx, MAX_W
+    jbe .rgw_ok
+    mov edx, MAX_W
+.rgw_ok:
     mov r8d, ecx
     sub r8d, CHROME_H
+    cmp r8d, 64
+    jae .rgh_ok
+    mov r8d, 64
+.rgh_ok:
+    mov [rel g_gpu_w], edx
     mov [rel g_gpu_h], r8d
-    lea rdi, [rel g_win]
-    mov esi, eax
-    mov edx, ecx
-    call lwin.win_resize
-    mov edi, [rel g_cur_w]
-    mov esi, [rel g_cur_h]
-    mov edx, [rel g_gpu_w]
-    mov ecx, [rel g_gpu_h]
+    mov edi, eax
+    mov esi, ecx
+    mov ecx, r8d
     mov r8d, 1                                  // recreate DMA-BUF wl_buffers on resize!
     call rebuild_all_slots
+    test rax, rax
+    jz .cleanup
     mov qword [rel g_last_present_ns], 0
 
+.chk_chrome:
+    // Consistent stdlib close button [X], compositor close, Esc, & titlebar drag!
+    lea rdi, [rel g_win]
+    lea rsi, [rel g_inp]
+    mov edx, CHROME_H
+    call lwin.win_handle_chrome
+    cmp eax, 1
+    je .cleanup
+    cmp eax, 2
+    jne .chk_keys
+    mov dword [rel g_mouse_down], 0
+
 .chk_keys:
-    // Quit on Esc or Q
-    lea rdi, [rel g_inp]
-    mov esi, wl.LINUX_KEY_ESC
-    call lwin.win_key_down
-    test rax, rax
-    jnz .cleanup
+    // Quit on Q (Esc & [X] already handled by win_handle_chrome!)
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_Q
     call lwin.win_key_down
@@ -2518,9 +2649,19 @@ _start:
     mov esi, wl.LINUX_KEY_C
     call lwin.win_key_pressed
     test eax, eax
-    jz .chk_kb
+    jz .chk_kv
     xor dword [rel g_async_cs], 1
     mov dword [rel g_hud_dirty], 3
+
+.chk_kv:
+    // V: toggle Multi-Region Split-Viewport (1VP <-> 3VP)
+    lea rdi, [rel g_inp]
+    mov esi, wl.LINUX_KEY_V
+    call lwin.win_key_pressed
+    test eax, eax
+    jz .chk_kb
+    xor dword [rel g_multi_vp], 1
+    mov dword [rel g_need_rebuild], 1
 
 .chk_kb:
     // B: re-run live GDDR6 VRAM streaming bandwidth burst
@@ -2664,7 +2805,6 @@ _start:
 
 .chk_mouse:
     mov eax, [rel g_inp + wl.LinuxInput.mouse_buttons]
-    mov ecx, eax
     and dword [rel g_inp + wl.LinuxInput.mouse_buttons], 0xff
     mov edx, eax
     and edx, 1
@@ -2675,24 +2815,13 @@ _start:
     cmp dword [rel g_mouse_down], 0
     jne .m_drag
 .m_press:
-    mov dword [rel g_mouse_down], 1
     mov eax, [rel g_inp + wl.LinuxInput.mouse_x]
     mov ecx, [rel g_inp + wl.LinuxInput.mouse_y]
+    cmp ecx, CHROME_H
+    jb .m_end                                   // chrome clicks already handled by win_handle_chrome!
+    mov dword [rel g_mouse_down], 1
     mov [rel g_last_mx], eax
     mov [rel g_last_my], ecx
-    cmp ecx, CHROME_H
-    jae .m_end
-    // Close button [X] hit-test: x >= cur_w - 30, y < 32
-    mov r8d, [rel g_cur_w]
-    sub r8d, 30
-    cmp eax, r8d
-    jl .m_titlebar
-    cmp ecx, 32
-    jl .cleanup
-.m_titlebar:
-    lea rdi, [rel g_win]
-    call lwin.win_start_move
-    mov dword [rel g_mouse_down], 0
     jmp .m_end
 .m_drag:
     mov eax, [rel g_inp + wl.LinuxInput.mouse_x]
@@ -2837,7 +2966,7 @@ _start:
     sub dword [rel g_hud_dirty], 1
 
 .update_mvps:
-    // 3. Update ALL N independent 3D galaxy object MVPs into this slot's uniform buffer!
+    // 3. Update Main Viewport (Region 0) MVPs into slot's uniform buffer!
     imul eax, r12d, gt.GpuBuffer.SIZE
     lea rcx, [rel g_vs_unif_buf]
     mov rdi, [rcx + rax + gt.GpuBuffer.cpu_va]
@@ -2849,6 +2978,48 @@ _start:
     movss xmm4, [rel g_fx]
     movss xmm5, [rel g_fy]
     call fill_galaxy_mvps
+
+    // If Multi-Region Split-Viewport active: also populate Region 1 (Top-Down Radar) & Region 2 (Hero Macro)!
+    cmp dword [rel g_multi_vp], 0
+    je .mvps_flush
+    // Region 1: Top-Down Orbital Radar (pitch = 1.48 rad, dist = 13.8)
+    imul eax, r12d, gt.GpuBuffer.SIZE
+    lea rcx, [rel g_vs_unif_buf]
+    mov rdi, [rcx + rax + gt.GpuBuffer.cpu_va]
+    add rdi, MAX_OBJECTS * 64
+    mov esi, [rel g_num_objects]
+    cmp esi, SUB_RADAR_MAX
+    jbe .r1_cnt
+    mov esi, SUB_RADAR_MAX
+.r1_cnt:
+    movss xmm0, [rel g_sim_t]
+    xorps xmm1, xmm1                            // yaw = 0
+    movss xmm2, [rel f_radar_pitch]             // looking straight down!
+    movss xmm3, [rel f_radar_dist]
+    movss xmm4, [rel g_sub_fx]
+    movss xmm5, [rel g_sub_fy]
+    call fill_galaxy_mvps
+
+    // Region 2: Hero Centerpiece Macro Close-Up (tight dist = 4.6, gentle orbit)
+    imul eax, r12d, gt.GpuBuffer.SIZE
+    lea rcx, [rel g_vs_unif_buf]
+    mov rdi, [rcx + rax + gt.GpuBuffer.cpu_va]
+    add rdi, (MAX_OBJECTS + SUB_RADAR_MAX) * 64
+    mov esi, [rel g_num_objects]
+    cmp esi, SUB_HERO_MAX
+    jbe .r2_cnt
+    mov esi, SUB_HERO_MAX
+.r2_cnt:
+    movss xmm0, [rel g_sim_t]
+    movss xmm1, [rel g_sim_t]
+    mulss xmm1, [rel f_hero_orbit]
+    movss xmm2, [rel f_hero_pitch]
+    movss xmm3, [rel f_hero_dist]
+    movss xmm4, [rel g_sub_fx]
+    movss xmm5, [rel g_sub_fy]
+    call fill_galaxy_mvps
+
+.mvps_flush:
     sfence
 
     // 4. Async GFX submit with implicit DMA-BUF fence sync (NO immediate wait_cs!)
@@ -3056,6 +3227,11 @@ f_proj_b:     f32 -0.5084746        // -near*far/(far-near)
 f_init_pitch: f32 0.44
 f_init_dist:  f32 9.2
 f_cam_ylift:  f32 0.65
+f_radar_pitch: f32 1.48
+f_radar_dist: f32 13.8
+f_hero_pitch: f32 0.25
+f_hero_dist:  f32 4.6
+f_hero_orbit: f32 0.45
 f_dist_min:   f32 6.8
 f_dist_max:   f32 18.0
 f_pitch_min:  f32 -1.35
@@ -3124,6 +3300,8 @@ s_mesh_cryst: byte "CRYST", 0
 s_mesh_cube:  byte "CUBE", 0
 s_on:         byte "ON", 0
 s_off:        byte "OFF", 0
+s_vp1:        byte "1VP", 0
+s_vp3:        byte "3VP", 0
 s_dmabuf:     byte "DMABUF", 0
 s_shm:        byte "SHM", 0
 s_m_fps:      byte "FPS:", 0
@@ -3135,7 +3313,7 @@ s_m_vram:     byte "VRAM:", 0
 s_pct:        byte "%", 0
 s_nsd:        byte "NS/D", 0
 s_gbs:        byte "GB/S", 0
-s_hints:      byte "[1-5] OBJS  [M] MESH  [C] ASYNC-CS  [B] RE-BW  [DRAG/WASD] CAM  [SPACE] PAUSE  [ESC] QUIT", 0
+s_hints:      byte "[1-5] OBJS  [M] MESH  [C] ASYNC-CS  [V] 3-VIEW  [B] RE-BW  [DRAG/WASD] CAM  [SPACE] PAUSE  [ESC] QUIT", 0
 
 align 256
 vs_bin:     emit vbench_vs as amd_rdna2
@@ -3177,6 +3355,7 @@ region bss, address=text_end
     g_num_objects:   reserve u32, align=4
     g_mesh_mode:     reserve u32, align=4
     g_async_cs:      reserve u32, align=4
+    g_multi_vp:      reserve u32, align=4
     g_need_rebuild:  reserve u32, align=4
     g_use_dmabuf:    reserve u32, align=4
     g_ts_khz:        reserve u32, align=4
@@ -3184,6 +3363,14 @@ region bss, address=text_end
     g_cur_h:         reserve u32, align=4
     g_gpu_w:         reserve u32, align=4
     g_gpu_h:         reserve u32, align=4
+    g_main_vp_w:     reserve u32, align=4
+    g_sub_vp_x:      reserve u32, align=4
+    g_sub_vp_w:      reserve u32, align=4
+    g_sub_vp_h:      reserve u32, align=4
+    g_sub_vp_y2:     reserve u32, align=4
+    g_sub_vp_h2:     reserve u32, align=4
+    g_sub_fx:        reserve f32, align=4
+    g_sub_fy:        reserve f32, align=4
     g_cb_yoff:       reserve u32, align=4
     g_slot:          reserve u32, align=4
     g_disp_slot:     reserve u32, align=4

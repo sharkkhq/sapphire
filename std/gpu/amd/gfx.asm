@@ -58,6 +58,7 @@ AMD_GFX_DRAW_NO_CLEAR_STATE = 1
 AMD_GFX_DRAW_NO_FLUSH       = 2
 AMD_GFX_DRAW_CLEAR_COLOR    = 4
 AMD_GFX_DRAW_CLEAR_DEPTH    = 8
+AMD_GFX_DRAW_STATE_ONLY     = 16  // Bind pipeline + clears + NUM_INSTANCES/INDEX_TYPE; caller emits viewports & draws!
 
 // GFX10.3 Texture + Sampler Descriptor Slot (48 bytes: 32B T# + 16B S#)
 struct AmdGfxTexSlot
@@ -299,14 +300,19 @@ amd_gfx_emit_draw:
         je .fail_rb
         cmp dword [r12 + AmdGfxDrawDesc.vb_stride], 16
         jb .fail_rb
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_STATE_ONLY
+        jnz .cnt_ok
         cmp dword [r12 + AmdGfxDrawDesc.vertex_count], 3
         jb .fail_rb
+    .cnt_ok:
         cmp dword [r12 + AmdGfxDrawDesc.cull_mode], 2
         ja .fail_rb
         cmp dword [r12 + AmdGfxDrawDesc.color_swap], 1
         ja .fail_rb
         cmp dword [r12 + AmdGfxDrawDesc.idx_type], 2
         ja .fail_rb
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_STATE_ONLY
+        jnz .idx_ok
         cmp dword [r12 + AmdGfxDrawDesc.idx_type], 0
         je .idx_ok
         cmp qword [r12 + AmdGfxDrawDesc.idx_gpu_va], 0
@@ -1337,6 +1343,30 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
+        // If AMD_GFX_DRAW_STATE_ONLY: emit PKT3_NUM_INSTANCES(1) + optional PKT3_INDEX_TYPE and return!
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_STATE_ONLY
+        jz .emit_actual_draw
+        mov r9, [rbx + apm4.AmdPm4Stream.dwords]
+        lea r10, [r9 + 4]
+        cmp r10, [rbx + apm4.AmdPm4Stream.cap]
+        ja .fail_rb
+        mov r11, [rbx + apm4.AmdPm4Stream.base]
+        lea r11, [r11 + r9 * 4]
+        mov dword [r11 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_NUM_INSTANCES << apm4r.PM4_OPCODE_SHIFT)
+        mov dword [r11 + 4], 1
+        add r9, 2
+        mov ecx, [r12 + AmdGfxDrawDesc.idx_type]
+        test ecx, ecx
+        jz .so_done
+        sub ecx, 1
+        mov dword [r11 + 8], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_INDEX_TYPE << apm4r.PM4_OPCODE_SHIFT)
+        mov [r11 + 12], ecx
+        add r9, 2
+    .so_done:
+        mov [rbx + apm4.AmdPm4Stream.dwords], r9
+        jmp .ok_done
+
+    .emit_actual_draw:
         mov ecx, [r12 + AmdGfxDrawDesc.idx_type]
         test ecx, ecx
         jnz .draw_indexed
@@ -1573,72 +1603,59 @@ amd_gfx_emit_viewport:
         cmp ecx, 16384
         ja .fail_rb
 
-        // PA_SC_VPORT_SCISSOR_0_TL = x | (y << 16) | WINDOW_OFFSET_DISABLE(1<<31)
+        // Need 4 + 6 + 4 = 14 dwords (atomic check)
+        lea r9, [r13 + 14]
+        cmp r9, [rbx + apm4.AmdPm4Stream.cap]
+        ja .fail_rb
+        mov r10, [rbx + apm4.AmdPm4Stream.base]
+        test r10, r10
+        jz .fail_rb
+        lea r10, [r10 + r13 * 4]
+
+        // Compute TL = x | (y<<16) | WINDOW_OFFSET_DISABLE(1<<31), BR = x2 | (y2<<16)
         shl r8d, 16
         or edx, r8d
-        or edx, 0x80000000
-        mov rdi, rbx
-        mov esi, ag3d.PA_SC_VPORT_SCISSOR_0_TL
-        call apm4.amd_pm4_emit_set_context_reg1
-        test rax, rax
-        jz .fail_rb
+        or edx, 0x80000000          // TL
+        shl ecx, 16
+        or eax, ecx                 // BR
 
-        // PA_SC_VPORT_SCISSOR_0_BR = (x+w) | ((y+h) << 16)
-        mov eax, [r12 + AmdGfxViewport.x]
-        add eax, [r12 + AmdGfxViewport.w]
-        mov edx, [r12 + AmdGfxViewport.y]
-        add edx, [r12 + AmdGfxViewport.h]
-        shl edx, 16
-        or edx, eax
-        mov rdi, rbx
-        mov esi, ag3d.PA_SC_VPORT_SCISSOR_0_BR
-        call apm4.amd_pm4_emit_set_context_reg1
-        test rax, rax
-        jz .fail_rb
+        // 1. Atomic 4-dw SET_CONTEXT_REG: PA_SC_VPORT_SCISSOR_0_TL + BR (2 regs)
+        mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_CONTEXT_REG << apm4r.PM4_OPCODE_SHIFT)
+        mov dword [r10 + 4], (ag3d.PA_SC_VPORT_SCISSOR_0_TL - apm4r.SI_CONTEXT_REG_OFFSET) >> 2
+        mov [r10 + 8], edx
+        mov [r10 + 12], eax
 
-        // PA_CL_VPORT_XSCALE = w * 0.5f; XOFFSET = x + w * 0.5f
+        // 2. Atomic 4-dw SET_CONTEXT_REG: PA_SC_WINDOW_SCISSOR_TL + BR (2 regs)
+        mov dword [r10 + 16], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_CONTEXT_REG << apm4r.PM4_OPCODE_SHIFT)
+        mov dword [r10 + 20], (ag3d.PA_SC_WINDOW_SCISSOR_TL - apm4r.SI_CONTEXT_REG_OFFSET) >> 2
+        mov [r10 + 24], edx
+        mov [r10 + 28], eax
+
+        // 3. Atomic 6-dw SET_CONTEXT_REG: PA_CL_VPORT_XSCALE, XOFFSET, YSCALE, YOFFSET (4 regs)
+        mov dword [r10 + 32], (3 << apm4r.PM4_TYPE3_SHIFT) | (4 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_CONTEXT_REG << apm4r.PM4_OPCODE_SHIFT)
+        mov dword [r10 + 36], (ag3d.PA_CL_VPORT_XSCALE - apm4r.SI_CONTEXT_REG_OFFSET) >> 2
+
         mov eax, [r12 + AmdGfxViewport.w]
         cvtsi2ss xmm0, eax
         mulss xmm0, [rel agfx_f_half]
-        movd edx, xmm0
-        mov rdi, rbx
-        mov esi, ag3d.PA_CL_VPORT_XSCALE
-        call apm4.amd_pm4_emit_set_context_reg1
-        test rax, rax
-        jz .fail_rb
-
+        movd [r10 + 40], xmm0       // XSCALE = w * 0.5
         mov eax, [r12 + AmdGfxViewport.x]
         cvtsi2ss xmm1, eax
         addss xmm0, xmm1
-        movd edx, xmm0
-        mov rdi, rbx
-        mov esi, ag3d.PA_CL_VPORT_XOFFSET
-        call apm4.amd_pm4_emit_set_context_reg1
-        test rax, rax
-        jz .fail_rb
+        movd [r10 + 44], xmm0       // XOFFSET = x + w * 0.5
 
-        // PA_CL_VPORT_YSCALE = -h * 0.5f; YOFFSET = y + h * 0.5f
         mov eax, [r12 + AmdGfxViewport.h]
         cvtsi2ss xmm0, eax
         mulss xmm0, [rel agfx_f_half]
         movd edx, xmm0
         xor edx, 0x80000000
-        mov rdi, rbx
-        mov esi, ag3d.PA_CL_VPORT_YSCALE
-        call apm4.amd_pm4_emit_set_context_reg1
-        test rax, rax
-        jz .fail_rb
-
+        mov [r10 + 48], edx         // YSCALE = -h * 0.5
         mov eax, [r12 + AmdGfxViewport.y]
         cvtsi2ss xmm1, eax
         addss xmm0, xmm1
-        movd edx, xmm0
-        mov rdi, rbx
-        mov esi, ag3d.PA_CL_VPORT_YOFFSET
-        call apm4.amd_pm4_emit_set_context_reg1
-        test rax, rax
-        jz .fail_rb
+        movd [r10 + 52], xmm0       // YOFFSET = y + h * 0.5
 
+        mov [rbx + apm4.AmdPm4Stream.dwords], r9
         mov eax, 1
         jmp .done
     .fail_rb:
