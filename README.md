@@ -65,6 +65,7 @@ make test-obj       # Run GCC/Clang/GNU ld/LLD PIE & shared-library interop test
 make test-simd      # Run FP/NEON/AVX2/FMA3 oracle, guard-page, ABI & edge-case tests
 make test-gfx       # Run Direct3D 12 + Vulkan + SPIR-V 1.0 composability, contract & PE32+ parity tests
 make test-gpu       # Run Adreno PM4, portable shader compute/3D raytracer & live silicon tests
+make test-abi       # Run --abi profiles, *_abixyz.asm selection, alias, XMM frames, layout=c & E2E tests
 ```
 
 ## CLI
@@ -89,4 +90,4 @@ kyogre advise [--arch x86|aarch64] [--contracts] [--explain] [--intent] [--hide 
 | [`selfhost/`](selfhost/) | Self-hosting freestanding AArch64 Linux ELF64 toolchain (`kyogre-selfhost`) |
 | [`std/`](std/) | Optional layered freestanding standard library & SIMD kernels (AArch64 + x86-64) |
 | [`tests/`](tests/) | Unit, ASan/UBSan, clang/GNU oracle, bootstrap, ELF64 interop & SIMD test suites |
-| [`docs/`](docs/) | Core language ([`bare-metal-assembly.md`](docs/bare-metal-assembly.md)), scoped extensions ([`scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md)), and advisor ([`assembly-guidance.md`](docs/assembly-guidance.md)) specs |
+| [`docs/`](docs/) | Core language ([`bare-metal-assembly.md`](docs/bare-metal-assembly.md)), scoped extensions ([`scoped-assembly-extensions.md`](docs/scoped-assembly-extensions.md)), ABI profiles & notation ([`abi-profiles.md`](docs/abi-profiles.md)), and advisor ([`assembly-guidance.md`](docs/assembly-guidance.md)) specs |
