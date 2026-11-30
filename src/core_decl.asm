@@ -168,16 +168,17 @@ find_cli_define:
     ldp x29, x30, [sp], 48
     ret
 
-// make_abi_variant_path(x0=path, x1=abi_name) -> x0=variant_path or 0
-// Builds <dir>/<stem>_abi<abi_name><ext> unless basename already contains "_abi".
-make_abi_variant_path:
-    stp x29, x30, [sp, -80]!
+// make_tag_variant_path(x0=path, x1=tag4_cstr("_abi"|"_gpu"), x2=val_cstr) -> x0=variant_path or 0
+// Builds <dir>/<stem><tag4><val><ext> unless basename already contains "_abi" or "_gpu".
+make_tag_variant_path:
+    stp x29, x30, [sp, -96]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
-    str x25, [sp, 64]
+    stp x25, x26, [sp, 64]
     mov x19, x0                 // path
-    mov x20, x1                 // abi_name
+    mov x26, x1                 // tag4_cstr
+    mov x20, x2                 // val_cstr
     cbz x20, .mav_none
 
     // Find basename start (x21) and end (x22)
@@ -193,7 +194,7 @@ make_abi_variant_path:
     add x22, x22, 1
     b .mav_sl
 .mav_sl_done:
-    // Reject if basename already contains "_abi" (explicit suffixed escape)
+    // Reject if basename already contains "_abi" or "_gpu" (explicit suffixed escape)
     mov x23, x21
 .mav_chk:
     add x3, x23, 4
@@ -205,7 +206,19 @@ make_abi_variant_path:
     ldrb w4, [x23, 1]
     orr w4, w4, 32
     cmp w4, 'a'
+    b.eq .mav_chk_bi
+    cmp w4, 'g'
     b.ne .mav_chk_nx
+    ldrb w4, [x23, 2]
+    orr w4, w4, 32
+    cmp w4, 'p'
+    b.ne .mav_chk_nx
+    ldrb w4, [x23, 3]
+    orr w4, w4, 32
+    cmp w4, 'u'
+    b.eq .mav_none
+    b .mav_chk_nx
+.mav_chk_bi:
     ldrb w4, [x23, 2]
     orr w4, w4, 32
     cmp w4, 'b'
@@ -219,7 +232,7 @@ make_abi_variant_path:
     b .mav_chk
 .mav_chk_ok:
     // Find last '.' in basename (strictly after basename start) -> split point x23
-    mov x23, x22                // default: end of string
+    mov x23, x22
     mov x3, x21
 .mav_dot:
     cmp x3, x22
@@ -234,10 +247,9 @@ make_abi_variant_path:
     add x3, x3, 1
     b .mav_dot
 .mav_dot_done:
-    // Allocate len(path) + 4 ("_abi") + len(abi_name) + 1
     mov x0, x20
     bl sys.strlen
-    mov x24, x0                 // abi_len
+    mov x24, x0                 // val_len
     sub x25, x22, x19           // path_len
     add x0, x25, x24
     add x0, x0, 5
@@ -256,15 +268,16 @@ make_abi_variant_path:
     b .mav_c1
 .mav_c1_d:
     add x5, x25, x2             // out cursor
-    mov w4, '_'
+    // Copy 4-byte tag
+    ldrb w4, [x26, 0]
     strb w4, [x5], 1
-    mov w4, 'a'
+    ldrb w4, [x26, 1]
     strb w4, [x5], 1
-    mov w4, 'b'
+    ldrb w4, [x26, 2]
     strb w4, [x5], 1
-    mov w4, 'i'
+    ldrb w4, [x26, 3]
     strb w4, [x5], 1
-    // Copy abi_name
+    // Copy val_cstr
     mov x3, 0
 .mav_c2:
     cmp x3, x24
@@ -289,114 +302,190 @@ make_abi_variant_path:
 .mav_none:
     mov x0, 0
 .mav_ret:
-    ldr x25, [sp, 64]
+    ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
+    ldp x29, x30, [sp], 96
+    ret
+s_tag_abi: byte "_abi", 0
+s_tag_gpu: byte "_gpu", 0
+
+align 4
+// make_gpu_abi_combo_path(x0=rel, x1=gpu_name, x2=abi_name) -> x0=combo_path or 0
+// Builds <dir>/<stem>_gpu<gpu>_abi<abi><ext> unless basename already has _abi/_gpu.
+make_gpu_abi_combo_path:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // rel
+    mov x20, x1                 // gpu_name
+    mov x21, x2                 // abi_name
+    cbz x20, .mgc_no
+    cbz x21, .mgc_no
+    mov x0, x20
+    bl sys.strlen
+    mov x22, x0
+    mov x0, x21
+    bl sys.strlen
+    add x0, x0, x22
+    add x0, x0, 6               // "_abi" + nul + slack
+    bl sys.alloc
+    mov x22, x0                 // "<gpu>_abi<abi>"
+    mov x1, x20
+    bl frames.buf_cstr
+    adr x1, s_tag_abi
+    bl frames.buf_cstr
+    mov x1, x21
+    bl frames.buf_cstr
+    mov x0, x19
+    adr x1, s_tag_gpu
+    mov x2, x22
+    bl make_tag_variant_path
+    b .mgc_ret
+.mgc_no:
+    mov x0, 0
+.mgc_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// probe_dir_variants(x0=dir_or_0, x1=cands_ptr(4x ptr: combo, gpu, abi, plain)) -> x0=found_path or 0, x1=is_variant(0/1)
+probe_dir_variants:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // dir (0 = absolute)
+    mov x20, x1                 // cands[4]
+    mov x21, 0                  // i = 0..3
+.pdv_lp:
+    cmp x21, 4
+    b.ge .pdv_none
+    ldr x1, [x20, x21, lsl 3]
+    cbz x1, .pdv_nx
+    cbz x19, .pdv_abs
+    mov x0, x19
+    bl sys.path_join
+    mov x22, x0
+    b .pdv_read
+.pdv_abs:
+    mov x22, x1
+.pdv_read:
+    mov x0, x22
+    bl sys.read_file
+    cbnz x0, .pdv_hit
+.pdv_nx:
+    add x21, x21, 1
+    b .pdv_lp
+.pdv_hit:
+    mov x0, x22
+    cmp x21, 3
+    cset x1, lt                 // is_variant = (i < 3)
+    b .pdv_ret
+.pdv_none:
+    mov x0, 0
+    mov x1, 0
+.pdv_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
     ret
 
 // resolve_inc_path(x0=cur_file, x1=rel) -> x0=resolved_path, x1=logical_path_or_0
+// Per search dir (cur_dir, then -I in order), probes:
+//   1. <stem>_gpu<gpu>_abi<abi><ext>  2. <stem>_gpu<gpu><ext>  3. <stem>_abi<abi><ext>  4. <stem><ext>
 resolve_inc_path:
-    stp x29, x30, [sp, -80]!
+    stp x29, x30, [sp, -112]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
     str x25, [sp, 64]
+    // [sp, 72..103] = cands[4]: {combo, gpu, abi, rel}
     mov x19, x0                 // cur_file
     mov x20, x1                 // rel
+    str xzr, [sp, 72]
+    str xzr, [sp, 80]
+    str xzr, [sp, 88]
+    str x20, [sp, 96]
 
-    // Compute optional ABI variant path when --abi is active
-    mov x24, 0                  // abi_rel
-    ldr x2, [x28, kyogre.ST_ABI]
+    ldr x1, [x28, kyogre.ST_GPU_NAME]
+    ldr x2, [x28, kyogre.ST_ABI_NAME]
+    cbz x1, .rip_no_gpu
+    cbz x2, .rip_only_gpu
+    mov x0, x20
+    bl make_gpu_abi_combo_path
+    str x0, [sp, 72]
+.rip_only_gpu:
+    mov x0, x20
+    adr x1, s_tag_gpu
+    ldr x2, [x28, kyogre.ST_GPU_NAME]
+    bl make_tag_variant_path
+    str x0, [sp, 80]
+.rip_no_gpu:
+    ldr x2, [x28, kyogre.ST_ABI_NAME]
     cbz x2, .rip_chk_abs
     mov x0, x20
-    ldr x1, [x28, kyogre.ST_ABI_NAME]
-    bl make_abi_variant_path
-    mov x24, x0
+    adr x1, s_tag_abi
+    bl make_tag_variant_path
+    str x0, [sp, 88]
 
 .rip_chk_abs:
     ldrb w2, [x20]
     cmp w2, '/'
     b.ne .try_rel
-    cbz x24, .abs_plain
-    mov x0, x24
-    bl sys.read_file
-    cbnz x0, .abs_abi_hit
-.abs_plain:
-    mov x0, x20
-    mov x1, 0
-    b .ret
-.abs_abi_hit:
-    mov x0, x24
+    mov x0, 0
+    add x1, sp, 72
+    bl probe_dir_variants
+    cbz x0, .abs_fallback
+    cbz x1, .ret_plain
     mov x1, x20
+    b .ret
+.abs_fallback:
+    mov x0, x20
+.ret_plain:
+    mov x1, 0
     b .ret
 
 .try_rel:
     mov x0, x19
     bl sys.path_dirname
     mov x25, x0                 // cur_dir
-    cbz x24, .try_rel_plain
-    mov x0, x25
-    mov x1, x24
-    bl sys.path_join
-    mov x21, x0
-    bl sys.read_file
-    cbnz x0, .use_abi_found
-.try_rel_plain:
-    mov x0, x25
-    mov x1, x20
-    bl sys.path_join
-    mov x21, x0                 // primary cand
-    bl sys.read_file
-    cbnz x0, .use_primary
-    // Search -I dirs (per dir: try ABI variant first, then logical path)
+    add x1, sp, 72
+    bl probe_dir_variants
+    cbnz x0, .found_hit
+
+    // Search -I dirs
     ldr x22, [x28, kyogre.ST_INC_LEN]
     mov x23, 0
 .inc_lp:
     cmp x23, x22
-    b.ge .use_primary
+    b.ge .rel_fallback
     ldr x4, [x28, kyogre.ST_INC_DIRS]
-    ldr x25, [x4, x23, lsl 3]   // inc_dir
-    cbz x24, .inc_plain
-    mov x0, x25
-    mov x1, x24
-    bl sys.path_join
-    str x0, [sp, -16]!
-    bl sys.read_file
-    ldr x1, [sp], 16
-    cbnz x0, .use_abi_inc
-.inc_plain:
-    mov x0, x25
-    mov x1, x20
-    bl sys.path_join
-    str x0, [sp, -16]!
-    bl sys.read_file
-    ldr x1, [sp], 16
-    cbnz x0, .use_found
+    ldr x0, [x4, x23, lsl 3]
+    add x1, sp, 72
+    bl probe_dir_variants
+    cbnz x0, .found_hit
     add x23, x23, 1
     b .inc_lp
-.use_abi_found:
-    mov x0, x21
+
+.rel_fallback:
+    mov x0, x25
     mov x1, x20
-    b .ret
-.use_abi_inc:
-    mov x0, x1
-    mov x1, x20
-    b .ret
-.use_found:
-    mov x0, x1
+    bl sys.path_join
     mov x1, 0
     b .ret
-.use_primary:
-    mov x0, x21
-    mov x1, 0
+.found_hit:
+    // x0=found_path, x1=is_variant(0/1)
+    mov x2, 0
+    cmp x1, 0
+    csel x1, x20, x2, ne
 .ret:
     ldr x25, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
+    ldp x29, x30, [sp], 112
     ret
 
 // is_cmp_op(x0=tok_kind) -> x0=1/0

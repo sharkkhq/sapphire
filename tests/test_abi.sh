@@ -1027,3 +1027,94 @@ if [ "$A64_CAN_RUN" = "1" ]; then
     run_a64 "$TMP/e2e/run_a64" | grep -q "E2E_OK 1148"
 fi
 echo "PASS: End-to-end native execution verified on x86-64 SysV & AArch64 AAPCS64 (100% PROVEN)"
+
+echo "=== 10. --gpu Profiles, if_gpu, gpu.* Constants, emit as gpu.target & *_gpuxyz.asm ==="
+mkdir -p "$TMP/gpu_unit"
+cat > "$TMP/gpu_unit/drv.asm" <<'EOF'
+region text
+    byte 0x00
+end
+EOF
+cat > "$TMP/gpu_unit/drv_gpuamd_rdna2.asm" <<'EOF'
+region text
+    byte 0x22
+end
+EOF
+cat > "$TMP/gpu_unit/drv_gpuadreno_a7xx_abiaapcs64.asm" <<'EOF'
+region text
+    byte 0xA1
+end
+EOF
+cat > "$TMP/gpu_unit/drv_gpuadreno_a7xx_abiwin64_a64.asm" <<'EOF'
+region text
+    byte 0xA2
+end
+EOF
+cat > "$TMP/gpu_unit/app.asm" <<'EOF'
+import "drv.asm" as gpu
+if_gpu amd_rdna2
+    assert gpu.SHADER_ALIGN == 256
+    assert gpu.TEX_PITCH_ALIGN == 256
+    assert gpu.DEPTH_ALIGN == 65536
+    assert gpu.WAVE_SIZE == 32
+    assert gpu.IS_AMD == 1
+    assert gpu.IS_ADRENO == 0
+elseif_gpu adreno_a7xx
+    assert gpu.SHADER_ALIGN == 128
+    assert gpu.TEX_PITCH_ALIGN == 64
+    assert gpu.DEPTH_ALIGN == 4096
+    assert gpu.WAVE_SIZE == 64
+    assert gpu.IS_AMD == 0
+    assert gpu.IS_ADRENO == 1
+elseif_gpu spirv10
+    assert gpu.IS_SPIRV == 1
+end
+
+shader compute s_add, local=(64, 1, 1)
+    buffer dst @ 0
+    v0 = global_id.x
+    v1 = v0 << 2
+    store32 dst[v1], v0
+    end_shader
+end
+
+emit gpu.text
+align gpu.SHADER_ALIGN
+sh_bin:
+    emit s_add as gpu.target
+EOF
+
+# Verify combo (_gpu + _abi), _gpu only, and byte-identical shader emission!
+"$KY" as --abi sysv_x64 --gpu amd_rdna2 --map "$TMP/gpu_r2.map" "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_r2.bin"
+test "$(od -An -tx1 -N1 "$TMP/gpu_r2.bin" | tr -d ' \n')" = "22"
+grep -q "^gpu:        amd_rdna2\$" "$TMP/gpu_r2.map"
+grep -q "module gpu .*drv_gpuamd_rdna2.asm" "$TMP/gpu_r2.map"
+
+"$KY" as --abi aapcs64 --gpu adreno_a7xx --map "$TMP/gpu_a1.map" "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_a1.bin"
+test "$(od -An -tx1 -N1 "$TMP/gpu_a1.bin" | tr -d ' \n')" = "a1"
+grep -q "module gpu .*drv_gpuadreno_a7xx_abiaapcs64.asm" "$TMP/gpu_a1.map"
+
+"$KY" as --abi win64_a64 --gpu adreno_a7xx "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_a2.bin"
+test "$(od -An -tx1 -N1 "$TMP/gpu_a2.bin" | tr -d ' \n')" = "a2"
+
+"$KY" as --abi sysv_x64 --gpu spirv10 "$TMP/gpu_unit/app.asm" -o "$TMP/gpu_spv.bin"
+test "$(od -An -tx1 -N1 "$TMP/gpu_spv.bin" | tr -d ' \n')" = "00"
+
+# Byte-identity of `emit s_add as gpu.target` vs explicit `emit s_add as amd_rdna2` / `adreno_a7xx` / `spirv10`
+cat > "$TMP/gpu_unit/sh_dyn.asm" <<'EOF'
+shader compute s_add, local=(64, 1, 1)
+    buffer dst @ 0
+    v0 = global_id.x
+    v1 = v0 << 2
+    store32 dst[v1], v0
+    end_shader
+end
+sh: emit s_add as gpu.target
+EOF
+for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10 shader_ir; do
+    sed "s/gpu\.target/$tgt/" "$TMP/gpu_unit/sh_dyn.asm" > "$TMP/gpu_unit/sh_exp.asm"
+    "$KY" as --gpu "$tgt" "$TMP/gpu_unit/sh_dyn.asm" -o "$TMP/sh_d_${tgt}.bin"
+    "$KY" as "$TMP/gpu_unit/sh_exp.asm" -o "$TMP/sh_e_${tgt}.bin"
+    cmp "$TMP/sh_d_${tgt}.bin" "$TMP/sh_e_${tgt}.bin"
+done
+echo "PASS: --gpu profiles, if_gpu, gpu.* constants, emit as gpu.target & *_gpu*_abi*.asm verified"
