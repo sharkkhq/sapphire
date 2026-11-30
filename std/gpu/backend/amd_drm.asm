@@ -14,6 +14,7 @@ bits 64
 import "../../abi/drm.asm" as drm
 import "../types.asm" as gt
 import "../amd/cmd.asm" as acmd
+import "../amd/cmd_gfx.asm" as agcmd
 import "../drm/amdgpu_rt.asm" as amdgpu
 
 // Caller-owned unified GPU device state (216 bytes; zero hidden heap allocations)
@@ -163,6 +164,38 @@ contract fill_ops
     outputs   rax
     clobbers  rcx, flags
     stack_max 0
+    stack_net 0
+end
+
+contract dev_open_path
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1296
+    stack_net 0
+end
+
+contract submit_queue
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 288
+    stack_net 0
+end
+
+contract wait_fence
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 80
+    stack_net 0
+end
+
+contract poll_fence
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 80
     stack_net 0
 end
 
@@ -371,6 +404,155 @@ fill_ops:
     mov [rdi + gt.GpuBackendOps.fn_poll], rcx
     xor eax, eax
     ret
+.bad:
+    mov rax, gt.GPU_ERR_INVALID
+    ret
+
+end
+
+// Zero-byte canonical aliases for unified 3D & DMA-BUF graphics API (0 bytes emitted, 0 jump veneers)
+alias slab_export_dmabuf   = amdgpu.amdgpu_bo_export_dmabuf
+alias tex_write_desc       = agcmd.amd_tex_write_desc
+alias cmd_begin_pass       = agcmd.amd_cmd_begin_pass
+alias cmd_set_viewport     = agcmd.amd_cmd_set_viewport
+alias cmd_bind_index_buf   = agcmd.amd_cmd_bind_index_buf
+alias cmd_draw_fast        = agcmd.amd_cmd_draw_fast
+alias cmd_draw_indirect    = agcmd.amd_cmd_draw_indirect
+alias cmd_end_pass         = agcmd.amd_cmd_end_pass
+alias cmd_gfx_timestamp    = agcmd.amd_cmd_gfx_timestamp
+alias cmd_barrier_indirect = agcmd.amd_cmd_barrier_indirect
+
+// Optional `gfx` region: multi-queue submission (GFX + COMPUTE), path-selected device open,
+// and queue-aware fence wait/poll. Compute-only callers emitting only `gpu.text` pay 0 bytes!
+region gfx, align=16
+
+// dev_open_path(rdi=GpuDevice* dev, rsi=path_cstr_or_null) -> rax=GPU_OK / -err
+dev_open_path:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .bad
+        mov rbx, rdi
+        test rsi, rsi
+        jz .auto
+        call amdgpu.amdgpu_open_path
+        jmp .chk
+    .auto:
+        call amdgpu.amdgpu_open_auto
+    .chk:
+        test rax, rax
+        jnz .done
+        mov dword [rbx + GpuDevice.info + gt.GpuDeviceInfo.backend_id], gt.GPU_BACKEND_AMD_DRM
+        mov dword [rbx + GpuDevice.info + gt.GpuDeviceInfo.vendor_id], 0x1002
+        mov eax, [rbx + GpuDevice.rt + amdgpu.AmdgpuDevice.device_id]
+        mov [rbx + GpuDevice.info + gt.GpuDeviceInfo.device_id], eax
+        mov dword [rbx + GpuDevice.info + gt.GpuDeviceInfo.flags], 0
+        mov rax, [rbx + GpuDevice.rt + amdgpu.AmdgpuDevice.vram_bytes]
+        mov [rbx + GpuDevice.info + gt.GpuDeviceInfo.vram_bytes], rax
+        mov eax, [rbx + GpuDevice.rt + amdgpu.AmdgpuDevice.gpu_freq_khz]
+        imul rax, rax, 1000
+        mov [rbx + GpuDevice.info + gt.GpuDeviceInfo.clock_freq_hz], rax
+        mov dword [rbx + GpuDevice.info + gt.GpuDeviceInfo.max_wg_size], 1024
+        mov dword [rbx + GpuDevice.info + gt.GpuDeviceInfo.min_buf_align], 256
+        mov dword [rbx + GpuDevice.info + gt.GpuDeviceInfo.shader_align], 256
+        mov dword [rbx + GpuDevice.info + gt.GpuDeviceInfo._pad0], 0
+        mov dword [rbx + GpuDevice.open_flags], 1
+        xor eax, eax
+        jmp .done
+    .bad:
+        mov rax, gt.GPU_ERR_INVALID
+    .done:
+    end
+    ret
+
+// submit_queue(rdi=GpuDevice*, rsi=GpuCmdBuf*, edx=queue_id(0=GFX,1=COMPUTE), ecx=shared_bo_handle_or_0, r8=GpuFence*) -> rax=GPU_OK/-err
+submit_queue:
+    frame save rbx, r12, r13, r14, locals(seq: u64), align 16
+        test rdi, rdi
+        jz .bad
+        test rsi, rsi
+        jz .bad
+        test r8, r8
+        jz .bad
+        mov eax, [rsi + gt.GpuCmdBuf.err]
+        test eax, eax
+        jnz .sticky
+        mov rax, [rsi + gt.GpuCmdBuf.cursor_bytes]
+        test rax, rax
+        jz .bad
+
+        mov rbx, r8                 // out_fence
+        mov r12, rsi                // cb
+        xor r13d, r13d              // AMDGPU_HW_IP_GFX == 0
+        cmp edx, gt.GPU_QUEUE_COMPUTE
+        jne .q_ok
+        mov r13d, drm.AMDGPU_HW_IP_COMPUTE
+    .q_ok:
+        mov r14d, ecx               // shared_bo_handle_or_0
+        test r14d, r14d
+        jnz .with_bo
+
+        mov esi, r13d
+        xor edx, edx
+        mov rcx, [r12 + gt.GpuCmdBuf.ib_gpu_va]
+        mov r8, [r12 + gt.GpuCmdBuf.cursor_bytes]
+        lea r9, [rsp + frame.seq]
+        call amdgpu.amdgpu_submit_ib
+        jmp .after_sub
+    .with_bo:
+        mov esi, r13d
+        mov rdx, [r12 + gt.GpuCmdBuf.ib_gpu_va]
+        mov rcx, [r12 + gt.GpuCmdBuf.cursor_bytes]
+        mov r8d, r14d
+        lea r9, [rsp + frame.seq]
+        call amdgpu.amdgpu_submit_ib_bo
+    .after_sub:
+        test rax, rax
+        jnz .done
+        mov rax, [rsp + frame.seq]
+        mov [rbx + gt.GpuFence.value], rax
+        mov qword [rbx + gt.GpuFence.fence_cpu_va], 0
+        mov [rbx + gt.GpuFence.sync_obj], r13d
+        mov dword [rbx + gt.GpuFence.backend_tag], gt.GPU_BACKEND_AMD_DRM
+        xor eax, eax
+        jmp .done
+    .sticky:
+        movsxd rax, eax
+        jmp .done
+    .bad:
+        mov rax, gt.GPU_ERR_INVALID
+    .done:
+    end
+    ret
+
+// wait_fence(rdi=GpuDevice*, rsi=GpuFence*, rdx=timeout_ns) -> rax=GPU_OK / GPU_ERR_TIMEOUT / -err
+wait_fence:
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    jz .bad
+    mov rcx, [rsi + gt.GpuFence.value]
+    mov esi, [rsi + gt.GpuFence.sync_obj]
+    mov r8, rdx
+    test r8, r8
+    jz .go
+    mov r8, drm.AMDGPU_TIMEOUT_INFINITE
+.go:
+    xor edx, edx
+    jmp amdgpu.amdgpu_wait_cs
+.bad:
+    mov rax, gt.GPU_ERR_INVALID
+    ret
+
+// poll_fence(rdi=GpuDevice*, rsi=GpuFence*) -> rax=GPU_OK / GPU_ERR_TIMEOUT / -err
+poll_fence:
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    jz .bad
+    mov rcx, [rsi + gt.GpuFence.value]
+    mov esi, [rsi + gt.GpuFence.sync_obj]
+    xor edx, edx
+    jmp amdgpu.amdgpu_poll_cs
 .bad:
     mov rax, gt.GPU_ERR_INVALID
     ret
