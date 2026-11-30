@@ -100,26 +100,26 @@ if grep -q 'db 0x' "$TMP/all_x64.dis"; then
 fi
 
 # Zero advise findings (including cpu-feature-mismatch) and 100% contract proofs
-# AArch64: 5 (cpu) + 7 (mem) + 12 (f32) + 10 (f64) = 34 contracts
+# AArch64: 6 (cpu) + 7 (mem) + 12 (f32) + 10 (f64) = 35 contracts
 adv_a64=$(./kyogre advise --arch aarch64 -I . "$TMP/emit_all_a64.asm")
 if [ -n "$adv_a64" ]; then echo "FAIL: aarch64 advise findings:\n$adv_a64"; exit 1; fi
 ct_a64=$(./kyogre advise --arch aarch64 --contracts -I . "$TMP/emit_all_a64.asm")
 p_a64=$(printf '%s\n' "$ct_a64" | grep -c '^\[PROVEN' || true)
-if [ "$p_a64" -ne 34 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-    echo "FAIL: expected 34/34 AArch64 contracts PROVEN (got $p_a64):"
+if [ "$p_a64" -ne 35 ] || printf '%s\n' "$ct_a64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: expected 35/35 AArch64 contracts PROVEN (got $p_a64):"
     echo "$ct_a64"; exit 1
 fi
 
-# x86-64: 5 (cpu) + 14 (mem) + 19 (f32) + 17 (f64) = 55 contracts
+# x86-64: 6 (cpu) + 14 (mem) + 19 (f32) + 17 (f64) = 56 contracts
 adv_x64=$(./kyogre advise --arch x86 -I . "$TMP/emit_all_x64.asm")
 if [ -n "$adv_x64" ]; then echo "FAIL: x86-64 advise findings:\n$adv_x64"; exit 1; fi
 ct_x64=$(./kyogre advise --arch x86 --contracts -I . "$TMP/emit_all_x64.asm")
 p_x64=$(printf '%s\n' "$ct_x64" | grep -c '^\[PROVEN' || true)
-if [ "$p_x64" -ne 55 ] || printf '%s\n' "$ct_x64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-    echo "FAIL: expected 55/55 x86-64 contracts PROVEN (got $p_x64):"
+if [ "$p_x64" -ne 56 ] || printf '%s\n' "$ct_x64" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: expected 56/56 x86-64 contracts PROVEN (got $p_x64):"
     echo "$ct_x64"; exit 1
 fi
-echo "PASS: --map feature exposure verified, 34/34 AArch64 & 55/55 x86-64 contracts PROVEN, 0 advise findings!"
+echo "PASS: --map feature exposure verified, 35/35 AArch64 & 56/56 x86-64 contracts PROVEN, 0 advise findings!"
 
 echo "=== 3. Advisor Mutation Tests (Vector Clobbers & Feature Mismatch) ==="
 # Mutate AArch64 mem.copy contract: remove v3 from v0..v3 -> must report VIOLATED

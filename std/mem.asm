@@ -280,7 +280,7 @@ elseif_arch x86_64
     .lt4:
         test rdx, rdx
         jz .done
-        mov cl, byte [rsi]
+        movzx ecx, byte [rsi]
         mov byte [rdi], cl
         cmp rdx, 2
         jb .done
