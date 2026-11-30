@@ -32,6 +32,7 @@ RDNA_SGPR_WGID_X = 16           // s16..s18 = wg_id.x/y/z
 RDNA_SGPR_CF0    = 20           // s20..s35 = 16-deep exec_lo save stack
 RDNA_SGPR_VCC_LO = 0x6a
 RDNA_SGPR_EXEC_LO = 0x7e
+RDNA_SRC_INV_2PI = 0xf8         // inline hardware f32 constant 1/(2*pi)
 RDNA_SRC_LIT32   = 0xff
 RDNA_SRC_INT0    = 0x80         // inline integer 0..64 -> 0x80..0xc0
 RDNA_CODE_ALIGN_DW = 64         // 64 dwords = 256 bytes code alignment
@@ -61,10 +62,15 @@ RDNA_VOP1_CVT_F32_I32 = 0x05
 RDNA_VOP1_CVT_F32_U32 = 0x06
 RDNA_VOP1_CVT_U32_F32 = 0x07
 RDNA_VOP1_CVT_I32_F32 = 0x08
+RDNA_VOP1_FRACT_F32   = 0x20
 RDNA_VOP1_FLOOR_F32   = 0x24
+RDNA_VOP1_EXP_F32     = 0x25
+RDNA_VOP1_LOG_F32     = 0x27
 RDNA_VOP1_RCP_F32     = 0x2a
 RDNA_VOP1_RSQ_F32     = 0x2e
 RDNA_VOP1_SQRT_F32    = 0x33
+RDNA_VOP1_SIN_F32     = 0x35
+RDNA_VOP1_COS_F32     = 0x36
 
 // ---- VOP2 Opcodes (bits 30:25) ----
 RDNA_VOP2_ADD_F32      = 0x03
@@ -1162,6 +1168,15 @@ rdna_lower_shader_ir_gen:
         mov w0, RDNA_VOP1_FLOOR_F32
         cmp w5, shir.SH_OP_FFLOOR
         b.eq .do_vop1
+        mov w0, RDNA_VOP1_FRACT_F32
+        cmp w5, shir.SH_OP_FFRACT
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_EXP_F32
+        cmp w5, shir.SH_OP_FEXP2
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_LOG_F32
+        cmp w5, shir.SH_OP_FLOG2
+        b.eq .do_vop1
         mov w0, RDNA_VOP1_CVT_F32_U32
         cmp w5, shir.SH_OP_U32_TO_F32
         b.eq .do_vop1
@@ -1173,7 +1188,45 @@ rdna_lower_shader_ir_gen:
         b.eq .do_vop1
         mov w0, RDNA_VOP1_CVT_I32_F32
         cmp w5, shir.SH_OP_F32_TO_S32
+        b.eq .do_vop1
+        // Radians trig: v_mul_f32 v[scr0], 1/(2*pi), v[src0]; v_fract_f32 v[scr0], v[scr0]; v_sin/cos_f32 v[dst], v[scr0]
+        mov w10, RDNA_VOP1_SIN_F32
+        cmp w5, shir.SH_OP_FSIN
+        b.eq .do_trig
+        mov w10, RDNA_VOP1_COS_F32
+        cmp w5, shir.SH_OP_FCOS
         b.ne .c_store_u32
+    .do_trig:
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        mov w0, RDNA_VOP2_MUL_F32
+        mov w1, w24
+        mov w2, RDNA_SRC_INV_2PI
+        add w3, w7, RDNA_V0_BASE
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        mov w0, RDNA_VOP1_FRACT_F32
+        mov w1, w24
+        orr w2, w24, 0x100
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        mov w0, w10
+        add w1, w6, RDNA_V0_BASE
+        orr w2, w24, 0x100
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
     .do_vop1:
         cmp w6, shir.VREG_MAX
         b.hs .fail

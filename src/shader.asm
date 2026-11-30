@@ -81,6 +81,11 @@ SH_OP_ATOMIC_ADD_U32   = 43
 SH_OP_SHARED_BYTES     = 44
 SH_OP_BARY_F           = 45
 SH_OP_SAMPLE_TEX2D     = 46
+SH_OP_FSIN             = 47
+SH_OP_FCOS             = 48
+SH_OP_FEXP2            = 49
+SH_OP_FLOG2            = 50
+SH_OP_FFRACT           = 51
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -3604,6 +3609,11 @@ sh_s_frcp:       byte "frcp", 0
 sh_s_frsq:       byte "frsq", 0
 sh_s_fsqrt:      byte "fsqrt", 0
 sh_s_ffloor:     byte "ffloor", 0
+sh_s_fsin:       byte "fsin", 0
+sh_s_fcos:       byte "fcos", 0
+sh_s_fexp2:      byte "fexp2", 0
+sh_s_flog2:      byte "flog2", 0
+sh_s_ffract:     byte "ffract", 0
 sh_s_u2f:        byte "u32_to_f32", 0
 sh_s_f2u:        byte "f32_to_u32", 0
 sh_s_s2f:        byte "s32_to_f32", 0
@@ -3653,6 +3663,7 @@ sh_res_tbl:
     qword sh_s_u32, sh_s_f32, sh_s_s32
     qword sh_s_fadd, sh_s_fsub, sh_s_fmul, sh_s_fmin, sh_s_fmax, sh_s_fma
     qword sh_s_fneg, sh_s_fabs, sh_s_frcp, sh_s_frsq, sh_s_fsqrt, sh_s_ffloor
+    qword sh_s_fsin, sh_s_fcos, sh_s_fexp2, sh_s_flog2, sh_s_ffract
     qword sh_s_u2f, sh_s_f2u, sh_s_s2f, sh_s_f2s, 0
 
 align 8
@@ -3669,6 +3680,11 @@ sh_builtin_tbl:
     qword sh_s_frsq,   SH_OP_FRSQ,       1
     qword sh_s_fsqrt,  SH_OP_FSQRT,      1
     qword sh_s_ffloor, SH_OP_FFLOOR,     1
+    qword sh_s_fsin,   SH_OP_FSIN,       1
+    qword sh_s_fcos,   SH_OP_FCOS,       1
+    qword sh_s_fexp2,  SH_OP_FEXP2,      1
+    qword sh_s_flog2,  SH_OP_FLOG2,      1
+    qword sh_s_ffract, SH_OP_FFRACT,     1
     qword sh_s_u2f,    SH_OP_U32_TO_F32, 1
     qword sh_s_f2u,    SH_OP_F32_TO_U32, 1
     qword sh_s_s2f,    SH_OP_S32_TO_F32, 1

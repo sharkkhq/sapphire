@@ -54,6 +54,10 @@ IR3_OPC_SHR_B    = 55
 // ---- ir3 Cat4 SFU Opcodes (src/freedreno/isa/ir3-cat4.xml) ----
 IR3_CAT4_RCP     = 0
 IR3_CAT4_RSQ     = 1
+IR3_CAT4_LOG2    = 2
+IR3_CAT4_EXP2    = 3
+IR3_CAT4_SIN     = 4
+IR3_CAT4_COS     = 5
 IR3_CAT4_SQRT    = 6
 
 IR3_COND_LT      = 0
@@ -638,6 +642,8 @@ ir3_lower_shader_ir:
         add w13, w13, 3             // SAMPLE_TEX2D writes dst..dst+3!
         b .scan_chk_dst
     .scan_chk_if:
+        cmp w9, shir.SH_OP_FSIN
+        b.hs .scan_chk_dst
         cmp w9, shir.SH_OP_IF
         b.hs .scan_no_dst
     .scan_chk_dst:
@@ -1391,7 +1397,7 @@ ir3_lower_shader_ir:
         b .emit_alu_sync
     .not_ffloor:
 
-        // ---- Cat4 SFU: FRCP, FRSQ, FSQRT ----
+        // ---- Cat4 SFU: FRCP, FRSQ, FSQRT, FSIN, FCOS, FEXP2, FLOG2 ----
         cmp w9, shir.SH_OP_FRCP
         b.ne .not_frcp
         mov w15, IR3_CAT4_RCP
@@ -1403,8 +1409,28 @@ ir3_lower_shader_ir:
         b .do_cat4
     .not_frsq:
         cmp w9, shir.SH_OP_FSQRT
-        b.ne .not_fsqrt
+        b.ne .not_fsqrt_chk
         mov w15, IR3_CAT4_SQRT
+        b .do_cat4
+    .not_fsqrt_chk:
+        cmp w9, shir.SH_OP_FLOG2
+        b.ne .not_flog2
+        mov w15, IR3_CAT4_LOG2
+        b .do_cat4
+    .not_flog2:
+        cmp w9, shir.SH_OP_FEXP2
+        b.ne .not_fexp2
+        mov w15, IR3_CAT4_EXP2
+        b .do_cat4
+    .not_fexp2:
+        cmp w9, shir.SH_OP_FSIN
+        b.ne .not_fsin
+        mov w15, IR3_CAT4_SIN
+        b .do_cat4
+    .not_fsin:
+        cmp w9, shir.SH_OP_FCOS
+        b.ne .not_fcos
+        mov w15, IR3_CAT4_COS
     .do_cat4:
         cmp w27, shir.VREG_MAX
         b.hs .fail
@@ -1437,6 +1463,45 @@ ir3_lower_shader_ir:
         bl ir3_push
         cbz x0, .fail
         b .next_op
+    .not_fcos:
+        // SH_OP_FFRACT: floor.f scr0, src0; (rpt5)nop; add.f dst, src0, -scr0
+        cmp w9, shir.SH_OP_FFRACT
+        b.ne .not_fsqrt
+        cmp w27, shir.VREG_MAX
+        b.hs .fail
+        cmp w28, shir.VREG_MAX
+        b.hs .fail
+        ldr w15, [sp, frame.scr0]
+        mov w0, IR3_OPC_FLOOR_F
+        mov w1, 0
+        mov w2, w15
+        add w3, w28, IR3_REG_V0_BASE
+        mov w4, 0
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 5
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        ldr w15, [sp, frame.scr0]
+        mov w0, IR3_OPC_ADD_F
+        mov w1, 0x20                // negate src1 -> dst = src0 - floor(src0)
+        add w2, w27, IR3_REG_V0_BASE
+        add w3, w28, IR3_REG_V0_BASE
+        mov w4, w15
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
     .not_fsqrt:
 
         // ---- Cat1 Type Conversions: U32_TO_F32, F32_TO_U32, S32_TO_F32, F32_TO_S32 ----

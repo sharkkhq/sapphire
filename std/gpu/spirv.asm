@@ -73,6 +73,11 @@ SPV_SEM_ACQREL_WG        = 0x108    // AcquireRelease(8) | WorkgroupMemory(0x100
 
 GLSL_FABS                = 4
 GLSL_FLOOR               = 8
+GLSL_FRACT               = 10
+GLSL_SIN                 = 13
+GLSL_COS                 = 14
+GLSL_EXP2                = 29
+GLSL_LOG2                = 30
 GLSL_SQRT                = 31
 GLSL_INV_SQRT            = 32
 GLSL_FMIN                = 37
@@ -705,7 +710,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_SAMPLE_TEX2D
+        cmp w4, shir.SH_OP_FFRACT
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -2597,6 +2602,16 @@ spirv_lower_shader_ir:
         b.eq .op_bary
         cmp w4, shir.SH_OP_SAMPLE_TEX2D
         b.eq .op_tex2d
+        cmp w4, shir.SH_OP_FSIN
+        b.eq .op_fsin
+        cmp w4, shir.SH_OP_FCOS
+        b.eq .op_fcos
+        cmp w4, shir.SH_OP_FEXP2
+        b.eq .op_fexp2
+        cmp w4, shir.SH_OP_FLOG2
+        b.eq .op_flog2
+        cmp w4, shir.SH_OP_FFRACT
+        b.eq .op_ffract
         b .fail
 
     .op_mov_imm:
@@ -3294,6 +3309,16 @@ spirv_lower_shader_ir:
     .op_frsq:   mov w16, GLSL_INV_SQRT
                 b .do_f32_g1
     .op_fsqrt:  mov w16, GLSL_SQRT
+                b .do_f32_g1
+    .op_fsin:   mov w16, GLSL_SIN
+                b .do_f32_g1
+    .op_fcos:   mov w16, GLSL_COS
+                b .do_f32_g1
+    .op_fexp2:  mov w16, GLSL_EXP2
+                b .do_f32_g1
+    .op_flog2:  mov w16, GLSL_LOG2
+                b .do_f32_g1
+    .op_ffract: mov w16, GLSL_FRACT
                 b .do_f32_g1
     .op_ffloor: mov w16, GLSL_FLOOR
     .do_f32_g1:

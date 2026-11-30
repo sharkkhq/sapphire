@@ -116,6 +116,12 @@ SH_OP_SHARED_BYTES     = 44 // declare workgroup shared memory size in bytes (im
 SH_OP_BARY_F           = 45 // dst = bary.f(vpc_slot=src0, ei=imm32&1)
 // Track 5: 2D hardware texture sampling (writes RGBA f32 into dst..dst+3; dst <= 28)
 SH_OP_SAMPLE_TEX2D     = 46 // (dst..dst+3) = sample2d(tex=imm32, u=src0, v=src1)
+// Hardware SFU transcendentals & fractional part (1:1 native RDNA/ir3/SPIR-V ops)
+SH_OP_FSIN             = 47 // dst = sin(f32(src0))  (radians)
+SH_OP_FCOS             = 48 // dst = cos(f32(src0))  (radians)
+SH_OP_FEXP2            = 49 // dst = 2^f32(src0)
+SH_OP_FLOG2            = 50 // dst = log2(f32(src0))
+SH_OP_FFRACT           = 51 // dst = fract(f32(src0)) = x - floor(x)
 
 SH_MAX_SHARED_BYTES = 32768
 
@@ -518,12 +524,17 @@ shir_end:
     mov w5, 0
     b shir_emit
 
-// shir_unop(x0=ir, w1=op(FNEG..F32_TO_S32), w2=dst, w3=src0) -> x0=1 ok / 0 fail
+// shir_unop(x0=ir, w1=op(FNEG..F32_TO_S32 or FSIN..FFRACT), w2=dst, w3=src0) -> x0=1 ok / 0 fail
 shir_unop:
     cmp w1, SH_OP_FNEG
     b.lo .fail
     cmp w1, SH_OP_F32_TO_S32
+    b.ls .op_ok
+    cmp w1, SH_OP_FSIN
+    b.lo .fail
+    cmp w1, SH_OP_FFRACT
     b.hi .fail
+.op_ok:
     cmp w2, VREG_MAX
     b.hs .fail
     cmp w3, VREG_MAX
