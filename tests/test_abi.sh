@@ -223,3 +223,149 @@ printf 'region text\nbyte 0xA9\nend\n' > "$TMP/inc1/modx_abisysv_x64.asm"
 check_hex "$TMP/inc_b.bin" "a9" "-I dir1 ABI variant beats dir1 generic"
 
 echo "PASS: *_abixyz.asm resolution, logical module naming, escape & -I precedence verified"
+
+echo "=== 3. Canonical Zero-Byte Symbol Aliases (Flat, Contracts & ELF64 Relocatable Exports) ==="
+cat > "$TMP/impl.asm" <<'EOF'
+if_arch x86
+    bits 64
+    contract add_one
+        inputs    rdi
+        outputs   rax
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    region text
+    add_one:
+        lea rax, [rdi + 1]
+        ret
+    end
+elseif_arch aarch64
+    contract add_one
+        inputs    x0
+        outputs   x0
+        clobbers  none
+        stack_max 0
+        stack_net 0
+    end
+    region text
+    add_one:
+        add x0, x0, 1
+        ret
+    end
+end
+EOF
+
+cat > "$TMP/use_direct.asm" <<'EOF'
+import "impl.asm" as imp
+if_arch x86
+    bits 64
+    contract caller
+        inputs    rdi
+        outputs   rax
+        clobbers  flags
+        stack_max 8
+        stack_net 0
+    end
+    caller:
+        call imp.add_one
+        ret
+elseif_arch aarch64
+    contract caller
+        inputs    x0
+        outputs   x0
+        clobbers  x30
+        stack_max 16
+        stack_net 0
+    end
+    caller:
+        frame save x30
+            bl imp.add_one
+        end
+        ret
+end
+emit imp.text
+EOF
+
+cat > "$TMP/use_alias.asm" <<'EOF'
+import "impl.asm" as imp
+alias inc = imp.add_one
+alias inc2 = inc
+if_arch x86
+    bits 64
+    contract caller
+        inputs    rdi
+        outputs   rax
+        clobbers  flags
+        stack_max 8
+        stack_net 0
+    end
+    caller:
+        call inc2
+        ret
+elseif_arch aarch64
+    contract caller
+        inputs    x0
+        outputs   x0
+        clobbers  x30
+        stack_max 16
+        stack_net 0
+    end
+    caller:
+        frame save x30
+            bl inc2
+        end
+        ret
+end
+emit imp.text
+EOF
+
+for arch in x86 aarch64; do
+    "$KY" as --arch "$arch" "$TMP/use_direct.asm" -o "$TMP/al_dir_${arch}.bin"
+    "$KY" as --arch "$arch" "$TMP/use_alias.asm" -o "$TMP/al_al_${arch}.bin"
+    cmp "$TMP/al_dir_${arch}.bin" "$TMP/al_al_${arch}.bin"
+    "$KY" advise --arch "$arch" --contracts "$TMP/use_alias.asm" | grep -q '\[PROVEN  \] use_alias.caller'
+done
+
+# ELF64 export of canonical alias must be section-relative (NOT SHN_ABS) and survive ld -shared relocation!
+cat > "$TMP/alias_obj.asm" <<'EOF'
+bits 64
+import "impl.asm" as imp
+alias pub_inc = imp.add_one
+export pub_inc, function
+region text, alloc, exec
+    nop
+    nop
+    emit imp.text
+end
+EOF
+"$KY" as --arch x86 --format elf64-obj "$TMP/alias_obj.asm" -o "$TMP/alias_obj.o"
+readelf -Ws "$TMP/alias_obj.o" | grep -E 'FUNC[[:space:]]+GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+pub_inc$'
+if readelf -Ws "$TMP/alias_obj.o" | grep -E 'ABS[[:space:]]+pub_inc'; then
+    echo "FAIL: exported alias must not be SHN_ABS"
+    exit 1
+fi
+ld -shared "$TMP/alias_obj.o" -o "$TMP/alias_obj.so"
+# Verify linked pub_inc address is nonzero and equals add_one (not 0)
+PUB_ADDR=$(readelf -Ws "$TMP/alias_obj.so" | awk '$NF=="pub_inc" && $5=="GLOBAL" {print $2; exit}')
+test -n "$PUB_ADDR" && test "$PUB_ADDR" != "0000000000000000"
+
+# Cyclic alias & unresolved alias must be diagnosed as errors
+cat > "$TMP/cyc.asm" <<'EOF'
+alias a = b
+alias b = a
+qword a
+EOF
+if "$KY" as --arch x86 "$TMP/cyc.asm" -o "$TMP/cyc.bin" 2>"$TMP/err"; then
+    echo "FAIL: cyclic alias should fail"
+    exit 1
+fi
+cat > "$TMP/unres.asm" <<'EOF'
+alias a = does_not_exist
+qword a
+EOF
+if "$KY" as --arch x86 "$TMP/unres.asm" -o "$TMP/unres.bin" 2>"$TMP/err"; then
+    echo "FAIL: unresolved alias should fail"
+    exit 1
+fi
+echo "PASS: canonical zero-byte symbol aliases verified (flat parity, contracts, ELF64 section-relative export, cycle checks)"

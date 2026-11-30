@@ -258,6 +258,7 @@ is_directive:
 .d_eif_const:  byte "elseif_const", 0
 .d_export:     byte "export", 0
 .d_extern:     byte "extern", 0
+.d_alias:      byte "alias", 0
 align 8
 .dir_tbl:
     qword .d_bits, .d_org, .d_byte, .d_cstr, .d_word, .d_dword
@@ -265,7 +266,7 @@ align 8
     qword .d_import, .d_region, .d_emit
     qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame, .d_shader
     qword .d_if_arch, .d_eif_arch, .d_if_abi, .d_eif_abi, .d_if_const, .d_eif_const
-    qword .d_export, .d_extern, 0
+    qword .d_export, .d_extern, .d_alias, 0
 
 align 4
 // is_reserved(x0=name) -> x0=1/0
@@ -506,6 +507,52 @@ try_eval_region_param:
 align 4
 
 // ---- Symbol Resolution Callback for expr.eval ----
+// resolve_alias_sym(x0=sym_idx) -> x0=canonical_sym_idx or -1 (unresolved/cycle)
+resolve_alias_sym:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // cur_sid
+    mov x20, 0                  // depth
+.ras_lp:
+    cmp x19, 0
+    b.lt .ras_fail
+    mov x0, x19
+    bl sym_ptr
+    mov x21, x0
+    ldr x1, [x21, kyogre.SM_KIND]
+    cmp x1, kyogre.SYM_ALIAS
+    b.ne .ras_ok
+    cmp x20, 32
+    b.ge .ras_fail
+    add x20, x20, 1
+    // Target mod: SM_ADDR is target mod_name cstr or 0 (same mod as alias)
+    ldr x0, [x21, kyogre.SM_ADDR]
+    cbnz x0, .ras_find_mod
+    ldr x22, [x21, kyogre.SM_MOD]
+    b .ras_find_sym
+.ras_find_mod:
+    bl find_mod_by_name
+    mov x22, x0
+    cmp x22, 0
+    b.lt .ras_fail
+.ras_find_sym:
+    mov x0, x22
+    ldr x1, [x21, kyogre.SM_CACHE_LO]
+    bl find_ordinary_sym
+    mov x19, x0
+    b .ras_lp
+.ras_ok:
+    mov x0, x19
+    b .ras_ret
+.ras_fail:
+    mov x0, -1
+.ras_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
 // resolve_sym(x0=Expr*) -> x0=lo, x1=hi, x2=flags, x3=ok(1/0)
 resolve_sym:
     stp x29, x30, [sp, -80]!
@@ -602,7 +649,7 @@ resolve_sym:
 .got_sid:
     cmp x0, 0
     b.lt .err_unres
-    mov x26, x0                 // save sid in x26 (wait: check resolve_sym callee saves!)
+    mov x26, x0                 // save sid in x26
     bl sym_ptr
     mov x20, x0                 // Symbol*
     // Clear reloc output by default
@@ -611,6 +658,22 @@ resolve_sym:
     str x4,  [x28, kyogre.ST_EV_RREG]
     str xzr, [x28, kyogre.ST_EV_RADD]
     str xzr, [x28, kyogre.ST_EV_ROP]
+
+    // Follow canonical SYM_ALIAS chain if present
+    ldr x6, [x20, kyogre.SM_KIND]
+    cmp x6, kyogre.SYM_ALIAS
+    b.ne .alias_done
+    mov x0, x26
+    bl resolve_alias_sym
+    cmp x0, 0
+    b.lt .err_alias_unres
+    // Preserve exported alias sid for ELF reloc if alias itself is exported, else canonical sid
+    ldr x4, [x20, kyogre.SM_OBJ_META]
+    tst x4, 1
+    csel x26, x26, x0, ne
+    bl sym_ptr
+    mov x20, x0
+.alias_done:
 
     ldr x5, [x28, kyogre.ST_LAYOUT_ONLY]
     cbz x5, .chk_kind
@@ -815,6 +878,12 @@ align 4
     adr x2, .m_unres
     bl sys.diag_err
     b .fail
+.err_alias_unres:
+    ldr x0, [x19, kyogre.EX_FILE]
+    ldr x1, [x19, kyogre.EX_LINE]
+    adr x2, .m_alias_unres
+    bl sys.diag_err
+    b .fail
 .err_unemit_reg:
     ldr x0, [x19, kyogre.EX_FILE]
     ldr x1, [x19, kyogre.EX_LINE]
@@ -854,6 +923,7 @@ align 4
 .m_noscope: byte "local label referenced before any ordinary label", 0
 .m_badmod:  byte "unknown module name", 0
 .m_unres:      byte "unresolved symbol name", 0
+.m_alias_unres: byte "unresolved or cyclic symbol alias target", 0
 .m_unemit_reg: byte "symbol belongs to an unemitted region", 0
 .m_lay_lbl:    byte "layout expression cannot depend on labels", 0
 .m_lay_ord:    byte "layout expression must use earlier numeric constants", 0
@@ -2455,6 +2525,11 @@ parse_file_tokens:
     cbnz x0, .dir_export
 
     mov x0, x27
+    adr x1, .kw_alias
+    bl sys.strcaseeq
+    cbnz x0, .dir_alias
+
+    mov x0, x27
     adr x1, .kw_extern
     bl sys.strcaseeq
     cbnz x0, .dir_extern
@@ -3586,6 +3661,124 @@ align 4
     bl sys.diag_err
     b .stmt_loop
 
+.dir_alias:
+    // alias <name> = [<mod>.]<target>   (0 bytes emitted; canonical zero-cost symbol alias)
+    ldr x25, [sp, 88]
+    add x25, x25, 1
+    str x25, [sp, 88]
+    cmp x25, x22
+    b.ge .err_alias_syn
+    mov x0, x21
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .err_alias_syn
+    ldr x27, [x0, kyogre.TK_TEXT]   // alias name
+    ldr x5, [x0, kyogre.TK_LINE]    // line
+    add x25, x25, 1
+    str x25, [sp, 88]
+    str x5, [sp, -16]!
+    mov x0, x27
+    bl is_reserved
+    cbnz x0, .alias_bad_res
+    mov x0, x19
+    mov x1, x27
+    bl find_ordinary_sym
+    cmp x0, 0
+    b.ge .alias_dup
+    // Expect '='
+    ldr x25, [sp, 88 + 16]
+    cmp x25, x22
+    b.ge .alias_bad_syn_pop
+    mov x0, x21
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_EQ
+    b.ne .alias_bad_syn_pop
+    add x25, x25, 1
+    str x25, [sp, 88 + 16]
+    cmp x25, x22
+    b.ge .alias_bad_syn_pop
+    mov x0, x21
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .alias_bad_syn_pop
+    ldr x6, [x0, kyogre.TK_TEXT]    // first ident (target_sym or target_mod)
+    add x25, x25, 1
+    str x25, [sp, 88 + 16]
+    mov x7, 0                       // target_mod = 0
+    cmp x25, x22
+    b.ge .alias_have_tgt
+    stp x6, x7, [sp, -16]!
+    mov x0, x21
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldp x6, x7, [sp], 16
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_DOT
+    b.ne .alias_have_tgt
+    add x25, x25, 1
+    str x25, [sp, 88 + 16]
+    cmp x25, x22
+    b.ge .alias_bad_syn_pop
+    mov x7, x6                      // target_mod = first ident
+    str x7, [sp, -16]!
+    mov x0, x21
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldr x7, [sp], 16
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .alias_bad_syn_pop
+    ldr x6, [x0, kyogre.TK_TEXT]    // target_sym
+    add x25, x25, 1
+    str x25, [sp, 88 + 16]
+.alias_have_tgt:
+    stp x6, x7, [sp, -16]!
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88 + 32
+    mov x3, x24
+    bl expect_eol
+    ldp x6, x7, [sp], 16            // x6=target_sym, x7=target_mod_or_0
+    ldr x5, [sp], 16                // x5=line
+    stp x6, x7, [sp, -16]!
+    mov x0, kyogre.SYM_ALIAS
+    mov x1, x27
+    mov x2, x19                     // declaring mod_idx
+    mov x3, x23                     // scope
+    mov x4, x24                     // file
+    bl add_sym
+    bl sym_ptr
+    ldp x6, x7, [sp], 16
+    str x7, [x0, kyogre.SM_ADDR]    // target mod_name cstr or 0
+    str x6, [x0, kyogre.SM_CACHE_LO]// target sym_name cstr
+    b .stmt_loop
+.alias_bad_res:
+    ldr x1, [sp], 16
+    mov x0, x24
+    adr x2, .m_res_name
+    bl sys.diag_err
+    b .skip_line
+.alias_dup:
+    ldr x1, [sp], 16
+    mov x0, x24
+    adr x2, .m_dup_name
+    bl sys.diag_err
+    b .skip_line
+.alias_bad_syn_pop:
+    add sp, sp, 16
+.err_alias_syn:
+    mov x0, x24
+    ldr x1, [x26, kyogre.TK_LINE]
+    adr x2, .m_alias_syn
+    bl sys.diag_err
+    b .skip_line
+
 .dir_export:
     // export <sym>[, function|object|weak|hidden]...
     ldr x25, [sp, 88]
@@ -3963,6 +4156,8 @@ align 4
 .kw_shader:    byte "shader", 0
 .kw_export:    byte "export", 0
 .kw_extern:    byte "extern", 0
+.kw_alias:     byte "alias", 0
+.m_alias_syn:  byte "malformed 'alias' directive (expected: alias <name> = [<mod>.]<target>)", 0
 .ka_function:  byte "function", 0
 .ka_object:    byte "object", 0
 .ka_weak:      byte "weak", 0
@@ -5091,6 +5286,16 @@ layout_and_emit_obj:
     ldr x4, [x21, kyogre.SM_OBJ_META]
     tbz x4, 0, .lo_cs_nx
     ldr x4, [x21, kyogre.SM_KIND]
+    cmp x4, kyogre.SYM_ALIAS
+    b.ne .lo_cs_chk_lbl
+    mov x0, x19
+    bl resolve_alias_sym
+    cmp x0, 0
+    b.lt .lo_cs_err
+    bl sym_ptr
+    mov x21, x0
+    ldr x4, [x21, kyogre.SM_KIND]
+.lo_cs_chk_lbl:
     cbnz x4, .lo_cs_nx          // SYM_LABEL == 0
     ldr x5, [x21, kyogre.SM_REG_IDX]
     cmp x5, 0
@@ -9414,13 +9619,28 @@ write_map_file:
     bl sym_ptr
     mov x23, x0
     ldr x1, [x23, kyogre.SM_KIND]
+    cmp x1, kyogre.SYM_ALIAS
+    b.eq .wm_sym_alias
     cmp x1, kyogre.SYM_LABEL
     b.ne .wm_sym_nx
-    ldr x1, [x23, kyogre.SM_ADDR_DEF]
+    mov x24, x23
+    b .wm_sym_emit
+.wm_sym_alias:
+    mov x0, x21
+    bl resolve_alias_sym
+    cmp x0, 0
+    b.lt .wm_sym_nx
+    bl sym_ptr
+    mov x24, x0
+    ldr x1, [x24, kyogre.SM_KIND]
+    cmp x1, kyogre.SYM_LABEL
+    b.ne .wm_sym_nx
+.wm_sym_emit:
+    ldr x1, [x24, kyogre.SM_ADDR_DEF]
     cbz x1, .wm_sym_nx
     adr x0, .wm_s_0x
     bl sys.out_cstr
-    ldr x0, [x23, kyogre.SM_ADDR]
+    ldr x0, [x24, kyogre.SM_ADDR]
     mov x1, 16
     bl sys.out_hex_pad
     adr x0, .wm_s_sp2

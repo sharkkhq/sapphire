@@ -688,14 +688,16 @@ enum SymKind
     CONST
     PRIVATE_LABEL
     EXTERN
+    ALIAS
 end
-assert SymKind.COUNT == 5
+assert SymKind.COUNT == 6
 
 SYM_LABEL         = SymKind.LABEL
 SYM_LOCAL_LABEL   = SymKind.LOCAL_LABEL
 SYM_CONST         = SymKind.CONST
 SYM_PRIVATE_LABEL = SymKind.PRIVATE_LABEL
 SYM_EXTERN        = SymKind.EXTERN
+SYM_ALIAS         = SymKind.ALIAS
 
 struct Symbol
     kind:      u64

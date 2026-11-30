@@ -513,7 +513,7 @@ write_object:
 .sloc_done:
     str x26, [sp, 128]          // first_nonlocal
 
-    // Exported defined symbols (SYM_LABEL or SYM_CONST)
+    // Exported defined symbols (SYM_LABEL, SYM_CONST, or SYM_ALIAS)
     mov x21, 0
 .sexp_loop:
     cmp x21, x20
@@ -524,6 +524,8 @@ write_object:
     ldr x4, [x22, kyogre.SM_OBJ_META]
     tbz x4, 0, .sexp_nx
     ldr x5, [x22, kyogre.SM_KIND]
+    cmp x5, kyogre.SYM_ALIAS
+    b.eq .sexp_alias
     cbz x5, .sexp_lbl           // SYM_LABEL == 0
     cmp x5, kyogre.SYM_CONST
     b.ne .sexp_nx
@@ -541,6 +543,64 @@ write_object:
     mov x1, x24
     mov x4, SHN_ABS
     ldr x5, [x22, kyogre.SM_CACHE_LO]
+    mov x6, 0
+    bl push_sym
+    ldr x7, [sp, 104]
+    str x26, [x7, x21, lsl 3]
+    add x26, x26, 1
+    b .sexp_nx
+.sexp_alias:
+    // Exported SYM_ALIAS -> emit section-relative symbol using alias name/meta and canonical target's section/offset/size
+    mov x0, x21
+    bl core.resolve_alias_sym
+    cmp x0, 0
+    b.lt .sexp_nx
+    bl core.sym_ptr
+    mov x25, x0                 // target Symbol*
+    ldr x5, [x25, kyogre.SM_KIND]
+    cmp x5, kyogre.SYM_CONST
+    b.eq .sexp_alias_const
+    cbnz x5, .sexp_nx           // must resolve to SYM_LABEL
+    ldr x5, [x25, kyogre.SM_REG_IDX]
+    cmp x5, 0
+    b.lt .sexp_nx
+    ldr x7, [sp, 88]
+    ldr x23, [x7, x5, lsl 3]
+    cmp x23, 0
+    b.lt .sexp_nx
+    add x0, sp, 24
+    ldr x1, [x22, kyogre.SM_NAME]
+    bl strtab_add
+    mov x24, x0
+    ldr x0, [x22, kyogre.SM_OBJ_META]
+    mov x1, 0
+    bl meta_to_info
+    mov x2, x0
+    mov x3, x1
+    add x0, sp, 48
+    mov x1, x24
+    mov x4, x23
+    ldr x5, [x25, kyogre.SM_ADDR]
+    ldr x6, [x25, kyogre.SM_SYM_SIZE]
+    bl push_sym
+    ldr x7, [sp, 104]
+    str x26, [x7, x21, lsl 3]
+    add x26, x26, 1
+    b .sexp_nx
+.sexp_alias_const:
+    add x0, sp, 24
+    ldr x1, [x22, kyogre.SM_NAME]
+    bl strtab_add
+    mov x24, x0
+    ldr x0, [x22, kyogre.SM_OBJ_META]
+    mov x1, 0
+    bl meta_to_info
+    mov x2, x0
+    mov x3, x1
+    add x0, sp, 48
+    mov x1, x24
+    mov x4, SHN_ABS
+    ldr x5, [x25, kyogre.SM_CACHE_LO]
     mov x6, 0
     bl push_sym
     ldr x7, [sp, 104]
@@ -693,6 +753,15 @@ write_object:
     cmp x7, kyogre.SYM_EXTERN
     b.eq .rel_direct
     tbnz x8, 0, .rel_direct     // exported
+    cmp x7, kyogre.SYM_ALIAS
+    b.ne .rel_local
+    ldr x0, [x27, kyogre.OR_SYM]
+    bl core.resolve_alias_sym
+    cmp x0, 0
+    b.lt .rel_err_unpl
+    bl core.sym_ptr
+    mov x6, x0
+.rel_local:
     // Local symbol -> STT_SECTION + (sym.addr + rel.addend)
     ldr x10, [x6, kyogre.SM_REG_IDX]
     cmp x10, 0

@@ -791,6 +791,9 @@ resolve_expr_to_label_sym:
     bl core.find_ordinary_sym
     cmp x0, 0
     b.lt .rel_none
+    bl core.resolve_alias_sym
+    cmp x0, 0
+    b.lt .rel_none
     mov x22, x0
     bl core.sym_ptr
     ldr x1, [x0, kyogre.SM_KIND]
@@ -819,6 +822,9 @@ resolve_expr_to_label_sym:
     b.lt .rel_none
     ldr x1, [x20, kyogre.EX_B]
     bl core.find_ordinary_sym
+    cmp x0, 0
+    b.lt .rel_none
+    bl core.resolve_alias_sym
     cmp x0, 0
     b.lt .rel_none
     mov x22, x0
@@ -3058,10 +3064,13 @@ check_contracts:
     madd x25, x1, x2, x21       // cd
     str x25, [sp, 104]
 
-    // Look up ordinary symbol
+    // Look up ordinary symbol (following canonical aliases)
     ldr x0, [x25, kyogre.CT_MOD]
     ldr x1, [x25, kyogre.CT_NAME]
     bl core.find_ordinary_sym
+    cmp x0, 0
+    b.lt .cc_not_placed
+    bl core.resolve_alias_sym
     str x0, [sp, 112]
     cmp x0, 0
     b.lt .cc_not_placed
