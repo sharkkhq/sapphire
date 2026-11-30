@@ -587,13 +587,14 @@ wl_dispatch_one:
         mov ecx, [r12 + 20]         // state (0=up, 1=down)
         and eax, 0xff
         test ecx, ecx
-        setnz dl
-        mov [r10 + wl.LinuxInput.key_down + rax], dl
+        jz .kbd_rel
+        or byte [r10 + wl.LinuxInput.key_down + rax], 3  // bit0=held, bit1=latched press pulse
         cmp eax, wl.LINUX_KEY_ESC
         jne .ok
-        test ecx, ecx
-        jz .ok
         mov dword [r10 + wl.LinuxInput.quit_req], 1
+        jmp .ok
+    .kbd_rel:
+        and byte [r10 + wl.LinuxInput.key_down + rax], 2 // clear held, preserve latched pulse
         jmp .ok
 
     .chk_ptr:

@@ -339,8 +339,17 @@ amd_gfx_emit_draw:
         mov rsi, [r12 + AmdGfxDrawDesc.depth_gpu_va]
         test rsi, rsi
         jz .post_clr_sync
+        // SW_64KB_Z Z32 macrotiles are 128x128 (64 KiB each): align both W and H to 128!
+        mov eax, [r12 + AmdGfxDrawDesc.width]
+        add eax, 127
+        and eax, -128
+        mov edx, [r12 + AmdGfxDrawDesc.height]
+        add edx, 127
+        and edx, -128
+        mul edx
+        shl rax, 2
+        mov rdx, rax
         mov rdi, rbx
-        mov rdx, [rsp + frame.ud + 0]
         mov ecx, [r12 + AmdGfxDrawDesc.clear_depth]
         xor r8d, r8d
         call apm4.amd_pm4_emit_dma_fill32

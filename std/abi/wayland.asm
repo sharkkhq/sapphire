@@ -121,6 +121,11 @@ WL_KEYBOARD_EV_KEY          = 3
 
 // ---- Linux evdev keycodes & mouse buttons (matches Wayland wl_keyboard.key & X11 keycode-8!) ----
 LINUX_KEY_ESC   = 1
+LINUX_KEY_1     = 2
+LINUX_KEY_2     = 3
+LINUX_KEY_3     = 4
+LINUX_KEY_4     = 5
+LINUX_KEY_5     = 6
 LINUX_KEY_Q     = 16
 LINUX_KEY_W     = 17
 LINUX_KEY_E     = 18
@@ -128,6 +133,9 @@ LINUX_KEY_R     = 19
 LINUX_KEY_A     = 30
 LINUX_KEY_S     = 31
 LINUX_KEY_D     = 32
+LINUX_KEY_C     = 46
+LINUX_KEY_B     = 48
+LINUX_KEY_M     = 50
 LINUX_KEY_SPACE = 57
 LINUX_KEY_UP    = 103
 LINUX_KEY_LEFT  = 105

@@ -43,6 +43,14 @@ contract win_key_down
     stack_net 0
 end
 
+contract win_key_pressed
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rsi, flags
+    stack_max 0
+    stack_net 0
+end
+
 contract win_open_backend
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
@@ -161,12 +169,27 @@ end
 
 region text, align=16
 
-// win_key_down(rdi=wl.LinuxInput*, esi=evdev_keycode) -> eax=1 if held down, else 0
+// win_key_down(rdi=wl.LinuxInput*, esi=evdev_keycode) -> eax=1 if currently held down, else 0
 win_key_down:
     test rdi, rdi
     jz .z
     and esi, 0xff
     movzx eax, byte [rdi + wl.LinuxInput.key_down + rsi]
+    and eax, 1
+    ret
+.z:
+    xor eax, eax
+    ret
+
+// win_key_pressed(rdi=wl.LinuxInput*, esi=evdev_keycode) -> eax=1 if pressed since last poll (consumes pulse)
+win_key_pressed:
+    test rdi, rdi
+    jz .z
+    and esi, 0xff
+    movzx eax, byte [rdi + wl.LinuxInput.key_down + rsi]
+    and byte [rdi + wl.LinuxInput.key_down + rsi], 1
+    shr eax, 1
+    and eax, 1
     ret
 .z:
     xor eax, eax

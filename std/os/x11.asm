@@ -851,7 +851,7 @@ x11_poll:
         movzx ecx, byte [rbx + X11Window.rx_ev + 1]
         sub ecx, x11p.X11_EVDEV_KEYCODE_OFFSET
         and ecx, 0xff
-        mov byte [r8 + wl.LinuxInput.key_down + rcx], 1
+        or byte [r8 + wl.LinuxInput.key_down + rcx], 3   // bit0=held, bit1=latched press pulse
         cmp ecx, wl.LINUX_KEY_ESC
         jne .drain_more
         mov dword [r8 + wl.LinuxInput.quit_req], 1
@@ -861,7 +861,7 @@ x11_poll:
         movzx ecx, byte [rbx + X11Window.rx_ev + 1]
         sub ecx, x11p.X11_EVDEV_KEYCODE_OFFSET
         and ecx, 0xff
-        mov byte [r8 + wl.LinuxInput.key_down + rcx], 0
+        and byte [r8 + wl.LinuxInput.key_down + rcx], 2  // clear held, preserve latched pulse
         jmp .drain_more
 
     .ev_bdown:
