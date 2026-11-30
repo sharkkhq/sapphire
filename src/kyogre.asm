@@ -1767,6 +1767,12 @@ align 4
 include once "elf64_obj.asm"
 align 4
 include once "advise.asm"
+align 4
+include once "advise_contracts.asm"
+align 4
+include once "advise_rules.asm"
+align 4
+include once "advise_intent.asm"
 
 align 8
 file_end:
