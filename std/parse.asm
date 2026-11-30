@@ -577,3 +577,606 @@ scan_f32:
 
 end
 end
+
+if_arch x86_64
+bits 64
+
+// ============================================================================
+// Machine-Checkable Contracts (x86-64 SysV AMD64)
+// ============================================================================
+
+contract skip_ws
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract skip_hws
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract skip_hws_req
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract tok_eq
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rdi, r8, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract scan_u32
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, r8, r9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract scan_u64
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract scan_i64
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract scan_hex_u32
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, r8, r9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract scan_f64
+    inputs    rdi, rsi
+    outputs   rax, xmm0
+    clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract scan_f32
+    inputs    rdi, rsi
+    outputs   rax, xmm0
+    clobbers  rcx, rdx, rdi, r8..r11, xmm1, xmm2, flags
+    stack_max 80
+    stack_net 0
+end
+
+// ============================================================================
+// Region `text` — Pure Scalar/Integer Scanners (Zero FP/SIMD)
+// ============================================================================
+
+region text, align=16
+
+// skip_ws(rdi=cur, rsi=end) -> rax=next (skips space 0x20, tab 0x09, LF 0x0a, CR 0x0d)
+skip_ws:
+    mov rax, rdi
+.lp:
+    cmp rax, rsi
+    jae .done
+    movzx ecx, byte [rax]
+    cmp ecx, 0x20
+    je .adv
+    cmp ecx, 0x09
+    je .adv
+    cmp ecx, 0x0a
+    je .adv
+    cmp ecx, 0x0d
+    jne .done
+.adv:
+    add rax, 1
+    jmp .lp
+.done:
+    ret
+
+// skip_hws(rdi=cur, rsi=end) -> rax=next (skips horizontal space 0x20 and tab 0x09)
+skip_hws:
+    mov rax, rdi
+.lp:
+    cmp rax, rsi
+    jae .done
+    movzx ecx, byte [rax]
+    cmp ecx, 0x20
+    je .adv
+    cmp ecx, 0x09
+    jne .done
+.adv:
+    add rax, 1
+    jmp .lp
+.done:
+    ret
+
+// skip_hws_req(rdi=cur, rsi=end) -> rax=next (0 if <1 horizontal ws or reaches end)
+skip_hws_req:
+    mov rax, rdi
+    cmp rax, rsi
+    jae .no
+    movzx ecx, byte [rax]
+    cmp ecx, 0x20
+    je .lp
+    cmp ecx, 0x09
+    jne .no
+.lp:
+    add rax, 1
+    cmp rax, rsi
+    jae .no
+    movzx ecx, byte [rax]
+    cmp ecx, 0x20
+    je .lp
+    cmp ecx, 0x09
+    je .lp
+    ret
+.no:
+    xor eax, eax
+    ret
+
+// tok_eq(rdi=start, rsi=end, rdx=nul_cstr*) -> rax=1 if exact byte match, else 0
+tok_eq:
+.lp:
+    movzx ecx, byte [rdx]
+    test ecx, ecx
+    jz .end_str
+    cmp rdi, rsi
+    jae .no
+    movzx r8d, byte [rdi]
+    cmp ecx, r8d
+    jne .no
+    add rdi, 1
+    add rdx, 1
+    jmp .lp
+.end_str:
+    cmp rdi, rsi
+    jne .no
+    mov eax, 1
+    ret
+.no:
+    xor eax, eax
+    ret
+
+// scan_u32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u32_val (zero-extended)
+scan_u32:
+    mov rax, rdi
+    cmp rax, rsi
+    jae .fail
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .fail
+    xor edx, edx
+    mov r8d, 0xffffffff
+.lp:
+    cmp rax, rsi
+    jae .ok
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .ok
+    imul rdx, rdx, 10
+    add rdx, rcx
+    cmp rdx, r8
+    ja .fail
+    add rax, 1
+    jmp .lp
+.ok:
+    ret
+.fail:
+    xor eax, eax
+    xor edx, edx
+    ret
+
+// scan_u64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u64_val
+scan_u64:
+    mov rax, rdi
+    cmp rax, rsi
+    jae .fail
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .fail
+    xor edx, edx
+    mov r8, 1844674407370955161         // UINT64_MAX / 10
+.lp:
+    cmp rax, rsi
+    jae .ok
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .ok
+    cmp rdx, r8
+    ja .fail
+    jb .acc
+    cmp ecx, 5
+    ja .fail
+.acc:
+    imul rdx, rdx, 10
+    add rdx, rcx
+    add rax, 1
+    jmp .lp
+.ok:
+    ret
+.fail:
+    xor eax, eax
+    xor edx, edx
+    ret
+
+// scan_i64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=i64_val
+scan_i64:
+    mov rax, rdi
+    cmp rax, rsi
+    jae .fail
+    xor r9d, r9d                        // neg = 0
+    movzx ecx, byte [rax]
+    cmp ecx, '-'
+    jne .chk_p
+    mov r9d, 1
+    add rax, 1
+    jmp .dig0
+.chk_p:
+    cmp ecx, '+'
+    jne .dig0
+    add rax, 1
+.dig0:
+    cmp rax, rsi
+    jae .fail
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .fail
+    xor edx, edx
+    mov r8, 922337203685477580          // INT64_MAX / 10
+    lea r10d, [r9d + 7]                 // 7 for +, 8 for -
+.lp:
+    cmp rax, rsi
+    jae .ok
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .ok
+    cmp rdx, r8
+    ja .fail
+    jb .acc
+    cmp ecx, r10d
+    ja .fail
+.acc:
+    imul rdx, rdx, 10
+    add rdx, rcx
+    add rax, 1
+    jmp .lp
+.ok:
+    test r9d, r9d
+    jz .pos
+    neg rdx
+.pos:
+    ret
+.fail:
+    xor eax, eax
+    xor edx, edx
+    ret
+
+// scan_hex_u32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), rdx=u32_val
+scan_hex_u32:
+    mov rax, rdi
+    cmp rax, rsi
+    jae .fail
+    xor edx, edx                        // acc
+    xor r8d, r8d                        // saw_any
+.lp:
+    cmp rax, rsi
+    jae .done
+    movzx ecx, byte [rax]
+    mov r9d, ecx
+    sub r9d, '0'
+    cmp r9d, 9
+    jbe .got
+    or ecx, 0x20
+    mov r9d, ecx
+    sub r9d, 'a'
+    cmp r9d, 5
+    ja .done
+    add r9d, 10
+.got:
+    mov r8d, 1
+    mov rcx, rdx
+    shr rcx, 28
+    test rcx, rcx
+    jnz .fail
+    shl rdx, 4
+    or rdx, r9
+    add rax, 1
+    jmp .lp
+.done:
+    test r8d, r8d
+    jz .fail
+    ret
+.fail:
+    xor eax, eax
+    xor edx, edx
+    ret
+
+end
+
+// ============================================================================
+// Region `text_fp` — IEEE-754 f64 & f32 Scanners (SSE2)
+// ============================================================================
+
+region text_fp, align=16
+
+align 16
+parse_pow10_tbl:
+    f64 1e1
+    f64 1e2
+    f64 1e4
+    f64 1e8
+    f64 1e16
+    f64 1e32
+    f64 1e64
+    f64 1e128
+    f64 1e256
+
+align 16
+parse_f64_sign: qword 0x8000000000000000, 0
+parse_f64_2p63: f64 9223372036854775808.0
+
+// scan_f64(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), xmm0=f64_val
+align 16
+scan_f64:
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov rax, rdi
+        cmp rax, rsi
+        jae .fail
+        xor ebx, ebx                    // neg = 0
+        movzx ecx, byte [rax]
+        cmp ecx, '-'
+        jne .chk_plus
+        mov ebx, 1
+        add rax, 1
+        jmp .digits
+    .chk_plus:
+        cmp ecx, '+'
+        jne .digits
+        add rax, 1
+    .digits:
+        xor r12, r12                    // mant (u64, up to 19 sig digits)
+        xor r13d, r13d                  // sig_digits (0..19)
+        xor r14d, r14d                  // dec_exp (i32)
+        xor r15d, r15d                  // saw_digit = 0
+    .int_lp:
+        cmp rax, rsi
+        jae .chk_seen
+        movzx ecx, byte [rax]
+        mov edx, ecx
+        sub edx, '0'
+        cmp edx, 9
+        ja .chk_dot
+        mov r15d, 1
+        test r13d, r13d
+        jnz .int_sig
+        test edx, edx
+        jz .int_adv
+    .int_sig:
+        cmp r13d, 19
+        jae .int_extra
+        imul r12, r12, 10
+        add r12, rdx
+        add r13d, 1
+        jmp .int_adv
+    .int_extra:
+        cmp r14d, 10000
+        jge .int_adv
+        add r14d, 1
+    .int_adv:
+        add rax, 1
+        jmp .int_lp
+
+    .chk_dot:
+        cmp ecx, '.'
+        jne .chk_seen
+        add rax, 1
+    .frac_lp:
+        cmp rax, rsi
+        jae .chk_seen
+        movzx ecx, byte [rax]
+        mov edx, ecx
+        sub edx, '0'
+        cmp edx, 9
+        ja .chk_seen
+        mov r15d, 1
+        test r13d, r13d
+        jnz .frac_sig
+        test edx, edx
+        jnz .frac_sig
+        cmp r14d, -10000
+        jle .frac_adv
+        sub r14d, 1
+        jmp .frac_adv
+    .frac_sig:
+        cmp r13d, 19
+        jae .frac_adv
+        imul r12, r12, 10
+        add r12, rdx
+        add r13d, 1
+        sub r14d, 1
+    .frac_adv:
+        add rax, 1
+        jmp .frac_lp
+
+    .chk_seen:
+        test r15d, r15d
+        jz .fail
+        xor r8d, r8d                    // exp_val = 0
+        cmp rax, rsi
+        jae .apply_exp
+        movzx ecx, byte [rax]
+        cmp ecx, 'e'
+        je .parse_exp
+        cmp ecx, 'E'
+        jne .apply_exp
+    .parse_exp:
+        add rax, 1
+        cmp rax, rsi
+        jae .fail
+        xor r9d, r9d                    // exp_neg = 0
+        movzx ecx, byte [rax]
+        cmp ecx, '-'
+        jne .exp_plus
+        mov r9d, 1
+        add rax, 1
+        jmp .exp_dig
+    .exp_plus:
+        cmp ecx, '+'
+        jne .exp_dig
+        add rax, 1
+    .exp_dig:
+        xor r10d, r10d                  // saw_exp_digit = 0
+    .exp_lp:
+        cmp rax, rsi
+        jae .exp_done
+        movzx ecx, byte [rax]
+        mov edx, ecx
+        sub edx, '0'
+        cmp edx, 9
+        ja .exp_done
+        mov r10d, 1
+        cmp r8d, 10000
+        jae .exp_skip
+        imul r8d, r8d, 10
+        add r8d, edx
+    .exp_skip:
+        add rax, 1
+        jmp .exp_lp
+    .exp_done:
+        test r10d, r10d
+        jz .fail
+        test r9d, r9d
+        jz .apply_exp
+        neg r8d
+
+    .apply_exp:
+        test r12, r12
+        jnz .nonzero
+        xorpd xmm0, xmm0
+        jmp .finish
+    .nonzero:
+        add r14d, r8d                   // eff_exp = dec_exp + exp_val
+        lea ecx, [r14d + r13d]
+        sub ecx, 1                      // floor(log10(|val|))
+        cmp ecx, 309
+        jg .fail
+        cmp ecx, -325
+        jge .scale_d0
+        xorpd xmm0, xmm0
+        jmp .finish
+    .scale_d0:
+        // Unsigned u64 -> f64 conversion (exact for <= 19 digits; handles bit 63 if set)
+        test r12, r12
+        js .u64_hi
+        cvtsi2sd xmm0, r12
+        jmp .have_d0
+    .u64_hi:
+        mov rcx, r12
+        shr rcx, 1
+        mov rdx, r12
+        and edx, 1
+        or rcx, rdx
+        cvtsi2sd xmm0, rcx
+        addsd xmm0, xmm0
+    .have_d0:
+        lea r11, [rel parse_pow10_tbl]
+        test r14d, r14d
+        jz .finish
+        js .scale_neg
+
+        // Positive eff_exp (1..308)
+        xor ecx, ecx
+    .sp_lp:
+        test r14d, r14d
+        jz .finish
+        test r14d, 1
+        jz .sp_nx
+        mulsd xmm0, [r11 + rcx * 8]
+    .sp_nx:
+        shr r14d, 1
+        add ecx, 1
+        jmp .sp_lp
+
+    .scale_neg:
+        neg r14d
+        cmp r14d, 256
+        jbe .sn_main
+        divsd xmm0, [r11 + 64]          // 1e256
+        sub r14d, 256
+    .sn_main:
+        xor ecx, ecx
+    .sn_lp:
+        test r14d, r14d
+        jz .finish
+        test r14d, 1
+        jz .sn_nx
+        divsd xmm0, [r11 + rcx * 8]
+    .sn_nx:
+        shr r14d, 1
+        add ecx, 1
+        jmp .sn_lp
+
+    .finish:
+        test ebx, ebx
+        jz .chk_fin
+        xorpd xmm0, [rel parse_f64_sign]
+    .chk_fin:
+        movq rcx, xmm0
+        mov rdx, 0x7ff0000000000000
+        and rcx, rdx
+        cmp rcx, rdx
+        je .fail
+        jmp .done
+    .fail:
+        xor eax, eax
+        xorpd xmm0, xmm0
+    .done:
+    end
+    ret
+
+// scan_f32(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), xmm0=f32_val
+align 16
+scan_f32:
+    frame align 16
+        call scan_f64
+        test rax, rax
+        jz .fail
+        cvtsd2ss xmm0, xmm0
+        movd ecx, xmm0
+        and ecx, 0x7f800000
+        cmp ecx, 0x7f800000
+        jne .ok
+    .fail:
+        xor eax, eax
+        xorps xmm0, xmm0
+    .ok:
+    end
+    ret
+
+end
+end

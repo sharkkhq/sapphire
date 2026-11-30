@@ -133,3 +133,144 @@ has_flag:
 end
 
 end
+
+if_arch x86_64
+bits 64
+
+contract find_flag_value
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rdi, r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract has_flag
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rdi, r8, flags
+    stack_max 0
+    stack_net 0
+end
+
+region text, align=16
+
+// find_flag_value(rdi=cmdline_cstr, rsi=flag_cstr, rdx=out_buf, rcx=out_cap) -> rax=out_buf or 0
+find_flag_value:
+    cmp rcx, 2
+    jb .ffv_none
+.ffv_scan:
+    movzx eax, byte [rdi]
+    test eax, eax
+    jz .ffv_none
+    xor r8d, r8d
+.ffv_cmp:
+    movzx r9d, byte [rsi + r8]
+    test r9d, r9d
+    jz .ffv_hit
+    movzx r10d, byte [rdi + r8]
+    cmp r9d, r10d
+    jne .ffv_nx
+    add r8, 1
+    jmp .ffv_cmp
+.ffv_nx:
+    add rdi, 1
+    jmp .ffv_scan
+.ffv_hit:
+    add rdi, r8
+    movzx eax, byte [rdi]
+    cmp eax, ' '
+    je .ffv_ws
+    cmp eax, 9
+    je .ffv_ws
+    cmp eax, '='
+    jne .ffv_scan
+    add rdi, 1
+.ffv_ws:
+    movzx eax, byte [rdi]
+    test eax, eax
+    jz .ffv_none
+    cmp eax, ' '
+    je .ffv_skip_ws
+    cmp eax, 9
+    jne .ffv_copy
+.ffv_skip_ws:
+    add rdi, 1
+    jmp .ffv_ws
+.ffv_copy:
+    mov r8, rdx                 // dst cursor
+    lea r9, [rcx - 1]           // max payload bytes (reserve 1 for NUL)
+    cmp eax, '"'
+    jne .ffv_uq
+    add rdi, 1
+.ffv_q:
+    movzx eax, byte [rdi]
+    add rdi, 1
+    test eax, eax
+    jz .ffv_done
+    cmp eax, '"'
+    je .ffv_done
+    test r9, r9
+    jz .ffv_done
+    mov [r8], al
+    add r8, 1
+    sub r9, 1
+    jmp .ffv_q
+.ffv_uq:
+    movzx eax, byte [rdi]
+    add rdi, 1
+    test eax, eax
+    jz .ffv_done
+    cmp eax, ' '
+    jle .ffv_done
+    test r9, r9
+    jz .ffv_done
+    mov [r8], al
+    add r8, 1
+    sub r9, 1
+    jmp .ffv_uq
+.ffv_done:
+    mov byte [r8], 0
+    cmp r8, rdx
+    je .ffv_none
+    mov rax, rdx
+    ret
+.ffv_none:
+    xor eax, eax
+    ret
+
+// has_flag(rdi=cmdline_cstr, rsi=flag_cstr) -> rax=1 if found as whole token, else 0
+has_flag:
+.hf_scan:
+    movzx eax, byte [rdi]
+    test eax, eax
+    jz .hf_no
+    xor rcx, rcx
+.hf_cmp:
+    movzx edx, byte [rsi + rcx]
+    test edx, edx
+    jz .hf_end
+    movzx r8d, byte [rdi + rcx]
+    cmp edx, r8d
+    jne .hf_nx
+    add rcx, 1
+    jmp .hf_cmp
+.hf_end:
+    movzx r8d, byte [rdi + rcx]
+    test r8d, r8d
+    jz .hf_yes
+    cmp r8d, ' '
+    jle .hf_yes
+.hf_nx:
+    add rdi, 1
+    jmp .hf_scan
+.hf_yes:
+    mov eax, 1
+    ret
+.hf_no:
+    xor eax, eax
+    ret
+
+end
+
+end

@@ -2476,3 +2476,1407 @@ json_as_f32_array:
 
 end
 end
+
+if_arch x86_64
+bits 64
+
+import "parse.asm" as prs
+
+contract json_scan_string
+    inputs    rdi, rsi
+    outputs   rax, rdx, rcx
+    clobbers  r8..r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract json_scan_number
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, r8, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract json_skip_value
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 224
+    stack_net 0
+end
+
+contract json_validate
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
+    stack_net 0
+end
+
+contract json_unescape_span
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract json_parse
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract json_tok_str_eq
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 240
+    stack_net 0
+end
+
+contract json_obj_get
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 288
+    stack_net 0
+end
+
+contract json_arr_get
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, r8, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract json_unescape_str
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract json_as_bool
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, r8, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract json_as_u32
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8, r9, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract json_as_i64
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract json_w_init
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract json_w_raw
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, r8..r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract json_w_string
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract json_w_u64
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract json_w_i64
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 144
+    stack_net 0
+end
+
+contract json_w_bool
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, r8..r10, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract json_w_null
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, r8..r10, flags
+    stack_max 32
+    stack_net 0
+end
+
+region text, align=16
+
+// json_scan_string(rdi=cur_at_quote, rsi=end) -> rax=after_quote (0 on fail), rdx=content_end, rcx=flags
+// Strict RFC 8259 string scanner (rejects unescaped control chars < 0x20 & invalid escapes).
+json_scan_string:
+    cmp rdi, rsi
+    jae .fail
+    cmp byte [rdi], '"'
+    jne .fail
+    lea rax, [rdi + 1]
+    xor ecx, ecx                // flags
+.lp:
+    cmp rax, rsi
+    jae .fail
+    movzx r8d, byte [rax]
+    cmp r8d, '"'
+    je .ok
+    cmp r8d, 0x20
+    jb .fail                    // unescaped control char illegal in RFC 8259
+    cmp r8d, 0x5c
+    jne .adv
+    or ecx, JSON_FLAG_ESCAPED
+    add rax, 1
+    cmp rax, rsi
+    jae .fail
+    movzx r8d, byte [rax]
+    cmp r8d, '"'
+    je .adv
+    cmp r8d, 0x5c
+    je .adv
+    cmp r8d, '/'
+    je .adv
+    cmp r8d, 'b'
+    je .adv
+    cmp r8d, 'f'
+    je .adv
+    cmp r8d, 'n'
+    je .adv
+    cmp r8d, 'r'
+    je .adv
+    cmp r8d, 't'
+    je .adv
+    cmp r8d, 'u'
+    jne .fail
+    // Validate 4 hex digits after \u
+    lea r9, [rax + 5]
+    cmp r9, rsi
+    ja .fail
+    mov r10d, 1
+.hex_lp:
+    movzx r11d, byte [rax + r10]
+    mov r8d, r11d
+    sub r8d, '0'
+    cmp r8d, 9
+    jbe .hex_ok
+    or r11d, 0x20
+    sub r11d, 'a'
+    cmp r11d, 5
+    ja .fail
+.hex_ok:
+    add r10d, 1
+    cmp r10d, 5
+    jb .hex_lp
+    add rax, 4
+.adv:
+    add rax, 1
+    jmp .lp
+.ok:
+    mov rdx, rax                // closing '"' pointer
+    add rax, 1                  // byte after closing '"'
+    ret
+.fail:
+    xor eax, eax
+    xor edx, edx
+    xor ecx, ecx
+    ret
+
+// json_scan_number(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail)
+// Strict RFC 8259 number grammar: -? (0 | [1-9][0-9]*) (. [0-9]+)? ([eE][+-]?[0-9]+)?
+json_scan_number:
+    mov rax, rdi
+    cmp rax, rsi
+    jae .fail
+    cmp byte [rax], '-'
+    jne .int0
+    add rax, 1
+    cmp rax, rsi
+    jae .fail
+.int0:
+    movzx ecx, byte [rax]
+    cmp ecx, '0'
+    jne .int_nz
+    add rax, 1
+    jmp .frac
+.int_nz:
+    sub ecx, '1'
+    cmp ecx, 8
+    ja .fail
+    add rax, 1
+.int_lp:
+    cmp rax, rsi
+    jae .done
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .frac
+    add rax, 1
+    jmp .int_lp
+.frac:
+    cmp rax, rsi
+    jae .done
+    cmp byte [rax], '.'
+    jne .exp
+    add rax, 1
+    cmp rax, rsi
+    jae .fail
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .fail
+    add rax, 1
+.frac_lp:
+    cmp rax, rsi
+    jae .done
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .exp
+    add rax, 1
+    jmp .frac_lp
+.exp:
+    cmp rax, rsi
+    jae .done
+    movzx ecx, byte [rax]
+    or ecx, 0x20
+    cmp ecx, 'e'
+    jne .done
+    add rax, 1
+    cmp rax, rsi
+    jae .fail
+    movzx ecx, byte [rax]
+    cmp ecx, '+'
+    je .exp_s
+    cmp ecx, '-'
+    jne .exp_d0
+.exp_s:
+    add rax, 1
+    cmp rax, rsi
+    jae .fail
+.exp_d0:
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .fail
+    add rax, 1
+.exp_lp:
+    cmp rax, rsi
+    jae .done
+    movzx ecx, byte [rax]
+    sub ecx, '0'
+    cmp ecx, 9
+    ja .done
+    add rax, 1
+    jmp .exp_lp
+.done:
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// json_skip_value(rdi=cur, rsi=end) -> rax=next_ptr (0 on fail), iterative <= JSON_MAX_DEPTH
+json_skip_value:
+    frame save rbx, r12, r13, locals(stk: u8[64]), align 16
+        mov rbx, rdi                // cur
+        mov r12, rsi                // end
+        xor r13d, r13d              // depth = 0
+    .val:
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        movzx eax, byte [rbx]
+        cmp eax, '{'
+        je .open_obj
+        cmp eax, '['
+        je .open_arr
+        cmp eax, '"'
+        je .str
+        cmp eax, 't'
+        je .lit_true
+        cmp eax, 'f'
+        je .lit_false
+        cmp eax, 'n'
+        je .lit_null
+        // Number
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_number
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .after_val
+
+    .str:
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_string
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        jmp .after_val
+
+    .lit_true:
+        lea rax, [rbx + 4]
+        cmp rax, r12
+        ja .fail
+        cmp dword [rbx], 0x65757274 // "true"
+        jne .fail
+        mov rbx, rax
+        jmp .after_val
+
+    .lit_false:
+        lea rax, [rbx + 5]
+        cmp rax, r12
+        ja .fail
+        cmp dword [rbx], 0x736c6166 // "fals"
+        jne .fail
+        cmp byte [rbx + 4], 'e'
+        jne .fail
+        mov rbx, rax
+        jmp .after_val
+
+    .lit_null:
+        lea rax, [rbx + 4]
+        cmp rax, r12
+        ja .fail
+        cmp dword [rbx], 0x6c6c756e // "null"
+        jne .fail
+        mov rbx, rax
+        jmp .after_val
+
+    .open_obj:
+        cmp r13d, JSON_MAX_DEPTH
+        jae .fail
+        add rbx, 1
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        cmp byte [rbx], '}'
+        jne .obj_push
+        add rbx, 1
+        jmp .after_val
+    .obj_push:
+        mov byte [rsp + frame.stk + r13], 1 // 1 = object
+        add r13d, 1
+    .obj_key:
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_string
+        test rax, rax
+        jz .fail
+        mov rdi, rax
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        cmp byte [rbx], ':'
+        jne .fail
+        add rbx, 1
+        jmp .val
+
+    .open_arr:
+        cmp r13d, JSON_MAX_DEPTH
+        jae .fail
+        add rbx, 1
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        cmp byte [rbx], ']'
+        jne .arr_push
+        add rbx, 1
+        jmp .after_val
+    .arr_push:
+        mov byte [rsp + frame.stk + r13], 0 // 0 = array
+        add r13d, 1
+        jmp .val
+
+    .after_val:
+        test r13d, r13d
+        jz .ok
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        movzx eax, byte [rbx]
+        lea ecx, [r13d - 1]
+        cmp byte [rsp + frame.stk + rcx], 0
+        jne .in_obj
+        cmp eax, ','
+        jne .chk_arr_end
+        add rbx, 1
+        jmp .val
+    .chk_arr_end:
+        cmp eax, ']'
+        jne .fail
+        add rbx, 1
+        sub r13d, 1
+        jmp .after_val
+    .in_obj:
+        cmp eax, ','
+        jne .chk_obj_end
+        add rbx, 1
+        jmp .obj_key
+    .chk_obj_end:
+        cmp eax, '}'
+        jne .fail
+        add rbx, 1
+        sub r13d, 1
+        jmp .after_val
+
+    .ok:
+        mov rax, rbx
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// json_validate(rdi=src, rsi=len) -> rax=1 if valid RFC 8259 JSON, else 0
+json_validate:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .bad
+        lea rbx, [rdi + rsi]
+        mov rsi, rbx
+        call json_skip_value
+        test rax, rax
+        jz .bad
+        mov rdi, rax
+        mov rsi, rbx
+        call prs.skip_ws
+        cmp rax, rbx
+        jne .bad
+        mov eax, 1
+        jmp .done
+    .bad:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// json_unescape_span(rdi=start, rsi=end, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on overflow/err)
+// Decodes RFC 8259 string content (between quotes) into dst, NUL-terminating if cap > decoded_len.
+json_unescape_span:
+    frame save rbx, r12, align 16
+        mov rbx, rdx                // dst base
+        xor r8, r8                  // out_len
+    .lp:
+        cmp rdi, rsi
+        jae .done_ok
+        movzx eax, byte [rdi]
+        add rdi, 1
+        cmp eax, 0x5c
+        jne .emit_b
+        cmp rdi, rsi
+        jae .fail
+        movzx eax, byte [rdi]
+        add rdi, 1
+        cmp eax, '"'
+        je .emit_b
+        cmp eax, 0x5c
+        je .emit_b
+        cmp eax, '/'
+        je .emit_b
+        cmp eax, 'b'
+        jne .e_f
+        mov eax, 8
+        jmp .emit_b
+    .e_f:
+        cmp eax, 'f'
+        jne .e_n
+        mov eax, 12
+        jmp .emit_b
+    .e_n:
+        cmp eax, 'n'
+        jne .e_r
+        mov eax, 10
+        jmp .emit_b
+    .e_r:
+        cmp eax, 'r'
+        jne .e_t
+        mov eax, 13
+        jmp .emit_b
+    .e_t:
+        cmp eax, 't'
+        jne .e_u
+        mov eax, 9
+        jmp .emit_b
+    .e_u:
+        cmp eax, 'u'
+        jne .fail
+        lea r9, [rdi + 4]
+        cmp r9, rsi
+        ja .fail
+        // Parse 4 hex digits into r12d
+        xor r12d, r12d
+        xor r10d, r10d
+    .hx:
+        movzx eax, byte [rdi + r10]
+        mov r11d, eax
+        sub r11d, '0'
+        cmp r11d, 9
+        jbe .hx_ok
+        or eax, 0x20
+        mov r11d, eax
+        sub r11d, 'a'
+        cmp r11d, 5
+        ja .fail
+        add r11d, 10
+    .hx_ok:
+        shl r12d, 4
+        or r12d, r11d
+        add r10d, 1
+        cmp r10d, 4
+        jb .hx
+        add rdi, 4
+        // Encode BMP codepoint r12d to UTF-8 (1..3 bytes)
+        cmp r12d, 0x80
+        jae .u2
+        mov eax, r12d
+        jmp .emit_b
+    .u2:
+        cmp r12d, 0x800
+        jae .u3
+        lea r9, [r8 + 2]
+        cmp r9, rcx
+        ja .fail
+        mov eax, r12d
+        shr eax, 6
+        or eax, 0xc0
+        mov [rbx + r8], al
+        mov eax, r12d
+        and eax, 0x3f
+        or eax, 0x80
+        mov [rbx + r8 + 1], al
+        mov r8, r9
+        jmp .lp
+    .u3:
+        lea r9, [r8 + 3]
+        cmp r9, rcx
+        ja .fail
+        mov eax, r12d
+        shr eax, 12
+        or eax, 0xe0
+        mov [rbx + r8], al
+        mov eax, r12d
+        shr eax, 6
+        and eax, 0x3f
+        or eax, 0x80
+        mov [rbx + r8 + 1], al
+        mov eax, r12d
+        and eax, 0x3f
+        or eax, 0x80
+        mov [rbx + r8 + 2], al
+        mov r8, r9
+        jmp .lp
+
+    .emit_b:
+        cmp r8, rcx
+        jae .fail
+        mov [rbx + r8], al
+        add r8, 1
+        jmp .lp
+
+    .done_ok:
+        cmp r8, rcx
+        jae .ret_len
+        mov byte [rbx + r8], 0
+    .ret_len:
+        mov rax, r8
+        jmp .done
+    .fail:
+        mov rax, -1
+    .done:
+    end
+    ret
+
+// json_parse(rdi=JsonDoc*, rsi=src, rdx=len, rcx=JsonToken* toks, r8d=cap) -> rax=token_count (0 on fail)
+// Iterative RFC 8259 flat DOM parser with O(1) next_sibling links!
+json_parse:
+    frame save rbx, r12, r13, r14, r15, locals(doc: u64, src: u64, end_p: u64, toks: u64, cap: u32, cnt: u32, depth: u32, pad0: u32, p_idx: i32[64], last_c: i32[64], kind_s: u8[64]), align 16
+        test rdi, rdi
+        jz .fail
+        test rsi, rsi
+        jz .fail
+        test rcx, rcx
+        jz .fail
+        test r8d, r8d
+        jz .fail
+        mov [rsp + frame.doc], rdi
+        mov [rsp + frame.src], rsi
+        lea rax, [rsi + rdx]
+        mov [rsp + frame.end_p], rax
+        mov [rsp + frame.toks], rcx
+        mov [rsp + frame.cap], r8d
+        mov dword [rsp + frame.cnt], 0
+        mov dword [rsp + frame.depth], 0
+        mov [rdi + JsonDoc.src], rsi
+        mov [rdi + JsonDoc.len], rdx
+        mov [rdi + JsonDoc.tokens], rcx
+        mov dword [rdi + JsonDoc.count], 0
+        mov [rdi + JsonDoc.cap], r8d
+
+        mov rbx, rsi                // cur
+        mov r12, rax                // end
+        mov r13, rcx                // toks base
+
+    .parse_val:
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+
+        // Allocate next JsonToken index in r14d, pointer in r15
+        mov r14d, [rsp + frame.cnt]
+        cmp r14d, [rsp + frame.cap]
+        jae .fail
+        imul eax, r14d, JsonToken.SIZE
+        lea r15, [r13 + rax]
+        add dword [rsp + frame.cnt], 1
+
+        // Default fields: parent = top of stack (or -1), size = 0, next_sibling = -1
+        mov byte [r15 + JsonToken.flags], 0
+        mov word [r15 + JsonToken.pad0], 0
+        mov dword [r15 + JsonToken.size], 0
+        mov dword [r15 + JsonToken.next_sibling], -1
+        mov ecx, [rsp + frame.depth]
+        test ecx, ecx
+        jz .root_p
+        sub ecx, 1
+        mov eax, [rsp + frame.p_idx + rcx * 4]
+        mov [r15 + JsonToken.parent], eax
+        // Link into parent if array (kind_s == 0); object values are implicitly key_idx + 1!
+        cmp byte [rsp + frame.kind_s + rcx], 0
+        jne .set_start
+        // Array element: increment parent.size & link previous sibling -> r14d
+        imul edx, eax, JsonToken.SIZE
+        add dword [r13 + rdx + JsonToken.size], 1
+        mov edx, [rsp + frame.last_c + rcx * 4]
+        cmp edx, 0
+        jl .arr_first
+        imul edx, edx, JsonToken.SIZE
+        mov [r13 + rdx + JsonToken.next_sibling], r14d
+    .arr_first:
+        mov [rsp + frame.last_c + rcx * 4], r14d
+        jmp .set_start
+    .root_p:
+        mov dword [r15 + JsonToken.parent], -1
+
+    .set_start:
+        mov rax, rbx
+        sub rax, [rsp + frame.src]
+        mov [r15 + JsonToken.start], eax
+
+        movzx eax, byte [rbx]
+        cmp eax, '{'
+        je .do_obj
+        cmp eax, '['
+        je .do_arr
+        cmp eax, '"'
+        je .do_str
+        cmp eax, 't'
+        je .do_true
+        cmp eax, 'f'
+        je .do_false
+        cmp eax, 'n'
+        je .do_null
+
+        // Number
+        mov byte [r15 + JsonToken.kind], JSON_NUMBER
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_number
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        sub rax, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], eax
+        jmp .after_val
+
+    .do_str:
+        mov byte [r15 + JsonToken.kind], JSON_STRING
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_string
+        test rax, rax
+        jz .fail
+        mov rbx, rax
+        mov [r15 + JsonToken.flags], cl
+        add dword [r15 + JsonToken.start], 1 // content starts after '"'
+        sub rdx, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], edx
+        jmp .after_val
+
+    .do_true:
+        lea rax, [rbx + 4]
+        cmp rax, r12
+        ja .fail
+        cmp dword [rbx], 0x65757274
+        jne .fail
+        mov byte [r15 + JsonToken.kind], JSON_BOOL
+        mov rbx, rax
+        sub rax, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], eax
+        jmp .after_val
+
+    .do_false:
+        lea rax, [rbx + 5]
+        cmp rax, r12
+        ja .fail
+        cmp dword [rbx], 0x736c6166
+        jne .fail
+        cmp byte [rbx + 4], 'e'
+        jne .fail
+        mov byte [r15 + JsonToken.kind], JSON_BOOL
+        mov rbx, rax
+        sub rax, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], eax
+        jmp .after_val
+
+    .do_null:
+        lea rax, [rbx + 4]
+        cmp rax, r12
+        ja .fail
+        cmp dword [rbx], 0x6c6c756e
+        jne .fail
+        mov byte [r15 + JsonToken.kind], JSON_NULL
+        mov rbx, rax
+        sub rax, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], eax
+        jmp .after_val
+
+    .do_arr:
+        mov byte [r15 + JsonToken.kind], JSON_ARRAY
+        add rbx, 1
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        cmp byte [rbx], ']'
+        jne .push_arr
+        add rbx, 1
+        mov rax, rbx
+        sub rax, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], eax
+        jmp .after_val
+    .push_arr:
+        mov ecx, [rsp + frame.depth]
+        cmp ecx, JSON_MAX_DEPTH
+        jae .fail
+        mov [rsp + frame.p_idx + rcx * 4], r14d
+        mov dword [rsp + frame.last_c + rcx * 4], -1
+        mov byte [rsp + frame.kind_s + rcx], 0
+        add ecx, 1
+        mov [rsp + frame.depth], ecx
+        jmp .parse_val
+
+    .do_obj:
+        mov byte [r15 + JsonToken.kind], JSON_OBJECT
+        add rbx, 1
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        cmp byte [rbx], '}'
+        jne .push_obj
+        add rbx, 1
+        mov rax, rbx
+        sub rax, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], eax
+        jmp .after_val
+    .push_obj:
+        mov ecx, [rsp + frame.depth]
+        cmp ecx, JSON_MAX_DEPTH
+        jae .fail
+        mov [rsp + frame.p_idx + rcx * 4], r14d
+        mov dword [rsp + frame.last_c + rcx * 4], -1
+        mov byte [rsp + frame.kind_s + rcx], 1
+        add ecx, 1
+        mov [rsp + frame.depth], ecx
+
+    .parse_key:
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        mov r14d, [rsp + frame.cnt]
+        cmp r14d, [rsp + frame.cap]
+        jae .fail
+        imul eax, r14d, JsonToken.SIZE
+        lea r15, [r13 + rax]
+        add dword [rsp + frame.cnt], 1
+
+        mov rdi, rbx
+        mov rsi, r12
+        call json_scan_string
+        test rax, rax
+        jz .fail
+        mov byte [r15 + JsonToken.kind], JSON_STRING
+        or ecx, JSON_FLAG_KEY
+        mov [r15 + JsonToken.flags], cl
+        mov word [r15 + JsonToken.pad0], 0
+        mov dword [r15 + JsonToken.size], 0
+        mov dword [r15 + JsonToken.next_sibling], -1
+        lea r8, [rbx + 1]
+        sub r8, [rsp + frame.src]
+        mov [r15 + JsonToken.start], r8d
+        sub rdx, [rsp + frame.src]
+        mov [r15 + JsonToken.end_off], edx
+        mov rbx, rax
+
+        // Link key into parent object
+        mov ecx, [rsp + frame.depth]
+        sub ecx, 1
+        mov eax, [rsp + frame.p_idx + rcx * 4]
+        mov [r15 + JsonToken.parent], eax
+        imul edx, eax, JsonToken.SIZE
+        add dword [r13 + rdx + JsonToken.size], 1
+        mov edx, [rsp + frame.last_c + rcx * 4]
+        cmp edx, 0
+        jl .key_first
+        imul edx, edx, JsonToken.SIZE
+        mov [r13 + rdx + JsonToken.next_sibling], r14d
+    .key_first:
+        mov [rsp + frame.last_c + rcx * 4], r14d
+
+        // Expect ':' then parse value
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        cmp byte [rbx], ':'
+        jne .fail
+        add rbx, 1
+        jmp .parse_val
+
+    .after_val:
+        mov ecx, [rsp + frame.depth]
+        test ecx, ecx
+        jz .finish
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        mov rbx, rax
+        cmp rbx, r12
+        jae .fail
+        mov ecx, [rsp + frame.depth]
+        sub ecx, 1
+        movzx eax, byte [rbx]
+        cmp byte [rsp + frame.kind_s + rcx], 0
+        jne .in_obj
+        cmp eax, ','
+        jne .arr_end
+        add rbx, 1
+        jmp .parse_val
+    .arr_end:
+        cmp eax, ']'
+        jne .fail
+        add rbx, 1
+        mov eax, [rsp + frame.p_idx + rcx * 4]
+        imul eax, eax, JsonToken.SIZE
+        mov rdx, rbx
+        sub rdx, [rsp + frame.src]
+        mov [r13 + rax + JsonToken.end_off], edx
+        mov [rsp + frame.depth], ecx
+        jmp .after_val
+    .in_obj:
+        cmp eax, ','
+        jne .obj_end
+        add rbx, 1
+        jmp .parse_key
+    .obj_end:
+        cmp eax, '}'
+        jne .fail
+        add rbx, 1
+        mov eax, [rsp + frame.p_idx + rcx * 4]
+        imul eax, eax, JsonToken.SIZE
+        mov rdx, rbx
+        sub rdx, [rsp + frame.src]
+        mov [r13 + rax + JsonToken.end_off], edx
+        mov [rsp + frame.depth], ecx
+        jmp .after_val
+
+    .finish:
+        mov rdi, rbx
+        mov rsi, r12
+        call prs.skip_ws
+        cmp rax, r12
+        jne .fail
+        mov eax, [rsp + frame.cnt]
+        mov rdi, [rsp + frame.doc]
+        mov [rdi + JsonDoc.count], eax
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// json_tok_str_eq(rdi=JsonDoc*, esi=tok_idx, rdx=cstr) -> rax=1 if equal, else 0
+json_tok_str_eq:
+    frame save rbx, r12, locals(tmp: u8[128]), align 16
+        cmp esi, [rdi + JsonDoc.count]
+        jae .no
+        mov r8, [rdi + JsonDoc.tokens]
+        imul eax, esi, JsonToken.SIZE
+        add r8, rax
+        cmp byte [r8 + JsonToken.kind], JSON_STRING
+        jne .no
+        mov r9, [rdi + JsonDoc.src]
+        mov ecx, [r8 + JsonToken.start]
+        mov r10d, [r8 + JsonToken.end_off]
+        lea rdi, [r9 + rcx]
+        lea rsi, [r9 + r10]
+        test byte [r8 + JsonToken.flags], JSON_FLAG_ESCAPED
+        jnz .unesc
+        call prs.tok_eq
+        jmp .done
+    .unesc:
+        mov rbx, rdx
+        lea rdx, [rsp + frame.tmp]
+        mov ecx, 128
+        call json_unescape_span
+        test rax, rax
+        js .no
+        lea rdi, [rsp + frame.tmp]
+        lea rsi, [rdi + rax]
+        mov rdx, rbx
+        call prs.tok_eq
+        jmp .done
+    .no:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// json_obj_get(rdi=JsonDoc*, esi=obj_idx, rdx=key_cstr) -> eax=val_tok_idx or -1
+json_obj_get:
+    frame save rbx, r12, r13, r14, align 16
+        cmp esi, [rdi + JsonDoc.count]
+        jae .not_found
+        mov rbx, rdi
+        mov r12, rdx
+        mov r13, [rbx + JsonDoc.tokens]
+        imul eax, esi, JsonToken.SIZE
+        cmp byte [r13 + rax + JsonToken.kind], JSON_OBJECT
+        jne .not_found
+        cmp dword [r13 + rax + JsonToken.size], 0
+        je .not_found
+        lea r14d, [esi + 1]         // first key token
+    .lp:
+        cmp r14d, 0
+        jl .not_found
+        mov rdi, rbx
+        mov esi, r14d
+        mov rdx, r12
+        call json_tok_str_eq
+        test eax, eax
+        jnz .found
+        imul eax, r14d, JsonToken.SIZE
+        mov r14d, [r13 + rax + JsonToken.next_sibling]
+        jmp .lp
+    .found:
+        lea eax, [r14d + 1]         // value is always key_idx + 1!
+        jmp .done
+    .not_found:
+        mov eax, -1
+    .done:
+    end
+    ret
+
+// json_arr_get(rdi=JsonDoc*, esi=arr_idx, edx=elem_i) -> eax=elem_tok_idx or -1
+json_arr_get:
+    cmp esi, [rdi + JsonDoc.count]
+    jae .no
+    mov r8, [rdi + JsonDoc.tokens]
+    imul eax, esi, JsonToken.SIZE
+    cmp byte [r8 + rax + JsonToken.kind], JSON_ARRAY
+    jne .no
+    cmp edx, [r8 + rax + JsonToken.size]
+    jae .no
+    lea ecx, [esi + 1]
+.lp:
+    test edx, edx
+    jz .hit
+    imul eax, ecx, JsonToken.SIZE
+    mov ecx, [r8 + rax + JsonToken.next_sibling]
+    cmp ecx, 0
+    jl .no
+    sub edx, 1
+    jmp .lp
+.hit:
+    mov eax, ecx
+    ret
+.no:
+    mov eax, -1
+    ret
+
+// json_unescape_str(rdi=JsonDoc*, esi=tok_idx, rdx=dst, rcx=cap) -> rax=decoded_len (-1 on err)
+json_unescape_str:
+    frame align 16
+        cmp esi, [rdi + JsonDoc.count]
+        jae .bad
+        mov r8, [rdi + JsonDoc.tokens]
+        imul eax, esi, JsonToken.SIZE
+        cmp byte [r8 + rax + JsonToken.kind], JSON_STRING
+        jne .bad
+        mov r9, [rdi + JsonDoc.src]
+        mov r10d, [r8 + rax + JsonToken.start]
+        mov r11d, [r8 + rax + JsonToken.end_off]
+        lea rdi, [r9 + r10]
+        lea rsi, [r9 + r11]
+        call json_unescape_span
+        jmp .done
+    .bad:
+        mov rax, -1
+    .done:
+    end
+    ret
+
+// json_as_bool(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=0/1 bool val
+json_as_bool:
+    cmp esi, [rdi + JsonDoc.count]
+    jae .no
+    mov r8, [rdi + JsonDoc.tokens]
+    imul eax, esi, JsonToken.SIZE
+    cmp byte [r8 + rax + JsonToken.kind], JSON_BOOL
+    jne .no
+    mov ecx, [r8 + rax + JsonToken.start]
+    mov r8, [rdi + JsonDoc.src]
+    xor edx, edx
+    cmp byte [r8 + rcx], 't'
+    sete dl
+    mov eax, 1
+    ret
+.no:
+    xor eax, eax
+    xor edx, edx
+    ret
+
+// json_as_u32(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=u32_val
+json_as_u32:
+    frame save rbx, align 16
+        cmp esi, [rdi + JsonDoc.count]
+        jae .no
+        mov r8, [rdi + JsonDoc.tokens]
+        imul eax, esi, JsonToken.SIZE
+        cmp byte [r8 + rax + JsonToken.kind], JSON_NUMBER
+        jne .no
+        mov r9, [rdi + JsonDoc.src]
+        mov ecx, [r8 + rax + JsonToken.start]
+        mov r8d, [r8 + rax + JsonToken.end_off]
+        lea rdi, [r9 + rcx]
+        lea rbx, [r9 + r8]
+        mov rsi, rbx
+        call prs.scan_u32
+        cmp rax, rbx
+        jne .no
+        mov eax, 1
+        jmp .done
+    .no:
+        xor eax, eax
+        xor edx, edx
+    .done:
+    end
+    ret
+
+// json_as_i64(rdi=JsonDoc*, esi=tok_idx) -> rax=1 ok / 0 fail, rdx=i64_val
+json_as_i64:
+    frame save rbx, align 16
+        cmp esi, [rdi + JsonDoc.count]
+        jae .no
+        mov r8, [rdi + JsonDoc.tokens]
+        imul eax, esi, JsonToken.SIZE
+        cmp byte [r8 + rax + JsonToken.kind], JSON_NUMBER
+        jne .no
+        mov r9, [rdi + JsonDoc.src]
+        mov ecx, [r8 + rax + JsonToken.start]
+        mov r8d, [r8 + rax + JsonToken.end_off]
+        lea rdi, [r9 + rcx]
+        lea rbx, [r9 + r8]
+        mov rsi, rbx
+        call prs.scan_i64
+        cmp rax, rbx
+        jne .no
+        mov eax, 1
+        jmp .done
+    .no:
+        xor eax, eax
+        xor edx, edx
+    .done:
+    end
+    ret
+
+// ---- Overflow-Safe RFC 8259 JSON Writer (sticky err flag) ----
+
+// json_w_init(rdi=JsonWriter*, rsi=buf, rdx=cap)
+json_w_init:
+    mov [rdi + JsonWriter.buf], rsi
+    mov qword [rdi + JsonWriter.len], 0
+    mov [rdi + JsonWriter.cap], rdx
+    mov dword [rdi + JsonWriter.err], 0
+    mov dword [rdi + JsonWriter.pad0], 0
+    ret
+
+// json_w_raw(rdi=JsonWriter*, rsi=bytes, rdx=len) -> rax=1 ok / 0 overflow
+json_w_raw:
+    cmp dword [rdi + JsonWriter.err], 0
+    jne .fail
+    mov r8, [rdi + JsonWriter.len]
+    lea r9, [r8 + rdx]
+    cmp r9, [rdi + JsonWriter.cap]
+    ja .ovf
+    mov r10, [rdi + JsonWriter.buf]
+    add r10, r8
+    xor ecx, ecx
+.cp:
+    cmp rcx, rdx
+    jae .ok
+    mov al, [rsi + rcx]
+    mov [r10 + rcx], al
+    add rcx, 1
+    jmp .cp
+.ok:
+    mov [rdi + JsonWriter.len], r9
+    mov eax, 1
+    ret
+.ovf:
+    mov dword [rdi + JsonWriter.err], 1
+.fail:
+    xor eax, eax
+    ret
+
+// json_w_string(rdi=JsonWriter*, rsi=utf8_bytes, rdx=len) -> rax=1 ok / 0 overflow
+// Emits quoted & RFC 8259 escaped JSON string atomically (rolls back on overflow).
+json_w_string:
+    frame save rbx, r12, r13, align 16
+        cmp dword [rdi + JsonWriter.err], 0
+        jne .fail
+        mov rbx, [rdi + JsonWriter.len]     // save for atomic rollback
+        mov r8, rbx
+        mov r9, [rdi + JsonWriter.cap]
+        mov r10, [rdi + JsonWriter.buf]
+        cmp r8, r9
+        jae .ovf
+        mov byte [r10 + r8], '"'
+        add r8, 1
+        xor r11, r11
+    .lp:
+        cmp r11, rdx
+        jae .close_q
+        movzx eax, byte [rsi + r11]
+        cmp eax, '"'
+        je .esc_ch
+        cmp eax, 0x5c
+        je .esc_ch
+        cmp eax, 10
+        jne .c_r
+        mov eax, 'n'
+        jmp .esc_ch
+    .c_r:
+        cmp eax, 13
+        jne .c_t
+        mov eax, 'r'
+        jmp .esc_ch
+    .c_t:
+        cmp eax, 9
+        jne .c_ctrl
+        mov eax, 't'
+        jmp .esc_ch
+    .c_ctrl:
+        cmp eax, 0x20
+        jb .esc_u
+        cmp r8, r9
+        jae .ovf
+        mov [r10 + r8], al
+        add r8, 1
+        jmp .nx
+    .esc_ch:
+        lea r12, [r8 + 2]
+        cmp r12, r9
+        ja .ovf
+        mov byte [r10 + r8], 0x5c
+        mov [r10 + r8 + 1], al
+        mov r8, r12
+        jmp .nx
+    .esc_u:
+        lea r12, [r8 + 6]
+        cmp r12, r9
+        ja .ovf
+        mov dword [r10 + r8], 0x3030755c    // "\u00"
+        lea r13, [rel json_hex_lo]
+        mov ecx, eax
+        shr ecx, 4
+        mov cl, [r13 + rcx]
+        mov [r10 + r8 + 4], cl
+        and eax, 15
+        mov al, [r13 + rax]
+        mov [r10 + r8 + 5], al
+        mov r8, r12
+    .nx:
+        add r11, 1
+        jmp .lp
+    .close_q:
+        cmp r8, r9
+        jae .ovf
+        mov byte [r10 + r8], '"'
+        add r8, 1
+        mov [rdi + JsonWriter.len], r8
+        mov eax, 1
+        jmp .done
+    .ovf:
+        mov [rdi + JsonWriter.len], rbx
+        mov dword [rdi + JsonWriter.err], 1
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// json_w_u64(rdi=JsonWriter*, rsi=val) -> rax=1/0
+json_w_u64:
+    frame save rbx, locals(tmp: u8[24]), align 16
+        mov rbx, rdi
+        lea r9, [rsp + frame.tmp + 24]
+        mov rax, rsi
+        mov r10d, 10
+        test rax, rax
+        jnz .lp
+        sub r9, 1
+        mov byte [r9], '0'
+        jmp .emit
+    .lp:
+        xor edx, edx
+        div r10
+        add dl, '0'
+        sub r9, 1
+        mov [r9], dl
+        test rax, rax
+        jnz .lp
+    .emit:
+        lea rdx, [rsp + frame.tmp + 24]
+        sub rdx, r9
+        mov rdi, rbx
+        mov rsi, r9
+        call json_w_raw
+    end
+    ret
+
+// json_w_i64(rdi=JsonWriter*, rsi=val) -> rax=1/0
+json_w_i64:
+    frame save rbx, r12, align 16
+        mov rbx, rdi
+        mov r12, rsi
+        test r12, r12
+        jns .pos
+        lea rsi, [rel json_s_minus]
+        mov edx, 1
+        call json_w_raw
+        test eax, eax
+        jz .done
+        neg r12
+    .pos:
+        mov rdi, rbx
+        mov rsi, r12
+        call json_w_u64
+    .done:
+    end
+    ret
+
+// json_w_bool(rdi=JsonWriter*, esi=val) -> rax=1/0
+json_w_bool:
+    frame align 16
+        test esi, esi
+        jz .fls
+        lea rsi, [rel json_s_true]
+        mov edx, 4
+        call json_w_raw
+        jmp .done
+    .fls:
+        lea rsi, [rel json_s_false]
+        mov edx, 5
+        call json_w_raw
+    .done:
+    end
+    ret
+
+// json_w_null(rdi=JsonWriter*) -> rax=1/0
+json_w_null:
+    frame align 16
+        lea rsi, [rel json_s_null]
+        mov edx, 4
+        call json_w_raw
+    end
+    ret
+
+json_hex_lo:  byte "0123456789abcdef"
+json_s_minus: byte "-"
+json_s_true:  byte "true"
+json_s_false: byte "false"
+json_s_null:  byte "null"
+
+end
+end
