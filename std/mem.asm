@@ -46,7 +46,7 @@ elseif_arch x86_64
     contract copy
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rsi, rdi
+        clobbers  rcx, rdx, rsi, rdi, flags
         stack_max 0
         stack_net 0
     end
@@ -234,13 +234,84 @@ elseif_arch x86_64
     //   Convention : Single value (rax)
     //   Inputs     : rdi=dst, rsi=src, rdx=len
     //   Outputs    : rax=dst
-    //   Clobbers   : rax, rcx, rsi, rdi
+    //   Clobbers   : rax, rcx, rdx, rsi, rdi, flags
     //   Stack      : 0 bytes (leaf)
     //   Memory     : reads [src, src+len), writes [dst, dst+len)
     //   Preconds   : DF==0 (SysV AMD64); ranges must not overlap; valid pointers when len > 0
     //   Calls      : none (leaf)
     copy:
         mov rax, rdi
+        cmp rdx, 64
+        ja .mid_or_lg
+        // Fast <=64B GP path (avoids rep movsb microcode startup penalty)
+        cmp rdx, 8
+        jb .lt8
+        cmp rdx, 16
+        jbe .le16
+    .w16:
+        mov rcx, qword [rsi]
+        mov qword [rdi], rcx
+        mov rcx, qword [rsi + 8]
+        mov qword [rdi + 8], rcx
+        add rsi, 16
+        add rdi, 16
+        sub rdx, 16
+        cmp rdx, 16
+        ja .w16
+        cmp rdx, 8
+        jae .le16
+        mov rcx, qword [rsi + rdx - 8]
+        mov qword [rdi + rdx - 8], rcx
+        ret
+    .le16:
+        mov rcx, qword [rsi]
+        mov qword [rdi], rcx
+        mov rcx, qword [rsi + rdx - 8]
+        mov qword [rdi + rdx - 8], rcx
+        ret
+    .lt8:
+        cmp rdx, 4
+        jb .lt4
+        mov ecx, dword [rsi]
+        mov dword [rdi], ecx
+        mov ecx, dword [rsi + rdx - 4]
+        mov dword [rdi + rdx - 4], ecx
+        ret
+    .lt4:
+        test rdx, rdx
+        jz .done
+        mov cl, byte [rsi]
+        mov byte [rdi], cl
+        cmp rdx, 2
+        jb .done
+        movzx ecx, word [rsi + rdx - 2]
+        mov word [rdi + rdx - 2], cx
+    .done:
+        ret
+    .mid_or_lg:
+        cmp rdx, 65536
+        ja .lg32
+        // L1/L2 ERMS sweet spot (65..65536 B)
+        mov rcx, rdx
+        rep movsb
+        ret
+    .lg32:
+        // >64 KiB: 32B-unrolled GP copy (avoids Zen 4 ERMS L3/DRAM dropoff)
+        cmp rdx, 32
+        jb .lg_tail
+        mov rcx, qword [rsi]
+        mov qword [rdi], rcx
+        mov rcx, qword [rsi + 8]
+        mov qword [rdi + 8], rcx
+        mov rcx, qword [rsi + 16]
+        mov qword [rdi + 16], rcx
+        mov rcx, qword [rsi + 24]
+        mov qword [rdi + 24], rcx
+        add rsi, 32
+        add rdi, 32
+        sub rdx, 32
+        jmp .lg32
+    .lg_tail:
         mov rcx, rdx
         rep movsb
         ret

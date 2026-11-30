@@ -138,14 +138,14 @@ elseif_arch x86_64
     contract min
         inputs    rdi, rsi
         outputs   xmm0
-        clobbers  rdi, rsi, xmm0..xmm2, flags
+        clobbers  rdi, rsi, xmm0..xmm7, flags
         stack_max 0
         stack_net 0
     end
     contract max
         inputs    rdi, rsi
         outputs   xmm0
-        clobbers  rdi, rsi, xmm0..xmm2, flags
+        clobbers  rdi, rsi, xmm0..xmm7, flags
         stack_max 0
         stack_net 0
     end
@@ -1028,7 +1028,7 @@ region text, requires=sse2
     .done:
         ret
 
-    // min — SSE2 NaN-propagating minimum (+0.0 if count == 0)
+    // min — SSE2 4-accumulator NaN-propagating minimum (+0.0 if count == 0)
     min:
         test rsi, rsi
         jnz .nonempty
@@ -1037,6 +1037,50 @@ region text, requires=sse2
     .nonempty:
         movss xmm0, dword [rdi]
         shufps xmm0, xmm0, 0
+        cmp rsi, 16
+        jb .v4
+        movaps xmm3, xmm0
+        movaps xmm4, xmm0
+        movaps xmm5, xmm0
+    .v16:
+        cmp rsi, 16
+        jb .comb16
+        movups xmm1, oword [rdi]
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm1, 3
+        minps xmm0, xmm1
+        orps xmm0, xmm2
+        movups xmm6, oword [rdi + 16]
+        movaps xmm7, xmm3
+        cmpps xmm7, xmm6, 3
+        minps xmm3, xmm6
+        orps xmm3, xmm7
+        movups xmm1, oword [rdi + 32]
+        movaps xmm2, xmm4
+        cmpps xmm2, xmm1, 3
+        minps xmm4, xmm1
+        orps xmm4, xmm2
+        movups xmm6, oword [rdi + 48]
+        movaps xmm7, xmm5
+        cmpps xmm7, xmm6, 3
+        minps xmm5, xmm6
+        orps xmm5, xmm7
+        add rdi, 64
+        sub rsi, 16
+        jmp .v16
+    .comb16:
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm3, 3
+        minps xmm0, xmm3
+        orps xmm0, xmm2
+        movaps xmm7, xmm4
+        cmpps xmm7, xmm5, 3
+        minps xmm4, xmm5
+        orps xmm4, xmm7
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm4, 3
+        minps xmm0, xmm4
+        orps xmm0, xmm2
     .v4:
         cmp rsi, 4
         jb .reduce
@@ -1073,7 +1117,7 @@ region text, requires=sse2
     .done:
         ret
 
-    // max — SSE2 NaN-propagating maximum (+0.0 if count == 0)
+    // max — SSE2 4-accumulator NaN-propagating maximum (+0.0 if count == 0)
     max:
         test rsi, rsi
         jnz .nonempty
@@ -1082,6 +1126,50 @@ region text, requires=sse2
     .nonempty:
         movss xmm0, dword [rdi]
         shufps xmm0, xmm0, 0
+        cmp rsi, 16
+        jb .v4
+        movaps xmm3, xmm0
+        movaps xmm4, xmm0
+        movaps xmm5, xmm0
+    .v16:
+        cmp rsi, 16
+        jb .comb16
+        movups xmm1, oword [rdi]
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm1, 3
+        maxps xmm0, xmm1
+        orps xmm0, xmm2
+        movups xmm6, oword [rdi + 16]
+        movaps xmm7, xmm3
+        cmpps xmm7, xmm6, 3
+        maxps xmm3, xmm6
+        orps xmm3, xmm7
+        movups xmm1, oword [rdi + 32]
+        movaps xmm2, xmm4
+        cmpps xmm2, xmm1, 3
+        maxps xmm4, xmm1
+        orps xmm4, xmm2
+        movups xmm6, oword [rdi + 48]
+        movaps xmm7, xmm5
+        cmpps xmm7, xmm6, 3
+        maxps xmm5, xmm6
+        orps xmm5, xmm7
+        add rdi, 64
+        sub rsi, 16
+        jmp .v16
+    .comb16:
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm3, 3
+        maxps xmm0, xmm3
+        orps xmm0, xmm2
+        movaps xmm7, xmm4
+        cmpps xmm7, xmm5, 3
+        maxps xmm4, xmm5
+        orps xmm4, xmm7
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm4, 3
+        maxps xmm0, xmm4
+        orps xmm0, xmm2
     .v4:
         cmp rsi, 4
         jb .reduce
@@ -1130,6 +1218,54 @@ region text, requires=sse2
         pcmpeqd xmm6, xmm6
         psrld xmm6, 1               // 0x7FFFFFFF abs mask
         xorps xmm0, xmm0
+        cmp rsi, 16
+        jb .p1_v4
+        xorps xmm3, xmm3
+        xorps xmm4, xmm4
+        xorps xmm5, xmm5
+    .p1_v16:
+        cmp rsi, 16
+        jb .p1_c16
+        movups xmm1, oword [rdi]
+        andps xmm1, xmm6
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm1, 3
+        maxps xmm0, xmm1
+        orps xmm0, xmm2
+        movups xmm1, oword [rdi + 16]
+        andps xmm1, xmm6
+        movaps xmm2, xmm3
+        cmpps xmm2, xmm1, 3
+        maxps xmm3, xmm1
+        orps xmm3, xmm2
+        movups xmm1, oword [rdi + 32]
+        andps xmm1, xmm6
+        movaps xmm2, xmm4
+        cmpps xmm2, xmm1, 3
+        maxps xmm4, xmm1
+        orps xmm4, xmm2
+        movups xmm1, oword [rdi + 48]
+        andps xmm1, xmm6
+        movaps xmm2, xmm5
+        cmpps xmm2, xmm1, 3
+        maxps xmm5, xmm1
+        orps xmm5, xmm2
+        add rdi, 64
+        sub rsi, 16
+        jmp .p1_v16
+    .p1_c16:
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm3, 3
+        maxps xmm0, xmm3
+        orps xmm0, xmm2
+        movaps xmm2, xmm4
+        cmpps xmm2, xmm5, 3
+        maxps xmm4, xmm5
+        orps xmm4, xmm2
+        movaps xmm2, xmm0
+        cmpps xmm2, xmm4, 3
+        maxps xmm0, xmm4
+        orps xmm0, xmm2
     .p1_v4:
         cmp rsi, 4
         jb .p1_red

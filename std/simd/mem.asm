@@ -1056,6 +1056,14 @@ region text_avx2, requires=avx2
         mov rax, rdi
         cmp rdx, 32
         jb .small
+        cmp rdx, 64
+        ja .q128
+        vmovdqu ymm0, ymmword [rsi]
+        vmovdqu ymm1, ymmword [rsi + rdx - 32]
+        vmovdqu ymmword [rdi], ymm0
+        vmovdqu ymmword [rdi + rdx - 32], ymm1
+        vzeroupper
+        ret
     .q128:
         cmp rdx, 128
         jb .q32
