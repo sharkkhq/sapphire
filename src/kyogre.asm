@@ -1535,187 +1535,93 @@ parse_arch_arg:
     ldp x29, x30, [sp], 32
     ret
 
-// finalize_abi_opt() -> x0=1 (ok) / 0 (invalid or incompatible with --arch)
-// Resolves ST_ABI_NAME into ST_ABI, canonical ST_ABI_NAME, and validates/implies ST_ARCH.
-finalize_abi_opt:
-    stp x29, x30, [sp, -48]!
+// lookup_abi_tag(x0=str) -> x0=tag (0=none, 1..6=exact ABI, 10=sysv/linux, 11=win64/windows, 12=darwin/macos, 13=lp64, 14=llp64, -1=unknown)
+lookup_abi_tag:
+    stp x29, x30, [sp, -32]!
     stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    ldr x19, [x28, ST_ABI_NAME]
-    cbz x19, .fao_ok
-    ldr x20, [x28, ST_ARCH]
-    ldr x21, [x28, ST_ARCH_EXPLICIT]
+    mov x19, x0
+    adr x20, abi_name_tbl
+.lat_lp:
+    ldr x1, [x20, 0]
+    cbz x1, .lat_none
+    mov x0, x19
+    bl sys.strcaseeq
+    cbnz x0, .lat_hit
+    add x20, x20, 16
+    b .lat_lp
+.lat_hit:
+    ldr x0, [x20, 8]
+    b .lat_ret
+.lat_none:
+    mov x0, -1
+.lat_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
 
-    // "none"
-    mov x0, x19
-    adr x1, str_abi_none
-    bl sys.strcaseeq
-    cbnz x0, .fao_none
-
-    // Exact x86-64 profiles
-    mov x0, x19
-    adr x1, str_abi_sysv_x64
-    bl sys.strcaseeq
-    cbnz x0, .fao_sysv_x64
-    mov x0, x19
-    adr x1, str_abi_linux_x86_64
-    bl sys.strcaseeq
-    cbnz x0, .fao_sysv_x64
-    mov x0, x19
-    adr x1, str_abi_sysv_amd64
-    bl sys.strcaseeq
-    cbnz x0, .fao_sysv_x64
-
-    mov x0, x19
-    adr x1, str_abi_win64_x64
-    bl sys.strcaseeq
-    cbnz x0, .fao_win64_x64
-    mov x0, x19
-    adr x1, str_abi_windows_x86_64
-    bl sys.strcaseeq
-    cbnz x0, .fao_win64_x64
-
-    mov x0, x19
-    adr x1, str_abi_darwin_x64
-    bl sys.strcaseeq
-    cbnz x0, .fao_darwin_x64
-    mov x0, x19
-    adr x1, str_abi_macos_x86_64
-    bl sys.strcaseeq
-    cbnz x0, .fao_darwin_x64
-
-    // Exact AArch64 profiles
-    mov x0, x19
-    adr x1, str_abi_aapcs64
-    bl sys.strcaseeq
-    cbnz x0, .fao_aapcs64
-    mov x0, x19
-    adr x1, str_abi_linux_a64
-    bl sys.strcaseeq
-    cbnz x0, .fao_aapcs64
-    mov x0, x19
-    adr x1, str_abi_sysv_a64
-    bl sys.strcaseeq
-    cbnz x0, .fao_aapcs64
-
-    mov x0, x19
-    adr x1, str_abi_win64_a64
-    bl sys.strcaseeq
-    cbnz x0, .fao_win64_a64
-    mov x0, x19
-    adr x1, str_abi_windows_a64
-    bl sys.strcaseeq
-    cbnz x0, .fao_win64_a64
-    mov x0, x19
-    adr x1, str_abi_win_arm64
-    bl sys.strcaseeq
-    cbnz x0, .fao_win64_a64
-
-    mov x0, x19
-    adr x1, str_abi_darwin_a64
-    bl sys.strcaseeq
-    cbnz x0, .fao_darwin_a64
-    mov x0, x19
-    adr x1, str_abi_macos_a64
-    bl sys.strcaseeq
-    cbnz x0, .fao_darwin_a64
-
-    // Arch-relative shorthands: sysv/linux, win64/windows, darwin/macos
-    mov x0, x19
-    adr x1, str_abi_sysv
-    bl sys.strcaseeq
-    cbnz x0, .fao_fam_sysv
-    mov x0, x19
-    adr x1, str_abi_linux
-    bl sys.strcaseeq
-    cbnz x0, .fao_fam_sysv
-
-    mov x0, x19
-    adr x1, str_abi_win64
-    bl sys.strcaseeq
-    cbnz x0, .fao_fam_win64
-    mov x0, x19
-    adr x1, str_abi_windows
-    bl sys.strcaseeq
-    cbnz x0, .fao_fam_win64
-
-    mov x0, x19
-    adr x1, str_abi_darwin
-    bl sys.strcaseeq
-    cbnz x0, .fao_fam_darwin
-    mov x0, x19
-    adr x1, str_abi_macos
-    bl sys.strcaseeq
-    cbnz x0, .fao_fam_darwin
-
-    mov x0, 0
-    b .fao_ret
-
+// finalize_abi_opt() -> x0=1 (ok) / 0 (invalid or incompatible with --arch)
+finalize_abi_opt:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    ldr x0, [x28, ST_ABI_NAME]
+    cbz x0, .fao_ok
+    ldr x19, [x28, ST_ARCH]
+    ldr x20, [x28, ST_ARCH_EXPLICIT]
+    bl lookup_abi_tag
+    cmp x0, 0
+    b.lt .fao_bad
+    cbz x0, .fao_none
+    cmp x0, 6
+    b.le .fao_have_id
+    // Arch-relative shorthands: 10=sysv/linux, 11=win64/windows, 12=darwin/macos
+    cmp x0, 10
+    b.eq .fao_fam_sysv
+    cmp x0, 11
+    b.eq .fao_fam_win64
+    cmp x0, 12
+    b.ne .fao_bad
+    cmp x19, ARCH_AARCH64
+    mov x1, ABI_DARWIN_A64
+    mov x2, ABI_DARWIN_X64
+    csel x0, x1, x2, eq
+    b .fao_have_id
 .fao_fam_sysv:
-    cmp x20, ARCH_AARCH64
-    b.eq .fao_aapcs64
-    b .fao_sysv_x64
+    cmp x19, ARCH_AARCH64
+    mov x1, ABI_AAPCS64
+    mov x2, ABI_SYSV_X64
+    csel x0, x1, x2, eq
+    b .fao_have_id
 .fao_fam_win64:
-    cmp x20, ARCH_AARCH64
-    b.eq .fao_win64_a64
-    b .fao_win64_x64
-.fao_fam_darwin:
-    cmp x20, ARCH_AARCH64
-    b.eq .fao_darwin_a64
-    b .fao_darwin_x64
-
-.fao_none:
-    str xzr, [x28, ST_ABI]
-    str xzr, [x28, ST_ABI_NAME]
-    b .fao_ok
-
-.fao_sysv_x64:
-    mov x0, ABI_SYSV_X64
-    adr x1, str_abi_sysv_x64
-    mov x2, ARCH_X86
-    b .fao_set
-.fao_win64_x64:
-    mov x0, ABI_WIN64_X64
-    adr x1, str_abi_win64_x64
-    mov x2, ARCH_X86
-    b .fao_set
-.fao_darwin_x64:
-    mov x0, ABI_DARWIN_X64
-    adr x1, str_abi_darwin_x64
-    mov x2, ARCH_X86
-    b .fao_set
-.fao_aapcs64:
-    mov x0, ABI_AAPCS64
-    adr x1, str_abi_aapcs64
-    mov x2, ARCH_AARCH64
-    b .fao_set
-.fao_win64_a64:
-    mov x0, ABI_WIN64_A64
-    adr x1, str_abi_win64_a64
-    mov x2, ARCH_AARCH64
-    b .fao_set
-.fao_darwin_a64:
-    mov x0, ABI_DARWIN_A64
-    adr x1, str_abi_darwin_a64
-    mov x2, ARCH_AARCH64
-
-.fao_set:
-    cbz x21, .fao_apply
-    cmp x20, x2
+    cmp x19, ARCH_AARCH64
+    mov x1, ABI_WIN64_A64
+    mov x2, ABI_WIN64_X64
+    csel x0, x1, x2, eq
+.fao_have_id:
+    // Map ABI ID (1..6) -> canonical name ptr (x1) & required arch (x2)
+    adr x3, abi_canon_tbl
+    sub x4, x0, 1
+    lsl x4, x4, 4
+    add x3, x3, x4
+    ldp x1, x2, [x3]
+    cbz x20, .fao_apply
+    cmp x19, x2
     b.ne .fao_bad
 .fao_apply:
     str x2, [x28, ST_ARCH]
     str x0, [x28, ST_ABI]
     str x1, [x28, ST_ABI_NAME]
+    b .fao_ok
+.fao_none:
+    str xzr, [x28, ST_ABI]
+    str xzr, [x28, ST_ABI_NAME]
 .fao_ok:
     mov x0, 1
     b .fao_ret
 .fao_bad:
     mov x0, 0
 .fao_ret:
-    ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
+    ldp x29, x30, [sp], 32
     ret
 
 // ---- CLI String Constants ----
@@ -1755,6 +1661,42 @@ str_abi_windows_a64:   byte "windows_aarch64", 0
 str_abi_win_arm64:     byte "win_arm64", 0
 str_abi_darwin_a64:    byte "darwin_a64", 0
 str_abi_macos_a64:     byte "macos_aarch64", 0
+str_abi_lp64:          byte "lp64", 0
+str_abi_llp64:         byte "llp64", 0
+align 8
+abi_name_tbl:
+    qword str_abi_none, 0
+    qword str_abi_sysv_x64, ABI_SYSV_X64
+    qword str_abi_linux_x86_64, ABI_SYSV_X64
+    qword str_abi_sysv_amd64, ABI_SYSV_X64
+    qword str_abi_win64_x64, ABI_WIN64_X64
+    qword str_abi_windows_x86_64, ABI_WIN64_X64
+    qword str_abi_aapcs64, ABI_AAPCS64
+    qword str_abi_linux_a64, ABI_AAPCS64
+    qword str_abi_sysv_a64, ABI_AAPCS64
+    qword str_abi_win64_a64, ABI_WIN64_A64
+    qword str_abi_windows_a64, ABI_WIN64_A64
+    qword str_abi_win_arm64, ABI_WIN64_A64
+    qword str_abi_darwin_a64, ABI_DARWIN_A64
+    qword str_abi_macos_a64, ABI_DARWIN_A64
+    qword str_abi_darwin_x64, ABI_DARWIN_X64
+    qword str_abi_macos_x86_64, ABI_DARWIN_X64
+    qword str_abi_sysv, 10
+    qword str_abi_linux, 10
+    qword str_abi_win64, 11
+    qword str_abi_windows, 11
+    qword str_abi_darwin, 12
+    qword str_abi_macos, 12
+    qword str_abi_lp64, 13
+    qword str_abi_llp64, 14
+    qword 0, 0
+abi_canon_tbl:
+    qword str_abi_sysv_x64, ARCH_X86
+    qword str_abi_win64_x64, ARCH_X86
+    qword str_abi_aapcs64, ARCH_AARCH64
+    qword str_abi_win64_a64, ARCH_AARCH64
+    qword str_abi_darwin_a64, ARCH_AARCH64
+    qword str_abi_darwin_x64, ARCH_X86
 str_b:           byte "-b", 0
 str_bits:        byte "--bits", 0
 str_org:         byte "--org", 0
@@ -1828,4 +1770,4 @@ include once "advise.asm"
 
 align 8
 file_end:
-assert file_end - ehdr <= 256 * 1024
+assert file_end - ehdr <= 288 * 1024

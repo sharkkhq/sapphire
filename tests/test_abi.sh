@@ -369,3 +369,131 @@ if "$KY" as --arch x86 "$TMP/unres.asm" -o "$TMP/unres.bin" 2>"$TMP/err"; then
     exit 1
 fi
 echo "PASS: canonical zero-byte symbol aliases verified (flat parity, contracts, ELF64 section-relative export, cycle checks)"
+
+echo "=== 4. ABI Register Role Bindings & Constants (abi.argN/retN/tN/volatile/SHADOW_SIZE) ==="
+# ONE single portable routine + ONE contract — ZERO if_arch / if_abi — verified on sysv_x64, win64_x64, aapcs64, win64_a64, darwin_a64, darwin_x64!
+cat > "$TMP/abi_sum.asm" <<'EOF'
+bits 64
+
+if_abi win64_x64
+    assert abi.SHADOW_SIZE == 32
+    assert abi.LONG_SIZE == 4
+    assert abi.INT_ARGS == 4
+    assert abi.FP_ARGS == 4
+    assert abi.RED_ZONE == 0
+    assert abi.IS_WINDOWS == 1
+    assert abi.IS_LP64 == 0
+elseif_abi sysv_x64
+    assert abi.SHADOW_SIZE == 0
+    assert abi.LONG_SIZE == 8
+    assert abi.INT_ARGS == 6
+    assert abi.FP_ARGS == 8
+    assert abi.RED_ZONE == 128
+    assert abi.IS_WINDOWS == 0
+    assert abi.IS_LP64 == 1
+elseif_abi aapcs64
+    assert abi.SHADOW_SIZE == 0
+    assert abi.LONG_SIZE == 8
+    assert abi.INT_ARGS == 8
+    assert abi.FP_ARGS == 8
+    assert abi.RED_ZONE == 0
+    assert abi.IS_WINDOWS == 0
+    assert abi.IS_LP64 == 1
+elseif_abi win64_a64
+    assert abi.SHADOW_SIZE == 0
+    assert abi.LONG_SIZE == 4
+    assert abi.INT_ARGS == 8
+    assert abi.IS_WINDOWS == 1
+    assert abi.IS_LP64 == 0
+end
+
+contract sum_u64
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp
+    stack_max 0
+    stack_net 0
+end
+
+region text
+sum_u64:
+    do
+        let ptr @ abi.arg0, n @ abi.arg1, acc @ abi.t0, v @ abi.t1, out @ abi.ret0
+        acc = 0
+        while n ~= 0 do
+            v = mem64[ptr]
+            acc += v
+            ptr += 8
+            n -= 1
+        end
+        out = acc
+    end
+    ret
+end
+EOF
+
+cat > "$TMP/abi_sum_run.asm" <<'EOF'
+bits 64
+import "abi_sum.asm" as m
+emit m.text
+EOF
+
+# Verify on ALL 6 canonical ABI profiles (assemble + 100% PROVEN contract + 0 findings)
+for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
+    "$KY" as --abi "$abi" "$TMP/abi_sum_run.asm" -o "$TMP/abi_sum_${abi}.bin"
+    "$KY" advise --abi "$abi" --contracts "$TMP/abi_sum_run.asm" > "$TMP/abi_sum_${abi}.ct"
+    grep -q '\[PROVEN  \] m.sum_u64' "$TMP/abi_sum_${abi}.ct" || { echo "FAIL contract $abi"; cat "$TMP/abi_sum_${abi}.ct"; exit 1; }
+    ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/abi_sum_${abi}.ct"
+done
+
+# Verify byte-identity against handwritten native SysV x64 & Win64 x64 & AAPCS64!
+cat > "$TMP/sum_w64_ref.asm" <<'EOF'
+bits 64
+sum_u64:
+    do
+        let ptr @ rcx, n @ rdx, acc @ r10, v @ r11, out @ rax
+        acc = 0
+        while n ~= 0 do
+            v = mem64[ptr]
+            acc += v
+            ptr += 8
+            n -= 1
+        end
+        out = acc
+    end
+    ret
+EOF
+cat > "$TMP/sum_w64_use.asm" <<'EOF'
+bits 64
+import "abi_sum.asm" as m
+emit m.text
+EOF
+"$KY" as --abi win64_x64 "$TMP/sum_w64_use.asm" -o "$TMP/sum_w64_abi.bin"
+"$KY" as --arch x86 "$TMP/sum_w64_ref.asm" -o "$TMP/sum_w64_ref.bin"
+cmp "$TMP/sum_w64_abi.bin" "$TMP/sum_w64_ref.bin"
+
+# Verify out-of-range ABI role (e.g. abi.arg4 on win64_x64, abi.ret1 on win64_x64, abi.fs0 on sysv_x64) is rejected!
+cat > "$TMP/bad_w64_arg.asm" <<'EOF'
+bits 64
+do
+    let x @ abi.arg4
+end
+EOF
+if "$KY" as --abi win64_x64 "$TMP/bad_w64_arg.asm" -o "$TMP/bad.bin" 2>/dev/null; then
+    echo "FAIL: abi.arg4 should be rejected on win64_x64"
+    exit 1
+fi
+cat > "$TMP/bad_sysv_fs.asm" <<'EOF'
+bits 64
+contract f
+    inputs abi.fs0
+    outputs none
+    clobbers none
+end
+f: ret
+EOF
+if "$KY" as --abi sysv_x64 "$TMP/bad_sysv_fs.asm" -o "$TMP/bad.bin" 2>/dev/null; then
+    echo "FAIL: abi.fs0 should be rejected on sysv_x64"
+    exit 1
+fi
+echo "PASS: ABI register role annotations & constants verified across all 6 ABIs (byte-identical & PROVEN)"

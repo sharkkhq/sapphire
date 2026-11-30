@@ -1908,8 +1908,39 @@ ext_parse_let:
     ldr x4, [x0, kyogre.TK_KIND]
     cmp x4, kyogre.TOK_IDENT
     b.ne .err_syn
-    ldr x22, [x0, kyogre.TK_TEXT] // reg name
+    ldr x22, [x0, kyogre.TK_TEXT] // reg name or "abi"
 
+    // Check `let name @ abi.<role>`
+    mov x0, x22
+    adr x1, ext_kw_abi
+    bl sys.streq
+    cbz x0, .let_phys
+    mov x0, x19
+    mov x1, 3
+    bl ext_peek_tok
+    cbz x0, .let_phys
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_DOT
+    b.ne .let_phys
+    mov x0, x19
+    mov x1, 4
+    bl ext_peek_tok
+    cbz x0, .err_reg
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .err_reg
+    ldr x22, [x0, kyogre.TK_TEXT] // role name
+    mov x0, x19
+    mov x1, 5
+    bl ext_adv
+    mov x0, x22
+    bl core.abi_resolve_role
+    cmp x0, 1                   // must resolve to a single GP register
+    b.ne .err_reg
+    mov x2, x1
+    b .let_do_bind
+
+.let_phys:
     mov x0, x19
     mov x1, 3
     bl ext_adv
@@ -1919,6 +1950,7 @@ ext_parse_let:
     cmp x0, 0
     b.lt .err_reg
     mov x2, x0
+.let_do_bind:
     mov x0, x19
     mov x1, x21
     mov x3, x20
@@ -4184,6 +4216,7 @@ ext_kw_mem8:     byte "mem8", 0
 ext_kw_mem16:    byte "mem16", 0
 ext_kw_mem32:    byte "mem32", 0
 ext_kw_mem64:    byte "mem64", 0
+ext_kw_abi:      byte "abi", 0
 ext_kw_fz:       byte "z", 0
 ext_kw_fc:       byte "c", 0
 ext_kw_fn:       byte "n", 0

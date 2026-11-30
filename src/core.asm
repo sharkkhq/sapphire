@@ -2,7 +2,7 @@
 
 MOD_MAX     = 256
 SYM_MAX     = 16384
-STMT_MAX    = 65536
+STMT_MAX    = 131072
 REG_MAX     = 512
 SYM_HT_CAP  = 32768
 SYM_HT_MASK = 32767
@@ -604,7 +604,7 @@ resolve_sym:
     ldr x0, [x19, kyogre.EX_A]
     adr x1, .s_frame_ns
     bl sys.streq
-    cbz x0, .res_qual_mod
+    cbz x0, .res_qual_abi
     ldr x0, [x28, kyogre.ST_EVAL_FRAME]
     cbnz x0, .res_frame_lu
     ldr x0, [x28, kyogre.ST_ACT_FRAME]
@@ -613,6 +613,25 @@ resolve_sym:
     ldr x1, [x19, kyogre.EX_B]
     bl frames.lookup_const
     cbz x1, .err_bad_frame
+    mov x4, -1
+    str x4,  [x28, kyogre.ST_EV_RSYM]
+    str x4,  [x28, kyogre.ST_EV_RREG]
+    str xzr, [x28, kyogre.ST_EV_RADD]
+    str xzr, [x28, kyogre.ST_EV_ROP]
+    mov x1, 0
+    mov x2, 0
+    mov x3, 1
+    b .ret
+.res_qual_abi:
+    ldr x0, [x28, kyogre.ST_ABI]
+    cbz x0, .res_qual_mod
+    ldr x0, [x19, kyogre.EX_A]
+    adr x1, .s_abi_ns
+    bl sys.streq
+    cbz x0, .res_qual_mod
+    ldr x0, [x19, kyogre.EX_B]
+    bl abi_lookup_const
+    cbz x1, .res_qual_mod
     mov x4, -1
     str x4,  [x28, kyogre.ST_EV_RSYM]
     str x4,  [x28, kyogre.ST_EV_RREG]
@@ -869,6 +888,7 @@ resolve_sym:
     bl sys.diag_err
     b .fail
 .s_frame_ns:  byte "frame", 0
+.s_abi_ns:     byte "abi", 0
 .m_bad_frame: byte "unknown frame member", 0
 .m_ext_raw:   byte "'extern' symbol cannot be resolved in flat-binary ('raw') output", 0
 align 4
@@ -4701,7 +4721,7 @@ assemble_file:
     mov x0, SYM_MAX * kyogre.SM_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_SYMS]
-    mov x0, STMT_MAX * kyogre.SN_SIZE
+    movi x0, STMT_MAX * kyogre.SN_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_STMTS]
     movi x0, REG_MAX * kyogre.RG_SIZE
@@ -6823,235 +6843,56 @@ eval_arch_cond:
 align 4
 // eval_abi_cond(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=line) -> x0=1/0
 eval_abi_cond:
-    stp x29, x30, [sp, -64]!
+    stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    mov x22, x3
-    mov x23, x4                 // line
+    mov x19, x3                 // file
+    mov x20, x4                 // line
+    mov x21, x2                 // pos_ptr
     ldr x6, [x21]
-    cmp x6, x20
+    cmp x6, x1
     b.ge .eac_bad
-    mov x0, x19
     mov x1, x6
     bl lexer.tok_ptr
     ldr x7, [x0, kyogre.TK_KIND]
     cmp x7, kyogre.TOK_IDENT
     b.ne .eac_bad
-    ldr x19, [x0, kyogre.TK_TEXT]
+    ldr x0, [x0, kyogre.TK_TEXT]
     ldr x6, [x21]
     add x6, x6, 1
     str x6, [x21]
-
-    ldr x20, [x28, kyogre.ST_ABI]
-
-    // Exact profiles
-    mov x0, x19
-    adr x1, .ab_none
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_none
-
-    mov x0, x19
-    adr x1, .ab_sysv_x64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_sysv_x64
-    mov x0, x19
-    adr x1, .ab_linux_x64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_sysv_x64
-    mov x0, x19
-    adr x1, .ab_sysv_amd64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_sysv_x64
-
-    mov x0, x19
-    adr x1, .ab_win64_x64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_win64_x64
-    mov x0, x19
-    adr x1, .ab_windows_x64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_win64_x64
-
-    mov x0, x19
-    adr x1, .ab_aapcs64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_aapcs64
-    mov x0, x19
-    adr x1, .ab_linux_a64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_aapcs64
-    mov x0, x19
-    adr x1, .ab_sysv_a64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_aapcs64
-
-    mov x0, x19
-    adr x1, .ab_win64_a64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_win64_a64
-    mov x0, x19
-    adr x1, .ab_windows_a64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_win64_a64
-    mov x0, x19
-    adr x1, .ab_win_arm64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_win64_a64
-
-    mov x0, x19
-    adr x1, .ab_darwin_a64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_darwin_a64
-    mov x0, x19
-    adr x1, .ab_macos_a64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_darwin_a64
-
-    mov x0, x19
-    adr x1, .ab_darwin_x64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_darwin_x64
-    mov x0, x19
-    adr x1, .ab_macos_x64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_darwin_x64
-
-    // Families
-    mov x0, x19
-    adr x1, .ab_sysv
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_sysv
-    mov x0, x19
-    adr x1, .ab_linux
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_sysv
-
-    mov x0, x19
-    adr x1, .ab_win64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_win64
-    mov x0, x19
-    adr x1, .ab_windows
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_win64
-
-    mov x0, x19
-    adr x1, .ab_darwin
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_darwin
-    mov x0, x19
-    adr x1, .ab_macos
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_darwin
-
-    mov x0, x19
-    adr x1, .ab_lp64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_lp64
-    mov x0, x19
-    adr x1, .ab_llp64
-    bl sys.strcaseeq
-    cbnz x0, .m_ab_fam_win64
-
+    bl kyogre.lookup_abi_tag
+    cmp x0, 0
+    b.lt .eac_bad
+    ldr x22, [x28, kyogre.ST_ABI]
+    cmp x0, 6
+    b.le .eac_exact
+    // Family bitmasks indexed by (tag - 10): 10=sysv(1,3), 11=win64(2,4), 12=darwin(5,6), 13=lp64(1,3,5,6), 14=llp64(2,4)
+    sub x0, x0, 10
+    adr x1, .eac_fam_masks
+    ldrb w2, [x1, x0]
+    mov w3, 1
+    lsl w3, w3, w22
+    tst w2, w3
+    cset x0, ne
+    b .eac_ret
+.eac_exact:
+    cmp x22, x0
+    cset x0, eq
+    b .eac_ret
 .eac_bad:
-    mov x0, x22
-    mov x1, x23
+    mov x0, x19
+    mov x1, x20
     adr x2, .m_bad_abi_c
     bl sys.diag_err
     mov x0, 0
-    b .eac_ret
-.m_ab_none:
-    cmp x20, kyogre.ABI_NONE
-    cset x0, eq
-    b .eac_ret
-.m_ab_sysv_x64:
-    cmp x20, kyogre.ABI_SYSV_X64
-    cset x0, eq
-    b .eac_ret
-.m_ab_win64_x64:
-    cmp x20, kyogre.ABI_WIN64_X64
-    cset x0, eq
-    b .eac_ret
-.m_ab_aapcs64:
-    cmp x20, kyogre.ABI_AAPCS64
-    cset x0, eq
-    b .eac_ret
-.m_ab_win64_a64:
-    cmp x20, kyogre.ABI_WIN64_A64
-    cset x0, eq
-    b .eac_ret
-.m_ab_darwin_a64:
-    cmp x20, kyogre.ABI_DARWIN_A64
-    cset x0, eq
-    b .eac_ret
-.m_ab_darwin_x64:
-    cmp x20, kyogre.ABI_DARWIN_X64
-    cset x0, eq
-    b .eac_ret
-.m_ab_fam_sysv:
-    cmp x20, kyogre.ABI_SYSV_X64
-    b.eq .eac_yes
-    cmp x20, kyogre.ABI_AAPCS64
-    cset x0, eq
-    b .eac_ret
-.m_ab_fam_win64:
-    cmp x20, kyogre.ABI_WIN64_X64
-    b.eq .eac_yes
-    cmp x20, kyogre.ABI_WIN64_A64
-    cset x0, eq
-    b .eac_ret
-.m_ab_fam_darwin:
-    cmp x20, kyogre.ABI_DARWIN_A64
-    b.eq .eac_yes
-    cmp x20, kyogre.ABI_DARWIN_X64
-    cset x0, eq
-    b .eac_ret
-.m_ab_fam_lp64:
-    cmp x20, kyogre.ABI_SYSV_X64
-    b.eq .eac_yes
-    cmp x20, kyogre.ABI_AAPCS64
-    b.eq .eac_yes
-    cmp x20, kyogre.ABI_DARWIN_A64
-    b.eq .eac_yes
-    cmp x20, kyogre.ABI_DARWIN_X64
-    cset x0, eq
-    b .eac_ret
-.eac_yes:
-    mov x0, 1
 .eac_ret:
-    ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
+    ldp x29, x30, [sp], 48
     ret
-.ab_none:        byte "none", 0
-.ab_sysv:        byte "sysv", 0
-.ab_linux:       byte "linux", 0
-.ab_win64:       byte "win64", 0
-.ab_windows:     byte "windows", 0
-.ab_darwin:      byte "darwin", 0
-.ab_macos:       byte "macos", 0
-.ab_lp64:        byte "lp64", 0
-.ab_llp64:       byte "llp64", 0
-.ab_sysv_x64:    byte "sysv_x64", 0
-.ab_linux_x64:   byte "linux_x86_64", 0
-.ab_sysv_amd64:  byte "sysv_amd64", 0
-.ab_win64_x64:   byte "win64_x64", 0
-.ab_windows_x64: byte "windows_x86_64", 0
-.ab_aapcs64:     byte "aapcs64", 0
-.ab_linux_a64:   byte "linux_aarch64", 0
-.ab_sysv_a64:    byte "sysv_aarch64", 0
-.ab_win64_a64:   byte "win64_a64", 0
-.ab_windows_a64: byte "windows_aarch64", 0
-.ab_win_arm64:   byte "win_arm64", 0
-.ab_darwin_a64:  byte "darwin_a64", 0
-.ab_macos_a64:   byte "macos_aarch64", 0
-.ab_darwin_x64:  byte "darwin_x64", 0
-.ab_macos_x64:   byte "macos_x86_64", 0
+.eac_fam_masks:
+    byte (1<<1)|(1<<3), (1<<2)|(1<<4), (1<<5)|(1<<6), (1<<1)|(1<<3)|(1<<5)|(1<<6), (1<<2)|(1<<4)
 .m_bad_abi_c:    byte "unknown ABI target in if_abi/elseif_abi", 0
 
 align 4
@@ -10563,6 +10404,67 @@ parse_contract_reg_list:
     b .pcrl_comma
 
 .pcrl_reg:
+    // Check abi.<role> when active ABI is set
+    mov x0, x26
+    adr x1, pc_abi_ns
+    bl sys.streq
+    cbz x0, .pcrl_phys
+    ldr x25, [x22]
+    add x4, x25, 1
+    cmp x4, x21
+    b.ge .pcrl_phys
+    mov x0, x20
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_DOT
+    b.ne .pcrl_phys
+    mov x0, x20
+    add x1, x25, 1
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_IDENT
+    b.ne .pcrl_err
+    ldr x0, [x0, kyogre.TK_TEXT]
+    add x25, x25, 2
+    str x25, [x22]
+    bl abi_resolve_role
+    cbz x0, .pcrl_err
+    cmp x0, 4                   // abi.lr no-op on x86-64
+    b.eq .pcrl_comma
+    cmp x0, 3                   // mask (x1=gp_mask, x2=vec_mask, x3=flags_bit)
+    b.eq .pcrl_abi_mask
+    // Single GP (x0==1) or Vec (x0==2) register in x1
+    mov x11, 1
+    lsl x11, x11, x1
+    cmp x0, 2
+    b.eq .pcrl_abi_vec
+    ldr x6, [sp, 88]
+    ldr x8, [x6]
+    orr x8, x8, x11
+    str x8, [x6]
+    b .pcrl_comma
+.pcrl_abi_vec:
+    ldr x7, [sp, 96]
+    ldr x8, [x7]
+    orr x8, x8, x11
+    str x8, [x7]
+    b .pcrl_comma
+.pcrl_abi_mask:
+    ldr x6, [sp, 88]
+    ldr x8, [x6]
+    orr x8, x8, x1
+    str x8, [x6]
+    ldr x7, [sp, 96]
+    ldr x8, [x7]
+    orr x8, x8, x2
+    str x8, [x7]
+    cbz x3, .pcrl_comma
+    cbz x19, .pcrl_comma        // flags bit only set when allow_flags=1 (clobbers)
+    mov x27, 1
+    b .pcrl_comma
+
+.pcrl_phys:
     mov x0, x26
     bl parse_contract_reg_num
     cbz x0, .pcrl_err
@@ -10943,4 +10845,600 @@ parse_contract_decl:
 .m_pc_eof:     byte "unterminated 'contract' block before EOF", 0
 pc_none:       byte "none", 0
 pc_flags:      byte "flags", 0
+pc_abi_ns:     byte "abi", 0
 m_pc_reg:      byte "invalid register or register range in contract clause", 0
+
+align 4
+// abi_lookup_const(x0=member_name) -> x0=val, x1=found(1/0)
+// Purely assembly-time ABI profile constants (0 bytes emitted).
+abi_lookup_const:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0                 // member_name
+    ldr x20, [x28, kyogre.ST_ABI]
+    cbz x20, .alc_no
+
+    mov x0, x19
+    adr x1, .ac_shadow
+    bl sys.strcaseeq
+    cbnz x0, .alc_shadow
+
+    mov x0, x19
+    adr x1, .ac_salign
+    bl sys.strcaseeq
+    cbnz x0, .alc_16
+
+    mov x0, x19
+    adr x1, .ac_ptrsz
+    bl sys.strcaseeq
+    cbnz x0, .alc_8
+
+    mov x0, x19
+    adr x1, .ac_longsz
+    bl sys.strcaseeq
+    cbnz x0, .alc_longsz
+
+    mov x0, x19
+    adr x1, .ac_intargs
+    bl sys.strcaseeq
+    cbnz x0, .alc_intargs
+
+    mov x0, x19
+    adr x1, .ac_fpargs
+    bl sys.strcaseeq
+    cbnz x0, .alc_fpargs
+
+    mov x0, x19
+    adr x1, .ac_redzone
+    bl sys.strcaseeq
+    cbnz x0, .alc_redzone
+
+    mov x0, x19
+    adr x1, .ac_iswin
+    bl sys.strcaseeq
+    cbnz x0, .alc_iswin
+
+    mov x0, x19
+    adr x1, .ac_islp64
+    bl sys.strcaseeq
+    cbnz x0, .alc_islp64
+
+.alc_no:
+    mov x0, 0
+    mov x1, 0
+    b .alc_ret
+
+.alc_shadow:
+    mov x0, 0
+    cmp x20, kyogre.ABI_WIN64_X64
+    mov x2, 32
+    csel x0, x2, x0, eq
+    mov x1, 1
+    b .alc_ret
+.alc_16:
+    mov x0, 16
+    mov x1, 1
+    b .alc_ret
+.alc_8:
+    mov x0, 8
+    mov x1, 1
+    b .alc_ret
+.alc_longsz:
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .alc_4
+    cmp x20, kyogre.ABI_WIN64_A64
+    b.eq .alc_4
+    mov x0, 8
+    mov x1, 1
+    b .alc_ret
+.alc_4:
+    mov x0, 4
+    mov x1, 1
+    b .alc_ret
+.alc_intargs:
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .alc_4
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .alc_6
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .alc_6
+    mov x0, 8
+    mov x1, 1
+    b .alc_ret
+.alc_6:
+    mov x0, 6
+    mov x1, 1
+    b .alc_ret
+.alc_fpargs:
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .alc_4
+    mov x0, 8
+    mov x1, 1
+    b .alc_ret
+.alc_redzone:
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .alc_128
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .alc_128
+    cmp x20, kyogre.ABI_DARWIN_A64
+    b.eq .alc_128
+    mov x0, 0
+    mov x1, 1
+    b .alc_ret
+.alc_128:
+    mov x0, 128
+    mov x1, 1
+    b .alc_ret
+.alc_iswin:
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .alc_1
+    cmp x20, kyogre.ABI_WIN64_A64
+    b.eq .alc_1
+    mov x0, 0
+    mov x1, 1
+    b .alc_ret
+.alc_islp64:
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .alc_0
+    cmp x20, kyogre.ABI_WIN64_A64
+    b.eq .alc_0
+.alc_1:
+    mov x0, 1
+    mov x1, 1
+    b .alc_ret
+.alc_0:
+    mov x0, 0
+    mov x1, 1
+.alc_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+.ac_shadow:  byte "SHADOW_SIZE", 0
+.ac_salign:  byte "STACK_ALIGN", 0
+.ac_ptrsz:   byte "PTR_SIZE", 0
+.ac_longsz:  byte "LONG_SIZE", 0
+.ac_intargs: byte "INT_ARGS", 0
+.ac_fpargs:  byte "FP_ARGS", 0
+.ac_redzone: byte "RED_ZONE", 0
+.ac_iswin:   byte "IS_WINDOWS", 0
+.ac_islp64:  byte "IS_LP64", 0
+
+align 4
+// abi_resolve_role(x0=role_name) -> x0=kind(0=err, 1=gp_reg, 2=vec_reg, 3=mask, 4=lr_noop), x1=val1, x2=val2, x3=flags_bit
+abi_resolve_role:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0                 // role_name
+    ldr x20, [x28, kyogre.ST_ABI]
+    cbz x20, .arr_err
+
+    // Special named masks / lr
+    mov x0, x19
+    adr x1, .ar_vol
+    bl sys.strcaseeq
+    cbnz x0, .arr_vol
+
+    mov x0, x19
+    adr x1, .ar_vol_gp
+    bl sys.strcaseeq
+    cbnz x0, .arr_vol_gp
+
+    mov x0, x19
+    adr x1, .ar_cs_gp
+    bl sys.strcaseeq
+    cbnz x0, .arr_cs_gp
+
+    mov x0, x19
+    adr x1, .ar_cs_vec
+    bl sys.strcaseeq
+    cbnz x0, .arr_cs_vec
+
+    mov x0, x19
+    adr x1, .ar_lr
+    bl sys.strcaseeq
+    cbnz x0, .arr_lr
+
+    // arg0..arg7
+    ldrb w2, [x19, 0]
+    orr w2, w2, 32
+    cmp w2, 'a'
+    b.ne .arr_chk_ret
+    ldrb w2, [x19, 1]
+    orr w2, w2, 32
+    cmp w2, 'r'
+    b.ne .arr_err
+    ldrb w2, [x19, 2]
+    orr w2, w2, 32
+    cmp w2, 'g'
+    b.ne .arr_err
+    ldrb w3, [x19, 3]
+    sub w3, w3, '0'
+    cmp w3, 7
+    b.hi .arr_err
+    ldrb w4, [x19, 4]
+    cbnz w4, .arr_err
+    // x3 = idx (0..7)
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_arg_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_arg_sysv
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_arg_sysv
+    // AArch64: x0..x7
+    mov x0, 1
+    mov x1, x3
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_arg_w64:
+    cmp x3, 4
+    b.hs .arr_err
+    adr x4, .tbl_arg_w64
+    ldrb w1, [x4, x3]
+    mov x0, 1
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_arg_sysv:
+    cmp x3, 6
+    b.hs .arr_err
+    adr x4, .tbl_arg_sysv
+    ldrb w1, [x4, x3]
+    mov x0, 1
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_chk_ret:
+    // ret0, ret1
+    cmp w2, 'r'
+    b.ne .arr_chk_f
+    ldrb w2, [x19, 1]
+    orr w2, w2, 32
+    cmp w2, 'e'
+    b.ne .arr_err
+    ldrb w2, [x19, 2]
+    orr w2, w2, 32
+    cmp w2, 't'
+    b.ne .arr_err
+    ldrb w3, [x19, 3]
+    sub w3, w3, '0'
+    cmp w3, 1
+    b.hi .arr_err
+    ldrb w4, [x19, 4]
+    cbnz w4, .arr_err
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_ret_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_ret_sysv
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_ret_sysv
+    // AArch64: x0, x1
+    mov x0, 1
+    mov x1, x3
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_ret_w64:
+    cbnz x3, .arr_err           // Win64 has only rax for scalar return
+    mov x0, 1
+    mov x1, 0                   // rax
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_ret_sysv:
+    mov x0, 1
+    mov x1, 0                   // rax
+    mov x4, 2                   // rdx
+    cmp x3, 0
+    csel x1, x1, x4, eq
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_chk_f:
+    // farg0..farg7, fret0..fret1, fs0..fs9
+    cmp w2, 'f'
+    b.ne .arr_chk_s
+    ldrb w2, [x19, 1]
+    orr w2, w2, 32
+    cmp w2, 'a'
+    b.eq .arr_farg
+    cmp w2, 'r'
+    b.eq .arr_fret
+    cmp w2, 's'
+    b.eq .arr_fs
+    b .arr_err
+
+.arr_farg:
+    ldrb w2, [x19, 2]
+    orr w2, w2, 32
+    cmp w2, 'r'
+    b.ne .arr_err
+    ldrb w2, [x19, 3]
+    orr w2, w2, 32
+    cmp w2, 'g'
+    b.ne .arr_err
+    ldrb w3, [x19, 4]
+    sub w3, w3, '0'
+    cmp w3, 7
+    b.hi .arr_err
+    ldrb w4, [x19, 5]
+    cbnz w4, .arr_err
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.ne .arr_farg_ok
+    cmp x3, 4
+    b.hs .arr_err
+.arr_farg_ok:
+    mov x0, 2                   // vec_reg
+    mov x1, x3
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_fret:
+    ldrb w2, [x19, 2]
+    orr w2, w2, 32
+    cmp w2, 'e'
+    b.ne .arr_err
+    ldrb w2, [x19, 3]
+    orr w2, w2, 32
+    cmp w2, 't'
+    b.ne .arr_err
+    ldrb w3, [x19, 4]
+    sub w3, w3, '0'
+    cmp w3, 1
+    b.hi .arr_err
+    ldrb w4, [x19, 5]
+    cbnz w4, .arr_err
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.ne .arr_fret_ok
+    cbnz x3, .arr_err
+.arr_fret_ok:
+    mov x0, 2
+    mov x1, x3
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_fs:
+    ldrb w3, [x19, 2]
+    sub w3, w3, '0'
+    cmp w3, 9
+    b.hi .arr_err
+    ldrb w4, [x19, 3]
+    cbnz w4, .arr_err
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_fs_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_err               // SysV x64 has no callee-saved XMM regs
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_err
+    // AArch64: d8..d15 (0..7 -> 8..15)
+    cmp x3, 8
+    b.hs .arr_err
+    add x1, x3, 8
+    mov x0, 2
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_fs_w64:
+    // Win64 x64: xmm6..xmm15 (0..9 -> 6..15)
+    add x1, x3, 6
+    mov x0, 2
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_chk_s:
+    // s0..s9 (callee-saved GP)
+    cmp w2, 's'
+    b.ne .arr_chk_t
+    ldrb w3, [x19, 1]
+    sub w3, w3, '0'
+    cmp w3, 9
+    b.hi .arr_err
+    ldrb w4, [x19, 2]
+    cbnz w4, .arr_err
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_s_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_s_sysv
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_s_sysv
+    // AArch64: x19..x28
+    add x1, x3, 19
+    mov x0, 1
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_s_w64:
+    cmp x3, 8
+    b.hs .arr_err
+    adr x4, .tbl_s_w64
+    ldrb w1, [x4, x3]
+    mov x0, 1
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_s_sysv:
+    cmp x3, 6
+    b.hs .arr_err
+    adr x4, .tbl_s_sysv
+    ldrb w1, [x4, x3]
+    mov x0, 1
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_chk_t:
+    // t0, t1 (dedicated scratch GP outside arg/ret regs)
+    cmp w2, 't'
+    b.ne .arr_err
+    ldrb w3, [x19, 1]
+    sub w3, w3, '0'
+    cmp w3, 1
+    b.hi .arr_err
+    ldrb w4, [x19, 2]
+    cbnz w4, .arr_err
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_t_x64
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_t_x64
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_t_x64
+    // AArch64: x9, x10
+    add x1, x3, 9
+    mov x0, 1
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_t_x64:
+    // x86-64: r10(10), r11(11)
+    add x1, x3, 10
+    mov x0, 1
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_lr:
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_lr_noop
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_lr_noop
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_lr_noop
+    mov x0, 1
+    mov x1, 30                  // x30
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_lr_noop:
+    mov x0, 4
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_vol:
+    mov x0, 3
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_vol_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_vol_sysv
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_vol_sysv
+    // AArch64: GP x0..x17 (0x3FFFF), Vec v0..v7,v16..v31 (0xFFFF00FF), flags=1
+    movz x1, 0xFFFF
+    movk x1, 0x0003, lsl 16
+    movz x2, 0x00FF
+    movk x2, 0xFFFF, lsl 16
+    mov x3, 1
+    b .arr_ret
+.arr_vol_w64:
+    // Win64 x64: GP rax,rcx,rdx,r8..r11 (0x0F07), Vec xmm0..xmm5 (0x003F), flags=1
+    mov x1, 0x0F07
+    mov x2, 0x003F
+    mov x3, 1
+    b .arr_ret
+.arr_vol_sysv:
+    // SysV/Darwin x64: GP rax,rcx,rdx,rsi,rdi,r8..r11 (0x0FC7), Vec xmm0..xmm15 (0xFFFF), flags=1
+    mov x1, 0x0FC7
+    mov x2, 0xFFFF
+    mov x3, 1
+    b .arr_ret
+
+.arr_vol_gp:
+    mov x0, 3
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_vgp_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_vgp_sysv
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_vgp_sysv
+    movz x1, 0xFFFF
+    movk x1, 0x0003, lsl 16
+    mov x2, 0
+    mov x3, 1
+    b .arr_ret
+.arr_vgp_w64:
+    mov x1, 0x0F07
+    mov x2, 0
+    mov x3, 1
+    b .arr_ret
+.arr_vgp_sysv:
+    mov x1, 0x0FC7
+    mov x2, 0
+    mov x3, 1
+    b .arr_ret
+
+.arr_cs_gp:
+    mov x0, 3
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_csgp_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_csgp_sysv
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_csgp_sysv
+    // AArch64: x19..x28 = 0x1FF80000
+    movz x1, 0x1FF8, lsl 16
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_csgp_w64:
+    // Win64 x64: rbx(3),rbp(5),rsi(6),rdi(7),r12..r15(12..15) = 0xF0E8
+    mov x1, 0xF0E8
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+.arr_csgp_sysv:
+    // SysV/Darwin x64: rbx(3),rbp(5),r12..r15(12..15) = 0xF028
+    mov x1, 0xF028
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_cs_vec:
+    mov x0, 3
+    cmp x20, kyogre.ABI_WIN64_X64
+    b.eq .arr_csvec_w64
+    cmp x20, kyogre.ABI_SYSV_X64
+    b.eq .arr_csvec_none
+    cmp x20, kyogre.ABI_DARWIN_X64
+    b.eq .arr_csvec_none
+    // AArch64: v8..v15 (0xFF00)
+    mov x1, 0
+    mov x2, 0xFF00
+    mov x3, 0
+    b .arr_ret
+.arr_csvec_w64:
+    // Win64 x64: xmm6..xmm15 (0xFFC0)
+    mov x1, 0
+    mov x2, 0xFFC0
+    mov x3, 0
+    b .arr_ret
+.arr_csvec_none:
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+    b .arr_ret
+
+.arr_err:
+    mov x0, 0
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+.arr_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+.ar_vol:      byte "volatile", 0
+.ar_vol_gp:   byte "volatile_gp", 0
+.ar_cs_gp:    byte "callee_saved_gp", 0
+.ar_cs_vec:   byte "callee_saved_vec", 0
+.ar_lr:       byte "lr", 0
+.tbl_arg_sysv: byte 7, 6, 2, 1, 8, 9
+.tbl_arg_w64:  byte 1, 2, 8, 9
+.tbl_s_sysv:   byte 3, 5, 12, 13, 14, 15
+.tbl_s_w64:    byte 3, 5, 7, 6, 12, 13, 14, 15
