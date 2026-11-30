@@ -977,7 +977,7 @@ emit lwin.text
 emit gmem.text
 emit f57.text
 emit m3d.text
-emit gpu.text
+emit gpu.core
 emit gpu.gfx
 emit swap.text
 

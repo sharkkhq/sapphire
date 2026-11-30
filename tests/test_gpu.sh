@@ -2552,9 +2552,11 @@ emit linux.text
 emit gmem.text
 emit apm4.text
 emit acs.text
-emit acmd.text
+emit acmd.core
+emit acmd.compute
 emit amdgpu.text
-emit gpu.text
+emit gpu.core
+emit gpu.compute
 EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_drm_ct.asm" > "$TMP/amd_drm_ct.txt"
 test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 95
@@ -2581,7 +2583,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm (unified --abi/--gpu API)
 "$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 189
+test "$VIEWER_PROV" -eq 167
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
