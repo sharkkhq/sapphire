@@ -82,6 +82,38 @@ contract blake2b_mac
     stack_net 0
 end
 
+contract blake2b_compress_avx2
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, r8..r11, ymm0..ymm14, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract blake2b_update_avx2
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm14, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract blake2b_final_avx2
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm14, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract blake2b_hash_avx2
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm14, flags
+    stack_max 640
+    stack_net 0
+end
+
 region text, align=16
 
 align 16
@@ -473,6 +505,302 @@ blake2b_mac:
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         call blake2b_final
+        mov eax, 1
+    .done:
+    end
+    ret
+
+end
+
+// AVX2 4-lane u64 SIMD region for BLAKE2b (explicitly gate via std/simd/cpu.asm::has_avx2).
+// Keeps all 16 u64 state words in ymm0..ymm3, uses 1-cycle vpshufb for ror 32/24/16 and vpermq for diagonalization.
+region text_avx2, align=32, requires=avx2
+
+align 32
+b2b_shuf_r32:
+    byte 4,5,6,7,0,1,2,3, 12,13,14,15,8,9,10,11, 4,5,6,7,0,1,2,3, 12,13,14,15,8,9,10,11
+b2b_shuf_r24:
+    byte 3,4,5,6,7,0,1,2, 11,12,13,14,15,8,9,10, 3,4,5,6,7,0,1,2, 11,12,13,14,15,8,9,10
+b2b_shuf_r16:
+    byte 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9, 2,3,4,5,6,7,0,1, 10,11,12,13,14,15,8,9
+
+// blake2b_compress_avx2(rdi=Blake2bCtx*, rsi=const u8[128]* block, edx=is_last)
+align 16
+blake2b_compress_avx2:
+    vmovdqu ymm0, ymmword [rdi + 0]         // row0 = h[0..3]
+    vmovdqu ymm1, ymmword [rdi + 32]        // row1 = h[4..7]
+    vmovdqu ymm2, ymmword [rel b2b_iv + 0]  // row2 = IV[0..3]
+    vmovdqu ymm3, ymmword [rel b2b_iv + 32] // row3 = IV[4..7]
+
+    // XOR [t0, t1, (is_last ? ~0 : 0), 0] into row3 (ymm3)
+    vmovdqu xmm4, oword [rdi + Blake2bCtx.t0]
+    xor eax, eax
+    test edx, edx
+    jz .no_last
+    mov rax, -1
+.no_last:
+    vmovq xmm5, rax
+    vinserti128 ymm4, ymm4, xmm5, 1
+    vpxor ymm3, ymm3, ymm4
+
+    vmovdqa ymm12, ymmword [rel b2b_shuf_r32]
+    vmovdqa ymm13, ymmword [rel b2b_shuf_r24]
+    vmovdqa ymm14, ymmword [rel b2b_shuf_r16]
+
+    // Preload message block m[0..15] in L1; loop 12 rounds
+    xor ecx, ecx                            // round = 0..11
+    lea r10, [rel b2b_sigma]
+.rnd_lp:
+    mov eax, ecx
+    cmp eax, 10
+    jb .s_ok
+    sub eax, 10
+.s_ok:
+    shl eax, 4
+    lea r11, [r10 + rax]                    // &sigma[r%10][0]
+
+    // ---- Column step: gather mx = [m[s0], m[s2], m[s4], m[s6]], my = [m[s1], m[s3], m[s5], m[s7]] ----
+    movzx eax, byte [r11 + 0]
+    vmovq xmm4, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 2]
+    vpinsrq xmm4, xmm4, qword [rsi + rax * 8], 1
+    movzx eax, byte [r11 + 4]
+    vmovq xmm6, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 6]
+    vpinsrq xmm6, xmm6, qword [rsi + rax * 8], 1
+    vinserti128 ymm4, ymm4, xmm6, 1         // ymm4 = mx
+
+    movzx eax, byte [r11 + 1]
+    vmovq xmm5, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 3]
+    vpinsrq xmm5, xmm5, qword [rsi + rax * 8], 1
+    movzx eax, byte [r11 + 5]
+    vmovq xmm7, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 7]
+    vpinsrq xmm7, xmm7, qword [rsi + rax * 8], 1
+    vinserti128 ymm5, ymm5, xmm7, 1         // ymm5 = my
+
+    // G_vec(ymm0, ymm1, ymm2, ymm3, ymm4, ymm5)
+    vpaddq ymm0, ymm0, ymm1
+    vpaddq ymm0, ymm0, ymm4
+    vpxor ymm3, ymm3, ymm0
+    vpshufb ymm3, ymm3, ymm12               // ror 32
+    vpaddq ymm2, ymm2, ymm3
+    vpxor ymm1, ymm1, ymm2
+    vpshufb ymm1, ymm1, ymm13               // ror 24
+    vpaddq ymm0, ymm0, ymm1
+    vpaddq ymm0, ymm0, ymm5
+    vpxor ymm3, ymm3, ymm0
+    vpshufb ymm3, ymm3, ymm14               // ror 16
+    vpaddq ymm2, ymm2, ymm3
+    vpxor ymm1, ymm1, ymm2
+    vpaddq ymm6, ymm1, ymm1
+    vpsrlq ymm1, ymm1, 63
+    vpxor ymm1, ymm1, ymm6                  // ror 63
+
+    // Diagonalize rows 1, 2, 3
+    vpermq ymm1, ymm1, 0x39                 // [5, 6, 7, 4]
+    vpermq ymm2, ymm2, 0x4e                 // [10, 11, 8, 9]
+    vpermq ymm3, ymm3, 0x93                 // [15, 12, 13, 14]
+
+    // ---- Diagonal step: gather mx = [m[s8], m[s10], m[s12], m[s14]], my = [m[s9], m[s11], m[s13], m[s15]] ----
+    movzx eax, byte [r11 + 8]
+    vmovq xmm4, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 10]
+    vpinsrq xmm4, xmm4, qword [rsi + rax * 8], 1
+    movzx eax, byte [r11 + 12]
+    vmovq xmm6, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 14]
+    vpinsrq xmm6, xmm6, qword [rsi + rax * 8], 1
+    vinserti128 ymm4, ymm4, xmm6, 1
+
+    movzx eax, byte [r11 + 9]
+    vmovq xmm5, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 11]
+    vpinsrq xmm5, xmm5, qword [rsi + rax * 8], 1
+    movzx eax, byte [r11 + 13]
+    vmovq xmm7, qword [rsi + rax * 8]
+    movzx eax, byte [r11 + 15]
+    vpinsrq xmm7, xmm7, qword [rsi + rax * 8], 1
+    vinserti128 ymm5, ymm5, xmm7, 1
+
+    vpaddq ymm0, ymm0, ymm1
+    vpaddq ymm0, ymm0, ymm4
+    vpxor ymm3, ymm3, ymm0
+    vpshufb ymm3, ymm3, ymm12
+    vpaddq ymm2, ymm2, ymm3
+    vpxor ymm1, ymm1, ymm2
+    vpshufb ymm1, ymm1, ymm13
+    vpaddq ymm0, ymm0, ymm1
+    vpaddq ymm0, ymm0, ymm5
+    vpxor ymm3, ymm3, ymm0
+    vpshufb ymm3, ymm3, ymm14
+    vpaddq ymm2, ymm2, ymm3
+    vpxor ymm1, ymm1, ymm2
+    vpaddq ymm6, ymm1, ymm1
+    vpsrlq ymm1, ymm1, 63
+    vpxor ymm1, ymm1, ymm6
+
+    // Undiagonalize rows 1, 2, 3
+    vpermq ymm1, ymm1, 0x93
+    vpermq ymm2, ymm2, 0x4e
+    vpermq ymm3, ymm3, 0x39
+
+    add ecx, 1
+    cmp ecx, 12
+    jb .rnd_lp
+
+    // h[0..3] ^= v[0..3] ^ v[8..11], h[4..7] ^= v[4..7] ^ v[12..15]
+    vpxor ymm0, ymm0, ymm2
+    vpxor ymm1, ymm1, ymm3
+    vpxor ymm0, ymm0, ymmword [rdi + 0]
+    vpxor ymm1, ymm1, ymmword [rdi + 32]
+    vmovdqu ymmword [rdi + 0], ymm0
+    vmovdqu ymmword [rdi + 32], ymm1
+    vzeroupper
+    ret
+
+// blake2b_update_avx2(rdi=Blake2bCtx*, rsi=const u8* data, rdx=len)
+// Zero-copy direct block streaming whenever ctx.buf is empty and rem > 128!
+align 16
+blake2b_update_avx2:
+    frame save rbx, r12, r13, align 16
+        test rdx, rdx
+        jz .done
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+
+        // If partial buffer exists, flush or fill it
+        mov ecx, [rbx + Blake2bCtx.buf_len]
+        test ecx, ecx
+        jz .fast_blocks
+        cmp ecx, 128
+        jne .fill_partial
+        add qword [rbx + Blake2bCtx.t0], 128
+        adc qword [rbx + Blake2bCtx.t1], 0
+        mov rdi, rbx
+        lea rsi, [rbx + Blake2bCtx.buf]
+        xor edx, edx
+        call blake2b_compress_avx2
+        mov dword [rbx + Blake2bCtx.buf_len], 0
+        jmp .fast_blocks
+    .fill_partial:
+        mov eax, 128
+        sub eax, ecx
+        cmp rax, r13
+        jbe .fp_go
+        mov rax, r13
+    .fp_go:
+        xor r8d, r8d
+    .fp_lp:
+        cmp r8, rax
+        jae .fp_done
+        mov dl, [r12 + r8]
+        lea r9, [rcx + r8]
+        mov [rbx + Blake2bCtx.buf + r9], dl
+        add r8, 1
+        jmp .fp_lp
+    .fp_done:
+        add ecx, eax
+        mov [rbx + Blake2bCtx.buf_len], ecx
+        add r12, rax
+        sub r13, rax
+        test r13, r13
+        jz .done
+        // buf is now full (128) and more bytes follow -> compress it
+        add qword [rbx + Blake2bCtx.t0], 128
+        adc qword [rbx + Blake2bCtx.t1], 0
+        mov rdi, rbx
+        lea rsi, [rbx + Blake2bCtx.buf]
+        xor edx, edx
+        call blake2b_compress_avx2
+        mov dword [rbx + Blake2bCtx.buf_len], 0
+
+    .fast_blocks:
+        // Stream directly from [r12] while strictly > 128 bytes remain (keep last 1..128B for final!)
+        cmp r13, 128
+        jbe .tail
+        add qword [rbx + Blake2bCtx.t0], 128
+        adc qword [rbx + Blake2bCtx.t1], 0
+        mov rdi, rbx
+        mov rsi, r12
+        xor edx, edx
+        call blake2b_compress_avx2
+        add r12, 128
+        sub r13, 128
+        jmp .fast_blocks
+
+    .tail:
+        // Copy remaining 1..128 bytes into ctx.buf
+        xor ecx, ecx
+    .tl_lp:
+        cmp rcx, r13
+        jae .tl_done
+        mov al, [r12 + rcx]
+        mov [rbx + Blake2bCtx.buf + rcx], al
+        add rcx, 1
+        jmp .tl_lp
+    .tl_done:
+        mov [rbx + Blake2bCtx.buf_len], r13d
+    .done:
+    end
+    ret
+
+// blake2b_final_avx2(rdi=Blake2bCtx*, rsi=u8* out)
+align 16
+blake2b_final_avx2:
+    frame save rbx, r12, align 16
+        mov rbx, rdi
+        mov r12, rsi
+        mov ecx, [rbx + Blake2bCtx.buf_len]
+        add [rbx + Blake2bCtx.t0], rcx
+        adc qword [rbx + Blake2bCtx.t1], 0
+    .pad:
+        cmp ecx, 128
+        jae .comp
+        mov byte [rbx + Blake2bCtx.buf + rcx], 0
+        add ecx, 1
+        jmp .pad
+    .comp:
+        mov rdi, rbx
+        lea rsi, [rbx + Blake2bCtx.buf]
+        mov edx, 1
+        call blake2b_compress_avx2
+        mov edx, [rbx + Blake2bCtx.out_len]
+        xor ecx, ecx
+    .out_lp:
+        cmp ecx, edx
+        jae .done
+        mov al, [rbx + rcx]
+        mov [r12 + rcx], al
+        add ecx, 1
+        jmp .out_lp
+    .done:
+    end
+    ret
+
+// blake2b_hash_avx2(rdi=data, rsi=len, rdx=out, ecx=out_len) -> rax=1 ok / 0 err
+align 16
+blake2b_hash_avx2:
+    frame save rbx, r12, r13, locals(ctx: Blake2bCtx), align 16
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        lea rdi, [rsp + frame.ctx]
+        mov esi, ecx
+        xor edx, edx
+        xor ecx, ecx
+        call blake2b_init
+        test eax, eax
+        jz .done
+        lea rdi, [rsp + frame.ctx]
+        mov rsi, rbx
+        mov rdx, r12
+        call blake2b_update_avx2
+        lea rdi, [rsp + frame.ctx]
+        mov rsi, r13
+        call blake2b_final_avx2
         mov eax, 1
     .done:
     end
