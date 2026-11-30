@@ -2300,7 +2300,7 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
             else: new_ops.append(op)
         ops = new_ops
 
-    # Iterative DCE
+    # Iterative DCE (UBO reads from buf1 are pure and safe to drop if unused!)
     for _ in range(5):
         used: Set[int] = set()
         for op in ops:
@@ -2310,7 +2310,8 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
         changed = False
         for op in ops:
             ds, _ = op_defs_uses(op)
-            if ds and op[0] not in ('store', 'load') and all(d not in used for d in ds):
+            is_impure = (op[0] == 'store') or (op[0] == 'load' and op[2] == 0)
+            if ds and not is_impure and all(d not in used for d in ds):
                 changed = True
                 continue
             new_ops.append(op)
@@ -2337,21 +2338,26 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
         elif op[0] == 'while_end' and loop_stack:
             loop_spans.append((loop_stack.pop(), i))
 
-    # Compute live intervals [first_def, last_use] and use counts for spill prioritization
+    # Compute live intervals [first_def, last_use] and loop-depth-weighted use counts!
+    # Weighting inner-loop uses by 16^depth keeps raymarch hot vars in VGPRs instead of LDS spills!
     first_def: Dict[int, int] = {}
     last_use: Dict[int, int] = {}
     use_cnt: Dict[int, int] = {}
 
+    cur_ldepth = 0
     for i, op in enumerate(ops):
+        if op[0] == 'while_begin': cur_ldepth += 1
+        elif op[0] == 'while_end': cur_ldepth = max(0, cur_ldepth - 1)
+        w = 1 << (min(cur_ldepth, 4) * 4)
         ds, us = op_defs_uses(op)
         for r in ds:
             if r not in first_def: first_def[r] = i
             last_use[r] = max(last_use.get(r, i), i)
-            use_cnt[r] = use_cnt.get(r, 0) + 1
+            use_cnt[r] = use_cnt.get(r, 0) + w
         for r in us:
             if r not in first_def: first_def[r] = 0
             last_use[r] = max(last_use.get(r, i), i)
-            use_cnt[r] = use_cnt.get(r, 0) + 1
+            use_cnt[r] = use_cnt.get(r, 0) + w
 
     # Extend intervals across any enclosing while loop!
     # If a var is defined before loop_start and used inside [loop_start, loop_end], extend last_use to loop_end.
@@ -2377,28 +2383,14 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     # Also extend if a reg is defined inside an `if`/`else` and also defined/used outside (already covered by first_def..last_use!)
     intervals = sorted(((first_def[r], last_use[r], r) for r in first_def), key=lambda x: (x[0], x[1]))
 
-    # Pass 1: linear-scan allocation with LIVE-RANGE SPILL SLOT REUSE!
+    # Pass 1: linear-scan register allocation; Pass 2: exact interference-free interval coloring for spilled regs!
     def try_alloc(max_phys: int) -> Tuple[Dict[int, int], Dict[int, int], int]:
         active: List[Tuple[int, int, int]] = []        # (end, phys_reg, vreg)
-        active_spills: List[Tuple[int, int, int]] = [] # (end, spill_slot, vreg)
         free_regs = list(range(max_phys - 1, -1, -1))
-        free_spills: List[int] = []
         reg_map: Dict[int, int] = {}
-        spill_map: Dict[int, int] = {}
-        peak_spills = 0
-
-        def alloc_spill_slot(end_pos: int, vr: int):
-            nonlocal peak_spills
-            if free_spills:
-                slot = free_spills.pop()
-            else:
-                slot = peak_spills
-                peak_spills += 1
-            spill_map[vr] = slot
-            active_spills.append((end_pos, slot, vr))
+        spilled_vregs: Set[int] = set()
 
         for s, e, r in intervals:
-            # Expire ended physical intervals
             still = []
             for ae, ap, ar in active:
                 if ae < s:
@@ -2406,43 +2398,62 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
                 else:
                     still.append((ae, ap, ar))
             active = still
-            # Expire ended spill intervals and recycle their LDS slots!
-            still_sp = []
-            for se, ss, sr in active_spills:
-                if se < s:
-                    free_spills.append(ss)
-                else:
-                    still_sp.append((se, ss, sr))
-            active_spills = still_sp
 
             if free_regs:
                 p = free_regs.pop()
                 reg_map[r] = p
                 active.append((e, p, r))
             else:
-                # Choose spill victim from unpinned active intervals with furthest end
                 spillable = [x for x in active if x[2] not in pinned_regs]
                 if r in pinned_regs and spillable:
-                    spillable.sort(key=lambda x: (x[0], -use_cnt.get(x[2], 0)))
+                    spillable.sort(key=lambda x: (-use_cnt.get(x[2], 0), x[0]))
                     cand = spillable[-1]
                     active.remove(cand)
                     del reg_map[cand[2]]
-                    alloc_spill_slot(cand[0], cand[2])
+                    spilled_vregs.add(cand[2])
                     reg_map[r] = cand[1]
                     active.append((e, cand[1], r))
                 elif spillable:
-                    spillable.sort(key=lambda x: (x[0], -use_cnt.get(x[2], 0)))
+                    # Prefer keeping loop-hot variables in physical registers; spill lowest-use-weight first!
+                    spillable.sort(key=lambda x: (-use_cnt.get(x[2], 0), x[0]))
                     cand = spillable[-1]
-                    if cand[0] > e:
+                    r_hot = use_cnt.get(r, 0)
+                    c_hot = use_cnt.get(cand[2], 0)
+                    if (r_hot > c_hot) or (r_hot == c_hot and cand[0] > e):
                         active.remove(cand)
                         del reg_map[cand[2]]
-                        alloc_spill_slot(cand[0], cand[2])
+                        spilled_vregs.add(cand[2])
                         reg_map[r] = cand[1]
                         active.append((e, cand[1], r))
                     else:
-                        alloc_spill_slot(e, r)
+                        spilled_vregs.add(r)
                 else:
-                    alloc_spill_slot(e, r)
+                    spilled_vregs.add(r)
+
+        # Pass 2: exact greedy interval-graph coloring for spilled_vregs in strict start order
+        # (Zero retroactive evictions -> mathematically guaranteed zero spill-slot collisions!)
+        spill_map: Dict[int, int] = {}
+        active_spills: List[Tuple[int, int]] = []      # (end, slot)
+        free_spills: List[int] = []
+        peak_spills = 0
+        for s, e, r in intervals:
+            if r not in spilled_vregs:
+                continue
+            still_sp = []
+            for se, ss in active_spills:
+                if se < s:
+                    free_spills.append(ss)
+                else:
+                    still_sp.append((se, ss))
+            active_spills = still_sp
+            if free_spills:
+                slot = free_spills.pop()
+            else:
+                slot = peak_spills
+                peak_spills += 1
+            spill_map[r] = slot
+            active_spills.append((e, slot))
+
         return reg_map, spill_map, peak_spills
 
     reg_map, spill_map, n_spills = try_alloc(32)
@@ -2748,7 +2759,7 @@ void main() {
     float t = fract(uTime * 0.42);
     float ang = t * 6.28318;
     vec3 head = vec3(sin(ang) * 1.85, 0.35 + sin(ang * 2.0) * 0.55, cos(ang) * 1.35);
-    vec3 col = vec3(0.03, 0.02, 0.06) * (1.0 - 0.4 * length(uv));
+    vec3 col = vec3(0.004, 0.003, 0.010) * (1.0 - 0.35 * length(uv));
     // Volumetric march along ray
     float dt = 0.20;
     float s = 1.6;
@@ -2802,7 +2813,7 @@ void main() {
     vec3 ro = eye;
     float phase = fract(uTime * 0.72);
     float sweep = -2.2 + phase * 4.4;
-    vec3 col = vec3(0.02, 0.03, 0.08);
+    vec3 col = vec3(0.003, 0.005, 0.012);
     float s = 1.6;
     for (int i = 0; i < 32; i++) {
         vec3 p = ro + rd * s;
@@ -2835,7 +2846,7 @@ void main() {
     vec3 target = vec3(0.0, 0.6, 0.0);
     vec3 rd = cameraRay(uv, eye, target, 0.95);
     vec3 ro = eye;
-    vec3 col = vec3(0.04, 0.015, 0.01);
+    vec3 col = vec3(0.005, 0.002, 0.002);
     float s = 2.0;
     for (int i = 0; i < 34; i++) {
         vec3 p = ro + rd * s;
@@ -2879,7 +2890,7 @@ void main() {
     vec3 target = vec3(0.0, 0.0, 0.0);
     vec3 rd = cameraRay(uv, eye, target, 0.95);
     vec3 ro = eye;
-    vec3 col = vec3(0.02, 0.01, 0.05);
+    vec3 col = vec3(0.003, 0.002, 0.009);
     float s = 2.0;
     for (int i = 0; i < 32; i++) {
         vec3 p = ro + rd * s;
@@ -2956,7 +2967,7 @@ void main() {
     vec3 ro = eye;
     float pulse = pow(0.5 + 0.5 * sin(uTime * 5.2), 2.0);
     float jitT = floor(uTime * 18.0);
-    vec3 col = vec3(0.015, 0.025, 0.07) * (0.6 + 0.4 * pulse);
+    vec3 col = vec3(0.003, 0.004, 0.012) * (0.6 + 0.4 * pulse);
     float s = 2.0;
     for (int i = 0; i < 32; i++) {
         vec3 p = ro + rd * s;
@@ -2996,7 +3007,7 @@ void main() {
     vec3 rd = cameraRay(uv, eye, target, 0.92);
     vec3 ro = eye;
     float cyc = fract(uTime * 0.48);
-    vec3 col = vec3(0.015, 0.04, 0.09);
+    vec3 col = vec3(0.002, 0.006, 0.014);
     float s = 1.6;
     for (int i = 0; i < 32; i++) {
         vec3 p = ro + rd * s;
@@ -3123,20 +3134,20 @@ def main():
         os.makedirs(args.out_dir, exist_ok=True)
         # Curated diverse animated & visual showcase from glsl-studies-main + vfx.lab-main!
         preferred_studies = [
-            'fungi_marine/lib/06_translucent_moon_jellyfish_bell.glsl',
             'vfx_stylized/lib/04_violet_void_blackhole_pull.glsl',
             'vfx_stylized/lib/09_jade_wind_tornado_ribbons.glsl',
-            'vfx_animated/lib/10_summoning_circle_ascension_pillar.glsl',
-            'vfx_realistic/lib/09_jet_afterburner_mach_diamonds.glsl',
-            'thermal/lib/10_corona_discharge_on_high_voltage_tip.glsl',
             'liquids/lib/02_expanding_capillary_wave_packet.glsl',
             'liquids/lib/11_draining_vortex_funnel.glsl',
             'liquids/lib/14_rain_rings_on_a_pond.glsl',
             'animal/lib/13_fish_scales.glsl',
             'animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl',
             'minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl',
-            'electronics/lib/09_vfd_vacuum_fluorescent_segments.glsl',
             'optics/lib/01_fresnel_lens_grooves.glsl',
+            'deformation/lib/02_folding_bellows.glsl',
+            'animal/lib/02_compound_eye_facets.glsl',
+            'metals/lib/01_radial_turned_brushed_aluminum.glsl',
+            'ice/lib/07_snowmelt_sun_cups.glsl',
+            'liquids/lib/10_liquid_sheet_breaking_into_ligaments.glsl',
         ]
         # Clean stale .asm files in out_dir
         for old in glob.glob(os.path.join(args.out_dir, '*.asm')):
@@ -3153,7 +3164,7 @@ def main():
         for p in all_files:
             if p not in seen and not os.path.basename(p).startswith('00_'):
                 src = open(p).read()
-                if 'void main' in src and 'uTime' in src:
+                if 'void main' in src and 'uTime' in src and 'uExposure' not in src and 'uCamPos' not in src:
                     ordered.append((os.path.relpath(p, args.studies_dir), p))
 
         exhibits = []  # (slug, title, is_3d, source_tag, asm_path, stats)
@@ -3176,7 +3187,7 @@ def main():
         for slug, title, glsl in vfxlab_glsl_shaders():
             asm, is_3d, stats = compile_glsl_to_kyogre(glsl, slug)
             out_asm = write_exhibit_mod(slug, asm)
-            exhibits.append((slug, title, is_3d, 'vfx.lab', out_asm, stats))
+            exhibits.append((slug, title, is_3d, 'vfx.lab', out_asm, stats, title.replace('VFX.LAB: ', '')))
             print(f"  [VFX.LAB]  {title:44s} ({'3D' if is_3d else '2D'}) ops={stats['vir_ops']:5d} sp={stats['spills']:2d}")
 
         # 2. Compile glsl-studies exhibits (cap ops <= 15000 so assembly is fast & fits comfortably in 256 MiB arena)
@@ -3196,19 +3207,26 @@ def main():
                 if stats['vir_ops'] > 15000 or stats['spills'] > 90:
                     continue
                 out_asm = write_exhibit_mod(slug, asm)
-                exhibits.append((slug, pretty, is_3d, 'glsl-studies', out_asm, stats))
+                exhibits.append((slug, pretty, is_3d, 'glsl-studies', out_asm, stats, rel))
                 study_count += 1
                 print(f"  [GLSL]     {pretty:44s} ({'3D' if is_3d else '2D'}) ops={stats['vir_ops']:5d} sp={stats['spills']:2d}")
             except Exception:
                 continue
 
-        # 3. Emit catalog module: aquarium_catalog.asm (0 bytes on import; caller emits cat.bins + cat.rodata)
+        # 3. Emit catalog module: aquarium_catalog.asm + manifest.json for browser comparison
+        import json
+        manifest = [
+            {'index': i, 'slug': slug, 'title': title, 'is_3d': is_3d, 'source': src_tag, 'rel_path': rel}
+            for i, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits)
+        ]
+        with open(os.path.join(args.out_dir, 'manifest.json'), 'w') as mf:
+            json.dump(manifest, mf, indent=2)
         cat_path = os.path.join(args.out_dir, 'aquarium_catalog.asm')
         with open(cat_path, 'w') as f:
             f.write("// Auto-generated by tools/glsl2kyogre.py — Portable Kyogre Shader IR Exhibit Catalog\n")
             f.write("// Emits 0 bytes on import. Caller places cat.bins and cat.rodata in RX segment.\n")
             f.write('import "../../../std/gpu/types.asm" as gt\n')
-            for i, (slug, title, is_3d, src_tag, out_asm, stats) in enumerate(exhibits):
+            for i, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits):
                 f.write(f'import "{os.path.basename(out_asm)}" as ex{i}\n')
             f.write(f"\nAQUARIUM_COUNT = {len(exhibits)}\n\n")
             f.write("region bins, align=256\n")
@@ -3224,9 +3242,9 @@ def main():
             f.write("assert (aquarium_descs_end - aquarium_descs) == AQUARIUM_COUNT * gt.GpuShaderDesc.SIZE\n")
             f.write("\nalign 8\n")
             f.write("aquarium_meta:\n")
-            for i, (slug, title, is_3d, src_tag, out_asm, stats) in enumerate(exhibits):
+            for i, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits):
                 f.write(f"    qword sh_title_{i}, {1 if is_3d else 0}\n")
-            for i, (slug, title, is_3d, src_tag, out_asm, stats) in enumerate(exhibits):
+            for i, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits):
                 safe = title.replace('"', "'")
                 f.write(f'sh_title_{i}: byte "{safe}", 0\n')
             f.write("end\n")

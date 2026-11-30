@@ -19,8 +19,8 @@ import "gs_animal_01_human_iris_fibres_responding_to_pupil_dilation.asm" as ex14
 import "gs_minerals_11_oriented_inclusions_producing_a_star_sapphire.asm" as ex15
 import "gs_optics_01_fresnel_lens_grooves.asm" as ex16
 import "gs_deformation_02_folding_bellows.asm" as ex17
-import "gs_fibres_01_milkweed_seed.asm" as ex18
-import "gs_fibres_02_spider_web_dew.asm" as ex19
+import "gs_animal_02_compound_eye_facets.asm" as ex18
+import "gs_metals_01_radial_turned_brushed_aluminum.asm" as ex19
 
 AQUARIUM_COUNT = 20
 
@@ -112,7 +112,7 @@ aquarium_meta:
     qword sh_title_15, 0
     qword sh_title_16, 1
     qword sh_title_17, 1
-    qword sh_title_18, 1
+    qword sh_title_18, 0
     qword sh_title_19, 1
 sh_title_0: byte "VFX.LAB: Arcane Comet", 0
 sh_title_1: byte "VFX.LAB: Crescent Slash", 0
@@ -132,6 +132,6 @@ sh_title_14: byte "ANIMAL: Human Iris Fibres Res...", 0
 sh_title_15: byte "MINERALS: Oriented Inclusions...", 0
 sh_title_16: byte "OPTICS: Fresnel Lens Grooves", 0
 sh_title_17: byte "DEFORMATION: Folding Bellows", 0
-sh_title_18: byte "FIBRES: Milkweed Seed", 0
-sh_title_19: byte "FIBRES: Spider Web Dew", 0
+sh_title_18: byte "ANIMAL: Compound Eye Facets", 0
+sh_title_19: byte "METALS: Radial Turned Brushed...", 0
 end
