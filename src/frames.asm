@@ -1348,7 +1348,6 @@ parse_open:
 
 .lt_prim_ok:
     mov x26, x0
-    b .lt_chk_arr
 
 .lt_chk_arr:
     mov x27, 1                  // count = 1

@@ -8517,9 +8517,9 @@ parse_reserve_type:
     mov x1, 64
     bl lookup_prim_type
     cbz x0, .prt_struct
-    mov x1, x0
-    mov x2, 1
-    b .prt_ret
+    mov x24, x0
+    mov x25, x0
+    b .prt_array
 .prt_struct:
     ldr x4, [x21]
     mov x6, x23
@@ -8563,18 +8563,6 @@ parse_reserve_type:
     bl expr.eval
     cbz x3, .prt_fail
     mov x24, x0
-    mov x25, 8
-    b .prt_array
-.prt1: mov x24, 1
-    mov x25, 1
-    b .prt_array
-.prt2: mov x24, 2
-    mov x25, 2
-    b .prt_array
-.prt4: mov x24, 4
-    mov x25, 4
-    b .prt_array
-.prt8: mov x24, 8
     mov x25, 8
 .prt_array:
     mov x6, 1
@@ -11497,8 +11485,7 @@ abi_resolve_role:
     cmp x20, kyogre.ABI_DARWIN_X64
     b.eq .arr_vol_sysv
     // AArch64: GP x0..x17 (0x3FFFF), Vec v0..v7,v16..v31 (0xFFFF00FF), flags=1
-    movz x1, 0xFFFF
-    movk x1, 0x0003, lsl 16
+    mov x1, 0x3FFFF
     movz x2, 0x00FF
     movk x2, 0xFFFF, lsl 16
     mov x3, 1
@@ -11524,8 +11511,7 @@ abi_resolve_role:
     b.eq .arr_vgp_sysv
     cmp x20, kyogre.ABI_DARWIN_X64
     b.eq .arr_vgp_sysv
-    movz x1, 0xFFFF
-    movk x1, 0x0003, lsl 16
+    mov x1, 0x3FFFF
     mov x2, 0
     mov x3, 1
     b .arr_ret
