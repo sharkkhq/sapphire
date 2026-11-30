@@ -8,6 +8,7 @@
 /kyogre_s2
 /kyogre_s3
 /kyogre_fuzz
+/aquarium
 *.o
 *.exe
 tests/test_runner

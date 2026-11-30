@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd bench-simd test-gfx test-gpu test-abi fuzz
+.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd bench-simd test-gfx test-gpu test-abi fuzz aquarium
 
 all: kyogre
 
@@ -65,6 +65,10 @@ fuzz: kyogre_fuzz bootstrap/kyogre
 	 test "$$h1" = "$$h2" || { echo "FAIL: fuzz determinism mismatch"; exit 1; }
 	./kyogre_fuzz --target all --seed 42
 
+aquarium: kyogre examples/gpu/aquarium.asm examples/gpu/aquarium_shaders/aquarium_catalog.asm
+	./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm -o $@
+	chmod +x $@
+
 clean:
-	rm -f kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz
+	rm -f kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
 	$(MAKE) -C bootstrap clean

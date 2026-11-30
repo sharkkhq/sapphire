@@ -2583,7 +2583,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm (unified --abi/--gpu API)
 "$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 167
+test "$VIEWER_PROV" -eq 168
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
@@ -2681,4 +2681,60 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
         echo "    OK: Live headless Wayland (8K GPU-driven indirect + frustum radar) + X11 verified!"
     fi
 fi
-echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11 & AMD RDNA2/3 checks passed!"
+
+echo "==> 29. Hardware SFU Opcodes (fsin/fcos/fexp2/flog2/ffract) & The Aquarium (20 Portable Exhibits)"
+cat > "$TMP/sfu_oracle.asm" << 'EOF'
+shader compute sfu_k, local=(64, 1, 1)
+    buffer dst @ 0
+    uniform x @ 0
+    v0 = x
+    v1 = fsin(v0)
+    v2 = fcos(v0)
+    v3 = fexp2(v0)
+    v4 = flog2(v0)
+    v5 = ffract(v0)
+    v6 = 0
+    store32 dst[v6], v1
+    v6 = 4
+    store32 dst[v6], v2
+    v6 = 8
+    store32 dst[v6], v3
+    v6 = 12
+    store32 dst[v6], v4
+    v6 = 16
+    store32 dst[v6], v5
+    end_shader
+end
+sh: emit sfu_k as gpu.target
+EOF
+"$SELFHOST" as --gpu amd_rdna2 "$TMP/sfu_oracle.asm" -o "$TMP/sfu_r2.bin"
+"$SELFHOST" as --gpu amd_rdna3 "$TMP/sfu_oracle.asm" -o "$TMP/sfu_r3.bin"
+"$SELFHOST" as --gpu adreno_a7xx "$TMP/sfu_oracle.asm" -o "$TMP/sfu_a7.bin"
+"$SELFHOST" as --gpu spirv10 "$TMP/sfu_oracle.asm" -o "$TMP/sfu_spv.bin"
+if command -v spirv-val >/dev/null 2>&1; then
+    spirv-val "$TMP/sfu_spv.bin"
+fi
+echo "    OK: fsin/fcos/fexp2/flog2/ffract lowered across RDNA2, RDNA3, Adreno A7xx & SPIR-V 1.0"
+
+"$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . --contracts examples/gpu/aquarium.asm > "$TMP/aq_ct.txt"
+AQ_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/aq_ct.txt")
+test "$AQ_PROV" -ge 119
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/aq_ct.txt"
+test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm)"
+"$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm -o "$TMP/aquarium_sh"
+if command -v readelf >/dev/null 2>&1; then
+    ! readelf -l "$TMP/aquarium_sh" | grep -q 'RWE'
+    readelf -l "$TMP/aquarium_sh" | grep -q 'R E'
+    readelf -l "$TMP/aquarium_sh" | grep -q 'GNU_STACK'
+fi
+echo "    OK: aquarium --gc ($(wc -c < "$TMP/aquarium_sh") B, 20 exhibits, W^X hardened, ${AQ_PROV}/${AQ_PROV} contracts PROVEN, 0 findings)"
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
+    chmod +x "$TMP/aquarium_sh"
+    if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        offscreen -n kyogre-test-gpu exec -- timeout 30 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 20
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 4 --frames 2
+        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        echo "    OK: Live headless Wayland (all 20 exhibits cycled!) + X11 Aquarium verified!"
+    fi
+fi
+echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11, AMD RDNA2/3 & Aquarium checks passed!"
