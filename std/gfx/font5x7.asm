@@ -59,6 +59,14 @@ contract font5x7_draw_close_btn
     stack_net 0
 end
 
+contract font5x7_draw_titlebar
+    inputs    rdi, rsi, rdx, rcx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 192
+    stack_net 0
+end
+
 region text, align=16
 
 // Full 5x7 uppercase ASCII glyph bitmap table for chars 0x20 (' ') .. 0x5F ('_')
@@ -426,6 +434,87 @@ font5x7_draw_close_btn:
         cmp ecx, 10
         jb .x_lp
     .done:
+    end
+    ret
+
+// font5x7_draw_titlebar(rdi=u32* fb, esi=stride_px, edx=vis_w, rcx=title_cstr)
+// Renders a sleek 32px dark titlebar chrome (1px highlight, 1px divider, two accent dots,
+// 2x scaled uppercase ASCII title, and crimson [X] close button).
+align 16
+font5x7_draw_titlebar:
+    frame save rbx, r12, r13, r14, align 16
+        test rdi, rdi
+        jz .tb_done
+        cmp edx, 40
+        jb .tb_done
+        mov rbx, rdi                // fb
+        mov r12d, esi               // stride_px
+        mov r13d, edx               // vis_w
+        mov r14, rcx                // title_cstr
+
+        // Background [0..vis_w, 0..32)
+        mov rdi, rbx
+        mov esi, r12d
+        xor edx, edx
+        mov ecx, 32 << 16
+        or ecx, r13d
+        mov r8d, 0xff1b2130
+        mov r9d, r13d
+        call font5x7_fill_rect
+
+        // Top 1px highlight (y=0) & bottom 1px divider (y=31)
+        mov rdi, rbx
+        mov esi, r12d
+        xor edx, edx
+        mov ecx, 1 << 16
+        or ecx, r13d
+        mov r8d, 0xff2c354c
+        mov r9d, r13d
+        call font5x7_fill_rect
+
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, 31 << 16
+        mov ecx, 1 << 16
+        or ecx, r13d
+        mov r8d, 0xff313c56
+        mov r9d, r13d
+        call font5x7_fill_rect
+
+        // Two 8x8 accent dots at (14, 12) and (26, 12)
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, (12 << 16) | 14
+        mov ecx, (8 << 16) | 8
+        mov r8d, 0xff46d0e8
+        mov r9d, r13d
+        call font5x7_fill_rect
+
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, (12 << 16) | 26
+        mov ecx, (8 << 16) | 8
+        mov r8d, 0xffe07b42
+        mov r9d, r13d
+        call font5x7_fill_rect
+
+        // Title string at (46, 9), 2x scale
+        test r14, r14
+        jz .tb_btn
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, 46
+        mov ecx, 9
+        mov r8, r14
+        mov r9, FONT5X7_SCALE_2X | 0xffe8eefc
+        call font5x7_draw_str
+
+    .tb_btn:
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, r13d
+        call font5x7_draw_close_btn
+    .tb_done:
     end
     ret
 
