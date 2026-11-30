@@ -810,11 +810,24 @@ rdna_lower_shader_ir_gen:
         cbz x0, .fail
         b .op_nx
     .sys_vs:
+        // Hardware VS instance_id -> v3 (SPI_SHADER_PGM_RSRC1_VS.VGPR_COMP_CNT = 3)
+        cmp w7, shir.SH_SYS_INSTANCE_ID
+        b.ne .sys_vs_attr
+        mov w0, RDNA_VOP1_MOV_B32
+        mov w1, w10
+        mov w2, 0x103               // VGPR v3 = hardware instance_id
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+    .sys_vs_attr:
         // Vertex attribute fetch: in_pos (9..12), in_col (13..16), in_uv (17..20)
         // Byte offset = v0 (vertex_id) * s2 (stride) + (sys_id - 9) * 4; base VA in s[0:1]
         cmp w7, shir.SH_SYS_IN_POS_X
         b.lo .fail
-        cmp w7, shir.SH_SYS_COUNT
+        cmp w7, shir.SH_SYS_INSTANCE_ID
         b.hs .fail
         sub w11, w7, shir.SH_SYS_IN_POS_X
         lsl w11, w11, 2             // attr_off = 0..44 (fits inline int 0..64)
@@ -1211,6 +1224,7 @@ rdna_lower_shader_ir_gen:
 
     .c_load_u32:
         // SH_OP_LOAD_U32: dst=vD, src0=buf_id, src1=vOff
+        // In compute: buf0..3 -> s[0:1]..s[6:7]. In VS: buf0 -> s[4:5] (vs_unif_gpu_va), buf1 -> s[6:7]!
         cmp w5, shir.SH_OP_LOAD_U32
         b.ne .c_atomic_add
         cmp w6, shir.VREG_MAX
@@ -1219,9 +1233,16 @@ rdna_lower_shader_ir_gen:
         b.hs .fail
         cmp w8, shir.VREG_MAX
         b.hs .fail
+        mov w1, w7
+        ldr w11, [sp, frame.stage]
+        cmp w11, shir.SH_STAGE_VERTEX
+        b.ne .ld_buf_ok
+        cmp w7, 2
+        b.hs .fail
+        add w1, w7, 2               // VS buf0 -> s[4:5] (vs_unif_gpu_va), buf1 -> s[6:7]
+    .ld_buf_ok:
         add w10, w6, RDNA_V0_BASE   // vD
         add x0, sp, frame.out
-        mov w1, w7
         add w2, w8, RDNA_V0_BASE
         mov w3, w24
         bl rdna_emit_buf_addr

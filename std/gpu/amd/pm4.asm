@@ -203,6 +203,38 @@ contract amd_pm4_emit_draw_index2_only
     stack_net 0
 end
 
+contract amd_pm4_emit_pfp_sync_me
+    inputs    rdi
+    outputs   rax
+    clobbers  r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract amd_pm4_emit_index_base
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract amd_pm4_emit_set_base
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract amd_pm4_emit_draw_index_indirect
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -950,6 +982,118 @@ amd_pm4_emit_draw_index2_only:
     mov [r10 + 12], eax         // idx_va_hi
     mov [r10 + 16], edx         // index_count
     mov dword [r10 + 20], apm4r.DI_SRC_SEL_DMA
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_pfp_sync_me(rdi=stream) -> rax=1/0
+// Stalls PFP until ME completes prior ACQUIRE_MEM / DMA / Compute writes (required before indirect draws!).
+amd_pm4_emit_pfp_sync_me:
+    test rdi, rdi
+    jz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 2]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_PFP_SYNC_ME << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], 0
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_index_base(rdi=stream, rsi=idx_gpu_va, edx=max_index_count) -> rax=1/0
+// Emits PKT3_INDEX_BASE (3 dw) + PKT3_INDEX_BUFFER_SIZE (2 dw) = 5 dwords for indirect indexed draws.
+amd_pm4_emit_index_base:
+    test rdi, rdi
+    jz .fail
+    test rsi, rsi
+    jz .fail
+    test rsi, 1
+    jnz .fail
+    test edx, edx
+    jz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 5]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (1 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_INDEX_BASE << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 4], esi
+    mov rax, rsi
+    shr rax, 32
+    mov [r10 + 8], eax
+    mov dword [r10 + 12], (3 << apm4r.PM4_TYPE3_SHIFT) | (apm4r.PKT3_INDEX_BUFFER_SIZE << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 16], edx
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_set_base(rdi=stream, rsi=indirect_gpu_va) -> rax=1/0
+// Emits 4-dword PKT3_SET_BASE (BASE_INDEX=1: DRAW_INDIRECT base address in GPU memory).
+amd_pm4_emit_set_base:
+    test rdi, rdi
+    jz .fail
+    test rsi, rsi
+    jz .fail
+    test rsi, 3
+    jnz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 4]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_BASE << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], 1
+    mov [r10 + 8], esi
+    mov rax, rsi
+    shr rax, 32
+    mov [r10 + 12], eax
+    mov [rdi + AmdPm4Stream.dwords], r9
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
+    ret
+
+// amd_pm4_emit_draw_index_indirect(rdi=stream, esi=byte_off, edx=base_vtx_sh_off, ecx=start_inst_sh_off) -> rax=1/0
+// Emits 5-dword PKT3_DRAW_INDEX_INDIRECT reading AmdDrawIndexedIndirectCmd at (SET_BASE + byte_off).
+amd_pm4_emit_draw_index_indirect:
+    test rdi, rdi
+    jz .fail
+    test esi, 3
+    jnz .fail
+    mov r8, [rdi + AmdPm4Stream.dwords]
+    lea r9, [r8 + 5]
+    cmp r9, [rdi + AmdPm4Stream.cap]
+    ja .fail
+    mov r10, [rdi + AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r10, [r10 + r8 * 4]
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (3 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DRAW_INDEX_INDIRECT << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 4], esi
+    mov [r10 + 8], edx
+    mov [r10 + 12], ecx
+    mov dword [r10 + 16], apm4r.DI_SRC_SEL_DMA
     mov [rdi + AmdPm4Stream.dwords], r9
     mov eax, 1
     ret

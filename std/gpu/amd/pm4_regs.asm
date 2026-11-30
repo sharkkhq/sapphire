@@ -19,15 +19,21 @@ CIK_UCONFIG_REG_OFFSET = 0x00030000
 
 // ---- Core PM4 Type-3 Opcodes (Mesa sid.h) ----
 PKT3_NOP                    = 0x10
+PKT3_SET_BASE               = 0x11
 PKT3_CLEAR_STATE            = 0x12
+PKT3_INDEX_BUFFER_SIZE      = 0x13
 PKT3_DISPATCH_DIRECT        = 0x15
+PKT3_DRAW_INDIRECT          = 0x24
+PKT3_DRAW_INDEX_INDIRECT    = 0x25
 PKT3_INDEX_BASE             = 0x26
 PKT3_DRAW_INDEX_2           = 0x27
 PKT3_CONTEXT_CONTROL        = 0x28
 PKT3_INDEX_TYPE             = 0x2a
+PKT3_DRAW_INDIRECT_MULTI    = 0x2c
 PKT3_DRAW_INDEX_AUTO        = 0x2d
 PKT3_NUM_INSTANCES          = 0x2f
 PKT3_WRITE_DATA             = 0x37
+PKT3_DRAW_INDEX_INDIRECT_MULTI = 0x38
 PKT3_WAIT_REG_MEM           = 0x3c
 PKT3_INDIRECT_BUFFER        = 0x3f
 PKT3_COPY_DATA              = 0x40
@@ -41,6 +47,16 @@ PKT3_SET_SH_REG             = 0x76
 PKT3_SET_UCONFIG_REG        = 0x79
 PKT3_SET_UCONFIG_REG_INDEX  = 0x7a
 PKT3_HDP_FLUSH              = 0x95
+
+// Hardware PKT3_DRAW_INDEX_INDIRECT command struct in GPU memory (20 bytes, matches VkDrawIndexedIndirectCommand)
+struct AmdDrawIndexedIndirectCmd
+    index_count:    u32         // +0
+    instance_count: u32         // +4  (atomically incremented by GPU compute shader!)
+    first_index:    u32         // +8
+    vertex_offset:  u32         // +12
+    first_instance: u32         // +16
+end
+assert AmdDrawIndexedIndirectCmd.SIZE == 20
 
 // ---- PKT3_WRITE_DATA Control Word Fields ----
 WRITE_DATA_DST_SEL_SHIFT      = 8

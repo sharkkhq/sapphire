@@ -60,7 +60,9 @@ SH_SYS_IN_UV_X     = 17
 SH_SYS_IN_UV_Y     = 18
 SH_SYS_IN_UV_Z     = 19
 SH_SYS_IN_UV_W     = 20
-SH_SYS_COUNT       = 21
+// GPU-driven instanced/indirect rendering: hardware VS instance_id (v3 on RDNA2/3)
+SH_SYS_INSTANCE_ID = 21
+SH_SYS_COUNT       = 22
 
 // ---- Portable Compute IR Opcodes ----
 SH_OP_END         = 0     // terminate shader invocation

@@ -135,6 +135,14 @@ contract amd_gfx_emit_viewport
     stack_net 0
 end
 
+contract amd_gfx_emit_draw_indirect
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  r8, r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -873,15 +881,15 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
-        // SPI_SHADER_PGM_RSRC1_VS & RSRC2_VS
+        // SPI_SHADER_PGM_RSRC1_VS & RSRC2_VS (VGPR_COMP_CNT=3 exposes hardware v3=instance_id!)
         mov eax, [r12 + AmdGfxDrawDesc.vs_vgprs]
         add eax, 7
         shr eax, 3
         sub eax, 1
         and eax, 0x3f
-        or eax, (0xc0 << ag3d.SPI_SHADER_PGM_RSRC1_VS_FLOAT_MODE_SHIFT) | ag3d.SPI_SHADER_PGM_RSRC1_VS_MEM_ORDERED_MASK | ag3d.SPI_SHADER_PGM_RSRC1_VS_FWD_PROGRESS_MASK
+        or eax, (0xc0 << ag3d.SPI_SHADER_PGM_RSRC1_VS_FLOAT_MODE_SHIFT) | (3 << ag3d.SPI_SHADER_PGM_RSRC1_VS_VGPR_COMP_CNT_SHIFT) | ag3d.SPI_SHADER_PGM_RSRC1_VS_MEM_ORDERED_MASK | ag3d.SPI_SHADER_PGM_RSRC1_VS_FWD_PROGRESS_MASK
         mov [rsp + frame.ud + 0], eax
-        mov dword [rsp + frame.ud + 4], 6 << ag3d.SPI_SHADER_PGM_RSRC2_VS_USER_SGPR_SHIFT
+        mov dword [rsp + frame.ud + 4], 8 << ag3d.SPI_SHADER_PGM_RSRC2_VS_USER_SGPR_SHIFT
         mov rdi, rbx
         mov esi, ag3d.SPI_SHADER_PGM_RSRC1_VS
         lea rdx, [rsp + frame.ud]
@@ -1664,6 +1672,61 @@ amd_gfx_emit_viewport:
         xor eax, eax
     .done:
     end
+    ret
+
+// amd_gfx_emit_draw_indirect(rdi=AmdPm4Stream*, rsi=vs_buf0_va_or_0, rdx=indirect_va, ecx=byte_off) -> rax=1/0
+// Inline leaf (zero calls!): optional SET_SH_REG(VS_4..5) + PKT3_SET_BASE + PKT3_DRAW_INDEX_INDIRECT.
+// Targets VS_6/VS_7 for base_vertex/start_instance so VS_0..5 (vb_va, stride, vs_buf0_va) stay intact!
+// Caller binds index buffer once via amd_pm4_emit_index_base() before indirect draws.
+amd_gfx_emit_draw_indirect:
+    test rdi, rdi
+    jz .fail
+    test rdx, rdx
+    jz .fail
+    test rdx, 3
+    jnz .fail
+    test ecx, 3
+    jnz .fail
+    mov r8, [rdi + apm4.AmdPm4Stream.dwords]
+    mov r10, [rdi + apm4.AmdPm4Stream.base]
+    test r10, r10
+    jz .fail
+    lea r9, [r8 + 13]           // worst case: 4 (SH) + 4 (SET_BASE) + 5 (DRAW_INDEX_INDIRECT)
+    cmp r9, [rdi + apm4.AmdPm4Stream.cap]
+    ja .fail
+    lea r10, [r10 + r8 * 4]
+
+    // Optional VS_4..5 update (vs_buf0_va / vs_unif_va)
+    test rsi, rsi
+    jz .set_base
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_SH_REG << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 16) - apm4r.SI_SH_REG_OFFSET) >> 2
+    mov [r10 + 8], esi
+    mov rax, rsi
+    shr rax, 32
+    mov [r10 + 12], eax
+    add r10, 16
+    add r8, 4
+
+.set_base:
+    mov dword [r10 + 0], (3 << apm4r.PM4_TYPE3_SHIFT) | (2 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_SET_BASE << apm4r.PM4_OPCODE_SHIFT)
+    mov dword [r10 + 4], 1
+    mov [r10 + 8], edx
+    mov rax, rdx
+    shr rax, 32
+    mov [r10 + 12], eax
+
+    mov dword [r10 + 16], (3 << apm4r.PM4_TYPE3_SHIFT) | (3 << apm4r.PM4_COUNT_SHIFT) | (apm4r.PKT3_DRAW_INDEX_INDIRECT << apm4r.PM4_OPCODE_SHIFT)
+    mov [r10 + 20], ecx
+    mov dword [r10 + 24], ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 24) - apm4r.SI_SH_REG_OFFSET) >> 2
+    mov dword [r10 + 28], ((ag3d.SPI_SHADER_USER_DATA_VS_0 + 28) - apm4r.SI_SH_REG_OFFSET) >> 2
+    mov dword [r10 + 32], apm4r.DI_SRC_SEL_DMA
+    add r8, 9
+    mov [rdi + apm4.AmdPm4Stream.dwords], r8
+    mov eax, 1
+    ret
+.fail:
+    xor eax, eax
     ret
 
 align 4

@@ -31,7 +31,8 @@ SH_SYS_GLOBAL_ID_X = 6
 SH_SYS_IN_POS_X    = 9
 SH_SYS_IN_COL_X    = 13
 SH_SYS_IN_UV_X     = 17
-SH_SYS_COUNT       = 21
+SH_SYS_INSTANCE_ID = 21
+SH_SYS_COUNT       = 22
 
 SH_OP_END         = 0
 SH_OP_MOV_IMM     = 1
@@ -2274,8 +2275,38 @@ parse_decl:
     bl sh_push_op
     b .pd_body
 
-    // RHS Form 2: local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z} | in_pos.{x,y,z,w} | in_col.{x,y,z,w}
+    // RHS Form 2: instance_id | local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z} | in_pos/col/uv.{x,y,z,w}
 .pd_rhs_sys:
+    mov x0, x25
+    adr x1, sh_s_instance_id
+    bl sys.strcaseeq
+    cbz x0, .pd_rhs_sys_dot
+    ldr x0, [sp, 272]
+    cmp x0, 1
+    b.ne .pd_line_err           // instance_id valid only in shader vertex
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_MOV_SYS
+    ldr x3, [sp, 192]
+    mov w4, SH_SYS_INSTANCE_ID
+    mov w5, 0
+    mov w6, 0
+    bl sh_push_op
+    b .pd_body
+
+.pd_rhs_sys_dot:
     ldr x1, [x22]
     add x2, x1, 2
     cmp x2, x21
@@ -3511,6 +3542,7 @@ sh_s_global_id:  byte "global_id", 0
 sh_s_in_pos:     byte "in_pos", 0
 sh_s_in_col:     byte "in_col", 0
 sh_s_in_uv:      byte "in_uv", 0
+sh_s_instance_id: byte "instance_id", 0
 sh_s_shader:     byte "shader", 0
 sh_s_as:         byte "as", 0
 sh_s_meta:       byte "meta", 0
@@ -3575,7 +3607,7 @@ sh_m_ea_tgt:     byte "unknown shader emit target (supported: adreno_a7xx, amd_r
 
 align 8
 sh_res_tbl:
-    qword sh_s_local_id, sh_s_wg_id, sh_s_global_id, sh_s_in_pos, sh_s_in_col, sh_s_in_uv
+    qword sh_s_local_id, sh_s_wg_id, sh_s_global_id, sh_s_in_pos, sh_s_in_col, sh_s_in_uv, sh_s_instance_id
     qword sh_s_buffer, sh_s_uniform, sh_s_texture, sh_s_sample2d, sh_s_let
     qword sh_s_load32, sh_s_store32, sh_s_end_shader, sh_s_end
     qword sh_s_shared, sh_s_ld_sh32, sh_s_st_sh32, sh_s_barrier, sh_s_atom_add
