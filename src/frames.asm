@@ -270,7 +270,15 @@ parse_save_reg:
     b.eq .psr_a64
     bl x86_enc.parse_reg
     cmp x0, x86_enc.XR_GP64
+    b.eq .psr_x64_gp
+    cmp x0, x86_enc.XR_XMM
     b.ne .psr_bad
+    cmp x1, 16
+    b.ge .psr_bad
+    mov x0, x1
+    mov x1, 1
+    b .psr_ret
+.psr_x64_gp:
     cmp x1, 4                   // reject rsp
     b.eq .psr_bad
     mov x0, x1
@@ -475,6 +483,67 @@ s_x64_push: byte "push ", 0
 s_x64_pop:  byte "pop ", 0
 
 align 4
+// emit_x64_xmm(x0=is_load(0=store,1=load), x1=rnum, x2=off, x3=ctx_ptr)
+emit_x64_xmm:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    sub sp, sp, 128
+    mov x19, x0                 // is_load
+    mov x20, x1                 // rnum
+    mov x21, x2                 // off
+    mov x22, x3                 // ctx*
+    mov x0, sp
+    cbnz x19, .exx_ld
+    adr x1, s_x64_mdu_st
+    bl buf_cstr
+    cbz x21, .exx_st_cl
+    adr x1, s_plus
+    bl buf_cstr
+    mov x1, x21
+    bl buf_u64
+.exx_st_cl:
+    adr x1, s_rbr_xmm
+    bl buf_cstr
+    mov x1, x20
+    bl buf_u64
+    b .exx_em
+.exx_ld:
+    adr x1, s_x64_mdu_ld
+    bl buf_cstr
+    mov x1, x20
+    bl buf_u64
+    adr x1, s_cm_owrsp
+    bl buf_cstr
+    cbz x21, .exx_ld_cl
+    adr x1, s_plus
+    bl buf_cstr
+    mov x1, x21
+    bl buf_u64
+.exx_ld_cl:
+    mov w2, ']'
+    strb w2, [x0], 1
+    strb wzr, [x0]
+.exx_em:
+    mov x0, sp
+    ldr x1, [x22, 0]
+    ldr x2, [x22, 8]
+    ldr x3, [x22, 16]
+    ldr x4, [x22, 24]
+    ldr x5, [x22, 32]
+    bl emit_synth_str
+    add sp, sp, 128
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+s_x64_mdu_st: byte "movdqu oword [rsp", 0
+s_x64_mdu_ld: byte "movdqu xmm", 0
+s_cm_owrsp:   byte ", oword [rsp", 0
+s_rbr_xmm:    byte "], xmm", 0
+s_plus:       byte " + ", 0
+align 4
+
 // emit_prologue(x0=mod, x1=scope, x2=bits, x3=fr*, x4=file, x5=line)
 emit_prologue:
     stp x29, x30, [sp, -128]!
@@ -642,6 +711,22 @@ emit_prologue:
     mov x1, x21
     mov x2, x20
     bl emit_prefix_u64
+    // Save XMM registers (16B slots starting at dsave_base)
+    ldr x22, [x19, FR_NSAVED_D]
+    cbz x22, .pr_ret
+    ldr x24, [x19, FR_DSAVE_BASE]
+    mov x23, 0
+.pr_x64_xmm_lp:
+    cmp x23, x22
+    b.ge .pr_ret
+    add x8, x19, FR_SAVED_D
+    ldrb w1, [x8, x23]
+    add x2, x24, x23, lsl 4
+    mov x0, 0                   // store
+    mov x3, x20
+    bl emit_x64_xmm
+    add x23, x23, 1
+    b .pr_x64_xmm_lp
 
 .pr_ret:
     ldp x23, x24, [sp, 48]
@@ -795,6 +880,23 @@ emit_epilogue:
     b .ep_ret
 
 .ep_x64:
+    // Restore XMM registers in reverse order before releasing frame
+    ldr x22, [x19, FR_NSAVED_D]
+    cbz x22, .ep_x64_add
+    ldr x24, [x19, FR_DSAVE_BASE]
+    sub x23, x22, 1
+.ep_x64_xmm_lp:
+    cmp x23, 0
+    b.lt .ep_x64_add
+    add x8, x19, FR_SAVED_D
+    ldrb w1, [x8, x23]
+    add x2, x24, x23, lsl 4
+    mov x0, 1                   // load
+    mov x3, x20
+    bl emit_x64_xmm
+    sub x23, x23, 1
+    b .ep_x64_xmm_lp
+.ep_x64_add:
     ldr x21, [x19, FR_FRAME_SZ]
     cbz x21, .ep_x64_pops
     adr x0, s_x64_add
@@ -961,6 +1063,49 @@ parse_open:
     bl sys.strcaseeq
     cbnz x0, .po_clause_lp
 
+    // Check abi.<role> inside `frame save` (e.g. abi.lr, abi.s0, abi.fs0)
+    mov x0, x25
+    adr x1, .kw_abi
+    bl sys.streq
+    cbz x0, .sv_phys
+    ldr x8, [x21]
+    add x10, x8, 2
+    cmp x10, x20
+    b.ge .sv_phys
+    mov x0, x19
+    add x1, x8, 1
+    bl lexer.tok_ptr
+    ldr x11, [x0, kyogre.TK_KIND]
+    cmp x11, kyogre.TOK_DOT
+    b.ne .sv_phys
+    mov x0, x19
+    add x1, x8, 2
+    bl lexer.tok_ptr
+    ldr x11, [x0, kyogre.TK_KIND]
+    cmp x11, kyogre.TOK_IDENT
+    b.ne .err_save_reg
+    ldr x0, [x0, kyogre.TK_TEXT]
+    add x8, x8, 3
+    str x8, [x21]
+    bl core.abi_resolve_role
+    cbz x0, .err_save_reg
+    cmp x0, 4                   // abi.lr on x86-64: 0-instruction no-op
+    b.eq .sv_after_reg
+    cmp x0, 1
+    b.eq .sv_abi_gp
+    cmp x0, 2
+    b.ne .err_save_reg
+    mov x26, x1
+    mov x27, 1
+    mov x9, x26
+    b .sv_add_range
+.sv_abi_gp:
+    mov x26, x1
+    mov x27, 0
+    mov x9, x26
+    b .sv_add_range
+
+.sv_phys:
     mov x0, x25
     bl parse_save_reg
     cmp x0, 0
@@ -1468,6 +1613,13 @@ parse_open:
     ldr x7, [x23, FR_OUTARGS_SZ]
     ldr x8, [x23, FR_LOCALS_SZ]
     add x7, x7, x8              // body_size
+    ldr x11, [x23, FR_NSAVED_D]
+    cbz x11, .lay_x64_no_xmm
+    add x12, x7, 15
+    and x12, x12, ~15           // dsave_base = align16(body_size)
+    str x12, [x23, FR_DSAVE_BASE]
+    add x7, x12, x11, lsl 4     // total = dsave_base + n_saved_d * 16
+.lay_x64_no_xmm:
     mov x8, 0                   // sub_b
     cbz x7, .lay_x64_al
     add x8, x7, 15
@@ -1580,6 +1732,7 @@ parse_open:
 .kw_locals:  byte "locals", 0
 .kw_outargs: byte "outargs", 0
 .kw_align:   byte "align", 0
+.kw_abi:     byte "abi", 0
 .s_SIZE:     byte "SIZE", 0
 .s_LOCALS:   byte "LOCALS", 0
 .s_OUTARGS:  byte "OUTARGS", 0

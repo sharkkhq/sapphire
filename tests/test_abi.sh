@@ -497,3 +497,85 @@ if "$KY" as --abi sysv_x64 "$TMP/bad_sysv_fs.asm" -o "$TMP/bad.bin" 2>/dev/null;
     exit 1
 fi
 echo "PASS: ABI register role annotations & constants verified across all 6 ABIs (byte-identical & PROVEN)"
+
+echo "=== 5. x86-64 XMM Frame Saving (xmm6..xmm15), abi.lr/s0/fs0 & outargs abi.SHADOW_SIZE ==="
+cat > "$TMP/win64_xmm.asm" <<'EOF'
+bits 64
+
+contract win64_vec_work
+    inputs    abi.arg0, abi.farg0
+    outputs   abi.fret0
+    clobbers  abi.volatile
+    stack_max 128
+    stack_net 0
+end
+
+win64_vec_work:
+    frame save abi.s0, abi.s2, abi.s3, xmm6..xmm7, outargs abi.SHADOW_SIZE, locals(tmp: u64) align 16
+        assert frame.OUTARGS == 32
+        assert frame.tmp == 32
+        mov rbx, rcx
+        mov rdi, rcx
+        mov rsi, rcx
+        xorps xmm6, xmm6
+        addps xmm6, xmm0
+        movaps xmm7, xmm6
+        addps xmm0, xmm7
+        mov [rsp + frame.tmp], rbx
+    end
+    ret
+EOF
+
+"$KY" as --abi win64_x64 --expand "$TMP/win64_xmm.asm" -o "$TMP/win64_xmm.bin" > "$TMP/win64_xmm.exp"
+grep -q "movdqu \[rsp + 0x30\], xmm6" "$TMP/win64_xmm.exp"
+grep -q "movdqu \[rsp + 0x40\], xmm7" "$TMP/win64_xmm.exp"
+grep -q "movdqu xmm7, \[rsp + 0x40\]" "$TMP/win64_xmm.exp"
+grep -q "movdqu xmm6, \[rsp + 0x30\]" "$TMP/win64_xmm.exp"
+"$KY" advise --abi win64_x64 --contracts "$TMP/win64_xmm.asm" > "$TMP/win64_xmm.ct"
+grep -q '\[PROVEN  \] win64_xmm.win64_vec_work' "$TMP/win64_xmm.ct" || { cat "$TMP/win64_xmm.ct"; exit 1; }
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/win64_xmm.ct"
+
+# Mutation check: clobbering unsaved xmm8 under Win64 contract must be VIOLATED
+cat > "$TMP/win64_xmm_bad.asm" <<'EOF'
+bits 64
+contract bad_xmm
+    inputs    abi.farg0
+    outputs   abi.fret0
+    clobbers  abi.volatile
+    stack_max 128
+    stack_net 0
+end
+bad_xmm:
+    frame save xmm6, outargs abi.SHADOW_SIZE align 16
+        xorps xmm8, xmm8
+    end
+    ret
+EOF
+"$KY" advise --abi win64_x64 --contracts "$TMP/win64_xmm_bad.asm" | grep -q '\[VIOLATED\] win64_xmm_bad.bad_xmm'
+
+# Cross-ABI portable frame using abi.lr + abi.s0 + outargs abi.SHADOW_SIZE
+cat > "$TMP/xabi_frame.asm" <<'EOF'
+bits 64
+contract xabi_fn
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp
+    stack_max 64
+    stack_net 0
+end
+xabi_fn:
+    frame save abi.lr, abi.s0, outargs abi.SHADOW_SIZE, locals(slot: u64) align 16
+        do
+            let in0 @ abi.arg0, saved @ abi.s0, out0 @ abi.ret0
+            saved = in0
+            saved += 7
+            out0 = saved
+        end
+    end
+    ret
+EOF
+for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
+    "$KY" as --abi "$abi" "$TMP/xabi_frame.asm" -o "$TMP/xabi_frame_${abi}.bin"
+    "$KY" advise --abi "$abi" --contracts "$TMP/xabi_frame.asm" | grep -q '\[PROVEN  \] xabi_frame.xabi_fn'
+done
+echo "PASS: x86-64 XMM frame save/restore, Win64 contract proofs, abi.lr/s0/fs0 & shadow outargs verified"

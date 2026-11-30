@@ -4852,16 +4852,37 @@ check_contracts:
     b .cc_propagate
 
 .cx_mov_rsp:
+    // Track GP spill/restore (`mov`) AND XMM spill/restore (`movdqu`/`movdqa`/`movups`/`movaps`)
+    mov x14, 0                  // is_xmm_mov = 0
     ldr x0, [sp, 24]
     adr x1, m_mov
     bl sys.streq
+    cbnz x0, .cx_mr_go
+    mov x14, 1
+    ldr x0, [sp, 24]
+    adr x1, d_xm_movdqu
+    bl sys.streq
+    cbnz x0, .cx_mr_go
+    ldr x0, [sp, 24]
+    adr x1, d_xm_movdqa
+    bl sys.streq
+    cbnz x0, .cx_mr_go
+    ldr x0, [sp, 24]
+    adr x1, d_xm_movups
+    bl sys.streq
+    cbnz x0, .cx_mr_go
+    ldr x0, [sp, 24]
+    adr x1, d_xm_movaps
+    bl sys.streq
     cbz x0, .cx_gen
+.cx_mr_go:
+    str x14, [sp, 56]           // save is_xmm_mov
     ldr x11, [sp, 32]
     cmp x11, 2
     b.ne .cx_gen
     ldr x12, [sp, 40]
     add x13, x12, x86_enc.XO_SIZE
-    // mov [rsp+off], r64?
+    // mov/movdqu [rsp+off], r64/xmm?
     ldr x2, [x12, x86_enc.XO_KIND]
     cmp x2, x86_enc.XOP_MEM
     b.ne .cx_mr_ld
@@ -4887,10 +4908,19 @@ check_contracts:
     ldr x2, [x13, x86_enc.XO_KIND]
     cmp x2, x86_enc.XOP_REG
     b.ne .cx_mrs_inv
+    ldr x14, [sp, 56]
     ldr x3, [x13, x86_enc.XO_RCLS]
+    cbnz x14, .cx_mrs_xmm
     cmp x3, x86_enc.XR_GP64
     b.ne .cx_mrs_inv
     ldr x2, [x13, x86_enc.XO_RNUM]
+    b .cx_mrs_save
+.cx_mrs_xmm:
+    cmp x3, x86_enc.XR_XMM
+    b.ne .cx_mrs_inv
+    ldr x2, [x13, x86_enc.XO_RNUM]
+    add x2, x2, 100
+.cx_mrs_save:
     add x0, sp, 296
     bl cstate_save_slot
     b .cc_propagate
@@ -4901,9 +4931,16 @@ check_contracts:
 .cx_mr_ld:
     cmp x2, x86_enc.XOP_REG
     b.ne .cx_gen
+    ldr x14, [sp, 56]
     ldr x3, [x12, x86_enc.XO_RCLS]
+    cbnz x14, .cx_mrl_chkx
     cmp x3, x86_enc.XR_GP64
     b.ne .cx_gen
+    b .cx_mrl_mem
+.cx_mrl_chkx:
+    cmp x3, x86_enc.XR_XMM
+    b.ne .cx_gen
+.cx_mrl_mem:
     ldr x2, [x13, x86_enc.XO_KIND]
     cmp x2, x86_enc.XOP_MEM
     b.ne .cx_gen
@@ -4915,8 +4952,8 @@ check_contracts:
     b.ne .cx_gen
     ldr x5, [x13, x86_enc.XO_IDX_CLS]
     cbnz x5, .cx_gen
-    ldr x14, [x12, x86_enc.XO_RNUM]
-    str x14, [sp, 48]
+    ldr x15, [x12, x86_enc.XO_RNUM]
+    str x15, [sp, 48]
     ldr x1, [x13, x86_enc.XO_DISP]
     mov x0, 0
     cbz x1, .cx_mrl_ok
@@ -4928,17 +4965,32 @@ check_contracts:
     sub x1, x6, x0
     add x0, sp, 296
     ldr x2, [sp, 48]
+    ldr x14, [sp, 56]
+    cbz x14, .cx_mrl_rst
+    add x2, x2, 100
+.cx_mrl_rst:
     bl cstate_try_restore
     cbnz x0, .cc_propagate
 .cx_mrl_fail:
-    ldr x14, [sp, 48]
+    ldr x15, [sp, 48]
     mov x5, 1
-    lsl x5, x5, x14
+    lsl x5, x5, x15
+    ldr x14, [sp, 56]
+    cbnz x14, .cx_mrl_fxmm
     ldr x6, [sp, 296 + CS_MREGS]
     orr x6, x6, x5
     str x6, [sp, 296 + CS_MREGS]
     mov x1, x5
     mov x2, 0
+    add x0, sp, 296
+    bl cstate_define
+    b .cc_propagate
+.cx_mrl_fxmm:
+    ldr x6, [sp, 296 + CS_MVECS]
+    orr x6, x6, x5
+    str x6, [sp, 296 + CS_MVECS]
+    mov x1, 0
+    mov x2, x5
     add x0, sp, 296
     bl cstate_define
     b .cc_propagate
@@ -5697,6 +5749,10 @@ d_xm_xgetbv:     byte "xgetbv",0
 d_xm_div:        byte "div",0
 d_xm_idiv:       byte "idiv",0
 d_xm_xchg:       byte "xchg",0
+d_xm_movdqu:     byte "movdqu",0
+d_xm_movdqa:     byte "movdqa",0
+d_xm_movups:     byte "movups",0
+d_xm_movaps:     byte "movaps",0
 d_xm_ucomiss:    byte "ucomiss",0
 d_xm_ucomisd:    byte "ucomisd",0
 d_xm_comiss:     byte "comiss",0
