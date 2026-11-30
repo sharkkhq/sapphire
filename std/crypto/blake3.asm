@@ -85,6 +85,38 @@ contract blake3_hash
     stack_net 0
 end
 
+contract b3_transpose8x8_avx2
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rdi, ymm0..ymm15, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract blake3_hash8_chunks_avx2
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm15, flags
+    stack_max 1088
+    stack_net 0
+end
+
+contract blake3_update_avx2
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm15, flags
+    stack_max 1664
+    stack_net 0
+end
+
+contract blake3_hash_avx2
+    inputs    rdi, rsi, rdx, rcx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, ymm0..ymm15, flags
+    stack_max 3712
+    stack_net 0
+end
+
 region text, align=16
 
 align 16
@@ -608,6 +640,660 @@ blake3_hash:
         mov rsi, rbx
         mov rdx, r12
         call blake3_update
+        lea rdi, [rsp + frame.ctx]
+        mov rsi, r13
+        mov rdx, r14
+        call blake3_final
+    end
+    ret
+
+end
+
+// AVX2 8-chunk lockstep parallel Merkle-tree engine for BLAKE3 (explicitly gate via std/simd/cpu.asm::has_avx2).
+// Compresses 8 independent 1,024-byte chunks (8 KiB) simultaneously across 8x32-bit YMM lanes!
+region text_avx2, align=32, requires=avx2
+
+align 32
+b3_shuf_r16:
+    byte 2,3,0,1, 6,7,4,5, 10,11,8,9, 14,15,12,13, 2,3,0,1, 6,7,4,5, 10,11,8,9, 14,15,12,13
+b3_shuf_r8:
+    byte 1,2,3,0, 5,6,7,4, 9,10,11,8, 13,14,15,12, 1,2,3,0, 5,6,7,4, 9,10,11,8, 13,14,15,12
+
+// b3_transpose8x8_avx2(rdi=src, rsi=dst_256B, rdx=src_row_stride)
+// Transposes 8 rows of 8 u32s (at stride rdx) into 8 contiguous 32-byte columns at [rsi].
+align 16
+b3_transpose8x8_avx2:
+    vmovdqu ymm0, ymmword [rdi]
+    add rdi, rdx
+    vmovdqu ymm1, ymmword [rdi]
+    add rdi, rdx
+    vmovdqu ymm2, ymmword [rdi]
+    add rdi, rdx
+    vmovdqu ymm3, ymmword [rdi]
+    add rdi, rdx
+    vmovdqu ymm4, ymmword [rdi]
+    add rdi, rdx
+    vmovdqu ymm5, ymmword [rdi]
+    add rdi, rdx
+    vmovdqu ymm6, ymmword [rdi]
+    add rdi, rdx
+    vmovdqu ymm7, ymmword [rdi]
+
+    vpunpckldq ymm8,  ymm0, ymm1
+    vpunpckhdq ymm9,  ymm0, ymm1
+    vpunpckldq ymm10, ymm2, ymm3
+    vpunpckhdq ymm11, ymm2, ymm3
+    vpunpckldq ymm12, ymm4, ymm5
+    vpunpckhdq ymm13, ymm4, ymm5
+    vpunpckldq ymm14, ymm6, ymm7
+    vpunpckhdq ymm15, ymm6, ymm7
+
+    vpunpcklqdq ymm0, ymm8,  ymm10
+    vpunpckhqdq ymm1, ymm8,  ymm10
+    vpunpcklqdq ymm2, ymm9,  ymm11
+    vpunpckhqdq ymm3, ymm9,  ymm11
+    vpunpcklqdq ymm4, ymm12, ymm14
+    vpunpckhqdq ymm5, ymm12, ymm14
+    vpunpcklqdq ymm6, ymm13, ymm15
+    vpunpckhqdq ymm7, ymm13, ymm15
+
+    vperm2i128 ymm8,  ymm0, ymm4, 0x20
+    vperm2i128 ymm9,  ymm1, ymm5, 0x20
+    vperm2i128 ymm10, ymm2, ymm6, 0x20
+    vperm2i128 ymm11, ymm3, ymm7, 0x20
+    vperm2i128 ymm12, ymm0, ymm4, 0x31
+    vperm2i128 ymm13, ymm1, ymm5, 0x31
+    vperm2i128 ymm14, ymm2, ymm6, 0x31
+    vperm2i128 ymm15, ymm3, ymm7, 0x31
+
+    vmovdqu ymmword [rsi + 0],   ymm8
+    vmovdqu ymmword [rsi + 32],  ymm9
+    vmovdqu ymmword [rsi + 64],  ymm10
+    vmovdqu ymmword [rsi + 96],  ymm11
+    vmovdqu ymmword [rsi + 128], ymm12
+    vmovdqu ymmword [rsi + 160], ymm13
+    vmovdqu ymmword [rsi + 192], ymm14
+    vmovdqu ymmword [rsi + 224], ymm15
+    ret
+
+// blake3_hash8_chunks_avx2(rdi=const u8* in_8k, rsi=u64 start_ctr, rdx=u8* out_8cvs_256B)
+// Compresses 8 contiguous 1,024-byte chunks (8,192 bytes) in 8-way AVX2 lockstep!
+align 16
+blake3_hash8_chunks_avx2:
+    frame save rbx, r12, r13, r14, r15, locals(cv_v: u32[64], m_v: u32[128], sv: u32[32], ctr_lo: u32[8], ctr_hi: u32[8], out_p: u64, in_p: u64), align 16
+        mov [rsp + frame.in_p], rdi
+        mov [rsp + frame.out_p], rdx
+
+        // Precompute ctr_lo[0..7] and ctr_hi[0..7] for start_ctr + 0..7
+        xor ecx, ecx
+    .mk_ctr:
+        lea rax, [rsi + rcx]
+        mov [rsp + frame.ctr_lo + rcx * 4], eax
+        shr rax, 32
+        mov [rsp + frame.ctr_hi + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .mk_ctr
+
+        // Initialize cv_v[0..7] = broadcast(b3_iv[0..7])
+        lea r8, [rel b3_iv]
+        xor ecx, ecx
+    .init_cv:
+        vpbroadcastd ymm0, dword [r8 + rcx * 4]
+        mov eax, ecx
+        shl eax, 5
+        lea r9, [rsp + frame.cv_v]
+        vmovdqu ymmword [r9 + rax], ymm0
+        add ecx, 1
+        cmp ecx, 8
+        jb .init_cv
+
+        // Loop over 16 blocks (b = 0..15, each 64B inside each 1024B chunk)
+        xor ebx, ebx
+    .blk_lp:
+        // Transpose 8x16 u32 message words into m_v[0..15] (512 bytes)
+        mov eax, ebx
+        shl eax, 6                          // b * 64
+        mov rdi, [rsp + frame.in_p]
+        add rdi, rax
+        lea rsi, [rsp + frame.m_v]
+        mov edx, 1024
+        call b3_transpose8x8_avx2
+
+        mov eax, ebx
+        shl eax, 6
+        add eax, 32
+        mov rdi, [rsp + frame.in_p]
+        add rdi, rax
+        lea rsi, [rsp + frame.m_v + 256]
+        mov edx, 1024
+        call b3_transpose8x8_avx2
+
+        // Load v[0..7] = cv_v[0..7], v[8..11] = IV[0..3]
+        lea r9, [rsp + frame.cv_v]
+        vmovdqu ymm0,  ymmword [r9 + 0]
+        vmovdqu ymm1,  ymmword [r9 + 32]
+        vmovdqu ymm2,  ymmword [r9 + 64]
+        vmovdqu ymm3,  ymmword [r9 + 96]
+        vmovdqu ymm4,  ymmword [r9 + 128]
+        vmovdqu ymm5,  ymmword [r9 + 160]
+        vmovdqu ymm6,  ymmword [r9 + 192]
+        vmovdqu ymm7,  ymmword [r9 + 224]
+        lea r8, [rel b3_iv]
+        vpbroadcastd ymm8,  dword [r8 + 0]
+        vpbroadcastd ymm9,  dword [r8 + 4]
+        vpbroadcastd ymm10, dword [r8 + 8]
+        vpbroadcastd ymm11, dword [r8 + 12]
+
+        // Setup sv[0..3] = [ctr_lo, ctr_hi, 64, flags(b==0 ? 1 : (b==15 ? 2 : 0))]
+        vmovdqu ymm12, ymmword [rsp + frame.ctr_lo]
+        vmovdqu ymmword [rsp + frame.sv + 0], ymm12
+        vmovdqu ymm12, ymmword [rsp + frame.ctr_hi]
+        vmovdqu ymmword [rsp + frame.sv + 32], ymm12
+        mov eax, 64
+        vmovd xmm12, eax
+        vpbroadcastd ymm12, xmm12
+        vmovdqu ymmword [rsp + frame.sv + 64], ymm12
+        xor eax, eax
+        test ebx, ebx
+        jnz .chk_end
+        mov eax, B3_CHUNK_START
+        jmp .set_flg
+    .chk_end:
+        cmp ebx, 15
+        jne .set_flg
+        mov eax, B3_CHUNK_END
+    .set_flg:
+        vmovd xmm12, eax
+        vpbroadcastd ymm12, xmm12
+        vmovdqu ymmword [rsp + frame.sv + 96], ymm12
+
+        // Load rotate masks into ymm14 (ror16) & ymm15 (ror8)
+        vmovdqa ymm14, ymmword [rel b3_shuf_r16]
+        vmovdqa ymm15, ymmword [rel b3_shuf_r8]
+
+        // 7 rounds of 8-way AVX2 BLAKE3
+        lea r12, [rsp + frame.m_v]
+        lea r13, [rsp + frame.sv]
+        lea r14, [rel b3_sched]
+        xor r15d, r15d
+    .rnd_lp:
+        mov eax, r15d
+        shl eax, 4
+        lea rcx, [r14 + rax]                // s = &b3_sched[r*16]
+
+        // Col 0: G(v0, v4, v8, sv0, s[0], s[1])
+        vmovdqu ymm12, ymmword [r13 + 0]
+        movzx eax, byte [rcx + 0]
+        shl eax, 5
+        vpaddd ymm0, ymm0, ymm4
+        vpaddd ymm0, ymm0, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm0
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm8, ymm8, ymm12
+        vpxor ymm4, ymm4, ymm8
+        vpsrld ymm13, ymm4, 12
+        vpslld ymm4, ymm4, 20
+        vpxor ymm4, ymm4, ymm13
+        movzx eax, byte [rcx + 1]
+        shl eax, 5
+        vpaddd ymm0, ymm0, ymm4
+        vpaddd ymm0, ymm0, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm0
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm8, ymm8, ymm12
+        vpxor ymm4, ymm4, ymm8
+        vpsrld ymm13, ymm4, 7
+        vpslld ymm4, ymm4, 25
+        vpxor ymm4, ymm4, ymm13
+        vmovdqu ymmword [r13 + 0], ymm12
+
+        // Col 1: G(v1, v5, v9, sv1, s[2], s[3])
+        vmovdqu ymm12, ymmword [r13 + 32]
+        movzx eax, byte [rcx + 2]
+        shl eax, 5
+        vpaddd ymm1, ymm1, ymm5
+        vpaddd ymm1, ymm1, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm1
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm9, ymm9, ymm12
+        vpxor ymm5, ymm5, ymm9
+        vpsrld ymm13, ymm5, 12
+        vpslld ymm5, ymm5, 20
+        vpxor ymm5, ymm5, ymm13
+        movzx eax, byte [rcx + 3]
+        shl eax, 5
+        vpaddd ymm1, ymm1, ymm5
+        vpaddd ymm1, ymm1, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm1
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm9, ymm9, ymm12
+        vpxor ymm5, ymm5, ymm9
+        vpsrld ymm13, ymm5, 7
+        vpslld ymm5, ymm5, 25
+        vpxor ymm5, ymm5, ymm13
+        vmovdqu ymmword [r13 + 32], ymm12
+
+        // Col 2: G(v2, v6, v10, sv2, s[4], s[5])
+        vmovdqu ymm12, ymmword [r13 + 64]
+        movzx eax, byte [rcx + 4]
+        shl eax, 5
+        vpaddd ymm2, ymm2, ymm6
+        vpaddd ymm2, ymm2, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm2
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm10, ymm10, ymm12
+        vpxor ymm6, ymm6, ymm10
+        vpsrld ymm13, ymm6, 12
+        vpslld ymm6, ymm6, 20
+        vpxor ymm6, ymm6, ymm13
+        movzx eax, byte [rcx + 5]
+        shl eax, 5
+        vpaddd ymm2, ymm2, ymm6
+        vpaddd ymm2, ymm2, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm2
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm10, ymm10, ymm12
+        vpxor ymm6, ymm6, ymm10
+        vpsrld ymm13, ymm6, 7
+        vpslld ymm6, ymm6, 25
+        vpxor ymm6, ymm6, ymm13
+        vmovdqu ymmword [r13 + 64], ymm12
+
+        // Col 3: G(v3, v7, v11, sv3, s[6], s[7])
+        vmovdqu ymm12, ymmword [r13 + 96]
+        movzx eax, byte [rcx + 6]
+        shl eax, 5
+        vpaddd ymm3, ymm3, ymm7
+        vpaddd ymm3, ymm3, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm3
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm11, ymm11, ymm12
+        vpxor ymm7, ymm7, ymm11
+        vpsrld ymm13, ymm7, 12
+        vpslld ymm7, ymm7, 20
+        vpxor ymm7, ymm7, ymm13
+        movzx eax, byte [rcx + 7]
+        shl eax, 5
+        vpaddd ymm3, ymm3, ymm7
+        vpaddd ymm3, ymm3, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm3
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm11, ymm11, ymm12
+        vpxor ymm7, ymm7, ymm11
+        vpsrld ymm13, ymm7, 7
+        vpslld ymm7, ymm7, 25
+        vpxor ymm7, ymm7, ymm13
+        // Keep sv3 live in ymm12 for Diag 0!
+
+        // Diag 0: G(v0, v5, v10, sv3=ymm12, s[8], s[9])
+        movzx eax, byte [rcx + 8]
+        shl eax, 5
+        vpaddd ymm0, ymm0, ymm5
+        vpaddd ymm0, ymm0, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm0
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm10, ymm10, ymm12
+        vpxor ymm5, ymm5, ymm10
+        vpsrld ymm13, ymm5, 12
+        vpslld ymm5, ymm5, 20
+        vpxor ymm5, ymm5, ymm13
+        movzx eax, byte [rcx + 9]
+        shl eax, 5
+        vpaddd ymm0, ymm0, ymm5
+        vpaddd ymm0, ymm0, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm0
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm10, ymm10, ymm12
+        vpxor ymm5, ymm5, ymm10
+        vpsrld ymm13, ymm5, 7
+        vpslld ymm5, ymm5, 25
+        vpxor ymm5, ymm5, ymm13
+        vmovdqu ymmword [r13 + 96], ymm12
+
+        // Diag 1: G(v1, v6, v11, sv0, s[10], s[11])
+        vmovdqu ymm12, ymmword [r13 + 0]
+        movzx eax, byte [rcx + 10]
+        shl eax, 5
+        vpaddd ymm1, ymm1, ymm6
+        vpaddd ymm1, ymm1, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm1
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm11, ymm11, ymm12
+        vpxor ymm6, ymm6, ymm11
+        vpsrld ymm13, ymm6, 12
+        vpslld ymm6, ymm6, 20
+        vpxor ymm6, ymm6, ymm13
+        movzx eax, byte [rcx + 11]
+        shl eax, 5
+        vpaddd ymm1, ymm1, ymm6
+        vpaddd ymm1, ymm1, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm1
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm11, ymm11, ymm12
+        vpxor ymm6, ymm6, ymm11
+        vpsrld ymm13, ymm6, 7
+        vpslld ymm6, ymm6, 25
+        vpxor ymm6, ymm6, ymm13
+        vmovdqu ymmword [r13 + 0], ymm12
+
+        // Diag 2: G(v2, v7, v8, sv1, s[12], s[13])
+        vmovdqu ymm12, ymmword [r13 + 32]
+        movzx eax, byte [rcx + 12]
+        shl eax, 5
+        vpaddd ymm2, ymm2, ymm7
+        vpaddd ymm2, ymm2, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm2
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm8, ymm8, ymm12
+        vpxor ymm7, ymm7, ymm8
+        vpsrld ymm13, ymm7, 12
+        vpslld ymm7, ymm7, 20
+        vpxor ymm7, ymm7, ymm13
+        movzx eax, byte [rcx + 13]
+        shl eax, 5
+        vpaddd ymm2, ymm2, ymm7
+        vpaddd ymm2, ymm2, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm2
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm8, ymm8, ymm12
+        vpxor ymm7, ymm7, ymm8
+        vpsrld ymm13, ymm7, 7
+        vpslld ymm7, ymm7, 25
+        vpxor ymm7, ymm7, ymm13
+        vmovdqu ymmword [r13 + 32], ymm12
+
+        // Diag 3: G(v3, v4, v9, sv2, s[14], s[15])
+        vmovdqu ymm12, ymmword [r13 + 64]
+        movzx eax, byte [rcx + 14]
+        shl eax, 5
+        vpaddd ymm3, ymm3, ymm4
+        vpaddd ymm3, ymm3, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm3
+        vpshufb ymm12, ymm12, ymm14
+        vpaddd ymm9, ymm9, ymm12
+        vpxor ymm4, ymm4, ymm9
+        vpsrld ymm13, ymm4, 12
+        vpslld ymm4, ymm4, 20
+        vpxor ymm4, ymm4, ymm13
+        movzx eax, byte [rcx + 15]
+        shl eax, 5
+        vpaddd ymm3, ymm3, ymm4
+        vpaddd ymm3, ymm3, ymmword [r12 + rax]
+        vpxor ymm12, ymm12, ymm3
+        vpshufb ymm12, ymm12, ymm15
+        vpaddd ymm9, ymm9, ymm12
+        vpxor ymm4, ymm4, ymm9
+        vpsrld ymm13, ymm4, 7
+        vpslld ymm4, ymm4, 25
+        vpxor ymm4, ymm4, ymm13
+        vmovdqu ymmword [r13 + 64], ymm12
+
+        add r15d, 1
+        cmp r15d, 7
+        jb .rnd_lp
+
+        // Update cv_v[0..7] = v[0..7] ^ v[8..15]
+        lea r9, [rsp + frame.cv_v]
+        vpxor ymm0, ymm0, ymm8
+        vpxor ymm1, ymm1, ymm9
+        vpxor ymm2, ymm2, ymm10
+        vpxor ymm3, ymm3, ymm11
+        vpxor ymm4, ymm4, ymmword [r13 + 0]
+        vpxor ymm5, ymm5, ymmword [r13 + 32]
+        vpxor ymm6, ymm6, ymmword [r13 + 64]
+        vpxor ymm7, ymm7, ymmword [r13 + 96]
+        vmovdqu ymmword [r9 + 0],   ymm0
+        vmovdqu ymmword [r9 + 32],  ymm1
+        vmovdqu ymmword [r9 + 64],  ymm2
+        vmovdqu ymmword [r9 + 96],  ymm3
+        vmovdqu ymmword [r9 + 128], ymm4
+        vmovdqu ymmword [r9 + 160], ymm5
+        vmovdqu ymmword [r9 + 192], ymm6
+        vmovdqu ymmword [r9 + 224], ymm7
+
+        add ebx, 1
+        cmp ebx, 16
+        jb .blk_lp
+
+        // Transpose cv_v[0..7] -> 8 contiguous 32-byte CVs at [out_p]
+        lea rdi, [rsp + frame.cv_v]
+        mov rsi, [rsp + frame.out_p]
+        mov edx, 32
+        call b3_transpose8x8_avx2
+        vzeroupper
+    end
+    ret
+
+// blake3_update_avx2(rdi=Blake3Ctx*, rsi=const u8* data, rdx=len)
+// Uses 8-chunk lockstep AVX2 compression whenever chunk-aligned and strictly > 8192 bytes remain!
+align 16
+blake3_update_avx2:
+    frame save rbx, r12, r13, r14, r15, locals(cvs8: u32[64], new_cv: u32[8], pblk: u8[64], out16: u32[16], ci: u32, pad0: u32), align 16
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+
+        // Fast path: if chunk-aligned (buf_len==0 && blocks_c==0) and > 8192 bytes remain, batch 8 KiB at a time!
+        // First, if we are mid-chunk and have >= 9216 bytes remaining, finish the current chunk to align to 1024B.
+        cmp r13, 9216
+        jb .chk_fast
+        movzx eax, byte [rbx + Blake3Ctx.blocks_c]
+        movzx ecx, byte [rbx + Blake3Ctx.buf_len]
+        mov edx, eax
+        shl edx, 6
+        add edx, ecx
+        test edx, edx
+        jz .fast_lp
+        // Feed (1024 - edx) bytes to reach exact end of current chunk, then 1 more? Better: feed (1024 - edx) + flush!
+        mov r14d, 1024
+        sub r14d, edx
+        test r14d, r14d
+        jz .flush_cur
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r14
+        call blake3_update
+        add r12, r14
+        sub r13, r14
+    .flush_cur:
+        // Finish the now-full chunk (blocks_c==15 && buf_len==64) since > 8192 bytes still follow!
+        mov rdi, rbx
+        lea rsi, [rbx + Blake3Ctx.buf]
+        mov edx, 64
+        mov rcx, [rbx + Blake3Ctx.chunk_ctr]
+        movzx r8d, byte [rbx + Blake3Ctx.flags]
+        or r8d, B3_CHUNK_END
+        lea r9, [rsp + frame.out16]
+        call blake3_compress
+        xor ecx, ecx
+    .fc_cp:
+        mov eax, [rsp + frame.out16 + rcx * 4]
+        mov [rsp + frame.new_cv + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .fc_cp
+        mov r14, [rbx + Blake3Ctx.chunk_ctr]
+        add r14, 1
+        mov [rbx + Blake3Ctx.chunk_ctr], r14
+    .fc_mg:
+        test r14, 1
+        jnz .fc_push
+        movzx eax, byte [rbx + Blake3Ctx.cv_stack_n]
+        sub eax, 1
+        mov [rbx + Blake3Ctx.cv_stack_n], al
+        shl eax, 5
+        lea r15, [rbx + Blake3Ctx.cv_stack]
+        add r15, rax
+        xor ecx, ecx
+    .fc_pb:
+        mov eax, [r15 + rcx * 4]
+        mov [rsp + frame.pblk + rcx * 4], eax
+        mov eax, [rsp + frame.new_cv + rcx * 4]
+        mov [rsp + frame.pblk + 32 + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .fc_pb
+        lea rdi, [rbx + Blake3Ctx.key]
+        lea rsi, [rsp + frame.pblk]
+        mov edx, 64
+        xor ecx, ecx
+        movzx r8d, byte [rbx + Blake3Ctx.flags]
+        or r8d, B3_PARENT
+        lea r9, [rsp + frame.out16]
+        call blake3_compress
+        xor ecx, ecx
+    .fc_pc:
+        mov eax, [rsp + frame.out16 + rcx * 4]
+        mov [rsp + frame.new_cv + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .fc_pc
+        shr r14, 1
+        jmp .fc_mg
+    .fc_push:
+        movzx eax, byte [rbx + Blake3Ctx.cv_stack_n]
+        mov edx, eax
+        add edx, 1
+        mov [rbx + Blake3Ctx.cv_stack_n], dl
+        shl eax, 5
+        lea r15, [rbx + Blake3Ctx.cv_stack]
+        add r15, rax
+        xor ecx, ecx
+    .fc_st:
+        mov eax, [rsp + frame.new_cv + rcx * 4]
+        mov [r15 + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .fc_st
+        xor ecx, ecx
+    .fc_rst:
+        mov eax, [rbx + Blake3Ctx.key + rcx * 4]
+        mov [rbx + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .fc_rst
+        mov byte [rbx + Blake3Ctx.buf_len], 0
+        mov byte [rbx + Blake3Ctx.blocks_c], 0
+
+    .chk_fast:
+        movzx eax, byte [rbx + Blake3Ctx.blocks_c]
+        movzx ecx, byte [rbx + Blake3Ctx.buf_len]
+        or eax, ecx
+        jnz .tail
+    .fast_lp:
+        cmp r13, 8192
+        jbe .tail
+
+        // Hash 8 chunks (8,192 bytes) in parallel with AVX2!
+        mov rdi, r12
+        mov rsi, [rbx + Blake3Ctx.chunk_ctr]
+        lea rdx, [rsp + frame.cvs8]
+        call blake3_hash8_chunks_avx2
+
+        // Push & merge all 8 chunk CVs onto the Merkle stack
+        mov dword [rsp + frame.ci], 0
+    .ci_lp:
+        mov eax, [rsp + frame.ci]
+        cmp eax, 8
+        jae .batch_adv
+        shl eax, 5
+        lea rsi, [rsp + frame.cvs8]
+        add rsi, rax
+        xor ecx, ecx
+    .ci_cp:
+        mov eax, [rsi + rcx * 4]
+        mov [rsp + frame.new_cv + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .ci_cp
+
+        mov r14, [rbx + Blake3Ctx.chunk_ctr]
+        add r14, 1
+        mov [rbx + Blake3Ctx.chunk_ctr], r14
+    .ci_mg:
+        test r14, 1
+        jnz .ci_push
+        movzx eax, byte [rbx + Blake3Ctx.cv_stack_n]
+        sub eax, 1
+        mov [rbx + Blake3Ctx.cv_stack_n], al
+        shl eax, 5
+        lea r15, [rbx + Blake3Ctx.cv_stack]
+        add r15, rax
+        xor ecx, ecx
+    .ci_pb:
+        mov eax, [r15 + rcx * 4]
+        mov [rsp + frame.pblk + rcx * 4], eax
+        mov eax, [rsp + frame.new_cv + rcx * 4]
+        mov [rsp + frame.pblk + 32 + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .ci_pb
+        lea rdi, [rbx + Blake3Ctx.key]
+        lea rsi, [rsp + frame.pblk]
+        mov edx, 64
+        xor ecx, ecx
+        movzx r8d, byte [rbx + Blake3Ctx.flags]
+        or r8d, B3_PARENT
+        lea r9, [rsp + frame.out16]
+        call blake3_compress
+        xor ecx, ecx
+    .ci_pc:
+        mov eax, [rsp + frame.out16 + rcx * 4]
+        mov [rsp + frame.new_cv + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .ci_pc
+        shr r14, 1
+        jmp .ci_mg
+    .ci_push:
+        movzx eax, byte [rbx + Blake3Ctx.cv_stack_n]
+        mov edx, eax
+        add edx, 1
+        mov [rbx + Blake3Ctx.cv_stack_n], dl
+        shl eax, 5
+        lea r15, [rbx + Blake3Ctx.cv_stack]
+        add r15, rax
+        xor ecx, ecx
+    .ci_st:
+        mov eax, [rsp + frame.new_cv + rcx * 4]
+        mov [r15 + rcx * 4], eax
+        add ecx, 1
+        cmp ecx, 8
+        jb .ci_st
+        add dword [rsp + frame.ci], 1
+        jmp .ci_lp
+
+    .batch_adv:
+        add r12, 8192
+        sub r13, 8192
+        jmp .fast_lp
+
+    .tail:
+        test r13, r13
+        jz .done
+        mov rdi, rbx
+        mov rsi, r12
+        mov rdx, r13
+        call blake3_update
+    .done:
+    end
+    ret
+
+// blake3_hash_avx2(rdi=data, rsi=len, rdx=out, rcx=out_len)
+align 16
+blake3_hash_avx2:
+    frame save rbx, r12, r13, r14, locals(ctx: Blake3Ctx), align 16
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        mov r14, rcx
+        lea rdi, [rsp + frame.ctx]
+        call blake3_init
+        lea rdi, [rsp + frame.ctx]
+        mov rsi, rbx
+        mov rdx, r12
+        call blake3_update_avx2
         lea rdi, [rsp + frame.ctx]
         mov rsi, r13
         mov rdx, r14
