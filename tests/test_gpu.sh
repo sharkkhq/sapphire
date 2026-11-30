@@ -2594,6 +2594,14 @@ if command -v readelf >/dev/null 2>&1; then
     readelf -l "$TMP/amd_pbr_viewer_sh" | grep -q 'GNU_STACK'
 fi
 echo "    OK: amd_pbr_viewer ($(wc -c < "$TMP/amd_pbr_viewer_sh") B, W^X hardened, ${VIEWER_PROV}/${VIEWER_PROV} contracts PROVEN, 0 findings)"
+# 25b-gc. Verify --gc prunes unused library routines (36864 B -> 32768 B, 100% PROVEN, 0 findings)
+"$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 --gc -I . --map "$TMP/amd_pbr_gc.map" examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_gc"
+test "$(wc -c < "$TMP/amd_pbr_viewer_gc")" -lt "$(wc -c < "$TMP/amd_pbr_viewer_sh")"
+grep -q '^gc:         kept ' "$TMP/amd_pbr_gc.map"
+"$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_gc_ct.txt"
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_gc_ct.txt"
+test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/amd_pbr_viewer.asm)"
+echo "    OK: amd_pbr_viewer --gc ($(wc -c < "$TMP/amd_pbr_viewer_gc") B, $(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_gc_ct.txt") contracts PROVEN, 0 findings)"
 
 # 25c. Live headless Wayland + X11 + RX 6700 XT smoke test if offscreen & AMDGPU present
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then

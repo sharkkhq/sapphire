@@ -1118,3 +1118,159 @@ for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10 shader_ir; do
     cmp "$TMP/sh_d_${tgt}.bin" "$TMP/sh_e_${tgt}.bin"
 done
 echo "PASS: --gpu profiles, if_gpu, gpu.* constants, emit as gpu.target & *_gpu*_abi*.asm verified"
+
+echo "=== 11. Assembly-Time Dead-Routine Elimination (--gc) ==="
+mkdir -p "$TMP/gc_unit"
+
+# 11a. x86-64 raw mode: live + transitive helper + alias chain + data table + fall-through vs dead routines/tables
+cat > "$TMP/gc_unit/lib_x64.asm" <<'EOF'
+bits 64
+alias pub_entry = live_fn
+region text, align=16
+live_fn:
+    call helper_fn
+    lea rcx, [rel live_tbl]
+    add eax, [rcx]
+    ret
+helper_fn:
+    mov eax, 10
+    // Intentional fall-through into ft_tail!
+ft_tail:
+    add eax, 5
+    ret
+live_tbl:
+    dword 27
+dead_fn:
+    call dead_helper
+    lea rcx, [rel dead_tbl]
+    add eax, [rcx]
+    ret
+dead_helper:
+    mov eax, 999
+    ret
+dead_tbl:
+    qword 0x1122334455667788, 0x99aabbccddeeff00
+end
+EOF
+
+cat > "$TMP/gc_unit/anon.asm" <<'EOF'
+region text
+    byte 0xDE, 0xAD, 0xBE, 0xEF
+end
+EOF
+
+cat > "$TMP/gc_unit/app_x64.asm" <<'EOF'
+bits 64
+org 0x1000
+import "lib_x64.asm" as lib
+import "anon.asm" as anon
+_start:
+    call lib.pub_entry
+    ret
+emit lib.text
+emit anon.text
+EOF
+
+"$KY" as --abi sysv_x64 --map "$TMP/gc_x64_no.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_no.bin"
+"$KY" as --abi sysv_x64 --gc --map "$TMP/gc_x64_yes.map" "$TMP/gc_unit/app_x64.asm" -o "$TMP/gc_x64_yes.bin"
+SZ_NO=$(wc -c < "$TMP/gc_x64_no.bin")
+SZ_YES=$(wc -c < "$TMP/gc_x64_yes.bin")
+test "$SZ_YES" -lt "$SZ_NO"
+grep -q "^gc:         kept 4/7 imported routines, pruned 3 " "$TMP/gc_x64_yes.map"
+# Verify unlabeled anon payload bytes (DE AD BE EF) were NOT pruned
+od -An -tx1 "$TMP/gc_x64_yes.bin" | tr -d ' \n' | grep -q "deadbeef"
+
+# 11b. AArch64 raw mode: live + fall-through + adr data table vs dead routines
+cat > "$TMP/gc_unit/lib_a64.asm" <<'EOF'
+alias pub_entry = live_fn
+region text, align=4
+live_fn:
+    stp x29, x30, [sp, -16]!
+    bl helper_fn
+    adr x1, live_tbl
+    ldr w2, [x1]
+    add w0, w0, w2
+    ldp x29, x30, [sp], 16
+    ret
+helper_fn:
+    mov w0, 10
+ft_tail:
+    add w0, w0, 5
+    ret
+live_tbl:
+    dword 27
+dead_fn:
+    mov w0, 123
+    bl dead_helper
+    ret
+dead_helper:
+    mov w0, 456
+    ret
+end
+EOF
+
+cat > "$TMP/gc_unit/app_a64.asm" <<'EOF'
+org 0x1000
+import "lib_a64.asm" as lib
+_start:
+    b lib.pub_entry
+emit lib.text
+EOF
+
+"$KY" as --abi aapcs64 --map "$TMP/gc_a64_no.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_no.bin"
+"$KY" as --abi aapcs64 --gc --map "$TMP/gc_a64_yes.map" "$TMP/gc_unit/app_a64.asm" -o "$TMP/gc_a64_yes.bin"
+test "$(wc -c < "$TMP/gc_a64_yes.bin")" -lt "$(wc -c < "$TMP/gc_a64_no.bin")"
+grep -q "^gc:         kept 4/6 imported routines, pruned 2 " "$TMP/gc_a64_yes.map"
+
+# 11c. --format elf64-obj --gc + native C execution (x86-64 SysV & AArch64 AAPCS64)
+cat > "$TMP/gc_unit/obj_x64.asm" <<'EOF'
+bits 64
+import "lib_x64.asm" as lib
+export run_gc_test, func
+region text, alloc, exec, align=16
+run_gc_test:
+    jmp lib.pub_entry
+emit lib.text
+end
+EOF
+
+cat > "$TMP/gc_unit/driver.c" <<'EOF'
+#include <stdio.h>
+extern int run_gc_test(void);
+int main(void) {
+    int v = run_gc_test();
+    if (v != 42) { fprintf(stderr, "FAIL: got %d expected 42\n", v); return 1; }
+    return 0;
+}
+EOF
+
+"$KY" as --abi sysv_x64 --format elf64-obj "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_no.o"
+"$KY" as --abi sysv_x64 --format elf64-obj --gc "$TMP/gc_unit/obj_x64.asm" -o "$TMP/gc_obj_yes.o"
+test "$(wc -c < "$TMP/gc_obj_yes.o")" -lt "$(wc -c < "$TMP/gc_obj_no.o")"
+if command -v readelf >/dev/null 2>&1; then
+    ! readelf -s "$TMP/gc_obj_yes.o" | grep -q "dead_fn"
+    ! readelf -s "$TMP/gc_obj_yes.o" | grep -q "dead_helper"
+fi
+if [ "$(uname -m)" = "x86_64" ] && command -v cc >/dev/null 2>&1; then
+    cc "$TMP/gc_unit/driver.c" "$TMP/gc_obj_yes.o" -o "$TMP/gc_x64_run"
+    "$TMP/gc_x64_run"
+fi
+
+cat > "$TMP/gc_unit/obj_a64.asm" <<'EOF'
+import "lib_a64.asm" as lib
+export run_gc_test, func
+region text, alloc, exec, align=4
+run_gc_test:
+    b lib.pub_entry
+emit lib.text
+end
+EOF
+
+"$KY" as --abi aapcs64 --format elf64-obj "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_no.o"
+"$KY" as --abi aapcs64 --format elf64-obj --gc "$TMP/gc_unit/obj_a64.asm" -o "$TMP/gc_a64_yes.o"
+test "$(wc -c < "$TMP/gc_a64_yes.o")" -lt "$(wc -c < "$TMP/gc_a64_no.o")"
+if command -v aarch64-linux-gnu-gcc >/dev/null 2>&1 && command -v qemu-aarch64 >/dev/null 2>&1; then
+    aarch64-linux-gnu-gcc -static "$TMP/gc_unit/driver.c" "$TMP/gc_a64_yes.o" -o "$TMP/gc_a64_run"
+    qemu-aarch64 "$TMP/gc_a64_run"
+fi
+echo "PASS: --gc assembly-time dead-routine elimination verified (x86-64 + AArch64, raw + elf64-obj, fall-through, aliases, native E2E)"

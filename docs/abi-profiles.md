@@ -120,6 +120,16 @@ Pass `--gpu <target>` orthogonally alongside `--arch` / `--abi` on `as|asm` and 
   3. `<stem>_abi<abi><ext>` (e.g., `std/gfx/math3d_abisysv_x64.asm`)
   4. `<stem><ext>` (generic fallback)
 - **Unified Zero-Cost 3D Graphics & Swapchain (`std/gpu/`)**:
-  - `import "std/gpu/backend.asm" as gpu` binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
+  - `import "std/gpu/backend.asm" as gpu` exposes granular optional regions (`gpu.core` for device/slab/PM4/`cmd_begin`, `gpu.compute` for compute pipelines/dispatch/ring, `gpu.gfx` for 3D rasterizer/multi-queue) and binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
   - `import "std/gpu/swapchain.asm" as swap` provides caller-owned N-slot zero-copy DMA-BUF Wayland + X11/SHM presentation (`swap_init`, `swap_rebind`, `swap_acquire`, `swap_submit_present`, `swap_destroy`).
+
+---
+
+## 8. Assembly-Time Dead-Routine Elimination (`--gc`)
+
+Pass `--gc` on `kyogre as|asm` (or `kyogre advise`) to prune unreachable routines from imported library regions at assembly time with **0 runtime cost**:
+
+- **Granularity & Soundness**: Root-module (`mod 0`) statements, unlabeled imported payload regions, `export`ed symbols, root `assert` targets, and `address=` region anchors are GC roots. Imported library regions are partitioned at top-level `SYM_LABEL` boundaries (attaching preceding `align` directives, keeping local/private labels inside their enclosing routine, and preserving fall-through edges whenever a chunk does not end in an unconditional terminator).
+- **Transitive Tracing**: Walks x86/AArch64 instruction operands, data tables (`qword`/`dword`), `SYM_ALIAS` chains, `SYM_CONST` expressions, and parameterized region bindings across both `--format raw` and `--format elf64-obj`.
+- **Full Auditability**: Compacts dead statements before layout and branch relaxation, and reports `gc: kept K/T imported routines, pruned P (S stmts)` in `--map`.
 

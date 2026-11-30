@@ -72,7 +72,8 @@ make test-abi       # Run --abi profiles, *_abixyz.asm selection, alias, XMM fra
 
 ```bash
 # Assemble flat binary (default) or relocatable ELF64 object
-kyogre asm [--arch x86|aarch64] [--format raw|elf64-obj] [-I <dir>] [-D <NAME=VAL>] \
+kyogre asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [--gc] \
+           [--format raw|elf64-obj] [-I <dir>] [-D <NAME=VAL>] \
            [--map <file>] [--list <file>] <input.asm> [-o <output>]
 
 # Disassemble raw binary to listing or re-assemblable source
