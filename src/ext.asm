@@ -464,7 +464,7 @@ ext_bind_alias:
     ldp x29, x30, [sp], 48
     ret
 
-// parse_mem_width(x0=name) -> x0=1|2|4|8 or 0
+// parse_mem_width(x0=name) -> x0=1|2|4|8 or 0, x1=is_signed(0/1)
 ext_mem_width:
     stp x29, x30, [sp, -32]!
     str x19, [sp, 16]
@@ -484,15 +484,41 @@ ext_mem_width:
     adr x1, ext_kw_mem64
     bl sys.streq
     cbnz x0, .w8
+    mov x0, x19
+    adr x1, ext_kw_smem8
+    bl sys.streq
+    cbnz x0, .sw1
+    mov x0, x19
+    adr x1, ext_kw_smem16
+    bl sys.streq
+    cbnz x0, .sw2
+    mov x0, x19
+    adr x1, ext_kw_smem32
+    bl sys.streq
+    cbnz x0, .sw4
     mov x0, 0
+    mov x1, 0
     b .ret
 .w1: mov x0, 1
+    mov x1, 0
     b .ret
 .w2: mov x0, 2
+    mov x1, 0
     b .ret
 .w4: mov x0, 4
+    mov x1, 0
     b .ret
 .w8: mov x0, 8
+    mov x1, 0
+    b .ret
+.sw1: mov x0, 1
+    mov x1, 1
+    b .ret
+.sw2: mov x0, 2
+    mov x1, 1
+    b .ret
+.sw4: mov x0, 4
+    mov x1, 1
 .ret:
     ldr x19, [sp, 16]
     ldp x29, x30, [sp], 32
@@ -563,7 +589,8 @@ ext_xop_reg:
     str x2, [x0, x86_enc.XO_RNUM]
     ret
 
-// Set X86Op at x0 to [base64 + disp] mem: x1=sz_hint(1/2/4/8), x2=base_num, x3=line, x4=disp_expr_or_0
+// Set X86Op at x0 to [base64 + idx*scale + disp] mem:
+//   x1=sz_hint(1/2/4/8), x2=base_num, x3=line, x4=disp_expr_or_0, x5=idx_reg(-1 if none), x6=scale
 ext_xop_mem:
     mov x9, x86_enc.XOP_MEM
     str x9, [x0, x86_enc.XO_KIND]
@@ -575,6 +602,14 @@ ext_xop_mem:
     mov x9, x86_enc.XR_GP64
     str x9, [x0, x86_enc.XO_BASE_CLS]
     str x2, [x0, x86_enc.XO_BASE_NUM]
+    cmp x5, 0
+    b.lt .xom_noidx
+    str x9, [x0, x86_enc.XO_IDX_CLS]
+    str x5, [x0, x86_enc.XO_IDX_NUM]
+    str x6, [x0, x86_enc.XO_SCALE]
+    str x4, [x0, x86_enc.XO_DISP]
+    ret
+.xom_noidx:
     mov x9, 1
     str x9, [x0, x86_enc.XO_SCALE]
     str x4, [x0, x86_enc.XO_DISP]
@@ -597,14 +632,47 @@ ext_aop_reg:
     str x2, [x0, a64_enc.AO_B]
     ret
 
-// Set A64Op at x0 to [base, #off] mem: x1=base_num, x2=line, x3=off_expr_or_0
+// Set A64Op at x0 to [base, #off] or [base, idx, lsl #log2(scale)]:
+//   x1=base_num, x2=line, x3=off_expr_or_0, x4=idx_reg(-1 if none), x5=scale, x6=file
 ext_aop_mem:
-    mov x4, a64_enc.AOP_MEM
-    str x4, [x0, a64_enc.AO_KIND]
-    str x2, [x0, a64_enc.AO_LINE]
-    str xzr, [x0, a64_enc.AO_A]
-    str x1, [x0, a64_enc.AO_B]
-    str x3, [x0, a64_enc.AO_E]
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    mov x19, x0
+    mov x9, a64_enc.AOP_MEM
+    str x9, [x19, a64_enc.AO_KIND]
+    str x2, [x19, a64_enc.AO_LINE]
+    str xzr, [x19, a64_enc.AO_A]
+    str x1, [x19, a64_enc.AO_B]
+    cmp x4, 0
+    b.lt .aom_off
+    mov x9, a64_enc.AMEM_REG
+    str x9, [x19, a64_enc.AO_A]
+    mov x9, a64_enc.RCLS_X
+    str x9, [x19, a64_enc.AO_C]
+    str x4, [x19, a64_enc.AO_D]
+    cmp x5, 1
+    b.le .aom_ret
+    mov x9, a64_enc.AMOD_LSL
+    str x9, [x19, a64_enc.AO_F]
+    // log2(scale): 2->1, 4->2, 8->3
+    mov x0, 1
+    cmp x5, 4
+    mov x10, 2
+    csel x0, x10, x0, eq
+    cmp x5, 8
+    mov x10, 3
+    csel x0, x10, x0, eq
+    mov x1, 0
+    // x2=line already, x3=file
+    mov x3, x6
+    bl expr.make_int
+    str x0, [x19, a64_enc.AO_G]
+    b .aom_ret
+.aom_off:
+    str x3, [x19, a64_enc.AO_E]
+.aom_ret:
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
     ret
 
 // Set A64Op at x0 to imm: x1=Expr*, x2=line
@@ -944,28 +1012,39 @@ ext_emit_alu_ri_have_expr:
     ldp x29, x30, [sp], 64
     ret
 
-// emit_load(x0=ctx, x1=dst, x2=base, x3=width(1/2/4/8), x4=line, x5=off_expr_or_0)
+// emit_load(x0=ctx, x1=dst, x2=base, x3=width(1/2/4/8), x4=line, x5=off_expr_or_0, x6=idx_reg, x7=scale_and_sign)
 ext_emit_load:
-    stp x29, x30, [sp, -64]!
+    stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
     mov x19, x0
     mov x20, x1                 // dst
     mov x21, x2                 // base
     mov x22, x3                 // width
     mov x23, x4                 // line
     mov x24, x5                 // offset Expr* or 0
+    mov x25, x6                 // idx_reg (-1 if none)
+    mov x26, x7                 // (is_signed << 8) | scale
 
     ldr x5, [x28, kyogre.ST_ARCH]
     cmp x5, kyogre.ARCH_AARCH64
     b.eq .a64
 
-    // x86-64: w=1,2 -> movzx d32, byte/word [p+off]; w=4 -> mov d32, dword [p+off]; w=8 -> mov d64, qword [p+off]
+    // x86-64: signed: w=1,2->movsx d64, w=4->movsxd d64; unsigned: w=1,2->movzx d32, w=4->mov d32, w=8->mov d64
+    tst x26, 0x100
+    b.ne .x_signed
     adr x1, ext_mn_movzx
     cmp x22, 4
     b.lt .x_mn
     adr x1, ext_mn_mov
+    b .x_mn
+.x_signed:
+    adr x1, ext_mn_movsx
+    cmp x22, 4
+    b.ne .x_mn
+    adr x1, ext_mn_movsxd
 .x_mn:
     mov x0, x19
     mov x2, 2
@@ -975,25 +1054,35 @@ ext_emit_load:
     add x0, x5, x86_enc.XI_OPS
     mov x1, x86_enc.XR_GP32
     mov x6, x86_enc.XR_GP64
+    tst x26, 0x100
+    b.ne .x_d64
     cmp x22, 8
     csel x1, x6, x1, eq
+    b .x_dset
+.x_d64:
+    mov x1, x6
+.x_dset:
     mov x2, x20
     mov x3, x23
     bl ext_xop_reg
+    str x5, [sp, -16]!          // save X86Insn*
     add x0, x5, x86_enc.XI_OPS + x86_enc.XO_SIZE
     mov x1, x22                 // size hint 1/2/4/8
     mov x2, x21
     mov x3, x23
     mov x4, x24
+    mov x5, x25
+    and x6, x26, 0xFF
     bl ext_xop_mem
+    ldr x1, [sp], 16
     mov x0, x19
-    mov x1, x5
     mov x2, x23
     bl ext_emit_stmt
     b .ret
 
 .a64:
-    // w=1 -> ldrb Wd,[Xp,#off]; w=2 -> ldrh Wd,[Xp,#off]; w=4 -> ldr Wd,[Xp,#off]; w=8 -> ldr Xd,[Xp,#off]
+    tst x26, 0x100
+    b.ne .a_signed
     adr x1, ext_mn_ldrb
     cmp x22, 1
     b.eq .a_go
@@ -1001,6 +1090,15 @@ ext_emit_load:
     cmp x22, 2
     b.eq .a_go
     adr x1, ext_mn_ldr
+    b .a_go
+.a_signed:
+    adr x1, ext_mn_ldrsb
+    cmp x22, 1
+    b.eq .a_go
+    adr x1, ext_mn_ldrsh
+    cmp x22, 2
+    b.eq .a_go
+    adr x1, ext_mn_ldrsw
 .a_go:
     mov x0, x19
     mov x2, 2
@@ -1010,39 +1108,53 @@ ext_emit_load:
     add x0, x5, a64_enc.AI_OPS
     mov x1, a64_enc.RCLS_W
     mov x6, a64_enc.RCLS_X
+    tst x26, 0x100
+    b.ne .a_d64
     cmp x22, 8
     csel x1, x6, x1, eq
+    b .a_dset
+.a_d64:
+    mov x1, x6
+.a_dset:
     mov x2, x20
     mov x3, x23
     bl ext_aop_reg
+    str x5, [sp, -16]!          // save A64Insn*
     add x0, x5, a64_enc.AI_OPS + a64_enc.AO_SIZE
     mov x1, x21
     mov x2, x23
     mov x3, x24
+    mov x4, x25
+    and x5, x26, 0xFF
+    ldr x6, [x19, EC_FILE]
     bl ext_aop_mem
+    ldr x1, [sp], 16
     mov x0, x19
-    mov x1, x5
     mov x2, x23
     bl ext_emit_stmt
 .ret:
+    ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
+    ldp x29, x30, [sp], 80
     ret
 
-// emit_store(x0=ctx, x1=base, x2=src, x3=width(1/2/4/8), x4=line, x5=off_expr_or_0)
+// emit_store(x0=ctx, x1=base, x2=src, x3=width(1/2/4/8), x4=line, x5=off_expr_or_0, x6=idx_reg, x7=scale)
 ext_emit_store:
-    stp x29, x30, [sp, -64]!
+    stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
     mov x19, x0
     mov x20, x1                 // base
     mov x21, x2                 // src
     mov x22, x3                 // width
     mov x23, x4                 // line
     mov x24, x5                 // offset Expr* or 0
+    mov x25, x6                 // idx_reg (-1 if none)
+    mov x26, x7                 // scale
 
     ldr x5, [x28, kyogre.ST_ARCH]
     cmp x5, kyogre.ARCH_AARCH64
@@ -1059,7 +1171,15 @@ ext_emit_store:
     mov x2, x20
     mov x3, x23
     mov x4, x24
+    mov x5, x25
+    and x6, x26, 0xFF
+    str x0, [sp, -16]!
+    sub x0, x0, x86_enc.XI_OPS
+    str x0, [sp, 8]
+    ldr x0, [sp]
     bl ext_xop_mem
+    ldr x5, [sp, 8]
+    add sp, sp, 16
     add x0, x5, x86_enc.XI_OPS + x86_enc.XO_SIZE
     mov x1, x86_enc.XR_GP8
     cmp x22, 1
@@ -1103,20 +1223,25 @@ ext_emit_store:
     mov x2, x21
     mov x3, x23
     bl ext_aop_reg
+    str x5, [sp, -16]!
     add x0, x5, a64_enc.AI_OPS + a64_enc.AO_SIZE
     mov x1, x20
     mov x2, x23
     mov x3, x24
+    mov x4, x25
+    and x5, x26, 0xFF
+    ldr x6, [x19, EC_FILE]
     bl ext_aop_mem
+    ldr x1, [sp], 16
     mov x0, x19
-    mov x1, x5
     mov x2, x23
     bl ext_emit_stmt
 .ret:
+    ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
+    ldp x29, x30, [sp], 80
     ret
 
 // emit_jump_expr(x0=ctx, x1=Expr*, x2=line)
@@ -1993,16 +2118,19 @@ ext_parse_let:
     ldp x29, x30, [sp], 48
     ret
 
-// parse_mem_access(x0=ctx, x1=line) -> x0=ok, x1=width, x2=ptr_reg, x3=off_expr_or_0
-// Expects current token to be mem8/mem16/mem32/mem64
+// parse_mem_access(x0=ctx, x1=line) -> x0=ok, x1=width, x2=ptr_reg, x3=off_expr_or_0, x4=idx_reg(-1 if none), x5=(is_signed<<8)|scale
+// Expects current token to be mem8/mem16/mem32/mem64 or smem8/smem16/smem32
 ext_parse_mem_access:
-    stp x29, x30, [sp, -80]!
+    stp x29, x30, [sp, -96]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
-    str x25, [sp, 64]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
     mov x19, x0                 // ctx
     mov x20, x1                 // line
+    mov x26, -1                 // idx_reg = -1
+    mov x27, 0                  // (is_signed << 8) | scale
 
     mov x0, x19
     bl ext_cur_tok
@@ -2011,9 +2139,10 @@ ext_parse_mem_access:
     bl ext_mem_width
     cbz x0, .fail
     mov x21, x0                 // width
+    lsl x27, x1, 8              // is_signed << 8
     mov x0, x19
     mov x1, 1
-    bl ext_adv                  // consume memW
+    bl ext_adv                  // consume memW/smemW
 
     mov x0, x19
     bl ext_cur_tok
@@ -2047,12 +2176,86 @@ ext_parse_mem_access:
     cbz x0, .fail
     ldr x4, [x0, kyogre.TK_KIND]
     cmp x4, kyogre.TOK_PLUS
-    b.eq .off_plus
+    b.eq .chk_idx_or_plus
     cmp x4, kyogre.TOK_MINUS
     b.ne .expect_rbr
     mov x24, 1                  // is_sub = 1
     b .parse_off
+.chk_idx_or_plus:
+    // Check if `+ idx_reg [* scale]` (where idx_reg is a reg/alias and NOT followed by '.')
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .off_plus
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .off_plus
+    ldr x25, [x0, kyogre.TK_TEXT]
+    mov x0, x19
+    mov x1, 2
+    bl ext_peek_tok
+    cbz x0, .try_idx_reg
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_DOT
+    b.eq .off_plus              // mod.CONST or Struct.field -> constant displacement
+.try_idx_reg:
+    mov x0, x19
+    mov x1, x25
+    bl ext_resolve_reg
+    cmp x0, 0
+    b.lt .off_plus              // non-register ident -> constant displacement
+    mov x26, x0                 // idx_reg
+    mov x0, x19
+    mov x1, 2
+    bl ext_adv                  // consume '+' and idx_reg
+    mov x4, 1                   // default scale = 1
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .idx_chk_scale
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_STAR
+    b.ne .idx_chk_scale
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume '*'
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .fail
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_INT
+    b.ne .fail
+    ldr x4, [x0, kyogre.TK_LO]
+    ldr x5, [x0, kyogre.TK_HI]
+    cbnz x5, .fail
+    cmp x4, 1
+    b.eq .idx_sc_adv
+    cmp x4, 2
+    b.eq .idx_sc_adv
+    cmp x4, 4
+    b.eq .idx_sc_adv
+    cmp x4, 8
+    b.ne .fail
+.idx_sc_adv:
+    str x4, [sp, -16]!
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume scale literal
+    ldr x4, [sp], 16
+.idx_chk_scale:
+    // On AArch64, single-instruction scaled register offset supports scale == 1 or scale == width
+    ldr x5, [x28, kyogre.ST_ARCH]
+    cmp x5, kyogre.ARCH_AARCH64
+    b.ne .idx_store_sc
+    cmp x4, 1
+    b.eq .idx_store_sc
+    cmp x4, x21
+    b.ne .fail
+.idx_store_sc:
+    orr x27, x27, x4
+    b .expect_rbr
 .off_plus:
+    mov x0, x19
+    bl ext_cur_tok
     mov x24, 0                  // is_sub = 0
 .parse_off:
     ldr x25, [x0, kyogre.TK_LINE]
@@ -2089,6 +2292,8 @@ ext_parse_mem_access:
     mov x1, x21
     mov x2, x22
     mov x3, x23
+    mov x4, x26
+    mov x5, x27
     b .ret
 
 .fail_alias:
@@ -2107,29 +2312,37 @@ ext_parse_mem_access:
     mov x1, 0
     mov x2, 0
     mov x3, 0
+    mov x4, -1
+    mov x5, 0
 .ret:
-    ldr x25, [sp, 64]
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
+    ldp x29, x30, [sp], 96
     ret
 
-// parse_store(x0=ctx, x1=width, x2=line)   // memW[p {+- off}] = s
+// parse_store(x0=ctx, x1=width, x2=line)   // memW[p {+- off | + idx [* S]}] = s
 ext_parse_store:
-    stp x29, x30, [sp, -64]!
+    stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
+    stp x23, x24, [sp, 48]
+    str x25, [sp, 64]
     mov x19, x0
     mov x20, x2                 // line
 
     mov x1, x20
     bl ext_parse_mem_access
     cbz x0, .skip_ret
+    tst x5, 0x100               // reject smemW[...] = s
+    b.ne .err_syn
     mov x21, x1                 // width
     mov x22, x2                 // base reg
     mov x23, x3                 // off Expr*
+    mov x24, x4                 // idx_reg
+    mov x25, x5                 // scale
 
     mov x0, x19
     bl ext_cur_tok
@@ -2166,6 +2379,8 @@ ext_parse_store:
     mov x3, x21                 // width
     mov x4, x20                 // line
     mov x5, x23                 // off Expr*
+    mov x6, x24                 // idx_reg
+    mov x7, x25                 // scale
     bl ext_emit_store
     b .ret
 
@@ -2184,10 +2399,11 @@ ext_parse_store:
     mov x0, x19
     bl ext_skip_eol
 .ret:
-    ldr x23, [sp, 48]
+    ldr x25, [sp, 64]
+    ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
+    ldp x29, x30, [sp], 80
     ret
 
 // parse_binop_rhs(x0=ctx, x1=dst_reg, x2=op_tok_kind, x3=line)
@@ -2460,7 +2676,7 @@ ext_parse_assign:
     b.ne .rhs_imm
     ldr x23, [x0, kyogre.TK_TEXT] // rhs first ident
 
-    // Case 1: Load `d = memW[p {+- off}]`
+    // Case 1: Load `d = [s]memW[p {+- off | + idx [* S]}]`
     mov x0, x23
     bl ext_mem_width
     cbz x0, .not_load
@@ -2471,8 +2687,10 @@ ext_parse_assign:
     mov x23, x1                 // width
     mov x24, x2                 // ptr_reg
     mov x25, x3                 // off Expr*
+    stp x4, x5, [sp, -16]!      // save idx_reg, scale_and_sign
     mov x0, x19
     bl ext_expect_eol
+    ldp x6, x7, [sp], 16        // idx_reg, scale_and_sign
     mov x0, x19
     mov x1, x22                 // dst
     mov x2, x24                 // base
@@ -2688,6 +2906,65 @@ ext_parse_label_target:
     mov x0, 0
 .ret:
     ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// parse_invoke(x0=ctx, x1=line) -> emits native `call <target>` (x86-64) or `bl <target>` (AArch64)
+ext_parse_invoke:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    mov x1, 1
+    bl ext_adv                  // consume 'invoke'
+    mov x0, x19
+    mov x1, x20
+    bl ext_parse_label_target
+    cbz x0, .inv_fail
+    mov x21, x0                 // target Expr*
+    mov x0, x19
+    bl ext_expect_eol
+    ldr x4, [x28, kyogre.ST_ARCH]
+    cmp x4, kyogre.ARCH_AARCH64
+    b.eq .inv_a64
+    mov x0, x19
+    adr x1, ext_mn_call
+    mov x2, 1
+    mov x3, x20
+    bl ext_alloc_x86
+    mov x5, x0
+    add x0, x5, x86_enc.XI_OPS
+    mov x1, x21
+    mov x2, x20
+    bl ext_xop_imm
+    mov x0, x19
+    mov x1, x5
+    mov x2, x20
+    bl ext_emit_stmt
+    b .inv_ret
+.inv_a64:
+    mov x0, x19
+    adr x1, ext_mn_bl
+    mov x2, 1
+    mov x3, x20
+    bl ext_alloc_a64
+    mov x5, x0
+    add x0, x5, a64_enc.AI_OPS
+    mov x1, x21
+    mov x2, x20
+    bl ext_aop_imm
+    mov x0, x19
+    mov x1, x5
+    mov x2, x20
+    bl ext_emit_stmt
+    b .inv_ret
+.inv_fail:
+    mov x0, x19
+    bl ext_skip_eol
+.inv_ret:
+    ldr x21, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
     ret
@@ -3832,10 +4109,18 @@ ext_parse_block:
     bl sys.streq
     cbnz x0, .st_goto
 
-    // Memory store `memW[p] = s`
+    // `invoke` (direct native call/bl)
+    mov x0, x22
+    adr x1, ext_kw_invoke
+    bl sys.streq
+    cbnz x0, .st_invoke
+
+    // Memory store `memW[p] = s` (reject smemW on store)
     mov x0, x22
     bl ext_mem_width
-    cbnz x0, .st_store
+    cbz x0, .not_st_store
+    cbz x1, .st_store
+.not_st_store:
 
     // Assignment `d = ...` or compound update `d += ...`?
     mov x0, x19
@@ -4041,6 +4326,12 @@ ext_parse_block:
     bl ext_parse_goto
     b .stmt_loop
 
+.st_invoke:
+    mov x0, x19
+    mov x1, x23
+    bl ext_parse_invoke
+    b .stmt_loop
+
 .st_store:
     mov x1, x0                  // width
     mov x0, x19
@@ -4211,11 +4502,15 @@ ext_kw_when:     byte "when", 0
 ext_kw_break:    byte "break", 0
 ext_kw_continue: byte "continue", 0
 ext_kw_goto:     byte "goto", 0
+ext_kw_invoke:   byte "invoke", 0
 ext_kw_flags:    byte "flags", 0
 ext_kw_mem8:     byte "mem8", 0
 ext_kw_mem16:    byte "mem16", 0
 ext_kw_mem32:    byte "mem32", 0
 ext_kw_mem64:    byte "mem64", 0
+ext_kw_smem8:    byte "smem8", 0
+ext_kw_smem16:   byte "smem16", 0
+ext_kw_smem32:   byte "smem32", 0
 ext_kw_abi:      byte "abi", 0
 ext_kw_fz:       byte "z", 0
 ext_kw_fc:       byte "c", 0
@@ -4228,12 +4523,20 @@ align 8
 ext_sw_tbl:
     qword ext_kw_do, ext_kw_end, ext_kw_let, ext_kw_if, ext_kw_then
     qword ext_kw_elseif, ext_kw_else, ext_kw_repeat, ext_kw_until
-    qword ext_kw_while, ext_kw_match, ext_kw_when, ext_kw_break, ext_kw_continue, ext_kw_goto
-    qword ext_kw_flags, ext_kw_mem8, ext_kw_mem16, ext_kw_mem32, ext_kw_mem64, 0
+    qword ext_kw_while, ext_kw_match, ext_kw_when, ext_kw_break, ext_kw_continue, ext_kw_goto, ext_kw_invoke
+    qword ext_kw_flags, ext_kw_mem8, ext_kw_mem16, ext_kw_mem32, ext_kw_mem64
+    qword ext_kw_smem8, ext_kw_smem16, ext_kw_smem32, 0
 
 // Mnemonics
 ext_mn_mov:   byte "mov", 0
 ext_mn_movzx: byte "movzx", 0
+ext_mn_movsx: byte "movsx", 0
+ext_mn_movsxd: byte "movsxd", 0
+ext_mn_call:  byte "call", 0
+ext_mn_bl:    byte "bl", 0
+ext_mn_ldrsb: byte "ldrsb", 0
+ext_mn_ldrsh: byte "ldrsh", 0
+ext_mn_ldrsw: byte "ldrsw", 0
 ext_mn_add:   byte "add", 0
 ext_mn_sub:   byte "sub", 0
 ext_mn_and:   byte "and", 0

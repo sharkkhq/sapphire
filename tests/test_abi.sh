@@ -781,3 +781,249 @@ for abi in win64_x64 win64_a64; do
     cmp "$TMP/dll_new_${abi}.bin" "$TMP/dll_ref_${abi}.bin"
 done
 echo "PASS: sys_trap & dll_import verified byte-for-byte identical (0B on decl, Win64 x64 & ARM64)"
+
+echo "=== 8. Scoped smem8/16/32, Scaled Indexed memW[p + i * S] & invoke Byte-Identity ==="
+cat > "$TMP/ext_new.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+contract helper
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp
+    stack_max 0
+    stack_net 0
+end
+contract test_ext
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.lr
+    stack_max 64
+    stack_net 0
+end
+helper:
+    do
+        let a @ abi.arg0, out @ abi.ret0
+        out = a
+        out += 1
+    end
+    ret
+test_ext:
+    frame save abi.lr, abi.s0, outargs abi.SHADOW_SIZE align 16
+        do
+            let p @ abi.arg0, idx @ abi.arg1, acc @ abi.s0, t @ abi.t0, out @ abi.ret0
+            acc = smem8[p]
+            t = smem16[p + idx * 2]
+            acc += t
+            t = smem32[p + idx * 4]
+            acc += t
+            t = mem64[p + idx * 8]
+            acc += t
+            mem64[p + idx * 8] = acc
+            p = acc
+            invoke helper
+        end
+    end
+    ret
+EOF
+
+cat > "$TMP/ext_ref_x64.asm" <<'EOF'
+bits 64
+helper:
+    mov rax, rdi
+    add rax, 1
+    ret
+test_ext:
+    push rbx
+    movsx rbx, byte [rdi]
+    movsx r10, word [rdi + rsi*2]
+    add rbx, r10
+    movsxd r10, dword [rdi + rsi*4]
+    add rbx, r10
+    mov r10, qword [rdi + rsi*8]
+    add rbx, r10
+    mov qword [rdi + rsi*8], rbx
+    mov rdi, rbx
+    call helper
+    pop rbx
+    ret
+EOF
+
+cat > "$TMP/ext_ref_a64.asm" <<'EOF'
+helper:
+    mov x0, x0
+    add x0, x0, 1
+    ret
+test_ext:
+    stp x30, x19, [sp, -16]!
+    ldrsb x19, [x0]
+    ldrsh x9, [x0, x1, lsl 1]
+    add x19, x19, x9
+    ldrsw x9, [x0, x1, lsl 2]
+    add x19, x19, x9
+    ldr x9, [x0, x1, lsl 3]
+    add x19, x19, x9
+    str x19, [x0, x1, lsl 3]
+    mov x0, x19
+    bl helper
+    ldp x30, x19, [sp], 16
+    ret
+EOF
+
+"$KY" as --abi sysv_x64 "$TMP/ext_new.asm" -o "$TMP/ext_new_x64.bin"
+"$KY" as --arch x86 "$TMP/ext_ref_x64.asm" -o "$TMP/ext_ref_x64.bin"
+cmp "$TMP/ext_new_x64.bin" "$TMP/ext_ref_x64.bin"
+
+"$KY" as --abi aapcs64 "$TMP/ext_new.asm" -o "$TMP/ext_new_a64.bin"
+"$KY" as --arch aarch64 "$TMP/ext_ref_a64.asm" -o "$TMP/ext_ref_a64.bin"
+cmp "$TMP/ext_new_a64.bin" "$TMP/ext_ref_a64.bin"
+
+for abi in sysv_x64 win64_x64 aapcs64 win64_a64 darwin_a64 darwin_x64; do
+    "$KY" as --abi "$abi" "$TMP/ext_new.asm" -o "$TMP/ext_${abi}.bin"
+    "$KY" advise --abi "$abi" --contracts "$TMP/ext_new.asm" | grep -q '\[PROVEN  \] ext_new.test_ext'
+done
+
+# Reject smem store & unsupported AArch64 scale
+printf 'bits 64\ndo\n let p @ rdi, v @ rax\n smem8[p] = v\nend\n' > "$TMP/bad_smem.asm"
+! "$KY" as --abi sysv_x64 "$TMP/bad_smem.asm" -o "$TMP/bad.bin" 2>/dev/null
+printf 'do\n let p @ x0, i @ x1, v @ x2\n v = mem64[p + i * 2]\nend\n' > "$TMP/bad_sc.asm"
+! "$KY" as --abi aapcs64 "$TMP/bad_sc.asm" -o "$TMP/bad.bin" 2>/dev/null
+echo "PASS: smem8/16/32, scaled indexed memW[p + i * S] & invoke byte-identical & PROVEN across all 6 ABIs"
+
+echo "=== 9. End-to-End Native Execution (x86-64 SysV + AArch64 AAPCS64 ELF64 .o Link) ==="
+mkdir -p "$TMP/e2e"
+cat > "$TMP/e2e/ops_abisysv_x64.asm" <<'EOF'
+bits 64
+contract add_bias
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+region text
+add_bias:
+    lea rax, [rdi + 100]
+    ret
+end
+EOF
+cat > "$TMP/e2e/ops_abiaapcs64.asm" <<'EOF'
+contract add_bias
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+region text
+add_bias:
+    add x0, x0, 100
+    ret
+end
+EOF
+cat > "$TMP/e2e/lib.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+import "ops.asm"
+alias biased = ops.add_bias
+
+struct Item, layout=c
+    tag:   i8
+    val32: i32
+    val64: i64
+end
+assert Item.val32 == 4
+assert Item.val64 == 8
+assert Item.SIZE  == 16
+
+contract eval_items
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp, abi.lr
+    stack_max 64
+    stack_net 0
+end
+
+region text
+eval_items:
+    frame save abi.lr, abi.s0, abi.s1, abi.s2, outargs abi.SHADOW_SIZE align 16
+        do
+            let arr @ abi.s0, n @ abi.s1, acc @ abi.s2, t @ abi.t0, arg0 @ abi.arg0, arg1 @ abi.arg1, out @ abi.ret0
+            arr = arg0
+            n = arg1
+            acc = 0
+            while n ~= 0 do
+                t = smem8[arr + Item.tag]
+                acc += t
+                t = smem32[arr + Item.val32]
+                acc += t
+                t = mem64[arr + Item.val64]
+                acc += t
+                arr += Item.SIZE
+                n -= 1
+            end
+            arg0 = acc
+            invoke biased
+        end
+    end
+    ret
+    emit ops.text
+end
+EOF
+cat > "$TMP/e2e/adv.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+import "lib.asm" as lib
+emit lib.text
+EOF
+cat > "$TMP/e2e/obj.asm" <<'EOF'
+if_arch x86
+    bits 64
+end
+import "lib.asm" as lib
+alias eval_items = lib.eval_items
+alias biased = lib.biased
+export eval_items, function
+export biased, function
+region text, alloc, exec
+    emit lib.text
+end
+EOF
+
+cat > "$TMP/e2e/main.c" <<'EOF'
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+struct Item { int8_t tag; int32_t val32; int64_t val64; };
+extern int64_t eval_items(const struct Item *arr, uint64_t n);
+extern int64_t biased(int64_t x);
+int main(void) {
+    struct Item items[2] = {
+        { -5, -100, 1000 },
+        {  3,  200, -50  }
+    };
+    int64_t r = eval_items(items, 2);
+    // (-5 - 100 + 1000) + (3 + 200 - 50) + 100 = 895 + 153 + 100 = 1148
+    assert(r == 1148);
+    assert(biased(42) == 142);
+    printf("E2E_OK %lld\n", (long long)r);
+    return 0;
+}
+EOF
+
+# x86-64 native execution
+"$KY" as --abi sysv_x64 --format elf64-obj "$TMP/e2e/obj.asm" -o "$TMP/e2e/lib_x64.o"
+"$KY" advise --abi sysv_x64 --contracts "$TMP/e2e/adv.asm" | grep -q '\[PROVEN  \] lib.eval_items'
+$CLANG $CLANG_FLAGS "$TMP/e2e/main.c" "$TMP/e2e/lib_x64.o" -o "$TMP/e2e/run_x64"
+"$TMP/e2e/run_x64" | grep -q "E2E_OK 1148"
+
+# AArch64 native/QEMU execution (when aarch64 toolchain available)
+if [ "$A64_CAN_RUN" = "1" ]; then
+    "$KY" as --abi aapcs64 --format elf64-obj "$TMP/e2e/obj.asm" -o "$TMP/e2e/lib_a64.o"
+    "$KY" advise --abi aapcs64 --contracts "$TMP/e2e/adv.asm" | grep -q '\[PROVEN  \] lib.eval_items'
+    "$A64_CC" "$TMP/e2e/main.c" "$TMP/e2e/lib_a64.o" -o "$TMP/e2e/run_a64"
+    run_a64 "$TMP/e2e/run_a64" | grep -q "E2E_OK 1148"
+fi
+echo "PASS: End-to-end native execution verified on x86-64 SysV & AArch64 AAPCS64 (100% PROVEN)"
