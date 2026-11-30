@@ -818,6 +818,7 @@ try_encode:
 
     // ---- 2b. VEX table encoding ----
 .gt_vex:
+    tbnz x10, 30, .unhandled    // SF_NOVEX: legacy-only (e.g. SHA-NI)
     // Special: 3-op vmovss / vmovsd xmm, xmm, xmm (op=0x10, pp=2|3, map=1)
     and x4, x10, 255
     cmp x4, 0x10
@@ -3341,6 +3342,9 @@ s_pshufhw:   byte "pshufhw",0
 s_palignr:   byte "palignr",0
 s_pblendw:   byte "pblendw",0
 s_psadbw:    byte "psadbw",0
+s_sha256rnds2: byte "sha256rnds2",0
+s_sha256msg1:  byte "sha256msg1",0
+s_sha256msg2:  byte "sha256msg2",0
 
 // Flags helper constants for simd_tbl
 SF_IMM8  = 1 << 24
@@ -3349,6 +3353,7 @@ SF_256   = 1 << 26
 SF_W     = 1 << 27
 SF_HDST  = 1 << 28
 SF_HSRC  = 1 << 29
+SF_NOVEX = 1 << 30
 
 align 8
 shift_tbl:
@@ -3528,4 +3533,7 @@ simd_tbl:
     qword s_palignr,   0x0f | (3<<16) | (1<<20) | SF_IMM8 | SF_256
     qword s_pblendw,   0x0e | (3<<16) | (1<<20) | SF_IMM8 | SF_256
     qword s_psadbw,    0xf6 | (1<<16) | (1<<20) | SF_256
+    qword s_sha256rnds2, 0xcb | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
+    qword s_sha256msg1,  0xcc | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
+    qword s_sha256msg2,  0xcd | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
     qword 0, 0

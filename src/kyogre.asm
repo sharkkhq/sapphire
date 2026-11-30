@@ -99,6 +99,7 @@ CPU_FEAT_SSE41 = 4
 CPU_FEAT_AVX   = 8
 CPU_FEAT_AVX2  = 16
 CPU_FEAT_FMA3  = 32
+CPU_FEAT_SHANI = 64
 
 // ---- Linux AArch64 Syscalls (from std/abi/linux.asm) ----
 SYS_OPENAT = lsys.SYS_OPENAT

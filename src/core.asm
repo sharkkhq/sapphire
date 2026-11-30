@@ -8413,11 +8413,21 @@ parse_region_attrs:
     ldr x0, [sp]
     adr x1, kf_fma3
     bl sys.strcaseeq
-    cbz x0, .pra_err_feat_pop
+    cbz x0, .chk_shani
     ldr x2, [x28, kyogre.ST_ARCH]
     cmp x2, kyogre.ARCH_X86
     b.ne .pra_err_arch_pop
     orr x25, x25, kyogre.CPU_FEAT_FMA3
+    b .pra_req_more
+.chk_shani:
+    ldr x0, [sp]
+    adr x1, kf_shani
+    bl sys.strcaseeq
+    cbz x0, .pra_err_feat_pop
+    ldr x2, [x28, kyogre.ST_ARCH]
+    cmp x2, kyogre.ARCH_X86
+    b.ne .pra_err_arch_pop
+    orr x25, x25, kyogre.CPU_FEAT_SHANI
 .pra_req_more:
     add sp, sp, 16
     ldr x1, [x21]
@@ -8579,6 +8589,7 @@ kf_sse41:     byte "sse41", 0
 kf_avx:       byte "avx", 0
 kf_avx2:      byte "avx2", 0
 kf_fma3:      byte "fma3", 0
+kf_shani:     byte "shani", 0
 
 align 4
 // out_cpu_features(x0=mask) — append "asimd" / "sse2+avx2+fma3" / "none" to ST_OUT_BUF
@@ -8639,12 +8650,22 @@ out_cpu_features:
     mov x20, 1
 .ocf_fma3:
     tst x19, kyogre.CPU_FEAT_FMA3
-    b.eq .ocf_ret
+    b.eq .ocf_shani
     cbz x20, .ocf_fma3_p
     mov w0, '+'
     bl sys.out_push_byte
 .ocf_fma3_p:
     adr x0, kf_fma3
+    bl sys.out_cstr
+    mov x20, 1
+.ocf_shani:
+    tst x19, kyogre.CPU_FEAT_SHANI
+    b.eq .ocf_ret
+    cbz x20, .ocf_shani_p
+    mov w0, '+'
+    bl sys.out_push_byte
+.ocf_shani_p:
+    adr x0, kf_shani
     bl sys.out_cstr
 .ocf_ret:
     ldp x19, x20, [sp, 16]

@@ -5813,6 +5813,12 @@ x86_insn_req_features:
     cmp w2, 'v'
     b.eq .xrf_ret_avx
 
+    // SHA-NI
+    mov x0, x20
+    adr x1, d_fp_sha256
+    bl str_has_prefix
+    cbnz x0, .xrf_ret_shani
+
     // SSE4.1
     mov x0, x20
     adr x1, d_fp_pblend
@@ -5844,6 +5850,9 @@ x86_insn_req_features:
 .xrf_ret_avx:
     mov x0, kyogre.CPU_FEAT_AVX
     b .xrf_ret
+.xrf_ret_shani:
+    mov x0, kyogre.CPU_FEAT_SHANI
+    b .xrf_ret
 .xrf_ret_s41:
     mov x0, kyogre.CPU_FEAT_SSE41
     b .xrf_ret
@@ -5867,6 +5876,7 @@ d_fp_vfmadd:     byte "vfmadd",0
 d_fp_vfmsub:     byte "vfmsub",0
 d_fp_vfnmadd:    byte "vfnmadd",0
 d_fp_vfnmsub:    byte "vfnmsub",0
+d_fp_sha256:     byte "sha256",0
 d_fp_vpbc:       byte "vpbroadcast",0
 d_fp_vp:         byte "vp",0
 d_fp_pblend:     byte "pblend",0
@@ -5911,6 +5921,11 @@ expand_cpu_features:
 
 // first_missing_feat_name(x0=missing_mask) -> x0=cstr
 first_missing_feat_name:
+    tst x0, kyogre.CPU_FEAT_SHANI
+    b.eq .fmf_f3
+    adr x0, core.kf_shani
+    ret
+.fmf_f3:
     tst x0, kyogre.CPU_FEAT_FMA3
     b.eq .fmf_a2
     adr x0, core.kf_fma3
