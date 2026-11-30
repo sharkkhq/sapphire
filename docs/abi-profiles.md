@@ -97,3 +97,29 @@ Available when `--abi` is active (0 bytes emitted):
   - Sign-extending loads: `d = smem8[p]`, `d = smem16[p]`, `d = smem32[p]` (`movsx`/`movsxd` on x86-64; `ldrsb`/`ldrsh`/`ldrsw` on AArch64; stores rejected).
   - Scaled register-indexed memory: `memW[p + idx]`, `memW[p + idx * S]`, `smemW[p + idx * S]` (`S` in `{1, 2, 4, 8}`; single-instruction native addressing, rejecting scales unsupported by AArch64 width).
   - Direct call: `invoke <label>` / `invoke <mod>.<label>` (`call` on x86-64; `bl` on AArch64; contract-verified by `advise`).
+
+---
+
+## 7. Orthogonal GPU Target Profiles (`--gpu`, `if_gpu`, `*_gpuxyz.asm`, `gpu.target`)
+
+Pass `--gpu <target>` orthogonally alongside `--arch` / `--abi` on `as|asm` and `advise`:
+
+| Canonical Target | Aliases | `gpu.SHADER_ALIGN` | `gpu.TEX_PITCH_ALIGN` | `gpu.DEPTH_ALIGN` | `gpu.WAVE_SIZE` |
+| --- | --- | --- | --- | --- | --- |
+| `adreno_a7xx` | `adreno`, `a7xx` | `128` | `64` | `4096` | `64` |
+| `amd_rdna2` | `rdna2`, `gfx1030` | `256` | `256` | `65536` | `32` |
+| `amd_rdna3` | `rdna3`, `gfx1100` | `256` | `256` | `65536` | `32` |
+| `spirv10` | `spirv`, `vulkan` | `4` | `4` | `4096` | `32` |
+| `shader_ir` | `ir` | `4` | `4` | `4096` | `32` |
+
+- **`if_gpu <pred>` / `elseif_gpu <pred>`**: exact target names plus `amd`/`rdna` and `none`.
+- **`emit <shader> as gpu.target`**: lowers portable shaders directly to the active `--gpu` target with 0 runtime cost.
+- **Combined file resolution specificity** (per search directory, file-relative then `-I` in order):
+  1. `<stem>_gpu<gpu>_abi<abi><ext>` (e.g., `std/gpu/backend_gpuadreno_a7xx_abiaapcs64.asm`)
+  2. `<stem>_gpu<gpu><ext>` (e.g., `std/gpu/backend_gpuamd_rdna2.asm`)
+  3. `<stem>_abi<abi><ext>` (e.g., `std/gfx/math3d_abisysv_x64.asm`)
+  4. `<stem><ext>` (generic fallback)
+- **Unified Zero-Cost 3D Graphics & Swapchain (`std/gpu/`)**:
+  - `import "std/gpu/backend.asm" as gpu` binds statically via zero-byte `alias`es to `cmd_begin_pass`, `cmd_set_viewport`, `cmd_bind_index_buf`, `cmd_draw_fast`, `cmd_draw_indirect`, `cmd_end_pass`, `cmd_barrier_indirect`, `tex_write_desc`, `submit_queue`, `wait_fence`, `poll_fence` (`GpuRenderPass` matches GFX10.3 `AmdGfxDrawDesc` byte-for-byte with zero marshalling).
+  - `import "std/gpu/swapchain.asm" as swap` provides caller-owned N-slot zero-copy DMA-BUF Wayland + X11/SHM presentation (`swap_init`, `swap_rebind`, `swap_acquire`, `swap_submit_present`, `swap_destroy`).
+

@@ -2578,13 +2578,13 @@ EOF
 test "$(wc -c < "$TMP/lwin_zero.bin")" -eq 0
 echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm zero-byte import verified"
 
-# 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm
-"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
+# 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm (unified --abi/--gpu API)
+"$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 141
+test "$VIEWER_PROV" -eq 189
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
-test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_pbr_viewer.asm)"
-"$SELFHOST" as --arch x86 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
+test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm)"
+"$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
 # Verify strict W^X ELF64 segments (zero RWE segments, RX + RW + NX GNU_STACK)
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/amd_pbr_viewer_sh" | grep -q 'RWE'
@@ -2629,7 +2629,7 @@ fi
 echo "==> 27. Interactive Visual RDNA2 Benchmark (Procedural 3D Meshes, font5x7 HUD, Triple-Buffered DMA-BUF)"
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_bench_win.asm > "$TMP/amd_vbench_ct.txt"
 VBENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_vbench_ct.txt")
-test "$VBENCH_PROV" -eq 150
+test "$VBENCH_PROV" -eq 151
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_vbench_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_bench_win.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
@@ -2652,7 +2652,7 @@ fi
 echo "==> 28. GPU-Driven Indirect Rendering (Compute Transforms, 6-Plane Frustum Culling, PKT3_DRAW_INDEX_INDIRECT)"
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_gpu_driven.asm > "$TMP/amd_gdrv_ct.txt"
 GDRV_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_gdrv_ct.txt")
-test "$GDRV_PROV" -eq 148
+test "$GDRV_PROV" -eq 149
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_gdrv_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_gpu_driven.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_gpu_driven.asm -o "$TMP/amd_gpu_driven_sh"
