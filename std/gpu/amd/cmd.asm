@@ -99,9 +99,48 @@ end
 
 // ============================================================================
 // Implementation
+//   region core    : amd_cmd_begin (shared by compute & 3D)
+//   region compute : compute pipeline, dispatch, barrier, write32/64, timestamp, end
 // ============================================================================
 
-region text, align=16
+region core, align=16
+
+// amd_cmd_begin(rdi=GpuCmdBuf* cb, rsi=GpuBuffer* ib_buf) -> rax=GPU_OK/-err
+amd_cmd_begin:
+    test rdi, rdi
+    jz .bad
+    test rsi, rsi
+    jz .bad
+    mov rax, [rsi + gt.GpuBuffer.gpu_va]
+    mov rcx, [rsi + gt.GpuBuffer.cpu_va]
+    mov rdx, [rsi + gt.GpuBuffer.size]
+    test rax, rax
+    jz .bad
+    test rcx, rcx
+    jz .bad
+    test rax, 3
+    jnz .bad
+    test rcx, 3
+    jnz .bad
+    cmp rdx, 64
+    jb .bad
+    and rdx, -4
+    mov [rdi + gt.GpuCmdBuf.ib_gpu_va], rax
+    mov [rdi + gt.GpuCmdBuf.ib_cpu_va], rcx
+    mov [rdi + gt.GpuCmdBuf.ib_cap_bytes], rdx
+    mov qword [rdi + gt.GpuCmdBuf.cursor_bytes], 0
+    mov dword [rdi + gt.GpuCmdBuf.dispatch_count], 0
+    mov dword [rdi + gt.GpuCmdBuf.flags], 0
+    mov dword [rdi + gt.GpuCmdBuf.err], 0
+    xor eax, eax
+    ret
+.bad:
+    mov rax, gt.GPU_ERR_INVALID
+    ret
+
+end
+
+region compute, align=16
 
 // amd_pipeline_init(rdi=GpuPipeline* out, rsi=GpuShaderDesc* desc, rdx=GpuBuffer* code_buf) -> rax=GPU_OK/-err
 amd_pipeline_init:
@@ -222,39 +261,6 @@ amd_pipeline_create:
         mov rax, gt.GPU_ERR_INVALID
     .done:
     end
-    ret
-
-// amd_cmd_begin(rdi=GpuCmdBuf* cb, rsi=GpuBuffer* ib_buf) -> rax=GPU_OK/-err
-amd_cmd_begin:
-    test rdi, rdi
-    jz .bad
-    test rsi, rsi
-    jz .bad
-    mov rax, [rsi + gt.GpuBuffer.gpu_va]
-    mov rcx, [rsi + gt.GpuBuffer.cpu_va]
-    mov rdx, [rsi + gt.GpuBuffer.size]
-    test rax, rax
-    jz .bad
-    test rcx, rcx
-    jz .bad
-    test rax, 3
-    jnz .bad
-    test rcx, 3
-    jnz .bad
-    cmp rdx, 64
-    jb .bad
-    and rdx, -4
-    mov [rdi + gt.GpuCmdBuf.ib_gpu_va], rax
-    mov [rdi + gt.GpuCmdBuf.ib_cpu_va], rcx
-    mov [rdi + gt.GpuCmdBuf.ib_cap_bytes], rdx
-    mov qword [rdi + gt.GpuCmdBuf.cursor_bytes], 0
-    mov dword [rdi + gt.GpuCmdBuf.dispatch_count], 0
-    mov dword [rdi + gt.GpuCmdBuf.flags], 0
-    mov dword [rdi + gt.GpuCmdBuf.err], 0
-    xor eax, eax
-    ret
-.bad:
-    mov rax, gt.GPU_ERR_INVALID
     ret
 
 // amd_cmd_dispatch(rdi=GpuCmdBuf* cb, rsi=GpuDispatch* disp) -> rax=GPU_OK/-err

@@ -9,8 +9,8 @@ bits 64
 
 import "../types.asm" as gt
 import "pm4_regs.asm" as apm4r
+import "gfx10_regs.asm" as ag10r
 import "pm4.asm" as apm4
-import "compute.asm" as acs
 import "gfx.asm" as agfx
 
 // ============================================================================
@@ -436,7 +436,10 @@ amd_cmd_barrier_indirect:
         mov [rsp + frame.s + apm4.AmdPm4Stream.cap], rax
 
         lea rdi, [rsp + frame.s]
-        call acs.amd_cs_emit_barrier
+        mov esi, ag10r.CS_PARTIAL_FLUSH
+        mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
+        mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
+        call apm4.amd_pm4_emit_event_write
         test rax, rax
         jz .ovf
         lea rdi, [rsp + frame.s]

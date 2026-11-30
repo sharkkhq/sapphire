@@ -1,8 +1,9 @@
 // std/gpu/backend_gpuamd_rdna2.asm — Static Zero-Cost GPU Backend Selector for `--gpu amd_rdna2`
 // Selected automatically by: import "std/gpu/backend.asm" as gpu
-// Emits 0 bytes on import. Caller places code explicitly via:
-//   emit gpu.text   (device, slabs, compute pipelines/dispatch, queues)
-//   emit gpu.gfx    (optional 3D rasterizer pass/draw/indirect/viewport/multi-queue)
+// Emits 0 bytes on import. Caller places only the needed regions explicitly:
+//   emit gpu.core    (device, slabs, PM4 stream, cmd_begin — required base)
+//   emit gpu.compute (optional compute pipelines, dispatch, barriers, compute ring)
+//   emit gpu.gfx     (optional 3D rasterizer pass/draw/indirect/viewport/multi-queue)
 
 import "amd/pm4.asm" as apm4
 import "amd/compute.asm" as acs
@@ -46,12 +47,17 @@ alias poll                 = be.poll
 alias poll_fence           = be.poll_fence
 alias fill_ops             = be.fill_ops
 
-region text, align=16
+region core, align=16
     emit amdgpu.text
     emit apm4.text
+    emit acmd.core
+    emit be.core
+end
+
+region compute, align=16
     emit acs.text
-    emit acmd.text
-    emit be.text
+    emit acmd.compute
+    emit be.compute
 end
 
 region gfx, align=16

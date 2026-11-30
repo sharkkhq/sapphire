@@ -201,9 +201,12 @@ end
 
 // ============================================================================
 // Implementation
+//   region core    : device open/close, slab alloc/free/sync (shared compute & 3D)
+//   region compute : compute ring submit/wait/poll, GpuBackendOps vtable fill_ops
+//   region gfx     : path-selected open, multi-queue submit_queue, wait_fence, poll_fence
 // ============================================================================
 
-region text, align=16
+region core, align=16
 
 // dev_open(rdi=GpuDevice* dev) -> rax=GPU_OK / -err
 dev_open:
@@ -277,6 +280,8 @@ slab_sync_host:
     mov rax, gt.GPU_ERR_INVALID
     ret
 
+end
+
 // Layer 1 command/pipeline zero-byte canonical aliases (0 bytes emitted, 0 jump veneers)
 alias pipeline_create = acmd.amd_pipeline_create
 alias cmd_begin       = acmd.amd_cmd_begin
@@ -286,6 +291,8 @@ alias cmd_write32     = acmd.amd_cmd_write32
 alias cmd_write64     = acmd.amd_cmd_write64
 alias cmd_timestamp   = acmd.amd_cmd_timestamp
 alias cmd_end         = acmd.amd_cmd_end
+
+region compute, align=16
 
 // submit(rdi=GpuDevice* dev, rsi=GpuCmdBuf* cb, rdx=GpuFence* out_fence) -> rax=GPU_OK/-err
 // Submits recorded compute PM4 command buffer to AMDGPU_HW_IP_COMPUTE ring 0.
