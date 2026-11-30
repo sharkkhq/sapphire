@@ -66,6 +66,15 @@ struct AmdGfxTexSlot
 end
 assert AmdGfxTexSlot.SIZE == 48
 
+// GFX10.3 Sub-Viewport / Draw Region Rect (16 bytes)
+struct AmdGfxViewport
+    x: u32                      // +0   left pixel coordinate (>= 0)
+    y: u32                      // +4   top pixel coordinate (>= 0)
+    w: u32                      // +8   region width in pixels (> 0)
+    h: u32                      // +12  region height in pixels (> 0)
+end
+assert AmdGfxViewport.SIZE == 16
+
 AMD_TEX_FILTER_NEAREST  = 0
 AMD_TEX_FILTER_BILINEAR = 1
 AMD_TEX_CLAMP_REPEAT    = 0
@@ -114,6 +123,14 @@ contract amd_gfx_emit_end_pass
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 48
+    stack_net 0
+end
+
+contract amd_gfx_emit_viewport
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0, xmm1, flags
+    stack_max 64
     stack_net 0
 end
 
@@ -1514,6 +1531,111 @@ amd_gfx_emit_end_pass:
         mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_WB | apm4r.GCR_GL2_INV
         xor edx, edx
         call apm4.amd_pm4_emit_acquire_mem
+        test rax, rax
+        jz .fail_rb
+
+        mov eax, 1
+        jmp .done
+    .fail_rb:
+        mov [rbx + apm4.AmdPm4Stream.dwords], r13
+    .fail_no_rb:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// amd_gfx_emit_viewport(rdi=AmdPm4Stream*, rsi=AmdGfxViewport*) -> rax=1/0
+// Programs hardware viewport transform (PA_CL_VPORT_X/YSCALE/OFFSET) AND hardware
+// scissor clip rect (PA_SC_VPORT_SCISSOR_0_TL/BR) for exact visible-window scaling
+// or multiple independent draw regions within the same framebuffer pass!
+amd_gfx_emit_viewport:
+    frame save rbx, r12, r13, align 16
+        test rdi, rdi
+        jz .fail_no_rb
+        test rsi, rsi
+        jz .fail_no_rb
+        mov rbx, rdi                // stream
+        mov r12, rsi                // AmdGfxViewport*
+        mov r13, [rbx + apm4.AmdPm4Stream.dwords]
+
+        mov eax, [r12 + AmdGfxViewport.w]
+        test eax, eax
+        jz .fail_rb
+        mov ecx, [r12 + AmdGfxViewport.h]
+        test ecx, ecx
+        jz .fail_rb
+        mov edx, [r12 + AmdGfxViewport.x]
+        add eax, edx                // x2 = x + w
+        cmp eax, 16384
+        ja .fail_rb
+        mov r8d, [r12 + AmdGfxViewport.y]
+        add ecx, r8d                // y2 = y + h
+        cmp ecx, 16384
+        ja .fail_rb
+
+        // PA_SC_VPORT_SCISSOR_0_TL = x | (y << 16) | WINDOW_OFFSET_DISABLE(1<<31)
+        shl r8d, 16
+        or edx, r8d
+        or edx, 0x80000000
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_VPORT_SCISSOR_0_TL
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // PA_SC_VPORT_SCISSOR_0_BR = (x+w) | ((y+h) << 16)
+        mov eax, [r12 + AmdGfxViewport.x]
+        add eax, [r12 + AmdGfxViewport.w]
+        mov edx, [r12 + AmdGfxViewport.y]
+        add edx, [r12 + AmdGfxViewport.h]
+        shl edx, 16
+        or edx, eax
+        mov rdi, rbx
+        mov esi, ag3d.PA_SC_VPORT_SCISSOR_0_BR
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // PA_CL_VPORT_XSCALE = w * 0.5f; XOFFSET = x + w * 0.5f
+        mov eax, [r12 + AmdGfxViewport.w]
+        cvtsi2ss xmm0, eax
+        mulss xmm0, [rel agfx_f_half]
+        movd edx, xmm0
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_XSCALE
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov eax, [r12 + AmdGfxViewport.x]
+        cvtsi2ss xmm1, eax
+        addss xmm0, xmm1
+        movd edx, xmm0
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_XOFFSET
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        // PA_CL_VPORT_YSCALE = -h * 0.5f; YOFFSET = y + h * 0.5f
+        mov eax, [r12 + AmdGfxViewport.h]
+        cvtsi2ss xmm0, eax
+        mulss xmm0, [rel agfx_f_half]
+        movd edx, xmm0
+        xor edx, 0x80000000
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_YSCALE
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+
+        mov eax, [r12 + AmdGfxViewport.y]
+        cvtsi2ss xmm1, eax
+        addss xmm0, xmm1
+        movd edx, xmm0
+        mov rdi, rbx
+        mov esi, ag3d.PA_CL_VPORT_YOFFSET
+        call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
 

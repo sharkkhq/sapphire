@@ -51,6 +51,14 @@ contract font5x7_draw_fixed1
     stack_net 0
 end
 
+contract font5x7_draw_close_btn
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 112
+    stack_net 0
+end
+
 region text, align=16
 
 // Full 5x7 uppercase ASCII glyph bitmap table for chars 0x20 (' ') .. 0x5F ('_')
@@ -362,6 +370,62 @@ font5x7_draw_fixed1:
         mov ecx, r14d
         mov r9, r15
         call font5x7_draw_str
+    end
+    ret
+
+// font5x7_draw_close_btn(rdi=u32* fb, esi=stride_px, edx=vis_w)
+// Draws the standard crimson [X] close button at [vis_w-30 .. vis_w-6, 4 .. 28)
+// matching lwin.win_handle_chrome's standard top-right hit target!
+align 16
+font5x7_draw_close_btn:
+    frame save rbx, r12, r13, r14, align 16
+        cmp edx, 40
+        jb .done
+        mov rbx, rdi                // fb
+        mov r12d, esi               // stride_px
+        mov r13d, edx               // vis_w
+
+        // 24x24 crimson button fill at (vis_w - 30, 4)
+        lea r14d, [r13d - 30]
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, 4 << 16
+        or edx, r14d
+        mov ecx, (24 << 16) | 24
+        mov r8d, 0xff7a2232
+        mov r9d, r13d
+        call font5x7_fill_rect
+
+        // Crisp 1px highlight top edge on button
+        mov rdi, rbx
+        mov esi, r12d
+        mov edx, 4 << 16
+        or edx, r14d
+        mov ecx, (1 << 16) | 24
+        mov r8d, 0xffb83c52
+        mov r9d, r13d
+        call font5x7_fill_rect
+
+        // Crisp 10x10 bold white X centered at (vis_w - 23, 11)
+        lea r14d, [r13d - 23]
+        xor ecx, ecx
+    .x_lp:
+        lea eax, [ecx + 11]
+        mul r12d
+        lea edx, [r14d + ecx]
+        add edx, eax
+        mov dword [rbx + rdx * 4], 0xfff4f7ff
+        mov dword [rbx + rdx * 4 + 4], 0xfff4f7ff
+        mov edx, 9
+        sub edx, ecx
+        add edx, r14d
+        add edx, eax
+        mov dword [rbx + rdx * 4], 0xfff4f7ff
+        mov dword [rbx + rdx * 4 + 4], 0xfff4f7ff
+        add ecx, 1
+        cmp ecx, 10
+        jb .x_lp
+    .done:
     end
     ret
 

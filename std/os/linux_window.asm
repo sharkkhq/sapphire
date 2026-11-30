@@ -163,6 +163,22 @@ contract win_close
     stack_net 0
 end
 
+contract win_handle_chrome
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 304
+    stack_net 0
+end
+
+contract win_check_resize
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 432
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -441,6 +457,115 @@ win_close:
     je x11.x11_close
 .ok:
     xor eax, eax
+    ret
+
+// win_handle_chrome(rdi=LinuxWindow*, rsi=wl.LinuxInput*, edx=chrome_h) -> rax
+// Consistent stdlib window chrome & close-button handler across Wayland & X11:
+//   returns 1 -> close requested (compositor close, Esc, OR top-right [X] button clicked!)
+//   returns 2 -> titlebar drag started (win_start_move triggered; click pulse consumed)
+//   returns 0 -> event belongs to app viewport
+win_handle_chrome:
+    frame save rbx, r12, align 16
+        test rdi, rdi
+        jz .ret0
+        test rsi, rsi
+        jz .ret0
+        mov rbx, rdi                // LinuxWindow*
+        mov r12, rsi                // LinuxInput*
+
+        // 1. Compositor close (xdg_toplevel.close / WM_DELETE_WINDOW) or Esc already latched
+        cmp dword [r12 + wl.LinuxInput.quit_req], 0
+        jne .ret1
+
+        // 2. Check left-button click pulse (bit 8 = 0x100) in chrome region [0 .. chrome_h)
+        test edx, edx
+        jz .ret0
+        mov eax, [r12 + wl.LinuxInput.mouse_buttons]
+        test eax, 0x100
+        jz .ret0
+        mov ecx, [r12 + wl.LinuxInput.mouse_y]
+        test ecx, ecx
+        js .ret0
+        cmp ecx, edx
+        jae .ret0
+
+        // Inside titlebar chrome: consume the left-click pulse so viewport doesn't start dragging
+        and dword [r12 + wl.LinuxInput.mouse_buttons], 0xfffffeff
+
+        // Top-right close button [X] hit-test: y < 32 and x >= win.width - 36
+        cmp ecx, 32
+        jae .start_mv
+        mov eax, [r12 + wl.LinuxInput.mouse_x]
+        mov r8d, [rbx + LinuxWindow.width]
+        sub r8d, 36
+        cmp eax, r8d
+        jl .start_mv
+        mov dword [r12 + wl.LinuxInput.quit_req], 1
+        jmp .ret1
+
+    .start_mv:
+        mov rdi, rbx
+        call win_start_move
+        mov eax, 2
+        jmp .done
+    .ret1:
+        mov eax, 1
+        jmp .done
+    .ret0:
+        xor eax, eax
+    .done:
+    end
+    ret
+
+// win_check_resize(rdi=LinuxWindow*, rsi=wl.LinuxInput*, edx=max_w, ecx=max_h) -> rax
+// Consistent stdlib dynamic resize helper:
+//   returns 1   -> window resized (win_resize called, win.width/height updated!)
+//   returns 0   -> no resize pending (or clamped dimensions unchanged)
+//   returns < 0 -> win_resize error
+win_check_resize:
+    frame save rbx, r12, align 16
+        test rdi, rdi
+        jz .ret0
+        test rsi, rsi
+        jz .ret0
+        cmp dword [rsi + wl.LinuxInput.resized], 0
+        je .ret0
+        mov dword [rsi + wl.LinuxInput.resized], 0
+
+        mov eax, [rsi + wl.LinuxInput.client_w]
+        mov r8d, [rsi + wl.LinuxInput.client_h]
+        cmp eax, 128
+        jae .w_lo
+        mov eax, 128
+    .w_lo:
+        cmp eax, edx
+        jbe .w_hi
+        mov eax, edx
+    .w_hi:
+        cmp r8d, 128
+        jae .h_lo
+        mov r8d, 128
+    .h_lo:
+        cmp r8d, ecx
+        jbe .h_hi
+        mov r8d, ecx
+    .h_hi:
+        cmp eax, [rdi + LinuxWindow.width]
+        jne .do_res
+        cmp r8d, [rdi + LinuxWindow.height]
+        je .ret0
+    .do_res:
+        mov esi, eax
+        mov edx, r8d
+        call win_resize
+        test rax, rax
+        jnz .done
+        mov eax, 1
+        jmp .done
+    .ret0:
+        xor eax, eax
+    .done:
+    end
     ret
 
 end
