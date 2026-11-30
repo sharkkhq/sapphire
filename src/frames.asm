@@ -2093,6 +2093,10 @@ try_expand_mech_insn:
     adr x1, .kw_vcall
     bl sys.strcaseeq
     cbnz x0, .tm_is_vcall
+    mov x0, x27
+    adr x1, .kw_systrap
+    bl sys.strcaseeq
+    cbnz x0, .tm_do_systrap
     b .tm_no
 
 .tm_is_addr:
@@ -3127,6 +3131,99 @@ try_expand_mech_insn:
     bl emit_synth_str
     b .tm_yes
 
+.tm_do_systrap:
+    // sys_trap <syscall_num_expr> -> AArch64: mov x8, <expr> ; svc 0 | x86-64: mov eax, <expr> ; syscall
+    ldr x8, [x26, kyogre.TK_LINE]
+    str x8, [sp, 1008]
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_st_scan_init
+    cmp x25, 64
+    b.eq .tm_st_scan_init
+    adr x2, .m_mech_64
+    b .tm_err
+.tm_st_scan_init:
+    ldr x8, [x21]
+    add x8, x8, 1               // expr_start
+    mov x9, x8                  // expr_end
+.tm_st_scan:
+    cmp x9, x20
+    b.ge .tm_st_scand
+    mov x0, x19
+    mov x1, x9
+    stp x8, x9, [sp, -16]!
+    bl lexer.tok_ptr
+    ldp x8, x9, [sp], 16
+    ldr x10, [x0, kyogre.TK_KIND]
+    cmp x10, kyogre.TOK_NEWLINE
+    b.eq .tm_st_scand
+    cbz x10, .tm_st_scand
+    add x9, x9, 1
+    b .tm_st_scan
+.tm_st_scand:
+    cmp x9, x8
+    b.eq .tm_err_syn
+    stp x8, x9, [sp, -16]!
+    mov x0, x19
+    mov x1, x8
+    mov x2, x9
+    mov x3, sp
+    add x3, x3, 16              // expr_buf at original sp
+    mov x4, 512
+    bl format_tok_span
+    ldp x8, x9, [sp], 16
+    cbz x0, .tm_err_syn
+    str x9, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl core.expect_eol
+    ldr x8, [x28, kyogre.ST_ARCH]
+    cbnz x8, .tm_st_a64
+    // x86-64: mov eax, <expr> ; syscall
+    add x0, sp, 512
+    adr x1, .s_mov_eax
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    adr x0, .s_syscall
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    b .tm_yes
+.tm_st_a64:
+    // AArch64: mov x8, <expr> ; svc 0
+    add x0, sp, 512
+    adr x1, .s_mov_x8
+    bl buf_cstr
+    mov x1, sp
+    bl buf_cstr
+    add x0, sp, 512
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    adr x0, .s_svc0
+    mov x1, x23
+    mov x2, x24
+    mov x3, x25
+    mov x4, x22
+    ldr x5, [sp, 1008]
+    bl emit_synth_str
+    b .tm_yes
+
 .tm_err_reg:
     adr x2, .m_mech_reg
     b .tm_err
@@ -3161,7 +3258,12 @@ try_expand_mech_insn:
 .kw_call:       byte "call", 0
 .kw_tail:       byte "tail", 0
 .kw_vcall:      byte "vcall", 0
+.kw_systrap:    byte "sys_trap", 0
 .kw_using:      byte "using", 0
+.s_mov_eax:     byte "mov eax, ", 0
+.s_syscall:     byte "syscall", 0
+.s_mov_x8:      byte "mov x8, ", 0
+.s_svc0:        byte "svc 0", 0
 .s_call_qrel:   byte "call qword [rel ", 0
 .s_jmp_qrel:    byte "jmp qword [rel ", 0
 .s_call_qlbr:   byte "call qword [", 0

@@ -259,6 +259,7 @@ is_directive:
 .d_export:     byte "export", 0
 .d_extern:     byte "extern", 0
 .d_alias:      byte "alias", 0
+.d_dll_imp:    byte "dll_import", 0
 align 8
 .dir_tbl:
     qword .d_bits, .d_org, .d_byte, .d_cstr, .d_word, .d_dword
@@ -266,7 +267,7 @@ align 8
     qword .d_import, .d_region, .d_emit
     qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame, .d_shader
     qword .d_if_arch, .d_eif_arch, .d_if_abi, .d_eif_abi, .d_if_const, .d_eif_const
-    qword .d_export, .d_extern, .d_alias, 0
+    qword .d_export, .d_extern, .d_alias, .d_dll_imp, 0
 
 align 4
 // is_reserved(x0=name) -> x0=1/0
@@ -2550,6 +2551,11 @@ parse_file_tokens:
     cbnz x0, .dir_alias
 
     mov x0, x27
+    adr x1, .kw_dll_imp
+    bl sys.strcaseeq
+    cbnz x0, .dir_dll_imp
+
+    mov x0, x27
     adr x1, .kw_extern
     bl sys.strcaseeq
     cbnz x0, .dir_extern
@@ -2958,7 +2964,7 @@ align 4
     str x9, [sp, -16]!
     mov x0, x21
     mov x1, x22
-    add x2, sp, 88
+    add x2, sp, 88 + 16
     mov x3, x24
     bl expect_eol
     ldr x9, [sp], 16
@@ -3799,6 +3805,24 @@ align 4
     bl sys.diag_err
     b .skip_line
 
+.dir_dll_imp:
+    ldr x7, [sp, 152]           // cur_region must be < 0
+    cmp x7, 0
+    b.ge .err_imp_in_reg
+    ldr x25, [sp, 88]
+    add x25, x25, 1
+    str x25, [sp, 88]
+    mov x0, x19                 // mod_idx
+    mov x1, x23                 // scope
+    mov x2, x20                 // bits
+    mov x3, x21                 // toks
+    mov x4, x22                 // ntoks
+    add x5, sp, 88              // pos_ptr
+    mov x6, x24                 // file
+    ldr x7, [x26, kyogre.TK_LINE]
+    bl parse_dll_import
+    b .stmt_loop
+
 .dir_export:
     // export <sym>[, function|object|weak|hidden]...
     ldr x25, [sp, 88]
@@ -4177,6 +4201,7 @@ align 4
 .kw_export:    byte "export", 0
 .kw_extern:    byte "extern", 0
 .kw_alias:     byte "alias", 0
+.kw_dll_imp:   byte "dll_import", 0
 .m_alias_syn:  byte "malformed 'alias' directive (expected: alias <name> = [<mod>.]<target>)", 0
 .ka_function:  byte "function", 0
 .ka_object:    byte "object", 0
@@ -7008,6 +7033,10 @@ is_end_closed_opener:
     bl sys.strcaseeq
     cbnz x0, .yes
     mov x0, x19
+    adr x1, .op_dll_imp
+    bl sys.strcaseeq
+    cbnz x0, .yes
+    mov x0, x19
     adr x1, .op_if
     bl sys.streq
     cbnz x0, .yes
@@ -7034,6 +7063,7 @@ is_end_closed_opener:
 .op_contract: byte "contract", 0
 .op_frame:    byte "frame", 0
 .op_shader:   byte "shader", 0
+.op_dll_imp:  byte "dll_import", 0
 .op_if:       byte "if", 0
 .op_while:  byte "while", 0
 .op_match:  byte "match", 0
@@ -11580,3 +11610,330 @@ abi_resolve_role:
 .tbl_arg_w64:  byte 1, 2, 8, 9
 .tbl_s_sysv:   byte 3, 5, 12, 13, 14, 15
 .tbl_s_w64:    byte 3, 5, 7, 6, 12, 13, 14, 15
+
+align 4
+// parse_dll_import(x0=mod, x1=scope, x2=bits, x3=toks, x4=ntoks, x5=pos_ptr, x6=file, x7=kw_line)
+// Declares 0-byte PE32+ import regions: <pfx>_iat, <pfx>_idt, <pfx>_rdata + iat_<fn> labels.
+parse_dll_import:
+    stp x29, x30, [sp, -144]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    stp x0, x1, [sp, 96]        // [sp,96]=mod, [sp,104]=scope
+    stp x2, x7, [sp, 112]       // [sp,112]=bits, [sp,120]=kw_line
+    mov x19, x3                 // toks
+    mov x20, x4                 // ntoks
+    mov x21, x5                 // pos_ptr
+    mov x22, x6                 // file
+
+    // Expect: <prefix>, "<DLL>"
+    ldr x8, [x21]
+    cmp x8, x20
+    b.ge .pdi_err_hdr
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    ldr x9, [x0, kyogre.TK_KIND]
+    cmp x9, kyogre.TOK_IDENT
+    b.ne .pdi_err_hdr
+    ldr x23, [x0, kyogre.TK_TEXT] // prefix
+    add x8, x8, 1
+    str x8, [x21]
+    cmp x8, x20
+    b.ge .pdi_err_hdr
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    ldr x9, [x0, kyogre.TK_KIND]
+    cmp x9, kyogre.TOK_COMMA
+    b.ne .pdi_err_hdr
+    add x8, x8, 1
+    str x8, [x21]
+    cmp x8, x20
+    b.ge .pdi_err_hdr
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    ldr x9, [x0, kyogre.TK_KIND]
+    cmp x9, kyogre.TOK_STRING
+    b.ne .pdi_err_hdr
+    ldr x24, [x0, kyogre.TK_TEXT] // dll_name
+    add x8, x8, 1
+    str x8, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expect_eol
+
+    // Allocate fn_names[256] array
+    mov x0, 256 * 8
+    bl sys.alloc
+    mov x25, x0                 // fn_names[]
+    mov x26, 0                  // n_fns = 0
+
+.pdi_lp:
+    ldr x8, [x21]
+    cmp x8, x20
+    b.ge .pdi_err_eof
+    mov x0, x19
+    mov x1, x8
+    bl lexer.tok_ptr
+    mov x27, x0
+    ldr x9, [x27, kyogre.TK_KIND]
+    cbz x9, .pdi_err_eof
+    cmp x9, kyogre.TOK_NEWLINE
+    b.ne .pdi_item
+    add x8, x8, 1
+    str x8, [x21]
+    b .pdi_lp
+.pdi_item:
+    cmp x9, kyogre.TOK_IDENT
+    b.ne .pdi_err_item
+    ldr x10, [x27, kyogre.TK_TEXT]
+    mov x0, x10
+    adr x1, .pdi_s_end
+    str x10, [sp, -16]!
+    bl sys.streq
+    ldr x10, [sp], 16
+    cbnz x0, .pdi_close
+    cmp x26, 256
+    b.ge .pdi_err_item
+    str x10, [x25, x26, lsl 3]
+    add x26, x26, 1
+    ldr x8, [x21]
+    add x8, x8, 1
+    str x8, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expect_eol
+    b .pdi_lp
+
+.pdi_close:
+    ldr x8, [x21]
+    add x8, x8, 1
+    str x8, [x21]
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    mov x3, x22
+    bl expect_eol
+
+    // Synthesize exact PE32+ regions (<pfx>_iat, <pfx>_idt, <pfx>_rdata) into a 32 KiB arena buffer
+    mov x0, 32768
+    bl sys.alloc
+    str x0, [sp, 128]           // buf_start
+    mov x19, x0                 // cursor
+
+    // region <pfx>_iat, align=8\n<pfx>_iat_start:\n
+    mov x0, x19
+    adr x1, .pdi_reg_iat
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_iat_hdr
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_iat_st
+    bl frames.buf_cstr
+    mov x19, x0
+
+    // iat_<fn>: qword __hn_<pfx>_<fn>\n
+    mov x27, 0
+.pdi_iat_lp:
+    cmp x27, x26
+    b.ge .pdi_iat_end
+    mov x0, x19
+    adr x1, .pdi_iat_pfx
+    bl frames.buf_cstr
+    ldr x1, [x25, x27, lsl 3]
+    bl frames.buf_cstr
+    adr x1, .pdi_iat_mid
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    mov w2, '_'
+    strb w2, [x0], 1
+    ldr x1, [x25, x27, lsl 3]
+    bl frames.buf_cstr
+    mov w2, '\n'
+    strb w2, [x0], 1
+    mov x19, x0
+    add x27, x27, 1
+    b .pdi_iat_lp
+.pdi_iat_end:
+    mov x0, x19
+    adr x1, .pdi_q0_end
+    bl frames.buf_cstr
+
+    // region <pfx>_idt, align=4\n dword __ilt_<pfx>, 0, 0, __dll_<pfx>, <pfx>_iat_start\nend\n
+    adr x1, .pdi_reg_idt
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_idt_hdr
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_idt_mid
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_cm_sp
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_idt_end
+    bl frames.buf_cstr
+
+    // region <pfx>_rdata, align=8\n__ilt_<pfx>:\n
+    adr x1, .pdi_reg_rd
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_rd_hdr
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_col_nl
+    bl frames.buf_cstr
+    mov x19, x0
+
+    // ILT qwords
+    mov x27, 0
+.pdi_ilt_lp:
+    cmp x27, x26
+    b.ge .pdi_ilt_end
+    mov x0, x19
+    adr x1, .pdi_qw_hn
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    mov w2, '_'
+    strb w2, [x0], 1
+    ldr x1, [x25, x27, lsl 3]
+    bl frames.buf_cstr
+    mov w2, '\n'
+    strb w2, [x0], 1
+    mov x19, x0
+    add x27, x27, 1
+    b .pdi_ilt_lp
+.pdi_ilt_end:
+    mov x0, x19
+    adr x1, .pdi_q0_dll
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    adr x1, .pdi_cstr_q
+    bl frames.buf_cstr
+    mov x1, x24
+    bl frames.buf_cstr
+    adr x1, .pdi_q_nl
+    bl frames.buf_cstr
+    mov x19, x0
+
+    // Hint/Name entries: align 2\n__hn_<pfx>_<fn>: word 0\n cstr "<fn>"\n
+    mov x27, 0
+.pdi_hn_lp:
+    cmp x27, x26
+    b.ge .pdi_hn_end
+    mov x0, x19
+    adr x1, .pdi_hn_pfx
+    bl frames.buf_cstr
+    mov x1, x23
+    bl frames.buf_cstr
+    mov w2, '_'
+    strb w2, [x0], 1
+    ldr x1, [x25, x27, lsl 3]
+    bl frames.buf_cstr
+    adr x1, .pdi_hn_mid
+    bl frames.buf_cstr
+    ldr x1, [x25, x27, lsl 3]
+    bl frames.buf_cstr
+    adr x1, .pdi_q_nl
+    bl frames.buf_cstr
+    mov x19, x0
+    add x27, x27, 1
+    b .pdi_hn_lp
+.pdi_hn_end:
+    mov x0, x19
+    adr x1, .pdi_end_nl
+    bl frames.buf_cstr
+    strb wzr, [x0]
+    ldr x1, [sp, 128]           // buf_start
+    sub x2, x0, x1              // buf_len
+    mov x0, x22                 // file
+    bl lexer.lex_source
+    // Parse generated tokens into current module with is_import=1 (0 bytes emitted until explicit `emit`)
+    mov x2, x0                  // toks
+    mov x3, x1                  // ntoks
+    ldr x0, [sp, 96]            // mod
+    ldr x1, [sp, 112]           // bits
+    mov x4, 0                   // is_root = 0
+    mov x5, 1                   // is_import = 1
+    bl parse_file_tokens
+    b .pdi_ret
+
+.pdi_err_hdr:
+    mov x0, x22
+    ldr x1, [sp, 120]
+    adr x2, .m_pdi_hdr
+    bl sys.diag_err
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl skip_eol
+    b .pdi_ret
+.pdi_err_item:
+    mov x0, x22
+    ldr x1, [x27, kyogre.TK_LINE]
+    adr x2, .m_pdi_item
+    bl sys.diag_err
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl skip_eol
+    b .pdi_lp
+.pdi_err_eof:
+    mov x0, x22
+    ldr x1, [sp, 120]
+    adr x2, .m_pdi_eof
+    bl sys.diag_err
+.pdi_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 144
+    ret
+.pdi_s_end:   byte "end", 0
+.pdi_reg_iat: byte "region ", 0
+.pdi_iat_hdr: byte "_iat, align=8\n", 0
+.pdi_iat_st:  byte "_iat_start:\n", 0
+.pdi_iat_pfx: byte "iat_", 0
+.pdi_iat_mid: byte ": qword __hn_", 0
+.pdi_q0_end:  byte "qword 0\nend\n", 0
+.pdi_reg_idt: byte "region ", 0
+.pdi_idt_hdr: byte "_idt, align=4\ndword __ilt_", 0
+.pdi_idt_mid: byte ", 0, 0, __dll_", 0
+.pdi_cm_sp:   byte ", ", 0
+.pdi_idt_end: byte "_iat_start\nend\n", 0
+.pdi_reg_rd:  byte "region ", 0
+.pdi_rd_hdr:  byte "_rdata, align=8\n__ilt_", 0
+.pdi_col_nl:  byte ":\n", 0
+.pdi_qw_hn:   byte "qword __hn_", 0
+.pdi_q0_dll:  byte "qword 0\n__dll_", 0
+.pdi_cstr_q:  byte ": cstr \"", 0
+.pdi_q_nl:    byte "\"\n", 0
+.pdi_hn_pfx:  byte "align 2\n__hn_", 0
+.pdi_hn_mid:  byte ": word 0\ncstr \"", 0
+.pdi_end_nl:  byte "end\n", 0
+.m_pdi_hdr:   byte "malformed 'dll_import' (expected: dll_import <prefix>, \"<DLL>\")", 0
+.m_pdi_item:  byte "expected function identifier inside 'dll_import' block", 0
+.m_pdi_eof:   byte "unterminated 'dll_import' block before EOF", 0

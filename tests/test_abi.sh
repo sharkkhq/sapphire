@@ -684,3 +684,100 @@ int main(void) {
 EOF
 $CLANG $CLANG_FLAGS "$TMP/c_oracle.c" -o "$TMP/c_oracle" && "$TMP/c_oracle"
 echo "PASS: layout=c/abi/packed, ptr/usize/c_long (LP64 vs LLP64), ALIGN & C compiler oracle verified"
+
+echo "=== 7. Declarative PE32+ dll_import & In-Place sys_trap Byte-Identity ==="
+# 7a. sys_trap byte-identity vs handwritten mov+syscall / mov+svc on both arches + contract proof
+cat > "$TMP/sys_trap_new.asm" <<'EOF'
+import "std/abi/linux.asm" as lsys
+if_arch x86
+    bits 64
+end
+contract sys_write
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.volatile_gp
+    stack_max 0
+    stack_net 0
+end
+sys_write:
+    sys_trap lsys.SYS_WRITE
+    ret
+EOF
+cat > "$TMP/sys_trap_ref.asm" <<'EOF'
+import "std/abi/linux.asm" as lsys
+if_arch x86
+    bits 64
+    sys_write:
+        mov eax, lsys.SYS_WRITE
+        syscall
+        ret
+elseif_arch aarch64
+    sys_write:
+        mov x8, lsys.SYS_WRITE
+        svc 0
+        ret
+end
+EOF
+for pair in "sysv_x64:x86" "aapcs64:aarch64"; do
+    IFS=':' read -r abi arch <<< "$pair"
+    "$KY" as --abi "$abi" -I . "$TMP/sys_trap_new.asm" -o "$TMP/st_new_${abi}.bin"
+    "$KY" as --arch "$arch" -I . "$TMP/sys_trap_ref.asm" -o "$TMP/st_ref_${abi}.bin"
+    cmp "$TMP/st_new_${abi}.bin" "$TMP/st_ref_${abi}.bin"
+    "$KY" advise --abi "$abi" -I . --contracts "$TMP/sys_trap_new.asm" | grep -q '\[PROVEN  \] sys_trap_new.sys_write'
+done
+
+# 7b. dll_import emits 0 bytes on declaration and byte-identical PE32+ IAT/IDT/ILT/Hint-Name tables when emitted!
+cat > "$TMP/dll_zero.asm" <<'EOF'
+bits 64
+dll_import k32, "KERNEL32.dll"
+    GetStdHandle
+    WriteFile
+    ExitProcess
+end
+EOF
+"$KY" as --abi win64_x64 "$TMP/dll_zero.asm" -o "$TMP/dll_zero.bin"
+test "$(wc -c < "$TMP/dll_zero.bin")" -eq 0
+
+cat > "$TMP/dll_new.asm" <<'EOF'
+bits 64
+org 0x2000
+dll_import k32, "KERNEL32.dll"
+    GetStdHandle
+    WriteFile
+    ExitProcess
+end
+emit k32_iat
+emit k32_idt
+emit k32_rdata
+EOF
+cat > "$TMP/dll_ref.asm" <<'EOF'
+bits 64
+org 0x2000
+align 8
+iat_start:
+iat_GetStdHandle: qword hn_GetStdHandle
+iat_WriteFile:    qword hn_WriteFile
+iat_ExitProcess:  qword hn_ExitProcess
+                  qword 0
+align 4
+dword ilt_k32, 0, 0, dll_k32, iat_start
+align 8
+ilt_k32:
+    qword hn_GetStdHandle, hn_WriteFile, hn_ExitProcess, 0
+dll_k32: cstr "KERNEL32.dll"
+align 2
+hn_GetStdHandle: word 0
+    cstr "GetStdHandle"
+align 2
+hn_WriteFile: word 0
+    cstr "WriteFile"
+align 2
+hn_ExitProcess: word 0
+    cstr "ExitProcess"
+EOF
+for abi in win64_x64 win64_a64; do
+    "$KY" as --abi "$abi" "$TMP/dll_new.asm" -o "$TMP/dll_new_${abi}.bin"
+    "$KY" as --abi "$abi" "$TMP/dll_ref.asm" -o "$TMP/dll_ref_${abi}.bin"
+    cmp "$TMP/dll_new_${abi}.bin" "$TMP/dll_ref_${abi}.bin"
+done
+echo "PASS: sys_trap & dll_import verified byte-for-byte identical (0B on decl, Win64 x64 & ARM64)"
