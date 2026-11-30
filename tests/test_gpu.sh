@@ -2058,7 +2058,7 @@ EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts "$TMP/amd_pm4_adv.asm" > "$TMP/amd_pm4_ct_c.txt"
 cmp "$TMP/amd_pm4_ct_sh.txt" "$TMP/amd_pm4_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 22
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_pm4_ct_sh.txt")" -eq 26
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_pm4_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_pm4_adv.asm")"
 
@@ -2203,7 +2203,7 @@ echo "    OK: amd_probe ($(wc -c < "$TMP/amd_probe_sh") B, 36/36 contracts PROVE
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_sh.txt"
 "$KYOGRE"   advise --arch x86 -I . --contracts examples/gpu/amd_phase1.asm > "$TMP/amd_p1_ct_c.txt"
 cmp "$TMP/amd_p1_ct_sh.txt" "$TMP/amd_p1_ct_c.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 71
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_p1_ct_sh.txt")" -eq 75
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_p1_ct_sh.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_phase1.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_phase1.asm -o "$TMP/amd_phase1_sh"
@@ -2295,7 +2295,7 @@ fi
 # 21b. Contract proofs, builds, and live RX 6700 XT silicon verification for all 3 compute demos
 for ex in amd_compute_ppm amd_3d_raytrace amd_sgemm_atomic; do
     "$SELFHOST" advise --arch x86 -I . --contracts "examples/gpu/${ex}.asm" > "$TMP/${ex}_ct.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 73
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 77
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/${ex}_ct.txt"
     test -z "$("$SELFHOST" advise --arch x86 -I . "examples/gpu/${ex}.asm")"
     "$SELFHOST" as --arch x86 -I . "examples/gpu/${ex}.asm" -o "$TMP/${ex}_sh"
@@ -2390,7 +2390,7 @@ fi
 
 # 22c. Contract verification & build of examples/gpu/amd_hw_3d_cube.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_3d_cube.asm > "$TMP/amd_cube_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 77
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_cube_ct.txt")" -eq 82
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_cube_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_3d_cube.asm -o "$TMP/amd_hw_3d_cube_sh"
@@ -2450,7 +2450,7 @@ fi
 
 # 23b. Contract verification & build of examples/gpu/amd_hw_tex_pbr.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_hw_tex_pbr.asm > "$TMP/amd_tex_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -eq 78
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_tex_ct.txt")" -eq 83
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_tex_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_hw_tex_pbr.asm -o "$TMP/amd_hw_tex_pbr_sh"
@@ -2557,7 +2557,7 @@ emit amdgpu.text
 emit gpu.text
 EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_drm_ct.asm" > "$TMP/amd_drm_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 91
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 95
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_drm_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_drm_ct.asm")"
 echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (91/91 contracts PROVEN, 0 findings)"
@@ -2581,7 +2581,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 136
+test "$VIEWER_PROV" -eq 141
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
@@ -2607,7 +2607,7 @@ fi
 echo "==> 26. AMD RDNA2 5-Axis Benchmark (Uncapped 3D, Multi-Object, Concurrent GFX+Compute, VRAM/GTT Bandwidth)"
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_bench.asm > "$TMP/amd_bench_ct.txt"
 BENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_bench_ct.txt")
-test "$BENCH_PROV" -eq 94
+test "$BENCH_PROV" -eq 99
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_bench_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_bench.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_bench.asm -o "$TMP/amd_bench_sh"
@@ -2629,7 +2629,7 @@ fi
 echo "==> 27. Interactive Visual RDNA2 Benchmark (Procedural 3D Meshes, font5x7 HUD, Triple-Buffered DMA-BUF)"
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_bench_win.asm > "$TMP/amd_vbench_ct.txt"
 VBENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_vbench_ct.txt")
-test "$VBENCH_PROV" -eq 145
+test "$VBENCH_PROV" -eq 150
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_vbench_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_bench_win.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
@@ -2646,6 +2646,29 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
         offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_bench_win_sh" --x11 --objects 128 --frames 3
         offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
         echo "    OK: Live headless Wayland (DMA-BUF+Async CS) + X11 visual RDNA 2 benchmark verified!"
+    fi
+fi
+
+echo "==> 28. GPU-Driven Indirect Rendering (Compute Transforms, 6-Plane Frustum Culling, PKT3_DRAW_INDEX_INDIRECT)"
+"$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_gpu_driven.asm > "$TMP/amd_gdrv_ct.txt"
+GDRV_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_gdrv_ct.txt")
+test "$GDRV_PROV" -eq 148
+! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_gdrv_ct.txt"
+test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_gpu_driven.asm)"
+"$SELFHOST" as --arch x86 -I . examples/gpu/amd_gpu_driven.asm -o "$TMP/amd_gpu_driven_sh"
+if command -v readelf >/dev/null 2>&1; then
+    ! readelf -l "$TMP/amd_gpu_driven_sh" | grep -q 'RWE'
+    readelf -l "$TMP/amd_gpu_driven_sh" | grep -q 'R E'
+    readelf -l "$TMP/amd_gpu_driven_sh" | grep -q 'GNU_STACK'
+fi
+echo "    OK: amd_gpu_driven ($(wc -c < "$TMP/amd_gpu_driven_sh") B, W^X hardened, ${GDRV_PROV}/${GDRV_PROV} contracts PROVEN, 0 findings)"
+if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
+    chmod +x "$TMP/amd_gpu_driven_sh"
+    if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_gpu_driven_sh" --wayland --objects 8192 --frames 5
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/amd_gpu_driven_sh" --x11 --objects 2048 --frames 3
+        offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
+        echo "    OK: Live headless Wayland (8K GPU-driven indirect + frustum radar) + X11 verified!"
     fi
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11 & AMD RDNA2/3 checks passed!"
