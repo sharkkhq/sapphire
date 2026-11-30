@@ -59,17 +59,16 @@ assemble_file:
     ldr x0, [x28, kyogre.ST_ERR_COUNT]
     cbnz x0, .fail
 
-    ldr x0, [x28, kyogre.ST_GC_ENABLED]
-    cbz x0, .no_gc
-    bl core_gc.run_gc
-.no_gc:
-
     ldr x0, [x28, kyogre.ST_OUT_FMT]
     cmp x0, kyogre.FMT_ELF64_OBJ
     b.ne .raw_layout
     bl layout_and_emit_obj
     b .ret
 .raw_layout:
+    ldr x0, [x28, kyogre.ST_GC_ENABLED]
+    cbz x0, .raw_no_gc
+    bl core_gc.run_gc
+.raw_no_gc:
 
     // ---- Layout & Relaxation Passes ----
     mov x19, 0                  // pass = 0
@@ -605,6 +604,10 @@ layout_and_emit_obj:
     b .lo_mrk
 
 .lo_chk_syms:
+    ldr x4, [x28, kyogre.ST_GC_ENABLED]
+    cbz x4, .lo_no_gc
+    bl core_gc.run_gc
+.lo_no_gc:
     // Validate exported labels live in emitted regions
     mov x19, 0
     ldr x20, [x28, kyogre.ST_SYM_LEN]

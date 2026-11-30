@@ -1226,7 +1226,7 @@ grep -q "^gc:         kept 4/6 imported routines, pruned 2 " "$TMP/gc_a64_yes.ma
 cat > "$TMP/gc_unit/obj_x64.asm" <<'EOF'
 bits 64
 import "lib_x64.asm" as lib
-export run_gc_test, func
+export run_gc_test, function
 region text, alloc, exec, align=16
 run_gc_test:
     jmp lib.pub_entry
@@ -1258,7 +1258,7 @@ fi
 
 cat > "$TMP/gc_unit/obj_a64.asm" <<'EOF'
 import "lib_a64.asm" as lib
-export run_gc_test, func
+export run_gc_test, function
 region text, alloc, exec, align=4
 run_gc_test:
     b lib.pub_entry

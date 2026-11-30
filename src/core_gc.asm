@@ -238,13 +238,21 @@ run_gc:
     ldr x26, [x24, CK_END]
 .bfs_slp:
     cmp x25, x26
-    b.ge .bfs_loop
+    b.ge .bfs_chk_asserts
     ldr x4, [x24, CK_STMTS]
     mov x5, kyogre.SN_SIZE
     madd x0, x25, x5, x4                // Stmt*
     bl scan_stmt_refs
     add x25, x25, 1
     b .bfs_slp
+
+.bfs_chk_asserts:
+    // Walk any imported assert positioned inside or at the boundary of this live chunk
+    ldr x4, [x24, CK_MOD]
+    cbz x4, .bfs_loop                   // mod 0 asserts were already seeded
+    mov x0, x24
+    bl scan_chunk_asserts
+    b .bfs_loop
 
     // 4. Tally kept / pruned imported routine chunks
 .count_stats:
@@ -1128,6 +1136,62 @@ seed_root_asserts:
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
+    ret
+
+// scan_chunk_asserts(x0=Chunk*) — walk imported asserts in [CK_START, CK_END] for a live chunk
+scan_chunk_asserts:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0                         // Chunk*
+    ldr x0, [x19, CK_REG_IDX]
+    cmp x0, 0
+    b.lt .sca_raw
+    bl core.reg_ptr
+    ldr x20, [x0, kyogre.RG_ASSERTS]
+    ldr x21, [x0, kyogre.RG_ASRT_LEN]
+    b .sca_go
+.sca_raw:
+    ldr x20, [x28, kyogre.ST_ASSERTS]
+    ldr x21, [x28, kyogre.ST_ASSERT_LEN]
+.sca_go:
+    ldr x23, [x19, CK_START]
+    ldr x24, [x19, CK_END]
+    mov x22, 0
+.sca_lp:
+    cmp x22, x21
+    b.ge .sca_ret
+    add x4, x20, x22, lsl 6
+    ldr x5, [x4, kyogre.AS_MOD]
+    ldr x6, [x19, CK_MOD]
+    cmp x5, x6
+    b.ne .sca_nx
+    ldr x7, [x4, kyogre.AS_STMT]
+    cmp x7, x23
+    b.lt .sca_nx
+    cmp x7, x24
+    b.gt .sca_nx
+    str x4, [sp, -16]!
+    ldr x1, [x4, kyogre.AS_MOD]
+    ldr x2, [x4, kyogre.AS_SCOPE]
+    ldr x0, [x4, kyogre.AS_LHS]
+    ldr x3, [x19, CK_SRC_REG]
+    bl walk_expr
+    ldr x4, [sp], 16
+    ldr x1, [x4, kyogre.AS_MOD]
+    ldr x2, [x4, kyogre.AS_SCOPE]
+    ldr x0, [x4, kyogre.AS_RHS]
+    ldr x3, [x19, CK_SRC_REG]
+    bl walk_expr
+.sca_nx:
+    add x22, x22, 1
+    b .sca_lp
+.sca_ret:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
     ret
 
 // ============================================================================
