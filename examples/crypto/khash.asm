@@ -13,6 +13,7 @@ import "../../std/abi/elf64.asm" as elf
 import "../../std/abi/linux.asm" as sys
 import "../../std/mem.asm" as mem
 import "../../std/os/linux.asm" as linux
+import "../../std/simd/cpu.asm" as cpu
 import "../../std/crypto/sha256.asm" as sha
 import "../../std/crypto/blake2b.asm" as b2b
 import "../../std/crypto/blake3.asm" as blake3
@@ -297,7 +298,13 @@ _start:
     lea rdi, [rel s_bhdr]
     call write_cstr
 
-    // 1. SHA-256 (16 MiB)
+    // Probe CPU capabilities explicitly via std/simd/cpu.asm
+    call cpu.has_sha_ni
+    mov [rel g_has_shani], eax
+    call cpu.has_avx2
+    mov [rel g_has_avx2], eax
+
+    // 1. SHA-256 (16 MiB, SHA-NI when available)
     call now_ns
     mov r12, rax
     lea rdi, [rel g_sha]
@@ -307,7 +314,13 @@ _start:
     lea rdi, [rel g_sha]
     mov rsi, r15
     mov edx, BENCH_BUF_B
+    cmp dword [rel g_has_shani], 0
+    je .b_sha_sc
+    call sha.sha256_update_shani        // advise:ignore cpu-feature-mismatch
+    jmp .b_sha_nx
+.b_sha_sc:
     call sha.sha256_update
+.b_sha_nx:
     add ebx, 1
     cmp ebx, BENCH_ITERS
     jb .b_sha
@@ -316,8 +329,7 @@ _start:
     call sha.sha256_final
     call now_ns
     sub rax, r12
-    mov r13, rax                    // dt_ns
-    // MB/s * 10 = (16 * 10_000_000_000) / dt_ns
+    mov r13, rax
     mov rax, 160000000000
     xor edx, edx
     div r13
@@ -334,7 +346,7 @@ _start:
     lea rdi, [rel s_nl]
     call write_cstr
 
-    // 2. BLAKE2b-512 (16 MiB)
+    // 2. BLAKE2b-512 (16 MiB, AVX2 when available)
     call now_ns
     mov r12, rax
     lea rdi, [rel g_b2b]
@@ -347,13 +359,25 @@ _start:
     lea rdi, [rel g_b2b]
     mov rsi, r15
     mov edx, BENCH_BUF_B
+    cmp dword [rel g_has_avx2], 0
+    je .b_b2b_sc
+    call b2b.blake2b_update_avx2        // advise:ignore cpu-feature-mismatch
+    jmp .b_b2b_nx
+.b_b2b_sc:
     call b2b.blake2b_update
+.b_b2b_nx:
     add ebx, 1
     cmp ebx, BENCH_ITERS
     jb .b_b2b
     lea rdi, [rel g_b2b]
     lea rsi, [rel g_digest]
+    cmp dword [rel g_has_avx2], 0
+    je .b_b2b_fsc
+    call b2b.blake2b_final_avx2         // advise:ignore cpu-feature-mismatch
+    jmp .b_b2b_fd
+.b_b2b_fsc:
     call b2b.blake2b_final
+.b_b2b_fd:
     call now_ns
     sub rax, r12
     mov r13, rax
@@ -373,7 +397,7 @@ _start:
     lea rdi, [rel s_nl]
     call write_cstr
 
-    // 3. BLAKE3-256 (16 MiB Merkle tree)
+    // 3. BLAKE3-256 (16 MiB Merkle tree, AVX2 8-chunk when available)
     call now_ns
     mov r12, rax
     lea rdi, [rel g_b3]
@@ -383,7 +407,13 @@ _start:
     lea rdi, [rel g_b3]
     mov rsi, r15
     mov edx, BENCH_BUF_B
+    cmp dword [rel g_has_avx2], 0
+    je .b_b3_sc
+    call blake3.blake3_update_avx2      // advise:ignore cpu-feature-mismatch
+    jmp .b_b3_nx
+.b_b3_sc:
     call blake3.blake3_update
+.b_b3_nx:
     add ebx, 1
     cmp ebx, BENCH_ITERS
     jb .b_b3
@@ -410,7 +440,7 @@ _start:
     lea rdi, [rel s_nl]
     call write_cstr
 
-    // 4. Argon2id (m=16 MiB, t=2, p=4)
+    // 4. Argon2id (m=16 MiB, t=2, p=4, AVX2 when available)
     lea rax, [rel s_pwd]
     mov [rel g_a2p + a2.Argon2Params.pwd], rax
     mov dword [rel g_a2p + a2.Argon2Params.pwd_len], 15
@@ -433,7 +463,13 @@ _start:
     lea rdi, [rel g_a2p]
     mov rsi, r15
     mov edx, ARGON_WORK_B
+    cmp dword [rel g_has_avx2], 0
+    je .b_a2_sc
+    call a2.argon2_hash_avx2            // advise:ignore cpu-feature-mismatch
+    jmp .b_a2_dn
+.b_a2_sc:
     call a2.argon2_hash
+.b_a2_dn:
     call now_ns
     sub rax, r12
     mov ecx, 100000                 // tenths of ms
@@ -478,15 +514,22 @@ s_ms:       byte " ms  prefix=", 0
 emit mem.text
 emit linux.text
 emit linux.ipc
+emit cpu.text
 emit sha.text
+emit sha.text_shani
 emit b2b.text
+emit b2b.text_avx2
 emit blake3.text
+emit blake3.text_avx2
 emit a2.text
+emit a2.text_avx2
 
 align 0x1000
 text_end:
 
 region bss, address=text_end
+    g_has_shani: reserve u32, align=4
+    g_has_avx2:  reserve u32, align=4
     g_digest: reserve u8[64], align=16
     g_sha:    reserve sha.Sha256Ctx, align=16
     g_b2b:    reserve b2b.Blake2bCtx, align=16
