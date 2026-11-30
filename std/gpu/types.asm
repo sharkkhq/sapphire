@@ -36,12 +36,43 @@ GPU_MEM_STORAGE_BUF   = 1 << 5
 GPU_MEM_EXPORTABLE    = 1 << 6  // PRIME / DMA-BUF shareable (omits VM_ALWAYS_VALID on AMDGPU)
 
 // ============================================================================
-// Hardware Barrier Scopes
+// Hardware Barrier Scopes & Queue Selectors
 // ============================================================================
 GPU_BARRIER_COMPUTE_TO_COMPUTE  = 1 << 0
 GPU_BARRIER_COMPUTE_TO_HOST     = 1 << 1
 GPU_BARRIER_TRANSFER_TO_COMPUTE = 1 << 2
 GPU_BARRIER_ALL                 = 7
+GPU_BARRIER_COMPUTE_TO_INDIRECT = 1 << 3  // CS flush + L1/L2 inv + PFP_SYNC_ME (AMD) / WFI (Adreno)
+GPU_BARRIER_GFX_TO_HOST         = 1 << 4
+
+GPU_QUEUE_GFX     = 0
+GPU_QUEUE_COMPUTE = 1
+
+// ============================================================================
+// Portable 3D Render Pass, Rasterizer & Texture Constants
+// (Bit values align natively with GFX10.3 / Adreno so 0 runtime translation is needed)
+// ============================================================================
+GPU_CULL_NONE          = 0
+GPU_CULL_BACK          = 1
+GPU_CULL_FRONT         = 2
+
+GPU_IDX_NONE           = 0
+GPU_IDX_U16            = 1
+GPU_IDX_U32            = 2
+
+GPU_COLOR_RGBA8        = 0
+GPU_COLOR_BGRA8        = 1
+
+GPU_TEX_FILTER_NEAREST = 0
+GPU_TEX_FILTER_LINEAR  = 1
+GPU_TEX_WRAP_REPEAT    = 0
+GPU_TEX_WRAP_CLAMP     = 1
+
+GPU_PASS_NO_CLEAR_STATE = 1 << 0
+GPU_PASS_NO_FLUSH       = 1 << 1
+GPU_PASS_CLEAR_COLOR    = 1 << 2
+GPU_PASS_CLEAR_DEPTH    = 1 << 3
+GPU_PASS_STATE_ONLY     = 1 << 4
 
 // ============================================================================
 // Dispatch Flags & Limits
@@ -257,3 +288,80 @@ struct GpuBackendOps
     fn_poll:            u64
 end
 assert GpuBackendOps.SIZE == 128
+
+// ============================================================================
+// Unified 3D Graphics Descriptors (Zero-Translation Native Layouts)
+// ============================================================================
+
+// Hardware viewport / draw region rect (16 bytes)
+struct GpuViewport
+    x: u32
+    y: u32
+    w: u32
+    h: u32
+end
+assert GpuViewport.SIZE == 16
+
+// GPU-driven indirect indexed draw command (20 bytes; matches AMD/Vulkan/D3D12 natively)
+struct GpuIndirectCmd
+    index_count:    u32
+    instance_count: u32
+    first_index:    u32
+    vertex_offset:  i32
+    first_instance: u32
+end
+assert GpuIndirectCmd.SIZE == 20
+assert GpuIndirectCmd.instance_count == 4
+
+// Portable 2D linear RGBA8 texture descriptor (32 bytes; matches Adreno GfxTexDesc natively)
+struct GpuTexDesc
+    gpu_va: u64
+    width:  u32
+    height: u32
+    pitch:  u32
+    filter: u32
+    wrap:   u32
+    _pad0:  u32
+end
+assert GpuTexDesc.SIZE == 32
+
+// Portable Hardware 3D Render Pass & Draw Descriptor (128 bytes)
+// Exact offset parity with AMD GFX10.3 AmdGfxDrawDesc (zero runtime marshalling on AMD!).
+struct GpuRenderPass
+    color_gpu_va:        u64    // +0   aligned linear RGBA8/BGRA8 color target VA
+    width:               u32    // +8   surface width in pixels
+    height:              u32    // +12  surface height in pixels
+    depth_gpu_va:        u64    // +16  0 = depth off, nonzero = Z32_FLOAT target VA
+    vs_gpu_va:           u64    // +24  vertex shader machine code GPU VA
+    vs_vgprs:            u32    // +32  <vs>.FULLREGS
+    vs_num_params:       u32    // +36  <vs>.CONSTVEC4S (param export count)
+    vs_unif_gpu_va:      u64    // +40  optional VS uniform/SSBO GPU VA
+    fs_gpu_va:           u64    // +48  fragment shader machine code GPU VA
+    fs_vgprs:            u32    // +56  <fs>.FULLREGS
+    cull_mode:           u32    // +60  GPU_CULL_*
+    fs_unif_gpu_va:      u64    // +64  optional FS uniform GPU VA
+    vb_gpu_va:           u64    // +72  vertex buffer GPU VA
+    vb_stride:           u32    // +80  bytes per vertex
+    vertex_count:        u32    // +84  vertex/index count (when not STATE_ONLY)
+    color_swap:          u32    // +88  GPU_COLOR_RGBA8 / GPU_COLOR_BGRA8
+    color_pitch:         u32    // +92  optional explicit row stride in bytes (0 = width * 4)
+    fs_tex_table_gpu_va: u64    // +96  optional bound FS texture/sampler table GPU VA
+    idx_gpu_va:          u64    // +104 optional index buffer GPU VA
+    idx_type:            u32    // +112 GPU_IDX_NONE / GPU_IDX_U16 / GPU_IDX_U32
+    pass_flags:          u32    // +116 GPU_PASS_* bitmask
+    clear_color:         u32    // +120 GPU clear color (used with GPU_PASS_CLEAR_COLOR)
+    clear_depth:         u32    // +124 GPU clear depth bits (used with GPU_PASS_CLEAR_DEPTH)
+end
+assert GpuRenderPass.SIZE == 128
+assert GpuRenderPass.vs_gpu_va == 24
+assert GpuRenderPass.fs_gpu_va == 48
+assert GpuRenderPass.vb_gpu_va == 72
+assert GpuRenderPass.fs_tex_table_gpu_va == 96
+assert GpuRenderPass.idx_gpu_va == 104
+assert GpuRenderPass.clear_color == 120
+
+// Compile-time static GpuShaderDesc emitter (0 bytes on import, 0 runtime setup code)
+region shader_desc(code, size, instrlen=0, fullregs=0, constvec4s=0, buf_cbase=0, user_cbase=0, branchstack=0, lx=1, ly=1, lz=1, num_bufs=0)
+    qword code, size
+    dword instrlen, fullregs, constvec4s, buf_cbase, user_cbase, branchstack, lx, ly, lz, num_bufs
+end
