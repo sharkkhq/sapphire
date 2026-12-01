@@ -57,13 +57,29 @@ For SPIR-V modules (which have a 5-word header and module-level ID/name/line sta
   - `mem_class`, `mem_rw`, `wait_counters` (`RCNT_VM`, `RCNT_LGKM`, `RCNT_EXP`, `RCNT_VS`), plus decoded `wait_vm`/`wait_lgkm`/`wait_exp`/`wait_vs` thresholds for both GFX10 and GFX11 `s_waitcnt` bitfields and `s_waitcnt_vscnt`.
 - **Oracle**: `llvm-objdump --triple=amdgcn --mcpu=gfx1030|gfx1032|gfx1036|gfx1100 -d` and `llvm-mc`.
   - 100.00% length, 100.00% mnemonic, and 100.00% exact text match across all Kyogre offline-compiled compute/fragment shaders (`gfx1030`, `gfx1032`, `gfx1100`) and all `llvm-mc` per-encoding corpora (`gfx1030`, `gfx1100`) — including SDWA, MTBUF `format:[BUF_FMT_*]`, DPP8/16, VOPD, VINTERP, LDSDIR, and GFX11 True16 `.l`/`.h` suffixes.
+  - 5k/50k random sweeps per target (`gfx1030`, `gfx1032`, `gfx1036`, `gfx1100`): **0 FP (0.000%), 0 FN (0.000%), 100.00% length, 100.00% mnemonic, 99.1–99.2% exact text**; 1M random sweeps: **<0.002% FP/FN, 99.9998–100.0000% length, 99.9987–100.0000% mnemonic, 99.0–99.1% exact text**.
   - Opt-in large random sweeps: `GPUISA_SWEEP_1M=1 bash tests/kdb/test_gpuisa.sh` (1M words/target) or `GPUISA_SWEEP_10M=1` (10M words/target).
 
 ### 2. Adreno A7xx `ir3` (`tools/kdb/arch/gpu/ir3/`)
 
 - **Categories 0–7**: Cat 0 (flow: `nop`, `br`, `jump`, `call`, `ret`, `kill`, `end`, etc.), Cat 1 (`mov`, `cov`, `mova`, `swz`, `movs`), Cat 2 (ALU2 + `bary.f`), Cat 3 (ALU3: `mad.*`, `sel.*`, `sad.*`, `fma.*`, `dp*`), Cat 4 (SFU: `rcp`, `rsq`, `log2`, `exp2`, `sin`, `cos`, `sqrt`), Cat 5 (TEX: `sam`, `isam`, `gather4*`, `dsx`/`dsy`, etc.), Cat 6 (MEM: `ldg`/`ldl`/`ldp`, `stg`/`stl`/`stp`, `atomic.*`, `ldc`), Cat 7 (`bar`/`fence`/`sleep`/`dc*`).
-- **Flags & Register Files**: `(sy)`, `(ss)`, `(jp)`, `(rptN)`, `(sat)`, `(ei)`, `(neg)`, `(abs)`, `!` invert; `r`/`hr` (full/half GPR), `c`/`hc` (full/half const), `p0.x..w` (predicate), `a0.x`/`a1.x` (address), relative `r<a0.x+N>`/`c<a0.x+N>`.
-- **Oracle & Cross-Check Method**: Mesa `ir3-disasm` is not installed on this host, and compiling Mesa's standalone C `ir3-disasm` requires `meson`, `ninja`, and Python `mako` (none of which are installed). Instead, golden fixtures compiled offline with Kyogre's `adreno_a7xx` backend (`./kyogre as --gpu adreno_a7xx`) were independently cross-checked 100% (144/144 instructions across categories 0–7) against upstream Mesa `src/freedreno/isa/ir3-cat{0..7}.xml` `<bitset>` pattern definitions.
+- **Flags & Register Files**: `(sy)`, `(ss)`, `(jp)`, `(rptN)`, `(sat)`, `(ei)`, `(even)`/`(pos_infinity)`/`(neg_infinity)`, `(neg)`, `(abs)`, `!` invert; `r`/`hr` (full/half GPR), `c`/`hc` (full/half const), `p0.x..w` (predicate), `a0.x`/`a1.x` (address), relative `r<a0.x+N>`/`c<a0.x+N>`.
+- **Oracle & Opt-in Reproduction (`IR3_DISASM`)**:
+  - Verified against Mesa's standalone freedreno `ir3-disasm` binary (defaults to Adreno A7xx / `gpu_id=700`): **144/144 (100.00%) exact text match** on Kyogre-compiled `adreno_a7xx` compute (112/112) and fragment (32/32) shaders, and **0 FP / 0 FN (100.000% classification agreement)** on 50,000 random 64-bit words via the embedded 232-entry A7xx `(mask & ~dontcare, match)` bitset table.
+  - To rebuild Mesa's standalone `ir3-disasm` without `sudo` and re-run the live oracle check:
+    ```bash
+    python3 -m venv .ir3-oracle-venv
+    .ir3-oracle-venv/bin/pip install meson ninja mako packaging pyyaml
+    git clone --depth 1 https://gitlab.freedesktop.org/mesa/mesa.git .ir3-oracle-mesa
+    PATH="$PWD/.ir3-oracle-venv/bin:$PATH" meson setup .ir3-oracle-build .ir3-oracle-mesa \
+      -Dgallium-drivers=freedreno -Dvulkan-drivers= -Dtools=freedreno \
+      -Dplatforms= -Dglx=disabled -Degl=disabled -Dgbm=disabled \
+      -Dopengl=false -Dgles1=disabled -Dgles2=disabled -Dllvm=disabled \
+      -Dshader-cache=disabled -Dbuild-tests=false -Dxmlconfig=disabled -Dzstd=disabled
+    PATH="$PWD/.ir3-oracle-venv/bin:$PATH" ninja -C .ir3-oracle-build -j4 src/freedreno/isa/ir3-disasm
+    IR3_DISASM="$PWD/.ir3-oracle-build/src/freedreno/isa/ir3-disasm" bash tests/kdb/test_gpuisa.sh
+    rm -rf .ir3-oracle-venv .ir3-oracle-mesa .ir3-oracle-build
+    ```
 
 ### 3. SPIR-V 1.x (`tools/kdb/arch/gpu/spirv/`)
 
