@@ -241,6 +241,14 @@ contract off_load_chunk_cached
     stack_net 0
 end
 
+contract off_load_event_block
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 640
+    stack_net 0
+end
+
 contract off_get_event_row
     inputs    rdi, rsi, rdx
     outputs   rax
@@ -1620,8 +1628,101 @@ off_load_chunk_cached:
     pop rbx
     ret
 
+// off_load_event_block(rdi=OfflineModel*, rsi=chunk_idx, rdx=ev_idx) -> rax=in_blk_idx (>=0) or <0
+// Fast path for KTR v1.1/v1.2: decodes only the 128-event skip block containing ev_idx (~2 us).
+// Falls back to off_load_chunk_cached for v1.0 / raw chunks.
+off_load_event_block:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 16
+    mov rbx, rdi                    // OfflineModel*
+    mov r12, rsi                    // chunk_idx
+    mov r13, rdx                    // ev_idx
+
+    mov rax, qword [rbx + OfflineModel.kidx]
+    cmp r12d, dword [rax + idx.KidxReader.chunk_count]
+    jae .oleb_err
+    mov r8, qword [rax + idx.KidxReader.chunk_dir]
+    imul r9, r12, fmt.KidxChunkEntry.SIZE
+    add r8, r9
+    mov r14, qword [r8 + fmt.KidxChunkEntry.file_offset]
+    mov r15, qword [r8 + fmt.KidxChunkEntry.first_seq]
+
+    // Try v1.1/v1.2 skip table (fast single-block decode)
+    mov rdi, qword [rbx + OfflineModel.ktr]
+    mov rsi, r14
+    call rdr.ktr_reader_read_skip_table
+    test rax, rax
+    jle .oleb_fallback
+
+    mov rdi, qword [rbx + OfflineModel.ktr]
+    mov rcx, qword [rdi + rdr.KtrReader.scratch_buf]
+    movzx r8d, word [rcx + 96 + fmt.KtrColBatchHdr.restart_stride]
+    test r8d, r8d
+    jz .oleb_fallback
+    cmp r8, qword [rbx + OfflineModel.ev_cache_cap]
+    ja .oleb_fallback
+
+    // blk_idx = ev_idx / restart_stride; in_blk = ev_idx % restart_stride
+    mov rax, r13
+    xor edx, edx
+    div r8
+    mov qword [rsp + 0], rdx        // in_blk
+    mov rcx, rax
+    imul rcx, r8
+    add rcx, r15                    // blk_fseq = chunk_fseq + blk_idx * restart_stride
+    mov qword [rsp + 8], rcx
+
+    mov rdi, qword [rbx + OfflineModel.ktr]
+    mov rsi, r14                    // chunk_file_offset
+    mov rdx, rax                    // blk_idx
+    mov rcx, qword [rbx + OfflineModel.ev_cache_buf]
+    mov r8d, 0x7FF                  // all 10 columns + source_id
+    call rdr.ktr_reader_decode_skip_block
+    test rax, rax
+    jle .oleb_fallback
+    mov rdx, qword [rsp + 0]        // in_blk
+    cmp rdx, rax
+    jae .oleb_err
+
+    // Update block cache metadata (ev_cache_cid = -2 distinguishes block cache from full chunk)
+    mov qword [rbx + OfflineModel.ev_cache_cid], -2
+    mov dword [rbx + OfflineModel.ev_cache_cnt], eax
+    mov rcx, qword [rsp + 8]
+    mov qword [rbx + OfflineModel.ev_cache_fseq], rcx
+    lea r8, [rcx + rax - 1]
+    mov qword [rbx + OfflineModel.ev_cache_lseq], r8
+    mov rax, rdx
+    jmp .oleb_ret
+
+.oleb_fallback:
+    mov rdi, rbx
+    mov rsi, r12
+    call off_load_chunk_cached
+    test rax, rax
+    js .oleb_err
+    mov eax, dword [rbx + OfflineModel.ev_cache_cnt]
+    cmp r13, rax
+    jae .oleb_err
+    mov rax, r13
+    jmp .oleb_ret
+
+.oleb_err:
+    mov rax, -1
+.oleb_ret:
+    add rsp, 16
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
 // off_get_event_row(rdi=OfflineModel*, rsi=seq_idx, rdx=KtrEvent*) -> rax=1 ok, 0 eof
-// O(1) on chunk cache hit; O(log C) binary search + single chunk decode on miss.
+// O(1) on block/chunk cache hit; O(log C) binary search + single skip-block decode on miss.
 off_get_event_row:
     push rbx
     push r12
@@ -1636,8 +1737,8 @@ off_get_event_row:
     cmp r12, qword [r8 + idx.KidxReader.total_events]
     jae .ger_eof
 
-    // Fast path: check cached chunk
-    cmp qword [rbx + OfflineModel.ev_cache_cid], -1
+    // Fast path: check cached block or chunk
+    cmp dword [rbx + OfflineModel.ev_cache_cnt], 0
     je .ger_bsearch
     cmp r12, qword [rbx + OfflineModel.ev_cache_fseq]
     jb .ger_bsearch
@@ -1669,9 +1770,12 @@ off_get_event_row:
 .ger_bs_done:
     cmp eax, ecx
     jae .ger_eof
+    imul r11, rax, fmt.KidxChunkEntry.SIZE
+    mov rdx, r12
+    sub rdx, qword [r9 + r11 + fmt.KidxChunkEntry.first_seq]
     mov rdi, rbx
     mov esi, eax
-    call off_load_chunk_cached
+    call off_load_event_block
     test rax, rax
     js .ger_eof
 
@@ -1856,17 +1960,14 @@ off_seek_time:
     test rax, rax
     js .ost_err
 
-    // Load the target chunk into cache and fetch exact event
+    // Load only the 128-event skip block containing the target event (~2 us)
     mov rdi, rbx
     mov rsi, qword [rsp + idx.KidxPos.chunk_id]
-    call off_load_chunk_cached
+    mov rdx, qword [rsp + idx.KidxPos.ev_idx]
+    call off_load_event_block
     test rax, rax
     js .ost_err
 
-    mov rax, qword [rsp + idx.KidxPos.ev_idx]
-    mov ecx, dword [rbx + OfflineModel.ev_cache_cnt]
-    cmp rax, rcx
-    jae .ost_err
     shl rax, 6
     mov r8, qword [rbx + OfflineModel.ev_cache_buf]
     add r8, rax
