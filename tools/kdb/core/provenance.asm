@@ -5,6 +5,17 @@
 
 import "../api/types.asm" as kapi
 
+SRC_MAX_DIRS   = 16
+SRC_DIR_STRIDE = 256
+
+struct SrcSearchPath
+    dirs:     u8[4096]          // +0    16 * 256 NUL-terminated user search dirs
+    kdbg_dir: u8[256]           // +4096 NUL-terminated dirname of loaded .kdbg (or "")
+    count:    u32               // +4352 number of active user search dirs
+    _pad0:    u32               // +4356
+end
+assert SrcSearchPath.SIZE == 4360
+
 if_arch x86
     bits 64
 end
@@ -36,6 +47,41 @@ if_arch x86_64
         outputs   rax, rdx
         clobbers  rcx, flags
         stack_max 0
+        stack_net 0
+    end
+    contract srcpath_init
+        inputs    rdi
+        outputs   none
+        clobbers  none
+        stack_max 0
+        stack_net 0
+    end
+    contract srcpath_clear
+        inputs    rdi
+        outputs   none
+        clobbers  none
+        stack_max 0
+        stack_net 0
+    end
+    contract srcpath_add_dir
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract srcpath_set_kdbg_path
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract srcpath_format_candidate
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 48
         stack_net 0
     end
 end
@@ -306,6 +352,290 @@ if_arch x86_64
     .none:
         xor eax, eax
         xor edx, edx
+        ret
+
+    // srcpath_init(sp=rdi)
+    srcpath_init:
+        mov dword [rdi + SrcSearchPath.count], 0
+        mov byte [rdi + SrcSearchPath.kdbg_dir], 0
+        ret
+
+    // srcpath_clear(sp=rdi)
+    srcpath_clear:
+        mov dword [rdi + SrcSearchPath.count], 0
+        ret
+
+    // srcpath_add_dir(sp=rdi, dir_ptr=rsi, dir_len=rdx) -> rax=ok(1/0)
+    srcpath_add_dir:
+        // Trim trailing '/' while len > 1
+    .sad_trim:
+        cmp rdx, 1
+        jbe .sad_chk
+        cmp byte [rsi + rdx - 1], '/'
+        jne .sad_chk
+        dec rdx
+        jmp .sad_trim
+    .sad_chk:
+        test rdx, rdx
+        jz .sad_fail
+        cmp rdx, SRC_DIR_STRIDE
+        jae .sad_fail
+        mov eax, dword [rdi + SrcSearchPath.count]
+        cmp eax, SRC_MAX_DIRS
+        jae .sad_fail
+        mov r8d, eax
+        shl r8, 8               // * 256
+        lea r8, [rdi + r8 + SrcSearchPath.dirs]
+        xor ecx, ecx
+    .sad_cp:
+        cmp rcx, rdx
+        jae .sad_done
+        mov r9b, byte [rsi + rcx]
+        mov byte [r8 + rcx], r9b
+        inc rcx
+        jmp .sad_cp
+    .sad_done:
+        mov byte [r8 + rcx], 0
+        inc eax
+        mov dword [rdi + SrcSearchPath.count], eax
+        mov eax, 1
+        ret
+    .sad_fail:
+        xor eax, eax
+        ret
+
+    // srcpath_set_kdbg_path(sp=rdi, kdbg_path_cstr=rsi)
+    srcpath_set_kdbg_path:
+        mov byte [rdi + SrcSearchPath.kdbg_dir], 0
+        test rsi, rsi
+        jz .ssk_ret
+        xor ecx, ecx
+        mov r8, -1              // last_slash = -1
+    .ssk_scan:
+        movzx eax, byte [rsi + rcx]
+        test al, al
+        jz .ssk_scanned
+        cmp al, '/'
+        jne .ssk_nx
+        mov r8, rcx
+    .ssk_nx:
+        inc rcx
+        jmp .ssk_scan
+    .ssk_scanned:
+        cmp r8, 0
+        jl .ssk_ret             // no '/' -> empty kdbg_dir
+        jne .ssk_copy
+        // Root dir "/"
+        mov byte [rdi + SrcSearchPath.kdbg_dir], '/'
+        mov byte [rdi + SrcSearchPath.kdbg_dir + 1], 0
+        ret
+    .ssk_copy:
+        cmp r8, SRC_DIR_STRIDE - 1
+        jbe .ssk_len_ok
+        mov r8d, SRC_DIR_STRIDE - 1
+    .ssk_len_ok:
+        xor ecx, ecx
+    .ssk_cp:
+        cmp rcx, r8
+        jae .ssk_term
+        mov r9b, byte [rsi + rcx]
+        mov byte [rdi + SrcSearchPath.kdbg_dir + rcx], r9b
+        inc rcx
+        jmp .ssk_cp
+    .ssk_term:
+        mov byte [rdi + SrcSearchPath.kdbg_dir + rcx], 0
+    .ssk_ret:
+        ret
+
+    // srcpath_format_candidate(sp=rdi, rec_path=rsi, idx=rdx, out_buf=rcx, out_cap=r8) -> rax=ok(1/0)
+    // Generates candidate paths in search order:
+    //   Relative rec_path:
+    //     1. dirs[0..count-1] + "/" + rec_path
+    //     2. kdbg_dir + "/" + rec_path (if kdbg_dir non-empty)
+    //     3. rec_path (CWD)
+    //     4. (if rec_path contains '/') dirs[0..count-1] + "/" + basename(rec_path)
+    //     5. (if rec_path contains '/' and kdbg_dir non-empty) kdbg_dir + "/" + basename(rec_path)
+    //   Absolute rec_path:
+    //     1. rec_path
+    //     2. dirs[0..count-1] + "/" + basename(rec_path)
+    //     3. kdbg_dir + "/" + basename(rec_path) (if kdbg_dir non-empty)
+    //     4. basename(rec_path) (CWD)
+    srcpath_format_candidate:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        // r12=sp, r13=rec_path, r14=out_buf, r15=out_cap, rbx=idx
+        mov r12, rdi
+        mov r13, rsi
+        mov rbx, rdx
+        mov r14, rcx
+        mov r15, r8
+        test r13, r13
+        jz .sfc_none
+        cmp r15, 2
+        jb .sfc_none
+        cmp byte [r13], 0
+        je .sfc_none
+
+        // Find basename(rec_path) -> r10, has_slash -> r11d
+        mov r10, r13
+        xor r11d, r11d
+        mov rax, r13
+    .sfc_bn:
+        movzx ecx, byte [rax]
+        test cl, cl
+        jz .sfc_bn_done
+        cmp cl, '/'
+        jne .sfc_bn_nx
+        lea r10, [rax + 1]
+        mov r11d, 1
+    .sfc_bn_nx:
+        inc rax
+        jmp .sfc_bn
+    .sfc_bn_done:
+        mov r8d, dword [r12 + SrcSearchPath.count]  // cnt
+        xor r9d, r9d
+        cmp byte [r12 + SrcSearchPath.kdbg_dir], 0
+        setne r9b                                    // has_kdbg (0/1)
+
+        cmp byte [r13], '/'
+        je .sfc_abs
+
+        // --- Relative rec_path ---
+        // 1. idx < cnt -> dirs[idx] + "/" + rec_path
+        cmp rbx, r8
+        jae .sfc_rel_kdbg
+        mov rdi, rbx
+        shl rdi, 8
+        lea rdi, [r12 + rdi + SrcSearchPath.dirs]
+        mov rsi, r13
+        jmp .sfc_join
+    .sfc_rel_kdbg:
+        sub rbx, r8
+        test r9d, r9d
+        jz .sfc_rel_cwd
+        test rbx, rbx
+        jnz .sfc_rel_kdbg_skip
+        lea rdi, [r12 + SrcSearchPath.kdbg_dir]
+        mov rsi, r13
+        jmp .sfc_join
+    .sfc_rel_kdbg_skip:
+        dec rbx
+    .sfc_rel_cwd:
+        test rbx, rbx
+        jnz .sfc_rel_base
+        xor edi, edi
+        mov rsi, r13
+        jmp .sfc_join
+    .sfc_rel_base:
+        dec rbx
+        test r11d, r11d
+        jz .sfc_none
+        cmp byte [r10], 0
+        je .sfc_none
+        cmp rbx, r8
+        jae .sfc_rel_bkdbg
+        mov rdi, rbx
+        shl rdi, 8
+        lea rdi, [r12 + rdi + SrcSearchPath.dirs]
+        mov rsi, r10
+        jmp .sfc_join
+    .sfc_rel_bkdbg:
+        sub rbx, r8
+        test r9d, r9d
+        jz .sfc_none
+        test rbx, rbx
+        jnz .sfc_none
+        lea rdi, [r12 + SrcSearchPath.kdbg_dir]
+        mov rsi, r10
+        jmp .sfc_join
+
+        // --- Absolute rec_path ---
+    .sfc_abs:
+        test rbx, rbx
+        jnz .sfc_abs_dirs
+        xor edi, edi
+        mov rsi, r13
+        jmp .sfc_join
+    .sfc_abs_dirs:
+        dec rbx
+        cmp byte [r10], 0
+        je .sfc_none
+        cmp rbx, r8
+        jae .sfc_abs_kdbg
+        mov rdi, rbx
+        shl rdi, 8
+        lea rdi, [r12 + rdi + SrcSearchPath.dirs]
+        mov rsi, r10
+        jmp .sfc_join
+    .sfc_abs_kdbg:
+        sub rbx, r8
+        test r9d, r9d
+        jz .sfc_abs_cwd
+        test rbx, rbx
+        jnz .sfc_abs_kdbg_skip
+        lea rdi, [r12 + SrcSearchPath.kdbg_dir]
+        mov rsi, r10
+        jmp .sfc_join
+    .sfc_abs_kdbg_skip:
+        dec rbx
+    .sfc_abs_cwd:
+        test rbx, rbx
+        jnz .sfc_none
+        xor edi, edi
+        mov rsi, r10
+
+        // Join (rdi=dir_or_0, rsi=rel) into (r14=out_buf, r15=out_cap)
+    .sfc_join:
+        xor ecx, ecx            // out_pos = 0
+        test rdi, rdi
+        jz .sfc_cp_rel
+    .sfc_cp_dir:
+        movzx eax, byte [rdi]
+        test al, al
+        jz .sfc_slash
+        lea rdx, [rcx + 1]
+        cmp rdx, r15
+        jae .sfc_none
+        mov byte [r14 + rcx], al
+        inc rcx
+        inc rdi
+        jmp .sfc_cp_dir
+    .sfc_slash:
+        test rcx, rcx
+        jz .sfc_cp_rel
+        cmp byte [r14 + rcx - 1], '/'
+        je .sfc_cp_rel
+        lea rdx, [rcx + 1]
+        cmp rdx, r15
+        jae .sfc_none
+        mov byte [r14 + rcx], '/'
+        inc rcx
+    .sfc_cp_rel:
+        movzx eax, byte [rsi]
+        test al, al
+        jz .sfc_term
+        lea rdx, [rcx + 1]
+        cmp rdx, r15
+        jae .sfc_none
+        mov byte [r14 + rcx], al
+        inc rcx
+        inc rsi
+        jmp .sfc_cp_rel
+    .sfc_term:
+        mov byte [r14 + rcx], 0
+        mov eax, 1
+        jmp .sfc_ret
+    .sfc_none:
+        xor eax, eax
+    .sfc_ret:
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
         ret
 end
 end
