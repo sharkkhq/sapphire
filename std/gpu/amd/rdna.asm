@@ -666,6 +666,8 @@ rdna_lower_shader_ir_gen:
         // Ops where src1 is a vreg: binary ALU, STORE_U32, STORE_SHARED, ATOMIC_ADD, IF, WHILE_COND, FMA, SELECT
         cmp w6, shir.SH_OP_FMA
         b.eq .ps_chk_fma
+        cmp w6, shir.SH_OP_FNMA
+        b.eq .ps_chk_fma
         cmp w6, shir.SH_OP_SELECT
         b.eq .ps_chk_fma
         cmp w6, shir.SH_OP_ADD_U32
@@ -1204,7 +1206,10 @@ rdna_lower_shader_ir_gen:
 
     .c_fma:
         cmp w5, shir.SH_OP_FMA
+        b.eq .do_fma
+        cmp w5, shir.SH_OP_FNMA
         b.ne .c_shift_imm
+    .do_fma:
         cmp w6, shir.VREG_MAX
         b.hs .fail
         cmp w7, shir.VREG_MAX
@@ -1228,6 +1233,12 @@ rdna_lower_shader_ir_gen:
         orr w5, w5, 0x100
         bl rdna_enc_vop3
         mov w2, w1
+        add x14, x22, x25, lsl 3
+        ldrb w13, [x14, shir.ShaderIrOp.op]
+        cmp w13, shir.SH_OP_FNMA
+        b.ne .fma_push
+        orr w2, w2, 0x20000000      // VOP3 NEG[0] bit (bit 29 of word1): v_fma_f32 vD, -vA, vB, vC!
+    .fma_push:
         mov w1, w0
         add x0, sp, frame.out
         bl rdna_push2
@@ -1379,6 +1390,12 @@ rdna_lower_shader_ir_gen:
         b.eq .do_vop1
         mov w0, RDNA_VOP1_LOG_F32
         cmp w5, shir.SH_OP_FLOG2
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_SIN_F32
+        cmp w5, shir.SH_OP_FSIN_TURN
+        b.eq .do_vop1
+        mov w0, RDNA_VOP1_COS_F32
+        cmp w5, shir.SH_OP_FCOS_TURN
         b.eq .do_vop1
         mov w0, RDNA_VOP1_CVT_F32_U32
         cmp w5, shir.SH_OP_U32_TO_F32

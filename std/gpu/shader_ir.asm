@@ -138,6 +138,9 @@ SH_OP_FMAX_IMM         = 63 // dst = max(f32(src0), f32(imm32))
 SH_OP_FRSUB_IMM        = 64 // dst = f32(imm32) - f32(src0) (1-insn v_sub_f32_e32 vD, imm, vA on RDNA!)
 SH_OP_FMAMK            = 65 // dst = f32(src0) * f32(imm32) + f32(src1) (1-insn v_fmamk_f32 on RDNA 2/3!)
 SH_OP_FMAAK            = 66 // dst = f32(src0) * f32(src1) + f32(imm32) (1-insn v_fmaak_f32 on RDNA 2/3!)
+SH_OP_FNMA             = 67 // dst = f32(imm32) - f32(src0) * f32(src1) (1-insn v_fma_f32 -a,b,c on RDNA 2/3!)
+SH_OP_FSIN_TURN        = 68 // dst = sin(2*pi * f32(src0)) (1-insn native v_sin_f32 on RDNA 2/3!)
+SH_OP_FCOS_TURN        = 69 // dst = cos(2*pi * f32(src0)) (1-insn native v_cos_f32 on RDNA 2/3!)
 
 SH_MAX_SHARED_BYTES = 32768
 

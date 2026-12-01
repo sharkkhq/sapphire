@@ -716,7 +716,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_FMAAK
+        cmp w4, shir.SH_OP_FCOS_TURN
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -801,6 +801,10 @@ spv_pass0:
         b.eq .p0_nx
         cmp w4, shir.SH_OP_SELECT
         b.eq .p0_ternary
+        cmp w4, shir.SH_OP_FNMA
+        b.eq .p0_ternary
+        cmp w4, shir.SH_OP_FSIN_TURN
+        b.hs .p0_trig_turn
         cmp w4, shir.SH_OP_CMP
         b.eq .p0_cmp_op
         cmp w4, shir.SH_OP_FMAMK
@@ -849,6 +853,12 @@ spv_pass0:
         cmp w7, w26
         csel w26, w7, w26, hi
         b .p0_imm
+    .p0_trig_turn:
+        mov x0, x21
+        movi w1, 0x40c90fdb
+        bl spv_intern_const
+        cbz w0, .p0_fail
+        b .p0_nx
     .p0_cmp_op:
         cmp w7, shir.VREG_MAX
         b.hs .p0_fail
@@ -2737,6 +2747,12 @@ spirv_lower_shader_ir:
         b.eq .op_fmamk
         cmp w4, shir.SH_OP_FMAAK
         b.eq .op_fmaak
+        cmp w4, shir.SH_OP_FNMA
+        b.eq .op_fnma
+        cmp w4, shir.SH_OP_FSIN_TURN
+        b.eq .op_fsin_turn
+        cmp w4, shir.SH_OP_FCOS_TURN
+        b.eq .op_fcos_turn
         b .fail
 
     .op_mov_imm:
@@ -3476,6 +3492,147 @@ spirv_lower_shader_ir:
                 b .do_f32_g1
     .op_fcos:   mov w16, GLSL_COS
                 b .do_f32_g1
+    .op_fsin_turn:
+        mov w16, GLSL_SIN
+        b .do_trig_turn
+    .op_fcos_turn:
+        mov w16, GLSL_COS
+    .do_trig_turn:
+        // dst = sin/cos(src0 * 2*pi)
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        mov w14, w0
+        mov x0, x21
+        movi w1, 0x40c90fdb         // 2*pi
+        bl spv_intern_const
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        mov w4, w0
+        mov x0, x21
+        mov w1, spv.OP_FMUL
+        mov w2, ID_T_F32
+        mov w3, w14
+        bl spv_emit_binop
+        mov w14, w0
+        mov x0, x21
+        bl spv_new_id
+        mov w15, w0
+        mov x0, x21
+        mov w1, spv.OP_EXT_INST
+        mov w2, 6
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        mov w1, w15
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_EXT_GLSL
+        bl spv_w
+        mov x0, x21
+        mov w1, w16
+        bl spv_w
+        mov x0, x21
+        mov w1, w14
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_U32
+        mov w2, w15
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
+    .op_fnma:
+        // dst = src2 - src0 * src1 -> OpFNegate(a) then GLSL_FMA(-a, b, c)
+        stp x14, x15, [sp, -32]!    // [sp,0]=b_vreg, [sp,8]=c_vreg
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        mov w14, w0
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 16]            // neg_a_f32
+        mov x0, x21
+        mov w1, OP_FNEGATE
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        mov w1, w14
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 20]            // b_f32
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 24]            // c_f32
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 28]            // res_f32
+        mov x0, x21
+        mov w1, spv.OP_EXT_INST
+        mov w2, 8
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_EXT_GLSL
+        bl spv_w
+        mov x0, x21
+        mov w1, GLSL_FMA
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        ldr w2, [sp, 28]
+        add sp, sp, 32
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
     .op_fexp2:  mov w16, GLSL_EXP2
                 b .do_f32_g1
     .op_flog2:  mov w16, GLSL_LOG2
