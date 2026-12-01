@@ -196,7 +196,7 @@ A64_COND_BP="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_cond_bp")"
 A64_AP_ENTRY="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.ap_payload")"
 
 nice -n 10 timeout 25 qemu-system-aarch64 \
-    -M virt,gic-version=3 -accel tcg -cpu max -m 128M -smp 2 \
+    -M virt,gic-version=3 -accel tcg -cpu max,sve-max-vq=1 -m 128M -smp 2 \
     -display none -net none -nodefaults \
     -kernel "${A64_W3_IMG}" \
     -chardev "socket,id=ser0,path=${A64_W3_SOCK},server=on,wait=off" \

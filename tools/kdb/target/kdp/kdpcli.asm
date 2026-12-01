@@ -1303,7 +1303,7 @@ run_w3_a64:
     lea rdx, [g_fp_regs]
     mov ecx, 3072
     call kcli.kdp_read_regs
-    cmp rax, 520
+    cmp rax, 554                    // 8B hdr + 512B Z0..Z31 + 32B P0..P15 + 2B FFR at VL=16B
     jne .fp_fail
     cmp dword [g_fp_regs + 0], 16
     jne .fp_fail
