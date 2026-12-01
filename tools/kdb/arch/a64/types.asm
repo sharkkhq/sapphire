@@ -86,6 +86,7 @@ ARR_D    = 13           // .d
 ARR_Q    = 14           // .q (SVE)
 ARR_P_Z  = 15           // /z (SVE zeroing predicate)
 ARR_P_M  = 16           // /m (SVE merging predicate)
+ARR_4B   = 17           // .4b (DotProd / I8MM indexed element)
 
 // ---- Shift / Extend Types (A64Operand.shift_type) ----
 SH_NONE = 0

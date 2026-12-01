@@ -1152,6 +1152,7 @@ region rodata
         byte "q", 0, 0, 0
         byte "/z", 0, 0
         byte "/m", 0, 0
+        byte "4b", 0, 0
     align 8
     tbl_bar_names:
         byte 0, 0, 0, 0, 0, 0, 0, 0
@@ -1178,24 +1179,24 @@ region rodata
         byte "pldl2strm", 0, 0, 0
         byte "pldl3keep", 0, 0, 0
         byte "pldl3strm", 0, 0, 0
-        byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-        byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        byte "pldslckeep", 0, 0
+        byte "pldslcstrm", 0, 0
         byte "plil1keep", 0, 0, 0
         byte "plil1strm", 0, 0, 0
         byte "plil2keep", 0, 0, 0
         byte "plil2strm", 0, 0, 0
         byte "plil3keep", 0, 0, 0
         byte "plil3strm", 0, 0, 0
-        byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-        byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        byte "plislckeep", 0, 0
+        byte "plislcstrm", 0, 0
         byte "pstl1keep", 0, 0, 0
         byte "pstl1strm", 0, 0, 0
         byte "pstl2keep", 0, 0, 0
         byte "pstl2strm", 0, 0, 0
         byte "pstl3keep", 0, 0, 0
         byte "pstl3strm", 0, 0, 0
-        byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
-        byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+        byte "pstslckeep", 0, 0
+        byte "pstslcstrm", 0, 0
         byte "ir", 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
         byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
         byte 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
@@ -1979,7 +1980,7 @@ region rodata
         word 0, 0, 0, 0, 0, 0, 737, 0, 739, 0, 0, 0
         word 0, 0, 747, 0, 536, 0, 0, 0
     tbl_s2m_u1:
-        word 425, 0, 728, 730, 427, 753, 732, 734, 602, 736, 459, 0
+        word 425, 0, 728, 730, 427, 753, 732, 734, 602, 736, 0, 0
         word 0, 0, 0, 0, 0, 0, 743, 745, 741, 0, 0, 0
         word 0, 0, 749, 0, 537, 0, 0, 0
     tbl_s3d_u0:
