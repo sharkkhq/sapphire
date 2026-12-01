@@ -1,0 +1,116 @@
+# kdb Record / Replay & Reverse Debugging (M3)
+
+Status: **Implemented (Wave 3, Lane B — `kdb-record`)**.
+Design reference: `docs/kdb/architecture.md` §2.5, §3, §11; `docs/kdb/ktr-format.md`.
+
+All shipped components are written in pure freestanding Kyogre x86-64 assembly with zero libc/GLib dependencies, verified with `kyogre advise --contracts` (0 violations, 0 UNPROVEN in lane B).
+
+---
+
+## 1. Architecture & Module Layout
+
+| Module | Role |
+|---|---|
+| `tools/kdb/replay/schema.asm` | Layer 0 binary schemas: `KdbrDeltaChunkHdr` (`"KDRD"`), `KdbrStepHdr`, typed delta sub-records (`DELTA_REG_GP`, `DELTA_MEM`, `DELTA_XSTATE`, `DELTA_MEM_UNKNOWN`, `DELTA_STOP_EVENT`), `QemuTcgEvent` (`"QTCG"`), and `REV_ERR_*` status codes |
+| `tools/kdb/capture/audit.asm` | Tier A Linux native single-step audit recorder → KTR v1 |
+| `tools/kdb/replay/reverse.asm` | Zero-OS reverse state reconstruction engine over KTR v1 (`rev_open`, `rev_goto`, `rev_step_forward`, `rev_step_backward`, `rev_continue_backward`, `rev_read_mem`, `rev_last_write`) |
+| `tools/kdb/replay/verify.asm` | Forward-oracle vs backward-reconstruction round-trip verifier (`rev_verify_roundtrip`) |
+| `tools/kdb/replay/controller.asm` | Session controller binding `RevCtx` + in-memory KIDX sidecar (`ctrl_open`, `ctrl_close`) |
+| `tools/kdb/replay/commands.asm` | Command registration table (`kdbr_cmd_table`, `kdbr_lookup_cmd`) for Lane A (`tools/kdb/main.asm`) |
+| `tools/kdb/replay/kdbrec.asm` | Standalone CLI driver (`record`, `replay`, `qemu-ingest`) |
+| `tools/kdb/adapters/qemu/plugin.asm` | Pure-Kyogre-asm QEMU TCG plugin (`--format elf64-obj` + `ld -shared`, zero libc) |
+| `tools/kdb/adapters/qemu/ingest.asm` | QEMU TCG binary event stream → KTR v1 + deterministic CRC32C hash |
+| `tools/kdb/replay/qemu.asm` | QEMU `rr=replay` RSP reverse helpers (`bs`, `bc`) over `tools/kdb/target/rsp` |
+| `tools/kdb/replay/qemu_ctl.asm` | Standalone QEMU RSP reverse controller (`si`, `cont`, `bs`, `bc`, `hbp`, `rmhbp`, `reg`, `mem`) |
+
+---
+
+## 2. KTR v1 Schema Mapping (Zero Changes to `api/event.asm`)
+
+No new `EVT_*` kinds were added to `tools/kdb/api/event.asm`. All events use the finalized KTR v1 envelope and chunk kinds:
+
+1. **Canonical `KTR_CHUNK_EVENT_COLUMNS` stream** (enables native KIDX `kidx_seek_time`, `kidx_last_write`, and LOD queries):
+   - `EVT_CPU_INSN`: `EVID_OBSERVED | EVID_RETIRED | EVID_COMPLETED` on normal step retirement; `EVID_OBSERVED | EVID_ATTEMPTED` (without `EVID_RETIRED`) on faulting instructions. `aux = step_idx`.
+   - `EVT_MEM_ACCESS`: `EVID_OBSERVED | EVID_COMPLETED | EVID_MEM_WRITE`, `addr = ea`, `value = new_val_u64`, `aux = (step_idx << 32) | (len & 0xffffffff)`. Indexed directly by `kidx_last_write`.
+   - `EVT_SYSCALL`: entry (`EVID_OBSERVED | EVID_ATTEMPTED`, `value = syscall_nr`) and exit (`EVID_OBSERVED | EVID_COMPLETED`, plus `EVID_PARTIAL` if unknown kernel memory effect).
+   - `EVT_SIGNAL`: `pc = rip`, `addr = si_addr`, `value = signum`, `aux = (si_code << 32) | step_idx`.
+   - `EVT_SNAPSHOT`: keyframe marker (`value = snapshot_epoch`, `aux = step_idx`).
+
+2. **Keyframe Chunks** (emitted at step 0 and every `--keyframe N` steps):
+   - `KTR_CHUNK_REG_IMAGE` (kind 10): `KtrSnapshotRegHdr` (40B) + `KdbrRegSnapExt` (16B: `known_mask`, `xstate_bytes`) + `UserRegsX64` (216B) + `xstate[xstate_bytes]`.
+   - `KTR_CHUNK_PAGE_IMAGE` (kind 9): `KtrSnapshotPageHdr` (32B) + 4096B page image (`SNAP_PAGE_FULL`), or 0 data bytes when all zeros (`SNAP_PAGE_ZERO`).
+
+3. **Exact Delta Chunks** (`KTR_CHUNK_BLOB`, kind 8):
+   - Payload begins with `KdbrDeltaChunkHdr` (`magic = 0x4452444B` `"KDRD"`, `version = 1`, `step_count`, `first_step`, `last_step`), followed by `step_count` `KdbrStepHdr` records and their typed delta sub-records:
+     - `DELTA_REG_GP (1)`: `reg_idx (0..26)`, `old_val`, `new_val`
+     - `DELTA_MEM (2)`: `addr`, `len`, `mem_flags`, `old_bytes[len]`, `new_bytes[len]`
+     - `DELTA_XSTATE (3)`: `offset`, `len`, `old_bytes[len]`, `new_bytes[len]` (8-byte slices; covers XMM/YMM/ZMM and Linux post-execve PKRU materialization at step 0)
+     - `DELTA_MEM_UNKNOWN (4)`: `addr`, `len`, `reason`, `syscall_nr`
+     - `DELTA_STOP_EVENT (5)`: `stop_kind`, `code`, `val0`, `val1`
+
+---
+
+## 3. Honest Provenance & Exactness Refusal
+
+- **Attempted ≠ retired**: On any non-step stop (`SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`), the recorder emits `EVT_CPU_INSN` with `EVID_OBSERVED | EVID_ATTEMPTED` (never `EVID_RETIRED`) and marks the step with `STEP_FL_FAULT`.
+- **Unknown stays unknown**:
+  - Known syscalls (`read`, `write`, `pipe`, `pipe2`, `mmap`, `munmap`, `brk`, `clock_gettime`, `close`, `lseek`, `mprotect`, `getpid`, `gettid`, `exit`, `exit_group`) have their output buffers or mapped pages explicitly captured.
+  - Any unknown syscall emits `DELTA_MEM_UNKNOWN` (`UNK_SYSCALL`) and marks `EVID_PARTIAL`; subsequent `rev_read_mem` calls overlapping an unknown region return `REV_ERR_UNKNOWN_MEM`.
+  - Uncaptured pages return `REV_ERR_UNKNOWN_MEM` instead of fabricated zeros.
+- **Exactness refusal**: `rev_open` validates the entire KTR file without truncating (`ktr_reader_validate_and_recover(..., 0)`), rejects any `KTR_CHUNK_LOSS`, verifies strict contiguous step numbering `0..total_steps-1`, and checks `delta_steps == insn_ev_count`. Corrupting a single byte or dropping a single delta chunk causes `kdbrec replay` to refuse with `EXACTNESS_REFUSED` (exit code 2).
+
+---
+
+## 4. QEMU Tier (Pure-Assembly TCG Plugin & icount Replay)
+
+### 4.1 Pure-Kyogre-Asm TCG Plugin (`libkdb_tcg.so`)
+Built without libc or GLib:
+```sh
+./kyogre as --arch x86 --abi sysv_x64 --format elf64-obj -I . \
+    tools/kdb/adapters/qemu/plugin.asm -o libkdb_tcg.o
+ld -shared libkdb_tcg.o -o libkdb_tcg.so
+```
+- Exports `qemu_plugin_version` (`7`, pinned to QEMU 11.1.2 Plugin API v7) and `qemu_plugin_install`.
+- Calls QEMU's exported C ABI functions via `extern` symbols; performs file/FIFO output via raw Linux `SYS_OPENAT`/`SYS_WRITE`/`SYS_CLOSE` syscalls.
+- Note on SysV AMD64 ABI: `qemu_plugin_mem_value` is 24 bytes (> 16 bytes), so `qemu_plugin_mem_get_value(info)` uses the hidden-pointer return convention (`rdi = &ret_buf`, `esi = info`), with 16-byte stack alignment preserved across all C ABI calls.
+- Because TCG instruction callbacks fire *before* execution, `ingest.asm` marks TCG `EVT_CPU_INSN` events as `EVID_OBSERVED | EVID_ATTEMPTED` and captures exceptions/interrupts via `qemu_plugin_register_vcpu_discon_cb`.
+
+### 4.2 QEMU icount Record/Replay + RSP Reverse (`bs`/`bc`)
+Tested headless on `qemu-system-aarch64` (`-accel tcg,thread=single -smp 1 -display none -net none -nodefaults -icount shift=auto,rr=record|replay,rrfile=...,rrsnapshot=init` with a qcow2 overlay):
+- Two independent `rr=replay` runs with `libkdb_tcg.so` produce bit-identical `QemuIngestStats.event_crc32c` hashes (`0x96654dff` on `a64_bare.bin`).
+- `tools/kdb/replay/qemu.asm` drives QEMU's gdbstub in `rr=replay` mode with `bs` (`reverse-stepi`) and `bc` (`reverse-continue`), verified to restore register values and stop at prior breakpoints.
+
+---
+
+## 5. Lane A Integration Hook (`tools/kdb/replay/commands.asm`)
+
+Lane A (`tools/kdb/main.asm`) can register the reverse-debugging commands by importing `tools/kdb/replay/commands.asm`:
+```asm
+import "tools/kdb/replay/commands.asm" as rcmd
+```
+- `rcmd.kdbr_cmd_table` contains `rcmd.KDBR_CMD_COUNT` (8) `KdbrCmdEntry` descriptors (`record`/`rec`, `reverse-stepi`/`rsi`, `reverse-continue`/`rc`, `last-write`/`lw`, `goto`/`g`, `when`/`w`, `verify`/`v`, `stepi`/`si`).
+- Call `rcmd.kdbr_lookup_cmd(name_ptr, name_len) -> KDBR_CMD_*` (0 if not matched) to dispatch into `audit.asm`, `controller.asm`, `reverse.asm`, and `verify.asm`.
+
+**Note on cross-module import aliases:**
+- `tools/kdb/target/linux/ptrace.asm` imports `platform/linux/io.asm as io`, while `tools/kdb/trace/writer.asm` imports `trace/io.asm as io`. `audit.asm` therefore uses thin `ptrace(PTRACE_GETREGSET)` helpers over `tools/kdb/platform/linux/sys.asm` instead of importing `target/linux/ptrace.asm`.
+- `tools/kdb/arch/x86/decode.asm` imports `arch/x86/types.asm as t`, while `tools/kdb/target/rsp/proto.asm` imports `target/rsp/types.asm as t`. Until those aliases are disambiguated, `kdbrec` (native audit + reverse + QEMU ingest) and `qemu_ctl` (QEMU RSP reverse) are built as separate drivers.
+
+---
+
+## 6. Measured Overhead & Limitations
+
+Measured on host (AMD Zen 4, Linux x86-64, `nice -n 10`, `tests/kdb/test_record.sh`):
+
+| Workload | Steps | Keyframes | Rate (steps/s) | Storage (bytes/insn) |
+|---|---:|---:|---:|---:|
+| `stores_loop` (loop + stack + SIMD + `write`) | 74 | 5 (`kf=16`) | ~5,590–21,896 steps/s | ~1,859–2,135 B/insn |
+| `pipe_mmap` (`pipe` + `write` + `read` + `mmap`) | 37 | 5 (`kf=8`) | ~13,919–15,357 steps/s | ~3,947 B/insn |
+| `fault_demo` (2 stores + `SIGSEGV`) | 7 | 2 (`kf=4`) | ~3,424–3,807 steps/s | ~7,128 B/insn |
+
+Storage per instruction on short traces is dominated by periodic full-page keyframe images (`KTR_CHUNK_PAGE_IMAGE`, 4 KiB per non-zero page); increasing `--keyframe N` amortizes keyframe overhead proportionally.
+
+### Limitations
+- Tier A audit recorder targets single-threaded Linux x86-64 processes (`clone`/multi-thread recording is out of scope for Tier A).
+- Only the explicit syscall whitelist has modeled memory output buffers; unknown syscalls are honestly marked `DELTA_MEM_UNKNOWN`.
+- Fixed arena caps: up to 65,536 steps and 256 tracked 4 KiB writable pages per session in the default 8 MiB `kdbrec` arena.
+- QEMU `rr=record|replay` requires single-vCPU TCG (`-accel tcg,thread=single -smp 1`) and a writable qcow2 snapshot overlay for `rrsnapshot=init`.
