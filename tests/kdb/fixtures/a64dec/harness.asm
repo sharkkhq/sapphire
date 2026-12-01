@@ -568,13 +568,17 @@ u_mrs:     dword 0xD53BD040         // mrs x0, tpidr_el0
 align 0x1000
 text_end:
 
+region bss, nobits
+g_ctx:   reserve u8[32]
+g_insn:  reserve u8[256]
+g_txt:   reserve u8[160]
+g_ts0:   reserve u8[16]
+g_ts1:   reserve u8[16]
+out_len: reserve u64
+out_buf: reserve u8[65536]
+end
+
 rw_start:
 file_end:
-g_ctx   = rw_start
-g_insn  = g_ctx + 32
-g_txt   = g_insn + 256
-g_ts0   = g_txt + 160
-g_ts1   = g_ts0 + 16
-out_len = g_ts1 + 16
-out_buf = out_len + 8
-mem_end = out_buf + 65536
+emit bss
+mem_end:

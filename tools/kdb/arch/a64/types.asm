@@ -53,6 +53,10 @@ OP_SYSOP   = 12         // SYS alias operation name (sysreg_id = sysop table ind
 OP_BTI     = 13         // BTI target (imm = 0=none, 1=c, 2=j, 3=jc)
 OP_CR      = 14         // Coprocessor / system register number c0..c15 (imm = 0..15)
 OP_ZA_SLICE= 15         // SME ZA tile slice ({za<t><h|v>.<T>[w<rv>, <off>]})
+OP_P_IDX   = 16         // SVE/SME indexed predicate: p<reg_id>.<arr>[w<lane+12>, <imm>]
+OP_VLX     = 17         // SME2/SVE2.1 predicate-as-counter count: vlx2 (imm=2) / vlx4 (imm=4)
+OP_PATTERN = 18         // SVE predicate pattern (pow2/vl1..vl256/mul4/mul3/all or #N)
+OP_MUL_IMM = 19         // SVE "mul #0xN" operand for cnt/inc/dec
 
 // ---- Register Classes (A64Operand.reg_class) ----
 RC_NONE = 0
@@ -69,6 +73,8 @@ RC_V    = 10            // 128-bit AdvSIMD vector v0..v31 (with arr & optional l
 RC_Z    = 11            // SVE scalable vector z0..z31 (with arr)
 RC_P    = 12            // SVE predicate p0..p15 (with optional /z or /m in arr)
 RC_ZA   = 13            // SME ZA tile za0..za15 (with arr .b/.h/.s/.d/.q)
+RC_PN   = 14            // SME2/SVE2.1 predicate-as-counter pn0..pn15
+RC_ZT0  = 15            // SME2 lookup table register zt0
 
 // ---- Vector Arrangements & Predicate Qualifiers (A64Operand.arr) ----
 ARR_NONE = 0
@@ -127,6 +133,7 @@ MEMF_HAS_IMM  = 0x02    // Explicit immediate offset present
 MEMF_EXT_SH   = 0x04    // Print shift amount on extend/lsl
 MEMF_POST_REG = 0x08    // Post-index by register [Xn], Xm
 MEMF_SVE_IDX  = 0x10    // SVE vector index [Xn, Zm.s/d{, ext #sh}]
+MEMF_SVE_BASE = 0x20    // SVE vector base [Zn.s/d{, #imm}] or [Zn.s/d, Xm]
 
 // ---- Operand Formatting / Semantic Flags (A64Operand.flags) ----
 OPF_HEX       = 0x0001  // Format immediate in hex (#0x...)
@@ -140,6 +147,9 @@ OPF_RPRFM     = 0x0080  // OP_PRFOP uses 6-bit RPRFM hint encoding (0..63)
 OPF_SYSREG_LO = 0x0100  // System register op0 is 0 or 1 (generic s0_/s1_)
 OPF_BANG      = 0x0200  // Print trailing '!' on register operand (MOPS)
 OPF_MUL_VL    = 0x0400  // Print ", mul vl" after memory immediate offset (SVE)
+OPF_VLIST_RANGE  = 0x0800 // Print "{ zN.t - zM.t }" range when count >= 3
+OPF_VLIST_STRIDE = 0x1000 // Strided register list (stride in aux: 4 or 8)
+OPF_SVE_PRF      = 0x2000 // SVE 4-bit prfop (0..5=pld, 8..13=pst, else #0xN)
 
 // ---- Access Bitmask (A64Insn.mem_rw / A64Operand.access) ----
 ACC_NONE  = 0

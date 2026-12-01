@@ -123,7 +123,7 @@ if fp_pct > max_fp_pct or mn_pct < min_mnem_pct or txt_pct < min_txt_pct or (req
 PYEOF
 
 echo "=== 4. Oracle 1: ./kyogre Self-Hosted AArch64 ELF Binary (~305 KB) ==="
-python3 "$SCRATCH/oracle_cmp.py" "kyogre-elf" "$SCRATCH/harness" "$KYOGRE" "$KYOGRE" 0x400000 99.95 99.95 0.01 0
+python3 "$SCRATCH/oracle_cmp.py" "kyogre-elf" "$SCRATCH/harness" "$KYOGRE" "$KYOGRE" 0x400000 100.0 100.0 0.0 1
 
 echo "=== 5. Oracle 2: AArch64 std/ Code (mem, str, math, fmt, simd/f32) ==="
 cat > "$SCRATCH/std_a64.asm" <<'EOF'
@@ -329,9 +329,28 @@ asm_lines = [
     "ldap1 { v0.d }[0], [x1]", "stl1 { v2.d }[1], [x3]", "ldapr x0, [x1], #8", "stlr w2, [x3, #-4]!",
     "ld64b x0, [x1]", "st64b x2, [x3]", "st64bv x4, x6, [x5]", "st64bv0 x8, x10, [x9]",
     "luti2 v0.16b, { v1.16b }, v2[3]", "luti4 v3.8h, { v4.8h, v5.8h }, v6[2]",
-    # Residual regression pins
+    # Residual regression pins + Wave 4 F1 tail (SVE gather/scatter/prf, SVE2/2.1/2.2, SME2/2.1, FP8/FAMINMAX)
     "cneg w15, wzr, lo", "frintp v3.4s, v27.4s", "frintx v26.4s, v18.4s", "frint64x v16.4s, v21.4s",
     "msr S3_0_C0_C3_0, x22",
+    "famax v0.4s, v1.4s, v2.4s", "famin v3.8h, v4.8h, v5.8h",
+    "fscale v0.4s, v1.4s, v2.4s", "fcvtn v0.8b, v1.4h, v2.4h", "bf1cvtl v0.8h, v1.8b",
+    "ld1w { z0.s }, p0/z, [x1, z2.s, uxtw #2]", "st1d { z3.d }, p1, [x4, z5.d, lsl #3]",
+    "ld1rw { z0.s }, p0/z, [x1, #0x4]", "ld2h { z0.h, z1.h }, p0/z, [x1]",
+    "prfb pldl1keep, p0, [x1, #0x2, mul vl]", "prfw pstl1strm, p1, [z2.s, #0x8]",
+    "aesd z0.b, z0.b, z1.b", "sm4e z2.s, z2.s, z3.s", "rax1 z4.d, z5.d, z6.d",
+    "histcnt z0.s, p0/z, z1.s, z2.s", "match p0.h, p1/z, z2.h, z3.h", "nmatch p2.b, p3/z, z4.b, z5.b",
+    "saddlb z0.h, z1.b, z2.b", "sqxtnb z3.h, z4.s", "cdot z5.s, z6.b, z7.b, #90",
+    "whilelt { p0.s, p1.s }, x0, x1", "psel p0, p1, p2.s[w12, 3]", "pext { p0.h, p1.h }, pn8[1]",
+    "zero { zt0 }", "luti2 { z0.b, z1.b }, zt0, z2[0]", "luti4 { z4.h - z7.h }, zt0, z3[1]",
+    "mova { z0.s, z1.s }, za0h.s[w12, 0:1]", "movaz { z4.h - z7.h }, za0v.h[w13, 0:3]",
+    "fmla za.s[w8, 0, vgx2], { z0.s, z1.s }, z2.s[1]",
+    "sdot za.s[w9, 2, vgx4], { z4.b - z7.b }, { z8.b - z11.b }",
+    "sel { z0.s, z1.s }, pn8, { z2.s, z3.s }, { z4.s, z5.s }",
+    "sel { z0.b - z3.b }, pn9, { z4.b - z7.b }, { z8.b - z11.b }",
+    "sclamp { z0.s - z3.s }, z4.s, z5.s", "fclamp { z2.h, z3.h }, z6.h, z7.h",
+    "sqrshr z0.b, { z4.s - z7.s }, #0x4", "uqrshrn z1.h, { z8.d - z11.d }, #0xc",
+    "luti6 { z0.h - z3.h }, { z4.h, z5.h }, { z6, z7 }[1]",
+    "luti6 { z0.h, z4.h, z8.h, z12.h }, { z5.h, z6.h }, { z10, z11 }[0]",
 ]
 
 mc_out = subprocess.check_output(
@@ -367,7 +386,7 @@ ehdr = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01"+b"\x00"*9, 2, 183
 phdr = struct.pack("<IIQQQQQQ", 1, 5, 0, vaddr, vaddr, filesz, filesz, 0x1000)
 open(sys.argv[2], "wb").write(ehdr + phdr + code)
 PYEOF
-python3 "$SCRATCH/oracle_cmp.py" "random-1M" "$SCRATCH/harness" "$SCRATCH/rand1m.bin" "$SCRATCH/rand1m.elf" 0x400078 100.0 100.0 0.0 0
+python3 "$SCRATCH/oracle_cmp.py" "random-1M" "$SCRATCH/harness" "$SCRATCH/rand1m.bin" "$SCRATCH/rand1m.elf" 0x400078 100.0 100.0 0.0 1
 
 if [ "${A64DEC_SWEEP_10M:-0}" = "1" ]; then
     echo "=== 7b. Opt-in 10M Random 32-Bit Word Sweep ==="
@@ -388,7 +407,7 @@ ehdr = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01"+b"\x00"*9, 2, 183
 phdr = struct.pack("<IIQQQQQQ", 1, 5, 0, vaddr, vaddr, filesz, filesz, 0x1000)
 open(sys.argv[2], "wb").write(ehdr + phdr + code)
 PYEOF
-    python3 "$SCRATCH/oracle_cmp.py" "random-10M" "$SCRATCH/harness" "$SCRATCH/rand10m.bin" "$SCRATCH/rand10m.elf" 0x400078 100.0 100.0 0.0 0
+    python3 "$SCRATCH/oracle_cmp.py" "random-10M" "$SCRATCH/harness" "$SCRATCH/rand10m.bin" "$SCRATCH/rand10m.elf" 0x400078 100.0 100.0 0.0 1
 fi
 
 echo "=== 8. Native Decode Throughput Benchmark ==="

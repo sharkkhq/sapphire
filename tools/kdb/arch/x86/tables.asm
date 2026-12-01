@@ -161,6 +161,8 @@ ENC_V_VSIB_Q         = 160
 ENC_VSIB_V_D         = 161
 ENC_VSIB_V_Q         = 162
 ENC_V_VM_XMM0        = 163
+ENC_TR_RM            = 164
+ENC_RM_TR            = 165
 
 // ---- Special Handler IDs (DK_SPECIAL) ----
 SPEC_NOP_90      = 1
@@ -715,6 +717,159 @@ MN_V4FMADDSS           = 1599
 MN_V4FNMADDSS          = 1600
 MN_VP4DPWSSD           = 1601
 MN_VP4DPWSSDS          = 1602
+MN_FNENI                = 1607
+MN_FNDISI               = 1608
+MN_FNSETPM              = 1609
+MN_FRSTPM               = 1610
+MN_BLCFILL              = 1611
+MN_BLSFILL              = 1612
+MN_BLCS                 = 1613
+MN_TZMSK                = 1614
+MN_BLCIC                = 1615
+MN_BLSIC                = 1616
+MN_T1MSKC               = 1617
+MN_BLCMSK               = 1618
+MN_BLCI                 = 1619
+MN_LLWPCB               = 1620
+MN_SLWPCB               = 1621
+MN_LWPINS               = 1622
+MN_LWPVAL               = 1623
+MN_VFMADDSUBPS          = 1624
+MN_VFMADDSUBPD          = 1625
+MN_VFMSUBADDPS          = 1626
+MN_VFMSUBADDPD          = 1627
+MN_VFMADDPS             = 1628
+MN_VFMADDPD             = 1629
+MN_VFMADDSS             = 1630
+MN_VFMADDSD             = 1631
+MN_VFMSUBPS             = 1632
+MN_VFMSUBPD             = 1633
+MN_VFMSUBSS             = 1634
+MN_VFMSUBSD             = 1635
+MN_VFNMADDPS            = 1636
+MN_VFNMADDPD            = 1637
+MN_VFNMADDSS            = 1638
+MN_VFNMADDSD            = 1639
+MN_VFNMSUBPS            = 1640
+MN_VFNMSUBPD            = 1641
+MN_VFNMSUBSS            = 1642
+MN_VFNMSUBSD            = 1643
+MN_VPMACSWW             = 1644
+MN_VPMACSSWW            = 1645
+MN_VPMACSDD             = 1646
+MN_VPMACSSDD            = 1647
+MN_VPMACSSWD            = 1648
+MN_VPMACSWD             = 1649
+MN_VPMADCSSWD           = 1650
+MN_VPMADCSWD            = 1651
+MN_VPCMOV               = 1652
+MN_VPPERM               = 1653
+MN_VPROTB               = 1654
+MN_VPROTW               = 1655
+MN_VPROTD               = 1656
+MN_VPROTQ               = 1657
+MN_VPCOMB               = 1658
+MN_VPCOMW               = 1659
+MN_VPCOMD               = 1660
+MN_VPCOMQ               = 1661
+MN_VPCOMUB              = 1662
+MN_VPCOMUW              = 1663
+MN_VPCOMUD              = 1664
+MN_VPCOMUQ              = 1665
+MN_VPSHAB               = 1666
+MN_VPSHAW               = 1667
+MN_VPSHAD               = 1668
+MN_VPSHAQ               = 1669
+MN_VPSHLB               = 1670
+MN_VPSHLW               = 1671
+MN_VPSHLD               = 1672
+MN_VPSHLQ               = 1673
+MN_VPHADDBW             = 1674
+MN_VPHADDBD             = 1675
+MN_VPHADDBQ             = 1676
+MN_VPHADDWD             = 1677
+MN_VPHADDWQ             = 1678
+MN_VPHADDDQ             = 1679
+MN_VPHADDUBW            = 1680
+MN_VPHADDUBD            = 1681
+MN_VPHADDUBQ            = 1682
+MN_VPHADDUWD            = 1683
+MN_VPHADDUWQ            = 1684
+MN_VPHADDUDQ            = 1685
+MN_VPHSUBBW             = 1686
+MN_VPHSUBWD             = 1687
+MN_VPHSUBDQ             = 1688
+MN_VFRCZPS              = 1689
+MN_VFRCZPD              = 1690
+MN_VFRCZSS              = 1691
+MN_VFRCZSD              = 1692
+MN_VSM3MSG1             = 1693
+MN_VSM3MSG2             = 1694
+MN_VSM3RNDS2            = 1695
+MN_VSM4KEY4             = 1696
+MN_VSM4RNDS4            = 1697
+MN_VSHA512MSG1          = 1698
+MN_VSHA512MSG2          = 1699
+MN_VSHA512RNDS2         = 1700
+MN_VPDPBSSD             = 1701
+MN_VPDPBSSDS            = 1702
+MN_VPDPBSUD             = 1703
+MN_VPDPBSUDS            = 1704
+MN_VPDPBUUD             = 1705
+MN_VPDPBUUDS            = 1706
+MN_VPDPWSUD             = 1707
+MN_VPDPWSUDS            = 1708
+MN_VPDPWUSD             = 1709
+MN_VPDPWUSDS            = 1710
+MN_VPDPWUUD             = 1711
+MN_VPDPWUUDS            = 1712
+MN_VBCSTNEBF162PS       = 1713
+MN_VBCSTNESH2PS         = 1714
+MN_VCVTNEEBF162PS       = 1715
+MN_VCVTNEEPH2PS         = 1716
+MN_VCVTNEOBF162PS       = 1717
+MN_VCVTNEOPH2PS         = 1718
+MN_CMPOXADD             = 1719
+MN_CMPNOXADD            = 1720
+MN_CMPBXADD             = 1721
+MN_CMPAEXADD            = 1722
+MN_CMPEXADD             = 1723
+MN_CMPNEXADD            = 1724
+MN_CMPBEXADD            = 1725
+MN_CMPAXADD             = 1726
+MN_CMPSXADD             = 1727
+MN_CMPNSXADD            = 1728
+MN_CMPPXADD             = 1729
+MN_CMPNPXADD            = 1730
+MN_CMPLXADD             = 1731
+MN_CMPGEXADD            = 1732
+MN_CMPLEXADD            = 1733
+MN_CMPGXADD             = 1734
+MN_MONITORX             = 1735
+MN_MWAITX               = 1736
+MN_CLZERO               = 1737
+MN_RDPRU                = 1738
+MN_MCOMMIT              = 1739
+MN_TLBSYNC              = 1740
+MN_PBNDKB               = 1754
+MN_WRSSD                = 1755
+MN_WRSSQ                = 1756
+MN_WRUSSD               = 1757
+MN_WRUSSQ               = 1758
+MN_MOVDIRI              = 1759
+MN_MOVDIR64B            = 1760
+MN_ENQCMD               = 1761
+MN_ENQCMDS              = 1762
+MN_XSTORERNG            = 1763
+MN_XCRYPTECB            = 1764
+MN_XCRYPTCBC            = 1765
+MN_XCRYPTCTR            = 1766
+MN_XCRYPTCFB            = 1767
+MN_XCRYPTOFB            = 1768
+MN_MONTMUL              = 1769
+MN_XSHA1                = 1770
+MN_XSHA256              = 1771
+MN_VCVT2PS2PHX          = 1772
 
 region rodata
     align 8
@@ -793,7 +948,7 @@ region rodata
         qword 0x0000010000002011, 0x00000100004a1031, 0x00000100004a1031, 0x00000100004a1031
         qword 0x00000100004a1031, 0x00000100004a1031, 0x0000000000006004, 0x00000100004a1031
         qword 0x00000100003d10ac, 0x00000100003f10ac, 0x00000100003c10ac, 0x00000100003e10ac
-        qword 0x0000000000000000, 0x0000000000000000, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000810000a510ac, 0x0000000000000000, 0x0000810000a410ac, 0x0000000000000000
         qword 0x0000000000004006, 0x0000000000004007, 0x0000000000004008, 0x0000000000004009
         qword 0x000000000000400a, 0x000000000000400b, 0x000000000000400c, 0x000000000000400d
         qword 0x00000000000011c4, 0x00000000000011c5, 0x00000000000011c6, 0x00000000000011c7
@@ -1052,21 +1207,21 @@ region rodata
         qword 0x00004358c05111be, 0x00004358c05111bf, 0x0000000000000000, 0x0000000000000000
         qword 0x00004358405111c0, 0x00004358505111c1, 0x0000000000000000, 0x0000000000000000
         qword 0x00004358c05111c2, 0x00004358c05111c3, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000235010231012, 0x0000235010231012, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000235010231012, 0x0000235010231012, 0x0000235010231012, 0x0000235010231012
         qword 0x00000101406711cb, 0x00000101606711cc, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000235010231013, 0x0000235010231013, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000235010231013, 0x0000235010231013, 0x0000235010231013, 0x0000235010231013
         qword 0x00000101406711cd, 0x00000101606711ce, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000235010231015, 0x0000235010231015, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000235010231015, 0x0000235010231015, 0x0000235010231015, 0x0000235010231015
         qword 0x00000101406811cf, 0x00000101606811d0, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000235010231016, 0x0000235010231016, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000235010231016, 0x0000235010231016, 0x0000235010231016, 0x0000235010231016
         qword 0x00000101406711d1, 0x00000101606711d2, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000235010231017, 0x0000235010231017, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000235010231017, 0x0000235010231017, 0x0000235010231017, 0x0000235010231017
         qword 0x00000101406711d3, 0x00000101606711d4, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000235010231018, 0x0000235010231018, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000235010231018, 0x0000235010231018, 0x0000235010231018, 0x0000235010231018
         qword 0x00000101406711d5, 0x00000101606711d6, 0x0000000000000000, 0x0000000000000000
-        qword 0x000023501023101b, 0x000023501023101b, 0x0000000000000000, 0x0000000000000000
+        qword 0x000023501023101b, 0x000023501023101b, 0x000023501023101b, 0x000023501023101b
         qword 0x00000101606711d7, 0x00000101606711d8, 0x0000000000000000, 0x0000000000000000
-        qword 0x000023501023101c, 0x000023501023101c, 0x0000000000000000, 0x0000000000000000
+        qword 0x000023501023101c, 0x000023501023101c, 0x000023501023101c, 0x000023501023101c
         qword 0x00000101506711d9, 0x00000101406711da, 0x0000000000000000, 0x0000000000000000
         qword 0x00000100405911db, 0x00000100505911dc, 0x0000000000000000, 0x0000000000000000
         qword 0x00000100c05911dd, 0x00000100c05911de, 0x0000000000000000, 0x0000000000000000
@@ -1144,17 +1299,17 @@ region rodata
         qword 0x0000000000000000, 0x00000300c0501270, 0x0000000000000000, 0x00000300c0501271
         qword 0x000005003060105f, 0x0000050050521259, 0x000005005052125a, 0x0000000000000000
         qword 0x0000000000000000, 0x00000500c052125b, 0x00000500c052125c, 0x0000000000000000
-        qword 0x0000255000271021, 0x0000255000271021, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000255000271021, 0x0000255000271021, 0x0000255000271021, 0x0000255000271021
         qword 0x0000030140681272, 0x0000030160681273, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000255000271022, 0x0000255000271022, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000255000271022, 0x0000255000271022, 0x0000255000271022, 0x0000255000271022
         qword 0x0000050140691272, 0x0000050160691273, 0x0000000000000000, 0x0000000000000000
-        qword 0x0000255000271023, 0x0000255000271023, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000255000271023, 0x0000255000271023, 0x0000255000271023, 0x0000255000271023
         qword 0x00000101406a1272, 0x00000101606a1273, 0x0000000000000000, 0x00000101506a1274
-        qword 0x0000255000271024, 0x0000255000271024, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000255000271024, 0x0000255000271024, 0x0000255000271024, 0x0000255000271024
         qword 0x00000101406b1272, 0x00000101606b1273, 0x0000000000000000, 0x00000101506b1274
-        qword 0x0000255000271029, 0x0000255000271029, 0x0000000000000000, 0x0000000000000000
+        qword 0x0000255000271029, 0x0000255000271029, 0x0000255000271029, 0x0000255000271029
         qword 0x0000010540681275, 0x0000010560681276, 0x0000000000000000, 0x0000000000000000
-        qword 0x000025500027102a, 0x000025500027102a, 0x0000000000000000, 0x0000000000000000
+        qword 0x000025500027102a, 0x000025500027102a, 0x000025500027102a, 0x000025500027102a
         qword 0x0000010560681277, 0x0000010560681278, 0x0000000000000000, 0x0000000000000000
         qword 0x000003004062128f, 0x00000300505b128f, 0x0000000000000000, 0x0000000000000000
         qword 0x0000000000000000, 0x00000300c05b1290, 0x0000000000000000, 0x0000000000000000
@@ -1847,6 +2002,28 @@ region rodata
         dword 13485, 13499, 13513, 13528, 13543, 13558, 13573, 13588
         dword 13603, 13618, 13633, 13643, 13654, 13664, 13675, 13685
         dword 13696, 13701, 13706, 13711
+        dword 13715, 13721, 13728, 13736, 13743, 13751, 13759, 13764
+        dword 13770, 13776, 13782, 13789, 13796, 13801, 13808, 13815
+        dword 13822, 13829, 13841, 13853, 13865, 13877, 13886, 13895
+        dword 13904, 13913, 13922, 13931, 13940, 13949, 13959, 13969
+        dword 13979, 13989, 13999, 14009, 14019, 14029, 14038, 14048
+        dword 14057, 14067, 14077, 14086, 14097, 14107, 14114, 14121
+        dword 14128, 14135, 14142, 14149, 14156, 14163, 14170, 14177
+        dword 14185, 14193, 14201, 14209, 14216, 14223, 14230, 14237
+        dword 14244, 14251, 14258, 14265, 14274, 14283, 14292, 14301
+        dword 14310, 14319, 14329, 14339, 14349, 14359, 14369, 14379
+        dword 14388, 14397, 14406, 14414, 14422, 14430, 14438, 14447
+        dword 14456, 14466, 14475, 14485, 14497, 14509, 14522, 14531
+        dword 14541, 14550, 14560, 14569, 14579, 14588, 14598, 14607
+        dword 14617, 14626, 14636, 14651, 14664, 14679, 14692, 14707
+        dword 14720, 14729, 14739, 14748, 14758, 14767, 14777, 14787
+        dword 14796, 14805, 14815, 14824, 14834, 14843, 14853, 14863
+        dword 14872, 14881, 14888, 14895, 14901, 14909, 14917, 14929
+        dword 14942, 14954, 14967, 14978, 14990, 15001, 15013, 15028
+        dword 15044, 15059, 15075
+        dword 15086, 15093, 15099, 15105, 15112, 15119, 15127, 15137
+        dword 15144, 15152, 15162, 15172, 15182, 15192, 15202, 15212
+        dword 15220, 15226, 15234
     tbl_mnem_pool:
         byte "", 0
         byte "jo", 0
@@ -3455,6 +3632,172 @@ region rodata
         byte "aand", 0
         byte "axor", 0
         byte "aor", 0
+        byte "fneni", 0
+        byte "fndisi", 0
+        byte "fnsetpm", 0
+        byte "frstpm", 0
+        byte "blcfill", 0
+        byte "blsfill", 0
+        byte "blcs", 0
+        byte "tzmsk", 0
+        byte "blcic", 0
+        byte "blsic", 0
+        byte "t1mskc", 0
+        byte "blcmsk", 0
+        byte "blci", 0
+        byte "llwpcb", 0
+        byte "slwpcb", 0
+        byte "lwpins", 0
+        byte "lwpval", 0
+        byte "vfmaddsubps", 0
+        byte "vfmaddsubpd", 0
+        byte "vfmsubaddps", 0
+        byte "vfmsubaddpd", 0
+        byte "vfmaddps", 0
+        byte "vfmaddpd", 0
+        byte "vfmaddss", 0
+        byte "vfmaddsd", 0
+        byte "vfmsubps", 0
+        byte "vfmsubpd", 0
+        byte "vfmsubss", 0
+        byte "vfmsubsd", 0
+        byte "vfnmaddps", 0
+        byte "vfnmaddpd", 0
+        byte "vfnmaddss", 0
+        byte "vfnmaddsd", 0
+        byte "vfnmsubps", 0
+        byte "vfnmsubpd", 0
+        byte "vfnmsubss", 0
+        byte "vfnmsubsd", 0
+        byte "vpmacsww", 0
+        byte "vpmacssww", 0
+        byte "vpmacsdd", 0
+        byte "vpmacssdd", 0
+        byte "vpmacsswd", 0
+        byte "vpmacswd", 0
+        byte "vpmadcsswd", 0
+        byte "vpmadcswd", 0
+        byte "vpcmov", 0
+        byte "vpperm", 0
+        byte "vprotb", 0
+        byte "vprotw", 0
+        byte "vprotd", 0
+        byte "vprotq", 0
+        byte "vpcomb", 0
+        byte "vpcomw", 0
+        byte "vpcomd", 0
+        byte "vpcomq", 0
+        byte "vpcomub", 0
+        byte "vpcomuw", 0
+        byte "vpcomud", 0
+        byte "vpcomuq", 0
+        byte "vpshab", 0
+        byte "vpshaw", 0
+        byte "vpshad", 0
+        byte "vpshaq", 0
+        byte "vpshlb", 0
+        byte "vpshlw", 0
+        byte "vpshld", 0
+        byte "vpshlq", 0
+        byte "vphaddbw", 0
+        byte "vphaddbd", 0
+        byte "vphaddbq", 0
+        byte "vphaddwd", 0
+        byte "vphaddwq", 0
+        byte "vphadddq", 0
+        byte "vphaddubw", 0
+        byte "vphaddubd", 0
+        byte "vphaddubq", 0
+        byte "vphadduwd", 0
+        byte "vphadduwq", 0
+        byte "vphaddudq", 0
+        byte "vphsubbw", 0
+        byte "vphsubwd", 0
+        byte "vphsubdq", 0
+        byte "vfrczps", 0
+        byte "vfrczpd", 0
+        byte "vfrczss", 0
+        byte "vfrczsd", 0
+        byte "vsm3msg1", 0
+        byte "vsm3msg2", 0
+        byte "vsm3rnds2", 0
+        byte "vsm4key4", 0
+        byte "vsm4rnds4", 0
+        byte "vsha512msg1", 0
+        byte "vsha512msg2", 0
+        byte "vsha512rnds2", 0
+        byte "vpdpbssd", 0
+        byte "vpdpbssds", 0
+        byte "vpdpbsud", 0
+        byte "vpdpbsuds", 0
+        byte "vpdpbuud", 0
+        byte "vpdpbuuds", 0
+        byte "vpdpwsud", 0
+        byte "vpdpwsuds", 0
+        byte "vpdpwusd", 0
+        byte "vpdpwusds", 0
+        byte "vpdpwuud", 0
+        byte "vpdpwuuds", 0
+        byte "vbcstnebf162ps", 0
+        byte "vbcstnesh2ps", 0
+        byte "vcvtneebf162ps", 0
+        byte "vcvtneeph2ps", 0
+        byte "vcvtneobf162ps", 0
+        byte "vcvtneoph2ps", 0
+        byte "cmpoxadd", 0
+        byte "cmpnoxadd", 0
+        byte "cmpbxadd", 0
+        byte "cmpaexadd", 0
+        byte "cmpexadd", 0
+        byte "cmpnexadd", 0
+        byte "cmpbexadd", 0
+        byte "cmpaxadd", 0
+        byte "cmpsxadd", 0
+        byte "cmpnsxadd", 0
+        byte "cmppxadd", 0
+        byte "cmpnpxadd", 0
+        byte "cmplxadd", 0
+        byte "cmpgexadd", 0
+        byte "cmplexadd", 0
+        byte "cmpgxadd", 0
+        byte "monitorx", 0
+        byte "mwaitx", 0
+        byte "clzero", 0
+        byte "rdpru", 0
+        byte "mcommit", 0
+        byte "tlbsync", 0
+        byte "vcvt2ph2bf8", 0
+        byte "vcvt2ph2bf8s", 0
+        byte "vcvt2ph2hf8", 0
+        byte "vcvt2ph2hf8s", 0
+        byte "vcvtph2bf8", 0
+        byte "vcvtph2bf8s", 0
+        byte "vcvtph2hf8", 0
+        byte "vcvtph2hf8s", 0
+        byte "vcvtbiasph2bf8", 0
+        byte "vcvtbiasph2bf8s", 0
+        byte "vcvtbiasph2hf8", 0
+        byte "vcvtbiasph2hf8s", 0
+        byte "vcvthf82ph", 0
+        byte "pbndkb", 0
+        byte "wrssd", 0
+        byte "wrssq", 0
+        byte "wrussd", 0
+        byte "wrussq", 0
+        byte "movdiri", 0
+        byte "movdir64b", 0
+        byte "enqcmd", 0
+        byte "enqcmds", 0
+        byte "xstorerng", 0
+        byte "xcryptecb", 0
+        byte "xcryptcbc", 0
+        byte "xcryptctr", 0
+        byte "xcryptcfb", 0
+        byte "xcryptofb", 0
+        byte "montmul", 0
+        byte "xsha1", 0
+        byte "xsha256", 0
+        byte "vcvt2ps2phx", 0
     tbl_gp8_lo:
         byte "al", 0, 0, 0, 0, 0, 0
         byte "cl", 0, 0, 0, 0, 0, 0

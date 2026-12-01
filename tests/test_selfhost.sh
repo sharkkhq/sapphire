@@ -1328,6 +1328,43 @@ EOF
 ./bootstrap/kyogre asm --arch x86 --format elf64-obj "$TMP/nobits_reserve.asm" -o "$TMP/nobits_reserve_c.o"
 cmp "$TMP/nobits_reserve_sh.o" "$TMP/nobits_reserve_c.o"
 
+cat > "$TMP/nobits_raw.asm" << 'EOF'
+bits 64
+org 0x400000
+    lea rax, [rel bss_a]
+    lea rbx, [rel bss_b]
+    qword bss_a, bss_b, bss_end - bss_start
+region bss, nobits
+bss_a: reserve u8
+bss_b: reserve u64[2], align=16
+end
+bss_start:
+emit bss
+bss_end:
+EOF
+"$SH" asm --arch x86 "$TMP/nobits_raw.asm" -o "$TMP/nobits_raw.bin"
+python3 - "$TMP/nobits_raw.bin" << 'PYEOF'
+import struct, sys
+b = open(sys.argv[1], "rb").read()
+assert len(b) == 38, f"expected 38 bytes (2*7 + 24), got {len(b)}"
+a, b_addr, sz = struct.unpack("<QQQ", b[14:38])
+assert a == 0x400000 + 38, f"bad bss_a: {hex(a)}"
+assert b_addr == 0x400000 + 48, f"bad bss_b (align=16): {hex(b_addr)}"
+assert sz == 26, f"bad bss size: {sz}"
+PYEOF
+cat > "$TMP/nobits_raw_after.asm" << 'EOF'
+bits 64
+org 0x400000
+region bss, nobits
+buf: reserve u8[16]
+end
+emit bss
+byte 1
+EOF
+if "$SH" asm --arch x86 "$TMP/nobits_raw_after.asm" -o "$TMP/nobits_raw_after.bin" 2>/dev/null; then
+    echo "FAIL: selfhost should reject initialized bytes after nobits region in flat-binary mode"; exit 1
+fi
+
 cat > "$TMP/parameter_module.asm" << 'EOF'
 region words(a, b=0x44, c=a + b)
 dword a, b, c

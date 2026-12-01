@@ -17,7 +17,7 @@ assemble_file:
     mov x0, core.MOD_MAX * kyogre.MOD_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_MODS]
-    mov x0, core.SYM_MAX * kyogre.SM_SIZE
+    movi x0, core.SYM_MAX * kyogre.SM_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_SYMS]
     movi x0, core.STMT_MAX * kyogre.SN_SIZE
@@ -92,6 +92,25 @@ assemble_file:
     mov x24, x0                 // Stmt*
     ldr x1, [x24, kyogre.SN_SRC_REG]
     str x1, [x28, kyogre.ST_EVAL_REGION]
+    ldr x2, [x24, kyogre.SN_KIND]
+    cbnz x2, .lay_pre_off
+    add x3, x22, 1
+    cmp x3, x23
+    b.ge .lay_pre_off
+    mov x0, x3
+    bl core.stmt_ptr
+    ldr x4, [x0, kyogre.SN_KIND]
+    cmp x4, kyogre.STMT_RESERVE
+    b.ne .lay_pre_off
+    ldr x4, [x0, kyogre.SN_ARG2]
+    ldr x5, [x28, kyogre.ST_ORG]
+    add x5, x5, x20
+    sub x6, x4, 1
+    and x6, x5, x6
+    cbz x6, .lay_pre_off
+    sub x6, x4, x6
+    add x20, x20, x6
+.lay_pre_off:
     ldr x1, [x24, kyogre.SN_OFFSET]
     cmp x1, x20
     b.eq .off_same
@@ -113,6 +132,8 @@ assemble_file:
     b.eq .l_align
     cmp x2, kyogre.STMT_PADTO
     b.eq .l_padto
+    cmp x2, kyogre.STMT_RESERVE
+    b.eq .l_reserve
     // STMT_INSN
     ldr x3, [x28, kyogre.ST_ARCH]
     cmp x3, kyogre.ARCH_AARCH64
@@ -187,6 +208,19 @@ assemble_file:
     cmp x20, x3
     b.hi .l_sz_done
     sub x25, x3, x20
+    b .l_sz_done
+
+.l_reserve:
+    ldr x3, [x24, kyogre.SN_ARG2]
+    ldr x4, [x28, kyogre.ST_ORG]
+    add x4, x4, x20
+    sub x5, x3, 1
+    and x6, x4, x5
+    cbz x6, .lr_sz
+    sub x6, x3, x6
+.lr_sz:
+    ldr x25, [x24, kyogre.SN_ARG1]
+    add x25, x25, x6
 
 .l_sz_done:
     ldr x1, [x24, kyogre.SN_SIZE_B]
@@ -263,6 +297,7 @@ assemble_file:
     str xzr, [x28, kyogre.ST_ALLOW_UNRES]
     str xzr, [x28, kyogre.ST_OUT_LEN]
 
+    mov x27, 0                  // seen_nobits = 0
     mov x22, 0
     ldr x23, [x28, kyogre.ST_STMT_LEN]
 .em_loop:
@@ -275,8 +310,28 @@ assemble_file:
     str x3, [sp, -16]!          // save off_before for --kdbg
     ldr x3, [x24, kyogre.SN_SRC_REG]
     str x3, [x28, kyogre.ST_EVAL_REGION]
-    ldr x3, [x24, kyogre.SN_FRAME_ID]
-    str x3, [x28, kyogre.ST_EVAL_FRAME]
+    ldr x4, [x24, kyogre.SN_FRAME_ID]
+    str x4, [x28, kyogre.ST_EVAL_FRAME]
+    cmp x3, 0
+    b.lt .em_not_nb
+    mov x0, x3
+    bl core.reg_ptr
+    ldr x4, [x0, kyogre.RG_ATTRS]
+    tbz x4, 3, .em_not_nb
+    ldr x5, [x24, kyogre.SN_SIZE_B]
+    cbz x5, .em_nx
+    mov x27, 1
+    b .em_nx
+.em_not_nb:
+    cbz x27, .em_do_emit
+    ldr x5, [x24, kyogre.SN_SIZE_B]
+    cbz x5, .em_do_emit
+    ldr x0, [x24, kyogre.SN_FILE]
+    ldr x1, [x24, kyogre.SN_LINE]
+    adr x2, .m_after_nobits
+    bl sys.diag_err
+    b .em_nx
+.em_do_emit:
     do
         let stmt @ x24, kind @ x2, arch @ x3
         kind = mem64[stmt + kyogre.Stmt.kind]
@@ -495,7 +550,8 @@ assemble_file:
 
 .m_conv:     byte "layout did not converge", 0
 .m_data_ovf: byte "data value out of range for directive width", 0
-.m_pad_ov:   byte "'padto' overrun: current file offset exceeds target offset", 0
+.m_pad_ov:       byte "'padto' overrun: current file offset exceeds target offset", 0
+.m_after_nobits: byte "cannot emit bytes after a 'nobits' region in flat-binary output", 0
 
 align 4
 // ---- Relocatable ELF64 Object Layout & Emission (--format elf64-obj) ----

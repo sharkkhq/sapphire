@@ -1,11 +1,11 @@
 // Module manager, symbol table, directive/statement parser, layout & relaxation engine
 
 MOD_MAX     = 256
-SYM_MAX     = 16384
+SYM_MAX     = 32768
 STMT_MAX    = 131072
 REG_MAX     = 512
-SYM_HT_CAP  = 32768
-SYM_HT_MASK = 32767
+SYM_HT_CAP  = 65536
+SYM_HT_MASK = 65535
 
 align 4
 // fatal_limit(x0=msg_cstr) — abort with diagnostic on fixed-table overflow

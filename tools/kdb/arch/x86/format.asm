@@ -76,6 +76,7 @@ region rodata
     _fmt_s_eip:    byte "eip", 0
     _fmt_s_cr:     byte "cr", 0
     _fmt_s_dr:     byte "dr", 0
+    _fmt_s_tr:     byte "tr", 0
     _fmt_s_xmm:    byte "xmm", 0
     _fmt_s_ymm:    byte "ymm", 0
     _fmt_s_zmm:    byte "zmm", 0
@@ -475,6 +476,8 @@ if_arch x86_64
         je .reg_k
         cmp edx, t.RC_TMM
         je .reg_tmm
+        cmp edx, t.RC_TR
+        je .reg_tr
         jmp .op_after_evex
 
     .reg_gp:
@@ -555,6 +558,13 @@ if_arch x86_64
     .reg_tmm:
         push rax
         lea rsi, [rel _fmt_s_tmm]
+        call _fmt_cstr
+        pop rax
+        call _fmt_u8_dec
+        jmp .op_after_evex
+    .reg_tr:
+        push rax
+        lea rsi, [rel _fmt_s_tr]
         call _fmt_cstr
         pop rax
         call _fmt_u8_dec
@@ -836,6 +846,18 @@ if_arch x86_64
         add ebx, 1
         cmp ebx, ebp
         jb .op_lp
+
+        // VPERMIL2PS/VPERMIL2PD 5th operand: 2-bit control immediate stored in op3.imm_or_disp
+        movzx eax, word [r15 + t.X86Insn.mnemonic]
+        cmp eax, tbl.MN_VPERMIL2PS
+        je .fmt_vpermil2_imm
+        cmp eax, tbl.MN_VPERMIL2PD
+        jne .fmt_fin
+    .fmt_vpermil2_imm:
+        lea rsi, [rel _fmt_s_cm]
+        call _fmt_cstr
+        mov rax, qword [r15 + t.X86Insn.operands + 96 + t.X86Operand.imm_or_disp]
+        call _fmt_u64_hex
 
     .fmt_fin:
         mov byte [r12 + r14], 0
