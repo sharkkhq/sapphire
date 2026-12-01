@@ -45,6 +45,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_x86dec.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_rsp.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_bare.sh
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_kscript.sh
 
 clean-kdb:
 	rm -f $(KDB_BIN)
