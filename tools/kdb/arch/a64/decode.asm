@@ -7681,6 +7681,12 @@ if_arch x86_64
         test eax, eax
         jz .sv_tbl
 
+        // Check FEAT_LUT (LUTI2/LUTI4): Q==1, U==0, size!=0, bit15==0, bits[11:10]==00
+        mov eax, r12d
+        and eax, 0x60008C00
+        cmp eax, 0x40000000
+        je .sv_lut
+
         // Check Permute: U==0, bit15==0, bits[11:10]==10
         mov eax, r12d
         and eax, 0x20008C00
@@ -7691,6 +7697,83 @@ if_arch x86_64
         test r12d, 0x400
         jnz .sv_3s_extra
         jmp .sv_unk
+
+    .sv_lut:
+        // FEAT_LUT: LUTI2 / LUTI4 (Q=1, U=0, bit21=0, bit15=0, bits[11:10]=00, r10d=size in 1..3)
+        mov eax, r12d
+        shr eax, 12
+        and eax, 7                          // bits[14:12]
+        cmp r10d, 1
+        je .sv_lut_s1
+        cmp r10d, 2
+        je .sv_lut_s2
+        // size == 3: luti2 vD.8h, { vN.8h }, vM[0..7]
+        mov ecx, tbl.MN_LUTI2
+        mov edx, t.ARR_8H
+        mov esi, 1                          // vlist count
+        mov r11d, eax                       // idx = bits[14:12]
+        jmp .sv_lut_emit
+    .sv_lut_s2:
+        // size == 2: bit12==1 -> luti2 vD.16b, { vN.16b }, vM[bits[14:13]]
+        test eax, 1
+        jz .sv_unk
+        mov ecx, tbl.MN_LUTI2
+        mov edx, t.ARR_16B
+        mov esi, 1
+        mov r11d, eax
+        shr r11d, 1
+        jmp .sv_lut_emit
+    .sv_lut_s1:
+        // size == 1: bit12==1 -> luti4 vD.8h, { vN.8h, vN+1.8h }, vM[bits[14:13]]
+        //            (bits[13:12]==10) -> luti4 vD.16b, { vN.16b }, vM[bit14]
+        test eax, 1
+        jnz .sv_lut_s1_h
+        mov ecx, eax
+        and ecx, 3
+        cmp ecx, 2
+        jne .sv_unk
+        mov ecx, tbl.MN_LUTI4
+        mov edx, t.ARR_16B
+        mov esi, 1
+        mov r11d, eax
+        shr r11d, 2
+        jmp .sv_lut_emit
+    .sv_lut_s1_h:
+        mov ecx, tbl.MN_LUTI4
+        mov edx, t.ARR_8H
+        mov esi, 2
+        mov r11d, eax
+        shr r11d, 1
+    .sv_lut_emit:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_LUT
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push r11                            // idx
+        push rsi                            // vlist count
+        push rdx                            // arr
+        mov ecx, edx
+        mov eax, r12d
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        call _add_op
+        pop rdx                             // arr
+        pop rsi                             // count
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLIST
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_V
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], dl
+        mov byte [rdi + t.A64Operand.lane], sil
+        pop rdx                             // idx
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        xor ecx, ecx                        // ARR_NONE -> prints vM[idx]
+        call _add_vreg
+        xor eax, eax
+        ret
 
     .sv_ext:
         // EXT vD.8b/16b, vN, vM, #imm4 (Q=0 requires imm4[3]==0)
@@ -9471,19 +9554,44 @@ if_arch x86_64
         // Check SDOT/UDOT by element (op=14, size=2 -> 4b element!)
         cmp r11d, 14
         je .sv_ie_dot
-        // Check USDOT by element (U=0, op=15, size=2)
+        // Check USDOT(U=0,sz=2)/SUDOT(U=0,sz=0)/BFDOT(U=0,sz=1)/BFMLALB(U=0,sz=3,Q=0)/BFMLALT(U=0,sz=3,Q=1) on op=15
         cmp r11d, 15
-        jne .sv_ie_not_usdot
+        jne .sv_ie_not_op15
         test r9d, r9d
-        jz .sv_ie_usdot
-    .sv_ie_not_usdot:
-        // Check common same-size ops:
-        // U=0: 0=mla, 4=mls, 8=mul, 12=sqdmulh, 13=sqrdmulh
-        // U=1: 1=fmla, 5=fmls, 9=fmul, 13=sqrdmlah(U=1,op=13? No: op=13 U=0 is sqrdmulh; SQRDMLAH is U=1,op=13; SQRDMLSH is U=1,op=15)
-        // Actually: FMLA is U=0,op=1; FMLS is U=0,op=5; FMUL is U=0,op=9; FMULX is U=1,op=9!
+        jnz .sv_ie_rdm                      // U=1, op=15 -> SQRDMLSH
+        cmp r10d, 2
+        je .sv_ie_usdot
+        test r10d, r10d
+        je .sv_ie_sudot
+        cmp r10d, 1
+        je .sv_ie_bfdot
+        // U=0, size=3, op=15 -> BFMLALB (Q=0) / BFMLALT (Q=1)
+        jmp .sv_ie_bfmlal
+    .sv_ie_not_op15:
         test r9d, r9d
         jnz .sv_ie_u1
-        // U == 0: 8=mul, 12=sqdmulh, 13=sqrdmulh, 1=fmla, 5=fmls, 9=fmul
+        // U == 0:
+        //   op=0: sz=0->fdot(.4b), sz=1->fdot(.2b), sz=2->fmlal, sz=3->fmlalb/t
+        //   op=1,5,9: fmla/fmls/fmul (sz=0:FP16, sz=2:FP32, sz=3:FP64); sz=1,op=9 -> fdot(.2h)
+        //   op=2,3,6,7,10,11: widening smlal/sqdmlal/smlsl/sqdmlsl/smull/sqdmull (+Q for *2)
+        //   op=4: sz=2->fmlsl
+        //   op=8,12,13: mul/sqdmulh/sqrdmulh
+        test r11d, r11d
+        je .sv_ie_u0_op0
+        cmp r11d, 4
+        je .sv_ie_fmlsl_u0
+        cmp r11d, 2
+        je .sv_ie_wide
+        cmp r11d, 3
+        je .sv_ie_wide
+        cmp r11d, 6
+        je .sv_ie_wide
+        cmp r11d, 7
+        je .sv_ie_wide
+        cmp r11d, 10
+        je .sv_ie_wide
+        cmp r11d, 11
+        je .sv_ie_wide
         cmp r11d, 8
         je .sv_ie_int_same
         cmp r11d, 12
@@ -9495,21 +9603,441 @@ if_arch x86_64
         cmp r11d, 5
         je .sv_ie_fp_same
         cmp r11d, 9
-        je .sv_ie_fp_same
+        je .sv_ie_u0_op9
         jmp .sv_unk
     .sv_ie_u1:
-        // U == 1: 0=mla, 4=mls, 9=fmulx, 13=sqrdmlah, 15=sqrdmlsh
+        // U == 1:
+        //   op=0,4: mla/mls
+        //   op=1,3,5,7: fcmla (#0/#90/#180/#270)
+        //   op=2,6,10: widening umlal/umlsl/umull (+Q for *2)
+        //   op=8: sz=2->fmlal2, sz=0->fmlallbb/tb, sz=1->fmlallbt/tt
+        //   op=9: fmulx (sz=0:FP16, sz=2:FP32, sz=3:FP64)
+        //   op=12: sz=2->fmlsl2
+        //   op=13: sqrdmlah
         test r11d, r11d
         je .sv_ie_int_same
         cmp r11d, 4
         je .sv_ie_int_same
+        cmp r11d, 1
+        je .sv_ie_fcmla
+        cmp r11d, 3
+        je .sv_ie_fcmla
+        cmp r11d, 5
+        je .sv_ie_fcmla
+        cmp r11d, 7
+        je .sv_ie_fcmla
+        cmp r11d, 2
+        je .sv_ie_wide
+        cmp r11d, 6
+        je .sv_ie_wide
+        cmp r11d, 10
+        je .sv_ie_wide
+        cmp r11d, 8
+        je .sv_ie_u1_op8
+        cmp r11d, 12
+        je .sv_ie_fmlsl2
         cmp r11d, 9
         je .sv_ie_fmulx
         cmp r11d, 13
         je .sv_ie_rdm
-        cmp r11d, 15
-        je .sv_ie_rdm
         jmp .sv_unk
+
+    .sv_ie_sudot:
+        or qword [rbx + t.A64Insn.feature], t.FEAT_I8MM
+        mov ecx, tbl.MN_SUDOT
+        jmp .sv_ied_go
+
+    .sv_ie_bfdot:
+        or qword [rbx + t.A64Insn.feature], t.FEAT_BF16
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_BFDOT
+        // reg_m = bits[19:16] (0..15? No: M:Rm = bits[20:16]? Wait: check bfdot M bit!)
+        // In 4f46fae4: M=0, Rm=6 -> v6.2h[2] (H=1,L=0). M:Rm is 5 bits (0..31) or 4 bits?
+        // Arm ARM BFDOT (by element): Rm is 4 bits (bits[19:16]), M is bit 20 -> 5-bit Vm? No, bits[19:16] is Rm (0..15), M is bit 20 -> Vm = (M<<4)|Rm? Wait: check H:L!
+        // In 4f46fae4: bits[21:16] = 000110 (L=0, M=0, Rm=6), bit11=1 (H=1) => lane = (H<<1)|L = 2, Vm = (M<<4)|Rm!
+        shl ecx, 4
+        or eax, ecx
+        lea esi, [esi * 2 + edx]
+        push rsi
+        push rax
+        lea ecx, [r8d + t.ARR_2S]
+        mov eax, r12d
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        lea ecx, [r8d + t.ARR_4H]
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rax
+        pop rdx
+        mov ecx, t.ARR_2H
+        call _add_vreg
+        xor eax, eax
+        ret
+
+    .sv_ie_bfmlal:
+        // U=0, sz=3, op=15: BFMLALB (Q=0) / BFMLALT (Q=1): vD.4s, vN.8h, vM.h[H:L:M]
+        or qword [rbx + t.A64Insn.feature], t.FEAT_BF16
+        mov edi, tbl.MN_BFMLALB
+        test r8d, r8d
+        jz .sv_ie_bfml_m
+        mov edi, tbl.MN_BFMLALT
+    .sv_ie_bfml_m:
+        mov word [rbx + t.A64Insn.mnemonic], di
+        lea esi, [esi * 2 + edx]
+        lea esi, [esi * 2 + ecx]            // lane = H:L:M (0..7), Vm = Rm (0..15)
+        push rsi
+        push rax
+        mov eax, r12d
+        and eax, 31
+        mov ecx, t.ARR_4S
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov ecx, t.ARR_8H
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rax
+        pop rdx
+        mov ecx, t.ARR_H
+        call _add_vreg
+        xor eax, eax
+        ret
+
+    .sv_ie_u0_op0:
+        test r10d, r10d
+        jz .sv_ie_fdot4b
+        cmp r10d, 1
+        je .sv_ie_fdot2b
+        cmp r10d, 2
+        je .sv_ie_fmlal_u0
+        // sz=3: FMLALB (Q=0) / FMLALT (Q=1) FP8 -> vD.8h, vN.16b, vM.b[H:L:M:Rm3?]
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        mov edi, tbl.MN_FMLALB
+        test r8d, r8d
+        jz .sv_ie_fp8ml_m
+        mov edi, tbl.MN_FMLALT
+    .sv_ie_fp8ml_m:
+        mov word [rbx + t.A64Insn.mnemonic], di
+        // Vm = Rm[2:0] (0..7), lane = (H<<3)|(L<<2)|(M<<1)|Rm[3]
+        mov r11d, eax
+        shr r11d, 3
+        and eax, 7
+        lea esi, [esi * 2 + edx]
+        lea esi, [esi * 2 + ecx]
+        lea esi, [esi * 2 + r11d]
+        push rsi
+        push rax
+        mov eax, r12d
+        and eax, 31
+        mov ecx, t.ARR_8H
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov ecx, t.ARR_16B
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rax
+        pop rdx
+        mov ecx, t.ARR_B
+        call _add_vreg
+        xor eax, eax
+        ret
+
+    .sv_ie_fdot4b:
+        // U=0, sz=0, op=0: FDOT vD.2s/4s, vN.8b/16b, vM.4b[H:L], Vm=Rm[3:0] (M must be 0? No, check M!)
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        mov ecx, tbl.MN_FDOT
+        jmp .sv_ied_go
+
+    .sv_ie_fdot2b:
+        // U=0, sz=1, op=0: FDOT vD.4h/8h, vN.8b/16b, vM.2b[H:L:M], Vm=Rm (0..15)
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FDOT
+        lea esi, [esi * 2 + edx]
+        lea esi, [esi * 2 + ecx]            // H:L:M (0..7)
+        push rsi
+        push rax
+        lea ecx, [r8d + t.ARR_4H]
+        mov eax, r12d
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        lea ecx, [r8d + t.ARR_8B]
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rax
+        pop rdx
+        mov ecx, t.ARR_2B
+        call _add_vreg
+        xor eax, eax
+        ret
+
+    .sv_ie_u0_op9:
+        cmp r10d, 1
+        jne .sv_ie_fp_same
+        // U=0, sz=1, op=9: FDOT (FP16->FP32) vD.2s/4s, vN.4h/8h, vM.2h[H:L]
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP16
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FDOT
+        shl ecx, 4
+        or eax, ecx
+        lea esi, [esi * 2 + edx]
+        push rsi
+        push rax
+        lea ecx, [r8d + t.ARR_2S]
+        mov eax, r12d
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        lea ecx, [r8d + t.ARR_4H]
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rax
+        pop rdx
+        mov ecx, t.ARR_2H
+        call _add_vreg
+        xor eax, eax
+        ret
+
+    .sv_ie_fmlal_u0:
+        mov edi, tbl.MN_FMLAL
+        jmp .sv_ie_fmlal_go
+    .sv_ie_fmlsl_u0:
+        cmp r10d, 2
+        jne .sv_unk
+        mov edi, tbl.MN_FMLSL
+        jmp .sv_ie_fmlal_go
+    .sv_ie_u1_op8:
+        cmp r10d, 2
+        je .sv_ie_fmlal2
+        cmp r10d, 1
+        ja .sv_unk
+        // FP8 FMLALLBB/BT/TB/TT: sz=0 (Q=0:BB, Q=1:TB), sz=1 (Q=0:BT, Q=1:TT)
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP8
+        lea edi, [r8d * 2 + r10d + tbl.MN_FMLALLBB]
+        mov word [rbx + t.A64Insn.mnemonic], di
+        mov r11d, eax
+        shr r11d, 3
+        and eax, 7
+        lea esi, [esi * 2 + edx]
+        lea esi, [esi * 2 + ecx]
+        lea esi, [esi * 2 + r11d]
+        push rsi
+        push rax
+        mov eax, r12d
+        and eax, 31
+        mov ecx, t.ARR_4S
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov ecx, t.ARR_16B
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rax
+        pop rdx
+        mov ecx, t.ARR_B
+        call _add_vreg
+        xor eax, eax
+        ret
+    .sv_ie_fmlal2:
+        mov edi, tbl.MN_FMLAL2
+        jmp .sv_ie_fmlal_go
+    .sv_ie_fmlsl2:
+        cmp r10d, 2
+        jne .sv_unk
+        mov edi, tbl.MN_FMLSL2
+    .sv_ie_fmlal_go:
+        // FMLAL/FMLAL2/FMLSL/FMLSL2: vD.2s/4s, vN.2h/4h, vM.h[H:L:M], Vm=Rm(0..15)
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP16
+        mov word [rbx + t.A64Insn.mnemonic], di
+        lea esi, [esi * 2 + edx]
+        lea esi, [esi * 2 + ecx]
+        push rsi
+        push rax
+        lea ecx, [r8d + t.ARR_2S]
+        mov eax, r12d
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        mov ecx, t.ARR_2H
+        test r8d, r8d
+        jz .sv_ie_fmlal_vn
+        mov ecx, t.ARR_4H
+    .sv_ie_fmlal_vn:
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rax
+        pop rdx
+        mov ecx, t.ARR_H
+        call _add_vreg
+        xor eax, eax
+        ret
+
+    .sv_ie_fcmla:
+        // U=1, op in {1,3,5,7}: FCMLA vD, vN, vM.h/s[lane], #rot (0/90/180/270)
+        // size==1 (H): Q=0->4h, Q=1->8h, Vm=Rm(0..15), lane=(H<<1)|L? Wait: M:H:L!
+        //   In 6f585b38 (fcmla v24.8h, v25.8h, v24.h[2], #180):
+        //   bits[21:16] = 011000 (L=0, M=1, Rm=8 => Vm=24!), bit11=1 (H=1) -> lane = (H<<1)|L = 2!
+        // size==2 (S): Q=1 only (4s), Vm=(M<<4)|Rm, lane=H (L must be 0!)
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FCMA
+        cmp r10d, 1
+        je .sv_ie_fc_h
+        cmp r10d, 2
+        jne .sv_unk
+        test r8d, r8d
+        jz .sv_unk
+        test edx, edx
+        jnz .sv_unk
+        shl ecx, 4
+        or eax, ecx
+        mov edx, esi                        // lane = H
+        mov esi, t.ARR_S
+        jmp .sv_ie_fc_emit
+    .sv_ie_fc_h:
+        // Arm ARM: FCMLA .4h (Q==0) requires M==0 (v0..v15)
+        test r8d, r8d
+        jnz .sv_ie_fc_h_ok
+        test ecx, ecx
+        jnz .sv_unk
+    .sv_ie_fc_h_ok:
+        shl ecx, 4
+        or eax, ecx
+        lea edx, [esi * 2 + edx]            // lane = (H<<1)|L
+        mov esi, t.ARR_H
+    .sv_ie_fc_emit:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FCMLA
+        push r11                            // op (1,3,5,7) -> rot = ((op-1)/2)*90
+        push rax                            // Vm
+        push rsi                            // elem_arr
+        push rdx                            // lane
+        lea ecx, [r10d * 2 + r8d + 1]
+        push rcx
+        mov eax, r12d
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rcx
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rdx                             // lane
+        pop rcx                             // elem_arr
+        pop rax                             // Vm
+        call _add_vreg
+        pop rax                             // op
+        shr eax, 1                          // 0..3
+        imul eax, eax, 90
+        mov ecx, t.OPF_DEC
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .sv_ie_wide:
+        // Widening vector-by-element: size in {1=H->S, 2=S->D}
+        // U=0: 2=smlal, 3=sqdmlal, 6=smlsl, 7=sqdmlsl, 10=smull, 11=sqdmull (+Q for *2)
+        // U=1: 2=umlal, 6=umlsl, 10=umull (+Q for *2)
+        cmp r10d, 1
+        jb .sv_unk
+        cmp r10d, 2
+        ja .sv_unk
+        test r9d, r9d
+        jnz .sv_iew_u1
+        mov edi, tbl.MN_SMLAL
+        mov r9d, tbl.MN_SMLAL2
+        cmp r11d, 2
+        je .sv_iew_q
+        mov edi, tbl.MN_SQDMLAL
+        mov r9d, tbl.MN_SQDMLAL2
+        cmp r11d, 3
+        je .sv_iew_q
+        mov edi, tbl.MN_SMLSL
+        mov r9d, tbl.MN_SMLSL2
+        cmp r11d, 6
+        je .sv_iew_q
+        mov edi, tbl.MN_SQDMLSL
+        mov r9d, tbl.MN_SQDMLSL2
+        cmp r11d, 7
+        je .sv_iew_q
+        mov edi, tbl.MN_SMULL
+        mov r9d, tbl.MN_SMULL2
+        cmp r11d, 10
+        je .sv_iew_q
+        mov edi, tbl.MN_SQDMULL
+        mov r9d, tbl.MN_SQDMULL2
+        jmp .sv_iew_q
+    .sv_iew_u1:
+        mov edi, tbl.MN_UMLAL
+        mov r9d, tbl.MN_UMLAL2
+        cmp r11d, 2
+        je .sv_iew_q
+        mov edi, tbl.MN_UMLSL
+        mov r9d, tbl.MN_UMLSL2
+        cmp r11d, 6
+        je .sv_iew_q
+        mov edi, tbl.MN_UMULL
+        mov r9d, tbl.MN_UMULL2
+    .sv_iew_q:
+        test r8d, r8d
+        jz .sv_iew_mset
+        mov edi, r9d
+    .sv_iew_mset:
+        mov word [rbx + t.A64Insn.mnemonic], di
+        cmp r10d, 1
+        je .sv_iew_h
+        // S -> D: Vm=(M<<4)|Rm, lane=(H<<1)|L, dst=2d, src=2s/4s, elem=.s
+        shl ecx, 4
+        or eax, ecx
+        lea edx, [esi * 2 + edx]
+        mov esi, t.ARR_S
+        jmp .sv_iew_emit
+    .sv_iew_h:
+        // H -> S: Vm=Rm(0..15), lane=(H<<2)|(L<<1)|M, dst=4s, src=4h/8h, elem=.h
+        lea edx, [esi * 2 + edx]
+        lea edx, [edx * 2 + ecx]
+        mov esi, t.ARR_H
+    .sv_iew_emit:
+        push rax                            // Vm
+        push rsi                            // elem_arr
+        push rdx                            // lane
+        // dst: (size+1, Q=1) -> 4s (r10d=1) or 2d (r10d=2)
+        lea eax, [r10d + 1]
+        lea ecx, [eax * 2 + 2]
+        mov eax, r12d
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        // src: (size, Q) -> 4h/8h or 2s/4s
+        lea ecx, [r10d * 2 + r8d + 1]
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov edx, t.LANE_NONE
+        call _add_vreg
+        pop rdx
+        pop rcx
+        pop rax
+        call _add_vreg
+        xor eax, eax
+        ret
 
     .sv_ie_dot:
         cmp r10d, 2
@@ -9587,9 +10115,14 @@ if_arch x86_64
         jmp .sv_ie_same_go
 
     .sv_ie_fp_same:
-        // size[0]=0 -> S (sz=2), size[0]=1 -> D (sz=3, Q=1)
-        test r10d, 2
-        jz .sv_unk                          // size[1] must be 1 for S/D
+        // sz=0 -> FP16 (r10d=1 for H!), sz=2 -> S, sz=3 -> D (Q=1)
+        cmp r10d, 1
+        je .sv_unk
+        test r10d, r10d
+        jnz .sv_iefp_sd
+        mov r10d, 1                         // map sz=0 to H(1)
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP16
+    .sv_iefp_sd:
         mov edi, tbl.MN_FMLA
         cmp r11d, 1
         je .sv_ie_same_go
@@ -9600,8 +10133,13 @@ if_arch x86_64
         jmp .sv_ie_same_go
 
     .sv_ie_fmulx:
-        test r10d, 2
-        jz .sv_unk
+        cmp r10d, 1
+        je .sv_unk
+        test r10d, r10d
+        jnz .sv_iefx_sd
+        mov r10d, 1
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP16
+    .sv_iefx_sd:
         mov edi, tbl.MN_FMULX
 
     .sv_ie_same_go:
@@ -10001,11 +10539,12 @@ if_arch x86_64
         ret
 
     .ss_b24_1:
+        // bit 10 == 0 => Scalar by Indexed Element!
+        test r12d, 0x400
+        jz .ss_idx_elem
         // Scalar shift by immediate (bit23==0, bit10==1, immh!=0)
         test r12d, 0x00800000
         jnz .ss_unk
-        test r12d, 0x400
-        jz .ss_unk
         mov eax, r12d
         shr eax, 19
         and eax, 15                         // immh
@@ -10028,6 +10567,20 @@ if_arch x86_64
         sub r10d, eax                       // shift_right
         sub eax, edx                        // shift_left
 
+        // Narrowing shifts (esz 0..2): 16=sqshrun(U1), 17=sqrshrun(U1), 18=sqshrn/uqshrn, 19=sqrshrn/uqrshrn
+        cmp r11d, 16
+        je .ss_sh_narrow
+        cmp r11d, 17
+        je .ss_sh_narrow
+        cmp r11d, 18
+        je .ss_sh_narrow
+        cmp r11d, 19
+        je .ss_sh_narrow
+        // Fixed-point FP converts (esz 1..3): 28=scvtf/ucvtf, 31=fcvtzs/fcvtzu
+        cmp r11d, 28
+        je .ss_sh_fpcvt
+        cmp r11d, 31
+        je .ss_sh_fpcvt
         // Scalar shifts on D (esz==3): sshr(0), ssra(2), srshr(4), srsra(6), sri(8,U1), shl(10,U0), sli(10,U1), sqshlu(12,U1), sqshl(14)
         cmp r11d, 12
         je .ss_sh_sqshlu
@@ -10119,6 +10672,241 @@ if_arch x86_64
         ret
     .ss_unk:
         mov eax, t.A64_ERR_UNKNOWN
+        ret
+
+    .ss_sh_narrow:
+        cmp esi, 2
+        ja .ss_unk
+        cmp r11d, 16
+        jne .ss_shn_17
+        test r9d, r9d
+        jz .ss_unk
+        mov ecx, tbl.MN_SQSHRUN
+        jmp .ss_shn_emit
+    .ss_shn_17:
+        cmp r11d, 17
+        jne .ss_shn_18
+        test r9d, r9d
+        jz .ss_unk
+        mov ecx, tbl.MN_SQRSHRUN
+        jmp .ss_shn_emit
+    .ss_shn_18:
+        cmp r11d, 18
+        jne .ss_shn_19
+        mov ecx, tbl.MN_SQSHRN
+        test r9d, r9d
+        jz .ss_shn_emit
+        mov ecx, tbl.MN_UQSHRN
+        jmp .ss_shn_emit
+    .ss_shn_19:
+        mov ecx, tbl.MN_SQRSHRN
+        test r9d, r9d
+        jz .ss_shn_emit
+        mov ecx, tbl.MN_UQRSHRN
+    .ss_shn_emit:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push r10
+        lea eax, [esi + t.RC_B]
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        lea eax, [esi + t.RC_H]
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        pop rax
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .ss_sh_fpcvt:
+        cmp esi, 1
+        jb .ss_unk
+        cmp r11d, 28
+        jne .ss_shf_31
+        mov ecx, tbl.MN_SCVTF
+        test r9d, r9d
+        jz .ss_shf_emit
+        mov ecx, tbl.MN_UCVTF
+        jmp .ss_shf_emit
+    .ss_shf_31:
+        mov ecx, tbl.MN_FCVTZS
+        test r9d, r9d
+        jz .ss_shf_emit
+        mov ecx, tbl.MN_FCVTZU
+    .ss_shf_emit:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push r10
+        lea eax, [esi + t.RC_B]
+        push rax
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        pop rax
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        pop rax
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .ss_idx_elem:
+        // Scalar by indexed element: U=r9d, size=r10d, L=bit21, M=bit20, Rm=bits[19:16], op=bits[15:12], H=bit11
+        mov r11d, r12d
+        shr r11d, 12
+        and r11d, 15                        // op
+        mov eax, r12d
+        shr eax, 16
+        and eax, 15                         // Rm
+        mov ecx, r12d
+        shr ecx, 20
+        and ecx, 1                          // M
+        mov edx, r12d
+        shr edx, 21
+        and edx, 1                          // L
+        mov esi, r12d
+        shr esi, 11
+        and esi, 1                          // H
+        test r9d, r9d
+        jnz .ss_ie_u1
+        // U=0: 1=fmla, 5=fmls, 9=fmul (sz in {0=H,2=S,3=D}); 3=sqdmlal, 7=sqdmlsl, 11=sqdmull (sz in {1,2}); 12=sqdmulh, 13=sqrdmulh (sz in {1,2})
+        cmp r11d, 1
+        je .ss_ie_fp
+        cmp r11d, 5
+        je .ss_ie_fp
+        cmp r11d, 9
+        je .ss_ie_fp
+        cmp r11d, 3
+        je .ss_ie_wide
+        cmp r11d, 7
+        je .ss_ie_wide
+        cmp r11d, 11
+        je .ss_ie_wide
+        cmp r11d, 12
+        je .ss_ie_int
+        cmp r11d, 13
+        je .ss_ie_int
+        jmp .ss_unk
+    .ss_ie_u1:
+        cmp r11d, 9
+        je .ss_ie_fmulx
+        cmp r11d, 13
+        je .ss_ie_rdm
+        cmp r11d, 15
+        je .ss_ie_rdm
+        jmp .ss_unk
+    .ss_ie_fp:
+        cmp r10d, 1
+        je .ss_unk
+        test r10d, r10d
+        jnz .ss_iefp_sd
+        mov r10d, 1
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP16
+    .ss_iefp_sd:
+        mov edi, tbl.MN_FMLA
+        cmp r11d, 1
+        je .ss_ie_same
+        mov edi, tbl.MN_FMLS
+        cmp r11d, 5
+        je .ss_ie_same
+        mov edi, tbl.MN_FMUL
+        jmp .ss_ie_same
+    .ss_ie_fmulx:
+        cmp r10d, 1
+        je .ss_unk
+        test r10d, r10d
+        jnz .ss_iefx_sd
+        mov r10d, 1
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FP16
+    .ss_iefx_sd:
+        mov edi, tbl.MN_FMULX
+        jmp .ss_ie_same
+    .ss_ie_int:
+        cmp r10d, 1
+        jb .ss_unk
+        cmp r10d, 2
+        ja .ss_unk
+        mov edi, tbl.MN_SQDMULH
+        cmp r11d, 12
+        je .ss_ie_same
+        mov edi, tbl.MN_SQRDMULH
+        jmp .ss_ie_same
+    .ss_ie_rdm:
+        cmp r10d, 1
+        jb .ss_unk
+        cmp r10d, 2
+        ja .ss_unk
+        or qword [rbx + t.A64Insn.feature], t.FEAT_RDM
+        mov edi, tbl.MN_SQRDMLAH
+        cmp r11d, 13
+        je .ss_ie_same
+        mov edi, tbl.MN_SQRDMLSH
+    .ss_ie_same:
+        // dst_rc = src_rc = r10d + RC_B (H/S/D)
+        mov word [rbx + t.A64Insn.mnemonic], di
+        lea r8d, [r10d + t.RC_B]
+        jmp .ss_ie_emit_common
+    .ss_ie_wide:
+        cmp r10d, 1
+        jb .ss_unk
+        cmp r10d, 2
+        ja .ss_unk
+        mov edi, tbl.MN_SQDMLAL
+        cmp r11d, 3
+        je .ss_iew_m
+        mov edi, tbl.MN_SQDMLSL
+        cmp r11d, 7
+        je .ss_iew_m
+        mov edi, tbl.MN_SQDMULL
+    .ss_iew_m:
+        mov word [rbx + t.A64Insn.mnemonic], di
+        lea r8d, [r10d + t.RC_H]            // dst is wider (S for H, D for S)
+    .ss_ie_emit_common:
+        // r8d = dst_rc, r10d = src_sz (1=H, 2=S, 3=D)
+        cmp r10d, 1
+        je .ss_iec_h
+        cmp r10d, 2
+        je .ss_iec_s
+        test edx, edx
+        jnz .ss_unk
+        shl ecx, 4
+        or eax, ecx
+        mov edx, esi
+        mov ecx, t.ARR_D
+        jmp .ss_iec_go
+    .ss_iec_s:
+        shl ecx, 4
+        or eax, ecx
+        lea edx, [esi * 2 + edx]
+        mov ecx, t.ARR_S
+        jmp .ss_iec_go
+    .ss_iec_h:
+        lea edx, [esi * 2 + edx]
+        lea edx, [edx * 2 + ecx]
+        mov ecx, t.ARR_H
+    .ss_iec_go:
+        push rax                            // Vm
+        push rcx                            // elem_arr
+        push rdx                            // lane
+        mov eax, r8d                        // dst_rc
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        lea eax, [r10d + t.RC_B]            // src_rc
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        pop rdx
+        pop rcx
+        pop rax
+        call _add_vreg
+        xor eax, eax
         ret
 
     // =========================================================================

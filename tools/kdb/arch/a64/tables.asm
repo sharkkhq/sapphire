@@ -1225,7 +1225,28 @@ MN_SETGOE        = 1218
 MN_SETGOET       = 1219
 MN_SETGOEN       = 1220
 MN_SETGOETN      = 1221
-MN_COUNT         = 1222
+MN_FDOT          = 1222
+MN_FMLALB        = 1223
+MN_FMLALT        = 1224
+MN_FMLALLBB      = 1225
+MN_FMLALLBT      = 1226
+MN_FMLALLTB      = 1227
+MN_FMLALLTT      = 1228
+MN_LUTI2         = 1229
+MN_LUTI4         = 1230
+MN_FAMIN         = 1231
+MN_FAMAX         = 1232
+MN_FSCALE        = 1233
+MN_FMMLA         = 1234
+MN_F1CVTL        = 1235
+MN_F1CVTL2       = 1236
+MN_F2CVTL        = 1237
+MN_F2CVTL2       = 1238
+MN_BF1CVTL       = 1239
+MN_BF1CVTL2      = 1240
+MN_BF2CVTL       = 1241
+MN_BF2CVTL2      = 1242
+MN_COUNT         = 1243
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1339,6 +1360,8 @@ region rodata
         word 7990, 7999, 8008, 8016, 8023, 8032, 8041, 8049, 8055, 8063, 8071, 8078
         word 8084, 8091, 8098, 8106, 8112, 8119, 8126, 8134, 8140, 8147, 8154, 8162
         word 8169, 8177, 8185, 8194, 8201, 8209, 8217, 8226, 8233, 8241, 8249
+        word 8258, 8263, 8270, 8277, 8286, 8295, 8304, 8313, 8319, 8325, 8331, 8337
+        word 8344, 8350, 8357, 8365, 8372, 8380, 8388, 8397, 8405
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1546,6 +1569,10 @@ region rodata
         byte "setgmtn", 0, "setge", 0, "setget", 0, "setgen", 0, "setgetn", 0, "setgop", 0
         byte "setgopt", 0, "setgopn", 0, "setgoptn", 0, "setgom", 0, "setgomt", 0, "setgomn", 0
         byte "setgomtn", 0, "setgoe", 0, "setgoet", 0, "setgoen", 0, "setgoetn", 0
+        byte "fdot", 0, "fmlalb", 0, "fmlalt", 0, "fmlallbb", 0, "fmlallbt", 0, "fmlalltb", 0
+        byte "fmlalltt", 0, "luti2", 0, "luti4", 0, "famin", 0, "famax", 0, "fscale", 0
+        byte "fmmla", 0, "f1cvtl", 0, "f1cvtl2", 0, "f2cvtl", 0, "f2cvtl2", 0, "bf1cvtl", 0
+        byte "bf1cvtl2", 0, "bf2cvtl", 0, "bf2cvtl2", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0
@@ -1600,6 +1627,8 @@ region rodata
         byte "/z", 0, 0
         byte "/m", 0, 0
         byte "4b", 0, 0
+        byte "2b", 0, 0
+        byte "2h", 0, 0
     align 8
     tbl_bar_names:
         byte 0, 0, 0, 0, 0, 0, 0, 0

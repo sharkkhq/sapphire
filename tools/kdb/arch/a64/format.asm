@@ -336,7 +336,7 @@ if_arch x86_64
         mov rax, qword [rsp + 8]    // arr
         test eax, eax
         jz .fr_v_lane
-        cmp eax, t.ARR_4B
+        cmp eax, t.ARR_2H
         ja .fr_v_lane
         push rax
         mov al, '.'
