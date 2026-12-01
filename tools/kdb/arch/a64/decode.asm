@@ -507,12 +507,14 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // ---- Add/Sub immediate with tags (MTE): ADDG / SUBG ----
+    // ---- Add/Sub immediate with tags (MTE): ADDG / SUBG, and CSSC SMAX/UMAX/SMIN/UMIN imm ----
     .di_addsub_tag:
-        // sf=1, S=0 (bit29=0), o2=0 (bit22=0), op3=00 (bits15:14=0)
+        test r12d, 0x00400000               // bit 22 (o2): 1 = CSSC minmax imm
+        jnz .di_cssc_minmax
+        // ADDG / SUBG: sf=1, S=0 (bit29=0), o2=0 (bit22=0); op3(bits15:14) ignored per Arm ARM
         test r12d, 0x80000000
         jz .di_unk
-        test r12d, 0x2040C000               // bit29 | bit22 | bits15:14
+        test r12d, 0x20000000               // bit29
         jnz .di_unk
         mov qword [rbx + t.A64Insn.feature], t.FEAT_MTE
         mov ecx, tbl.MN_ADDG
@@ -542,6 +544,59 @@ if_arch x86_64
         shr eax, 10
         and eax, 15
         mov ecx, t.OPF_HEX
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .di_cssc_minmax:
+        // FEAT_CSSC: sf 0 0 100011 1 opc[3:0] imm8 Rn Rd
+        test r12d, 0x60000000               // op=0, S=0
+        jnz .di_unk
+        mov eax, r12d
+        shr eax, 18
+        and eax, 15                         // opc: 0=smax, 1=umax, 2=smin, 3=umin
+        cmp eax, 3
+        ja .di_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov ecx, tbl.MN_SMAX
+        mov edx, t.OPF_HEX | t.OPF_SIGNED
+        test eax, eax
+        jz .di_cmm_go
+        mov ecx, tbl.MN_UMAX
+        mov edx, t.OPF_HEX
+        cmp eax, 1
+        je .di_cmm_go
+        mov ecx, tbl.MN_SMIN
+        mov edx, t.OPF_HEX | t.OPF_SIGNED
+        cmp eax, 2
+        je .di_cmm_go
+        mov ecx, tbl.MN_UMIN
+        mov edx, t.OPF_HEX
+    .di_cmm_go:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push rdx
+        mov eax, t.RC_W
+        test r12d, 0x80000000
+        jz .di_cmm_w
+        mov eax, t.RC_X
+    .di_cmm_w:
+        push rax
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        pop rax
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        mov eax, r12d
+        shr eax, 10
+        and eax, 0xFF
+        pop rcx
+        test ecx, t.OPF_SIGNED
+        jz .di_cmm_imm
+        movsx rax, al
+    .di_cmm_imm:
         call _add_imm
         xor eax, eax
         ret
@@ -1083,8 +1138,32 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // ---- Extract: EXTR / ROR ----
+    // ---- Extract: EXTR / ROR + FEAT_PAuth_LR AUTIASPPC / AUTIBSPPC ----
     .di_extract:
+        // AUTIASPPC (0xF380001F) / AUTIBSPPC (0xF3A0001F), mask 0xFFE0001F
+        mov eax, r12d
+        and eax, 0xFFE0001F
+        cmp eax, 0xF380001F
+        je .di_autiasppc
+        cmp eax, 0xF3A0001F
+        jne .di_ex_std
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_AUTIBSPPC
+        jmp .di_autsppc_go
+    .di_autiasppc:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_AUTIASPPC
+    .di_autsppc_go:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_PAUTH
+        mov eax, r12d
+        shr eax, 5
+        and eax, 0xFFFF
+        shl rax, 2
+        mov rcx, r13
+        sub rcx, rax
+        mov rax, rcx
+        call _add_rel
+        xor eax, eax
+        ret
+    .di_ex_std:
         // op21=00 (bits30:29), o0=0 (bit21), N==sf (bit22==bit31)
         test r12d, 0x60200000
         jnz .di_unk
@@ -2591,6 +2670,42 @@ if_arch x86_64
         ret
 
     .dr_rmif_setf:
+        // FEAT_CPA ADDPT/SUBPT: 1 op 0 11010000 Rm 001 imm3 Rn Rd (mask 0xBFE0E000 == 0x9A002000)
+        mov eax, r12d
+        and eax, 0xBFE0E000
+        cmp eax, 0x9A002000
+        jne .dr_chk_rmif
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CPA
+        mov ecx, tbl.MN_ADDPT
+        test r12d, 0x40000000
+        jz .dr_addpt_m
+        mov ecx, tbl.MN_SUBPT
+    .dr_addpt_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_XSP
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_XSP
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        test eax, eax
+        jz .dr_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], al
+        xor eax, eax
+        ret
+    .dr_chk_rmif:
         // RMIF: sf=1, op=0, S=1, bits[14:10]=00001 (0xba000400), bit4=0
         mov eax, r12d
         and eax, 0xFFE07C10
@@ -2856,7 +2971,31 @@ if_arch x86_64
         jb .dr_unk
         cmp eax, 23
         jbe .dr_crc32
+        cmp eax, 24
+        je .dr_cssc_smax
+        cmp eax, 25
+        je .dr_cssc_umax
+        cmp eax, 26
+        je .dr_cssc_smin
+        cmp eax, 27
+        je .dr_cssc_umin
         jmp .dr_unk
+    .dr_cssc_smax:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov ecx, tbl.MN_SMAX
+        jmp .dr_2src_emit
+    .dr_cssc_umax:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov ecx, tbl.MN_UMAX
+        jmp .dr_2src_emit
+    .dr_cssc_smin:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov ecx, tbl.MN_SMIN
+        jmp .dr_2src_emit
+    .dr_cssc_umin:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CSSC
+        mov ecx, tbl.MN_UMIN
+        jmp .dr_2src_emit
 
     .dr_udiv:
         mov ecx, tbl.MN_UDIV
@@ -3198,11 +3337,21 @@ if_arch x86_64
         je .dr_smaddl
         cmp r9d, 2
         je .dr_smulh
+        cmp r9d, 3
+        je .dr_maddpt
         cmp r9d, 5
         je .dr_umaddl
         cmp r9d, 6
         je .dr_umulh
         jmp .dr_unk
+
+    .dr_maddpt:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CPA
+        mov ecx, tbl.MN_MADDPT
+        test r10d, r10d
+        jz .dr_3s_4op
+        mov ecx, tbl.MN_MSUBPT
+        jmp .dr_3s_4op
 
     .dr_madd_msub:
         cmp r11d, 31
@@ -3313,15 +3462,11 @@ if_arch x86_64
     .dr_smulh:
         test r10d, r10d
         jnz .dr_unk
-        cmp r11d, 31
-        jne .dr_unk
         mov ecx, tbl.MN_SMULH
         jmp .dr_2src_emit
     .dr_umulh:
         test r10d, r10d
         jnz .dr_unk
-        cmp r11d, 31
-        jne .dr_unk
         mov ecx, tbl.MN_UMULH
         jmp .dr_2src_emit
 

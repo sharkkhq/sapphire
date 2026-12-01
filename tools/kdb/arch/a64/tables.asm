@@ -873,7 +873,13 @@ MN_GCSPUSHM      = 866
 MN_GCSSS1        = 867
 MN_APAS          = 868
 MN_RPRFM         = 869
-MN_COUNT         = 870
+MN_MADDPT        = 870
+MN_MSUBPT        = 871
+MN_ADDPT         = 872
+MN_SUBPT         = 873
+MN_AUTIASPPC     = 874
+MN_AUTIBSPPC     = 875
+MN_COUNT         = 876
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -955,6 +961,7 @@ region rodata
         word 5356, 5363, 5370, 5377, 5384, 5389, 5394, 5399, 5404, 5413, 5422, 5430
         word 5435, 5439, 5443, 5452, 5459
         word 5464
+        word 5470, 5477, 5484, 5490, 5496, 5506
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1102,6 +1109,7 @@ region rodata
         byte "prfw", 0, "prfd", 0, "gcspushx", 0, "gcspopcx", 0, "gcspopx", 0, "plbi", 0
         byte "gsb", 0, "gic", 0, "gcspushm", 0, "gcsss1", 0, "apas", 0
         byte "rprfm", 0
+        byte "maddpt", 0, "msubpt", 0, "addpt", 0, "subpt", 0, "autiasppc", 0, "autibsppc", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0
