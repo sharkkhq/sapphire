@@ -46,17 +46,31 @@ struct KfdSession
     queues:      kabi.KfdQueueSnapshotEntry[KFD_MAX_QUEUES]   // +1160 1024 bytes
     waves:       kabi.KfdWaveInfo[KFD_MAX_WAVES]              // +2184 8192 bytes
     ops:         u64                                    // +10376 KfdOpsVtable* (NULL => default Linux syscalls)
+    shader_base: u64                                    // +10384 runtime GPU VA of mapped shader (0 if unmapped)
+    shader_size: u32                                    // +10392 shader code size in bytes (from .kdbg)
+    shader_id:   u32                                    // +10396 shader id in .kdbg KDBG_TBL_SHADERS
+    shader_mapped: u32                                  // +10400 1 if shader_base/shader_id active
+    _pad_sh:     u32                                    // +10404
 end
 assert KfdSession.rinfo == 40
 assert KfdSession.devices == 136
 assert KfdSession.queues == 1160
 assert KfdSession.waves == 2184
 assert KfdSession.ops == 10376
-assert KfdSession.SIZE == 10384
+assert KfdSession.shader_base == 10384
+assert KfdSession.SIZE == 10408
 
 if_arch x86_64
     contract kfd_set_ops
         inputs    rdi, rsi
+        outputs   none
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+
+    contract kfd_set_shader_map
+        inputs    rdi, rsi, rdx, rcx
         outputs   none
         clobbers  flags
         stack_max 0
@@ -194,6 +208,14 @@ if_arch x86_64
     // kfd_set_ops(sess=rdi, ops=rsi)
     kfd_set_ops:
         mov qword [rdi + KfdSession.ops], rsi
+        ret
+
+    // kfd_set_shader_map(sess=rdi, base_va=rsi, code_size=rdx, shader_id=rcx)
+    kfd_set_shader_map:
+        mov qword [rdi + KfdSession.shader_base], rsi
+        mov dword [rdi + KfdSession.shader_size], edx
+        mov dword [rdi + KfdSession.shader_id], ecx
+        mov dword [rdi + KfdSession.shader_mapped], 1
         ret
 
     // kfd_session_init(sess=rdi)

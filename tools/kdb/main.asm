@@ -8887,6 +8887,11 @@ cmd_gpu:
         sub rcx, rdi
         lea rdi, [g_kfd_sess]
         mov esi, dword [g_ctx + kapi.TargetCtx.pid]
+        xor r8d, r8d
+        cmp dword [g_kdbg_loaded], 0
+        je .gpu_no_kdbg
+        lea r8, [g_kdbg_view]
+    .gpu_no_kdbg:
         call kfdcmd.kfd_cmd_dispatch
         test rax, rax
         jnz .gpu_done

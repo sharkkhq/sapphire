@@ -23,9 +23,10 @@ Pure Kyogre x86-64 assembly AMDKFD 1.23 wave-debugging backend for AMD RDNA2 (GF
 | `gpu resume [queue_id]` | Resumes suspended queues via `DBG_TRAP RESUME_QUEUES`. |
 | `gpu mode <normal\|halt\|debug>` | Sets wave launch mode (`0=NORMAL`, `1=HALT`, `3=DEBUG`) via `DBG_TRAP SET_WAVE_LAUNCH_MODE`. |
 | `gpu events` | Drains pending exceptions via `DBG_TRAP QUERY_DEBUG_EVENT` until `-EAGAIN`. |
-| `gpu waves` | Refreshes `GET_QUEUE_SNAPSHOT`, reads each queue's CWSR header/control stack/HWREGs/SGPRs from tracee memory, and prints the saved wave table. |
+| `gpu waves` | Refreshes `GET_QUEUE_SNAPSHOT`, reads each queue's CWSR header/control stack/HWREGs/SGPRs from tracee memory, and prints the saved wave table (with `src=<file>:<line>` when `.kdbg` GPU provenance is mapped via `gpu shader`). |
 | `gpu wave <id> regs` | Prints HWREGs (`PC`, `EXEC`, `VCC`, `STATUS`, `TRAPSTS`, `MODE`, `M0`), `s0..s15`, and `v0..v3` lane 0 from the wave's saved context area. |
-| `gpu wave <id> disas [n]` | Reads shader bytes at `wave.pc` from tracee memory and decodes up to `n` (default 8, max 16) RDNA2 instructions using `tools/kdb/arch/gpu/rdna/`. |
+| `gpu wave <id> disas [n]` | Reads shader bytes at `wave.pc` from tracee memory and decodes up to `n` (default 8, max 16) RDNA2 instructions using `tools/kdb/arch/gpu/rdna/`, annotating each instruction with `; <file>:<line>` when `.kdbg` GPU provenance is mapped. |
+| `gpu shader <name\|id> <gpu_va>` | Registers a `.kdbg` shader (loaded via `-g <file.kdbg>`) at runtime GPU address `gpu_va` so `gpu waves` and `gpu wave <id> disas` map live wave PCs to source file and line. |
 
 ## 3. GFX10.3 CWSR Context Save Area Format
 
@@ -125,5 +126,24 @@ Layout starting at `ctx_save_restore_address`:
 | `ALLOC_MEMORY_OF_GPU` + `MAP_FIXED mmap` + `MAP_MEMORY_TO_GPU` | **PASS** | **PASS** | Separate 4 KiB BOs required for `wptr`/`rptr` (`kfd_queue_buffer_get` exact-size check); CWSR BO must be `ALIGN(cwsr_size + debug_memory_size, 4096)` (`13983744` / `704512`), otherwise `CREATE_QUEUE` returns `EINVAL=22` |
 | `CREATE_QUEUE` (`COMPUTE` PM4) + `mmap` doorbell (8 KiB) | **PASS** (`qid=0, db_off=0xf7f7c00000000000`) | **PASS** (`qid=0, db_off=0xc651c00000000000`) | Doorbell mmap requires 8192 bytes (4096 returns `EINVAL=22`) |
 | `GET_QUEUE_SNAPSHOT` + `QUERY_DEBUG_EVENT` (`EC_QUEUE_NEW`) + `RESUME_QUEUES` | **PASS** (`queues=1`, `EC_QUEUE_NEW=0x40000000`, `resumed=1`) | Not run after node-1 `SIGKILL` hazard | `SUSPEND_QUEUES` returns 0 if `EC_QUEUE_NEW` has not been cleared first |
-| Doorbell ring -> PM4/AQL ring execution (`rptr` advance / output write) | **TIMEOUT** (`rptr=0, out=0`) | **TIMEOUT** (`rptr=0, out=0`) | Tested GTT & USERPTR, dword & byte `wptr`, PM4 `NOP`/`WRITE_DATA`/`RELEASE_MEM`/dispatch and AQL barrier; stopped before further live queue experiments per `LANES.md` safety rules |
-| Offline CWSR parser + RDNA2 wave PC disassembly | **PASS** | **PASS** | Verified in `tests/kdb/fixtures/kfd/test_cwsr_driver.asm` (`CWSR_OFFLINE_PASS`) |
+| Doorbell ring -> PM4 compute dispatch (`kfd_compute.asm`, pure Kyogre) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | **PASS** (`out0=cafebabe out1=12345678 xor=d8caecc6`, 0 faults) | Requires two fixes documented in §7: `close(dup(drm_fd))` before `ACQUIRE_VM` and `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` on queue BOs |
+| Doorbell ring -> AQL barrier queue (direct KFD, no `libhsakmt`) | **PASS** (`rp=1 wp=1 sig=0`, 0 faults) | **PASS** (`rp=1 wp=1 sig=0`, 0 faults) | AQL doorbell takes 0-based packet index (`0`), `wptr` takes next packet index (`1`); poll both `sig[1]==0` and `*rptr==1` |
+| Live `DBG_TRAP` wave suspend -> CWSR -> `regs` -> RDNA2 `disas` -> `.kdbg` provenance -> resume (`kfd_spin.asm`) | **KERNEL OOPS** (`CR2=0x88`, `RDX=0` in `suspend_queues+0x6d8/0x800 [amdgpu]`) | **PASS** (`waves=1`, `src=kfd_spin.asm:66`, `disas` `:66..69`, `SPIN_DONE iters=148134 done=444f4e45`, 0 faults) | `gfx1032` triggers an upstream Linux 7.2.15 NULL-pointer dereference inside `suspend_queues`; fail-closed guard aborts cleanly |
+| Offline CWSR parser + RDNA2 wave PC disassembly + `.kdbg` shader mapping | **PASS** | **PASS** | Verified in `tests/kdb/test_kfd.sh` |
+
+## 7. Root Cause of KFD Queue No-Execute & Fixes (Linux 7.2.15, GFX10.3)
+
+Captured via full ptrace syscall/ioctl tracing of working `libhsakmt` vs. failing direct-KFD binaries and bisected one change at a time:
+
+1. **Root cause #1 — `amdgpu_vm_make_compute()` race with `amdgpu_vm_init()`'s async SDMA root-PD clear (`CPF UTCL2 PERMISSION_FAULTS=0x3` on `wptr`):**
+   - `open("/dev/dri/renderD*")` calls `amdgpu_driver_open_kms()` (`drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c:1476`) -> `amdgpu_vm_init()` (`amdgpu_vm.c:2549`), which queues an asynchronous SDMA job (`amdgpu_vm_pt_clear`) to zero the root page directory (`vm->root.bo`).
+   - `AMDKFD_IOC_ACQUIRE_VM` calls `amdgpu_vm_make_compute()` (`amdgpu_vm.c:2620-2645`). When `vm->use_cpu_for_update == false` (SDMA VM updates, the default on GFX10.3), `amdgpu_vm_make_compute()` **skips** `amdgpu_bo_sync_wait(vm->root.bo, ...)` and unconditionally overwrites `vm->last_update = dma_fence_get_stub()`, dropping the fence of the in-flight root-PD clear. A fast client that maps BOs and rings the doorbell within ~1 ms races with the root-PD clear, leaving invalid/unreadable PTEs (`PERMISSION_FAULTS=0x3`).
+   - `libhsakmt` avoids this inadvertently because `libdrm`'s `amdgpu_device_initialize()` duplicates the render fd (`fcntl(F_DUPFD_CLOEXEC)`) and closes the original fd — and `close()` invokes `amdgpu_flush()` (`amdgpu_drv.c:3036`), which synchronously calls `amdgpu_vm_wait_idle(&fpriv->vm)`.
+   - **Deterministic pure-Kyogre fix (no sleeps):** immediately after `open("/dev/dri/renderD*")`, execute `close(dup(drm_fd))` before `AMDKFD_IOC_ACQUIRE_VM`.
+2. **Root cause #2 — Missing `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` on ring BO (`CPF UTCL2 PERMISSION_FAULTS=0x8` on `ring`):**
+   - On GFX10.3 (`gmc_v10_0.c`), CPF fetches PM4/AQL command packets from the ring buffer with execute permission. Omitting `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` (`0x40000000`) causes an immediate execute fault (`PERMISSION_FAULTS=0x8`) on the ring page.
+3. **AQL completion semantics:**
+   - AQL queues require pre-filling the ring with `HSA_PACKET_TYPE_INVALID` (`1`), writing `completion_signal` (64-byte aligned user signal with `kind=1` at `+0` and `value=1` at `+8`), releasing the packet header with atomic release semantics (`0x1503` for `BARRIER_AND`), storing `*wptr = 1` (next packet index), and ringing the 64-bit doorbell with `0` (0-based index of the submitted packet).
+   - The round-2 `thunk.c` AQL run actually succeeded (`signal=0`, exit status `0`); it only printed `rp=0` because its poll loop exited as soon as `signal` reached `0`, before the CP wrote back `read_dispatch_id=1` asynchronously. Polling `sig[1] == 0 && *rptr == 1` confirms `rp=1 wp=1 sig=0` on both GPUs.
+4. **Upstream kernel bug on `gfx1032` (`suspend_queues+0x6d8/0x800`):**
+   - On Linux `7.2.15-4-omarchy`, issuing `KFD_IOC_DBG_TRAP_SUSPEND_QUEUES` against a live queue on `gfx1032` (`gpu_id=57311`) triggers a kernel NULL-pointer dereference (`CR2=0x88`, `RDX=0`, `mov rsi, [rdx + 0x88]`) inside `suspend_queues+0x6d8/0x800 [amdgpu]`, killing the debugger task in kernel mode with IRQs disabled and leaving its teardown wedged in `kfd_process_notifier_release_internal`. The same sequence succeeds cleanly with zero faults on `gfx1036` (`gpu_id=6471`). `KDB_KFD_LIVE_WAVES=1` therefore defaults to node 2 (`gfx1036`).

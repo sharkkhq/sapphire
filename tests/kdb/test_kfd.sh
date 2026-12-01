@@ -45,22 +45,31 @@ echo "$sig_out" | grep -q '^KFD_SIG_OFFLINE_PASS calls=6 order=RESUME,MODE_NORMA
 echo "[PASS] offline KFD signal-handler cleanup path ($sig_out)"
 pass=$((pass + 1))
 
-# 3. Offline build verification of KFD inferior fixtures (idle + compute)
+# 3. Offline build verification of KFD inferior fixtures (idle + compute + spin with .kdbg)
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
     "$ROOT/tests/kdb/fixtures/kfd/kfd_idle.asm" -o "$SCRATCH/kfd_idle"
 chmod +x "$SCRATCH/kfd_idle"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
     "$ROOT/tests/kdb/fixtures/kfd/kfd_compute.asm" -o "$SCRATCH/kfd_compute"
 chmod +x "$SCRATCH/kfd_compute"
-echo "[PASS] offline build of kfd_idle and kfd_compute pure-Kyogre fixtures"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+    --kdbg "$SCRATCH/kfd_spin.kdbg" \
+    "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" -o "$SCRATCH/kfd_spin"
+chmod +x "$SCRATCH/kfd_spin"
+echo "[PASS] offline build of kfd_idle, kfd_compute, and kfd_spin (+ .kdbg) pure-Kyogre fixtures"
 pass=$((pass + 1))
 
-# 4. Offline kdb CLI `gpu` command registration & error handling
+# 4. Offline kdb CLI `gpu` command registration, guards, & .kdbg shader provenance mapping
 if [ -x "$KDB" ]; then
-    gpu_help="$("$KDB" -ex "gpu attach" -ex "gpu info" -ex "quit")"
+    gpu_help="$("$KDB" -ex "gpu attach" -ex "gpu info" -ex "gpu shader foo 0x1000" -ex "quit")"
     echo "$gpu_help" | grep -q 'gpu: no target pid' || { echo "FAIL: gpu attach guard missing: $gpu_help"; exit 1; }
     echo "$gpu_help" | grep -q 'gpu: not attached' || { echo "FAIL: gpu not-attached error missing: $gpu_help"; exit 1; }
-    echo "[PASS] offline kdb gpu CLI registration and not-attached guard"
+    echo "$gpu_help" | grep -q 'gpu: no .kdbg loaded' || { echo "FAIL: gpu no-kdbg guard missing: $gpu_help"; exit 1; }
+    gpu_sh="$("$KDB" -g "$SCRATCH/kfd_spin.kdbg" -ex "gpu shader kfd_spin.kfd_spin 0x700000000000" -ex "gpu shader 0 0x700000001000" -ex "gpu shader nonexistent 0x1000" -ex "quit")"
+    echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000000000 size=256' || { echo "FAIL: gpu shader by name: $gpu_sh"; exit 1; }
+    echo "$gpu_sh" | grep -q 'gpu: shader id=0 base=0x0000700000001000 size=256' || { echo "FAIL: gpu shader by id: $gpu_sh"; exit 1; }
+    echo "$gpu_sh" | grep -q 'gpu: shader not found in .kdbg' || { echo "FAIL: gpu shader missing guard: $gpu_sh"; exit 1; }
+    echo "[PASS] offline kdb gpu CLI registration, guards, and .kdbg GPU shader provenance mapping"
     pass=$((pass + 1))
 else
     echo "[SKIP] kdb binary not present at $KDB (build with make -f tools/kdb/build.mk kdb)"
@@ -189,10 +198,155 @@ fi
 if [ "${KDB_KFD_LIVE_QUEUE:-0}" != "1" ]; then
     echo "[SKIP] live KFD compute queue dispatch (opt-in: set KDB_KFD_LIVE_QUEUE=1; see docs/kdb/gpu-waves.md)"
     skip=$((skip + 1))
+elif ! check_competing_gpu; then
+    echo "[SKIP] live KFD compute queue dispatch: competing GPU workload or wedged KFD kernel state detected"
+    skip=$((skip + 1))
 else
     nice -n 10 "$SCRATCH/kfd_compute" 1
     nice -n 10 "$SCRATCH/kfd_compute" 2
     echo "[PASS] live KFD compute dispatch on node 1 and node 2"
+    pass=$((pass + 1))
+fi
+
+# 7. Live KFD DBG_TRAP wave suspend/CWSR/regs/disas/.kdbg/resume (OPT-IN ONLY: KDB_KFD_LIVE_WAVES=1)
+# Defaults to node 2 (gfx1036); Linux 7.2.15 hits a kernel NULL-deref oops in suspend_queues+0x6d8 on gfx1032.
+if [ "${KDB_KFD_LIVE_WAVES:-0}" != "1" ]; then
+    echo "[SKIP] live KFD DBG_TRAP wave control (opt-in: set KDB_KFD_LIVE_WAVES=1; see docs/kdb/gpu-waves.md)"
+    skip=$((skip + 1))
+elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
+    echo "[SKIP] live KFD DBG_TRAP wave control: /dev/kfd absent or inaccessible"
+    skip=$((skip + 1))
+elif [ ! -x "$KDB" ]; then
+    echo "[SKIP] live KFD DBG_TRAP wave control: kdb binary not present"
+    skip=$((skip + 1))
+elif ! check_competing_gpu; then
+    echo "[SKIP] live KFD DBG_TRAP wave control: competing GPU workload or wedged KFD kernel state detected"
+    skip=$((skip + 1))
+else
+    nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$KDB" "${KDB_KFD_WAVES_NODE:-2}" <<'PY'
+import os, re, signal, subprocess, sys, time
+from pathlib import Path
+
+KFD_PAT = re.compile(r"kfd|amdgpu|amdkfd|kfd_process", re.I)
+
+def sample_kfd_dstate():
+    rel = set()
+    for p in Path("/proc").iterdir():
+        if not p.name.isdigit():
+            continue
+        try:
+            tasks = list((p / "task").iterdir())
+        except OSError:
+            continue
+        held_kfd = None
+        for t in tasks:
+            try:
+                st = (t / "stat").read_text()
+                fields = st[st.rfind(")") + 2:].split()
+                state, flags, start = fields[0], int(fields[6]), fields[19]
+                if state != "D":
+                    continue
+                tcomm = (t / "comm").read_text().strip()
+                try:
+                    wchan = (t / "wchan").read_text().strip()
+                except OSError:
+                    wchan = ""
+            except OSError:
+                continue
+            key = (p.name, t.name, start, tcomm, wchan)
+            if KFD_PAT.search(tcomm + " " + wchan):
+                rel.add(key)
+                continue
+            if flags & 0x00200000:
+                continue
+            if held_kfd is None:
+                held_kfd = False
+                try:
+                    for fd in (p / "fd").iterdir():
+                        try:
+                            if os.readlink(fd) == "/dev/kfd":
+                                held_kfd = True
+                                break
+                        except OSError:
+                            pass
+                except OSError:
+                    pass
+            if held_kfd:
+                rel.add(key)
+    return rel
+
+s1 = sample_kfd_dstate()
+time.sleep(1.0)
+s2 = sample_kfd_dstate()
+if s1 & s2:
+    raise RuntimeError(f"Fail-closed KFD D-state guard aborted launch: {sorted(s1 & s2)}")
+
+def graceful_wait(proc, name, deadline_s=8.0, grace_s=5.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < deadline_s:
+        rc = proc.poll()
+        if rc is not None:
+            return rc
+        time.sleep(0.05)
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        if proc.poll() is not None:
+            return proc.returncode
+        try:
+            proc.send_signal(sig)
+        except OSError:
+            pass
+        t1 = time.monotonic()
+        while time.monotonic() - t1 < grace_s:
+            rc = proc.poll()
+            if rc is not None:
+                return rc
+            time.sleep(0.05)
+    raise RuntimeError(f"{name} (pid={proc.pid}) did not exit after SIGTERM/SIGINT; refusing to SIGKILL")
+
+spin_bin, kdbg_path, kdb_bin, node = sys.argv[1:5]
+inf = subprocess.Popen([spin_bin, node], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+try:
+    line = inf.stdout.readline().strip()
+    m = re.match(r"SPIN_READY pid=(\d+) gpu=(\d+) queue=(\d+) shader=(0x[0-9a-fA-F]+) out=(0x[0-9a-fA-F]+)", line)
+    assert m, f"unexpected kfd_spin output: {line!r}"
+    pid, gpu, qid, shader_va, out_va = m.groups()
+    kdb_p = subprocess.Popen(
+        [kdb_bin, "-g", kdbg_path,
+         "-ex", f"attach {pid}",
+         "-ex", "gpu attach",
+         "-ex", f"gpu shader kfd_spin.kfd_spin {shader_va}",
+         "-ex", "gpu events",
+         "-ex", "gpu suspend",
+         "-ex", "gpu waves",
+         "-ex", "gpu wave 0 regs",
+         "-ex", "gpu wave 0 disas 6",
+         "-ex", "gpu resume",
+         "-ex", "gpu detach",
+         "-ex", "detach",
+         "-ex", "quit"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
+    )
+    rc = graceful_wait(kdb_p, "kdb", deadline_s=8.0, grace_s=5.0)
+    out = kdb_p.stdout.read()
+    assert rc == 0, f"kdb rc={rc}\n{out}"
+    assert "gpu: suspended queues=1" in out, f"missing suspend:\n{out}"
+    assert "waves=1" in out, f"missing wave:\n{out}"
+    assert "src=tests/kdb/fixtures/kfd/kfd_spin.asm:" in out, f"missing .kdbg GPU source provenance:\n{out}"
+    assert "PC=0x" in out and "EXEC=0x" in out, f"missing wave regs:\n{out}"
+    assert "; tests/kdb/fixtures/kfd/kfd_spin.asm:" in out, f"missing disas provenance:\n{out}"
+    assert "gpu: resumed queues=1" in out, f"missing resume:\n{out}"
+    assert "gpu: detached" in out, f"missing detach:\n{out}"
+finally:
+    try:
+        inf.stdin.write("x\n")
+        inf.stdin.flush()
+    except OSError:
+        pass
+    inf_rc = graceful_wait(inf, "kfd_spin", deadline_s=8.0, grace_s=5.0)
+    rest = inf.stdout.read()
+assert inf_rc == 0 and "SPIN_DONE" in rest and "done=444f4e45" in rest, f"kfd_spin rc={inf_rc} out={rest!r}"
+PY
+    echo "[PASS] live KFD DBG_TRAP wave suspend + CWSR + regs + RDNA2 disas + .kdbg provenance + resume"
     pass=$((pass + 1))
 fi
 
