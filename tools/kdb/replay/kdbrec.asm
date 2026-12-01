@@ -936,7 +936,7 @@ if_arch x86_64
         call _wr_cstr
         // steps_per_sec = steps * 1e9 / max(1, elapsed_ns)
         mov rax, qword [rel g_audit_stats + aud.AuditStats.steps]
-        mov rcx, 1000000000
+        mov ecx, 1000000000
         mul rcx
         mov rcx, qword [rel g_audit_stats + aud.AuditStats.elapsed_ns]
         test rcx, rcx

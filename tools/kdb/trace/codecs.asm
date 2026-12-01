@@ -757,7 +757,7 @@ if_arch x86_64
         pop rdi
         pop rcx
         test rax, rax
-        jz .cei_raw
+        jle .cei_raw
         add rdi, rax
         lea rax, [rdi + r13]
         cmp rax, r8
@@ -811,7 +811,7 @@ if_arch x86_64
         pop rdi
         pop rcx
         test rax, rax
-        jz .cei_raw
+        jle .cei_raw
         add rdi, rax
         add r10, ev.KtrEvent.SIZE
         dec r11

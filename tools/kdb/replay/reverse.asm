@@ -782,7 +782,7 @@ if_arch x86_64
         mov dword [rbx + RevCtx.inexact_err], 0
 
         // Walk all chunks from offset 128 to valid_end_off
-        mov r12, fmt.KtrFileHeader.SIZE
+        mov r12d, fmt.KtrFileHeader.SIZE
     .ro_chunk_loop:
         cmp r12, qword [rsp + 96]
         jae .ro_scan_done
