@@ -7208,7 +7208,12 @@ if_arch x86_64
     .sv_2mf_sz1:
         test r9d, r9d
         jnz .sv_2mf_1_u1
-        // U=0, sz1=1: 24=frinta, 25=frintx, 26=fcvtps, 27=fcvtzs, 29=frecpe
+        // U=0, sz1=1: 15=fabs, 24=frinta, 25=frintx, 26=fcvtps, 27=fcvtzs, 29=frecpe
+        cmp r11d, 15
+        jne .sv_2mf_10z
+        mov ecx, tbl.MN_FABS
+        jmp .sv_2mf_go
+    .sv_2mf_10z:
         cmp r11d, 24
         jne .sv_2mf_10a
         mov ecx, tbl.MN_FRINTA
@@ -7234,7 +7239,12 @@ if_arch x86_64
         mov ecx, tbl.MN_FRECPE
         jmp .sv_2mf_go
     .sv_2mf_1_u1:
-        // U=1, sz1=1: 25=frinti, 26=fcvtpu, 27=fcvtzu, 29=frsqrte, 31=fsqrt
+        // U=1, sz1=1: 15=fneg, 25=frinti, 26=fcvtpu, 27=fcvtzu, 29=frsqrte, 31=fsqrt
+        cmp r11d, 15
+        jne .sv_2mf_11z
+        mov ecx, tbl.MN_FNEG
+        jmp .sv_2mf_go
+    .sv_2mf_11z:
         cmp r11d, 25
         jne .sv_2mf_11a
         mov ecx, tbl.MN_FRINTI
