@@ -7,11 +7,35 @@ TBACKEND_RSP    = 1
 TBACKEND_KDP    = 2
 
 // ---- Target ISA ----
-TARCH_UNKNOWN   = 0
-TARCH_X86_16    = 1
-TARCH_X86_32    = 2
-TARCH_X86_64    = 3
-TARCH_AARCH64   = 4
+TARCH_UNKNOWN      = 0
+TARCH_X86_16       = 1
+TARCH_X86_32       = 2
+TARCH_X86_64       = 3
+TARCH_AARCH64      = 4
+TARCH_AMDGPU_RDNA2 = 5
+TARCH_AMDGPU_RDNA3 = 6
+TARCH_ADRENO_A7XX  = 7
+
+// ---- Entity Kinds (architecture.md §1.3) ----
+TENTITY_CPU_THREAD   = 0
+TENTITY_GPU_DEVICE   = 1
+TENTITY_GPU_QUEUE    = 2
+TENTITY_GPU_DISPATCH = 3
+TENTITY_GPU_WAVE     = 4
+
+// Stable entity-ID namespace for GPU waves in unified thread lists
+TENTITY_WAVE_ID_BASE = 0x80000000
+
+// Wave VGPR lane display formats
+TWAVE_FMT_HEX = 0
+TWAVE_FMT_F32 = 1
+TWAVE_FMT_I32 = 2
+
+// Shader association match provenance
+SHMAP_NONE       = 0
+SHMAP_EXACT_HASH = 1
+SHMAP_HOST_ADDR  = 2
+SHMAP_MANUAL     = 3
 
 // ---- Explicit Capability Bitmask (TCAP_*) ----
 TCAP_NONE        = 0
@@ -41,6 +65,12 @@ TCAP_KSP_PRED    = 1 << 22      // Stub-side KSP1 predicate offload (reserved fo
 TCAP_REVERSE_STEP = 1 << 23     // Remote reverse single-step (RSP bs / replay)
 TCAP_REVERSE_CONT = 1 << 24     // Remote reverse continue (RSP bc / replay)
 TCAP_NONSTOP     = 1 << 25      // Remote non-stop mode (RSP QNonStop)
+TCAP_GPU_DEVICES = 1 << 26      // Enumerate GPU devices
+TCAP_GPU_QUEUES  = 1 << 27      // Enumerate GPU queues
+TCAP_GPU_WAVES   = 1 << 28      // Enumerate / inspect GPU waves
+TCAP_GPU_MEM     = 1 << 29      // Read CPU-visible GPU memory
+TCAP_GPU_SUSPEND = 1 << 30      // Suspend / resume GPU queues
+TCAP_GPU_CAPTURE = 1 << 31      // Capture GPU command submissions / IBs
 
 // ---- Explicit Capability / Operation Error Codes ----
 TERR_OK          = 0

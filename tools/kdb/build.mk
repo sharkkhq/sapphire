@@ -45,6 +45,7 @@ KDB_SRCS := \
 	tools/kdb/target/common/adapter_rsp.asm \
 	tools/kdb/target/common/adapter_kdp.asm \
 	tools/kdb/target/common/kscript_bridge.asm \
+	tools/kdb/target/common/gpu_entity.asm \
 	tools/kdb/trace/crc.asm \
 	tools/kdb/script/types.asm \
 	tools/kdb/script/compiler.asm \
@@ -130,6 +131,7 @@ KDB_SRCS := \
 	tools/kdb/target/kfd/cwsr.asm \
 	tools/kdb/target/kfd/client.asm \
 	tools/kdb/target/kfd/signal.asm \
+	tools/kdb/target/kfd/wave_inspect.asm \
 	tools/kdb/target/kfd/commands.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb
@@ -169,6 +171,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpureplay.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpugfx.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_kfd.sh
+	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpuunify.sh
 
 clean-kdb:
 	rm -f $(KDB_BIN)
