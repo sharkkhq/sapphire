@@ -185,6 +185,8 @@ _start:
     mov dword [g_kdbg_explicit], 0
     mov dword [g_kdbg_verified], 0
     mov qword [g_load_bias], 0
+    lea rdi, [g_srcpath]
+    call prov.srcpath_init
 
     // Initialize common target vtables and default to native Linux ptrace
     lea rdi, [g_native_ops]
@@ -257,7 +259,7 @@ _start:
     mov dword [g_diff_has_res], 0
     mov byte [g_last_prog_path], 0
 
-    // Parse CLI arguments: -g <kdbg>, -m <map>, -l <list>, -x <script>, -ex <cmd>
+    // Parse CLI arguments: -g <kdbg>, -d <dir>, -m <map>, -l <list>, -x <script>, -ex <cmd>
     mov ebx, 1
 .arg_lp:
     cmp rbx, r12
@@ -269,6 +271,12 @@ _start:
     call str.eq
     test rax, rax
     jnz .opt_g
+    // Check "-d"
+    mov rdi, r15
+    lea rsi, [s_opt_d]
+    call str.eq
+    test rax, rax
+    jnz .opt_d
     // Check "-m"
     mov rdi, r15
     lea rsi, [s_opt_m]
@@ -306,7 +314,8 @@ _start:
     inc rbx
     cmp rbx, r12
     jae .arg_missing
-    mov rdi, qword [r13 + rbx * 8]
+    mov r15, qword [r13 + rbx * 8]
+    mov rdi, r15
     lea rsi, [g_kdbg_buf]
     mov edx, 524288
     call io.read_file
@@ -321,6 +330,23 @@ _start:
     mov dword [g_kdbg_loaded], 1
     mov dword [g_kdbg_explicit], 1
     mov dword [g_kdbg_verified], 0
+    lea rdi, [g_srcpath]
+    mov rsi, r15
+    call prov.srcpath_set_kdbg_path
+    inc rbx
+    jmp .arg_lp
+
+.opt_d:
+    inc rbx
+    cmp rbx, r12
+    jae .arg_missing
+    mov r15, qword [r13 + rbx * 8]
+    mov rdi, r15
+    call str.len
+    lea rdi, [g_srcpath]
+    mov rsi, r15
+    mov rdx, rax
+    call prov.srcpath_add_dir
     inc rbx
     jmp .arg_lp
 
@@ -810,6 +836,9 @@ verify_or_autoload_kdbg:
     test rax, rax
     jnz .done
     mov dword [g_kdbg_loaded], 1
+    lea rdi, [g_srcpath]
+    lea rsi, [g_path_buf]
+    call prov.srcpath_set_kdbg_path
 
 .chk_hash:
     cmp dword [g_kdbg_loaded], 0
@@ -896,13 +925,15 @@ print_gp_mask:
     pop rbx
     ret
 
-// ---- Helper: print_file_lines(path_cstr=rdi, target_line=rsi, single_only=rdx) -> rax=ok(1/0) ----
-// Reads source file into g_src_buf and prints either single line ("src: ...") or window [line-3..line+3].
+// ---- Helper: print_file_lines(kdbg_file_ptr=rdi, target_line=rsi, single_only=rdx) -> rax=ok(1/0) ----
+// Resolves recorded path via g_srcpath (-d/dir dirs, .kdbg dir, CWD), verifies SHA-256
+// content_hash against KDBG FILES entry before printing. Refuses stale/wrong source with
+// an explicit warning on hash mismatch.
 contract print_file_lines
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 160
+    stack_max 712
     stack_net 0
 end
 print_file_lines:
@@ -911,18 +942,80 @@ print_file_lines:
     push r13
     push r14
     push r15
-    sub rsp, 24                 // [rsp+0]=lo_line, [rsp+8]=hi_line, [rsp+16]=single_only
+    sub rsp, 88                 // [rsp+0]=lo_line, [rsp+8]=hi_line, [rsp+16]=single_only,
+                                // [rsp+24]=kdbg_file_ptr, [rsp+32]=rec_path, [rsp+40]=saw_mismatch,
+                                // [rsp+48..79]=sha256_digest(32)
+    mov qword [rsp + 24], rdi   // kdbg_file_ptr
     mov r12, rsi                // target_line
     mov qword [rsp + 16], rdx
+    mov qword [rsp + 40], 0     // saw_mismatch = 0
 
+    // Resolve recorded path string from KDBG FILES entry
+    mov esi, dword [rdi + kdbg.FILE_PATH_STR]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .pfl_fail
+    mov qword [rsp + 32], rax   // rec_path
+
+    // Probe candidate paths in search order; verify SHA-256 content_hash before accepting
+    xor ebx, ebx                // cand_idx = 0
+.pfl_cand_lp:
+    lea rdi, [g_srcpath]
+    mov rsi, qword [rsp + 32]
+    mov rdx, rbx
+    lea rcx, [g_src_cand_buf]
+    mov r8d, 512
+    call prov.srcpath_format_candidate
+    test rax, rax
+    jz .pfl_no_match
+    lea rdi, [g_src_cand_buf]
     lea rsi, [g_src_buf]
     mov edx, 262144
     call io.read_file
     test rdx, rdx
-    jz .pfl_fail
+    jz .pfl_cand_nx
+    mov r14, rax                // bytes_read
+    // Compute SHA-256 of loaded source bytes
+    lea rdi, [g_src_buf]
+    mov rsi, r14
+    lea rdx, [rsp + 48]
+    call sha.sha256_hash
+    // Compare against KDBG FILES content_hash (32 bytes)
+    lea rdi, [rsp + 48]
+    mov rsi, qword [rsp + 24]
+    add rsi, kdbg.FILE_HASH
+    mov edx, 32
+    call mem.eq
+    test rax, rax
+    jnz .pfl_verified
+    // Hash mismatch: record first mismatched path and keep checking remaining dirs
+    cmp qword [rsp + 40], 0
+    jne .pfl_cand_nx
+    mov qword [rsp + 40], 1
+    lea rdi, [g_src_mis_buf]
+    lea rsi, [g_src_cand_buf]
+    mov edx, 512
+    call mem.copy
+.pfl_cand_nx:
+    inc rbx
+    jmp .pfl_cand_lp
 
+.pfl_no_match:
+    cmp qword [rsp + 40], 0
+    je .pfl_fail
+    lea rdi, [s_warn_src_hash1]
+    call io.write_cstr
+    lea rdi, [g_src_mis_buf]
+    call io.write_cstr
+    lea rdi, [s_warn_src_hash2]
+    call io.write_cstr
+    mov eax, 1
+    jmp .pfl_out
+
+.pfl_verified:
     lea r13, [g_src_buf]        // cur
-    lea r14, [r13 + rax]        // end
+    add r14, r13                // end = g_src_buf + bytes_read
     // Compute [lo_line, hi_line]
     cmp qword [rsp + 16], 0
     jne .pfl_single
@@ -1006,7 +1099,7 @@ print_file_lines:
 .pfl_fail:
     xor eax, eax
 .pfl_out:
-    add rsp, 24
+    add rsp, 88
     pop r15
     pop r14
     pop r13
@@ -3099,11 +3192,6 @@ exec_native_cmd:
     jz .where_bytes
     imul rax, rax, kdbg.KDBG_FILE_SZ
     add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
-    mov esi, dword [rax]
-    lea rdi, [g_kdbg_view]
-    call kdbg.get_string
-    test rax, rax
-    jz .where_bytes
     mov rdi, rax
     mov esi, dword [rbx + kdbg.RNG_LINE]
     mov edx, 1                  // single line
@@ -3179,11 +3267,6 @@ exec_native_cmd:
     jz .list_none
     imul rax, rax, kdbg.KDBG_FILE_SZ
     add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
-    mov esi, dword [rax]
-    lea rdi, [g_kdbg_view]
-    call kdbg.get_string
-    test rax, rax
-    jz .list_none
     mov rdi, rax
     mov rsi, qword [rsp + 0]
     xor edx, edx                // window mode
@@ -3220,11 +3303,6 @@ exec_native_cmd:
     jz .list_none
     imul rax, rax, kdbg.KDBG_FILE_SZ
     add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
-    mov esi, dword [rax]
-    lea rdi, [g_kdbg_view]
-    call kdbg.get_string
-    test rax, rax
-    jz .list_none
     mov rdi, rax
     mov esi, dword [rbx + kdbg.RNG_LINE]
     xor edx, edx
@@ -6547,6 +6625,90 @@ cmd_list:
     xor eax, eax
     ret
 
+contract cmd_dir
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 56
+    stack_net 0
+end
+cmd_dir:
+    push rbx
+    push r12
+    push r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .cd_show
+    mov r12, rax
+    mov r13, rdx
+    // Check "-clear"
+    cmp r13, 6
+    jne .cd_add
+    mov rdi, r12
+    lea rsi, [s_dir_clear_arg]
+    mov edx, 6
+    call mem.eq
+    test rax, rax
+    jz .cd_add
+    lea rdi, [g_srcpath]
+    call prov.srcpath_clear
+    lea rdi, [s_dir_cleared]
+    call io.write_cstr
+    jmp .cd_ret
+.cd_add:
+    lea rdi, [g_srcpath]
+    mov rsi, r12
+    mov rdx, r13
+    call prov.srcpath_add_dir
+    test rax, rax
+    jz .cd_full
+    lea rdi, [s_dir_added]
+    call io.write_cstr
+    mov rdi, r12
+    mov rsi, r13
+    call io.write_str
+    call io.write_nl
+    jmp .cd_ret
+.cd_full:
+    lea rdi, [s_dir_full]
+    call io.write_cstr
+    jmp .cd_ret
+.cd_show:
+    lea rdi, [s_dir_hdr]
+    call io.write_cstr
+    xor ebx, ebx
+    mov r12d, dword [g_srcpath + prov.SrcSearchPath.count]
+.cd_lp:
+    cmp rbx, r12
+    jae .cd_kdbg
+    lea rdi, [s_dir_indent]
+    call io.write_cstr
+    mov rax, rbx
+    shl rax, 8
+    lea rdi, [g_srcpath + prov.SrcSearchPath.dirs]
+    add rdi, rax
+    call io.write_cstr
+    call io.write_nl
+    inc rbx
+    jmp .cd_lp
+.cd_kdbg:
+    cmp byte [g_srcpath + prov.SrcSearchPath.kdbg_dir], 0
+    je .cd_cwd
+    lea rdi, [s_dir_kdbg_pfx]
+    call io.write_cstr
+    lea rdi, [g_srcpath + prov.SrcSearchPath.kdbg_dir]
+    call io.write_cstr
+    call io.write_nl
+.cd_cwd:
+    lea rdi, [s_dir_cwd]
+    call io.write_cstr
+.cd_ret:
+    xor eax, eax
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
 contract cmd_contract
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
@@ -8770,6 +8932,7 @@ emit mlive.rodata
 
 // ---- Read-Only Strings ----
 s_opt_g:       byte "-g", 0
+s_opt_d:       byte "-d", 0
 s_opt_m:       byte "-m", 0
 s_opt_l:       byte "-l", 0
 s_opt_x:       byte "-x", 0
@@ -8955,6 +9118,16 @@ s_clone_refuse: byte "error: multithreaded target detected (PTRACE_EVENT_CLONE);
 
 s_pc:          byte "pc: ", 0
 s_src_pfx:     byte "src: ", 0
+s_warn_src_hash1: byte "warning: source content_hash mismatch for ", 0
+s_warn_src_hash2: byte " (refusing to show stale/wrong source)\n", 0
+s_dir_clear_arg:  byte "-clear", 0
+s_dir_cleared:    byte "source search directories cleared\n", 0
+s_dir_added:      byte "source dir: ", 0
+s_dir_full:       byte "error: source search path full or invalid\n", 0
+s_dir_hdr:        byte "source search path:\n", 0
+s_dir_indent:     byte "  ", 0
+s_dir_kdbg_pfx:   byte "  (kdbg) ", 0
+s_dir_cwd:        byte "  (cwd) .\n", 0
 s_bytes_pfx:   byte "bytes: ", 0
 s_partial_1:   byte "partial read: ", 0
 s_partial_2:   byte " bytes (unmapped/inaccessible at ", 0
@@ -9159,6 +9332,10 @@ s_cn_list:     byte "list", 0
 s_cal_list:    byte "src", 0
 s_ca_list:     byte "[addr|sym|file:line]", 0
 s_ch_list:     byte "List source lines", 0
+s_cn_dir:      byte "dir", 0
+s_cal_dir:     byte "directory", 0
+s_ca_dir:      byte "[path|-clear]", 0
+s_ch_dir:      byte "Add or list source search directories", 0
 
 s_cn_disas:    byte "disas", 0
 s_cal_disas:   byte "u", 0
@@ -9286,7 +9463,7 @@ g_replay_handlers:
 g_diff_handler_ptr:
     qword cmd_diff
 
-CORE_CMD_COUNT = 36
+CORE_CMD_COUNT = 37
 
 align 8
 g_core_cmds:
@@ -9371,6 +9548,9 @@ g_core_cmds:
     // 27. list
     qword s_cn_list, s_cal_list, s_ca_list, s_ch_list, cmd_list, ct.TCAP_NONE
     dword 0, 0
+    // 28. dir
+    qword s_cn_dir, s_cal_dir, s_ca_dir, s_ch_dir, cmd_dir, ct.TCAP_NONE
+    dword 0, 0
     // 28. disas
     qword s_cn_disas, s_cal_disas, s_ca_disas, s_ch_disas, cmd_disas, ct.TCAP_STOPPED | ct.TCAP_READ_MEM
     dword 0, 0
@@ -9442,6 +9622,9 @@ region bss, address=file_end
     g_kdbg_view:     reserve kdbg.KdbgView, align=8
     g_kdbg_buf:      reserve u8[524288], align=16
     g_src_buf:       reserve u8[262144], align=16
+    g_srcpath:       reserve prov.SrcSearchPath, align=8
+    g_src_cand_buf:  reserve u8[512], align=8
+    g_src_mis_buf:   reserve u8[512], align=8
     g_path_buf:      reserve u8[4096], align=16
     g_target:        reserve ct.TargetHandle, align=8
     g_native_ops:    reserve ct.TargetOps, align=8

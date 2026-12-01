@@ -3,15 +3,15 @@
 Status: implemented (v1)
 Endianness: little-endian throughout
 Extension: `.kdbg`
-CLI: `kyogre as ... --kdbg <output.kdbg> <input.asm> -o <output>`
+CLI: `kyogre as ... [--path-prefix-map OLD=NEW]... --kdbg <output.kdbg> <input.asm> -o <output>`
 
 ## 1. Design goals and invariants
 
 1. **Post-final-pass authority.** Generated from the final emission pass after branch relaxation, `--gc` reachability compaction, and ELF64 section layout. Addresses, offsets, and sizes match the emitted binary byte-for-byte.
-2. **Zero effect on emitted binaries.** Passing `--kdbg` never alters output binary bytes or default assembly behavior. Self-hosting fixed point (`s1 == s2 == s3`) is preserved.
+2. **Zero effect on emitted binaries.** Passing `--kdbg` or `--path-prefix-map` never alters output binary bytes or default assembly behavior. Self-hosting fixed point (`s1 == s2 == s3`) is preserved.
 3. **Total physical byte coverage.** Every emitted physical byte in `[0, image_size)` belongs to **exactly one** range in `RANGES`. Virtual-only reservations (`reserve`, `nobits`, address-only regions) are stored separately in `RESERVATIONS` without inventing file bytes.
-4. **Image identity binding.** The header embeds the SHA-256 digest of the emitted image bytes (`image_hash`), and each file record embeds the SHA-256 digest of its source bytes (`content_hash`). Stale or mismatched sidecars are detectable without trusting filenames.
-5. **Deterministic output.** Two runs on identical inputs produce byte-identical `.kdbg` files. No host pointers, timestamps, or hash-table iteration order appear in the file.
+4. **Image identity binding.** The header embeds the SHA-256 digest of the emitted image bytes (`image_hash`), and each file record embeds the SHA-256 digest of its source bytes (`content_hash`). Stale or mismatched sidecars and source files are detectable without trusting filenames.
+5. **Deterministic, path-reproducible output.** Two runs on identical inputs produce byte-identical `.kdbg` files. No host pointers, timestamps, or hash-table iteration order appear in the file. Source paths are recorded as resolved from command-line and include inputs without silent absolutization; repeatable `--path-prefix-map OLD=NEW` (also accepted as `--path-prefix-map=OLD=NEW`, last matching rule wins) remaps emitted paths in `--kdbg` (`FILES.path_str`, `FILES.norm_str`, and `EXP_INCLUDE` names), `--map`, `--list`, and `--expand`. Consumers resolve recorded paths via a source search path (`-d <dir>` / `dir <dir>`, `.kdbg` directory, and CWD) and verify `content_hash` before displaying source lines.
 6. **Strict bounds-checkable parsing.** Fixed-size header, explicit table directory with byte offsets, sizes, counts, and strides, plus acyclic expansion parent indices (`parent_id < self_id`). Readers must reject truncated, overlapping, out-of-bounds, or cyclic files cleanly.
 7. **Unknown stays unknown.** Unavailable columns are `0`; missing optional IDs use `0xFFFFFFFF`; contract records export declared contracts without fabricating proof status.
 

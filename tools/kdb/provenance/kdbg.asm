@@ -73,6 +73,13 @@ DIR_SIZE       = 0x10
 DIR_COUNT      = 0x18
 DIR_ENTRY_SIZE = 0x1C
 
+// File offsets (48 bytes)
+FILE_PATH_STR  = 0x00
+FILE_NORM_STR  = 0x04
+FILE_MOD_STR   = 0x08
+FILE_SRC_SIZE  = 0x0C
+FILE_HASH      = 0x10
+
 // Range offsets (56 bytes)
 RNG_ADDR       = 0x00
 RNG_FOFF       = 0x08
@@ -178,6 +185,14 @@ contract parse
 end
 
 contract get_string
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract file_get
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, flags
@@ -893,6 +908,20 @@ contract_by_name:
     pop r13
     pop r12
     pop rbx
+    ret
+
+// ============================================================================
+// file_get(rdi=KdbgView*, rsi=file_id) -> rax=File* or 0 if out-of-bounds
+// ============================================================================
+file_get:
+    mov rcx, qword [rdi + KdbgView.files_cnt]
+    cmp rsi, rcx
+    jae .fg_oob
+    imul rax, rsi, KDBG_FILE_SZ
+    add rax, qword [rdi + KdbgView.files_ptr]
+    ret
+.fg_oob:
+    xor eax, eax
     ret
 
 // ============================================================================

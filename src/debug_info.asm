@@ -1108,6 +1108,210 @@ record_elf_layout:
     ret
 
 // ============================================================================
+// Path Prefix Mapping (--path-prefix-map OLD=NEW)
+// ============================================================================
+
+PMAP_MAX = 64
+
+align 4
+// is_pmap_eq_opt(x0=arg) -> x0=1 if starts with "--path-prefix-map=", else 0
+is_pmap_eq_opt:
+    adr x1, .ipm_pfx
+    mov x2, 0
+.ipm_lp:
+    ldrb w3, [x1, x2]
+    cbz w3, .ipm_yes
+    ldrb w4, [x0, x2]
+    cmp w3, w4
+    b.ne .ipm_no
+    add x2, x2, 1
+    b .ipm_lp
+.ipm_yes:
+    mov x0, 1
+    ret
+.ipm_no:
+    mov x0, 0
+    ret
+.ipm_pfx: byte "--path-prefix-map=", 0
+
+align 4
+// add_path_prefix_map(x0=arg_cstr "OLD=NEW") -> x0=1/0
+add_path_prefix_map:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // arg
+    // Find first '='
+    mov x20, x19
+.apm_find:
+    ldrb w1, [x20]
+    cbz w1, .apm_fail
+    cmp w1, '='
+    b.eq .apm_eq
+    add x20, x20, 1
+    b .apm_find
+.apm_eq:
+    sub x21, x20, x19           // old_len
+    cbz x21, .apm_fail
+    add x22, x20, 1             // new_ptr (NUL-terminated)
+
+    ldr x2, [x28, kyogre.ST_PMAP_LEN]
+    cmp x2, PMAP_MAX
+    b.ge .apm_fail
+    ldr x3, [x28, kyogre.ST_PMAP_OLD]
+    cbnz x3, .apm_have_arr
+    mov x0, PMAP_MAX * 8
+    bl sys.alloc
+    str x0, [x28, kyogre.ST_PMAP_OLD]
+    mov x0, PMAP_MAX * 8
+    bl sys.alloc
+    str x0, [x28, kyogre.ST_PMAP_NEW]
+.apm_have_arr:
+    mov x0, x19
+    mov x1, x21
+    bl sys.strndup
+    ldr x2, [x28, kyogre.ST_PMAP_LEN]
+    ldr x3, [x28, kyogre.ST_PMAP_OLD]
+    ldr x4, [x28, kyogre.ST_PMAP_NEW]
+    str x0,  [x3, x2, lsl 3]
+    str x22, [x4, x2, lsl 3]
+    add x2, x2, 1
+    str x2, [x28, kyogre.ST_PMAP_LEN]
+    mov x0, 1
+    b .apm_ret
+.apm_fail:
+    mov x0, 0
+.apm_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+align 4
+// map_path(x0=path) -> x0=remapped_path (last matching --path-prefix-map wins)
+map_path:
+    cbz x0, .mp_fast
+    ldr x1, [x28, kyogre.ST_PMAP_LEN]
+    cbnz x1, .mp_slow
+.mp_fast:
+    ret
+.mp_slow:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    mov x19, x0                 // path
+    mov x20, x1                 // count (iterate down to 0)
+    ldr x21, [x28, kyogre.ST_PMAP_OLD]
+    ldr x22, [x28, kyogre.ST_PMAP_NEW]
+.mp_lp:
+    cbz x20, .mp_none
+    sub x20, x20, 1
+    ldr x23, [x21, x20, lsl 3]  // old
+    ldr x24, [x22, x20, lsl 3]  // new
+    mov x2, 0
+.mp_cmp:
+    ldrb w3, [x23, x2]
+    cbz w3, .mp_pfx_hit
+    ldrb w4, [x19, x2]
+    cmp w3, w4
+    b.ne .mp_lp
+    add x2, x2, 1
+    b .mp_cmp
+.mp_pfx_hit:
+    // Check if old ends with '/'
+    sub x3, x2, 1
+    ldrb w3, [x23, x3]
+    cmp w3, '/'
+    b.eq .mp_lit
+    // Non-slash old: require path[old_len] == '/' or '\0'
+    ldrb w4, [x19, x2]
+    cbz w4, .mp_exact
+    cmp w4, '/'
+    b.ne .mp_lp
+    add x25, x19, x2            // tail (starts with '/')
+    mov x0, x24
+    bl sys.strlen
+    mov x26, x0                 // new_len
+    cbnz x26, .mp_ns_cat
+    // new is empty: strip leading '/' from tail
+    add x0, x25, 1
+    ldrb w5, [x0]
+    cbnz w5, .mp_ret
+    adr x0, .mp_dot
+    b .mp_ret
+.mp_ns_cat:
+    // Avoid double '//' if new ends with '/'
+    sub x3, x26, 1
+    ldrb w5, [x24, x3]
+    cmp w5, '/'
+    b.ne .mp_concat
+    add x25, x25, 1
+    b .mp_concat
+.mp_exact:
+    ldrb w5, [x24]
+    cbnz w5, .mp_ret_new
+    adr x0, .mp_dot
+    b .mp_ret
+.mp_ret_new:
+    mov x0, x24
+    b .mp_ret
+.mp_lit:
+    add x25, x19, x2            // tail after trailing '/'
+    mov x0, x24
+    bl sys.strlen
+    mov x26, x0                 // new_len
+    cbnz x26, .mp_concat
+    ldrb w5, [x25]
+    cbz w5, .mp_ret_dot
+    mov x0, x25
+    b .mp_ret
+.mp_ret_dot:
+    adr x0, .mp_dot
+    b .mp_ret
+.mp_concat:
+    // Allocate new_len + strlen(x25) + 1 and concatenate x24 + x25
+    mov x0, x25
+    bl sys.strlen
+    mov x23, x0                 // tail_len
+    add x0, x26, x23
+    add x0, x0, 1
+    bl sys.alloc
+    mov x1, 0
+.mp_cp1:
+    cmp x1, x26
+    b.ge .mp_cp2_init
+    ldrb w2, [x24, x1]
+    strb w2, [x0, x1]
+    add x1, x1, 1
+    b .mp_cp1
+.mp_cp2_init:
+    mov x3, 0
+.mp_cp2:
+    cmp x3, x23
+    b.ge .mp_cp_end
+    ldrb w2, [x25, x3]
+    add x4, x26, x3
+    strb w2, [x0, x4]
+    add x3, x3, 1
+    b .mp_cp2
+.mp_cp_end:
+    add x4, x26, x23
+    strb wzr, [x0, x4]
+    b .mp_ret
+.mp_none:
+    mov x0, x19
+.mp_ret:
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
+    ret
+.mp_dot: byte ".", 0
+
+// ============================================================================
 // String Interning, File Resolution & Source Column Extraction
 // ============================================================================
 
@@ -1684,12 +1888,17 @@ write_kdbg_file:
     bl core.mod_ptr
     mov x21, x0                 // Module*
 
+    ldr x0, [x21, kyogre.MOD_PATH]
+    bl map_path
+    mov x1, x0
     add x0, sp, 0
-    ldr x1, [x21, kyogre.MOD_PATH]
     bl str_intern
     mov x22, x0
+    ldr x0, [x21, kyogre.MOD_NORM]
+    bl map_path
+    bl sys.path_normalize
+    mov x1, x0
     add x0, sp, 0
-    ldr x1, [x21, kyogre.MOD_NORM]
     bl str_intern
     mov x23, x0
     add x0, sp, 0
@@ -1843,8 +2052,15 @@ write_kdbg_file:
     mov x25, x0                 // col
     mov x26, x1                 // end_col
 
-    add x0, sp, 0
     ldr x1, [x22, RE_NAME]
+    ldr x2, [x22, RE_KIND]
+    cmp x2, EXP_INCLUDE
+    b.ne .wk_en_int
+    mov x0, x1
+    bl map_path
+    mov x1, x0
+.wk_en_int:
+    add x0, sp, 0
     bl str_intern
     mov x27, x0                 // name_str
 
