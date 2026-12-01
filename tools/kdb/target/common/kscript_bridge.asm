@@ -51,10 +51,12 @@ struct KsHostCtx
     bindings:       u8[ks.KsBindings.SIZE]          // +40 (80B)
     slots:          u8[KS_MAX_BP_CONDS * BpKscriptSlot.SIZE] // +120 (4480B)
     img_buf:        u8[KS_IMG_BUF_CAP]              // +4600 (32768B)
+    compile_ws:     u8[ks.KS_COMPILE_WS_DEFAULT]    // +37368 (65536B)
 end
 assert KsHostCtx.bindings == 40
 assert KsHostCtx.slots == 120
 assert KsHostCtx.img_buf == 4600
+assert KsHostCtx.compile_ws == 37368
 
 if_arch x86_64
     contract ks_sym_cb
@@ -100,7 +102,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 22016
+        stack_max 2656
         stack_net 0
     end
     contract ks_host_clear_bp_cond
@@ -128,7 +130,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 22016
+        stack_max 4680
         stack_net 0
     end
     contract _ks_reg_read
@@ -606,6 +608,8 @@ if_arch x86_64
         mov ecx, KS_IMG_BUF_CAP
         mov r8d, ks.KS_PROFILE_PREDICATE
         mov r9, rsp
+        lea r10, [rbx + KsHostCtx.compile_ws]
+        mov r11d, ks.KS_COMPILE_WS_DEFAULT
         call ksc.ks_compile
         test rax, rax
         js .out
@@ -764,6 +768,8 @@ if_arch x86_64
         mov ecx, KS_IMG_BUF_CAP
         mov r8d, ks.KS_PROFILE_HOST
         mov r9, r13
+        lea r10, [rbx + KsHostCtx.compile_ws]
+        mov r11d, ks.KS_COMPILE_WS_DEFAULT
         call ksc.ks_compile
         test rax, rax
         js .out

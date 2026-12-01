@@ -68,6 +68,7 @@ _start:
     call test_determinism
     call test_pred_equiv_random
     call test_sample_scripts
+    call test_arena_and_limits
     call run_benchmark
 
     lea rdi, [msg_all_pass]
@@ -470,6 +471,12 @@ mock_query_cb:
     xor eax, eax
     ret
 
+// Helper: td_compile(rdi..r9) -> wraps comp.ks_compile with default 64 KiB BSS workspace
+td_compile:
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_DEFAULT
+    jmp comp.ks_compile
+
 // Helper: compile_and_run(rdi=src_ptr, rsi=src_len, edx=profile) -> eax=status (result in g_result)
 compile_and_run:
     push rbx
@@ -479,7 +486,7 @@ compile_and_run:
     lea rdx, [g_img_buf]
     mov ecx, 16384
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     test eax, eax
     js .car_done
     mov [g_img_len], eax
@@ -646,7 +653,7 @@ test_words_loops_verify:
     mov ecx, 16384
     xor r8d, r8d
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     cmp eax, ks.KS_ERR_STACK_EFFECT
     jne .fail_s3
 
@@ -657,7 +664,7 @@ test_words_loops_verify:
     mov ecx, 16384
     xor r8d, r8d
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     cmp eax, ks.KS_ERR_STACK_UNDERFLOW
     jne .fail_s3
 
@@ -668,7 +675,7 @@ test_words_loops_verify:
     mov ecx, 16384
     xor r8d, r8d
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     test eax, eax
     jns .fail_s3
 
@@ -679,7 +686,7 @@ test_words_loops_verify:
     mov ecx, 16384
     xor r8d, r8d
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     cmp eax, ks.KS_ERR_STACK_EFFECT
     jne .fail_s3
 
@@ -690,7 +697,7 @@ test_words_loops_verify:
     mov ecx, 16384
     mov r8d, ks.KS_PROFILE_PREDICATE
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     cmp eax, ks.KS_ERR_PROFILE
     jne .fail_s3
 
@@ -757,7 +764,7 @@ test_malformed_fuzz:
     mov ecx, 16384
     xor r8d, r8d
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     test eax, eax
     jns .fail_s5
 
@@ -767,7 +774,7 @@ test_malformed_fuzz:
     mov ecx, 16384
     xor r8d, r8d
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     test eax, eax
     jns .fail_s5
 
@@ -778,7 +785,7 @@ test_malformed_fuzz:
     mov ecx, 16384
     xor r8d, r8d
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     test eax, eax
     js .fail_s5
     mov r12d, eax                           // valid_len
@@ -877,7 +884,7 @@ test_determinism:
     mov ecx, 16384
     xor r8d, r8d
     xor r9d, r9d
-    call comp.ks_compile
+    call td_compile
     test eax, eax
     js .fail_s6
     mov r12d, eax
@@ -888,7 +895,7 @@ test_determinism:
     mov ecx, 16384
     xor r8d, r8d
     xor r9d, r9d
-    call comp.ks_compile
+    call td_compile
     cmp eax, r12d
     jne .fail_s6
 
@@ -945,7 +952,7 @@ test_pred_equiv_random:
     mov ecx, 16384
     mov r8d, ks.KS_PROFILE_PREDICATE
     lea r9, [g_err]
-    call comp.ks_compile
+    call td_compile
     test eax, eax
     js .fail_s7_comp
     mov [g_bench_img_len], eax
@@ -1331,7 +1338,412 @@ test_sample_scripts:
     call fail_test
 
 // ============================================================================
-// Suite 9: Benchmark (Predicate Evaluations/sec: Full VM, Stub VM, Native x64)
+// Suite 9: Caller-Supplied Arena, Explicit Budget Errors & Raised Limits
+// ============================================================================
+test_arena_and_limits:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 8
+    call set_default_budget
+
+    // 9a. Null workspace -> KS_ERR_BUF_SMALL with detail == KS_LIM_ARENA
+    lea rdi, [src_wrap]
+    mov esi, src_wrap_end - src_wrap
+    lea rdx, [g_img_buf]
+    mov ecx, 16384
+    xor r8d, r8d
+    lea r9, [g_err]
+    xor r10d, r10d
+    mov r11d, ks.KS_COMPILE_WS_DEFAULT
+    call comp.ks_compile
+    cmp eax, ks.KS_ERR_BUF_SMALL
+    jne .fail_s9
+    cmp qword [g_err + ks.KsError.detail], ks.KS_LIM_ARENA
+    jne .fail_s9
+
+    // 9b. Undersized workspace (2048 < KS_COMPILE_WS_MIN=4096) -> KS_ERR_BUF_SMALL + KS_LIM_ARENA
+    lea rdi, [src_wrap]
+    mov esi, src_wrap_end - src_wrap
+    lea rdx, [g_img_buf]
+    mov ecx, 16384
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, 2048
+    call comp.ks_compile
+    cmp eax, ks.KS_ERR_BUF_SMALL
+    jne .fail_s9
+    cmp qword [g_err + ks.KsError.detail], ks.KS_LIM_ARENA
+    jne .fail_s9
+
+    // 9c. Generate script with 80 words (> old 64 limit):
+    //     `: w00 ( a -- b ) { 1 + } ... : w79 ( a -- b ) { 1 + } 0 w00 w01 ... w79`
+    lea rdi, [g_big_src]
+    xor ebx, ebx                            // pos = 0
+    xor r12d, r12d                          // i = 0..79
+.gen_w_lp:
+    cmp r12d, 80
+    jae .gen_w_calls
+    // ": wXY ( a -- b ) { 1 + } " (25 bytes)
+    mov byte [rdi + rbx + 0], ':'
+    mov byte [rdi + rbx + 1], ' '
+    mov byte [rdi + rbx + 2], 'w'
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add al, '0'
+    add dl, '0'
+    mov byte [rdi + rbx + 3], al
+    mov byte [rdi + rbx + 4], dl
+    mov byte [rdi + rbx + 5], ' '
+    mov byte [rdi + rbx + 6], '('
+    mov byte [rdi + rbx + 7], ' '
+    mov byte [rdi + rbx + 8], 'a'
+    mov byte [rdi + rbx + 9], ' '
+    mov byte [rdi + rbx + 10], '-'
+    mov byte [rdi + rbx + 11], '-'
+    mov byte [rdi + rbx + 12], ' '
+    mov byte [rdi + rbx + 13], 'b'
+    mov byte [rdi + rbx + 14], ' '
+    mov byte [rdi + rbx + 15], ')'
+    mov byte [rdi + rbx + 16], ' '
+    mov byte [rdi + rbx + 17], '{'
+    mov byte [rdi + rbx + 18], ' '
+    mov byte [rdi + rbx + 19], '1'
+    mov byte [rdi + rbx + 20], ' '
+    mov byte [rdi + rbx + 21], '+'
+    mov byte [rdi + rbx + 22], ' '
+    mov byte [rdi + rbx + 23], '}'
+    mov byte [rdi + rbx + 24], ' '
+    add ebx, 25
+    inc r12d
+    jmp .gen_w_lp
+.gen_w_calls:
+    mov byte [rdi + rbx], '0'
+    mov byte [rdi + rbx + 1], ' '
+    add ebx, 2
+    xor r12d, r12d
+.gen_wc_lp:
+    cmp r12d, 80
+    jae .gen_w_done
+    mov byte [rdi + rbx + 0], 'w'
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add al, '0'
+    add dl, '0'
+    mov byte [rdi + rbx + 1], al
+    mov byte [rdi + rbx + 2], dl
+    mov byte [rdi + rbx + 3], ' '
+    add ebx, 4
+    inc r12d
+    jmp .gen_wc_lp
+.gen_w_done:
+    // With small 4 KiB arena (words_cap=8) -> KS_ERR_LIMIT + KS_LIM_WORDS
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_MIN
+    call comp.ks_compile
+    cmp eax, ks.KS_ERR_LIMIT
+    jne .fail_s9
+    cmp qword [g_err + ks.KsError.detail], ks.KS_LIM_WORDS
+    jne .fail_s9
+
+    // With 64 KiB arena -> compiles & runs, returns 80!
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_DEFAULT
+    call comp.ks_compile
+    test eax, eax
+    js .fail_s9
+    lea rdi, [g_big_img]
+    mov esi, eax
+    lea rdx, [g_bindings]
+    lea rcx, [g_budget]
+    lea r8, [g_result]
+    call vm.ks_run_verified
+    test eax, eax
+    jnz .fail_s9
+    cmp qword [g_result + ks.KsResult.top_val + ks.KsVal.val], 80
+    jne .fail_s9
+
+    // 9d. Generate script with 300 64-bit constants (> old 256 limit):
+    //     "0x100000001 " + 299 x "0x100000001 + " (each >32b -> const pool entry)
+    lea rdi, [g_big_src]
+    xor ebx, ebx
+    xor r12d, r12d
+.gen_k_lp:
+    cmp r12d, 300
+    jae .gen_k_done
+    mov byte [rdi + rbx + 0], '0'
+    mov byte [rdi + rbx + 1], 'x'
+    mov byte [rdi + rbx + 2], '1'
+    mov byte [rdi + rbx + 3], '0'
+    mov byte [rdi + rbx + 4], '0'
+    mov byte [rdi + rbx + 5], '0'
+    mov byte [rdi + rbx + 6], '0'
+    mov byte [rdi + rbx + 7], '0'
+    mov byte [rdi + rbx + 8], '0'
+    mov byte [rdi + rbx + 9], '0'
+    mov byte [rdi + rbx + 10], '1'
+    mov byte [rdi + rbx + 11], ' '
+    add ebx, 12
+    test r12d, r12d
+    jz .gen_k_nx
+    mov byte [rdi + rbx + 0], '+'
+    mov byte [rdi + rbx + 1], ' '
+    add ebx, 2
+.gen_k_nx:
+    inc r12d
+    jmp .gen_k_lp
+.gen_k_done:
+    // Small 4 KiB arena -> KS_ERR_LIMIT (consts or main_insns)
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_MIN
+    call comp.ks_compile
+    cmp eax, ks.KS_ERR_LIMIT
+    jne .fail_s9
+    // 64 KiB arena -> compiles & runs, returns 300 * 0x100000001
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_DEFAULT
+    call comp.ks_compile
+    test eax, eax
+    js .fail_s9
+    lea rdi, [g_big_img]
+    mov esi, eax
+    lea rdx, [g_bindings]
+    lea rcx, [g_budget]
+    lea r8, [g_result]
+    call vm.ks_run_verified
+    test eax, eax
+    jnz .fail_s9
+    mov rax, 0x100000001
+    imul rax, rax, 300
+    cmp qword [g_result + ks.KsResult.top_val + ks.KsVal.val], rax
+    jne .fail_s9
+
+    // 9e. Generate script with >2048 bytes of string pool (50 x 64-byte strings = 3200 B)
+    lea rdi, [g_big_src]
+    xor ebx, ebx
+    xor r12d, r12d
+.gen_s_lp:
+    cmp r12d, 50
+    jae .gen_s_done
+    mov byte [rdi + rbx], 34                // '"'
+    inc ebx
+    xor ecx, ecx
+.gen_s_ch:
+    cmp ecx, 64
+    jae .gen_s_endq
+    mov byte [rdi + rbx], 'A'
+    inc ebx
+    inc ecx
+    jmp .gen_s_ch
+.gen_s_endq:
+    mov byte [rdi + rbx + 0], 34
+    mov byte [rdi + rbx + 1], ' '
+    mov byte [rdi + rbx + 2], 'd'
+    mov byte [rdi + rbx + 3], 'r'
+    mov byte [rdi + rbx + 4], 'o'
+    mov byte [rdi + rbx + 5], 'p'
+    mov byte [rdi + rbx + 6], ' '
+    add ebx, 7
+    inc r12d
+    jmp .gen_s_lp
+.gen_s_done:
+    // Small 4 KiB arena (strs_cap=576) -> KS_ERR_LIMIT + KS_LIM_STRS
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_MIN
+    call comp.ks_compile
+    cmp eax, ks.KS_ERR_LIMIT
+    jne .fail_s9
+    cmp qword [g_err + ks.KsError.detail], ks.KS_LIM_STRS
+    jne .fail_s9
+    // 64 KiB arena -> compiles & runs cleanly!
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_DEFAULT
+    call comp.ks_compile
+    test eax, eax
+    js .fail_s9
+    lea rdi, [g_big_img]
+    mov esi, eax
+    lea rdx, [g_bindings]
+    lea rcx, [g_budget]
+    lea r8, [g_result]
+    call vm.ks_run_verified
+    test eax, eax
+    jnz .fail_s9
+
+    // 9f. Generate script with >1024 instructions (1200 insns across 20 words of 60 insns each)
+    lea rdi, [g_big_src]
+    xor ebx, ebx
+    xor r12d, r12d
+.gen_i_wlp:
+    cmp r12d, 20
+    jae .gen_i_main
+    // ": fXY ( a -- b ) { "
+    mov byte [rdi + rbx + 0], ':'
+    mov byte [rdi + rbx + 1], ' '
+    mov byte [rdi + rbx + 2], 'f'
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add al, '0'
+    add dl, '0'
+    mov byte [rdi + rbx + 3], al
+    mov byte [rdi + rbx + 4], dl
+    mov byte [rdi + rbx + 5], ' '
+    mov byte [rdi + rbx + 6], '('
+    mov byte [rdi + rbx + 7], ' '
+    mov byte [rdi + rbx + 8], 'a'
+    mov byte [rdi + rbx + 9], ' '
+    mov byte [rdi + rbx + 10], '-'
+    mov byte [rdi + rbx + 11], '-'
+    mov byte [rdi + rbx + 12], ' '
+    mov byte [rdi + rbx + 13], 'b'
+    mov byte [rdi + rbx + 14], ' '
+    mov byte [rdi + rbx + 15], ')'
+    mov byte [rdi + rbx + 16], ' '
+    mov byte [rdi + rbx + 17], '{'
+    mov byte [rdi + rbx + 18], ' '
+    add ebx, 19
+    // 30 x "1 + " = 60 insns + 1 RET = 61 insns/word -> 20*61 = 1220 insns (> 1024!)
+    xor r13d, r13d
+.gen_i_body:
+    cmp r13d, 30
+    jae .gen_i_wend
+    mov byte [rdi + rbx + 0], '1'
+    mov byte [rdi + rbx + 1], ' '
+    mov byte [rdi + rbx + 2], '+'
+    mov byte [rdi + rbx + 3], ' '
+    add ebx, 4
+    inc r13d
+    jmp .gen_i_body
+.gen_i_wend:
+    mov byte [rdi + rbx + 0], '}'
+    mov byte [rdi + rbx + 1], ' '
+    add ebx, 2
+    inc r12d
+    jmp .gen_i_wlp
+.gen_i_main:
+    mov byte [rdi + rbx + 0], '0'
+    mov byte [rdi + rbx + 1], ' '
+    add ebx, 2
+    xor r12d, r12d
+.gen_i_calls:
+    cmp r12d, 20
+    jae .gen_i_run
+    mov byte [rdi + rbx + 0], 'f'
+    mov eax, r12d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add al, '0'
+    add dl, '0'
+    mov byte [rdi + rbx + 1], al
+    mov byte [rdi + rbx + 2], dl
+    mov byte [rdi + rbx + 3], ' '
+    add ebx, 4
+    inc r12d
+    jmp .gen_i_calls
+.gen_i_run:
+    // Small 4 KiB arena (insns_cap=120) -> KS_ERR_LIMIT + KS_LIM_INSNS
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_MIN
+    call comp.ks_compile
+    cmp eax, ks.KS_ERR_LIMIT
+    jne .fail_s9
+    cmp qword [g_err + ks.KsError.detail], ks.KS_LIM_INSNS
+    jne .fail_s9
+    // 64 KiB arena -> compiles & runs, returns 20 * 30 = 600!
+    lea rdi, [g_big_src]
+    mov esi, ebx
+    lea rdx, [g_big_img]
+    mov ecx, 65536
+    xor r8d, r8d
+    lea r9, [g_err]
+    lea r10, [g_compile_ws]
+    mov r11d, ks.KS_COMPILE_WS_DEFAULT
+    call comp.ks_compile
+    test eax, eax
+    js .fail_s9
+    lea rdi, [g_big_img]
+    mov esi, eax
+    lea rdx, [g_bindings]
+    lea rcx, [g_budget]
+    lea r8, [g_result]
+    call vm.ks_run_verified
+    test eax, eax
+    jnz .fail_s9
+    cmp qword [g_result + ks.KsResult.top_val + ks.KsVal.val], 600
+    jne .fail_s9
+
+    lea rdi, [msg_pass_s9]
+    call print_cstr
+    add rsp, 8
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+.fail_s9:
+    lea rdi, [msg_fail_s9]
+    movsxd rsi, eax
+    mov rdx, [g_err + ks.KsError.detail]
+    call fail_test
+
+// ============================================================================
+// Suite 10: Benchmark (Predicate Evaluations/sec: Full VM, Stub VM, Native x64)
 // ============================================================================
 BENCH_ITERS = 1000000
 
@@ -1344,7 +1756,7 @@ run_benchmark:
     mov ecx, 16384
     mov r8d, ks.KS_PROFILE_PREDICATE
     xor r9d, r9d
-    call comp.ks_compile
+    call td_compile
     mov [g_bench_img_len], eax
 
     lea rdi, [g_img_buf]
@@ -1534,6 +1946,7 @@ msg_pass_s5:    byte "[PASS] suite 5: malformed source & 700x deterministic byte
 msg_pass_s6:    byte "[PASS] suite 6: determinism (byte-identical KSC1 + identical execution)", 10, 0
 msg_pass_s7:    byte "[PASS] suite 7: 500x randomized predicate equivalence (interp == native x64)", 10, 0
 msg_pass_s8:    byte "[PASS] suite 8: all 5 architecture §7.2 sample scripts", 10, 0
+msg_pass_s9:    byte "[PASS] suite 9: caller-supplied arena, budget errors & raised limits (>64w/>1024i/>256k/>2KiBs)", 10, 0
 msg_all_pass:   byte "[PASS] ALL KSCRIPT TESTS PASSED", 10, 0
 msg_mmap_err:   byte "[FAIL] mmap failed", 10, 0
 msg_fail_pfx:   byte "[FAIL] ", 0
@@ -1546,6 +1959,7 @@ msg_fail_s6:    byte "suite 6 determinism", 0
 msg_fail_s7:    byte "suite 7 pred compile/verify", 0
 msg_fail_s7_eq: byte "suite 7 interp vs native mismatch", 0
 msg_fail_s8:    byte "suite 8 sample scripts", 0
+msg_fail_s9:    byte "suite 9 arena & limits", 0
 msg_got:        byte " got=", 0
 msg_want:       byte " want=", 0
 msg_nl:         byte 10, 0
@@ -1607,4 +2021,7 @@ g_emit_buf:      fill 4096, 0
 g_file_buf:      fill 4096, 0
 g_img_buf:       fill 16384, 0
 g_fuzz_buf:      fill 16384, 0
+g_compile_ws:    fill 65536, 0
+g_big_src:       fill 32768, 0
+g_big_img:       fill 65536, 0
 mem_end:
