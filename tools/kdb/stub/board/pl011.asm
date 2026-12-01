@@ -9,6 +9,7 @@ PL011_IBRD  = 0x24              // Integer Baud Rate Divisor
 PL011_FBRD  = 0x28              // Fractional Baud Rate Divisor
 PL011_LCR_H = 0x2C              // Line Control
 PL011_CR    = 0x30              // Control Register
+PL011_IFLS  = 0x34              // Interrupt FIFO Level Select
 PL011_IMSC  = 0x38              // Interrupt Mask Set/Clear
 PL011_ICR   = 0x44              // Interrupt Clear
 
@@ -41,6 +42,20 @@ if_arch aarch64
         stack_max 0
         stack_net 0
     end
+    contract irq_enable
+        inputs    none
+        outputs   none
+        clobbers  x0, x1, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract irq_disable
+        inputs    none
+        outputs   none
+        clobbers  x0, x1, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region text
@@ -58,6 +73,7 @@ if_arch aarch64
         str w1, [x0, #PL011_FBRD]
         mov w1, #0x70                   // 8N1 + FEN
         str w1, [x0, #PL011_LCR_H]
+        str wzr, [x0, #PL011_IFLS]      // RX FIFO trigger at 1/8 full (2 bytes)
         mov w1, #0x301                  // UARTEN | TXE | RXE
         str w1, [x0, #PL011_CR]
         dsb sy
@@ -91,6 +107,23 @@ if_arch aarch64
         b.ne .wait
         ldr w0, [x1, #PL011_DR]
         and w0, w0, #0xFF
+        ret
+
+    // irq_enable() -> enable PL011 RX & RX-timeout interrupts (RXIM|RTIM = 0x50)
+    irq_enable:
+        movz x0, #0x0900, lsl #16
+        mov  w1, #0x7FF
+        str  w1, [x0, #PL011_ICR]
+        mov  w1, #0x50
+        str  w1, [x0, #PL011_IMSC]
+        dsb  sy
+        ret
+
+    // irq_disable() -> mask PL011 interrupts
+    irq_disable:
+        movz x0, #0x0900, lsl #16
+        str  wzr, [x0, #PL011_IMSC]
+        dsb  sy
         ret
 end
 end
