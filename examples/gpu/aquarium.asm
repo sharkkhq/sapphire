@@ -881,7 +881,7 @@ _start:
     mov dword [rel g_max_frames], 0
     mov dword [rel g_cycle_frames], 0
     mov dword [rel g_paused], 0
-    mov dword [rel g_uncapped], 0
+    mov dword [rel g_uncapped], 1
     mov dword [rel g_bound_glsl], 0xffffffff
     mov dword [rel g_fps_x10], 600
     mov dword [rel g_frame_ms_x10], 167
@@ -1009,8 +1009,17 @@ _start:
     lea rsi, [rel s_opt_uncap]
     call streq_lit
     test eax, eax
-    jz .chk_yaw
+    jz .chk_cap
     mov dword [rel g_uncapped], 1
+    jmp .arg_nx
+
+.chk_cap:
+    mov rdi, r15
+    lea rsi, [rel s_opt_cap]
+    call streq_lit
+    test eax, eax
+    jz .chk_yaw
+    mov dword [rel g_uncapped], 0
     jmp .arg_nx
 
 .chk_yaw:
@@ -1802,6 +1811,7 @@ s_opt_time:   byte "--time", 0
 s_opt_tms:    byte "--time-ms", 0
 s_opt_pause:  byte "--pause", 0
 s_opt_uncap:  byte "--uncapped", 0
+s_opt_cap:    byte "--capped", 0
 s_opt_yaw:    byte "--yaw", 0
 s_opt_shot:   byte "--screenshot", 0
 
