@@ -1,0 +1,21 @@
++0x0000: ADRENO_PM4_TYPE7 CP_NOP (op=0x10, payload=0 dw)
++0x0004: ADRENO_PM4_TYPE4 REG_WRITE (reg=0xa9b0, count=1 dw)
+  REG A7XX_REG[0xa9b0] SP_CS_CNTL_0 = 0x80100181 {THREADMODE=0x1, FULLREGFOOTPRINT=0x3, THREADSIZE=0x1, MERGEDREGS=0x1}
++0x000c: ADRENO_PM4_TYPE4 REG_WRITE (reg=0xa9d4, count=1 dw)
+  REG A7XX_REG[0xa9d4] SP_CS_NDRANGE_0 = 0x00401101 {KERNELDIM=0x1, LOCALSIZEX=0x40, LOCALSIZEY=0x1, LOCALSIZEZ=0x1}
++0x0014: ADRENO_PM4_TYPE7 CP_EXEC_CS (op=0x33, payload=4 dw)
+  FIELDS: ngroup_x=16, ngroup_y=4, ngroup_z=1
++0x0028: ADRENO_PM4_TYPE7 CP_MEM_WRITE (op=0x3d, payload=3 dw)
+  FIELDS: addr_lo=0x10004000, addr_hi=0x0, data[0]=0xcafebabe
++0x0038: ADRENO_PM4_TYPE7 CP_WAIT_MEM_WRITES (op=0x12, payload=0 dw)
++0x003c: ADRENO_PM4_TYPE7 CP_WAIT_FOR_IDLE (op=0x26, payload=0 dw)
++0x0040: ADRENO_PM4_TYPE7 CP_WAIT_FOR_ME (op=0x13, payload=0 dw)
++0x0044: ADRENO_PM4_TYPE7 CP_EVENT_WRITE7 (op=0x46, payload=4 dw)
+  FIELDS: event=CACHE_FLUSH_TS(0x4), write_src=EV_WRITE_USER_32B(0x0), write_dst=0, write_enabled=1, irq=0, addr_lo=0x10005000, addr_hi=0x0, payload_0=0x42
++0x0058: ADRENO_PM4_TYPE7 CP_REG_TO_MEM (op=0x3e, payload=3 dw)
+  FIELDS: reg=0xa9b0, cnt=1, is_64b=0, accumulate=0, dest_lo=0x10006000, dest_hi=0x0
++0x0068: ADRENO_PM4_TYPE7 CP_SET_MARKER (op=0x65, payload=1 dw)
+  FIELDS: mode=RM6_COMPUTE(0x4)
++0x0070: ADRENO_PM4_TYPE7 CP_INDIRECT_BUFFER (op=0x3f, payload=3 dw)
+  FIELDS: ib_base_lo=0x20000000, ib_base_hi=0x0, ib_size_dw=8
+  IB no resolver: 0x20000000

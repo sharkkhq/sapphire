@@ -1,0 +1,25 @@
++0x0000: AMD_PM4_TYPE3 PKT3_CONTEXT_CONTROL (op=0x28, payload=2 dw, shader=GFX)
+  FIELDS: load_control=0x80000000, shadow_control=0x80000000
++0x000c: AMD_PM4_TYPE3 PKT3_ACQUIRE_MEM (op=0x58, payload=7 dw, shader=COMPUTE)
+  FIELDS: coher_size=0xffffffff, coher_base_lo=0x0, coher_base_hi=0x0, GLI_INV=0x1, GLM_WB=0, GLM_INV=0, GLK_WB=0, GLK_INV=0, GLV_INV=1, GL1_INV=1, GL2_INV=1, GL2_WB=1, GCR_SEQ=PARALLEL(0x0)
++0x002c: AMD_PM4_TYPE3 PKT3_SET_SH_REG (op=0x76, payload=2 dw, shader=COMPUTE)
+  REG SH[0xb830] COMPUTE_PGM_LO = 0x00100000
++0x0038: AMD_PM4_TYPE3 PKT3_SET_SH_REG (op=0x76, payload=2 dw, shader=COMPUTE)
+  REG SH[0xb848] COMPUTE_PGM_RSRC1 = 0x400c0044 {VGPRS=0x4, SGPRS=0x1, FLOAT_MODE=0xc0, MEM_ORDERED=0x1}
++0x0044: AMD_PM4_TYPE3 PKT3_SET_SH_REG (op=0x76, payload=2 dw, shader=COMPUTE)
+  REG SH[0xb81c] COMPUTE_NUM_THREAD_X = 0x00000040 {NUM_THREAD_FULL=0x40}
++0x0050: AMD_PM4_TYPE3 PKT3_DISPATCH_DIRECT (op=0x15, payload=4 dw, shader=COMPUTE)
+  FIELDS: dim_x=64, dim_y=1, dim_z=1, COMPUTE_SHADER_EN=1, FORCE_START_AT_000=1, USE_THREAD_DIM=0, CS_W32_EN=1
++0x0064: AMD_PM4_TYPE3 PKT3_EVENT_WRITE (op=0x46, payload=1 dw, shader=COMPUTE)
+  FIELDS: event_type=CS_PARTIAL_FLUSH(0x7), event_index=PARTIAL_FLUSH(0x4)
++0x006c: AMD_PM4_TYPE3 PKT3_SET_CONTEXT_REG (op=0x69, payload=2 dw, shader=GFX)
+  REG CONTEXT[0x28c60] CB_COLOR0_BASE = 0x00200000
++0x0078: AMD_PM4_TYPE3 PKT3_NUM_INSTANCES (op=0x2f, payload=1 dw, shader=GFX)
++0x0080: AMD_PM4_TYPE3 PKT3_DRAW_INDEX_AUTO (op=0x2d, payload=2 dw, shader=GFX)
+  FIELDS: index_count=3, initiator=0x2
++0x008c: AMD_PM4_TYPE3 PKT3_WRITE_DATA (op=0x37, payload=4 dw, shader=COMPUTE)
+  FIELDS: dst_sel=MEM_ASYNC(0x5), addr_no_incr=0, wr_confirm=1, engine_sel=ME(0x0), dst_addr_lo=0x10002000, dst_addr_hi=0x0, data[0]=0xdeadbeef
++0x00a0: AMD_PM4_TYPE3 PKT3_RELEASE_MEM (op=0x49, payload=7 dw, shader=GFX)
+  FIELDS: event_type=BOTTOM_OF_PIPE_TS(0x28), event_index=EOP(0x5), GLM_WB=1, GLM_INV=0, GLV_INV=0, GL1_INV=0, GL2_INV=0, GL2_WB=1, dst_sel=0x0, int_sel=0x0, data_sel=TIMESTAMP(0x3), addr_lo=0x10003000, addr_hi=0x0, data_lo=0x0, data_hi=0x0, int_ctxid=0x0
++0x00c0: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=0 dw, shader=GFX)
++0x00c4: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=2 dw, shader=GFX)

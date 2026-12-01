@@ -579,8 +579,8 @@ func parseAllowList(csv string) map[string]bool {
 }
 
 func main() {
-	format := flag.String("format", "freedreno", "input spec format: freedreno | genxml | amd-json")
-	inPath := flag.String("in", "", "input XML/JSON spec file path")
+	format := flag.String("format", "freedreno", "input spec format: freedreno | genxml | amd-json | khd-amd-asm | khd-adreno-asm")
+	inPath := flag.String("in", "", "input XML/JSON spec file path (or comma-separated *_regs.asm paths for khd-*-asm)")
 	outPath := flag.String("out", "-", "output Kyogre .asm file path ('-' for stdout)")
 	variant := flag.String("variant", "", "target chip variant for freedreno XML (e.g. A7XX)")
 	prefix := flag.String("prefix", "", "optional identifier prefix")
@@ -592,6 +592,28 @@ func main() {
 		fmt.Fprintln(os.Stderr, "error: -in is required")
 		os.Exit(2)
 	}
+
+	if *format == "khd-amd-asm" || *format == "khd-adreno-asm" {
+		arch := "amd"
+		if *format == "khd-adreno-asm" {
+			arch = "adreno"
+		}
+		asmBytes, err := generateKhdFromAsmFiles(*inPath, arch, *prefix)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			os.Exit(1)
+		}
+		if *outPath == "-" {
+			_, _ = os.Stdout.Write(asmBytes)
+			return
+		}
+		if err := os.WriteFile(*outPath, asmBytes, 0o644); err != nil {
+			fmt.Fprintf(os.Stderr, "error writing %s: %v\n", *outPath, err)
+			os.Exit(1)
+		}
+		return
+	}
+
 	f, err := os.Open(*inPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error opening %s: %v\n", *inPath, err)
