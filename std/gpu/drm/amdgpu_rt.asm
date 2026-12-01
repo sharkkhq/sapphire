@@ -516,16 +516,26 @@ amdgpu_bo_alloc:
         // Populate GEM_CREATE
         mov [rsp + frame.gem_cr + drm.DrmAmdgpuGemCreateIn.bo_size], r12
         mov qword [rsp + frame.gem_cr + drm.DrmAmdgpuGemCreateIn.alignment], 4096
-        // Use GTT for host-visible/coherent allocations; omit VM_ALWAYS_VALID when GPU_MEM_EXPORTABLE
-        // so DRM_IOCTL_PRIME_HANDLE_TO_FD can export the BO as a zero-copy DMA-BUF!
+        // Place GPU_MEM_SHADER_CODE and GPU_MEM_DEVICE_LOCAL into local GDDR6 VRAM (with CPU BAR
+        // access when HOST_VISIBLE is also set, and GTT fallback if BAR is full) so shader I-cache
+        // fetches & render targets execute at local VRAM bandwidth instead of PCIe GTT!
+        // Omit VM_ALWAYS_VALID when GPU_MEM_EXPORTABLE so PRIME_HANDLE_TO_FD can export DMA-BUF.
         mov eax, drm.AMDGPU_GEM_DOMAIN_GTT
         mov ecx, drm.AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
-        test r15d, gt.GPU_MEM_HOST_VISIBLE
+        test r15d, gt.GPU_MEM_EXPORTABLE
         jnz .chk_export
+        test r15d, gt.GPU_MEM_SHADER_CODE
+        jnz .vram_cpu
         test r15d, gt.GPU_MEM_DEVICE_LOCAL
         jz .chk_export
+        test r15d, gt.GPU_MEM_HOST_VISIBLE
+        jnz .vram_cpu
         mov eax, drm.AMDGPU_GEM_DOMAIN_VRAM
         mov ecx, drm.AMDGPU_GEM_CREATE_NO_CPU_ACCESS | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
+        jmp .dom_set
+    .vram_cpu:
+        mov eax, drm.AMDGPU_GEM_DOMAIN_VRAM | drm.AMDGPU_GEM_DOMAIN_GTT
+        mov ecx, drm.AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED | drm.AMDGPU_GEM_CREATE_VM_ALWAYS_VALID
     .chk_export:
         test r15d, gt.GPU_MEM_EXPORTABLE
         jz .dom_set

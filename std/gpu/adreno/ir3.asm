@@ -2325,7 +2325,7 @@ ir3_lower_shader_ir:
     .not_dxy:
         // ---- Hardware branchless compare: SH_OP_CMP (58) -> Cat2 cmps.f / cmps.u / cmps.s ----
         cmp w9, shir.SH_OP_CMP
-        b.ne .fail
+        b.ne .not_cmp_op
         cmp w27, 32
         b.hs .fail
         cmp w28, 32
@@ -2352,6 +2352,63 @@ ir3_lower_shader_ir:
         add w2, w27, IR3_REG_V0_BASE
         add w3, w28, IR3_REG_V0_BASE
         add w4, w14, IR3_REG_V0_BASE
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .emit_alu_sync
+
+    .not_cmp_op:
+        // ---- Immediate float ALU: SH_OP_FADD/FSUB/FMUL/FMIN/FMAX_IMM (59..63) ----
+        cmp w9, shir.SH_OP_FADD_IMM
+        b.lo .fail
+        cmp w9, shir.SH_OP_FMAX_IMM
+        b.hi .fail
+        cmp w27, 32
+        b.hs .fail
+        cmp w28, 32
+        b.hs .fail
+        ldr w15, [x26, shir.ShaderIrOp.imm32]
+        cmp w9, shir.SH_OP_FSUB_IMM
+        b.ne .fimm_no_neg
+        eor w15, w15, 0x80000000            // vA - imm = vA + (-imm)
+    .fimm_no_neg:
+        // Materialize imm32 into scr0, sync, then Cat2 add.f/mul.f/min.f/max.f
+        mov w0, w22                         // scr0
+        mov w1, w15
+        bl ir3_enc_mov_imm
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 3
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, IR3_OPC_ADD_F
+        cmp w9, shir.SH_OP_FMUL_IMM
+        b.ne .fimm_c2
+        mov w0, IR3_OPC_MUL_F
+        b .fimm_emit
+    .fimm_c2:
+        cmp w9, shir.SH_OP_FMIN_IMM
+        b.ne .fimm_c3
+        mov w0, IR3_OPC_MIN_F
+        b .fimm_emit
+    .fimm_c3:
+        cmp w9, shir.SH_OP_FMAX_IMM
+        b.ne .fimm_emit
+        mov w0, IR3_OPC_MAX_F
+    .fimm_emit:
+        mov w1, 0
+        add w2, w27, IR3_REG_V0_BASE
+        add w3, w28, IR3_REG_V0_BASE
+        mov w4, w22                         // scr0
         bl ir3_enc_cat2
         mov x1, x0
         mov x0, x21

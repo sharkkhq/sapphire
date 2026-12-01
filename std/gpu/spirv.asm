@@ -716,7 +716,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_CMP
+        cmp w4, shir.SH_OP_FMAX_IMM
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -803,6 +803,8 @@ spv_pass0:
         b.eq .p0_ternary
         cmp w4, shir.SH_OP_CMP
         b.eq .p0_cmp_op
+        cmp w4, shir.SH_OP_FADD_IMM
+        b.hs .p0_imm
         cmp w4, shir.SH_OP_DDX
         b.hs .p0_ddxy
         cmp w4, shir.SH_OP_F16_LO_TO_F32
@@ -2711,6 +2713,16 @@ spirv_lower_shader_ir:
         b.eq .op_ddy
         cmp w4, shir.SH_OP_CMP
         b.eq .op_cmp
+        cmp w4, shir.SH_OP_FADD_IMM
+        b.eq .op_fadd_imm
+        cmp w4, shir.SH_OP_FSUB_IMM
+        b.eq .op_fsub_imm
+        cmp w4, shir.SH_OP_FMUL_IMM
+        b.eq .op_fmul_imm
+        cmp w4, shir.SH_OP_FMIN_IMM
+        b.eq .op_fmin_imm
+        cmp w4, shir.SH_OP_FMAX_IMM
+        b.eq .op_fmax_imm
         b .fail
 
     .op_mov_imm:
@@ -3746,6 +3758,86 @@ spirv_lower_shader_ir:
     .op_cmp_fail:
         add sp, sp, 32
         b .fail
+
+    .op_fadd_imm:
+        mov w16, spv.OP_FADD
+        b .do_fimm_bin
+    .op_fsub_imm:
+        mov w16, spv.OP_FSUB
+        b .do_fimm_bin
+    .op_fmul_imm:
+        mov w16, spv.OP_FMUL
+    .do_fimm_bin:
+        stp x16, x15, [sp, -32]!    // [sp,0]=op, [sp,8]=imm32
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 16]            // a_f32
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_intern_const
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        mov w4, w0                  // b_f32
+        mov x0, x21
+        ldr w1, [sp, 0]
+        mov w2, ID_T_F32
+        ldr w3, [sp, 16]
+        bl spv_emit_binop
+        add sp, sp, 32
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_fmin_imm:
+        mov w16, GLSL_FMIN
+        b .do_fimm_g2
+    .op_fmax_imm:
+        mov w16, spv.GLSL_FMAX
+    .do_fimm_g2:
+        stp x16, x15, [sp, -32]!    // [sp,0]=glsl_op, [sp,8]=imm32
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 16]
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_intern_const
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        mov w3, w0                  // b_f32
+        mov x0, x21
+        ldr w1, [sp, 0]
+        ldr w2, [sp, 16]            // a_f32
+        bl spv_emit_glsl2
+        add sp, sp, 32
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
 
     .op_ffloor: mov w16, GLSL_FLOOR
     .do_f32_g1:

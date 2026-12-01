@@ -80,6 +80,7 @@ RDNA_VOP1_COS_F32     = 0x36
 RDNA_VOP2_CNDMASK_B32  = 0x01
 RDNA_VOP2_ADD_F32      = 0x03
 RDNA_VOP2_SUB_F32      = 0x04
+RDNA_VOP2_SUBREV_F32   = 0x05       // vD = vsrc1 - src0 (for fsub_imm: vA - imm32!)
 RDNA_VOP2_MUL_F32      = 0x08
 RDNA_VOP2_MIN_F32      = 0x0f
 RDNA_VOP2_MAX_F32      = 0x10
@@ -167,6 +168,14 @@ contract rdna_enc_vcmp
     inputs    x0, x1, x2, x3, x4
     outputs   x0
     clobbers  x1, x2, x3, x4, x5, x6, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_inline_imm
+    inputs    x0
+    outputs   x0
+    clobbers  x1, flags
     stack_max 0
     stack_net 0
 end
@@ -359,70 +368,98 @@ rdna_enc_vcmp:
     orr w0, w0, 0x7c000000
     ret
 
+// rdna_inline_imm(w0=imm32) -> w0=src9 (hardware inline constant 0..64, -1..-16, +/-0.5/1/2/4, INV_2PI, or RDNA_SRC_LIT32)
+rdna_inline_imm:
+    cmp w0, 64
+    b.hi .neg
+    add w0, w0, RDNA_SRC_INT0
+    ret
+.neg:
+    neg w1, w0
+    cmp w1, 1
+    b.lo .f32
+    cmp w1, 16
+    b.hi .f32
+    add w0, w1, 192
+    ret
+.f32:
+    movi w1, 0x3f000000
+    cmp w0, w1
+    b.ne .f1
+    mov w0, 240
+    ret
+.f1:
+    movi w1, 0xbf000000
+    cmp w0, w1
+    b.ne .f2
+    mov w0, 241
+    ret
+.f2:
+    movi w1, 0x3f800000
+    cmp w0, w1
+    b.ne .f3
+    mov w0, 242
+    ret
+.f3:
+    movi w1, 0xbf800000
+    cmp w0, w1
+    b.ne .f4
+    mov w0, 243
+    ret
+.f4:
+    movi w1, 0x40000000
+    cmp w0, w1
+    b.ne .f5
+    mov w0, 244
+    ret
+.f5:
+    movi w1, 0xc0000000
+    cmp w0, w1
+    b.ne .f6
+    mov w0, 245
+    ret
+.f6:
+    movi w1, 0x40800000
+    cmp w0, w1
+    b.ne .f7
+    mov w0, 246
+    ret
+.f7:
+    movi w1, 0xc0800000
+    cmp w0, w1
+    b.ne .f8
+    mov w0, 247
+    ret
+.f8:
+    movi w1, 0x3e22f983
+    cmp w0, w1
+    b.ne .lit
+    mov w0, RDNA_SRC_INV_2PI
+    ret
+.lit:
+    mov w0, RDNA_SRC_LIT32
+    ret
+
 // rdna_emit_mov_imm(x0=RdnaOut*, w1=vdst, w2=imm32) -> x0=1 ok / 0 fail
-// Encodes RDNA 2/3 inline constants (0..64, -1..-16, +/-0.5/1.0/2.0/4.0) as 4-byte VOP1!
+// Encodes RDNA 2/3 inline constants (0..64, -1..-16, +/-0.5/1.0/2.0/4.0, INV_2PI) as 4-byte VOP1!
 rdna_emit_mov_imm:
-    frame save x30, x19, x20 align 16
+    frame save x30, x19, x20, x21 align 16
         mov x19, x0
+        mov w21, w1
         mov w20, w2
-        cmp w20, 64
-        b.hi .chk_neg_int
-        add w2, w20, RDNA_SRC_INT0
-        b .emit_inline
-    .chk_neg_int:
-        // -1 (0xffffffff) .. -16 (0xfffffff0) -> inline codes 193..208 (0xc1..0xd0)
-        neg w3, w20
-        cmp w3, 1
-        b.lo .chk_f32_imm
-        cmp w3, 16
-        b.hi .chk_f32_imm
-        add w2, w3, 192
-        b .emit_inline
-    .chk_f32_imm:
-        // Inline IEEE-754 float constants: 0.5(240), -0.5(241), 1.0(242), -1.0(243),
-        //                                  2.0(244), -2.0(245), 4.0(246), -4.0(247)
-        mov w2, 240
-        movi w3, 0x3f000000
-        cmp w20, w3
-        b.eq .emit_inline
-        mov w2, 241
-        movi w3, 0xbf000000
-        cmp w20, w3
-        b.eq .emit_inline
-        mov w2, 242
-        movi w3, 0x3f800000
-        cmp w20, w3
-        b.eq .emit_inline
-        mov w2, 243
-        movi w3, 0xbf800000
-        cmp w20, w3
-        b.eq .emit_inline
-        mov w2, 244
-        movi w3, 0x40000000
-        cmp w20, w3
-        b.eq .emit_inline
-        mov w2, 245
-        movi w3, 0xc0000000
-        cmp w20, w3
-        b.eq .emit_inline
-        mov w2, 246
-        movi w3, 0x40800000
-        cmp w20, w3
-        b.eq .emit_inline
-        mov w2, 247
-        movi w3, 0xc0800000
-        cmp w20, w3
-        b.ne .lit32
-    .emit_inline:
+        mov w0, w20
+        bl rdna_inline_imm
+        mov w2, w0
+        mov w1, w21
         mov w0, RDNA_VOP1_MOV_B32
+        cmp w2, RDNA_SRC_LIT32
+        b.eq .lit32
         bl rdna_enc_vop1
         mov w1, w0
         mov x0, x19
         bl rdna_push
         b .done
     .lit32:
-        mov w0, RDNA_VOP1_MOV_B32
-        mov w2, RDNA_SRC_LIT32
         bl rdna_enc_vop1
         mov w1, w0
         mov w2, w20
@@ -1194,7 +1231,7 @@ rdna_lower_shader_ir_gen:
         b .op_nx
 
     .c_alu_imm:
-        // ADD_U32_IMM, AND_U32_IMM, OR_U32_IMM, FNEG (xor 0x80000000), FABS (and 0x7fffffff)
+        // ADD/AND/OR_U32_IMM, FADD/FSUB/FMUL/FMIN/FMAX_IMM, FNEG (xor 0x80000000), FABS (and 0x7fffffff)
         mov w0, RDNA_VOP2_ADD_NC_U32
         cmp w5, shir.SH_OP_ADD_U32_IMM
         b.eq .do_alu_lit
@@ -1203,6 +1240,21 @@ rdna_lower_shader_ir_gen:
         b.eq .do_alu_lit
         mov w0, RDNA_VOP2_OR_B32
         cmp w5, shir.SH_OP_OR_U32_IMM
+        b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_ADD_F32
+        cmp w5, shir.SH_OP_FADD_IMM
+        b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_SUBREV_F32
+        cmp w5, shir.SH_OP_FSUB_IMM
+        b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_MUL_F32
+        cmp w5, shir.SH_OP_FMUL_IMM
+        b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_MIN_F32
+        cmp w5, shir.SH_OP_FMIN_IMM
+        b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_MAX_F32
+        cmp w5, shir.SH_OP_FMAX_IMM
         b.eq .do_alu_lit
         cmp w5, shir.SH_OP_FNEG
         b.ne .c_fabs
@@ -1219,10 +1271,23 @@ rdna_lower_shader_ir_gen:
         b.hs .fail
         cmp w7, shir.VREG_MAX
         b.hs .fail
-        mov w10, w9
+        mov w11, w0                 // preserve VOP2 op across rdna_inline_imm
+        mov w10, w9                 // preserve imm32
+        mov w0, w9
+        bl rdna_inline_imm
+        mov w2, w0                  // inline src9 OR RDNA_SRC_LIT32
+        mov w0, w11
         add w1, w6, RDNA_V0_BASE
-        mov w2, RDNA_SRC_LIT32
         add w3, w7, RDNA_V0_BASE
+        cmp w2, RDNA_SRC_LIT32
+        b.eq .do_alu_lit32
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+    .do_alu_lit32:
         bl rdna_enc_vop2
         mov w1, w0
         mov w2, w10

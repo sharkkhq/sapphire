@@ -129,6 +129,12 @@ SH_OP_PACK_F16         = 55 // dst = pack_f16x2(f32(src0) -> lo16, f32(src1) -> 
 SH_OP_DDX              = 56 // dst = dFdx_coarse(f32(src0)) (2x2 hardware pixel quad / 8x8 compute horizontal derivative)
 SH_OP_DDY              = 57 // dst = dFdy_coarse(f32(src0)) (2x2 hardware pixel quad / 8x8 compute vertical derivative)
 SH_OP_CMP              = 58 // dst = (cmptype(src0) <cmp> cmptype(src1)) ? 1 : 0; imm32 = cmp | (cmptype << 8)
+// Immediate-operand f32 ALU (1:1 hardware inline/lit32 VOP2 on RDNA 2/3, zero VGPR/mov cost!)
+SH_OP_FADD_IMM         = 59 // dst = f32(src0) + f32(imm32)
+SH_OP_FSUB_IMM         = 60 // dst = f32(src0) - f32(imm32)
+SH_OP_FMUL_IMM         = 61 // dst = f32(src0) * f32(imm32)
+SH_OP_FMIN_IMM         = 62 // dst = min(f32(src0), f32(imm32))
+SH_OP_FMAX_IMM         = 63 // dst = max(f32(src0), f32(imm32))
 
 SH_MAX_SHARED_BYTES = 32768
 
