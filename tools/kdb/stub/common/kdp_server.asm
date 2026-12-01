@@ -1049,8 +1049,8 @@ elseif_arch aarch64
         b.hi .ret
         ldr  w5, [x19, #st.KdpStubState.cache_next]
         and  w5, w5, #7
-        mov  w6, #st.KdpIdemEntry.SIZE
-        umull x7, w5, w6
+        mov  x6, #st.KdpIdemEntry.SIZE
+        mul  x7, x5, x6
         add  x8, x19, #st.KdpStubState.idem_cache
         add  x8, x8, x7
         str  x0, [x8, #st.KdpIdemEntry.request_id]
