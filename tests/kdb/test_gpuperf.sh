@@ -14,13 +14,13 @@ SCRATCH="$ROOT/build/kdb/gpuperf_test_$$"
 mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
 
-echo "=== [1/6] Strict contract verification (kyogre advise --strict --contracts) ==="
+echo "=== [1/8] Strict contract verification (kyogre advise --strict --contracts) ==="
 nice -n 10 "$KYOGRE" advise --abi sysv_x64 --strict --contracts -I . \
     tools/kdb/capture/gpuperf_driver.asm > "$SCRATCH/advise.out"
 grep -q '0 violated, 0 unproven, 0 findings' "$SCRATCH/advise.out"
 echo "PASS: gpuperf_driver.asm contracts verified ($(grep '^# advise summary:' "$SCRATCH/advise.out"))"
 
-echo "=== [2/6] KHD single-source perf/SQTT/SPM register table reproducibility ==="
+echo "=== [2/8] KHD single-source perf/SQTT/SPM register table reproducibility ==="
 if command -v go >/dev/null 2>&1; then
     nice -n 10 go -C tools/gpu-specgen run . -format khd-amd-asm -prefix amd_p_ \
         -in ../../tools/kdb/descriptions/amd_perf_regs.asm \
@@ -32,7 +32,7 @@ nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I . \
 test -s "$SCRATCH/amd_perf_pm4.khd"
 echo "PASS: amd_perf_pm4.khd compiled ($(wc -c < "$SCRATCH/amd_perf_pm4.khd") B)"
 
-echo "=== [3/6] Build kdbgpuperf & run offline selftest ==="
+echo "=== [3/8] Build kdbgpuperf & run offline selftest ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 -I . \
     tools/kdb/capture/gpuperf_driver.asm -o "$SCRATCH/kdbgpuperf"
 chmod +x "$SCRATCH/kdbgpuperf"
@@ -40,7 +40,7 @@ st_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" selftest)"
 echo "$st_out"
 echo "$st_out" | grep -q 'GPUPERF_SELFTEST_PASS'
 
-echo "=== [4/6] Offline real-hardware SQTT decode + .kdbg GPU provenance attribution ==="
+echo "=== [4/8] Offline real-hardware SQTT decode + .kdbg GPU provenance attribution ==="
 nice -n 10 "$KYOGRE" as --arch x86 --raw -I . \
     --kdbg "$SCRATCH/bench_shaders.kdbg" \
     tests/kdb/fixtures/gpuperf/bench_shaders.asm -o "$SCRATCH/bench_shaders.bin"
@@ -66,20 +66,113 @@ mem_vmem="$(echo "$mem_sqtt" | sed -n 's/.*VMEM=\([0-9]*\).*/\1/p')"
 test "$mem_vmem" -gt $((alu_vmem * 50))
 echo "PASS: SQTT offline decode + .kdbg attribution (ALU VMEM=$alu_vmem vs MEM VMEM=$mem_vmem)"
 
-echo "=== [5/6] Offline real-hardware SPM ring decode ==="
+echo "=== [5/8] Offline real-hardware SPM ring decode ==="
 spm_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" decode-spm tests/kdb/fixtures/gpuperf/spm_gfx1032_alu.bin)"
 echo "$spm_out" | grep -q 'num_samples:    38'
 echo "$spm_out" | grep -q 'overflowed:     0'
 echo "$spm_out" | grep -q 'ts_span_ticks:  564'
 echo "PASS: SPM offline decode (38 samples, 0 overflow)"
 
-echo "=== [6/6] Integrated kdb CLI ('gpu perf') & deterministic Perfetto export ==="
+echo "=== [6/8] Integrated kdb CLI ('gpu perf') & deterministic Perfetto export ==="
 if [ -x "$KDB" ]; then
     # Verify kdb CLI recognizes `gpu perf` subcommand cleanly
     cli_out="$(printf 'gpu perf\nquit\n' | nice -n 10 "$KDB" 2>&1 || true)"
     echo "$cli_out" | grep -q 'usage: gpu perf'
     echo "PASS: kdb CLI routes 'gpu perf' command"
 fi
+
+echo "=== [7/8] Offline KHD-decoded PM4 golden sequence & teardown ordering ==="
+spm_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 spm "$SCRATCH/amd_perf_pm4.khd")"
+sqtt_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 sqtt "$SCRATCH/amd_perf_pm4.khd")"
+td_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 teardown "$SCRATCH/amd_perf_pm4.khd")"
+
+# SPM: wait_idle -> inhibit_clk -> CP_PERFMON_CNTL=0 (reset) -> RING_BASE/SIZE -> start -> wait_idle -> stop -> reset -> RING_SIZE=0 -> clk=0
+# And NEVER writes kernel-owned RLC_SPM_MC_CNTL (0x3b1c4) from user PM4
+echo "$spm_pm4" | grep -q 'EVENT_TYPE@w0\[5:0\]=CS_PARTIAL_FLUSH'
+echo "$spm_pm4" | grep -q 'RLC_SPM_PERFMON_RING_BASE_LO = 0x20020000'
+echo "$spm_pm4" | grep -q 'RLC_SPM_PERFMON_RING_SIZE = 0x00010000'
+echo "$spm_pm4" | grep -q 'CP_PERFMON_CNTL = 0x00000011'
+echo "$spm_pm4" | grep -q 'CP_PERFMON_CNTL = 0x00000020'
+echo "$spm_pm4" | grep -q 'RLC_SPM_PERFMON_RING_SIZE = 0x00000000'
+if echo "$spm_pm4" | grep -q 'RLC_SPM_MC_CNTL\|0x3b1c4'; then
+    echo "FAIL: user PM4 must never write kernel-owned RLC_SPM_MC_CNTL" >&2
+    exit 1
+fi
+# Verify teardown order in SPM: SPM_START (0x11) < SPM_STOP (0x20) < RING_SIZE=0 < CLK_CNTL=0
+l_start="$(echo "$spm_pm4" | grep -n 'CP_PERFMON_CNTL = 0x00000011' | head -n1 | cut -d: -f1)"
+l_stop="$(echo "$spm_pm4" | grep -n 'CP_PERFMON_CNTL = 0x00000020' | head -n1 | cut -d: -f1)"
+l_rzero="$(echo "$spm_pm4" | grep -n 'RLC_SPM_PERFMON_RING_SIZE = 0x00000000' | head -n1 | cut -d: -f1)"
+l_clk0="$(echo "$spm_pm4" | grep -n 'RLC_PERFMON_CLK_CNTL = 0x00000000' | head -n1 | cut -d: -f1)"
+test "$l_start" -lt "$l_stop" && test "$l_stop" -lt "$l_rzero" && test "$l_rzero" -lt "$l_clk0"
+
+# SQTT: BUF0_SIZE (0x2341) before BUF0_BASE (0x2340), CTRL=ON (0x80422f41),
+#       then teardown: THREAD_TRACE_FINISH -> WAIT_REG_MEM(NE, FINISH_DONE=0x00fff000) -> CTRL=OFF -> WAIT_REG_MEM(EQ, BUSY=0x02000000)
+l_bsize="$(echo "$sqtt_pm4" | grep -n 'DST_LO@w3\[31:0\]=0x2341' | head -n1 | cut -d: -f1)"
+l_bbase="$(echo "$sqtt_pm4" | grep -n 'DST_LO@w3\[31:0\]=0x2340' | head -n1 | cut -d: -f1)"
+l_fin="$(echo "$sqtt_pm4" | grep -n 'THREAD_TRACE_FINISH' | head -n1 | cut -d: -f1)"
+l_wfin="$(echo "$sqtt_pm4" | grep -n 'c0053c00 00000004 00002348 00000000 00000000 00fff000' | head -n1 | cut -d: -f1)"
+l_coff="$(echo "$sqtt_pm4" | grep -n 'SRC_LO@w1\[31:0\]=0x80422f40' | head -n1 | cut -d: -f1)"
+l_wbusy="$(echo "$sqtt_pm4" | grep -n 'c0053c00 00000003 00002348 00000000 00000000 02000000' | head -n1 | cut -d: -f1)"
+test "$l_bsize" -lt "$l_bbase"
+test "$l_fin" -lt "$l_wfin" && test "$l_wfin" -lt "$l_coff" && test "$l_coff" -lt "$l_wbusy"
+
+# Emergency teardown stops both SPM and SQTT and waits BUSY==0
+echo "$td_pm4" | grep -q 'CP_PERFMON_CNTL = 0x00000020'
+echo "$td_pm4" | grep -q 'CP_PERFMON_CNTL = 0x00000000'
+echo "$td_pm4" | grep -q 'RLC_SPM_PERFMON_RING_SIZE = 0x00000000'
+echo "$td_pm4" | grep -q 'THREAD_TRACE_FINISH'
+echo "$td_pm4" | grep -q 'c0053c00 00000003 00002348 00000000 00000000 02000000'
+echo "$td_pm4" | grep -q 'RLC_PERFMON_CLK_CNTL = 0x00000000'
+echo "PASS: KHD-decoded SPM, SQTT & emergency teardown PM4 sequences match Mesa GFX10.3"
+
+echo "=== [8/8] Offline fail-closed guard unit tests (mocked sysfs + VMID + ACK) ==="
+MSYS="$SCRATCH/mock_sysfs"
+mkdir -p "$MSYS/renderD128" "$MSYS/renderD129" \
+         "$MSYS/card1" "$MSYS/card1-DP-3" "$MSYS/card1-HDMI-A-1" \
+         "$MSYS/card0" "$MSYS/card0-DP-4" "$MSYS/card0-Writeback-2"
+ln -s ../../../0000:03:00.0 "$MSYS/renderD128/device"
+ln -s ../../../0000:03:00.0 "$MSYS/card1/device"
+printf 'connected\n'    > "$MSYS/card1-DP-3/status"
+printf 'disconnected\n' > "$MSYS/card1-HDMI-A-1/status"
+ln -s ../../../0000:12:00.0 "$MSYS/renderD129/device"
+ln -s ../../../0000:12:00.0 "$MSYS/card0/device"
+printf 'disconnected\n' > "$MSYS/card0-DP-4/status"
+printf 'unknown\n'      > "$MSYS/card0-Writeback-2/status"
+
+# 1. Missing ACK -> refused
+out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5 || true)"
+echo "$out" | grep -q 'KDB_GPU_PROFILING_ACK=issue-4-fixed'
+
+# 2. Wrong ACK -> refused
+out="$(KDB_GPU_PROFILING_ACK=wrong "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5 || true)"
+echo "$out" | grep -q 'KDB_GPU_PROFILING_ACK=issue-4-fixed'
+
+# 3. VMID not reserved -> refused
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 0 5 5 || true)"
+echo "$out" | grep -q 'AMDGPU_VM_OP_RESERVE_VMID'
+
+# 4. VMID reserved on DIFFERENT fd/VM (vmid_fd=3 != drm_fd=5) -> refused
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 3 5 || true)"
+echo "$out" | grep -q 'AMDGPU_VM_OP_RESERVE_VMID'
+
+# 5. Display GPU (renderD128 -> card1 -> card1-DP-3 connected) -> refused
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD128 1 5 5 || true)"
+echo "$out" | grep -q 'driving a connected display'
+
+# 6. Missing sysfs -> fail-closed
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$SCRATCH/no_such_sysfs" /dev/dri/renderD129 1 5 5 || true)"
+echo "$out" | grep -q 'fail-closed'
+
+# 7. Non-display GPU (renderD129 -> card0 -> all disconnected/unknown) + VMID on same fd + ACK -> PASS
+out="$(KDB_GPU_PROFILING_ACK=issue-4-fixed "$SCRATCH/kdbgpuperf" test-guards "$MSYS" /dev/dri/renderD129 1 5 5)"
+echo "$out" | grep -q 'GUARD_OK'
+
+# 8. Pre-open CLI guard: bench --spm and --sqtt refuse immediately without ACK (never opens /dev/dri/*)
+out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/kdbgpuperf" bench --dev /dev/dri/renderD129 --spm || true)"
+echo "$out" | grep -q 'KDB_GPU_PROFILING_ACK=issue-4-fixed'
+out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/kdbgpuperf" bench --dev /dev/dri/renderD129 --sqtt || true)"
+echo "$out" | grep -q 'KDB_GPU_PROFILING_ACK=issue-4-fixed'
+echo "PASS: all 8 fail-closed SPM/SQTT guard unit tests passed (mocked sysfs, VMID, ACK)"
 
 if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
     echo "=== [LIVE] Fail-closed GPU guard + journal fault baseline ==="
@@ -92,7 +185,7 @@ if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
         [ "$s" -eq 1 ] && sleep 1
     done
 
-    FAULTS_BEFORE="$(journalctl -k -b --no-pager | grep -cE 'page fault|ring .* timeout|GPU reset' || true)"
+    FAULTS_BEFORE="$(journalctl -k -b --no-pager | grep -cE 'page fault|ring .* timeout|GPU reset|VRAM is lost' || true)"
 
     flock -w 600 /tmp/kdb-gpu.lock timeout 45s nice -n 10 bash -c "
         set -euo pipefail
@@ -102,25 +195,25 @@ if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
         echo \"\$aud\" | grep -q 'kfd_profiler_pmc(gpu_id=57311) errno=1'
         echo \"\$aud\" | grep -q 'kfd_profiler_pmc(gpu_id=6471) errno=1'
 
-        for dev in /dev/dri/renderD128 /dev/dri/renderD129; do
-            echo \"--- Live ALU vs MEM on \$dev ---\"
-            alu_out=\"\$(\$B bench --dev \$dev --mode alu --sqtt --spm --pstate standard -o '$SCRATCH/live_alu.ktr')\"
-            mem_out=\"\$(\$B bench --dev \$dev --mode mem --sqtt --spm --pstate standard -o '$SCRATCH/live_mem.ktr')\"
-            echo \"\$alu_out\" | grep -q 'EXACT PER-DISPATCH'
-            echo \"\$alu_out\" | grep -q 'attribution:    ALU-BOUND'
-            echo \"\$mem_out\" | grep -q 'EXACT PER-DISPATCH'
-            echo \"\$mem_out\" | grep -q 'attribution:    MEM-BOUND'
-            echo \"PASS: \$dev attributed ALU-BOUND vs MEM-BOUND\"
-        done
+        # Live SPM/SQTT runs ONLY on non-display iGPU (renderD129) with explicit ACK
+        dev=/dev/dri/renderD129
+        echo \"--- Live ALU vs MEM on \$dev (non-display iGPU) ---\"
+        alu_out=\"\$(KDB_GPU_PROFILING_ACK=issue-4-fixed \$B bench --dev \$dev --mode alu --sqtt --spm --pstate standard -o '$SCRATCH/live_alu.ktr')\"
+        mem_out=\"\$(KDB_GPU_PROFILING_ACK=issue-4-fixed \$B bench --dev \$dev --mode mem --sqtt --spm --pstate standard -o '$SCRATCH/live_mem.ktr')\"
+        echo \"\$alu_out\" | grep -q 'EXACT PER-DISPATCH'
+        echo \"\$alu_out\" | grep -q 'attribution:    ALU-BOUND'
+        echo \"\$mem_out\" | grep -q 'EXACT PER-DISPATCH'
+        echo \"\$mem_out\" | grep -q 'attribution:    MEM-BOUND'
+        echo \"PASS: \$dev attributed ALU-BOUND vs MEM-BOUND\"
     "
 
-    FAULTS_AFTER="$(journalctl -k -b --no-pager | grep -cE 'page fault|ring .* timeout|GPU reset' || true)"
+    FAULTS_AFTER="$(journalctl -k -b --no-pager | grep -cE 'page fault|ring .* timeout|GPU reset|VRAM is lost' || true)"
     if [ "$FAULTS_AFTER" -gt "$FAULTS_BEFORE" ]; then
         echo "FAIL: new GPU faults detected ($FAULTS_BEFORE -> $FAULTS_AFTER)" >&2
-        journalctl -k -b --no-pager | grep -E 'page fault|ring .* timeout|GPU reset' | tail -n 10 >&2
+        journalctl -k -b --no-pager | grep -E 'page fault|ring .* timeout|GPU reset|VRAM is lost' | tail -n 10 >&2
         exit 1
     fi
-    echo "PASS: LIVE GPU tests on both gfx1032 & gfx1036 passed with ZERO new kernel faults ($FAULTS_BEFORE -> $FAULTS_AFTER)"
+    echo "PASS: LIVE GPU tests on iGPU gfx1036 passed with ZERO new kernel faults ($FAULTS_BEFORE -> $FAULTS_AFTER)"
 
     # Verify KTR report & deterministic Perfetto protobuf export on live-captured KTR
     rep_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" report "$SCRATCH/live_alu.ktr")"

@@ -3,8 +3,8 @@
 
 import "../desc/schema.asm" as khd
 
-amd_p_REG_COUNT   = 71
-amd_p_FIELD_COUNT = 72
+amd_p_REG_COUNT   = 72
+amd_p_FIELD_COUNT = 76
 amd_p_ENUM_COUNT  = 0
 
 region regs(base)
@@ -647,6 +647,15 @@ region regs(base)
     dword amd_p_f_70 - base
     dword 1
     qword 0
+    // [71] RLC_SPM_MC_CNTL @ 0x3b1c4 (4 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x3b1c4
+    dword amd_p_s_133 - base
+    dword khd.KHD_GEN_ALL
+    dword amd_p_f_71 - base
+    dword 4
+    qword 0
 end
 
 region fields(base)
@@ -1037,6 +1046,27 @@ amd_p_f_70:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
+amd_p_f_71:
+    dword amd_p_s_134 - base
+    byte 0, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_135 - base
+    byte 4, 2
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_136 - base
+    byte 8, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_137 - base
+    byte 9, 3
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
 end
 
 region enums(base)
@@ -1176,4 +1206,9 @@ amd_p_s_129: byte "PERFMON_SEGMENT_SIZE", 0
 amd_p_s_130: byte "GLOBAL_NUM_LINE", 0
 amd_p_s_131: byte "RLC_PERFMON_CLK_CNTL", 0
 amd_p_s_132: byte "PERFMON_CLOCK_STATE", 0
+amd_p_s_133: byte "RLC_SPM_MC_CNTL", 0
+amd_p_s_134: byte "RLC_SPM_VMID", 0
+amd_p_s_135: byte "RLC_SPM_POLICY", 0
+amd_p_s_136: byte "RLC_SPM_MTYPE_OVER", 0
+amd_p_s_137: byte "RLC_SPM_MTYPE", 0
 end

@@ -156,6 +156,7 @@ import "capture/gpuperf/pm4_emit.asm" as gppm4
 import "capture/gpuperf/sqtt_dec.asm" as sqtt
 import "capture/gpuperf/spm_dec.asm" as spm
 import "capture/gpuperf/ktr_emit.asm" as gpktr
+import "capture/gpuperf/guard.asm" as gpguard
 import "capture/gpuperf/live.asm" as gplive
 import "capture/gpuperf/report.asm" as gprep
 import "capture/gpuperf/commands.asm" as gpcmds
@@ -9764,6 +9765,7 @@ emit gppm4.text
 emit sqtt.text
 emit spm.text
 emit gpktr.text
+emit gpguard.text
 emit gplive.text
 emit gprep.text
 emit gpcmds.text
@@ -9827,6 +9829,7 @@ emit gtrap.rodata
 emit kfdbcmd.rodata
 emit gppm4.rodata
 emit gpktr.rodata
+emit gpguard.rodata
 emit gplive.rodata
 emit gprep.rodata
 emit gpcmds.rodata
@@ -10564,6 +10567,7 @@ rw_start:
     qword 0
     emit tlin.data
     emit kfdsig.data
+    emit gplive.data
 file_end:
 
 region bss, address=file_end
