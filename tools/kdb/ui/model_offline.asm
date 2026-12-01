@@ -237,7 +237,7 @@ contract off_load_chunk_cached
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 576
+    stack_max 544
     stack_net 0
 end
 
@@ -245,7 +245,7 @@ contract off_load_event_block
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 640
+    stack_max 608
     stack_net 0
 end
 
@@ -1597,16 +1597,16 @@ off_load_chunk_cached:
     mov rsi, qword [r8 + fmt.KidxChunkEntry.file_offset]
     mov r10, qword [r8 + fmt.KidxChunkEntry.first_seq]
     mov r11, qword [r8 + fmt.KidxChunkEntry.last_seq]
-    push r10
-    push r11
+    mov qword [rsp + 96], r10
+    mov qword [rsp + 104], r11
 
     mov rdi, qword [rbx + OfflineModel.ktr]
-    lea rdx, [rsp + 16]             // KtrChunkHeader*
+    mov rdx, rsp                    // KtrChunkHeader*
     mov rcx, qword [rbx + OfflineModel.ev_cache_buf]
     mov r8, qword [rbx + OfflineModel.ev_cache_cap]
     call rdr.ktr_reader_read_chunk_at
-    pop r11
-    pop r10
+    mov r10, qword [rsp + 96]
+    mov r11, qword [rsp + 104]
     test rax, rax
     js .olc_err
 

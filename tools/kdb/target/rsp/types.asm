@@ -34,6 +34,31 @@ RSP_FEAT_MULTIPROCESS = 0x0020
 RSP_FEAT_VCONT_C      = 0x0040
 RSP_FEAT_VCONT_S      = 0x0080
 RSP_FEAT_VCONT_T      = 0x0100
+RSP_FEAT_NONSTOP      = 0x0200
+RSP_FEAT_XFER_MEMMAP  = 0x0400
+RSP_FEAT_REV_STEP     = 0x0800
+RSP_FEAT_REV_CONT     = 0x1000
+
+// ---- Memory Map Region Types (qXfer:memory-map:read) ----
+RSP_MEM_RAM           = 0
+RSP_MEM_ROM           = 1
+RSP_MEM_FLASH         = 2
+RSP_MAX_MEM_REGIONS   = 64
+
+struct RspMemRegion
+    start:     u64              // +0  region start address
+    length:    u64              // +8  region byte length
+    kind:      u32              // +16 RSP_MEM_*
+    blocksize: u32              // +20 flash erase blocksize (0 for RAM/ROM)
+end
+assert RspMemRegion.SIZE == 24
+
+struct RspMemMap
+    regions_ptr: u64            // +0  pointer to RspMemRegion[cap]
+    cap:         u32            // +8
+    count:       u32            // +12
+end
+assert RspMemMap.SIZE == 16
 
 // ---- Architecture IDs ----
 RSP_ARCH_UNKNOWN    = 0
@@ -170,17 +195,23 @@ struct RspCtx
     no_ack:      u32            // +88 0=ack mode, 1=no-ack mode
     last_errno:  u32            // +92 last peer Enn error code
     max_retries: u32            // +96 max NAK/checksum retries
-    cur_pid:     i32            // +100
-    cur_tid:     i32            // +104
-    state:       u32            // +108 RSP_STATE_*
+    cur_pid:          i32       // +100
+    cur_tid:          i32       // +104
+    state:            u32       // +108 RSP_STATE_*
+    nonstop:          u32       // +112 0=all-stop, 1=QNonStop active
+    last_was_notif:   u32       // +116 1 if last recv_packet_any was '%' notification
+    pending_stop:     u32       // +120 1 if async %Stop captured during exchange
+    pending_stop_len: u32       // +124 byte length of stop body in notif_buf
+    notif_buf:        u8[128]   // +128 buffered async %Stop body (after "Stop:")
 end
-assert RspCtx.SIZE == 112
+assert RspCtx.SIZE == 256
 assert RspCtx.rx_buf == 32
 assert RspCtx.pkt_buf == 56
 assert RspCtx.tx_buf == 72
 assert RspCtx.packet_size == 80
 assert RspCtx.no_ack == 88
 assert RspCtx.state == 108
+assert RspCtx.nonstop == 112
 
 if_arch x86_64
     contract rsp_read_cb
