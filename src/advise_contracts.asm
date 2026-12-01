@@ -45,162 +45,84 @@ find_contract_for_sym:
     ret
 
 align 4
-// find_call_contract_at(x0=file, x1=line, x2=mod_idx) -> x0=ContractDecl* or 0
-// Parses `// advise:contract [mod.]name` on (file, line) and resolves to ContractDecl*.
-find_call_contract_at:
+// find_adv_annot_at(x0=file, x1=line, x2=kw_cstr, x3=kw_len) -> x0=arg_cstr or 0
+// Searches ST_ADV_IGNORES for `// <kw> <arg>` on (file, line) and returns pointer to <arg>.
+find_adv_annot_at:
     stp x29, x30, [sp, -96]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
     stp x25, x26, [sp, 64]
     str x27, [sp, 80]
-    sub sp, sp, 256             // [sp+0..127]=mod/name buf1, [sp+128..255]=name buf2
 
     mov x19, x0                 // file
     mov x20, x1                 // line
-    mov x21, x2                 // default mod_idx
-    cbz x19, .fcc_no
-    ldr x22, [x28, kyogre.ST_ADV_IGNORES]
-    ldr x23, [x28, kyogre.ST_ADV_IGNORE_LEN]
-    cbz x22, .fcc_no
-    mov x24, 0
-.fcc_lp:
-    cmp x24, x23
-    b.ge .fcc_no
+    mov x21, x2                 // kw_cstr
+    mov x22, x3                 // kw_len
+    cbz x19, .faa_no
+    ldr x23, [x28, kyogre.ST_ADV_IGNORES]
+    ldr x24, [x28, kyogre.ST_ADV_IGNORE_LEN]
+    cbz x23, .faa_no
+    mov x25, 0
+.faa_lp:
+    cmp x25, x24
+    b.ge .faa_no
     mov x3, kyogre.AI_IGN_SIZE
-    madd x25, x24, x3, x22
-    ldr x5, [x25, kyogre.AI_IGN_LINE]
+    madd x26, x25, x3, x23
+    ldr x5, [x26, kyogre.AI_IGN_LINE]
     cmp x5, x20
-    b.ne .fcc_nx
-    ldr x0, [x25, kyogre.AI_IGN_FILE]
+    b.ne .faa_nx
+    ldr x0, [x26, kyogre.AI_IGN_FILE]
     mov x1, x19
     bl sys.streq
-    cbz x0, .fcc_nx
+    cbz x0, .faa_nx
 
-    // Check if text starts with optional ws + "advise:contract" + ws
-    ldr x26, [x25, kyogre.AI_IGN_TEXT]
-.fcc_ws1:
-    ldrb w1, [x26]
+    ldr x27, [x26, kyogre.AI_IGN_TEXT]
+.faa_ws1:
+    ldrb w1, [x27]
     cmp w1, ' '
-    b.eq .fcc_ws1_n
+    b.eq .faa_ws1_n
     cmp w1, 9
-    b.ne .fcc_chk_kw
-.fcc_ws1_n:
-    add x26, x26, 1
-    b .fcc_ws1
-.fcc_chk_kw:
-    adr x27, .s_adv_ct_kw
+    b.ne .faa_chk_kw
+.faa_ws1_n:
+    add x27, x27, 1
+    b .faa_ws1
+.faa_chk_kw:
     mov x9, 0
-.fcc_kw_lp:
-    cmp x9, 15
-    b.ge .fcc_kw_ok
-    ldrb w1, [x26, x9]
-    ldrb w2, [x27, x9]
+.faa_kw_lp:
+    cmp x9, x22
+    b.ge .faa_kw_ok
+    ldrb w1, [x27, x9]
+    ldrb w2, [x21, x9]
     cmp w1, w2
-    b.ne .fcc_nx
+    b.ne .faa_nx
     add x9, x9, 1
-    b .fcc_kw_lp
-.fcc_kw_ok:
-    add x26, x26, 15
-    ldrb w1, [x26]
+    b .faa_kw_lp
+.faa_kw_ok:
+    add x27, x27, x22
+    ldrb w1, [x27]
     cmp w1, ' '
-    b.eq .fcc_ws2
+    b.eq .faa_ws2
     cmp w1, 9
-    b.ne .fcc_nx
-.fcc_ws2:
-    ldrb w1, [x26]
+    b.ne .faa_nx
+.faa_ws2:
+    ldrb w1, [x27]
     cmp w1, ' '
-    b.eq .fcc_ws2_n
+    b.eq .faa_ws2_n
     cmp w1, 9
-    b.ne .fcc_parse_id
-.fcc_ws2_n:
-    add x26, x26, 1
-    b .fcc_ws2
-.fcc_parse_id:
-    // Copy first identifier into [sp+0..126]
-    mov x9, 0
-.fcc_id1:
-    cmp x9, 126
-    b.ge .fcc_nx
-    ldrb w1, [x26]
-    cmp w1, '_'
-    b.eq .fcc_id1_c
-    cmp w1, '0'
-    b.lt .fcc_id1_end
-    cmp w1, '9'
-    b.le .fcc_id1_c
-    cmp w1, 'A'
-    b.lt .fcc_id1_end
-    cmp w1, 'Z'
-    b.le .fcc_id1_c
-    cmp w1, 'a'
-    b.lt .fcc_id1_end
-    cmp w1, 'z'
-    b.gt .fcc_id1_end
-.fcc_id1_c:
-    strb w1, [sp, x9]
-    add x9, x9, 1
-    add x26, x26, 1
-    b .fcc_id1
-.fcc_id1_end:
-    cbz x9, .fcc_nx
-    strb wzr, [sp, x9]
-
-    // Check for '.' -> mod.sym
-    ldrb w1, [x26]
-    cmp w1, '.'
-    b.ne .fcc_unqual
-    add x26, x26, 1
-    mov x9, 0
-    add x10, sp, 128
-.fcc_id2:
-    cmp x9, 126
-    b.ge .fcc_nx
-    ldrb w1, [x26]
-    cmp w1, '_'
-    b.eq .fcc_id2_c
-    cmp w1, '0'
-    b.lt .fcc_id2_end
-    cmp w1, '9'
-    b.le .fcc_id2_c
-    cmp w1, 'A'
-    b.lt .fcc_id2_end
-    cmp w1, 'Z'
-    b.le .fcc_id2_c
-    cmp w1, 'a'
-    b.lt .fcc_id2_end
-    cmp w1, 'z'
-    b.gt .fcc_id2_end
-.fcc_id2_c:
-    strb w1, [x10, x9]
-    add x9, x9, 1
-    add x26, x26, 1
-    b .fcc_id2
-.fcc_id2_end:
-    cbz x9, .fcc_nx
-    strb wzr, [x10, x9]
-    mov x0, sp
-    bl core.find_mod_by_name
-    cmp x0, 0
-    b.lt .fcc_nx
-    add x1, sp, 128
-    bl find_contract_for_sym
-    cbnz x0, .fcc_ret
-    b .fcc_nx
-
-.fcc_unqual:
-    mov x0, x21
-    mov x1, sp
-    bl find_contract_for_sym
-    cbnz x0, .fcc_ret
-
-.fcc_nx:
-    add x24, x24, 1
-    b .fcc_lp
-.fcc_no:
+    b.ne .faa_yes
+.faa_ws2_n:
+    add x27, x27, 1
+    b .faa_ws2
+.faa_yes:
+    mov x0, x27
+    b .faa_ret
+.faa_nx:
+    add x25, x25, 1
+    b .faa_lp
+.faa_no:
     mov x0, 0
-.fcc_ret:
-    add sp, sp, 256
+.faa_ret:
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
@@ -208,8 +130,398 @@ find_call_contract_at:
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 96
     ret
-.s_adv_ct_kw: byte "advise:contract", 0
+
 align 4
+// parse_mod_sym_from_text(x0=text, x1=default_mod, x2=buf1_128, x3=buf2_128) -> x0=mod_idx (-1 if bad), x1=sym_cstr (0 if bad)
+parse_mod_sym_from_text:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // text
+    mov x20, x1                 // default_mod
+    mov x21, x2                 // buf1
+    mov x22, x3                 // buf2
+    cbz x19, .pms_bad
+.pms_ws:
+    ldrb w1, [x19]
+    cmp w1, ' '
+    b.eq .pms_ws_n
+    cmp w1, 9
+    b.ne .pms_id1_s
+.pms_ws_n:
+    add x19, x19, 1
+    b .pms_ws
+.pms_id1_s:
+    mov x9, 0
+.pms_id1:
+    cmp x9, 126
+    b.ge .pms_bad
+    ldrb w1, [x19]
+    cmp w1, '_'
+    b.eq .pms_id1_c
+    cmp w1, '0'
+    b.lt .pms_id1_end
+    cmp w1, '9'
+    b.le .pms_id1_c
+    cmp w1, 'A'
+    b.lt .pms_id1_end
+    cmp w1, 'Z'
+    b.le .pms_id1_c
+    cmp w1, 'a'
+    b.lt .pms_id1_end
+    cmp w1, 'z'
+    b.gt .pms_id1_end
+.pms_id1_c:
+    strb w1, [x21, x9]
+    add x9, x9, 1
+    add x19, x19, 1
+    b .pms_id1
+.pms_id1_end:
+    cbz x9, .pms_bad
+    strb wzr, [x21, x9]
+    ldrb w1, [x19]
+    cmp w1, '.'
+    b.ne .pms_unqual
+    add x19, x19, 1
+    mov x9, 0
+.pms_id2:
+    cmp x9, 126
+    b.ge .pms_bad
+    ldrb w1, [x19]
+    cmp w1, '_'
+    b.eq .pms_id2_c
+    cmp w1, '0'
+    b.lt .pms_id2_end
+    cmp w1, '9'
+    b.le .pms_id2_c
+    cmp w1, 'A'
+    b.lt .pms_id2_end
+    cmp w1, 'Z'
+    b.le .pms_id2_c
+    cmp w1, 'a'
+    b.lt .pms_id2_end
+    cmp w1, 'z'
+    b.gt .pms_id2_end
+.pms_id2_c:
+    strb w1, [x22, x9]
+    add x9, x9, 1
+    add x19, x19, 1
+    b .pms_id2
+.pms_id2_end:
+    cbz x9, .pms_bad
+    strb wzr, [x22, x9]
+    mov x0, x21
+    bl core.find_mod_by_name
+    cmp x0, 0
+    b.lt .pms_bad
+    mov x1, x22
+    b .pms_ret
+.pms_unqual:
+    mov x0, x20
+    mov x1, x21
+    b .pms_ret
+.pms_bad:
+    mov x0, -1
+    mov x1, 0
+.pms_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+align 4
+// find_call_contract_at(x0=file, x1=line, x2=mod_idx) -> x0=ContractDecl* or 0
+find_call_contract_at:
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    sub sp, sp, 256
+    mov x19, x2
+    adr x2, d_s_adv_ct_kw
+    mov x3, 15
+    bl find_adv_annot_at
+    cbz x0, .fcc_no
+    mov x1, x19
+    mov x2, sp
+    add x3, sp, 128
+    bl parse_mod_sym_from_text
+    cmp x0, 0
+    b.lt .fcc_no
+    bl find_contract_for_sym
+    b .fcc_ret
+.fcc_no:
+    mov x0, 0
+.fcc_ret:
+    add sp, sp, 256
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+d_s_adv_ct_kw: byte "advise:contract", 0
+d_s_adv_cb_kw: byte "advise:callback", 0
+d_s_adv_vt_kw: byte "advise:vtable", 0
+d_s_adv_jt_kw: byte "advise:jumptable", 0
+align 4
+
+// maybe_record_cb_field(x0=mod_idx, x1=sname, x2=fname, x3=off, x4=file, x5=line)
+maybe_record_cb_field:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0                 // mod_idx
+    mov x20, x1                 // sname
+    mov x21, x2                 // fname ("Struct.field")
+    mov x22, x3                 // off
+    mov x23, x4                 // file
+    mov x24, x5                 // line
+    mov x0, x23
+    mov x1, x24
+    adr x2, d_s_adv_cb_kw
+    mov x3, 15
+    bl find_adv_annot_at
+    cbz x0, .mrc_ret
+    mov x9, x0                  // cb_text
+    ldr x1, [x28, kyogre.ST_CB_FIELDS]
+    cbnz x1, .mrc_have
+    mov x0, 512 * kyogre.CBF_SIZE
+    str x9, [sp, 64]
+    bl sys.alloc
+    ldr x9, [sp, 64]
+    mov x1, x0
+    str x1, [x28, kyogre.ST_CB_FIELDS]
+.mrc_have:
+    ldr x2, [x28, kyogre.ST_CB_FIELD_LEN]
+    cmp x2, 512
+    b.ge .mrc_ret
+    mov x3, kyogre.CBF_SIZE
+    madd x4, x2, x3, x1
+    str x19, [x4, kyogre.CBF_MOD]
+    str x20, [x4, kyogre.CBF_SNAME]
+    str x21, [x4, kyogre.CBF_FNAME]
+    str x22, [x4, kyogre.CBF_OFF]
+    str x23, [x4, kyogre.CBF_FILE]
+    str x24, [x4, kyogre.CBF_LINE]
+    str x9,  [x4, kyogre.CBF_TEXT]
+    add x2, x2, 1
+    str x2, [x28, kyogre.ST_CB_FIELD_LEN]
+.mrc_ret:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
+    ret
+
+// contract_satisfies_callback(x0=fn_ct, x1=cb_ct) -> x0=1 if sound, 0 if violated
+// Behavioral subtyping:
+//   1. fn.inputs <= cb.inputs  (caller provides >= what fn requires)
+//   2. cb.outputs <= fn.outputs (fn produces >= what caller expects)
+//   3. (fn.outputs | fn.clobbers) <= (cb.outputs | cb.clobbers); flags clobber <= cb
+//   4. cb.stack_max => fn.has_smax && fn.stack_max <= cb.stack_max
+//      cb.stack_net => fn.has_snet && fn.stack_net == cb.stack_net
+//   5. cb.noreturn => fn.noreturn
+contract_satisfies_callback:
+    // 1. Inputs: (fn.in & ~cb.in) == 0
+    ldr x2, [x0, kyogre.CT_IN_MASK]
+    ldr x3, [x1, kyogre.CT_IN_MASK]
+    bic x4, x2, x3
+    cbnz x4, .csc_no
+    ldr x2, [x0, kyogre.CT_IN_VEC]
+    ldr x3, [x1, kyogre.CT_IN_VEC]
+    bic x4, x2, x3
+    cbnz x4, .csc_no
+    // 2. Outputs: (cb.out & ~fn.out) == 0
+    ldr x2, [x0, kyogre.CT_OUT_MASK]
+    ldr x3, [x1, kyogre.CT_OUT_MASK]
+    bic x4, x3, x2
+    cbnz x4, .csc_no
+    ldr x5, [x0, kyogre.CT_OUT_VEC]
+    ldr x6, [x1, kyogre.CT_OUT_VEC]
+    bic x4, x6, x5
+    cbnz x4, .csc_no
+    // 3. Clobbers+outputs: ((fn.out|fn.clob) & ~(cb.out|cb.clob)) == 0
+    ldr x7, [x0, kyogre.CT_CLOB_MASK]
+    orr x7, x7, x2
+    ldr x8, [x1, kyogre.CT_CLOB_MASK]
+    orr x8, x8, x3
+    bic x4, x7, x8
+    cbnz x4, .csc_no
+    ldr x7, [x0, kyogre.CT_CLOB_VEC]
+    orr x7, x7, x5
+    ldr x8, [x1, kyogre.CT_CLOB_VEC]
+    orr x8, x8, x6
+    bic x4, x7, x8
+    cbnz x4, .csc_no
+    ldr x9, [x0, kyogre.CT_FLAGS]
+    ldr x10, [x1, kyogre.CT_FLAGS]
+    tst x9, kyogre.CT_FLG_CLOB_FLAGS
+    b.eq .csc_smax
+    tst x10, kyogre.CT_FLG_CLOB_FLAGS
+    b.eq .csc_no
+.csc_smax:
+    tst x10, kyogre.CT_FLG_HAS_SMAX
+    b.eq .csc_snet
+    tst x9, kyogre.CT_FLG_HAS_SMAX
+    b.eq .csc_no
+    ldr x2, [x0, kyogre.CT_STACK_MAX]
+    ldr x3, [x1, kyogre.CT_STACK_MAX]
+    cmp x2, x3
+    b.hi .csc_no
+.csc_snet:
+    tst x10, kyogre.CT_FLG_HAS_SNET
+    b.eq .csc_noret
+    tst x9, kyogre.CT_FLG_HAS_SNET
+    b.eq .csc_no
+    ldr x2, [x0, kyogre.CT_STACK_NET]
+    ldr x3, [x1, kyogre.CT_STACK_NET]
+    cmp x2, x3
+    b.ne .csc_no
+.csc_noret:
+    tst x10, kyogre.CT_FLG_NORETURN
+    b.eq .csc_yes
+    tst x9, kyogre.CT_FLG_NORETURN
+    b.eq .csc_no
+.csc_yes:
+    mov x0, 1
+    ret
+.csc_no:
+    mov x0, 0
+    ret
+
+align 4
+// lookup_cb_field(x0=mod_idx, x1=fname_cstr) -> x0=CbFieldRec* or 0
+lookup_cb_field:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0
+    mov x20, x1
+    ldr x21, [x28, kyogre.ST_CB_FIELDS]
+    ldr x22, [x28, kyogre.ST_CB_FIELD_LEN]
+    cbz x21, .lcf_no
+    mov x23, 0
+.lcf_lp:
+    cmp x23, x22
+    b.ge .lcf_no
+    mov x3, kyogre.CBF_SIZE
+    madd x24, x23, x3, x21
+    ldr x4, [x24, kyogre.CBF_MOD]
+    cmp x4, x19
+    b.ne .lcf_nx
+    ldr x0, [x24, kyogre.CBF_FNAME]
+    mov x1, x20
+    bl sys.streq
+    cbnz x0, .lcf_yes
+.lcf_nx:
+    add x23, x23, 1
+    b .lcf_lp
+.lcf_yes:
+    mov x0, x24
+    b .lcf_ret
+.lcf_no:
+    mov x0, 0
+.lcf_ret:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// find_cb_field_for_expr(x0=stmt, x1=expr) -> x0=CbFieldRec* or 0
+find_cb_field_for_expr:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0                 // stmt
+    mov x20, x1                 // expr
+    cbz x20, .fcfe_no
+    ldr x2, [x28, kyogre.ST_CB_FIELD_LEN]
+    cbz x2, .fcfe_no
+    ldr x21, [x20, kyogre.EX_KIND]
+    cmp x21, kyogre.EXPR_QUAL
+    b.eq .fcfe_qual
+    cmp x21, kyogre.EXPR_SYM
+    b.eq .fcfe_sym
+    cmp x21, kyogre.EXPR_BINARY
+    b.ne .fcfe_no
+    ldr x2, [x20, kyogre.EX_OP]
+    cmp x2, '+'
+    b.ne .fcfe_no
+    mov x0, x19
+    ldr x1, [x20, kyogre.EX_A]
+    bl find_cb_field_for_expr
+    cbnz x0, .fcfe_ret
+    mov x0, x19
+    ldr x1, [x20, kyogre.EX_B]
+    bl find_cb_field_for_expr
+    b .fcfe_ret
+.fcfe_sym:
+    ldr x0, [x19, kyogre.SN_MOD]
+    ldr x1, [x20, kyogre.EX_B]
+    bl lookup_cb_field
+    b .fcfe_ret
+.fcfe_qual:
+    ldr x0, [x20, kyogre.EX_A]
+    bl core.find_mod_by_name
+    cmp x0, 0
+    b.lt .fcfe_q_local
+    ldr x1, [x20, kyogre.EX_B]
+    bl lookup_cb_field
+    b .fcfe_ret
+.fcfe_q_local:
+    ldr x0, [x20, kyogre.EX_A]
+    ldr x1, [x20, kyogre.EX_B]
+    bl sys.str_join_dot
+    mov x1, x0
+    ldr x0, [x19, kyogre.SN_MOD]
+    bl lookup_cb_field
+    b .fcfe_ret
+.fcfe_no:
+    mov x0, 0
+.fcfe_ret:
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// resolve_cb_field_contract(x0=CbFieldRec*) -> x0=ContractDecl* or 0
+resolve_cb_field_contract:
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    sub sp, sp, 256
+    mov x19, x0
+    ldr x0, [x19, kyogre.CBF_TEXT]
+    ldr x1, [x19, kyogre.CBF_MOD]
+    mov x2, sp
+    add x3, sp, 128
+    bl parse_mod_sym_from_text
+    cmp x0, 0
+    b.lt .rcfc_no
+    bl find_contract_for_sym
+    b .rcfc_ret
+.rcfc_no:
+    mov x0, 0
+.rcfc_ret:
+    add sp, sp, 256
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// cstate_clear_reg_sym(x0=ContractState*, x1=gp_mask)
+cstate_clear_reg_sym:
+    add x2, x0, advise.CS_REG_SYM
+    mov x3, 0
+.ccrs_lp:
+    cbz x1, .ccrs_ret
+    tst x1, 1
+    b.eq .ccrs_nx
+    str xzr, [x2, x3, lsl 3]
+.ccrs_nx:
+    lsr x1, x1, 1
+    add x3, x3, 1
+    cmp x3, 32
+    b.lt .ccrs_lp
+.ccrs_ret:
+    ret
 
 // cstate_invalidate_slot(x0=ContractState*, x1=frame_off)
 cstate_invalidate_slot:
@@ -393,7 +705,7 @@ cstate_clobber:
     ldr x3, [x0, advise.CS_UNSP_VEC]
     orr x3, x3, x2
     str x3, [x0, advise.CS_UNSP_VEC]
-    ret
+    b cstate_clear_reg_sym
 
 // check_unsp_a64_reads(x0=state, x1=Insn*) -> x0=mask of unspecified registers meaningfully read
 check_unsp_a64_reads:
@@ -565,6 +877,9 @@ apply_callee_state:
     ldr x2, [x20, kyogre.CT_OUT_VEC]
     mov x0, x19
     bl cstate_define
+    ldr x1, [x20, kyogre.CT_OUT_MASK]
+    mov x0, x19
+    bl cstate_clear_reg_sym
     ldr x1, [sp], 16
     mov x0, x21
     ldr x21, [sp, 32]
@@ -699,8 +1014,26 @@ cstate_merge:
 .csm_idn:
     str x8, [x19, advise.CS_NSLOTS]
     cmp x8, x22
-    b.eq .csm_done
+    b.eq .csm_rsym
     mov x21, 1
+.csm_rsym:
+    // Intersect CS_REG_SYM[0..31]: if dst[i] != 0 && dst[i] != src[i], clear to 0
+    add x6, x19, advise.CS_REG_SYM
+    add x7, x20, advise.CS_REG_SYM
+    mov x9, 0
+.csm_rlp:
+    cmp x9, 32
+    b.ge .csm_done
+    ldr x11, [x6, x9, lsl 3]
+    cbz x11, .csm_rnx
+    ldr x12, [x7, x9, lsl 3]
+    cmp x11, x12
+    b.eq .csm_rnx
+    str xzr, [x6, x9, lsl 3]
+    mov x21, 1
+.csm_rnx:
+    add x9, x9, 1
+    b .csm_rlp
 .csm_done:
     mov x0, x21
     mov x1, 0
@@ -768,6 +1101,405 @@ s_st_unpr: byte "[UNPROVEN] ", 0
 d_s_lp:      byte " (", 0
 d_s_rp_em:   byte ") ", 0xe2, 0x80, 0x94, " ", 0
 
+align 4
+// verify_cb_store(x0=CbFieldRec*, x1=reg_sym_val) -> x0=0(ok) / 1(violated) / 2(unproven)
+verify_cb_store:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0                 // cbf
+    mov x20, x1                 // sym_val: 0=unknown, 1=null, >=2=(sym_idx+2)
+    cmp x20, 1
+    b.eq .vcs_ok                // literal NULL allowed
+    cbz x20, .vcs_unp           // untyped / unknown
+    mov x0, x19
+    bl resolve_cb_field_contract
+    cbz x0, .vcs_unp
+    mov x21, x0                 // cb_ct
+    sub x0, x20, 2
+    bl core.sym_ptr
+    ldr x1, [x0, kyogre.SM_KIND]
+    cbnz x1, .vcs_unp           // not a label
+    ldr x1, [x0, kyogre.SM_NAME]
+    ldr x0, [x0, kyogre.SM_MOD]
+    bl find_contract_for_sym
+    cbz x0, .vcs_unp            // uncontracted target
+    mov x1, x21
+    bl contract_satisfies_callback
+    cbz x0, .vcs_viol
+.vcs_ok:
+    mov x0, 0
+    b .vcs_ret
+.vcs_viol:
+    mov x0, 1
+    b .vcs_ret
+.vcs_unp:
+    mov x0, 2
+.vcs_ret:
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// verify_data_item_against_cb(x0=stmt, x1=expr, x2=cb_ct) -> x0=0(ok)/1(viol)/2(unproven)
+verify_data_item_against_cb:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0                 // stmt
+    mov x20, x1                 // expr
+    mov x21, x2                 // cb_ct
+    cbz x21, .vdi_unp
+    bl advise.resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .vdi_try_zero
+    bl core.sym_ptr
+    ldr x1, [x0, kyogre.SM_KIND]
+    cbnz x1, .vdi_unp
+    ldr x1, [x0, kyogre.SM_NAME]
+    ldr x0, [x0, kyogre.SM_MOD]
+    bl find_contract_for_sym
+    cbz x0, .vdi_unp
+    mov x1, x21
+    bl contract_satisfies_callback
+    cbz x0, .vdi_viol
+    mov x0, 0
+    b .vdi_ret
+.vdi_try_zero:
+    mov x0, x19
+    mov x1, x20
+    bl advise.eval_pure_i64
+    cbz x1, .vdi_unp
+    cbnz x0, .vdi_unp
+    mov x0, 0
+    b .vdi_ret
+.vdi_viol:
+    mov x0, 1
+    b .vdi_ret
+.vdi_unp:
+    mov x0, 2
+.vdi_ret:
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// find_cb_field_at_off(x0=mod_idx, x1=sname, x2=off) -> x0=CbFieldRec* or 0
+find_cb_field_at_off:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    ldr x22, [x28, kyogre.ST_CB_FIELDS]
+    ldr x23, [x28, kyogre.ST_CB_FIELD_LEN]
+    cbz x22, .fco_no
+    mov x24, 0
+.fco_lp:
+    cmp x24, x23
+    b.ge .fco_no
+    mov x3, kyogre.CBF_SIZE
+    madd x9, x24, x3, x22
+    ldr x4, [x9, kyogre.CBF_MOD]
+    cmp x4, x19
+    b.ne .fco_nx
+    ldr x4, [x9, kyogre.CBF_OFF]
+    cmp x4, x21
+    b.ne .fco_nx
+    ldr x0, [x9, kyogre.CBF_SNAME]
+    mov x1, x20
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .fco_yes
+.fco_nx:
+    add x24, x24, 1
+    b .fco_lp
+.fco_yes:
+    mov x0, x9
+    b .fco_ret
+.fco_no:
+    mov x0, 0
+.fco_ret:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// check_callback_vtables(x0=AdviseCtx*)
+// Verifies static vtable labels (`// advise:vtable [mod.]StructName`) and
+// callback-annotated data statements (`// advise:callback [mod.]cb_contract`).
+check_callback_vtables:
+    stp x29, x30, [sp, -112]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    sub sp, sp, 320             // [sp+0..127]=buf1, [sp+128..255]=buf2, [sp+256..319]=locals
+
+    mov x19, x0                 // ctx
+    ldr x20, [x28, kyogre.ST_STMT_LEN]
+    mov x21, 0                  // si = 0
+.ccv_lp:
+    cmp x21, x20
+    b.ge .ccv_done
+    mov x0, x21
+    bl core.stmt_ptr
+    mov x22, x0                 // st
+    ldr x1, [x22, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_LABEL
+    b.eq .ccv_chk_vt
+    cmp x1, kyogre.STMT_DATA
+    b.eq .ccv_chk_cbdata
+    b .ccv_nx
+
+.ccv_chk_vt:
+    ldr x0, [x22, kyogre.SN_FILE]
+    ldr x1, [x22, kyogre.SN_LINE]
+    adr x2, d_s_adv_vt_kw
+    mov x3, 13
+    bl find_adv_annot_at
+    cbz x0, .ccv_nx
+    ldr x1, [x22, kyogre.SN_MOD]
+    mov x2, sp
+    add x3, sp, 128
+    bl parse_mod_sym_from_text
+    cmp x0, 0
+    b.lt .ccv_nx
+    str x0, [sp, 256]           // struct_mod
+    str x1, [sp, 264]           // struct_name
+    // Walk consecutive STMT_DATA starting at si + 1
+    add x23, x21, 1             // cur_si
+    mov x24, 0                  // byte offset
+    mov x25, 0                  // status: 0=ok, 1=viol, 2=unp
+    mov x26, 0                  // checked_count
+.ccv_vt_dlp:
+    cmp x23, x20
+    b.ge .ccv_vt_rep
+    mov x0, x23
+    bl core.stmt_ptr
+    mov x27, x0                 // dst
+    ldr x1, [x27, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_DATA
+    b.ne .ccv_vt_rep
+    ldr x2, [x27, kyogre.SN_ARG1] // elem_size
+    ldr x3, [x27, kyogre.SN_ARG2] // DataItem*
+    ldr x4, [x27, kyogre.SN_ARG3] // count
+    str x2, [sp, 272]
+    str x3, [sp, 280]
+    str x4, [sp, 288]
+    str xzr, [sp, 296]          // item_idx = 0
+.ccv_vt_ilp:
+    ldr x5, [sp, 296]
+    ldr x4, [sp, 288]
+    cmp x5, x4
+    b.ge .ccv_vt_dnx
+    ldr x0, [sp, 256]           // struct_mod
+    ldr x1, [sp, 264]           // struct_name
+    mov x2, x24                 // off
+    bl find_cb_field_at_off
+    cbz x0, .ccv_vt_inxt
+    add x26, x26, 1
+    bl resolve_cb_field_contract
+    mov x2, x0                  // cb_ct
+    ldr x5, [sp, 296]
+    ldr x3, [sp, 280]
+    mov x6, kyogre.DI_SIZE
+    madd x7, x5, x6, x3
+    ldr x8, [x7, kyogre.DI_KIND]
+    cbnz x8, .ccv_vt_unp
+    mov x0, x27
+    ldr x1, [x7, kyogre.DI_PTR]
+    bl verify_data_item_against_cb
+    cbz x0, .ccv_vt_inxt
+    cmp x0, 1
+    b.ne .ccv_vt_unp
+    mov x25, 1
+    b .ccv_vt_inxt
+.ccv_vt_unp:
+    cmp x25, 1
+    b.eq .ccv_vt_inxt
+    mov x25, 2
+.ccv_vt_inxt:
+    ldr x2, [sp, 272]
+    add x24, x24, x2
+    ldr x5, [sp, 296]
+    add x5, x5, 1
+    str x5, [sp, 296]
+    b .ccv_vt_ilp
+.ccv_vt_dnx:
+    add x23, x23, 1
+    b .ccv_vt_dlp
+
+.ccv_vt_rep:
+    cbz x26, .ccv_vt_empty
+    b .ccv_vt_emit
+.ccv_vt_empty:
+    mov x25, 2                  // no callback fields matched -> UNPROVEN
+.ccv_vt_emit:
+    // Get label name from st.SN_ARG1 (sym_idx)
+    ldr x0, [x22, kyogre.SN_ARG1]
+    bl core.sym_ptr
+    ldr x23, [x0, kyogre.SM_NAME]
+    ldr x0, [x22, kyogre.SN_MOD]
+    bl core.mod_ptr
+    ldr x24, [x0, kyogre.MOD_NAME]
+    cmp x25, 0
+    b.eq .ccv_vt_ok
+    cmp x25, 1
+    b.eq .ccv_vt_viol
+    // UNPROVEN
+    mov x0, x19
+    adr x1, s_st_unpr
+    mov x2, x24
+    mov x3, x23
+    ldr x4, [x22, kyogre.SN_FILE]
+    ldr x5, [x22, kyogre.SN_LINE]
+    adr x6, d_s_cb_vt_unp
+    bl print_contract_line
+    adr x0, d_r_cunpr
+    bl advise.is_rule_hidden
+    cbnz x0, .ccv_nx
+    adr x0, d_s_cu_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_cunpr
+    ldr x2, [x22, kyogre.SN_FILE]
+    ldr x3, [x22, kyogre.SN_LINE]
+    adr x4, d_s_cb_vt_unp
+    adr x5, d_s_cb_vt_unp
+    adr x6, d_s_cu_can
+    adr x7, d_s_cb_vt_unp
+    bl advise.push_finding
+    add sp, sp, 16
+    b .ccv_nx
+.ccv_vt_viol:
+    mov x0, x19
+    adr x1, s_st_viol
+    mov x2, x24
+    mov x3, x23
+    ldr x4, [x22, kyogre.SN_FILE]
+    ldr x5, [x22, kyogre.SN_LINE]
+    adr x6, d_s_cb_vt_viol
+    bl print_contract_line
+    adr x0, d_r_cviol
+    bl advise.is_rule_hidden
+    cbnz x0, .ccv_nx
+    adr x0, d_s_cv_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_cviol
+    ldr x2, [x22, kyogre.SN_FILE]
+    ldr x3, [x22, kyogre.SN_LINE]
+    adr x4, d_s_cb_vt_viol
+    adr x5, d_s_cb_vt_viol
+    adr x6, d_s_cb_vt_viol
+    adr x7, d_s_cb_vt_viol
+    bl advise.push_finding
+    add sp, sp, 16
+    b .ccv_nx
+.ccv_vt_ok:
+    mov x0, x19
+    adr x1, s_st_prov
+    mov x2, x24
+    mov x3, x23
+    ldr x4, [x22, kyogre.SN_FILE]
+    ldr x5, [x22, kyogre.SN_LINE]
+    adr x6, d_s_cb_vt_ok
+    bl print_contract_line
+    b .ccv_nx
+
+.ccv_chk_cbdata:
+    ldr x0, [x22, kyogre.SN_FILE]
+    ldr x1, [x22, kyogre.SN_LINE]
+    adr x2, d_s_adv_cb_kw
+    mov x3, 15
+    bl find_adv_annot_at
+    cbz x0, .ccv_nx
+    ldr x1, [x22, kyogre.SN_MOD]
+    mov x2, sp
+    add x3, sp, 128
+    bl parse_mod_sym_from_text
+    cmp x0, 0
+    b.lt .ccv_nx
+    bl find_contract_for_sym
+    mov x27, x0                 // cb_ct (0 -> unp)
+    ldr x23, [x22, kyogre.SN_ARG2] // DataItem*
+    ldr x24, [x22, kyogre.SN_ARG3] // count
+    mov x25, 0                  // status
+    mov x26, 0                  // i
+.ccv_cd_lp:
+    cmp x26, x24
+    b.ge .ccv_cd_rep
+    mov x6, kyogre.DI_SIZE
+    madd x7, x26, x6, x23
+    ldr x8, [x7, kyogre.DI_KIND]
+    cbnz x8, .ccv_cd_unp
+    mov x0, x22
+    ldr x1, [x7, kyogre.DI_PTR]
+    mov x2, x27
+    bl verify_data_item_against_cb
+    cbz x0, .ccv_cd_nx
+    cmp x0, 1
+    b.ne .ccv_cd_unp
+    mov x25, 1
+    b .ccv_cd_nx
+.ccv_cd_unp:
+    cmp x25, 1
+    b.eq .ccv_cd_nx
+    mov x25, 2
+.ccv_cd_nx:
+    add x26, x26, 1
+    b .ccv_cd_lp
+.ccv_cd_rep:
+    ldr x0, [x22, kyogre.SN_MOD]
+    bl core.mod_ptr
+    ldr x24, [x0, kyogre.MOD_NAME]
+    adr x23, d_s_cb_data_nm
+    cmp x25, 0
+    b.eq .ccv_vt_ok
+    cmp x25, 1
+    b.eq .ccv_vt_viol
+    mov x0, x19
+    adr x1, s_st_unpr
+    mov x2, x24
+    mov x3, x23
+    ldr x4, [x22, kyogre.SN_FILE]
+    ldr x5, [x22, kyogre.SN_LINE]
+    adr x6, d_s_cb_vt_unp
+    bl print_contract_line
+    adr x0, d_r_cunpr
+    bl advise.is_rule_hidden
+    cbnz x0, .ccv_nx
+    adr x0, d_s_cu_cs
+    str x0, [sp, -16]!
+    mov x0, x19
+    adr x1, d_r_cunpr
+    ldr x2, [x22, kyogre.SN_FILE]
+    ldr x3, [x22, kyogre.SN_LINE]
+    adr x4, d_s_cb_vt_unp
+    adr x5, d_s_cb_vt_unp
+    adr x6, d_s_cu_can
+    adr x7, d_s_cb_vt_unp
+    bl advise.push_finding
+    add sp, sp, 16
+.ccv_nx:
+    add x21, x21, 1
+    b .ccv_lp
+.ccv_done:
+    add sp, sp, 320
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 112
+    ret
+
 // ---- check_contracts(x0=AdviseCtx*) ----
 // Local frame variables for a single contract verification:
 //   [sp+96]  = ci (contract index)
@@ -804,7 +1536,7 @@ check_contracts:
     stp x23, x24, [sp, 48]
     stp x25, x26, [sp, 64]
     str x27, [sp, 80]
-    sub sp, sp, 912             // frame locals [sp+0 .. sp+911]
+    sub sp, sp, 1168            // frame locals [sp+0 .. sp+1167]
 
     mov x19, x0                 // ctx
     ldr x20, [x28, kyogre.ST_CONTRACT_LEN]
@@ -941,7 +1673,7 @@ check_contracts:
     str x2, [sp, 232]           // unproven_reason
     str xzr, [sp, 240]          // ret_in_noreturn
     str xzr, [sp, 248]          // steps
-    str xzr, [sp, 904]          // value-read violation
+    str xzr, [sp, 1160]         // value-read / callback violation
     str x26, [sp, 288]          // unproven_stmt = entry_idx
     // expected_net
     ldr x3, [x25, kyogre.CT_FLAGS]
@@ -957,7 +1689,7 @@ check_contracts:
     cmp x1, x2
     b.eq .cc_wl_done
     ldr x3, [sp, 248]           // steps
-    cmp x3, 8192
+    cmp x3, 32768
     b.ge .cc_wl_done
     add x3, x3, 1
     str x3, [sp, 248]
@@ -1061,7 +1793,7 @@ check_contracts:
     bl check_unsp_a64_reads
     cbz x0, .ca_after_read
     mov x1, 1
-    str x1, [sp, 904]
+    str x1, [sp, 1160]
 .ca_after_read:
 
     // 1. ret
@@ -1092,7 +1824,7 @@ check_contracts:
     cbz x0, .ca_chk_blr
     ldr x4, [x27, kyogre.SN_MECH_CALL]
     cbnz x4, .ca_mech
-    b .ca_indir
+    b .cc_try_jumptable
 .ca_chk_blr:
     ldr x0, [sp, 24]
     adr x1, d_cm_blr
@@ -1129,7 +1861,7 @@ check_contracts:
     orr x1, x0, x1
     cbz x1, .ca_mech_effects
     mov x1, 2
-    str x1, [sp, 904]
+    str x1, [sp, 1160]
 .ca_mech_effects:
     ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
@@ -1234,7 +1966,7 @@ check_contracts:
     orr x1, x0, x1
     cbz x1, .ca_bl_effects
     mov x1, 2
-    str x1, [sp, 904]           // unavailable call input
+    str x1, [sp, 1160]          // unavailable call input
 .ca_bl_effects:
     ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
@@ -1714,12 +2446,56 @@ check_contracts:
     str x11, [sp, 296 + advise.CS_SDEPTH]
     b .cc_propagate
 .ca_str_nonsp:
+    // Check if storing into a callback-typed struct field
+    ldr x1, [x13, a64_enc.AO_E]
+    cbz x1, .ca_str_nonsp_wb
+    mov x0, x27
+    bl find_cb_field_for_expr
+    cbz x0, .ca_str_nonsp_wb
+    mov x9, x0                  // cbf
+    ldr x12, [sp, 40]
+    mov x1, 0                   // default unknown
+    ldr x2, [x12, a64_enc.AO_KIND]
+    cmp x2, a64_enc.AOP_REG
+    b.ne .ca_str_cb_v
+    ldr x3, [x12, a64_enc.AO_A]
+    cmp x3, a64_enc.RCLS_X
+    b.ne .ca_str_cb_v
+    ldr x4, [x12, a64_enc.AO_B]
+    cmp x4, 31
+    b.eq .ca_str_cb_null
+    add x5, sp, 296 + advise.CS_REG_SYM
+    ldr x1, [x5, x4, lsl 3]
+    b .ca_str_cb_v
+.ca_str_cb_null:
+    mov x1, 1
+.ca_str_cb_v:
+    mov x0, x9
+    bl verify_cb_store
+    cbz x0, .ca_str_nonsp_wb
+    cmp x0, 1
+    b.ne .ca_str_cb_unp
+    mov x1, 4
+    str x1, [sp, 1160]
+    b .ca_str_nonsp_wb
+.ca_str_cb_unp:
+    ldr x1, [sp, 224]
+    cbnz x1, .ca_str_nonsp_wb
+    mov x1, 1
+    str x1, [sp, 224]
+    str x26, [sp, 288]
+    adr x1, d_s_ct_cb_unp
+    str x1, [sp, 232]
+.ca_str_nonsp_wb:
+    ldr x12, [sp, 40]
+    add x13, x12, a64_enc.AO_SIZE
     ldr x3, [x13, a64_enc.AO_A]
     cmp x3, a64_enc.AMEM_PRE
     b.eq .ca_str_wb
     cmp x3, a64_enc.AMEM_POST
     b.ne .cc_propagate
 .ca_str_wb:
+    ldr x2, [x13, a64_enc.AO_B]
     mov x4, 1
     lsl x4, x4, x2
     ldr x5, [sp, 296 + advise.CS_MREGS]
@@ -2085,6 +2861,7 @@ check_contracts:
 .ca_dst_gp:
     cmp x4, 31
     b.ge .ca_pair_chk
+    str x4, [sp, 48]            // save dst reg
     mov x5, 1
     lsl x5, x5, x4
     ldr x6, [sp, 296 + advise.CS_MREGS]
@@ -2094,6 +2871,71 @@ check_contracts:
     mov x2, 0
     add x0, sp, 296
     bl cstate_define
+    // Update CS_REG_SYM[dst] for adr/mov, otherwise clear
+    ldr x4, [sp, 48]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str xzr, [x5, x4, lsl 3]
+    ldr x11, [sp, 32]
+    cmp x11, 2
+    b.ne .ca_pair_chk
+    ldr x0, [sp, 24]
+    adr x1, d_cm_adr
+    bl sys.streq
+    cbz x0, .ca_dst_chk_mov
+    ldr x12, [sp, 40]
+    add x13, x12, a64_enc.AO_SIZE
+    ldr x2, [x13, a64_enc.AO_KIND]
+    cmp x2, a64_enc.AOP_IMM
+    b.ne .ca_pair_chk
+    mov x0, x27
+    ldr x1, [x13, a64_enc.AO_E]
+    bl advise.resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .ca_pair_chk
+    add x0, x0, 2
+    ldr x4, [sp, 48]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str x0, [x5, x4, lsl 3]
+    b .ca_pair_chk
+.ca_dst_chk_mov:
+    ldr x0, [sp, 24]
+    adr x1, advise.m_mov
+    bl sys.streq
+    cbz x0, .ca_pair_chk
+    ldr x12, [sp, 40]
+    add x13, x12, a64_enc.AO_SIZE
+    ldr x2, [x13, a64_enc.AO_KIND]
+    cmp x2, a64_enc.AOP_REG
+    b.eq .ca_dst_mov_reg
+    cmp x2, a64_enc.AOP_IMM
+    b.ne .ca_pair_chk
+    mov x0, x27
+    ldr x1, [x13, a64_enc.AO_E]
+    bl advise.eval_pure_i64
+    cbz x1, .ca_pair_chk
+    cbnz x0, .ca_pair_chk
+    mov x0, 1
+    ldr x4, [sp, 48]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str x0, [x5, x4, lsl 3]
+    b .ca_pair_chk
+.ca_dst_mov_reg:
+    ldr x3, [x13, a64_enc.AO_A]
+    cmp x3, a64_enc.RCLS_X
+    b.ne .ca_pair_chk
+    ldr x6, [x13, a64_enc.AO_B]
+    cmp x6, 31
+    b.eq .ca_dst_mov_zr
+    add x5, sp, 296 + advise.CS_REG_SYM
+    ldr x0, [x5, x6, lsl 3]
+    ldr x4, [sp, 48]
+    str x0, [x5, x4, lsl 3]
+    b .ca_pair_chk
+.ca_dst_mov_zr:
+    mov x0, 1
+    ldr x4, [sp, 48]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str x0, [x5, x4, lsl 3]
 
 .ca_pair_chk:
     // Non-SP stp/ldp/ldnp pre/post base update & 2nd loaded reg
@@ -2193,7 +3035,7 @@ check_contracts:
     bl check_unsp_x86_reads
     cbz x0, .cx_after_read
     mov x1, 1
-    str x1, [sp, 904]
+    str x1, [sp, 1160]
 .cx_after_read:
 
     // 1. ret
@@ -2258,7 +3100,7 @@ check_contracts:
     orr x1, x0, x1
     cbz x1, .cx_apply_effects
     mov x1, 2
-    str x1, [sp, 904]
+    str x1, [sp, 1160]
 .cx_apply_effects:
     ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
@@ -2323,7 +3165,7 @@ check_contracts:
     orr x1, x0, x1
     cbz x1, .cx_mc_fx
     mov x1, 2
-    str x1, [sp, 904]
+    str x1, [sp, 1160]
 .cx_mc_fx:
     ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
@@ -2388,11 +3230,11 @@ check_contracts:
     str xzr, [sp, 256]
     ldr x11, [sp, 32]
     cmp x11, 1
-    b.ne .ca_indir
+    b.ne .cc_try_jumptable
     ldr x12, [sp, 40]
     ldr x2, [x12, x86_enc.XO_KIND]
     cmp x2, x86_enc.XOP_IMM
-    b.ne .ca_indir
+    b.ne .cc_try_jumptable
     mov x0, x27
     ldr x1, [x12, x86_enc.XO_BASE_CLS]
     bl advise.resolve_expr_to_label_sym
@@ -2687,6 +3529,70 @@ check_contracts:
     ldr x2, [x12, x86_enc.XO_KIND]
     cmp x2, x86_enc.XOP_MEM
     b.ne .cx_mr_ld
+    // If GP mov to memory with callback-typed struct field disp, verify stored value
+    ldr x14, [sp, 56]
+    cbnz x14, .cx_mr_st_spchk
+    ldr x1, [x12, x86_enc.XO_DISP]
+    cbz x1, .cx_mr_st_spchk
+    mov x0, x27
+    bl find_cb_field_for_expr
+    cbz x0, .cx_mr_st_spchk
+    str x0, [sp, 48]            // cbf
+    ldr x12, [sp, 40]
+    add x13, x12, x86_enc.XO_SIZE
+    mov x1, 0                   // default unknown
+    ldr x2, [x13, x86_enc.XO_KIND]
+    cmp x2, x86_enc.XOP_REG
+    b.eq .cx_cb_st_reg
+    cmp x2, x86_enc.XOP_IMM
+    b.ne .cx_cb_st_ver
+    mov x0, x27
+    ldr x1, [x13, x86_enc.XO_BASE_CLS]
+    bl advise.resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .cx_cb_st_imm0
+    add x1, x0, 2
+    b .cx_cb_st_ver
+.cx_cb_st_imm0:
+    ldr x12, [sp, 40]
+    add x13, x12, x86_enc.XO_SIZE
+    mov x0, x27
+    ldr x1, [x13, x86_enc.XO_BASE_CLS]
+    bl advise.eval_pure_i64
+    cbz x1, .cx_cb_st_i0_unk
+    cbnz x0, .cx_cb_st_i0_unk
+    mov x1, 1
+    b .cx_cb_st_ver
+.cx_cb_st_i0_unk:
+    mov x1, 0
+    b .cx_cb_st_ver
+.cx_cb_st_reg:
+    ldr x3, [x13, x86_enc.XO_RCLS]
+    cmp x3, x86_enc.XR_GP64
+    b.ne .cx_cb_st_ver
+    ldr x4, [x13, x86_enc.XO_RNUM]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    ldr x1, [x5, x4, lsl 3]
+.cx_cb_st_ver:
+    ldr x0, [sp, 48]
+    bl verify_cb_store
+    cbz x0, .cx_mr_st_spchk
+    cmp x0, 1
+    b.ne .cx_cb_st_unp
+    mov x1, 4
+    str x1, [sp, 1160]
+    b .cx_mr_st_spchk
+.cx_cb_st_unp:
+    ldr x1, [sp, 224]
+    cbnz x1, .cx_mr_st_spchk
+    mov x1, 1
+    str x1, [sp, 224]
+    str x26, [sp, 288]
+    adr x1, d_s_ct_cb_unp
+    str x1, [sp, 232]
+.cx_mr_st_spchk:
+    ldr x12, [sp, 40]
+    add x13, x12, x86_enc.XO_SIZE
     ldr x3, [x12, x86_enc.XO_BASE_CLS]
     cmp x3, x86_enc.XR_GP64
     b.ne .cx_gen
@@ -2949,6 +3855,7 @@ check_contracts:
     bl advise.x86_reg_bit
     cmp x0, 1 << 4
     b.eq .ca_dyn_sp
+    str x0, [sp, 48]            // save dst reg bit
     ldr x2, [sp, 296 + advise.CS_MREGS]
     orr x2, x2, x0
     str x2, [sp, 296 + advise.CS_MREGS]
@@ -2956,7 +3863,313 @@ check_contracts:
     mov x2, 0
     add x0, sp, 296
     bl cstate_define
+    // Update CS_REG_SYM[dst] for lea r,[sym], mov r,sym/0/r2, xor r,r; else clear
+    ldr x12, [sp, 40]
+    ldr x4, [x12, x86_enc.XO_RNUM]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str xzr, [x5, x4, lsl 3]
+    ldr x11, [sp, 32]
+    cmp x11, 2
+    b.ne .cc_propagate
+    add x13, x12, x86_enc.XO_SIZE
+    ldr x0, [sp, 24]
+    adr x1, advise.xm_lea
+    bl sys.streq
+    cbnz x0, .cx_rsym_lea
+    ldr x0, [sp, 24]
+    adr x1, advise.m_mov
+    bl sys.streq
+    cbnz x0, .cx_rsym_mov
+    ldr x0, [sp, 24]
+    adr x1, advise.d_xm_xor
+    bl sys.streq
+    cbz x0, .cc_propagate
+    // xor r, same_r -> NULL (1)
+    ldr x12, [sp, 40]
+    add x13, x12, x86_enc.XO_SIZE
+    ldr x2, [x13, x86_enc.XO_KIND]
+    cmp x2, x86_enc.XOP_REG
+    b.ne .cc_propagate
+    ldr x3, [x12, x86_enc.XO_RNUM]
+    ldr x4, [x13, x86_enc.XO_RNUM]
+    cmp x3, x4
+    b.ne .cc_propagate
+    mov x0, 1
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str x0, [x5, x3, lsl 3]
     b .cc_propagate
+.cx_rsym_lea:
+    ldr x12, [sp, 40]
+    add x13, x12, x86_enc.XO_SIZE
+    ldr x2, [x13, x86_enc.XO_KIND]
+    cmp x2, x86_enc.XOP_MEM
+    b.ne .cc_propagate
+    ldr x3, [x13, x86_enc.XO_BASE_CLS]
+    cbnz x3, .cc_propagate
+    ldr x3, [x13, x86_enc.XO_IDX_CLS]
+    cbnz x3, .cc_propagate
+    mov x0, x27
+    ldr x1, [x13, x86_enc.XO_DISP]
+    bl advise.resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .cc_propagate
+    add x0, x0, 2
+    ldr x12, [sp, 40]
+    ldr x4, [x12, x86_enc.XO_RNUM]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str x0, [x5, x4, lsl 3]
+    b .cc_propagate
+.cx_rsym_mov:
+    ldr x12, [sp, 40]
+    add x13, x12, x86_enc.XO_SIZE
+    ldr x2, [x13, x86_enc.XO_KIND]
+    cmp x2, x86_enc.XOP_REG
+    b.eq .cx_rsym_mov_r
+    cmp x2, x86_enc.XOP_IMM
+    b.ne .cc_propagate
+    mov x0, x27
+    ldr x1, [x13, x86_enc.XO_BASE_CLS]
+    bl advise.resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .cx_rsym_mov_i0
+    add x0, x0, 2
+    b .cx_rsym_mov_st
+.cx_rsym_mov_i0:
+    ldr x12, [sp, 40]
+    add x13, x12, x86_enc.XO_SIZE
+    mov x0, x27
+    ldr x1, [x13, x86_enc.XO_BASE_CLS]
+    bl advise.eval_pure_i64
+    cbz x1, .cc_propagate
+    cbnz x0, .cc_propagate
+    mov x0, 1
+    b .cx_rsym_mov_st
+.cx_rsym_mov_r:
+    ldr x3, [x13, x86_enc.XO_RCLS]
+    cmp x3, x86_enc.XR_GP64
+    b.ne .cc_propagate
+    ldr x6, [x13, x86_enc.XO_RNUM]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    ldr x0, [x5, x6, lsl 3]
+.cx_rsym_mov_st:
+    ldr x12, [sp, 40]
+    ldr x4, [x12, x86_enc.XO_RNUM]
+    add x5, sp, 296 + advise.CS_REG_SYM
+    str x0, [x5, x4, lsl 3]
+    b .cc_propagate
+
+    // ---- Indirect jump-table handler (`// advise:jumptable [mod.]tbl`) ----
+.cc_try_jumptable:
+    str xzr, [sp, 256]
+    ldr x0, [x27, kyogre.SN_FILE]
+    ldr x1, [x27, kyogre.SN_LINE]
+    adr x2, d_s_adv_jt_kw
+    mov x3, 16
+    bl find_adv_annot_at
+    cbz x0, .ca_indir
+    sub sp, sp, 256
+    ldr x1, [x27, kyogre.SN_MOD]
+    mov x2, sp
+    add x3, sp, 128
+    bl parse_mod_sym_from_text
+    cmp x0, 0
+    b.lt .cc_jt_bad_pop
+    bl core.find_ordinary_sym
+    cmp x0, 0
+    b.lt .cc_jt_bad_pop
+    bl core.resolve_alias_sym
+    add sp, sp, 256
+    cmp x0, 0
+    b.lt .cc_jt_bad
+    mov x9, x0                  // tbl_sym
+    bl core.sym_ptr
+    ldr x1, [x0, kyogre.SM_KIND]
+    cbnz x1, .cc_jt_bad
+    ldr x1, [x0, kyogre.SM_ADDR_DEF]
+    cbz x1, .cc_jt_bad
+    ldr x10, [x24, x9, lsl 3]   // tbl_stmt_idx
+    cmp x10, 0
+    b.lt .cc_jt_bad
+    // Verify table region is not writable (attr REG_ATTR_WRITE or region named "data"/"bss")
+    mov x0, x10
+    str x10, [sp, 48]
+    bl core.stmt_ptr
+    ldr x1, [x0, kyogre.SN_SRC_REG]
+    cmp x1, 0
+    b.lt .cc_jt_reg_ok
+    mov x0, x1
+    bl core.reg_ptr
+    mov x9, x0
+    ldr x2, [x9, kyogre.RG_HAS_ATTRS]
+    cbz x2, .cc_jt_chk_rname
+    ldr x2, [x9, kyogre.RG_ATTRS]
+    tst x2, kyogre.REG_ATTR_WRITE
+    b.ne .cc_jt_bad
+.cc_jt_chk_rname:
+    ldr x0, [x9, kyogre.RG_NAME]
+    adr x1, d_s_reg_data
+    str x9, [sp, 56]
+    bl sys.streq
+    cbnz x0, .cc_jt_bad
+    ldr x9, [sp, 56]
+    ldr x0, [x9, kyogre.RG_NAME]
+    adr x1, d_s_reg_bss
+    bl sys.streq
+    cbnz x0, .cc_jt_bad
+.cc_jt_reg_ok:
+    // Fetch entry_stmt's region so all jump targets must stay in same region
+    ldr x0, [sp, 120]
+    bl core.stmt_ptr
+    ldr x1, [x0, kyogre.SN_SRC_REG]
+    str x1, [sp, 56]            // entry_reg
+    // Pass 1: validate every DataItem in consecutive STMT_DATA after tbl_stmt_idx
+    ldr x10, [sp, 48]
+    add x10, x10, 1
+    str x10, [sp, 64]           // cur_si
+    str xzr, [sp, 72]           // total_entries = 0
+.cc_jt_v_dlp:
+    ldr x10, [sp, 64]
+    cmp x10, x22
+    b.ge .cc_jt_v_done
+    mov x0, x10
+    bl core.stmt_ptr
+    mov x11, x0                 // dst
+    ldr x1, [x11, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_DATA
+    b.ne .cc_jt_v_done
+    str x11, [sp, 80]           // dst
+    ldr x12, [x11, kyogre.SN_ARG2] // DataItem*
+    ldr x13, [x11, kyogre.SN_ARG3] // count
+    str x12, [sp, 88]
+    str x13, [sp, 16]
+    str xzr, [sp, 24]           // i = 0
+.cc_jt_v_ilp:
+    ldr x14, [sp, 24]
+    ldr x13, [sp, 16]
+    cmp x14, x13
+    b.ge .cc_jt_v_dnx
+    ldr x12, [sp, 88]
+    mov x2, kyogre.DI_SIZE
+    madd x3, x14, x2, x12
+    ldr x4, [x3, kyogre.DI_KIND]
+    cbnz x4, .cc_jt_bad         // string literal in jump table
+    ldr x0, [sp, 80]
+    ldr x1, [x3, kyogre.DI_PTR]
+    bl advise.resolve_expr_to_label_sym
+    cmp x0, 0
+    b.lt .cc_jt_bad
+    mov x9, x0                  // tgt_sym
+    bl core.sym_ptr
+    ldr x1, [x0, kyogre.SM_KIND]
+    cbnz x1, .cc_jt_bad
+    ldr x1, [x0, kyogre.SM_MOD]
+    ldr x2, [x25, kyogre.CT_MOD]
+    cmp x1, x2
+    b.ne .cc_jt_bad             // cross-module jump target
+    ldr x15, [x24, x9, lsl 3]   // tgt_stmt_idx
+    cmp x15, 0
+    b.lt .cc_jt_bad
+    cmp x15, x22
+    b.ge .cc_jt_bad
+    mov x0, x15
+    bl core.stmt_ptr
+    ldr x1, [x0, kyogre.SN_SRC_REG]
+    ldr x2, [sp, 56]
+    cmp x1, x2
+    b.ne .cc_jt_bad             // cross-region jump target
+    ldr x3, [sp, 72]
+    add x3, x3, 1
+    str x3, [sp, 72]
+    ldr x14, [sp, 24]
+    add x14, x14, 1
+    str x14, [sp, 24]
+    b .cc_jt_v_ilp
+.cc_jt_v_dnx:
+    ldr x10, [sp, 64]
+    add x10, x10, 1
+    str x10, [sp, 64]
+    b .cc_jt_v_dlp
+.cc_jt_v_done:
+    ldr x3, [sp, 72]
+    cbz x3, .cc_jt_bad          // empty jump table
+    // Pass 2: propagate current state to every validated target and enqueue
+    ldr x10, [sp, 48]
+    add x10, x10, 1
+    str x10, [sp, 64]
+.cc_jt_p_dlp:
+    ldr x10, [sp, 64]
+    cmp x10, x22
+    b.ge .cc_wl
+    mov x0, x10
+    bl core.stmt_ptr
+    mov x11, x0
+    ldr x1, [x11, kyogre.SN_KIND]
+    cmp x1, kyogre.STMT_DATA
+    b.ne .cc_wl
+    str x11, [sp, 80]
+    ldr x12, [x11, kyogre.SN_ARG2]
+    ldr x13, [x11, kyogre.SN_ARG3]
+    str x12, [sp, 88]
+    str x13, [sp, 16]
+    str xzr, [sp, 24]
+.cc_jt_p_ilp:
+    ldr x14, [sp, 24]
+    ldr x13, [sp, 16]
+    cmp x14, x13
+    b.ge .cc_jt_p_dnx
+    ldr x12, [sp, 88]
+    mov x2, kyogre.DI_SIZE
+    madd x3, x14, x2, x12
+    ldr x0, [sp, 80]
+    ldr x1, [x3, kyogre.DI_PTR]
+    bl advise.resolve_expr_to_label_sym
+    ldr x9, [x24, x0, lsl 3]    // tgt_stmt_idx
+    str x9, [sp, 32]
+    ldr x0, [sp, 128]
+    mov x2, advise.CS_SIZE
+    madd x0, x9, x2, x0
+    add x1, sp, 296
+    bl cstate_merge
+    ldr x9, [sp, 32]
+    cbz x0, .cc_jt_p_conf
+    ldr x4, [sp, 136]
+    ldr x5, [sp, 152]
+    str x9, [x4, x5, lsl 3]
+    add x5, x5, 1
+    ldr x6, [sp, 160]
+    cmp x5, x6
+    csel x5, xzr, x5, eq
+    str x5, [sp, 152]
+.cc_jt_p_conf:
+    cbz x1, .cc_jt_p_inx
+    ldr x2, [sp, 224]
+    cbnz x2, .cc_jt_p_inx
+    mov x2, 1
+    str x2, [sp, 224]
+    str x9, [sp, 288]
+    adr x2, d_s_ct_sconf
+    str x2, [sp, 232]
+.cc_jt_p_inx:
+    ldr x14, [sp, 24]
+    add x14, x14, 1
+    str x14, [sp, 24]
+    b .cc_jt_p_ilp
+.cc_jt_p_dnx:
+    ldr x10, [sp, 64]
+    add x10, x10, 1
+    str x10, [sp, 64]
+    b .cc_jt_p_dlp
+.cc_jt_bad_pop:
+    add sp, sp, 256
+.cc_jt_bad:
+    ldr x1, [sp, 224]
+    cbnz x1, .cc_wl
+    mov x1, 1
+    str x1, [sp, 224]
+    str x26, [sp, 288]
+    adr x1, d_s_ct_jt_bad
+    str x1, [sp, 232]
+    b .cc_wl
 
     // ---- Shared tail-call & ret handlers ----
 .cc_tail_call:
@@ -2968,7 +4181,7 @@ check_contracts:
     orr x1, x0, x1
     cbz x1, .cc_tc_fx
     mov x1, 1
-    str x1, [sp, 904]
+    str x1, [sp, 1160]
 .cc_tc_fx:
     ldr x0, [sp, 264]
     ldr x2, [x0, kyogre.CT_OUT_MASK]
@@ -3012,10 +4225,10 @@ check_contracts:
     bic x2, x2, x3
     orr x1, x1, x2
     cbz x1, .cc_ret_values
-    ldr x2, [sp, 904]
+    ldr x2, [sp, 1160]
     cbnz x2, .cc_ret_values
     mov x1, 3
-    str x1, [sp, 904]
+    str x1, [sp, 1160]
 .cc_ret_values:
     mov x1, 1
     str x1, [sp, 200]           // saw_ret = 1
@@ -3144,7 +4357,7 @@ check_contracts:
     // ---- Evaluate Contract Result ----
 .cc_wl_done:
     ldr x1, [sp, 248]
-    cmp x1, 8192
+    cmp x1, 32768
     b.lt .cc_chk_nr
     ldr x2, [sp, 224]
     cbnz x2, .cc_chk_nr
@@ -3223,7 +4436,7 @@ check_contracts:
     orr x7, x7, x6
     ldr x8, [sp, 224]           // value errors are secondary to unresolved proof
     cbnz x8, .cc_unresolved_value
-    ldr x8, [sp, 904]
+    ldr x8, [sp, 1160]
     orr x7, x7, x8
 .cc_unresolved_value:
     cbnz x7, .cc_violated
@@ -3341,7 +4554,7 @@ check_contracts:
     adr x0, d_s_ct_vnr
     bl advise.sb_cstr
 .cc_v_fin:
-    ldr x6, [sp, 904]
+    ldr x6, [sp, 1160]
     cbz x6, .cc_v_real_fin
     cbz x27, .cc_vv_nc
     adr x0, d_s_semi
@@ -3357,7 +4570,12 @@ check_contracts:
     adr x0, d_s_ct_call_input
     b .cc_vv_emit
 .cc_vv_output:
+    cmp x6, 3
+    b.ne .cc_vv_cb
     adr x0, d_s_ct_output_missing
+    b .cc_vv_emit
+.cc_vv_cb:
+    adr x0, d_s_ct_cb_viol
 .cc_vv_emit:
     bl advise.sb_cstr
 .cc_v_real_fin:
@@ -3508,7 +4726,9 @@ check_contracts:
     b .cc_outer
 
 .cc_done:
-    add sp, sp, 912
+    mov x0, x19
+    bl check_callback_vtables
+    add sp, sp, 1168
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
@@ -3530,6 +4750,7 @@ d_cx_nodst_tbl:
     qword advise.m_cmp, advise.xm_test, advise.m_nop, d_xm_cld, d_xm_std, 0
 
 d_cm_svc:   byte "svc",0
+d_cm_adr:   byte "adr",0
 d_cm_br:    byte "br",0
 d_cm_blr:   byte "blr",0
 d_cm_ld1:   byte "ld1",0
@@ -3594,6 +4815,15 @@ d_s_ct_vnr:   byte "noreturn routine reaches `ret`", 0
 d_s_ct_read_unspec: byte "meaningful read of undefined or unspecified register", 0
 d_s_ct_call_input: byte "call reads an unavailable contract input", 0
 d_s_ct_output_missing: byte "contract output lacks a defined or preserved value on return", 0
+d_s_ct_cb_viol: byte "callback contract mismatch when populating callback slot", 0
+d_s_ct_cb_unp:  byte "untyped or uncontracted callback stored into callback slot", 0
+d_s_ct_jt_bad:  byte "jump table missing, writable, empty, or contains non-local target", 0
+d_s_cb_vt_ok:   byte "callback vtable entries satisfy declared callback contracts", 0
+d_s_cb_vt_viol: byte "callback vtable entry violates declared callback contract", 0
+d_s_cb_vt_unp:  byte "callback vtable entry is uncontracted or untyped", 0
+d_s_cb_data_nm: byte "callback_data", 0
+d_s_reg_data:   byte "data", 0
+d_s_reg_bss:    byte "bss", 0
 d_s_cv_m1:    byte "Contract VIOLATED for `", 0
 d_s_cu_m1:    byte "Contract UNPROVEN for `", 0
 d_s_cv_m2:    byte "`: ", 0

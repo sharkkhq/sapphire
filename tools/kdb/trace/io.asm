@@ -11,11 +11,11 @@
 //   truncate(rdi=ctx, rsi=new_size)                -> rax=0 or -errno (<0)
 
 struct KtrIoVtable
-    read_at:      u64
-    write_append: u64
-    sync:         u64
-    size:         u64
-    truncate:     u64
+    read_at:      u64  // advise:callback ktr_io_read_at
+    write_append: u64  // advise:callback ktr_io_write_append
+    sync:         u64  // advise:callback ktr_io_sync
+    size:         u64  // advise:callback ktr_io_size
+    truncate:     u64  // advise:callback ktr_io_truncate
 end
 assert KtrIoVtable.SIZE == 40
 assert KtrIoVtable.read_at == 0

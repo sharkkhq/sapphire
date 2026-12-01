@@ -102,7 +102,7 @@ if_arch x86_64
 end
 
 region rodata, align=8
-ktr_linux_io_vtable:
+ktr_linux_io_vtable:  // advise:vtable io.KtrIoVtable
     qword ktr_linux_read_at
     qword ktr_linux_write_append
     qword ktr_linux_sync

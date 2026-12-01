@@ -18,12 +18,19 @@ fi
 
 echo "==> Checking Kyogre contracts on Kscript modules..."
 ADV_OUT="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --gc --contracts -I "$ROOT" "$ROOT/tools/kdb/script/test_driver.asm" 2>&1)"
-if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[contract-violation\]'; then
-    echo "$ADV_OUT" >&2
-    echo "ERROR: contract violation detected" >&2
+if echo "$ADV_OUT" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]'; then
+    echo "$ADV_OUT" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]|\[contract-unproven\]' >&2
+    echo "ERROR: contract violation or unproven routine detected" >&2
     exit 1
 fi
-echo "[PASS] 0 contract violations"
+FINDINGS="$(echo "$ADV_OUT" | grep -v '^# Kyogre' | grep -v '^\[PROVEN' | grep -v '^$' || true)"
+if [ -n "$FINDINGS" ]; then
+    echo "$FINDINGS" >&2
+    echo "ERROR: unexpected advise findings detected" >&2
+    exit 1
+fi
+PROVEN_CNT="$(echo "$ADV_OUT" | grep -c '^\[PROVEN' || true)"
+echo "[PASS] ${PROVEN_CNT}/${PROVEN_CNT} contracts PROVEN, 0 advise findings"
 
 echo "==> Assembling kscript_test twice to verify deterministic codegen..."
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/script/test_driver.asm" -o "$SCRATCH/kscript_test_1"

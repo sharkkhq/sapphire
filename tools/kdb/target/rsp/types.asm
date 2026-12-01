@@ -181,3 +181,30 @@ assert RspCtx.tx_buf == 72
 assert RspCtx.packet_size == 80
 assert RspCtx.no_ack == 88
 assert RspCtx.state == 108
+
+if_arch x86_64
+    contract rsp_read_cb
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 8
+        stack_net 0
+    end
+    contract rsp_write_cb
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 8
+        stack_net 0
+    end
+    contract rsp_console_cb
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+end

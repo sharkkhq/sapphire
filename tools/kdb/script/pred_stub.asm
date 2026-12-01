@@ -29,7 +29,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 640
+        stack_max 704
         stack_net 0
     end
 end
@@ -665,7 +665,7 @@ ks_pred_eval:
 ksp_ev_next:
     movzx eax, byte [rbx]
     inc rbx
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ksp_eval_dispatch
 
 ksp_ev_ret:
     mov eax, [rbp - 16 + ks.KsVal.tag]
@@ -701,7 +701,7 @@ ksp_ev_push_u8:
     add rbp, 16
     movzx eax, byte [rbx]
     inc rbx
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ksp_eval_dispatch
 
 ksp_ev_push_u32:
     mov eax, [rbx]
@@ -712,7 +712,7 @@ ksp_ev_push_u32:
     add rbp, 16
     movzx eax, byte [rbx]
     inc rbx
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ksp_eval_dispatch
 
 ksp_ev_push_u64:
     mov rax, [rbx]
@@ -763,7 +763,7 @@ ksp_ev_reg:
     xor edx, edx
     xor ecx, ecx
     mov r8, rbp
-    call r11
+    call r11  // advise:contract ks.ks_cb_reg_read
     test rax, rax
     js ksp_ev_err
     add rbp, 16
@@ -818,7 +818,7 @@ ksp_ev_mem_do:
     mov rdi, [r10 + ks.KsBindings.ctx]
     mov rdx, [rbp - 16 + ks.KsVal.val]
     lea r8, [rbp - 16]
-    call r11
+    call r11  // advise:contract ks.ks_cb_mem_read
     test rax, rax
     js ksp_ev_err
     jmp ksp_ev_next
@@ -1035,7 +1035,7 @@ ksp_ev_bit_and:
     mov [rbp - 16 + ks.KsVal.val], r8
     movzx eax, byte [rbx]
     inc rbx
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ksp_eval_dispatch
 
 ksp_ev_bit_or:
     sub rbp, 16

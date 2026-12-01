@@ -233,47 +233,38 @@ lex_source:
     add x10, x10, 1
     b .lc_ws
 .lc_chk:
-    // Check if comment starts with "advise:ignore" (13B) or "advise:contract" (15B)
+    // Capture any comment starting with "advise:<tag>" followed by space or tab
     mov x14, x10                // save start of non-ws comment text
     sub x11, x24, x14
-    cmp x11, 14
+    cmp x11, 9                  // minimum "advise:x "
     b.lt .loop
-    adr x12, .s_adv_ign
+    adr x12, .s_adv_pfx
     mov x13, 0
 .lc_cmp:
-    cmp x13, 13
-    b.ge .lc_matched
+    cmp x13, 7
+    b.ge .lc_tag
     ldrb w1, [x20, x10]
     ldrb w2, [x12, x13]
     cmp w1, w2
-    b.ne .lc_chk_ct
+    b.ne .loop
     add x10, x10, 1
     add x13, x13, 1
     b .lc_cmp
-.lc_chk_ct:
-    sub x11, x24, x14
-    cmp x11, 16
-    b.lt .loop
-    mov x10, x14
-    adr x12, .s_adv_ct
+.lc_tag:
     mov x13, 0
-.lc_cmp_ct:
-    cmp x13, 15
-    b.ge .lc_matched
-    ldrb w1, [x20, x10]
-    ldrb w2, [x12, x13]
-    cmp w1, w2
-    b.ne .loop
-    add x10, x10, 1
-    add x13, x13, 1
-    b .lc_cmp_ct
-.lc_matched:
-    // Next char must be space or tab
+.lc_tag_lp:
+    cmp x10, x24
+    b.ge .loop
     ldrb w1, [x20, x10]
     cmp w1, ' '
-    b.eq .lc_rec
+    b.eq .lc_tag_end
     cmp w1, 9
-    b.ne .loop
+    b.eq .lc_tag_end
+    add x10, x10, 1
+    add x13, x13, 1
+    b .lc_tag_lp
+.lc_tag_end:
+    cbz x13, .loop
 .lc_rec:
     add x0, x20, x9
     sub x1, x24, x9
@@ -281,13 +272,13 @@ lex_source:
     mov x9, x0                  // dup comment text
     ldr x1, [x28, kyogre.ST_ADV_IGNORES]
     cbnz x1, .lc_have_arr
-    mov x0, 2048 * kyogre.AI_IGN_SIZE
+    mov x0, 4096 * kyogre.AI_IGN_SIZE
     bl sys.alloc
     mov x1, x0
     str x1, [x28, kyogre.ST_ADV_IGNORES]
 .lc_have_arr:
     ldr x2, [x28, kyogre.ST_ADV_IGNORE_LEN]
-    cmp x2, 2048
+    cmp x2, 4096
     b.ge .loop
     mov x3, kyogre.AI_IGN_SIZE
     madd x4, x2, x3, x1
@@ -297,8 +288,7 @@ lex_source:
     add x2, x2, 1
     str x2, [x28, kyogre.ST_ADV_IGNORE_LEN]
     b .loop
-.s_adv_ign: byte "advise:ignore", 0
-.s_adv_ct:  byte "advise:contract", 0
+.s_adv_pfx: byte "advise:", 0
 align 4
 
 .block_comment:
