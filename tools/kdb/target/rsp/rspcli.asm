@@ -24,9 +24,9 @@ import "client.asm" as rcli
 import "transport_linux.asm" as tr
 
 MAX_BATCH     = 64
-MAX_REGS      = 1024
-STR_POOL_CAP  = 65536
-XML_SCRATCH   = 262144
+MAX_REGS      = 4096
+STR_POOL_CAP  = 131072
+XML_SCRATCH   = 524288
 RX_BUF_CAP    = 8192
 PKT_BUF_CAP   = 32768
 TX_BUF_CAP    = 32768
@@ -247,7 +247,7 @@ _start:
     jz .no_tr
     mov edi, sys.AT_FDCWD
     mov edx, sys.O_WRCREAT | sys.O_CLOEXEC
-    mov r10d, 0x1A4                 // 0644
+    mov ecx, 0x1A4                  // 0644
     call linux.openat
     cmp rax, 0
     jl .no_tr
@@ -444,11 +444,12 @@ io_hex64:
 
 io_dec64:
     sub rsp, 32
-    lea rsi, [rsp]
-    mov edx, 32
+    mov rdx, rdi
+    lea rdi, [rsp]
+    mov esi, 32
     call fmt.u64_dec
-    mov rdi, rax
-    mov rsi, rdx
+    mov rsi, rax
+    lea rdi, [rsp]
     call io_write
     add rsp, 32
     ret

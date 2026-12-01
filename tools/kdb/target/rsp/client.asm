@@ -228,7 +228,7 @@ end
 region rodata
     s_qsupported:
         byte "qSupported:multiprocess+;swbreak+;hwbreak+;vContSupported+;qXfer:features:read+"
-    S_QSUPP_LEN = 78
+    S_QSUPP_LEN = 79
 
     s_noack_cmd:    byte "QStartNoAckMode"
     S_NOACK_LEN = 15
@@ -1934,14 +1934,30 @@ if_arch x86_64
         ret
 
     // rsp_detach(ctx=rdi) -> rax = 0 or <0
+    // In multiprocess+ mode, sends "D;<hex_pid>" (GDB RSP spec); otherwise sends "D".
     rsp_detach:
+        push rbx
         push r12
-        sub rsp, 16
+        sub rsp, 32
         mov r12, rdi
         mov byte [rsp], 'D'
+        mov ebx, 1
+        test dword [r12 + t.RspCtx.features], t.RSP_FEAT_MULTIPROCESS
+        jz .send
+        mov byte [rsp + 1], ';'
+        mov eax, dword [r12 + t.RspCtx.cur_pid]
+        cmp eax, 0
+        jg .have_pid
+        mov eax, 1
+    .have_pid:
+        lea rdi, [rsp + 2]
+        mov esi, eax
+        call proto.hex_fmt_u64
+        lea rbx, [rax + 2]
+    .send:
         mov rdi, r12
         lea rsi, [rsp]
-        mov edx, 1
+        mov rdx, rbx
         xor ecx, ecx
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
@@ -1954,8 +1970,9 @@ if_arch x86_64
         call _check_ok
         mov dword [r12 + t.RspCtx.state], t.RSP_STATE_NONE
     .done:
-        add rsp, 16
+        add rsp, 32
         pop r12
+        pop rbx
         ret
 
     // rsp_kill(ctx=rdi) -> rax = 0 or <0

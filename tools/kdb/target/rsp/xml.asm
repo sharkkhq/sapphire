@@ -816,19 +816,35 @@ if_arch x86_64
         jmp .scan_lp
 
     .check_dtd:
-        // Reject <!ENTITY or <!DOCTYPE (and any DTD declaration)
+        // Reject <!ENTITY unconditionally.
+        // Allow simple external DOCTYPE reference like `<!DOCTYPE target SYSTEM "gdb-target.dtd">`
+        // (standard GDB/QEMU target.xml boilerplate, never fetched), but reject any `[` internal subset
+        // or `<!ENTITY` declaration.
         lea rdi, [r12 + r14]
         mov rsi, r13
         sub rsi, r14
-        cmp rsi, 6
+        cmp rsi, 7
         jb .err_entity
-        lea rdx, [s_kw_entity]
-        mov ecx, 6
+        mov esi, 7
+        lea rdx, [s_kw_doctype]
+        mov ecx, 7
         call _span_eq
         test eax, eax
-        jnz .err_entity
-        mov rax, t.RSP_ERR_XML_ENTITY
-        jmp .fail
+        jz .err_entity
+        add r14, 7
+    .dtd_lp:
+        cmp r14, r13
+        jae .err_xml
+        movzx eax, byte [r12 + r14]
+        cmp eax, '['
+        je .err_entity          // internal DTD subset / entity declarations forbidden
+        cmp eax, '>'
+        je .dtd_done
+        inc r14
+        jmp .dtd_lp
+    .dtd_done:
+        inc r14
+        jmp .scan_lp
 
     .handle_close:
         inc r14
