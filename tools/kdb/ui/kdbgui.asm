@@ -16,6 +16,7 @@ import "std/abi/elf64.asm" as elf
 import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
 import "std/mem.asm" as mem
+import "std/crypto/sha256.asm" as sha
 import "std/os/linux.asm" as linux
 import "../api/event.asm" as ev
 import "../trace/format.asm" as fmt
@@ -39,9 +40,12 @@ import "../arch/a64/format.asm" as a64f
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "model.asm" as mdl
+import "path_elide.asm" as pe
 import "model_offline.asm" as off
 import "font8x16.asm" as font
+import "ttf.asm" as ttf
 import "raster.asm" as rast
+import "xkb.asm" as xkb
 import "gui_wl.asm" as gwl
 import "gui_views.asm" as gv
 import "gui.asm" as gui
@@ -69,6 +73,7 @@ emit a64f.rodata
 emit off.rodata
 emit font.rodata
 emit rast.rodata
+emit xkb.rodata
 emit gwl.rodata
 emit gv.rodata
 emit gui.rodata
@@ -85,13 +90,36 @@ s_f_width:      byte "--width", 0
 s_f_height:     byte "--height", 0
 s_f_scale:      byte "--scale", 0
 s_f_appid:      byte "--app-id", 0
+s_f_font:       byte "--font", 0
+s_f_nottf:      byte "--no-ttf", 0
+s_f_probe:      byte "--ttf-probe", 0
 s_f_bench:      byte "--bench", 0
 s_f_gen:        byte "--gen-ktr", 0
 s_f_help:       byte "--help", 0
 
+s_ttf_p0:       byte "/usr/share/fonts/noto/NotoSansMono-Regular.ttf", 0
+s_ttf_p1:       byte "/usr/share/fonts/Adwaita/AdwaitaMono-Regular.ttf", 0
+s_ttf_p2:       byte "/usr/share/fonts/liberation/LiberationMono-Regular.ttf", 0
+s_ttf_p3:       byte "/usr/share/fonts/TTF/DejaVuSansMono.ttf", 0
+s_ttf_p4:       byte "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", 0
+s_ttf_p5:       byte "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", 0
+align 8
+s_ttf_paths:
+    qword s_ttf_p0, s_ttf_p1, s_ttf_p2, s_ttf_p3, s_ttf_p4, s_ttf_p5, 0
+
 s_title:        byte "kdbgui", 0
 s_usage:        byte "Usage: kdbgui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--width W] [--height H] [--scale N] [--app-id ID] [--bench]", 10, 0
 s_err_wl:       byte "kdbgui: failed to open Wayland display", 10, 0
+s_font_pfx:     byte "kdbgui: font=", 0
+s_font_sha:     byte " sha256=", 0
+s_font_emb:     byte "kdbgui: font=embedded-8x16", 10, 0
+s_pr_gid:       byte "gid=", 0
+s_pr_nz:        byte " nonzero=", 0
+s_pr_pt:        byte " partial=", 0
+s_pr_sl:        byte " solid=", 0
+s_pr_sum:       byte " sum=", 0
+s_pr_max:       byte " max=", 0
+s_pr_sha:       byte " sha256=", 0
 s_b_hdr:        byte "[GUI_BENCH] res=1920x1080 events=", 0
 s_b_vpre:       byte "  view=", 0
 s_b_p50:        byte " p50_us=", 0
@@ -218,8 +246,25 @@ contract run_gen_ktr
     stack_net 0
 end
 
+contract report_font
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract run_ttf_probe
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 832
+    stack_net 0
+end
+
 // ---- Code ----
 emit mem.text
+emit sha.text
 emit linux.text
 emit linux.ipc
 emit crc.text
@@ -235,9 +280,12 @@ emit x86f.text
 emit a64d.text
 emit a64f.text
 emit klook.text
+emit pe.text
 emit off.text
 emit font.text
+emit ttf.text
 emit rast.text
+emit xkb.text
 emit gwl.text
 emit gv.text
 emit gui.text
@@ -293,6 +341,164 @@ print_u64:
         mov edi, sys.STDOUT
         lea rsi, [rsp + frame.buf]
         call linux.write
+    end
+    ret
+
+// report_font(rdi=path_cstr_or_0, rsi=data_or_0, rdx=size)
+// Logs chosen font path + SHA-256 (or embedded-8x16) to stderr for reproducibility.
+report_font:
+    frame save rbx, r12, r13, locals(digest: u8[32], hex: u8[66]), align 16
+        mov rbx, rdi                // path
+        mov r12, rsi                // data
+        mov r13, rdx                // size
+        test rbx, rbx
+        jz .emb
+        test r12, r12
+        jz .emb
+        // Compute SHA-256 of font bytes
+        mov rdi, r12
+        mov rsi, r13
+        lea rdx, [rsp + frame.digest]
+        call sha.sha256_hash
+        // Format 64 hex chars + '\n'
+        xor r12d, r12d
+    .hx_lp:
+        cmp r12d, 32
+        jae .hx_done
+        lea rdi, [rsp + frame.hex + r12 * 2]
+        movzx esi, byte [rsp + frame.digest + r12]
+        call rast.rast_fmt_hex8
+        add r12d, 1
+        jmp .hx_lp
+    .hx_done:
+        mov byte [rsp + frame.hex + 64], 10
+        // Write "kdbgui: font=" + path + " sha256=" + hex + "\n" to STDERR
+        mov edi, sys.STDERR
+        lea rsi, [rel s_font_pfx]
+        mov edx, 13
+        call linux.write
+        mov rdi, rbx
+        call cstr_len
+        mov rdx, rax
+        mov edi, sys.STDERR
+        mov rsi, rbx
+        call linux.write
+        mov edi, sys.STDERR
+        lea rsi, [rel s_font_sha]
+        mov edx, 8
+        call linux.write
+        mov edi, sys.STDERR
+        lea rsi, [rsp + frame.hex]
+        mov edx, 65
+        call linux.write
+        jmp .done
+    .emb:
+        mov edi, sys.STDERR
+        lea rsi, [rel s_font_emb]
+        mov edx, 27
+        call linux.write
+    .done:
+    end
+    ret
+
+// run_ttf_probe(edi=cp, esi=gw, edx=gh)
+// Deterministic font rasterizer probe for unit tests on synthetic SFNT files.
+run_ttf_probe:
+    frame save rbx, r12, r13, r14, r15, locals(digest: u8[32], hex: u8[66], cp: u32, gw: u32, gh: u32, gid: u32, nz: u64, pt: u64, sl: u64, sum: u64, mx: u64), align 16
+        mov [rsp + frame.cp], edi
+        mov [rsp + frame.gw], esi
+        mov [rsp + frame.gh], edx
+
+        lea rdi, [rel g_ttf_font]
+        mov esi, [rsp + frame.cp]
+        call ttf.ttf_cmap_lookup
+        mov [rsp + frame.gid], eax
+
+        lea rdi, [rel g_ttf_font]
+        mov esi, [rsp + frame.cp]
+        mov edx, [rsp + frame.gw]
+        mov ecx, [rsp + frame.gh]
+        call ttf.ttf_get_glyph
+        lea rbx, [rax + ttf.TtfCacheEntry.alpha]
+        movzx r12d, word [rax + ttf.TtfCacheEntry.gw]
+        movzx r13d, word [rax + ttf.TtfCacheEntry.gh]
+        imul r12d, r13d             // total pixels
+
+        // Stats over alpha[0..total-1]
+        xor r14d, r14d              // idx
+        mov qword [rsp + frame.nz], 0
+        mov qword [rsp + frame.pt], 0
+        mov qword [rsp + frame.sl], 0
+        mov qword [rsp + frame.sum], 0
+        mov qword [rsp + frame.mx], 0
+    .st_lp:
+        cmp r14d, r12d
+        jae .st_done
+        movzx eax, byte [rbx + r14]
+        add [rsp + frame.sum], rax
+        cmp rax, [rsp + frame.mx]
+        jbe .mx_ok
+        mov [rsp + frame.mx], rax
+    .mx_ok:
+        test eax, eax
+        jz .st_nxt
+        add qword [rsp + frame.nz], 1
+        cmp eax, 255
+        je .is_sl
+        add qword [rsp + frame.pt], 1
+        jmp .st_nxt
+    .is_sl:
+        add qword [rsp + frame.sl], 1
+    .st_nxt:
+        add r14d, 1
+        jmp .st_lp
+    .st_done:
+        // SHA-256 of alpha buffer
+        mov rdi, rbx
+        mov esi, r12d
+        lea rdx, [rsp + frame.digest]
+        call sha.sha256_hash
+        xor r14d, r14d
+    .phx_lp:
+        cmp r14d, 32
+        jae .phx_done
+        lea rdi, [rsp + frame.hex + r14 * 2]
+        movzx esi, byte [rsp + frame.digest + r14]
+        call rast.rast_fmt_hex8
+        add r14d, 1
+        jmp .phx_lp
+    .phx_done:
+        mov byte [rsp + frame.hex + 64], 10
+        mov byte [rsp + frame.hex + 65], 0
+
+        lea rdi, [rel s_pr_gid]
+        call print_cstr
+        mov edi, [rsp + frame.gid]
+        call print_u64
+        lea rdi, [rel s_pr_nz]
+        call print_cstr
+        mov rdi, [rsp + frame.nz]
+        call print_u64
+        lea rdi, [rel s_pr_pt]
+        call print_cstr
+        mov rdi, [rsp + frame.pt]
+        call print_u64
+        lea rdi, [rel s_pr_sl]
+        call print_cstr
+        mov rdi, [rsp + frame.sl]
+        call print_u64
+        lea rdi, [rel s_pr_sum]
+        call print_cstr
+        mov rdi, [rsp + frame.sum]
+        call print_u64
+        lea rdi, [rel s_pr_max]
+        call print_cstr
+        mov rdi, [rsp + frame.mx]
+        call print_u64
+        lea rdi, [rel s_pr_sha]
+        call print_cstr
+        lea rdi, [rsp + frame.hex]
+        call print_cstr
     end
     ret
 
@@ -397,6 +603,12 @@ run_bench:
         mov ecx, BENCH_H
         mov r8d, 1
         call rast.rast_init
+        cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
+        je .b_no_ttf
+        lea rdi, [rsp + frame.fb]
+        lea rsi, [rel g_ttf_font]
+        call rast.rast_set_ttf
+    .b_no_ttf:
 
         mov rdi, rbx
         mov esi, BENCH_W
@@ -1001,12 +1213,65 @@ _start:
     lea rsi, [rel s_f_appid]
     call cstr_eq
     test eax, eax
-    jz .a_gen
+    jz .a_font
     add r15, 1
     cmp r15, r12
     jae .args_done
     mov rax, [r13 + r15 * 8]
     mov [rel g_wl_win + gwl.GuiWlWindow.app_id_ptr], rax
+    jmp .a_next
+
+.a_font:
+    mov rdi, rbx
+    lea rsi, [rel s_f_font]
+    call cstr_eq
+    test eax, eax
+    jz .a_nottf
+    add r15, 1
+    cmp r15, r12
+    jae .args_done
+    mov rax, [r13 + r15 * 8]
+    mov [rel g_font_path], rax
+    jmp .a_next
+
+.a_nottf:
+    mov rdi, rbx
+    lea rsi, [rel s_f_nottf]
+    call cstr_eq
+    test eax, eax
+    jz .a_probe
+    mov dword [rel g_no_ttf], 1
+    jmp .a_next
+
+.a_probe:
+    mov rdi, rbx
+    lea rsi, [rel s_f_probe]
+    call cstr_eq
+    test eax, eax
+    jz .a_gen
+    lea rax, [r15 + 3]
+    cmp rax, r12
+    jae .args_done
+    mov dword [rel g_probe_mode], 1
+    mov rdi, [r13 + r15 * 8 + 8]
+    call cstr_len
+    mov rsi, rax
+    mov rdi, [r13 + r15 * 8 + 8]
+    call gui.gui_parse_u64
+    mov [rel g_probe_cp], eax
+    mov rdi, [r13 + r15 * 8 + 16]
+    call cstr_len
+    mov rsi, rax
+    mov rdi, [r13 + r15 * 8 + 16]
+    call gui.gui_parse_u64
+    mov [rel g_probe_gw], eax
+    mov rdi, [r13 + r15 * 8 + 24]
+    call cstr_len
+    mov rsi, rax
+    mov rdi, [r13 + r15 * 8 + 24]
+    call gui.gui_parse_u64
+    mov [rel g_probe_gh], eax
+    add r15, 3
     jmp .a_next
 
 .a_gen:
@@ -1228,6 +1493,83 @@ _start:
     lea rdi, [rel g_off_model]
     call off.off_model_index_code
 
+    // Load system monospace TrueType font (unless --no-ttf), deterministic candidate order.
+    // Always reports chosen font path + SHA-256 (or embedded-8x16) to stderr.
+    xor r12, r12                    // chosen path cstr
+    xor r13, r13                    // chosen data ptr
+    xor r15, r15                    // chosen data len
+    cmp dword [rel g_no_ttf], 0
+    jne .font_report
+    mov rdi, [rel g_font_path]
+    test rdi, rdi
+    jz .try_sys_fonts
+    mov r12, rdi
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .font_explicit_fail
+    mov r13, rax
+    mov r15, [rel g_tmp_len]
+    lea rdi, [rel g_ttf_font]
+    mov rsi, r13
+    mov rdx, r15
+    lea rcx, [rel g_ttf_ws]
+    call ttf.ttf_init
+    test eax, eax
+    jnz .font_report
+.font_explicit_fail:
+    xor r12, r12
+    xor r13, r13
+    xor r15, r15
+    jmp .font_report
+.try_sys_fonts:
+    lea r14, [rel s_ttf_paths]
+.sf_lp:
+    mov rdi, [r14]
+    test rdi, rdi
+    jz .font_report
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .sf_nxt
+    mov r13, rax
+    mov r15, [rel g_tmp_len]
+    lea rdi, [rel g_ttf_font]
+    mov rsi, r13
+    mov rdx, r15
+    lea rcx, [rel g_ttf_ws]
+    call ttf.ttf_init
+    test eax, eax
+    jz .sf_nxt
+    mov r12, [r14]
+    jmp .font_report
+.sf_nxt:
+    xor r13, r13
+    xor r15, r15
+    add r14, 8
+    jmp .sf_lp
+.font_report:
+    mov rdi, r12
+    mov rsi, r13
+    mov rdx, r15
+    call report_font
+
+    // --ttf-probe mode?
+    cmp dword [rel g_probe_mode], 0
+    je .init_gui
+    cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
+    jne .do_probe
+    mov edi, 1
+    jmp .do_exit
+.do_probe:
+    mov edi, [rel g_probe_cp]
+    mov esi, [rel g_probe_gw]
+    mov edx, [rel g_probe_gh]
+    call run_ttf_probe
+    xor edi, edi
+    jmp .do_exit
+
+.init_gui:
     // Initialize GuiApp with shared off_model_vtable
     lea rdi, [rel g_gui_app]
     lea rsi, [rel off.off_model_vtable]
@@ -1262,11 +1604,11 @@ _start:
     jmp .do_exit
 
 .wl_ok:
-    // Sync initial dimensions + scale from compositor
+    // Sync initial dimensions + scale120 from compositor
     lea rdi, [rel g_gui_app]
     mov esi, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
-    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale]
+    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale120]
     call gui.gui_resize
 
     // ---- Main Event + Damage-Limited Render Loop ----
@@ -1288,7 +1630,7 @@ _start:
     lea rdi, [rel g_gui_app]
     mov esi, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
-    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale]
+    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale120]
     call gui.gui_resize
 
 .drain_ev:
@@ -1327,8 +1669,14 @@ _start:
     mov rsi, rax
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov ecx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
-    mov r8d, [rel g_wl_win + gwl.GuiWlWindow.scale]
+    mov r8d, [rel g_wl_win + gwl.GuiWlWindow.scale120]
     call rast.rast_init
+    cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
+    je .r_no_ttf
+    lea rdi, [rel g_fb_view]
+    lea rsi, [rel g_ttf_font]
+    call rast.rast_set_ttf
+.r_no_ttf:
 
     // Damage-limited render
     lea rdi, [rel g_gui_app]
@@ -1382,6 +1730,7 @@ g_code_path:     fill 8, 0
 g_src_path:      fill 8, 0
 g_khd_path:      fill 8, 0
 g_pm4_path:      fill 8, 0
+g_font_path:     fill 8, 0
 g_ev_cache:      fill 8, 0
 g_ktr_scratch:   fill 8, 0
 g_pkt_text:      fill 8, 0
@@ -1391,7 +1740,11 @@ g_win_h:         fill 4, 0
 g_scale_ov:      fill 4, 0
 g_bench_mode:    fill 4, 0
 g_ktr_ok:        fill 4, 0
-g_pad0:          fill 4, 0
+g_no_ttf:        fill 4, 0
+g_probe_mode:    fill 4, 0
+g_probe_cp:      fill 4, 0
+g_probe_gw:      fill 4, 0
+g_probe_gh:      fill 4, 0
 
 align 16
 g_ktr_file:      fill lio.KtrLinuxFile.SIZE, 0
@@ -1403,11 +1756,14 @@ g_off_model:     fill off.OfflineModel.SIZE, 0
 g_gui_app:       fill gui.GuiApp.SIZE, 0
 g_wl_win:        fill gwl.GuiWlWindow.SIZE, 0
 g_fb_view:       fill rast.FbView.SIZE, 0
+g_ttf_font:      fill ttf.TtfFont.SIZE, 0
 g_cur_ev:        fill gwl.GuiInputEvent.SIZE, 0
 g_dmg_rects:     fill gwl.GuiDamageRect.SIZE * 8, 0
 g_x86_offs:      fill off.OFF_MAX_INSNS * 4, 0
 g_pkt_offs:      fill off.OFF_MAX_PKT_LINES * 4, 0
 g_lod_buf:       fill fmt.KidxLodBucket.SIZE * gv.GUI_MAX_LOD_COLS, 0
+align 4096
+g_ttf_ws:        fill ttf.TTF_WORKSPACE_SZ, 0
 
 align 4096
 mem_end:

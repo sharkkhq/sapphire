@@ -12,6 +12,7 @@ bits 64
 import "../api/event.asm" as ev
 import "../trace/format.asm" as fmt
 import "model.asm" as mdl
+import "path_elide.asm" as pe
 import "font8x16.asm" as font
 import "raster.asm" as rast
 
@@ -78,7 +79,7 @@ contract gview_draw_frame
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 320
+    stack_max 640
     stack_net 0
 end
 
@@ -94,7 +95,7 @@ contract gview_render_regs
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 800
+    stack_max 896
     stack_net 0
 end
 
@@ -102,7 +103,7 @@ contract gview_render_mem
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 800
+    stack_max 832
     stack_net 0
 end
 
@@ -474,41 +475,33 @@ gview_render_source:
         call rast.rast_draw_text
         add r14d, 224
 
-        // Provenance: basename(file):line + source text
+        // Provenance: width-aware left-elided file:line + source text
         cmp dword [rsp + frame.row + mdl.UiSourceRow.has_prov], 0
         je .next_row
         mov r8d, [rsp + frame.row + mdl.UiSourceRow.file_len]
         test r8d, r8d
         jz .draw_src_only
-        lea rcx, [rsp + frame.row + mdl.UiSourceRow.file_name]
-        // Advance past last '/' for compact basename display
-        xor eax, eax
-        xor edx, edx
-    .bn_lp:
-        cmp eax, r8d
-        jae .bn_done
-        cmp byte [rcx + rax], '/'
-        jne .bn_nxt
-        lea edx, [eax + 1]
-    .bn_nxt:
-        add eax, 1
-        jmp .bn_lp
-    .bn_done:
-        add rcx, rdx
-        sub r8d, edx
-        mov rdi, rbx
-        mov esi, r14d
-        mov edx, [rsp + frame.cur_y]
-        add edx, 1
-        mov r9d, COL_GREEN
-        call rast.rast_draw_text
-        mov r14d, eax
-        // ':' + line number
-        mov byte [rsp + frame.tmp], ':'
-        lea rdi, [rsp + frame.tmp + 1]
-        mov esi, [rsp + frame.row + mdl.UiSourceRow.file_line]
-        call rast.rast_fmt_u64
-        add rax, 1
+        // Compute available column width inside pane
+        mov eax, [r12 + GuiRect.x]
+        add eax, [r12 + GuiRect.w]
+        sub eax, 8
+        sub eax, r14d
+        cmp eax, 16
+        jl .next_row
+        shr eax, 3                      // avail_cols = avail_px / 8
+        cmp dword [rsp + frame.row + mdl.UiSourceRow.src_len], 0
+        je .prov_cols_ok
+        cmp eax, 28
+        jle .prov_cols_ok
+        mov eax, 28
+    .prov_cols_ok:
+        lea rdi, [rsp + frame.tmp]
+        mov esi, 63
+        lea rdx, [rsp + frame.row + mdl.UiSourceRow.file_name]
+        mov ecx, [rsp + frame.row + mdl.UiSourceRow.file_len]
+        mov r8d, [rsp + frame.row + mdl.UiSourceRow.file_line]
+        mov r9d, eax
+        call pe.ui_elide_path_line
         mov rdi, rbx
         mov esi, r14d
         mov edx, [rsp + frame.cur_y]

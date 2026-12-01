@@ -38,6 +38,7 @@ import "../desc/lookup.asm" as klook
 import "term.asm" as term
 import "term_linux.asm" as tlin
 import "model.asm" as mdl
+import "path_elide.asm" as pe
 import "model_offline.asm" as off
 import "widgets.asm" as wid
 import "tui.asm" as tui
@@ -217,6 +218,7 @@ emit a64f.text
 emit klook.text
 emit term.text
 emit tlin.text
+emit pe.text
 emit off.text
 emit wid.text
 emit tui.text

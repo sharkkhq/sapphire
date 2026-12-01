@@ -102,6 +102,7 @@ KDB_SRCS := \
 	tools/kdb/ui/term.asm \
 	tools/kdb/ui/term_linux.asm \
 	tools/kdb/ui/model.asm \
+	tools/kdb/ui/path_elide.asm \
 	tools/kdb/ui/widgets.asm \
 	tools/kdb/ui/tui.asm \
 	tools/kdb/ui/model_live.asm \

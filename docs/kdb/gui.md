@@ -2,18 +2,21 @@
 
 Freestanding, pure Kyogre x86-64 assembly, **CPU-rendered Wayland GUI** for `kdb`. Zero libc, zero libwayland, zero `/dev/dri` or GPU dependencies (rendering is strictly isolated from any GPU being debugged via `wl_shm` XRGB8888 buffers).
 
-All **239 routines** in `kdbgui` (including shared KTR/KIDX/KDBG/KHD/x86/A64/offline-model libraries) are verified by `kyogre advise --strict --contracts --arch x86 --abi sysv_x64` with **0 violated, 0 unproven, and 0 findings**.
+All **279 routines** in `kdbgui` (including shared KTR/KIDX/KDBG/KHD/x86/A64/offline-model, TrueType rasterizer, XKB keymap compiler, and path-elision libraries) are verified by `kyogre advise --strict --contracts --arch x86 --abi sysv_x64` with **0 violated, 0 unproven, and 0 findings**.
 
 ## 1. Architecture & Module Ownership
 
 | File | Layer | OS Calls | Responsibility |
 |---|---|---|---|
-| `tools/kdb/ui/font8x16.asm` | Layer 1 | None | Embedded 8×16 monospace ASCII bitmap font (`0x20..0x7E`, 95 glyphs, 1520 B) |
-| `tools/kdb/ui/raster.asm` | Layer 1 | None | HiDPI-aware XRGB8888 software rasterizer (`FbView`, clipped `rep stosd` rect fills, borders, Bresenham lines, crisp 1×/2×–4× text blitting, zero-alloc number formatting) |
-| `tools/kdb/ui/gui_wl.asm` | Layer 2 | Linux | Raw AF_UNIX Wayland wire client: `xdg-shell` toplevel, `wl_shm` **triple buffering** with `wl_buffer.release` tracking, `wl_surface.frame` callbacks, `wl_surface.damage_buffer` (v4+) / `damage`, HiDPI `wl_output.scale` + `wl_surface.preferred_buffer_scale` + `wl_surface.set_buffer_scale`, `wl_keyboard` (US evdev + minimal XKB parser + `wl_seat` capability re-bind), `wl_pointer` (motion, button, axis scroll) |
+| `tools/kdb/ui/path_elide.asm` | Layer 1 | None | Shared width-aware left path elision (`…/dir/file.asm:14`), preserving basename, parent directories, and `:line` across TUI and GUI |
+| `tools/kdb/ui/font8x16.asm` | Layer 1 | None | Embedded 8×16 monospace ASCII bitmap fallback font (`0x20..0x7E`, 95 glyphs, 1520 B) |
+| `tools/kdb/ui/ttf.asm` | Layer 1 | None | Pure-assembly SFNT/TrueType glyph rasterizer (`head`, `hhea`, `maxp`, `cmap` fmt 4/12, `loca` 16/32, simple + compound `glyf` outlines, quadratic Bézier flattening, 4× vertical supersampled analytic scanline AA coverage, 512-slot glyph cache, missing-glyph tofu box) |
+| `tools/kdb/ui/xkb.asm` | Layer 1 | None | Pure-assembly XKB keymap text compiler (`xkb_keycodes`, `xkb_types` with 4 shift/AltGr levels, `xkb_symbols` multi-group, `modifier_map`, 86-entry FNV-1a named keysym table + `Uxxxx` hex keysyms) |
+| `tools/kdb/ui/raster.asm` | Layer 1 | None | Fractional-scale-aware (`scale120`) XRGB8888 software rasterizer (`FbView`, clipped `rep stosd` rect fills, borders, Bresenham lines, full 1–4 byte UTF-8 decoding, alpha-blended TTF glyph blitting with 8×16 ASCII + tofu fallback, zero-alloc number formatting) |
+| `tools/kdb/ui/gui_wl.asm` | Layer 2 | Linux | Raw AF_UNIX Wayland wire client: `xdg-shell` toplevel, `wl_shm` **triple buffering** with `wl_buffer.release` tracking, `wl_surface.frame` callbacks, `wl_surface.damage_buffer` (v4+) / `damage`, fractional HiDPI (`wp_fractional_scale_manager_v1` + `wp_viewporter` + integer fallback `wl_surface.preferred_buffer_scale` / `wl_output.scale`), `wl_keyboard` (full compiled XKB keymap + US evdev fallback + `wl_seat` capability re-bind), `wl_pointer` (motion, button, axis scroll) |
 | `tools/kdb/ui/gui_views.asm` | Layer 2 | None | Rich CPU-rendered visual widgets for all 8 views sharing the exact `UiModelVtable` (`tools/kdb/ui/model.asm`) with `kdbtui` — zero duplicated debugger logic |
 | `tools/kdb/ui/gui.asm` | Layer 2 | None | Tiling layout controller (4 presets + zoom), keyboard/pointer dispatcher, `:` command bar, and per-buffer-slot damage-region tracker |
-| `tools/kdb/ui/kdbgui.asm` | Driver | Linux | Standalone offline GUI executable (`kdbgui`) + `--bench` 1920×1080 CPU raster benchmark + `--gen-ktr` trace generator |
+| `tools/kdb/ui/kdbgui.asm` | Driver | Linux | Standalone offline GUI executable (`kdbgui`) with automatic `/usr/share/fonts` monospace TTF discovery (`--font`, `--no-ttf`), `--bench` 1920×1080 CPU raster benchmark, and `--gen-ktr` trace generator |
 
 ## 2. Shared View-Model Interface
 
@@ -25,7 +28,9 @@ All **239 routines** in `kdbgui` (including shared KTR/KIDX/KDBG/KHD/x86/A64/off
 - **Zero SHM/FD leaks**: On every window resize, HiDPI scale change, or clean close, `gui_wl_destroy_shm` destroys all 3 `wl_buffer` objects, destroys the `wl_shm_pool`, `munmap`s the pool, and `close`s the `memfd`. All `SCM_RIGHTS` fds received on `wl_keyboard.keymap` are queued in an 8-slot FIFO, parsed, unmapped, and closed immediately.
 - **Per-slot damage tracking**: `GuiApp.dirty_mask[3]` tracks dirty regions (panes 0–3, top bar, status bar, full clear) independently per swapchain slot. Mutations OR dirty bits into all 3 slots; rendering slot `k` redraws only bits set in `dirty_mask[k]`, emits exact `wl_surface.damage_buffer` rects for those regions, and clears `dirty_mask[k]`.
 - **Frame callbacks**: `gui_wl_commit` attaches a `wl_surface.frame` callback before `commit` and throttles redraws until `wl_callback.done`.
-- **HiDPI scaling**: Automatically detects compositor integer scale via `wl_surface.preferred_buffer_scale` (v6+) and `wl_output.scale` + `wl_surface.enter` (v2+), resizes SHM buffers to `(logical_w * scale) × (logical_h * scale)`, sends `wl_surface.set_buffer_scale(scale)`, and rasterizes crisp integer-scaled UI geometry and glyphs. `--scale N` overrides auto-detection.
+- **Fractional & integer HiDPI scaling**: Binds `wp_fractional_scale_manager_v1` + `wp_viewporter` when advertised by the compositor, receiving `wp_fractional_scale_v1.preferred_scale` in 120ths (`150`=1.25×, `180`=1.5×, `210`=1.75×, `240`=2.0×), allocating exact physical SHM buffers `(logical * scale120 + 60) / 120`, setting `wl_surface.set_buffer_scale(1)` + `wp_viewport.set_destination(logical_w, logical_h)`, and rasterizing TrueType glyph outlines directly at the physical cell size (`10×20`, `12×24`, `14×28`, `16×32`). Falls back cleanly to integer `wl_surface.preferred_buffer_scale` / `wl_output.scale` + `set_buffer_scale` when `wp_viewporter` is unavailable. `--scale N` (integer `1..4` or `scale120` e.g. `150`) overrides auto-detection.
+- **UTF-8 TrueType text & fallback**: Automatically discovers a system monospace TrueType font in a fixed deterministic candidate order under `/usr/share/fonts` (NotoSansMono, AdwaitaMono, LiberationMono, DejaVuSansMono; never `readdir` order; overridable via `--font PATH` or disabled via `--no-ttf`), logs the chosen font path and SHA-256 (or `embedded-8x16`) to stderr at startup, rasterizes Latin-1/Latin Extended, Greek, box drawing, and common symbols with 4× vertical supersampled analytic scanline AA into a 512-slot glyph cache, renders missing glyphs as a crisp tofu box, and falls back to the embedded 8×16 bitmap font for ASCII when no `.ttf` is available.
+- **Multi-layout XKB keyboard**: Compiles the compositor's `wl_keyboard.keymap` text (`xkb_keycodes`, `xkb_types`, `xkb_symbols`, `modifier_map`) into `XkbKeymap` and resolves evdev keycodes with depressed/latched/locked modifiers and layout group (verified with US, DE QWERTZ, and FR AZERTY keymaps in the offscreen sandbox).
 
 ## 4. The 8 Views
 
@@ -57,30 +62,29 @@ nice -n 10 bash tests/kdb/test_gui.sh
 GUI_BENCH_1E8=1 nice -n 10 bash tests/kdb/test_gui.sh
 ```
 
-### Measured 1920×1080 CPU Rasterization Latency (Zen 4 Linux, warm KIDX, 1e6 events)
+### Measured 1920×1080 CPU Rasterization Latency (Zen 4 Linux, warm KIDX, 1e6 events, TTF AA)
 
 Budget: **< 8,000 µs (8 ms) p99** for every view at 1920×1080.
 
 | Benchmark (1920×1080, 1e6 events) | p50 (µs) | p99 (µs) |
 |---|---:|---:|
-| `view=source` (full frame) | 171 | 219 |
-| `view=regs` (full frame) | 186 | 196 |
-| `view=memory` (full frame) | 318 | 333 |
-| `view=packets` (full frame) | 154 | 163 |
-| `view=timeline` (1920-col LOD + 4 lanes + flamegraph) | 2201 | 2621 |
-| `view=events` (virtual scroll) | 276 | 292 |
-| `view=counters` (LOD line+area charts) | 617 | 645 |
-| `view=contract` (`.kdbg` lookup + grid) | 141 | 155 |
-| `nav=dmg1pane` (damage-limited single-pane redraw) | 82 | 87 |
-| `nav=zoom` (4-pane overview) | 759 | 779 |
-| `nav=pan` (LOD + `seek_time` + render) | 1311 | 1376 |
-| `nav=seek` (random `seek_time` + render) | 1339 | 1365 |
-| `nav=scroll` (cached chunk + render) | 669 | 686 |
+| `view=source` (full frame, TTF AA) | 264 | 338 |
+| `view=regs` (full frame, TTF AA) | 254 | 300 |
+| `view=memory` (full frame, TTF AA) | 616 | 633 |
+| `view=packets` (full frame, TTF AA) | 199 | 209 |
+| `view=timeline` (1920-col LOD + 4 lanes + flamegraph) | 2241 | 2370 |
+| `view=events` (virtual scroll, TTF AA) | 528 | 539 |
+| `view=counters` (LOD line+area charts) | 628 | 663 |
+| `view=contract` (`.kdbg` lookup + grid) | 167 | 175 |
+| `nav=dmg1pane` (damage-limited single-pane redraw) | 196 | 218 |
+| `nav=zoom` (4-pane overview) | 1052 | 1097 |
+| `nav=pan` (LOD + `seek_time` + render) | 949 | 968 |
+| `nav=seek` (random `seek_time` + render) | 959 | 983 |
+| `nav=scroll` (cached chunk + render) | 945 | 956 |
 
-Golden image comparisons in `tests/kdb/test_gui.sh` enforce **exact 0-pixel diff** (`compare_png.py eq ... 0`) for Layouts 1–3, HiDPI 2× (`1600x1000`), and cross-run determinism.
+Golden image comparisons in `tests/kdb/test_gui.sh` enforce **exact 0-pixel diff** (`compare_png.py eq ... 0`) using the repo-owned embedded 8×16 font (`--no-ttf`) for Layouts 1–3, HiDPI 2× (`1600x1000`), and cross-run determinism (zero host font dependency). TTF rasterization is verified deterministically via in-test synthetic SFNT unit tests (`test_ttf_synth.py`: `cmap` fmt 4/12, `loca` 16/32, quadratic Bézier AA at 1.0–2.0×, compound glyphs, tofu box, SHA-256 reporting) plus a SHA-256-pinned system font check (skipped explicitly if absent). Multi-layout XKB (`US`/`DE`/`FR`) uses self-contained pinned keymaps with zero `xkbcomp` dependency.
 
 ## 7. Known Limitations
 
-1. **Minimal XKB / US QWERTY keyboard layout**: `gui_wl.asm` maps hardware evdev scancodes using a built-in US QWERTY table (with Shift/Ctrl/Alt modifiers) and parses minimal synthetic XKB keymaps (such as `wtype`'s `<Kn>` hex/named keysyms). Full multi-layout / dead-key / compose XKB keymaps are not parsed.
-2. **Integer HiDPI scale only**: Supports integer buffer scales `1..4` via `wl_surface.set_buffer_scale`; fractional scaling (`wp_fractional_scale_v1`) is not implemented.
-3. **ASCII bitmap font**: Embedded 8×16 monospace font covers printable ASCII `0x20..0x7E`; non-ASCII codepoints render as `?`.
+1. **CFF/OTF (`CFF ` cubic outlines) & TrueType hinting**: `ttf.asm` rasterizes TrueType quadratic (`glyf`) outlines with 4× vertical supersampled analytic scanline AA (no bytecode hinting, no `CFF ` cubic outlines).
+2. **Dead keys & compose sequences**: `xkb.asm` compiles multi-layout/multi-level XKB keymaps (including Shift/Lock/AltGr levels and modifier maps) but does not implement multi-keystroke dead-key compose tables.

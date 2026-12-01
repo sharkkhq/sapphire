@@ -24,6 +24,7 @@ import "../arch/a64/format.asm" as a64f
 import "../target/common/types.asm" as ct
 import "../target/common/dispatch.asm" as disp
 import "model.asm" as mdl
+import "path_elide.asm" as pe
 import "tui.asm" as tui
 
 LIVE_MAX_REGS    = 32
@@ -820,18 +821,13 @@ live_get_source_row:
     call kdbg.get_string
     test rax, rax
     jz .lsr_ok
-    xor ecx, ecx
-.lsr_fn_cp:
-    cmp ecx, 43
-    jae .lsr_fn_done
-    mov dl, byte [rax + rcx]
-    test dl, dl
-    jz .lsr_fn_done
-    mov byte [r13 + mdl.UiSourceRow.file_name + rcx], dl
-    inc ecx
-    jmp .lsr_fn_cp
-.lsr_fn_done:
-    mov dword [r13 + mdl.UiSourceRow.file_len], ecx
+    lea rdi, [r13 + mdl.UiSourceRow.file_name]
+    mov esi, 43
+    mov rdx, rax
+    mov rcx, -1
+    mov r8d, 43
+    call pe.ui_elide_path
+    mov dword [r13 + mdl.UiSourceRow.file_len], eax
 
 .lsr_ok:
     mov eax, 1
