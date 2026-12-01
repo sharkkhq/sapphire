@@ -65,7 +65,7 @@ if_arch x86_64
         mov al, 0x03            // 8N1, DLAB = 0
         out dx, al
         mov dx, COM1_FCR
-        mov al, 0xC7            // enable & clear FIFOs, 14-byte threshold
+        mov al, 0x01            // enable FIFOs (preserve any RX bytes queued during BIOS boot)
         out dx, al
         mov dx, COM1_MCR
         mov al, 0x03            // DTR | RTS

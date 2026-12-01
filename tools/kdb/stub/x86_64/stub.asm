@@ -900,16 +900,21 @@ if_arch x86_64
         mov ecx, 4096 >> 3
         rep stosq
 
+        // Mask legacy 8259 PIC IRQs (0x21 master, 0xA1 slave) so PIT IRQ0 cannot alias vector 0x08
+        mov al, 0xFF
+        out 0x21, al
+        out 0xA1, al
+
         // Initialize COM1 UART
         call com1.init
 
+        // Check CPUID.1:EDX[24] (FXSR) and enable CR4.OSFXSR (bit 9)
+        // Note: CPUID clobbers EAX, EBX, ECX, EDX!
+        mov eax, 1
+        cpuid
         mov rbx, X64_RAM_BASE
         mov dword [rbx + OFF_STEP_OVER_BP], -1
         mov qword [rbx + OFF_DR7_SHADOW], 0x400
-
-        // Check CPUID.1:EDX[24] (FXSR) and enable CR4.OSFXSR (bit 9)
-        mov eax, 1
-        cpuid
         test edx, 0x01000000
         jz .no_fxsr
         mov rax, cr4
@@ -994,10 +999,10 @@ if_arch x86_64
         lea rax, [rel cb_detach]
         mov qword [r8 + st.KdpStubState.fn_detach], rax
 
-        // Initialize initial payload register context
+        // Initialize initial payload register context (IF=0 for deterministic bare-metal execution)
         mov qword [rbx + OFF_REGS + REG_RIP], r12
         mov qword [rbx + OFF_REGS + REG_RSP], r13
-        mov qword [rbx + OFF_REGS + REG_RFLAGS], 0x202
+        mov qword [rbx + OFF_REGS + REG_RFLAGS], 0x002
         mov qword [rbx + OFF_REGS + REG_CS], 0x18
         mov qword [rbx + OFF_REGS + REG_SS], 0x20
         mov qword [rbx + OFF_REGS + REG_DR6], 0xFFFF0FF0

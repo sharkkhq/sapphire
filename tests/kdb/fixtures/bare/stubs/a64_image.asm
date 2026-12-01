@@ -4,8 +4,9 @@
 //   + deterministic test payload (loop, call, known store, completion BRK #1)
 //
 // Build: kyogre as --arch aarch64 -I . tests/kdb/fixtures/bare/stubs/a64_image.asm -o a64_stub.bin --map a64_stub.map
+// QEMU virt loads a Linux AArch64 Image (magic "ARM\x64", text_offset=0) at 0x40200000.
 
-org 0x40000000
+org 0x40200000
 
 import "tools/kdb/target/kdp/codec.asm" as codec
 import "tools/kdb/stub/board/pl011.asm" as pl011

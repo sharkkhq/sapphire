@@ -298,9 +298,15 @@ if_arch x86_64
         mov dword [rbx + st.KdpStubState.resume_action], st.KDP_ACT_NONE
 
         test r8d, r8d
-        jz .cmd_loop
+        jz .send_sync
         mov rdi, rbx
         call send_stop_notify
+        jmp .cmd_loop
+    .send_sync:
+        // Emit one 0x00 COBS resync delimiter to signal UART RX readiness
+        xor edi, edi
+        mov rax, qword [rbx + st.KdpStubState.fn_putc]
+        call rax
 
     .cmd_loop:
         cmp dword [rbx + st.KdpStubState.resume_action], st.KDP_ACT_NONE
@@ -1234,9 +1240,15 @@ elseif_arch aarch64
         str x3, [x19, #st.KdpStubState.last_stop_detail]
         str wzr, [x19, #st.KdpStubState.resume_action]
 
-        cbz w4, .cmd_loop
+        cbz w4, .send_sync
         mov x0, x19
         bl  send_stop_notify
+        b   .cmd_loop
+    .send_sync:
+        // Emit one 0x00 COBS resync delimiter to signal UART RX readiness
+        mov w0, #0
+        ldr x8, [x19, #st.KdpStubState.fn_putc]
+        blr x8
 
     .cmd_loop:
         ldr w0, [x19, #st.KdpStubState.resume_action]
