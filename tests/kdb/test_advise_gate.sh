@@ -60,6 +60,7 @@ check_entry "tools/kdb/replay/kdbrec.asm"            --arch x86 --abi sysv_x64 -
 check_entry "tools/kdb/adapters/qemu/plugin.asm"     --arch x86 --abi sysv_x64 --format elf64-obj -I "$ROOT" "$ROOT/tools/kdb/adapters/qemu/plugin.asm"
 check_entry "tools/kdb/capture/perf_driver.asm"      --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/capture/perf_driver.asm"
 check_entry "tools/kdb/capture/gpu_driver.asm"       --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/capture/gpu_driver.asm"
+check_entry "tools/kdb/replay/gpu_driver.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/gpu_driver.asm"
 check_entry "tools/kdb/ui/kdbtui.asm"                --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/ui/kdbtui.asm"
 check_entry "tools/kdb/ui/kdbgui.asm"                --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm"
 check_entry "tools/kdb/contract/kdbcheck.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/contract/kdbcheck.asm"
