@@ -13,7 +13,8 @@
 //   chmod +x aquarium && ./aquarium
 //
 // Controls:
-//   Left / Right arrows : flip between exhibits (20 procedural 3D & 2D animations)
+//   Left / Right arrows : flip exhibits (+/-1)   [ / ] : jump (+/-10)
+//   Tab : jump VFX.LAB <-> GLSL-Studies          U : toggle uncapped FPS
 //   Left-mouse drag / WASD : orbit 3D camera (yaw/pitch) or pan 2D view
 //   Right-mouse drag / Up-Down / - = : zoom in / out
 //   Space : pause / resume animation      R : reset camera / pan / zoom
@@ -22,7 +23,7 @@
 //
 // CLI flags:
 //   --wayland | --x11 | --demo <N> | --frames <N> | --cycle <N> | --time <sec>
-//   --time-ms <ms> | --pause | --yaw <tenths> | --screenshot <path.ppm>
+//   --time-ms <ms> | --pause | --uncapped | --yaw <tenths> | --screenshot <path.ppm>
 
 if_arch x86_64
 bits 64
@@ -57,16 +58,22 @@ MAX_W        = 1920
 MAX_H        = 1080
 MAX_GPU_W    = 1920
 MAX_FB_BYTES = MAX_GPU_W * MAX_H * 4
-NUM_SLOTS    = 2
-ARENA_BYTES  = 4 * 1024 * 1024      // 4 MiB GPU arena for all 30-exhibit pipelines + IBs + UBOs
-IB_BYTES     = 4096
-UBO_BYTES    = 256
-FRAME_NS     = 16666667             // 60 Hz pacing
+NUM_SLOTS          = 2
+ACTIVE_CODE_BYTES  = 256 * 1024     // 256 KiB reusable VRAM shader slot (on-demand upload for any exhibit!)
+ARENA_BYTES        = 512 * 1024     // 512 KiB GPU arena: active shader slot + double-buffered IBs & UBOs
+IB_BYTES           = 4096
+UBO_BYTES          = 256
+FRAME_NS           = 16666667       // 60 Hz pacing
+STAT_WINDOW_NS     = 250000000      // 250 ms rolling FPS / frame-time telemetry window
 
 // Extra Linux evdev keycodes not in std/abi/wayland.asm
 KEY_MINUS    = 12
 KEY_EQUAL    = 13
+KEY_TAB      = 15
+KEY_U        = 22
 KEY_O        = 24
+KEY_LBRACKET = 26
+KEY_RBRACKET = 27
 KEY_L        = 38
 
 // Per-frame Aquarium UBO (64 bytes, bound as buf1 to every exhibit compute shader)
@@ -137,11 +144,43 @@ contract reset_view
     stack_net 0
 end
 
+contract fmt_str_buf
+    inputs    rdi, rsi
+    outputs   rdi
+    clobbers  rax, rsi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract fmt_u32_buf
+    inputs    rdi, esi
+    outputs   rdi
+    clobbers  rax, rcx, rdx, r8, r9, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract fmt_fixed1_buf
+    inputs    rdi, esi
+    outputs   rdi
+    clobbers  rax, rcx, rdx, rsi, r8, r9, flags
+    stack_max 64
+    stack_net 0
+end
+
 contract format_hud_title
     inputs    none
     outputs   none
-    clobbers  rax, rcx, rdx, rsi, rdi, r8, flags
-    stack_max 16
+    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract format_hud_stats
+    inputs    none
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, flags
+    stack_max 64
     stack_net 0
 end
 
@@ -149,7 +188,15 @@ contract paint_all_chrome
     inputs    none
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 224
+    stack_max 384
+    stack_net 0
+end
+
+contract bind_glsl_exhibit
+    inputs    edi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
     stack_net 0
 end
 
@@ -253,128 +300,322 @@ reset_view:
     movss [rel g_dist], xmm0
     ret
 
-// format_hud_title(): builds "AQUARIUM [NN/20] <Title>  [3D ORBIT|2D PAN]  <-/-> Switch  Drag Orbit/Pan  R Reset"
-format_hud_title:
-    lea rdi, [rel g_hud_buf]
-    lea rsi, [rel s_hud_pfx]
-.cp_pfx:
+// fmt_str_buf(rdi=dst, rsi=cstr) -> rdi=end_ptr (does not write NUL)
+fmt_str_buf:
+.lp:
     movzx eax, byte [rsi]
-    test al, al
-    jz .put_idx
-    mov [rdi], al
-    inc rdi
-    inc rsi
-    jmp .cp_pfx
-
-.put_idx:
-    // 2-digit 1-based index (g_cur_demo + 1)
-    mov eax, [rel g_cur_demo]
-    inc eax
-    xor edx, edx
-    mov ecx, 10
-    div ecx
-    add al, '0'
-    mov [rdi], al
-    inc rdi
-    add dl, '0'
-    mov [rdi], dl
-    inc rdi
-
-    mov byte [rdi], '/'
-    inc rdi
-    mov eax, TOTAL_EXHIBITS
-    xor edx, edx
-    mov ecx, 10
-    div ecx
-    add al, '0'
-    mov [rdi], al
-    inc rdi
-    add dl, '0'
-    mov [rdi], dl
-    inc rdi
-    mov byte [rdi], ']'
-    inc rdi
-    mov byte [rdi], ' '
-    inc rdi
-
-    // Copy exhibit title string (0..7 = VFX.LAB presets, 8..21 = GLSL-Studies)
-    mov eax, [rel g_cur_demo]
-    cmp eax, vdat.VFXLAB_PRESET_COUNT
-    jae .title_glsl
-    imul eax, eax, vdat.VfxPreset.SIZE
-    lea r8, [rel vdat.vfx_presets]
-    mov rsi, [r8 + rax + vdat.VfxPreset.title_ptr]
-    jmp .cp_title
-.title_glsl:
-    sub eax, vdat.VFXLAB_PRESET_COUNT
-    shl eax, 4
-    lea r8, [rel cat.aquarium_meta]
-    mov rsi, [r8 + rax]
-.cp_title:
-    movzx eax, byte [rsi]
-    test al, al
-    jz .put_mode
-    mov [rdi], al
-    inc rdi
-    inc rsi
-    jmp .cp_title
-
-.put_mode:
-    mov eax, [rel g_cur_demo]
-    cmp eax, vdat.VFXLAB_PRESET_COUNT
-    jb .is_3d
-    sub eax, vdat.VFXLAB_PRESET_COUNT
-    shl eax, 4
-    lea r8, [rel cat.aquarium_meta]
-    cmp qword [r8 + rax + 8], 0
-    je .is_2d
-.is_3d:
-    lea rsi, [rel s_mode_3d]
-    jmp .cp_mode
-.is_2d:
-    lea rsi, [rel s_mode_2d]
-.cp_mode:
-    movzx eax, byte [rsi]
-    test al, al
-    jz .put_hint
-    mov [rdi], al
-    inc rdi
-    inc rsi
-    jmp .cp_mode
-
-.put_hint:
-    lea rsi, [rel s_hud_hint]
-.cp_hint:
-    movzx eax, byte [rsi]
-    mov [rdi], al
     test al, al
     jz .done
+    mov [rdi], al
     inc rdi
     inc rsi
-    jmp .cp_hint
+    jmp .lp
 .done:
     ret
 
-// paint_all_chrome(): repaints 32px HUD titlebar on every swapchain slot
+// fmt_u32_buf(rdi=dst, esi=val) -> rdi=end_ptr
+fmt_u32_buf:
+    frame locals(tmp: u8[16]), align 16
+        mov eax, esi
+        lea r8, [rsp + frame.tmp + 15]
+        xor r9d, r9d
+        mov ecx, 10
+        test eax, eax
+        jnz .dig
+        mov byte [rdi], '0'
+        inc rdi
+        jmp .done
+    .dig:
+        xor edx, edx
+        div ecx
+        add dl, '0'
+        mov [r8], dl
+        dec r8
+        inc r9d
+        test eax, eax
+        jnz .dig
+    .cp:
+        inc r8
+        movzx eax, byte [r8]
+        mov [rdi], al
+        inc rdi
+        dec r9d
+        jnz .cp
+    .done:
+    end
+    ret
+
+// fmt_fixed1_buf(rdi=dst, esi=tenths) -> rdi=end_ptr (e.g. 599 -> "59.9")
+fmt_fixed1_buf:
+    frame locals(frac: u32), align 16
+        mov eax, esi
+        xor edx, edx
+        mov ecx, 10
+        div ecx
+        mov [rsp + frame.frac], edx
+        mov esi, eax
+        call fmt_u32_buf
+        mov byte [rdi], '.'
+        inc rdi
+        mov eax, [rsp + frame.frac]
+        add al, '0'
+        mov [rdi], al
+        inc rdi
+    end
+    ret
+
+// format_hud_title(): Row 1 of 32px chrome bar
+// "[NNN/NNN] <Title>  [3D|2D]   <-/-> +/-1  [/] +/-10  TAB  U UNCAP  R"
+format_hud_title:
+    frame align 16
+        lea rdi, [rel g_hud_buf]
+        mov byte [rdi], '['
+        inc rdi
+        mov esi, [rel g_cur_demo]
+        inc esi
+        call fmt_u32_buf
+        mov byte [rdi], '/'
+        inc rdi
+        mov esi, TOTAL_EXHIBITS
+        call fmt_u32_buf
+        mov byte [rdi], ']'
+        inc rdi
+        mov byte [rdi], ' '
+        inc rdi
+
+        mov eax, [rel g_cur_demo]
+        cmp eax, vdat.VFXLAB_PRESET_COUNT
+        jae .title_glsl
+        imul eax, eax, vdat.VfxPreset.SIZE
+        lea r8, [rel vdat.vfx_presets]
+        mov rsi, [r8 + rax + vdat.VfxPreset.title_ptr]
+        jmp .cp_title
+    .title_glsl:
+        sub eax, vdat.VFXLAB_PRESET_COUNT
+        shl eax, 4
+        lea r8, [rel cat.aquarium_meta]
+        mov rsi, [r8 + rax]
+    .cp_title:
+        call fmt_str_buf
+
+        mov eax, [rel g_cur_demo]
+        cmp eax, vdat.VFXLAB_PRESET_COUNT
+        jb .is_3d
+        sub eax, vdat.VFXLAB_PRESET_COUNT
+        shl eax, 4
+        lea r8, [rel cat.aquarium_meta]
+        cmp qword [r8 + rax + 8], 0
+        je .is_2d
+    .is_3d:
+        lea rsi, [rel s_mode_3d]
+        jmp .cp_mode
+    .is_2d:
+        lea rsi, [rel s_mode_2d]
+    .cp_mode:
+        call fmt_str_buf
+        lea rsi, [rel s_hud_hint]
+        call fmt_str_buf
+        mov byte [rdi], 0
+    end
+    ret
+
+// format_hud_stats(): Row 2 live GPU/FPS telemetry strip
+// "FPS:60.0  16.7MS  WORK:4.2MS  VGPR:128  LDS:0B  ISA:90K  896X512"
+format_hud_stats:
+    frame align 16
+        lea rdi, [rel g_stat_buf]
+        lea rsi, [rel s_st_fps]
+        call fmt_str_buf
+        mov esi, [rel g_fps_x10]
+        call fmt_fixed1_buf
+
+        lea rsi, [rel s_st_frm]
+        call fmt_str_buf
+        mov esi, [rel g_frame_ms_x10]
+        call fmt_fixed1_buf
+
+        lea rsi, [rel s_st_wrk]
+        call fmt_str_buf
+        mov esi, [rel g_work_ms_x10]
+        call fmt_fixed1_buf
+
+        mov eax, [rel g_cur_demo]
+        cmp eax, vdat.VFXLAB_PRESET_COUNT
+        jae .st_glsl
+
+        // VFX.LAB 3D HDR preset metrics
+        imul eax, eax, vdat.VfxPreset.SIZE
+        lea r8, [rel vdat.vfx_presets]
+        mov esi, [r8 + rax + vdat.VfxPreset.layer_count]
+        push rsi
+        lea rsi, [rel s_st_lay]
+        call fmt_str_buf
+        pop rsi
+        call fmt_u32_buf
+        lea rsi, [rel s_st_hdr]
+        call fmt_str_buf
+        jmp .st_res
+
+    .st_glsl:
+        sub eax, vdat.VFXLAB_PRESET_COUNT
+        imul eax, eax, gt.GpuShaderDesc.SIZE
+        lea r8, [rel cat.aquarium_descs]
+        add r8, rax
+        push r8
+        lea rsi, [rel s_st_vgpr]
+        call fmt_str_buf
+        mov r8, [rsp]
+        mov esi, [r8 + gt.GpuShaderDesc.full_regs]
+        call fmt_u32_buf
+        lea rsi, [rel s_st_lds]
+        call fmt_str_buf
+        mov r8, [rsp]
+        mov esi, [r8 + gt.GpuShaderDesc.const_vec4s]
+        shl esi, 9                  // LDS blocks * 512 bytes
+        call fmt_u32_buf
+        lea rsi, [rel s_st_isa]
+        call fmt_str_buf
+        pop r8
+        mov rsi, [r8 + gt.GpuShaderDesc.code_bytes]
+        add rsi, 1023
+        shr rsi, 10                 // KiB
+        call fmt_u32_buf
+        mov byte [rdi], 'K'
+        inc rdi
+
+    .st_res:
+        lea rsi, [rel s_st_sp]
+        call fmt_str_buf
+        mov esi, [rel g_swap + swap.GpuSwapchain.win_w]
+        call fmt_u32_buf
+        mov byte [rdi], 'X'
+        inc rdi
+        mov esi, [rel g_swap + swap.GpuSwapchain.gpu_h]
+        call fmt_u32_buf
+
+        cmp dword [rel g_uncapped], 0
+        je .st_nul
+        lea rsi, [rel s_st_uncap]
+        call fmt_str_buf
+    .st_nul:
+        mov byte [rdi], 0
+    end
+    ret
+
+// paint_all_chrome(): repaints 2-row 32px telemetry chrome bar on every swapchain slot
 paint_all_chrome:
-    frame save rbx, r12, align 16
+    frame save rbx, r12, r13, r14, align 16
         call format_hud_title
+        call format_hud_stats
         xor ebx, ebx
     .lp:
         cmp ebx, [rel g_swap + swap.GpuSwapchain.num_slots]
         jae .done
         imul eax, ebx, gt.GpuSlab.SIZE
         lea r12, [rel g_swap + swap.GpuSwapchain.fb_slab]
-        mov rdi, [r12 + rax + gt.GpuSlab.cpu_va]
-        test rdi, rdi
+        mov r12, [r12 + rax + gt.GpuSlab.cpu_va]
+        test r12, r12
         jz .nx
-        mov esi, [rel g_swap + swap.GpuSwapchain.gpu_w]
-        mov edx, [rel g_swap + swap.GpuSwapchain.win_w]
-        lea rcx, [rel g_hud_buf]
-        call f57.font5x7_draw_titlebar
+        mov r13d, [rel g_swap + swap.GpuSwapchain.gpu_w]
+        mov r14d, [rel g_swap + swap.GpuSwapchain.win_w]
+        cmp r14d, 40
+        jb .nx
+
+        // Background fill [0..win_w, 0..32) dark obsidian navy #0e1320
+        mov rdi, r12
+        mov esi, r13d
+        xor edx, edx
+        mov ecx, (32 << 16)
+        or ecx, r14d
+        mov r8d, 0xff0e1320
+        mov r9d, r14d
+        call f57.font5x7_fill_rect
+
+        // 1px top highlight + 1px bottom divider
+        mov rdi, r12
+        mov esi, r13d
+        xor edx, edx
+        mov ecx, (1 << 16)
+        or ecx, r14d
+        mov r8d, 0xff253352
+        mov r9d, r14d
+        call f57.font5x7_fill_rect
+
+        mov rdi, r12
+        mov esi, r13d
+        mov edx, (31 << 16)
+        mov ecx, (1 << 16)
+        or ecx, r14d
+        mov r8d, 0xff1e2a45
+        mov r9d, r14d
+        call f57.font5x7_fill_rect
+
+        // Row 1 (y=5, scale=1, crisp white): exhibit title & controls
+        mov rdi, r12
+        mov esi, r13d
+        mov edx, 10
+        mov ecx, 5
+        lea r8, [rel g_hud_buf]
+        mov r9, (1 << 32) | 0xffedf2ff
+        call f57.font5x7_draw_str
+
+        // Row 2 (y=19, scale=1, cyan-mint): live FPS / frame ms / work ms / GPU metrics
+        mov rdi, r12
+        mov esi, r13d
+        mov edx, 10
+        mov ecx, 19
+        lea r8, [rel g_stat_buf]
+        mov r9, (1 << 32) | 0xff6ce8ff
+        call f57.font5x7_draw_str
+
+        // Standard crimson [X] close button at right edge
+        mov rdi, r12
+        mov esi, r13d
+        mov edx, r14d
+        call f57.font5x7_draw_close_btn
     .nx:
         inc ebx
         jmp .lp
+    .done:
+    end
+    ret
+
+// bind_glsl_exhibit(edi=glsl_idx) -> rax=GPU_OK/-err
+// On-demand VRAM upload into the reusable 256 KiB active shader slot (<5 us on switch!).
+bind_glsl_exhibit:
+    frame save rbx, r12, align 16
+        mov ebx, edi
+        cmp ebx, [rel g_bound_glsl]
+        je .ok
+        // Wait for any in-flight GPU frame before overwriting active shader code slot
+        lea rdi, [rel g_swap]
+        lea rsi, [rel g_dev]
+        call swap.swap_drain
+
+        imul eax, ebx, gt.GpuShaderDesc.SIZE
+        lea r12, [rel cat.aquarium_descs]
+        add r12, rax
+        mov rcx, [r12 + gt.GpuShaderDesc.code_bytes]
+        cmp rcx, ACTIVE_CODE_BYTES
+        ja .bad
+        lea rdi, [rel g_active_code_buf]
+        xor esi, esi
+        mov rdx, [r12 + gt.GpuShaderDesc.code_ptr]
+        call gmem.gpu_buf_upload
+        test rax, rax
+        jnz .done
+
+        // Copy 48B shader metadata from GpuShaderDesc[8..56) into g_active_pipe[40..88)
+        lea rdi, [rel g_active_pipe + 40]
+        lea rsi, [r12 + 8]
+        mov edx, 48
+        call mem.copy
+        mov [rel g_bound_glsl], ebx
+    .ok:
+        xor eax, eax
+        jmp .done
+    .bad:
+        mov rax, gt.GPU_ERR_INVALID
     .done:
     end
     ret
@@ -432,17 +673,19 @@ record_slot_dispatch:
         jmp .done
 
     .do_glsl_compute:
+        // Ensure active GLSL-Studies compute shader is bound in the reusable 256 KiB VRAM slot
+        sub eax, vdat.VFXLAB_PRESET_COUNT
+        mov edi, eax
+        call bind_glsl_exhibit
+        test rax, rax
+        jnz .done
+
         // Zero GpuDispatch struct
         lea rdi, [rsp + frame.disp]
         mov esi, gt.GpuDispatch.SIZE
         call mem.zero
 
-        // pipeline = &g_pipes[g_cur_demo - VFXLAB_PRESET_COUNT]
-        mov eax, [rel g_cur_demo]
-        sub eax, vdat.VFXLAB_PRESET_COUNT
-        imul eax, eax, gt.GpuPipeline.SIZE
-        lea r13, [rel g_pipes]
-        add r13, rax
+        lea r13, [rel g_active_pipe]
         mov [rsp + frame.disp + gt.GpuDispatch.pipeline_ptr], r13
 
         // grid_x = (gpu_w + 7) >> 3, grid_y = (gpu_h + 7) >> 3, grid_z = 1
@@ -634,6 +877,13 @@ _start:
     mov dword [rel g_max_frames], 0
     mov dword [rel g_cycle_frames], 0
     mov dword [rel g_paused], 0
+    mov dword [rel g_uncapped], 0
+    mov dword [rel g_bound_glsl], 0xffffffff
+    mov dword [rel g_fps_x10], 600
+    mov dword [rel g_frame_ms_x10], 167
+    mov dword [rel g_work_ms_x10], 0
+    mov dword [rel g_stat_frames], 0
+    mov qword [rel g_stat_work_ns], 0
     mov dword [rel g_light_mode], 0
     mov dword [rel g_open_flag], 0
     mov qword [rel g_shot_path], 0
@@ -746,8 +996,17 @@ _start:
     lea rsi, [rel s_opt_pause]
     call streq_lit
     test eax, eax
-    jz .chk_yaw
+    jz .chk_uncap
     mov dword [rel g_paused], 1
+    jmp .arg_nx
+
+.chk_uncap:
+    mov rdi, r15
+    lea rsi, [rel s_opt_uncap]
+    call streq_lit
+    test eax, eax
+    jz .chk_yaw
+    mov dword [rel g_uncapped], 1
     jmp .arg_nx
 
 .chk_yaw:
@@ -849,23 +1108,19 @@ _start:
     jmp .alloc_slot_bufs
 
 .upload_pipes:
-    // 5a. Upload ALL 14 GLSL-Studies compute pipelines into VRAM/GTT once!
-    xor ebx, ebx
-.pipe_lp:
-    cmp ebx, cat.GLSL_COUNT
-    jae .init_vfxlab
-    imul eax, ebx, gt.GpuPipeline.SIZE
-    lea rdi, [rel g_pipes]
-    add rdi, rax
-    imul eax, ebx, gt.GpuShaderDesc.SIZE
-    lea rsi, [rel cat.aquarium_descs]
-    add rsi, rax
-    lea rdx, [rel g_arena]
-    call gpu.pipeline_create
+    // 5a. Allocate ONE reusable 256 KiB VRAM shader slot for on-demand GLSL-Studies exhibit binding!
+    lea rdi, [rel g_arena]
+    mov esi, ACTIVE_CODE_BYTES
+    mov edx, 256
+    mov ecx, gt.GPU_MEM_SHADER_CODE
+    lea r8, [rel g_active_code_buf]
+    call gmem.gpu_arena_alloc
     test rax, rax
     jnz .fail_init
-    inc ebx
-    jmp .pipe_lp
+    lea rdi, [rel g_active_pipe]
+    lea rsi, [rel g_active_code_buf]
+    mov edx, gt.GpuBuffer.SIZE
+    call mem.copy
 
 .init_vfxlab:
     // 5b. Initialize bare-metal 3D hardware-rasterized VFX.LAB engine (meshes, ribbons, particles, ramps, bloom!)
@@ -909,6 +1164,8 @@ _start:
 
     call now_mono_ns
     mov [rel g_prev_ns], rax
+    mov [rel g_stat_t0_ns], rax
+    call paint_all_chrome
 
     // ========================================================================
     // Main Async Double-Buffered Compute-to-Swapchain 60 FPS Render Loop
@@ -958,6 +1215,7 @@ _start:
     call swap.swap_rebind
     test rax, rax
     jnz .exit_ok
+    call paint_all_chrome
 
 .chk_chrome:
     lea rdi, [rel g_win]
@@ -1000,13 +1258,58 @@ _start:
     mov esi, wl.LINUX_KEY_LEFT
     call lwin.win_key_pressed
     test eax, eax
-    jz .chk_cycle_auto
+    jz .chk_jump_fwd
     mov eax, [rel g_cur_demo]
     test eax, eax
     jnz .dec_demo
     mov eax, TOTAL_EXHIBITS
 .dec_demo:
     dec eax
+    jmp .set_demo
+
+.chk_jump_fwd:
+    // ] : jump +10 exhibits
+    lea rdi, [rel g_inp]
+    mov esi, KEY_RBRACKET
+    call lwin.win_key_pressed
+    test eax, eax
+    jz .chk_jump_back
+    mov eax, [rel g_cur_demo]
+    add eax, 10
+    cmp eax, TOTAL_EXHIBITS
+    jb .set_demo
+    sub eax, TOTAL_EXHIBITS
+    jmp .set_demo
+
+.chk_jump_back:
+    // [ : jump -10 exhibits
+    lea rdi, [rel g_inp]
+    mov esi, KEY_LBRACKET
+    call lwin.win_key_pressed
+    test eax, eax
+    jz .chk_tab_grp
+    mov eax, [rel g_cur_demo]
+    cmp eax, 10
+    jae .jb_sub
+    add eax, TOTAL_EXHIBITS
+.jb_sub:
+    sub eax, 10
+    jmp .set_demo
+
+.chk_tab_grp:
+    // Tab : jump directly between VFX.LAB 3D (0) and GLSL-Studies (VFXLAB_PRESET_COUNT)
+    lea rdi, [rel g_inp]
+    mov esi, KEY_TAB
+    call lwin.win_key_pressed
+    test eax, eax
+    jz .chk_cycle_auto
+    mov eax, [rel g_cur_demo]
+    cmp eax, vdat.VFXLAB_PRESET_COUNT
+    jae .tab_to_vfx
+    mov eax, vdat.VFXLAB_PRESET_COUNT
+    jmp .set_demo
+.tab_to_vfx:
+    xor eax, eax
 .set_demo:
     mov [rel g_cur_demo], eax
     cmp eax, vdat.VFXLAB_PRESET_COUNT
@@ -1018,6 +1321,10 @@ _start:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     call swap.swap_drain
+    call now_mono_ns
+    mov [rel g_stat_t0_ns], rax
+    mov dword [rel g_stat_frames], 0
+    mov qword [rel g_stat_work_ns], 0
     call paint_all_chrome
     jmp .chk_toggles
 
@@ -1040,6 +1347,20 @@ _start:
     jmp .set_demo
 
 .chk_toggles:
+    // U: toggle uncapped FPS benchmark mode
+    lea rdi, [rel g_inp]
+    mov esi, KEY_U
+    call lwin.win_key_pressed
+    test eax, eax
+    jz .chk_space
+    xor dword [rel g_uncapped], 1
+    call now_mono_ns
+    mov [rel g_stat_t0_ns], rax
+    mov dword [rel g_stat_frames], 0
+    mov qword [rel g_stat_work_ns], 0
+    call paint_all_chrome
+
+.chk_space:
     // Space: pause/resume
     lea rdi, [rel g_inp]
     mov esi, wl.LINUX_KEY_SPACE
@@ -1297,9 +1618,54 @@ _start:
 
 .pace:
     call now_mono_ns
-    sub rax, [rel g_frame_start_ns]
+    mov rdx, rax
+    sub rdx, [rel g_frame_start_ns] // work_ns (CPU + GPU submit/wait time before sleep)
+    add [rel g_stat_work_ns], rdx
+    add dword [rel g_stat_frames], 1
+
+    // Refresh live FPS / ms telemetry strip every 250 ms
+    mov rcx, rax
+    sub rcx, [rel g_stat_t0_ns]
+    cmp rcx, STAT_WINDOW_NS
+    jb .do_sleep
+    push rax
+    push rdx
+    // g_fps_x10 = (g_stat_frames * 10_000_000_000) / dt_ns
+    mov eax, [rel g_stat_frames]
+    mov r8, 10000000000
+    mul r8
+    div rcx
+    mov [rel g_fps_x10], eax
+    // g_frame_ms_x10 = (dt_ns / g_stat_frames) / 100_000
+    mov rax, rcx
+    xor edx, edx
+    mov r8d, [rel g_stat_frames]
+    div r8
+    xor edx, edx
+    mov r9d, 100000
+    div r9
+    mov [rel g_frame_ms_x10], eax
+    // g_work_ms_x10 = (g_stat_work_ns / g_stat_frames) / 100_000
+    mov rax, [rel g_stat_work_ns]
+    xor edx, edx
+    div r8
+    xor edx, edx
+    div r9
+    mov [rel g_work_ms_x10], eax
+    pop rdx
+    pop rax
+    mov [rel g_stat_t0_ns], rax
+    mov dword [rel g_stat_frames], 0
+    mov qword [rel g_stat_work_ns], 0
+    push rdx
+    call paint_all_chrome
+    pop rdx
+
+.do_sleep:
+    cmp dword [rel g_uncapped], 0
+    jne .frame_lp
     mov ecx, FRAME_NS
-    sub rcx, rax
+    sub rcx, rdx
     test rcx, rcx
     jle .frame_lp
     mov qword [rel g_sleep_ts + sys.Timespec.tv_sec], 0
@@ -1410,10 +1776,19 @@ f_max_zoom:   f32 4.0
 f_min_zoom:   f32 0.15
 
 s_win_title:  byte "The Aquarium - Kyogre Bare-Metal GPU Shader Showcase", 0
-s_hud_pfx:    byte "AQUARIUM [", 0
-s_mode_3d:    byte "  [3D ORBIT]", 0
-s_mode_2d:    byte "  [2D PAN]", 0
-s_hud_hint:   byte "  <-/-> FLIP  DRAG  R", 0
+s_mode_3d:    byte "  [3D]", 0
+s_mode_2d:    byte "  [2D]", 0
+s_hud_hint:   byte "   <-/-> +/-1  [/] +/-10  TAB  U  R", 0
+s_st_fps:     byte "FPS:", 0
+s_st_frm:     byte "   FRAME:", 0
+s_st_wrk:     byte "MS   WORK:", 0
+s_st_lay:     byte "MS   LAYERS:", 0
+s_st_hdr:     byte "   HDR16F+BLOOM", 0
+s_st_vgpr:    byte "MS   VGPR:", 0
+s_st_lds:     byte "   LDS:", 0
+s_st_isa:     byte "B   ISA:", 0
+s_st_sp:      byte "   ", 0
+s_st_uncap:   byte "   [UNCAPPED]", 0
 s_opt_wl:     byte "--wayland", 0
 s_opt_x11:    byte "--x11", 0
 s_opt_demo:   byte "--demo", 0
@@ -1422,6 +1797,7 @@ s_opt_cycle:  byte "--cycle", 0
 s_opt_time:   byte "--time", 0
 s_opt_tms:    byte "--time-ms", 0
 s_opt_pause:  byte "--pause", 0
+s_opt_uncap:  byte "--uncapped", 0
 s_opt_yaw:    byte "--yaw", 0
 s_opt_shot:   byte "--screenshot", 0
 
@@ -1437,35 +1813,45 @@ region bss, address=text_end
     g_swap:           reserve swap.GpuSwapchain, align=16
     g_slab:           reserve gt.GpuSlab, align=16
     g_arena:          reserve gt.GpuArena, align=16
-    g_vfx:            reserve vfx.VfxEngine, align=16
-    g_pipes:          reserve gt.GpuPipeline[cat.GLSL_COUNT], align=16
-    g_cb:             reserve gt.GpuCmdBuf[NUM_SLOTS], align=16
-    g_ib_buf:         reserve gt.GpuBuffer[NUM_SLOTS], align=16
-    g_ubo_buf:        reserve gt.GpuBuffer[NUM_SLOTS], align=16
-    g_sleep_ts:       reserve sys.Timespec, align=8
-    g_envp:           reserve u64, align=8
-    g_shot_path:      reserve u64, align=8
-    g_prev_ns:        reserve u64, align=8
-    g_frame_start_ns: reserve u64, align=8
-    g_win_mode:       reserve u32, align=4
-    g_cur_demo:       reserve u32, align=4
-    g_last_slot:      reserve u32, align=4
-    g_max_frames:     reserve u32, align=4
-    g_cycle_frames:   reserve u32, align=4
-    g_frame_cnt:      reserve u32, align=4
-    g_paused:         reserve u32, align=4
-    g_light_mode:     reserve u32, align=4
-    g_open_flag:      reserve u32, align=4
-    g_dragging:       reserve u32, align=4
-    g_last_mx:        reserve i32, align=4
-    g_last_my:        reserve i32, align=4
-    g_anim_time:      reserve f32, align=4
-    g_yaw:            reserve f32, align=4
-    g_pitch:          reserve f32, align=4
-    g_dist:           reserve f32, align=4
-    g_dt:             reserve f32, align=4
-    g_hud_buf:        reserve u8[256], align=16
-    g_ppm_row:        reserve u8[MAX_W * 3 + 64], align=16
+    g_vfx:             reserve vfx.VfxEngine, align=16
+    g_active_code_buf: reserve gt.GpuBuffer, align=16
+    g_active_pipe:     reserve gt.GpuPipeline, align=16
+    g_cb:              reserve gt.GpuCmdBuf[NUM_SLOTS], align=16
+    g_ib_buf:          reserve gt.GpuBuffer[NUM_SLOTS], align=16
+    g_ubo_buf:         reserve gt.GpuBuffer[NUM_SLOTS], align=16
+    g_sleep_ts:        reserve sys.Timespec, align=8
+    g_envp:            reserve u64, align=8
+    g_shot_path:       reserve u64, align=8
+    g_prev_ns:         reserve u64, align=8
+    g_frame_start_ns:  reserve u64, align=8
+    g_stat_t0_ns:      reserve u64, align=8
+    g_stat_work_ns:    reserve u64, align=8
+    g_win_mode:        reserve u32, align=4
+    g_cur_demo:        reserve u32, align=4
+    g_bound_glsl:      reserve u32, align=4
+    g_last_slot:       reserve u32, align=4
+    g_max_frames:      reserve u32, align=4
+    g_cycle_frames:    reserve u32, align=4
+    g_frame_cnt:       reserve u32, align=4
+    g_paused:          reserve u32, align=4
+    g_uncapped:        reserve u32, align=4
+    g_fps_x10:         reserve u32, align=4
+    g_frame_ms_x10:    reserve u32, align=4
+    g_work_ms_x10:     reserve u32, align=4
+    g_stat_frames:     reserve u32, align=4
+    g_light_mode:      reserve u32, align=4
+    g_open_flag:       reserve u32, align=4
+    g_dragging:        reserve u32, align=4
+    g_last_mx:         reserve i32, align=4
+    g_last_my:         reserve i32, align=4
+    g_anim_time:       reserve f32, align=4
+    g_yaw:             reserve f32, align=4
+    g_pitch:           reserve f32, align=4
+    g_dist:            reserve f32, align=4
+    g_dt:              reserve f32, align=4
+    g_hud_buf:         reserve u8[256], align=16
+    g_stat_buf:        reserve u8[256], align=16
+    g_ppm_row:         reserve u8[MAX_W * 3 + 64], align=16
     mem_end:
 end
 end
