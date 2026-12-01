@@ -1304,11 +1304,17 @@ cmd_isa:
     jz .ci_tog
     cmp byte [rsi], 'a'
     je .ci_a64
+    cmp byte [rsi], 'r'
+    je .ci_rdna2
     mov dword [rdi + TuiApp.cursor + mdl.UiCursor.isa_mode], mdl.ISA_X86_64
     xor eax, eax
     ret
 .ci_a64:
     mov dword [rdi + TuiApp.cursor + mdl.UiCursor.isa_mode], mdl.ISA_A64
+    xor eax, eax
+    ret
+.ci_rdna2:
+    mov dword [rdi + TuiApp.cursor + mdl.UiCursor.isa_mode], mdl.ISA_RDNA2
     xor eax, eax
     ret
 .ci_tog:

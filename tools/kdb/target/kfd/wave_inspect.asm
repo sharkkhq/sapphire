@@ -387,10 +387,15 @@ if_arch x86_64
             mov rdi, qword [rbx + WaveInspectCtx.kfd_sess]
             test rdi, rdi
             jz .unavail
+            cmp dword [rdi + kfd.KfdSession.attached], 0
+            je .unavail
+            mov edi, dword [rdi + kfd.KfdSession.pid]
             mov rsi, r9
             mov rdx, r13
             mov rcx, r14
             call kfd.kfd_read_tracee_mem
+            test rax, rax
+            jz .unavail
             jmp .done
 
         .chk_kfd:
@@ -400,10 +405,13 @@ if_arch x86_64
             jz .unavail
             cmp dword [rdi + kfd.KfdSession.attached], 0
             je .unavail
+            mov edi, dword [rdi + kfd.KfdSession.pid]
             mov rsi, r12
             mov rdx, r13
             mov rcx, r14
             call kfd.kfd_read_tracee_mem
+            test rax, rax
+            jz .unavail
             jmp .done
 
         .zero:
