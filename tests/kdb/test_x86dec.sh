@@ -70,15 +70,31 @@ def norm(s):
             s = s[len(pfx):].strip()
     s = re.sub(r"\b(byte|word|dword|qword|tbyte|xmmword|ymmword|zmmword|oword|yword|zword)\s+ptr\b", r"\1", s)
     s = s.replace("xmmword", "oword").replace("ymmword", "yword").replace("zmmword", "zword")
+    # Handle rep/repne/lock prefix before string ops
+    pfx_out = ""
     parts = s.split(" ", 1)
     m = parts[0]
     ops = parts[1] if len(parts) > 1 else ""
     if m in ("repz", "repe"): m = "rep"
     if m == "repnz": m = "repne"
+    if m in ("rep", "repne", "lock") and ops:
+        pfx_out = m + " "
+        parts2 = ops.split(" ", 1)
+        m = parts2[0]
+        ops = parts2[1] if len(parts2) > 1 else ""
+    # Objdump string-op expansion -> compact Intel/Kyogre mnemonic
+    if m in ("movs", "stos", "lods", "scas", "cmps", "ins", "outs") and ops:
+        sz_m = re.search(r"\b(byte|word|dword|qword)\b", ops)
+        if sz_m:
+            suf = {"byte": "b", "word": "w", "dword": "d", "qword": "q"}[sz_m.group(1)]
+            m = m + suf
+            ops = ""
     if m == "nop" and ops: ops = ""
     if m == "xchg" and ops.replace(" ", "") in ("ax,ax", "eax,eax", "rax,rax"): m = "nop"; ops = ""
     if m == "movabs": m = "mov"
     if m == "retq": m = "ret"
+    if m == "sysretq": m = "sysret"
+    if m in ("lgdtd", "lidtd", "sgdtd", "sidtd"): m = m[:-1]
     if m == "cltq": m = "cdqe"
     if m == "cqto": m = "cqo"
     if m == "cwtl": m = "cwde"
@@ -88,6 +104,23 @@ def norm(s):
     if m == "ud2a": m = "ud2"
     if m == "int" and ops.strip() in ("3", "0x3"): m = "int3"; ops = ""
     if m == "wait": m = "fwait"
+    # Objdump SSE/AVX/AVX-512 comparison pseudo-ops -> canonical cmp* with imm8 predicate
+    fp_preds = {
+        "eq":0,"lt":1,"le":2,"unord":3,"neq":4,"nlt":5,"nle":6,"ord":7,
+        "eq_uq":8,"nge":9,"ngt":10,"false":11,"neq_oq":12,"ge":13,"gt":14,"true":15,
+        "eq_os":16,"lt_oq":17,"le_oq":18,"unord_s":19,"neq_us":20,"nlt_uq":21,"nle_uq":22,"ord_s":23,
+        "eq_us":24,"nge_uq":25,"ngt_uq":26,"false_os":27,"neq_os":28,"ge_oq":29,"gt_oq":30,"true_us":31,
+    }
+    int_preds = {"eq":0,"lt":1,"le":2,"false":3,"neq":4,"nlt":5,"nle":6,"true":7}
+    cm = re.match(r"^(v?)cmp([a-z_]+)(ps|pd|ss|sd|ph|sh)$", m)
+    if cm and cm.group(2) in fp_preds:
+        m = f"{cm.group(1)}cmp{cm.group(3)}"
+        ops = f"{ops},{hex(fp_preds[cm.group(2)])}"
+    else:
+        icm = re.match(r"^vpcmp([a-z]+)(ub|uw|ud|uq|b|w|d|q)$", m)
+        if icm and icm.group(1) in int_preds:
+            m = f"vpcmp{icm.group(2)}"
+            ops = f"{ops},{hex(int_preds[icm.group(1)])}"
     ops = re.sub(r"\s*,\s*", ",", ops)
     ops = re.sub(r"\s*\+\s*", "+", ops)
     ops = re.sub(r"\s*-\s*", "-", ops)
@@ -95,14 +128,27 @@ def norm(s):
     ops = re.sub(r"\*1\b", "", ops)
     ops = re.sub(r"\+0x0\b", "", ops)
     ops = re.sub(r"\b0x0+([0-9a-f]+)", r"0x\1", ops)
-    ops = re.sub(r"(?<![0-9a-fx])([0-9])(?![0-9a-f])", lambda g: hex(int(g.group(1))), ops)
-    # Normalize objdump fs:0x28 -> [fs:0x28] and seg:[...] -> [seg:...]
-    ops = re.sub(r"\b([a-z]{2}):(0x[0-9a-f]+)\b", r"[\1:\2]", ops)
+    ops = re.sub(r"(?<![0-9a-fx])([0-9])(?![0-9a-fx])", lambda g: hex(int(g.group(1))), ops)
+    # Normalize objdump unsigned 64-bit negative RIP displacement [rip+0xffffffff...] -> [rip-0x...]
+    def _rip_neg(g):
+        v = int(g.group(1), 16)
+        if v >= (1 << 63):
+            return f"[rip-{hex((1 << 64) - v)}]"
+        return g.group(0)
+    ops = re.sub(r"\[rip\+0x([0-9a-f]{16})\]", _rip_neg, ops)
+    # Normalize objdump seg:0xN -> [seg:0xN], implicit [ds:0xN] -> [0xN], seg:[...] -> [seg:...]
+    ops = re.sub(r"(?<!\[)\b([a-z]{2}):(0x[0-9a-f]+)\b", r"[\1:\2]", ops)
+    ops = re.sub(r"\[ds:(0x[0-9a-f]+)\]", r"[\1]", ops)
     ops = re.sub(r"\b([a-z]{2}):\[", r"[\1:", ops)
     ops = re.sub(r"\b(byte|word|dword|qword|oword|yword|zword|tbyte)\s+", "", ops)
-    # Normalize st vs st(0)
-    ops = re.sub(r"\bst\b(?!\()", "st(0)", ops)
-    return (m + (" " + ops if ops else "")).strip()
+    # Normalize st vs st(0x0)
+    ops = re.sub(r"\bst\b(?!\()", "st(0x0)", ops)
+    # Normalize commutative xchg r, rax -> xchg rax, r (90+rd form)
+    if m == "xchg" and "," in ops:
+        a, b = ops.split(",", 1)
+        if b in ("rax", "eax", "ax") and a != b:
+            ops = f"{b},{a}"
+    return (pfx_out + m + (" " + ops if ops else "")).strip()
 
 obj = {}
 last_addr = -1

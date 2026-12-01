@@ -3649,6 +3649,24 @@ if_arch x86_64
         je .e_x87_sti
         cmp eax, tbl.ENC_X87_AX
         je .e_x87_ax
+        cmp eax, tbl.ENC_IMM8_SEXT
+        je .e_imm8_sext
+        cmp eax, tbl.ENC_V_XMM_M8
+        je .e_v_xmm_m8
+        cmp eax, tbl.ENC_V_XMM_M16
+        je .e_v_xmm_m16
+        cmp eax, tbl.ENC_V_XMM_M32
+        je .e_v_xmm_m32
+        cmp eax, tbl.ENC_V_XMM_M64
+        je .e_v_xmm_m64
+        cmp eax, tbl.ENC_V_M128
+        je .e_v_m128
+        cmp eax, tbl.ENC_V_M256
+        je .e_v_m256
+        cmp eax, tbl.ENC_V_V_XMM_M128_IMM8
+        je .e_v_v_xmm_m128_imm8
+        cmp eax, tbl.ENC_XMM_M128_V_IMM8
+        je .e_xmm_m128_v_imm8
         mov edx, t.X86_ERR_UNKNOWN
         ret
 
@@ -5347,6 +5365,112 @@ if_arch x86_64
         mov ecx, 2
         call _dec_set_gp_reg
         mov byte [r15 + t.X86Insn.op_count], 1
+        xor edx, edx
+        ret
+
+    .e_imm8_sext:
+        lea rdi, [r15 + t.X86Insn.operands]
+        call _dec_read_imm8_sext_op
+        test edx, edx
+        jnz .op_ret
+        mov byte [r15 + t.X86Insn.op_count], 1
+        xor edx, edx
+        ret
+
+    .e_v_xmm_m8:
+        mov r9d, 1
+        jmp .e_v_xmm_mn
+    .e_v_xmm_m16:
+        mov r9d, 2
+        jmp .e_v_xmm_mn
+    .e_v_xmm_m32:
+        mov r9d, 4
+        jmp .e_v_xmm_mn
+    .e_v_xmm_m64:
+        mov r9d, 8
+    .e_v_xmm_mn:
+        call _dec_get_vec_shape
+        lea rdi, [r15 + t.X86Insn.operands]
+        call _dec_set_modrm_vec_reg
+        lea rdi, [r15 + t.X86Insn.operands + 32]
+        mov ecx, r9d
+        mov esi, t.RC_XMM
+        cmp byte [r15 + t.X86Insn.modrm], 0xC0
+        jb .e_v_xmm_mn_go
+        mov ecx, 16
+    .e_v_xmm_mn_go:
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .op_ret
+        mov byte [r15 + t.X86Insn.op_count], 2
+        xor edx, edx
+        ret
+
+    .e_v_m128:
+        call _dec_get_vec_shape
+        lea rdi, [r15 + t.X86Insn.operands]
+        call _dec_set_modrm_vec_reg
+        lea rdi, [r15 + t.X86Insn.operands + 32]
+        mov ecx, 16
+        mov esi, t.RC_XMM
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .op_ret
+        mov byte [r15 + t.X86Insn.op_count], 2
+        xor edx, edx
+        ret
+
+    .e_v_m256:
+        call _dec_get_vec_shape
+        lea rdi, [r15 + t.X86Insn.operands]
+        call _dec_set_modrm_vec_reg
+        lea rdi, [r15 + t.X86Insn.operands + 32]
+        mov ecx, 32
+        mov esi, t.RC_YMM
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .op_ret
+        mov byte [r15 + t.X86Insn.op_count], 2
+        xor edx, edx
+        ret
+
+    .e_v_v_xmm_m128_imm8:
+        call _dec_get_vec_shape
+        lea rdi, [r15 + t.X86Insn.operands]
+        call _dec_set_modrm_vec_reg
+        lea rdi, [r15 + t.X86Insn.operands + 32]
+        call _dec_set_vvvv_vec_reg
+        lea rdi, [r15 + t.X86Insn.operands + 64]
+        mov ecx, 16
+        mov esi, t.RC_XMM
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .op_ret
+        lea rdi, [r15 + t.X86Insn.operands + 96]
+        call _dec_read_imm8_op
+        test edx, edx
+        jnz .op_ret
+        mov byte [r15 + t.X86Insn.op_count], 4
+        xor edx, edx
+        ret
+
+    .e_xmm_m128_v_imm8:
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov ecx, 16
+        mov esi, t.RC_XMM
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .op_ret
+        call _dec_get_vec_shape
+        lea rdi, [r15 + t.X86Insn.operands + 32]
+        call _dec_set_modrm_vec_reg
+        lea rdi, [r15 + t.X86Insn.operands + 64]
+        call _dec_read_imm8_op
+        test edx, edx
+        jnz .op_ret
+        mov byte [r15 + t.X86Insn.op_count], 3
+        xor edx, edx
+        ret
 
         // =====================================================================
     .op_ok:
