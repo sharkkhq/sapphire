@@ -251,8 +251,7 @@ disasm_one:
     and x4, x4, 7               // op1
     lsr x5, x19, 5
     and x5, x5, 7               // op2
-    cmp x4, 0
-    b.ne .ps_chk3
+    cbnz x4, .ps_chk3
     cmp x5, 5
     b.ne .not_pstate
     adr x0, t_s_msr_spsel

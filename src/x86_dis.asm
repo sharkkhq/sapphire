@@ -1129,8 +1129,7 @@ disasm_one:
     mov x21, x0                 // op2
 
     // 0F 00 /0..5: sldt/str/lldt/ltr/verr/verw
-    cmp x21, 0x00
-    b.ne .e_01
+    cbnz x21, .e_01
     ldr x4, [sp, DC_POS]
     ldr x5, [sp, DC_LEN]
     cmp x4, x5

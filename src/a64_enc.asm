@@ -353,8 +353,7 @@ parse_u_dec:
     // Reject leading zero like "01"
     cbz x4, .bad
     mov x8, 10
-    mul x4, x4, x8
-    add x4, x4, x7
+    madd x4, x4, x8, x7
     add x5, x5, 1
 .one:
     cmp x4, x1

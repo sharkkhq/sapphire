@@ -173,8 +173,7 @@ parse_reg:
     ldrb w6, [x19, 5]
     cbnz w6, .done
     mov w6, 10
-    mul w3, w3, w6
-    add w3, w3, w5
+    madd w3, w3, w6, w5
     cmp w3, 31
     b.hi .done
 .pr_z_ok:
