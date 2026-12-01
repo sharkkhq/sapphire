@@ -825,14 +825,18 @@ align 0x1000
 text_end:
 
 // ---- Read-Write Data & BSS (zero-initialized by ELF PT_LOAD memsz) ----
+region bss, nobits
+g_ctx:   reserve u8[32]
+g_insn:  reserve u8[192]
+g_txt:   reserve u8[128]
+b_iters: reserve u64
+b_ts0:   reserve u8[16]
+b_ts1:   reserve u8[16]
+out_len: reserve u64
+out_buf: reserve u8[65536]
+end
+
 rw_start:
 file_end:
-g_ctx   = rw_start
-g_insn  = g_ctx + 32
-g_txt   = g_insn + 192
-b_iters = g_txt + 128
-b_ts0   = b_iters + 8
-b_ts1   = b_ts0 + 16
-out_len = b_ts1 + 16
-out_buf = out_len + 8
-mem_end = out_buf + 65536
+emit bss
+mem_end:
