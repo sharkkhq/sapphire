@@ -14,6 +14,7 @@ bits 64
 COLOR_DEFAULT        = 0xFF000000
 COLOR_MODE_TRUECOLOR = 0
 COLOR_MODE_256       = 1
+CH_WIDE_CONT         = 0xFFFFFFFF   // continuation cell for 2-column wide character
 
 ATTR_BOLD            = 0x0001
 ATTR_DIM             = 0x0002
@@ -166,6 +167,14 @@ contract term_put_cell_attr
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract term_char_width
+    inputs    rdi
+    outputs   rax
+    clobbers  rsi, r10, r11, flags
     stack_max 0
     stack_net 0
 end
@@ -452,7 +461,7 @@ term_put_str:
     inc r10
     cmp al, 0x80
     jb .tps_ascii
-    // Minimal UTF-8 decode (2-byte or 3-byte)
+    // Full UTF-8 decode (2-, 3-, or 4-byte)
     mov r11d, eax
     and r11d, 0xE0
     cmp r11d, 0xC0
@@ -461,6 +470,10 @@ term_put_str:
     and r11d, 0xF0
     cmp r11d, 0xE0
     je .tps_u3
+    mov r11d, eax
+    and r11d, 0xF8
+    cmp r11d, 0xF0
+    je .tps_u4
     mov eax, '?'
     jmp .tps_store
 .tps_u2:
@@ -488,11 +501,43 @@ term_put_str:
     or eax, r11d
     add r10, 2
     jmp .tps_store
+.tps_u4:
+    lea r11, [r10 + 2]
+    cmp r11, rcx
+    jae .tps_done
+    and eax, 0x07
+    shl eax, 18
+    movzx r11d, byte [rdx + r10]
+    and r11d, 0x3F
+    shl r11d, 12
+    or eax, r11d
+    movzx r11d, byte [rdx + r10 + 1]
+    and r11d, 0x3F
+    shl r11d, 6
+    or eax, r11d
+    movzx r11d, byte [rdx + r10 + 2]
+    and r11d, 0x3F
+    or eax, r11d
+    add r10, 3
+    jmp .tps_store
 .tps_ascii:
     cmp al, 0x20
-    jae .tps_store
+    jae .tps_store_w1
     mov eax, ' '                    // sanitize control chars
+    jmp .tps_store_w1
 .tps_store:
+    // Determine display column width (0, 1, or 2) via compact wcwidth table
+    mov ebx, eax                    // save codepoint
+    mov qword [rsp + 8], r10        // save byte index
+    mov edi, ebx
+    call term_char_width
+    mov r10, qword [rsp + 8]
+    test eax, eax
+    jz .tps_lp                      // zero-width combining/variation mark: skip
+    cmp eax, 2
+    je .tps_store_w2
+    mov eax, ebx
+.tps_store_w1:
     mov dword [r14 + Cell.ch], eax
     mov dword [r14 + Cell.fg], r8d
     mov dword [r14 + Cell.bg], r9d
@@ -502,6 +547,35 @@ term_put_str:
     add r14, Cell.SIZE
     inc r15d
     jmp .tps_lp
+.tps_store_w2:
+    // Wide char needs 2 columns; if only 1 column remains, pad with space and stop
+    lea eax, [r15d + 2]
+    cmp eax, dword [rsp + 0]
+    ja .tps_w2_clip
+    mov dword [r14 + Cell.ch], ebx
+    mov dword [r14 + Cell.fg], r8d
+    mov dword [r14 + Cell.bg], r9d
+    mov eax, dword [rsp + 4]
+    mov word [r14 + Cell.attrs], ax
+    mov word [r14 + Cell.pad], 0
+    // Continuation cell at next column
+    mov dword [r14 + Cell.SIZE + Cell.ch], CH_WIDE_CONT
+    mov dword [r14 + Cell.SIZE + Cell.fg], r8d
+    mov dword [r14 + Cell.SIZE + Cell.bg], r9d
+    mov word [r14 + Cell.SIZE + Cell.attrs], ax
+    mov word [r14 + Cell.SIZE + Cell.pad], 0
+    add r14, Cell.SIZE * 2
+    add r15d, 2
+    jmp .tps_lp
+.tps_w2_clip:
+    mov dword [r14 + Cell.ch], ' '
+    mov dword [r14 + Cell.fg], r8d
+    mov dword [r14 + Cell.bg], r9d
+    mov eax, dword [rsp + 4]
+    mov word [r14 + Cell.attrs], ax
+    mov word [r14 + Cell.pad], 0
+    add r14, Cell.SIZE
+    inc r15d
 .tps_done:
     mov rax, r15
     add rsp, 16
@@ -876,10 +950,15 @@ term_diff_flush:
     // Commit back -> front
     mov qword [r15 + 0], r8
     mov qword [r15 + 8], r9
+
+    // Skip continuation cell of a 2-column wide character (preceding wide glyph fills it)
+    mov eax, dword [r14 + Cell.ch]
+    cmp eax, CH_WIDE_CONT
+    je .tdf_x_next
+
     inc qword [rsp + 72]
 
     // Unpack cell fields
-    mov eax, dword [r14 + Cell.ch]
     mov dword [rsp + 92], eax
     mov eax, dword [r14 + Cell.fg]
     mov dword [rsp + 80], eax
@@ -1202,9 +1281,10 @@ term_diff_flush:
     mov ecx, dword [rsp + 92]
     call term_emit_utf8
     mov r12, rax
-    // Advance tracked terminal cursor x by 1 (invalidate if at right margin to avoid autowrap ambiguity)
-    mov eax, dword [rsp + 32]
-    inc eax
+    // Advance tracked terminal cursor x by display width (1 or 2); invalidate at right margin
+    mov edi, dword [rsp + 92]
+    call term_char_width
+    add eax, dword [rsp + 32]
     cmp eax, dword [rsp + 52]
     jb .tdf_cx_ok
     mov eax, -1
@@ -1615,5 +1695,147 @@ term_parse_input:
     pop r12
     pop rbx
     ret
+
+// term_char_width(edi=codepoint) -> eax=display column width (0, 1, or 2)
+// Compact East Asian Wide (W/F), Emoji_Presentation, and combining-mark width table.
+// Preserves rcx, rdx, r8, r9, rdi; clobbers rax, rsi, r10, r11, flags.
+term_char_width:
+    cmp edi, 0x80
+    jae .tcw_non_ascii
+    cmp edi, 0x20
+    jb .tcw_w0
+    cmp edi, 0x7F
+    je .tcw_w0
+    mov eax, 1
+    ret
+
+.tcw_non_ascii:
+    // Combining marks & zero-width format controls
+    cmp edi, 0x0300
+    jb .tcw_w1
+    cmp edi, 0x036F
+    jbe .tcw_w0
+    cmp edi, 0x1100
+    jb .tcw_w1
+    cmp edi, 0x200B
+    jb .tcw_bsearch
+    cmp edi, 0x200F
+    jbe .tcw_w0
+    cmp edi, 0x202A
+    jb .tcw_bsearch
+    cmp edi, 0x202E
+    jbe .tcw_w0
+    cmp edi, 0x20D0
+    jb .tcw_bsearch
+    cmp edi, 0x20FF
+    jbe .tcw_w0
+    cmp edi, 0xFE00
+    jb .tcw_bsearch
+    cmp edi, 0xFE0F
+    jbe .tcw_w0
+    cmp edi, 0xFE20
+    jb .tcw_bsearch
+    cmp edi, 0xFE2F
+    jbe .tcw_w0
+    cmp edi, 0xE0100
+    jb .tcw_bsearch
+    cmp edi, 0xE01EF
+    jbe .tcw_w0
+
+.tcw_bsearch:
+    // Binary search sorted [lo, hi] u32 pairs in term_wide_ranges
+    lea rsi, [rel term_wide_ranges]
+    xor r10d, r10d
+    mov r11d, TERM_WIDE_RANGE_COUNT - 1
+.tcw_bs_lp:
+    cmp r10d, r11d
+    jg .tcw_w1
+    lea eax, [r10d + r11d]
+    shr eax, 1
+    cmp edi, dword [rsi + rax * 8]
+    jb .tcw_bs_lo
+    cmp edi, dword [rsi + rax * 8 + 4]
+    ja .tcw_bs_hi
+    mov eax, 2
+    ret
+.tcw_bs_lo:
+    lea r11d, [eax - 1]
+    jmp .tcw_bs_lp
+.tcw_bs_hi:
+    lea r10d, [eax + 1]
+    jmp .tcw_bs_lp
+
+.tcw_w0:
+    xor eax, eax
+    ret
+.tcw_w1:
+    mov eax, 1
+    ret
+
+align 8
+term_wide_ranges:
+    // Sorted inclusive (lo, hi) codepoint ranges of width 2 (East Asian Wide/Fullwidth + Emoji)
+    dword 0x01100, 0x0115F  // Hangul Jamo init
+    dword 0x0231A, 0x0231B  // Watch, Hourglass
+    dword 0x02329, 0x0232A  // Angle brackets
+    dword 0x023E9, 0x023EC  // Fast-forward..down
+    dword 0x023F0, 0x023F0  // Alarm clock
+    dword 0x023F3, 0x023F3  // Hourglass flowing
+    dword 0x025FD, 0x025FE  // Medium small squares
+    dword 0x02614, 0x02615  // Umbrella, Hot beverage
+    dword 0x02648, 0x02653  // Zodiac
+    dword 0x0267F, 0x0267F  // Wheelchair
+    dword 0x02693, 0x02693  // Anchor
+    dword 0x026A1, 0x026A1  // High voltage
+    dword 0x026AA, 0x026AB  // Circles
+    dword 0x026BD, 0x026BE  // Soccer, Baseball
+    dword 0x026C4, 0x026C5  // Snowman, Sun behind cloud
+    dword 0x026CE, 0x026CE  // Ophiuchus
+    dword 0x026D4, 0x026D4  // No entry
+    dword 0x026EA, 0x026EA  // Church
+    dword 0x026F2, 0x026F3  // Fountain, Golf
+    dword 0x026F5, 0x026F5  // Sailboat
+    dword 0x026FA, 0x026FA  // Tent
+    dword 0x026FD, 0x026FD  // Fuel pump
+    dword 0x02705, 0x02705  // White heavy check mark
+    dword 0x0270A, 0x0270B  // Raised fist/hand
+    dword 0x02728, 0x02728  // Sparkles
+    dword 0x0274C, 0x0274C  // Cross mark
+    dword 0x0274E, 0x0274E  // Negative squared cross
+    dword 0x02753, 0x02755  // Question/Exclamation ornaments
+    dword 0x02757, 0x02757  // Heavy exclamation
+    dword 0x02795, 0x02797  // Heavy plus/minus/division
+    dword 0x027B0, 0x027B0  // Curly loop
+    dword 0x027BF, 0x027BF  // Double curly loop
+    dword 0x02B1B, 0x02B1C  // Large squares
+    dword 0x02B50, 0x02B50  // White medium star
+    dword 0x02B55, 0x02B55  // Heavy large circle
+    dword 0x02E80, 0x0303E  // CJK Radicals, Kangxi, Symbols & Punctuation
+    dword 0x03041, 0x033FF  // Hiragana, Katakana, Bopomofo, Hangul Compat, CJK Compat
+    dword 0x03400, 0x04DBF  // CJK Unified Ideographs Ext A
+    dword 0x04E00, 0x09FFF  // CJK Unified Ideographs
+    dword 0x0A000, 0x0A4CF  // Yi
+    dword 0x0A960, 0x0A97F  // Hangul Jamo Ext-A
+    dword 0x0AC00, 0x0D7A3  // Hangul Syllables
+    dword 0x0F900, 0x0FAFF  // CJK Compatibility Ideographs
+    dword 0x0FE10, 0x0FE19  // Vertical Forms
+    dword 0x0FE30, 0x0FE6F  // CJK Compatibility Forms
+    dword 0x0FF01, 0x0FF60  // Fullwidth ASCII
+    dword 0x0FFE0, 0x0FFE6  // Fullwidth symbols
+    dword 0x16FE0, 0x16FFF  // Ideographic Symbols
+    dword 0x17000, 0x187FF  // Tangut
+    dword 0x1B000, 0x1B2FF  // Kana Supplement
+    dword 0x1F004, 0x1F004  // Mahjong red dragon
+    dword 0x1F0CF, 0x1F0CF  // Playing card black joker
+    dword 0x1F18E, 0x1F18E  // Negative squared AB
+    dword 0x1F191, 0x1F19A  // Squared CL..VS
+    dword 0x1F1E6, 0x1F1FF  // Regional indicators
+    dword 0x1F200, 0x1F2FF  // Enclosed Ideographic Supplement
+    dword 0x1F300, 0x1F64F  // Misc Symbols & Pictographs, Emoticons
+    dword 0x1F680, 0x1F6FF  // Transport & Map Symbols
+    dword 0x1F900, 0x1FAFF  // Supplemental Symbols & Pictographs, Extended-A
+    dword 0x20000, 0x2FFFD  // CJK Unified Ideographs Ext B..F
+    dword 0x30000, 0x3FFFD  // CJK Unified Ideographs Ext G+
+TERM_WIDE_RANGE_COUNT = 61
 
 end

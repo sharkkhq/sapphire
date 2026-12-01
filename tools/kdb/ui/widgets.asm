@@ -13,6 +13,7 @@ import "../api/event.asm" as ev
 import "../trace/format.asm" as fmt
 import "term.asm" as term
 import "model.asm" as mdl
+import "path_elide.asm" as pe
 
 WIDGET_MAX_LOD_COLS = 512
 
@@ -639,18 +640,40 @@ wid_render_source:
     or r9, r13
     call term.term_put_str
 
-    // Emit provenance line/source at x+42 if room
+    // Emit provenance file:line (width-aware left-elided when pane is wide) + source at x+42
     cmp dword [rsp + 48], 44
     jb .wrs_next
     cmp dword [rsp + 64 + mdl.UiSourceRow.has_prov], 0
     je .wrs_next
     lea rdi, [rsp + 320]
     mov byte [rdi + 0], ';'
+    mov eax, dword [rsp + 48]
+    cmp eax, 66
+    jb .wrs_short_prov
+    mov ecx, dword [rsp + 64 + mdl.UiSourceRow.file_len]
+    test ecx, ecx
+    jz .wrs_short_prov
+    // Wide pane: elide path:line from the left into up to min(iw - 44, 24) cols
+    sub eax, 44
+    cmp eax, 24
+    jbe .wrs_pbud_ok
+    mov eax, 24
+.wrs_pbud_ok:
+    lea rdi, [rsp + 321]
+    mov esi, 48
+    lea rdx, [rsp + 64 + mdl.UiSourceRow.file_name]
+    mov r8d, dword [rsp + 64 + mdl.UiSourceRow.file_line]
+    mov r9, rax
+    call pe.ui_elide_path_line
+    add eax, 1
+    jmp .wrs_prov_sp
+.wrs_short_prov:
     mov byte [rdi + 1], 'L'
     lea rdi, [rsp + 322]
     mov esi, dword [rsp + 64 + mdl.UiSourceRow.file_line]
     call wid_fmt_u64
     add eax, 2
+.wrs_prov_sp:
     mov byte [rsp + 320 + rax], ' '
     inc eax
     // Append source text snippet

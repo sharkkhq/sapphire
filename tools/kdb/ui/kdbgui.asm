@@ -39,6 +39,7 @@ import "../arch/a64/format.asm" as a64f
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "model.asm" as mdl
+import "path_elide.asm" as pe
 import "model_offline.asm" as off
 import "font8x16.asm" as font
 import "raster.asm" as rast
@@ -235,6 +236,7 @@ emit x86f.text
 emit a64d.text
 emit a64f.text
 emit klook.text
+emit pe.text
 emit off.text
 emit font.text
 emit rast.text

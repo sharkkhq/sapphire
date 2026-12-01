@@ -20,6 +20,20 @@ import subprocess
 import sys
 import termios
 import time
+import unicodedata
+
+
+def _char_width(ch: str) -> int:
+    cp = ord(ch)
+    if cp < 0x20 or cp == 0x7F:
+        return 0
+    if unicodedata.combining(ch) or (0xFE00 <= cp <= 0xFE0F) or (0x200B <= cp <= 0x200F):
+        return 0
+    if unicodedata.east_asian_width(ch) in ("W", "F"):
+        return 2
+    if (0x1F300 <= cp <= 0x1FAFF) or cp in (0x26A1, 0x2705, 0x2728, 0x274C, 0x2B50):
+        return 2
+    return 1
 
 
 class VTScreen:
@@ -85,10 +99,18 @@ class VTScreen:
                     self.cy += 1
                 i += 1
             else:
+                w = _char_width(ch)
+                if w == 0:
+                    i += 1
+                    continue
                 if 0 <= self.cy < self.rows and 0 <= self.cx < self.cols:
                     self.grid[self.cy][self.cx] = ch
-                if self.cx + 1 < self.cols:
-                    self.cx += 1
+                    if w == 2 and self.cx + 1 < self.cols:
+                        self.grid[self.cy][self.cx + 1] = ""
+                if self.cx + w < self.cols:
+                    self.cx += w
+                else:
+                    self.cx = self.cols - 1
                 i += 1
         self._buf = s[i:]
 
@@ -406,6 +428,68 @@ def main():
     assert rc == 0, f"Fuzz session did not exit cleanly (rc={rc})"
     assert fuzz.screen.alt_left, "Fuzz session did not restore terminal"
     print("[PASS] no-crash fuzz (150 random/malformed input bursts -> clean exit 0)")
+
+    # 5. Long-path left-elision & wide-character (CJK + emoji) column width test
+    long_kdbg = None
+    long_code = None
+    long_src = None
+    extra = sys.argv[9:]
+    i = 0
+    while i < len(extra):
+        if extra[i] == "--long-kdbg" and i + 1 < len(extra):
+            long_kdbg = extra[i + 1]
+            i += 2
+        elif extra[i] == "--long-code" and i + 1 < len(extra):
+            long_code = extra[i + 1]
+            i += 2
+        elif extra[i] == "--long-src" and i + 1 < len(extra):
+            long_src = extra[i + 1]
+            i += 2
+        else:
+            i += 1
+
+    if long_kdbg and long_code and long_src:
+        long_argv = [
+            kdbtui,
+            "--ktr", ktr,
+            "--kidx", kidx,
+            "--kdbg", long_kdbg,
+            "--code", long_code,
+            "--src", long_src,
+            "--khd", khd,
+        ]
+        lsess = PtySession(long_argv, cols=100, rows=26)
+        lsess.send(b"4")  # single pane Source+Disasm (wide)
+        snap_long = lsess.screen.text()
+        lines = snap_long.splitlines()
+        # Must preserve basename + parent dir + line with left ellipsis, never truncated prefix 'deeply'
+        assert "…/dir/file.asm:14" in snap_long or "…/theta/dir/file.asm:14" in snap_long, (
+            f"Expected left-elided …/dir/file.asm:14 in TUI:\n{snap_long}"
+        )
+        assert "deeply/nested" not in snap_long, "Long path prefix must be elided from the left"
+        # Wide CJK/emoji source comment must preserve exact right border alignment on every row
+        assert "日本語" in snap_long or "🔥" in snap_long, (
+            f"Expected wide UTF-8 chars in source text:\n{snap_long}"
+        )
+        for row_idx in range(2, 10):
+            row = lines[row_idx]
+            assert row.startswith("║") and row.endswith("║"), (
+                f"Wide-char border misalignment on row {row_idx}: {row!r}"
+            )
+            # Verify visual column count of row is exact 100
+            vis_w = sum(_char_width(c) for c in row)
+            assert vis_w == 100, f"Row {row_idx} visual width {vis_w} != 100: {row!r}"
+        # Resize narrower (72 cols) -> elides further while preserving :14 and border
+        lsess.resize(72, 24)
+        snap_narrow = lsess.screen.text()
+        assert ":14" in snap_narrow
+        for row_idx in range(2, 8):
+            row = snap_narrow.splitlines()[row_idx]
+            assert row.startswith("║") and row.endswith("║"), (
+                f"Narrow border misalignment on row {row_idx}: {row!r}"
+            )
+        assert lsess.close() == 0
+        print("[PASS] long-path left-elision & wide-char (CJK/emoji) TUI column widths")
 
 
 if __name__ == "__main__":

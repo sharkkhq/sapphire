@@ -25,6 +25,7 @@ import "../arch/a64/format.asm" as a64f
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "model.asm" as mdl
+import "path_elide.asm" as pe
 
 PM4_VIEW_SYMBOLIC = 1
 PM4_VIEW_BITFIELD = 2
@@ -782,19 +783,14 @@ off_get_source_row:
     call kdbg.get_string
     test rax, rax
     jz .gsr_src_line
-    // Copy filename (up to 43 chars)
-    xor ecx, ecx
-.gsr_fn_cp:
-    cmp ecx, 43
-    jae .gsr_fn_done
-    mov dl, byte [rax + rcx]
-    test dl, dl
-    jz .gsr_fn_done
-    mov byte [r14 + mdl.UiSourceRow.file_name + rcx], dl
-    inc ecx
-    jmp .gsr_fn_cp
-.gsr_fn_done:
-    mov dword [r14 + mdl.UiSourceRow.file_len], ecx
+    // Elide filename from the left (up to 43 bytes/cols), preserving basename
+    lea rdi, [r14 + mdl.UiSourceRow.file_name]
+    mov esi, 43
+    mov rdx, rax
+    mov rcx, -1
+    mov r8d, 43
+    call pe.ui_elide_path
+    mov dword [r14 + mdl.UiSourceRow.file_len], eax
 
     // Extract 1-based source line from src_buf if provided
 .gsr_src_line:
@@ -1909,18 +1905,13 @@ off_get_contract_info:
     call kdbg.get_string
     test rax, rax
     jz .gci_ok
-    xor ecx, ecx
-.gci_fncp:
-    cmp ecx, 55
-    jae .gci_fndone
-    mov dl, byte [rax + rcx]
-    test dl, dl
-    jz .gci_fndone
-    mov byte [r13 + mdl.UiContractInfo.file_name + rcx], dl
-    inc ecx
-    jmp .gci_fncp
-.gci_fndone:
-    mov dword [r13 + mdl.UiContractInfo.file_name_len], ecx
+    lea rdi, [r13 + mdl.UiContractInfo.file_name]
+    mov esi, 55
+    mov rdx, rax
+    mov rcx, -1
+    mov r8d, 55
+    call pe.ui_elide_path
+    mov dword [r13 + mdl.UiContractInfo.file_name_len], eax
 
 .gci_ok:
     mov eax, 1

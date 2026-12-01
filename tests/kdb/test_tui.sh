@@ -31,6 +31,15 @@ chmod +x "$OUT_DIR/kdbtui"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$(pwd)/=" --kdbg "$OUT_DIR/sample.kdbg" \
     "$GOLDEN_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
 
+# Build a >100-char nested path + wide CJK/emoji source fixture for path-elision & wcwidth tests
+LONG_SUBDIR="$OUT_DIR/deeply/nested/alpha/beta/gamma/delta/epsilon/zeta/eta/theta/dir"
+mkdir -p "$LONG_SUBDIR"
+LONG_SRC="$LONG_SUBDIR/file.asm"
+cp "$GOLDEN_DIR/sample_prog.asm" "$LONG_SRC"
+sed -i '14s|$| // 日本語 🔥🚀|' "$LONG_SRC"
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$(pwd)/=" --kdbg "$OUT_DIR/long.kdbg" \
+    "$LONG_SRC" -o "$OUT_DIR/long.bin"
+
 nice -n 10 "$KYOGRE" as --raw -I . tools/kdb/descriptions/amd_pm4.asm -o "$OUT_DIR/amd_pm4.khd"
 
 echo "=== [3/5] Generate deterministic 4096-event KTR+KIDX for PTY golden/fuzz tests ==="
@@ -50,6 +59,9 @@ nice -n 10 python3 -B "$GOLDEN_DIR/pty_harness.py" \
     "$GOLDEN_DIR/sample_prog.asm" \
     "$OUT_DIR/amd_pm4.khd" \
     "$GOLDEN_DIR" \
+    --long-kdbg "$OUT_DIR/long.kdbg" \
+    --long-code "$OUT_DIR/long.bin" \
+    --long-src "$LONG_SRC" \
     $UPDATE_FLAG
 
 echo "=== [5/5] Performance benchmark on 1e6-event KTR (budget: <16 ms p99) ==="
