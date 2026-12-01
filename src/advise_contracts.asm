@@ -1050,6 +1050,29 @@ print_contract_line:
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
+    adr x9, s_st_prov
+    cmp x1, x9
+    b.ne .pcl_chk_viol
+    ldr x10, [x0, advise.AC_CT_PROVEN]
+    add x10, x10, 1
+    str x10, [x0, advise.AC_CT_PROVEN]
+    b .pcl_cnt_done
+.pcl_chk_viol:
+    adr x9, s_st_viol
+    cmp x1, x9
+    b.ne .pcl_chk_unpr
+    ldr x10, [x0, advise.AC_CT_VIOL]
+    add x10, x10, 1
+    str x10, [x0, advise.AC_CT_VIOL]
+    b .pcl_cnt_done
+.pcl_chk_unpr:
+    adr x9, s_st_unpr
+    cmp x1, x9
+    b.ne .pcl_cnt_done
+    ldr x10, [x0, advise.AC_CT_UNPROV]
+    add x10, x10, 1
+    str x10, [x0, advise.AC_CT_UNPROV]
+.pcl_cnt_done:
     ldr x9, [x28, kyogre.ST_ADV_FLAGS]
     tst x9, kyogre.ADVF_CONTRACTS
     b.eq .pcl_ret

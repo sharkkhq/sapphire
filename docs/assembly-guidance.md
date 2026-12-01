@@ -17,6 +17,8 @@ One finding normally fits in two lines. The header gives the source location and
 | `kyogre advise FILE --intent` | Also show narrowly defined questions about intent. A question must point to an observable machine effect and state the choice that belongs to the author. |
 | `kyogre advise FILE --explain` | For each reported finding, show its source span, actual expansion, candidate or alternative intent, evidence, and cost scope. |
 | `kyogre advise FILE --hide RULE` | Hide that rule for this invocation. Repeat the option for additional rules. |
+| `kyogre advise FILE --contracts` | Print the contract verification table (`[PROVEN  ]`, `[VIOLATED]`, `[UNPROVEN]`). |
+| `kyogre advise FILE --strict` | Print a `# advise summary: N proven, M violated, K unproven, F findings` line and exit nonzero if any contract is `VIOLATED` or `UNPROVEN`, or if any finding is reported. |
 
 Ordinary assembly runs independently of guidance. `advise` reads its inputs and writes a report to standard output. It creates no image, changes no source, and has no apply mode. A valid, completed analysis exits successfully with any number of findings. With none, standard output is empty. Invalid assembly, an unreadable input, or failure of the requested analysis gets a separate diagnostic on standard error and a nonzero status. An opaque region in otherwise valid assembly is a normal coverage limit. The default assembly path does no guidance analysis.
 

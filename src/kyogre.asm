@@ -94,6 +94,7 @@ REG_ATTR_ADDRESS      = 64
 ADVF_CONTRACTS    = 1
 ADVF_EXPLAIN      = 2
 ADVF_INTENT       = 4
+ADVF_STRICT       = 8
 
 CT_FLG_CLOB_FLAGS = 1
 CT_FLG_HAS_SMAX   = 2
@@ -1457,6 +1458,11 @@ _start:
     cbnz x0, .adv_opt_intent
 
     mov x0, x24
+    adr x1, str_strict
+    bl sys.streq
+    cbnz x0, .adv_opt_strict
+
+    mov x0, x24
     adr x1, str_hide
     bl sys.streq
     cbnz x0, .adv_opt_hide
@@ -1557,6 +1563,12 @@ _start:
     str x0, [x28, ST_ADV_FLAGS]
     b .adv_next
 
+.adv_opt_strict:
+    ldr x0, [x28, ST_ADV_FLAGS]
+    orr x0, x0, ADVF_STRICT
+    str x0, [x28, ST_ADV_FLAGS]
+    b .adv_next
+
 .adv_opt_gc:
     mov x0, 1
     str x0, [x28, ST_GC_ENABLED]
@@ -1596,12 +1608,13 @@ _start:
     cbz x0, .exit_err
 
     bl advise.run_advise
+    mov x19, x0
     ldp x1, x2, [x28, ST_OUT_BUF]
     cbz x2, .adv_exit_ok
     mov x0, 1
     bl sys.write_fd
 .adv_exit_ok:
-    mov x0, 0
+    mov x0, x19
     bl sys.exit
 
 .missing_in:
@@ -1832,6 +1845,7 @@ str_advise:      byte "advise", 0
 str_contracts:   byte "--contracts", 0
 str_explain:     byte "--explain", 0
 str_intent:      byte "--intent", 0
+str_strict:      byte "--strict", 0
 str_hide:        byte "--hide", 0
 str_h:           byte "-h", 0
 str_help:        byte "--help", 0
@@ -1961,7 +1975,7 @@ msg_usage:
     byte "Usage:\n"
     byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--kdbg <file>] <input.asm> [-o <output.bin>]\n"
     byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
-    byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
+    byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--strict] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
 msg_oom:        byte "fatal: mmap failed\n", 0
 msg_bad_sub:    byte "error: unknown subcommand (expected 'as', 'asm', 'dis', or 'advise')\n", 0
 msg_missing_in: byte "error: missing input file\n", 0

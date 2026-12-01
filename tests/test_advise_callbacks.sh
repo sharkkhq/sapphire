@@ -522,6 +522,65 @@ EOF
 OUT4="$(nice -n 10 "$KYOGRE" advise --arch aarch64 --contracts "$SCRATCH/jt_a64.asm" 2>&1 || true)"
 expect_grep "a64_jt_ok PROVEN" '^\[PROVEN  \] jt_a64\.a64_jt_ok ' "$OUT4"
 
+echo "==> Test 4: --strict flag (exit status & summary counts)..."
+OUT5="$(nice -n 10 "$KYOGRE" advise --arch aarch64 --contracts --strict "$SCRATCH/jt_a64.asm" 2>&1)"
+expect_grep "strict clean summary" '^# advise summary: 1 proven, 0 violated, 0 unproven, 0 findings$' "$OUT5"
+
+set +e
+OUT6="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts --strict "$SCRATCH/jt_x64.asm" 2>&1)"
+RC6=$?
+set -e
+if [ "$RC6" -ne 0 ]; then
+    pass=$((pass + 1))
+else
+    echo "FAIL: --strict should exit nonzero on VIOLATED/UNPROVEN" >&2
+    fail=$((fail + 1))
+fi
+expect_grep "strict violated/unproven summary" '^# advise summary: 1 proven, 1 violated, 3 unproven, 4 findings$' "$OUT6"
+
+cat > "$SCRATCH/strict_finding.asm" << 'EOF'
+bits 64
+f:
+    mov rax, 1
+    ret
+EOF
+set +e
+OUT7="$(nice -n 10 "$KYOGRE" advise --arch x86 --strict "$SCRATCH/strict_finding.asm" 2>&1)"
+RC7=$?
+set -e
+if [ "$RC7" -ne 0 ]; then
+    pass=$((pass + 1))
+else
+    echo "FAIL: --strict should exit nonzero on findings without contracts" >&2
+    fail=$((fail + 1))
+fi
+expect_grep "strict finding-only summary" '^# advise summary: 0 proven, 0 violated, 0 unproven, 1 findings$' "$OUT7"
+
+cat > "$SCRATCH/strict_unp_only.asm" << 'EOF'
+bits 64
+contract u
+    inputs    rdi
+    outputs   rax
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+u:
+    call rdi
+    ret
+EOF
+set +e
+OUT8="$(nice -n 10 "$KYOGRE" advise --arch x86 --strict "$SCRATCH/strict_unp_only.asm" 2>&1)"
+RC8=$?
+set -e
+if [ "$RC8" -ne 0 ]; then
+    pass=$((pass + 1))
+else
+    echo "FAIL: --strict should exit nonzero on UNPROVEN even without --contracts" >&2
+    fail=$((fail + 1))
+fi
+expect_grep "strict unproven-only summary" '^# advise summary: 0 proven, 0 violated, 1 unproven, 1 findings$' "$OUT8"
+
 echo "=== Summary: $pass passed, $fail failed ==="
 if [ "$fail" -ne 0 ]; then
     exit 1
