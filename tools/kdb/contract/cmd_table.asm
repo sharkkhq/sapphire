@@ -17,8 +17,22 @@ CMD_F_NEEDS_LIVE = 1 << 1
 CMD_F_OFFLINE_OK = 1 << 2
 
 CONTRACT_CMD_COUNT = 3
+CONTRACT_REG_COUNT = 1
+
+if_arch x86_64
+    contract contract_fill_cmd_descs
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rdx, flags
+        stack_max 0
+        stack_net 0
+    end
+end
 
 region rodata, align=8
+s_ct_top_name: byte "contract", 0
+s_ct_top_args: byte "[sym] | check|live|offline|watch|report ...", 0
+s_ct_top_help: byte "Static .kdbg contracts and live/offline runtime contract checking", 0
 
 contract_cmd_table:
     // 1. contract live
@@ -50,4 +64,23 @@ contract_cmd_table:
 .s_name_rep:  byte "contract report", 0
 .s_use_rep:   byte "contract report", 0
 .s_help_rep:  byte "Print summary and detailed diagnostics of runtime contract findings", 0
+end
+
+region text, align=16
+if_arch x86_64
+    // contract_fill_cmd_descs(out_descs=rdi, handler=rsi) -> rax = CONTRACT_REG_COUNT
+    contract_fill_cmd_descs:
+        lea rdx, [rel s_ct_top_name]
+        mov qword [rdi + 0], rdx
+        mov qword [rdi + 8], 0
+        lea rdx, [rel s_ct_top_args]
+        mov qword [rdi + 16], rdx
+        lea rdx, [rel s_ct_top_help]
+        mov qword [rdi + 24], rdx
+        mov qword [rdi + 32], rsi
+        mov qword [rdi + 40], 0
+        mov qword [rdi + 48], 0
+        mov eax, CONTRACT_REG_COUNT
+        ret
+end
 end

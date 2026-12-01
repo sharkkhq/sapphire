@@ -80,6 +80,13 @@ if_arch x86_64
         stack_max 96
         stack_net 0
     end
+    contract recv_packet_any
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 144
+        stack_net 0
+    end
     contract recv_packet
         inputs    rdi, rsi, rdx
         outputs   rax
@@ -585,8 +592,18 @@ if_arch x86_64
         ret
 
     // recv_packet(ctx=rdi, out_buf=rsi, out_cap=rdx) -> rax = decoded_len (>=0) or <0
-    // Handles framing, checksum, unescaping ('}'), RLE ('*'), ack ('+') / nak ('-') retransmit.
+    // Receives the next regular '$...#xx' packet. Any interleaved '%Stop:...' notifications
+    // are captured into ctx.notif_buf (setting ctx.pending_stop=1) while continuing to wait.
     recv_packet:
+        xor ecx, ecx            // allow_notif = 0
+        jmp _recv_pkt_core
+
+    // recv_packet_any(ctx=rdi, out_buf=rsi, out_cap=rdx) -> rax = decoded_len (>=0) or <0
+    // Receives either a regular '$...#xx' packet (ctx.last_was_notif=0) or an async '%...#xx'
+    // notification (ctx.last_was_notif=1; notifications never send '+'/'-' acks).
+    recv_packet_any:
+        mov ecx, 1              // allow_notif = 1
+    _recv_pkt_core:
         push rbx
         push r12
         push r13
@@ -596,23 +613,33 @@ if_arch x86_64
         // [rsp+0]  = retries left
         // [rsp+8]  = out_len
         // [rsp+16] = csum (u32), has_prev (u8 @+20), prev_byte (u8 @+21), ovf (u8 @+22), bad_rle (u8 @+23)
+        // [rsp+25] = is_notif (u8), [rsp+26] = allow_notif (u8)
         mov r12, rdi            // ctx
         mov r13, rsi            // out_buf
         mov r14, rdx            // out_cap
+        mov byte [rsp + 26], cl
         mov eax, dword [r12 + t.RspCtx.max_retries]
         inc eax
         mov dword [rsp + 0], eax
 
     .attempt:
-        // Scan for '$'
+        // Scan for '$' (packet) or '%' (async notification)
     .find_start:
         mov rdi, r12
         call read_byte
         test rax, rax
         jl .fail
         cmp eax, '$'
+        je .start_pkt
+        cmp eax, '%'
         jne .find_start
-
+        mov byte [rsp + 25], 1
+        mov dword [r12 + t.RspCtx.last_was_notif], 1
+        jmp .start_body
+    .start_pkt:
+        mov byte [rsp + 25], 0
+        mov dword [r12 + t.RspCtx.last_was_notif], 0
+    .start_body:
         mov qword [rsp + 8], 0  // out_len = 0
         mov dword [rsp + 16], 0 // csum = 0
         mov dword [rsp + 20], 0 // has_prev=0, prev_byte=0, ovf=0, bad_rle=0
@@ -724,7 +751,9 @@ if_arch x86_64
         cmp eax, r15d
         jne .csum_bad
 
-        // Checksum valid! Send '+' if in ack mode
+        // Checksum valid! Send '+' if in ack mode and NOT a '%' notification
+        cmp byte [rsp + 25], 0
+        jne .csum_ok_noack
         cmp dword [r12 + t.RspCtx.no_ack], 0
         jne .csum_ok_noack
         mov byte [rsp + 24], '+'
@@ -740,6 +769,40 @@ if_arch x86_64
         cmp byte [rsp + 23], 0
         jne .ret_proto
         mov rax, qword [rsp + 8]
+        // If this is a '%' notification and caller called recv_packet (allow_notif==0),
+        // capture "%Stop:..." into ctx.notif_buf and keep waiting for a '$' reply.
+        cmp byte [rsp + 25], 0
+        je .ret_ok
+        cmp byte [rsp + 26], 0
+        jne .ret_ok
+        cmp rax, 6
+        jb .attempt
+        cmp byte [r13 + 0], 'S'
+        jne .attempt
+        cmp byte [r13 + 1], 't'
+        jne .attempt
+        cmp byte [r13 + 2], 'o'
+        jne .attempt
+        cmp byte [r13 + 3], 'p'
+        jne .attempt
+        cmp byte [r13 + 4], ':'
+        jne .attempt
+        sub rax, 5
+        cmp rax, 127
+        jbe .cap_clamped
+        mov eax, 127
+    .cap_clamped:
+        mov dword [r12 + t.RspCtx.pending_stop], 1
+        mov dword [r12 + t.RspCtx.pending_stop_len], eax
+        xor ecx, ecx
+    .cap_cp:
+        cmp rcx, rax
+        jae .attempt
+        mov dl, byte [r13 + 5 + rcx]
+        mov byte [r12 + t.RspCtx.notif_buf + rcx], dl
+        inc rcx
+        jmp .cap_cp
+    .ret_ok:
         add rsp, 32
         pop r15
         pop r14
@@ -749,6 +812,8 @@ if_arch x86_64
         ret
 
     .csum_bad:
+        cmp byte [rsp + 25], 0
+        jne .ret_csum
         cmp dword [r12 + t.RspCtx.no_ack], 0
         jne .ret_csum
         mov byte [rsp + 24], '-'

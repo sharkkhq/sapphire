@@ -89,23 +89,66 @@ if_arch x86_64
         stack_max 960
         stack_net 0
     end
+    contract memmap_init
+        inputs    rdi, rsi, rdx
+        outputs   none
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract memmap_find_region
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract xfer_read_memmap
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 448
+        stack_net 0
+    end
+    contract parse_memmap_xml
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 192
+        stack_net 0
+    end
+    contract fetch_memory_map
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 512
+        stack_net 0
+    end
 end
 
 region rodata
     s_xfer_pfx:     byte "qXfer:features:read:"
     S_XFER_PFX_LEN  = 20
+    s_xfer_mm_pfx:  byte "qXfer:memory-map:read::"
+    S_XFER_MM_LEN   = 23
     s_target_xml:   byte "target.xml"
     S_TARGET_XML_LEN = 10
     s_tag_arch:     byte "architecture"
     s_tag_feat:     byte "feature"
     s_tag_reg:      byte "reg"
     s_tag_xi:       byte "xi:include"
+    s_tag_memory:   byte "memory"
     s_attr_name:    byte "name"
     s_attr_bits:    byte "bitsize"
     s_attr_regnum:  byte "regnum"
     s_attr_type:    byte "type"
     s_attr_group:   byte "group"
     s_attr_href:    byte "href"
+    s_attr_start:   byte "start"
+    s_attr_length:  byte "length"
+    s_mm_ram:       byte "ram"
+    s_mm_rom:       byte "rom"
+    s_mm_flash:     byte "flash"
     s_arch_x64:     byte "x86-64"
     s_arch_a64:     byte "aarch64"
     s_arch_i386:    byte "i386"
@@ -1290,6 +1333,417 @@ if_arch x86_64
     .done:
         pop r15
         pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // memmap_init(map=rdi, regions_buf=rsi, cap=rdx)
+    memmap_init:
+        mov qword [rdi + t.RspMemMap.regions_ptr], rsi
+        mov dword [rdi + t.RspMemMap.cap], edx
+        mov dword [rdi + t.RspMemMap.count], 0
+        ret
+
+    // memmap_find_region(map=rdi, addr=rsi) -> rax = RspMemRegion* or 0
+    memmap_find_region:
+        mov ecx, dword [rdi + t.RspMemMap.count]
+        test ecx, ecx
+        jz .mmf_none
+        mov r8, qword [rdi + t.RspMemMap.regions_ptr]
+        xor edx, edx
+    .mmf_lp:
+        cmp edx, ecx
+        jae .mmf_none
+        imul r9, rdx, t.RspMemRegion.SIZE
+        lea rax, [r8 + r9]
+        mov r9, qword [rax + t.RspMemRegion.start]
+        cmp rsi, r9
+        jb .mmf_nx
+        mov r9, rsi
+        sub r9, qword [rax + t.RspMemRegion.start]
+        cmp r9, qword [rax + t.RspMemRegion.length]
+        jb .mmf_hit
+    .mmf_nx:
+        inc edx
+        jmp .mmf_lp
+    .mmf_hit:
+        ret
+    .mmf_none:
+        xor eax, eax
+        ret
+
+    // xfer_read_memmap(ctx=rdi, out_buf=rsi, out_cap=rdx) -> rax = bytes_read (>=0) or <0
+    xfer_read_memmap:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 192            // [rsp+0..159]=req_buf, [rsp+160]=out_buf, [rsp+168]=out_cap, [rsp+176]=offset
+        mov r12, rdi
+        mov qword [rsp + 160], rsi
+        mov qword [rsp + 168], rdx
+        mov qword [rsp + 176], 0
+
+    .xmm_lp:
+        lea rdi, [rsp]
+        lea rsi, [s_xfer_mm_pfx]
+        mov edx, S_XFER_MM_LEN
+        call mem.copy
+        mov r15d, S_XFER_MM_LEN
+
+        lea rdi, [rsp + r15]
+        mov rsi, qword [rsp + 176]
+        call proto.hex_fmt_u64
+        add r15, rax
+
+        mov byte [rsp + r15], ','
+        inc r15
+
+        mov eax, dword [r12 + t.RspCtx.packet_size]
+        cmp eax, 128
+        jae .xmm_ps1
+        mov eax, 128
+    .xmm_ps1:
+        sub eax, 64
+        mov ecx, dword [r12 + t.RspCtx.pkt_cap]
+        sub ecx, 16
+        cmp eax, ecx
+        jbe .xmm_ps2
+        mov eax, ecx
+    .xmm_ps2:
+        cmp eax, 2048
+        jbe .xmm_ps3
+        mov eax, 2048
+    .xmm_ps3:
+        lea rdi, [rsp + r15]
+        mov rsi, rax
+        call proto.hex_fmt_u64
+        add r15, rax
+
+        mov rdi, r12
+        lea rsi, [rsp]
+        mov rdx, r15
+        xor ecx, ecx
+        mov r8, qword [r12 + t.RspCtx.pkt_buf]
+        mov r9d, dword [r12 + t.RspCtx.pkt_cap]
+        call proto.exchange
+        test rax, rax
+        jl .xmm_done
+        je .xmm_unsup
+
+        mov rbx, qword [r12 + t.RspCtx.pkt_buf]
+        movzx ecx, byte [rbx]
+        cmp ecx, 'E'
+        je .xmm_peer
+        cmp ecx, 'm'
+        je .xmm_more
+        cmp ecx, 'l'
+        je .xmm_last
+        jmp .xmm_proto
+
+    .xmm_more:
+        cmp rax, 1
+        jbe .xmm_proto
+        mov r15d, 1
+        jmp .xmm_cp
+    .xmm_last:
+        xor r15d, r15d
+    .xmm_cp:
+        dec rax
+        mov rdx, qword [rsp + 176]
+        lea rcx, [rdx + rax]
+        cmp rcx, qword [rsp + 168]
+        ja .xmm_limit
+        push rax
+        mov rdi, qword [rsp + 168]
+        lea rdi, [rdi + rdx]
+        lea rsi, [rbx + 1]
+        mov rdx, rax
+        call mem.copy
+        pop rax
+        add qword [rsp + 176], rax
+        test r15d, r15d
+        jnz .xmm_lp
+        mov rax, qword [rsp + 176]
+        jmp .xmm_done
+    .xmm_unsup:
+        mov rax, t.RSP_ERR_UNSUPPORTED
+        jmp .xmm_done
+    .xmm_peer:
+        mov rax, t.RSP_ERR_PEER
+        jmp .xmm_done
+    .xmm_proto:
+        mov rax, t.RSP_ERR_PROTO
+        jmp .xmm_done
+    .xmm_limit:
+        mov rax, t.RSP_ERR_XML_LIMIT
+    .xmm_done:
+        add rsp, 192
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // parse_memmap_xml(xml_ptr=rdi, xml_len=rsi, map_out=rdx) -> rax = 0 or <0
+    // Bounded parser for <memory type="ram|rom|flash" start="..." length="..."/>.
+    // Rejects <!ENTITY / <!DOCTYPE declarations.
+    parse_memmap_xml:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 64             // [rsp+0]=map_out, [rsp+8]=body_ptr, [rsp+16]=body_len, [rsp+24]=start, [rsp+32]=len, [rsp+40]=kind
+        mov r12, rdi            // xml_ptr
+        mov r13, rsi            // xml_len
+        mov qword [rsp + 0], rdx
+        xor r14d, r14d          // pos = 0
+
+    .pmm_scan:
+        cmp r14, r13
+        jae .pmm_ok
+        cmp byte [r12 + r14], '<'
+        je .pmm_lt
+        inc r14
+        jmp .pmm_scan
+
+    .pmm_lt:
+        inc r14
+        cmp r14, r13
+        jae .pmm_ok
+        movzx eax, byte [r12 + r14]
+        cmp eax, '?'
+        je .pmm_skip_gt
+        cmp eax, '/'
+        je .pmm_skip_gt
+        cmp eax, '!'
+        jne .pmm_tag
+        // Check for <!-- comment vs <!ENTITY / <!DOCTYPE
+        lea rax, [r14 + 2]
+        cmp rax, r13
+        jae .pmm_err_xml
+        cmp byte [r12 + r14 + 1], '-'
+        jne .pmm_chk_ent
+        cmp byte [r12 + r14 + 2], '-'
+        je .pmm_skip_gt
+    .pmm_chk_ent:
+        lea rax, [r14 + 7]
+        cmp rax, r13
+        ja .pmm_skip_gt
+        lea rdi, [r12 + r14 + 1]
+        mov esi, 6
+        lea rdx, [s_kw_entity]
+        mov ecx, 6
+        call _span_eq
+        test eax, eax
+        jnz .pmm_err_ent
+        lea rax, [r14 + 8]
+        cmp rax, r13
+        ja .pmm_skip_gt
+        lea rdi, [r12 + r14 + 1]
+        mov esi, 7
+        lea rdx, [s_kw_doctype]
+        mov ecx, 7
+        call _span_eq
+        test eax, eax
+        jnz .pmm_err_ent
+        jmp .pmm_skip_gt
+
+    .pmm_tag:
+        mov r15, r14            // tag name start
+    .pmm_tname:
+        cmp r14, r13
+        jae .pmm_ok
+        movzx eax, byte [r12 + r14]
+        cmp eax, ' '
+        je .pmm_tname_end
+        cmp eax, 9
+        je .pmm_tname_end
+        cmp eax, 10
+        je .pmm_tname_end
+        cmp eax, 13
+        je .pmm_tname_end
+        cmp eax, '/'
+        je .pmm_tname_end
+        cmp eax, '>'
+        je .pmm_tname_end
+        inc r14
+        jmp .pmm_tname
+    .pmm_tname_end:
+        mov rbx, r14
+        sub rbx, r15            // tag_len
+        mov r8, r14             // body_start
+        xor ecx, ecx            // quote
+    .pmm_gt:
+        cmp r14, r13
+        jae .pmm_err_xml
+        movzx eax, byte [r12 + r14]
+        test ecx, ecx
+        jnz .pmm_inq
+        cmp eax, '"'
+        je .pmm_eq
+        cmp eax, 0x27
+        je .pmm_eq
+        cmp eax, '>'
+        je .pmm_got_gt
+        inc r14
+        jmp .pmm_gt
+    .pmm_eq:
+        mov ecx, eax
+        inc r14
+        jmp .pmm_gt
+    .pmm_inq:
+        cmp eax, ecx
+        jne .pmm_inq_nx
+        xor ecx, ecx
+    .pmm_inq_nx:
+        inc r14
+        jmp .pmm_gt
+    .pmm_got_gt:
+        mov r9, r14
+        sub r9, r8              // body_len
+        lea rax, [r12 + r8]
+        mov qword [rsp + 8], rax
+        mov qword [rsp + 16], r9
+        inc r14
+
+        // Match "memory" (6 bytes)
+        lea rdi, [r12 + r15]
+        mov rsi, rbx
+        lea rdx, [s_tag_memory]
+        mov ecx, 6
+        call _span_eq
+        test eax, eax
+        jz .pmm_scan
+
+        // Parse type=, start=, length=
+        mov rdi, qword [rsp + 8]
+        mov rsi, qword [rsp + 16]
+        lea rdx, [s_attr_type]
+        mov ecx, 4
+        call _find_attr
+        test rax, rax
+        jz .pmm_scan
+        mov dword [rsp + 40], t.RSP_MEM_RAM
+        push rax
+        push rdx
+        mov rdi, rax
+        mov rsi, rdx
+        lea rdx, [s_mm_rom]
+        mov ecx, 3
+        call _span_eq
+        pop rdx
+        pop r8
+        test eax, eax
+        jz .pmm_chk_flash
+        mov dword [rsp + 40], t.RSP_MEM_ROM
+        jmp .pmm_get_start
+    .pmm_chk_flash:
+        mov rdi, r8
+        mov rsi, rdx
+        lea rdx, [s_mm_flash]
+        mov ecx, 5
+        call _span_eq
+        test eax, eax
+        jz .pmm_get_start
+        mov dword [rsp + 40], t.RSP_MEM_FLASH
+
+    .pmm_get_start:
+        mov rdi, qword [rsp + 8]
+        mov rsi, qword [rsp + 16]
+        lea rdx, [s_attr_start]
+        mov ecx, 5
+        call _find_attr
+        test rax, rax
+        jz .pmm_scan
+        mov rdi, rax
+        mov rsi, rdx
+        call _parse_uint
+        test edx, edx
+        jz .pmm_scan
+        mov qword [rsp + 24], rax
+
+        mov rdi, qword [rsp + 8]
+        mov rsi, qword [rsp + 16]
+        lea rdx, [s_attr_length]
+        mov ecx, 6
+        call _find_attr
+        test rax, rax
+        jz .pmm_scan
+        mov rdi, rax
+        mov rsi, rdx
+        call _parse_uint
+        test edx, edx
+        jz .pmm_scan
+        mov qword [rsp + 32], rax
+
+        // Append to RspMemMap if room
+        mov rdi, qword [rsp + 0]
+        mov eax, dword [rdi + t.RspMemMap.count]
+        cmp eax, dword [rdi + t.RspMemMap.cap]
+        jae .pmm_scan
+        imul rcx, rax, t.RspMemRegion.SIZE
+        add rcx, qword [rdi + t.RspMemMap.regions_ptr]
+        mov rdx, qword [rsp + 24]
+        mov qword [rcx + t.RspMemRegion.start], rdx
+        mov rdx, qword [rsp + 32]
+        mov qword [rcx + t.RspMemRegion.length], rdx
+        mov edx, dword [rsp + 40]
+        mov dword [rcx + t.RspMemRegion.kind], edx
+        mov dword [rcx + t.RspMemRegion.blocksize], 0
+        inc eax
+        mov dword [rdi + t.RspMemMap.count], eax
+        jmp .pmm_scan
+
+    .pmm_skip_gt:
+        cmp r14, r13
+        jae .pmm_ok
+        cmp byte [r12 + r14], '>'
+        je .pmm_skip_done
+        inc r14
+        jmp .pmm_skip_gt
+    .pmm_skip_done:
+        inc r14
+        jmp .pmm_scan
+
+    .pmm_ok:
+        xor eax, eax
+        jmp .pmm_done
+    .pmm_err_ent:
+        mov rax, t.RSP_ERR_XML_ENTITY
+        jmp .pmm_done
+    .pmm_err_xml:
+        mov rax, t.RSP_ERR_XML
+    .pmm_done:
+        add rsp, 64
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // fetch_memory_map(ctx=rdi, map_out=rsi, scratch=rdx, scratch_cap=rcx) -> rax = 0 or <0
+    fetch_memory_map:
+        push rbx
+        push r12
+        push r13
+        mov r12, rsi            // map_out
+        mov r13, rdx            // scratch
+        mov rsi, rdx
+        mov rdx, rcx
+        call xfer_read_memmap
+        test rax, rax
+        jl .fmm_done
+        mov rdi, r13
+        mov rsi, rax
+        mov rdx, r12
+        call parse_memmap_xml
+    .fmm_done:
         pop r13
         pop r12
         pop rbx

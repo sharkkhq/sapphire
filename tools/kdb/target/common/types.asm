@@ -38,6 +38,9 @@ TCAP_ATTACH      = 1 << 19      // Attach to local PID
 TCAP_DETACH      = 1 << 20      // Detach from target
 TCAP_KILL        = 1 << 21      // Terminate target
 TCAP_KSP_PRED    = 1 << 22      // Stub-side KSP1 predicate offload (reserved for lane I)
+TCAP_REVERSE_STEP = 1 << 23     // Remote reverse single-step (RSP bs / replay)
+TCAP_REVERSE_CONT = 1 << 24     // Remote reverse continue (RSP bc / replay)
+TCAP_NONSTOP     = 1 << 25      // Remote non-stop mode (RSP QNonStop)
 
 // ---- Explicit Capability / Operation Error Codes ----
 TERR_OK          = 0
