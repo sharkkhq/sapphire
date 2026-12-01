@@ -110,16 +110,20 @@ rdna_set_ssrc:
     shl eax, 5
     mov byte [rdi + rt.RdnaOperand.width], al
 
-    // 0..105: s0..s105
+    // 0..105: s0..s105 (allow 4-reg wrap at 104 into vcc_lo/vcc_hi, so reg_id+count <= 108)
     cmp esi, 105
     ja .not_sgpr
     cmp edx, 2
     jb .sgpr_ok
     je .sgpr_al2
     and esi, 0xFC
-    jmp .sgpr_ok
+    jmp .sgpr_chk_hi
 .sgpr_al2:
     and esi, 0xFE
+.sgpr_chk_hi:
+    lea eax, [esi + edx]
+    cmp eax, 108
+    ja .ssrc_inv
 .sgpr_ok:
     mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_SGPR
     mov byte [rdi + rt.RdnaOperand.reg_class], rt.RRC_SGPR
@@ -144,16 +148,20 @@ rdna_set_ssrc:
     ret
 
 .not_vcc:
-    // 108..123: ttmp0..ttmp15
+    // 108..123: ttmp0..ttmp15 (reg_id + count <= 124)
     cmp esi, 123
     ja .not_ttmp
     cmp edx, 2
     jb .ttmp_ok
     je .ttmp_al2
     and esi, 0xFC
-    jmp .ttmp_ok
+    jmp .ttmp_chk_hi
 .ttmp_al2:
     and esi, 0xFE
+.ttmp_chk_hi:
+    lea eax, [esi + edx]
+    cmp eax, 124
+    ja .ssrc_inv
 .ttmp_ok:
     mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_SPECIAL
     mov byte [rdi + rt.RdnaOperand.reg_class], rt.RRC_TTMP
@@ -280,6 +288,12 @@ rdna_set_ssrc:
     ret
 
 .spec_32_only:
+    // Only 231 (0xE7 = src_flat_scratch_base_hi) is invalid for 64-bit operands
+    cmp esi, 231
+    jne .spec_ok
+    cmp edx, 1
+    ja .ssrc_inv
+.spec_ok:
     mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_SPECIAL
     mov byte [rdi + rt.RdnaOperand.reg_class], rt.RRC_SPECIAL
     mov word [rdi + rt.RdnaOperand.reg_id], si
@@ -688,6 +702,30 @@ rdna_dec_scalar:
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_HAS_LITERAL
 
 .sop1_ops:
+        // s_movrels_b32/b64 (GFX10: 46..47, GFX11: 64..65) & s_rfe_b64 (GFX10: 34, GFX11: 74) require register src0 (<= 123)
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .sop1_rel11
+        cmp ecx, 46
+        je .sop1_rel_chk
+        cmp ecx, 47
+        je .sop1_rel_chk
+        cmp ecx, 34
+        je .sop1_rel_chk
+        jmp .sop1_rel_ok
+.sop1_rel11:
+        cmp ecx, 64
+        je .sop1_rel_chk
+        cmp ecx, 65
+        je .sop1_rel_chk
+        cmp ecx, 74
+        jne .sop1_rel_ok
+.sop1_rel_chk:
+        mov eax, ebx
+        and eax, 0xFF
+        cmp eax, 123
+        ja .unknown
+.sop1_rel_ok:
         mov eax, r10d
         shr eax, 16
         and eax, 0xFF                   // shape: 1 = 1-op (src only, e.g. s_setpc_b64)
@@ -1020,9 +1058,23 @@ rdna_dec_vop_e32:
 .vop2_dpp16:
         test r10d, 0x40000000           // mandatory-literal VOP2 (fmamk/fmaak) cannot use DPP/SDWA
         jnz .unknown
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop2_ext]
+        test r15d, r15d
+        jz .v2_d16_lu
+        lea r9, [rel rtbl.tbl_g11_vop2_ext]
+.v2_d16_lu:
+        movzx ecx, byte [r9 + rax]
+        test cl, 1
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
+        test cl, 8
+        jnz .v2_d16_ok
+        test r11d, 0x00F00000
+        jnz .unknown
+.v2_d16_ok:
         mov dword [r13 + rt.RdnaInsn.raw1], r11d
         mov byte [r13 + rt.RdnaInsn.length], 8
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
@@ -1031,6 +1083,14 @@ rdna_dec_vop_e32:
 .vop2_dpp8:
         test r10d, 0x40000000
         jnz .unknown
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop2_ext]
+        test r15d, r15d
+        jz .v2_d8_lu
+        lea r9, [rel rtbl.tbl_g11_vop2_ext]
+.v2_d8_lu:
+        test byte [r9 + rax], 2
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
@@ -1044,9 +1104,64 @@ rdna_dec_vop_e32:
         jnz .unknown
         test r15d, r15d                 // SDWA removed on GFX11
         jnz .unknown
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop2_ext]
+        movzx ecx, byte [r9 + rax]
+        test cl, 4
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
+        test cl, 8
+        jnz .v2_sd_ok
+        test r11d, 0x30306000
+        jnz .unknown
+.v2_sd_ok:
+        // Reject invalid SDWA sel==7 or dst_unused==3
+        mov eax, r11d
+        shr eax, 8
+        and eax, 7
+        cmp eax, 7
+        je .unknown
+        mov eax, r11d
+        shr eax, 11
+        and eax, 3
+        cmp eax, 3
+        je .unknown
+        mov eax, r11d
+        shr eax, 16
+        and eax, 7
+        cmp eax, 7
+        je .unknown
+        mov eax, r11d
+        shr eax, 24
+        and eax, 7
+        cmp eax, 7
+        je .unknown
+        test cl, 16                     // sext allowed?
+        jnz .v2_sd_store
+        test r11d, 0x08080000           // src0_sext / src1_sext
+        jnz .unknown
+        // Reject invalid SDWA s0/s1 SGPR register encoding (w1[23]=s0, w1[31]=s1)
+        test r11d, 0x00800000
+        jz .v2_sd_s1
+        mov eax, r11d
+        and eax, 0xFF
+        cmp eax, 209
+        jb .v2_sd_s1
+        cmp eax, 230
+        jb .unknown
+.v2_sd_s1:
+        test r11d, 0x80000000
+        jz .v2_sd_store
+        mov eax, ebx
+        shr eax, 9
+        and eax, 0xFF
+        cmp eax, 209
+        jb .v2_sd_store
+        cmp eax, 230
+        jb .unknown
+.v2_sd_store:
         mov dword [r13 + rt.RdnaInsn.raw1], r11d
         mov byte [r13 + rt.RdnaInsn.length], 8
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
@@ -1212,12 +1327,16 @@ rdna_dec_vop_e32:
         and eax, 7
         mov qword [r13 + rt.RdnaInsn.mod_extra2], rax
 
-        // 0-operand VOP1 (e.g. v_nop, v_clrexcp, v_pipeflush)
+        // 0-operand VOP1 (e.g. v_nop, v_clrexcp, v_pipeflush): vdst & src0 must be 0
         mov eax, r10d
         shr eax, 16
         and eax, 0x1F
         test eax, eax
-        jz .ok
+        jnz .vop1_has_ops
+        test ebx, 0x01FE01FF
+        jnz .unknown
+        jmp .ok
+.vop1_has_ops:
 
         // Check extra dword (lit32 / DPP16 / DPP8 / SDWA)
         xor r11d, r11d
@@ -1232,23 +1351,66 @@ rdna_dec_vop_e32:
         cmp eax, 0xF9
         je .vop1_sdwa
         cmp eax, 0xFF
-        jne .vop1_build
+        jne .vop1_chk_vgpr
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
         mov dword [r13 + rt.RdnaInsn.raw1], r11d
         mov byte [r13 + rt.RdnaInsn.length], 8
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_HAS_LITERAL
+.vop1_chk_vgpr:
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop1_ext]
+        test r15d, r15d
+        jz .v1_vg_lu
+        lea r9, [rel rtbl.tbl_g11_vop1_ext]
+.v1_vg_lu:
+        test byte [r9 + rax], 0x40      // vgpr-only src0 (e.g. v_swaprel_b32, v_movrels_b32, v_swap_b32/b16)
+        jz .vop1_build
+        mov eax, ebx
+        and eax, 0x1FF
+        cmp eax, 256
+        jae .vop1_build
+        cmp eax, 253                    // v_swap_b32 allows src_scc (253)
+        je .vop1_build
+        cmp eax, 124                    // GFX11 v_swap_b16 allows null (124)
+        jne .unknown
+        test r15d, r15d
+        jz .unknown
         jmp .vop1_build
 .vop1_dpp16:
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop1_ext]
+        test r15d, r15d
+        jz .v1_d16_lu
+        lea r9, [rel rtbl.tbl_g11_vop1_ext]
+.v1_d16_lu:
+        movzx ecx, byte [r9 + rax]
+        test cl, 1
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
+        test r11d, 0x00C00000           // unused src1 abs/neg w1[23:22]
+        jnz .unknown
+        test cl, 8
+        jnz .v1_d16_ok
+        test r11d, 0x00300000
+        jnz .unknown
+.v1_d16_ok:
         mov dword [r13 + rt.RdnaInsn.raw1], r11d
         mov byte [r13 + rt.RdnaInsn.length], 8
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
         jmp .vop1_build
 .vop1_dpp8:
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop1_ext]
+        test r15d, r15d
+        jz .v1_d8_lu
+        lea r9, [rel rtbl.tbl_g11_vop1_ext]
+.v1_d8_lu:
+        test byte [r9 + rax], 2
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
@@ -1259,9 +1421,19 @@ rdna_dec_vop_e32:
 .vop1_sdwa:
         test r15d, r15d
         jnz .unknown
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop1_ext]
+        movzx ecx, byte [r9 + rax]
+        test cl, 4
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
+        test cl, 8
+        jnz .v1_sd_ok
+        test r11d, 0x00306000
+        jnz .unknown
+.v1_sd_ok:
         mov dword [r13 + rt.RdnaInsn.raw1], r11d
         mov byte [r13 + rt.RdnaInsn.length], 8
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
@@ -1286,6 +1458,8 @@ rdna_dec_vop_e32:
         call rdna_set_vgpr
         jmp .vop1_s0
 .vop1_sdst:
+        cmp esi, 127
+        ja .unknown
         mov ecx, r15d
         call rdna_set_sdst
         test eax, eax
@@ -1357,14 +1531,36 @@ rdna_dec_vop_e32:
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_HAS_LITERAL
         jmp .vopc_build
 .vopc_dpp16:
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vopc_ext]
+        test r15d, r15d
+        jz .vc_d16_lu
+        lea r9, [rel rtbl.tbl_g11_vopc_ext]
+.vc_d16_lu:
+        movzx ecx, byte [r9 + rax]
+        test cl, 1
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
+        test cl, 8
+        jnz .vc_d16_ok
+        test r11d, 0x00F00000
+        jnz .unknown
+.vc_d16_ok:
         mov dword [r13 + rt.RdnaInsn.raw1], r11d
         mov byte [r13 + rt.RdnaInsn.length], 8
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
         jmp .vopc_build
 .vopc_dpp8:
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vopc_ext]
+        test r15d, r15d
+        jz .vc_d8_lu
+        lea r9, [rel rtbl.tbl_g11_vopc_ext]
+.vc_d8_lu:
+        test byte [r9 + rax], 2
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
@@ -1375,9 +1571,22 @@ rdna_dec_vop_e32:
 .vopc_sdwa:
         test r15d, r15d
         jnz .unknown
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vopc_ext]
+        movzx ecx, byte [r9 + rax]
+        test cl, 4
+        jz .unknown
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
+        test cl, 8
+        jnz .vc_sd_ok
+        test r11d, 0x30306000
+        jnz .unknown
+.vc_sd_ok:
+        // VOPC SDWA: dst_sel/dst_unused/clamp/omod (w1[15:8]) must be 0
+        test r11d, 0x0000FF00
+        jnz .unknown
         mov dword [r13 + rt.RdnaInsn.raw1], r11d
         mov byte [r13 + rt.RdnaInsn.length], 8
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
@@ -1474,6 +1683,8 @@ rdna_dec_vop3_group:
         je .is_vinterp
         cmp eax, 0xCE
         je .is_ldsdir
+        cmp eax, 0xD3
+        je .is_fmamix
         cmp eax, 0xD4
         jb .unknown
         jmp .is_vop3                    // 0xD4..0xD7
@@ -1718,41 +1929,89 @@ rdna_dec_vop3_group:
         mov qword [r13 + rt.RdnaInsn.mod_extra], rax
         mov byte [r13 + rt.RdnaInsn.op_count], 4
         // vdst = w0[7:0], src0 = w1[8:0], src1 = w1[17:9], src2 = w1[26:18]
+        // src1 is always VGPR (>=256); src0 is VGPR for op<2; src2 is VGPR for op in {0,1,3,5}
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov esi, ebx
         and esi, 0xFF
         mov edx, 1
         call rdna_set_vgpr
-        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
         mov esi, r11d
         and esi, 0x1FF
+        cmp ecx, 2
+        jae .vi_s0_ok
+        cmp esi, 256
+        jb .unknown
+.vi_s0_ok:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
+        and esi, 0xFF
         mov edx, 1
-        mov ecx, r15d
-        xor r8d, r8d
-        call rdna_set_vsrc
-        test eax, eax
-        jnz .unknown
-        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
+        call rdna_set_vgpr
         mov esi, r11d
         shr esi, 9
         and esi, 0x1FF
+        cmp esi, 256
+        jae .vi_s1_vgpr
+        cmp esi, 251                    // src_vccz allowed in v_interp_p2_f32
+        jne .unknown
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
         mov edx, 1
         mov ecx, r15d
         xor r8d, r8d
-        call rdna_set_vsrc
-        test eax, eax
-        jnz .unknown
-        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
+        call rdna_set_ssrc
+        jmp .vi_s2_start
+.vi_s1_vgpr:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
+        sub esi, 256
+        mov edx, 1
+        call rdna_set_vgpr
+.vi_s2_start:
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
         mov esi, r11d
         shr esi, 18
         and esi, 0x1FF
+        cmp ecx, 2
+        je .vi_s2_ok
+        cmp ecx, 4
+        je .vi_s2_ok
+        cmp esi, 256
+        jb .unknown
+.vi_s2_ok:
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
+        and esi, 0xFF
         mov edx, 1
-        mov ecx, r15d
-        xor r8d, r8d
-        call rdna_set_vsrc
-        test eax, eax
-        jnz .unknown
+        call rdna_set_vgpr
         jmp .ok
+
+        // ---- 0xD3: V_FMA_MIX_F32 / V_FMA_MIXLO_F16 / V_FMA_MIXHI_F16 (64/96-bit) ----
+.is_fmamix:
+        cmp rbp, 8
+        jb .trunc
+        mov r11d, dword [r14 + 4]
+        mov dword [r13 + rt.RdnaInsn.raw1], r11d
+        mov byte [r13 + rt.RdnaInsn.length], 8
+        mov byte [r13 + rt.RdnaInsn.enc], rt.RENC_VOP3P
+        mov eax, ebx
+        shr eax, 16
+        and eax, 0xFF
+        cmp eax, 160
+        jb .unknown
+        cmp eax, 162
+        ja .unknown
+        mov word [r13 + rt.RdnaInsn.opcode], ax
+        mov r10d, 0x00030000 | rtbl.RDNA_MNEM_FMA_MIX_F32
+        cmp eax, 160
+        je .fmamix_ok
+        mov r10d, 0x00030000 | rtbl.RDNA_MNEM_FMA_MIXLO_F16
+        cmp eax, 161
+        je .fmamix_ok
+        mov r10d, 0x00030000 | rtbl.RDNA_MNEM_FMA_MIXHI_F16
+.fmamix_ok:
+        mov word [r13 + rt.RdnaInsn.mnemonic], r10w
+        test ebx, 0x8000
+        jz .vop3_common
+        or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_CLAMP
+        jmp .vop3_common
 
         // ---- VOP3P (0xCC, 64/96-bit) ----
 .is_vop3p:
@@ -1776,6 +2035,49 @@ rdna_dec_vop3_group:
         mov r10d, dword [r9 + rax*4]
         test r10d, r10d
         jz .unknown
+        // Check 16-bit per-opcode VOP3P legality (w0[15:8], w1[31:27], VGPR-only src0/1/2)
+        lea r9, [rel rtbl.tbl_g10_vop3p_leg]
+        test r15d, r15d
+        jz .v3p_leg_lu
+        lea r9, [rel rtbl.tbl_g11_vop3p_leg]
+.v3p_leg_lu:
+        movzx edx, word [r9 + rax*2]
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0xFF                   // w0[15:8] -> bits 7:0
+        mov eax, r11d
+        shr eax, 19
+        and eax, 0x1F00                 // w1[31:27] -> bits 12:8
+        or ecx, eax
+        mov eax, edx
+        not eax
+        and eax, 0x1FFF
+        test ecx, eax
+        jnz .unknown
+        // Check VGPR-only constraints (bits 13, 14, 15 = src0, src1, src2)
+        test edx, 0x2000
+        jz .v3p_vg1
+        mov eax, r11d
+        and eax, 0x1FF
+        cmp eax, 256
+        jb .unknown
+.v3p_vg1:
+        test edx, 0x4000
+        jz .v3p_vg2
+        mov eax, r11d
+        shr eax, 9
+        and eax, 0x1FF
+        cmp eax, 256
+        jb .unknown
+.v3p_vg2:
+        test edx, 0x8000
+        jz .v3p_vg_ok
+        mov eax, r11d
+        shr eax, 18
+        and eax, 0x1FF
+        cmp eax, 256
+        jb .unknown
+.v3p_vg_ok:
         mov word [r13 + rt.RdnaInsn.mnemonic], r10w
         test ebx, 0x8000                // clamp bit 15
         jz .v3p_noclamp
@@ -1804,6 +2106,31 @@ rdna_dec_vop3_group:
         test r10d, r10d
         jz .unknown
         mov word [r13 + rt.RdnaInsn.mnemonic], r10w
+        // Check 13-bit per-opcode VOP3 modifier legality (abs0..2, opsel0..3, clamp, omod, neg0..2)
+        lea r9, [rel rtbl.tbl_g10_vop3_leg]
+        test r15d, r15d
+        jz .v3_leg_lu
+        lea r9, [rel rtbl.tbl_g11_vop3_leg]
+.v3_leg_lu:
+        movzx edx, word [r9 + rax*2]
+        // Build used-modifier bitmask in ecx:
+        // bits 7:0 = w0[15:8] (abs0..2, opsel0..3, clamp)
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0xFF
+        // bit 8 = (w1[28:27] != 0) (omod)
+        test r11d, 0x18000000
+        jz .v3_leg_neg
+        or ecx, 0x0100
+.v3_leg_neg:
+        // bits 11:9 = w1[31:29] (neg0..2)
+        mov eax, r11d
+        shr eax, 20
+        and eax, 0x0E00
+        or ecx, eax
+        not edx
+        test ecx, edx
+        jnz .unknown
         test r10d, 0x80000000           // VOP3SD
         jz .v3_not_sd
         mov byte [r13 + rt.RdnaInsn.enc], rt.RENC_VOP3SD
@@ -1851,7 +2178,18 @@ rdna_dec_vop3_group:
         mov qword [r13 + rt.RdnaInsn.mod_extra], rax
         xor ebp, ebp                    // op_idx = 0
 
-        // op0 = dst (sgpr if bit 2 set, else vgpr)
+        // op0 = dst (skip if VOP3 v_cmpx_*_e64 where leg bit 13 is set!)
+        cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_VOP3
+        jne .v3_has_dst
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_vop3_leg]
+        test r15d, r15d
+        jz .v3_cmpx_chk
+        lea r9, [rel rtbl.tbl_g11_vop3_leg]
+.v3_cmpx_chk:
+        test word [r9 + rcx*2], 0x2000
+        jnz .v3_cmpx_srcs
+.v3_has_dst:
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov esi, ebx
         and esi, 0xFF
@@ -1873,6 +2211,25 @@ rdna_dec_vop3_group:
         jnz .unknown
 .v3_after_d0:
         inc ebp
+        jmp .v3_chk_sd
+.v3_cmpx_srcs:
+        // On GFX11, 16-bit integer v_cmpx_*_i16/u16_e64 (opcodes 0xB0..0xBF) reject os2|os3 when os0|os1 is set
+        test r15d, r15d
+        jz .v3_cmpx_set2
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        cmp eax, 0xB0
+        jb .v3_cmpx_set2
+        cmp eax, 0xBF
+        ja .v3_cmpx_set2
+        test ebx, 0x1800
+        jz .v3_cmpx_set2
+        test ebx, 0x6000
+        jnz .unknown
+.v3_cmpx_set2:
+        // v_cmpx_*_e64 always has 2 sources (src0, src1), no dst
+        and r10d, 0xFFFCFFFF
+        or r10d, 0x00020000
+.v3_chk_sd:
 
         // If VOP3SD (bit 31 of r10d), op1 = sdst = w0[14:8]
         test r10d, 0x80000000
@@ -2060,10 +2417,8 @@ rdna_dec_mem_group:
         je .is_exp
         jmp .unknown
 
-        // ---- DS (0x36): op=w0[25:18], w0[17]=gds, w0[16]==0 reserved ----
+        // ---- DS (0x36): op=w0[25:18], w0[17]=gds, w0[16]=don't-care ----
 .is_ds:
-        test ebx, 0x00010000
-        jnz .unknown
         mov byte [r13 + rt.RdnaInsn.enc], rt.RENC_DS
         mov byte [r13 + rt.RdnaInsn.mem_class], rt.RMEM_DS
         mov byte [r13 + rt.RdnaInsn.wait_counters], rt.RCNT_LGKM
@@ -2079,6 +2434,43 @@ rdna_dec_mem_group:
         mov r10d, dword [r9 + rax*4]
         test r10d, r10d
         jz .unknown
+        // Check per-opcode DS legality (gds bit 17 + unused w1 bytes)
+        lea r9, [rel rtbl.tbl_g10_ds_leg]
+        test r15d, r15d
+        jz .ds_leg_lu
+        lea r9, [rel rtbl.tbl_g11_ds_leg]
+.ds_leg_lu:
+        movzx ecx, byte [r9 + rax]
+        test ebx, 0x00020000
+        jz .ds_chk_gds0
+        test cl, 0x20                   // gds=1 legal?
+        jz .unknown
+        jmp .ds_chk_w1
+.ds_chk_gds0:
+        test cl, 0x10                   // gds=0 legal?
+        jz .unknown
+.ds_chk_w1:
+        // Unused w1 bytes must be 0: bit0=addr, bit1=data0, bit2=data1, bit3=vdst
+        test cl, 1
+        jnz .ds_w1_b1
+        test r11d, 0x000000FF
+        jnz .unknown
+.ds_w1_b1:
+        test cl, 2
+        jnz .ds_w1_b2
+        test r11d, 0x0000FF00
+        jnz .unknown
+.ds_w1_b2:
+        test cl, 4
+        jnz .ds_w1_b3
+        test r11d, 0x00FF0000
+        jnz .unknown
+.ds_w1_b3:
+        test cl, 8
+        jnz .ds_w1_ok
+        test r11d, 0xFF000000
+        jnz .unknown
+.ds_w1_ok:
         mov word [r13 + rt.RdnaInsn.mnemonic], r10w
         mov eax, r10d
         shr eax, 24
@@ -2097,7 +2489,10 @@ rdna_dec_mem_group:
         jnz .ds_dc_ok
         mov r12d, 1
 .ds_dc_ok:
-        // If read (1) or atomic_rtn (bit 30): op0 = vdst, op1 = addr, [op2 = data0]
+        // If 0-data/no-addr (e.g. ds_nop, ds_consume, ds_append, ds_gws_*):
+        test cl, 0x0F
+        jz .ok
+        // If read (1) or atomic_rtn (bit 30): op0 = vdst, op1 = addr, [op2 = data0 [, op3 = data1]]
         // Else (write): op0 = addr, op1 = data0 [, op2 = data1]
         cmp al, rt.RACC_READ
         je .ds_read
@@ -2116,7 +2511,7 @@ rdna_dec_mem_group:
         and esi, 0xFF
         mov edx, r12d
         call rdna_set_vgpr
-        test r10d, 0x80000000           // 2-data write (e.g. ds_write2_b32)
+        test cl, 4                      // 2-data write (e.g. ds_write2_b32, ds_cmpst_b32)
         jz .ok
         mov byte [r13 + rt.RdnaInsn.op_count], 3
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
@@ -2128,8 +2523,6 @@ rdna_dec_mem_group:
         jmp .ok
 
 .ds_read:
-        test r11d, 0x00FFFF00
-        jnz .unknown
         mov byte [r13 + rt.RdnaInsn.op_count], 2
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov esi, r11d
@@ -2161,25 +2554,47 @@ rdna_dec_mem_group:
         and esi, 0xFF
         mov edx, r12d
         call rdna_set_vgpr
+        // 2-data rtn (cl bit 2 set): add op3 = data1
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_ds_leg]
+        test r15d, r15d
+        jz .ds_rtn2_lu
+        lea r9, [rel rtbl.tbl_g11_ds_leg]
+.ds_rtn2_lu:
+        test byte [r9 + rax], 4
+        jz .ok
+        mov byte [r13 + rt.RdnaInsn.op_count], 4
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
+        mov esi, r11d
+        shr esi, 16
+        and esi, 0xFF
+        mov edx, r12d
+        call rdna_set_vgpr
         jmp .ok
 
         // ---- FLAT / GLOBAL / SCRATCH (0x37) ----
 .is_flat:
-        test ebx, 0x02000000
-        jnz .unknown
-        test r15d, r15d
-        jnz .fl_chk_done
-        test ebx, 0x00002000
-        jnz .unknown
-        test r11d, 0x00800000
-        jnz .unknown
-.fl_chk_done:
         // seg: GFX10 = w0[15:14], GFX11 = w0[17:16]
         mov eax, ebx
         test r15d, r15d
         jnz .fl_seg11
+        test r11d, 0x00800000           // GFX10 w1[23] reserved on all segments
+        jnz .unknown
         shr eax, 14
         and eax, 3
+        // GFX10 lds (w0[13]) only legal on global/scratch ops 8..12 (ubyte/sbyte/ushort/sshort/dword)
+        test ebx, 0x00002000
+        jz .fl10_nold
+        test eax, eax
+        jz .unknown
+        mov edx, ebx
+        shr edx, 18
+        and edx, 0x7F
+        cmp edx, 8
+        jb .unknown
+        cmp edx, 12
+        ja .unknown
+.fl10_nold:
         test ebx, 0x10000               // glc
         jz .fl10_slc
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_GLC
@@ -2195,6 +2610,12 @@ rdna_dec_mem_group:
 .fl_seg11:
         shr eax, 16
         and eax, 3
+        // GFX11 w1[23] is sve on SCRATCH (seg==1), reserved (must be 0) on FLAT (0) and GLOBAL (2)
+        cmp eax, 1
+        je .fl11_sve_ok
+        test r11d, 0x00800000
+        jnz .unknown
+.fl11_sve_ok:
         test ebx, 0x4000                // glc
         jz .fl11_slc
         or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_GLC
@@ -2231,6 +2652,8 @@ rdna_dec_mem_group:
         movsxd rcx, ecx
         mov qword [r13 + rt.RdnaInsn.mod_extra], rcx
 
+        cmp eax, 3
+        je .unknown
         cmp eax, 2
         je .fl_global
         cmp eax, 1
@@ -2349,6 +2772,12 @@ rdna_dec_mem_group:
         jne .fl_saddr_go
         mov edx, 1
 .fl_saddr_go:
+        // GLOBAL saddr (edx==2) cannot be exec_lo/exec_hi (126..127); SCRATCH saddr (edx==1) allows exec_lo/exec_hi
+        cmp edx, 2
+        jne .fl_saddr_call
+        cmp esi, 126
+        jae .unknown
+.fl_saddr_call:
         mov ecx, r15d
         call rdna_set_sdst
         test eax, eax
@@ -2424,26 +2853,83 @@ rdna_dec_mem_group:
         mov edx, 1
         jmp .fl_saddr_go
 
-        // ---- MUBUF (0x38): w0[25]==0 (op=w0[24:18]) ----
+        // ---- MUBUF (0x38): GFX10 op=w0[25:18] (0..135); GFX11 op=w0[24:18] (w0[25]==0) ----
 .is_mubuf:
-        test ebx, 0x02000000
-        jnz .unknown
         mov byte [r13 + rt.RdnaInsn.enc], rt.RENC_MUBUF
         mov byte [r13 + rt.RdnaInsn.mem_class], rt.RMEM_MUBUF
         mov eax, ebx
         shr eax, 18
-        and eax, 0x7F
+        and eax, 0xFF
+        test r15d, r15d
+        jnz .mb_g11
+        cmp eax, 136
+        jae .unknown
         mov word [r13 + rt.RdnaInsn.opcode], ax
         lea r9, [rel rtbl.tbl_g10_mubuf]
-        test r15d, r15d
-        jz .mb_lu
-        lea r9, [rel rtbl.tbl_g11_mubuf]
-.mb_lu:
         mov r10d, dword [r9 + rax*4]
         test r10d, r10d
         jz .unknown
+        // Check GFX10 MUBUF legality: bit0=lds(w0[16]), bit1=tfe(w1[23]), bit2=0-op
+        lea r9, [rel rtbl.tbl_g10_mubuf_leg]
+        movzx ecx, byte [r9 + rax]
+        test ebx, 0x00010000
+        jz .mb10_tfe
+        test cl, 1
+        jz .unknown
+.mb10_tfe:
+        test r11d, 0x00800000
+        jz .mb10_dlc
+        test cl, 2
+        jz .unknown
+        // GFX10 MUBUF: lds (w0[16]) and tfe (w1[23]) are mutually exclusive
+        test ebx, 0x00010000
+        jnz .unknown
+.mb10_dlc:
+        // GFX10 MUBUF atomics cannot set dlc (w0[15])
+        test r10d, 0x04000000
+        jz .mb_chk0
+        test ebx, 0x00008000
+        jnz .unknown
+        jmp .mb_chk0
+.mb_g11:
+        test eax, 0x80                  // GFX11 w0[25] must be 0
+        jnz .unknown
+        mov word [r13 + rt.RdnaInsn.opcode], ax
+        lea r9, [rel rtbl.tbl_g11_mubuf]
+        mov r10d, dword [r9 + rax*4]
+        test r10d, r10d
+        jz .unknown
+        // Check GFX11 MUBUF legality: bit1=tfe(w1[21]), bit2=0-op
+        lea r9, [rel rtbl.tbl_g11_mubuf_leg]
+        movzx ecx, byte [r9 + rax]
+        test r11d, 0x00200000
+        jz .mb_chk0
+        test cl, 2
+        jz .unknown
+.mb_chk0:
         mov word [r13 + rt.RdnaInsn.mnemonic], r10w
-        jmp .buf_common
+        // 0-op (GFX10: 113, 114; GFX11: 43, 44 = buffer_gl0_inv / buffer_gl1_inv)
+        test r15d, r15d
+        jnz .mb_chk0_11
+        cmp eax, 113
+        je .mb10_inv
+        cmp eax, 114
+        jne .buf_common
+.mb10_inv:
+        test ebx, 0x0001F000
+        jnz .unknown
+        jmp .ok
+.mb_chk0_11:
+        cmp eax, 43
+        je .mb11_inv
+        cmp eax, 44
+        jne .buf_common
+.mb11_inv:
+        test ebx, 0x00006000
+        jnz .unknown
+        test r11d, 0x00E00000
+        jnz .unknown
+        jmp .ok
 
         // ---- MTBUF (0x3A): GFX10 op=w1[21]:w0[18:15] (0..31), GFX11 op=w0[18:15] (0..15), fmt=w0[25:19] ----
 .is_mtbuf:
@@ -2517,16 +3003,23 @@ rdna_dec_mem_group:
         and esi, 0xFF
         mov edx, r12d
         call rdna_set_vgpr
-        // op1 = vaddr (off if offen==0 and idxen==0, i.e. w0[13:12]==0)
+        // op1 = vaddr (GFX10: offen=w0[12], idxen=w0[13]; GFX11: offen=w1[22], idxen=w1[23])
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
-        test ebx, 0x3000
+        mov eax, ebx
+        shr eax, 12
+        and eax, 3
+        test r15d, r15d
+        jz .buf_va_chk
+        mov eax, r11d
+        shr eax, 22
+        and eax, 3
+.buf_va_chk:
+        test eax, eax
         jz .buf_va_off
         mov esi, r11d
         and esi, 0xFF
         mov edx, 1
-        mov eax, ebx
-        and eax, 0x3000
-        cmp eax, 0x3000
+        cmp eax, 3
         jne .buf_va_go
         mov edx, 2
 .buf_va_go:
@@ -2546,41 +3039,116 @@ rdna_dec_mem_group:
         call rdna_set_sdst
         test eax, eax
         jnz .unknown
-        // op3 = soffset = w1[31:24] (literal 0xFF invalid)
+        // op3 = soffset = w1[31:24] (0xFF = 32-bit literal -> 12-byte instruction)
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
         mov esi, r11d
         shr esi, 24
+        xor r8d, r8d
         cmp esi, 0xFF
-        je .unknown
+        jne .buf_soff_go
+        cmp rbp, 12
+        jb .trunc
+        mov r8d, dword [r14 + 8]
+        mov dword [r13 + rt.RdnaInsn.raw2], r8d
+        mov byte [r13 + rt.RdnaInsn.length], 12
+        or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_HAS_LITERAL
+.buf_soff_go:
         mov edx, 1
         mov ecx, r15d
-        xor r8d, r8d
         call rdna_set_ssrc
         test eax, eax
         jnz .unknown
         jmp .ok
 
-        // ---- MIMG (0x3C): op=w0[24:18], dmask=w0[11:8], dim=w0[5:3], nsa=w0[2:1] ----
+        // ---- MIMG (0x3C): GFX10 op=w0[24:18], g16=w0[0]; GFX11 op=w0[25:18] (0..144), nsa=w0[0] ----
 .is_mimg:
-        test r15d, r15d
-        jz .mi_g10_top
-        test ebx, 0x02000000
-        jnz .unknown
-.mi_g10_top:
         mov byte [r13 + rt.RdnaInsn.enc], rt.RENC_MIMG
         mov byte [r13 + rt.RdnaInsn.mem_class], rt.RMEM_MIMG
         mov eax, ebx
         shr eax, 18
+        test r15d, r15d
+        jnz .mi_g11_op
         and eax, 0x7F
         mov word [r13 + rt.RdnaInsn.opcode], ax
         lea r9, [rel rtbl.tbl_g10_mimg]
-        test r15d, r15d
-        jz .mi_lu
-        lea r9, [rel rtbl.tbl_g11_mimg]
-.mi_lu:
         mov r10d, dword [r9 + rax*4]
         test r10d, r10d
         jz .unknown
+        lea r9, [rel rtbl.tbl_g10_mimg_leg]
+        movzx ecx, byte [r9 + rax]
+        // GFX10 MIMG: d16 (w1[31]) is illegal on image_get_lod (96) and image_atomic_* (15..31)
+        test r11d, 0x80000000
+        jz .mi10_g16
+        cmp eax, 96
+        je .unknown
+        cmp eax, 15
+        jb .mi10_g16
+        cmp eax, 31
+        jbe .unknown
+.mi10_g16:
+        // Check w0[0] (g16) against leg bit 0
+        test ebx, 1
+        jz .mi_chk_hi
+        test cl, 1
+        jz .unknown
+        // If op==0 and g16==1 -> image_msaa_load
+        test eax, eax
+        jnz .mi_chk_hi
+        mov r10w, rtbl.RDNA_MNEM_IMAGE_MSAA_LOAD
+        jmp .mi_chk_hi
+.mi_g11_op:
+        and eax, 0xFF
+        cmp eax, 145
+        jae .unknown
+        mov word [r13 + rt.RdnaInsn.opcode], ax
+        lea r9, [rel rtbl.tbl_g11_mimg]
+        mov r10d, dword [r9 + rax*4]
+        test r10d, r10d
+        jz .unknown
+        lea r9, [rel rtbl.tbl_g11_mimg_leg]
+        movzx ecx, byte [r9 + rax]
+        test ebx, 1
+        jz .mi_chk_hi
+        test cl, 1
+        jz .unknown
+.mi_chk_hi:
+        // Check w0[17:12] against leg bits 1..6 (bit1=w0[17], bit2=w0[16], ..., bit6=w0[12])
+        // Reverse order: test each bit of w0[17:12]
+        mov edx, ebx
+        shr edx, 12
+        and edx, 0x3F
+        // leg bits 6:1 correspond to w0[12..17] reversed: bit6=w0[12], bit5=w0[13], bit4=w0[14], bit3=w0[15], bit2=w0[16], bit1=w0[17]
+        // Check each bit cleanly
+        test edx, 0x20
+        jz .mi_b16
+        test cl, 0x02
+        jz .unknown
+.mi_b16:
+        test edx, 0x10
+        jz .mi_b15
+        test cl, 0x04
+        jz .unknown
+.mi_b15:
+        test edx, 0x08
+        jz .mi_b14
+        test cl, 0x08
+        jz .unknown
+.mi_b14:
+        test edx, 0x04
+        jz .mi_b13
+        test cl, 0x10
+        jz .unknown
+.mi_b13:
+        test edx, 0x02
+        jz .mi_b12
+        test cl, 0x20
+        jz .unknown
+.mi_b12:
+        test edx, 0x01
+        jz .mi_leg_ok
+        test cl, 0x40
+        jz .unknown
+.mi_leg_ok:
         mov word [r13 + rt.RdnaInsn.mnemonic], r10w
         mov eax, r10d
         shr eax, 24
@@ -2593,16 +3161,32 @@ rdna_dec_mem_group:
 .mi_cnt:
         mov byte [r13 + rt.RdnaInsn.wait_counters], dl
 
-        // Check NSA: GFX10 nsize = w0[2:1] (0..3 extra dwords); GFX11 w0[4:2] is dim (non-NSA when w0[1]==0)
+        // Check NSA: GFX10 nsize = w0[2:1] (0..max_nsize[op]); GFX11 nsa = w0[0] (0 or 1 extra dword)
         xor eax, eax
         test r15d, r15d
         jnz .mi_nsa11
         mov eax, ebx
         shr eax, 1
         and eax, 3
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        lea r9, [rel rtbl.tbl_g10_mimg_nsize]
+        movzx edx, byte [r9 + rcx]
+        // When GFX10 g16 (w0[0]) is set, max_nsize is 2 (except op 59 and 111 which allow 3)
+        test ebx, 1
+        jz .mi10_ns_cmp
+        cmp edx, 3
+        jb .mi10_ns_cmp
+        cmp ecx, 59
+        je .mi10_ns_cmp
+        cmp ecx, 111
+        je .mi10_ns_cmp
+        mov edx, 2
+.mi10_ns_cmp:
+        cmp al, dl
+        ja .unknown
         jmp .mi_nsa_chk
 .mi_nsa11:
-        test ebx, 2                     // GFX11 nsa_en = w0[1]
+        test ebx, 1                     // GFX11 nsa_en = w0[0]
         jz .mi_no_nsa
         mov eax, 1
 .mi_nsa_chk:
@@ -2760,12 +3344,51 @@ rdna_dec_mem_group:
         movsxd rax, eax
         mov qword [r13 + rt.RdnaInsn.mod_extra], rax
 
-        // Check 0-op SMEM (e.g. s_dcache_inv, s_gl1_inv)
+        // Check 0-op SMEM (e.g. s_dcache_inv, s_gl1_inv): GFX10 any w0/w1; GFX11 w0[14:13]==0
         mov eax, r10d
         shr eax, 21
         and eax, 7                      // nops
         test eax, eax
+        jnz .sm_has_ops
+        test r15d, r15d
         jz .ok
+        test ebx, 0x00006000
+        jnz .unknown
+        jmp .ok
+.sm_has_ops:
+        // s_atc_probe / s_atc_probe_buffer: GFX10 ops 38..39, GFX11 ops 34..35 (sdata is 7-bit imm; GFX11 w0[14:13]==0)
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .sm_atc11
+        cmp ecx, 38
+        je .sm_do_ops
+        cmp ecx, 39
+        je .sm_do_ops
+        jmp .sm_chk_sdata
+.sm_atc11:
+        cmp ecx, 34
+        je .sm_atc11_chk
+        cmp ecx, 35
+        jne .sm_chk_sdata
+.sm_atc11_chk:
+        test ebx, 0x00006000
+        jnz .unknown
+        jmp .sm_do_ops
+.sm_chk_sdata:
+        // SMEM sdata cannot be exec_lo/exec_hi (126..127) or m0 (124 on g10, 125 on g11)
+        mov eax, ebx
+        shr eax, 6
+        and eax, 0x7F
+        cmp eax, 126
+        jae .unknown
+        mov ecx, 124
+        test r15d, r15d
+        jz .sm_chk_m0
+        mov ecx, 125
+.sm_chk_m0:
+        cmp eax, ecx
+        je .unknown
+.sm_do_ops:
 
         mov r12d, r10d
         shr r12d, 16
@@ -2775,22 +3398,59 @@ rdna_dec_mem_group:
         mov r12d, 1
 .sm_dc_ok:
         mov byte [r13 + rt.RdnaInsn.op_count], 3
-        // op0 = sdata = w0[12:6]
+        // op0 = sdata = w0[12:6] (or 7-bit immediate for s_atc_probe / s_atc_probe_buffer)
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov esi, ebx
         shr esi, 6
         and esi, 0x7F
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .sm_sd_11
+        cmp eax, 38
+        je .sm_sdata_imm
+        cmp eax, 39
+        je .sm_sdata_imm
+        jmp .sm_sd_reg
+.sm_sd_11:
+        cmp eax, 34
+        je .sm_sdata_imm
+        cmp eax, 35
+        je .sm_sdata_imm
+.sm_sd_reg:
         mov edx, r12d
         mov ecx, r15d
         call rdna_set_sdst
         test eax, eax
         jnz .unknown
-        // op1 = sbase = w0[5:0]*2, 2 SGPRs (or 4 for buffer_load)
+        jmp .sm_sbase
+.sm_sdata_imm:
+        mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_IMM_INT
+        mov byte [rdi + rt.RdnaOperand.reg_class], rt.RRC_NONE
+        mov qword [rdi + rt.RdnaOperand.imm], rsi
+.sm_sbase:
+        // op1 = sbase = w0[5:0]*2, 4 SGPRs for s_buffer_* (ops 8..15) and s_atc_probe_buffer (g10:39, g11:35)
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         mov esi, ebx
         and esi, 0x3F
         shl esi, 1
         mov edx, 2
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .sm_sb_11
+        cmp eax, 39
+        je .sm_sb4
+        jmp .sm_sb_rng
+.sm_sb_11:
+        cmp eax, 35
+        je .sm_sb4
+.sm_sb_rng:
+        cmp eax, 8
+        jb .sm_sb_go
+        cmp eax, 15
+        ja .sm_sb_go
+.sm_sb4:
+        mov edx, 4
+.sm_sb_go:
         mov ecx, r15d
         call rdna_set_sdst
         test eax, eax
