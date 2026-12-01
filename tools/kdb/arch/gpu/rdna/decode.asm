@@ -624,11 +624,12 @@ rdna_dec_scalar:
         jmp .sopk_2op
 
 .sopk_not_wait:
-        cmp eax, 2                      // simm16 only (e.g. s_version)
+        cmp eax, 2                      // simm16 only (s_version)
         jne .sopk_2op
         mov byte [r13 + rt.RdnaInsn.op_count], 1
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_SIMM
+        mov byte [rdi + rt.RdnaOperand.flags], 6
         movzx eax, bx
         mov qword [rdi + rt.RdnaOperand.imm], rax
         jmp .ok
@@ -800,6 +801,21 @@ rdna_dec_scalar:
         mov byte [r13 + rt.RdnaInsn.cf_class], al
 
         xor r11d, r11d
+        // s_getpc_b64 (g10:31, g11:71) & GFX11 s_sendmsg_rtn_b32/b64 (76..77) do not read a literal on ssrc0==0xFF
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .sop1_nolit11
+        cmp ecx, 31
+        je .sop1_getpc
+        jmp .sop1_chk_lit
+.sop1_nolit11:
+        cmp ecx, 71
+        je .sop1_getpc
+        cmp ecx, 76
+        je .sop1_sendmsg_rtn
+        cmp ecx, 77
+        je .sop1_sendmsg_rtn
+.sop1_chk_lit:
         mov eax, ebx
         and eax, 0xFF
         cmp eax, 0xFF
@@ -838,7 +854,7 @@ rdna_dec_scalar:
 .sop1_rel_ok:
         mov eax, r10d
         shr eax, 16
-        and eax, 0xFF                   // shape: 1 = 1-op (src only, e.g. s_setpc_b64)
+        and eax, 0xFF                   // shape: 1 = 1-op (src only, e.g. s_setpc_b64, s_rfe_b64)
         cmp eax, 1
         je .sop1_1op
         mov byte [r13 + rt.RdnaInsn.op_count], 2
@@ -871,7 +887,46 @@ rdna_dec_scalar:
         jnz .unknown
         jmp .ok
 
+.sop1_getpc:
+        // s_getpc_b64: 1 operand = sdst (2 regs), ignores ssrc0
+        mov byte [r13 + rt.RdnaInsn.op_count], 1
+        lea rdi, [r13 + rt.RdnaInsn.ops]
+        mov esi, ebx
+        shr esi, 16
+        and esi, 0x7F
+        mov edx, 2
+        mov ecx, r15d
+        call rdna_set_sdst
+        test eax, eax
+        jnz .unknown
+        jmp .ok
+
+.sop1_sendmsg_rtn:
+        // GFX11 s_sendmsg_rtn_b32 (76) / s_sendmsg_rtn_b64 (77): op0=sdst(1/2), op1=sendmsg(w0[7:0])
+        mov byte [r13 + rt.RdnaInsn.op_count], 2
+        lea rdi, [r13 + rt.RdnaInsn.ops]
+        mov esi, ebx
+        shr esi, 16
+        and esi, 0x7F
+        mov edx, 1
+        test r10d, 0x10000000
+        jz .sop1_smr_d1
+        mov edx, 2
+.sop1_smr_d1:
+        mov ecx, r15d
+        call rdna_set_sdst
+        test eax, eax
+        jnz .unknown
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
+        mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_SIMM
+        mov byte [rdi + rt.RdnaOperand.flags], 5
+        mov eax, ebx
+        and eax, 0xFF
+        mov qword [rdi + rt.RdnaOperand.imm], rax
+        jmp .ok
+
 .sop1_1op:
+        // s_setpc_b64 (g10:32, g11:72) & s_rfe_b64 require SReg_64 (register only, < 128)
         mov byte [r13 + rt.RdnaInsn.op_count], 1
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov esi, ebx
@@ -881,6 +936,24 @@ rdna_dec_scalar:
         jz .sop1_1_s1
         mov edx, 2
 .sop1_1_s1:
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .sop1_1_chk11
+        cmp ecx, 32
+        je .sop1_1_regonly
+        jmp .sop1_1_ssrc
+.sop1_1_chk11:
+        cmp ecx, 72
+        jne .sop1_1_ssrc
+.sop1_1_regonly:
+        cmp esi, 128
+        jae .unknown
+        mov ecx, r15d
+        call rdna_set_sdst
+        test eax, eax
+        jnz .unknown
+        jmp .ok
+.sop1_1_ssrc:
         mov ecx, r15d
         mov r8d, r11d
         call rdna_set_ssrc
@@ -980,17 +1053,24 @@ rdna_dec_scalar:
 
         mov eax, r10d
         shr eax, 16
-        and eax, 0xFF                   // shape: 0=none, 1=dec, 2=hex, 3=branch, 4=waitcnt, 5=sendmsg
+        and eax, 0xFF                   // shape: 0=none, 1=imm(dec/hex), 2=hex, 3=branch, 4=waitcnt, 5=sendmsg
         mov qword [r13 + rt.RdnaInsn.mod_extra], rax
         test eax, eax
         jnz .sopp_has_op
-        test ebx, 0xFFFF                // 0-operand SOPP requires simm16 == 0 (except s_endpgm)
+        test ebx, 0xFFFF                // 0-operand SOPP requires simm16 == 0 (except s_endpgm, which prints decimal imm when != 0)
         jz .ok
         cmp word [r13 + rt.RdnaInsn.opcode], 1
-        je .ok
+        je .sopp_endpgm_imm
         cmp word [r13 + rt.RdnaInsn.opcode], 0x30
-        je .ok
-        jmp .unknown
+        jne .unknown
+.sopp_endpgm_imm:
+        mov byte [r13 + rt.RdnaInsn.op_count], 1
+        lea rdi, [r13 + rt.RdnaInsn.ops]
+        mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_SIMM
+        movzx edx, bx
+        mov qword [rdi + rt.RdnaOperand.imm], rdx
+        mov byte [rdi + rt.RdnaOperand.flags], 1
+        jmp .ok
 .sopp_has_op:
 
         cmp eax, 3
@@ -998,12 +1078,48 @@ rdna_dec_scalar:
         cmp eax, 4
         je .sopp_waitcnt
 
-        // Generic simm16 operand
+        // Generic simm16 operand: map SOPP shape -> ROP_SIMM flags
+        //   shape 2 -> flags 0 (always hex: s_clause, s_round_mode, s_ttracedata_imm, s_inst_prefetch*)
+        //   shape 5 -> flags 5 (sendmsg)
+        //   shape 1 -> flags 7 (s_delay_alu), 8 (s_waitcnt_depctr), 9 (s_wait_event), or 4 (0..64 dec else hex)
         mov byte [r13 + rt.RdnaInsn.op_count], 1
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_SIMM
         movzx edx, bx
         mov qword [rdi + rt.RdnaOperand.imm], rdx
+        cmp eax, 2
+        je .sopp_fl_hex
+        cmp eax, 5
+        je .sopp_fl_set
+        // shape == 1: check special SOPP opcodes
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .sopp_sp11
+        cmp ecx, 35
+        je .sopp_fl_depctr
+        mov al, 4
+        jmp .sopp_fl_set
+.sopp_sp11:
+        cmp ecx, 7
+        je .sopp_fl_dalu
+        cmp ecx, 8
+        je .sopp_fl_depctr
+        cmp ecx, 11
+        je .sopp_fl_wev
+        mov al, 4
+        jmp .sopp_fl_set
+.sopp_fl_hex:
+        xor eax, eax
+        jmp .sopp_fl_set
+.sopp_fl_dalu:
+        mov al, 7
+        jmp .sopp_fl_set
+.sopp_fl_depctr:
+        mov al, 8
+        jmp .sopp_fl_set
+.sopp_fl_wev:
+        mov al, 9
+.sopp_fl_set:
         mov byte [rdi + rt.RdnaOperand.flags], al
         jmp .ok
 
