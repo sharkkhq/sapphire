@@ -53,19 +53,66 @@ Layout starting at `ctx_save_restore_address`:
    - Shared VGPR block (`shared_vgpr_count * 128` bytes)
    - VGPR block (`vgpr_count * lane_count * 4` bytes)
 
-## 4. Mandatory Cleanup and `kdb` Crash Behavior
+## 4. Mandatory Cleanup, Signal Handlers, and Watchdog Design
 
-- On every normal exit path (`quit`, `gpu detach`, `kdb` exit), `kfd_detach()` executes:
+- **Normal exit:** On every normal exit path (`quit`, `gpu detach`, `kdb` exit), `kfd_detach()` executes in strict order:
   1. `RESUME_QUEUES` for all tracked suspended queue IDs;
   2. `SET_WAVE_LAUNCH_MODE(NORMAL)` if modified;
   3. `DBG_TRAP DISABLE`;
   4. `close(pipe_r)`, `close(pipe_w)`, `close(kfd_fd)`.
-- **Empirically observed `kdb` crash / `SIGKILL` hazard:** If `kdb` is abruptly terminated (`SIGKILL` or fatal crash) while holding `DBG_TRAP ENABLE` on a `ptrace`-attached tracee that has an active KFD compute queue, the kernel's `kfd_process_notifier_release` can block in uninterruptible sleep (`D` state) while the tracee waits as a `ptrace` zombie (`Z` state), and subsequent `/dev/kfd` closes can block in `synchronize_srcu` until the kernel lock clears or the host reboots. Therefore:
-  - Always detach cleanly via `gpu detach` before exiting or detaching `ptrace`;
-  - Never use `SIGKILL` against `kdb` during an active KFD queue debug session unless unavoidable;
-  - Automated tests default to running Step 1 (no-queue KFD attach) and offline CWSR unit tests, gating live queue dispatch behind `KDB_KFD_LIVE_QUEUE=1`.
+- **Signal handlers (`tools/kdb/target/kfd/signal.asm`):** `kdb` installs a 16 KiB alternate signal stack (`sigaltstack`) and `rt_sigaction` (`SA_RESTORER | SA_ONSTACK | SA_RESETHAND`) handlers for both termination signals (`SIGTERM`, `SIGINT`, `SIGHUP`, `SIGPIPE`) and fatal synchronous signals (`SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`). The handler runs the exact same async-signal-safe `kfd_detach()` finally-path (guarded against re-entrancy and masking all handled signals) before calling `exit_group(128 + signum)`. Verified offline via mock `KfdOpsVtable` in `tests/kdb/fixtures/kfd/test_kfd_sig_driver.asm`.
+- **Interactive warning:** `gpu attach` prints a prominent warning on stdout advising against `SIGKILL` while `DBG_TRAP` is active.
+- **Watchdog design options (evaluated; no kernel changes):**
+  1. *`PR_SET_PDEATHSIG(SIGTERM)` on spawned inferior:* Useful when `kdb` spawns the inferior directly so the inferior receives a catchable `SIGTERM` if `kdb` dies, allowing the inferior to run `DESTROY_QUEUE` and `close(/dev/kfd)`. Does **not** help when `kdb` attaches to an external PID or if the inferior is already stopped in `ptrace` when `kdb` receives `SIGKILL`.
+  2. *`PTRACE_O_EXITKILL` on tracee:* Causes the kernel to send `SIGKILL` to the tracee immediately when the tracer dies, which **does not avoid** the `kfd_process_notifier_release` deadlock below because the tracer and tracee enter KFD/mm teardown concurrently while `DBG_TRAP` is still enabled.
+  3. *Helper supervisor process holding a pipe to `kdb`:* Cannot issue `DBG_TRAP DISABLE` for another process's `kfd` attachment unless the helper itself owns `/dev/kfd` and the `ptrace` relationship, and still cannot protect against `SIGKILL` of the helper.
+  4. *Conclusion:* In userspace, catching all catchable termination/crash signals on an alternate stack (implemented in `signal.asm`) plus never using `SIGKILL` in test harnesses (implemented in `tests/kdb/test_kfd.sh`) is the soundest mitigation without a kernel fix in `amdkfd`.
 
-## 5. Empirical Host Verification Matrix (Linux 7.2.15, KFD 1.23)
+## 5. Kernel Hazard & Upstream Bug Report (Ready to File — Do Not File Automatically)
+
+### Summary
+`SIGKILL`ing an unprivileged `ptrace` debugger while `AMDKFD_IOC_DBG_TRAP` (`KFD_IOC_DBG_TRAP_ENABLE`) is active on a tracee with an active KFD compute queue wedges the exiting debugger in uninterruptible sleep (`D` state) inside `kfd_process_notifier_release`, leaves the tracee as a `Z`-state zombie, and blocks all subsequent `/dev/kfd` closes system-wide in `synchronize_srcu` (requiring a reboot to clear).
+
+### Environment
+- **Kernel:** `Linux 7.2.15-4-omarchy #1 SMP PREEMPT_DYNAMIC Sun, 22 Nov 2026 15:33:45 +0000 x86_64`
+- **Driver:** `amdgpu` (`srcversion: 94894CC57CFE990FF3B51B3`), `CONFIG_HSA_AMD=y`, `CONFIG_HSA_AMD_SVM=y`, `CONFIG_SECURITY_YAMA=y` (`ptrace_scope=1`), `cwsr_enable=1`, `sched_policy=0`, `queue_preemption_timeout_ms=9000`
+- **KFD ABI version:** `1.23` (`AMDKFD_IOC_GET_VERSION`)
+- **GPUs present:**
+  - Node 1: `0000:03:00.0`, PCI `1002:73df` rev `c1` (Navi 22 / RX 6700 XT, GC `10.3.2`, KFD `gpu_id=57311`, `gfx_target_version=100301`, MEC fw `0x86`, RLC fw `0x4a`)
+  - Node 2: `0000:12:00.0`, PCI `1002:164e` rev `c1` (Raphael 610M, GC `10.3.6`, KFD `gpu_id=6471`, `gfx_target_version=100306`, MEC fw `0x1c`, RLC fw `0x1f`)
+- **Privileges:** Unprivileged user (`uid=1000`, `CapEff=0`, `CapPrm=0`), `/dev/kfd` and `/dev/dri/renderD128` mode `0666`.
+
+### Minimal Reproduction Sequence
+1. **Inferior (PID A):**
+   - `prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY)`
+   - `open("/dev/kfd", O_RDWR|O_CLOEXEC)` and `open("/dev/dri/renderD128", O_RDWR|O_CLOEXEC)`
+   - `AMDKFD_IOC_ACQUIRE_VM(drm_fd, gpu_id=57311)`
+   - `AMDKFD_IOC_RUNTIME_ENABLE(mode_mask = ENABLE | TTMP_SAVE)`
+   - `AMDKFD_IOC_ALLOC_MEMORY_OF_GPU` + `MAP_FIXED mmap(drm_fd)` + `AMDKFD_IOC_MAP_MEMORY_TO_GPU` for ring (4 KiB), EOP (4 KiB), `wptr` (4 KiB), `rptr` (4 KiB), CWSR (`13983744` B), and shader/work buffer (64 KiB)
+   - `AMDKFD_IOC_CREATE_QUEUE(queue_type=KFD_IOC_QUEUE_TYPE_COMPUTE, cwsr_size=13942784, ctl_stack_size=16384)` -> `queue_id=0`
+   - `mmap` 8192-byte doorbell aperture from `/dev/kfd`, write PM4 packets to ring, write `wptr` and ring doorbell, poll completion fence.
+2. **Debugger (PID B):**
+   - `ptrace(PTRACE_ATTACH, PID_A)` + `wait4`
+   - `open("/dev/kfd", O_RDWR|O_CLOEXEC)`
+   - `pipe2(pfds, O_NONBLOCK|O_CLOEXEC)`
+   - `AMDKFD_IOC_DBG_TRAP(pid=PID_A, op=KFD_IOC_DBG_TRAP_ENABLE, dbg_fd=pfds[1], exception_mask=KFD_EC_MASK_DEFAULT)`
+   - `AMDKFD_IOC_DBG_TRAP(op=GET_DEVICE_SNAPSHOT)`, `GET_QUEUE_SNAPSHOT`, `QUERY_DEBUG_EVENT`, `SUSPEND_QUEUES`
+3. **Trigger:** Send `SIGKILL` to PID B (and PID A) while `DBG_TRAP_ENABLE` is active (e.g. parent harness timeout).
+
+### Observed Kernel State (`ps -eo pid,stat,wchan:24,comm`)
+```text
+992030 ZN   -                        kfd_compute <defunct>
+992032 DN   kfd_process_notifier_rel kdb
+999300 DN   synchronize_srcu         kfd_idle      (subsequent unrelated /dev/kfd open+close)
+999301 DN   synchronize_srcu         kdb           (subsequent unrelated /dev/kfd open+close)
+1001281                              kworker       (wedged worker)
+```
+
+### Expected vs. Actual Behavior
+- **Expected:** When the debugger process exits via `SIGKILL`, `amdkfd` tears down the debug session cleanly (disabling `DBG_TRAP` / resuming or evicting queues within `queue_preemption_timeout_ms=9000`), releases the SRCU/process lock, and allows both processes to exit and subsequent `/dev/kfd` clients to proceed.
+- **Actual:** PID `992032` remains permanently stuck in `D` state inside `kfd_process_notifier_release` past `queue_preemption_timeout_ms` (>10 minutes), PID `992030` remains a `ptrace` zombie (`ZN`), and every subsequent process that opens and closes `/dev/kfd` blocks permanently in `D` state inside `synchronize_srcu`.
+
+## 6. Empirical Host Verification Matrix (Linux 7.2.15, KFD 1.23)
 
 | Step / Operation | `gfx1032` (Node 1, `gpu_id=57311`, `renderD128`, KFD target `100301`) | `gfx1036` (Node 2, `gpu_id=6471`, `renderD129`, KFD target `100306`) | Notes / Errno |
 |---|---|---|---|

@@ -7,6 +7,10 @@
 
 import "std/abi/linux.asm" as sys
 
+if_arch x86
+    bits 64
+end
+
 // ---- KFD ioctl encoding ('K' = 0x4B) ----
 AMDKFD_IOCTL_BASE = 0x4B
 

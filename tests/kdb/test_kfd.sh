@@ -1,5 +1,11 @@
 #!/usr/bin/env bash
-# tests/kdb/test_kfd.sh — KFD wave-debug offline unit tests + GPU-gated live tests
+# tests/kdb/test_kfd.sh — KFD wave-debug offline unit tests + strictly opt-in live tests
+#
+# SAFETY POLICY (see docs/kdb/gpu-waves.md "Kernel Hazard"):
+#   - ALL live /dev/kfd steps are OPT-IN ONLY (KDB_KFD_LIVE=1 for Step 1 no-queue attach;
+#     KDB_KFD_LIVE_QUEUE=1 for Step 2 compute queue dispatch). Default: SKIP.
+#   - NEVER SIGKILL any process that may hold KFD DBG_TRAP_ENABLE. Graceful SIGTERM/SIGINT
+#     wait only; if a process still does not exit, report PID + wchan for investigation.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -27,7 +33,19 @@ echo "$cwsr_out" | grep -q '^CWSR_OFFLINE_PASS insn0=' || { echo "FAIL: CWSR off
 echo "[PASS] offline KFD ABI + GFX10.3 CWSR + RDNA2 disas ($cwsr_out)"
 pass=$((pass + 1))
 
-# 2. Offline build verification of KFD inferior fixtures (idle + compute)
+# 2. Offline unit test: signal-handler cleanup path with mock ioctl/close vtable
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+    "$ROOT/tests/kdb/fixtures/kfd/test_kfd_sig_driver.asm" -o "$SCRATCH/test_kfd_sig_driver"
+chmod +x "$SCRATCH/test_kfd_sig_driver"
+sig_out="$("$SCRATCH/test_kfd_sig_driver")"
+echo "$sig_out" | grep -q '^KFD_SIG_OFFLINE_PASS calls=6 order=RESUME,MODE_NORMAL,DISABLE,CLOSE_PR,CLOSE_PW,CLOSE_KFD$' || {
+    echo "FAIL: signal cleanup offline driver: $sig_out"
+    exit 1
+}
+echo "[PASS] offline KFD signal-handler cleanup path ($sig_out)"
+pass=$((pass + 1))
+
+# 3. Offline build verification of KFD inferior fixtures (idle + compute)
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
     "$ROOT/tests/kdb/fixtures/kfd/kfd_idle.asm" -o "$SCRATCH/kfd_idle"
 chmod +x "$SCRATCH/kfd_idle"
@@ -37,7 +55,7 @@ chmod +x "$SCRATCH/kfd_compute"
 echo "[PASS] offline build of kfd_idle and kfd_compute pure-Kyogre fixtures"
 pass=$((pass + 1))
 
-# 3. Offline kdb CLI `gpu` command registration & error handling
+# 4. Offline kdb CLI `gpu` command registration & error handling
 if [ -x "$KDB" ]; then
     gpu_help="$("$KDB" -ex "gpu attach" -ex "gpu info" -ex "quit")"
     echo "$gpu_help" | grep -q 'gpu: no target pid' || { echo "FAIL: gpu attach guard missing: $gpu_help"; exit 1; }
@@ -49,9 +67,8 @@ else
     skip=$((skip + 1))
 fi
 
-# 4. Live GPU-gated Step 1 test (no queues: GET_VERSION + DBG_TRAP ENABLE/DISABLE + GET_DEVICE_SNAPSHOT)
+# 5. Live GPU-gated Step 1 test (OPT-IN ONLY: KDB_KFD_LIVE=1; graceful SIGTERM/SIGINT, NEVER SIGKILL)
 check_competing_gpu() {
-    # Check if any competing GPU workload is active OR if a prior KFD process is stuck in kernel cleanup
     python3 -c '
 import os, sys
 for pid in os.listdir("/proc"):
@@ -82,60 +99,99 @@ sys.exit(0)
 '
 }
 
-if [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
+if [ "${KDB_KFD_LIVE:-0}" != "1" ]; then
+    echo "[SKIP] live KFD Step 1 attach (opt-in: set KDB_KFD_LIVE=1; see docs/kdb/gpu-waves.md for Linux 7.2.15 KFD SIGKILL hazard)"
+    skip=$((skip + 1))
+elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
     echo "[SKIP] live KFD Step 1 attach: /dev/kfd absent or inaccessible"
     skip=$((skip + 1))
 elif [ ! -x "$KDB" ]; then
     echo "[SKIP] live KFD Step 1 attach: kdb binary not present"
     skip=$((skip + 1))
 elif ! check_competing_gpu; then
-    echo "[SKIP] live KFD Step 1 attach: competing GPU workload detected"
+    echo "[SKIP] live KFD Step 1 attach: competing GPU workload or wedged KFD kernel state detected"
     skip=$((skip + 1))
 else
-    live_out="$(timeout 10s nice -n 10 python3 -u - "$SCRATCH/kfd_idle" "$KDB" <<'PY'
-import subprocess, sys
+    # Graceful wait protocol: NEVER send SIGKILL to kdb or a KFD-attached inferior.
+    nice -n 10 python3 -u - "$SCRATCH/kfd_idle" "$KDB" <<'PY'
+import os, signal, subprocess, sys, time
+
+def read_wchan(pid):
+    try:
+        return open(f"/proc/{pid}/wchan").read().strip()
+    except OSError:
+        return "<exited>"
+
+def graceful_wait(proc, name, deadline_s=8.0, grace_s=5.0):
+    t0 = time.monotonic()
+    while time.monotonic() - t0 < deadline_s:
+        rc = proc.poll()
+        if rc is not None:
+            return rc
+        time.sleep(0.05)
+    # Escalate only to catchable SIGTERM, then SIGINT — NEVER SIGKILL.
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        if proc.poll() is not None:
+            return proc.returncode
+        try:
+            proc.send_signal(sig)
+        except OSError:
+            pass
+        t1 = time.monotonic()
+        while time.monotonic() - t1 < grace_s:
+            rc = proc.poll()
+            if rc is not None:
+                return rc
+            time.sleep(0.05)
+    wchan = read_wchan(proc.pid)
+    raise RuntimeError(
+        f"{name} (pid={proc.pid}, wchan={wchan}) did not exit after SIGTERM/SIGINT; "
+        f"refusing to SIGKILL (see docs/kdb/gpu-waves.md) — investigate process state manually"
+    )
+
 idle_bin, kdb_bin = sys.argv[1], sys.argv[2]
-p = subprocess.Popen([idle_bin], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+inf = subprocess.Popen([idle_bin], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 try:
-    line = p.stdout.readline()
+    line = inf.stdout.readline()
     assert line == b"READY\n", f"unexpected inferior line: {line!r}"
-    r = subprocess.run(
+    kdb_p = subprocess.Popen(
         [kdb_bin,
-         "-ex", f"attach {p.pid}",
+         "-ex", f"attach {inf.pid}",
          "-ex", "gpu attach",
          "-ex", "gpu info",
          "-ex", "gpu detach",
          "-ex", "detach",
          "-ex", "quit"],
-        capture_output=True, text=True, timeout=6
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True
     )
-    print(r.stdout)
-    assert r.returncode == 0, f"kdb rc={r.returncode}"
-    assert "gpu: attached pid=" in r.stdout, "missing gpu attach confirmation"
-    assert "kfd=1." in r.stdout, "missing kfd version"
-    assert "dev gpu_id=" in r.stdout, "missing device snapshot entry"
-    assert "gpu: detached" in r.stdout, "missing gpu detach confirmation"
+    rc = graceful_wait(kdb_p, "kdb", deadline_s=8.0, grace_s=5.0)
+    out = kdb_p.stdout.read()
+    assert rc == 0, f"kdb rc={rc}\n{out}"
+    assert "WARNING: Do NOT SIGKILL kdb" in out, "missing SIGKILL hazard warning"
+    assert "gpu: attached pid=" in out, "missing gpu attach confirmation"
+    assert "kfd=1." in out, "missing kfd version"
+    assert "dev gpu_id=" in out, "missing device snapshot entry"
+    assert "gpu: detached" in out, "missing gpu detach confirmation"
 finally:
     try:
-        p.stdin.write(b"x\n")
-        p.stdin.flush()
+        inf.stdin.write(b"x\n")
+        inf.stdin.flush()
     except OSError:
         pass
-    p.wait(timeout=3)
-assert p.returncode == 0, f"inferior rc={p.returncode}"
+    inf_rc = graceful_wait(inf, "kfd_idle", deadline_s=5.0, grace_s=3.0)
+assert inf_rc == 0, f"inferior rc={inf_rc}"
 PY
-)"
     echo "[PASS] live KFD Step 1 attach + GET_VERSION + GET_DEVICE_SNAPSHOT + clean detach"
     pass=$((pass + 1))
 fi
 
-# 5. Live KFD compute queue dispatch (explicit opt-in; see docs/kdb/gpu-waves.md)
+# 6. Live KFD compute queue dispatch (OPT-IN ONLY: KDB_KFD_LIVE_QUEUE=1; graceful wait, NEVER SIGKILL)
 if [ "${KDB_KFD_LIVE_QUEUE:-0}" != "1" ]; then
-    echo "[SKIP] live KFD compute queue dispatch (set KDB_KFD_LIVE_QUEUE=1 to run; see docs/kdb/gpu-waves.md)"
+    echo "[SKIP] live KFD compute queue dispatch (opt-in: set KDB_KFD_LIVE_QUEUE=1; see docs/kdb/gpu-waves.md)"
     skip=$((skip + 1))
 else
-    timeout 8s nice -n 10 "$SCRATCH/kfd_compute" 1
-    timeout 8s nice -n 10 "$SCRATCH/kfd_compute" 2
+    nice -n 10 "$SCRATCH/kfd_compute" 1
+    nice -n 10 "$SCRATCH/kfd_compute" 2
     echo "[PASS] live KFD compute dispatch on node 1 and node 2"
     pass=$((pass + 1))
 fi

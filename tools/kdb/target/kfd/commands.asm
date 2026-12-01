@@ -72,6 +72,7 @@ s_err_mem:      byte "gpu: failed to read tracee memory at ", 0
 s_err_mode:     byte "gpu: mode must be normal|halt|debug", 10, 0
 
 s_ok_attach:    byte "gpu: attached pid=", 0
+s_warn_sigkill: byte "WARNING: Do NOT SIGKILL kdb while KFD DBG_TRAP is attached; on Linux 7.2.15 amdgpu/KFD this can wedge kfd_process_notifier_release / synchronize_srcu in D-state (see docs/kdb/gpu-waves.md). Use 'gpu detach' or SIGTERM/SIGINT.", 10, 0
 s_kfd_ver:      byte " kfd=", 0
 s_dot:          byte ".", 0
 s_rt_state:     byte " runtime_state=", 0
@@ -410,6 +411,8 @@ if_arch x86_64
             test rax, rax
             js .io_err
 
+            lea rdi, [rel s_warn_sigkill]
+            call io.write_cstr
             lea rdi, [rel s_ok_attach]
             call io.write_cstr
             mov edi, dword [rbx + kfd.KfdSession.pid]

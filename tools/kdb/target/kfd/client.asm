@@ -45,14 +45,24 @@ struct KfdSession
     devices:     kabi.KfdDbgDeviceInfoEntry[KFD_MAX_DEVICES]  // +136 1024 bytes
     queues:      kabi.KfdQueueSnapshotEntry[KFD_MAX_QUEUES]   // +1160 1024 bytes
     waves:       kabi.KfdWaveInfo[KFD_MAX_WAVES]              // +2184 8192 bytes
+    ops:         u64                                    // +10376 KfdOpsVtable* (NULL => default Linux syscalls)
 end
 assert KfdSession.rinfo == 40
 assert KfdSession.devices == 136
 assert KfdSession.queues == 1160
 assert KfdSession.waves == 2184
-assert KfdSession.SIZE == 10376
+assert KfdSession.ops == 10376
+assert KfdSession.SIZE == 10384
 
 if_arch x86_64
+    contract kfd_set_ops
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+
     contract kfd_session_init
         inputs    rdi
         outputs   none
@@ -65,7 +75,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 272
+        stack_max 352
         stack_net 0
     end
 
@@ -73,7 +83,7 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 192
+        stack_max 272
         stack_net 0
     end
 
@@ -105,7 +115,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 208
         stack_net 0
     end
 
@@ -113,7 +123,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 80
+        stack_max 160
         stack_net 0
     end
 
@@ -181,6 +191,11 @@ end
 region text, align=16
 if_arch x86_64
 
+    // kfd_set_ops(sess=rdi, ops=rsi)
+    kfd_set_ops:
+        mov qword [rdi + KfdSession.ops], rsi
+        ret
+
     // kfd_session_init(sess=rdi)
     kfd_session_init:
         frame save rbx, align 16
@@ -190,6 +205,8 @@ if_arch x86_64
             mov dword [rbx + KfdSession.kfd_fd], -1
             mov dword [rbx + KfdSession.pipe_r], -1
             mov dword [rbx + KfdSession.pipe_w], -1
+            lea rax, [rel ksys.kfd_linux_ops_vtable]
+            mov qword [rbx + KfdSession.ops], rax
         end
         ret
 
@@ -331,10 +348,11 @@ if_arch x86_64
             mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u0], 0
             mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u1], 0
             mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_lo], 0
-            mov edi, dword [rbx + KfdSession.kfd_fd]
-            mov esi, kabi.AMDKFD_IOC_DBG_TRAP
-            lea rdx, [rsp + frame.trap]
-            call ksys.kfd_ioctl
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, dword [rbx + KfdSession.kfd_fd]
+            mov edx, kabi.AMDKFD_IOC_DBG_TRAP
+            lea rcx, [rsp + frame.trap]
+            call ksys.kfd_vtable_ioctl
             mov r12, rax
             mov dword [rbx + KfdSession.attached], 0
 
@@ -342,22 +360,25 @@ if_arch x86_64
             mov eax, dword [rbx + KfdSession.pipe_r]
             test eax, eax
             js .c_pw
-            mov edi, eax
-            call ksys.kfd_close
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, eax
+            call ksys.kfd_vtable_close
             mov dword [rbx + KfdSession.pipe_r], -1
         .c_pw:
             mov eax, dword [rbx + KfdSession.pipe_w]
             test eax, eax
             js .c_kf
-            mov edi, eax
-            call ksys.kfd_close
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, eax
+            call ksys.kfd_vtable_close
             mov dword [rbx + KfdSession.pipe_w], -1
         .c_kf:
             mov eax, dword [rbx + KfdSession.kfd_fd]
             test eax, eax
             js .c_done
-            mov edi, eax
-            call ksys.kfd_close
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, eax
+            call ksys.kfd_vtable_close
             mov dword [rbx + KfdSession.kfd_fd], -1
         .c_done:
             mov dword [rbx + KfdSession.suspended], 0
@@ -542,10 +563,11 @@ if_arch x86_64
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u1 + 4], 0
             mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_lo], 0
 
-            mov edi, dword [rbx + KfdSession.kfd_fd]
-            mov esi, kabi.AMDKFD_IOC_DBG_TRAP
-            lea rdx, [rsp + frame.trap]
-            call ksys.kfd_ioctl
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, dword [rbx + KfdSession.kfd_fd]
+            mov edx, kabi.AMDKFD_IOC_DBG_TRAP
+            lea rcx, [rsp + frame.trap]
+            call ksys.kfd_vtable_ioctl
             test rax, rax
             js .err
             cmp r12d, KFD_ALL_QUEUES
@@ -582,10 +604,11 @@ if_arch x86_64
             mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u1], 0
             mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_lo], 0
 
-            mov edi, dword [rbx + KfdSession.kfd_fd]
-            mov esi, kabi.AMDKFD_IOC_DBG_TRAP
-            lea rdx, [rsp + frame.trap]
-            call ksys.kfd_ioctl
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, dword [rbx + KfdSession.kfd_fd]
+            mov edx, kabi.AMDKFD_IOC_DBG_TRAP
+            lea rcx, [rsp + frame.trap]
+            call ksys.kfd_vtable_ioctl
             test rax, rax
             js .err
             mov dword [rbx + KfdSession.launch_mode], r12d

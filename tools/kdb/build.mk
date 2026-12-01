@@ -117,6 +117,7 @@ KDB_SRCS := \
 	tools/kdb/target/kfd/sys.asm \
 	tools/kdb/target/kfd/cwsr.asm \
 	tools/kdb/target/kfd/client.asm \
+	tools/kdb/target/kfd/signal.asm \
 	tools/kdb/target/kfd/commands.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb

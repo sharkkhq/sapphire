@@ -125,6 +125,7 @@ import "target/kfd/abi.asm" as kfdabi
 import "target/kfd/sys.asm" as kfdsys
 import "target/kfd/cwsr.asm" as kfdcwsr
 import "target/kfd/client.asm" as kfdcli
+import "target/kfd/signal.asm" as kfdsig
 import "target/kfd/commands.asm" as kfdcmd
 import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
 import "tools/kdb/arch/gpu/rdna/decode.asm" as rdnadec
@@ -270,9 +271,13 @@ _start:
     mov edx, dctbl.DIFF_REG_COUNT
     call cmdt.cmd_reg_add
 
-    // Initialize KFD wave-debug session + GPU capture subsystem & register unified `gpu` command
+    // Initialize KFD wave-debug session + signal cleanup handlers + GPU capture subsystem
     lea rdi, [g_kfd_sess]
     call kfdcli.kfd_session_init
+    lea rdi, [g_kfd_sess]
+    lea rsi, [g_kfd_altstack]
+    mov edx, kfdsig.KFD_ALTSTACK_SIZE
+    call kfdsig.kfd_sig_install
     lea rdi, [g_gpu_sess]
     lea rsi, [g_gpu_ib_pool]
     mov edx, 262144
@@ -8997,6 +9002,7 @@ emit gcmds.text
 emit kfdsys.text
 emit kfdcwsr.text
 emit kfdcli.text
+emit kfdsig.text
 emit kfdcmd.text
 emit rdnadec.text
 emit rdnafmt.text
@@ -9044,7 +9050,9 @@ emit dtr.rodata
 emit gfmt.rodata
 emit gcmds.rodata
 emit mlive.rodata
+emit kfdsys.rodata
 emit kfdcli.rodata
+emit kfdsig.rodata
 emit kfdcmd.rodata
 emit rdnatbl.rodata
 emit rdnafmt.rodata
@@ -9705,6 +9713,7 @@ text_end:
 rw_start:
     qword 0
     emit tlin.data
+    emit kfdsig.data
 file_end:
 
 region bss, address=file_end
@@ -9761,6 +9770,7 @@ region bss, address=file_end
     g_diff_cmds:      reserve cmdt.CmdDesc[dctbl.DIFF_REG_COUNT], align=8
     g_kfd_cmds:       reserve cmdt.CmdDesc[kfdcmd.KFD_REG_COUNT], align=8
     g_kfd_sess:       reserve kfdcli.KfdSession, align=16
+    g_kfd_altstack:   reserve u8[kfdsig.KFD_ALTSTACK_SIZE], align=16
 
     // Wave 4 unified subsystem state (zero-initialized BSS, 0 bytes on disk)
     g_sub_argv:       reserve u64[32], align=8
