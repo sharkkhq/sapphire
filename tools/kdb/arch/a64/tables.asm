@@ -1646,7 +1646,16 @@ MN_ZIP             = 1639
 MN_ZIPQ1           = 1640
 MN_ZIPQ2           = 1641
 MN_SUNPKHI         = 1642
-MN_COUNT         = 1643
+MN_F2CVT           = 1643
+MN_BF1CVT          = 1644
+MN_BF2CVT          = 1645
+MN_F1CVTLT         = 1646
+MN_F2CVTLT         = 1647
+MN_BF1CVTLT        = 1648
+MN_BF2CVTLT        = 1649
+MN_FCVTNB          = 1650
+MN_FCVTZSN         = 1651
+MN_COUNT         = 1652
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1799,6 +1808,7 @@ region rodata
         word 10897, 10905, 10913, 10921, 10928, 10935, 10942, 10949, 10956, 10963, 10971, 10979
         word 10985, 10990, 10994, 11000, 11006, 11014, 11022, 11027, 11031, 11037
         word 11043
+        word 11051, 11057, 11064, 11071, 11079, 11087, 11096, 11105, 11112
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -2066,6 +2076,7 @@ region rodata
         byte "uxtw", 0, "uzp", 0, "uzpq1", 0, "uzpq2", 0, "whilerw", 0, "whilewr", 0, "zero", 0, "zip", 0
         byte "zipq1", 0, "zipq2", 0
         byte "sunpkhi", 0
+        byte "f2cvt", 0, "bf1cvt", 0, "bf2cvt", 0, "f1cvtlt", 0, "f2cvtlt", 0, "bf1cvtlt", 0, "bf2cvtlt", 0, "fcvtnb", 0, "fcvtzsn", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0
@@ -3048,4 +3059,22 @@ region rodata
     tbl_s3d_u1:
         word 686, 688, 690, 692, 694, 696, 698, 700, 702, 0, 704, 0
         word 489, 0, 0, 0
+    align 4
+    tbl_sve_fp_unary:
+        dword 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        dword 0x00000000, 0x00000000, 0x0d0c058c, 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x00000000
+        dword 0x0c0c01f7, 0x0c0c01f8, 0x0d0d01f7, 0x0d0d01f8, 0x0c0c01f9, 0x0c0c01fa, 0x0d0d01f9, 0x0d0d01fa
+        dword 0x00000000, 0x00000000, 0x0b0b0592, 0x00000000, 0x0c0c0592, 0x00000000, 0x0d0d0592, 0x00000000
+        dword 0x0b0b01f0, 0x0b0b01f1, 0x0b0b01f2, 0x0b0b01f3, 0x0b0b01f4, 0x00000000, 0x0b0b01f5, 0x0b0b01f6
+        dword 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0b0b02f6, 0x0b0b01ee, 0x00000000, 0x00000000
+        dword 0x00000000, 0x00000000, 0x0b0b020e, 0x0b0b020f, 0x0c0b020e, 0x0c0b020f, 0x0d0b020e, 0x0d0b020f
+        dword 0x00000000, 0x00000000, 0x0b0b0218, 0x0b0b0219, 0x0b0c0218, 0x0b0c0219, 0x0b0d0218, 0x0b0d0219
+        dword 0x0c0c01f0, 0x0c0c01f1, 0x0c0c01f2, 0x0c0c01f3, 0x0c0c01f4, 0x00000000, 0x0c0c01f5, 0x0c0c01f6
+        dword 0x0c0b01ef, 0x0b0c01ef, 0x0c0b01fb, 0x00000000, 0x0c0c02f6, 0x0c0c01ee, 0x00000000, 0x00000000
+        dword 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0c0c020e, 0x0c0c020f, 0x00000000, 0x00000000
+        dword 0x00000000, 0x00000000, 0x00000000, 0x00000000, 0x0c0c0218, 0x0c0c0219, 0x00000000, 0x00000000
+        dword 0x0d0d01f0, 0x0d0d01f1, 0x0d0d01f2, 0x0d0d01f3, 0x0d0d01f4, 0x00000000, 0x0d0d01f5, 0x0d0d01f6
+        dword 0x0d0b01ef, 0x0b0d01ef, 0x0d0c01ef, 0x0c0d01ef, 0x0d0d02f6, 0x0d0d01ee, 0x00000000, 0x00000000
+        dword 0x0c0d020e, 0x0c0d020f, 0x00000000, 0x00000000, 0x0d0c020e, 0x0d0c020f, 0x0d0d020e, 0x0d0d020f
+        dword 0x0d0c0218, 0x0d0c0219, 0x00000000, 0x00000000, 0x0c0d0218, 0x0c0d0219, 0x0d0d0218, 0x0d0d0219
 end
