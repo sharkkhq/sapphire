@@ -175,4 +175,43 @@ run_expect "RDNA2 vs RDNA3 semantically identical (with NOP padding)" 0 "\[GPU_M
 run_expect "RDNA2 vs RDNA3 field-level diff (VGPRS + DISPATCH_DIRECT)" 1 "\[GPU_FIELD_DIFF\].*reg=COMPUTE_PGM_RSRC1 field=VGPRS rdna2=00000003 rdna3=00000007.*op=PKT3_DISPATCH_DIRECT word\[0\] rdna2=00000004 rdna3=00000008" \
     "$SCRATCH/kdbdiff" gpu "$SCRATCH/amd_pm4.khd" "$SCRATCH/r2_diff.bin" "$SCRATCH/r3_diff.bin"
 
+if [ "${KDB_BENCH_1M:-0}" = "1" ]; then
+    echo "==> [OPT-IN] Running 1M-step AArch64 RSP tracer benchmark..."
+    cat > "$SCRATCH/bench_1m.asm" <<'ASM'
+org 0x400000
+import "std/abi/elf64.asm" as elf
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=8)
+_start:
+    movz x0, 0xa120
+    movk x0, 0x0007, lsl 16
+.lp:
+    subs x0, x0, 1
+    b.ne .lp
+    movz x0, 0
+    movz x8, 93
+    svc 0
+text_end:
+    align 4096
+rw_start:
+ASM
+    nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" "$SCRATCH/bench_1m.asm" -o "$SCRATCH/bench_1m"
+    chmod +x "$SCRATCH/bench_1m"
+    nice -n 10 timeout 180 qemu-aarch64 -g $((BASE_PORT + 10)) -cpu max "$SCRATCH/bench_1m" </dev/null >/dev/null 2>&1 &
+    QPID_1M=$!
+    QEMU_PIDS+=("$QPID_1M")
+    wait_for_listen $((BASE_PORT + 10))
+    python3 -c '
+import subprocess, time, sys, re
+t0 = time.monotonic()
+out = subprocess.check_output(sys.argv[1:], stderr=subprocess.STDOUT, text=True)
+dt = time.monotonic() - t0
+m = re.search(r"steps=(\d+)", out)
+steps = int(m.group(1)) if m else 0
+print(f"[BENCH] 1M-step A64 loop: steps={steps} time={dt:.2f}s rate={steps/dt:.1f} steps/s")
+' nice -n 10 timeout 180 "$SCRATCH/kdbdiff" record-a64 $((BASE_PORT + 10)) "$SCRATCH/bench_1m.ktr" 1100000
+    kill "$QPID_1M" 2>/dev/null || true
+    wait "$QPID_1M" 2>/dev/null || true
+fi
+
 echo "=== ALL DIFFERENTIAL DEBUGGING TESTS PASSED ==="

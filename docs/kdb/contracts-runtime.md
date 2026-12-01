@@ -11,7 +11,7 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 | `tools/kdb/contract/report.asm` | 2 | Diagnostic formatter with KDBG source provenance (`file:line`) and expansion chain (`via ...`) |
 | `tools/kdb/contract/live.asm` | 2 | Multi-threaded live Linux `ptrace` runner consuming `tools/kdb/target/linux/*` read-only; caller-owned `LiveWork`, per-thread activation stacks |
 | `tools/kdb/contract/live_common.asm` | 2 | Common-target live runner consuming `tools/kdb/target/common/*` read-only (AArch64 and x86-64 via RSP / `qemu-aarch64` and bare-metal KDP / `qemu-system-aarch64`) |
-| `tools/kdb/contract/offline.asm` | 2 | Offline KTR v1 trace replay validator for both x86-64 (`KX64`) and AArch64 (`KA64`) traces (CRC32C-verified `KTR_CHUNK_REG_IMAGE` + optional ELF binary) |
+| `tools/kdb/contract/offline.asm` | 2 | Offline KTR v1 trace replay validator for both x86-64 (`KX64`) and AArch64 (`KA64`) traces (bounded-memory sliding-window CRC32C-verified `KTR_CHUNK_REG_IMAGE` + streaming `KDRD` blob replay with no chunk-count or file-size cap + optional ELF binary) |
 | `tools/kdb/contract/cmd_table.asm` | 0 | Declarative command table (`contract live`, `contract offline`, `contract report`) for Lane A integration |
 | `tools/kdb/contract/kdbcheck.asm` | 3 | Standalone native x86-64 ELF64 driver `kdbcheck` |
 
