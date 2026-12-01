@@ -519,6 +519,10 @@ MN_FBLD             = 300
 MN_FBSTP            = 301
 MN_FUCOMIP          = 302
 MN_FCOMIP           = 303
+MN_AADD                = 1603
+MN_AAND                = 1604
+MN_AXOR                = 1605
+MN_AOR                 = 1606
 MN_JMPABS              = 1411
 MN_PUSH2               = 1412
 MN_PUSH2P              = 1413
@@ -1842,6 +1846,7 @@ region rodata
         dword 13379, 13390, 13401, 13415, 13429, 13443, 13457, 13471
         dword 13485, 13499, 13513, 13528, 13543, 13558, 13573, 13588
         dword 13603, 13618, 13633, 13643, 13654, 13664, 13675, 13685
+        dword 13696, 13701, 13706, 13711
     tbl_mnem_pool:
         byte "", 0
         byte "jo", 0
@@ -3446,6 +3451,10 @@ region rodata
         byte "v4fnmaddss", 0
         byte "vp4dpwssd", 0
         byte "vp4dpwssds", 0
+        byte "aadd", 0
+        byte "aand", 0
+        byte "axor", 0
+        byte "aor", 0
     tbl_gp8_lo:
         byte "al", 0, 0, 0, 0, 0, 0
         byte "cl", 0, 0, 0, 0, 0, 0

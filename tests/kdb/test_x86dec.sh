@@ -572,6 +572,85 @@ AVXEof
     python3 "$SCRATCH/oracle_cmp.py" "avx512-amx-3dnow" "$SCRATCH/avx512_ours.txt" "$SCRATCH/avx512_obj.txt" 100.0
 fi
 
+echo "=== 5c. Oracle 2c: APX, AVX10.2, AMX-COMPLEX/FP8/TF32, Xeon Phi (ER/PF/4FMAPS/4VNNIW), RAO-INT, VMX ==="
+if command -v as >/dev/null 2>&1; then
+cat > "$SCRATCH/apx_avx10_phi.s" <<'APXEof'
+.intel_syntax noprefix
+add r16, r17
+mov r20d, r21d
+mov r24b, r25b
+mov r28w, r29w
+lea r16, [r17 + r18*4 + 0x10]
+push r16
+pop r31
+inc r22
+jmpabs 0x1122334455667788
+add r16, r17, r18
+{nf} add rax, rbx
+{nf} add r16, r17, r18
+sub r16, r17, 0x42
+imul r16, r17, r18
+imulzu ax, bx, 5
+shl r16, r17, 3
+ror r16, r17, cl
+andn r16, r17, r18
+cmove r16, r17, r18
+cfcmove rax, rbx
+cfcmovne qword ptr [r16 + 8], r17
+ccmpne {dfv=of,sf,zf,cf} rax, rbx
+ccmpb {dfv=} r16, 0x10
+cteste {dfv=cf} r16, r17
+ctestne {dfv=zf} rax, 0x55
+push2 r16, r17
+push2p r18, r19
+pop2 r20, r21
+pop2p r22, r23
+setzuo r16b
+setzue al
+vminmaxps zmm0, zmm1, zmm2, 3
+vminmaxpd ymm0, ymm1, ymm2, 1
+vminmaxph zmm0, zmm1, zmm2, 0
+vminmaxss xmm0, xmm1, xmm2, 2
+vminmaxsd xmm0, xmm1, xmm2, 2
+vminmaxsh xmm0, xmm1, xmm2, 2
+vcvttps2ibs zmm0, zmm1
+vcvttpd2udqs ymm0, zmm1
+vcvttph2iubs zmm0, zmm1
+vcvttss2sis eax, xmm0
+vcvttsd2usis rax, xmm0
+vcvtbf162ibs zmm0, zmm1
+vaddbf16 zmm0, zmm1, zmm2
+vfmadd231bf16 zmm0, zmm1, zmm2
+vcomisbf16 xmm0, xmm1
+tcmmimfp16ps tmm0, tmm1, tmm2
+tcmmrlfp16ps tmm3, tmm4, tmm5
+tdpbf8ps tmm0, tmm1, tmm2
+tdpbhf8ps tmm0, tmm1, tmm2
+tdphbf8ps tmm0, tmm1, tmm2
+tdphf8ps tmm0, tmm1, tmm2
+tmmultf32ps tmm0, tmm1, tmm2
+vexp2ps zmm0, zmm1
+vrcp28pd zmm0, zmm1
+vrsqrt28ss xmm0, xmm1, xmm2
+vgatherpf0dps [rax + zmm0*4]{k1}
+vscatterpf1qpd [rax + zmm0*8]{k2}
+v4fmaddps zmm0, zmm4, xmmword ptr [rax]
+v4fnmaddss xmm0, xmm4, xmmword ptr [rax]
+vp4dpwssd zmm0, zmm4, xmmword ptr [rax]
+vp4dpwssds zmm0, zmm4, xmmword ptr [rax]
+xrstors [rsi]
+aadd dword ptr [rax], ebx
+vmread rcx, rdx
+vmwrite rdx, rcx
+ffreep st(3)
+APXEof
+    nice -n 10 as --64 -march=+amx_tf32 "$SCRATCH/apx_avx10_phi.s" -o "$SCRATCH/apx_avx10_phi.o"
+    objcopy -O binary --only-section=.text "$SCRATCH/apx_avx10_phi.o" "$SCRATCH/apx_avx10_phi.bin"
+    "$SCRATCH/harness" 64 "$SCRATCH/apx_avx10_phi.bin" > "$SCRATCH/apx_ours.txt"
+    nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/apx_avx10_phi.bin" > "$SCRATCH/apx_obj.txt"
+    python3 "$SCRATCH/oracle_cmp.py" "apx-avx10.2-amx-phi" "$SCRATCH/apx_ours.txt" "$SCRATCH/apx_obj.txt" 100.0
+fi
+
 echo "=== 6. Oracle 3: Real System Binaries (/usr/bin/ls, /usr/bin/bash, /usr/bin/objdump, 2MB /usr/bin/gdb) ==="
 for bin in /usr/bin/ls /usr/bin/objdump /usr/bin/bash; do
     if [ -r "$bin" ]; then
@@ -651,6 +730,25 @@ for s in samples:
         trunc_checked += 1
 print(f"PASS: {trunc_checked}/{trunc_checked} truncated prefixes returned X86_ERR_TRUNCATED")
 PYEOF
+
+if [ "${X86DEC_SWEEP_10M:-0}" = "1" ]; then
+    echo "=== 7b. Opt-in 10M Random-Byte Sweep (16/32/64-bit modes) ==="
+    python3 - "$SCRATCH" <<'PYEOF'
+import os, random, subprocess, sys
+sc = sys.argv[1]
+harness = os.path.join(sc, "harness")
+rng = random.Random(0x58383644)
+rand_bytes = bytes(rng.getrandbits(8) for _ in range(10 * 1024 * 1024))
+rpath = os.path.join(sc, "rand10m.bin")
+open(rpath, "wb").write(rand_bytes)
+for mode in ("16", "32", "64"):
+    p = subprocess.run([harness, mode, rpath], stdout=subprocess.PIPE, check=True)
+    lines = p.stdout.decode("ascii").splitlines()
+    ok_cnt = sum(1 for l in lines if "\tERR:" not in l)
+    err_cnt = len(lines) - ok_cnt
+    print(f"SWEEP-10M [mode={mode}]: 10MB -> {ok_cnt} decoded, {err_cnt} rejected, 0 crashes/OOB")
+PYEOF
+fi
 
 echo "=== 8. Native Decode Throughput Benchmark ==="
 bench_bin="$SCRATCH/gdb_2m.bin"

@@ -519,7 +519,7 @@ if_arch x86_64
         jnz .rx2_m1
         cmp al, 0xA1
         jne .rx2_m0_std
-        test r8d, 0x7F
+        test r8d, 0x08                      // JMPABS requires REX2.M0=0, W=0
         jnz .err_invalid
         // JMPABS imm64
         mov byte [r15 + t.X86Insn.opcode_map], t.MAP_1B
@@ -1821,6 +1821,8 @@ if_arch x86_64
         movzx edx, byte [r15 + t.X86Insn.opcode]
         test ecx, ecx
         jz .ext_leg_1b
+        cmp ecx, t.MAP_0F38
+        je .ext_leg_0f38
         cmp ecx, t.MAP_0F
         jne .err_unknown
         // VMREAD (0F 78, pp=0) / VMWRITE (0F 79, pp=0)
@@ -1850,6 +1852,34 @@ if_arch x86_64
         mov byte [r15 + t.X86Insn.op_count], 2
         cmp byte [r15 + t.X86Insn.opcode], 0x79
         je .em4_ab_reg_rm
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        call _dec_set_modrm_gp_reg
+        jmp .finish_ok
+
+    .ext_leg_0f38:
+        // RAO-INT: 0F 38 FC (pp=0: aadd, pp=1: aand, pp=2: axor, pp=3: aor)
+        cmp edx, 0xFC
+        jne .err_unknown
+        movzx eax, byte [r15 + t.X86Insn.vex_pp]
+        add eax, tbl.MN_AADD
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        or dword [r15 + t.X86Insn.prefixes], t.PFX_MAND_PP
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        mov byte [r15 + t.X86Insn.modrm], al
+        or dword [r15 + t.X86Insn.prefixes], t.PFX_MODRM
+        mov ecx, 4
+        cmp byte [r15 + t.X86Insn.vex_w], 0
+        jz .ext_rao_sz
+        mov ecx, 8
+    .ext_rao_sz:
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 2
         mov esi, t.RC_GP
         call _dec_decode_modrm_rm
         test edx, edx
@@ -4107,6 +4137,8 @@ if_arch x86_64
         je .g9_xsavec
         cmp dl, 5
         je .g9_xsaves
+        cmp dl, 3
+        je .g9_xrstors
         cmp dl, 6
         je .g9_vmptrld
         cmp dl, 7
@@ -4130,6 +4162,8 @@ if_arch x86_64
     .g9_xsavec:  mov eax, tbl.MN_XSAVEC
     jmp .g15_xsave_m
     .g9_xsaves:  mov eax, tbl.MN_XSAVES
+    jmp .g15_xsave_m
+    .g9_xrstors: mov eax, tbl.MN_XRSTORS
     jmp .g15_xsave_m
     .g9_vmptrld: mov eax, tbl.MN_VMPTRLD
     jmp .g15_monly
