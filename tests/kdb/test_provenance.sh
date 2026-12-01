@@ -3,6 +3,10 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+case "$KYOGRE" in
+    /*) ;;
+    *) KYOGRE="$(cd "$(dirname "$KYOGRE")" && pwd)/$(basename "$KYOGRE")" ;;
+esac
 FIX="$ROOT/tests/kdb/fixtures/provenance"
 SCRATCH="$ROOT/.kdb_prov_test_$$"
 mkdir -p "$SCRATCH"
