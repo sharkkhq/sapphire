@@ -183,10 +183,10 @@ function bakeRamp64x2(layer) {
     buf[i * 4 + 2] = Math.round(clamp(c[2], 0, 1) * 255);
     buf[i * 4 + 3] = Math.round(clamp(evalCurve(layer.alphaCurve, t), 0, 1) * 255);
     const o = (W + i) * 4;
-    buf[o + 0] = buf[i * 4 + 0];
-    buf[o + 1] = buf[i * 4 + 1];
-    buf[o + 2] = buf[i * 4 + 2];
-    buf[o + 3] = buf[i * 4 + 3];
+    buf[o + 0] = Math.round(clamp(evalCurve(layer.sizeCurve, t), 0, 1) * 255);
+    buf[o + 1] = Math.round(clamp(evalCurve(layer.visCurve, t), 0, 1) * 255);
+    buf[o + 2] = 0;
+    buf[o + 3] = 255;
   }
   return buf;
 }
@@ -249,31 +249,27 @@ function makeSpikesGeo(count, inner, seed, flat) {
 function buildPrimMesh(l) {
   const inner = clamp(l.inner ?? 0.78, 0, 0.99), tp = l.taper ?? 1.0;
   switch (l.prim) {
-    case 'disc': return makeSurfGeo((u, v) => [Math.cos(u * TAU) * v, 0, Math.sin(u * TAU) * v], 32, 4);
-    case 'cylinder': return makeSurfGeo((u, v) => { const r = lerp(1, tp, v); return [Math.cos(u * TAU) * r, v, Math.sin(u * TAU) * r]; }, 28, 12);
-    case 'sphere': return makeSurfGeo((u, v) => { const s = Math.sin(v * Math.PI); return [Math.cos(u * TAU) * s, -Math.cos(v * Math.PI), Math.sin(u * TAU) * s]; }, 20, 12);
-    case 'dome': return makeSurfGeo((u, v) => { const c = Math.cos(v * Math.PI * 0.5); return [Math.cos(u * TAU) * c, Math.sin(v * Math.PI * 0.5), Math.sin(u * TAU) * c]; }, 20, 8);
-    case 'torus': { const tr = Math.max(0.01, inner * 0.5); return makeSurfGeo((u, v) => { const r = 1 + tr * Math.cos(v * TAU); return [Math.cos(u * TAU) * r, tr * Math.sin(v * TAU), Math.sin(u * TAU) * r]; }, 28, 10); }
-    case 'spikes': return makeSpikesGeo(clamp(Math.round(l.spikes || 28), 3, 40), inner * 0.9, l.seed | 0, false);
-    case 'burst': return makeSpikesGeo(clamp(Math.round(l.spikes || 28), 3, 40), inner * 0.9, l.seed | 0, true);
-    default: return makeSurfGeo((u, v) => { const r = lerp(inner, 1, v); return [Math.cos(u * TAU) * r, 0, Math.sin(u * TAU) * r]; }, 32, 2);
+    case 'disc': return makeSurfGeo((u, v) => [Math.cos(u * TAU) * v, 0, Math.sin(u * TAU) * v], 40, 6);
+    case 'cylinder': return makeSurfGeo((u, v) => { const r = lerp(1, tp, v); return [Math.cos(u * TAU) * r, v, Math.sin(u * TAU) * r]; }, 40, 14);
+    case 'sphere': return makeSurfGeo((u, v) => { const s = Math.sin(v * Math.PI); return [Math.cos(u * TAU) * s, -Math.cos(v * Math.PI), Math.sin(u * TAU) * s]; }, 28, 12);
+    case 'dome': return makeSurfGeo((u, v) => { const c = Math.cos(v * Math.PI * 0.5); return [Math.cos(u * TAU) * c, Math.sin(v * Math.PI * 0.5), Math.sin(u * TAU) * c]; }, 28, 8);
+    case 'torus': { const tr = Math.max(0.01, inner * 0.5); return makeSurfGeo((u, v) => { const r = 1 + tr * Math.cos(v * TAU); return [Math.cos(u * TAU) * r, tr * Math.sin(v * TAU), Math.sin(u * TAU) * r]; }, 40, 10); }
+    case 'spikes': return makeSpikesGeo(clamp(Math.round(l.spikes || 28), 3, 56), inner * 0.9, l.seed | 0, false);
+    case 'burst': return makeSpikesGeo(clamp(Math.round(l.spikes || 28), 3, 56), inner * 0.9, l.seed | 0, true);
+    default: return makeSurfGeo((u, v) => { const r = lerp(inner, 1, v); return [Math.cos(u * TAU) * r, 0, Math.sin(u * TAU) * r]; }, 40, 3);
   }
 }
 
-function n1(x) {
-  const i = Math.floor(x), f = x - i;
-  const u = f * f * (3 - 2 * f);
-  const h = k => { const v = Math.sin(k * 127.1) * 43758.5453; return v - Math.floor(v); };
-  return lerp(h(i), h(i + 1), u);
-}
-
-// Bake Catmull-Rom 3D ribbon strip into static vertices (in_pos.w = un along path for live GPU travel clipping!)
+// Bake raw Catmull-Rom path frame (P, Tn, Nn) per ribbon segment & strand for 100% LIVE GPU R_VS extrusion!
+// Vertex format (48B):
+//   in_pos = (P.x, P.y, P.z, un)
+//   in_col = (Tn.x, Tn.y, Tn.z, strand_idx)
+//   in_uv  = (Nn.x, Nn.y, Nn.z, side_sign: -1 or +1)
 function buildRibbonMesh(l, pathMap) {
   const pd = l.pathId ? pathMap.get(l.pathId) : null;
   if (!pd) return null;
-  const segs = 48;
+  const segs = 56;
   const strands = clamp(Math.round(l.strands || 1), 1, 6);
-  const crossCopies = (strands === 1 && l.face !== 'flat') ? 2 : 1;
   const from = Math.min(l.pathFrom ?? 0, l.pathTo ?? 1);
   const to = Math.max(l.pathFrom ?? 0, l.pathTo ?? 1);
   const off = l.pos || [0, 0, 0];
@@ -281,64 +277,27 @@ function buildRibbonMesh(l, pathMap) {
   let baseV = 0;
 
   for (let st = 0; st < strands; st++) {
-    const wScale = 1 - (l.strandVar || 0) * (((st * 0.618 + 0.31) % 1));
-    // Precompute centerline points for this strand
-    const cpts = [], frms = [];
     for (let i = 0; i <= segs; i++) {
       const un = i / segs;
       const u = lerp(from, to, un);
       const fr = pd.sample(u);
-      let P = add3(fr.P, off);
-      const env = lerp(1, Math.sin(Math.PI * un), l.pin || 0);
-      if ((l.helixR || 0) > 0) {
-        const ph = (st / strands) * TAU + un * (l.helixTurns || 3) * TAU;
-        P = add3(P, mul3(add3(mul3(fr.N, Math.cos(ph)), mul3(fr.B, Math.sin(ph))), l.helixR * env));
-      }
-      if ((l.jitAmp || 0) > 0) {
-        const seedT = st * 31.7 + 7.3;
-        const x = un * (l.jitFreq || 7);
-        const jx = (n1(x + seedT) + 0.5 * n1(x * 2.3 + seedT + 5) + 0.25 * n1(x * 5.1 + seedT + 9)) / 1.75 - 0.5;
-        const jy = (n1(x + seedT + 50) + 0.5 * n1(x * 2.3 + seedT + 55) + 0.25 * n1(x * 5.1 + seedT + 59)) / 1.75 - 0.5;
-        P = add3(P, mul3(add3(mul3(fr.N, jx), mul3(fr.B, jy)), 2 * l.jitAmp * env * (1 + st * 0.25)));
-      }
-      cpts.push(P);
-      frms.push(fr);
+      const P = add3(fr.P, off);
+      verts.push(P[0], P[1], P[2], un, fr.T[0], fr.T[1], fr.T[2], st, fr.N[0], fr.N[1], fr.N[2], -1.0);
+      verts.push(P[0], P[1], P[2], un, fr.T[0], fr.T[1], fr.T[2], st, fr.N[0], fr.N[1], fr.N[2],  1.0);
     }
-    for (let cc = 0; cc < crossCopies; cc++) {
-      for (let i = 0; i <= segs; i++) {
-        const un = i / segs;
-        const a = Math.max(0, i - 1), b = Math.min(segs, i + 1);
-        const Tg = norm3(sub3(cpts[b], cpts[a]));
-        const fr = frms[i];
-        let side;
-        if (l.face === 'flat') side = norm3(cross3(Tg, fr.N));
-        else if (l.face === 'upright' && cc === 0) side = norm3(sub3(fr.N, mul3(Tg, dot3(fr.N, Tg))));
-        else {
-          const ang = (st * 0.75 + cc * 0.5) * Math.PI;
-          const n1v = fr.N, b1v = norm3(cross3(Tg, n1v));
-          side = norm3(add3(mul3(n1v, Math.cos(ang)), mul3(b1v, Math.sin(ang))));
-        }
-        const w = (l.width || 0.4) * evalCurve(l.sizeCurve, 1.0 - un) * wScale * 0.5;
-        const pL = sub3(cpts[i], mul3(side, w));
-        const pR = add3(cpts[i], mul3(side, w));
-        const nor = norm3(cross3(Tg, side));
-        verts.push(pL[0], pL[1], pL[2], un, nor[0], nor[1], nor[2], st * 0.37, 1.0 - un, 0.0, 0.0, 0.0);
-        verts.push(pR[0], pR[1], pR[2], un, nor[0], nor[1], nor[2], st * 0.37, 1.0 - un, 1.0, 0.0, 0.0);
-      }
-      for (let i = 0; i < segs; i++) {
-        const k = baseV + i * 2;
-        idxs.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
-      }
-      baseV += (segs + 1) * 2;
+    for (let i = 0; i < segs; i++) {
+      const k = baseV + i * 2;
+      idxs.push(k, k + 1, k + 2, k + 1, k + 3, k + 2);
     }
+    baseV += (segs + 1) * 2;
   }
   return { verts, idxs };
 }
 
-// Bake deterministic particle quad buffer (exact engine.js ParticleFX.sync!)
+// Bake deterministic particle quad buffer (high density up to 200, exact engine.js ParticleFX.sync!)
 function buildParticleMesh(l, pathMap) {
   const pd = l.pathId ? pathMap.get(l.pathId) : null;
-  const n = clamp(Math.round((l.count || 100) * 0.45), 20, 96);
+  const n = clamp(Math.round((l.count || 100) * 0.72), 20, 200);
   const R = rng((l.seed | 0) * 7919 + 13);
   const dir = norm3(l.dir || [0, 1, 0]);
   let e1 = Math.abs(dir[0]) > 0.9 ? [0, 0, 1] : [1, 0, 0];
@@ -461,10 +420,11 @@ for (const wantName of SELECTED) {
   const firstLayer = layersOut.length;
   for (const l of proj.layers) {
     if (!l.visible) continue;
-    if (!['mesh', 'ribbon', 'particles'].includes(l.type)) continue;
+    if (!['mesh', 'ribbon', 'particles', 'occluder'].includes(l.type)) continue;
+    if (l.type === 'occluder' && (l.ghost || l.shape === 'floor')) continue;
 
     let m = null;
-    let kind = 0; // 0=mesh, 1=ribbon, 2=particles
+    let kind = 0; // 0=mesh, 1=ribbon, 2=particles, 3=occluder
     if (l.type === 'mesh') {
       kind = 0;
       m = getPrimMesh(l);
@@ -476,18 +436,21 @@ for (const wantName of SELECTED) {
       kind = 2;
       const geo = buildParticleMesh(l, pathMap);
       if (geo && geo.idxs.length > 0) m = pushMesh(geo);
+    } else if (l.type === 'occluder') {
+      kind = 3;
+      m = getPrimMesh({ prim: l.shape || 'sphere', inner: 0, taper: 1 });
     }
     if (!m || m.idxCount === 0) continue;
 
     const rampIdx = pushRamp(bakeRamp64x2(l));
 
-    // Sample path position if mesh follows a path (16 keyframes!)
+    // Sample path position if mesh/occluder follows a path (8 keyframes!)
     const pd = l.pathId ? pathMap.get(l.pathId) : null;
     const posK = [];
     for (let k = 0; k < 8; k++) {
       const tn = k / 7;
       let P = l.pos || [0, 0, 0];
-      if (kind === 0 && pd) {
+      if ((kind === 0 || kind === 3) && pd) {
         const u = lerp(l.pathFrom ?? 0, l.pathTo ?? 1, ease(l.pathEase, tn));
         P = add3(P, pd.sample(u).P);
       }
@@ -497,14 +460,24 @@ for (const wantName of SELECTED) {
     const visK = [];
     for (let k = 0; k < 8; k++) visK.push(clamp(evalCurve(l.visCurve, k / 7), 0, 1));
 
+    const wrapped = (kind === 0) && ['ring', 'disc', 'cylinder', 'sphere', 'dome', 'torus'].includes(l.prim || 'ring');
+    const rawTile = l.tile || [2, 1];
+    const rawTile2 = l.tile2 || [1, 1];
+    const tx1 = wrapped ? Math.max(1, Math.round(rawTile[0])) : rawTile[0];
+    const tx2 = wrapped ? Math.max(1, Math.round(rawTile2[0])) : rawTile2[0];
+    const axis = norm3(eulerRot([0, 1, 0], l.rot || [0, 0, 0]));
+    const emitPos = l.pos || [0, 0, 0];
+    const FACES = ['camera', 'flat', 'upright'];
+    const EASES = ['linear', 'in', 'out', 'inOut'];
+
     layersOut.push({
       kind,
       vbOff: m.vbOff,
       ibOff: m.ibOff,
       idxCount: m.idxCount,
       rampIdx,
-      start: l.start || 0,
-      dur: Math.max(0.05, l.dur || 1),
+      start: kind === 3 ? 0.0 : (l.start || 0),
+      dur: kind === 3 ? (proj.duration || 4.0) : Math.max(0.05, l.dur || 1),
       lifeMax: kind === 2 ? (l.life ? l.life[1] : 1.0) : 0.0,
       loop: (kind === 2 && l.loop && l.emit !== 'burst') ? 1 : 0,
       // Transform / scale / rot / spin
@@ -515,11 +488,17 @@ for (const wantName of SELECTED) {
       // Surface / ribbon / particle uniforms
       noiseType: kind === 2 ? Math.max(0, SPRITES.indexOf(l.sprite || 'glow')) : Math.max(0, NOISE_TYPES.indexOf(l.noise || 'clouds')),
       gradMap: Math.max(0, GRAD_MAPS.indexOf(l.gradMap || 'noise')),
-      tile: l.tile || [2, 1],
+      tile: [tx1, rawTile[1]],
       scroll: l.scroll || [1, 0],
+      tile2: [tx2, rawTile2[1]],
+      scroll2: l.scroll2 || [0.4, 0],
+      per1: wrapped ? tx1 : 64.0,
+      per2: wrapped ? tx2 : 64.0,
+      distort: l.distort ?? 0.0,
+      edgeW: l.edgeW ?? 0.1,
       cut: l.cut ?? 0.15,
       fill: l.fill ?? 0.3,
-      soft: Math.max(0.005, l.soft ?? 0.03),
+      soft: Math.max(0.003, l.soft ?? 0.03),
       edgeBoost: l.edgeBoost ?? 0.5,
       core: l.core ?? 0.5,
       coreThr: l.coreThr ?? 0.65,
@@ -533,13 +512,30 @@ for (const wantName of SELECTED) {
       fresPow: l.fresPow ?? 2.0,
       twist: l.twist ?? 0.0,
       wobble: l.wobble ?? 0.0,
-      contrast: l.contrast ?? 1.4,
+      wobTile: l.wobTile ?? 3.0,
+      wobSpeed: l.wobSpeed ?? 1.5,
+      contrast: Math.max(0.2, l.contrast ?? 1.4),
       skew: l.skew ?? 0.0,
       // Ribbon params
       ribFull: (kind === 1 && l.mode === 'full') ? 1 : 0,
+      pathEase: Math.max(0, EASES.indexOf(l.pathEase || 'linear')),
       travel: l.travel ?? 0.6,
       tailDelay: l.tailDelay ?? 0.3,
-      edgePow: l.edgePow ?? 2.0,
+      ribLen: l.len ?? 1.0,
+      ribWidth: l.width ?? 0.4,
+      ribStrands: clamp(Math.round(l.strands || 1), 1, 6),
+      helixR: l.helixR ?? 0.0,
+      helixTurns: l.helixTurns ?? 3.0,
+      helixSpin: l.helixSpin ?? 0.0,
+      jitAmp: l.jitAmp ?? 0.0,
+      jitFreq: l.jitFreq ?? 7.0,
+      jitRate: l.jitRate ?? 0.0,
+      pin: l.pin ?? 0.0,
+      strandVar: l.strandVar ?? 0.0,
+      faceMode: Math.max(0, FACES.indexOf(l.face || 'camera')),
+      bias: l.bias ?? 0.0,
+      anchor: l.anchor ? 1.0 : 0.0,
+      edgePow: Math.max(0.2, l.edgePow ?? 2.0),
       tailErode: l.tailErode ?? 0.5,
       // Particle physics params
       drag: l.drag ?? 0.0,
@@ -550,6 +546,12 @@ for (const wantName of SELECTED) {
       halo: l.halo ?? 0.0,
       dissolve: l.dissolve ?? 0.0,
       shade: l.shade ?? 0.0,
+      turbAmp: l.turbAmp ?? 0.0,
+      turbFreq: l.turbFreq ?? 1.2,
+      turbSpeed: l.turbSpeed ?? 1.0,
+      flicker: l.flicker ?? 0.0,
+      axis,
+      emitPos,
       posK,
       visK,
     });
@@ -577,9 +579,9 @@ const fbits = x => { f32View[0] = Number.isFinite(x) ? x : 0; return '0x' + u32V
 function emitRawBytes(out, label, u8arr) {
   out.push('align 16');
   out.push(label + ':');
-  for (let i = 0; i < u8arr.length; i += 48) {
+  for (let i = 0; i < u8arr.length; i += 192) {
     let s = '';
-    const end = Math.min(u8arr.length, i + 48);
+    const end = Math.min(u8arr.length, i + 192);
     for (let j = i; j < end; j++) {
       s += '\\x' + u8arr[j].toString(16).padStart(2, '0');
     }
@@ -614,16 +616,16 @@ out.push('    _pad0:       u32');
 out.push('end');
 out.push('assert VfxPreset.SIZE == 40');
 out.push('');
-out.push('// VfxLayer (320 bytes): complete GPU-ready descriptor for mesh, ribbon, or particle layer');
+out.push('// VfxLayer (496 bytes): complete GPU-ready descriptor for mesh, ribbon, particle, or occluder layer');
 out.push('struct VfxLayer');
-out.push('    kind:        u32        // +0  0=mesh, 1=ribbon, 2=particles');
+out.push('    kind:        u32        // +0  0=mesh, 1=ribbon, 2=particles, 3=occluder');
 out.push('    vb_off:      u32        // +4');
 out.push('    ib_off:      u32        // +8');
 out.push('    idx_count:   u32        // +12');
 out.push('    ramp_idx:    u32        // +16');
 out.push('    noise_type:  u32        // +20 (or sprite shape for particles)');
 out.push('    grad_map:    u32        // +24');
-out.push('    flags:       u32        // +28 bit0=loop, bit1=facingCam, bit2=ribFull');
+out.push('    flags:       u32        // +28 bit0=loop, bit1=facingCam, bit2=ribFull, bits[4:3]=pathEase, bits[6:5]=faceMode');
 out.push('    start_t:     f32        // +32');
 out.push('    dur_t:       f32        // +36');
 out.push('    life_max:    f32        // +40');
@@ -668,8 +670,46 @@ out.push('    dissolve:    f32        // +192');
 out.push('    shade:       f32        // +196');
 out.push('    pos_k:       f32[32]    // +200..327 (8 keyframes x vec4(x,y,z,scale))');
 out.push('    vis_k:       f32[8]     // +328..359 (8 visibility keyframes)');
+out.push('    // Extended G_SURF + Live R_VS + P_VS physics fields (+360..495)');
+out.push('    contrast:    f32        // +360');
+out.push('    distort:     f32        // +364');
+out.push('    skew:        f32        // +368');
+out.push('    edge_w:      f32        // +372');
+out.push('    tile2_x:     f32        // +376');
+out.push('    tile2_y:     f32        // +380');
+out.push('    scroll2_x:   f32        // +384');
+out.push('    scroll2_y:   f32        // +388');
+out.push('    per1:        f32        // +392');
+out.push('    per2:        f32        // +396');
+out.push('    wob_tile:    f32        // +400');
+out.push('    wob_speed:   f32        // +404');
+out.push('    rib_len:     f32        // +408');
+out.push('    rib_width:   f32        // +412');
+out.push('    rib_strands: f32        // +416');
+out.push('    helix_r:     f32        // +420');
+out.push('    helix_turns: f32        // +424');
+out.push('    helix_spin:  f32        // +428');
+out.push('    jit_amp:     f32        // +432');
+out.push('    jit_freq:    f32        // +436');
+out.push('    jit_rate:    f32        // +440');
+out.push('    pin:         f32        // +444');
+out.push('    strand_var:  f32        // +448');
+out.push('    bias:        f32        // +452');
+out.push('    anchor:      f32        // +456');
+out.push('    turb_amp:    f32        // +460');
+out.push('    turb_freq:   f32        // +464');
+out.push('    turb_speed:  f32        // +468');
+out.push('    flicker:     f32        // +472');
+out.push('    axis_x:      f32        // +476');
+out.push('    axis_y:      f32        // +480');
+out.push('    axis_z:      f32        // +484');
+out.push('    emit_x:      f32        // +488');
+out.push('    emit_y:      f32        // +492');
+out.push('    emit_z:      f32        // +496');
+out.push('    _pad1:       u32        // +500');
+out.push('    _pad2:       u64        // +504..511 (512B power-of-2 stride -> shl eax, 9!)');
 out.push('end');
-out.push('assert VfxLayer.SIZE == 360');
+out.push('assert VfxLayer.SIZE == 512');
 out.push('');
 out.push('region rodata, align=16');
 out.push('vfx_presets:');
@@ -685,7 +725,7 @@ out.push('align 16');
 out.push('vfx_layers:');
 const D2R = Math.PI / 180;
 for (const l of layersOut) {
-  const flg = (l.loop ? 1 : 0) | (l.facingCam ? 2 : 0) | (l.ribFull ? 4 : 0);
+  const flg = (l.loop ? 1 : 0) | (l.facingCam ? 2 : 0) | (l.ribFull ? 4 : 0) | ((l.pathEase & 3) << 3) | ((l.faceMode & 3) << 5);
   const dws = [
     l.kind, l.vbOff, l.ibOff, l.idxCount, l.rampIdx, l.noiseType, l.gradMap, flg,
     fbits(l.start), fbits(l.dur), fbits(l.lifeMax),
@@ -701,6 +741,20 @@ for (const l of layersOut) {
   ];
   for (const k of l.posK) dws.push(fbits(k[0]), fbits(k[1]), fbits(k[2]), fbits(k[3]));
   for (const v of l.visK) dws.push(fbits(v));
+  dws.push(
+    fbits(l.contrast), fbits(l.distort), fbits(l.skew), fbits(l.edgeW),
+    fbits(l.tile2[0]), fbits(l.tile2[1]), fbits(l.scroll2[0]), fbits(l.scroll2[1]),
+    fbits(l.per1), fbits(l.per2), fbits(l.wobTile), fbits(l.wobSpeed),
+    fbits(l.ribLen), fbits(l.ribWidth), fbits(l.ribStrands),
+    fbits(l.helixR), fbits(l.helixTurns), fbits(l.helixSpin),
+    fbits(l.jitAmp), fbits(l.jitFreq), fbits(l.jitRate),
+    fbits(l.pin), fbits(l.strandVar), fbits(l.bias), fbits(l.anchor),
+    fbits(l.turbAmp), fbits(l.turbFreq), fbits(l.turbSpeed), fbits(l.flicker),
+    fbits(l.axis[0]), fbits(l.axis[1]), fbits(l.axis[2]),
+    fbits(l.emitPos[0]), fbits(l.emitPos[1]), fbits(l.emitPos[2]),
+    0, 0, 0
+  );
+  if (dws.length !== 128) throw new Error('Expected 128 dwords (512B), got ' + dws.length);
   for (let i = 0; i < dws.length; i += 10) {
     out.push('    dword ' + dws.slice(i, i + 10).join(', '));
   }

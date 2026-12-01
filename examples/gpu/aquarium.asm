@@ -157,7 +157,7 @@ contract record_slot_dispatch
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
-    stack_max 1200
+    stack_max 1408
     stack_net 0
 end
 

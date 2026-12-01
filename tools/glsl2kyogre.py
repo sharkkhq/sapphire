@@ -1226,14 +1226,7 @@ class Lowerer:
             else:
                 self._reg_top(d, top_gvars)
 
-        # Expose u0..u31 scalar uniforms lazily via u(idx) or uniform u0..u31 declarations
-        for slot in range(32):
-            nm = f'u{slot}'
-            if re.search(r'\b' + nm + r'\b', raw_src):
-                r = self.new_reg()
-                self.emit(('unif', r, slot))
-                self.used_unifs.add(slot)
-                self.define_var(nm, Val('float', regs=[r]))
+        # u0..u63 scalar uniforms are rematerialized at point of use in lower_expr to minimize VGPR pressure!
 
         if self.stage == 'vertex':
             for attr, pfx in [('in_pos', 'in_pos'), ('in_col', 'in_col'), ('in_uv', 'in_uv')]:
@@ -1656,6 +1649,13 @@ class Lowerer:
         if k == 'ident':
             v = self.lookup_var(e[1])
             if v is None:
+                if self.stage != 'compute' and len(e[1]) >= 2 and e[1][0] == 'u' and e[1][1:].isdigit():
+                    slot = int(e[1][1:])
+                    if 0 <= slot < 64:
+                        r = self.new_reg()
+                        self.emit(('unif', r, slot))
+                        self.used_unifs.add(slot)
+                        return Val('float', regs=[r])
                 raise NameError(f"Undefined identifier: {e[1]}")
             return v
         if k == 'comma':
@@ -2596,7 +2596,7 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             raise MemoryError(f"{stage} shader {shader_name} spilled {n_spills} regs (raise max_vregs or simplify)")
         lines.append(f"shader {stage} {shader_name}")
         for slot in sorted(used_unifs or ()):
-            lines.append(f"    uniform u{slot} @ {slot}")
+            lines.append(f"    uniform uf{slot} @ {slot}")
         for t in sorted(used_tex or ()):
             lines.append(f"    texture tex{t} @ {t}")
 
@@ -2660,7 +2660,7 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             store_dst(pd, so)
         elif k == 'unif':
             pd, so = dst_reg(op[1])
-            uname = (['u_w', 'u_h'][op[2]] if stage == 'compute' else f'u{op[2]}')
+            uname = (['u_w', 'u_h'][op[2]] if stage == 'compute' else f'uf{op[2]}')
             emit_ln(f"v{pd} = {uname}")
             store_dst(pd, so)
         elif k == 'bary':

@@ -2695,6 +2695,11 @@ shader compute sfu_k, local=(64, 1, 1)
     v5 = ffract(v0)
     v6 = 1
     v7 = sel(v6, v1, v2)
+    v8 = pack_f16(v1, v2)
+    v9 = f16_lo(v8)
+    v10 = f16_hi(v8)
+    v7 = fadd(v7, v9)
+    v7 = fadd(v7, v10)
     v6 = 0
     store32 dst[v6], v7
     v6 = 4
