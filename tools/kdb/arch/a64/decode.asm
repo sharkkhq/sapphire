@@ -9911,10 +9911,10 @@ if_arch x86_64
         mov esi, t.ARR_S
         jmp .sv_ie_fc_emit
     .sv_ie_fc_h:
-        // Arm ARM: FCMLA .4h (Q==0) requires M==0 (v0..v15)
+        // Arm ARM: FCMLA .4h (Q==0) requires H==0 (only 2 complex pairs: [0],[1])
         test r8d, r8d
         jnz .sv_ie_fc_h_ok
-        test ecx, ecx
+        test esi, esi
         jnz .sv_unk
     .sv_ie_fc_h_ok:
         shl ecx, 4
