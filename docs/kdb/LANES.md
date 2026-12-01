@@ -28,6 +28,14 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 - **If a kernel oops, GPU fault storm, or wedge occurs:** stop all live work immediately, record evidence (`journalctl -k -b`), and report. Do not attempt recovery.
 - **Clocks and power:** profiling may use the unprivileged, context-scoped stable-pstate ioctl, which reverts when the context closes. Never write sysfs or debugfs, and never change module parameters.
 
+## GPU profiling freeze (2026-12-01 incident)
+
+- **Frozen:** no live SPM or SQTT capture (any live `gpu perf` mode that programs RLC_SPM_* or SQ_THREAD_TRACE_*) until the VMID routing fix in issue #4 lands and is verified on the iGPU first.
+- **Incident:** SPM ring writes from the RLC landed in VMID 0 (the kernel GPU address space) at VA 0x8600000. The GPU hung, and the mode1 reset failed with -62. The display GPU (Navi 22, which runs Hyprland) died, and the OS crashed.
+- **Earlier incident, misreported:** the 13:33 gpuperf run also triggered a ring timeout plus a GPU reset with VRAM lost. That was reported as only page faults.
+- **Live-test fault check:** it must also fail on `ring .* timeout`, `GPU reset`, and `VRAM is lost` lines in `journalctl -k`, not only on `page fault`.
+- **Display GPU:** live experiments that program privileged or perf engines run on the iGPU (gfx1036) only. Never use the GPU that drives the display until a change has been proven on the iGPU.
+
 ## Worktree workflow
 
 - The integration branch `kdb` is checked out at `/home/sky/Projects/kyogre-wt/kdb`. Do not edit it.
