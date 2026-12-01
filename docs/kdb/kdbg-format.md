@@ -34,7 +34,7 @@ CLI: `kyogre as ... [--path-prefix-map OLD=NEW]... --kdbg <output.kdbg> <input.a
 | `0x00` | 4 | `u8[4]` | `magic` | ASCII `"KDBG"` (`0x4742444B` LE) |
 | `0x04` | 2 | `u16` | `version` | Format version (`1`) |
 | `0x06` | 2 | `u16` | `header_size` | Byte size of header (`80`) |
-| `0x08` | 4 | `u32` | `flags` | Bit 0: `ELF_SECTIONS`, Bit 1: `GC_ENABLED`, Bit 2: `HAS_CONTRACTS`, Bit 3: `HAS_FRAMES`, Bit 4: `HAS_RELOCS` |
+| `0x08` | 4 | `u32` | `flags` | Bit 0: `ELF_SECTIONS`, Bit 1: `GC_ENABLED`, Bit 2: `HAS_CONTRACTS`, Bit 3: `HAS_FRAMES`, Bit 4: `HAS_RELOCS`, Bit 5: `HAS_SHADERS` |
 | `0x0C` | 4 | `u32` | `table_count` | Number of directory entries |
 | `0x10` | 1 | `u8` | `arch` | `0 = x86`, `1 = aarch64` |
 | `0x11` | 1 | `u8` | `bits` | Default bitness (`16`, `32`, `64`) |
@@ -71,6 +71,10 @@ Table kinds:
 | `8` | `CONTRACTS` | `96` | Optional |
 | `9` | `FRAMES` | `48` | Optional |
 | `10` | `SECTIONS` | `48` | Present when `out_fmt == 1` (`elf64-obj`) |
+| `11` | `SHADERS` | `80` | Optional (present when GPU shaders are emitted) |
+| `12` | `SHADER_RANGES` | `48` | Optional (present when `SHADERS` is non-empty) |
+| `13` | `SHADER_REGS` | `32` | Optional (present when backend emits register map) |
+| `14` | `SHADER_ORIGINS` | `24` | Optional (present when any `SHADER_RANGES` entry has `origin_set_count > 0`) |
 
 Unknown table kinds with `flags == 0` may be skipped by readers. Duplicate table kinds are invalid.
 
@@ -269,11 +273,98 @@ A conforming reader MUST reject any buffer that violates any of:
 6. Required tables (`STRINGS`, `FILES`, `REGIONS`, `EXPANSIONS`, `RANGES`, `SYMBOLS`) missing.
 7. Any `EXPANSIONS` entry `i > 0` has `parent_id >= i`, or entry `0` has `parent_id != 0`.
 8. Any `RANGES` entry has `size == 0`, or `file_off` is not strictly increasing / contiguous across `[0, image_size)` (when `image_size > 0`), or `file_off + size` overflows.
+9. If `SHADERS` is absent, `SHADER_RANGES` and `SHADER_REGS` must be absent/empty. For each `SHADERS[i]`, `shader_id == i`, `range_start + range_count <= SHADER_RANGES.count`, and `reg_start + reg_count <= SHADER_REGS.count` (overflow-safe). Within each shader's range slice, every entry has `shader_id == i`, `byte_len > 0`, non-overlapping ascending `byte_off`, `byte_off + byte_len <= code_size`, and `origin_set_start + origin_set_count <= SHADER_ORIGINS.count`.
 
-## 5. Deferred: GPU shader provenance (future wave)
+## 5. GPU shader provenance tables (implemented, v1 optional tables 11–14)
 
-GPU shader provenance is intentionally deferred so this wave does not touch `src/shader.asm` or `std/gpu/*`. Planned extension (backward-compatible optional tables in KDBG v1/v2):
+Emitted automatically when `--kdbg` is passed and one or more `emit <shader> as <target>` directives survive `--gc` into the output binary. Emitted GPU machine code / SPIR-V bytes are strictly byte-identical with and without `--kdbg`.
 
-- `KDBG_TBL_SHADERS = 11`: shader artifact table (`shader_id`, `name_str`, `stage`, `gpu_target` = RDNA2/RDNA3/IR3/SPIR-V, `local_x/y/z`, `host_range_idx` linking to the host `STMT_DATA` blob range, `op_count`, `fullregs`, `constvec4s`).
-- `KDBG_TBL_SHADER_RANGES = 12`: per-backend instruction ranges `(shader_id, byte_off, byte_len, ir_op_idx, file_id, line, col, flags)` emitted via a parallel provenance array alongside `ShaderIr`'s 8-byte packed ops (`std/gpu/shader_ir.asm`) without widening the IR ABI.
-- Runtime correlation: when a shader blob is uploaded to GPU VA, `kdb` binds `(shader_id, image_hash)` to the live GPU VA and wave dispatch identity.
+### 5.1 `SHADERS` (kind `11`, 80 bytes/entry)
+
+Indexed by `shader_id` (`0..count-1`).
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `shader_id` (`0..count-1`) |
+| `0x04` | 4 | `u32` | `name_str` (`"mod.shader_name"` in `STRINGS`) |
+| `0x08` | 4 | `u32` | `mod_id` (declaring module / `file_id`) |
+| `0x0C` | 4 | `u32` | `emit_file_id` (`emit ... as ...` site `file_id`) |
+| `0x10` | 4 | `u32` | `emit_line` (`emit ... as ...` site 1-based line) |
+| `0x14` | 4 | `u32` | `emit_exp_id` (`emit ... as ...` site `EXPANSIONS` index) |
+| `0x18` | 4 | `u32` | `host_range_idx` (index into host `RANGES` for the `STMT_DATA` blob) |
+| `0x1C` | 1 | `u8` | `stage` (`0=compute, 1=vertex, 2=fragment`) |
+| `0x1D` | 1 | `u8` | `gpu_target` (`1=shader_ir, 2=adreno_a7xx, 3=amd_rdna2, 4=amd_rdna3, 5=spirv10`) |
+| `0x1E` | 2 | `u16` | `flags` (`0`) |
+| `0x20` | 4 | `u32` | `code_size` (exact GPU blob byte length) |
+| `0x24` | 4 | `u32` | `op_count` (portable `ShaderIrOp` count) |
+| `0x28` | 4 | `u32` | `full_regs` (target VGPR / full-register footprint) |
+| `0x2C` | 4 | `u32` | `const_vec4s` (target constant vec4s / LDS blocks / VS params) |
+| `0x30` | 4 | `u32` | `local_x` |
+| `0x34` | 4 | `u32` | `local_y` |
+| `0x38` | 4 | `u32` | `local_z` |
+| `0x3C` | 4 | `u32` | `range_start` (start index in `SHADER_RANGES`) |
+| `0x40` | 4 | `u32` | `range_count` (entry count in `SHADER_RANGES`) |
+| `0x44` | 4 | `u32` | `reg_start` (start index in `SHADER_REGS`) |
+| `0x48` | 4 | `u32` | `reg_count` (entry count in `SHADER_REGS`) |
+| `0x4C` | 4 | `u32` | `branch_stack` (hardware CF depth / branchstack metadata) |
+
+### 5.2 `SHADER_RANGES` (kind `12`, 48 bytes/entry)
+
+Per-instruction GPU byte-offset → source origin map. Within each shader's slice `[range_start, range_start + range_count)`, entries are sorted strictly ascending by `byte_off` and non-overlapping within `[0, code_size)`, supporting O(log N) lookup via `gpu_addr_to_origin`. Every decoded GPU instruction maps to either a valid source origin (`file_id != KDBG_NONE && line > 0`) or an explicit compiler-generated marker (`SHRNG_FLG_GENERATED`). Merged or duplicated instructions carry `SHRNG_FLG_MERGED` (with full origin set in `SHADER_ORIGINS`) or `SHRNG_FLG_DUPLICATED` — never a fabricated single line.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `shader_id` |
+| `0x04` | 4 | `u32` | `byte_off` (byte offset within shader blob) |
+| `0x08` | 4 | `u32` | `byte_len` (instruction byte length, `> 0`) |
+| `0x0C` | 4 | `u32` | `ir_op_idx` (`ShaderIrOp` index, or `KDBG_NONE` if generated/merged) |
+| `0x10` | 4 | `u32` | `file_id` (`FILES` index, or `KDBG_NONE` if generated) |
+| `0x14` | 4 | `u32` | `line` (1-based source line, or `0` if generated) |
+| `0x18` | 2 | `u16` | `col` (1-based start column, `0` = unknown) |
+| `0x1A` | 2 | `u16` | `end_col` (1-based inclusive end column, `0` = unknown) |
+| `0x1C` | 4 | `u32` | `exp_id` (index into `EXPANSIONS`) |
+| `0x20` | 4 | `u32` | `flags` — bit 0: `GENERATED`, 1: `MERGED`, 2: `DUPLICATED`, 3: `CONTROL_FLOW`, 4: `HAZARD_SYNC`, 5: `PADDING` |
+| `0x24` | 4 | `u32` | `origin_set_start` (index into `SHADER_ORIGINS`, `0` if unused) |
+| `0x28` | 4 | `u32` | `origin_set_count` (count in `SHADER_ORIGINS`, `0` for single/generated) |
+| `0x2C` | 4 | `u32` | `reserved` (`0`) |
+
+### 5.3 `SHADER_REGS` (kind `13`, 32 bytes/entry)
+
+Maps portable IR virtual registers (`v0..v127`) and compiler-managed slots (scratch VGPRs, CF save SGPRs, uniforms) to physical GPU registers or SPIR-V SSA variable IDs over instruction byte range `[start_off, end_off)` for wave-state inspection.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `shader_id` |
+| `0x04` | 4 | `u32` | `start_off` (inclusive shader byte offset) |
+| `0x08` | 4 | `u32` | `end_off` (exclusive shader byte offset) |
+| `0x0C` | 2 | `u16` | `vreg` (`0..127`, or `0xFFFF` for non-vreg compiler slot) |
+| `0x0E` | 1 | `u8` | `hw_class` (`0=VGPR`, `1=SGPR`, `2=IR3_FULL`, `3=IR3_CONST`, `4=SPV_VAR`) |
+| `0x0F` | 1 | `u8` | `flags` — bit 0: `LIVE_RANGE`, 1: `SCRATCH`, 2: `UNIFORM`, 3: `CF_SAVE` |
+| `0x10` | 4 | `u32` | `hw_reg` (hardware register index, e.g. `4+vreg` for RDNA/ir3, or SPIR-V SSA ID) |
+| `0x14` | 4 | `u32` | `alias_str` (`STRINGS` offset of `let alias @ vN` name, or `0`) |
+| `0x18` | 4 | `u32` | `first_ir_op` (`KDBG_NONE` if whole-shader) |
+| `0x1C` | 4 | `u32` | `last_ir_op` (`KDBG_NONE` if whole-shader) |
+
+### 5.4 `SHADER_ORIGINS` (kind `14`, 24 bytes/entry)
+
+Optional origin-set pool referenced by `SHADER_RANGES[i].origin_set_start..+origin_set_count` when an instruction is merged from multiple IR ops (e.g., VOPD pairing or FMA folding).
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `ir_op_idx` (`KDBG_NONE` if none) |
+| `0x04` | 4 | `u32` | `file_id` |
+| `0x08` | 4 | `u32` | `line` |
+| `0x0C` | 2 | `u16` | `col` |
+| `0x0E` | 2 | `u16` | `end_col` |
+| `0x10` | 4 | `u32` | `exp_id` |
+| `0x14` | 4 | `u32` | `reserved` (`0`) |
+
+### 5.5 Native x86-64 reader APIs (`tools/kdb/provenance/kdbg.asm`)
+
+- `shader_get(view, shader_id) -> Shader*`
+- `shader_by_name(view, name_cstr) -> Shader*`
+- `shader_by_host_addr(view, section_id, host_addr) -> Shader*`
+- `gpu_addr_to_origin(view, shader_id, byte_off) -> ShaderRange*` (O(log N) binary search)
+- `origin_to_gpu_offsets(view, shader_id_or_NONE, file_id, line, out_u32*, max_out) -> written`
+- `gpu_reg_lookup(view, shader_id, byte_off, vreg) -> ShaderReg*`
+- `gpu_origin_set_get(view, origin_idx) -> ShaderOrigin*`

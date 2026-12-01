@@ -113,14 +113,17 @@ RDNA_CF_IF_ELSE    = 2
 RDNA_CF_WHILE_HDR  = 3
 RDNA_CF_WHILE_COND = 4
 
-// ---- Internal u32 Output Stream (32 bytes) ----
+// ---- Internal u32 Output Stream (48 bytes) ----
 struct RdnaOut
-    base:  u64
-    count: u64
-    cap:   u64
-    gen:   u64                  // RDNA_GEN_2 (10) or RDNA_GEN_3 (11)
+    base:      u64
+    count:     u64
+    cap:       u64
+    gen:       u64                  // RDNA_GEN_2 (10) or RDNA_GEN_3 (11)
+    prov:      u64                  // optional shir.ShaderProvSink* (0 if none)
+    cur_op:    u32                  // current ShaderIrOp index or SHPROV_NONE
+    cur_flags: u32                  // current SHPROV_FLG_*
 end
-assert RdnaOut.SIZE == 32
+assert RdnaOut.SIZE == 48
 
 // ============================================================================
 // Machine-Checkable Contracts
@@ -138,6 +141,22 @@ contract rdna_push2
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x3, x4, x5, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_push_pair
+    inputs    x0, x1, x2
+    outputs   x0
+    clobbers  x3, x4, x5, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_reg_push
+    inputs    x0, x1, x2, x3, x4
+    outputs   none
+    clobbers  x5, x6, x7, flags
     stack_max 0
     stack_net 0
 end
@@ -206,6 +225,14 @@ contract rdna_patch_branch
     stack_net 0
 end
 
+contract rdna_lower_shader_ir_prov
+    inputs    x0, x1, x2, x3, x4, x5
+    outputs   x0
+    clobbers  x1..x15, flags
+    stack_max 512
+    stack_net 0
+end
+
 contract rdna_lower_shader_ir_gen
     inputs    x0, x1, x2, x3, x4
     outputs   x0
@@ -246,6 +273,25 @@ rdna_push:
     str w1, [x4, x2, lsl 2]
     add x2, x2, 1
     str x2, [x0, RdnaOut.count]
+    ldr x3, [x0, RdnaOut.prov]
+    cbz x3, .ok
+    ldr x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x2, [x3, shir.ShaderProvSink.rec_cap]
+    cmp x4, x2
+    b.hs .ok
+    ldr x2, [x3, shir.ShaderProvSink.recs]
+    cbz x2, .ok
+    add x2, x2, x4, lsl 4
+    add x4, x4, 1
+    str x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x3, [x0, RdnaOut.count]
+    sub x3, x3, 1
+    lsl w3, w3, 2
+    mov w4, 4
+    stp w3, w4, [x2, shir.ShaderProvRec.byte_off]
+    ldr x3, [x0, RdnaOut.cur_op]
+    str x3, [x2, shir.ShaderProvRec.ir_op_idx]
+.ok:
     mov x0, 1
     ret
 .ovf:
@@ -253,6 +299,7 @@ rdna_push:
     ret
 
 // rdna_push2(x0=RdnaOut*, w1=lo, w2=hi) -> x0=1 ok / 0 overflow
+// Emits one 8-byte (2-dword) instruction.
 rdna_push2:
     ldr x3, [x0, RdnaOut.count]
     add x4, x3, 2
@@ -261,13 +308,93 @@ rdna_push2:
     b.hi .ovf
     ldr x5, [x0, RdnaOut.base]
     str w1, [x5, x3, lsl 2]
-    add x3, x3, 1
-    str w2, [x5, x3, lsl 2]
+    add x5, x5, x3, lsl 2
+    str w2, [x5, 4]
     str x4, [x0, RdnaOut.count]
+    ldr x4, [x0, RdnaOut.prov]
+    cbz x4, .ok
+    ldr x5, [x4, shir.ShaderProvSink.rec_cnt]
+    ldr x3, [x4, shir.ShaderProvSink.rec_cap]
+    cmp x5, x3
+    b.hs .ok
+    ldr x3, [x4, shir.ShaderProvSink.recs]
+    cbz x3, .ok
+    add x3, x3, x5, lsl 4
+    add x5, x5, 1
+    str x5, [x4, shir.ShaderProvSink.rec_cnt]
+    ldr x4, [x0, RdnaOut.count]
+    sub x4, x4, 2
+    lsl w4, w4, 2
+    mov w5, 8
+    stp w4, w5, [x3, shir.ShaderProvRec.byte_off]
+    ldr x4, [x0, RdnaOut.cur_op]
+    str x4, [x3, shir.ShaderProvRec.ir_op_idx]
+.ok:
     mov x0, 1
     ret
 .ovf:
     mov x0, 0
+    ret
+
+// rdna_push_pair(x0=RdnaOut*, w1=insn0, w2=insn1) -> x0=1 ok / 0 overflow
+// Emits two consecutive 4-byte instructions with distinct provenance entries.
+rdna_push_pair:
+    ldr x3, [x0, RdnaOut.count]
+    add x4, x3, 2
+    ldr x5, [x0, RdnaOut.cap]
+    cmp x4, x5
+    b.hi .ovf
+    ldr x5, [x0, RdnaOut.base]
+    str w1, [x5, x3, lsl 2]
+    add x5, x5, x3, lsl 2
+    str w2, [x5, 4]
+    str x4, [x0, RdnaOut.count]
+    ldr x4, [x0, RdnaOut.prov]
+    cbz x4, .ok
+    ldr x5, [x4, shir.ShaderProvSink.rec_cnt]
+    add x3, x5, 2
+    ldr x5, [x4, shir.ShaderProvSink.rec_cap]
+    cmp x3, x5
+    b.hi .ok
+    ldr x5, [x4, shir.ShaderProvSink.recs]
+    cbz x5, .ok
+    str x3, [x4, shir.ShaderProvSink.rec_cnt]
+    sub x3, x3, 2
+    add x3, x5, x3, lsl 4
+    ldr x4, [x0, RdnaOut.count]
+    sub x4, x4, 2
+    lsl w4, w4, 2
+    mov w5, 4
+    stp w4, w5, [x3, shir.ShaderProvRec.byte_off]
+    add w4, w4, 4
+    stp w4, w5, [x3, 16 + shir.ShaderProvRec.byte_off]
+    ldr x4, [x0, RdnaOut.cur_op]
+    str x4, [x3, shir.ShaderProvRec.ir_op_idx]
+    str x4, [x3, 16 + shir.ShaderProvRec.ir_op_idx]
+.ok:
+    mov x0, 1
+    ret
+.ovf:
+    mov x0, 0
+    ret
+
+// rdna_reg_push(x0=ShaderProvSink*, w1=start_off, w2=end_off, w3=vreg|(cls<<16)|(flg<<24), w4=hw_reg)
+rdna_reg_push:
+    cbz x0, .rr_ret
+    ldr x5, [x0, shir.ShaderProvSink.regs]
+    cbz x5, .rr_ret
+    ldr x6, [x0, shir.ShaderProvSink.reg_cnt]
+    ldr x7, [x0, shir.ShaderProvSink.reg_cap]
+    cmp x6, x7
+    b.hs .rr_ret
+    add x7, x5, x6, lsl 4
+    str w1, [x7, shir.ShaderRegRec.start_off]
+    str w2, [x7, shir.ShaderRegRec.end_off]
+    str w3, [x7, shir.ShaderRegRec.vreg]
+    str w4, [x7, shir.ShaderRegRec.hw_reg]
+    add x6, x6, 1
+    str x6, [x0, shir.ShaderProvSink.reg_cnt]
+.rr_ret:
     ret
 
 // rdna_enc_vop1(w0=op, w1=vdst, w2=src0_9bit) -> w0=dword
@@ -546,16 +673,23 @@ rdna_patch_branch:
 // rdna_lower_shader_ir(x0=ShaderIr*, x1=u32* out_buf, x2=out_cap_dwords, x3=ShaderArtifact* out_art) -> x0=1 ok / 0 fail
 rdna_lower_shader_ir:
     mov w4, RDNA_GEN_2
-    b rdna_lower_shader_ir_gen
+    mov x5, 0
+    b rdna_lower_shader_ir_prov
 
 // rdna3_lower_shader_ir(x0=ShaderIr*, x1=u32* out_buf, x2=out_cap_dwords, x3=ShaderArtifact* out_art) -> x0=1 ok / 0 fail
 rdna3_lower_shader_ir:
     mov w4, RDNA_GEN_3
-    // fall through into rdna_lower_shader_ir_gen
+    mov x5, 0
+    b rdna_lower_shader_ir_prov
 
 // rdna_lower_shader_ir_gen(x0=ShaderIr*, x1=u32* out_buf, x2=out_cap_dwords, x3=ShaderArtifact* out_art, w4=gen) -> x0=1/0
 rdna_lower_shader_ir_gen:
-    frame save x30, x19..x28, locals(out: RdnaOut, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, stage: u32, vs_params: u32), align 16
+    mov x5, 0
+    // fall through into rdna_lower_shader_ir_prov
+
+// rdna_lower_shader_ir_prov(x0=ShaderIr*, x1=u32* out_buf, x2=out_cap_dwords, x3=ShaderArtifact* out_art, w4=gen, x5=ShaderProvSink*_or_0) -> x0=1/0
+rdna_lower_shader_ir_prov:
+    frame save x30, x19..x28, locals(out: RdnaOut, cf_kind: u8[32], cf_idx: u32[32], cf_hdr: u32[32], lds_bytes: u64, stage: u32, vs_params: u32, max_vreg: u32), align 16
         cbz x0, .fail
         cbz x1, .fail
         cbz x2, .fail
@@ -564,6 +698,11 @@ rdna_lower_shader_ir_gen:
         mov x20, x3             // ShaderArtifact*
         mov w15, w4             // gen (10 or 11)
         str x15, [sp, frame.out + RdnaOut.gen]
+        str x5,  [sp, frame.out + RdnaOut.prov]
+        mov w14, shir.SHPROV_NONE
+        str w14, [sp, frame.out + RdnaOut.cur_op]
+        mov w14, shir.SHPROV_FLG_GENERATED
+        str w14, [sp, frame.out + RdnaOut.cur_flags]
 
         // Support Compute (0), Vertex (1), and Fragment (2) stages
         ldr w4, [x19, shir.ShaderIr.num_bufs]
@@ -712,6 +851,7 @@ rdna_lower_shader_ir_gen:
         add x4, x4, 1
         b .prescan
     .ps_done:
+        str w24, [sp, frame.max_vreg]
         // Map max_vreg (w24) -> vScr0 (tight 8-VGPR RDNA2/3 hardware granule above 32 for max wave occupancy!)
         // Keeps exact 24/40 VGPR tiers below 32; above 32: full_regs = align_up(max_vreg + 9, 8), vScr0 = full_regs - 4.
         mov w10, RDNA_SCR0_LO
@@ -757,7 +897,7 @@ rdna_lower_shader_ir_gen:
         cmp w15, RDNA_GEN_3
         csel w1, w11, w1, eq
         csel w2, w12, w2, eq
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
 
     .op_lp:
@@ -769,6 +909,22 @@ rdna_lower_shader_ir_gen:
         ldrb w7, [x4, shir.ShaderIrOp.src0]
         ldrb w8, [x4, shir.ShaderIrOp.src1]
         ldr  w9, [x4, shir.ShaderIrOp.imm32]
+
+        // Update provenance cursor for this IR op
+        str w25, [sp, frame.out + RdnaOut.cur_op]
+        mov w10, 0
+        cmp w5, shir.SH_OP_IF
+        b.lo .prov_chk_bar
+        cmp w5, shir.SH_OP_WHILE_END
+        b.hi .prov_chk_bar
+        mov w10, shir.SHPROV_FLG_CONTROL_FLOW
+        b .prov_set_flg
+    .prov_chk_bar:
+        cmp w5, shir.SH_OP_BARRIER
+        b.ne .prov_set_flg
+        mov w10, shir.SHPROV_FLG_HAZARD_SYNC
+    .prov_set_flg:
+        str w10, [sp, frame.out + RdnaOut.cur_flags]
 
         // ---- SH_OP_END (0) ----
         cmp w5, shir.SH_OP_END
@@ -789,7 +945,7 @@ rdna_lower_shader_ir_gen:
         cmp w15, RDNA_GEN_3
         csel w1, w11, w1, eq
         csel w2, w12, w2, eq
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         b .end_pgm
     .end_vs:
@@ -849,7 +1005,7 @@ rdna_lower_shader_ir_gen:
         add x0, sp, frame.out
         movi w1, 0x5e080b04
         movi w2, 0x5e0a0f06
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         add x0, sp, frame.out
         movi w1, 0xf8001c0f
@@ -1711,7 +1867,7 @@ rdna_lower_shader_ir_gen:
         cmp w15, RDNA_GEN_3
         csel w1, w11, w1, eq
         csel w2, w12, w2, eq
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         add x0, sp, frame.out
         movi w1, RDNA_S_BARRIER
@@ -1765,7 +1921,7 @@ rdna_lower_shader_ir_gen:
         csel w10, w11, w10, eq
         orr w2, w10, w2, lsl 16
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         // Record placeholder s_cbranch_execz index
         ldr x10, [sp, frame.out + RdnaOut.count]
@@ -1923,7 +2079,7 @@ rdna_lower_shader_ir_gen:
         cmp w15, RDNA_GEN_3
         csel w2, w11, w2, eq
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         // Upgrade frame to RDNA_CF_WHILE_COND and record exit branch placeholder
         ldr x12, [sp, frame.out + RdnaOut.count]
@@ -2010,7 +2166,7 @@ rdna_lower_shader_ir_gen:
         orr w2, w2, w10, lsl 18
         orr w2, w2, w7, lsl 8
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         b .op_nx
     .bary_g11:
@@ -2113,7 +2269,7 @@ rdna_lower_shader_ir_gen:
         orr w2, w2, w12, lsl 17
         orr w2, w2, w11
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         // FS: image_sample (GFX10=0xf0800f08, GFX11=0xf06c0f04)
         // VS: image_sample_lz (GFX10=0xf09c0f08, GFX11=0xf07c0f04)
@@ -2265,7 +2421,11 @@ rdna_lower_shader_ir_gen:
         cbnz w26, .fail         // unclosed if/while
         cbz w28, .fail          // missing SH_OP_END
 
-        // Pad code to 256-byte (64-dword) alignment with s_nop 0
+        // Pad code to 256-byte (64-dword) alignment with s_nop 0 (marked GENERATED | PADDING)
+        mov w10, shir.SHPROV_NONE
+        str w10, [sp, frame.out + RdnaOut.cur_op]
+        mov w10, shir.SHPROV_FLG_GENERATED | shir.SHPROV_FLG_PADDING
+        str w10, [sp, frame.out + RdnaOut.cur_flags]
     .pad_lp:
         ldr x4, [sp, frame.out + RdnaOut.count]
         tst x4, RDNA_CODE_ALIGN_DW - 1
@@ -2302,6 +2462,55 @@ rdna_lower_shader_ir_gen:
         str w6, [x20, shir.ShaderArtifact.user_cbase]
         // flags = max_cf_depth (so host knows SGPR count = 20 + max_cf_depth)
         str w27, [x20, shir.ShaderArtifact.flags]
+
+        // Emit register allocation records if prov sink is active
+        ldr x9, [sp, frame.out + RdnaOut.prov]
+        cbz x9, .ret_ok
+        ldr x10, [x20, shir.ShaderArtifact.code_bytes]
+        // 1) Virtual registers v0..max_vreg -> VGPR v4..v(4+max_vreg)
+        ldr w11, [sp, frame.max_vreg]
+        mov w12, 0
+    .reg_v_lp:
+        cmp w12, w11
+        b.hi .reg_scr
+        mov x0, x9
+        mov w1, 0
+        mov w2, w10
+        mov w3, w12             // vreg=w12, cls=SHREG_CLS_VGPR(0), flg=0
+        add w4, w12, RDNA_V0_BASE
+        bl rdna_reg_push
+        add w12, w12, 1
+        b .reg_v_lp
+    .reg_scr:
+        // 2) Scratch VGPRs vScr0..vScr0+3
+        mov w12, 0
+    .reg_s_lp:
+        cmp w12, 4
+        b.hs .reg_cf
+        mov x0, x9
+        mov w1, 0
+        mov w2, w10
+        movi w3, shir.SHREG_VREG_NONE | (shir.SHREG_CLS_VGPR << 16) | (shir.SHREG_FLG_SCRATCH << 24)
+        add w4, w24, w12
+        bl rdna_reg_push
+        add w12, w12, 1
+        b .reg_s_lp
+    .reg_cf:
+        // 3) Control-flow save SGPRs s20..s(20+max_cf-1)
+        mov w12, 0
+    .reg_cf_lp:
+        cmp w12, w27
+        b.hs .ret_ok
+        mov x0, x9
+        mov w1, 0
+        mov w2, w10
+        movi w3, shir.SHREG_VREG_NONE | (shir.SHREG_CLS_SGPR << 16) | (shir.SHREG_FLG_CF_SAVE << 24)
+        add w4, w12, RDNA_SGPR_CF0
+        bl rdna_reg_push
+        add w12, w12, 1
+        b .reg_cf_lp
+
+    .ret_ok:
         mov x0, 1
         b .done
 

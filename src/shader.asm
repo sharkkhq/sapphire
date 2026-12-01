@@ -111,17 +111,30 @@ SH_ALIAS_BUF  = 1
 SH_ALIAS_UNIF = 2
 SH_ALIAS_TEX  = 3
 
-// ShaderDecl record (64 bytes, stored in State.shaders)
-SD_MOD      = 0
-SD_NAME     = 8
-SD_LOCAL_X  = 16
-SD_LOCAL_Y  = 24
-SD_LOCAL_Z  = 32
-SD_NUM_BUFS = 40
-SD_STAGE    = 44                // u32: 0=compute, 1=vertex, 2=fragment
-SD_OPS      = 48
-SD_OP_LEN   = 56
-SD_SIZE     = 64
+// ShaderDecl record (128 bytes, stored in State.shaders)
+SD_MOD       = 0
+SD_NAME      = 8
+SD_LOCAL_X   = 16
+SD_LOCAL_Y   = 24
+SD_LOCAL_Z   = 32
+SD_NUM_BUFS  = 40
+SD_STAGE     = 44               // u32: 0=compute, 1=vertex, 2=fragment
+SD_OPS       = 48
+SD_OP_LEN    = 56
+SD_FILE      = 64               // source file path (char*)
+SD_LINE      = 72               // shader decl header line
+SD_EXP_ID    = 80               // expansion_id at shader decl site
+SD_OP_LINES  = 88               // u32* parallel array of 1-based line numbers per IR op
+SD_ALIASES   = 96               // ShAlias* array (for let alias @ vN names)
+SD_ALIAS_LEN = 104              // u64 count of aliases
+SD_SIZE      = 128
+
+// GPU target IDs for KDBG SHADERS table
+GPU_TGT_SHADER_IR = 1
+GPU_TGT_IR3       = 2
+GPU_TGT_RDNA2     = 3
+GPU_TGT_RDNA3     = 4
+GPU_TGT_SPIRV10   = 5
 
 // ShAlias entry (24 bytes)
 SA_NAME  = 0
@@ -190,7 +203,7 @@ align 4
 // sh_ptr(x0=idx) -> x0=ShaderDecl*
 sh_ptr:
     ldr x1, [x28, kyogre.ST_SHADERS]
-    lsl x2, x0, 6               // * 64 (SD_SIZE)
+    lsl x2, x0, 7               // * 128 (SD_SIZE)
     add x0, x1, x2
     ret
 
@@ -518,13 +531,14 @@ sh_eval_const:
     ret
 
 // sh_push_op(x0=ops_buf, x1=op_len_ptr, w2=op, w3=dst, w4=src0, w5=src1, w6=imm32) -> x0=1
-// Dynamically grows ops_buf via [x1,-8]=ops_buf, [x1,0]=op_len, [x1,56]=op_cap (parse_decl frame).
+// Dynamically grows ops_buf and parallel op_lines via [x1,-8]=ops_buf, [x1,0]=op_len,
+// [x1,56]=op_cap, [x1,128]=op_lines_buf, [x1,136]=cur_line (parse_decl frame).
 sh_push_op:
     ldr x7, [x1]
     ldr x8, [x1, 56]
     cmp x7, x8
     b.lt .spo_write
-    // Grow ops_buf: new_cap = cap * 2
+    // Grow ops_buf & op_lines_buf: new_cap = cap * 2
     stp x29, x30, [sp, -64]!
     stp x1, x2, [sp, 16]
     stp x3, x4, [sp, 32]
@@ -532,9 +546,9 @@ sh_push_op:
     lsl x8, x8, 1
     str x8, [x1, 56]
     lsl x0, x8, 3
-    bl sys.alloc                // x0 = new_buf
+    bl sys.alloc                // x0 = new_ops_buf
     ldp x1, x2, [sp, 16]
-    ldr x9, [x1, -8]            // old_buf
+    ldr x9, [x1, -8]            // old_ops_buf
     ldr x7, [x1]                // op_len
     mov x10, 0
 .spo_cp:
@@ -546,6 +560,24 @@ sh_push_op:
     b .spo_cp
 .spo_cp_done:
     str x0, [x1, -8]
+    // Grow parallel op_lines_buf (u32[new_cap])
+    ldr x8, [x1, 56]
+    lsl x0, x8, 2
+    bl sys.alloc                // x0 = new_lines_buf
+    ldp x1, x2, [sp, 16]
+    ldr x9, [x1, 128]           // old_lines_buf
+    ldr x7, [x1]                // op_len
+    mov x10, 0
+.spo_lcp:
+    cmp x10, x7
+    b.ge .spo_lcp_done
+    ldr w11, [x9, x10, lsl 2]
+    str w11, [x0, x10, lsl 2]
+    add x10, x10, 1
+    b .spo_lcp
+.spo_lcp_done:
+    str x0, [x1, 128]
+    ldr x0, [x1, -8]            // restore x0 = new_ops_buf
     ldp x3, x4, [sp, 32]
     ldp x5, x6, [sp, 48]
     ldp x29, x30, [sp], 64
@@ -556,6 +588,9 @@ sh_push_op:
     strb w4, [x9, 2]
     strb w5, [x9, 3]
     str  w6, [x9, 4]
+    ldr x9, [x1, 128]           // op_lines_buf
+    ldr x10, [x1, 136]          // cur_line
+    str w10, [x9, x7, lsl 2]
     add x7, x7, 1
     str x7, [x1]
     mov x0, 1
@@ -615,7 +650,7 @@ sh_push_alias:
 // Parses `shader compute <name>, local=(lx, ly, lz) ... end` and stores ShaderDecl.
 // ============================================================================
 parse_decl:
-    stp x29, x30, [sp, -288]!
+    stp x29, x30, [sp, -320]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
@@ -638,12 +673,17 @@ parse_decl:
     // [sp, 216] = cf_depth, [sp, 224..239] = cf_stack[16], [sp, 240] = tmp2, [sp, 248] = tmp3
     // [sp, 256] = alias_cap (must stay at [sp+160 + 96] for sh_push_alias)
     // [sp, 264] = shared_bytes, [sp, 272] = stage (0=compute, 1=vertex, 2=fragment)
+    // [sp, 280] = op_lines_buf (must stay at [sp+152 + 128] for sh_push_op)
+    // [sp, 288] = cur_line (must stay at [sp+152 + 136] for sh_push_op)
+    // [sp, 296] = decl_exp_id
     mov x19, x0                 // mid
     str x1, [sp, 88]            // scope
     mov x20, x2                 // toks
     mov x21, x3                 // ntoks
     mov x22, x4                 // pos_ptr
     mov x23, x5                 // file
+    ldr x6, [x28, kyogre.ST_CUR_EXP]
+    str x6, [sp, 296]           // decl_exp_id
 
     // Capture kw_line & consume 'shader'
     ldr x1, [x22]
@@ -884,11 +924,16 @@ parse_decl:
     mov x2, x22
     bl sh_skip_line
 
-    // Allocate ops_buf (dynamically grown by sh_push_op) and aliases_buf
+    // Allocate ops_buf, parallel op_lines_buf (dynamically grown by sh_push_op), and aliases_buf
     mov x0, SH_OPS_INIT * 8
     bl sys.alloc
     str x0, [sp, 144]
     str xzr, [sp, 152]
+    mov x0, SH_OPS_INIT * 4
+    bl sys.alloc
+    str x0, [sp, 280]
+    ldr x0, [sp, 104]           // kw_line as initial cur_line
+    str x0, [sp, 288]
     mov x0, SH_OPS_INIT
     str x0, [sp, 208]
     str xzr, [sp, 136]
@@ -932,6 +977,7 @@ parse_decl:
 
 .pd_line:
     ldr x26, [x24, kyogre.TK_LINE]  // lline (load before checking TOK_IDENT!)
+    str x26, [sp, 288]              // cur_line for sh_push_op
     cmp x4, kyogre.TOK_LPAREN
     b.eq .pd_tuple_sample
     cmp x4, kyogre.TOK_IDENT
@@ -3305,11 +3351,11 @@ parse_decl:
     // Dynamically grow ST_SHADERS: new_cap = cap * 2
     lsl x6, x6, 1
     str x6, [x28, kyogre.ST_SHADER_CAP]
-    lsl x0, x6, 6               // * 64 (SD_SIZE)
+    lsl x0, x6, 7               // * 128 (SD_SIZE)
     bl sys.alloc
     ldr x7, [x28, kyogre.ST_SHADERS]
     ldr x5, [x28, kyogre.ST_SHADER_LEN]
-    lsl x8, x5, 3               // qwords = len * 8 (64 bytes per ShaderDecl)
+    lsl x8, x5, 4               // qwords = len * 16 (128 bytes per ShaderDecl)
     mov x9, 0
 .pd_st_cp:
     cmp x9, x8
@@ -3342,18 +3388,31 @@ parse_decl:
     str x1, [x0, SD_OPS]
     ldr x1, [sp, 152]
     str x1, [x0, SD_OP_LEN]
+    str x23, [x0, SD_FILE]
+    ldr x1, [sp, 104]
+    str x1, [x0, SD_LINE]
+    ldr x1, [sp, 296]
+    str x1, [x0, SD_EXP_ID]
+    ldr x1, [sp, 280]
+    str x1, [x0, SD_OP_LINES]
+    ldr x1, [sp, 160]
+    str x1, [x0, SD_ALIASES]
+    ldr x1, [sp, 168]
+    str x1, [x0, SD_ALIAS_LEN]
 .pd_ret:
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 288
+    ldp x29, x30, [sp], 320
     ret
 
 // ============================================================================
 // Low-level Adreno A7xx ir3 Encoders (Bit-Exact Mirror of src/shader.c)
 // ============================================================================
+// lower_target(x0=ShaderDecl*, x1=target, x2=ShaderMeta*, x3=ShaderProvSink*_or_0)
+//   -> x0=bytes_ptr, x1=bytes_len, x2=gpu_target_id (1..5)
 lower_target:
     stp x29, x30, [sp, -400]!
     stp x19, x20, [sp, 16]
@@ -3361,16 +3420,11 @@ lower_target:
     stp x23, x24, [sp, 48]
     stp x25, x26, [sp, 64]
     str x27, [sp, 80]
-    // [sp,  88] = out_len
-    // [sp,  96] = saw_end
-    // [sp, 104] = scr0
-    // [sp, 112] = full_regs
-    // [sp, 120] = cf_depth
-    // [sp, 128] = max_cf_depth
-    // [sp, 136..391] = cf_stack[16] (16B each: [0]=kind, [4]=patch_idx, [8]=hdr_idx)
+    // [sp, 392] = prov_sink (ShaderProvSink* or 0)
     mov x19, x0                 // ShaderDecl*
     mov x20, x1                 // target
     mov x21, x2                 // ShaderMeta*
+    str x3,  [sp, 392]          // prov_sink
 
     // Populate common meta fields
     ldr x3, [x19, SD_OP_LEN]
@@ -3407,16 +3461,40 @@ lower_target:
     mov x26, 0
 .lt_ir_cp:
     cmp x26, x22
-    b.ge .lt_ir_done
+    b.ge .lt_ir_prov
     ldr x5, [x25, x26, lsl 3]
     str x5, [x24, x26, lsl 3]
     add x26, x26, 1
     b .lt_ir_cp
+.lt_ir_prov:
+    ldr x27, [sp, 392]
+    cbz x27, .lt_ir_done
+    ldr x5, [x27, shir.ShaderProvSink.recs]
+    cbz x5, .lt_ir_done
+    ldr x6, [x27, shir.ShaderProvSink.rec_cap]
+    mov x26, 0
+.lt_ir_plp:
+    cmp x26, x22
+    b.ge .lt_ir_pdone
+    cmp x26, x6
+    b.hs .lt_ir_pdone
+    add x7, x5, x26, lsl 4
+    lsl w8, w26, 3
+    str w8, [x7, shir.ShaderProvRec.byte_off]
+    mov w8, 8
+    str w8, [x7, shir.ShaderProvRec.byte_len]
+    str w26, [x7, shir.ShaderProvRec.ir_op_idx]
+    str wzr, [x7, shir.ShaderProvRec.flags]
+    add x26, x26, 1
+    b .lt_ir_plp
+.lt_ir_pdone:
+    str x26, [x27, shir.ShaderProvSink.rec_cnt]
 .lt_ir_done:
     str x23, [x21, SMETA_SIZE]
     str x22, [x21, SMETA_INSTRLEN]
     mov x0, x24
     mov x1, x23
+    mov x2, GPU_TGT_SHADER_IR
     b .lt_ret
 
     // Target 2: adreno_a7xx (delegates directly to Layer 1 std/gpu/adreno/ir3.asm!)
@@ -3454,7 +3532,8 @@ lower_target:
     mov x1, x24
     mov x2, x23
     add x3, sp, 128
-    bl gpu_ir3.ir3_lower_shader_ir
+    ldr x4, [sp, 392]
+    bl gpu_ir3.ir3_lower_shader_ir_prov
     cbz x0, .lt_bad
 
     ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
@@ -3469,6 +3548,7 @@ lower_target:
     str x4,  [x21, SMETA_BSTACK]
     mov x0, x24
     mov x1, x25
+    mov x2, GPU_TGT_IR3
     b .lt_ret
 
     // Target 3: spirv10 (compute, vertex & fragment; delegates directly to Layer 1 std/gpu/spirv.asm!)
@@ -3506,7 +3586,8 @@ lower_target:
     mov x1, x24
     mov x2, x23
     add x3, sp, 128
-    bl gpu_spv.spirv_lower_shader_ir
+    ldr x4, [sp, 392]
+    bl gpu_spv.spirv_lower_shader_ir_prov
     cbz x0, .lt_bad
 
     ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
@@ -3515,6 +3596,7 @@ lower_target:
     str x26, [x21, SMETA_INSTRLEN]
     mov x0, x24
     mov x1, x25
+    mov x2, GPU_TGT_SPIRV10
     b .lt_ret
 
     // Targets 4 & 5: amd_rdna2 (GFX10.3 / gfx1030) & amd_rdna3 (GFX11 / gfx1100) Wave32
@@ -3558,12 +3640,12 @@ lower_target:
     mov x1, x24
     mov x2, x23
     add x3, sp, 128
-    cbnz w27, .lt_call_r3
-    bl gpu_rdna.rdna_lower_shader_ir
-    b .lt_rdna_chk
-.lt_call_r3:
-    bl gpu_rdna.rdna3_lower_shader_ir
-.lt_rdna_chk:
+    mov w4, gpu_rdna.RDNA_GEN_2
+    mov w5, gpu_rdna.RDNA_GEN_3
+    cmp w27, 0
+    csel w4, w5, w4, ne
+    ldr x5, [sp, 392]
+    bl gpu_rdna.rdna_lower_shader_ir_prov
     cbz x0, .lt_bad
 
     ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
@@ -3582,11 +3664,16 @@ lower_target:
     str x4,  [x21, SMETA_BSTACK]
     mov x0, x24
     mov x1, x25
+    mov x2, GPU_TGT_RDNA2
+    mov x3, GPU_TGT_RDNA3
+    cmp w27, 0
+    csel x2, x3, x2, ne
     b .lt_ret
 
 .lt_bad:
     mov x0, 0
     mov x1, 0
+    mov x2, 0
 .lt_ret:
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
@@ -3755,12 +3842,41 @@ emit_as:
     cmp x0, 0
     b.lt .ea_err_unk
     bl sh_ptr
+    mov x19, x0                 // x19 = ShaderDecl* (target_mod no longer needed)
+
+    // Allocate ShaderProvSink only when --kdbg is active (zero overhead otherwise)
+    str xzr, [sp, 216]          // prov_sink = 0
+    ldr x4, [x28, kyogre.ST_KDBG_PATH]
+    cbz x4, .ea_do_lower
+    mov x0, shir.ShaderProvSink.SIZE
+    bl sys.alloc
+    mov x20, x0                 // prov_sink*
+    str x20, [sp, 216]
+    ldr x5, [x19, SD_OP_LEN]
+    lsl x5, x5, 5               // op_len * 32
+    add x5, x5, 512             // rec_cap
+    str x5, [x20, shir.ShaderProvSink.rec_cap]
+    str xzr, [x20, shir.ShaderProvSink.rec_cnt]
+    lsl x0, x5, 4               // * 16 bytes
+    bl sys.alloc
+    str x0, [x20, shir.ShaderProvSink.recs]
+    mov x5, 256                 // reg_cap
+    str x5, [x20, shir.ShaderProvSink.reg_cap]
+    str xzr, [x20, shir.ShaderProvSink.reg_cnt]
+    lsl x0, x5, 4
+    bl sys.alloc
+    str x0, [x20, shir.ShaderProvSink.regs]
+
+.ea_do_lower:
+    mov x0, x19                 // ShaderDecl*
     mov x1, x24                 // target_name
     add x2, sp, 120             // ShaderMeta*
+    ldr x3, [sp, 216]           // ShaderProvSink* or 0
     bl lower_target
     cbz x0, .ea_err_tgt
     mov x25, x0                 // bytes_ptr
     mov x26, x1                 // bytes_len
+    mov x24, x2                 // gpu_target_id
 
     // Emit single STMT_DATA with single DI_KIND=1 raw byte buffer
     bl core.mark_org_blocked
@@ -3785,6 +3901,19 @@ emit_as:
     str x1,  [x0, kyogre.SN_ARG1]   // data_width = 1
     str x27, [x0, kyogre.SN_ARG2]   // data_items = DataItem*
     str x1,  [x0, kyogre.SN_ARG3]   // data_count = 1
+
+    // Record shader provenance for KDBG when --kdbg is active
+    ldr x4, [sp, 216]
+    cbz x4, .ea_no_prov
+    mov x0, x27                 // data_item_ptr (preserved across region splice & GC)
+    mov x1, x19                 // ShaderDecl*
+    mov x2, x24                 // gpu_target_id
+    add x3, sp, 120             // ShaderMeta*
+    ldr x5, [sp, 224]           // emit_file
+    ldr x6, [sp, 232]           // emit_line
+    ldr x7, [x28, kyogre.ST_CUR_EXP]
+    bl debug_info.record_shader_emit
+.ea_no_prov:
 
     // Determine metadata prefix: explicit meta= or immediately preceding non-local label
     ldr x25, [sp, 112]
