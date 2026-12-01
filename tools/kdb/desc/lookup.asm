@@ -84,6 +84,14 @@ contract khd_find_enum
     stack_net 0
 end
 
+contract khd_proto_step
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax, rdx
+    clobbers  rcx, rsi, r8..r11, flags
+    stack_max 48
+    stack_net 0
+end
+
 // ============================================================================
 // Implementation
 // ============================================================================
@@ -724,6 +732,83 @@ khd_find_enum:
 .not_found:
     xor eax, eax
 .done:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// khd_proto_step(rdi=base, rsi=family_id, rdx=opcode, rcx=gen_mask, r8=cur_state)
+//   -> rax = KHD_PROTO_UNCONSTRAINED (0) | KHD_PROTO_OK (1) | KHD_PROTO_VIOLATION (-1)
+//      rdx = next_state (when OK), first matching KhdProtocol* (when VIOLATION), or cur_state (when UNCONSTRAINED)
+khd_proto_step:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+
+    mov r12d, esi                           // family_id
+    mov r13d, edx                           // opcode
+    mov r14d, ecx                           // gen_mask
+    mov r15d, r8d                           // cur_state
+
+    mov esi, khd.KHD_KIND_PROTOCOL
+    call khd_find_section
+    test rax, rax
+    jz .unconstrained
+    mov r9d, [rax + khd.KhdDirEntry.count]
+    test r9d, r9d
+    jz .unconstrained
+    mov r10d, [rax + khd.KhdDirEntry.offset]
+    lea r11, [rdi + r10]                    // KhdProtocol*
+
+    xor ebx, ebx                            // first_match_edge = 0
+.loop:
+    cmp [r11 + khd.KhdProtocol.family_id], r12d
+    jne .next
+    cmp [r11 + khd.KhdProtocol.opcode], r13d
+    jne .next
+    test r14d, r14d
+    jz .gen_ok
+    mov eax, [r11 + khd.KhdProtocol.gen_mask]
+    test eax, r14d
+    jz .next
+.gen_ok:
+    test rbx, rbx
+    jnz .chk_edge
+    mov rbx, r11                            // remember first matching edge for violation diagnostic
+.chk_edge:
+    movzx eax, word [r11 + khd.KhdProtocol.from_state]
+    cmp eax, r15d
+    je .matched
+    // Also allow self-loop in to_state if KHD_PROTO_F_ALLOW_REPEAT is set
+    test dword [r11 + khd.KhdProtocol.flags], khd.KHD_PROTO_F_ALLOW_REPEAT
+    jz .next
+    movzx eax, word [r11 + khd.KhdProtocol.to_state]
+    cmp eax, r15d
+    je .matched
+.next:
+    add r11, khd.KhdProtocol.SIZE
+    dec r9d
+    jnz .loop
+
+    test rbx, rbx
+    jz .unconstrained
+    mov rax, khd.KHD_PROTO_VIOLATION
+    mov rdx, rbx
+    jmp .done
+
+.matched:
+    movzx edx, word [r11 + khd.KhdProtocol.to_state]
+    mov eax, khd.KHD_PROTO_OK
+    jmp .done
+
+.unconstrained:
+    xor eax, eax
+    mov edx, r15d
+.done:
+    pop r15
+    pop r14
     pop r13
     pop r12
     pop rbx

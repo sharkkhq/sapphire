@@ -492,6 +492,114 @@ _start:
     lea rdi, [p_t9]
     call print_cstr
 
+    // ---- Test 10: Stateful protocol checking v0 (valid & violating AMD + Adreno streams) ----
+    // 10a: Valid AMD compute stream (CONTEXT_CONTROL -> ACQUIRE_MEM -> SET_SH_REG -> DISPATCH -> RELEASE_MEM)
+    lea rax, [amd_khd_bin]
+    mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
+    mov qword [rbx + dec.Pm4DecodeOpts.khd_len], amd_khd_end - amd_khd_bin
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_AMD
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_AMD_GFX103
+    mov dword [rbx + dec.Pm4DecodeOpts.view_mask], dec.PM4_VIEW_SYMBOLIC | dec.PM4_VIEW_PROTOCOL
+    mov dword [rbx + dec.Pm4DecodeOpts.max_ib_depth], 2
+    mov qword [rbx + dec.Pm4DecodeOpts.ib_resolver], 0
+    mov rdi, rbx
+    lea rsi, [amd_proto_valid]
+    mov edx, amd_proto_valid_end - amd_proto_valid
+    lea rcx, [out_buf]
+    mov r8d, 65536
+    lea r9, [stats_buf]
+    call dec.pm4_decode_stream
+    test eax, eax
+    jnz .fail_t10
+    cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 0
+    jne .fail_t10
+
+    // 10b: Valid AMD IB chain (CONTEXT_CONTROL -> INDIRECT_BUFFER -> RELEASE_MEM)
+    mov rdi, rbx
+    lea rsi, [amd_proto_valid_ib]
+    mov edx, amd_proto_valid_ib_end - amd_proto_valid_ib
+    lea rcx, [out_buf]
+    mov r8d, 65536
+    lea r9, [stats_buf]
+    call dec.pm4_decode_stream
+    test eax, eax
+    jnz .fail_t10
+    cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 0
+    jne .fail_t10
+
+    // 10c: Violating AMD #1 (DISPATCH + RELEASE_MEM from idle state 0 => 2 proto_errs)
+    mov rdi, rbx
+    lea rsi, [amd_proto_bad1]
+    mov edx, amd_proto_bad1_end - amd_proto_bad1
+    lea rcx, [out_buf]
+    mov r8d, 65536
+    lea r9, [stats_buf]
+    call dec.pm4_decode_stream
+    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    jne .fail_t10
+    cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 2
+    jne .fail_t10
+
+    // 10d: Violating AMD #2 (CLEAR_STATE after DISPATCH + missing RELEASE_MEM at EOF => 2 proto_errs)
+    mov rdi, rbx
+    lea rsi, [amd_proto_bad2]
+    mov edx, amd_proto_bad2_end - amd_proto_bad2
+    lea rcx, [out_buf]
+    mov r8d, 65536
+    lea r9, [stats_buf]
+    call dec.pm4_decode_stream
+    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    jne .fail_t10
+    cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 2
+    jne .fail_t10
+
+    // 10e: Violating AMD #3 (INDIRECT_BUFFER from idle state 0 without preamble/acquire => 1 proto_err)
+    mov rdi, rbx
+    lea rsi, [amd_proto_bad3]
+    mov edx, amd_proto_bad3_end - amd_proto_bad3
+    lea rcx, [out_buf]
+    mov r8d, 65536
+    lea r9, [stats_buf]
+    call dec.pm4_decode_stream
+    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    jne .fail_t10
+    cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 1
+    jne .fail_t10
+
+    // 10f: Valid Adreno A7xx compute sequence (LOAD_STATE6 -> EXEC_CS -> WAIT_FOR_IDLE -> EVENT_WRITE7)
+    lea rax, [adreno_khd_bin]
+    mov [rbx + dec.Pm4DecodeOpts.khd_base], rax
+    mov qword [rbx + dec.Pm4DecodeOpts.khd_len], adreno_khd_end - adreno_khd_bin
+    mov dword [rbx + dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_QCOM
+    mov dword [rbx + dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_ADRENO_A7XX
+    mov rdi, rbx
+    lea rsi, [adr_proto_valid]
+    mov edx, adr_proto_valid_end - adr_proto_valid
+    lea rcx, [out_buf]
+    mov r8d, 65536
+    lea r9, [stats_buf]
+    call dec.pm4_decode_stream
+    test eax, eax
+    jnz .fail_t10
+    cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 0
+    jne .fail_t10
+
+    // 10g: Violating Adreno A7xx (CP_EXEC_CS from idle state 0 => 1 proto_err)
+    mov rdi, rbx
+    lea rsi, [adr_proto_bad]
+    mov edx, adr_proto_bad_end - adr_proto_bad
+    lea rcx, [out_buf]
+    mov r8d, 65536
+    lea r9, [stats_buf]
+    call dec.pm4_decode_stream
+    cmp eax, dec.PM4_DEC_HAS_ERRORS
+    jne .fail_t10
+    cmp dword [stats_buf + dec.Pm4DecodeStats.proto_errs], 1
+    jne .fail_t10
+
+    lea rdi, [p_t10]
+    call print_cstr
+
     lea rdi, [p_all_ok]
     call print_cstr
     xor edi, edi
@@ -514,6 +622,8 @@ _start:
 .fail_t8: lea rdi, [f_t8]
     jmp .do_fail
 .fail_t9: lea rdi, [f_t9]
+    jmp .do_fail
+.fail_t10: lea rdi, [f_t10]
 .do_fail:
     call print_cstr
     mov edi, 1
@@ -651,6 +761,55 @@ trunc_stream:
     dword 0x70100004
     byte  0xaa, 0xbb, 0xcc
 
+// Protocol v0 synthetic test streams (AMD & Adreno)
+align 4
+amd_proto_valid:
+    dword 0xc0012800, 0x80000000, 0x80000000                                    // CONTEXT_CONTROL (0->1)
+    dword 0xc0065802, 0, 0xffffffff, 0xff, 0, 0, 0xa, 0xc301                    // ACQUIRE_MEM (1->2)
+    dword 0xc0017602, 0x20c, 0x00100000                                         // SET_SH_REG (2->3)
+    dword 0xc0031502, 64, 1, 1, 0x8005                                          // DISPATCH_DIRECT (3->4)
+    dword 0xc0064900, 0x00201528, 0x60000000, 0x10003000, 0, 0, 0, 0            // RELEASE_MEM (4->0)
+amd_proto_valid_end:
+
+amd_proto_valid_ib:
+    dword 0xc0012800, 0x80000000, 0x80000000                                    // CONTEXT_CONTROL (0->1)
+    dword 0xc0023f00, 0x20001000, 0, 0x00800004                                 // INDIRECT_BUFFER (1->1)
+    dword 0xc0064900, 0x00201528, 0x60000000, 0x10003000, 0, 0, 0, 0            // RELEASE_MEM (1->0)
+amd_proto_valid_ib_end:
+
+amd_proto_bad1:
+    dword 0xc0031502, 64, 1, 1, 0x8005                                          // DISPATCH_DIRECT in state 0 (ERR)
+    dword 0xc0064900, 0x00201528, 0x60000000, 0x10003000, 0, 0, 0, 0            // RELEASE_MEM in state 0 (ERR)
+amd_proto_bad1_end:
+
+amd_proto_bad2:
+    dword 0xc0065802, 0, 0xffffffff, 0xff, 0, 0, 0xa, 0xc301                    // ACQUIRE_MEM (0->2)
+    dword 0xc0017602, 0x20c, 0x00100000                                         // SET_SH_REG (2->3)
+    dword 0xc0031502, 64, 1, 1, 0x8005                                          // DISPATCH_DIRECT (3->4)
+    dword 0xc0001200, 0                                                         // CLEAR_STATE in state 4 (ERR)
+    // EOF in state 4 without RELEASE_MEM (ERR)
+amd_proto_bad2_end:
+
+amd_proto_bad3:
+    dword 0xc0023f00, 0x20001000, 0, 0x00800004                                 // INDIRECT_BUFFER in state 0 (ERR)
+amd_proto_bad3_end:
+
+// Adreno Type-7 headers:
+//   CP_LOAD_STATE6 (0x36, cnt=3): odd(3)=1 -> bit15=1, odd(0x36=0b0110110, pop=4)=1 -> bit23=1 => 0x70b68003
+//   CP_EXEC_CS     (0x33, cnt=4): 0x70b30004
+//   CP_WAIT_FOR_IDLE (0x26, cnt=0): 0x70268000
+//   CP_EVENT_WRITE7 (0x46, cnt=4): 0x70460004
+adr_proto_valid:
+    dword 0x70b68003, 0x00000000, 0x10000000, 0x00000000                        // CP_LOAD_STATE6 (0->1)
+    dword 0x70b30004, 0, 16, 4, 1                                               // CP_EXEC_CS (1->2)
+    dword 0x70268000                                                            // CP_WAIT_FOR_IDLE (2->3)
+    dword 0x70460004, 0x08000004, 0x10005000, 0, 0x42                           // CP_EVENT_WRITE7 (3->0)
+adr_proto_valid_end:
+
+adr_proto_bad:
+    dword 0x70b30004, 0, 16, 4, 1                                               // CP_EXEC_CS in state 0 (ERR)
+adr_proto_bad_end:
+
 m_selftest:     byte "selftest", 0
 m_amd_all:      byte "amd-all", 0
 m_amd_sym:      byte "amd-sym", 0
@@ -674,6 +833,7 @@ p_t6:           byte "PASS: undescribed opcode/register + Type-2 filler + Type-1
 p_t7:           byte "PASS: Adreno Type-4/Type-7 parity & reserved-bit errors (6/6)", 10, 0
 p_t8:           byte "PASS: truncated packet & unaligned tail (zero over-read)", 10, 0
 p_t9:           byte "PASS: deterministic fuzz suite (512 malformed AMD/Adreno streams)", 10, 0
+p_t10:          byte "PASS: stateful protocol checker v0 (valid & violating AMD/Adreno streams)", 10, 0
 p_all_ok:       byte "ALL KHD/PM4 SELFTESTS PASSED", 10, 0
 
 f_t1:           byte "FAIL: t1 khd_validate", 10, 0
@@ -685,6 +845,7 @@ f_t6:           byte "FAIL: t6 undescribed/edge cases", 10, 0
 f_t7:           byte "FAIL: t7 Adreno parity errors", 10, 0
 f_t8:           byte "FAIL: t8 truncated/unaligned", 10, 0
 f_t9:           byte "FAIL: t9 fuzz suite", 10, 0
+f_t10:          byte "FAIL: t10 stateful protocol checker v0", 10, 0
 
 align 8
 amd_khd_bin:
