@@ -1,0 +1,377 @@
+// tools/kdb/contract/kdbcheck.asm — Standalone Runtime Contract Validation Driver (`kdbcheck`)
+// Usage:
+//   kdbcheck live [--sym <name>] [--poison <bytes>] <file.kdbg> <binary> [args...]
+//   kdbcheck offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
+// Exit codes: 0=OBSERVED_OK (0 violations, 0 inconclusive), 1=VIOLATION, 2=INCONCLUSIVE, 3=error
+// Pure freestanding Kyogre x86-64 assembly.
+
+bits 64
+org 0x400000
+
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+import "std/str.asm" as str
+import "std/mem.asm" as mem
+import "std/fmt.asm" as fmt
+import "std/crypto/sha256.asm" as sha
+import "../api/types.asm" as kapi
+import "tools/kdb/arch/x86/types.asm" as t
+import "tools/kdb/arch/x86/tables.asm" as tbl
+import "tools/kdb/arch/x86/decode.asm" as x86dec
+import "../provenance/kdbg.asm" as kdbg
+import "../trace/format.asm" as kfmt
+import "../trace/crc.asm" as kcrc
+import "../target/linux/abi/ptrace_x64.asm" as pt
+import "../platform/linux/sys.asm" as psys
+import "../platform/linux/io.asm" as io
+import "../core/effects.asm" as eff
+import "../target/linux/memory.asm" as tmem
+import "../target/linux/breakpoints.asm" as bpt
+import "../target/linux/xstate.asm" as xs
+import "../target/linux/ptrace.asm" as ptc
+import "types.asm" as ct
+import "engine.asm" as eng
+import "report.asm" as rep
+import "live.asm" as live
+import "offline.asm" as off
+import "cmd_table.asm" as ctbl
+
+KDBG_MAX_SIZE = 1048576
+BIN_MAX_SIZE  = 1048576
+
+contract parse_u64_dec
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cstr_eq
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  rax, rbx, rcx, rdx, rsi, rdi, rbp, r8..r15, flags
+    stack_max 6400
+    stack_net 0
+    noreturn
+end
+
+// ---- W^X ELF64 Executable Header ----
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
+
+// cstr_eq(rdi=a, rsi=b) -> rax=1 if equal else 0
+cstr_eq:
+    xor ecx, ecx
+.eq_lp:
+    movzx eax, byte [rdi + rcx]
+    movzx edx, byte [rsi + rcx]
+    cmp eax, edx
+    jne .eq_no
+    test eax, eax
+    jz .eq_yes
+    inc rcx
+    jmp .eq_lp
+.eq_yes:
+    mov eax, 1
+    ret
+.eq_no:
+    xor eax, eax
+    ret
+
+// parse_u64_dec(rdi=cstr) -> rax=u64
+parse_u64_dec:
+    xor eax, eax
+    xor ecx, ecx
+.pd_lp:
+    movzx edx, byte [rdi + rcx]
+    sub edx, '0'
+    cmp edx, 9
+    ja .pd_done
+    imul rax, rax, 10
+    add rax, rdx
+    inc rcx
+    jmp .pd_lp
+.pd_done:
+    ret
+
+_start:
+    mov r12, qword [rsp]        // argc
+    lea r13, [rsp + 8]          // argv
+    sub rsp, 64
+    // [rsp+0]  mode (0=live, 1=offline)
+    // [rsp+8]  sym_filter_cstr (or 0)
+    // [rsp+16] poison_bytes
+    // [rsp+24] argi
+
+    cmp r12, 4
+    jb .usage
+
+    mov qword [rsp + 8], 0
+    mov qword [rsp + 16], 512   // default live poison window = 512B
+
+    mov rdi, qword [r13 + 8]
+    lea rsi, [s_live]
+    call cstr_eq
+    test eax, eax
+    jnz .mode_live
+
+    mov rdi, qword [r13 + 8]
+    lea rsi, [s_offline]
+    call cstr_eq
+    test eax, eax
+    jz .usage
+    mov qword [rsp + 0], 1      // offline
+    jmp .parse_opts
+
+.mode_live:
+    mov qword [rsp + 0], 0      // live
+
+.parse_opts:
+    mov qword [rsp + 24], 2     // argi = 2
+.opt_lp:
+    mov rbx, qword [rsp + 24]
+    cmp rbx, r12
+    jae .usage
+    mov rdi, qword [r13 + rbx * 8]
+    lea rsi, [s_opt_sym]
+    call cstr_eq
+    test eax, eax
+    jnz .opt_sym
+
+    mov rbx, qword [rsp + 24]
+    mov rdi, qword [r13 + rbx * 8]
+    lea rsi, [s_opt_psn]
+    call cstr_eq
+    test eax, eax
+    jz .opts_done
+
+    mov rbx, qword [rsp + 24]
+    inc rbx
+    cmp rbx, r12
+    jae .usage
+    mov rdi, qword [r13 + rbx * 8]
+    call parse_u64_dec
+    mov qword [rsp + 16], rax
+    inc rbx
+    mov qword [rsp + 24], rbx
+    jmp .opt_lp
+
+.opt_sym:
+    mov rbx, qword [rsp + 24]
+    inc rbx
+    cmp rbx, r12
+    jae .usage
+    mov rax, qword [r13 + rbx * 8]
+    mov qword [rsp + 8], rax
+    inc rbx
+    mov qword [rsp + 24], rbx
+    jmp .opt_lp
+
+.opts_done:
+    mov rbx, qword [rsp + 24]
+    lea rax, [rbx + 2]
+    cmp rax, r12
+    ja .usage
+
+    // Load & parse .kdbg
+    mov rdi, qword [r13 + rbx * 8]
+    lea rsi, [g_kdbg_buf]
+    mov edx, KDBG_MAX_SIZE
+    call io.read_file
+    test rdx, rdx
+    jz .err_kdbg
+
+    lea rdi, [g_kdbg_view]
+    lea rsi, [g_kdbg_buf]
+    mov rdx, rax
+    call kdbg.parse
+    cmp eax, kdbg.KDBG_OK
+    jne .err_kdbg
+
+    // Initialize ContractOpts
+    lea rdi, [g_opts]
+    mov esi, ct.ContractOpts.SIZE
+    call mem.zero
+    mov rax, qword [rsp + 16]
+    mov qword [g_opts + ct.ContractOpts.poison_bytes], rax
+    mov dword [g_opts + ct.ContractOpts.filter_sym], kdbg.KDBG_NONE
+
+    // Optional --sym filter
+    mov rsi, qword [rsp + 8]
+    test rsi, rsi
+    jz .init_eng
+    lea rdi, [g_kdbg_view]
+    call kdbg.find_sym_by_name
+    test rax, rax
+    jz .err_sym
+    sub rax, qword [g_kdbg_view + kdbg.KdbgView.syms_ptr]
+    xor edx, edx
+    mov ecx, kdbg.KDBG_SYM_SZ
+    div rcx
+    mov dword [g_opts + ct.ContractOpts.filter_sym], eax
+
+.init_eng:
+    lea rdi, [g_engine]
+    lea rsi, [g_kdbg_view]
+    lea rdx, [g_acts]
+    mov ecx, ct.CT_MAX_ACTIVATIONS
+    lea r8, [g_finds]
+    mov r9d, ct.CT_MAX_FINDINGS
+    call eng.ct_init
+
+    mov rbx, qword [rsp + 24]
+    inc rbx
+    cmp qword [rsp + 0], 0
+    jne .run_offline
+
+    // ---- Live mode ----
+    lea rax, [g_live_work]
+    mov qword [g_opts + ct.ContractOpts.work_buf], rax
+    lea rdi, [g_engine]
+    lea rsi, [g_kdbg_view]
+    mov rdx, qword [r13 + rbx * 8]
+    lea rcx, [r13 + rbx * 8]
+    lea r8, [g_opts]
+    call live.ct_live_run
+    test rax, rax
+    js .err_run
+    jmp .report_and_exit
+
+.run_offline:
+    lea rax, [g_off_ktr_buf]
+    mov qword [g_opts + ct.ContractOpts.work_buf], rax
+    xor ecx, ecx
+    xor r8d, r8d
+    lea rax, [rbx + 1]
+    cmp rax, r12
+    jae .off_go
+    push rbx
+    mov rdi, qword [r13 + rax * 8]
+    lea rsi, [g_bin_buf]
+    mov edx, BIN_MAX_SIZE
+    call io.read_file
+    pop rbx
+    test rdx, rdx
+    jz .off_no_bin
+    lea rcx, [g_bin_buf]
+    mov r8, rax
+    jmp .off_go
+.off_no_bin:
+    xor ecx, ecx
+    xor r8d, r8d
+.off_go:
+    lea rdi, [g_engine]
+    lea rsi, [g_kdbg_view]
+    mov rdx, qword [r13 + rbx * 8]
+    lea r9, [g_opts]
+    call off.ct_offline_run
+    test rax, rax
+    js .err_run
+
+.report_and_exit:
+    lea rdi, [g_engine]
+    call rep.ct_print_report
+
+    cmp qword [g_engine + ct.ContractEngine.stats + ct.ContractStats.violations], 0
+    jne .exit_viol
+    cmp qword [g_engine + ct.ContractEngine.stats + ct.ContractStats.inconclusive], 0
+    jne .exit_inc
+    xor edi, edi
+    call linux.exit
+
+.exit_viol:
+    mov edi, 1
+    call linux.exit
+
+.exit_inc:
+    mov edi, 2
+    call linux.exit
+
+.usage:
+    lea rdi, [s_usage]
+    call io.write_cstr
+    mov edi, 3
+    call linux.exit
+
+.err_kdbg:
+    lea rdi, [s_err_kdbg]
+    call io.write_cstr
+    mov edi, 3
+    call linux.exit
+
+.err_sym:
+    lea rdi, [s_err_sym]
+    call io.write_cstr
+    mov edi, 3
+    call linux.exit
+
+.err_run:
+    lea rdi, [s_err_run]
+    call io.write_cstr
+    mov edi, 3
+    call linux.exit
+
+// ---- Emit imported code & read-only data ----
+emit linux.text
+emit mem.text
+emit str.text
+emit fmt.text
+emit sha.text
+emit tbl.rodata
+emit x86dec.text
+emit kdbg.text
+emit kcrc.text
+emit kcrc.rodata
+emit psys.text
+emit io.text
+emit eff.text
+emit tmem.text
+emit bpt.text
+emit xs.text
+emit ptc.text
+emit eng.text
+emit rep.text
+emit rep.rodata
+emit live.text
+emit off.text
+emit ctbl.rodata
+
+s_usage:
+    byte "usage: kdbcheck live [--sym <name>] [--poison <bytes>] <kdbg> <binary> [args...]\n"
+    byte "       kdbcheck offline [--sym <name>] <kdbg> <trace.ktr> [binary]\n", 0
+s_live:      byte "live", 0
+s_offline:   byte "offline", 0
+s_opt_sym:   byte "--sym", 0
+s_opt_psn:   byte "--poison", 0
+s_err_kdbg:  byte "kdbcheck: failed to read or parse .kdbg\n", 0
+s_err_sym:   byte "kdbcheck: symbol not found in .kdbg\n", 0
+s_err_run:   byte "kdbcheck: execution/trace error\n", 0
+
+align 4096
+text_end:
+rw_start:
+    qword 0
+file_end:
+
+region bss, address=file_end
+    g_live_work:   reserve live.LiveWork, align=16
+    g_off_ktr_buf: reserve u8[off.OFF_KTR_MAX], align=16
+    g_kdbg_buf:    reserve u8[KDBG_MAX_SIZE], align=16
+    g_bin_buf:     reserve u8[BIN_MAX_SIZE], align=16
+    g_kdbg_view:   reserve kdbg.KdbgView, align=8
+    g_engine:      reserve ct.ContractEngine, align=8
+    g_acts:        reserve ct.ContractActivation[ct.CT_MAX_ACTIVATIONS], align=16
+    g_finds:       reserve ct.ContractFinding[ct.CT_MAX_FINDINGS], align=8
+    g_opts:        reserve ct.ContractOpts, align=8
+    bss_end:       reserve u8[1], align=1
+end
