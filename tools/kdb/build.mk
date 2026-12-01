@@ -112,7 +112,13 @@ KDB_SRCS := \
 	tools/kdb/capture/gpu/state.asm \
 	tools/kdb/capture/gpu/ktr_emit.asm \
 	tools/kdb/capture/gpu/format.asm \
-	tools/kdb/capture/gpu/commands.asm
+	tools/kdb/capture/gpu/commands.asm \
+	tools/kdb/target/kfd/abi.asm \
+	tools/kdb/target/kfd/sys.asm \
+	tools/kdb/target/kfd/cwsr.asm \
+	tools/kdb/target/kfd/client.asm \
+	tools/kdb/target/kfd/signal.asm \
+	tools/kdb/target/kfd/commands.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb
 
@@ -148,6 +154,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_tui.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gui.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpucap.sh
+	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_kfd.sh
 
 clean-kdb:
 	rm -f $(KDB_BIN)

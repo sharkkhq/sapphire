@@ -121,6 +121,15 @@ import "capture/gpu/ktr_emit.asm" as gktr
 import "target/linux/drm_trace.asm" as dtr
 import "capture/gpu/format.asm" as gfmt
 import "capture/gpu/commands.asm" as gcmds
+import "target/kfd/abi.asm" as kfdabi
+import "target/kfd/sys.asm" as kfdsys
+import "target/kfd/cwsr.asm" as kfdcwsr
+import "target/kfd/client.asm" as kfdcli
+import "target/kfd/signal.asm" as kfdsig
+import "target/kfd/commands.asm" as kfdcmd
+import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
+import "tools/kdb/arch/gpu/rdna/decode.asm" as rdnadec
+import "tools/kdb/arch/gpu/rdna/format.asm" as rdnafmt
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:
@@ -262,7 +271,13 @@ _start:
     mov edx, dctbl.DIFF_REG_COUNT
     call cmdt.cmd_reg_add
 
-    // Initialize GPU capture subsystem & register `gpu` command
+    // Initialize KFD wave-debug session + signal cleanup handlers + GPU capture subsystem
+    lea rdi, [g_kfd_sess]
+    call kfdcli.kfd_session_init
+    lea rdi, [g_kfd_sess]
+    lea rsi, [g_kfd_altstack]
+    mov edx, kfdsig.KFD_ALTSTACK_SIZE
+    call kfdsig.kfd_sig_install
     lea rdi, [g_gpu_sess]
     lea rsi, [g_gpu_ib_pool]
     mov edx, 262144
@@ -535,6 +550,9 @@ _start:
     jmp .repl_loop
 
 .exit_ok:
+    // Mandatory KFD cleanup on every normal exit path
+    lea rdi, [g_kfd_sess]
+    call kfdcli.kfd_detach
     mov edi, dword [g_exit_code]
     call linux.exit
 
@@ -8855,22 +8873,35 @@ contract cmd_gpu
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 6400
+    stack_max 10208
     stack_net 0
 end
 cmd_gpu:
-    push rbx
-    lea rdx, [g_sub_argv]
-    mov ecx, 30
-    lea r8, [g_sub_strbuf]
-    mov r9d, 4096
-    call tokenize_to_cstr_argv
-    lea rdi, [g_gpu_cli]
-    mov rsi, rax
-    lea rdx, [g_sub_argv]
-    call gcmds.gpu_dispatch_argv
-    xor eax, eax
-    pop rbx
+    frame save rbx, r12, align 16
+        mov rbx, rdi                // args_ptr
+        mov r12, rsi                // args_end
+        mov rdx, rdi
+        mov rcx, rsi
+        sub rcx, rdi
+        lea rdi, [g_kfd_sess]
+        mov esi, dword [g_ctx + kapi.TargetCtx.pid]
+        call kfdcmd.kfd_cmd_dispatch
+        test rax, rax
+        jnz .gpu_done
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [g_sub_argv]
+        mov ecx, 30
+        lea r8, [g_sub_strbuf]
+        mov r9d, 4096
+        call tokenize_to_cstr_argv
+        lea rdi, [g_gpu_cli]
+        mov rsi, rax
+        lea rdx, [g_sub_argv]
+        call gcmds.gpu_dispatch_argv
+    .gpu_done:
+        xor eax, eax
+    end
     ret
 
 // ---- Emitted Module Code Regions ----
@@ -8968,6 +8999,13 @@ emit gktr.text
 emit dtr.text
 emit gfmt.text
 emit gcmds.text
+emit kfdsys.text
+emit kfdcwsr.text
+emit kfdcli.text
+emit kfdsig.text
+emit kfdcmd.text
+emit rdnadec.text
+emit rdnafmt.text
 
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
@@ -9012,6 +9050,12 @@ emit dtr.rodata
 emit gfmt.rodata
 emit gcmds.rodata
 emit mlive.rodata
+emit kfdsys.rodata
+emit kfdcli.rodata
+emit kfdsig.rodata
+emit kfdcmd.rodata
+emit rdnatbl.rodata
+emit rdnafmt.rodata
 
 // ---- Read-Only Strings ----
 s_opt_g:       byte "-g", 0
@@ -9669,6 +9713,7 @@ text_end:
 rw_start:
     qword 0
     emit tlin.data
+    emit kfdsig.data
 file_end:
 
 region bss, address=file_end
@@ -9723,6 +9768,9 @@ region bss, address=file_end
     g_perf_cmds:      reserve cmdt.CmdDesc[pcmds.PERF_REG_COUNT], align=8
     g_contract_cmds:  reserve cmdt.CmdDesc[ctbl.CONTRACT_REG_COUNT], align=8
     g_diff_cmds:      reserve cmdt.CmdDesc[dctbl.DIFF_REG_COUNT], align=8
+    g_kfd_cmds:       reserve cmdt.CmdDesc[kfdcmd.KFD_REG_COUNT], align=8
+    g_kfd_sess:       reserve kfdcli.KfdSession, align=16
+    g_kfd_altstack:   reserve u8[kfdsig.KFD_ALTSTACK_SIZE], align=16
 
     // Wave 4 unified subsystem state (zero-initialized BSS, 0 bytes on disk)
     g_sub_argv:       reserve u64[32], align=8
