@@ -1458,14 +1458,26 @@ parse_struct_decl:
     ldr x1, [x26, kyogre.TK_TEXT]
     bl sys.str_join_dot
     mov x3, x0                  // "sname.field"
-    ldr x0, [sp, 96 + 16]
-    ldr x1, [sp, 104 + 16]
+    str x3, [sp, -16]!
+    ldr x0, [sp, 96 + 32]
+    ldr x1, [sp, 104 + 32]
     mov x2, x23
     mov x4, x25                 // off
     mov x5, 0
     mov x6, x22
     ldr x7, [x26, kyogre.TK_LINE]
     bl add_const_int
+    ldr x3, [sp], 16
+    ldr x0, [x28, kyogre.ST_COLLECT_ADV]
+    cbz x0, .af_no_cb
+    ldr x0, [sp, 96 + 16]       // mod_idx
+    mov x1, x24                 // sname
+    mov x2, x3                  // "sname.field"
+    mov x3, x25                 // off
+    mov x4, x22                 // file
+    ldr x5, [x26, kyogre.TK_LINE]
+    bl advise_contracts.maybe_record_cb_field
+.af_no_cb:
     ldr x12, [sp], 16
     add x25, x25, x12
     b .st_lp
