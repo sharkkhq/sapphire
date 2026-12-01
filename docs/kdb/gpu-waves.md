@@ -71,10 +71,10 @@ Layout starting at `ctx_save_restore_address`:
   3. *Helper supervisor process holding a pipe to `kdb`:* Cannot issue `DBG_TRAP DISABLE` for another process's `kfd` attachment unless the helper itself owns `/dev/kfd` and the `ptrace` relationship, and still cannot protect against `SIGKILL` of the helper.
   4. *Conclusion:* In userspace, catching all catchable termination/crash signals on an alternate stack (implemented in `signal.asm`) plus never using `SIGKILL` in test harnesses (implemented in `tests/kdb/test_kfd.sh`) is the soundest mitigation without a kernel fix in `amdkfd`.
 
-## 5. Kernel Hazards & Upstream Bug Reports (Ready to File — Do Not File Automatically)
+## 5. Kernel Hazards (tracked in sharkkhq/kyogre#1, #2, #3)
 
 <a id="kernel-hazard-1-sigkill-deadlock"></a>
-### Kernel Hazard #1: `SIGKILL` of `DBG_TRAP` Debugger Wedges `kfd_process_notifier_release` / `synchronize_srcu`
+### Kernel Hazard #1 (#2): `SIGKILL` of `DBG_TRAP` Debugger Wedges `kfd_process_notifier_release` / `synchronize_srcu`
 
 #### Summary
 `SIGKILL`ing an unprivileged `ptrace` debugger while `AMDKFD_IOC_DBG_TRAP` (`KFD_IOC_DBG_TRAP_ENABLE`) is active on a tracee with an active KFD compute queue wedges the exiting debugger in uninterruptible sleep (`D` state) inside `kfd_process_notifier_release`, leaves the tracee as a `Z`-state zombie, and blocks all subsequent `/dev/kfd` closes system-wide in `synchronize_srcu` (requiring a reboot to clear).
@@ -119,7 +119,7 @@ Layout starting at `ctx_save_restore_address`:
 - **Actual:** PID `992032` remains permanently stuck in `D` state inside `kfd_process_notifier_release` past `queue_preemption_timeout_ms` (>10 minutes), PID `992030` remains a `ptrace` zombie (`ZN`), and every subsequent process that opens and closes `/dev/kfd` blocks permanently in `D` state inside `synchronize_srcu`.
 
 <a id="kernel-hazard-2-gfx1032-suspend-oops"></a>
-### Kernel Hazard #2: Kernel NULL-Pointer Dereference in `suspend_queues+0x6d8` on Multi-GPU Non-MES `gfx1032` (`CR2=0x88`)
+### Kernel Hazard #2 (#1): Kernel NULL-Pointer Dereference in `suspend_queues+0x6d8` on Multi-GPU Non-MES `gfx1032` (`CR2=0x88`)
 
 #### Summary
 On a multi-GPU host (`p->n_pdds == 2`: `pdds[0]` = `gfx1032`/`gpu_id=57311`, `pdds[1]` = `gfx1036`/`gpu_id=6471`), issuing `AMDKFD_IOC_DBG_TRAP` (`KFD_IOC_DBG_TRAP_SUSPEND_QUEUES`) against a process that created a queue on `pdds[0]` without calling `AMDKFD_IOC_ACQUIRE_VM` on `pdds[1]` triggers a supervisor NULL-pointer dereference (`CR2=0x88`, `RDX=0`) inside `suspend_queues+0x6d8/0x800 [amdgpu]`, killing the debugger in kernel mode with IRQs disabled (`taint=128`), wedging the debugger in `D`-state inside `kfd_process_notifier_release_internal`, and stranding the tracee in `ptrace_stop` until reboot.
@@ -208,7 +208,7 @@ When this oops occurred during Wave 6 validation, **PID `67161` (`kdb`) remained
 
 Captured via full ptrace syscall/ioctl tracing of working `libhsakmt` vs. failing direct-KFD binaries and bisected one change at a time:
 
-1. **Root cause #1 — `amdgpu_vm_make_compute()` race with `amdgpu_vm_init()`'s async SDMA root-PD clear (`CPF UTCL2 PERMISSION_FAULTS=0x3` on `wptr`; arguably Upstream Kernel Bug #3):**
+1. **Root cause #1 (#3) — `amdgpu_vm_make_compute()` race with `amdgpu_vm_init()`'s async SDMA root-PD clear (`CPF UTCL2 PERMISSION_FAULTS=0x3` on `wptr`; arguably Upstream Kernel Bug #3):**
    - `open("/dev/dri/renderD*")` calls `amdgpu_driver_open_kms()` (`drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c:1476`) -> `amdgpu_vm_init()` (`amdgpu_vm.c:2549`), which queues an asynchronous SDMA job (`amdgpu_vm_pt_clear`) to zero the root page directory (`vm->root.bo`).
    - `AMDKFD_IOC_ACQUIRE_VM` calls `amdgpu_vm_make_compute()` (`amdgpu_vm.c:2620-2645`). When `vm->use_cpu_for_update == false` (SDMA VM updates, the default on GFX10.3), `amdgpu_vm_make_compute()` **skips** `amdgpu_bo_sync_wait(vm->root.bo, ...)` and unconditionally overwrites `vm->last_update = dma_fence_get_stub()`, dropping the fence of the in-flight root-PD clear. A fast client that maps BOs and rings the doorbell within ~1 ms races with the root-PD clear, leaving invalid/unreadable PTEs (`PERMISSION_FAULTS=0x3`). This is arguably a third upstream kernel bug worth reporting (`amdgpu_vm_make_compute` should wait on `vm->root.bo` or preserve `vm->last_update` even when `!vm->use_cpu_for_update`).
    - `libhsakmt` avoids this inadvertently because `libdrm`'s `amdgpu_device_initialize()` duplicates the render fd (`fcntl(F_DUPFD_CLOEXEC)`) and closes the original fd — and `close()` invokes `amdgpu_flush()` (`amdgpu_drv.c:3036`), which synchronously calls `amdgpu_vm_wait_idle(&fpriv->vm)`.
