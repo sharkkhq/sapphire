@@ -118,6 +118,8 @@ import "decode/pm4.asm" as pm4
 import "target/linux/drm_abi.asm" as dabi
 import "capture/gpu/state.asm" as gst
 import "capture/gpu/ktr_emit.asm" as gktr
+import "capture/gpu/msm.asm" as msm
+import "capture/gpu/dxg.asm" as dxgcap
 import "target/linux/drm_trace.asm" as dtr
 import "capture/gpu/format.asm" as gfmt
 import "capture/gpu/commands.asm" as gcmds
@@ -8996,6 +8998,8 @@ emit mlive.text
 emit pm4.text
 emit gst.text
 emit gktr.text
+emit msm.text
+emit dxgcap.text
 emit dtr.text
 emit gfmt.text
 emit gcmds.text

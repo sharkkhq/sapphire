@@ -16,6 +16,8 @@ import "drm_abi.asm" as dabi
 import "../../api/event.asm" as ev
 import "../../capture/gpu/state.asm" as gst
 import "../../capture/gpu/ktr_emit.asm" as gktr
+import "../../capture/gpu/msm.asm" as msm
+import "../../capture/gpu/dxg.asm" as dxgcap
 
 // Pending syscall kind tags for GpuTidState.pending_kind
 PEND_NONE   = 0
@@ -206,7 +208,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 5248
+        stack_max 5696
         stack_net 0
     end
 end
@@ -1513,9 +1515,10 @@ if_arch x86_64
         mov dword [rdi + dabi.GpuDriverHooks.driver_kind], dabi.GPU_DRV_MSM
         mov dword [rdi + dabi.GpuDriverHooks.vendor_id], 0x5143
         mov dword [rdi + dabi.GpuDriverHooks.default_gen], 1
-        mov dword [rdi + dabi.GpuDriverHooks.flags], 0
-        lea rax, [rel msm_on_ioctl_stub]
+        mov dword [rdi + dabi.GpuDriverHooks.flags], 1
+        lea rax, [rel msm.msm_on_ioctl_enter]
         mov qword [rdi + dabi.GpuDriverHooks.on_ioctl_enter], rax
+        lea rax, [rel msm.msm_on_ioctl_exit]
         mov qword [rdi + dabi.GpuDriverHooks.on_ioctl_exit], rax
         mov qword [rdi + dabi.GpuDriverHooks.poll_fence], 0
         mov qword [rdi + dabi.GpuDriverHooks.query_timestamp], 0
@@ -1526,9 +1529,10 @@ if_arch x86_64
         mov dword [rdi + dabi.GpuDriverHooks.driver_kind], dabi.GPU_DRV_DXG
         mov dword [rdi + dabi.GpuDriverHooks.vendor_id], 0x5143
         mov dword [rdi + dabi.GpuDriverHooks.default_gen], 1
-        mov dword [rdi + dabi.GpuDriverHooks.flags], 0
-        lea rax, [rel dxg_on_ioctl_stub]
+        mov dword [rdi + dabi.GpuDriverHooks.flags], 1
+        lea rax, [rel dxgcap.dxg_on_ioctl_enter]
         mov qword [rdi + dabi.GpuDriverHooks.on_ioctl_enter], rax
+        lea rax, [rel dxgcap.dxg_on_ioctl_exit]
         mov qword [rdi + dabi.GpuDriverHooks.on_ioctl_exit], rax
         mov qword [rdi + dabi.GpuDriverHooks.poll_fence], 0
         mov qword [rdi + dabi.GpuDriverHooks.query_timestamp], 0
@@ -1816,7 +1820,17 @@ if_arch x86_64
         mov rdx, qword [r14 + gst.GpuTidState.arg1]     // req
         mov rcx, qword [r14 + gst.GpuTidState.arg2]     // arg_ptr
         mov r8, rax                                     // enter_ns
+        cmp dword [rbx + gst.GpuCapSession.driver_kind], dabi.GPU_DRV_MSM
+        je .rl_ent_msm
+        cmp dword [rbx + gst.GpuCapSession.driver_kind], dabi.GPU_DRV_DXG
+        je .rl_ent_dxg
         call amdgpu_on_ioctl_enter
+        jmp .rl_cont_zero
+    .rl_ent_msm:
+        call msm.msm_on_ioctl_enter
+        jmp .rl_cont_zero
+    .rl_ent_dxg:
+        call dxgcap.dxg_on_ioctl_enter
         jmp .rl_cont_zero
 
         // ---- Syscall EXIT ----
@@ -1926,7 +1940,17 @@ if_arch x86_64
         mov rdi, rbx
         mov rsi, r14
         mov rdx, qword [rsp + 16 + pt.UserRegsX64.rax]  // ret_val
+        cmp dword [rbx + gst.GpuCapSession.driver_kind], dabi.GPU_DRV_MSM
+        je .rl_ex_msm
+        cmp dword [rbx + gst.GpuCapSession.driver_kind], dabi.GPU_DRV_DXG
+        je .rl_ex_dxg
         call amdgpu_on_ioctl_exit
+        jmp .rl_cont_zero
+    .rl_ex_msm:
+        call msm.msm_on_ioctl_exit
+        jmp .rl_cont_zero
+    .rl_ex_dxg:
+        call dxgcap.dxg_on_ioctl_exit
 
     .rl_cont_zero:
         mov edi, dabi.PTRACE_SYSCALL
@@ -1995,7 +2019,12 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 24
+        // [rsp+0]       = next_cursor
+        // [rsp+8]       = payload_ptr
+        // [rsp+16]      = rec_ptr
+        // [rsp+24..87]  = GpuOfflineMemCtx (64B)
+        // [rsp+88..215] = GpuTidState (128B)
+        sub rsp, 216
         mov rbx, rdi                // session
         mov r12, rsi                // buf_ptr
         mov r13, rdx                // buf_len
@@ -2008,6 +2037,17 @@ if_arch x86_64
         jne .rp_fail
         mov eax, dword [r12 + dabi.GpuTranscriptHdr.driver_kind]
         mov dword [rbx + gst.GpuCapSession.driver_kind], eax
+        cmp eax, dabi.GPU_DRV_MSM
+        je .rp_set_qcom
+        cmp eax, dabi.GPU_DRV_DXG
+        je .rp_set_qcom
+        mov dword [rbx + gst.GpuCapSession.vendor_id], 0x1002
+        mov dword [rbx + gst.GpuCapSession.gen_mask], 1
+        jmp .rp_drv_ok
+    .rp_set_qcom:
+        mov dword [rbx + gst.GpuCapSession.vendor_id], 0x5143
+        mov dword [rbx + gst.GpuCapSession.gen_mask], 1
+    .rp_drv_ok:
         mov r14d, dword [r12 + dabi.GpuTranscriptHdr.rec_count]
         mov r15d, dabi.GpuTranscriptHdr.SIZE    // cursor
 
@@ -2027,8 +2067,10 @@ if_arch x86_64
         mov qword [rsp + 8], r10
         mov qword [rsp + 16], r8    // rec_ptr
 
-        inc qword [rbx + gst.GpuCapSession.ioctl_total]
         mov eax, dword [r8 + dabi.GpuTranscriptRec.rec_type]
+        cmp eax, dabi.TREC_RAW_IOCTL
+        je .rp_raw_ioctl
+        inc qword [rbx + gst.GpuCapSession.ioctl_total]
         cmp eax, dabi.TREC_OPEN
         je .rp_open
         cmp eax, dabi.TREC_CTX
@@ -2055,6 +2097,89 @@ if_arch x86_64
         je .rp_gem_close
         cmp eax, dabi.TREC_SYNCOBJ_WAIT
         je .rp_syncobj
+        jmp .rp_next
+
+    .rp_raw_ioctl:
+        // Validate enter_len + exit_len <= payload_len
+        mov ecx, dword [r8 + dabi.GpuTranscriptRec.payload_len]
+        mov r9, qword [r8 + dabi.GpuTranscriptRec.arg2]     // enter_len
+        mov r10, qword [r8 + dabi.GpuTranscriptRec.arg3]    // exit_len
+        cmp r9, rcx
+        ja .rp_next
+        mov rax, rcx
+        sub rax, r9
+        cmp r10, rax
+        ja .rp_next
+
+        // Populate GpuOfflineMemCtx at [rsp+24..87]
+        mov rax, qword [r8 + dabi.GpuTranscriptRec.arg4]    // arg_va
+        mov qword [rsp + 24 + dabi.GpuOfflineMemCtx.arg_va], rax
+        mov r11, qword [rsp + 8]                            // payload_ptr
+        mov qword [rsp + 24 + dabi.GpuOfflineMemCtx.enter_ptr], r11
+        mov qword [rsp + 24 + dabi.GpuOfflineMemCtx.enter_len], r9
+        lea rax, [r11 + r9]
+        mov qword [rsp + 24 + dabi.GpuOfflineMemCtx.exit_ptr], rax
+        mov qword [rsp + 24 + dabi.GpuOfflineMemCtx.exit_len], r10
+        add rax, r10
+        mov qword [rsp + 24 + dabi.GpuOfflineMemCtx.aux_ptr], rax
+        sub rcx, r9
+        sub rcx, r10
+        mov qword [rsp + 24 + dabi.GpuOfflineMemCtx.aux_len], rcx
+        mov dword [rsp + 24 + dabi.GpuOfflineMemCtx.is_exit], 0
+
+        // Zero GpuTidState at [rsp+88..215] (16 qwords) and populate offline fields
+        xor eax, eax
+        mov ecx, 16
+    .rp_z_tid:
+        mov qword [rsp + 88 + rcx*8 - 8], rax
+        dec ecx
+        jnz .rp_z_tid
+        mov rax, qword [r8 + dabi.GpuTranscriptRec.arg0]    // ioctl_req
+        mov qword [rsp + 88 + gst.GpuTidState.arg1], rax
+        mov rax, qword [r8 + dabi.GpuTranscriptRec.arg4]    // arg_va
+        mov qword [rsp + 88 + gst.GpuTidState.arg2], rax
+        lea rax, [rsp + 24]
+        mov qword [rsp + 88 + gst.GpuTidState.arg4], rax    // &GpuOfflineMemCtx
+        mov rax, qword [r8 + dabi.GpuTranscriptRec.enter_ns]
+        mov qword [rsp + 88 + gst.GpuTidState.enter_ns], rax
+
+        // Dispatch enter/exit to vendor decoder by session.driver_kind
+        cmp dword [rbx + gst.GpuCapSession.driver_kind], dabi.GPU_DRV_MSM
+        je .rp_raw_msm
+        cmp dword [rbx + gst.GpuCapSession.driver_kind], dabi.GPU_DRV_DXG
+        je .rp_raw_dxg
+        jmp .rp_next
+
+    .rp_raw_msm:
+        mov rdi, rbx
+        lea rsi, [rsp + 88]
+        mov rdx, qword [r8 + dabi.GpuTranscriptRec.arg0]    // req
+        mov rcx, qword [r8 + dabi.GpuTranscriptRec.arg4]    // arg_va
+        mov r8, qword [r8 + dabi.GpuTranscriptRec.enter_ns]
+        call msm.msm_on_ioctl_enter
+        mov dword [rsp + 24 + dabi.GpuOfflineMemCtx.is_exit], 1
+        mov r8, qword [rsp + 16]
+        mov rdi, rbx
+        lea rsi, [rsp + 88]
+        mov rdx, qword [r8 + dabi.GpuTranscriptRec.arg1]    // ret_val
+        mov rcx, qword [r8 + dabi.GpuTranscriptRec.exit_ns]
+        call msm.msm_on_ioctl_exit
+        jmp .rp_next
+
+    .rp_raw_dxg:
+        mov rdi, rbx
+        lea rsi, [rsp + 88]
+        mov rdx, qword [r8 + dabi.GpuTranscriptRec.arg0]    // req
+        mov rcx, qword [r8 + dabi.GpuTranscriptRec.arg4]    // arg_va
+        mov r8, qword [r8 + dabi.GpuTranscriptRec.enter_ns]
+        call dxgcap.dxg_on_ioctl_enter
+        mov dword [rsp + 24 + dabi.GpuOfflineMemCtx.is_exit], 1
+        mov r8, qword [rsp + 16]
+        mov rdi, rbx
+        lea rsi, [rsp + 88]
+        mov rdx, qword [r8 + dabi.GpuTranscriptRec.arg1]    // ret_val
+        mov rcx, qword [r8 + dabi.GpuTranscriptRec.exit_ns]
+        call dxgcap.dxg_on_ioctl_exit
         jmp .rp_next
 
     .rp_open:
@@ -2136,6 +2261,29 @@ if_arch x86_64
         call gst.gpu_bo_find
         test rax, rax
         jz .rp_next
+        mov r8, qword [rsp + 16]                            // rec_ptr
+        // If BO already has a snapshot and arg1 (bo_offset) + payload_len fits, patch in-place (e.g. GPU EOP TS writeback)
+        test dword [rax + gst.GpuBoEntry.flags], gst.GPU_BO_F_HAS_SNAP
+        jz .rp_bo_append
+        mov r9, qword [r8 + dabi.GpuTranscriptRec.arg1]     // bo_offset
+        mov ecx, dword [r8 + dabi.GpuTranscriptRec.payload_len]
+        lea rdx, [r9 + rcx]
+        mov r10d, dword [rax + gst.GpuBoEntry.snap_len]
+        cmp rdx, r10
+        ja .rp_bo_append
+        mov edx, dword [rax + gst.GpuBoEntry.snap_off]
+        add rdx, qword [rbx + gst.GpuCapSession.bo_pool_ptr]
+        add rdx, r9
+        mov rsi, qword [rsp + 8]                            // payload_ptr
+        xor r10d, r10d
+    .rp_bo_patch_lp:
+        cmp r10, rcx
+        jae .rp_next
+        mov r11b, byte [rsi + r10]
+        mov byte [rdx + r10], r11b
+        inc r10
+        jmp .rp_bo_patch_lp
+    .rp_bo_append:
         push rax
         mov r8, qword [rsp + 24]                            // rec_ptr
         mov rdi, rbx
@@ -2325,7 +2473,7 @@ if_arch x86_64
     .rp_fail:
         mov rax, -1
     .rp_done:
-        add rsp, 24
+        add rsp, 216
         pop r15
         pop r14
         pop r13

@@ -1,15 +1,17 @@
 # kdb GPU Submission Capture (`gpucap`)
 
-Live CPU↔GPU submission tracing for Linux `amdgpu` render nodes (`/dev/dri/renderD*`), with portable vendor hook interfaces for `msm`/Adreno and `dxg`.
+CPU↔GPU submission tracing for Linux `amdgpu`, Qualcomm Adreno (`msm`/freedreno DRM), and WSL2 `/dev/dxg` (WDDM D3DKMT) via a portable `GpuDriverHooks` vtable and offline `"KGPU"` v1 transcript replay.
 
 ## Architecture
 
 | Module | Layer | Role |
 |---|---|---|
-| `tools/kdb/target/linux/drm_abi.asm` | 0 | DRM/AMDGPU/MSM/DXG ioctl constants, `GpuDriverHooks` vtable, and `"KGPU"` v1 offline transcript binary schema |
-| `tools/kdb/capture/gpu/state.asm` | 1 | Freestanding BO/VA/CTX/submit/IB/calibration state tables, interval-intersection calibration (`gpu_cal_fit`), `gpu_ib_resolver` for nested `INDIRECT_BUFFER` chains, and `RELEASE_MEM` EOP timestamp scanner |
+| `tools/kdb/target/linux/drm_abi.asm` | 0 | DRM/AMDGPU/MSM/DXG ioctl constants, `GpuDriverHooks` vtable, `"KGPU"` v1 offline transcript binary schema (`TREC_*` incl. `TREC_RAW_IOCTL`), and `GpuOfflineMemCtx` |
+| `tools/kdb/capture/gpu/state.asm` | 1 | Freestanding BO/VA/CTX/submit/IB/calibration state tables, interval-intersection calibration (`gpu_cal_fit`), `gpu_ib_resolver` for nested `INDIRECT_BUFFER` / `CP_INDIRECT_BUFFER` chains, and `RELEASE_MEM` EOP timestamp scanner |
 | `tools/kdb/capture/gpu/ktr_emit.asm` | 2 | Emits `EVT_ENTITY`, `EVT_CMD_PACKET`, `EVT_SYNC`, `EVT_CLOCK_CAL`, `KTR_CHUNK_CLOCK_CAL`, and `KTR_CHUNK_BLOB` into KTR v1 streams |
-| `tools/kdb/target/linux/drm_trace.asm` | 2 | Linux `ptrace` (`PTRACE_SYSCALL` + `PTRACE_O_TRACESYSGOOD`) DRM ioctl tracer, `process_vm_readv` with `PTRACE_PEEKDATA` fallback for `VM_IO`/`PFNMAP` GEM mappings, `pidfd_getfd` non-blocking `WAIT_CS(timeout=0)` fence polling, `AMDGPU_INFO_TIMESTAMP` calibration, and offline KGPU transcript replay |
+| `tools/kdb/capture/gpu/msm.asm` | 2 | Qualcomm Adreno (Linux freedreno MSM DRM) capture decoder, shared live/offline memory reader (`gpu_vendor_read_mem` / `gpu_vendor_read_gpu_va`), and Adreno A7xx `CP_EVENT_WRITE7(EV_WRITE_ALWAYSON)` EOP timestamp scanner |
+| `tools/kdb/capture/gpu/dxg.asm` | 2 | WSL2 `/dev/dxg` (WDDM D3DKMT) capture decoder covering device/context/HW-queue/allocation lifecycle, GPU VA mapping, Lock2/Unlock2, `SubmitCommand` / `SubmitCommandToHwQueue`, sync objects, adapter info, and clock calibration |
+| `tools/kdb/target/linux/drm_trace.asm` | 2 | Linux `ptrace` (`PTRACE_SYSCALL` + `PTRACE_O_TRACESYSGOOD`) DRM ioctl tracer, `process_vm_readv` with `PTRACE_PEEKDATA` fallback for `VM_IO`/`PFNMAP` GEM mappings, `pidfd_getfd` non-blocking `WAIT_CS(timeout=0)` fence polling, `AMDGPU_INFO_TIMESTAMP` calibration, `GpuDriverHooks` registration, and offline KGPU transcript replay |
 | `tools/kdb/capture/gpu/format.asm` | 1 | Pure formatters for `gpu submits`, `gpu ib <n>` (via `tools/kdb/decode/pm4.asm` + KHD), `gpu timeline`, and `gpu bo <va>` |
 | `tools/kdb/capture/gpu/commands.asm` | 2 | Command table (`gpu_fill_cmd_descs`) and CLI dispatcher wired into `tools/kdb/main.asm` |
 | `tools/kdb/capture/gpu_driver.asm` | 2 | Standalone freestanding `kdbgpu` binary |
@@ -51,6 +53,12 @@ gpu bo <va>
 
 KTR traces written by `--out <file.ktr>` emit standard `EVT_CMD_PACKET` and `EVT_SYNC` records, which automatically populate the GPU and SYNC activity lanes in `kdbtui` and `kdbgui` via the existing KIDX LOD query path.
 
-## Portability Hooks
+## Portability Hooks & Vendor Backends
 
-`GpuDriverHooks` (`tools/kdb/target/linux/drm_abi.asm`) decouples ioctl interception, fence polling, and timestamp calibration from vendor protocols. `drm_init_amdgpu_hooks` implements full `amdgpu` tracing; `drm_init_msm_hooks` (Adreno) and `drm_init_dxg_hooks` (WSL2/Windows DXG) provide registered hook slots for future vendor backends.
+`GpuDriverHooks` (`tools/kdb/target/linux/drm_abi.asm`) decouples ioctl interception, fence polling, and timestamp calibration from vendor protocols:
+
+- **`amdgpu`** (`drm_init_amdgpu_hooks`): full live ptrace + offline transcript capture for AMD RDNA2/RDNA3.
+- **`msm` / Adreno** (`drm_init_msm_hooks`, `tools/kdb/capture/gpu/msm.asm`): verified against Linux kernel uAPI `<drm/msm_drm.h>` (cross-checked against `std/abi/drm.asm`, 0 mismatches). Tracks `DRM_IOCTL_MSM_GET_PARAM` (`GPU_ID`, `CHIP_ID`, `TIMESTAMP` at 19.2 MHz XO clock), `SUBMITQUEUE_NEW`/`CLOSE`, `GEM_NEW`, `GEM_INFO` (`GET_OFFSET`, `GET_IOVA`/`SET_IOVA`), `GEM_SUBMIT` (`bos[]`, `cmds[]`, kernel fence, `in_syncobjs`/`out_syncobjs`), `WAIT_FENCE`, `GEM_CLOSE`, and `SYNCOBJ_WAIT`. Decodes Adreno PM4 Type-4/Type-7 via `adreno_a7xx.khd`, follows `CP_INDIRECT_BUFFER` through the captured VA map, and scans `CP_EVENT_WRITE7(EV_WRITE_ALWAYSON)` for EOP timestamps.
+- **`dxg` / WSL2 WDDM** (`drm_init_dxg_hooks`, `tools/kdb/capture/gpu/dxg.asm`): verified against Microsoft WSL2 Linux Kernel `include/uapi/misc/d3dkmthk.h` (`linux-msft-wsl-6.18.y`, cross-checked against `std/abi/dxg.asm`, 0 mismatches). Tracks `CreateDevice`/`DestroyDevice`, `CreateContextVirtual`/`DestroyContext`, `CreateHwQueue`/`DestroyHwQueue`, `CreateAllocation`/`DestroyAllocation2`, `MapGpuVirtualAddress`/`FreeGpuVirtualAddress`, `Lock2`/`Unlock2`, `SubmitCommand`/`SubmitCommandToHwQueue`, synchronization objects (`Create`/`Destroy`, `SignalFromGpu2`, `WaitFromCpu`, `WaitFromGpu`, `SignalFromCpu`, HW-queue wait/signal), `QueryAdapterInfo`, and `QueryClockCalibration`.
+
+Offline `"KGPU"` v1 transcripts support `TREC_RAW_IOCTL` (type `14`) carrying raw syscall enter/exit structs plus optional `GpuRawSubBuf` pointer snapshots so offline replay exercises the exact same `msm_on_ioctl_*` and `dxg_on_ioctl_*` decoders as live tracing.
