@@ -4013,16 +4013,17 @@ run_kscript_file:
     mov rcx, rsp
     lea r8, [rsp + 64]
     call ksb.ks_host_run_script
-    test rax, rax
+    mov rbx, rax
+    test eax, eax
     jz .ok
-    cmp rax, ks.KS_ERR_ASSERT_FAIL
+    cmp eax, ks.KS_ERR_ASSERT_FAIL
     je .afail
-    cmp rax, ks.KS_ERR_INCONCLUSIVE
+    cmp eax, ks.KS_ERR_INCONCLUSIVE
     je .ainc
     lea rdi, [s_ks_err]
     call io.write_cstr
-    neg rax
-    mov rdi, rax
+    movsxd rdi, ebx
+    neg rdi
     call io.write_dec64
     call io.write_nl
     mov dword [g_exit_code], 1
@@ -6032,16 +6033,17 @@ cmd_assert:
     mov rcx, rsp
     lea r8, [rsp + 64]
     call ksb.ks_host_run_script
-    cmp rax, ks.KS_OK
-    je .pass
-    cmp rax, ks.KS_ERR_ASSERT_FAIL
+    mov rbx, rax
+    test eax, eax
+    jz .pass
+    cmp eax, ks.KS_ERR_ASSERT_FAIL
     je .afail
-    cmp rax, ks.KS_ERR_INCONCLUSIVE
+    cmp eax, ks.KS_ERR_INCONCLUSIVE
     je .ainc
     lea rdi, [s_ks_err]
     call io.write_cstr
-    neg rax
-    mov rdi, rax
+    movsxd rdi, ebx
+    neg rdi
     call io.write_dec64
     call io.write_nl
     mov dword [g_exit_code], 1

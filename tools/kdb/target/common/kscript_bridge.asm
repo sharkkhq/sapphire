@@ -781,6 +781,7 @@ if_arch x86_64
         mov rcx, rsp
         mov r8, r12
         call ksvm.ks_run
+        movsxd rax, eax
     .out:
         add rsp, 40
         pop r13
