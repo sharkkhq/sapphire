@@ -1126,7 +1126,12 @@ if_arch x86_64
         jmp .fo_done
 
     .fo_za_slice:
-        // {za<reg_id><h|v>.<arr>[w<lane+12>, <imm>]}
+        // mem_flags:
+        //   bit0: 0=h, 1=v (when bit2==0)
+        //   bit1: wrap in { ... }
+        //   bit2: 1=ZA array ("za.<arr>[w<8+lane>, ...]"), 0=ZA tile ("za<reg_id><h|v>.<arr>[w<12+lane>, ...]")
+        //   bit3: 1=hex range "0x<imm>:0x<imm+aux>"
+        //   bits[5:4]: 1=", vgx2", 2=", vgx4"
         test byte [rbx + t.A64Operand.mem_flags], 2
         jz .fzs_nb1
         mov al, '{'
@@ -1136,6 +1141,8 @@ if_arch x86_64
         call _fmt_ch
         mov al, 'a'
         call _fmt_ch
+        test byte [rbx + t.A64Operand.mem_flags], 4
+        jnz .fzs_dot
         movzx eax, byte [rbx + t.A64Operand.reg_id]
         call _fmt_u64_dec
         mov al, 'h'
@@ -1144,6 +1151,7 @@ if_arch x86_64
         mov al, 'v'
     .fzs_hv:
         call _fmt_ch
+    .fzs_dot:
         mov al, '.'
         call _fmt_ch
         movzx eax, byte [rbx + t.A64Operand.arr]
@@ -1156,12 +1164,52 @@ if_arch x86_64
         mov al, 'w'
         call _fmt_ch
         movzx eax, byte [rbx + t.A64Operand.lane]
+        test byte [rbx + t.A64Operand.mem_flags], 4
+        jnz .fzs_w8
         add eax, 12
+        jmp .fzs_wgo
+    .fzs_w8:
+        add eax, 8
+    .fzs_wgo:
         call _fmt_u64_dec
         lea rsi, [rel _fmt_s_cm]
         call _fmt_cstr
+        test byte [rbx + t.A64Operand.mem_flags], 8
+        jnz .fzs_range
         mov rax, qword [rbx + t.A64Operand.imm]
         call _fmt_u64_dec
+        jmp .fzs_vgx
+    .fzs_range:
+        lea rsi, [rel _fmt_s_0x]
+        call _fmt_cstr
+        mov rax, qword [rbx + t.A64Operand.imm]
+        call _fmt_u64_hex
+        mov al, ':'
+        call _fmt_ch
+        lea rsi, [rel _fmt_s_0x]
+        call _fmt_cstr
+        mov rax, qword [rbx + t.A64Operand.imm]
+        add rax, qword [rbx + t.A64Operand.aux]
+        call _fmt_u64_hex
+    .fzs_vgx:
+        movzx eax, byte [rbx + t.A64Operand.mem_flags]
+        shr eax, 4
+        and eax, 3
+        test eax, eax
+        jz .fzs_cl
+        push rax
+        lea rsi, [rel _fmt_s_cm]
+        call _fmt_cstr
+        mov al, 'v'
+        call _fmt_ch
+        mov al, 'g'
+        call _fmt_ch
+        mov al, 'x'
+        call _fmt_ch
+        pop rax
+        shl eax, 1                          // 1->2, 2->4
+        call _fmt_u64_dec
+    .fzs_cl:
         mov al, ']'
         call _fmt_ch
         test byte [rbx + t.A64Operand.mem_flags], 2
