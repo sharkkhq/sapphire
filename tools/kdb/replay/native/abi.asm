@@ -8,6 +8,7 @@ SYS_READ             = 0
 SYS_WRITE            = 1
 SYS_CLOSE            = 3
 SYS_FSTAT            = 5
+SYS_POLL             = 7
 SYS_LSEEK            = 8
 SYS_MMAP             = 9
 SYS_MPROTECT         = 10
@@ -19,8 +20,14 @@ SYS_RT_SIGRETURN     = 15
 SYS_IOCTL            = 16
 SYS_ACCESS           = 21
 SYS_PIPE             = 22
+SYS_SCHED_YIELD      = 24
+SYS_MREMAP           = 25
+SYS_MADVISE          = 28
 SYS_SHMGET           = 29
 SYS_SHMAT            = 30
+SYS_DUP              = 32
+SYS_DUP2             = 33
+SYS_NANOSLEEP        = 35
 SYS_ALARM            = 37
 SYS_SETITIMER        = 38
 SYS_GETPID           = 39
@@ -39,19 +46,41 @@ SYS_PERSONALITY      = 135
 SYS_PRCTL            = 157
 SYS_ARCH_PRCTL       = 158
 SYS_GETTID           = 186
+SYS_FUTEX            = 202
+SYS_GETDENTS64       = 217
 SYS_SET_TID_ADDRESS  = 218
 SYS_CLOCK_GETTIME    = 228
+SYS_CLOCK_NANOSLEEP  = 230
 SYS_EXIT_GROUP       = 231
+SYS_EPOLL_WAIT       = 232
+SYS_EPOLL_CTL        = 233
 SYS_OPENAT           = 257
 SYS_MKDIRAT          = 258
 SYS_NEWFSTATAT       = 262
+SYS_READLINKAT       = 267
 SYS_FACCESSAT        = 269
+SYS_PPOLL            = 271
+SYS_EPOLL_PWAIT      = 281
+SYS_EPOLL_CREATE1    = 291
+SYS_DUP3             = 292
 SYS_PIPE2            = 293
 SYS_PRLIMIT64        = 302
 SYS_PROCESS_VM_WRITEV = 311
 SYS_GETRANDOM        = 318
+SYS_MEMFD_CREATE     = 319
+SYS_RSEQ             = 334
 SYS_IO_URING_SETUP   = 425
 SYS_CLONE3           = 435
+
+// ---- Clone / Futex / mremap / open flags ----
+CLONE_THREAD         = 0x00010000
+FUTEX_WAIT           = 0
+FUTEX_WAKE           = 1
+FUTEX_CMD_MASK       = 0x7f
+MREMAP_MAYMOVE       = 1
+MREMAP_FIXED         = 2
+O_EXCL               = 0x00000080
+AT_SYSINFO_EHDR      = 33
 
 // ---- Personality / prctl / arch_prctl Constants ----
 ADDR_NO_RANDOMIZE    = 0x00040000
@@ -101,9 +130,12 @@ PERF_IOC_DISABLE     = 0x2401
 PERF_IOC_RESET       = 0x2403
 PERF_IOC_PERIOD      = 0x40082404
 
-// ---- Skid Margin for Zen 4 PMU Overflow ----
+// ---- Skid Margin & Multi-Thread Preemption Quantum ----
 // rr uses 10,000 nominal skid allowance on Zen 4; we stop at least SKID_MARGIN branches early.
 RR_SKID_MARGIN       = 10000
+RR_PREEMPT_QUANTUM   = 50000        // RCBs per thread timeslice when >1 thread is runnable
+RR_MAX_THREADS       = 16
+RR_MAX_OWNED_FDS     = 64
 
 // ---- Syscall Classification ----
 SYSCALL_REFUSE       = -1
@@ -118,10 +150,13 @@ RR_EV_RDTSC          = 4
 RR_EV_RDTSCP         = 5
 RR_EV_CPUID          = 6
 RR_EV_EXIT           = 7
+RR_EV_SCHED          = 8            // preemption / scheduling decision at (tid, rcb_count, rip)
 
 // ---- Record Flags ----
 RR_FLAG_EXEC_SYSCALL = 0x0001
 RR_FLAG_MMAP_FILE    = 0x0002
+RR_FLAG_MEM_STREAMED = 0x0004       // mem_len > 256 KiB; payload streamed in following KTR_CHUNK_BLOBs
+RR_FLAG_MMAP_SHARED  = 0x0008       // exclusive MAP_SHARED mapping (replay with MAP_SHARED|MAP_ANONYMOUS)
 
 // ---- Manifest Magic & Version ----
 RR_MANIFEST_MAGIC    = 0x3152524B   // "KRR1"
@@ -159,7 +194,7 @@ end
 assert RrManifest.SIZE == 448
 assert RrManifest.manifest_crc32c == 444
 
-// ---- RrRecordHdr (288 bytes; stored in KTR_CHUNK_NONDET_INPUT followed by mem_len bytes) ----
+// ---- RrRecordHdr (288 bytes; stored in KTR_CHUNK_NONDET_INPUT followed by mem_len bytes unless streamed) ----
 struct RrRecordHdr
     ev_index:        u64            // +0
     ev_type:         u32            // +8
@@ -168,12 +203,31 @@ struct RrRecordHdr
     syscall_nr:      i64            // +24 (or signal number for RR_EV_SIGNAL)
     aux0:            u64            // +32 (syscall rax / rdtsc u64 / cpuid eax|ebx / si_code)
     aux1:            u64            // +40 (mem_out_addr / rdtscp rcx / cpuid ecx|edx)
-    mem_len:         u64            // +48 (trailing payload byte count)
+    mem_len:         u64            // +48 (trailing or streamed payload byte count)
     regs:            u8[216]        // +56 (UserRegsX64)
-    reserved:        u8[16]         // +272
+    xstate_crc32c:   u32            // +272 CRC32C of XMM/YMM/ZMM + MXCSR vector state
+    mxcsr:           u32            // +276 architectural MXCSR register
+    tid:             u32            // +280 thread ID owning this event
+    stream_chunks:   u32            // +284 number of following KTR_CHUNK_BLOBs if RR_FLAG_MEM_STREAMED
 end
 assert RrRecordHdr.SIZE == 288
 assert RrRecordHdr.regs == 56
+
+// ---- Per-Thread State (64 bytes, used in both RrRecState and RrRepState) ----
+struct RrThread
+    tid:             i64            // +0  live Linux TID
+    rec_tid:         i64            // +8  recorded Linux TID
+    perf_fd:         i64            // +16 per-thread pinned RCB perf fd
+    base_rcb:        u64            // +24 accumulated RCB count across overflow counter resets
+    cur_rcb:         u64            // +32 latest RCB count
+    alive:           u32            // +40 1=alive, 0=exited
+    in_syscall:      u32            // +44 1=inside syscall (record)
+    blocked:         u32            // +48 1=blocked in futex_wait (record)
+    after_sysemu:    u32            // +52 (replay)
+    sig_to_deliver:  i32            // +56 pending signal to inject on next resume
+    cur_sc_class:    i32            // +60 syscall class (record)
+end
+assert RrThread.SIZE == 64
 
 // ---- Perf Read Buffer (24 bytes for read_format=3) ----
 struct PerfReadVal

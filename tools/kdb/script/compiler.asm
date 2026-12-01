@@ -13,10 +13,10 @@ end
 
 if_arch x86_64
     contract ks_compile
-        inputs    rdi, rsi, rdx, rcx, r8, r9
+        inputs    rdi, rsi, rdx, rcx, r8, r9, r10, r11
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 21632
+        stack_max 320
         stack_net 0
     end
     contract c_tok_eq
@@ -145,72 +145,71 @@ TOK_RPAREN  = 7
 TOK_COMMA   = 8
 TOK_COLON   = 9
 
-// Compiler capacity limits (fits in stack workspace)
-C_MAX_WORDS  = 64
-C_MAX_INSNS  = 1024
-C_MAX_CONSTS = 256
-C_MAX_STRS   = 2048
-
-// Compiler stack frame layout (base = r12, total = 16440 bytes; 6 pushes 48 + 8 ret + 16440 = 16496, 16B aligned)
-//   [r12 + 0     .. 1535]   words:  KsWordDesc[64]  (1536 bytes)
-//   [r12 + 1536  .. 9727]   insns:  KsInsn[1024]    (8192 bytes)
-//   [r12 + 9728  .. 13823]  consts: KsVal[256]      (4096 bytes)
-//   [r12 + 13824 .. 15871]  strs:   u8[2048]        (2048 bytes)
-//   [r12 + 15872 .. 16439]  meta & lexer state      (568 bytes)
-C_WORDS_OFF  = 0
-C_INSNS_OFF  = 1536
-C_CONSTS_OFF = 9728
-C_STRS_OFF   = 13824
-C_SRC_PTR    = 15872
-C_SRC_LEN    = 15880
-C_SRC_POS    = 15888
-C_LINE       = 15896
-C_COL        = 15900
-C_OUT_BUF    = 15904
-C_OUT_CAP    = 15912
-C_PROFILE    = 15920
-C_ERR_OUT    = 15928
-C_WORD_CNT   = 15936
-C_INSN_CNT   = 15940
-C_CONST_CNT  = 15944
-C_STR_LEN    = 15948
-C_CUR_WSTART = 15952    // starting insn idx of current word being compiled
-C_HAS_PEEK   = 15956
-// Current token (32 bytes)
-C_TOK_KIND   = 15960
-C_TOK_LEN    = 15964
-C_TOK_PTR    = 15968
-C_TOK_VAL    = 15976    // parsed int value (u64/i64)
-C_TOK_IS_NEG = 15984    // 1 if signed negative literal
-C_TOK_LINE   = 15988
-C_TOK_COL    = 15992
-C_TOK_OFF    = 15996
-// Lookahead token (32 bytes)
-C_PEEK_KIND  = 16000
-C_PEEK_LEN   = 16004
-C_PEEK_PTR   = 16008
-C_PEEK_VAL   = 16016
-C_PEEK_NEG   = 16024
-C_PEEK_LINE  = 16028
-C_PEEK_COL   = 16032
-C_PEEK_OFF   = 16036
-// Main word staging (if top-level statements exist before/after word defs)
-C_MAIN_INSNS = 16040    // unused; we compile top-level into main buffer or reorder?
-// Wait: we can compile named words first into C_INSNS, AND keep main's insns in a separate 256-insn staging area OR
-// simply require named words anywhere by recording each word's code_off/code_len in C_INSNS!
-// Since KSC1 allows words to appear in any order in code_off (only word_idx determines DAG order!),
-// we can reserve word_idx = C_WORD_CNT for main at the END, and copy main insns from a 256-insn buffer?
-// Even simpler: main's instructions are emitted into a dedicated 256-insn staging buffer in the frame?
-// Let's check: 256 * 8 = 2048 bytes -> total frame 18488 bytes (18488 + 56 = 18544, 16B aligned). That's <19 KiB and handles arbitrary interleaving of `: word ...` and top-level statements (like §7.2 Sample 3)!
-C_MAIN_BUF   = 16040    // KsInsn[256] = 2048 bytes (16040 .. 18087)
-C_MAIN_CNT   = 18088    // u32
-C_IN_MAIN    = 18092    // u32 (1 = emitting to C_MAIN_BUF, 0 = emitting to C_INSNS)
-C_ERR_CODE   = 18096    // i32
-C_TMP_BUF    = 18104    // 256 bytes scratch for filter string / event spec
-C_PSTACK     = 18360    // 32 x 8 bytes explicit parser continuation stack (kind:u32, aux:u32)
-C_PSP        = 18616    // u32 current parser continuation stack depth
-C_MAX_PDEPTH = 32
-C_FRAME      = 18632    // 18632 + 56 = 18688 (16B aligned)
+// Caller-supplied compiler workspace layout (base = r12, 8-byte aligned):
+//   [r12 + 0    .. 1023]   Fixed header: metadata, lexer tokens, C_TMP_BUF(256), C_PSTACK(256)
+//   [r12 + 1024 .. ws_end] Dynamically partitioned into 16 units (unit = ((ws_cap - 1024) >> 4) & ~15):
+//     words:    1*unit  (KsWordDesc, 24B each, capped at ks.KS_MAX_WORDS)
+//     insns:    5*unit  (KsInsn, 8B each, capped at ks.KS_MAX_INSNS)
+//     main_buf: 2*unit  (KsInsn, 8B each, capped at ks.KS_MAX_INSNS)
+//     consts:   3*unit  (KsVal, 16B each, capped at ks.KS_MAX_CONSTS)
+//     strs:     3*unit  (UTF-8 bytes, capped at ks.KS_MAX_STR_BYTES)
+//     vdepths:  2*unit  (i16 verifier depths, always >= max(insns_cap, main_cap))
+C_SRC_PTR     = 0
+C_SRC_LEN     = 8
+C_SRC_POS     = 16
+C_LINE        = 24
+C_COL         = 28
+C_OUT_BUF     = 32
+C_OUT_CAP     = 40
+C_PROFILE     = 48
+C_ERR_CODE    = 52
+C_ERR_OUT     = 56
+C_ERR_DETAIL  = 64
+C_WORD_CNT    = 72
+C_INSN_CNT    = 76
+C_CONST_CNT   = 80
+C_STR_LEN     = 84
+C_CUR_WSTART  = 88
+C_HAS_PEEK    = 92
+C_MAIN_CNT    = 96
+C_IN_MAIN     = 100
+C_PSP         = 104
+// Current token (40 bytes: 112..151)
+C_TOK_KIND    = 112
+C_TOK_LEN     = 116
+C_TOK_PTR     = 120
+C_TOK_VAL     = 128
+C_TOK_IS_NEG  = 136
+C_TOK_LINE    = 140
+C_TOK_COL     = 144
+C_TOK_OFF     = 148
+// Lookahead token (40 bytes: 152..191)
+C_PEEK_KIND   = 152
+C_PEEK_LEN    = 156
+C_PEEK_PTR    = 160
+C_PEEK_VAL    = 168
+C_PEEK_NEG    = 176
+C_PEEK_LINE   = 180
+C_PEEK_COL    = 184
+C_PEEK_OFF    = 188
+// Dynamic arena slice pointers & capacities (192..263)
+C_WORDS_PTR   = 192
+C_INSNS_PTR   = 200
+C_MAIN_PTR    = 208
+C_CONSTS_PTR  = 216
+C_STRS_PTR    = 224
+C_VDEPTHS_PTR = 232
+C_WORDS_CAP   = 240
+C_INSNS_CAP   = 244
+C_MAIN_CAP    = 248
+C_CONSTS_CAP  = 252
+C_STRS_CAP    = 256
+C_VDEPTHS_CAP = 260
+// Fixed scratch & parser continuation stack
+C_TMP_BUF     = 272     // 256 bytes scratch for filter string / event spec
+C_PSTACK      = 528     // 32 x 8 bytes explicit parser continuation stack (kind:u32, aux:u32)
+C_MAX_PDEPTH  = 32
+C_HDR_SIZE    = 1024    // 16-byte aligned start of dynamic arena slices
 
 // Explicit parser continuation frame kinds (zero recursion)
 CFRAME_TOP_BRACE    = 1
@@ -423,9 +422,10 @@ c_emit_insn:
     cmp dword [r12 + C_IN_MAIN], 0
     jne .cei_main
     mov eax, [r12 + C_INSN_CNT]
-    cmp eax, C_MAX_INSNS
-    jae .cei_lim
-    lea r8, [r12 + C_INSNS_OFF + rax*8]
+    cmp eax, [r12 + C_INSNS_CAP]
+    jae .cei_lim_insns
+    mov r9, [r12 + C_INSNS_PTR]
+    lea r8, [r9 + rax*8]
     mov byte  [r8 + ks.KsInsn.op], dil
     mov byte  [r8 + ks.KsInsn.flags], sil
     mov word  [r8 + ks.KsInsn.imm16], dx
@@ -435,16 +435,23 @@ c_emit_insn:
     ret
 .cei_main:
     mov eax, [r12 + C_MAIN_CNT]
-    cmp eax, 256
-    jae .cei_lim
-    lea r8, [r12 + C_MAIN_BUF + rax*8]
+    cmp eax, [r12 + C_MAIN_CAP]
+    jae .cei_lim_main
+    mov r9, [r12 + C_MAIN_PTR]
+    lea r8, [r9 + rax*8]
     mov byte  [r8 + ks.KsInsn.op], dil
     mov byte  [r8 + ks.KsInsn.flags], sil
     mov word  [r8 + ks.KsInsn.imm16], dx
     mov dword [r8 + ks.KsInsn.imm32], ecx
     inc dword [r12 + C_MAIN_CNT]
     ret
-.cei_lim:
+.cei_lim_insns:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_INSNS
+    mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
+    mov eax, ks.KS_ERR_LIMIT
+    ret
+.cei_lim_main:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_MAIN_INSNS
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
     mov eax, ks.KS_ERR_LIMIT
     ret
@@ -454,19 +461,24 @@ c_patch_imm32:
     cmp dword [r12 + C_IN_MAIN], 0
     jne .cpi_main
     add edi, [r12 + C_CUR_WSTART]
-    mov dword [r12 + C_INSNS_OFF + rdi*8 + ks.KsInsn.imm32], esi
+    mov r8, [r12 + C_INSNS_PTR]
+    mov dword [r8 + rdi*8 + ks.KsInsn.imm32], esi
     ret
 .cpi_main:
-    mov dword [r12 + C_MAIN_BUF + rdi*8 + ks.KsInsn.imm32], esi
+    mov r8, [r12 + C_MAIN_PTR]
+    mov dword [r8 + rdi*8 + ks.KsInsn.imm32], esi
     ret
 
 // c_add_str(rdi=ptr, esi=len) -> eax = str_off or negative err
 c_add_str:
     mov eax, [r12 + C_STR_LEN]
     lea ecx, [eax + esi]
-    cmp ecx, C_MAX_STRS
+    cmp ecx, eax
+    jb .cas_lim                             // u32 overflow check
+    cmp ecx, [r12 + C_STRS_CAP]
     ja .cas_lim
-    lea r8, [r12 + C_STRS_OFF + rax]
+    mov r8, [r12 + C_STRS_PTR]
+    add r8, rax
     xor edx, edx
 .cas_lp:
     cmp edx, esi
@@ -479,6 +491,7 @@ c_add_str:
     mov [r12 + C_STR_LEN], ecx
     ret
 .cas_lim:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_STRS
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
     mov eax, ks.KS_ERR_LIMIT
     ret
@@ -486,17 +499,19 @@ c_add_str:
 // c_add_const(edi=tag, esi=aux, rdx=val) -> eax = const_idx or negative err
 c_add_const:
     mov eax, [r12 + C_CONST_CNT]
-    cmp eax, C_MAX_CONSTS
+    cmp eax, [r12 + C_CONSTS_CAP]
     jae .cac_lim
     mov ecx, eax
     shl ecx, 4
-    lea r8, [r12 + C_CONSTS_OFF + rcx]
+    mov r8, [r12 + C_CONSTS_PTR]
+    add r8, rcx
     mov dword [r8 + ks.KsVal.tag], edi
     mov dword [r8 + ks.KsVal.aux], esi
     mov qword [r8 + ks.KsVal.val], rdx
     inc dword [r12 + C_CONST_CNT]
     ret
 .cac_lim:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_CONSTS
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
     mov eax, ks.KS_ERR_LIMIT
     ret
@@ -808,6 +823,7 @@ c_pstack_push:
     xor eax, eax
     ret
 .cps_ovf:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_PDEPTH
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_SYNTAX
     mov eax, ks.KS_ERR_SYNTAX
     ret
@@ -1249,19 +1265,21 @@ c_compile_expr_step:
     jnz .ce_ev_dot
 
 .chk_user_word:
-    // Search previously defined words in C_WORDS_OFF (strict DAG -> no recursion!)
+    // Search previously defined words in C_WORDS_PTR (strict DAG -> no recursion!)
     mov r8d, [r12 + C_WORD_CNT]
     xor r9d, r9d
 .uw_loop:
     cmp r9d, r8d
     jae .ce_undef
     imul rax, r9, ks.KsWordDesc.SIZE
-    lea r10, [r12 + C_WORDS_OFF + rax]
+    mov r10, [r12 + C_WORDS_PTR]
+    add r10, rax
     movzx ecx, word [r10 + ks.KsWordDesc.name_len]
     cmp ecx, [r12 + C_TOK_LEN]
     jne .uw_next
     mov eax, [r10 + ks.KsWordDesc.name_off]
-    lea rdi, [r12 + C_STRS_OFF + rax]
+    mov rdi, [r12 + C_STRS_PTR]
+    add rdi, rax
     mov rsi, [r12 + C_TOK_PTR]
     mov edx, ecx
     call c_memeq
@@ -1832,7 +1850,8 @@ c_compile_brace_block:
 // ---- Compile named word definition `: name ( in... -- out... ) { body }` ----
 c_compile_word_def:
     mov eax, [r12 + C_WORD_CNT]
-    cmp eax, C_MAX_WORDS - 1                // leave room for __main__
+    inc eax                                 // leave room for __main__
+    cmp eax, [r12 + C_WORDS_CAP]
     jae .cwd_lim
 
     // Word name
@@ -1914,7 +1933,8 @@ c_compile_word_def:
     pop r14                                 // name_off
     mov eax, [r12 + C_WORD_CNT]
     imul rcx, rax, ks.KsWordDesc.SIZE
-    lea r8, [r12 + C_WORDS_OFF + rcx]
+    mov r8, [r12 + C_WORDS_PTR]
+    add r8, rcx
     mov dword [r8 + ks.KsWordDesc.name_off], r14d
     mov word  [r8 + ks.KsWordDesc.name_len], r15w
     mov byte  [r8 + ks.KsWordDesc.in_arity], bl
@@ -1936,6 +1956,7 @@ c_compile_word_def:
     mov dword [r12 + C_IN_MAIN], 1
     ret
 .cwd_lim:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_WORDS
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
     mov eax, ks.KS_ERR_LIMIT
     ret
@@ -2072,8 +2093,9 @@ c_compile_stmt:
     jne .cs_syn
     // Compile predicate into an anonymous word ( -- bool ) and pass its word_idx!
     mov eax, [r12 + C_WORD_CNT]
-    cmp eax, C_MAX_WORDS - 1
-    jae .cs_lim
+    inc eax
+    cmp eax, [r12 + C_WORDS_CAP]
+    jae .cs_lim_words
     mov dword [r12 + C_IN_MAIN], 0
     mov ecx, [r12 + C_INSN_CNT]
     mov [r12 + C_CUR_WSTART], ecx
@@ -2095,7 +2117,8 @@ c_compile_stmt:
     mov r14d, eax
     mov r15d, [r12 + C_WORD_CNT]
     imul rcx, r15, ks.KsWordDesc.SIZE
-    lea r8, [r12 + C_WORDS_OFF + rcx]
+    mov r8, [r12 + C_WORDS_PTR]
+    add r8, rcx
     mov dword [r8 + ks.KsWordDesc.name_off], r14d
     mov word  [r8 + ks.KsWordDesc.name_len], 8
     mov byte  [r8 + ks.KsWordDesc.in_arity], 0
@@ -2550,6 +2573,8 @@ c_compile_stmt:
     sar eax, 31
     ret
 
+.cs_lim_words:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_WORDS
 .cs_lim:
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
     mov eax, ks.KS_ERR_LIMIT
@@ -2561,7 +2586,8 @@ c_compile_stmt:
     ret
 
 // ============================================================================
-// ks_compile(rdi=src_ptr, rsi=src_len, rdx=out_buf, rcx=out_cap, r8=profile, r9=err_out) -> rax
+// ks_compile(rdi=src_ptr, rsi=src_len, rdx=out_buf, rcx=out_cap, r8=profile,
+//            r9=err_out, r10=ws_ptr, r11=ws_cap) -> rax
 // ============================================================================
 ks_compile:
     push rbx
@@ -2570,9 +2596,26 @@ ks_compile:
     push r13
     push r14
     push r15
-    sub rsp, C_FRAME
+    sub rsp, 8                              // 6 pushes (48) + 8 ret + 8 = 64 (16B aligned)
 
-    mov r12, rsp                            // r12 = compiler workspace
+    // Validate caller-supplied arena/workspace (must be non-null and >= KS_COMPILE_WS_MIN)
+    test r10, r10
+    jz .c_fail_arena
+    // Align ws_ptr up to 8 bytes if unaligned
+    mov rax, r10
+    and eax, 7
+    jz .ws_aligned
+    mov ebx, 8
+    sub ebx, eax
+    cmp r11, rbx
+    jb .c_fail_arena
+    add r10, rbx
+    sub r11, rbx
+.ws_aligned:
+    cmp r11, ks.KS_COMPILE_WS_MIN
+    jb .c_fail_arena
+
+    mov r12, r10                            // r12 = compiler workspace base
     mov [r12 + C_SRC_PTR], rdi
     mov [r12 + C_SRC_LEN], rsi
     mov qword [r12 + C_SRC_POS], 0
@@ -2582,6 +2625,7 @@ ks_compile:
     mov [r12 + C_OUT_CAP], rcx
     mov [r12 + C_PROFILE], r8d
     mov [r12 + C_ERR_OUT], r9
+    mov qword [r12 + C_ERR_DETAIL], 0
     mov dword [r12 + C_WORD_CNT], 0
     mov dword [r12 + C_INSN_CNT], 0
     mov dword [r12 + C_CONST_CNT], 0
@@ -2590,12 +2634,95 @@ ks_compile:
     mov dword [r12 + C_IN_MAIN], 1
     mov dword [r12 + C_HAS_PEEK], 0
     mov dword [r12 + C_ERR_CODE], 0
+    mov dword [r12 + C_TOK_LINE], 1
+    mov dword [r12 + C_TOK_COL], 1
+    mov dword [r12 + C_TOK_OFF], 0
+
+    // Partition dynamic arena [r12 + C_HDR_SIZE .. r12 + r11) into 16 aligned units:
+    //   words: 1u, insns: 5u, main: 2u, consts: 3u, strs: 3u, vdepths: 2u
+    mov rax, r11
+    sub rax, C_HDR_SIZE
+    shr rax, 4
+    and rax, -16                            // rax = unit (multiple of 16 bytes)
+    cmp rax, 64
+    jb .c_fail_arena
+    mov rbx, rax                            // rbx = unit
+
+    // words: 1 * unit (KsWordDesc = 24B)
+    lea r13, [r12 + C_HDR_SIZE]
+    mov [r12 + C_WORDS_PTR], r13
+    mov rax, rbx
+    xor edx, edx
+    mov r14d, ks.KsWordDesc.SIZE
+    div r14                                 // rax = unit / 24
+    cmp rax, ks.KS_MAX_WORDS
+    jbe .cap_w_ok
+    mov eax, ks.KS_MAX_WORDS
+.cap_w_ok:
+    mov [r12 + C_WORDS_CAP], eax
+    add r13, rbx
+
+    // insns: 5 * unit (KsInsn = 8B)
+    mov [r12 + C_INSNS_PTR], r13
+    lea rax, [rbx + rbx*4]                  // 5 * unit
+    mov r14, rax
+    shr rax, 3
+    cmp rax, ks.KS_MAX_INSNS
+    jbe .cap_i_ok
+    mov eax, ks.KS_MAX_INSNS
+.cap_i_ok:
+    mov [r12 + C_INSNS_CAP], eax
+    add r13, r14
+
+    // main_buf: 2 * unit (KsInsn = 8B)
+    mov [r12 + C_MAIN_PTR], r13
+    lea rax, [rbx + rbx]                    // 2 * unit
+    mov r14, rax
+    shr rax, 3
+    cmp rax, ks.KS_MAX_INSNS
+    jbe .cap_m_ok
+    mov eax, ks.KS_MAX_INSNS
+.cap_m_ok:
+    mov [r12 + C_MAIN_CAP], eax
+    add r13, r14
+
+    // consts: 3 * unit (KsVal = 16B)
+    mov [r12 + C_CONSTS_PTR], r13
+    lea rax, [rbx + rbx*2]                  // 3 * unit
+    mov r14, rax
+    shr rax, 4
+    cmp rax, ks.KS_MAX_CONSTS
+    jbe .cap_k_ok
+    mov eax, ks.KS_MAX_CONSTS
+.cap_k_ok:
+    mov [r12 + C_CONSTS_CAP], eax
+    add r13, r14
+
+    // strs: 3 * unit (1B)
+    mov [r12 + C_STRS_PTR], r13
+    mov rax, r14                            // 3 * unit
+    cmp rax, ks.KS_MAX_STR_BYTES
+    jbe .cap_s_ok
+    mov eax, ks.KS_MAX_STR_BYTES
+.cap_s_ok:
+    mov [r12 + C_STRS_CAP], eax
+    add r13, r14
+
+    // vdepths: 2 * unit (i16 = 2B; cap = unit >= max(insns_cap, main_cap))
+    mov [r12 + C_VDEPTHS_PTR], r13
+    mov rax, rbx
+    cmp rax, ks.KS_MAX_INSNS
+    jbe .cap_vd_ok
+    mov eax, ks.KS_MAX_INSNS
+.cap_vd_ok:
+    mov [r12 + C_VDEPTHS_CAP], eax
 
     test rdi, rdi
     jz .c_fail_syn
+    mov rdx, [r12 + C_OUT_BUF]
     test rdx, rdx
     jz .c_fail_buf
-    cmp r8d, ks.KS_PROFILE_PREDICATE
+    cmp dword [r12 + C_PROFILE], ks.KS_PROFILE_PREDICATE
     ja .c_fail_prof
 
     // Main parse loop
@@ -2621,20 +2748,22 @@ ks_compile:
     test eax, eax
     js .c_fail_recorded
 
-    // Copy C_MAIN_BUF into C_INSNS_OFF and create __main__ word descriptor
+    // Copy C_MAIN_PTR into C_INSNS_PTR and create __main__ word descriptor
     mov eax, [r12 + C_INSN_CNT]
     mov ecx, [r12 + C_MAIN_CNT]
     lea edx, [eax + ecx]
-    cmp edx, C_MAX_INSNS
-    ja .c_fail_lim
+    cmp edx, [r12 + C_INSNS_CAP]
+    ja .c_fail_lim_insns
     mov r14d, eax                           // main code_off
+    mov rdi, [r12 + C_MAIN_PTR]
+    mov rsi, [r12 + C_INSNS_PTR]
     xor r8d, r8d
 .copy_main:
     cmp r8d, ecx
     jae .copy_main_done
-    mov r9, [r12 + C_MAIN_BUF + r8*8]
+    mov r9, [rdi + r8*8]
     lea r10d, [r14d + r8d]
-    mov [r12 + C_INSNS_OFF + r10*8], r9
+    mov [rsi + r10*8], r9
     inc r8d
     jmp .copy_main
 .copy_main_done:
@@ -2649,17 +2778,16 @@ ks_compile:
     mov r15d, eax                           // name_off
 
     // Compute __main__ out_arity by checking profile (1 for predicate, or auto-detect for host!)
-    // For host scripts, main can leave 0 or 1 value on stack (e.g., an expression script like `1 2 +` leaves 1,
-    // a statement script like `assert { ... }` leaves 0). We compute main's exact net depth from its instructions!
-    // Wait: let's compute main's static exit depth cleanly in 15 lines so both expression scripts and statement scripts verify!
     xor ebx, ebx                            // depth = 0
     xor r8d, r8d
     mov r9d, [r12 + C_MAIN_CNT]
     lea r10, [ver.ks_op_stack_tbl]
+    mov r11, [r12 + C_MAIN_PTR]
+    mov rdi, [r12 + C_WORDS_PTR]
 .main_depth_lp:
     cmp r8d, r9d
     jae .main_depth_done
-    movzx eax, byte [r12 + C_MAIN_BUF + r8*8 + ks.KsInsn.op]
+    movzx eax, byte [r11 + r8*8 + ks.KsInsn.op]
     cmp eax, ks.OP_CALL
     je .md_call
     cmp eax, ks.OP_CMD
@@ -2670,20 +2798,20 @@ ks_compile:
     add ebx, edx
     jmp .md_next
 .md_call:
-    mov edx, [r12 + C_MAIN_BUF + r8*8 + ks.KsInsn.imm32]
+    mov edx, [r11 + r8*8 + ks.KsInsn.imm32]
     imul rdx, rdx, ks.KsWordDesc.SIZE
-    movzx esi, byte [r12 + C_WORDS_OFF + rdx + ks.KsWordDesc.in_arity]
-    movzx ecx, byte [r12 + C_WORDS_OFF + rdx + ks.KsWordDesc.out_arity]
+    movzx esi, byte [rdi + rdx + ks.KsWordDesc.in_arity]
+    movzx ecx, byte [rdi + rdx + ks.KsWordDesc.out_arity]
     sub ecx, esi
     add ebx, ecx
     jmp .md_next
 .md_cmd:
-    movzx edx, byte [r12 + C_MAIN_BUF + r8*8 + ks.KsInsn.flags]
+    movzx edx, byte [r11 + r8*8 + ks.KsInsn.flags]
     sub ebx, edx
     jmp .md_next
 .md_skip_else:
     // Jump over else-arm so we don't double-count its stack delta!
-    mov r8d, [r12 + C_MAIN_BUF + r8*8 + ks.KsInsn.imm32]
+    mov r8d, [r11 + r8*8 + ks.KsInsn.imm32]
     jmp .main_depth_lp
 .md_next:
     inc r8d
@@ -2699,9 +2827,12 @@ ks_compile:
     mov ebx, 1
 .md_store:
     mov eax, [r12 + C_WORD_CNT]
+    cmp eax, [r12 + C_WORDS_CAP]
+    jae .c_fail_lim_words
     mov r13d, eax                           // entry_word = word_cnt
     imul rcx, rax, ks.KsWordDesc.SIZE
-    lea r8, [r12 + C_WORDS_OFF + rcx]
+    mov r8, [r12 + C_WORDS_PTR]
+    add r8, rcx
     mov dword [r8 + ks.KsWordDesc.name_off], r15d
     mov word  [r8 + ks.KsWordDesc.name_len], 8
     mov byte  [r8 + ks.KsWordDesc.in_arity], 0
@@ -2759,7 +2890,7 @@ ks_compile:
     // Copy word table
     mov eax, [r12 + C_WORD_CNT]
     imul eax, eax, ks.KsWordDesc.SIZE
-    lea rsi, [r12 + C_WORDS_OFF]
+    mov rsi, [r12 + C_WORDS_PTR]
     lea rdx, [rdi + r14]
     xor r8d, r8d
 .ser_w:
@@ -2773,7 +2904,7 @@ ks_compile:
 .ser_c:
     mov eax, [r12 + C_INSN_CNT]
     shl eax, 3
-    lea rsi, [r12 + C_INSNS_OFF]
+    mov rsi, [r12 + C_INSNS_PTR]
     lea rdx, [rdi + r15]
     xor r8d, r8d
 .ser_c_lp:
@@ -2787,7 +2918,7 @@ ks_compile:
 .ser_k:
     mov eax, [r12 + C_CONST_CNT]
     shl eax, 4
-    lea rsi, [r12 + C_CONSTS_OFF]
+    mov rsi, [r12 + C_CONSTS_PTR]
     lea rdx, [rdi + rbx]
     xor r8d, r8d
 .ser_k_lp:
@@ -2800,7 +2931,7 @@ ks_compile:
 
 .ser_s:
     mov eax, [r12 + C_STR_LEN]
-    lea rsi, [r12 + C_STRS_OFF]
+    mov rsi, [r12 + C_STRS_PTR]
     lea rdx, [rdi + rbp]
     xor r8d, r8d
 .ser_s_lp:
@@ -2821,14 +2952,27 @@ ks_compile:
     call crc.crc32c_sw
     mov dword [r15 + ks.KsImageHeader.crc32c], eax
 
-    // Run ks_verify on the emitted image to enforce all static stack-effect & profile invariants!
+    // Run ks_verify_ws using the arena's vdepths slice (zero large stack frame)
     mov rdi, r15
     mov rsi, r14
     mov rdx, [r12 + C_ERR_OUT]
-    call ver.ks_verify
+    mov rcx, [r12 + C_VDEPTHS_PTR]
+    mov r8d, [r12 + C_VDEPTHS_CAP]
+    call ver.ks_verify_ws
     test eax, eax
     js .c_done
     mov eax, r14d                           // return image byte length
+    jmp .c_done
+
+.c_fail_arena:
+    mov eax, ks.KS_ERR_BUF_SMALL
+    test r9, r9
+    jz .c_done
+    mov dword [r9 + ks.KsError.code], eax
+    mov dword [r9 + ks.KsError.line], 0
+    mov dword [r9 + ks.KsError.col], 0
+    mov dword [r9 + ks.KsError.offset], 0
+    mov qword [r9 + ks.KsError.detail], ks.KS_LIM_ARENA
     jmp .c_done
 
 .c_fail_syn:
@@ -2840,7 +2984,12 @@ ks_compile:
 .c_fail_prof:
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_PROFILE
     jmp .c_fail_recorded
-.c_fail_lim:
+.c_fail_lim_insns:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_INSNS
+    mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
+    jmp .c_fail_recorded
+.c_fail_lim_words:
+    mov qword [r12 + C_ERR_DETAIL], ks.KS_LIM_WORDS
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_LIMIT
 .c_fail_recorded:
     mov eax, [r12 + C_ERR_CODE]
@@ -2854,10 +3003,11 @@ ks_compile:
     mov [rdx + ks.KsError.col], ecx
     mov ecx, [r12 + C_TOK_OFF]
     mov [rdx + ks.KsError.offset], ecx
-    mov qword [rdx + ks.KsError.detail], 0
+    mov rcx, [r12 + C_ERR_DETAIL]
+    mov [rdx + ks.KsError.detail], rcx
 
 .c_done:
-    add rsp, C_FRAME
+    add rsp, 8
     pop r15
     pop r14
     pop r13

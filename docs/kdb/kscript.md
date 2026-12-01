@@ -155,8 +155,9 @@ All functions (including internal compiler, verifier, VM, stub, and JIT helpers 
 
 | Routine | Arguments | Return (`rax`) |
 |---|---|---|
-| `ks_compile` | `(src_ptr=rdi, src_len=rsi, out_buf=rdx, out_cap=rcx, profile=r8, err_out=r9)` | `>=0` image byte length, `<0` `KS_ERR_*` |
+| `ks_compile` | `(src_ptr=rdi, src_len=rsi, out_buf=rdx, out_cap=rcx, profile=r8, err_out=r9, ws_ptr=r10, ws_cap=r11)` | `>=0` image byte length, `<0` `KS_ERR_*` (`stack_max 320`; `ws_cap >= 4096`, limits scale with arena) |
 | `ks_verify` | `(img_ptr=rdi, img_len=rsi, err_out=rdx)` | `0` (`KS_OK`) or `<0` `KS_ERR_*` |
+| `ks_verify_ws` | `(img_ptr=rdi, img_len=rsi, err_out=rdx, depths_buf=rcx, depths_cap=r8)` | `0` (`KS_OK`) or `<0` `KS_ERR_*` (`stack_max 240`, caller-supplied depths buffer) |
 | `ks_run` | `(img_ptr=rdi, img_len=rsi, bindings=rdx, budget=rcx, result=r8)` | `0` (`KS_OK`) or `<0` `KS_ERR_*` |
 | `ks_run_verified` | `(img_ptr=rdi, img_len=rsi, bindings=rdx, budget=rcx, result=r8)` | `0` (`KS_OK`) or `<0` `KS_ERR_*` (skips CRC/verify) |
 | `ks_pred_compile_stub` | `(img_ptr=rdi, img_len=rsi, word_idx=rdx, out_buf=rcx, out_cap=r8)` | `>=0` KSP1 byte length, `<0` `KS_ERR_*` |

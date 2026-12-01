@@ -9,7 +9,8 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 | `tools/kdb/contract/types.asm` | 0 | Enums, `ContractActivation`, `ContractFinding`, `ContractEngine`, `ContractOpts`, `KtrRegSnapX64` (zero bytes emitted) |
 | `tools/kdb/contract/engine.asm` | 1 | Pure-logic activation stack, GP/SIMD/flags/`stack_net`/`stack_max`/tier/definedness validator (zero OS calls) |
 | `tools/kdb/contract/report.asm` | 2 | Diagnostic formatter with KDBG source provenance (`file:line`) and expansion chain (`via ...`) |
-| `tools/kdb/contract/live.asm` | 2 | Live Linux `ptrace` runner consuming `tools/kdb/target/linux/*` read-only; caller-owned `LiveWork` |
+| `tools/kdb/contract/live.asm` | 2 | Multi-threaded live Linux `ptrace` runner consuming `tools/kdb/target/linux/*` read-only; caller-owned `LiveWork`, per-thread activation stacks |
+| `tools/kdb/contract/live_common.asm` | 2 | Common-target live runner consuming `tools/kdb/target/common/*` read-only (AArch64 and x86-64 via RSP / `qemu-aarch64`) |
 | `tools/kdb/contract/offline.asm` | 2 | Offline KTR v1 trace replay validator (CRC32C-verified `KTR_CHUNK_REG_IMAGE` + optional ELF binary) |
 | `tools/kdb/contract/cmd_table.asm` | 0 | Declarative command table (`contract live`, `contract offline`, `contract report`) for Lane A integration |
 | `tools/kdb/contract/kdbcheck.asm` | 3 | Standalone native x86-64 ELF64 driver `kdbcheck` |
@@ -17,8 +18,11 @@ Runtime contract validation complements static `kyogre advise --contracts` by ch
 ## Usage
 
 ```sh
-# Live ptrace mode (low overhead: breakpoints only at contracted entries + active return sites)
+# Live ptrace mode (low overhead, multi-threaded: breakpoints only at contracted entries + active return sites)
 ./kdbcheck live [--sym <name>] [--poison <bytes>] <file.kdbg> <binary> [args...]
+
+# Live common-target RSP mode (e.g. AArch64 via qemu-aarch64 -g <port>)
+./kdbcheck live-rsp [--sym <name>] [--poison <bytes>] <file.kdbg> <host:port|port|unix:/path>
 
 # Offline exact KTR trace mode
 ./kdbcheck offline [--sym <name>] <file.kdbg> <trace.ktr> [binary]
@@ -42,6 +46,6 @@ Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconc
 
 ## Limitations
 
-- Live mode targets single-threaded x86-64 Linux user processes via `ptrace`; multi-threaded activation stacks require per-TID partitioning.
+- Live AArch64 mode over RSP checks GP (`x0..x30`), NZCV flags, `stack_net`, `stack_max` (poison lower-bound), recursion, tail calls, and `noreturn`; AArch64 SIMD (`v0..v31`) and static CPU tier decoding in live RSP mode are not yet enabled.
 - Live stack poison painting is bounded (default 512 B, max 4096 B) and cannot observe stack space reserved (`sub rsp, N`) without writing memory; use offline trace mode for exact `stack_max`.
 - Indirect calls into uncontracted functions or signal handlers modifying stack frames outside normal call/return are reported as `INCONCLUSIVE` rather than guessed.

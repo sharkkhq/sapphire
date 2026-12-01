@@ -112,10 +112,10 @@ Proposed reserved perf event kinds (range `20..27`, fitting in `KidxChunkEntry.k
 
 ---
 
-## 8. Limitations
+## 8. Wave 4 Additions & Limitations
 
-- **Single-process, single-thread initial capture**: attaches to the spawned child's initial TID (no `inherit` ring fan-out across dynamically spawned threads yet).
+- **Multi-thread capture**: counting mode (`stat` and `record`'s stat group) enables `PERF_ATTR_INHERIT` to aggregate across all child threads (`mt_compute`: ~200M instructions across 2 threads). Sampling mode (`record`) uses `PTRACE_O_TRACECLONE` with per-thread PMC+LBR and IBS rings (up to 16 threads) and ring fan-out polling, attributing samples from every thread by `actor_id = tid`.
+- **PIE/ASLR load bias**: `record` reads `/proc/<pid>/maps` at the initial post-exec stop, skips non-file mappings (`[vdso]`), computes `load_base = start - offset`, and writes a `PerfLoadBiasRec` (`"PLDB"`) into `KTR_CHUNK_PROVENANCE`. `report` computes `load_bias = load_base - image_org` and subtracts it for `.kdbg` source-line lookup and `--bin` disassembly (`pie_compute` verified under live ASLR).
+- **Uncore PMU detection**: probes `/sys/bus/event_source/devices/{amd_l3,amd_df,amd_uncore}/type` via `perf_probe_uncore`, reports presence/absence cleanly, and never fails when uncore PMUs are absent (`amd_uncore` not loaded) or blocked by `perf_event_paranoid=2`.
 - **No kernel/system-wide profiling**: restricted to user-space (`exclude_kernel=1`) on own child by `perf_event_paranoid=2`.
-- **No uncore L3/DF/UMC PMUs**: `amd_uncore` kernel module is not loaded on this host.
-- **Static fixed-address binary disassembly**: `report --bin` maps `pc - image_org` (default `0x400000` or `.kdbg` `image_org`); PIE binaries with ASLR load bias require a future `/proc/pid/maps` bias record in KTR.
 - **No `trace_processor` installed on host**: protobuf validation uses a strict wire-format decoder in `tests/kdb/test_perf.sh`.

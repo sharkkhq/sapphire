@@ -10,6 +10,7 @@ import "tools/kdb/target/linux/abi/ptrace_x64.asm" as pt
 import "tools/kdb/trace/format.asm" as fmt
 import "tools/kdb/trace/io.asm" as io
 import "tools/kdb/trace/crc.asm" as crc
+import "tools/kdb/trace/lz4.asm" as lz4
 import "tools/kdb/trace/reader.asm" as rdr
 import "tools/kdb/trace/index.asm" as kidx
 import "tools/kdb/replay/schema.asm" as sch
@@ -26,8 +27,7 @@ REV_HIT_BP          = 1
 REV_HIT_WATCH       = 2
 REV_HIT_FAULT       = 3
 
-REV_MAX_STEPS       = 65536         // step index table capacity (65536 * 32B = 2 MiB)
-REV_MAX_KF_PAGES    = 4096          // total page-image records across all keyframes
+REV_MAX_KF_PAGES    = 8192          // total page-image records across all keyframes
 REV_MAX_LIVE_PAGES  = 256           // live reconstructed pages in RAM (256 * 4096 = 1 MiB)
 REV_BLOB_CACHE_CAP  = 327680        // 320 KiB cached delta blob buffer
 
@@ -49,14 +49,12 @@ struct RevKfPage
 end
 assert RevKfPage.SIZE == 32
 
-struct RevStepLoc
-    blob_off:   u64                 // +0  file offset of KTR_CHUNK_BLOB containing this step
-    step_off:   u32                 // +8  byte offset of KdbrStepHdr within blob payload
-    flags:      u32                 // +12 KdbrStepHdr.flags
-    pc:         u64                 // +16 instruction PC
-    seq:        u64                 // +24 KTR source_seq
+struct RevBlobLoc
+    blob_off:   u64                 // +0  file offset of KTR_CHUNK_BLOB
+    first_step: u64                 // +8  first step_idx in blob
+    last_step:  u64                 // +16 last step_idx in blob (inclusive)
 end
-assert RevStepLoc.SIZE == 32
+assert RevBlobLoc.SIZE == 24
 
 struct RevUnknownRange
     addr:       u64                 // +0
@@ -92,11 +90,11 @@ struct RevCtx
     cached_blob_off: u64            // +152 file offset of currently cached delta blob (0=none)
     cached_blob_len: u64            // +160 payload byte length of cached delta blob
     // Pointers into caller-provided work_buf (>= 4 MiB)
-    kf_table:       u64             // +168 RevKeyframe[512] (16 KiB)
-    kf_pages:       u64             // +176 RevKfPage[4096] (128 KiB)
-    step_table:     u64             // +184 RevStepLoc[65536] (2 MiB)
-    blob_cache:     u64             // +192 u8[327680] (320 KiB)
-    scratch_buf:    u64             // +200 u8[327680] (320 KiB, for KtrReader)
+    kf_table:       u64             // +168 RevKeyframe[4096] (128 KiB)
+    kf_pages:       u64             // +176 RevKfPage[8192] (256 KiB)
+    blob_table:     u64             // +184 RevBlobLoc[16384] (384 KiB)
+    blob_cache:     u64             // +192 u8[327680] (320 KiB, decompressed blob)
+    scratch_buf:    u64             // +200 u8[327680] (320 KiB, for KtrReader / LZ4 input)
     live_page_addrs: u64            // +208 u64[256] (2 KiB)
     live_page_data: u64             // +216 u8[256 * 4096] (1 MiB)
     cur_xstate:     u64             // +224 u8[4096]
@@ -106,8 +104,14 @@ struct RevCtx
     last_stop_kind: u32             // +464
     last_stop_code: u32             // +468
     last_stop_val0: u64             // +472
+    blob_step_offs: u64             // +480 u32[16384] (64 KiB, step offsets in cached blob)
+    cached_first_step: u64          // +488
+    blob_count:     u32             // +496
+    cached_step_cnt: u32            // +500
+    target_src_id:  u32             // +504 default KDBR_SRC_AUDIT (1)
+    thread_count:   u32             // +508 unique audit streams seen
 end
-assert RevCtx.SIZE == 480
+assert RevCtx.SIZE == 512
 
 if_arch x86_64
     contract _rev_read_raw_chunk
@@ -121,7 +125,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 288
+        stack_max 352
+        stack_net 0
+    end
+    contract _rev_find_step_hdr
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 400
         stack_net 0
     end
     contract _rev_find_or_add_page
@@ -149,35 +160,35 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 512
         stack_net 0
     end
     contract rev_open
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 640
+        stack_max 704
         stack_net 0
     end
     contract rev_goto
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 448
+        stack_max 576
         stack_net 0
     end
     contract rev_step_forward
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 448
+        stack_max 576
         stack_net 0
     end
     contract rev_step_backward
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 448
+        stack_max 576
         stack_net 0
     end
     contract rev_read_mem
@@ -198,7 +209,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 544
+        stack_max 656
         stack_net 0
     end
     contract rev_last_write
@@ -281,25 +292,169 @@ if_arch x86_64
         ret
 
     // _rev_load_blob(rdi=RevCtx*, rsi=blob_off) -> rax=REV_OK or neg_err
+    // Loads delta blob into blob_cache (decompressing LZ4 if KDBR_DELTA_FL_LZ4 is set)
+    // and populates blob_step_offs[] for O(1) per-step lookup within the cached blob.
     _rev_load_blob:
         push rbx
         push r12
+        push r13
+        push r14
+        push r15
         mov rbx, rdi
         mov r12, rsi
         cmp qword [rbx + RevCtx.cached_blob_off], r12
         je .lb_hit
+
+        // Read raw chunk payload into scratch_buf first
         mov rdi, rbx
         mov rsi, r12
-        mov rdx, qword [rbx + RevCtx.blob_cache]
+        mov rdx, qword [rbx + RevCtx.scratch_buf]
         mov ecx, REV_BLOB_CACHE_CAP
         call _rev_read_raw_chunk
         test rax, rax
         js .lb_ret
+        mov r13, rax                    // raw stored_bytes
+        cmp r13, sch.KdbrDeltaChunkHdr.SIZE
+        jb .lb_bad
+
+        mov r14, qword [rbx + RevCtx.scratch_buf]
+        mov r15, qword [rbx + RevCtx.blob_cache]
+
+        // Copy 32-byte KdbrDeltaChunkHdr to blob_cache
+        mov rcx, qword [r14 + 0]
+        mov qword [r15 + 0], rcx
+        mov rcx, qword [r14 + 8]
+        mov qword [r15 + 8], rcx
+        mov rcx, qword [r14 + 16]
+        mov qword [r15 + 16], rcx
+        mov rcx, qword [r14 + 24]
+        mov qword [r15 + 24], rcx
+
+        test word [r14 + sch.KdbrDeltaChunkHdr.flags], sch.KDBR_DELTA_FL_LZ4
+        jz .lb_uncomp
+
+        // Decompress [r14+32 .. r14+r13) into [r15+32 ..]
+        lea rdi, [r14 + sch.KdbrDeltaChunkHdr.SIZE]
+        lea rsi, [r13 - sch.KdbrDeltaChunkHdr.SIZE]
+        lea rdx, [r15 + sch.KdbrDeltaChunkHdr.SIZE]
+        mov ecx, REV_BLOB_CACHE_CAP - sch.KdbrDeltaChunkHdr.SIZE
+        call lz4.lz4_decompress_block
+        test rax, rax
+        js .lb_bad
+        lea r13, [rax + sch.KdbrDeltaChunkHdr.SIZE]
+        jmp .lb_index_steps
+
+    .lb_uncomp:
+        // Copy uncompressed body [r14+32 .. r14+r13) -> [r15+32 ..]
+        lea rdi, [r15 + sch.KdbrDeltaChunkHdr.SIZE]
+        lea rsi, [r14 + sch.KdbrDeltaChunkHdr.SIZE]
+        lea rdx, [r13 - sch.KdbrDeltaChunkHdr.SIZE]
+        call mem.copy
+
+    .lb_index_steps:
+        // Walk KdbrStepHdrV2 records to build blob_step_offs[0..step_count-1]
+        mov ecx, dword [r15 + sch.KdbrDeltaChunkHdr.step_count]
+        cmp ecx, sch.KDBR_MAX_BLOB_STEPS
+        ja .lb_bad
+        mov r8, qword [rbx + RevCtx.blob_step_offs]
+        mov edx, sch.KdbrDeltaChunkHdr.SIZE     // cur_off
+        xor eax, eax                            // i = 0
+    .lb_idx_lp:
+        cmp eax, ecx
+        jae .lb_idx_done
+        lea r9, [rdx + sch.KdbrStepHdrV2.SIZE]
+        cmp r9, r13
+        ja .lb_bad
+        mov dword [r8 + rax * 4], edx
+        mov r9d, dword [r15 + rdx + sch.KdbrStepHdrV2.step_bytes]
+        cmp r9d, sch.KdbrStepHdrV2.SIZE
+        jb .lb_bad
+        add rdx, r9
+        cmp rdx, r13
+        ja .lb_bad
+        inc eax
+        jmp .lb_idx_lp
+    .lb_idx_done:
         mov qword [rbx + RevCtx.cached_blob_off], r12
-        mov qword [rbx + RevCtx.cached_blob_len], rax
+        mov qword [rbx + RevCtx.cached_blob_len], r13
+        mov rax, qword [r15 + sch.KdbrDeltaChunkHdr.first_step]
+        mov qword [rbx + RevCtx.cached_first_step], rax
+        mov dword [rbx + RevCtx.cached_step_cnt], ecx
     .lb_hit:
         xor eax, eax
+        jmp .lb_ret
+    .lb_bad:
+        mov qword [rbx + RevCtx.cached_blob_off], 0
+        mov rax, sch.REV_ERR_CORRUPT
     .lb_ret:
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // _rev_find_step_hdr(rdi=RevCtx*, rsi=step_idx) -> rax=KdbrStepHdrV2* (in blob_cache) or 0
+    _rev_find_step_hdr:
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov r12, rsi
+
+        // Fast path: check currently cached blob
+        cmp qword [rbx + RevCtx.cached_blob_off], 0
+        je .fs_bsearch
+        mov rax, r12
+        sub rax, qword [rbx + RevCtx.cached_first_step]
+        mov ecx, dword [rbx + RevCtx.cached_step_cnt]
+        cmp rax, rcx
+        jb .fs_cached_ok
+
+    .fs_bsearch:
+        // Binary search blob_table[0..blob_count-1] for first_step <= r12 <= last_step
+        xor eax, eax                    // lo = 0
+        mov edx, dword [rbx + RevCtx.blob_count]
+        test edx, edx
+        jz .fs_none
+        dec edx                         // hi = blob_count - 1
+        mov r8, qword [rbx + RevCtx.blob_table]
+    .fs_bs_lp:
+        cmp eax, edx
+        ja .fs_none
+        lea ecx, [eax + edx]
+        shr ecx, 1                      // mid
+        imul r9, rcx, RevBlobLoc.SIZE
+        cmp r12, qword [r8 + r9 + RevBlobLoc.first_step]
+        jb .fs_go_lo
+        cmp r12, qword [r8 + r9 + RevBlobLoc.last_step]
+        ja .fs_go_hi
+        // Found blob mid! Load it.
+        mov rsi, qword [r8 + r9 + RevBlobLoc.blob_off]
+        mov rdi, rbx
+        call _rev_load_blob
+        test rax, rax
+        js .fs_none
+        mov rax, r12
+        sub rax, qword [rbx + RevCtx.cached_first_step]
+        jmp .fs_cached_ok
+    .fs_go_lo:
+        test ecx, ecx
+        jz .fs_none
+        lea edx, [ecx - 1]
+        jmp .fs_bs_lp
+    .fs_go_hi:
+        lea eax, [ecx + 1]
+        jmp .fs_bs_lp
+
+    .fs_cached_ok:
+        mov r8, qword [rbx + RevCtx.blob_step_offs]
+        mov eax, dword [r8 + rax * 4]
+        add rax, qword [rbx + RevCtx.blob_cache]
+        pop r12
+        pop rbx
+        ret
+    .fs_none:
+        xor eax, eax
         pop r12
         pop rbx
         ret
@@ -405,11 +560,13 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 16
+        sub rsp, 48                     // [rsp+0]=cur_kf_page, [rsp+8]=dest_ptr, [rsp+16]=target_kf_idx, [rsp+24]=e, [rsp+32]=target_kf_ptr
         mov rbx, rdi
+        mov qword [rsp + 16], rsi
         mov r12, rsi
         shl r12, 5                      // * RevKeyframe.SIZE (32)
         add r12, qword [rbx + RevCtx.kf_table]
+        mov qword [rsp + 32], r12
 
         // Read KTR_CHUNK_REG_IMAGE into scratch_buf
         mov rdi, rbx
@@ -448,12 +605,20 @@ if_arch x86_64
         mov dword [rbx + RevCtx.live_page_cnt], 0
         mov dword [rbx + RevCtx.unk_count], 0
 
-        mov r13d, dword [r12 + RevKeyframe.first_page_idx]
-        mov r14d, dword [r12 + RevKeyframe.page_count]
+        // Overlay dirty page snapshots from epoch 0 .. target_kf_idx
+        mov qword [rsp + 24], 0         // e = 0
+    .rk_eloop:
+        mov rax, qword [rsp + 24]
+        cmp rax, qword [rsp + 16]
+        ja .rk_done
+        shl rax, 5
+        add rax, qword [rbx + RevCtx.kf_table]
+        mov r13d, dword [rax + RevKeyframe.first_page_idx]
+        mov r14d, dword [rax + RevKeyframe.page_count]
         xor r15d, r15d
     .rk_ploop:
         cmp r15d, r14d
-        jae .rk_done
+        jae .rk_enext
         lea rax, [r13 + r15]
         shl rax, 5                      // * RevKfPage.SIZE
         add rax, qword [rbx + RevCtx.kf_pages]
@@ -467,7 +632,7 @@ if_arch x86_64
         mov qword [rsp + 8], rax        // dest page ptr
         mov rcx, qword [rsp + 0]
         cmp dword [rcx + RevKfPage.page_flags], ev.SNAP_PAGE_ZERO
-        je .rk_pnext                    // already zeroed by _rev_find_or_add_page
+        je .rk_zero_page
         // Read full 4096B page image into scratch_buf
         mov rdi, rbx
         mov rsi, qword [rcx + RevKfPage.chunk_off]
@@ -481,11 +646,20 @@ if_arch x86_64
         add rsi, ev.KtrSnapshotPageHdr.SIZE
         mov edx, sch.KDBR_PAGE_SIZE
         call mem.copy
+        jmp .rk_pnext
+    .rk_zero_page:
+        mov rdi, qword [rsp + 8]
+        mov esi, sch.KDBR_PAGE_SIZE
+        call mem.zero
     .rk_pnext:
         inc r15d
         jmp .rk_ploop
+    .rk_enext:
+        inc qword [rsp + 24]
+        jmp .rk_eloop
 
     .rk_done:
+        mov r12, qword [rsp + 32]
         mov rax, qword [r12 + RevKeyframe.step_idx]
         mov qword [rbx + RevCtx.cur_step], rax
         xor eax, eax
@@ -493,7 +667,7 @@ if_arch x86_64
     .rk_inexact:
         mov rax, sch.REV_ERR_INEXACT
     .rk_ret:
-        add rsp, 16
+        add rsp, 48
         pop r15
         pop r14
         pop r13
@@ -514,36 +688,34 @@ if_arch x86_64
         mov r12, rsi                    // step_idx
         mov qword [rsp + 0], rdx        // dir (0=fwd, 1=bwd)
 
-        mov rax, r12
-        shl rax, 5                      // * RevStepLoc.SIZE (32)
-        add rax, qword [rbx + RevCtx.step_table]
-        mov qword [rsp + 8], rax        // RevStepLoc*
-
-        // Ensure delta blob is cached
         mov rdi, rbx
-        mov rsi, qword [rax + RevStepLoc.blob_off]
-        call _rev_load_blob
+        mov rsi, r12
+        call _rev_find_step_hdr
         test rax, rax
-        js .as_ret
+        jz .as_inexact
 
-        mov rax, qword [rsp + 8]
-        mov r13d, dword [rax + RevStepLoc.step_off]
-        mov rbp, qword [rbx + RevCtx.blob_cache]
-        add rbp, r13                    // KdbrStepHdr*
-        movzx r14d, word [rbp + sch.KdbrStepHdr.delta_count]
-        add rbp, sch.KdbrStepHdr.SIZE   // first KdbrDeltaHdr*
+        mov rbp, rax                    // KdbrStepHdrV2*
+        movzx r14d, word [rbp + sch.KdbrStepHdrV2.delta_count]
+        add rbp, sch.KdbrStepHdrV2.SIZE
         xor r15d, r15d
 
     .as_dloop:
         cmp r15d, r14d
         jae .as_ok
-        movzx eax, word [rbp + sch.KdbrDeltaHdr.kind]
-        mov ecx, dword [rbp + sch.KdbrDeltaHdr.payload_bytes]
-        mov qword [rsp + 16], rcx       // payload_bytes
-        lea r13, [rbp + sch.KdbrDeltaHdr.SIZE]
+        movzx eax, byte [rbp]
+        inc rbp
+        cmp eax, 27
+        jb .as_reg_gp_xor
+        test eax, 0x80
+        jz .as_inexact
 
-        cmp eax, sch.DELTA_REG_GP
-        je .as_reg_gp
+        // Extended sub-record: kind = al & 0x7f, u32 payload_bytes at [rbp], payload at [rbp+4]
+        and eax, 0x7f
+        mov ecx, dword [rbp]
+        mov qword [rsp + 16], rcx       // payload_bytes
+        lea r13, [rbp + 4]
+        lea rbp, [r13 + rcx]            // advance rbp past sub-record now
+
         cmp eax, sch.DELTA_MEM
         je .as_mem
         cmp eax, sch.DELTA_XSTATE
@@ -554,31 +726,29 @@ if_arch x86_64
         je .as_stop
         jmp .as_dnext
 
-    .as_reg_gp:
-        mov eax, dword [r13 + sch.KdbrDeltaRegGp.reg_idx]
-        cmp eax, 27
-        jae .as_inexact
-        cmp qword [rsp + 0], 0
-        jne .as_reg_bwd
-        // Forward: verify cur == old_val, set new_val
-        mov rdx, qword [r13 + sch.KdbrDeltaRegGp.old_val]
-        cmp qword [rbx + RevCtx.cur_regs + rax * 8], rdx
-        jne .as_inexact
-        mov rdx, qword [r13 + sch.KdbrDeltaRegGp.new_val]
-        mov qword [rbx + RevCtx.cur_regs + rax * 8], rdx
-        jmp .as_dnext
-    .as_reg_bwd:
-        // Backward: verify cur == new_val, restore old_val
-        mov rdx, qword [r13 + sch.KdbrDeltaRegGp.new_val]
-        cmp qword [rbx + RevCtx.cur_regs + rax * 8], rdx
-        jne .as_inexact
-        mov rdx, qword [r13 + sch.KdbrDeltaRegGp.old_val]
-        mov qword [rbx + RevCtx.cur_regs + rax * 8], rdx
+    .as_reg_gp_xor:
+        // Compact GP register XOR delta: reg_idx = eax, followed by ULEB128(old ^ new)
+        xor r8d, r8d                    // xor_val = 0
+        xor ecx, ecx                    // shift = 0
+    .as_uleb:
+        movzx edx, byte [rbp]
+        inc rbp
+        mov r9, rdx
+        and r9d, 0x7f
+        shl r9, cl
+        or r8, r9
+        add ecx, 7
+        test edx, 0x80
+        jnz .as_uleb
+        // XOR is self-inverting: identical for forward AND backward!
+        xor qword [rbx + RevCtx.cur_regs + rax * 8], r8
         jmp .as_dnext
 
     .as_mem:
         mov rsi, qword [r13 + sch.KdbrDeltaMemHdr.addr]
         mov ecx, dword [r13 + sch.KdbrDeltaMemHdr.len]
+        test dword [r13 + sch.KdbrDeltaMemHdr.mem_flags], sch.DMEM_ZERO_PAGE
+        jnz .as_mem_zpage
         lea rdx, [r13 + sch.KdbrDeltaMemHdr.SIZE]
         cmp qword [rsp + 0], 0
         jne .as_mem_bwd
@@ -586,6 +756,13 @@ if_arch x86_64
         add rdx, rcx
         mov rdi, rbx
         call _rev_write_mem_bytes
+        jmp .as_dnext
+    .as_mem_zpage:
+        // Anonymous zero page: ensure page exists in live_pages (zero-initialized)
+        and rsi, -4096
+        mov rdi, rbx
+        mov edx, 1
+        call _rev_find_or_add_page
         jmp .as_dnext
     .as_mem_bwd:
         // Backward: if DMEM_OLD_UNKNOWN, mark range unknown; else restore old_bytes
@@ -669,8 +846,6 @@ if_arch x86_64
         mov qword [rbx + RevCtx.last_stop_val0], rax
 
     .as_dnext:
-        mov rcx, qword [rsp + 16]
-        lea rbp, [rbp + rcx + sch.KdbrDeltaHdr.SIZE]
         inc r15d
         jmp .as_dloop
 
@@ -725,36 +900,40 @@ if_arch x86_64
         call mem.zero
         pop rcx
 
-        // Partition work_buf (4 MiB):
-        //   +0        kf_table (16384B)
-        //   +16384    kf_pages (131072B)
-        //   +147456   step_table (2097152B = 65536 * 32B)
-        //   +2244608  blob_cache (327680B)
-        //   +2572288  scratch_buf (327680B)
-        //   +2899968  live_page_addrs (2048B)
-        //   +2902016  live_page_data (1048576B = 256 * 4096B)
-        //   +3950592  cur_xstate (4096B)
-        //   +3954688  unk_ranges (4096B)
-        //   +3958784  bps (768B)
+        // Partition work_buf (4 MiB — supports >50M steps via chunk-level blob index!):
+        //   +0        kf_table (4096 * 32B = 131072B)
+        //   +131072   kf_pages (8192 * 32B = 262144B)
+        //   +393216   blob_table (16384 * 24B = 393216B)
+        //   +786432   blob_step_offs (16384 * 4B = 65536B)
+        //   +851968   blob_cache (327680B)
+        //   +1179648  scratch_buf (327680B)
+        //   +1507328  live_page_addrs (2048B)
+        //   +1509376  live_page_data (1048576B = 256 * 4096B)
+        //   +2557952  cur_xstate (4096B)
+        //   +2562048  unk_ranges (4096B)
+        //   +2566144  bps (768B)
         mov qword [rbx + RevCtx.kf_table], rcx
-        lea rax, [rcx + 16384]
+        lea rax, [rcx + 131072]
         mov qword [rbx + RevCtx.kf_pages], rax
-        lea rax, [rcx + 147456]
-        mov qword [rbx + RevCtx.step_table], rax
-        lea rax, [rcx + 2244608]
+        lea rax, [rcx + 393216]
+        mov qword [rbx + RevCtx.blob_table], rax
+        lea rax, [rcx + 786432]
+        mov qword [rbx + RevCtx.blob_step_offs], rax
+        lea rax, [rcx + 851968]
         mov qword [rbx + RevCtx.blob_cache], rax
-        lea rax, [rcx + 2572288]
+        lea rax, [rcx + 1179648]
         mov qword [rbx + RevCtx.scratch_buf], rax
-        lea rax, [rcx + 2899968]
+        lea rax, [rcx + 1507328]
         mov qword [rbx + RevCtx.live_page_addrs], rax
-        lea rax, [rcx + 2902016]
+        lea rax, [rcx + 1509376]
         mov qword [rbx + RevCtx.live_page_data], rax
-        lea rax, [rcx + 3950592]
+        lea rax, [rcx + 2557952]
         mov qword [rbx + RevCtx.cur_xstate], rax
-        lea rax, [rcx + 3954688]
+        lea rax, [rcx + 2562048]
         mov qword [rbx + RevCtx.unk_ranges], rax
-        lea rax, [rcx + 3958784]
+        lea rax, [rcx + 2566144]
         mov qword [rbx + RevCtx.bps], rax
+        mov dword [rbx + RevCtx.target_src_id], sch.KDBR_SRC_AUDIT
 
         // Open KtrReader
         lea rdi, [rbx + RevCtx.ktr_reader]
@@ -816,6 +995,10 @@ if_arch x86_64
         jmp .ro_chunk_next
 
     .ro_reg_chunk:
+        // Filter by target_src_id (multi-thread traces have separate per-thread streams)
+        mov eax, dword [rsp + fmt.KtrChunkHeader.source_id]
+        cmp eax, dword [rbx + RevCtx.target_src_id]
+        jne .ro_chunk_next
         // Read 40B KtrSnapshotRegHdr from payload
         mov rax, qword [rbx + RevCtx.ktr_reader + rdr.KtrReader.io_vtable]
         mov rdi, qword [rbx + RevCtx.ktr_reader + rdr.KtrReader.io_ctx]
@@ -844,6 +1027,9 @@ if_arch x86_64
         jmp .ro_chunk_next
 
     .ro_page_chunk:
+        mov eax, dword [rsp + fmt.KtrChunkHeader.source_id]
+        cmp eax, dword [rbx + RevCtx.target_src_id]
+        jne .ro_chunk_next
         // Read 32B KtrSnapshotPageHdr from payload
         mov rax, qword [rbx + RevCtx.ktr_reader + rdr.KtrReader.io_vtable]
         mov rdi, qword [rbx + RevCtx.ktr_reader + rdr.KtrReader.io_ctx]
@@ -882,7 +1068,11 @@ if_arch x86_64
         jmp .ro_chunk_next
 
     .ro_blob_chunk:
-        // Load blob and index every KdbrStepHdr
+        // Filter by target_src_id
+        mov eax, dword [rsp + fmt.KtrChunkHeader.source_id]
+        cmp eax, dword [rbx + RevCtx.target_src_id]
+        jne .ro_chunk_next
+        // Load & validate blob (decompresses LZ4 and indexes step offsets)
         mov rdi, rbx
         mov rsi, r12
         call _rev_load_blob
@@ -895,55 +1085,31 @@ if_arch x86_64
         cmp dword [r13 + sch.KdbrDeltaChunkHdr.magic], sch.KDBR_DELTA_MAGIC
         jne .ro_chunk_next
 
-        mov r15d, dword [r13 + sch.KdbrDeltaChunkHdr.step_count]
-        mov ebp, sch.KdbrDeltaChunkHdr.SIZE     // cur_off within blob
-        xor r8d, r8d                            // i = 0
-    .ro_bl_step:
-        cmp r8d, r15d
-        jae .ro_chunk_next
-        lea rax, [rbp + sch.KdbrStepHdr.SIZE]
-        cmp rax, r14
-        ja .ro_inexact_mark
-        // Verify strict step continuity: step_idx == total_steps
-        mov rax, qword [r13 + rbp + sch.KdbrStepHdr.step_idx]
+        // Verify strict contiguous step range: first_step == total_steps
+        mov rax, qword [r13 + sch.KdbrDeltaChunkHdr.first_step]
         cmp rax, qword [rbx + RevCtx.total_steps]
         jne .ro_inexact_mark
-        cmp rax, REV_MAX_STEPS
+        mov r15d, dword [r13 + sch.KdbrDeltaChunkHdr.step_count]
+        test r15d, r15d
+        jz .ro_chunk_next
+        mov ecx, dword [rbx + RevCtx.blob_count]
+        cmp ecx, sch.KDBR_MAX_BLOBS
         jae .ro_inexact_mark
-        // Record RevStepLoc
-        mov r9, rax
-        shl r9, 5
-        add r9, qword [rbx + RevCtx.step_table]
-        mov qword [r9 + RevStepLoc.blob_off], r12
-        mov dword [r9 + RevStepLoc.step_off], ebp
-        mov ecx, dword [r13 + rbp + sch.KdbrStepHdr.flags]
-        mov dword [r9 + RevStepLoc.flags], ecx
-        mov rcx, qword [r13 + rbp + sch.KdbrStepHdr.pc]
-        mov qword [r9 + RevStepLoc.pc], rcx
-        mov rcx, qword [r13 + rbp + sch.KdbrStepHdr.seq]
-        mov qword [r9 + RevStepLoc.seq], rcx
-        inc qword [rbx + RevCtx.total_steps]
-
-        // Advance ebp past delta_count sub-records
-        movzx ecx, word [r13 + rbp + sch.KdbrStepHdr.delta_count]
-        add rbp, sch.KdbrStepHdr.SIZE
-    .ro_bl_dskip:
-        test ecx, ecx
-        jz .ro_bl_snext
-        lea rax, [rbp + sch.KdbrDeltaHdr.SIZE]
-        cmp rax, r14
-        ja .ro_inexact_mark
-        mov edx, dword [r13 + rbp + sch.KdbrDeltaHdr.payload_bytes]
-        lea rbp, [rbp + rdx + sch.KdbrDeltaHdr.SIZE]
-        cmp rbp, r14
-        ja .ro_inexact_mark
-        dec ecx
-        jmp .ro_bl_dskip
-    .ro_bl_snext:
-        inc r8d
-        jmp .ro_bl_step
+        imul r9, rcx, RevBlobLoc.SIZE
+        add r9, qword [rbx + RevCtx.blob_table]
+        mov qword [r9 + RevBlobLoc.blob_off], r12
+        mov qword [r9 + RevBlobLoc.first_step], rax
+        mov rdx, qword [r13 + sch.KdbrDeltaChunkHdr.last_step]
+        mov qword [r9 + RevBlobLoc.last_step], rdx
+        inc dword [rbx + RevCtx.blob_count]
+        add qword [rbx + RevCtx.total_steps], r15
+        jmp .ro_chunk_next
 
     .ro_ev_chunk:
+        // Filter by target_src_id
+        mov eax, dword [rsp + fmt.KtrChunkHeader.source_id]
+        cmp eax, dword [rbx + RevCtx.target_src_id]
+        jne .ro_chunk_next
         // Decode event chunk into blob_cache (320 KiB >= 1024*64B) to count EVT_CPU_INSN
         lea rdi, [rbx + RevCtx.ktr_reader]
         mov rsi, r12
@@ -1268,16 +1434,19 @@ if_arch x86_64
         dec r12                         // start scanning at cur_step - 1 down to 0
 
     .cb_scan:
-        mov r13, r12
-        shl r13, 5
-        add r13, qword [rbx + RevCtx.step_table]
+        mov rdi, rbx
+        mov rsi, r12
+        call _rev_find_step_hdr
+        test rax, rax
+        jz .cb_prev_step
+        mov r13, rax                    // KdbrStepHdrV2*
 
         // 1. Check fault step
-        test dword [r13 + RevStepLoc.flags], sch.STEP_FL_FAULT
+        test word [r13 + sch.KdbrStepHdrV2.flags], sch.STEP_FL_FAULT
         jnz .cb_hit_fault
 
         // 2. Check exec breakpoints against step PC
-        mov r14, qword [r13 + RevStepLoc.pc]
+        mov r14, qword [r13 + sch.KdbrStepHdrV2.pc]
         mov ecx, dword [rbx + RevCtx.bp_count]
         mov r8, qword [rbx + RevCtx.bps]
         xor eax, eax
@@ -1313,26 +1482,33 @@ if_arch x86_64
         test edx, edx
         jz .cb_prev_step
 
-        mov rdi, rbx
-        mov rsi, qword [r13 + RevStepLoc.blob_off]
-        call _rev_load_blob
-        test rax, rax
-        js .cb_prev_step
-
-        mov ebp, dword [r13 + RevStepLoc.step_off]
-        add rbp, qword [rbx + RevCtx.blob_cache]
-        movzx r14d, word [rbp + sch.KdbrStepHdr.delta_count]
-        add rbp, sch.KdbrStepHdr.SIZE
+        mov rbp, r13
+        movzx r14d, word [rbp + sch.KdbrStepHdrV2.delta_count]
+        add rbp, sch.KdbrStepHdrV2.SIZE
         xor r15d, r15d
     .cb_w_dloop:
         cmp r15d, r14d
         jae .cb_prev_step
-        movzx eax, word [rbp + sch.KdbrDeltaHdr.kind]
-        mov ecx, dword [rbp + sch.KdbrDeltaHdr.payload_bytes]
+        movzx eax, byte [rbp]
+        inc rbp
+        cmp eax, 27
+        jae .cb_w_ext
+        // Skip ULEB128 for GP reg XOR delta
+    .cb_w_uleb:
+        movzx edx, byte [rbp]
+        inc rbp
+        test edx, 0x80
+        jnz .cb_w_uleb
+        inc r15d
+        jmp .cb_w_dloop
+    .cb_w_ext:
+        and eax, 0x7f
+        mov ecx, dword [rbp]
+        add rbp, 4                      // rbp = payload start
         cmp eax, sch.DELTA_MEM
         jne .cb_w_dnext
-        mov r10, qword [rbp + 8 + sch.KdbrDeltaMemHdr.addr]
-        mov r11d, dword [rbp + 8 + sch.KdbrDeltaMemHdr.len]
+        mov r10, qword [rbp + sch.KdbrDeltaMemHdr.addr]
+        mov r11d, dword [rbp + sch.KdbrDeltaMemHdr.len]
         add r11, r10                    // write_end
         // Compare against all watchpoints
         mov edx, dword [rbx + RevCtx.bp_count]
@@ -1364,7 +1540,7 @@ if_arch x86_64
         inc eax
         jmp .cb_wp_chk
     .cb_w_dnext:
-        lea rbp, [rbp + rcx + sch.KdbrDeltaHdr.SIZE]
+        add rbp, rcx
         inc r15d
         jmp .cb_w_dloop
 

@@ -18,6 +18,7 @@ import "tools/kdb/platform/linux/sys.asm" as psys
 import "tools/kdb/arch/x86/types.asm" as t
 import "tools/kdb/arch/x86/decode.asm" as x86dec
 import "tools/kdb/trace/format.asm" as fmt
+import "tools/kdb/trace/lz4.asm" as lz4
 import "tools/kdb/trace/writer.asm" as ktrw
 import "tools/kdb/trace/linux_io.asm" as kio
 import "tools/kdb/replay/schema.asm" as sch
@@ -32,6 +33,21 @@ AUDIT_MAX_WRITES   = 2
 AUDIT_DELTA_CAP    = 262144         // 256 KiB delta blob staging buffer
 AUDIT_DELTA_FLUSH  = 229376         // flush threshold (~224 KiB)
 AUDIT_IO_BUF_CAP   = 4096           // max syscall output buffer captured per delta
+AUDIT_MAX_THREADS  = 16
+AUDIT_MT_QUANTUM   = 32
+
+struct AuditThread
+    tid:             i32            // +0
+    source_id:       u32            // +4
+    alive:           u32            // +8
+    pending_sig:     u32            // +12
+    step_idx:        u64            // +16
+    next_seq:        u64            // +24
+    snap_epoch:      u64            // +32
+    regs_prev:       u8[216]        // +40
+    dirty_page_mask: u64[4]         // +256
+end
+assert AuditThread.SIZE == 288
 
 struct AuditWriteDesc
     addr: u64
@@ -52,7 +68,7 @@ end
 assert AuditCfg.SIZE == 64
 
 struct AuditStats
-    steps:             u64          // +0  total steps recorded
+    steps:             u64          // +0  total steps recorded (all threads)
     elapsed_ns:        u64          // +8  wall-clock nanoseconds
     bytes_written:     u64          // +16 total .ktr bytes written
     events_written:    u64          // +24 total KtrEvent count
@@ -60,17 +76,17 @@ struct AuditStats
     exit_code:         i32          // +40 normal exit code (or -1)
     fault_sig:         i32          // +44 fatal signal number (0 if clean exit)
     unknown_regions:   u32          // +48 count of DELTA_MEM_UNKNOWN emitted
-    reserved:          u32          // +52
+    threads_recorded:  u32          // +52 number of threads recorded
 end
 assert AuditStats.SIZE == 56
 
 // Internal recorder state (lives at start of work_buf, 16-byte aligned)
 struct AuditState
-    pid:               i32          // +0
+    pid:               i32          // +0   active thread tid
     xstate_size:       u32          // +4
-    step_idx:          u64          // +8
-    next_seq:          u64          // +16
-    snap_epoch:        u64          // +24
+    step_idx:          u64          // +8   active thread step_idx
+    next_seq:          u64          // +16  active thread next_seq
+    snap_epoch:        u64          // +24  active thread snap_epoch
     kf_interval:       u64          // +32
     max_steps:         u64          // +40
     start_ns:          u64          // +48
@@ -85,8 +101,8 @@ struct AuditState
     page_tmp:          u64          // +104 ptr to 4096B + 64B page snapshot staging
     pre_buf:           u64          // +112 ptr to 4096B preimage buffer
     post_buf:          u64          // +120 ptr to 4096B postimage buffer
-    xstate_prev:       u64          // +128 ptr to 2688B prev xstate
-    xstate_curr:       u64          // +136 ptr to 2688B curr xstate
+    xstate_prev:       u64          // +128 ptr to active thread's 4096B prev xstate
+    xstate_curr:       u64          // +136 ptr to 4096B curr xstate
     ktr_file:          u8[16]       // +144 KtrLinuxFile
     ktr_writer:        u8[128]      // +160 KtrWriter
     xlayout:           u8[64]       // +288 XstateLayout
@@ -94,8 +110,22 @@ struct AuditState
     regs_curr:         u8[216]      // +568 UserRegsX64
     insn:              u8[192]      // +784 X86Insn
     tracked_pages:     u64[256]     // +976 page-aligned addresses
+    // Extended streaming / compression / multi-thread state
+    cur_source_id:     u32          // +3024 active thread KTR source_id
+    cur_tid_idx:       u32          // +3028 active index in threads[]
+    thread_count:      u32          // +3032 total threads seen
+    alive_threads:     u32          // +3036 currently alive threads
+    quantum_left:      u32          // +3040 steps remaining in current MT quantum
+    total_kf_written:  u32          // +3044 total keyframes across all threads
+    total_steps_all:   u64          // +3048 total steps across all threads
+    lz4_buf:           u64          // +3056 ptr to 264 KiB LZ4 staging buffer
+    code_cache_ptr:    u64          // +3064 ptr to 4096B code page cache
+    code_cache_page:   u64          // +3072 cached code page address (0 = invalid)
+    threads_ptr:       u64          // +3080 ptr to AuditThread[16]
+    xstate_slots_ptr:  u64          // +3088 ptr to 16 * 4096B xstate slots
+    dirty_page_mask:   u64[4]       // +3096 256-bit dirty page bitmask for tracked_pages[]
 end
-assert AuditState.SIZE == 3024
+assert AuditState.SIZE == 3128
 
 if_arch x86_64
     contract _audit_discover_xstate_size
@@ -145,6 +175,34 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4800
+        stack_net 0
+    end
+    contract _audit_mark_dirty
+        inputs    rdi, rsi, rdx
+        outputs   none
+        clobbers  rax, rcx, r8, r9, r10, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _audit_save_cur_thread
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract _audit_load_thread
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract _audit_read_insn_cached
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 112
         stack_net 0
     end
     contract audit_write_keyframe
@@ -696,21 +754,32 @@ if_arch x86_64
         ret
 
     // _audit_append_delta_reg(rdi=AuditState*, rsi=reg_idx, rdx=old_val, rcx=new_val) -> rax=1_ok_or_0
+    // Compact v2 encoding: 1B tag (= reg_idx < 27) + ULEB128(old_val ^ new_val)
     _audit_append_delta_reg:
         mov r8, qword [rdi + AuditState.delta_len]
-        lea r9, [r8 + sch.KdbrDeltaHdr.SIZE + sch.KdbrDeltaRegGp.SIZE]
+        lea r9, [r8 + 11]               // max 1B tag + 10B uleb128
         cmp r9, AUDIT_DELTA_CAP
         ja .adr_fail
         mov r10, qword [rdi + AuditState.delta_buf]
         add r10, r8
-        mov word  [r10 + sch.KdbrDeltaHdr.kind], sch.DELTA_REG_GP
-        mov word  [r10 + sch.KdbrDeltaHdr.flags], 0
-        mov dword [r10 + sch.KdbrDeltaHdr.payload_bytes], sch.KdbrDeltaRegGp.SIZE
-        mov dword [r10 + 8 + sch.KdbrDeltaRegGp.reg_idx], esi
-        mov dword [r10 + 8 + sch.KdbrDeltaRegGp.reserved], 0
-        mov qword [r10 + 8 + sch.KdbrDeltaRegGp.old_val], rdx
-        mov qword [r10 + 8 + sch.KdbrDeltaRegGp.new_val], rcx
-        mov qword [rdi + AuditState.delta_len], r9
+        mov byte [r10], sil
+        inc r10
+        mov rax, rdx
+        xor rax, rcx                    // xor_delta = old ^ new
+    .adr_uleb:
+        mov r9b, al
+        shr rax, 7
+        test rax, rax
+        jz .adr_uleb_last
+        or r9b, 0x80
+        mov byte [r10], r9b
+        inc r10
+        jmp .adr_uleb
+    .adr_uleb_last:
+        mov byte [r10], r9b
+        inc r10
+        sub r10, qword [rdi + AuditState.delta_buf]
+        mov qword [rdi + AuditState.delta_len], r10
         mov eax, 1
         ret
     .adr_fail:
@@ -718,24 +787,29 @@ if_arch x86_64
         ret
 
     // _audit_append_delta_mem(rdi=AuditState*, rsi=addr, rdx=len, rcx=old_ptr, r8=new_ptr, r9=mem_flags) -> rax=1_ok_or_0
+    // Compact v2 encoding: 1B tag (0x80|DELTA_MEM) + u32 payload_bytes + KdbrDeltaMemHdr + [old+new unless DMEM_ZERO_PAGE]
     _audit_append_delta_mem:
         push rbx
         push r12
         mov r10, qword [rdi + AuditState.delta_len]
-        lea rax, [rdx + rdx]
-        add rax, sch.KdbrDeltaMemHdr.SIZE
-        lea r11, [r10 + sch.KdbrDeltaHdr.SIZE + rax]
+        mov eax, sch.KdbrDeltaMemHdr.SIZE
+        test r9d, sch.DMEM_ZERO_PAGE
+        jnz .adm_sz_ok
+        lea rax, [rdx + rdx + sch.KdbrDeltaMemHdr.SIZE]
+    .adm_sz_ok:
+        lea r11, [r10 + 5 + rax]
         cmp r11, AUDIT_DELTA_CAP
         ja .adm_fail
         mov rbx, qword [rdi + AuditState.delta_buf]
         add rbx, r10
-        mov word  [rbx + sch.KdbrDeltaHdr.kind], sch.DELTA_MEM
-        mov word  [rbx + sch.KdbrDeltaHdr.flags], 0
-        mov dword [rbx + sch.KdbrDeltaHdr.payload_bytes], eax
-        mov qword [rbx + 8 + sch.KdbrDeltaMemHdr.addr], rsi
-        mov dword [rbx + 8 + sch.KdbrDeltaMemHdr.len], edx
-        mov dword [rbx + 8 + sch.KdbrDeltaMemHdr.mem_flags], r9d
-        lea r12, [rbx + 8 + sch.KdbrDeltaMemHdr.SIZE]
+        mov byte  [rbx + 0], 0x80 | sch.DELTA_MEM
+        mov dword [rbx + 1], eax
+        mov qword [rbx + 5 + sch.KdbrDeltaMemHdr.addr], rsi
+        mov dword [rbx + 5 + sch.KdbrDeltaMemHdr.len], edx
+        mov dword [rbx + 5 + sch.KdbrDeltaMemHdr.mem_flags], r9d
+        test r9d, sch.DMEM_ZERO_PAGE
+        jnz .adm_ok
+        lea r12, [rbx + 5 + sch.KdbrDeltaMemHdr.SIZE]
         // Copy old_bytes[len]
         xor eax, eax
     .adm_old:
@@ -771,19 +845,17 @@ if_arch x86_64
     _audit_append_delta_xstate:
         push rbx
         mov r9, qword [rdi + AuditState.delta_len]
-        lea rax, [rdx + rdx]
-        add rax, sch.KdbrDeltaXstateHdr.SIZE
-        lea r10, [r9 + sch.KdbrDeltaHdr.SIZE + rax]
+        lea rax, [rdx + rdx + sch.KdbrDeltaXstateHdr.SIZE]
+        lea r10, [r9 + 5 + rax]
         cmp r10, AUDIT_DELTA_CAP
         ja .adx_fail
         mov rbx, qword [rdi + AuditState.delta_buf]
         add rbx, r9
-        mov word  [rbx + sch.KdbrDeltaHdr.kind], sch.DELTA_XSTATE
-        mov word  [rbx + sch.KdbrDeltaHdr.flags], 0
-        mov dword [rbx + sch.KdbrDeltaHdr.payload_bytes], eax
-        mov dword [rbx + 8 + sch.KdbrDeltaXstateHdr.offset], esi
-        mov dword [rbx + 8 + sch.KdbrDeltaXstateHdr.len], edx
-        lea r11, [rbx + 8 + sch.KdbrDeltaXstateHdr.SIZE]
+        mov byte  [rbx + 0], 0x80 | sch.DELTA_XSTATE
+        mov dword [rbx + 1], eax
+        mov dword [rbx + 5 + sch.KdbrDeltaXstateHdr.offset], esi
+        mov dword [rbx + 5 + sch.KdbrDeltaXstateHdr.len], edx
+        lea r11, [rbx + 5 + sch.KdbrDeltaXstateHdr.SIZE]
         xor eax, eax
     .adx_old:
         cmp rax, rdx
@@ -815,18 +887,17 @@ if_arch x86_64
     // _audit_append_delta_unk(rdi=AuditState*, rsi=addr, rdx=len, rcx=reason, r8=syscall_nr) -> rax=1_ok_or_0
     _audit_append_delta_unk:
         mov r9, qword [rdi + AuditState.delta_len]
-        lea r10, [r9 + sch.KdbrDeltaHdr.SIZE + sch.KdbrDeltaMemUnknown.SIZE]
+        lea r10, [r9 + 5 + sch.KdbrDeltaMemUnknown.SIZE]
         cmp r10, AUDIT_DELTA_CAP
         ja .adu_fail
         mov rax, qword [rdi + AuditState.delta_buf]
         add rax, r9
-        mov word  [rax + sch.KdbrDeltaHdr.kind], sch.DELTA_MEM_UNKNOWN
-        mov word  [rax + sch.KdbrDeltaHdr.flags], 0
-        mov dword [rax + sch.KdbrDeltaHdr.payload_bytes], sch.KdbrDeltaMemUnknown.SIZE
-        mov qword [rax + 8 + sch.KdbrDeltaMemUnknown.addr], rsi
-        mov qword [rax + 8 + sch.KdbrDeltaMemUnknown.len], rdx
-        mov dword [rax + 8 + sch.KdbrDeltaMemUnknown.reason], ecx
-        mov dword [rax + 8 + sch.KdbrDeltaMemUnknown.syscall_nr], r8d
+        mov byte  [rax + 0], 0x80 | sch.DELTA_MEM_UNKNOWN
+        mov dword [rax + 1], sch.KdbrDeltaMemUnknown.SIZE
+        mov qword [rax + 5 + sch.KdbrDeltaMemUnknown.addr], rsi
+        mov qword [rax + 5 + sch.KdbrDeltaMemUnknown.len], rdx
+        mov dword [rax + 5 + sch.KdbrDeltaMemUnknown.reason], ecx
+        mov dword [rax + 5 + sch.KdbrDeltaMemUnknown.syscall_nr], r8d
         mov qword [rdi + AuditState.delta_len], r10
         inc dword [rdi + AuditState.unknown_cnt]
         mov eax, 1
@@ -838,18 +909,17 @@ if_arch x86_64
     // _audit_append_delta_stop(rdi=AuditState*, rsi=stop_kind, rdx=code, rcx=val0, r8=val1) -> rax=1_ok_or_0
     _audit_append_delta_stop:
         mov r9, qword [rdi + AuditState.delta_len]
-        lea r10, [r9 + sch.KdbrDeltaHdr.SIZE + sch.KdbrDeltaStop.SIZE]
+        lea r10, [r9 + 5 + sch.KdbrDeltaStop.SIZE]
         cmp r10, AUDIT_DELTA_CAP
         ja .ads_fail
         mov rax, qword [rdi + AuditState.delta_buf]
         add rax, r9
-        mov word  [rax + sch.KdbrDeltaHdr.kind], sch.DELTA_STOP_EVENT
-        mov word  [rax + sch.KdbrDeltaHdr.flags], 0
-        mov dword [rax + sch.KdbrDeltaHdr.payload_bytes], sch.KdbrDeltaStop.SIZE
-        mov dword [rax + 8 + sch.KdbrDeltaStop.stop_kind], esi
-        mov dword [rax + 8 + sch.KdbrDeltaStop.code], edx
-        mov qword [rax + 8 + sch.KdbrDeltaStop.val0], rcx
-        mov qword [rax + 8 + sch.KdbrDeltaStop.val1], r8
+        mov byte  [rax + 0], 0x80 | sch.DELTA_STOP_EVENT
+        mov dword [rax + 1], sch.KdbrDeltaStop.SIZE
+        mov dword [rax + 5 + sch.KdbrDeltaStop.stop_kind], esi
+        mov dword [rax + 5 + sch.KdbrDeltaStop.code], edx
+        mov qword [rax + 5 + sch.KdbrDeltaStop.val0], rcx
+        mov qword [rax + 5 + sch.KdbrDeltaStop.val1], r8
         mov qword [rdi + AuditState.delta_len], r10
         mov eax, 1
         ret
@@ -857,30 +927,240 @@ if_arch x86_64
         xor eax, eax
         ret
 
+    // _audit_mark_dirty(rdi=AuditState*, rsi=addr, rdx=len)
+    // Marks tracked_pages overlapping [addr, addr+len) in dirty_page_mask.
+    _audit_mark_dirty:
+        test rdx, rdx
+        jz .md_done
+        mov r8, rsi
+        and r8, -4096                   // p_start
+        lea r9, [rsi + rdx + 4095]
+        and r9, -4096                   // p_end
+        mov r10d, dword [rdi + AuditState.tracked_cnt]
+    .md_page:
+        cmp r8, r9
+        jae .md_done
+        xor ecx, ecx
+    .md_find:
+        cmp ecx, r10d
+        jae .md_next
+        cmp qword [rdi + AuditState.tracked_pages + rcx * 8], r8
+        je .md_hit
+        inc ecx
+        jmp .md_find
+    .md_hit:
+        mov eax, ecx
+        shr eax, 6
+        and ecx, 63
+        bts qword [rdi + AuditState.dirty_page_mask + rax * 8], rcx
+    .md_next:
+        add r8, 4096
+        jmp .md_page
+    .md_done:
+        ret
+
+    // _audit_save_cur_thread(rdi=AuditState*)
+    _audit_save_cur_thread:
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov eax, dword [rbx + AuditState.cur_tid_idx]
+        imul rax, rax, AuditThread.SIZE
+        add rax, qword [rbx + AuditState.threads_ptr]
+        mov r12, rax
+        mov eax, dword [rbx + AuditState.pid]
+        mov dword [r12 + AuditThread.tid], eax
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [r12 + AuditThread.source_id], eax
+        mov eax, dword [rbx + AuditState.pending_sig]
+        mov dword [r12 + AuditThread.pending_sig], eax
+        mov rax, qword [rbx + AuditState.step_idx]
+        mov qword [r12 + AuditThread.step_idx], rax
+        mov rax, qword [rbx + AuditState.next_seq]
+        mov qword [r12 + AuditThread.next_seq], rax
+        mov rax, qword [rbx + AuditState.snap_epoch]
+        mov qword [r12 + AuditThread.snap_epoch], rax
+        lea rdi, [r12 + AuditThread.regs_prev]
+        lea rsi, [rbx + AuditState.regs_prev]
+        mov edx, pt.UserRegsX64.SIZE
+        call mem.copy
+        mov rax, qword [rbx + AuditState.dirty_page_mask + 0]
+        mov qword [r12 + AuditThread.dirty_page_mask + 0], rax
+        mov rax, qword [rbx + AuditState.dirty_page_mask + 8]
+        mov qword [r12 + AuditThread.dirty_page_mask + 8], rax
+        mov rax, qword [rbx + AuditState.dirty_page_mask + 16]
+        mov qword [r12 + AuditThread.dirty_page_mask + 16], rax
+        mov rax, qword [rbx + AuditState.dirty_page_mask + 24]
+        mov qword [r12 + AuditThread.dirty_page_mask + 24], rax
+        pop r12
+        pop rbx
+        ret
+
+    // _audit_load_thread(rdi=AuditState*, rsi=tid_idx)
+    _audit_load_thread:
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov dword [rbx + AuditState.cur_tid_idx], esi
+        mov rcx, rsi
+        shl rcx, 12                     // * 4096 xstate slot
+        add rcx, qword [rbx + AuditState.xstate_slots_ptr]
+        mov qword [rbx + AuditState.xstate_prev], rcx
+        imul rax, rsi, AuditThread.SIZE
+        add rax, qword [rbx + AuditState.threads_ptr]
+        mov r12, rax
+        mov eax, dword [r12 + AuditThread.tid]
+        mov dword [rbx + AuditState.pid], eax
+        mov eax, dword [r12 + AuditThread.source_id]
+        mov dword [rbx + AuditState.cur_source_id], eax
+        mov eax, dword [r12 + AuditThread.pending_sig]
+        mov dword [rbx + AuditState.pending_sig], eax
+        mov rax, qword [r12 + AuditThread.step_idx]
+        mov qword [rbx + AuditState.step_idx], rax
+        mov rax, qword [r12 + AuditThread.next_seq]
+        mov qword [rbx + AuditState.next_seq], rax
+        mov rax, qword [r12 + AuditThread.snap_epoch]
+        mov qword [rbx + AuditState.snap_epoch], rax
+        mov rax, qword [r12 + AuditThread.dirty_page_mask + 0]
+        mov qword [rbx + AuditState.dirty_page_mask + 0], rax
+        mov rax, qword [r12 + AuditThread.dirty_page_mask + 8]
+        mov qword [rbx + AuditState.dirty_page_mask + 8], rax
+        mov rax, qword [r12 + AuditThread.dirty_page_mask + 16]
+        mov qword [rbx + AuditState.dirty_page_mask + 16], rax
+        mov rax, qword [r12 + AuditThread.dirty_page_mask + 24]
+        mov qword [rbx + AuditState.dirty_page_mask + 24], rax
+        lea rdi, [rbx + AuditState.regs_prev]
+        lea rsi, [r12 + AuditThread.regs_prev]
+        mov edx, pt.UserRegsX64.SIZE
+        call mem.copy
+        pop r12
+        pop rbx
+        ret
+
+    // _audit_read_insn_cached(rdi=AuditState*, rsi=rip, rdx=out_15b) -> rax=avail_bytes
+    _audit_read_insn_cached:
+        push rbx
+        push r12
+        push r13
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        // If near page boundary (offset > 4080), fall back to direct read_mem
+        mov rax, r12
+        and eax, 4095
+        cmp eax, 4080
+        ja .ric_direct
+        mov rcx, r12
+        and rcx, -4096
+        cmp rcx, qword [rbx + AuditState.code_cache_page]
+        je .ric_hit
+        // Refill 4096B code page cache
+        mov edi, dword [rbx + AuditState.pid]
+        mov rsi, rcx
+        mov rdx, qword [rbx + AuditState.code_cache_ptr]
+        mov ecx, 4096
+        call tmem.read_mem
+        cmp rax, 4096
+        jne .ric_direct
+        mov rax, r12
+        and rax, -4096
+        mov qword [rbx + AuditState.code_cache_page], rax
+    .ric_hit:
+        mov rax, r12
+        and eax, 4095
+        mov rsi, qword [rbx + AuditState.code_cache_ptr]
+        add rsi, rax
+        mov rax, qword [rsi]
+        mov qword [r13], rax
+        mov rax, qword [rsi + 7]
+        mov qword [r13 + 7], rax
+        mov eax, 15
+        pop r13
+        pop r12
+        pop rbx
+        ret
+    .ric_direct:
+        mov edi, dword [rbx + AuditState.pid]
+        mov rsi, r12
+        mov rdx, r13
+        mov ecx, 15
+        call tmem.read_mem
+        test rax, rax
+        jg .ric_ret
+        xor eax, eax
+    .ric_ret:
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
     // audit_flush_deltas(rdi=AuditState*) -> rax=KTR_OK or err
+    // Compresses delta body with LZ4 when beneficial; writes KDBR_DELTA_VERSION (v2).
     audit_flush_deltas:
         push rbx
+        push r12
+        push r13
         mov rbx, rdi
         cmp dword [rbx + AuditState.delta_steps], 0
         je .fd_ok
-        mov rax, qword [rbx + AuditState.delta_buf]
-        mov dword [rax + sch.KdbrDeltaChunkHdr.magic], sch.KDBR_DELTA_MAGIC
-        mov word  [rax + sch.KdbrDeltaChunkHdr.version], sch.KDBR_DELTA_VERSION
-        mov word  [rax + sch.KdbrDeltaChunkHdr.flags], 0
+
+        mov r12, qword [rbx + AuditState.delta_buf]
+        mov r13, qword [rbx + AuditState.delta_len]
+        sub r13, sch.KdbrDeltaChunkHdr.SIZE         // raw_body_len
+
+        // Fill common KdbrDeltaChunkHdr fields in delta_buf
+        mov dword [r12 + sch.KdbrDeltaChunkHdr.magic], sch.KDBR_DELTA_MAGIC
+        mov word  [r12 + sch.KdbrDeltaChunkHdr.version], sch.KDBR_DELTA_VERSION
+        mov word  [r12 + sch.KdbrDeltaChunkHdr.flags], 0
         mov ecx, dword [rbx + AuditState.delta_steps]
-        mov dword [rax + sch.KdbrDeltaChunkHdr.step_count], ecx
-        mov dword [rax + sch.KdbrDeltaChunkHdr.reserved], 0
+        mov dword [r12 + sch.KdbrDeltaChunkHdr.step_count], ecx
+        mov dword [r12 + sch.KdbrDeltaChunkHdr.reserved], r13d  // uncompressed body bytes
         mov rcx, qword [rbx + AuditState.delta_first_step]
-        mov qword [rax + sch.KdbrDeltaChunkHdr.first_step], rcx
+        mov qword [r12 + sch.KdbrDeltaChunkHdr.first_step], rcx
         mov rcx, qword [rbx + AuditState.delta_last_step]
-        mov qword [rax + sch.KdbrDeltaChunkHdr.last_step], rcx
+        mov qword [r12 + sch.KdbrDeltaChunkHdr.last_step], rcx
+
+        // Try LZ4 compression of body [r12 + 32 .. r12 + 32 + r13) into lz4_buf + 32
+        lea rdi, [r12 + sch.KdbrDeltaChunkHdr.SIZE]
+        mov rsi, r13
+        mov rdx, qword [rbx + AuditState.lz4_buf]
+        add rdx, sch.KdbrDeltaChunkHdr.SIZE
+        mov ecx, AUDIT_DELTA_CAP
+        call lz4.lz4_compress_block
+        test rax, rax
+        js .fd_raw
+        cmp rax, r13
+        jae .fd_raw
+
+        // LZ4 beat raw: copy 32B header to lz4_buf, set KDBR_DELTA_FL_LZ4
+        mov rdx, qword [rbx + AuditState.lz4_buf]
+        mov rcx, qword [r12 + 0]
+        mov qword [rdx + 0], rcx
+        mov rcx, qword [r12 + 8]
+        mov qword [rdx + 8], rcx
+        mov rcx, qword [r12 + 16]
+        mov qword [rdx + 16], rcx
+        mov rcx, qword [r12 + 24]
+        mov qword [rdx + 24], rcx
+        mov word [rdx + sch.KdbrDeltaChunkHdr.flags], sch.KDBR_DELTA_FL_LZ4
 
         lea rdi, [rbx + AuditState.ktr_writer]
         mov esi, fmt.KTR_CHUNK_BLOB
-        mov edx, sch.KDBR_SRC_AUDIT
-        mov rcx, rax
+        mov edx, dword [rbx + AuditState.cur_source_id]
+        mov rcx, qword [rbx + AuditState.lz4_buf]
+        lea r8, [rax + sch.KdbrDeltaChunkHdr.SIZE]
+        call ktrw.ktr_writer_write_meta
+        jmp .fd_after
+
+    .fd_raw:
+        lea rdi, [rbx + AuditState.ktr_writer]
+        mov esi, fmt.KTR_CHUNK_BLOB
+        mov edx, dword [rbx + AuditState.cur_source_id]
+        mov rcx, r12
         mov r8, qword [rbx + AuditState.delta_len]
         call ktrw.ktr_writer_write_meta
+
+    .fd_after:
         test rax, rax
         js .fd_ret
         mov qword [rbx + AuditState.delta_len], sch.KdbrDeltaChunkHdr.SIZE
@@ -888,6 +1168,8 @@ if_arch x86_64
     .fd_ok:
         xor eax, eax
     .fd_ret:
+        pop r13
+        pop r12
         pop rbx
         ret
 
@@ -912,7 +1194,8 @@ if_arch x86_64
         mov eax, dword [rbx + AuditState.pid]
         mov dword [r12 + ev.KtrSnapshotRegHdr.actor_id], eax
         mov dword [r12 + ev.KtrSnapshotRegHdr.isa_id], sch.KDBR_ISA_X86_64
-        mov dword [r12 + ev.KtrSnapshotRegHdr.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [r12 + ev.KtrSnapshotRegHdr.source_id], eax
         mov ecx, dword [rbx + AuditState.xstate_size]
         lea edx, [ecx + pt.UserRegsX64.SIZE + sch.KdbrRegSnapExt.SIZE]
         mov dword [r12 + ev.KtrSnapshotRegHdr.reg_bytes], edx
@@ -951,19 +1234,30 @@ if_arch x86_64
     .wk_emit_reg:
         lea rdi, [rbx + AuditState.ktr_writer]
         mov esi, fmt.KTR_CHUNK_REG_IMAGE
-        mov edx, sch.KDBR_SRC_AUDIT
+        mov edx, dword [rbx + AuditState.cur_source_id]
         mov rcx, r12
         lea r8, [r13 + 56 + pt.UserRegsX64.SIZE]
         call ktrw.ktr_writer_write_meta
         test rax, rax
         js .wk_ret
 
-        // Snapshot every tracked writable page
+        // Snapshot tracked writable pages:
+        //   snap_epoch == 0: emit initial state of all tracked pages
+        //   snap_epoch > 0:  emit ONLY pages marked dirty since last keyframe (zero redundant 4 KiB snapshots!)
         xor r13d, r13d
         mov r14d, dword [rbx + AuditState.tracked_cnt]
     .wk_page_loop:
         cmp r13d, r14d
-        jae .wk_emit_ev
+        jae .wk_clear_dirty
+        cmp qword [rbx + AuditState.snap_epoch], 0
+        je .wk_page_do
+        mov eax, r13d
+        shr eax, 6
+        mov ecx, r13d
+        and ecx, 63
+        bt qword [rbx + AuditState.dirty_page_mask + rax * 8], rcx
+        jnc .wk_page_next
+    .wk_page_do:
         mov rsi, qword [rbx + AuditState.tracked_pages + r13 * 8]
         mov edi, dword [rbx + AuditState.pid]
         lea rdx, [r12 + ev.KtrSnapshotPageHdr.SIZE]
@@ -1001,7 +1295,7 @@ if_arch x86_64
     .wk_page_write:
         lea rdi, [rbx + AuditState.ktr_writer]
         mov esi, fmt.KTR_CHUNK_PAGE_IMAGE
-        mov edx, sch.KDBR_SRC_AUDIT
+        mov edx, dword [rbx + AuditState.cur_source_id]
         mov rcx, r12
         call ktrw.ktr_writer_write_meta
         test rax, rax
@@ -1010,6 +1304,13 @@ if_arch x86_64
         inc r13d
         jmp .wk_page_loop
 
+    .wk_clear_dirty:
+        xor eax, eax
+        mov qword [rbx + AuditState.dirty_page_mask + 0], rax
+        mov qword [rbx + AuditState.dirty_page_mask + 8], rax
+        mov qword [rbx + AuditState.dirty_page_mask + 16], rax
+        mov qword [rbx + AuditState.dirty_page_mask + 24], rax
+
     .wk_emit_ev:
         // Emit EVT_SNAPSHOT into event stream
         mov rdi, rsp
@@ -1017,7 +1318,8 @@ if_arch x86_64
         call mem.zero
         mov word  [rsp + ev.KtrEvent.kind], ev.EVT_SNAPSHOT
         mov word  [rsp + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_COMPLETED
-        mov dword [rsp + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1038,6 +1340,7 @@ if_arch x86_64
         test rax, rax
         js .wk_ret
         inc qword [rbx + AuditState.snap_epoch]
+        inc dword [rbx + AuditState.total_kf_written]
         xor eax, eax
     .wk_ret:
         add rsp, 80
@@ -1088,16 +1391,20 @@ if_arch x86_64
         cmp qword [r12 + AuditCfg.work_cap], 1048576
         jb .ar_err_inval
 
-        // Partition work_buf:
-        //   +0       AuditState (3024B, aligned 4096)
+        // Partition work_buf (fits inside 1 MiB = 1,048,576B):
+        //   +0       AuditState (3128B, aligned 4096)
         //   +4096    ev_buf (65536B = 1024 KtrEvents)
         //   +69632   enc_buf (327680B = 320 KiB)
         //   +397312  delta_buf (262144B = 256 KiB)
-        //   +659456  page_tmp (8192B)
-        //   +667648  pre_buf (4096B)
-        //   +671744  post_buf (4096B)
-        //   +675840  xstate_prev (4096B)
-        //   +679936  xstate_curr (4096B)
+        //   +659456  lz4_buf (270336B = 264 KiB)
+        //   +929792  page_tmp (8192B)
+        //   +937984  pre_buf (4096B)
+        //   +942080  post_buf (4096B)
+        //   +946176  code_cache (4096B)
+        //   +950272  threads (16 * 288 = 4608B, aligned 8192)
+        //   +958464  xstate_curr (4096B)
+        //   +962560  xstate_slots (16 * 4096 = 65536B)
+        //   Total:   1,028,096B <= 1,048,576B
         mov rbx, qword [r12 + AuditCfg.work_buf]
         mov rdi, rbx
         mov esi, AuditState.SIZE
@@ -1107,27 +1414,38 @@ if_arch x86_64
         mov qword [rbx + AuditState.delta_buf], rax
         mov qword [rbx + AuditState.delta_len], sch.KdbrDeltaChunkHdr.SIZE
         lea rax, [rbx + 659456]
+        mov qword [rbx + AuditState.lz4_buf], rax
+        lea rax, [rbx + 929792]
         mov qword [rbx + AuditState.page_tmp], rax
-        lea rax, [rbx + 667648]
+        lea rax, [rbx + 937984]
         mov qword [rbx + AuditState.pre_buf], rax
-        lea rax, [rbx + 671744]
+        lea rax, [rbx + 942080]
         mov qword [rbx + AuditState.post_buf], rax
-        lea rax, [rbx + 675840]
-        mov qword [rbx + AuditState.xstate_prev], rax
-        lea rax, [rbx + 679936]
+        lea rax, [rbx + 946176]
+        mov qword [rbx + AuditState.code_cache_ptr], rax
+        mov qword [rbx + AuditState.code_cache_page], 0
+        lea rax, [rbx + 950272]
+        mov qword [rbx + AuditState.threads_ptr], rax
+        mov rdi, rax
+        mov esi, AUDIT_MAX_THREADS * AuditThread.SIZE
+        call mem.zero
+        lea rax, [rbx + 958464]
         mov qword [rbx + AuditState.xstate_curr], rax
+        lea rax, [rbx + 962560]
+        mov qword [rbx + AuditState.xstate_slots_ptr], rax
+        mov qword [rbx + AuditState.xstate_prev], rax
 
-        // Configure keyframe interval & max_steps
+        // Configure keyframe interval (default 4096) & max_steps (0 => unlimited streaming!)
         mov rax, qword [r12 + AuditCfg.keyframe_interval]
         test rax, rax
         jnz .ar_have_kf
-        mov eax, 64
+        mov eax, 4096
     .ar_have_kf:
         mov qword [rbx + AuditState.kf_interval], rax
         mov rax, qword [r12 + AuditCfg.max_steps]
         test rax, rax
         jnz .ar_have_ms
-        mov eax, 100000
+        mov rax, -1                     // unlimited streaming
     .ar_have_ms:
         mov qword [rbx + AuditState.max_steps], rax
 
@@ -1179,6 +1497,16 @@ if_arch x86_64
 
         // Parent: save child pid and wait for initial exec SIGTRAP
         mov dword [rbx + AuditState.pid], eax
+        mov dword [rbx + AuditState.cur_source_id], sch.KDBR_SRC_AUDIT
+        mov dword [rbx + AuditState.cur_tid_idx], 0
+        mov dword [rbx + AuditState.thread_count], 1
+        mov dword [rbx + AuditState.alive_threads], 1
+        mov dword [rbx + AuditState.quantum_left], AUDIT_MT_QUANTUM
+        mov rcx, qword [rbx + AuditState.threads_ptr]
+        mov dword [rcx + AuditThread.tid], eax
+        mov dword [rcx + AuditThread.source_id], sch.KDBR_SRC_AUDIT
+        mov dword [rcx + AuditThread.alive], 1
+
         mov edi, eax
         lea rsi, [rsp + 336]
         mov edx, pt.__WALL
@@ -1187,11 +1515,11 @@ if_arch x86_64
         test rax, rax
         js .ar_close_err
 
-        // Set PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL
+        // Set PTRACE_O_TRACESYSGOOD | PTRACE_O_EXITKILL | PTRACE_O_TRACECLONE
         mov edi, pt.PTRACE_SETOPTIONS
         mov esi, dword [rbx + AuditState.pid]
         xor edx, edx
-        mov ecx, pt.PTRACE_O_TRACESYSGOOD | pt.PTRACE_O_EXITKILL
+        mov ecx, pt.PTRACE_O_TRACESYSGOOD | pt.PTRACE_O_EXITKILL | pt.PTRACE_O_TRACECLONE
         call psys.ptrace
 
         // Read initial /proc/<pid>/maps for writable private pages
@@ -1232,28 +1560,27 @@ if_arch x86_64
 
         // ---- MAIN SINGLE-STEP AUDIT LOOP ----
     .ar_step_loop:
-        mov rax, qword [rbx + AuditState.step_idx]
+        mov rax, qword [rbx + AuditState.total_steps_all]
         cmp rax, qword [rbx + AuditState.max_steps]
         jae .ar_finish_kill
 
-        // Flush delta buffer if near capacity
+        // Flush delta buffer if near capacity or step count near KDBR_MAX_BLOB_STEPS
         cmp qword [rbx + AuditState.delta_len], AUDIT_DELTA_FLUSH
+        jae .ar_do_flush
+        cmp dword [rbx + AuditState.delta_steps], sch.KDBR_MAX_BLOB_STEPS - 4
         jb .ar_no_flush
+    .ar_do_flush:
         mov rdi, rbx
         call audit_flush_deltas
         test rax, rax
         js .ar_kill_err
     .ar_no_flush:
-        // Read up to 15 instruction bytes at current RIP
-        mov edi, dword [rbx + AuditState.pid]
+        // Read up to 15 instruction bytes at current RIP (via 4 KiB code page cache)
+        mov rdi, rbx
         mov rsi, qword [rbx + AuditState.regs_prev + pt.UserRegsX64.rip]
         lea rdx, [rsp + 192]
-        mov ecx, 15
-        call tmem.read_mem
+        call _audit_read_insn_cached
         mov r13, rax                    // avail bytes
-        test r13, r13
-        jg .ar_decode
-        xor r13d, r13d
 
     .ar_decode:
         lea rax, [rsp + 192]
@@ -1291,7 +1618,8 @@ if_arch x86_64
         call mem.zero
         mov word  [rsp + 64 + ev.KtrEvent.kind], ev.EVT_SYSCALL
         mov word  [rsp + 64 + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_ATTEMPTED
-        mov dword [rsp + 64 + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + 64 + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + 64 + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1409,17 +1737,14 @@ if_arch x86_64
         cmp cl, 0x7f
         jne .ar_signaled                // WIFSIGNALED
 
-        // WIFSTOPPED: stop_sig = (status >> 8) & 0xff
+        // WIFSTOPPED: stop_sig = (status >> 8) & 0xff, event = (status >> 16)
         mov r15d, eax
         shr r15d, 8
         and r15d, 0xff
-
-        // Fetch siginfo to distinguish TRAP_TRACE vs fault/app-trap
-        mov edi, pt.PTRACE_GETSIGINFO
-        mov esi, dword [rbx + AuditState.pid]
-        xor edx, edx
-        lea rcx, [rsp + 208]
-        call psys.ptrace
+        mov ecx, eax
+        shr ecx, 16
+        cmp ecx, pt.PTRACE_EVENT_CLONE
+        je .ar_handle_clone
 
         // Read post-step registers
         mov edi, dword [rbx + AuditState.pid]
@@ -1428,15 +1753,95 @@ if_arch x86_64
         test rax, rax
         js .ar_finish_done
 
-        // Determine if instruction retired or faulted
+        // Determine if instruction retired or faulted (skip GETSIGINFO on normal SIGTRAP!)
         cmp r15d, pt.SIGTRAP
-        jne .ar_fault_stop
+        je .ar_retired_step
 
+        // Non-SIGTRAP stop: fetch siginfo for fault/signal metadata
+        mov edi, pt.PTRACE_GETSIGINFO
+        mov esi, dword [rbx + AuditState.pid]
+        xor edx, edx
+        lea rcx, [rsp + 208]
+        call psys.ptrace
+        jmp .ar_fault_stop
+
+    .ar_handle_clone:
+        // PTRACE_EVENT_CLONE: fetch new_tid, wait for its initial SIGSTOP, register new thread stream!
+        mov qword [rsp + 208], 0
+        mov edi, pt.PTRACE_GETEVENTMSG
+        mov esi, dword [rbx + AuditState.pid]
+        xor edx, edx
+        lea rcx, [rsp + 208]
+        call psys.ptrace
+        mov r14, qword [rsp + 208]      // new_tid
+        test r14, r14
+        jz .ar_clone_resume
+
+        // Wait for new_tid's initial SIGSTOP
+        mov edi, r14d
+        lea rsi, [rsp + 336]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+
+        // Register new thread if slot available
+        mov eax, dword [rbx + AuditState.thread_count]
+        cmp eax, AUDIT_MAX_THREADS
+        jae .ar_clone_resume
+        mov r13d, eax                   // new_slot
+        inc dword [rbx + AuditState.thread_count]
+        inc dword [rbx + AuditState.alive_threads]
+
+        // Flush & save current thread before initializing new thread's keyframe 0
+        mov rdi, rbx
+        call audit_flush_deltas
+        mov rdi, rbx
+        call _audit_save_cur_thread
+
+        imul rax, r13, AuditThread.SIZE
+        add rax, qword [rbx + AuditState.threads_ptr]
+        mov dword [rax + AuditThread.tid], r14d
+        lea ecx, [r13d + sch.KDBR_SRC_AUDIT_BASE]
+        mov dword [rax + AuditThread.source_id], ecx
+        mov dword [rax + AuditThread.alive], 1
+        mov dword [rax + AuditThread.pending_sig], 0
+        mov qword [rax + AuditThread.step_idx], 0
+        mov qword [rax + AuditThread.next_seq], 0
+        mov qword [rax + AuditThread.snap_epoch], 0
+
+        // Load new thread into AuditState, capture its initial regs/xstate & emit its keyframe 0
+        mov r15d, dword [rbx + AuditState.cur_tid_idx]  // save parent slot
+        mov rdi, rbx
+        mov esi, r13d
+        call _audit_load_thread
+        mov edi, r14d
+        lea rsi, [rbx + AuditState.regs_prev]
+        call ptc.get_regs
+        mov edx, dword [rbx + AuditState.xstate_size]
+        test edx, edx
+        jz .ar_cl_kf
+        mov edi, r14d
+        mov rsi, qword [rbx + AuditState.xstate_prev]
+        call xs.fetch_xstate
+    .ar_cl_kf:
+        mov rdi, rbx
+        call audit_write_keyframe
+        mov rdi, rbx
+        call _audit_save_cur_thread
+        // Restore parent thread and continue single-stepping parent to finish clone syscall!
+        mov rdi, rbx
+        mov esi, r15d
+        call _audit_load_thread
+
+    .ar_clone_resume:
+        jmp .ar_do_step
+
+    .ar_retired_step:
         // ---- NORMAL RETIRED INSTRUCTION ----
-        // Reserve KdbrStepHdr in delta_buf
+        // Reserve KdbrStepHdrV2 (16 bytes) in delta_buf
         mov r14, qword [rbx + AuditState.delta_len]
         mov qword [rsp + 344], r14
-        add qword [rbx + AuditState.delta_len], sch.KdbrStepHdr.SIZE
+        add qword [rbx + AuditState.delta_len], sch.KdbrStepHdrV2.SIZE
         mov dword [rsp + 340], 0        // delta_count = 0
 
         // 1. Diff all 27 u64 registers of UserRegsX64
@@ -1507,6 +1912,10 @@ if_arch x86_64
         test eax, eax
         jz .ar_pm_ev
         inc dword [rsp + 340]
+        mov rdi, rbx
+        mov rsi, r14
+        mov rdx, r15
+        call _audit_mark_dirty
     .ar_pm_ev:
         // Emit EVT_MEM_ACCESS (EVID_OBSERVED | EVID_COMPLETED | EVID_MEM_WRITE)
         mov rdi, rsp
@@ -1515,7 +1924,8 @@ if_arch x86_64
         call mem.zero
         mov word  [rsp + 64 + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
         mov word  [rsp + 64 + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_COMPLETED | ev.EVID_MEM_WRITE
-        mov dword [rsp + 64 + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + 64 + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + 64 + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1593,6 +2003,10 @@ if_arch x86_64
         je .ar_ps_known_nomem
         cmp r13, 39                     // SYS_GETPID
         je .ar_ps_known_nomem
+        cmp r13, 56                     // SYS_CLONE
+        je .ar_ps_known_nomem
+        cmp r13, 24                     // SYS_SCHED_YIELD
+        je .ar_ps_known_nomem
         cmp r13, 186                    // SYS_GETTID
         je .ar_ps_known_nomem
         cmp r13, sys.SYS_EXIT
@@ -1652,6 +2066,12 @@ if_arch x86_64
         test eax, eax
         jz .ar_ps_mem_ev
         inc dword [rsp + 340]
+        mov rdi, rbx
+        mov rsi, qword [rsp + 352]
+        mov rdx, rcx
+        push rcx
+        call _audit_mark_dirty
+        pop rcx
     .ar_ps_mem_ev:
         // Emit EVT_MEM_ACCESS for kernel write to user buffer
         push rcx
@@ -1662,7 +2082,8 @@ if_arch x86_64
         pop rcx
         mov word  [rsp + 64 + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
         mov word  [rsp + 64 + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_COMPLETED | ev.EVID_MEM_WRITE
-        mov dword [rsp + 64 + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + 64 + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + 64 + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1688,6 +2109,8 @@ if_arch x86_64
         jmp .ar_ps_known_nomem
 
     .ar_ps_mmap:
+        // Invalidate code page cache on mmap
+        mov qword [rbx + AuditState.code_cache_page], 0
         // If mmap succeeded (ret < 0xfffffffffffff000), add new pages to tracked_pages
         mov rax, 0xfffffffffffff000
         cmp r14, rax
@@ -1702,26 +2125,24 @@ if_arch x86_64
         mov edx, sch.KDBR_MAX_TRACKED_PAGES
         mov rcx, r14
         call audit_add_pages
-        // Also zero-init delta for newly mapped page (up to 4096B) if anonymous
+        // Compact zero-page delta for newly mapped anonymous page (0 data bytes!)
         mov rax, qword [rbx + AuditState.regs_prev + pt.UserRegsX64.r10]
         test eax, sys.MAP_ANONYMOUS
         jz .ar_ps_known_nomem
-        mov rdi, qword [rbx + AuditState.pre_buf]
-        mov esi, 4096
-        call mem.zero
-        mov rdi, qword [rbx + AuditState.post_buf]
-        mov esi, 4096
-        call mem.zero
         mov rdi, rbx
         mov rsi, r14
         mov edx, 4096
-        mov rcx, qword [rbx + AuditState.pre_buf]
-        mov r8,  qword [rbx + AuditState.post_buf]
-        xor r9d, r9d
+        xor ecx, ecx
+        xor r8d, r8d
+        mov r9d, sch.DMEM_ZERO_PAGE
         call _audit_append_delta_mem
         test eax, eax
         jz .ar_ps_known_nomem
         inc dword [rsp + 340]
+        mov rdi, rbx
+        mov rsi, r14
+        mov edx, 4096
+        call _audit_mark_dirty
 
     .ar_ps_known_nomem:
     .ar_ps_emit_exit:
@@ -1734,7 +2155,8 @@ if_arch x86_64
         mov eax, ev.EVID_OBSERVED | ev.EVID_COMPLETED
         or eax, r15d
         mov word  [rsp + 64 + ev.KtrEvent.evidence_flags], ax
-        mov dword [rsp + 64 + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + 64 + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + 64 + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1803,15 +2225,12 @@ if_arch x86_64
         call mem.copy
 
     .ar_finalize_step:
-        // Fill KdbrStepHdr at [delta_buf + step_hdr_off]
+        // Fill KdbrStepHdrV2 (16 bytes) at [delta_buf + step_hdr_off]
         mov r14, qword [rbx + AuditState.delta_buf]
         add r14, qword [rsp + 344]
         mov rax, qword [rbx + AuditState.step_idx]
-        mov qword [r14 + sch.KdbrStepHdr.step_idx], rax
-        mov rcx, qword [rbx + AuditState.next_seq]
-        mov qword [r14 + sch.KdbrStepHdr.seq], rcx
         mov rcx, qword [rbx + AuditState.regs_prev + pt.UserRegsX64.rip]
-        mov qword [r14 + sch.KdbrStepHdr.pc], rcx
+        mov qword [r14 + sch.KdbrStepHdrV2.pc], rcx
         mov ecx, sch.STEP_FL_RETIRED
         cmp dword [rsp + 376], 0
         je .ar_fs_ns
@@ -1821,13 +2240,12 @@ if_arch x86_64
         je .ar_fs_nx
         or ecx, sch.STEP_FL_XSTATE
     .ar_fs_nx:
-        mov dword [r14 + sch.KdbrStepHdr.flags], ecx
+        mov word  [r14 + sch.KdbrStepHdrV2.flags], cx
         mov ecx, dword [rsp + 340]
-        mov word  [r14 + sch.KdbrStepHdr.delta_count], cx
-        mov cl, byte [rbx + AuditState.insn + t.X86Insn.length]
-        mov byte [r14 + sch.KdbrStepHdr.insn_len], cl
-        mov cl, byte [rbx + AuditState.insn + t.X86Insn.cf_class]
-        mov byte [r14 + sch.KdbrStepHdr.cf_class], cl
+        mov word  [r14 + sch.KdbrStepHdrV2.delta_count], cx
+        mov rcx, qword [rbx + AuditState.delta_len]
+        sub rcx, qword [rsp + 344]
+        mov dword [r14 + sch.KdbrStepHdrV2.step_bytes], ecx
 
         // Update delta chunk tracking
         cmp dword [rbx + AuditState.delta_steps], 0
@@ -1844,7 +2262,8 @@ if_arch x86_64
         call mem.zero
         mov word  [rsp + 64 + ev.KtrEvent.kind], ev.EVT_CPU_INSN
         mov word  [rsp + 64 + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_RETIRED | ev.EVID_COMPLETED
-        mov dword [rsp + 64 + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + 64 + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + 64 + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1866,12 +2285,13 @@ if_arch x86_64
         lea rsi, [rsp + 64]
         call ktrw.ktr_writer_append_event
 
-        // Advance regs_prev = regs_curr, step_idx++
+        // Advance regs_prev = regs_curr, step_idx++, total_steps_all++
         lea rdi, [rbx + AuditState.regs_prev]
         lea rsi, [rbx + AuditState.regs_curr]
         mov edx, pt.UserRegsX64.SIZE
         call mem.copy
         inc qword [rbx + AuditState.step_idx]
+        inc qword [rbx + AuditState.total_steps_all]
 
         // Periodic keyframe check: step_idx % kf_interval == 0
         mov rax, qword [rbx + AuditState.step_idx]
@@ -1879,7 +2299,7 @@ if_arch x86_64
         mov rcx, qword [rbx + AuditState.kf_interval]
         div rcx
         test rdx, rdx
-        jnz .ar_step_loop
+        jnz .ar_mt_sched
         // Refresh xstate before keyframe if available
         mov edx, dword [rbx + AuditState.xstate_size]
         test edx, edx
@@ -1892,13 +2312,42 @@ if_arch x86_64
         call audit_write_keyframe
         test rax, rax
         js .ar_kill_err
+
+    .ar_mt_sched:
+        // Round-robin switch across alive threads every AUDIT_MT_QUANTUM steps
+        cmp dword [rbx + AuditState.alive_threads], 1
+        jbe .ar_step_loop
+        dec dword [rbx + AuditState.quantum_left]
+        jnz .ar_step_loop
+        mov dword [rbx + AuditState.quantum_left], AUDIT_MT_QUANTUM
+        // Flush current thread's deltas & save state before switching
+        mov rdi, rbx
+        call audit_flush_deltas
+        mov rdi, rbx
+        call _audit_save_cur_thread
+        // Find next alive thread slot
+        mov ecx, dword [rbx + AuditState.cur_tid_idx]
+        mov edx, dword [rbx + AuditState.thread_count]
+    .ar_mt_next:
+        inc ecx
+        cmp ecx, edx
+        jb .ar_mt_chk
+        xor ecx, ecx
+    .ar_mt_chk:
+        imul rax, rcx, AuditThread.SIZE
+        add rax, qword [rbx + AuditState.threads_ptr]
+        cmp dword [rax + AuditThread.alive], 0
+        je .ar_mt_next
+        mov rdi, rbx
+        mov esi, ecx
+        call _audit_load_thread
         jmp .ar_step_loop
 
     .ar_fault_stop:
         // Instruction ATTEMPTED but NOT RETIRED (fault/signal r15d)!
         mov r14, qword [rbx + AuditState.delta_len]
         mov qword [rsp + 344], r14
-        add qword [rbx + AuditState.delta_len], sch.KdbrStepHdr.SIZE
+        add qword [rbx + AuditState.delta_len], sch.KdbrStepHdrV2.SIZE
         mov dword [rsp + 340], 0
 
         // Record DELTA_STOP_EVENT with signal, si_addr, si_code
@@ -1915,18 +2364,14 @@ if_arch x86_64
         mov r14, qword [rbx + AuditState.delta_buf]
         add r14, qword [rsp + 344]
         mov rax, qword [rbx + AuditState.step_idx]
-        mov qword [r14 + sch.KdbrStepHdr.step_idx], rax
-        mov rcx, qword [rbx + AuditState.next_seq]
-        mov qword [r14 + sch.KdbrStepHdr.seq], rcx
         mov rcx, qword [rbx + AuditState.regs_prev + pt.UserRegsX64.rip]
-        mov qword [r14 + sch.KdbrStepHdr.pc], rcx
-        mov dword [r14 + sch.KdbrStepHdr.flags], sch.STEP_FL_FAULT
+        mov qword [r14 + sch.KdbrStepHdrV2.pc], rcx
+        mov word  [r14 + sch.KdbrStepHdrV2.flags], sch.STEP_FL_FAULT
         mov ecx, dword [rsp + 340]
-        mov word  [r14 + sch.KdbrStepHdr.delta_count], cx
-        mov cl, byte [rbx + AuditState.insn + t.X86Insn.length]
-        mov byte [r14 + sch.KdbrStepHdr.insn_len], cl
-        mov cl, byte [rbx + AuditState.insn + t.X86Insn.cf_class]
-        mov byte [r14 + sch.KdbrStepHdr.cf_class], cl
+        mov word  [r14 + sch.KdbrStepHdrV2.delta_count], cx
+        mov rcx, qword [rbx + AuditState.delta_len]
+        sub rcx, qword [rsp + 344]
+        mov dword [r14 + sch.KdbrStepHdrV2.step_bytes], ecx
 
         cmp dword [rbx + AuditState.delta_steps], 0
         jne .ar_fs_ds2
@@ -1942,7 +2387,8 @@ if_arch x86_64
         call mem.zero
         mov word  [rsp + 64 + ev.KtrEvent.kind], ev.EVT_CPU_INSN
         mov word  [rsp + 64 + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_ATTEMPTED
-        mov dword [rsp + 64 + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + 64 + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + 64 + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1967,7 +2413,8 @@ if_arch x86_64
         call mem.zero
         mov word  [rsp + 64 + ev.KtrEvent.kind], ev.EVT_SIGNAL
         mov word  [rsp + 64 + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED
-        mov dword [rsp + 64 + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+        mov eax, dword [rbx + AuditState.cur_source_id]
+        mov dword [rsp + 64 + ev.KtrEvent.source_id], eax
         mov rax, qword [rbx + AuditState.next_seq]
         mov qword [rsp + 64 + ev.KtrEvent.source_seq], rax
         inc qword [rbx + AuditState.next_seq]
@@ -1991,18 +2438,45 @@ if_arch x86_64
         call ktrw.ktr_writer_append_event
 
         inc qword [rbx + AuditState.step_idx]
+        inc qword [rbx + AuditState.total_steps_all]
         mov rdi, qword [rsp + 392]
         mov dword [rdi + AuditStats.fault_sig], r15d
         jmp .ar_finish_kill
 
     .ar_exited:
-        // Record exit code
+        // Record exit code; if other threads still alive, mark current dead and continue!
         mov ecx, eax
         shr ecx, 8
         and ecx, 0xff
         mov rdi, qword [rsp + 392]
         mov dword [rdi + AuditStats.exit_code], ecx
-        jmp .ar_finish_done
+        mov rdi, rbx
+        call audit_flush_deltas
+        mov eax, dword [rbx + AuditState.cur_tid_idx]
+        imul rax, rax, AuditThread.SIZE
+        add rax, qword [rbx + AuditState.threads_ptr]
+        mov dword [rax + AuditThread.alive], 0
+        dec dword [rbx + AuditState.alive_threads]
+        cmp dword [rbx + AuditState.alive_threads], 0
+        je .ar_finish_done
+        // Switch to another alive thread
+        xor ecx, ecx
+        mov edx, dword [rbx + AuditState.thread_count]
+    .ar_ex_find:
+        cmp ecx, edx
+        jae .ar_finish_done
+        imul rax, rcx, AuditThread.SIZE
+        add rax, qword [rbx + AuditState.threads_ptr]
+        cmp dword [rax + AuditThread.alive], 0
+        jne .ar_ex_load
+        inc ecx
+        jmp .ar_ex_find
+    .ar_ex_load:
+        mov rdi, rbx
+        mov esi, ecx
+        call _audit_load_thread
+        mov dword [rbx + AuditState.quantum_left], AUDIT_MT_QUANTUM
+        jmp .ar_step_loop
 
     .ar_signaled:
         mov rdi, qword [rsp + 392]
@@ -2030,16 +2504,18 @@ if_arch x86_64
         sub rax, qword [rbx + AuditState.start_ns]
         mov rdi, qword [rsp + 392]
         mov qword [rdi + AuditStats.elapsed_ns], rax
-        mov rax, qword [rbx + AuditState.step_idx]
+        mov rax, qword [rbx + AuditState.total_steps_all]
         mov qword [rdi + AuditStats.steps], rax
         mov rax, qword [rbx + AuditState.ktr_writer + ktrw.KtrWriter.bytes_written]
         mov qword [rdi + AuditStats.bytes_written], rax
         mov rax, qword [rbx + AuditState.ktr_writer + ktrw.KtrWriter.events_written]
         mov qword [rdi + AuditStats.events_written], rax
-        mov rax, qword [rbx + AuditState.snap_epoch]
+        mov eax, dword [rbx + AuditState.total_kf_written]
         mov qword [rdi + AuditStats.keyframes_written], rax
         mov eax, dword [rbx + AuditState.unknown_cnt]
         mov dword [rdi + AuditStats.unknown_regions], eax
+        mov eax, dword [rbx + AuditState.thread_count]
+        mov dword [rdi + AuditStats.threads_recorded], eax
 
         mov rdi, qword [rbx + AuditState.ktr_file + kio.KtrLinuxFile.fd]
         call kio.ktr_linux_close
