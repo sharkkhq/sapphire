@@ -459,7 +459,92 @@ if_arch x86_64
         je .try_vex3
         cmp al, 0x62
         je .try_evex
+        cmp al, 0xD5
+        je .try_rex2
         jmp .legacy_op
+
+    .try_rex2:
+        // APX REX2 prefix (0xD5 <payload>) in 64-bit mode only (invalid if REX already seen)
+        cmp ebp, 64
+        jne .legacy_op
+        mov edx, dword [r15 + t.X86Insn.prefixes]
+        test edx, t.PFX_REX
+        jnz .err_invalid
+        add r14, 1                  // consume 0xD5
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        // eax = payload: M0(7) R4(6) X4(5) B4(4) W(3) R3(2) X3(1) B3(0)
+        mov byte [r15 + t.X86Insn.rex2], al
+        or dword [r15 + t.X86Insn.feature_ext], t.FEAT2_APX
+        mov edx, dword [r15 + t.X86Insn.prefixes]
+        or edx, t.PFX_REX2
+        test al, 0x08
+        jz .rx2_nw
+        or edx, t.PFX_REX_W
+        mov byte [r15 + t.X86Insn.vex_w], 1
+        mov byte [r15 + t.X86Insn.osize], 8
+    .rx2_nw:
+        test al, 0x04
+        jz .rx2_nr3
+        or edx, t.PFX_REX_R
+    .rx2_nr3:
+        test al, 0x02
+        jz .rx2_nx3
+        or edx, t.PFX_REX_X
+    .rx2_nx3:
+        test al, 0x01
+        jz .rx2_nb3
+        or edx, t.PFX_REX_B
+    .rx2_nb3:
+        test al, 0x40
+        jz .rx2_nr4
+        or edx, t.PFX_EVEX_RP
+    .rx2_nr4:
+        test al, 0x20
+        jz .rx2_nx4
+        or edx, t.PFX_APX_X4
+    .rx2_nx4:
+        test al, 0x10
+        jz .rx2_nb4
+        or edx, t.PFX_APX_B4
+    .rx2_nb4:
+        mov dword [r15 + t.X86Insn.prefixes], edx
+        mov r8d, eax                // save payload (bit 7 = M0)
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        // M0==0: map 0 (1-byte), except D5 00 A1 <imm64> = JMPABS!
+        test r8d, 0x80
+        jnz .rx2_m1
+        cmp al, 0xA1
+        jne .rx2_m0_std
+        test r8d, 0x7F
+        jnz .err_invalid
+        // JMPABS imm64
+        mov byte [r15 + t.X86Insn.opcode_map], t.MAP_1B
+        mov byte [r15 + t.X86Insn.opcode], 0xA1
+        mov word [r15 + t.X86Insn.mnemonic], tbl.MN_JMPABS
+        mov byte [r15 + t.X86Insn.cf_class], t.CF_JMP
+        call _dec_read_u64
+        test edx, edx
+        jnz .ret_err_edx
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [rdi + t.X86Operand.kind], t.OP_IMM
+        mov byte [rdi + t.X86Operand.size], 8
+        mov qword [rdi + t.X86Operand.imm_or_disp], rax
+        mov qword [r15 + t.X86Insn.branch_target], rax
+        or dword [r15 + t.X86Insn.prefixes], t.PFX_HAS_TARGET
+        mov byte [r15 + t.X86Insn.op_count], 1
+        jmp .finish_ok
+    .rx2_m0_std:
+        mov byte [r15 + t.X86Insn.opcode_map], t.MAP_1B
+        mov byte [r15 + t.X86Insn.opcode], al
+        jmp .dispatch_map
+    .rx2_m1:
+        mov byte [r15 + t.X86Insn.opcode_map], t.MAP_0F
+        mov byte [r15 + t.X86Insn.opcode], al
+        jmp .dispatch_map
 
     .try_vex2:
         // In 16/32-bit mode, VEX2 only if next byte[7:6] == 11
@@ -623,23 +708,35 @@ if_arch x86_64
         jnz .ret_err_edx
         mov r10d, eax               // P2
 
-        // Validate EVEX fixed bits: P0[3]==0, P1[2]==1
+        // Validate EVEX fixed bits:
+        // In 32-bit mode: P0[3]==0, P1[2]==1
+        // In 64-bit mode (APX): P0[3]=B4, P1[2]=~X4
+        cmp ebp, 64
+        je .ev_64_bits
         test r8d, 0x08
         jnz .err_invalid
         test r9d, 0x04
         jz .err_invalid
+    .ev_64_bits:
 
-        // Map in P0[2:0]: 1=0F, 2=0F38, 3=0F3A, 5=MAP5 (FP16), 6=MAP6 (FP16)
+        // Map in P0[2:0]: 1=0F, 2=0F38, 3=0F3A, 4=MAP4 (APX, 64-bit), 5=MAP5, 6=MAP6
         mov ecx, r8d
         and ecx, 0x07
         test ecx, ecx
         jz .err_invalid
         cmp ecx, 3
         jbe .ev_map_ok
+        cmp ecx, 4
+        je .ev_map4_chk
         cmp ecx, 5
         je .ev_map_ok
         cmp ecx, 6
         jne .err_unknown
+        jmp .ev_map_ok
+    .ev_map4_chk:
+        cmp ebp, 64
+        jne .err_unknown
+        mov ecx, t.MAP_EVEX_M4
     .ev_map_ok:
         mov byte [r15 + t.X86Insn.opcode_map], cl
         or dword [r15 + t.X86Insn.prefixes], t.PFX_EVEX
@@ -662,6 +759,16 @@ if_arch x86_64
         jnz .ev_nrp
         or dword [r15 + t.X86Insn.prefixes], t.PFX_EVEX_RP
     .ev_nrp:
+        test r8d, 0x08
+        jz .ev_nb4
+        or dword [r15 + t.X86Insn.prefixes], t.PFX_APX_B4
+        or dword [r15 + t.X86Insn.feature_ext], t.FEAT2_APX
+    .ev_nb4:
+        test r9d, 0x04
+        jnz .ev_nx4
+        or dword [r15 + t.X86Insn.prefixes], t.PFX_APX_X4
+        or dword [r15 + t.X86Insn.feature_ext], t.FEAT2_APX
+    .ev_nx4:
     .ev_no64:
         // P1 = W(7) vvvv(~6:3) 1(2) pp(1:0)
         test r9d, 0x80
@@ -690,6 +797,8 @@ if_arch x86_64
         mov byte [r15 + t.X86Insn.vex_pp], r9b
 
         // P2 = z(7) L'L(6:5) b(4) V'(3) aaa(2:0)
+        // Save raw P2[3:0] in apx_dfv temporarily if MAP_EVEX_M4 (we decode map 4 directly)
+        mov byte [r15 + t.X86Insn.rex2], r10b
         test r10d, 0x80
         jz .ev_nz
         or dword [r15 + t.X86Insn.prefixes], t.PFX_EVEX_Z
@@ -709,6 +818,8 @@ if_arch x86_64
         test edx, edx
         jnz .ret_err_edx
         mov byte [r15 + t.X86Insn.opcode], al
+        cmp byte [r15 + t.X86Insn.opcode_map], t.MAP_EVEX_M4
+        je .evex_map4
         jmp .dispatch_map
 
         // =====================================================================
@@ -1083,6 +1194,611 @@ if_arch x86_64
         xor eax, eax
         jmp .epilogue
 
+        // =====================================================================
+        // APX EVEX Map 4 (Extended Legacy Space, 64-bit mode only)
+        // Entry: al = opcode, r15 = X86Insn*, r12/r13/r14 = stream
+        //   rex2 holds raw P2 byte: z(7) L'L(6:5) ND/ZU(4) V4'(3) NF(2) scc/00(1:0)
+        //   vex_vvvv holds 0..31 (~P1[6:3] | (V4<<4)); for CCMP/CTEST, dfv = (~vvvv)&15
+        // =====================================================================
+    .evex_map4:
+        xor ebx, ebx
+        or dword [r15 + t.X86Insn.feature_ext], t.FEAT2_APX
+        // Compute effective osize for map 4: W=1->8, else pp==1->2, else 4
+        mov ecx, 4
+        cmp byte [r15 + t.X86Insn.vex_w], 0
+        jz .em4_nw
+        mov ecx, 8
+        jmp .em4_oset
+    .em4_nw:
+        cmp byte [r15 + t.X86Insn.vex_pp], 1
+        jne .em4_oset
+        mov ecx, 2
+    .em4_oset:
+        mov byte [r15 + t.X86Insn.osize], cl
+
+        // Read ModRM byte (all EVEX map 4 instructions have ModRM)
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        mov byte [r15 + t.X86Insn.modrm], al
+        or dword [r15 + t.X86Insn.prefixes], t.PFX_MODRM
+
+        movzx r8d, byte [r15 + t.X86Insn.opcode]
+        movzx r9d, byte [r15 + t.X86Insn.rex2]      // raw P2
+        movzx r10d, byte [r15 + t.X86Insn.modrm]
+        shr r10d, 3
+        and r10d, 7                                 // reg_ext = (modrm>>3)&7
+
+        // Extract ND (bit 4 of P2) and NF (bit 2 of P2)
+        xor r11d, r11d
+        test r9d, 0x10
+        jz .em4_nnd
+        or r11d, t.APX_ND
+    .em4_nnd:
+        test r9d, 0x04
+        jz .em4_nnf
+        or r11d, t.APX_NF
+    .em4_nnf:
+
+        // ---- 1. CCMPcc (38/39/3A/3B) & CTESTcc (84/85) ----
+        cmp r8d, 0x38
+        jb .em4_alu_bin
+        cmp r8d, 0x3B
+        jbe .em4_ccmp_rm
+        cmp r8d, 0x84
+        je .em4_ctest_rm
+        cmp r8d, 0x85
+        je .em4_ctest_rm
+
+        // ---- 2. 40..4F: SETcc/SETZUcc (pp=3), CFCMOVcc (ND=0), CMOVcc NDD (ND=1) ----
+        cmp r8d, 0x40
+        jb .em4_chk_other
+        cmp r8d, 0x4F
+        jbe .em4_40_4f
+
+    .em4_chk_other:
+        // ---- 3. 80/81/83: Group 1 ALU imm (/0..6) or CCMP imm (/7) ----
+        cmp r8d, 0x80
+        je .em4_grp1
+        cmp r8d, 0x81
+        je .em4_grp1
+        cmp r8d, 0x83
+        je .em4_grp1
+
+        // ---- 4. 8F /0 (ND=1): POP2 / POP2P ----
+        cmp r8d, 0x8F
+        je .em4_pop2
+
+        // ---- 5. FF /6 (ND=1): PUSH2 / PUSH2P; FE/FF /0,/1: INC/DEC ----
+        cmp r8d, 0xFE
+        je .em4_incdec
+        cmp r8d, 0xFF
+        je .em4_ff
+
+        // ---- 6. 69 / 6B / AF: IMUL / IMULZU ----
+        cmp r8d, 0x69
+        je .em4_imul_imm
+        cmp r8d, 0x6B
+        je .em4_imul_imm
+        cmp r8d, 0xAF
+        je .em4_imul_2
+
+        // ---- 7. C0/C1/D0/D1/D2/D3: Group 2 Shifts/Rotates ----
+        cmp r8d, 0xC0
+        je .em4_shift
+        cmp r8d, 0xC1
+        je .em4_shift
+        cmp r8d, 0xD0
+        je .em4_shift
+        cmp r8d, 0xD1
+        je .em4_shift
+        cmp r8d, 0xD2
+        je .em4_shift
+        cmp r8d, 0xD3
+        je .em4_shift
+
+        // ---- 8. F6 / F7: CTEST imm (/0), NOT/NEG/MUL/IMUL/DIV/IDIV (/2..7) ----
+        cmp r8d, 0xF6
+        je .em4_grp3
+        cmp r8d, 0xF7
+        je .em4_grp3
+
+        // ---- 9. Promoted 0F/0F38: 24(shld imm), A5(shld cl), AC(shrd imm), AD(shrd cl), 60/61(movbe), 66(adcx/adox), 88(popcnt) ----
+        cmp r8d, 0x88
+        je .em4_popcnt
+        cmp r8d, 0x66
+        je .em4_adx
+        cmp r8d, 0x60
+        je .em4_movbe
+        cmp r8d, 0x61
+        je .em4_movbe
+        jmp .err_unknown
+
+    // ---- Promoted 1B ALU binary (00..35, op&7 in 0..3) ----
+    .em4_alu_bin:
+        mov eax, r8d
+        and eax, 7
+        cmp eax, 3
+        ja .err_unknown
+        mov ecx, r8d
+        shr ecx, 3
+        add ecx, 304                                // MN_ADD(304)..MN_XOR(310)
+        mov word [r15 + t.X86Insn.mnemonic], cx
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        test r8d, 1
+        jnz .em4_ab_sz
+        mov ecx, 1
+    .em4_ab_sz:
+        lea rdi, [r15 + t.X86Insn.operands]
+        test r11d, t.APX_ND
+        jz .em4_ab_2op
+        // 3-op NDD: dst=vvvv, src1=(dir?reg:rm), src2=(dir?rm:reg)
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        mov byte [r15 + t.X86Insn.op_count], 3
+        add rdi, t.X86Operand.SIZE
+        jmp .em4_ab_srcs
+    .em4_ab_2op:
+        mov byte [r15 + t.X86Insn.op_count], 2
+    .em4_ab_srcs:
+        test r8d, 2                                 // dir: 0=(rm,reg), 2=(reg,rm)
+        jnz .em4_ab_reg_rm
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        call _dec_set_modrm_gp_reg
+        jmp .finish_ok
+    .em4_ab_reg_rm:
+        call _dec_set_modrm_gp_reg
+        add rdi, t.X86Operand.SIZE
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        jmp .finish_ok
+
+    // ---- CCMPcc (38/39/3A/3B) & CTESTcc (84/85) ----
+    .em4_ccmp_rm:
+        mov eax, r9d
+        and eax, 15                                 // scc 0..15
+        mov byte [r15 + t.X86Insn.cc], al
+        add eax, tbl.MN_CCMPO
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        jmp .em4_ct_dfv
+    .em4_ctest_rm:
+        mov eax, r9d
+        and eax, 15
+        mov byte [r15 + t.X86Insn.cc], al
+        add eax, tbl.MN_CTESTO
+        mov word [r15 + t.X86Insn.mnemonic], ax
+    .em4_ct_dfv:
+        // dfv = (~vex_vvvv) & 15 (raw P1[6:3])
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        not eax
+        and eax, 15
+        mov byte [r15 + t.X86Insn.apx_dfv], al
+        mov byte [r15 + t.X86Insn.apx_flags], t.APX_DFV
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        test r8d, 1
+        jnz .em4_ct_sz
+        mov ecx, 1
+    .em4_ct_sz:
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 2
+        cmp r8d, 0x3A
+        je .em4_ab_reg_rm
+        cmp r8d, 0x3B
+        je .em4_ab_reg_rm
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        call _dec_set_modrm_gp_reg
+        jmp .finish_ok
+
+    // ---- 40..4F: SETcc/SETZUcc, CFCMOVcc, CMOVcc NDD ----
+    .em4_40_4f:
+        mov eax, r8d
+        and eax, 15                                 // cc 0..15
+        mov byte [r15 + t.X86Insn.cc], al
+        cmp byte [r15 + t.X86Insn.vex_pp], 3
+        je .em4_setcc
+        test r11d, t.APX_ND
+        jnz .em4_cmov_ndd
+        // CFCMOVcc: NF bit (bit 2 of P2) is direction (1 = rm,reg; 0 = reg,rm)
+        add eax, tbl.MN_CFCMOVO
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 2
+        test r9d, 0x04
+        jz .em4_ab_reg_rm
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        call _dec_set_modrm_gp_reg
+        jmp .finish_ok
+    .em4_cmov_ndd:
+        add eax, tbl.MN_CMOVO
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], t.APX_ND
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        mov byte [r15 + t.X86Insn.op_count], 3
+        add rdi, t.X86Operand.SIZE
+        jmp .em4_ab_reg_rm
+    .em4_setcc:
+        test r11d, t.APX_ND                         // ZU bit
+        jz .em4_set_nozu
+        add eax, tbl.MN_SETZUO
+        mov byte [r15 + t.X86Insn.apx_flags], t.APX_ZU
+        jmp .em4_set_m
+    .em4_set_nozu:
+        add eax, tbl.MN_SETO
+    .em4_set_m:
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov ecx, 1
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 1
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        jmp .finish_ok
+
+    // ---- Group 1 ALU imm (80/81/83) & CCMP imm (/7) ----
+    .em4_grp1:
+        cmp r10d, 7
+        je .em4_ccmp_imm
+        lea eax, [r10d + 304]                       // ADD..XOR
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        cmp r8d, 0x80
+        jne .em4_g1_sz
+        mov ecx, 1
+    .em4_g1_sz:
+        lea rdi, [r15 + t.X86Insn.operands]
+        test r11d, t.APX_ND
+        jz .em4_g1_2op
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        mov byte [r15 + t.X86Insn.op_count], 3
+        add rdi, t.X86Operand.SIZE
+        jmp .em4_g1_rm
+    .em4_g1_2op:
+        mov byte [r15 + t.X86Insn.op_count], 2
+    .em4_g1_rm:
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        movzx r8d, byte [r15 + t.X86Insn.opcode]
+        cmp r8d, 0x81
+        je .em4_imm_iz
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        cmp r8d, 0x83
+        jne .em4_imm_set
+        movsx rax, al
+        jmp .em4_imm_set
+    .em4_imm_iz:
+        cmp ecx, 2
+        je .em4_imm_i16
+        call _dec_read_u32
+        test edx, edx
+        jnz .ret_err_edx
+        movsxd rax, eax
+        jmp .em4_imm_set
+    .em4_imm_i16:
+        call _dec_read_u16
+        test edx, edx
+        jnz .ret_err_edx
+        movsx rax, ax
+    .em4_imm_set:
+        mov byte [rdi + t.X86Operand.kind], t.OP_IMM
+        mov byte [rdi + t.X86Operand.size], cl
+        mov qword [rdi + t.X86Operand.imm_or_disp], rax
+        jmp .finish_ok
+
+    .em4_ccmp_imm:
+        mov eax, r9d
+        and eax, 15
+        mov byte [r15 + t.X86Insn.cc], al
+        add eax, tbl.MN_CCMPO
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        not eax
+        and eax, 15
+        mov byte [r15 + t.X86Insn.apx_dfv], al
+        mov byte [r15 + t.X86Insn.apx_flags], t.APX_DFV
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        cmp r8d, 0x80
+        jne .em4_g1_2op
+        mov ecx, 1
+        jmp .em4_g1_2op
+
+    // ---- POP2 / POP2P (8F /0, ND=1) ----
+    .em4_pop2:
+        test r10d, r10d
+        jnz .err_unknown
+        test r11d, t.APX_ND
+        jz .err_unknown
+        mov eax, tbl.MN_POP2
+        cmp byte [r15 + t.X86Insn.vex_w], 0
+        jz .em4_p2_emit
+        mov eax, tbl.MN_POP2P
+        jmp .em4_p2_emit
+
+    // ---- FF: PUSH2/PUSH2P (/6, ND=1) or INC/DEC (/0,/1) ----
+    .em4_ff:
+        cmp r10d, 6
+        jne .em4_incdec
+        test r11d, t.APX_ND
+        jz .err_unknown
+        mov eax, tbl.MN_PUSH2
+        cmp byte [r15 + t.X86Insn.vex_w], 0
+        jz .em4_p2_emit
+        mov eax, tbl.MN_PUSH2P
+    .em4_p2_emit:
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], t.APX_ND
+        mov ecx, 8
+        lea rdi, [r15 + t.X86Insn.operands]
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        add rdi, t.X86Operand.SIZE
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        mov byte [r15 + t.X86Insn.op_count], 2
+        jmp .finish_ok
+
+    // ---- INC / DEC (FE/FF /0,/1) ----
+    .em4_incdec:
+        cmp r10d, 1
+        ja .err_unknown
+        lea eax, [r10d + 318]                       // MN_INC(318), MN_DEC(319)
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        cmp r8d, 0xFE
+        jne .em4_id_sz
+        mov ecx, 1
+    .em4_id_sz:
+        lea rdi, [r15 + t.X86Insn.operands]
+        test r11d, t.APX_ND
+        jz .em4_id_1op
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        mov byte [r15 + t.X86Insn.op_count], 2
+        add rdi, t.X86Operand.SIZE
+        jmp .em4_id_rm
+    .em4_id_1op:
+        mov byte [r15 + t.X86Insn.op_count], 1
+    .em4_id_rm:
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        jmp .finish_ok
+
+    // ---- IMUL / IMULZU (69, 6B, AF) ----
+    .em4_imul_imm:
+        mov eax, 325                                // MN_IMUL
+        test r11d, t.APX_ND
+        jz .em4_im_nozu
+        mov eax, tbl.MN_IMULZU
+        and r11d, t.APX_NF
+        or r11d, t.APX_ZU
+    .em4_im_nozu:
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 3
+        call _dec_set_modrm_gp_reg
+        add rdi, t.X86Operand.SIZE
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        movzx r8d, byte [r15 + t.X86Insn.opcode]
+        cmp r8d, 0x69
+        je .em4_imm_iz
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        movsx rax, al
+        jmp .em4_imm_set
+
+    .em4_imul_2:
+        mov word [r15 + t.X86Insn.mnemonic], 325    // MN_IMUL
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        test r11d, t.APX_ND
+        jz .em4_im2_2op
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        mov byte [r15 + t.X86Insn.op_count], 3
+        add rdi, t.X86Operand.SIZE
+        jmp .em4_ab_reg_rm
+    .em4_im2_2op:
+        mov byte [r15 + t.X86Insn.op_count], 2
+        jmp .em4_ab_reg_rm
+
+    // ---- Group 2 Shifts/Rotates (C0/C1/D0/D1/D2/D3) ----
+    .em4_shift:
+        cmp r10d, 6
+        je .err_unknown
+        lea eax, [r10d + 339]                       // ROL..SAR (339..346)
+        cmp r10d, 7
+        jne .em4_sh_m
+        mov eax, 346                                // MN_SAR
+    .em4_sh_m:
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        test r8d, 1
+        jnz .em4_sh_sz
+        mov ecx, 1
+    .em4_sh_sz:
+        lea rdi, [r15 + t.X86Insn.operands]
+        test r11d, t.APX_ND
+        jz .em4_sh_2op
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        mov byte [r15 + t.X86Insn.op_count], 3
+        add rdi, t.X86Operand.SIZE
+        jmp .em4_sh_rm
+    .em4_sh_2op:
+        mov byte [r15 + t.X86Insn.op_count], 2
+    .em4_sh_rm:
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        movzx r8d, byte [r15 + t.X86Insn.opcode]
+        cmp r8d, 0xC1
+        jbe .em4_sh_imm8
+        cmp r8d, 0xD1
+        jbe .em4_sh_one
+        // CL
+        mov eax, 1
+        mov ecx, 1
+        call _dec_set_gp_reg
+        jmp .finish_ok
+    .em4_sh_one:
+        mov byte [rdi + t.X86Operand.kind], t.OP_IMM
+        mov byte [rdi + t.X86Operand.size], 1
+        mov qword [rdi + t.X86Operand.imm_or_disp], 1
+        jmp .finish_ok
+    .em4_sh_imm8:
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        mov byte [rdi + t.X86Operand.kind], t.OP_IMM
+        mov byte [rdi + t.X86Operand.size], 1
+        mov qword [rdi + t.X86Operand.imm_or_disp], rax
+        jmp .finish_ok
+
+    // ---- Group 3 (F6/F7): CTEST imm (/0), NOT/NEG/MUL/IMUL/DIV/IDIV (/2..7) ----
+    .em4_grp3:
+        test r10d, r10d
+        jz .em4_ctest_imm
+        cmp r10d, 1
+        je .err_unknown
+        mov eax, 369                                // NOT
+        cmp r10d, 2
+        je .em4_g3_un
+        mov eax, 370                                // NEG
+        cmp r10d, 3
+        je .em4_g3_un
+        mov eax, 371                                // MUL
+        cmp r10d, 4
+        je .em4_g3_un
+        mov eax, 325                                // IMUL
+        cmp r10d, 5
+        je .em4_g3_un
+        mov eax, 372                                // DIV
+        cmp r10d, 6
+        je .em4_g3_un
+        mov eax, 373                                // IDIV
+    .em4_g3_un:
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        cmp r8d, 0xF6
+        jne .em4_id_sz
+        mov ecx, 1
+        jmp .em4_id_sz
+    .em4_ctest_imm:
+        mov eax, r9d
+        and eax, 15
+        mov byte [r15 + t.X86Insn.cc], al
+        add eax, tbl.MN_CTESTO
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        not eax
+        and eax, 15
+        mov byte [r15 + t.X86Insn.apx_dfv], al
+        mov byte [r15 + t.X86Insn.apx_flags], t.APX_DFV
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 2
+        cmp r8d, 0xF6
+        jne .em4_cti_rm
+        mov ecx, 1
+    .em4_cti_rm:
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        movzx r8d, byte [r15 + t.X86Insn.opcode]
+        cmp r8d, 0xF6
+        jne .em4_imm_iz
+        call _dec_read_u8
+        test edx, edx
+        jnz .ret_err_edx
+        jmp .em4_imm_set
+
+    // ---- POPCNT (88), ADCX/ADOX (66), MOVBE (60/61) ----
+    .em4_popcnt:
+        mov word [r15 + t.X86Insn.mnemonic], 645    // MN_POPCNT
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 2
+        jmp .em4_ab_reg_rm
+    .em4_adx:
+        mov eax, 922                                // MN_ADCX
+        cmp byte [r15 + t.X86Insn.vex_pp], 1
+        je .em4_adx_m
+        mov eax, 923                                // MN_ADOX
+        cmp byte [r15 + t.X86Insn.vex_pp], 2
+        jne .err_unknown
+    .em4_adx_m:
+        mov word [r15 + t.X86Insn.mnemonic], ax
+        mov byte [r15 + t.X86Insn.apx_flags], r11b
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        test r11d, t.APX_ND
+        jz .em4_im2_2op
+        movzx eax, byte [r15 + t.X86Insn.vex_vvvv]
+        call _dec_set_gp_reg
+        mov byte [r15 + t.X86Insn.op_count], 3
+        add rdi, t.X86Operand.SIZE
+        jmp .em4_ab_reg_rm
+    .em4_movbe:
+        mov word [r15 + t.X86Insn.mnemonic], 916    // MN_MOVBE
+        movzx ecx, byte [r15 + t.X86Insn.osize]
+        lea rdi, [r15 + t.X86Insn.operands]
+        mov byte [r15 + t.X86Insn.op_count], 2
+        cmp r8d, 0x60
+        je .em4_ab_reg_rm
+        mov esi, t.RC_GP
+        call _dec_decode_modrm_rm
+        test edx, edx
+        jnz .ret_err_edx
+        add rdi, t.X86Operand.SIZE
+        call _dec_set_modrm_gp_reg
+        jmp .finish_ok
+
     .err_truncated:
         mov edx, t.X86_ERR_TRUNCATED
         jmp .ret_err_edx
@@ -1294,7 +2010,7 @@ if_arch x86_64
         mov byte [rdi + t.X86Operand.reg_class], t.RC_GP
         cmp cl, 1
         jne .sgr_ret
-        test dword [r15 + t.X86Insn.prefixes], t.PFX_REX
+        test dword [r15 + t.X86Insn.prefixes], t.PFX_REX | t.PFX_REX2 | t.PFX_EVEX
         jnz .sgr_ret
         cmp al, 4
         jb .sgr_ret
@@ -1304,7 +2020,7 @@ if_arch x86_64
     .sgr_ret:
         ret
 
-    // .set_opreg(rdi=op*, ecx=size): reg_id = (opcode & 7) | (REX.B<<3)
+    // .set_opreg(rdi=op*, ecx=size): reg_id = (opcode & 7) | (REX.B<<3) | (APX.B4<<4)
     _dec_set_opreg:
         movzx eax, byte [r15 + t.X86Insn.opcode]
         and eax, 7
@@ -1312,6 +2028,10 @@ if_arch x86_64
         jz .sor_1
         or eax, 8
     .sor_1:
+        test dword [r15 + t.X86Insn.prefixes], t.PFX_APX_B4
+        jz .sor_2
+        or eax, 16
+    .sor_2:
         jmp _dec_set_gp_reg
 
     // .set_modrm_gp_reg(rdi=op*, ecx=size)
@@ -1323,6 +2043,10 @@ if_arch x86_64
         jz .smgr_1
         or eax, 8
     .smgr_1:
+        test dword [r15 + t.X86Insn.prefixes], t.PFX_EVEX_RP
+        jz .smgr_2
+        or eax, 16
+    .smgr_2:
         jmp _dec_set_gp_reg
 
     // .set_modrm_vec_reg(rdi=op*, esi=reg_class, ecx=size)
@@ -1419,6 +2143,10 @@ if_arch x86_64
         or eax, 16
         jmp .dmr_reg_raw
     .dmr_reg_gp:
+        test edx, t.PFX_APX_B4
+        jz .dmr_reg_gp_go
+        or eax, 16
+    .dmr_reg_gp_go:
         call _dec_set_gp_reg
         xor edx, edx
         ret
@@ -1521,10 +2249,15 @@ if_arch x86_64
         jmp .dmr_ok
 
     .dmr_base_only:
-        test dword [r15 + t.X86Insn.prefixes], t.PFX_REX_B
+        mov edx, dword [r15 + t.X86Insn.prefixes]
+        test edx, t.PFX_REX_B
         jz .dmr_bo_nb
         or eax, 8
     .dmr_bo_nb:
+        test edx, t.PFX_APX_B4
+        jz .dmr_bo_nb4
+        or eax, 16
+    .dmr_bo_nb4:
         mov byte [rdi + t.X86Operand.mem_base], al
         jmp .dmr_disp32_64
 
@@ -1541,7 +2274,7 @@ if_arch x86_64
         mov cl, r9b
         shl r10d, cl
         pop rcx
-        // index = ((sib >> 3) & 7) | (REX.X << 3)
+        // index = ((sib >> 3) & 7) | (REX.X << 3) | (APX.X4 << 4)
         mov r9d, eax
         shr r9d, 3
         and r9d, 7
@@ -1554,6 +2287,10 @@ if_arch x86_64
         and r11d, t.MEM_VSIB_XMM | t.MEM_VSIB_YMM | t.MEM_VSIB_ZMM
         test r11d, r11d
         jnz .dmr_vsib_idx
+        test dword [r15 + t.X86Insn.prefixes], t.PFX_APX_X4
+        jz .dmr_sib_nx4
+        or r9d, 16
+    .dmr_sib_nx4:
         cmp r9d, 4                  // RSP/ESP means no index
         je .dmr_sib_noidx
         mov byte [rdi + t.X86Operand.mem_index], r9b
@@ -1583,10 +2320,15 @@ if_arch x86_64
         or byte [rdi + t.X86Operand.mem_flags], t.MEM_HAS_DISP
         jmp .dmr_ok
     .dmr_sib_base:
-        test dword [r15 + t.X86Insn.prefixes], t.PFX_REX_B
+        mov edx, dword [r15 + t.X86Insn.prefixes]
+        test edx, t.PFX_REX_B
         jz .dmr_sib_nb
         or eax, 8
     .dmr_sib_nb:
+        test edx, t.PFX_APX_B4
+        jz .dmr_sib_nb4
+        or eax, 16
+    .dmr_sib_nb4:
         mov byte [rdi + t.X86Operand.mem_base], al
 
     .dmr_disp32_64:
@@ -1919,7 +2661,7 @@ if_arch x86_64
 
     .sp_nop_90:
         mov edx, dword [r15 + t.X86Insn.prefixes]
-        test edx, t.PFX_REX_B
+        test edx, t.PFX_REX_B | t.PFX_APX_B4
         jnz .sp_90_xchg
         test edx, t.PFX_REP
         jnz .sp_90_pause

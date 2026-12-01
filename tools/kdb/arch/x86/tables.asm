@@ -519,6 +519,198 @@ MN_FBLD             = 300
 MN_FBSTP            = 301
 MN_FUCOMIP          = 302
 MN_FCOMIP           = 303
+MN_JMPABS              = 1411
+MN_PUSH2               = 1412
+MN_PUSH2P              = 1413
+MN_POP2                = 1414
+MN_POP2P               = 1415
+MN_IMULZU              = 1416
+MN_UDB                 = 1417
+MN_FFREEP              = 1418
+MN_VMREAD              = 1419
+MN_VMWRITE             = 1420
+MN_VPERMIL2PS          = 1421
+MN_VPERMIL2PD          = 1422
+MN_CFCMOVO             = 1423
+MN_CFCMOVNO            = 1424
+MN_CFCMOVB             = 1425
+MN_CFCMOVAE            = 1426
+MN_CFCMOVE             = 1427
+MN_CFCMOVNE            = 1428
+MN_CFCMOVBE            = 1429
+MN_CFCMOVA             = 1430
+MN_CFCMOVS             = 1431
+MN_CFCMOVNS            = 1432
+MN_CFCMOVP             = 1433
+MN_CFCMOVNP            = 1434
+MN_CFCMOVL             = 1435
+MN_CFCMOVGE            = 1436
+MN_CFCMOVLE            = 1437
+MN_CFCMOVG             = 1438
+MN_SETZUO              = 1439
+MN_SETZUNO             = 1440
+MN_SETZUB              = 1441
+MN_SETZUAE             = 1442
+MN_SETZUE              = 1443
+MN_SETZUNE             = 1444
+MN_SETZUBE             = 1445
+MN_SETZUA              = 1446
+MN_SETZUS              = 1447
+MN_SETZUNS             = 1448
+MN_SETZUP              = 1449
+MN_SETZUNP             = 1450
+MN_SETZUL              = 1451
+MN_SETZUGE             = 1452
+MN_SETZULE             = 1453
+MN_SETZUG              = 1454
+MN_CCMPO               = 1455
+MN_CCMPNO              = 1456
+MN_CCMPB               = 1457
+MN_CCMPAE              = 1458
+MN_CCMPE               = 1459
+MN_CCMPNE              = 1460
+MN_CCMPBE              = 1461
+MN_CCMPA               = 1462
+MN_CCMPS               = 1463
+MN_CCMPNS              = 1464
+MN_CCMPP               = 1465
+MN_CCMPNP              = 1466
+MN_CCMPL               = 1467
+MN_CCMPGE              = 1468
+MN_CCMPLE              = 1469
+MN_CCMPG               = 1470
+MN_CTESTO              = 1471
+MN_CTESTNO             = 1472
+MN_CTESTB              = 1473
+MN_CTESTAE             = 1474
+MN_CTESTE              = 1475
+MN_CTESTNE             = 1476
+MN_CTESTBE             = 1477
+MN_CTESTA              = 1478
+MN_CTESTS              = 1479
+MN_CTESTNS             = 1480
+MN_CTESTP              = 1481
+MN_CTESTNP             = 1482
+MN_CTESTL              = 1483
+MN_CTESTGE             = 1484
+MN_CTESTLE             = 1485
+MN_CTESTG              = 1486
+MN_VMINMAXPS           = 1487
+MN_VMINMAXPD           = 1488
+MN_VMINMAXPH           = 1489
+MN_VMINMAXSS           = 1490
+MN_VMINMAXSD           = 1491
+MN_VMINMAXSH           = 1492
+MN_VMINMAXBF16         = 1493
+MN_VCVTTPS2IBS         = 1494
+MN_VCVTTPS2IUBS        = 1495
+MN_VCVTTPD2IBS         = 1496
+MN_VCVTTPD2IUBS        = 1497
+MN_VCVTTPH2IBS         = 1498
+MN_VCVTTPH2IUBS        = 1499
+MN_VCVTBF162IBS        = 1500
+MN_VCVTBF162IUBS       = 1501
+MN_VCVTTBF162IBS       = 1502
+MN_VCVTTBF162IUBS      = 1503
+MN_VCVTPS2IBS          = 1504
+MN_VCVTPS2IUBS         = 1505
+MN_VCVTPD2IBS          = 1506
+MN_VCVTPD2IUBS         = 1507
+MN_VCVTPH2IBS          = 1508
+MN_VCVTPH2IUBS         = 1509
+MN_VCVTTPD2DQS         = 1510
+MN_VCVTTPD2UDQS        = 1511
+MN_VCVTTPD2QQS         = 1512
+MN_VCVTTPD2UQQS        = 1513
+MN_VCVTTPS2DQS         = 1514
+MN_VCVTTPS2UDQS        = 1515
+MN_VCVTTPS2QQS         = 1516
+MN_VCVTTPS2UQQS        = 1517
+MN_VCVTTSD2SIS         = 1518
+MN_VCVTTSD2USIS        = 1519
+MN_VCVTTSS2SIS         = 1520
+MN_VCVTTSS2USIS        = 1521
+MN_VADDBF16            = 1522
+MN_VSUBBF16            = 1523
+MN_VMULBF16            = 1524
+MN_VDIVBF16            = 1525
+MN_VMAXBF16            = 1526
+MN_VMINBF16            = 1527
+MN_VSQRTBF16           = 1528
+MN_VRCPBF16            = 1529
+MN_VRSQRTBF16          = 1530
+MN_VGETEXPBF16         = 1531
+MN_VSCALEFBF16         = 1532
+MN_VCMPBF16            = 1533
+MN_VCOMISBF16          = 1534
+MN_VFPCLASSBF16        = 1535
+MN_VGETMANTBF16        = 1536
+MN_VREDUCEBF16         = 1537
+MN_VRNDSCALEBF16       = 1538
+MN_VFMADD132BF16       = 1539
+MN_VFMADD213BF16       = 1540
+MN_VFMADD231BF16       = 1541
+MN_VFMSUB132BF16       = 1542
+MN_VFMSUB213BF16       = 1543
+MN_VFMSUB231BF16       = 1544
+MN_VFNMADD132BF16      = 1545
+MN_VFNMADD213BF16      = 1546
+MN_VFNMADD231BF16      = 1547
+MN_VFNMSUB132BF16      = 1548
+MN_VFNMSUB213BF16      = 1549
+MN_VFNMSUB231BF16      = 1550
+MN_VCVT2PH2BF8         = 1551
+MN_VCVT2PH2BF8S        = 1552
+MN_VCVT2PH2HF8         = 1553
+MN_VCVT2PH2HF8S        = 1554
+MN_VCVTPH2BF8          = 1555
+MN_VCVTPH2BF8S         = 1556
+MN_VCVTPH2HF8          = 1557
+MN_VCVTPH2HF8S         = 1558
+MN_VCVTHF82PH          = 1559
+MN_VCVTBIASPH2BF8      = 1560
+MN_VCVTBIASPH2BF8S     = 1561
+MN_VCVTBIASPH2HF8      = 1562
+MN_VCVTBIASPH2HF8S     = 1563
+MN_TCMMIMFP16PS        = 1564
+MN_TCMMRLFP16PS        = 1565
+MN_TDPBF8PS            = 1566
+MN_TDPBHF8PS           = 1567
+MN_TDPHBF8PS           = 1568
+MN_TDPHF8PS            = 1569
+MN_TMMULTF32PS         = 1570
+MN_VEXP2PS             = 1571
+MN_VEXP2PD             = 1572
+MN_VRCP28PS            = 1573
+MN_VRCP28PD            = 1574
+MN_VRCP28SS            = 1575
+MN_VRCP28SD            = 1576
+MN_VRSQRT28PS          = 1577
+MN_VRSQRT28PD          = 1578
+MN_VRSQRT28SS          = 1579
+MN_VRSQRT28SD          = 1580
+MN_VGATHERPF0DPS       = 1581
+MN_VGATHERPF0QPS       = 1582
+MN_VGATHERPF0DPD       = 1583
+MN_VGATHERPF0QPD       = 1584
+MN_VGATHERPF1DPS       = 1585
+MN_VGATHERPF1QPS       = 1586
+MN_VGATHERPF1DPD       = 1587
+MN_VGATHERPF1QPD       = 1588
+MN_VSCATTERPF0DPS      = 1589
+MN_VSCATTERPF0QPS      = 1590
+MN_VSCATTERPF0DPD      = 1591
+MN_VSCATTERPF0QPD      = 1592
+MN_VSCATTERPF1DPS      = 1593
+MN_VSCATTERPF1QPS      = 1594
+MN_VSCATTERPF1DPD      = 1595
+MN_VSCATTERPF1QPD      = 1596
+MN_V4FMADDPS           = 1597
+MN_V4FNMADDPS          = 1598
+MN_V4FMADDSS           = 1599
+MN_V4FNMADDSS          = 1600
+MN_VP4DPWSSD           = 1601
+MN_VP4DPWSSDS          = 1602
 
 region rodata
     align 8
@@ -1626,6 +1818,30 @@ region rodata
         dword 11473, 11488, 11500, 11512, 11524, 11536, 11549, 11562
         dword 11575, 11588, 11603, 11618, 11630, 11642, 11654, 11666
         dword 11679, 11692, 11705
+        dword 11718, 11725, 11731, 11738, 11743, 11749, 11756, 11760
+        dword 11767, 11774, 11782, 11793, 11804, 11812, 11821, 11829
+        dword 11838, 11846, 11855, 11864, 11872, 11880, 11889, 11897
+        dword 11906, 11914, 11923, 11932, 11940, 11947, 11955, 11962
+        dword 11970, 11977, 11985, 11993, 12000, 12007, 12015, 12022
+        dword 12030, 12037, 12045, 12053, 12060, 12066, 12073, 12079
+        dword 12086, 12092, 12099, 12106, 12112, 12118, 12125, 12131
+        dword 12138, 12144, 12151, 12158, 12164, 12171, 12179, 12186
+        dword 12194, 12201, 12209, 12217, 12224, 12231, 12239, 12246
+        dword 12254, 12261, 12269, 12277, 12284, 12294, 12304, 12314
+        dword 12324, 12334, 12344, 12356, 12368, 12381, 12393, 12406
+        dword 12418, 12431, 12444, 12458, 12472, 12487, 12498, 12510
+        dword 12521, 12533, 12544, 12556, 12568, 12581, 12593, 12606
+        dword 12618, 12631, 12643, 12656, 12668, 12681, 12693, 12706
+        dword 12715, 12724, 12733, 12742, 12751, 12760, 12770, 12779
+        dword 12790, 12802, 12814, 12823, 12834, 12847, 12860, 12872
+        dword 12886, 12900, 12914, 12928, 12942, 12956, 12970, 12985
+        dword 13000, 13015, 13030, 13045, 13060, 13072, 13085, 13097
+        dword 13110, 13121, 13133, 13144, 13156, 13167, 13182, 13198
+        dword 13213, 13229, 13242, 13255, 13264, 13274, 13284, 13293
+        dword 13305, 13313, 13321, 13330, 13339, 13348, 13357, 13368
+        dword 13379, 13390, 13401, 13415, 13429, 13443, 13457, 13471
+        dword 13485, 13499, 13513, 13528, 13543, 13558, 13573, 13588
+        dword 13603, 13618, 13633, 13643, 13654, 13664, 13675, 13685
     tbl_mnem_pool:
         byte "", 0
         byte "jo", 0
@@ -3038,6 +3254,198 @@ region rodata
         byte "vfnmadd231sh", 0
         byte "vfnmsub231ph", 0
         byte "vfnmsub231sh", 0
+        byte "jmpabs", 0
+        byte "push2", 0
+        byte "push2p", 0
+        byte "pop2", 0
+        byte "pop2p", 0
+        byte "imulzu", 0
+        byte "udb", 0
+        byte "ffreep", 0
+        byte "vmread", 0
+        byte "vmwrite", 0
+        byte "vpermil2ps", 0
+        byte "vpermil2pd", 0
+        byte "cfcmovo", 0
+        byte "cfcmovno", 0
+        byte "cfcmovb", 0
+        byte "cfcmovae", 0
+        byte "cfcmove", 0
+        byte "cfcmovne", 0
+        byte "cfcmovbe", 0
+        byte "cfcmova", 0
+        byte "cfcmovs", 0
+        byte "cfcmovns", 0
+        byte "cfcmovp", 0
+        byte "cfcmovnp", 0
+        byte "cfcmovl", 0
+        byte "cfcmovge", 0
+        byte "cfcmovle", 0
+        byte "cfcmovg", 0
+        byte "setzuo", 0
+        byte "setzuno", 0
+        byte "setzub", 0
+        byte "setzuae", 0
+        byte "setzue", 0
+        byte "setzune", 0
+        byte "setzube", 0
+        byte "setzua", 0
+        byte "setzus", 0
+        byte "setzuns", 0
+        byte "setzup", 0
+        byte "setzunp", 0
+        byte "setzul", 0
+        byte "setzuge", 0
+        byte "setzule", 0
+        byte "setzug", 0
+        byte "ccmpo", 0
+        byte "ccmpno", 0
+        byte "ccmpb", 0
+        byte "ccmpae", 0
+        byte "ccmpe", 0
+        byte "ccmpne", 0
+        byte "ccmpbe", 0
+        byte "ccmpa", 0
+        byte "ccmps", 0
+        byte "ccmpns", 0
+        byte "ccmpp", 0
+        byte "ccmpnp", 0
+        byte "ccmpl", 0
+        byte "ccmpge", 0
+        byte "ccmple", 0
+        byte "ccmpg", 0
+        byte "ctesto", 0
+        byte "ctestno", 0
+        byte "ctestb", 0
+        byte "ctestae", 0
+        byte "cteste", 0
+        byte "ctestne", 0
+        byte "ctestbe", 0
+        byte "ctesta", 0
+        byte "ctests", 0
+        byte "ctestns", 0
+        byte "ctestp", 0
+        byte "ctestnp", 0
+        byte "ctestl", 0
+        byte "ctestge", 0
+        byte "ctestle", 0
+        byte "ctestg", 0
+        byte "vminmaxps", 0
+        byte "vminmaxpd", 0
+        byte "vminmaxph", 0
+        byte "vminmaxss", 0
+        byte "vminmaxsd", 0
+        byte "vminmaxsh", 0
+        byte "vminmaxbf16", 0
+        byte "vcvttps2ibs", 0
+        byte "vcvttps2iubs", 0
+        byte "vcvttpd2ibs", 0
+        byte "vcvttpd2iubs", 0
+        byte "vcvttph2ibs", 0
+        byte "vcvttph2iubs", 0
+        byte "vcvtbf162ibs", 0
+        byte "vcvtbf162iubs", 0
+        byte "vcvttbf162ibs", 0
+        byte "vcvttbf162iubs", 0
+        byte "vcvtps2ibs", 0
+        byte "vcvtps2iubs", 0
+        byte "vcvtpd2ibs", 0
+        byte "vcvtpd2iubs", 0
+        byte "vcvtph2ibs", 0
+        byte "vcvtph2iubs", 0
+        byte "vcvttpd2dqs", 0
+        byte "vcvttpd2udqs", 0
+        byte "vcvttpd2qqs", 0
+        byte "vcvttpd2uqqs", 0
+        byte "vcvttps2dqs", 0
+        byte "vcvttps2udqs", 0
+        byte "vcvttps2qqs", 0
+        byte "vcvttps2uqqs", 0
+        byte "vcvttsd2sis", 0
+        byte "vcvttsd2usis", 0
+        byte "vcvttss2sis", 0
+        byte "vcvttss2usis", 0
+        byte "vaddbf16", 0
+        byte "vsubbf16", 0
+        byte "vmulbf16", 0
+        byte "vdivbf16", 0
+        byte "vmaxbf16", 0
+        byte "vminbf16", 0
+        byte "vsqrtbf16", 0
+        byte "vrcpbf16", 0
+        byte "vrsqrtbf16", 0
+        byte "vgetexpbf16", 0
+        byte "vscalefbf16", 0
+        byte "vcmpbf16", 0
+        byte "vcomisbf16", 0
+        byte "vfpclassbf16", 0
+        byte "vgetmantbf16", 0
+        byte "vreducebf16", 0
+        byte "vrndscalebf16", 0
+        byte "vfmadd132bf16", 0
+        byte "vfmadd213bf16", 0
+        byte "vfmadd231bf16", 0
+        byte "vfmsub132bf16", 0
+        byte "vfmsub213bf16", 0
+        byte "vfmsub231bf16", 0
+        byte "vfnmadd132bf16", 0
+        byte "vfnmadd213bf16", 0
+        byte "vfnmadd231bf16", 0
+        byte "vfnmsub132bf16", 0
+        byte "vfnmsub213bf16", 0
+        byte "vfnmsub231bf16", 0
+        byte "vcvt2ph2bf8", 0
+        byte "vcvt2ph2bf8s", 0
+        byte "vcvt2ph2hf8", 0
+        byte "vcvt2ph2hf8s", 0
+        byte "vcvtph2bf8", 0
+        byte "vcvtph2bf8s", 0
+        byte "vcvtph2hf8", 0
+        byte "vcvtph2hf8s", 0
+        byte "vcvthf82ph", 0
+        byte "vcvtbiasph2bf8", 0
+        byte "vcvtbiasph2bf8s", 0
+        byte "vcvtbiasph2hf8", 0
+        byte "vcvtbiasph2hf8s", 0
+        byte "tcmmimfp16ps", 0
+        byte "tcmmrlfp16ps", 0
+        byte "tdpbf8ps", 0
+        byte "tdpbhf8ps", 0
+        byte "tdphbf8ps", 0
+        byte "tdphf8ps", 0
+        byte "tmmultf32ps", 0
+        byte "vexp2ps", 0
+        byte "vexp2pd", 0
+        byte "vrcp28ps", 0
+        byte "vrcp28pd", 0
+        byte "vrcp28ss", 0
+        byte "vrcp28sd", 0
+        byte "vrsqrt28ps", 0
+        byte "vrsqrt28pd", 0
+        byte "vrsqrt28ss", 0
+        byte "vrsqrt28sd", 0
+        byte "vgatherpf0dps", 0
+        byte "vgatherpf0qps", 0
+        byte "vgatherpf0dpd", 0
+        byte "vgatherpf0qpd", 0
+        byte "vgatherpf1dps", 0
+        byte "vgatherpf1qps", 0
+        byte "vgatherpf1dpd", 0
+        byte "vgatherpf1qpd", 0
+        byte "vscatterpf0dps", 0
+        byte "vscatterpf0qps", 0
+        byte "vscatterpf0dpd", 0
+        byte "vscatterpf0qpd", 0
+        byte "vscatterpf1dps", 0
+        byte "vscatterpf1qps", 0
+        byte "vscatterpf1dpd", 0
+        byte "vscatterpf1qpd", 0
+        byte "v4fmaddps", 0
+        byte "v4fnmaddps", 0
+        byte "v4fmaddss", 0
+        byte "v4fnmaddss", 0
+        byte "vp4dpwssd", 0
+        byte "vp4dpwssds", 0
     tbl_gp8_lo:
         byte "al", 0, 0, 0, 0, 0, 0
         byte "cl", 0, 0, 0, 0, 0, 0
