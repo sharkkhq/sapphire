@@ -16,7 +16,10 @@ import "../../platform/linux/io.asm" as io
 import "../../arch/gpu/rdna/types.asm" as rt
 import "../../arch/gpu/rdna/decode.asm" as rd
 import "../../arch/gpu/rdna/format.asm" as rf
+import "../../provenance/kdbg.asm" as kdbg
 import "abi.asm" as kabi
+import "sys.asm" as ksys
+import "hazard.asm" as haz
 import "client.asm" as kfd
 
 if_arch x86
@@ -35,18 +38,18 @@ if_arch x86_64
     end
 
     contract kfd_cmd_dispatch
-        inputs    rdi, rsi, rdx, rcx
+        inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 10160
+        stack_max 10208
         stack_net 0
     end
 end
 
 region rodata, align=8
 s_gpu_name:     byte "gpu", 0
-s_gpu_args:     byte "attach|detach|info|suspend|resume|mode|events|waves|wave <id> regs|disas", 0
-s_gpu_help:     byte "AMDKFD wave debugger (GFX10.3 CWSR, queue suspend/resume, RDNA2 disas)", 0
+s_gpu_args:     byte "attach|detach|info|suspend|resume|mode|events|waves|wave <id> regs|disas|shader <name|id> <va>", 0
+s_gpu_help:     byte "AMDKFD wave debugger (GFX10.3 CWSR, queue suspend/resume, RDNA2 disas, .kdbg provenance)", 0
 
 s_sub_attach:   byte "attach", 0
 s_sub_detach:   byte "detach", 0
@@ -57,19 +60,35 @@ s_sub_mode:     byte "mode", 0
 s_sub_events:   byte "events", 0
 s_sub_waves:    byte "waves", 0
 s_sub_wave:     byte "wave", 0
+s_sub_shader:   byte "shader", 0
 s_sub_regs:     byte "regs", 0
 s_sub_disas:    byte "disas", 0
 s_mode_normal:  byte "normal", 0
 s_mode_halt:    byte "halt", 0
 s_mode_debug:   byte "debug", 0
 
-s_usage:        byte "usage: gpu <attach [pid]|detach|info|suspend [qid]|resume [qid]|mode normal|halt|debug|events|waves|wave <id> regs|wave <id> disas [n]>", 10, 0
+s_usage:        byte "usage: gpu <attach [pid]|detach|info|suspend [qid]|resume [qid]|mode normal|halt|debug|events|waves|wave <id> regs|wave <id> disas [n]|shader <name|id> <va>>", 10, 0
 s_err_no_pid:   byte "gpu: no target pid (specify pid or attach CPU target first)", 10, 0
 s_err_not_att:  byte "gpu: not attached (run 'gpu attach [pid]')", 10, 0
 s_err_errno:    byte "gpu: ioctl failed errno=", 0
 s_err_bad_wave: byte "gpu: invalid wave id", 10, 0
 s_err_mem:      byte "gpu: failed to read tracee memory at ", 0
 s_err_mode:     byte "gpu: mode must be normal|halt|debug", 10, 0
+s_err_nokdbg:   byte "gpu: no .kdbg loaded (pass -g <file.kdbg>)", 10, 0
+s_err_noshader: byte "gpu: shader not found in .kdbg", 10, 0
+s_sh_mapped:    byte "gpu: shader id=", 0
+s_sh_base:      byte " base=", 0
+s_sh_size:      byte " size=", 0
+s_w_src:        byte " src=", 0
+s_dis_src:      byte "  ; ", 0
+s_colon:        byte ":", 0
+s_flag_unsafe:  byte "--unsafe-known-kernel-bug", 0
+s_haz_pfx:      byte "gpu: HAZARD: ", 0
+s_haz_see:      byte "gpu: see ", 0
+s_haz_refused:  byte "gpu: refused (use --unsafe-known-kernel-bug in interactive mode to override)", 10, 0
+s_haz_nobatch:  byte "gpu: --unsafe-known-kernel-bug is refused in batch/script/non-interactive mode", 10, 0
+s_haz_prompt:   byte "gpu: confirm unsafe override? type 'yes': ", 0
+s_haz_cancel:   byte "gpu: override cancelled", 10, 0
 
 s_ok_attach:    byte "gpu: attached pid=", 0
 s_warn_sigkill: byte "WARNING: Do NOT SIGKILL kdb while KFD DBG_TRAP is attached; on Linux 7.2.15 amdgpu/KFD this can wedge kfd_process_notifier_release / synchronize_srcu in D-state (see docs/kdb/gpu-waves.md). Use 'gpu detach' or SIGTERM/SIGINT.", 10, 0
@@ -303,11 +322,75 @@ if_arch x86_64
     .done:
         ret
 
-    // kfd_cmd_dispatch(sess=rdi, tracee_pid=rsi, args_ptr=rdx, args_len=rcx)
+    // Helper: print "<prefix><file>:<line>" for a GPU PC via .kdbg shader provenance.
+    // print_gpu_src(kdbg_view=rdi, sess=rsi, gpu_pc=rdx, prefix_cstr=rcx) -> rax = 1 if printed, 0 else
+    contract print_gpu_src
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 120
+        stack_net 0
+    end
+    print_gpu_src:
+        frame save rbx, r12, r13, r14, align 16
+            test rdi, rdi
+            jz .no_src
+            cmp dword [rsi + kfd.KfdSession.shader_mapped], 0
+            je .no_src
+            mov rax, qword [rsi + kfd.KfdSession.shader_base]
+            cmp rdx, rax
+            jb .no_src
+            sub rdx, rax
+            mov r8d, dword [rsi + kfd.KfdSession.shader_size]
+            cmp rdx, r8
+            jae .no_src
+
+            mov rbx, rdi                // kdbg_view
+            mov r12, rcx                // prefix_cstr
+            mov esi, dword [rsi + kfd.KfdSession.shader_id]
+            // kdbg.gpu_addr_to_origin(kdbg_view=rdi, shader_id=rsi, byte_off=rdx)
+            call kdbg.gpu_addr_to_origin
+            test rax, rax
+            jz .no_src
+            mov r13d, dword [rax + kdbg.SHRNG_LINE]
+            test r13d, r13d
+            jz .no_src
+            mov esi, dword [rax + kdbg.SHRNG_FILE_ID]
+            mov rdi, rbx
+            call kdbg.file_get
+            test rax, rax
+            jz .no_src
+            mov esi, dword [rax + kdbg.FILE_PATH_STR]
+            mov rdi, rbx
+            call kdbg.get_string
+            test rax, rax
+            jz .no_src
+            mov r14, rax                // path_cstr
+
+            mov rdi, r12
+            call io.write_cstr
+            mov rdi, r14
+            call io.write_cstr
+            lea rdi, [rel s_colon]
+            call io.write_cstr
+            mov rdi, r13
+            call io.write_dec64
+            mov eax, 1
+            jmp .done
+        .no_src:
+            xor eax, eax
+        .done:
+        end
+        ret
+
+    // kfd_cmd_dispatch(sess=rdi, tracee_pid=rsi, args_ptr=rdx, args_len=rcx, kdbg_view=r8, batch_mode=r9)
     kfd_cmd_dispatch:
-        frame save rbx, r12, r13, r14, r15, locals(tok_buf: u8[256], ptrs: u64[4], argc: u32, def_pid: u32, ev_mask: u64, ev_gpu: u32, ev_qid: u32, sgprs: u32[16], vgpr_w: u32, code_buf: u8[64], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
+        frame save rbx, r12, r13, r14, r15, locals(tok_buf: u8[256], ptrs: u64[4], argc: u32, def_pid: u32, batch_mode: u32, unsafe_flg: u32, kdbg_ptr: u64, conf_buf: u8[16], ev_mask: u64, ev_gpu: u32, ev_qid: u32, sgprs: u32[16], vgpr_w: u32, code_buf: u8[64], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
             mov rbx, rdi                // sess
             mov dword [rsp + frame.def_pid], esi
+            mov qword [rsp + frame.kdbg_ptr], r8
+            mov dword [rsp + frame.batch_mode], r9d
+            mov dword [rsp + frame.unsafe_flg], 0
 
             mov rdi, rdx
             mov rsi, rcx
@@ -382,6 +465,13 @@ if_arch x86_64
             call str.eq
             test rax, rax
             jnz .do_wave
+
+            // "shader"
+            mov rdi, r12
+            lea rsi, [rel s_sub_shader]
+            call str.eq
+            test rax, rax
+            jnz .do_shader
 
         .not_handled:
             xor eax, eax
@@ -552,20 +642,110 @@ if_arch x86_64
             inc r13d
             jmp .q_lp
 
-        // ---- gpu suspend [queue_id] ----
+        // ---- gpu suspend [queue_id] [--unsafe-known-kernel-bug] ----
         .do_suspend:
             cmp dword [rbx + kfd.KfdSession.attached], 0
             je .err_notatt
-            mov esi, kfd.KFD_ALL_QUEUES
-            cmp dword [rsp + frame.argc], 2
-            jb .susp_go
-            mov rdi, qword [rsp + frame.ptrs + 8]
+            mov r13d, kfd.KFD_ALL_QUEUES
+            mov dword [rsp + frame.unsafe_flg], 0
+            mov r14d, 1                 // arg index
+        .susp_arg_lp:
+            cmp r14d, dword [rsp + frame.argc]
+            jae .susp_chk_haz
+            mov r15, qword [rsp + frame.ptrs + r14 * 8]
+            mov rdi, r15
+            lea rsi, [rel s_flag_unsafe]
+            call str.eq
+            test rax, rax
+            jnz .susp_set_unsafe
+            mov rdi, r15
             call parse_u64_tok
             test rdx, rdx
             jz .print_usage
-            mov esi, eax
+            mov r13d, eax
+            jmp .susp_arg_next
+        .susp_set_unsafe:
+            mov dword [rsp + frame.unsafe_flg], 1
+        .susp_arg_next:
+            inc r14d
+            jmp .susp_arg_lp
+
+        .susp_chk_haz:
+            mov rdi, rbx
+            mov esi, r13d
+            call kfd.kfd_check_suspend_hazard
+            test rax, rax
+            jz .susp_go
+            mov r14, rax                // KfdHazardRule*
+
+            // Always print the hazard summary and doc citation
+            lea rdi, [rel s_haz_pfx]
+            call io.write_cstr
+            mov rdi, qword [r14 + haz.KfdHazardRule.summary_ptr]
+            call io.write_cstr
+            call io.write_nl
+            lea rdi, [rel s_haz_see]
+            call io.write_cstr
+            mov rdi, qword [r14 + haz.KfdHazardRule.doc_anchor_ptr]
+            call io.write_cstr
+            call io.write_nl
+
+            cmp dword [rsp + frame.unsafe_flg], 0
+            je .susp_refused
+
+            // Refuse override in batch/script/non-tty mode
+            cmp dword [rsp + frame.batch_mode], 0
+            jne .susp_nobatch
+            xor edi, edi                // stdin fd 0
+            call ksys.kfd_is_tty
+            test eax, eax
+            jz .susp_nobatch
+
+            // Interactive confirmation
+            lea rdi, [rel s_haz_prompt]
+            call io.write_cstr
+            xor edi, edi
+            lea rsi, [rsp + frame.conf_buf]
+            mov edx, 16
+            call ksys.kfd_read
+            cmp rax, 3
+            jb .susp_cancel
+            cmp byte [rsp + frame.conf_buf + 0], 'y'
+            jne .susp_cancel
+            cmp byte [rsp + frame.conf_buf + 1], 'e'
+            jne .susp_cancel
+            cmp byte [rsp + frame.conf_buf + 2], 's'
+            jne .susp_cancel
+            cmp rax, 3
+            je .susp_confirmed
+            movzx ecx, byte [rsp + frame.conf_buf + 3]
+            cmp cl, 10
+            je .susp_confirmed
+            cmp cl, 13
+            jne .susp_cancel
+
+        .susp_confirmed:
+            mov dword [rbx + kfd.KfdSession.unsafe_override], 1
+            jmp .susp_go
+
+        .susp_refused:
+            lea rdi, [rel s_haz_refused]
+            call io.write_cstr
+            jmp .done
+
+        .susp_nobatch:
+            lea rdi, [rel s_haz_nobatch]
+            call io.write_cstr
+            jmp .done
+
+        .susp_cancel:
+            lea rdi, [rel s_haz_cancel]
+            call io.write_cstr
+            jmp .done
+
         .susp_go:
             mov rdi, rbx
+            mov esi, r13d
             xor edx, edx                // grace_period = 0
             call kfd.kfd_suspend_queues
             test rax, rax
@@ -739,9 +919,75 @@ if_arch x86_64
             call io.write_cstr
             mov edi, dword [r14 + kabi.KfdWaveInfo.status]
             call io.write_hex32
+            mov rdi, qword [rsp + frame.kdbg_ptr]
+            mov rsi, rbx
+            mov rdx, qword [r14 + kabi.KfdWaveInfo.pc]
+            lea rcx, [rel s_w_src]
+            call print_gpu_src
             call io.write_nl
             inc r13d
             jmp .wl_lp
+
+        // ---- gpu shader <name|id> <gpu_va> ----
+        .do_shader:
+            cmp dword [rsp + frame.argc], 3
+            jb .print_usage
+            mov r13, qword [rsp + frame.kdbg_ptr]
+            test r13, r13
+            jz .err_nokdbg
+            mov rdi, qword [rsp + frame.ptrs + 16]
+            call parse_u64_tok
+            test rdx, rdx
+            jz .print_usage
+            mov r14, rax                // gpu_va
+
+            // Try shader_by_name first, then numeric shader_get
+            mov rdi, r13
+            mov rsi, qword [rsp + frame.ptrs + 8]
+            call kdbg.shader_by_name
+            test rax, rax
+            jnz .sh_found
+            mov rdi, qword [rsp + frame.ptrs + 8]
+            call parse_u64_tok
+            test rdx, rdx
+            jz .err_noshader
+            mov rdi, r13
+            mov rsi, rax
+            call kdbg.shader_get
+            test rax, rax
+            jz .err_noshader
+        .sh_found:
+            mov r15, rax                // Shader*
+            mov rdi, rbx
+            mov rsi, r14                // base_va
+            mov edx, dword [r15 + kdbg.SH_CODE_SIZE]
+            mov ecx, dword [r15 + kdbg.SH_ID]
+            call kfd.kfd_set_shader_map
+
+            lea rdi, [rel s_sh_mapped]
+            call io.write_cstr
+            mov edi, dword [r15 + kdbg.SH_ID]
+            call io.write_dec64
+            lea rdi, [rel s_sh_base]
+            call io.write_cstr
+            mov rdi, r14
+            call io.write_hex64
+            lea rdi, [rel s_sh_size]
+            call io.write_cstr
+            mov edi, dword [r15 + kdbg.SH_CODE_SIZE]
+            call io.write_dec64
+            call io.write_nl
+            jmp .done
+
+        .err_nokdbg:
+            lea rdi, [rel s_err_nokdbg]
+            call io.write_cstr
+            jmp .done
+
+        .err_noshader:
+            lea rdi, [rel s_err_noshader]
+            call io.write_cstr
+            jmp .done
 
         // ---- gpu wave <id> <regs|disas [n]> ----
         .do_wave:
@@ -946,7 +1192,7 @@ if_arch x86_64
             call rf.rdna_format
             push rax                    // [rsp] = text_len, [rsp+8] = rcx (offset)
 
-            // Print "<addr>: <text>\n"
+            // Print "<addr>: <text>[  ; <file>:<line>]\n"
             mov rcx, qword [rsp + 8]
             lea rdi, [r13 + rcx]
             call io.write_hex64
@@ -955,6 +1201,12 @@ if_arch x86_64
             pop rsi                     // text_len
             lea rdi, [rsp + 8 + frame.fmt_buf]
             call io.write_str
+            mov rcx, qword [rsp + 0]
+            mov rdi, qword [rsp + 8 + frame.kdbg_ptr]
+            mov rsi, rbx
+            lea rdx, [r13 + rcx]
+            lea rcx, [rel s_dis_src]
+            call print_gpu_src
             call io.write_nl
 
             pop rcx
