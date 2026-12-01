@@ -644,9 +644,15 @@ rdna_fmt_op:
 
 .f_imm_int:
         mov rcx, qword [r12 + rt.RdnaOperand.imm]
-        // SMEM offsets are printed in hex (0x...) by llvm-objdump
+        // SMEM offsets (op2) print hex; s_atc_probe* op0 prints decimal for 0..64, hex for >64
         cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_SMEM
-        je .f_lit_val
+        jne .f_imm_dec
+        lea rax, [r13 + rt.RdnaInsn.ops]
+        cmp r12, rax
+        jne .f_lit_val
+        cmp rcx, 64
+        ja .f_lit_val
+.f_imm_dec:
         call rdna_fmt_i64_dec
         jmp .op_end
 
@@ -1417,15 +1423,15 @@ rdna_format:
         jne .finish
         movzx eax, byte [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2 + rt.RdnaOperand.kind]
         cmp eax, rt.ROP_IMM_INT
-        je .finish
+        je .sm_flags
         cmp eax, rt.ROP_SPECIAL
         jne .sm_chk_off
         cmp byte [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2 + rt.RdnaOperand.reg_class], rt.RRC_NULL
-        je .finish
+        je .sm_flags
 .sm_chk_off:
         mov rbx, qword [r12 + rt.RdnaInsn.mod_extra]
         test rbx, rbx
-        jz .finish
+        jz .sm_flags
         lea rcx, [rel str_offset]
         call rdna_fmt_str
         test rbx, rbx
@@ -1438,6 +1444,16 @@ rdna_format:
         call rdna_fmt_str
         mov rcx, rbx
         call rdna_fmt_hex
+.sm_flags:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_GLC
+        jz .sm_dlc
+        lea rcx, [rel str_glc]
+        call rdna_fmt_str
+.sm_dlc:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_DLC
+        jz .finish
+        lea rcx, [rel str_dlc]
+        call rdna_fmt_str
         jmp .finish
 
 .mod_ds:

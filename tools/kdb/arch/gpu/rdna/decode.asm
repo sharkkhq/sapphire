@@ -2671,12 +2671,16 @@ rdna_dec_mem_group:
         // If 0-data/no-addr (e.g. ds_nop, ds_consume, ds_append, ds_gws_*):
         test cl, 0x0F
         jz .ok
-        // If read (1) or atomic_rtn (bit 30): op0 = vdst, op1 = addr, [op2 = data0 [, op3 = data1]]
+        // GFX11 ds_add_gs_reg_rtn (0x7a) / ds_sub_gs_reg_rtn (0x7b): vdst(2), data0(1) (no addr)
+        cmp cl, 0x2A
+        je .ds_gs_reg
+        // If atomic_rtn (bit 30): op0 = vdst, op1 = addr, [op2 = data0 [, op3 = data1]]
+        // Else if read (1): op0 = vdst, op1 = addr
         // Else (write): op0 = addr, op1 = data0 [, op2 = data1]
-        cmp al, rt.RACC_READ
-        je .ds_read
         test r10d, 0x40000000           // _rtn
         jnz .ds_rtn
+        cmp al, rt.RACC_READ
+        je .ds_read
         // Write / non-rtn atomic: addr, data0 [, data1]
         mov byte [r13 + rt.RdnaInsn.op_count], 2
         lea rdi, [r13 + rt.RdnaInsn.ops]
@@ -2710,6 +2714,21 @@ rdna_dec_mem_group:
         call rdna_set_vgpr
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         mov esi, r11d
+        and esi, 0xFF
+        mov edx, 1
+        call rdna_set_vgpr
+        jmp .ok
+
+.ds_gs_reg:
+        mov byte [r13 + rt.RdnaInsn.op_count], 2
+        lea rdi, [r13 + rt.RdnaInsn.ops]
+        mov esi, r11d
+        shr esi, 24
+        mov edx, 2
+        call rdna_set_vgpr
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
+        mov esi, r11d
+        shr esi, 8
         and esi, 0xFF
         mov edx, 1
         call rdna_set_vgpr
@@ -2766,6 +2785,13 @@ rdna_dec_mem_group:
         shr esi, 16
         and esi, 0xFF
         mov edx, r12d
+        // GFX11 ds_bvh_stack_rtn_b32 (op 0xad): data1 is 4 VGPRs
+        test r15d, r15d
+        jz .ds_rtn2_set
+        cmp eax, 0xAD
+        jne .ds_rtn2_set
+        mov edx, 4
+.ds_rtn2_set:
         call rdna_set_vgpr
         jmp .ok
 
@@ -2937,21 +2963,69 @@ rdna_dec_mem_group:
 .fl_va1:
         mov r9d, 1
 .fl_va2:
+        // Check GLOBAL addtid (no vaddr; 2 ops: vdst/vdata, saddr; saddr allows exec)
+        cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_GLOBAL
+        jne .fl_not_addtid
+        movzx edx, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .fl_addtid11
+        cmp edx, 22
+        je .fl_addtid_ld
+        cmp edx, 23
+        je .fl_addtid_st
+        jmp .fl_not_addtid
+.fl_addtid11:
+        cmp edx, 40
+        je .fl_addtid_ld
+        cmp edx, 41
+        je .fl_addtid_st
+        jmp .fl_not_addtid
+.fl_addtid_ld:
+        lea rdi, [r13 + rt.RdnaInsn.ops]
+        mov esi, r11d
+        shr esi, 24
+        mov edx, 1
+        call rdna_set_vgpr
+        jmp .fl_addtid_sa
+.fl_addtid_st:
+        lea rdi, [r13 + rt.RdnaInsn.ops]
+        mov esi, r11d
+        shr esi, 8
+        and esi, 0xFF
+        mov edx, 1
+        call rdna_set_vgpr
+.fl_addtid_sa:
+        mov byte [r13 + rt.RdnaInsn.op_count], 2
+        lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
+        mov esi, r11d
+        shr esi, 16
+        and esi, 0x7F
+        cmp esi, ebp
+        je .fl_saddr_off
+        mov edx, 2
+        mov ecx, r15d
+        call rdna_set_sdst
+        test eax, eax
+        jnz .unknown
+        jmp .ok
+.fl_not_addtid:
         // Atomic vs Store vs Load
         test al, rt.RACC_ATOMIC
         jnz .fl_atomic
         cmp al, rt.RACC_WRITE
         je .fl_store
-        // Load: vdst, vaddr [, saddr] (GFX10 lds=w0[13] omits vdst; GFX11 scratch sve=w1[23]==0 -> vaddr=off)
+        // Load: vdst, vaddr [, saddr] (GFX10 lds=w0[13] omits vdst; SCRATCH vaddr=off when GFX10 saddr!=off or GFX11 sve==0)
         test r15d, r15d
         jnz .fl_ld_normal
         test ebx, 0x2000
         jz .fl_ld_normal
-        // GFX10 global/scratch load with lds: op0=vaddr (or off if scratch), op1=saddr
+        // GFX10 global/scratch load with lds: op0=vaddr (or off if scratch && saddr!=off), op1=saddr
         mov byte [r13 + rt.RdnaInsn.op_count], 2
         lea rdi, [r13 + rt.RdnaInsn.ops]
         cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_SCRATCH
         jne .fl_lds_va
+        cmp ecx, ebp
+        je .fl_lds_va
         mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_OFF
         jmp .fl_lds_sa
 .fl_lds_va:
@@ -2978,13 +3052,18 @@ rdna_dec_mem_group:
         mov edx, r12d
         call rdna_set_vgpr
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
-        // On GFX11 SCRATCH with sve==0 (w1[23]==0), vaddr is `off`
-        test r15d, r15d
-        jz .fl_ld_va
+        // SCRATCH vaddr is `off` when: GFX10 saddr!=off (ecx!=ebp), or GFX11 sve==0 (w1[23]==0)
         cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_SCRATCH
         jne .fl_ld_va
+        test r15d, r15d
+        jz .fl_ld_sc10
         test r11d, 0x00800000
         jnz .fl_ld_va
+        mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_OFF
+        jmp .fl_ld_after_va
+.fl_ld_sc10:
+        cmp ecx, ebp
+        je .fl_ld_va
         mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_OFF
         jmp .fl_ld_after_va
 .fl_ld_va:
@@ -3009,11 +3088,17 @@ rdna_dec_mem_group:
         jne .fl_saddr_go
         mov edx, 1
 .fl_saddr_go:
-        // GLOBAL saddr (edx==2) cannot be exec_lo/exec_hi (126..127); SCRATCH saddr (edx==1) allows exec_lo/exec_hi
+        // GLOBAL saddr (edx==2) cannot be exec_lo/exec_hi (126..127); GFX11 SCRATCH saddr (SReg_32_XEXEC_HI) cannot be exec_hi (127)
         cmp edx, 2
-        jne .fl_saddr_call
+        jne .fl_saddr_sc_chk
         cmp esi, 126
         jae .unknown
+        jmp .fl_saddr_call
+.fl_saddr_sc_chk:
+        test r15d, r15d
+        jz .fl_saddr_call
+        cmp esi, 127
+        je .unknown
 .fl_saddr_call:
         mov ecx, r15d
         call rdna_set_sdst
@@ -3028,17 +3113,54 @@ rdna_dec_mem_group:
         // Atomic with GLC: vdst, vaddr, vdata [, saddr]; without GLC: vaddr, vdata [, saddr]
         test word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_GLC
         jz .fl_store
-        // GLC atomic: op0=vdst, op1=vaddr, op2=vdata, [op3=saddr]
+        // GLC atomic: op0=vdst (cmpswap/fcmpswap uses r12d>>1), op1=vaddr, op2=vdata, [op3=saddr]
+        mov edx, r12d
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .fl_at_cs11
+        cmp eax, 49
+        je .fl_at_cs_half
+        cmp eax, 62
+        je .fl_at_cs_half
+        cmp eax, 81
+        je .fl_at_cs_half
+        cmp eax, 94
+        je .fl_at_cs_half
+        jmp .fl_at_vdst
+.fl_at_cs11:
+        cmp eax, 52
+        je .fl_at_cs_half
+        cmp eax, 66
+        je .fl_at_cs_half
+        cmp eax, 80
+        jne .fl_at_vdst
+.fl_at_cs_half:
+        shr edx, 1
+.fl_at_vdst:
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov esi, r11d
         shr esi, 24
-        mov edx, r12d
         call rdna_set_vgpr
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
+        cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_SCRATCH
+        jne .fl_at_va
+        test r15d, r15d
+        jz .fl_at_sc10
+        test r11d, 0x00800000
+        jnz .fl_at_va
+        mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_OFF
+        jmp .fl_at_vdata
+.fl_at_sc10:
+        cmp ecx, ebp
+        je .fl_at_va
+        mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_OFF
+        jmp .fl_at_vdata
+.fl_at_va:
         mov esi, r11d
         and esi, 0xFF
         mov edx, r9d
         call rdna_set_vgpr
+.fl_at_vdata:
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
         mov esi, r11d
         shr esi, 8
@@ -3062,14 +3184,19 @@ rdna_dec_mem_group:
         jmp .fl_saddr_go
 
 .fl_store:
-        // Store: vaddr, vdata [, saddr] (GFX11 SCRATCH with sve==0 -> vaddr=off)
+        // Store: vaddr, vdata [, saddr] (SCRATCH vaddr=off when GFX10 saddr!=off or GFX11 sve==0)
         lea rdi, [r13 + rt.RdnaInsn.ops]
-        test r15d, r15d
-        jz .fl_st_va
         cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_SCRATCH
         jne .fl_st_va
+        test r15d, r15d
+        jz .fl_st_sc10
         test r11d, 0x00800000
         jnz .fl_st_va
+        mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_OFF
+        jmp .fl_st_vdata
+.fl_st_sc10:
+        cmp ecx, ebp
+        je .fl_st_va
         mov byte [rdi + rt.RdnaOperand.kind], rt.ROP_OFF
         jmp .fl_st_vdata
 .fl_st_va:
@@ -3839,6 +3966,26 @@ rdna_dec_mem_group:
         jnz .unknown
         jmp .sm_do_ops
 .sm_chk_sdata:
+        // Set SMEM glc/dlc flags (GFX10: w0[16]=glc, w0[14]=dlc; GFX11: w0[14]=glc, w0[13]=dlc)
+        test r15d, r15d
+        jnz .sm_fl11
+        test ebx, 0x10000
+        jz .sm10_dlc
+        or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_GLC
+.sm10_dlc:
+        test ebx, 0x4000
+        jz .sm_fl_done
+        or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DLC
+        jmp .sm_fl_done
+.sm_fl11:
+        test ebx, 0x4000
+        jz .sm11_dlc
+        or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_GLC
+.sm11_dlc:
+        test ebx, 0x2000
+        jz .sm_fl_done
+        or word [r13 + rt.RdnaInsn.insn_flags], rt.RIF_DLC
+.sm_fl_done:
         // SMEM sdata cannot be exec_lo/exec_hi (126..127) or m0 (124 on g10, 125 on g11)
         mov eax, ebx
         shr eax, 6
