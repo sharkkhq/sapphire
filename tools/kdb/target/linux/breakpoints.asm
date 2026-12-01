@@ -151,6 +151,7 @@ if_arch x86_64
         ret
 
     // sync_drs_to_tid(ctx=rdi, tid=rsi) -> rax=0 or neg errno
+    // Only pokes DRn for slots with nonzero address so unused ptrace_bps[] slots remain free for perf_event_open!
     sync_drs_to_tid:
         push rbx
         push r12
@@ -161,13 +162,16 @@ if_arch x86_64
     .sd_lp:
         cmp r13d, 4
         jae .sd_dr7
+        mov rcx, qword [rbx + kapi.TargetCtx.dr_addrs + r13 * 8]
+        test rcx, rcx
+        jz .sd_nx
         mov edi, pt.PTRACE_POKEUSER
         mov esi, r12d
         lea rdx, [r13 * 8 + pt.USER_DR0_OFF]
-        mov rcx, qword [rbx + kapi.TargetCtx.dr_addrs + r13 * 8]
         call psys.ptrace
         test rax, rax
         js .sd_out
+    .sd_nx:
         inc r13d
         jmp .sd_lp
     .sd_dr7:
