@@ -45,6 +45,7 @@ struct RrRepState
     stop_at_ev:     i64             // -1 = full replay, >=0 = stop after event N
     pending_sig:    i32
     after_sysemu:   u32
+    expect_sigchld: u32
     start_ns:       u64
     thread_count:   u32
     cur_tidx:       u32
@@ -700,6 +701,7 @@ if_arch x86_64
         mov qword [rbx + RrRepState.ev_replayed], 0
         mov dword [rbx + RrRepState.pending_sig], 0
         mov dword [rbx + RrRepState.after_sysemu], 0
+        mov dword [rbx + RrRepState.expect_sigchld], 0
         mov dword [rbx + RrRepState.thread_count], 0
         mov dword [rbx + RrRepState.cur_tidx], 0
         xor eax, eax
@@ -1015,6 +1017,7 @@ if_arch x86_64
         cmp dword [rbx + RrRepState.after_sysemu], 0
         je .rep_vf_go
         mov dword [rbx + RrRepState.after_sysemu], 0
+    .rep_vf_drain_go:
         mov edi, abi.PTRACE_SYSCALL
         mov rsi, r15
         xor edx, edx
@@ -1032,6 +1035,11 @@ if_arch x86_64
         je .rep_vf_drain
         cmp rax, r15
         jne .rep_fail_kill
+        mov eax, dword [rsp + 0]
+        shr eax, 8
+        and eax, 0xff
+        cmp eax, pt.SIGCHLD
+        je .rep_vf_drain_go
     .rep_vf_go:
         mov edi, abi.PTRACE_SYSCALL
         mov rsi, r15
@@ -1185,7 +1193,14 @@ if_arch x86_64
         shr eax, 8
         and eax, 0xff
         cmp eax, pt.SIGCHLD
+        jne .rep_sysemu_chk_trap
+        cmp dword [rbx + RrRepState.expect_sigchld], 0
         je .rep_sysemu_go
+        mov dword [rbx + RrRepState.expect_sigchld], 0
+        mov dword [rbx + RrRepState.pending_sig], pt.SIGCHLD
+        jmp .rep_sysemu_go
+    .rep_sysemu_chk_trap:
+        mov dword [rbx + RrRepState.expect_sigchld], 0
         cmp eax, pt.SIGTRAP | 0x80
         jne .rep_div_stop
 
@@ -1307,6 +1322,7 @@ if_arch x86_64
         cmp dword [rbx + RrRepState.after_sysemu], 0
         je .rep_sc_exec_go
         mov dword [rbx + RrRepState.after_sysemu], 0
+    .rep_sce_drain_go:
         mov edi, abi.PTRACE_SYSCALL
         mov rsi, r15
         xor edx, edx
@@ -1324,6 +1340,11 @@ if_arch x86_64
         je .rep_sce_drain
         cmp rax, r15
         jne .rep_fail_kill
+        mov eax, dword [rsp + 0]
+        shr eax, 8
+        and eax, 0xff
+        cmp eax, pt.SIGCHLD
+        je .rep_sce_drain_go
     .rep_sc_exec_go:
         mov edi, abi.PTRACE_SYSCALL
         mov rsi, r15
@@ -1356,7 +1377,14 @@ if_arch x86_64
         shr eax, 8
         and eax, 0xff
         cmp eax, pt.SIGCHLD
+        jne .rep_sce_chk_trap
+        cmp dword [rbx + RrRepState.expect_sigchld], 0
         je .rep_sc_exec_go              // suppress spurious kernel SIGCHLD
+        mov dword [rbx + RrRepState.expect_sigchld], 0
+        mov dword [rbx + RrRepState.pending_sig], pt.SIGCHLD
+        jmp .rep_sc_exec_go             // forward our injected SIGCHLD!
+    .rep_sce_chk_trap:
+        mov dword [rbx + RrRepState.expect_sigchld], 0
         cmp eax, pt.SIGTRAP | 0x80
         jne .rep_div_stop
 
@@ -1909,7 +1937,35 @@ if_arch x86_64
 
         // ---- Replay RR_EV_SIGNAL (PMU overflow with skid handling + INT3/SINGLESTEP) ----
     .rep_ev_signal:
+        // If previous stop was PTRACE_SYSEMU, drain its skipped syscall-exit stop first so
+        // signal delivery & subsequent PTRACE_SYSCALL don't collide with the stale exit stop!
+        cmp dword [rbx + RrRepState.after_sysemu], 0
+        je .rep_sig_ready
         mov dword [rbx + RrRepState.after_sysemu], 0
+    .rep_sig_drain_go:
+        mov edi, abi.PTRACE_SYSCALL
+        mov rsi, r15
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        test rax, rax
+        js .rep_fail_kill
+    .rep_sig_drain:
+        mov rdi, r15
+        lea rsi, [rsp + 0]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .rep_sig_drain
+        cmp rax, r15
+        jne .rep_fail_kill
+        mov eax, dword [rsp + 0]
+        shr eax, 8
+        and eax, 0xff
+        cmp eax, pt.SIGCHLD
+        je .rep_sig_drain_go
+    .rep_sig_ready:
         // Update cur_rcb
         mov rdi, qword [rbx + RrRepState.perf_fd]
         call perf.perf_read_rcb
@@ -2214,6 +2270,9 @@ if_arch x86_64
         jne .rep_ev_done
         mov eax, dword [r13 + abi.RrRecordHdr.syscall_nr]
         mov dword [rbx + RrRepState.pending_sig], eax
+        cmp eax, pt.SIGCHLD
+        jne .rep_ev_done
+        mov dword [rbx + RrRepState.expect_sigchld], 1
         jmp .rep_ev_done
 
         // ---- Replay RR_EV_EXIT ----

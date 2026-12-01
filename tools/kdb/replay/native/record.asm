@@ -362,6 +362,8 @@ if_arch x86_64
         mov dword [rcx + abi.RrThread.sig_to_deliver], edx
         mov edx, dword [rdi + RrRecState.cur_sc_class]
         mov dword [rcx + abi.RrThread.cur_sc_class], edx
+        mov edx, dword [rdi + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
+        mov dword [rcx + abi.RrThread.cur_sc_nr], edx
         ret
 
     // _rec_load_thr(state=rdi, tidx=rsi) -> rax=tid
@@ -378,6 +380,11 @@ if_arch x86_64
         mov qword [rdi + RrRecState.cur_rcb], rdx
         mov edx, dword [rcx + abi.RrThread.in_syscall]
         mov dword [rdi + RrRecState.in_syscall], edx
+        test edx, edx
+        jz .lt_no_sc
+        movsxd rdx, dword [rcx + abi.RrThread.cur_sc_nr]
+        mov qword [rdi + RrRecState.entry_regs + pt.UserRegsX64.orig_rax], rdx
+    .lt_no_sc:
         mov edx, dword [rcx + abi.RrThread.sig_to_deliver]
         mov dword [rdi + RrRecState.sig_to_deliver], edx
         mov edx, dword [rcx + abi.RrThread.cur_sc_class]
