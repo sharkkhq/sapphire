@@ -84,6 +84,11 @@ s_jp:        byte "(jp)", 0
 s_rpt:       byte "(rpt", 0
 s_sat:       byte "(sat)", 0
 s_ei:        byte "(ei)", 0
+s_even:      byte "(even)", 0
+s_posinf:    byte "(pos_infinity)", 0
+s_neginf:    byte "(neg_infinity)", 0
+s_atom_mid:  byte ".untyped.1d.", 0
+s_atom_end:  byte ".1.g", 0
 s_neg:       byte "(neg)", 0
 s_abs:       byte "(abs)", 0
 s_comma:     byte ", ", 0
@@ -493,15 +498,7 @@ ir3_format:
         je .c2_cond
         cmp eax, 35
         je .c2_cond
-        // bary.f (ei)
-        cmp eax, 57
-        jne .emit_ops
-        test ebx, it.IR3F_EI
-        jz .emit_ops
-        mov cl, ' '
-        call ir3_fmt_ch
-        lea rcx, [rel s_ei]
-        call ir3_fmt_str
+        // bary.f (ei) is emitted right before op0 (no space between (ei) and dst)
         jmp .emit_ops
 
 .c2_cond:
@@ -527,13 +524,24 @@ ir3_format:
         jmp .emit_ops
 
 .suf_cat5:
-        mov cl, '.'
-        call ir3_fmt_ch
-        movzx ecx, byte [r12 + it.Ir3Insn.dst_type]
-        call ir3_fmt_type
+        // Cat5 type is emitted in parentheses before wrmask: `sam (f32)(xyzw)r2.x`
         jmp .emit_ops
 
 .suf_cat6:
+        // Cat6 atomics (opc 16..27): `.untyped.1d.<type>.1.g`
+        movzx eax, byte [r12 + it.Ir3Insn.opc]
+        cmp eax, 16
+        jb .c6_plain_type
+        cmp eax, 27
+        ja .c6_plain_type
+        lea rcx, [rel s_atom_mid]
+        call ir3_fmt_str
+        movzx ecx, byte [r12 + it.Ir3Insn.dst_type]
+        call ir3_fmt_type
+        lea rcx, [rel s_atom_end]
+        call ir3_fmt_str
+        jmp .emit_ops
+.c6_plain_type:
         mov cl, '.'
         call ir3_fmt_ch
         movzx ecx, byte [r12 + it.Ir3Insn.dst_type]
@@ -576,9 +584,47 @@ ir3_format:
         jz .finish
         mov cl, ' '
         call ir3_fmt_ch
-        // For cat5, emit (xyzw) write mask before op0
+        // Cat1 cov rounding mode before dst: (even)/(pos_infinity)/(neg_infinity) from raw[56:55]
+        cmp byte [r12 + it.Ir3Insn.category], 1
+        jne .chk_c2_ei
+        cmp byte [r12 + it.Ir3Insn.opc], 1
+        jne .op_loop_init
+        mov rax, qword [r12 + it.Ir3Insn.raw]
+        shr rax, 55
+        and eax, 3
+        test eax, eax
+        jz .op_loop_init
+        lea rcx, [rel s_even]
+        cmp eax, 1
+        je .emit_rnd
+        lea rcx, [rel s_posinf]
+        cmp eax, 2
+        je .emit_rnd
+        lea rcx, [rel s_neginf]
+.emit_rnd:
+        call ir3_fmt_str
+        jmp .op_loop_init
+.chk_c2_ei:
+        // Cat2 bary.f (ei) directly before dst (no space)
+        cmp byte [r12 + it.Ir3Insn.category], 2
+        jne .chk_c5_pre
+        cmp byte [r12 + it.Ir3Insn.opc], 57
+        jne .op_loop_init
+        test word [r12 + it.Ir3Insn.flags], it.IR3F_EI
+        jz .op_loop_init
+        lea rcx, [rel s_ei]
+        call ir3_fmt_str
+        jmp .op_loop_init
+.chk_c5_pre:
+        // For cat5, emit (type)(xyzw) before op0
         cmp byte [r12 + it.Ir3Insn.category], 5
         jne .op_loop_init
+        mov cl, '('
+        call ir3_fmt_ch
+        movzx ecx, byte [r12 + it.Ir3Insn.dst_type]
+        call ir3_fmt_type
+        mov cl, ')'
+        call ir3_fmt_ch
         movzx r14d, byte [r12 + it.Ir3Insn.wrmask]
         test r14d, r14d
         jz .op_loop_init
