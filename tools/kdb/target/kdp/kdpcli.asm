@@ -286,7 +286,7 @@ run_unit_tests:
     mov dword [rdi + st.KdpStubState.reentry_count], 0
     mov qword [rdi + st.KdpStubState.stop_gen], 42
     mov esi, proto.KDP_STOP_FAULT
-    mov rdx, 0x1234
+    mov edx, 0x1234
     xor ecx, ecx
     xor r8d, r8d
     call ksrv.enter_stop
@@ -363,7 +363,7 @@ run_selftest:
     mov dword [rsp + 4], 0x12345678
     lea rdi, [g_cli]
     mov esi, proto.KDP_MSG_CAPS
-    mov edx, proto.KDP_STREAM_CONTROL
+    xor edx, edx
     xor ecx, ecx
     mov r8, rsp
     mov r9d, 8
@@ -378,7 +378,7 @@ run_selftest:
     mov dword [rsp + 4], 0
     lea rdi, [g_cli]
     mov esi, proto.KDP_MSG_CAPS
-    mov edx, proto.KDP_STREAM_CONTROL
+    xor edx, edx
     xor ecx, ecx
     mov r8, rsp
     mov r9d, 8
@@ -457,7 +457,7 @@ run_selftest:
     mov dword [rsp + 12], 0
     lea rdi, [g_cli]
     mov esi, proto.KDP_MSG_READ_REGS
-    mov edx, proto.KDP_STREAM_CONTROL
+    xor edx, edx
     xor ecx, ecx
     mov r8, rsp
     mov r9d, 16
@@ -522,7 +522,7 @@ run_selftest:
     mov esi, proto.KDP_BP_SW
     mov edx, 1
     mov rcx, qword [g_sw_bp_addr]
-    mov r8, 0x1234                  // explicit request_id
+    mov r8d, 0x1234                 // explicit request_id
     call kcli.kdp_bp_set
     cmp rax, 1
     jl .bp_fail
@@ -535,7 +535,7 @@ run_selftest:
     mov esi, proto.KDP_BP_SW
     mov edx, 1
     mov rcx, qword [g_sw_bp_addr]
-    mov r8, 0x1234
+    mov r8d, 0x1234
     call kcli.kdp_bp_set
     cmp rax, r14                    // must return identical bp_id!
     jne .dup_fail
@@ -732,9 +732,59 @@ run_selftest:
     test ecx, ecx
     jnz .done_fail
     mov rax, qword [g_mem_buf]
-    mov rcx, 0xCAFEBABE
+    mov ecx, 0xCAFEBABE
     cmp rax, rcx
     jne .done_fail
+
+    // Verify kdp_write_mem round-trip on g_wp_addr (write new 8B pattern, read back, restore)
+    sub rsp, 16
+    mov rax, 0x1122334455667788
+    mov qword [g_mem_buf], rax
+    mov dword [rsp], 0
+    lea rdi, [g_cli]
+    mov rsi, qword [g_wp_addr]
+    lea rdx, [g_mem_buf]
+    mov ecx, 8
+    mov r8, rsp
+    call kcli.kdp_write_mem
+    mov ecx, dword [rsp]
+    cmp rax, 8
+    jne .wm_fail
+    test ecx, ecx
+    jnz .wm_fail
+    mov qword [g_mem_buf], 0
+    mov dword [rsp], 0
+    lea rdi, [g_cli]
+    mov rsi, qword [g_wp_addr]
+    lea rdx, [g_mem_buf]
+    mov ecx, 8
+    mov r8, rsp
+    call kcli.kdp_read_mem
+    mov ecx, dword [rsp]
+    cmp rax, 8
+    jne .wm_fail
+    test ecx, ecx
+    jnz .wm_fail
+    mov rax, 0x1122334455667788
+    cmp qword [g_mem_buf], rax
+    jne .wm_fail
+    mov eax, 0xCAFEBABE
+    mov qword [g_mem_buf], rax
+    mov dword [rsp], 0
+    lea rdi, [g_cli]
+    mov rsi, qword [g_wp_addr]
+    lea rdx, [g_mem_buf]
+    mov ecx, 8
+    mov r8, rsp
+    call kcli.kdp_write_mem
+    add rsp, 16
+    cmp rax, 8
+    jne .done_fail
+    jmp .wm_ok
+.wm_fail:
+    add rsp, 16
+    jmp .done_fail
+.wm_ok:
 
     lea rdi, [g_cli]
     mov esi, proto.KDP_BANK_CORE
@@ -1333,7 +1383,7 @@ run_w3_a64:
     mov edx, 4
     cmp r14d, 5
     je .hw6_use_real
-    mov rcx, 0x40210000
+    mov ecx, 0x40210000
     lea rcx, [rcx + r14 * 4]
     jmp .hw6_call
 .hw6_use_real:

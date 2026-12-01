@@ -23,7 +23,7 @@ PAYLOAD_WP_ADDR = 0x80000           // known watched memory address
 
 stub_entry64:
     lea rdi, [rel payload_start]
-    mov rsi, PAYLOAD_STACK
+    mov esi, PAYLOAD_STACK
     jmp x64_stub.init_and_run
 
 // ---- Test Payload ----
@@ -36,8 +36,8 @@ stub_entry64:
 //   payload_done:  executes INT3 (app trap) indicating completion, then halts
 align 16
 payload_start:
-    mov rax, 0x1000
-    mov rbx, 0x2000
+    mov eax, 0x1000
+    mov ebx, 0x2000
     mov ecx, 4
 payload_sw_bp:
     add rax, 0x11                   // after 1 step: RAX = 0x1011
@@ -47,8 +47,8 @@ payload_loop:
     dec ecx
     jnz payload_loop
 payload_hw_bp:
-    mov rdx, 0xCAFEBABE
-    mov rdi, PAYLOAD_WP_ADDR
+    mov edx, 0xCAFEBABE
+    mov edi, PAYLOAD_WP_ADDR
 payload_store:
     mov qword [rdi], rdx            // watchpoint triggers right after this store
     add rax, 1

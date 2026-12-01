@@ -122,7 +122,7 @@ if_arch x86_64
         mov r12, rax                    // save -errno
         mov rdi, rbx
         call linux.close
-        cmp r13, 0
+        test r13, r13
         jle .fail_saved
         // nanosleep(25ms)
         mov qword [rsp + 112], 0

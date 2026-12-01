@@ -99,6 +99,13 @@ if_arch x86_64
         stack_max 3936
         stack_net 0
     end
+    contract kdp_write_mem
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4224
+        stack_net 0
+    end
     contract kdp_core_info
         inputs    rdi, rsi
         outputs   rax
@@ -189,17 +196,15 @@ region text
 if_arch x86_64
     // client_init(cli=rdi, fd=esi, timeout_ms=edx)
     client_init:
-        mov r8, rdi
         xor eax, eax
         mov ecx, KdpClient.SIZE >> 3
     .z:
-        mov qword [rdi], rax
-        add rdi, 8
         dec ecx
+        mov qword [rdi + rcx * 8], rax
         jnz .z
-        mov dword [r8 + KdpClient.fd], esi
-        mov dword [r8 + KdpClient.timeout_ms], edx
-        mov qword [r8 + KdpClient.next_req_id], 1
+        mov dword [rdi + KdpClient.fd], esi
+        mov dword [rdi + KdpClient.timeout_ms], edx
+        mov qword [rdi + KdpClient.next_req_id], 1
         ret
 
     // client_rpc(cli=rdi, msg_type=esi, stream_id=edx, req_id=rcx, pay_ptr=r8, pay_len=r9d) -> rax
@@ -376,7 +381,7 @@ if_arch x86_64
         mov dword [rsp + 4], 3072
         mov rdi, rbx
         mov esi, proto.KDP_MSG_HELLO
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 8
@@ -458,7 +463,7 @@ if_arch x86_64
         mov dword [rsp + 8], esi
         mov dword [rsp + 12], 0
         mov esi, proto.KDP_MSG_READ_REGS
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 16
@@ -515,7 +520,7 @@ if_arch x86_64
         mov dword [rsp + 24], ecx       // len
         mov dword [rsp + 28], 0
         mov esi, proto.KDP_MSG_READ_MEM
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 32
@@ -558,6 +563,67 @@ if_arch x86_64
         pop rbx
         ret
 
+    // kdp_write_mem(cli=rdi, addr=rsi, in_buf=rdx, len=ecx, out_fault=r8) -> rax (written or <0)
+    kdp_write_mem:
+        push rbx
+        push r12
+        push r13
+        push r14
+        sub rsp, 296                    // [rsp..rsp+31]=header, [rsp+32..rsp+287]=data(<=256B)
+        mov rbx, rdi
+        mov r12, rdx                    // in_buf
+        mov r13d, ecx                   // len
+        mov r14, r8                     // out_fault
+        cmp r13d, 256
+        ja .bad_len
+        mov rax, qword [rbx + KdpClient.stop_gen]
+        mov qword [rsp + 0], rax
+        mov dword [rsp + 8], 0          // space = 0
+        mov dword [rsp + 12], 0         // flags = 0
+        mov qword [rsp + 16], rsi       // addr
+        mov dword [rsp + 24], r13d      // len
+        mov dword [rsp + 28], 0
+        test r13d, r13d
+        jz .do_rpc
+        xor ecx, ecx
+    .cp_in:
+        movzx eax, byte [r12 + rcx]
+        mov byte [rsp + 32 + rcx], al
+        inc ecx
+        cmp ecx, r13d
+        jb .cp_in
+    .do_rpc:
+        mov rdi, rbx
+        mov esi, proto.KDP_MSG_WRITE_MEM
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
+        xor ecx, ecx
+        mov r8, rsp
+        lea r9d, [r13d + 32]
+        call client_rpc
+        cmp rax, 16
+        jl .fail
+        lea r8, [rbx + KdpClient.rx_buf + proto.KDP_HEADER_BYTES]
+        mov eax, dword [r8 + 8]         // written
+        mov edx, dword [r8 + 12]        // fault_reason
+        test r14, r14
+        jz .out
+        mov dword [r14], edx
+        jmp .out
+    .bad_len:
+        mov rax, -proto.KDP_ERR_BAD_LEN
+        jmp .out
+    .fail:
+        test rax, rax
+        js .out
+        mov rax, -proto.KDP_ERR_BAD_LEN
+    .out:
+        add rsp, 296
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
     // kdp_bp_set(cli=rdi, kind=esi, size=edx, addr=rcx, explicit_req_id=r8) -> rax (bp_id or <0)
     kdp_bp_set:
         push rbx
@@ -570,7 +636,7 @@ if_arch x86_64
         mov qword [rsp + 16], rcx
         mov rcx, r8                     // explicit_req_id (0 = auto)
         mov esi, proto.KDP_MSG_BP_SET
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         mov r8, rsp
         mov r9d, 24
         call client_rpc
@@ -597,7 +663,7 @@ if_arch x86_64
         mov dword [rsp + 8], esi
         mov dword [rsp + 12], 0
         mov esi, proto.KDP_MSG_BP_CLEAR
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 16
@@ -621,7 +687,7 @@ if_arch x86_64
         mov dword [rsp + 12], edx
         mov qword [rsp + 16], rcx
         mov esi, proto.KDP_MSG_WP_SET
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 24
@@ -649,7 +715,7 @@ if_arch x86_64
         mov dword [rsp + 8], esi
         mov dword [rsp + 12], 0
         mov esi, proto.KDP_MSG_WP_CLEAR
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 16
@@ -672,7 +738,7 @@ if_arch x86_64
         mov dword [rsp + 8], esi
         mov dword [rsp + 12], 0
         mov esi, proto.KDP_MSG_STEP
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 16
@@ -695,7 +761,7 @@ if_arch x86_64
         mov dword [rsp + 8], 0
         mov dword [rsp + 12], 0
         mov esi, proto.KDP_MSG_CONTINUE
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 16
@@ -715,7 +781,7 @@ if_arch x86_64
         mov rbx, rdi
         mov qword [rsp + 0], 0
         mov esi, proto.KDP_MSG_DETACH
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 8
@@ -758,7 +824,7 @@ if_arch x86_64
         add r9d, 16
         mov rdi, rbx
         mov esi, proto.KDP_MSG_WRITE_REGS
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         call client_rpc
@@ -785,7 +851,7 @@ if_arch x86_64
         mov rbx, rdi
         mov r12, rsi
         mov esi, proto.KDP_MSG_CORE_INFO
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         xor r8d, r8d
         xor r9d, r9d
@@ -823,7 +889,7 @@ if_arch x86_64
         mov dword [rsp + 8], esi
         mov dword [rsp + 12], 0
         mov esi, proto.KDP_MSG_SELECT_CORE
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 16
@@ -863,7 +929,7 @@ if_arch x86_64
         add r9d, 16
         mov rdi, rbx
         mov esi, proto.KDP_MSG_BP_SET_COND
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         call client_rpc
@@ -888,7 +954,7 @@ if_arch x86_64
         mov dword [rsp + 8], esi
         mov dword [rsp + 12], edx
         mov esi, proto.KDP_MSG_STEP
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 16
@@ -908,7 +974,7 @@ if_arch x86_64
         mov rbx, rdi
         mov qword [rsp + 0], 0
         mov esi, proto.KDP_MSG_HALT
-        mov edx, proto.KDP_STREAM_CONTROL
+        xor edx, edx                    // KDP_STREAM_CONTROL == 0
         xor ecx, ecx
         mov r8, rsp
         mov r9d, 8

@@ -88,3 +88,231 @@ assert KdpStubState.fn_putc == 160
 assert KdpStubState.rx_cobs_buf == 272
 assert KdpStubState.idem_cache == 13584
 assert KdpStubState.SIZE == 14224
+
+if_arch x86_64
+    contract cb_putc
+        callback
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract cb_getc
+        callback
+        inputs    none
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract cb_rx_ready
+        callback
+        inputs    none
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract cb_read_regs
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_write_regs
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_read_mem
+        callback
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract cb_write_mem
+        callback
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bp_set
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bp_clear
+        callback
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_wp_set
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_wp_clear
+        callback
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_detach
+        callback
+        inputs    none
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bp_set_cond
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_select_core
+        callback
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+elseif_arch aarch64
+    contract cb_putc
+        callback
+        inputs    x0
+        outputs   none
+        clobbers  x0..x18, x30, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract cb_getc
+        callback
+        inputs    none
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract cb_rx_ready
+        callback
+        inputs    none
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract cb_read_regs
+        callback
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_write_regs
+        callback
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_read_mem
+        callback
+        inputs    x0, x1, x2, x3
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract cb_write_mem
+        callback
+        inputs    x0, x1, x2, x3
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bp_set
+        callback
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bp_clear
+        callback
+        inputs    x0
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_wp_set
+        callback
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_wp_clear
+        callback
+        inputs    x0
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_detach
+        callback
+        inputs    none
+        outputs   none
+        clobbers  x0..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bp_set_cond
+        callback
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_select_core
+        callback
+        inputs    x0
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+end

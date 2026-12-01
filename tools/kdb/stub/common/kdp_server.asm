@@ -12,40 +12,124 @@ if_arch x86
 end
 
 if_arch x86_64
+    contract _send_frame
+        inputs    rbx, rdi, rsi, rdx, rcx, r8, r9
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract _cache_store
+        inputs    rbx, rdi, rsi, rdx, rcx, r8
+        outputs   none
+        clobbers  rax, rcx, r9..r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _send_error
+        inputs    rbx, rdi, rsi, rdx, rcx
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 160
+        stack_net 0
+    end
+    contract _write_tlv_u32
+        inputs    rdi, rsi, rdx
+        outputs   rdi
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _write_caps_tlvs
+        inputs    rbx, rdi
+        outputs   rax
+        clobbers  rdx, rsi, rdi, r10, flags
+        stack_max 8
+        stack_net 0
+    end
+    contract _validate_tlvs
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rsi, rdi, flags
+        stack_max 0
+        stack_net 0
+    end
     contract enter_stop
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 192
+        stack_max 320
         stack_net 0
     end
     contract send_stop_notify
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 184
         stack_net 0
     end
     contract poll_halt
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 16
+        stack_max 24
         stack_net 0
     end
 elseif_arch aarch64
+    contract _send_frame
+        inputs    x19, x0, x1, x2, x3, x4, x5
+        outputs   none
+        clobbers  x0..x18, x30, flags
+        stack_max 144
+        stack_net 0
+    end
+    contract _cache_store
+        inputs    x19, x0, x1, x2, x3, x4
+        outputs   none
+        clobbers  x0..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _send_error
+        inputs    x19, x0, x1, x2, x3
+        outputs   none
+        clobbers  x0..x18, x30, flags
+        stack_max 176
+        stack_net 0
+    end
+    contract _write_tlv_u32
+        inputs    x0, x1, x2
+        outputs   x0
+        clobbers  x3
+        stack_max 0
+        stack_net 0
+    end
+    contract _write_caps_tlvs
+        inputs    x19, x0
+        outputs   x0
+        clobbers  x1..x3, x30, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract _validate_tlvs
+        inputs    x0, x1
+        outputs   x0
+        clobbers  x1..x3, flags
+        stack_max 0
+        stack_net 0
+    end
     contract enter_stop
         inputs    x0, x1, x2, x3, x4
         outputs   x0
         clobbers  x1..x18, x30, flags
-        stack_max 256
+        stack_max 368
         stack_net 0
     end
     contract send_stop_notify
         inputs    x0
         outputs   none
         clobbers  x0..x18, x30, flags
-        stack_max 160
+        stack_max 208
         stack_net 0
     end
     contract poll_halt
@@ -99,7 +183,7 @@ if_arch x86_64
         movzx edi, byte [r12]
         inc r12
         mov rax, qword [rbx + st.KdpStubState.fn_putc]
-        call rax
+        call rax  // advise:contract st.cb_putc
         dec r13
         jnz .tx_lp
     .done:
@@ -282,7 +366,7 @@ if_arch x86_64
         mov rax, qword [rdi + st.KdpStubState.fn_rx_ready]
         test rax, rax
         jz .no
-        call rax
+        call rax  // advise:contract st.cb_rx_ready
         ret
     .no:
         xor eax, eax
@@ -321,7 +405,7 @@ if_arch x86_64
         // Emit one 0x00 COBS resync delimiter to signal UART RX readiness
         xor edi, edi
         mov rax, qword [rbx + st.KdpStubState.fn_putc]
-        call rax
+        call rax  // advise:contract st.cb_putc
 
     .cmd_loop:
         cmp dword [rbx + st.KdpStubState.resume_action], st.KDP_ACT_NONE
@@ -332,7 +416,7 @@ if_arch x86_64
         xor r13d, r13d                  // cobs_len
     .rx_byte:
         mov rax, qword [rbx + st.KdpStubState.fn_getc]
-        call rax
+        call rax  // advise:contract st.cb_getc
         test al, al
         jz .rx_delim
         cmp r13d, st.KDP_STUB_BUF_CAP
@@ -343,7 +427,7 @@ if_arch x86_64
     .rx_overflow:
         // Drain until 0x00 delimiter
         mov rax, qword [rbx + st.KdpStubState.fn_getc]
-        call rax
+        call rax  // advise:contract st.cb_getc
         test al, al
         jnz .rx_overflow
         xor edi, edi
@@ -587,7 +671,7 @@ if_arch x86_64
         lea rsi, [rbx + st.KdpStubState.rx_cobs_buf + 16]
         mov edx, st.KDP_STUB_MAX_FRAME - 16
         mov rax, qword [rbx + st.KdpStubState.fn_read_regs]
-        call rax
+        call rax  // advise:contract st.cb_read_regs
         test rax, rax
         js .rr_err
         lea r8, [rbx + st.KdpStubState.rx_cobs_buf]
@@ -626,7 +710,7 @@ if_arch x86_64
         mov edx, dword [r13 + 12]       // count
         lea rsi, [r13 + 16]             // pairs
         mov rax, qword [rbx + st.KdpStubState.fn_write_regs]
-        call rax
+        call rax  // advise:contract st.cb_write_regs
         test rax, rax
         js .wr_err
         mov dword [rsp + 0], proto.KDP_OK
@@ -672,7 +756,7 @@ if_arch x86_64
         mov dword [rsp + 0], 0          // fault_reason = 0
         mov rcx, rsp
         mov rax, qword [rbx + st.KdpStubState.fn_read_mem]
-        call rax                        // eax = read_len
+        call rax  // advise:contract st.cb_read_mem (eax = read_len)
         lea r8, [rbx + st.KdpStubState.rx_cobs_buf]
         mov rcx, qword [r13 + 16]
         mov qword [r8 + 0], rcx         // addr
@@ -709,7 +793,7 @@ if_arch x86_64
         mov dword [rsp + 16], 0         // fault_reason
         lea rcx, [rsp + 16]
         mov rax, qword [rbx + st.KdpStubState.fn_write_mem]
-        call rax                        // eax = written
+        call rax  // advise:contract st.cb_write_mem (eax = written)
         mov rcx, qword [r13 + 16]
         mov qword [rsp + 0], rcx        // addr
         mov dword [rsp + 8], eax        // written
@@ -744,7 +828,7 @@ if_arch x86_64
         mov esi, dword [r13 + 12]       // size
         mov rdx, qword [r13 + 16]       // addr
         mov rax, qword [rbx + st.KdpStubState.fn_bp_set]
-        call rax
+        call rax  // advise:contract st.cb_bp_set
         test rax, rax
         js .bps_err
         mov dword [rsp + 0], eax        // bp_id
@@ -784,7 +868,7 @@ if_arch x86_64
     .bpc_gen_ok:
         mov edi, dword [r13 + 8]        // bp_id
         mov rax, qword [rbx + st.KdpStubState.fn_bp_clear]
-        call rax
+        call rax  // advise:contract st.cb_bp_clear
         test rax, rax
         js .bpc_err
         mov eax, dword [r13 + 8]
@@ -827,7 +911,7 @@ if_arch x86_64
         mov esi, dword [r13 + 12]       // size
         mov rdx, qword [r13 + 16]       // addr
         mov rax, qword [rbx + st.KdpStubState.fn_wp_set]
-        call rax
+        call rax  // advise:contract st.cb_wp_set
         test rax, rax
         js .wps_err
         mov dword [rsp + 0], eax        // wp_id
@@ -867,7 +951,7 @@ if_arch x86_64
     .wpc_gen_ok:
         mov edi, dword [r13 + 8]        // wp_id
         mov rax, qword [rbx + st.KdpStubState.fn_wp_clear]
-        call rax
+        call rax  // advise:contract st.cb_wp_clear
         test rax, rax
         js .wpc_err
         mov eax, dword [r13 + 8]
@@ -943,7 +1027,7 @@ if_arch x86_64
         mov rax, qword [rbx + st.KdpStubState.fn_select_core]
         test rax, rax
         jz .sc_default
-        call rax
+        call rax  // advise:contract st.cb_select_core
         test rax, rax
         js .sc_err
         jmp .sc_ok
@@ -996,7 +1080,7 @@ if_arch x86_64
         jz .bcond_unsup
         mov edi, dword [r13 + 8]        // bp_id
         lea rsi, [r13 + 16]             // ksp_ptr
-        call rax
+        call rax  // advise:contract st.cb_bp_set_cond
         test rax, rax
         js .bcond_err
         mov eax, dword [r13 + 8]
@@ -1120,7 +1204,7 @@ if_arch x86_64
         mov rax, qword [rbx + st.KdpStubState.fn_detach]
         test rax, rax
         jz .det_no_cb
-        call rax
+        call rax  // advise:contract st.cb_detach
     .det_no_cb:
         mov dword [rbx + st.KdpStubState.resume_action], st.KDP_ACT_DETACH
         mov dword [rsp + 0], proto.KDP_OK
@@ -1212,7 +1296,7 @@ elseif_arch aarch64
     .tx_lp:
         ldrb w0, [x20], #1
         ldr  x8, [x19, #st.KdpStubState.fn_putc]
-        blr  x8
+        blr  x8  // advise:contract st.cb_putc
         subs x21, x21, #1
         b.ne .tx_lp
     .done:
@@ -1392,7 +1476,7 @@ elseif_arch aarch64
         stp x29, x30, [sp, #-16]!
         ldr x1, [x0, #st.KdpStubState.fn_rx_ready]
         cbz x1, .no
-        blr x1
+        blr x1  // advise:contract st.cb_rx_ready
         ldp x29, x30, [sp], #16
         ret
     .no:
@@ -1435,7 +1519,7 @@ elseif_arch aarch64
         // Emit one 0x00 COBS resync delimiter to signal UART RX readiness
         mov w0, #0
         ldr x8, [x19, #st.KdpStubState.fn_putc]
-        blr x8
+        blr x8  // advise:contract st.cb_putc
 
     .cmd_loop:
         ldr w0, [x19, #st.KdpStubState.resume_action]
@@ -1446,7 +1530,7 @@ elseif_arch aarch64
         mov w21, #0
     .rx_byte:
         ldr x8, [x19, #st.KdpStubState.fn_getc]
-        blr x8
+        blr x8  // advise:contract st.cb_getc
         cbz w0, .rx_delim
         cmp w21, #st.KDP_STUB_BUF_CAP
         b.hs .rx_overflow
@@ -1455,7 +1539,7 @@ elseif_arch aarch64
         b   .rx_byte
     .rx_overflow:
         ldr x8, [x19, #st.KdpStubState.fn_getc]
-        blr x8
+        blr x8  // advise:contract st.cb_getc
         cbnz w0, .rx_overflow
         mov w0, #0
         mov x1, #0
@@ -1682,7 +1766,7 @@ elseif_arch aarch64
         add x1, x19, #st.KdpStubState.rx_cobs_buf + 16
         mov w2, #st.KDP_STUB_MAX_FRAME - 16
         ldr x8, [x19, #st.KdpStubState.fn_read_regs]
-        blr x8
+        blr x8  // advise:contract st.cb_read_regs
         tbnz x0, #63, .rr_err
         add x4, x19, #st.KdpStubState.rx_cobs_buf
         ldr x1, [x19, #st.KdpStubState.stop_gen]
@@ -1718,7 +1802,7 @@ elseif_arch aarch64
         add x1, x21, #16
         ldr w2, [x21, #12]
         ldr x8, [x19, #st.KdpStubState.fn_write_regs]
-        blr x8
+        blr x8  // advise:contract st.cb_write_regs
         tbnz x0, #63, .wr_err
         add x24, sp, #64
         str wzr, [x24, #0]
@@ -1762,7 +1846,7 @@ elseif_arch aarch64
         add x3, sp, #64
         str wzr, [x3]
         ldr x8, [x19, #st.KdpStubState.fn_read_mem]
-        blr x8
+        blr x8  // advise:contract st.cb_read_mem
         add x4, x19, #st.KdpStubState.rx_cobs_buf
         ldr x1, [x21, #16]
         str x1, [x4, #0]
@@ -1798,7 +1882,7 @@ elseif_arch aarch64
         add x3, sp, #80
         str wzr, [x3]
         ldr x8, [x19, #st.KdpStubState.fn_write_mem]
-        blr x8
+        blr x8  // advise:contract st.cb_write_mem
         add x24, sp, #64
         ldr x1, [x21, #16]
         str x1, [x24, #0]
@@ -1833,7 +1917,7 @@ elseif_arch aarch64
         ldr w1, [x21, #12]
         ldr x2, [x21, #16]
         ldr x8, [x19, #st.KdpStubState.fn_bp_set]
-        blr x8
+        blr x8  // advise:contract st.cb_bp_set
         tbnz x0, #63, .bps_err
         add x24, sp, #64
         str w0, [x24, #0]
@@ -1871,7 +1955,7 @@ elseif_arch aarch64
     .bpc_gen_ok:
         ldr w0, [x21, #8]
         ldr x8, [x19, #st.KdpStubState.fn_bp_clear]
-        blr x8
+        blr x8  // advise:contract st.cb_bp_clear
         tbnz x0, #63, .bpc_err
         add x24, sp, #64
         ldr w1, [x21, #8]
@@ -1912,7 +1996,7 @@ elseif_arch aarch64
         ldr w1, [x21, #12]
         ldr x2, [x21, #16]
         ldr x8, [x19, #st.KdpStubState.fn_wp_set]
-        blr x8
+        blr x8  // advise:contract st.cb_wp_set
         tbnz x0, #63, .wps_err
         add x24, sp, #64
         str w0, [x24, #0]
@@ -1950,7 +2034,7 @@ elseif_arch aarch64
     .wpc_gen_ok:
         ldr w0, [x21, #8]
         ldr x8, [x19, #st.KdpStubState.fn_wp_clear]
-        blr x8
+        blr x8  // advise:contract st.cb_wp_clear
         tbnz x0, #63, .wpc_err
         add x24, sp, #64
         ldr w1, [x21, #8]
@@ -2020,7 +2104,7 @@ elseif_arch aarch64
         ldr w0, [x21, #8]
         ldr x8, [x19, #st.KdpStubState.fn_select_core]
         cbz x8, .sc_default
-        blr x8
+        blr x8  // advise:contract st.cb_select_core
         tbnz x0, #63, .sc_err
         b   .sc_ok
     .sc_default:
@@ -2068,7 +2152,7 @@ elseif_arch aarch64
         cbz x8, .bcond_unsup
         ldr w0, [x21, #8]
         add x1, x21, #16
-        blr x8
+        blr x8  // advise:contract st.cb_bp_set_cond
         tbnz x0, #63, .bcond_err
         add x24, sp, #64
         ldr w1, [x21, #8]
@@ -2190,7 +2274,7 @@ elseif_arch aarch64
     .h_detach:
         ldr x8, [x19, #st.KdpStubState.fn_detach]
         cbz x8, .det_no_cb
-        blr x8
+        blr x8  // advise:contract st.cb_detach
     .det_no_cb:
         mov w1, #st.KDP_ACT_DETACH
         str w1, [x19, #st.KdpStubState.resume_action]
