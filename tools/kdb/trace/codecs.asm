@@ -42,14 +42,21 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 168
+        stack_max 184
         stack_net 0
     end
     contract columns_decode
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 144
+        stack_net 0
+    end
+    contract columns_seek_u64_col
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r9..r11, flags
+        stack_max 8
         stack_net 0
     end
 end
@@ -148,7 +155,7 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 64
+        sub rsp, 80
         // Local stack frame:
         // [rsp+0]  = events ptr
         // [rsp+8]  = count
@@ -158,6 +165,8 @@ if_arch x86_64
         // [rsp+40] = cur_off
         // [rsp+48] = col_idx
         // [rsp+56] = col_start_off
+        // [rsp+64] = skip_count
+        // [rsp+72] = ev_idx / scratch
         mov qword [rsp + 0], rdi
         mov qword [rsp + 8], rsi
         mov qword [rsp + 16], rdx
@@ -169,19 +178,52 @@ if_arch x86_64
         cmp rdx, fmt.KTR_CODEC_COLUMNAR
         ja .ce_bad_codec
 
-        // Columnar header: 16B KtrColBatchHdr + 10*16B KtrColDesc = 176 bytes
-        mov eax, fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
-        cmp r8, rax
+        // Compute skip_count = (count + 127) >> 7 (0 when count == 0)
+        xor eax, eax
+        test rsi, rsi
+        jz .ce_have_sc
+        lea rax, [rsi + fmt.KTR_DEFAULT_SKIP_STRIDE - 1]
+        shr rax, 7
+    .ce_have_sc:
+        mov qword [rsp + 64], rax
+
+        // Columnar header: 16B KtrColBatchHdr + 10*16B KtrColDesc + skip_count*64B KtrColSkipEntry
+        mov r9, rax
+        shl r9, 6                       // skip_count * 64
+        add r9, fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
+        cmp r8, r9
         jb .ce_buf_small
 
         // Write KtrColBatchHdr
         mov dword [rcx + fmt.KtrColBatchHdr.num_events], esi
         mov word  [rcx + fmt.KtrColBatchHdr.num_cols], fmt.KTR_NUM_COLS
-        mov word  [rcx + fmt.KtrColBatchHdr.restart_stride], 256
-        mov dword [rcx + fmt.KtrColBatchHdr.flags], 0
-        mov dword [rcx + fmt.KtrColBatchHdr.reserved], 0
-        mov qword [rsp + 40], rax
+        mov word  [rcx + fmt.KtrColBatchHdr.restart_stride], fmt.KTR_DEFAULT_SKIP_STRIDE
+        xor edx, edx
+        test rax, rax
+        jz .ce_no_skip_flg
+        mov edx, fmt.KTR_BATCH_HAS_SKIP
+    .ce_no_skip_flg:
+        mov dword [rcx + fmt.KtrColBatchHdr.flags], edx
+        mov dword [rcx + fmt.KtrColBatchHdr.skip_count], eax
+        mov qword [rsp + 40], r9
         mov qword [rsp + 48], 0
+
+        // Populate skip_table[s].first_seq, first_tick, reserved=0
+        test rax, rax
+        jz .ce_col_loop
+        lea r10, [rcx + fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE]
+        mov r11, rdi                    // events[0]
+        mov r12, rax                    // remaining skip entries
+    .ce_init_skip:
+        mov rdx, qword [r11 + ev.KtrEvent.source_seq]
+        mov qword [r10 + fmt.KtrColSkipEntry.first_seq], rdx
+        mov rdx, qword [r11 + ev.KtrEvent.local_tick]
+        mov qword [r10 + fmt.KtrColSkipEntry.first_tick], rdx
+        mov qword [r10 + fmt.KtrColSkipEntry.reserved], 0
+        add r10, fmt.KtrColSkipEntry.SIZE
+        add r11, fmt.KTR_DEFAULT_SKIP_STRIDE * ev.KtrEvent.SIZE
+        dec r12
+        jnz .ce_init_skip
 
     .ce_col_loop:
         mov rbx, qword [rsp + 48]
@@ -230,7 +272,7 @@ if_arch x86_64
         xor r15d, r15d
         jmp .ce_record_desc
 
-    // ---- Try RLE (width 2 or 4) ----
+    // ---- Try RLE (width 2 or 4), breaking runs at 128-event skip boundaries ----
     .ce_try_rle:
         mov r15, qword [rsp + 40]       // write cursor offset
         mov r10, qword [rsp + 0]        // events base
@@ -244,9 +286,26 @@ if_arch x86_64
         cmp rax, r8
         cmova rax, r8
         mov r8, rax                     // effective cap for RLE attempt
+        mov qword [rsp + 72], 0         // ev_idx = 0
     .ce_rle_run:
         test r11, r11
         jz .ce_rle_ok
+        // Record skip offset if (ev_idx & 127) == 0
+        mov rax, qword [rsp + 72]
+        test eax, fmt.KTR_DEFAULT_SKIP_STRIDE - 1
+        jnz .ce_rle_no_sk
+        shr rax, 7
+        shl rax, 6                      // skip_idx * 64
+        add rax, r9
+        mov rdx, r15
+        sub rdx, qword [rsp + 56]       // relative offset in col stream
+        mov dword [rax + rbx * 4 + fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE + fmt.KtrColSkipEntry.col_off], edx
+    .ce_rle_no_sk:
+        // Compute max run length in current 128-event skip block: blk_rem = 128 - (ev_idx & 127)
+        mov rax, qword [rsp + 72]
+        and eax, fmt.KTR_DEFAULT_SKIP_STRIDE - 1
+        mov edi, fmt.KTR_DEFAULT_SKIP_STRIDE
+        sub rdi, rax                    // blk_rem (>= 1)
         // Read current value into rcx
         cmp r13d, 2
         je .ce_rle_ld2
@@ -258,8 +317,11 @@ if_arch x86_64
         mov edx, 1
         add r10, ev.KtrEvent.SIZE
         dec r11
+        dec rdi
     .ce_rle_same:
         test r11, r11
+        jz .ce_rle_emit
+        test rdi, rdi
         jz .ce_rle_emit
         cmp r13d, 2
         je .ce_rle_cmp2
@@ -274,8 +336,10 @@ if_arch x86_64
         inc rdx
         add r10, ev.KtrEvent.SIZE
         dec r11
+        dec rdi
         jmp .ce_rle_same
     .ce_rle_emit:
+        add qword [rsp + 72], rdx       // ev_idx += run_len
         // Encode run_len (rdx) as ULEB128 into [r9 + r15 .. r8)
         mov rdi, rdx
         lea rsi, [r9 + r15]
@@ -321,7 +385,7 @@ if_arch x86_64
         xor r14d, r14d
         jmp .ce_write_raw
 
-    // ---- Try VARINT_DELTA (width 8) ----
+    // ---- Try VARINT_DELTA (width 8), restarting raw u64 at every 128-event skip boundary ----
     .ce_try_vdelta:
         mov r15, qword [rsp + 40]       // write cursor offset
         mov r9, qword [rsp + 24]        // out_buf
@@ -332,21 +396,35 @@ if_arch x86_64
         cmova rax, r8
         mov r8, rax                     // cap = min(out_cap, col_start + raw_bytes)
 
-        lea rax, [r15 + 8]
-        cmp rax, r8
-        ja .ce_vd_fallback
-
         mov r10, qword [rsp + 0]
         add r10, r12                    // &events[0].field
         mov r11, qword [rsp + 8]        // count
-        mov rcx, qword [r10]            // prev = val[0]
-        mov qword [r9 + r15], rcx
-        add r15, 8
-        add r10, ev.KtrEvent.SIZE
-        dec r11
+        mov qword [rsp + 72], 0         // ev_idx = 0
+        xor ecx, ecx                    // prev
     .ce_vd_loop:
         test r11, r11
         jz .ce_vd_ok
+        mov rax, qword [rsp + 72]
+        test eax, fmt.KTR_DEFAULT_SKIP_STRIDE - 1
+        jnz .ce_vd_delta
+        // Skip boundary: record col_off and emit raw 8-byte base value
+        shr rax, 7
+        shl rax, 6
+        add rax, r9
+        mov rdx, r15
+        sub rdx, qword [rsp + 56]
+        mov dword [rax + rbx * 4 + fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE + fmt.KtrColSkipEntry.col_off], edx
+        lea rax, [r15 + 8]
+        cmp rax, r8
+        ja .ce_vd_fallback
+        mov rcx, qword [r10]            // prev = val[ev_idx]
+        mov qword [r9 + r15], rcx
+        add r15, 8
+        add r10, ev.KtrEvent.SIZE
+        inc qword [rsp + 72]
+        dec r11
+        jmp .ce_vd_loop
+    .ce_vd_delta:
         mov rax, qword [r10]            // cur
         mov rdi, rax
         sub rdi, rcx                    // delta = cur - prev
@@ -373,6 +451,7 @@ if_arch x86_64
         mov byte [r9 + r15], al
         inc r15
         add r10, ev.KtrEvent.SIZE
+        inc qword [rsp + 72]
         dec r11
         jmp .ce_vd_loop
     .ce_vd_ok:
@@ -386,12 +465,28 @@ if_arch x86_64
     .ce_vd_fallback:
         xor r14d, r14d
 
-    // ---- Write RAW column ----
+    // ---- Write RAW column (and fill linear skip_table col_off entries) ----
     .ce_write_raw:
         mov r15, qword [rsp + 56]       // rewind to col_start_off
         lea rax, [r15 + rbp]
         cmp rax, qword [rsp + 32]
         ja .ce_buf_small
+        // Fill skip_table[s].col_off[rbx] = (s * 128) * width_bytes
+        mov rcx, qword [rsp + 64]       // skip_count
+        test rcx, rcx
+        jz .ce_raw_copy_start
+        mov r9, qword [rsp + 24]
+        lea r9, [r9 + fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE]
+        xor edx, edx                    // cur_rel_off = 0
+        mov eax, fmt.KTR_DEFAULT_SKIP_STRIDE
+        imul rax, r13                   // step = 128 * width_bytes
+    .ce_raw_sk:
+        mov dword [r9 + fmt.KtrColSkipEntry.col_off + rbx * 4], edx
+        add rdx, rax
+        add r9, fmt.KtrColSkipEntry.SIZE
+        dec rcx
+        jnz .ce_raw_sk
+    .ce_raw_copy_start:
         mov r9, qword [rsp + 24]
         add r9, r15                     // dst
         mov r10, qword [rsp + 0]
@@ -476,7 +571,7 @@ if_arch x86_64
     .ce_buf_small:
         mov rax, fmt.KTR_ERR_BUF_SMALL
     .ce_ret:
-        add rsp, 64
+        add rsp, 80
         pop r15
         pop r14
         pop r13
@@ -493,13 +588,15 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 64
+        sub rsp, 80
         // [rsp+0]  = in_buf
         // [rsp+8]  = in_len
         // [rsp+16] = source_id
         // [rsp+24] = out_events
         // [rsp+32] = num_events
         // [rsp+40] = col_idx
+        // [rsp+48] = batch_flags
+        // [rsp+56] = restart_stride
         mov qword [rsp + 0], rdi
         mov qword [rsp + 8], rsi
         mov qword [rsp + 16], rcx
@@ -522,6 +619,15 @@ if_arch x86_64
         cmp edx, fmt.KTR_NUM_COLS
         jne .cd_invalid
         mov qword [rsp + 32], rax
+        mov edx, dword [rdi + fmt.KtrColBatchHdr.flags]
+        mov qword [rsp + 48], rdx
+        movzx edx, word [rdi + fmt.KtrColBatchHdr.restart_stride]
+        mov qword [rsp + 56], rdx
+        test qword [rsp + 48], fmt.KTR_BATCH_HAS_SKIP
+        jz .cd_skip_ok
+        test rdx, rdx
+        jz .cd_invalid
+    .cd_skip_ok:
 
         // Populate source_id in every output event
         test rax, rax
@@ -650,6 +756,9 @@ if_arch x86_64
     .cd_dec_vdelta:
         cmp r13d, 8
         jne .cd_invalid
+        test qword [rsp + 48], fmt.KTR_BATCH_HAS_SKIP
+        jnz .cd_vd_skip_mode
+        // v1.0 mode: single raw u64 base + (N-1) deltas
         lea rax, [r10 + 8]
         cmp rax, r15
         ja .cd_truncated
@@ -691,6 +800,56 @@ if_arch x86_64
         add rbp, ev.KtrEvent.SIZE
         dec r11
         jmp .cd_vd_loop
+
+    .cd_vd_skip_mode:
+        // v1.1 mode: restart raw u64 base every restart_stride events
+        xor esi, esi                    // blk_rem = 0 (triggers raw u64 base read)
+    .cd_vds_loop:
+        test r11, r11
+        jz .cd_next_col
+        test esi, esi
+        jnz .cd_vds_delta
+        lea rax, [r10 + 8]
+        cmp rax, r15
+        ja .cd_truncated
+        mov r8, qword [r10]
+        add r10, 8
+        mov qword [rbp], r8
+        add rbp, ev.KtrEvent.SIZE
+        mov rsi, qword [rsp + 56]       // restart_stride
+        dec rsi
+        dec r11
+        jmp .cd_vds_loop
+    .cd_vds_delta:
+        xor eax, eax
+        xor ecx, ecx
+    .cd_vds_uleb:
+        cmp r10, r15
+        jae .cd_truncated
+        cmp ecx, 64
+        jae .cd_invalid
+        movzx edx, byte [r10]
+        inc r10
+        mov r9, rdx
+        and r9, 0x7f
+        shl r9, cl
+        or rax, r9
+        test dl, 0x80
+        jz .cd_vds_uz
+        add ecx, 7
+        jmp .cd_vds_uleb
+    .cd_vds_uz:
+        mov rdx, rax
+        shr rax, 1
+        and rdx, 1
+        neg rdx
+        xor rax, rdx
+        add r8, rax
+        mov qword [rbp], r8
+        add rbp, ev.KtrEvent.SIZE
+        dec rsi
+        dec r11
+        jmp .cd_vds_loop
 
     .cd_next_col:
         inc qword [rsp + 40]
@@ -734,13 +893,91 @@ if_arch x86_64
     .cd_invalid:
         mov rax, fmt.KTR_ERR_INVALID
     .cd_ret:
-        add rsp, 64
+        add rsp, 80
         pop r15
         pop r14
         pop r13
         pop r12
         pop rbp
         pop rbx
+        ret
+
+    // columns_seek_u64_col(rdi=slice_ptr, rsi=slice_len, rdx=col_codec, rcx=blk_count, r8=target_val)
+    //   -> rax = first index in [0..blk_count) where val >= target_val, or -1 if none / error
+    columns_seek_u64_col:
+        test rcx, rcx
+        jz .csu_none
+        lea r11, [rdi + rsi]            // slice_end
+        test edx, edx                   // KTR_CODEC_RAW == 0
+        jz .csu_raw
+        cmp edx, fmt.KTR_CODEC_VARINT_DELTA
+        jne .csu_none
+
+        // VARINT_DELTA block: starts with raw 8-byte u64 base
+        lea rax, [rdi + 8]
+        cmp rax, r11
+        ja .csu_none
+        mov r10, qword [rdi]            // cur_val = base
+        add rdi, 8
+        cmp r10, r8
+        jae .csu_found0
+        mov rsi, rcx                    // rsi = blk_count
+        mov r9d, 1                      // idx = 1
+    .csu_vd_loop:
+        cmp r9, rsi
+        jae .csu_none
+        xor eax, eax
+        xor ecx, ecx                    // shift = 0
+    .csu_vd_uleb:
+        cmp rdi, r11
+        jae .csu_none
+        cmp ecx, 64
+        jae .csu_none
+        movzx edx, byte [rdi]
+        inc rdi
+        push rdx
+        and edx, 0x7f
+        shl rdx, cl
+        or rax, rdx
+        pop rdx
+        test dl, 0x80
+        jz .csu_vd_uz
+        add ecx, 7
+        jmp .csu_vd_uleb
+    .csu_vd_uz:
+        mov rdx, rax
+        shr rax, 1
+        and rdx, 1
+        neg rdx
+        xor rax, rdx
+        add r10, rax
+        cmp r10, r8
+        jae .csu_found
+        inc r9
+        jmp .csu_vd_loop
+
+    .csu_raw:
+        mov rax, rcx
+        shl rax, 3
+        cmp rsi, rax
+        jb .csu_none
+        xor r9d, r9d
+    .csu_raw_loop:
+        cmp r9, rcx
+        jae .csu_none
+        cmp qword [rdi + r9 * 8], r8
+        jae .csu_found
+        inc r9
+        jmp .csu_raw_loop
+
+    .csu_found0:
+        xor eax, eax
+        ret
+    .csu_found:
+        mov rax, r9
+        ret
+    .csu_none:
+        mov rax, -1
         ret
 end
 end

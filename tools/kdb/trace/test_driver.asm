@@ -67,6 +67,12 @@ s_b_idx_ms:     byte " idx_ms=", 0
 s_b_idx_b:      byte " kidx_bytes=", 0
 s_b_seek_p50:   byte " seek_p50_us=", 0
 s_b_seek_p99:   byte " seek_p99_us=", 0
+s_b_spos_p50:   byte " spos_p50_us=", 0
+s_b_spos_p99:   byte " spos_p99_us=", 0
+s_b_fn_p50:     byte " fnext_p50_us=", 0
+s_b_fn_p99:     byte " fnext_p99_us=", 0
+s_b_lw_p50:     byte " lw_p50_us=", 0
+s_b_lw_p99:     byte " lw_p99_us=", 0
 s_b_lod_p50:    byte " lod_p50_us=", 0
 s_b_lod_p99:    byte " lod_p99_us=", 0
 s_b_lod_scan:   byte " lod_max_scanned=", 0
@@ -632,6 +638,38 @@ test_codecs:
     jmp .tco_loop
 
 .tco_ok:
+    // Also verify v1.0 backward compatibility (flags=0, skip_count=0 -> v1.0 decode path)
+    mov rdi, qword [rel g_ev_a]
+    mov esi, 64
+    mov edx, fmt.KTR_CODEC_COLUMNAR
+    mov rcx, qword [rel g_enc_buf]
+    mov r8d, 1048576
+    call codecs.columns_encode
+    test rax, rax
+    jle .tco_fail_enc
+    mov r13, rax
+    mov rdi, qword [rel g_enc_buf]
+    mov dword [rdi + fmt.KtrColBatchHdr.flags], 0
+    mov dword [rdi + fmt.KtrColBatchHdr.skip_count], 0
+    mov rdi, qword [rel g_ev_b]
+    mov esi, 64 * 64
+    call mem.zero
+    mov rdi, qword [rel g_enc_buf]
+    mov rsi, r13
+    mov edx, fmt.KTR_CODEC_COLUMNAR
+    mov ecx, 1
+    mov r8, qword [rel g_ev_b]
+    mov r9d, 64
+    call codecs.columns_decode
+    cmp rax, 64
+    jne .tco_fail_dec
+    mov rdi, qword [rel g_ev_a]
+    mov rsi, qword [rel g_ev_b]
+    mov edx, 64 * 64
+    call mem.eq
+    test eax, eax
+    jz .tco_fail_eq
+
     lea rdi, [rel s_pass_codecs]
     call print_cstr
     add rsp, 32
@@ -1460,6 +1498,18 @@ test_index_and_queries:
     call idx.kidx_seek_pos
     test rax, rax
     js .ti_fail7
+    // Read returned chunk and verify g_ev_b[pos.ev_idx].source_seq == r12
+    mov rax, qword [rsp + 232 + idx.KidxPos.chunk_id]
+    shl rax, 6
+    add rax, qword [rsp + 96 + idx.KidxReader.chunk_dir]
+    lea rdi, [rsp + 0]
+    mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
+    xor edx, edx
+    mov rcx, qword [rel g_ev_b]
+    mov r8d, 4096
+    call rdr.ktr_reader_read_chunk_at
+    test rax, rax
+    jle .ti_fail7
     mov rax, qword [rsp + 232 + idx.KidxPos.ev_idx]
     shl rax, 6
     add rax, qword [rel g_ev_b]
@@ -1476,6 +1526,17 @@ test_index_and_queries:
     call idx.kidx_seek_time
     test rax, rax
     js .ti_fail8
+    mov rax, qword [rsp + 232 + idx.KidxPos.chunk_id]
+    shl rax, 6
+    add rax, qword [rsp + 96 + idx.KidxReader.chunk_dir]
+    lea rdi, [rsp + 0]
+    mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
+    xor edx, edx
+    mov rcx, qword [rel g_ev_b]
+    mov r8d, 4096
+    call rdr.ktr_reader_read_chunk_at
+    test rax, rax
+    jle .ti_fail8
     mov rax, qword [rsp + 232 + idx.KidxPos.ev_idx]
     shl rax, 6
     add rax, qword [rel g_ev_b]
@@ -1686,7 +1747,7 @@ run_scale_bench:
     push r13
     push r14
     push r15
-    sub rsp, 576
+    sub rsp, 768
     // [rsp+0..127]   = KtrWriter
     // [rsp+128..191] = KtrWriterCfg
     // [rsp+192..287] = KtrReader (96B)
@@ -1703,6 +1764,14 @@ run_scale_bench:
     // [rsp+544]      = idx_ns
     // [rsp+552]      = kidx_bytes
     // [rsp+560]      = lod_max_scanned
+    // [rsp+568]      = spos_p50_us
+    // [rsp+576]      = spos_p99_us
+    // [rsp+584]      = fn_p50_us
+    // [rsp+592]      = fn_p99_us
+    // [rsp+600]      = lw_p50_us
+    // [rsp+608]      = lw_p99_us
+    // [rsp+616..679] = KidxQuery (64B)
+    // [rsp+680..711] = KidxLastWriteReq (32B)
 
     lea rdi, [rel g_path_a]
     mov rsi, qword [rel g_dir_ptr]
@@ -1734,7 +1803,7 @@ run_scale_bench:
     mov qword [rsp + 128 + wr.KtrWriterCfg.enc_cap], 2097152
     mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], 0xbec00001
     mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_hi], 0xbec00002
-    mov dword [rsp + 128 + wr.KtrWriterCfg.ev_cap], 16384
+    mov dword [rsp + 128 + wr.KtrWriterCfg.ev_cap], 4096
     mov dword [rsp + 128 + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR
 
     call lio.ktr_linux_now_ns
@@ -1885,6 +1954,148 @@ run_scale_bench:
     div rcx
     mov r15, rax                    // seek_p99_us (save in r15)
 
+    // Benchmark 200 random seek_pos queries
+    xor ebx, ebx
+.sb_spos_loop:
+    cmp ebx, 200
+    jae .sb_spos_sort
+    lea rdi, [rsp + 520]
+    call rng_next
+    mov rcx, qword [rel g_bench_events]
+    xor edx, edx
+    div rcx                         // rdx = target_seq
+    mov rbp, rdx
+    call lio.ktr_linux_now_ns
+    mov qword [rsp + 504], rax
+
+    lea rdi, [rsp + 288]
+    lea rsi, [rsp + 192]
+    mov edx, 1
+    mov rcx, rbp
+    mov r8, qword [rel g_ev_b]
+    lea r9, [rsp + 488]
+    call idx.kidx_seek_pos
+    test rax, rax
+    js .sb_fail5
+
+    call lio.ktr_linux_now_ns
+    sub rax, qword [rsp + 504]
+    mov rdi, qword [rel g_work_buf]
+    mov qword [rdi + rbx * 8], rax
+    inc ebx
+    jmp .sb_spos_loop
+.sb_spos_sort:
+    mov rdi, qword [rel g_work_buf]
+    mov esi, 200
+    call sort_u64
+    mov rdi, qword [rel g_work_buf]
+    mov ecx, 1000
+    mov rax, qword [rdi + 100 * 8]
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 568], rax      // spos_p50_us
+    mov rax, qword [rdi + 198 * 8]
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 576], rax      // spos_p99_us
+
+    // Benchmark 50 find_next queries (filter EVT_SYSCALL from random chunk)
+    lea rdi, [rsp + 616]
+    mov esi, 64
+    call mem.zero
+    mov dword [rsp + 616 + idx.KidxQuery.kind_filter], ev.EVT_SYSCALL
+    xor ebx, ebx
+.sb_fn_loop:
+    cmp ebx, 50
+    jae .sb_fn_sort
+    lea rdi, [rsp + 520]
+    call rng_next
+    mov ecx, dword [rsp + 288 + idx.KidxReader.chunk_count]
+    dec ecx
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 616 + idx.KidxQuery.start_chunk], rdx
+    mov qword [rsp + 616 + idx.KidxQuery.start_ev], 0
+    call lio.ktr_linux_now_ns
+    mov qword [rsp + 504], rax
+
+    lea rdi, [rsp + 288]
+    lea rsi, [rsp + 192]
+    lea rdx, [rsp + 616]
+    mov rcx, qword [rel g_ev_b]
+    lea r8, [rsp + 424]
+    lea r9, [rsp + 488]
+    call idx.kidx_find_next
+
+    call lio.ktr_linux_now_ns
+    sub rax, qword [rsp + 504]
+    mov rdi, qword [rel g_work_buf]
+    mov qword [rdi + rbx * 8], rax
+    inc ebx
+    jmp .sb_fn_loop
+.sb_fn_sort:
+    mov rdi, qword [rel g_work_buf]
+    mov esi, 50
+    call sort_u64
+    mov rdi, qword [rel g_work_buf]
+    mov ecx, 1000
+    mov rax, qword [rdi + 25 * 8]
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 584], rax      // fn_p50_us
+    mov rax, qword [rdi + 49 * 8]
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 592], rax      // fn_p99_us
+
+    // Benchmark 50 last_write queries
+    xor ebx, ebx
+.sb_lw_loop:
+    cmp ebx, 50
+    jae .sb_lw_sort
+    lea rdi, [rsp + 520]
+    call rng_next
+    and eax, 0x1fff8
+    add rax, 0x70000000
+    mov dword [rsp + 680 + idx.KidxLastWriteReq.addr_space], ev.ADDR_SPACE_CPU_VIRT
+    mov dword [rsp + 680 + idx.KidxLastWriteReq.reserved], 0
+    mov qword [rsp + 680 + idx.KidxLastWriteReq.target_addr], rax
+    mov eax, dword [rsp + 288 + idx.KidxReader.chunk_count]
+    dec eax
+    mov qword [rsp + 680 + idx.KidxLastWriteReq.before_chunk], rax
+    mov qword [rsp + 680 + idx.KidxLastWriteReq.before_ev], 4096
+    call lio.ktr_linux_now_ns
+    mov qword [rsp + 504], rax
+
+    lea rdi, [rsp + 288]
+    lea rsi, [rsp + 192]
+    lea rdx, [rsp + 680]
+    mov rcx, qword [rel g_ev_b]
+    lea r8, [rsp + 424]
+    lea r9, [rsp + 488]
+    call idx.kidx_last_write
+
+    call lio.ktr_linux_now_ns
+    sub rax, qword [rsp + 504]
+    mov rdi, qword [rel g_work_buf]
+    mov qword [rdi + rbx * 8], rax
+    inc ebx
+    jmp .sb_lw_loop
+.sb_lw_sort:
+    mov rdi, qword [rel g_work_buf]
+    mov esi, 50
+    call sort_u64
+    mov rdi, qword [rel g_work_buf]
+    mov ecx, 1000
+    mov rax, qword [rdi + 25 * 8]
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 600], rax      // lw_p50_us
+    mov rax, qword [rdi + 49 * 8]
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 608], rax      // lw_p99_us
+
     // Benchmark 200 random lod_query(width_px=1024) -> latencies in g_work_buf[0..1600), buckets in g_work_buf+65536
     mov qword [rsp + 560], 0        // lod_max_scanned
     xor ebx, ebx
@@ -2007,6 +2218,36 @@ run_scale_bench:
     mov rdi, r15
     call print_u64
 
+    lea rdi, [rel s_b_spos_p50]
+    call print_cstr
+    mov rdi, qword [rsp + 568]
+    call print_u64
+
+    lea rdi, [rel s_b_spos_p99]
+    call print_cstr
+    mov rdi, qword [rsp + 576]
+    call print_u64
+
+    lea rdi, [rel s_b_fn_p50]
+    call print_cstr
+    mov rdi, qword [rsp + 584]
+    call print_u64
+
+    lea rdi, [rel s_b_fn_p99]
+    call print_cstr
+    mov rdi, qword [rsp + 592]
+    call print_u64
+
+    lea rdi, [rel s_b_lw_p50]
+    call print_cstr
+    mov rdi, qword [rsp + 600]
+    call print_u64
+
+    lea rdi, [rel s_b_lw_p99]
+    call print_cstr
+    mov rdi, qword [rsp + 608]
+    call print_u64
+
     lea rdi, [rel s_b_lod_p50]
     call print_cstr
     mov rdi, qword [rel g_work_buf]
@@ -2045,7 +2286,7 @@ run_scale_bench:
     lea rdi, [rel g_path_c]
     call lio.ktr_linux_unlink
 
-    add rsp, 576
+    add rsp, 768
     pop r15
     pop r14
     pop r13

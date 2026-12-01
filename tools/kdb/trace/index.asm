@@ -1225,7 +1225,19 @@ if_arch x86_64
         cmp qword [r15 + rdx + fmt.KidxChunkEntry.tick_max], rcx
         jb .st_next_c
 
-        // Decode this chunk into ev_buf
+        // Fast v1.1 skip-table single-column seek
+        mov rdi, rbp
+        mov rsi, qword [r15 + rdx + fmt.KidxChunkEntry.file_offset]
+        mov edx, fmt.KTR_COL_TICK
+        call rdr.ktr_reader_seek_chunk_u64
+        test rax, rax
+        jns .st_fast_hit
+        cmp rax, fmt.KTR_ERR_NOT_FOUND
+        je .st_next_c
+
+        // v1.0 / RAW fallback: decode full chunk into ev_buf
+        mov rdx, r13
+        shl rdx, 6
         mov rdi, rbp
         mov rsi, qword [r15 + rdx + fmt.KidxChunkEntry.file_offset]
         xor edx, edx
@@ -1262,9 +1274,11 @@ if_arch x86_64
     .st_ev_done:
         cmp r10, rax
         jae .st_next_c
+        mov rax, r10
+    .st_fast_hit:
         mov rdi, qword [rsp + 24]
         mov qword [rdi + KidxPos.chunk_id], r13
-        mov qword [rdi + KidxPos.ev_idx], r10
+        mov qword [rdi + KidxPos.ev_idx], rax
         xor eax, eax
         jmp .st_ret
 
@@ -1342,6 +1356,19 @@ if_arch x86_64
         cmp qword [r15 + rdx + fmt.KidxChunkEntry.last_seq], rcx
         jb .spos_next
 
+        // Fast v1.1 skip-table single-column seek
+        mov rdi, rbp
+        mov rsi, qword [r15 + rdx + fmt.KidxChunkEntry.file_offset]
+        mov edx, fmt.KTR_COL_SEQ
+        call rdr.ktr_reader_seek_chunk_u64
+        test rax, rax
+        jns .spos_fast_hit
+        cmp rax, fmt.KTR_ERR_NOT_FOUND
+        je .spos_next
+
+        // v1.0 / RAW fallback: decode full chunk
+        mov rdx, r13
+        shl rdx, 6
         mov rdi, rbp
         mov rsi, qword [r15 + rdx + fmt.KidxChunkEntry.file_offset]
         xor edx, edx
@@ -1377,9 +1404,11 @@ if_arch x86_64
     .spos_ev_done:
         cmp r10, rax
         jae .spos_next
+        mov rax, r10
+    .spos_fast_hit:
         mov rdi, qword [rsp + 24]
         mov qword [rdi + KidxPos.chunk_id], r13
-        mov qword [rdi + KidxPos.ev_idx], r10
+        mov qword [rdi + KidxPos.ev_idx], rax
         xor eax, eax
         jmp .spos_ret
 
