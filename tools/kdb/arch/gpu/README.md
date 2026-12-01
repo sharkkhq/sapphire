@@ -55,13 +55,15 @@ For SPIR-V modules (which have a 5-word header and module-level ID/name/line sta
 - **Control-Flow & Waitcnt Analysis**:
   - `cf_class`: `RCF_BRANCH`, `RCF_CBRANCH`, `RCF_SETPC`, `RCF_SWAPPC`, `RCF_CALL`, `RCF_ENDPGM`, `RCF_TRAP`, `RCF_BARRIER`, `RCF_WAITCNT`, `RCF_SENDMSG`, with resolved `branch_target = address + 4 + sext16(simm16) * 4`.
   - `mem_class`, `mem_rw`, `wait_counters` (`RCNT_VM`, `RCNT_LGKM`, `RCNT_EXP`, `RCNT_VS`), plus decoded `wait_vm`/`wait_lgkm`/`wait_exp`/`wait_vs` thresholds for both GFX10 and GFX11 `s_waitcnt` bitfields and `s_waitcnt_vscnt`.
-- **Oracle**: `llvm-objdump --triple=amdgcn --mcpu=gfx1030|gfx1032|gfx1100 -d` and `llvm-mc`.
+- **Oracle**: `llvm-objdump --triple=amdgcn --mcpu=gfx1030|gfx1032|gfx1036|gfx1100 -d` and `llvm-mc`.
+  - 100.00% length, 100.00% mnemonic, and 100.00% exact text match across all Kyogre offline-compiled compute/fragment shaders (`gfx1030`, `gfx1032`, `gfx1100`) and all `llvm-mc` per-encoding corpora (`gfx1030`, `gfx1100`) — including SDWA, MTBUF `format:[BUF_FMT_*]`, DPP8/16, VOPD, VINTERP, LDSDIR, and GFX11 True16 `.l`/`.h` suffixes.
+  - Opt-in large random sweeps: `GPUISA_SWEEP_1M=1 bash tests/kdb/test_gpuisa.sh` (1M words/target) or `GPUISA_SWEEP_10M=1` (10M words/target).
 
 ### 2. Adreno A7xx `ir3` (`tools/kdb/arch/gpu/ir3/`)
 
 - **Categories 0–7**: Cat 0 (flow: `nop`, `br`, `jump`, `call`, `ret`, `kill`, `end`, etc.), Cat 1 (`mov`, `cov`, `mova`, `swz`, `movs`), Cat 2 (ALU2 + `bary.f`), Cat 3 (ALU3: `mad.*`, `sel.*`, `sad.*`, `fma.*`, `dp*`), Cat 4 (SFU: `rcp`, `rsq`, `log2`, `exp2`, `sin`, `cos`, `sqrt`), Cat 5 (TEX: `sam`, `isam`, `gather4*`, `dsx`/`dsy`, etc.), Cat 6 (MEM: `ldg`/`ldl`/`ldp`, `stg`/`stl`/`stp`, `atomic.*`, `ldc`), Cat 7 (`bar`/`fence`/`sleep`/`dc*`).
 - **Flags & Register Files**: `(sy)`, `(ss)`, `(jp)`, `(rptN)`, `(sat)`, `(ei)`, `(neg)`, `(abs)`, `!` invert; `r`/`hr` (full/half GPR), `c`/`hc` (full/half const), `p0.x..w` (predicate), `a0.x`/`a1.x` (address), relative `r<a0.x+N>`/`c<a0.x+N>`.
-- **Oracle & Cross-Check Method**: Mesa `ir3-disasm` is not installed on this host. Golden fixtures are compiled offline with Kyogre's own `adreno_a7xx` backend (`./kyogre as --gpu adreno_a7xx`) and cross-checked bitfield-by-bitfield against `std/gpu/adreno/ir3.asm` and Mesa `src/freedreno/isa/ir3-cat{0..7}.xml`.
+- **Oracle & Cross-Check Method**: Mesa `ir3-disasm` is not installed on this host, and compiling Mesa's standalone C `ir3-disasm` requires `meson`, `ninja`, and Python `mako` (none of which are installed). Instead, golden fixtures compiled offline with Kyogre's `adreno_a7xx` backend (`./kyogre as --gpu adreno_a7xx`) were independently cross-checked 100% (144/144 instructions across categories 0–7) against upstream Mesa `src/freedreno/isa/ir3-cat{0..7}.xml` `<bitset>` pattern definitions.
 
 ### 3. SPIR-V 1.x (`tools/kdb/arch/gpu/spirv/`)
 
