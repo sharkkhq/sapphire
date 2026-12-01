@@ -21,6 +21,8 @@ CT_VIOL_STACK_MAX         = 5
 CT_VIOL_CPU_TIER          = 6
 CT_VIOL_NORETURN_RETURNED = 7
 CT_VIOL_OUTPUT_UNDEF      = 8
+CT_VIOL_FPCR_CLOBBER      = 9
+CT_VIOL_FPSR_CLOBBER      = 10
 
 // ---- Inconclusive Reasons ----
 CT_INC_NONE                   = 0
@@ -40,6 +42,9 @@ CT_EVID_DATAFLOW_OUT      = 1 << 4
 CT_EVID_XSTATE_XMM        = 1 << 5
 CT_EVID_XSTATE_YMM        = 1 << 6
 CT_EVID_XSTATE_ZMM        = 1 << 7
+CT_EVID_A64_SIMD          = 1 << 8
+CT_EVID_A64_SVE           = 1 << 9
+CT_EVID_A64_FP_FLAGS      = 1 << 10
 
 // ---- Contract Flag Bits (matches kdbg.asm CT_FLAGS / docs/kdb/kdbg-format.md) ----
 CT_F_CLOB_FLAGS    = 1 << 0
@@ -48,26 +53,36 @@ CT_F_HAS_STACK_NET = 1 << 2
 CT_F_NORETURN      = 1 << 3
 
 // ---- Kyogre CPU Feature Tier Bits (matches src/kyogre.asm CPU_FEAT_*) ----
-CPU_FEAT_ASIMD = 1
-CPU_FEAT_SSE2  = 2
-CPU_FEAT_SSE41 = 4
-CPU_FEAT_AVX   = 8
-CPU_FEAT_AVX2  = 16
-CPU_FEAT_FMA3  = 32
-CPU_FEAT_SHANI = 64
+CPU_FEAT_ASIMD   = 1
+CPU_FEAT_SSE2    = 2
+CPU_FEAT_SSE41   = 4
+CPU_FEAT_AVX     = 8
+CPU_FEAT_AVX2    = 16
+CPU_FEAT_FMA3    = 32
+CPU_FEAT_SHANI   = 64
+CPU_FEAT_SVE     = 128                  // AArch64 SVE (exceeds ASIMD baseline)
+CPU_FEAT_SVE2    = 256                  // AArch64 SVE2
+CPU_FEAT_SME     = 512                  // AArch64 SME / SME2
+CPU_FEAT_A64_EXT = 1024                 // Other optional ARMv8.1+ extensions
 
-// ---- RFLAGS / PSTATE Preserved Masks ----
+// ---- RFLAGS / PSTATE / FP Flags Preserved Masks ----
 RFLAGS_CONTRACT_MASK = 0x0CD5           // x86-64 OF|DF|SF|ZF|AF|PF|CF
 A64_NZCV_MASK        = 0xF0000000       // AArch64 N|Z|C|V
+A64_FPSR_MASK        = 0xF800009F       // AArch64 FPSR N|Z|C|V|QC|IDC|IXC|UFC|OFC|DZC|IOC
+A64_FPCR_MASK        = 0xFFFFFFFF       // AArch64 FPCR (32-bit callee-saved control state)
 
 // ---- Contract Target Architecture ----
 CT_ARCH_X86_64       = 0
 CT_ARCH_AARCH64      = 1
 
 // ---- Vector Clobber Width Tags ----
-VEC_W_XMM = 128
-VEC_W_YMM = 256
-VEC_W_ZMM = 512
+VEC_W_XMM   = 128
+VEC_W_YMM   = 256
+VEC_W_ZMM   = 512
+VEC_W_A64_D = 64                        // AArch64 callee-saved d8..d15 low 64 bits
+VEC_W_A64_V = 129                       // AArch64 128-bit v0..v31
+VEC_W_SVE_Z = 2048                      // AArch64 SVE z0..z31 upper lanes
+VEC_W_SVE_P = 257                       // AArch64 SVE predicate p0..p15
 
 // ---- Limits ----
 CT_MAX_ACTIVATIONS = 64
@@ -88,6 +103,26 @@ CT_VEC_YMM_HI_OFF = 256
 CT_VEC_ZMM_HI_OFF = 512
 CT_VEC_ZMM16_OFF  = 1024
 CT_VEC_SNAP_SIZE  = 2048
+
+// AArch64 normalized vector/SVE layout inside the same 2048B entry_vec buffer:
+//   +0..+511    : v0..v31 (32 * 16 bytes; low 128 bits of z0..z31 when SVE present)
+//   +512..+1023 : p0..p15 (16 * 32 bytes; SVE predicates, up to 256 bits each)
+//   +1024..+1279: z_hi_hash[0..31] (32 * 8 bytes; FNV-1a of z[i][16..vl-1])
+//   +1280..+1535: z_hi_lo64[0..31] (32 * 8 bytes; z[i][16..23] for exact diff display)
+CT_A64_V_OFF      = 0
+CT_A64_P_OFF      = 512
+CT_A64_Z_HASH_OFF = 1024
+CT_A64_Z_HI64_OFF = 1280
+
+// AArch64 FP/SIMD/SVE snapshot passed via EntryParams.xmm_raw_ptr / ExitParams.xmm_raw_ptr
+struct A64FpSveSnap
+    fpcr:   u32      // +0
+    fpsr:   u32      // +4
+    sve_vl: u32      // +8   SVE VL in bytes (16..256, 0 if no SVE)
+    evid:   u32      // +12  CT_EVID_A64_* bitmask
+    vec:    u8[2048] // +16..+2063  normalized A64 V/P/Z state
+end
+assert A64FpSveSnap.SIZE == 2064
 
 // ---- Activation Record (2368 bytes) ----
 struct ContractActivation
@@ -119,8 +154,12 @@ struct ContractActivation
     rec_depth:            u32   // +152 recursion depth for this contract_idx (within tid)
     tid:                  u32   // +156 owning thread ID (0 = single-threaded/default)
     entry_gp:             u8[256]  // +160..+415: x86-64 gp[0..15] (128B) or AArch64 x0..x30+sp (256B)
-    entry_vec:            u8[2048] // +416..+2463: normalized XMM/YMM/ZMM state
-    pad1:                 u8[32]   // +2464..+2495: align to 2496
+    entry_vec:            u8[2048] // +416..+2463: normalized XMM/YMM/ZMM or A64 V/P/Z state
+    entry_fpcr:           u32      // +2464: AArch64 FPCR at entry
+    entry_fpsr:           u32      // +2468: AArch64 FPSR at entry
+    entry_sve_vl:         u32      // +2472: AArch64 SVE VL in bytes (16..256, 0 if no SVE)
+    has_fp_flags:         u32      // +2476: 1 if entry_fpcr/entry_fpsr valid
+    pad1:                 u8[16]   // +2480..+2495: align to 2496
 end
 assert ContractActivation.SIZE == 2496
 assert ContractActivation.entry_gp == 160
@@ -205,3 +244,16 @@ struct KtrRegSnapX64
     xmm:        u8[256] // +160..+415 16 * 16B (XMM0..15)
 end
 assert KtrRegSnapX64.SIZE == 416
+
+// Matches KTR_CHUNK_REG_IMAGE payload written by tracer_a64 (diff/types.asm).
+// magic = "KA64" (0x3436414B)
+KTR_REG_A64_MAGIC = 0x3436414B
+struct KtrRegSnapA64
+    magic:      u32     // +0   KTR_REG_A64_MAGIC
+    flags:      u32     // +4   reserved (0)
+    pc:         u64     // +8
+    sp:         u64     // +16
+    cpsr:       u64     // +24
+    x:          u8[248] // +32..+279  31 * u64 (x0..x30)
+end
+assert KtrRegSnapA64.SIZE == 280
