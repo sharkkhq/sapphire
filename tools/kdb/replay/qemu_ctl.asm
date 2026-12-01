@@ -1,25 +1,28 @@
-// tools/kdb/replay/qemu_ctl.asm — Standalone pure-assembly QEMU icount RSP reverse controller
-// Pure Kyogre x86-64 W^X ELF64 executable, zero libc.
-// Usage: qemu_ctl --unix <sock> [-ex "<cmd>"]...
+// tools/kdb/replay/qemu_ctl.asm — Layer 2: QEMU icount RSP reverse controller module
+// Consumed by kdbrec (`kdbrec qemu-ctl --unix <sock> [-ex "<cmd>"]...`).
 // Commands: si, cont, bs (reverse-stepi), bc (reverse-continue),
 //           hbp <hex_addr>, rmhbp <hex_addr>, reg <idx>, mem <hex_addr> <len>
-
-bits 64
-org 0x400000
+// Zero hidden globals: caller supplies QemuCtlWork*.
+// Regions: rodata, text
 
 import "std/abi/linux.asm" as sys
-import "std/abi/elf64.asm" as elf
-import "std/os/linux.asm" as linux
-import "std/mem.asm" as mem
-import "std/str.asm" as str
 import "tools/kdb/target/rsp/types.asm" as t
-import "tools/kdb/target/rsp/proto.asm" as proto
 import "tools/kdb/target/rsp/client.asm" as rspc
 import "tools/kdb/target/rsp/transport_linux.asm" as rsptr
 import "tools/kdb/replay/qemu.asm" as qrev
 
 if_arch x86
     bits 64
+end
+
+struct QemuCtlWork
+    vt:      u8[t.RspTransport.SIZE]
+    tr:      u8[rsptr.LinuxTransport.SIZE]
+    ctx:     u8[t.RspCtx.SIZE]
+    stop:    u8[t.RspStopReply.SIZE]
+    rx_buf:  u8[8192]
+    pkt_buf: u8[8192]
+    tx_buf:  u8[8192]
 end
 
 if_arch x86_64
@@ -65,12 +68,16 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract qemu_ctl_run
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1600
+        stack_net 0
+    end
 end
 
-ehdr:
-    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
-
-align 8
+region rodata, align=8
 s_opt_unix:  byte "--unix", 0
 s_opt_ex:    byte "-ex", 0
 s_ok_si:     byte "SI_OK sig=", 0
@@ -87,8 +94,9 @@ s_err_conn:  byte "ERR_CONNECT", 10, 0
 s_err_cmd:   byte "ERR_CMD", 10, 0
 s_nl:        byte 10
 s_hex:       byte "0123456789abcdef"
+end
 
-align 16
+region text, align=16
 if_arch x86_64
     _q_wr_str:
         mov rdx, rsi
@@ -234,14 +242,23 @@ if_arch x86_64
     .pn_done:
         ret
 
-    _start:
-        mov r12, qword [rsp]            // argc
-        lea r13, [rsp + 8]              // argv
-        and rsp, -16
-        sub rsp, 128
+    // qemu_ctl_run(rdi=QemuCtlWork*, rsi=argc, rdx=argv) -> rax=0(ok) or 1(err)
+    // Expects argv[0]="kdbrec", argv[1]="qemu-ctl", argv[2..]=options (--unix <sock>, -ex <cmd>...)
+    qemu_ctl_run:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 136
+        // [rsp+72] = QemuCtlWork*
+        mov qword [rsp + 72], rdi
+        mov r12, rsi                    // argc
+        mov r13, rdx                    // argv
 
         xor r14d, r14d                  // sock_path = 0
-        mov ebx, 1
+        mov ebx, 2
     .arg_scan:
         cmp rbx, r12
         jae .do_conn
@@ -262,42 +279,43 @@ if_arch x86_64
         test r14, r14
         jz .err_exit
 
-        lea rdi, [rel g_vt]
+        mov rbp, qword [rsp + 72]       // QemuCtlWork*
+        lea rdi, [rbp + QemuCtlWork.vt]
         call rsptr.init_vtable
-        mov dword [rel g_tr + rsptr.LinuxTransport.fd], -1
-        mov dword [rel g_tr + rsptr.LinuxTransport.log_fd], -1
+        mov dword [rbp + QemuCtlWork.tr + rsptr.LinuxTransport.fd], -1
+        mov dword [rbp + QemuCtlWork.tr + rsptr.LinuxTransport.log_fd], -1
 
-        lea rdi, [rel g_tr]
+        lea rdi, [rbp + QemuCtlWork.tr]
         mov rsi, r14
         call rsptr.connect_unix
         test rax, rax
         js .conn_fail
 
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_vt]
-        lea rdx, [rel g_tr]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.vt]
+        lea rdx, [rbp + QemuCtlWork.tr]
         call rspc.rsp_init
 
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_rx_buf]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.rx_buf]
         mov edx, 8192
-        lea rcx, [rel g_pkt_buf]
+        lea rcx, [rbp + QemuCtlWork.pkt_buf]
         mov r8d, 8192
         call rspc.rsp_set_rx_pkt
 
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_tx_buf]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.tx_buf]
         mov edx, 8192
         call rspc.rsp_set_tx
 
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_stop]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.stop]
         call rspc.rsp_handshake
         test rax, rax
         js .conn_fail
 
         // Execute -ex commands in order
-        mov ebx, 1
+        mov ebx, 2
     .ex_loop:
         cmp rbx, r12
         jae .ok_exit
@@ -310,20 +328,21 @@ if_arch x86_64
         cmp rbx, r12
         jae .ok_exit
         mov r15, qword [r13 + rbx * 8]  // cmd_cstr
+        mov rbp, qword [rsp + 72]       // QemuCtlWork*
 
         // Dispatch: si, cont, bs, bc, hbp, rmhbp, reg, mem
         cmp byte [r15 + 0], 's'
         jne .c_cont
         cmp byte [r15 + 1], 'i'
         jne .c_cont
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_stop]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.stop]
         call rspc.rsp_step
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_si]
         call _q_wr_cstr
-        mov edi, dword [rel g_stop + t.RspStopReply.signal]
+        mov edi, dword [rbp + QemuCtlWork.stop + t.RspStopReply.signal]
         call _q_wr_u64_dec
         lea rdi, [rel s_nl]
         mov esi, 1
@@ -335,14 +354,14 @@ if_arch x86_64
         jne .c_bs
         cmp byte [r15 + 1], 'o'
         jne .c_bs
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_stop]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.stop]
         call rspc.rsp_continue
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_cont]
         call _q_wr_cstr
-        mov edi, dword [rel g_stop + t.RspStopReply.signal]
+        mov edi, dword [rbp + QemuCtlWork.stop + t.RspStopReply.signal]
         call _q_wr_u64_dec
         lea rdi, [rel s_nl]
         mov esi, 1
@@ -354,14 +373,14 @@ if_arch x86_64
         jne .c_hbp
         cmp byte [r15 + 1], 's'
         jne .c_bc
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_stop]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.stop]
         call qrev.qemu_rsp_reverse_step
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_bs]
         call _q_wr_cstr
-        mov edi, dword [rel g_stop + t.RspStopReply.signal]
+        mov edi, dword [rbp + QemuCtlWork.stop + t.RspStopReply.signal]
         call _q_wr_u64_dec
         lea rdi, [rel s_nl]
         mov esi, 1
@@ -371,14 +390,14 @@ if_arch x86_64
     .c_bc:
         cmp byte [r15 + 1], 'c'
         jne .c_hbp
-        lea rdi, [rel g_ctx]
-        lea rsi, [rel g_stop]
+        lea rdi, [rbp + QemuCtlWork.ctx]
+        lea rsi, [rbp + QemuCtlWork.stop]
         call qrev.qemu_rsp_reverse_continue
         test rax, rax
         js .cmd_fail
         lea rdi, [rel s_ok_bc]
         call _q_wr_cstr
-        mov edi, dword [rel g_stop + t.RspStopReply.signal]
+        mov edi, dword [rbp + QemuCtlWork.stop + t.RspStopReply.signal]
         call _q_wr_u64_dec
         lea rdi, [rel s_nl]
         mov esi, 1
@@ -392,7 +411,7 @@ if_arch x86_64
         jne .c_rmhbp
         lea rdi, [r15 + 3]
         call _q_parse_num
-        lea rdi, [rel g_ctx]
+        lea rdi, [rbp + QemuCtlWork.ctx]
         mov esi, t.RSP_BP_HW
         mov rdx, rax
         mov ecx, 1
@@ -410,7 +429,7 @@ if_arch x86_64
         jne .c_reg
         lea rdi, [r15 + 5]
         call _q_parse_num
-        lea rdi, [rel g_ctx]
+        lea rdi, [rbp + QemuCtlWork.ctx]
         mov esi, t.RSP_BP_HW
         mov rdx, rax
         mov ecx, 1
@@ -428,7 +447,7 @@ if_arch x86_64
         call _q_parse_num
         mov qword [rsp + 0], rax        // reg_idx
         mov qword [rsp + 8], 0
-        lea rdi, [rel g_ctx]
+        lea rdi, [rbp + QemuCtlWork.ctx]
         mov rsi, rax
         lea rdx, [rsp + 8]
         mov ecx, 8
@@ -465,7 +484,7 @@ if_arch x86_64
         mov eax, 32
     .cm_do:
         mov qword [rsp + 8], rax        // len
-        lea rdi, [rel g_ctx]
+        lea rdi, [rbp + QemuCtlWork.ctx]
         mov rsi, qword [rsp + 0]
         lea rdx, [rsp + 16]
         mov rcx, rax
@@ -513,43 +532,21 @@ if_arch x86_64
         lea rdi, [rel s_err_cmd]
         call _q_wr_cstr
     .err_exit:
-        mov edi, 1
-        mov eax, sys.SYS_EXIT_GROUP
-        syscall
+        mov eax, 1
+        jmp .qcr_ret
     .ok_exit:
-        lea rdi, [rel g_tr]
+        mov rbp, qword [rsp + 72]
+        lea rdi, [rbp + QemuCtlWork.tr]
         call rsptr.close_fn
-        xor edi, edi
-        mov eax, sys.SYS_EXIT_GROUP
-        syscall
+        xor eax, eax
+    .qcr_ret:
+        add rsp, 136
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
+        pop rbx
+        ret
 end
-
-emit mem.text
-emit str.text
-emit linux.text
-emit linux.ipc
-emit linux.net
-emit proto.text
-emit rspc.text
-emit rspc.rodata
-emit rsptr.text
-emit qrev.text
-emit qrev.rodata
-
-align 4096
-text_end:
-
-rw_start:
-    qword 0
-file_end:
-
-region bss, address=file_end
-g_vt:      reserve t.RspTransport, align=8
-g_tr:      reserve rsptr.LinuxTransport, align=8
-g_ctx:     reserve t.RspCtx, align=8
-g_stop:    reserve t.RspStopReply, align=8
-g_rx_buf:  reserve u8[8192], align=16
-g_pkt_buf: reserve u8[8192], align=16
-g_tx_buf:  reserve u8[8192], align=16
-bss_end:   reserve u8[1], align=1
 end

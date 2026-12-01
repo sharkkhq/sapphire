@@ -111,31 +111,21 @@ with open(out, "wb") as f:
 PY
 }
 
-echo "==> 1. Checking Kyogre contracts on kdbrec (0 violations, 0 UNPROVEN) and qemu_ctl..."
+echo "==> 1. Checking Kyogre contracts on unified kdbrec (0 violations, 0 UNPROVEN)..."
 ADV_KDBREC="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" 2>&1)"
 if echo "$ADV_KDBREC" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]'; then
     echo "$ADV_KDBREC" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]' >&2
     echo "ERROR: contract violation/UNPROVEN in kdbrec.asm" >&2
     exit 1
 fi
-ADV_QCTL="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/kdb/replay/qemu_ctl.asm" 2>&1)"
-if echo "$ADV_QCTL" | grep -qE '\[VIOLATED\]|\[contract-violation\]'; then
-    echo "$ADV_QCTL" | grep -E '\[VIOLATED\]|\[contract-violation\]' >&2
-    echo "ERROR: contract violation in qemu_ctl.asm" >&2
-    exit 1
-fi
-echo "[PASS] 0 contract violations, 0 UNPROVEN in lane B"
+echo "[PASS] 0 contract violations, 0 UNPROVEN in unified kdbrec"
 
-echo "==> 2. Building kdbrec, qemu_ctl, and pure-asm QEMU TCG plugin (libkdb_tcg.so)..."
+echo "==> 2. Building unified kdbrec and pure-asm QEMU TCG plugin (libkdb_tcg.so)..."
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" -o "$SCRATCH/kdbrec_1"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" -o "$SCRATCH/kdbrec_2"
 cmp -s "$SCRATCH/kdbrec_1" "$SCRATCH/kdbrec_2"
 chmod +x "$SCRATCH/kdbrec_1"
 KDBREC="$SCRATCH/kdbrec_1"
-
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/qemu_ctl.asm" -o "$SCRATCH/qemu_ctl"
-chmod +x "$SCRATCH/qemu_ctl"
-QCTL="$SCRATCH/qemu_ctl"
 
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --format elf64-obj -I "$ROOT" \
     "$ROOT/tools/kdb/adapters/qemu/plugin.asm" -o "$SCRATCH/libkdb_tcg.o"
@@ -146,7 +136,7 @@ if ldd "$SCRATCH/libkdb_tcg.so" 2>&1 | grep -qE 'libc\.so|libglib'; then
     echo "ERROR: libkdb_tcg.so linked against libc or glib!" >&2
     exit 1
 fi
-echo "[PASS] deterministic kdbrec + qemu_ctl + zero-libc libkdb_tcg.so"
+echo "[PASS] deterministic unified kdbrec (with qemu-ctl) + zero-libc libkdb_tcg.so"
 
 echo "==> 3. Assembling Tier A record fixtures..."
 for name in stores_loop pipe_mmap fault_demo; do
@@ -415,7 +405,7 @@ QPID=$!
 QEMU_PIDS+=("$QPID")
 wait_for_sock "$RR_SOCK"
 
-QOUT="$(nice -n 10 timeout 10 "$QCTL" --unix "$RR_SOCK" \
+QOUT="$(nice -n 10 timeout 10 "$KDBREC" qemu-ctl --unix "$RR_SOCK" \
     -ex "hbp 0x$A64_LOOP" \
     -ex "cont" \
     -ex "reg 0" \
