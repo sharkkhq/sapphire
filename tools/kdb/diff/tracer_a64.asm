@@ -8,6 +8,7 @@
 
 import "std/mem.asm" as mem
 import "../target/rsp/types.asm" as t
+import "../target/rsp/xml.asm" as rxml
 import "../target/rsp/client.asm" as rcli
 import "../target/rsp/transport_linux.asm" as tr
 import "../trace/format.asm" as kfmt
@@ -24,41 +25,675 @@ if_arch x86
 end
 
 TR_A64_BATCH     = 64           // 64 * 280 = 17920 bytes per chunk
-TR_A64_DELTA_CAP = 8192
+TR_A64_DELTA_CAP = 65536        // 64 KiB delta buffer (handles SVE up to VL=256B)
+TR_A64_XML_CAP   = 32768
+TR_A64_REG_CAP   = 256
+TR_A64_STR_CAP   = 4096
+TR_A64_REG_NONE  = 0xFFFFFFFF
 
 struct TracerA64Work
-    vt:         u8[t.RspTransport.SIZE]
-    lt:         u8[tr.LinuxTransport.SIZE]
-    rsp:        u8[t.RspCtx.SIZE]
-    stop:       u8[t.RspStopReply.SIZE]
-    rx_buf:     u8[8192]
-    pkt_buf:    u8[8192]
-    tx_buf:     u8[8192]
-    regs_raw:   u8[4096]
-    regs_avail: u8[512]
-    writer:     u8[kmini.KtrMiniWriter.SIZE]
-    batch:      u8[TR_A64_BATCH * dt.KtrRegSnapA64.SIZE]
-    code_batch: u8[TR_A64_BATCH * dt.KtrStepCode.SIZE]
-    delta_buf:  u8[TR_A64_DELTA_CAP]
-    dctx:       u8[a64t.A64DecodeCtx.SIZE]
-    insn:       u8[a64t.A64Insn.SIZE]
-    sinfo:      u8[slc.SliceInsnInfo.SIZE]
-    old_mem:    u8[16]
-    new_mem:    u8[16]
+    vt:          u8[t.RspTransport.SIZE]
+    lt:          u8[tr.LinuxTransport.SIZE]
+    rsp:         u8[t.RspCtx.SIZE]
+    stop:        u8[t.RspStopReply.SIZE]
+    rx_buf:      u8[8192]
+    pkt_buf:     u8[8192]
+    tx_buf:      u8[8192]
+    regs_raw:    u8[4096]
+    regs_avail:  u8[512]
+    regtab:      u8[t.RspRegTable.SIZE]
+    rsp_regs:    u8[TR_A64_REG_CAP * t.RspRegDesc.SIZE]
+    rsp_strs:    u8[TR_A64_STR_CAP]
+    xml_buf:     u8[TR_A64_XML_CAP]
+    fpcr_regnum: u32
+    fpsr_regnum: u32
+    vg_regnum:   u32
+    ffr_regnum:  u32
+    has_sve:     u32
+    has_v:       u32
+    prev_fpcr:   u32
+    prev_fpsr:   u32
+    prev_vl:     u32
+    prev_evid:   u32
+    v_regnum:    u8[32 * 4]     // u32[32]: RSP regnum for v0..v31 or z0..z31
+    p_regnum:    u8[16 * 4]     // u32[16]: RSP regnum for p0..p15
+    prev_z:      u8[32 * 256]   // previous V0..V31 (low 16B) or Z0..Z31 (up to 256B)
+    prev_p:      u8[16 * 32]    // previous P0..P15 (up to 32B)
+    prev_ffr:    u8[32]         // previous FFR (up to 32B)
+    cur_reg_buf: u8[256]
+    xor_buf:     u8[256]
+    writer:      u8[kmini.KtrMiniWriter.SIZE]
+    batch:       u8[TR_A64_BATCH * dt.KtrRegSnapA64.SIZE]
+    code_batch:  u8[TR_A64_BATCH * dt.KtrStepCode.SIZE]
+    delta_buf:   u8[TR_A64_DELTA_CAP]
+    dctx:        u8[a64t.A64DecodeCtx.SIZE]
+    insn:        u8[a64t.A64Insn.SIZE]
+    sinfo:       u8[slc.SliceInsnInfo.SIZE]
+    old_mem:     u8[16]
+    new_mem:     u8[16]
 end
 
 if_arch x86_64
+    contract _ta64_init_fp_sve
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1056
+        stack_net 0
+    end
+    contract _ta64_capture_fp_sve_deltas
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 448
+        stack_net 0
+    end
     contract trace_record_a64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1560
+        stack_max 1600
         stack_net 0
     end
 end
 
 region text, align=16
 if_arch x86_64
+
+// _ta64_init_fp_sve(rdi=TracerA64Work*)
+// Fetches target.xml and resolves FPCR/FPSR/VG/FFR and SVE Z0..Z31/P0..P15 or V0..V31 regnums.
+_ta64_init_fp_sve:
+    push rbx
+    push r12
+    push r13
+    push r14
+    sub rsp, 24                 // [rsp+0..7] name_buf
+    mov rbx, rdi
+
+    mov dword [rbx + TracerA64Work.fpcr_regnum], TR_A64_REG_NONE
+    mov dword [rbx + TracerA64Work.fpsr_regnum], TR_A64_REG_NONE
+    mov dword [rbx + TracerA64Work.vg_regnum],   TR_A64_REG_NONE
+    mov dword [rbx + TracerA64Work.ffr_regnum],  TR_A64_REG_NONE
+    mov dword [rbx + TracerA64Work.has_sve],     0
+    mov dword [rbx + TracerA64Work.has_v],       0
+    mov dword [rbx + TracerA64Work.prev_fpcr],   0
+    mov dword [rbx + TracerA64Work.prev_fpsr],   0
+    mov dword [rbx + TracerA64Work.prev_vl],     0
+    mov dword [rbx + TracerA64Work.prev_evid],   0
+
+    lea rdi, [rbx + TracerA64Work.prev_z]
+    mov esi, 32 * 256 + 16 * 32 + 32
+    call mem.zero
+
+    lea rdi, [rbx + TracerA64Work.regtab]
+    lea rsi, [rbx + TracerA64Work.rsp_regs]
+    mov edx, TR_A64_REG_CAP
+    lea rcx, [rbx + TracerA64Work.rsp_strs]
+    mov r8d, TR_A64_STR_CAP
+    call rxml.regtab_init
+
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rsi, [rbx + TracerA64Work.regtab]
+    lea rdx, [rbx + TracerA64Work.xml_buf]
+    mov ecx, TR_A64_XML_CAP
+    call rxml.fetch_target_xml
+
+    lea r12, [rbx + TracerA64Work.regtab]
+
+    // Lookup "fpcr", "fpsr", "vg", "ffr" via stack buffer (no rodata region needed)
+    mov dword [rsp + 0], 0x72637066     // "fpcr"
+    mov rdi, r12
+    mov rsi, rsp
+    mov edx, 4
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_fpsr
+    mov eax, dword [rax + t.RspRegDesc.regnum]
+    mov dword [rbx + TracerA64Work.fpcr_regnum], eax
+.i_fpsr:
+    mov dword [rsp + 0], 0x72737066     // "fpsr"
+    mov rdi, r12
+    mov rsi, rsp
+    mov edx, 4
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_vg
+    mov eax, dword [rax + t.RspRegDesc.regnum]
+    mov dword [rbx + TracerA64Work.fpsr_regnum], eax
+.i_vg:
+    mov word [rsp + 0], 0x6776          // "vg"
+    mov rdi, r12
+    mov rsi, rsp
+    mov edx, 2
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_ffr
+    mov eax, dword [rax + t.RspRegDesc.regnum]
+    mov dword [rbx + TracerA64Work.vg_regnum], eax
+.i_ffr:
+    mov dword [rsp + 0], 0x00726666     // "ffr"
+    mov rdi, r12
+    mov rsi, rsp
+    mov edx, 3
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_z_probe
+    mov eax, dword [rax + t.RspRegDesc.regnum]
+    mov dword [rbx + TracerA64Work.ffr_regnum], eax
+
+.i_z_probe:
+    mov byte [rsp + 0], 'z'
+    mov byte [rsp + 1], '0'
+    mov rdi, r12
+    mov rsi, rsp
+    mov edx, 2
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_v_probe
+
+    mov dword [rbx + TracerA64Work.has_sve], 1
+    xor r13d, r13d
+.i_z_lp:
+    cmp r13d, 32
+    jae .i_p_init
+    mov byte [rsp + 0], 'z'
+    cmp r13d, 10
+    jae .i_z_2d
+    lea eax, [r13d + '0']
+    mov byte [rsp + 1], al
+    mov edx, 2
+    jmp .i_z_lk
+.i_z_2d:
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add eax, '0'
+    add edx, '0'
+    mov byte [rsp + 1], al
+    mov byte [rsp + 2], dl
+    mov edx, 3
+.i_z_lk:
+    mov rdi, r12
+    mov rsi, rsp
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_z_none
+    mov eax, dword [rax + t.RspRegDesc.regnum]
+    mov dword [rbx + TracerA64Work.v_regnum + r13*4], eax
+    jmp .i_z_nx
+.i_z_none:
+    mov dword [rbx + TracerA64Work.v_regnum + r13*4], TR_A64_REG_NONE
+.i_z_nx:
+    inc r13d
+    jmp .i_z_lp
+
+.i_p_init:
+    xor r13d, r13d
+.i_p_lp:
+    cmp r13d, 16
+    jae .i_ret
+    mov byte [rsp + 0], 'p'
+    cmp r13d, 10
+    jae .i_p_2d
+    lea eax, [r13d + '0']
+    mov byte [rsp + 1], al
+    mov edx, 2
+    jmp .i_p_lk
+.i_p_2d:
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add eax, '0'
+    add edx, '0'
+    mov byte [rsp + 1], al
+    mov byte [rsp + 2], dl
+    mov edx, 3
+.i_p_lk:
+    mov rdi, r12
+    mov rsi, rsp
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_p_none
+    mov eax, dword [rax + t.RspRegDesc.regnum]
+    mov dword [rbx + TracerA64Work.p_regnum + r13*4], eax
+    jmp .i_p_nx
+.i_p_none:
+    mov dword [rbx + TracerA64Work.p_regnum + r13*4], TR_A64_REG_NONE
+.i_p_nx:
+    inc r13d
+    jmp .i_p_lp
+
+.i_v_probe:
+    mov byte [rsp + 0], 'v'
+    mov byte [rsp + 1], '0'
+    mov rdi, r12
+    mov rsi, rsp
+    mov edx, 2
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_ret
+
+    mov dword [rbx + TracerA64Work.has_v], 1
+    xor r13d, r13d
+.i_v_lp:
+    cmp r13d, 32
+    jae .i_ret
+    mov byte [rsp + 0], 'v'
+    cmp r13d, 10
+    jae .i_v_2d
+    lea eax, [r13d + '0']
+    mov byte [rsp + 1], al
+    mov edx, 2
+    jmp .i_v_lk
+.i_v_2d:
+    mov eax, r13d
+    xor edx, edx
+    mov ecx, 10
+    div ecx
+    add eax, '0'
+    add edx, '0'
+    mov byte [rsp + 1], al
+    mov byte [rsp + 2], dl
+    mov edx, 3
+.i_v_lk:
+    mov rdi, r12
+    mov rsi, rsp
+    call rxml.regtab_find_by_name
+    test rax, rax
+    jz .i_v_none
+    mov eax, dword [rax + t.RspRegDesc.regnum]
+    mov dword [rbx + TracerA64Work.v_regnum + r13*4], eax
+    jmp .i_v_nx
+.i_v_none:
+    mov dword [rbx + TracerA64Work.v_regnum + r13*4], TR_A64_REG_NONE
+.i_v_nx:
+    inc r13d
+    jmp .i_v_lp
+
+.i_ret:
+    add rsp, 24
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// _ta64_capture_fp_sve_deltas(rdi=TracerA64Work*, rsi=delta_pos, rdx=is_step0, rcx=delta_cnt_ptr) -> rax=new_delta_pos
+_ta64_capture_fp_sve_deltas:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 64
+    // [rsp+0]  is_step0
+    // [rsp+8]  delta_cnt_ptr
+    // [rsp+16] cur_fpcr (u32), [rsp+20] cur_fpsr (u32)
+    // [rsp+24] cur_vl (u32),   [rsp+28] cur_evid (u32)
+    // [rsp+32] KdbrA64ZEncDesc (16B)
+    // [rsp+48] tmp_reg (8B)
+    mov rbx, rdi
+    mov r12, rsi                // cur_delta_pos
+    mov qword [rsp + 0], rdx
+    mov qword [rsp + 8], rcx
+    mov dword [rsp + 16], 0
+    mov dword [rsp + 20], 0
+    mov dword [rsp + 24], 0
+    mov dword [rsp + 28], 0
+
+    // 1. Read FPCR & FPSR if exposed
+    mov esi, dword [rbx + TracerA64Work.fpcr_regnum]
+    cmp esi, TR_A64_REG_NONE
+    je .cap_chk_sve
+    mov qword [rsp + 48], 0
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rdx, [rsp + 48]
+    mov ecx, 8
+    call rcli.rsp_read_reg
+    cmp rax, 4
+    jl .cap_chk_sve
+    mov eax, dword [rsp + 48]
+    mov dword [rsp + 16], eax
+
+    mov esi, dword [rbx + TracerA64Work.fpsr_regnum]
+    cmp esi, TR_A64_REG_NONE
+    je .cap_chk_sve
+    mov qword [rsp + 48], 0
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rdx, [rsp + 48]
+    mov ecx, 8
+    call rcli.rsp_read_reg
+    cmp rax, 4
+    jl .cap_chk_sve
+    mov eax, dword [rsp + 48]
+    mov dword [rsp + 20], eax
+    or dword [rsp + 28], rsc.A64_FP_EVID_FP_FLAGS
+
+.cap_chk_sve:
+    cmp dword [rbx + TracerA64Work.has_sve], 0
+    je .cap_chk_v
+    // SVE: read vg -> vl_bytes = clamp(vg * 8, 16, 256)
+    mov r14d, 16
+    mov esi, dword [rbx + TracerA64Work.vg_regnum]
+    cmp esi, TR_A64_REG_NONE
+    je .cap_vl_ok
+    mov qword [rsp + 48], 0
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rdx, [rsp + 48]
+    mov ecx, 8
+    call rcli.rsp_read_reg
+    cmp rax, 4
+    jl .cap_vl_ok
+    mov rax, qword [rsp + 48]
+    shl rax, 3
+    cmp rax, 16
+    jb .cap_vl_ok
+    cmp rax, 256
+    ja .cap_vl_cap
+    mov r14d, eax
+    jmp .cap_vl_ok
+.cap_vl_cap:
+    mov r14d, 256
+.cap_vl_ok:
+    mov dword [rsp + 24], r14d
+    or dword [rsp + 28], rsc.A64_FP_EVID_SIMD | rsc.A64_FP_EVID_SVE
+    cmp dword [rbx + TracerA64Work.ffr_regnum], TR_A64_REG_NONE
+    je .cap_ctrl_emit
+    or dword [rsp + 28], rsc.A64_FP_EVID_FFR
+    jmp .cap_ctrl_emit
+
+.cap_chk_v:
+    cmp dword [rbx + TracerA64Work.has_v], 0
+    je .cap_ctrl_emit
+    or dword [rsp + 28], rsc.A64_FP_EVID_SIMD
+
+.cap_ctrl_emit:
+    // Emit DELTA_A64_FP_CTRL on step 0 (if any evid) or on any ctrl change
+    mov eax, dword [rsp + 28]
+    test eax, eax
+    jz .cap_done
+    cmp qword [rsp + 0], 0
+    jne .cap_do_ctrl
+    mov ecx, dword [rsp + 16]
+    cmp ecx, dword [rbx + TracerA64Work.prev_fpcr]
+    jne .cap_do_ctrl
+    mov ecx, dword [rsp + 20]
+    cmp ecx, dword [rbx + TracerA64Work.prev_fpsr]
+    jne .cap_do_ctrl
+    mov ecx, dword [rsp + 24]
+    cmp ecx, dword [rbx + TracerA64Work.prev_vl]
+    jne .cap_do_ctrl
+    cmp eax, dword [rbx + TracerA64Work.prev_evid]
+    je .cap_regs
+.cap_do_ctrl:
+    mov ecx, dword [rsp + 20]   // fpsr
+    shl rcx, 32
+    mov eax, dword [rsp + 16]   // fpcr
+    or rcx, rax
+    mov r8d, dword [rsp + 28]   // evid
+    shl r8, 32
+    mov eax, dword [rsp + 24]   // vl
+    or r8, rax
+    lea rdi, [rbx + TracerA64Work.delta_buf]
+    mov rsi, r12
+    mov edx, TR_A64_DELTA_CAP
+    call dcod.kdbr_enc_a64_fp_ctrl
+    test rax, rax
+    js .cap_done
+    mov r12, rax
+    mov rcx, qword [rsp + 8]
+    inc dword [rcx]
+    mov eax, dword [rsp + 16]
+    mov dword [rbx + TracerA64Work.prev_fpcr], eax
+    mov eax, dword [rsp + 20]
+    mov dword [rbx + TracerA64Work.prev_fpsr], eax
+    mov eax, dword [rsp + 24]
+    mov dword [rbx + TracerA64Work.prev_vl], eax
+    mov eax, dword [rsp + 28]
+    mov dword [rbx + TracerA64Work.prev_evid], eax
+
+.cap_regs:
+    cmp dword [rbx + TracerA64Work.has_sve], 0
+    je .cap_v_regs
+
+    // ---- SVE Z0..Z31 ----
+    mov r14d, dword [rsp + 24]  // vl_bytes (16..256)
+    xor r13d, r13d              // i = 0..31
+.cap_z_lp:
+    cmp r13d, 32
+    jae .cap_p_init
+    mov esi, dword [rbx + TracerA64Work.v_regnum + r13*4]
+    cmp esi, TR_A64_REG_NONE
+    je .cap_z_nx
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rdx, [rbx + TracerA64Work.cur_reg_buf]
+    mov ecx, 256
+    call rcli.rsp_read_reg
+    cmp rax, r14
+    jl .cap_z_nx
+
+    // XOR cur_reg_buf[0..vl-1] with prev_z[i*256..], find changed 8B-aligned [first, last)
+    mov rbp, r13
+    shl rbp, 8                  // i * 256
+    lea r8, [rbx + TracerA64Work.prev_z + rbp]
+    lea r9, [rbx + TracerA64Work.cur_reg_buf]
+    lea r10, [rbx + TracerA64Work.xor_buf]
+    mov r15d, -1                // first_nz = -1
+    xor ecx, ecx                // last_nz = 0
+    xor edx, edx                // off = 0
+.cap_z_xor:
+    cmp edx, r14d
+    jae .cap_z_chk
+    mov rax, qword [r9 + rdx]
+    xor rax, qword [r8 + rdx]
+    mov qword [r10 + rdx], rax
+    test rax, rax
+    jz .cap_z_xnx
+    cmp r15d, -1
+    jne .cap_z_setl
+    mov r15d, edx
+.cap_z_setl:
+    lea ecx, [edx + 8]
+.cap_z_xnx:
+    add edx, 8
+    jmp .cap_z_xor
+
+.cap_z_chk:
+    cmp r15d, -1
+    je .cap_z_nx
+    // Update prev_z[i] and emit DELTA_A64_ZREG for slice [r15d, ecx)
+    push rcx
+    mov rdi, r8
+    mov rsi, r9
+    mov edx, r14d
+    call mem.copy
+    pop rcx
+
+    sub ecx, r15d               // len
+    lea rax, [rbx + TracerA64Work.xor_buf + r15]
+    mov qword [rsp + 32 + dcod.KdbrA64ZEncDesc.xor_ptr], rax
+    mov word  [rsp + 32 + dcod.KdbrA64ZEncDesc.reg_idx], r13w
+    mov word  [rsp + 32 + dcod.KdbrA64ZEncDesc.vl_bytes], r14w
+    mov word  [rsp + 32 + dcod.KdbrA64ZEncDesc.offset], r15w
+    mov word  [rsp + 32 + dcod.KdbrA64ZEncDesc.len], cx
+    lea rdi, [rbx + TracerA64Work.delta_buf]
+    mov rsi, r12
+    mov edx, TR_A64_DELTA_CAP
+    lea rcx, [rsp + 32]
+    call dcod.kdbr_enc_a64_zreg
+    test rax, rax
+    js .cap_done
+    mov r12, rax
+    mov rcx, qword [rsp + 8]
+    inc dword [rcx]
+.cap_z_nx:
+    inc r13d
+    jmp .cap_z_lp
+
+.cap_p_init:
+    // ---- SVE P0..P15 ----
+    mov r14d, dword [rsp + 24]
+    shr r14d, 3                 // pl_bytes = vl / 8 (2..32)
+    xor r13d, r13d
+.cap_p_lp:
+    cmp r13d, 16
+    jae .cap_ffr
+    mov esi, dword [rbx + TracerA64Work.p_regnum + r13*4]
+    cmp esi, TR_A64_REG_NONE
+    je .cap_p_nx
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rdx, [rbx + TracerA64Work.cur_reg_buf]
+    mov ecx, 32
+    call rcli.rsp_read_reg
+    cmp rax, r14
+    jl .cap_p_nx
+
+    mov rbp, r13
+    shl rbp, 5                  // p * 32
+    lea r8, [rbx + TracerA64Work.prev_p + rbp]
+    lea r9, [rbx + TracerA64Work.cur_reg_buf]
+    lea r10, [rbx + TracerA64Work.xor_buf]
+    xor ecx, ecx                // any_nz
+    xor edx, edx
+.cap_p_xor:
+    cmp edx, r14d
+    jae .cap_p_chk
+    movzx eax, byte [r9 + rdx]
+    xor al, byte [r8 + rdx]
+    mov byte [r10 + rdx], al
+    or ecx, eax
+    inc edx
+    jmp .cap_p_xor
+.cap_p_chk:
+    test ecx, ecx
+    jz .cap_p_nx
+    mov rdi, r8
+    mov rsi, r9
+    mov edx, r14d
+    call mem.copy
+    mov ecx, r14d
+    shl ecx, 16
+    or ecx, r13d
+    lea rdi, [rbx + TracerA64Work.delta_buf]
+    mov rsi, r12
+    mov edx, TR_A64_DELTA_CAP
+    lea r8, [rbx + TracerA64Work.xor_buf]
+    call dcod.kdbr_enc_a64_preg
+    test rax, rax
+    js .cap_done
+    mov r12, rax
+    mov rcx, qword [rsp + 8]
+    inc dword [rcx]
+.cap_p_nx:
+    inc r13d
+    jmp .cap_p_lp
+
+.cap_ffr:
+    // ---- SVE FFR ----
+    mov esi, dword [rbx + TracerA64Work.ffr_regnum]
+    cmp esi, TR_A64_REG_NONE
+    je .cap_done
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rdx, [rbx + TracerA64Work.cur_reg_buf]
+    mov ecx, 32
+    call rcli.rsp_read_reg
+    cmp rax, r14
+    jl .cap_done
+    lea r8, [rbx + TracerA64Work.prev_ffr]
+    lea r9, [rbx + TracerA64Work.cur_reg_buf]
+    lea r10, [rbx + TracerA64Work.xor_buf]
+    xor ecx, ecx
+    xor edx, edx
+.cap_f_xor:
+    cmp edx, r14d
+    jae .cap_f_chk
+    movzx eax, byte [r9 + rdx]
+    xor al, byte [r8 + rdx]
+    mov byte [r10 + rdx], al
+    or ecx, eax
+    inc edx
+    jmp .cap_f_xor
+.cap_f_chk:
+    test ecx, ecx
+    jz .cap_done
+    mov rdi, r8
+    mov rsi, r9
+    mov edx, r14d
+    call mem.copy
+    lea rdi, [rbx + TracerA64Work.delta_buf]
+    mov rsi, r12
+    mov edx, TR_A64_DELTA_CAP
+    mov ecx, r14d
+    lea r8, [rbx + TracerA64Work.xor_buf]
+    call dcod.kdbr_enc_a64_ffr
+    test rax, rax
+    js .cap_done
+    mov r12, rax
+    mov rcx, qword [rsp + 8]
+    inc dword [rcx]
+    jmp .cap_done
+
+.cap_v_regs:
+    // ---- Non-SVE V0..V31 ----
+    cmp dword [rbx + TracerA64Work.has_v], 0
+    je .cap_done
+    xor r13d, r13d
+.cap_v_lp:
+    cmp r13d, 32
+    jae .cap_done
+    mov esi, dword [rbx + TracerA64Work.v_regnum + r13*4]
+    cmp esi, TR_A64_REG_NONE
+    je .cap_v_nx
+    lea rdi, [rbx + TracerA64Work.rsp]
+    lea rdx, [rbx + TracerA64Work.cur_reg_buf]
+    mov ecx, 16
+    call rcli.rsp_read_reg
+    cmp rax, 16
+    jl .cap_v_nx
+
+    mov rbp, r13
+    shl rbp, 4                  // i * 16
+    mov r8, qword [rbx + TracerA64Work.cur_reg_buf + 0]
+    mov r9, qword [rbx + TracerA64Work.cur_reg_buf + 8]
+    mov rax, r8
+    xor rax, qword [rbx + TracerA64Work.prev_z + rbp + 0]
+    mov rdx, r9
+    xor rdx, qword [rbx + TracerA64Work.prev_z + rbp + 8]
+    mov rcx, rax
+    or rcx, rdx
+    jz .cap_v_nx
+
+    mov qword [rbx + TracerA64Work.prev_z + rbp + 0], r8
+    mov qword [rbx + TracerA64Work.prev_z + rbp + 8], r9
+    mov r8, rax                 // xor_lo
+    mov r9, rdx                 // xor_hi
+    lea rdi, [rbx + TracerA64Work.delta_buf]
+    mov rsi, r12
+    mov edx, TR_A64_DELTA_CAP
+    mov ecx, r13d
+    call dcod.kdbr_enc_a64_vreg
+    test rax, rax
+    js .cap_done
+    mov r12, rax
+    mov rcx, qword [rsp + 8]
+    inc dword [rcx]
+.cap_v_nx:
+    inc r13d
+    jmp .cap_v_lp
+
+.cap_done:
+    mov rax, r12
+    add rsp, 64
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
 
 // trace_record_a64(rdi=TracerA64Work*, rsi=port, rdx=out_ktr_path, rcx=max_steps) -> rax=steps_or_neg
 trace_record_a64:
@@ -67,7 +702,7 @@ trace_record_a64:
     push r13
     push r14
     push r15
-    sub rsp, 104
+    sub rsp, 120
     // [rsp+0]  out_ktr_path
     // [rsp+8]  max_steps
     // [rsp+16] steps_recorded
@@ -77,6 +712,9 @@ trace_record_a64:
     // [rsp+48] pending_kind (u32), [rsp+52] step_exited (u32)
     // [rsp+56] pending_ea
     // [rsp+64] pending_len (u32), [rsp+68] pending_sysno (u32)
+    // [rsp+72..103] KdbrMemEncDesc (32B)
+    // [rsp+104] step_delta_cnt (u32), [rsp+108] step_hdr_ok (u32)
+    // [rsp+112] step_hdr_pos (u64)
 
     mov rbx, rdi                // TracerA64Work*
     mov r12, rsi                // port
@@ -122,6 +760,10 @@ trace_record_a64:
     call rcli.rsp_handshake
     test rax, rax
     js .err_proto
+
+    // Fetch target.xml and resolve AArch64 FP/SIMD/SVE/FFR regnums
+    mov rdi, rbx
+    call _ta64_init_fp_sve
 
     // Create output KTR file (source_id = 2 for aarch64)
     lea rdi, [rbx + TracerA64Work.writer]
@@ -256,6 +898,33 @@ trace_record_a64:
     mov dword [rsp + 48], 3     // unk_decode
 
 .a64_pre_done:
+    // Begin step delta record and capture pre-step A64 FP/SIMD/SVE deltas BEFORE rsp_step
+    mov dword [rsp + 104], 0    // step_delta_cnt = 0
+    mov dword [rsp + 108], 0    // step_hdr_ok = 0
+    mov r13, qword [rsp + 32]   // delta_pos
+    mov qword [rsp + 112], r13  // step_hdr_pos
+    lea rdi, [rbx + TracerA64Work.delta_buf]
+    mov rsi, r13
+    mov edx, TR_A64_DELTA_CAP
+    mov rcx, qword [r14 + dt.KtrRegSnapA64.pc]
+    mov r8d, rsc.STEP_FL_RETIRED
+    call dcod.kdbr_enc_step_begin
+    test rax, rax
+    js .a64_do_step
+    mov dword [rsp + 108], 1
+    mov r13, rax
+
+    // Capture FP/SIMD/SVE/FFR XOR deltas (state at step t)
+    mov rdi, rbx
+    mov rsi, r13
+    xor edx, edx
+    cmp qword [rsp + 16], 0
+    sete dl                     // is_step0 = (steps_recorded == 0)
+    lea rcx, [rsp + 104]        // &step_delta_cnt
+    call _ta64_capture_fp_sve_deltas
+    mov r13, rax
+
+.a64_do_step:
     // Execute single step now so we can read post-step memory for DELTA_MEM
     mov dword [rsp + 52], 0
     lea rdi, [rbx + TracerA64Work.rsp]
@@ -272,22 +941,13 @@ trace_record_a64:
     mov dword [rsp + 52], 1
 
 .a64_rec_delta:
-    mov r13, qword [rsp + 32]   // delta_pos
-    // Append compact v2 KdbrStepHdrV2 + optional delta sub-record via shared replay/delta_codec.asm
-    mov r15, r13                // hdr_pos
-    lea rdi, [rbx + TracerA64Work.delta_buf]
-    mov rsi, r15
-    mov edx, TR_A64_DELTA_CAP
-    mov rcx, qword [r14 + dt.KtrRegSnapA64.pc]
-    mov r8d, rsc.STEP_FL_RETIRED
-    call dcod.kdbr_enc_step_begin
-    test rax, rax
-    js .a64_skip_delta
-    mov r13, rax                // cur_pos after step hdr
+    cmp dword [rsp + 108], 0
+    je .a64_skip_delta
+    mov r15, qword [rsp + 112]  // hdr_pos
 
     mov eax, dword [rsp + 48]
     test eax, eax
-    jz .a64_delta_done
+    jz .a64_fin_step_hdr
     cmp eax, 1
     jne .a64_emit_unk
     cmp dword [rsp + 52], 0
@@ -319,15 +979,10 @@ trace_record_a64:
     lea rcx, [rsp + 72]
     call dcod.kdbr_enc_mem
     test rax, rax
-    js .a64_skip_delta
+    js .a64_fin_step_hdr
     mov r13, rax
-    lea rdi, [rbx + TracerA64Work.delta_buf]
-    mov rsi, r15
-    mov rdx, r13
-    mov ecx, 1
-    xor r8d, r8d
-    call dcod.kdbr_enc_step_end
-    jmp .a64_delta_done
+    inc dword [rsp + 104]
+    jmp .a64_fin_step_hdr
 
 .a64_emit_unk:
     mov r9d, dword [rsp + 68]
@@ -341,13 +996,23 @@ trace_record_a64:
     mov r8d, dword [rsp + 64]
     call dcod.kdbr_enc_mem_unk
     test rax, rax
-    js .a64_skip_delta
+    js .a64_fin_step_hdr
     mov r13, rax
+    inc dword [rsp + 104]
     lea rdi, [rbx + TracerA64Work.delta_buf]
     mov rsi, r15
     mov rdx, r13
-    mov ecx, 1
+    mov ecx, dword [rsp + 104]
     mov r8d, rsc.STEP_FL_UNKNOWN_MEM
+    call dcod.kdbr_enc_step_end
+    jmp .a64_delta_done
+
+.a64_fin_step_hdr:
+    lea rdi, [rbx + TracerA64Work.delta_buf]
+    mov rsi, r15
+    mov rdx, r13
+    mov ecx, dword [rsp + 104]
+    xor r8d, r8d
     call dcod.kdbr_enc_step_end
 
 .a64_delta_done:
@@ -358,41 +1023,46 @@ trace_record_a64:
     cmp dword [rsp + 52], 0
     jne .flush_end
     cmp qword [rsp + 24], TR_A64_BATCH
+    jae .flush_batch
+    cmp qword [rsp + 32], TR_A64_DELTA_CAP - 12288
     jb .step_lp
 
-    // Flush REG_IMAGE + CODE + BLOB ("KDRD") chunks
+.flush_batch:
+    // Flush REG_IMAGE + CODE + BLOB ("KDRD" v3) chunks for current batch_cnt
+    mov r8, qword [rsp + 24]
+    mov rcx, r8
+    imul rcx, dt.KtrRegSnapA64.SIZE
     lea rdi, [rbx + TracerA64Work.writer]
     mov esi, kfmt.KTR_CHUNK_REG_IMAGE
     lea rdx, [rbx + TracerA64Work.batch]
-    mov ecx, TR_A64_BATCH * dt.KtrRegSnapA64.SIZE
-    mov r8d, TR_A64_BATCH
     call kmini.ktr_mini_write_chunk
     test rax, rax
     js .err_io
 
+    mov r8, qword [rsp + 24]
+    mov rcx, r8
+    imul rcx, dt.KtrStepCode.SIZE
     lea rdi, [rbx + TracerA64Work.writer]
     mov esi, kfmt.KTR_CHUNK_CODE
     lea rdx, [rbx + TracerA64Work.code_batch]
-    mov ecx, TR_A64_BATCH * dt.KtrStepCode.SIZE
-    mov r8d, TR_A64_BATCH
     call kmini.ktr_mini_write_chunk
     test rax, rax
     js .err_io
 
     lea rdi, [rbx + TracerA64Work.delta_buf]
-    mov esi, TR_A64_BATCH
+    mov rsi, qword [rsp + 24]
     mov rdx, qword [rsp + 40]
     mov rcx, qword [rsp + 16]
     dec rcx
     mov r8, qword [rsp + 32]
     sub r8, rsc.KdbrDeltaChunkHdr.SIZE
     xor r9d, r9d
-    call dcod.kdbr_enc_chunk_hdr
+    call dcod.kdbr_enc_chunk_hdr_v3
     lea rdi, [rbx + TracerA64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
     lea rdx, [rbx + TracerA64Work.delta_buf]
     mov rcx, qword [rsp + 32]
-    mov r8d, TR_A64_BATCH
+    mov r8, qword [rsp + 24]
     call kmini.ktr_mini_write_chunk
     test rax, rax
     js .err_io
@@ -430,7 +1100,7 @@ trace_record_a64:
     mov r8, qword [rsp + 32]
     sub r8, rsc.KdbrDeltaChunkHdr.SIZE
     xor r9d, r9d
-    call dcod.kdbr_enc_chunk_hdr
+    call dcod.kdbr_enc_chunk_hdr_v3
     lea rdi, [rbx + TracerA64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
     lea rdx, [rbx + TracerA64Work.delta_buf]
@@ -453,7 +1123,7 @@ trace_record_a64:
 .err_io:
     mov rax, -6
 .ret:
-    add rsp, 104
+    add rsp, 120
     pop r15
     pop r14
     pop r13
