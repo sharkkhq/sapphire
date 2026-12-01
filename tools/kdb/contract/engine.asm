@@ -760,20 +760,39 @@ ct_on_step:
 
 .os_defs:
     // 2. Track written GP / VEC registers for output definedness
+    // In Intel operand order, operand 0 is destination for non-CF, non-CMP/TEST/PUSH instructions.
     movzx ecx, byte [rsp + 32 + t.X86Insn.op_count]
     test ecx, ecx
     jz .os_done
-    xor eax, eax                // op_idx = 0
-.os_op_lp:
-    cmp eax, ecx
-    jae .os_done
-    mov rdx, rax
-    shl rdx, 5                  // * 32 (X86Operand.SIZE)
-    lea rsi, [rsp + 32 + t.X86Insn.operands + rdx]
+    cmp byte [rsp + 32 + t.X86Insn.cf_class], t.CF_NONE
+    jne .os_done
+    // Exclude non-writing 1-byte opcodes: cmp (38..3D), test (84..85, A8..A9), push (50..57)
+    cmp byte [rsp + 32 + t.X86Insn.opcode_map], t.MAP_1B
+    jne .os_op0_wr
+    movzx eax, byte [rsp + 32 + t.X86Insn.opcode]
+    cmp eax, 0x38
+    jb .os_chk_push
+    cmp eax, 0x3D
+    jbe .os_done
+.os_chk_push:
+    cmp eax, 0x50
+    jb .os_chk_test
+    cmp eax, 0x57
+    jbe .os_done
+.os_chk_test:
+    cmp eax, 0x84
+    je .os_done
+    cmp eax, 0x85
+    je .os_done
+    cmp eax, 0xA8
+    je .os_done
+    cmp eax, 0xA9
+    je .os_done
+
+.os_op0_wr:
+    lea rsi, [rsp + 32 + t.X86Insn.operands]
     cmp byte [rsi + t.X86Operand.kind], t.OP_REG
-    jne .os_op_nx
-    test byte [rsi + t.X86Operand.access], t.ACC_WRITE
-    jz .os_op_nx
+    jne .os_done
     movzx edi, byte [rsi + t.X86Operand.reg_class]
     movzx edx, byte [rsi + t.X86Operand.reg_id]
     cmp edi, t.RC_GP
@@ -784,19 +803,16 @@ ct_on_step:
     je .os_def_vec
     cmp edi, t.RC_ZMM
     je .os_def_vec
-    jmp .os_op_nx
+    jmp .os_done
 .os_def_gp:
     cmp edx, 16
-    jae .os_op_nx
+    jae .os_done
     bts qword [r13 + ct.ContractActivation.def_gp_mask], rdx
-    jmp .os_op_nx
+    jmp .os_done
 .os_def_vec:
     cmp edx, 32
-    jae .os_op_nx
+    jae .os_done
     bts qword [r13 + ct.ContractActivation.def_vec_mask], rdx
-.os_op_nx:
-    inc eax
-    jmp .os_op_lp
 
 .os_done:
     add rsp, 240
@@ -1485,10 +1501,14 @@ ct_on_exit:
     call _ct_check_single_exit
     add qword [rsp + 2048], rax
 
-    // Check tail_parent_id before deactivating
+    // Check tail_parent_id before deactivating; propagate defined outputs to caller/tail-parent
+    mov r8, qword [r15 + ct.ContractActivation.def_gp_mask]
+    mov r9, qword [r15 + ct.ContractActivation.def_vec_mask]
     mov eax, dword [r15 + ct.ContractActivation.tail_parent_id]
     mov dword [r15 + ct.ContractActivation.active], 0
     push rax
+    push r8
+    push r9
 
     // Pop inactive slots from top of active_cnt stack
 .oe_pop:
@@ -1503,6 +1523,22 @@ ct_on_exit:
     dec dword [rbx + ct.ContractEngine.active_cnt]
     jmp .oe_pop
 .oe_pop_done:
+    pop r9
+    pop r8
+    // Propagate callee's defined GP/VEC registers to new top active caller (if any)
+    mov ecx, dword [rbx + ct.ContractEngine.active_cnt]
+    test ecx, ecx
+    jz .oe_chk_tp
+    lea esi, [ecx - 1]
+    mov rdi, rbx
+    push r8
+    push r9
+    call ct_act_ptr
+    pop r9
+    pop r8
+    or qword [rax + ct.ContractActivation.def_gp_mask], r8
+    or qword [rax + ct.ContractActivation.def_vec_mask], r9
+.oe_chk_tp:
     pop rax                     // tail_parent_id
     test eax, eax
     jz .oe_done
@@ -1587,7 +1623,7 @@ ct_on_unwind:
     mov rax, qword [r15 + ct.ContractActivation.entry_rsp]
     add rax, 8
     cmp r12, rax
-    jbe .uw_done                // top activation still below current_rsp
+    jb .uw_done                 // top activation still below current_rsp
 
     // Unwound past this activation!
     mov rdi, rsp
