@@ -1,0 +1,299 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+KY="${KY:-./kyogre}"
+TMP="_tmp_test_imports_$$"
+trap 'rm -rf "$TMP"' EXIT
+mkdir -p "$TMP"
+
+echo "=== 1. Same alias, different targets in different modules ==="
+mkdir -p "$TMP/s1/dx" "$TMP/s1/dy" "$TMP/s1/dz"
+cat > "$TMP/s1/dx/types.asm" <<'EOF'
+VAL = 0x11
+struct Rec
+    a: u64
+end
+region text
+fn:
+    mov x0, VAL
+    ret
+dead_x:
+    mov x0, 0x99
+    ret
+end
+EOF
+cat > "$TMP/s1/dy/types.asm" <<'EOF'
+VAL = 0x22
+struct Rec
+    a: u64
+    b: u64
+end
+region text
+fn:
+    mov x0, VAL
+    ret
+dead_y:
+    mov x0, 0x88
+    ret
+end
+EOF
+cat > "$TMP/s1/dz/types.asm" <<'EOF'
+VAL = 0x33
+region text
+fn:
+    mov x0, VAL
+    ret
+end
+EOF
+cat > "$TMP/s1/mod_a.asm" <<'EOF'
+import "dx/types.asm" as t
+import "dz/types.asm" as S
+struct WrapA
+    r: t.Rec
+end
+assert WrapA.SIZE == 8
+alias pub_fn = t.fn
+region text
+call_a:
+    mov x0, t.VAL
+    b t.fn
+end
+EOF
+cat > "$TMP/s1/mod_b.asm" <<'EOF'
+import "dy/types.asm" as t
+// Must NOT collide with mod_a's private alias `S`!
+struct S
+    x: u32
+    y: u32
+end
+assert S.SIZE == 8
+struct WrapB
+    r: t.Rec
+end
+assert WrapB.SIZE == 16
+alias pub_fn = t.fn
+region text
+call_b:
+    mov x0, t.VAL + S.SIZE
+    b t.fn
+end
+EOF
+cat > "$TMP/s1/mod_c.asm" <<'EOF'
+import "dz/types.asm" as t
+region text
+call_c:
+    mov x0, t.VAL
+    b t.fn
+end
+EOF
+cat > "$TMP/s1/main.asm" <<'EOF'
+import "mod_a.asm" as ma
+import "mod_b.asm" as mb
+import "mod_c.asm" as mc
+import "dx/types.asm" as tx
+import "dy/types.asm" as ty
+import "dz/types.asm" as tz
+_start:
+    bl ma.call_a
+    bl mb.call_b
+    bl mc.call_c
+    bl ma.pub_fn
+    bl mb.pub_fn
+    ret
+emit ma.text
+emit mb.text
+emit mc.text
+emit tx.text
+emit ty.text
+emit tz.text
+EOF
+
+"$KY" as --arch aarch64 --raw --map "$TMP/s1_a.map" --list "$TMP/s1_a.lst" --kdbg "$TMP/s1_a.kdbg" "$TMP/s1/main.asm" -o "$TMP/s1_a.bin"
+"$KY" as --arch aarch64 --raw --map "$TMP/s1_b.map" --list "$TMP/s1_b.lst" --kdbg "$TMP/s1_b.kdbg" "$TMP/s1/main.asm" -o "$TMP/s1_b.bin"
+cmp "$TMP/s1_a.bin" "$TMP/s1_b.bin"
+cmp "$TMP/s1_a.map" "$TMP/s1_b.map"
+cmp "$TMP/s1_a.lst" "$TMP/s1_b.lst"
+cmp "$TMP/s1_a.kdbg" "$TMP/s1_b.kdbg"
+
+# Verify --map module names and qualified symbol names are all unique (no collisions across dx/dy/dz)
+python3 - "$TMP/s1_a.map" "$TMP/s1_a.kdbg" <<'PY'
+import sys, re, struct
+
+map_text = open(sys.argv[1]).read()
+mods = re.findall(r'^module (\S+)\s+', map_text, re.M)
+assert len(mods) == len(set(mods)), f"Duplicate module names in --map: {mods}"
+assert len(mods) >= 7, f"Expected >=7 modules in --map, got {mods}"
+
+syms = re.findall(r'^0x[0-9a-fA-F]+\s+(\S+)$', map_text, re.M)
+assert len(syms) == len(set(syms)), f"Duplicate qualified symbols in --map: {syms}"
+
+# Verify --kdbg header magic and non-empty deterministic output
+kdbg = open(sys.argv[2], "rb").read()
+assert kdbg[:4] == b"KDBG", f"Bad KDBG magic: {kdbg[:4]!r}"
+PY
+
+# Verify --gc works across colliding lexical aliases and prunes dead_x / dead_y
+"$KY" as --arch aarch64 --raw --gc --map "$TMP/s1_gc.map" "$TMP/s1/main.asm" -o "$TMP/s1_gc.bin"
+if grep -q 'dead_x\|dead_y' "$TMP/s1_gc.map"; then
+    echo "FAIL: --gc failed to prune dead_x/dead_y across colliding aliases"
+    cat "$TMP/s1_gc.map"
+    exit 1
+fi
+echo "PASS: same alias different targets + alias directive + structs + --gc + deterministic --map/--list/--kdbg"
+
+echo "=== 2. Same module imported under different aliases (cross-file and same-file) ==="
+mkdir -p "$TMP/s2"
+cat > "$TMP/s2/shared.asm" <<'EOF'
+MAGIC = 0x55
+region text
+helper:
+    mov x0, MAGIC
+    ret
+end
+EOF
+cat > "$TMP/s2/u1.asm" <<'EOF'
+import "shared.asm" as sh_one
+region text
+f1:
+    b sh_one.helper
+end
+EOF
+cat > "$TMP/s2/u2.asm" <<'EOF'
+import "shared.asm" as sh_two
+region text
+f2:
+    b sh_two.helper
+end
+EOF
+cat > "$TMP/s2/main.asm" <<'EOF'
+import "shared.asm" as a
+import "shared.asm" as b
+import "u1.asm" as u1
+import "u2.asm" as u2
+assert a.MAGIC == b.MAGIC
+assert a.helper == b.helper
+_start:
+    bl a.helper
+    bl b.helper
+    bl u1.f1
+    bl u2.f2
+    ret
+emit a.text
+emit u1.text
+emit u2.text
+EOF
+"$KY" as --arch aarch64 --raw --map "$TMP/s2.map" "$TMP/s2/main.asm" -o "$TMP/s2.bin"
+# shared.asm must appear only ONCE in --map
+test "$(grep -c 'shared\.asm' "$TMP/s2.map")" -eq 1 || { echo "FAIL: shared.asm emitted/loaded more than once"; cat "$TMP/s2.map"; exit 1; }
+echo "PASS: same module under different aliases de-duplicated cleanly"
+
+echo "=== 3. Diamond imports ==="
+mkdir -p "$TMP/s3"
+cat > "$TMP/s3/base.asm" <<'EOF'
+BASE_K = 42
+region text
+base_fn:
+    mov x0, BASE_K
+    ret
+end
+EOF
+cat > "$TMP/s3/left.asm" <<'EOF'
+import "base.asm" as b
+LEFT_K = b.BASE_K + 1
+region text
+left_fn:
+    b b.base_fn
+end
+EOF
+cat > "$TMP/s3/right.asm" <<'EOF'
+import "base.asm" as b_alt
+RIGHT_K = b_alt.BASE_K + 2
+region text
+right_fn:
+    b b_alt.base_fn
+end
+EOF
+cat > "$TMP/s3/main.asm" <<'EOF'
+import "left.asm" as L
+import "right.asm" as R
+import "base.asm" as B
+assert L.LEFT_K == 43
+assert R.RIGHT_K == 44
+_start:
+    bl L.left_fn
+    bl R.right_fn
+    ret
+emit L.text
+emit R.text
+emit B.text
+EOF
+"$KY" as --arch aarch64 --raw --map "$TMP/s3.map" "$TMP/s3/main.asm" -o "$TMP/s3.bin"
+test "$(grep -c 'base\.asm' "$TMP/s3.map")" -eq 1 || { echo "FAIL: diamond base.asm loaded more than once"; cat "$TMP/s3.map"; exit 1; }
+echo "PASS: diamond imports verified"
+
+echo "=== 4. Nested imports reusing same alias name ==="
+mkdir -p "$TMP/s4"
+cat > "$TMP/s4/l3.asm" <<'EOF'
+V = 3
+EOF
+cat > "$TMP/s4/l2.asm" <<'EOF'
+import "l3.asm" as x
+V = x.V + 20
+EOF
+cat > "$TMP/s4/l1.asm" <<'EOF'
+import "l2.asm" as x
+V = x.V + 100
+EOF
+cat > "$TMP/s4/main.asm" <<'EOF'
+import "l1.asm" as x
+assert x.V == 123
+    mov x0, x.V
+    ret
+EOF
+"$KY" as --arch aarch64 --raw "$TMP/s4/main.asm" -o "$TMP/s4.bin"
+echo "PASS: nested imports reusing same alias verified"
+
+echo "=== 5. Negative checks: true ambiguity in one file & no lexical leakage ==="
+mkdir -p "$TMP/s5/d1" "$TMP/s5/d2"
+printf 'A = 1\n' > "$TMP/s5/d1/same.asm"
+printf 'A = 2\n' > "$TMP/s5/d2/same.asm"
+
+# 5a. Same explicit alias for two distinct files in one file -> MUST fail
+cat > "$TMP/s5/ambig_alias.asm" <<'EOF'
+import "d1/same.asm" as t
+import "d2/same.asm" as t
+    ret
+EOF
+if "$KY" as --arch aarch64 --raw "$TMP/s5/ambig_alias.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
+    echo "FAIL: expected error on duplicate alias in one file"
+    exit 1
+fi
+
+# 5b. Same implicit basename for two distinct files in one file -> MUST fail
+cat > "$TMP/s5/ambig_bare.asm" <<'EOF'
+import "d1/same.asm"
+import "d2/same.asm"
+    ret
+EOF
+if "$KY" as --arch aarch64 --raw "$TMP/s5/ambig_bare.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
+    echo "FAIL: expected error on duplicate bare module name in one file"
+    exit 1
+fi
+
+# 5c. Lexical non-leakage: main cannot use mod_a's private alias `t`
+cat > "$TMP/s5/leak_child.asm" <<'EOF'
+import "d1/same.asm" as priv
+V = priv.A
+EOF
+cat > "$TMP/s5/leak_main.asm" <<'EOF'
+import "leak_child.asm" as c
+    mov x0, priv.A
+    ret
+EOF
+if "$KY" as --arch aarch64 --raw "$TMP/s5/leak_main.asm" -o "$TMP/s5/out.bin" 2>"$TMP/s5/err"; then
+    echo "FAIL: child's private alias leaked into parent module"
+    exit 1
+fi
+echo "PASS: all negative ambiguity and lexical-scoping checks passed"
+echo "ALL IMPORT ALIAS TESTS PASSED!"

@@ -55,7 +55,13 @@ In 64-bit code a register-free memory operand naming an image address defaults t
 
 Each source file contributes one namespace, named for its filename without the extension. An unqualified name resolves in the current file. `console.write` resolves the ordinary label or constant `write` in `console.asm`. Every ordinary name is available by qualification. Dot-local labels are private to their enclosing label.
 
-`include "path.asm"` emits that file at the current position. Paths resolve relative to the containing file. The included file starts with its own label scope and inherits the active `bits` setting. Returning from it restores the caller’s label scope and mode. Each file is placed once per image. Duplicate placement, include cycles, invalid module names, and two distinct files with the same module name are errors. References may precede the include. Two modules can call one another with a single include of each from the root.
+`include "path.asm"` emits that file at the current position. Paths resolve relative to the containing file. The included file starts with its own label scope and inherits the active `bits` setting. Returning from it restores the caller’s label scope and mode. Each file is placed once per image. Duplicate placement, include cycles, and invalid module names are errors. References may precede the include. Two modules can call one another with a single include of each from the root.
+
+`import "path.asm" [as alias]` and `include [once] "path.asm" [as alias]` bind `alias` (or the path's filename stem if `as` is omitted) **lexically to the importing/including file**:
+- Two different modules may bind the same alias (e.g. `t` or `fmt`) to different target files without collision; an imported module's aliases never leak into other modules.
+- The same target file may be imported under different aliases (across modules or within the same file); `import` and `include once` de-duplicate by canonical normalized path so the module is parsed and its regions exist only once.
+- Binding the same alias to two distinct files within the same file is an error.
+- Each loaded module keeps a deterministic, unique canonical name for `--map`, `--list`, and `--kdbg` output (its initial alias if unused, else its filename stem if unused, else `<alias>#<N>`).
 
 ## Constants and image layout
 

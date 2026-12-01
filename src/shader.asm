@@ -3730,8 +3730,9 @@ emit_as:
     mov x0, x25
     bl core.is_reserved
     cbnz x0, .ea_err_meta
-    mov x0, x25
-    bl core.find_mod_by_name
+    ldr x0, [sp, 88]
+    mov x1, x25
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.ge .ea_err_meta
     str x25, [sp, 112]
@@ -3796,8 +3797,9 @@ emit_as:
     cmp x1, kyogre.SYM_LABEL
     b.ne .ea_ret
     ldr x25, [x0, kyogre.SM_NAME]
-    mov x0, x25
-    bl core.find_mod_by_name
+    ldr x0, [sp, 88]
+    mov x1, x25
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.ge .ea_ret
 

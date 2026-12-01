@@ -718,15 +718,34 @@ struct Module
     name:     u64
     src:      u64
     in_stack: u64
+    aliases:  u64
+    flags:    u64
 end
-assert Module.SIZE == 40
+assert Module.SIZE == 56
 
 MOD_PATH     = Module.path
 MOD_NORM     = Module.norm
 MOD_NAME     = Module.name
 MOD_SRC      = Module.src
 MOD_IN_STACK = Module.in_stack
+MOD_ALIASES  = Module.aliases
+MOD_FLAGS    = Module.flags
 MOD_SIZE     = Module.SIZE
+
+MODF_UNIT    = 1
+
+// ---- Per-Module Lexical Alias Entry ----
+struct ModAlias
+    name:   u64
+    target: u64
+    next:   u64
+end
+assert ModAlias.SIZE == 24
+
+MA_NAME   = ModAlias.name
+MA_TARGET = ModAlias.target
+MA_NEXT   = ModAlias.next
+MA_SIZE   = ModAlias.SIZE
 
 // ---- Symbol Kinds & Struct ----
 enum SymKind
