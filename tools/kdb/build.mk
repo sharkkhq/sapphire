@@ -133,6 +133,11 @@ KDB_SRCS := \
 	tools/kdb/target/kfd/signal.asm \
 	tools/kdb/target/kfd/wave_inspect.asm \
 	tools/kdb/target/kfd/commands.asm \
+	tools/kdb/stub/gpu/rdna2_isa.asm \
+	tools/kdb/stub/gpu/trap_gfx103.asm \
+	tools/kdb/target/kfd/trap.asm \
+	tools/kdb/target/kfd/break.asm \
+	tools/kdb/target/kfd/break_cmd.asm \
 	tools/kdb/capture/gpuperf/abi.asm \
 	tools/kdb/capture/gpuperf/pm4_emit.asm \
 	tools/kdb/capture/gpuperf/sqtt_dec.asm \
@@ -181,6 +186,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_kfd.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpuunify.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpuperf.sh
+	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpubreak.sh
 
 clean-kdb:
 	rm -f $(KDB_BIN)

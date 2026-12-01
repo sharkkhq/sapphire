@@ -82,6 +82,8 @@ check_entry "tests/kdb/fixtures/kfd/test_kfd_hazard_driver.asm" --arch x86 --abi
 check_entry "tests/kdb/fixtures/kfd/kfd_idle.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_idle.asm"
 check_entry "tests/kdb/fixtures/kfd/kfd_compute.asm"     --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_compute.asm"
 check_entry "tests/kdb/fixtures/kfd/kfd_spin.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm"
+check_entry "tests/kdb/fixtures/gpubreak/test_gpubreak_offline.asm" --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/gpubreak/test_gpubreak_offline.asm"
+check_entry "tests/kdb/fixtures/gpubreak/kfd_gpubreak_fixture.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/gpubreak/kfd_gpubreak_fixture.asm"
 
 # Bare-metal stub images (x86-64, x86-32, x86-16, AArch64)
 check_entry "tests/kdb/fixtures/bare/stubs/x64_image.asm"    --arch x86 -I "$ROOT" "$ROOT/tests/kdb/fixtures/bare/stubs/x64_image.asm"
