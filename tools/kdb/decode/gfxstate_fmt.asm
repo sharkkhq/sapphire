@@ -1626,7 +1626,7 @@ gfx_fmt_draw_depth:
         lea rsi, [rel s_rt_sw]
         call _gf_cstr
         mov esi, dword [r13 + gxs.GfxDrawSnap.db_z_info]
-        shr esi, 20
+        shr esi, g3d.DB_Z_INFO_SW_MODE_SHIFT
         and esi, 0x1f
         mov rdi, r12
         call _gf_sw_mode_name
@@ -1833,7 +1833,7 @@ gfx_fmt_image:
         jne .im_scan_nx
         mov dword [rsp + frame.desc + gimg.GpuImgDesc.format], gimg.GPUIMG_FMT_D32F
         mov eax, dword [r15 + gxs.GfxDrawSnap.db_z_info]
-        shr eax, 20
+        shr eax, g3d.DB_Z_INFO_SW_MODE_SHIFT
         and eax, 0x1f
         mov [rsp + frame.desc + gimg.GpuImgDesc.sw_mode], eax
         mov eax, dword [r15 + gxs.GfxDrawSnap.db_depth_size_xy]
@@ -1841,7 +1841,7 @@ gfx_fmt_image:
         and edx, 0x3fff
         inc edx
         mov [rsp + frame.desc + gimg.GpuImgDesc.width], edx
-        shr eax, 14
+        shr eax, g3d.DB_DEPTH_SIZE_XY_Y_MAX_SHIFT
         and eax, 0x3fff
         inc eax
         mov [rsp + frame.desc + gimg.GpuImgDesc.height], eax
