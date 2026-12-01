@@ -151,7 +151,7 @@ Evaluation returns one of four status codes: `KSP_RES_FALSE (0)`, `KSP_RES_TRUE 
 
 ## 5. C-Free Embedding API (SysV x86-64)
 
-All functions are exported with machine-checked Kyogre `contract` blocks (`kyogre advise --contracts` reports 0 findings):
+All functions (including internal compiler, verifier, VM, stub, and JIT helpers — 43/43 routines) are statically `PROVEN` with zero findings under `kyogre advise --contracts`. The compiler uses an explicit bounded continuation stack (depth ≤32, zero recursion), and the threaded-dispatch VM and stub evaluator verify their read-only jump tables (`// advise:jumptable`) and `KsBindings` callbacks (`// advise:callback` / `// advise:contract`):
 
 | Routine | Arguments | Return (`rax`) |
 |---|---|---|

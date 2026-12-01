@@ -100,6 +100,20 @@ At a direct contracted call, each callee `inputs` register/vector must be define
 
 The same rule applies to x86-64 `call` and AArch64 `bl`. Mechanical call expansion retains source-target metadata so a statically named contracted target can be checked; computed `vcall` destinations remain opaque. Stack `stack_max` and `stack_net` compose at the callsite in the existing proof engine. Contract checking remains a read-only `advise` operation and does not change ordinary assembly bytes.
 
+### Callback population soundness and jump tables
+
+Indirect callback callsites may be annotated with `// advise:contract [mod.]cb_name` referencing a `callback` contract declaration. To make callback contracts sound at population time as well:
+
+- **Callback-typed struct fields**: annotate a struct field with `// advise:callback [mod.]cb_name`. During contract verification, the advisor tracks per-register label and NULL provenance (`lea`/`mov`/`xor` on x86-64; `adr`/`mov`/`xzr` on AArch64). Any store into a callback-typed struct field must store either literal `0` (NULL) or the address of a routine whose contract satisfies behavioral subtyping against `cb_name`:
+  - `fn.inputs ⊆ cb.inputs` (callee requires no extra inputs beyond what callers provide),
+  - `cb.outputs ⊆ fn.outputs` (callee produces all expected outputs),
+  - `(fn.outputs ∪ fn.clobbers) ⊆ (cb.outputs ∪ cb.clobbers)` and flags clobbering is permitted by `cb`,
+  - `fn.stack_max ≤ cb.stack_max` and `fn.stack_net == cb.stack_net` (when specified on `cb`),
+  - `cb.noreturn ⇒ fn.noreturn`.
+  Incompatible targets produce `[VIOLATED]`; untyped register stores or uncontracted targets produce `[UNPROVEN]`.
+- **Static vtable data tables**: annotate a vtable label with `// advise:vtable [mod.]StructName` (or an individual data directive with `// advise:callback [mod.]cb_name`). The advisor verifies every data entry matching a callback-typed field offset against the declared callback contract.
+- **Closed indirect jump tables**: annotate an indirect jump (`jmp` on x86-64, `br` on AArch64) with `// advise:jumptable [mod.]table_label`. The advisor verifies that `table_label` resides in a non-writable region and contains a non-empty sequence of local, same-module, same-region code labels, then propagates the dataflow state to every target label in the table. Writable, empty, missing, or cross-region tables remain `[UNPROVEN]`.
+
 ## Adding a rule
 
 Each rule is a small definition with a stable ID, target and mode, advice kind, accepted operand patterns, required machine facts, observation points, proof of equivalence or statement of the intent difference, exclusions, benefit calculation, source anchor, message, and fixtures. A rule may reference the extension’s machine-effect contracts. A missing proof obligation or missing effect keeps it out of the default report. Deterministic rules and short message templates are sufficient for the first implementation.
