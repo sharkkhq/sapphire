@@ -307,6 +307,19 @@ _start:
     js .fail_step
     mov dword [g_drm_fd], eax
 
+    // 3b. Synchronize amdgpu_vm_init()'s async SDMA root-PD clear before ACQUIRE_VM.
+    // Linux amdgpu_vm_make_compute() resets vm->last_update to a stub fence without
+    // waiting on vm->root.bo when !use_cpu_for_update (SDMA VM updates). Closing a
+    // dup'd render fd invokes amdgpu_flush() -> amdgpu_vm_wait_idle(&fpriv->vm)
+    // deterministically (matching libdrm's fcntl(F_DUPFD_CLOEXEC)+close).
+    mov eax, 32                     // SYS_dup
+    mov edi, dword [g_drm_fd]
+    syscall
+    test rax, rax
+    js .fail_step
+    mov edi, eax
+    call ksys.kfd_close
+
     // 4. ACQUIRE_VM(drm_fd, gpu_id)
     mov dword [g_step], 4
     mov eax, dword [g_drm_fd]
@@ -335,9 +348,11 @@ _start:
     mov dword [g_rt_ok], 1
 
     // 6. Allocate & map GTT buffers (ring, eop, wptr, rptr, cwsr, work)
+    // Note: EXECUTABLE is required on ring (CPF fetches PM4 packets with execute permission;
+    // omitting it triggers UTCL2 CPF PERMISSION_FAULTS=0x8 on GFX10.3).
     mov dword [g_step], 6
     mov edi, RING_SIZE
-    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
+    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
     lea rdx, [g_ring_va]
     lea rcx, [g_ring_hdl]
     call alloc_map_gtt
@@ -345,7 +360,7 @@ _start:
     js .fail_step
 
     mov edi, EOP_SIZE
-    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
+    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
     lea rdx, [g_eop_va]
     lea rcx, [g_eop_hdl]
     call alloc_map_gtt
@@ -353,7 +368,7 @@ _start:
     js .fail_step
 
     mov edi, PTR_SIZE
-    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
+    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
     lea rdx, [g_wptr_va]
     lea rcx, [g_wptr_hdl]
     call alloc_map_gtt
@@ -361,7 +376,7 @@ _start:
     js .fail_step
 
     mov edi, PTR_SIZE
-    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
+    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
     lea rdx, [g_rptr_va]
     lea rcx, [g_rptr_hdl]
     call alloc_map_gtt
@@ -369,7 +384,7 @@ _start:
     js .fail_step
 
     mov edi, dword [g_cwsr_alloc]
-    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
+    mov esi, kabi.KFD_IOC_ALLOC_MEM_FLAGS_GTT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_WRITABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE | kabi.KFD_IOC_ALLOC_MEM_FLAGS_COHERENT | kabi.KFD_IOC_ALLOC_MEM_FLAGS_UNCACHED
     lea rdx, [g_cwsr_va]
     lea rcx, [g_cwsr_hdl]
     call alloc_map_gtt

@@ -126,6 +126,7 @@ import "capture/gpu/commands.asm" as gcmds
 import "target/kfd/abi.asm" as kfdabi
 import "target/kfd/sys.asm" as kfdsys
 import "target/kfd/cwsr.asm" as kfdcwsr
+import "target/kfd/hazard.asm" as kfdhaz
 import "target/kfd/client.asm" as kfdcli
 import "target/kfd/signal.asm" as kfdsig
 import "target/kfd/commands.asm" as kfdcmd
@@ -199,6 +200,7 @@ _start:
     call prov.init
 
     mov dword [g_batch_cnt], 0
+    mov dword [g_batch_mode], 0
     mov dword [g_quit_flag], 0
     mov dword [g_exit_code], 0
     mov dword [g_kdbg_loaded], 0
@@ -512,6 +514,7 @@ _start:
     test eax, eax
     jz .repl_loop
 
+    mov dword [g_batch_mode], 1
     xor ebx, ebx
 .batch_lp:
     cmp ebx, dword [g_batch_cnt]
@@ -641,13 +644,16 @@ run_script_file:
     call io.read_file
     test rdx, rdx
     jz .err
+    mov ecx, dword [g_batch_mode]
+    mov dword [g_batch_prev], ecx
+    mov dword [g_batch_mode], 1
     lea r12, [g_script_buf]
     lea r13, [r12 + rax]
 .lp:
     cmp r12, r13
-    jae .done
+    jae .script_done
     cmp dword [g_quit_flag], 0
-    jne .done
+    jne .script_done
     mov rbx, r12
 .eol:
     cmp rbx, r13
@@ -663,9 +669,13 @@ run_script_file:
     call exec_line
     mov r12, rbx
     cmp r12, r13
-    jae .done
+    jae .script_done
     inc r12
     jmp .lp
+.script_done:
+    mov ecx, dword [g_batch_prev]
+    mov dword [g_batch_mode], ecx
+    jmp .done
 .err:
     lea rdi, [s_err_script]
     call io.write_cstr
@@ -6276,18 +6286,41 @@ contract cmd_kill
     stack_net 0
 end
 cmd_kill:
-    lea rdi, [g_target]
-    call disp.tgt_kill
-    test rax, rax
-    js .notgt
-    lea rdi, [s_killed_ok]
-    call io.write_cstr
-    xor eax, eax
-    ret
-.notgt:
-    lea rdi, [s_err_notgt]
-    call io.write_cstr
-    xor eax, eax
+    frame save rbx, align 16
+        lea rdi, [g_kfd_sess]
+        call kfdcli.kfd_check_kill_hazard
+        test rax, rax
+        jz .kill_ok
+        mov rbx, rax
+        lea rdi, [rel s_kill_haz_pfx]
+        call io.write_cstr
+        mov rdi, qword [rbx + kfdhaz.KfdHazardRule.summary_ptr]
+        call io.write_cstr
+        call io.write_nl
+        lea rdi, [rel s_kill_haz_see]
+        call io.write_cstr
+        mov rdi, qword [rbx + kfdhaz.KfdHazardRule.doc_anchor_ptr]
+        call io.write_cstr
+        call io.write_nl
+        lea rdi, [rel s_kill_haz_ref]
+        call io.write_cstr
+        xor eax, eax
+        jmp .done
+    .kill_ok:
+        lea rdi, [g_target]
+        call disp.tgt_kill
+        test rax, rax
+        js .notgt
+        lea rdi, [s_killed_ok]
+        call io.write_cstr
+        xor eax, eax
+        jmp .done
+    .notgt:
+        lea rdi, [s_err_notgt]
+        call io.write_cstr
+        xor eax, eax
+    .done:
+    end
     ret
 
 contract cmd_eval
@@ -8875,7 +8908,7 @@ contract cmd_gpu
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 10208
+    stack_max 10256
     stack_net 0
 end
 cmd_gpu:
@@ -8887,6 +8920,12 @@ cmd_gpu:
         sub rcx, rdi
         lea rdi, [g_kfd_sess]
         mov esi, dword [g_ctx + kapi.TargetCtx.pid]
+        xor r8d, r8d
+        cmp dword [g_kdbg_loaded], 0
+        je .gpu_no_kdbg
+        lea r8, [g_kdbg_view]
+    .gpu_no_kdbg:
+        mov r9d, dword [g_batch_mode]
         call kfdcmd.kfd_cmd_dispatch
         test rax, rax
         jnz .gpu_done
@@ -9005,6 +9044,7 @@ emit gfmt.text
 emit gcmds.text
 emit kfdsys.text
 emit kfdcwsr.text
+emit kfdhaz.text
 emit kfdcli.text
 emit kfdsig.text
 emit kfdcmd.text
@@ -9055,6 +9095,7 @@ emit gfmt.rodata
 emit gcmds.rodata
 emit mlive.rodata
 emit kfdsys.rodata
+emit kfdhaz.rodata
 emit kfdcli.rodata
 emit kfdsig.rodata
 emit kfdcmd.rodata
@@ -9205,6 +9246,9 @@ s_launched:    byte "launched pid ", 0
 s_attached:    byte "attached pid ", 0
 s_detached:    byte "detached\n", 0
 s_killed_ok:   byte "killed\n", 0
+s_kill_haz_pfx: byte "kill: HAZARD: ", 0
+s_kill_haz_see: byte "kill: see ", 0
+s_kill_haz_ref: byte "kill: refused while KFD DBG_TRAP is attached; run 'gpu detach' first", 10, 0
 s_bp_set:      byte "breakpoint ", 0
 s_hbp_set:     byte "hbreak ", 0
 s_bp_del:      byte "deleted breakpoint ", 0
@@ -9745,6 +9789,8 @@ region bss, address=file_end
     g_batch_ops:     reserve u8[80], align=8
     g_batch_ptrs:    reserve u64[80], align=8
     g_batch_cnt:     reserve u32, align=4
+    g_batch_mode:    reserve u32, align=4
+    g_batch_prev:    reserve u32, align=4
     g_quit_flag:     reserve u32, align=4
     g_exit_code:     reserve u32, align=4
     g_kdbg_loaded:   reserve u32, align=4
