@@ -92,6 +92,7 @@ KDB_SRCS := \
 	tools/kdb/desc/schema.asm \
 	tools/kdb/desc/lookup.asm \
 	tools/kdb/diff/types.asm \
+	tools/kdb/diff/slice.asm \
 	tools/kdb/diff/ktr_mini.asm \
 	tools/kdb/diff/tracer_x64.asm \
 	tools/kdb/diff/tracer_a64.asm \

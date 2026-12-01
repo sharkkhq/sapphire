@@ -98,6 +98,7 @@ import "contract/cmd_table.asm" as ctbl
 import "desc/schema.asm" as khd
 import "desc/lookup.asm" as klook
 import "diff/types.asm" as dft
+import "diff/slice.asm" as slc
 import "diff/ktr_mini.asm" as kmini
 import "diff/tracer_x64.asm" as tx64
 import "diff/tracer_a64.asm" as ta64
@@ -6985,18 +6986,21 @@ _live_rec_start:
 
     mov eax, dword [g_ctx + kapi.TargetCtx.pid]
     mov dword [rbx + aud.AuditState.pid], eax
+    mov dword [rbx + aud.AuditState.cur_source_id], sch.KDBR_SRC_AUDIT
     lea rax, [rbx + 397312]
     mov qword [rbx + aud.AuditState.delta_buf], rax
     mov qword [rbx + aud.AuditState.delta_len], sch.KdbrDeltaChunkHdr.SIZE
     lea rax, [rbx + 659456]
+    mov qword [rbx + aud.AuditState.lz4_buf], rax
+    lea rax, [rbx + 929792]
     mov qword [rbx + aud.AuditState.page_tmp], rax
-    lea rax, [rbx + 667648]
+    lea rax, [rbx + 937984]
     mov qword [rbx + aud.AuditState.pre_buf], rax
-    lea rax, [rbx + 671744]
+    lea rax, [rbx + 942080]
     mov qword [rbx + aud.AuditState.post_buf], rax
-    lea rax, [rbx + 675840]
+    lea rax, [rbx + 962560]
     mov qword [rbx + aud.AuditState.xstate_prev], rax
-    lea rax, [rbx + 679936]
+    lea rax, [rbx + 958464]
     mov qword [rbx + aud.AuditState.xstate_curr], rax
     mov qword [rbx + aud.AuditState.kf_interval], 64
     mov qword [rbx + aud.AuditState.max_steps], 100000
@@ -7158,24 +7162,17 @@ _live_rec_step:
     lea rsi, [rbx + aud.AuditState.regs_curr]
     call ptc.get_regs
 
-    // Append delta step header (KdbrStepHdr, 32 bytes)
+    // Append delta step header (KdbrStepHdrV2, 16 bytes)
     mov rax, qword [rbx + aud.AuditState.delta_len]
     mov qword [rsp + 144], rax
     mov r8, qword [rbx + aud.AuditState.delta_buf]
     add r8, rax
-    mov rcx, qword [rbx + aud.AuditState.step_idx]
-    mov qword [r8 + sch.KdbrStepHdr.step_idx], rcx
-    mov rcx, qword [rbx + aud.AuditState.next_seq]
-    mov qword [r8 + sch.KdbrStepHdr.seq], rcx
     mov rcx, qword [rbx + aud.AuditState.regs_prev + pt.UserRegsX64.rip]
-    mov qword [r8 + sch.KdbrStepHdr.pc], rcx
-    mov dword [r8 + sch.KdbrStepHdr.flags], sch.STEP_FL_RETIRED
-    mov word [r8 + sch.KdbrStepHdr.delta_count], 0
-    mov al, byte [rbx + aud.AuditState.insn + t.X86Insn.length]
-    mov byte [r8 + sch.KdbrStepHdr.insn_len], al
-    mov al, byte [rbx + aud.AuditState.insn + t.X86Insn.cf_class]
-    mov byte [r8 + sch.KdbrStepHdr.cf_class], al
-    add qword [rbx + aud.AuditState.delta_len], sch.KdbrStepHdr.SIZE
+    mov qword [r8 + sch.KdbrStepHdrV2.pc], rcx
+    mov word [r8 + sch.KdbrStepHdrV2.flags], sch.STEP_FL_RETIRED
+    mov word [r8 + sch.KdbrStepHdrV2.delta_count], 0
+    mov dword [r8 + sch.KdbrStepHdrV2.step_bytes], sch.KdbrStepHdrV2.SIZE
+    add qword [rbx + aud.AuditState.delta_len], sch.KdbrStepHdrV2.SIZE
     mov dword [rsp + 160], 0        // delta_count = 0
 
     // Diff GP registers (27 u64 slots in UserRegsX64)
@@ -7271,11 +7268,14 @@ _live_rec_step:
     jmp .lrs_mp_lp
 
 .lrs_step_ev:
-    // Patch delta_count in step header
+    // Patch delta_count and step_bytes in KdbrStepHdrV2
     mov rax, qword [rsp + 144]
     mov r8, qword [rbx + aud.AuditState.delta_buf]
     mov ecx, dword [rsp + 160]
-    mov word [r8 + rax + sch.KdbrStepHdr.delta_count], cx
+    mov word [r8 + rax + sch.KdbrStepHdrV2.delta_count], cx
+    mov rcx, qword [rbx + aud.AuditState.delta_len]
+    sub rcx, rax
+    mov dword [r8 + rax + sch.KdbrStepHdrV2.step_bytes], ecx
 
     // Track delta chunk step bounds
     cmp dword [rbx + aud.AuditState.delta_steps], 0
@@ -8712,6 +8712,7 @@ emit clive.text
 emit coff.text
 emit ctbl.text
 emit klook.text
+emit slc.text
 emit kmini.text
 emit tx64.text
 emit ta64.text

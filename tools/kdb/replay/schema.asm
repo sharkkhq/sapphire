@@ -85,6 +85,18 @@ struct KdbrDeltaChunkHdr
 end
 assert KdbrDeltaChunkHdr.SIZE == 32
 
+// ---- Per-Step Record Header v1 (32 bytes, used by diff/tracers & slice) ----
+struct KdbrStepHdr
+    step_idx:    u64
+    seq:         u64
+    pc:          u64
+    flags:       u32
+    delta_count: u16
+    insn_len:    u8
+    cf_class:    u8
+end
+assert KdbrStepHdr.SIZE == 32
+
 // ---- Per-Step Record Header v2 (16 bytes) ----
 // Compact delta format inside KDBR_DELTA_VERSION == 2:
 //   Each delta starts with a 1-byte tag:
