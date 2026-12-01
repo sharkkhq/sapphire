@@ -56,7 +56,7 @@ echo "=== [2/6] Build kdbgui and deterministic offline fixtures ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" -o "$OUT_DIR/kdbgui"
 chmod +x "$OUT_DIR/kdbgui"
 
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --kdbg "$OUT_DIR/sample.kdbg" \
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg "$OUT_DIR/sample.kdbg" \
     "$UI_FIXTURE_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
 nice -n 10 "$KYOGRE" as --raw -I "$ROOT" "$ROOT/tools/kdb/descriptions/amd_pm4.asm" -o "$OUT_DIR/amd_pm4.khd"
 nice -n 10 "$OUT_DIR/kdbgui" --gen-ktr "$OUT_DIR/small.ktr" "$OUT_DIR/small.kidx" 4096
