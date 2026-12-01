@@ -44,6 +44,7 @@ import "model_offline.asm" as off
 import "font8x16.asm" as font
 import "ttf.asm" as ttf
 import "raster.asm" as rast
+import "xkb.asm" as xkb
 import "gui_wl.asm" as gwl
 import "gui_views.asm" as gv
 import "gui.asm" as gui
@@ -71,6 +72,7 @@ emit a64f.rodata
 emit off.rodata
 emit font.rodata
 emit rast.rodata
+emit xkb.rodata
 emit gwl.rodata
 emit gv.rodata
 emit gui.rodata
@@ -254,6 +256,7 @@ emit off.text
 emit font.text
 emit ttf.text
 emit rast.text
+emit xkb.text
 emit gwl.text
 emit gv.text
 emit gui.text
@@ -1345,11 +1348,11 @@ _start:
     jmp .do_exit
 
 .wl_ok:
-    // Sync initial dimensions + scale from compositor
+    // Sync initial dimensions + scale120 from compositor
     lea rdi, [rel g_gui_app]
     mov esi, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
-    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale]
+    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale120]
     call gui.gui_resize
 
     // ---- Main Event + Damage-Limited Render Loop ----
@@ -1371,7 +1374,7 @@ _start:
     lea rdi, [rel g_gui_app]
     mov esi, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
-    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale]
+    mov ecx, [rel g_wl_win + gwl.GuiWlWindow.scale120]
     call gui.gui_resize
 
 .drain_ev:
@@ -1410,7 +1413,7 @@ _start:
     mov rsi, rax
     mov edx, [rel g_wl_win + gwl.GuiWlWindow.logical_w]
     mov ecx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
-    mov r8d, [rel g_wl_win + gwl.GuiWlWindow.scale]
+    mov r8d, [rel g_wl_win + gwl.GuiWlWindow.scale120]
     call rast.rast_init
     cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
     je .r_no_ttf
