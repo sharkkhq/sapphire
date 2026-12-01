@@ -182,6 +182,13 @@ ct_init:
     mov dword [rbx + ct.ContractEngine.next_act_id], 1
     mov qword [rbx + ct.ContractEngine.finds_buf], r15
     mov dword [rbx + ct.ContractEngine.max_finds], r9d
+    mov dword [rbx + ct.ContractEngine.cur_tid], 0
+    xor eax, eax
+    test r12, r12
+    jz .ci_arch
+    movzx eax, byte [r12 + kdbg.KdbgView.arch]
+.ci_arch:
+    mov dword [rbx + ct.ContractEngine.arch], eax
 
     // Zero acts_buf
     mov rax, r14
@@ -422,11 +429,21 @@ ct_on_entry:
     mov rbx, rdi                // eng
     mov r12, rsi                // EntryParams*
 
-    // Check capacity
-    mov r13d, dword [rbx + ct.ContractEngine.active_cnt]
-    cmp r13d, dword [rbx + ct.ContractEngine.max_acts]
-    jb .en_has_slot
+    // Find first free activation slot in acts_buf[0..max_acts-1] (supports interleaved per-thread stacks)
+    xor r13d, r13d
+    mov ecx, dword [rbx + ct.ContractEngine.max_acts]
+.en_find_free:
+    cmp r13d, ecx
+    jae .en_ovf
+    mov rax, r13
+    imul rax, ct.ContractActivation.SIZE
+    add rax, qword [rbx + ct.ContractEngine.acts_buf]
+    cmp dword [rax + ct.ContractActivation.active], 0
+    je .en_has_slot
+    inc r13d
+    jmp .en_find_free
 
+.en_ovf:
     // Overflow -> record INCONCLUSIVE (CT_INC_RECURSION_OVERFLOW)
     mov rdi, rsp
     mov esi, ct.ContractFinding.SIZE
@@ -488,30 +505,56 @@ ct_on_entry:
     mov qword [r14 + ct.ContractActivation.entry_rflags], rax
     mov eax, dword [rbx + ct.ContractEngine.mode_exact]
     mov dword [r14 + ct.ContractActivation.mode_exact], eax
+    mov eax, dword [rbx + ct.ContractEngine.cur_tid]
+    mov dword [r14 + ct.ContractActivation.tid], eax
 
-    // Copy 16 GP registers
+    // Copy GP registers (256B = x0..x30+sp on AArch64, 128B = rax..r15 on x86-64)
     lea rdi, [r14 + ct.ContractActivation.entry_gp]
     mov rsi, qword [r12 + EntryParams.gp_ptr]
     mov edx, 128
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    jne .en_cp_gp
+    mov edx, 256
+.en_cp_gp:
     call mem.copy
 
-    // Set entry_rsp and min_rsp = entry_gp[4]
+    // Set entry_rsp and min_rsp (entry_gp[31] = SP on AArch64, entry_gp[4] = RSP on x86-64)
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .en_sp_a64
     mov rax, qword [r14 + ct.ContractActivation.entry_gp + 4*8]
+    jmp .en_sp_st
+.en_sp_a64:
+    mov rax, qword [r14 + ct.ContractActivation.entry_gp + 31*8]
+.en_sp_st:
     mov qword [r14 + ct.ContractActivation.entry_rsp], rax
     mov qword [r14 + ct.ContractActivation.min_rsp], rax
 
-    // Count recursion depth & check tail-call pairing with previous top activation
+    // Count recursion depth & find most recent active activation on SAME thread (tid) for tail-call pairing
     xor r15d, r15d              // rec_depth = 0
     xor ecx, ecx                // i = 0
     mov r8d, dword [r14 + ct.ContractActivation.contract_idx]
+    mov r9d, dword [r14 + ct.ContractActivation.tid]
+    xor r10d, r10d              // best_prev_id = 0
+    xor r11d, r11d              // best_prev_ptr = 0
 .en_rec_lp:
-    cmp ecx, r13d
+    cmp ecx, dword [rbx + ct.ContractEngine.max_acts]
     jae .en_rec_done
+    cmp ecx, r13d               // skip self
+    je .en_rec_nx
     mov rax, rcx
     imul rax, ct.ContractActivation.SIZE
     add rax, qword [rbx + ct.ContractEngine.acts_buf]
     cmp dword [rax + ct.ContractActivation.active], 0
     je .en_rec_nx
+    cmp dword [rax + ct.ContractActivation.tid], r9d
+    jne .en_rec_nx
+    // Same thread: track most recent activation (highest id)
+    mov edx, dword [rax + ct.ContractActivation.id]
+    cmp edx, r10d
+    jbe .en_rec_chk_idx
+    mov r10d, edx
+    mov r11, rax
+.en_rec_chk_idx:
     cmp dword [rax + ct.ContractActivation.contract_idx], r8d
     jne .en_rec_nx
     inc r15d
@@ -525,23 +568,19 @@ ct_on_entry:
     mov qword [rbx + ct.ContractEngine.stats + ct.ContractStats.max_recursion], r15
 
 .en_tail_chk:
-    test r13d, r13d
+    test r11, r11
     jz .en_vec
-    lea eax, [r13d - 1]
-    mov rdi, rbx
-    mov esi, eax
-    call ct_act_ptr
-    // Tail call if top.ret_addr == ret_addr AND top.entry_rsp == entry_rsp AND top.entry_va != entry_va
+    // Tail call if prev.ret_addr == ret_addr AND prev.entry_rsp == entry_rsp AND prev.entry_va != entry_va
     mov rcx, qword [r14 + ct.ContractActivation.ret_addr]
-    cmp qword [rax + ct.ContractActivation.ret_addr], rcx
+    cmp qword [r11 + ct.ContractActivation.ret_addr], rcx
     jne .en_vec
     mov rcx, qword [r14 + ct.ContractActivation.entry_rsp]
-    cmp qword [rax + ct.ContractActivation.entry_rsp], rcx
+    cmp qword [r11 + ct.ContractActivation.entry_rsp], rcx
     jne .en_vec
     mov rcx, qword [r14 + ct.ContractActivation.entry_va]
-    cmp qword [rax + ct.ContractActivation.entry_va], rcx
+    cmp qword [r11 + ct.ContractActivation.entry_va], rcx
     je .en_vec
-    mov ecx, dword [rax + ct.ContractActivation.id]
+    mov ecx, dword [r11 + ct.ContractActivation.id]
     mov dword [r14 + ct.ContractActivation.tail_parent_id], ecx
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.tail_calls]
 
@@ -883,14 +922,21 @@ _ct_check_single_exit:
     call ct_add_finding
 
 .cse_gp:
-    // 2. Check GP preservation (regs not in out_gp | clob_gp | RSP)
+    // 2. Check GP preservation (x86-64: 0..15 excl out|clob|RSP(4); AArch64: 0..30 excl out|clob)
     mov r15, qword [r14 + kdbg.CT_OUT_GP]
     or r15, qword [r14 + kdbg.CT_CLOB_GP]
-    bts r15, 4                  // RSP checked via stack_net
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .cse_gp_a64
+    bts r15, 4                  // RSP checked via stack_net on x86-64
+    mov qword [rsp + 136], 16   // gp_limit = 16
+    jmp .cse_gp_init
+.cse_gp_a64:
+    mov qword [rsp + 136], 31   // gp_limit = 31 (x0..x30; SP is index 31 checked via stack_net)
+.cse_gp_init:
     mov qword [rsp + 128], 0    // reg_idx = 0
 .cse_gp_lp:
     mov rcx, qword [rsp + 128]
-    cmp rcx, 16
+    cmp rcx, qword [rsp + 136]
     jae .cse_vec
     bt r15, rcx
     jc .cse_gp_nx
@@ -1185,17 +1231,23 @@ _ct_check_single_exit:
     mov eax, dword [r14 + kdbg.CT_FLAGS]
     test eax, ct.CT_F_CLOB_FLAGS
     jnz .cse_snet
+    mov ecx, ct.RFLAGS_CONTRACT_MASK
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    jne .cse_fl_cmp
+    mov ecx, ct.A64_NZCV_MASK
+.cse_fl_cmp:
     mov r8, qword [r12 + ct.ContractActivation.entry_rflags]
     mov r9, qword [r13 + ExitParams.rflags]
     mov rax, r8
     xor rax, r9
-    and rax, ct.RFLAGS_CONTRACT_MASK
+    and rax, rcx
     jz .cse_snet
 
     // Flags clobber violation!
     inc qword [rsp + 96]
     mov qword [rsp + 136], r8
     mov qword [rsp + 144], r9
+    mov qword [rsp + 152], rcx  // save flags mask
     mov rdi, rsp
     mov esi, ct.ContractFinding.SIZE
     call mem.zero
@@ -1211,11 +1263,12 @@ _ct_check_single_exit:
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
     mov qword [rsp + ct.ContractFinding.pc], rax
+    mov rcx, qword [rsp + 152]
     mov rax, qword [rsp + 136]
-    and rax, ct.RFLAGS_CONTRACT_MASK
+    and rax, rcx
     mov qword [rsp + ct.ContractFinding.expected], rax
     mov rax, qword [rsp + 144]
-    and rax, ct.RFLAGS_CONTRACT_MASK
+    and rax, rcx
     mov qword [rsp + ct.ContractFinding.actual], rax
     mov qword [rsp + ct.ContractFinding.contract_ptr], r14
     mov rax, qword [r12 + ct.ContractActivation.entry_va]
@@ -1230,10 +1283,18 @@ _ct_check_single_exit:
     test eax, ct.CT_F_HAS_STACK_NET
     jz .cse_smax
     mov rax, qword [r13 + ExitParams.gp_ptr]
-    mov r8, qword [rax + 4*8]   // exit_rsp
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .cse_snet_a64
+    mov r8, qword [rax + 4*8]   // exit_rsp (x86-64)
     mov r9, qword [r12 + ct.ContractActivation.entry_rsp]
     add r9, 8
     sub r8, r9                  // actual_stack_net = exit_rsp - (entry_rsp + 8)
+    jmp .cse_snet_cmp
+.cse_snet_a64:
+    mov r8, qword [rax + 31*8]  // exit_sp (AArch64; bl does not push onto stack)
+    mov r9, qword [r12 + ct.ContractActivation.entry_rsp]
+    sub r8, r9                  // actual_stack_net = exit_sp - entry_sp
+.cse_snet_cmp:
     mov r9, qword [r14 + kdbg.CT_STACK_NET]
     cmp r8, r9
     je .cse_smax
@@ -1501,50 +1562,46 @@ ct_on_exit:
     call _ct_check_single_exit
     add qword [rsp + 2048], rax
 
-    // Check tail_parent_id before deactivating; propagate defined outputs to caller/tail-parent
+    // Check tail_parent_id before deactivating; propagate defined outputs to caller/tail-parent on SAME thread
     mov r8, qword [r15 + ct.ContractActivation.def_gp_mask]
     mov r9, qword [r15 + ct.ContractActivation.def_vec_mask]
     mov eax, dword [r15 + ct.ContractActivation.tail_parent_id]
+    mov edx, dword [r15 + ct.ContractActivation.tid]
     mov dword [r15 + ct.ContractActivation.active], 0
-    push rax
-    push r8
-    push r9
-
-    // Pop inactive slots from top of active_cnt stack
-.oe_pop:
-    mov ecx, dword [rbx + ct.ContractEngine.active_cnt]
-    test ecx, ecx
-    jz .oe_pop_done
-    lea esi, [ecx - 1]
-    mov rdi, rbx
-    call ct_act_ptr
-    cmp dword [rax + ct.ContractActivation.active], 0
-    jne .oe_pop_done
     dec dword [rbx + ct.ContractEngine.active_cnt]
-    jmp .oe_pop
-.oe_pop_done:
-    pop r9
-    pop r8
-    // Propagate callee's defined GP/VEC registers to new top active caller (if any)
-    mov ecx, dword [rbx + ct.ContractEngine.active_cnt]
-    test ecx, ecx
+
+    // Propagate callee's defined GP/VEC registers to most recent active caller on same thread (highest id)
+    xor ecx, ecx
+    xor r10d, r10d              // best_id
+    xor r11d, r11d              // best_ptr
+.oe_prop_lp:
+    cmp ecx, dword [rbx + ct.ContractEngine.max_acts]
+    jae .oe_prop_done
+    mov rsi, rcx
+    imul rsi, ct.ContractActivation.SIZE
+    add rsi, qword [rbx + ct.ContractEngine.acts_buf]
+    cmp dword [rsi + ct.ContractActivation.active], 0
+    je .oe_prop_nx
+    cmp dword [rsi + ct.ContractActivation.tid], edx
+    jne .oe_prop_nx
+    cmp dword [rsi + ct.ContractActivation.id], r10d
+    jbe .oe_prop_nx
+    mov r10d, dword [rsi + ct.ContractActivation.id]
+    mov r11, rsi
+.oe_prop_nx:
+    inc ecx
+    jmp .oe_prop_lp
+.oe_prop_done:
+    test r11, r11
     jz .oe_chk_tp
-    lea esi, [ecx - 1]
-    mov rdi, rbx
-    push r8
-    push r9
-    call ct_act_ptr
-    pop r9
-    pop r8
-    or qword [rax + ct.ContractActivation.def_gp_mask], r8
-    or qword [rax + ct.ContractActivation.def_vec_mask], r9
+    or qword [r11 + ct.ContractActivation.def_gp_mask], r8
+    or qword [r11 + ct.ContractActivation.def_vec_mask], r9
 .oe_chk_tp:
-    pop rax                     // tail_parent_id
     test eax, eax
     jz .oe_done
 
-    // Find slot with id == tail_parent_id and close it too
-    mov ecx, dword [rbx + ct.ContractEngine.active_cnt]
+    // Find slot with id == tail_parent_id across all max_acts slots and close it too
+    mov ecx, dword [rbx + ct.ContractEngine.max_acts]
 .oe_find_tp:
     test ecx, ecx
     jz .oe_done
@@ -1570,61 +1627,85 @@ ct_on_exit:
     ret
 
 // ct_find_matching_act(rdi=eng, rsi=pc, rdx=rsp_val) -> rax=slot_or_-1
-// Searches from top of activation stack for an active activation with ret_addr == pc
-// and entry_rsp <= rsp_val (handles recursion via LIFO order!).
+// Searches all active activations on eng.cur_tid for ret_addr == pc and entry_rsp <= rsp_val,
+// returning the one with the highest act.id (true per-thread LIFO order for recursion!).
 ct_find_matching_act:
-    mov ecx, dword [rdi + ct.ContractEngine.active_cnt]
+    push r10
+    push r11
+    xor ecx, ecx
+    mov r9d, dword [rdi + ct.ContractEngine.cur_tid]
+    xor r10d, r10d              // best_id = 0
+    mov r11, -1                 // best_slot = -1
 .fma_lp:
-    test ecx, ecx
-    jz .fma_none
-    dec ecx
+    cmp ecx, dword [rdi + ct.ContractEngine.max_acts]
+    jae .fma_done
     mov r8, rcx
     imul r8, ct.ContractActivation.SIZE
     add r8, qword [rdi + ct.ContractEngine.acts_buf]
     cmp dword [r8 + ct.ContractActivation.active], 0
-    je .fma_lp
+    je .fma_nx
+    cmp dword [r8 + ct.ContractActivation.tid], r9d
+    jne .fma_nx
     cmp qword [r8 + ct.ContractActivation.ret_addr], rsi
-    jne .fma_lp
-    // For matching return, rsp_val should be >= entry_rsp (exact is entry_rsp + 8 + stack_net)
+    jne .fma_nx
     cmp rdx, qword [r8 + ct.ContractActivation.entry_rsp]
-    jb .fma_lp
-    mov eax, ecx
-    ret
-.fma_none:
-    mov rax, -1
+    jb .fma_nx
+    cmp dword [r8 + ct.ContractActivation.id], r10d
+    jbe .fma_nx
+    mov r10d, dword [r8 + ct.ContractActivation.id]
+    mov r11, rcx
+.fma_nx:
+    inc ecx
+    jmp .fma_lp
+.fma_done:
+    mov rax, r11
+    pop r11
+    pop r10
     ret
 
 // ct_on_unwind(rdi=eng, rsi=current_rsp, rdx=current_pc) -> rax=unwound_cnt
-// Closes any active activation whose entry_rsp + 8 < current_rsp (stack unwound past it, e.g. longjmp)
-// as explicit INCONCLUSIVE (CT_INC_UNWIND_LONGJMP).
+// Closes any active activation on eng.cur_tid whose stack frame was unwound past
+// (current_rsp > entry_rsp + call_push) as explicit INCONCLUSIVE (CT_INC_UNWIND_LONGJMP).
 ct_on_unwind:
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 112                // [rsp+0..95] ContractFinding
+    sub rsp, 112                // [rsp+0..95] ContractFinding, [rsp+96] scan_idx
 
     mov rbx, rdi                // eng
     mov r12, rsi                // current_rsp
     mov r13, rdx                // current_pc
     xor r14d, r14d              // unwound_cnt
+    mov dword [rsp + 96], 0
 
 .uw_lp:
-    mov ecx, dword [rbx + ct.ContractEngine.active_cnt]
-    test ecx, ecx
-    jz .uw_done
-    lea esi, [ecx - 1]
+    mov ecx, dword [rsp + 96]
+    cmp ecx, dword [rbx + ct.ContractEngine.max_acts]
+    jae .uw_done
     mov rdi, rbx
+    mov esi, ecx
     call ct_act_ptr
     mov r15, rax
+    inc dword [rsp + 96]
     cmp dword [r15 + ct.ContractActivation.active], 0
-    je .uw_pop
+    je .uw_lp
+    mov eax, dword [rbx + ct.ContractEngine.cur_tid]
+    cmp dword [r15 + ct.ContractActivation.tid], eax
+    jne .uw_lp
     mov rax, qword [r15 + ct.ContractActivation.entry_rsp]
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .uw_cmp_a64
     add rax, 8
     cmp r12, rax
-    jb .uw_done                 // top activation still below current_rsp
+    jb .uw_lp
+    jmp .uw_emit
+.uw_cmp_a64:
+    cmp r12, rax
+    jbe .uw_lp
 
+.uw_emit:
     // Unwound past this activation!
     mov rdi, rsp
     mov esi, ct.ContractFinding.SIZE
@@ -1650,11 +1731,10 @@ ct_on_unwind:
     call ct_add_finding
 
     mov dword [r15 + ct.ContractActivation.active], 0
+    dec dword [rbx + ct.ContractEngine.active_cnt]
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.unwinds]
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.inconclusive]
     inc r14
-.uw_pop:
-    dec dword [rbx + ct.ContractEngine.active_cnt]
     jmp .uw_lp
 
 .uw_done:
@@ -1668,28 +1748,30 @@ ct_on_unwind:
     ret
 
 // ct_finalize(rdi=eng, rsi=exited_normally, rdx=exit_pc)
-// Closes any remaining open activations on process exit or trace end.
+// Closes any remaining open activations across all threads on process exit or trace end.
 ct_finalize:
     push rbx
     push r12
     push r13
     push r14
+    push r15
     sub rsp, 112
 
     mov rbx, rdi                // eng
     mov r12, rsi                // exited_normally
     mov r13, rdx                // exit_pc
+    xor r15d, r15d              // slot_idx = 0
 
 .fin_lp:
-    mov ecx, dword [rbx + ct.ContractEngine.active_cnt]
-    test ecx, ecx
-    jz .fin_done
-    lea esi, [ecx - 1]
+    cmp r15d, dword [rbx + ct.ContractEngine.max_acts]
+    jae .fin_done
     mov rdi, rbx
+    mov esi, r15d
     call ct_act_ptr
     mov r14, rax
+    inc r15d
     cmp dword [r14 + ct.ContractActivation.active], 0
-    je .fin_pop
+    je .fin_lp
 
     mov rdi, rsp
     mov esi, ct.ContractFinding.SIZE
@@ -1740,6 +1822,7 @@ ct_finalize:
 
 .fin_done:
     add rsp, 112
+    pop r15
     pop r14
     pop r13
     pop r12

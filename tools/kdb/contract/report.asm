@@ -82,6 +82,8 @@ if_arch x86_64
     s_xmm:          byte "xmm", 0
     s_ymm:          byte "ymm", 0
     s_zmm:          byte "zmm", 0
+    s_a64_x:        byte "x", 0
+    s_a64_sp:       byte "sp", 0
 
     // Summary labels
     s_sum_hdr:      byte "contract summary: activations=", 0
@@ -306,11 +308,29 @@ ct_print_finding:
 .pf_v_gp:
     lea rdi, [s_v_gp]
     call io.write_cstr
+    test rbx, rbx
+    jz .pf_v_gp_x64
+    cmp byte [rbx + kdbg.KdbgView.arch], ct.CT_ARCH_AARCH64
+    jne .pf_v_gp_x64
+    mov eax, dword [r12 + ct.ContractFinding.reg_id]
+    cmp eax, 31
+    je .pf_v_gp_a64_sp
+    lea rdi, [s_a64_x]
+    call io.write_cstr
+    mov edi, dword [r12 + ct.ContractFinding.reg_id]
+    call io.write_dec64
+    jmp .pf_v_gp_vals
+.pf_v_gp_a64_sp:
+    lea rdi, [s_a64_sp]
+    call io.write_cstr
+    jmp .pf_v_gp_vals
+.pf_v_gp_x64:
     mov eax, dword [r12 + ct.ContractFinding.reg_id]
     and eax, 15
     lea rcx, [tbl_gp_names]
     mov rdi, qword [rcx + rax * 8]
     call io.write_cstr
+.pf_v_gp_vals:
     lea rdi, [s_ent]
     call io.write_cstr
     mov rdi, qword [r12 + ct.ContractFinding.expected]
