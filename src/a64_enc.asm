@@ -338,15 +338,68 @@ align 8
     qword .m_sxtb, AMOD_SXTB, .m_sxth, AMOD_SXTH, .m_sxtw, AMOD_SXTW, .m_sxtx, AMOD_SXTX, 0, 0
 
 align 4
+// parse_u_dec(x0=p, x1=max_val) -> x0=val or -1, x1=end_ptr (parses 1-2 decimal digits, no leading zero if >0)
+parse_u_dec:
+    ldrb w2, [x0]
+    sub w3, w2, '0'
+    cmp w3, 9
+    b.hi .bad
+    mov x4, x3
+    add x5, x0, 1
+    ldrb w6, [x5]
+    sub w7, w6, '0'
+    cmp w7, 9
+    b.hi .one
+    // Reject leading zero like "01"
+    cbz x4, .bad
+    mov x8, 10
+    madd x4, x4, x8, x7
+    add x5, x5, 1
+.one:
+    cmp x4, x1
+    b.hi .bad
+    mov x0, x4
+    mov x1, x5
+    ret
+.bad:
+    mov x0, -1
+    mov x1, x0
+    ret
+
+align 4
+// match_prefix_ci(x0=s, x1=prefix_lower) -> x0=ptr_after_prefix or 0
+match_prefix_ci:
+    ldrb w2, [x1]
+    cbz w2, .ok
+    ldrb w3, [x0]
+    cmp w3, 'A'
+    b.lt .cmp
+    cmp w3, 'Z'
+    b.gt .cmp
+    add w3, w3, 32
+.cmp:
+    cmp w3, w2
+    b.ne .no
+    add x0, x0, 1
+    add x1, x1, 1
+    b match_prefix_ci
+.ok:
+    ret
+.no:
+    mov x0, 0
+    ret
+
+align 4
 // parse_sysreg(x0=s) -> x0=ok(1/0), x1=enc15
 parse_sysreg:
-    stp x29, x30, [sp, -32]!
+    stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
     mov x19, x0
-    adr x20, .sys_tbl
+    adr x20, a64_sys_tbl
 .loop:
     ldr x1, [x20]
-    cbz x1, .none
+    cbz x1, .try_indexed
     mov x0, x19
     bl sys.strcaseeq
     cbnz x0, .found
@@ -356,56 +409,333 @@ parse_sysreg:
     mov x0, 1
     ldr x1, [x20, 8]
     b .ret
+
+.try_indexed:
+    // Indexed debug regs: dbgbvr<n>_el1, dbgbcr<n>_el1, dbgwvr<n>_el1, dbgwcr<n>_el1 (n=0..15)
+    adr x20, .dbg_pfx_tbl
+.dbg_loop:
+    ldr x1, [x20]
+    cbz x1, .try_pmu
+    mov x0, x19
+    bl match_prefix_ci
+    cbz x0, .dbg_next
+    mov x1, 15
+    bl parse_u_dec
+    cmp x0, 0
+    b.lt .dbg_next
+    mov x21, x0                 // n (0..15)
+    mov x0, x1
+    adr x1, .sfx_el1
+    bl sys.strcaseeq
+    cbz x0, .dbg_next
+    ldr x2, [x20, 8]            // op2 (4..7)
+    orr x1, x2, x21, lsl 3      // op0=2, op1=0, crn=0, crm=n, op2
+    mov x0, 1
+    b .ret
+.dbg_next:
+    add x20, x20, 16
+    b .dbg_loop
+
+.try_pmu:
+    // Indexed PMU regs: pmevcntr<n>_el0 (0..30), pmevtyper<n>_el0 (0..30)
+    mov x0, x19
+    adr x1, .pfx_pmevcntr
+    bl match_prefix_ci
+    cbz x0, .try_pmtyper
+    mov x1, 30
+    bl parse_u_dec
+    cmp x0, 0
+    b.lt .try_generic
+    mov x21, x0
+    mov x0, x1
+    adr x1, .sfx_el0
+    bl sys.strcaseeq
+    cbz x0, .try_generic
+    movz x1, 0x5f40
+    add x1, x1, x21
+    mov x0, 1
+    b .ret
+.try_pmtyper:
+    mov x0, x19
+    adr x1, .pfx_pmevtyper
+    bl match_prefix_ci
+    cbz x0, .try_generic
+    mov x1, 30
+    bl parse_u_dec
+    cmp x0, 0
+    b.lt .try_generic
+    mov x21, x0
+    mov x0, x1
+    adr x1, .sfx_el0
+    bl sys.strcaseeq
+    cbz x0, .try_generic
+    movz x1, 0x5f60
+    add x1, x1, x21
+    mov x0, 1
+    b .ret
+
+.try_generic:
+    // Generic S<op0>_<op1>_C<n>_C<m>_<op2> (op0 in 2..3, op1 in 0..7, crn/crm in 0..15, op2 in 0..7)
+    ldrb w2, [x19]
+    orr w2, w2, 0x20
+    cmp w2, 's'
+    b.ne .none
+    ldrb w2, [x19, 1]
+    sub w2, w2, '2'
+    cmp w2, 1
+    b.hi .none
+    mov x20, x2                 // op0 - 2 (0..1)
+    ldrb w2, [x19, 2]
+    cmp w2, '_'
+    b.ne .none
+    ldrb w2, [x19, 3]
+    sub w2, w2, '0'
+    cmp w2, 7
+    b.hi .none
+    mov x21, x2                 // op1 (0..7)
+    ldrb w2, [x19, 4]
+    cmp w2, '_'
+    b.ne .none
+    ldrb w2, [x19, 5]
+    orr w2, w2, 0x20
+    cmp w2, 'c'
+    b.ne .none
+    add x0, x19, 6
+    mov x1, 15
+    bl parse_u_dec
+    cmp x0, 0
+    b.lt .none
+    lsl x20, x20, 14
+    orr x20, x20, x21, lsl 11
+    orr x20, x20, x0, lsl 7     // crn
+    mov x22, x1                 // ptr after crn
+    ldrb w2, [x22]
+    cmp w2, '_'
+    b.ne .none
+    ldrb w2, [x22, 1]
+    orr w2, w2, 0x20
+    cmp w2, 'c'
+    b.ne .none
+    add x0, x22, 2
+    mov x1, 15
+    bl parse_u_dec
+    cmp x0, 0
+    b.lt .none
+    orr x20, x20, x0, lsl 3     // crm
+    mov x22, x1                 // ptr after crm
+    ldrb w2, [x22]
+    cmp w2, '_'
+    b.ne .none
+    ldrb w2, [x22, 1]
+    sub w2, w2, '0'
+    cmp w2, 7
+    b.hi .none
+    ldrb w3, [x22, 2]
+    cbnz w3, .none
+    orr x1, x20, x2             // op2
+    mov x0, 1
+    b .ret
+
 .none:
     mov x0, 0
     mov x1, 0
 .ret:
+    ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
+    ldp x29, x30, [sp], 48
     ret
 
-// enc = ((op0-2)<<14) | (op1<<11) | (crn<<7) | (crm<<3) | op2
-.sr_nzcv:    byte "nzcv", 0
-.sr_daif:    byte "daif", 0
-.sr_cur:     byte "currentel", 0
-.sr_spsel:   byte "spsel", 0
-.sr_elr1:    byte "elr_el1", 0
-.sr_spsr1:   byte "spsr_el1", 0
-.sr_sp0:     byte "sp_el0", 0
-.sr_sctlr1:  byte "sctlr_el1", 0
-.sr_ttbr0:   byte "ttbr0_el1", 0
-.sr_ttbr1:   byte "ttbr1_el1", 0
-.sr_tcr1:    byte "tcr_el1", 0
-.sr_esr1:    byte "esr_el1", 0
-.sr_far1:    byte "far_el1", 0
-.sr_vbar1:   byte "vbar_el1", 0
-.sr_mpidr1:  byte "mpidr_el1", 0
-.sr_tpidr0:  byte "tpidr_el0", 0
-.sr_tpidr1:  byte "tpidr_el1", 0
-.sr_cntfrq:  byte "cntfrq_el0", 0
-.sr_cntpct:  byte "cntpct_el0", 0
+.pfx_dbgbvr:    byte "dbgbvr", 0
+.pfx_dbgbcr:    byte "dbgbcr", 0
+.pfx_dbgwvr:    byte "dbgwvr", 0
+.pfx_dbgwcr:    byte "dbgwcr", 0
+.pfx_pmevcntr:  byte "pmevcntr", 0
+.pfx_pmevtyper: byte "pmevtyper", 0
+.sfx_el1:       byte "_el1", 0
+.sfx_el0:       byte "_el0", 0
 align 8
-.sys_tbl:
-    qword .sr_nzcv,   (1<<14)|(3<<11)|(4<<7)|(2<<3)|0
-    qword .sr_daif,   (1<<14)|(3<<11)|(4<<7)|(2<<3)|1
-    qword .sr_cur,    (1<<14)|(0<<11)|(4<<7)|(2<<3)|2
-    qword .sr_spsel,  (1<<14)|(0<<11)|(4<<7)|(2<<3)|0
-    qword .sr_elr1,   (1<<14)|(0<<11)|(4<<7)|(0<<3)|1
-    qword .sr_spsr1,  (1<<14)|(0<<11)|(4<<7)|(0<<3)|0
-    qword .sr_sp0,    (1<<14)|(0<<11)|(4<<7)|(1<<3)|0
-    qword .sr_sctlr1, (1<<14)|(0<<11)|(1<<7)|(0<<3)|0
-    qword .sr_ttbr0,  (1<<14)|(0<<11)|(2<<7)|(0<<3)|0
-    qword .sr_ttbr1,  (1<<14)|(0<<11)|(2<<7)|(0<<3)|1
-    qword .sr_tcr1,   (1<<14)|(0<<11)|(2<<7)|(0<<3)|2
-    qword .sr_esr1,   (1<<14)|(0<<11)|(5<<7)|(2<<3)|0
-    qword .sr_far1,   (1<<14)|(0<<11)|(6<<7)|(0<<3)|0
-    qword .sr_vbar1,  (1<<14)|(0<<11)|(12<<7)|(0<<3)|0
-    qword .sr_mpidr1, (1<<14)|(0<<11)|(0<<7)|(0<<3)|5
-    qword .sr_tpidr0, (1<<14)|(3<<11)|(13<<7)|(0<<3)|2
-    qword .sr_tpidr1, (1<<14)|(0<<11)|(13<<7)|(0<<3)|4
-    qword .sr_cntfrq, (1<<14)|(3<<11)|(14<<7)|(0<<3)|0
-    qword .sr_cntpct, (1<<14)|(3<<11)|(14<<7)|(0<<3)|1
+.dbg_pfx_tbl:
+    qword .pfx_dbgbvr, 4
+    qword .pfx_dbgbcr, 5
+    qword .pfx_dbgwvr, 6
+    qword .pfx_dbgwcr, 7
     qword 0, 0
+
+align 8
+a64_sys_tbl:
+    qword .sr_nzcv,         0x5a10
+    qword .sr_daif,         0x5a11
+    qword .sr_cur,          0x4212
+    qword .sr_spsel,        0x4210
+    qword .sr_fpcr,         0x5a20
+    qword .sr_fpsr,         0x5a21
+    qword .sr_elr1,         0x4201
+    qword .sr_elr2,         0x6201
+    qword .sr_elr3,         0x7201
+    qword .sr_spsr1,        0x4200
+    qword .sr_spsr2,        0x6200
+    qword .sr_spsr3,        0x7200
+    qword .sr_sp0,          0x4208
+    qword .sr_sp1,          0x6208
+    qword .sr_sp2,          0x7208
+    qword .sr_sctlr1,       0x4080
+    qword .sr_sctlr2,       0x6080
+    qword .sr_sctlr3,       0x7080
+    qword .sr_ttbr0,        0x4100
+    qword .sr_ttbr1,        0x4101
+    qword .sr_ttbr0_2,      0x6100
+    qword .sr_ttbr1_2,      0x6101
+    qword .sr_ttbr0_3,      0x7100
+    qword .sr_tcr1,         0x4102
+    qword .sr_tcr2,         0x6102
+    qword .sr_tcr3,         0x7102
+    qword .sr_mair1,        0x4510
+    qword .sr_mair2,        0x6510
+    qword .sr_mair3,        0x7510
+    qword .sr_esr1,         0x4290
+    qword .sr_esr2,         0x6290
+    qword .sr_esr3,         0x7290
+    qword .sr_far1,         0x4300
+    qword .sr_far2,         0x6300
+    qword .sr_far3,         0x7300
+    qword .sr_vbar1,        0x4600
+    qword .sr_vbar2,        0x6600
+    qword .sr_vbar3,        0x7600
+    qword .sr_hcr2,         0x6088
+    qword .sr_mdcr2,        0x6089
+    qword .sr_mdcr3,        0x7099
+    qword .sr_scr3,         0x7088
+    qword .sr_midr1,        0x4000
+    qword .sr_mpidr1,       0x4005
+    qword .sr_revidr1,      0x4006
+    qword .sr_ctr0,         0x5801
+    qword .sr_tpidr0,       0x5e82
+    qword .sr_tpidr1,       0x4684
+    qword .sr_tpidr2,       0x6682
+    qword .sr_tpidr3,       0x7682
+    qword .sr_tpidrro0,     0x5e83
+    qword .sr_cntfrq,       0x5f00
+    qword .sr_cntpct,       0x5f01
+    qword .sr_cntvct,       0x5f02
+    qword .sr_mdscr1,       0x0012
+    qword .sr_oslar1,       0x0084
+    qword .sr_oslsr1,       0x008c
+    qword .sr_osdlr1,       0x009c
+    qword .sr_mdccsr0,      0x1808
+    qword .sr_dbgdtr0,      0x1820
+    qword .sr_dbgdtrrx0,    0x1828
+    qword .sr_dbgdtrtx0,    0x1828
+    qword .sr_dbgprcr1,     0x00a4
+    qword .sr_dbgclaimset1, 0x03c6
+    qword .sr_dbgclaimclr1, 0x03ce
+    qword .sr_dbgauthstat1, 0x03f6
+    qword .sr_id_dfr0,      0x4028
+    qword .sr_id_dfr1,      0x4029
+    qword .sr_id_pfr0,      0x4020
+    qword .sr_id_pfr1,      0x4021
+    qword .sr_id_isar0,     0x4030
+    qword .sr_id_isar1,     0x4031
+    qword .sr_id_isar2,     0x4032
+    qword .sr_id_mmfr0,     0x4038
+    qword .sr_id_mmfr1,     0x4039
+    qword .sr_id_mmfr2,     0x403a
+    qword .sr_pmcr0,        0x5ce0
+    qword .sr_pmcntenset0,  0x5ce1
+    qword .sr_pmcntenclr0,  0x5ce2
+    qword .sr_pmccntr0,     0x5ce8
+    qword .sr_pmselr0,      0x5ce5
+    qword .sr_pmxevcntr0,   0x5cea
+    qword .sr_pmxevtyper0,  0x5ce9
+    qword .sr_pmuserenr0,   0x5cf0
+    qword .sr_pmovsclr0,    0x5ce3
+    qword .sr_pmovsset0,    0x5cf3
+    qword 0, 0
+.sr_nzcv:          byte "nzcv", 0
+.sr_daif:          byte "daif", 0
+.sr_cur:           byte "currentel", 0
+.sr_spsel:         byte "spsel", 0
+.sr_fpcr:          byte "fpcr", 0
+.sr_fpsr:          byte "fpsr", 0
+.sr_elr1:          byte "elr_el1", 0
+.sr_elr2:          byte "elr_el2", 0
+.sr_elr3:          byte "elr_el3", 0
+.sr_spsr1:         byte "spsr_el1", 0
+.sr_spsr2:         byte "spsr_el2", 0
+.sr_spsr3:         byte "spsr_el3", 0
+.sr_sp0:           byte "sp_el0", 0
+.sr_sp1:           byte "sp_el1", 0
+.sr_sp2:           byte "sp_el2", 0
+.sr_sctlr1:        byte "sctlr_el1", 0
+.sr_sctlr2:        byte "sctlr_el2", 0
+.sr_sctlr3:        byte "sctlr_el3", 0
+.sr_ttbr0:         byte "ttbr0_el1", 0
+.sr_ttbr1:         byte "ttbr1_el1", 0
+.sr_ttbr0_2:       byte "ttbr0_el2", 0
+.sr_ttbr1_2:       byte "ttbr1_el2", 0
+.sr_ttbr0_3:       byte "ttbr0_el3", 0
+.sr_tcr1:          byte "tcr_el1", 0
+.sr_tcr2:          byte "tcr_el2", 0
+.sr_tcr3:          byte "tcr_el3", 0
+.sr_mair1:         byte "mair_el1", 0
+.sr_mair2:         byte "mair_el2", 0
+.sr_mair3:         byte "mair_el3", 0
+.sr_esr1:          byte "esr_el1", 0
+.sr_esr2:          byte "esr_el2", 0
+.sr_esr3:          byte "esr_el3", 0
+.sr_far1:          byte "far_el1", 0
+.sr_far2:          byte "far_el2", 0
+.sr_far3:          byte "far_el3", 0
+.sr_vbar1:         byte "vbar_el1", 0
+.sr_vbar2:         byte "vbar_el2", 0
+.sr_vbar3:         byte "vbar_el3", 0
+.sr_hcr2:          byte "hcr_el2", 0
+.sr_mdcr2:         byte "mdcr_el2", 0
+.sr_mdcr3:         byte "mdcr_el3", 0
+.sr_scr3:          byte "scr_el3", 0
+.sr_midr1:         byte "midr_el1", 0
+.sr_mpidr1:        byte "mpidr_el1", 0
+.sr_revidr1:       byte "revidr_el1", 0
+.sr_ctr0:          byte "ctr_el0", 0
+.sr_tpidr0:        byte "tpidr_el0", 0
+.sr_tpidr1:        byte "tpidr_el1", 0
+.sr_tpidr2:        byte "tpidr_el2", 0
+.sr_tpidr3:        byte "tpidr_el3", 0
+.sr_tpidrro0:      byte "tpidrro_el0", 0
+.sr_cntfrq:        byte "cntfrq_el0", 0
+.sr_cntpct:        byte "cntpct_el0", 0
+.sr_cntvct:        byte "cntvct_el0", 0
+.sr_mdscr1:        byte "mdscr_el1", 0
+.sr_oslar1:        byte "oslar_el1", 0
+.sr_oslsr1:        byte "oslsr_el1", 0
+.sr_osdlr1:        byte "osdlr_el1", 0
+.sr_mdccsr0:       byte "mdccsr_el0", 0
+.sr_dbgdtr0:       byte "dbgdtr_el0", 0
+.sr_dbgdtrrx0:     byte "dbgdtrrx_el0", 0
+.sr_dbgdtrtx0:     byte "dbgdtrtx_el0", 0
+.sr_dbgprcr1:      byte "dbgprcr_el1", 0
+.sr_dbgclaimset1:  byte "dbgclaimset_el1", 0
+.sr_dbgclaimclr1:  byte "dbgclaimclr_el1", 0
+.sr_dbgauthstat1:  byte "dbgauthstatus_el1", 0
+.sr_id_dfr0:       byte "id_aa64dfr0_el1", 0
+.sr_id_dfr1:       byte "id_aa64dfr1_el1", 0
+.sr_id_pfr0:       byte "id_aa64pfr0_el1", 0
+.sr_id_pfr1:       byte "id_aa64pfr1_el1", 0
+.sr_id_isar0:      byte "id_aa64isar0_el1", 0
+.sr_id_isar1:      byte "id_aa64isar1_el1", 0
+.sr_id_isar2:      byte "id_aa64isar2_el1", 0
+.sr_id_mmfr0:      byte "id_aa64mmfr0_el1", 0
+.sr_id_mmfr1:      byte "id_aa64mmfr1_el1", 0
+.sr_id_mmfr2:      byte "id_aa64mmfr2_el1", 0
+.sr_pmcr0:         byte "pmcr_el0", 0
+.sr_pmcntenset0:   byte "pmcntenset_el0", 0
+.sr_pmcntenclr0:   byte "pmcntenclr_el0", 0
+.sr_pmccntr0:      byte "pmccntr_el0", 0
+.sr_pmselr0:       byte "pmselr_el0", 0
+.sr_pmxevcntr0:    byte "pmxevcntr_el0", 0
+.sr_pmxevtyper0:   byte "pmxevtyper_el0", 0
+.sr_pmuserenr0:    byte "pmuserenr_el0", 0
+.sr_pmovsclr0:     byte "pmovsclr_el0", 0
+.sr_pmovsset0:     byte "pmovsset_el0", 0
 
 align 4
 // parse_barrier(x0=s) -> x0=0..15 or -1
@@ -1189,7 +1519,7 @@ parse_insn:
     b .op_next
 
 .chk_bar:
-    // 3. Barrier option on dmb/dsb/isb (op_idx == 0)?
+    // 3. Barrier option on dmb/dsb/isb, or sysop name on ic/dc/tlbi/at (op_idx == 0)?
     cbnz x27, .chk_sys
     ldr x0, [x23, AI_MNEM]
     adr x1, .s_dmb
@@ -1205,6 +1535,30 @@ parse_insn:
     cbnz x0, .is_bar
     ldr x0, [x23, AI_MNEM]
     adr x1, .s_isb
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_ic
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_dc
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_tlbi
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_at
     str x9, [sp, -16]!
     bl sys.streq
     ldr x9, [sp], 16
@@ -1426,6 +1780,10 @@ parse_insn:
 .s_dmb:     byte "dmb", 0
 .s_dsb:     byte "dsb", 0
 .s_isb:     byte "isb", 0
+.s_ic:      byte "ic", 0
+.s_dc:      byte "dc", 0
+.s_tlbi:    byte "tlbi", 0
+.s_at:      byte "at", 0
 .s_mrs:     byte "mrs", 0
 .s_msr:     byte "msr", 0
 .s_daifset: byte "daifset", 0
@@ -2232,6 +2590,50 @@ encode_stmt:
     b .emit_w
 
 .not_mrs:
+    // ==== 4b. System maintenance ops: ic / dc / tlbi / at ====
+    cmp x21, 1
+    b.eq .try_sysop
+    cmp x21, 2
+    b.ne .not_sysop
+.try_sysop:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_BARRIER
+    b.ne .not_sysop
+    adr x26, a64_sysop_tbl
+.so_loop:
+    ldr x1, [x26]
+    cbz x1, .not_sysop
+    mov x0, x20
+    bl sys.streq
+    cbz x0, .so_next
+    ldr x0, [x22, AO_B]
+    ldr x1, [x26, 8]
+    bl sys.strcaseeq
+    cbz x0, .so_next
+    ldr x4, [x26, 24]           // has_rt (0 or 1)
+    cbnz x4, .so_with_rt
+    cmp x21, 1
+    b.ne .unsup
+    ldr x0, [x26, 16]
+    b .emit_w
+.so_with_rt:
+    cmp x21, 2
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x0, [x26, 16]
+    ldr x1, [x23, AO_B]
+    orr x0, x0, x1
+    b .emit_w
+.so_next:
+    add x26, x26, 32
+    b .so_loop
+
+.not_sysop:
     // ==== 5. Branches (b, bl, b.cond, cbz, cbnz, tbz, tbnz, br, blr, ret Xn) ====
     cmp x21, 1
     b.ne .not_br1
@@ -4149,6 +4551,10 @@ encode_stmt:
 .k_stlxr:   byte "stlxr", 0
 .k_ldar:    byte "ldar", 0
 .k_stlr:    byte "stlr", 0
+.k_drps:    byte "drps", 0
+.k_dcps1:   byte "dcps1", 0
+.k_dcps2:   byte "dcps2", 0
+.k_dcps3:   byte "dcps3", 0
 .m_unsup:   byte "unknown or unsupported AArch64 instruction/operand form", 0
 
 align 8
@@ -4161,16 +4567,23 @@ align 8
     qword .k_sevl,  0xd50320bf
     qword .k_ret,   0xd65f03c0
     qword .k_eret,  0xd69f03e0
+    qword .k_drps,  0xd6bf03e0
+    qword .k_dcps1, 0xd4a00001
+    qword .k_dcps2, 0xd4a00002
+    qword .k_dcps3, 0xd4a00003
     qword .k_isb,   0xd5033fdf
     qword .k_clrex, 0xd5033f5f
     qword 0, 0
 
 .exc_tbl:
-    qword .k_svc, 0xd4000001
-    qword .k_hvc, 0xd4000002
-    qword .k_smc, 0xd4000003
-    qword .k_brk, 0xd4200000
-    qword .k_hlt, 0xd4400000
+    qword .k_svc,   0xd4000001
+    qword .k_hvc,   0xd4000002
+    qword .k_smc,   0xd4000003
+    qword .k_brk,   0xd4200000
+    qword .k_hlt,   0xd4400000
+    qword .k_dcps1, 0xd4a00001
+    qword .k_dcps2, 0xd4a00002
+    qword .k_dcps3, 0xd4a00003
     qword 0, 0
 
 .log_tbl:
@@ -4217,3 +4630,123 @@ align 8
     qword .k_bfi,   (2<<8)|1
     qword .k_ubfiz, (2<<8)|2
     qword 0, 0
+
+align 8
+a64_sysop_tbl:
+    qword .k_ic,   .so_ialluis,    0xd508711f, 0
+    qword .k_ic,   .so_iallu,      0xd508751f, 0
+    qword .k_ic,   .so_ivau,       0xd50b7520, 1
+    qword .k_dc,   .so_zva,        0xd50b7420, 1
+    qword .k_dc,   .so_ivac,       0xd5087620, 1
+    qword .k_dc,   .so_isw,        0xd5087640, 1
+    qword .k_dc,   .so_cvac,       0xd50b7a20, 1
+    qword .k_dc,   .so_csw,        0xd5087a40, 1
+    qword .k_dc,   .so_cvau,       0xd50b7b20, 1
+    qword .k_dc,   .so_civac,      0xd50b7e20, 1
+    qword .k_dc,   .so_cisw,       0xd5087e40, 1
+    qword .k_tlbi, .so_vmalle1,    0xd508871f, 0
+    qword .k_tlbi, .so_vmalle1is,  0xd508831f, 0
+    qword .k_tlbi, .so_vmalle1os,  0xd508811f, 0
+    qword .k_tlbi, .so_alle1,      0xd50c879f, 0
+    qword .k_tlbi, .so_alle1is,    0xd50c839f, 0
+    qword .k_tlbi, .so_alle2,      0xd50c871f, 0
+    qword .k_tlbi, .so_alle2is,    0xd50c831f, 0
+    qword .k_tlbi, .so_alle3,      0xd50e871f, 0
+    qword .k_tlbi, .so_alle3is,    0xd50e831f, 0
+    qword .k_tlbi, .so_vmalls12e1,   0xd50c87df, 0
+    qword .k_tlbi, .so_vmalls12e1is, 0xd50c83df, 0
+    qword .k_tlbi, .so_vae1,       0xd5088720, 1
+    qword .k_tlbi, .so_vae1is,     0xd5088320, 1
+    qword .k_tlbi, .so_aside1,     0xd5088740, 1
+    qword .k_tlbi, .so_aside1is,   0xd5088340, 1
+    qword .k_tlbi, .so_vaae1,      0xd5088760, 1
+    qword .k_tlbi, .so_vaae1is,    0xd5088360, 1
+    qword .k_tlbi, .so_vale1,      0xd50887a0, 1
+    qword .k_tlbi, .so_vale1is,    0xd50883a0, 1
+    qword .k_tlbi, .so_vaale1,     0xd50887e0, 1
+    qword .k_tlbi, .so_vaale1is,   0xd50883e0, 1
+    qword .k_tlbi, .so_vae2,       0xd50c8720, 1
+    qword .k_tlbi, .so_vae2is,     0xd50c8320, 1
+    qword .k_tlbi, .so_vale2,      0xd50c87a0, 1
+    qword .k_tlbi, .so_vale2is,    0xd50c83a0, 1
+    qword .k_tlbi, .so_vae3,       0xd50e8720, 1
+    qword .k_tlbi, .so_vae3is,     0xd50e8320, 1
+    qword .k_tlbi, .so_vale3,      0xd50e87a0, 1
+    qword .k_tlbi, .so_vale3is,    0xd50e83a0, 1
+    qword .k_tlbi, .so_ipas2e1,    0xd50c8420, 1
+    qword .k_tlbi, .so_ipas2e1is,  0xd50c8020, 1
+    qword .k_tlbi, .so_ipas2le1,   0xd50c84a0, 1
+    qword .k_tlbi, .so_ipas2le1is, 0xd50c80a0, 1
+    qword .k_at,   .so_s1e1r,      0xd5087800, 1
+    qword .k_at,   .so_s1e1w,      0xd5087820, 1
+    qword .k_at,   .so_s1e0r,      0xd5087840, 1
+    qword .k_at,   .so_s1e0w,      0xd5087860, 1
+    qword .k_at,   .so_s1e2r,      0xd50c7800, 1
+    qword .k_at,   .so_s1e2w,      0xd50c7820, 1
+    qword .k_at,   .so_s12e1r,     0xd50c7880, 1
+    qword .k_at,   .so_s12e1w,     0xd50c78a0, 1
+    qword .k_at,   .so_s12e0r,     0xd50c78c0, 1
+    qword .k_at,   .so_s12e0w,     0xd50c78e0, 1
+    qword .k_at,   .so_s1e3r,      0xd50e7800, 1
+    qword .k_at,   .so_s1e3w,      0xd50e7820, 1
+    qword 0, 0, 0, 0
+.k_ic:      byte "ic", 0
+.k_dc:      byte "dc", 0
+.k_tlbi:    byte "tlbi", 0
+.k_at:      byte "at", 0
+.so_ialluis:    byte "ialluis", 0
+.so_iallu:      byte "iallu", 0
+.so_ivau:       byte "ivau", 0
+.so_zva:        byte "zva", 0
+.so_ivac:       byte "ivac", 0
+.so_isw:        byte "isw", 0
+.so_cvac:       byte "cvac", 0
+.so_csw:        byte "csw", 0
+.so_cvau:       byte "cvau", 0
+.so_civac:      byte "civac", 0
+.so_cisw:       byte "cisw", 0
+.so_vmalle1:    byte "vmalle1", 0
+.so_vmalle1is:  byte "vmalle1is", 0
+.so_vmalle1os:  byte "vmalle1os", 0
+.so_alle1:      byte "alle1", 0
+.so_alle1is:    byte "alle1is", 0
+.so_alle2:      byte "alle2", 0
+.so_alle2is:    byte "alle2is", 0
+.so_alle3:      byte "alle3", 0
+.so_alle3is:    byte "alle3is", 0
+.so_vmalls12e1:   byte "vmalls12e1", 0
+.so_vmalls12e1is: byte "vmalls12e1is", 0
+.so_vae1:       byte "vae1", 0
+.so_vae1is:     byte "vae1is", 0
+.so_aside1:     byte "aside1", 0
+.so_aside1is:   byte "aside1is", 0
+.so_vaae1:      byte "vaae1", 0
+.so_vaae1is:    byte "vaae1is", 0
+.so_vale1:      byte "vale1", 0
+.so_vale1is:    byte "vale1is", 0
+.so_vaale1:     byte "vaale1", 0
+.so_vaale1is:   byte "vaale1is", 0
+.so_vae2:       byte "vae2", 0
+.so_vae2is:     byte "vae2is", 0
+.so_vale2:      byte "vale2", 0
+.so_vale2is:    byte "vale2is", 0
+.so_vae3:       byte "vae3", 0
+.so_vae3is:     byte "vae3is", 0
+.so_vale3:      byte "vale3", 0
+.so_vale3is:    byte "vale3is", 0
+.so_ipas2e1:    byte "ipas2e1", 0
+.so_ipas2e1is:  byte "ipas2e1is", 0
+.so_ipas2le1:   byte "ipas2le1", 0
+.so_ipas2le1is: byte "ipas2le1is", 0
+.so_s1e1r:      byte "s1e1r", 0
+.so_s1e1w:      byte "s1e1w", 0
+.so_s1e0r:      byte "s1e0r", 0
+.so_s1e0w:      byte "s1e0w", 0
+.so_s1e2r:      byte "s1e2r", 0
+.so_s1e2w:      byte "s1e2w", 0
+.so_s12e1r:     byte "s12e1r", 0
+.so_s12e1w:     byte "s12e1w", 0
+.so_s12e0r:     byte "s12e0r", 0
+.so_s12e0w:     byte "s12e0w", 0
+.so_s1e3r:      byte "s1e3r", 0
+.so_s1e3w:      byte "s1e3w", 0

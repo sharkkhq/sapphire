@@ -2000,4 +2000,4 @@ include once "advise_intent.asm"
 
 align 8
 file_end:
-assert file_end - ehdr <= 320 * 1024
+assert file_end - ehdr <= 352 * 1024
