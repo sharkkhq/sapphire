@@ -9,7 +9,7 @@ Differential debugging compares declared semantic observations across two execut
 | `tools/kdb/diff/types.asm` | 0 | `KtrRegSnapA64`, `DiffAnchor`, `DiffEvent`, `DiffResult`, `GpuDiffPacket` (zero bytes emitted) |
 | `tools/kdb/diff/ktr_mini.asm` | 1 | Minimal CRC32C-verified KTR v1 writer for `KTR_CHUNK_REG_IMAGE` chunks |
 | `tools/kdb/diff/tracer_x64.asm` | 2 | Native x86-64 `ptrace` single-step KTR recorder (consumes `target/linux/*` read-only) |
-| `tools/kdb/diff/tracer_a64.asm` | 2 | AArch64 RSP single-step KTR recorder module (`kdbdiff record-a64`, consumes `target/rsp/*` including `target.xml` read-only via `qemu-aarch64 -g`; emits `KtrRegSnapA64` + v3 `KDRD` XOR deltas for `V0..V31`, `FPCR`/`FPSR`, and SVE `Z0..Z31`/`P0..P15`/`FFR` at any VL) |
+| `tools/kdb/diff/tracer_a64.asm` | 2 | AArch64 RSP single-step KTR recorder module (`kdbdiff record-a64`, consumes `target/rsp/*` including `target.xml` and `rsp_read_regs_bulk` via `qemu-aarch64 -g`; uses conservative A64 decoder write-sets + sound 256-entry icache to read SIMD/SVE/FPCR/FPSR/FFR only when step 0 or when the prior instruction could modify them; emits `KtrRegSnapA64` + byte-identical v3 `KDRD` XOR deltas for `V0..V31`, `FPCR`/`FPSR`, and SVE `Z0..Z31`/`P0..P15`/`FFR` at any VL) |
 | `tools/kdb/diff/align.asm` | 1 | Pure-logic anchor extractor, ABI/ASLR/syscall normalizer, bounded-window aligner, divergence & reconvergence detector |
 | `tools/kdb/diff/slice.asm` | 1 | Pure-logic backward dynamic data-dependence slicer (GP register + SIMD/vector register + `DELTA_MEM` memory def-use chains over decoded x86-64/AArch64 operands) and provenance-aligned root-cause identifier |
 | `tools/kdb/diff/gpu_diff.asm` | 1 | KHD-driven RDNA2 vs RDNA3 PM4 semantic aligner and bitfield/payload differ |

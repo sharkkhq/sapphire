@@ -352,4 +352,66 @@ assert 3 in v3 and {6, 7}.issubset(k3) and 0 in vl3, f"cortex-a53 V-reg trace mi
 print(f"[PASS] v3 KDRD deltas verified: -cpu max VL={sorted(vl1)} kinds={sorted(k1)}, vl32 VL={sorted(vl2)}, cortex-a53 kinds={sorted(k3)}")
 PY
 
+# Verify streaming/windowed OffA64State past the old 256-chunk (>16,384 steps) & 4 MiB caps
+cat > "$SCRATCH/a64_long_loop.asm" <<'ASM'
+org 0x400000
+import "std/abi/elf64.asm" as elf
+
+contract long_loop_fn
+    inputs    x0
+    outputs   x0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
+contract post_loop_v8_viol
+    inputs    x0
+    outputs   x0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=0, rw_memsz=8)
+
+long_loop_fn:
+.lp:
+    subs x0, x0, 1
+    b.ne .lp
+    ret
+
+post_loop_v8_viol:
+    fmov d8, x0
+    ret
+
+_start:
+    movz x0, 9000
+    bl long_loop_fn
+    movz x0, 0x1234
+    bl post_loop_v8_viol
+    movz x0, 0
+    movz x8, 93
+    svc 0
+
+text_end:
+    align 4096
+rw_start:
+ASM
+nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" \
+    --kdbg "$SCRATCH/a64_long_loop.kdbg" \
+    "$SCRATCH/a64_long_loop.asm" -o "$SCRATCH/a64_long_loop"
+chmod +x "$SCRATCH/a64_long_loop"
+nice -n 10 timeout 20 qemu-aarch64 -g $((BASE_PORT + 26)) -cpu max "$SCRATCH/a64_long_loop" </dev/null >/dev/null 2>&1 &
+QPID_LONG=$!
+QEMU_PIDS+=("$QPID_LONG")
+wait_for_listen $((BASE_PORT + 26))
+nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 $((BASE_PORT + 26)) "$SCRATCH/a64_long_loop.ktr" 25000 >/dev/null
+kill "$QPID_LONG" 2>/dev/null || true
+wait "$QPID_LONG" 2>/dev/null || true
+run_expect "offline AArch64 streaming >256 KDRD chunks (~18K steps, >6 MiB) catches late v8 clobber" 1 \
+    "post_loop_v8_viol vec-clobber reg=v8.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_long_loop.kdbg" "$SCRATCH/a64_long_loop.ktr" "$SCRATCH/a64_long_loop"
+
 echo "=== ALL RUNTIME CONTRACT TESTS PASSED ==="
