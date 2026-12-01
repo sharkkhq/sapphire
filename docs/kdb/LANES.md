@@ -10,6 +10,15 @@ These rules apply to every parallel implementation lane.
 - Profile or trace only processes you spawn yourself. Never change system settings.
 - Run builds and tests under `nice -n 10`, and never with a high `-j`.
 
+## GPU access (wave 5 and later, owner-approved while graphics work is paused)
+
+Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. Those lanes must follow these rules:
+
+- Use render nodes only, from processes you spawn. Never use the primary `card*` nodes, never touch the display or KMS, and never write to debugfs or sysfs.
+- Never trigger a GPU reset, hang test, power or clock change, or firmware change. Bound every workload, use timeouts, and never leave a context or process running.
+- Anything that needs root (umr, KFD debug traps, debugfs register reads) is investigated and documented, never forced. No sudo.
+- If the other agent's graphics work resumes (watch for `aquarium` or `copilot` GPU processes using `/dev/dri`), stop GPU experiments and report.
+
 ## Worktree workflow
 
 - The integration branch `kdb` is checked out at `/home/sky/Projects/kyogre-wt/kdb`. Do not edit it.
