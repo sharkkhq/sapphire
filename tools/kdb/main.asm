@@ -79,6 +79,7 @@ import "replay/native/sys.asm" as rsys
 import "replay/native/mem.asm" as rmem
 import "replay/native/perf.asm" as rperf
 import "replay/native/syscalls.asm" as rsc
+import "replay/native/iouring.asm" as riour
 import "replay/native/trace_io.asm" as rtio
 import "replay/native/record.asm" as rrec
 import "replay/native/replay.asm" as rrep
@@ -8930,6 +8931,7 @@ emit rsys.text
 emit rmem.text
 emit rperf.text
 emit rsc.text
+emit riour.text
 emit rtio.text
 emit rrec.text
 emit rrep.text
