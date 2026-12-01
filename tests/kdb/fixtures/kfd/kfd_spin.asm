@@ -121,6 +121,52 @@ spin_sig_handler:
 .done:
     ret
 
+contract read_sysfs_u32
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 96
+    stack_net 0
+end
+read_sysfs_u32:
+    frame save rbx, locals(buf: u8[32]), align 16
+        mov rsi, rdi
+        mov edi, sys.AT_FDCWD
+        mov edx, sys.O_RDONLY | sys.O_CLOEXEC
+        xor ecx, ecx
+        call ksys.kfd_openat
+        test rax, rax
+        js .fail
+        mov ebx, eax
+        mov edi, ebx
+        lea rsi, [rsp + frame.buf]
+        mov edx, 31
+        call ksys.kfd_read
+        push rax
+        mov edi, ebx
+        call ksys.kfd_close
+        pop rcx
+        cmp rcx, 1
+        jl .fail
+        xor eax, eax
+        xor edx, edx
+    .lp:
+        cmp rdx, rcx
+        jae .done
+        movzx r8d, byte [rsp + frame.buf + rdx]
+        sub r8d, '0'
+        cmp r8d, 9
+        ja .done
+        imul rax, rax, 10
+        add rax, r8
+        inc rdx
+        jmp .lp
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
 contract alloc_map_gtt
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
@@ -283,6 +329,20 @@ _start:
     mov qword [g_db_map], 0
     mov qword [g_work_va], 0
 
+    // Query live per-boot KFD topology gpu_ids from sysfs (fallback to compile-time constants)
+    lea rdi, [rel s_sysfs_n1_id]
+    call read_sysfs_u32
+    test eax, eax
+    jz .n1_id_def
+    mov dword [g_gpu_id], eax
+.n1_id_def:
+    lea rdi, [rel s_sysfs_n2_id]
+    call read_sysfs_u32
+    test eax, eax
+    jz .n2_id_def
+    mov dword [g_other_gpu_id], eax
+.n2_id_def:
+
     cmp r12, 2
     jb .args_done
     mov rdi, qword [r13 + 8]
@@ -290,13 +350,15 @@ _start:
     call str.eq
     test rax, rax
     jz .args_done
-    mov dword [g_gpu_id], NODE2_GPU_ID
+    mov eax, dword [g_gpu_id]
+    mov ecx, dword [g_other_gpu_id]
+    mov dword [g_gpu_id], ecx
+    mov dword [g_other_gpu_id], eax
     mov dword [g_cwsr_size], NODE2_CWSR_SIZE
     mov dword [g_cwsr_alloc], NODE2_CWSR_ALLOC
     mov dword [g_ctl_size], NODE2_CTL_SIZE
     lea rax, [rel s_render129]
     mov qword [g_drm_path], rax
-    mov dword [g_other_gpu_id], NODE1_GPU_ID
     lea rax, [rel s_render128]
     mov qword [g_other_drm_path], rax
 .args_done:
@@ -399,6 +461,8 @@ _start:
     mov esi, kabi.AMDKFD_IOC_ACQUIRE_VM
     mov rdx, rsp
     call ksys.kfd_ioctl
+    test rax, rax
+    js .fail_exit
 .skip_other_vm:
 
     // 4. RUNTIME_ENABLE (ENABLE | TTMP_SAVE)
@@ -804,6 +868,8 @@ kfd_spin_code_end:
 s_kfd_path:   byte "/dev/kfd", 0
 s_render128:  byte "/dev/dri/renderD128", 0
 s_render129:  byte "/dev/dri/renderD129", 0
+s_sysfs_n1_id: byte "/sys/class/kfd/kfd/topology/nodes/1/gpu_id", 0
+s_sysfs_n2_id: byte "/sys/class/kfd/kfd/topology/nodes/2/gpu_id", 0
 s_arg_2:      byte "2", 0
 s_ready_pid:  byte "SPIN_READY pid=", 0
 s_ready_gpu:  byte " gpu=", 0

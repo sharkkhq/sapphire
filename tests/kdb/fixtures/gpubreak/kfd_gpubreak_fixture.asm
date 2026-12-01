@@ -69,6 +69,10 @@ shader compute sh_memviol, local=(1, 1, 1)
 end
 
 NODE1_GPU_ID     = 57311
+NODE1_CWSR_SIZE  = 13942784
+NODE1_CWSR_ALLOC = 13983744
+NODE1_CTL_SIZE   = 16384
+
 NODE2_GPU_ID     = 6471
 NODE2_CWSR_SIZE  = 700416
 NODE2_CWSR_ALLOC = 704512
@@ -300,6 +304,7 @@ _start:
     mov dword [g_rt_ok], 0
     mov dword [g_stop], 0
     mov dword [g_mode], 0           // 0=break/watch, 1=memviol
+    mov dword [g_use_node1], 0      // 0=node 2 (gfx1036), 1=node 1 (gfx1032)
     mov qword [g_db_map], 0
 
     cmp r12, 2
@@ -308,8 +313,17 @@ _start:
     lea rsi, [rel s_mode_memviol]
     call str.eq
     test rax, rax
-    jz .args_done
+    jz .chk_arg2
     mov dword [g_mode], 1
+.chk_arg2:
+    cmp r12, 3
+    jb .args_done
+    mov rdi, qword [r13 + 16]
+    lea rsi, [rel s_arg_node1]
+    call str.eq
+    test rax, rax
+    jz .args_done
+    mov dword [g_use_node1], 1
 .args_done:
 
     // Install SIGTERM/SIGINT handlers
@@ -359,6 +373,29 @@ _start:
 .got_n1:
     mov dword [g_node1_gpu_id], eax
 
+    // Default target: node 2 (gfx1036, renderD129); if argv[2] == "1", target node 1 (gfx1032, renderD128)
+    mov dword [g_cwsr_size], NODE2_CWSR_SIZE
+    mov dword [g_cwsr_alloc], NODE2_CWSR_ALLOC
+    mov dword [g_ctl_size], NODE2_CTL_SIZE
+    lea rax, [rel s_render129]
+    mov qword [g_drm_path], rax
+    lea rax, [rel s_render128]
+    mov qword [g_other_drm_path], rax
+    cmp dword [g_use_node1], 0
+    je .node_sel_done
+    mov eax, dword [g_node2_gpu_id]
+    mov ecx, dword [g_node1_gpu_id]
+    mov dword [g_node2_gpu_id], ecx
+    mov dword [g_node1_gpu_id], eax
+    mov dword [g_cwsr_size], NODE1_CWSR_SIZE
+    mov dword [g_cwsr_alloc], NODE1_CWSR_ALLOC
+    mov dword [g_ctl_size], NODE1_CTL_SIZE
+    lea rax, [rel s_render128]
+    mov qword [g_drm_path], rax
+    lea rax, [rel s_render129]
+    mov qword [g_other_drm_path], rax
+.node_sel_done:
+
     mov ebx, 1
     // 1. Open /dev/kfd
     mov edi, sys.AT_FDCWD
@@ -371,9 +408,9 @@ _start:
     mov dword [g_kfd_fd], eax
 
     mov ebx, 2
-    // 2. Open renderD129 (gfx1036 / node 2) + dup/close sync + ACQUIRE_VM
+    // 2. Open target render node + dup/close sync + ACQUIRE_VM
     mov edi, sys.AT_FDCWD
-    lea rsi, [rel s_render129]
+    mov rsi, qword [g_drm_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
     call ksys.kfd_openat
@@ -400,9 +437,9 @@ _start:
     test rax, rax
     js .fail_exit
 
-    // 2b. ACQUIRE_VM on node 1 (renderD128) as well (prevents multi-PDD NULL drm_priv hazard)
+    // 2b. ACQUIRE_VM on sibling GPU node as well (prevents multi-PDD NULL drm_priv hazard)
     mov edi, sys.AT_FDCWD
-    lea rsi, [rel s_render128]
+    mov rsi, qword [g_other_drm_path]
     mov edx, sys.O_RDWR | sys.O_CLOEXEC
     xor ecx, ecx
     call ksys.kfd_openat
@@ -413,7 +450,7 @@ _start:
     mov edi, dword [g_other_drm_fd]
     syscall
     test rax, rax
-    js .skip_other_vm
+    js .fail_exit
     mov edi, eax
     call ksys.kfd_close
     mov eax, dword [g_other_drm_fd]
@@ -424,6 +461,8 @@ _start:
     mov esi, kabi.AMDKFD_IOC_ACQUIRE_VM
     mov rdx, rsp
     call ksys.kfd_ioctl
+    test rax, rax
+    js .fail_exit
 .skip_other_vm:
 
     mov ebx, 3
@@ -476,7 +515,7 @@ _start:
     test rax, rax
     js .fail_exit
 
-    mov edi, NODE2_CWSR_ALLOC
+    mov edi, dword [g_cwsr_alloc]
     mov esi, r14d
     lea rdx, [g_cwsr_va]
     lea rcx, [g_cwsr_h]
@@ -588,8 +627,10 @@ _start:
     mov qword [rsp + kabi.KfdCreateQueueArgs.eop_buffer_size], EOP_SIZE
     mov rax, qword [g_cwsr_va]
     mov qword [rsp + kabi.KfdCreateQueueArgs.ctx_save_restore_address], rax
-    mov dword [rsp + kabi.KfdCreateQueueArgs.ctx_save_restore_size], NODE2_CWSR_SIZE
-    mov dword [rsp + kabi.KfdCreateQueueArgs.ctl_stack_size], NODE2_CTL_SIZE
+    mov eax, dword [g_cwsr_size]
+    mov dword [rsp + kabi.KfdCreateQueueArgs.ctx_save_restore_size], eax
+    mov eax, dword [g_ctl_size]
+    mov dword [rsp + kabi.KfdCreateQueueArgs.ctl_stack_size], eax
 
     mov edi, dword [g_kfd_fd]
     mov esi, kabi.AMDKFD_IOC_CREATE_QUEUE
@@ -840,7 +881,7 @@ _start:
     call free_unmap_gtt
 
     mov rdi, qword [g_cwsr_va]
-    mov esi, NODE2_CWSR_ALLOC
+    mov esi, dword [g_cwsr_alloc]
     mov rdx, qword [g_cwsr_h]
     call free_unmap_gtt
 
@@ -919,6 +960,7 @@ s_render128:    byte "/dev/dri/renderD128", 0
 s_sys_node2_id: byte "/sys/class/kfd/kfd/topology/nodes/2/gpu_id", 0
 s_sys_node1_id: byte "/sys/class/kfd/kfd/topology/nodes/1/gpu_id", 0
 s_mode_memviol: byte "memviol", 0
+s_arg_node1:    byte "1", 0
 s_rdy_pid:      byte "GPUBREAK_READY pid=", 0
 s_rdy_gpu:      byte " gpu=", 0
 s_rdy_q:        byte " queue=", 0
@@ -949,6 +991,12 @@ region bss, nobits
     g_rt_ok:        reserve u32, align=4
     g_stop:         reserve u32, align=4
     g_mode:         reserve u32, align=4
+    g_use_node1:    reserve u32, align=4
+    g_cwsr_size:    reserve u32, align=4
+    g_cwsr_alloc:   reserve u32, align=4
+    g_ctl_size:     reserve u32, align=4
+    g_drm_path:     reserve u64, align=8
+    g_other_drm_path: reserve u64, align=8
     g_db_off:       reserve u64, align=8
     g_db_map:       reserve u64, align=8
     g_ring_va:      reserve u64, align=8
