@@ -290,11 +290,48 @@ asm_lines = [
     "add d0, d1, d2", "sub d3, d4, d5", "addp d6, v7.2d", "faddp s0, v1.2s", "mov d0, v1.d[1]", "shl d2, d3, #4",
     # SVE
     "add z0.s, z1.s, z2.s", "sub z3.d, z4.d, z5.d", "and z6.d, z7.d, z8.d", "orr z9.d, z10.d, z11.d",
+    "add z0.s, p0/m, z0.s, z1.s", "subr z2.d, p1/m, z2.d, z3.d", "sdiv z4.s, p2/m, z4.s, z5.s",
+    "mla z0.s, p0/m, z1.s, z2.s", "msb z3.d, p1/m, z4.d, z5.d",
+    "cmpeq p0.s, p1/z, z2.s, z3.s", "cmpgt p2.b, p3/z, z4.b, z5.d", "cmplo p4.h, p5/z, z6.h, #0x20",
+    "fmla z0.s, p0/m, z1.s, z2.s", "fnmsb z3.d, p1/m, z4.d, z5.d", "fcmla z0.s, p0/m, z1.s, z2.s, #90",
     "index z0.s, #1, #2", "addvl x0, x1, #2", "addpl x2, sp, #-1", "rdvl x3, #4",
     "mov z0.s, w1", "sel z0.s, p1, z2.s, z3.s",
     "ptrue p0.s", "pfalse p1.b", "whilelt p0.s, x1, x2", "whilelo p2.d, x3, x4",
     "fadd z0.s, z1.s, z2.s", "fmul z3.d, z4.d, z5.d",
     "ld1w { z0.s }, p0/z, [x1]", "st1d { z2.d }, p1, [x3]",
+    "ld1sb { z0.s }, p0/z, [x1, x2]", "ldff1h { z3.h }, p2/z, [x4, x5, lsl #1]",
+    "ldnf1w { z6.s }, p3/z, [x7, #0x2, mul vl]", "st1h { z8.h }, p4, [x9, #-0x1, mul vl]",
+    "ldr z10, [x11, #0x3, mul vl]", "str z12, [x13, #-0x2, mul vl]",
+    # SME
+    "ld1b {za0h.b[w12, 0]}, p0/z, [x1, x2]", "ld1h {za1v.h[w13, 3]}, p1/z, [x3, x4, lsl #1]",
+    "st1w {za2h.s[w14, 1]}, p2, [x5, x6, lsl #2]", "st1d {za3v.d[w15, 0]}, p3, [x7]",
+    "ld1q {za5h.q[w12, 0]}, p4/z, [x8, x9, lsl #4]", "st1q {za7v.q[w13, 0]}, p5, [x10]",
+    "fmopa za0.s, p0/m, p1/m, z2.s, z3.s", "fmops za1.d, p2/m, p3/m, z4.d, z5.d",
+    "bfmopa za2.s, p4/m, p5/m, z6.h, z7.h", "smopa za0.s, p0/m, p1/m, z2.b, z3.b",
+    "umops za3.d, p6/m, p7/m, z8.h, z9.h", "sumopa za1.s, p1/m, p2/m, z3.b, z4.b",
+    # ARMv9.4-9.6: RPRFM, CSSC, CPA, PAuth_LR, CMPBR, D128, LSUI, LSFE, MOPS, THE, LSE128, RCPC3, LS64, LUT
+    "rprfm pldkeep, x0, [x1]", "rprfm pststrm, x2, [sp]",
+    "smax x0, x1, #0x5", "umin w2, w3, #0x10", "smax x4, x5, x6", "umin w7, w8, w9",
+    "addpt x0, sp, x1, lsl #3", "subpt x2, x3, x4", "maddpt x5, x6, x7, x8", "msubpt x9, x10, x11, x12",
+    "autiasppc #-0x10", "autibsppc #-0x20", "retaasppc #-0x10", "retabsppc #-0x20",
+    "cbgt x0, x1, #0x10", "cbhi w2, #0x5, #0x14", "cbbne w3, w4, #0x18", "cbheq w5, w6, #0x1c",
+    "mrrs x0, x1, ttbr0_el1", "msrr ttbr0_el1, x2, x3", "sysp #0x4, c12, c7, #0x1, x4, x5",
+    "ldtp x0, x1, [x2, #0x10]", "sttp q0, q1, [x3, #-0x20]!", "ldtnp x4, x5, [x6, #0x8]",
+    "ldtxr x0, [x1]", "stltxr w2, x0, [x1]", "cast x0, x1, [x2]", "caspat x0, x1, x2, x3, [x4]",
+    "ldtadd x0, x1, [x2]", "sttsetl w3, [x4]", "swpt x5, x6, [x7]",
+    "ldfadd s0, s1, [x2]", "ldbfmaxal h3, h4, [x5]", "stfminl d6, [x7]",
+    "cpyfp [x0]!, [x1]!, x2!", "cpyfm [x0]!, [x1]!, x2!", "cpyfe [x0]!, [x1]!, x2!",
+    "setp [x0]!, x1!, x2", "setgp [x3]!, x4!, x5", "setgop [x6]!, x7!",
+    "rcwcas x0, x1, [x2]", "rcwcasp x0, x1, x2, x3, [x4]", "rcwswpa x5, x6, [x7]", "rcwsclrpl x8, x9, [x10]",
+    "swpp x0, x1, [x2]", "ldclrp x3, x4, [x5]", "ldsetpal x6, x7, [x8]",
+    "ldapur q0, [x1, #-0x10]", "stlur d2, [x3, #0x8]",
+    "ldiapp x0, x1, [x2], #16", "stilp w3, w4, [x5, #-8]!", "ldap x6, x7, [x8]",
+    "ldap1 { v0.d }[0], [x1]", "stl1 { v2.d }[1], [x3]", "ldapr x0, [x1], #8", "stlr w2, [x3, #-4]!",
+    "ld64b x0, [x1]", "st64b x2, [x3]", "st64bv x4, x6, [x5]", "st64bv0 x8, x10, [x9]",
+    "luti2 v0.16b, { v1.16b }, v2[3]", "luti4 v3.8h, { v4.8h, v5.8h }, v6[2]",
+    # Residual regression pins
+    "cneg w15, wzr, lo", "frintp v3.4s, v27.4s", "frintx v26.4s, v18.4s", "frint64x v16.4s, v21.4s",
+    "msr S3_0_C0_C3_0, x22",
 ]
 
 mc_out = subprocess.check_output(
@@ -330,7 +367,29 @@ ehdr = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01"+b"\x00"*9, 2, 183
 phdr = struct.pack("<IIQQQQQQ", 1, 5, 0, vaddr, vaddr, filesz, filesz, 0x1000)
 open(sys.argv[2], "wb").write(ehdr + phdr + code)
 PYEOF
-python3 "$SCRATCH/oracle_cmp.py" "random-1M" "$SCRATCH/harness" "$SCRATCH/rand1m.bin" "$SCRATCH/rand1m.elf" 0x400078 99.98 99.98 0.005 0
+python3 "$SCRATCH/oracle_cmp.py" "random-1M" "$SCRATCH/harness" "$SCRATCH/rand1m.bin" "$SCRATCH/rand1m.elf" 0x400078 100.0 100.0 0.0 0
+
+if [ "${A64DEC_SWEEP_10M:-0}" = "1" ]; then
+    echo "=== 7b. Opt-in 10M Random 32-Bit Word Sweep ==="
+    python3 - "$SCRATCH/rand10m.bin" "$SCRATCH/rand10m.elf" <<'PYEOF'
+import struct, sys
+N = 10000000
+words = []
+x = 0x9E3779B9
+for _ in range(N):
+    x ^= (x << 13) & 0xFFFFFFFF
+    x ^= (x >> 17)
+    x ^= (x << 5) & 0xFFFFFFFF
+    words.append(x)
+code = b"".join(struct.pack("<I", w) for w in words)
+open(sys.argv[1], "wb").write(code)
+off = 120; vaddr = 0x400000; filesz = off + len(code)
+ehdr = struct.pack("<16sHHIQQQIHHHHHH", b"\x7fELF\x02\x01\x01"+b"\x00"*9, 2, 183, 1, vaddr+off, 64, 0, 0, 64, 56, 1, 0, 0, 0)
+phdr = struct.pack("<IIQQQQQQ", 1, 5, 0, vaddr, vaddr, filesz, filesz, 0x1000)
+open(sys.argv[2], "wb").write(ehdr + phdr + code)
+PYEOF
+    python3 "$SCRATCH/oracle_cmp.py" "random-10M" "$SCRATCH/harness" "$SCRATCH/rand10m.bin" "$SCRATCH/rand10m.elf" 0x400078 100.0 100.0 0.0 0
+fi
 
 echo "=== 8. Native Decode Throughput Benchmark ==="
 bench_out=$("$SCRATCH/harness" bench "$KYOGRE" 200)

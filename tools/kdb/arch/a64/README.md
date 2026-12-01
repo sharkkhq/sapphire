@@ -58,27 +58,25 @@ end
 
 ## Structured Output (`A64Insn`, 256 bytes)
 
-- **Metadata**: `status`, `length` (4), `op_count` (0..5), `cf_class` (`CF_NONE`, `CF_B`, `CF_BL`, `CF_BCOND`, `CF_CBZ`, `CF_TBZ`, `CF_BR`, `CF_BLR`, `CF_RET`, `CF_ERET`, `CF_SVC`, `CF_HVC`, `CF_SMC`, `CF_BRK`, `CF_HLT`, `CF_UDF`, `CF_DRPS`, `CF_DCPS`), `cc` (0..15 or `0xFF`), `raw` (u32), `mnemonic` (u16), `insn_flags` (`IF_HAS_TARGET`, `IF_SETS_FLAGS`, `IF_READS_FLAGS`, `IF_COND_SUFFIX`, `IF_SVE`).
-- **Memory & Features**: `mem_size` (bytes), `mem_rw` (`ACC_READ`/`ACC_WRITE`/`ACC_RW`), `mem_attr` (`MA_PAIR`, `MA_EXCL`, `MA_ACQ`, `MA_REL`, `MA_ATOMIC`, `MA_NONTEMP`, `MA_UNPRIV`, `MA_TAG`), `feature` (`FEAT_*` 64-bit bitmask: `FP`, `ASIMD`, `LSE`, `PAUTH`, `BTI`, `MTE`, `AES`, `SHA1`, `SHA2`, `SHA3`, `SM3`, `SM4`, `DOTPROD`, `FP16`, `BF16`, `I8MM`, `SVE`, `SVE2`, `SME`, `CRC32`, `RCPC`, `RCPC2`, `JSCVT`, `FCMA`, `FRINTTS`, `FLAGM`, `FLAGM2`, `RDM`, `SB`, `HBC`, `CSSC`).
+- **Metadata**: `status`, `length` (4), `op_count` (0..6), `cf_class` (`CF_NONE`, `CF_B`, `CF_BL`, `CF_BCOND`, `CF_CBZ`, `CF_TBZ`, `CF_BR`, `CF_BLR`, `CF_RET`, `CF_ERET`, `CF_SVC`, `CF_HVC`, `CF_SMC`, `CF_BRK`, `CF_HLT`, `CF_UDF`, `CF_DRPS`, `CF_DCPS`), `cc` (0..15 or `0xFF`), `raw` (u32), `mnemonic` (u16), `insn_flags` (`IF_HAS_TARGET`, `IF_SETS_FLAGS`, `IF_READS_FLAGS`, `IF_COND_SUFFIX`, `IF_SVE`).
+- **Memory & Features**: `mem_size` (bytes), `mem_rw` (`ACC_READ`/`ACC_WRITE`/`ACC_RW`), `mem_attr` (`MA_PAIR`, `MA_EXCL`, `MA_ACQ`, `MA_REL`, `MA_ATOMIC`, `MA_NONTEMP`, `MA_UNPRIV`, `MA_TAG`), `feature` (`FEAT_*` 64-bit bitmask: `FP`, `ASIMD`, `LSE`, `PAUTH`, `BTI`, `MTE`, `AES`, `SHA1`, `SHA2`, `SHA3`, `SM3`, `SM4`, `DOTPROD`, `FP16`, `BF16`, `I8MM`, `SVE`, `SVE2`, `SME`, `CRC32`, `RCPC`, `RCPC2`, `JSCVT`, `FCMA`, `FRINTTS`, `FLAGM`, `FLAGM2`, `RDM`, `SB`, `LOR`, `HBC`, `CSSC`, `MOPS`, `RPRFM`, `CPA`, `CMPBR`, `LSUI`, `LSFE`, `LUT`, `GCS`, `THE`, `D128`, `RCPC3`, `SME2`, `FP8`, `FAMINMAX`).
 - **Addresses**: `address` (PC), `branch_target` (resolved PC-relative branch, `adr`/`adrp`, or literal load target when `IF_HAS_TARGET` set).
-- **Operands**: 5 × `A64Operand` (32 bytes each at offsets 64, 96, 128, 160, 192) covering GP (`X`/`W`/`SP`/`WSP`/`XZR`/`WZR`), FP/SIMD (`B`/`H`/`S`/`D`/`Q`, `V.<arr>`, `V.<el>[lane]`, vector lists `{ vN.<arr>, ... }`), SVE (`Z.<el>`, `P/z`, `P/m`), immediates with shift/extend, 8-bit FP immediates, memory (offset/pre/post/reg-offset/literal), PC-relative labels, condition codes, 1,621 named system registers + generic `s<op0>_<op1>_c<n>_c<m>_<op2>`, 320 SYS aliases (`ic`/`dc`/`tlbi`/`at`/`cfp`/`dvp`/`cpp`/`cosp`), barriers, prefetches, PSTATE fields, and BTI targets.
+- **Operands**: 6 × `A64Operand` (32 bytes each at offsets 64, 96, 128, 160, 192, 224 — widened from 5 to 6 using the former 32-byte `reserved` tail, keeping `A64Insn.SIZE == 256` unchanged) covering GP (`X`/`W`/`SP`/`WSP`/`XZR`/`WZR`), FP/SIMD (`B`/`H`/`S`/`D`/`Q`, `V.<arr>`, `V.<el>[lane]`, vector lists `{ vN.<arr>, ... }`), SVE (`Z.<el>`, `P/z`, `P/m`), SME (`ZA.<el>`, `{za<t><h|v>.<el>[w<rv>, <off>]}`), immediates with shift/extend, 8-bit FP immediates, memory (offset/pre/post/reg-offset/literal/`mul vl`), PC-relative labels, condition codes, 1,621 named system registers with RO/WO access masks + generic `s<op0>_<op1>_c<n>_c<m>_<op2>`, 320 SYS aliases, barriers, prefetches + `RPRFM`, PSTATE fields, and BTI targets.
 
 ## Oracle Accuracy & Throughput (vs `llvm-objdump --triple=aarch64 --mattr=+all`)
 
 | Corpus | Words | Both Valid | False Pos | Mnemonic Match | Exact Text Match |
 | :--- | ---: | ---: | ---: | ---: | ---: |
-| `./kyogre` AArch64 ELF (~305 KB) | 78,042 | 70,027 | 0 (0.0000%) | 70,027 / 70,027 (100.0000%) | 70,027 / 70,027 (100.0000%) |
+| `./kyogre` AArch64 ELF (~305 KB) | 78,518 | 71,308 | 0 (0.0000%) | 71,308 / 71,308 (100.0000%) | 71,308 / 71,308 (100.0000%) |
 | `std/` AArch64 (`mem`, `str`, `math`, `fmt`, `simd/f32`) | 734 | 734 | 0 (0.0000%) | 734 / 734 (100.0000%) | 734 / 734 (100.0000%) |
-| `llvm-mc` all ISA classes | 491 | 491 | 0 (0.0000%) | 491 / 491 (100.0000%) | 491 / 491 (100.0000%) |
-| 1,000,000 random 32-bit words | 1,000,000 | 308,860 | 2 (0.0002%) | 308,837 / 308,860 (99.9926%) | 308,836 / 308,860 (99.9922%) |
+| `llvm-mc` all ISA classes (incl. v9.4-9.6, SVE, SME) | 587 | 587 | 0 (0.0000%) | 587 / 587 (100.0000%) | 587 / 587 (100.0000%) |
+| 1,000,000 random 32-bit words | 1,000,000 | 369,726 | 0 (0.0000%) | 369,726 / 369,726 (100.0000%) | 369,726 / 369,726 (100.0000%) |
 
-- **Throughput**: ~57.8 M insns/sec (~220 MB/s) native x86-64 decoding over `./kyogre` (15.6M insns in 270 ms).
+- **Throughput**: ~59.5 M insns/sec (~227 MB/s) native x86-64 decoding over `./kyogre` (15.7M insns in 264 ms).
+- **Opt-in 10M sweep**: run `A64DEC_SWEEP_10M=1 bash tests/kdb/test_a64dec.sh`.
 
-## Documented Residual Differences & Limitations
+## Remaining Unimplemented Encodings (Cleanly `UNKNOWN` / `RESERVED`)
 
-- **Random-1M residual text/mnemonic diffs (24 / 308,860 = 0.0078%)**:
-  - 17 × ARMv9.5 `rprfm` (`prfm` register-offset sub-encoding with `Rt[4:3]==11` printed as `rprfm` under `--mattr=+all`).
-  - 5 × AdvSIMD two-register-misc `frint*`/`frint64x` `sz1` polarity edge cases.
-  - 1 × `msr` to read-only ID register (`mvfr0_el1` printed generically as `s3_0_c0_c3_0` by LLVM on `msr`).
-  - 1 × `csneg xd, xzr, xzr, cond` vs `cneg` alias.
-- **Unimplemented v9.x / SVE2 / SME encodings**: Under `--mattr=+all` (LLVM 23), 96,045 of 1,000,000 random words fall into predicated SVE/SVE2, SME/SME2 (`op0=0000`), ARMv9.5/v9.6 extensions (`FEAT_CMPBR`, `FEAT_LSFE`, `FEAT_LSUI`, `FEAT_LUT`, `FEAT_MOPS`); these cleanly return `A64_ERR_UNKNOWN` or `A64_ERR_RESERVED` rather than guessing.
+- **0 false positives and 0 text/mnemonic residuals** across all corpora and 1,000,000 random words.
+- **100% complete** across all non-SVE/SME base, system, branch, load/store, LSE/LSE128, LOR, MTE, PAuth/PAuth_LR, BTI, RCPC/RCPC2/RCPC3, RPRFM, CSSC, CPA, CMPBR, D128, LSUI, LSFE, LUT, MOPS, THE, and LS64 spaces (`op0` in `{4, 6, 8, 9, 10, 11, 12, 13, 14}`).
+- **35,179 remaining `UNKNOWN`/`RESERVED` words on random-1M** (under LLVM 23 `--mattr=+all`): SVE gather/scatter & SVE2 specialized/crypto/hist/match ops (~30,300), SME2 multi-vector/MOVA/ZERO ops (~4,310), and AdvSIMD FP16/FP8/FAMINMAX edge encodings (~568). All cleanly return `A64_ERR_UNKNOWN` or `A64_ERR_RESERVED` without guessing.
