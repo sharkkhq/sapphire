@@ -225,12 +225,14 @@ if_arch x86_64
         add rcx, 7
         jc .vc_truncated
         and rcx, -8                     // aligned_stored
-        lea r15, [rcx + fmt.KtrChunkTrailer.SIZE]   // body_and_trailer
+        mov r15, rcx
+        add r15, fmt.KtrChunkTrailer.SIZE           // body_and_trailer
         jc .vc_truncated
         cmp r15, qword [rbx + KtrReader.scratch_cap]
         ja .vc_buf_small
 
-        lea rax, [r15 + fmt.KtrChunkHeader.SIZE]    // total_chunk_bytes
+        mov rax, r15
+        add rax, fmt.KtrChunkHeader.SIZE            // total_chunk_bytes
         jc .vc_truncated
         mov qword [rsp + 96], rcx       // save aligned_stored
         mov qword [rsp + 104], rax      // save total_chunk_bytes

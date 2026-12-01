@@ -77,7 +77,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 768
+        stack_max 1200
         stack_net 0
     end
     contract kidx_open
@@ -607,7 +607,7 @@ if_arch x86_64
         shl rdx, 6                      // bucket_idx * 64
         add rdx, qword [rsp + 112]      // &l0[bucket_idx]
 
-        inc qword [rdx + fmt.KidxLodBucket.total_count]
+        add qword [rdx + fmt.KidxLodBucket.total_count], 1
         mov rcx, qword [r15 + ev.KtrEvent.value]
         cmp rcx, qword [rdx + fmt.KidxLodBucket.min_val]
         jae .kb_lod_chk_max
@@ -623,7 +623,7 @@ if_arch x86_64
     .kb_lod_kind:
         cmp eax, ev.EVT_LOSS
         jne .kb_lod_kbin
-        inc dword [rdx + fmt.KidxLodBucket.loss_count]
+        add dword [rdx + fmt.KidxLodBucket.loss_count], 1
     .kb_lod_kbin:
         // Map kind 1..5 to slot 0..4, everything else to slot 5
         mov ecx, 5
@@ -633,7 +633,7 @@ if_arch x86_64
         ja .kb_lod_kinc
         lea ecx, [eax - 1]
     .kb_lod_kinc:
-        inc dword [rdx + fmt.KidxLodBucket.kind_counts + rcx * 4]
+        add dword [rdx + fmt.KidxLodBucket.kind_counts + rcx * 4], 1
 
         // PC-page posting (key = pc >> 12), deduped per chunk via 2048-slot table at work_buf[0..24576)
     .kb_ev_pc_post:
@@ -642,8 +642,8 @@ if_arch x86_64
         jz .kb_ev_addr_post
         shr rax, 12                     // pc_page
         mov rcx, rax
-        imul rcx, 2654435761
-        shr rcx, 21
+        shr rcx, 7
+        xor rcx, rax
         and ecx, KIDX_DEDUP_SLOTS - 1
         mov r10, qword [rsp + 24]       // pc_keys at +0, pc_tags at +16384
         mov r11d, 8                     // up to 8 linear probes
@@ -669,7 +669,7 @@ if_arch x86_64
         mov qword [r11 + fmt.KidxPosting.key], rax
         mov dword [r11 + fmt.KidxPosting.chunk_id], r12d
         mov dword [r11 + fmt.KidxPosting.flags], 0
-        inc qword [rsp + 136]
+        add qword [rsp + 136], 1
 
         // Address-page posting (key = (addr_space_id << 52) | (addr >> 12)), deduped per chunk
     .kb_ev_addr_post:
@@ -691,8 +691,8 @@ if_arch x86_64
         mov esi, fmt.KIDX_POST_WRITE
     .kb_ap_hash:
         mov rcx, rax
-        imul rcx, 2654435761
-        shr rcx, 21
+        shr rcx, 7
+        xor rcx, rax
         and ecx, KIDX_DEDUP_SLOTS - 1
         mov r10, qword [rsp + 24]
         add r10, 24576                  // addr_keys at +0, addr_tags at +16384, addr_idx at +24576
@@ -729,7 +729,7 @@ if_arch x86_64
         mov qword [r11 + fmt.KidxPosting.key], rax
         mov dword [r11 + fmt.KidxPosting.chunk_id], r12d
         mov dword [r11 + fmt.KidxPosting.flags], esi
-        inc qword [rsp + 160]
+        add qword [rsp + 160], 1
 
     .kb_ev_next:
         add r15, ev.KtrEvent.SIZE
@@ -783,7 +783,7 @@ if_arch x86_64
 
         // Store level descriptor at [rsp + 368 + r15*24]
         mov rax, r15
-        imul rax, fmt.KidxLodLevel.SIZE
+        imul rax, rax, fmt.KidxLodLevel.SIZE
         lea rdx, [rsp + 368 + rax]
         mov qword [rdx + fmt.KidxLodLevel.bucket_dt], r14
         mov dword [rdx + fmt.KidxLodLevel.bucket_count], ecx
@@ -895,14 +895,14 @@ if_arch x86_64
 
         // Fix up KidxLodLevel[i].buckets_off += lod_dir_off + lod_level_count * 24
         mov rax, r15
-        imul rax, fmt.KidxLodLevel.SIZE
+        imul rax, rax, fmt.KidxLodLevel.SIZE
         lea rdx, [r14 + rax]            // lod_buckets_file_base
         xor ecx, ecx
     .kb_fix_lod_off:
         cmp rcx, r15
         jae .kb_build_hdr
         mov rdi, rcx
-        imul rdi, fmt.KidxLodLevel.SIZE
+        imul rdi, rdi, fmt.KidxLodLevel.SIZE
         add qword [rsp + 368 + rdi + fmt.KidxLodLevel.buckets_off], rdx
         inc rcx
         jmp .kb_fix_lod_off
@@ -1012,7 +1012,7 @@ if_arch x86_64
         // 5. LOD level descriptors (r15 * 24 bytes)
     .kb_wr_lod_dir:
         mov rdx, r15
-        imul rdx, fmt.KidxLodLevel.SIZE
+        imul rdx, rdx, fmt.KidxLodLevel.SIZE
         mov rdi, qword [rsp + 16]
         lea rsi, [rsp + 368]
         push rdx
@@ -1978,7 +1978,7 @@ if_arch x86_64
         cmp r13, r12
         jae .lq_lvl_done
         mov rax, r13
-        imul rax, fmt.KidxLodLevel.SIZE
+        imul rax, rax, fmt.KidxLodLevel.SIZE
         cmp qword [rbx + rax + fmt.KidxLodLevel.bucket_dt], r10
         ja .lq_lvl_done
         mov r11, r13
@@ -1987,7 +1987,7 @@ if_arch x86_64
 
     .lq_lvl_done:
         mov rax, r11
-        imul rax, fmt.KidxLodLevel.SIZE
+        imul rax, rax, fmt.KidxLodLevel.SIZE
         mov r12, qword [rbx + rax + fmt.KidxLodLevel.bucket_dt]     // bucket_dt
         mov r13d, dword [rbx + rax + fmt.KidxLodLevel.bucket_count] // bucket_count
         mov r14, qword [rbx + rax + fmt.KidxLodLevel.buckets_off]

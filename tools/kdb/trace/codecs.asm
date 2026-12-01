@@ -214,8 +214,9 @@ if_arch x86_64
         mov qword [rsp + 56], rax       // col_start_off
 
         // raw_bytes = count * width_bytes -> rbp
-        mov rbp, qword [rsp + 8]
-        imul rbp, r13
+        mov rax, qword [rsp + 8]
+        mul r13
+        mov rbp, rax
         test rbp, rbp
         jz .ce_col_empty
 
@@ -443,7 +444,7 @@ if_arch x86_64
         mov dword [r9 + rax + fmt.KtrColDesc.col_stored_bytes], r15d
         mov dword [r9 + rax + fmt.KtrColDesc.col_raw_bytes], ebp
 
-        inc qword [rsp + 48]
+        add qword [rsp + 48], 1
         jmp .ce_col_loop
 
     // ---- Whole-chunk RAW codec (codec_mode == 0) ----
@@ -576,7 +577,7 @@ if_arch x86_64
 
     .cd_dec_raw:
         mov rax, r11
-        imul rax, r13
+        mul r13
         cmp rcx, rax
         jb .cd_truncated
         cmp r13d, 2
@@ -693,7 +694,7 @@ if_arch x86_64
         jmp .cd_vd_loop
 
     .cd_next_col:
-        inc qword [rsp + 40]
+        add qword [rsp + 40], 1
         jmp .cd_col_loop
 
     // ---- Whole-chunk RAW decode ----

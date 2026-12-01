@@ -74,7 +74,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 416
         stack_net 0
     end
     contract ktr_writer_finish
@@ -289,7 +289,7 @@ if_arch x86_64
         jne .wf_io_err
 
         // Update writer state
-        inc qword [rbx + KtrWriter.next_chunk_id]
+        add qword [rbx + KtrWriter.next_chunk_id], 1
         mov rax, qword [rsp + 8]
         add qword [rbx + KtrWriter.bytes_written], rax
         add qword [rbx + KtrWriter.events_written], r12
@@ -505,7 +505,7 @@ if_arch x86_64
         cmp rax, qword [rsp + 24]
         jne .wm_io_err
 
-        inc qword [rbx + KtrWriter.next_chunk_id]
+        add qword [rbx + KtrWriter.next_chunk_id], 1
         mov rax, qword [rsp + 24]
         add qword [rbx + KtrWriter.bytes_written], rax
         xor eax, eax
