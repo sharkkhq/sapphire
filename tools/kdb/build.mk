@@ -31,9 +31,11 @@ advise-kdb:
 	nice -n 10 $(KYOGRE) advise --abi sysv_x64 --contracts -I . tools/kdb/main.asm
 
 test-kdb: $(KDB_BIN)
+	@$(KYOGRE) as --help 2>&1 | grep -q -- --kdbg || { echo "test-kdb: $(KYOGRE) lacks --kdbg; build this branch's assembler first (make kyogre)"; exit 1; }
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_ptrace.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_ktr.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_khd.sh
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_provenance.sh
 
 clean-kdb:
 	rm -f $(KDB_BIN)
