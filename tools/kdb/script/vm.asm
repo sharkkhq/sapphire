@@ -16,14 +16,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2432
+        stack_max 2560
         stack_net 0
     end
     contract ks_run_verified
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1856
+        stack_max 1984
         stack_net 0
     end
 end
@@ -271,7 +271,7 @@ ks_vm_next:
     movzx edx, word [rbx + 2]
     mov ecx, [rbx + 4]
     add rbx, 8
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ks_vm_dispatch
 
 // ---- Control & Stack Ops ----
 ks_op_nop:
@@ -282,7 +282,7 @@ ks_op_nop:
     movzx edx, word [rbx + 2]
     mov ecx, [rbx + 4]
     add rbx, 8
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ks_vm_dispatch
 
 ks_op_halt:
     xor eax, eax
@@ -321,7 +321,7 @@ ks_op_push_const:
     movzx edx, word [rbx + 2]
     mov ecx, [rbx + 4]
     add rbx, 8
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ks_vm_dispatch
 
 ks_op_push_i32:
     mov [rbp + ks.KsVal.tag], esi
@@ -343,7 +343,7 @@ ks_op_push_i32:
     movzx edx, word [rbx + 2]
     mov ecx, [rbx + 4]
     add rbx, 8
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ks_vm_dispatch
 
 ks_op_push_str:
     mov dword [rbp + ks.KsVal.tag], ks.KS_VAL_BYTES
@@ -366,7 +366,7 @@ ks_op_dup:
     movzx edx, word [rbx + 2]
     mov ecx, [rbx + 4]
     add rbx, 8
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ks_vm_dispatch
 
 ks_op_drop:
     sub rbp, 16
@@ -686,7 +686,7 @@ ks_op_bit_and:
     movzx edx, word [rbx + 2]
     mov ecx, [rbx + 4]
     add rbx, 8
-    jmp [r13 + rax*8]
+    jmp [r13 + rax*8]  // advise:jumptable ks_vm_dispatch
 
 ks_op_bit_or:
     sub rbp, 16
@@ -1219,7 +1219,7 @@ ks_op_reg_read:
     add rdx, [r14 + VM_STR_PTR]
     mov ecx, eax
 .reg_call:
-    call r11
+    call r11  // advise:contract ks.ks_cb_reg_read
     test rax, rax
     js ks_vm_err_host
     add rbp, 16
@@ -1251,7 +1251,7 @@ ks_op_reg_dyn:
     mov rsi, [rbp - 16 + ks.KsVal.val]
     xor edx, edx
     xor ecx, ecx
-    call r11
+    call r11  // advise:contract ks.ks_cb_reg_read
     test rax, rax
     js ks_vm_err_host
     jmp ks_vm_next
@@ -1259,7 +1259,7 @@ ks_op_reg_dyn:
     mov esi, ks.KS_REG_NAMED
     mov rdx, [rbp - 16 + ks.KsVal.val]
     mov ecx, [rbp - 16 + ks.KsVal.aux]
-    call r11
+    call r11  // advise:contract ks.ks_cb_reg_read
     test rax, rax
     js ks_vm_err_host
     jmp ks_vm_next
@@ -1305,7 +1305,7 @@ ks_op_mem_read:
     mov esi, edx                            // space_id
     mov rdx, [rbp - 16 + ks.KsVal.val]      // addr
     lea r8, [rbp - 16]                      // out_val*
-    call r11
+    call r11  // advise:contract ks.ks_cb_mem_read
     test rax, rax
     js ks_vm_err_host
     jmp ks_vm_next
@@ -1351,7 +1351,7 @@ ks_op_sym:
     mov rsi, [rbp - 16 + ks.KsVal.val]
     mov edx, [rbp - 16 + ks.KsVal.aux]
     lea rcx, [rbp - 16]
-    call r11
+    call r11  // advise:contract ks.ks_cb_sym_lookup
     test rax, rax
     js ks_vm_err_host
     jmp ks_vm_next
@@ -1370,7 +1370,7 @@ ks_op_pc:
     jz .pc_unk
     mov rdi, [r10 + ks.KsBindings.ctx]
     mov rsi, rbp
-    call r11
+    call r11  // advise:contract ks.ks_cb_get_pc
     test rax, rax
     js ks_vm_err_host
     add rbp, 16
@@ -1391,7 +1391,7 @@ ks_op_thread:
     jz .th_unk
     mov rdi, [r10 + ks.KsBindings.ctx]
     mov rsi, rbp
-    call r11
+    call r11  // advise:contract ks.ks_cb_get_thread
     test rax, rax
     js ks_vm_err_host
     add rbp, 16
@@ -1424,7 +1424,7 @@ ks_op_event_field:
     add rdx, [r14 + VM_STR_PTR]
     mov ecx, eax
 .ev_call:
-    call r11
+    call r11  // advise:contract ks.ks_cb_event_field
     test rax, rax
     js ks_vm_err_host
     add rbp, 16
@@ -1565,7 +1565,7 @@ ks_op_query_begin:
     mov edx, r9d
     xor ecx, ecx                            // step_idx = 0
     lea r8, [r14 + VM_TMP_HAS_MORE]
-    call r11
+    call r11  // advise:contract ks.ks_cb_query
     mov rcx, [r14 + VM_TMP_SAVE]
     test rax, rax
     js ks_vm_err_host
@@ -1599,7 +1599,7 @@ ks_op_query_end:
     mov edx, [r14 + VM_LOOP_STK + rax + 20]
     mov ecx, r9d
     lea r8, [r14 + VM_TMP_HAS_MORE]
-    call r11
+    call r11  // advise:contract ks.ks_cb_query
     mov rcx, [r14 + VM_TMP_SAVE]
     test rax, rax
     js ks_vm_err_host
@@ -1687,7 +1687,7 @@ ks_op_emit:
     test r11, r11
     jz ks_vm_next
     mov rdi, [r10 + ks.KsBindings.ctx]
-    call r11
+    call r11  // advise:contract ks.ks_cb_emit
     test rax, rax
     js ks_vm_err_host
     jmp ks_vm_next
@@ -1746,7 +1746,7 @@ ks_op_cmd:
     mov esi, edx                            // cmd_id
     mov rdx, rbp                            // args_ptr
     xor r8d, r8d                            // out_val = null
-    call r11
+    call r11  // advise:contract ks.ks_cb_cmd
     test rax, rax
     js ks_vm_err_host
     jmp ks_vm_next
