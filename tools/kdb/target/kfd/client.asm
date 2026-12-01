@@ -55,7 +55,12 @@ struct KfdSession
     kernel_ver:  haz.KfdKernelVer                       // +10408 16 bytes parsed uname release
     last_hazard: u64                                    // +10424 KfdHazardRule* of most recent refusal
     unsafe_override: u32                                // +10432 one-shot interactive override flag
-    _pad_hz:     u32                                    // +10436
+    kfd_obs_pid:     u32                                // +10436 PID for which VM observation is active
+    kfd_obs_complete: u32                               // +10440 1 iff traced since before first /dev/kfd open
+    kfd_acq_count:   u32                                // +10444 distinct gpu_ids with observed ACQUIRE_VM == 0
+    kfd_acq_fail_cnt: u32                               // +10448 count of observed failed ACQUIRE_VM ioctls
+    _pad_obs:        u32                                // +10452
+    kfd_acq_gpu_ids: u32[KFD_MAX_DEVICES]               // +10456 32 bytes
 end
 assert KfdSession.rinfo == 40
 assert KfdSession.devices == 136
@@ -66,7 +71,10 @@ assert KfdSession.shader_base == 10384
 assert KfdSession.kernel_ver == 10408
 assert KfdSession.last_hazard == 10424
 assert KfdSession.unsafe_override == 10432
-assert KfdSession.SIZE == 10440
+assert KfdSession.kfd_obs_pid == 10436
+assert KfdSession.kfd_obs_complete == 10440
+assert KfdSession.kfd_acq_gpu_ids == 10456
+assert KfdSession.SIZE == 10488
 
 if_arch x86_64
     contract kfd_set_ops
@@ -101,6 +109,30 @@ if_arch x86_64
         stack_net 0
     end
 
+    contract kfd_begin_vm_observation
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, flags
+        stack_max 0
+        stack_net 0
+    end
+
+    contract kfd_record_acquire_vm
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+
+    contract kfd_sync_vm_evidence
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   none
+        clobbers  rax, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+
     contract kfd_check_kill_hazard
         inputs    rdi
         outputs   rax
@@ -129,7 +161,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 560
+        stack_max 624
         stack_net 0
     end
 
@@ -239,7 +271,7 @@ if_arch x86_64
 end
 
 region rodata, align=8
-s_dev_kfd: byte "/dev/kfd", 0
+s_dev_kfd:      byte "/dev/kfd", 0
 end
 
 region text, align=16
@@ -287,6 +319,78 @@ if_arch x86_64
         end
         ret
 
+    // kfd_begin_vm_observation(sess=rdi, pid=rsi)
+    // Marks that kdb has traced pid under ptrace since before its first /dev/kfd open.
+    kfd_begin_vm_observation:
+        mov dword [rdi + KfdSession.kfd_obs_pid], esi
+        mov dword [rdi + KfdSession.kfd_obs_complete], 1
+        mov dword [rdi + KfdSession.kfd_acq_count], 0
+        mov dword [rdi + KfdSession.kfd_acq_fail_cnt], 0
+        xor eax, eax
+        mov qword [rdi + KfdSession.kfd_acq_gpu_ids + 0], rax
+        mov qword [rdi + KfdSession.kfd_acq_gpu_ids + 8], rax
+        mov qword [rdi + KfdSession.kfd_acq_gpu_ids + 16], rax
+        mov qword [rdi + KfdSession.kfd_acq_gpu_ids + 24], rax
+        ret
+
+    // kfd_record_acquire_vm(sess=rdi, gpu_id=rsi, ret_val=rdx) -> rax = 1 if recorded ok, 0 if failed/ignored
+    // Records positive ptrace syscall-exit evidence of AMDKFD_IOC_ACQUIRE_VM (ret == 0) per gpu_id.
+    kfd_record_acquire_vm:
+        test rdx, rdx
+        jnz .acq_fail
+        test esi, esi
+        jz .acq_zero
+        mov ecx, dword [rdi + KfdSession.kfd_acq_count]
+        xor r8d, r8d
+    .acq_dup:
+        cmp r8d, ecx
+        jae .acq_add
+        cmp dword [rdi + KfdSession.kfd_acq_gpu_ids + r8 * 4], esi
+        je .acq_ok
+        inc r8d
+        jmp .acq_dup
+    .acq_add:
+        cmp ecx, KFD_MAX_DEVICES
+        jae .acq_ok
+        mov dword [rdi + KfdSession.kfd_acq_gpu_ids + rcx * 4], esi
+        inc ecx
+        mov dword [rdi + KfdSession.kfd_acq_count], ecx
+    .acq_ok:
+        mov eax, 1
+        ret
+    .acq_fail:
+        inc dword [rdi + KfdSession.kfd_acq_fail_cnt]
+    .acq_zero:
+        xor eax, eax
+        ret
+
+    // kfd_sync_vm_evidence(sess=rdi, obs_pid=rsi, obs_complete=rdx, acq_ids_ptr=rcx, acq_count=r8, fail_cnt=r9)
+    // Copies complete ptrace-observed AMDKFD_IOC_ACQUIRE_VM evidence from drm_trace GpuCapSession into KfdSession.
+    kfd_sync_vm_evidence:
+        test esi, esi
+        jz .done
+        test edx, edx
+        jz .done
+        mov eax, r8d
+        cmp eax, KFD_MAX_DEVICES
+        jbe .cnt_ok
+        mov eax, KFD_MAX_DEVICES
+    .cnt_ok:
+        mov dword [rdi + KfdSession.kfd_obs_pid], esi
+        mov dword [rdi + KfdSession.kfd_obs_complete], 1
+        mov dword [rdi + KfdSession.kfd_acq_count], eax
+        mov dword [rdi + KfdSession.kfd_acq_fail_cnt], r9d
+        xor r10d, r10d
+    .cp_lp:
+        cmp r10d, eax
+        jae .done
+        mov r11d, dword [rcx + r10 * 4]
+        mov dword [rdi + KfdSession.kfd_acq_gpu_ids + r10 * 4], r11d
+        inc r10d
+        jmp .cp_lp
+    .done:
+        ret
+
     // kfd_check_kill_hazard(sess=rdi) -> rax = KfdHazardRule* or 0
     kfd_check_kill_hazard:
         cmp dword [rdi + KfdSession.attached], 0
@@ -301,7 +405,8 @@ if_arch x86_64
         ret
 
     // kfd_check_suspend_hazard(sess=rdi, queue_id=rsi) -> rax = KfdHazardRule* or 0
-    // Refreshes queue snapshot if kfd_fd >= 0 and evaluates the declarative hazard table.
+    // Refreshes queue snapshot if kfd_fd >= 0 and evaluates the declarative hazard table
+    // using positive ptrace-observed AMDKFD_IOC_ACQUIRE_VM evidence (fail closed on late attach).
     kfd_check_suspend_hazard:
         frame save rbx, r12, align 16
             mov rbx, rdi
@@ -315,15 +420,26 @@ if_arch x86_64
             test rax, rax
             js .none
         .skip_refresh:
+            lea rdi, [rbx + KfdSession.devices]
+            mov esi, dword [rbx + KfdSession.dev_count]
+            lea rdx, [rbx + KfdSession.kfd_acq_gpu_ids]
+            mov ecx, dword [rbx + KfdSession.kfd_acq_count]
+            mov r8d, dword [rbx + KfdSession.kfd_obs_complete]
+            call haz.kfd_verify_observed_vms
+            mov r9d, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
+            shl r9, 32
+            mov ecx, r12d
+            or r9, rcx
+            test eax, eax
+            jz .no_vm_bit
+            mov rax, haz.KFD_HAZARD_CTX_ALL_VM_MASK
+            or r9, rax
+        .no_vm_bit:
             lea rdi, [rbx + KfdSession.kernel_ver]
             lea rsi, [rbx + KfdSession.devices]
             mov edx, dword [rbx + KfdSession.dev_count]
             lea rcx, [rbx + KfdSession.queues]
             mov r8d, dword [rbx + KfdSession.queue_count]
-            mov r9d, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
-            shl r9, 32
-            mov eax, r12d
-            or r9, rax
             call haz.kfd_check_session_hazard
             mov qword [rbx + KfdSession.last_hazard], rax
             jmp .done
@@ -348,10 +464,24 @@ if_arch x86_64
         ret
 
     // kfd_attach(sess=rdi, pid=rsi) -> rax = 0 or -errno
+    // Preserves ptrace-observed ACQUIRE_VM evidence iff kfd_obs_pid == pid && kfd_obs_complete == 1.
     kfd_attach:
-        frame save rbx, r12, locals(ver: kabi.KfdVersionArgs, pfds: u32[2], trap: kabi.KfdDbgTrapArgs), align 16
+        frame save rbx, r12, locals(ver: kabi.KfdVersionArgs, pfds: u32[2], trap: kabi.KfdDbgTrapArgs, saved_obs: u8[52], has_obs: u32), align 16
             mov rbx, rdi
             mov r12d, esi
+            mov dword [rsp + frame.has_obs], 0
+
+            // Preserve complete ptrace VM observation if it belongs to this pid
+            cmp dword [rbx + KfdSession.kfd_obs_complete], 1
+            jne .no_save_obs
+            cmp dword [rbx + KfdSession.kfd_obs_pid], r12d
+            jne .no_save_obs
+            lea rdi, [rsp + frame.saved_obs]
+            lea rsi, [rbx + KfdSession.kfd_obs_pid]
+            mov edx, 52
+            call mem.copy
+            mov dword [rsp + frame.has_obs], 1
+        .no_save_obs:
 
             // If already attached, detach cleanly first
             cmp dword [rbx + KfdSession.attached], 0
@@ -361,6 +491,13 @@ if_arch x86_64
         .not_att:
             mov rdi, rbx
             call kfd_session_init
+            cmp dword [rsp + frame.has_obs], 0
+            je .no_rest_obs
+            lea rdi, [rbx + KfdSession.kfd_obs_pid]
+            lea rsi, [rsp + frame.saved_obs]
+            mov edx, 52
+            call mem.copy
+        .no_rest_obs:
             mov dword [rbx + KfdSession.pid], r12d
             mov rdi, rbx
             call kfd_probe_kernel_ver
@@ -632,15 +769,26 @@ if_arch x86_64
         .skip_ref:
             cmp dword [rsp + frame.allow_unsafe], 0
             jne .hazard_ok
+            lea rdi, [rbx + KfdSession.devices]
+            mov esi, dword [rbx + KfdSession.dev_count]
+            lea rdx, [rbx + KfdSession.kfd_acq_gpu_ids]
+            mov ecx, dword [rbx + KfdSession.kfd_acq_count]
+            mov r8d, dword [rbx + KfdSession.kfd_obs_complete]
+            call haz.kfd_verify_observed_vms
+            mov r9d, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
+            shl r9, 32
+            mov ecx, r12d
+            or r9, rcx
+            test eax, eax
+            jz .no_vm_bit_s
+            mov rax, haz.KFD_HAZARD_CTX_ALL_VM_MASK
+            or r9, rax
+        .no_vm_bit_s:
             lea rdi, [rbx + KfdSession.kernel_ver]
             lea rsi, [rbx + KfdSession.devices]
             mov edx, dword [rbx + KfdSession.dev_count]
             lea rcx, [rbx + KfdSession.queues]
             mov r8d, dword [rbx + KfdSession.queue_count]
-            mov r9d, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
-            shl r9, 32
-            mov eax, r12d
-            or r9, rax
             call haz.kfd_check_session_hazard
             test rax, rax
             jz .hazard_ok

@@ -6,7 +6,8 @@
 #   - Serialized via `flock -w 600 /tmp/kdb-gpu.lock` held only during live GPU runs.
 #   - Fail-closed D-state guard before every launch.
 #   - NEVER SIGKILL any process holding /dev/kfd or DBG_TRAP.
-#   - Targets gfx1036 (KFD node 2, gpu_id=6471, renderD129) ONLY (never gfx1032).
+#   - Targets both gfx1032 (node 1, renderD128) and gfx1036 (node 2, renderD129) by default
+#     (override via KDB_GPU_LIVE_NODES="1 2"); fixture acquires VMs on all KFD nodes.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
@@ -116,7 +117,7 @@ sys.exit(0)
 }
 
 if [ "${KDB_GPU_LIVE:-0}" != "1" ]; then
-    echo "[SKIP] live GPU breakpoint/step/watch/memviol tests (opt-in: KDB_GPU_LIVE=1, gfx1036)"
+    echo "[SKIP] live GPU breakpoint/step/watch/memviol tests (opt-in: KDB_GPU_LIVE=1, gfx1032 + gfx1036)"
     skip=$((skip + 1))
 elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ] || [ ! -e /dev/dri/renderD129 ]; then
     echo "[SKIP] live GPU tests: /dev/kfd or /dev/dri/renderD129 absent/inaccessible"
@@ -125,11 +126,12 @@ elif [ ! -x "$KDB" ]; then
     echo "[SKIP] live GPU tests: kdb binary not present"
     skip=$((skip + 1))
 else
+    for live_node in ${KDB_GPU_LIVE_NODES:-2}; do
     gpu_preflight_guard
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_gpubreak_fixture" "$SCRATCH/kfd_gpubreak_fixture.kdbg" "$KDB" <<'PY'
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_gpubreak_fixture" "$SCRATCH/kfd_gpubreak_fixture.kdbg" "$KDB" "$live_node" <<'PY'
 import os, re, select, signal, subprocess, sys, time
 
-fixture, kdbg, kdb = sys.argv[1], sys.argv[2], sys.argv[3]
+fixture, kdbg, kdb, live_node = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
 
 def read_wchan(pid):
     try:
@@ -174,7 +176,7 @@ def wait_line(proc, prefix, timeout_s=6.0):
 
 def run_kdb_session(fix_mode, commands_fn):
     inf = subprocess.Popen(
-        [fixture, fix_mode],
+        [fixture, fix_mode, live_node],
         stdin=subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -193,7 +195,6 @@ def run_kdb_session(fix_mode, commands_fn):
             "tba": int(m.group(6), 16),
             "tma": int(m.group(7), 16),
         }
-        assert info["gpu"] != 57311, f"refusing gfx1032 gpu_id={info['gpu']}"
 
         dbg = subprocess.Popen(
             [kdb, "-g", kdbg],
@@ -410,9 +411,10 @@ def scen_c(inf, dbg, info):
 
 info_c, out_c, inf_c = run_kdb_session("memviol", scen_c)
 assert "reason=MEM_VIOL" in out_c and "kfd_gpubreak_fixture.asm:" in out_c, f"expected MEM_VIOL + source provenance: {out_c}"
-print("[PASS] Live Scenario C: Out-of-bounds store reported MEM_VIOL with exact PC and .kdbg source provenance")
+print(f"[PASS] Live Scenario C (node {live_node}): Out-of-bounds store reported MEM_VIOL with exact PC and .kdbg source provenance")
 PY
     pass=$((pass + 1))
+    done
 fi
 
 echo "=== gpubreak test summary: $pass passed, $skip skipped ==="

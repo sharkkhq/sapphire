@@ -252,7 +252,8 @@ echo "[PASS] offline unified CPU+GPU timeline + shader source + KHD packets in k
 pass=$((pass + 1))
 
 # 6. Live Opt-In GPU Test (KDB_GPU_LIVE=1, under flock /tmp/kdb-gpu.lock + fail-closed D-state guard)
-#    Strictly targets gfx1036 (KFD node 2, renderD129) — NEVER gfx1032 (hazard table).
+#    Late-attach harness defaults to node 2 (gfx1036, renderD129); override via KDB_GPU_LIVE_NODES="2"
+#    (on Linux 7.2.x gfx1032 suspend requires complete ptrace ACQUIRE_VM observation from launch).
 if [ "${KDB_GPU_LIVE:-0}" != "1" ]; then
     echo "[SKIP] live gfx1036 unified wave test (opt-in: set KDB_GPU_LIVE=1)"
     skip=$((skip + 1))
@@ -260,19 +261,8 @@ elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
     echo "[SKIP] live gfx1036 unified wave test: /dev/kfd absent or inaccessible"
     skip=$((skip + 1))
 else
-    # Read live KFD topology gpu_id values (kernel assigns per-boot gpu_id) while preserving exact line numbers
-    LIVE_SPIN_ASM="$SCRATCH/kfd_spin.asm"
-    LIVE_N1="$(cat /sys/class/kfd/kfd/topology/nodes/1/gpu_id 2>/dev/null || echo 57311)"
-    LIVE_N2="$(cat /sys/class/kfd/kfd/topology/nodes/2/gpu_id 2>/dev/null || echo 6471)"
-    sed -e "s/^NODE1_GPU_ID     = .*/NODE1_GPU_ID     = ${LIVE_N1}/" \
-        -e "s/^NODE2_GPU_ID     = .*/NODE2_GPU_ID     = ${LIVE_N2}/" \
-        "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" > "$LIVE_SPIN_ASM"
-    nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" \
-        --kdbg "$SCRATCH/kfd_spin_live.kdbg" \
-        "$LIVE_SPIN_ASM" -o "$SCRATCH/kfd_spin_live"
-    chmod +x "$SCRATCH/kfd_spin_live"
-
-    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin_live" "$SCRATCH/kfd_spin_live.kdbg" "$KDB" <<'PY'
+    for live_node in ${KDB_GPU_LIVE_NODES:-2}; do
+    flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$KDB" "$live_node" <<'PY'
 import os, re, signal, subprocess, sys, time
 from pathlib import Path
 
@@ -335,9 +325,8 @@ def graceful_wait(proc, name, deadline_s=12.0, grace_s=5.0):
             time.sleep(0.05)
     raise RuntimeError(f"{name} (pid={proc.pid}) did not exit after SIGTERM/SIGINT; refusing to SIGKILL")
 
-spin_bin, kdbg_path, kdb_bin = sys.argv[1:4]
-# Strictly node 2 (gfx1036, renderD129) — NEVER gfx1032!
-inf = subprocess.Popen([spin_bin, "2"], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+spin_bin, kdbg_path, kdb_bin, live_node = sys.argv[1:5]
+inf = subprocess.Popen([spin_bin, live_node], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 try:
     ready = inf.stdout.readline().decode("utf-8", errors="replace").strip()
     if not ready.startswith("SPIN_READY "):
@@ -384,10 +373,11 @@ finally:
     done_line = inf.stdout.read().decode("utf-8", errors="replace")
 assert inf_rc == 0, f"kfd_spin rc={inf_rc}\n{done_line}"
 assert "SPIN_DONE" in done_line, f"kfd_spin missing SPIN_DONE: {done_line!r}"
-print("LIVE_GFX1036_GPUUNIFY_PASS")
+print(f"LIVE_NODE{live_node}_GPUUNIFY_PASS")
 PY
-    echo "[PASS] live gfx1036 unified wave debug (info threads, thread w0, regs, auto where kfd_spin.asm, disas, resume, complete)"
+    echo "[PASS] live node $live_node unified wave debug (info threads, thread w0, regs, auto where kfd_spin.asm, disas, resume, complete)"
     pass=$((pass + 1))
+    done
 fi
 
 echo "=== gpuunify summary: $pass passed, $skip skipped ==="

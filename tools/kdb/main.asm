@@ -9544,6 +9544,15 @@ cmd_gpu:
         test eax, eax
         jnz .gpu_done
 
+        // Sync any ptrace-observed AMDKFD_IOC_ACQUIRE_VM evidence from drm_trace session
+        lea rdi, [g_kfd_sess]
+        mov esi, dword [g_gpu_sess + gst.GpuCapSession.child_pid]
+        mov edx, dword [g_gpu_sess + gst.GpuCapSession.kfd_obs_complete]
+        lea rcx, [g_gpu_sess + gst.GpuCapSession.kfd_acq_gpu_ids]
+        mov r8d, dword [g_gpu_sess + gst.GpuCapSession.kfd_acq_count]
+        mov r9d, dword [g_gpu_sess + gst.GpuCapSession.kfd_acq_fail_cnt]
+        call kfdcli.kfd_sync_vm_evidence
+
         // Try KFD wave-debugger subcommands (attach/detach/info/suspend/resume/mode/events/waves/wave)
         mov rdx, rbx
         mov rcx, r12

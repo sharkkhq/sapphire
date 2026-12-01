@@ -86,6 +86,7 @@ s_flag_unsafe:  byte "--unsafe-known-kernel-bug", 0
 s_haz_pfx:      byte "gpu: HAZARD: ", 0
 s_haz_see:      byte "gpu: see ", 0
 s_haz_refused:  byte "gpu: refused (use --unsafe-known-kernel-bug in interactive mode to override)", 10, 0
+s_haz_vm_need:  byte "gpu: evidence required: launch/trace debuggee under kdb before first /dev/kfd open so AMDKFD_IOC_ACQUIRE_VM (ret=0) is observed on every KFD GPU node (late attach cannot soundly prove pdd->drm_priv != NULL)", 10, 0
 s_haz_nobatch:  byte "gpu: --unsafe-known-kernel-bug is refused in batch/script/non-interactive mode", 10, 0
 s_haz_prompt:   byte "gpu: confirm unsafe override? type 'yes': ", 0
 s_haz_cancel:   byte "gpu: override cancelled", 10, 0
@@ -729,6 +730,11 @@ if_arch x86_64
             jmp .susp_go
 
         .susp_refused:
+            test dword [r14 + haz.KfdHazardRule.flags], haz.KFD_HAZARD_FLAG_UNLESS_ALL_VM
+            jz .susp_ref_gen
+            lea rdi, [rel s_haz_vm_need]
+            call io.write_cstr
+        .susp_ref_gen:
             lea rdi, [rel s_haz_refused]
             call io.write_cstr
             jmp .done

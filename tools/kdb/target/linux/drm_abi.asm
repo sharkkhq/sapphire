@@ -63,6 +63,7 @@ GPU_DRV_UNKNOWN = 0
 GPU_DRV_AMDGPU  = 1
 GPU_DRV_MSM     = 2
 GPU_DRV_DXG     = 3
+GPU_DRV_KFD     = 4
 
 // ---- Portable Driver Hook Vtable (design hooks for amdgpu, msm/Adreno, dxg) ----
 // Each backend implements:

@@ -14,6 +14,14 @@ KFD_HAZARD_OP_KILL   = 0xFF01
 KFD_HAZARD_ANY_GFX   = 0
 KFD_HAZARD_VER_ANY   = 0xFFFF
 
+// Rule mitigation flags (KfdHazardRule.flags)
+KFD_HAZARD_FLAG_NONE          = 0
+KFD_HAZARD_FLAG_UNLESS_ALL_VM = 1   // Mitigated when all KFD GPU nodes have verified VM acquisition
+
+// Context bit passed in r9[48] to kfd_check_session_hazard
+KFD_HAZARD_CTX_ALL_VM_BIT     = 48
+KFD_HAZARD_CTX_ALL_VM_MASK    = 1 << 48
+
 // Target GFX IDs from KFD GET_DEVICE_SNAPSHOT (gfx_target_version)
 KFD_GFX_TARGET_1032  = 100301   // Navi 22 / RX 6700 XT (advertised as 100301 on Linux 7.2.15)
 KFD_GFX_TARGET_1036  = 100306   // Raphael 610M
@@ -37,10 +45,11 @@ struct KfdHazardRule
     max_major:      u16         // +14
     max_minor:      u16         // +16
     max_patch:      u16         // +18
-    _pad:           u32         // +20
+    flags:          u32         // +20  KFD_HAZARD_FLAG_*
     summary_ptr:    u64         // +24  NUL-terminated human-readable hazard summary
     doc_anchor_ptr: u64         // +32  NUL-terminated docs/kdb/gpu-waves.md#<anchor>
 end
+assert KfdHazardRule.flags == 20
 assert KfdHazardRule.summary_ptr == 24
 assert KfdHazardRule.doc_anchor_ptr == 32
 assert KfdHazardRule.SIZE == 40
@@ -52,6 +61,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rdi, r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
+
+    contract kfd_verify_observed_vms
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  r9, r10, r11, flags
         stack_max 0
         stack_net 0
     end
@@ -76,14 +93,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 80
+        stack_max 96
         stack_net 0
     end
 end
 
 region rodata, align=8
 s_haz_gfx1032_sum:
-    byte "NULL dereference in suspend_queues+0x6d8 (CR2=0x88) on gfx1032 (100301) under Linux 7.2.x", 0
+    byte "NULL dereference in suspend_queues+0x6d8 (CR2=0x88) on gfx1032 (100301) under Linux 7.2.x without complete ptrace-observed ACQUIRE_VM on all KFD GPU nodes", 0
 s_haz_gfx1032_doc:
     byte "docs/kdb/gpu-waves.md#kernel-hazard-2-gfx1032-suspend-oops", 0
 
@@ -94,12 +111,12 @@ s_haz_sigkill_doc:
 
 align 8
 kfd_hazard_table:
-    // Rule 0: gfx1032 (100301) + SUSPEND_QUEUES on Linux 7.2.x
+    // Rule 0: gfx1032 (100301) + SUSPEND_QUEUES on Linux 7.2.x unless all KFD GPU nodes are VM-acquired
     dword KFD_GFX_TARGET_1032
     dword kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
     word  7, 2, 0
     word  7, 2, KFD_HAZARD_VER_ANY
-    dword 0
+    dword KFD_HAZARD_FLAG_UNLESS_ALL_VM
     qword s_haz_gfx1032_sum
     qword s_haz_gfx1032_doc
 
@@ -108,7 +125,7 @@ kfd_hazard_table:
     dword KFD_HAZARD_OP_KILL
     word  7, 2, 0
     word  7, 2, KFD_HAZARD_VER_ANY
-    dword 0
+    dword KFD_HAZARD_FLAG_NONE
     qword s_haz_sigkill_sum
     qword s_haz_sigkill_doc
 end
@@ -194,6 +211,54 @@ if_arch x86_64
         mov eax, 1
         ret
     .fail:
+        xor eax, eax
+        ret
+
+    // kfd_verify_observed_vms(devices=rdi, dev_count=rsi, acq_ids=rdx, acq_count=rcx, obs_complete=r8) -> rax = 1 or 0
+    // Sound verification: returns 1 ONLY when obs_complete != 0 (traced since before first /dev/kfd open),
+    // dev_count > 0, and every device in devices[0..dev_count-1] has its gpu_id in acq_ids[0..acq_count-1]
+    // (positively observed AMDKFD_IOC_ACQUIRE_VM syscall exit == 0). Fails closed otherwise.
+    kfd_verify_observed_vms:
+        test r8d, r8d
+        jz .unverified
+        test esi, esi
+        jz .unverified
+        cmp esi, 8
+        ja .unverified
+        test ecx, ecx
+        jz .unverified
+        cmp ecx, 8
+        ja .unverified
+        test rdi, rdi
+        jz .unverified
+        test rdx, rdx
+        jz .unverified
+
+        xor r9d, r9d                    // dev index i = 0
+    .dev_lp:
+        cmp r9d, esi
+        jae .verified
+        mov r10, r9
+        shl r10, 7                      // * KfdDbgDeviceInfoEntry.SIZE (128)
+        mov r11d, dword [rdi + r10 + kabi.KfdDbgDeviceInfoEntry.gpu_id]
+        test r11d, r11d
+        jz .unverified
+
+        xor r10d, r10d                  // acq index j = 0
+    .acq_lp:
+        cmp r10d, ecx
+        jae .unverified                 // missing gpu_id -> fail closed
+        cmp dword [rdx + r10 * 4], r11d
+        je .dev_ok
+        inc r10d
+        jmp .acq_lp
+    .dev_ok:
+        inc r9d
+        jmp .dev_lp
+    .verified:
+        mov eax, 1
+        ret
+    .unverified:
         xor eax, eax
         ret
 
@@ -298,9 +363,12 @@ if_arch x86_64
         ret
 
     // kfd_check_session_hazard(ver=rdi, devices=rsi, dev_count=rdx, queues=rcx, queue_count=r8, qid_and_op=r9) -> rax = KfdHazardRule* or 0
-    // qid_and_op: low 32 bits = target queue_id (0xFFFFFFFF = all), high 32 bits = hazard op
+    // qid_and_op:
+    //   bits 31:0  = target queue_id (0xFFFFFFFF = all)
+    //   bits 47:32 = hazard op
+    //   bit  48    = KFD_HAZARD_CTX_ALL_VM_BIT (1 if all KFD GPU nodes have verified VM acquisition)
     kfd_check_session_hazard:
-        frame save rbx, r12, r13, r14, r15, locals(ver_ptr: u64, devs_ptr: u64, dev_cnt: u32, q_cnt: u32, tgt_qid: u32, haz_op: u32), align 16
+        frame save rbx, r12, r13, r14, r15, locals(ver_ptr: u64, devs_ptr: u64, dev_cnt: u32, q_cnt: u32, tgt_qid: u32, haz_op: u32, all_vm: u32), align 16
             mov [rsp + frame.ver_ptr], rdi
             mov [rsp + frame.devs_ptr], rsi
             mov dword [rsp + frame.dev_cnt], edx
@@ -309,7 +377,12 @@ if_arch x86_64
             mov dword [rsp + frame.tgt_qid], r9d
             mov rax, r9
             shr rax, 32
-            mov dword [rsp + frame.haz_op], eax
+            mov ecx, eax
+            and ecx, 0xFFFF
+            mov dword [rsp + frame.haz_op], ecx
+            shr eax, 16
+            and eax, 1
+            mov dword [rsp + frame.all_vm], eax
 
             xor ebx, ebx                // qi = 0
         .q_lp:
@@ -338,7 +411,13 @@ if_arch x86_64
             mov edx, dword [rsp + frame.haz_op]
             call kfd_check_hazard
             test rax, rax
-            jnz .done
+            jz .q_next
+
+            // Narrowed hazard mitigation: if rule has KFD_HAZARD_FLAG_UNLESS_ALL_VM and all_vm==1, allow
+            test dword [rax + KfdHazardRule.flags], KFD_HAZARD_FLAG_UNLESS_ALL_VM
+            jz .done
+            cmp dword [rsp + frame.all_vm], 0
+            je .done
 
         .q_next:
             inc ebx

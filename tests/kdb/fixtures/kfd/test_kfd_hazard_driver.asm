@@ -244,9 +244,111 @@ _start:
     test rax, rax
     jnz .fail9
 
+    // 10. Late-attach without complete observation -> MUST REFUSE (-EPERM), even if gpu_ids are present
+    mov dword [g_sess + kfd.KfdSession.attached], 1
+    mov dword [g_sess + kfd.KfdSession.kfd_obs_complete], 0
+    mov dword [g_sess + kfd.KfdSession.kfd_acq_count], 2
+    mov dword [g_sess + kfd.KfdSession.kfd_acq_gpu_ids + 0], 57311
+    mov dword [g_sess + kfd.KfdSession.kfd_acq_gpu_ids + 4], 6471
+    lea rdi, [g_sess]
+    xor esi, esi                    // qid=0 on gfx1032
+    xor edx, edx
+    call kfd.kfd_suspend_queues
+    cmp rax, -sys.EPERM
+    jne .fail10
+    cmp dword [g_susp_calls], 3
+    jne .fail10
+
+    // 11. Complete observation, missing one node (only 57311 observed, 6471 missing) -> MUST REFUSE (-EPERM)
+    lea rdi, [g_sess]
+    mov esi, 12345
+    call kfd.kfd_begin_vm_observation
+    lea rdi, [g_sess]
+    mov esi, 57311
+    xor edx, edx                    // ret == 0
+    call kfd.kfd_record_acquire_vm
+    cmp eax, 1
+    jne .fail11
+    lea rdi, [g_sess]
+    xor esi, esi
+    xor edx, edx
+    call kfd.kfd_suspend_queues
+    cmp rax, -sys.EPERM
+    jne .fail11
+    cmp dword [g_susp_calls], 3
+    jne .fail11
+
+    // 12. ACQUIRE_VM failure on second node (ret == -EINVAL) -> MUST NOT record, MUST REFUSE (-EPERM)
+    lea rdi, [g_sess]
+    mov esi, 6471
+    mov rdx, -sys.EINVAL
+    call kfd.kfd_record_acquire_vm
+    test eax, eax
+    jnz .fail12
+    cmp dword [g_sess + kfd.KfdSession.kfd_acq_fail_cnt], 1
+    jne .fail12
+    lea rdi, [g_sess]
+    xor esi, esi
+    xor edx, edx
+    call kfd.kfd_suspend_queues
+    cmp rax, -sys.EPERM
+    jne .fail12
+    cmp dword [g_susp_calls], 3
+    jne .fail12
+
+    // 13. Launched-and-observed ACQUIRE_VM == 0 on ALL nodes (57311 + 6471) -> MUST ALLOW without unsafe_override
+    lea rdi, [g_sess]
+    mov esi, 6471
+    xor edx, edx                    // ret == 0
+    call kfd.kfd_record_acquire_vm
+    cmp eax, 1
+    jne .fail13
+    lea rdi, [g_sess]
+    xor esi, esi                    // qid=0 on gfx1032
+    xor edx, edx
+    call kfd.kfd_suspend_queues
+    cmp rax, 1
+    jne .fail13
+    cmp dword [g_susp_calls], 4
+    jne .fail13
+
+    // Also verify kfd_sync_vm_evidence transfers observed ids cleanly
+    mov dword [rsp + 0], 57311
+    mov dword [rsp + 4], 6471
+    mov dword [g_sess + kfd.KfdSession.kfd_obs_complete], 0
+    mov dword [g_sess + kfd.KfdSession.kfd_acq_count], 0
+    lea rdi, [g_sess]
+    mov esi, 12345
+    mov edx, 1
+    lea rcx, [rsp]
+    mov r8d, 2
+    xor r9d, r9d
+    call kfd.kfd_sync_vm_evidence
+    lea rdi, [g_sess]
+    mov esi, kfd.KFD_ALL_QUEUES
+    xor edx, edx
+    call kfd.kfd_suspend_queues
+    cmp rax, 2
+    jne .fail13
+    cmp dword [g_susp_calls], 5
+    jne .fail13
+
     lea rdi, [rel s_pass]
     call io.write_cstr
     xor edi, edi
+    call linux.exit
+
+.fail10:
+    mov edi, 10
+    call linux.exit
+.fail11:
+    mov edi, 11
+    call linux.exit
+.fail12:
+    mov edi, 12
+    call linux.exit
+.fail13:
+    mov edi, 13
     call linux.exit
 
 .fail1:
@@ -312,7 +414,7 @@ s_cmd_susp:     byte "suspend"
 s_cmd_susp_end:
 s_cmd_unsafe:   byte "suspend --unsafe-known-kernel-bug"
 s_cmd_unsafe_end:
-s_pass:         byte "KFD_HAZARD_OFFLINE_PASS checks=9", 10, 0
+s_pass:         byte "KFD_HAZARD_OFFLINE_PASS checks=13", 10, 0
 text_end:
 
 align 4096
