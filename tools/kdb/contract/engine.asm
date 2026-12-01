@@ -8,6 +8,9 @@ import "types.asm" as ct
 import "../provenance/kdbg.asm" as kdbg
 import "tools/kdb/arch/x86/types.asm" as t
 import "tools/kdb/arch/x86/decode.asm" as x86dec
+import "tools/kdb/arch/a64/types.asm" as a64t
+import "tools/kdb/arch/a64/tables.asm" as a64tbl
+import "tools/kdb/arch/a64/decode.asm" as a64dec
 import "../target/linux/abi/ptrace_x64.asm" as pt
 import "../api/types.asm" as kapi
 import "std/mem.asm" as mem
@@ -61,10 +64,24 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract ct_expand_cpu_tier_arch
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
     contract ct_x86_feat_to_tier
         inputs    rdi
         outputs   rax
         clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract ct_a64_feat_to_tier
+        inputs    rdi
+        outputs   rax
+        clobbers  rdx, flags
         stack_max 0
         stack_net 0
     end
@@ -221,6 +238,52 @@ ct_expand_cpu_tier:
     jz .done
     or rax, ct.CPU_FEAT_SSE2
 .done:
+    ret
+
+// ct_expand_cpu_tier_arch(rdi=req_tier, rsi=arch) -> rax=allowed_tier
+ct_expand_cpu_tier_arch:
+    cmp esi, ct.CT_ARCH_AARCH64
+    jne ct_expand_cpu_tier
+    mov rax, rdi
+    or rax, ct.CPU_FEAT_ASIMD           // ARMv8.0-A FP/ASIMD architectural baseline
+    test rax, ct.CPU_FEAT_SME
+    jz .a64_chk_sve2
+    or rax, ct.CPU_FEAT_SVE2 | ct.CPU_FEAT_SVE | ct.CPU_FEAT_ASIMD
+.a64_chk_sve2:
+    test rax, ct.CPU_FEAT_SVE2
+    jz .a64_done
+    or rax, ct.CPU_FEAT_SVE | ct.CPU_FEAT_ASIMD
+.a64_done:
+    ret
+
+// ct_a64_feat_to_tier(rdi=a64_feat_u64) -> rax=CPU_FEAT_* bitmask
+ct_a64_feat_to_tier:
+    xor eax, eax
+    test rdi, rdi
+    jz .af_done
+    test rdi, a64t.FEAT_FP | a64t.FEAT_ASIMD
+    jz .af_sve
+    or eax, ct.CPU_FEAT_ASIMD
+.af_sve:
+    test rdi, a64t.FEAT_SVE
+    jz .af_sve2
+    or eax, ct.CPU_FEAT_SVE
+.af_sve2:
+    test rdi, a64t.FEAT_SVE2
+    jz .af_sme
+    or eax, ct.CPU_FEAT_SVE2 | ct.CPU_FEAT_SVE
+.af_sme:
+    mov rdx, a64t.FEAT_SME | a64t.FEAT_SME2
+    test rdi, rdx
+    jz .af_ext
+    or eax, ct.CPU_FEAT_SME
+.af_ext:
+    mov rdx, a64t.FEAT_FP | a64t.FEAT_ASIMD | a64t.FEAT_SVE | a64t.FEAT_SVE2 | a64t.FEAT_SME | a64t.FEAT_SME2
+    not rdx
+    test rdi, rdx
+    jz .af_done
+    or eax, ct.CPU_FEAT_A64_EXT
+.af_done:
     ret
 
 // ct_x86_feat_to_tier(rdi=x86_feat_u32) -> rax=CPU_FEAT_* bitmask
@@ -585,6 +648,10 @@ ct_on_entry:
     inc qword [rbx + ct.ContractEngine.stats + ct.ContractStats.tail_calls]
 
 .en_vec:
+    // On AArch64, xmm_raw_ptr optionally points to A64FpSveSnap
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .en_vec_a64
+
     // Unpack XSTATE if provided, else copy xmm_raw_ptr if provided
     mov rsi, qword [r12 + EntryParams.xstate_buf]
     test rsi, rsi
@@ -596,6 +663,31 @@ ct_on_entry:
     mov dword [r14 + ct.ContractActivation.vec_evid_flags], eax
     test eax, eax
     jz .en_finish
+    mov dword [r14 + ct.ContractActivation.has_xstate], 1
+    jmp .en_finish
+
+.en_vec_a64:
+    mov rsi, qword [r12 + EntryParams.xmm_raw_ptr]
+    test rsi, rsi
+    jz .en_finish
+    mov eax, dword [rsi + ct.A64FpSveSnap.fpcr]
+    mov dword [r14 + ct.ContractActivation.entry_fpcr], eax
+    mov eax, dword [rsi + ct.A64FpSveSnap.fpsr]
+    mov dword [r14 + ct.ContractActivation.entry_fpsr], eax
+    mov eax, dword [rsi + ct.A64FpSveSnap.sve_vl]
+    mov dword [r14 + ct.ContractActivation.entry_sve_vl], eax
+    mov eax, dword [rsi + ct.A64FpSveSnap.evid]
+    mov dword [r14 + ct.ContractActivation.vec_evid_flags], eax
+    test eax, ct.CT_EVID_A64_FP_FLAGS
+    jz .en_a64_chk_vec
+    mov dword [r14 + ct.ContractActivation.has_fp_flags], 1
+.en_a64_chk_vec:
+    test eax, ct.CT_EVID_A64_SIMD | ct.CT_EVID_A64_SVE
+    jz .en_finish
+    lea rdi, [r14 + ct.ContractActivation.entry_vec]
+    add rsi, ct.A64FpSveSnap.vec
+    mov edx, ct.CT_VEC_SNAP_SIZE
+    call mem.copy
     mov dword [r14 + ct.ContractActivation.has_xstate], 1
     jmp .en_finish
 
@@ -631,23 +723,29 @@ ct_check_code_tier:
     push r13
     push r14
     push r15
-    sub rsp, 256                // [rsp+0..31] X86DecodeCtx, [rsp+32..223] X86Insn, [rsp+224] allowed_tier, [rsp+232] viol_cnt
+    sub rsp, 336                // [rsp+0..31] DecodeCtx, [rsp+32..287] Insn(256B), [rsp+288] allowed_tier, [rsp+296] viol_cnt, [rsp+304] arch
 
     mov rbx, rdi                // eng
     mov r12, rdx                // code_buf
     mov r13, rcx                // code_len
     mov r14, r8                 // base_va
+    mov eax, dword [rbx + ct.ContractEngine.arch]
+    mov dword [rsp + 304], eax
 
     call ct_act_ptr             // rdi=eng, rsi=act_slot
     mov r15, rax                // ContractActivation*
 
     mov rax, qword [r15 + ct.ContractActivation.contract_ptr]
     mov rdi, qword [rax + kdbg.CT_REQ_TIER]
-    call ct_expand_cpu_tier
-    mov qword [rsp + 224], rax  // allowed_tier
-    mov qword [rsp + 232], 0    // viol_cnt
+    mov esi, dword [rsp + 304]
+    call ct_expand_cpu_tier_arch
+    mov qword [rsp + 288], rax  // allowed_tier
+    mov qword [rsp + 296], 0    // viol_cnt
 
     xor ebx, ebx                // offset = 0
+    cmp dword [rsp + 304], ct.CT_ARCH_AARCH64
+    je .cct_a64_lp
+
 .cct_lp:
     cmp rbx, r13
     jae .cct_done
@@ -679,13 +777,13 @@ ct_check_code_tier:
     push rcx
     call ct_x86_feat_to_tier
     pop rcx
-    mov rdx, qword [rsp + 224]  // allowed_tier
+    mov rdx, qword [rsp + 288]  // allowed_tier
     not rdx
     and rax, rdx
     jz .cct_adv
 
     // CPU tier violation!
-    inc qword [rsp + 232]
+    inc qword [rsp + 296]
     cmp dword [r15 + ct.ContractActivation.tier_viol_count], 0
     jne .cct_inc_tv
     lea rdx, [r14 + rbx]
@@ -701,9 +799,50 @@ ct_check_code_tier:
     inc rbx
     jmp .cct_lp
 
+.cct_a64_lp:
+    lea rax, [rbx + 4]
+    cmp rax, r13
+    ja .cct_done
+    // Setup A64DecodeCtx at [rsp+0]
+    lea rax, [r12 + rbx]
+    mov qword [rsp + a64t.A64DecodeCtx.bytes], rax
+    mov rax, r13
+    sub rax, rbx
+    mov qword [rsp + a64t.A64DecodeCtx.avail], rax
+    lea rax, [r14 + rbx]
+    mov qword [rsp + a64t.A64DecodeCtx.address], rax
+    mov qword [rsp + a64t.A64DecodeCtx.features], 0
+
+    mov rdi, rsp
+    lea rsi, [rsp + 32]
+    call a64dec.a64_decode
+    test eax, eax               // a64t.A64_OK == 0
+    jnz .cct_a64_nx
+
+    mov rdi, qword [rsp + 32 + a64t.A64Insn.feature]
+    call ct_a64_feat_to_tier
+    mov rdx, qword [rsp + 288]  // allowed_tier
+    not rdx
+    and rax, rdx
+    jz .cct_a64_nx
+
+    // AArch64 CPU tier violation!
+    inc qword [rsp + 296]
+    cmp dword [r15 + ct.ContractActivation.tier_viol_count], 0
+    jne .cct_a64_tv
+    lea rdx, [r14 + rbx]
+    mov qword [r15 + ct.ContractActivation.first_tier_viol_pc], rdx
+    mov dword [r15 + ct.ContractActivation.first_tier_viol_feat], eax
+.cct_a64_tv:
+    inc dword [r15 + ct.ContractActivation.tier_viol_count]
+
+.cct_a64_nx:
+    add rbx, 4
+    jmp .cct_a64_lp
+
 .cct_done:
-    mov rax, qword [rsp + 232]
-    add rsp, 256
+    mov rax, qword [rsp + 296]
+    add rsp, 336
     pop r15
     pop r14
     pop r13
@@ -720,7 +859,7 @@ ct_on_step:
     push r13
     push r14
     push r15
-    sub rsp, 240                // [rsp+0..31] X86DecodeCtx, [rsp+32..223] X86Insn
+    sub rsp, 320                // [rsp+0..31] DecodeCtx, [rsp+32..287] Insn(256B)
 
     mov rbx, rdi                // eng
     mov r12, rsi                // pc
@@ -732,29 +871,38 @@ ct_on_step:
     test ecx, ecx
     jz .os_done
 
-    // Update min_rsp across all active activations
+    // Update min_rsp across all active activations (scan max_acts slots, track highest-id top)
     xor eax, eax
+    xor r8d, r8d                // best_id = 0
+    xor r9d, r9d                // best_act* = 0
+    mov r10d, dword [rbx + ct.ContractEngine.max_acts]
+    mov r11d, dword [rbx + ct.ContractEngine.cur_tid]
 .os_min_lp:
-    cmp eax, ecx
+    cmp eax, r10d
     jae .os_top
     mov rdx, rax
     imul rdx, ct.ContractActivation.SIZE
     add rdx, qword [rbx + ct.ContractEngine.acts_buf]
     cmp dword [rdx + ct.ContractActivation.active], 0
     je .os_min_nx
+    cmp dword [rdx + ct.ContractActivation.tid], r11d
+    jne .os_min_nx
     cmp r13, qword [rdx + ct.ContractActivation.min_rsp]
-    jae .os_min_nx
+    jae .os_chk_top
     mov qword [rdx + ct.ContractActivation.min_rsp], r13
+.os_chk_top:
+    cmp dword [rdx + ct.ContractActivation.id], r8d
+    jbe .os_min_nx
+    mov r8d, dword [rdx + ct.ContractActivation.id]
+    mov r9, rdx
 .os_min_nx:
     inc eax
     jmp .os_min_lp
 
 .os_top:
-    // Top activation = active_cnt - 1
-    lea esi, [ecx - 1]
-    mov rdi, rbx
-    call ct_act_ptr
-    mov r13, rax                // top ContractActivation*
+    test r9, r9
+    jz .os_done
+    mov r13, r9                 // top ContractActivation*
     inc qword [r13 + ct.ContractActivation.insn_count]
 
     // Decode instruction if bytes provided
@@ -762,6 +910,9 @@ ct_on_step:
     jz .os_done
     test r15, r15
     jz .os_done
+
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .os_a64
 
     mov qword [rsp + t.X86DecodeCtx.bytes], r14
     mov qword [rsp + t.X86DecodeCtx.avail], r15
@@ -852,9 +1003,150 @@ ct_on_step:
     cmp edx, 32
     jae .os_done
     bts qword [r13 + ct.ContractActivation.def_vec_mask], rdx
+    jmp .os_done
+
+.os_a64:
+    cmp r15, 4
+    jb .os_done
+    mov qword [rsp + a64t.A64DecodeCtx.bytes], r14
+    mov qword [rsp + a64t.A64DecodeCtx.avail], r15
+    mov qword [rsp + a64t.A64DecodeCtx.address], r12
+    mov qword [rsp + a64t.A64DecodeCtx.features], 0
+
+    mov rdi, rsp
+    lea rsi, [rsp + 32]
+    call a64dec.a64_decode
+    cmp eax, a64t.A64_OK
+    jne .os_done
+
+    // 1. Check AArch64 CPU tier against top activation's contract
+    mov rax, qword [r13 + ct.ContractActivation.contract_ptr]
+    mov rdi, qword [rax + kdbg.CT_REQ_TIER]
+    mov esi, ct.CT_ARCH_AARCH64
+    call ct_expand_cpu_tier_arch
+    mov rdx, rax                // allowed_tier
+    mov rdi, qword [rsp + 32 + a64t.A64Insn.feature]
+    push rdx
+    call ct_a64_feat_to_tier
+    pop rdx
+    not rdx
+    and rax, rdx
+    jz .os_a64_defs
+
+    cmp dword [r13 + ct.ContractActivation.tier_viol_count], 0
+    jne .os_a64_tv_inc
+    mov qword [r13 + ct.ContractActivation.first_tier_viol_pc], r12
+    mov dword [r13 + ct.ContractActivation.first_tier_viol_feat], eax
+.os_a64_tv_inc:
+    inc dword [r13 + ct.ContractActivation.tier_viol_count]
+
+.os_a64_defs:
+    // 2. Track written AArch64 GP (x0..x30) and VEC (b/h/s/d/q/v/z 0..31) outputs
+    movzx eax, byte [rsp + 32 + a64t.A64Insn.cf_class]
+    cmp eax, a64t.CF_BL
+    je .os_a64_bl
+    cmp eax, a64t.CF_BLR
+    je .os_a64_bl
+    test eax, eax
+    jnz .os_done
+    jmp .os_a64_noncf
+.os_a64_bl:
+    bts qword [r13 + ct.ContractActivation.def_gp_mask], 30
+    jmp .os_done
+
+.os_a64_noncf:
+    movzx ecx, byte [rsp + 32 + a64t.A64Insn.op_count]
+    test ecx, ecx
+    jz .os_done
+    // Stores do not define their register operand(s)
+    test byte [rsp + 32 + a64t.A64Insn.mem_rw], a64t.ACC_WRITE
+    jnz .os_done
+    // Exclude compare/test mnemonics (no destination register written)
+    movzx eax, word [rsp + 32 + a64t.A64Insn.mnemonic]
+    cmp eax, a64tbl.MN_CMP
+    je .os_done
+    cmp eax, a64tbl.MN_CMN
+    je .os_done
+    cmp eax, a64tbl.MN_TST
+    je .os_done
+    cmp eax, a64tbl.MN_CCMN
+    je .os_done
+    cmp eax, a64tbl.MN_CCMP
+    je .os_done
+    cmp eax, a64tbl.MN_FCMP
+    je .os_done
+    cmp eax, a64tbl.MN_FCMPE
+    je .os_done
+    cmp eax, a64tbl.MN_FCCMP
+    je .os_done
+    cmp eax, a64tbl.MN_FCCMPE
+    je .os_done
+
+    // Check operand 0 (and operand 1 if pair load: mem_rw&ACC_READ && mem_attr&MA_PAIR)
+    mov r8d, 1                  // def_op_cnt = 1
+    test byte [rsp + 32 + a64t.A64Insn.mem_rw], a64t.ACC_READ
+    jz .os_a64_op_lp_init
+    test byte [rsp + 32 + a64t.A64Insn.mem_attr], a64t.MA_PAIR
+    jz .os_a64_op_lp_init
+    cmp ecx, 2
+    jb .os_a64_op_lp_init
+    mov r8d, 2
+.os_a64_op_lp_init:
+    xor r9d, r9d
+.os_a64_op_lp:
+    cmp r9d, r8d
+    jae .os_done
+    mov rax, r9
+    imul rax, a64t.A64Operand.SIZE
+    lea rsi, [rsp + 32 + a64t.A64Insn.operands + rax]
+    movzx eax, byte [rsi + a64t.A64Operand.kind]
+    cmp eax, a64t.OP_VLIST
+    je .os_a64_vlist
+    cmp eax, a64t.OP_REG
+    jne .os_a64_op_nx
+    movzx edi, byte [rsi + a64t.A64Operand.reg_class]
+    movzx edx, byte [rsi + a64t.A64Operand.reg_id]
+    cmp edi, a64t.RC_X
+    je .os_a64_gp
+    cmp edi, a64t.RC_W
+    je .os_a64_gp
+    cmp edi, a64t.RC_XSP
+    je .os_a64_gp
+    cmp edi, a64t.RC_WSP
+    je .os_a64_gp
+    cmp edi, a64t.RC_B
+    jb .os_a64_op_nx
+    cmp edi, a64t.RC_Z
+    ja .os_a64_op_nx
+    cmp edx, 32
+    jae .os_a64_op_nx
+    bts qword [r13 + ct.ContractActivation.def_vec_mask], rdx
+    jmp .os_a64_op_nx
+.os_a64_gp:
+    cmp edx, 31                 // exclude XZR/WZR/SP (31)
+    jae .os_a64_op_nx
+    bts qword [r13 + ct.ContractActivation.def_gp_mask], rdx
+    jmp .os_a64_op_nx
+.os_a64_vlist:
+    movzx edx, byte [rsi + a64t.A64Operand.reg_id]
+    movzx ecx, byte [rsi + a64t.A64Operand.lane]
+    test ecx, ecx
+    jz .os_a64_op_nx
+    cmp ecx, 4
+    jbe .os_a64_vl_lp
+    mov ecx, 4
+.os_a64_vl_lp:
+    and edx, 31
+    bts qword [r13 + ct.ContractActivation.def_vec_mask], rdx
+    inc edx
+    dec ecx
+    jnz .os_a64_vl_lp
+.os_a64_op_nx:
+    inc r9d
+    jmp .os_a64_op_lp
 
 .os_done:
-    add rsp, 240
+    add rsp, 320
     pop r15
     pop r14
     pop r13
@@ -982,7 +1274,7 @@ _ct_check_single_exit:
     jmp .cse_gp_lp
 
 .cse_vec:
-    // 3. Check SIMD preservation (XMM0..15, YMM0..15, ZMM0..31)
+    // 3. Check SIMD preservation (x86-64 XMM/YMM/ZMM or AArch64 v0..v31 / d8..d15 / SVE Z+P)
     cmp dword [r12 + ct.ContractActivation.has_xstate], 0
     je .cse_flags
     mov rax, qword [rsp + 104]  // exit_vec_2048B
@@ -991,6 +1283,8 @@ _ct_check_single_exit:
 
     mov r15, qword [r14 + kdbg.CT_OUT_VEC]
     or r15, qword [r14 + kdbg.CT_CLOB_VEC]
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .cse_vec_a64
     mov qword [rsp + 128], 0    // vec_idx = 0..15
 .cse_vec_lp:
     mov rcx, qword [rsp + 128]
@@ -1226,11 +1520,190 @@ _ct_check_single_exit:
     inc qword [rsp + 128]
     jmp .cse_v16_lp
 
+.cse_vec_a64:
+    // AArch64 SIMD/FP v0..v31 + SVE z0..z31 upper lanes + p0..p15
+    // r15 = CT_OUT_VEC | CT_CLOB_VEC
+    mov qword [rsp + 128], 0    // vec_idx = 0..31
+.cse_a64v_lp:
+    mov rcx, qword [rsp + 128]
+    cmp rcx, 32
+    jae .cse_a64p_start
+    bt r15, rcx
+    jc .cse_a64v_nx             // declared in outputs or clobbers -> allowed
+
+    mov rdx, rcx
+    shl rdx, 4                  // * 16 bytes
+    mov rsi, qword [rsp + 104]  // exit_vec
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_V_OFF + rdx]
+    mov r9, qword [rsi + ct.CT_A64_V_OFF + rdx]
+
+    // AAPCS64 d8..d15 (indices 8..15): callee-saved low 64 bits only!
+    cmp rcx, 8
+    jb .cse_a64v_full128
+    cmp rcx, 15
+    ja .cse_a64v_full128
+    cmp r8, r9
+    je .cse_a64v_nx
+    mov qword [rsp + 136], r8
+    mov qword [rsp + 144], r9
+    mov qword [rsp + 152], ct.VEC_W_A64_D
+    jmp .cse_a64v_emit
+
+.cse_a64v_full128:
+    mov r10, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_V_OFF + rdx + 8]
+    mov r11, qword [rsi + ct.CT_A64_V_OFF + rdx + 8]
+    cmp r8, r9
+    jne .cse_a64v_128_viol
+    cmp r10, r11
+    jne .cse_a64v_128_viol
+
+    // Check SVE Z upper lanes [16..vl-1] when SVE present and vl > 16
+    test dword [rsp + 112], ct.CT_EVID_A64_SVE
+    jz .cse_a64v_nx
+    cmp dword [r12 + ct.ContractActivation.entry_sve_vl], 16
+    jbe .cse_a64v_nx
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_Z_HASH_OFF + rcx * 8]
+    mov r9, qword [rsi + ct.CT_A64_Z_HASH_OFF + rcx * 8]
+    cmp r8, r9
+    je .cse_a64v_nx
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_Z_HI64_OFF + rcx * 8]
+    mov r9, qword [rsi + ct.CT_A64_Z_HI64_OFF + rcx * 8]
+    mov qword [rsp + 136], r8
+    mov qword [rsp + 144], r9
+    mov qword [rsp + 152], ct.VEC_W_SVE_Z
+    jmp .cse_a64v_emit
+
+.cse_a64v_128_viol:
+    mov qword [rsp + 136], r8
+    mov qword [rsp + 144], r9
+    mov qword [rsp + 152], ct.VEC_W_A64_V
+
+.cse_a64v_emit:
+    inc qword [rsp + 96]
+    mov rdi, rsp
+    mov esi, ct.ContractFinding.SIZE
+    call mem.zero
+    mov rcx, qword [rsp + 128]
+    mov eax, dword [r12 + ct.ContractActivation.id]
+    mov dword [rsp + ct.ContractFinding.act_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.sym_id]
+    mov dword [rsp + ct.ContractFinding.sym_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.contract_idx]
+    mov dword [rsp + ct.ContractFinding.contract_idx], eax
+    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov eax, dword [rsp + 112]
+    mov dword [rsp + ct.ContractFinding.evid_flags], eax
+    mov dword [rsp + ct.ContractFinding.reg_id], ecx
+    mov eax, dword [rsp + 152]
+    mov dword [rsp + ct.ContractFinding.vec_width], eax
+    mov rax, qword [r13 + ExitParams.exit_pc]
+    mov qword [rsp + ct.ContractFinding.pc], rax
+    mov rax, qword [rsp + 136]
+    mov qword [rsp + ct.ContractFinding.expected], rax
+    mov rax, qword [rsp + 144]
+    mov qword [rsp + ct.ContractFinding.actual], rax
+    mov qword [rsp + ct.ContractFinding.contract_ptr], r14
+    mov rax, qword [r12 + ct.ContractActivation.entry_va]
+    mov qword [rsp + ct.ContractFinding.entry_va], rax
+    mov rdi, rbx
+    mov rsi, rsp
+    call ct_add_finding
+
+.cse_a64v_nx:
+    inc qword [rsp + 128]
+    jmp .cse_a64v_lp
+
+.cse_a64p_start:
+    // Check SVE predicate registers P0..P15 when SVE state captured
+    test dword [rsp + 112], ct.CT_EVID_A64_SVE
+    jz .cse_flags
+    mov eax, dword [r12 + ct.ContractActivation.entry_sve_vl]
+    shr eax, 3                  // pl_bytes = vl / 8
+    cmp eax, 2
+    jae .cse_a64p_pl_hi
+    mov eax, 2
+.cse_a64p_pl_hi:
+    cmp eax, 32
+    jbe .cse_a64p_pl_ok
+    mov eax, 32
+.cse_a64p_pl_ok:
+    mov qword [rsp + 152], rax  // pl_bytes
+    mov qword [rsp + 128], 0    // p_idx = 0..15
+.cse_a64p_lp:
+    mov rcx, qword [rsp + 128]
+    cmp rcx, 16
+    jae .cse_flags
+    // P4..P15 are callee-saved in SVE PCS; P0..P3 checked only if contract declares no vector clobbers/outputs
+    cmp rcx, 4
+    jae .cse_a64p_chk_bit
+    test r15, r15
+    jnz .cse_a64p_nx
+.cse_a64p_chk_bit:
+    lea rdx, [rcx + 32]
+    bt r15, rdx
+    jc .cse_a64p_nx
+
+    mov rdx, rcx
+    shl rdx, 5                  // * 32 bytes
+    mov rsi, qword [rsp + 104]
+    mov r10, qword [rsp + 152]  // pl_bytes
+    xor eax, eax
+.cse_a64p_cmp:
+    cmp rax, r10
+    jae .cse_a64p_nx
+    lea r11, [rdx + rax]
+    mov r8b, byte [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_P_OFF + r11]
+    mov r9b, byte [rsi + ct.CT_A64_P_OFF + r11]
+    cmp r8b, r9b
+    jne .cse_a64p_viol
+    inc rax
+    jmp .cse_a64p_cmp
+
+.cse_a64p_viol:
+    mov r8, qword [r12 + ct.ContractActivation.entry_vec + ct.CT_A64_P_OFF + rdx]
+    mov r9, qword [rsi + ct.CT_A64_P_OFF + rdx]
+    mov qword [rsp + 136], r8
+    mov qword [rsp + 144], r9
+    inc qword [rsp + 96]
+    mov rdi, rsp
+    mov esi, ct.ContractFinding.SIZE
+    call mem.zero
+    mov rcx, qword [rsp + 128]
+    mov eax, dword [r12 + ct.ContractActivation.id]
+    mov dword [rsp + ct.ContractFinding.act_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.sym_id]
+    mov dword [rsp + ct.ContractFinding.sym_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.contract_idx]
+    mov dword [rsp + ct.ContractFinding.contract_idx], eax
+    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_VEC_CLOBBER
+    mov eax, dword [rsp + 112]
+    mov dword [rsp + ct.ContractFinding.evid_flags], eax
+    mov dword [rsp + ct.ContractFinding.reg_id], ecx
+    mov dword [rsp + ct.ContractFinding.vec_width], ct.VEC_W_SVE_P
+    mov rax, qword [r13 + ExitParams.exit_pc]
+    mov qword [rsp + ct.ContractFinding.pc], rax
+    mov rax, qword [rsp + 136]
+    mov qword [rsp + ct.ContractFinding.expected], rax
+    mov rax, qword [rsp + 144]
+    mov qword [rsp + ct.ContractFinding.actual], rax
+    mov qword [rsp + ct.ContractFinding.contract_ptr], r14
+    mov rax, qword [r12 + ct.ContractActivation.entry_va]
+    mov qword [rsp + ct.ContractFinding.entry_va], rax
+    mov rdi, rbx
+    mov rsi, rsp
+    call ct_add_finding
+
+.cse_a64p_nx:
+    inc qword [rsp + 128]
+    jmp .cse_a64p_lp
+
 .cse_flags:
     // 4. Check flags contract (if !(CT_FLAGS & CT_F_CLOB_FLAGS))
     mov eax, dword [r14 + kdbg.CT_FLAGS]
     test eax, ct.CT_F_CLOB_FLAGS
-    jnz .cse_snet
+    jnz .cse_fp_flags
     mov ecx, ct.RFLAGS_CONTRACT_MASK
     cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
     jne .cse_fl_cmp
@@ -1241,7 +1714,7 @@ _ct_check_single_exit:
     mov rax, r8
     xor rax, r9
     and rax, rcx
-    jz .cse_snet
+    jz .cse_fp_flags
 
     // Flags clobber violation!
     inc qword [rsp + 96]
@@ -1269,6 +1742,93 @@ _ct_check_single_exit:
     mov qword [rsp + ct.ContractFinding.expected], rax
     mov rax, qword [rsp + 144]
     and rax, rcx
+    mov qword [rsp + ct.ContractFinding.actual], rax
+    mov qword [rsp + ct.ContractFinding.contract_ptr], r14
+    mov rax, qword [r12 + ct.ContractActivation.entry_va]
+    mov qword [rsp + ct.ContractFinding.entry_va], rax
+    mov rdi, rbx
+    mov rsi, rsp
+    call ct_add_finding
+
+.cse_fp_flags:
+    // 4b. AArch64 FPCR (always callee-saved per AAPCS64) and FPSR (governed by CT_F_CLOB_FLAGS)
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    jne .cse_snet
+    cmp dword [r12 + ct.ContractActivation.has_fp_flags], 0
+    je .cse_snet
+    mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
+    test rsi, rsi
+    jz .cse_snet
+    test dword [rsi + ct.A64FpSveSnap.evid], ct.CT_EVID_A64_FP_FLAGS
+    jz .cse_snet
+
+    // Check FPCR (callee-saved control register)
+    mov r8d, dword [r12 + ct.ContractActivation.entry_fpcr]
+    mov r9d, dword [rsi + ct.A64FpSveSnap.fpcr]
+    cmp r8d, r9d
+    je .cse_chk_fpsr
+    inc qword [rsp + 96]
+    mov qword [rsp + 136], r8
+    mov qword [rsp + 144], r9
+    mov rdi, rsp
+    mov esi, ct.ContractFinding.SIZE
+    call mem.zero
+    mov eax, dword [r12 + ct.ContractActivation.id]
+    mov dword [rsp + ct.ContractFinding.act_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.sym_id]
+    mov dword [rsp + ct.ContractFinding.sym_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.contract_idx]
+    mov dword [rsp + ct.ContractFinding.contract_idx], eax
+    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_FPCR_CLOBBER
+    mov eax, dword [rsp + 112]
+    mov dword [rsp + ct.ContractFinding.evid_flags], eax
+    mov rax, qword [r13 + ExitParams.exit_pc]
+    mov qword [rsp + ct.ContractFinding.pc], rax
+    mov rax, qword [rsp + 136]
+    mov qword [rsp + ct.ContractFinding.expected], rax
+    mov rax, qword [rsp + 144]
+    mov qword [rsp + ct.ContractFinding.actual], rax
+    mov qword [rsp + ct.ContractFinding.contract_ptr], r14
+    mov rax, qword [r12 + ct.ContractActivation.entry_va]
+    mov qword [rsp + ct.ContractFinding.entry_va], rax
+    mov rdi, rbx
+    mov rsi, rsp
+    call ct_add_finding
+
+.cse_chk_fpsr:
+    test dword [r14 + kdbg.CT_FLAGS], ct.CT_F_CLOB_FLAGS
+    jnz .cse_snet
+    mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
+    mov r8d, dword [r12 + ct.ContractActivation.entry_fpsr]
+    mov r9d, dword [rsi + ct.A64FpSveSnap.fpsr]
+    mov eax, r8d
+    xor eax, r9d
+    and eax, ct.A64_FPSR_MASK
+    jz .cse_snet
+    inc qword [rsp + 96]
+    and r8d, ct.A64_FPSR_MASK
+    and r9d, ct.A64_FPSR_MASK
+    mov qword [rsp + 136], r8
+    mov qword [rsp + 144], r9
+    mov rdi, rsp
+    mov esi, ct.ContractFinding.SIZE
+    call mem.zero
+    mov eax, dword [r12 + ct.ContractActivation.id]
+    mov dword [rsp + ct.ContractFinding.act_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.sym_id]
+    mov dword [rsp + ct.ContractFinding.sym_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.contract_idx]
+    mov dword [rsp + ct.ContractFinding.contract_idx], eax
+    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_FPSR_CLOBBER
+    mov eax, dword [rsp + 112]
+    mov dword [rsp + ct.ContractFinding.evid_flags], eax
+    mov rax, qword [r13 + ExitParams.exit_pc]
+    mov qword [rsp + ct.ContractFinding.pc], rax
+    mov rax, qword [rsp + 136]
+    mov qword [rsp + ct.ContractFinding.expected], rax
+    mov rax, qword [rsp + 144]
     mov qword [rsp + ct.ContractFinding.actual], rax
     mov qword [rsp + ct.ContractFinding.contract_ptr], r14
     mov rax, qword [r12 + ct.ContractActivation.entry_va]
@@ -1420,7 +1980,7 @@ _ct_check_single_exit:
     or r9, qword [r14 + kdbg.CT_IN_GP]
     not r9
     and r8, r9
-    jz .cse_summary
+    jz .cse_out_def_vec
 
     // First undefined output GP register
     bsf rcx, r8
@@ -1442,6 +2002,48 @@ _ct_check_single_exit:
     mov eax, dword [rsp + 112]
     mov dword [rsp + ct.ContractFinding.evid_flags], eax
     mov dword [rsp + ct.ContractFinding.reg_id], ecx
+    mov rax, qword [r13 + ExitParams.exit_pc]
+    mov qword [rsp + ct.ContractFinding.pc], rax
+    mov qword [rsp + ct.ContractFinding.contract_ptr], r14
+    mov rax, qword [r12 + ct.ContractActivation.entry_va]
+    mov qword [rsp + ct.ContractFinding.entry_va], rax
+    mov rdi, rbx
+    mov rsi, rsp
+    call ct_add_finding
+
+.cse_out_def_vec:
+    mov r8, qword [r14 + kdbg.CT_OUT_VEC]
+    mov r9, qword [r12 + ct.ContractActivation.def_vec_mask]
+    or r9, qword [r14 + kdbg.CT_IN_VEC]
+    not r9
+    and r8, r9
+    jz .cse_summary
+
+    bsf rcx, r8
+    inc qword [rsp + 96]
+    push rcx
+    mov rdi, rsp
+    add rdi, 8
+    mov esi, ct.ContractFinding.SIZE
+    call mem.zero
+    pop rcx
+    mov eax, dword [r12 + ct.ContractActivation.id]
+    mov dword [rsp + ct.ContractFinding.act_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.sym_id]
+    mov dword [rsp + ct.ContractFinding.sym_id], eax
+    mov eax, dword [r12 + ct.ContractActivation.contract_idx]
+    mov dword [rsp + ct.ContractFinding.contract_idx], eax
+    mov dword [rsp + ct.ContractFinding.status], ct.CT_STATUS_VIOLATION
+    mov dword [rsp + ct.ContractFinding.viol_kind], ct.CT_VIOL_OUTPUT_UNDEF
+    mov eax, dword [rsp + 112]
+    mov dword [rsp + ct.ContractFinding.evid_flags], eax
+    mov dword [rsp + ct.ContractFinding.reg_id], ecx
+    mov eax, ct.VEC_W_XMM
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    jne .cse_odv_w
+    mov eax, ct.VEC_W_A64_V
+.cse_odv_w:
+    mov dword [rsp + ct.ContractFinding.vec_width], eax
     mov rax, qword [r13 + ExitParams.exit_pc]
     mov qword [rsp + ct.ContractFinding.pc], rax
     mov qword [rsp + ct.ContractFinding.contract_ptr], r14
@@ -1520,8 +2122,10 @@ ct_on_exit:
     mov r13, rdx                // ExitParams*
     mov qword [rsp + 2048], 0
 
-    // Unpack exit XSTATE / XMM once
+    // Unpack exit XSTATE / XMM / A64FpSveSnap once
     xor r14d, r14d              // exit_vec_ptr = 0
+    cmp dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    je .oe_a64_vec
     mov rsi, qword [r13 + ExitParams.xstate_buf]
     test rsi, rsi
     jz .oe_xmm_raw
@@ -1532,6 +2136,15 @@ ct_on_exit:
     test eax, eax
     jz .oe_loop
     mov r14, rsp
+    jmp .oe_loop
+
+.oe_a64_vec:
+    mov rsi, qword [r13 + ExitParams.xmm_raw_ptr]
+    test rsi, rsi
+    jz .oe_loop
+    test dword [rsi + ct.A64FpSveSnap.evid], ct.CT_EVID_A64_SIMD | ct.CT_EVID_A64_SVE
+    jz .oe_loop
+    lea r14, [rsi + ct.A64FpSveSnap.vec]
     jmp .oe_loop
 
 .oe_xmm_raw:
