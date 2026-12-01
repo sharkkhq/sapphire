@@ -13,31 +13,42 @@ import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
 import "../replay/schema.asm" as rsc
 import "../replay/delta_codec.asm" as dcod
-import "../platform/linux/io.asm" as io
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
 
 if_arch x86
     bits 64
 end
 
-OFF_KTR_MAX       = 4194304     // 4 MiB offline trace buffer
+OFF_KTR_MAX       = 4194304     // 4 MiB caller-owned bounded work_buf
+OFF_WIN_CAP       = 3670016     // 3.5 MiB sliding KTR chunk window
+OFF_REG_BUF_OFF   = 3670016
+OFF_REG_BUF_CAP   = 262144      // 256 KiB staging buffer for current REG_IMAGE payload
+OFF_BLOB_BUF_OFF  = 3932160
+OFF_BLOB_BUF_CAP  = 245760      // 240 KiB staging buffer for current KDRD BLOB payload
 OFF_STATE_RESERVE = 16384       // Top 16 KiB of work_buf reserved for OffA64State
-OFF_KTR_READ_CAP  = OFF_KTR_MAX - OFF_STATE_RESERVE
-OFF_MAX_BLOBS     = 256
+OFF_STATE_OFF     = OFF_KTR_MAX - OFF_STATE_RESERVE
+assert OFF_BLOB_BUF_OFF + OFF_BLOB_BUF_CAP == OFF_STATE_OFF
 
 struct OffA64State
-    a64_snap:     u8[ct.A64FpSveSnap.SIZE]  // +0..2063 (2064B)
-    z_raw:        u8[32 * 256]              // +2064..10255 (8192B: raw Z0..Z31 for any VL)
-    ffr:          u8[32]                    // +10256..10287 (32B)
-    blob_cnt:     u32                       // +10288
-    cur_blob_idx: u32                       // +10292
-    cur_blob_ver: u32                       // +10296
-    cur_step_rem: u32                       // +10300
-    cur_ptr:      u64                       // +10304
-    cur_end:      u64                       // +10312
-    cur_step_idx: u64                       // +10320
-    global_step:  u64                       // +10328
-    blob_hdrs:    u8[OFF_MAX_BLOBS * 8]     // +10336..12383 (2048B: validated KtrChunkHeader*)
+    a64_snap:      u8[ct.A64FpSveSnap.SIZE]  // +0..2063 (2064B)
+    z_raw:         u8[32 * 256]              // +2064..10255 (8192B: raw Z0..Z31 for any VL)
+    ffr:           u8[32]                    // +10256..10287 (32B)
+    fd:            i32                       // +10288 open KTR fd (-1 if closed)
+    win_eof:       u32                       // +10292 1 on EOF or first invalid chunk
+    cur_blob_ver:  u32                       // +10296
+    cur_step_rem:  u32                       // +10300
+    win_buf:       u64                       // +10304 sliding window base (work_buf + 0)
+    win_len:       u64                       // +10312 raw bytes in win_buf
+    valid_end:     u64                       // +10320 end of CRC32C-validated chunks in win_buf
+    reg_pos:       u64                       // +10328 byte cursor for REG_IMAGE chunks
+    blob_scan_pos: u64                       // +10336 byte cursor for KDRD BLOB chunks
+    cur_blob_buf:  u64                       // +10344 staging buffer for active KDRD payload
+    cur_ptr:       u64                       // +10352 decode cursor inside cur_blob_buf
+    cur_end:       u64                       // +10360 decode end inside cur_blob_buf
+    cur_step_idx:  u64                       // +10368
+    global_step:   u64                       // +10376
 end
 assert OffA64State.SIZE <= OFF_STATE_RESERVE
 
@@ -49,11 +60,18 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract _off_stream_refill
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, r11, flags
+        stack_max 96
+        stack_net 0
+    end
     contract _off_a64_apply_step
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 272
         stack_net 0
     end
     contract ct_offline_run
@@ -84,8 +102,120 @@ _off_fnv1a:
 .fnv_done:
     ret
 
+// _off_stream_refill(rdi=OffA64State*)
+// Compacts consumed bytes below min(reg_pos, blob_scan_pos), reads more bytes from fd,
+// and CRC32C-validates complete KTR chunks advancing valid_end. Bounded O(1) memory, no chunk cap.
+_off_stream_refill:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rbx, rdi
+
+    // 1. Compact consumed prefix: drop = min(reg_pos, blob_scan_pos)
+    mov r12, qword [rbx + OffA64State.reg_pos]
+    mov rax, qword [rbx + OffA64State.blob_scan_pos]
+    cmp rax, r12
+    jae .ref_drop_ok
+    mov r12, rax
+.ref_drop_ok:
+    test r12, r12
+    jz .ref_read_lp
+    mov rdx, qword [rbx + OffA64State.win_len]
+    sub rdx, r12                // rem = win_len - drop
+    jz .ref_drop_adj
+    mov rdi, qword [rbx + OffA64State.win_buf]
+    lea rsi, [rdi + r12]
+    call mem.copy
+.ref_drop_adj:
+    sub qword [rbx + OffA64State.win_len], r12
+    sub qword [rbx + OffA64State.valid_end], r12
+    sub qword [rbx + OffA64State.reg_pos], r12
+    sub qword [rbx + OffA64State.blob_scan_pos], r12
+
+    // 2. Read from fd into win_buf[win_len .. OFF_WIN_CAP)
+.ref_read_lp:
+    cmp dword [rbx + OffA64State.win_eof], 0
+    jne .ref_val_lp
+    mov rax, qword [rbx + OffA64State.win_len]
+    cmp rax, OFF_WIN_CAP
+    jae .ref_val_lp
+    mov edi, dword [rbx + OffA64State.fd]
+    test edi, edi
+    js .ref_set_eof
+    mov rsi, qword [rbx + OffA64State.win_buf]
+    add rsi, rax
+    mov edx, OFF_WIN_CAP
+    sub rdx, rax
+    call linux.read
+    test rax, rax
+    jg .ref_read_add
+    je .ref_set_eof
+    cmp rax, -sys.EINTR
+    je .ref_read_lp
+.ref_set_eof:
+    mov dword [rbx + OffA64State.win_eof], 1
+    jmp .ref_val_lp
+.ref_read_add:
+    add qword [rbx + OffA64State.win_len], rax
+    jmp .ref_read_lp
+
+    // 3. Validate complete chunks from valid_end onward
+.ref_val_lp:
+    mov r12, qword [rbx + OffA64State.valid_end]
+    lea rax, [r12 + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
+    cmp rax, qword [rbx + OffA64State.win_len]
+    ja .ref_done
+
+    mov r13, qword [rbx + OffA64State.win_buf]
+    add r13, r12                // KtrChunkHeader*
+    cmp dword [r13 + kfmt.KtrChunkHeader.magic], kfmt.KTR_CHUNK_MAGIC
+    jne .ref_bad
+    cmp word  [r13 + kfmt.KtrChunkHeader.header_bytes], kfmt.KtrChunkHeader.SIZE
+    jne .ref_bad
+
+    mov r14, qword [r13 + kfmt.KtrChunkHeader.stored_bytes]
+    lea r15, [r14 + 7]
+    and r15, -8                 // aligned_stored
+    lea rcx, [r15 + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
+    cmp rcx, OFF_WIN_CAP
+    ja .ref_bad                 // single chunk larger than sliding window
+    lea rdx, [r12 + rcx]
+    cmp rdx, qword [rbx + OffA64State.win_len]
+    ja .ref_done                // incomplete chunk at window tail; wait for next refill
+
+    lea rdi, [r13 + kfmt.KtrChunkHeader.SIZE + r15]
+    cmp dword [rdi + kfmt.KtrChunkTrailer.trailer_magic], kfmt.KTR_TRAILER_MAGIC
+    jne .ref_bad
+    mov eax, dword [r13 + kfmt.KtrChunkHeader.payload_crc32c]
+    cmp dword [rdi + kfmt.KtrChunkTrailer.payload_crc32c], eax
+    jne .ref_bad
+
+    push rdx
+    xor edi, edi
+    lea rsi, [r13 + kfmt.KtrChunkHeader.SIZE]
+    mov rdx, r14
+    call kcrc.crc32c
+    pop rdx
+    cmp eax, dword [r13 + kfmt.KtrChunkHeader.payload_crc32c]
+    jne .ref_bad
+
+    mov qword [rbx + OffA64State.valid_end], rdx
+    jmp .ref_val_lp
+
+.ref_bad:
+    mov dword [rbx + OffA64State.win_eof], 1
+.ref_done:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
 // _off_a64_apply_step(rdi=OffA64State*, rsi=target_step)
-// Advances the KDRD delta stream through target_step, updating state->a64_snap, z_raw, and ffr.
+// Advances the streaming KDRD delta stream through target_step, updating state->a64_snap, z_raw, and ffr.
 _off_a64_apply_step:
     push rbx
     push rbp
@@ -105,17 +235,47 @@ _off_a64_apply_step:
     cmp dword [rbx + OffA64State.cur_step_rem], 0
     jne .oas_have_step
 
-    // Load next blob chunk
-    mov eax, dword [rbx + OffA64State.cur_blob_idx]
-    cmp eax, dword [rbx + OffA64State.blob_cnt]
+    // Stream-scan forward from blob_scan_pos for the next validated KTR_CHUNK_BLOB ("KDRD")
+.oas_find_blob:
+    mov rax, qword [rbx + OffA64State.blob_scan_pos]
+    cmp rax, qword [rbx + OffA64State.valid_end]
+    jb .oas_chk_chunk
+    cmp dword [rbx + OffA64State.win_eof], 0
+    jne .oas_done
+    mov rdi, rbx
+    call _off_stream_refill
+    mov rax, qword [rbx + OffA64State.blob_scan_pos]
+    cmp rax, qword [rbx + OffA64State.valid_end]
     jae .oas_done
-    mov rcx, qword [rbx + OffA64State.blob_hdrs + rax*8] // KtrChunkHeader*
-    inc eax
-    mov dword [rbx + OffA64State.cur_blob_idx], eax
 
-    lea rdx, [rcx + kfmt.KtrChunkHeader.SIZE]            // KdbrDeltaChunkHdr*
-    mov r8, qword [rcx + kfmt.KtrChunkHeader.stored_bytes]
-    lea r9, [rdx + r8]                                   // payload_end
+.oas_chk_chunk:
+    mov r13, qword [rbx + OffA64State.win_buf]
+    add r13, rax                                         // KtrChunkHeader*
+    mov r14, qword [r13 + kfmt.KtrChunkHeader.stored_bytes]
+    lea r15, [r14 + 7]
+    and r15, -8
+    lea rcx, [r15 + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
+    add rax, rcx
+    mov qword [rbx + OffA64State.blob_scan_pos], rax
+
+    movzx eax, word [r13 + kfmt.KtrChunkHeader.kind]
+    cmp eax, kfmt.KTR_CHUNK_BLOB
+    jne .oas_find_blob
+    cmp r14, rsc.KdbrDeltaChunkHdr.SIZE
+    jb .oas_find_blob
+    cmp r14, OFF_BLOB_BUF_CAP
+    ja .oas_find_blob
+    cmp dword [r13 + kfmt.KtrChunkHeader.SIZE + rsc.KdbrDeltaChunkHdr.magic], rsc.KDBR_DELTA_MAGIC
+    jne .oas_find_blob
+
+    // Copy validated KDRD payload into dedicated cur_blob_buf so window compactions never invalidate cur_ptr
+    mov rdi, qword [rbx + OffA64State.cur_blob_buf]
+    lea rsi, [r13 + kfmt.KtrChunkHeader.SIZE]
+    mov rdx, r14
+    call mem.copy
+
+    mov rdx, qword [rbx + OffA64State.cur_blob_buf]
+    lea r9, [rdx + r14]                                  // payload_end
     movzx eax, word [rdx + rsc.KdbrDeltaChunkHdr.version]
     mov dword [rbx + OffA64State.cur_blob_ver], eax
     mov eax, dword [rdx + rsc.KdbrDeltaChunkHdr.step_count]
@@ -368,9 +528,9 @@ ct_offline_run:
 
     mov rax, qword [r9 + ct.ContractOpts.work_buf]
     test rax, rax
-    jz .or_err
-    mov qword [rsp + 336], rax  // ktr_buf
-    lea rcx, [rax + OFF_KTR_READ_CAP]
+    jz .or_err_nofd
+    mov qword [rsp + 336], rax  // work_buf base
+    lea rcx, [rax + OFF_STATE_OFF]
     mov qword [rsp + 344], rcx  // a64_state*
 
     push rdx
@@ -379,34 +539,58 @@ ct_offline_run:
     call mem.zero
     pop rdx
 
+    mov rcx, qword [rsp + 344]
+    mov dword [rcx + OffA64State.fd], -1
+    mov rax, qword [rsp + 336]
+    mov qword [rcx + OffA64State.win_buf], rax
+    lea r8, [rax + OFF_BLOB_BUF_OFF]
+    mov qword [rcx + OffA64State.cur_blob_buf], r8
+
     mov dword [rbx + ct.ContractEngine.mode_exact], 1
     mov rax, qword [r9 + ct.ContractOpts.load_bias]
     mov qword [rbx + ct.ContractEngine.load_bias], rax
 
-    // Read KTR file into ktr_buf (leaving upper 16 KiB for OffA64State)
-    mov rdi, rdx                // ktr_path
-    mov rsi, qword [rsp + 336]
-    mov edx, OFF_KTR_READ_CAP
-    call io.read_file
-    test rdx, rdx
-    jz .or_err
-    cmp rax, kfmt.KtrFileHeader.SIZE
-    jb .or_err
-    mov qword [rsp + 312], rax  // ktr_len
+    // Open KTR file for bounded-memory streaming replay (no file-size or chunk-count cap)
+    mov edi, sys.AT_FDCWD
+    mov rsi, rdx                // ktr_path
+    mov edx, sys.O_RDONLY | sys.O_CLOEXEC
+    xor ecx, ecx
+    call linux.openat
+    test rax, rax
+    js .or_err
+    mov rcx, qword [rsp + 344]
+    mov dword [rcx + OffA64State.fd], eax
 
-    // Validate KtrFileHeader magic, version, header_bytes, CRC32C
-    mov rsi, qword [rsp + 336]
-    cmp dword [rsi + kfmt.KtrFileHeader.magic], kfmt.KTR_FILE_MAGIC
-    jne .or_err
-    cmp word  [rsi + kfmt.KtrFileHeader.version_major], kfmt.KTR_VERSION_MAJOR
-    jne .or_err
-    cmp dword [rsi + kfmt.KtrFileHeader.header_bytes], kfmt.KtrFileHeader.SIZE
-    jne .or_err
-
-    // Verify header CRC32C
-    mov rdi, rsp
+    // Read 128-byte KtrFileHeader into [rsp+0..127]
+    xor r14d, r14d
+.or_hdr_rd:
+    cmp r14, kfmt.KtrFileHeader.SIZE
+    jae .or_hdr_ok
+    mov rcx, qword [rsp + 344]
+    mov edi, dword [rcx + OffA64State.fd]
+    lea rsi, [rsp + r14]
     mov edx, kfmt.KtrFileHeader.SIZE
-    call mem.copy
+    sub rdx, r14
+    call linux.read
+    test rax, rax
+    jg .or_hdr_add
+    je .or_err
+    cmp rax, -sys.EINTR
+    je .or_hdr_rd
+    jmp .or_err
+.or_hdr_add:
+    add r14, rax
+    jmp .or_hdr_rd
+
+.or_hdr_ok:
+    // Validate KtrFileHeader magic, version, header_bytes, CRC32C
+    cmp dword [rsp + kfmt.KtrFileHeader.magic], kfmt.KTR_FILE_MAGIC
+    jne .or_err
+    cmp word  [rsp + kfmt.KtrFileHeader.version_major], kfmt.KTR_VERSION_MAJOR
+    jne .or_err
+    cmp dword [rsp + kfmt.KtrFileHeader.header_bytes], kfmt.KtrFileHeader.SIZE
+    jne .or_err
+
     mov r14d, dword [rsp + kfmt.KtrFileHeader.header_crc32c]
     mov dword [rsp + kfmt.KtrFileHeader.header_crc32c], 0
     xor edi, edi
@@ -416,94 +600,46 @@ ct_offline_run:
     cmp eax, r14d
     jne .or_err
 
-    // ---- Pass 1: Validate all chunks (CRC32C + trailer) & index KDRD blob chunks ----
-    mov qword [rsp + 320], kfmt.KtrFileHeader.SIZE
-.or_p1_lp:
-    mov rax, qword [rsp + 320]
-    lea rcx, [rax + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
-    cmp rcx, qword [rsp + 312]
-    ja .or_p1_done
-
-    mov r13, qword [rsp + 336]
-    add r13, rax                // KtrChunkHeader*
-    cmp dword [r13 + kfmt.KtrChunkHeader.magic], kfmt.KTR_CHUNK_MAGIC
-    jne .or_p1_done
-    cmp word  [r13 + kfmt.KtrChunkHeader.header_bytes], kfmt.KtrChunkHeader.SIZE
-    jne .or_p1_done
-
-    mov r14, qword [r13 + kfmt.KtrChunkHeader.stored_bytes]
-    lea r15, [r14 + 7]
-    and r15, -8                 // aligned_stored
-    lea rcx, [r15 + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
-    mov rdx, qword [rsp + 320]
-    add rdx, rcx
-    cmp rdx, qword [rsp + 312]
-    ja .or_p1_done
-
-    lea rdi, [r13 + kfmt.KtrChunkHeader.SIZE + r15]
-    cmp dword [rdi + kfmt.KtrChunkTrailer.trailer_magic], kfmt.KTR_TRAILER_MAGIC
-    jne .or_p1_done
-    mov eax, dword [r13 + kfmt.KtrChunkHeader.payload_crc32c]
-    cmp dword [rdi + kfmt.KtrChunkTrailer.payload_crc32c], eax
-    jne .or_p1_done
-
-    push rdx
-    push r14
-    xor edi, edi
-    lea rsi, [r13 + kfmt.KtrChunkHeader.SIZE]
-    mov rdx, r14
-    call kcrc.crc32c
-    pop r14
-    pop rdx
-    cmp eax, dword [r13 + kfmt.KtrChunkHeader.payload_crc32c]
-    jne .or_p1_done
-
-    mov qword [rsp + 320], rdx
-
-    // Index validated KTR_CHUNK_BLOB ("KDRD") chunks for A64 FP/SIMD/SVE delta replay
-    movzx eax, word [r13 + kfmt.KtrChunkHeader.kind]
-    cmp eax, kfmt.KTR_CHUNK_BLOB
-    jne .or_p1_lp
-    cmp r14, rsc.KdbrDeltaChunkHdr.SIZE
-    jb .or_p1_lp
-    cmp dword [r13 + kfmt.KtrChunkHeader.SIZE + rsc.KdbrDeltaChunkHdr.magic], rsc.KDBR_DELTA_MAGIC
-    jne .or_p1_lp
-    mov rsi, qword [rsp + 344]  // a64_state*
-    mov eax, dword [rsi + OffA64State.blob_cnt]
-    cmp eax, OFF_MAX_BLOBS
-    jae .or_p1_lp
-    mov qword [rsi + OffA64State.blob_hdrs + rax*8], r13
-    inc eax
-    mov dword [rsi + OffA64State.blob_cnt], eax
-    jmp .or_p1_lp
-
-.or_p1_done:
-    mov rax, qword [rsp + 320]
-    mov qword [rsp + 312], rax  // valid_end (reuses ktr_len slot)
-    mov qword [rsp + 320], kfmt.KtrFileHeader.SIZE
-
-    // ---- Pass 2: Chunk Replay Loop (already CRC32C-validated up to valid_end) ----
+    // ---- Streaming Chunk Replay Loop (CRC32C-validated via sliding window) ----
 .or_chunk_lp:
-    mov rax, qword [rsp + 320]
-    cmp rax, qword [rsp + 312]
+    mov rdi, qword [rsp + 344]  // a64_state*
+    mov rax, qword [rdi + OffA64State.reg_pos]
+    cmp rax, qword [rdi + OffA64State.valid_end]
+    jb .or_have_chunk
+    cmp dword [rdi + OffA64State.win_eof], 0
+    jne .or_eof
+    call _off_stream_refill
+    mov rdi, qword [rsp + 344]
+    mov rax, qword [rdi + OffA64State.reg_pos]
+    cmp rax, qword [rdi + OffA64State.valid_end]
     jae .or_eof
 
-    mov r13, qword [rsp + 336]
+.or_have_chunk:
+    mov r13, qword [rdi + OffA64State.win_buf]
     add r13, rax                // r13 = KtrChunkHeader*
     mov r14, qword [r13 + kfmt.KtrChunkHeader.stored_bytes]
     lea r15, [r14 + 7]
     and r15, -8
     lea rcx, [r15 + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
-    add rcx, rax
-    mov qword [rsp + 320], rcx
+    add rax, rcx
+    mov qword [rdi + OffA64State.reg_pos], rax
 
     // Only process KTR_CHUNK_REG_IMAGE
     movzx eax, word [r13 + kfmt.KtrChunkHeader.kind]
     cmp eax, kfmt.KTR_CHUNK_REG_IMAGE
     jne .or_chunk_lp
 
-    // Iterate over KtrRegSnapX64 records in payload
-    lea r15, [r13 + kfmt.KtrChunkHeader.SIZE]
+    cmp r14, OFF_REG_BUF_CAP
+    ja .or_err
+
+    // Copy REG_IMAGE payload into dedicated staging buffer so blob refills never invalidate r13
+    mov rax, qword [rsp + 336]
+    lea r15, [rax + OFF_REG_BUF_OFF]
+    mov rdi, r15
+    lea rsi, [r13 + kfmt.KtrChunkHeader.SIZE]
+    mov rdx, r14
+    call mem.copy
+
     lea rax, [r15 + r14]
     mov qword [rsp + 328], rax  // payload_end
     mov r13, r15                // snap_ptr
@@ -515,6 +651,11 @@ ct_offline_run:
 
     cmp dword [r13 + 0], ct.KTR_REG_A64_MAGIC
     je .or_snap_a64
+
+    // x86-64 trace does not use KDRD blob lookahead; keep blob_scan_pos synced with reg_pos for compaction
+    mov rax, qword [rsp + 344]
+    mov rcx, qword [rax + OffA64State.reg_pos]
+    mov qword [rax + OffA64State.blob_scan_pos], rcx
 
     lea rax, [r13 + ct.KtrRegSnapX64.SIZE]
     cmp rax, qword [rsp + 328]
@@ -849,6 +990,14 @@ ct_offline_run:
     jmp .or_snap_lp
 
 .or_eof:
+    mov rax, qword [rsp + 344]
+    mov edi, dword [rax + OffA64State.fd]
+    test edi, edi
+    js .or_eof_fin
+    call linux.close
+    mov rax, qword [rsp + 344]
+    mov dword [rax + OffA64State.fd], -1
+.or_eof_fin:
     mov rdi, rbx
     mov esi, 1
     mov rdx, qword [rsp + 304]
@@ -857,6 +1006,14 @@ ct_offline_run:
     jmp .or_ret
 
 .or_err:
+    mov rax, qword [rsp + 344]
+    mov edi, dword [rax + OffA64State.fd]
+    test edi, edi
+    js .or_err_nofd
+    call linux.close
+    mov rax, qword [rsp + 344]
+    mov dword [rax + OffA64State.fd], -1
+.or_err_nofd:
     mov rax, -1
 .or_ret:
     add rsp, 624
