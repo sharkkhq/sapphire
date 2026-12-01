@@ -126,6 +126,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_provenance.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_x86dec.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_a64dec.sh
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gpuisa.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_rsp.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_bare.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_kscript.sh
@@ -135,6 +136,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_record.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_contract.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_tui.sh
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gui.sh
 
 clean-kdb:
 	rm -f $(KDB_BIN)

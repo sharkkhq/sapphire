@@ -17,11 +17,25 @@ KS_MAX_STACK_HOST    = 64
 KS_MAX_STACK_PRED    = 32
 KS_MAX_PRED_INSNS    = 256
 KS_MAX_KSP_BYTES     = 256
-KS_MAX_WORDS         = 128
+KS_MAX_WORDS         = 1024
+KS_MAX_INSNS         = 65535
+KS_MAX_CONSTS        = 16384
+KS_MAX_STR_BYTES     = 262144
 KS_MAX_CALL_DEPTH    = 16
 KS_MAX_LOOP_DEPTH    = 8
 KS_DEFAULT_LOOP_CAP  = 65536
 KS_MAX_CMD_ARGS      = 8
+
+// ---- Compiler Workspace & Budget Detail Codes ----
+KS_COMPILE_WS_MIN     = 4096        // Minimum caller-supplied workspace bytes for ks_compile
+KS_COMPILE_WS_DEFAULT = 65536       // Recommended 64 KiB caller workspace for ks_compile
+KS_LIM_ARENA          = 1           // Workspace null or smaller than KS_COMPILE_WS_MIN
+KS_LIM_WORDS          = 2           // Word table capacity exceeded
+KS_LIM_INSNS          = 3           // Instruction buffer capacity exceeded
+KS_LIM_MAIN_INSNS     = 4           // Top-level main instruction buffer capacity exceeded
+KS_LIM_CONSTS         = 5           // Constant pool capacity exceeded
+KS_LIM_STRS           = 6           // String pool capacity exceeded
+KS_LIM_PDEPTH         = 7           // Parser nesting depth exceeded
 
 // ---- Value Tags (KsVal.tag) ----
 KS_VAL_U64           = 0

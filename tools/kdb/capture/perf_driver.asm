@@ -70,6 +70,30 @@ contract drv_print_stat
     stack_net 0
 end
 
+contract drv_print_uncore
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract drv_attach_thread_rings
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 272
+    stack_net 0
+end
+
+contract drv_drain_all_rings
+    inputs    none
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 5312
+    stack_net 0
+end
+
 contract cmd_stat
     inputs    rdi, rsi, rdx
     outputs   rax
@@ -82,7 +106,7 @@ contract cmd_record
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 5760
+    stack_max 6272
     stack_net 0
 end
 
@@ -383,6 +407,212 @@ drv_print_stat:
     pop rbx
     ret
 
+// drv_print_uncore(rdi=PerfUncoreInfo*)
+drv_print_uncore:
+    push rbx
+    sub rsp, 16
+    mov rbx, rdi
+    lea rdi, [s_unc_hdr]
+    call pout.out_cstr
+    mov eax, dword [rbx + pabi.PerfUncoreInfo.l3_type]
+    cmp eax, 0
+    jle .pu_l3_abs
+    mov rdi, rax
+    call pout.out_dec64
+    jmp .pu_df_lbl
+.pu_l3_abs:
+    lea rdi, [s_unc_absent]
+    call pout.out_cstr
+.pu_df_lbl:
+    lea rdi, [s_unc_df]
+    call pout.out_cstr
+    mov eax, dword [rbx + pabi.PerfUncoreInfo.df_type]
+    cmp eax, 0
+    jle .pu_df_abs
+    mov rdi, rax
+    call pout.out_dec64
+    jmp .pu_un_lbl
+.pu_df_abs:
+    lea rdi, [s_unc_absent]
+    call pout.out_cstr
+.pu_un_lbl:
+    lea rdi, [s_unc_gen]
+    call pout.out_cstr
+    mov eax, dword [rbx + pabi.PerfUncoreInfo.uncore_type]
+    cmp eax, 0
+    jle .pu_un_abs
+    mov rdi, rax
+    call pout.out_dec64
+    jmp .pu_nl
+.pu_un_abs:
+    lea rdi, [s_unc_absent]
+    call pout.out_cstr
+.pu_nl:
+    call pout.out_nl
+    add rsp, 16
+    pop rbx
+    ret
+
+// drv_attach_thread_rings(rdi=tid, rsi=period, rdx=flags, rcx=ibs_op_type, r8=ibs_fet_type) -> rax=slot_idx or -1
+drv_attach_thread_rings:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 160                        // [rsp..rsp+128): PerfEventAttr, [rsp+128]: flags, [rsp+136]: ibs_op_type, [rsp+144]: ibs_fet_type
+
+    mov r12, rdi                        // tid
+    mov r13, rsi                        // period
+    mov qword [rsp + 128], rdx          // flags
+    mov qword [rsp + 136], rcx          // ibs_op_type
+    mov qword [rsp + 144], r8           // ibs_fet_type
+
+    // Check if tid already attached
+    mov ecx, dword [g_thread_count]
+    lea r9, [g_tids]
+    xor eax, eax
+.at_dedup:
+    cmp eax, ecx
+    jae .at_alloc
+    cmp dword [r9 + rax * 4], r12d
+    je .at_ret
+    inc eax
+    jmp .at_dedup
+
+.at_alloc:
+    cmp ecx, pabi.PERF_MAX_THREADS
+    jae .at_full
+    mov r14d, ecx                       // slot = g_thread_count
+    mov dword [r9 + r14 * 4], r12d
+    inc dword [g_thread_count]
+
+    // Ring offset = slot * PerfRing.SIZE (88)
+    imul r15, r14, pabi.PerfRing.SIZE
+
+    // 1. PMC+LBR ring
+    mov rdi, rsp
+    mov rsi, r13
+    mov edx, 1
+    test qword [rsp + 128], 2
+    jz .at_lbr_on
+    xor edx, edx
+.at_lbr_on:
+    call pring.perf_build_lbr_attr
+    lea rdi, [g_rings_pmc]
+    add rdi, r15
+    mov rsi, rsp
+    mov rdx, r12
+    mov ecx, 64                         // 256 KiB ring
+    mov r8d, pabi.SRC_PERF_PMC
+    call pring.perf_ring_open
+    lea rdi, [g_rings_pmc]
+    add rdi, r15
+    call pring.perf_ring_enable
+
+    // 2. IBS Op & Fetch rings (if not --no-ibs)
+    lea rax, [g_rings_ibs_op]
+    mov dword [rax + r15 + pabi.PerfRing.active], 0
+    lea rax, [g_rings_ibs_fet]
+    mov dword [rax + r15 + pabi.PerfRing.active], 0
+    test qword [rsp + 128], 1
+    jnz .at_ok
+
+    mov rax, qword [rsp + 136]
+    cmp rax, 0
+    jle .at_try_fet
+    mov rdi, rsp
+    mov rsi, rax
+    mov rdx, r13
+    call pring.perf_build_ibs_op_attr
+    lea rdi, [g_rings_ibs_op]
+    add rdi, r15
+    mov rsi, rsp
+    mov rdx, r12
+    mov ecx, 64
+    mov r8d, pabi.SRC_PERF_IBS_OP
+    call pring.perf_ring_open
+    lea rdi, [g_rings_ibs_op]
+    add rdi, r15
+    call pring.perf_ring_enable
+
+.at_try_fet:
+    mov rax, qword [rsp + 144]
+    cmp rax, 0
+    jle .at_ok
+    mov rdi, rsp
+    mov rsi, rax
+    mov rdx, r13
+    shl rdx, 1
+    call pring.perf_build_ibs_fetch_attr
+    lea rdi, [g_rings_ibs_fet]
+    add rdi, r15
+    mov rsi, rsp
+    mov rdx, r12
+    mov ecx, 32
+    mov r8d, pabi.SRC_PERF_IBS_FETCH
+    call pring.perf_ring_open
+    lea rdi, [g_rings_ibs_fet]
+    add rdi, r15
+    call pring.perf_ring_enable
+
+.at_ok:
+    mov rax, r14
+    jmp .at_ret
+.at_full:
+    mov rax, -1
+.at_ret:
+    add rsp, 160
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// drv_drain_all_rings()
+drv_drain_all_rings:
+    push rbx
+    push r12
+    sub rsp, 8
+    xor ebx, ebx
+.da_lp:
+    cmp ebx, dword [g_thread_count]
+    jae .da_done
+    imul r12, rbx, pabi.PerfRing.SIZE
+
+    lea rdi, [g_rings_pmc]
+    add rdi, r12
+    lea rsi, [pkemit.perf_ktr_on_pmc_record]
+    lea rdx, [g_emit_ctx]
+    lea rcx, [g_ring_scratch]
+    mov r8d, 8192
+    call pring.perf_ring_drain
+
+    lea rdi, [g_rings_ibs_op]
+    add rdi, r12
+    lea rsi, [pkemit.perf_ktr_on_ibs_op_record]
+    lea rdx, [g_emit_ctx]
+    lea rcx, [g_ring_scratch]
+    mov r8d, 8192
+    call pring.perf_ring_drain
+
+    lea rdi, [g_rings_ibs_fet]
+    add rdi, r12
+    lea rsi, [pkemit.perf_ktr_on_ibs_fetch_record]
+    lea rdx, [g_emit_ctx]
+    lea rcx, [g_ring_scratch]
+    mov r8d, 8192
+    call pring.perf_ring_drain
+
+    inc ebx
+    jmp .da_lp
+.da_done:
+    add rsp, 8
+    pop r12
+    pop rbx
+    ret
+
 // ---- cmd_help() ----
 cmd_help:
     push rbx
@@ -517,6 +747,14 @@ cmd_stat:
     lea rdi, [g_stat_grp]
     call drv_print_stat
 
+    // Probe uncore PMUs (never fail if absent)
+    lea rdi, [g_uncore_info]
+    call pring.perf_probe_uncore
+    lea rdi, [g_uncore_info]
+    call drv_print_uncore
+    lea rdi, [g_uncore_info]
+    call pring.perf_uncore_close
+
     // Optional KTR output
     mov rdi, qword [rsp + 8]
     test rdi, rdi
@@ -594,18 +832,23 @@ cmd_record:
     push r14
     push r15
     push rbp
-    sub rsp, 264                        // [rsp+0..128): PerfEventAttr, [rsp+128..192): KtrWriterCfg,
-                                        // [rsp+192..216): pollfd[3] (8B each), [rsp+216]: envp,
-                                        // [rsp+224]: out_ktr, [rsp+232]: period, [rsp+240]: flags(bit0=no_ibs,bit1=no_lbr),
-                                        // [rsp+248]: prog_idx, [rsp+256]: wstatus
+    sub rsp, 680                        // [rsp+0..128): PerfEventAttr, [rsp+128..192): KtrWriterCfg,
+                                        // [rsp+192..576): pollfd[48] (8B each), [rsp+576]: envp,
+                                        // [rsp+584]: out_ktr, [rsp+592]: period, [rsp+600]: flags,
+                                        // [rsp+608]: prog_idx, [rsp+616]: wstatus, [rsp+624]: ibs_op_type,
+                                        // [rsp+632]: ibs_fet_type, [rsp+640]: new_tid/map_end, [rsp+648]: main_exited
 
     mov r12, rdi                        // argc
     mov r13, rsi                        // argv
-    mov qword [rsp + 216], rdx          // envp
-    mov qword [rsp + 224], 0            // out_ktr
-    mov qword [rsp + 232], 100000       // default period = 100,000 cycles
-    mov qword [rsp + 240], 0            // flags
-    mov qword [rsp + 248], 0            // prog_idx
+    mov qword [rsp + 576], rdx          // envp
+    mov qword [rsp + 584], 0            // out_ktr
+    mov qword [rsp + 592], 100000       // default period = 100,000 cycles
+    mov qword [rsp + 600], 0            // flags
+    mov qword [rsp + 608], 0            // prog_idx
+    mov qword [rsp + 624], -1           // ibs_op_type
+    mov qword [rsp + 632], -1           // ibs_fet_type
+    mov qword [rsp + 648], 0            // main_exited = 0
+    mov dword [g_thread_count], 0
 
     mov ebx, 2
 .cr_opt:
@@ -643,7 +886,7 @@ cmd_record:
     test rax, rax
     jnz .cr_set_no_lbr
 
-    mov qword [rsp + 248], rbx
+    mov qword [rsp + 608], rbx
     jmp .cr_start
 
 .cr_set_o:
@@ -651,7 +894,7 @@ cmd_record:
     cmp rbx, r12
     jae .cr_bad_args
     mov rax, qword [r13 + rbx * 8]
-    mov qword [rsp + 224], rax
+    mov qword [rsp + 584], rax
     inc rbx
     jmp .cr_opt
 .cr_set_per:
@@ -664,29 +907,29 @@ cmd_record:
     jae .cr_per_ok
     mov eax, 1000
 .cr_per_ok:
-    mov qword [rsp + 232], rax
+    mov qword [rsp + 592], rax
     inc rbx
     jmp .cr_opt
 .cr_set_no_ibs:
-    or qword [rsp + 240], 1
+    or qword [rsp + 600], 1
     inc rbx
     jmp .cr_opt
 .cr_set_no_lbr:
-    or qword [rsp + 240], 2
+    or qword [rsp + 600], 2
     inc rbx
     jmp .cr_opt
 .cr_found_dd:
     inc rbx
     cmp rbx, r12
     jae .cr_bad_args
-    mov qword [rsp + 248], rbx
+    mov qword [rsp + 608], rbx
 
 .cr_start:
-    cmp qword [rsp + 224], 0
+    cmp qword [rsp + 584], 0
     je .cr_bad_args
 
     // Open KTR output file
-    mov rdi, qword [rsp + 224]
+    mov rdi, qword [rsp + 584]
     mov esi, 1
     call lio.ktr_linux_open
     test rax, rax
@@ -722,193 +965,243 @@ cmd_record:
     lea rdi, [g_emit_ctx]
     call pkemit.perf_ktr_emit_clock_cal
 
+    // Discover IBS PMU types once (if enabled)
+    test qword [rsp + 600], 1
+    jnz .cr_probe_unc
+    lea rdi, [pring.perf_sysfs_ibs_op]
+    call psys.perf_discover_pmu_type
+    mov qword [rsp + 624], rax
+    lea rdi, [pring.perf_sysfs_ibs_fetch]
+    call psys.perf_discover_pmu_type
+    mov qword [rsp + 632], rax
+
+.cr_probe_unc:
+    lea rdi, [g_uncore_info]
+    call pring.perf_probe_uncore
+    lea rdi, [g_uncore_info]
+    call pring.perf_uncore_close
+
     // Spawn child paused at entry
-    mov rax, qword [rsp + 248]
+    mov rax, qword [rsp + 608]
     mov rdi, qword [r13 + rax * 8]
     lea rsi, [r13 + rax * 8]
-    mov rdx, qword [rsp + 216]
+    mov rdx, qword [rsp + 576]
     call psys.perf_spawn_stopped
     test rax, rax
     js .cr_spawn_err
     mov r15, rax                        // child_pid
 
-    // Open core counting group (6 counters -> fits Zen 4 core PMCs cleanly alongside IBS)
+    // Capture PIE/ASLR executable load base from /proc/<pid>/maps and emit into KTR
+    mov qword [rsp + 640], 0
+    mov rdi, r15
+    lea rsi, [rsp + 640]
+    call psys.perf_read_exec_load_base
+    test rax, rax
+    jz .cr_open_stat
+    lea rdi, [g_emit_ctx]
+    mov rsi, r15
+    mov rdx, rax                        // load_base
+    mov rcx, qword [rsp + 640]          // map_end
+    call pkemit.perf_ktr_emit_load_bias
+
+.cr_open_stat:
+    // Open core counting group (with inherit=1 for multi-thread aggregation)
     lea rdi, [g_stat_grp]
     mov rsi, r15
-    mov edx, 1                          // core_only_6
+    mov edx, 1                          // core_only_4
     call pring.perf_stat_open_group
 
-    // Open PMC+LBR sampling ring
-    mov rdi, rsp
-    mov rsi, qword [rsp + 232]
-    mov edx, 1
-    test qword [rsp + 240], 2
-    jz .cr_lbr_on
-    xor edx, edx
-.cr_lbr_on:
-    call pring.perf_build_lbr_attr
-    lea rdi, [g_ring_pmc]
-    mov rsi, rsp
-    mov rdx, r15
-    mov ecx, 64                         // 256 KiB ring
-    mov r8d, pabi.SRC_PERF_PMC
-    call pring.perf_ring_open
-
-    // Open IBS Op & IBS Fetch rings if not --no-ibs
-    mov dword [g_ring_ibs_op + pabi.PerfRing.active], 0
-    mov dword [g_ring_ibs_fet + pabi.PerfRing.active], 0
-    test qword [rsp + 240], 1
-    jnz .cr_enable_all
-
-    lea rdi, [pring.perf_sysfs_ibs_op]
-    call psys.perf_discover_pmu_type
-    cmp rax, 0
-    jle .cr_try_ibs_fet
-    mov rdi, rsp
-    mov rsi, rax
-    mov rdx, qword [rsp + 232]
-    call pring.perf_build_ibs_op_attr
-    lea rdi, [g_ring_ibs_op]
-    mov rsi, rsp
-    mov rdx, r15
-    mov ecx, 64                         // 256 KiB ring
-    mov r8d, pabi.SRC_PERF_IBS_OP
-    call pring.perf_ring_open
-
-.cr_try_ibs_fet:
-    lea rdi, [pring.perf_sysfs_ibs_fetch]
-    call psys.perf_discover_pmu_type
-    cmp rax, 0
-    jle .cr_enable_all
-    mov rdi, rsp
-    mov rsi, rax
-    mov rdx, qword [rsp + 232]
-    shl rdx, 1                          // fetch period = 2x op period
-    call pring.perf_build_ibs_fetch_attr
-    lea rdi, [g_ring_ibs_fet]
-    mov rsi, rsp
-    mov rdx, r15
-    mov ecx, 32                         // 128 KiB ring
-    mov r8d, pabi.SRC_PERF_IBS_FETCH
-    call pring.perf_ring_open
-
-.cr_enable_all:
     lea rdi, [g_stat_grp]
     call pring.perf_stat_enable
-    lea rdi, [g_ring_pmc]
-    call pring.perf_ring_enable
-    lea rdi, [g_ring_ibs_op]
-    call pring.perf_ring_enable
-    lea rdi, [g_ring_ibs_fet]
-    call pring.perf_ring_enable
 
-    // Record start timestamp and detach ptrace so child runs at native speed
+    // Attach sampling rings for main thread (slot 0)
+    mov rdi, r15
+    mov rsi, qword [rsp + 592]
+    mov rdx, qword [rsp + 600]
+    mov rcx, qword [rsp + 624]
+    mov r8, qword [rsp + 632]
+    call drv_attach_thread_rings
+
+    // Enable PTRACE_O_TRACECLONE so new threads get per-thread rings (0 stops on non-cloning code)
+    mov edi, pabi.PTRACE_SETOPTIONS
+    mov rsi, r15
+    xor edx, edx
+    mov ecx, pabi.PTRACE_O_TRACECLONE
+    call psys.sys_ptrace
+
+    // Record start timestamp and resume child at native speed
     call psys.sys_clock_monotonic_ns
     mov rbp, rax                        // t_start_ns
 
-    mov edi, pabi.PTRACE_DETACH
+    mov edi, pabi.PTRACE_CONT
     mov rsi, r15
     xor edx, edx
     xor ecx, ecx
     call psys.sys_ptrace
 
-    // Build pollfd array at [rsp+192] for active rings
+.cr_poll_lp:
+    // Build pollfd array at [rsp+192] across all attached threads
     xor ebx, ebx                        // nfds
-    cmp dword [g_ring_pmc + pabi.PerfRing.active], 0
-    je .cr_pf1
-    mov eax, dword [g_ring_pmc + pabi.PerfRing.fd]
-    mov dword [rsp + 192 + rbx * 8], eax
+    xor ecx, ecx                        // tidx
+.cr_pf_lp:
+    cmp ecx, dword [g_thread_count]
+    jae .cr_do_poll
+    imul rax, rcx, pabi.PerfRing.SIZE
+    lea r8, [g_rings_pmc]
+    cmp dword [r8 + rax + pabi.PerfRing.active], 0
+    je .cr_pf_op
+    mov edx, dword [r8 + rax + pabi.PerfRing.fd]
+    mov dword [rsp + 192 + rbx * 8], edx
     mov word  [rsp + 192 + rbx * 8 + 4], 1      // POLLIN
     mov word  [rsp + 192 + rbx * 8 + 6], 0
     inc ebx
-.cr_pf1:
-    cmp dword [g_ring_ibs_op + pabi.PerfRing.active], 0
-    je .cr_pf2
-    mov eax, dword [g_ring_ibs_op + pabi.PerfRing.fd]
-    mov dword [rsp + 192 + rbx * 8], eax
+.cr_pf_op:
+    lea r8, [g_rings_ibs_op]
+    cmp dword [r8 + rax + pabi.PerfRing.active], 0
+    je .cr_pf_fet
+    mov edx, dword [r8 + rax + pabi.PerfRing.fd]
+    mov dword [rsp + 192 + rbx * 8], edx
     mov word  [rsp + 192 + rbx * 8 + 4], 1
     mov word  [rsp + 192 + rbx * 8 + 6], 0
     inc ebx
-.cr_pf2:
-    cmp dword [g_ring_ibs_fet + pabi.PerfRing.active], 0
-    je .cr_poll_lp
-    mov eax, dword [g_ring_ibs_fet + pabi.PerfRing.fd]
-    mov dword [rsp + 192 + rbx * 8], eax
+.cr_pf_fet:
+    lea r8, [g_rings_ibs_fet]
+    cmp dword [r8 + rax + pabi.PerfRing.active], 0
+    je .cr_pf_next
+    mov edx, dword [r8 + rax + pabi.PerfRing.fd]
+    mov dword [rsp + 192 + rbx * 8], edx
     mov word  [rsp + 192 + rbx * 8 + 4], 1
     mov word  [rsp + 192 + rbx * 8 + 6], 0
     inc ebx
+.cr_pf_next:
+    inc ecx
+    jmp .cr_pf_lp
 
-.cr_poll_lp:
-    // Poll active rings with 5ms timeout
+.cr_do_poll:
     test ebx, ebx
-    jz .cr_wait_chk
+    jz .cr_wait_lp
     lea rdi, [rsp + 192]
     mov rsi, rbx
     mov edx, 5
     call psys.sys_poll
 
-    // Drain all active rings
-    lea rdi, [g_ring_pmc]
-    lea rsi, [pkemit.perf_ktr_on_pmc_record]
-    lea rdx, [g_emit_ctx]
-    lea rcx, [g_ring_scratch]
-    mov r8d, 8192
-    call pring.perf_ring_drain
+    call drv_drain_all_rings
 
-    lea rdi, [g_ring_ibs_op]
-    lea rsi, [pkemit.perf_ktr_on_ibs_op_record]
-    lea rdx, [g_emit_ctx]
-    lea rcx, [g_ring_scratch]
-    mov r8d, 8192
-    call pring.perf_ring_drain
-
-    lea rdi, [g_ring_ibs_fet]
-    lea rsi, [pkemit.perf_ktr_on_ibs_fetch_record]
-    lea rdx, [g_emit_ctx]
-    lea rcx, [g_ring_scratch]
-    mov r8d, 8192
-    call pring.perf_ring_drain
-
-.cr_wait_chk:
-    mov rdi, r15
-    lea rsi, [rsp + 256]
-    mov edx, pabi.WNOHANG
+.cr_wait_lp:
+    // Non-blocking reap/handle all ptrace events across all threads
+    mov rdi, -1
+    lea rsi, [rsp + 616]
+    mov edx, pabi.WNOHANG | pabi.WAIT_WALL
     xor ecx, ecx
     call psys.sys_wait4
     test rax, rax
-    jz .cr_poll_lp
+    jz .cr_wait_none
+    js .cr_all_done                     // -ECHILD: all threads exited
 
-    // Child exited: disable all rings & counters
-    lea rdi, [g_ring_pmc]
+    mov r14, rax                        // tid that changed state
+    mov eax, dword [rsp + 616]          // wstatus
+    mov edx, eax
+    and edx, 0x7f
+    cmp edx, 0x7f
+    jne .cr_tid_exited
+
+    // Stopped: check ptrace event (wstatus >> 16)
+    mov ecx, eax
+    shr ecx, 16
+    cmp ecx, pabi.PTRACE_EVENT_CLONE
+    je .cr_ev_clone
+
+    // Signal stop
+    mov ecx, eax
+    shr ecx, 8
+    and ecx, 0xff                       // stop_sig
+    cmp ecx, pabi.SIGSTOP
+    je .cr_chk_new_tid
+    cmp ecx, pabi.SIGTRAP
+    je .cr_suppress_sig
+    // Forward real signal
+    mov edi, pabi.PTRACE_CONT
+    mov rsi, r14
+    xor edx, edx
+    // rcx = sig
+    call psys.sys_ptrace
+    jmp .cr_wait_lp
+
+.cr_chk_new_tid:
+    // Initial SIGSTOP on newly cloned thread: ensure rings are attached, suppress SIGSTOP
+    mov rdi, r14
+    mov rsi, qword [rsp + 592]
+    mov rdx, qword [rsp + 600]
+    mov rcx, qword [rsp + 624]
+    mov r8, qword [rsp + 632]
+    call drv_attach_thread_rings
+.cr_suppress_sig:
+    mov edi, pabi.PTRACE_CONT
+    mov rsi, r14
+    xor edx, edx
+    xor ecx, ecx
+    call psys.sys_ptrace
+    jmp .cr_wait_lp
+
+.cr_ev_clone:
+    // PTRACE_EVENT_CLONE: fetch new_tid via PTRACE_GETEVENTMSG and attach rings
+    mov qword [rsp + 640], 0
+    mov edi, pabi.PTRACE_GETEVENTMSG
+    mov rsi, r14
+    xor edx, edx
+    lea rcx, [rsp + 640]
+    call psys.sys_ptrace
+    mov rdi, qword [rsp + 640]
+    test rdi, rdi
+    jz .cr_clone_cont
+    mov rsi, qword [rsp + 592]
+    mov rdx, qword [rsp + 600]
+    mov rcx, qword [rsp + 624]
+    mov r8, qword [rsp + 632]
+    call drv_attach_thread_rings
+.cr_clone_cont:
+    mov edi, pabi.PTRACE_CONT
+    mov rsi, r14
+    xor edx, edx
+    xor ecx, ecx
+    call psys.sys_ptrace
+    jmp .cr_wait_lp
+
+.cr_tid_exited:
+    cmp r14, r15
+    jne .cr_wait_lp
+    mov qword [rsp + 648], 1
+    jmp .cr_wait_lp
+
+.cr_wait_none:
+    cmp qword [rsp + 648], 0
+    je .cr_poll_lp
+
+.cr_all_done:
+    // Disable all rings & counters
+    xor ebx, ebx
+.cr_dis_lp:
+    cmp ebx, dword [g_thread_count]
+    jae .cr_dis_stat
+    imul r12, rbx, pabi.PerfRing.SIZE
+    lea rdi, [g_rings_pmc]
+    add rdi, r12
     call pring.perf_ring_disable
-    lea rdi, [g_ring_ibs_op]
+    lea rdi, [g_rings_ibs_op]
+    add rdi, r12
     call pring.perf_ring_disable
-    lea rdi, [g_ring_ibs_fet]
+    lea rdi, [g_rings_ibs_fet]
+    add rdi, r12
     call pring.perf_ring_disable
+    inc ebx
+    jmp .cr_dis_lp
+
+.cr_dis_stat:
     lea rdi, [g_stat_grp]
     call pring.perf_stat_disable
 
-    // Final drain of all rings
-    lea rdi, [g_ring_pmc]
-    lea rsi, [pkemit.perf_ktr_on_pmc_record]
-    lea rdx, [g_emit_ctx]
-    lea rcx, [g_ring_scratch]
-    mov r8d, 8192
-    call pring.perf_ring_drain
-
-    lea rdi, [g_ring_ibs_op]
-    lea rsi, [pkemit.perf_ktr_on_ibs_op_record]
-    lea rdx, [g_emit_ctx]
-    lea rcx, [g_ring_scratch]
-    mov r8d, 8192
-    call pring.perf_ring_drain
-
-    lea rdi, [g_ring_ibs_fet]
-    lea rsi, [pkemit.perf_ktr_on_ibs_fetch_record]
-    lea rdx, [g_emit_ctx]
-    lea rcx, [g_ring_scratch]
-    mov r8d, 8192
-    call pring.perf_ring_drain
+    // Final drain of all thread rings
+    call drv_drain_all_rings
 
     // Read & emit counting group + final clock cal pair
     lea rdi, [g_stat_grp]
@@ -930,13 +1223,25 @@ cmd_record:
     mov rdi, qword [g_ktr_file + lio.KtrLinuxFile.fd]
     call lio.ktr_linux_close
 
-    // Close perf rings and stat group
-    lea rdi, [g_ring_pmc]
+    // Close all perf rings and stat group
+    xor ebx, ebx
+.cr_cls_lp:
+    cmp ebx, dword [g_thread_count]
+    jae .cr_cls_stat
+    imul r12, rbx, pabi.PerfRing.SIZE
+    lea rdi, [g_rings_pmc]
+    add rdi, r12
     call pring.perf_ring_close
-    lea rdi, [g_ring_ibs_op]
+    lea rdi, [g_rings_ibs_op]
+    add rdi, r12
     call pring.perf_ring_close
-    lea rdi, [g_ring_ibs_fet]
+    lea rdi, [g_rings_ibs_fet]
+    add rdi, r12
     call pring.perf_ring_close
+    inc ebx
+    jmp .cr_cls_lp
+
+.cr_cls_stat:
     lea rdi, [g_stat_grp]
     call pring.perf_stat_close_group
 
@@ -960,6 +1265,10 @@ cmd_record:
     lea rdi, [s_rec_lost]
     call pout.out_cstr
     mov rdi, qword [g_emit_ctx + pkemit.PerfKtrEmitCtx.lost_events]
+    call pout.out_dec64
+    lea rdi, [s_rec_threads]
+    call pout.out_cstr
+    mov edi, dword [g_thread_count]
     call pout.out_dec64
     lea rdi, [s_rec_ms]
     call pout.out_cstr
@@ -990,7 +1299,7 @@ cmd_record:
     call pout.out_cstr
     mov eax, 1
 .cr_ret:
-    add rsp, 264
+    add rsp, 680
     pop rbp
     pop r15
     pop r14
@@ -1373,7 +1682,12 @@ s_rec_lbr:       byte " lbr_entries=", 0
 s_rec_ibs_op:    byte " ibs_op=", 0
 s_rec_ibs_fet:   byte " ibs_fetch=", 0
 s_rec_lost:      byte " lost=", 0
+s_rec_threads:   byte " threads=", 0
 s_rec_ms:        byte " wall_ms=", 0
+s_unc_hdr:       byte "Uncore PMUs: amd_l3=", 0
+s_unc_df:        byte " amd_df=", 0
+s_unc_gen:       byte " amd_uncore=", 0
+s_unc_absent:    byte "absent", 0
 s_exp_done:      byte "kdbperf export: events=", 0
 s_exp_bytes:     byte " bytes=", 0
 s_err_args:      byte "kdbperf: invalid arguments (run `kdbperf --help`)\n", 0
@@ -1389,10 +1703,13 @@ rw_start:
 file_end:
 
 region bss, address=file_end
-    g_stat_grp:     reserve pabi.PerfStatGroup, align=8
-    g_ring_pmc:     reserve pabi.PerfRing, align=8
-    g_ring_ibs_op:  reserve pabi.PerfRing, align=8
-    g_ring_ibs_fet: reserve pabi.PerfRing, align=8
+    g_stat_grp:      reserve pabi.PerfStatGroup, align=8
+    g_uncore_info:   reserve pabi.PerfUncoreInfo, align=8
+    g_thread_count:  reserve u32, align=4
+    g_tids:          reserve u32[16], align=4
+    g_rings_pmc:     reserve u8[1408], align=8     // 16 * 88
+    g_rings_ibs_op:  reserve u8[1408], align=8     // 16 * 88
+    g_rings_ibs_fet: reserve u8[1408], align=8     // 16 * 88
     g_ktr_file:     reserve lio.KtrLinuxFile, align=8
     g_ktr_writer:   reserve wr.KtrWriter, align=8
     g_ktr_reader:   reserve rdr.KtrReader, align=8

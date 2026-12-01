@@ -515,7 +515,7 @@ contract run_script_file
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 31488
+    stack_max 6592
     stack_net 0
 end
 run_script_file:
@@ -1856,7 +1856,7 @@ contract exec_line
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 31232
+    stack_max 6560
     stack_net 0
 end
 exec_line:
@@ -4105,7 +4105,7 @@ contract run_kscript_file
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 4792
     stack_net 0
 end
 run_kscript_file:
@@ -5251,7 +5251,7 @@ contract cmd_cond
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 2704
     stack_net 0
 end
 cmd_cond:
@@ -6144,7 +6144,7 @@ contract cmd_eval
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 4784
     stack_net 0
 end
 cmd_eval:
@@ -6187,7 +6187,7 @@ contract cmd_assert
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 4800
     stack_net 0
 end
 cmd_assert:
@@ -6288,7 +6288,7 @@ contract cmd_source
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 31808
+    stack_max 6872
     stack_net 0
 end
 cmd_source:

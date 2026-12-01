@@ -51,11 +51,81 @@ struct RrRecState
     cur_sc_class:   i32
     start_ns:       u64
     cur_rcb:        u64
+    base_rcb:       u64
+    thread_count:   u32
+    alive_threads:  u32
+    cur_tidx:       u32
+    preempt_armed:  u32
+    threads:        u8[1024]        // 16 * RrThread (64B each)
+    owned_fds:      i32[64]         // exclusively owned FDs (-1 = empty)
     argv_buf:       u8[4096]
     path_buf:       u8[304]
 end
 
 if_arch x86_64
+    contract _rec_fd_is_excl
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _rec_fd_add_excl
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _rec_fd_del_excl
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _rec_fill_xstate_tid
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 2864
+        stack_net 0
+    end
+    contract _rec_save_cur_thr
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _rec_load_thr
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _rec_arm_preempt
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 224
+        stack_net 0
+    end
+    contract _rec_disarm_preempt
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 224
+        stack_net 0
+    end
+    contract _rec_pick_next_runnable
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
     contract rr_record
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
@@ -86,6 +156,269 @@ end
 
 region text, align=16
 if_arch x86_64
+    // _rec_fd_is_excl(state=rdi, fd=rsi) -> rax=1 if exclusively owned else 0
+    _rec_fd_is_excl:
+        test esi, esi
+        js .fe_no
+        xor ecx, ecx
+    .fe_lp:
+        cmp ecx, abi.RR_MAX_OWNED_FDS
+        jae .fe_no
+        cmp dword [rdi + RrRecState.owned_fds + rcx * 4], esi
+        je .fe_yes
+        inc ecx
+        jmp .fe_lp
+    .fe_yes:
+        mov eax, 1
+        ret
+    .fe_no:
+        xor eax, eax
+        ret
+
+    // _rec_fd_add_excl(state=rdi, fd=rsi)
+    _rec_fd_add_excl:
+        test esi, esi
+        js .fa_done
+        xor ecx, ecx
+    .fa_chk:
+        cmp ecx, abi.RR_MAX_OWNED_FDS
+        jae .fa_ins
+        cmp dword [rdi + RrRecState.owned_fds + rcx * 4], esi
+        je .fa_done
+        inc ecx
+        jmp .fa_chk
+    .fa_ins:
+        xor ecx, ecx
+    .fa_lp:
+        cmp ecx, abi.RR_MAX_OWNED_FDS
+        jae .fa_done
+        cmp dword [rdi + RrRecState.owned_fds + rcx * 4], -1
+        jne .fa_next
+        mov dword [rdi + RrRecState.owned_fds + rcx * 4], esi
+        ret
+    .fa_next:
+        inc ecx
+        jmp .fa_lp
+    .fa_done:
+        ret
+
+    // _rec_fd_del_excl(state=rdi, fd=rsi)
+    _rec_fd_del_excl:
+        test esi, esi
+        js .fd_done
+        xor ecx, ecx
+    .fd_lp:
+        cmp ecx, abi.RR_MAX_OWNED_FDS
+        jae .fd_done
+        cmp dword [rdi + RrRecState.owned_fds + rcx * 4], esi
+        jne .fd_next
+        mov dword [rdi + RrRecState.owned_fds + rcx * 4], -1
+    .fd_next:
+        inc ecx
+        jmp .fd_lp
+    .fd_done:
+        ret
+
+    // _rec_fill_xstate_tid(state=rdi, tid=rsi)
+    // Populates rec_hdr.xstate_crc32c, rec_hdr.mxcsr, rec_hdr.tid, and zeroes stream_chunks.
+    _rec_fill_xstate_tid:
+        push rbx
+        push r12
+        sub rsp, 24
+        mov rbx, rdi
+        mov r12, rsi
+        mov dword [rsp], 0
+        mov rdi, r12
+        mov rsi, rsp
+        call rmem.hash_xstate
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.xstate_crc32c], eax
+        mov eax, dword [rsp]
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.mxcsr], eax
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.tid], r12d
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.stream_chunks], 0
+        add rsp, 24
+        pop r12
+        pop rbx
+        ret
+
+    // _rec_save_cur_thr(state=rdi)
+    _rec_save_cur_thr:
+        mov eax, dword [rdi + RrRecState.cur_tidx]
+        shl rax, 6                      // * RrThread.SIZE (64)
+        lea rcx, [rdi + RrRecState.threads + rax]
+        mov rdx, qword [rdi + RrRecState.perf_fd]
+        mov qword [rcx + abi.RrThread.perf_fd], rdx
+        mov rdx, qword [rdi + RrRecState.base_rcb]
+        mov qword [rcx + abi.RrThread.base_rcb], rdx
+        mov rdx, qword [rdi + RrRecState.cur_rcb]
+        mov qword [rcx + abi.RrThread.cur_rcb], rdx
+        mov edx, dword [rdi + RrRecState.in_syscall]
+        mov dword [rcx + abi.RrThread.in_syscall], edx
+        mov edx, dword [rdi + RrRecState.sig_to_deliver]
+        mov dword [rcx + abi.RrThread.sig_to_deliver], edx
+        mov edx, dword [rdi + RrRecState.cur_sc_class]
+        mov dword [rcx + abi.RrThread.cur_sc_class], edx
+        ret
+
+    // _rec_load_thr(state=rdi, tidx=rsi) -> rax=tid
+    _rec_load_thr:
+        mov dword [rdi + RrRecState.cur_tidx], esi
+        mov rax, rsi
+        shl rax, 6
+        lea rcx, [rdi + RrRecState.threads + rax]
+        mov rdx, qword [rcx + abi.RrThread.perf_fd]
+        mov qword [rdi + RrRecState.perf_fd], rdx
+        mov rdx, qword [rcx + abi.RrThread.base_rcb]
+        mov qword [rdi + RrRecState.base_rcb], rdx
+        mov rdx, qword [rcx + abi.RrThread.cur_rcb]
+        mov qword [rdi + RrRecState.cur_rcb], rdx
+        mov edx, dword [rcx + abi.RrThread.in_syscall]
+        mov dword [rdi + RrRecState.in_syscall], edx
+        mov edx, dword [rcx + abi.RrThread.sig_to_deliver]
+        mov dword [rdi + RrRecState.sig_to_deliver], edx
+        mov edx, dword [rcx + abi.RrThread.cur_sc_class]
+        mov dword [rdi + RrRecState.cur_sc_class], edx
+        mov rax, qword [rcx + abi.RrThread.tid]
+        ret
+
+    // _rec_pick_next_runnable(state=rdi) -> rax=next_tidx (or -1 if none)
+    _rec_pick_next_runnable:
+        mov ecx, dword [rdi + RrRecState.cur_tidx]
+        mov edx, dword [rdi + RrRecState.thread_count]
+        xor r8d, r8d                    // tried = 0
+    .pn_lp:
+        cmp r8d, edx
+        jae .pn_none
+        inc ecx
+        cmp ecx, edx
+        jb .pn_chk
+        xor ecx, ecx
+    .pn_chk:
+        mov rax, rcx
+        shl rax, 6
+        cmp dword [rdi + RrRecState.threads + rax + abi.RrThread.alive], 0
+        je .pn_next
+        cmp dword [rdi + RrRecState.threads + rax + abi.RrThread.blocked], 0
+        jne .pn_next
+        mov eax, ecx
+        ret
+    .pn_next:
+        inc r8d
+        jmp .pn_lp
+    .pn_none:
+        mov rax, -1
+        ret
+
+    // _rec_arm_preempt(state=rdi) -> rax=0 or -1
+    // Arms PMU overflow preemption (RR_PREEMPT_QUANTUM) on current thread when another thread is runnable.
+    _rec_arm_preempt:
+        push rbx
+        push r12
+        sub rsp, 8
+        mov rbx, rdi
+        cmp dword [rbx + RrRecState.preempt_armed], 0
+        jne .ap_ok
+        cmp dword [rbx + RrRecState.alive_threads], 1
+        jbe .ap_ok
+        // Verify at least one other thread is runnable
+        mov rdi, rbx
+        call _rec_pick_next_runnable
+        test rax, rax
+        js .ap_ok
+        cmp eax, dword [rbx + RrRecState.cur_tidx]
+        je .ap_ok
+
+        // Fold current counting fd into base_rcb and close it
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call perf.perf_disable
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call perf.perf_read_rcb
+        test rdx, rdx
+        jnz .ap_err
+        add qword [rbx + RrRecState.base_rcb], rax
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call rsys.sys_close
+
+        // Get cur_tid
+        mov eax, dword [rbx + RrRecState.cur_tidx]
+        shl rax, 6
+        mov r12, qword [rbx + RrRecState.threads + rax + abi.RrThread.tid]
+
+        // Open sigtrap=1 perf counter with RR_PREEMPT_QUANTUM
+        mov rdi, r12
+        mov esi, abi.RR_PREEMPT_QUANTUM
+        mov edx, 1
+        call perf.perf_open_rcb
+        test rax, rax
+        js .ap_err
+        mov qword [rbx + RrRecState.perf_fd], rax
+        mov rdi, rax
+        call perf.perf_reset
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call perf.perf_enable
+        test rax, rax
+        js .ap_err
+        mov dword [rbx + RrRecState.preempt_armed], 1
+    .ap_ok:
+        xor eax, eax
+        jmp .ap_ret
+    .ap_err:
+        mov rax, -1
+    .ap_ret:
+        add rsp, 8
+        pop r12
+        pop rbx
+        ret
+
+    // _rec_disarm_preempt(state=rdi) -> rax=0 or -1
+    _rec_disarm_preempt:
+        push rbx
+        push r12
+        sub rsp, 8
+        mov rbx, rdi
+        cmp dword [rbx + RrRecState.preempt_armed], 0
+        je .dp_ok
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call perf.perf_disable
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call perf.perf_read_rcb
+        test rdx, rdx
+        jnz .dp_err
+        add qword [rbx + RrRecState.base_rcb], rax
+        mov rax, qword [rbx + RrRecState.base_rcb]
+        mov qword [rbx + RrRecState.cur_rcb], rax
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call rsys.sys_close
+
+        mov eax, dword [rbx + RrRecState.cur_tidx]
+        shl rax, 6
+        mov r12, qword [rbx + RrRecState.threads + rax + abi.RrThread.tid]
+
+        mov rdi, r12
+        xor esi, esi
+        xor edx, edx
+        call perf.perf_open_rcb
+        test rax, rax
+        js .dp_err
+        mov qword [rbx + RrRecState.perf_fd], rax
+        mov rdi, rax
+        call perf.perf_reset
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call perf.perf_enable
+        test rax, rax
+        js .dp_err
+        mov dword [rbx + RrRecState.preempt_armed], 0
+    .dp_ok:
+        xor eax, eax
+        jmp .dp_ret
+    .dp_err:
+        mov rax, -1
+    .dp_ret:
+        add rsp, 8
+        pop r12
+        pop rbx
+        ret
+
     // rr_record(state=rdi, trace_dir=rsi, prog_argv=rdx, prog_argc=rcx) -> rax=0(ok), 1(err), 2(refused)
     // prog_argv[0] is program path; prog_argv[prog_argc] must be NULL.
     rr_record:
@@ -112,6 +445,29 @@ if_arch x86_64
         mov dword [rbx + RrRecState.exiting], 0
         mov dword [rbx + RrRecState.sig_to_deliver], 0
         mov qword [rbx + RrRecState.cur_rcb], 0
+        mov qword [rbx + RrRecState.base_rcb], 0
+        mov dword [rbx + RrRecState.thread_count], 0
+        mov dword [rbx + RrRecState.alive_threads], 0
+        mov dword [rbx + RrRecState.cur_tidx], 0
+        mov dword [rbx + RrRecState.preempt_armed], 0
+
+        // Init owned_fds[] = -1
+        xor ecx, ecx
+    .rec_zfd:
+        mov dword [rbx + RrRecState.owned_fds + rcx * 4], -1
+        inc ecx
+        cmp ecx, abi.RR_MAX_OWNED_FDS
+        jb .rec_zfd
+
+        // Zero threads[] (1024B = 128 qwords)
+        xor eax, eax
+        mov ecx, 128
+        lea rdi, [rbx + RrRecState.threads]
+    .rec_zthr:
+        mov qword [rdi], rax
+        add rdi, 8
+        dec ecx
+        jnz .rec_zthr
 
         // Zero RrManifest (448 bytes = 56 qwords)
         xor eax, eax
@@ -252,11 +608,11 @@ if_arch x86_64
         cmp rax, r15
         jne .rec_fork_fail
 
-        // Set ptrace options: TRACESYSGOOD | EXITKILL | TRACEEXEC
+        // Set ptrace options: TRACESYSGOOD | EXITKILL | TRACEEXEC | TRACECLONE
         mov edi, pt.PTRACE_SETOPTIONS
         mov rsi, r15
         xor edx, edx
-        mov ecx, pt.PTRACE_O_TRACESYSGOOD | pt.PTRACE_O_EXITKILL | pt.PTRACE_O_TRACEEXEC
+        mov ecx, pt.PTRACE_O_TRACESYSGOOD | pt.PTRACE_O_EXITKILL | pt.PTRACE_O_TRACEEXEC | pt.PTRACE_O_TRACECLONE
         call psys.ptrace
         test rax, rax
         js .rec_fork_fail
@@ -299,7 +655,16 @@ if_arch x86_64
         cmp rax, r15
         jne .rec_fork_fail
 
-        // At _start (after execve exit): capture initial regs & /proc/<pid>/maps hash
+        // At _start (after execve exit):
+        // 1. Re-arm CPUID faulting via injected arch_prctl(ARCH_SET_CPUID, 0) (cleared by kernel flush_thread on execve!)
+        mov rdi, r15
+        call rmem.inject_arch_set_cpuid
+        test rax, rax
+        jnz .rec_after_cpuid_inj
+        mov dword [rbx + RrRecState.manifest + abi.RrManifest.cpuid_faulting], 1
+    .rec_after_cpuid_inj:
+
+        // 2. Capture initial regs
         mov rdi, r15
         lea rsi, [rbx + RrRecState.exit_regs]
         call rmem.get_regs
@@ -309,6 +674,13 @@ if_arch x86_64
         mov qword [rbx + RrRecState.manifest + abi.RrManifest.initial_rip], rax
         mov rax, qword [rbx + RrRecState.exit_regs + pt.UserRegsX64.rsp]
         mov qword [rbx + RrRecState.manifest + abi.RrManifest.initial_rsp], rax
+
+        // 3. Patch vDSO __vdso_clock_gettime/gettimeofday/time/getcpu to syscalls (private COW page)
+        mov rdi, r15
+        mov rsi, rax                    // initial_rsp
+        mov rdx, qword [rbx + RrRecState.mem_buf]
+        mov ecx, RR_MEM_CAP
+        call rmem.patch_vdso_clock_gettime
 
         mov rdi, r15
         mov rsi, qword [rbx + RrRecState.mem_buf]
@@ -332,6 +704,16 @@ if_arch x86_64
         test rax, rax
         js .rec_perf_fail
 
+        // Register thread 0 in threads[]
+        mov qword [rbx + RrRecState.threads + abi.RrThread.tid], r15
+        mov qword [rbx + RrRecState.threads + abi.RrThread.rec_tid], r15
+        mov rax, qword [rbx + RrRecState.perf_fd]
+        mov qword [rbx + RrRecState.threads + abi.RrThread.perf_fd], rax
+        mov dword [rbx + RrRecState.threads + abi.RrThread.alive], 1
+        mov dword [rbx + RrRecState.thread_count], 1
+        mov dword [rbx + RrRecState.alive_threads], 1
+        mov dword [rbx + RrRecState.cur_tidx], 0
+
         // Emit RR_EV_EXEC (event 0, rcb=0)
         lea rdi, [rbx + RrRecState.rec_hdr]
         xor eax, eax
@@ -350,6 +732,9 @@ if_arch x86_64
         inc ecx
         cmp ecx, 27
         jb .rec_cp_r0
+        mov rdi, rbx
+        mov rsi, r15
+        call _rec_fill_xstate_tid
 
         lea rdi, [rbx + RrRecState.writer]
         lea rsi, [rbx + RrRecState.rec_hdr]
@@ -361,8 +746,17 @@ if_arch x86_64
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
 
-        // ---- Main Record Loop ----
+        // ---- Main Record Loop (serialized single-active-thread rr scheduler) ----
     .rec_loop:
+        // Arm PMU overflow preemption when >1 thread is runnable and not inside a syscall
+        cmp dword [rbx + RrRecState.in_syscall], 0
+        jne .rec_resume_go
+        mov rdi, rbx
+        call _rec_arm_preempt
+        test rax, rax
+        js .rec_perf_fail
+
+    .rec_resume_go:
         mov edi, abi.PTRACE_SYSCALL
         mov rsi, r15
         xor edx, edx
@@ -383,11 +777,12 @@ if_arch x86_64
         cmp rax, r15
         jne .rec_fork_fail
 
-        // Read RCB counter
+        // Read RCB counter (base_rcb + current fd count)
         mov rdi, qword [rbx + RrRecState.perf_fd]
         call perf.perf_read_rcb
         test rdx, rdx
         jnz .rec_perf_fail
+        add rax, qword [rbx + RrRecState.base_rcb]
         mov qword [rbx + RrRecState.cur_rcb], rax
 
         // Decode wait4 status
@@ -397,7 +792,9 @@ if_arch x86_64
         cmp ecx, 0x7f
         je .rec_stopped
 
-        // Process exited or was killed by signal
+        // Current thread exited or was killed by signal
+        cmp dword [rbx + RrRecState.alive_threads], 1
+        ja .rec_thread_exited
         mov ecx, eax
         and ecx, 0x7f
         test ecx, ecx
@@ -413,22 +810,160 @@ if_arch x86_64
         mov dword [rbx + RrRecState.manifest + abi.RrManifest.exit_signal], ecx
         jmp .rec_finish
 
+    .rec_thread_exited:
+        // Secondary (or main) thread exited while other threads remain alive
+        mov dword [rbx + RrRecState.preempt_armed], 0
+        mov rdi, qword [rbx + RrRecState.perf_fd]
+        call rsys.sys_close
+        mov qword [rbx + RrRecState.perf_fd], -1
+        mov rdi, rbx
+        call _rec_save_cur_thr
+        mov eax, dword [rbx + RrRecState.cur_tidx]
+        shl rax, 6
+        mov dword [rbx + RrRecState.threads + rax + abi.RrThread.alive], 0
+        dec dword [rbx + RrRecState.alive_threads]
+        jmp .rec_switch_thread
+
     .rec_stopped:
         mov ecx, eax
         shr ecx, 8
         and ecx, 0xff                   // stop_signal
         mov edx, eax
         shr edx, 16                     // ptrace_event
+        cmp edx, pt.PTRACE_EVENT_CLONE
+        je .rec_ev_clone
         test edx, edx
-        jnz .rec_loop                   // ignore unexpected ptrace event
+        jnz .rec_loop                   // ignore other ptrace events
 
         cmp ecx, pt.SIGTRAP | 0x80
         je .rec_syscall_stop
 
+        // Check for PMU overflow preemption SIGTRAP when preempt_armed != 0
+        cmp ecx, pt.SIGTRAP
+        jne .rec_chk_sigsegv
+        cmp dword [rbx + RrRecState.preempt_armed], 0
+        jne .rec_preempt_stop
+
+    .rec_chk_sigsegv:
         // Signal-delivery stop! Check SIGSEGV for RDTSC/RDTSCP/CPUID trap first
         cmp ecx, pt.SIGSEGV
         je .rec_chk_trap_insn
         jmp .rec_real_signal
+
+    .rec_ev_clone:
+        // PTRACE_EVENT_CLONE: fetch new_tid, wait for its SIGSTOP, open its RCB counter, register it
+        mov qword [rsp + 8], 0
+        mov edi, pt.PTRACE_GETEVENTMSG
+        mov rsi, r15
+        xor edx, edx
+        lea rcx, [rsp + 8]
+        call psys.ptrace
+        mov r8, qword [rsp + 8]         // new_tid
+        test r8, r8
+        jz .rec_loop
+        // Wait for new_tid's initial SIGSTOP
+        push r8
+        mov rdi, r8
+        lea rsi, [rsp + 8]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        pop r8
+
+        mov eax, dword [rbx + RrRecState.thread_count]
+        cmp eax, abi.RR_MAX_THREADS
+        jae .rec_loop
+        push rax
+        push r8
+        mov rdi, r8
+        xor esi, esi
+        xor edx, edx
+        call perf.perf_open_rcb
+        mov r9, rax                     // new perf_fd
+        test r9, r9
+        js .rec_clone_pfail
+        mov rdi, r9
+        call perf.perf_reset
+        mov rdi, r9
+        call perf.perf_enable
+        pop r8
+        pop rax
+        shl rax, 6
+        lea rcx, [rbx + RrRecState.threads + rax]
+        mov qword [rcx + abi.RrThread.tid], r8
+        mov qword [rcx + abi.RrThread.rec_tid], r8
+        mov qword [rcx + abi.RrThread.perf_fd], r9
+        mov qword [rcx + abi.RrThread.base_rcb], 0
+        mov qword [rcx + abi.RrThread.cur_rcb], 0
+        mov dword [rcx + abi.RrThread.alive], 1
+        mov dword [rcx + abi.RrThread.in_syscall], 0
+        mov dword [rcx + abi.RrThread.blocked], 0
+        mov dword [rcx + abi.RrThread.sig_to_deliver], 0
+        inc dword [rbx + RrRecState.thread_count]
+        inc dword [rbx + RrRecState.alive_threads]
+        jmp .rec_loop
+    .rec_clone_pfail:
+        pop r8
+        pop rax
+        jmp .rec_perf_fail
+
+    .rec_preempt_stop:
+        // PMU overflow preemption: disarm overflow counter to get exact cur_rcb, emit RR_EV_SCHED, switch!
+        mov rdi, rbx
+        call _rec_disarm_preempt
+        test rax, rax
+        js .rec_perf_fail
+        mov rdi, r15
+        lea rsi, [rbx + RrRecState.exit_regs]
+        call rmem.get_regs
+        test rax, rax
+        js .rec_fork_fail
+
+        mov rax, qword [rbx + RrRecState.ev_index]
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.ev_index], rax
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.ev_type], abi.RR_EV_SCHED
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.flags], 0
+        mov rax, qword [rbx + RrRecState.cur_rcb]
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.rcb_count], rax
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.syscall_nr], 0
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.aux0], 0
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.aux1], 0
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.mem_len], 0
+        xor ecx, ecx
+    .rec_cp_rsched:
+        mov rax, qword [rbx + RrRecState.exit_regs + rcx * 8]
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.regs + rcx * 8], rax
+        inc ecx
+        cmp ecx, 27
+        jb .rec_cp_rsched
+        mov rdi, rbx
+        mov rsi, r15
+        call _rec_fill_xstate_tid
+
+        lea rdi, [rbx + RrRecState.writer]
+        lea rsi, [rbx + RrRecState.rec_hdr]
+        mov rdx, qword [rbx + RrRecState.mem_buf]
+        mov rcx, qword [rbx + RrRecState.pack_buf]
+        mov r8, r15
+        call tio.rr_emit_event
+        test rax, rax
+        js .rec_io_fail
+        inc qword [rbx + RrRecState.ev_index]
+
+    .rec_switch_thread:
+        mov rdi, rbx
+        call _rec_disarm_preempt
+        mov rdi, rbx
+        call _rec_save_cur_thr
+        mov rdi, rbx
+        call _rec_pick_next_runnable
+        test rax, rax
+        js .rec_finish
+        mov rdi, rbx
+        mov rsi, rax
+        call _rec_load_thr
+        mov r15, rax                    // switch active tid!
+        jmp .rec_loop
 
     .rec_chk_trap_insn:
         mov rdi, r15
@@ -551,6 +1086,9 @@ if_arch x86_64
         inc ecx
         cmp ecx, 27
         jb .rec_cp_rt
+        mov rdi, rbx
+        mov rsi, r15
+        call _rec_fill_xstate_tid
 
         lea rdi, [rbx + RrRecState.writer]
         lea rsi, [rbx + RrRecState.rec_hdr]
@@ -597,6 +1135,9 @@ if_arch x86_64
         inc ecx
         cmp ecx, 27
         jb .rec_cp_rsig
+        mov rdi, rbx
+        mov rsi, r15
+        call _rec_fill_xstate_tid
 
         lea rdi, [rbx + RrRecState.writer]
         lea rsi, [rbx + RrRecState.rec_hdr]
@@ -621,7 +1162,17 @@ if_arch x86_64
         test rax, rax
         js .rec_fork_fail
 
+        // Check exclusive FD ownership for MAP_SHARED mmap
+        xor edx, edx
         mov rdi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
+        cmp rdi, abi.SYS_MMAP
+        jne .rec_do_classify
+        mov rdi, rbx
+        mov rsi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.r8]
+        call _rec_fd_is_excl
+        mov rdx, rax
+        mov rdi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
+    .rec_do_classify:
         lea rsi, [rbx + RrRecState.entry_regs]
         call sc.syscall_classify
         cmp rax, abi.SYSCALL_REFUSE
@@ -635,6 +1186,43 @@ if_arch x86_64
         cmp rdi, abi.SYS_EXIT_GROUP
         je .rec_sc_exit_now
 
+        // Serialized multi-thread FUTEX_WAIT: if *uaddr == val and another thread is runnable,
+        // let this thread block in the kernel and immediately switch to another runnable thread!
+        cmp rdi, abi.SYS_FUTEX
+        jne .rec_sc_enter_norm
+        cmp dword [rbx + RrRecState.alive_threads], 1
+        jbe .rec_sc_enter_norm
+        mov rax, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rsi]
+        and eax, abi.FUTEX_CMD_MASK
+        cmp eax, abi.FUTEX_WAIT
+        jne .rec_sc_enter_norm
+        mov rdi, r15
+        mov rsi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rdi]
+        lea rdx, [rsp + 8]
+        mov ecx, 4
+        call rmem.read_tracee_mem
+        cmp rax, 4
+        jne .rec_sc_enter_norm
+        mov eax, dword [rsp + 8]
+        cmp eax, dword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rdx]
+        jne .rec_sc_enter_norm
+        // Would block in kernel! Disarm preempt, resume into kernel, mark blocked=1, switch!
+        mov rdi, rbx
+        call _rec_disarm_preempt
+        mov dword [rbx + RrRecState.in_syscall], 1
+        mov rdi, rbx
+        call _rec_save_cur_thr
+        mov eax, dword [rbx + RrRecState.cur_tidx]
+        shl rax, 6
+        mov dword [rbx + RrRecState.threads + rax + abi.RrThread.blocked], 1
+        mov edi, abi.PTRACE_SYSCALL
+        mov rsi, r15
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        jmp .rec_switch_thread
+
+    .rec_sc_enter_norm:
         mov dword [rbx + RrRecState.in_syscall], 1
         jmp .rec_loop
 
@@ -657,6 +1245,9 @@ if_arch x86_64
         inc ecx
         cmp ecx, 27
         jb .rec_cp_re
+        mov rdi, rbx
+        mov rsi, r15
+        call _rec_fill_xstate_tid
 
         lea rdi, [rbx + RrRecState.writer]
         lea rsi, [rbx + RrRecState.rec_hdr]
@@ -669,6 +1260,10 @@ if_arch x86_64
         inc qword [rbx + RrRecState.ev_index]
         inc qword [rbx + RrRecState.manifest + abi.RrManifest.syscall_count]
         mov dword [rbx + RrRecState.exiting], 1
+        // If exit_group with multiple threads, mark alive_threads = 1 so process exit finishes cleanly
+        cmp qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax], abi.SYS_EXIT_GROUP
+        jne .rec_loop
+        mov dword [rbx + RrRecState.alive_threads], 1
         jmp .rec_loop
 
     .rec_syscall_exit:
@@ -679,6 +1274,60 @@ if_arch x86_64
         test rax, rax
         js .rec_fork_fail
 
+        // Track exclusively owned FDs (openat O_CREAT|O_EXCL, memfd_create, dup*, close)
+        mov rax, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
+        mov rcx, qword [rbx + RrRecState.exit_regs + pt.UserRegsX64.rax]
+        cmp rax, abi.SYS_OPENAT
+        je .rec_trk_openat
+        cmp rax, abi.SYS_MEMFD_CREATE
+        je .rec_trk_memfd
+        cmp rax, abi.SYS_DUP
+        je .rec_trk_dup
+        cmp rax, abi.SYS_DUP2
+        je .rec_trk_dup
+        cmp rax, abi.SYS_DUP3
+        je .rec_trk_dup
+        cmp rax, abi.SYS_CLOSE
+        je .rec_trk_close
+        jmp .rec_trk_done
+    .rec_trk_openat:
+        test rcx, rcx
+        js .rec_trk_done
+        mov rdx, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rdx]
+        and edx, sys.O_CREAT | abi.O_EXCL
+        cmp edx, sys.O_CREAT | abi.O_EXCL
+        jne .rec_trk_done
+        mov rdi, rbx
+        mov rsi, rcx
+        call _rec_fd_add_excl
+        jmp .rec_trk_done
+    .rec_trk_memfd:
+        test rcx, rcx
+        js .rec_trk_done
+        mov rdi, rbx
+        mov rsi, rcx
+        call _rec_fd_add_excl
+        jmp .rec_trk_done
+    .rec_trk_dup:
+        test rcx, rcx
+        js .rec_trk_done
+        push rcx
+        mov rdi, rbx
+        mov rsi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rdi]
+        call _rec_fd_is_excl
+        pop rcx
+        test eax, eax
+        jz .rec_trk_done
+        mov rdi, rbx
+        mov rsi, rcx
+        call _rec_fd_add_excl
+        jmp .rec_trk_done
+    .rec_trk_close:
+        mov rdi, rbx
+        mov rsi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rdi]
+        call _rec_fd_del_excl
+    .rec_trk_done:
+
         // Compute output memory buffer written by kernel
         mov rdi, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
         lea rsi, [rbx + RrRecState.entry_regs]
@@ -687,10 +1336,11 @@ if_arch x86_64
         // rax = remote_addr, rdx = byte_len
         mov r8, rax                     // mem_addr
         mov r9, rdx                     // mem_len
+        xor r10d, r10d                  // streamed = 0
         test r9, r9
         jz .rec_sc_no_mem
         cmp r9, RR_MEM_CAP
-        ja .rec_refuse_memcap
+        ja .rec_sc_streamed
 
         push r8
         push r9
@@ -703,6 +1353,11 @@ if_arch x86_64
         pop r8
         cmp rax, r9
         jne .rec_fork_fail
+        xor r10d, r10d
+        jmp .rec_sc_no_mem
+
+    .rec_sc_streamed:
+        mov r10d, 1                     // will stream into KTR_CHUNK_BLOBs after header!
 
     .rec_sc_no_mem:
         mov rax, qword [rbx + RrRecState.ev_index]
@@ -713,9 +1368,17 @@ if_arch x86_64
         jne .rec_sc_f0
         or ecx, abi.RR_FLAG_EXEC_SYSCALL
     .rec_sc_f0:
+        test r10d, r10d
+        jz .rec_sc_f_mm
+        or ecx, abi.RR_FLAG_MEM_STREAMED
+    .rec_sc_f_mm:
         mov rax, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
         cmp rax, abi.SYS_MMAP
         jne .rec_sc_f1
+        test qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.r10], sys.MAP_SHARED
+        jz .rec_sc_f_mf
+        or ecx, abi.RR_FLAG_MMAP_SHARED
+    .rec_sc_f_mf:
         test r9, r9
         jz .rec_sc_f1
         or ecx, abi.RR_FLAG_MMAP_FILE
@@ -735,18 +1398,172 @@ if_arch x86_64
         inc ecx
         cmp ecx, 27
         jb .rec_cp_rx
+        push r8
+        push r9
+        push r10
+        mov rdi, rbx
+        mov rsi, r15
+        call _rec_fill_xstate_tid
+        pop r10
+        pop r9
+        pop r8
 
+        // If streamed, compute stream_chunks = (mem_len + RR_MEM_CAP - 1) / RR_MEM_CAP
+        test r10d, r10d
+        jz .rec_sc_emit
+        lea rax, [r9 + RR_MEM_CAP - 1]
+        shr rax, 18                     // / 262144
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.stream_chunks], eax
+
+    .rec_sc_emit:
+        push r8
+        push r9
+        push r10
         lea rdi, [rbx + RrRecState.writer]
         lea rsi, [rbx + RrRecState.rec_hdr]
         mov rdx, qword [rbx + RrRecState.mem_buf]
         mov rcx, qword [rbx + RrRecState.pack_buf]
         mov r8, r15
         call tio.rr_emit_event
+        pop r10
+        pop r9
+        pop r8
+        test rax, rax
+        js .rec_io_fail
+
+        // Stream >256 KiB payload in 256 KiB KTR_CHUNK_BLOB chunks
+        test r10d, r10d
+        jz .rec_sc_done_emit
+        xor r11d, r11d                  // off = 0
+    .rec_str_lp:
+        cmp r11, r9
+        jae .rec_sc_done_emit
+        mov rcx, r9
+        sub rcx, r11
+        cmp rcx, RR_MEM_CAP
+        jbe .rec_str_sz
+        mov ecx, RR_MEM_CAP
+    .rec_str_sz:
+        push r8
+        push r9
+        push r11
+        push rcx
+        mov rdi, r15
+        lea rsi, [r8 + r11]
+        mov rdx, qword [rbx + RrRecState.mem_buf]
+        call rmem.read_tracee_mem
+        mov rdx, qword [rsp]            // chunk len
+        cmp rax, rdx
+        jne .rec_str_fail
+        lea rdi, [rbx + RrRecState.writer]
+        mov rsi, qword [rbx + RrRecState.mem_buf]
+        call tio.rr_emit_blob_chunk
+        test rax, rax
+        js .rec_str_fail
+        pop rcx
+        pop r11
+        pop r9
+        pop r8
+        add r11, rcx
+        jmp .rec_str_lp
+    .rec_str_fail:
+        add rsp, 32
+        jmp .rec_io_fail
+
+    .rec_sc_done_emit:
+        inc qword [rbx + RrRecState.ev_index]
+        inc qword [rbx + RrRecState.manifest + abi.RrManifest.syscall_count]
+
+        // Post-syscall scheduling hooks for multi-threaded tracees:
+        cmp dword [rbx + RrRecState.alive_threads], 1
+        jbe .rec_loop
+        mov rax, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.orig_rax]
+        // 1. sched_yield -> switch to next runnable thread!
+        cmp rax, abi.SYS_SCHED_YIELD
+        je .rec_switch_thread
+        // 2. FUTEX_WAKE with rax > 0 -> collect woken waiter's FUTEX_WAIT exit stop!
+        cmp rax, abi.SYS_FUTEX
+        jne .rec_loop
+        mov rcx, qword [rbx + RrRecState.entry_regs + pt.UserRegsX64.rsi]
+        and ecx, abi.FUTEX_CMD_MASK
+        cmp ecx, abi.FUTEX_WAKE
+        jne .rec_loop
+        cmp qword [rbx + RrRecState.exit_regs + pt.UserRegsX64.rax], 0
+        jle .rec_loop
+        // Find a blocked thread and collect its FUTEX_WAIT exit stop
+        xor ecx, ecx
+    .rec_find_blk:
+        cmp ecx, dword [rbx + RrRecState.thread_count]
+        jae .rec_loop
+        mov rax, rcx
+        shl rax, 6
+        cmp dword [rbx + RrRecState.threads + rax + abi.RrThread.alive], 0
+        je .rec_fb_next
+        cmp dword [rbx + RrRecState.threads + rax + abi.RrThread.blocked], 0
+        je .rec_fb_next
+        // Found blocked waiter slot ecx! Collect its FUTEX_WAIT exit stop and emit RR_EV_SYSCALL!
+        mov dword [rbx + RrRecState.threads + rax + abi.RrThread.blocked], 0
+        mov dword [rbx + RrRecState.threads + rax + abi.RrThread.in_syscall], 0
+        mov r8, qword [rbx + RrRecState.threads + rax + abi.RrThread.tid]
+        mov r9, qword [rbx + RrRecState.threads + rax + abi.RrThread.perf_fd]
+        mov r10, qword [rbx + RrRecState.threads + rax + abi.RrThread.base_rcb]
+        push r8
+        push r9
+        push r10
+    .rec_w_waiter:
+        mov rdi, qword [rsp + 16]
+        lea rsi, [rsp + 24]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .rec_w_waiter
+        mov rdi, qword [rsp + 8]        // waiter perf_fd
+        call perf.perf_read_rcb
+        add rax, qword [rsp + 0]        // + waiter base_rcb
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.rcb_count], rax
+        mov rdi, qword [rsp + 16]       // waiter tid
+        lea rsi, [rbx + RrRecState.exit_regs]
+        call rmem.get_regs
+        pop r10
+        pop r9
+        pop r8
+        // Emit waiter's FUTEX_WAIT exit event!
+        mov rax, qword [rbx + RrRecState.ev_index]
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.ev_index], rax
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.ev_type], abi.RR_EV_SYSCALL
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.flags], 0
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.syscall_nr], abi.SYS_FUTEX
+        mov rax, qword [rbx + RrRecState.exit_regs + pt.UserRegsX64.rax]
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.aux0], rax
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.aux1], 0
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.mem_len], 0
+        xor ecx, ecx
+    .rec_cp_rw:
+        mov rax, qword [rbx + RrRecState.exit_regs + rcx * 8]
+        mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.regs + rcx * 8], rax
+        inc ecx
+        cmp ecx, 27
+        jb .rec_cp_rw
+        push r8
+        mov rdi, rbx
+        mov rsi, r8
+        call _rec_fill_xstate_tid
+        pop r8
+        lea rdi, [rbx + RrRecState.writer]
+        lea rsi, [rbx + RrRecState.rec_hdr]
+        mov rdx, qword [rbx + RrRecState.mem_buf]
+        mov rcx, qword [rbx + RrRecState.pack_buf]
+        // r8 = waiter tid
+        call tio.rr_emit_event
         test rax, rax
         js .rec_io_fail
         inc qword [rbx + RrRecState.ev_index]
         inc qword [rbx + RrRecState.manifest + abi.RrManifest.syscall_count]
-        jmp .rec_loop
+        jmp .rec_switch_thread
+    .rec_fb_next:
+        inc ecx
+        jmp .rec_find_blk
 
     .rec_finish:
         // Emit RR_EV_EXIT
@@ -762,6 +1579,8 @@ if_arch x86_64
         movsxd rax, dword [rbx + RrRecState.manifest + abi.RrManifest.exit_signal]
         mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.aux1], rax
         mov qword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.mem_len], 0
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.tid], r15d
+        mov dword [rbx + RrRecState.rec_hdr + abi.RrRecordHdr.stream_chunks], 0
         lea rdi, [rbx + RrRecState.writer]
         lea rsi, [rbx + RrRecState.rec_hdr]
         mov rdx, qword [rbx + RrRecState.mem_buf]
@@ -778,9 +1597,23 @@ if_arch x86_64
         mov rdi, qword [rbx + RrRecState.kfile + lio.KtrLinuxFile.fd]
         call lio.ktr_linux_close
 
-        // Close perf fd
-        mov rdi, qword [rbx + RrRecState.perf_fd]
+        // Close all thread perf fds
+        mov rdi, rbx
+        call _rec_save_cur_thr
+        xor r14d, r14d
+    .rec_cls_pfd:
+        cmp r14d, dword [rbx + RrRecState.thread_count]
+        jae .rec_cls_done
+        mov rax, r14
+        shl rax, 6
+        mov rdi, qword [rbx + RrRecState.threads + rax + abi.RrThread.perf_fd]
+        test rdi, rdi
+        js .rec_cls_n
         call rsys.sys_close
+    .rec_cls_n:
+        inc r14d
+        jmp .rec_cls_pfd
+    .rec_cls_done:
 
         // Record duration & total_events in manifest and write manifest.bin
         call lio.ktr_linux_now_ns

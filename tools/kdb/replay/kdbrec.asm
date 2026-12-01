@@ -140,6 +140,7 @@ s_rec_bpi:    byte " bytes_per_insn=", 0
 s_rec_exit:   byte " exit=", 0
 s_rec_fault:  byte " fault_sig=", 0
 s_rec_unk:    byte " unknown_regions=", 0
+s_rec_thr:    byte " threads=", 0
 s_rec_fail:   byte "RECORD_ERR code=", 0
 
 s_exact_ref:  byte "EXACTNESS_REFUSED err=", 0
@@ -996,6 +997,10 @@ if_arch x86_64
         lea rdi, [rel s_rec_unk]
         call _wr_cstr
         mov edi, dword [rel g_audit_stats + aud.AuditStats.unknown_regions]
+        call _wr_u64_dec
+        lea rdi, [rel s_rec_thr]
+        call _wr_cstr
+        mov edi, dword [rel g_audit_stats + aud.AuditStats.threads_recorded]
         call _wr_u64_dec
         lea rdi, [rel s_nl]
         mov esi, 1

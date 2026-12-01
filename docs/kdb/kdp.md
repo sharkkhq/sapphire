@@ -106,6 +106,7 @@ tag: u16, len: u16, value: u8[len]
 | `0x000C` | `KDP_TLV_KSP1_COND` | `u32` (`1` = in-stub KSP1 conditional breakpoints supported) |
 | `0x000D` | `KDP_TLV_IRQ_HALT` | `u32` (`1` = interrupt-driven UART RX break-in enabled) |
 | `0x000E` | `KDP_TLV_X86_MODES` | `u32` supported x86 mode bitmask (bit 0 = 64, bit 1 = 32, bit 2 = 16) |
+| `0x000F` | `KDP_TLV_BULK_XFER` | `u32` (`1` = chunked `KDP_MSG_BULK_READ` / `KDP_MSG_BULK_WRITE` supported) |
 
 ## 5. Message Set v1
 
@@ -123,6 +124,8 @@ tag: u16, len: u16, value: u8[len]
 | `0x0013` | `KDP_MSG_WRITE_MEM` | Req / Reply | Fault-safe memory write (returns bytes written + fault reason) |
 | `0x0014` | `KDP_MSG_CORE_INFO` | Req / Reply | SMP core count, selected core, rendezvous ack/timeout masks, mode bits, KSP1 round-trips saved |
 | `0x0015` | `KDP_MSG_SELECT_CORE` | Req / Reply | Select active core for per-core `READ_REGS`/`WRITE_REGS`/`STEP` |
+| `0x0016` | `KDP_MSG_BULK_READ` | Req / Reply | Chunked, resumable multi-frame read of register banks or memory (`KDP_STREAM_BULK`) |
+| `0x0017` | `KDP_MSG_BULK_WRITE` | Req / Reply | Chunked, resumable multi-frame write of register banks or memory (`KDP_STREAM_BULK`) |
 | `0x0020` | `KDP_MSG_BP_SET` | Req / Reply | Set software (`kind=1`) or hardware execute (`kind=2`) breakpoint |
 | `0x0021` | `KDP_MSG_BP_CLEAR` | Req / Reply | Clear breakpoint by `bp_id` |
 | `0x0022` | `KDP_MSG_WP_SET` | Req / Reply | Set hardware watchpoint (`access`: `1`=write, `2`=read, `3`=rw) |
@@ -161,10 +164,13 @@ tag: u16, len: u16, value: u8[len]
     - x86 (192 bytes = 24 × u64): `RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8..R15, RIP, RFLAGS, CS, SS, DR6, DR7, DS, ES`. In 16-bit real mode, `RIP` holds 16-bit `IP`, `CS`/`DS`/`ES`/`SS` hold real-mode selectors, and `STOP_NOTIFY.pc` reports the linear address `(CS << 4) + IP`.
     - AArch64 (272 bytes = 34 × u64): `X0..X30, SP, PC (ELR_EL1), PSTATE (SPSR_EL1)`.
   - Bank `1` (`KDP_BANK_FP` / `KDP_BANK_XSTATE`):
-    - x86-64: full XSAVE area (up to 2688 bytes with AVX-512, per CPUID `0xD` layout) when XSAVE is enabled, else 512-byte FXSAVE area.
+    - x86-64: full XSAVE area (up to 2688 bytes with AVX-512, per CPUID `0xD` layout) when XSAVE is enabled, else 512-byte FXSAVE area. Note: QEMU TCG does not emulate `avx512f`; live AVX-512 stub verification requires real AVX-512 hardware or KVM, while the XSAVE layout path is verified offline against native host CPUID `0xD` values.
     - AArch64: `Q0..Q31` (512 bytes) + `FPCR` (8 bytes) + `FPSR` (8 bytes) = 528 bytes.
-  - Bank `2` (`KDP_BANK_SVE`): AArch64 SVE state (`vl_bytes:u32, flags:u32, Z0..Z31, P0..P15, FFR`) when SVE is exposed, else `KDP_ERR_UNSUP_CAP`.
+  - Bank `2` (`KDP_BANK_SVE`): AArch64 SVE state at any active vector length `VL` (16..256 bytes, 128..2048 bits): `vl_bytes:u32, flags:u32, Z0..Z31 (32*VL), P0..P15 (16*(VL/8)), FFR (VL/8)` — total `8 + 32*VL + 17*(VL/8)` bytes (554 B at 128b up to 8744 B at 2048b). `flags` bit 0 = SVE valid, bit 1 = streaming mode active (`SVCR.SM`), bit 2 = FFR valid (`!SM || FA64`). Use `KDP_MSG_BULK_READ`/`KDP_MSG_BULK_WRITE` when total size exceeds `max_frame - 16`.
   - Bank `3` (`KDP_BANK_XSTATE_LAYOUT`): x86-64 CPUID `0xD` layout descriptor (`xcr0:u64, xsave_bytes:u32, flags:u32, comp_off[10]:u32, comp_sz[10]:u32`).
+  - Bank `4` (`KDP_BANK_SME`): AArch64 SME control & metadata (16 bytes): `svcr:u64` (bit 0 = `SM`, bit 1 = `ZA`), `svl_bytes:u32` (streaming VL from `RDSVL`), `flags:u32` (bit 0 = SME present, bit 1 = SME2/`ZT0` present, bit 2 = `FA64` present, bit 3 = `ZA` active, bit 4 = `ZT0` active). Writing bytes `0..7` updates `SVCR` on resume.
+  - Bank `5` (`KDP_BANK_ZA`): AArch64 SME `ZA` matrix (`SVL * SVL` bytes, up to 65536 bytes at 2048-bit SVL) when `SVCR.ZA == 1` (else `KDP_ERR_UNSUP_CAP`). Transferred via `KDP_MSG_BULK_READ` / `KDP_MSG_BULK_WRITE`.
+  - Bank `6` (`KDP_BANK_ZT0`): AArch64 SME2 `ZT0` lookup table register (64 bytes) when SME2 is present and `SVCR.ZA == 1` (else `KDP_ERR_UNSUP_CAP`).
 
 #### `KDP_MSG_WRITE_REGS` (`0x0011`)
 - **Request:** `stop_gen:u64, bank:u32, count:u32, [reg_idx:u32, pad:u32, value:u64] * count`
@@ -176,6 +182,20 @@ tag: u16, len: u16, value: u8[len]
 - **CORE_INFO Request:** empty
 - **CORE_INFO Reply (32 bytes):** `online_cores:u32, active_core:u32, ack_mask:u32, timeout_mask:u32, non_atomic:u32, mode_bits:u32, cond_saved_rt:u64`
 - **SELECT_CORE Request (16 bytes):** `stop_gen:u64, core_id:u32, pad:u32` → **Reply (8 bytes):** `core_id:u32, status:u32`
+
+#### `KDP_MSG_BULK_READ` (`0x0016`) / `KDP_MSG_BULK_WRITE` (`0x0017`) — Chunked Resumable Bulk Transfer
+Used for register banks (e.g. AArch64 SVE at VL > 512b, SME `ZA` up to 64 KiB) and memory regions exceeding the 3072-byte single-frame stub limit. Each chunk travels in its own KDP v1 frame on `KDP_STREAM_BULK` (`3`) with an independent header `sequence` and per-frame `crc32c`. Because every request carries an explicit byte `offset` and `chunk_seq`, any corrupted or lost chunk can be retried/resumed directly from its byte offset without restarting from offset 0.
+
+- **BULK_READ Request (40 bytes):** `stop_gen:u64, target_kind:u32 (0=regs, 1=mem), bank_or_space:u32, base_addr:u64, offset:u32, max_len:u32, chunk_seq:u32, flags:u32`
+- **BULK_READ Reply (32 + `chunk_len` bytes, on `KDP_STREAM_BULK`):** `stop_gen:u64, total_bytes:u32, offset:u32, chunk_len:u32, chunk_seq:u32, flags:u32, status:u32, data[chunk_len]`
+  - `chunk_len` is clamped to `min(max_len, max_frame - 32, remaining)`.
+  - `flags`: bit 0 (`KDP_BULK_FLAG_MORE`) = more bytes remain (`offset + chunk_len < total_bytes`); bit 1 (`KDP_BULK_FLAG_LAST`) = final chunk; bit 2 (`KDP_BULK_FLAG_FAULT`) = memory fault encountered (with `status = KDP_ERR_FAULT`).
+  - For `target_kind == 0` (regs), `total_bytes` reports the full byte size of `bank_or_space` (allowing size discovery with `offset=0`).
+  - For `target_kind == 1` (mem), the stub reads from `base_addr + offset` via its fault-safe memory reader.
+- **BULK_WRITE Request (40 + `chunk_len` bytes):** `stop_gen:u64, target_kind:u32 (0=regs, 1=mem), bank_or_space:u32, base_addr:u64, offset:u32, chunk_len:u32, chunk_seq:u32, flags:u32, data[chunk_len]`
+- **BULK_WRITE Reply (24 bytes, on `KDP_STREAM_BULK`):** `stop_gen:u64, offset:u32, written:u32, chunk_seq:u32, status:u32`
+  - For `target_kind == 0` (regs), bytes are written at `offset` within the register bank (read-only metadata headers such as `KDP_BANK_SVE.vl_bytes` are preserved).
+  - For `target_kind == 1` (mem), bytes are written to `base_addr + offset` via the fault-safe memory writer.
 
 #### `KDP_MSG_BP_SET_COND` (`0x0024`)
 - **Request:** `stop_gen:u64, bp_id:u32, ksp_len:u32, ksp_bytes[ksp_len]` (`ksp_len <= 256`; `0` clears the condition)

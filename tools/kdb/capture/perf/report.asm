@@ -84,6 +84,11 @@ struct PerfReportState
     pc_count:         u32
     line_count:       u32
     bb_count:         u32
+    has_load_bias:    u32
+    thread_count:     u32
+    load_base:        u64
+    load_bias:        u64
+    tids:             u32[16]   // unique TIDs observed in samples
     // Counter summary (9 * 40 bytes = 360 bytes)
     // Each: present(8), raw(8), enabled(8), running(8), scaled(8)
     cnt_data:         u8[360]
@@ -111,6 +116,10 @@ s_rep_ibs_fet:   byte " ibs_fetch=", 0
 s_rep_lbr:       byte " lbr_entries=", 0
 s_rep_loss:      byte " lost=", 0
 s_rep_cal:       byte " clock_cal_pairs=", 0
+s_rep_threads:   byte " threads=", 0
+s_rep_bias:      byte "Load bias: ", 0
+s_rep_base:      byte " (base=", 0
+s_rep_rparen:    byte ")\n", 0
 s_rep_cnt_hdr:   byte "\n-- PMC Counters (AMD Family 19h Zen 4) --\n", 0
 s_rep_ipc:       byte "IPC estimate: ", 0
 s_rep_dot:       byte ".", 0
@@ -287,6 +296,34 @@ if_arch x86_64
         xor eax, eax
         ret
 
+    // Internal helper: record unique TID in st->tids[]
+    contract rep_record_tid
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, rdx, flags
+        stack_max 0
+        stack_net 0
+    end
+    rep_record_tid:
+        test esi, esi
+        jz .rt_done
+        mov ecx, dword [rdi + PerfReportState.thread_count]
+        xor edx, edx
+    .rt_lp:
+        cmp edx, ecx
+        jae .rt_add
+        cmp dword [rdi + PerfReportState.tids + rdx * 4], esi
+        je .rt_done
+        inc edx
+        jmp .rt_lp
+    .rt_add:
+        cmp ecx, pabi.PERF_MAX_THREADS
+        jae .rt_done
+        mov dword [rdi + PerfReportState.tids + rcx * 4], esi
+        inc dword [rdi + PerfReportState.thread_count]
+    .rt_done:
+        ret
+
     // Internal helper: score of PerfPcEntry* (rdi) -> rax = pmc + ibs_ops + lbr_branches
     contract rep_pc_score
         inputs    rdi
@@ -375,7 +412,9 @@ if_arch x86_64
         mov qword [rsp + 416], rdx      // ev_buf
         mov qword [rsp + 424], rcx      // ev_cap
 
-        // Default image_org = 0x400000 if 0
+        // Default image_org = 0x400000 only if no kdbg_view was provided
+        cmp qword [r12 + PerfReportState.kdbg_view], 0
+        jne .rr_org_ok
         cmp qword [r12 + PerfReportState.image_org], 0
         jne .rr_org_ok
         mov qword [r12 + PerfReportState.image_org], 0x400000
@@ -396,8 +435,26 @@ if_arch x86_64
         js .rr_err
 
         movzx eax, word [rsp + fmt.KtrChunkHeader.kind]
+        cmp eax, fmt.KTR_CHUNK_PROVENANCE
+        je .rr_prov_chunk
         cmp eax, fmt.KTR_CHUNK_EVENT_COLUMNS
         jne .rr_chunk_lp
+        jmp .rr_ev_chunk
+
+    .rr_prov_chunk:
+        cmp qword [rsp + fmt.KtrChunkHeader.stored_bytes], pabi.PerfLoadBiasRec.SIZE
+        jb .rr_chunk_lp
+        mov rax, qword [r13 + rdr.KtrReader.scratch_buf]
+        cmp dword [rax + pabi.PerfLoadBiasRec.magic], pabi.PERF_LOAD_BIAS_MAGIC
+        jne .rr_chunk_lp
+        mov rcx, qword [rax + pabi.PerfLoadBiasRec.load_base]
+        test rcx, rcx
+        jz .rr_chunk_lp
+        mov qword [r12 + PerfReportState.load_base], rcx
+        mov dword [r12 + PerfReportState.has_load_bias], 1
+        jmp .rr_chunk_lp
+
+    .rr_ev_chunk:
 
         mov eax, dword [rsp + fmt.KtrChunkHeader.item_count]
         mov qword [rsp + 432], rax
@@ -457,6 +514,9 @@ if_arch x86_64
     .rr_ev_pmc:
         inc qword [r12 + PerfReportState.total_pmc]
         mov rdi, r12
+        mov esi, dword [r15 + ev.KtrEvent.actor_id]
+        call rep_record_tid
+        mov rdi, r12
         mov rsi, qword [r15 + ev.KtrEvent.pc]
         call rep_get_pc
         test rax, rax
@@ -466,6 +526,9 @@ if_arch x86_64
 
     .rr_ev_ibs_op:
         inc qword [r12 + PerfReportState.total_ibs_op]
+        mov rdi, r12
+        mov esi, dword [r15 + ev.KtrEvent.actor_id]
+        call rep_record_tid
         mov rdi, r12
         mov rsi, qword [r15 + ev.KtrEvent.pc]
         call rep_get_pc
@@ -587,8 +650,18 @@ if_arch x86_64
         inc r14
         jmp .rr_ev_lp
 
-    // ---- Resolve PCs to .kdbg source lines and build per-line aggregates ----
+    // ---- Compute load_bias, resolve PCs to .kdbg source lines and build per-line aggregates ----
     .rr_aggregate:
+        mov qword [r12 + PerfReportState.load_bias], 0
+        cmp dword [r12 + PerfReportState.has_load_bias], 0
+        je .rr_bias_done
+        mov rax, qword [r12 + PerfReportState.load_base]
+        mov rcx, qword [r12 + PerfReportState.image_org]
+        cmp rax, rcx
+        jb .rr_bias_done
+        sub rax, rcx
+        mov qword [r12 + PerfReportState.load_bias], rax
+    .rr_bias_done:
         mov rbp, qword [r12 + PerfReportState.kdbg_view]
         xor r14d, r14d
         mov r15d, dword [r12 + PerfReportState.pc_count]
@@ -604,6 +677,10 @@ if_arch x86_64
         mov rdi, rbp
         xor esi, esi                    // section_id = 0 (raw/flat ELF)
         mov rdx, qword [rbx + PerfPcEntry.pc]
+        mov rcx, qword [r12 + PerfReportState.load_bias]
+        cmp rdx, rcx
+        jb .rr_res_next
+        sub rdx, rcx                    // static_pc = runtime_pc - load_bias
         call kdbg.addr_to_range
         test rax, rax
         jz .rr_res_next
@@ -804,7 +881,27 @@ if_arch x86_64
         call pout.out_cstr
         mov rdi, qword [r12 + PerfReportState.total_cal]
         call pout.out_dec64
+        lea rdi, [s_rep_threads]
+        call pout.out_cstr
+        mov edi, dword [r12 + PerfReportState.thread_count]
+        call pout.out_dec64
         call pout.out_nl
+
+        // Print load bias if present in KTR
+        cmp dword [r12 + PerfReportState.has_load_bias], 0
+        je .rr_chk_cnt
+        lea rdi, [s_rep_bias]
+        call pout.out_cstr
+        mov rdi, qword [r12 + PerfReportState.load_bias]
+        call pout.out_hex64
+        lea rdi, [s_rep_base]
+        call pout.out_cstr
+        mov rdi, qword [r12 + PerfReportState.load_base]
+        call pout.out_hex64
+        lea rdi, [s_rep_rparen]
+        call pout.out_cstr
+
+    .rr_chk_cnt:
 
         // Counters section (if any counter present)
         cmp qword [r12 + PerfReportState.cnt_data + 0], 0
@@ -1010,6 +1107,10 @@ if_arch x86_64
         cmp qword [r12 + PerfReportState.bin_buf], 0
         je .rr_dis_nobin
         mov rax, qword [rbx + PerfPcEntry.pc]
+        mov rcx, qword [r12 + PerfReportState.load_bias]
+        cmp rax, rcx
+        jb .rr_dis_nobin
+        sub rax, rcx                    // static_pc
         mov rcx, qword [r12 + PerfReportState.image_org]
         cmp rax, rcx
         jb .rr_dis_nobin

@@ -23,13 +23,13 @@ if [ -n "$NON_PROVEN" ]; then
 fi
 echo "[PASS] kdbperf built and all contracts PROVEN (0 findings, 0 UNPROVEN)"
 
-echo "=== [2/7] Assemble perf fixtures with --kdbg ==="
-for f in ptr_chase branch_misp compute_ipc tiny_exact; do
+echo "=== [2/10] Assemble perf fixtures with --kdbg ==="
+for f in ptr_chase branch_misp compute_ipc tiny_exact mt_compute pie_compute; do
     nice -n 10 "$KYOGRE" as --abi sysv_x64 --kdbg "$OUT_DIR/$f.kdbg" -I . \
         "tests/kdb/fixtures/perf/$f.asm" -o "$OUT_DIR/$f"
     chmod +x "$OUT_DIR/$f"
 done
-echo "[PASS] All 4 fixtures assembled with .kdbg sidecars"
+echo "[PASS] All 6 fixtures assembled with .kdbg sidecars"
 
 echo "=== [3/7] Counting mode (stat) characteristics & multiplexing ==="
 STAT_CI=$("$KDBPERF" stat -- "$OUT_DIR/compute_ipc")
@@ -316,7 +316,7 @@ print(f"  synthetic Chrome JSON: events={len(jd['traceEvents'])}")
 PY
 echo "[PASS] Deterministic Perfetto protobuf & Chrome JSON export verified on fixed synthetic KTR"
 
-echo "=== [7/7] Measure sampling overhead on compute_ipc ==="
+echo "=== [7/10] Measure sampling overhead on compute_ipc ==="
 python3 - "$KDBPERF" "$OUT_DIR/compute_ipc" "$OUT_DIR/ovh.ktr" <<'PY'
 import statistics, subprocess, sys, time
 
@@ -335,4 +335,68 @@ rec_ms  = bench([kdbperf, "record", "-o", ktr, "--period", "500000", "--", prog]
 ovh_pct = ((rec_ms - base_ms) / base_ms) * 100.0
 print(f"  [OVERHEAD] compute_ipc baseline={base_ms:.2f}ms record(PMC+LBR+IBS@500k)={rec_ms:.2f}ms overhead={ovh_pct:+.1f}%")
 PY
+
+echo "=== [8/10] Multi-thread capture (inherit counting + per-thread ring fan-out) ==="
+MT_MAIN_LINE=$(grep -n "MT_MAIN_HOT_LINE" tests/kdb/fixtures/perf/mt_compute.asm | cut -d: -f1)
+MT_WORK_LINE=$(grep -n "MT_WORKER_HOT_LINE" tests/kdb/fixtures/perf/mt_compute.asm | cut -d: -f1)
+STAT_MT=$("$KDBPERF" stat --core-only -- "$OUT_DIR/mt_compute")
+REC_MT=$("$KDBPERF" record -o "$OUT_DIR/mt_compute.ktr" --period 100000 -- "$OUT_DIR/mt_compute")
+REP_MT=$("$KDBPERF" report -i "$OUT_DIR/mt_compute.ktr" --kdbg "$OUT_DIR/mt_compute.kdbg" --bin "$OUT_DIR/mt_compute")
+
+python3 - "$STAT_MT" "$REC_MT" "$REP_MT" "$MT_MAIN_LINE" "$MT_WORK_LINE" <<'PY'
+import re, sys
+
+stat_mt, rec_mt, rep_mt, main_ln, work_ln = sys.argv[1], sys.argv[2], sys.argv[3], int(sys.argv[4]), int(sys.argv[5])
+m_ins = re.search(r"instructions\s+raw=(\d+)", stat_mt)
+assert m_ins, f"missing instructions in:\n{stat_mt}"
+insns = int(m_ins.group(1))
+# 2 threads x 20M iters x 5 insns/iter = ~200M instructions (single thread would be ~100M)
+assert insns >= 180_000_000, f"expected >=180M inherited instructions across 2 threads, got {insns}"
+
+m_thr = re.search(r"threads=(\d+)", rec_mt)
+assert m_thr and int(m_thr.group(1)) == 2, f"expected threads=2 in record output:\n{rec_mt}"
+
+m_rthr = re.search(r"threads=(\d+)", rep_mt)
+assert m_rthr and int(m_rthr.group(1)) == 2, f"expected threads=2 in report output:\n{rep_mt}"
+
+assert f":{main_ln}" in rep_mt or f":{main_ln + 1}" in rep_mt or f":{main_ln + 2}" in rep_mt, \
+    f"main thread hot loop (line ~{main_ln}) not attributed in:\n{rep_mt}"
+assert f":{work_ln}" in rep_mt or f":{work_ln + 1}" in rep_mt or f":{work_ln + 2}" in rep_mt, \
+    f"worker thread hot loop (line ~{work_ln}) not attributed in:\n{rep_mt}"
+print(f"  mt_compute: inherited_insns={insns} record_threads=2 report_threads=2 (both main & worker lines attributed)")
+PY
+echo "[PASS] Multi-thread perf stat (inherit) and record/report (per-thread ring fan-out) verified"
+
+echo "=== [9/10] PIE/ASLR load bias recorded in KTR and used in attribution ==="
+PIE_LINE=$(grep -n "PIE_HOT_LINE" tests/kdb/fixtures/perf/pie_compute.asm | cut -d: -f1)
+"$KDBPERF" record -o "$OUT_DIR/pie_compute.ktr" --period 100000 -- "$OUT_DIR/pie_compute"
+REP_PIE=$("$KDBPERF" report -i "$OUT_DIR/pie_compute.ktr" --kdbg "$OUT_DIR/pie_compute.kdbg" --bin "$OUT_DIR/pie_compute")
+
+python3 - "$REP_PIE" "$PIE_LINE" <<'PY'
+import re, sys
+
+rep_pie, pie_ln = sys.argv[1], int(sys.argv[2])
+m_bias = re.search(r"Load bias:\s*(0x[0-9a-fA-F]+)\s*\(base=(0x[0-9a-fA-F]+)\)", rep_pie)
+assert m_bias, f"missing Load bias in PIE report:\n{rep_pie}"
+bias = int(m_bias.group(1), 16)
+base = int(m_bias.group(2), 16)
+assert bias > 0 and bias == base, f"expected non-zero ASLR load bias == base for org-0 PIE, got bias={hex(bias)} base={hex(base)}"
+assert f"pie_compute.asm:{pie_ln}" in rep_pie or f"pie_compute.asm:{pie_ln + 1}" in rep_pie, \
+    f"PIE hot line (~{pie_ln}) not attributed:\n{rep_pie}"
+disas_sec = rep_pie.split("Annotated Disassembly")[1].split("Hottest Basic Blocks")[0]
+assert "add r8, 0x7" in disas_sec and "xor r8, r9" in disas_sec, \
+    f"PIE disassembly failed to decode user loop instructions via load bias:\n{disas_sec}"
+print(f"  pie_compute: ASLR load_bias={hex(bias)} attributed to pie_compute.asm:{pie_ln} with decoded disassembly")
+PY
+echo "[PASS] PIE/ASLR load bias recorded in KTR and used in .kdbg + disassembly attribution"
+
+echo "=== [10/10] Uncore PMU detection (amd_l3/amd_df/amd_uncore; never fail if absent) ==="
+python3 - "$STAT_MT" <<'PY'
+import re, sys
+txt = sys.argv[1]
+m = re.search(r"Uncore PMUs: amd_l3=(\S+) amd_df=(\S+) amd_uncore=(\S+)", txt)
+assert m, f"missing Uncore PMUs line in stat output:\n{txt}"
+print(f"  uncore detection: amd_l3={m.group(1)} amd_df={m.group(2)} amd_uncore={m.group(3)}")
+PY
+echo "[PASS] Uncore PMU detection verified (graceful when absent)"
 echo "[ALL PERF TESTS PASSED]"
