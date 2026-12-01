@@ -315,7 +315,7 @@ assert GfxWalkOpts.SIZE == 48
 contract gfxstate_regfile_init
     inputs    rdi
     outputs   none
-    clobbers  rax, rcx, rdi, flags
+    clobbers  rax, rcx, rdx, rdi, flags
     stack_max 0
     stack_net 0
 end
@@ -331,7 +331,7 @@ end
 contract gfxstate_set_reg
     inputs    rdi, rsi, rdx, rcx
     outputs   none
-    clobbers  rax, r8, r9, flags
+    clobbers  rax, rcx, r8, r9, r10, flags
     stack_max 0
     stack_net 0
 end
@@ -454,10 +454,10 @@ gfxstate_set_reg:
     shr eax, 6                      // qword index 0..15
     and r8d, 63                     // bit index 0..63
     mov r9d, 1
-    push rcx
+    mov r10d, ecx
     mov ecx, r8d
     shl r9, cl
-    pop rcx
+    mov ecx, r10d
     cmp esi, khd.KHD_SPACE_AMD_CONTEXT
     je .sr_ctx
     cmp esi, khd.KHD_SPACE_AMD_SH
@@ -714,14 +714,14 @@ gfxstate_resolve_shader:
 
         // 1. Resolve shader GPU VA -> GpuVaEntry -> GpuBoEntry
         mov rdi, rbx
-        call gst.gpu_find_va
+        call gst.gpu_va_lookup
         test rax, rax
         jz .rsh_nomatch
         mov r13, rax                // GpuVaEntry*
         mov esi, dword [r13 + gst.GpuVaEntry.bo_handle]
         mov dword [r12 + GfxShaderSnap.bo_handle], esi
         mov rdi, rbx
-        call gst.gpu_find_bo
+        call gst.gpu_bo_find
         test rax, rax
         jz .rsh_nomatch
         mov r14, rax                // GpuBoEntry*
@@ -747,7 +747,7 @@ gfxstate_resolve_shader:
         mov rsi, rcx
         cmp rsi, 4096
         jbe .rsh_def_len_ok
-        mov rsi, 4096
+        mov esi, 4096
     .rsh_def_len_ok:
         mov dword [r12 + GfxShaderSnap.code_size], esi
         mov rdi, rdx
@@ -778,14 +778,14 @@ gfxstate_resolve_shader:
         mov r14, rax                // Shader* entry
 
         // Check code_size fits in captured BO bytes
-        mov ecx, dword [r14 + kdbg.SHDR_CODE_SIZE]
+        mov ecx, dword [r14 + kdbg.SH_CODE_SIZE]
         test ecx, ecx
         jz .rsh_kdbg_nx
         cmp rcx, [rsp + frame.sh_len]
         ja .rsh_kdbg_nx
 
-        // Find host binary offset via SHDR_HOST_RANGE_IDX -> RANGES[idx].addr - image_org
-        mov eax, dword [r14 + kdbg.SHDR_HOST_RANGE_IDX]
+        // Find host binary offset via SH_HOST_RNG -> RANGES[idx].addr - image_org
+        mov eax, dword [r14 + kdbg.SH_HOST_RNG]
         cmp rax, qword [r13 + kdbg.KdbgView.ranges_cnt]
         jae .rsh_kdbg_nx
         imul rax, rax, kdbg.KDBG_RANGE_SZ
@@ -831,11 +831,11 @@ gfxstate_resolve_shader:
         jne .rsh_kdbg_nx
 
         // Exact content-hash match! Record provenance and exact shader SHA-256
-        mov eax, dword [r14 + kdbg.SHDR_ID]
+        mov eax, dword [r14 + kdbg.SH_ID]
         mov dword [r12 + GfxShaderSnap.kdbg_shader_id], eax
-        mov eax, dword [r14 + kdbg.SHDR_EMIT_FILE_ID]
+        mov eax, dword [r14 + kdbg.SH_EMIT_FILE]
         mov dword [r12 + GfxShaderSnap.kdbg_file_id], eax
-        mov eax, dword [r14 + kdbg.SHDR_EMIT_LINE]
+        mov eax, dword [r14 + kdbg.SH_EMIT_LINE]
         mov dword [r12 + GfxShaderSnap.kdbg_line], eax
         mov dword [r12 + GfxShaderSnap.code_size], ecx
         mov rax, qword [rsp + frame.h2 + 0]
@@ -888,14 +888,14 @@ _gfx_apply_load_reg:
         // Look up shadow_va in GpuCapSession VA -> BO snapshot
         mov rdi, qword [rbx + GfxWalkOpts.session]
         mov rsi, r15
-        call gst.gpu_find_va
+        call gst.gpu_va_lookup
         test rax, rax
         jz .ld_miss
         mov rcx, rax                // GpuVaEntry*
         mov esi, dword [rcx + gst.GpuVaEntry.bo_handle]
         mov rdi, qword [rbx + GfxWalkOpts.session]
         push rcx
-        call gst.gpu_find_bo
+        call gst.gpu_bo_find
         pop rcx
         test rax, rax
         jz .ld_miss
@@ -1086,7 +1086,7 @@ _gfx_emit_draw_snap:
         test ecx, ecx
         jz .ed_preamble
         // gpu_ns = gpu_tick * 1_000_000 / freq_khz
-        mov rdx, 1000000
+        mov edx, 1000000
         mul rdx
         mov r8d, ecx
         div r8
@@ -1419,12 +1419,12 @@ _gfx_emit_draw_snap:
         mov rsi, qword [r12 + GfxRtSnap.gpu_va]
         test rsi, rsi
         jz .ed_rt_nx
-        call gst.gpu_find_va
+        call gst.gpu_va_lookup
         test rax, rax
         jz .ed_rt_nx
         mov esi, dword [rax + gst.GpuVaEntry.bo_handle]
         mov rdi, qword [rbx + GfxWalkOpts.session]
-        call gst.gpu_find_bo
+        call gst.gpu_bo_find
         test rax, rax
         jz .ed_rt_nx
         test dword [rax + gst.GpuBoEntry.flags], gst.GPU_BO_F_HAS_SNAP
@@ -1716,7 +1716,7 @@ _gfx_walk_ib_bytes:
         mov esi, khd.KHD_FAM_AMD_TYPE3
         mov edx, r9d
         mov ecx, khd.KHD_GEN_AMD_GFX103
-        call klook.khd_lookup_opcode
+        call klook.khd_find_opcode
         pop r10
         pop r9
         pop rdx
@@ -1746,7 +1746,7 @@ _gfx_walk_ib_bytes:
         je .op_ld_ctx_idx
         cmp r9d, GFX_OP_LOAD_SH_REG
         je .op_ld_sh
-        cmp r9d, GFX_OP_LOAD_SH_REG_IDX
+        cmp r9d, GFX_OP_LOAD_SH_REG_INDEX
         je .op_ld_sh_idx
         cmp r9d, GFX_OP_LOAD_UCONFIG_REG
         je .op_ld_ucfg
@@ -2092,4 +2092,5 @@ gfxstate_walk_session:
     end
     ret
 
+end
 end

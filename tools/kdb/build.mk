@@ -115,6 +115,10 @@ KDB_SRCS := \
 	tools/kdb/capture/gpu/dxg.asm \
 	tools/kdb/capture/gpu/format.asm \
 	tools/kdb/capture/gpu/commands.asm \
+	tools/kdb/ui/gpuimg.asm \
+	tools/kdb/decode/gfxstate.asm \
+	tools/kdb/decode/gfxstate_fmt.asm \
+	tools/kdb/decode/gfxstate_cmd.asm \
 	tools/kdb/target/kfd/abi.asm \
 	tools/kdb/target/kfd/sys.asm \
 	tools/kdb/target/kfd/cwsr.asm \

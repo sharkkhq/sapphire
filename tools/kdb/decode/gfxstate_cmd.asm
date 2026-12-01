@@ -304,7 +304,7 @@ gfx_try_dispatch_argv:
         call gfmt.gfx_fmt_draws
         mov rdi, qword [rbx + GfxCliCtx.out_buf]
         mov rsi, rax
-        call io.write_stdout
+        call io.write_str
         xor eax, eax
         jmp .done
 
@@ -390,7 +390,7 @@ gfx_try_dispatch_argv:
     .dr_print:
         mov rdi, qword [rbx + GfxCliCtx.out_buf]
         mov rsi, rax
-        call io.write_stdout
+        call io.write_str
         xor eax, eax
         jmp .done
 
@@ -417,7 +417,7 @@ gfx_try_dispatch_argv:
         call gfmt.gfx_fmt_image
         mov rdi, qword [rbx + GfxCliCtx.out_buf]
         mov rsi, rax
-        call io.write_stdout
+        call io.write_str
         xor eax, eax
         jmp .done
 
@@ -459,4 +459,5 @@ gfx_try_dispatch_argv:
     end
     ret
 
+end
 end

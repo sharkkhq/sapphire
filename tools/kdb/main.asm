@@ -123,6 +123,10 @@ import "capture/gpu/dxg.asm" as dxgcap
 import "target/linux/drm_trace.asm" as dtr
 import "capture/gpu/format.asm" as gfmt
 import "capture/gpu/commands.asm" as gcmds
+import "ui/gpuimg.asm" as gimg
+import "decode/gfxstate.asm" as gxs
+import "decode/gfxstate_fmt.asm" as gxsfmt
+import "decode/gfxstate_cmd.asm" as gxscmd
 import "target/kfd/abi.asm" as kfdabi
 import "target/kfd/sys.asm" as kfdsys
 import "target/kfd/cwsr.asm" as kfdcwsr
@@ -314,6 +318,23 @@ _start:
     mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_buf], rax
     mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_cap], 16384
     mov dword [g_gpu_cli + gcmds.GpuCliCtx.ktr_open], 0
+    lea rax, [g_gpu_sess]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.session], rax
+    lea rax, [g_kdbg_view]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.kdbg_view], rax
+    lea rax, [g_kdbg_loaded]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.kdbg_loaded], rax
+    lea rax, [g_gfx_hbin_buf]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.host_bin_buf], rax
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.host_bin_cap], 262144
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.host_bin_len], 0
+    lea rax, [g_gfx_regfile]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.regfile], rax
+    lea rax, [g_gfx_table]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.table], rax
+    lea rax, [g_gpu_out_buf]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.out_buf], rax
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.out_cap], 262144
     lea rdi, [g_gpu_cmds]
     lea rsi, [cmd_gpu]
     call gcmds.gpu_fill_cmd_descs
@@ -8936,8 +8957,15 @@ cmd_gpu:
         lea r8, [g_sub_strbuf]
         mov r9d, 4096
         call tokenize_to_cstr_argv
+        mov rbx, rax
+        lea rdi, [g_gfx_cli]
+        mov rsi, rbx
+        lea rdx, [g_sub_argv]
+        call gxscmd.gfx_try_dispatch_argv
+        cmp rax, 1
+        jne .gpu_done
         lea rdi, [g_gpu_cli]
-        mov rsi, rax
+        mov rsi, rbx
         lea rdx, [g_sub_argv]
         call gcmds.gpu_dispatch_argv
     .gpu_done:
@@ -9042,6 +9070,10 @@ emit dxgcap.text
 emit dtr.text
 emit gfmt.text
 emit gcmds.text
+emit gimg.text
+emit gxs.text
+emit gxsfmt.text
+emit gxscmd.text
 emit kfdsys.text
 emit kfdcwsr.text
 emit kfdhaz.text
@@ -9093,6 +9125,8 @@ emit tui.rodata
 emit dtr.rodata
 emit gfmt.rodata
 emit gcmds.rodata
+emit gxsfmt.rodata
+emit gxscmd.rodata
 emit mlive.rodata
 emit kfdsys.rodata
 emit kfdhaz.rodata
@@ -9868,5 +9902,9 @@ region bss, address=file_end
     g_gpu_out_buf:    reserve u8[262144], align=16
     g_gpu_khd_buf:    reserve u8[262144], align=16
     g_gpu_tr_buf:     reserve u8[262144], align=16
+    g_gfx_cli:        reserve gxscmd.GfxCliCtx, align=8
+    g_gfx_regfile:    reserve gxs.GfxRegFile, align=16
+    g_gfx_table:      reserve gxs.GfxDrawTable, align=16
+    g_gfx_hbin_buf:   reserve u8[262144], align=16
     bss_end:          reserve u8[1], align=1
 end

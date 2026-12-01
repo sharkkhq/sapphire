@@ -479,8 +479,8 @@ _gf_prim_name:
     jmp _gf_cstr
 
 _gf_cb_fmt_name:
-    cmp esi, 0
-    je .cf0
+    test esi, esi
+    jz .cf0
     cmp esi, 1
     je .cf1
     cmp esi, 2
@@ -543,8 +543,8 @@ _gf_cb_fmt_name:
     jmp _gf_cstr
 
 _gf_sw_mode_name:
-    cmp esi, 0
-    je .sw0
+    test esi, esi
+    jz .sw0
     cmp esi, 1
     je .sw1
     cmp esi, 2
@@ -583,8 +583,8 @@ _gf_sw_mode_name:
 
 _gf_zfunc_name:
     and esi, 7
-    cmp esi, 0
-    je .zf0
+    test esi, esi
+    jz .zf0
     cmp esi, 1
     je .zf1
     cmp esi, 2
@@ -731,9 +731,9 @@ _gf_fmt_one_shader:
         lea rsi, [rel s_sh_name]
         call _gf_cstr
         mov rdi, r13
-        mov esi, dword [r14 + kdbg.SHDR_NAME_STR]
+        mov esi, dword [r14 + kdbg.SH_NAME_STR]
         call kdbg.get_string
-        test rdx, rdx
+        test rax, rax
         jz .fs_src
         mov rdi, rbx
         mov rsi, rax
@@ -747,7 +747,7 @@ _gf_fmt_one_shader:
         mov esi, dword [rax + kdbg.FILE_PATH_STR]
         mov rdi, r13
         call kdbg.get_string
-        test rdx, rdx
+        test rax, rax
         jz .fs_nl1
         push rax
         mov rdi, rbx
@@ -1214,13 +1214,13 @@ gfx_fmt_draw_state:
         jz .ds_ret
         mov rdi, r15
         mov rsi, r14
-        call gst.gpu_find_va
+        call gst.gpu_va_lookup
         test rax, rax
         jz .ds_ret
         mov rbx, rax
         mov esi, dword [rbx + gst.GpuVaEntry.bo_handle]
         mov rdi, r15
-        call gst.gpu_find_bo
+        call gst.gpu_bo_find
         test rax, rax
         jz .ds_ret
         test dword [rax + gst.GpuBoEntry.flags], gst.GPU_BO_F_HAS_SNAP
@@ -1723,13 +1723,13 @@ gfx_fmt_image:
         // Look up VA -> BO snapshot
         mov rdi, rbx
         mov rsi, rdx
-        call gst.gpu_find_va
+        call gst.gpu_va_lookup
         test rax, rax
         jz .im_unav
         mov r14, rax                // GpuVaEntry*
         mov esi, dword [r14 + gst.GpuVaEntry.bo_handle]
         mov rdi, rbx
-        call gst.gpu_find_bo
+        call gst.gpu_bo_find
         test rax, rax
         jz .im_unav
         mov r15, rax                // GpuBoEntry*
@@ -2022,4 +2022,5 @@ gfx_fmt_image:
     end
     ret
 
+end
 end

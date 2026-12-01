@@ -134,7 +134,7 @@ contract gpuimg_decode_xrgb
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 144
+    stack_max 176
     stack_net 0
 end
 
@@ -150,7 +150,7 @@ contract gpuimg_find_last_writer
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 176
+    stack_max 208
     stack_net 0
 end
 
@@ -325,7 +325,6 @@ gpuimg_addr:
     xor r9d, r9d                    // bit i = 0..6
 .mz4_lp:
     mov r11d, esi
-    push rcx
     mov ecx, r9d
     shr r11d, cl
     and r11d, 1
@@ -340,14 +339,13 @@ gpuimg_addr:
     lea ecx, [r9d*2 + 3]            // bit 2*i + 3
     shl r11d, cl
     or eax, r11d
-    pop rcx
 
     inc r9d
     cmp r9d, 7
     jb .mz4_lp
 
     // Optional pipe_xor for SW_64KB_Z_X (bits 8..15)
-    cmp ecx, GPUIMG_SW_64KB_Z_X
+    cmp dword [rdi + GpuImgDesc.sw_mode], GPUIMG_SW_64KB_Z_X
     jne .mz4_nox
     mov r9d, dword [rdi + GpuImgDesc.pipe_xor]
     and r9d, 0xff
@@ -374,7 +372,6 @@ gpuimg_addr:
     xor r9d, r9d
 .mz8_lp:
     mov r11d, esi
-    push rcx
     mov ecx, r9d
     shr r11d, cl
     and r11d, 1
@@ -392,7 +389,6 @@ gpuimg_addr:
     shl r11d, cl
     or eax, r11d
 .mz8_noy:
-    pop rcx
     inc r9d
     cmp r9d, 7
     jb .mz8_lp
@@ -1081,4 +1077,5 @@ gpuimg_find_last_writer:
     end
     ret
 
+end
 end
