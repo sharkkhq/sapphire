@@ -180,7 +180,7 @@ _start:
     lea rdi, [g_writer]
     mov esi, kfmt.KTR_CHUNK_REG_IMAGE
     lea rdx, [g_batch]
-    mov rcx, TR_A64_BATCH * dt.KtrRegSnapA64.SIZE
+    mov ecx, TR_A64_BATCH * dt.KtrRegSnapA64.SIZE
     mov r8d, TR_A64_BATCH
     call kmini.ktr_mini_write_chunk
     test rax, rax

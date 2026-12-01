@@ -298,7 +298,7 @@ _start:
     lea rdx, [g_xml_scratch]
     mov ecx, XML_SCRATCH
     call xml.fetch_target_xml
-    cmp rax, 0
+    test rax, rax
     jl .skip_xml
     mov dword [g_has_xml], 1
 .skip_xml:
@@ -328,12 +328,12 @@ _start:
     // Read lines from stdin
     xor r14d, r14d                  // line_len = 0
 .stdin_lp:
-    mov edi, sys.STDIN
+    xor edi, edi
     lea rsi, [g_line_buf]
     add rsi, r14
     mov edx, 1
     call linux.read
-    cmp rax, 0
+    test rax, rax
     jle .stdin_eof
     lea rcx, [g_line_buf]
     movzx eax, byte [rcx + r14]
@@ -909,7 +909,7 @@ exec_cmd:
     mov edx, MEM_BUF_CAP
     lea rcx, [g_avail_bits]
     call rcli.rsp_read_all_regs
-    cmp rax, 0
+    test rax, rax
     jl .done
     mov r12, rax                    // g_len
     mov r13d, dword [g_regtab + t.RspRegTable.regs_count]
@@ -1082,7 +1082,7 @@ exec_cmd:
     test rdi, rdi
     jz .err_arg
     call _resolve_reg
-    cmp rax, 0
+    test rax, rax
     jl .err_arg
     mov r12, rax                    // regnum
     mov r13, rdx                    // byte_size
@@ -1179,7 +1179,7 @@ exec_cmd:
     ja .err_arg
     lea rdi, [rsp + 80]
     call proto.hex_decode
-    cmp rax, 0
+    test rax, rax
     jl .done
     mov r13, rax                    // byte_len
     lea rdi, [g_ctx]
@@ -1201,11 +1201,11 @@ exec_cmd:
 
 // ---- Breakpoints & Watchpoints ----
 .do_break:
-    mov r14d, t.RSP_BP_SW
+    xor r14d, r14d
     mov r15d, 1                     // insert
     jmp .bp_common
 .do_unbreak:
-    mov r14d, t.RSP_BP_SW
+    xor r14d, r14d
     xor r15d, r15d
     jmp .bp_common
 .do_hbreak:

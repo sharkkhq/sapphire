@@ -617,7 +617,7 @@ if_arch x86_64
         mov rcx, rbx
         call proto.hex_decode_avail
         pop r8
-        cmp rax, 0
+        test rax, rax
         jl .pair_lp
         mov dword [r8 + t.RspInlineReg.len], eax
         test rdx, rdx
@@ -695,7 +695,7 @@ if_arch x86_64
         mov rsi, qword [r12 + t.RspCtx.pkt_buf]
         mov edx, dword [r12 + t.RspCtx.pkt_cap]
         call proto.recv_packet
-        cmp rax, 0
+        test rax, rax
         jl .fail
         mov rbx, rax            // pkt_len
         mov rcx, qword [r12 + t.RspCtx.pkt_buf]
@@ -713,7 +713,7 @@ if_arch x86_64
         dec rdx                 // hex_len
         cmp rdx, 2048
         jbe .dec_len_ok
-        mov rdx, 2048
+        mov edx, 2048
     .dec_len_ok:
         and rdx, -2
         lea rdi, [rsp]
@@ -736,7 +736,7 @@ if_arch x86_64
         mov rsi, rbx
         mov rdx, r13
         call rsp_parse_stop
-        cmp rax, 0
+        test rax, rax
         jl .fail
         // Update ctx state & cur_tid/pid
         mov eax, dword [r13 + t.RspStopReply.kind]
@@ -810,7 +810,7 @@ if_arch x86_64
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
         call proto.exchange
-        cmp rax, 0
+        test rax, rax
         jl .fail
         mov r14, rax            // resp_len
         mov r15, qword [r12 + t.RspCtx.pkt_buf]
@@ -967,7 +967,7 @@ if_arch x86_64
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
         call proto.exchange
-        cmp rax, 0
+        test rax, rax
         jl .fail
         // Parse "vCont;c;C;s;S;t..."
         mov r14, rax
@@ -1043,7 +1043,7 @@ if_arch x86_64
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
         call proto.exchange
-        cmp rax, 0
+        test rax, rax
         jl .fail_zero_rdx
         je .unsup
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
@@ -1140,7 +1140,7 @@ if_arch x86_64
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
         call proto.exchange
-        cmp rax, 0
+        test rax, rax
         jl .done
         je .unsup
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
@@ -1154,7 +1154,7 @@ if_arch x86_64
         xor esi, esi            // avail_bits = NULL
         mov rdx, r8
         call proto.hex_decode_avail
-        cmp rax, 0
+        test rax, rax
         jl .done
         // Unknown stays unknown: if ANY byte was 'xx', return RSP_ERR_UNAVAIL (never 0!)
         test rdx, rdx
@@ -1290,7 +1290,7 @@ if_arch x86_64
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
         call proto.exchange
-        cmp rax, 0
+        test rax, rax
         jl .fail
         je .unsup
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
@@ -1300,7 +1300,7 @@ if_arch x86_64
         mov rsi, r8
         mov rdx, rax
         call proto.hex_decode
-        cmp rax, 0
+        test rax, rax
         jl .fail
         cmp rax, rbx
         ja .proto
@@ -1411,7 +1411,7 @@ if_arch x86_64
         mov rsi, qword [rsp]
         mov rdx, rax
         call _check_ok
-        cmp rax, 0
+        test rax, rax
         jl .fail
 
         add r13, rbx
@@ -1503,7 +1503,7 @@ if_arch x86_64
         mov rsi, qword [rsp]
         mov rdx, rax
         call _check_ok
-        cmp rax, 0
+        test rax, rax
         jl .fail
 
         add r13, rbx
@@ -1769,7 +1769,7 @@ if_arch x86_64
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
         call proto.exchange
-        cmp rax, 0
+        test rax, rax
         jl .fail
         je .unsup
         mov rbx, qword [r12 + t.RspCtx.pkt_buf]
@@ -1870,7 +1870,7 @@ if_arch x86_64
         mov rsi, rbx
         mov edx, dword [r12 + t.RspCtx.pkt_cap]
         call proto.recv_packet
-        cmp rax, 0
+        test rax, rax
         jl .fail
         je .unsup
         // Check "OK"
@@ -1909,7 +1909,7 @@ if_arch x86_64
         mov rsi, rbx
         mov rdx, rax
         call proto.hex_decode
-        cmp rax, 0
+        test rax, rax
         jl .done_ok
         add r15, rax
     .done_ok:

@@ -244,7 +244,7 @@ if_arch x86_64
         mov r10d, eax
         mov edi, r9d
         call hex_val
-        cmp eax, 0
+        test eax, eax
         jl .bad
         or eax, r10d
         mov byte [r12 + rbx], al
@@ -608,7 +608,7 @@ if_arch x86_64
     .find_start:
         mov rdi, r12
         call read_byte
-        cmp rax, 0
+        test rax, rax
         jl .fail
         cmp eax, '$'
         jne .find_start
@@ -620,7 +620,7 @@ if_arch x86_64
     .body_lp:
         mov rdi, r12
         call read_byte
-        cmp rax, 0
+        test rax, rax
         jl .fail
         cmp eax, '#'
         je .got_hash
@@ -650,7 +650,7 @@ if_arch x86_64
     .esc_byte:
         mov rdi, r12
         call read_byte
-        cmp rax, 0
+        test rax, rax
         jl .fail
         add dword [rsp + 16], eax
         xor eax, 0x20
@@ -665,7 +665,7 @@ if_arch x86_64
     .rle_byte:
         mov rdi, r12
         call read_byte
-        cmp rax, 0
+        test rax, rax
         jl .fail
         add dword [rsp + 16], eax
         // Validate previous byte exists and count char in 32..126
@@ -713,7 +713,7 @@ if_arch x86_64
         jl .fail
         mov edi, eax
         call hex_val
-        cmp r15d, 0
+        test r15d, r15d
         jl .csum_bad
         cmp eax, 0
         jl .csum_bad
@@ -732,7 +732,7 @@ if_arch x86_64
         lea rsi, [rsp + 24]
         mov edx, 1
         call write_all
-        cmp rax, 0
+        test rax, rax
         jl .fail
     .csum_ok_noack:
         cmp byte [rsp + 22], 0
@@ -756,7 +756,7 @@ if_arch x86_64
         lea rsi, [rsp + 24]
         mov edx, 1
         call write_all
-        cmp rax, 0
+        test rax, rax
         jl .fail
         dec dword [rsp + 0]
         jnz .attempt
