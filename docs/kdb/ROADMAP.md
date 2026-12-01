@@ -105,7 +105,17 @@ One `kdb` binary (421 KiB) carries every command: record, reverse, rr, perf, con
 - Remaining decoder tail: SVE gather/scatter, SME2, XOP/FMA4. Full SVE/SME state and variable vector lengths in the stubs.
 - Kscript compiler: move its 21.6 KiB stack frame into an arena. Dataflow slicing for divergence root causes. One `kdb` binary that registers every command table.
 
-## Wave 5 backlog
+## Wave 5 (complete, merged)
+
+- **Live GPU:** amdgpu submit capture via ptrace (IBs and BOs, falling back to PEEKDATA for PFNMAP mappings), fence polling, and CPU↔GPU calibration at ±1.9 µs. KFD 1.23 attach, snapshots and queue creation work unprivileged on both GPUs. The doorbell does not yet execute, so wave control is unverified.
+- **Kernel hazard:** SIGKILL of the debugger while it holds DBG_TRAP wedges amdkfd on 7.2.15. Live KFD tests are now opt-in, never kill, and clean up on signals; `docs/kdb/gpu-waves.md` §5 has a ready-to-file bug report.
+- **GPU provenance:** per-instruction tables for RDNA2/3, ir3 and SPIR-V. All 100,301 aquarium instructions are mapped; output bytes are unchanged.
+- **Decoders:** RDNA residuals are down to about 0.0015% on 1M random words; ir3 matches Mesa `ir3-disasm` exactly.
+- **rr:** process trees, intra-tree IPC and MAP_SHARED, rseq, io_uring.
+- **Live AArch64 contracts:** SIMD, SVE, FPCR/FPSR and CPU tier.
+- **UI:** path elision, pure-asm TrueType, UTF-8 and wide characters, an XKB compiler, fractional scale. Goldens no longer depend on the host.
+
+### Original wave 5 backlog
 
 - **Needs owner approval:**
   - Live GPU capture: DRM submit/fence ptrace capture, CPU↔GPU timeline, counters, SQTT, wave debugging. These need exclusive GPU access.
@@ -116,3 +126,9 @@ One `kdb` binary (421 KiB) carries every command: record, reverse, rr, perf, con
 - GUI: Unicode glyphs, full XKB layouts, fractional scale. TUI/GUI: elide long paths from the left.
 - rr: fork/vfork/clone3/io_uring. Live AArch64 SIMD contracts and CPU-tier checks over RSP.
 - GPU shader per-op provenance in `src/shader.asm`, once the graphics work settles.
+
+## Wave 6 backlog
+
+- **Host:** reboot to clear the wedged KFD D-state processes. Then root-cause the doorbell rptr=0 problem, verify live wave suspend and CWSR reads, and re-run the live gpucap and KFD tests.
+- **Needs owner approval:** GPU counters and SQTT (exclusive profiling lease; may affect clocks and power). Filing the amdkfd bug upstream.
+- RDNA random text residuals (MIMG NSA lists, rare encodings). Offline AArch64 SIMD/SVE state in traces. msm and dxg capture hooks.
