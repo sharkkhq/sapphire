@@ -10,6 +10,7 @@ org 0x7C00
 import "tools/kdb/target/kdp/codec.asm" as codec
 import "tools/kdb/stub/board/com1.asm" as com1
 import "tools/kdb/stub/common/kdp_server.asm" as srv
+import "tools/kdb/stub/common/ksp1.asm" as ksp1
 import "tools/kdb/stub/x86_64/stub.asm" as x64_stub
 
 // Sector 0 (16-bit real mode) + Sector 1 (32-bit PM -> 64-bit LM)
@@ -67,8 +68,11 @@ stub_code_start:
 emit codec.text
 emit com1.text
 emit srv.text
+emit ksp1.rodata
+emit ksp1.text
+emit x64_stub.rodata
 emit x64_stub.text
 stub_code_end:
 
-// Pad image to 64 sectors (32,768 bytes) so BIOS INT 13h AH=42h loads cleanly
-padto 32768
+// Pad image to 81 sectors (41,472 bytes) so BIOS INT 13h AH=42h loads 80 sectors cleanly
+padto 41472

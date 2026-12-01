@@ -1,36 +1,55 @@
-// tools/kdb/stub/x86_64/stub.asm — x86-64 bare-metal KDP v1 debug stub
+// tools/kdb/stub/x86_64/stub.asm — x86-64 bare-metal KDP v1 debug stub (Wave 3 complete)
 // Features:
-//   - 64-bit IDT: #DB(1), NMI(2), #BP(3), #UD(6), #DF(8), #GP(13), #PF(14)
-//   - Fault-safe memory read/write via #PF/#GP recovery fixup
-//   - Reentrancy guard against nested faults inside monitor
-//   - DR0-DR3 / DR6 / DR7 hardware execute breakpoints & write/rw watchpoints
-//   - Software breakpoints (0xCC INT3) with transparent step-over & RIP-1 normalization
-//   - RFLAGS.TF single-step & RFLAGS.RF resume flag for HW execute breakpoints
-//   - Full GP + RIP + RFLAGS + CS/SS + DR6/DR7 context save/restore
-//   - Optional FXSAVE64/FXRSTOR64 SSE state after CPUID.1:EDX[24] check
+//   - 64-bit IDT: #DB(1), NMI(2), #BP(3), #UD(6), #DF(8), #GP(13), #PF(14),
+//                 PIC IRQ4(0x24) COM1 RX break-in, LAPIC Stop IPI(0xF0), Spurious(0xFF)
+//   - SMP up to 4 cores: LAPIC INIT-SIPI-SIPI AP bring-up (16->32->64 trampoline at 0x6000),
+//     per-core contexts & 16 KiB stacks, Fixed-IPI stop-all rendezvous with ack/timeout masks,
+//     per-core register reads/writes, resume-all & step-one semantics
+//   - Full XSAVE (XCR0 via CPUID 0xD incl. AVX/AVX-512 when guest CPU supports it)
+//     with FXSAVE64 fallback, plus KDP_BANK_XSTATE_LAYOUT (bank 3)
+//   - Interrupt-driven COM1 UART RX break-in (PIC remapped 0x20..0x2F, IRQ4 -> vector 0x24)
+//   - In-stub KSP1 conditional breakpoints (verified on receipt, budgeted, zero host round-trip when false)
+//   - 32-bit compatibility mode support (CS=0x08, SS=0x10) & mode-aware register reporting (24 x u64 incl. DS/ES)
+//   - Fault-safe memory read/write via #PF/#GP recovery fixup & reentrancy guard
 //
 // Dependencies: tools/kdb/target/kdp/proto.asm, tools/kdb/stub/common/kdp_state.asm,
-//               tools/kdb/stub/common/kdp_server.asm, tools/kdb/stub/board/com1.asm
-// Regions: text
+//               tools/kdb/stub/common/kdp_server.asm, tools/kdb/stub/common/ksp1.asm,
+//               tools/kdb/stub/board/com1.asm
+// Regions: rodata, text
 
 import "../../target/kdp/proto.asm" as proto
 import "../common/kdp_state.asm" as st
 import "../common/kdp_server.asm" as srv
+import "../common/ksp1.asm" as ksp1
 import "../board/com1.asm" as com1
 
 if_arch x86
     bits 64
 end
 
-// Fixed RAM addresses (within 32 MiB identity-mapped region)
+// Fixed RAM addresses (within 32 MiB identity-mapped region + LAPIC at 0xFEE00000)
+X64_AP_TRAMP     = 0x06000          // 16->32->64 AP trampoline (SIPI vector 0x06)
 X64_IDT_BASE     = 0x28000          // 256 * 16 = 4096 bytes
-X64_RAM_BASE     = 0x30000          // X64StubRam (~6 KiB)
-X64_STUB_STACK   = 0x60000          // 32 KiB stub emergency stack
+X64_RAM_BASE     = 0x30000          // X64StubRam (24 KiB: 0x30000..0x35FFF)
+X64_CORES_BASE   = 0x40000          // 4 * 4096 = 16 KiB per-core contexts (0x40000..0x43FFF)
+X64_STUB_STACK   = 0x60000          // Per-core stub stacks: 0x60000 - core_id * 0x4000
+X64_AP_PSTACK    = 0x70000          // Per-core AP payload stacks: 0x70000 - core_id * 0x4000
+LAPIC_BASE       = 0xFEE00000
 
+X64_MAX_CORES    = 4
+X64_CORE_STRIDE  = 4096
 X64_MAX_SW_BP    = 16
 X64_MAX_HW_SLOTS = 4
-X64_CORE_REGS    = 22
-X64_CORE_BYTES   = 176              // 22 * 8
+X64_MAX_COND_BPS = 8
+X64_CORE_REGS    = 24
+X64_CORE_BYTES   = 192              // 24 * 8 (RAX..R15, RIP, RFLAGS, CS, SS, DR6, DR7, DS, ES)
+X64_XSAVE_MAX    = 2688             // AVX-512 standard XSAVE size
+
+X64_VEC_IRQ4     = 0x24
+X64_VEC_IPI_STOP = 0xF0
+X64_VEC_SPURIOUS = 0xFF
+
+X64_RENDEZVOUS_TIMEOUT = 2000000
 
 struct X64SwBp
     id:        u32                  // +0  0 = free
@@ -50,33 +69,50 @@ struct X64HwSlot
 end
 assert X64HwSlot.SIZE == 24
 
-struct X64StubRam
-    kdp:                 u8[3912]   // +0    KdpStubState (SIZE = 3912)
-    _pad_regs:           u8[8]      // +3912 align to 16 (3920)
-    regs:                u64[22]    // +3920 RAX..R15, RIP, RFLAGS, CS, SS, DR6, DR7
-    _pad_fx:             u8[16]     // +4096 align to 64 (4112 -> wait: 3920+176=4096! Already 64-byte aligned!)
-    fxsave_area:         u8[512]    // +4112 (we'll use exact 4096 below)
+struct X64BpCond
+    bp_id:  u32                     // +0  0 = free
+    len:    u32                     // +4  KSP1 byte length
+    code:   u8[256]                 // +8  verified KSP1 bytecode
 end
+assert X64BpCond.SIZE == 264
 
-// Exact flat offsets inside X64_RAM_BASE (all 64-byte aligned where needed)
-OFF_KDP             = 0             // 3912 bytes (0..3911)
-OFF_REGS            = 3920          // 176 bytes  (3920..4095)
-OFF_FXSAVE          = 4096          // 512 bytes  (4096..4607, 64-byte aligned!)
-OFF_SW_BPS          = 4608          // 16 * 24 = 384 bytes (4608..4991)
-OFF_HW_SLOTS        = 4992          // 4 * 24  = 96 bytes  (4992..5087)
-OFF_DR7_SHADOW      = 5088          // u64
-OFF_NEXT_ID         = 5096          // u32
-OFF_FXSAVE_OK       = 5100          // u32 (1 if FXSAVE enabled)
-OFF_STEP_OVER_BP    = 5104          // i32 (-1 if none, else sw_bp index)
-OFF_CONT_AFTER_STEP = 5108          // u32 (1 if CONTINUE after stepping over SW BP)
-OFF_FAULT_ACTIVE    = 5112          // u32 (1 during fault-safe mem access)
-OFF_FAULT_OCCURRED  = 5116          // u32 (vector number if faulted)
-OFF_FAULT_FIXUP_RIP = 5120          // u64
-OFF_FAULT_CR2       = 5128          // u64
-OFF_IDT_DESC        = 5136          // 10 bytes (u16 limit + u64 base)
-X64_RAM_TOTAL       = 5152
+// Per-core context offsets (inside X64_CORES_BASE + core_id * 4096)
+CORE_REGS            = 0            // 192 bytes (24 * u64)
+CORE_XSAVE           = 256          // 3072 bytes (64-byte aligned!)
+CORE_ONLINE          = 3328         // u32
+CORE_STOPPED         = 3332         // u32
+CORE_APIC_ID         = 3336         // u32
+CORE_RESUME_CMD      = 3340         // u32 (0=parked, 1=step, 2=cont, 3=detach)
+CORE_STEP_OVER_BP    = 3344         // i32 (-1 if none)
+CORE_CONT_AFTER_STEP = 3348         // u32
 
-// Register offsets inside OFF_REGS
+// Flat offsets inside X64_RAM_BASE (0x30000..0x35FFF)
+OFF_SW_BPS          = 0             // 16 * 24 = 384 bytes (0..383)
+OFF_HW_SLOTS        = 384           // 4 * 24  = 96 bytes  (384..479)
+OFF_DR7_SHADOW      = 480           // u64
+OFF_NEXT_ID         = 488           // u32
+OFF_FXSAVE_OK       = 492           // u32 (1=FXSAVE, 2=XSAVE)
+OFF_XCR0            = 496           // u64
+OFF_XSAVE_BYTES     = 504           // u32 (512 for FXSAVE, up to 2688 for XSAVE)
+OFF_FAULT_ACTIVE    = 508           // u32
+OFF_FAULT_OCCURRED  = 512           // u32
+OFF_MON_LOCK        = 516           // u32 (spinlock: 0=free, 1=held)
+OFF_FAULT_FIXUP_RIP = 520           // u64
+OFF_FAULT_CR2       = 528           // u64
+OFF_IDT_DESC        = 536           // 10 bytes
+OFF_ONLINE_CORES    = 548           // u32 (atomic counter during AP bring-up)
+OFF_MON_OWNER       = 552           // i32 (-1 if none, else core_id)
+OFF_STEP_ONE_OWNER  = 556           // u32 (1 if owner is stepping alone with APs parked)
+OFF_AP_ENTRY        = 560           // u64 (AP payload entry RIP)
+OFF_INIT_FLAGS      = 568           // u32 (bit0=SMP, bit1=IF=1, bit2=32-bit compat)
+OFF_LAPIC_OK        = 572           // u32 (1 if LAPIC enabled)
+OFF_XSTATE_LAYOUT   = 576           // 96 bytes: xcr0:u64, xsave_bytes:u32, flags:u32, comp_off[10]:u32, comp_sz[10]:u32
+OFF_APIC_TO_CORE    = 768           // 256 bytes (apic_id -> core_id)
+OFF_COND_BPS        = 1024          // 8 * 264 = 2112 bytes (1024..3135)
+OFF_KDP             = 0x2000        // 14224 bytes (0x2000..0x578F)
+X64_RAM_TOTAL       = 0x6000        // 24576 bytes
+
+// Register offsets inside CORE_REGS
 REG_RAX    = 0
 REG_RBX    = 8
 REG_RCX    = 16
@@ -99,38 +135,84 @@ REG_CS     = 144
 REG_SS     = 152
 REG_DR6    = 160
 REG_DR7    = 168
+REG_DS     = 176
+REG_ES     = 184
 
 if_arch x86_64
     contract init_and_run
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rbx, rcx, rdx, rsi, rdi, rbp, r8..r15, flags
-        stack_max 256
+        stack_max 384
+        stack_net 0
+    end
+    contract init_and_run_smp
+        inputs    rdi, rsi, rdx, rcx
+        outputs   none
+        clobbers  rax, rbx, rcx, rdx, rsi, rdi, rbp, r8..r15, flags
+        stack_max 384
         stack_net 0
     end
 end
 
+region rodata, align=8
+// Verified 16->32->64 AP trampoline copied to physical 0x6000 (SIPI vector 0x06).
+ap_tramp_bin:
+    byte 0xfa, 0x31, 0xc0, 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xd0, 0x0f, 0x01, 0x16, 0x00, 0x61, 0x0f, 0x20
+    byte 0xc0, 0x66, 0x83, 0xc8, 0x01, 0x0f, 0x22, 0xc0, 0xea, 0x40, 0x60, 0x08, 0x00, 0x00, 0x00, 0x00
+    byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0x66, 0xb8, 0x10, 0x00, 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xd0, 0xb8, 0x00, 0x00, 0x02, 0x00, 0x0f
+    byte 0x22, 0xd8, 0x0f, 0x20, 0xe0, 0x83, 0xc8, 0x20, 0x0f, 0x22, 0xe0, 0xb9, 0x80, 0x00, 0x00, 0xc0
+    byte 0x0f, 0x32, 0x0d, 0x00, 0x01, 0x00, 0x00, 0x0f, 0x30, 0x0f, 0x20, 0xc0, 0x25, 0xfb, 0xff, 0xff
+    byte 0xff, 0x0d, 0x02, 0x00, 0x00, 0x80, 0x0f, 0x22, 0xc0, 0xea, 0x80, 0x60, 0x00, 0x00, 0x18, 0x00
+    byte 0x66, 0xb8, 0x20, 0x00, 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xe0, 0x8e, 0xe8, 0x8e, 0xd0, 0x48, 0x8b
+    byte 0x04, 0x25, 0x40, 0x61, 0x00, 0x00, 0xff, 0xe0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+end
+
 region text
 if_arch x86_64
+    // ---- Helper: get selected core's X64CoreCtx* in rax ----
+    _sel_core_ptr:
+        mov r10, X64_RAM_BASE
+        mov eax, dword [r10 + OFF_KDP + st.KdpStubState.selected_core]
+        cmp eax, X64_MAX_CORES
+        jb .ok
+        xor eax, eax
+    .ok:
+        shl rax, 12
+        add rax, X64_CORES_BASE
+        ret
+
     // ---- Helper: install 64-bit IDT interrupt gate ----
-    // _set_idt_gate(edi=vec, rsi=handler_addr)
     _set_idt_gate:
         mov eax, edi
         shl rax, 4
         add rax, X64_IDT_BASE
         mov rdx, rsi
-        mov word  [rax + 0], dx         // offset[15:0]
-        mov word  [rax + 2], 0x18       // 64-bit code selector
-        mov byte  [rax + 4], 0          // IST = 0
-        mov byte  [rax + 5], 0x8E       // P=1, DPL=0, Interrupt Gate (0xE)
+        mov word  [rax + 0], dx
+        mov word  [rax + 2], 0x18
+        mov byte  [rax + 4], 0
+        mov byte  [rax + 5], 0x8E
         shr rdx, 16
-        mov word  [rax + 6], dx         // offset[31:16]
+        mov word  [rax + 6], dx
         shr rdx, 16
-        mov dword [rax + 8], edx        // offset[63:32]
+        mov dword [rax + 8], edx
         mov dword [rax + 12], 0
         ret
 
     // ---- Arch callbacks for kdp_server ----
+
+    // cb_select_core(edi=core_id) -> rax (0 or -KDP_ERR_BAD_ARGS)
+    cb_select_core:
+        mov r8, X64_RAM_BASE
+        cmp edi, dword [r8 + OFF_ONLINE_CORES]
+        jae .bad
+        xor eax, eax
+        ret
+    .bad:
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+        ret
 
     // cb_read_regs(edi=bank, rsi=dst, edx=cap) -> rax (bytes or -KDP_ERR_*)
     cb_read_regs:
@@ -138,12 +220,15 @@ if_arch x86_64
         je .core
         cmp edi, proto.KDP_BANK_FP
         je .fp
+        cmp edi, proto.KDP_BANK_XSTATE_LAYOUT
+        je .layout
         mov rax, -proto.KDP_ERR_BAD_ARGS
         ret
     .core:
         cmp edx, X64_CORE_BYTES
         jb .too_small
-        mov r8, X64_RAM_BASE + OFF_REGS
+        call _sel_core_ptr
+        lea r8, [rax + CORE_REGS]
         mov ecx, X64_CORE_BYTES
     .cp_core:
         movzx eax, byte [r8]
@@ -155,13 +240,15 @@ if_arch x86_64
         mov eax, X64_CORE_BYTES
         ret
     .fp:
-        mov r9, X64_RAM_BASE + OFF_FXSAVE_OK
-        cmp dword [r9], 0
+        mov r9, X64_RAM_BASE
+        cmp dword [r9 + OFF_FXSAVE_OK], 0
         je .no_fp
-        cmp edx, 512
+        mov ecx, dword [r9 + OFF_XSAVE_BYTES]
+        cmp edx, ecx
         jb .too_small
-        mov r8, X64_RAM_BASE + OFF_FXSAVE
-        mov ecx, 512
+        call _sel_core_ptr
+        lea r8, [rax + CORE_XSAVE]
+        mov r10d, ecx
     .cp_fp:
         movzx eax, byte [r8]
         mov byte [rsi], al
@@ -169,7 +256,21 @@ if_arch x86_64
         inc rsi
         dec ecx
         jnz .cp_fp
-        mov eax, 512
+        mov eax, r10d
+        ret
+    .layout:
+        cmp edx, 96
+        jb .too_small
+        mov r8, X64_RAM_BASE + OFF_XSTATE_LAYOUT
+        mov ecx, 96
+    .cp_lay:
+        movzx eax, byte [r8]
+        mov byte [rsi], al
+        inc r8
+        inc rsi
+        dec ecx
+        jnz .cp_lay
+        mov eax, 96
         ret
     .no_fp:
         mov rax, -proto.KDP_ERR_UNSUP_CAP
@@ -181,20 +282,53 @@ if_arch x86_64
     // cb_write_regs(edi=bank, rsi=pairs, edx=count) -> rax (written or -KDP_ERR_*)
     cb_write_regs:
         cmp edi, proto.KDP_BANK_CORE
-        jne .bad
-        xor ecx, ecx                    // written
-        mov r8, X64_RAM_BASE + OFF_REGS
-    .lp:
+        je .core
+        cmp edi, proto.KDP_BANK_FP
+        je .fp
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+        ret
+    .core:
+        call _sel_core_ptr
+        lea r8, [rax + CORE_REGS]
+        xor ecx, ecx
+    .lp_c:
         cmp ecx, edx
         jae .done
-        mov eax, dword [rsi + 0]        // reg_idx
+        mov eax, dword [rsi + 0]
         cmp eax, X64_CORE_REGS
         jae .bad
-        mov r9, qword [rsi + 8]         // value
+        mov r9, qword [rsi + 8]
         mov qword [r8 + rax * 8], r9
         add rsi, 16
         inc ecx
-        jmp .lp
+        jmp .lp_c
+    .fp:
+        mov r11, X64_RAM_BASE
+        cmp dword [r11 + OFF_FXSAVE_OK], 0
+        je .bad
+        mov r10d, dword [r11 + OFF_XSAVE_BYTES]
+        call _sel_core_ptr
+        lea r8, [rax + CORE_XSAVE]
+        xor ecx, ecx
+    .lp_f:
+        cmp ecx, edx
+        jae .fp_done
+        mov eax, dword [rsi + 0]
+        test eax, 7
+        jnz .bad
+        lea r9d, [eax + 8]
+        cmp r9d, r10d
+        ja .bad
+        mov r9, qword [rsi + 8]
+        mov qword [r8 + rax], r9
+        add rsi, 16
+        inc ecx
+        jmp .lp_f
+    .fp_done:
+        cmp dword [r11 + OFF_FXSAVE_OK], 2
+        jne .done
+        mov rax, qword [r11 + OFF_XCR0]
+        or qword [r8 + 512], rax
     .done:
         mov eax, ecx
         ret
@@ -210,7 +344,7 @@ if_arch x86_64
         mov qword [rbx + OFF_FAULT_FIXUP_RIP], rax
         mov dword [rbx + OFF_FAULT_OCCURRED], 0
         mov dword [rbx + OFF_FAULT_ACTIVE], 1
-        xor r8d, r8d                    // bytes read
+        xor r8d, r8d
         test edx, edx
         jz .done
     .lp:
@@ -262,35 +396,29 @@ if_arch x86_64
         pop rbx
         ret
 
-    // Helper: _rebuild_dr7() -> rebuilds OFF_DR7_SHADOW from HW_SLOTS
     _rebuild_dr7:
         mov r8, X64_RAM_BASE
-        mov rax, 0x400                  // bit 10 fixed 1
+        mov rax, 0x400
         lea r9, [r8 + OFF_HW_SLOTS]
-        xor ecx, ecx                    // slot 0..3
+        xor ecx, ecx
     .lp:
         cmp dword [r9 + X64HwSlot.id], 0
         je .next
-        // Set local enable bit (2 * slot)
-        mov r10d, ecx
-        shl r10d, 1
         mov r11d, 1
         shl r11, cl
-        shl r11, cl                     // 1 << (2*slot)
+        shl r11, cl
         or rax, r11
-        // Compute RW (2 bits) and LEN (2 bits) at shift 16 + 4*slot
         mov edx, dword [r9 + X64HwSlot.kind]
-        xor r10d, r10d                  // RW=00 (exec)
+        xor r10d, r10d
         cmp edx, 2
         jne .chk_rw
-        mov r10d, 1                     // RW=01 (write)
+        mov r10d, 1
         jmp .rw_done
     .chk_rw:
         cmp edx, 3
         jne .rw_done
-        mov r10d, 3                     // RW=11 (read/write)
+        mov r10d, 3
     .rw_done:
-        // LEN encoding: 1->00, 2->01, 4->11, 8->10
         mov edx, dword [r9 + X64HwSlot.size]
         xor r11d, r11d
         cmp edx, 2
@@ -308,7 +436,7 @@ if_arch x86_64
         mov r11d, 2
     .len_done:
         shl r11d, 2
-        or r10d, r11d                   // 4-bit (LEN<<2 | RW)
+        or r10d, r11d
         push rcx
         shl ecx, 2
         add ecx, 16
@@ -323,7 +451,6 @@ if_arch x86_64
         mov qword [r8 + OFF_DR7_SHADOW], rax
         ret
 
-    // Helper: _alloc_id() -> eax
     _alloc_id:
         mov r8, X64_RAM_BASE + OFF_NEXT_ID
         mov eax, dword [r8]
@@ -331,7 +458,21 @@ if_arch x86_64
         mov dword [r8], eax
         ret
 
-    // cb_bp_set(edi=kind, esi=size, rdx=addr) -> rax (bp_id or -KDP_ERR_*)
+    _clear_cond_for_bp:
+        mov r8, X64_RAM_BASE + OFF_COND_BPS
+        xor ecx, ecx
+    .lp:
+        cmp dword [r8 + X64BpCond.bp_id], edi
+        jne .nx
+        mov dword [r8 + X64BpCond.bp_id], 0
+        mov dword [r8 + X64BpCond.len], 0
+    .nx:
+        add r8, X64BpCond.SIZE
+        inc ecx
+        cmp ecx, X64_MAX_COND_BPS
+        jb .lp
+        ret
+
     cb_bp_set:
         cmp edi, proto.KDP_BP_SW
         je .sw
@@ -352,7 +493,6 @@ if_arch x86_64
         mov rax, -proto.KDP_ERR_NO_SLOTS
         ret
     .sw_found:
-        // Save original byte & patch 0xCC (fault-safe)
         mov r9, X64_RAM_BASE
         lea rax, [rel .sw_fault]
         mov qword [r9 + OFF_FAULT_FIXUP_RIP], rax
@@ -388,8 +528,8 @@ if_arch x86_64
         mov rax, -proto.KDP_ERR_NO_SLOTS
         ret
     .hw_found:
-        mov dword [r8 + X64HwSlot.kind], 1      // exec
-        mov dword [r8 + X64HwSlot.size], 1      // LEN=00
+        mov dword [r8 + X64HwSlot.kind], 1
+        mov dword [r8 + X64HwSlot.size], 1
         mov qword [r8 + X64HwSlot.addr], rdx
         push r8
         call _alloc_id
@@ -400,9 +540,10 @@ if_arch x86_64
         pop rax
         ret
 
-    // cb_bp_clear(edi=bp_id) -> rax (0 or -KDP_ERR_NOT_FOUND)
     cb_bp_clear:
-        // Search SW BPs
+        push rdi
+        call _clear_cond_for_bp
+        pop rdi
         mov r8, X64_RAM_BASE + OFF_SW_BPS
         xor ecx, ecx
     .sw_lp:
@@ -412,7 +553,6 @@ if_arch x86_64
         inc ecx
         cmp ecx, X64_MAX_SW_BP
         jb .sw_lp
-        // Search HW slots
         mov r8, X64_RAM_BASE + OFF_HW_SLOTS
         xor ecx, ecx
     .hw_lp:
@@ -438,9 +578,72 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // cb_wp_set(edi=access, esi=size, rdx=addr) -> rax (wp_id or -KDP_ERR_*)
+    cb_bp_set_cond:
+        push rbx
+        push r12
+        push r13
+        mov ebx, edi
+        mov r12, rsi
+        mov r13d, edx
+        test r13d, r13d
+        jnz .attach
+        call _clear_cond_for_bp
+        xor eax, eax
+        jmp .out
+    .attach:
+        cmp r13d, ksp1.KSP_MAX_BYTES
+        ja .bad
+        mov rdi, r12
+        mov esi, r13d
+        call ksp1.ksp_verify
+        test rax, rax
+        js .bad
+        mov r8, X64_RAM_BASE + OFF_COND_BPS
+        xor ecx, ecx
+        xor r9d, r9d
+    .find:
+        cmp dword [r8 + X64BpCond.bp_id], ebx
+        je .use_slot
+        cmp dword [r8 + X64BpCond.bp_id], 0
+        jne .nx
+        test r9, r9
+        jnz .nx
+        mov r9, r8
+    .nx:
+        add r8, X64BpCond.SIZE
+        inc ecx
+        cmp ecx, X64_MAX_COND_BPS
+        jb .find
+        test r9, r9
+        jz .no_slots
+        mov r8, r9
+    .use_slot:
+        mov dword [r8 + X64BpCond.bp_id], ebx
+        mov dword [r8 + X64BpCond.len], r13d
+        lea rdi, [r8 + X64BpCond.code]
+        mov rsi, r12
+        mov ecx, r13d
+    .cp:
+        movzx eax, byte [rsi]
+        mov byte [rdi], al
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz .cp
+        xor eax, eax
+        jmp .out
+    .bad:
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+        jmp .out
+    .no_slots:
+        mov rax, -proto.KDP_ERR_NO_SLOTS
+    .out:
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
     cb_wp_set:
-        // Validate access: x86 supports write (1) and rw (3); pure read (2) unsupported
         cmp edi, proto.KDP_WP_WRITE
         je .acc_w
         cmp edi, proto.KDP_WP_RW
@@ -448,10 +651,10 @@ if_arch x86_64
         mov rax, -proto.KDP_ERR_BAD_ARGS
         ret
     .acc_w:
-        mov r10d, 2                     // internal kind=2 (write)
+        mov r10d, 2
         jmp .chk_sz
     .acc_rw:
-        mov r10d, 3                     // internal kind=3 (rw)
+        mov r10d, 3
     .chk_sz:
         cmp esi, 1
         je .sz_ok
@@ -488,11 +691,9 @@ if_arch x86_64
         pop rax
         ret
 
-    // cb_wp_clear(edi=wp_id) -> rax (0 or -KDP_ERR_NOT_FOUND)
     cb_wp_clear:
         jmp cb_bp_clear
 
-    // cb_detach() -> remove all SW & HW BPs/WPs
     cb_detach:
         mov r8, X64_RAM_BASE + OFF_SW_BPS
         xor ecx, ecx
@@ -517,11 +718,17 @@ if_arch x86_64
         inc ecx
         cmp ecx, X64_MAX_HW_SLOTS
         jb .hw_lp
+        mov r8, X64_RAM_BASE + OFF_COND_BPS
+        xor ecx, ecx
+    .cn_lp:
+        mov dword [r8 + X64BpCond.bp_id], 0
+        add r8, X64BpCond.SIZE
+        inc ecx
+        cmp ecx, X64_MAX_COND_BPS
+        jb .cn_lp
         call _rebuild_dr7
         ret
 
-    // ---- Helper: find active SW BP by address ----
-    // _find_sw_bp(rdi=addr) -> eax (index 0..15, or -1)
     _find_sw_bp:
         mov r8, X64_RAM_BASE + OFF_SW_BPS
         xor ecx, ecx
@@ -541,50 +748,75 @@ if_arch x86_64
         mov eax, ecx
         ret
 
+    // _eval_bp_cond_ctx(edi=bp_id, rdx=regs_ptr) -> eax (1=stop, 0=false/skip)
+    _eval_bp_cond_ctx:
+        mov r8, X64_RAM_BASE + OFF_COND_BPS
+        xor ecx, ecx
+    .find:
+        cmp dword [r8 + X64BpCond.bp_id], edi
+        je .found
+        add r8, X64BpCond.SIZE
+        inc ecx
+        cmp ecx, X64_MAX_COND_BPS
+        jb .find
+        mov eax, 1
+        ret
+    .found:
+        lea rdi, [r8 + X64BpCond.code]
+        mov esi, dword [r8 + X64BpCond.len]
+        mov ecx, X64_CORE_REGS
+        lea r8, [rel cb_read_mem]
+        call ksp1.ksp_eval
+        cmp eax, ksp1.KSP_RES_FALSE
+        je .is_false
+        mov eax, 1
+        ret
+    .is_false:
+        mov r8, X64_RAM_BASE
+        lock inc qword [r8 + OFF_KDP + st.KdpStubState.cond_saved_rt]
+        xor eax, eax
+        ret
+
     // ---- Exception Entry Stubs ----
-    // Convention into common_trap:
-    //   Stack: [saved_r12(+0), err(+8), RIP(+16), CS(+24), RFLAGS(+32), RSP(+40), SS(+48)]
-    //   r12d = exception vector number
     isr_db:
-        sub rsp, 8                      // dummy error code
+        sub rsp, 8
         push r12
-        mov r12d, 1                     // vector #DB
+        mov r12d, 1
         jmp common_trap
 
     isr_nmi:
         sub rsp, 8
         push r12
-        mov r12d, 2                     // vector NMI
+        mov r12d, 2
         jmp common_trap
 
     isr_bp:
         sub rsp, 8
         push r12
-        mov r12d, 3                     // vector #BP
+        mov r12d, 3
         jmp common_trap
 
     isr_ud:
         sub rsp, 8
         push r12
-        mov r12d, 6                     // vector #UD
+        mov r12d, 6
         jmp common_trap
 
     isr_df:
         push r12
-        mov r12d, 8                     // vector #DF (has error code)
+        mov r12d, 8
         jmp common_trap
 
     isr_gp:
-        // Fast fault-safe memory access recovery check
         push rax
         mov rax, X64_RAM_BASE
         cmp dword [rax + OFF_FAULT_ACTIVE], 0
         je .gp_normal
         mov dword [rax + OFF_FAULT_OCCURRED], 13
         mov rax, qword [rax + OFF_FAULT_FIXUP_RIP]
-        mov qword [rsp + 16], rax       // overwrite saved RIP
+        mov qword [rsp + 16], rax
         pop rax
-        add rsp, 8                      // pop error code
+        add rsp, 8
         iretq
     .gp_normal:
         pop rax
@@ -593,7 +825,6 @@ if_arch x86_64
         jmp common_trap
 
     isr_pf:
-        // Fast fault-safe memory access recovery check
         push rax
         mov rax, X64_RAM_BASE
         cmp dword [rax + OFF_FAULT_ACTIVE], 0
@@ -603,7 +834,7 @@ if_arch x86_64
         mov rdx, cr2
         mov qword [rax + OFF_FAULT_CR2], rdx
         mov rdx, qword [rax + OFF_FAULT_FIXUP_RIP]
-        mov qword [rsp + 24], rdx       // rsp+0=rdx, +8=rax, +16=err, +24=RIP
+        mov qword [rsp + 24], rdx
         pop rdx
         pop rax
         add rsp, 8
@@ -614,136 +845,216 @@ if_arch x86_64
         mov r12d, 14
         jmp common_trap
 
-    // ---- Common Trap Save/Dispatch/Restore ----
+    isr_irq4:
+        sub rsp, 8
+        push r12
+        mov r12d, X64_VEC_IRQ4
+        jmp common_trap
+
+    isr_ipi_stop:
+        sub rsp, 8
+        push r12
+        mov r12d, X64_VEC_IPI_STOP
+        jmp common_trap
+
+    isr_spurious:
+        iretq
+
+    // ---- Common Trap Save/Dispatch/Restore (SMP-safe, per-core ctx & stack) ----
     common_trap:
-        // Stack: [saved_r12(+0), err(+8), RIP(+16), CS(+24), RFLAGS(+32), RSP(+40), SS(+48)]
-        // Check reentrancy guard before touching saved target registers!
         push rax
-        mov rax, X64_RAM_BASE
-        cmp dword [rax + OFF_KDP + st.KdpStubState.in_monitor], 0
+        push rbx
+
+        mov rbx, X64_RAM_BASE
+        cmp dword [rbx + OFF_ONLINE_CORES], 1
+        jbe .cid_zero
+        mov rax, LAPIC_BASE
+        mov eax, dword [rax + 0x20]
+        shr eax, 24
+        movzx eax, byte [rbx + OFF_APIC_TO_CORE + rax]
+        jmp .cid_ok
+    .cid_zero:
+        xor eax, eax
+    .cid_ok:
+        cmp dword [rbx + OFF_KDP + st.KdpStubState.in_monitor], 0
         je .save_ctx
-        inc dword [rax + OFF_KDP + st.KdpStubState.reentry_count]
+        cmp dword [rbx + OFF_MON_OWNER], eax
+        jne .save_ctx
+        inc dword [rbx + OFF_KDP + st.KdpStubState.reentry_count]
+        pop rbx
         pop rax
         pop r12
         add rsp, 8
         iretq
 
     .save_ctx:
-        // Save target RBX first so we can use RBX as scratch for popping RAX & R12
-        mov qword [rax + OFF_REGS + REG_RBX], rbx
-        pop rbx
-        mov qword [rax + OFF_REGS + REG_RAX], rbx
-        pop rbx
-        mov qword [rax + OFF_REGS + REG_R12], rbx
-        mov qword [rax + OFF_REGS + REG_RCX], rcx
-        mov qword [rax + OFF_REGS + REG_RDX], rdx
-        mov qword [rax + OFF_REGS + REG_RSI], rsi
-        mov qword [rax + OFF_REGS + REG_RDI], rdi
-        mov qword [rax + OFF_REGS + REG_RBP], rbp
-        mov qword [rax + OFF_REGS + REG_R8],  r8
-        mov qword [rax + OFF_REGS + REG_R9],  r9
-        mov qword [rax + OFF_REGS + REG_R10], r10
-        mov qword [rax + OFF_REGS + REG_R11], r11
-        mov qword [rax + OFF_REGS + REG_R13], r13
-        mov qword [rax + OFF_REGS + REG_R14], r14
-        mov qword [rax + OFF_REGS + REG_R15], r15
+        mov rbx, rax
+        shl rbx, 12
+        add rbx, X64_CORES_BASE
 
-        // Save err and hardware exception frame (now stack is [err(+0), RIP(+8), CS(+16), RFLAGS(+24), RSP(+32), SS(+40)])
-        mov r13, qword [rsp + 0]        // err
-        mov rdx, qword [rsp + 8]        // RIP
-        mov qword [rax + OFF_REGS + REG_RIP], rdx
-        mov rdx, qword [rsp + 16]       // CS
-        mov qword [rax + OFF_REGS + REG_CS], rdx
-        mov rdx, qword [rsp + 24]       // RFLAGS
-        mov qword [rax + OFF_REGS + REG_RFLAGS], rdx
-        mov rdx, qword [rsp + 32]       // RSP
-        mov qword [rax + OFF_REGS + REG_RSP], rdx
-        mov rdx, qword [rsp + 40]       // SS
-        mov qword [rax + OFF_REGS + REG_SS], rdx
+        mov qword [rbx + CORE_REGS + REG_RCX], rcx
+        pop rcx
+        mov qword [rbx + CORE_REGS + REG_RBX], rcx
+        pop rcx
+        mov qword [rbx + CORE_REGS + REG_RAX], rcx
+        pop rcx
+        mov qword [rbx + CORE_REGS + REG_R12], rcx
 
-        // Save DR6 & DR7, then disable DR7 and clear DR6 while in monitor
+        mov qword [rbx + CORE_REGS + REG_RDX], rdx
+        mov qword [rbx + CORE_REGS + REG_RSI], rsi
+        mov qword [rbx + CORE_REGS + REG_RDI], rdi
+        mov qword [rbx + CORE_REGS + REG_RBP], rbp
+        mov qword [rbx + CORE_REGS + REG_R8],  r8
+        mov qword [rbx + CORE_REGS + REG_R9],  r9
+        mov qword [rbx + CORE_REGS + REG_R10], r10
+        mov qword [rbx + CORE_REGS + REG_R11], r11
+        mov qword [rbx + CORE_REGS + REG_R13], r13
+        mov qword [rbx + CORE_REGS + REG_R14], r14
+        mov qword [rbx + CORE_REGS + REG_R15], r15
+
+        xor ecx, ecx
+        mov cx, ds
+        mov qword [rbx + CORE_REGS + REG_DS], rcx
+        mov cx, es
+        mov qword [rbx + CORE_REGS + REG_ES], rcx
+
+        mov rdx, qword [rsp + 8]
+        mov qword [rbx + CORE_REGS + REG_RIP], rdx
+        mov rdx, qword [rsp + 16]
+        mov qword [rbx + CORE_REGS + REG_CS], rdx
+        mov rdx, qword [rsp + 24]
+        mov qword [rbx + CORE_REGS + REG_RFLAGS], rdx
+        mov rdx, qword [rsp + 32]
+        mov qword [rbx + CORE_REGS + REG_RSP], rdx
+        mov rdx, qword [rsp + 40]
+        mov qword [rbx + CORE_REGS + REG_SS], rdx
+
         mov rdx, dr6
-        mov qword [rax + OFF_REGS + REG_DR6], rdx
+        mov qword [rbx + CORE_REGS + REG_DR6], rdx
         mov rdx, dr7
-        mov qword [rax + OFF_REGS + REG_DR7], rdx
+        mov qword [rbx + CORE_REGS + REG_DR7], rdx
         mov rdx, 0x400
         mov dr7, rdx
         mov rdx, 0xFFFF0FF0
         mov dr6, rdx
 
-        // Optional FXSAVE64
-        cmp dword [rax + OFF_FXSAVE_OK], 0
-        je .no_fx_save
-        fxsave64 [rax + OFF_FXSAVE]
-    .no_fx_save:
-        // Switch to stub emergency stack
+        mov r14d, eax
+        mov r15, rbx
+        mov rbx, X64_RAM_BASE
+
+        mov ecx, dword [rbx + OFF_FXSAVE_OK]
+        cmp ecx, 2
+        je .do_xsave
+        cmp ecx, 1
+        jne .no_fp_save
+        fxsave64 [r15 + CORE_XSAVE]
+        jmp .no_fp_save
+    .do_xsave:
+        mov eax, dword [rbx + OFF_XCR0]
+        xor edx, edx
+        xsave64 [r15 + CORE_XSAVE]
+    .no_fp_save:
+        mov ecx, r14d
+        shl ecx, 14
         mov rsp, X64_STUB_STACK
+        sub rsp, rcx
         cld
 
-        mov rbx, X64_RAM_BASE
-        // Clear TF in saved RFLAGS
-        and qword [rbx + OFF_REGS + REG_RFLAGS], ~0x100
+        and qword [r15 + CORE_REGS + REG_RFLAGS], ~0x100
 
-        // Check if we were stepping over an active SW BP
-        mov eax, dword [rbx + OFF_STEP_OVER_BP]
+        cmp r12d, X64_VEC_IRQ4
+        jne .chk_ipi_eoi
+        call com1.irq_disable
+        mov al, 0x20
+        out 0x20, al
+        jmp .eoi_done
+    .chk_ipi_eoi:
+        cmp r12d, X64_VEC_IPI_STOP
+        jne .eoi_done
+        mov rax, LAPIC_BASE
+        mov dword [rax + 0xB0], 0
+        jmp park_this_core
+    .eoi_done:
+
+        mov eax, dword [r15 + CORE_STEP_OVER_BP]
         cmp eax, 0
         jl .classify
-        // Re-insert 0xCC for the SW BP we stepped over
         imul rcx, rax, X64SwBp.SIZE
         lea r8, [rbx + OFF_SW_BPS + rcx]
         cmp dword [r8 + X64SwBp.id], 0
-        je .step_over_done
+        je .so_done
         mov rdx, qword [r8 + X64SwBp.addr]
         mov byte [rdx], 0xCC
-    .step_over_done:
-        mov dword [rbx + OFF_STEP_OVER_BP], -1
-        cmp dword [rbx + OFF_CONT_AFTER_STEP], 0
+    .so_done:
+        mov dword [r15 + CORE_STEP_OVER_BP], -1
+        cmp dword [r15 + CORE_CONT_AFTER_STEP], 0
         je .report_step
-        mov dword [rbx + OFF_CONT_AFTER_STEP], 0
-        jmp restore_and_iretq
+        mov dword [r15 + CORE_CONT_AFTER_STEP], 0
+        jmp restore_core_and_iretq
     .report_step:
+        cmp dword [rbx + OFF_MON_OWNER], r14d
+        je .step_is_owner
+        cmp dword [rbx + OFF_MON_LOCK], 0
+        jne park_this_core
+    .step_is_owner:
         mov esi, proto.KDP_STOP_STEP
         xor ecx, ecx
-        jmp .enter_mon
+        jmp .acquire_and_enter
 
     .classify:
-        cmp r12d, 3                     // #BP
+        cmp r12d, 3
         je .is_bp
-        cmp r12d, 1                     // #DB
+        cmp r12d, 1
         je .is_db
-        cmp r12d, 2                     // NMI
-        je .is_nmi
-        // Other fault (#UD, #DF, #GP, #PF)
+        cmp r12d, 2
+        je .is_halt
+        cmp r12d, X64_VEC_IRQ4
+        je .is_halt
         mov esi, proto.KDP_STOP_FAULT
         mov rcx, r12
-        jmp .enter_mon
+        jmp .acquire_and_enter
 
-    .is_nmi:
+    .is_halt:
         mov esi, proto.KDP_STOP_HALT
         xor ecx, ecx
-        jmp .enter_mon
+        jmp .acquire_and_enter
 
     .is_bp:
-        mov rdi, qword [rbx + OFF_REGS + REG_RIP]
+        mov rdi, qword [r15 + CORE_REGS + REG_RIP]
         dec rdi
         call _find_sw_bp
         cmp eax, 0
         jl .app_trap
-        // Owned SW BP: rewind RIP by 1
-        mov qword [rbx + OFF_REGS + REG_RIP], rdi
+        mov qword [r15 + CORE_REGS + REG_RIP], rdi
+        mov r13d, eax
         imul rcx, rax, X64SwBp.SIZE
         lea r8, [rbx + OFF_SW_BPS + rcx]
-        mov ecx, dword [r8 + X64SwBp.id]
+        mov edi, dword [r8 + X64SwBp.id]
+        lea rdx, [r15 + CORE_REGS]
+        push rdi
+        call _eval_bp_cond_ctx
+        pop rcx
+        test eax, eax
+        jnz .sw_bp_stop
+        mov dword [r15 + CORE_STEP_OVER_BP], r13d
+        mov dword [r15 + CORE_CONT_AFTER_STEP], 1
+        imul rcx, r13, X64SwBp.SIZE
+        lea r8, [rbx + OFF_SW_BPS + rcx]
+        mov rdx, qword [r8 + X64SwBp.addr]
+        movzx eax, byte [r8 + X64SwBp.orig_byte]
+        mov byte [rdx], al
+        or qword [r15 + CORE_REGS + REG_RFLAGS], 0x100
+        jmp restore_core_and_iretq
+    .sw_bp_stop:
         mov esi, proto.KDP_STOP_SW_BP
-        jmp .enter_mon
+        jmp .acquire_and_enter
     .app_trap:
         mov esi, proto.KDP_STOP_APP_TRAP
-        mov rcx, qword [rbx + OFF_REGS + REG_RIP]
-        jmp .enter_mon
+        mov rcx, qword [r15 + CORE_REGS + REG_RIP]
+        jmp .acquire_and_enter
 
     .is_db:
-        mov rdx, qword [rbx + OFF_REGS + REG_DR6]
-        // Check B0..B3 against active HW slots
+        mov rdx, qword [r15 + CORE_REGS + REG_DR6]
         xor ecx, ecx
         lea r8, [rbx + OFF_HW_SLOTS]
     .db_chk:
@@ -753,93 +1064,309 @@ if_arch x86_64
         je .db_nx
         cmp dword [r8 + X64HwSlot.kind], 1
         jne .is_wp
-        // HW execute BP: set RF (bit 16) so resuming advances past it
-        or qword [rbx + OFF_REGS + REG_RFLAGS], 0x10000
+        or qword [r15 + CORE_REGS + REG_RFLAGS], 0x10000
+        mov edi, dword [r8 + X64HwSlot.id]
+        lea rdx, [r15 + CORE_REGS]
+        push rdi
+        call _eval_bp_cond_ctx
+        pop rcx
+        test eax, eax
+        jnz .hw_bp_stop
+        jmp restore_core_and_iretq
+    .hw_bp_stop:
         mov esi, proto.KDP_STOP_HW_BP
-        mov ecx, dword [r8 + X64HwSlot.id]
-        jmp .enter_mon
+        jmp .acquire_and_enter
     .is_wp:
         mov esi, proto.KDP_STOP_WATCHPOINT
         mov rcx, qword [r8 + X64HwSlot.addr]
-        jmp .enter_mon
+        jmp .acquire_and_enter
     .db_nx:
         add r8, X64HwSlot.SIZE
         inc ecx
         cmp ecx, X64_MAX_HW_SLOTS
         jb .db_chk
-        // Single-step BS (bit 14)?
         test rdx, 0x4000
         jz .db_other
+        cmp dword [rbx + OFF_MON_OWNER], r14d
+        je .db_step_owner
+        cmp dword [rbx + OFF_MON_LOCK], 0
+        jne park_this_core
+    .db_step_owner:
         mov esi, proto.KDP_STOP_STEP
         xor ecx, ecx
-        jmp .enter_mon
+        jmp .acquire_and_enter
     .db_other:
         mov esi, proto.KDP_STOP_APP_TRAP
         mov rcx, rdx
 
-    .enter_mon:
-        // enter_stop(state, reason=esi, pc=rdx, detail=rcx, send_notify=1)
+    .acquire_and_enter:
+        mov r12d, esi
+        mov r13, rcx
+
+        cmp dword [rbx + OFF_STEP_ONE_OWNER], 0
+        je .try_lock
+        cmp dword [rbx + OFF_MON_OWNER], r14d
+        jne .try_lock
+        mov dword [rbx + OFF_STEP_ONE_OWNER], 0
+        mov dword [r15 + CORE_STOPPED], 1
+        jmp .enter_mon_loop
+
+    .try_lock:
+        lock bts dword [rbx + OFF_MON_LOCK], 0
+        jc park_this_core
+
+        mov dword [rbx + OFF_MON_OWNER], r14d
+        mov dword [r15 + CORE_STOPPED], 1
+        mfence
+
+        call com1.irq_disable
+        call _smp_stop_others
+
+    .enter_mon_loop:
+        mov dword [rbx + OFF_KDP + st.KdpStubState.last_stop_core], r14d
+        mov dword [rbx + OFF_KDP + st.KdpStubState.selected_core], r14d
+
         mov rdi, X64_RAM_BASE + OFF_KDP
-        mov rdx, qword [rbx + OFF_REGS + REG_RIP]
+        mov esi, r12d
+        mov rdx, qword [r15 + CORE_REGS + REG_RIP]
+        mov rcx, r13
         mov r8d, 1
         call srv.enter_stop
 
-    prepare_resume:
-        // eax = KDP_ACT_STEP(1) | KDP_ACT_CONTINUE(2) | KDP_ACT_DETACH(3)
+    owner_handle_resume:
+        mov rbx, X64_RAM_BASE
+        cmp eax, st.KDP_ACT_STEP
+        jne .release_all
+
+        cmp dword [rbx + OFF_ONLINE_CORES], 1
+        jbe .release_all
+        test dword [rbx + OFF_KDP + st.KdpStubState.step_flags], proto.KDP_STEP_FLAG_ONE_CORE
+        jz .release_all
+
+        mov ecx, dword [rbx + OFF_KDP + st.KdpStubState.selected_core]
+        cmp ecx, r14d
+        je .step_one_self
+
+        mov rax, rcx
+        shl rax, 12
+        add rax, X64_CORES_BASE
+        mov dword [rax + CORE_RESUME_CMD], st.KDP_ACT_STEP
+        mfence
+        mov edx, X64_RENDEZVOUS_TIMEOUT
+    .w_ap_go:
+        cmp dword [rax + CORE_STOPPED], 0
+        je .w_ap_back
+        pause
+        dec edx
+        jnz .w_ap_go
+    .w_ap_back:
+        mov edx, X64_RENDEZVOUS_TIMEOUT
+    .w_ap_done:
+        cmp dword [rax + CORE_STOPPED], 1
+        je .ap_stepped
+        pause
+        dec edx
+        jnz .w_ap_done
+    .ap_stepped:
+        mov dword [rbx + OFF_KDP + st.KdpStubState.last_stop_core], ecx
+        mov rdi, X64_RAM_BASE + OFF_KDP
+        mov esi, proto.KDP_STOP_STEP
+        mov rdx, qword [rax + CORE_REGS + REG_RIP]
+        xor ecx, ecx
+        mov r8d, 1
+        call srv.enter_stop
+        jmp owner_handle_resume
+
+    .step_one_self:
+        mov dword [rbx + OFF_STEP_ONE_OWNER], 1
+        mov dword [r15 + CORE_STOPPED], 0
+        mov eax, st.KDP_ACT_STEP
+        jmp prepare_resume_core
+
+    .release_all:
+        push rax
+        call _smp_release_others
+        mov dword [r15 + CORE_STOPPED], 0
+        mov dword [rbx + OFF_MON_OWNER], -1
+        mfence
+        mov dword [rbx + OFF_MON_LOCK], 0
+        pop rax
+        jmp prepare_resume_core
+
+    park_this_core:
+        mov dword [r15 + CORE_STOPPED], 1
+        mfence
+    .park_spin:
+        mov eax, dword [r15 + CORE_RESUME_CMD]
+        test eax, eax
+        jnz .park_wake
+        pause
+        jmp .park_spin
+    .park_wake:
+        mov dword [r15 + CORE_RESUME_CMD], 0
+        mov dword [r15 + CORE_STOPPED], 0
+        mfence
+        jmp prepare_resume_core
+
+    _smp_stop_others:
+        mov ecx, dword [rbx + OFF_ONLINE_CORES]
+        mov eax, 1
+        shl eax, cl
+        dec eax
+        cmp ecx, 1
+        jbe .single
+        mov r8, LAPIC_BASE
+        mov dword [r8 + 0x310], 0
+        mov dword [r8 + 0x300], 0x000C4000 | X64_VEC_IPI_STOP
+
+        mov r9d, X64_RENDEZVOUS_TIMEOUT
+    .wait_lp:
+        xor edx, edx
+        xor r10d, r10d
+    .chk_lp:
+        mov r11, r10
+        shl r11, 12
+        add r11, X64_CORES_BASE
+        cmp dword [r11 + CORE_STOPPED], 0
+        je .chk_nx
+        bts edx, r10d
+    .chk_nx:
+        inc r10d
+        cmp r10d, ecx
+        jb .chk_lp
+        cmp edx, eax
+        je .all_acked
+        pause
+        dec r9d
+        jnz .wait_lp
+    .all_acked:
+        mov dword [rbx + OFF_KDP + st.KdpStubState.ack_mask], edx
+        mov r10d, eax
+        xor r10d, edx
+        mov dword [rbx + OFF_KDP + st.KdpStubState.timeout_mask], r10d
+        xor r11d, r11d
+        test r10d, r10d
+        setne r11b
+        mov dword [rbx + OFF_KDP + st.KdpStubState.non_atomic], r11d
+        ret
+    .single:
+        mov dword [rbx + OFF_KDP + st.KdpStubState.ack_mask], 1
+        mov dword [rbx + OFF_KDP + st.KdpStubState.timeout_mask], 0
+        mov dword [rbx + OFF_KDP + st.KdpStubState.non_atomic], 0
+        ret
+
+    _smp_release_others:
+        mov ecx, dword [rbx + OFF_ONLINE_CORES]
+        cmp ecx, 1
+        jbe .done
+        mov r8d, eax
+        cmp r8d, st.KDP_ACT_DETACH
+        je .cmd_ok
+        mov r8d, st.KDP_ACT_CONTINUE
+    .cmd_ok:
+        xor r10d, r10d
+    .rel_lp:
+        cmp r10d, r14d
+        je .rel_nx
+        mov r11, r10
+        shl r11, 12
+        add r11, X64_CORES_BASE
+        cmp dword [r11 + CORE_STOPPED], 0
+        je .rel_nx
+        mov dword [r11 + CORE_RESUME_CMD], r8d
+    .rel_nx:
+        inc r10d
+        cmp r10d, ecx
+        jb .rel_lp
+        mfence
+        mov r9d, X64_RENDEZVOUS_TIMEOUT
+    .w_lp:
+        xor r10d, r10d
+        xor edx, edx
+    .w_chk:
+        cmp r10d, r14d
+        je .w_nx
+        mov r11, r10
+        shl r11, 12
+        add r11, X64_CORES_BASE
+        or edx, dword [r11 + CORE_STOPPED]
+    .w_nx:
+        inc r10d
+        cmp r10d, ecx
+        jb .w_chk
+        test edx, edx
+        jz .done
+        pause
+        dec r9d
+        jnz .w_lp
+    .done:
+        ret
+
+    prepare_resume_core:
         mov rbx, X64_RAM_BASE
         cmp eax, st.KDP_ACT_STEP
         je .do_step
         cmp eax, st.KDP_ACT_CONTINUE
         je .do_cont
-        // DETACH: clear TF and resume
-        and qword [rbx + OFF_REGS + REG_RFLAGS], ~0x100
-        jmp restore_and_iretq
+        and qword [r15 + CORE_REGS + REG_RFLAGS], ~0x100
+        jmp restore_core_and_iretq
 
     .do_step:
-        // If RIP is at an active SW BP, temporarily restore orig byte
-        mov rdi, qword [rbx + OFF_REGS + REG_RIP]
+        mov rdi, qword [r15 + CORE_REGS + REG_RIP]
         call _find_sw_bp
         cmp eax, 0
         jl .step_no_bp
-        mov dword [rbx + OFF_STEP_OVER_BP], eax
-        mov dword [rbx + OFF_CONT_AFTER_STEP], 0
+        mov dword [r15 + CORE_STEP_OVER_BP], eax
+        mov dword [r15 + CORE_CONT_AFTER_STEP], 0
         imul rcx, rax, X64SwBp.SIZE
         lea r8, [rbx + OFF_SW_BPS + rcx]
         mov rdx, qword [r8 + X64SwBp.addr]
         movzx eax, byte [r8 + X64SwBp.orig_byte]
         mov byte [rdx], al
     .step_no_bp:
-        or qword [rbx + OFF_REGS + REG_RFLAGS], 0x100
-        jmp restore_and_iretq
+        or qword [r15 + CORE_REGS + REG_RFLAGS], 0x100
+        jmp restore_core_and_iretq
 
     .do_cont:
-        // If RIP is at an active SW BP, step over it once then auto-continue
-        mov rdi, qword [rbx + OFF_REGS + REG_RIP]
+        mov rdi, qword [r15 + CORE_REGS + REG_RIP]
         call _find_sw_bp
         cmp eax, 0
         jl .cont_no_bp
-        mov dword [rbx + OFF_STEP_OVER_BP], eax
-        mov dword [rbx + OFF_CONT_AFTER_STEP], 1
+        mov dword [r15 + CORE_STEP_OVER_BP], eax
+        mov dword [r15 + CORE_CONT_AFTER_STEP], 1
         imul rcx, rax, X64SwBp.SIZE
         lea r8, [rbx + OFF_SW_BPS + rcx]
         mov rdx, qword [r8 + X64SwBp.addr]
         movzx eax, byte [r8 + X64SwBp.orig_byte]
         mov byte [rdx], al
-        or qword [rbx + OFF_REGS + REG_RFLAGS], 0x100
-        jmp restore_and_iretq
+        or qword [r15 + CORE_REGS + REG_RFLAGS], 0x100
+        jmp restore_core_and_iretq
     .cont_no_bp:
-        and qword [rbx + OFF_REGS + REG_RFLAGS], ~0x100
-        jmp restore_and_iretq
+        and qword [r15 + CORE_REGS + REG_RFLAGS], ~0x100
 
-    restore_and_iretq:
+    restore_core_and_iretq:
         mov rbx, X64_RAM_BASE
-        // Optional FXRSTOR64
-        cmp dword [rbx + OFF_FXSAVE_OK], 0
-        je .no_fx_rst
-        fxrstor64 [rbx + OFF_FXSAVE]
-    .no_fx_rst:
-        // Program DR0..DR3 and DR7 (skip DR7 if stepping over SW BP)
-        cmp dword [rbx + OFF_STEP_OVER_BP], 0
+        test r14d, r14d
+        jnz .no_irq_en
+        cmp dword [r15 + CORE_STEP_OVER_BP], 0
+        jge .no_irq_en
+        cmp dword [rbx + OFF_KDP + st.KdpStubState.irq_halt_cap], 0
+        je .no_irq_en
+        call com1.irq_enable
+    .no_irq_en:
+        mov ecx, dword [rbx + OFF_FXSAVE_OK]
+        cmp ecx, 2
+        je .do_xrstor
+        cmp ecx, 1
+        jne .no_fp_rst
+        fxrstor64 [r15 + CORE_XSAVE]
+        jmp .no_fp_rst
+    .do_xrstor:
+        mov eax, dword [rbx + OFF_XCR0]
+        xor edx, edx
+        xrstor64 [r15 + CORE_XSAVE]
+    .no_fp_rst:
+        cmp dword [r15 + CORE_STEP_OVER_BP], 0
         jge .skip_dr
         lea r8, [rbx + OFF_HW_SLOTS]
         mov rax, qword [r8 + 0 * X64HwSlot.SIZE + X64HwSlot.addr]
@@ -855,75 +1382,348 @@ if_arch x86_64
         mov rax, qword [rbx + OFF_DR7_SHADOW]
         mov dr7, rax
     .skip_dr:
-        // Build IRETQ frame on stub stack: [RIP, CS, RFLAGS, RSP, SS]
+        mov ecx, r14d
+        shl ecx, 14
         mov rsp, X64_STUB_STACK
-        mov rax, qword [rbx + OFF_REGS + REG_SS]
+        sub rsp, rcx
+        mov rax, qword [r15 + CORE_REGS + REG_SS]
         push rax
-        mov rax, qword [rbx + OFF_REGS + REG_RSP]
+        mov rax, qword [r15 + CORE_REGS + REG_RSP]
         push rax
-        mov rax, qword [rbx + OFF_REGS + REG_RFLAGS]
+        mov rax, qword [r15 + CORE_REGS + REG_RFLAGS]
         push rax
-        mov rax, qword [rbx + OFF_REGS + REG_CS]
+        mov rax, qword [r15 + CORE_REGS + REG_CS]
         push rax
-        mov rax, qword [rbx + OFF_REGS + REG_RIP]
+        mov rax, qword [r15 + CORE_REGS + REG_RIP]
         push rax
 
-        // Restore all GP registers
-        mov rax, qword [rbx + OFF_REGS + REG_RAX]
-        mov rcx, qword [rbx + OFF_REGS + REG_RCX]
-        mov rdx, qword [rbx + OFF_REGS + REG_RDX]
-        mov rsi, qword [rbx + OFF_REGS + REG_RSI]
-        mov rdi, qword [rbx + OFF_REGS + REG_RDI]
-        mov rbp, qword [rbx + OFF_REGS + REG_RBP]
-        mov r8,  qword [rbx + OFF_REGS + REG_R8]
-        mov r9,  qword [rbx + OFF_REGS + REG_R9]
-        mov r10, qword [rbx + OFF_REGS + REG_R10]
-        mov r11, qword [rbx + OFF_REGS + REG_R11]
-        mov r12, qword [rbx + OFF_REGS + REG_R12]
-        mov r13, qword [rbx + OFF_REGS + REG_R13]
-        mov r14, qword [rbx + OFF_REGS + REG_R14]
-        mov r15, qword [rbx + OFF_REGS + REG_R15]
-        mov rbx, qword [rbx + OFF_REGS + REG_RBX]
+        mov rbx, r15
+        mov rax, qword [rbx + CORE_REGS + REG_RAX]
+        mov rcx, qword [rbx + CORE_REGS + REG_RCX]
+        mov rdx, qword [rbx + CORE_REGS + REG_RDX]
+        mov rsi, qword [rbx + CORE_REGS + REG_RSI]
+        mov rdi, qword [rbx + CORE_REGS + REG_RDI]
+        mov rbp, qword [rbx + CORE_REGS + REG_RBP]
+        mov r8,  qword [rbx + CORE_REGS + REG_R8]
+        mov r9,  qword [rbx + CORE_REGS + REG_R9]
+        mov r10, qword [rbx + CORE_REGS + REG_R10]
+        mov r11, qword [rbx + CORE_REGS + REG_R11]
+        mov r12, qword [rbx + CORE_REGS + REG_R12]
+        mov r13, qword [rbx + CORE_REGS + REG_R13]
+        mov r14, qword [rbx + CORE_REGS + REG_R14]
+        mov r15, qword [rbx + CORE_REGS + REG_R15]
+        mov rbx, qword [rbx + CORE_REGS + REG_RBX]
         iretq
+
+    // ---- AP 64-bit Entry Point (reached from 0x6000 trampoline) ----
+    ap_entry64:
+        mov rbx, X64_RAM_BASE
+    .ap_spin_id:
+        lock bts dword [rbx + OFF_MON_LOCK], 1
+        jc .ap_spin_id
+        mov eax, dword [rbx + OFF_ONLINE_CORES]
+        cmp eax, X64_MAX_CORES
+        jae .ap_unlock_halt
+        inc dword [rbx + OFF_ONLINE_CORES]
+        lock btr dword [rbx + OFF_MON_LOCK], 1
+        jmp .ap_id_ok
+    .ap_unlock_halt:
+        lock btr dword [rbx + OFF_MON_LOCK], 1
+    .ap_halt:
+        hlt
+        jmp .ap_halt
+    .ap_id_ok:
+        mov r14d, eax
+        mov ecx, r14d
+        shl ecx, 14
+        mov rsp, X64_STUB_STACK
+        sub rsp, rcx
+        cld
+
+        lidt [rbx + OFF_IDT_DESC]
+
+        mov r8, LAPIC_BASE
+        mov dword [r8 + 0xF0], 0x100 | X64_VEC_SPURIOUS
+        mov eax, dword [r8 + 0x20]
+        shr eax, 24
+        mov byte [rbx + OFF_APIC_TO_CORE + rax], r14b
+
+        mov ecx, dword [rbx + OFF_FXSAVE_OK]
+        test ecx, ecx
+        jz .ap_no_fp
+        mov rax, cr4
+        or rax, 0x600
+        cmp ecx, 2
+        jne .ap_set_cr4
+        or rax, 0x40000
+    .ap_set_cr4:
+        mov cr4, rax
+        cmp ecx, 2
+        jne .ap_no_fp
+        mov eax, dword [rbx + OFF_XCR0]
+        xor edx, edx
+        xor ecx, ecx
+        xsetbv
+    .ap_no_fp:
+        mov rax, 0x400
+        mov dr7, rax
+        mov rax, 0xFFFF0FF0
+        mov dr6, rax
+
+        mov r15, r14
+        shl r15, 12
+        add r15, X64_CORES_BASE
+        mov rax, qword [rbx + OFF_AP_ENTRY]
+        mov qword [r15 + CORE_REGS + REG_RIP], rax
+        mov ecx, r14d
+        shl ecx, 14
+        mov rax, X64_AP_PSTACK
+        sub rax, rcx
+        mov qword [r15 + CORE_REGS + REG_RSP], rax
+        mov qword [r15 + CORE_REGS + REG_RFLAGS], 0x202
+        mov qword [r15 + CORE_REGS + REG_CS], 0x18
+        mov qword [r15 + CORE_REGS + REG_SS], 0x20
+        mov qword [r15 + CORE_REGS + REG_DS], 0x20
+        mov qword [r15 + CORE_REGS + REG_ES], 0x20
+        mov qword [r15 + CORE_REGS + REG_DR6], 0xFFFF0FF0
+        mov qword [r15 + CORE_REGS + REG_DR7], 0x400
+        mov qword [r15 + CORE_REGS + REG_RDI], r14
+        mov dword [r15 + CORE_STEP_OVER_BP], -1
+
+        mov ecx, dword [rbx + OFF_FXSAVE_OK]
+        cmp ecx, 2
+        je .ap_init_xs
+        cmp ecx, 1
+        jne .ap_init_fp_done
+        fxsave64 [r15 + CORE_XSAVE]
+        jmp .ap_init_fp_done
+    .ap_init_xs:
+        mov eax, dword [rbx + OFF_XCR0]
+        xor edx, edx
+        xsave64 [r15 + CORE_XSAVE]
+    .ap_init_fp_done:
+        mov dword [r15 + CORE_ONLINE], 1
+        mov dword [r15 + CORE_STOPPED], 1
+        mfence
+    .ap_park:
+        mov eax, dword [r15 + CORE_RESUME_CMD]
+        test eax, eax
+        jnz .ap_wake
+        pause
+        jmp .ap_park
+    .ap_wake:
+        mov dword [r15 + CORE_RESUME_CMD], 0
+        mov dword [r15 + CORE_STOPPED], 0
+        mfence
+        jmp prepare_resume_core
+
+    // ---- Helper: probe & enable FXSAVE / XSAVE (with CPUID 0xD layout) ----
+    _init_xstate:
+        push rbx
+        push r12
+        push r13
+        mov r12, X64_RAM_BASE
+        mov eax, 1
+        cpuid
+        test edx, 0x01000000
+        jz .done
+        mov rax, cr4
+        or rax, 0x600
+        mov cr4, rax
+        mov dword [r12 + OFF_FXSAVE_OK], 1
+        mov dword [r12 + OFF_XSAVE_BYTES], 512
+
+        test ecx, 0x04000000
+        jz .save_init_fx
+        mov rax, cr4
+        or rax, 0x40000
+        mov cr4, rax
+
+        mov eax, 0x0D
+        xor ecx, ecx
+        cpuid
+        and eax, 0xE7
+        mov edx, eax
+        and edx, 0xE0
+        cmp edx, 0xE0
+        je .xcr0_ready
+        and eax, 0x07
+    .xcr0_ready:
+        or eax, 0x03
+        mov r13d, eax
+        xor edx, edx
+        xor ecx, ecx
+        xsetbv
+
+        mov eax, 0x0D
+        xor ecx, ecx
+        cpuid
+        cmp ebx, X64_XSAVE_MAX
+        jbe .xs_sz_ok
+        and r13d, 0x07
+        mov eax, r13d
+        xor edx, edx
+        xor ecx, ecx
+        xsetbv
+        mov eax, 0x0D
+        xor ecx, ecx
+        cpuid
+    .xs_sz_ok:
+        mov dword [r12 + OFF_FXSAVE_OK], 2
+        mov qword [r12 + OFF_XCR0], r13
+        mov dword [r12 + OFF_XSAVE_BYTES], ebx
+
+        lea r8, [r12 + OFF_XSTATE_LAYOUT]
+        mov qword [r8 + 0], r13
+        mov dword [r8 + 8], ebx
+        mov dword [r8 + 12], 1
+        mov r9d, 2
+    .comp_lp:
+        bt r13d, r9d
+        jnc .comp_nx
+        mov eax, 0x0D
+        mov ecx, r9d
+        cpuid
+        lea r8, [r12 + OFF_XSTATE_LAYOUT]
+        mov dword [r8 + 16 + r9 * 4], ebx
+        mov dword [r8 + 56 + r9 * 4], eax
+    .comp_nx:
+        inc r9d
+        cmp r9d, 8
+        jb .comp_lp
+
+        mov r8, X64_CORES_BASE + CORE_XSAVE
+        mov eax, r13d
+        xor edx, edx
+        xsave64 [r8]
+        jmp .done
+
+    .save_init_fx:
+        mov r8, X64_CORES_BASE + CORE_XSAVE
+        fxsave64 [r8]
+    .done:
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // ---- Helper: bring up APs via LAPIC INIT-SIPI-SIPI ----
+    _init_smp_aps:
+        push rbx
+        mov rbx, X64_RAM_BASE
+
+        lea rsi, [rel ap_tramp_bin]
+        mov rdi, X64_AP_TRAMP
+        mov ecx, 160
+    .cp_tr:
+        movzx eax, byte [rsi]
+        mov byte [rdi], al
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz .cp_tr
+
+        mov rdi, X64_AP_TRAMP + 0x100
+        mov word  [rdi + 0], 39
+        mov dword [rdi + 2], X64_AP_TRAMP + 0x110
+        mov qword [rdi + 0x10], 0x0000000000000000
+        mov qword [rdi + 0x18], 0x00CF9A000000FFFF
+        mov qword [rdi + 0x20], 0x00CF92000000FFFF
+        mov qword [rdi + 0x28], 0x00AF9A000000FFFF
+        mov qword [rdi + 0x30], 0x00CF92000000FFFF
+        lea rax, [rel ap_entry64]
+        mov qword [rdi + 0x40], rax
+
+        mov r8, LAPIC_BASE
+        mov dword [r8 + 0xF0], 0x100 | X64_VEC_SPURIOUS
+        mov dword [rbx + OFF_LAPIC_OK], 1
+
+        mov eax, dword [r8 + 0x20]
+        shr eax, 24
+        mov byte [rbx + OFF_APIC_TO_CORE + rax], 0
+
+        mov dword [r8 + 0x310], 0
+        mov dword [r8 + 0x300], 0x000C4500
+        mov ecx, 200000
+    .d1:
+        pause
+        dec ecx
+        jnz .d1
+
+        mov dword [r8 + 0x310], 0
+        mov dword [r8 + 0x300], 0x000C4606
+        mov ecx, 200000
+    .d2:
+        pause
+        dec ecx
+        jnz .d2
+
+        mov dword [r8 + 0x310], 0
+        mov dword [r8 + 0x300], 0x000C4606
+        mov ecx, 400000
+    .d3:
+        pause
+        dec ecx
+        jnz .d3
+
+        pop rbx
+        ret
 
     // ---- init_and_run(rdi=payload_entry, rsi=payload_stack) ----
     init_and_run:
-        mov r12, rdi                    // payload_entry
-        mov r13, rsi                    // payload_stack
+        xor edx, edx
+        xor ecx, ecx
+        jmp init_and_run_smp
 
-        // Zero X64StubRam and IDT
+    // ---- init_and_run_smp(rdi=bsp_entry, rsi=bsp_stack, rdx=ap_entry, rcx=flags) ----
+    init_and_run_smp:
+        mov r12, rdi
+        mov r13, rsi
+        mov r14, rdx
+        mov r15, rcx
+
         mov rdi, X64_RAM_BASE
         xor eax, eax
         mov ecx, X64_RAM_TOTAL >> 3
+        rep stosq
+        mov rdi, X64_CORES_BASE
+        mov ecx, (X64_MAX_CORES * X64_CORE_STRIDE) >> 3
         rep stosq
         mov rdi, X64_IDT_BASE
         mov ecx, 4096 >> 3
         rep stosq
 
-        // Mask legacy 8259 PIC IRQs (0x21 master, 0xA1 slave) so PIT IRQ0 cannot alias vector 0x08
-        mov al, 0xFF
+        mov rbx, X64_RAM_BASE
+        mov qword [rbx + OFF_DR7_SHADOW], 0x400
+        mov dword [rbx + OFF_ONLINE_CORES], 1
+        mov dword [rbx + OFF_MON_OWNER], 0
+        mov dword [rbx + OFF_MON_LOCK], 1
+        mov qword [rbx + OFF_AP_ENTRY], r14
+        mov dword [rbx + OFF_INIT_FLAGS], r15d
+
+        // Remap 8259 PIC: Master -> 0x20..0x27, Slave -> 0x28..0x2F, unmask IRQ4 (COM1) only
+        mov al, 0x11
+        out 0x20, al
+        out 0xA0, al
+        mov al, 0x20
+        out 0x21, al
+        mov al, 0x28
+        out 0xA1, al
+        mov al, 0x04
+        out 0x21, al
+        mov al, 0x02
+        out 0xA1, al
+        mov al, 0x01
         out 0x21, al
         out 0xA1, al
+        mov al, 0xEF
+        out 0x21, al
+        mov al, 0xFF
+        out 0xA1, al
 
-        // Initialize COM1 UART
         call com1.init
+        call _init_xstate
 
-        // Check CPUID.1:EDX[24] (FXSR) and enable CR4.OSFXSR (bit 9)
-        // Note: CPUID clobbers EAX, EBX, ECX, EDX!
-        mov eax, 1
-        cpuid
-        mov rbx, X64_RAM_BASE
-        mov dword [rbx + OFF_STEP_OVER_BP], -1
-        mov qword [rbx + OFF_DR7_SHADOW], 0x400
-        test edx, 0x01000000
-        jz .no_fxsr
-        mov rax, cr4
-        or rax, 0x200                   // CR4.OSFXSR
-        mov cr4, rax
-        mov dword [rbx + OFF_FXSAVE_OK], 1
-        fxsave64 [rbx + OFF_FXSAVE]
-    .no_fxsr:
-        // Install IDT gates
         mov edi, 1
         lea rsi, [rel isr_db]
         call _set_idt_gate
@@ -945,22 +1745,73 @@ if_arch x86_64
         mov edi, 14
         lea rsi, [rel isr_pf]
         call _set_idt_gate
+        mov edi, X64_VEC_IRQ4
+        lea rsi, [rel isr_irq4]
+        call _set_idt_gate
+        mov edi, X64_VEC_IPI_STOP
+        lea rsi, [rel isr_ipi_stop]
+        call _set_idt_gate
+        mov edi, X64_VEC_SPURIOUS
+        lea rsi, [rel isr_spurious]
+        call _set_idt_gate
 
-        // Load IDT
         mov word  [rbx + OFF_IDT_DESC + 0], 4095
         mov qword [rbx + OFF_IDT_DESC + 2], X64_IDT_BASE
         lidt [rbx + OFF_IDT_DESC]
 
-        // Clear DR7/DR6
         mov rax, 0x400
         mov dr7, rax
         mov rax, 0xFFFF0FF0
         mov dr6, rax
 
-        // Populate KdpStubState
+        mov r9, X64_CORES_BASE
+        mov dword [r9 + CORE_ONLINE], 1
+        mov dword [r9 + CORE_STOPPED], 1
+        mov dword [r9 + CORE_STEP_OVER_BP], -1
+        mov qword [r9 + CORE_REGS + REG_RIP], r12
+        mov qword [r9 + CORE_REGS + REG_RSP], r13
+        mov rax, 0x002
+        test r15d, 2
+        jz .if_done
+        or rax, 0x200
+    .if_done:
+        mov qword [r9 + CORE_REGS + REG_RFLAGS], rax
+        test r15d, 4
+        jnz .mode32
+        mov qword [r9 + CORE_REGS + REG_CS], 0x18
+        mov qword [r9 + CORE_REGS + REG_SS], 0x20
+        mov qword [r9 + CORE_REGS + REG_DS], 0x20
+        mov qword [r9 + CORE_REGS + REG_ES], 0x20
+        jmp .mode_done
+    .mode32:
+        mov qword [r9 + CORE_REGS + REG_CS], 0x08
+        mov qword [r9 + CORE_REGS + REG_SS], 0x10
+        mov qword [r9 + CORE_REGS + REG_DS], 0x10
+        mov qword [r9 + CORE_REGS + REG_ES], 0x10
+    .mode_done:
+        mov qword [r9 + CORE_REGS + REG_DR6], 0xFFFF0FF0
+        mov qword [r9 + CORE_REGS + REG_DR7], 0x400
+
+        test r15d, 1
+        jz .no_smp
+        test r14, r14
+        jz .no_smp
+        call _init_smp_aps
+    .no_smp:
+
         lea r8, [rbx + OFF_KDP]
         mov qword [r8 + st.KdpStubState.session_gen], 1
+        test r15d, 4
+        jnz .desc32
         mov dword [r8 + st.KdpStubState.arch_id], proto.KDP_ARCH_X86_64
+        mov dword [r8 + st.KdpStubState.ptr_bytes], 8
+        mov dword [r8 + st.KdpStubState.mode_bits], 64
+        jmp .desc_mode_ok
+    .desc32:
+        mov dword [r8 + st.KdpStubState.arch_id], proto.KDP_ARCH_X86_32
+        mov dword [r8 + st.KdpStubState.ptr_bytes], 4
+        mov dword [r8 + st.KdpStubState.mode_bits], 32
+    .desc_mode_ok:
         mov dword [r8 + st.KdpStubState.priv_level], 0
         mov dword [r8 + st.KdpStubState.hw_bp_slots], X64_MAX_HW_SLOTS
         mov dword [r8 + st.KdpStubState.hw_wp_slots], X64_MAX_HW_SLOTS
@@ -968,11 +1819,19 @@ if_arch x86_64
         mov dword [r8 + st.KdpStubState.core_reg_bytes], X64_CORE_BYTES
         mov eax, dword [rbx + OFF_FXSAVE_OK]
         mov dword [r8 + st.KdpStubState.fp_simd_cap], eax
-        test eax, eax
-        jz .fp_sz_zero
-        mov dword [r8 + st.KdpStubState.fp_reg_bytes], 512
-    .fp_sz_zero:
+        mov eax, dword [rbx + OFF_XSAVE_BYTES]
+        mov dword [r8 + st.KdpStubState.fp_reg_bytes], eax
         mov dword [r8 + st.KdpStubState.max_frame], st.KDP_STUB_MAX_FRAME
+        mov eax, dword [rbx + OFF_ONLINE_CORES]
+        mov dword [r8 + st.KdpStubState.online_cores], eax
+        mov ecx, eax
+        mov eax, 1
+        shl eax, cl
+        dec eax
+        mov dword [r8 + st.KdpStubState.ack_mask], eax
+        mov dword [r8 + st.KdpStubState.irq_halt_cap], 1
+        mov dword [r8 + st.KdpStubState.ksp1_cap], 1
+        mov dword [r8 + st.KdpStubState.x86_modes_cap], 7
 
         lea rax, [rel com1.putc]
         mov qword [r8 + st.KdpStubState.fn_putc], rax
@@ -998,23 +1857,19 @@ if_arch x86_64
         mov qword [r8 + st.KdpStubState.fn_wp_clear], rax
         lea rax, [rel cb_detach]
         mov qword [r8 + st.KdpStubState.fn_detach], rax
+        lea rax, [rel cb_bp_set_cond]
+        mov qword [r8 + st.KdpStubState.fn_bp_set_cond], rax
+        lea rax, [rel cb_select_core]
+        mov qword [r8 + st.KdpStubState.fn_select_core], rax
 
-        // Initialize initial payload register context (IF=0 for deterministic bare-metal execution)
-        mov qword [rbx + OFF_REGS + REG_RIP], r12
-        mov qword [rbx + OFF_REGS + REG_RSP], r13
-        mov qword [rbx + OFF_REGS + REG_RFLAGS], 0x002
-        mov qword [rbx + OFF_REGS + REG_CS], 0x18
-        mov qword [rbx + OFF_REGS + REG_SS], 0x20
-        mov qword [rbx + OFF_REGS + REG_DR6], 0xFFFF0FF0
-        mov qword [rbx + OFF_REGS + REG_DR7], 0x400
-
-        // Enter initial stop (send_notify=0 so we wait cleanly for host HELLO)
+        xor r14d, r14d
+        mov r15, X64_CORES_BASE
         mov rdi, X64_RAM_BASE + OFF_KDP
         mov esi, proto.KDP_STOP_INIT
         mov rdx, r12
         xor ecx, ecx
         xor r8d, r8d
         call srv.enter_stop
-        jmp prepare_resume
+        jmp owner_handle_resume
 end
 end

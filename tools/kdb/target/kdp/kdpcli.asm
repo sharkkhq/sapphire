@@ -453,7 +453,7 @@ run_selftest:
     lea rdi, [g_cli]
     mov esi, proto.KDP_BANK_FP
     lea rdx, [g_fp_regs]
-    mov ecx, 600
+    mov ecx, 3072
     call kcli.kdp_read_regs
     cmp rax, 512
     jge .regs_ok
@@ -801,9 +801,9 @@ rw_start:
 file_end:
 
 region bss, address=file_end
-    g_cli:           reserve u8[2152], align=8
+    g_cli:           reserve u8[7280], align=8
     g_regs:          reserve u8[512],  align=8
-    g_fp_regs:       reserve u8[600],  align=8
+    g_fp_regs:       reserve u8[3072], align=8
     g_mem_buf:       reserve u8[64],   align=8
     g_unit_src:      reserve u8[512],  align=8
     g_unit_enc:      reserve u8[512],  align=8
@@ -814,6 +814,6 @@ region bss, address=file_end
     g_unmapped_addr: reserve u64,      align=8
     g_done_addr:     reserve u64,      align=8
     g_sw_bp_id:      reserve u64,      align=8
-    g_stub_test:     reserve u8[3912], align=8
+    g_stub_test:     reserve u8[14224], align=8
 bss_end:
 end

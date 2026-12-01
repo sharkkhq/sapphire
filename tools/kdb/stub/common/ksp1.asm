@@ -421,7 +421,8 @@ if_arch x86_64
         je .store_i64
     .sdiv_ok:
         mov rax, r8
-        cqo
+        mov rdx, rax
+        sar rdx, 63
         idiv r9
         mov r8, rax
         jmp .store_i64
@@ -437,7 +438,8 @@ if_arch x86_64
         jmp .store_i64
     .smod_ok:
         mov rax, r8
-        cqo
+        mov rdx, rax
+        sar rdx, 63
         idiv r9
         mov r8, rdx
     .store_i64:
@@ -643,7 +645,9 @@ if_arch x86_64
         lea rbp, [rsp + rcx]
         cmp dword [rbp + 0], KSP_VAL_UNKNOWN
         je .step
-        neg qword [rbp + 8]
+        mov rax, qword [rbp + 8]
+        neg rax
+        mov qword [rbp + 8], rax
         mov dword [rbp + 0], KSP_VAL_I64
         jmp .step
     .op_lnot:

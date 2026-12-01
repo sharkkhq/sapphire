@@ -50,7 +50,7 @@ align 4
 boot_dap:
     byte 16                     // DAP size
     byte 0                      // reserved
-    word 63                     // sector count (63 * 512 = 32,256 bytes)
+    word 80                     // sector count (80 * 512 = 40,960 bytes)
     word 0x7E00                 // destination offset
     word 0x0000                 // destination segment
     qword 1                     // starting LBA = 1
@@ -83,18 +83,20 @@ pm32_entry:
     mov ss, ax
     mov esp, 0x7C00
 
-    // Zero PAE page tables at 0x20000..0x22FFF (12 KiB = 3072 dwords)
+    // Zero PAE page tables at 0x20000..0x23FFF (16 KiB = 4096 dwords)
     mov edi, 0x20000
     xor eax, eax
-    mov ecx, 3072
+    mov ecx, 4096
     rep stosd
 
     // PML4[0] -> PDPT at 0x21000
     mov dword [0x20000], 0x21003
-    // PDPT[0] -> PD at 0x22000
+    // PDPT[0] -> PD at 0x22000 (0x00000000..0x3FFFFFFF)
     mov dword [0x21000], 0x22003
+    // PDPT[3] -> PD_hi at 0x23000 (0xC0000000..0xFFFFFFFF, for LAPIC at 0xFEE00000)
+    mov dword [0x21018], 0x23003
     // PD[0..15] -> 16 x 2 MiB identity-mapped pages (0x00000000..0x01FFFFFF = 32 MiB)
-    // Addresses >= 0x02000000 are unmapped (trigger #PF for fault-safe read tests)
+    // Addresses 0x02000000..0xFEDFFFFF (incl. 0x40000000) remain unmapped for #PF fault-safe tests
     mov edi, 0x22000
     mov eax, 0x00000083         // Present | Writable | PS (2 MiB)
     mov ecx, 16
@@ -105,6 +107,11 @@ pm32_entry:
     add edi, 8
     dec ecx
     jnz .pt_lp
+
+    // PD_hi[503] -> 2 MiB uncacheable identity map for LAPIC at 0xFEE00000
+    // (0xFEE00000 - 0xC0000000) >> 21 = 503; 503 * 8 = 4024 = 0xFB8
+    mov dword [0x23FB8], 0xFEE0009B   // Present | Writable | PWT | PCD | PS
+    mov dword [0x23FBC], 0
 
     // Load CR3 = PML4
     mov eax, 0x20000
