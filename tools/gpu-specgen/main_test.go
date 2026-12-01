@@ -201,3 +201,65 @@ func TestFreedrenoConflictAndNonChipStripe(t *testing.T) {
 		t.Errorf("unexpected filtered reg UNRELATED_REG in:\n%s", bsAsm)
 	}
 }
+
+func TestKhdFromAsm(t *testing.T) {
+	amdSrc := `
+BOTTOM_OF_PIPE_TS = 0x28
+COMPUTE_PGM_RSRC1 = 0xb848
+COMPUTE_PGM_RSRC1_VGPRS_SHIFT = 0
+COMPUTE_PGM_RSRC1_VGPRS_MASK = 0x3f
+COMPUTE_PGM_RSRC1_MEM_ORDERED_SHIFT = 30
+COMPUTE_PGM_RSRC1_MEM_ORDERED_MASK = 0x40000000
+CB_COLOR0_BASE = 0x28c60
+`
+	consts, err := parseAsmRegConstants(strings.NewReader(amdSrc))
+	if err != nil {
+		t.Fatalf("parseAsmRegConstants failed: %v", err)
+	}
+	regs := buildKhdRegsFromAsm(consts, "amd")
+	if len(regs) != 2 {
+		t.Fatalf("got %d regs, want 2: %+v", len(regs), regs)
+	}
+	if regs[0].Name != "COMPUTE_PGM_RSRC1" || regs[0].SpaceExpr != "khd.KHD_SPACE_AMD_SH" {
+		t.Fatalf("unexpected regs[0]: %+v", regs[0])
+	}
+	if len(regs[0].Fields) != 2 || regs[0].Fields[0].Name != "VGPRS" || regs[0].Fields[0].Width != 6 {
+		t.Fatalf("unexpected fields on regs[0]: %+v", regs[0].Fields)
+	}
+	if regs[1].Name != "CB_COLOR0_BASE" || regs[1].SpaceExpr != "khd.KHD_SPACE_AMD_CONTEXT" {
+		t.Fatalf("unexpected regs[1]: %+v", regs[1])
+	}
+	asm := string(formatKhdRegsAsm(regs, "test", "amd_"))
+	for _, want := range []string{
+		"amd_REG_COUNT   = 2",
+		"amd_FIELD_COUNT = 2",
+		"region regs(base)",
+		"region fields(base)",
+		"region strings",
+		`"COMPUTE_PGM_RSRC1"`,
+	} {
+		if !strings.Contains(asm, want) {
+			t.Errorf("missing %q in:\n%s", want, asm)
+		}
+	}
+
+	adrenoSrc := `
+FMT6_8_8_8_8_UNORM = 0x30
+SP_CS_CNTL_0_OFFSET = 0xa9b0
+SP_CS_CNTL_0_THREADMODE_SHIFT = 0
+SP_CS_CNTL_0_THREADMODE_MASK = 0x1
+SP_CS_CNTL_0_FULLREGFOOTPRINT_SHIFT = 7
+SP_CS_CNTL_0_FULLREGFOOTPRINT_MASK = 0x1f80
+`
+	aconsts, err := parseAsmRegConstants(strings.NewReader(adrenoSrc))
+	if err != nil {
+		t.Fatalf("parseAsmRegConstants adreno failed: %v", err)
+	}
+	aregs := buildKhdRegsFromAsm(aconsts, "adreno")
+	if len(aregs) != 1 || aregs[0].Name != "SP_CS_CNTL_0" || aregs[0].Offset != 0xa9b0 {
+		t.Fatalf("unexpected adreno regs: %+v", aregs)
+	}
+	if len(aregs[0].Fields) != 2 || aregs[0].Fields[1].Width != 6 {
+		t.Fatalf("unexpected adreno fields: %+v", aregs[0].Fields)
+	}
+}
