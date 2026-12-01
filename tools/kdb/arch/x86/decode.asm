@@ -61,7 +61,7 @@ if_arch x86_64
         stack_net 0
     end
     contract _dec_read_imm8_sext_op
-        inputs    rdi, r12, r13, r14
+        inputs    rdi, r12, r13, r14, r15
         outputs   rdx, r14
         clobbers  rax, flags
         stack_max 8
@@ -1132,12 +1132,21 @@ if_arch x86_64
     .rio_ret:
         ret
 
-    // .read_imm8_sext_op(rdi=op*) -> edx=err
+    // .read_imm8_sext_op(rdi=op*) -> edx=err (sign-extended to osize)
     _dec_read_imm8_sext_op:
         call _dec_read_u8
         test edx, edx
         jnz .riso_ret
         movsx rax, al
+        cmp byte [r15 + t.X86Insn.osize], 8
+        je .riso_st
+        cmp byte [r15 + t.X86Insn.osize], 2
+        je .riso_16
+        mov eax, eax
+        jmp .riso_st
+    .riso_16:
+        and eax, 0xFFFF
+    .riso_st:
         mov byte [rdi + t.X86Operand.kind], t.OP_IMM
         mov byte [rdi + t.X86Operand.size], 1
         mov qword [rdi + t.X86Operand.imm_or_disp], rax
@@ -3087,7 +3096,31 @@ if_arch x86_64
         je .x87_unk
         cmp dl, 3
         je .x87_unk
+        cmp dl, 4
+        je .x87_dc_subr
+        cmp dl, 5
+        je .x87_dc_sub
+        cmp dl, 6
+        je .x87_dc_divr
+        cmp dl, 7
+        je .x87_dc_div
         lea eax, [edx + tbl.MN_FADD]
+        mov ecx, tbl.ENC_X87_STI_ST0
+        jmp .x87_mk_r
+    .x87_dc_subr:
+        mov eax, tbl.MN_FSUBR
+        mov ecx, tbl.ENC_X87_STI_ST0
+        jmp .x87_mk_r
+    .x87_dc_sub:
+        mov eax, tbl.MN_FSUB
+        mov ecx, tbl.ENC_X87_STI_ST0
+        jmp .x87_mk_r
+    .x87_dc_divr:
+        mov eax, tbl.MN_FDIVR
+        mov ecx, tbl.ENC_X87_STI_ST0
+        jmp .x87_mk_r
+    .x87_dc_div:
+        mov eax, tbl.MN_FDIV
         mov ecx, tbl.ENC_X87_STI_ST0
         jmp .x87_mk_r
     .x87_de_r:
