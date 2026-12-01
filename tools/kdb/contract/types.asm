@@ -56,8 +56,13 @@ CPU_FEAT_AVX2  = 16
 CPU_FEAT_FMA3  = 32
 CPU_FEAT_SHANI = 64
 
-// ---- RFLAGS Preserved Mask (OF|DF|SF|ZF|AF|PF|CF) ----
-RFLAGS_CONTRACT_MASK = 0x0CD5
+// ---- RFLAGS / PSTATE Preserved Masks ----
+RFLAGS_CONTRACT_MASK = 0x0CD5           // x86-64 OF|DF|SF|ZF|AF|PF|CF
+A64_NZCV_MASK        = 0xF0000000       // AArch64 N|Z|C|V
+
+// ---- Contract Target Architecture ----
+CT_ARCH_X86_64       = 0
+CT_ARCH_AARCH64      = 1
 
 // ---- Vector Clobber Width Tags ----
 VEC_W_XMM = 128
@@ -111,15 +116,15 @@ struct ContractActivation
     entry_xstate_bv:      u64   // +136 XSTATE_BV at entry
     poison_active:        u32   // +144 1 if stack poison was painted
     mode_exact:           u32   // +148 1 if offline exact trace, 0 if live entry/exit
-    rec_depth:            u32   // +152 recursion depth for this contract_idx
-    pad0:                 u32   // +156
-    entry_gp:             u8[128]  // +160..+287: 16 * u64 (rax..r15 in x86 index 0..15)
-    entry_vec:            u8[2048] // +288..+2335: normalized XMM/YMM/ZMM state
-    pad1:                 u8[32]   // +2336..+2367: align to 2368
+    rec_depth:            u32   // +152 recursion depth for this contract_idx (within tid)
+    tid:                  u32   // +156 owning thread ID (0 = single-threaded/default)
+    entry_gp:             u8[256]  // +160..+415: x86-64 gp[0..15] (128B) or AArch64 x0..x30+sp (256B)
+    entry_vec:            u8[2048] // +416..+2463: normalized XMM/YMM/ZMM state
+    pad1:                 u8[32]   // +2464..+2495: align to 2496
 end
-assert ContractActivation.SIZE == 2368
+assert ContractActivation.SIZE == 2496
 assert ContractActivation.entry_gp == 160
-assert ContractActivation.entry_vec == 288
+assert ContractActivation.entry_vec == 416
 
 // ---- Finding Record (96 bytes) ----
 struct ContractFinding
@@ -166,7 +171,7 @@ struct ContractStats
 end
 assert ContractStats.SIZE == 64
 
-// ---- Engine State (128 bytes, caller-owned) ----
+// ---- Engine State (136 bytes, caller-owned) ----
 struct ContractEngine
     kdbg_view:    u64   // +0   KdbgView*
     acts_buf:     u64   // +8   ContractActivation[max_acts]
@@ -180,8 +185,10 @@ struct ContractEngine
     load_bias:    u64   // +48
     poison_bytes: u64   // +56
     stats:        u8[64] // +64..+127 ContractStats
+    cur_tid:      u32   // +128 active stopping thread ID for per-thread stacks (0=single)
+    arch:         u32   // +132 CT_ARCH_X86_64 or CT_ARCH_AARCH64
 end
-assert ContractEngine.SIZE == 128
+assert ContractEngine.SIZE == 136
 assert ContractEngine.stats == 64
 
 // ---- Register Snapshot for Offline Trace Interop (416 bytes) ----

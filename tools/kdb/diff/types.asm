@@ -132,3 +132,112 @@ struct GpuDiffPacket
     reg_val_dword:  u32 // +60  register value dword (for single REG_WRITE)
 end
 assert GpuDiffPacket.SIZE == 64
+
+// ---- Per-Step Instruction Bytes Record (KTR_CHUNK_CODE payload) ----
+KTR_STEP_CODE_MAGIC = 0x4353444B    // "KDSC"
+struct KtrStepCode
+    step_idx: u64       // +0   0-based step index matching KTR_CHUNK_REG_IMAGE order
+    pc:       u64       // +8   instruction PC
+    insn_len: u8        // +16  valid byte count (1..15 for x86-64, 4 for AArch64, 0 if unreadable)
+    bytes:    u8[15]    // +17..+31  raw instruction bytes
+end
+assert KtrStepCode.SIZE == 32
+
+// ---- Backward Dynamic Data-Dependence Slicing Types ----
+SLICE_MAX_STEPS     = 8192
+SLICE_MAX_NODES     = 512
+SLICE_MAX_MEM       = 32
+SLICE_MAX_DELTAS    = 8192
+
+// SliceNode.kind
+SLICE_DEF_REG       = 1
+SLICE_DEF_MEM       = 2
+
+// Slice completeness / incomplete reasons
+SLICE_COMPLETE      = 0
+SLICE_INC_NO_CODE   = 1
+SLICE_INC_NO_DELTAS = 2
+SLICE_INC_UNK_MEM   = 3
+SLICE_INC_DECODE    = 4
+SLICE_INC_OVERFLOW  = 5
+
+// One dynamic slice step (64 bytes)
+struct SliceNode
+    step:         u64   // +0   trace step index
+    pc:           u64   // +8   instruction PC
+    file_hash:    u64   // +16  FNV-1a hash of source basename
+    sym_hash:     u64   // +24  FNV-1a hash of enclosing symbol
+    sym_name_ptr: u64   // +32  NUL-terminated symbol name pointer (in KdbgView) or 0
+    val:          u64   // +40  ASLR-normalized post-step value produced
+    old_val:      u64   // +48  ASLR-normalized pre-step value
+    line:         u32   // +56  1-based source line
+    kind:         u32   // +60  SLICE_DEF_REG or SLICE_DEF_MEM
+end
+assert SliceNode.SIZE == 64
+
+// Compact parsed memory delta entry indexed by step (32 bytes)
+struct SliceMemDelta
+    step:     u64       // +0
+    addr:     u64       // +8
+    new_val:  u64       // +16  up to 8 bytes little-endian
+    len:      u32       // +24  byte length (0 => unknown/whole-memory)
+    flags:    u32       // +28  bit 0 = unknown (DELTA_MEM_UNKNOWN)
+end
+assert SliceMemDelta.SIZE == 32
+
+// Caller-supplied workspace for slicing one trace side
+struct SliceWork
+    snap_ptrs:  u8[SLICE_MAX_STEPS * 8]         // u64[8192] pointers into KTR buffer
+    code_ptrs:  u8[SLICE_MAX_STEPS * 8]         // u64[8192] pointers to KtrStepCode
+    deltas:     u8[SLICE_MAX_DELTAS * SliceMemDelta.SIZE]
+    nodes:      u8[SLICE_MAX_NODES * SliceNode.SIZE]
+end
+
+// Input descriptor for diff_slice_trace (64 bytes)
+struct SliceSideIn
+    kdbg_view:   u64    // +0   KdbgView*
+    ktr_buf:     u64    // +8   KTR buffer pointer
+    ktr_len:     u64    // +16  KTR buffer byte length
+    work:        u64    // +24  SliceWork*
+    start_step:  u64    // +32  step index of first divergence anchor
+    seed_regs:   u64    // +40  bitmask of GP register(s) that diverged at start_step
+    arch:        u32    // +48  DIFF_ARCH_X86_64 or DIFF_ARCH_AARCH64
+    pad0:        u32    // +52
+    load_bias:   u64    // +56  ELF load bias (0 for fixed-org binaries)
+end
+assert SliceSideIn.SIZE == 64
+
+// Output summary of slicing one trace side (48 bytes)
+struct SliceTraceOut
+    nodes_ptr:         u64 // +0  points to work.nodes (chronological order)
+    node_count:        u32 // +8
+    incomplete:        u32 // +12 0=complete, 1=incomplete
+    incomplete_reason: u32 // +16 SLICE_INC_*
+    has_deltas:        u32 // +20 1 if KDRD delta chunk(s) present
+    has_code:          u32 // +24 1 if KTR_CHUNK_CODE chunk(s) present
+    total_steps:       u32 // +28
+    incomplete_step:   u64 // +32 step where slicing stopped due to unknown/missing info
+    base_sp:           u64 // +40 initial SP for ASLR normalization
+end
+assert SliceTraceOut.SIZE == 48
+
+// Cross-architecture aligned root-cause result (96 bytes)
+struct SliceRootCause
+    found:             u32 // +0  1 if root cause identified, 0 if none/incomplete
+    incomplete:        u32 // +4  1 if either side incomplete before root cause
+    incomplete_side:   u32 // +8  0=none, 1=A, 2=B, 3=both
+    incomplete_reason: u32 // +12 SLICE_INC_*
+    line_a:            u32 // +16
+    line_b:            u32 // +20
+    pc_a:              u64 // +24
+    pc_b:              u64 // +32
+    val_a:             u64 // +40
+    val_b:             u64 // +48
+    step_a:            u64 // +56
+    step_b:            u64 // +64
+    sym_name_a:        u64 // +72
+    sym_name_b:        u64 // +80
+    slice_len_a:       u32 // +88
+    slice_len_b:       u32 // +92
+end
+assert SliceRootCause.SIZE == 96

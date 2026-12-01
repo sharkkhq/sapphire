@@ -463,10 +463,21 @@ ct_live_run:
 
     mov eax, dword [r15 + LiveWork.ctx + kapi.TargetCtx.stop_reason]
     cmp eax, kapi.STOP_SW_BP
+    je .lr_sw_bp
+    // Suppress queued SIGSTOP left over from all-stop tgkill on a racing thread
+    cmp eax, kapi.STOP_SIGNAL
     jne .lr_sig_stop
+    cmp dword [r15 + LiveWork.ctx + kapi.TargetCtx.stop_sig], pt.SIGSTOP
+    jne .lr_sig_stop
+    mov dword [r15 + LiveWork.ctx + kapi.TargetCtx.pending_sig], 0
+    jmp .lr_loop
+.lr_sw_bp:
 
-    // Fetch GP + XSTATE
+    // Bind per-thread activation stack to the stopping thread's TID (TargetCtx.pid)
     mov edi, dword [r15 + LiveWork.ctx + kapi.TargetCtx.pid]
+    mov dword [rbx + ct.ContractEngine.cur_tid], edi
+
+    // Fetch GP + XSTATE for stopping thread
     mov rsi, rsp
     call ptc.get_regs
     test rax, rax
@@ -476,7 +487,7 @@ ct_live_run:
     mov rsi, rsp
     call eng.ct_user_regs_to_gp
 
-    mov edi, dword [r15 + LiveWork.ctx + kapi.TargetCtx.pid]
+    mov edi, dword [rbx + ct.ContractEngine.cur_tid]
     lea rsi, [r15 + LiveWork.xs_buf]
     mov edx, 4096
     call xs.fetch_xstate
@@ -528,7 +539,7 @@ ct_live_run:
     cmp dword [rax + ct.ContractActivation.poison_active], 0
     je .lr_do_exit
     mov r8, qword [rsp + 560 + 8]
-    mov edi, dword [r8 + LiveWork.ctx + kapi.TargetCtx.pid]
+    mov edi, dword [rbx + ct.ContractEngine.cur_tid]
     mov rsi, qword [rax + ct.ContractActivation.poison_base]
     mov rdx, qword [rax + ct.ContractActivation.poison_len]
     lea rcx, [r8 + LiveWork.psn_buf]
@@ -572,8 +583,7 @@ ct_live_run:
 
 .lr_ent_hit:
     mov r15, rax                // EntryBpRec*
-    mov r8, qword [rsp + 560]
-    mov edi, dword [r8 + LiveWork.ctx + kapi.TargetCtx.pid]
+    mov edi, dword [rbx + ct.ContractEngine.cur_tid]
     mov rsi, r14
     lea rdx, [rsp + 512]
     mov ecx, 8
@@ -659,8 +669,7 @@ ct_live_run:
     test dword [rax + kdbg.CT_FLAGS], ct.CT_F_HAS_STACK_MAX
     jz .lr_en_retbp
 
-    mov r8, qword [rsp + 560 + 8]
-    mov edi, dword [r8 + LiveWork.ctx + kapi.TargetCtx.pid]
+    mov edi, dword [rbx + ct.ContractEngine.cur_tid]
     mov rsi, r14
     mov rdx, rcx
     call ct_live_paint_poison

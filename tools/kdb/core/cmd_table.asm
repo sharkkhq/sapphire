@@ -47,7 +47,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 30720
+        stack_max 6464
         stack_net 0
     end
     contract cmd_reg_init
@@ -89,7 +89,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
-        stack_max 30976
+        stack_max 6512
         stack_net 0
     end
     contract cmd_format_help_line

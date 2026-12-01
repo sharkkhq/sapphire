@@ -13,6 +13,13 @@ end
 KS_VERIFY_MAX_WORD_INSNS = 1024
 
 if_arch x86_64
+    contract ks_verify_ws
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 240
+        stack_net 0
+    end
     contract ks_verify
         inputs    rdi, rsi, rdx
         outputs   rax
@@ -101,53 +108,65 @@ ks_op_pred_ok:
     byte 0                                     // 60     (no OP_CMD)
 end
 
-// Stack frame layout for ks_verify (total sub rsp = 2240 bytes):
-//   [rsp + 0 .. 2047]     depths: i16[1024]
-//   [rsp + 2048 .. 2111]  loop_stk: 8 entries x 8 bytes = { begin_idx:u16, end_idx:u16, saved_depth:i16, kind:u16 }
-//   [rsp + 2112]          err_out: u64
-//   [rsp + 2120]          img_len: u64
-//   [rsp + 2128]          word_tbl_ptr: u64
-//   [rsp + 2136]          code_ptr: u64
-//   [rsp + 2144]          const_ptr: u64
-//   [rsp + 2152]          word_count: u32
-//   [rsp + 2156]          insn_count: u32
-//   [rsp + 2160]          const_count: u32
-//   [rsp + 2164]          str_bytes: u32
-//   [rsp + 2168]          profile: u32
-//   [rsp + 2172]          max_stack_cap: u32
-//   [rsp + 2176]          cur_word: u32
-//   [rsp + 2180]          cur_code_len: u32
-//   [rsp + 2184]          cur_out_arity: u32
-//   [rsp + 2188]          loop_sp: u32
-//   [rsp + 2192]          word_code_base: u64
-//   [rsp + 2200]          total_bytes: u32
-//   [rsp + 2204]          pad: u32
+// Stack frame layout for ks_verify_ws (total sub rsp = 184 bytes; 6 pushes 48 + 8 ret + 184 = 240, 16B aligned):
+//   [rsp + 0 .. 63]       loop_stk: 8 entries x 8 bytes = { begin_idx:u16, end_idx:u16, saved_depth:i16, kind:u16 }
+//   [rsp + 64]            err_out: u64
+//   [rsp + 72]            img_len: u64
+//   [rsp + 80]            word_tbl_ptr: u64
+//   [rsp + 88]            code_ptr: u64
+//   [rsp + 96]            const_ptr: u64
+//   [rsp + 104]           word_count: u32
+//   [rsp + 108]           insn_count: u32
+//   [rsp + 112]           const_count: u32
+//   [rsp + 116]           str_bytes: u32
+//   [rsp + 120]           profile: u32
+//   [rsp + 124]           max_stack_cap: u32
+//   [rsp + 128]           cur_word: u32
+//   [rsp + 132]           cur_code_len: u32
+//   [rsp + 136]           cur_out_arity: u32
+//   [rsp + 140]           loop_sp: u32
+//   [rsp + 144]           word_code_base: u64
+//   [rsp + 152]           total_bytes: u32
+//   [rsp + 156]           depths_cap: u32
+//   [rsp + 160]           depths_ptr: u64
 
-V_LOOP_STK   = 2048
-V_ERR_OUT    = 2112
-V_IMG_LEN    = 2120
-V_WORD_TBL   = 2128
-V_CODE_PTR   = 2136
-V_CONST_PTR  = 2144
-V_WORD_CNT   = 2152
-V_INSN_CNT   = 2156
-V_CONST_CNT  = 2160
-V_STR_BYTES  = 2164
-V_PROFILE    = 2168
-V_MAX_STK    = 2172
-V_CUR_WORD   = 2176
-V_CUR_CLEN   = 2180
-V_CUR_OUT    = 2184
-V_LOOP_SP    = 2188
-V_WCODE_BASE = 2192
-V_TOTAL_B    = 2200
-V_FRAME      = 2248
+V_LOOP_STK   = 0
+V_ERR_OUT    = 64
+V_IMG_LEN    = 72
+V_WORD_TBL   = 80
+V_CODE_PTR   = 88
+V_CONST_PTR  = 96
+V_WORD_CNT   = 104
+V_INSN_CNT   = 108
+V_CONST_CNT  = 112
+V_STR_BYTES  = 116
+V_PROFILE    = 120
+V_MAX_STK    = 124
+V_CUR_WORD   = 128
+V_CUR_CLEN   = 132
+V_CUR_OUT    = 136
+V_LOOP_SP    = 140
+V_WCODE_BASE = 144
+V_TOTAL_B    = 152
+V_DEPTHS_CAP = 156
+V_DEPTHS_PTR = 160
+V_FRAME      = 184
 
 region text, align=16
 if_arch x86_64
 
 // ks_verify(rdi=img_ptr, rsi=img_len, rdx=err_out) -> rax = KS_OK or negative KS_ERR_*
+// Convenience wrapper using a 2 KiB stack depths buffer (supports up to 1024 insns/word).
 ks_verify:
+    sub rsp, 2056
+    mov rcx, rsp
+    mov r8d, KS_VERIFY_MAX_WORD_INSNS
+    call ks_verify_ws
+    add rsp, 2056
+    ret
+
+// ks_verify_ws(rdi=img_ptr, rsi=img_len, rdx=err_out, rcx=depths_buf, r8d=depths_cap) -> rax = KS_OK or <0
+ks_verify_ws:
     push rbx
     push rbp
     push r12
@@ -159,9 +178,13 @@ ks_verify:
     mov rbx, rdi                            // rbx = img_ptr
     mov [rsp + V_IMG_LEN], rsi
     mov [rsp + V_ERR_OUT], rdx
+    mov [rsp + V_DEPTHS_PTR], rcx
+    mov [rsp + V_DEPTHS_CAP], r8d
 
     // Basic pointer & size check
     test rbx, rbx
+    jz .err_bad_img_0
+    test rcx, rcx
     jz .err_bad_img_0
     cmp rsi, ks.KsImageHeader.SIZE
     jb .err_bad_img_0
@@ -225,17 +248,17 @@ ks_verify:
     mov eax, [rbx + ks.KsImageHeader.insn_count]
     test eax, eax
     jz .err_bad_img_0
-    cmp eax, 16384
+    cmp eax, ks.KS_MAX_INSNS
     ja .err_bad_img_0
     mov [rsp + V_INSN_CNT], eax
 
     mov eax, [rbx + ks.KsImageHeader.const_count]
-    cmp eax, 4096
+    cmp eax, ks.KS_MAX_CONSTS
     ja .err_bad_img_0
     mov [rsp + V_CONST_CNT], eax
 
     mov eax, [rbx + ks.KsImageHeader.str_bytes]
-    cmp eax, 65536
+    cmp eax, ks.KS_MAX_STR_BYTES
     ja .err_bad_img_0
     mov [rsp + V_STR_BYTES], eax
 
@@ -313,7 +336,7 @@ ks_verify:
     jne .const_next
     mov rax, [r14 + ks.KsVal.val]
     mov ecx, [r14 + ks.KsVal.aux]
-    cmp rax, 65536
+    cmp rax, ks.KS_MAX_STR_BYTES
     ja .err_bad_img_0
     add rax, rcx
     mov edx, [rsp + V_STR_BYTES]
@@ -345,12 +368,12 @@ ks_verify:
     cmp rax, rdx
     ja .err_bad_img_w
 
-    // Check code_off + code_len <= insn_count, 1 <= code_len <= KS_VERIFY_MAX_WORD_INSNS
+    // Check code_off + code_len <= insn_count, 1 <= code_len <= depths_cap
     mov eax, [rbp + ks.KsWordDesc.code_off]
     mov ecx, [rbp + ks.KsWordDesc.code_len]
     test ecx, ecx
     jz .err_bad_img_w
-    cmp ecx, KS_VERIFY_MAX_WORD_INSNS
+    cmp ecx, [rsp + V_DEPTHS_CAP]
     ja .err_limit_w
     lea rdx, [rax + rcx]
     mov r8d, [rsp + V_INSN_CNT]
@@ -371,17 +394,20 @@ ks_verify:
     ja .err_stack_w
     mov [rsp + V_CUR_OUT], edx
 
+    // rbp = depths_ptr (i16[depths_cap]) for this word
+    mov rbp, [rsp + V_DEPTHS_PTR]
+
     // Initialize depths[0..code_len-1] = -1
     mov ecx, [rsp + V_CUR_CLEN]
     xor edx, edx
 .init_depths:
-    mov word [rsp + rdx*2], -1
+    mov word [rbp + rdx*2], -1
     inc edx
     cmp edx, ecx
     jb .init_depths
 
     // depths[0] = in_arity, loop_sp = 0
-    mov word [rsp], ax
+    mov word [rbp], ax
     mov dword [rsp + V_LOOP_SP], 0
 
     // Walk instructions i = 0 .. code_len - 1
@@ -392,7 +418,7 @@ ks_verify:
     jae .word_insns_done
 
     // d = depths[i]; if d < 0 -> unreachable code error
-    movsx r15d, word [rsp + r13*2]          // r15d = current stack depth
+    movsx r15d, word [rbp + r13*2]          // r15d = current stack depth
     test r15d, r15d
     js .err_bad_jump_wi
 
@@ -565,10 +591,10 @@ ks_verify:
     lea edx, [r13d + 1]
     cmp edx, [rsp + V_CUR_CLEN]
     jae .err_bad_img_wi                     // must end with RET/HALT
-    movsx r8d, word [rsp + rdx*2]
+    movsx r8d, word [rbp + rdx*2]
     cmp r8d, -1
     jne .ft_check_match
-    mov word [rsp + rdx*2], r15w
+    mov word [rbp + rdx*2], r15w
     jmp .next_insn
 .ft_check_match:
     cmp r8d, r15d
@@ -588,10 +614,10 @@ ks_verify:
     jbe .err_bad_jump_wi                    // must be strictly forward
     cmp edx, [rsp + V_CUR_CLEN]
     jae .err_bad_jump_wi
-    movsx r8d, word [rsp + rdx*2]
+    movsx r8d, word [rbp + rdx*2]
     cmp r8d, -1
     jne .jmp_check_match
-    mov word [rsp + rdx*2], r15w
+    mov word [rbp + rdx*2], r15w
     jmp .next_insn
 .jmp_check_match:
     cmp r8d, r15d
@@ -605,10 +631,10 @@ ks_verify:
     cmp edx, [rsp + V_CUR_CLEN]
     jae .err_bad_jump_wi
     // Merge target
-    movsx r8d, word [rsp + rdx*2]
+    movsx r8d, word [rbp + rdx*2]
     cmp r8d, -1
     jne .jz_tgt_chk
-    mov word [rsp + rdx*2], r15w
+    mov word [rbp + rdx*2], r15w
     jmp .jz_ft
 .jz_tgt_chk:
     cmp r8d, r15d
@@ -618,10 +644,10 @@ ks_verify:
     lea edx, [r13d + 1]
     cmp edx, [rsp + V_CUR_CLEN]
     jae .err_bad_img_wi
-    movsx r8d, word [rsp + rdx*2]
+    movsx r8d, word [rbp + rdx*2]
     cmp r8d, -1
     jne .jz_ft_chk
-    mov word [rsp + rdx*2], r15w
+    mov word [rbp + rdx*2], r15w
     jmp .next_insn
 .jz_ft_chk:
     cmp r8d, r15d
@@ -652,10 +678,10 @@ ks_verify:
     inc r9d
     mov [rsp + V_LOOP_SP], r9d
     // Merge exit target (end_idx + 1)
-    movsx r9d, word [rsp + r8*2]
+    movsx r9d, word [rbp + r8*2]
     cmp r9d, -1
     jne .lb_exit_chk
-    mov word [rsp + r8*2], r15w
+    mov word [rbp + r8*2], r15w
     jmp .lb_ft
 .lb_exit_chk:
     cmp r9d, r15d
@@ -663,10 +689,10 @@ ks_verify:
 .lb_ft:
     // Fallthrough into loop body i + 1
     lea edx, [r13d + 1]
-    movsx r9d, word [rsp + rdx*2]
+    movsx r9d, word [rbp + rdx*2]
     cmp r9d, -1
     jne .lb_ft_chk
-    mov word [rsp + rdx*2], r15w
+    mov word [rbp + rdx*2], r15w
     jmp .next_insn
 .lb_ft_chk:
     cmp r9d, r15d
@@ -701,10 +727,10 @@ ks_verify:
     lea edx, [r13d + 1]
     cmp edx, [rsp + V_CUR_CLEN]
     jae .err_bad_img_wi
-    movsx r8d, word [rsp + rdx*2]
+    movsx r8d, word [rbp + rdx*2]
     cmp r8d, -1
     jne .le_ft_chk
-    mov word [rsp + rdx*2], r15w
+    mov word [rbp + rdx*2], r15w
     jmp .next_insn
 .le_ft_chk:
     cmp r8d, r15d
