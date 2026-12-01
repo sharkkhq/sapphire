@@ -100,7 +100,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 224
         stack_net 0
     end
 
@@ -108,7 +108,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 144
+        stack_max 240
         stack_net 0
     end
 
@@ -116,7 +116,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 192
         stack_net 0
     end
 
@@ -124,7 +124,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 192
         stack_net 0
     end
 
@@ -139,7 +139,7 @@ if_arch x86_64
     contract kfd_bp_eval_cond_lanes
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
-        clobbers  rcx, r8, r9, r10, r11, flags
+        clobbers  rcx, rsi, r8, r9, r10, r11, flags
         stack_max 0
         stack_net 0
     end
@@ -148,7 +148,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 416
         stack_net 0
     end
 end
@@ -462,8 +462,8 @@ if_arch x86_64
         test r8d, r8d
         jz .vgpr_lanes
         mov eax, dword [rdx]
-        cmp r10d, KFD_COND_OP_EQ
-        je .u_eq
+        test r10d, r10d
+        jz .u_eq
         cmp r10d, KFD_COND_OP_NE
         je .u_ne
         cmp r10d, KFD_COND_OP_LT
@@ -507,8 +507,8 @@ if_arch x86_64
 
         mov eax, dword [rdx + r8 * 4]
         // Evaluate predicate -> cf=1 if true (use push/jump)
-        cmp r10d, KFD_COND_OP_EQ
-        je .l_eq
+        test r10d, r10d
+        jz .l_eq
         cmp r10d, KFD_COND_OP_NE
         je .l_ne
         cmp r10d, KFD_COND_OP_LT

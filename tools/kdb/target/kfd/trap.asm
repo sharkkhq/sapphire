@@ -99,8 +99,8 @@ if_arch x86_64
     contract kfd_trap_check_hazard
         inputs    rdi, rsi
         outputs   rax
-        clobbers  rcx, rdx, r8, flags
-        stack_max 0
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 272
         stack_net 0
     end
 
@@ -115,7 +115,7 @@ if_arch x86_64
     contract kfd_trap_classify_wave
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, r8, r9, flags
+        clobbers  rcx, r8, r9, r10, flags
         stack_max 0
         stack_net 0
     end
@@ -124,7 +124,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 256
+        stack_max 352
         stack_net 0
     end
 
@@ -140,7 +140,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 112
+        stack_max 128
         stack_net 0
     end
 
@@ -148,7 +148,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 176
         stack_net 0
     end
 end
@@ -157,47 +157,22 @@ region text, align=16
 if_arch x86_64
 
     // kfd_trap_check_hazard(sess=rdi, dbg_op=rsi) -> rax = 0 (safe) or -EPERM (hazard blocked)
-    // Fail-closed guard: refuses SUSPEND_QUEUES if any active queue belongs to gfx1032 (100301 / 0x73df)
+    // Delegates to official tools/kdb/target/kfd/hazard.asm via kfd_check_suspend_hazard.
     kfd_trap_check_hazard:
         cmp esi, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
         jne .safe
-        mov ecx, dword [rdi + kfd.KfdSession.queue_count]
-        test ecx, ecx
-        jz .safe
-        xor edx, edx
-    .q_lp:
-        mov rax, rdx
-        shl rax, 6
-        mov r8d, dword [rdi + kfd.KfdSession.queues + rax + kabi.KfdQueueSnapshotEntry.gpu_id]
-        // Look up gpu_id in sess.devices
-        push rcx
-        mov ecx, dword [rdi + kfd.KfdSession.dev_count]
-        xor eax, eax
-    .d_lp:
-        cmp eax, ecx
-        jae .d_done
-        push rax
-        shl rax, 7
-        cmp dword [rdi + kfd.KfdSession.devices + rax + kabi.KfdDbgDeviceInfoEntry.gpu_id], r8d
-        jne .d_next
-        cmp dword [rdi + kfd.KfdSession.devices + rax + kabi.KfdDbgDeviceInfoEntry.gfx_target_version], GFX1032_KFD_TARGET
-        je .d_hazard
-        cmp dword [rdi + kfd.KfdSession.devices + rax + kabi.KfdDbgDeviceInfoEntry.device_id], GFX1032_PCI_DEVICE_ID
-        je .d_hazard
-    .d_next:
-        pop rax
-        inc eax
-        jmp .d_lp
-    .d_hazard:
-        pop rax
-        pop rcx
-        mov rax, -sys.EPERM
+        frame align 16
+            mov esi, kfd.KFD_ALL_QUEUES
+            call kfd.kfd_check_suspend_hazard
+            test rax, rax
+            jz .hz_safe
+            mov rax, -sys.EPERM
+            jmp .hz_done
+        .hz_safe:
+            xor eax, eax
+        .hz_done:
+        end
         ret
-    .d_done:
-        pop rcx
-        inc edx
-        cmp edx, ecx
-        jb .q_lp
     .safe:
         xor eax, eax
         ret
@@ -224,7 +199,7 @@ if_arch x86_64
             mov rcx, rbx
             and rbx, -8                 // aligned_va
             and rcx, 7                  // off in word (0..7)
-            mov r8, 8
+            mov r8d, 8
             sub r8, rcx                 // avail in word
             mov r9, r15
             sub r9, rax                 // remaining
@@ -281,7 +256,6 @@ if_arch x86_64
 
         .done:
             mov rax, qword [rsp + frame.written]
-            jmp .ret
         .fail:
             // rax already holds -errno
         .ret:
@@ -436,8 +410,8 @@ if_arch x86_64
             mov dword [rsp + frame.orig_mode], ecx
             mov r15d, dword [rsp + frame.hw + CWSR_HWREG_TTMP6_OFF]
 
-            cmp r14d, KFD_WAVE_STATE_STOP
-            je .do_stop
+            test r14d, r14d
+            jz .do_stop
             cmp r14d, KFD_WAVE_STATE_RUN
             je .do_run
             cmp r14d, KFD_WAVE_STATE_SINGLE_STEP
@@ -596,7 +570,7 @@ if_arch x86_64
         .set_ovr:
             // Enable MODE.EXCP_EN.ADDR_WATCH for launched waves (best-effort)
             mov rdi, rbx
-            mov esi, kabi.KFD_DBG_TRAP_OVERRIDE_OR
+            xor esi, esi
             mov edx, KFD_DBG_TRAP_MASK_DBG_ADDRESS_WATCH
             mov ecx, KFD_DBG_TRAP_MASK_DBG_ADDRESS_WATCH
             xor r8d, r8d
@@ -686,7 +660,7 @@ if_arch x86_64
             // rem_ms = max(1, rcx / 1_000_000)
             mov rax, rcx
             xor edx, edx
-            mov r9, 1000000
+            mov r9d, 1000000
             div r9
             test rax, rax
             jnz .rem_ok

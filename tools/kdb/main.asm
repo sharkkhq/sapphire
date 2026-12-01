@@ -8962,7 +8962,7 @@ contract cmd_gbreak
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1088
+    stack_max 9440
     stack_net 0
 end
 cmd_gbreak:

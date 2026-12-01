@@ -14,7 +14,9 @@
 //   gbreak status [wave_id]
 
 import "std/str.asm" as str
+import "../../platform/linux/sys.asm" as psys
 import "../../platform/linux/io.asm" as io
+import "../../target/linux/abi/ptrace_x64.asm" as pt
 import "../../arch/gpu/rdna/types.asm" as rt
 import "../../arch/gpu/rdna/decode.asm" as rd
 import "../../arch/gpu/rdna/format.asm" as rf
@@ -42,7 +44,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1024
+        stack_max 9408
         stack_net 0
     end
 end
@@ -57,11 +59,14 @@ s_sub_del:      byte "del", 0
 s_sub_list:     byte "list", 0
 s_sub_cond:     byte "cond", 0
 s_sub_wait:     byte "wait", 0
+s_sub_wait_ev:  byte "wait-ev", 0
 s_sub_step:     byte "step", 0
 s_sub_cont:     byte "cont", 0
 s_sub_watch:    byte "watch", 0
 s_sub_unwatch:  byte "unwatch", 0
 s_sub_status:   byte "status", 0
+s_sub_release:  byte "release", 0
+s_sub_pause:    byte "pause", 0
 
 s_sc_any:       byte "any", 0
 s_sc_all:       byte "all", 0
@@ -111,6 +116,8 @@ s_stop_mode:    byte " mode=", 0
 s_stop_insn:    byte " insn=", 0
 s_step_ok:      byte "gbreak: stepped wave ", 0
 s_cont_ok:      byte "gbreak: resumed wave ", 0
+s_rel_ok:       byte "gbreak: released cpu pid=", 0
+s_pause_ok:     byte "gbreak: paused cpu pid=", 0
 
 s_r_bp:         byte "BREAKPOINT", 0
 s_r_step:       byte "SINGLE_STEP", 0
@@ -228,7 +235,7 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 48
+        stack_max 56
         stack_net 0
     end
     gb_print_reason:
@@ -343,7 +350,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 656
         stack_net 0
     end
     gb_print_wave_stop:
@@ -421,7 +428,7 @@ if_arch x86_64
             jz .nl
             cmp rax, 127
             jbe .z_ok
-            mov rax, 127
+            mov eax, 127
         .z_ok:
             mov byte [rsp + frame.txt + rax], 0
             lea rdi, [rel s_stop_insn]
@@ -439,7 +446,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 112
+        stack_max 184
         stack_net 0
     end
     gb_classify_idx:
@@ -524,6 +531,12 @@ if_arch x86_64
             jnz .cmd_wait
 
             mov rdi, r12
+            lea rsi, [rel s_sub_wait_ev]
+            call str.eq
+            test rax, rax
+            jnz .cmd_wait_ev
+
+            mov rdi, r12
             lea rsi, [rel s_sub_step]
             call str.eq
             test rax, rax
@@ -552,6 +565,18 @@ if_arch x86_64
             call str.eq
             test rax, rax
             jnz .cmd_status
+
+            mov rdi, r12
+            lea rsi, [rel s_sub_release]
+            call str.eq
+            test rax, rax
+            jnz .cmd_release
+
+            mov rdi, r12
+            lea rsi, [rel s_sub_pause]
+            call str.eq
+            test rax, rax
+            jnz .cmd_pause
 
             jmp .usage
 
@@ -792,6 +817,43 @@ if_arch x86_64
             lea rdi, [rel s_bp_cond_ok]
             call io.write_cstr
             mov edi, dword [rsp + frame.out_id]
+            call io.write_dec64
+            call io.write_nl
+            jmp .ok
+
+        // ---- gbreak wait-ev [timeout_ms] (event-only wait, safe while tracee CPU is running) ----
+        .cmd_wait_ev:
+            mov r14d, 5000
+            cmp qword [rsp + frame.argc], 3
+            jb .do_wait_ev
+            mov rax, [rsp + frame.argv]
+            mov rdi, qword [rax + 16]
+            call gb_parse_u64
+            test edx, edx
+            jz .err_bad_arg
+            mov r14d, eax
+        .do_wait_ev:
+            mov rdi, rbx
+            mov esi, r14d
+            lea rdx, [rsp + frame.ev_mask]
+            lea rcx, [rsp + frame.ev_gpu]
+            lea r8, [rsp + frame.ev_qid]
+            call ktrap.kfd_trap_wait_event
+            test rax, rax
+            js .err_errno
+            jz .wait_to
+
+            lea rdi, [rel s_evt_hdr]
+            call io.write_cstr
+            mov rdi, qword [rsp + frame.ev_mask]
+            call io.write_hex64
+            lea rdi, [rel s_watch_gpu]
+            call io.write_cstr
+            mov edi, dword [rsp + frame.ev_gpu]
+            call io.write_dec64
+            lea rdi, [rel s_evt_qid]
+            call io.write_cstr
+            mov edi, dword [rsp + frame.ev_qid]
             call io.write_dec64
             call io.write_nl
             jmp .ok
@@ -1171,6 +1233,43 @@ if_arch x86_64
             mov esi, r14d
             lea rdx, [rsp + frame.stop_info]
             call gb_print_wave_stop
+            jmp .ok
+
+        // ---- gbreak release (async PTRACE_CONT so tracee CPU can ring GPU doorbell) ----
+        .cmd_release:
+            mov edi, pt.PTRACE_CONT
+            mov esi, dword [rbx + kfd.KfdSession.pid]
+            xor edx, edx
+            xor ecx, ecx
+            call psys.ptrace
+            test rax, rax
+            js .err_errno
+            lea rdi, [rel s_rel_ok]
+            call io.write_cstr
+            mov edi, dword [rbx + kfd.KfdSession.pid]
+            call io.write_dec64
+            call io.write_nl
+            jmp .ok
+
+        // ---- gbreak pause (SIGSTOP + wait4 so tracee CPU is stopped for PEEKDATA/POKEDATA) ----
+        .cmd_pause:
+            mov edi, dword [rbx + kfd.KfdSession.pid]
+            mov esi, 19                 // SIGSTOP
+            call psys.kill
+            test rax, rax
+            js .err_errno
+            mov edi, dword [rbx + kfd.KfdSession.pid]
+            lea rsi, [rsp + frame.tmp_u32]
+            xor edx, edx
+            xor ecx, ecx
+            call psys.wait4
+            test rax, rax
+            js .err_errno
+            lea rdi, [rel s_pause_ok]
+            call io.write_cstr
+            mov edi, dword [rbx + kfd.KfdSession.pid]
+            call io.write_dec64
+            call io.write_nl
             jmp .ok
 
         .usage:
