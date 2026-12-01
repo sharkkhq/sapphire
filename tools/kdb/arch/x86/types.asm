@@ -38,6 +38,9 @@ MAP_EVEX_M5 = 5         // EVEX map 5 (AVX512-FP16 / AVX10.2)
 MAP_EVEX_M6 = 6         // EVEX map 6 (AVX512-FP16 / AVX10.2)
 MAP_X87     = 7         // x87 FPU D8..DF escape map
 MAP_EVEX_M4 = 8         // EVEX map 4 (APX extended legacy)
+MAP_XOP_M8  = 9         // AMD XOP map 8
+MAP_XOP_M9  = 10        // AMD XOP map 9 (incl. TBM/LWP)
+MAP_XOP_MA  = 11        // AMD XOP map A (incl. TBM/LWP)
 
 // ---- Prefix & Decode Flags (X86Insn.prefixes) ----
 PFX_LOCK       = 0x00000001   // F0
@@ -65,6 +68,7 @@ PFX_MAND_PP    = 0x00200000   // 66/F2/F3 consumed as mandatory opcode prefix (n
 PFX_REX2       = 0x00400000   // APX REX2 prefix (0xD5)
 PFX_APX_X4     = 0x00800000   // APX X4=1 (SIB index bit 4)
 PFX_APX_B4     = 0x01000000   // APX B4=1 (rm/base/opreg bit 4)
+PFX_XOP        = 0x02000000   // AMD XOP prefix (0x8F)
 
 // ---- Segment Override Values (X86Insn.seg_override / X86Operand.mem_seg) ----
 SEG_NONE = 0
@@ -98,6 +102,7 @@ RC_ST    = 10           // 80-bit x87 ST(0)..ST(7)
 RC_K     = 11           // AVX-512 opmask K0..K7
 RC_RIP   = 12           // RIP / EIP
 RC_TMM   = 13           // AMX tile registers TMM0..TMM7
+RC_TR    = 14           // 386/486 test registers TR0..TR7
 
 // ---- Memory Operand Special Base/Index Sentinels ----
 REG_NONE = 0xFF
@@ -167,6 +172,14 @@ FEAT2_AVX512_4FMAPS = 0x00000080  // Xeon Phi AVX-512_4FMAPS (V4FMADD*, V4FNMADD
 FEAT2_AVX512_4VNNIW = 0x00000100  // Xeon Phi AVX-512_4VNNIW (VP4DPWSSD, VP4DPWSSDS)
 FEAT2_VMX           = 0x00000200  // Intel VT-x (VMREAD, VMWRITE, etc.)
 FEAT2_XOP           = 0x00000400  // AMD XOP / FMA4
+FEAT2_TBM           = 0x00000800  // AMD TBM / LWP
+FEAT2_SM3           = 0x00001000  // Intel SM3
+FEAT2_SM4           = 0x00002000  // Intel SM4
+FEAT2_SHA512        = 0x00004000  // Intel SHA512
+FEAT2_AVX_VNNI_INT  = 0x00008000  // Intel AVX-VNNI-INT8 / INT16
+FEAT2_AVX_NE_CONVERT= 0x00010000  // Intel AVX-NE-CONVERT
+FEAT2_CMPCCXADD     = 0x00020000  // Intel CMPccXADD
+FEAT2_AVX_IFMA      = 0x00040000  // Intel AVX-IFMA
 
 // ---- APX Flags (X86Insn.apx_flags) ----
 APX_ND  = 0x01          // New Data Destination (3-operand NDD)

@@ -65,7 +65,7 @@ def norm(s):
     s = s.split("#")[0].strip().lower()
     s = re.sub(r"\s+", " ", s)
     # Strip objdump display-only prefix tokens before mnemonic
-    for pfx in ("addr32 ", "addr16 ", "data16 ", "data32 ", "rex.w ", "notrack ", "cs ", "ds ", "es ", "ss ", "bnd "):
+    for pfx in ("addr32 ", "addr16 ", "data16 ", "data32 ", "rex.w ", "notrack ", "cs ", "ds ", "es ", "ss ", "bnd ", "{vex} "):
         while s.startswith(pfx):
             s = s[len(pfx):].strip()
     s = re.sub(r"\b(byte|word|dword|qword|tbyte|xmmword|ymmword|zmmword|oword|yword|zword)\s+ptr\b", r"\1", s)
@@ -130,6 +130,12 @@ def norm(s):
             if pm and pm.group(2) in pclmul_preds:
                 m = f"{pm.group(1)}pclmulqdq"
                 ops = f"{ops},{hex(pclmul_preds[pm.group(2)])}"
+            else:
+                vpcom_preds = {"lt":0,"le":1,"gt":2,"ge":3,"eq":4,"neq":5,"false":6,"true":7}
+                xm = re.match(r"^vpcom([a-z]+?)(u?[bwdq])$", m)
+                if xm and xm.group(1) in vpcom_preds:
+                    m = f"vpcom{xm.group(2)}"
+                    ops = f"{ops},{hex(vpcom_preds[xm.group(1)])}"
     ops = re.sub(r"\s*,\s*", ",", ops)
     ops = re.sub(r"\s*\+\s*", "+", ops)
     ops = re.sub(r"\s*-\s*", "-", ops)
@@ -649,6 +655,153 @@ APXEof
     "$SCRATCH/harness" 64 "$SCRATCH/apx_avx10_phi.bin" > "$SCRATCH/apx_ours.txt"
     nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/apx_avx10_phi.bin" > "$SCRATCH/apx_obj.txt"
     python3 "$SCRATCH/oracle_cmp.py" "apx-avx10.2-amx-phi" "$SCRATCH/apx_ours.txt" "$SCRATCH/apx_obj.txt" 100.0
+fi
+
+echo "=== 5d. Oracle 2d: AMD XOP, FMA4, TBM, LWP, SM3/SM4/SHA512, AVX-VNNI-INT8/16, AVX-IFMA, AVX-NE-CONVERT, CMPccXADD, FP8, SVM, CET/MOVDIR, PadLock ==="
+if command -v as >/dev/null 2>&1; then
+cat > "$SCRATCH/xop_modern.s" <<'XOPEof'
+.intel_syntax noprefix
+bextr eax, ebx, 0x1234
+blcfill eax, ebx
+blsfill eax, ebx
+blcs eax, ebx
+tzmsk eax, ebx
+blcic eax, ebx
+blsic eax, ebx
+t1mskc eax, ebx
+blcmsk eax, ebx
+blci eax, ebx
+llwpcb rax
+slwpcb rax
+lwpins eax, ebx, 0x1234
+lwpval eax, ebx, 0x1234
+vpermil2ps xmm0, xmm1, xmm2, xmm3, 1
+vpermil2pd ymm0, ymm1, ymm2, ymm3, 2
+vfmaddsubps xmm0, xmm1, xmm2, xmm3
+vfmaddsubpd ymm0, ymm1, ymm2, ymm3
+vfmsubaddps xmm0, xmm1, xmm2, xmm3
+vfmsubaddpd ymm0, ymm1, ymm2, ymm3
+vfmaddps xmm0, xmm1, xmm2, xmm3
+vfmaddpd ymm0, ymm1, ymm2, ymm3
+vfmaddss xmm0, xmm1, xmm2, xmm3
+vfmaddsd xmm0, xmm1, xmm2, xmm3
+vfmsubps xmm0, xmm1, xmm2, xmm3
+vfmsubpd ymm0, ymm1, ymm2, ymm3
+vfnmaddps xmm0, xmm1, xmm2, xmm3
+vfnmsubpd ymm0, ymm1, ymm2, ymm3
+vpmacsww xmm0, xmm1, xmm2, xmm3
+vpmacssww xmm0, xmm1, xmm2, xmm3
+vpmacsdd xmm0, xmm1, xmm2, xmm3
+vpmacssdd xmm0, xmm1, xmm2, xmm3
+vpmacsswd xmm0, xmm1, xmm2, xmm3
+vpmacswd xmm0, xmm1, xmm2, xmm3
+vpmadcsswd xmm0, xmm1, xmm2, xmm3
+vpmadcswd xmm0, xmm1, xmm2, xmm3
+vpcmov xmm0, xmm1, xmm2, xmm3
+vpcmov ymm0, ymm1, ymm2, ymm3
+vpperm xmm0, xmm1, xmm2, xmm3
+vprotb xmm0, xmm1, 3
+vprotw xmm0, xmm1, 3
+vprotd xmm0, xmm1, 3
+vprotq xmm0, xmm1, 3
+vprotb xmm0, xmm1, xmm2
+vpshab xmm0, xmm1, xmm2
+vpshlq xmm0, xmm1, xmm2
+vpcomb xmm0, xmm1, xmm2, 1
+vpcomw xmm0, xmm1, xmm2, 2
+vpcomd xmm0, xmm1, xmm2, 3
+vpcomq xmm0, xmm1, xmm2, 4
+vpcomub xmm0, xmm1, xmm2, 5
+vpcomuw xmm0, xmm1, xmm2, 6
+vpcomud xmm0, xmm1, xmm2, 7
+vpcomuq xmm0, xmm1, xmm2, 0
+vphaddbw xmm0, xmm1
+vphadddq xmm0, xmm1
+vphaddubw xmm0, xmm1
+vphaddudq xmm0, xmm1
+vphsubbw xmm0, xmm1
+vphsubdq xmm0, xmm1
+vfrczps xmm0, xmm1
+vfrczpd ymm0, ymm1
+vfrczss xmm0, xmm1
+vfrczsd xmm0, xmm1
+vsm3msg1 xmm0, xmm1, xmm2
+vsm3msg2 xmm0, xmm1, xmm2
+vsm3rnds2 xmm0, xmm1, xmm2, 1
+vsm4key4 xmm0, xmm1, xmm2
+vsm4key4 ymm0, ymm1, ymm2
+vsm4key4 zmm0, zmm1, zmm2
+vsm4rnds4 xmm0, xmm1, xmm2
+vsm4rnds4 ymm0, ymm1, ymm2
+vsm4rnds4 zmm0, zmm1, zmm2
+vsha512msg1 ymm0, xmm1
+vsha512msg2 ymm0, ymm1
+vsha512rnds2 ymm0, ymm1, xmm2
+vpdpbssd xmm0, xmm1, xmm2
+vpdpbssds ymm0, ymm1, ymm2
+vpdpbsud xmm0, xmm1, xmm2
+vpdpbsuds ymm0, ymm1, ymm2
+vpdpbuud xmm0, xmm1, xmm2
+vpdpbuuds ymm0, ymm1, ymm2
+vpdpwsud xmm0, xmm1, xmm2
+vpdpwsuds ymm0, ymm1, ymm2
+vpdpwusd xmm0, xmm1, xmm2
+vpdpwusds ymm0, ymm1, ymm2
+vpdpwuud xmm0, xmm1, xmm2
+vpdpwuuds ymm0, ymm1, ymm2
+{vex} vpmadd52luq xmm0, xmm1, xmm2
+{vex} vpmadd52huq ymm0, ymm1, ymm2
+vbcstnebf162ps xmm0, word ptr [rax]
+vbcstnesh2ps ymm0, word ptr [rax]
+vcvtneebf162ps xmm0, xmmword ptr [rax]
+vcvtneeph2ps ymm0, ymmword ptr [rax]
+vcvtneobf162ps xmm0, xmmword ptr [rax]
+vcvtneoph2ps ymm0, ymmword ptr [rax]
+{vex} vcvtneps2bf16 xmm0, xmm1
+{vex} vcvtneps2bf16 xmm0, ymm1
+cmpoxadd dword ptr [rax], ebx, ecx
+cmpnoxadd qword ptr [rax], rbx, rcx
+cmpzxadd dword ptr [rax], ebx, ecx
+cmpnzxadd qword ptr [rax], rbx, rcx
+cmplxadd dword ptr [rax], ebx, ecx
+cmpgxadd qword ptr [rax], rbx, rcx
+vgf2p8mulb ymm0, ymm1, ymm2
+vgf2p8affineqb ymm0, ymm1, ymm2, 1
+vgf2p8affineinvqb ymm0, ymm1, ymm2, 2
+vcvt2ph2bf8 zmm0, zmm1, zmm2
+vcvt2ph2bf8s zmm0, zmm1, zmm2
+vcvt2ph2hf8 zmm0, zmm1, zmm2
+vcvt2ph2hf8s zmm0, zmm1, zmm2
+vcvtph2bf8 ymm0, zmm1
+vcvtph2hf8s ymm0, zmm1
+vcvtbiasph2bf8 ymm0, zmm1, zmm2
+vcvthf82ph zmm0, ymm1
+vcvt2ps2phx zmm0, zmm1, zmm2
+monitorx
+mwaitx
+clzero
+rdpru
+mcommit
+tlbsync
+vmmcall
+vmload
+vmsave
+stgi
+clgi
+skinit
+pbndkb
+wrssd dword ptr [rax], ebx
+wrssq qword ptr [rax], rbx
+movdiri dword ptr [rax], ebx
+movdir64b rax, [rbx]
+enqcmd rax, [rbx]
+enqcmds rax, [rbx]
+XOPEof
+    nice -n 10 as --64 "$SCRATCH/xop_modern.s" -o "$SCRATCH/xop_modern.o"
+    objcopy -O binary --only-section=.text "$SCRATCH/xop_modern.o" "$SCRATCH/xop_modern.bin"
+    "$SCRATCH/harness" 64 "$SCRATCH/xop_modern.bin" > "$SCRATCH/xop_ours.txt"
+    nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/xop_modern.bin" > "$SCRATCH/xop_obj.txt"
+    python3 "$SCRATCH/oracle_cmp.py" "xop-fma4-tbm-sm34-sha512-vnni-fp8" "$SCRATCH/xop_ours.txt" "$SCRATCH/xop_obj.txt" 100.0
 fi
 
 echo "=== 6. Oracle 3: Real System Binaries (/usr/bin/ls, /usr/bin/bash, /usr/bin/objdump, 2MB /usr/bin/gdb) ==="
