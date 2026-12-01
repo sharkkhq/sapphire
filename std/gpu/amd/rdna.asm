@@ -1853,12 +1853,12 @@ rdna_lower_shader_ir_gen:
 
     .c_sample_tex2d:
         // SH_OP_SAMPLE_TEX2D (46): (dst..dst+3) = sample2d(tex=imm32, u=src0, v=src1)
-        // FS USER_DATA s[0:1] = texture/sampler descriptor table (48B per slot: 32B T# + 16B S#).
+        // FS: USER_DATA s[0:1] = tex/samp descriptor table -> image_sample
+        // VS: USER_DATA s[6:7] = tex/samp descriptor table -> image_sample_lz (LOD 0, no derivatives)
         cmp w5, shir.SH_OP_SAMPLE_TEX2D
-        b.ne .fail
-        ldr w10, [sp, frame.stage]
-        cmp w10, shir.SH_STAGE_FRAGMENT
-        b.ne .fail
+        b.ne .c_ddxy
+        ldr w14, [sp, frame.stage]
+        cbz w14, .fail
         cmp w6, shir.VREG_MAX - 3
         b.hs .fail
         cmp w7, shir.VREG_MAX
@@ -1870,8 +1870,14 @@ rdna_lower_shader_ir_gen:
         // off = tex_id * 48 = (tex_id << 5) + (tex_id << 4)
         lsl w10, w9, 5
         add w10, w10, w9, lsl 4
-        // s_load_dwordx8 s[8:15], s[0:1], off
+        // sbase = 0 (s[0:1] in FS) or 3 (s[6:7] in VS)
+        mov w13, 0
+        cmp w14, shir.SH_STAGE_VERTEX
+        mov w12, 3
+        csel w13, w12, w13, eq
+        // s_load_dwordx8 s[8:15], s[base:base+1], off
         movi w1, 0xf40c0200
+        orr w1, w1, w13
         movi w2, 0xfa000000
         movi w11, 0xf8000000
         ldr x15, [sp, frame.out + RdnaOut.gen]
@@ -1881,9 +1887,10 @@ rdna_lower_shader_ir_gen:
         add x0, sp, frame.out
         bl rdna_push2
         cbz x0, .fail
-        // s_load_dwordx4 s[16:19], s[0:1], off + 32
+        // s_load_dwordx4 s[16:19], s[base:base+1], off + 32
         add w10, w10, 32
         movi w1, 0xf4080400
+        orr w1, w1, w13
         movi w2, 0xfa000000
         movi w11, 0xf8000000
         ldr x15, [sp, frame.out + RdnaOut.gen]
@@ -1915,10 +1922,17 @@ rdna_lower_shader_ir_gen:
         add x0, sp, frame.out
         bl rdna_push2
         cbz x0, .fail
-        // image_sample v[dst+4:dst+7], v[vScr0:vScr0+1], s[8:15], s[16:19] dmask:0xf dim:SQ_RSRC_IMG_2D
+        // FS: image_sample (GFX10=0xf0800f08, GFX11=0xf06c0f04)
+        // VS: image_sample_lz (GFX10=0xf09c0f08, GFX11=0xf07c0f04)
         add w10, w6, RDNA_V0_BASE
-        movi w1, 0xf0800f08         // GFX10 lo
-        movi w11, 0xf06c0f04        // GFX11 lo
+        movi w1, 0xf0800f08         // GFX10 image_sample
+        movi w11, 0xf06c0f04        // GFX11 image_sample
+        ldr w14, [sp, frame.stage]
+        cmp w14, shir.SH_STAGE_VERTEX
+        b.ne .tex_op_ok
+        movi w1, 0xf09c0f08         // GFX10 image_sample_lz
+        movi w11, 0xf07c0f04        // GFX11 image_sample_lz
+    .tex_op_ok:
         movi w2, 0x00820000         // GFX10 hi base
         movi w12, 0x10020000        // GFX11 hi base
         ldr x15, [sp, frame.out + RdnaOut.gen]
@@ -1937,6 +1951,64 @@ rdna_lower_shader_ir_gen:
         ldr x15, [sp, frame.out + RdnaOut.gen]
         cmp w15, RDNA_GEN_3
         csel w1, w11, w1, eq
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_ddxy:
+        // SH_OP_DDX (56) / SH_OP_DDY (57): 2x2 hardware pixel-quad derivatives via ds_swizzle_b32!
+        //   DDX: QUAD_PERM(1,1,3,3) - QUAD_PERM(0,0,2,2) -> 0xd8d480f5 - 0xd8d480a0
+        //   DDY: QUAD_PERM(2,3,2,3) - QUAD_PERM(0,1,0,1) -> 0xd8d480ee - 0xd8d48044
+        // Identical machine encodings on RDNA 2 (gfx1030) and RDNA 3 (gfx1100); zero LDS traffic!
+        movi w10, 0xd8d480a0        // DDX lo perm
+        movi w11, 0xd8d480f5        // DDX hi perm
+        cmp w5, shir.SH_OP_DDX
+        b.eq .do_ddxy
+        movi w10, 0xd8d48044        // DDY lo perm
+        movi w11, 0xd8d480ee        // DDY hi perm
+        cmp w5, shir.SH_OP_DDY
+        b.ne .fail
+    .do_ddxy:
+        ldr w12, [sp, frame.stage]
+        cmp w12, shir.SH_STAGE_FRAGMENT
+        b.ne .fail
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        // ds_swizzle_b32 vScr0, vS offset:perm_lo
+        add w12, w7, RDNA_V0_BASE
+        mov w1, w10
+        orr w2, w12, w24, lsl 24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // ds_swizzle_b32 vScr1, vS offset:perm_hi
+        add w12, w7, RDNA_V0_BASE
+        add w13, w24, 1
+        mov w1, w11
+        orr w2, w12, w13, lsl 24
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        // s_waitcnt lgkmcnt(0)
+        add x0, sp, frame.out
+        movi w1, RDNA_S_WAITCNT_LGKM0
+        movi w11, RDNA3_S_WAITCNT_LGKM0
+        ldr x15, [sp, frame.out + RdnaOut.gen]
+        cmp w15, RDNA_GEN_3
+        csel w1, w11, w1, eq
+        bl rdna_push
+        cbz x0, .fail
+        // v_sub_f32_e32 vD, vScr1, vScr0 (vScr1 - vScr0)
+        mov w0, RDNA_VOP2_SUB_F32
+        add w1, w6, RDNA_V0_BASE
+        add w2, w24, 1
+        orr w2, w2, 0x100
+        mov w3, w24
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
         bl rdna_push
         cbz x0, .fail
 

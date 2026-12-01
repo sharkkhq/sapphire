@@ -30,6 +30,7 @@ OP_TYPE_SAMPLED_IMAGE    = 27
 OP_TYPE_ARRAY            = 28
 OP_TYPE_RUNTIME_ARRAY    = 29
 OP_IMAGE_SAMPLE_IMPL_LOD = 87
+OP_IMAGE_SAMPLE_EXPL_LOD   = 88
 OP_CONVERT_F_TO_U        = 109
 OP_CONVERT_F_TO_S        = 110
 OP_CONVERT_S_TO_F        = 111
@@ -62,6 +63,8 @@ OP_SHIFT_LEFT_LOGICAL    = 196
 OP_BITWISE_OR            = 197
 OP_BITWISE_XOR           = 198
 OP_BITWISE_AND           = 199
+OP_DPDX                  = 207
+OP_DPDY                  = 208
 OP_CONTROL_BARRIER       = 224
 OP_ATOMIC_IADD           = 234
 OP_LOOP_MERGE            = 246
@@ -713,7 +716,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_PACK_F16
+        cmp w4, shir.SH_OP_DDY
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -798,6 +801,8 @@ spv_pass0:
         b.eq .p0_nx
         cmp w4, shir.SH_OP_SELECT
         b.eq .p0_ternary
+        cmp w4, shir.SH_OP_DDX
+        b.hs .p0_ddxy
         cmp w4, shir.SH_OP_F16_LO_TO_F32
         b.hs .p0_f16
         cmp w4, shir.SH_OP_FNEG
@@ -831,6 +836,11 @@ spv_pass0:
         b.hs .p0_fail
         cmp w7, w26
         csel w26, w7, w26, hi
+        b .p0_nx
+    .p0_ddxy:
+        ldr w9, [x21, SpvCtx.stage]
+        cmp w9, shir.SH_STAGE_FRAGMENT
+        b.ne .p0_fail
         b .p0_nx
     .p0_u1_chk:
         // FNEG..F32_TO_S32 (24..33) are unary (src0 already checked)
@@ -1013,8 +1023,7 @@ spv_pass0:
         b .p0_nx
     .p0_tex2d:
         ldr w9, [x21, SpvCtx.stage]
-        cmp w9, shir.SH_STAGE_FRAGMENT
-        b.ne .p0_fail
+        cbz w9, .p0_fail            // vertex or fragment stage allowed
         cmp w5, shir.VREG_MAX - 3
         b.hs .p0_fail
         cmp w6, shir.VREG_MAX
@@ -1404,7 +1413,7 @@ spv_emit_preamble:
         mov w27, 0
     .dec_vo_lp:
         cmp w27, w26
-        b.hs .dec_ssbo
+        b.hs .dec_ftex
         mov x0, x21
         mov w1, spv.OP_DECORATE
         mov w2, 4
@@ -1989,7 +1998,6 @@ spv_emit_preamble:
         mov x0, x21
         mov w1, ID_T_GL_PERV
         bl spv_w
-        b .emit_cvals
 
     .t_fs_tex:
         ldr w4, [x21, SpvCtx.tex_mask]
@@ -2066,13 +2074,12 @@ spv_emit_preamble:
 
         // Emit Pass-0 deduplicated u32 OpConstants at IDs ID_CONST_BASE..
     .emit_cvals:
-        // If f16 ops are used and ID_T_FVEC2 was not already emitted by FS textures, emit %vec2 now!
+        // If f16 ops are used and ID_T_FVEC2 was not already emitted by VS/FS textures, emit %vec2 now!
         ldr w4, [x21, SpvCtx.tex_mask]
         tst w4, 0x10000
         b.eq .emit_cvals_go
         ldr w5, [x21, SpvCtx.stage]
-        cmp w5, shir.SH_STAGE_FRAGMENT
-        b.ne .emit_fvec2_only
+        cbz w5, .emit_fvec2_only
         tst w4, 0xf
         b.ne .emit_cvals_go
     .emit_fvec2_only:
@@ -2270,7 +2277,7 @@ spv_emit_preamble:
         mov w27, 0
     .gv_vo_lp:
         cmp w27, w26
-        b.hs .gv_pc
+        b.hs .gv_ftex
         mov x0, x21
         mov w1, spv.OP_VARIABLE
         mov w2, 4
@@ -2676,6 +2683,10 @@ spirv_lower_shader_ir:
         b.eq .op_f16_hi
         cmp w4, shir.SH_OP_PACK_F16
         b.eq .op_pack_f16
+        cmp w4, shir.SH_OP_DDX
+        b.eq .op_ddx
+        cmp w4, shir.SH_OP_DDY
+        b.eq .op_ddy
         b .fail
 
     .op_mov_imm:
@@ -2926,7 +2937,11 @@ spirv_lower_shader_ir:
         ldr w1, [sp, 8]
         add w1, w1, ID_V_TEX0
         bl spv_w
-        // %rgba = OpImageSampleImplicitLod %vec4 %img %uv (5 words)
+        // FS: OpImageSampleImplicitLod %vec4 %img %uv (5 words)
+        // VS: OpImageSampleExplicitLod %vec4 %img %uv Lod(2) %f0 (7 words)
+        ldr w14, [x21, SpvCtx.stage]
+        cmp w14, shir.SH_STAGE_VERTEX
+        b.eq .tex_expl_lod
         mov x0, x21
         bl spv_new_id
         str w0, [sp, 16]            // rgba_vec4_id
@@ -2946,6 +2961,39 @@ spirv_lower_shader_ir:
         mov x0, x21
         ldr w1, [sp, 24]
         bl spv_w
+        b .tex_unp_init
+    .tex_expl_lod:
+        mov x0, x21
+        mov w1, ID_T_F32
+        mov w2, ID_C_0
+        bl spv_bitcast
+        str w0, [sp, 20]            // lod_f0_id
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 16]            // rgba_vec4_id
+        mov x0, x21
+        mov w1, OP_IMAGE_SAMPLE_EXPL_LOD
+        mov w2, 7
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC4
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 28]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        mov x0, x21
+        mov w1, 2                   // ImageOperands: Lod = 0x2
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+    .tex_unp_init:
         // Unpack 4 components into v[dst+0..3]
         str wzr, [sp, 20]           // lane = 0..3
     .tex_unp:
@@ -3580,6 +3628,48 @@ spirv_lower_shader_ir:
         mov x0, x21
         mov w1, w26
         mov w2, w16
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_ddx:
+        mov w16, OP_DPDX
+        b .do_ddxy_spv
+    .op_ddy:
+        mov w16, OP_DPDY
+    .do_ddxy_spv:
+        stp x16, xzr, [sp, -32]!    // [sp,0]=op
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 16]            // src_f32
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 20]            // res_f32
+        mov x0, x21
+        ldr w1, [sp, 0]
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        ldr w2, [sp, 20]
+        add sp, sp, 32
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
         bl spv_store_vreg
         b .op_nx
     .op_ffloor: mov w16, GLSL_FLOOR

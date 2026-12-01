@@ -934,7 +934,7 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
-        // VS USER_DATA 0..5: [vb_lo, vb_hi, vb_stride, 0, vs_unif_lo, vs_unif_hi]
+        // VS USER_DATA 0..7: [vb_lo, vb_hi, vb_stride, 0, vs_unif_lo, vs_unif_hi, tex_tbl_lo, tex_tbl_hi]
         mov rax, [r12 + AmdGfxDrawDesc.vb_gpu_va]
         mov [rsp + frame.ud + 0], eax
         shr rax, 32
@@ -946,10 +946,14 @@ amd_gfx_emit_draw:
         mov [rsp + frame.ud + 16], eax
         shr rax, 32
         mov [rsp + frame.ud + 20], eax
+        mov rax, [r12 + AmdGfxDrawDesc.fs_tex_table_gpu_va]
+        mov [rsp + frame.ud + 24], eax
+        shr rax, 32
+        mov [rsp + frame.ud + 28], eax
         mov rdi, rbx
         mov esi, ag3d.SPI_SHADER_USER_DATA_VS_0
         lea rdx, [rsp + frame.ud]
-        mov ecx, 6
+        mov ecx, 8
         mov r8d, apm4r.PM4_SHADER_TYPE_GFX
         call apm4.amd_pm4_emit_set_sh_regs
         test rax, rax

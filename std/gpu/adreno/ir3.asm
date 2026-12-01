@@ -2229,7 +2229,7 @@ ir3_lower_shader_ir:
 
         // ---- Track 5: SH_OP_SAMPLE_TEX2D ((dst..dst+3) = sample2d(tex=imm32, u=src0, v=src1)) ----
         cmp w9, shir.SH_OP_SAMPLE_TEX2D
-        b.ne .fail
+        b.ne .not_tex2d
         ldrb w14, [x26, shir.ShaderIrOp.src1]
         ldr  w15, [x26, shir.ShaderIrOp.imm32]
         cmp w27, shir.VREG_MAX - 3
@@ -2277,6 +2277,41 @@ ir3_lower_shader_ir:
         // (sy)nop: wait for TPL1 texture return before any consumer reads dst..dst+3
         mov w0, 0
         mov w1, 1
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        b .next_op
+
+    .not_tex2d:
+        // ---- Hardware quad derivatives: SH_OP_DDX (56) / SH_OP_DDY (57) -> Cat5 dsx.f32 / dsy.f32 ----
+        mov w11, 0x16               // Cat5 opc=0x16 dsx
+        cmp w9, shir.SH_OP_DDX
+        b.eq .do_ir3_dxy
+        mov w11, 0x17               // Cat5 opc=0x17 dsy
+        cmp w9, shir.SH_OP_DDY
+        b.ne .fail
+    .do_ir3_dxy:
+        cmp w27, 32
+        b.hs .fail
+        cmp w28, 32
+        b.hs .fail
+        add w0, w27, IR3_REG_V0_BASE
+        add w1, w28, IR3_REG_V0_BASE
+        and x0, x0, 0xff
+        and x1, x1, 0xff
+        and x11, x11, 0x1f
+        movi x3, (5 << 61) | (1 << 44) | (1 << 40) | 1  // cat=5, TYPE_F32=1, wrmask=0x1, full=1
+        orr x3, x3, x11, lsl 54
+        orr x3, x3, x0, lsl 32
+        orr x1, x3, x1, lsl 1
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 0
+        mov w1, 1                   // (sy)nop for Cat5 return
         mov w2, 0
         bl ir3_enc_nop
         mov x1, x0
