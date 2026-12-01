@@ -22,6 +22,7 @@ import "tools/kdb/trace/lz4.asm" as lz4
 import "tools/kdb/trace/writer.asm" as ktrw
 import "tools/kdb/trace/linux_io.asm" as kio
 import "tools/kdb/replay/schema.asm" as sch
+import "tools/kdb/replay/delta_codec.asm" as dcod
 
 if_arch x86
     bits 64
@@ -215,36 +216,36 @@ if_arch x86_64
     contract _audit_append_delta_reg
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
-        clobbers  r8, r9, r10, flags
-        stack_max 0
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 16
         stack_net 0
     end
     contract _audit_append_delta_mem
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
-        clobbers  r10, r11, flags
-        stack_max 32
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 112
         stack_net 0
     end
     contract _audit_append_delta_xstate
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
-        clobbers  r9, r10, r11, flags
-        stack_max 24
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 96
         stack_net 0
     end
     contract _audit_append_delta_unk
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
-        clobbers  r9, r10, flags
-        stack_max 0
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 16
         stack_net 0
     end
     contract _audit_append_delta_stop
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
-        clobbers  r9, r10, flags
-        stack_max 0
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 16
         stack_net 0
     end
     contract audit_record_run
@@ -754,177 +755,131 @@ if_arch x86_64
         ret
 
     // _audit_append_delta_reg(rdi=AuditState*, rsi=reg_idx, rdx=old_val, rcx=new_val) -> rax=1_ok_or_0
-    // Compact v2 encoding: 1B tag (= reg_idx < 27) + ULEB128(old_val ^ new_val)
     _audit_append_delta_reg:
-        mov r8, qword [rdi + AuditState.delta_len]
-        lea r9, [r8 + 11]               // max 1B tag + 10B uleb128
-        cmp r9, AUDIT_DELTA_CAP
-        ja .adr_fail
-        mov r10, qword [rdi + AuditState.delta_buf]
-        add r10, r8
-        mov byte [r10], sil
-        inc r10
-        mov rax, rdx
-        xor rax, rcx                    // xor_delta = old ^ new
-    .adr_uleb:
-        mov r9b, al
-        shr rax, 7
+        push rbx
+        mov rbx, rdi
+        mov r8, rdx
+        xor r8, rcx                     // xor_val = old ^ new
+        mov rcx, rsi                    // reg_idx
+        mov rdi, qword [rbx + AuditState.delta_buf]
+        mov rsi, qword [rbx + AuditState.delta_len]
+        mov edx, AUDIT_DELTA_CAP
+        call dcod.kdbr_enc_reg_xor
         test rax, rax
-        jz .adr_uleb_last
-        or r9b, 0x80
-        mov byte [r10], r9b
-        inc r10
-        jmp .adr_uleb
-    .adr_uleb_last:
-        mov byte [r10], r9b
-        inc r10
-        sub r10, qword [rdi + AuditState.delta_buf]
-        mov qword [rdi + AuditState.delta_len], r10
+        js .adr_fail
+        mov qword [rbx + AuditState.delta_len], rax
         mov eax, 1
+        pop rbx
         ret
     .adr_fail:
         xor eax, eax
+        pop rbx
         ret
 
     // _audit_append_delta_mem(rdi=AuditState*, rsi=addr, rdx=len, rcx=old_ptr, r8=new_ptr, r9=mem_flags) -> rax=1_ok_or_0
-    // Compact v2 encoding: 1B tag (0x80|DELTA_MEM) + u32 payload_bytes + KdbrDeltaMemHdr + [old+new unless DMEM_ZERO_PAGE]
     _audit_append_delta_mem:
         push rbx
-        push r12
-        mov r10, qword [rdi + AuditState.delta_len]
-        mov eax, sch.KdbrDeltaMemHdr.SIZE
-        test r9d, sch.DMEM_ZERO_PAGE
-        jnz .adm_sz_ok
-        lea rax, [rdx + rdx + sch.KdbrDeltaMemHdr.SIZE]
-    .adm_sz_ok:
-        lea r11, [r10 + 5 + rax]
-        cmp r11, AUDIT_DELTA_CAP
-        ja .adm_fail
-        mov rbx, qword [rdi + AuditState.delta_buf]
-        add rbx, r10
-        mov byte  [rbx + 0], 0x80 | sch.DELTA_MEM
-        mov dword [rbx + 1], eax
-        mov qword [rbx + 5 + sch.KdbrDeltaMemHdr.addr], rsi
-        mov dword [rbx + 5 + sch.KdbrDeltaMemHdr.len], edx
-        mov dword [rbx + 5 + sch.KdbrDeltaMemHdr.mem_flags], r9d
-        test r9d, sch.DMEM_ZERO_PAGE
-        jnz .adm_ok
-        lea r12, [rbx + 5 + sch.KdbrDeltaMemHdr.SIZE]
-        // Copy old_bytes[len]
-        xor eax, eax
-    .adm_old:
-        cmp rax, rdx
-        jae .adm_new_init
-        mov r10b, byte [rcx + rax]
-        mov byte [r12 + rax], r10b
-        inc rax
-        jmp .adm_old
-    .adm_new_init:
-        add r12, rdx
-        xor eax, eax
-    .adm_new:
-        cmp rax, rdx
-        jae .adm_ok
-        mov r10b, byte [r8 + rax]
-        mov byte [r12 + rax], r10b
-        inc rax
-        jmp .adm_new
-    .adm_ok:
-        mov qword [rdi + AuditState.delta_len], r11
+        sub rsp, 40                     // KdbrMemEncDesc (32B) + 8B align
+        mov rbx, rdi
+        mov qword [rsp + dcod.KdbrMemEncDesc.addr], rsi
+        mov qword [rsp + dcod.KdbrMemEncDesc.old_ptr], rcx
+        mov qword [rsp + dcod.KdbrMemEncDesc.new_ptr], r8
+        mov dword [rsp + dcod.KdbrMemEncDesc.len], edx
+        mov dword [rsp + dcod.KdbrMemEncDesc.mem_flags], r9d
+        mov rdi, qword [rbx + AuditState.delta_buf]
+        mov rsi, qword [rbx + AuditState.delta_len]
+        mov edx, AUDIT_DELTA_CAP
+        mov rcx, rsp
+        call dcod.kdbr_enc_mem
+        test rax, rax
+        js .adm_fail
+        mov qword [rbx + AuditState.delta_len], rax
         mov eax, 1
-        pop r12
+        add rsp, 40
         pop rbx
         ret
     .adm_fail:
         xor eax, eax
-        pop r12
+        add rsp, 40
         pop rbx
         ret
 
     // _audit_append_delta_xstate(rdi=AuditState*, rsi=offset, rdx=len, rcx=old_ptr, r8=new_ptr) -> rax=1_ok_or_0
     _audit_append_delta_xstate:
         push rbx
-        mov r9, qword [rdi + AuditState.delta_len]
-        lea rax, [rdx + rdx + sch.KdbrDeltaXstateHdr.SIZE]
-        lea r10, [r9 + 5 + rax]
-        cmp r10, AUDIT_DELTA_CAP
-        ja .adx_fail
-        mov rbx, qword [rdi + AuditState.delta_buf]
-        add rbx, r9
-        mov byte  [rbx + 0], 0x80 | sch.DELTA_XSTATE
-        mov dword [rbx + 1], eax
-        mov dword [rbx + 5 + sch.KdbrDeltaXstateHdr.offset], esi
-        mov dword [rbx + 5 + sch.KdbrDeltaXstateHdr.len], edx
-        lea r11, [rbx + 5 + sch.KdbrDeltaXstateHdr.SIZE]
-        xor eax, eax
-    .adx_old:
-        cmp rax, rdx
-        jae .adx_new_init
-        mov r9b, byte [rcx + rax]
-        mov byte [r11 + rax], r9b
-        inc rax
-        jmp .adx_old
-    .adx_new_init:
-        add r11, rdx
-        xor eax, eax
-    .adx_new:
-        cmp rax, rdx
-        jae .adx_ok
-        mov r9b, byte [r8 + rax]
-        mov byte [r11 + rax], r9b
-        inc rax
-        jmp .adx_new
-    .adx_ok:
-        mov qword [rdi + AuditState.delta_len], r10
+        sub rsp, 24                     // KdbrXsEncDesc (24B)
+        mov rbx, rdi
+        mov qword [rsp + dcod.KdbrXsEncDesc.old_ptr], rcx
+        mov qword [rsp + dcod.KdbrXsEncDesc.new_ptr], r8
+        mov dword [rsp + dcod.KdbrXsEncDesc.offset], esi
+        mov dword [rsp + dcod.KdbrXsEncDesc.len], edx
+        mov rdi, qword [rbx + AuditState.delta_buf]
+        mov rsi, qword [rbx + AuditState.delta_len]
+        mov edx, AUDIT_DELTA_CAP
+        mov rcx, rsp
+        call dcod.kdbr_enc_xstate
+        test rax, rax
+        js .adx_fail
+        mov qword [rbx + AuditState.delta_len], rax
         mov eax, 1
+        add rsp, 24
         pop rbx
         ret
     .adx_fail:
         xor eax, eax
+        add rsp, 24
         pop rbx
         ret
 
     // _audit_append_delta_unk(rdi=AuditState*, rsi=addr, rdx=len, rcx=reason, r8=syscall_nr) -> rax=1_ok_or_0
     _audit_append_delta_unk:
-        mov r9, qword [rdi + AuditState.delta_len]
-        lea r10, [r9 + 5 + sch.KdbrDeltaMemUnknown.SIZE]
-        cmp r10, AUDIT_DELTA_CAP
-        ja .adu_fail
-        mov rax, qword [rdi + AuditState.delta_buf]
-        add rax, r9
-        mov byte  [rax + 0], 0x80 | sch.DELTA_MEM_UNKNOWN
-        mov dword [rax + 1], sch.KdbrDeltaMemUnknown.SIZE
-        mov qword [rax + 5 + sch.KdbrDeltaMemUnknown.addr], rsi
-        mov qword [rax + 5 + sch.KdbrDeltaMemUnknown.len], rdx
-        mov dword [rax + 5 + sch.KdbrDeltaMemUnknown.reason], ecx
-        mov dword [rax + 5 + sch.KdbrDeltaMemUnknown.syscall_nr], r8d
-        mov qword [rdi + AuditState.delta_len], r10
-        inc dword [rdi + AuditState.unknown_cnt]
+        push rbx
+        mov rbx, rdi
+        mov r9, r8
+        shl r9, 32
+        mov eax, ecx
+        or r9, rax                      // (syscall_nr << 32) | reason
+        mov r8, rdx                     // len
+        mov rcx, rsi                    // addr
+        mov rdi, qword [rbx + AuditState.delta_buf]
+        mov rsi, qword [rbx + AuditState.delta_len]
+        mov edx, AUDIT_DELTA_CAP
+        call dcod.kdbr_enc_mem_unk
+        test rax, rax
+        js .adu_fail
+        mov qword [rbx + AuditState.delta_len], rax
+        inc dword [rbx + AuditState.unknown_cnt]
         mov eax, 1
+        pop rbx
         ret
     .adu_fail:
         xor eax, eax
+        pop rbx
         ret
 
     // _audit_append_delta_stop(rdi=AuditState*, rsi=stop_kind, rdx=code, rcx=val0, r8=val1) -> rax=1_ok_or_0
     _audit_append_delta_stop:
-        mov r9, qword [rdi + AuditState.delta_len]
-        lea r10, [r9 + 5 + sch.KdbrDeltaStop.SIZE]
-        cmp r10, AUDIT_DELTA_CAP
-        ja .ads_fail
-        mov rax, qword [rdi + AuditState.delta_buf]
-        add rax, r9
-        mov byte  [rax + 0], 0x80 | sch.DELTA_STOP_EVENT
-        mov dword [rax + 1], sch.KdbrDeltaStop.SIZE
-        mov dword [rax + 5 + sch.KdbrDeltaStop.stop_kind], esi
-        mov dword [rax + 5 + sch.KdbrDeltaStop.code], edx
-        mov qword [rax + 5 + sch.KdbrDeltaStop.val0], rcx
-        mov qword [rax + 5 + sch.KdbrDeltaStop.val1], r8
-        mov qword [rdi + AuditState.delta_len], r10
+        push rbx
+        mov rbx, rdi
+        mov r9, r8                      // val1
+        mov r8, rcx                     // val0
+        mov rcx, rdx
+        shl rcx, 32
+        mov eax, esi
+        or rcx, rax                     // (code << 32) | stop_kind
+        mov rdi, qword [rbx + AuditState.delta_buf]
+        mov rsi, qword [rbx + AuditState.delta_len]
+        mov edx, AUDIT_DELTA_CAP
+        call dcod.kdbr_enc_stop
+        test rax, rax
+        js .ads_fail
+        mov qword [rbx + AuditState.delta_len], rax
         mov eax, 1
+        pop rbx
         ret
     .ads_fail:
         xor eax, eax
+        pop rbx
         ret
 
     // _audit_mark_dirty(rdi=AuditState*, rsi=addr, rdx=len)
@@ -1108,17 +1063,14 @@ if_arch x86_64
         mov r13, qword [rbx + AuditState.delta_len]
         sub r13, sch.KdbrDeltaChunkHdr.SIZE         // raw_body_len
 
-        // Fill common KdbrDeltaChunkHdr fields in delta_buf
-        mov dword [r12 + sch.KdbrDeltaChunkHdr.magic], sch.KDBR_DELTA_MAGIC
-        mov word  [r12 + sch.KdbrDeltaChunkHdr.version], sch.KDBR_DELTA_VERSION
-        mov word  [r12 + sch.KdbrDeltaChunkHdr.flags], 0
-        mov ecx, dword [rbx + AuditState.delta_steps]
-        mov dword [r12 + sch.KdbrDeltaChunkHdr.step_count], ecx
-        mov dword [r12 + sch.KdbrDeltaChunkHdr.reserved], r13d  // uncompressed body bytes
-        mov rcx, qword [rbx + AuditState.delta_first_step]
-        mov qword [r12 + sch.KdbrDeltaChunkHdr.first_step], rcx
+        // Fill common KdbrDeltaChunkHdr fields in delta_buf via shared codec
+        mov rdi, r12
+        mov esi, dword [rbx + AuditState.delta_steps]
+        mov rdx, qword [rbx + AuditState.delta_first_step]
         mov rcx, qword [rbx + AuditState.delta_last_step]
-        mov qword [r12 + sch.KdbrDeltaChunkHdr.last_step], rcx
+        mov r8, r13
+        xor r9d, r9d
+        call dcod.kdbr_enc_chunk_hdr
 
         // Try LZ4 compression of body [r12 + 32 .. r12 + 32 + r13) into lz4_buf + 32
         lea rdi, [r12 + sch.KdbrDeltaChunkHdr.SIZE]

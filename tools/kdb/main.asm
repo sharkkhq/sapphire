@@ -68,6 +68,7 @@ import "trace/reader.asm" as rdr
 import "trace/index.asm" as kidx
 import "trace/linux_io.asm" as kio
 import "replay/schema.asm" as sch
+import "replay/delta_codec.asm" as dcod
 import "capture/audit.asm" as aud
 import "replay/reverse.asm" as rev
 import "replay/verify.asm" as ver
@@ -8687,6 +8688,7 @@ emit ktrw.text
 emit rdr.text
 emit kidx.text
 emit kio.text
+emit dcod.text
 emit aud.text
 emit rev.text
 emit ver.text

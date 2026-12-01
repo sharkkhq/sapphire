@@ -11,6 +11,7 @@ import "types.asm" as dt
 import "ktr_mini.asm" as kmini
 import "slice.asm" as slc
 import "../replay/schema.asm" as rsc
+import "../replay/delta_codec.asm" as dcod
 import "../trace/format.asm" as kfmt
 import "../api/types.asm" as kapi
 import "../core/effects.asm" as eff
@@ -54,7 +55,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2432
+        stack_max 2448
         stack_net 0
     end
 end
@@ -69,7 +70,7 @@ trace_record_x64:
     push r13
     push r14
     push r15
-    sub rsp, 320
+    sub rsp, 352
     // [rsp+0..215]  UserRegsX64
     // [rsp+224]     ret_addr_tmp
     // [rsp+232]     bin_path
@@ -326,26 +327,17 @@ trace_record_x64:
     lea rdi, [rbx + TracerX64Work.ctx]
     call ptc.step_one
 
-    // Append KdbrStepHdr + optional delta sub-record into delta_buf
-    mov r15, qword [rsp + 272]  // delta_pos
-    lea rax, [r15 + 128]
-    cmp rax, TR_X64_DELTA_CAP
-    ja .tx_skip_delta
-    lea r14, [rbx + TracerX64Work.delta_buf + r15]
-    mov rdi, r14
-    mov esi, rsc.KdbrStepHdr.SIZE
-    call mem.zero
-    mov rax, qword [rsp + 256]
-    mov qword [r14 + rsc.KdbrStepHdr.step_idx], rax
-    mov qword [r14 + rsc.KdbrStepHdr.seq], rax
-    mov rax, qword [r13 + ct.KtrRegSnapX64.rip]
-    mov qword [r14 + rsc.KdbrStepHdr.pc], rax
-    mov dword [r14 + rsc.KdbrStepHdr.flags], rsc.STEP_FL_RETIRED
-    movzx eax, byte [rbx + TracerX64Work.insn + x86t.X86Insn.length]
-    mov byte [r14 + rsc.KdbrStepHdr.insn_len], al
-    movzx eax, byte [rbx + TracerX64Work.insn + x86t.X86Insn.cf_class]
-    mov byte [r14 + rsc.KdbrStepHdr.cf_class], al
-    add r15, rsc.KdbrStepHdr.SIZE
+    // Append compact v2 KdbrStepHdrV2 + optional delta sub-record via shared replay/delta_codec.asm
+    mov r14, qword [rsp + 272]  // hdr_pos
+    lea rdi, [rbx + TracerX64Work.delta_buf]
+    mov rsi, r14
+    mov edx, TR_X64_DELTA_CAP
+    mov rcx, qword [r13 + ct.KtrRegSnapX64.rip]
+    mov r8d, rsc.STEP_FL_RETIRED
+    call dcod.kdbr_enc_step_begin
+    test rax, rax
+    js .tx_skip_delta
+    mov r15, rax                // cur_pos after step hdr
 
     mov rax, qword [rsp + 288]
     test rax, rax
@@ -365,54 +357,53 @@ trace_record_x64:
     cmp rax, rcx
     jne .tx_emit_unk
 
-    // Emit DELTA_MEM
-    mov word [r14 + rsc.KdbrStepHdr.delta_count], 1
-    lea r14, [rbx + TracerX64Work.delta_buf + r15]
-    mov word [r14 + rsc.KdbrDeltaHdr.kind], rsc.DELTA_MEM
-    mov word [r14 + rsc.KdbrDeltaHdr.flags], 0
+    // Emit DELTA_MEM via shared encoder
+    mov rax, qword [rsp + 296]
+    mov qword [rsp + 320 + dcod.KdbrMemEncDesc.addr], rax
+    lea rax, [rbx + TracerX64Work.old_mem]
+    mov qword [rsp + 320 + dcod.KdbrMemEncDesc.old_ptr], rax
+    lea rax, [rbx + TracerX64Work.new_mem]
+    mov qword [rsp + 320 + dcod.KdbrMemEncDesc.new_ptr], rax
     mov eax, dword [rsp + 304]
-    lea ecx, [eax + eax + rsc.KdbrDeltaMemHdr.SIZE]
-    mov dword [r14 + rsc.KdbrDeltaHdr.payload_bytes], ecx
-    add r15, rsc.KdbrDeltaHdr.SIZE
-    lea r14, [rbx + TracerX64Work.delta_buf + r15]
-    mov rcx, qword [rsp + 296]
-    mov qword [r14 + rsc.KdbrDeltaMemHdr.addr], rcx
-    mov dword [r14 + rsc.KdbrDeltaMemHdr.len], eax
-    mov dword [r14 + rsc.KdbrDeltaMemHdr.mem_flags], 0
-    add r15, rsc.KdbrDeltaMemHdr.SIZE
-    // Copy old_mem[len] then new_mem[len]
-    lea rdi, [rbx + TracerX64Work.delta_buf + r15]
-    lea rsi, [rbx + TracerX64Work.old_mem]
-    mov edx, dword [rsp + 304]
-    call mem.copy
-    mov eax, dword [rsp + 304]
-    add r15, rax
-    lea rdi, [rbx + TracerX64Work.delta_buf + r15]
-    lea rsi, [rbx + TracerX64Work.new_mem]
-    mov edx, eax
-    call mem.copy
-    mov eax, dword [rsp + 304]
-    add r15, rax
+    mov dword [rsp + 320 + dcod.KdbrMemEncDesc.len], eax
+    mov dword [rsp + 320 + dcod.KdbrMemEncDesc.mem_flags], 0
+    lea rdi, [rbx + TracerX64Work.delta_buf]
+    mov rsi, r15
+    mov edx, TR_X64_DELTA_CAP
+    lea rcx, [rsp + 320]
+    call dcod.kdbr_enc_mem
+    test rax, rax
+    js .tx_skip_delta
+    mov r15, rax
+    lea rdi, [rbx + TracerX64Work.delta_buf]
+    mov rsi, r14
+    mov rdx, r15
+    mov ecx, 1
+    xor r8d, r8d
+    call dcod.kdbr_enc_step_end
     jmp .tx_delta_done
 
 .tx_emit_unk:
-    or dword [r14 + rsc.KdbrStepHdr.flags], rsc.STEP_FL_UNKNOWN_MEM
-    mov word [r14 + rsc.KdbrStepHdr.delta_count], 1
-    lea r14, [rbx + TracerX64Work.delta_buf + r15]
-    mov word [r14 + rsc.KdbrDeltaHdr.kind], rsc.DELTA_MEM_UNKNOWN
-    mov word [r14 + rsc.KdbrDeltaHdr.flags], 0
-    mov dword [r14 + rsc.KdbrDeltaHdr.payload_bytes], rsc.KdbrDeltaMemUnknown.SIZE
-    add r15, rsc.KdbrDeltaHdr.SIZE
-    lea r14, [rbx + TracerX64Work.delta_buf + r15]
-    mov rax, qword [rsp + 296]
-    mov qword [r14 + rsc.KdbrDeltaMemUnknown.addr], rax
-    mov eax, dword [rsp + 304]
-    mov qword [r14 + rsc.KdbrDeltaMemUnknown.len], rax
+    // Emit DELTA_MEM_UNKNOWN via shared encoder
+    mov r9d, dword [rsp + 308]
+    shl r9, 32
     mov eax, dword [rsp + 288]
-    mov dword [r14 + rsc.KdbrDeltaMemUnknown.reason], eax
-    mov eax, dword [rsp + 308]
-    mov dword [r14 + rsc.KdbrDeltaMemUnknown.syscall_nr], eax
-    add r15, rsc.KdbrDeltaMemUnknown.SIZE
+    or r9, rax
+    lea rdi, [rbx + TracerX64Work.delta_buf]
+    mov rsi, r15
+    mov edx, TR_X64_DELTA_CAP
+    mov rcx, qword [rsp + 296]
+    mov r8d, dword [rsp + 304]
+    call dcod.kdbr_enc_mem_unk
+    test rax, rax
+    js .tx_skip_delta
+    mov r15, rax
+    lea rdi, [rbx + TracerX64Work.delta_buf]
+    mov rsi, r14
+    mov rdx, r15
+    mov ecx, 1
+    mov r8d, rsc.STEP_FL_UNKNOWN_MEM
+    call dcod.kdbr_enc_step_end
 
 .tx_delta_done:
     mov qword [rsp + 272], r15
@@ -441,20 +432,18 @@ trace_record_x64:
     test rax, rax
     js .tx_kill_err
 
-    lea r14, [rbx + TracerX64Work.delta_buf]
-    mov dword [r14 + rsc.KdbrDeltaChunkHdr.magic], rsc.KDBR_DELTA_MAGIC
-    mov word  [r14 + rsc.KdbrDeltaChunkHdr.version], rsc.KDBR_DELTA_VERSION
-    mov word  [r14 + rsc.KdbrDeltaChunkHdr.flags], 0
-    mov dword [r14 + rsc.KdbrDeltaChunkHdr.step_count], TR_X64_BATCH
-    mov dword [r14 + rsc.KdbrDeltaChunkHdr.reserved], 0
-    mov rax, qword [rsp + 280]
-    mov qword [r14 + rsc.KdbrDeltaChunkHdr.first_step], rax
-    mov rax, qword [rsp + 256]
-    dec rax
-    mov qword [r14 + rsc.KdbrDeltaChunkHdr.last_step], rax
+    lea rdi, [rbx + TracerX64Work.delta_buf]
+    mov esi, TR_X64_BATCH
+    mov rdx, qword [rsp + 280]
+    mov rcx, qword [rsp + 256]
+    dec rcx
+    mov r8, qword [rsp + 272]
+    sub r8, rsc.KdbrDeltaChunkHdr.SIZE
+    xor r9d, r9d
+    call dcod.kdbr_enc_chunk_hdr
     lea rdi, [rbx + TracerX64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
-    mov rdx, r14
+    lea rdx, [rbx + TracerX64Work.delta_buf]
     mov rcx, qword [rsp + 272]
     mov r8d, TR_X64_BATCH
     call kmini.ktr_mini_write_chunk
@@ -494,22 +483,20 @@ trace_record_x64:
     test rax, rax
     js .tx_close_err
 
-    mov r8, qword [rsp + 264]
-    lea r14, [rbx + TracerX64Work.delta_buf]
-    mov dword [r14 + rsc.KdbrDeltaChunkHdr.magic], rsc.KDBR_DELTA_MAGIC
-    mov word  [r14 + rsc.KdbrDeltaChunkHdr.version], rsc.KDBR_DELTA_VERSION
-    mov word  [r14 + rsc.KdbrDeltaChunkHdr.flags], 0
-    mov dword [r14 + rsc.KdbrDeltaChunkHdr.step_count], r8d
-    mov dword [r14 + rsc.KdbrDeltaChunkHdr.reserved], 0
-    mov rax, qword [rsp + 280]
-    mov qword [r14 + rsc.KdbrDeltaChunkHdr.first_step], rax
-    mov rax, qword [rsp + 256]
-    dec rax
-    mov qword [r14 + rsc.KdbrDeltaChunkHdr.last_step], rax
+    lea rdi, [rbx + TracerX64Work.delta_buf]
+    mov rsi, qword [rsp + 264]
+    mov rdx, qword [rsp + 280]
+    mov rcx, qword [rsp + 256]
+    dec rcx
+    mov r8, qword [rsp + 272]
+    sub r8, rsc.KdbrDeltaChunkHdr.SIZE
+    xor r9d, r9d
+    call dcod.kdbr_enc_chunk_hdr
     lea rdi, [rbx + TracerX64Work.writer]
     mov esi, kfmt.KTR_CHUNK_BLOB
-    mov rdx, r14
+    lea rdx, [rbx + TracerX64Work.delta_buf]
     mov rcx, qword [rsp + 272]
+    mov r8, qword [rsp + 264]
     call kmini.ktr_mini_write_chunk
     test rax, rax
     js .tx_close_err
@@ -529,7 +516,7 @@ trace_record_x64:
 .tx_err:
     mov rax, -1
 .tx_ret:
-    add rsp, 320
+    add rsp, 352
     pop r15
     pop r14
     pop r13

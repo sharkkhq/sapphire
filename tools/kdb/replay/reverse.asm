@@ -14,6 +14,7 @@ import "tools/kdb/trace/lz4.asm" as lz4
 import "tools/kdb/trace/reader.asm" as rdr
 import "tools/kdb/trace/index.asm" as kidx
 import "tools/kdb/replay/schema.asm" as sch
+import "tools/kdb/replay/delta_codec.asm" as dcod
 
 if_arch x86
     bits 64
@@ -125,14 +126,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 384
         stack_net 0
     end
     contract _rev_find_step_hdr
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 400
+        stack_max 416
         stack_net 0
     end
     contract _rev_find_or_add_page
@@ -160,7 +161,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 568
         stack_net 0
     end
     contract rev_open
@@ -174,21 +175,21 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 576
+        stack_max 608
         stack_net 0
     end
     contract rev_step_forward
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 576
+        stack_max 608
         stack_net 0
     end
     contract rev_step_backward
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 576
+        stack_max 608
         stack_net 0
     end
     contract rev_read_mem
@@ -209,7 +210,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 656
+        stack_max 768
         stack_net 0
     end
     contract rev_last_write
@@ -293,19 +294,22 @@ if_arch x86_64
 
     // _rev_load_blob(rdi=RevCtx*, rsi=blob_off) -> rax=REV_OK or neg_err
     // Loads delta blob into blob_cache (decompressing LZ4 if KDBR_DELTA_FL_LZ4 is set)
-    // and populates blob_step_offs[] for O(1) per-step lookup within the cached blob.
+    // and populates blob_step_offs[] using shared version-tagged dcod.kdbr_dec_* (v2 + legacy v1).
     _rev_load_blob:
         push rbx
+        push rbp
         push r12
         push r13
         push r14
         push r15
+        sub rsp, 72                     // [rsp+0..31]=KdbrDecStep, [rsp+32..63]=KdbrDecDelta
         mov rbx, rdi
         mov r12, rsi
         cmp qword [rbx + RevCtx.cached_blob_off], r12
         je .lb_hit
 
         // Read raw chunk payload into scratch_buf first
+        mov qword [rbx + RevCtx.cached_blob_off], r12   // stash blob_off (cleared on .lb_bad)
         mov rdi, rbx
         mov rsi, r12
         mov rdx, qword [rbx + RevCtx.scratch_buf]
@@ -352,34 +356,70 @@ if_arch x86_64
         call mem.copy
 
     .lb_index_steps:
-        // Walk KdbrStepHdrV2 records to build blob_step_offs[0..step_count-1]
-        mov ecx, dword [r15 + sch.KdbrDeltaChunkHdr.step_count]
-        cmp ecx, sch.KDBR_MAX_BLOB_STEPS
+        // Walk steps using shared version-tagged dcod.kdbr_dec_step_hdr / kdbr_dec_delta (v2 + v1)
+        mov eax, dword [r15 + sch.KdbrDeltaChunkHdr.step_count]
+        cmp eax, sch.KDBR_MAX_BLOB_STEPS
         ja .lb_bad
-        mov r8, qword [rbx + RevCtx.blob_step_offs]
-        mov edx, sch.KdbrDeltaChunkHdr.SIZE     // cur_off
-        xor eax, eax                            // i = 0
+        mov dword [rsp + 64], eax       // step_count
+        movzx eax, word [r15 + sch.KdbrDeltaChunkHdr.version]
+        mov dword [rsp + 68], eax       // version
+        lea rbp, [r15 + sch.KdbrDeltaChunkHdr.SIZE]     // cur_ptr
+        lea r14, [r15 + r13]                            // end_ptr
+        xor r12d, r12d                                  // i = 0
     .lb_idx_lp:
-        cmp eax, ecx
+        cmp r12d, dword [rsp + 64]
         jae .lb_idx_done
-        lea r9, [rdx + sch.KdbrStepHdrV2.SIZE]
-        cmp r9, r13
-        ja .lb_bad
-        mov dword [r8 + rax * 4], edx
-        mov r9d, dword [r15 + rdx + sch.KdbrStepHdrV2.step_bytes]
-        cmp r9d, sch.KdbrStepHdrV2.SIZE
-        jb .lb_bad
-        add rdx, r9
-        cmp rdx, r13
-        ja .lb_bad
-        inc eax
+        // Record offset (cur_ptr - r15)
+        mov rax, rbp
+        sub rax, r15
+        mov r8, qword [rbx + RevCtx.blob_step_offs]
+        mov dword [r8 + r12 * 4], eax
+
+        mov rdi, rbp
+        mov rsi, r14
+        mov edx, dword [rsp + 68]
+        mov rcx, r12
+        add rcx, qword [r15 + sch.KdbrDeltaChunkHdr.first_step]
+        lea r8, [rsp + 0]               // KdbrDecStep*
+        call dcod.kdbr_dec_step_hdr
+        test rax, rax
+        jz .lb_bad
+        mov rbp, rax                    // body_ptr
+        // Fast advance for v2 (next_step_ptr != 0)
+        mov rax, qword [rsp + dcod.KdbrDecStep.next_step_ptr]
+        test rax, rax
+        jz .lb_idx_v1_skip
+        mov rbp, rax
+        inc r12d
+        jmp .lb_idx_lp
+    .lb_idx_v1_skip:
+        mov ecx, dword [rsp + dcod.KdbrDecStep.delta_count]
+    .lb_idx_v1_lp:
+        test ecx, ecx
+        jz .lb_idx_v1_done
+        push rcx
+        mov rdi, rbp
+        mov rsi, r14
+        mov edx, dword [rsp + 68 + 8]
+        lea rcx, [rsp + 32 + 8]         // KdbrDecDelta*
+        call dcod.kdbr_dec_delta
+        pop rcx
+        test rax, rax
+        jz .lb_bad
+        mov rbp, rax
+        dec ecx
+        jmp .lb_idx_v1_lp
+    .lb_idx_v1_done:
+        inc r12d
         jmp .lb_idx_lp
     .lb_idx_done:
-        mov qword [rbx + RevCtx.cached_blob_off], r12
         mov qword [rbx + RevCtx.cached_blob_len], r13
         mov rax, qword [r15 + sch.KdbrDeltaChunkHdr.first_step]
         mov qword [rbx + RevCtx.cached_first_step], rax
-        mov dword [rbx + RevCtx.cached_step_cnt], ecx
+        mov eax, dword [rsp + 64]
+        mov dword [rbx + RevCtx.cached_step_cnt], eax
+        xor eax, eax
+        jmp .lb_ret
     .lb_hit:
         xor eax, eax
         jmp .lb_ret
@@ -387,10 +427,12 @@ if_arch x86_64
         mov qword [rbx + RevCtx.cached_blob_off], 0
         mov rax, sch.REV_ERR_CORRUPT
     .lb_ret:
+        add rsp, 72
         pop r15
         pop r14
         pop r13
         pop r12
+        pop rbp
         pop rbx
         ret
 
@@ -683,7 +725,7 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 32
+        sub rsp, 96                     // [rsp+0]=dir, [rsp+8]=blob_end, [rsp+16]=version, [rsp+32..63]=KdbrDecStep, [rsp+64..95]=KdbrDecDelta
         mov rbx, rdi
         mov r12, rsi                    // step_idx
         mov qword [rsp + 0], rdx        // dir (0=fwd, 1=bwd)
@@ -694,28 +736,43 @@ if_arch x86_64
         test rax, rax
         jz .as_inexact
 
-        mov rbp, rax                    // KdbrStepHdrV2*
-        movzx r14d, word [rbp + sch.KdbrStepHdrV2.delta_count]
-        add rbp, sch.KdbrStepHdrV2.SIZE
+        mov r8, qword [rbx + RevCtx.blob_cache]
+        mov r9, r8
+        add r9, qword [rbx + RevCtx.cached_blob_len]
+        mov qword [rsp + 8], r9         // blob_end
+        movzx edx, word [r8 + sch.KdbrDeltaChunkHdr.version]
+        mov qword [rsp + 16], rdx       // version
+
+        // Decode step header via shared version-tagged codec (v2 + legacy v1)
+        mov rdi, rax
+        mov rsi, r9
+        // rdx = version
+        mov rcx, r12
+        lea r8, [rsp + 32]              // KdbrDecStep*
+        call dcod.kdbr_dec_step_hdr
+        test rax, rax
+        jz .as_inexact
+        mov rbp, rax                    // body_ptr
+        mov r14d, dword [rsp + 32 + dcod.KdbrDecStep.delta_count]
         xor r15d, r15d
 
     .as_dloop:
         cmp r15d, r14d
         jae .as_ok
-        movzx eax, byte [rbp]
-        inc rbp
-        cmp eax, 27
-        jb .as_reg_gp_xor
-        test eax, 0x80
+        mov rdi, rbp
+        mov rsi, qword [rsp + 8]
+        mov rdx, qword [rsp + 16]
+        lea rcx, [rsp + 64]             // KdbrDecDelta*
+        call dcod.kdbr_dec_delta
+        test rax, rax
         jz .as_inexact
+        mov rbp, rax                    // advance rbp to next delta
 
-        // Extended sub-record: kind = al & 0x7f, u32 payload_bytes at [rbp], payload at [rbp+4]
-        and eax, 0x7f
-        mov ecx, dword [rbp]
-        mov qword [rsp + 16], rcx       // payload_bytes
-        lea r13, [rbp + 4]
-        lea rbp, [r13 + rcx]            // advance rbp past sub-record now
+        mov eax, dword [rsp + 64 + dcod.KdbrDecDelta.kind]
+        mov r13, qword [rsp + 64 + dcod.KdbrDecDelta.payload_ptr]
 
+        cmp eax, sch.DELTA_REG_GP
+        je .as_reg_gp_xor
         cmp eax, sch.DELTA_MEM
         je .as_mem
         cmp eax, sch.DELTA_XSTATE
@@ -727,20 +784,10 @@ if_arch x86_64
         jmp .as_dnext
 
     .as_reg_gp_xor:
-        // Compact GP register XOR delta: reg_idx = eax, followed by ULEB128(old ^ new)
-        xor r8d, r8d                    // xor_val = 0
-        xor ecx, ecx                    // shift = 0
-    .as_uleb:
-        movzx edx, byte [rbp]
-        inc rbp
-        mov r9, rdx
-        and r9d, 0x7f
-        shl r9, cl
-        or r8, r9
-        add ecx, 7
-        test edx, 0x80
-        jnz .as_uleb
-        // XOR is self-inverting: identical for forward AND backward!
+        mov eax, dword [rsp + 64 + dcod.KdbrDecDelta.reg_idx]
+        cmp eax, 27
+        jae .as_inexact
+        mov r8, qword [rsp + 64 + dcod.KdbrDecDelta.xor_val]
         xor qword [rbx + RevCtx.cur_regs + rax * 8], r8
         jmp .as_dnext
 
@@ -864,7 +911,7 @@ if_arch x86_64
         mov dword [rbx + RevCtx.inexact_err], sch.REV_ERR_INEXACT
         mov rax, sch.REV_ERR_INEXACT
     .as_ret:
-        add rsp, 32
+        add rsp, 96
         pop r15
         pop r14
         pop r13
@@ -1421,7 +1468,7 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 24
+        sub rsp, 104                    // [rsp+0]=out_reason, [rsp+8]=out_id, [rsp+16]=blob_end, [rsp+24]=version, [rsp+32..63]=KdbrDecStep, [rsp+64..95]=KdbrDecDelta
         mov rbx, rdi
         mov qword [rsp + 0], rsi
         mov qword [rsp + 8], rdx
@@ -1439,14 +1486,29 @@ if_arch x86_64
         call _rev_find_step_hdr
         test rax, rax
         jz .cb_prev_step
-        mov r13, rax                    // KdbrStepHdrV2*
+
+        mov r8, qword [rbx + RevCtx.blob_cache]
+        mov r9, r8
+        add r9, qword [rbx + RevCtx.cached_blob_len]
+        mov qword [rsp + 16], r9        // blob_end
+        movzx edx, word [r8 + sch.KdbrDeltaChunkHdr.version]
+        mov qword [rsp + 24], rdx       // version
+
+        mov rdi, rax
+        mov rsi, r9
+        mov rcx, r12
+        lea r8, [rsp + 32]              // KdbrDecStep*
+        call dcod.kdbr_dec_step_hdr
+        test rax, rax
+        jz .cb_prev_step
+        mov rbp, rax                    // body_ptr
 
         // 1. Check fault step
-        test word [r13 + sch.KdbrStepHdrV2.flags], sch.STEP_FL_FAULT
+        test dword [rsp + 32 + dcod.KdbrDecStep.flags], sch.STEP_FL_FAULT
         jnz .cb_hit_fault
 
         // 2. Check exec breakpoints against step PC
-        mov r14, qword [r13 + sch.KdbrStepHdrV2.pc]
+        mov r14, qword [rsp + 32 + dcod.KdbrDecStep.pc]
         mov ecx, dword [rbx + RevCtx.bp_count]
         mov r8, qword [rbx + RevCtx.bps]
         xor eax, eax
@@ -1482,33 +1544,24 @@ if_arch x86_64
         test edx, edx
         jz .cb_prev_step
 
-        mov rbp, r13
-        movzx r14d, word [rbp + sch.KdbrStepHdrV2.delta_count]
-        add rbp, sch.KdbrStepHdrV2.SIZE
+        mov r14d, dword [rsp + 32 + dcod.KdbrDecStep.delta_count]
         xor r15d, r15d
     .cb_w_dloop:
         cmp r15d, r14d
         jae .cb_prev_step
-        movzx eax, byte [rbp]
-        inc rbp
-        cmp eax, 27
-        jae .cb_w_ext
-        // Skip ULEB128 for GP reg XOR delta
-    .cb_w_uleb:
-        movzx edx, byte [rbp]
-        inc rbp
-        test edx, 0x80
-        jnz .cb_w_uleb
-        inc r15d
-        jmp .cb_w_dloop
-    .cb_w_ext:
-        and eax, 0x7f
-        mov ecx, dword [rbp]
-        add rbp, 4                      // rbp = payload start
-        cmp eax, sch.DELTA_MEM
+        mov rdi, rbp
+        mov rsi, qword [rsp + 16]
+        mov rdx, qword [rsp + 24]
+        lea rcx, [rsp + 64]             // KdbrDecDelta*
+        call dcod.kdbr_dec_delta
+        test rax, rax
+        jz .cb_prev_step
+        mov rbp, rax
+        cmp dword [rsp + 64 + dcod.KdbrDecDelta.kind], sch.DELTA_MEM
         jne .cb_w_dnext
-        mov r10, qword [rbp + sch.KdbrDeltaMemHdr.addr]
-        mov r11d, dword [rbp + sch.KdbrDeltaMemHdr.len]
+        mov r13, qword [rsp + 64 + dcod.KdbrDecDelta.payload_ptr]
+        mov r10, qword [r13 + sch.KdbrDeltaMemHdr.addr]
+        mov r11d, dword [r13 + sch.KdbrDeltaMemHdr.len]
         add r11, r10                    // write_end
         // Compare against all watchpoints
         mov edx, dword [rbx + RevCtx.bp_count]
@@ -1540,7 +1593,6 @@ if_arch x86_64
         inc eax
         jmp .cb_wp_chk
     .cb_w_dnext:
-        add rbp, rcx
         inc r15d
         jmp .cb_w_dloop
 
@@ -1599,7 +1651,7 @@ if_arch x86_64
     .cb_not_found:
         mov rax, sch.REV_ERR_NOT_FOUND
     .cb_ret:
-        add rsp, 24
+        add rsp, 104
         pop r15
         pop r14
         pop r13
