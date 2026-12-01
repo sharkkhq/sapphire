@@ -41,6 +41,13 @@ if_arch x86_64
         stack_max 4928
         stack_net 0
     end
+    contract perf_ktr_emit_load_bias
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4800
+        stack_net 0
+    end
     contract perf_ktr_emit_stat_group
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
@@ -163,6 +170,25 @@ if_arch x86_64
         add rsp, 168
         pop r12
         pop rbx
+        ret
+
+    // perf_ktr_emit_load_bias(rdi=PerfKtrEmitCtx*, rsi=pid, rdx=load_base, rcx=map_end) -> rax=KTR_OK or err
+    perf_ktr_emit_load_bias:
+        sub rsp, 40                     // [rsp..rsp+32): PerfLoadBiasRec
+        mov dword [rsp + pabi.PerfLoadBiasRec.magic], pabi.PERF_LOAD_BIAS_MAGIC
+        mov dword [rsp + pabi.PerfLoadBiasRec.version], 1
+        mov dword [rsp + pabi.PerfLoadBiasRec.pid], esi
+        mov dword [rsp + pabi.PerfLoadBiasRec.flags], 0
+        mov qword [rsp + pabi.PerfLoadBiasRec.load_base], rdx
+        mov qword [rsp + pabi.PerfLoadBiasRec.map_end], rcx
+
+        mov rdi, qword [rdi + PerfKtrEmitCtx.writer]
+        mov esi, fmt.KTR_CHUNK_PROVENANCE
+        mov edx, pabi.SRC_PERF_STAT
+        mov rcx, rsp
+        mov r8d, pabi.PerfLoadBiasRec.SIZE
+        call wr.ktr_writer_write_meta
+        add rsp, 40
         ret
 
     // perf_ktr_emit_stat_group(rdi=PerfKtrEmitCtx*, rsi=PerfStatGroup*, rdx=pid, rcx=ts_ns) -> rax=KTR_OK or err
