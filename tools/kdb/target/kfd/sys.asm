@@ -13,9 +13,11 @@ SYS_WRITE         = 1
 SYS_CLOSE         = 3
 SYS_POLL          = 7
 SYS_IOCTL         = 16
+SYS_UNAME         = 63
 SYS_CLOCK_GETTIME = 228
 SYS_OPENAT        = 257
 SYS_PIPE2         = 293
+TCGETS            = 0x5401
 
 // ---- Mockable KFD I/O Vtable ----
 struct KfdOpsVtable
@@ -106,6 +108,20 @@ if_arch x86_64
         stack_max 32
         stack_net 0
     end
+    contract kfd_uname
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract kfd_is_tty
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r11, flags
+        stack_max 64
+        stack_net 0
+    end
 end
 
 region rodata, align=8
@@ -189,6 +205,27 @@ if_arch x86_64
     .err:
         xor eax, eax
         add rsp, 24
+        ret
+
+    kfd_uname:
+        mov eax, SYS_UNAME
+        syscall
+        ret
+
+    // kfd_is_tty(fd=rdi) -> rax = 1 if tty, 0 otherwise
+    kfd_is_tty:
+        sub rsp, 64
+        mov esi, TCGETS
+        mov rdx, rsp
+        mov eax, SYS_IOCTL
+        syscall
+        add rsp, 64
+        test rax, rax
+        jz .yes
+        xor eax, eax
+        ret
+    .yes:
+        mov eax, 1
         ret
 end
 end
