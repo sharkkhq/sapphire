@@ -99,6 +99,13 @@ if_arch x86_64
         stack_max 32
         stack_net 0
     end
+    contract cmd_complete_list
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 48
+        stack_net 0
+    end
 end
 
 region text
@@ -430,6 +437,72 @@ if_arch x86_64
         mov byte [rsi + rax], 10
         inc rax
     .done:
+        pop r12
+        pop rbx
+        ret
+
+    // cmd_complete_list(names_arr=rdi, pfx_ptr=rsi, pfx_len=rdx, out_buf=rcx, out_cap=r8) -> rax (match_count)
+    // Writes space-separated matching C-strings from NULL-terminated names_arr[] into out_buf (NUL-terminated).
+    cmd_complete_list:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        mov rbx, rdi                    // names_arr
+        mov r12, rsi                    // pfx_ptr
+        mov r13, rdx                    // pfx_len
+        mov r14, rcx                    // out_buf
+        mov r15, r8                     // out_cap
+        xor r9d, r9d                    // out_pos = 0
+        xor r10d, r10d                  // match_count = 0
+        test r15, r15
+        jz .cl_ret
+        dec r15                         // reserve 1 byte for NUL
+    .cl_lp:
+        mov r8, qword [rbx]
+        test r8, r8
+        jz .cl_term
+        add rbx, 8
+        // Prefix match r8 against [r12..r12+r13)
+        xor ecx, ecx
+    .cl_cmp:
+        cmp rcx, r13
+        jae .cl_hit
+        movzx eax, byte [r8 + rcx]
+        test al, al
+        jz .cl_lp
+        cmp al, byte [r12 + rcx]
+        jne .cl_lp
+        inc rcx
+        jmp .cl_cmp
+    .cl_hit:
+        test r10d, r10d
+        jz .cl_cp
+        cmp r9, r15
+        jae .cl_inc
+        mov byte [r14 + r9], ' '
+        inc r9
+    .cl_cp:
+        movzx eax, byte [r8]
+        test al, al
+        jz .cl_inc
+        cmp r9, r15
+        jae .cl_inc
+        mov byte [r14 + r9], al
+        inc r9
+        inc r8
+        jmp .cl_cp
+    .cl_inc:
+        inc r10d
+        jmp .cl_lp
+    .cl_term:
+        mov byte [r14 + r9], 0
+    .cl_ret:
+        mov rax, r10
+        pop r15
+        pop r14
+        pop r13
         pop r12
         pop rbx
         ret

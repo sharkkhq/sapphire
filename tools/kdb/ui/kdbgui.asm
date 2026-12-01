@@ -37,10 +37,15 @@ import "../arch/a64/types.asm" as a64t
 import "../arch/a64/tables.asm" as a64tbl
 import "../arch/a64/decode.asm" as a64d
 import "../arch/a64/format.asm" as a64f
+import "../arch/gpu/rdna/types.asm" as rt
+import "../arch/gpu/rdna/tables.asm" as rdnatbl
+import "../arch/gpu/rdna/decode.asm" as rdnadec
+import "../arch/gpu/rdna/format.asm" as rdnafmt
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "model.asm" as mdl
 import "path_elide.asm" as pe
+import "gpu_views.asm" as gvw
 import "model_offline.asm" as off
 import "font8x16.asm" as font
 import "ttf.asm" as ttf
@@ -70,6 +75,8 @@ emit tbl.rodata
 emit x86f.rodata
 emit a64tbl.rodata
 emit a64f.rodata
+emit rdnatbl.rodata
+emit rdnafmt.rodata
 emit off.rodata
 emit font.rodata
 emit rast.rodata
@@ -86,6 +93,7 @@ s_f_code:       byte "--code", 0
 s_f_src:        byte "--src", 0
 s_f_khd:        byte "--khd", 0
 s_f_pm4:        byte "--pm4", 0
+s_f_gsh:        byte "--gpu-shader", 0
 s_f_width:      byte "--width", 0
 s_f_height:     byte "--height", 0
 s_f_scale:      byte "--scale", 0
@@ -281,6 +289,9 @@ emit a64d.text
 emit a64f.text
 emit klook.text
 emit pe.text
+emit rdnadec.text
+emit rdnafmt.text
+emit gvw.text
 emit off.text
 emit font.text
 emit ttf.text
@@ -1143,12 +1154,25 @@ _start:
     lea rsi, [rel s_f_pm4]
     call cstr_eq
     test eax, eax
-    jz .a_width
+    jz .a_gsh
     add r15, 1
     cmp r15, r12
     jae .args_done
     mov rax, [r13 + r15 * 8]
     mov [rel g_pm4_path], rax
+    jmp .a_next
+
+.a_gsh:
+    mov rdi, rbx
+    lea rsi, [rel s_f_gsh]
+    call cstr_eq
+    test eax, eax
+    jz .a_width
+    add r15, 1
+    cmp r15, r12
+    jae .args_done
+    mov rax, [r13 + r15 * 8]
+    mov [rel g_gsh_path], rax
     jmp .a_next
 
 .a_width:
@@ -1493,6 +1517,29 @@ _start:
     lea rdi, [rel g_off_model]
     call off.off_model_index_code
 
+    // Optional --gpu-shader <bin> for unified CPU+GPU timeline shader source inspection
+    mov rdi, [rel g_gsh_path]
+    test rdi, rdi
+    jz .ld_fonts
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .ld_fonts
+    mov rsi, rax
+    mov rdx, [rel g_tmp_len]
+    mov r8d, kdbg.KDBG_NONE
+    cmp dword [rel g_off_model + off.OfflineModel.has_kdbg], 0
+    je .gui_gsh_bind
+    cmp qword [rel g_kdbg_view + kdbg.KdbgView.shaders_cnt], 0
+    je .gui_gsh_bind
+    xor r8d, r8d
+.gui_gsh_bind:
+    lea rdi, [rel g_off_model]
+    mov ecx, 0x10000000
+    lea r9, [rel g_gsh_offs]
+    call off.off_model_set_gpu_shader
+
+.ld_fonts:
     // Load system monospace TrueType font (unless --no-ttf), deterministic candidate order.
     // Always reports chosen font path + SHA-256 (or embedded-8x16) to stderr.
     xor r12, r12                    // chosen path cstr
@@ -1730,6 +1777,8 @@ g_code_path:     fill 8, 0
 g_src_path:      fill 8, 0
 g_khd_path:      fill 8, 0
 g_pm4_path:      fill 8, 0
+g_gsh_path:      fill 8, 0
+g_gsh_offs:      fill gvw.GPU_UI_MAX_INSNS * 4, 0
 g_font_path:     fill 8, 0
 g_ev_cache:      fill 8, 0
 g_ktr_scratch:   fill 8, 0
