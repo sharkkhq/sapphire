@@ -35,10 +35,10 @@ if_arch x86_64
 end
 
 region rodata, align=8
-s_ref_thread:   byte "process creation syscall (fork/vfork/clone without CLONE_THREAD/clone3) unsupported", 0
+s_ref_sockpair: byte "socketpair only supported for AF_UNIX intra-tree IPC", 0
 s_ref_shm:      byte "MAP_SHARED of non-exclusive file or SysV shm unsupported", 0
-s_ref_iouring:  byte "io_uring unsupported", 0
-s_ref_rseq:     byte "rseq disabled/refused for deterministic replay", 0
+s_ref_iouring:  byte "io_uring IORING_SETUP_SQPOLL/IOPOLL or io_uring_register unsupported", 0
+s_ref_rseq:     byte "rseq unsupported flags (only 0 or RSEQ_FLAG_UNREGISTER allowed)", 0
 s_ref_ioctl:    byte "unsupported ioctl request (only TCGETS whitelisted)", 0
 s_ref_fcntl:    byte "unsupported fcntl command (only F_GETFD/F_GETFL whitelisted)", 0
 s_ref_archp:    byte "unsupported arch_prctl code (only ARCH_SET_FS/ARCH_GET_FS whitelisted)", 0
@@ -47,15 +47,25 @@ end
 
 region text, align=16
 if_arch x86_64
-    // syscall_classify(nr=rdi, entry_regs=rsi, fd_exclusive=rdx) -> rax=SYSCALL_REFUSE(-1) | SYSCALL_EMULATE(0) | SYSCALL_EXEC_REPLAY(1)
+    // syscall_classify(nr=rdi, entry_regs=rsi, fd_kind=rdx) -> rax=SYSCALL_REFUSE(-1) | SYSCALL_EMULATE(0) | SYSCALL_EXEC_REPLAY(1)
     syscall_classify:
-        // Explicitly emulated syscalls (no real kernel execution on replay)
-        cmp rdi, abi.SYS_READ
-        je .emulate
+        // FD-classified I/O syscalls: EXEC_REPLAY for internal IPC or exclusive memfd, EMULATE for external
+        test rdi, rdi                   // SYS_READ == 0
+        jz .chk_fd_io
         cmp rdi, abi.SYS_WRITE
-        je .emulate
+        je .chk_fd_io
         cmp rdi, abi.SYS_CLOSE
-        je .emulate
+        je .chk_fd_io
+        cmp rdi, abi.SYS_DUP
+        je .chk_fd_io
+        cmp rdi, abi.SYS_DUP2
+        je .chk_fd_io
+        cmp rdi, abi.SYS_DUP3
+        je .chk_fd_io
+        cmp rdi, abi.SYS_FTRUNCATE
+        je .chk_ftrunc
+
+        // Always-emulated syscalls (no real kernel execution on replay)
         cmp rdi, abi.SYS_FSTAT
         je .emulate
         cmp rdi, abi.SYS_POLL
@@ -66,17 +76,7 @@ if_arch x86_64
         je .emulate
         cmp rdi, abi.SYS_FACCESSAT
         je .emulate
-        cmp rdi, abi.SYS_PIPE
-        je .emulate
-        cmp rdi, abi.SYS_PIPE2
-        je .emulate
         cmp rdi, abi.SYS_SCHED_YIELD
-        je .emulate
-        cmp rdi, abi.SYS_DUP
-        je .emulate
-        cmp rdi, abi.SYS_DUP2
-        je .emulate
-        cmp rdi, abi.SYS_DUP3
         je .emulate
         cmp rdi, abi.SYS_NANOSLEEP
         je .emulate
@@ -85,6 +85,8 @@ if_arch x86_64
         cmp rdi, abi.SYS_SETITIMER
         je .emulate
         cmp rdi, abi.SYS_GETPID
+        je .emulate
+        cmp rdi, abi.SYS_GETPPID
         je .emulate
         cmp rdi, abi.SYS_GETTID
         je .emulate
@@ -97,6 +99,10 @@ if_arch x86_64
         cmp rdi, abi.SYS_GETEGID
         je .emulate
         cmp rdi, abi.SYS_UNAME
+        je .emulate
+        cmp rdi, abi.SYS_WAIT4
+        je .emulate
+        cmp rdi, abi.SYS_WAITID
         je .emulate
         cmp rdi, abi.SYS_FUTEX
         je .emulate
@@ -128,12 +134,14 @@ if_arch x86_64
         je .emulate
         cmp rdi, abi.SYS_GETRANDOM
         je .emulate
-        cmp rdi, abi.SYS_MEMFD_CREATE
+        cmp rdi, abi.SYS_IO_URING_SETUP
+        je .emulate
+        cmp rdi, abi.SYS_IO_URING_ENTER
         je .emulate
 
-        // Explicitly refused rseq
+        // rseq: allow flags 0 or RSEQ_FLAG_UNREGISTER (emulated in tracer; kernel never registers!)
         cmp rdi, abi.SYS_RSEQ
-        je .refuse
+        je .chk_rseq
 
         // ioctl: whitelist TCGETS only
         cmp rdi, abi.SYS_IOCTL
@@ -143,11 +151,27 @@ if_arch x86_64
         cmp rdi, abi.SYS_FCNTL
         je .chk_fcntl
 
-        // clone: allow CLONE_THREAD (serialized multi-threading), refuse fork-like clone
-        cmp rdi, abi.SYS_CLONE
-        je .chk_clone
+        // socketpair: whitelist AF_UNIX for intra-tree IPC
+        cmp rdi, abi.SYS_SOCKETPAIR
+        je .chk_sockpair
 
-        // Syscalls that must execute in the tracee during replay (memory layout / signals / exit)
+        // Syscalls that must execute in the tracee during replay (process tree / IPC / memory / signals / exit)
+        cmp rdi, abi.SYS_PIPE
+        je .exec_replay
+        cmp rdi, abi.SYS_PIPE2
+        je .exec_replay
+        cmp rdi, abi.SYS_MEMFD_CREATE
+        je .exec_replay
+        cmp rdi, abi.SYS_FORK
+        je .exec_replay
+        cmp rdi, abi.SYS_VFORK
+        je .exec_replay
+        cmp rdi, abi.SYS_CLONE
+        je .exec_replay
+        cmp rdi, abi.SYS_CLONE3
+        je .exec_replay
+        cmp rdi, abi.SYS_EXECVE
+        je .exec_replay
         cmp rdi, abi.SYS_MMAP
         je .chk_mmap
         cmp rdi, abi.SYS_MPROTECT
@@ -176,10 +200,31 @@ if_arch x86_64
         // Everything else is explicitly refused
         jmp .refuse
 
-    .chk_clone:
+    .chk_fd_io:
+        cmp edx, abi.FD_KIND_INTERNAL_IPC
+        je .exec_replay
+        cmp edx, abi.FD_KIND_EXCL_MEMFD
+        je .exec_replay
+        jmp .emulate
+
+    .chk_ftrunc:
+        cmp edx, abi.FD_KIND_EXCL_MEMFD
+        je .exec_replay
+        jmp .emulate
+
+    .chk_rseq:
+        // rdx (3rd arg) = flags: allow 0 or RSEQ_FLAG_UNREGISTER(1)
+        mov rcx, qword [rsi + pt.UserRegsX64.rdx]
+        test rcx, rcx
+        jz .emulate
+        cmp rcx, abi.RSEQ_FLAG_UNREGISTER
+        je .emulate
+        jmp .refuse
+
+    .chk_sockpair:
         mov rcx, qword [rsi + pt.UserRegsX64.rdi]
-        test rcx, abi.CLONE_THREAD
-        jnz .exec_replay
+        cmp rcx, abi.AF_UNIX
+        je .exec_replay
         jmp .refuse
 
     .chk_ioctl:
@@ -197,7 +242,7 @@ if_arch x86_64
         jmp .refuse
 
     .chk_mmap:
-        // r10 holds mmap flags; allow MAP_PRIVATE, or MAP_SHARED when anonymous or fd_exclusive!=0
+        // r10 holds mmap flags; allow MAP_PRIVATE, or MAP_SHARED when anonymous or fd_kind != EXTERNAL
         mov rcx, qword [rsi + pt.UserRegsX64.r10]
         test rcx, sys.MAP_PRIVATE
         jnz .exec_replay
@@ -275,6 +320,16 @@ if_arch x86_64
         je .ob_epoll_wait
         cmp rdi, abi.SYS_EPOLL_PWAIT
         je .ob_epoll_wait
+        cmp rdi, abi.SYS_WAIT4
+        je .ob_wait4
+        cmp rdi, abi.SYS_WAITID
+        je .ob_waitid
+        cmp rdi, abi.SYS_SOCKETPAIR
+        je .ob_sockpair
+        cmp rdi, abi.SYS_IO_URING_SETUP
+        je .ob_iouring_setup
+        cmp rdi, abi.SYS_RSEQ
+        je .ob_rseq
         jmp .ob_none
 
     .ob_read:
@@ -407,6 +462,45 @@ if_arch x86_64
         imul rdx, r8, 12                            // rax * sizeof(struct epoll_event) = 12 (packed on x86-64)
         ret
 
+    .ob_wait4:
+        test r8, r8
+        jle .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rsi]   // int *wstatus
+        test rax, rax
+        jz .ob_none
+        mov edx, 4
+        ret
+
+    .ob_waitid:
+        test r8, r8
+        jnz .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rdx]   // siginfo_t *infop
+        test rax, rax
+        jz .ob_none
+        mov edx, 128
+        ret
+
+    .ob_sockpair:
+        test r8, r8
+        jnz .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.r10]   // int sv[2]
+        mov edx, 8
+        ret
+
+    .ob_iouring_setup:
+        test r8, r8
+        js .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rsi]   // struct io_uring_params *
+        mov edx, abi.IORING_PARAMS_SIZE
+        ret
+
+    .ob_rseq:
+        test r8, r8
+        jnz .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rdi]   // struct rseq *
+        mov edx, 32
+        ret
+
     .ob_none:
         xor eax, eax
         xor edx, edx
@@ -414,14 +508,8 @@ if_arch x86_64
 
     // syscall_refuse_reason(nr=rdi, entry_regs=rsi) -> rax=cstr reason
     syscall_refuse_reason:
-        cmp rdi, abi.SYS_CLONE
-        je .rr_thr
-        cmp rdi, abi.SYS_FORK
-        je .rr_thr
-        cmp rdi, abi.SYS_VFORK
-        je .rr_thr
-        cmp rdi, abi.SYS_CLONE3
-        je .rr_thr
+        cmp rdi, abi.SYS_SOCKETPAIR
+        je .rr_sock
         cmp rdi, abi.SYS_RSEQ
         je .rr_rseq
         cmp rdi, abi.SYS_SHMGET
@@ -432,6 +520,8 @@ if_arch x86_64
         je .rr_shm
         cmp rdi, abi.SYS_IO_URING_SETUP
         je .rr_iouring
+        cmp rdi, abi.SYS_IO_URING_REGISTER
+        je .rr_iouring
         cmp rdi, abi.SYS_IOCTL
         je .rr_ioctl
         cmp rdi, abi.SYS_FCNTL
@@ -440,8 +530,8 @@ if_arch x86_64
         je .rr_archp
         lea rax, [rel s_ref_unknown]
         ret
-    .rr_thr:
-        lea rax, [rel s_ref_thread]
+    .rr_sock:
+        lea rax, [rel s_ref_sockpair]
         ret
     .rr_rseq:
         lea rax, [rel s_ref_rseq]
