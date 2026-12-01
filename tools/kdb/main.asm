@@ -74,6 +74,12 @@ _start:
     lea rax, [g_threads]
     mov qword [g_ctx + kapi.TargetCtx.threads], rax
 
+    lea rdi, [g_range_fds]
+    mov esi, kapi.MAX_RANGE_FDS * kapi.RangeFdEntry.SIZE
+    call mem.zero
+    lea rax, [g_range_fds]
+    mov qword [g_ctx + kapi.TargetCtx.range_fds], rax
+
     lea rdi, [g_sig_policy]
     mov esi, 64
     call mem.zero
@@ -1182,7 +1188,7 @@ contract run_to_temp_bp
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1088
+    stack_max 1408
     stack_net 0
 end
 run_to_temp_bp:
@@ -4221,6 +4227,7 @@ region bss, address=file_end
     g_effects:       reserve kapi.EffectEntry[kapi.MAX_EFFECTS], align=8
     g_bps:           reserve kapi.BpEntry[kapi.MAX_BREAKPOINTS], align=8
     g_threads:       reserve kapi.ThreadEntry[kapi.MAX_THREADS], align=8
+    g_range_fds:     reserve kapi.RangeFdEntry[kapi.MAX_RANGE_FDS], align=8
     g_sig_policy:    reserve u8[64], align=8
     g_xlayout:       reserve kapi.XstateLayout, align=8
     g_xstate_buf:    reserve u8[4096], align=64

@@ -39,6 +39,13 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract classify_rwatch_trap
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 512
+        stack_net 0
+    end
 end
 
 region text
@@ -135,6 +142,172 @@ if_arch x86_64
         inc r9
         jmp .lp
     .done:
+        ret
+
+    // classify_rwatch_trap(bytes=rdi, buf_len=rsi, trap_rip=rdx, gp16=rcx, watch_addr=r8, watch_len=r9) -> rax
+    // Classifies whether the trapping instruction ending at trap_rip read [watch_addr, watch_addr+watch_len).
+    // Returns 1 if read (or read-modify-write, or unknown), 0 if write-only.
+    // gp16 is u64[16] in x86 encoding order: RAX,RCX,RDX,RBX,RSP,RBP,RSI,RDI,R8..R15.
+    classify_rwatch_trap:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 256            // [rsp+0..191]=X86Insn, [rsp+192]=bytes, [rsp+200]=buf_len, [rsp+208]=trap_rip,
+                                // [rsp+216]=gp16, [rsp+224]=watch_addr, [rsp+232]=watch_end, [rsp+240]=fallback_rw
+        mov qword [rsp + 192], rdi
+        cmp rsi, 15
+        jbe .len_ok
+        mov esi, 15
+    .len_ok:
+        mov qword [rsp + 200], rsi
+        mov qword [rsp + 208], rdx
+        mov qword [rsp + 216], rcx
+        mov qword [rsp + 224], r8
+        add r9, r8
+        mov qword [rsp + 232], r9
+        mov qword [rsp + 240], 0        // fallback_rw = 0
+
+        mov rbx, rsi                    // cand_len = buf_len down to 1
+    .cand_lp:
+        test rbx, rbx
+        jz .no_exact
+        mov rax, qword [rsp + 200]
+        sub rax, rbx                    // start_off = buf_len - cand_len
+        mov rdi, qword [rsp + 192]
+        add rdi, rax                    // bytes + start_off
+        mov rsi, rbx                    // avail = cand_len
+        mov rdx, qword [rsp + 208]
+        sub rdx, rbx                    // insn_pc = trap_rip - cand_len
+        mov rcx, rsp                    // &X86Insn
+        call decode_structured
+        test eax, eax
+        jnz .cand_nx
+        movzx eax, byte [rsp + t.X86Insn.length]
+        cmp rax, rbx
+        jne .cand_nx
+        movzx r12d, byte [rsp + t.X86Insn.mem_rw]
+        test r12d, r12d
+        jz .cand_nx
+
+        // Record longest valid memory-accessing instruction as fallback
+        cmp qword [rsp + 240], 0
+        jne .chk_ops
+        mov qword [rsp + 240], r12
+
+    .chk_ops:
+        // Inspect operands for OP_MEM overlapping [watch_addr, watch_end)
+        movzx r13d, byte [rsp + t.X86Insn.op_count]
+        xor r14d, r14d                  // op index
+        xor r15d, r15d                  // exact_write_seen = 0
+    .op_lp:
+        cmp r14d, r13d
+        jae .ops_done
+        imul rax, r14, t.X86Operand.SIZE
+        lea r8, [rsp + t.X86Insn.operands + rax]
+        cmp byte [r8 + t.X86Operand.kind], t.OP_MEM
+        jne .op_nx
+
+        // Compute effective address in r9
+        movzx eax, byte [r8 + t.X86Operand.mem_flags]
+        test eax, t.MEM_RIP_REL
+        jz .ea_sib
+        mov r9, qword [r8 + t.X86Operand.rip_target]
+        jmp .ea_ready
+    .ea_sib:
+        xor r9d, r9d
+        mov r10, qword [rsp + 216]      // gp16
+        movzx ecx, byte [r8 + t.X86Operand.mem_base]
+        cmp ecx, 16
+        jae .ea_idx
+        add r9, qword [r10 + rcx * 8]
+    .ea_idx:
+        test eax, t.MEM_VSIB_XMM | t.MEM_VSIB_YMM | t.MEM_VSIB_ZMM
+        jnz .ea_disp
+        movzx ecx, byte [r8 + t.X86Operand.mem_index]
+        cmp ecx, 16
+        jae .ea_disp
+        mov r11, qword [r10 + rcx * 8]
+        movzx edx, byte [r8 + t.X86Operand.mem_scale]
+        cmp edx, 2
+        je .sc2
+        cmp edx, 4
+        je .sc4
+        cmp edx, 8
+        je .sc8
+        jmp .sc_add
+    .sc2:
+        shl r11, 1
+        jmp .sc_add
+    .sc4:
+        shl r11, 2
+        jmp .sc_add
+    .sc8:
+        shl r11, 3
+    .sc_add:
+        add r9, r11
+    .ea_disp:
+        test eax, t.MEM_HAS_DISP
+        jz .ea_ready
+        add r9, qword [r8 + t.X86Operand.imm_or_disp]
+
+    .ea_ready:
+        // op_sz = op.size ? op.size : (insn.mem_size ? insn.mem_size : 1)
+        movzx ecx, byte [r8 + t.X86Operand.size]
+        test ecx, ecx
+        jnz .sz_ok
+        movzx ecx, byte [rsp + t.X86Insn.mem_size]
+        test ecx, ecx
+        jnz .sz_ok
+        mov ecx, 1
+    .sz_ok:
+        lea r10, [r9 + rcx]             // ea_end = ea + op_sz
+        // Overlap check: ea < watch_end && watch_addr < ea_end
+        cmp r9, qword [rsp + 232]
+        jae .op_nx
+        cmp qword [rsp + 224], r10
+        jae .op_nx
+
+        // Overlaps watched range! Check access direction.
+        movzx eax, byte [r8 + t.X86Operand.access]
+        test eax, eax
+        jnz .acc_ok
+        mov eax, r12d                   // fallback to insn.mem_rw
+    .acc_ok:
+        test eax, t.ACC_READ
+        jnz .ret_read
+        mov r15d, 1                     // exact EA write-only observed
+    .op_nx:
+        inc r14d
+        jmp .op_lp
+
+    .ops_done:
+        test r15d, r15d
+        jnz .ret_write_only
+
+    .cand_nx:
+        dec rbx
+        jmp .cand_lp
+
+    .no_exact:
+        mov rax, qword [rsp + 240]
+        test rax, rax
+        jz .ret_read                    // unknown -> conservative read
+        test eax, t.ACC_READ
+        jnz .ret_read
+    .ret_write_only:
+        xor eax, eax
+        jmp .out
+    .ret_read:
+        mov eax, 1
+    .out:
+        add rsp, 256
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
         ret
 end
 end

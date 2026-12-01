@@ -13,6 +13,7 @@ import "../../core/effects.asm" as eff
 import "abi/ptrace_x64.asm" as pt
 import "../../platform/linux/sys.asm" as psys
 import "../../platform/linux/io.asm" as io
+import "../../core/decode_hook.asm" as dec
 import "memory.asm" as tmem
 import "breakpoints.asm" as bpt
 
@@ -59,8 +60,15 @@ if_arch x86_64
     contract threads_remove
         inputs    rdi, rsi
         outputs   none
-        clobbers  rax, rcx, rdx, r8, flags
-        stack_max 0
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 96
+        stack_net 0
+    end
+    contract check_rwatch_exact
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 736
         stack_net 0
     end
     contract eval_bp_cond
@@ -74,7 +82,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 320
+        stack_max 384
         stack_net 0
     end
     contract launch
@@ -102,28 +110,28 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 128
         stack_net 0
     end
     contract wait_and_decode
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 832
+        stack_max 1216
         stack_net 0
     end
     contract step_one
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 960
+        stack_max 1280
         stack_net 0
     end
     contract cont
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1024
+        stack_max 1344
         stack_net 0
     end
     contract print_regs
@@ -259,7 +267,12 @@ if_arch x86_64
 
     // threads_remove(ctx=rdi, tid=rsi)
     threads_remove:
-        mov r8, qword [rdi + kapi.TargetCtx.threads]
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov r12, rsi
+        call bpt.close_perf_for_tid
+        mov r8, qword [rbx + kapi.TargetCtx.threads]
         test r8, r8
         jz .tr_ret
         xor ecx, ecx
@@ -270,18 +283,124 @@ if_arch x86_64
         lea rax, [r8 + rdx]
         cmp dword [rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
         je .tr_nx
-        cmp dword [rax + kapi.ThreadEntry.tid], esi
+        cmp dword [rax + kapi.ThreadEntry.tid], r12d
         jne .tr_nx
         mov dword [rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
         mov dword [rax + kapi.ThreadEntry.tid], 0
-        cmp dword [rdi + kapi.TargetCtx.thread_cnt], 0
+        cmp dword [rbx + kapi.TargetCtx.thread_cnt], 0
         je .tr_ret
-        dec dword [rdi + kapi.TargetCtx.thread_cnt]
-        ret
+        dec dword [rbx + kapi.TargetCtx.thread_cnt]
+        jmp .tr_ret
     .tr_nx:
         inc ecx
         jmp .tr_lp
     .tr_ret:
+        pop r12
+        pop rbx
+        ret
+
+    // check_rwatch_exact(tid=rdi, regs_ptr=rsi, watch_addr=rdx, watch_len=rcx) -> rax (1=read, 0=write-only)
+    check_rwatch_exact:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 160            // [rsp+0..15]=code_buf, [rsp+16..143]=gp16[16], [rsp+144]=watch_len
+        mov r12d, edi           // tid
+        mov r13, rsi            // regs_ptr
+        mov r14, rdx            // watch_addr
+        mov qword [rsp + 144], rcx // watch_len
+        mov r15, qword [r13 + pt.UserRegsX64.rip] // trap_rip
+
+        // Compute window [start, trap_rip) of up to 15 bytes
+        mov ebx, 15
+        cmp r15, 15
+        jae .crw_len_ok
+        mov rbx, r15
+    .crw_len_ok:
+        test rbx, rbx
+        jz .crw_read
+        mov rsi, r15
+        sub rsi, rbx            // start = trap_rip - len
+        mov edi, r12d
+        mov rdx, rsp
+        mov rcx, rbx
+        call tmem.read_mem
+        cmp rax, rbx
+        je .crw_have_code
+        // Page boundary fallback: start at page start of trap_rip
+        mov rsi, r15
+        and rsi, -4096
+        mov rbx, r15
+        sub rbx, rsi
+        test rbx, rbx
+        jz .crw_read
+        cmp rbx, 15
+        jbe .crw_p_ok
+        mov ebx, 15
+        mov rsi, r15
+        sub rsi, 15
+    .crw_p_ok:
+        mov edi, r12d
+        mov rdx, rsp
+        mov rcx, rbx
+        call tmem.read_mem
+        cmp rax, rbx
+        jne .crw_read
+
+    .crw_have_code:
+        // Pack gp16 in x86 encoding order: RAX,RCX,RDX,RBX,RSP,RBP,RSI,RDI,R8..R15
+        mov rax, qword [r13 + pt.UserRegsX64.rax]
+        mov qword [rsp + 16 + 0 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.rcx]
+        mov qword [rsp + 16 + 1 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.rdx]
+        mov qword [rsp + 16 + 2 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.rbx]
+        mov qword [rsp + 16 + 3 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.rsp]
+        mov qword [rsp + 16 + 4 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.rbp]
+        mov qword [rsp + 16 + 5 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.rsi]
+        mov qword [rsp + 16 + 6 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.rdi]
+        mov qword [rsp + 16 + 7 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r8]
+        mov qword [rsp + 16 + 8 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r9]
+        mov qword [rsp + 16 + 9 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r10]
+        mov qword [rsp + 16 + 10 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r11]
+        mov qword [rsp + 16 + 11 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r12]
+        mov qword [rsp + 16 + 12 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r13]
+        mov qword [rsp + 16 + 13 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r14]
+        mov qword [rsp + 16 + 14 * 8], rax
+        mov rax, qword [r13 + pt.UserRegsX64.r15]
+        mov qword [rsp + 16 + 15 * 8], rax
+
+        mov rdi, rsp
+        mov rsi, rbx
+        mov rdx, r15
+        lea rcx, [rsp + 16]
+        mov r8, r14
+        mov r9, qword [rsp + 144]
+        call dec.classify_rwatch_trap
+        jmp .crw_out
+    .crw_read:
+        mov eax, 1
+    .crw_out:
+        add rsp, 160
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
         ret
 
     // eval_bp_cond(entry=rdi, regs=rsi) -> rax=(1=stop/hit, 0=skip)
@@ -787,6 +906,9 @@ if_arch x86_64
         mov rdi, rbx
         mov esi, r14d
         call bpt.sync_drs_to_tid
+        mov rdi, rbx
+        mov esi, r14d
+        call bpt.sync_perf_to_tid
         jmp .w_lp
 
     .known_tid:
@@ -930,6 +1052,17 @@ if_arch x86_64
         test rax, rax
         jz .app_trap
         mov r15, rax
+        // If range watchpoint was rwatch, classify read vs write-only via x86 decoder
+        cmp byte [r15 + kapi.BpEntry.orig_byte], kapi.BP_HW_RWATCH
+        jne .perf_stop
+        mov edi, r14d
+        lea rsi, [rsp + 144]
+        mov rdx, qword [r15 + kapi.BpEntry.addr]
+        mov rcx, qword [r15 + kapi.BpEntry.watch_len]
+        call check_rwatch_exact
+        test eax, eax
+        jz .resume_tid_cont
+    .perf_stop:
         inc dword [r15 + kapi.BpEntry.hits]
         mov eax, dword [r15 + kapi.BpEntry.id]
         mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
@@ -1021,20 +1154,17 @@ if_arch x86_64
         jmp .out
 
     .hw_is_watch:
-        // If BP_HW_RWATCH, filter out writes by comparing memory value against shadow cond_imm
+        // If BP_HW_RWATCH, decode the trapping instruction ending at RIP to classify read vs write-only
         cmp eax, kapi.BP_HW_RWATCH
         jne .hw_watch_stop
-        mov qword [rsp + 8], 0
         mov edi, r14d
-        mov rsi, qword [r15 + kapi.BpEntry.addr]
-        lea rdx, [rsp + 8]
+        lea rsi, [rsp + 144]
+        mov rdx, qword [r15 + kapi.BpEntry.addr]
         mov rcx, qword [r15 + kapi.BpEntry.watch_len]
-        call tmem.read_mem
-        mov rax, qword [rsp + 8]
-        cmp rax, qword [r15 + kapi.BpEntry.cond_imm]
-        je .hw_watch_stop       // value unchanged -> read access!
-        // Value changed -> write access; update shadow and continue transparently
-        mov qword [r15 + kapi.BpEntry.cond_imm], rax
+        call check_rwatch_exact
+        test eax, eax
+        jnz .hw_watch_stop      // instruction read the watched range!
+        // Write-only access -> continue transparently
         jmp .resume_tid_cont
 
     .hw_watch_stop:
@@ -1162,11 +1292,14 @@ if_arch x86_64
         je .clone_w
         mov rax, qword [rsp + 368]
     .clone_have_child:
-        // Sync DR0-DR3 + DR7 to new_tid and resume it
+        // Sync DR0-DR3 + DR7 and perf range watchpoints to new_tid and resume it
         push rax
         mov rdi, rbx
         mov esi, r15d
         call bpt.sync_drs_to_tid
+        mov rdi, rbx
+        mov esi, r15d
+        call bpt.sync_perf_to_tid
         pop rax
         test rax, rax
         jz .resume_tid_cont
