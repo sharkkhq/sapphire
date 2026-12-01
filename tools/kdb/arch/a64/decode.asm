@@ -598,7 +598,7 @@ if_arch x86_64
 
     .sme_op_a0:
         test r12d, 0x00800000
-        jz .dr_reserved
+        jz .sme2_mv_ls
         mov eax, r12d
         shr eax, 21
         and eax, 3                          // 0=a08, 1=a0a, 2=a0c, 3=a0e
@@ -635,7 +635,7 @@ if_arch x86_64
 
     .sme_op_a1:
         test r12d, 0x00800000
-        jz .dr_reserved
+        jz .sme2_mv_ls
         mov eax, r12d
         shr eax, 21
         and eax, 3                          // 0=a18, 1=a1a, 2=a1c, 3=a1e
@@ -663,6 +663,148 @@ if_arch x86_64
         jnz .dr_reserved
         mov r9d, t.ARR_D
         mov r10d, t.ARR_H
+        jmp .sme_a0_sub
+
+    // ---- SME2 Multi-Vector Contiguous (0xA0) & Strided (0xA1) Loads & Stores (bit 23 == 0) ----
+    .sme2_mv_ls:
+        // If I (bit22) == 1 (imm mode), bit 20 must be 0
+        test r12d, 0x00400000
+        jz .sm2ls_i_ok
+        test r12d, 0x00100000
+        jnz .dr_reserved
+    .sm2ls_i_ok:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_SME2
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SVE
+        mov r8d, r12d
+        shr r8d, 13
+        and r8d, 3                          // msz (0=B,1=H,2=W,3=D)
+        mov r9d, 2                          // nreg = 2
+        test r12d, 0x8000                   // N = bit 15
+        jz .sm2ls_n_ok
+        mov r9d, 4                          // nreg = 4
+    .sm2ls_n_ok:
+        mov eax, r12d
+        and eax, 31                         // raw Zt
+        test r12d, 0x01000000               // S = bit 24 (0=contig, 1=strided)
+        jnz .sm2ls_strided
+        // Contiguous: N=0 -> NT=bit0, reg=Zt&0x1E; N=1 -> bit1 must be 0, NT=bit0, reg=Zt&0x1C
+        cmp r9d, 4
+        jne .sm2ls_c2
+        test eax, 2
+        jnz .dr_reserved
+        mov edx, eax
+        and edx, 1                          // NT
+        and eax, 0x1C                       // reg_id
+        jmp .sm2ls_mn
+    .sm2ls_c2:
+        mov edx, eax
+        and edx, 1                          // NT
+        and eax, 0x1E                       // reg_id
+        jmp .sm2ls_mn
+    .sm2ls_strided:
+        // Strided: N=0 -> NT=bit3, reg=(Zt&0x10)|(Zt&7), stride=8
+        //          N=1 -> bit2 must be 0, NT=bit3, reg=(Zt&0x10)|(Zt&3), stride=4
+        mov edx, eax
+        shr edx, 3
+        and edx, 1                          // NT
+        cmp r9d, 4
+        jne .sm2ls_s2
+        test eax, 4
+        jnz .dr_reserved
+        and eax, 0x13                       // (Zt&0x10)|(Zt&3)
+        jmp .sm2ls_mn
+    .sm2ls_s2:
+        and eax, 0x17                       // (Zt&0x10)|(Zt&7)
+    .sm2ls_mn:
+        // eax = reg_id, edx = NT(0/1), r8d = msz(0..3), r9d = nreg(2/4)
+        mov r10d, eax                       // save reg_id
+        test r12d, 0x00200000               // L = bit 21 (0=load, 1=store)
+        jnz .sm2ls_st_mn
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        lea ecx, [r8d + tbl.MN_LD1B]
+        test edx, edx
+        jz .sm2ls_emit
+        lea ecx, [r8d + tbl.MN_LDNT1B]
+        jmp .sm2ls_emit
+    .sm2ls_st_mn:
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        lea ecx, [r8d + tbl.MN_ST1B]
+        test edx, edx
+        jz .sm2ls_emit
+        lea ecx, [r8d + tbl.MN_STNT1B]
+    .sm2ls_emit:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        // Op 0: { zN.t ... }
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLIST
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov byte [rdi + t.A64Operand.reg_id], r10b
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        mov byte [rdi + t.A64Operand.lane], r9b
+        test r12d, 0x01000000
+        jnz .sm2ls_fl_str
+        mov word [rdi + t.A64Operand.flags], t.OPF_VLIST_RANGE
+        jmp .sm2ls_op1
+    .sm2ls_fl_str:
+        mov word [rdi + t.A64Operand.flags], t.OPF_VLIST_STRIDE
+        mov eax, 8
+        cmp r9d, 4
+        jne .sm2ls_st_set
+        mov eax, 4
+    .sm2ls_st_set:
+        mov qword [rdi + t.A64Operand.aux], rax
+    .sm2ls_op1:
+        // Op 1: PN(8 + bits[12:10])[/z if load]
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_PN
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        add eax, 8
+        mov byte [rdi + t.A64Operand.reg_id], al
+        test r12d, 0x00200000
+        jnz .sm2ls_op2
+        mov byte [rdi + t.A64Operand.arr], t.ARR_P_Z
+    .sm2ls_op2:
+        // Op 2: [Xn, Xm{, lsl #msz}] (I==0) or [Xn{, #simm4*nreg, mul vl}] (I==1)
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        test r12d, 0x00400000
+        jnz .sm2ls_imm
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        test r8d, r8d
+        jz .sm2ls_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], r8b
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+    .sm2ls_imm:
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov eax, r12d
+        shr eax, 16
+        and eax, 15
+        shl rax, 60
+        sar rax, 60
+        imul rax, r9
+        test rax, rax
+        jz .sm2ls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX | t.OPF_SIGNED | t.OPF_MUL_VL
+    .sm2ls_ok:
+        xor eax, eax
+        ret
     .sme_a1_sub:
         test ecx, 2
         jz .sme_op_emit
