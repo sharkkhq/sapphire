@@ -276,6 +276,15 @@ str_gs_ecut:    byte "GS_OP_EMIT_CUT", 0
 str_wev_0:      byte "{ dont_wait_export_ready: 0 }", 0
 str_wev_1:      byte "{ dont_wait_export_ready: 1 }", 0
 
+str_sext_pre:   byte "sext(", 0
+str_row_shl:    byte " row_shl:", 0
+str_row_shr:    byte " row_shr:", 0
+str_row_ror:    byte " row_ror:", 0
+str_row_mir:    byte " row_mirror", 0
+str_row_hmir:   byte " row_half_mirror", 0
+str_row_share:  byte " row_share:", 0
+str_row_xmask:  byte " row_xmask:", 0
+
 str_chans:      byte "xyzw"
 str_hex_dig:    byte "0123456789abcdef"
 
@@ -417,7 +426,12 @@ rdna_fmt_op:
         mov r13, r8                     // insn*
         movzx r14d, byte [r12 + rt.RdnaOperand.mods]
 
-        // Leading neg/abs
+        // Leading sext / neg / abs
+        test r14d, rt.RMOD_SEXT
+        jz .no_sext
+        lea rcx, [rel str_sext_pre]
+        call rdna_fmt_str
+.no_sext:
         test r14d, rt.RMOD_NEG
         jz .no_neg
         mov cl, '-'
@@ -1381,8 +1395,13 @@ rdna_fmt_op:
 
 .op_end:
         test r14d, rt.RMOD_ABS
-        jz .done
+        jz .chk_sext_end
         mov cl, '|'
+        call rdna_fmt_ch
+.chk_sext_end:
+        test r14d, rt.RMOD_SEXT
+        jz .done
+        mov cl, ')'
         call rdna_fmt_ch
 .done:
     end
@@ -1476,9 +1495,7 @@ rdna_format:
         cmp dword [r12 + rt.RdnaInsn.arch], rt.RDNA_ARCH_GFX1100
         jb .mnem_dpp
         cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_VOPC
-        jne .mnem_dpp
-        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_DPP8
-        jnz .after_mnem
+        je .after_mnem
 .mnem_dpp:
         lea rcx, [rel str_suf_dpp]
         call rdna_fmt_str
@@ -2086,6 +2103,8 @@ rdna_format:
         jz .finish
         // Full SDWA formatting: dst_sel=w1[10:8], dst_unused=w1[12:11], src0_sel=w1[18:16], src1_sel=w1[26:24]
         mov ebx, dword [r12 + rt.RdnaInsn.raw1]
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_VOPC
+        je .sdwa_src0
         lea rcx, [rel str_dst_sel]
         call rdna_fmt_str
         mov ecx, ebx
@@ -2100,20 +2119,23 @@ rdna_format:
         lea rcx, [rel str_unu_pad]
         test eax, eax
         jz .sdwa_u_go
+        cmp eax, 3
+        je .sdwa_u_go
         lea rcx, [rel str_unu_sext]
         cmp eax, 1
         je .sdwa_u_go
         lea rcx, [rel str_unu_pres]
 .sdwa_u_go:
         call rdna_fmt_str
+.sdwa_src0:
         lea rcx, [rel str_src0_sel]
         call rdna_fmt_str
         mov ecx, ebx
         shr ecx, 16
         and ecx, 7
         call rdna_fmt_sdwa_sel
-        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_VOP2
-        jne .finish
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_VOP1
+        je .finish
         lea rcx, [rel str_src1_sel]
         call rdna_fmt_str
         mov ecx, ebx
@@ -2124,6 +2146,11 @@ rdna_format:
 
 .mv_dpp16:
         mov ebx, dword [r12 + rt.RdnaInsn.raw1]
+        mov eax, ebx
+        shr eax, 8
+        and eax, 0x1FF                  // dpp_ctrl (0..511)
+        cmp eax, 0x100
+        jae .dpp16_ctrl_hi
         lea rcx, [rel str_qperm]
         call rdna_fmt_str
         mov ecx, ebx
@@ -2150,6 +2177,80 @@ rdna_format:
         call rdna_fmt_u64_dec
         mov cl, ']'
         call rdna_fmt_ch
+        jmp .dpp16_masks
+.dpp16_ctrl_hi:
+        // 0x101..0x10f: row_shl:1..15
+        cmp eax, 0x101
+        jb .dpp16_masks
+        cmp eax, 0x10F
+        ja .dpp16_chk_shr
+        lea rcx, [rel str_row_shl]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0x0F
+        call rdna_fmt_u64_dec
+        jmp .dpp16_masks
+.dpp16_chk_shr:
+        cmp eax, 0x111
+        jb .dpp16_masks
+        cmp eax, 0x11F
+        ja .dpp16_chk_ror
+        lea rcx, [rel str_row_shr]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0x0F
+        call rdna_fmt_u64_dec
+        jmp .dpp16_masks
+.dpp16_chk_ror:
+        cmp eax, 0x121
+        jb .dpp16_masks
+        cmp eax, 0x12F
+        ja .dpp16_chk_mir
+        lea rcx, [rel str_row_ror]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0x0F
+        call rdna_fmt_u64_dec
+        jmp .dpp16_masks
+.dpp16_chk_mir:
+        cmp eax, 0x140
+        jne .dpp16_chk_hmir
+        lea rcx, [rel str_row_mir]
+        call rdna_fmt_str
+        jmp .dpp16_masks
+.dpp16_chk_hmir:
+        cmp eax, 0x141
+        jne .dpp16_chk_share
+        lea rcx, [rel str_row_hmir]
+        call rdna_fmt_str
+        jmp .dpp16_masks
+.dpp16_chk_share:
+        cmp eax, 0x150
+        jb .dpp16_masks
+        cmp eax, 0x15F
+        ja .dpp16_chk_xmask
+        lea rcx, [rel str_row_share]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0x0F
+        call rdna_fmt_u64_dec
+        jmp .dpp16_masks
+.dpp16_chk_xmask:
+        cmp eax, 0x160
+        jb .dpp16_masks
+        cmp eax, 0x16F
+        ja .dpp16_masks
+        lea rcx, [rel str_row_xmask]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0x0F
+        call rdna_fmt_u64_dec
+.dpp16_masks:
         lea rcx, [rel str_row_mask]
         call rdna_fmt_str
         mov ecx, ebx
