@@ -31,11 +31,15 @@ import "../trace/writer.asm" as wr
 import "../trace/reader.asm" as rdr
 import "../trace/linux_io.asm" as lio
 import "../export/perfetto.asm" as pf
+import "../desc/schema.asm" as khd
+import "../desc/lookup.asm" as klook
+import "../decode/pm4.asm" as pm4dec
 import "gpuperf/abi.asm" as gpabi
 import "gpuperf/pm4_emit.asm" as gppm4
 import "gpuperf/sqtt_dec.asm" as sqtt
 import "gpuperf/spm_dec.asm" as spm
 import "gpuperf/ktr_emit.asm" as gpktr
+import "gpuperf/guard.asm" as gpguard
 import "gpuperf/live.asm" as gplive
 import "gpuperf/report.asm" as gprep
 import "gpuperf/commands.asm" as gpcmds
@@ -346,6 +350,45 @@ _run_selftest:
     cmp byte [g_sqtt_waves + gpabi.SqttWaveRec.completed], 1
     jne .st_fail
 
+    // 4. Test PM4 alignment & bounds validation (Mesa ac_spm.c:2084-2086, ac_sqtt.c:727)
+    lea rdi, [rsp + 0]              // AmdPm4Stream (24B)
+    lea rsi, [g_scratch]
+    mov edx, 1024
+    call apm4.amd_pm4_init
+    // Unaligned SPM ring VA must be rejected
+    lea rdi, [rsp + 0]
+    mov esi, 0x20020004
+    mov edx, 0x10000
+    mov ecx, 64
+    mov r8d, 1
+    call gppm4.gpuperf_pm4_spm_start
+    test rax, rax
+    jns .st_fail
+    // SPM sample_interval < 32 must be rejected
+    lea rdi, [rsp + 0]
+    mov esi, 0x20020000
+    mov edx, 0x10000
+    mov ecx, 16
+    mov r8d, 1
+    call gppm4.gpuperf_pm4_spm_start
+    test rax, rax
+    jns .st_fail
+    // Zero-sized SQTT buffer must be rejected
+    lea rdi, [rsp + 0]
+    mov esi, 0x20010000
+    xor edx, edx
+    xor ecx, ecx
+    mov r8d, 1
+    call gppm4.gpuperf_pm4_sqtt_start
+    test rax, rax
+    jns .st_fail
+    // Emergency teardown must succeed on valid stream
+    lea rdi, [rsp + 0]
+    mov esi, 1
+    call gppm4.gpuperf_pm4_emergency_teardown
+    test rax, rax
+    js .st_fail
+
     lea rdi, [rel s_st_pass]
     call io.write_cstr
     xor eax, eax
@@ -385,9 +428,163 @@ _start:
     lea rsi, [rel s_cmd_selftest]
     call str.eq
     test eax, eax
-    jz .chk_audit
+    jz .chk_dump_pm4
     call _run_selftest
     mov edi, eax
+    jmp .main_exit
+
+.chk_dump_pm4:
+    // Offline KHD-decoded PM4 golden dump: kdbgpuperf dump-pm4 <spm|sqtt|teardown> <amd_perf_pm4.khd>
+    mov rdi, rbx
+    lea rsi, [rel s_cmd_dump_pm4]
+    call str.eq
+    test eax, eax
+    jz .chk_test_guards
+    cmp r12, 4
+    jb .main_usage
+    // Read KHD binary into g_kdbg_buf (up to 64 KiB)
+    mov rdi, qword [r13 + 24]
+    lea rsi, [g_kdbg_buf]
+    mov edx, 65536
+    call io.read_file
+    test rdx, rdx
+    jz .main_err
+    mov r15, rax                    // khd_len
+
+    // Init PM4 stream in g_ktr_encbuf (4096 dwords = 16 KiB)
+    lea rdi, [g_pm4_stream]
+    lea rsi, [g_ktr_encbuf]
+    mov edx, 4096
+    call apm4.amd_pm4_init
+
+    mov rdi, qword [r13 + 16]
+    lea rsi, [rel s_pm4_mode_spm]
+    call str.eq
+    test eax, eax
+    jnz .dp_emit_spm
+    mov rdi, qword [r13 + 16]
+    lea rsi, [rel s_pm4_mode_sqtt]
+    call str.eq
+    test eax, eax
+    jnz .dp_emit_sqtt
+    mov rdi, qword [r13 + 16]
+    lea rsi, [rel s_pm4_mode_td]
+    call str.eq
+    test eax, eax
+    jnz .dp_emit_td
+    jmp .main_usage
+
+.dp_emit_spm:
+    lea rdi, [g_pm4_stream]
+    mov esi, 0x20020000             // 64 KiB aligned ring VA
+    mov edx, 0x10000                // 64 KiB ring size
+    mov ecx, 64                     // 64 sclk interval
+    mov r8d, 1                      // is_compute
+    call gppm4.gpuperf_pm4_spm_start
+    test rax, rax
+    js .main_err
+    lea rdi, [g_pm4_stream]
+    mov esi, 1
+    call gppm4.gpuperf_pm4_spm_stop
+    test rax, rax
+    js .main_err
+    jmp .dp_decode
+
+.dp_emit_sqtt:
+    lea rdi, [g_pm4_stream]
+    mov esi, 0x20010000             // 4 KiB aligned SQTT VA
+    mov edx, 0x10000                // 64 KiB SQTT size
+    xor ecx, ecx                    // wgp_sel = 0
+    mov r8d, 1                      // is_compute
+    call gppm4.gpuperf_pm4_sqtt_start
+    test rax, rax
+    js .main_err
+    lea rdi, [g_pm4_stream]
+    mov esi, 0x20004100             // info VA
+    mov edx, 1
+    call gppm4.gpuperf_pm4_sqtt_stop
+    test rax, rax
+    js .main_err
+    jmp .dp_decode
+
+.dp_emit_td:
+    lea rdi, [g_pm4_stream]
+    mov esi, 1
+    call gppm4.gpuperf_pm4_emergency_teardown
+    test rax, rax
+    js .main_err
+
+.dp_decode:
+    lea rdi, [g_pm4_stream]
+    call apm4.amd_pm4_len_bytes
+    mov rbx, rax                    // pm4_bytes
+
+    lea rdi, [g_pm4_opts]
+    lea rax, [g_kdbg_buf]
+    mov qword [rdi + pm4dec.Pm4DecodeOpts.khd_base], rax
+    mov qword [rdi + pm4dec.Pm4DecodeOpts.khd_len], r15
+    mov dword [rdi + pm4dec.Pm4DecodeOpts.vendor], khd.KHD_VENDOR_AMD
+    mov dword [rdi + pm4dec.Pm4DecodeOpts.gen_mask], khd.KHD_GEN_AMD_GFX103
+    mov dword [rdi + pm4dec.Pm4DecodeOpts.view_mask], pm4dec.PM4_VIEW_ALL
+    mov dword [rdi + pm4dec.Pm4DecodeOpts.max_ib_depth], 0
+    mov qword [rdi + pm4dec.Pm4DecodeOpts.ib_resolver], 0
+    mov qword [rdi + pm4dec.Pm4DecodeOpts.ib_ctx], 0
+    mov qword [rdi + pm4dec.Pm4DecodeOpts.reserved], 0
+
+    lea rsi, [g_ktr_encbuf]
+    mov rdx, rbx
+    lea rcx, [g_scratch]
+    mov r8d, 65535
+    lea r9, [g_pm4_stats]
+    call pm4dec.pm4_decode_stream
+    mov rdx, qword [g_pm4_stats + pm4dec.Pm4DecodeStats.bytes_written]
+    mov eax, 1                      // SYS_WRITE stdout
+    mov edi, 1
+    lea rsi, [g_scratch]
+    syscall
+    xor edi, edi
+    jmp .main_exit
+
+.chk_test_guards:
+    // Offline guard unit-test hook: kdbgpuperf test-guards <sysfs_root> <render_path> <vmid_res> <vmid_fd> <drm_fd>
+    mov rdi, rbx
+    lea rsi, [rel s_cmd_test_guards]
+    call str.eq
+    test eax, eax
+    jz .chk_audit
+    cmp r12, 7
+    jb .main_usage
+    mov rdi, qword [r13 + 32]
+    call _parse_hex_or_dec
+    mov ebx, eax                    // vmid_res
+    mov rdi, qword [r13 + 40]
+    call _parse_hex_or_dec
+    mov r15d, eax                   // vmid_fd
+    mov rdi, qword [r13 + 48]
+    call _parse_hex_or_dec
+    mov r9d, eax                    // drm_fd
+    mov rdi, qword [r13 + 24]       // render_path
+    mov rsi, qword [r13 + 16]       // sysfs_root
+    mov rdx, r14                    // envp
+    mov ecx, ebx                    // vmid_res
+    mov r8d, r15d                   // vmid_fd
+    call gpguard.gpuperf_guard_check_all
+    test rax, rax
+    js .tg_refused
+    lea rdi, [rel s_tg_ok]
+    call io.write_cstr
+    xor edi, edi
+    jmp .main_exit
+.tg_refused:
+    mov rbx, rax
+    lea rdi, [rel s_tg_err]
+    call io.write_cstr
+    mov rdi, rbx
+    call gpguard.gpuperf_guard_err_str
+    mov rdi, rax
+    call io.write_cstr
+    call io.write_nl
+    mov edi, 1
     jmp .main_exit
 
 .chk_audit:
@@ -713,12 +910,30 @@ _start:
     jmp .bn_opt_lp
 
 .bn_run:
+    // Pre-open fail-closed guard for live SQTT/SPM: refuse BEFORE opening /dev/dri/renderD*
+    // if KDB_GPU_PROFILING_ACK=issue-4-fixed is missing or target GPU drives a display!
+    test dword [g_b_flags], 3
+    jz .bn_open_dev
+    mov rdi, r14
+    call gpguard.gpuperf_guard_check_ack
+    test rax, rax
+    js .bn_guard_refuse
+    mov rdi, qword [g_b_dev]
+    xor esi, esi                    // /sys/class/drm
+    call gpguard.gpuperf_guard_check_display_sysfs
+    test rax, rax
+    js .bn_guard_refuse
+
+.bn_open_dev:
     lea rdi, [g_live_dev]
     mov rsi, qword [g_b_dev]
     mov edx, dword [g_b_pstate]
     call gplive.gpuperf_live_open
     test rax, rax
     js .main_err
+    lea rdi, [g_live_dev]
+    mov rsi, r14
+    call gplive.gpuperf_live_set_envp
 
     // Pick ALU-bound or MEM-bound Kyogre-compiled RDNA2 compute shader
     lea rsi, [rel shader_alu_rdna2]
@@ -735,7 +950,7 @@ _start:
     mov r8d, dword [g_b_flags]
     call gplive.gpuperf_live_profile_shader
     test rax, rax
-    js .bn_close_err
+    js .bn_profile_err
 
     // Copy counter buffer out before closing
     mov rsi, qword [g_live_dev + gplive.GpuPerfLiveDev.bo_cpu]
@@ -885,6 +1100,21 @@ _start:
     xor edi, edi
     jmp .main_exit
 
+.bn_profile_err:
+    mov rbx, rax
+    lea rdi, [g_live_dev]
+    call gplive.gpuperf_live_close
+    cmp rbx, -1000
+    jg .main_err
+    mov rax, rbx
+.bn_guard_refuse:
+    mov rdi, rax
+    call gpguard.gpuperf_guard_err_str
+    mov rdi, rax
+    call io.write_cstr
+    call io.write_nl
+    jmp .main_err
+
 .bn_close_err:
     lea rdi, [g_live_dev]
     call gplive.gpuperf_live_close
@@ -928,17 +1158,27 @@ emit wr.text
 emit rdr.text
 emit lio.text
 emit pf.text
+emit klook.text
+emit pm4dec.text
 emit gppm4.text
 emit sqtt.text
 emit spm.text
 emit gpktr.text
+emit gpguard.text
 emit gplive.text
 emit gprep.text
 emit gpcmds.text
 
 align 8
-s_cmd_selftest: byte "selftest", 0
-s_cmd_audit:    byte "audit", 0
+s_cmd_selftest:    byte "selftest", 0
+s_cmd_dump_pm4:    byte "dump-pm4", 0
+s_cmd_test_guards: byte "test-guards", 0
+s_pm4_mode_spm:    byte "spm", 0
+s_pm4_mode_sqtt:   byte "sqtt", 0
+s_pm4_mode_td:     byte "teardown", 0
+s_tg_ok:           byte "GUARD_OK", 10, 0
+s_tg_err:          byte "GUARD_ERR: ", 0
+s_cmd_audit:       byte "audit", 0
 s_cmd_dec_sqtt: byte "decode-sqtt", 0
 s_cmd_dec_spm:  byte "decode-spm", 0
 s_cmd_bench:    byte "bench", 0
@@ -979,6 +1219,7 @@ emit lio.rodata
 emit pf.rodata
 emit gppm4.rodata
 emit gpktr.rodata
+emit gpguard.rodata
 emit gplive.rodata
 emit gprep.rodata
 emit gpcmds.rodata
@@ -986,8 +1227,12 @@ text_end:
 
 align 4096
 rw_start:
+    emit gplive.data
 file_end:
 region bss, nobits, align=16
+g_pm4_stream:  reserve apm4.AmdPm4Stream, align=8
+g_pm4_opts:    reserve pm4dec.Pm4DecodeOpts, align=8
+g_pm4_stats:   reserve pm4dec.Pm4DecodeStats, align=8
 g_live_dev:    reserve gplive.GpuPerfLiveDev, align=8
 g_st_cnt_buf:  reserve gpabi.GpuPerfCounterBuf, align=8
 g_st_metrics:  reserve gpabi.GpuPerfMetrics, align=8
