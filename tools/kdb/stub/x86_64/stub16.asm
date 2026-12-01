@@ -604,13 +604,20 @@ if_arch x86_64
         mov rdi, RM16_GDT_DESC
         mov word  [rdi + 0], 55         // 7 * 8 - 1
         mov dword [rdi + 2], RM16_GDT_TABLE
-        mov qword [rdi + 0x10], 0x0000000000000000  // 0x00: null
-        mov qword [rdi + 0x18], 0x00CF9A000000FFFF  // 0x08: 32-bit code
-        mov qword [rdi + 0x20], 0x00CF92000000FFFF  // 0x10: 32-bit data
-        mov qword [rdi + 0x28], 0x00AF9A000000FFFF  // 0x18: 64-bit code
-        mov qword [rdi + 0x30], 0x00CF92000000FFFF  // 0x20: 64-bit data
-        mov qword [rdi + 0x38], 0x00009A000000FFFF  // 0x28: 16-bit PM code (base=0, limit=64K)
-        mov qword [rdi + 0x40], 0x000092000000FFFF  // 0x30: 16-bit PM data (base=0, limit=64K)
+        xor eax, eax
+        mov qword [rdi + 0x10], rax                 // 0x00: null
+        mov rax, 0x00CF9A000000FFFF
+        mov qword [rdi + 0x18], rax                 // 0x08: 32-bit code
+        mov rax, 0x00CF92000000FFFF
+        mov qword [rdi + 0x20], rax                 // 0x10: 32-bit data
+        mov rax, 0x00AF9A000000FFFF
+        mov qword [rdi + 0x28], rax                 // 0x18: 64-bit code
+        mov rax, 0x00CF92000000FFFF
+        mov qword [rdi + 0x30], rax                 // 0x20: 64-bit data
+        mov rax, 0x00009A000000FFFF
+        mov qword [rdi + 0x38], rax                 // 0x28: 16-bit PM code (base=0, limit=64K)
+        mov rax, 0x000092000000FFFF
+        mov qword [rdi + 0x40], rax                 // 0x30: 16-bit PM data (base=0, limit=64K)
 
         mov word  [rdi + 0x80], 0x03FF  // RM IVT limit
         mov dword [rdi + 0x82], 0       // RM IVT base = 0

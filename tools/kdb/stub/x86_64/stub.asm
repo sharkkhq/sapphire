@@ -1626,11 +1626,16 @@ if_arch x86_64
         mov rdi, X64_AP_TRAMP + 0x100
         mov word  [rdi + 0], 39
         mov dword [rdi + 2], X64_AP_TRAMP + 0x110
-        mov qword [rdi + 0x10], 0x0000000000000000
-        mov qword [rdi + 0x18], 0x00CF9A000000FFFF
-        mov qword [rdi + 0x20], 0x00CF92000000FFFF
-        mov qword [rdi + 0x28], 0x00AF9A000000FFFF
-        mov qword [rdi + 0x30], 0x00CF92000000FFFF
+        xor eax, eax
+        mov qword [rdi + 0x10], rax
+        mov rax, 0x00CF9A000000FFFF
+        mov qword [rdi + 0x18], rax
+        mov rax, 0x00CF92000000FFFF
+        mov qword [rdi + 0x20], rax
+        mov rax, 0x00AF9A000000FFFF
+        mov qword [rdi + 0x28], rax
+        mov rax, 0x00CF92000000FFFF
+        mov qword [rdi + 0x30], rax
         lea rax, [rel ap_entry64]
         mov qword [rdi + 0x40], rax
 
