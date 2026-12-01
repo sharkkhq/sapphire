@@ -183,8 +183,11 @@ struct SpvCtx
     gfx_in:     u32                 // VS: attr mask (bits 0..2); FS: input vec4 count (0..3)
     gfx_out:    u32                 // VS: output varying vec4 count (0..3); FS: 1
     tex_mask:   u32                 // FS: 4-bit mask of sampled textures t0..t3
+    prov:       u64                 // optional shir.ShaderProvSink* (0 if none)
+    cur_op:     u32                 // current ShaderIrOp index or SHPROV_NONE
+    cur_flags:  u32                 // current SHPROV_FLG_*
 end
-assert SpvCtx.SIZE == 104
+assert SpvCtx.SIZE == 120
 
 // ============================================================================
 // Machine-Checkable Contracts
@@ -200,6 +203,14 @@ end
 contract spv_hdr
     inputs    x0, x1, x2
     clobbers  x1..x5, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract spv_reg_push
+    inputs    x0, x1, x2, x3, x4
+    outputs   none
+    clobbers  x5, x6, x7, flags
     stack_max 0
     stack_net 0
 end
@@ -299,6 +310,14 @@ contract spv_emit_preamble
     stack_net 0
 end
 
+contract spirv_lower_shader_ir_prov
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x17, flags
+    stack_max 2560
+    stack_net 0
+end
+
 contract spirv_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
@@ -334,8 +353,53 @@ spv_w:
 
 // Internal helper: spv_hdr(x0=SpvCtx*, w1=opcode, w2=word_count)
 spv_hdr:
+    ldr w3, [x0, SpvCtx.err]
+    cbnz w3, .sh_emit
+    ldr x3, [x0, SpvCtx.prov]
+    cbz x3, .sh_emit
+    ldr x4, [x3, shir.ShaderProvSink.recs]
+    cbz x4, .sh_emit
+    stp x6, x7, [sp, -16]!
+    ldr x5, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x6, [x3, shir.ShaderProvSink.rec_cap]
+    cmp x5, x6
+    b.hs .sh_pdone
+    add x4, x4, x5, lsl 4
+    ldr x6, [x0, SpvCtx.out_words]
+    lsl w6, w6, 2
+    str w6, [x4, shir.ShaderProvRec.byte_off]
+    lsl w7, w2, 2
+    str w7, [x4, shir.ShaderProvRec.byte_len]
+    ldr w7, [x0, SpvCtx.cur_op]
+    str w7, [x4, shir.ShaderProvRec.ir_op_idx]
+    ldr w7, [x0, SpvCtx.cur_flags]
+    str w7, [x4, shir.ShaderProvRec.flags]
+    add x5, x5, 1
+    str x5, [x3, shir.ShaderProvSink.rec_cnt]
+.sh_pdone:
+    ldp x6, x7, [sp], 16
+.sh_emit:
     orr w1, w1, w2, lsl 16
     b spv_w
+
+// spv_reg_push(x0=ShaderProvSink*, w1=start_off, w2=end_off, w3=vreg|(cls<<16)|(flg<<24), w4=hw_reg)
+spv_reg_push:
+    cbz x0, .sr_ret
+    ldr x5, [x0, shir.ShaderProvSink.regs]
+    cbz x5, .sr_ret
+    ldr x6, [x0, shir.ShaderProvSink.reg_cnt]
+    ldr x7, [x0, shir.ShaderProvSink.reg_cap]
+    cmp x6, x7
+    b.hs .sr_ret
+    add x7, x5, x6, lsl 4
+    str w1, [x7, shir.ShaderRegRec.start_off]
+    str w2, [x7, shir.ShaderRegRec.end_off]
+    str w3, [x7, shir.ShaderRegRec.vreg]
+    str w4, [x7, shir.ShaderRegRec.hw_reg]
+    add x6, x6, 1
+    str x6, [x0, shir.ShaderProvSink.reg_cnt]
+.sr_ret:
+    ret
 
 // Internal helper: spv_new_id(x0=SpvCtx*) -> w0=id
 spv_new_id:
@@ -2443,6 +2507,11 @@ spv_emit_preamble:
 align 4
 // spirv_lower_shader_ir(x0=ShaderIr*, x1=u32* out_words, x2=out_cap_words, x3=ShaderArtifact* out_art) -> x0=1 ok / 0 fail
 spirv_lower_shader_ir:
+    mov x4, 0
+    // fall through into spirv_lower_shader_ir_prov
+
+// spirv_lower_shader_ir_prov(x0=ShaderIr*, x1=u32* out_words, x2=out_cap_words, x3=ShaderArtifact* out_art, x4=ShaderProvSink*_or_0) -> x0=1/0
+spirv_lower_shader_ir_prov:
     frame save x30, x19..x27, locals(ctx: SpvCtx, cvals: u32[SPV_MAX_CONSTS], cfstk: SpvCfEntry[shir.SH_CF_MAX_DEPTH]) align 16
         cbz x0, .fail
         cbz x1, .fail
@@ -2452,6 +2521,11 @@ spirv_lower_shader_ir:
         mov x19, x0                 // ShaderIr*
         mov x20, x3                 // ShaderArtifact*
         add x21, sp, frame.ctx      // SpvCtx*
+        str x4, [x21, SpvCtx.prov]
+        mov w9, shir.SHPROV_NONE
+        str w9, [x21, SpvCtx.cur_op]
+        mov w9, shir.SHPROV_FLG_GENERATED
+        str w9, [x21, SpvCtx.cur_flags]
 
         // Validate ShaderIr stage, buffer count, and (for compute) workgroup local size
         ldr x22, [x19, shir.ShaderIr.ops]
@@ -2530,6 +2604,26 @@ spirv_lower_shader_ir:
         add w8, w8, 1
         str w8, [x21, SpvCtx.next_id]
 
+        // Record 20-byte SPIR-V header (bytes 0..20) as GENERATED if prov sink active
+        ldr x9, [x21, SpvCtx.prov]
+        cbz x9, .emit_pre
+        ldr x10, [x9, shir.ShaderProvSink.recs]
+        cbz x10, .emit_pre
+        ldr x11, [x9, shir.ShaderProvSink.rec_cnt]
+        ldr x12, [x9, shir.ShaderProvSink.rec_cap]
+        cmp x11, x12
+        b.hs .emit_pre
+        add x10, x10, x11, lsl 4
+        str wzr, [x10, shir.ShaderProvRec.byte_off]
+        mov w12, 20
+        str w12, [x10, shir.ShaderProvRec.byte_len]
+        mov w12, shir.SHPROV_NONE
+        str w12, [x10, shir.ShaderProvRec.ir_op_idx]
+        mov w12, shir.SHPROV_FLG_GENERATED
+        str w12, [x10, shir.ShaderProvRec.flags]
+        add x11, x11, 1
+        str x11, [x9, shir.ShaderProvSink.rec_cnt]
+    .emit_pre:
         mov x0, x21
         mov x1, x19
         mov w2, w24
@@ -2612,6 +2706,22 @@ spirv_lower_shader_ir:
         ldrb w27, [x9, shir.ShaderIrOp.src0]
         ldrb w14, [x9, shir.ShaderIrOp.src1]
         ldr  w15, [x9, shir.ShaderIrOp.imm32]
+
+        // Update provenance cursor for this IR op
+        str w25, [x21, SpvCtx.cur_op]
+        mov w10, 0
+        cmp w4, shir.SH_OP_IF
+        b.lo .spv_p_bar
+        cmp w4, shir.SH_OP_WHILE_END
+        b.hi .spv_p_bar
+        mov w10, shir.SHPROV_FLG_CONTROL_FLOW
+        b .spv_p_set
+    .spv_p_bar:
+        cmp w4, shir.SH_OP_BARRIER
+        b.ne .spv_p_set
+        mov w10, shir.SHPROV_FLG_HAZARD_SYNC
+    .spv_p_set:
+        str w10, [x21, SpvCtx.cur_flags]
 
         // Dispatch by opcode
         cbz w4, .op_end
@@ -4903,6 +5013,27 @@ spirv_lower_shader_ir:
         str wzr, [x20, shir.ShaderArtifact.buf_cbase]
         str wzr, [x20, shir.ShaderArtifact.user_cbase]
         str wzr, [x20, shir.ShaderArtifact.flags]
+
+        // Emit SPIR-V vreg -> OpVariable SSA ID allocation records if prov sink active
+        ldr x9, [x21, SpvCtx.prov]
+        cbz x9, .spv_ok
+        ldr w10, [x21, SpvCtx.max_vreg]
+        ldr w11, [x21, SpvCtx.vreg_base]
+        mov w12, 0
+    .spv_rv_lp:
+        cmp w12, w10
+        b.hi .spv_ok
+        mov x0, x9
+        mov w1, 20
+        mov w2, w8
+        mov w3, w12
+        orr w3, w3, shir.SHREG_CLS_SPV_VAR << 16
+        add w4, w11, w12
+        bl spv_reg_push
+        add w12, w12, 1
+        b .spv_rv_lp
+
+    .spv_ok:
         mov x0, 1
         b .done
 
