@@ -9336,6 +9336,19 @@ _cmd_gpu_unify_sub:
         call clip.next_tok
         test rdx, rdx
         jz .gpu_help
+        // If argument is a hex GPU VA ("0x..."), defer to gpugfx `gpu image <va> [format]`
+        cmp rdx, 2
+        jb .gpu_img_file
+        cmp byte [rax], '0'
+        jne .gpu_img_file
+        cmp byte [rax + 1], 'x'
+        je .gpu_img_defer
+        cmp byte [rax + 1], 'X'
+        jne .gpu_img_file
+    .gpu_img_defer:
+        xor eax, eax
+        jmp .ret
+    .gpu_img_file:
         cmp rdx, 4000
         jae .handled
         push rdx
@@ -10570,18 +10583,15 @@ region bss, address=file_end
     g_gpu_out_buf:    reserve u8[262144], align=16
     g_gpu_khd_buf:    reserve u8[262144], align=16
     g_gpu_tr_buf:     reserve u8[262144], align=16
-<<<<<<< HEAD
     g_gfx_cli:        reserve gxscmd.GfxCliCtx, align=8
     g_gfx_regfile:    reserve gxs.GfxRegFile, align=16
     g_gfx_table:      reserve gxs.GfxDrawTable, align=16
     g_gfx_hbin_buf:   reserve u8[262144], align=16
-=======
     g_gpu_ent:        reserve gent.GpuEntityTable, align=16
     g_wave_ctx:       reserve wi.WaveInspectCtx, align=8
     g_cwsr_buf:       reserve u8[131072], align=16
     g_gpu_img_buf:    reserve u8[262144], align=16
     g_wave_scratch:   reserve u8[4096], align=16
->>>>>>> kdb
     g_gr_ctx:         reserve grcmd.GpuRepCliCtx, align=8
     g_gr_plan_a:      reserve rsch.GpuReplayPlan, align=16
     g_gr_plan_b:      reserve rsch.GpuReplayPlan, align=16
