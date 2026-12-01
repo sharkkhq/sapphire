@@ -468,6 +468,10 @@ decode_modrm_str:
     cbz x1, .fail
     lsl x0, x0, 56
     asr x0, x0, 56
+    ldr x4, [x19, DC_PFX]
+    tbz x4, 25, .m_d8_ns
+    lsl x0, x0, 6               // EVEX 512-bit disp8*64
+.m_d8_ns:
     bl .out_disp_s
     b .m_close
 .m_disp32:
@@ -656,6 +660,8 @@ disasm_one:
     orr x7, x7, 4 << 8          // REX.R
     b .vex_st
 .chk_c4:
+    cmp w6, 0x62
+    b.eq .chk_evex
     cmp w6, 0xc4
     b.ne .chk_rex
     add x8, x4, 2
@@ -708,6 +714,187 @@ disasm_one:
     str x7, [sp, DC_PFX]
     b .get_op
 
+.chk_evex:
+    // EVEX (62 P0 P1 P2 op modrm) in 64-bit mode
+    cmp x20, 64
+    b.ne .chk_rex
+    add x8, x4, 4
+    cmp x8, x5
+    b.ge .unk
+    add x9, x4, 1
+    ldrb w9, [x19, x9]          // P0
+    add x10, x4, 2
+    ldrb w10, [x19, x10]        // P1
+    add x11, x4, 3
+    ldrb w11, [x19, x11]        // P2
+    // Verify fixed EVEX bits: (P0 & 0x0c)==0, (P1 & 0x04)==4
+    tst w9, 0x0c
+    b.ne .unk
+    tbz w10, 2, .unk
+    // Require mm==1, LL==2 (512-bit), unmasked (z=0, b=0, aaa=0)
+    and w12, w9, 3
+    cmp w12, 1
+    b.ne .unk
+    lsr w12, w11, 5
+    and w12, w12, 3
+    cmp w12, 2
+    b.ne .unk
+    mov w12, 0x97
+    tst w11, w12                // z(7)|b(4)|aaa(2..0)
+    b.ne .unk
+    add x4, x4, 4
+    str x4, [sp, DC_POS]
+    // Store REX B/X/R/W in DC_PFX[8..11], has_rex(0x20), evex_disp8_64(bit25)
+    mov x12, 0
+    tbnz w9, 7, .ev_nx
+    orr x12, x12, 4             // R
+.ev_nx:
+    tbnz w9, 6, .ev_nb
+    orr x12, x12, 2             // X
+.ev_nb:
+    tbnz w9, 5, .ev_nw
+    orr x12, x12, 1             // B
+.ev_nw:
+    tbz w10, 7, .ev_sp
+    orr x12, x12, 8             // W
+.ev_sp:
+    orr x7, x7, 0x20
+    orr x7, x7, 1 << 25         // evex_disp8_64
+    orr x7, x7, x12, lsl 8
+    str x7, [sp, DC_PFX]
+    // Save R'(~P0[4]), X(~P0[6]), B(~P0[5]), R(~P0[7]), pp(P1[1:0]), W(P1[7])
+    mov x26, x9                 // P0
+    mov x27, x10                // P1
+    mov x0, sp
+    bl dec_u8
+    cbz x1, .unk
+    mov x21, x0                 // opcode
+    // Match supported 512-bit ZMM moves
+    and x4, x27, 3              // pp
+    lsr x5, x27, 7
+    and x5, x5, 1               // W
+    mov x22, 0                  // is_store
+    cmp x21, 0x6f
+    b.eq .ev_dq
+    cmp x21, 0x7f
+    b.ne .ev_fp
+    mov x22, 1
+.ev_dq:
+    cmp x4, 2                   // F3 -> vmovdqu64/32
+    b.eq .ev_dqu
+    cmp x4, 1                   // 66 -> vmovdqa64/32
+    b.ne .unk
+    adr x23, t_s_vmovdqa32
+    adr x6,  t_s_vmovdqa64
+    cmp x5, 0
+    csel x23, x6, x23, ne
+    b .ev_modrm
+.ev_dqu:
+    adr x23, t_s_vmovdqu32
+    adr x6,  t_s_vmovdqu64
+    cmp x5, 0
+    csel x23, x6, x23, ne
+    b .ev_modrm
+.ev_fp:
+    cbnz x4, .unk
+    cbnz x5, .unk
+    cmp x21, 0x10
+    b.eq .ev_ups
+    cmp x21, 0x11
+    b.eq .ev_ups_s
+    cmp x21, 0x28
+    b.eq .ev_aps
+    cmp x21, 0x29
+    b.ne .unk
+    mov x22, 1
+.ev_aps:
+    adr x23, t_s_vmovaps
+    b .ev_modrm
+.ev_ups_s:
+    mov x22, 1
+.ev_ups:
+    adr x23, t_s_vmovups
+.ev_modrm:
+    // Peek modrm byte
+    ldr x4, [sp, DC_POS]
+    ldr x5, [sp, DC_LEN]
+    cmp x4, x5
+    b.ge .unk
+    ldrb w6, [x19, x4]
+    // reg_zmm = ((~P0>>4)&1)<<4 | ((~P0>>7)&1)<<3 | ((modrm>>3)&7)
+    lsr w7, w6, 3
+    and w7, w7, 7
+    tbnz w26, 7, .ev_r_np
+    orr w7, w7, 8
+.ev_r_np:
+    tbnz w26, 4, .ev_r_done
+    orr w7, w7, 16
+.ev_r_done:
+    and w8, w6, 0xc0
+    cmp w8, 0xc0
+    b.ne .ev_mem
+    // Reg-reg: rm_zmm = ((~P0>>6)&1)<<4 | ((~P0>>5)&1)<<3 | (modrm&7)
+    add x4, x4, 1
+    str x4, [sp, DC_POS]
+    and w8, w6, 7
+    tbnz w26, 5, .ev_rm_nx
+    orr w8, w8, 8
+.ev_rm_nx:
+    tbnz w26, 6, .ev_rm_done
+    orr w8, w8, 16
+.ev_rm_done:
+    stp x7, x8, [sp, -16]!
+    mov x0, x23
+    bl sys.out_cstr
+    ldp x7, x8, [sp], 16
+    str x8, [sp, -16]!
+    adr x0, t_s_zmm
+    bl sys.out_cstr
+    mov x0, x7
+    bl sys.out_dec
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    adr x0, t_s_zmm
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ok
+.ev_mem:
+    str x7, [sp, -16]!
+    add x0, sp, 16
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    ldr x7, [sp], 16
+    cbz x0, .unk
+    stp x7, x2, [sp, -16]!      // reg_zmm, mem_str
+    mov x0, x23
+    bl sys.out_cstr
+    ldp x7, x2, [sp], 16
+    cbnz x22, .ev_m_st
+    str x2, [sp, -16]!
+    adr x0, t_s_zmm
+    bl sys.out_cstr
+    mov x0, x7
+    bl sys.out_dec
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.ev_m_st:
+    str x7, [sp, -16]!
+    mov x0, x2
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    adr x0, t_s_zmm
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ok
+
 .chk_rex:
     // REX in 64-bit mode
     cmp x20, 64
@@ -744,6 +931,183 @@ disasm_one:
 
     // ---- VEX instructions ----
     tbz x24, 24, .not_vex_op
+    // Check VEX kmovw/kmovq: map=1, L=0, op in 0x90..0x93
+    lsr x4, x24, 28
+    and x4, x4, 31              // map
+    cmp x4, 1
+    b.ne .vex_simd
+    tst x24, 1 << 36            // L must be 0
+    b.ne .vex_simd
+    cmp x21, 0x90
+    b.lt .vex_simd
+    cmp x21, 0x93
+    b.gt .vex_simd
+    lsr x26, x24, 37
+    and x26, x26, 1             // W (0=kmovw, 1=kmovq)
+    lsr x5, x24, 34
+    and x5, x5, 3               // pp
+    cmp x21, 0x92
+    b.ge .vk_gp
+    // 0x90 (k, k/m) or 0x91 (m, k): pp must be 0
+    cbnz x5, .vex_simd
+    ldr x4, [sp, DC_POS]
+    ldr x5, [sp, DC_LEN]
+    cmp x4, x5
+    b.ge .unk
+    ldrb w6, [x19, x4]
+    and w7, w6, 0xc0
+    cmp w7, 0xc0
+    b.eq .vk_kk
+    // Memory operand
+    mov x1, 2
+    mov x4, 8
+    cmp x26, 0
+    csel x1, x4, x1, ne
+    mov x0, sp
+    mov x2, 1
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    and x1, x1, 7
+    stp x1, x2, [sp, -16]!
+    adr x0, t_s_kmovw
+    adr x4, t_s_kmovq
+    cmp x26, 0
+    csel x0, x4, x0, ne
+    bl sys.out_cstr
+    ldp x1, x2, [sp], 16
+    cmp x21, 0x91
+    b.eq .vk_mk
+    str x2, [sp, -16]!
+    str x1, [sp, -16]!
+    mov w0, 'k'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.vk_mk:
+    str x1, [sp, -16]!
+    mov x0, x2
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov w0, 'k'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ok
+.vk_kk:
+    cmp x21, 0x90
+    b.ne .unk
+    add x4, x4, 1
+    str x4, [sp, DC_POS]
+    lsr x7, x6, 3
+    and x7, x7, 7
+    and x8, x6, 7
+    stp x7, x8, [sp, -16]!
+    adr x0, t_s_kmovw
+    adr x4, t_s_kmovq
+    cmp x26, 0
+    csel x0, x4, x0, ne
+    bl sys.out_cstr
+    ldp x7, x8, [sp], 16
+    str x8, [sp, -16]!
+    str x7, [sp, -16]!
+    mov w0, 'k'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov w0, 'k'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ok
+.vk_gp:
+    // 0x92 (k, r32/64) or 0x93 (r32/64, k): pp=0 for kmovw(W=0), pp=3 for kmovq(W=1)
+    mov x6, 0
+    mov x7, 3
+    cmp x26, 0
+    csel x6, x7, x6, ne
+    cmp x5, x6
+    b.ne .vex_simd
+    mov x0, sp
+    bl dec_u8
+    cbz x1, .unk
+    and x4, x0, 0xc0
+    cmp x4, 0xc0
+    b.ne .unk
+    lsr x7, x0, 3
+    and x7, x7, 7               // reg
+    and x8, x0, 7               // rm
+    lsr x9, x24, 8
+    cmp x21, 0x92
+    b.eq .vk_kr
+    // 0x93: r32/64 (reg + REX.R), k (rm)
+    tst x9, 4
+    b.eq .vk_rk_nr
+    orr x7, x7, 8
+.vk_rk_nr:
+    stp x7, x8, [sp, -16]!
+    adr x0, t_s_kmovw
+    adr x4, t_s_kmovq
+    cmp x26, 0
+    csel x0, x4, x0, ne
+    bl sys.out_cstr
+    ldp x7, x8, [sp], 16
+    str x8, [sp, -16]!
+    mov x0, 4
+    mov x4, 8
+    cmp x26, 0
+    csel x0, x4, x0, ne
+    mov x1, x7
+    mov x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov w0, 'k'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ok
+.vk_kr:
+    // 0x92: k (reg), r32/64 (rm + REX.B)
+    tst x9, 1
+    b.eq .vk_kr_nb
+    orr x8, x8, 8
+.vk_kr_nb:
+    stp x7, x8, [sp, -16]!
+    adr x0, t_s_kmovw
+    adr x4, t_s_kmovq
+    cmp x26, 0
+    csel x0, x4, x0, ne
+    bl sys.out_cstr
+    ldp x7, x8, [sp], 16
+    str x8, [sp, -16]!
+    str x7, [sp, -16]!
+    mov w0, 'k'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov x0, 4
+    mov x4, 8
+    cmp x26, 0
+    csel x0, x4, x0, ne
+    ldr x1, [sp], 16
+    mov x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    b .ok
+
+.vex_simd:
     mov x0, sp
     lsr x1, x24, 28
     and x1, x1, 31              // map
@@ -2956,6 +3320,15 @@ t_bt_0:        byte "bt ",0
 t_bt_1:        byte "bts ",0
 t_bt_2:        byte "btr ",0
 t_bt_3:        byte "btc ",0
+t_s_zmm:       byte "zmm",0
+t_s_kmovw:     byte "kmovw ",0
+t_s_kmovq:     byte "kmovq ",0
+t_s_vmovdqu64: byte "vmovdqu64 ",0
+t_s_vmovdqu32: byte "vmovdqu32 ",0
+t_s_vmovdqa64: byte "vmovdqa64 ",0
+t_s_vmovdqa32: byte "vmovdqa32 ",0
+t_s_vmovups:   byte "vmovups ",0
+t_s_vmovaps:   byte "vmovaps ",0
 align 8
 t_bt_names:    qword t_bt_0,t_bt_1,t_bt_2,t_bt_3
 t_0f00_names:  qword t_0f00_0,t_0f00_1,t_0f00_2,t_0f00_3,t_0f00_4,t_0f00_5
