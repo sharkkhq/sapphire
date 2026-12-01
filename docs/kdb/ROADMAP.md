@@ -72,7 +72,13 @@ All seven lanes merged. `test-kdb` runs 10 suites (ptrace, cli, ktr, khd, proven
 | E polish | `kdb-polish` | `trace/`, `desc/`, `decode/`, `descriptions/`, `gpu-specgen` | Low-microsecond KTR seek, native `crc32`, `advise` proofs, KHD field enums, workaround removal |
 | F kscript | `kdb-kscript` | `script/` | Bounded, deterministic Kscript compiler, verifier and VM |
 
-## Wave 3 lanes
+## Wave 3 (complete, merged into `kdb`)
+
+Wave 3 added two extra lanes: J moved import aliases to file scope, and K added the strict `advise` gate. `test-kdb` starts with `tests/kdb/test_advise_gate.sh`: `kyogre advise --strict --contracts` over all 22 entry points, with no allowlist. Other results: exact instruction-level recording with reverse debugging; QEMU TCG plugin and icount record/replay; rr-style native replay at about 1.2× native; PMC/IBS/LBR source attribution; a TUI that navigates 1e8 events in under 54 µs; runtime contracts plus x86↔A64 and RDNA2↔RDNA3 differential debugging; SMP bare-metal stubs with full vector state; zero-residual A64 decoding; µs-level `last_write`/`find_next`.
+
+**Lesson:** lanes that pass in isolation can break each other at merge time (stack budgets, format changes). Every merge must run the full gated `test-kdb`, and widening a contract is never an acceptable fix.
+
+### Wave 3 lanes
 
 | Lane | Branch | Owns | Delivers |
 |---|---|---|---|
@@ -85,3 +91,12 @@ All seven lanes merged. `test-kdb` runs 10 suites (ptrace, cli, ktr, khd, proven
 | G exact | `kdb-exact` | `arch/` | Zero residual A64 diffs, full SVE/SVE2/SME, x86 APX/AVX10.2, wider feature masks |
 | H proofs | `kdb-proofs` | `trace/`, `script/`, `src/advise*` | µs-level `last_write`/`find_next`, pager for every query, advise proofs of vtable population, all Kscript routines proven |
 | I stubs | `kdb-stubs2` | `stub/`, `target/kdp/` | SMP rendezvous, full vector state (A64 Q0–31, x86 XSAVE), all comparators, interrupt-driven halt, KSP1 predicates in-stub, 16/32-bit targets |
+
+## Wave 4 backlog
+
+- GPU ISA decoders: RDNA2/3 against the LLVM oracle, Adreno ir3, SPIR-V. GPU shader per-op provenance (in `src/shader.asm`; wait until the graphics work settles).
+- CPU↔GPU timeline: capture DRM submit/fence ioctls (ptrace), decode PM4 in the timeline, and calibrate clock domains. Live GPU counters, SQTT and wave debugging only with exclusive-machine gating.
+- Wayland GUI (CPU-rendered, through `std/os/wayland`), tested invisibly with the offscreen skill.
+- Replay envelope: multi-thread, vDSO, xstate verification, CPUID faulting after exec. Audit recorder streaming and scale. Multi-thread perf capture.
+- Remaining decoder tail: SVE gather/scatter, SME2, XOP/FMA4. Full SVE/SME state and variable vector lengths in the stubs.
+- Kscript compiler: move its 21.6 KiB stack frame into an arena. Dataflow slicing for divergence root causes. One `kdb` binary that registers every command table.
