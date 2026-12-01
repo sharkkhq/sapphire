@@ -122,8 +122,7 @@ ct_offline_run:
 
     // Compute aligned payload + total_chunk_bytes
     mov r14, qword [r13 + kfmt.KtrChunkHeader.stored_bytes]
-    mov r15, r14
-    add r15, 7
+    lea r15, [r14 + 7]
     and r15, -8                 // aligned_stored
     lea rcx, [r15 + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
     mov rdx, qword [rsp + 320]

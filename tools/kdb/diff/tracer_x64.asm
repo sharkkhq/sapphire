@@ -218,7 +218,7 @@ trace_record_x64:
     lea rdi, [rbx + TracerX64Work.writer]
     mov esi, kfmt.KTR_CHUNK_REG_IMAGE
     lea rdx, [rbx + TracerX64Work.batch]
-    mov rcx, TR_X64_BATCH * ct.KtrRegSnapX64.SIZE
+    mov ecx, TR_X64_BATCH * ct.KtrRegSnapX64.SIZE
     mov r8d, TR_X64_BATCH
     call kmini.ktr_mini_write_chunk
     test rax, rax

@@ -147,8 +147,7 @@ diff_norm_addr:
     jz .na_done
     cmp rdi, rdx
     jb .na_done
-    mov r8, rdx
-    add r8, rcx
+    lea r8, [rdx + rcx]
     cmp rdi, r8
     jae .na_done
     mov rax, rdi
@@ -271,8 +270,7 @@ diff_extract_anchors:
     jne .ea_done
 
     mov r13, qword [r12 + kfmt.KtrChunkHeader.stored_bytes]
-    mov r14, r13
-    add r14, 7
+    lea r14, [r13 + 7]
     and r14, -8
     lea rcx, [r14 + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
     mov rdx, qword [rsp + 1584]

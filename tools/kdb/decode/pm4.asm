@@ -88,6 +88,125 @@ assert Pm4DecCtx.SIZE == 120
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
 // ============================================================================
 
+contract cb_ib_resolve
+    callback
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract _out_ch
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _out_cstr
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract _out_indent
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract _out_hex_fixed
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract _out_hex0x
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract _out_dec
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract _extract_bits
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, r8, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract _emit_offset_prefix
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract _emit_raw_line
+    inputs    rdi, rsi, rdx, rcx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract _decode_reg_write_one
+    inputs    rdi, rsi, rdx, rcx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 208
+    stack_net 0
+end
+
+contract _decode_pkt_fields
+    inputs    rdi, rsi, rdx, rcx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 224
+    stack_net 0
+end
+
+contract _check_protocol
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract _follow_ib
+    inputs    rdi, rsi, rdx, rcx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_net 0
+end
+
+contract _decode_buffer
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_net 0
+end
+
 contract pm4_odd_parity
     inputs    rdi
     outputs   rax
@@ -965,7 +1084,7 @@ _follow_ib:
     mov rsi, [rsp + 16]
     mov rdx, [rsp + 24]
     mov rcx, rsp
-    call r13
+    call r13                                // advise:contract cb_ib_resolve
     test rax, rax
     jnz .resolved
     mov rdi, rbx
