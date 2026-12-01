@@ -602,8 +602,8 @@ if_arch x86_64
         jz .rr_res_next
 
         mov rdi, rbp
-        mov rsi, qword [rbx + PerfPcEntry.pc]
-        xor edx, edx
+        xor esi, esi                    // section_id = 0 (raw/flat ELF)
+        mov rdx, qword [rbx + PerfPcEntry.pc]
         call kdbg.addr_to_range
         test rax, rax
         jz .rr_res_next
@@ -1124,8 +1124,8 @@ if_arch x86_64
         test rbp, rbp
         jz .rr_bb_nl
         mov rdi, rbp
-        mov rsi, qword [rbx + PerfBbEntry.start_ip]
-        xor edx, edx
+        xor esi, esi                    // section_id = 0
+        mov rdx, qword [rbx + PerfBbEntry.start_ip]
         call kdbg.addr_to_range
         test rax, rax
         jz .rr_bb_nl

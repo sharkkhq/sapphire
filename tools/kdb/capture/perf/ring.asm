@@ -182,7 +182,7 @@ if_arch x86_64
         mov eax, pabi.PERF_CNT_MAX
         test rdx, rdx
         jz .so_cnt_ok
-        mov eax, 6                      // core_only_6 mode: no multiplexing on Zen 4 (6 core PMCs)
+        mov eax, 4                      // core_only mode: 4 core counters fit Zen 4 PMCs even with NMI watchdog + sampler
     .so_cnt_ok:
         mov dword [r12 + pabi.PerfStatGroup.count], eax
         mov qword [rsp + 136], rax
@@ -200,9 +200,9 @@ if_arch x86_64
         mov qword [r15 + pabi.PerfCounterSlot.fd], -1
         mov dword [r15 + pabi.PerfCounterSlot.counter_id], r14d
 
-        // Determine group index (0 for i<6, 1 for i>=6)
+        // Determine group index (0 for i<4, 1 for i>=4)
         xor ebx, ebx                    // group_idx = 0
-        cmp r14, 6
+        cmp r14, 4
         jb .so_g0
         mov ebx, 1
     .so_g0:
@@ -358,11 +358,11 @@ if_arch x86_64
         jnz .sr_pick_g1
         mov rdi, qword [r12 + pabi.PerfStatGroup.leader0_fd]
         xor r14d, r14d                  // start = 0
-        mov r15d, 6                     // end = 6
+        mov r15d, 4                     // end = 4
         jmp .sr_do_read
     .sr_pick_g1:
         mov rdi, qword [r12 + pabi.PerfStatGroup.leader1_fd]
-        mov r14d, 6                     // start = 6
+        mov r14d, 4                     // start = 4
         mov r15d, dword [r12 + pabi.PerfStatGroup.count]
 
     .sr_do_read:

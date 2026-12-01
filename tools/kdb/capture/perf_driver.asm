@@ -1100,9 +1100,9 @@ cmd_report:
     call pout.out_read_file
     test rax, rax
     js .rp_chk_bin
-    lea rdi, [g_kdbg_buf]
-    mov rsi, rdx                        // file bytes read
-    lea rdx, [g_kdbg_view]
+    lea rdi, [g_kdbg_view]
+    lea rsi, [g_kdbg_buf]
+    // rdx already holds file bytes read
     call kdbg.parse
     test rax, rax
     jnz .rp_chk_bin

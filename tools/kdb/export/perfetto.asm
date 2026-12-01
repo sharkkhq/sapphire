@@ -1059,7 +1059,7 @@ if_arch x86_64
         mov edx, 9
         mov r15d, 'i'
     .ej_put_nm:
-        mov rdi, rax
+        lea rdi, [rsp + 105]            // 96 + 9 (length of s_j_pre)
         call json_put_bytes
 
         // ","cat":"kdb","ph":"
