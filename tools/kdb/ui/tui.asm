@@ -81,15 +81,15 @@ contract tui_init
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 256
+    stack_max 800
     stack_net 0
 end
 
 contract tui_set_layout
     inputs    rdi, rsi
     outputs   none
-    clobbers  rax, rcx, rdx, r8..r11, flags
-    stack_max 0
+    clobbers  rax, rcx, rdx, rsi, r8..r11, flags
+    stack_max 8
     stack_net 0
 end
 
@@ -104,7 +104,7 @@ end
 contract tui_set_status
     inputs    rdi, rsi, rdx
     outputs   none
-    clobbers  rax, rcx, flags
+    clobbers  rax, rcx, rdx, flags
     stack_max 0
     stack_net 0
 end
@@ -113,7 +113,7 @@ contract tui_render_frame
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1280
+    stack_max 1376
     stack_net 0
 end
 
@@ -381,7 +381,7 @@ tui_parse_u64:
 tui_set_status:
     cmp rdx, TUI_STATUS_CAP
     jbe .ss_ok
-    mov rdx, TUI_STATUS_CAP
+    mov edx, TUI_STATUS_CAP
 .ss_ok:
     mov dword [rdi + TuiApp.status_len], edx
     xor ecx, ecx
@@ -645,7 +645,7 @@ tui_render_frame:
     // ---- 1. Top status bar (row 0) ----
     mov rdi, r12
     xor esi, esi
-    mov rdx, 1
+    mov edx, 1
     shl rdx, 32
     or rdx, r13
     mov ecx, ' '
@@ -748,7 +748,7 @@ tui_render_frame:
     mov r8d, term.COL_FG_ACTIVE
     mov r9, r13
     shl r9, 48
-    mov rax, term.ATTR_BOLD
+    mov eax, term.ATTR_BOLD
     shl rax, 32
     or r9, rax
     or r9, term.COL_BG_BAR
@@ -856,7 +856,7 @@ tui_render_frame:
     lea eax, [r14d - 1]
     mov rsi, rax
     shl rsi, 32
-    mov rdx, 1
+    mov edx, 1
     shl rdx, 32
     or rdx, r13
     mov rdi, r12
@@ -1362,7 +1362,7 @@ tui_handle_key:
     mov r12, rsi                    // KeyEvent*
 
     mov eax, dword [r12 + term.KeyEvent.kind]
-    cmp eax, term.KEY_NONE
+    test eax, eax
     je .thk_noop
     cmp eax, term.KEY_PASTE
     je .thk_paste
@@ -1631,10 +1631,10 @@ tui_handle_key:
 
 // ---- Navigation: Down / Up / PgDn / PgUp / Home / End ----
 .thk_down:
-    mov r13, 1
+    mov r13d, 1
     jmp .thk_scroll_fwd
 .thk_pgdn:
-    mov r13, 16
+    mov r13d, 16
 .thk_scroll_fwd:
     mov eax, dword [rbx + TuiApp.focus_pane]
     imul rax, PaneState.SIZE
@@ -1690,10 +1690,10 @@ tui_handle_key:
     jmp .thk_redraw
 
 .thk_up:
-    mov r13, 1
+    mov r13d, 1
     jmp .thk_scroll_bwd
 .thk_pgup:
-    mov r13, 16
+    mov r13d, 16
 .thk_scroll_bwd:
     mov eax, dword [rbx + TuiApp.focus_pane]
     imul rax, PaneState.SIZE
@@ -1785,7 +1785,7 @@ tui_handle_key:
     shr r10, 1                      // half span
     test r10, r10
     jnz .thk_zo_go
-    mov r10, 4
+    mov r10d, 4
 .thk_zo_go:
     mov r11, qword [rbx + TuiApp.summary + mdl.UiSummary.tick_min]
     cmp r8, r10
@@ -1818,7 +1818,7 @@ tui_handle_key:
     shr r10, 3                      // pan 1/8 of viewport
     test r10, r10
     jnz .thk_pl_go
-    mov r10, 1
+    mov r10d, 1
 .thk_pl_go:
     mov r11, qword [rbx + TuiApp.summary + mdl.UiSummary.tick_min]
     cmp r8, r10
@@ -1855,7 +1855,7 @@ tui_handle_key:
     shr r10, 3
     test r10, r10
     jnz .thk_pr_go
-    mov r10, 1
+    mov r10d, 1
 .thk_pr_go:
     mov r11, qword [rbx + TuiApp.summary + mdl.UiSummary.tick_max]
     add r8, r10
@@ -2025,7 +2025,7 @@ tui_handle_key:
     jmp .thk_hu_cp
 .thk_hu_done:
     mov dword [rbx + TuiApp.cmd_len], ecx
-    jmp .thk_redraw
+    // fall through to .thk_redraw
 
 .thk_redraw:
     mov eax, 1

@@ -54,7 +54,7 @@ end
 contract wid_fmt_hex64
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, r8, flags
+    clobbers  rcx, rdx, rsi, r8, flags
     stack_max 0
     stack_net 0
 end
@@ -71,7 +71,7 @@ contract wid_draw_box
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 192
     stack_net 0
 end
 
@@ -79,7 +79,7 @@ contract wid_render_source
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 960
+    stack_max 976
     stack_net 0
 end
 
@@ -95,7 +95,7 @@ contract wid_render_mem
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 384
+    stack_max 480
     stack_net 0
 end
 
@@ -119,7 +119,7 @@ contract wid_render_events
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1024
+    stack_max 1056
     stack_net 0
 end
 
@@ -462,7 +462,7 @@ wid_draw_box:
 .wdb_tcol:
     lea eax, [r14d - 4]
     shl rax, 48
-    mov r9, term.ATTR_BOLD
+    mov r9d, term.ATTR_BOLD
     shl r9, 32
     or r9, rax
     or r9, term.COL_BG
@@ -542,7 +542,7 @@ wid_render_source:
     // Determine row colors (highlight if is_cursor or selected)
     mov r13d, term.COL_BG
     mov r14d, term.COL_FG
-    mov r15d, 0                     // attrs
+    xor r15d, r15d                     // attrs
     mov r8, qword [rsp + 32]
     mov rax, qword [r8 + ViewRenderCtx.scroll_top]
     add rax, r12
@@ -565,7 +565,7 @@ wid_render_source:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    mov rdx, 1
+    mov edx, 1
     shl rdx, 32
     mov eax, dword [rsp + 48]
     or rdx, rax
@@ -760,7 +760,7 @@ wid_render_regs:
     or rsi, rax
     mov ecx, 7
     mov r8d, term.COL_FG_ACCENT
-    mov r9, 7
+    mov r9d, 7
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -784,7 +784,7 @@ wid_render_regs:
 
     // Choose value color: unknown -> DIM, changed -> WARN+BOLD, normal -> FG
     mov r14d, term.COL_FG
-    mov r15d, 0
+    xor r15d, r15d
     cmp dword [rsp + 64 + mdl.UiRegRow.known], 0
     jne .wrr_chk_chg
     mov r14d, term.COL_FG_DIM
@@ -823,7 +823,7 @@ wid_render_regs:
     lea rdx, [rsp + 64 + mdl.UiRegRow.name]
     mov ecx, dword [rsp + 64 + mdl.UiRegRow.name_len]
     mov r8d, term.COL_FG_ACCENT
-    mov r9, 7
+    mov r9d, 7
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -922,9 +922,9 @@ wid_render_mem:
     or rsi, rax
     mov ecx, 8
     mov r8d, term.COL_FG_ACCENT
-    mov r9, 8
+    mov r9d, 8
     shl r9, 48
-    mov rax, term.ATTR_BOLD
+    mov eax, term.ATTR_BOLD
     shl rax, 32
     or r9, rax
     or r9, term.COL_BG
@@ -948,7 +948,7 @@ wid_render_mem:
     or rsi, rax
     mov ecx, 10
     mov r8d, term.COL_FG_DIM
-    mov r9, 10
+    mov r9d, 10
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -985,7 +985,7 @@ wid_render_mem:
     lea rdx, [rsp + 128 + 8]
     mov ecx, 10
     mov r8d, term.COL_FG_ACCENT
-    mov r9, 10
+    mov r9d, 10
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -1009,7 +1009,7 @@ wid_render_mem:
     movzx esi, byte [rsp + 64 + mdl.UiMemRow.data + r13]
     call wid_fmt_hex8
     mov r8d, term.COL_FG
-    mov r15d, 0
+    xor r15d, r15d
     jmp .wrm_b_put
 .wrm_b_unk:
     mov byte [rsp + 128], '?'
@@ -1027,7 +1027,7 @@ wid_render_mem:
     or rsi, rcx
     lea rdx, [rsp + 128]
     mov ecx, 2
-    mov r9, 2
+    mov r9d, 2
     shl r9, 48
     mov rax, r15
     shl rax, 32
@@ -1349,7 +1349,7 @@ wid_render_timeline:
     mov r8, qword [rsp + 32]
     mov r14, qword [r8 + ViewRenderCtx.lod_buf]
     mov r15d, dword [rsp + 56]
-    mov rbx, 1                      // max >= 1
+    mov ebx, 1                      // max >= 1
     xor ecx, ecx
 .wrt_max_lp:
     cmp ecx, r15d
@@ -1387,7 +1387,7 @@ wid_render_timeline:
     lea rdx, [rdx + r12*8]
     mov ecx, 8
     mov r8d, term.COL_FG_ACCENT
-    mov r9, 8
+    mov r9d, 8
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -1711,13 +1711,13 @@ wid_render_counters:
     lea rdx, [rdx + r12*8]
     mov ecx, 8
     mov r8d, term.COL_FG_ACCENT
-    mov r9, 8
+    mov r9d, 8
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
 
     // Compute per-track max across plot_w
-    mov rbx, 1
+    mov ebx, 1
     xor r13d, r13d
 .wrc_mx:
     cmp r13d, dword [rsp + 56]
@@ -1794,7 +1794,7 @@ wid_render_counters:
     or rsi, rax
     lea rdx, [rsp + 72]
     mov r8d, term.COL_FG_WARN
-    mov r9, 10
+    mov r9d, 10
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -1871,7 +1871,7 @@ wid_render_contract:
     lea rdx, [rel s_ct_fn]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
-    mov r9, 11
+    mov r9d, 11
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -1891,7 +1891,7 @@ wid_render_contract:
     mov eax, dword [rsp + 48]
     sub eax, 11
     shl rax, 48
-    mov r9, term.ATTR_BOLD
+    mov r9d, term.ATTR_BOLD
     shl r9, 32
     or r9, rax
     or r9, term.COL_BG
@@ -1909,13 +1909,13 @@ wid_render_contract:
     lea rdx, [rel s_ct_st]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
-    mov r9, 11
+    mov r9d, 11
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
 
     mov eax, dword [rsp + 64 + mdl.UiContractInfo.check_status]
-    cmp eax, mdl.CSTAT_DECLARED
+    test eax, eax
     je .wrct_st_d
     cmp eax, mdl.CSTAT_PASS
     je .wrct_st_p
@@ -1971,7 +1971,7 @@ wid_render_contract:
     lea rdx, [rel s_ct_ingp]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
-    mov r9, 11
+    mov r9d, 11
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -2009,7 +2009,7 @@ wid_render_contract:
     lea rdx, [rel s_ct_outgp]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
-    mov r9, 11
+    mov r9d, 11
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -2047,7 +2047,7 @@ wid_render_contract:
     lea rdx, [rel s_ct_clobgp]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
-    mov r9, 11
+    mov r9d, 11
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str
@@ -2085,7 +2085,7 @@ wid_render_contract:
     lea rdx, [rel s_ct_smax]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
-    mov r9, 11
+    mov r9d, 11
     shl r9, 48
     or r9, term.COL_BG
     call term.term_put_str

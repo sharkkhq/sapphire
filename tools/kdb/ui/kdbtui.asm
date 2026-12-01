@@ -146,7 +146,7 @@ SAMPLE_PM4_IB_LEN = $ - sample_pm4_ib
 contract cstr_eq
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, flags
+    clobbers  rcx, rdx, rsi, rdi, flags
     stack_max 0
     stack_net 0
 end
@@ -163,7 +163,7 @@ contract print_u64
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 48
+    stack_max 80
     stack_net 0
 end
 
@@ -187,7 +187,7 @@ contract run_bench
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1600
+    stack_max 2400
     stack_net 0
 end
 
@@ -275,7 +275,7 @@ load_entire_file:
     mov qword [r12], 0
     mov rsi, rdi                    // path
     mov edi, sys.AT_FDCWD
-    mov edx, sys.O_RDONLY
+    xor edx, edx
     xor ecx, ecx
     call linux.openat
     test rax, rax
@@ -338,7 +338,7 @@ load_entire_file:
 
 // sort_u64(rdi=u64* arr, rsi=count) — insertion sort for small benchmark sample arrays
 sort_u64:
-    mov rcx, 1
+    mov ecx, 1
 .su_outer:
     cmp rcx, rsi
     jae .su_done
@@ -448,7 +448,7 @@ run_bench:
     call print_cstr
     mov rax, qword [rsp + 50*8]
     xor edx, edx
-    mov rcx, 1000
+    mov ecx, 1000
     div rcx
     mov rdi, rax
     call print_u64
@@ -456,7 +456,7 @@ run_bench:
     call print_cstr
     mov rax, qword [rsp + 98*8]
     xor edx, edx
-    mov rcx, 1000
+    mov ecx, 1000
     div rcx
     mov rdi, rax
     call print_u64
@@ -499,7 +499,7 @@ run_bench:
     mov qword [rsp + 816], rax
     mov dword [rsp + 800 + term.KeyEvent.kind], term.KEY_CHAR
 
-    cmp r13d, 0
+    test r13d, r13d
     je .rb_n_zoom
     cmp r13d, 1
     je .rb_n_pan
@@ -529,7 +529,7 @@ run_bench:
     sub rax, qword [rbx + tui.TuiApp.summary + mdl.UiSummary.tick_min]
     mov rcx, r14
     mul rcx
-    mov rcx, BENCH_ITERS
+    mov ecx, BENCH_ITERS
     div rcx
     add rax, qword [rbx + tui.TuiApp.summary + mdl.UiSummary.tick_min]
     mov rdi, qword [rbx + tui.TuiApp.model_ctx]
@@ -588,7 +588,7 @@ run_bench:
     call print_cstr
     mov rax, qword [rsp + 50*8]
     xor edx, edx
-    mov rcx, 1000
+    mov ecx, 1000
     div rcx
     mov rdi, rax
     call print_u64
@@ -596,7 +596,7 @@ run_bench:
     call print_cstr
     mov rax, qword [rsp + 98*8]
     xor edx, edx
-    mov rcx, 1000
+    mov ecx, 1000
     div rcx
     mov rdi, rax
     call print_u64
@@ -635,13 +635,13 @@ run_gen_ktr:
     mov qword [rsp + 400], rdx
 
     // Allocate buffers: ev_buf (1 MiB = 16384 events), enc_buf (2 MiB), work_buf (64 MiB for up to 1e8 events!)
-    mov rdi, 1048576
+    mov edi, 1048576
     call lio.ktr_linux_mmap_anon
     mov qword [rsp + 408], rax
-    mov rdi, 2097152
+    mov edi, 2097152
     call lio.ktr_linux_mmap_anon
     mov qword [rsp + 416], rax
-    mov rdi, 67108864
+    mov edi, 67108864
     call lio.ktr_linux_mmap_anon
     mov qword [rsp + 424], rax
 
@@ -679,7 +679,7 @@ run_gen_ktr:
 
     // Generate deterministic events i = 0 .. num_events - 1
     xor r12d, r12d                  // seq
-    mov r13, 1000                   // tick
+    mov r13d, 1000                   // tick
     mov r14, qword [rsp + 400]      // num_events
     mov r15, 0x123456789ABCDEF1     // xorshift64 state
 .gk_loop:
@@ -768,7 +768,7 @@ run_gen_ktr:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 256]
     mov rcx, qword [rsp + 416]
-    mov r8, 2097152
+    mov r8d, 2097152
     call rdr.ktr_reader_open
     test rax, rax
     js .gk_err
@@ -787,7 +787,7 @@ run_gen_ktr:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 272]
     mov rcx, qword [rsp + 424]
-    mov r8, 67108864
+    mov r8d, 67108864
     mov r9, qword [rsp + 408]
     call idx.kidx_build
     test rax, rax
@@ -828,7 +828,7 @@ _start:
     and rsp, -16                    // SysV 16-byte stack alignment
 
     // Parse CLI arguments
-    mov r14, 1                      // arg index
+    mov r14d, 1                      // arg index
 .arg_lp:
     cmp r14, r12
     jae .args_done
@@ -988,27 +988,27 @@ _start:
 .args_done:
     // ---- Allocate runtime buffers via mmap_anon ----
     // Grid front + back: 2 * 256 * 128 * 16 = 1 MiB
-    mov rdi, 1048576
+    mov edi, 1048576
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_front_buf], rax
     add rax, 524288
     mov qword [rel g_back_buf], rax
 
     // Output diff buffer (512 KiB)
-    mov rdi, OUT_BUF_CAP
+    mov edi, OUT_BUF_CAP
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_out_buf], rax
 
     // KTR scratch (2 MiB) + event cache (2 MiB) + pkt text (64 KiB)
-    mov rdi, KTR_SCRATCH_CAP
+    mov edi, KTR_SCRATCH_CAP
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_ktr_scratch], rax
 
-    mov rdi, EV_CACHE_CAP * ev.KtrEvent.SIZE
+    mov edi, EV_CACHE_CAP * ev.KtrEvent.SIZE
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_ev_cache], rax
 
-    mov rdi, PKT_TEXT_CAP
+    mov edi, PKT_TEXT_CAP
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_pkt_text], rax
 
@@ -1033,7 +1033,7 @@ _start:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rel g_ktr_file]
     mov rcx, qword [rel g_ktr_scratch]
-    mov r8, KTR_SCRATCH_CAP
+    mov r8d, KTR_SCRATCH_CAP
     call rdr.ktr_reader_open
     test rax, rax
     js .skip_ktr
@@ -1079,7 +1079,7 @@ _start:
     lea rdx, [rel g_kidx_reader]
 .init_m:
     mov rcx, qword [rel g_ev_cache]
-    mov r8, EV_CACHE_CAP
+    mov r8d, EV_CACHE_CAP
     call off.off_model_init
 
     // Attach default sample code + optional --code / --src / --kdbg / --khd
