@@ -706,6 +706,8 @@ if_arch x86_64
         je .fo_vlx
         cmp eax, t.OP_PATTERN
         je .fo_pat
+        cmp eax, t.OP_MUL_IMM
+        je .fo_mul_imm
         jmp .fo_done
 
     .fo_reg:
@@ -1227,6 +1229,20 @@ if_arch x86_64
         lea rsi, [rel _fmt_tbl_pat]
         add rsi, rax
         call _fmt_cstr
+        jmp .fo_done
+
+    .fo_mul_imm:
+        mov al, 'm'
+        call _fmt_ch
+        mov al, 'u'
+        call _fmt_ch
+        mov al, 'l'
+        call _fmt_ch
+        mov al, ' '
+        call _fmt_ch
+        mov rax, qword [rbx + t.A64Operand.imm]
+        mov ecx, t.OPF_HEX
+        call _fmt_s64_imm
 
     .fo_done:
         pop rbp

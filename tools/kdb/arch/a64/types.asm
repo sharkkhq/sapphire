@@ -56,6 +56,7 @@ OP_ZA_SLICE= 15         // SME ZA tile slice ({za<t><h|v>.<T>[w<rv>, <off>]})
 OP_P_IDX   = 16         // SVE/SME indexed predicate: p<reg_id>.<arr>[w<lane+12>, <imm>]
 OP_VLX     = 17         // SME2/SVE2.1 predicate-as-counter count: vlx2 (imm=2) / vlx4 (imm=4)
 OP_PATTERN = 18         // SVE predicate pattern (pow2/vl1..vl256/mul4/mul3/all or #N)
+OP_MUL_IMM = 19         // SVE "mul #0xN" operand for cnt/inc/dec
 
 // ---- Register Classes (A64Operand.reg_class) ----
 RC_NONE = 0
