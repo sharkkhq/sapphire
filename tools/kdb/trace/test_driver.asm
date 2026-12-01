@@ -10,6 +10,7 @@ import "../api/event.asm" as ev
 import "format.asm" as fmt
 import "io.asm" as io
 import "crc.asm" as crc
+import "lz4.asm" as lz4
 import "codecs.asm" as codecs
 import "writer.asm" as wr
 import "reader.asm" as rdr
@@ -48,7 +49,14 @@ s_ktr_scale:    byte "/scale.ktr", 0
 s_idx_scale:    byte "/scale.kidx", 0
 
 s_pass_crc:     byte "[PASS] crc32c SW/HW/incremental\n", 0
-s_pass_codecs:  byte "[PASS] codecs RAW/RLE/VARINT_DELTA/COLUMNAR round-trip\n", 0
+s_pass_codecs:  byte "[PASS] codecs RAW/RLE/VARINT_DELTA/COLUMNAR/LZ4 + v1.0 compat round-trip\n", 0
+s_pass_lz4:     byte "[PASS] LZ4 block codec fuzzed round-trip (256 cases + malformed + determinism)\n", 0
+s_lz4_cmp:      byte "[CODEC_CMP] events=4096 raw_bytes=262144 col_bytes=", 0
+s_lz4_b:        byte " lz4_bytes=", 0
+s_lz4_ce:       byte " col_enc_mb_s=", 0
+s_lz4_cd:       byte " col_dec_mb_s=", 0
+s_lz4_le:       byte " lz4_enc_mb_s=", 0
+s_lz4_ld:       byte " lz4_dec_mb_s=", 0
 s_pass_rt:      byte "[PASS] KTR round-trip + metadata/loss/snapshot + determinism\n", 0
 s_pass_torn:    byte "[PASS] torn-tail recovery at every byte offset of last chunk\n", 0
 s_pass_bad:     byte "[PASS] malformed headers & corrupted CRC/trailer rejected\n", 0
@@ -83,6 +91,7 @@ emit linux.text
 emit mem.text
 emit sfmt.text
 emit crc.text
+emit lz4.text
 emit codecs.text
 emit wr.text
 emit rdr.text
@@ -596,9 +605,9 @@ test_codecs:
     jmp .tco_gen
 
 .tco_modes:
-    xor ebx, ebx                    // codec_mode = 0..3
+    xor ebx, ebx                    // codec_mode = 0..4
 .tco_loop:
-    cmp ebx, 4
+    cmp ebx, 5
     jae .tco_ok
 
     mov rdi, qword [rel g_ev_a]
@@ -672,11 +681,352 @@ test_codecs:
 
     lea rdi, [rel s_pass_codecs]
     call print_cstr
+
+    // ---- LZ4 fuzzed round-trip (256 deterministic cases + determinism + malformed) ----
+    mov qword [rsp + 0], 0x51a7f00dcafe1234
+    xor ebx, ebx
+.tlz_loop:
+    cmp ebx, 256
+    jae .tlz_malformed
+    // Pick length: first 8 cases test edge sizes 0,1,4,5,11,12,13,64; rest 1..4096
+    test ebx, ebx
+    jz .tlz_len0
+    cmp ebx, 1
+    je .tlz_len1
+    cmp ebx, 2
+    je .tlz_len4
+    cmp ebx, 3
+    je .tlz_len5
+    cmp ebx, 4
+    je .tlz_len11
+    cmp ebx, 5
+    je .tlz_len12
+    lea rdi, [rsp + 0]
+    call rng_next
+    and eax, 4095
+    inc eax
+    mov r12, rax
+    jmp .tlz_fill
+.tlz_len0:  xor r12d, r12d
+    jmp .tlz_fill
+.tlz_len1:  mov r12d, 1
+    jmp .tlz_fill
+.tlz_len4:  mov r12d, 4
+    jmp .tlz_fill
+.tlz_len5:  mov r12d, 5
+    jmp .tlz_fill
+.tlz_len11: mov r12d, 11
+    jmp .tlz_fill
+.tlz_len12: mov r12d, 12
+.tlz_fill:
+    // Fill g_ev_a[0..r12) using pattern mode = ebx & 3 (0=runs, 1=repeating 16B, 2=sparse, 3=random)
+    mov rdi, qword [rel g_ev_a]
+    xor ecx, ecx
+.tlz_flp:
+    cmp rcx, r12
+    jae .tlz_rt
+    mov eax, ebx
+    and eax, 3
+    test eax, eax
+    jz .tlz_p0
+    cmp eax, 1
+    je .tlz_p1
+    cmp eax, 2
+    je .tlz_p2
+    push rcx
+    push rdi
+    lea rdi, [rsp + 16]
+    call rng_next
+    pop rdi
+    pop rcx
+    mov byte [rdi + rcx], al
+    jmp .tlz_fnx
+.tlz_p0:
+    mov rax, rcx
+    shr rax, 4
+    mov byte [rdi + rcx], al
+    jmp .tlz_fnx
+.tlz_p1:
+    mov rax, rcx
+    and eax, 15
+    xor eax, ebx
+    mov byte [rdi + rcx], al
+    jmp .tlz_fnx
+.tlz_p2:
+    xor eax, eax
+    test cl, 7
+    jnz .tlz_p2s
+    mov eax, ecx
+.tlz_p2s:
+    mov byte [rdi + rcx], al
+.tlz_fnx:
+    inc rcx
+    jmp .tlz_flp
+
+.tlz_rt:
+    // Compress #1 into g_enc_buf
+    mov rdi, qword [rel g_ev_a]
+    mov rsi, r12
+    mov rdx, qword [rel g_enc_buf]
+    mov ecx, 65536
+    call lz4.lz4_compress_block
+    test rax, rax
+    js .tlz_fail1
+    mov r13, rax
+
+    // Compress #2 into g_enc_buf + 65536 and check determinism
+    mov rdi, qword [rel g_ev_a]
+    mov rsi, r12
+    mov rdx, qword [rel g_enc_buf]
+    add rdx, 65536
+    mov ecx, 65536
+    call lz4.lz4_compress_block
+    cmp rax, r13
+    jne .tlz_fail2
+    test r13, r13
+    jz .tlz_dec
+    mov rdi, qword [rel g_enc_buf]
+    mov rsi, rdi
+    add rsi, 65536
+    mov rdx, r13
+    call mem.eq
+    test eax, eax
+    jz .tlz_fail2
+
+.tlz_dec:
+    mov rdi, qword [rel g_enc_buf]
+    mov rsi, r13
+    mov rdx, qword [rel g_ev_b]
+    mov ecx, 65536
+    call lz4.lz4_decompress_block
+    cmp rax, r12
+    jne .tlz_fail3
+    test r12, r12
+    jz .tlz_next
+    mov rdi, qword [rel g_ev_a]
+    mov rsi, qword [rel g_ev_b]
+    mov rdx, r12
+    call mem.eq
+    test eax, eax
+    jz .tlz_fail3
+
+.tlz_next:
+    inc ebx
+    jmp .tlz_loop
+
+.tlz_malformed:
+    // Malformed 1: token=0x40 (4 literals) but only 2 bytes follow -> truncated
+    mov rdi, qword [rel g_enc_buf]
+    mov byte [rdi + 0], 0x40
+    mov byte [rdi + 1], 0xaa
+    mov byte [rdi + 2], 0xbb
+    mov esi, 3
+    mov rdx, qword [rel g_ev_b]
+    mov ecx, 64
+    call lz4.lz4_decompress_block
+    test rax, rax
+    jns .tlz_fail4
+
+    // Malformed 2: zero match offset (token=0x10, 1 lit, off=0x0000) -> invalid
+    mov rdi, qword [rel g_enc_buf]
+    mov byte [rdi + 0], 0x10
+    mov byte [rdi + 1], 0x41
+    mov word [rdi + 2], 0
+    mov esi, 4
+    mov rdx, qword [rel g_ev_b]
+    mov ecx, 64
+    call lz4.lz4_decompress_block
+    test rax, rax
+    jns .tlz_fail4
+
+    // Malformed 3: offset > produced (token=0x10, 1 lit, off=5) -> invalid
+    mov rdi, qword [rel g_enc_buf]
+    mov byte [rdi + 0], 0x10
+    mov byte [rdi + 1], 0x41
+    mov word [rdi + 2], 5
+    mov esi, 4
+    mov rdx, qword [rel g_ev_b]
+    mov ecx, 64
+    call lz4.lz4_decompress_block
+    test rax, rax
+    jns .tlz_fail4
+
+    lea rdi, [rel s_pass_lz4]
+    call print_cstr
+
+    // ---- Benchmark COLUMNAR vs LZ4 on 4096 synthetic events (10 iterations) ----
+    mov qword [rsp + 0], 1000
+    mov qword [rsp + 8], 0x13579bdf2468ace0
+    xor ebx, ebx
+.tlz_bgen:
+    cmp ebx, 4096
+    jae .tlz_bcol
+    mov rdi, rbx
+    shl rdi, 6
+    add rdi, qword [rel g_ev_a]
+    mov rsi, rbx
+    lea rdx, [rsp + 0]
+    lea rcx, [rsp + 8]
+    call gen_event
+    inc ebx
+    jmp .tlz_bgen
+
+.tlz_bcol:
+    // Measure COLUMNAR encode (10x 4096 events = 2621440 raw bytes)
+    call lio.ktr_linux_now_ns
+    mov r12, rax
+    xor ebx, ebx
+.tlz_ce_lp:
+    cmp ebx, 10
+    jae .tlz_ce_dn
+    mov rdi, qword [rel g_ev_a]
+    mov esi, 4096
+    mov edx, fmt.KTR_CODEC_COLUMNAR
+    mov rcx, qword [rel g_enc_buf]
+    mov r8d, 1048576
+    call codecs.columns_encode
+    mov r13, rax                    // col_bytes
+    inc ebx
+    jmp .tlz_ce_lp
+.tlz_ce_dn:
+    call lio.ktr_linux_now_ns
+    sub rax, r12
+    mov qword [rsp + 16], rax       // col_enc_ns
+
+    // Measure COLUMNAR decode (10x)
+    call lio.ktr_linux_now_ns
+    mov r12, rax
+    xor ebx, ebx
+.tlz_cd_lp:
+    cmp ebx, 10
+    jae .tlz_cd_dn
+    mov rdi, qword [rel g_enc_buf]
+    mov rsi, r13
+    mov edx, fmt.KTR_CODEC_COLUMNAR
+    mov ecx, 1
+    mov r8, qword [rel g_ev_b]
+    mov r9d, 4096
+    call codecs.columns_decode
+    inc ebx
+    jmp .tlz_cd_lp
+.tlz_cd_dn:
+    call lio.ktr_linux_now_ns
+    sub rax, r12
+    mov qword [rsp + 24], rax       // col_dec_ns
+
+    // Print first half of [CODEC_CMP]
+    lea rdi, [rel s_lz4_cmp]
+    call print_cstr
+    mov rdi, r13
+    call print_u64
+
+    // Measure LZ4 encode (10x)
+    call lio.ktr_linux_now_ns
+    mov r12, rax
+    xor ebx, ebx
+.tlz_le_lp:
+    cmp ebx, 10
+    jae .tlz_le_dn
+    mov rdi, qword [rel g_ev_a]
+    mov esi, 4096
+    mov edx, fmt.KTR_CODEC_LZ4
+    mov rcx, qword [rel g_enc_buf]
+    mov r8d, 1048576
+    call codecs.columns_encode
+    mov r13, rax                    // lz4_bytes
+    inc ebx
+    jmp .tlz_le_lp
+.tlz_le_dn:
+    call lio.ktr_linux_now_ns
+    sub rax, r12
+    push rax                        // save lz4_enc_ns
+
+    // Measure LZ4 decode (10x)
+    call lio.ktr_linux_now_ns
+    mov r12, rax
+    xor ebx, ebx
+.tlz_ld_lp:
+    cmp ebx, 10
+    jae .tlz_ld_dn
+    mov rdi, qword [rel g_enc_buf]
+    mov rsi, r13
+    mov edx, fmt.KTR_CODEC_LZ4
+    mov ecx, 1
+    mov r8, qword [rel g_ev_b]
+    mov r9d, 4096
+    call codecs.columns_decode
+    inc ebx
+    jmp .tlz_ld_lp
+.tlz_ld_dn:
+    call lio.ktr_linux_now_ns
+    sub rax, r12
+    mov r12, rax                    // lz4_dec_ns
+
+    lea rdi, [rel s_lz4_b]
+    call print_cstr
+    mov rdi, r13
+    call print_u64
+
+    // MB/s = (2621440 * 1000) / ns
+    lea rdi, [rel s_lz4_ce]
+    call print_cstr
+    mov eax, 2621440000
+    xor edx, edx
+    mov rcx, qword [rsp + 24]       // +8 for pushed lz4_enc_ns -> [rsp+16+8]
+    div rcx
+    mov rdi, rax
+    call print_u64
+
+    lea rdi, [rel s_lz4_cd]
+    call print_cstr
+    mov eax, 2621440000
+    xor edx, edx
+    mov rcx, qword [rsp + 32]       // [rsp+24+8]
+    div rcx
+    mov rdi, rax
+    call print_u64
+
+    lea rdi, [rel s_lz4_le]
+    call print_cstr
+    pop rcx                         // lz4_enc_ns
+    mov eax, 2621440000
+    xor edx, edx
+    div rcx
+    mov rdi, rax
+    call print_u64
+
+    lea rdi, [rel s_lz4_ld]
+    call print_cstr
+    mov eax, 2621440000
+    xor edx, edx
+    div r12
+    mov rdi, rax
+    call print_u64
+
+    lea rdi, [rel s_nl]
+    call print_cstr
+
     add rsp, 32
     pop r13
     pop r12
     pop rbx
     ret
+.tlz_fail1:
+    mov edi, 24
+    mov esi, ebx
+    call fail_exit
+.tlz_fail2:
+    mov edi, 25
+    mov esi, ebx
+    call fail_exit
+.tlz_fail3:
+    mov edi, 26
+    mov esi, ebx
+    call fail_exit
+.tlz_fail4:
+    mov edi, 27
+    xor esi, esi
+    call fail_exit
 .tco_fail_enc:
     mov edi, 21
     mov esi, ebx

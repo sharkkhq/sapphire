@@ -4,6 +4,7 @@
 
 import "../api/event.asm" as ev
 import "format.asm" as fmt
+import "lz4.asm" as lz4
 
 if_arch x86
     bits 64
@@ -42,14 +43,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 184
+        stack_max 4384
         stack_net 0
     end
     contract columns_decode
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 144
+        stack_max 224
         stack_net 0
     end
     contract columns_seek_u64_col
@@ -175,6 +176,8 @@ if_arch x86_64
 
         test rdx, rdx
         je .ce_raw_all
+        cmp rdx, fmt.KTR_CODEC_LZ4
+        je .ce_lz4
         cmp rdx, fmt.KTR_CODEC_COLUMNAR
         ja .ce_bad_codec
 
@@ -565,6 +568,20 @@ if_arch x86_64
     .ce_done:
         mov rax, qword [rsp + 40]
         jmp .ce_ret
+    .ce_lz4:
+        cmp r8, 4
+        jb .ce_buf_small
+        mov dword [rcx], esi            // num_events
+        mov rdi, qword [rsp + 0]
+        mov rsi, qword [rsp + 8]
+        shl rsi, 6                      // count * 64
+        lea rdx, [rcx + 4]
+        lea rcx, [r8 - 4]
+        call lz4.lz4_compress_block
+        test rax, rax
+        js .ce_ret
+        add rax, 4
+        jmp .ce_ret
     .ce_bad_codec:
         mov rax, fmt.KTR_ERR_BAD_CODEC
         jmp .ce_ret
@@ -604,6 +621,8 @@ if_arch x86_64
 
         test rdx, rdx
         je .cd_raw_all
+        cmp rdx, fmt.KTR_CODEC_LZ4
+        je .cd_lz4
         cmp rdx, fmt.KTR_CODEC_COLUMNAR
         ja .cd_bad_codec
 
@@ -879,6 +898,27 @@ if_arch x86_64
         jmp .cd_ret
 
     .cd_done:
+        mov rax, qword [rsp + 32]
+        jmp .cd_ret
+    .cd_lz4:
+        cmp rsi, 4
+        jb .cd_truncated
+        mov eax, dword [rdi]            // num_events
+        cmp rax, r9
+        ja .cd_buf_small
+        mov qword [rsp + 32], rax
+        mov rcx, rax
+        shl rcx, 6                      // dst_cap = num_events * 64
+        add rdi, 4
+        sub rsi, 4
+        mov rdx, r8                     // out_events
+        call lz4.lz4_decompress_block
+        test rax, rax
+        js .cd_ret
+        mov rcx, qword [rsp + 32]
+        shl rcx, 6
+        cmp rax, rcx
+        jne .cd_invalid
         mov rax, qword [rsp + 32]
         jmp .cd_ret
     .cd_bad_codec:

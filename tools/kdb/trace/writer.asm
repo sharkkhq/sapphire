@@ -60,28 +60,28 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 320
+        stack_max 4608
         stack_net 0
     end
     contract ktr_writer_append_event
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 4672
         stack_net 0
     end
     contract ktr_writer_write_meta
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 416
+        stack_max 4736
         stack_net 0
     end
     contract ktr_writer_finish
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 4672
         stack_net 0
     end
 end
