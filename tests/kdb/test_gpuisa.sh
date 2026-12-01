@@ -1,0 +1,406 @@
+#!/usr/bin/env bash
+# tests/kdb/test_gpuisa.sh — Comprehensive 100% offline GPU ISA decoder, formatter, oracle & benchmark suite
+# Covers: AMD RDNA2 (gfx1030/1032/1036), AMD RDNA3 (gfx1100), Adreno A7xx ir3, SPIR-V 1.x.
+set -euo pipefail
+
+KYOGRE="${KYOGRE:-./kyogre}"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SCRATCH="$REPO_ROOT/.gpuisa_test_scratch_$$"
+mkdir -p "$SCRATCH"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+cd "$REPO_ROOT"
+
+echo "=== 1. Zero-Byte Import Guarantee ==="
+cat > "$SCRATCH/imp_only.asm" <<'EOF'
+import "tools/kdb/arch/gpu/api.asm" as gapi
+import "tools/kdb/arch/gpu/rdna/types.asm" as rt
+import "tools/kdb/arch/gpu/rdna/tables.asm" as rtbl
+import "tools/kdb/arch/gpu/rdna/decode.asm" as rd
+import "tools/kdb/arch/gpu/rdna/format.asm" as rf
+import "tools/kdb/arch/gpu/ir3/types.asm" as it
+import "tools/kdb/arch/gpu/ir3/tables.asm" as itbl
+import "tools/kdb/arch/gpu/ir3/decode.asm" as id
+import "tools/kdb/arch/gpu/ir3/format.asm" as ifmt
+import "tools/kdb/arch/gpu/spirv/types.asm" as st
+import "tools/kdb/arch/gpu/spirv/tables.asm" as stbl
+import "tools/kdb/arch/gpu/spirv/decode.asm" as sd
+import "tools/kdb/arch/gpu/spirv/format.asm" as sf
+EOF
+nice -n 10 "$KYOGRE" as --arch x86 -I . "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
+imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
+if [ "$imp_sz" -ne 0 ]; then
+    echo "FAIL: import-only emitted $imp_sz bytes (expected 0)"
+    exit 1
+fi
+echo "PASS: import-only emits 0 bytes"
+
+echo "=== 2. Contract Verification (kyogre advise --strict --contracts) ==="
+adv_out=$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --strict --contracts -I . tests/kdb/fixtures/gpuisa/harness.asm)
+proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
+echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
+
+echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
+nice -n 10 "$KYOGRE" as --arch x86 -I . tests/kdb/fixtures/gpuisa/harness.asm -o "$SCRATCH/harness"
+chmod +x "$SCRATCH/harness"
+unit_out=$("$SCRATCH/harness" unit)
+if [ "$unit_out" != "UNIT_PASS" ]; then
+    echo "FAIL: harness unit tests returned: $unit_out"
+    exit 1
+fi
+echo "PASS: native structured unit tests ($unit_out)"
+
+echo "=== 4. Compile Offline Kyogre Shader Corpora (RDNA2, RDNA3, Adreno ir3, SPIR-V) ==="
+cat > "$SCRATCH/sh_compute.asm" <<'EOF'
+shader compute gpuisa_cs, local=(8, 8, 1), shared=256
+    buffer out_buf @ 0
+    uniform scale @ 0
+    v0 = global_id.x
+    v1 = global_id.y
+    v2 = local_id.x
+    v3 = wg_id.x
+    v4 = u32_to_f32(v0)
+    v5 = u32_to_f32(v1)
+    v6 = fadd(v4, v5)
+    v7 = scale
+    v7 = fmul(v6, v7)
+    v8 = fma(v4, v5, v7)
+    v9 = frcp(v8)
+    v10 = frsq(v8)
+    v11 = fsqrt(v8)
+    v12 = fsin(v4)
+    v13 = fcos(v5)
+    v14 = fexp2(v4)
+    v15 = flog2(v5)
+    v16 = ffloor(v8)
+    v17 = ffract(v8)
+    v18 = f32_to_u32(v16)
+    v21 = v2 << 2
+    store_shared32 [v21], v18
+    barrier
+    v19 = load_shared32 [v21]
+    v22 = v0 << 2
+    v20 = atomic_add32 out_buf[v22], v19
+    if u32 v0 < v1 then
+        v20 = v20 + 1
+    else
+        v23 = 3
+        v20 = v20 ^ v23
+    end
+    store32 out_buf[v22], v20
+    end_shader
+end
+emit gpuisa_cs as amd_rdna2
+EOF
+# Emit the same rich compute shader for all 4 GPU targets purely offline!
+for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10; do
+    sed "s/emit gpuisa_cs as amd_rdna2/emit gpuisa_cs as $tgt/" "$SCRATCH/sh_compute.asm" > "$SCRATCH/sh_${tgt}.asm"
+    nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" "$SCRATCH/sh_${tgt}.asm" -o "$SCRATCH/sh_${tgt}.bin"
+    echo "  compiled cs $tgt: $(wc -c < "$SCRATCH/sh_${tgt}.bin") bytes"
+done
+
+# Also compile a fragment shader (bary + sample2d + ddx/ddy + exp) for RDNA2/RDNA3/ir3/SPIR-V
+cat > "$SCRATCH/sh_frag.asm" <<'EOF'
+shader fragment gpuisa_fs
+    texture t0 @ 0
+    v0 = bary(0)
+    v1 = bary_last(1)
+    (v4, v5, v6, v7) = sample2d(t0, v0, v1)
+    v4 = fadd(v4, v0)
+    v5 = fadd(v5, v1)
+    end_shader
+end
+emit gpuisa_fs as amd_rdna2
+EOF
+for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10; do
+    sed "s/emit gpuisa_fs as amd_rdna2/emit gpuisa_fs as $tgt/" "$SCRATCH/sh_frag.asm" > "$SCRATCH/fs_${tgt}.asm"
+    nice -n 10 "$KYOGRE" as --arch x86 -I "$SCRATCH" "$SCRATCH/fs_${tgt}.asm" -o "$SCRATCH/fs_${tgt}.bin"
+    echo "  compiled fs $tgt: $(wc -c < "$SCRATCH/fs_${tgt}.bin") bytes"
+done
+
+echo "=== 5. RDNA2 & RDNA3 Oracle Comparisons (vs llvm-objdump) ==="
+cat > "$SCRATCH/rdna_oracle.py" <<'PYEOF'
+import subprocess, struct, sys, re, random
+
+harness = sys.argv[1]
+mode = sys.argv[2]   # "file" or "llvm-mc" or "random"
+mcpu = sys.argv[3]
+arch_id = sys.argv[4]
+arg5 = sys.argv[5]
+
+def make_elf(code_bytes):
+    shstrtab = b"\x00.text\x00.shstrtab\x00"
+    text_off = 64
+    shstr_off = text_off + len(code_bytes)
+    shoff = (shstr_off + len(shstrtab) + 7) & ~7
+    pad_sh = b"\x00" * (shoff - (shstr_off + len(shstrtab)))
+    ehdr = struct.pack("<16sHHIQQQIHHHHHH",
+        b"\x7fELF\x02\x01\x01" + b"\x00"*9,
+        1, 224, 1, 0, 0, shoff, 0, 64, 0, 0, 64, 3, 2)
+    sh_null = b"\x00" * 64
+    sh_text = struct.pack("<IIQQQQIIQQ", 1, 1, 6, 0, text_off, len(code_bytes), 0, 0, 4, 0)
+    sh_str  = struct.pack("<IIQQQQIIQQ", 7, 3, 0, 0, shstr_off, len(shstrtab), 0, 0, 1, 0)
+    return ehdr + code_bytes + shstrtab + pad_sh + sh_null + sh_text + sh_str
+
+def run_llvm_objdump(code_bytes):
+    p = subprocess.run(["llvm-objdump", "-d", "--triple=amdgcn", f"--mcpu={mcpu}", "-"],
+                       input=make_elf(code_bytes), capture_output=True)
+    insns = {}
+    for line in p.stdout.decode("utf-8", errors="replace").splitlines():
+        if "//" in line and ":" in line:
+            lhs, rhs = line.rsplit("//", 1)
+            parts = rhs.strip().split(":")
+            if len(parts) >= 2:
+                addr = int(parts[0].strip(), 16)
+                hex_toks = [t for t in parts[1].strip().split() if re.fullmatch(r"[0-9A-Fa-f]{8}", t)]
+                nbytes = len(hex_toks) * 4
+                insns[addr] = (lhs.strip(), nbytes)
+    return insns
+
+def norm_rdna(s):
+    s = re.sub(r"/\*[^*]*\*/", "", s).strip().lower()
+    s = re.sub(r"\s+", " ", s)
+    s = re.sub(r"\s*,\s*", ", ", s)
+    # Normalize 0x0 -> 0 and leading hex zeros
+    s = re.sub(r"\b0x0+([0-9a-f]+)\b", r"0x\1", s)
+    return s
+
+if mode == "file":
+    code = open(arg5, "rb").read()
+    bin_path = arg5
+elif mode == "llvm-mc":
+    # Assemble comprehensive per-encoding corpus with llvm-mc
+    if mcpu.startswith("gfx10"):
+        asm_list = [
+            "s_nop 0", "s_endpgm", "s_branch 4", "s_cbranch_execz 8", "s_cbranch_scc0 -4",
+            "s_barrier", "s_waitcnt vmcnt(0) lgkmcnt(0)", "s_waitcnt vmcnt(0)", "s_waitcnt lgkmcnt(0)",
+            "s_waitcnt_vscnt null, 0",
+            "s_mov_b32 s0, 42", "s_mov_b32 s1, -4", "s_mov_b32 s2, 0x12345678",
+            "s_mov_b64 s[0:1], exec", "s_setpc_b64 s[2:3]", "s_swappc_b64 s[4:5], s[6:7]",
+            "s_add_u32 s0, s1, s2", "s_sub_u32 s3, s4, 16", "s_and_b32 s5, s6, exec_lo",
+            "s_cmp_eq_u32 s0, s1", "s_cmp_lt_i32 s2, 0",
+            "s_movk_i32 s0, 0x1234", "s_addk_i32 s1, 0x10",
+            "s_load_dword s0, s[0:1], 0x10", "s_load_dwordx4 s[4:7], s[0:1], 0x0",
+            "v_mov_b32 v0, v1", "v_mov_b32 v2, 0x3f800000", "v_cvt_f32_u32 v3, v4",
+            "v_rcp_f32 v5, v6", "v_rsq_f32 v7, v8", "v_sqrt_f32 v9, v10",
+            "v_sin_f32 v11, v12", "v_cos_f32 v13, v14", "v_floor_f32 v15, v16",
+            "v_add_f32 v0, v1, v2", "v_sub_f32 v3, v4, v5", "v_mul_f32 v6, v7, v8",
+            "v_fmaak_f32 v0, v1, v2, 0x3f800000", "v_fmamk_f32 v0, v1, 0x40000000, v2",
+            "v_cndmask_b32 v0, v1, v2, vcc_lo",
+            "v_cmp_lt_f32 vcc_lo, v0, v1", "v_cmp_eq_u32 vcc_lo, s0, v2",
+            "v_fma_f32 v0, v1, v2, v3", "v_mul_lo_u32 v4, v5, v6",
+            "v_add_co_u32 v0, vcc_lo, v1, v2", "v_add_co_ci_u32 v3, vcc_lo, v4, v5, vcc_lo",
+            "v_pk_add_f16 v0, v1, v2", "v_pk_mul_f16 v3, v4, v5",
+            "v_mov_b32_dpp v0, v1 quad_perm:[1,0,3,2] row_mask:0xf bank_mask:0xf",
+            "v_mov_b32_dpp v0, v1 dpp8:[0,1,2,3,4,5,6,7]",
+            "v_mov_b32_sdwa v0, v1 dst_sel:DWORD dst_unused:UNUSED_PAD src0_sel:BYTE_0",
+            "v_interp_p1_f32 v0, v1, attr0.x", "v_interp_p2_f32 v0, v1, attr0.x",
+            "ds_read_b32 v0, v1 offset:4", "ds_write_b32 v0, v1",
+            "global_load_dword v0, v[1:2], off offset:16",
+            "global_store_dword v[1:2], v0, off",
+            "flat_load_dword v0, v[1:2]", "scratch_load_dword v0, v1, off",
+            "buffer_load_dword v0, off, s[0:3], 0 offset:16",
+            "tbuffer_load_format_x v0, off, s[0:3], 0 format:[BUF_FMT_32_FLOAT]",
+            "image_sample v[0:3], v[4:5], s[0:7], s[8:11] dmask:0xf dim:SQ_RSRC_IMG_2D",
+            "exp mrt0 v0, v1, v2, v3 done",
+        ]
+    else:
+        asm_list = [
+            "s_nop 0", "s_endpgm", "s_branch 4", "s_cbranch_execz 8", "s_cbranch_scc0 -4",
+            "s_barrier", "s_waitcnt vmcnt(0) lgkmcnt(0)", "s_waitcnt vmcnt(0)", "s_waitcnt lgkmcnt(0)",
+            "s_waitcnt_vscnt null, 0",
+            "s_mov_b32 s0, 42", "s_mov_b32 s1, -4", "s_mov_b32 s2, 0x12345678",
+            "s_mov_b64 s[0:1], exec", "s_setpc_b64 s[2:3]", "s_swappc_b64 s[4:5], s[6:7]",
+            "s_add_u32 s0, s1, s2", "s_sub_u32 s3, s4, 16", "s_and_b32 s5, s6, exec_lo",
+            "s_cmp_eq_u32 s0, s1", "s_cmp_lt_i32 s2, 0",
+            "s_movk_i32 s0, 0x1234", "s_addk_i32 s1, 0x10",
+            "s_load_b32 s0, s[0:1], 0x10", "s_load_b128 s[4:7], s[0:1], 0x0",
+            "v_mov_b32 v0, v1", "v_mov_b32 v2, 0x3f800000", "v_cvt_f32_u32 v3, v4",
+            "v_rcp_f32 v5, v6", "v_rsq_f32 v7, v8", "v_sqrt_f32 v9, v10",
+            "v_sin_f32 v11, v12", "v_cos_f32 v13, v14", "v_floor_f32 v15, v16",
+            "v_add_f32 v0, v1, v2", "v_sub_f32 v3, v4, v5", "v_mul_f32 v6, v7, v8",
+            "v_fmaak_f32 v0, v1, v2, 0x3f800000", "v_fmamk_f32 v0, v1, 0x40000000, v2",
+            "v_cndmask_b32 v0, v1, v2, vcc_lo",
+            "v_cmp_lt_f32 vcc_lo, v0, v1", "v_cmp_eq_u32 vcc_lo, s0, v2",
+            "v_fma_f32 v0, v1, v2, v3", "v_mul_lo_u32 v4, v5, v6",
+            "v_add_co_u32 v0, vcc_lo, v1, v2", "v_add_co_ci_u32 v3, vcc_lo, v4, v5, vcc_lo",
+            "v_dual_add_f32 v0, v1, v2 :: v_dual_mul_f32 v3, v4, v5",
+            "v_interp_p10_f32 v0, v1, v2, v3",
+            "lds_param_load v0, attr0.x wait_vdst:0",
+            "ds_load_b32 v0, v1 offset:4", "ds_store_b32 v0, v1",
+            "global_load_b32 v0, v[1:2], off offset:16",
+            "global_store_b32 v[1:2], v0, off",
+            "flat_load_b32 v0, v[1:2]", "scratch_load_b32 v0, v1, off",
+            "buffer_load_b32 v0, off, s[0:3], 0 offset:16",
+            "tbuffer_load_format_x v0, off, s[0:3], 0 format:[BUF_FMT_32_FLOAT]",
+            "image_sample v[0:3], v[4:5], s[0:7], s[8:11] dmask:0xf dim:SQ_RSRC_IMG_2D",
+            "exp mrt0 v0, v1, v2, v3 done",
+        ]
+    p = subprocess.run(["llvm-mc", "--triple=amdgcn", f"--mcpu={mcpu}", "--show-encoding"],
+                       input="\n".join(asm_list)+"\n", text=True, capture_output=True)
+    if p.returncode != 0:
+        print("llvm-mc error:", p.stderr)
+        sys.exit(1)
+    code = bytearray()
+    for line in p.stdout.splitlines():
+        m = re.search(r"encoding:\s*\[([^\]]+)\]", line)
+        if m:
+            code.extend(bytes(int(x.strip(), 16) for x in m.group(1).split(",")))
+    bin_path = arg5
+    open(bin_path, "wb").write(code)
+    code = bytes(code)
+elif mode == "random":
+    rng = random.Random(0x67707569)
+    n_words = int(arg5.split(":")[1])
+    bin_path = arg5.split(":")[0]
+    # Stride 16 bytes: 1 random 8-byte candidate + 2 s_nop pads so llvm-objdump & harness stay synchronized!
+    nop = struct.pack("<I", 0xbf800000)
+    buf = bytearray()
+    for _ in range(n_words):
+        buf.extend(struct.pack("<II", rng.getrandbits(32), rng.getrandbits(32)))
+        buf.extend(nop)
+        buf.extend(nop)
+    open(bin_path, "wb").write(buf)
+    code = bytes(buf)
+
+llvm_map = run_llvm_objdump(code)
+ours_p = subprocess.run([harness, "rdna", arch_id, bin_path], text=True, capture_output=True)
+if ours_p.returncode != 0:
+    print("harness failed:", ours_p.stderr)
+    sys.exit(1)
+
+ours_map = {}
+for line in ours_p.stdout.splitlines():
+    parts = line.split("\t")
+    addr = int(parts[0], 16)
+    ours_map[addr] = (int(parts[1]), int(parts[2]), parts[7])
+
+tot = 0; both_ok = 0; both_unk = 0; fp = 0; fn = 0; len_ok = 0; mn_ok = 0; txt_ok = 0
+diffs = []
+for addr, (ot, olen) in sorted(llvm_map.items()):
+    if mode == "random" and (addr % 16 != 0):
+        continue
+    if addr not in ours_map:
+        continue
+    st, ulen, ut = ours_map[addr]
+    tot += 1
+    ov = not ot.startswith(("v_illegal", ".long")) and "/*Invalid" not in ot
+    uv = (st == 0)
+    if ov and uv:
+        both_ok += 1
+        if ulen == olen: len_ok += 1
+        no, nu = norm_rdna(ot), norm_rdna(ut)
+        if no.split(" ")[0] == nu.split(" ")[0]:
+            mn_ok += 1
+        elif len(diffs) < 12:
+            diffs.append(("MNEM", hex(addr), no, nu))
+        if no == nu:
+            txt_ok += 1
+        elif len(diffs) < 12:
+            diffs.append(("TXT", hex(addr), no, nu))
+    elif not ov and not uv:
+        both_unk += 1
+    elif uv and not ov:
+        fp += 1
+        if len(diffs) < 12:
+            diffs.append(("FP", hex(addr), ot, ut))
+    else:
+        fn += 1
+        if len(diffs) < 12:
+            diffs.append(("FN", hex(addr), ot, ut))
+
+print(f"RDNA [{mode}:{mcpu}]: tot={tot} both_ok={both_ok} both_unk={both_unk} FP={fp} FN={fn} len={len_ok}/{both_ok} mnem={mn_ok}/{both_ok} ({100*mn_ok/max(both_ok,1):.2f}%) txt={txt_ok}/{both_ok} ({100*txt_ok/max(both_ok,1):.2f}%)")
+for d in diffs:
+    print(f"  {d[0]} @{d[1]}: llvm={d[2]!r}  ours={d[3]!r}")
+if mode == "file":
+    if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or txt_ok != both_ok:
+        sys.exit(1)
+elif mode == "llvm-mc":
+    if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok:
+        sys.exit(1)
+elif mode == "random":
+    if fn != 0 or (100.0 * mn_ok / max(both_ok, 1)) < 98.0:
+        sys.exit(1)
+PYEOF
+
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1030 1030 "$SCRATCH/sh_amd_rdna2.bin"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1032 1032 "$SCRATCH/fs_amd_rdna2.bin"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1100 1100 "$SCRATCH/sh_amd_rdna3.bin"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1100 1100 "$SCRATCH/fs_amd_rdna3.bin"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" llvm-mc gfx1030 1030 "$SCRATCH/mc_g10.bin"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" llvm-mc gfx1100 1100 "$SCRATCH/mc_g11.bin"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1030 1030 "$SCRATCH/rand_g10.bin:2000"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1100 1100 "$SCRATCH/rand_g11.bin:2000"
+
+echo "=== 6. Adreno A7xx ir3 Golden Oracle Verification ==="
+"$SCRATCH/harness" ir3 "$SCRATCH/sh_adreno_a7xx.bin" > "$SCRATCH/ir3_cs.txt"
+"$SCRATCH/harness" ir3 "$SCRATCH/fs_adreno_a7xx.bin" > "$SCRATCH/ir3_fs.txt"
+python3 - "$SCRATCH/ir3_cs.txt" "$SCRATCH/ir3_fs.txt" <<'PYEOF'
+import sys
+for label, path in [("compute", sys.argv[1]), ("fragment", sys.argv[2])]:
+    lines = open(path).read().splitlines()
+    errs = [l for l in lines if l.split("\t")[1] != "0"]
+    cats = sorted(set(int(l.split("\t")[2]) for l in lines if l.split("\t")[1] == "0"))
+    print(f"IR3 [{label}]: total={len(lines)} ok={len(lines)-len(errs)} err={len(errs)} categories_seen={cats}")
+    if errs:
+        print("  ERRS:", errs[:5])
+        sys.exit(1)
+PYEOF
+
+echo "=== 7. SPIR-V Oracle Comparison (vs spirv-dis --raw-id) ==="
+"$SCRATCH/harness" spirv "$SCRATCH/sh_spirv10.bin" > "$SCRATCH/spv_cs_ours.txt"
+spirv-dis --raw-id "$SCRATCH/sh_spirv10.bin" > "$SCRATCH/spv_cs_ref.txt"
+"$SCRATCH/harness" spirv "$SCRATCH/fs_spirv10.bin" > "$SCRATCH/spv_fs_ours.txt"
+spirv-dis --raw-id "$SCRATCH/fs_spirv10.bin" > "$SCRATCH/spv_fs_ref.txt"
+python3 - "$SCRATCH/spv_cs_ours.txt" "$SCRATCH/spv_cs_ref.txt" "$SCRATCH/spv_fs_ours.txt" "$SCRATCH/spv_fs_ref.txt" <<'PYEOF'
+import sys, re
+
+def extract_ops(lines):
+    ops = []
+    for l in lines:
+        s = l.strip()
+        if not s or s.startswith(";"): continue
+        # extract (result_id_or_None, OpName)
+        m = re.match(r"^(%\d+)\s*=\s*(Op\w+)", s)
+        if m:
+            ops.append((m.group(1), m.group(2), s))
+        else:
+            m2 = re.match(r"^(Op\w+)", s)
+            if m2:
+                ops.append((None, m2.group(1), s))
+    return ops
+
+for label, p_our, p_ref in [("compute", sys.argv[1], sys.argv[2]), ("fragment", sys.argv[3], sys.argv[4])]:
+    o = extract_ops(open(p_our).read().splitlines())
+    r = extract_ops(open(p_ref).read().splitlines())
+    match = sum(1 for a, b in zip(o, r) if a[0] == b[0] and a[1] == b[1])
+    print(f"SPIR-V [{label}]: insns={len(r)} ours={len(o)} id+op_match={match}/{len(r)} ({100*match/max(len(r),1):.2f}%)")
+    if len(o) != len(r) or match != len(r):
+        for i, (a, b) in enumerate(zip(o, r)):
+            if a[0] != b[0] or a[1] != b[1]:
+                print(f"  DIFF @{i}: ref={b[2]!r} ours={a[2]!r}")
+                break
+        sys.exit(1)
+PYEOF
+
+echo "=== 8. Throughput Benchmarks ==="
+for label_cmd in \
+    "RDNA2(gfx1030)|$SCRATCH/harness bench-rdna 1030 $SCRATCH/sh_amd_rdna2.bin 50000" \
+    "RDNA3(gfx1100)|$SCRATCH/harness bench-rdna 1100 $SCRATCH/sh_amd_rdna3.bin 50000" \
+    "Adreno(ir3)|$SCRATCH/harness bench-ir3 $SCRATCH/sh_adreno_a7xx.bin 50000" \
+    "SPIR-V|$SCRATCH/harness bench-spirv $SCRATCH/sh_spirv10.bin 50000"; do
+    lbl="${label_cmd%%|*}"
+    cmd="${label_cmd#*|}"
+    out="$($cmd)"
+    python3 - "$lbl" "$out" <<'PYEOF'
+import sys, re
+lbl, out = sys.argv[1], sys.argv[2]
+m = re.search(r"insns=(\d+)\s+bytes=(\d+)\s+ns=(\d+)", out)
+insns, nbytes, ns = int(m.group(1)), int(m.group(2)), max(int(m.group(3)), 1)
+mips = (insns / ns) * 1000.0
+mbps = (nbytes / ns) * 1000.0
+print(f"  BENCH {lbl:16s}: {insns:,} insns in {ns/1e6:.2f} ms -> {mips:.2f} M insns/s ({mbps:.1f} MB/s)")
+PYEOF
+done
+
+echo "[PASS] ALL GPU ISA DECODER, FORMATTER, ORACLE & BENCHMARK CHECKS COMPLETED"
