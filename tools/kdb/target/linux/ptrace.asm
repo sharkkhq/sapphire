@@ -450,7 +450,7 @@ if_arch x86_64
 
         // Owned SW breakpoint hit!
         mov r13, rax            // BpEntry*
-        add dword [r13 + kapi.BpEntry.hits], 1
+        inc dword [r13 + kapi.BpEntry.hits]
         mov eax, dword [r13 + kapi.BpEntry.id]
         mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], eax
         // Rewind RIP by 1 and write back via SETREGSET
@@ -491,11 +491,8 @@ if_arch x86_64
     .hw_lp:
         cmp r13d, kapi.MAX_HW_SLOTS
         jae .chk_step
-        mov eax, 1
-        mov ecx, r13d
-        shl eax, cl
-        test r12d, eax
-        jz .hw_next
+        bt r12d, r13d
+        jnc .hw_next
         mov rdi, rbx
         mov rsi, r13
         call bpt.find_hw_by_slot
@@ -503,7 +500,7 @@ if_arch x86_64
         jz .hw_next
         // Owned HW breakpoint hit!
         mov r13, rax
-        add dword [r13 + kapi.BpEntry.hits], 1
+        inc dword [r13 + kapi.BpEntry.hits]
         mov eax, dword [r13 + kapi.BpEntry.id]
         mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
         // Clear DR6 status bits (baseline 0xFFFF0FF0)
@@ -780,53 +777,53 @@ if_arch x86_64
         call io.write_hex64
         lea rdi, [.s_lb]
         call io.write_cstr
-        test r12d, 1 << 0
-        jz .f_pf
+        bt r12d, 0
+        jnc .f_pf
         lea rdi, [.f_cf_s]
         call io.write_cstr
     .f_pf:
-        test r12d, 1 << 2
-        jz .f_af
+        bt r12d, 2
+        jnc .f_af
         lea rdi, [.f_pf_s]
         call io.write_cstr
     .f_af:
-        test r12d, 1 << 4
-        jz .f_zf
+        bt r12d, 4
+        jnc .f_zf
         lea rdi, [.f_af_s]
         call io.write_cstr
     .f_zf:
-        test r12d, 1 << 6
-        jz .f_sf
+        bt r12d, 6
+        jnc .f_sf
         lea rdi, [.f_zf_s]
         call io.write_cstr
     .f_sf:
-        test r12d, 1 << 7
-        jz .f_tf
+        bt r12d, 7
+        jnc .f_tf
         lea rdi, [.f_sf_s]
         call io.write_cstr
     .f_tf:
-        test r12d, 1 << 8
-        jz .f_if
+        bt r12d, 8
+        jnc .f_if
         lea rdi, [.f_tf_s]
         call io.write_cstr
     .f_if:
-        test r12d, 1 << 9
-        jz .f_df
+        bt r12d, 9
+        jnc .f_df
         lea rdi, [.f_if_s]
         call io.write_cstr
     .f_df:
-        test r12d, 1 << 10
-        jz .f_of
+        bt r12d, 10
+        jnc .f_of
         lea rdi, [.f_df_s]
         call io.write_cstr
     .f_of:
-        test r12d, 1 << 11
-        jz .f_rf
+        bt r12d, 11
+        jnc .f_rf
         lea rdi, [.f_of_s]
         call io.write_cstr
     .f_rf:
-        test r12d, 1 << 16
-        jz .f_end
+        bt r12d, 16
+        jnc .f_end
         lea rdi, [.f_rf_s]
         call io.write_cstr
     .f_end:

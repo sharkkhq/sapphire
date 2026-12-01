@@ -894,7 +894,7 @@ exec_line:
     mov byte [r8], 0
     inc r8
     mov qword [rsp + 0], r8
-    add qword [rsp + 8], 1
+    inc qword [rsp + 8]
     jmp .run_tok_lp
 .run_tok_done:
     mov r10, qword [rsp + 8]
@@ -1178,7 +1178,7 @@ exec_line:
 .si_lp:
     lea rdi, [g_ctx]
     call ptc.step_one
-    sub qword [rsp + 0], 1
+    dec qword [rsp + 0]
     jz .si_done
     cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
     je .si_lp
@@ -1237,9 +1237,7 @@ exec_line:
     mov qword [rsp + 16], rax   // target_addr
     // req_bytes = count * elem_size (clamp to 4096)
     mov rcx, qword [rsp + 0]
-    mov rax, qword [rsp + 8]
-    mul rcx
-    mov rcx, rax
+    imul rcx, qword [rsp + 8]
     cmp rcx, 4096
     jbe .x_req_ok
     mov ecx, 4096

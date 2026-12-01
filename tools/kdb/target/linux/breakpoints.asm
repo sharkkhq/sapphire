@@ -230,7 +230,7 @@ if_arch x86_64
 
         // Populate BpEntry
         mov eax, dword [rbx + kapi.TargetCtx.next_bp_id]
-        add dword [rbx + kapi.TargetCtx.next_bp_id], 1
+        inc dword [rbx + kapi.TargetCtx.next_bp_id]
         mov dword [r14 + kapi.BpEntry.id], eax
         mov dword [r14 + kapi.BpEntry.kind], kapi.BP_SW
         mov qword [r14 + kapi.BpEntry.addr], r12
@@ -340,7 +340,7 @@ if_arch x86_64
 
         // Populate BpEntry
         mov eax, dword [rbx + kapi.TargetCtx.next_bp_id]
-        add dword [rbx + kapi.TargetCtx.next_bp_id], 1
+        inc dword [rbx + kapi.TargetCtx.next_bp_id]
         mov dword [r14 + kapi.BpEntry.id], eax
         mov dword [r14 + kapi.BpEntry.kind], kapi.BP_HW_EXEC
         mov qword [r14 + kapi.BpEntry.addr], r12

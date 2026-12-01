@@ -60,7 +60,7 @@ if_arch x86_64
         mov qword [r10 + kapi.EffectEntry.addr], rdx
         mov qword [r10 + kapi.EffectEntry.old_val], rcx
         mov qword [r10 + kapi.EffectEntry.new_val], r8
-        add dword [rdi + kapi.EffectLedger.count], 1
+        inc dword [rdi + kapi.EffectLedger.count]
     .full:
         ret
 
