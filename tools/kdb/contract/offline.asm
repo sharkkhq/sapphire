@@ -25,7 +25,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3072
+        stack_max 3104
         stack_net 0
     end
 end
@@ -41,7 +41,7 @@ ct_offline_run:
     push r13
     push r14
     push r15
-    sub rsp, 352
+    sub rsp, 624
     // Stack layout:
     //   [rsp+0..127]   temp header copy for CRC check (128B)
     //   [rsp+128..207] EntryParams (80B)
@@ -54,6 +54,7 @@ ct_offline_run:
     //   [rsp+320]      cur_off
     //   [rsp+328]      chunk_end
     //   [rsp+336]      ktr_buf
+    //   [rsp+352..607] gp_a64 (256B: x0..x30 + sp)
 
     mov rbx, rdi                // ContractEngine*
     mov r12, rsi                // KdbgView*
@@ -164,6 +165,13 @@ ct_offline_run:
     mov r13, r15                // snap_ptr
 
 .or_snap_lp:
+    lea rax, [r13 + 4]
+    cmp rax, qword [rsp + 328]
+    ja .or_chunk_lp
+
+    cmp dword [r13 + 0], ct.KTR_REG_A64_MAGIC
+    je .or_snap_a64
+
     lea rax, [r13 + ct.KtrRegSnapX64.SIZE]
     cmp rax, qword [rsp + 328]
     ja .or_chunk_lp
@@ -327,6 +335,157 @@ ct_offline_run:
     add r13, ct.KtrRegSnapX64.SIZE
     jmp .or_snap_lp
 
+.or_snap_a64:
+    lea rax, [r13 + ct.KtrRegSnapA64.SIZE]
+    cmp rax, qword [rsp + 328]
+    ja .or_chunk_lp
+
+    mov dword [rbx + ct.ContractEngine.arch], ct.CT_ARCH_AARCH64
+    // Build gp_a64[0..30] = snap.x[0..30], gp_a64[31] = snap.sp at [rsp+352]
+    lea rdi, [rsp + 352]
+    lea rsi, [r13 + ct.KtrRegSnapA64.x]
+    mov edx, 248
+    call mem.copy
+    mov r14, qword [r13 + ct.KtrRegSnapA64.pc]
+    mov r15, qword [r13 + ct.KtrRegSnapA64.sp]
+    mov qword [rsp + 352 + 31*8], r15
+    mov qword [rsp + 304], r14  // last_rip
+
+    // 1. Check return address match
+.or_a64_chk_ret:
+    mov rdi, rbx
+    mov rsi, r14
+    mov rdx, r15
+    call eng.ct_find_matching_act
+    test rax, rax
+    js .or_a64_chk_unwind
+
+    push rax                    // act_slot
+    lea rdi, [rsp + 208 + 8]    // ExitParams
+    mov esi, eng.ExitParams.SIZE
+    call mem.zero
+    mov qword [rsp + 208 + 8 + eng.ExitParams.exit_pc], r14
+    mov rax, qword [r13 + ct.KtrRegSnapA64.cpsr]
+    mov qword [rsp + 208 + 8 + eng.ExitParams.rflags], rax
+    lea rax, [rsp + 352 + 8]    // &gp_a64
+    mov qword [rsp + 208 + 8 + eng.ExitParams.gp_ptr], rax
+    pop rsi                     // act_slot
+    mov rdi, rbx
+    lea rdx, [rsp + 208]
+    call eng.ct_on_exit
+    jmp .or_a64_chk_ret
+
+    // 2. Check stack unwind / longjmp
+.or_a64_chk_unwind:
+    mov rdi, rbx
+    mov rsi, r15
+    mov rdx, r14
+    call eng.ct_on_unwind
+
+    // 3. Check contracted symbol entry
+    mov rdi, r12                // KdbgView*
+    xor esi, esi                // section_id = 0
+    mov rdx, r14
+    sub rdx, qword [rbx + ct.ContractEngine.load_bias]
+    call kdbg.find_sym_by_addr
+    test rax, rax
+    jz .or_a64_step
+    mov rcx, r14
+    sub rcx, qword [rbx + ct.ContractEngine.load_bias]
+    cmp qword [rax + kdbg.SYM_ADDR], rcx
+    jne .or_a64_step
+
+    mov rcx, rax                // sym*
+    mov rdi, r12
+    mov rsi, rcx
+    push rcx
+    call kdbg.contract_by_sym
+    pop rcx
+    test rax, rax
+    jz .or_a64_step
+
+    push rax                    // [rsp] = contract_ptr
+    mov rax, rcx
+    sub rax, qword [r12 + kdbg.KdbgView.syms_ptr]
+    xor edx, edx
+    mov ecx, kdbg.KDBG_SYM_SZ
+    div rcx
+    mov r8, rax                 // sym_id
+
+    mov rcx, qword [rsp + 296 + 8]
+    mov edx, dword [rcx + ct.ContractOpts.filter_sym]
+    cmp edx, kdbg.KDBG_NONE
+    je .or_a64_en_ok
+    cmp r8d, edx
+    je .or_a64_en_ok
+    pop rax
+    jmp .or_a64_step
+
+.or_a64_en_ok:
+    mov rax, qword [rsp]        // contract_ptr
+    sub rax, qword [r12 + kdbg.KdbgView.contracts_ptr]
+    xor edx, edx
+    mov ecx, kdbg.KDBG_CONTRACT_SZ
+    div rcx
+    mov r9, rax                 // contract_idx
+
+    push r8
+    push r9
+    lea rdi, [rsp + 128 + 24]
+    mov esi, eng.EntryParams.SIZE
+    call mem.zero
+    pop r9
+    pop r8
+    pop rax                     // contract_ptr
+
+    mov dword [rsp + 128 + eng.EntryParams.sym_id], r8d
+    mov dword [rsp + 128 + eng.EntryParams.contract_idx], r9d
+    mov qword [rsp + 128 + eng.EntryParams.contract_ptr], rax
+    mov qword [rsp + 128 + eng.EntryParams.entry_va], r14
+    mov rax, qword [r13 + ct.KtrRegSnapA64.x + 30*8] // x30 (LR)
+    mov qword [rsp + 128 + eng.EntryParams.ret_addr], rax
+    mov rax, qword [r13 + ct.KtrRegSnapA64.cpsr]
+    mov qword [rsp + 128 + eng.EntryParams.rflags], rax
+    lea rax, [rsp + 352]        // &gp_a64
+    mov qword [rsp + 128 + eng.EntryParams.gp_ptr], rax
+    mov rdi, rbx
+    lea rsi, [rsp + 128]
+    call eng.ct_on_entry
+
+    // 4. Step active activations (exact min_rsp + A64 decode for tier & output dataflow)
+.or_a64_step:
+    mov rax, qword [rsp + 280]  // bin_buf
+    test rax, rax
+    jz .or_a64_nobytes
+    mov rdi, r12
+    xor esi, esi
+    mov rdx, r14
+    sub rdx, qword [rbx + ct.ContractEngine.load_bias]
+    call kdbg.addr_to_range
+    test rax, rax
+    jz .or_a64_nobytes
+    mov rcx, r14
+    sub rcx, qword [rbx + ct.ContractEngine.load_bias]
+    sub rcx, qword [rax + kdbg.RNG_ADDR]
+    add rcx, qword [rax + kdbg.RNG_FOFF]
+    lea rdx, [rcx + 4]
+    cmp rdx, qword [rsp + 288]
+    ja .or_a64_nobytes
+    add rcx, qword [rsp + 280]
+    mov r8d, 4
+    jmp .or_a64_call_step
+.or_a64_nobytes:
+    xor ecx, ecx
+    xor r8d, r8d
+.or_a64_call_step:
+    mov rdi, rbx
+    mov rsi, r14
+    mov rdx, r15
+    call eng.ct_on_step
+
+    add r13, ct.KtrRegSnapA64.SIZE
+    jmp .or_snap_lp
+
 .or_eof:
     mov rdi, rbx
     mov esi, 1
@@ -338,7 +497,7 @@ ct_offline_run:
 .or_err:
     mov rax, -1
 .or_ret:
-    add rsp, 352
+    add rsp, 624
     pop r15
     pop r14
     pop r13
