@@ -10,6 +10,7 @@ import "types.asm" as dt
 import "align.asm" as aln
 import "../contract/types.asm" as ct
 import "../replay/schema.asm" as rsc
+import "../replay/delta_codec.asm" as dcod
 import "../provenance/kdbg.asm" as kdbg
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
@@ -75,7 +76,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1296
+        stack_max 1376
         stack_net 0
     end
     contract diff_slice_root_cause
@@ -669,7 +670,7 @@ diff_slice_trace:
     push r13
     push r14
     push r15
-    sub rsp, 1080
+    sub rsp, 1160
     // Stack layout:
     //   [rsp+0..511]    mem_set: SliceMemItem[32] (32 * 16 = 512B)
     //   [rsp+512..767]  decoded insn buffer (256B: X86Insn 192B or A64Insn 256B)
@@ -835,29 +836,53 @@ diff_slice_trace:
     cmp dword [r8 + rsc.KdbrDeltaChunkHdr.magic], rsc.KDBR_DELTA_MAGIC
     jne .p1_chunk_lp
     mov dword [rsp + 1012], 1
+    movzx eax, word [r8 + rsc.KdbrDeltaChunkHdr.version]
+    mov qword [rsp + 1144], rax             // blob_ver (1 or 2)
+    mov rax, qword [r8 + rsc.KdbrDeltaChunkHdr.first_step]
+    mov qword [rsp + 1152], rax             // cur_step_idx
     mov r10d, dword [r8 + rsc.KdbrDeltaChunkHdr.step_count]
     add r8, rsc.KdbrDeltaChunkHdr.SIZE
 .p1_dstep_lp:
     test r10d, r10d
     jz .p1_chunk_lp
-    lea rax, [r8 + rsc.KdbrStepHdr.SIZE]
-    cmp rax, r9
-    ja .p1_chunk_lp
-    mov r11, qword [r8 + rsc.KdbrStepHdr.step_idx]
-    movzx ecx, word [r8 + rsc.KdbrStepHdr.delta_count]
-    add r8, rsc.KdbrStepHdr.SIZE
+    // Decode step header via shared version-tagged replay/delta_codec.asm (v2 + legacy v1)
+    mov rdi, r8
+    mov rsi, r9
+    mov rdx, qword [rsp + 1144]
+    mov rcx, qword [rsp + 1152]
+    lea r8, [rsp + 1080]                    // KdbrDecStep*
+    push r9
+    push r10
+    call dcod.kdbr_dec_step_hdr
+    pop r10
+    pop r9
+    test rax, rax
+    jz .p1_chunk_lp
+    mov r8, rax                             // body_ptr
+    mov r11, qword [rsp + 1080 + dcod.KdbrDecStep.step_idx]
+    mov ecx, dword [rsp + 1080 + dcod.KdbrDecStep.delta_count]
 .p1_dsub_lp:
     test ecx, ecx
     jz .p1_dstep_nx
-    lea rax, [r8 + rsc.KdbrDeltaHdr.SIZE]
-    cmp rax, r9
-    ja .p1_chunk_lp
-    movzx edx, word [r8 + rsc.KdbrDeltaHdr.kind]
-    mov eax, dword [r8 + rsc.KdbrDeltaHdr.payload_bytes]
-    add r8, rsc.KdbrDeltaHdr.SIZE
-    lea rbp, [r8 + rax]
-    cmp rbp, r9
-    ja .p1_chunk_lp
+    push rcx
+    push r9
+    push r10
+    push r11
+    mov rdi, r8
+    mov rsi, r9
+    mov rdx, qword [rsp + 1144 + 32]
+    lea rcx, [rsp + 1112 + 32]              // KdbrDecDelta*
+    call dcod.kdbr_dec_delta
+    pop r11
+    pop r10
+    pop r9
+    pop rcx
+    test rax, rax
+    jz .p1_chunk_lp
+    mov rbp, rax                            // next_delta_ptr
+    mov edx, dword [rsp + 1112 + dcod.KdbrDecDelta.kind]
+    mov r8,  qword [rsp + 1112 + dcod.KdbrDecDelta.payload_ptr]
+    mov eax, dword [rsp + 1112 + dcod.KdbrDecDelta.payload_bytes]
 
     cmp edx, rsc.DELTA_MEM
     je .p1_rec_dmem
@@ -879,8 +904,10 @@ diff_slice_trace:
     mov edx, dword [r8 + rsc.KdbrDeltaMemHdr.len]
     mov dword [rdi + dt.SliceMemDelta.len], edx
     mov dword [rdi + dt.SliceMemDelta.flags], 0
-    // Read up to 8 bytes of new_bytes at [r8 + 16 + len]
+    // Read up to 8 bytes of new_bytes at [r8 + 16 + len] (0 if DMEM_ZERO_PAGE)
     mov qword [rdi + dt.SliceMemDelta.new_val], 0
+    test dword [r8 + rsc.KdbrDeltaMemHdr.mem_flags], rsc.DMEM_ZERO_PAGE
+    jnz .p1_dm_done
     cmp edx, 8
     jbe .p1_dm_cp
     mov edx, 8
@@ -921,6 +948,7 @@ diff_slice_trace:
     dec ecx
     jmp .p1_dsub_lp
 .p1_dstep_nx:
+    inc qword [rsp + 1152]
     dec r10d
     jmp .p1_dstep_lp
 
@@ -1352,7 +1380,7 @@ diff_slice_trace:
 .sl_err:
     mov rax, -1
 .sl_ret:
-    add rsp, 1080
+    add rsp, 1160
     pop r15
     pop r14
     pop r13
