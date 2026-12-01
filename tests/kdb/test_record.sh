@@ -437,4 +437,42 @@ REGS_X0=($(echo "$QOUT" | awk '/^REG 0=/ { print $2 }'))
 echo "$QOUT" | grep -qi "^REG 32=0x$A64_BP_HERE"
 echo "[PASS] QEMU rr=replay RSP reverse debugging (bs + bc) verified on AArch64"
 
+echo "==> 10. Tier A streaming (>65,536 steps, no 8 MiB/65536 cap) & delta compression (<64 B/insn)..."
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I . \
+    tests/kdb/fixtures/record/stream_loop.asm -o "$SCRATCH/stream_loop"
+chmod +x "$SCRATCH/stream_loop"
+REC_STRM="$(nice -n 10 "$KDBREC" record --keyframe 8192 -o "$SCRATCH/stream.ktr" -- "$SCRATCH/stream_loop" | grep '^RECORD_OK')"
+echo "    $REC_STRM"
+STEPS_STRM="$(echo "$REC_STRM" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
+BPI_STRM="$(echo "$REC_STRM" | sed -n 's/.*bytes_per_insn=\([0-9]*\).*/\1/p')"
+[ "$STEPS_STRM" -gt 90000 ] || { echo "ERROR: expected >90000 steps (past 65536 cap), got $STEPS_STRM" >&2; exit 1; }
+[ "$BPI_STRM" -lt 64 ] || { echo "ERROR: expected <64 B/insn compressed, got $BPI_STRM B/insn" >&2; exit 1; }
+REP_STRM="$(nice -n 10 "$KDBREC" replay "$SCRATCH/stream.ktr" \
+    -ex "goto 80000" \
+    -ex "regs" \
+    -ex "si" \
+    -ex "rsi" \
+    -ex "regs" \
+    -ex "goto $STEPS_STRM" \
+    -ex "when")"
+echo "$REP_STRM" | grep -q "^GOTO_OK step=80000 "
+echo "$REP_STRM" | grep -q "^SI_OK step=80001 "
+echo "$REP_STRM" | grep -q "^RSI_OK step=80000 "
+echo "$REP_STRM" | grep -q "^WHEN step=$STEPS_STRM/$STEPS_STRM .* exact=1"
+R1="$(echo "$REP_STRM" | grep '^REGS ' | sed -n '1p')"
+R2="$(echo "$REP_STRM" | grep '^REGS ' | sed -n '2p')"
+[ "$R1" = "$R2" ] || { echo "ERROR: si+rsi mismatch at step 80000: $R1 vs $R2" >&2; exit 1; }
+echo "[PASS] stream_loop: $STEPS_STRM steps (>65536), $BPI_STRM B/insn (<64), exact seek & rsi/si at step 80000"
+
+echo "==> 11. Tier A multi-thread per-thread streams (mt_audit)..."
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I . \
+    tests/kdb/fixtures/record/mt_audit.asm -o "$SCRATCH/mt_audit"
+chmod +x "$SCRATCH/mt_audit"
+REC_MT="$(nice -n 10 "$KDBREC" record --keyframe 64 -o "$SCRATCH/mt_audit.ktr" -- "$SCRATCH/mt_audit" | grep '^RECORD_OK')"
+echo "    $REC_MT"
+echo "$REC_MT" | grep -q "threads=2"
+REP_MT="$(nice -n 10 "$KDBREC" replay "$SCRATCH/mt_audit.ktr" -ex "verify")"
+echo "$REP_MT" | grep -q "^VERIFY_OK checked_steps="
+echo "[PASS] mt_audit: threads=2 recorded into per-thread KTR streams, main stream verified 100% bit-exact"
+
 echo "=== ALL RECORD/REPLAY TESTS PASSED ==="

@@ -27,17 +27,17 @@ end
 assert CtrlMemIo.SIZE == 24
 
 struct RevSession
-    rev_ctx:    u8[480]             // +0   RevCtx
-    kidx_rdr:   u8[104]             // +480 KidxReader
-    ktr_file:   u8[16]              // +584 KtrLinuxFile
-    kidx_mem:   u8[24]              // +600 CtrlMemIo
-    ev_buf:     u64                 // +624 ptr to 64 KiB event buffer
-    oracle_buf: u64                 // +632 ptr to 1 MiB verifier oracle buffer
-    oracle_cap: u64                 // +640
-    kidx_ready: u32                 // +648 1 if KidxReader open
-    reserved:   u32                 // +652
+    rev_ctx:    u8[512]             // +0   RevCtx
+    kidx_rdr:   u8[104]             // +512 KidxReader
+    ktr_file:   u8[16]              // +616 KtrLinuxFile
+    kidx_mem:   u8[24]              // +632 CtrlMemIo
+    ev_buf:     u64                 // +656 ptr to 64 KiB event buffer
+    oracle_buf: u64                 // +664 ptr to 1 MiB verifier oracle buffer
+    oracle_cap: u64                 // +672
+    kidx_ready: u32                 // +680 1 if KidxReader open
+    reserved:   u32                 // +684
 end
-assert RevSession.SIZE == 656
+assert RevSession.SIZE == 688
 
 if_arch x86_64
     contract _ctrl_mem_read_at
