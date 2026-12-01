@@ -127,8 +127,26 @@ One `kdb` binary (421 KiB) carries every command: record, reverse, rr, perf, con
 - rr: fork/vfork/clone3/io_uring. Live AArch64 SIMD contracts and CPU-tier checks over RSP.
 - GPU shader per-op provenance in `src/shader.asm`, once the graphics work settles.
 
-## Wave 6 backlog
+## Wave 6–7 (complete, merged): full GPU integration
+
+- **KFD:** root causes found: the VM root clear race (fixed by `close(dup(drm_fd))` before ACQUIRE_VM) and a missing EXECUTABLE flag. PM4 and AQL queues run on both GPUs.
+- **Live waves:** suspend, CWSR registers, disassembly, source and resume, on gfx1036 and gfx1032. gfx1032 is allowed only with ptrace-observed ACQUIRE_VM on every node, because the kernel oopses otherwise.
+- **The GPU is a first-class target:** waves appear in `info threads`, shaders are associated by content hash, and the CPU+GPU timeline is unified.
+- **Shader debugging:** a pure-asm RDNA2 trap handler (344 B) provides breakpoints, single-step, watchpoints and exception stops.
+- **GPU performance:** counters, SQTT and SPM, attributed to source, with Perfetto export. Overhead is ≤1.2% for SQTT plus SPM.
+- **GPU replay:** bit-exact replay, `goto submit`, single-dispatch extraction, and cross-GPU differential replay.
+- **Graphics inspection:** a per-draw state tracker and an RDNA2 swizzled surface viewer.
+- **Capture decoders:** msm and dxg, plus exact RDNA text on 1M-word sweeps. Offline A64 SIMD/SVE traces.
+- **Kernel bugs** documented in docs/kdb/gpu-waves.md and ready to file: the SIGKILL deadlock, the gfx1032 suspend_queues NULL dereference, and the VM root clear race.
+
+## Wave 6 backlog (original)
 
 - **Host:** reboot to clear the wedged KFD D-state processes. Then root-cause the doorbell rptr=0 problem, verify live wave suspend and CWSR reads, and re-run the live gpucap and KFD tests.
 - **Needs owner approval:** GPU counters and SQTT (exclusive profiling lease; may affect clocks and power). Filing the amdkfd bug upstream.
 - RDNA random text residuals (MIMG NSA lists, rare encodings). Offline AArch64 SIMD/SVE state in traces. msm and dxg capture hooks.
+
+## Remaining backlog
+
+- Faster A64 SIMD trace capture (bulk register reads instead of one RSP `p` packet per register).
+- RGP `.rgp` container export. Wave debugging on graphics queues (needs root or kernel support).
+- File the amdkfd bugs upstream (needs owner approval).
