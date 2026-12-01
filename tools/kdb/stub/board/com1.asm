@@ -43,6 +43,20 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract irq_enable
+        inputs    none
+        outputs   none
+        clobbers  rax, rdx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract irq_disable
+        inputs    none
+        outputs   none
+        clobbers  rax, rdx, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region text
@@ -101,6 +115,23 @@ if_arch x86_64
         mov dx, COM1_THR
         xor eax, eax
         in al, dx
+        ret
+
+    // irq_enable() -> enable COM1 RX interrupt (OUT2 in MCR + ERBFI in IER)
+    irq_enable:
+        mov dx, COM1_MCR
+        mov al, 0x0B            // DTR | RTS | OUT2 (gates IRQ4 on PC)
+        out dx, al
+        mov dx, COM1_IER
+        mov al, 0x01            // ERBFI (Received Data Available Interrupt)
+        out dx, al
+        ret
+
+    // irq_disable() -> mask COM1 interrupts
+    irq_disable:
+        mov dx, COM1_IER
+        xor al, al
+        out dx, al
         ret
 end
 end

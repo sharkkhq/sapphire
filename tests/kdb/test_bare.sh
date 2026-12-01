@@ -47,7 +47,10 @@ nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/t
 nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/board/pl011.asm"
 nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/common/kdp_server.asm"
 nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/common/kdp_server.asm"
+nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/common/ksp1.asm"
+nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/common/ksp1.asm"
 nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/x86_64/stub.asm"
+nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/x86_64/stub16.asm"
 nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/aarch64/stub.asm"
 echo "PASS: all KDP & stub modules passed advise --contracts with 0 findings"
 
@@ -79,8 +82,8 @@ A64_STUB_START="$(sym_addr "${A64_MAP}" "a64_image.stub_code_start")"
 A64_STUB_END="$(sym_addr "${A64_MAP}" "a64_image.stub_code_end")"
 A64_STUB_BYTES=$(( A64_STUB_END - A64_STUB_START ))
 
-echo "x86-64 stub text+rodata:  ${X64_STUB_BYTES} bytes (budget <= 32768), fixed RAM: 5152 bytes (+ 4096B IDT + 12288B PT)"
-echo "AArch64 stub text+rodata: ${A64_STUB_BYTES} bytes (budget <= 32768), fixed RAM: 8192 bytes (+ 8192B MMU tables)"
+echo "x86-64 stub text+rodata:  ${X64_STUB_BYTES} bytes (budget <= 32768), fixed RAM: 24576B + 4*4096B per-core (+ 4096B IDT + 16384B PT)"
+echo "AArch64 stub text+rodata: ${A64_STUB_BYTES} bytes (budget <= 32768), fixed RAM: 24576B + 4*4096B per-core (+ 8192B MMU tables)"
 
 if (( X64_STUB_BYTES > 32768 )); then
     fail "x86-64 stub exceeds 32 KiB budget (${X64_STUB_BYTES} bytes)"
@@ -154,5 +157,107 @@ timeout 15 "${KDPCLI}" selftest "${A64_EL2_SOCK}" "${A64_SW_BP}" "${A64_HW_BP}" 
 kill -TERM "${A64_EL2_PID}" 2>/dev/null || true
 wait "${A64_EL2_PID}" 2>/dev/null || true
 echo "PASS: AArch64 bare-metal stub (EL2->EL1 drop) verified under headless QEMU TCG"
+
+echo "=== 7. Wave 3 x86-64 QEMU TCG test (-cpu max -smp 2: SMP + AVX-512 + KSP1 + IRQ4 HALT) ==="
+X64_W3_IMG="${SCRATCH}/x64_w3.img"
+X64_W3_MAP="${SCRATCH}/x64_w3.map"
+X64_W3_SOCK="${SCRATCH}/x64_w3.sock"
+nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/x64_w3_image.asm" -o "${X64_W3_IMG}" --map "${X64_W3_MAP}"
+X64_AVX_BP="$(sym_addr "${X64_W3_MAP}" "x64_w3_image.bsp_avx_bp")"
+X64_AVX_DONE="$(sym_addr "${X64_W3_MAP}" "x64_w3_image.bsp_avx_done")"
+X64_COND_BP="$(sym_addr "${X64_W3_MAP}" "x64_w3_image.bsp_cond_bp")"
+X64_AP_ENTRY="$(sym_addr "${X64_W3_MAP}" "x64_w3_image.ap_payload")"
+
+nice -n 10 timeout 25 qemu-system-x86_64 \
+    -machine pc -accel tcg -cpu max -m 64M -smp 2 \
+    -display none -net none -nodefaults \
+    -drive "file=${X64_W3_IMG},format=raw,if=ide" \
+    -chardev "socket,id=ser0,path=${X64_W3_SOCK},server=on,wait=off" \
+    -serial chardev:ser0 \
+    >/dev/null 2>&1 &
+X64_W3_PID=$!
+QEMU_PIDS+=("${X64_W3_PID}")
+
+timeout 20 "${KDPCLI}" w3-x64 "${X64_W3_SOCK}" "${X64_AVX_BP}" "${X64_AVX_DONE}" "${X64_COND_BP}" "${X64_AP_ENTRY}"
+
+kill -TERM "${X64_W3_PID}" 2>/dev/null || true
+wait "${X64_W3_PID}" 2>/dev/null || true
+echo "PASS: x86-64 Wave 3 (SMP + AVX-512 + KSP1 + IRQ4 HALT) verified under headless QEMU TCG"
+
+echo "=== 8. Wave 3 AArch64 QEMU TCG test (virt GICv3 -cpu max -smp 2: SMP + Q15/SVE + 6 HW BPs + KSP1 + SPI33 HALT) ==="
+A64_W3_IMG="${SCRATCH}/a64_w3.bin"
+A64_W3_MAP="${SCRATCH}/a64_w3.map"
+A64_W3_SOCK="${SCRATCH}/a64_w3.sock"
+nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/a64_w3_image.asm" -o "${A64_W3_IMG}" --map "${A64_W3_MAP}"
+A64_FP_BP="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_fp_bp")"
+A64_FP_DONE="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_fp_done")"
+A64_HWBP6="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_hwbp6_target")"
+A64_COND_BP="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_cond_bp")"
+A64_AP_ENTRY="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.ap_payload")"
+
+nice -n 10 timeout 25 qemu-system-aarch64 \
+    -M virt,gic-version=3 -accel tcg -cpu max -m 128M -smp 2 \
+    -display none -net none -nodefaults \
+    -kernel "${A64_W3_IMG}" \
+    -chardev "socket,id=ser0,path=${A64_W3_SOCK},server=on,wait=off" \
+    -serial chardev:ser0 \
+    >/dev/null 2>&1 &
+A64_W3_PID=$!
+QEMU_PIDS+=("${A64_W3_PID}")
+
+timeout 20 "${KDPCLI}" w3-a64 "${A64_W3_SOCK}" "${A64_FP_BP}" "${A64_FP_DONE}" "${A64_HWBP6}" "${A64_COND_BP}" "${A64_AP_ENTRY}"
+
+kill -TERM "${A64_W3_PID}" 2>/dev/null || true
+wait "${A64_W3_PID}" 2>/dev/null || true
+echo "PASS: AArch64 Wave 3 (SMP + Q15/SVE + 6 HW BPs + KSP1 + SPI33 HALT) verified under headless QEMU TCG"
+
+echo "=== 9. Wave 3 x86 16-bit Real Mode QEMU TCG test (IVT + seg:off CS=0x1000) ==="
+X16_IMG="${SCRATCH}/x16.img"
+X16_MAP="${SCRATCH}/x16.map"
+X16_SOCK="${SCRATCH}/x16.sock"
+nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/x16_image.asm" -o "${X16_IMG}" --map "${X16_MAP}"
+X16_STUB_START="$(sym_addr "${X16_MAP}" "x16_image.stub_code_start")"
+X16_STUB_END="$(sym_addr "${X16_MAP}" "x16_image.stub_code_end")"
+echo "x86-16 stub text+rodata:  $(( X16_STUB_END - X16_STUB_START )) bytes (budget <= 32768)"
+
+nice -n 10 timeout 20 qemu-system-x86_64 \
+    -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
+    -display none -net none -nodefaults \
+    -drive "file=${X16_IMG},format=raw,if=ide" \
+    -chardev "socket,id=ser0,path=${X16_SOCK},server=on,wait=off" \
+    -serial chardev:ser0 \
+    >/dev/null 2>&1 &
+X16_PID=$!
+QEMU_PIDS+=("${X16_PID}")
+
+timeout 15 "${KDPCLI}" w3-x16 "${X16_SOCK}" 0x10006 0x1000B
+
+kill -TERM "${X16_PID}" 2>/dev/null || true
+wait "${X16_PID}" 2>/dev/null || true
+echo "PASS: x86 16-bit real mode stub verified under headless QEMU TCG"
+
+echo "=== 10. Wave 3 x86 32-bit Protected Mode QEMU TCG test (CS=0x08, ptr_bytes=4) ==="
+X32_IMG="${SCRATCH}/x32.img"
+X32_MAP="${SCRATCH}/x32.map"
+X32_SOCK="${SCRATCH}/x32.sock"
+nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/x32_image.asm" -o "${X32_IMG}" --map "${X32_MAP}"
+X32_BP="$(sym_addr "${X32_MAP}" "x32_image.pm32_bp")"
+X32_DONE="$(sym_addr "${X32_MAP}" "x32_image.pm32_done")"
+
+nice -n 10 timeout 20 qemu-system-x86_64 \
+    -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
+    -display none -net none -nodefaults \
+    -drive "file=${X32_IMG},format=raw,if=ide" \
+    -chardev "socket,id=ser0,path=${X32_SOCK},server=on,wait=off" \
+    -serial chardev:ser0 \
+    >/dev/null 2>&1 &
+X32_PID=$!
+QEMU_PIDS+=("${X32_PID}")
+
+timeout 15 "${KDPCLI}" w3-x32 "${X32_SOCK}" "${X32_BP}" "${X32_DONE}"
+
+kill -TERM "${X32_PID}" 2>/dev/null || true
+wait "${X32_PID}" 2>/dev/null || true
+echo "PASS: x86 32-bit protected mode stub verified under headless QEMU TCG"
 
 echo "=== ALL BARE-METAL KDP v1 TESTS PASSED ==="

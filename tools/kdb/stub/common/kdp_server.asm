@@ -196,6 +196,22 @@ if_arch x86_64
         mov si, proto.KDP_TLV_CREDITS
         mov edx, 8
         call _write_tlv_u32
+        mov si, proto.KDP_TLV_SMP_CORES
+        mov edx, dword [rbx + st.KdpStubState.online_cores]
+        test edx, edx
+        jnz .smp_nz
+        mov edx, 1
+    .smp_nz:
+        call _write_tlv_u32
+        mov si, proto.KDP_TLV_KSP1_COND
+        mov edx, dword [rbx + st.KdpStubState.ksp1_cap]
+        call _write_tlv_u32
+        mov si, proto.KDP_TLV_IRQ_HALT
+        mov edx, dword [rbx + st.KdpStubState.irq_halt_cap]
+        call _write_tlv_u32
+        mov si, proto.KDP_TLV_X86_MODES
+        mov edx, dword [rbx + st.KdpStubState.x86_modes_cap]
+        call _write_tlv_u32
         mov rax, rdi
         sub rax, r10
         ret
@@ -218,7 +234,7 @@ if_arch x86_64
         and eax, 0x7FFF
         cmp eax, 1
         jb .unsup
-        cmp eax, 10
+        cmp eax, proto.KDP_TLV_MAX_KNOWN
         ja .unsup
     .skip:
         add rdi, rcx
@@ -292,7 +308,6 @@ if_arch x86_64
         mov dword [rbx + st.KdpStubState.in_monitor], 1
         inc qword [rbx + st.KdpStubState.stop_gen]
         mov dword [rbx + st.KdpStubState.last_stop_reason], esi
-        mov dword [rbx + st.KdpStubState.last_stop_core], 0
         mov qword [rbx + st.KdpStubState.last_stop_pc], rdx
         mov qword [rbx + st.KdpStubState.last_stop_detail], rcx
         mov dword [rbx + st.KdpStubState.resume_action], st.KDP_ACT_NONE
@@ -425,6 +440,10 @@ if_arch x86_64
         je .h_read_mem
         cmp eax, proto.KDP_MSG_WRITE_MEM
         je .h_write_mem
+        cmp eax, proto.KDP_MSG_CORE_INFO
+        je .h_core_info
+        cmp eax, proto.KDP_MSG_SELECT_CORE
+        je .h_select_core
         cmp eax, proto.KDP_MSG_BP_SET
         je .h_bp_set
         cmp eax, proto.KDP_MSG_BP_CLEAR
@@ -433,6 +452,8 @@ if_arch x86_64
         je .h_wp_set
         cmp eax, proto.KDP_MSG_WP_CLEAR
         je .h_wp_clear
+        cmp eax, proto.KDP_MSG_BP_SET_COND
+        je .h_bp_set_cond
         cmp eax, proto.KDP_MSG_STEP
         je .h_step
         cmp eax, proto.KDP_MSG_CONTINUE
@@ -521,7 +542,12 @@ if_arch x86_64
         mov eax, dword [rbx + st.KdpStubState.arch_id]
         mov dword [rsp + proto.KdpTargetDesc.arch_id], eax
         mov byte  [rsp + proto.KdpTargetDesc.endian], 0
-        mov byte  [rsp + proto.KdpTargetDesc.ptr_bytes], 8
+        mov eax, dword [rbx + st.KdpStubState.ptr_bytes]
+        test eax, eax
+        jnz .desc_pb_ok
+        mov eax, 8
+    .desc_pb_ok:
+        mov byte  [rsp + proto.KdpTargetDesc.ptr_bytes], al
         mov eax, dword [rbx + st.KdpStubState.priv_level]
         mov byte  [rsp + proto.KdpTargetDesc.priv_level], al
         mov byte  [rsp + proto.KdpTargetDesc._pad0], 0
@@ -870,6 +896,142 @@ if_arch x86_64
         call _send_error
         jmp .cmd_loop
 
+    // ---- CORE_INFO ----
+    .h_core_info:
+        mov eax, dword [rbx + st.KdpStubState.online_cores]
+        test eax, eax
+        jnz .ci_oc_ok
+        mov eax, 1
+    .ci_oc_ok:
+        mov dword [rsp + proto.KdpCoreInfo.online_cores], eax
+        mov eax, dword [rbx + st.KdpStubState.selected_core]
+        mov dword [rsp + proto.KdpCoreInfo.active_core], eax
+        mov eax, dword [rbx + st.KdpStubState.ack_mask]
+        mov dword [rsp + proto.KdpCoreInfo.ack_mask], eax
+        mov eax, dword [rbx + st.KdpStubState.timeout_mask]
+        mov dword [rsp + proto.KdpCoreInfo.timeout_mask], eax
+        mov eax, dword [rbx + st.KdpStubState.non_atomic]
+        mov dword [rsp + proto.KdpCoreInfo.non_atomic], eax
+        mov eax, dword [rbx + st.KdpStubState.mode_bits]
+        test eax, eax
+        jnz .ci_mb_ok
+        mov eax, 64
+    .ci_mb_ok:
+        mov dword [rsp + proto.KdpCoreInfo.mode_bits], eax
+        mov rax, qword [rbx + st.KdpStubState.cond_saved_rt]
+        mov qword [rsp + proto.KdpCoreInfo.cond_saved_rt], rax
+        mov edi, proto.KDP_MSG_CORE_INFO
+        mov esi, proto.KDP_FLAG_REPLY
+        mov edx, proto.KDP_STREAM_CONTROL
+        mov rcx, r14
+        mov r8, rsp
+        mov r9d, proto.KdpCoreInfo.SIZE
+        call _send_frame
+        jmp .cmd_loop
+
+    // ---- SELECT_CORE ----
+    .h_select_core:
+        cmp r15d, 12
+        jb .err_bad_len_cur
+        mov rax, qword [r13 + 0]
+        test rax, rax
+        jz .sc_gen_ok
+        cmp rax, qword [rbx + st.KdpStubState.stop_gen]
+        jne .err_stale_cur
+    .sc_gen_ok:
+        mov edi, dword [r13 + 8]        // core_id
+        mov rax, qword [rbx + st.KdpStubState.fn_select_core]
+        test rax, rax
+        jz .sc_default
+        call rax
+        test rax, rax
+        js .sc_err
+        jmp .sc_ok
+    .sc_default:
+        mov ecx, dword [rbx + st.KdpStubState.online_cores]
+        test ecx, ecx
+        jnz .sc_chk
+        mov ecx, 1
+    .sc_chk:
+        cmp edi, ecx
+        jae .err_bad_args_cur
+    .sc_ok:
+        mov eax, dword [r13 + 8]
+        mov dword [rbx + st.KdpStubState.selected_core], eax
+        mov dword [rsp + 0], eax
+        mov dword [rsp + 4], proto.KDP_OK
+        mov edi, proto.KDP_MSG_SELECT_CORE
+        mov esi, proto.KDP_FLAG_REPLY
+        mov edx, proto.KDP_STREAM_CONTROL
+        mov rcx, r14
+        mov r8, rsp
+        mov r9d, 8
+        call _send_frame
+        jmp .cmd_loop
+    .sc_err:
+        neg eax
+        mov edi, proto.KDP_MSG_SELECT_CORE
+        mov rsi, r14
+        mov edx, eax
+        xor ecx, ecx
+        call _send_error
+        jmp .cmd_loop
+
+    // ---- BP_SET_COND ----
+    .h_bp_set_cond:
+        cmp r15d, 16
+        jb .err_bad_len_cur
+        mov rax, qword [r13 + 0]
+        test rax, rax
+        jz .bcond_gen_ok
+        cmp rax, qword [rbx + st.KdpStubState.stop_gen]
+        jne .err_stale_cur
+    .bcond_gen_ok:
+        mov edx, dword [r13 + 12]       // ksp_len
+        lea eax, [edx + 16]
+        cmp eax, r15d
+        ja .err_bad_len_cur
+        mov rax, qword [rbx + st.KdpStubState.fn_bp_set_cond]
+        test rax, rax
+        jz .bcond_unsup
+        mov edi, dword [r13 + 8]        // bp_id
+        lea rsi, [r13 + 16]             // ksp_ptr
+        call rax
+        test rax, rax
+        js .bcond_err
+        mov eax, dword [r13 + 8]
+        mov dword [rsp + 0], eax
+        mov dword [rsp + 4], proto.KDP_OK
+        mov rdi, r14
+        mov esi, proto.KDP_MSG_BP_SET_COND
+        mov edx, proto.KDP_FLAG_REPLY
+        mov rcx, rsp
+        mov r8d, 8
+        call _cache_store
+        mov edi, proto.KDP_MSG_BP_SET_COND
+        mov esi, proto.KDP_FLAG_REPLY
+        mov edx, proto.KDP_STREAM_CONTROL
+        mov rcx, r14
+        mov r8, rsp
+        mov r9d, 8
+        call _send_frame
+        jmp .cmd_loop
+    .bcond_unsup:
+        mov edi, proto.KDP_MSG_BP_SET_COND
+        mov rsi, r14
+        mov edx, proto.KDP_ERR_UNSUP_CAP
+        xor ecx, ecx
+        call _send_error
+        jmp .cmd_loop
+    .bcond_err:
+        neg eax
+        mov edi, proto.KDP_MSG_BP_SET_COND
+        mov rsi, r14
+        mov edx, eax
+        xor ecx, ecx
+        call _send_error
+        jmp .cmd_loop
+
     // ---- STEP ----
     .h_step:
         cmp r15d, 12
@@ -886,6 +1048,12 @@ if_arch x86_64
         mov eax, 1
     .stp_cnt_ok:
         mov dword [rbx + st.KdpStubState.step_count], eax
+        xor eax, eax
+        cmp r15d, 16
+        jb .stp_flg_ok
+        mov eax, dword [r13 + 12]
+    .stp_flg_ok:
+        mov dword [rbx + st.KdpStubState.step_flags], eax
         mov dword [rbx + st.KdpStubState.resume_action], st.KDP_ACT_STEP
         mov dword [rsp + 0], proto.KDP_OK
         mov dword [rsp + 4], 0
@@ -1023,19 +1191,23 @@ elseif_arch aarch64
 
         mov  x0, x6
         mov  x1, x4
-        add  x2, x19, #st.KdpStubState.tx_raw_buf
+        mov  x10, #st.KdpStubState.tx_raw_buf
+        add  x2, x19, x10
         mov  x3, #st.KDP_STUB_BUF_CAP
         bl   codec.frame_encode
         tbnz x0, #63, .done
 
         mov  x1, x0
-        add  x0, x19, #st.KdpStubState.tx_raw_buf
-        add  x2, x19, #st.KdpStubState.tx_cobs_buf
+        mov  x10, #st.KdpStubState.tx_raw_buf
+        add  x0, x19, x10
+        mov  x10, #st.KdpStubState.tx_cobs_buf
+        add  x2, x19, x10
         mov  x3, #st.KDP_STUB_BUF_CAP
         bl   codec.cobs_encode
         tbnz x0, #63, .done
 
-        add  x20, x19, #st.KdpStubState.tx_cobs_buf
+        mov  x10, #st.KdpStubState.tx_cobs_buf
+        add  x20, x19, x10
         mov  x21, x0
     .tx_lp:
         ldrb w0, [x20], #1
@@ -1057,7 +1229,8 @@ elseif_arch aarch64
         and  w5, w5, #7
         mov  x6, #st.KdpIdemEntry.SIZE
         mul  x7, x5, x6
-        add  x8, x19, #st.KdpStubState.idem_cache
+        mov  x10, #st.KdpStubState.idem_cache
+        add  x8, x19, x10
         add  x8, x8, x7
         str  x0, [x8, #st.KdpIdemEntry.request_id]
         strh w1, [x8, #st.KdpIdemEntry.msg_type]
@@ -1134,6 +1307,21 @@ elseif_arch aarch64
         mov w1, #proto.KDP_TLV_CREDITS
         mov w2, #8
         bl  _write_tlv_u32
+        mov w1, #proto.KDP_TLV_SMP_CORES
+        ldr w2, [x19, #st.KdpStubState.online_cores]
+        cbnz w2, .smp_nz
+        mov w2, #1
+    .smp_nz:
+        bl  _write_tlv_u32
+        mov w1, #proto.KDP_TLV_KSP1_COND
+        ldr w2, [x19, #st.KdpStubState.ksp1_cap]
+        bl  _write_tlv_u32
+        mov w1, #proto.KDP_TLV_IRQ_HALT
+        ldr w2, [x19, #st.KdpStubState.irq_halt_cap]
+        bl  _write_tlv_u32
+        mov w1, #proto.KDP_TLV_X86_MODES
+        ldr w2, [x19, #st.KdpStubState.x86_modes_cap]
+        bl  _write_tlv_u32
         sub x0, x0, x20
         ldr x20, [sp, #16]
         ldp x29, x30, [sp], #32
@@ -1156,7 +1344,7 @@ elseif_arch aarch64
         and  w2, w2, #0x7FFF
         cmp  w2, #1
         b.lo .unsup
-        cmp  w2, #10
+        cmp  w2, #proto.KDP_TLV_MAX_KNOWN
         b.hi .unsup
     .skip:
         add  x0, x0, x3
@@ -1235,7 +1423,6 @@ elseif_arch aarch64
         add x5, x5, #1
         str x5, [x19, #st.KdpStubState.stop_gen]
         str w1, [x19, #st.KdpStubState.last_stop_reason]
-        str wzr, [x19, #st.KdpStubState.last_stop_core]
         str x2, [x19, #st.KdpStubState.last_stop_pc]
         str x3, [x19, #st.KdpStubState.last_stop_detail]
         str wzr, [x19, #st.KdpStubState.resume_action]
@@ -1321,7 +1508,8 @@ elseif_arch aarch64
 
         // Check idempotent cache
         cbz x22, .dispatch
-        add x5, x19, #st.KdpStubState.idem_cache
+        mov x10, #st.KdpStubState.idem_cache
+        add x5, x19, x10
         mov w6, #st.KDP_STUB_CACHE_SLOTS
     .cache_lp:
         ldr x7, [x5, #st.KdpIdemEntry.request_id]
@@ -1358,6 +1546,10 @@ elseif_arch aarch64
         b.eq .h_read_mem
         cmp w0, #proto.KDP_MSG_WRITE_MEM
         b.eq .h_write_mem
+        cmp w0, #proto.KDP_MSG_CORE_INFO
+        b.eq .h_core_info
+        cmp w0, #proto.KDP_MSG_SELECT_CORE
+        b.eq .h_select_core
         cmp w0, #proto.KDP_MSG_BP_SET
         b.eq .h_bp_set
         cmp w0, #proto.KDP_MSG_BP_CLEAR
@@ -1366,6 +1558,8 @@ elseif_arch aarch64
         b.eq .h_wp_set
         cmp w0, #proto.KDP_MSG_WP_CLEAR
         b.eq .h_wp_clear
+        cmp w0, #proto.KDP_MSG_BP_SET_COND
+        b.eq .h_bp_set_cond
         cmp w0, #proto.KDP_MSG_STEP
         b.eq .h_step
         cmp w0, #proto.KDP_MSG_CONTINUE
@@ -1784,6 +1978,131 @@ elseif_arch aarch64
         bl  _send_error
         b   .cmd_loop
 
+    .h_core_info:
+        add x4, sp, #64
+        ldr w1, [x19, #st.KdpStubState.online_cores]
+        cbnz w1, .ci_oc_ok
+        mov w1, #1
+    .ci_oc_ok:
+        str w1, [x4, #proto.KdpCoreInfo.online_cores]
+        ldr w1, [x19, #st.KdpStubState.selected_core]
+        str w1, [x4, #proto.KdpCoreInfo.active_core]
+        ldr w1, [x19, #st.KdpStubState.ack_mask]
+        str w1, [x4, #proto.KdpCoreInfo.ack_mask]
+        ldr w1, [x19, #st.KdpStubState.timeout_mask]
+        str w1, [x4, #proto.KdpCoreInfo.timeout_mask]
+        ldr w1, [x19, #st.KdpStubState.non_atomic]
+        str w1, [x4, #proto.KdpCoreInfo.non_atomic]
+        ldr w1, [x19, #st.KdpStubState.mode_bits]
+        cbnz w1, .ci_mb_ok
+        mov w1, #64
+    .ci_mb_ok:
+        str w1, [x4, #proto.KdpCoreInfo.mode_bits]
+        ldr x1, [x19, #st.KdpStubState.cond_saved_rt]
+        str x1, [x4, #proto.KdpCoreInfo.cond_saved_rt]
+        mov w0, #proto.KDP_MSG_CORE_INFO
+        mov w1, #proto.KDP_FLAG_REPLY
+        mov w2, #proto.KDP_STREAM_CONTROL
+        mov x3, x22
+        mov w5, #proto.KdpCoreInfo.SIZE
+        bl  _send_frame
+        b   .cmd_loop
+
+    .h_select_core:
+        cmp w23, #12
+        b.lo .err_bad_len_cur
+        ldr x1, [x21, #0]
+        cbz x1, .sc_gen_ok
+        ldr x2, [x19, #st.KdpStubState.stop_gen]
+        cmp x1, x2
+        b.ne .err_stale_cur
+    .sc_gen_ok:
+        ldr w0, [x21, #8]
+        ldr x8, [x19, #st.KdpStubState.fn_select_core]
+        cbz x8, .sc_default
+        blr x8
+        tbnz x0, #63, .sc_err
+        b   .sc_ok
+    .sc_default:
+        ldr w1, [x19, #st.KdpStubState.online_cores]
+        cbnz w1, .sc_chk
+        mov w1, #1
+    .sc_chk:
+        cmp w0, w1
+        b.hs .err_bad_args_cur
+    .sc_ok:
+        ldr w1, [x21, #8]
+        str w1, [x19, #st.KdpStubState.selected_core]
+        add x4, sp, #64
+        str w1, [x4, #0]
+        str wzr, [x4, #4]
+        mov w0, #proto.KDP_MSG_SELECT_CORE
+        mov w1, #proto.KDP_FLAG_REPLY
+        mov w2, #proto.KDP_STREAM_CONTROL
+        mov x3, x22
+        mov w5, #8
+        bl  _send_frame
+        b   .cmd_loop
+    .sc_err:
+        neg w2, w0
+        mov w0, #proto.KDP_MSG_SELECT_CORE
+        mov x1, x22
+        mov w3, #0
+        bl  _send_error
+        b   .cmd_loop
+
+    .h_bp_set_cond:
+        cmp w23, #16
+        b.lo .err_bad_len_cur
+        ldr x1, [x21, #0]
+        cbz x1, .bcond_gen_ok
+        ldr x2, [x19, #st.KdpStubState.stop_gen]
+        cmp x1, x2
+        b.ne .err_stale_cur
+    .bcond_gen_ok:
+        ldr w2, [x21, #12]
+        add w5, w2, #16
+        cmp w5, w23
+        b.hi .err_bad_len_cur
+        ldr x8, [x19, #st.KdpStubState.fn_bp_set_cond]
+        cbz x8, .bcond_unsup
+        ldr w0, [x21, #8]
+        add x1, x21, #16
+        blr x8
+        tbnz x0, #63, .bcond_err
+        add x24, sp, #64
+        ldr w1, [x21, #8]
+        str w1, [x24, #0]
+        str wzr, [x24, #4]
+        mov x0, x22
+        mov w1, #proto.KDP_MSG_BP_SET_COND
+        mov w2, #proto.KDP_FLAG_REPLY
+        mov x3, x24
+        mov w4, #8
+        bl  _cache_store
+        mov w0, #proto.KDP_MSG_BP_SET_COND
+        mov w1, #proto.KDP_FLAG_REPLY
+        mov w2, #proto.KDP_STREAM_CONTROL
+        mov x3, x22
+        mov x4, x24
+        mov w5, #8
+        bl  _send_frame
+        b   .cmd_loop
+    .bcond_unsup:
+        mov w0, #proto.KDP_MSG_BP_SET_COND
+        mov x1, x22
+        mov w2, #proto.KDP_ERR_UNSUP_CAP
+        mov w3, #0
+        bl  _send_error
+        b   .cmd_loop
+    .bcond_err:
+        neg w2, w0
+        mov w0, #proto.KDP_MSG_BP_SET_COND
+        mov x1, x22
+        mov w3, #0
+        bl  _send_error
+        b   .cmd_loop
+
     .h_step:
         cmp w23, #12
         b.lo .err_bad_len_cur
@@ -1798,6 +2117,12 @@ elseif_arch aarch64
         mov w1, #1
     .stp_cnt_ok:
         str w1, [x19, #st.KdpStubState.step_count]
+        mov w1, #0
+        cmp w23, #16
+        b.lo .stp_flg_ok
+        ldr w1, [x21, #12]
+    .stp_flg_ok:
+        str w1, [x19, #st.KdpStubState.step_flags]
         mov w1, #st.KDP_ACT_STEP
         str w1, [x19, #st.KdpStubState.resume_action]
         add x24, sp, #64

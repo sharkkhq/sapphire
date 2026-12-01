@@ -11,6 +11,7 @@ org 0x40200000
 import "tools/kdb/target/kdp/codec.asm" as codec
 import "tools/kdb/stub/board/pl011.asm" as pl011
 import "tools/kdb/stub/common/kdp_server.asm" as srv
+import "tools/kdb/stub/common/ksp1.asm" as ksp1
 import "tools/kdb/stub/aarch64/stub.asm" as a64_stub
 
 PAYLOAD_WP_ADDR = 0x401E0000        // known watched address in Normal RAM
@@ -76,5 +77,7 @@ stub_code_start:
 emit codec.text
 emit pl011.text
 emit srv.text
+emit ksp1.rodata
+emit ksp1.text
 emit a64_stub.text
 stub_code_end:

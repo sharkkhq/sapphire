@@ -10,7 +10,7 @@ if_arch x86
     bits 64
 end
 
-KDP_CLI_BUF_CAP = 1024
+KDP_CLI_BUF_CAP = 3584
 
 struct KdpClient
     fd:               i32           // +0
@@ -33,12 +33,14 @@ struct KdpClient
     last_stop_reason: u32           // +84
     last_stop_pc:     u64           // +88
     last_stop_detail: u64           // +96
-    tx_buf:           u8[1024]      // +104
-    rx_buf:           u8[1024]      // +1128
+    last_stop_core:   u32           // +104
+    ptr_bytes:        u32           // +108
+    tx_buf:           u8[3584]      // +112
+    rx_buf:           u8[3584]      // +3696
 end
-assert KdpClient.tx_buf == 104
-assert KdpClient.rx_buf == 1128
-assert KdpClient.SIZE == 2152
+assert KdpClient.tx_buf == 112
+assert KdpClient.rx_buf == 3696
+assert KdpClient.SIZE == 7280
 
 if_arch x86_64
     contract client_init
@@ -52,91 +54,133 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1280
+        stack_max 3856
         stack_net 0
     end
     contract client_wait_stop
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1264
+        stack_max 3840
         stack_net 0
     end
     contract kdp_hello
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1328
+        stack_max 3904
         stack_net 0
     end
     contract kdp_target_desc
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1312
+        stack_max 3888
         stack_net 0
     end
     contract kdp_read_regs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1344
+        stack_max 3920
+        stack_net 0
+    end
+    contract kdp_write_regs
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4224
         stack_net 0
     end
     contract kdp_read_mem
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1360
+        stack_max 3936
+        stack_net 0
+    end
+    contract kdp_core_info
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 3904
+        stack_net 0
+    end
+    contract kdp_select_core
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 3904
         stack_net 0
     end
     contract kdp_bp_set
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1344
+        stack_max 3920
         stack_net 0
     end
     contract kdp_bp_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1328
+        stack_max 3904
+        stack_net 0
+    end
+    contract kdp_bp_set_cond
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4224
         stack_net 0
     end
     contract kdp_wp_set
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1344
+        stack_max 3920
         stack_net 0
     end
     contract kdp_wp_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1328
+        stack_max 3904
         stack_net 0
     end
     contract kdp_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1328
+        stack_max 3904
+        stack_net 0
+    end
+    contract kdp_step_flags
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 3904
         stack_net 0
     end
     contract kdp_continue
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1328
+        stack_max 3904
+        stack_net 0
+    end
+    contract kdp_halt
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 3904
         stack_net 0
     end
     contract kdp_detach
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1328
+        stack_max 3904
         stack_net 0
     end
 end
@@ -226,6 +270,8 @@ if_arch x86_64
         mov qword [rbx + KdpClient.stop_gen], rax
         mov eax, dword [r9 + proto.KdpStopNotify.stop_reason]
         mov dword [rbx + KdpClient.last_stop_reason], eax
+        mov eax, dword [r9 + proto.KdpStopNotify.core_id]
+        mov dword [rbx + KdpClient.last_stop_core], eax
         mov rax, qword [r9 + proto.KdpStopNotify.pc]
         mov qword [rbx + KdpClient.last_stop_pc], rax
         mov rax, qword [r9 + proto.KdpStopNotify.detail]
@@ -285,6 +331,8 @@ if_arch x86_64
         mov qword [rbx + KdpClient.stop_gen], rax
         mov eax, dword [r9 + proto.KdpStopNotify.stop_reason]
         mov dword [rbx + KdpClient.last_stop_reason], eax
+        mov eax, dword [r9 + proto.KdpStopNotify.core_id]
+        mov dword [rbx + KdpClient.last_stop_core], eax
         mov rax, qword [r9 + proto.KdpStopNotify.pc]
         mov qword [rbx + KdpClient.last_stop_pc], rax
         mov rax, qword [r9 + proto.KdpStopNotify.detail]
@@ -325,7 +373,7 @@ if_arch x86_64
         mov byte  [rsp + 0], proto.KDP_VERSION_MAJOR
         mov byte  [rsp + 1], proto.KDP_VERSION_MINOR
         mov word  [rsp + 2], 0
-        mov dword [rsp + 4], 576
+        mov dword [rsp + 4], 3072
         mov rdi, rbx
         mov esi, proto.KDP_MSG_HELLO
         mov edx, proto.KDP_STREAM_CONTROL
@@ -371,6 +419,8 @@ if_arch x86_64
         lea r8, [rbx + KdpClient.rx_buf + proto.KDP_HEADER_BYTES]
         mov eax, dword [r8 + proto.KdpTargetDesc.arch_id]
         mov dword [rbx + KdpClient.arch_id], eax
+        movzx eax, byte [r8 + proto.KdpTargetDesc.ptr_bytes]
+        mov dword [rbx + KdpClient.ptr_bytes], eax
         movzx eax, byte [r8 + proto.KdpTargetDesc.priv_level]
         mov dword [rbx + KdpClient.priv_level], eax
         mov eax, dword [r8 + proto.KdpTargetDesc.hw_bp_count]
@@ -673,6 +723,206 @@ if_arch x86_64
         test rax, rax
         js .out
         xor eax, eax
+    .out:
+        add rsp, 16
+        pop rbx
+        ret
+
+    // kdp_write_regs(cli=rdi, bank=esi, pairs=rdx, count=ecx) -> rax (written or <0)
+    // Max 16 pairs (256 bytes + 16 header = 272 bytes)
+    kdp_write_regs:
+        push rbx
+        sub rsp, 304
+        mov rbx, rdi
+        cmp ecx, 16
+        ja .bad
+        mov rax, qword [rbx + KdpClient.stop_gen]
+        mov qword [rsp + 0], rax
+        mov dword [rsp + 8], esi
+        mov dword [rsp + 12], ecx
+        mov r9d, ecx
+        shl r9d, 4                      // count * 16
+        test r9d, r9d
+        jz .send
+        lea rdi, [rsp + 16]
+        mov rsi, rdx
+        mov eax, r9d
+    .cp:
+        movzx edx, byte [rsi]
+        mov byte [rdi], dl
+        inc rsi
+        inc rdi
+        dec eax
+        jnz .cp
+    .send:
+        add r9d, 16
+        mov rdi, rbx
+        mov esi, proto.KDP_MSG_WRITE_REGS
+        mov edx, proto.KDP_STREAM_CONTROL
+        xor ecx, ecx
+        mov r8, rsp
+        call client_rpc
+        cmp rax, 8
+        jl .fail
+        mov eax, dword [rbx + KdpClient.rx_buf + proto.KDP_HEADER_BYTES + 4]
+        jmp .out
+    .bad:
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+        jmp .out
+    .fail:
+        test rax, rax
+        js .out
+        mov rax, -proto.KDP_ERR_BAD_LEN
+    .out:
+        add rsp, 304
+        pop rbx
+        ret
+
+    // kdp_core_info(cli=rdi, out_info=rsi) -> rax (0 or <0)
+    kdp_core_info:
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov r12, rsi
+        mov esi, proto.KDP_MSG_CORE_INFO
+        mov edx, proto.KDP_STREAM_CONTROL
+        xor ecx, ecx
+        xor r8d, r8d
+        xor r9d, r9d
+        call client_rpc
+        cmp rax, proto.KdpCoreInfo.SIZE
+        jl .fail
+        lea rsi, [rbx + KdpClient.rx_buf + proto.KDP_HEADER_BYTES]
+        mov rdi, r12
+        mov ecx, proto.KdpCoreInfo.SIZE
+    .cp:
+        movzx edx, byte [rsi]
+        mov byte [rdi], dl
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz .cp
+        xor eax, eax
+        jmp .out
+    .fail:
+        test rax, rax
+        js .out
+        mov rax, -proto.KDP_ERR_BAD_LEN
+    .out:
+        pop r12
+        pop rbx
+        ret
+
+    // kdp_select_core(cli=rdi, core_id=esi) -> rax (0 or <0)
+    kdp_select_core:
+        push rbx
+        sub rsp, 24
+        mov rbx, rdi
+        mov rax, qword [rbx + KdpClient.stop_gen]
+        mov qword [rsp + 0], rax
+        mov dword [rsp + 8], esi
+        mov dword [rsp + 12], 0
+        mov esi, proto.KDP_MSG_SELECT_CORE
+        mov edx, proto.KDP_STREAM_CONTROL
+        xor ecx, ecx
+        mov r8, rsp
+        mov r9d, 16
+        call client_rpc
+        test rax, rax
+        js .out
+        xor eax, eax
+    .out:
+        add rsp, 24
+        pop rbx
+        ret
+
+    // kdp_bp_set_cond(cli=rdi, bp_id=esi, ksp_ptr=rdx, ksp_len=ecx) -> rax (0 or <0)
+    kdp_bp_set_cond:
+        push rbx
+        sub rsp, 304
+        mov rbx, rdi
+        cmp ecx, 256
+        ja .bad
+        mov rax, qword [rbx + KdpClient.stop_gen]
+        mov qword [rsp + 0], rax
+        mov dword [rsp + 8], esi
+        mov dword [rsp + 12], ecx
+        mov r9d, ecx
+        test ecx, ecx
+        jz .send
+        lea rdi, [rsp + 16]
+        mov rsi, rdx
+    .cp:
+        movzx eax, byte [rsi]
+        mov byte [rdi], al
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz .cp
+    .send:
+        add r9d, 16
+        mov rdi, rbx
+        mov esi, proto.KDP_MSG_BP_SET_COND
+        mov edx, proto.KDP_STREAM_CONTROL
+        xor ecx, ecx
+        mov r8, rsp
+        call client_rpc
+        test rax, rax
+        js .out
+        xor eax, eax
+        jmp .out
+    .bad:
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+    .out:
+        add rsp, 304
+        pop rbx
+        ret
+
+    // kdp_step_flags(cli=rdi, count=esi, flags=edx) -> rax (0 or <0)
+    kdp_step_flags:
+        push rbx
+        sub rsp, 24
+        mov rbx, rdi
+        mov rax, qword [rbx + KdpClient.stop_gen]
+        mov qword [rsp + 0], rax
+        mov dword [rsp + 8], esi
+        mov dword [rsp + 12], edx
+        mov esi, proto.KDP_MSG_STEP
+        mov edx, proto.KDP_STREAM_CONTROL
+        xor ecx, ecx
+        mov r8, rsp
+        mov r9d, 16
+        call client_rpc
+        test rax, rax
+        js .out
+        xor eax, eax
+    .out:
+        add rsp, 24
+        pop rbx
+        ret
+
+    // kdp_halt(cli=rdi) -> rax (0 or <0)
+    kdp_halt:
+        push rbx
+        sub rsp, 16
+        mov rbx, rdi
+        mov qword [rsp + 0], 0
+        mov esi, proto.KDP_MSG_HALT
+        mov edx, proto.KDP_STREAM_CONTROL
+        xor ecx, ecx
+        mov r8, rsp
+        mov r9d, 8
+        call client_rpc
+        cmp rax, 16
+        jl .fail
+        mov rax, qword [rbx + KdpClient.rx_buf + proto.KDP_HEADER_BYTES + 8]
+        mov qword [rbx + KdpClient.stop_gen], rax
+        xor eax, eax
+        jmp .out
+    .fail:
+        test rax, rax
+        js .out
+        mov rax, -proto.KDP_ERR_BAD_LEN
     .out:
         add rsp, 16
         pop rbx

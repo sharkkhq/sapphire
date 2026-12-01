@@ -1,0 +1,693 @@
+// tools/kdb/stub/x86_64/stub16.asm — x86 16-bit Real Mode KDP v1 bare-metal debug stub
+// Runs target payloads in genuine 16-bit Real Mode (CR0.PE=0, real IVT at 0x0000,
+// segmented CS:IP / DS / ES / SS:SP addressing) and trampolines 16->32->64 into the
+// shared KDP v1 server on IVT[1] (#DB) and IVT[3] (#BP), returning 64->32->16->IRET.
+//
+// Dependencies: tools/kdb/target/kdp/proto.asm, tools/kdb/stub/common/kdp_state.asm,
+//               tools/kdb/stub/common/kdp_server.asm, tools/kdb/stub/board/com1.asm
+// Regions: rodata, text
+
+import "../../target/kdp/proto.asm" as proto
+import "../common/kdp_state.asm" as st
+import "../common/kdp_server.asm" as srv
+import "../board/com1.asm" as com1
+
+if_arch x86
+    bits 64
+end
+
+RM16_TRAMP_BASE = 0x5000
+RM16_GDT_DESC   = 0x5100
+RM16_GDT_TABLE  = 0x5110
+RM16_RM_IDTR    = 0x5180
+RM16_TRAP64_PTR = 0x5190
+RM16_EXIT_BASE  = 0x5200
+RM16_SAVE_BASE  = 0x5300
+
+RM16_IDT64_BASE = 0x28000
+RM16_RAM_BASE   = 0x30000
+RM16_STUB_STACK = 0x60000
+
+RM16_MAX_SW_BP  = 16
+RM16_CORE_REGS  = 24
+RM16_CORE_BYTES = 192
+
+struct Rm16SwBp
+    id:        u32
+    enabled:   u32
+    addr:      u64                  // linear address = (CS << 4) + IP
+    orig_byte: u8
+    _pad:      u8[7]
+end
+assert Rm16SwBp.SIZE == 24
+
+// Offsets inside RM16_RAM_BASE
+R16_REGS            = 0             // 24 * u64 = 192 bytes
+R16_SW_BPS          = 256           // 16 * 24 = 384 bytes
+R16_NEXT_ID         = 640           // u32
+R16_STEP_OVER_BP    = 644           // i32 (-1 if none)
+R16_CONT_AFTER_STEP = 648           // u32
+R16_FAULT_ACTIVE    = 652           // u32
+R16_FAULT_OCCURRED  = 656           // u32
+R16_FAULT_FIXUP_RIP = 664           // u64
+R16_IDT64_DESC      = 672           // 10 bytes
+R16_KDP             = 0x2000        // 14224 bytes
+R16_RAM_TOTAL       = 0x6000
+
+// Register indices inside R16_REGS (same layout as x86-64: 0..23)
+R16_RAX    = 0
+R16_RBX    = 8
+R16_RCX    = 16
+R16_RDX    = 24
+R16_RSI    = 32
+R16_RDI    = 40
+R16_RBP    = 48
+R16_RSP    = 56
+R16_RIP    = 128                    // 16-bit IP
+R16_RFLAGS = 136                    // 16-bit FLAGS
+R16_CS     = 144                    // 16-bit CS
+R16_SS     = 152                    // 16-bit SS
+R16_DS     = 176                    // 16-bit DS
+R16_ES     = 184                    // 16-bit ES
+
+if_arch x86_64
+    contract init_and_run_rm16
+        inputs    rdi, rsi, rdx, rcx
+        outputs   none
+        clobbers  rax, rbx, rcx, rdx, rsi, rdi, rbp, r8..r15, flags
+        stack_max 384
+        stack_net 0
+    end
+end
+
+region rodata, align=8
+// Verified 16->32->64 IVT entry trampoline (224 bytes, copied to 0x5000)
+rm16_enter_bin:
+    byte 0xfa, 0x2e, 0xc7, 0x06, 0x2c, 0x53, 0x01, 0x00, 0xeb, 0x0e, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0xfa, 0x2e, 0xc7, 0x06, 0x2c, 0x53, 0x03, 0x00, 0x2e, 0x66, 0x89, 0x06, 0x00, 0x53, 0x2e, 0x8c
+    byte 0x1e, 0x28, 0x53, 0x31, 0xc0, 0x8e, 0xd8, 0x66, 0x89, 0x1e, 0x04, 0x53, 0x66, 0x89, 0x0e, 0x08
+    byte 0x53, 0x66, 0x89, 0x16, 0x0c, 0x53, 0x66, 0x89, 0x36, 0x10, 0x53, 0x66, 0x89, 0x3e, 0x14, 0x53
+    byte 0x66, 0x89, 0x2e, 0x18, 0x53, 0x8c, 0x06, 0x2a, 0x53, 0x8c, 0x16, 0x26, 0x53, 0x58, 0x89, 0x06
+    byte 0x20, 0x53, 0x58, 0x89, 0x06, 0x22, 0x53, 0x58, 0x89, 0x06, 0x24, 0x53, 0x66, 0x89, 0x26, 0x1c
+    byte 0x53, 0x8e, 0x06, 0x2e, 0x53, 0x0f, 0x01, 0x16, 0x00, 0x51, 0x0f, 0x20, 0xc0, 0x66, 0x83, 0xc8
+    byte 0x01, 0x0f, 0x22, 0xc0, 0xea, 0x80, 0x50, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0x66, 0xb8, 0x10, 0x00, 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xd0, 0xb8, 0x00, 0x00, 0x02, 0x00, 0x0f
+    byte 0x22, 0xd8, 0x0f, 0x20, 0xe0, 0x83, 0xc8, 0x20, 0x0f, 0x22, 0xe0, 0xb9, 0x80, 0x00, 0x00, 0xc0
+    byte 0x0f, 0x32, 0x0d, 0x00, 0x01, 0x00, 0x00, 0x0f, 0x30, 0x0f, 0x20, 0xc0, 0x25, 0xfb, 0xff, 0xff
+    byte 0xff, 0x0d, 0x02, 0x00, 0x00, 0x80, 0x0f, 0x22, 0xc0, 0xea, 0xc0, 0x50, 0x00, 0x00, 0x18, 0x00
+    byte 0x66, 0xb8, 0x20, 0x00, 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xe0, 0x8e, 0xe8, 0x8e, 0xd0, 0x48, 0x8b
+    byte 0x04, 0x25, 0x90, 0x51, 0x00, 0x00, 0xff, 0xe0, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+
+// Verified 64->32->16->Real Mode IRET trampoline (240 bytes, copied to 0x5200)
+rm16_exit_bin:
+    byte 0xfa, 0x48, 0xc7, 0xc4, 0x00, 0x54, 0x00, 0x00, 0xb8, 0x08, 0x00, 0x00, 0x00, 0x50, 0xb8, 0x20
+    byte 0x52, 0x00, 0x00, 0x50, 0x48, 0xcb, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0x66, 0xb8, 0x10, 0x00, 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xd0, 0x0f, 0x20, 0xc0, 0x25, 0xff, 0xff
+    byte 0xff, 0x7f, 0x0f, 0x22, 0xc0, 0xb9, 0x80, 0x00, 0x00, 0xc0, 0x0f, 0x32, 0x25, 0xff, 0xfe, 0xff
+    byte 0xff, 0x0f, 0x30, 0x66, 0xb8, 0x30, 0x00, 0x8e, 0xd8, 0x8e, 0xc0, 0x8e, 0xe0, 0x8e, 0xe8, 0x8e
+    byte 0xd0, 0xea, 0x60, 0x52, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0x0f, 0x20, 0xc0, 0x66, 0x25, 0xfe, 0xff, 0xff, 0xff, 0x0f, 0x22, 0xc0, 0xea, 0x80, 0x52, 0x00
+    byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0x31, 0xc0, 0x8e, 0xd8, 0x8e, 0xe0, 0x8e, 0xe8, 0x0f, 0x01, 0x1e, 0x80, 0x51, 0x8e, 0x16, 0x26
+    byte 0x53, 0x66, 0x8b, 0x26, 0x1c, 0x53, 0x8b, 0x06, 0x24, 0x53, 0x50, 0x8b, 0x06, 0x22, 0x53, 0x50
+    byte 0x8b, 0x06, 0x20, 0x53, 0x50, 0x66, 0x8b, 0x1e, 0x04, 0x53, 0x66, 0x8b, 0x0e, 0x08, 0x53, 0x66
+    byte 0x8b, 0x16, 0x0c, 0x53, 0x66, 0x8b, 0x36, 0x10, 0x53, 0x66, 0x8b, 0x3e, 0x14, 0x53, 0x66, 0x8b
+    byte 0x2e, 0x18, 0x53, 0x8e, 0x06, 0x2a, 0x53, 0x66, 0x8b, 0x06, 0x00, 0x53, 0x8e, 0x1e, 0x28, 0x53
+    byte 0xcf, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+    byte 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+end
+
+region text
+if_arch x86_64
+    _set_idt_gate:
+        mov eax, edi
+        shl rax, 4
+        add rax, RM16_IDT64_BASE
+        mov rdx, rsi
+        mov word  [rax + 0], dx
+        mov word  [rax + 2], 0x18
+        mov byte  [rax + 4], 0
+        mov byte  [rax + 5], 0x8E
+        shr rdx, 16
+        mov word  [rax + 6], dx
+        shr rdx, 16
+        mov dword [rax + 8], edx
+        mov dword [rax + 12], 0
+        ret
+
+    isr_pf_gp:
+        push rax
+        mov rax, RM16_RAM_BASE
+        cmp dword [rax + R16_FAULT_ACTIVE], 0
+        je .halt
+        mov dword [rax + R16_FAULT_OCCURRED], 1
+        mov rax, qword [rax + R16_FAULT_FIXUP_RIP]
+        mov qword [rsp + 16], rax
+        pop rax
+        add rsp, 8
+        iretq
+    .halt:
+        hlt
+        jmp .halt
+
+    // Helper: compute linear PC = (CS << 4) + IP in rax
+    _linear_pc:
+        mov r8, RM16_RAM_BASE
+        mov rax, qword [r8 + R16_REGS + R16_CS]
+        shl rax, 4
+        add rax, qword [r8 + R16_REGS + R16_RIP]
+        ret
+
+    cb_read_regs:
+        cmp edi, proto.KDP_BANK_CORE
+        jne .bad
+        cmp edx, RM16_CORE_BYTES
+        jb .small
+        mov r8, RM16_RAM_BASE + R16_REGS
+        mov ecx, RM16_CORE_BYTES
+    .cp:
+        movzx eax, byte [r8]
+        mov byte [rsi], al
+        inc r8
+        inc rsi
+        dec ecx
+        jnz .cp
+        mov eax, RM16_CORE_BYTES
+        ret
+    .bad:
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+        ret
+    .small:
+        mov rax, -proto.KDP_ERR_BAD_LEN
+        ret
+
+    cb_write_regs:
+        cmp edi, proto.KDP_BANK_CORE
+        jne .bad
+        mov r8, RM16_RAM_BASE + R16_REGS
+        xor ecx, ecx
+    .lp:
+        cmp ecx, edx
+        jae .done
+        mov eax, dword [rsi + 0]
+        cmp eax, RM16_CORE_REGS
+        jae .bad
+        mov r9, qword [rsi + 8]
+        mov qword [r8 + rax * 8], r9
+        add rsi, 16
+        inc ecx
+        jmp .lp
+    .done:
+        mov eax, ecx
+        ret
+    .bad:
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+        ret
+
+    cb_read_mem:
+        push rbx
+        mov rbx, RM16_RAM_BASE
+        lea rax, [rel .fix]
+        mov qword [rbx + R16_FAULT_FIXUP_RIP], rax
+        mov dword [rbx + R16_FAULT_OCCURRED], 0
+        mov dword [rbx + R16_FAULT_ACTIVE], 1
+        xor r8d, r8d
+        test edx, edx
+        jz .done
+    .lp:
+        movzx eax, byte [rdi]
+        mov byte [rsi], al
+        inc rdi
+        inc rsi
+        inc r8d
+        dec edx
+        jnz .lp
+    .fix:
+    .done:
+        mov dword [rbx + R16_FAULT_ACTIVE], 0
+        cmp dword [rbx + R16_FAULT_OCCURRED], 0
+        je .ok
+        mov dword [rcx], proto.KDP_ERR_FAULT
+    .ok:
+        mov eax, r8d
+        pop rbx
+        ret
+
+    cb_write_mem:
+        push rbx
+        mov rbx, RM16_RAM_BASE
+        lea rax, [rel .fix]
+        mov qword [rbx + R16_FAULT_FIXUP_RIP], rax
+        mov dword [rbx + R16_FAULT_OCCURRED], 0
+        mov dword [rbx + R16_FAULT_ACTIVE], 1
+        xor r8d, r8d
+        test edx, edx
+        jz .done
+    .lp:
+        movzx eax, byte [rsi]
+        mov byte [rdi], al
+        inc rdi
+        inc rsi
+        inc r8d
+        dec edx
+        jnz .lp
+    .fix:
+    .done:
+        mov dword [rbx + R16_FAULT_ACTIVE], 0
+        cmp dword [rbx + R16_FAULT_OCCURRED], 0
+        je .ok
+        mov dword [rcx], proto.KDP_ERR_FAULT
+    .ok:
+        mov eax, r8d
+        pop rbx
+        ret
+
+    cb_bp_set:
+        cmp edi, proto.KDP_BP_SW
+        jne .bad
+        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        xor ecx, ecx
+    .find:
+        cmp dword [r8 + Rm16SwBp.id], 0
+        je .found
+        add r8, Rm16SwBp.SIZE
+        inc ecx
+        cmp ecx, RM16_MAX_SW_BP
+        jb .find
+        mov rax, -proto.KDP_ERR_NO_SLOTS
+        ret
+    .found:
+        movzx eax, byte [rdx]
+        mov byte [r8 + Rm16SwBp.orig_byte], al
+        mov byte [rdx], 0xCC
+        mov qword [r8 + Rm16SwBp.addr], rdx
+        mov dword [r8 + Rm16SwBp.enabled], 1
+        mov r9, RM16_RAM_BASE + R16_NEXT_ID
+        mov eax, dword [r9]
+        inc eax
+        mov dword [r9], eax
+        mov dword [r8 + Rm16SwBp.id], eax
+        ret
+    .bad:
+        mov rax, -proto.KDP_ERR_BAD_ARGS
+        ret
+
+    cb_bp_clear:
+        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        xor ecx, ecx
+    .lp:
+        cmp dword [r8 + Rm16SwBp.id], edi
+        je .rm
+        add r8, Rm16SwBp.SIZE
+        inc ecx
+        cmp ecx, RM16_MAX_SW_BP
+        jb .lp
+        mov rax, -proto.KDP_ERR_NOT_FOUND
+        ret
+    .rm:
+        mov rdx, qword [r8 + Rm16SwBp.addr]
+        movzx eax, byte [r8 + Rm16SwBp.orig_byte]
+        mov byte [rdx], al
+        mov dword [r8 + Rm16SwBp.id], 0
+        mov dword [r8 + Rm16SwBp.enabled], 0
+        xor eax, eax
+        ret
+
+    cb_wp_set:
+        mov rax, -proto.KDP_ERR_UNSUP_CAP
+        ret
+
+    cb_wp_clear:
+        mov rax, -proto.KDP_ERR_NOT_FOUND
+        ret
+
+    cb_detach:
+        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        xor ecx, ecx
+    .lp:
+        cmp dword [r8 + Rm16SwBp.id], 0
+        je .nx
+        mov rdx, qword [r8 + Rm16SwBp.addr]
+        movzx eax, byte [r8 + Rm16SwBp.orig_byte]
+        mov byte [rdx], al
+        mov dword [r8 + Rm16SwBp.id], 0
+        mov dword [r8 + Rm16SwBp.enabled], 0
+    .nx:
+        add r8, Rm16SwBp.SIZE
+        inc ecx
+        cmp ecx, RM16_MAX_SW_BP
+        jb .lp
+        ret
+
+    _find_sw_bp:
+        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        xor ecx, ecx
+    .lp:
+        cmp dword [r8 + Rm16SwBp.id], 0
+        je .nx
+        cmp qword [r8 + Rm16SwBp.addr], rdi
+        je .hit
+    .nx:
+        add r8, Rm16SwBp.SIZE
+        inc ecx
+        cmp ecx, RM16_MAX_SW_BP
+        jb .lp
+        mov eax, -1
+        ret
+    .hit:
+        mov eax, ecx
+        ret
+
+    // ---- 64-bit Trap Handler Reached from Real-Mode IVT[1]/IVT[3] ----
+    rm16_trap64:
+        mov rsp, RM16_STUB_STACK
+        cld
+        mov rbx, RM16_RAM_BASE
+        lidt [rbx + R16_IDT64_DESC]
+
+        // Copy saved 16/32-bit real-mode registers from 0x5300 into R16_REGS
+        mov r8, RM16_SAVE_BASE
+        mov eax, dword [r8 + 0]
+        mov qword [rbx + R16_REGS + R16_RAX], rax
+        mov eax, dword [r8 + 4]
+        mov qword [rbx + R16_REGS + R16_RBX], rax
+        mov eax, dword [r8 + 8]
+        mov qword [rbx + R16_REGS + R16_RCX], rax
+        mov eax, dword [r8 + 12]
+        mov qword [rbx + R16_REGS + R16_RDX], rax
+        mov eax, dword [r8 + 16]
+        mov qword [rbx + R16_REGS + R16_RSI], rax
+        mov eax, dword [r8 + 20]
+        mov qword [rbx + R16_REGS + R16_RDI], rax
+        mov eax, dword [r8 + 24]
+        mov qword [rbx + R16_REGS + R16_RBP], rax
+        mov eax, dword [r8 + 28]
+        mov qword [rbx + R16_REGS + R16_RSP], rax
+        movzx eax, word [r8 + 32]       // IP
+        mov qword [rbx + R16_REGS + R16_RIP], rax
+        movzx eax, word [r8 + 34]       // CS
+        mov qword [rbx + R16_REGS + R16_CS], rax
+        movzx eax, word [r8 + 36]       // FLAGS
+        and eax, ~0x100                 // clear TF
+        mov qword [rbx + R16_REGS + R16_RFLAGS], rax
+        movzx eax, word [r8 + 38]       // SS
+        mov qword [rbx + R16_REGS + R16_SS], rax
+        movzx eax, word [r8 + 40]       // DS
+        mov qword [rbx + R16_REGS + R16_DS], rax
+        movzx eax, word [r8 + 42]       // ES
+        mov qword [rbx + R16_REGS + R16_ES], rax
+        movzx r12d, word [r8 + 44]      // vec (1=#DB, 3=#BP)
+
+        // Check step-over SW BP completion
+        mov eax, dword [rbx + R16_STEP_OVER_BP]
+        cmp eax, 0
+        jl .classify
+        imul rcx, rax, Rm16SwBp.SIZE
+        lea r8, [rbx + R16_SW_BPS + rcx]
+        cmp dword [r8 + Rm16SwBp.id], 0
+        je .so_done
+        mov rdx, qword [r8 + Rm16SwBp.addr]
+        mov byte [rdx], 0xCC
+    .so_done:
+        mov dword [rbx + R16_STEP_OVER_BP], -1
+        cmp dword [rbx + R16_CONT_AFTER_STEP], 0
+        je .report_step
+        mov dword [rbx + R16_CONT_AFTER_STEP], 0
+        jmp rm16_resume_target
+    .report_step:
+        mov esi, proto.KDP_STOP_STEP
+        xor ecx, ecx
+        jmp .enter_mon
+
+    .classify:
+        cmp r12d, 3
+        je .is_bp
+        mov esi, proto.KDP_STOP_STEP
+        xor ecx, ecx
+        jmp .enter_mon
+
+    .is_bp:
+        call _linear_pc
+        lea rdi, [rax - 1]              // linear PC - 1
+        call _find_sw_bp
+        cmp eax, 0
+        jl .app_trap
+        // Rewind 16-bit IP by 1
+        dec qword [rbx + R16_REGS + R16_RIP]
+        imul rcx, rax, Rm16SwBp.SIZE
+        lea r8, [rbx + R16_SW_BPS + rcx]
+        mov ecx, dword [r8 + Rm16SwBp.id]
+        mov esi, proto.KDP_STOP_SW_BP
+        jmp .enter_mon
+    .app_trap:
+        call _linear_pc
+        mov rcx, rax
+        mov esi, proto.KDP_STOP_APP_TRAP
+
+    .enter_mon:
+        push rsi
+        push rcx
+        call _linear_pc
+        mov rdx, rax                    // linear PC = (CS<<4) + IP
+        pop rcx
+        pop rsi
+        mov rdi, RM16_RAM_BASE + R16_KDP
+        mov r8d, 1
+        call srv.enter_stop
+
+    rm16_prepare_resume:
+        mov rbx, RM16_RAM_BASE
+        cmp eax, st.KDP_ACT_STEP
+        je .do_step
+        cmp eax, st.KDP_ACT_CONTINUE
+        je .do_cont
+        and qword [rbx + R16_REGS + R16_RFLAGS], ~0x100
+        jmp rm16_resume_target
+
+    .do_step:
+        call _linear_pc
+        mov rdi, rax
+        call _find_sw_bp
+        cmp eax, 0
+        jl .step_no_bp
+        mov dword [rbx + R16_STEP_OVER_BP], eax
+        mov dword [rbx + R16_CONT_AFTER_STEP], 0
+        imul rcx, rax, Rm16SwBp.SIZE
+        lea r8, [rbx + R16_SW_BPS + rcx]
+        mov rdx, qword [r8 + Rm16SwBp.addr]
+        movzx eax, byte [r8 + Rm16SwBp.orig_byte]
+        mov byte [rdx], al
+    .step_no_bp:
+        or qword [rbx + R16_REGS + R16_RFLAGS], 0x100
+        jmp rm16_resume_target
+
+    .do_cont:
+        call _linear_pc
+        mov rdi, rax
+        call _find_sw_bp
+        cmp eax, 0
+        jl .cont_no_bp
+        mov dword [rbx + R16_STEP_OVER_BP], eax
+        mov dword [rbx + R16_CONT_AFTER_STEP], 1
+        imul rcx, rax, Rm16SwBp.SIZE
+        lea r8, [rbx + R16_SW_BPS + rcx]
+        mov rdx, qword [r8 + Rm16SwBp.addr]
+        movzx eax, byte [r8 + Rm16SwBp.orig_byte]
+        mov byte [rdx], al
+        or qword [rbx + R16_REGS + R16_RFLAGS], 0x100
+        jmp rm16_resume_target
+    .cont_no_bp:
+        and qword [rbx + R16_REGS + R16_RFLAGS], ~0x100
+
+    rm16_resume_target:
+        // Copy R16_REGS -> 0x5300 save area for 16-bit restore trampoline
+        mov rbx, RM16_RAM_BASE
+        mov r8, RM16_SAVE_BASE
+        mov rax, qword [rbx + R16_REGS + R16_RAX]
+        mov dword [r8 + 0], eax
+        mov rax, qword [rbx + R16_REGS + R16_RBX]
+        mov dword [r8 + 4], eax
+        mov rax, qword [rbx + R16_REGS + R16_RCX]
+        mov dword [r8 + 8], eax
+        mov rax, qword [rbx + R16_REGS + R16_RDX]
+        mov dword [r8 + 12], eax
+        mov rax, qword [rbx + R16_REGS + R16_RSI]
+        mov dword [r8 + 16], eax
+        mov rax, qword [rbx + R16_REGS + R16_RDI]
+        mov dword [r8 + 20], eax
+        mov rax, qword [rbx + R16_REGS + R16_RBP]
+        mov dword [r8 + 24], eax
+        mov rax, qword [rbx + R16_REGS + R16_RSP]
+        mov dword [r8 + 28], eax
+        mov rax, qword [rbx + R16_REGS + R16_RIP]
+        mov word [r8 + 32], ax
+        mov rax, qword [rbx + R16_REGS + R16_CS]
+        mov word [r8 + 34], ax
+        mov rax, qword [rbx + R16_REGS + R16_RFLAGS]
+        mov word [r8 + 36], ax
+        mov rax, qword [rbx + R16_REGS + R16_SS]
+        mov word [r8 + 38], ax
+        mov rax, qword [rbx + R16_REGS + R16_DS]
+        mov word [r8 + 40], ax
+        mov rax, qword [rbx + R16_REGS + R16_ES]
+        mov word [r8 + 42], ax
+        mov word [r8 + 46], 0
+
+        // Load our 7-entry GDT (with 16-bit PM selectors 0x28/0x30) and jump to 0x5200
+        mov rax, RM16_GDT_DESC
+        lgdt [rax]
+        mov rax, RM16_EXIT_BASE
+        jmp rax
+
+    // ---- init_and_run_rm16(rdi=cs16, rsi=ip16, rdx=ss16, rcx=sp16) ----
+    init_and_run_rm16:
+        mov r12, rdi
+        mov r13, rsi
+        mov r14, rdx
+        mov r15, rcx
+
+        // Zero RM16_RAM_BASE and 64-bit IDT
+        mov rdi, RM16_RAM_BASE
+        xor eax, eax
+        mov ecx, R16_RAM_TOTAL >> 3
+        rep stosq
+        mov rdi, RM16_IDT64_BASE
+        mov ecx, 4096 >> 3
+        rep stosq
+
+        // Mask PIC IRQs so real-mode execution is deterministic
+        mov al, 0xFF
+        out 0x21, al
+        out 0xA1, al
+
+        call com1.init
+
+        // Install 64-bit #GP/#PF gates for fault-safe READ_MEM/WRITE_MEM while in monitor
+        mov edi, 13
+        lea rsi, [rel isr_pf_gp]
+        call _set_idt_gate
+        mov edi, 14
+        lea rsi, [rel isr_pf_gp]
+        call _set_idt_gate
+
+        mov rbx, RM16_RAM_BASE
+        mov word  [rbx + R16_IDT64_DESC + 0], 4095
+        mov qword [rbx + R16_IDT64_DESC + 2], RM16_IDT64_BASE
+        lidt [rbx + R16_IDT64_DESC]
+        mov dword [rbx + R16_STEP_OVER_BP], -1
+
+        // Copy 16->32->64 enter trampoline to 0x5000 (224 bytes)
+        lea rsi, [rel rm16_enter_bin]
+        mov rdi, RM16_TRAMP_BASE
+        mov ecx, 224
+    .cp1:
+        movzx eax, byte [rsi]
+        mov byte [rdi], al
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz .cp1
+
+        // Copy 64->32->16->RM exit trampoline to 0x5200 (240 bytes)
+        lea rsi, [rel rm16_exit_bin]
+        mov rdi, RM16_EXIT_BASE
+        mov ecx, 240
+    .cp2:
+        movzx eax, byte [rsi]
+        mov byte [rdi], al
+        inc rsi
+        inc rdi
+        dec ecx
+        jnz .cp2
+
+        // Write 7-entry GDT at 0x5110 & GDTR at 0x5100 & RM IDTR at 0x5180 & trap64 ptr at 0x5190
+        mov rdi, RM16_GDT_DESC
+        mov word  [rdi + 0], 55         // 7 * 8 - 1
+        mov dword [rdi + 2], RM16_GDT_TABLE
+        xor eax, eax
+        mov qword [rdi + 0x10], rax                 // 0x00: null
+        mov rax, 0x00CF9A000000FFFF
+        mov qword [rdi + 0x18], rax                 // 0x08: 32-bit code
+        mov rax, 0x00CF92000000FFFF
+        mov qword [rdi + 0x20], rax                 // 0x10: 32-bit data
+        mov rax, 0x00AF9A000000FFFF
+        mov qword [rdi + 0x28], rax                 // 0x18: 64-bit code
+        mov rax, 0x00CF92000000FFFF
+        mov qword [rdi + 0x30], rax                 // 0x20: 64-bit data
+        mov rax, 0x00009A000000FFFF
+        mov qword [rdi + 0x38], rax                 // 0x28: 16-bit PM code (base=0, limit=64K)
+        mov rax, 0x000092000000FFFF
+        mov qword [rdi + 0x40], rax                 // 0x30: 16-bit PM data (base=0, limit=64K)
+
+        mov word  [rdi + 0x80], 0x03FF  // RM IVT limit
+        mov dword [rdi + 0x82], 0       // RM IVT base = 0
+        lea rax, [rel rm16_trap64]
+        mov qword [rdi + 0x90], rax
+
+        // Install real-mode IVT[1] (#DB -> 0x0000:0x5000) and IVT[3] (#BP -> 0x0000:0x5010)
+        mov rdi, 0x0004
+        mov word [rdi + 0], RM16_TRAMP_BASE
+        mov word [rdi + 2], 0
+        mov rdi, 0x000C
+        mov word [rdi + 0], RM16_TRAMP_BASE + 0x10
+        mov word [rdi + 2], 0
+
+        // Initialize initial 16-bit real-mode context
+        mov qword [rbx + R16_REGS + R16_CS], r12
+        mov qword [rbx + R16_REGS + R16_DS], r12
+        mov qword [rbx + R16_REGS + R16_ES], r12
+        mov qword [rbx + R16_REGS + R16_RIP], r13
+        mov qword [rbx + R16_REGS + R16_SS], r14
+        mov qword [rbx + R16_REGS + R16_RSP], r15
+        mov qword [rbx + R16_REGS + R16_RFLAGS], 0x0002
+
+        // Populate KdpStubState (arch_id = KDP_ARCH_X86_16, ptr_bytes = 2, mode_bits = 16)
+        lea r8, [rbx + R16_KDP]
+        mov qword [r8 + st.KdpStubState.session_gen], 1
+        mov dword [r8 + st.KdpStubState.arch_id], proto.KDP_ARCH_X86_16
+        mov dword [r8 + st.KdpStubState.ptr_bytes], 2
+        mov dword [r8 + st.KdpStubState.mode_bits], 16
+        mov dword [r8 + st.KdpStubState.priv_level], 0
+        mov dword [r8 + st.KdpStubState.core_reg_count], RM16_CORE_REGS
+        mov dword [r8 + st.KdpStubState.core_reg_bytes], RM16_CORE_BYTES
+        mov dword [r8 + st.KdpStubState.max_frame], st.KDP_STUB_MAX_FRAME
+        mov dword [r8 + st.KdpStubState.online_cores], 1
+        mov dword [r8 + st.KdpStubState.ack_mask], 1
+        mov dword [r8 + st.KdpStubState.x86_modes_cap], 7
+
+        lea rax, [rel com1.putc]
+        mov qword [r8 + st.KdpStubState.fn_putc], rax
+        lea rax, [rel com1.getc]
+        mov qword [r8 + st.KdpStubState.fn_getc], rax
+        lea rax, [rel com1.rx_ready]
+        mov qword [r8 + st.KdpStubState.fn_rx_ready], rax
+        lea rax, [rel cb_read_regs]
+        mov qword [r8 + st.KdpStubState.fn_read_regs], rax
+        lea rax, [rel cb_write_regs]
+        mov qword [r8 + st.KdpStubState.fn_write_regs], rax
+        lea rax, [rel cb_read_mem]
+        mov qword [r8 + st.KdpStubState.fn_read_mem], rax
+        lea rax, [rel cb_write_mem]
+        mov qword [r8 + st.KdpStubState.fn_write_mem], rax
+        lea rax, [rel cb_bp_set]
+        mov qword [r8 + st.KdpStubState.fn_bp_set], rax
+        lea rax, [rel cb_bp_clear]
+        mov qword [r8 + st.KdpStubState.fn_bp_clear], rax
+        lea rax, [rel cb_wp_set]
+        mov qword [r8 + st.KdpStubState.fn_wp_set], rax
+        lea rax, [rel cb_wp_clear]
+        mov qword [r8 + st.KdpStubState.fn_wp_clear], rax
+        lea rax, [rel cb_detach]
+        mov qword [r8 + st.KdpStubState.fn_detach], rax
+
+        // Initial stop at linear PC = (CS<<4) + IP
+        call _linear_pc
+        mov rdx, rax
+        mov rdi, RM16_RAM_BASE + R16_KDP
+        mov esi, proto.KDP_STOP_INIT
+        xor ecx, ecx
+        xor r8d, r8d
+        call srv.enter_stop
+        jmp rm16_prepare_resume
+end
+end

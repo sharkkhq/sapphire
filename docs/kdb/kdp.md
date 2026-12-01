@@ -102,6 +102,10 @@ tag: u16, len: u16, value: u8[len]
 | `0x0008` | `KDP_TLV_REENTRANCY_GUARD` | `u32` (`1` = active) |
 | `0x0009` | `KDP_TLV_IDEMPOTENT_CACHE` | `u32` cache slot depth |
 | `0x000A` | `KDP_TLV_CREDITS` | `u32` initial per-stream credits |
+| `0x000B` | `KDP_TLV_SMP_CORES` | `u32` online core count (`>= 1`) |
+| `0x000C` | `KDP_TLV_KSP1_COND` | `u32` (`1` = in-stub KSP1 conditional breakpoints supported) |
+| `0x000D` | `KDP_TLV_IRQ_HALT` | `u32` (`1` = interrupt-driven UART RX break-in enabled) |
+| `0x000E` | `KDP_TLV_X86_MODES` | `u32` supported x86 mode bitmask (bit 0 = 64, bit 1 = 32, bit 2 = 16) |
 
 ## 5. Message Set v1
 
@@ -117,10 +121,13 @@ tag: u16, len: u16, value: u8[len]
 | `0x0011` | `KDP_MSG_WRITE_REGS` | Req / Reply | Write one or more registers by ID |
 | `0x0012` | `KDP_MSG_READ_MEM` | Req / Reply | Fault-safe memory read (returns partial bytes + fault reason) |
 | `0x0013` | `KDP_MSG_WRITE_MEM` | Req / Reply | Fault-safe memory write (returns bytes written + fault reason) |
+| `0x0014` | `KDP_MSG_CORE_INFO` | Req / Reply | SMP core count, selected core, rendezvous ack/timeout masks, mode bits, KSP1 round-trips saved |
+| `0x0015` | `KDP_MSG_SELECT_CORE` | Req / Reply | Select active core for per-core `READ_REGS`/`WRITE_REGS`/`STEP` |
 | `0x0020` | `KDP_MSG_BP_SET` | Req / Reply | Set software (`kind=1`) or hardware execute (`kind=2`) breakpoint |
 | `0x0021` | `KDP_MSG_BP_CLEAR` | Req / Reply | Clear breakpoint by `bp_id` |
 | `0x0022` | `KDP_MSG_WP_SET` | Req / Reply | Set hardware watchpoint (`access`: `1`=write, `2`=read, `3`=rw) |
 | `0x0023` | `KDP_MSG_WP_CLEAR` | Req / Reply | Clear watchpoint by `wp_id` |
+| `0x0024` | `KDP_MSG_BP_SET_COND` | Req / Reply | Attach/clear verified `KSP1` predicate bytecode on an existing breakpoint |
 | `0x0030` | `KDP_MSG_STEP` | Req / Reply | Single-step instruction(s) |
 | `0x0031` | `KDP_MSG_CONTINUE` | Req / Reply | Resume target execution |
 | `0x0032` | `KDP_MSG_HALT` | Req / Reply | Asynchronous break-in (UART RX interrupt or poll) |
@@ -138,8 +145,9 @@ tag: u16, len: u16, value: u8[len]
 #### `KDP_MSG_TARGET_DESC` (`0x0003`)
 - **Request:** empty
 - **Reply:** `arch_id:u32, endian:u8 (0=LE), ptr_bytes:u8, priv_level:u8, pad:u8, hw_bp_count:u32, hw_wp_count:u32, core_reg_count:u32, core_reg_bytes:u32, fp_reg_bytes:u32, flags:u32`
-  - `arch_id`: `1` = x86-64, `2` = AArch64.
-  - `priv_level`: CPL on x86-64 (`0`), EL on AArch64 (`1` or `2`).
+  - `arch_id`: `1` = x86-64, `2` = AArch64, `3` = x86-16 (real mode), `4` = x86-32 (protected mode).
+  - `ptr_bytes`: `8` (64-bit), `4` (x86-32), or `2` (x86-16).
+  - `priv_level`: CPL on x86 (`0`), EL on AArch64 (`1` or `2`).
 
 #### `KDP_MSG_STOP_NOTIFY` (`0x0004`, stream 1)
 - **Payload (32 bytes):** `stop_gen:u64, stop_reason:u32, core_id:u32, pc:u64, detail:u64`
@@ -149,13 +157,30 @@ tag: u16, len: u16, value: u8[len]
 #### `KDP_MSG_READ_REGS` (`0x0010`)
 - **Request (16 bytes):** `stop_gen:u64, bank:u32, pad:u32`
 - **Reply:** `stop_gen:u64, bank:u32, avail_bytes:u32, data[avail_bytes]`
-  - Bank `0` (x86-64, 176 bytes = 22 × u64): `RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8..R15, RIP, RFLAGS, CS, SS, DR6, DR7`.
-  - Bank `0` (AArch64, 272 bytes = 34 × u64): `X0..X30, SP, PC (ELR_EL1), PSTATE (SPSR_EL1)`.
-  - Bank `1`: FXSAVE/XSAVE (512 bytes on x86-64) or FP/SIMD Q0..Q31 + FPCR/FPSR (528 bytes on AArch64), if available.
+  - Bank `0` (`KDP_BANK_CORE`):
+    - x86 (192 bytes = 24 × u64): `RAX, RBX, RCX, RDX, RSI, RDI, RBP, RSP, R8..R15, RIP, RFLAGS, CS, SS, DR6, DR7, DS, ES`. In 16-bit real mode, `RIP` holds 16-bit `IP`, `CS`/`DS`/`ES`/`SS` hold real-mode selectors, and `STOP_NOTIFY.pc` reports the linear address `(CS << 4) + IP`.
+    - AArch64 (272 bytes = 34 × u64): `X0..X30, SP, PC (ELR_EL1), PSTATE (SPSR_EL1)`.
+  - Bank `1` (`KDP_BANK_FP` / `KDP_BANK_XSTATE`):
+    - x86-64: full XSAVE area (up to 2688 bytes with AVX-512, per CPUID `0xD` layout) when XSAVE is enabled, else 512-byte FXSAVE area.
+    - AArch64: `Q0..Q31` (512 bytes) + `FPCR` (8 bytes) + `FPSR` (8 bytes) = 528 bytes.
+  - Bank `2` (`KDP_BANK_SVE`): AArch64 SVE state (`vl_bytes:u32, flags:u32, Z0..Z31, P0..P15, FFR`) when SVE is exposed, else `KDP_ERR_UNSUP_CAP`.
+  - Bank `3` (`KDP_BANK_XSTATE_LAYOUT`): x86-64 CPUID `0xD` layout descriptor (`xcr0:u64, xsave_bytes:u32, flags:u32, comp_off[10]:u32, comp_sz[10]:u32`).
 
 #### `KDP_MSG_WRITE_REGS` (`0x0011`)
 - **Request:** `stop_gen:u64, bank:u32, count:u32, [reg_idx:u32, pad:u32, value:u64] * count`
+  - For `bank == 0` (`KDP_BANK_CORE`): `reg_idx` is the 64-bit register index.
+  - For `bank == 1` (`KDP_BANK_FP` / `KDP_BANK_XSTATE`): `reg_idx` is an 8-byte-aligned byte offset into the FP/XSAVE save area (`value` writes 8 bytes at that offset, enabling writes to `Q0..Q31`, `FPCR`, `FPSR`, `XMM`, `YMM`, `ZMM`, and `K0..K7`).
 - **Reply (8 bytes):** `status:u32, written:u32`
+
+#### `KDP_MSG_CORE_INFO` (`0x0014`) / `KDP_MSG_SELECT_CORE` (`0x0015`)
+- **CORE_INFO Request:** empty
+- **CORE_INFO Reply (32 bytes):** `online_cores:u32, active_core:u32, ack_mask:u32, timeout_mask:u32, non_atomic:u32, mode_bits:u32, cond_saved_rt:u64`
+- **SELECT_CORE Request (16 bytes):** `stop_gen:u64, core_id:u32, pad:u32` → **Reply (8 bytes):** `core_id:u32, status:u32`
+
+#### `KDP_MSG_BP_SET_COND` (`0x0024`)
+- **Request:** `stop_gen:u64, bp_id:u32, ksp_len:u32, ksp_bytes[ksp_len]` (`ksp_len <= 256`; `0` clears the condition)
+- **Reply (8 bytes):** `bp_id:u32, status:u32`
+- Bytecode is verified on receipt via in-stub `KSP1` verifier; invalid bytecode returns `KDP_ERR_BAD_ARGS`. When the breakpoint triggers, the stub evaluates the predicate in-stub under hard instruction and memory budgets: `KSP_RES_FALSE` increments `cond_saved_rt` and transparently resumes without a host round-trip.
 
 #### `KDP_MSG_READ_MEM` (`0x0012`)
 - **Request (24 bytes):** `stop_gen:u64, space:u32, flags:u32, addr:u64, len:u32` (padded to 32 bytes: `+ pad:u32`)
@@ -179,7 +204,7 @@ tag: u16, len: u16, value: u8[len]
 - **WP_CLEAR Reply (8 bytes):** `wp_id:u32, status:u32`
 
 #### `KDP_MSG_STEP` (`0x0030`) / `KDP_MSG_CONTINUE` (`0x0031`) / `KDP_MSG_HALT` (`0x0032`) / `KDP_MSG_DETACH` (`0x0033`)
-- **STEP Request (16 bytes):** `stop_gen:u64, count:u32, flags:u32` → **Reply (8 bytes):** `status:u32, pad:u32` (followed asynchronously by `STOP_NOTIFY` when step completes).
+- **STEP Request (16 bytes):** `stop_gen:u64, count:u32, flags:u32` (`flags & 1` = `KDP_STEP_FLAG_ONE_CORE`: step only the selected core while keeping other SMP cores parked) → **Reply (8 bytes):** `status:u32, pad:u32` (followed asynchronously by `STOP_NOTIFY` when step completes).
 - **CONTINUE Request (16 bytes):** `stop_gen:u64, flags:u32, pad:u32` → **Reply (8 bytes):** `status:u32, pad:u32` (followed asynchronously by `STOP_NOTIFY` on next stop).
 - **HALT Request (8 bytes):** `flags:u32, pad:u32` → **Reply (16 bytes):** `status:u32, pad:u32, stop_gen:u64`.
 - **DETACH Request (8 bytes):** `flags:u32, pad:u32` → **Reply (8 bytes):** `status:u32, pad:u32`.

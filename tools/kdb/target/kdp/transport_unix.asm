@@ -42,14 +42,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1200
+        stack_max 3760
         stack_net 0
     end
     contract unix_recv_cobs_frame
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1200
+        stack_max 3760
         stack_net 0
     end
 end
@@ -189,12 +189,12 @@ if_arch x86_64
     // unix_send_cobs_frame(fd=rdi, raw_buf=rsi, raw_len=rdx) -> rax (0 or -errno)
     unix_send_cobs_frame:
         push rbx
-        sub rsp, 1152                   // COBS encode buffer
+        sub rsp, 3680                   // COBS encode buffer
         mov rbx, rdi
         mov rdi, rsi
         mov rsi, rdx
         mov rdx, rsp
-        mov ecx, 1152
+        mov ecx, 3680
         call codec.cobs_encode
         test rax, rax
         js .fail_len
@@ -206,7 +206,7 @@ if_arch x86_64
     .fail_len:
         mov rax, -sys.EINVAL
     .out:
-        add rsp, 1152
+        add rsp, 3680
         pop rbx
         ret
 
@@ -217,7 +217,7 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 1136                   // [rsp..rsp+1087]=cobs_buf, [rsp+1088]=pollfd(8B), [rsp+1096]=byte
+        sub rsp, 3680                   // [rsp..rsp+3647]=cobs_buf, [rsp+3648]=pollfd(8B), [rsp+3656]=byte
 
         mov rbx, rdi                    // fd
         mov r12, rsi                    // out_raw
@@ -227,11 +227,11 @@ if_arch x86_64
 
     .rx_lp:
         // poll(&pollfd, 1, timeout_ms)
-        mov dword [rsp + 1088], ebx
-        mov word  [rsp + 1092], sys.POLLIN
-        mov word  [rsp + 1094], 0
+        mov dword [rsp + 3648], ebx
+        mov word  [rsp + 3652], sys.POLLIN
+        mov word  [rsp + 3654], 0
         mov eax, SYS_POLL
-        lea rdi, [rsp + 1088]
+        lea rdi, [rsp + 3648]
         mov esi, 1
         mov rdx, r14
         syscall
@@ -240,16 +240,16 @@ if_arch x86_64
 
         // read(fd, &byte, 1)
         mov rdi, rbx
-        lea rsi, [rsp + 1096]
+        lea rsi, [rsp + 3656]
         mov edx, 1
         call linux.read
         test rax, rax
         jle .eof_or_err
 
-        movzx eax, byte [rsp + 1096]
+        movzx eax, byte [rsp + 3656]
         test al, al
         jz .delim
-        cmp r15d, 1088
+        cmp r15d, 3648
         jae .overflow
         mov byte [rsp + r15], al
         inc r15d
@@ -275,7 +275,7 @@ if_arch x86_64
     .overflow:
         mov rax, -sys.ERANGE
     .out:
-        add rsp, 1136
+        add rsp, 3680
         pop r15
         pop r14
         pop r13

@@ -2,8 +2,8 @@
 // Usable by both x86-64 and AArch64 bare-metal stubs.
 // Dependencies: none
 
-KDP_STUB_MAX_FRAME   = 576          // max payload bytes (covers 528B FP bank + 16B header)
-KDP_STUB_BUF_CAP     = 768          // raw/COBS buffer capacity (> 40 + 576 + COBS overhead)
+KDP_STUB_MAX_FRAME   = 3072         // max payload bytes (covers 2688B AVX-512 XSAVE + 16B header)
+KDP_STUB_BUF_CAP     = 3328         // raw/COBS buffer capacity (> 40 + 3072 + COBS overhead)
 KDP_STUB_CACHE_SLOTS = 8            // idempotent request_id cache depth
 KDP_STUB_CACHE_PAY   = 64           // max cached reply payload bytes
 
@@ -23,7 +23,7 @@ end
 assert KdpIdemEntry.SIZE == 80
 
 struct KdpStubState
-    // Session & stop tracking (+0..+55)
+    // Session & stop tracking (+0..+63)
     session_gen:      u64           // +0
     stop_gen:         u64           // +8
     tx_seq:           u64           // +16
@@ -36,7 +36,7 @@ struct KdpStubState
     resume_action:    u32           // +56 KDP_ACT_*
     step_count:       u32           // +60
 
-    // Target description metadata (+64..+103)
+    // Target description metadata (+64..+159)
     arch_id:          u32           // +64 KDP_ARCH_*
     priv_level:       u32           // +68 CPL or EL
     hw_bp_slots:      u32           // +72
@@ -47,28 +47,44 @@ struct KdpStubState
     fp_simd_cap:      u32           // +92 0=none, 1=FXSAVE/FP, 2=XSAVE/SIMD
     max_frame:        u32           // +96
     cache_next:       u32           // +100
+    ptr_bytes:        u32           // +104 8 (or 2/4 for x86-16/32)
+    online_cores:     u32           // +108 >= 1
+    selected_core:    u32           // +112 core_id selected for READ/WRITE_REGS & STEP
+    ack_mask:         u32           // +116 rendezvous ack bitmask
+    timeout_mask:     u32           // +120 rendezvous timeout bitmask
+    non_atomic:       u32           // +124 1 if any core timed out
+    mode_bits:        u32           // +128 64, 32, or 16
+    step_flags:       u32           // +132 KDP_STEP_FLAG_*
+    cond_saved_rt:    u64           // +136 cumulative KSP1 false-predicate round-trips saved
+    irq_halt_cap:     u32           // +144 1 if IRQ-driven UART RX break-in enabled
+    ksp1_cap:         u32           // +148 1 if in-stub KSP1 conditional BPs supported
+    x86_modes_cap:    u32           // +152 bitmask: 1=64, 2=32, 4=16
+    _pad_meta:        u32           // +156
 
-    // Arch / board callback pointers (+104..+199)
-    fn_putc:          u64           // +104 (ch:u8) -> void
-    fn_getc:          u64           // +112 () -> ch:u8
-    fn_rx_ready:      u64           // +120 () -> 0/1
-    fn_read_regs:     u64           // +128 (bank:u32, dst:ptr, cap:u32) -> i64
-    fn_write_regs:    u64           // +136 (bank:u32, pairs:ptr, count:u32) -> i64
-    fn_read_mem:      u64           // +144 (addr:u64, dst:ptr, len:u32, out_fault:ptr) -> u32
-    fn_write_mem:     u64           // +152 (addr:u64, src:ptr, len:u32, out_fault:ptr) -> u32
-    fn_bp_set:        u64           // +160 (kind:u32, size:u32, addr:u64) -> i64
-    fn_bp_clear:      u64           // +168 (bp_id:u32) -> i64
-    fn_wp_set:        u64           // +176 (access:u32, size:u32, addr:u64) -> i64
-    fn_wp_clear:      u64           // +184 (wp_id:u32) -> i64
-    fn_detach:        u64           // +192 () -> void
+    // Arch / board callback pointers (+160..+271)
+    fn_putc:          u64           // +160 (ch:u8) -> void
+    fn_getc:          u64           // +168 () -> ch:u8
+    fn_rx_ready:      u64           // +176 () -> 0/1
+    fn_read_regs:     u64           // +184 (bank:u32, dst:ptr, cap:u32) -> i64
+    fn_write_regs:    u64           // +192 (bank:u32, pairs:ptr, count:u32) -> i64
+    fn_read_mem:      u64           // +200 (addr:u64, dst:ptr, len:u32, out_fault:ptr) -> u32
+    fn_write_mem:     u64           // +208 (addr:u64, src:ptr, len:u32, out_fault:ptr) -> u32
+    fn_bp_set:        u64           // +216 (kind:u32, size:u32, addr:u64) -> i64
+    fn_bp_clear:      u64           // +224 (bp_id:u32) -> i64
+    fn_wp_set:        u64           // +232 (access:u32, size:u32, addr:u64) -> i64
+    fn_wp_clear:      u64           // +240 (wp_id:u32) -> i64
+    fn_detach:        u64           // +248 () -> void
+    fn_bp_set_cond:   u64           // +256 (bp_id:u32, ksp_ptr:ptr, ksp_len:u32) -> i64
+    fn_select_core:   u64           // +264 (core_id:u32) -> i64
 
-    // Fixed communication buffers (+200..)
-    rx_cobs_buf:      u8[768]       // +200
-    rx_raw_buf:       u8[768]       // +968
-    tx_raw_buf:       u8[768]       // +1736
-    tx_cobs_buf:      u8[768]       // +2504
-    idem_cache:       u8[640]       // +3272 (8 * KdpIdemEntry)
+    // Fixed communication buffers (+272..)
+    rx_cobs_buf:      u8[3328]      // +272
+    rx_raw_buf:       u8[3328]      // +3600
+    tx_raw_buf:       u8[3328]      // +6928
+    tx_cobs_buf:      u8[3328]      // +10256
+    idem_cache:       u8[640]       // +13584 (8 * KdpIdemEntry)
 end
-assert KdpStubState.rx_cobs_buf == 200
-assert KdpStubState.idem_cache == 3272
-assert KdpStubState.SIZE == 3912
+assert KdpStubState.fn_putc == 160
+assert KdpStubState.rx_cobs_buf == 272
+assert KdpStubState.idem_cache == 13584
+assert KdpStubState.SIZE == 14224
