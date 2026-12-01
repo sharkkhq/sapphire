@@ -12,10 +12,11 @@ KDBR_ISA_X86_64     = 1
 KDBR_ISA_AARCH64    = 2
 
 // ---- Magic Numbers ----
-KDBR_DELTA_MAGIC    = 0x4452444b    // "KDRD"
-KDBR_DELTA_VERSION  = 2
-KDBR_DELTA_FL_LZ4   = 0x0001
-QEMU_EVT_MAGIC      = 0x47435451    // "QTCG"
+KDBR_DELTA_MAGIC      = 0x4452444b  // "KDRD"
+KDBR_DELTA_VERSION_V1 = 1           // Legacy v1 step records (readable via version-tagged decoder)
+KDBR_DELTA_VERSION    = 2           // Current compact v2 step records (XOR+ULEB128 GP, optional LZ4)
+KDBR_DELTA_FL_LZ4     = 0x0001
+QEMU_EVT_MAGIC        = 0x47435451  // "QTCG"
 
 // ---- Limits ----
 KDBR_MAX_XSTATE_BYTES = 2688        // Standard AVX-512 XSAVE size
@@ -85,7 +86,19 @@ struct KdbrDeltaChunkHdr
 end
 assert KdbrDeltaChunkHdr.SIZE == 32
 
-// ---- Per-Step Record Header v2 (16 bytes) ----
+// ---- Per-Step Record Header v1 (32 bytes, legacy on-disk readability) ----
+struct KdbrStepHdrV1
+    step_idx:    u64
+    seq:         u64
+    pc:          u64
+    flags:       u32
+    delta_count: u16
+    insn_len:    u8
+    cf_class:    u8
+end
+assert KdbrStepHdrV1.SIZE == 32
+
+// ---- Per-Step Record Header v2 (16 bytes, current compact format) ----
 // Compact delta format inside KDBR_DELTA_VERSION == 2:
 //   Each delta starts with a 1-byte tag:
 //     tag < 27:    GP register XOR delta: reg_idx = tag, followed by ULEB128(old_val ^ new_val)

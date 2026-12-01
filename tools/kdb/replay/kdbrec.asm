@@ -43,6 +43,7 @@ import "tools/kdb/trace/reader.asm" as rdr
 import "tools/kdb/trace/index.asm" as kidx
 import "tools/kdb/trace/linux_io.asm" as kio
 import "tools/kdb/replay/schema.asm" as sch
+import "tools/kdb/replay/delta_codec.asm" as dcod
 import "tools/kdb/capture/audit.asm" as aud
 import "tools/kdb/replay/reverse.asm" as rev
 import "tools/kdb/replay/verify.asm" as ver
@@ -1195,6 +1196,7 @@ emit rdr.text
 emit kidx.text
 emit kio.text
 emit kio.rodata
+emit dcod.text
 emit aud.text
 emit aud.rodata
 emit rev.text

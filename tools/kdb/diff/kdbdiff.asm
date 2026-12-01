@@ -43,6 +43,7 @@ import "../target/rsp/proto.asm" as rspp
 import "../target/rsp/client.asm" as rcli
 import "../target/rsp/transport_linux.asm" as rsptr
 import "../contract/types.asm" as ct
+import "../replay/delta_codec.asm" as dcod
 import "types.asm" as dt
 import "ktr_mini.asm" as kmini
 import "tracer_x64.asm" as tx64
@@ -794,6 +795,7 @@ emit rcli.text
 emit rcli.rodata
 emit rsptr.text
 emit kmini.text
+emit dcod.text
 emit tx64.text
 emit ta64.text
 emit aln.text
