@@ -104,7 +104,12 @@ KDB_SRCS := \
 	tools/kdb/ui/model.asm \
 	tools/kdb/ui/widgets.asm \
 	tools/kdb/ui/tui.asm \
-	tools/kdb/ui/model_live.asm
+	tools/kdb/ui/model_live.asm \
+	tools/kdb/target/kfd/abi.asm \
+	tools/kdb/target/kfd/sys.asm \
+	tools/kdb/target/kfd/cwsr.asm \
+	tools/kdb/target/kfd/client.asm \
+	tools/kdb/target/kfd/commands.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb
 

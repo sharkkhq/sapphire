@@ -112,6 +112,14 @@ import "ui/model.asm" as mdl
 import "ui/widgets.asm" as wid
 import "ui/tui.asm" as tui
 import "ui/model_live.asm" as mlive
+import "target/kfd/abi.asm" as kfdabi
+import "target/kfd/sys.asm" as kfdsys
+import "target/kfd/cwsr.asm" as kfdcwsr
+import "target/kfd/client.asm" as kfdcli
+import "target/kfd/commands.asm" as kfdcmd
+import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
+import "tools/kdb/arch/gpu/rdna/decode.asm" as rdnadec
+import "tools/kdb/arch/gpu/rdna/format.asm" as rdnafmt
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:
@@ -251,6 +259,16 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_diff_cmds]
     mov edx, dctbl.DIFF_REG_COUNT
+    call cmdt.cmd_reg_add
+
+    lea rdi, [g_kfd_sess]
+    call kfdcli.kfd_session_init
+    lea rdi, [g_kfd_cmds]
+    lea rsi, [cmd_gpu]
+    call kfdcmd.kfd_fill_cmd_descs
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_kfd_cmds]
+    mov edx, kfdcmd.KFD_REG_COUNT
     call cmdt.cmd_reg_add
 
     mov dword [g_live_rec_active], 0
@@ -485,6 +503,9 @@ _start:
     jmp .repl_loop
 
 .exit_ok:
+    // Mandatory KFD cleanup on every normal exit path
+    lea rdi, [g_kfd_sess]
+    call kfdcli.kfd_detach
     mov edi, dword [g_exit_code]
     call linux.exit
 
@@ -8340,6 +8361,26 @@ cmd_perf:
     pop rbx
     ret
 
+// ---- GPU KFD Wave-Debug Command (gpu attach|detach|info|suspend|resume|mode|events|waves|wave) ----
+contract cmd_gpu
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 10192
+    stack_net 0
+end
+cmd_gpu:
+    frame save align 16
+        mov rdx, rdi
+        mov rcx, rsi
+        sub rcx, rdi
+        lea rdi, [g_kfd_sess]
+        mov esi, dword [g_ctx + kapi.TargetCtx.pid]
+        call kfdcmd.kfd_cmd_dispatch
+        xor eax, eax
+    end
+    ret
+
 // ---- Diff Command (diff record-x64|record-a64|align|trace|gpu|report) ----
 contract cmd_diff
     inputs    rdi, rsi, rdx, rcx
@@ -8888,6 +8929,12 @@ emit tlin.text
 emit wid.text
 emit tui.text
 emit mlive.text
+emit kfdsys.text
+emit kfdcwsr.text
+emit kfdcli.text
+emit kfdcmd.text
+emit rdnadec.text
+emit rdnafmt.text
 
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
@@ -8929,6 +8976,10 @@ emit tlin.rodata
 emit wid.rodata
 emit tui.rodata
 emit mlive.rodata
+emit kfdcli.rodata
+emit kfdcmd.rodata
+emit rdnatbl.rodata
+emit rdnafmt.rodata
 
 // ---- Read-Only Strings ----
 s_opt_g:       byte "-g", 0
@@ -9640,6 +9691,8 @@ region bss, address=file_end
     g_perf_cmds:      reserve cmdt.CmdDesc[pcmds.PERF_REG_COUNT], align=8
     g_contract_cmds:  reserve cmdt.CmdDesc[ctbl.CONTRACT_REG_COUNT], align=8
     g_diff_cmds:      reserve cmdt.CmdDesc[dctbl.DIFF_REG_COUNT], align=8
+    g_kfd_cmds:       reserve cmdt.CmdDesc[kfdcmd.KFD_REG_COUNT], align=8
+    g_kfd_sess:       reserve kfdcli.KfdSession, align=16
 
     // Wave 4 unified subsystem state (zero-initialized BSS, 0 bytes on disk)
     g_sub_argv:       reserve u64[32], align=8
