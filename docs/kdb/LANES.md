@@ -19,6 +19,15 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 - Anything that needs root (umr, KFD debug traps, debugfs register reads) is investigated and documented, never forced. No sudo.
 - If the other agent's graphics work resumes (watch for `aquarium` or `copilot` GPU processes using `/dev/dri`), stop GPU experiments and report.
 
+## Live GPU rules (wave 7+, full GPU integration approved by the owner)
+
+- **Serialize GPU use across lanes:** wrap every live GPU run in `flock -w 600 /tmp/kdb-gpu.lock <cmd>`. Hold the lock only while the GPU workload actually runs.
+- **Fail-closed guard before every launch.** Abort if any process holding `/dev/kfd` or a render node is in D state, or if a kfd/amdgpu-related task is in D state for 2 or more consecutive samples taken 1 s apart. Ordinary `events_unbound`/`kcryptd`/`btrfs`/`ttm` kworker transients are not stop conditions.
+- **Never SIGKILL** a process holding `/dev/kfd` or a DBG_TRAP. Terminate with SIGTERM or SIGINT, wait gracefully, and report a hang instead of escalating.
+- **Respect the kernel-hazard table** (`tools/kdb/target/kfd/hazard.asm`, docs/kdb/gpu-waves.md). Known oops paths are refused, never retried. In particular, DBG_TRAP SUSPEND_QUEUES on gfx1032 under Linux 7.2.x oopses.
+- **If a kernel oops, GPU fault storm, or wedge occurs:** stop all live work immediately, record evidence (`journalctl -k -b`), and report. Do not attempt recovery.
+- **Clocks and power:** profiling may use the unprivileged, context-scoped stable-pstate ioctl, which reverts when the context closes. Never write sysfs or debugfs, and never change module parameters.
+
 ## Worktree workflow
 
 - The integration branch `kdb` is checked out at `/home/sky/Projects/kyogre-wt/kdb`. Do not edit it.
