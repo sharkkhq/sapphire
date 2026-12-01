@@ -16,7 +16,77 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 448
+        stack_max 480
+        stack_net 0
+    end
+    contract jit_emit4
+        inputs    rax, r13, r14, r15
+        outputs   rax, r15
+        clobbers  rcx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract jit_emit_bytes
+        inputs    rsi, rcx, r13, r14, r15
+        outputs   rax, r15
+        clobbers  rdx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract jit_emit_err_rel32
+        inputs    rbx, r13, r14, r15
+        outputs   rax, r15
+        clobbers  rcx, flags
+        stack_max 8
+        stack_net 0
+    end
+    contract jit_mov_m32_imm32
+        inputs    rdx, rsi, r13, r14, r15
+        outputs   rax, r15
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract jit_load_rax
+        inputs    rdx, r13, r14, r15
+        outputs   rax, r15
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract jit_load_rcx
+        inputs    rdx, r13, r14, r15
+        outputs   rax, r15
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract jit_store_rax
+        inputs    rdx, r13, r14, r15
+        outputs   rax, r15
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract jit_store_rcx
+        inputs    rdx, r13, r14, r15
+        outputs   rax, r15
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract jit_bin_unk_prefix
+        inputs    rbx, r13, r14, r15
+        outputs   rax, r15
+        clobbers  rdx, flags
+        stack_max 8
+        stack_net 0
+    end
+    contract jit_bin_unk_finish
+        inputs    rbx, r14, r15
+        outputs   none
+        clobbers  rax, rcx, flags
+        stack_max 0
         stack_net 0
     end
 end
@@ -138,12 +208,13 @@ jit_emit_bytes:
     lea rax, [r15 + rcx]
     cmp rax, r13
     ja .jeb_ovf
+    lea r8, [r14 + r15]
     xor edx, edx
 .jeb_loop:
     cmp edx, ecx
     jae .jeb_ok
     mov al, byte [rsi + rdx]
-    mov byte [r14 + r15 + rdx], al
+    mov byte [r8 + rdx], al
     inc edx
     jmp .jeb_loop
 .jeb_ok:
@@ -369,8 +440,8 @@ ks_pred_compile_x64:
     inc r12
     mov [rbx + J_CUR_OP], eax
 
-    cmp eax, ks.KSP_OP_RET
-    je .j_ret
+    test eax, eax
+    jz .j_ret
     cmp eax, ks.KSP_OP_PUSH_U8
     je .j_push_u8
     cmp eax, ks.KSP_OP_PUSH_U32
@@ -478,7 +549,6 @@ ks_pred_compile_x64:
     movzx esi, byte [r12]
     inc r12
     mov eax, ks.KS_VAL_BOOL
-    jmp .j_push_imm64_from_esi
 .j_push_imm64_from_esi:
     // eax = tag, rsi = zero-extended value
     mov edx, [rbx + J_DEPTH]
@@ -1133,7 +1203,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 1], 0x01
     mov byte [r14 + r15 + 2], 0xc8          // add rax, rcx
     add r15, 3
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_sub:
@@ -1144,7 +1214,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 1], 0x29
     mov byte [r14 + r15 + 2], 0xc8          // sub rax, rcx
     add r15, 3
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_mul:
@@ -1153,7 +1223,7 @@ ks_pred_compile_x64:
     ja .j_buf_small
     mov dword [r14 + r15], 0xc1af0f48       // imul rax, rcx
     add r15, 4
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_udiv:
@@ -1175,7 +1245,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 3], 0xf7
     mov byte [r14 + r15 + 4], 0xf1
     add r15, 5
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_umod:
@@ -1199,7 +1269,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 6], 0x89
     mov byte [r14 + r15 + 7], 0xd0          // mov rax, rdx
     add r15, 8
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_sdiv:
@@ -1287,7 +1357,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 1], 0x21
     mov byte [r14 + r15 + 2], 0xc8          // and rax, rcx
     add r15, 3
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_bit_or:
@@ -1298,7 +1368,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 1], 0x09
     mov byte [r14 + r15 + 2], 0xc8          // or rax, rcx
     add r15, 3
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_bit_xor:
@@ -1309,7 +1379,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 1], 0x31
     mov byte [r14 + r15 + 2], 0xc8          // xor rax, rcx
     add r15, 3
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_shl:
@@ -1320,7 +1390,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 1], 0xd3
     mov byte [r14 + r15 + 2], 0xe0          // shl rax, cl
     add r15, 3
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_shr:
@@ -1331,7 +1401,7 @@ ks_pred_compile_x64:
     mov byte [r14 + r15 + 1], 0xd3
     mov byte [r14 + r15 + 2], 0xe8          // shr rax, cl
     add r15, 3
-    mov esi, ks.KS_VAL_U64
+    xor esi, esi
     jmp .j_bin_store_tag
 
 .j_sar:

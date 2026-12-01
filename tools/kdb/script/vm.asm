@@ -583,7 +583,8 @@ ks_op_sdiv:
     cmp r9, -1
     je .sdiv_store                          // wraps to INT64_MIN in rax
 .sdiv_ok:
-    cqo
+    mov rdx, rax
+    sar rdx, 63
     idiv r9
 .sdiv_store:
     mov dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_I64
@@ -638,7 +639,8 @@ ks_op_smod:
     xor edx, edx
     jmp .smod_store
 .smod_ok:
-    cqo
+    mov rdx, rax
+    sar rdx, 63
     idiv r9
 .smod_store:
     mov dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_I64
@@ -652,7 +654,9 @@ ks_op_neg:
     je ks_vm_next
     cmp eax, ks.KS_VAL_U32
     ja ks_vm_err_type
-    neg qword [rbp - 16 + ks.KsVal.val]
+    mov r8, [rbp - 16 + ks.KsVal.val]
+    neg r8
+    mov [rbp - 16 + ks.KsVal.val], r8
     mov dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_I64
     mov dword [rbp - 16 + ks.KsVal.aux], 0
     jmp ks_vm_next
@@ -1626,30 +1630,31 @@ ks_op_emit:
     cmp eax, ks.KS_VAL_ADDR
     je .emit_addr
     // Unsigned integer (U64/U8/U16/U32)
-    mov rdi, [rbp + ks.KsVal.val]
-    lea rsi, [r14 + VM_FMT_BUF]
-    mov edx, 128
+    lea rdi, [r14 + VM_FMT_BUF]
+    mov esi, 128
+    mov rdx, [rbp + ks.KsVal.val]
     call fmt.u64_dec
-    mov rsi, rax
+    lea rsi, [r14 + VM_FMT_BUF]
+    mov edx, eax
     jmp .emit_send
 .emit_i64:
-    mov rdi, [rbp + ks.KsVal.val]
-    lea rsi, [r14 + VM_FMT_BUF]
-    mov edx, 128
+    lea rdi, [r14 + VM_FMT_BUF]
+    mov esi, 128
+    mov rdx, [rbp + ks.KsVal.val]
     call fmt.i64_dec
-    mov rsi, rax
+    lea rsi, [r14 + VM_FMT_BUF]
+    mov edx, eax
     jmp .emit_send
 .emit_addr:
     // Format as "0x<hex>"
-    lea rsi, [r14 + VM_FMT_BUF + 2]
-    mov rdi, [rbp + ks.KsVal.val]
-    mov edx, 120
+    mov byte [r14 + VM_FMT_BUF], '0'
+    mov byte [r14 + VM_FMT_BUF + 1], 'x'
+    lea rdi, [r14 + VM_FMT_BUF + 2]
+    mov esi, 120
+    mov rdx, [rbp + ks.KsVal.val]
     call fmt.u64_hex
-    sub rax, 2
-    mov byte [rax], '0'
-    mov byte [rax + 1], 'x'
-    add rdx, 2
-    mov rsi, rax
+    lea rsi, [r14 + VM_FMT_BUF]
+    lea edx, [eax + 2]
     jmp .emit_send
 .emit_bool:
     cmp qword [rbp + ks.KsVal.val], 0
@@ -1692,19 +1697,19 @@ ks_op_assert:
     sub rbp, 16
     mov eax, [rbp + ks.KsVal.tag]
     cmp eax, ks.KS_VAL_UNKNOWN
-    je .assert_inconclusive
+    je ks_vm_assert_inconclusive
     cmp eax, ks.KS_VAL_BOOL
     jne ks_vm_err_type
     cmp qword [rbp + ks.KsVal.val], 0
-    je .assert_failed
+    je ks_vm_assert_failed
     inc dword [r14 + VM_ASSERT_OK]
     jmp ks_vm_next
-.assert_inconclusive:
+ks_vm_assert_inconclusive:
     mov [r14 + VM_MSG_OFF], ecx
     mov [r14 + VM_MSG_LEN], edx
     mov eax, ks.KS_ERR_INCONCLUSIVE
     jmp ks_vm_finish
-.assert_failed:
+ks_vm_assert_failed:
     mov [r14 + VM_MSG_OFF], ecx
     mov [r14 + VM_MSG_LEN], edx
     mov eax, ks.KS_ERR_ASSERT_FAIL
@@ -1717,11 +1722,11 @@ ks_op_assert_dyn:
     mov edx, [rbp + 16 + ks.KsVal.aux]      // msg_len
     xor ecx, ecx
     cmp eax, ks.KS_VAL_UNKNOWN
-    je .assert_inconclusive
+    je ks_vm_assert_inconclusive
     cmp eax, ks.KS_VAL_BOOL
     jne ks_vm_err_type
     cmp qword [rbp + ks.KsVal.val], 0
-    je .assert_failed
+    je ks_vm_assert_failed
     inc dword [r14 + VM_ASSERT_OK]
     jmp ks_vm_next
 

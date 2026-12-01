@@ -224,8 +224,8 @@ ks_pred_verify_stub:
     ja .pv_bad_img
 
 .pv_chk_ret:
-    cmp eax, ks.KSP_OP_RET
-    jne .pv_loop
+    test eax, eax
+    jnz .pv_loop
     // Must be at exact end with depth == 1
     cmp ecx, r9d
     jne .pv_bad_img
@@ -339,8 +339,8 @@ ks_pred_compile_stub:
     mov ecx, [r13 + ks.KsInsn.imm32]
     add r13, 8
 
-    cmp eax, ks.OP_NOP
-    je .pc_loop
+    test eax, eax
+    jz .pc_loop
     cmp eax, ks.OP_HALT
     je .pc_ret_op
     cmp eax, ks.OP_RET
@@ -379,7 +379,6 @@ ks_pred_compile_stub:
 
 .pc_map_alu:
     add eax, ks.KSP_OP_ADD - ks.OP_ADD
-    jmp .pc_emit1
 
 .pc_emit1:
     cmp r15, [rsp + PC_CAP]
@@ -515,7 +514,7 @@ ks_pred_compile_stub:
     add r15, 2
     jmp .pc_loop
 .pc_c_chk32:
-    mov r9, 0xffffffff
+    mov r9d, 0xffffffff
     cmp r8, r9
     ja .pc_c_u64
     lea rax, [r15 + 5]
@@ -673,17 +672,17 @@ ksp_ev_ret:
     cmp eax, ks.KS_VAL_UNKNOWN
     je .pe_ret_unk
     cmp eax, ks.KS_VAL_BYTES
-    je .pe_ret_err
+    je ksp_ev_err
     cmp qword [rbp - 16 + ks.KsVal.val], 0
     setne al
     movzx eax, al                           // KSP_RES_FALSE(0) or KSP_RES_TRUE(1)
-    jmp .pe_exit
+    jmp ksp_ev_exit
 .pe_ret_unk:
     mov eax, ks.KSP_RES_UNKNOWN
-    jmp .pe_exit
-.pe_ret_err:
+    jmp ksp_ev_exit
+ksp_ev_err:
     mov eax, ks.KSP_RES_ERROR
-.pe_exit:
+ksp_ev_exit:
     add rsp, PE_FRAME
     pop r15
     pop r14
@@ -766,7 +765,7 @@ ksp_ev_reg:
     mov r8, rbp
     call r11
     test rax, rax
-    js .pe_ret_err
+    js ksp_ev_err
     add rbp, 16
     jmp ksp_ev_next
 .pe_reg_unk:
@@ -778,23 +777,23 @@ ksp_ev_reg:
 
 ksp_ev_mem8:
     mov ecx, 1
-    jmp .pe_mem_do
+    jmp ksp_ev_mem_do
 ksp_ev_mem16:
     mov ecx, 2
-    jmp .pe_mem_do
+    jmp ksp_ev_mem_do
 ksp_ev_mem32:
     mov ecx, 4
-    jmp .pe_mem_do
+    jmp ksp_ev_mem_do
 ksp_ev_mem64:
     mov ecx, 8
-.pe_mem_do:
+ksp_ev_mem_do:
     mov eax, [rbp - 16 + ks.KsVal.tag]
     cmp eax, ks.KS_VAL_UNKNOWN
     je ksp_ev_next
     cmp eax, ks.KS_VAL_ADDR
     je .pe_m_addr
     cmp eax, ks.KS_VAL_U32
-    ja .pe_ret_err
+    ja ksp_ev_err
     xor esi, esi
     jmp .pe_m_bud
 .pe_m_addr:
@@ -803,11 +802,11 @@ ksp_ev_mem64:
     mov eax, [r14 + PE_MR_USED]
     inc eax
     cmp eax, [r14 + PE_MR_MAX]
-    ja .pe_ret_err
+    ja ksp_ev_err
     mov edx, [r14 + PE_MB_USED]
     add edx, ecx
     cmp edx, [r14 + PE_MB_MAX]
-    ja .pe_ret_err
+    ja ksp_ev_err
     mov [r14 + PE_MR_USED], eax
     mov [r14 + PE_MB_USED], edx
     mov r10, [r14 + PE_BIND]
@@ -821,7 +820,7 @@ ksp_ev_mem64:
     lea r8, [rbp - 16]
     call r11
     test rax, rax
-    js .pe_ret_err
+    js ksp_ev_err
     jmp ksp_ev_next
 .pe_m_unk:
     mov dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_UNKNOWN
@@ -929,7 +928,7 @@ ksp_ev_udiv:
     je ksp_ev_prop_b
     mov r9, [rbp + ks.KsVal.val]
     test r9, r9
-    jz .pe_ret_err
+    jz ksp_ev_err
     mov rax, [rbp - 16 + ks.KsVal.val]
     xor edx, edx
     div r9
@@ -948,7 +947,7 @@ ksp_ev_sdiv:
     je ksp_ev_prop_b
     mov r9, [rbp + ks.KsVal.val]
     test r9, r9
-    jz .pe_ret_err
+    jz ksp_ev_err
     mov rax, [rbp - 16 + ks.KsVal.val]
     mov r8, 0x8000000000000000
     cmp rax, r8
@@ -956,7 +955,8 @@ ksp_ev_sdiv:
     cmp r9, -1
     je .pesd_st
 .pesd_ok:
-    cqo
+    mov rdx, rax
+    sar rdx, 63
     idiv r9
 .pesd_st:
     mov dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_I64
@@ -974,7 +974,7 @@ ksp_ev_umod:
     je ksp_ev_prop_b
     mov r9, [rbp + ks.KsVal.val]
     test r9, r9
-    jz .pe_ret_err
+    jz ksp_ev_err
     mov rax, [rbp - 16 + ks.KsVal.val]
     xor edx, edx
     div r9
@@ -993,7 +993,7 @@ ksp_ev_smod:
     je ksp_ev_prop_b
     mov r9, [rbp + ks.KsVal.val]
     test r9, r9
-    jz .pe_ret_err
+    jz ksp_ev_err
     mov rax, [rbp - 16 + ks.KsVal.val]
     mov r8, 0x8000000000000000
     cmp rax, r8
@@ -1003,7 +1003,8 @@ ksp_ev_smod:
     xor edx, edx
     jmp .pesm_st
 .pesm_ok:
-    cqo
+    mov rdx, rax
+    sar rdx, 63
     idiv r9
 .pesm_st:
     mov dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_I64
@@ -1014,7 +1015,9 @@ ksp_ev_smod:
 ksp_ev_neg:
     cmp dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_UNKNOWN
     je ksp_ev_next
-    neg qword [rbp - 16 + ks.KsVal.val]
+    mov r8, [rbp - 16 + ks.KsVal.val]
+    neg r8
+    mov [rbp - 16 + ks.KsVal.val], r8
     mov dword [rbp - 16 + ks.KsVal.tag], ks.KS_VAL_I64
     mov dword [rbp - 16 + ks.KsVal.aux], 0
     jmp ksp_ev_next

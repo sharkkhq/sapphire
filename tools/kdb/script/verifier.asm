@@ -531,7 +531,6 @@ ks_verify:
     ja .err_bad_img_wi
     mov r9d, r8d
     neg r9d                                 // delta = -arg_count
-    jmp .apply_stack
 
 .apply_stack:
     // Check underflow: r15d >= r8d
