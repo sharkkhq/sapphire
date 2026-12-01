@@ -162,8 +162,9 @@ _gp_emit_wait_reg_mem:
     // PKT3(PKT3_WAIT_REG_MEM=0x3c, count=5) = 0xc0053c00
     mov dword [r10 + r9*4 + 0], 0xc0053c00
     mov dword [r10 + r9*4 + 4], esi
-    shr edx, 2
-    mov dword [r10 + r9*4 + 8], edx
+    mov eax, edx
+    shr eax, 2
+    mov dword [r10 + r9*4 + 8], eax
     mov dword [r10 + r9*4 + 12], 0
     mov dword [r10 + r9*4 + 16], ecx
     mov dword [r10 + r9*4 + 20], r8d
@@ -230,7 +231,7 @@ gpuperf_pm4_counters_begin:
     call apm4.amd_pm4_emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.SQ_PERFCOUNTER3_SELECT
-    mov edx, gpabi.SQ_SEL_INSTS_TEX_LOAD
+    mov edx, gpabi.SQ_SEL_INSTS_FLAT
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
     // TCP (L0): REQ, REQ_MISS
@@ -659,14 +660,10 @@ gpuperf_pm4_spm_start:
     mov r14d, ecx
     mov r15d, r8d
 
-    // Inhibit clockgating & reset perfmon
+    // Inhibit clockgating (do not reset discrete PERFMON_STATE if already counting)
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     mov edx, 1
-    call apm4.amd_pm4_emit_set_uconfig_reg1
-    mov rdi, rbx
-    mov esi, apreg.CP_PERFMON_CNTL
-    xor edx, edx
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
     // RLC_SPM_PERFMON_CNTL = (interval << 16) | ring_mode(0)
@@ -753,10 +750,10 @@ gpuperf_pm4_spm_start:
     dec r14d
     jnz .spm_z
 
-    // Start SPM: CP_PERFMON_CNTL = SPM_START (1 << 4)
+    // Start SPM: CP_PERFMON_CNTL = PERFMON_START(1) | SPM_START(1 << 4)
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
-    mov edx, (1 << 4)
+    mov edx, gpabi.CP_PERFMON_START | (1 << 4)
     call apm4.amd_pm4_emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
@@ -794,11 +791,7 @@ gpuperf_pm4_spm_stop:
     call apm4.amd_pm4_emit_set_sh_reg1
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
-    mov edx, (2 << 4)                       // SPM_STOP
-    call apm4.amd_pm4_emit_set_uconfig_reg1
-    mov rdi, rbx
-    mov esi, apreg.CP_PERFMON_CNTL
-    xor edx, edx                            // DISABLE_AND_RESET
+    mov edx, gpabi.CP_PERFMON_START | (2 << 4) // keep discrete counting, SPM_STOP
     call apm4.amd_pm4_emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
@@ -909,12 +902,21 @@ gpuperf_compute_metrics:
     //   else if valu >= 8 * max(1, vmem) && l0_req < valu -> ALU-bound
     //   else if vmem > 0 && (valu < 4 * vmem || l2_req >= valu) -> MEM-bound
     //   else -> BALANCED
-    mov ecx, gpabi.GPUPERF_BOUND_IDLE
+    xor ecx, ecx
     mov r10, r8
     or r10, r9
     or r10, qword [rsi + gpabi.GpuPerfMetrics.l2_req]
     jz .cm_store_bound
 
+    // Check MEM-bound first if TA (texture/memory address unit) is busy >= 50% of active GPU cycles
+    mov r10, qword [rdi + gpabi.GPUPERF_SLOT_TA_BUSY * 8]
+    shl r10, 1
+    mov r11, qword [rsi + gpabi.GpuPerfMetrics.gpu_cycles]
+    test r11, r11
+    jz .cm_chk_ratio
+    cmp r10, r11
+    jae .cm_mem
+.cm_chk_ratio:
     // Check ALU-bound: valu_to_mem_x10 >= 80 (8.0x VALU per VMEM)
     cmp eax, 80
     jae .cm_alu

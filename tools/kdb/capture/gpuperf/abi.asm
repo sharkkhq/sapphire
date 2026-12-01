@@ -55,6 +55,7 @@ GPUB_SPI   = 6
 GRBM_SEL_GUI_ACTIVE           = 0x002
 SQ_SEL_WAVES                  = 0x004
 SQ_SEL_INSTS_ALL              = 0x031
+SQ_SEL_INSTS_FLAT             = 0x036
 SQ_SEL_INSTS_LDS              = 0x03b
 SQ_SEL_INSTS_SALU             = 0x03c
 SQ_SEL_INSTS_SMEM             = 0x03d

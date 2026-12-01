@@ -61,8 +61,7 @@ spm_decode_ring:
     mov dword [r14 + gpabi.SpmDecodeResult.bytes_written], eax
 
     // Clamp to ring_cap - 32
-    mov rcx, rsi
-    sub rcx, 32
+    lea rcx, [rsi - 32]
     mov r8d, eax
     cmp r8, rcx
     jbe .sd_no_ovf

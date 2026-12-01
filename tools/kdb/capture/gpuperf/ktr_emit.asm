@@ -148,7 +148,7 @@ gpuperf_ktr_emit_counters:
 
     mov rdi, qword [rbx + GpuPerfKtrCtx.writer]
     mov rsi, rsp
-    call wr.ktr_writer_push_event
+    call wr.ktr_writer_append_event
     test rax, rax
     jnz .ec_err
 
@@ -231,7 +231,7 @@ gpuperf_ktr_emit_sqtt:
 
     mov rdi, qword [rbx + GpuPerfKtrCtx.writer]
     mov rsi, rsp
-    call wr.ktr_writer_push_event
+    call wr.ktr_writer_append_event
     test rax, rax
     jnz .es_err
     inc qword [rbx + GpuPerfKtrCtx.events_sent]
@@ -284,7 +284,7 @@ gpuperf_ktr_emit_sqtt:
 
     mov rdi, qword [rbx + GpuPerfKtrCtx.writer]
     mov rsi, rsp
-    call wr.ktr_writer_push_event
+    call wr.ktr_writer_append_event
     test rax, rax
     jnz .es_err
     inc qword [rbx + GpuPerfKtrCtx.events_sent]
@@ -351,7 +351,7 @@ gpuperf_ktr_emit_spm:
 
     mov rdi, qword [rbx + GpuPerfKtrCtx.writer]
     mov rsi, rsp
-    call wr.ktr_writer_push_event
+    call wr.ktr_writer_append_event
     test rax, rax
     jnz .ep_err
     inc qword [rbx + GpuPerfKtrCtx.events_sent]

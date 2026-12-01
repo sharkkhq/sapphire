@@ -14,7 +14,8 @@
 import "../../../../std/gpu/amd/pm4.asm" as apm4
 import "../../../../std/gpu/amd/pm4_regs.asm" as apm4r
 import "../../../../std/gpu/amd/gfx10_regs.asm" as ag10r
-import "../../target/linux/drm_abi.asm" as dabi
+import "../../../../std/gpu/amd/compute.asm" as acs
+import "../../../../std/abi/drm.asm" as drm
 import "../../core/effects.asm" as eff
 import "abi.asm" as gpabi
 import "pm4_emit.asm" as gppm4
@@ -114,7 +115,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 256
         stack_net 0
     end
     contract gpuperf_live_close
@@ -128,14 +129,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 192
         stack_net 0
     end
     contract gpuperf_live_profile_shader
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 256
+        stack_max 512
         stack_net 0
     end
     contract gpuperf_live_probe_kfd_pmc
@@ -149,7 +150,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 608
         stack_net 0
     end
 end
@@ -247,7 +248,7 @@ gpuperf_live_open:
     mov dword [rsp + 8], 0
     mov dword [rsp + 12], 0
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_CTX
+    mov esi, drm.DRM_IOCTL_AMDGPU_CTX
     mov rdx, rsp
     call _gp_ioctl
     test rax, rax
@@ -264,7 +265,7 @@ gpuperf_live_open:
     mov dword [rsp + 8], eax
     mov dword [rsp + 12], 0
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_CTX
+    mov esi, drm.DRM_IOCTL_AMDGPU_CTX
     mov rdx, rsp
     call _gp_ioctl
     test rax, rax
@@ -290,7 +291,7 @@ gpuperf_live_open:
     mov qword [rsp + 16], 2
     mov qword [rsp + 24], 0x41
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_GEM_CREATE
+    mov esi, drm.DRM_IOCTL_AMDGPU_GEM_CREATE
     mov rdx, rsp
     call _gp_ioctl
     test rax, rax
@@ -302,7 +303,7 @@ gpuperf_live_open:
     mov dword [rsp + 0], eax
     mov dword [rsp + 4], 0
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_GEM_MMAP
+    mov esi, drm.DRM_IOCTL_AMDGPU_GEM_MMAP
     mov rdx, rsp
     call _gp_ioctl
     test rax, rax
@@ -335,7 +336,7 @@ gpuperf_live_open:
     mov qword [rsp + 24], 0
     mov qword [rsp + 32], GP_BO_SIZE
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_GEM_VA
+    mov esi, drm.DRM_IOCTL_AMDGPU_GEM_VA
     mov rdx, rsp
     call _gp_ioctl
     test rax, rax
@@ -393,7 +394,7 @@ gpuperf_live_close:
     mov qword [rsp + 16], GP_BO_GPUVA
     mov qword [rsp + 32], GP_BO_SIZE
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_GEM_VA
+    mov esi, drm.DRM_IOCTL_AMDGPU_GEM_VA
     mov rdx, rsp
     call _gp_ioctl
     mov qword [rbx + GpuPerfLiveDev.bo_gpuva], 0
@@ -414,7 +415,7 @@ gpuperf_live_close:
     mov dword [rsp + 0], eax
     mov dword [rsp + 4], 0
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_GEM_CLOSE
+    mov esi, drm.DRM_IOCTL_GEM_CLOSE
     mov rdx, rsp
     call _gp_ioctl
     mov dword [rbx + GpuPerfLiveDev.bo_handle], 0
@@ -428,7 +429,7 @@ gpuperf_live_close:
     mov dword [rsp + 8], eax
     mov dword [rsp + 12], 0
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_CTX
+    mov esi, drm.DRM_IOCTL_AMDGPU_CTX
     mov rdx, rsp
     call _gp_ioctl
     mov dword [rbx + GpuPerfLiveDev.ctx_id], 0
@@ -492,7 +493,7 @@ gpuperf_live_submit_wait:
     mov qword [rsp + 72], rax
 
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_CS
+    mov esi, drm.DRM_IOCTL_AMDGPU_CS
     lea rdx, [rsp + 56]
     call _gp_ioctl
     test rax, rax
@@ -513,7 +514,7 @@ gpuperf_live_submit_wait:
     mov dword [rsp + 108], eax
 
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, dabi.DRM_IOCTL_AMDGPU_WAIT_CS
+    mov esi, drm.DRM_IOCTL_AMDGPU_WAIT_CS
     lea rdx, [rsp + 80]
     call _gp_ioctl
     test rax, rax
@@ -535,23 +536,24 @@ gpuperf_live_submit_wait:
     ret
 
 // gpuperf_live_profile_shader(rdi=GpuPerfLiveDev*, rsi=shader_bytes*, edx=shader_size,
-//                             ecx=grid_x, r8d=flags (bit0=sqtt, bit1=spm), r9d=vgpr_blocks) -> rax=0 ok
-// Uploads shader to GP_OFF_SHADER, dispatches (grid_x,1,1) local_x=64 (Wave32) wrapped with
-// exact per-dispatch perf counters (+ optional SQTT + optional SPM) in one compute IB.
+//                             ecx=grid_x, r8d=flags (bit0=sqtt, bit1=spm), r9d=vgprs) -> rax=0 ok
+// Uploads shader to GP_OFF_SHADER, dispatches (grid_x,1,1) local_x=64 (Wave32) via
+// std/gpu/amd/compute.asm:amd_cs_emit_dispatch, wrapped with exact per-dispatch perf counters
+// (+ optional SQTT + optional SPM) in one compute IB.
 gpuperf_live_profile_shader:
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 96                     // [rsp+0..24): AmdPm4Stream, [rsp+24..48): saved args
+    sub rsp, 192                    // [rsp+0..24): AmdPm4Stream, [rsp+32..136): AmdCsDispatchDesc (104B)
     mov rbx, rdi                    // dev
     mov r12d, ecx                   // grid_x
     mov r13d, r8d                   // flags
-    mov r14d, r9d                   // vgpr_blocks (0 -> default 4 = 32 VGPRs)
+    mov r14d, r9d                   // vgprs (0 -> default 32)
     test r14d, r14d
     jnz .ps_vg_ok
-    mov r14d, 4
+    mov r14d, 32
 .ps_vg_ok:
     mov r15, qword [rbx + GpuPerfLiveDev.bo_cpu]
 
@@ -559,7 +561,6 @@ gpuperf_live_profile_shader:
     cmp edx, 4096
     ja .ps_einval
     lea rdi, [r15 + GP_OFF_SHADER]
-    // rsi = shader_bytes*
     mov ecx, edx
     rep movsb
 
@@ -595,7 +596,14 @@ gpuperf_live_profile_shader:
     call gppm4.gpuperf_pm4_sqtt_start
 .ps_no_sqtt1:
 
-    // 2. Optional SPM start (if flags & 2 && vmid_reserved)
+    // 2. Begin discrete perf counters
+    lea rdi, [rsp + 0]
+    mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
+    add rsi, GP_OFF_CNTRS
+    mov edx, 1                      // is_compute = 1
+    call gppm4.gpuperf_pm4_counters_begin
+
+    // 3. Optional SPM start AFTER counters_begin (so CP_PERFMON_CNTL keeps both PERFMON_START|SPM_START)
     test r13d, 2
     jz .ps_no_spm1
     cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
@@ -609,137 +617,38 @@ gpuperf_live_profile_shader:
     call gppm4.gpuperf_pm4_spm_start
 .ps_no_spm1:
 
-    // 3. Begin discrete perf counters
-    lea rdi, [rsp + 0]
-    mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
-    add rsi, GP_OFF_CNTRS
-    mov edx, 1                      // is_compute = 1
-    call gppm4.gpuperf_pm4_counters_begin
-
-    // 4. Program compute shader state & dispatch (grid_x, 1, 1) local_x=64 Wave32
-    // Invalidate caches
-    lea rdi, [rsp + 0]
-    mov esi, apm4r.GCR_GLI_INV_ALL | apm4r.GCR_GLK_INV | apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV | apm4r.GCR_GL2_INV | apm4r.GCR_GL2_WB
-    xor edx, edx
-    call apm4.amd_pm4_emit_acquire_mem
-
-    // COMPUTE_PGM_LO/HI = (bo_gpuva + GP_OFF_SHADER) >> 8
+    // 4. Build AmdCsDispatchDesc at [rsp+32] and emit via std/gpu/amd/compute.asm
+    lea rdi, [rsp + 32]
+    xor eax, eax
+    mov ecx, 13                     // 104 / 8 = 13 qwords
+    rep stosq
     mov rax, qword [rbx + GpuPerfLiveDev.bo_gpuva]
-    add rax, GP_OFF_SHADER
-    shr rax, 8
-    mov qword [rsp + 24], rax
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_PGM_LO
-    mov edx, eax
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_PGM_HI
-    mov rax, qword [rsp + 24]
-    shr rax, 32
-    mov edx, eax
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
+    lea rcx, [rax + GP_OFF_SHADER]
+    mov qword [rsp + 32 + acs.AmdCsDispatchDesc.shader_gpu_va], rcx
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.vgprs], r14d
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.lds_blocks], 0
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.local_x], 64
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.local_y], 1
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.local_z], 1
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.grid_x], r12d
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.grid_y], 1
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.grid_z], 1
+    // buf0 = bo_gpuva + 0x06000 (20 KiB), buf1 = bo_gpuva + 0x0b000 (20 KiB)
+    lea rcx, [rax + GP_OFF_WORK_DATA]
+    mov qword [rsp + 32 + acs.AmdCsDispatchDesc.buf_va + 0], rcx
+    lea rcx, [rax + GP_OFF_WORK_DATA + 0x5000]
+    mov qword [rsp + 32 + acs.AmdCsDispatchDesc.buf_va + 8], rcx
+    // uniform[0] = 64 (default iteration count)
+    mov dword [rsp + 32 + acs.AmdCsDispatchDesc.uniforms + 0], 64
 
-    // COMPUTE_PGM_RSRC1: vgpr_blocks | (sgpr_blocks=2 << 6) | FLOAT_MODE(0xc0 << 12) | DX10_CLAMP | WGP_MODE | MEM_ORDERED | FWD_PROGRESS
-    mov edx, r14d
-    and edx, 0x3f
-    or edx, (2 << 6) | (0xc0 << 12) | (1 << 21) | (1 << 29) | (1 << 30) | (1 << 31)
     lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_PGM_RSRC1
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
+    lea rsi, [rsp + 32]
+    call acs.amd_cs_emit_dispatch
+    test rax, rax
+    jz .ps_einval
 
-    // COMPUTE_PGM_RSRC2: USER_SGPR=16 (16<<1) | TGID_X_EN(1<<7)
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_PGM_RSRC2
-    mov edx, (16 << 1) | (1 << 7)
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-
-    // COMPUTE_PGM_RSRC3 = 0, COMPUTE_RESOURCE_LIMITS = 0, COMPUTE_TMPRING_SIZE = 0
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_PGM_RSRC3
-    xor edx, edx
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_RESOURCE_LIMITS
-    xor edx, edx
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_TMPRING_SIZE
-    xor edx, edx
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-
-    // COMPUTE_NUM_THREAD_X=64, Y=1, Z=1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_NUM_THREAD_X
-    mov edx, 64
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_NUM_THREAD_Y
-    mov edx, 1
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_NUM_THREAD_Z
-    mov edx, 1
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-
-    // COMPUTE_USER_DATA_0/1 = work_data_va (s0..s1), USER_DATA_2/3 = work_data_va + 0x4000 (s2..s3)
-    mov rax, qword [rbx + GpuPerfLiveDev.bo_gpuva]
-    add rax, GP_OFF_WORK_DATA
-    mov qword [rsp + 32], rax
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_USER_DATA_0
-    mov edx, eax
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_USER_DATA_1
-    mov rax, qword [rsp + 32]
-    shr rax, 32
-    mov edx, eax
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-
-    mov rax, qword [rsp + 32]
-    add rax, 0x4000
-    mov qword [rsp + 40], rax
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_USER_DATA_2
-    mov edx, eax
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-    lea rdi, [rsp + 0]
-    mov esi, ag10r.COMPUTE_USER_DATA_3
-    mov rax, qword [rsp + 40]
-    shr rax, 32
-    mov edx, eax
-    mov ecx, 1
-    call apm4.amd_pm4_emit_set_sh_reg1
-
-    // DISPATCH_DIRECT(grid_x, 1, 1, initiator=0x8005 Wave32|CS_EN|FORCE_START_AT_000)
-    lea rdi, [rsp + 0]
-    mov esi, r12d
-    mov edx, 1
-    mov ecx, 1
-    mov r8d, 0x8005
-    call apm4.amd_pm4_emit_dispatch_direct
-
-    // 5. End discrete perf counters
-    lea rdi, [rsp + 0]
-    mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
-    add rsi, GP_OFF_CNTRS
-    mov edx, 1
-    call gppm4.gpuperf_pm4_counters_end
-
-    // 6. Optional SPM stop
+    // Reset CP_PERFMON_CNTL only if not running alongside counters? No, reset SPM_PERFMON_STATE before counters_end.
+    // 5. Optional SPM stop BEFORE counters_end (so counters_end's CP_PERFMON_CNTL doesn't reset SPM prematurely)
     test r13d, 2
     jz .ps_no_spm2
     cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
@@ -748,6 +657,13 @@ gpuperf_live_profile_shader:
     mov esi, 1
     call gppm4.gpuperf_pm4_spm_stop
 .ps_no_spm2:
+
+    // 6. End discrete perf counters
+    lea rdi, [rsp + 0]
+    mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
+    add rsi, GP_OFF_CNTRS
+    mov edx, 1
+    call gppm4.gpuperf_pm4_counters_end
 
     // 7. Optional SQTT stop & info copy
     test r13d, 1
@@ -778,7 +694,7 @@ gpuperf_live_profile_shader:
 .ps_einval:
     mov rax, -22
 .ps_ret:
-    add rsp, 96
+    add rsp, 192
     pop r15
     pop r14
     pop r13
@@ -902,7 +818,7 @@ gpuperf_live_trace_prog:
 
     // Child: PTRACE_TRACEME + execve
     mov eax, GP_SYS_PTRACE
-    mov edi, GP_PTRACE_TRACEME
+    xor edi, edi                    // GP_PTRACE_TRACEME (0)
     xor esi, esi
     xor edx, edx
     xor r10d, r10d
@@ -977,7 +893,7 @@ gpuperf_live_trace_prog:
     cmp qword [rsp + 120], GP_SYS_IOCTL
     jne .tp_loop
     mov rax, qword [rsp + 104]      // rsi = request
-    cmp eax, dabi.DRM_IOCTL_AMDGPU_CS
+    cmp eax, drm.DRM_IOCTL_AMDGPU_CS
     jne .tp_loop
 
     // Toggle entry/exit of CS ioctl

@@ -6,7 +6,9 @@
 
 import "../../platform/linux/io.asm" as io
 import "../../api/event.asm" as ev
+import "../../trace/format.asm" as kfmt
 import "../../trace/reader.asm" as rdr
+import "../../trace/linux_io.asm" as lio
 import "../../export/perfetto.asm" as pf
 import "abi.asm" as gpabi
 import "pm4_emit.asm" as gppm4
@@ -28,7 +30,7 @@ if_arch x86_64
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 88
         stack_net 0
     end
     contract gpuperf_format_metrics
@@ -63,14 +65,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 560
         stack_net 0
     end
     contract _gpf_emit_te_u64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 560
         stack_net 0
     end
     contract gpuperf_export_perfetto
@@ -122,7 +124,7 @@ s_sqtt_m_vmem:    byte " VMEM=", 0
 s_sqtt_m_lds:     byte " LDS=", 0
 s_sqtt_m_wait:    byte " WAITCNT=", 0
 s_sqtt_attr_hdr:  byte "  kdbg attributed insts (first 8):", 10, 0
-s_sqtt_attr_pre:  byte "    pc=0x", 0
+s_sqtt_attr_pre:  byte "    pc=", 0
 s_sqtt_attr_ln:   byte " line=", 0
 s_sqtt_attr_st:   byte " stall=", 0
 s_sqtt_attr_dur:  byte " dur=", 0
@@ -189,11 +191,11 @@ _gp_print_pct_x10:
     div ecx
     mov ebx, edx
     mov edi, eax
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_dot]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, ebx
-    call io.print_u64
+    call io.write_dec64
     pop rbx
     ret
 
@@ -205,7 +207,7 @@ gpuperf_format_metrics:
     mov r12, rsi
 
     lea rdi, [rel s_gp_hdr]
-    call io.print_cstr
+    call io.write_cstr
     mov eax, dword [rbx + gpabi.GpuPerfMetrics.evidence_class]
     cmp eax, gpabi.GPUPERF_EVID_EXACT_DISPATCH
     je .fm_ex
@@ -224,100 +226,100 @@ gpuperf_format_metrics:
 .fm_sa:
     lea rdi, [rel s_evid_sampled]
 .fm_ev_p:
-    call io.print_cstr
+    call io.write_cstr
 
     lea rdi, [rel s_lbl_dur]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.duration_ns]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_lbl_cyc]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.gpu_cycles]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_lbl_waves]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.waves]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_lbl_valu]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.valu_insts]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_lbl_salu]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.salu_insts]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_lbl_vmem]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.vmem_insts]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_lbl_l0]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.l0_req]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_lbl_hit]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.GpuPerfMetrics.l0_hit_x10]
     call _gp_print_pct_x10
     lea rdi, [rel s_pct_nl]
-    call io.print_cstr
+    call io.write_cstr
 
     lea rdi, [rel s_lbl_l1]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.l1_req]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_lbl_hit]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.GpuPerfMetrics.l1_hit_x10]
     call _gp_print_pct_x10
     lea rdi, [rel s_pct_nl]
-    call io.print_cstr
+    call io.write_cstr
 
     lea rdi, [rel s_lbl_l2]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.GpuPerfMetrics.l2_req]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_lbl_hit]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.GpuPerfMetrics.l2_hit_x10]
     call _gp_print_pct_x10
     lea rdi, [rel s_pct_nl]
-    call io.print_cstr
+    call io.write_cstr
 
     test r12, r12
     jz .fm_no_raw
     lea rdi, [rel s_lbl_ta]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [r12 + gpabi.GPUPERF_SLOT_TA_BUSY * 8]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_lbl_spi]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [r12 + gpabi.GPUPERF_SLOT_SPI_BUSY * 8]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 .fm_no_raw:
 
     lea rdi, [rel s_lbl_ratio]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.GpuPerfMetrics.valu_to_mem_x10]
     call _gp_print_pct_x10
-    call io.print_nl
+    call io.write_nl
 
     lea rdi, [rel s_lbl_bound]
-    call io.print_cstr
+    call io.write_cstr
     mov eax, dword [rbx + gpabi.GpuPerfMetrics.bound_class]
     cmp eax, gpabi.GPUPERF_BOUND_ALU
     je .fm_balu
@@ -336,7 +338,7 @@ gpuperf_format_metrics:
 .fm_bbal:
     lea rdi, [rel s_bnd_bal]
 .fm_bp:
-    call io.print_cstr
+    call io.write_cstr
 
     pop r12
     pop rbx
@@ -350,80 +352,80 @@ gpuperf_format_sqtt:
     mov rbx, rdi
 
     lea rdi, [rel s_sqtt_hdr]
-    call io.print_cstr
+    call io.write_cstr
 
     lea rdi, [rel s_sqtt_ver]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.SqttDecodeState.tt_version]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_sqtt_tok]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.SqttDecodeState.total_tokens]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_sqtt_drop]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.SqttDecodeState.dropped_packets]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_sqtt_waves]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.SqttDecodeState.waves_count]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_sqtt_occ]
-    call io.print_cstr
+    call io.write_cstr
     xor r12d, r12d
 .fs_occ_lp:
     cmp r12d, 4
     jae .fs_occ_done
     mov edi, dword [rbx + gpabi.SqttDecodeState.simd_peak_occ + r12*4]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_sp]
-    call io.print_cstr
+    call io.write_cstr
     inc r12d
     jmp .fs_occ_lp
 .fs_occ_done:
-    call io.print_nl
+    call io.write_nl
 
     lea rdi, [rel s_sqtt_insts]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.SqttDecodeState.insts_count]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_sqtt_stalls]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.SqttDecodeState.total_stalls]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     lea rdi, [rel s_sqtt_mix]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.SqttDecodeState.cat_counts + gpabi.SQTT_CAT_VALU * 8]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_sqtt_m_salu]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.SqttDecodeState.cat_counts + gpabi.SQTT_CAT_SALU * 8]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_sqtt_m_vmem]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.SqttDecodeState.cat_counts + gpabi.SQTT_CAT_VMEM * 8]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_sqtt_m_lds]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.SqttDecodeState.cat_counts + gpabi.SQTT_CAT_LDS * 8]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_sqtt_m_wait]
-    call io.print_cstr
+    call io.write_cstr
     mov rdi, qword [rbx + gpabi.SqttDecodeState.cat_counts + gpabi.SQTT_CAT_IMMED * 8]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
 
     // Print up to 8 .kdbg attributed instruction records
     mov r12, qword [rbx + gpabi.SqttDecodeState.insts_ptr]
@@ -447,32 +449,32 @@ gpuperf_format_sqtt:
     jne .fs_att_row
     push rcx
     lea rdi, [rel s_sqtt_attr_hdr]
-    call io.print_cstr
+    call io.write_cstr
     pop rcx
 .fs_att_row:
     inc qword [rsp]
     push rcx
     lea rdi, [rel s_sqtt_attr_pre]
-    call io.print_cstr
+    call io.write_cstr
     mov rcx, qword [rsp]
     mov rdi, qword [rcx + gpabi.SqttInstRec.pc]
-    call io.print_hex64
+    call io.write_hex64
     lea rdi, [rel s_sqtt_attr_ln]
-    call io.print_cstr
+    call io.write_cstr
     mov rcx, qword [rsp]
     mov edi, dword [rcx + gpabi.SqttInstRec.kdbg_line]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_sqtt_attr_st]
-    call io.print_cstr
+    call io.write_cstr
     mov rcx, qword [rsp]
     mov edi, dword [rcx + gpabi.SqttInstRec.stall_cycles]
-    call io.print_u64
+    call io.write_dec64
     lea rdi, [rel s_sqtt_attr_dur]
-    call io.print_cstr
+    call io.write_cstr
     mov rcx, qword [rsp]
     mov edi, dword [rcx + gpabi.SqttInstRec.duration]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
     pop rcx
 .fs_att_nxt:
     inc r13d
@@ -491,24 +493,24 @@ gpuperf_format_spm:
     push rbx
     mov rbx, rdi
     lea rdi, [rel s_spm_hdr]
-    call io.print_cstr
+    call io.write_cstr
     lea rdi, [rel s_spm_bytes]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.SpmDecodeResult.bytes_written]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
     lea rdi, [rel s_spm_samps]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.SpmDecodeResult.num_samples]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
     lea rdi, [rel s_spm_ovf]
-    call io.print_cstr
+    call io.write_cstr
     mov edi, dword [rbx + gpabi.SpmDecodeResult.overflowed]
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
     lea rdi, [rel s_spm_ts]
-    call io.print_cstr
+    call io.write_cstr
     mov rax, qword [rbx + gpabi.SpmDecodeResult.last_ts]
     mov rcx, qword [rbx + gpabi.SpmDecodeResult.first_ts]
     cmp rax, rcx
@@ -519,52 +521,73 @@ gpuperf_format_spm:
     xor eax, eax
 .fspm_p:
     mov rdi, rax
-    call io.print_u64
-    call io.print_nl
+    call io.write_dec64
+    call io.write_nl
     pop rbx
     ret
 
-// gpuperf_report_ktr(rdi=ktr_buf, rsi=ktr_len) -> rax=0 ok, <0 err
+// gpuperf_report_ktr(rdi=ktr_path_cstr, rsi=scratch_64k) -> rax=0 ok, <0 err
+// scratch_64k layout: [0..16384): reader scratch, [16384..32768): KtrEvent[256]
 gpuperf_report_ktr:
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 4608
-    // [rsp+0..128): KtrReader (88B)
+    push rbp
+    sub rsp, 512
+    // [rsp+0..96):    KtrReader (96B)
+    // [rsp+96..128):  KtrLinuxFile (24B)
     // [rsp+128..256): GpuPerfCounterBuf (128B)
     // [rsp+256..352): GpuPerfMetrics (96B)
-    // [rsp+352..416): KtrEvent (64B)
-    // [rsp+416..464): counters: [0]=cnt_ev, [8]=wav_ev, [16]=ins_ev, [24]=spm_ev, [32]=total_stalls, [40]=evid_class
-    // [rsp+512..4608): reader decode scratch (4096B)
-    mov r12, rdi
-    mov r13, rsi
+    // [rsp+352..448): KtrChunkHeader (96B)
+    // [rsp+448..496): counts: [0]=cnt_ev, [8]=wav_ev, [16]=ins_ev, [24]=spm_ev, [32]=total_stalls, [40]=evid_class
+    mov r12, rdi                    // path
+    mov r13, rsi                    // scratch_64k
 
-    // Zero counter buf + summary counts
     lea rdi, [rsp + 128]
     xor eax, eax
-    mov ecx, 42                     // (128 + 96 + 64 + 48) / 8 = 42 qwords
+    mov ecx, 46
     rep stosq
 
-    // Open KtrReader on memory buffer
-    lea rdi, [rsp + 0]
-    mov rsi, r12
-    mov rdx, r13
-    lea rcx, [rsp + 512]
-    mov r8d, 4096
-    call rdr.ktr_reader_open_mem
+    mov rdi, r12
+    xor esi, esi                    // read-only
+    call lio.ktr_linux_open
     test rax, rax
-    jnz .rk_err
+    js .rk_err
+    mov qword [rsp + 96 + lio.KtrLinuxFile.fd], rax
+    mov qword [rsp + 96 + lio.KtrLinuxFile.write_pos], 0
 
-.rk_loop:
+    lea rdi, [rsp + 0]
+    lea rsi, [rel lio.ktr_linux_io_vtable]
+    lea rdx, [rsp + 96]
+    mov rcx, r13
+    mov r8d, 16384
+    call rdr.ktr_reader_open
+    test rax, rax
+    jnz .rk_close_err
+
+.rk_chunk_lp:
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 352]
-    call rdr.ktr_reader_next_event
+    lea rdx, [r13 + 16384]
+    mov ecx, 256
+    call rdr.ktr_reader_next_chunk
+    cmp rax, kfmt.KTR_ERR_EOF
+    je .rk_eof
     test rax, rax
-    jnz .rk_eof
+    js .rk_close_err
+    movzx eax, word [rsp + 352 + kfmt.KtrChunkHeader.kind]
+    cmp eax, kfmt.KTR_CHUNK_EVENT_COLUMNS
+    jne .rk_chunk_lp
 
-    movzx eax, word [rsp + 352 + ev.KtrEvent.kind]
+    mov r14d, dword [rsp + 352 + kfmt.KtrChunkHeader.item_count]
+    xor r15d, r15d
+    lea rbp, [r13 + 16384]
+.rk_ev_lp:
+    cmp r15d, r14d
+    jae .rk_chunk_lp
+    movzx eax, word [rbp + ev.KtrEvent.kind]
     cmp eax, gpabi.EVT_GPU_COUNTER
     je .rk_cnt
     cmp eax, ev.EVT_GPU_WAVE
@@ -573,67 +596,70 @@ gpuperf_report_ktr:
     je .rk_ins
     cmp eax, gpabi.EVT_GPU_SPM_SAMPLE
     je .rk_spm
-    jmp .rk_loop
+    jmp .rk_ev_nxt
 
 .rk_cnt:
-    inc qword [rsp + 416]
-    mov rcx, qword [rsp + 352 + ev.KtrEvent.pc]
+    inc qword [rsp + 448]
+    mov rcx, qword [rbp + ev.KtrEvent.pc]
     cmp rcx, gpabi.GPUPERF_SLOT_COUNT
-    jae .rk_loop
-    mov rdx, qword [rsp + 352 + ev.KtrEvent.addr]
+    jae .rk_ev_nxt
+    mov rdx, qword [rbp + ev.KtrEvent.addr]
     add qword [rsp + 128 + rcx*8], rdx
-    mov rdx, qword [rsp + 352 + ev.KtrEvent.value]
-    mov qword [rsp + 456], rdx      // evid_class
-    jmp .rk_loop
-
+    mov rdx, qword [rbp + ev.KtrEvent.value]
+    mov qword [rsp + 488], rdx
+    jmp .rk_ev_nxt
 .rk_wav:
-    inc qword [rsp + 424]
-    jmp .rk_loop
-
+    inc qword [rsp + 456]
+    jmp .rk_ev_nxt
 .rk_ins:
-    inc qword [rsp + 432]
-    mov rdx, qword [rsp + 352 + ev.KtrEvent.addr]
-    add qword [rsp + 448], rdx      // total_stalls
-    jmp .rk_loop
-
+    inc qword [rsp + 464]
+    mov rdx, qword [rbp + ev.KtrEvent.addr]
+    add qword [rsp + 480], rdx
+    jmp .rk_ev_nxt
 .rk_spm:
-    inc qword [rsp + 440]
-    jmp .rk_loop
+    inc qword [rsp + 472]
+.rk_ev_nxt:
+    add rbp, ev.KtrEvent.SIZE
+    inc r15d
+    jmp .rk_ev_lp
 
 .rk_eof:
-    lea rdi, [rel s_ktr_hdr]
-    call io.print_cstr
-    lea rdi, [rel s_ktr_cnt_ev]
-    call io.print_cstr
-    mov rdi, qword [rsp + 416]
-    call io.print_u64
-    call io.print_nl
-    lea rdi, [rel s_ktr_wav_ev]
-    call io.print_cstr
-    mov rdi, qword [rsp + 424]
-    call io.print_u64
-    call io.print_nl
-    lea rdi, [rel s_ktr_ins_ev]
-    call io.print_cstr
-    mov rdi, qword [rsp + 432]
-    call io.print_u64
-    call io.print_nl
-    lea rdi, [rel s_ktr_spm_ev]
-    call io.print_cstr
-    mov rdi, qword [rsp + 440]
-    call io.print_u64
-    call io.print_nl
-    lea rdi, [rel s_ktr_stalls]
-    call io.print_cstr
-    mov rdi, qword [rsp + 448]
-    call io.print_u64
-    call io.print_nl
+    mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
+    call lio.ktr_linux_close
 
-    cmp qword [rsp + 416], 0
+    lea rdi, [rel s_ktr_hdr]
+    call io.write_cstr
+    lea rdi, [rel s_ktr_cnt_ev]
+    call io.write_cstr
+    mov rdi, qword [rsp + 448]
+    call io.write_dec64
+    call io.write_nl
+    lea rdi, [rel s_ktr_wav_ev]
+    call io.write_cstr
+    mov rdi, qword [rsp + 456]
+    call io.write_dec64
+    call io.write_nl
+    lea rdi, [rel s_ktr_ins_ev]
+    call io.write_cstr
+    mov rdi, qword [rsp + 464]
+    call io.write_dec64
+    call io.write_nl
+    lea rdi, [rel s_ktr_spm_ev]
+    call io.write_cstr
+    mov rdi, qword [rsp + 472]
+    call io.write_dec64
+    call io.write_nl
+    lea rdi, [rel s_ktr_stalls]
+    call io.write_cstr
+    mov rdi, qword [rsp + 480]
+    call io.write_dec64
+    call io.write_nl
+
+    cmp qword [rsp + 448], 0
     je .rk_ok
     lea rdi, [rsp + 128]
     lea rsi, [rsp + 256]
-    mov edx, dword [rsp + 456]
+    mov edx, dword [rsp + 488]
     call gppm4.gpuperf_compute_metrics
     lea rdi, [rsp + 256]
     lea rsi, [rsp + 128]
@@ -641,16 +667,21 @@ gpuperf_report_ktr:
 
 .rk_ok:
     xor eax, eax
-    add rsp, 4608
+    add rsp, 512
+    pop rbp
     pop r15
     pop r14
     pop r13
     pop r12
     pop rbx
     ret
+.rk_close_err:
+    mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
+    call lio.ktr_linux_close
 .rk_err:
     mov rax, -1
-    add rsp, 4608
+    add rsp, 512
+    pop rbp
     pop r15
     pop r14
     pop r13
@@ -824,21 +855,25 @@ _gpf_emit_te_u64:
     pop rbx
     ret
 
-// gpuperf_export_perfetto(rdi=ktr_buf, rsi=ktr_len, rdx=write_fn, rcx=write_ctx) -> rax=0 ok
+// gpuperf_export_perfetto(rdi=ktr_path_cstr, rsi=scratch_64k, rdx=write_fn, rcx=write_ctx) -> rax=0 ok
 gpuperf_export_perfetto:
     push rbx
     push r12
     push r13
     push r14
     push r15
-    sub rsp, 4608
-    // [rsp+0..128): KtrReader
-    // [rsp+128..192): KtrEvent
-    // [rsp+512..4608): decode scratch (4096B)
+    push rbp
+    sub rsp, 256
+    // [rsp+0..96):    KtrReader
+    // [rsp+96..128):  KtrLinuxFile
+    // [rsp+128..224): KtrChunkHeader (96B)
+    // [rsp+224]:      ktr_path
+    // [rsp+232]:      scratch_64k
+    // [rsp+240]:      item_count
     mov r12, rdx                    // write_fn
     mov r13, rcx                    // write_ctx
-    mov qword [rsp + 256], rdi      // ktr_buf
-    mov qword [rsp + 264], rsi      // ktr_len
+    mov qword [rsp + 224], rdi      // ktr_path
+    mov qword [rsp + 232], rsi      // scratch_64k
 
     // 1. Emit TrackDescriptors for 13 GPU counter tracks
     xor r14d, r14d
@@ -890,67 +925,90 @@ gpuperf_export_perfetto:
     test rax, rax
     jnz .epf_err
 
-    // 4. Stream KTR events into Perfetto TracePackets
-    lea rdi, [rsp + 0]
-    mov rsi, qword [rsp + 256]
-    mov rdx, qword [rsp + 264]
-    lea rcx, [rsp + 512]
-    mov r8d, 4096
-    call rdr.ktr_reader_open_mem
+    // 4. Open KTR file and stream chunks into Perfetto TracePackets
+    mov rdi, qword [rsp + 224]
+    xor esi, esi
+    call lio.ktr_linux_open
     test rax, rax
-    jnz .epf_err
+    js .epf_err
+    mov qword [rsp + 96 + lio.KtrLinuxFile.fd], rax
+    mov qword [rsp + 96 + lio.KtrLinuxFile.write_pos], 0
 
-.epf_ev_lp:
+    lea rdi, [rsp + 0]
+    lea rsi, [rel lio.ktr_linux_io_vtable]
+    lea rdx, [rsp + 96]
+    mov rcx, qword [rsp + 232]
+    mov r8d, 16384
+    call rdr.ktr_reader_open
+    test rax, rax
+    jnz .epf_close_err
+
+.epf_chunk_lp:
     lea rdi, [rsp + 0]
     lea rsi, [rsp + 128]
-    call rdr.ktr_reader_next_event
+    mov rdx, qword [rsp + 232]
+    add rdx, 16384
+    mov ecx, 256
+    call rdr.ktr_reader_next_chunk
+    cmp rax, kfmt.KTR_ERR_EOF
+    je .epf_ok_close
     test rax, rax
-    jnz .epf_ok
+    js .epf_close_err
+    movzx eax, word [rsp + 128 + kfmt.KtrChunkHeader.kind]
+    cmp eax, kfmt.KTR_CHUNK_EVENT_COLUMNS
+    jne .epf_chunk_lp
 
-    movzx eax, word [rsp + 128 + ev.KtrEvent.kind]
+    mov eax, dword [rsp + 128 + kfmt.KtrChunkHeader.item_count]
+    mov qword [rsp + 240], rax
+    xor r14d, r14d
+    mov rbp, qword [rsp + 232]
+    add rbp, 16384
+
+.epf_ev_lp:
+    cmp r14, qword [rsp + 240]
+    jae .epf_chunk_lp
+
+    movzx eax, word [rbp + ev.KtrEvent.kind]
     cmp eax, gpabi.EVT_GPU_COUNTER
     je .epf_ev_cnt
     cmp eax, ev.EVT_GPU_WAVE
     je .epf_ev_wav
     cmp eax, gpabi.EVT_GPU_SPM_SAMPLE
     je .epf_ev_spm
-    jmp .epf_ev_lp
+    jmp .epf_ev_nxt
 
 .epf_ev_cnt:
-    mov rax, qword [rsp + 128 + ev.KtrEvent.pc]
+    mov rax, qword [rbp + ev.KtrEvent.pc]
     cmp rax, gpabi.GPUPERF_SLOT_COUNT
-    jae .epf_ev_lp
+    jae .epf_ev_nxt
     lea rdx, [rax + GPF_TRK_CNT_BASE]
     mov rdi, r12
     mov rsi, r13
     mov ecx, GPF_TE_COUNTER
-    mov r8, qword [rsp + 128 + ev.KtrEvent.local_tick]
-    mov r9, qword [rsp + 128 + ev.KtrEvent.addr]
+    mov r8, qword [rbp + ev.KtrEvent.local_tick]
+    mov r9, qword [rbp + ev.KtrEvent.addr]
     call _gpf_emit_te_u64
     test rax, rax
-    jnz .epf_err
-    jmp .epf_ev_lp
+    jnz .epf_close_err
+    jmp .epf_ev_nxt
 
 .epf_ev_wav:
-    // actor_id = (wgp<<8)|(simd<<5)|wid -> simd = (actor_id >> 5) & 3
-    mov eax, dword [rsp + 128 + ev.KtrEvent.actor_id]
+    mov eax, dword [rbp + ev.KtrEvent.actor_id]
     shr eax, 5
     and eax, 3
     lea r15, [rax + GPF_TRK_WAVE_BASE]
-    // Slice begin at start_cycle (local_tick)
     mov rdi, r12
     mov rsi, r13
     mov rdx, r15
     mov ecx, GPF_TE_SLICE_BEGIN
-    mov r8, qword [rsp + 128 + ev.KtrEvent.local_tick]
+    mov r8, qword [rbp + ev.KtrEvent.local_tick]
     xor r9d, r9d
     call _gpf_emit_te_u64
     test rax, rax
-    jnz .epf_err
-    // Slice end at end_cycle (addr) if > start_cycle
-    mov r8, qword [rsp + 128 + ev.KtrEvent.addr]
-    cmp r8, qword [rsp + 128 + ev.KtrEvent.local_tick]
-    jbe .epf_ev_lp
+    jnz .epf_close_err
+    mov r8, qword [rbp + ev.KtrEvent.addr]
+    cmp r8, qword [rbp + ev.KtrEvent.local_tick]
+    jbe .epf_ev_nxt
     mov rdi, r12
     mov rsi, r13
     mov rdx, r15
@@ -958,33 +1016,44 @@ gpuperf_export_perfetto:
     xor r9d, r9d
     call _gpf_emit_te_u64
     test rax, rax
-    jnz .epf_err
-    jmp .epf_ev_lp
+    jnz .epf_close_err
+    jmp .epf_ev_nxt
 
 .epf_ev_spm:
     mov rdi, r12
     mov rsi, r13
     mov edx, GPF_TRK_SPM
     mov ecx, GPF_TE_COUNTER
-    mov r8, qword [rsp + 128 + ev.KtrEvent.value]
-    mov r9, qword [rsp + 128 + ev.KtrEvent.pc]
+    mov r8, qword [rbp + ev.KtrEvent.value]
+    mov r9, qword [rbp + ev.KtrEvent.pc]
     call _gpf_emit_te_u64
     test rax, rax
-    jnz .epf_err
+    jnz .epf_close_err
+
+.epf_ev_nxt:
+    add rbp, ev.KtrEvent.SIZE
+    inc r14
     jmp .epf_ev_lp
 
-.epf_ok:
+.epf_ok_close:
+    mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
+    call lio.ktr_linux_close
     xor eax, eax
-    add rsp, 4608
+    add rsp, 256
+    pop rbp
     pop r15
     pop r14
     pop r13
     pop r12
     pop rbx
     ret
+.epf_close_err:
+    mov rdi, qword [rsp + 96 + lio.KtrLinuxFile.fd]
+    call lio.ktr_linux_close
 .epf_err:
     mov rax, -1
-    add rsp, 4608
+    add rsp, 256
+    pop rbp
     pop r15
     pop r14
     pop r13

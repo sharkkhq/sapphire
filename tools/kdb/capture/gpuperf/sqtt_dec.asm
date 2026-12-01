@@ -16,7 +16,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, r8, r9, flags
-        stack_max 0
+        stack_max 8
         stack_net 0
     end
     contract _sqtt_classify_tok
@@ -928,8 +928,8 @@ sqtt_attrib_kdbg:
     pop rcx
     test rax, rax
     jz .ak_next
-    mov edx, dword [rax + kdbg.KdbgShaderRange.file_id]
-    mov r8d, dword [rax + kdbg.KdbgShaderRange.line]
+    mov edx, dword [rax + kdbg.SHRNG_FILE_ID]
+    mov r8d, dword [rax + kdbg.SHRNG_LINE]
     mov dword [rcx + gpabi.SqttInstRec.kdbg_file_id], edx
     mov dword [rcx + gpabi.SqttInstRec.kdbg_line], r8d
     test r8d, r8d
