@@ -273,6 +273,10 @@ _start:
     mov qword [g_drm_path], rax
     mov dword [g_kfd_fd], -1
     mov dword [g_drm_fd], -1
+    mov dword [g_other_drm_fd], -1
+    mov dword [g_other_gpu_id], NODE2_GPU_ID
+    lea rax, [rel s_render129]
+    mov qword [g_other_drm_path], rax
     mov dword [g_queue_ok], 0
     mov dword [g_rt_ok], 0
     mov dword [g_stop], 0
@@ -292,6 +296,9 @@ _start:
     mov dword [g_ctl_size], NODE2_CTL_SIZE
     lea rax, [rel s_render129]
     mov qword [g_drm_path], rax
+    mov dword [g_other_gpu_id], NODE1_GPU_ID
+    lea rax, [rel s_render128]
+    mov qword [g_other_drm_path], rax
 .args_done:
 
     // Install SIGTERM/SIGINT handlers so termination always sets exit flag cleanly
@@ -354,7 +361,7 @@ _start:
     mov edi, eax
     call ksys.kfd_close
 
-    // 3. ACQUIRE_VM
+    // 3. ACQUIRE_VM on target GPU
     mov eax, dword [g_drm_fd]
     mov dword [rsp + kabi.KfdAcquireVmArgs.drm_fd], eax
     mov eax, dword [g_gpu_id]
@@ -365,6 +372,34 @@ _start:
     call ksys.kfd_ioctl
     test rax, rax
     js .fail_exit
+
+    // 3b. Best-effort ACQUIRE_VM on sibling GPU node (matching libhsakmt's topology init).
+    // Avoids Linux 7.2.15 suspend_queues() NULL deref on pdd->drm_priv when suspending
+    // a non-last PDD (e.g. gfx1032) on a multi-GPU host (see docs/kdb/gpu-waves.md).
+    mov edi, sys.AT_FDCWD
+    mov rsi, qword [g_other_drm_path]
+    mov edx, sys.O_RDWR | sys.O_CLOEXEC
+    xor ecx, ecx
+    call ksys.kfd_openat
+    test rax, rax
+    js .skip_other_vm
+    mov dword [g_other_drm_fd], eax
+    mov eax, 32                     // SYS_dup -> close triggers amdgpu_flush()
+    mov edi, dword [g_other_drm_fd]
+    syscall
+    test rax, rax
+    js .skip_other_vm
+    mov edi, eax
+    call ksys.kfd_close
+    mov eax, dword [g_other_drm_fd]
+    mov dword [rsp + kabi.KfdAcquireVmArgs.drm_fd], eax
+    mov eax, dword [g_other_gpu_id]
+    mov dword [rsp + kabi.KfdAcquireVmArgs.gpu_id], eax
+    mov edi, dword [g_kfd_fd]
+    mov esi, kabi.AMDKFD_IOC_ACQUIRE_VM
+    mov rdx, rsp
+    call ksys.kfd_ioctl
+.skip_other_vm:
 
     // 4. RUNTIME_ENABLE (ENABLE | TTMP_SAVE)
     lea rax, [g_rdebug]
@@ -731,6 +766,11 @@ _start:
     call ksys.kfd_ioctl
 
 .cl_fds:
+    mov edi, dword [g_other_drm_fd]
+    test edi, edi
+    js .cl_drm
+    call ksys.kfd_close
+.cl_drm:
     mov edi, dword [g_drm_fd]
     test edi, edi
     js .cl_kfd
@@ -780,17 +820,20 @@ rw_start:
 file_end:
 
 region bss, nobits
-    g_kfd_fd:     reserve i32, align=4
-    g_drm_fd:     reserve i32, align=4
-    g_gpu_id:     reserve u32, align=4
-    g_cwsr_size:  reserve u32, align=4
-    g_cwsr_alloc: reserve u32, align=4
-    g_ctl_size:   reserve u32, align=4
-    g_queue_id:   reserve u32, align=4
-    g_queue_ok:   reserve u32, align=4
-    g_rt_ok:      reserve u32, align=4
-    g_stop:       reserve u32, align=4
-    g_drm_path:   reserve u64, align=8
+    g_kfd_fd:         reserve i32, align=4
+    g_drm_fd:         reserve i32, align=4
+    g_other_drm_fd:   reserve i32, align=4
+    g_gpu_id:         reserve u32, align=4
+    g_other_gpu_id:   reserve u32, align=4
+    g_cwsr_size:      reserve u32, align=4
+    g_cwsr_alloc:     reserve u32, align=4
+    g_ctl_size:       reserve u32, align=4
+    g_queue_id:       reserve u32, align=4
+    g_queue_ok:       reserve u32, align=4
+    g_rt_ok:          reserve u32, align=4
+    g_stop:           reserve u32, align=4
+    g_drm_path:       reserve u64, align=8
+    g_other_drm_path: reserve u64, align=8
     g_db_off:     reserve u64, align=8
     g_db_map:     reserve u64, align=8
     g_rdebug:     reserve u64[4], align=8

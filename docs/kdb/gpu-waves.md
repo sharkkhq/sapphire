@@ -9,8 +9,9 @@ Pure Kyogre x86-64 assembly AMDKFD 1.23 wave-debugging backend for AMD RDNA2 (GF
 | `tools/kdb/target/kfd/abi.asm` | KFD 1.23 UAPI ioctl numbers, structs (with compile-time `assert`s), exception masks, capability flags, and GFX10.3 CWSR layout constants | None |
 | `tools/kdb/target/kfd/sys.asm` | Thin Linux x86-64 syscalls (`openat`, `close`, `ioctl`, `pipe2`, `poll`, `read`, `clock_gettime(CLOCK_MONOTONIC)`) | Linux syscalls |
 | `tools/kdb/target/kfd/cwsr.asm` | Freestanding GFX10.3 CWSR context-save-area header validation, control-stack iteration, downward wave-area addressing, and HWREG/SGPR decoding | None (100% offline testable) |
-| `tools/kdb/target/kfd/client.asm` | `KfdSession` lifecycle (`kfd_attach`, `kfd_detach`), device/queue snapshots, `SUSPEND_QUEUES`/`RESUME_QUEUES`, wave launch mode/override, debug event queries, tracee memory reads (`process_vm_readv` with `PTRACE_PEEKDATA` fallback), and CWSR wave loading | KFD ioctl + ptrace |
-| `tools/kdb/target/kfd/commands.asm` | `gpu` CLI command registration and handlers, wired to `tools/kdb/arch/gpu/rdna/` for RDNA2 instruction disassembly | stdout via `io.asm` |
+| `tools/kdb/target/kfd/hazard.asm` | Declarative device/kernel hazard table (`gfx_target`, `uname` version range, op, doc anchor) refusing known kernel oops/deadlock combinations before the ioctl | None (100% offline testable) |
+| `tools/kdb/target/kfd/client.asm` | `KfdSession` lifecycle (`kfd_attach`, `kfd_detach`), `uname` probing, hazard enforcement, device/queue snapshots, `SUSPEND_QUEUES`/`RESUME_QUEUES`, wave launch mode/override, debug event queries, tracee memory reads (`process_vm_readv` with `PTRACE_PEEKDATA` fallback), and CWSR wave loading | KFD ioctl + ptrace + uname |
+| `tools/kdb/target/kfd/commands.asm` | `gpu` CLI command registration and handlers, interactive `--unsafe-known-kernel-bug` confirmation (refused in batch/script mode), `.kdbg` GPU shader provenance, wired to `tools/kdb/arch/gpu/rdna/` | stdout via `io.asm` |
 
 ## 2. CLI Commands
 
@@ -19,7 +20,7 @@ Pure Kyogre x86-64 assembly AMDKFD 1.23 wave-debugging backend for AMD RDNA2 (GF
 | `gpu attach [pid]` | Opens `/dev/kfd`, queries `GET_VERSION`, creates a nonblocking notification pipe (`pipe2`), calls `DBG_TRAP ENABLE`, and populates `GET_DEVICE_SNAPSHOT`. Defaults to the currently attached CPU target PID. |
 | `gpu detach` | Mandatory cleanup: resumes any suspended queues, restores wave launch mode to `NORMAL`, calls `DBG_TRAP DISABLE`, and closes the notification pipe and `/dev/kfd`. Also called automatically on `kdb` normal exit. |
 | `gpu info` | Prints KFD version, `kfd_runtime_info` (`runtime_state`, `ttmp_setup`), all devices from `GET_DEVICE_SNAPSHOT`, and all queues from `GET_QUEUE_SNAPSHOT`. |
-| `gpu suspend [queue_id]` | Suspends all queues (or a specific `queue_id`) via `DBG_TRAP SUSPEND_QUEUES`, tracking suspended IDs for mandatory resume on detach. |
+| `gpu suspend [queue_id] [--unsafe-known-kernel-bug]` | Suspends all queues (or a specific `queue_id`) via `DBG_TRAP SUSPEND_QUEUES`, tracking suspended IDs for mandatory resume on detach. Checks the declarative hazard table (`hazard.asm`) before the ioctl and refuses known-oops combinations (e.g. `gfx_target 100301` on Linux 7.2.x). `--unsafe-known-kernel-bug` prints the hazard, requires typing `yes` on a tty in interactive mode, and is unconditionally refused in batch/script/non-tty mode. |
 | `gpu resume [queue_id]` | Resumes suspended queues via `DBG_TRAP RESUME_QUEUES`. |
 | `gpu mode <normal\|halt\|debug>` | Sets wave launch mode (`0=NORMAL`, `1=HALT`, `3=DEBUG`) via `DBG_TRAP SET_WAVE_LAUNCH_MODE`. |
 | `gpu events` | Drains pending exceptions via `DBG_TRAP QUERY_DEBUG_EVENT` until `-EAGAIN`. |
@@ -62,6 +63,7 @@ Layout starting at `ctx_save_restore_address`:
   3. `DBG_TRAP DISABLE`;
   4. `close(pipe_r)`, `close(pipe_w)`, `close(kfd_fd)`.
 - **Signal handlers (`tools/kdb/target/kfd/signal.asm`):** `kdb` installs a 16 KiB alternate signal stack (`sigaltstack`) and `rt_sigaction` (`SA_RESTORER | SA_ONSTACK | SA_RESETHAND`) handlers for both termination signals (`SIGTERM`, `SIGINT`, `SIGHUP`, `SIGPIPE`) and fatal synchronous signals (`SIGSEGV`, `SIGBUS`, `SIGFPE`, `SIGILL`, `SIGABRT`). The handler runs the exact same async-signal-safe `kfd_detach()` finally-path (guarded against re-entrancy and masking all handled signals) before calling `exit_group(128 + signum)`. Verified offline via mock `KfdOpsVtable` in `tests/kdb/fixtures/kfd/test_kfd_sig_driver.asm`.
+- **Declarative device/kernel hazard guard (`tools/kdb/target/kfd/hazard.asm`):** Before issuing `DBG_TRAP SUSPEND_QUEUES` or `kill` (SIGKILL of a tracee while `DBG_TRAP` is active), `kdb` matches the host `uname(2)` release and target device `gfx_target_version` against a declarative rule table (`KfdHazardRule`) and refuses known kernel-oops / deadlock combinations with the hazard summary and doc anchor below. `gpu suspend --unsafe-known-kernel-bug` is refused in batch/script/non-tty mode and requires explicit interactive `yes` confirmation on a tty. `kill` is refused while `DBG_TRAP` is active on Linux 7.2.x until `gpu detach` is run.
 - **Interactive warning:** `gpu attach` prints a prominent warning on stdout advising against `SIGKILL` while `DBG_TRAP` is active.
 - **Watchdog design options (evaluated; no kernel changes):**
   1. *`PR_SET_PDEATHSIG(SIGTERM)` on spawned inferior:* Useful when `kdb` spawns the inferior directly so the inferior receives a catchable `SIGTERM` if `kdb` dies, allowing the inferior to run `DESTROY_QUEUE` and `close(/dev/kfd)`. Does **not** help when `kdb` attaches to an external PID or if the inferior is already stopped in `ptrace` when `kdb` receives `SIGKILL`.
@@ -69,9 +71,12 @@ Layout starting at `ctx_save_restore_address`:
   3. *Helper supervisor process holding a pipe to `kdb`:* Cannot issue `DBG_TRAP DISABLE` for another process's `kfd` attachment unless the helper itself owns `/dev/kfd` and the `ptrace` relationship, and still cannot protect against `SIGKILL` of the helper.
   4. *Conclusion:* In userspace, catching all catchable termination/crash signals on an alternate stack (implemented in `signal.asm`) plus never using `SIGKILL` in test harnesses (implemented in `tests/kdb/test_kfd.sh`) is the soundest mitigation without a kernel fix in `amdkfd`.
 
-## 5. Kernel Hazard & Upstream Bug Report (Ready to File — Do Not File Automatically)
+## 5. Kernel Hazards & Upstream Bug Reports (Ready to File — Do Not File Automatically)
 
-### Summary
+<a id="kernel-hazard-1-sigkill-deadlock"></a>
+### Kernel Hazard #1: `SIGKILL` of `DBG_TRAP` Debugger Wedges `kfd_process_notifier_release` / `synchronize_srcu`
+
+#### Summary
 `SIGKILL`ing an unprivileged `ptrace` debugger while `AMDKFD_IOC_DBG_TRAP` (`KFD_IOC_DBG_TRAP_ENABLE`) is active on a tracee with an active KFD compute queue wedges the exiting debugger in uninterruptible sleep (`D` state) inside `kfd_process_notifier_release`, leaves the tracee as a `Z`-state zombie, and blocks all subsequent `/dev/kfd` closes system-wide in `synchronize_srcu` (requiring a reboot to clear).
 
 ### Environment
@@ -113,6 +118,71 @@ Layout starting at `ctx_save_restore_address`:
 - **Expected:** When the debugger process exits via `SIGKILL`, `amdkfd` tears down the debug session cleanly (disabling `DBG_TRAP` / resuming or evicting queues within `queue_preemption_timeout_ms=9000`), releases the SRCU/process lock, and allows both processes to exit and subsequent `/dev/kfd` clients to proceed.
 - **Actual:** PID `992032` remains permanently stuck in `D` state inside `kfd_process_notifier_release` past `queue_preemption_timeout_ms` (>10 minutes), PID `992030` remains a `ptrace` zombie (`ZN`), and every subsequent process that opens and closes `/dev/kfd` blocks permanently in `D` state inside `synchronize_srcu`.
 
+<a id="kernel-hazard-2-gfx1032-suspend-oops"></a>
+### Kernel Hazard #2: Kernel NULL-Pointer Dereference in `suspend_queues+0x6d8` on Multi-GPU Non-MES `gfx1032` (`CR2=0x88`)
+
+#### Summary
+On a multi-GPU host (`p->n_pdds == 2`: `pdds[0]` = `gfx1032`/`gpu_id=57311`, `pdds[1]` = `gfx1036`/`gpu_id=6471`), issuing `AMDKFD_IOC_DBG_TRAP` (`KFD_IOC_DBG_TRAP_SUSPEND_QUEUES`) against a process that created a queue on `pdds[0]` without calling `AMDKFD_IOC_ACQUIRE_VM` on `pdds[1]` triggers a supervisor NULL-pointer dereference (`CR2=0x88`, `RDX=0`) inside `suspend_queues+0x6d8/0x800 [amdgpu]`, killing the debugger in kernel mode with IRQs disabled (`taint=128`), wedging the debugger in `D`-state inside `kfd_process_notifier_release_internal`, and stranding the tracee in `ptrace_stop` until reboot.
+
+#### Exact Ioctl Sequence (Reproducer)
+1. **Inferior (`kfd_spin 1`, PID `67160`):**
+   - `open("/dev/kfd")` + `open("/dev/dri/renderD128")` + `close(dup(drm_fd))`
+   - `AMDKFD_IOC_ACQUIRE_VM(drm_fd=renderD128, gpu_id=57311)` (only node 1; node 2 `pdds[1]->drm_priv` remains `NULL`)
+   - `AMDKFD_IOC_RUNTIME_ENABLE(ENABLE | TTMP_SAVE)`
+   - Allocate/map GTT BOs with `EXECUTABLE` and `AMDKFD_IOC_CREATE_QUEUE` (PM4 compute queue `qid=0` on `gpu_id=57311`)
+   - Ring doorbell to start a bounded RDNA2 compute shader spin loop.
+2. **Debugger (`kdb`, PID `67161`):**
+   - `ptrace(PTRACE_SEIZE, 67160)` + `PTRACE_INTERRUPT`
+   - `open("/dev/kfd")` -> `AMDKFD_IOC_GET_VERSION` -> `pipe2` -> `AMDKFD_IOC_DBG_TRAP(ENABLE)` -> `GET_DEVICE_SNAPSHOT`
+   - `AMDKFD_IOC_DBG_TRAP(QUERY_DEBUG_EVENT)` (drains `EC_QUEUE_NEW`)
+   - `AMDKFD_IOC_DBG_TRAP(GET_QUEUE_SNAPSHOT)` -> `AMDKFD_IOC_DBG_TRAP(SUSPEND_QUEUES, queue_ids=[0])` -> **immediate kernel oops**.
+
+#### Kernel Oops & Call Trace (`journalctl -k -b -1`, `Dec 01 12:50:38`)
+```text
+Dec 01 12:50:38 sky-home kernel: BUG: kernel NULL pointer dereference, address: 0000000000000088
+Dec 01 12:50:38 sky-home kernel: #PF: supervisor read access in kernel mode
+Dec 01 12:50:38 sky-home kernel: #PF: error_code(0x0000) - not-present page
+Dec 01 12:50:38 sky-home kernel: Oops: Oops: 0000 [#1] SMP NOPTI
+Dec 01 12:50:38 sky-home kernel: CPU: 7 UID: 1000 PID: 67161 Comm: kdb Not tainted 7.2.15-4-omarchy #1 PREEMPT(full)
+Dec 01 12:50:38 sky-home kernel: RIP: 0010:suspend_queues+0x6d8/0x800 [amdgpu]
+Dec 01 12:50:38 sky-home kernel: Code: 74 b4 4c 21 8f c8 00 00 00 eb ab 49 8b 87 38 01 00 00 48 8b 78 08 e8 77 ce fc ff 49 8b 04 24 49 8b 94 24 18 01 00 00 8b 48 28 <48> 8b b2 88 00 00 00 ba 02 00 00 00 48 8b 78 08 e8 73 98 cd ff e9
+Dec 01 12:50:38 sky-home kernel: RDX: 0000000000000000 R12: ffff8f358177ec00 R15: ffff8f358ec16400 CR2: 0000000000000088
+Dec 01 12:50:38 sky-home kernel: Call Trace:
+Dec 01 12:50:38 sky-home kernel:  <TASK>
+Dec 01 12:50:38 sky-home kernel:  ? amdgpu_device_rreg+0x7c/0x130 [amdgpu]
+Dec 01 12:50:38 sky-home kernel:  kfd_ioctl_set_debug_trap+0x44a/0x6f0 [amdgpu]
+Dec 01 12:50:38 sky-home kernel:  kfd_ioctl+0x303/0x5f0 [amdgpu]
+Dec 01 12:50:38 sky-home kernel:  __x64_sys_ioctl+0xb9/0xf0
+Dec 01 12:50:38 sky-home kernel:  do_syscall_64+0xaa/0x630
+Dec 01 12:50:38 sky-home kernel:  entry_SYSCALL_64_after_hwframe+0x76/0x7e
+Dec 01 12:50:38 sky-home kernel:  </TASK>
+Dec 01 12:50:38 sky-home kernel: note: kdb[67161] exited with irqs disabled
+```
+
+#### Exact Root Cause (Linux v7.2.15 Source + Disassembly Proof)
+In `drivers/gpu/drm/amd/amdkfd/kfd_device_queue_manager.c:3651-3691`, `suspend_queues()` iterates `for (i = 0; i < p->n_pdds; i++)`:
+```c
+if (!per_device_suspended) {
+    dqm_unlock(dqm);
+    mutex_unlock(&p->event_mutex);
+    if (total_suspended) {
+        amdgpu_amdkfd_debug_mem_fence(dqm->dev->adev);
+        /* Heavy-weight TLB flush after MES suspends queues */
+        kfd_flush_tlb(pdd);
+    }
+    continue;
+}
+```
+1. On `i = 0` (`p->pdds[0]` = `gfx1032`, non-MES HWS), `per_device_suspended = 1`, `execute_queues_cpsch()` succeeds, and `total_suspended` becomes `1`.
+2. On `i = 1` (`p->pdds[1]` = `gfx1036`, no queues and `pdd->drm_priv == NULL`), `per_device_suspended == 0`, so control enters `if (!per_device_suspended)` and tests the **cross-device** `total_suspended` (1!) instead of a per-device MES count (`per_device_mes_suspended` / `is_mes`).
+3. It therefore executes the MES-only TLB flush `kfd_flush_tlb(pdd)` (`kfd_priv.h:1567`) on `p->pdds[1]`, which calls `drm_priv_to_vm(pdd->drm_priv)` on `NULL`. The crashing instruction sequence matches byte-for-byte:
+   - `mov rax, [r12]` (`pdd->dev`), `mov rdx, [r12+0x118]` (`pdd->drm_priv == 0`), `mov ecx, [rax+0x28]` (`xcc_mask`), **`mov rsi, [rdx+0x88]`** (`CR2=0x88` NULL deref), `mov edx, 2` (`TLB_FLUSH_HEAVYWEIGHT`), `call amdgpu_vm_flush_compute_tlb`.
+4. **Why `gfx1036` (node 2) worked while `gfx1032` (node 1) oopsed:** `gfx1036` is `p->pdds[1]` (the last PDD), so `total_suspended` was still `0` during `i = 0` and the loop ended immediately after `i = 1`.
+5. **Why `libhsakmt` avoids it & userspace mitigation:** `libhsakmt`'s `hsaKmtAcquireSystemProperties()` calls `AMDKFD_IOC_ACQUIRE_VM` on **every** GPU in the topology so `pdd->drm_priv` is never `NULL`. `kfd_spin.asm` now does the same best-effort multi-node `ACQUIRE_VM`, while `kdb` itself still refuses `SUSPEND_QUEUES` on `gfx_target 100301` under Linux 7.2.x by default (since an arbitrary attached tracee may not have acquired VMs on all sibling GPUs).
+
+#### Post-Oops State & Userspace Cleanup Boundary (Correction of Record)
+When this oops occurred during Wave 6 validation, **PID `67161` (`kdb`) remained wedged in `DN` (`kfd_process_notifier_release_internal`) and PID `67160` (`kfd_spin 1`) remained stranded in `tN` (`ptrace_stop`, holding `/dev/kfd`) with kernel taint `128`** until the host was rebooted. Once a kernel oops kills the tracer in kernel mode and wedges its exit path in `D`-state, userspace **cannot** detach `ptrace`, wake `t`-state `kfd_spin`, or reap either process (and `SIGKILL` has no effect on `D`-state tasks). `tests/kdb/test_kfd.sh` now installs `SIGTERM`/`SIGINT` handlers so its `finally:` block always runs on harness abort, writes the exit flag to `kfd_spin`, reaps the inferior whenever the tracer is not wedged, and explicitly reports the un-reapable `D`-state/`ptrace_stop` condition if a kernel oops occurs.
+
 ## 6. Empirical Host Verification Matrix (Linux 7.2.15, KFD 1.23)
 
 | Step / Operation | `gfx1032` (Node 1, `gpu_id=57311`, `renderD128`, KFD target `100301`) | `gfx1036` (Node 2, `gpu_id=6471`, `renderD129`, KFD target `100306`) | Notes / Errno |
@@ -131,13 +201,13 @@ Layout starting at `ctx_save_restore_address`:
 | Live `DBG_TRAP` wave suspend -> CWSR -> `regs` -> RDNA2 `disas` -> `.kdbg` provenance -> resume (`kfd_spin.asm`) | **KERNEL OOPS** (`CR2=0x88`, `RDX=0` in `suspend_queues+0x6d8/0x800 [amdgpu]`) | **PASS** (`waves=1`, `src=kfd_spin.asm:66`, `disas` `:66..69`, `SPIN_DONE iters=148134 done=444f4e45`, 0 faults) | `gfx1032` triggers an upstream Linux 7.2.15 NULL-pointer dereference inside `suspend_queues`; fail-closed guard aborts cleanly |
 | Offline CWSR parser + RDNA2 wave PC disassembly + `.kdbg` shader mapping | **PASS** | **PASS** | Verified in `tests/kdb/test_kfd.sh` |
 
-## 7. Root Cause of KFD Queue No-Execute & Fixes (Linux 7.2.15, GFX10.3)
+## 7. Root Causes of KFD Queue No-Execute & Fixes (Linux 7.2.15, GFX10.3)
 
 Captured via full ptrace syscall/ioctl tracing of working `libhsakmt` vs. failing direct-KFD binaries and bisected one change at a time:
 
-1. **Root cause #1 — `amdgpu_vm_make_compute()` race with `amdgpu_vm_init()`'s async SDMA root-PD clear (`CPF UTCL2 PERMISSION_FAULTS=0x3` on `wptr`):**
+1. **Root cause #1 — `amdgpu_vm_make_compute()` race with `amdgpu_vm_init()`'s async SDMA root-PD clear (`CPF UTCL2 PERMISSION_FAULTS=0x3` on `wptr`; arguably Upstream Kernel Bug #3):**
    - `open("/dev/dri/renderD*")` calls `amdgpu_driver_open_kms()` (`drivers/gpu/drm/amd/amdgpu/amdgpu_kms.c:1476`) -> `amdgpu_vm_init()` (`amdgpu_vm.c:2549`), which queues an asynchronous SDMA job (`amdgpu_vm_pt_clear`) to zero the root page directory (`vm->root.bo`).
-   - `AMDKFD_IOC_ACQUIRE_VM` calls `amdgpu_vm_make_compute()` (`amdgpu_vm.c:2620-2645`). When `vm->use_cpu_for_update == false` (SDMA VM updates, the default on GFX10.3), `amdgpu_vm_make_compute()` **skips** `amdgpu_bo_sync_wait(vm->root.bo, ...)` and unconditionally overwrites `vm->last_update = dma_fence_get_stub()`, dropping the fence of the in-flight root-PD clear. A fast client that maps BOs and rings the doorbell within ~1 ms races with the root-PD clear, leaving invalid/unreadable PTEs (`PERMISSION_FAULTS=0x3`).
+   - `AMDKFD_IOC_ACQUIRE_VM` calls `amdgpu_vm_make_compute()` (`amdgpu_vm.c:2620-2645`). When `vm->use_cpu_for_update == false` (SDMA VM updates, the default on GFX10.3), `amdgpu_vm_make_compute()` **skips** `amdgpu_bo_sync_wait(vm->root.bo, ...)` and unconditionally overwrites `vm->last_update = dma_fence_get_stub()`, dropping the fence of the in-flight root-PD clear. A fast client that maps BOs and rings the doorbell within ~1 ms races with the root-PD clear, leaving invalid/unreadable PTEs (`PERMISSION_FAULTS=0x3`). This is arguably a third upstream kernel bug worth reporting (`amdgpu_vm_make_compute` should wait on `vm->root.bo` or preserve `vm->last_update` even when `!vm->use_cpu_for_update`).
    - `libhsakmt` avoids this inadvertently because `libdrm`'s `amdgpu_device_initialize()` duplicates the render fd (`fcntl(F_DUPFD_CLOEXEC)`) and closes the original fd — and `close()` invokes `amdgpu_flush()` (`amdgpu_drv.c:3036`), which synchronously calls `amdgpu_vm_wait_idle(&fpriv->vm)`.
    - **Deterministic pure-Kyogre fix (no sleeps):** immediately after `open("/dev/dri/renderD*")`, execute `close(dup(drm_fd))` before `AMDKFD_IOC_ACQUIRE_VM`.
 2. **Root cause #2 — Missing `KFD_IOC_ALLOC_MEM_FLAGS_EXECUTABLE` on ring BO (`CPF UTCL2 PERMISSION_FAULTS=0x8` on `ring`):**
@@ -145,5 +215,3 @@ Captured via full ptrace syscall/ioctl tracing of working `libhsakmt` vs. failin
 3. **AQL completion semantics:**
    - AQL queues require pre-filling the ring with `HSA_PACKET_TYPE_INVALID` (`1`), writing `completion_signal` (64-byte aligned user signal with `kind=1` at `+0` and `value=1` at `+8`), releasing the packet header with atomic release semantics (`0x1503` for `BARRIER_AND`), storing `*wptr = 1` (next packet index), and ringing the 64-bit doorbell with `0` (0-based index of the submitted packet).
    - The round-2 `thunk.c` AQL run actually succeeded (`signal=0`, exit status `0`); it only printed `rp=0` because its poll loop exited as soon as `signal` reached `0`, before the CP wrote back `read_dispatch_id=1` asynchronously. Polling `sig[1] == 0 && *rptr == 1` confirms `rp=1 wp=1 sig=0` on both GPUs.
-4. **Upstream kernel bug on `gfx1032` (`suspend_queues+0x6d8/0x800`):**
-   - On Linux `7.2.15-4-omarchy`, issuing `KFD_IOC_DBG_TRAP_SUSPEND_QUEUES` against a live queue on `gfx1032` (`gpu_id=57311`) triggers a kernel NULL-pointer dereference (`CR2=0x88`, `RDX=0`, `mov rsi, [rdx + 0x88]`) inside `suspend_queues+0x6d8/0x800 [amdgpu]`, killing the debugger task in kernel mode with IRQs disabled and leaving its teardown wedged in `kfd_process_notifier_release_internal`. The same sequence succeeds cleanly with zero faults on `gfx1036` (`gpu_id=6471`). `KDB_KFD_LIVE_WAVES=1` therefore defaults to node 2 (`gfx1036`).

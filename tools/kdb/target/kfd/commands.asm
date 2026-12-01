@@ -18,6 +18,8 @@ import "../../arch/gpu/rdna/decode.asm" as rd
 import "../../arch/gpu/rdna/format.asm" as rf
 import "../../provenance/kdbg.asm" as kdbg
 import "abi.asm" as kabi
+import "sys.asm" as ksys
+import "hazard.asm" as haz
 import "client.asm" as kfd
 
 if_arch x86
@@ -36,10 +38,10 @@ if_arch x86_64
     end
 
     contract kfd_cmd_dispatch
-        inputs    rdi, rsi, rdx, rcx, r8
+        inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 10176
+        stack_max 10208
         stack_net 0
     end
 end
@@ -80,6 +82,13 @@ s_sh_size:      byte " size=", 0
 s_w_src:        byte " src=", 0
 s_dis_src:      byte "  ; ", 0
 s_colon:        byte ":", 0
+s_flag_unsafe:  byte "--unsafe-known-kernel-bug", 0
+s_haz_pfx:      byte "gpu: HAZARD: ", 0
+s_haz_see:      byte "gpu: see ", 0
+s_haz_refused:  byte "gpu: refused (use --unsafe-known-kernel-bug in interactive mode to override)", 10, 0
+s_haz_nobatch:  byte "gpu: --unsafe-known-kernel-bug is refused in batch/script/non-interactive mode", 10, 0
+s_haz_prompt:   byte "gpu: confirm unsafe override? type 'yes': ", 0
+s_haz_cancel:   byte "gpu: override cancelled", 10, 0
 
 s_ok_attach:    byte "gpu: attached pid=", 0
 s_warn_sigkill: byte "WARNING: Do NOT SIGKILL kdb while KFD DBG_TRAP is attached; on Linux 7.2.15 amdgpu/KFD this can wedge kfd_process_notifier_release / synchronize_srcu in D-state (see docs/kdb/gpu-waves.md). Use 'gpu detach' or SIGTERM/SIGINT.", 10, 0
@@ -374,12 +383,14 @@ if_arch x86_64
         end
         ret
 
-    // kfd_cmd_dispatch(sess=rdi, tracee_pid=rsi, args_ptr=rdx, args_len=rcx, kdbg_view=r8)
+    // kfd_cmd_dispatch(sess=rdi, tracee_pid=rsi, args_ptr=rdx, args_len=rcx, kdbg_view=r8, batch_mode=r9)
     kfd_cmd_dispatch:
-        frame save rbx, r12, r13, r14, r15, locals(tok_buf: u8[256], ptrs: u64[4], argc: u32, def_pid: u32, kdbg_ptr: u64, ev_mask: u64, ev_gpu: u32, ev_qid: u32, sgprs: u32[16], vgpr_w: u32, code_buf: u8[64], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
+        frame save rbx, r12, r13, r14, r15, locals(tok_buf: u8[256], ptrs: u64[4], argc: u32, def_pid: u32, batch_mode: u32, unsafe_flg: u32, kdbg_ptr: u64, conf_buf: u8[16], ev_mask: u64, ev_gpu: u32, ev_qid: u32, sgprs: u32[16], vgpr_w: u32, code_buf: u8[64], dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, fmt_buf: u8[160]), align 16
             mov rbx, rdi                // sess
             mov dword [rsp + frame.def_pid], esi
             mov qword [rsp + frame.kdbg_ptr], r8
+            mov dword [rsp + frame.batch_mode], r9d
+            mov dword [rsp + frame.unsafe_flg], 0
 
             mov rdi, rdx
             mov rsi, rcx
@@ -631,20 +642,110 @@ if_arch x86_64
             inc r13d
             jmp .q_lp
 
-        // ---- gpu suspend [queue_id] ----
+        // ---- gpu suspend [queue_id] [--unsafe-known-kernel-bug] ----
         .do_suspend:
             cmp dword [rbx + kfd.KfdSession.attached], 0
             je .err_notatt
-            mov esi, kfd.KFD_ALL_QUEUES
-            cmp dword [rsp + frame.argc], 2
-            jb .susp_go
-            mov rdi, qword [rsp + frame.ptrs + 8]
+            mov r13d, kfd.KFD_ALL_QUEUES
+            mov dword [rsp + frame.unsafe_flg], 0
+            mov r14d, 1                 // arg index
+        .susp_arg_lp:
+            cmp r14d, dword [rsp + frame.argc]
+            jae .susp_chk_haz
+            mov r15, qword [rsp + frame.ptrs + r14 * 8]
+            mov rdi, r15
+            lea rsi, [rel s_flag_unsafe]
+            call str.eq
+            test rax, rax
+            jnz .susp_set_unsafe
+            mov rdi, r15
             call parse_u64_tok
             test rdx, rdx
             jz .print_usage
-            mov esi, eax
+            mov r13d, eax
+            jmp .susp_arg_next
+        .susp_set_unsafe:
+            mov dword [rsp + frame.unsafe_flg], 1
+        .susp_arg_next:
+            inc r14d
+            jmp .susp_arg_lp
+
+        .susp_chk_haz:
+            mov rdi, rbx
+            mov esi, r13d
+            call kfd.kfd_check_suspend_hazard
+            test rax, rax
+            jz .susp_go
+            mov r14, rax                // KfdHazardRule*
+
+            // Always print the hazard summary and doc citation
+            lea rdi, [rel s_haz_pfx]
+            call io.write_cstr
+            mov rdi, qword [r14 + haz.KfdHazardRule.summary_ptr]
+            call io.write_cstr
+            call io.write_nl
+            lea rdi, [rel s_haz_see]
+            call io.write_cstr
+            mov rdi, qword [r14 + haz.KfdHazardRule.doc_anchor_ptr]
+            call io.write_cstr
+            call io.write_nl
+
+            cmp dword [rsp + frame.unsafe_flg], 0
+            je .susp_refused
+
+            // Refuse override in batch/script/non-tty mode
+            cmp dword [rsp + frame.batch_mode], 0
+            jne .susp_nobatch
+            xor edi, edi                // stdin fd 0
+            call ksys.kfd_is_tty
+            test eax, eax
+            jz .susp_nobatch
+
+            // Interactive confirmation
+            lea rdi, [rel s_haz_prompt]
+            call io.write_cstr
+            xor edi, edi
+            lea rsi, [rsp + frame.conf_buf]
+            mov edx, 16
+            call ksys.kfd_read
+            cmp rax, 3
+            jb .susp_cancel
+            cmp byte [rsp + frame.conf_buf + 0], 'y'
+            jne .susp_cancel
+            cmp byte [rsp + frame.conf_buf + 1], 'e'
+            jne .susp_cancel
+            cmp byte [rsp + frame.conf_buf + 2], 's'
+            jne .susp_cancel
+            cmp rax, 3
+            je .susp_confirmed
+            movzx ecx, byte [rsp + frame.conf_buf + 3]
+            cmp cl, 10
+            je .susp_confirmed
+            cmp cl, 13
+            jne .susp_cancel
+
+        .susp_confirmed:
+            mov dword [rbx + kfd.KfdSession.unsafe_override], 1
+            jmp .susp_go
+
+        .susp_refused:
+            lea rdi, [rel s_haz_refused]
+            call io.write_cstr
+            jmp .done
+
+        .susp_nobatch:
+            lea rdi, [rel s_haz_nobatch]
+            call io.write_cstr
+            jmp .done
+
+        .susp_cancel:
+            lea rdi, [rel s_haz_cancel]
+            call io.write_cstr
+            jmp .done
+
         .susp_go:
             mov rdi, rbx
+            mov esi, r13d
             xor edx, edx                // grace_period = 0
             call kfd.kfd_suspend_queues
             test rax, rax

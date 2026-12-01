@@ -15,6 +15,7 @@ import "../../platform/linux/sys.asm" as psys
 import "abi.asm" as kabi
 import "sys.asm" as ksys
 import "cwsr.asm" as cwsr
+import "hazard.asm" as haz
 
 if_arch x86
     bits 64
@@ -51,6 +52,10 @@ struct KfdSession
     shader_id:   u32                                    // +10396 shader id in .kdbg KDBG_TBL_SHADERS
     shader_mapped: u32                                  // +10400 1 if shader_base/shader_id active
     _pad_sh:     u32                                    // +10404
+    kernel_ver:  haz.KfdKernelVer                       // +10408 16 bytes parsed uname release
+    last_hazard: u64                                    // +10424 KfdHazardRule* of most recent refusal
+    unsafe_override: u32                                // +10432 one-shot interactive override flag
+    _pad_hz:     u32                                    // +10436
 end
 assert KfdSession.rinfo == 40
 assert KfdSession.devices == 136
@@ -58,7 +63,10 @@ assert KfdSession.queues == 1160
 assert KfdSession.waves == 2184
 assert KfdSession.ops == 10376
 assert KfdSession.shader_base == 10384
-assert KfdSession.SIZE == 10408
+assert KfdSession.kernel_ver == 10408
+assert KfdSession.last_hazard == 10424
+assert KfdSession.unsafe_override == 10432
+assert KfdSession.SIZE == 10440
 
 if_arch x86_64
     contract kfd_set_ops
@@ -77,6 +85,38 @@ if_arch x86_64
         stack_net 0
     end
 
+    contract kfd_set_kernel_ver
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
+        stack_max 16
+        stack_net 0
+    end
+
+    contract kfd_probe_kernel_ver
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 432
+        stack_net 0
+    end
+
+    contract kfd_check_kill_hazard
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 8
+        stack_net 0
+    end
+
+    contract kfd_check_suspend_hazard
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 256
+        stack_net 0
+    end
+
     contract kfd_session_init
         inputs    rdi
         outputs   none
@@ -89,7 +129,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 560
         stack_net 0
     end
 
@@ -113,7 +153,7 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 80
+        stack_max 160
         stack_net 0
     end
 
@@ -121,7 +161,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 352
         stack_net 0
     end
 
@@ -218,6 +258,81 @@ if_arch x86_64
         mov dword [rdi + KfdSession.shader_mapped], 1
         ret
 
+    // kfd_set_kernel_ver(sess=rdi, release_cstr=rsi) -> rax = 1 if valid else 0
+    kfd_set_kernel_ver:
+        frame align 16
+            lea rax, [rdi + KfdSession.kernel_ver]
+            mov rdi, rsi
+            mov rsi, rax
+            call haz.kfd_parse_uname_release
+        end
+        ret
+
+    // kfd_probe_kernel_ver(sess=rdi) -> rax = 1 if valid else 0
+    // Calls uname(2) and parses utsname.release (at byte offset 130 = 2 * 65 on Linux x86-64).
+    kfd_probe_kernel_ver:
+        frame save rbx, locals(uts: u8[390]), align 16
+            mov rbx, rdi
+            lea rdi, [rsp + frame.uts]
+            call ksys.kfd_uname
+            test rax, rax
+            js .fail
+            lea rdi, [rsp + frame.uts + 130]
+            lea rsi, [rbx + KfdSession.kernel_ver]
+            call haz.kfd_parse_uname_release
+            jmp .done
+        .fail:
+            xor eax, eax
+        .done:
+        end
+        ret
+
+    // kfd_check_kill_hazard(sess=rdi) -> rax = KfdHazardRule* or 0
+    kfd_check_kill_hazard:
+        cmp dword [rdi + KfdSession.attached], 0
+        je .none
+        lea rdi, [rdi + KfdSession.kernel_ver]
+        xor esi, esi
+        mov edx, haz.KFD_HAZARD_OP_KILL
+        call haz.kfd_check_hazard
+        ret
+    .none:
+        xor eax, eax
+        ret
+
+    // kfd_check_suspend_hazard(sess=rdi, queue_id=rsi) -> rax = KfdHazardRule* or 0
+    // Refreshes queue snapshot if kfd_fd >= 0 and evaluates the declarative hazard table.
+    kfd_check_suspend_hazard:
+        frame save rbx, r12, align 16
+            mov rbx, rdi
+            mov r12d, esi
+            cmp dword [rbx + KfdSession.attached], 0
+            je .none
+            cmp dword [rbx + KfdSession.kfd_fd], 0
+            jl .skip_refresh
+            mov rdi, rbx
+            call kfd_refresh_queues
+            test rax, rax
+            js .none
+        .skip_refresh:
+            lea rdi, [rbx + KfdSession.kernel_ver]
+            lea rsi, [rbx + KfdSession.devices]
+            mov edx, dword [rbx + KfdSession.dev_count]
+            lea rcx, [rbx + KfdSession.queues]
+            mov r8d, dword [rbx + KfdSession.queue_count]
+            mov r9d, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
+            shl r9, 32
+            mov eax, r12d
+            or r9, rax
+            call haz.kfd_check_session_hazard
+            mov qword [rbx + KfdSession.last_hazard], rax
+            jmp .done
+        .none:
+            xor eax, eax
+        .done:
+        end
+        ret
+
     // kfd_session_init(sess=rdi)
     kfd_session_init:
         frame save rbx, align 16
@@ -247,6 +362,8 @@ if_arch x86_64
             mov rdi, rbx
             call kfd_session_init
             mov dword [rbx + KfdSession.pid], r12d
+            mov rdi, rbx
+            call kfd_probe_kernel_ver
 
             // 1. openat(AT_FDCWD, "/dev/kfd", O_RDWR | O_CLOEXEC, 0)
             mov edi, sys.AT_FDCWD
@@ -466,10 +583,11 @@ if_arch x86_64
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_lo], KFD_MAX_QUEUES
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_hi], kabi.KfdQueueSnapshotEntry.SIZE
 
-            mov edi, dword [rbx + KfdSession.kfd_fd]
-            mov esi, kabi.AMDKFD_IOC_DBG_TRAP
-            lea rdx, [rsp + frame.trap]
-            call ksys.kfd_ioctl
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, dword [rbx + KfdSession.kfd_fd]
+            mov edx, kabi.AMDKFD_IOC_DBG_TRAP
+            lea rcx, [rsp + frame.trap]
+            call ksys.kfd_vtable_ioctl
             test rax, rax
             js .err
 
@@ -490,22 +608,49 @@ if_arch x86_64
         ret
 
     // kfd_suspend_queues(sess=rdi, queue_id=rsi, grace_period=rdx) -> rax = count suspended or -errno
+    // Enforces the declarative device/kernel hazard table before issuing SUSPEND_QUEUES
+    // unless sess->unsafe_override == 1 (one-shot, cleared on every call).
     kfd_suspend_queues:
-        frame save rbx, r12, r13, locals(trap: kabi.KfdDbgTrapArgs), align 16
+        frame save rbx, r12, r13, locals(trap: kabi.KfdDbgTrapArgs, allow_unsafe: u32), align 16
             mov rbx, rdi
             mov r12d, esi
             mov r13d, edx
+            mov eax, dword [rbx + KfdSession.unsafe_override]
+            mov dword [rsp + frame.allow_unsafe], eax
+            mov dword [rbx + KfdSession.unsafe_override], 0
+            mov qword [rbx + KfdSession.last_hazard], 0
             cmp dword [rbx + KfdSession.attached], 0
             je .not_att
 
-            cmp r12d, KFD_ALL_QUEUES
-            jne .single_q
-
-            // Refresh queues and collect all queue_ids into susp_ids
+            // Refresh queue snapshot when kfd_fd >= 0 so both hazard check and KFD_ALL_QUEUES are current
+            cmp dword [rbx + KfdSession.kfd_fd], 0
+            jl .skip_ref
             mov rdi, rbx
             call kfd_refresh_queues
             test rax, rax
             js .err
+        .skip_ref:
+            cmp dword [rsp + frame.allow_unsafe], 0
+            jne .hazard_ok
+            lea rdi, [rbx + KfdSession.kernel_ver]
+            lea rsi, [rbx + KfdSession.devices]
+            mov edx, dword [rbx + KfdSession.dev_count]
+            lea rcx, [rbx + KfdSession.queues]
+            mov r8d, dword [rbx + KfdSession.queue_count]
+            mov r9d, kabi.KFD_IOC_DBG_TRAP_SUSPEND_QUEUES
+            shl r9, 32
+            mov eax, r12d
+            or r9, rax
+            call haz.kfd_check_session_hazard
+            test rax, rax
+            jz .hazard_ok
+            mov qword [rbx + KfdSession.last_hazard], rax
+            mov rax, -sys.EPERM
+            jmp .err
+
+        .hazard_ok:
+            cmp r12d, KFD_ALL_QUEUES
+            jne .single_q
 
             mov ecx, dword [rbx + KfdSession.queue_count]
             test ecx, ecx
@@ -537,10 +682,11 @@ if_arch x86_64
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_lo], ecx
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_hi], r13d
 
-            mov edi, dword [rbx + KfdSession.kfd_fd]
-            mov esi, kabi.AMDKFD_IOC_DBG_TRAP
-            lea rdx, [rsp + frame.trap]
-            call ksys.kfd_ioctl
+            mov rdi, qword [rbx + KfdSession.ops]
+            mov esi, dword [rbx + KfdSession.kfd_fd]
+            mov edx, kabi.AMDKFD_IOC_DBG_TRAP
+            lea rcx, [rsp + frame.trap]
+            call ksys.kfd_vtable_ioctl
             test rax, rax
             js .err
             mov dword [rbx + KfdSession.suspended], 1

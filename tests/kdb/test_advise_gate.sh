@@ -75,6 +75,7 @@ check_entry "tests/kdb/fixtures/gpuisa/harness.asm"      --arch x86 --abi sysv_x
 check_entry "tests/kdb/fixtures/shaderprov/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/shaderprov/harness.asm"
 check_entry "tests/kdb/fixtures/kfd/test_cwsr_driver.asm" --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/test_cwsr_driver.asm"
 check_entry "tests/kdb/fixtures/kfd/test_kfd_sig_driver.asm" --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/test_kfd_sig_driver.asm"
+check_entry "tests/kdb/fixtures/kfd/test_kfd_hazard_driver.asm" --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/test_kfd_hazard_driver.asm"
 check_entry "tests/kdb/fixtures/kfd/kfd_idle.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_idle.asm"
 check_entry "tests/kdb/fixtures/kfd/kfd_compute.asm"     --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_compute.asm"
 check_entry "tests/kdb/fixtures/kfd/kfd_spin.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm"
