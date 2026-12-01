@@ -257,7 +257,7 @@ wid_fmt_u64:
 wid_fmt_hex64:
     mov byte [rdi + 0], '0'
     mov byte [rdi + 1], 'x'
-    lea r8, [rip + wid_hex_chars]
+    lea r8, [rel wid_hex_chars]
     mov ecx, 16
 .wh64_lp:
     dec ecx
@@ -273,7 +273,7 @@ wid_fmt_hex64:
 
 // wid_fmt_hex8(rdi=buf, rsi=val)
 wid_fmt_hex8:
-    lea rcx, [rip + wid_hex_chars]
+    lea rcx, [rel wid_hex_chars]
     mov eax, esi
     shr eax, 4
     and eax, 0xF
@@ -498,7 +498,7 @@ wid_render_source:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_source]
+    lea rdx, [rel s_vt_source]
     mov ecx, S_VT_SOURCE_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -716,7 +716,7 @@ wid_render_regs:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_regs]
+    lea rdx, [rel s_vt_regs]
     mov ecx, S_VT_REGS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -743,7 +743,7 @@ wid_render_regs:
     mov r8, qword [rsp + 32]
     mov eax, dword [r8 + ViewRenderCtx.reg_fmt]
     and eax, 3
-    lea rdx, [rip + s_rf_hex]
+    lea rdx, [rel s_rf_hex]
     imul rax, 7
     add rdx, rax
     cmp dword [rsp + 48], 16
@@ -883,7 +883,7 @@ wid_render_mem:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_mem]
+    lea rdx, [rel s_vt_mem]
     mov ecx, S_VT_MEM_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -910,7 +910,7 @@ wid_render_mem:
     mov r8, qword [rsp + 32]
     mov eax, dword [r8 + ViewRenderCtx.addr_space]
     and eax, 7
-    lea rdx, [rip + wid_space_names]
+    lea rdx, [rel wid_space_names]
     lea rdx, [rdx + rax*8]
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
@@ -935,7 +935,7 @@ wid_render_mem:
     xor eax, eax
 .wrm_fm_ok:
     imul rax, 10
-    lea rdx, [rip + s_mf_hex]
+    lea rdx, [rel s_mf_hex]
     add rdx, rax
     mov rdi, qword [rsp + 0]
     mov eax, dword [rsp + 44]
@@ -1103,7 +1103,7 @@ wid_render_packets:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_pkts]
+    lea rdx, [rel s_vt_pkts]
     mov ecx, S_VT_PKTS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -1133,7 +1133,7 @@ wid_render_packets:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_pkt_bar]
+    lea rdx, [rel s_pkt_bar]
     mov ecx, S_PKT_BAR_LEN
     mov r8d, term.COL_FG_DIM
     mov eax, dword [rsp + 48]
@@ -1200,7 +1200,7 @@ wid_render_packets:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_pkt_none]
+    lea rdx, [rel s_pkt_none]
     mov ecx, S_PKT_NONE_LEN
     mov r8d, term.COL_FG_DIM
     mov eax, dword [rsp + 48]
@@ -1238,7 +1238,7 @@ wid_render_timeline:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_tl]
+    lea rdx, [rel s_vt_tl]
     mov ecx, S_VT_TL_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -1381,7 +1381,7 @@ wid_render_timeline:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + wid_tl_tracks]
+    lea rdx, [rel wid_tl_tracks]
     lea rdx, [rdx + r12*8]
     mov ecx, 8
     mov r8d, term.COL_FG_ACCENT
@@ -1424,7 +1424,8 @@ wid_render_timeline:
     jz .wrt_chk_cur
     shl rax, 3                      // * 8
     xor edx, edx
-    div qword [rsp + 64]
+    mov rcx, qword [rsp + 64]
+    div rcx
     cmp rax, 7
     jbe .wrt_sc_g
     mov eax, 7
@@ -1488,7 +1489,7 @@ wid_render_events:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_events]
+    lea rdx, [rel s_vt_events]
     mov ecx, S_VT_EVENTS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -1518,7 +1519,7 @@ wid_render_events:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_ev_hdr]
+    lea rdx, [rel s_ev_hdr]
     mov ecx, S_EV_HDR_LEN
     mov r8d, term.COL_FG_DIM
     mov eax, dword [rsp + 48]
@@ -1566,7 +1567,7 @@ wid_render_events:
     jb .wre_k_ok
     xor eax, eax
 .wre_k_ok:
-    lea r8, [rip + wid_ev_kinds]
+    lea r8, [rel wid_ev_kinds]
     mov ecx, dword [r8 + rax*4]
     mov dword [r14 + 20], ecx
     // Col 25: actor
@@ -1643,7 +1644,7 @@ wid_render_counters:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_counters]
+    lea rdx, [rel s_vt_counters]
     mov ecx, S_VT_COUNTERS_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -1704,7 +1705,7 @@ wid_render_counters:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + wid_tl_tracks]
+    lea rdx, [rel wid_tl_tracks]
     lea rdx, [rdx + r12*8]
     mov ecx, 8
     mov r8d, term.COL_FG_ACCENT
@@ -1754,7 +1755,8 @@ wid_render_counters:
 .wrc_s_g:
     shl rax, 3
     xor edx, edx
-    div qword [rsp + 64]
+    mov rcx, qword [rsp + 64]
+    div rcx
     cmp rax, 7
     jbe .wrc_s_ok
     mov eax, 7
@@ -1826,7 +1828,7 @@ wid_render_contract:
     mov qword [rsp + 32], r8
 
     mov rsi, rcx
-    lea rdx, [rip + s_vt_contract]
+    lea rdx, [rel s_vt_contract]
     mov ecx, S_VT_CONTRACT_LEN
     mov r8d, dword [r8 + ViewRenderCtx.active]
     call wid_draw_box
@@ -1864,7 +1866,7 @@ wid_render_contract:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_ct_fn]
+    lea rdx, [rel s_ct_fn]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
     mov r9, 11
@@ -1902,7 +1904,7 @@ wid_render_contract:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_ct_st]
+    lea rdx, [rel s_ct_st]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
     mov r9, 11
@@ -1917,22 +1919,22 @@ wid_render_contract:
     je .wrct_st_p
     cmp eax, mdl.CSTAT_FAIL
     je .wrct_st_f
-    lea rdx, [rip + s_ct_st_none]
+    lea rdx, [rel s_ct_st_none]
     mov ecx, 13
     mov r8d, term.COL_FG_DIM
     jmp .wrct_st_put
 .wrct_st_d:
-    lea rdx, [rip + s_ct_st_decl]
+    lea rdx, [rel s_ct_st_decl]
     mov ecx, 19
     mov r8d, term.COL_FG_ACCENT
     jmp .wrct_st_put
 .wrct_st_p:
-    lea rdx, [rip + s_ct_st_pass]
+    lea rdx, [rel s_ct_st_pass]
     mov ecx, 14
     mov r8d, term.COL_FG_OK
     jmp .wrct_st_put
 .wrct_st_f:
-    lea rdx, [rip + s_ct_st_fail]
+    lea rdx, [rel s_ct_st_fail]
     mov ecx, 14
     mov r8d, term.COL_FG_ERR
 .wrct_st_put:
@@ -1964,7 +1966,7 @@ wid_render_contract:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_ct_ingp]
+    lea rdx, [rel s_ct_ingp]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
     mov r9, 11
@@ -2002,7 +2004,7 @@ wid_render_contract:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_ct_outgp]
+    lea rdx, [rel s_ct_outgp]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
     mov r9, 11
@@ -2040,7 +2042,7 @@ wid_render_contract:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_ct_clobgp]
+    lea rdx, [rel s_ct_clobgp]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
     mov r9, 11
@@ -2078,7 +2080,7 @@ wid_render_contract:
     shl rsi, 32
     mov eax, dword [rsp + 40]
     or rsi, rax
-    lea rdx, [rip + s_ct_smax]
+    lea rdx, [rel s_ct_smax]
     mov ecx, 11
     mov r8d, term.COL_FG_DIM
     mov r9, 11

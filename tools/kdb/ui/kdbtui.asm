@@ -1,0 +1,1129 @@
+// tools/kdb/ui/kdbtui.asm — Standalone Pure-Assembly Offline TUI Driver (`kdbtui`)
+// Opens a KTR trace (+ .kidx, optional .kdbg, .khd, code/source) offline and runs the
+// interactive terminal UI or `--bench` frame/navigation latency benchmark.
+// Built with: ./kyogre as --abi sysv_x64 --gc -I . tools/kdb/ui/kdbtui.asm -o kdbtui
+
+if_arch x86_64
+else
+    assert 0
+end
+
+bits 64
+org 0x400000
+
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+import "../api/event.asm" as ev
+import "../trace/format.asm" as fmt
+import "../trace/io.asm" as io
+import "../trace/crc.asm" as crc
+import "../trace/lz4.asm" as lz4
+import "../trace/codecs.asm" as codecs
+import "../trace/reader.asm" as rdr
+import "../trace/index.asm" as idx
+import "../trace/linux_io.asm" as lio
+import "../provenance/kdbg.asm" as kdbg
+import "../arch/x86/types.asm" as t
+import "../arch/x86/tables.asm" as tbl
+import "../arch/x86/decode.asm" as x86d
+import "../arch/x86/format.asm" as x86f
+import "../desc/schema.asm" as khd
+import "../desc/lookup.asm" as klook
+import "term.asm" as term
+import "term_linux.asm" as tlin
+import "model.asm" as mdl
+import "model_offline.asm" as off
+import "widgets.asm" as wid
+import "tui.asm" as tui
+
+MAX_TERM_COLS   = 256
+MAX_TERM_ROWS   = 128
+OUT_BUF_CAP     = 524288        // 512 KiB single-write frame buffer
+KTR_SCRATCH_CAP = 2097152       // 2 MiB
+EV_CACHE_CAP    = 32768         // 32768 * 64B = 2 MiB
+PKT_TEXT_CAP    = 65536         // 64 KiB
+BENCH_ITERS     = 100
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
+
+// ---- Read-only data ----
+emit crc.rodata
+emit codecs.rodata
+emit lio.rodata
+emit tbl.rodata
+emit x86f.rodata
+emit tlin.rodata
+emit off.rodata
+emit wid.rodata
+emit tui.rodata
+
+align 8
+s_f_ktr:        byte "--ktr", 0
+s_f_kidx:       byte "--kidx", 0
+s_f_kdbg:       byte "--kdbg", 0
+s_f_code:       byte "--code", 0
+s_f_src:        byte "--src", 0
+s_f_khd:        byte "--khd", 0
+s_f_pm4:        byte "--pm4", 0
+s_f_256:        byte "--256", 0
+s_f_bench:      byte "--bench", 0
+s_f_help:       byte "--help", 0
+
+s_usage:        byte "Usage: kdbtui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--256] [--bench]", 10, 0
+s_b_hdr:        byte "[TUI_BENCH] events=", 0
+s_b_vpre:       byte "  view=", 0
+s_b_p50:        byte " p50_us=", 0
+s_b_p99:        byte " p99_us=", 0
+s_b_nav:        byte "[TUI_NAV] op=", 0
+s_b_nl:         byte 10, 0
+s_vnames:
+    byte "source  ", "regs    ", "memory  ", "packets ", "timeline", "events  ", "counters", "contract"
+s_nav_zoom:     byte "zoom    ", 0
+s_nav_pan:      byte "pan     ", 0
+s_nav_seek:     byte "seek    ", 0
+s_nav_scroll:   byte "scroll  ", 0
+
+// Built-in fallback x86-64 sample machine code (if --code omitted)
+sample_x86_code:
+    byte 0x55                               // push rbp
+    byte 0x48, 0x89, 0xE5                   // mov rbp, rsp
+    byte 0x48, 0x83, 0xEC, 0x20             // sub rsp, 0x20
+    byte 0x48, 0x89, 0xF8                   // mov rax, rdi
+    byte 0x48, 0x01, 0xF0                   // add rax, rsi
+    byte 0x48, 0x83, 0xC4, 0x20             // add rsp, 0x20
+    byte 0x5D                               // pop rbp
+    byte 0xC3                               // ret
+SAMPLE_X86_LEN = $ - sample_x86_code
+
+// Built-in fallback AArch64 sample machine code
+align 4
+sample_a64_code:
+    dword 0xD2800540                        // mov x0, #0x2a
+    dword 0x91000400                        // add x0, x0, #1
+    dword 0xD503201F                        // nop
+    dword 0xD4000001                        // svc #0
+    dword 0xD65F03C0                        // ret
+SAMPLE_A64_LEN = $ - sample_a64_code
+
+// Built-in sample AMD PM4 stream (NOP, SET_SH_REG, INDIRECT_BUFFER -> nested IB, DISPATCH_DIRECT)
+align 4
+sample_pm4_stream:
+    dword 0xFFFF1000                        // Header-only NOP
+    dword 0xC0027600                        // Type-3 SET_SH_REG (op=0x76, cnt=3)
+    dword 0x00000004                        // reg offset
+    dword 0x00000001                        // val0
+    dword 0x00000002                        // val1
+    dword 0xC0023F00                        // Type-3 INDIRECT_BUFFER (op=0x3F, cnt=3)
+    dword 0x00010000                        // IB VA lo = 0x00000001_00010000
+    dword 0x00000001                        // IB VA hi
+    dword 0x00000004                        // IB size dwords
+    dword 0xC0031500                        // Type-3 DISPATCH_DIRECT (op=0x15, cnt=4)
+    dword 0x00000040                        // dim_x = 64
+    dword 0x00000001                        // dim_y = 1
+    dword 0x00000001                        // dim_z = 1
+    dword 0x00000001                        // dispatch_initiator
+SAMPLE_PM4_LEN = $ - sample_pm4_stream
+
+align 4
+sample_pm4_ib:
+    dword 0xC0017600                        // Nested SET_SH_REG (op=0x76, cnt=2)
+    dword 0x00000008
+    dword 0xCAFEBABE
+    dword 0xFFFF1000                        // Nested NOP
+SAMPLE_PM4_IB_LEN = $ - sample_pm4_ib
+
+// ---- Contracts for driver helpers ----
+contract cstr_eq
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract print_cstr
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract print_u64
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract load_entire_file
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract sort_u64
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, r8, r9, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract run_bench
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1600
+    stack_net 0
+end
+
+// ---- Code ----
+emit linux.text
+emit linux.ipc
+emit crc.text
+emit lz4.text
+emit codecs.text
+emit rdr.text
+emit idx.text
+emit lio.text
+emit kdbg.text
+emit x86d.text
+emit x86f.text
+emit klook.text
+emit term.text
+emit tlin.text
+emit off.text
+emit wid.text
+emit tui.text
+
+align 16
+cstr_eq:
+.ce_lp:
+    mov al, byte [rdi]
+    mov cl, byte [rsi]
+    cmp al, cl
+    jne .ce_no
+    test al, al
+    jz .ce_yes
+    inc rdi
+    inc rsi
+    jmp .ce_lp
+.ce_yes:
+    mov eax, 1
+    ret
+.ce_no:
+    xor eax, eax
+    ret
+
+print_cstr:
+    mov rsi, rdi
+    xor edx, edx
+.pc_len:
+    cmp byte [rsi + rdx], 0
+    je .pc_wr
+    inc rdx
+    jmp .pc_len
+.pc_wr:
+    mov edi, sys.STDOUT
+    call linux.write
+    ret
+
+print_u64:
+    sub rsp, 32
+    mov rsi, rdi
+    mov rdi, rsp
+    call wid.wid_fmt_u64
+    mov edx, eax
+    mov edi, sys.STDOUT
+    mov rsi, rsp
+    call linux.write
+    add rsp, 32
+    ret
+
+// load_entire_file(rdi=path_cstr, rsi=u64* out_len) -> rax = mmap ptr (or 0 on err)
+load_entire_file:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov r12, rsi                    // out_len*
+    mov qword [r12], 0
+    mov rsi, rdi                    // path
+    mov edi, sys.AT_FDCWD
+    mov edx, sys.O_RDONLY
+    xor ecx, ecx
+    call linux.openat
+    test rax, rax
+    js .lef_fail
+    mov rbx, rax                    // fd
+
+    // lseek(fd, 0, SEEK_END)
+    mov eax, sys.SYS_LSEEK
+    mov edi, ebx
+    xor esi, esi
+    mov edx, sys.SEEK_END
+    syscall
+    test rax, rax
+    jle .lef_close_fail
+    mov r13, rax                    // file_size
+
+    // mmap_anon(file_size + 4096)
+    lea rdi, [r13 + 4096]
+    call lio.ktr_linux_mmap_anon
+    test rax, rax
+    js .lef_close_fail
+    mov r14, rax                    // buf
+
+    // pread64 loop from offset 0
+    xor r8d, r8d                    // total read
+.lef_rd:
+    cmp r8, r13
+    jae .lef_ok
+    mov eax, lio.SYS_PREAD64_X64
+    mov edi, ebx
+    lea rsi, [r14 + r8]
+    mov rdx, r13
+    sub rdx, r8
+    mov r10, r8
+    syscall
+    test rax, rax
+    jle .lef_ok
+    add r8, rax
+    jmp .lef_rd
+.lef_ok:
+    mov qword [r12], r8
+    mov edi, ebx
+    call linux.close
+    mov rax, r14
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+.lef_close_fail:
+    mov edi, ebx
+    call linux.close
+.lef_fail:
+    xor eax, eax
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// sort_u64(rdi=u64* arr, rsi=count) — insertion sort for small benchmark sample arrays
+sort_u64:
+    mov rcx, 1
+.su_outer:
+    cmp rcx, rsi
+    jae .su_done
+    mov rax, qword [rdi + rcx*8]
+    mov rdx, rcx
+.su_inner:
+    test rdx, rdx
+    jz .su_ins
+    mov r8, qword [rdi + rdx*8 - 8]
+    cmp r8, rax
+    jbe .su_ins
+    mov qword [rdi + rdx*8], r8
+    dec rdx
+    jmp .su_inner
+.su_ins:
+    mov qword [rdi + rdx*8], rax
+    inc rcx
+    jmp .su_outer
+.su_done:
+    ret
+
+// run_bench(rdi=TuiApp*, rsi=out_buf)
+// Measures frame build + diff latency (p50/p99 us) for each of the 8 views + nav ops.
+run_bench:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 960                    // [rsp+0..799]=samples[100] (800B), [rsp+800..823]=KeyEvent
+    mov rbx, rdi                    // TuiApp*
+    mov r12, rsi                    // out_buf
+
+    // Print header
+    lea rdi, [rel s_b_hdr]
+    call print_cstr
+    mov rdi, qword [rbx + tui.TuiApp.summary + mdl.UiSummary.total_events]
+    call print_u64
+    lea rdi, [rel s_b_nl]
+    call print_cstr
+
+    // Set single-pane layout and 120x36 grid for realistic terminal size
+    mov rdi, qword [rbx + tui.TuiApp.grid]
+    mov esi, 120
+    mov edx, 36
+    call term.term_grid_resize
+    mov rdi, rbx
+    mov esi, tui.LAYOUT_SINGLE
+    call tui.tui_set_layout
+
+    // ---- Benchmark each of the 8 views (frame build + diff) ----
+    xor r13d, r13d                  // view_id = 0..7
+.rb_vloop:
+    cmp r13d, mdl.VIEW_COUNT
+    jae .rb_nav
+
+    mov dword [rbx + tui.TuiApp.panes + tui.PaneState.view_id], r13d
+    // Warmup 3 frames
+    mov r14d, 3
+.rb_vwarm:
+    mov rdi, rbx
+    call tui.tui_render_frame
+    mov rdi, qword [rbx + tui.TuiApp.grid]
+    mov rsi, r12
+    mov edx, OUT_BUF_CAP
+    call term.term_diff_flush
+    dec r14d
+    jnz .rb_vwarm
+
+    // Measure BENCH_ITERS full build + diff iterations
+    xor r14d, r14d
+.rb_viter:
+    cmp r14d, BENCH_ITERS
+    jae .rb_vstat
+    // Mark full redraw every iter to measure worst-case diff + build
+    mov rax, qword [rbx + tui.TuiApp.grid]
+    mov dword [rax + term.TermGrid.full_redraw], 1
+    call lio.ktr_linux_now_ns
+    mov r15, rax
+    mov rdi, rbx
+    call tui.tui_render_frame
+    mov rdi, qword [rbx + tui.TuiApp.grid]
+    mov rsi, r12
+    mov edx, OUT_BUF_CAP
+    call term.term_diff_flush
+    call lio.ktr_linux_now_ns
+    sub rax, r15
+    mov qword [rsp + r14*8], rax
+    inc r14d
+    jmp .rb_viter
+
+.rb_vstat:
+    mov rdi, rsp
+    mov esi, BENCH_ITERS
+    call sort_u64
+
+    lea rdi, [rel s_b_vpre]
+    call print_cstr
+    // Print 8-byte view name
+    lea rsi, [rel s_vnames]
+    lea rsi, [rsi + r13*8]
+    mov edi, sys.STDOUT
+    mov edx, 8
+    call linux.write
+    lea rdi, [rel s_b_p50]
+    call print_cstr
+    mov rax, qword [rsp + 50*8]
+    xor edx, edx
+    mov rcx, 1000
+    div rcx
+    mov rdi, rax
+    call print_u64
+    lea rdi, [rel s_b_p99]
+    call print_cstr
+    mov rax, qword [rsp + 98*8]
+    xor edx, edx
+    mov rcx, 1000
+    div rcx
+    mov rdi, rax
+    call print_u64
+    lea rdi, [rel s_b_nl]
+    call print_cstr
+
+    inc r13d
+    jmp .rb_vloop
+
+    // ---- Benchmark navigation operations (zoom, pan, seek, scroll) ----
+.rb_nav:
+    mov rdi, rbx
+    mov esi, tui.LAYOUT_OVERVIEW
+    call tui.tui_set_layout
+    // Warmup overview
+    mov rdi, rbx
+    call tui.tui_render_frame
+    mov rdi, qword [rbx + tui.TuiApp.grid]
+    mov rsi, r12
+    mov edx, OUT_BUF_CAP
+    call term.term_diff_flush
+
+    // 4 nav ops: 0=zoom (+/-), 1=pan (l/h), 2=seek (seek_time), 3=scroll (Events j/k)
+    xor r13d, r13d
+.rb_nloop:
+    cmp r13d, 4
+    jae .rb_done
+    mov dword [rbx + tui.TuiApp.focus_pane], 3      // Events pane for scroll
+    xor r14d, r14d
+.rb_niter:
+    cmp r14d, BENCH_ITERS
+    jae .rb_nstat
+    call lio.ktr_linux_now_ns
+    mov r15, rax
+
+    // Zero KeyEvent at [rsp+800]
+    xor eax, eax
+    mov qword [rsp + 800], rax
+    mov qword [rsp + 808], rax
+    mov qword [rsp + 816], rax
+    mov dword [rsp + 800 + term.KeyEvent.kind], term.KEY_CHAR
+
+    cmp r13d, 0
+    je .rb_n_zoom
+    cmp r13d, 1
+    je .rb_n_pan
+    cmp r13d, 2
+    je .rb_n_seek
+    // Scroll: alternate j / k
+    mov eax, 'j'
+    test r14d, 1
+    jz .rb_n_send
+    mov eax, 'k'
+    jmp .rb_n_send
+.rb_n_zoom:
+    mov eax, '+'
+    test r14d, 1
+    jz .rb_n_send
+    mov eax, '-'
+    jmp .rb_n_send
+.rb_n_pan:
+    mov eax, 'l'
+    test r14d, 1
+    jz .rb_n_send
+    mov eax, 'h'
+    jmp .rb_n_send
+.rb_n_seek:
+    // Seek to varied timestamps across [tick_min, tick_max]
+    mov rax, qword [rbx + tui.TuiApp.summary + mdl.UiSummary.tick_max]
+    sub rax, qword [rbx + tui.TuiApp.summary + mdl.UiSummary.tick_min]
+    mov rcx, r14
+    mul rcx
+    mov rcx, BENCH_ITERS
+    div rcx
+    add rax, qword [rbx + tui.TuiApp.summary + mdl.UiSummary.tick_min]
+    mov rdi, qword [rbx + tui.TuiApp.model_ctx]
+    mov rsi, rax
+    lea rdx, [rbx + tui.TuiApp.cursor]
+    mov rax, qword [rbx + tui.TuiApp.vtable]
+    call qword [rax + mdl.UiModelVtable.seek_time] // advise:contract mdl.ui_vfn_seek_time
+    jmp .rb_n_render
+
+.rb_n_send:
+    mov dword [rsp + 800 + term.KeyEvent.code], eax
+    mov rdi, rbx
+    lea rsi, [rsp + 800]
+    call tui.tui_handle_key
+
+.rb_n_render:
+    mov rdi, rbx
+    call tui.tui_render_frame
+    mov rdi, qword [rbx + tui.TuiApp.grid]
+    mov rsi, r12
+    mov edx, OUT_BUF_CAP
+    call term.term_diff_flush
+
+    call lio.ktr_linux_now_ns
+    sub rax, r15
+    mov qword [rsp + r14*8], rax
+    inc r14d
+    jmp .rb_niter
+
+.rb_nstat:
+    mov rdi, rsp
+    mov esi, BENCH_ITERS
+    call sort_u64
+
+    lea rdi, [rel s_b_nav]
+    call print_cstr
+    cmp r13d, 0
+    je .rb_nn0
+    cmp r13d, 1
+    je .rb_nn1
+    cmp r13d, 2
+    je .rb_nn2
+    lea rdi, [rel s_nav_scroll]
+    jmp .rb_nnp
+.rb_nn0:
+    lea rdi, [rel s_nav_zoom]
+    jmp .rb_nnp
+.rb_nn1:
+    lea rdi, [rel s_nav_pan]
+    jmp .rb_nnp
+.rb_nn2:
+    lea rdi, [rel s_nav_seek]
+.rb_nnp:
+    call print_cstr
+    lea rdi, [rel s_b_p50]
+    call print_cstr
+    mov rax, qword [rsp + 50*8]
+    xor edx, edx
+    mov rcx, 1000
+    div rcx
+    mov rdi, rax
+    call print_u64
+    lea rdi, [rel s_b_p99]
+    call print_cstr
+    mov rax, qword [rsp + 98*8]
+    xor edx, edx
+    mov rcx, 1000
+    div rcx
+    mov rdi, rax
+    call print_u64
+    lea rdi, [rel s_b_nl]
+    call print_cstr
+
+    inc r13d
+    jmp .rb_nloop
+
+.rb_done:
+    add rsp, 960
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
+// ============================================================================
+// Entry Point
+// ============================================================================
+_start:
+    mov r12, qword [rsp]            // argc
+    lea r13, [rsp + 8]              // argv
+    and rsp, -16                    // SysV 16-byte stack alignment
+
+    // Parse CLI arguments
+    mov r14, 1                      // arg index
+.arg_lp:
+    cmp r14, r12
+    jae .args_done
+    mov rbx, qword [r13 + r14*8]
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_help]
+    call cstr_eq
+    test eax, eax
+    jnz .do_help
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_256]
+    call cstr_eq
+    test eax, eax
+    jnz .set_256
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_bench]
+    call cstr_eq
+    test eax, eax
+    jnz .set_bench
+
+    // Two-arg flags
+    lea rax, [r14 + 1]
+    cmp rax, r12
+    jae .arg_next
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_ktr]
+    call cstr_eq
+    test eax, eax
+    jnz .set_ktr
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_kidx]
+    call cstr_eq
+    test eax, eax
+    jnz .set_kidx
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_kdbg]
+    call cstr_eq
+    test eax, eax
+    jnz .set_kdbg
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_code]
+    call cstr_eq
+    test eax, eax
+    jnz .set_code
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_src]
+    call cstr_eq
+    test eax, eax
+    jnz .set_src
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_khd]
+    call cstr_eq
+    test eax, eax
+    jnz .set_khd
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_pm4]
+    call cstr_eq
+    test eax, eax
+    jnz .set_pm4
+
+    jmp .arg_next
+
+.set_256:
+    mov dword [rel g_opt_256], 1
+    jmp .arg_next
+.set_bench:
+    mov dword [rel g_opt_bench], 1
+    jmp .arg_next
+.set_ktr:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_ktr], rax
+    jmp .arg_next
+.set_kidx:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_kidx], rax
+    jmp .arg_next
+.set_kdbg:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_kdbg], rax
+    jmp .arg_next
+.set_code:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_code], rax
+    jmp .arg_next
+.set_src:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_src], rax
+    jmp .arg_next
+.set_khd:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_khd], rax
+    jmp .arg_next
+.set_pm4:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_pm4], rax
+.arg_next:
+    inc r14
+    jmp .arg_lp
+
+.do_help:
+    lea rdi, [rel s_usage]
+    call print_cstr
+    xor edi, edi
+    call linux.exit
+
+.args_done:
+    // ---- Allocate runtime buffers via mmap_anon ----
+    // Grid front + back: 2 * 256 * 128 * 16 = 1 MiB
+    mov rdi, 1048576
+    call lio.ktr_linux_mmap_anon
+    mov qword [rel g_front_buf], rax
+    add rax, 524288
+    mov qword [rel g_back_buf], rax
+
+    // Output diff buffer (512 KiB)
+    mov rdi, OUT_BUF_CAP
+    call lio.ktr_linux_mmap_anon
+    mov qword [rel g_out_buf], rax
+
+    // KTR scratch (2 MiB) + event cache (2 MiB) + pkt text (64 KiB)
+    mov rdi, KTR_SCRATCH_CAP
+    call lio.ktr_linux_mmap_anon
+    mov qword [rel g_ktr_scratch], rax
+
+    mov rdi, EV_CACHE_CAP * ev.KtrEvent.SIZE
+    call lio.ktr_linux_mmap_anon
+    mov qword [rel g_ev_cache], rax
+
+    mov rdi, PKT_TEXT_CAP
+    call lio.ktr_linux_mmap_anon
+    mov qword [rel g_pkt_text], rax
+
+    // ---- Open optional KTR + KIDX ----
+    mov rax, qword [rel g_path_ktr]
+    test rax, rax
+    jz .skip_ktr
+    mov rcx, qword [rel g_path_kidx]
+    test rcx, rcx
+    jz .skip_ktr
+
+    // Open KTR file (read-only/rdwr via ktr_linux_open)
+    mov rdi, rax
+    xor esi, esi
+    call lio.ktr_linux_open
+    test rax, rax
+    js .skip_ktr
+    mov qword [rel g_ktr_file + lio.KtrLinuxFile.fd], rax
+    mov qword [rel g_ktr_file + lio.KtrLinuxFile.write_pos], 0
+
+    lea rdi, [rel g_ktr_reader]
+    lea rsi, [rel lio.ktr_linux_io_vtable]
+    lea rdx, [rel g_ktr_file]
+    mov rcx, qword [rel g_ktr_scratch]
+    mov r8, KTR_SCRATCH_CAP
+    call rdr.ktr_reader_open
+    test rax, rax
+    js .skip_ktr
+
+    // Open KIDX file and size buffer dynamically
+    mov rdi, qword [rel g_path_kidx]
+    xor esi, esi
+    call lio.ktr_linux_open
+    test rax, rax
+    js .skip_ktr
+    mov qword [rel g_kidx_file + lio.KtrLinuxFile.fd], rax
+    mov qword [rel g_kidx_file + lio.KtrLinuxFile.write_pos], 0
+
+    lea rdi, [rel g_kidx_file]
+    call lio.ktr_linux_size
+    test rax, rax
+    jle .skip_ktr
+    mov r15, rax                    // kidx_size
+    lea rdi, [r15 + 4096]
+    call lio.ktr_linux_mmap_anon
+    test rax, rax
+    js .skip_ktr
+    mov r14, rax
+
+    lea rdi, [rel g_kidx_reader]
+    lea rsi, [rel lio.ktr_linux_io_vtable]
+    lea rdx, [rel g_kidx_file]
+    mov rcx, r14
+    lea r8, [r15 + 4096]
+    call idx.kidx_open
+    test rax, rax
+    js .skip_ktr
+    mov dword [rel g_ktr_ok], 1
+
+.skip_ktr:
+    // ---- Initialize OfflineModel ----
+    lea rdi, [rel g_off_model]
+    xor esi, esi
+    xor edx, edx
+    cmp dword [rel g_ktr_ok], 0
+    je .init_m
+    lea rsi, [rel g_ktr_reader]
+    lea rdx, [rel g_kidx_reader]
+.init_m:
+    mov rcx, qword [rel g_ev_cache]
+    mov r8, EV_CACHE_CAP
+    call off.off_model_init
+
+    // Attach default sample code + optional --code / --src / --kdbg / --khd
+    lea rbx, [rel g_off_model]
+    lea rax, [rel sample_x86_code]
+    mov qword [rbx + off.OfflineModel.x86_code], rax
+    mov qword [rbx + off.OfflineModel.x86_code_len], SAMPLE_X86_LEN
+    mov qword [rbx + off.OfflineModel.x86_code_base], 0x401000
+    lea rax, [rel sample_a64_code]
+    mov qword [rbx + off.OfflineModel.a64_code], rax
+    mov qword [rbx + off.OfflineModel.a64_code_len], SAMPLE_A64_LEN
+    mov qword [rbx + off.OfflineModel.a64_code_base], 0x401000
+    lea rax, [rel g_x86_offs]
+    mov qword [rbx + off.OfflineModel.x86_insn_offs], rax
+
+    // Load optional --code
+    mov rdi, qword [rel g_path_code]
+    test rdi, rdi
+    jz .chk_src
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .chk_src
+    mov qword [rbx + off.OfflineModel.x86_code], rax
+    mov rcx, qword [rel g_tmp_len]
+    mov qword [rbx + off.OfflineModel.x86_code_len], rcx
+
+.chk_src:
+    mov rdi, qword [rel g_path_src]
+    test rdi, rdi
+    jz .chk_kdbg
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .chk_kdbg
+    mov qword [rbx + off.OfflineModel.src_buf], rax
+    mov rcx, qword [rel g_tmp_len]
+    mov qword [rbx + off.OfflineModel.src_len], rcx
+
+.chk_kdbg:
+    mov rdi, qword [rel g_path_kdbg]
+    test rdi, rdi
+    jz .chk_khd
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .chk_khd
+    mov rdi, rax
+    mov rsi, qword [rel g_tmp_len]
+    lea rdx, [rel g_kdbg_view]
+    call kdbg.parse
+    test rax, rax
+    jnz .chk_khd
+    lea rax, [rel g_kdbg_view]
+    mov qword [rbx + off.OfflineModel.kdbg_view], rax
+    mov dword [rbx + off.OfflineModel.has_kdbg], 1
+    // Align x86_code_base to KDBG image_org
+    mov rax, qword [rax + kdbg.KdbgView.image_org]
+    mov qword [rbx + off.OfflineModel.x86_code_base], rax
+
+.chk_khd:
+    mov rax, qword [rel g_pkt_text]
+    mov qword [rbx + off.OfflineModel.pkt_text_buf], rax
+    mov qword [rbx + off.OfflineModel.pkt_text_cap], PKT_TEXT_CAP
+    lea rax, [rel g_pkt_offs]
+    mov qword [rbx + off.OfflineModel.pkt_line_offs], rax
+    lea rax, [rel sample_pm4_stream]
+    mov qword [rbx + off.OfflineModel.pm4_buf], rax
+    mov qword [rbx + off.OfflineModel.pm4_len], SAMPLE_PM4_LEN
+    lea rax, [rel sample_pm4_ib]
+    mov qword [rbx + off.OfflineModel.ib_buf], rax
+    mov qword [rbx + off.OfflineModel.ib_len], SAMPLE_PM4_IB_LEN
+    mov rax, 0x0000000100010000
+    mov qword [rbx + off.OfflineModel.ib_va], rax
+
+    mov rdi, qword [rel g_path_pm4]
+    test rdi, rdi
+    jz .load_khd
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .load_khd
+    mov qword [rbx + off.OfflineModel.pm4_buf], rax
+    mov rcx, qword [rel g_tmp_len]
+    mov qword [rbx + off.OfflineModel.pm4_len], rcx
+
+.load_khd:
+    mov rdi, qword [rel g_path_khd]
+    test rdi, rdi
+    jz .index_code
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .index_code
+    mov r14, rax
+    mov rdi, r14
+    mov rsi, qword [rel g_tmp_len]
+    call klook.khd_validate
+    test eax, eax
+    jnz .index_code
+    mov qword [rbx + off.OfflineModel.khd_base], r14
+    mov rcx, qword [rel g_tmp_len]
+    mov qword [rbx + off.OfflineModel.khd_len], rcx
+    mov dword [rbx + off.OfflineModel.has_khd], 1
+
+.index_code:
+    mov rdi, rbx
+    call off.off_model_index_code
+
+    // ---- Initialize TermGrid & TuiApp ----
+    lea rdi, [rel g_grid]
+    mov rsi, qword [rel g_front_buf]
+    mov rdx, qword [rel g_back_buf]
+    lea rcx, [rel g_row_dirty]
+    mov r8d, MAX_TERM_COLS
+    mov r9d, MAX_TERM_ROWS
+    call term.term_grid_init
+
+    cmp dword [rel g_opt_256], 0
+    je .init_tui
+    mov dword [rel g_grid + term.TermGrid.color_mode], term.COLOR_MODE_256
+
+.init_tui:
+    lea rdi, [rel g_app]
+    lea rsi, [rel g_grid]
+    lea rdx, [rel off.off_model_vtable]
+    lea rcx, [rel g_off_model]
+    lea r8, [rel g_lod_buf]
+    xor r9d, r9d                    // default UiCmdTable
+    call tui.tui_init
+
+    // Align mem_base & cursor_pc with code_base if KDBG loaded
+    mov rax, qword [rbx + off.OfflineModel.x86_code_base]
+    mov qword [rel g_app + tui.TuiApp.mem_base], rax
+    cmp dword [rbx + off.OfflineModel.has_kdbg], 0
+    je .chk_bench
+    mov qword [rel g_app + tui.TuiApp.cursor + mdl.UiCursor.cursor_pc], rax
+
+.chk_bench:
+    cmp dword [rel g_opt_bench], 0
+    je .run_interactive
+    lea rdi, [rel g_app]
+    mov rsi, qword [rel g_out_buf]
+    call run_bench
+    xor edi, edi
+    call linux.exit
+
+    // ---- Interactive Terminal Loop ----
+.run_interactive:
+    lea rdi, [rel g_tlin]
+    mov esi, sys.STDIN
+    mov edx, sys.STDOUT
+    call tlin.term_linux_enter
+
+    // Query initial terminal size
+    lea rdi, [rel g_tlin]
+    lea rsi, [rel g_ws_cols]
+    lea rdx, [rel g_ws_rows]
+    call tlin.term_linux_winsize
+
+    lea rdi, [rel g_grid]
+    mov esi, dword [rel g_ws_cols]
+    mov edx, dword [rel g_ws_rows]
+    call term.term_grid_resize
+
+    // Render and emit initial frame (single write)
+    lea rdi, [rel g_app]
+    call tui.tui_render_frame
+    lea rdi, [rel g_grid]
+    mov rsi, qword [rel g_out_buf]
+    mov edx, OUT_BUF_CAP
+    call term.term_diff_flush
+    mov edi, sys.STDOUT
+    mov rsi, qword [rel g_out_buf]
+    mov rdx, rax
+    call tlin.term_linux_write_frame
+
+.ev_loop:
+    cmp dword [rel g_app + tui.TuiApp.quit_flag], 0
+    jne .ev_exit
+
+    // Check SIGWINCH resize
+    call tlin.term_linux_take_winch
+    test eax, eax
+    jz .ev_poll
+    lea rdi, [rel g_tlin]
+    lea rsi, [rel g_ws_cols]
+    lea rdx, [rel g_ws_rows]
+    call tlin.term_linux_winsize
+    lea rdi, [rel g_grid]
+    mov esi, dword [rel g_ws_cols]
+    mov edx, dword [rel g_ws_rows]
+    call term.term_grid_resize
+    jmp .ev_redraw
+
+.ev_poll:
+    mov edi, sys.STDIN
+    lea rsi, [rel g_in_buf]
+    mov edx, 256
+    mov ecx, 50                     // 50 ms poll timeout
+    call tlin.term_linux_poll_read
+    test rax, rax
+    js .ev_exit                     // EOF / HUP -> clean exit
+    jz .ev_loop                     // timeout / EINTR -> re-check SIGWINCH
+
+    // Parse & dispatch all bytes in g_in_buf
+    mov r12, rax                    // total bytes read
+    xor r13d, r13d                  // offset
+    xor r14d, r14d                  // any_redraw
+.ev_parse:
+    cmp r13, r12
+    jae .ev_after_parse
+    lea rdi, [rel g_in_buf]
+    add rdi, r13
+    mov rsi, r12
+    sub rsi, r13
+    lea rdx, [rel g_key_ev]
+    call term.term_parse_input
+    test rax, rax
+    jz .ev_after_parse
+    add r13, rax
+
+    lea rdi, [rel g_app]
+    lea rsi, [rel g_key_ev]
+    call tui.tui_handle_key
+    or r14d, eax
+    cmp dword [rel g_app + tui.TuiApp.quit_flag], 0
+    jne .ev_exit
+    jmp .ev_parse
+
+.ev_after_parse:
+    test r14d, r14d
+    jz .ev_loop
+
+.ev_redraw:
+    lea rdi, [rel g_app]
+    call tui.tui_render_frame
+    lea rdi, [rel g_grid]
+    mov rsi, qword [rel g_out_buf]
+    mov edx, OUT_BUF_CAP
+    call term.term_diff_flush
+    mov edi, sys.STDOUT
+    mov rsi, qword [rel g_out_buf]
+    mov rdx, rax
+    call tlin.term_linux_write_frame
+    jmp .ev_loop
+
+.ev_exit:
+    lea rdi, [rel g_tlin]
+    call tlin.term_linux_leave
+    xor edi, edi
+    call linux.exit
+
+text_end:
+
+// ---- Writable data segment ----
+align 4096
+rw_start:
+emit tlin.data
+file_end:
+
+// Zero-initialized runtime state (BSS tail in RW PT_LOAD)
+align 8
+g_opt_256:      fill 4, 0
+g_opt_bench:    fill 4, 0
+g_ktr_ok:       fill 4, 0
+g_ws_cols:      fill 4, 0
+g_ws_rows:      fill 4, 0
+g_pad_w:        fill 4, 0
+g_path_ktr:     fill 8, 0
+g_path_kidx:    fill 8, 0
+g_path_kdbg:    fill 8, 0
+g_path_code:    fill 8, 0
+g_path_src:     fill 8, 0
+g_path_khd:     fill 8, 0
+g_path_pm4:     fill 8, 0
+g_tmp_len:      fill 8, 0
+
+g_front_buf:    fill 8, 0
+g_back_buf:     fill 8, 0
+g_out_buf:      fill 8, 0
+g_ktr_scratch:  fill 8, 0
+g_ev_cache:     fill 8, 0
+g_pkt_text:     fill 8, 0
+
+g_row_dirty:    fill MAX_TERM_ROWS, 0
+g_in_buf:       fill 256, 0
+g_key_ev:       fill term.KeyEvent.SIZE, 0
+g_tlin:         fill tlin.TermLinuxCtx.SIZE, 0
+g_grid:         fill term.TermGrid.SIZE, 0
+g_ktr_file:     fill lio.KtrLinuxFile.SIZE, 0
+g_kidx_file:    fill lio.KtrLinuxFile.SIZE, 0
+g_ktr_reader:   fill rdr.KtrReader.SIZE, 0
+g_kidx_reader:  fill idx.KidxReader.SIZE, 0
+g_kdbg_view:    fill kdbg.KdbgView.SIZE, 0
+g_off_model:    fill off.OfflineModel.SIZE, 0
+g_app:          fill tui.TuiApp.SIZE, 0
+g_x86_offs:     fill off.OFF_MAX_INSNS * 4, 0
+g_pkt_offs:     fill off.OFF_MAX_PKT_LINES * 4, 0
+g_lod_buf:      fill wid.WIDGET_MAX_LOD_COLS * fmt.KidxLodBucket.SIZE, 0
+
+align 16
+mem_end:

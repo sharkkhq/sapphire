@@ -177,7 +177,7 @@ end
 region text, align=16
 
 term_linux_sigwinch_handler:
-    mov qword [rip + g_sigwinch_pending], 1
+    mov qword [rel g_sigwinch_pending], 1
     ret
 
 term_linux_sigreturn:
@@ -187,8 +187,11 @@ term_linux_sigreturn:
 
 // term_linux_take_winch() -> rax = 1 if SIGWINCH occurred since last check, else 0
 term_linux_take_winch:
-    xor eax, eax
-    xchg rax, qword [rip + g_sigwinch_pending]
+    mov rax, qword [rel g_sigwinch_pending]
+    test rax, rax
+    jz .tltw_ret
+    mov qword [rel g_sigwinch_pending], 0
+.tltw_ret:
     ret
 
 // term_linux_enter(rdi=TermLinuxCtx*, rsi=fd_in, rdx=fd_out) -> rax = 0 on ok
@@ -254,10 +257,10 @@ term_linux_enter:
 
 .tle_not_tty:
     // Install SIGWINCH handler via rt_sigaction(SIGWINCH, &sa, 0, 8)
-    lea rax, [rip + term_linux_sigwinch_handler]
+    lea rax, [rel term_linux_sigwinch_handler]
     mov qword [rsp + 64 + KernelSigaction.sa_handler], rax
     mov qword [rsp + 64 + KernelSigaction.sa_flags], SA_RESTORER
-    lea rax, [rip + term_linux_sigreturn]
+    lea rax, [rel term_linux_sigreturn]
     mov qword [rsp + 64 + KernelSigaction.sa_restorer], rax
     mov qword [rsp + 64 + KernelSigaction.sa_mask], 0
 
@@ -270,7 +273,7 @@ term_linux_enter:
 
     // Emit terminal enter escape sequence in one write
     mov edi, dword [rbx + TermLinuxCtx.fd_out]
-    lea rsi, [rip + seq_term_enter]
+    lea rsi, [rel seq_term_enter]
     mov edx, SEQ_TERM_ENTER_LEN
     call linux.write
 
@@ -287,7 +290,7 @@ term_linux_leave:
     mov rbx, rdi
 
     mov edi, dword [rbx + TermLinuxCtx.fd_out]
-    lea rsi, [rip + seq_term_leave]
+    lea rsi, [rel seq_term_leave]
     mov edx, SEQ_TERM_LEAVE_LEN
     call linux.write
 

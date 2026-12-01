@@ -349,7 +349,7 @@ region text, align=16
 off_fmt_hex64:
     mov byte [rdi + 0], '0'
     mov byte [rdi + 1], 'x'
-    lea r8, [rip + s_hex_chars]
+    lea r8, [rel s_hex_chars]
     mov ecx, 16
 .h64_lp:
     dec ecx
@@ -367,7 +367,7 @@ off_fmt_hex64:
 off_fmt_hex32:
     mov byte [rdi + 0], '0'
     mov byte [rdi + 1], 'x'
-    lea r8, [rip + s_hex_chars]
+    lea r8, [rel s_hex_chars]
     mov ecx, 8
 .h32_lp:
     dec ecx
@@ -383,7 +383,7 @@ off_fmt_hex32:
 
 // off_fmt_hex8(rdi=out_buf, rsi=val)
 off_fmt_hex8:
-    lea rcx, [rip + s_hex_chars]
+    lea rcx, [rel s_hex_chars]
     mov eax, esi
     shr eax, 4
     and eax, 0xF
@@ -762,7 +762,7 @@ off_get_summary:
     mov eax, dword [rbx + OfflineModel.isa_mode]
     mov dword [rsi + mdl.UiSummary.isa_mode], eax
     mov dword [rsi + mdl.UiSummary.mode_len], S_MODE_OFF_LEN
-    lea r9, [rip + s_mode_off]
+    lea r9, [rel s_mode_off]
     xor ecx, ecx
 .ogs_ms:
     cmp ecx, S_MODE_OFF_LEN
@@ -1015,7 +1015,7 @@ off_get_reg_row:
     jnz .grr_z
 
     // Copy register name from off_reg_names[row_idx * 8]
-    lea r8, [rip + off_reg_names]
+    lea r8, [rel off_reg_names]
     lea r8, [r8 + r12*8]
     xor ecx, ecx
 .grr_ncp:
@@ -1160,7 +1160,7 @@ off_get_reg_row:
 .grr_unknown:
     mov dword [r14 + mdl.UiRegRow.group], mdl.REGG_CTRL
     mov dword [r14 + mdl.UiRegRow.known], 0
-    lea r8, [rip + s_unknown_reg]
+    lea r8, [rel s_unknown_reg]
     xor ecx, ecx
 .grr_ucp:
     cmp ecx, S_UNK_REG_LEN
@@ -1349,7 +1349,7 @@ off_pkt_decode_stream:
     mov rdi, r14
     mov rsi, r12
     mov rdx, r15
-    lea rcx, [rip + s_pkt_nop]
+    lea rcx, [rel s_pkt_nop]
     call off_pkt_append_cstr
     mov r12, rax
     jmp .pds_eol
@@ -1380,7 +1380,7 @@ off_pkt_decode_stream:
     mov rdi, r14
     mov rsi, r12
     mov rdx, r15
-    lea rcx, [rip + s_pkt_t3]
+    lea rcx, [rel s_pkt_t3]
     call off_pkt_append_cstr
     mov r12, rax
     mov rax, qword [rsp + 80]
@@ -1395,7 +1395,7 @@ off_pkt_decode_stream:
     mov rcx, rax
     jmp .pds_sym_emit
 .pds_sym_unk:
-    lea rcx, [rip + s_pkt_unk]
+    lea rcx, [rel s_pkt_unk]
 .pds_sym_emit:
     mov rdi, r14
     mov rsi, r12
@@ -1409,7 +1409,7 @@ off_pkt_decode_stream:
     mov rdi, r14
     mov rsi, r12
     mov rdx, r15
-    lea rcx, [rip + s_pkt_bits_h]
+    lea rcx, [rel s_pkt_bits_h]
     call off_pkt_append_cstr
     mov r12, rax
     lea rax, [r12 + 12]
@@ -1422,7 +1422,7 @@ off_pkt_decode_stream:
     mov rdi, r14
     mov rsi, r12
     mov rdx, r15
-    lea rcx, [rip + s_pkt_bits_c]
+    lea rcx, [rel s_pkt_bits_c]
     call off_pkt_append_cstr
     mov r12, rax
     lea rax, [r12 + 12]
@@ -1443,7 +1443,7 @@ off_pkt_decode_stream:
     mov rdi, r14
     mov rsi, r12
     mov rdx, r15
-    lea rcx, [rip + s_pkt_raw_h]
+    lea rcx, [rel s_pkt_raw_h]
     call off_pkt_append_cstr
     mov r12, rax
     lea rax, [r12 + 12]
@@ -1460,7 +1460,7 @@ off_pkt_decode_stream:
     mov rdi, r14
     mov rsi, r12
     mov rdx, r15
-    lea rcx, [rip + s_pkt_proto_ok]
+    lea rcx, [rel s_pkt_proto_ok]
     call off_pkt_append_cstr
     mov r12, rax
 
@@ -1475,7 +1475,7 @@ off_pkt_decode_stream:
     mov rax, qword [rsp + 80]
     test rax, rax
     jz .pds_skip_pay
-    test dword [rax + khd.KhdPktOpcode.flags], khd.OPF_NESTED_IB
+    test dword [rax + khd.KhdPktOpcode.flags], khd.KHD_OPF_NESTED_IB
     jz .pds_skip_pay
     cmp qword [rsp + 32], 3
     jae .pds_skip_pay
@@ -1500,7 +1500,7 @@ off_pkt_decode_stream:
     mov rdi, r14
     mov rsi, r12
     mov rdx, r15
-    lea rcx, [rip + s_pkt_ib_hdr]
+    lea rcx, [rel s_pkt_ib_hdr]
     call off_pkt_append_cstr
     mov r12, rax
     lea rax, [r12 + 20]

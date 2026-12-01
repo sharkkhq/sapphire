@@ -417,7 +417,7 @@ tui_init:
     mov qword [rbx + TuiApp.lod_buf], r8
     test r9, r9
     jnz .ti_cmd_ok
-    lea r9, [rip + tui_default_cmd_table]
+    lea r9, [rel tui_default_cmd_table]
 .ti_cmd_ok:
     mov qword [rbx + TuiApp.cmd_table], r9
     mov dword [rbx + TuiApp.pkt_view_mask], 7       // Symbolic | Bitfield | Raw
@@ -460,7 +460,7 @@ tui_init:
     call tui_set_layout
 
     mov rdi, rbx
-    lea rsi, [rip + s_hint_bar]
+    lea rsi, [rel s_hint_bar]
     mov edx, S_HINT_BAR_LEN
     call tui_set_status
 
@@ -657,7 +657,7 @@ tui_render_frame:
     lea r15, [rsp + 96]
     xor ebp, ebp
     // " kdb TUI | "
-    lea r8, [rip + s_top_prefix]
+    lea r8, [rel s_top_prefix]
     xor ecx, ecx
 .trf_tp1:
     cmp ecx, S_TOP_PRE_LEN
@@ -681,7 +681,7 @@ tui_render_frame:
     jmp .trf_tp3
 .trf_tp4:
     // " | ev="
-    lea r8, [rip + s_top_ev]
+    lea r8, [rel s_top_ev]
     mov ecx, 6
     xor edx, edx
 .trf_ev_s:
@@ -696,7 +696,7 @@ tui_render_frame:
     call wid.wid_fmt_u64
     add ebp, eax
     // " | t="
-    lea r8, [rip + s_top_t]
+    lea r8, [rel s_top_t]
     mov ecx, 5
     xor edx, edx
 .trf_t_s:
@@ -711,7 +711,7 @@ tui_render_frame:
     call wid.wid_fmt_u64
     add ebp, eax
     // " | seq="
-    lea r8, [rip + s_top_seq]
+    lea r8, [rel s_top_seq]
     mov ecx, 7
     xor edx, edx
 .trf_seq_s:
@@ -726,7 +726,7 @@ tui_render_frame:
     call wid.wid_fmt_u64
     add ebp, eax
     // " | L<N>"
-    lea r8, [rip + s_top_lay]
+    lea r8, [rel s_top_lay]
     mov ecx, 4
     xor edx, edx
 .trf_lay_s:
@@ -1090,7 +1090,7 @@ tui_cmd_execute:
 
 .tce_unk:
     mov rdi, rbx
-    lea rsi, [rip + s_unk_cmd]
+    lea rsi, [rel s_unk_cmd]
     mov edx, S_UNK_CMD_LEN
     call tui_set_status
 
@@ -1123,7 +1123,7 @@ cmd_seek:
     test rax, rax
     js .cs_err
     mov rdi, rbx
-    lea rsi, [rip + s_seek_ok]
+    lea rsi, [rel s_seek_ok]
     mov edx, S_SEEK_OK_LEN
     call tui_set_status
     xor eax, eax
@@ -1131,7 +1131,7 @@ cmd_seek:
     ret
 .cs_err:
     mov rdi, rbx
-    lea rsi, [rip + s_seek_err]
+    lea rsi, [rel s_seek_err]
     mov edx, S_SEEK_ERR_LEN
     call tui_set_status
     mov rax, -1
@@ -1154,7 +1154,7 @@ cmd_seq:
     test rax, rax
     js .cseq_err
     mov rdi, rbx
-    lea rsi, [rip + s_seek_ok]
+    lea rsi, [rel s_seek_ok]
     mov edx, S_SEEK_OK_LEN
     call tui_set_status
     xor eax, eax
@@ -1162,7 +1162,7 @@ cmd_seq:
     ret
 .cseq_err:
     mov rdi, rbx
-    lea rsi, [rip + s_seek_err]
+    lea rsi, [rel s_seek_err]
     mov edx, S_SEEK_ERR_LEN
     call tui_set_status
     mov rax, -1
@@ -1338,7 +1338,7 @@ cmd_color:
     ret
 
 cmd_help:
-    lea rsi, [rip + s_help_msg]
+    lea rsi, [rel s_help_msg]
     mov edx, S_HELP_MSG_LEN
     call tui_set_status
     xor eax, eax
@@ -1610,7 +1610,7 @@ tui_handle_key:
 
 .thk_help:
     mov rdi, rbx
-    lea rsi, [rip + s_help_msg]
+    lea rsi, [rel s_help_msg]
     mov edx, S_HELP_MSG_LEN
     call tui_set_status
     jmp .thk_redraw
