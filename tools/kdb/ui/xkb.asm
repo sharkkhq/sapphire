@@ -377,9 +377,51 @@ xkb_keysym_to_cp:
     mov ecx, eax
     and ecx, 0xFF000000
     cmp ecx, 0x01000000
-    jne .hx_ret
+    jne .hx_chk_x11
     and eax, 0x00FFFFFF
-.hx_ret:
+    ret
+.hx_chk_x11:
+    // Map standard X11 function/control hex keysyms (0xff08..0xff56) to XKB_SP_FLAG
+    cmp eax, 0xFF0D                 // Return
+    je .hx_ret_sp
+    cmp eax, 0xFF1B                 // Escape
+    je .hx_esc_sp
+    cmp eax, 0xFF09                 // Tab
+    je .hx_tab_sp
+    cmp eax, 0xFF08                 // BackSpace
+    je .hx_bs_sp
+    cmp eax, 0xFF51                 // Left
+    je .hx_left_sp
+    cmp eax, 0xFF52                 // Up
+    je .hx_up_sp
+    cmp eax, 0xFF53                 // Right
+    je .hx_right_sp
+    cmp eax, 0xFF54                 // Down
+    je .hx_down_sp
+    ret
+.hx_ret_sp:
+    mov eax, XKB_SP_FLAG | (13 << 8) | 28
+    ret
+.hx_esc_sp:
+    mov eax, XKB_SP_FLAG | (27 << 8) | 1
+    ret
+.hx_tab_sp:
+    mov eax, XKB_SP_FLAG | (9 << 8) | 15
+    ret
+.hx_bs_sp:
+    mov eax, XKB_SP_FLAG | (8 << 8) | 14
+    ret
+.hx_left_sp:
+    mov eax, XKB_SP_FLAG | 105
+    ret
+.hx_up_sp:
+    mov eax, XKB_SP_FLAG | 103
+    ret
+.hx_right_sp:
+    mov eax, XKB_SP_FLAG | 106
+    ret
+.hx_down_sp:
+    mov eax, XKB_SP_FLAG | 108
     ret
 
 .tbl_lookup:
@@ -778,13 +820,18 @@ xkb_compile:
         jmp .p2_map_tok
 
     .p2_map_lvl:
-        // Scan forward to "Level" + digit before ';'
+        // Scan forward to "Level<1..4>" OR bare "<1..4>" after '=' before ';'
     .p2_lvl_sc:
         cmp r14, r13
         jae .p3_start
         movzx eax, byte [r12 + r14]
         cmp al, ';'
         je .p2_tnxt
+        cmp al, '1'
+        jb .p2_chk_L
+        cmp al, '4'
+        jbe .p2_got_lvl
+    .p2_chk_L:
         cmp al, 'L'
         jne .p2_lvl_n
         lea rax, [r14 + 5]
@@ -797,6 +844,8 @@ xkb_compile:
         jb .p2_lvl_n
         cmp al, '4'
         ja .p2_lvl_n
+        add r14, 5
+    .p2_got_lvl:
         sub al, '1'                 // 0-based level 0..3
         movzx ecx, byte [r8 + XkbType.map_cnt]
         cmp ecx, XKB_MAX_MAP_ENTS
@@ -805,7 +854,7 @@ xkb_compile:
         mov [r8 + XkbType.map_lvl + rcx], al
         add ecx, 1
         mov [r8 + XkbType.map_cnt], cl
-        add r14, 6
+        add r14, 1
         jmp .p2_tlp
     .p2_lvl_n:
         add r14, 1

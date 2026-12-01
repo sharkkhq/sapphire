@@ -10,6 +10,7 @@
 #      - Deterministic rendering across two independent runs (bit-for-bit identical pixels)
 #   4. 1920x1080 CPU rasterization benchmark on 1e6 (default) / 1e8 (GUI_BENCH_1E8=1) events (<8 ms p99)
 set -euo pipefail
+export LC_ALL=C.UTF-8
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -17,6 +18,9 @@ OUT_DIR="$ROOT/build/kdb/gui_test_$$"
 GOLDEN_DIR="$ROOT/tests/kdb/fixtures/gui"
 UI_FIXTURE_DIR="$ROOT/tests/kdb/fixtures/ui"
 CMP="$GOLDEN_DIR/compare_png.py"
+TTF_SYNTH="$GOLDEN_DIR/test_ttf_synth.py"
+PINNED_TTF="/usr/share/fonts/noto/NotoSansMono-Regular.ttf"
+PINNED_TTF_SHA="65b5e2b2c4a1fba9ae8be1f026cb35b03dcb8886d9b2a4147054fde12f7e767d"
 SB_MAIN="kdbgui-main-$$"
 SB_HIDPI="kdbgui-hidpi-$$"
 SB_FRAC="kdbgui-frac-$$"
@@ -47,7 +51,7 @@ check_or_update_golden() {
     fi
 }
 
-echo "=== [1/9] Strict contract verification (kyogre advise --strict --contracts) ==="
+echo "=== [1/10] Strict contract verification (kyogre advise --strict --contracts) ==="
 ADV_OUT="$(nice -n 10 "$KYOGRE" advise --strict --contracts --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" 2>&1)"
 SUMMARY="$(printf '%s\n' "$ADV_OUT" | grep '^# advise summary:' | tail -n 1 || true)"
 if [ -z "$SUMMARY" ] || printf '%s\n' "$ADV_OUT" | grep -Eq '^\[(VIOLATED|UNPROVEN)\]'; then
@@ -57,7 +61,7 @@ if [ -z "$SUMMARY" ] || printf '%s\n' "$ADV_OUT" | grep -Eq '^\[(VIOLATED|UNPROV
 fi
 echo "[PASS] $SUMMARY"
 
-echo "=== [2/9] Build kdbgui and deterministic offline fixtures ==="
+echo "=== [2/10] Build kdbgui and deterministic offline fixtures ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" -o "$OUT_DIR/kdbgui"
 chmod +x "$OUT_DIR/kdbgui"
 
@@ -65,6 +69,9 @@ nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg 
     "$UI_FIXTURE_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
 nice -n 10 "$KYOGRE" as --raw -I "$ROOT" "$ROOT/tools/kdb/descriptions/amd_pm4.asm" -o "$OUT_DIR/amd_pm4.khd"
 nice -n 10 "$OUT_DIR/kdbgui" --gen-ktr "$OUT_DIR/small.ktr" "$OUT_DIR/small.kidx" 4096
+
+echo "=== [3/10] Font-independent synthetic SFNT TTF rasterizer unit tests ==="
+nice -n 10 python3 -B "$TTF_SYNTH" "$OUT_DIR/kdbgui" "$OUT_DIR"
 
 COMMON_ARGS=(
     --ktr "$OUT_DIR/small.ktr"
@@ -75,10 +82,10 @@ COMMON_ARGS=(
     --khd "$OUT_DIR/amd_pm4.khd"
 )
 
-echo "=== [3/9] Headless Wayland sandbox: Layouts 1-3, input, resize & zero SHM leak ==="
+echo "=== [4/10] Headless Wayland sandbox: Layouts 1-3 (embedded 8x16 exact goldens), input, resize & zero SHM leak ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_MAIN" start --size 1280x720 --scale 1 >/dev/null
 read -r PID WIN_ID < <(offscreen -n "$SB_MAIN" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 1280 --height 720 --app-id kdbgui)
+    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id kdbgui)
 sleep 0.25
 
 REAL_PID="$(offscreen -n "$SB_MAIN" windows | awk '/kdbgui/{print $2; exit}')"
@@ -163,10 +170,10 @@ fi
 echo "[PASS] Clean exit on 'q'"
 offscreen -n "$SB_MAIN" stop >/dev/null
 
-echo "=== [4/9] HiDPI scale=2 automatic detection & crisp 2x rendering ==="
+echo "=== [5/10] HiDPI scale=2 automatic detection & crisp 2x rendering (embedded 8x16 exact golden) ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_HIDPI" start --size 1600x1000 --scale 2 >/dev/null
 read -r HPID HWIN < <(offscreen -n "$SB_HIDPI" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 800 --height 500 --app-id kdbgui-hidpi)
+    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 800 --height 500 --app-id kdbgui-hidpi)
 sleep 0.3
 offscreen -n "$SB_HIDPI" screenshot -w app:kdbgui-hidpi --crop -o "$OUT_DIR/hidpi2x.png" >/dev/null
 python3 -B "$CMP" dims "$OUT_DIR/hidpi2x.png" 1600 1000
@@ -175,12 +182,12 @@ offscreen -n "$SB_HIDPI" key -w app:kdbgui-hidpi q
 sleep 0.2
 offscreen -n "$SB_HIDPI" stop >/dev/null
 
-echo "=== [5/9] Fractional scaling (1.25 / 1.5 / 1.75) via wp_fractional_scale_v1 + wp_viewporter ==="
+echo "=== [6/10] Fractional scaling (1.25 / 1.5 / 1.75) via wp_fractional_scale_v1 + wp_viewporter ==="
 for pair in "1.25:1000:625" "1.5:1200:750" "1.75:1400:875"; do
     IFS=: read -r sc exp_w exp_h <<< "$pair"
     OFFSCREEN_RENDERER=pixman offscreen -n "$SB_FRAC" start --size 1600x1000 --scale "$sc" >/dev/null
     read -r FPID FWIN < <(offscreen -n "$SB_FRAC" run -W -t 10 -- \
-        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 800 --height 500 --app-id kdbgui-frac)
+        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --font "$OUT_DIR/synth_fmt12.ttf" --width 800 --height 500 --app-id kdbgui-frac)
     sleep 0.3
     offscreen -n "$SB_FRAC" screenshot -w app:kdbgui-frac --crop -o "$OUT_DIR/frac_${sc}.png" >/dev/null
     python3 -B "$CMP" dims "$OUT_DIR/frac_${sc}.png" "$exp_w" "$exp_h"
@@ -190,11 +197,11 @@ for pair in "1.25:1000:625" "1.5:1200:750" "1.75:1400:875"; do
 done
 echo "[PASS] Fractional scaling crisp physical buffers verified at 1.25 (1000x625), 1.5 (1200x750), 1.75 (1400x875)"
 
-echo "=== [6/9] Multi-layout compiled XKB keymaps (US, DE, FR) ==="
+echo "=== [7/10] Multi-layout pinned XKB keymaps (US, DE, FR — zero host xkbcomp dependency) ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_XKB" start --size 1280x720 --scale 1 >/dev/null
 for layout in us de fr; do
     read -r XPID XWIN < <(offscreen -n "$SB_XKB" run -W -t 10 -- \
-        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 1280 --height 720 --app-id kdbgui-xkb)
+        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id kdbgui-xkb)
     sleep 0.25
     offscreen -n "$SB_XKB" focus -w app:kdbgui-xkb >/dev/null
     offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_0.png" >/dev/null
@@ -228,9 +235,9 @@ for layout in us de fr; do
     fi
 done
 offscreen -n "$SB_XKB" stop >/dev/null
-echo "[PASS] Multi-layout XKB keymaps verified (US, DE QWERTZ + Shift level2, FR AZERTY)"
+echo "[PASS] Multi-layout pinned XKB keymaps verified (US, DE QWERTZ + Shift level2, FR AZERTY)"
 
-echo "=== [7/9] UTF-8 TTF glyphs (Latin-1/Ext, Greek, Box, Symbols, Tofu) + Long-Path Elision + 8x16 Fallback ==="
+echo "=== [8/10] UTF-8 TTF glyphs + Long-Path Elision + 8x16 Fallback + Pinned System Font check ==="
 LONG_DIR="$OUT_DIR/deeply/nested/alpha/beta/gamma/delta/epsilon/zeta/eta/theta/dir"
 mkdir -p "$LONG_DIR"
 LONG_SRC="$LONG_DIR/file.asm"
@@ -244,35 +251,56 @@ open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg "$OUT_DIR/long.kdbg" \
     "$LONG_SRC" -o "$OUT_DIR/long.bin"
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
+# Always test deterministic synthetic TTF vs embedded 8x16 fallback (100% host-independent)
 read -r UPID UWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
     "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
     --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
-    --khd "$OUT_DIR/amd_pm4.khd" --width 1280 --height 720 --app-id kdbgui-utf8)
+    --khd "$OUT_DIR/amd_pm4.khd" --font "$OUT_DIR/synth_fmt12.ttf" \
+    --width 1280 --height 720 --app-id kdbgui-utf8)
 sleep 0.25
 send_key "$SB_DET" -k 4
 sleep 0.2
-offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_ttf.png" >/dev/null
+offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_synth.png" >/dev/null
 send_key "$SB_DET" -k q
 sleep 0.2
-# Also test --no-ttf embedded 8x16 fallback
+
 read -r FPID FWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
     "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
     --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
-    --khd "$OUT_DIR/amd_pm4.khd" --width 1280 --height 720 --no-ttf --app-id kdbgui-utf8)
+    --khd "$OUT_DIR/amd_pm4.khd" --no-ttf --width 1280 --height 720 --app-id kdbgui-utf8)
 sleep 0.25
 send_key "$SB_DET" -k 4
 sleep 0.2
 offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_fallback.png" >/dev/null
-python3 -B "$CMP" neq "$OUT_DIR/utf8_ttf.png" "$OUT_DIR/utf8_fallback.png"
+python3 -B "$CMP" neq "$OUT_DIR/utf8_synth.png" "$OUT_DIR/utf8_fallback.png"
 send_key "$SB_DET" -k q
 sleep 0.2
+
+# Pinned system font check: runs ONLY when host font matches pinned SHA-256 (otherwise SKIP explicitly)
+if [ -f "$PINNED_TTF" ] && [ "$(sha256sum "$PINNED_TTF" | awk '{print $1}')" = "$PINNED_TTF_SHA" ]; then
+    read -r SPID SWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
+        "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
+        --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
+        --khd "$OUT_DIR/amd_pm4.khd" --font "$PINNED_TTF" \
+        --width 1280 --height 720 --app-id kdbgui-utf8)
+    sleep 0.25
+    send_key "$SB_DET" -k 4
+    sleep 0.2
+    offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_sys.png" >/dev/null
+    python3 -B "$CMP" neq "$OUT_DIR/utf8_sys.png" "$OUT_DIR/utf8_fallback.png"
+    send_key "$SB_DET" -k q
+    sleep 0.2
+    echo "[PASS] Pinned system TTF ($PINNED_TTF sha256=${PINNED_TTF_SHA:0:12}...) UTF-8 rendering verified"
+else
+    echo "[SKIP] Pinned system TTF ($PINNED_TTF sha256=${PINNED_TTF_SHA:0:12}...) not present on host"
+fi
 offscreen -n "$SB_DET" stop >/dev/null
 echo "[PASS] UTF-8 TTF glyphs + tofu box + long-path elision + 8x16 fallback verified"
 
-echo "=== [8/9] Deterministic rendering across independent runs ==="
+echo "=== [9/10] Deterministic rendering across independent runs (embedded 8x16 & synthetic TTF) ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
 read -r DPID DWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
-    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 1280 --height 720 --app-id kdbgui-det)
+    "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --no-ttf --width 1280 --height 720 --app-id kdbgui-det)
 sleep 0.25
 offscreen -n "$SB_DET" screenshot -w app:kdbgui-det -o "$OUT_DIR/det_layout1.png" >/dev/null
 python3 -B "$CMP" eq "$OUT_DIR/det_layout1.png" "$OUT_DIR/layout1.png" 0
@@ -280,12 +308,16 @@ offscreen -n "$SB_DET" key -w app:kdbgui-det q
 sleep 0.2
 offscreen -n "$SB_DET" stop >/dev/null
 
-echo "=== [9/9] 1920x1080 CPU rasterization benchmark (budget: <8000 us = 8 ms p99) ==="
+echo "=== [10/10] 1920x1080 CPU rasterization benchmark (budget: <8000 us = 8 ms p99) ==="
 BENCH_EVENTS=1000000
 if [ "${GUI_BENCH_1E8:-0}" = "1" ]; then
     BENCH_EVENTS=100000000
 fi
 nice -n 10 "$OUT_DIR/kdbgui" --gen-ktr "$OUT_DIR/bench.ktr" "$OUT_DIR/bench.kidx" "$BENCH_EVENTS"
+BENCH_FONT_ARGS=(--font "$OUT_DIR/synth_fmt12.ttf")
+if [ -f "$PINNED_TTF" ] && [ "$(sha256sum "$PINNED_TTF" | awk '{print $1}')" = "$PINNED_TTF_SHA" ]; then
+    BENCH_FONT_ARGS=(--font "$PINNED_TTF")
+fi
 BENCH_OUT="$(nice -n 10 "$OUT_DIR/kdbgui" \
     --ktr "$OUT_DIR/bench.ktr" \
     --kidx "$OUT_DIR/bench.kidx" \
@@ -293,6 +325,7 @@ BENCH_OUT="$(nice -n 10 "$OUT_DIR/kdbgui" \
     --code "$OUT_DIR/sample.bin" \
     --src "$UI_FIXTURE_DIR/sample_prog.asm" \
     --khd "$OUT_DIR/amd_pm4.khd" \
+    "${BENCH_FONT_ARGS[@]}" \
     --bench)"
 echo "$BENCH_OUT"
 

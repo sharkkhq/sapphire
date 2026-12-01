@@ -1,17 +1,134 @@
 #!/usr/bin/env python3
 """Minimal Wayland zwp_virtual_keyboard_v1 test driver for multi-layout XKB tests.
 
-Compiles a real system XKB keymap (us, de, fr, ...) with xkbcomp, uploads it via
-zwp_virtual_keyboard_v1.keymap, and sends raw physical evdev scancodes + modifiers.
+Uses self-contained, pinned, deterministic XKB keymap strings (US, DE QWERTZ, FR AZERTY)
+with full xkb_keycodes, xkb_types (ONE_LEVEL/TWO_LEVEL/ALPHABETIC/FOUR_LEVEL), xkb_symbols,
+and modifier_map — zero dependency on host xkbcomp or /usr/share/X11/xkb versions.
 Never writes to /tmp (uses os.memfd_create).
 """
 
 import os
 import socket
 import struct
-import subprocess
 import sys
 import time
+
+
+_XKB_COMMON_HEADER = """\
+xkb_keymap {
+xkb_keycodes "pinned_evdev" {
+    minimum = 8;
+    maximum = 255;
+    <ESC>  = 9;
+    <AE01> = 10;
+    <AE02> = 11;
+    <AE03> = 12;
+    <AE04> = 13;
+    <BKSP> = 22;
+    <TAB>  = 23;
+    <AD01> = 24;
+    <AD02> = 25;
+    <AD06> = 29;
+    <AD12> = 35;
+    <RTRN> = 36;
+    <LCTL> = 37;
+    <AC01> = 38;
+    <AC10> = 47;
+    <LFSH> = 50;
+    <AB01> = 52;
+    <AB09> = 60;
+    <AB10> = 61;
+    <RTSH> = 62;
+    <LALT> = 64;
+    <SPCE> = 65;
+    <CAPS> = 66;
+};
+xkb_types "pinned_complete" {
+    type "ONE_LEVEL" {
+        modifiers = none;
+    };
+    type "TWO_LEVEL" {
+        modifiers = Shift;
+        map[Shift] = Level2;
+    };
+    type "ALPHABETIC" {
+        modifiers = Shift+Lock;
+        map[Shift] = Level2;
+        map[Lock] = Level2;
+    };
+    type "FOUR_LEVEL" {
+        modifiers = Shift+Mod5;
+        map[Shift] = Level2;
+        map[Mod5] = Level3;
+        map[Shift+Mod5] = Level4;
+    };
+};
+xkb_compat "pinned" { };
+"""
+
+_XKB_COMMON_MODS = """\
+    key <ESC>  { [ Escape ] };
+    key <BKSP> { [ BackSpace ] };
+    key <TAB>  { [ Tab, ISO_Left_Tab ] };
+    key <RTRN> { [ Return ] };
+    key <SPCE> { [ space ] };
+    modifier_map Shift   { <LFSH>, <RTSH> };
+    modifier_map Lock    { <CAPS> };
+    modifier_map Control { <LCTL> };
+    modifier_map Mod1    { <LALT> };
+};
+};
+"""
+
+PINNED_KEYMAPS = {
+    "us": (
+        _XKB_COMMON_HEADER
+        + 'xkb_symbols "pinned_us" {\n'
+        + '    key <AE01> { type="TWO_LEVEL", symbols[Group1]=[ 1, exclam ] };\n'
+        + '    key <AE02> { type="TWO_LEVEL", symbols[Group1]=[ 2, at ] };\n'
+        + '    key <AE03> { type="TWO_LEVEL", symbols[Group1]=[ 3, numbersign ] };\n'
+        + '    key <AE04> { type="TWO_LEVEL", symbols[Group1]=[ 4, dollar ] };\n'
+        + '    key <AD01> { type="ALPHABETIC", symbols[Group1]=[ q, Q ] };\n'
+        + '    key <AD02> { type="ALPHABETIC", symbols[Group1]=[ w, W ] };\n'
+        + '    key <AD06> { type="ALPHABETIC", symbols[Group1]=[ y, Y ] };\n'
+        + '    key <AC01> { type="ALPHABETIC", symbols[Group1]=[ a, A ] };\n'
+        + '    key <AC10> { type="TWO_LEVEL", symbols[Group1]=[ semicolon, colon ] };\n'
+        + '    key <AB01> { type="ALPHABETIC", symbols[Group1]=[ z, Z ] };\n'
+        + '    key <AB09> { type="TWO_LEVEL", symbols[Group1]=[ period, greater ] };\n'
+        + '    key <AB10> { type="TWO_LEVEL", symbols[Group1]=[ slash, question ] };\n'
+        + _XKB_COMMON_MODS
+    ),
+    "de": (
+        _XKB_COMMON_HEADER
+        + 'xkb_symbols "pinned_de" {\n'
+        + '    key <AE01> { type="FOUR_LEVEL", symbols[Group1]=[ 1, exclam, onesuperior, exclamdown ] };\n'
+        + '    key <AE02> { type="FOUR_LEVEL", symbols[Group1]=[ 2, quotedbl, twosuperior, oneeighth ] };\n'
+        + '    key <AD01> { type="ALPHABETIC", symbols[Group1]=[ q, Q ] };\n'
+        + '    key <AD02> { type="ALPHABETIC", symbols[Group1]=[ w, W ] };\n'
+        + '    key <AD06> { type="ALPHABETIC", symbols[Group1]=[ z, Z ] };\n'
+        + '    key <AD12> { type="TWO_LEVEL", symbols[Group1]=[ plus, asterisk ] };\n'
+        + '    key <AC01> { type="ALPHABETIC", symbols[Group1]=[ a, A ] };\n'
+        + '    key <AC10> { type="ALPHABETIC", symbols[Group1]=[ odiaeresis, Odiaeresis ] };\n'
+        + '    key <AB01> { type="ALPHABETIC", symbols[Group1]=[ y, Y ] };\n'
+        + '    key <AB09> { type="FOUR_LEVEL", symbols[Group1]=[ period, colon, U2026, division ] };\n'
+        + '    key <AB10> { type="TWO_LEVEL", symbols[Group1]=[ minus, underscore ] };\n'
+        + _XKB_COMMON_MODS
+    ),
+    "fr": (
+        _XKB_COMMON_HEADER
+        + 'xkb_symbols "pinned_fr" {\n'
+        + '    key <AE01> { type="TWO_LEVEL", symbols[Group1]=[ ampersand, 1 ] };\n'
+        + '    key <AE02> { type="TWO_LEVEL", symbols[Group1]=[ eacute, 2 ] };\n'
+        + '    key <AD01> { type="ALPHABETIC", symbols[Group1]=[ a, A ] };\n'
+        + '    key <AD02> { type="ALPHABETIC", symbols[Group1]=[ z, Z ] };\n'
+        + '    key <AD06> { type="ALPHABETIC", symbols[Group1]=[ y, Y ] };\n'
+        + '    key <AC01> { type="ALPHABETIC", symbols[Group1]=[ q, Q ] };\n'
+        + '    key <AB01> { type="ALPHABETIC", symbols[Group1]=[ w, W ] };\n'
+        + '    key <AB09> { type="TWO_LEVEL", symbols[Group1]=[ colon, slash ] };\n'
+        + '    key <AB10> { type="TWO_LEVEL", symbols[Group1]=[ exclam, section ] };\n'
+        + _XKB_COMMON_MODS
+    ),
+}
 
 
 def wl_str(s: str) -> bytes:
@@ -30,27 +147,8 @@ def send_with_fd(sock: socket.socket, data: bytes, fd: int):
     sock.sendmsg([data], cmsg)
 
 
-def compile_xkb_layout(layout: str) -> bytes:
-    xkb_in = (
-        "xkb_keymap {\n"
-        '  xkb_keycodes  { include "evdev+aliases(qwerty)" };\n'
-        '  xkb_types     { include "complete" };\n'
-        '  xkb_compat    { include "complete" };\n'
-        f'  xkb_symbols   {{ include "pc+{layout}+inet(evdev)" }};\n'
-        "};\n"
-    ).encode("ascii")
-    res = subprocess.run(
-        ["xkbcomp", "-xkb", "-I/usr/share/X11/xkb", "-", "-"],
-        input=xkb_in,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        check=True,
-    )
-    return res.stdout + b"\x00"
-
-
 def main():
-    if len(sys.argv) < 3:
+    if len(sys.argv) < 3 or sys.argv[1] not in PINNED_KEYMAPS:
         print("Usage: send_xkb_keys.py <layout:us|de|fr> <evdev[:mods]> ...", file=sys.stderr)
         sys.exit(2)
 
@@ -116,9 +214,9 @@ def main():
         + wl_msg(5, 0, struct.pack("<II", 4, 6))
     )
 
-    # 3. Compile & send XKB keymap over memfd
-    km_bytes = compile_xkb_layout(layout)
-    fd = os.memfd_create("xkb-test", os.MFD_CLOEXEC)
+    # 3. Upload pinned deterministic XKB keymap over memfd
+    km_bytes = PINNED_KEYMAPS[layout].encode("ascii") + b"\x00"
+    fd = os.memfd_create("xkb-pinned", os.MFD_CLOEXEC)
     try:
         os.write(fd, km_bytes)
         os.lseek(fd, 0, os.SEEK_SET)
