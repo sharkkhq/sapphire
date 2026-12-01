@@ -908,7 +908,25 @@ MN_RETABSPPC     = 901
 MN_TCHANGEF      = 902
 MN_TCHANGEB      = 903
 MN_TENTER        = 904
-MN_COUNT         = 905
+MN_LDTP          = 905
+MN_STTP          = 906
+MN_LDTNP         = 907
+MN_STTNP         = 908
+MN_LDTXR         = 909
+MN_STTXR         = 910
+MN_LDATXR        = 911
+MN_STLTXR        = 912
+MN_CAST          = 913
+MN_CASAT         = 914
+MN_CASALT        = 915
+MN_CASLT         = 916
+MN_LDAP1         = 917
+MN_STL1          = 918
+MN_CASPT         = 919
+MN_CASPAT        = 920
+MN_CASPALT       = 921
+MN_CASPLT        = 922
+MN_COUNT         = 923
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -994,6 +1012,9 @@ region rodata
         word 5516, 5521, 5526, 5531, 5536, 5541, 5546, 5551, 5556, 5562, 5568, 5574
         word 5580, 5586, 5592, 5598, 5604, 5610, 5616, 5622, 5628, 5633, 5638, 5643
         word 5649, 5659, 5669, 5678, 5687
+        word 5694, 5699, 5704, 5710, 5716, 5722, 5728, 5735, 5742, 5747, 5753, 5760
+        word 5766, 5772
+        word 5777, 5783, 5790, 5798
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1147,6 +1168,10 @@ region rodata
         byte "cbbeq", 0, "cbbne", 0, "cbhgt", 0, "cbhge", 0, "cbhhi", 0, "cbhhs", 0
         byte "cbheq", 0, "cbhne", 0, "mrrs", 0, "msrr", 0, "sysp", 0, "hinte", 0
         byte "retaasppc", 0, "retabsppc", 0, "tchangef", 0, "tchangeb", 0, "tenter", 0
+        byte "ldtp", 0, "sttp", 0, "ldtnp", 0, "sttnp", 0, "ldtxr", 0, "sttxr", 0
+        byte "ldatxr", 0, "stltxr", 0, "cast", 0, "casat", 0, "casalt", 0, "caslt", 0
+        byte "ldap1", 0, "stl1", 0
+        byte "caspt", 0, "caspat", 0, "caspalt", 0, "casplt", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0

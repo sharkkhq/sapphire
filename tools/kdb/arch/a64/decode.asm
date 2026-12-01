@@ -4173,7 +4173,7 @@ if_arch x86_64
         and r10d, 7                         // bits[24:22]: mode(24:23):L(22)
         // mode (r10d>>1): 0=NT (ldnp/stnp), 1=post, 2=offset, 3=pre
         cmp r8d, 3
-        je .ls_unk
+        je .ls_pair_lsui
 
         // Check STGP (MTE): V=0, opc=01, L=0, mode in {1,2,3}
         test r9d, r9d
@@ -4193,6 +4193,39 @@ if_arch x86_64
         mov r11d, t.RC_X
         mov ecx, 4                          // scale = 16 (shift 4)
         jmp .ls_pair_emit
+
+    .ls_pair_lsui:
+        // FEAT_LSUI: LDTP/STTP/LDTNP/STTNP (opc==3, V=0->X/8B, V=1->Q/16B)
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSUI
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_PAIR | t.MA_UNPRIV
+        mov r11d, t.RC_X
+        mov ecx, 3
+        mov byte [rbx + t.A64Insn.mem_size], 16
+        test r9d, r9d
+        jz .ls_plsui_mn
+        mov r11d, t.RC_Q
+        mov ecx, 4
+        mov byte [rbx + t.A64Insn.mem_size], 32
+    .ls_plsui_mn:
+        mov eax, r10d
+        shr eax, 1                          // mode 0..3
+        test r10d, 1                        // L
+        jnz .ls_plsui_ld
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        mov edx, tbl.MN_STTP
+        test eax, eax
+        jnz .ls_pair_setm
+        mov edx, tbl.MN_STTNP
+        or byte [rbx + t.A64Insn.mem_attr], t.MA_NONTEMP
+        jmp .ls_pair_setm
+    .ls_plsui_ld:
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov edx, tbl.MN_LDTP
+        test eax, eax
+        jnz .ls_pair_setm
+        mov edx, tbl.MN_LDTNP
+        or byte [rbx + t.A64Insn.mem_attr], t.MA_NONTEMP
+        jmp .ls_pair_setm
 
     .ls_pair_ldpsw:
         cmp r10d, 2                         // mode==0 (NT) invalid for LDPSW
@@ -4925,10 +4958,7 @@ if_arch x86_64
         test r12d, 0x04000000               // bit 26: 1 = AdvSIMD ld/st structures
         jnz .ls_simd_struct
 
-        // bit 26 == 0: Exclusive / Ordered / CAS / CASP
-        // Check bit 24: must be 0
-        test r12d, 0x01000000
-        jnz .ls_unk
+        // bit 26 == 0: Exclusive / Ordered / CAS / CASP / FEAT_LSUI (bit24=1)
         mov r8d, r12d
         shr r8d, 30                         // size (0=B, 1=H, 2=W, 3=X)
         mov r9d, r12d
@@ -4943,6 +4973,9 @@ if_arch x86_64
         mov edx, r12d
         shr edx, 10
         and edx, 31                         // Rt2
+
+        test r12d, 0x01000000               // bit 24 == 1 => FEAT_LSUI excl/cas
+        jnz .ls_lsui_excl_cas
 
         // CASP: bits[29:23]==0010000, bit21==1 (o2=0, o1=1), size in {0, 1} (bit31=0, bit30=sz: 0=W, 1=X)
         // Wait: CASP has bit31=0, bit30=sz, bits[29:23]=0010000, bit22=L, bit21=1, bit15=o0, Rt2=31
@@ -4991,8 +5024,7 @@ if_arch x86_64
         jmp .ls_at_mem
 
     .ls_ldxp:
-        cmp r11d, 31
-        jne .ls_unk
+        // Arm ARM: Rs is ignored in LDXP/LDAXP
         mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
         mov ecx, tbl.MN_LDXP
         test r10d, r10d
@@ -5064,9 +5096,7 @@ if_arch x86_64
         jmp .ls_at_mem
 
     .ls_excl_single:
-        // Rt2 must be 31
-        cmp edx, 31
-        jne .ls_unk
+        // Arm ARM: Rt2 is ignored in LDXR/LDAXR/STXR/STLXR
         mov byte [rbx + t.A64Insn.mem_attr], t.MA_EXCL
         mov ecx, r8d
         mov eax, 1
@@ -5109,8 +5139,7 @@ if_arch x86_64
         call _add_reg
         jmp .ls_at_mem
     .ls_ldxr:
-        cmp r11d, 31
-        jne .ls_unk
+        // Arm ARM: Rs is ignored in LDXR/LDAXR
         mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
         mov ecx, tbl.MN_LDXR
         test r10d, r10d
@@ -5129,9 +5158,7 @@ if_arch x86_64
     .ls_ord_cas:
         // o2 == 1:
         //   o1 == 1: CAS / CASA / CASAL / CASL (Rt2 == 31)
-        //   o1 == 0: LDAR/STLR (o0=1, Rs=31, Rt2=31), LDLAR/STLLR (o0=0, Rs=31, Rt2=31)
-        cmp edx, 31
-        jne .ls_unk
+        //   o1 == 0: LDAR/STLR (o0=1), LDLAR/STLLR (o0=0) — Rs & Rt2 ignored per Arm ARM
         mov ecx, r8d
         mov eax, 1
         shl eax, cl
@@ -5142,11 +5169,8 @@ if_arch x86_64
         mov esi, t.RC_X
     .ls_oc_rc:
         test r9d, 1                         // o1
-        jnz .ls_cas
+        jnz .ls_cas_chk
 
-        // Ordered: Rs must be 31
-        cmp r11d, 31
-        jne .ls_unk
         xor eax, eax
         test r8d, r8d
         jne .ls_oc_s1
@@ -5189,6 +5213,9 @@ if_arch x86_64
         call _add_reg
         jmp .ls_at_mem
 
+    .ls_cas_chk:
+        cmp edx, 31
+        jne .ls_unk
     .ls_cas:
         mov qword [rbx + t.A64Insn.feature], t.FEAT_LSE
         mov byte [rbx + t.A64Insn.mem_rw], t.ACC_RW
@@ -5230,8 +5257,170 @@ if_arch x86_64
         call _add_reg
         jmp .ls_at_mem
 
+    .ls_lsui_excl_cas:
+        // FEAT_LSUI (bit24=1):
+        //   o1 must be 0
+        test r9d, 1
+        jnz .ls_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSUI
+        test r9d, 4                         // o2 (bit23)
+        jnz .ls_lsui_cas
+        // o2=0: LDTXR/LDATXR/STTXR/STLTXR (size in {2, 3})
+        cmp r8d, 2
+        jb .ls_unk
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_EXCL | t.MA_UNPRIV
+        mov esi, t.RC_W
+        mov byte [rbx + t.A64Insn.mem_size], 4
+        cmp r8d, 2
+        je .ls_lsui_ex_sz
+        mov esi, t.RC_X
+        mov byte [rbx + t.A64Insn.mem_size], 8
+    .ls_lsui_ex_sz:
+        test r9d, 2                         // L
+        jnz .ls_lsui_ldtxr
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        mov ecx, tbl.MN_STTXR
+        test r10d, r10d
+        jz .ls_lsui_st_m
+        mov ecx, tbl.MN_STLTXR
+        or byte [rbx + t.A64Insn.mem_attr], t.MA_REL
+    .ls_lsui_st_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_W
+        mov ecx, r11d
+        call _add_reg
+        mov eax, esi
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_lsui_ldtxr:
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov ecx, tbl.MN_LDTXR
+        test r10d, r10d
+        jz .ls_lsui_ld_m
+        mov ecx, tbl.MN_LDATXR
+        or byte [rbx + t.A64Insn.mem_attr], t.MA_ACQ
+    .ls_lsui_ld_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, esi
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_lsui_cas:
+        // o2=1, o1=0: size==3 -> CAST*, size==1 -> CASPT* (Rs even, Rt even)
+        cmp r8d, 1
+        je .ls_lsui_caspt
+        cmp r8d, 3
+        jne .ls_unk
+        mov byte [rbx + t.A64Insn.mem_size], 8
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_RW
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_ATOMIC | t.MA_UNPRIV
+        mov eax, r9d
+        and eax, 2                          // L<<1
+        or eax, r10d                        // (L<<1)|o0 -> 0=cast,1=caslt,2=casat,3=casalt
+        mov ecx, tbl.MN_CAST
+        test eax, eax
+        je .ls_lsui_cm
+        mov ecx, tbl.MN_CASLT
+        cmp eax, 1
+        je .ls_lsui_cm
+        mov ecx, tbl.MN_CASAT
+        cmp eax, 2
+        je .ls_lsui_cm
+        mov ecx, tbl.MN_CASALT
+    .ls_lsui_cm:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_X
+        mov ecx, r11d
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_lsui_caspt:
+        test r11d, 1
+        jnz .ls_unk
+        test r12d, 1
+        jnz .ls_unk
+        mov byte [rbx + t.A64Insn.mem_size], 16
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_RW
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_PAIR | t.MA_ATOMIC | t.MA_UNPRIV
+        mov eax, r9d
+        and eax, 2
+        or eax, r10d
+        mov ecx, tbl.MN_CASPT
+        test eax, eax
+        je .ls_lsui_cpm
+        mov ecx, tbl.MN_CASPLT
+        cmp eax, 1
+        je .ls_lsui_cpm
+        mov ecx, tbl.MN_CASPAT
+        cmp eax, 2
+        je .ls_lsui_cpm
+        mov ecx, tbl.MN_CASPALT
+    .ls_lsui_cpm:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_X
+        mov ecx, r11d
+        call _add_reg
+        mov eax, t.RC_X
+        lea ecx, [r11d + 1]
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        add ecx, 1
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+
     // ---- AdvSIMD Load/Store Multiple (bit24=0) & Single (bit24=1) Structures ----
     .ls_simd_struct:
+        // Check FEAT_RCPC3 LDAP1 / STL1: (word & 0xBFBFCC00) == 0x0D018400
+        mov eax, r12d
+        and eax, 0xBFBFCC00
+        cmp eax, 0x0D018400
+        jne .ls_simd_std
+        // bits[20:16] must be 00001 (already checked bit16=1 in mask? Wait: check bits[20:16]==1, bits[15:10]==100001 -> 0x0D018400!)
+        mov eax, r12d
+        and eax, 0xBFBFFC00
+        cmp eax, 0x0D018400
+        jne .ls_simd_std
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC3
+        mov byte [rbx + t.A64Insn.mem_size], 8
+        mov ecx, tbl.MN_STL1
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_REL
+        test r12d, 0x00400000               // L
+        jz .ls_rcpc3_v1_m
+        mov ecx, tbl.MN_LDAP1
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_ACQ
+    .ls_rcpc3_v1_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLIST
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_V
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_D
+        mov byte [rdi + t.A64Operand.lane], 1
+        mov word [rdi + t.A64Operand.flags], t.OPF_VLIST_EL
+        mov eax, r12d
+        shr eax, 30
+        and eax, 1
+        mov qword [rdi + t.A64Operand.aux], rax
+        jmp .ls_at_mem
+    .ls_simd_std:
         // bit 31 must be 0
         test r12d, 0x80000000
         jnz .ls_unk
