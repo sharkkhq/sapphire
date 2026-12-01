@@ -202,7 +202,8 @@ struct RdnaInsn
     branch_target: u64    // 48
     mod_extra:     u64    // 56: packed encoding-specific modifiers (offsets, dmask, dim, dpp, sdwa, etc.)
     mod_extra2:    u64    // 64: secondary packed modifiers (VOPD OpY operands / NSA vaddrs)
-    _pad0:         u64    // 72
+    raw4:          u32    // 72: 5th dword (GFX10 MIMG NSA nsize=3)
+    _pad0_hi:      u32    // 76
     _pad1:         u64    // 80
     _pad2:         u64    // 88
     _pad3:         u64    // 96

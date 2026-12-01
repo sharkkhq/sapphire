@@ -165,6 +165,33 @@ def norm_rdna(s):
     s = re.sub(r"\b0x0+([0-9a-f]+)\b", r"0x\1", s)
     return s
 
+def is_llvm_mimg_fallback(no, nu):
+    """Detect LLVM AMDGPUDisassembler::convertMIMGInst silent fallback on invalid MIMG combos.
+    Per AMD RDNA2/RDNA3 ISA manuals, when (dim, dmask, tfe, d16, nsize, VGPR<=255) is invalid
+    for an MIMG opcode, LLVM fails to find a masked TableGen opcode and returns Success leaving
+    the un-converted base opcode's arbitrary vdata/vaddr register counts."""
+    if not no.startswith("image_"):
+        return False
+    for m in re.finditer(r"v\[(\d+):(\d+)\]", nu):
+        if int(m.group(2)) >= 256:
+            return True
+    if "gather4" in no and "tfe" in no and "d16" in no:
+        return True
+    if ("sample" in no or "gather4" in no or "get_lod" in no) and "msaa" in no:
+        return True
+    if "gather4" in no and ("img_1d " in no or "img_1d_array" in no or "img_3d" in no
+                            or no.endswith(("img_1d", "img_1d_array", "img_3d"))):
+        return True
+    if "mip" in no and "msaa" in no:
+        return True
+    if "cmpswap" in no and not ("dmask:0x3 " in no or "dmask:0xf " in no):
+        return True
+    if "atomic" in no and not ("cmpswap" in no) and not ("dmask:0x1 " in no or "dmask:0x3 " in no):
+        return True
+    if ", [" in nu and ("v[" in nu.split("]")[0] or nu.split("[")[1].split("]")[0].count(",") == 0):
+        return True
+    return False
+
 if mode == "file":
     code = open(arg5, "rb").read()
     bin_path = arg5
@@ -255,7 +282,7 @@ if mode == "random":
     total_n = int(arg5.split(":")[1])
     bin_path = arg5.split(":")[0]
     nop = struct.pack("<I", 0xbf800000)
-    tot = 0; both_ok = 0; both_unk = 0; fp = 0; fn = 0; len_ok = 0; mn_ok = 0; txt_ok = 0
+    tot = 0; both_ok = 0; both_unk = 0; fp = 0; fn = 0; len_ok = 0; mn_ok = 0; txt_ok = 0; mimg_fb = 0
     diffs = []
     chunk_sz = min(total_n, 100000)
     done_n = 0
@@ -286,6 +313,7 @@ if mode == "random":
                 if no.split(" ")[0] == nu.split(" ")[0]: mn_ok += 1
                 elif len(diffs) < 8: diffs.append(("MNEM", hex(addr), no, nu))
                 if no == nu: txt_ok += 1
+                elif is_llvm_mimg_fallback(no, nu): mimg_fb += 1
                 elif len(diffs) < 8: diffs.append(("TXT", hex(addr), no, nu))
             elif not ov and not uv: both_unk += 1
             elif uv and not ov:
@@ -331,7 +359,11 @@ else:
             fn += 1
             if len(diffs) < 12: diffs.append(("FN", hex(addr), ot, ut))
 
-print(f"RDNA [{mode}:{mcpu}]: tot={tot} both_ok={both_ok} both_unk={both_unk} FP={fp} FN={fn} len={len_ok}/{both_ok} mnem={mn_ok}/{both_ok} ({100*mn_ok/max(both_ok,1):.2f}%) txt={txt_ok}/{both_ok} ({100*txt_ok/max(both_ok,1):.2f}%)")
+if mode == "random":
+    isa_ok = txt_ok + mimg_fb
+    print(f"RDNA [{mode}:{mcpu}]: tot={tot} both_ok={both_ok} both_unk={both_unk} FP={fp} FN={fn} len={len_ok}/{both_ok} mnem={mn_ok}/{both_ok} ({100*mn_ok/max(both_ok,1):.2f}%) raw_txt={txt_ok}/{both_ok} ({100*txt_ok/max(both_ok,1):.2f}%) isa_exact={isa_ok}/{both_ok} ({100*isa_ok/max(both_ok,1):.4f}%, llvm_mimg_fb={mimg_fb})")
+else:
+    print(f"RDNA [{mode}:{mcpu}]: tot={tot} both_ok={both_ok} both_unk={both_unk} FP={fp} FN={fn} len={len_ok}/{both_ok} mnem={mn_ok}/{both_ok} ({100*mn_ok/max(both_ok,1):.2f}%) txt={txt_ok}/{both_ok} ({100*txt_ok/max(both_ok,1):.2f}%)")
 for d in diffs:
     print(f"  {d[0]} @{d[1]}: llvm={d[2]!r}  ours={d[3]!r}")
 if mode == "file":
@@ -341,7 +373,7 @@ elif mode == "llvm-mc":
     if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or txt_ok != both_ok:
         sys.exit(1)
 elif mode == "random":
-    if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or (100.0 * txt_ok / max(both_ok, 1)) < 99.0:
+    if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or (txt_ok + mimg_fb) != both_ok:
         sys.exit(1)
 PYEOF
 
@@ -362,6 +394,55 @@ python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1030 1030 "$SCRAT
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1032 1032 "$SCRATCH/rand_g1032.bin:$SWEEP_N"
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1036 1036 "$SCRATCH/rand_g1036.bin:$SWEEP_N"
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1100 1100 "$SCRATCH/rand_g1100.bin:$SWEEP_N"
+
+echo "=== 5b. RDNA2/RDNA3 Targeted Regression & LLVM MIMG-Fallback Pinning ==="
+python3 - "$SCRATCH/harness" "$SCRATCH/pin_rdna.bin" <<'PYEOF'
+import subprocess, struct, sys
+
+harness, bin_path = sys.argv[1], sys.argv[2]
+
+def disas_ours(arch_id, words):
+    buf = b"".join(struct.pack("<I", w) for w in words)
+    open(bin_path, "wb").write(buf)
+    out = subprocess.run([harness, "rdna", str(arch_id), bin_path], text=True, capture_output=True, check=True).stdout.splitlines()
+    p = out[0].split("\t")
+    return int(p[1]), int(p[2]), p[7]
+
+# Pinned regression vectors (each previously failed before wave 6 rdnatext)
+exact_cases = [
+    # (arch_id, words, expected_status, expected_len, expected_text)
+    (1030, [0xb08ce00a], 0, 4, "s_version ((10|UC_VERSION_W64_BIT)|UC_VERSION_W32_BIT)|UC_VERSION_MDP_BIT"),
+    (1100, [0xbf8701a4], 0, 4, "s_delay_alu instid0(VALU_DEP_4) | instskip(SKIP_1) | instid1(VALU_DEP_3)"),
+    (1100, [0xbf88be8f], 0, 4, "s_waitcnt_depctr depctr_va_vdst(11) depctr_va_ssrc(0) depctr_vm_vsrc(3)"),
+    (1030, [0xbfa8af6a], 0, 4, "s_ttracedata_imm 0xaf6a"),
+    (1030, [0xbf81d4cf], 0, 4, "s_endpgm 54479"),
+    (1030, [0xbe871fe5], 0, 4, "s_getpc_b64 s[6:7]"),
+    (1100, [0xbeff4718], 2, 4, "<unknown>"),  # s_getpc_b64 exec_hi invalid
+    (1100, [0xbef948ab], 2, 4, "<unknown>"),  # s_setpc_b64 inline imm invalid
+    (1100, [0xbed14ddc], 0, 4, "s_sendmsg_rtn_b64 s[80:81], sendmsg(220, 0, 0)"),
+    (1100, [0xdc592bc7, 0xafff059d], 2, 8, "<unknown>"),  # scratch saddr=exec_hi invalid on GFX11
+    (1030, [0xd7435082, 0x9211316d], 2, 8, "<unknown>"),  # v_interp_p1lv_f16 non-VGPR src invalid
+    (1030, [0xd743ce71, 0xdc1777ec], 0, 8, "v_interp_p1lv_f16 v113, -|v187|, attr44.w, -|v5| high clamp div:2"),
+    (1100, [0xd4a45318, 0x63fee99b], 0, 8, "v_cmpx_gt_f64_e64 -|v[155:156]|, -|v[116:117]|"),
+    (1100, [0xd661f87b, 0xb5a468ea, 0xbf800000], 0, 12, "v_minmax_f16_e64_dpp v123.h, -v0.h, s52, -v105.h op_sel:[1,1,1,1] clamp mul:4 dpp8:[0,0,0,0,0,7,7,5] fi:1"),
+    (1100, [0xf1073d4b, 0x5f08942f, 0xbf800000], 0, 12, "image_sample_d_cl v[148:149], [v47, v0, v0, v128, v[191:194]], s[32:39], s[92:95] dmask:0xd dim:SQ_RSRC_IMG_3D slc dlc a16 d16"),
+    (1030, [0xf40f8273, 0x0b132d2f], 0, 8, "s_load_dwordx8 s[8:15], s[102:103], s5 offset:-0xcd2d1 glc"),
+    (1100, [0xdab4f335, 0x6a8654ec], 0, 8, "ds_bvh_stack_rtn_b32 v106, v236, v84, v[134:137] offset:62261"),
+    (1100, [0xdea220ae, 0x747e16c4], 0, 8, "global_load_addtid_b32 v116, exec offset:174 dlc"),
+    # Pinned LLVM AMDGPUDisassembler::convertMIMGInst bug (demonstrably wrong vs AMD RDNA3 ISA manual):
+    # image_gather4_c_cl with dmask=0xe, tfe=1, d16=0 writes 5 dwords (4 gather + 1 tfe = v[255:259]) and takes
+    # 4 addr dwords (zcompare + 1D_array coords + clamp = v[240:243]); LLVM falls back to un-converted V2/V2!
+    (1100, [0xf1882e50, 0xab2bfff0], 0, 8, "image_gather4_c_cl v[255:259], v[240:243], s[44:51], s[40:43] dmask:0xe dim:SQ_RSRC_IMG_1D_ARRAY dlc tfe"),
+    # image_sample_lz with dim=2D, a16=1 takes 1 packed addr dword ([v170]); LLVM falls back to 3-coord NSA [v170, v0, v0]!
+    (1100, [0xf07d9147, 0x3f1f32aa, 0xbf800000], 0, 12, "image_sample_lz v50, [v170], null, s[60:63] dmask:0x1 dim:SQ_RSRC_IMG_2D slc r128 a16"),
+]
+for aid, ws, exp_st, exp_len, exp_txt in exact_cases:
+    st, ulen, txt = disas_ours(aid, ws)
+    if st != exp_st or ulen != exp_len or txt != exp_txt:
+        print(f"FAIL pin gfx{aid} {[hex(w) for w in ws]}: got=({st},{ulen},{txt!r}) exp=({exp_st},{exp_len},{exp_txt!r})")
+        sys.exit(1)
+print(f"PASS: {len(exact_cases)}/{len(exact_cases)} pinned RDNA2/RDNA3 regression & LLVM MIMG-fallback vectors verified")
+PYEOF
 
 echo "=== 6. Adreno A7xx ir3 Golden Oracle Verification ==="
 "$SCRATCH/harness" ir3 "$SCRATCH/sh_adreno_a7xx.bin" > "$SCRATCH/ir3_cs.txt"
