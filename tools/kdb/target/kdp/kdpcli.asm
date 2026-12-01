@@ -1894,6 +1894,6 @@ region bss, address=file_end
     g_unmapped_addr: reserve u64,      align=8
     g_done_addr:     reserve u64,      align=8
     g_sw_bp_id:      reserve u64,      align=8
-    g_stub_test:     reserve u8[14224], align=8
+    g_stub_test:     reserve u8[st.KdpStubState.SIZE], align=8
 bss_end:
 end
