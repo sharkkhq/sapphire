@@ -45,6 +45,10 @@ struct RrRepState
     pending_sig:    i32
     after_sysemu:   u32
     start_ns:       u64
+    thread_count:   u32
+    cur_tidx:       u32
+    threads:        u8[1024]        // 16 * RrThread (64B each)
+    saved_hdr:      u8[288]         // copy of current RrRecordHdr (safe across blob reads)
     cur_sha256:     u8[32]
     argv_ptrs:      u64[64]
     argv_buf:       u8[4096]
@@ -66,11 +70,39 @@ if_arch x86_64
         stack_max 176
         stack_net 0
     end
+    contract verify_xstate
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 2880
+        stack_net 0
+    end
     contract next_rr_record
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 576
+        stack_net 0
+    end
+    contract next_rr_blob
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 576
+        stack_net 0
+    end
+    contract _rep_restore_streamed_mem
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 640
+        stack_net 0
+    end
+    contract _rep_switch_to_rec_tid
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, r8, flags
+        stack_max 0
         stack_net 0
     end
     contract rr_check
@@ -120,6 +152,8 @@ s_fld_overshoot: byte "rcb_overshoot", 0
 s_fld_syscall:  byte "syscall_nr", 0
 s_fld_stop:     byte "stop_kind", 0
 s_fld_exit:     byte "exit_status", 0
+s_fld_mxcsr:    byte "mxcsr", 0
+s_fld_xstate:   byte "xstate", 0
 s_fld_r15:      byte "r15", 0
 s_fld_r14:      byte "r14", 0
 s_fld_r13:      byte "r13", 0
@@ -249,6 +283,49 @@ if_arch x86_64
         pop rbx
         ret
 
+    // verify_xstate(tid=rdi, hdr=rsi, ev_idx=rdx) -> rax=0 if match, -1 if diverged
+    // Verifies MXCSR and CRC32C of XMM/YMM/ZMM/opmask vector state at every event.
+    verify_xstate:
+        push rbx
+        push r12
+        push r13
+        sub rsp, 24
+        mov rbx, rdi                    // tid
+        mov r12, rsi                    // RrRecordHdr*
+        mov r13, rdx                    // ev_idx
+        mov dword [rsp], 0
+        mov rdi, rbx
+        mov rsi, rsp
+        call rmem.hash_xstate
+        mov ecx, dword [rsp]            // actual mxcsr
+        mov edx, dword [r12 + abi.RrRecordHdr.mxcsr]
+        cmp ecx, edx
+        jne .vx_div_mxcsr
+        mov ecx, eax                    // actual xstate_crc32c
+        mov edx, dword [r12 + abi.RrRecordHdr.xstate_crc32c]
+        cmp ecx, edx
+        jne .vx_div_xstate
+        xor eax, eax
+        jmp .vx_ret
+    .vx_div_mxcsr:
+        mov rdi, r13
+        lea rsi, [rel s_fld_mxcsr]
+        // rdx = expected, rcx = actual
+        call report_divergence
+        mov rax, -1
+        jmp .vx_ret
+    .vx_div_xstate:
+        mov rdi, r13
+        lea rsi, [rel s_fld_xstate]
+        call report_divergence
+        mov rax, -1
+    .vx_ret:
+        add rsp, 24
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
     // next_rr_record(reader=rdi, chunk_hdr=rsi) -> rax=0(found in reader.scratch_buf), 1(EOF), <0(err)
     next_rr_record:
         push rbx
@@ -274,6 +351,125 @@ if_arch x86_64
     .nr_ret:
         pop r12
         pop rbx
+        ret
+
+    // next_rr_blob(reader=rdi, chunk_hdr=rsi) -> rax=stored_bytes (>0) or <0 on EOF/err
+    next_rr_blob:
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov r12, rsi
+    .nb_loop:
+        mov rdi, rbx
+        mov rsi, r12
+        xor edx, edx
+        xor ecx, ecx
+        call rdr.ktr_reader_next_chunk
+        test rax, rax
+        js .nb_ret
+        cmp word [r12 + fmt.KtrChunkHeader.kind], fmt.KTR_CHUNK_BLOB
+        jne .nb_loop
+        mov rax, qword [r12 + fmt.KtrChunkHeader.stored_bytes]
+    .nb_ret:
+        pop r12
+        pop rbx
+        ret
+
+    // _rep_restore_streamed_mem(state=rdi, tid=rsi, hdr=rdx) -> rax=0 or -1
+    // Restores >256 KiB syscall output buffer from following KTR_CHUNK_BLOB chunks.
+    _rep_restore_streamed_mem:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        mov rbx, rdi                    // RrRepState*
+        mov r12, rsi                    // tid
+        mov r13, rdx                    // RrRecordHdr*
+        mov r14, qword [r13 + abi.RrRecordHdr.aux1]     // remote_addr
+        xor r15d, r15d                  // off = 0
+    .rs_loop:
+        cmp r15, qword [r13 + abi.RrRecordHdr.mem_len]
+        jae .rs_ok
+        lea rdi, [rbx + RrRepState.reader]
+        lea rsi, [rbx + RrRepState.chunk_hdr]
+        call next_rr_blob
+        test rax, rax
+        jle .rs_err
+        mov rcx, rax                    // chunk len
+        push rcx
+        mov rdi, r12
+        lea rsi, [r14 + r15]
+        mov rdx, qword [rbx + RrRepState.scratch_buf]
+        call rmem.write_tracee_mem
+        pop rcx
+        cmp rax, rcx
+        jne .rs_err
+        add r15, rcx
+        jmp .rs_loop
+    .rs_ok:
+        xor eax, eax
+        jmp .rs_ret
+    .rs_err:
+        mov rax, -1
+    .rs_ret:
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // _rep_switch_to_rec_tid(state=rdi, rec_tid=rsi) -> rax=live_tid or -1
+    _rep_switch_to_rec_tid:
+        // Save current thread slot
+        mov eax, dword [rdi + RrRepState.cur_tidx]
+        shl rax, 6
+        lea rcx, [rdi + RrRepState.threads + rax]
+        mov rdx, qword [rdi + RrRepState.perf_fd]
+        mov qword [rcx + abi.RrThread.perf_fd], rdx
+        mov rdx, qword [rdi + RrRepState.base_rcb]
+        mov qword [rcx + abi.RrThread.base_rcb], rdx
+        mov rdx, qword [rdi + RrRepState.cur_rcb]
+        mov qword [rcx + abi.RrThread.cur_rcb], rdx
+        mov edx, dword [rdi + RrRepState.after_sysemu]
+        mov dword [rcx + abi.RrThread.after_sysemu], edx
+        mov edx, dword [rdi + RrRepState.pending_sig]
+        mov dword [rcx + abi.RrThread.sig_to_deliver], edx
+
+        // If rec_tid == 0 (legacy trace), keep thread 0
+        test esi, esi
+        jz .st_idx0
+        xor r8d, r8d
+    .st_find:
+        cmp r8d, dword [rdi + RrRepState.thread_count]
+        jae .st_err
+        mov rax, r8
+        shl rax, 6
+        cmp dword [rdi + RrRepState.threads + rax + abi.RrThread.rec_tid], esi
+        je .st_load
+        inc r8d
+        jmp .st_find
+    .st_idx0:
+        xor r8d, r8d
+        xor eax, eax
+    .st_load:
+        mov dword [rdi + RrRepState.cur_tidx], r8d
+        lea rcx, [rdi + RrRepState.threads + rax]
+        mov rdx, qword [rcx + abi.RrThread.perf_fd]
+        mov qword [rdi + RrRepState.perf_fd], rdx
+        mov rdx, qword [rcx + abi.RrThread.base_rcb]
+        mov qword [rdi + RrRepState.base_rcb], rdx
+        mov rdx, qword [rcx + abi.RrThread.cur_rcb]
+        mov qword [rdi + RrRepState.cur_rcb], rdx
+        mov edx, dword [rcx + abi.RrThread.after_sysemu]
+        mov dword [rdi + RrRepState.after_sysemu], edx
+        mov edx, dword [rcx + abi.RrThread.sig_to_deliver]
+        mov dword [rdi + RrRepState.pending_sig], edx
+        mov rax, qword [rcx + abi.RrThread.tid]
+        ret
+    .st_err:
+        mov rax, -1
         ret
 
     // rr_check(state=rdi, trace_dir=rsi) -> rax=0(ok), 1(invalid/corrupted)
@@ -418,6 +614,16 @@ if_arch x86_64
         mov qword [rbx + RrRepState.ev_replayed], 0
         mov dword [rbx + RrRepState.pending_sig], 0
         mov dword [rbx + RrRepState.after_sysemu], 0
+        mov dword [rbx + RrRepState.thread_count], 0
+        mov dword [rbx + RrRepState.cur_tidx], 0
+        xor eax, eax
+        mov ecx, 128
+        lea rdi, [rbx + RrRepState.threads]
+    .rep_zthr:
+        mov qword [rdi], rax
+        add rdi, 8
+        dec ecx
+        jnz .rep_zthr
         mov qword [rbx + RrRepState.skid + abi.RrSkidStats.samples], 0
         mov qword [rbx + RrRepState.skid + abi.RrSkidStats.min_skid], 0x7fffffff
         mov qword [rbx + RrRepState.skid + abi.RrSkidStats.max_skid], -0x7fffffff
@@ -511,11 +717,11 @@ if_arch x86_64
         cmp rax, r15
         jne .rep_fail_kill
 
-        // Set ptrace options
+        // Set ptrace options (including TRACECLONE for multi-threaded replay)
         mov edi, pt.PTRACE_SETOPTIONS
         mov rsi, r15
         xor edx, edx
-        mov ecx, pt.PTRACE_O_TRACESYSGOOD | pt.PTRACE_O_EXITKILL | pt.PTRACE_O_TRACEEXEC
+        mov ecx, pt.PTRACE_O_TRACESYSGOOD | pt.PTRACE_O_EXITKILL | pt.PTRACE_O_TRACEEXEC | pt.PTRACE_O_TRACECLONE
         call psys.ptrace
         test rax, rax
         js .rep_fail_kill
@@ -558,6 +764,23 @@ if_arch x86_64
         cmp rax, r15
         jne .rep_fail_kill
 
+        // At _start (after execve exit):
+        // 1. Re-arm CPUID faulting via injected arch_prctl(ARCH_SET_CPUID, 0)
+        mov rdi, r15
+        call rmem.inject_arch_set_cpuid
+
+        // 2. Patch vDSO __vdso_clock_gettime/gettimeofday/time/getcpu to syscalls (identical to record)
+        mov rdi, r15
+        lea rsi, [rbx + RrRepState.cur_regs]
+        call rmem.get_regs
+        test rax, rax
+        js .rep_fail_kill
+        mov rdi, r15
+        mov rsi, qword [rbx + RrRepState.cur_regs + pt.UserRegsX64.rsp]
+        mov rdx, qword [rbx + RrRepState.scratch_buf]
+        mov ecx, RR_RDR_SCRATCH_CAP
+        call rmem.patch_vdso_clock_gettime
+
         // Open pinned RCB counter on child TID (counting mode)
         mov rdi, r15
         xor esi, esi
@@ -581,18 +804,34 @@ if_arch x86_64
         jnz .rep_fail_kill
         mov r13, qword [rbx + RrRepState.scratch_buf]   // r13 = RrRecordHdr*
 
+        // Register thread 0 in threads[] with rec_tid = hdr0.tid
+        mov qword [rbx + RrRepState.threads + abi.RrThread.tid], r15
+        mov eax, dword [r13 + abi.RrRecordHdr.tid]
+        mov qword [rbx + RrRepState.threads + abi.RrThread.rec_tid], rax
+        mov rax, qword [rbx + RrRepState.perf_fd]
+        mov qword [rbx + RrRepState.threads + abi.RrThread.perf_fd], rax
+        mov dword [rbx + RrRepState.threads + abi.RrThread.alive], 1
+        mov dword [rbx + RrRepState.thread_count], 1
+        mov dword [rbx + RrRepState.cur_tidx], 0
+
         mov rdi, r15
         lea rsi, [rbx + RrRepState.cur_regs]
         call rmem.get_regs
         test rax, rax
         js .rep_fail_kill
 
-        // Verify initial RIP & RSP match event 0
+        // Verify initial GP regs & xstate match event 0
         lea rdi, [rbx + RrRepState.cur_regs]
         lea rsi, [r13 + abi.RrRecordHdr.regs]
         xor edx, edx
         xor ecx, ecx
         call verify_regs
+        test rax, rax
+        js .rep_fail_kill
+        mov rdi, r15
+        mov rsi, r13
+        xor edx, edx
+        call verify_xstate
         test rax, rax
         js .rep_fail_kill
         inc qword [rbx + RrRepState.ev_replayed]
@@ -610,8 +849,29 @@ if_arch x86_64
         je .rep_done_ok                 // EOF
         test rax, rax
         js .rep_fail_kill
-        mov r13, qword [rbx + RrRepState.scratch_buf]   // r13 = expected RrRecordHdr*
+
+        // Copy RrRecordHdr (288B = 36 qwords) into saved_hdr so r13 stays valid across blob reads
+        mov rsi, qword [rbx + RrRepState.scratch_buf]
+        lea r13, [rbx + RrRepState.saved_hdr]
+        xor ecx, ecx
+    .rep_cp_hdr:
+        mov rax, qword [rsi + rcx * 8]
+        mov qword [r13 + rcx * 8], rax
+        inc ecx
+        cmp ecx, 36
+        jb .rep_cp_hdr
         mov r14, qword [r13 + abi.RrRecordHdr.ev_index] // r14 = ev_index
+
+        // Switch active thread to the recorded event's tid
+        mov eax, dword [r13 + abi.RrRecordHdr.ev_type]
+        cmp eax, abi.RR_EV_EXIT
+        je .rep_ev_exit
+        mov rdi, rbx
+        mov esi, dword [r13 + abi.RrRecordHdr.tid]
+        call _rep_switch_to_rec_tid
+        test rax, rax
+        js .rep_fail_kill
+        mov r15, rax                    // live_tid for this event!
 
         mov eax, dword [r13 + abi.RrRecordHdr.ev_type]
         cmp eax, abi.RR_EV_SYSCALL
@@ -624,8 +884,8 @@ if_arch x86_64
         je .rep_ev_trap_insn
         cmp eax, abi.RR_EV_SIGNAL
         je .rep_ev_signal
-        cmp eax, abi.RR_EV_EXIT
-        je .rep_ev_exit
+        cmp eax, abi.RR_EV_SCHED
+        je .rep_ev_signal               // exact same 2-phase PMU+INT3 landing!
         jmp .rep_fail_kill
 
         // ---- Replay RR_EV_SYSCALL ----
@@ -686,7 +946,7 @@ if_arch x86_64
         cmp rax, qword [r13 + abi.RrRecordHdr.syscall_nr]
         jne .rep_div_syscall
 
-        // Verify all GP regs (except rax, which is -ENOSYS before injection)
+        // Verify all GP regs (except rax, which is -ENOSYS before injection) + xstate
         lea rdi, [rbx + RrRepState.cur_regs]
         lea rsi, [r13 + abi.RrRecordHdr.regs]
         mov edx, 1                      // skip_rax = 1
@@ -694,17 +954,34 @@ if_arch x86_64
         call verify_regs
         test rax, rax
         js .rep_fail_kill
+        mov rdi, r15
+        mov rsi, r13
+        mov rdx, r14
+        call verify_xstate
+        test rax, rax
+        js .rep_fail_kill
 
-        // Write recorded kernel-output memory if mem_len > 0
+        // Write recorded kernel-output memory if mem_len > 0 (inline or streamed)
         mov rcx, qword [r13 + abi.RrRecordHdr.mem_len]
         test rcx, rcx
         jz .rep_sysemu_regs
+        test dword [r13 + abi.RrRecordHdr.flags], abi.RR_FLAG_MEM_STREAMED
+        jnz .rep_sysemu_stream
         mov rdi, r15
         mov rsi, qword [r13 + abi.RrRecordHdr.aux1]
-        lea rdx, [r13 + abi.RrRecordHdr.SIZE]
+        mov rdx, qword [rbx + RrRepState.scratch_buf]
+        add rdx, abi.RrRecordHdr.SIZE
         call rmem.write_tracee_mem
         cmp rax, qword [r13 + abi.RrRecordHdr.mem_len]
         jne .rep_fail_kill
+        jmp .rep_sysemu_regs
+    .rep_sysemu_stream:
+        mov rdi, rbx
+        mov rsi, r15
+        mov rdx, r13
+        call _rep_restore_streamed_mem
+        test rax, rax
+        js .rep_fail_kill
 
     .rep_sysemu_regs:
         // Inject recorded exit regs (including rax = recorded return value!)
@@ -797,13 +1074,29 @@ if_arch x86_64
         cmp rax, qword [r13 + abi.RrRecordHdr.syscall_nr]
         jne .rep_div_syscall
 
-        // Special case: exit / exit_group — verify regs at entry, done!
+        // Special case: exit / exit_group — verify regs + xstate at entry; if SYS_EXIT with >1 thread, let thread exit!
         cmp rax, abi.SYS_EXIT
         je .rep_sc_is_exit
         cmp rax, abi.SYS_EXIT_GROUP
         je .rep_sc_is_exit
 
-        // Special case: mmap -> force MAP_FIXED at recorded address (and MAP_ANONYMOUS if file-backed)
+        // Special case: mremap -> force MREMAP_MAYMOVE|MREMAP_FIXED at recorded address
+        cmp rax, abi.SYS_MREMAP
+        jne .rep_chk_mmap
+        mov rax, qword [r13 + abi.RrRecordHdr.aux0]
+        cmp rax, -4095
+        jae .rep_sce_run
+        or qword [rbx + RrRepState.cur_regs + pt.UserRegsX64.r10], abi.MREMAP_MAYMOVE | abi.MREMAP_FIXED
+        mov qword [rbx + RrRepState.cur_regs + pt.UserRegsX64.r8], rax
+        mov rdi, r15
+        lea rsi, [rbx + RrRepState.cur_regs]
+        call rmem.set_regs
+        test rax, rax
+        js .rep_fail_kill
+        jmp .rep_sce_run
+
+    .rep_chk_mmap:
+        // Special case: mmap -> force MAP_FIXED|MAP_ANONYMOUS at recorded address (preserving MAP_SHARED if exclusive)
         cmp rax, abi.SYS_MMAP
         jne .rep_sce_run
         mov rax, qword [r13 + abi.RrRecordHdr.aux0]     // recorded mapped addr
@@ -824,7 +1117,7 @@ if_arch x86_64
         js .rep_fail_kill
 
     .rep_sce_run:
-        // Step across syscall execution to syscall exit
+        // Step across syscall execution to syscall exit (handling PTRACE_EVENT_CLONE if SYS_CLONE!)
         mov edi, abi.PTRACE_SYSCALL
         mov rsi, r15
         xor edx, edx
@@ -843,33 +1136,126 @@ if_arch x86_64
         cmp rax, r15
         jne .rep_fail_kill
 
-        // If mmap file-backed, restore recorded page contents
+        // Check for PTRACE_EVENT_CLONE during SYS_CLONE replay
+        mov eax, dword [rsp + 0]
+        shr eax, 16
+        cmp eax, pt.PTRACE_EVENT_CLONE
+        jne .rep_sce_post
+        mov qword [rsp + 8], 0
+        mov edi, pt.PTRACE_GETEVENTMSG
+        mov rsi, r15
+        xor edx, edx
+        lea rcx, [rsp + 8]
+        call psys.ptrace
+        mov r8, qword [rsp + 8]         // live_new_tid
+        // Wait for live_new_tid's initial SIGSTOP
+        push r8
+        mov rdi, r8
+        lea rsi, [rsp + 8]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        pop r8
+        // Open RCB counter for live_new_tid and register in threads[]
+        mov eax, dword [rbx + RrRepState.thread_count]
+        cmp eax, abi.RR_MAX_THREADS
+        jae .rep_sce_run
+        push rax
+        push r8
+        mov rdi, r8
+        xor esi, esi
+        xor edx, edx
+        call perf.perf_open_rcb
+        mov r9, rax
+        test r9, r9
+        js .rep_cl_pfail
+        mov rdi, r9
+        call perf.perf_reset
+        mov rdi, r9
+        call perf.perf_enable
+        pop r8
+        pop rax
+        shl rax, 6
+        lea rcx, [rbx + RrRepState.threads + rax]
+        mov qword [rcx + abi.RrThread.tid], r8
+        mov rdx, qword [r13 + abi.RrRecordHdr.aux0]     // recorded child tid!
+        mov qword [rcx + abi.RrThread.rec_tid], rdx
+        mov qword [rcx + abi.RrThread.perf_fd], r9
+        mov qword [rcx + abi.RrThread.base_rcb], 0
+        mov qword [rcx + abi.RrThread.cur_rcb], 0
+        mov dword [rcx + abi.RrThread.alive], 1
+        mov dword [rcx + abi.RrThread.after_sysemu], 0
+        mov dword [rcx + abi.RrThread.sig_to_deliver], 0
+        inc dword [rbx + RrRepState.thread_count]
+        jmp .rep_sce_run                // continue to clone syscall-exit stop!
+    .rep_cl_pfail:
+        pop r8
+        pop rax
+        jmp .rep_fail_kill
+
+    .rep_sce_post:
+        // If mmap file-backed, restore recorded page contents (inline or streamed)
         mov rcx, qword [r13 + abi.RrRecordHdr.mem_len]
         test rcx, rcx
         jz .rep_sce_verify
+        test dword [r13 + abi.RrRecordHdr.flags], abi.RR_FLAG_MEM_STREAMED
+        jnz .rep_sce_stream
         mov rdi, r15
         mov rsi, qword [r13 + abi.RrRecordHdr.aux1]
-        lea rdx, [r13 + abi.RrRecordHdr.SIZE]
+        mov rdx, qword [rbx + RrRepState.scratch_buf]
+        add rdx, abi.RrRecordHdr.SIZE
         call rmem.write_tracee_mem
         cmp rax, qword [r13 + abi.RrRecordHdr.mem_len]
         jne .rep_fail_kill
+        jmp .rep_sce_verify
+    .rep_sce_stream:
+        mov rdi, rbx
+        mov rsi, r15
+        mov rdx, r13
+        call _rep_restore_streamed_mem
+        test rax, rax
+        js .rep_fail_kill
 
     .rep_sce_verify:
-        // For mmap we modified rdi/r10/r8/r9/rdx in entry; restore exact recorded regs after verifying rax!
         mov rdi, r15
         lea rsi, [rbx + RrRepState.cur_regs]
         call rmem.get_regs
         test rax, rax
         js .rep_fail_kill
-        cmp qword [r13 + abi.RrRecordHdr.syscall_nr], abi.SYS_MMAP
-        jne .rep_sce_vfull
-        // Verify mmap returned exact recorded address
+        mov rax, qword [r13 + abi.RrRecordHdr.syscall_nr]
+        cmp rax, abi.SYS_MMAP
+        je .rep_sce_vaddr
+        cmp rax, abi.SYS_MREMAP
+        je .rep_sce_vaddr
+        cmp rax, abi.SYS_CLONE
+        je .rep_sce_vclone
+        jmp .rep_sce_vfull
+    .rep_sce_vaddr:
+        // Verify mmap/mremap returned exact recorded address, then restore exact recorded regs
         mov rax, qword [rbx + RrRepState.cur_regs + pt.UserRegsX64.rax]
         cmp rax, qword [r13 + abi.RrRecordHdr.aux0]
         jne .rep_div_rax
         mov rdi, r15
         lea rsi, [r13 + abi.RrRecordHdr.regs]
         call rmem.set_regs
+        mov rdi, r15
+        mov rsi, r13
+        mov rdx, r14
+        call verify_xstate
+        test rax, rax
+        js .rep_fail_kill
+        jmp .rep_ev_done
+    .rep_sce_vclone:
+        // Inject recorded child TID in rax so parent sees exact recorded TID!
+        mov rdi, r15
+        lea rsi, [r13 + abi.RrRecordHdr.regs]
+        call rmem.set_regs
+        mov rdi, r15
+        mov rsi, r13
+        mov rdx, r14
+        call verify_xstate
+        test rax, rax
+        js .rep_fail_kill
         jmp .rep_ev_done
 
     .rep_sce_vfull:
@@ -878,6 +1264,12 @@ if_arch x86_64
         xor edx, edx                    // verify ALL regs including rax!
         mov rcx, r14
         call verify_regs
+        test rax, rax
+        js .rep_fail_kill
+        mov rdi, r15
+        mov rsi, r13
+        mov rdx, r14
+        call verify_xstate
         test rax, rax
         js .rep_fail_kill
         jmp .rep_ev_done
@@ -890,6 +1282,30 @@ if_arch x86_64
         call verify_regs
         test rax, rax
         js .rep_fail_kill
+        mov rdi, r15
+        mov rsi, r13
+        mov rdx, r14
+        call verify_xstate
+        test rax, rax
+        js .rep_fail_kill
+        // If SYS_EXIT on a secondary thread (thread_count > 1), let it finish exiting now
+        cmp qword [r13 + abi.RrRecordHdr.syscall_nr], abi.SYS_EXIT
+        jne .rep_ev_done
+        cmp dword [rbx + RrRepState.thread_count], 1
+        jbe .rep_ev_done
+        mov edi, pt.PTRACE_CONT
+        mov rsi, r15
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+    .rep_thr_ex_w:
+        mov rdi, r15
+        lea rsi, [rsp + 0]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .rep_thr_ex_w
         jmp .rep_ev_done
 
         // ---- Replay RR_EV_RDTSC / RR_EV_RDTSCP / RR_EV_CPUID ----
@@ -956,6 +1372,12 @@ if_arch x86_64
         mov rdi, r15
         lea rsi, [r13 + abi.RrRecordHdr.regs]
         call rmem.set_regs
+        test rax, rax
+        js .rep_fail_kill
+        mov rdi, r15
+        mov rsi, r13
+        mov rdx, r14
+        call verify_xstate
         test rax, rax
         js .rep_fail_kill
         jmp .rep_ev_done
@@ -1210,7 +1632,7 @@ if_arch x86_64
         js .rep_fail_kill
         jmp .rep_sig_p2_loop
 
-        // Phase 3: Verify ALL regs at signal delivery point and queue signal injection
+        // Phase 3: Verify ALL GP regs + xstate at signal/preemption point; queue signal only for RR_EV_SIGNAL
     .rep_sig_p3:
         lea rdi, [rbx + RrRepState.cur_regs]
         lea rsi, [r13 + abi.RrRecordHdr.regs]
@@ -1219,6 +1641,14 @@ if_arch x86_64
         call verify_regs
         test rax, rax
         js .rep_fail_kill
+        mov rdi, r15
+        mov rsi, r13
+        mov rdx, r14
+        call verify_xstate
+        test rax, rax
+        js .rep_fail_kill
+        cmp dword [r13 + abi.RrRecordHdr.ev_type], abi.RR_EV_SIGNAL
+        jne .rep_ev_done
         mov eax, dword [r13 + abi.RrRecordHdr.syscall_nr]
         mov dword [rbx + RrRepState.pending_sig], eax
         jmp .rep_ev_done
