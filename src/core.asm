@@ -1063,6 +1063,8 @@ add_stmt:
     ldr x9, [x28, kyogre.ST_ACT_FRAME]
     str x9, [x8, kyogre.SN_FRAME_ID]
     str xzr, [x8, kyogre.SN_SUGAR]
+    ldr x9, [x28, kyogre.ST_CUR_EXP]
+    str x9, [x8, kyogre.SN_EXP_ID]
     mov x0, x8
     mov x1, x6
     ret
@@ -1130,6 +1132,8 @@ add_stmt:
     ldr x9, [x28, kyogre.ST_ACT_FRAME]
     str x9, [x8, kyogre.SN_FRAME_ID]
     str xzr, [x8, kyogre.SN_SUGAR]
+    ldr x9, [x28, kyogre.ST_CUR_EXP]
+    str x9, [x8, kyogre.SN_EXP_ID]
     mov x0, x8
     mov x1, x6
     ldr x25, [sp, 64]
@@ -1589,12 +1593,27 @@ parse_include_ex:
     mov x6, -1
     str x6, [x28, kyogre.ST_ACT_REG]
 .pft_keep_reg:
-    mov x2, x0                  // toks
-    mov x3, x1                  // ntoks
+    stp x0, x1, [sp, -32]!
+    mov x0, debug_info.EXP_INCLUDE
+    mov x1, x20                 // inc_file
+    mov x2, x21                 // inc_line
+    mov x3, x19                 // included path
+    mov x4, x24                 // mid
+    cbnz x23, .pft_root_noexp
+    bl debug_info.push_exp
+    b .pft_exp_sv
+.pft_root_noexp:
+    ldr x0, [x28, kyogre.ST_CUR_EXP]
+.pft_exp_sv:
+    str x0, [sp, 16]
+    ldp x2, x3, [sp]            // toks, ntoks
     mov x0, x24                 // mid
     mov x1, x22                 // inherited_bits
     mov x4, x23                 // is_root
     bl parse_file_tokens
+    ldr x0, [sp, 16]
+    add sp, sp, 32
+    bl debug_info.pop_exp
     ldr x6, [sp, 120]
     str x6, [x28, kyogre.ST_ACT_REG]
 
@@ -2073,6 +2092,7 @@ parse_file_tokens:
     mov x4, x24
     ldr x5, [x26, kyogre.TK_LINE]
     bl frames.emit_epilogue
+    bl debug_info.pop_frame_exp
     ldr x6, [sp, 176]
     str xzr, [x6, frames.FR_ACTIVE]
     str xzr, [x28, kyogre.ST_ACT_FRAME]
@@ -3629,8 +3649,21 @@ align 4
     ldr x4, [x0, kyogre.RG_ATTRS]
     tst x4, kyogre.REG_ATTR_ADDRESS
     b.ne .err_emit_addr
+    ldr x5, [x0, kyogre.RG_PARAM_LEN]
+    ldr x3, [x0, kyogre.RG_NAME]
+    mov x0, debug_info.EXP_REGION_EMIT
+    mov x6, debug_info.EXP_REGION_PARAM
+    cmp x5, 0
+    csel x0, x6, x0, ne
+    mov x1, x24                 // emit file
+    ldr x2, [x26, kyogre.TK_LINE] // emit line
+    mov x4, x25                 // rid
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x25
     bl core_decl.emit_region_into_current
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
     b .stmt_loop
 .err_emit_syn:
     mov x0, x24

@@ -1,0 +1,279 @@
+# KDBG v1 — Kyogre Source Provenance Sidecar Format
+
+Status: implemented (v1)
+Endianness: little-endian throughout
+Extension: `.kdbg`
+CLI: `kyogre as ... --kdbg <output.kdbg> <input.asm> -o <output>`
+
+## 1. Design goals and invariants
+
+1. **Post-final-pass authority.** Generated from the final emission pass after branch relaxation, `--gc` reachability compaction, and ELF64 section layout. Addresses, offsets, and sizes match the emitted binary byte-for-byte.
+2. **Zero effect on emitted binaries.** Passing `--kdbg` never alters output binary bytes or default assembly behavior. Self-hosting fixed point (`s1 == s2 == s3`) is preserved.
+3. **Total physical byte coverage.** Every emitted physical byte in `[0, image_size)` belongs to **exactly one** range in `RANGES`. Virtual-only reservations (`reserve`, `nobits`, address-only regions) are stored separately in `RESERVATIONS` without inventing file bytes.
+4. **Image identity binding.** The header embeds the SHA-256 digest of the emitted image bytes (`image_hash`), and each file record embeds the SHA-256 digest of its source bytes (`content_hash`). Stale or mismatched sidecars are detectable without trusting filenames.
+5. **Deterministic output.** Two runs on identical inputs produce byte-identical `.kdbg` files. No host pointers, timestamps, or hash-table iteration order appear in the file.
+6. **Strict bounds-checkable parsing.** Fixed-size header, explicit table directory with byte offsets, sizes, counts, and strides, plus acyclic expansion parent indices (`parent_id < self_id`). Readers must reject truncated, overlapping, out-of-bounds, or cyclic files cleanly.
+7. **Unknown stays unknown.** Unavailable columns are `0`; missing optional IDs use `0xFFFFFFFF`; contract records export declared contracts without fabricating proof status.
+
+## 2. File structure
+
+```text
++-----------------------------------+  offset 0
+| KdbgHeader (80 bytes)             |
++-----------------------------------+  offset 80 (header_size)
+| KdbgDirEntry[table_count]         |  32 bytes each
++-----------------------------------+  8-byte aligned
+| Table payloads (8-byte aligned)   |
++-----------------------------------+  offset total_size
+```
+
+### 2.1 Header (`KdbgHeader`, 80 bytes)
+
+| Offset | Size | Type | Field | Semantics |
+|---:|---:|---|---|---|
+| `0x00` | 4 | `u8[4]` | `magic` | ASCII `"KDBG"` (`0x4742444B` LE) |
+| `0x04` | 2 | `u16` | `version` | Format version (`1`) |
+| `0x06` | 2 | `u16` | `header_size` | Byte size of header (`80`) |
+| `0x08` | 4 | `u32` | `flags` | Bit 0: `ELF_SECTIONS`, Bit 1: `GC_ENABLED`, Bit 2: `HAS_CONTRACTS`, Bit 3: `HAS_FRAMES`, Bit 4: `HAS_RELOCS` |
+| `0x0C` | 4 | `u32` | `table_count` | Number of directory entries |
+| `0x10` | 1 | `u8` | `arch` | `0 = x86`, `1 = aarch64` |
+| `0x11` | 1 | `u8` | `bits` | Default bitness (`16`, `32`, `64`) |
+| `0x12` | 1 | `u8` | `abi` | `0=none, 1=sysv_x64, 2=win64_x64, 3=aapcs64, 4=win64_a64, 5=darwin_a64, 6=darwin_x64` |
+| `0x13` | 1 | `u8` | `out_fmt` | `0 = raw`, `1 = elf64-obj` |
+| `0x14` | 4 | `u32` | `reserved0` | `0` |
+| `0x18` | 8 | `u64` | `image_org` | Base address (`org` for raw; `0` for `elf64-obj`) |
+| `0x20` | 8 | `u64` | `image_size` | Exact byte size of emitted image |
+| `0x28` | 8 | `u64` | `total_size` | Exact byte size of this `.kdbg` file |
+| `0x30` | 32 | `u8[32]` | `image_hash` | SHA-256 of emitted image `[0..image_size)` |
+
+### 2.2 Table directory (`KdbgDirEntry`, 32 bytes)
+
+| Offset | Size | Type | Field | Semantics |
+|---:|---:|---|---|---|
+| `0x00` | 4 | `u32` | `kind` | Table kind ID |
+| `0x04` | 4 | `u32` | `flags` | `0` |
+| `0x08` | 8 | `u64` | `offset` | Byte offset from file start (8-byte aligned) |
+| `0x10` | 8 | `u64` | `size` | Byte length of table payload |
+| `0x18` | 4 | `u32` | `count` | Number of entries (for `STRINGS`, byte length) |
+| `0x1C` | 4 | `u32` | `entry_size` | Fixed stride in bytes (`0` for `STRINGS`) |
+
+Table kinds:
+
+| ID | Name | Entry size | Presence |
+|---:|---|---:|---|
+| `1` | `STRINGS` | `0` | Required |
+| `2` | `FILES` | `48` | Required |
+| `3` | `REGIONS` | `40` | Required |
+| `4` | `EXPANSIONS` | `32` | Required |
+| `5` | `RANGES` | `56` | Required |
+| `6` | `RESERVATIONS` | `48` | Optional |
+| `7` | `SYMBOLS` | `56` | Required |
+| `8` | `CONTRACTS` | `96` | Optional |
+| `9` | `FRAMES` | `48` | Optional |
+| `10` | `SECTIONS` | `48` | Present when `out_fmt == 1` (`elf64-obj`) |
+
+Unknown table kinds with `flags == 0` may be skipped by readers. Duplicate table kinds are invalid.
+
+## 3. Table schemas
+
+Sentinel constants: `KDBG_NONE = 0xFFFFFFFF`.
+
+### 3.1 `STRINGS` (kind `1`)
+
+Concatenated NUL-terminated UTF-8 strings. Offset `0` is always a NUL byte (`""`). Every string reference `u32` in other tables must satisfy `str_off < strings.size` and reach a NUL terminator before `strings.size`.
+
+### 3.2 `FILES` (kind `2`, 48 bytes/entry)
+
+Indexed by `file_id` (`0..count-1`), matching assembler module order.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `path_str` — physical file path |
+| `0x04` | 4 | `u32` | `norm_str` — normalized path |
+| `0x08` | 4 | `u32` | `mod_name_str` — logical module name |
+| `0x0C` | 4 | `u32` | `src_size` — source file byte length |
+| `0x10` | 32 | `u8[32]` | `content_hash` — SHA-256 of source bytes |
+
+### 3.3 `REGIONS` (kind `3`, 40 bytes/entry)
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `name_str` |
+| `0x04` | 4 | `u32` | `mod_id` |
+| `0x08` | 4 | `u32` | `attrs` — bit 0: `ALLOC`, 1: `WRITE`, 2: `EXEC`, 3: `NOBITS`, 4: `EMITTED`, 5: `ADDR_ONLY` |
+| `0x0C` | 4 | `u32` | `elf_shndx` (`KDBG_NONE` in raw mode or unemitted) |
+| `0x10` | 8 | `u64` | `align_v` |
+| `0x18` | 8 | `u64` | `vaddr` (`address=` base for address-only regions; `0` for ELF ET_REL) |
+| `0x20` | 8 | `u64` | `size` — emitted byte length (or nobits/virtual length) |
+
+### 3.4 `EXPANSIONS` (kind `4`, 32 bytes/entry)
+
+Parent-linked acyclic provenance DAG. Entry `0` is always the root sentinel (`parent_id = 0, kind = 0`). Every entry `i > 0` must satisfy `parent_id < i`.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `parent_id` |
+| `0x04` | 2 | `u16` | `kind` |
+| `0x06` | 2 | `u16` | `col` (1-based start column, `0` = unknown) |
+| `0x08` | 4 | `u32` | `file_id` (`KDBG_NONE` for root sentinel) |
+| `0x0C` | 4 | `u32` | `line` (1-based line) |
+| `0x10` | 4 | `u32` | `name_str` (construct / region / module / frame name, or `0`) |
+| `0x14` | 2 | `u16` | `end_col` (1-based inclusive end column, `0` = unknown) |
+| `0x16` | 2 | `u16` | `flags` |
+| `0x18` | 8 | `u64` | `detail` (e.g., `region_id` or `frame_id`) |
+
+Expansion kinds:
+
+| Value | Name | Meaning |
+|---:|---|---|
+| `0` | `NONE` | Root sentinel / direct statement |
+| `1` | `INCLUDE` | `include` / `import` edge |
+| `2` | `REGION_EMIT` | `emit mod.region` placement site |
+| `3` | `SCOPED_DO` | `do ... end` block |
+| `4` | `SCOPED_LET` | `let` alias / typed binding |
+| `5` | `SCOPED_IF` | `if / elif / else` lowering |
+| `6` | `SCOPED_WHILE` | `while` loop lowering |
+| `7` | `SCOPED_REPEAT` | `repeat ... until` lowering |
+| `8` | `SCOPED_MATCH` | `match / when` lowering |
+| `9` | `FRAME` | `frame save ... locals(...) ... end` lowering |
+| `10` | `MECH_CALL` | Mechanical call lowering |
+| `11` | `REGION_PARAM` | Parameterized `region name(params...)` instantiation |
+
+### 3.5 `RANGES` (kind `5`, 56 bytes/entry)
+
+Physical byte partition of `[0, image_size)`, sorted strictly ascending by `file_off`.
+
+- In **raw mode** (`out_fmt == 0`): `section_id == 0` and `addr == image_org + file_off`, so entries are simultaneously strictly sorted by `addr`, supporting O(log N) binary search for `addr -> source`.
+- In **ELF64 object mode** (`out_fmt == 1`): user section payloads have `section_id = elf_shndx` and `addr = section_relative_offset`, while container bytes (ELF header, inter-section alignment padding, `.symtab`, `.strtab`, `.rela.*`, `.shstrtab`, section header table) have `section_id = 0`, `addr = file_off`, `stmt_kind = ELF_META` (or `ALIGN_PAD`). Within any given `section_id`, entries are sorted ascending by `addr`.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 8 | `u64` | `addr` (VMA in raw; section-relative offset in ELF user sections; file offset for ELF meta) |
+| `0x08` | 8 | `u64` | `file_off` (byte offset in emitted binary) |
+| `0x10` | 4 | `u32` | `size` (byte length, `> 0`) |
+| `0x14` | 4 | `u32` | `section_id` (`0` for raw/meta; ELF `shndx` for object sections) |
+| `0x18` | 4 | `u32` | `file_id` (`KDBG_NONE` for synthetic ELF meta) |
+| `0x1C` | 4 | `u32` | `line` (1-based source line, `0` for synthetic) |
+| `0x20` | 2 | `u16` | `col` (1-based start column, `0` = unknown) |
+| `0x22` | 2 | `u16` | `end_col` (1-based inclusive end column, `0` = unknown) |
+| `0x24` | 4 | `u32` | `mod_id` (`KDBG_NONE` if none) |
+| `0x28` | 4 | `u32` | `region_id` (`KDBG_NONE` if none) |
+| `0x2C` | 4 | `u32` | `expansion_id` (index into `EXPANSIONS`) |
+| `0x30` | 4 | `u32` | `scope_sym_id` (enclosing label symbol index, or `KDBG_NONE`) |
+| `0x34` | 1 | `u8` | `stmt_kind` (`1=INSN, 2=DATA, 3=FILL, 4=ALIGN_PAD, 5=PADTO_PAD, 6=ELF_META`) |
+| `0x35` | 1 | `u8` | `isa_bits` (`16`, `32`, `64`, or `0` for non-code/meta) |
+| `0x36` | 2 | `u16` | `flags` — bit 0: `SUGAR`, bit 1: `MECH_CALL` |
+
+### 3.6 `RESERVATIONS` (kind `6`, 48 bytes/entry)
+
+Virtual-only storage (`reserve` statements, `SHT_NOBITS` regions, `address=` regions) occupying zero physical file bytes.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 8 | `u64` | `vaddr` (virtual address or section-relative offset) |
+| `0x08` | 8 | `u64` | `size` (virtual byte length) |
+| `0x10` | 4 | `u32` | `section_id` (`0` for raw; ELF `shndx` for `SHT_NOBITS`) |
+| `0x14` | 4 | `u32` | `file_id` |
+| `0x18` | 4 | `u32` | `line` |
+| `0x1C` | 2 | `u16` | `col` |
+| `0x1E` | 2 | `u16` | `end_col` |
+| `0x20` | 4 | `u32` | `mod_id` |
+| `0x24` | 4 | `u32` | `region_id` |
+| `0x28` | 4 | `u32` | `expansion_id` |
+| `0x2C` | 4 | `u32` | `flags` — bit 0: `NOBITS`, bit 1: `ADDR_ONLY` |
+
+### 3.7 `SYMBOLS` (kind `7`, 56 bytes/entry)
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 8 | `u64` | `addr` (VMA in raw; section-relative offset in ELF; value for `CONST`) |
+| `0x08` | 8 | `u64` | `size` (computed routine/data byte span, `0` if unknown/zero-length) |
+| `0x10` | 4 | `u32` | `name_str` (unqualified symbol name) |
+| `0x14` | 4 | `u32` | `qual_name_str` (`module.name` for module labels, or `name` for local/private) |
+| `0x18` | 4 | `u32` | `mod_id` |
+| `0x1C` | 4 | `u32` | `region_id` (`KDBG_NONE` if none) |
+| `0x20` | 4 | `u32` | `section_id` (`0` for raw; ELF `shndx` for object) |
+| `0x24` | 4 | `u32` | `file_id` |
+| `0x28` | 4 | `u32` | `line` |
+| `0x2C` | 1 | `u8` | `kind` (`0=LABEL, 1=LOCAL_LABEL, 2=CONST, 3=PRIVATE_LABEL, 4=EXTERN, 5=ALIAS`) |
+| `0x2D` | 1 | `u8` | `flags` — bit 0: `EXPORTED`, 1: `FUNC`, 2: `OBJECT`, 3: `WEAK`, 4: `HIDDEN` |
+| `0x2E` | 2 | `u16` | `reserved` (`0`) |
+| `0x30` | 4 | `u32` | `parent_sym_id` (`KDBG_NONE` if none) |
+| `0x34` | 4 | `u32` | `contract_id` (index into `CONTRACTS`, or `KDBG_NONE`) |
+
+### 3.8 `CONTRACTS` (kind `8`, 96 bytes/entry)
+
+Direct export of assembler `ContractDecl` records plus enclosing region CPU tier requirements (`RG_REQS`). Proof status is **not** fabricated here; static proof belongs to `advise` and runtime status belongs to `kdb`.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `sym_id` (index into `SYMBOLS`, or `KDBG_NONE` if pruned/unplaced) |
+| `0x04` | 4 | `u32` | `mod_id` |
+| `0x08` | 4 | `u32` | `name_str` |
+| `0x0C` | 4 | `u32` | `file_id` |
+| `0x10` | 4 | `u32` | `line` |
+| `0x14` | 4 | `u32` | `flags` — bit 0: `CLOB_FLAGS`, 1: `HAS_STACK_MAX`, 2: `HAS_STACK_NET`, 3: `NORETURN` |
+| `0x18` | 8 | `u64` | `in_gp_mask` |
+| `0x20` | 8 | `u64` | `in_vec_mask` |
+| `0x28` | 8 | `u64` | `out_gp_mask` |
+| `0x30` | 8 | `u64` | `out_vec_mask` |
+| `0x38` | 8 | `u64` | `clob_gp_mask` |
+| `0x40` | 8 | `u64` | `clob_vec_mask` |
+| `0x48` | 8 | `i64` | `stack_max` (valid iff `HAS_STACK_MAX`) |
+| `0x50` | 8 | `i64` | `stack_net` (valid iff `HAS_STACK_NET`) |
+| `0x58` | 8 | `u64` | `req_cpu_tier` (bitmask of required CPU features from enclosing region `requires=...`) |
+
+### 3.9 `FRAMES` (kind `9`, 48 bytes/entry)
+
+Metadata captured from `frame save ... locals(...) ... end` blocks.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `frame_id` |
+| `0x04` | 4 | `u32` | `file_id` |
+| `0x08` | 4 | `u32` | `open_line` |
+| `0x0C` | 4 | `u32` | `sym_id` (enclosing routine symbol, or `KDBG_NONE`) |
+| `0x10` | 4 | `u32` | `frame_size` |
+| `0x14` | 4 | `u32` | `locals_size` |
+| `0x18` | 4 | `u32` | `save_area` |
+| `0x1C` | 4 | `u32` | `save_base` |
+| `0x20` | 8 | `u64` | `saved_gp_mask` |
+| `0x28` | 8 | `u64` | `saved_vec_mask` |
+
+### 3.10 `SECTIONS` (kind `10`, 48 bytes/entry)
+
+Present when `out_fmt == 1` (`elf64-obj`). Records every ELF section (`shndx >= 1`) so readers can map `(section_id, sec_rel_off)` ↔ `file_off` and observe relocation presence.
+
+| Offset | Size | Type | Field |
+|---:|---:|---|---|
+| `0x00` | 4 | `u32` | `shndx` |
+| `0x04` | 4 | `u32` | `name_str` |
+| `0x08` | 4 | `u32` | `sh_type` (ELF `SHT_*`) |
+| `0x0C` | 4 | `u32` | `reg_id` (index into `REGIONS`, or `KDBG_NONE` for synthetic ELF sections) |
+| `0x10` | 8 | `u64` | `sh_flags` (ELF `SHF_*`) |
+| `0x18` | 8 | `u64` | `file_offset` |
+| `0x20` | 8 | `u64` | `size` |
+| `0x28` | 4 | `u32` | `reloc_count` (count of `SHT_RELA` entries targeting this section) |
+| `0x2C` | 4 | `u32` | `reserved` (`0`) |
+
+**Relocations note for `elf64-obj`:** section-relative addresses in `RANGES` and `SYMBOLS` are pre-link offsets within `section_id`. When an external linker combines `.o` files into a final executable, consumers must add each section's linked VMA (`sec_vma + range.addr`) and note that bytes covered by relocations (`reloc_count > 0`) are patched by the linker.
+
+## 4. Validation rules (reader contract)
+
+A conforming reader MUST reject any buffer that violates any of:
+1. `buf_len < 80`, `magic != "KDBG"`, `version != 1`, `header_size != 80`, `reserved0 != 0`.
+2. `total_size < header_size` or `total_size > buf_len`.
+3. Directory array `header_size + table_count * 32` overflows or exceeds `total_size`.
+4. Any table has `offset + size` overflow, `offset + size > total_size`, duplicate `kind`, or (for fixed-stride tables) `count * entry_size != size` or `entry_size` mismatch.
+5. `STRINGS` table missing, empty, or does not start/end with NUL (`0x00`).
+6. Required tables (`STRINGS`, `FILES`, `REGIONS`, `EXPANSIONS`, `RANGES`, `SYMBOLS`) missing.
+7. Any `EXPANSIONS` entry `i > 0` has `parent_id >= i`, or entry `0` has `parent_id != 0`.
+8. Any `RANGES` entry has `size == 0`, or `file_off` is not strictly increasing / contiguous across `[0, image_size)` (when `image_size > 0`), or `file_off + size` overflows.
+
+## 5. Deferred: GPU shader provenance (future wave)
+
+GPU shader provenance is intentionally deferred so this wave does not touch `src/shader.asm` or `std/gpu/*`. Planned extension (backward-compatible optional tables in KDBG v1/v2):
+
+- `KDBG_TBL_SHADERS = 11`: shader artifact table (`shader_id`, `name_str`, `stage`, `gpu_target` = RDNA2/RDNA3/IR3/SPIR-V, `local_x/y/z`, `host_range_idx` linking to the host `STMT_DATA` blob range, `op_count`, `fullregs`, `constvec4s`).
+- `KDBG_TBL_SHADER_RANGES = 12`: per-backend instruction ranges `(shader_id, byte_off, byte_len, ir_op_idx, file_id, line, col, flags)` emitted via a parallel provenance array alongside `ShaderIr`'s 8-byte packed ops (`std/gpu/shader_ir.asm`) without widening the IR ABI.
+- Runtime correlation: when a shader blob is uploaded to GPU VA, `kdb` binds `(shader_id, image_hash)` to the live GPU VA and wave dispatch identity.

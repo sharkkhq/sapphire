@@ -2135,6 +2135,15 @@ emit_region_into_current:
     str x8, [x0, kyogre.SN_SUGAR]
     ldr x8, [x24, kyogre.SN_MECH_CALL]
     str x8, [x0, kyogre.SN_MECH_CALL]
+    stp x0, x1, [sp, -32]!
+    str x6, [sp, 16]
+    ldr x0, [x24, kyogre.SN_EXP_ID]
+    ldr x1, [x28, kyogre.ST_CUR_EXP]
+    bl debug_info.clone_exp_under
+    mov x8, x0
+    ldr x6, [sp, 16]
+    ldp x0, x1, [sp], 32
+    str x8, [x0, kyogre.SN_EXP_ID]
     // If STMT_LABEL or STMT_ANCHOR with valid sym_idx:
     //   when emitting into an active region, re-home sym->SM_REG_IDX = ST_ACT_REG
     //   for STMT_ANCHOR, update sym->SM_ADDR_DEF = new_idx

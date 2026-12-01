@@ -1615,6 +1615,19 @@ parse_open:
     ldr x9, [x23, FR_ID]
     str x9, [x28, kyogre.ST_ACT_FRAME]
 
+    mov x0, x23
+    ldr x1, [sp, 88]            // mod
+    ldr x2, [sp, 96]            // scope
+    mov x3, x22                 // file
+    ldr x4, [sp, 112]           // kw_line
+    bl debug_info.record_frame
+    mov x0, debug_info.EXP_FRAME
+    mov x1, x22                 // file
+    ldr x2, [sp, 112]           // kw_line
+    mov x3, 0
+    ldr x4, [x23, FR_ID]
+    bl debug_info.push_exp
+
     ldr x0, [sp, 88]            // mod
     ldr x1, [sp, 96]            // scope
     ldr x2, [sp, 104]           // bits
