@@ -16,6 +16,7 @@ import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/math.asm" as math
 import "std/arena.asm" as arena
+import "std/algo.asm" as algo
 import "std/fmt.asm" as fmt
 import "std/parse.asm" as prs
 import "std/json.asm" as json
@@ -572,7 +573,7 @@ if grep -rnE '^\s*(import|include)\b' std/abi/ std/arch/ std/types.asm; then
     echo "FAIL: Layer 0 module must not import or include other files"; exit 1
 fi
 # Layer 1 must have zero OS/Linux dependencies (genuinely freestanding)
-if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math.asm std/arena.asm std/fmt.asm std/parse.asm std/json.asm; then
+if grep -rnE '(os/linux|abi/linux|syscall|svc\b)' std/mem.asm std/str.asm std/math.asm std/arena.asm std/algo.asm std/fmt.asm std/parse.asm std/json.asm; then
     echo "FAIL: Layer 1 module must be genuinely freestanding (no OS/syscall references)"; exit 1
 fi
 # Disassemble full x86-64 std/ output cleanly via kyogre dis
@@ -910,4 +911,456 @@ int main(void) {
 EOF
     $A64_CC -O2 "$TMP/pj_test.c" "$TMP/pj_sh.o" -lm -o "$TMP/pj_test"
     run_a64 "$TMP/pj_test"
+fi
+
+echo "=== 6. Freestanding std/algo.asm (Dual-Arch Contracts, Parity & Native Execution) ==="
+cat > "$TMP/algo_imp.asm" <<'EOF'
+import "std/algo.asm" as algo
+EOF
+cat > "$TMP/algo_adv.asm" <<'EOF'
+import "std/algo.asm" as algo
+if_arch x86
+    bits 64
+end
+org 0x400000
+emit algo.text
+EOF
+
+for arch in aarch64 x86; do
+    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_c.bin"
+    ./kyogre as --arch "$arch" -I . "$TMP/algo_imp.asm" -o "$TMP/algo_imp_${arch}_sh.bin"
+    sz_c=$(wc -c < "$TMP/algo_imp_${arch}_c.bin")
+    sz_sh=$(wc -c < "$TMP/algo_imp_${arch}_sh.bin")
+    if [ "$sz_c" -ne 0 ] || [ "$sz_sh" -ne 0 ]; then
+        echo "FAIL: std/algo.asm import emitted bytes on $arch (c=$sz_c, sh=$sz_sh)"; exit 1
+    fi
+
+    ./bootstrap/kyogre as --arch "$arch" -I . "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_c.bin"
+    ./kyogre as --arch "$arch" -I . "$TMP/algo_adv.asm" -o "$TMP/algo_${arch}_sh.bin"
+    cmp "$TMP/algo_${arch}_c.bin" "$TMP/algo_${arch}_sh.bin"
+
+    ./bootstrap/kyogre advise --arch "$arch" -I . "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_c.txt"
+    ./kyogre advise --arch "$arch" -I . "$TMP/algo_adv.asm" > "$TMP/algo_adv_${arch}_sh.txt"
+    cmp "$TMP/algo_adv_${arch}_c.txt" "$TMP/algo_adv_${arch}_sh.txt"
+    if [ -s "$TMP/algo_adv_${arch}_sh.txt" ]; then
+        echo "FAIL: kyogre advise reported findings on std/algo.asm ($arch):"
+        cat "$TMP/algo_adv_${arch}_sh.txt"
+        exit 1
+    fi
+
+    ./bootstrap/kyogre advise --arch "$arch" --contracts -I . "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_c.txt"
+    ./kyogre advise --arch "$arch" --contracts -I . "$TMP/algo_adv.asm" > "$TMP/algo_ct_${arch}_sh.txt"
+    cmp "$TMP/algo_ct_${arch}_c.txt" "$TMP/algo_ct_${arch}_sh.txt"
+    proven_cnt=$(grep -c '^\[PROVEN  \]' "$TMP/algo_ct_${arch}_sh.txt" || true)
+    if [ "$proven_cnt" -ne 17 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/algo_ct_${arch}_sh.txt"; then
+        echo "FAIL: expected all 17 std/algo.asm contracts PROVEN on $arch (got proven=$proven_cnt):"
+        cat "$TMP/algo_ct_${arch}_sh.txt"
+        exit 1
+    fi
+done
+./bootstrap/kyogre dis --arch x86 --bits 64 --org 0x400000 "$TMP/algo_x86_c.bin" > "$TMP/algo_x86.dis"
+if grep -q 'db 0x' "$TMP/algo_x86.dis"; then
+    echo "FAIL: x86-64 std/algo.asm disassembly contained undecoded bytes"; exit 1
+fi
+echo "PASS: std/algo.asm emits 0 bytes on import, matches C17 vs selfhost byte-for-byte, 0 advise findings, 17/17 PROVEN on both aarch64 & x86-64!"
+
+cat > "$TMP/algo_wrap.asm" <<'EOF'
+import "std/algo.asm" as algo
+
+if_arch x86
+    bits 64
+end
+
+export k_ring_init
+export k_ring_count
+export k_ring_push_u32
+export k_ring_pop_u32
+export k_ring_push_u64
+export k_ring_pop_u64
+export k_slotmap_init
+export k_slotmap_alloc
+export k_slotmap_free
+export k_slotmap_is_used
+export k_heapsort_u32
+export k_heapsort_u64
+export k_bsearch_u32
+export k_bsearch_u64
+export k_fnv1a_64
+export k_xorshift32
+export k_splitmix64
+
+region text, alloc, exec, align=16
+if_arch aarch64
+    align 4
+    k_ring_init:       b algo.ring_init
+    k_ring_count:      b algo.ring_count
+    k_ring_push_u32:   b algo.ring_push_u32
+    k_ring_pop_u32:    b algo.ring_pop_u32
+    k_ring_push_u64:   b algo.ring_push_u64
+    k_ring_pop_u64:    b algo.ring_pop_u64
+    k_slotmap_init:    b algo.slotmap_init
+    k_slotmap_alloc:   b algo.slotmap_alloc
+    k_slotmap_free:    b algo.slotmap_free
+    k_slotmap_is_used: b algo.slotmap_is_used
+    k_heapsort_u32:    b algo.heapsort_u32
+    k_heapsort_u64:    b algo.heapsort_u64
+    k_bsearch_u32:     b algo.bsearch_u32
+    k_bsearch_u64:     b algo.bsearch_u64
+    k_fnv1a_64:        b algo.fnv1a_64
+    k_xorshift32:      b algo.xorshift32
+    k_splitmix64:      b algo.splitmix64
+elseif_arch x86_64
+    k_ring_init:       jmp algo.ring_init
+    k_ring_count:      jmp algo.ring_count
+    k_ring_push_u32:   jmp algo.ring_push_u32
+    k_ring_pop_u32:    jmp algo.ring_pop_u32
+    k_ring_push_u64:   jmp algo.ring_push_u64
+    k_ring_pop_u64:    jmp algo.ring_pop_u64
+    k_slotmap_init:    jmp algo.slotmap_init
+    k_slotmap_alloc:   jmp algo.slotmap_alloc
+    k_slotmap_free:    jmp algo.slotmap_free
+    k_slotmap_is_used: jmp algo.slotmap_is_used
+    k_heapsort_u32:    jmp algo.heapsort_u32
+    k_heapsort_u64:    jmp algo.heapsort_u64
+    k_bsearch_u32:     jmp algo.bsearch_u32
+    k_bsearch_u64:     jmp algo.bsearch_u64
+    k_fnv1a_64:        jmp algo.fnv1a_64
+    k_xorshift32:      jmp algo.xorshift32
+    k_splitmix64:      jmp algo.splitmix64
+end
+emit algo.text
+end
+EOF
+
+cat > "$TMP/algo_test.c" <<'EOF'
+#include <assert.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct {
+    void    *buf;
+    uint32_t mask;
+    uint32_t head;
+    uint32_t tail;
+    uint32_t _pad0;
+    uint64_t _pad1;
+} RingBuf;
+
+typedef struct {
+    uint64_t used;
+    uint32_t cap;
+    uint32_t _pad;
+} SlotBitmap;
+
+extern uint64_t k_ring_init(RingBuf *rb, void *buf, uint64_t cap_pow2);
+extern uint32_t k_ring_count(const RingBuf *rb);
+extern uint64_t k_ring_push_u32(RingBuf *rb, uint32_t val);
+extern uint64_t k_ring_pop_u32(RingBuf *rb, uint32_t *out);
+extern uint64_t k_ring_push_u64(RingBuf *rb, uint64_t val);
+extern uint64_t k_ring_pop_u64(RingBuf *rb, uint64_t *out);
+
+extern uint64_t k_slotmap_init(SlotBitmap *sm, uint64_t cap);
+extern int64_t  k_slotmap_alloc(SlotBitmap *sm);
+extern uint64_t k_slotmap_free(SlotBitmap *sm, uint64_t slot_idx);
+extern uint64_t k_slotmap_is_used(const SlotBitmap *sm, uint64_t slot_idx);
+
+extern void     k_heapsort_u32(uint32_t *ptr, uint64_t count);
+extern void     k_heapsort_u64(uint64_t *ptr, uint64_t count);
+extern int64_t  k_bsearch_u32(const uint32_t *ptr, uint64_t count, uint32_t key);
+extern int64_t  k_bsearch_u64(const uint64_t *ptr, uint64_t count, uint64_t key);
+
+extern uint64_t k_fnv1a_64(const void *ptr, uint64_t len);
+extern uint32_t k_xorshift32(uint32_t *state);
+extern uint64_t k_splitmix64(uint64_t *state);
+
+static int cmp_u32(const void *a, const void *b) {
+    uint32_t x = *(const uint32_t *)a, y = *(const uint32_t *)b;
+    return (x > y) - (x < y);
+}
+
+static int cmp_u64(const void *a, const void *b) {
+    uint64_t x = *(const uint64_t *)a, y = *(const uint64_t *)b;
+    return (x > y) - (x < y);
+}
+
+static void check_sort_u32(const uint32_t *src, size_t n) {
+    uint32_t a[300], ref[300];
+    assert(n <= 300);
+    if (n > 0) {
+        memcpy(a, src, n * sizeof(uint32_t));
+        memcpy(ref, src, n * sizeof(uint32_t));
+    }
+    k_heapsort_u32(n ? a : NULL, n);
+    if (n > 1) qsort(ref, n, sizeof(uint32_t), cmp_u32);
+    if (n > 0) assert(memcmp(a, ref, n * sizeof(uint32_t)) == 0);
+}
+
+static void check_sort_u64(const uint64_t *src, size_t n) {
+    uint64_t a[300], ref[300];
+    assert(n <= 300);
+    if (n > 0) {
+        memcpy(a, src, n * sizeof(uint64_t));
+        memcpy(ref, src, n * sizeof(uint64_t));
+    }
+    k_heapsort_u64(n ? a : NULL, n);
+    if (n > 1) qsort(ref, n, sizeof(uint64_t), cmp_u64);
+    if (n > 0) assert(memcmp(a, ref, n * sizeof(uint64_t)) == 0);
+}
+
+int main(void) {
+    /* 0. Struct ABI layout checks */
+    assert(sizeof(RingBuf) == 32);
+    assert(offsetof(RingBuf, buf) == 0 && offsetof(RingBuf, mask) == 8);
+    assert(offsetof(RingBuf, head) == 12 && offsetof(RingBuf, tail) == 16);
+    assert(sizeof(SlotBitmap) == 16);
+    assert(offsetof(SlotBitmap, used) == 0 && offsetof(SlotBitmap, cap) == 8);
+
+    /* 1. RingBuf (u32 + u64: invalid init, full/empty, wraparound, u32 index wrap) */
+    RingBuf rb;
+    uint32_t u32_backing[4];
+    assert(k_ring_init(NULL, u32_backing, 4) == 0);
+    assert(k_ring_init(&rb, NULL, 4) == 0);
+    assert(k_ring_init(&rb, u32_backing, 0) == 0);
+    assert(k_ring_init(&rb, u32_backing, 1) == 0);
+    assert(k_ring_init(&rb, u32_backing, 3) == 0);
+    assert(k_ring_init(&rb, u32_backing, 6) == 0);
+    assert(k_ring_init(&rb, u32_backing, 0x100000000ULL) == 0);
+
+    assert(k_ring_init(&rb, u32_backing, 4) == 1);
+    assert(rb.mask == 3 && rb.head == 0 && rb.tail == 0 && k_ring_count(&rb) == 0);
+    uint32_t v32 = 0xaaaaaaaaU;
+    assert(k_ring_pop_u32(&rb, &v32) == 0 && v32 == 0xaaaaaaaaU);
+    for (uint32_t i = 0; i < 4; i++) {
+        assert(k_ring_push_u32(&rb, 0x1000U + i) == 1);
+        assert(k_ring_count(&rb) == i + 1);
+    }
+    assert(k_ring_push_u32(&rb, 0x9999U) == 0 && k_ring_count(&rb) == 4);
+    /* Pop 2, push 2 more to wrap around backing array */
+    assert(k_ring_pop_u32(&rb, &v32) == 1 && v32 == 0x1000U);
+    assert(k_ring_pop_u32(&rb, &v32) == 1 && v32 == 0x1001U);
+    assert(k_ring_count(&rb) == 2);
+    assert(k_ring_push_u32(&rb, 0x2000U) == 1);
+    assert(k_ring_push_u32(&rb, 0x2001U) == 1);
+    assert(k_ring_push_u32(&rb, 0x2002U) == 0 && k_ring_count(&rb) == 4);
+    uint32_t expect32[4] = {0x1002U, 0x1003U, 0x2000U, 0x2001U};
+    for (int i = 0; i < 4; i++) {
+        assert(k_ring_pop_u32(&rb, &v32) == 1 && v32 == expect32[i]);
+    }
+    assert(k_ring_count(&rb) == 0 && k_ring_pop_u32(&rb, &v32) == 0);
+    /* Monotonic u32 wraparound across UINT32_MAX */
+    rb.head = 0xfffffffeU;
+    rb.tail = 0xfffffffeU;
+    for (uint32_t i = 0; i < 4; i++) {
+        assert(k_ring_push_u32(&rb, 0xdead0000U + i) == 1);
+        assert(k_ring_count(&rb) == i + 1);
+    }
+    assert(rb.tail == 2U && k_ring_push_u32(&rb, 0) == 0);
+    for (uint32_t i = 0; i < 4; i++) {
+        assert(k_ring_pop_u32(&rb, &v32) == 1 && v32 == 0xdead0000U + i);
+    }
+    assert(rb.head == 2U && k_ring_count(&rb) == 0);
+    /* NULL out_ptr discard */
+    assert(k_ring_push_u32(&rb, 77) == 1 && k_ring_pop_u32(&rb, NULL) == 1 && k_ring_count(&rb) == 0);
+
+    /* RingBuf u64 */
+    uint64_t u64_backing[4];
+    assert(k_ring_init(&rb, u64_backing, 4) == 1);
+    uint64_t v64 = 0;
+    assert(k_ring_pop_u64(&rb, &v64) == 0);
+    rb.head = 0xffffffffU;
+    rb.tail = 0xffffffffU;
+    const uint64_t u64_base = 0x0123456789abcdefULL;
+    const uint64_t u64_step = 0x1111111111111111ULL;
+    for (uint64_t i = 0; i < 4; i++) {
+        assert(k_ring_push_u64(&rb, u64_base + i * u64_step) == 1);
+        assert(k_ring_count(&rb) == (uint32_t)(i + 1));
+    }
+    assert(k_ring_push_u64(&rb, 0) == 0);
+    assert(k_ring_pop_u64(&rb, &v64) == 1 && v64 == u64_base);
+    assert(k_ring_push_u64(&rb, 0xfedcba9876543210ULL) == 1 && k_ring_count(&rb) == 4);
+    assert(k_ring_pop_u64(&rb, &v64) == 1 && v64 == u64_base + 1 * u64_step);
+    assert(k_ring_pop_u64(&rb, &v64) == 1 && v64 == u64_base + 2 * u64_step);
+    assert(k_ring_pop_u64(&rb, &v64) == 1 && v64 == u64_base + 3 * u64_step);
+    assert(k_ring_pop_u64(&rb, &v64) == 1 && v64 == 0xfedcba9876543210ULL);
+    assert(k_ring_count(&rb) == 0 && k_ring_pop_u64(&rb, &v64) == 0);
+
+    /* 2. SlotBitmap (init bounds, alloc/free/exhaust/reuse, cap=1,5,64) */
+    SlotBitmap sm;
+    assert(k_slotmap_init(NULL, 8) == 0);
+    assert(k_slotmap_init(&sm, 0) == 0);
+    assert(k_slotmap_init(&sm, 65) == 0);
+    assert(k_slotmap_init(&sm, UINT64_MAX) == 0);
+
+    assert(k_slotmap_init(&sm, 5) == 1);
+    assert(k_slotmap_is_used(&sm, 0) == 0 && k_slotmap_is_used(&sm, 5) == 0 && k_slotmap_is_used(&sm, UINT64_MAX) == 0);
+    for (int i = 0; i < 5; i++) {
+        assert(k_slotmap_alloc(&sm) == i);
+        assert(k_slotmap_is_used(&sm, (uint64_t)i) == 1);
+    }
+    assert(k_slotmap_alloc(&sm) == -1);
+    assert(k_slotmap_free(&sm, 5) == 0 && k_slotmap_free(&sm, UINT64_MAX) == 0);
+    assert(k_slotmap_free(&sm, 2) == 1 && k_slotmap_is_used(&sm, 2) == 0);
+    assert(k_slotmap_free(&sm, 2) == 0); /* double free must fail */
+    assert(k_slotmap_alloc(&sm) == 2 && k_slotmap_is_used(&sm, 2) == 1);
+    assert(k_slotmap_free(&sm, 4) == 1 && k_slotmap_free(&sm, 0) == 1);
+    assert(k_slotmap_alloc(&sm) == 0);
+    assert(k_slotmap_alloc(&sm) == 4);
+    assert(k_slotmap_alloc(&sm) == -1);
+
+    /* Full 64-slot bitmap exhaustion & high-bit reuse */
+    assert(k_slotmap_init(&sm, 64) == 1);
+    for (int i = 0; i < 64; i++) assert(k_slotmap_alloc(&sm) == i);
+    assert(sm.used == UINT64_MAX && k_slotmap_alloc(&sm) == -1);
+    assert(k_slotmap_free(&sm, 63) == 1 && k_slotmap_free(&sm, 31) == 1 && k_slotmap_free(&sm, 0) == 1);
+    assert(k_slotmap_is_used(&sm, 63) == 0 && k_slotmap_is_used(&sm, 62) == 1);
+    assert(k_slotmap_alloc(&sm) == 0);
+    assert(k_slotmap_alloc(&sm) == 31);
+    assert(k_slotmap_alloc(&sm) == 63);
+    assert(k_slotmap_alloc(&sm) == -1);
+
+    /* Single-slot bitmap */
+    assert(k_slotmap_init(&sm, 1) == 1);
+    assert(k_slotmap_alloc(&sm) == 0 && k_slotmap_alloc(&sm) == -1);
+    assert(k_slotmap_free(&sm, 0) == 1 && k_slotmap_alloc(&sm) == 0);
+
+    /* 3. Heapsort u32 & u64 (edges 0,1,2,3,17, duplicates, reverse, unsigned high-bit, PRNG 257) */
+    check_sort_u32(NULL, 0);
+    check_sort_u64(NULL, 0);
+    {
+        uint32_t s1[1] = {42};
+        uint32_t s2a[2] = {1, 2}, s2b[2] = {2, 1}, s2c[2] = {7, 7};
+        uint32_t s17[17] = {
+            0xffffffffU, 0, 5, 0x80000000U, 5, 1, 0x7fffffffU, 99, 0,
+            42, 42, 0xfffffffeU, 3, 2, 1, 0x80000001U, 17
+        };
+        check_sort_u32(s1, 1);
+        check_sort_u32(s2a, 2); check_sort_u32(s2b, 2); check_sort_u32(s2c, 2);
+        check_sort_u32(s17, 17);
+
+        uint32_t rev32[33], dup32[19], rng32[257];
+        for (int i = 0; i < 33; i++) rev32[i] = (uint32_t)(100 - i);
+        for (int i = 0; i < 19; i++) dup32[i] = 0xdeadbeefU;
+        uint32_t st32 = 0x12345678U;
+        for (int i = 0; i < 257; i++) rng32[i] = k_xorshift32(&st32);
+        check_sort_u32(rev32, 33);
+        check_sort_u32(dup32, 19);
+        check_sort_u32(rng32, 257);
+    }
+    {
+        uint64_t s1[1] = {42};
+        uint64_t s2a[2] = {1, 2}, s2b[2] = {2, 1}, s2c[2] = {9, 9};
+        uint64_t s17[17] = {
+            UINT64_MAX, 0, 5, 0x8000000000000000ULL, 5, 1, 0x7fffffffffffffffULL, 99, 0,
+            42, 42, UINT64_MAX - 1, 3, 2, 1, 0x8000000000000001ULL, 17
+        };
+        check_sort_u64(s1, 1);
+        check_sort_u64(s2a, 2); check_sort_u64(s2b, 2); check_sort_u64(s2c, 2);
+        check_sort_u64(s17, 17);
+
+        uint64_t rev64[33], dup64[19], rng64[257];
+        for (int i = 0; i < 33; i++) rev64[i] = (uint64_t)(1000 - i);
+        for (int i = 0; i < 19; i++) dup64[i] = 0xcafebabedeadbeefULL;
+        uint64_t st64 = 0x123456789abcdef0ULL;
+        for (int i = 0; i < 257; i++) rng64[i] = k_splitmix64(&st64);
+        check_sort_u64(rev64, 33);
+        check_sort_u64(dup64, 19);
+        check_sort_u64(rng64, 257);
+    }
+
+    /* 4. Binary search u32 & u64 (empty, single, hits, misses, unsigned high-bit) */
+    assert(k_bsearch_u32(NULL, 0, 0) == -1);
+    assert(k_bsearch_u64(NULL, 0, 0) == -1);
+    {
+        uint32_t arr32[9] = {0, 3, 10, 42, 100, 0x7fffffffU, 0x80000000U, 0xfffffffeU, 0xffffffffU};
+        assert(k_bsearch_u32(arr32 + 3, 1, 42) == 0);
+        assert(k_bsearch_u32(arr32 + 3, 1, 41) == -1);
+        assert(k_bsearch_u32(arr32 + 3, 1, 43) == -1);
+        for (int i = 0; i < 9; i++) assert(k_bsearch_u32(arr32, 9, arr32[i]) == i);
+        assert(k_bsearch_u32(arr32, 9, 1) == -1);
+        assert(k_bsearch_u32(arr32, 9, 50) == -1);
+        assert(k_bsearch_u32(arr32, 9, 0x80000001U) == -1);
+    }
+    {
+        uint64_t arr64[9] = {
+            0, 3, 10, 42, 100,
+            0x7fffffffffffffffULL, 0x8000000000000000ULL,
+            UINT64_MAX - 1, UINT64_MAX
+        };
+        assert(k_bsearch_u64(arr64 + 3, 1, 42) == 0);
+        assert(k_bsearch_u64(arr64 + 3, 1, 41) == -1);
+        assert(k_bsearch_u64(arr64 + 3, 1, 43) == -1);
+        for (int i = 0; i < 9; i++) assert(k_bsearch_u64(arr64, 9, arr64[i]) == i);
+        assert(k_bsearch_u64(arr64, 9, 1) == -1);
+        assert(k_bsearch_u64(arr64, 9, 50) == -1);
+        assert(k_bsearch_u64(arr64, 9, 0x8000000000000001ULL) == -1);
+    }
+
+    /* 5. FNV-1a 64-bit, xorshift32, and SplitMix64 exact reference vectors */
+    assert(k_fnv1a_64("", 0) == 0xcbf29ce484222325ULL);
+    assert(k_fnv1a_64(NULL, 0) == 0xcbf29ce484222325ULL);
+    assert(k_fnv1a_64("a", 1) == 0xaf63dc4c8601ec8cULL);
+    assert(k_fnv1a_64("foobar", 6) == 0x85944171f73967e8ULL);
+    assert(k_fnv1a_64("kyogre", 6) == 0xafdaae56feebb646ULL);
+
+    {
+        uint32_t s = 1U;
+        const uint32_t exp1[4] = {0x00042021U, 0x04080601U, 0x9dcca8c5U, 0x1255994fU};
+        for (int i = 0; i < 4; i++) {
+            uint32_t r = k_xorshift32(&s);
+            assert(r == exp1[i] && s == exp1[i]);
+        }
+        s = 0x12345678U;
+        const uint32_t exp2[4] = {0x87985aa5U, 0x155b24a3U, 0x4820f4c4U, 0x81b3ac98U};
+        for (int i = 0; i < 4; i++) {
+            uint32_t r = k_xorshift32(&s);
+            assert(r == exp2[i] && s == exp2[i]);
+        }
+    }
+    {
+        uint64_t s = 0ULL;
+        const uint64_t exp0[4] = {
+            0xe220a8397b1dcdafULL, 0x6e789e6aa1b965f4ULL,
+            0x06c45d188009454fULL, 0xf88bb8a8724c81ecULL
+        };
+        for (int i = 0; i < 4; i++) assert(k_splitmix64(&s) == exp0[i]);
+        assert(s == 4ULL * 0x9e3779b97f4a7c15ULL);
+
+        s = 0x123456789abcdef0ULL;
+        const uint64_t exp1[4] = {
+            0x161922c645ce50e8ULL, 0xad760cafa1697b60ULL,
+            0x3501ff44902ca50dULL, 0x417cb9a826d831dfULL
+        };
+        for (int i = 0; i < 4; i++) assert(k_splitmix64(&s) == exp1[i]);
+        assert(s == 0x123456789abcdef0ULL + 4ULL * 0x9e3779b97f4a7c15ULL);
+    }
+
+#if defined(__aarch64__)
+    printf("PASS: std/algo.asm native AArch64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64)!\n");
+#elif defined(__x86_64__)
+    printf("PASS: std/algo.asm native x86-64 execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64)!\n");
+#else
+    printf("PASS: std/algo.asm native execution verified (RingBuf, SlotBitmap, heapsort, bsearch, FNV-1a, xorshift32, SplitMix64)!\n");
+#endif
+    return 0;
+}
+EOF
+
+if [ "$A64_CAN_RUN" = "1" ]; then
+    ./kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_sh.o"
+    ./bootstrap/kyogre as --arch aarch64 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_a64_c17.o"
+    cmp "$TMP/algo_a64_c17.o" "$TMP/algo_a64_sh.o"
+    $A64_CC -O2 "$TMP/algo_test.c" "$TMP/algo_a64_sh.o" -o "$TMP/algo_test_a64"
+    run_a64 "$TMP/algo_test_a64"
+fi
+
+if [ "$HOST_ARCH" = "x86_64" ]; then
+    ./kyogre as --arch x86 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_sh.o"
+    ./bootstrap/kyogre as --arch x86 --format elf64-obj -I . "$TMP/algo_wrap.asm" -o "$TMP/algo_x64_c17.o"
+    cmp "$TMP/algo_x64_c17.o" "$TMP/algo_x64_sh.o"
+    X64_CC="${CC:-$(command -v gcc || command -v clang)}"
+    $X64_CC -O2 "$TMP/algo_test.c" "$TMP/algo_x64_sh.o" -o "$TMP/algo_test_x64"
+    "$TMP/algo_test_x64"
 fi

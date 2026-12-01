@@ -101,6 +101,9 @@ SH_OP_FMAX_IMM         = 63
 SH_OP_FRSUB_IMM        = 64
 SH_OP_FMAMK            = 65
 SH_OP_FMAAK            = 66
+SH_OP_FNMA             = 67
+SH_OP_FSIN_TURN        = 68
+SH_OP_FCOS_TURN        = 69
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -3914,6 +3917,7 @@ sh_s_fmul:       byte "fmul", 0
 sh_s_fmin:       byte "fmin", 0
 sh_s_fmax:       byte "fmax", 0
 sh_s_fma:        byte "fma", 0
+sh_s_fnma:       byte "fnma", 0
 sh_s_fneg:       byte "fneg", 0
 sh_s_fabs:       byte "fabs", 0
 sh_s_frcp:       byte "frcp", 0
@@ -3921,6 +3925,8 @@ sh_s_frsq:       byte "frsq", 0
 sh_s_fsqrt:      byte "fsqrt", 0
 sh_s_ffloor:     byte "ffloor", 0
 sh_s_fsin:       byte "fsin", 0
+sh_s_fsin_t:     byte "fsin_turn", 0
+sh_s_fcos_t:     byte "fcos_turn", 0
 sh_s_fcos:       byte "fcos", 0
 sh_s_fexp2:      byte "fexp2", 0
 sh_s_flog2:      byte "flog2", 0
@@ -3993,6 +3999,7 @@ sh_builtin_tbl:
     qword sh_s_fmin,   SH_OP_FMIN,       2
     qword sh_s_fmax,   SH_OP_FMAX,       2
     qword sh_s_fma,    SH_OP_FMA,        3
+    qword sh_s_fnma,   SH_OP_FNMA,       3
     qword sh_s_sel,    SH_OP_SELECT,     3
     qword sh_s_fneg,   SH_OP_FNEG,       1
     qword sh_s_fabs,   SH_OP_FABS,       1
@@ -4002,6 +4009,8 @@ sh_builtin_tbl:
     qword sh_s_ffloor, SH_OP_FFLOOR,     1
     qword sh_s_fsin,   SH_OP_FSIN,       1
     qword sh_s_fcos,   SH_OP_FCOS,       1
+    qword sh_s_fsin_t, SH_OP_FSIN_TURN,  1
+    qword sh_s_fcos_t, SH_OP_FCOS_TURN,  1
     qword sh_s_fexp2,  SH_OP_FEXP2,      1
     qword sh_s_flog2,  SH_OP_FLOG2,      1
     qword sh_s_ffract, SH_OP_FFRACT,     1

@@ -733,8 +733,10 @@ ir3_lower_shader_ir:
         cmp w15, w10
         csel w10, w15, w10, hi
     .scan_no_s1:
-        // Check src2 vreg in imm32 for SH_OP_FMA and SH_OP_SELECT
+        // Check src2 vreg in imm32 for SH_OP_FMA, SH_OP_FNMA, and SH_OP_SELECT
         cmp w9, shir.SH_OP_FMA
+        b.eq .scan_chk_imm_reg
+        cmp w9, shir.SH_OP_FNMA
         b.eq .scan_chk_imm_reg
         cmp w9, shir.SH_OP_SELECT
         b.ne .scan_next
@@ -2455,6 +2457,12 @@ ir3_lower_ext_op:
         b .alu_sync
 
     .chk_fimm:
+        cmp w9, shir.SH_OP_FNMA
+        b.eq .do_fnma
+        cmp w9, shir.SH_OP_FSIN_TURN
+        b.eq .do_trig_turn
+        cmp w9, shir.SH_OP_FCOS_TURN
+        b.eq .do_trig_turn
         cmp w9, shir.SH_OP_FADD_IMM
         b.lo .fail
         cmp w9, shir.SH_OP_FMAAK
@@ -2495,6 +2503,101 @@ ir3_lower_ext_op:
         mov w3, w21
     .do_mad:
         bl ir3_enc_mad_f32
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        b .alu_sync
+
+    .do_fnma:
+        // dst = src2 - src0 * src1 -> scr0 = -src0 (add.f scr0, -src0, 0? use neg via sub 0 - src0 via mov_imm 0 + sub -> or xor 0x80000000!)
+        cmp w24, 32
+        b.hs .fail
+        cmp w15, 32
+        b.hs .fail
+        mov w0, w21
+        movi w1, 0x80000000
+        bl ir3_enc_mov_imm
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 3
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, IR3_OPC_XOR_B
+        mov w1, 0
+        mov w2, w21
+        add w3, w23, IR3_REG_V0_BASE
+        mov w4, w21
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 3
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        add w0, w22, IR3_REG_V0_BASE
+        mov w1, w21
+        add w2, w24, IR3_REG_V0_BASE
+        ldr w15, [x20, shir.ShaderIrOp.imm32]
+        add w3, w15, IR3_REG_V0_BASE
+        b .do_mad
+
+    .do_trig_turn:
+        // dst = sin/cos(2*pi * src0): scr0 = src0 * 6.2831853, then cat4 sin/cos
+        mov w0, w21
+        movi w1, 0x40c90fdb
+        bl ir3_enc_mov_imm
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 3
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, IR3_OPC_MUL_F
+        mov w1, 0
+        mov w2, w21
+        add w3, w23, IR3_REG_V0_BASE
+        mov w4, w21
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        mov w0, 5
+        mov w1, 0
+        mov w2, 0
+        bl ir3_enc_nop
+        mov x1, x0
+        mov x0, x19
+        bl ir3_push
+        cbz x0, .fail
+        ldrb w9, [x20, shir.ShaderIrOp.op]
+        mov w0, IR3_CAT4_SIN
+        mov w1, IR3_CAT4_COS
+        cmp w9, shir.SH_OP_FCOS_TURN
+        csel w0, w1, w0, eq
+        add w1, w22, IR3_REG_V0_BASE
+        mov w2, w21
+        bl ir3_enc_cat4
         mov x1, x0
         mov x0, x19
         bl ir3_push
