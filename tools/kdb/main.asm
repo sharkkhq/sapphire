@@ -139,6 +139,16 @@ import "replay/gpu/plan.asm" as gplan
 import "replay/gpu/extract.asm" as gext
 import "replay/gpu/exec.asm" as gexec
 import "replay/gpu/commands.asm" as grcmd
+import "std/gpu/amd/pm4.asm" as apm4
+import "std/gpu/amd/compute.asm" as acs
+import "capture/gpuperf/abi.asm" as gpabi
+import "capture/gpuperf/pm4_emit.asm" as gppm4
+import "capture/gpuperf/sqtt_dec.asm" as sqtt
+import "capture/gpuperf/spm_dec.asm" as spm
+import "capture/gpuperf/ktr_emit.asm" as gpktr
+import "capture/gpuperf/live.asm" as gplive
+import "capture/gpuperf/report.asm" as gprep
+import "capture/gpuperf/commands.asm" as gpcmds
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:
@@ -8983,6 +8993,13 @@ cmd_gpu:
         call grcmd.gpurep_try_dispatch_argv
         cmp rax, -1
         jne .gpu_done
+        mov rdi, r12
+        lea rsi, [g_sub_argv]
+        mov rdx, qword [g_gpu_cli + gcmds.GpuCliCtx.envp]
+        mov rcx, qword [g_gpu_cli + gcmds.GpuCliCtx.out_buf]
+        call gpcmds.gpuperf_try_dispatch_argv
+        cmp rax, -1
+        jne .gpu_done
         lea rdi, [g_gpu_cli]
         mov rsi, r12
         lea rdx, [g_sub_argv]
@@ -9100,6 +9117,15 @@ emit kfdhaz.text
 emit kfdcli.text
 emit kfdsig.text
 emit kfdcmd.text
+emit apm4.text
+emit acs.text
+emit gppm4.text
+emit sqtt.text
+emit spm.text
+emit gpktr.text
+emit gplive.text
+emit gprep.text
+emit gpcmds.text
 emit rdnadec.text
 emit rdnafmt.text
 
@@ -9153,6 +9179,11 @@ emit kfdhaz.rodata
 emit kfdcli.rodata
 emit kfdsig.rodata
 emit kfdcmd.rodata
+emit gppm4.rodata
+emit gpktr.rodata
+emit gplive.rodata
+emit gprep.rodata
+emit gpcmds.rodata
 emit rdnatbl.rodata
 emit rdnafmt.rodata
 
