@@ -176,21 +176,21 @@ text_end:
 // ---- Writable Data & BSS ----
 align 4096
 rw_start:
+    qword 0
 file_end:
-region bss, nobits
+region bss, address=file_end
     g_seg_argv:    reserve u64[64], align=8
     g_gpu_hooks:   reserve dabi.GpuDriverHooks, align=8
     g_gpu_cli:     reserve gcmds.GpuCliCtx, align=8
     g_gpu_ktr_w:   reserve wr.KtrWriter, align=8
     g_gpu_ktr_f:   reserve lio.KtrLinuxFile, align=8
     g_gpu_ktr_ev:  reserve ev.KtrEvent[64], align=16
-    g_gpu_ktr_enc: reserve byte[16384], align=16
+    g_gpu_ktr_enc: reserve u8[16384], align=16
     g_gpu_sess:    reserve gst.GpuCapSession, align=16
-    g_gpu_ib_pool: reserve byte[262144], align=16
-    g_gpu_bo_pool: reserve byte[262144], align=16
-    g_gpu_out_buf: reserve byte[262144], align=16
-    g_gpu_khd_buf: reserve byte[262144], align=16
-    g_gpu_tr_buf:  reserve byte[262144], align=16
+    g_gpu_ib_pool: reserve u8[262144], align=16
+    g_gpu_bo_pool: reserve u8[262144], align=16
+    g_gpu_out_buf: reserve u8[262144], align=16
+    g_gpu_khd_buf: reserve u8[262144], align=16
+    g_gpu_tr_buf:  reserve u8[262144], align=16
+    bss_end:       reserve u8[1], align=1
 end
-emit bss
-bss_end:

@@ -397,20 +397,25 @@ if_arch x86_64
         ret
 
     // gpu_bo_find(rdi=session, esi=handle) -> rax=GpuBoEntry* or 0
+    // Prefers active BO; falls back to closed BO for post-exit inspection.
     gpu_bo_find:
         mov ecx, dword [rdi + GpuCapSession.bo_cnt]
         test ecx, ecx
         jz .bf_none
         lea rax, [rdi + GpuCapSession.bos]
+        xor edx, edx                // fallback closed match
     .bf_lp:
-        test dword [rax + GpuBoEntry.flags], GPU_BO_F_ACTIVE
-        jz .bf_nx
         cmp dword [rax + GpuBoEntry.handle], esi
-        je .bf_ret
+        jne .bf_nx
+        test dword [rax + GpuBoEntry.flags], GPU_BO_F_ACTIVE
+        jnz .bf_ret
+        mov rdx, rax
     .bf_nx:
         add rax, GpuBoEntry.SIZE
         dec ecx
         jnz .bf_lp
+        mov rax, rdx
+        ret
     .bf_none:
         xor eax, eax
     .bf_ret:

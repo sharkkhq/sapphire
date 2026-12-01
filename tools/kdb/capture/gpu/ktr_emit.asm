@@ -241,15 +241,14 @@ if_arch x86_64
         jnz .ei_ret
 
         // Emit raw IB bytes as KTR_CHUNK_BLOB if captured
-        mov ecx, dword [r13 + gst.GpuIbRef.pool_len]
-        test ecx, ecx
+        mov r8d, dword [r13 + gst.GpuIbRef.pool_len]
+        test r8d, r8d
         jz .ei_ok
         mov rdi, r12
         mov esi, kfmt.KTR_CHUNK_BLOB
-        mov edx, dword [r13 + gst.GpuIbRef.pool_off]
-        add rdx, qword [rbx + gst.GpuCapSession.ib_pool_ptr]
-        // rcx already has pool_len
-        mov r8d, 1
+        mov edx, dabi.GPU_KTR_SOURCE_ID
+        mov ecx, dword [r13 + gst.GpuIbRef.pool_off]
+        add rcx, qword [rbx + gst.GpuCapSession.ib_pool_ptr]
         call wr.ktr_writer_write_meta
         jmp .ei_ret
     .ei_ok:
@@ -335,9 +334,9 @@ if_arch x86_64
 
         mov rdi, r12
         mov esi, kfmt.KTR_CHUNK_CLOCK_CAL
-        mov rdx, rsp
-        mov ecx, ev.KtrClockCal.SIZE
-        mov r8d, 1
+        mov edx, dabi.GPU_KTR_SOURCE_ID
+        mov rcx, rsp
+        mov r8d, ev.KtrClockCal.SIZE
         call wr.ktr_writer_write_meta
         test rax, rax
         jnz .ec_ret

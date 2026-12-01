@@ -246,19 +246,22 @@ if_arch x86_64
     _gb_hex32:
         push rbx
         push r12
+        push r13
         mov rbx, rdi
         mov r12d, esi
-        lea r8, [rel s_hex_digits]
-        mov ecx, 28
+        mov r13d, 28
     .h32_lp:
         mov eax, r12d
+        mov ecx, r13d
         shr eax, cl
         and eax, 0xf
+        lea r8, [rel s_hex_digits]
         mov sil, byte [r8 + rax]
         mov rdi, rbx
         call _gb_ch
-        sub ecx, 4
+        sub r13d, 4
         jns .h32_lp
+        pop r13
         pop r12
         pop rbx
         ret
