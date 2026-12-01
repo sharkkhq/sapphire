@@ -123,6 +123,57 @@ function eulerRot(v, deg) {
   return [x, y, z];
 }
 
+// Quaternion helpers matching Three.js setFromUnitVectors(UP, Tn) * setFromEulerXYZ(rot) -> EulerXYZ deg!
+function quatFromUnitVectors(a, b) {
+  let r = dot3(a, b) + 1;
+  let q;
+  if (r < 1e-6) {
+    r = 0;
+    q = Math.abs(a[0]) > Math.abs(a[2]) ? [-a[1], a[0], 0, r] : [0, -a[2], a[1], r];
+  } else {
+    const c = cross3(a, b);
+    q = [c[0], c[1], c[2], r];
+  }
+  const l = Math.hypot(q[0], q[1], q[2], q[3]) || 1;
+  return [q[0] / l, q[1] / l, q[2] / l, q[3] / l];
+}
+function quatFromEulerXYZ(deg) {
+  const hx = deg[0] * Math.PI / 360, hy = deg[1] * Math.PI / 360, hz = deg[2] * Math.PI / 360;
+  const cx = Math.cos(hx), sx = Math.sin(hx), cy = Math.cos(hy), sy = Math.sin(hy), cz = Math.cos(hz), sz = Math.sin(hz);
+  return [
+    sx * cy * cz + cx * sy * sz,
+    cx * sy * cz - sx * cy * sz,
+    cx * cy * sz + sx * sy * cz,
+    cx * cy * cz - sx * sy * sz,
+  ];
+}
+function quatMul(a, b) {
+  return [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+}
+function quatToEulerXYZDeg(q) {
+  const [x, y, z, w] = q;
+  // Rotation matrix elements matching Three.js Matrix4.makeRotationFromQuaternion + Euler.setFromRotationMatrix('XYZ')
+  const m11 = 1 - 2 * (y * y + z * z), m12 = 2 * (x * y - z * w), m13 = 2 * (x * z + y * w);
+  const m22 = 1 - 2 * (x * x + z * z), m23 = 2 * (y * z - x * w);
+  const m32 = 2 * (y * z + x * w), m33 = 1 - 2 * (x * x + y * y);
+  const ry = Math.asin(clamp(m13, -1, 1));
+  let rx, rz;
+  if (Math.abs(m13) < 0.9999999) {
+    rx = Math.atan2(-m23, m33);
+    rz = Math.atan2(-m12, m11);
+  } else {
+    rx = Math.atan2(m32, m22);
+    rz = 0;
+  }
+  const R2D = 180 / Math.PI;
+  return [rx * R2D, ry * R2D, rz * R2D];
+}
+
 // Catmull-Rom centripetal spline sampler (matches Three.js CatmullRomCurve3!)
 function buildPath(pObj) {
   const raw = pObj.points.map(p => [p[0], p[1], p[2]]);
@@ -488,8 +539,31 @@ for (const wantName of SELECTED) {
     const rawTile2 = l.tile2 || [1, 1];
     const tx1 = wrapped ? Math.max(1, Math.round(rawTile[0])) : rawTile[0];
     const tx2 = wrapped ? Math.max(1, Math.round(rawTile2[0])) : rawTile2[0];
-    const axis = norm3(eulerRot([0, 1, 0], l.rot || [0, 0, 0]));
-    const emitPos = l.pos || [0, 0, 0];
+    let rotDeg = l.rot || [0, 0, 0];
+    if (kind === 0 && pd && l.alignPath) {
+      const fr0 = pd.sample(lerp(l.pathFrom ?? 0, l.pathTo ?? 1, 0.5));
+      const qAlign = quatFromUnitVectors([0, 1, 0], fr0.T);
+      rotDeg = quatToEulerXYZDeg(quatMul(qAlign, quatFromEulerXYZ(rotDeg)));
+    }
+    let axis = norm3(eulerRot([0, 1, 0], rotDeg));
+    let emitPos = l.pos || [0, 0, 0];
+    let orbitVal = l.orbit ?? 0.0;
+    if (kind === 2 && pd) {
+      if (l.motion === 'path' && pd.closed) {
+        // Closed path loop (e.g., Rift Portal Rim motes): orbit smoothly around loop center & plane normal!
+        let cx = 0, cy = 0, cz = 0;
+        for (let s = 0; s < 16; s++) { const pp = pd.sample(s / 16).P; cx += pp[0]; cy += pp[1]; cz += pp[2]; }
+        emitPos = add3([cx / 16, cy / 16, cz / 16], l.pos || [0, 0, 0]);
+        const p0 = sub3(pd.sample(0).P, [cx / 16, cy / 16, cz / 16]);
+        const p1 = sub3(pd.sample(0.25).P, [cx / 16, cy / 16, cz / 16]);
+        axis = norm3(cross3(p0, p1));
+        orbitVal = (l.pathTravel ?? 0.35) * TAU / Math.max(0.2, l.life ? (l.life[0] + l.life[1]) * 0.5 : 1.0);
+      } else {
+        // Path-attached emitter (e.g., Nova Beam Gather at0 & Impact spray at1): converge to actual path point!
+        const uMid = lerp(l.pathFrom ?? 0, l.pathTo ?? 1, 0.5);
+        emitPos = add3(pd.sample(uMid).P, l.pos || [0, 0, 0]);
+      }
+    }
     const FACES = ['camera', 'flat', 'upright'];
     const EASES = ['linear', 'in', 'out', 'inOut'];
 
@@ -505,7 +579,7 @@ for (const wantName of SELECTED) {
       loop: (kind === 2 && l.loop && l.emit !== 'burst') ? 1 : 0,
       // Transform / scale / rot / spin
       size: l.size || [1, 1, 1],
-      rotDeg: l.rot || [0, 0, 0],
+      rotDeg,
       spinDeg: l.spin || 0,
       facingCam: l.facing === 'camera' ? 1 : 0,
       // Surface / ribbon / particle uniforms
@@ -563,7 +637,7 @@ for (const wantName of SELECTED) {
       // Particle physics params
       drag: l.drag ?? 0.0,
       gravity: l.gravity ?? 0.0,
-      orbit: l.orbit ?? 0.0,
+      orbit: orbitVal,
       converge: l.converge ?? 0.0,
       stretch: l.stretch ?? 0.0,
       halo: l.halo ?? 0.0,

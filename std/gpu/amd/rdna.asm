@@ -1956,22 +1956,39 @@ rdna_lower_shader_ir_gen:
         b .op_nx
 
     .c_ddxy:
-        // SH_OP_DDX (56) / SH_OP_DDY (57): 2x2 hardware pixel-quad derivatives via ds_swizzle_b32!
-        //   DDX: QUAD_PERM(1,1,3,3) - QUAD_PERM(0,0,2,2) -> 0xd8d480f5 - 0xd8d480a0
-        //   DDY: QUAD_PERM(2,3,2,3) - QUAD_PERM(0,1,0,1) -> 0xd8d480ee - 0xd8d48044
+        // SH_OP_DDX (56) / SH_OP_DDY (57): hardware lane-swizzle derivatives via ds_swizzle_b32!
+        //   Fragment (2x2 pixel quads):
+        //     DDX: QUAD_PERM(1,1,3,3) - QUAD_PERM(0,0,2,2) -> 0xd8d480f5 - 0xd8d480a0
+        //     DDY: QUAD_PERM(2,3,2,3) - QUAD_PERM(0,1,0,1) -> 0xd8d480ee - 0xd8d48044
+        //   Compute (8-wide row-major local=(8,8,1)):
+        //     DDX: BITMASK_PERM(x|1) - BITMASK_PERM(x&~1)  -> 0xd8d4003e - 0xd8d4001e
+        //     DDY: BITMASK_PERM(y|1) - BITMASK_PERM(y&~1)  -> 0xd8d40117 - 0xd8d40017
         // Identical machine encodings on RDNA 2 (gfx1030) and RDNA 3 (gfx1100); zero LDS traffic!
-        movi w10, 0xd8d480a0        // DDX lo perm
-        movi w11, 0xd8d480f5        // DDX hi perm
         cmp w5, shir.SH_OP_DDX
-        b.eq .do_ddxy
-        movi w10, 0xd8d48044        // DDY lo perm
-        movi w11, 0xd8d480ee        // DDY hi perm
+        b.eq .ddxy_stage
         cmp w5, shir.SH_OP_DDY
         b.ne .fail
-    .do_ddxy:
+    .ddxy_stage:
         ldr w12, [sp, frame.stage]
         cmp w12, shir.SH_STAGE_FRAGMENT
+        b.eq .ddxy_frag
+        cmp w12, shir.SH_STAGE_COMPUTE
         b.ne .fail
+        movi w10, 0xd8d4001e        // Compute 8x8 DDX lo (lane & ~1)
+        movi w11, 0xd8d4003e        // Compute 8x8 DDX hi (lane |  1)
+        cmp w5, shir.SH_OP_DDX
+        b.eq .do_ddxy
+        movi w10, 0xd8d40017        // Compute 8x8 DDY lo (lane & ~8)
+        movi w11, 0xd8d40117        // Compute 8x8 DDY hi (lane |  8)
+        b .do_ddxy
+    .ddxy_frag:
+        movi w10, 0xd8d480a0        // Fragment 2x2 DDX lo perm
+        movi w11, 0xd8d480f5        // Fragment 2x2 DDX hi perm
+        cmp w5, shir.SH_OP_DDX
+        b.eq .do_ddxy
+        movi w10, 0xd8d48044        // Fragment 2x2 DDY lo perm
+        movi w11, 0xd8d480ee        // Fragment 2x2 DDY hi perm
+    .do_ddxy:
         cmp w6, shir.VREG_MAX
         b.hs .fail
         cmp w7, shir.VREG_MAX

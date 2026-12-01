@@ -22,7 +22,7 @@
 //
 // CLI flags:
 //   --wayland | --x11 | --demo <N> | --frames <N> | --cycle <N> | --time <sec>
-//   --yaw <tenths> | --screenshot <path.ppm>
+//   --time-ms <ms> | --pause | --yaw <tenths> | --screenshot <path.ppm>
 
 if_arch x86_64
 bits 64
@@ -715,7 +715,7 @@ _start:
     lea rsi, [rel s_opt_time]
     call streq_lit
     test eax, eax
-    jz .chk_yaw
+    jz .chk_time_ms
     inc rbx
     cmp rbx, r12
     jae .args_done
@@ -723,6 +723,31 @@ _start:
     call parse_u32
     cvtsi2ss xmm0, eax
     movss [rel g_anim_time], xmm0
+    jmp .arg_nx
+
+.chk_time_ms:
+    mov rdi, r15
+    lea rsi, [rel s_opt_tms]
+    call streq_lit
+    test eax, eax
+    jz .chk_pause
+    inc rbx
+    cmp rbx, r12
+    jae .args_done
+    mov rdi, [r13 + rbx * 8]
+    call parse_u32
+    cvtsi2ss xmm0, eax
+    mulss xmm0, [rel f_milli]
+    movss [rel g_anim_time], xmm0
+    jmp .arg_nx
+
+.chk_pause:
+    mov rdi, r15
+    lea rsi, [rel s_opt_pause]
+    call streq_lit
+    test eax, eax
+    jz .chk_yaw
+    mov dword [rel g_paused], 1
     jmp .arg_nx
 
 .chk_yaw:
@@ -1367,6 +1392,7 @@ align 16
 f_one:        f32 1.0
 f_init_time:  f32 1.2
 f_tenth:      f32 0.1
+f_milli:      f32 0.001
 f_ns_to_sec:  f32 0.000000001
 f_dt_min:     f32 0.0001
 f_dt_max:     f32 0.05
@@ -1394,6 +1420,8 @@ s_opt_demo:   byte "--demo", 0
 s_opt_frames: byte "--frames", 0
 s_opt_cycle:  byte "--cycle", 0
 s_opt_time:   byte "--time", 0
+s_opt_tms:    byte "--time-ms", 0
+s_opt_pause:  byte "--pause", 0
 s_opt_yaw:    byte "--yaw", 0
 s_opt_shot:   byte "--screenshot", 0
 

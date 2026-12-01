@@ -2715,6 +2715,20 @@ shader compute sfu_k, local=(64, 1, 1)
 end
 sh: emit sfu_k as gpu.target
 EOF
+cat > "$TMP/cs_ddxy_oracle.asm" << 'EOF'
+shader compute cs_ddxy, local=(8, 8, 1)
+    buffer dst @ 0
+    v0 = global_id.x
+    v1 = u32_to_f32(v0)
+    v2 = ddx(v1)
+    v3 = ddy(v1)
+    v2 = fadd(v2, v3)
+    v4 = 0
+    store32 dst[v4], v2
+    end_shader
+end
+sh: emit cs_ddxy as gpu.target
+EOF
 cat > "$TMP/h3_vs_oracle.asm" << 'EOF'
 shader vertex h3_vs
     texture tex0 @ 0
@@ -2754,6 +2768,8 @@ for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10; do
     "$SELFHOST" as --gpu "$tgt" "$TMP/h3_vs_oracle.asm" -o "$TMP/h3_vs_${tgt}.bin"
     "$SELFHOST" as --gpu "$tgt" "$TMP/h3_fs_oracle.asm" -o "$TMP/h3_fs_${tgt}.bin"
 done
+"$SELFHOST" as --gpu amd_rdna2 "$TMP/cs_ddxy_oracle.asm" -o "$TMP/cs_ddxy_r2.bin"
+"$SELFHOST" as --gpu amd_rdna3 "$TMP/cs_ddxy_oracle.asm" -o "$TMP/cs_ddxy_r3.bin"
 if command -v spirv-val >/dev/null 2>&1; then
     spirv-val "$TMP/sfu_spirv10.bin"
     spirv-val "$TMP/h3_vs_spirv10.bin"

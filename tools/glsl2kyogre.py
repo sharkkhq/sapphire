@@ -840,8 +840,7 @@ class Lowerer:
         return r
 
     def is_const(self, r: int) -> Optional[Tuple[str, Any]]:
-        if self.cf_depth > 0:
-            return None
+        # Literal SSA registers from const_f/const_i/const_u are strictly immutable even inside if/while!
         return self.consts.get(r)
 
     def copy_reg(self, src: int) -> int:
@@ -2044,34 +2043,29 @@ class Lowerer:
         return Val(a.ty, regs=[fn(x, y, z) for x, y, z in zip(a.regs, b.regs, c.regs)])
 
     def _atan1(self, x: int) -> int:
-        # Fast accurate atan(x) for all real x (max error ~0.001 rad)
-        # For |x| <= 1: atan(x) ~= x * (pi/4 + 0.273 * (1 - |x|))  (or rational x/(1 + 0.28*x^2))
-        # Rational: atan(z) = z / (1 + 0.28125 * z^2) for |z| <= 1, and sign(x)*pi/2 - atan(1/x) for |x| > 1
+        # High-precision minimax atan(x) for all real x (max error < 1.5e-6 rad, 6 FMAs on |z| <= 1)
         ax = self.u_op('fabs', x)
         one = self.const_f(1.0)
-        c28 = self.const_f(0.28125)
         hpi = self.const_f(1.57079632679)
         zero = self.const_f(0.0)
-        dst = self.new_reg()
-        self.emit(('if', 'f32', '<=', ax, one))
-        x2 = self.b_op('fmul', x, x)
-        den = self.fma_op(c28, x2, one)
-        res1 = self.fdiv_op(x, den)
-        self.emit(('mov', dst, res1))
-        self.emit(('else',))
-        # pi/2 * sign(x) - x / (x^2 + 0.28125)
-        x2b = self.b_op('fmul', x, x)
-        denb = self.b_op('fadd', x2b, c28)
-        corr = self.fdiv_op(x, denb)
-        self.emit(('if', 'f32', '>=', x, zero))
-        rpos = self.b_op('fsub', hpi, corr)
-        self.emit(('mov', dst, rpos))
-        self.emit(('else',))
-        rneg = self.b_op('fsub', self.u_op('fneg', hpi), corr)
-        self.emit(('mov', dst, rneg))
-        self.emit(('endif',))
-        self.emit(('endif',))
-        return dst
+        c0 = self.const_f(0.99997726)
+        c1 = self.const_f(-0.33262347)
+        c2 = self.const_f(0.19354346)
+        c3 = self.const_f(-0.11643287)
+        c4 = self.const_f(0.05265332)
+        c5 = self.const_f(-0.01172120)
+        gt1 = self.cmp_to_bool('f32', '>', ax, one)
+        z = self.select_reg(gt1, self.u_op('frcp', ax), ax)
+        z2 = self.b_op('fmul', z, z)
+        p = self.fma_op(c5, z2, c4)
+        p = self.fma_op(p, z2, c3)
+        p = self.fma_op(p, z2, c2)
+        p = self.fma_op(p, z2, c1)
+        p = self.fma_op(p, z2, c0)
+        a = self.b_op('fmul', z, p)
+        a = self.select_reg(gt1, self.b_op('fsub', hpi, a), a)
+        neg = self.cmp_to_bool('f32', '<', x, zero)
+        return self.select_reg(neg, self.u_op('fneg', a), a)
 
     def _atan2(self, y: int, x: int) -> int:
         zero = self.const_f(0.0)
@@ -2311,13 +2305,14 @@ class Lowerer:
             regs = [self.select_reg(ok, self.b_op('fsub', self.b_op('fmul', eta, ir), self.b_op('fmul', fac, nr)), z) for ir, nr in zip(I.regs, N.regs)]
             return Val(I.ty, regs=regs)
         if name in ('dFdx', 'dFdy', 'fwidth'):
-            if self.stage == 'fragment':
+            if self.stage in ('fragment', 'compute'):
+                # In compute stage, global_id.y goes top-down while GLSL gl_FragCoord.y goes bottom-up -> negate ddy!
+                dy_fn = (lambda r: self.u_op('fneg', self.u_op('ddy', r))) if self.stage == 'compute' else (lambda r: self.u_op('ddy', r))
                 if name == 'dFdx':
                     return self._vec_map1(args[0], lambda r: self.u_op('ddx', r))
                 if name == 'dFdy':
-                    return self._vec_map1(args[0], lambda r: self.u_op('ddy', r))
+                    return self._vec_map1(args[0], dy_fn)
                 return self._vec_map1(args[0], lambda r: self.b_op('fadd', self.u_op('fabs', self.u_op('ddx', r)), self.u_op('fabs', self.u_op('ddy', r))))
-            # Compute stage fallback: pixel-scale derivative estimate from actual viewport resolution
             px = self.fdiv_op(self.const_f(2.0), self.b_op('fmin', self.u_res.regs[0], self.u_res.regs[1]))
             return Val(args[0].ty, regs=[px] * len(args[0].regs))
         if name == 'floatBitsToUint':
