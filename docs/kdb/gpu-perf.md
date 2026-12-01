@@ -91,3 +91,56 @@ During initial bring-up, two hand-encoded shader dwords caused a `comp_1.1.1` ri
 2. **TCP page fault**: `0x04060082` decoded as `v_dot2c_f32_f16 v3, 2, v0` instead of `v_lshlrev_b32`, placing ~`0x28000000` into `v3`, which added to `s[0:1] = 0x20006000` produced unmapped VAs `0x48006000..0x49606000`.
 
 **Fix**: replaced hand-encoded dwords with real Kyogre `shader compute` kernels (`gp_alu_cs`, `gp_mem_cs`) compiled by `./kyogre` via `emit ... as amd_rdna2`, dispatched via `std/gpu/amd/compute.asm:amd_cs_emit_dispatch`, with explicit `gid & 1023` bounds masking strictly inside the 20 KiB buffer slices. Added a mandatory `journalctl -k` fault-count before/after check in `tests/kdb/test_gpuperf.sh`. Subsequent live runs on both GPUs completed with **0 new faults**.
+
+---
+
+## 7. VMID Routing Root-Cause & Issue #4 Fix (`#vmid-routing-root-cause-issue-4`)
+
+### 7.1 Incident & Kernel/Mesa Source Root-Cause Analysis
+
+On 2026-12-01 17:26:38 (GitHub issue `sharkkhq/kyogre#4`), a live SPM run caused RLC DMA writes to hit **kernel VMID 0** at VA `0x0000000008600000` (`GCVM_L2_PROTECTION_FAULT_STATUS: 0x00040E51`, UTCL2 client `RLC (0x7)`, `RW: 0x1`) on the display GPU (`gfx1032`), triggering a `gfx_0.0.0` ring timeout, failed mode1 reset (`-62`), and OS crash.
+
+Source-level root cause across **Linux 7.2.15** and **Mesa 26.x**:
+
+1. **Kernel VMID routing precondition (`drivers/gpu/drm/amd/amdgpu/`)**:
+   - `amdgpu_vm_ioctl()` (`amdgpu_vm.c:2970-2993`): `AMDGPU_VM_OP_RESERVE_VMID` calls `amdgpu_vmid_alloc_reserved(adev, vm, AMDGPU_GFXHUB(0))` (`amdgpu_ids.c:540-565`), reserving at most **one** GFXHUB VMID globally (`-ENOENT` if already held) and binding it to `vm->reserved_vmid[AMDGPU_GFXHUB(0)]` on **that specific DRM fd's `struct amdgpu_vm`**.
+   - `amdgpu_vmid_grab()` (`amdgpu_ids.c:450-516`): **only** when `amdgpu_vmid_uses_reserved(vm, vmhub)` is true does it enter `amdgpu_vmid_grab_reserved()` (`amdgpu_ids.c:324-377`), which sets `job->spm_update_needed = true` (`amdgpu_ids.c:375`). Without a reserved VMID on the submitting VM, `spm_update_needed` stays `false`.
+   - `amdgpu_vm_flush()` (`amdgpu_vm.c:790-891`) and `amdgpu_ib_schedule()` (`amdgpu_ib.c:198-216`): when `job->spm_update_needed` is true, the kernel invokes `gfx_v10_0_update_spm_vmid()` (`gfx_v10_0.c:8330-8338`), which disables GFXOFF (`amdgpu_gfx_off_ctrl(adev, false)`), RMW-writes `mmRLC_SPM_MC_CNTL.RLC_SPM_VMID = job->vmid` (`gfx_v10_0.c:8307-8328`; offset `GC BASE_IDX=1 0xA000 + 0x4c71 = 0xec71` dw = `0x3b1c4` bytes per `gc_10_3_0_offset.h`), and re-enables GFXOFF.
+   - `amdgpu_cs.c` performs **no user PM4 register filtering** on GFX10.3: UCONFIG registers `RLC_SPM_PERFMON_*` (`0x37200..0x37280`) are writable from unprivileged user IBs. If user PM4 starts SPM without a reserved VMID on the submitting VM, or leaves SPM running after `UNRESERVE_VMID` / process exit / BO unmap, RLC DMA-writes continue against a stale or kernel VMID.
+2. **Mesa 26.x proven GFX10.3 sequence (`src/amd/common/ac_spm.c`, `ac_sqtt.c`, `ac_cmdbuf_cp.c`, `src/amd/vulkan/tools/radv_sqtt.c`)**:
+   - Mesa **never** writes `RLC_SPM_MC_CNTL` from user PM4 (`ac_spm.c` has zero references to it). Instead, `radv_sqtt.c:763` requires `reserve_vmid()` on the submitting VM and aborts if it fails.
+   - On GFX10.3, SQTT has no `VM_ID_MASK` field in `SQ_THREAD_TRACE_MASK` (unlike GFX8/9); hardware binds SQTT writes to the submitting VMID (`SQ_THREAD_TRACE_STATUS.OWNER_VMID`, bits `[31:28]`), requiring the reserved VMID to remain pinned until `QueueWaitIdle` completes (`radv_sqtt.c:795-797`).
+   - Exact start/stop sequence: `radv_emit_wait_for_idle()` (`radv_sqtt.c:552, 634`) -> `ac_emit_cp_inhibit_clockgating(true)` -> `ac_emit_spm_reset()` (`CP_PERFMON_CNTL = 0`, `ac_spm.c:2168-2175`) -> `ac_pc_emit_shaders()` -> `ac_emit_spm_setup()` (`ac_spm.c:2079-2133`) -> `ac_sqtt_emit_start()` (`BUF0_SIZE` before `BUF0_BASE`, `CTRL` last, `ac_sqtt.c:439-471`) -> `ac_emit_spm_start()` -> dispatch -> `radv_emit_wait_for_idle()` -> `ac_emit_spm_stop()` -> `ac_sqtt_emit_stop()` + `ac_sqtt_emit_wait()` (**must poll `FINISH_DONE != 0`, then `CTRL_OFF`, then `BUSY == 0`**, `ac_sqtt.c:669-690`) -> `ac_emit_spm_reset()` -> `ac_emit_cp_spi_config_cntl(false)` -> `ac_emit_cp_inhibit_clockgating(false)` -> `QueueWaitIdle` -> `unreserve_vmid()`.
+
+### 7.2 Divergences Fixed in kdb
+
+| Divergence in prior kdb | Fix in `pm4_emit.asm` / `live.asm` / `guard.asm` |
+|---|---|
+| `RESERVE_VMID` failure was non-fatal; no check that `vmid_fd == drm_fd` | Hard fail-closed guard `gpuperf_guard_check_vmid` (`GPUPERF_GUARD_ERR_NO_VMID`) |
+| Missing `CS_PARTIAL_FLUSH` wait-for-idle before start & stop | Added `gpuperf_pm4_wait_for_idle` before every SQTT/SPM start and stop |
+| Missing `ac_emit_spm_reset()` before SPM setup and after SPM stop; `RING_SIZE` never disarmed | Added `gpuperf_pm4_spm_reset` (`CP_PERFMON_CNTL=0`) before setup and after stop + `RLC_SPM_PERFMON_RING_SIZE=0` on teardown |
+| Missing `WAIT_REG_MEM(NE, SQ_THREAD_TRACE_STATUS, mask=FINISH_DONE)` before `CTRL=OFF` | Added `FINISH_DONE` wait before `CTRL=OFF` and `BUSY==0` wait in `gpuperf_pm4_sqtt_stop` |
+| `spm_stop` re-enabled clockgating (`RLC_PERFMON_CLK_CNTL=0`) before `sqtt_stop` finished | Ordered `counters_end` -> `sqtt_stop` -> `spm_stop` so clockgating stays inhibited until all drains finish |
+| `gpuperf_live_close` called `UNRESERVE_VMID` **before** unmapping BOs, with no signal handler or emergency stop IB | Added `gpuperf_pm4_emergency_teardown`, `rt_sigaction` handlers (`SIGINT`/`SIGTERM`/`SIGHUP`), and ordered `live_close`: emergency stop & wait idle -> `VA_UNMAP` -> `munmap`/`GEM_CLOSE` -> `FREE_CTX` -> `UNRESERVE_VMID` (last) -> `close` |
+| No display-GPU protection or opt-in acknowledgement guard | Added `tools/kdb/capture/gpuperf/guard.asm` enforcing all 3 fail-closed preconditions for both SPM and SQTT, plus profiling hazard rules in `tools/kdb/target/kfd/hazard.asm` |
+
+### 7.3 Code-Level Fail-Closed Guards (`tools/kdb/capture/gpuperf/guard.asm`)
+
+Live SPM and live SQTT are **both** refused unless all three hold:
+1. **(a) Reserved VMID on submitting VM**: `vmid_reserved == 1 && vmid_fd == drm_fd && drm_fd >= 0`.
+2. **(b) Non-display GPU**: resolves `/sys/class/drm/<renderD*>/device` to its PCI device, matches `/sys/class/drm/cardN/device`, and checks every `/sys/class/drm/cardN-*/status`; refuses if any connector is `connected` or if sysfs cannot be verified (fail-closed).
+3. **(c) Explicit acknowledgement**: `KDB_GPU_PROFILING_ACK=issue-4-fixed` in the process environment.
+
+### 7.4 Plan for Single Guarded Live Verification on iGPU (`gfx1036`, `/dev/dri/renderD129`)
+
+To be executed **only after owner authorization** (never on display GPU `renderD128` / `gfx1032`):
+1. Confirm `card0` (`renderD129`, PCI `0000:12:00.0`, `gfx1036`) has zero `connected` connectors and run the 2-sample D-state guard.
+2. Record `journalctl -k -b` baseline count for `page fault|ring .* timeout|GPU reset|VRAM is lost`.
+3. Under `flock -w 600 /tmp/kdb-gpu.lock timeout 30s`, run **one** bounded iGPU pass:
+   ```bash
+   KDB_GPU_PROFILING_ACK=issue-4-fixed ./build/kdb/kdbgpuperf bench \
+     --dev /dev/dri/renderD129 --mode alu --sqtt --spm --pstate standard
+   ```
+4. Verify: exit code 0, `ALU-BOUND` attribution, non-zero SQTT tokens (`packet_lost: 0`), non-zero SPM samples (`overflowed: 0`), and **0 new** `page fault`, `ring .* timeout`, `GPU reset`, or `VRAM is lost` lines in `journalctl -k -b`.
+5. Confirm that running the same command against `/dev/dri/renderD128` (display GPU) is refused immediately before opening `/dev/dri/renderD128`.
+
