@@ -19,7 +19,6 @@ contract _start
 end
 
 _start:
-    and rsp, -16
     sub rsp, 32
 
     // Allow sibling test tracer under Yama ptrace_scope=1: prctl(PR_SET_PTRACER, PR_SET_PTRACER_ANY)

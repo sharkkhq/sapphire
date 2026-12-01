@@ -652,7 +652,7 @@ if_arch x86_64
             cmp r13d, 32
             jae .ev_end
             mov rdi, rbx
-            xor esi, esi                // do not clear
+            mov rsi, -1                 // clear returned event mask so loop drains cleanly
             lea rdx, [rsp + frame.ev_mask]
             lea rcx, [rsp + frame.ev_gpu]
             lea r8,  [rsp + frame.ev_qid]

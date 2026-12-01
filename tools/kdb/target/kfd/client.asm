@@ -416,7 +416,8 @@ if_arch x86_64
             mov eax, dword [rbx + KfdSession.pid]
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.pid], eax
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.op], kabi.KFD_IOC_DBG_TRAP_GET_QUEUE_SNAPSHOT
-            mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u0], 0
+            mov eax, kabi.KFD_EC_MASK_QUEUE_NEW
+            mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u0], rax
             lea rax, [rbx + KfdSession.queues]
             mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u1], rax
             mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_lo], KFD_MAX_QUEUES
