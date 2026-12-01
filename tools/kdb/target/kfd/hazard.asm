@@ -65,11 +65,11 @@ if_arch x86_64
         stack_net 0
     end
 
-    contract kfd_parse_fdinfo_amdgpu
-        inputs    rdi, rsi, rdx
+    contract kfd_verify_observed_vms
+        inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 48
+        clobbers  r9, r10, r11, flags
+        stack_max 0
         stack_net 0
     end
 
@@ -100,7 +100,7 @@ end
 
 region rodata, align=8
 s_haz_gfx1032_sum:
-    byte "NULL dereference in suspend_queues+0x6d8 (CR2=0x88) on gfx1032 (100301) under Linux 7.2.x when not all KFD GPU nodes are VM-acquired", 0
+    byte "NULL dereference in suspend_queues+0x6d8 (CR2=0x88) on gfx1032 (100301) under Linux 7.2.x without complete ptrace-observed ACQUIRE_VM on all KFD GPU nodes", 0
 s_haz_gfx1032_doc:
     byte "docs/kdb/gpu-waves.md#kernel-hazard-2-gfx1032-suspend-oops", 0
 
@@ -108,12 +108,6 @@ s_haz_sigkill_sum:
     byte "SIGKILL while KFD DBG_TRAP is active wedges kfd_process_notifier_release / synchronize_srcu under Linux 7.2.x", 0
 s_haz_sigkill_doc:
     byte "docs/kdb/gpu-waves.md#kernel-hazard-1-sigkill-deadlock", 0
-
-s_fdi_driver:    byte "drm-driver:"
-s_fdi_amdgpu:    byte "amdgpu"
-s_fdi_client:    byte "drm-client-id:"
-s_fdi_pdev:      byte "drm-pdev:"
-s_fdi_pasid:     byte "pasid:"
 
 align 8
 kfd_hazard_table:
@@ -220,331 +214,52 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // Helper: parse single hex nibble from al -> eax = 0..15 or -1
-    contract parse_hex_nib
-        inputs    rdi
-        outputs   rax
-        clobbers  flags
-        stack_max 0
-        stack_net 0
-    end
-    parse_hex_nib:
-        movzx eax, dil
-        cmp al, '0'
-        jb .bad
-        cmp al, '9'
-        jbe .dig
-        cmp al, 'a'
-        jb .up
-        cmp al, 'f'
-        ja .bad
-        sub eax, 'a' - 10
-        ret
-    .up:
-        cmp al, 'A'
-        jb .bad
-        cmp al, 'F'
-        ja .bad
-        sub eax, 'A' - 10
-        ret
-    .dig:
-        sub eax, '0'
-        ret
-    .bad:
-        mov eax, -1
-        ret
+    // kfd_verify_observed_vms(devices=rdi, dev_count=rsi, acq_ids=rdx, acq_count=rcx, obs_complete=r8) -> rax = 1 or 0
+    // Sound verification: returns 1 ONLY when obs_complete != 0 (traced since before first /dev/kfd open),
+    // dev_count > 0, and every device in devices[0..dev_count-1] has its gpu_id in acq_ids[0..acq_count-1]
+    // (positively observed AMDKFD_IOC_ACQUIRE_VM syscall exit == 0). Fails closed otherwise.
+    kfd_verify_observed_vms:
+        test r8d, r8d
+        jz .unverified
+        test esi, esi
+        jz .unverified
+        cmp esi, 8
+        ja .unverified
+        test ecx, ecx
+        jz .unverified
+        cmp ecx, 8
+        ja .unverified
+        test rdi, rdi
+        jz .unverified
+        test rdx, rdx
+        jz .unverified
 
-    // Helper: compare prefix [rdi..rdi+rdx) == [rsi..rsi+rdx) -> eax = 1 if equal else 0
-    contract mem_prefix_eq
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rcx, r8, flags
-        stack_max 0
-        stack_net 0
-    end
-    mem_prefix_eq:
-        xor ecx, ecx
-    .lp:
-        cmp rcx, rdx
-        jae .yes
-        movzx eax, byte [rdi + rcx]
-        movzx r8d, byte [rsi + rcx]
-        cmp al, r8b
-        jne .no
-        inc rcx
-        jmp .lp
-    .yes:
+        xor r9d, r9d                    // dev index i = 0
+    .dev_lp:
+        cmp r9d, esi
+        jae .verified
+        mov r10, r9
+        shl r10, 7                      // * KfdDbgDeviceInfoEntry.SIZE (128)
+        mov r11d, dword [rdi + r10 + kabi.KfdDbgDeviceInfoEntry.gpu_id]
+        test r11d, r11d
+        jz .unverified
+
+        xor r10d, r10d                  // acq index j = 0
+    .acq_lp:
+        cmp r10d, ecx
+        jae .unverified                 // missing gpu_id -> fail closed
+        cmp dword [rdx + r10 * 4], r11d
+        je .dev_ok
+        inc r10d
+        jmp .acq_lp
+    .dev_ok:
+        inc r9d
+        jmp .dev_lp
+    .verified:
         mov eax, 1
         ret
-    .no:
+    .unverified:
         xor eax, eax
-        ret
-
-    // kfd_parse_fdinfo_amdgpu(buf=rdi, len=rsi, out_loc_id=rdx) -> rax = 1 if valid amdgpu DRM client
-    // Parses /proc/<pid>/fdinfo/<fd> text for:
-    //   drm-driver:    amdgpu
-    //   drm-client-id: <digits>
-    //   drm-pdev:      <domain>:<bus>:<dev>.<func>  -> location_id = (bus<<8) | ((dev&31)<<3) | (func&7)
-    //   pasid:         <nonzero>
-    kfd_parse_fdinfo_amdgpu:
-        frame save rbx, r12, r13, r14, r15, align 16
-            test rdi, rdi
-            jz .fail
-            test rsi, rsi
-            jz .fail
-            mov rbx, rdi                // p = buf
-            lea r14, [rdi + rsi]        // end = buf + len
-            mov r15, rdx                // out_loc_id
-            xor r12d, r12d              // flags: bit0=driver, bit1=client, bit2=pasid, bit3=pdev
-            xor r13d, r13d              // parsed location_id
-
-        .line_lp:
-            cmp rbx, r14
-            jae .finish
-            // Find end of current line
-            mov r9, rbx
-        .eol_lp:
-            cmp r9, r14
-            jae .eol_found
-            cmp byte [r9], 10
-            je .eol_found
-            inc r9
-            jmp .eol_lp
-        .eol_found:
-            // Line is [rbx .. r9), length = r10
-            mov r10, r9
-            sub r10, rbx
-
-            // 1. Check "drm-driver:" (11 bytes)
-            cmp r10, 11
-            jb .chk_pasid
-            mov rdi, rbx
-            lea rsi, [rel s_fdi_driver]
-            mov edx, 11
-            call mem_prefix_eq
-            test eax, eax
-            jz .chk_client
-            lea r11, [rbx + 11]
-        .drv_ws:
-            cmp r11, r9
-            jae .next_line
-            movzx eax, byte [r11]
-            cmp al, ' '
-            je .drv_ws_inc
-            cmp al, 9
-            jne .drv_val
-        .drv_ws_inc:
-            inc r11
-            jmp .drv_ws
-        .drv_val:
-            mov rax, r9
-            sub rax, r11
-            cmp rax, 6
-            jb .next_line
-            mov rdi, r11
-            lea rsi, [rel s_fdi_amdgpu]
-            mov edx, 6
-            call mem_prefix_eq
-            test eax, eax
-            jz .next_line
-            // Ensure next char (if any) is whitespace/CR/end
-            lea rcx, [r11 + 6]
-            cmp rcx, r9
-            jae .drv_ok
-            movzx eax, byte [rcx]
-            cmp al, ' '
-            je .drv_ok
-            cmp al, 9
-            je .drv_ok
-            cmp al, 13
-            jne .next_line
-        .drv_ok:
-            or r12d, 1
-            jmp .next_line
-
-        .chk_client:
-            // 2. Check "drm-client-id:" (14 bytes)
-            cmp r10, 14
-            jb .chk_pdev
-            mov rdi, rbx
-            lea rsi, [rel s_fdi_client]
-            mov edx, 14
-            call mem_prefix_eq
-            test eax, eax
-            jz .chk_pdev
-            lea r11, [rbx + 14]
-        .cli_ws:
-            cmp r11, r9
-            jae .next_line
-            movzx eax, byte [r11]
-            cmp al, ' '
-            je .cli_ws_inc
-            cmp al, 9
-            jne .cli_val
-        .cli_ws_inc:
-            inc r11
-            jmp .cli_ws
-        .cli_val:
-            movzx eax, byte [r11]
-            sub al, '0'
-            cmp al, 9
-            ja .next_line
-            or r12d, 2
-            jmp .next_line
-
-        .chk_pdev:
-            // 3. Check "drm-pdev:" (9 bytes)
-            cmp r10, 9
-            jb .chk_pasid
-            mov rdi, rbx
-            lea rsi, [rel s_fdi_pdev]
-            mov edx, 9
-            call mem_prefix_eq
-            test eax, eax
-            jz .chk_pasid
-            lea r11, [rbx + 9]
-        .pd_ws:
-            cmp r11, r9
-            jae .next_line
-            movzx eax, byte [r11]
-            cmp al, ' '
-            je .pd_ws_inc
-            cmp al, 9
-            jne .pd_dom
-        .pd_ws_inc:
-            inc r11
-            jmp .pd_ws
-        .pd_dom:
-            // Skip hex domain digits until ':' (at least 1 hex digit)
-            xor ecx, ecx
-        .pd_dom_lp:
-            cmp r11, r9
-            jae .next_line
-            movzx edi, byte [r11]
-            cmp dil, ':'
-            je .pd_dom_end
-            call parse_hex_nib
-            test eax, eax
-            js .next_line
-            inc r11
-            inc ecx
-            cmp ecx, 8
-            jbe .pd_dom_lp
-            jmp .next_line
-        .pd_dom_end:
-            test ecx, ecx
-            jz .next_line
-            inc r11                     // skip ':'
-            // Need 7 chars: "bb:dd.f"
-            mov rax, r9
-            sub rax, r11
-            cmp rax, 7
-            jb .next_line
-            cmp byte [r11 + 2], ':'
-            jne .next_line
-            cmp byte [r11 + 5], '.'
-            jne .next_line
-            // bus = hex(r11[0..1])
-            movzx edi, byte [r11 + 0]
-            call parse_hex_nib
-            test eax, eax
-            js .next_line
-            mov r8d, eax
-            shl r8d, 4
-            movzx edi, byte [r11 + 1]
-            call parse_hex_nib
-            test eax, eax
-            js .next_line
-            or r8d, eax                 // r8d = bus (0..255)
-            // dev = hex(r11[3..4])
-            movzx edi, byte [r11 + 3]
-            call parse_hex_nib
-            test eax, eax
-            js .next_line
-            mov ecx, eax
-            shl ecx, 4
-            movzx edi, byte [r11 + 4]
-            call parse_hex_nib
-            test eax, eax
-            js .next_line
-            or ecx, eax                 // ecx = dev
-            // func = hex(r11[6])
-            movzx edi, byte [r11 + 6]
-            call parse_hex_nib
-            test eax, eax
-            js .next_line
-            // location_id = (bus << 8) | ((dev & 0x1F) << 3) | (func & 7)
-            shl r8d, 8
-            and ecx, 0x1F
-            shl ecx, 3
-            or r8d, ecx
-            and eax, 7
-            or r8d, eax
-            mov r13d, r8d
-            or r12d, 8
-            jmp .next_line
-
-        .chk_pasid:
-            // 4. Check "pasid:" (6 bytes)
-            cmp r10, 6
-            jb .next_line
-            mov rdi, rbx
-            lea rsi, [rel s_fdi_pasid]
-            mov edx, 6
-            call mem_prefix_eq
-            test eax, eax
-            jz .next_line
-            lea r11, [rbx + 6]
-        .pa_ws:
-            cmp r11, r9
-            jae .next_line
-            movzx eax, byte [r11]
-            cmp al, ' '
-            je .pa_ws_inc
-            cmp al, 9
-            jne .pa_num
-        .pa_ws_inc:
-            inc r11
-            jmp .pa_ws
-        .pa_num:
-            xor ecx, ecx
-        .pa_lp:
-            cmp r11, r9
-            jae .pa_end
-            movzx eax, byte [r11]
-            sub al, '0'
-            cmp al, 9
-            ja .pa_end
-            imul ecx, ecx, 10
-            movzx edx, al
-            add ecx, edx
-            inc r11
-            jmp .pa_lp
-        .pa_end:
-            test ecx, ecx
-            jz .next_line
-            or r12d, 4
-
-        .next_line:
-            mov rbx, r9
-            cmp rbx, r14
-            jae .finish
-            inc rbx                     // skip '\n'
-            jmp .line_lp
-
-        .finish:
-            cmp r12d, 0x0F
-            jne .fail
-            test r15, r15
-            jz .ret_ok
-            mov dword [r15], r13d
-        .ret_ok:
-            mov eax, 1
-            jmp .done
-        .fail:
-            xor eax, eax
-        .done:
-        end
         ret
 
     // kfd_check_hazard(ver=rdi, gfx_target=rsi, op=rdx) -> rax = KfdHazardRule* or 0
