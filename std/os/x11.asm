@@ -30,9 +30,8 @@ struct X11Window
     width:       u32            // +40
     height:      u32            // +44
     seq:         u32            // +48  request sequence counter
-    _pad0:       u32            // +52
-    rx_len:      u32            // +56  buffered unread event bytes (0..31)
-    _pad1:       u32            // +60
+    rx_len:      u32            // +52  buffered unread event bytes (0..31)
+    app_id_ptr:  u64            // +56  optional cstr WM_CLASS (set via x11_set_app_id before x11_open; default "kyogre")
     rx_ev:       u8[32]         // +64..95 partial 32B event accumulator
     strip_buf:   u8[X11_STRIP_BUF_BYTES] // +96..16479
 end
@@ -440,10 +439,14 @@ x11_open:
         mov r14d, ecx               // width
         mov r15d, r8d               // height
         mov [rsp + frame.tx + 240], r9 // stash title_cstr
+        mov rax, [rbx + X11Window.app_id_ptr]
+        mov [rsp + frame.tx + 248], rax // preserve optional pre-open app_id_ptr across mem.zero
 
         mov rdi, rbx
         mov esi, X11Window.SIZE
         call mem.zero
+        mov rax, [rsp + frame.tx + 248]
+        mov [rbx + X11Window.app_id_ptr], rax
         mov dword [rbx + X11Window.fd], -1
         mov [rbx + X11Window.input_ptr], r12
         mov [rbx + X11Window.width], r14d
@@ -629,26 +632,71 @@ x11_open:
         mov [rsp + frame.tx + 48], eax
         mov dword [rsp + frame.tx + 52], 0
 
-        // ChangeProperty WM_CLASS = "kyogre\0kyogre\0" (14B -> padded 16B -> 40B = 10 dwords at tx+56)
-        mov byte [rsp + frame.tx + 56], x11p.X11_REQ_CHANGE_PROPERTY
-        mov byte [rsp + frame.tx + 57], x11p.X11_PROP_MODE_REPLACE
-        mov word [rsp + frame.tx + 58], 10
-        mov eax, [rbx + X11Window.wid]
-        mov [rsp + frame.tx + 60], eax
-        mov dword [rsp + frame.tx + 64], x11p.X11_ATOM_WM_CLASS
-        mov dword [rsp + frame.tx + 68], x11p.X11_ATOM_STRING
-        mov byte [rsp + frame.tx + 72], 8
-        mov byte [rsp + frame.tx + 73], 0
-        mov word [rsp + frame.tx + 74], 0
-        mov dword [rsp + frame.tx + 76], 14
-        lea rdi, [rsp + frame.tx + 80]
-        lea rsi, [rel .s_wm_class]
-        mov edx, 16
-        call mem.copy
-
+        // Send CreateWindow + CreateGC (56B)
         mov edi, [rbx + X11Window.fd]
         lea rsi, [rsp + frame.tx]
-        mov edx, 96
+        mov edx, 56
+        call linux.write_all
+        test rax, rax
+        jl .fail_close
+
+        // ChangeProperty WM_CLASS = "<app_id>\0<app_id>\0" (custom app_id_ptr or default "kyogre")
+        mov rsi, [rbx + X11Window.app_id_ptr]
+        test rsi, rsi
+        jnz .got_cls
+        lea rsi, [rel .s_wm_class]
+    .got_cls:
+        xor r12d, r12d
+    .clen:
+        cmp byte [rsi + r12], 0
+        je .got_clen
+        add r12d, 1
+        cmp r12d, 56
+        jb .clen
+    .got_clen:
+        lea r8d, [r12d + 1]         // single string + NUL
+        lea r9d, [r8d + r8d]        // total payload = 2 * (len + 1)
+        lea eax, [r9d + 3]
+        and eax, -4                 // padded payload
+        lea ecx, [eax + 24]         // total request bytes
+        mov edx, ecx
+        shr edx, 2
+        mov byte [rsp + frame.tx + 0], x11p.X11_REQ_CHANGE_PROPERTY
+        mov byte [rsp + frame.tx + 1], x11p.X11_PROP_MODE_REPLACE
+        mov [rsp + frame.tx + 2], dx
+        mov r10d, [rbx + X11Window.wid]
+        mov [rsp + frame.tx + 4], r10d
+        mov dword [rsp + frame.tx + 8], x11p.X11_ATOM_WM_CLASS
+        mov dword [rsp + frame.tx + 12], x11p.X11_ATOM_STRING
+        mov byte [rsp + frame.tx + 16], 8
+        mov byte [rsp + frame.tx + 17], 0
+        mov word [rsp + frame.tx + 18], 0
+        mov [rsp + frame.tx + 20], r9d
+        xor r10d, r10d
+    .ccp:
+        cmp r10d, r12d
+        jae .cnul
+        mov r11b, [rsi + r10]
+        mov [rsp + frame.tx + 24 + r10], r11b
+        lea edx, [r10d + r8d]
+        mov [rsp + frame.tx + 24 + rdx], r11b
+        add r10d, 1
+        jmp .ccp
+    .cnul:
+        mov byte [rsp + frame.tx + 24 + r12], 0
+        lea edx, [r12d + r8d]
+        mov byte [rsp + frame.tx + 24 + rdx], 0
+        mov r10d, r9d
+    .cpad:
+        cmp r10d, eax
+        jae .csend
+        mov byte [rsp + frame.tx + 24 + r10], 0
+        add r10d, 1
+        jmp .cpad
+    .csend:
+        mov edi, [rbx + X11Window.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, ecx
         call linux.write_all
         test rax, rax
         jl .fail_close
@@ -719,9 +767,44 @@ x11_open:
         call x11_intern_atom
         mov [rbx + X11Window.wm_delete], eax
 
+        // 7b. Set EWMH _NET_WM_WINDOW_TYPE = [_NET_WM_WINDOW_TYPE_NORMAL] so docks/compositors treat as normal app
+        mov edi, [rbx + X11Window.fd]
+        lea rsi, [rel .s_net_wtype]
+        mov edx, 19
+        call x11_intern_atom
+        mov r12d, eax
+        mov edi, [rbx + X11Window.fd]
+        lea rsi, [rel .s_net_wnorm]
+        mov edx, 26
+        call x11_intern_atom
+        test r12d, r12d
+        jz .do_map
+        test eax, eax
+        jz .do_map
+        mov byte [rsp + frame.tx + 0], x11p.X11_REQ_CHANGE_PROPERTY
+        mov byte [rsp + frame.tx + 1], x11p.X11_PROP_MODE_REPLACE
+        mov word [rsp + frame.tx + 2], 7
+        mov ecx, [rbx + X11Window.wid]
+        mov [rsp + frame.tx + 4], ecx
+        mov [rsp + frame.tx + 8], r12d
+        mov dword [rsp + frame.tx + 12], x11p.X11_ATOM_ATOM
+        mov byte [rsp + frame.tx + 16], 32
+        mov byte [rsp + frame.tx + 17], 0
+        mov word [rsp + frame.tx + 18], 0
+        mov dword [rsp + frame.tx + 20], 1
+        mov [rsp + frame.tx + 24], eax
+        mov edi, [rbx + X11Window.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 28
+        call linux.write_all
+        test rax, rax
+        jl .fail_close
+
+    .do_map:
         xor edx, edx
         cmp dword [rbx + X11Window.wm_proto], 0
         je .map_win
+        mov eax, [rbx + X11Window.wm_delete]
         test eax, eax
         jz .map_win
         // ChangeProperty WM_PROTOCOLS = [wm_delete] (28B = 7 dwords)
@@ -776,8 +859,10 @@ x11_open:
 .s_env_disp: byte "DISPLAY=", 0
 .s_x11_pfx:  byte "/tmp/.X11-unix/X"
 .s_wm_class: byte "kyogre", 0, "kyogre", 0, 0, 0
-.s_wm_proto: byte "WM_PROTOCOLS", 0
-.s_wm_del:   byte "WM_DELETE_WINDOW", 0
+.s_wm_proto:  byte "WM_PROTOCOLS", 0
+.s_wm_del:    byte "WM_DELETE_WINDOW", 0
+.s_net_wtype: byte "_NET_WM_WINDOW_TYPE", 0
+.s_net_wnorm: byte "_NET_WM_WINDOW_TYPE_NORMAL", 0
 
 // x11_poll(rdi=X11Window*, esi=timeout_ms) -> rax=0 ok / -err
 x11_poll:

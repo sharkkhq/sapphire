@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=The Aquarium
+Comment=Kyogre Bare-Metal GPU Shader Showcase
+Exec=aquarium
+Icon=kyogre-aquarium
+Terminal=false
+Categories=Graphics;3DGraphics;Development;
+StartupWMClass=kyogre-aquarium
+StartupNotify=false

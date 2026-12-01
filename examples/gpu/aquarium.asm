@@ -1069,7 +1069,10 @@ _start:
     jmp .arg_lp
 
 .args_done:
-    // 1. Open native Wayland / X11 window
+    // 1. Open native Wayland / X11 window with distinct app_id for desktop dock integration
+    lea rdi, [rel g_win]
+    lea rsi, [rel s_app_id]
+    call lwin.win_set_app_id
     lea rdi, [rel g_win]
     lea rsi, [rel g_inp]
     mov rdx, [rel g_envp]
@@ -1171,19 +1174,33 @@ _start:
     jnz .fail_init
 
     call format_hud_title
-    lea rdi, [rel g_swap]
-    lea rsi, [rel g_dev]
-    lea rdx, [rel g_win]
     mov ecx, [rel g_win + lwin.LinuxWindow.width]
     mov r8d, [rel g_win + lwin.LinuxWindow.height]
+    xor eax, eax
     cmp ecx, MAX_W
     jbe .iw_ok
     mov ecx, MAX_W
+    mov eax, 1
 .iw_ok:
     cmp r8d, MAX_H
     jbe .ih_ok
     mov r8d, MAX_H
+    mov eax, 1
 .ih_ok:
+    test eax, eax
+    jz .init_rebind
+    lea rdi, [rel g_win]
+    mov esi, ecx
+    mov edx, r8d
+    call lwin.win_resize
+    test rax, rax
+    jnz .fail_init
+    mov ecx, [rel g_win + lwin.LinuxWindow.width]
+    mov r8d, [rel g_win + lwin.LinuxWindow.height]
+.init_rebind:
+    lea rdi, [rel g_swap]
+    lea rsi, [rel g_dev]
+    lea rdx, [rel g_win]
     lea r9, [rel g_hud_buf]
     call swap.swap_rebind
     test rax, rax
@@ -1221,8 +1238,11 @@ _start:
     xor esi, esi
     call lwin.win_poll
     test rax, rax
-    jnz .exit_ok
+    jz .chk_rsz
+    mov edi, 1
+    jmp .fail_runtime
 
+.chk_rsz:
     // Handle live window resize
     lea rdi, [rel g_win]
     lea rsi, [rel g_inp]
@@ -1230,7 +1250,10 @@ _start:
     mov ecx, MAX_H
     call lwin.win_check_resize
     test rax, rax
-    js .exit_ok
+    jns .rsz_ok
+    mov edi, 2
+    jmp .fail_runtime
+.rsz_ok:
     jz .chk_chrome
     call format_hud_title
     lea rdi, [rel g_swap]
@@ -1241,7 +1264,10 @@ _start:
     lea r9, [rel g_hud_buf]
     call swap.swap_rebind
     test rax, rax
-    jnz .exit_ok
+    jz .rsz_done
+    mov edi, 3
+    jmp .fail_runtime
+.rsz_done:
     call paint_all_chrome
 
 .chk_chrome:
@@ -1580,7 +1606,10 @@ _start:
     lea rsi, [rel g_dev]
     call swap.swap_acquire
     test rax, rax
-    js .exit_ok
+    jns .acq_ok
+    mov edi, 4
+    jmp .fail_runtime
+.acq_ok:
     mov ebx, eax                    // ebx = slot (0..NUM_SLOTS-1)
     mov [rel g_last_slot], ebx
 
@@ -1635,7 +1664,10 @@ _start:
     mov edi, ebx
     call record_slot_dispatch
     test rax, rax
-    jnz .exit_ok
+    jz .rec_ok
+    mov edi, 5
+    jmp .fail_runtime
+.rec_ok:
 
     imul eax, ebx, gt.GpuCmdBuf.SIZE
     lea rcx, [rel g_cb]
@@ -1651,7 +1683,10 @@ _start:
     mov r8d, ebx
     call swap.swap_submit_present_q
     test rax, rax
-    jnz .exit_ok
+    jz .sub_ok
+    mov edi, 6
+    jmp .fail_runtime
+.sub_ok:
 
     add dword [rel g_frame_cnt], 1
     mov eax, [rel g_max_frames]
@@ -1751,6 +1786,48 @@ _start:
     xor edi, edi
     call linux.exit
 
+.fail_runtime:
+    // Log exact stage (edi), return code (rax), and exhibit index to stderr — NEVER swallow errors silently!
+    mov r12d, edi                   // stage (1=poll, 2=resize, 3=rebind, 4=acquire, 5=record, 6=submit)
+    mov r13, rax                    // err
+    lea rdi, [rel g_hud_buf]
+    lea rsi, [rel s_err_pfx]
+    call fmt_str_buf
+    mov esi, r12d
+    call fmt_u32_buf
+    lea rsi, [rel s_err_demo]
+    call fmt_str_buf
+    mov esi, [rel g_cur_demo]
+    call fmt_u32_buf
+    lea rsi, [rel s_err_rc]
+    call fmt_str_buf
+    neg r13
+    mov esi, r13d
+    call fmt_u32_buf
+    mov byte [rdi], 10              // '\n'
+    inc rdi
+    lea rsi, [rel g_hud_buf]
+    mov rdx, rdi
+    sub rdx, rsi
+    mov edi, 2                      // stderr
+    call linux.write_all
+    lea rdi, [rel g_swap]
+    lea rsi, [rel g_dev]
+    lea rdx, [rel g_win]
+    call swap.swap_destroy
+    lea rdi, [rel g_vfx]
+    lea rsi, [rel g_dev]
+    call vfx.vfx_destroy
+    lea rdi, [rel g_dev]
+    lea rsi, [rel g_slab]
+    call gpu.slab_free
+    lea rdi, [rel g_dev]
+    call gpu.dev_close
+    lea rdi, [rel g_win]
+    call lwin.win_close
+    mov edi, 3
+    call linux.exit
+
 .fail_init:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
@@ -1819,6 +1896,10 @@ f_min_dist:   f32 0.35
 f_max_zoom:   f32 4.0
 f_min_zoom:   f32 0.15
 
+s_app_id:     byte "kyogre-aquarium", 0
+s_err_pfx:    byte "aquarium: runtime error stage=", 0
+s_err_demo:   byte " demo=", 0
+s_err_rc:     byte " rc=-", 0
 s_win_title:  byte "The Aquarium - Kyogre Bare-Metal GPU Shader Showcase", 0
 s_mode_3d:    byte "  [3D]", 0
 s_mode_2d:    byte "  [2D]", 0
