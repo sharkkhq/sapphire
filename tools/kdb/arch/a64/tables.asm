@@ -1645,7 +1645,8 @@ MN_ZERO            = 1638
 MN_ZIP             = 1639
 MN_ZIPQ1           = 1640
 MN_ZIPQ2           = 1641
-MN_COUNT         = 1642
+MN_SUNPKHI         = 1642
+MN_COUNT         = 1643
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1797,6 +1798,7 @@ region rodata
         word 10805, 10813, 10820, 10829, 10838, 10845, 10853, 10861, 10868, 10875, 10882, 10889
         word 10897, 10905, 10913, 10921, 10928, 10935, 10942, 10949, 10956, 10963, 10971, 10979
         word 10985, 10990, 10994, 11000, 11006, 11014, 11022, 11027, 11031, 11037
+        word 11043
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -2063,6 +2065,7 @@ region rodata
         byte "usublt", 0, "usubwb", 0, "usubwt", 0, "usvdot", 0, "utmopa", 0, "uunpkhi", 0, "uunpklo", 0, "uvdot", 0
         byte "uxtw", 0, "uzp", 0, "uzpq1", 0, "uzpq2", 0, "whilerw", 0, "whilewr", 0, "zero", 0, "zip", 0
         byte "zipq1", 0, "zipq2", 0
+        byte "sunpkhi", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0
