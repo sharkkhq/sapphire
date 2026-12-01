@@ -31,11 +31,14 @@ KDP_MSG_READ_REGS   = 0x0010
 KDP_MSG_WRITE_REGS  = 0x0011
 KDP_MSG_READ_MEM    = 0x0012
 KDP_MSG_WRITE_MEM   = 0x0013
+KDP_MSG_CORE_INFO   = 0x0014
+KDP_MSG_SELECT_CORE = 0x0015
 
 KDP_MSG_BP_SET      = 0x0020
 KDP_MSG_BP_CLEAR    = 0x0021
 KDP_MSG_WP_SET      = 0x0022
 KDP_MSG_WP_CLEAR    = 0x0023
+KDP_MSG_BP_SET_COND = 0x0024
 
 KDP_MSG_STEP        = 0x0030
 KDP_MSG_CONTINUE    = 0x0031
@@ -66,6 +69,11 @@ KDP_ERR_REENTRANT       = 12
 // ---- Architectures ----
 KDP_ARCH_X86_64     = 1
 KDP_ARCH_AARCH64    = 2
+KDP_ARCH_X86_16     = 3
+KDP_ARCH_X86_32     = 4
+
+// ---- Step Flags ----
+KDP_STEP_FLAG_ONE_CORE = 1
 
 // ---- Stop Reasons ----
 KDP_STOP_NONE       = 0
@@ -88,8 +96,11 @@ KDP_WP_READ         = 2
 KDP_WP_RW           = 3
 
 // ---- Register Banks ----
-KDP_BANK_CORE       = 0
-KDP_BANK_FP         = 1
+KDP_BANK_CORE          = 0
+KDP_BANK_FP            = 1
+KDP_BANK_XSTATE        = 1
+KDP_BANK_SVE           = 2
+KDP_BANK_XSTATE_LAYOUT = 3
 
 // ---- Capability TLV Tags ----
 KDP_TLV_MANDATORY        = 0x8000
@@ -103,6 +114,11 @@ KDP_TLV_FP_SIMD          = 0x0007
 KDP_TLV_REENTRANCY_GUARD = 0x0008
 KDP_TLV_IDEMPOTENT_CACHE = 0x0009
 KDP_TLV_CREDITS          = 0x000A
+KDP_TLV_SMP_CORES        = 0x000B
+KDP_TLV_KSP1_COND        = 0x000C
+KDP_TLV_IRQ_HALT         = 0x000D
+KDP_TLV_X86_MODES        = 0x000E
+KDP_TLV_MAX_KNOWN        = 0x000E
 
 // ---- Fixed 40-Byte Wire Header ----
 struct KdpHeader
@@ -145,7 +161,7 @@ assert KdpStopNotify.SIZE == 32
 struct KdpTargetDesc
     arch_id:        u32         // +0  KDP_ARCH_*
     endian:         u8          // +4  0=LE
-    ptr_bytes:      u8          // +5  8
+    ptr_bytes:      u8          // +5  8 (or 2/4 for x86-16/32)
     priv_level:     u8          // +6  CPL or EL
     _pad0:          u8          // +7
     hw_bp_count:    u32         // +8
@@ -156,3 +172,14 @@ struct KdpTargetDesc
     flags:          u32         // +28
 end
 assert KdpTargetDesc.SIZE == 32
+
+struct KdpCoreInfo
+    online_cores:  u32          // +0  number of online cores (>=1)
+    active_core:   u32          // +4  currently selected core_id
+    ack_mask:      u32          // +8  bitmask of cores that acknowledged stop
+    timeout_mask:  u32          // +12 bitmask of cores that timed out
+    non_atomic:    u32          // +16 1 if rendezvous timed out (non-atomic snapshot)
+    mode_bits:     u32          // +20 execution mode bits (64, 32, or 16)
+    cond_saved_rt: u64          // +24 cumulative KSP1 false-predicate round-trips saved
+end
+assert KdpCoreInfo.SIZE == 32
