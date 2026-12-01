@@ -38,7 +38,7 @@ contract gpu_ui_index_rdna
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 352
+    stack_max 512
     stack_net 0
 end
 
@@ -46,7 +46,7 @@ contract gpu_ui_get_shader_row
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 448
+    stack_max 512
     stack_net 0
 end
 
@@ -107,10 +107,20 @@ gpu_ui_index_rdna:
 // gpu_ui_get_shader_row(cfg=rdi, row_idx=rsi, out_row=rdx) -> rax (1=ok, 0=eof)
 // Populates UiSourceRow with RDNA2 disassembly + .kdbg SHADER_RANGES file:line + source text.
 gpu_ui_get_shader_row:
-    frame save rbx, r12, r13, r14, r15, locals(dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn, byte_off: u32, _p: u32), align 16
+    frame save rbx, r12, r13, r14, locals(dctx: rt.RdnaDecodeCtx, dinsn: rt.RdnaInsn), align 16
         mov rbx, rdi                // GpuShaderViewCfg*
         mov r12, rsi                // row_idx
         mov r14, rdx                // UiSourceRow*
+
+        // Zero UiSourceRow (256 bytes = 32 qwords)
+        xor eax, eax
+        mov ecx, 32
+        mov r8, r14
+    .z_lp:
+        mov qword [r8], rax
+        add r8, 8
+        dec ecx
+        jnz .z_lp
 
         cmp r12d, dword [rbx + GpuShaderViewCfg.insn_cnt]
         jae .eof
@@ -119,7 +129,6 @@ gpu_ui_get_shader_row:
         jz .eof
 
         mov r13d, dword [r8 + r12 * 4] // byte_off
-        mov dword [rsp + frame.byte_off], r13d
 
         mov r9, qword [rbx + GpuShaderViewCfg.code_ptr]
         add r9, r13
@@ -140,7 +149,7 @@ gpu_ui_get_shader_row:
         mov dword [rsp + frame.dctx + rt.RdnaDecodeCtx.arch], rt.RDNA_ARCH_GFX1032
         mov dword [rsp + frame.dctx + rt.RdnaDecodeCtx.flags], 0
 
-        mov r15, r9                 // save raw bytes ptr
+        mov r12, r9                 // save raw bytes ptr (r12 no longer needed)
         lea rdi, [rsp + frame.dctx]
         lea rsi, [rsp + frame.dinsn]
         call rd.rdna_decode
@@ -159,7 +168,7 @@ gpu_ui_get_shader_row:
     .b_lp:
         cmp edx, ecx
         jae .fmt
-        mov al, byte [r15 + rdx]
+        mov al, byte [r12 + rdx]
         mov byte [r14 + mdl.UiSourceRow.raw_bytes + rdx], al
         inc edx
         jmp .b_lp
@@ -172,27 +181,27 @@ gpu_ui_get_shader_row:
         call rf.rdna_format
         mov dword [r14 + mdl.UiSourceRow.disasm_len], eax
 
-        // Lookup .kdbg SHADER_RANGES provenance for (shader_id, byte_off)
+        // Lookup .kdbg SHADER_RANGES provenance for (shader_id, byte_off=r13d)
         mov rdi, qword [rbx + GpuShaderViewCfg.kdbg_view]
         test rdi, rdi
         jz .ok
         mov esi, dword [rbx + GpuShaderViewCfg.shader_id]
         cmp esi, kdbg.KDBG_NONE
         je .ok
-        mov edx, dword [rsp + frame.byte_off]
+        mov edx, r13d
         call kdbg.gpu_addr_to_origin
         test rax, rax
         jz .ok
-        mov r15, rax                // ShaderRange*
+        mov r12, rax                // ShaderRange*
 
-        mov ecx, dword [r15 + kdbg.SHRNG_LINE]
+        mov ecx, dword [r12 + kdbg.SHRNG_LINE]
         test ecx, ecx
         jz .ok
         mov dword [r14 + mdl.UiSourceRow.has_prov], 1
         mov dword [r14 + mdl.UiSourceRow.file_line], ecx
 
         // Copy elided file name from .kdbg FILES
-        mov eax, dword [r15 + kdbg.SHRNG_FILE_ID]
+        mov eax, dword [r12 + kdbg.SHRNG_FILE_ID]
         cmp eax, kdbg.KDBG_NONE
         je .src_line
         mov rdi, qword [rbx + GpuShaderViewCfg.kdbg_view]
@@ -204,19 +213,13 @@ gpu_ui_get_shader_row:
         call kdbg.get_string
         test rax, rax
         jz .src_line
-        // Compute cstr length
-        xor ecx, ecx
-    .fl_len:
-        cmp byte [rax + rcx], 0
-        je .fl_elide
-        inc ecx
-        jmp .fl_len
-    .fl_elide:
-        mov rdi, rax
-        mov rsi, rcx
-        lea rdx, [r14 + mdl.UiSourceRow.file_name]
-        mov ecx, 43
-        call pe.path_elide
+        // ui_elide_path(rdi=dst, rsi=dst_cap, rdx=src, rcx=src_len=-1, r8=max_cols)
+        lea rdi, [r14 + mdl.UiSourceRow.file_name]
+        mov esi, 43
+        mov rdx, rax
+        mov rcx, -1
+        mov r8d, 43
+        call pe.ui_elide_path
         mov dword [r14 + mdl.UiSourceRow.file_len], eax
 
     .src_line:
