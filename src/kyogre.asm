@@ -131,7 +131,7 @@ SYS_MMAP   = lsys.SYS_MMAP
 AT_FDCWD   = lsys.AT_FDCWD
 O_RDONLY   = lsys.O_RDONLY
 O_WRCREAT  = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
-ARENA_SIZE = 1024 * 1024 * 1024 // 1 GiB virtual bump arena (lazy-paged)
+ARENA_SIZE = 2 * 1024 * 1024 * 1024 // 2 GiB virtual bump arena (lazy-paged, 0 RSS until touched)
 OUT_CAP    = 96 * 1024 * 1024   // 96 MiB output buffer (lazy virtual mmap)
 
 // ---- Global State Struct (pointed to by x28) ----

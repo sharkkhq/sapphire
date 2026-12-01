@@ -868,6 +868,9 @@ class Lowerer:
 
     def u_op(self, name: str, s: int) -> int:
         c = self.is_const(s)
+        if name == 'fneg':
+            if self.ops and self.ops[-1][0] == 'uop' and self.ops[-1][1] == 'fneg' and self.ops[-1][2] == s:
+                return self.ops[-1][3]
         if c is not None and c[0] == 'f':
             x = c[1]
             try:
@@ -880,6 +883,8 @@ class Lowerer:
                 if name == 'ffract': return self.const_f(x - math.floor(x))
                 if name == 'fsin': return self.const_f(math.sin(x))
                 if name == 'fcos': return self.const_f(math.cos(x))
+                if name == 'fsin_turn': return self.const_f(math.sin(x * 6.283185307179586))
+                if name == 'fcos_turn': return self.const_f(math.cos(x * 6.283185307179586))
                 if name == 'fexp2': return self.const_f(2.0 ** max(-126.0, min(127.0, x)))
                 if name == 'flog2' and x > 0.0: return self.const_f(math.log2(x))
                 if name == 'f2s': return self.const_i(int(x))
@@ -917,9 +922,12 @@ class Lowerer:
             if cb and cb[0] == 'f' and cb[1] == 0.0: return a
         if name == 'fsub':
             if cb and cb[0] == 'f' and cb[1] == 0.0: return a
+            if ca and ca[0] == 'f' and ca[1] == 0.0: return self.u_op('fneg', b)
         if name == 'fmul':
             if ca and ca[0] == 'f' and ca[1] == 1.0: return b
             if cb and cb[0] == 'f' and cb[1] == 1.0: return a
+            if ca and ca[0] == 'f' and ca[1] == -1.0: return self.u_op('fneg', b)
+            if cb and cb[0] == 'f' and cb[1] == -1.0: return self.u_op('fneg', a)
             if ca and ca[0] == 'f' and ca[1] == 0.0: return self.const_f(0.0)
             if cb and cb[0] == 'f' and cb[1] == 0.0: return self.const_f(0.0)
         r = self.new_reg()
@@ -930,6 +938,14 @@ class Lowerer:
         ca, cb, cc = self.is_const(a), self.is_const(b), self.is_const(c)
         if ca and cb and cc and ca[0] == 'f' and cb[0] == 'f' and cc[0] == 'f':
             return self.const_f(ca[1] * cb[1] + cc[1])
+        if (ca and ca[0] == 'f' and ca[1] == 0.0) or (cb and cb[0] == 'f' and cb[1] == 0.0):
+            return c
+        if cc and cc[0] == 'f' and cc[1] == 0.0:
+            return self.b_op('fmul', a, b)
+        if ca and ca[0] == 'f' and ca[1] == 1.0:
+            return self.b_op('fadd', b, c)
+        if cb and cb[0] == 'f' and cb[1] == 1.0:
+            return self.b_op('fadd', a, c)
         r = self.new_reg()
         self.emit(('fma', r, a, b, c))
         return r
@@ -1108,11 +1124,27 @@ class Lowerer:
                 self._reg_top(d, top_gvars)
 
         # Compute shader prologue:
-        #   gx = global_id.x; gy = global_id.y (bounds check guards only final store32 -> saves 2 CF levels & avoids huge outer branches!)
+        # Early bounds check skips all work on padding threads and releases gx, gy, u_w, u_h
+        # immediately after packing fb_off and computing gl_FragCoord (saves 3 VGPRs across entire body!).
         gx = self.new_reg(); self.emit(('sys', gx, 'global_id.x'))
         gy = self.new_reg(); self.emit(('sys', gy, 'global_id.y'))
         uw = self.new_reg(); self.emit(('unif', uw, 0))
         uh = self.new_reg(); self.emit(('unif', uh, 1))
+
+        self.emit(('if', 'u32', '<', gx, uw))
+        self.emit(('if', 'u32', '<', gy, uh))
+
+        # Pack single fb_off = (gy * u_w + gx) << 2 early while gx, gy, u_w are live
+        row = self.b_op('mul', gy, uw)
+        idx = self.b_op('add', row, gx)
+        fb_off = self.new_reg(); self.emit(('bop_imm', 'shl_imm', fb_off, idx, 2))
+
+        # Compute GLSL gl_FragCoord (bottom-up Y, +0.5 pixel center); gx, gy, uw, uh die right here!
+        half = self.const_f(0.5)
+        fx = self.b_op('fadd', self.u_op('u2f', gx), half)
+        one_u = self.const_u(1)
+        inv_y = self.b_op('sub', self.b_op('sub', uh, one_u), gy)
+        fy = self.b_op('fadd', self.u_op('u2f', inv_y), half)
 
         # Load standard Aquarium uniforms from UBO (buf1)
         res_x = self.load_ubo(0)
@@ -1134,14 +1166,6 @@ class Lowerer:
         self.u_open = Val('float', regs=[u_op])
         self.u_light_mode = Val('int', regs=[u_lm])
         self.u_cam_mode = Val('int', regs=[u_cm])
-
-        # Compute GLSL gl_FragCoord (bottom-up Y, +0.5 pixel center)
-        half = self.const_f(0.5)
-        fx = self.b_op('fadd', self.u_op('u2f', gx), half)
-        # fy = (h - 1 - gy) + 0.5
-        one_u = self.const_u(1)
-        inv_y = self.b_op('sub', self.b_op('sub', uh, one_u), gy)
-        fy = self.b_op('fadd', self.u_op('u2f', inv_y), half)
 
         if not self.detected_3d:
             # 2D interactive pan + zoom injected transparently into gl_FragCoord!
@@ -1222,12 +1246,7 @@ class Lowerer:
         alpha = self.const_u(0xFF000000)
         px = self.b_op('or', px, alpha)
 
-        row = self.b_op('mul', gy, uw)
-        idx = self.b_op('add', row, gx)
-        off = self.new_reg(); self.emit(('bop_imm', 'shl_imm', off, idx, 2))
-        self.emit(('if', 'u32', '<', gx, uw))
-        self.emit(('if', 'u32', '<', gy, uh))
-        self.emit(('store', 0, off, px))
+        self.emit(('store', 0, fb_off, px))
         self.emit(('endif',))
         self.emit(('endif',))
         return self.ops, self.detected_3d
@@ -1515,16 +1534,72 @@ class Lowerer:
                     if self._has_user_call(e): return True
         return False
 
+    def _count_stmts(self, node: Any) -> int:
+        if not isinstance(node, tuple):
+            return 0
+        k = node[0]
+        if k == 'block':
+            return sum(self._count_stmts(s) for s in node[1])
+        if k == 'if':
+            return 1 + self._count_stmts(node[2]) + (self._count_stmts(node[3]) if node[3] is not None else 0)
+        if k in ('for', 'while', 'do_while'):
+            return 1 + self._count_stmts(node[-1])
+        return 1
+
+    def _body_unroll_cost(self, node: Any, depth: int = 0) -> int:
+        """Returns transitive statement cost of body, or -1 if it contains loops/recursion or exceeds budget."""
+        if depth > 6:
+            return -1
+        if not isinstance(node, tuple):
+            return 0
+        k = node[0]
+        if k in ('for', 'while', 'do_while'):
+            return -1
+        cost = 0
+        if k == 'call' and node[1][0] == 'ident' and node[1][1] in self.funcs:
+            fn_name = node[1][1]
+            # Conservatively take max cost across overloads of fn_name
+            max_fc = 0
+            for fn in self.funcs[fn_name]:
+                fc = self._body_unroll_cost(fn[4], depth + 1)
+                if fc < 0:
+                    return -1
+                if fc > max_fc:
+                    max_fc = fc
+            cost += max_fc + 1
+            if cost > 120:
+                return -1
+        elif k in ('var', 'expr', 'if', 'return', 'break', 'continue'):
+            cost += 1
+        for x in node[1:]:
+            if isinstance(x, tuple):
+                c = self._body_unroll_cost(x, depth)
+                if c < 0:
+                    return -1
+                cost += c
+            elif isinstance(x, list):
+                for e in x:
+                    c = self._body_unroll_cost(e, depth)
+                    if c < 0:
+                        return -1
+                    cost += c
+            if cost > 120:
+                return -1
+        return cost
+
     def _try_unroll_for(self, init, cond, step, body) -> Optional[bool]:
-        """Try to statically unroll tiny leaf constant-bound loops (no nested loops or user calls, <= 4 iters)."""
+        """Try to statically unroll small constant-trip loops (1 <= trips <= 4, loop-free body & callees)."""
         if init is None or cond is None or step is None:
+            return False
+        if len(self.ops) > 24000:
             return False
         if (self._has_node(body, 'break') or self._has_node(body, 'continue') or
             self._has_node(body, 'return') or self._has_node(body, 'for') or
-            self._has_node(body, 'while') or self._has_node(body, 'do_while') or
-            self._has_user_call(body)):
+            self._has_node(body, 'while') or self._has_node(body, 'do_while')):
             return False
-        if self.in_loop > 0 or self.inline_depth > 2:
+        if self._count_stmts(body) > 25:
+            return False
+        if self._body_unroll_cost(body) < 0:
             return False
         # Pattern: int i = start; i < end; i++ (or ++i / i += 1)
         if init[0] != 'var' or init[2] != 'int' or len(init[3]) != 1:
@@ -1555,7 +1630,7 @@ class Lowerer:
         if delta <= 0:
             return False
         iters = (bound - start + delta - 1) // delta
-        if iters < 0 or iters > 4:
+        if iters < 1 or iters > 4:
             return False
         self.scopes.append({})
         for k_idx in range(iters):
@@ -2189,9 +2264,25 @@ class Lowerer:
 
     def lower_builtin(self, name: str, args: List[Val]) -> Val:
         # 1-arg hardware SFU & scalar/vec builtins
-        if name == 'sin': return self._vec_map1(args[0], lambda r: self.u_op('fsin', r))
-        if name == 'cos': return self._vec_map1(args[0], lambda r: self.u_op('fcos', r))
-        if name == 'tan': return self._vec_map1(args[0], lambda r: self.fdiv_op(self.u_op('fsin', r), self.u_op('fcos', r)))
+        # Shared turn-reduction for sin/cos/tan: t = fract(x * (1 / 2pi)); fsin_turn(t) / fcos_turn(t)
+        # Dominator CSE deduplicates `t` across every rot2(a) & (cos(a), sin(a)) pair!
+        if name in ('sin', 'cos', 'tan'):
+            INV_2PI = 0.15915494309189535
+            def _turn(r: int) -> int:
+                return self.u_op('ffract', self.b_op('fmul', r, self.const_f(INV_2PI)))
+            def _sin_r(r: int) -> int:
+                c = self.is_const(r)
+                if c is not None and c[0] == 'f':
+                    return self.const_f(math.sin(c[1]))
+                return self.u_op('fsin_turn', _turn(r))
+            def _cos_r(r: int) -> int:
+                c = self.is_const(r)
+                if c is not None and c[0] == 'f':
+                    return self.const_f(math.cos(c[1]))
+                return self.u_op('fcos_turn', _turn(r))
+            if name == 'sin': return self._vec_map1(args[0], _sin_r)
+            if name == 'cos': return self._vec_map1(args[0], _cos_r)
+            return self._vec_map1(args[0], lambda r: self.fdiv_op(_sin_r(r), _cos_r(r)))
         if name == 'exp2': return self._vec_map1(args[0], lambda r: self.u_op('fexp2', r))
         if name == 'log2': return self._vec_map1(args[0], lambda r: self.u_op('flog2', self.b_op('fmax', r, self.const_f(1e-12))))
         if name == 'exp':
@@ -2450,7 +2541,7 @@ def op_defs_uses(op: Tuple) -> Tuple[List[int], List[int]]:
     if k == 'cmp': return [op[3]], [op[4], op[5]]
     if k in ('bop_imm', 'fop_imm'): return [op[2]], [op[3]]
     if k in ('fmamk', 'fmaak'): return [op[1]], [op[2], op[3]]
-    if k == 'fma': return [op[1]], [op[2], op[3], op[4]]
+    if k in ('fma', 'fnma'): return [op[1]], [op[2], op[3], op[4]]
     if k == 'sel': return [op[1]], [op[2], op[3], op[4]]
     if k in ('bary', 'bary_last'): return [op[1]], []
     if k == 'sample2d': return [op[1], op[2], op[3], op[4]], [op[6], op[7]]
@@ -2460,19 +2551,31 @@ def op_defs_uses(op: Tuple) -> Tuple[List[int], List[int]]:
     if k in ('if', 'while_cond'): return [], [op[3], op[4]]
     return [], []
 
-def _subst_op(op: Tuple, alias: Dict[int, int]) -> Optional[Tuple]:
+def _replace_dst(op: Tuple, new_d: int) -> Optional[Tuple]:
+    k = op[0]
+    if k in ('imm', 'unif', 'sys', 'bary', 'bary_last'): return (k, new_d, op[2])
+    if k == 'mov': return ('mov', new_d, op[2])
+    if k == 'uop': return ('uop', op[1], new_d, op[3])
+    if k == 'bop': return ('bop', op[1], new_d, op[3], op[4])
+    if k == 'cmp': return ('cmp', op[1], op[2], new_d, op[4], op[5])
+    if k in ('bop_imm', 'fop_imm'): return (k, op[1], new_d, op[3], op[4])
+    if k in ('fmamk', 'fmaak'): return (k, new_d, op[2], op[3], op[4])
+    if k in ('fma', 'fnma'): return (k, new_d, op[2], op[3], op[4])
+    if k == 'sel': return ('sel', new_d, op[2], op[3], op[4])
+    if k == 'load': return ('load', new_d, op[2], op[3])
+    return None
+
+def _subst_uses(op: Tuple, alias: Dict[int, int]) -> Tuple:
     def s(r: int) -> int:
         return alias.get(r, r)
     k = op[0]
-    if k == 'mov' and op[1] in alias:
-        return None
     if k == 'mov': return ('mov', op[1], s(op[2]))
     if k == 'uop': return ('uop', op[1], op[2], s(op[3]))
     if k == 'bop': return ('bop', op[1], op[2], s(op[3]), s(op[4]))
     if k == 'cmp': return ('cmp', op[1], op[2], op[3], s(op[4]), s(op[5]))
     if k in ('bop_imm', 'fop_imm'): return (k, op[1], op[2], s(op[3]), op[4])
     if k in ('fmamk', 'fmaak'): return (k, op[1], s(op[2]), s(op[3]), op[4])
-    if k == 'fma': return ('fma', op[1], s(op[2]), s(op[3]), s(op[4]))
+    if k in ('fma', 'fnma'): return (k, op[1], s(op[2]), s(op[3]), s(op[4]))
     if k == 'sel': return ('sel', op[1], s(op[2]), s(op[3]), s(op[4]))
     if k == 'sample2d': return ('sample2d', op[1], op[2], op[3], op[4], op[5], s(op[6]), s(op[7]))
     if k == 'pin_out': return ('pin_out', op[1], s(op[2]))
@@ -2481,7 +2584,32 @@ def _subst_op(op: Tuple, alias: Dict[int, int]) -> Optional[Tuple]:
     if k in ('if', 'while_cond'): return (k, op[1], op[2], s(op[3]), s(op[4]))
     return op
 
+def _subst_op(op: Tuple, alias: Dict[int, int]) -> Optional[Tuple]:
+    if op[0] == 'mov' and op[1] in alias:
+        return None
+    return _subst_uses(op, alias)
+
+def _compute_loop_writes(ops: List[Tuple]) -> Dict[int, Set[int]]:
+    """For each while_begin index, compute the set of all registers defined anywhere inside that loop."""
+    lstack: List[int] = []
+    loop_written: Dict[int, Set[int]] = {}
+    for idx, op in enumerate(ops):
+        k = op[0]
+        if k == 'while_begin':
+            lstack.append(idx)
+            loop_written[idx] = set()
+        elif k == 'while_end':
+            if lstack:
+                lstack.pop()
+        elif lstack:
+            ds = op_defs_uses(op)[0]
+            if ds:
+                for ws in lstack:
+                    loop_written[ws].update(ds)
+    return loop_written
+
 def _run_copy_prop(ops: List[Tuple]) -> List[Tuple]:
+    # Phase A: Global SSA copy prop for single-def mov(d, s)
     def_cnt: Dict[int, int] = {}
     for op in ops:
         for d in op_defs_uses(op)[0]:
@@ -2494,13 +2622,350 @@ def _run_copy_prop(ops: List[Tuple]) -> List[Tuple]:
                 while s in alias:
                     s = alias[s]
                 alias[d] = s
-    if not alias:
-        return ops
-    out = []
-    for op in ops:
-        no = _subst_op(op, alias)
-        if no is not None:
-            out.append(no)
+    if alias:
+        tmp = []
+        for op in ops:
+            no = _subst_op(op, alias)
+            if no is not None:
+                tmp.append(no)
+        ops = tmp
+
+    # Phase B: Flow-sensitive forward copy propagation across structured CF (if/else/while)!
+    # Propagates mov(d, s) to uses even when d or s is reassigned later, safely invalidating on defs/loops/joins.
+    loop_written = _compute_loop_writes(ops)
+    avail: Dict[int, int] = {}
+    if_stack: List[Tuple[Dict[int, int], Optional[Dict[int, int]]]] = []
+    wh_stack: List[Dict[int, int]] = []
+    out: List[Tuple] = []
+
+    def invalidate_set(m: Dict[int, int], regs: Set[int]):
+        if not m or not regs:
+            return
+        for k in [k for k, v in m.items() if k in regs or v in regs]:
+            del m[k]
+
+    def invalidate_one(m: Dict[int, int], r: int):
+        if r in m:
+            del m[r]
+        if m:
+            for k in [k for k, v in m.items() if v == r]:
+                del m[k]
+
+    for idx, op in enumerate(ops):
+        k = op[0]
+        if k == 'while_begin':
+            invalidate_set(avail, loop_written.get(idx, set()))
+            wh_stack.append(dict(avail))
+            out.append(op)
+            continue
+        if k == 'while_end':
+            avail = wh_stack.pop() if wh_stack else {}
+            out.append(op)
+            continue
+        if k == 'if':
+            out.append(_subst_uses(op, avail) if avail else op)
+            if_stack.append((dict(avail), None))
+            continue
+        if k == 'else':
+            pre, _ = if_stack.pop()
+            if_stack.append((pre, dict(avail)))
+            avail = dict(pre)
+            out.append(op)
+            continue
+        if k == 'endif':
+            pre, then_m = if_stack.pop()
+            other = pre if then_m is None else then_m
+            avail = {kk: vv for kk, vv in avail.items() if other.get(kk) == vv}
+            out.append(op)
+            continue
+        if k == 'while_cond':
+            out.append(_subst_uses(op, avail) if avail else op)
+            continue
+
+        nop = _subst_uses(op, avail) if avail else op
+        if nop[0] == 'mov' and nop[1] == nop[2]:
+            continue
+        ds = op_defs_uses(nop)[0]
+        for d in ds:
+            invalidate_one(avail, d)
+        if nop[0] == 'mov' and nop[1] != nop[2]:
+            avail[nop[1]] = nop[2]
+        out.append(nop)
+    return out
+
+def _run_alg_fold(ops: List[Tuple]) -> List[Tuple]:
+    """Flow-sensitive constant & algebraic identity folding BEFORE dominator CSE!"""
+    loop_written = _compute_loop_writes(ops)
+    imm_av: Dict[int, int] = {}
+    neg_av: Dict[int, int] = {}   # r -> x where r == fneg(x)
+    abs_av: Set[int] = set()      # r where r == fabs(...)
+    if_stack: List[Tuple[Tuple, Optional[Tuple]]] = []
+    wh_stack: List[Tuple] = []
+    out: List[Tuple] = []
+
+    def snap():
+        return (dict(imm_av), dict(neg_av), set(abs_av))
+
+    def restore(st):
+        imm_av.clear(); imm_av.update(st[0])
+        neg_av.clear(); neg_av.update(st[1])
+        abs_av.clear(); abs_av.update(st[2])
+
+    def inv_set(regs: Set[int]):
+        for r in regs:
+            imm_av.pop(r, None)
+            abs_av.discard(r)
+        if neg_av:
+            for kk in [kk for kk, vv in neg_av.items() if kk in regs or vv in regs]:
+                del neg_av[kk]
+
+    def inv_one(r: int):
+        imm_av.pop(r, None)
+        abs_av.discard(r)
+        neg_av.pop(r, None)
+        if neg_av:
+            for kk in [kk for kk, vv in neg_av.items() if vv == r]:
+                del neg_av[kk]
+
+    def is_fzero(bits: int) -> bool:
+        return (bits & 0x7FFFFFFF) == 0
+
+    def fold_f1(fn: str, x: float) -> Optional[int]:
+        if math.isnan(x) or math.isinf(x):
+            return None
+        try:
+            if fn == 'fneg': return f32_to_u32(-x)
+            if fn == 'fabs': return f32_to_u32(abs(x))
+            if fn == 'frcp' and x != 0.0: return f32_to_u32(1.0 / x)
+            if fn == 'fsqrt' and x >= 0.0: return f32_to_u32(math.sqrt(x))
+            if fn == 'frsq' and x > 0.0: return f32_to_u32(1.0 / math.sqrt(x))
+            if fn == 'ffloor': return f32_to_u32(math.floor(x))
+            if fn == 'ffract': return f32_to_u32(x - math.floor(x))
+            if fn == 'fsin': return f32_to_u32(math.sin(x))
+            if fn == 'fcos': return f32_to_u32(math.cos(x))
+            if fn == 'fsin_turn': return f32_to_u32(math.sin(x * 6.283185307179586))
+            if fn == 'fcos_turn': return f32_to_u32(math.cos(x * 6.283185307179586))
+            if fn == 'fexp2': return f32_to_u32(2.0 ** max(-126.0, min(127.0, x)))
+            if fn == 'flog2' and x > 0.0: return f32_to_u32(math.log2(x))
+            if fn == 'f2s': return i32_to_u32(int(x))
+            if fn == 'f2u': return max(0, int(x)) & 0xFFFFFFFF
+        except Exception:
+            return None
+        return None
+
+    def fold_f2(fn: str, x: float, y: float) -> Optional[int]:
+        if math.isnan(x) or math.isnan(y) or math.isinf(x) or math.isinf(y):
+            return None
+        if fn == 'fadd': return f32_to_u32(x + y)
+        if fn == 'fsub': return f32_to_u32(x - y)
+        if fn == 'fmul': return f32_to_u32(x * y)
+        if fn == 'fmin': return f32_to_u32(min(x, y))
+        if fn == 'fmax': return f32_to_u32(max(x, y))
+        if fn == 'frsub': return f32_to_u32(y - x)
+        return None
+
+    for idx, op in enumerate(ops):
+        k = op[0]
+        if k == 'while_begin':
+            inv_set(loop_written.get(idx, set()))
+            wh_stack.append(snap())
+            out.append(op)
+            continue
+        if k == 'while_end':
+            restore(wh_stack.pop() if wh_stack else ({}, {}, set()))
+            out.append(op)
+            continue
+        if k == 'if':
+            if_stack.append((snap(), None))
+            out.append(op)
+            continue
+        if k == 'else':
+            pre, _ = if_stack.pop()
+            if_stack.append((pre, snap()))
+            restore(pre)
+            out.append(op)
+            continue
+        if k == 'endif':
+            pre, then_st = if_stack.pop()
+            o_imm, o_neg, o_abs = pre if then_st is None else then_st
+            restore((
+                {kk: vv for kk, vv in imm_av.items() if o_imm.get(kk) == vv},
+                {kk: vv for kk, vv in neg_av.items() if o_neg.get(kk) == vv},
+                abs_av & o_abs,
+            ))
+            out.append(op)
+            continue
+        if k == 'while_cond':
+            out.append(op)
+            continue
+
+        nop = op
+        if k == 'uop':
+            fn, d, s = op[1], op[2], op[3]
+            if s in imm_av:
+                sb = imm_av[s]
+                if fn == 's2f':
+                    nop = ('imm', d, f32_to_u32(float(u32_to_i32(sb))))
+                elif fn == 'u2f':
+                    nop = ('imm', d, f32_to_u32(float(sb & 0xFFFFFFFF)))
+                else:
+                    fb = fold_f1(fn, u32_to_f32(sb))
+                    if fb is not None:
+                        nop = ('imm', d, fb)
+            elif fn == 'fneg' and s in neg_av:
+                nop = ('mov', d, neg_av[s])
+            elif fn == 'fabs' and s in neg_av:
+                nop = ('uop', 'fabs', d, neg_av[s])
+            elif fn == 'fabs' and s in abs_av:
+                nop = ('mov', d, s)
+        elif k == 'bop':
+            fn, d, a, b = op[1], op[2], op[3], op[4]
+            ca, cb = imm_av.get(a), imm_av.get(b)
+            if fn in ('fadd', 'fsub', 'fmul', 'fmin', 'fmax'):
+                if ca is not None and cb is not None:
+                    fb = fold_f2(fn, u32_to_f32(ca), u32_to_f32(cb))
+                    if fb is not None:
+                        nop = ('imm', d, fb)
+                elif fn == 'fadd':
+                    if cb is not None and is_fzero(cb): nop = ('mov', d, a)
+                    elif ca is not None and is_fzero(ca): nop = ('mov', d, b)
+                elif fn == 'fsub':
+                    if cb is not None and is_fzero(cb): nop = ('mov', d, a)
+                    elif ca is not None and is_fzero(ca): nop = ('uop', 'fneg', d, b)
+                elif fn == 'fmul':
+                    if cb == 0x3F800000: nop = ('mov', d, a)
+                    elif ca == 0x3F800000: nop = ('mov', d, b)
+                    elif cb == 0xBF800000: nop = ('uop', 'fneg', d, a)
+                    elif ca == 0xBF800000: nop = ('uop', 'fneg', d, b)
+                    elif (cb is not None and is_fzero(cb)) or (ca is not None and is_fzero(ca)):
+                        nop = ('imm', d, 0)
+            else:
+                if ca is not None and cb is not None:
+                    if fn == 'add': nop = ('imm', d, (ca + cb) & 0xFFFFFFFF)
+                    elif fn == 'sub': nop = ('imm', d, (ca - cb) & 0xFFFFFFFF)
+                    elif fn == 'mul': nop = ('imm', d, (ca * cb) & 0xFFFFFFFF)
+                    elif fn == 'and': nop = ('imm', d, ca & cb)
+                    elif fn == 'or':  nop = ('imm', d, ca | cb)
+                    elif fn == 'xor': nop = ('imm', d, ca ^ cb)
+                elif fn in ('add', 'or', 'xor'):
+                    if cb == 0: nop = ('mov', d, a)
+                    elif ca == 0: nop = ('mov', d, b)
+                elif fn == 'sub':
+                    if cb == 0: nop = ('mov', d, a)
+                elif fn == 'mul':
+                    if cb == 1: nop = ('mov', d, a)
+                    elif ca == 1: nop = ('mov', d, b)
+                    elif cb == 0 or ca == 0: nop = ('imm', d, 0)
+                elif fn == 'and':
+                    if cb == 0 or ca == 0: nop = ('imm', d, 0)
+        elif k == 'fop_imm':
+            fn, d, a, K = op[1], op[2], op[3], op[4] & 0xFFFFFFFF
+            ca = imm_av.get(a)
+            if ca is not None:
+                fb = fold_f2(fn, u32_to_f32(ca), u32_to_f32(K))
+                if fb is not None:
+                    nop = ('imm', d, fb)
+            elif fn in ('fadd', 'fsub') and is_fzero(K):
+                nop = ('mov', d, a)
+            elif fn == 'frsub' and is_fzero(K):
+                nop = ('uop', 'fneg', d, a)
+            elif fn == 'fmul':
+                if K == 0x3F800000: nop = ('mov', d, a)
+                elif K == 0xBF800000: nop = ('uop', 'fneg', d, a)
+                elif is_fzero(K): nop = ('imm', d, 0)
+        elif k == 'bop_imm':
+            fn, d, a, K = op[1], op[2], op[3], op[4] & 0xFFFFFFFF
+            ca = imm_av.get(a)
+            if ca is not None:
+                if fn == 'add_imm': nop = ('imm', d, (ca + K) & 0xFFFFFFFF)
+                elif fn == 'and_imm': nop = ('imm', d, ca & K)
+                elif fn == 'or_imm': nop = ('imm', d, ca | K)
+                elif fn == 'shl_imm': nop = ('imm', d, (ca << (K & 31)) & 0xFFFFFFFF)
+                elif fn == 'shr_imm': nop = ('imm', d, (ca >> (K & 31)) & 0xFFFFFFFF)
+            elif fn in ('add_imm', 'or_imm', 'shl_imm', 'shr_imm') and K == 0:
+                nop = ('mov', d, a)
+            elif fn == 'and_imm' and K == 0:
+                nop = ('imm', d, 0)
+        elif k in ('fma', 'fnma'):
+            d, a, b, c = op[1], op[2], op[3], op[4]
+            ca, cb, cc = imm_av.get(a), imm_av.get(b), imm_av.get(c)
+            if ca is not None and cb is not None and cc is not None:
+                fa, fb_, fc = u32_to_f32(ca), u32_to_f32(cb), u32_to_f32(cc)
+                if not any(math.isnan(v) or math.isinf(v) for v in (fa, fb_, fc)):
+                    nop = ('imm', d, f32_to_u32(fc - fa * fb_ if k == 'fnma' else fa * fb_ + fc))
+            elif (ca is not None and is_fzero(ca)) or (cb is not None and is_fzero(cb)):
+                nop = ('mov', d, c)
+            elif k == 'fma':
+                if cc is not None and is_fzero(cc): nop = ('bop', 'fmul', d, a, b)
+                elif ca == 0x3F800000: nop = ('bop', 'fadd', d, b, c)
+                elif cb == 0x3F800000: nop = ('bop', 'fadd', d, a, c)
+            elif k == 'fnma':
+                if ca == 0x3F800000: nop = ('bop', 'fsub', d, c, b)
+                elif cb == 0x3F800000: nop = ('bop', 'fsub', d, c, a)
+        elif k == 'fmamk':
+            d, a, c, K = op[1], op[2], op[3], op[4] & 0xFFFFFFFF
+            ca, cc = imm_av.get(a), imm_av.get(c)
+            if ca is not None and cc is not None:
+                fa, fk, fc = u32_to_f32(ca), u32_to_f32(K), u32_to_f32(cc)
+                if not any(math.isnan(v) or math.isinf(v) for v in (fa, fk, fc)):
+                    nop = ('imm', d, f32_to_u32(fa * fk + fc))
+            elif is_fzero(K) or (ca is not None and is_fzero(ca)):
+                nop = ('mov', d, c)
+            elif K == 0x3F800000:
+                nop = ('bop', 'fadd', d, a, c)
+            elif K == 0xBF800000:
+                nop = ('bop', 'fsub', d, c, a)
+        elif k == 'fmaak':
+            d, a, b, K = op[1], op[2], op[3], op[4] & 0xFFFFFFFF
+            ca, cb = imm_av.get(a), imm_av.get(b)
+            if ca is not None and cb is not None:
+                fa, fb_, fk = u32_to_f32(ca), u32_to_f32(cb), u32_to_f32(K)
+                if not any(math.isnan(v) or math.isinf(v) for v in (fa, fb_, fk)):
+                    nop = ('imm', d, f32_to_u32(fa * fb_ + fk))
+            elif (ca is not None and is_fzero(ca)) or (cb is not None and is_fzero(cb)):
+                nop = ('imm', d, K)
+            elif is_fzero(K):
+                nop = ('bop', 'fmul', d, a, b)
+        elif k == 'sel':
+            d, cond, t_r, f_r = op[1], op[2], op[3], op[4]
+            if t_r == f_r:
+                nop = ('mov', d, t_r)
+            elif cond in imm_av:
+                nop = ('mov', d, t_r if imm_av[cond] != 0 else f_r)
+        elif k == 'cmp':
+            ct, cop, d, a, b = op[1], op[2], op[3], op[4], op[5]
+            if a in imm_av and b in imm_av:
+                if ct == 'f32':
+                    x, y = u32_to_f32(imm_av[a]), u32_to_f32(imm_av[b])
+                elif ct == 's32':
+                    x, y = u32_to_i32(imm_av[a]), u32_to_i32(imm_av[b])
+                else:
+                    x, y = imm_av[a], imm_av[b]
+                res = {'<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y, '==': x == y, '!=': x != y}[cop]
+                nop = ('imm', d, 1 if res else 0)
+
+        # Update flow-sensitive state from nop
+        if nop[0] == 'mov' and nop[1] == nop[2]:
+            continue
+        src_imm = imm_av.get(nop[2]) if nop[0] == 'mov' else None
+        src_neg = neg_av.get(nop[2]) if nop[0] == 'mov' else None
+        src_abs = (nop[2] in abs_av) if nop[0] == 'mov' else False
+        for d in op_defs_uses(nop)[0]:
+            inv_one(d)
+        if nop[0] == 'imm':
+            imm_av[nop[1]] = nop[2] & 0xFFFFFFFF
+        elif nop[0] == 'mov':
+            if src_imm is not None:
+                imm_av[nop[1]] = src_imm
+            if src_neg is not None and src_neg != nop[1]:
+                neg_av[nop[1]] = src_neg
+            if src_abs:
+                abs_av.add(nop[1])
+        elif nop[0] == 'uop' and nop[1] == 'fneg' and nop[2] != nop[3]:
+            neg_av[nop[2]] = nop[3]
+        elif nop[0] == 'uop' and nop[1] == 'fabs':
+            abs_av.add(nop[2])
+        out.append(nop)
     return out
 
 def _run_dce(ops: List[Tuple]) -> List[Tuple]:
@@ -2524,7 +2989,7 @@ def _run_dce(ops: List[Tuple]) -> List[Tuple]:
 
 def _is_pure_cse_op(op: Tuple) -> bool:
     k = op[0]
-    if k in ('unif', 'sys', 'bop', 'bop_imm', 'fop_imm', 'fmamk', 'fmaak', 'cmp', 'fma', 'sel'):
+    if k in ('unif', 'sys', 'bop', 'bop_imm', 'fop_imm', 'fmamk', 'fmaak', 'cmp', 'fma', 'fnma', 'sel'):
         return True
     if k == 'uop' and op[1] not in ('ddx', 'ddy'):
         return True
@@ -2549,49 +3014,90 @@ def _op_cse_key(op: Tuple) -> Tuple:
         if a > b: a, b = b, a
         return ('fmaak', a, b, op[4])
     if k == 'cmp': return ('cmp', op[1], op[2], op[4], op[5])
-    if k == 'fma':
+    if k in ('fma', 'fnma'):
         a, b, c = op[2], op[3], op[4]
         if a > b: a, b = b, a
-        return ('fma', a, b, c)
+        return (k, a, b, c)
     if k == 'sel': return ('sel', op[2], op[3], op[4])
     if k == 'load': return ('load', op[2], op[3])
     return ('none',)
 
 def _run_scoped_cse(ops: List[Tuple]) -> List[Tuple]:
-    """Dominator-scoped CSE over pure single-def SSA operations."""
+    """Dominator-scoped CSE over pure single-def SSA operations with in-pass DAG chaining
+    and distance limits so cheap 1-cycle ALU ops never pin VGPRs across thousands of instructions."""
     def_cnt: Dict[int, int] = {}
     for op in ops:
         for d in op_defs_uses(op)[0]:
             def_cnt[d] = def_cnt.get(d, 0) + 1
-    scopes: List[Dict[Tuple, int]] = [{}]
+    scopes: List[Dict[Tuple, Tuple[int, int]]] = [{}]   # key -> (reg, def_idx)
+    alias_scopes: List[Dict[int, int]] = [{}]
     out: List[Tuple] = []
-    for op in ops:
+
+    SFU_UOPS = {'frcp', 'frsq', 'fsqrt', 'fsin', 'fcos', 'fsin_turn', 'fcos_turn', 'fexp2', 'flog2'}
+
+    def max_cse_dist(op: Tuple) -> int:
+        k = op[0]
+        if k in ('unif', 'sys', 'load'):
+            return 1_000_000
+        if k == 'uop' and op[1] in SFU_UOPS:
+            return 4000
+        return 450
+
+    def resolve(r: int) -> int:
+        for asc in reversed(alias_scopes):
+            if r in asc:
+                return asc[r]
+        return r
+
+    for idx, op in enumerate(ops):
         k = op[0]
         if k in ('if', 'while_begin'):
+            if k == 'if' and any(alias_scopes):
+                op = _subst_uses(op, {u: resolve(u) for u in op_defs_uses(op)[1]})
             out.append(op)
             scopes.append({})
+            alias_scopes.append({})
             continue
         if k == 'else':
-            scopes.pop()
-            scopes.append({})
+            scopes.pop(); alias_scopes.pop()
+            scopes.append({}); alias_scopes.append({})
             out.append(op)
             continue
         if k in ('endif', 'while_end'):
-            scopes.pop()
+            scopes.pop(); alias_scopes.pop()
             out.append(op)
             continue
+        if k == 'while_cond':
+            if any(alias_scopes):
+                op = _subst_uses(op, {u: resolve(u) for u in op_defs_uses(op)[1]})
+            out.append(op)
+            continue
+
+        us_orig = op_defs_uses(op)[1]
+        if us_orig:
+            sub = {}
+            for u in us_orig:
+                ru = resolve(u)
+                if ru != u:
+                    sub[u] = ru
+            if sub:
+                op = _subst_uses(op, sub)
         ds, us = op_defs_uses(op)
         if _is_pure_cse_op(op) and len(ds) == 1 and def_cnt.get(ds[0], 0) == 1 and all(def_cnt.get(u, 0) == 1 for u in us):
             key = _op_cse_key(op)
+            lim = max_cse_dist(op)
             hit = None
             for sc in reversed(scopes):
                 if key in sc:
-                    hit = sc[key]
+                    h_reg, h_idx = sc[key]
+                    if idx - h_idx <= lim:
+                        hit = h_reg
                     break
             if hit is not None:
+                alias_scopes[-1][ds[0]] = hit
                 out.append(('mov', ds[0], hit))
                 continue
-            scopes[-1][key] = ds[0]
+            scopes[-1][key] = (ds[0], idx)
         out.append(op)
     return out
 
@@ -2674,16 +3180,24 @@ def _run_licm(ops: List[Tuple]) -> List[Tuple]:
     return ops
 
 def _run_imm_fold(ops: List[Tuple]) -> List[Tuple]:
-    """Fold single-def immediate operands directly into hardware F*_IMM / U32_IMM VOP2 instructions!"""
+    """Fold single-def immediate operands directly into hardware F*_IMM / U32_IMM / FMAMK / FMAAK VOP2 instructions!"""
     def_cnt: Dict[int, int] = {}
+    use_cnt: Dict[int, int] = {}
     imm_val: Dict[int, int] = {}
+    max_reg = 0
     for op in ops:
-        for d in op_defs_uses(op)[0]:
+        ds, us = op_defs_uses(op)
+        for d in ds:
             def_cnt[d] = def_cnt.get(d, 0) + 1
+            if d > max_reg: max_reg = d
+        for u in us:
+            use_cnt[u] = use_cnt.get(u, 0) + 1
+            if u > max_reg: max_reg = u
     for op in ops:
         if op[0] == 'imm' and def_cnt.get(op[1], 0) == 1:
             imm_val[op[1]] = op[2] & 0xFFFFFFFF
 
+    next_tmp = max_reg + 1
     out: List[Tuple] = []
     for op in ops:
         if op[0] == 'bop':
@@ -2705,6 +3219,10 @@ def _run_imm_fold(ops: List[Tuple]) -> List[Tuple]:
                     else:
                         out.append(('fop_imm', 'frsub', d, b, imm_val[a]))
                     continue
+            elif fn == 'sub':
+                if b in imm_val:
+                    out.append(('bop_imm', 'add_imm', d, a, (-imm_val[b]) & 0xFFFFFFFF))
+                    continue
             elif fn in ('add', 'and', 'or'):
                 if b in imm_val:
                     out.append(('bop_imm', fn + '_imm', d, a, imm_val[b]))
@@ -2714,59 +3232,76 @@ def _run_imm_fold(ops: List[Tuple]) -> List[Tuple]:
                     continue
         elif op[0] == 'fma':
             d, a, b, c = op[1], op[2], op[3], op[4]
-            if c in imm_val and a not in imm_val and b not in imm_val:
+            ai, bi, ci = a in imm_val, b in imm_val, c in imm_val
+            if ci and not ai and not bi:
                 out.append(('fmaak', d, a, b, imm_val[c]))
                 continue
-            if b in imm_val and a not in imm_val and c not in imm_val:
+            if bi and not ai and not ci:
                 out.append(('fmamk', d, a, c, imm_val[b]))
                 continue
-            if a in imm_val and b not in imm_val and c not in imm_val:
+            if ai and not bi and not ci:
                 out.append(('fmamk', d, b, c, imm_val[a]))
+                continue
+            # Two immediate operands (e.g., 0.5 * x + 0.5): fold to 1 fmamk (if c reused) or 2 zero-VGPR VOP2 imms!
+            if ci and (ai ^ bi):
+                var_r = b if ai else a
+                k_bits = imm_val[a] if ai else imm_val[b]
+                if use_cnt.get(c, 0) > 1:
+                    out.append(('fmamk', d, var_r, c, k_bits))
+                else:
+                    t = next_tmp; next_tmp += 1
+                    out.append(('fop_imm', 'fmul', t, var_r, k_bits))
+                    out.append(('fop_imm', 'fadd', d, t, imm_val[c]))
+                continue
+        elif op[0] == 'fnma':
+            d, a, b, c = op[1], op[2], op[3], op[4]
+            ai, bi, ci = a in imm_val, b in imm_val, c in imm_val
+            if bi and not ai and not ci:
+                out.append(('fmamk', d, a, c, imm_val[b] ^ 0x80000000))
+                continue
+            if ai and not bi and not ci:
+                out.append(('fmamk', d, b, c, imm_val[a] ^ 0x80000000))
+                continue
+            if ci and (ai ^ bi):
+                var_r = b if ai else a
+                k_bits = imm_val[a] if ai else imm_val[b]
+                if use_cnt.get(c, 0) > 1:
+                    out.append(('fmamk', d, var_r, c, k_bits ^ 0x80000000))
+                else:
+                    t = next_tmp; next_tmp += 1
+                    out.append(('fop_imm', 'fmul', t, var_r, k_bits))
+                    out.append(('fop_imm', 'frsub', d, t, imm_val[c]))
                 continue
         out.append(op)
     return out
 
-def _run_fmak_fuse(ops: List[Tuple]) -> List[Tuple]:
-    """Fuse adjacent single-use fmul_imm + fadd/fsub -> v_fmamk_f32 and fmul + fadd_imm/fsub_imm -> v_fmaak_f32!"""
+def _run_fma_fuse(ops: List[Tuple]) -> List[Tuple]:
+    """Non-adjacent basic-block FMA/FNMA/FMAMK/FMAAK fusion!
+    Fuses:
+      - fadd(fmul(a,b), c)           -> fma / fmamk / fmaak
+      - fsub(c, fmul(a,b))           -> fnma(a, b, c) or fmamk(x, c, -K)
+      - fsub(c, fmul_imm(x, K))      -> fmamk(x, c, -K)
+      - fadd(c, fmul_imm(x, K))      -> fmamk(x, c, K)
+      - fadd_imm/fsub_imm(fmul, K)   -> fmaak(a, b, ±K)
+      - fma(fneg(a), b, c)           -> fnma(a, b, c)
+      - fsub(a, fneg(b))             -> fadd(a, b)
+    """
     use_tot: Dict[int, int] = {}
     def_tot: Dict[int, int] = {}
+    imm_val: Dict[int, int] = {}
     for op in ops:
         ds, us = op_defs_uses(op)
         for d in ds: def_tot[d] = def_tot.get(d, 0) + 1
         for u in us: use_tot[u] = use_tot.get(u, 0) + 1
-    out: List[Tuple] = []
-    i = 0
-    n = len(ops)
-    while i < n:
-        op = ops[i]
-        if i + 1 < n and op[0] == 'fop_imm' and op[1] == 'fmul' and def_tot.get(op[2], 0) == 1 and use_tot.get(op[2], 0) == 1:
-            t, a, K = op[2], op[3], op[4]
-            nxt = ops[i + 1]
-            if nxt[0] == 'bop' and nxt[1] == 'fadd':
-                if nxt[3] == t and nxt[4] != t:
-                    out.append(('fmamk', nxt[2], a, nxt[4], K)); i += 2; continue
-                if nxt[4] == t and nxt[3] != t:
-                    out.append(('fmamk', nxt[2], a, nxt[3], K)); i += 2; continue
-            elif nxt[0] == 'bop' and nxt[1] == 'fsub' and nxt[4] == t and nxt[3] != t:
-                # c - a * K == a * (-K) + c -> single-cycle v_fmamk_f32!
-                out.append(('fmamk', nxt[2], a, nxt[3], K ^ 0x80000000)); i += 2; continue
-        elif i + 1 < n and op[0] == 'bop' and op[1] == 'fmul' and def_tot.get(op[2], 0) == 1 and use_tot.get(op[2], 0) == 1:
-            t, a, b = op[2], op[3], op[4]
-            nxt = ops[i + 1]
-            if nxt[0] == 'fop_imm' and nxt[3] == t:
-                if nxt[1] == 'fadd':
-                    out.append(('fmaak', nxt[2], a, b, nxt[4])); i += 2; continue
-                if nxt[1] == 'fsub':
-                    out.append(('fmaak', nxt[2], a, b, nxt[4] ^ 0x80000000)); i += 2; continue
-        out.append(op)
-        i += 1
-    return out
+    for op in ops:
+        if op[0] == 'imm' and def_tot.get(op[1], 0) == 1:
+            imm_val[op[1]] = op[2] & 0xFFFFFFFF
 
-def _run_dse(ops: List[Tuple]) -> List[Tuple]:
-    """Basic-block backward Dead-Store Elimination: drop pure writes overwritten before any read."""
-    out: List[Tuple] = []
-    # Process basic blocks separated by any control-flow op
+    def _is_su_imm(r: int) -> bool:
+        return r in imm_val and use_tot.get(r, 0) <= 1
+
     cf_ops = {'if', 'else', 'endif', 'while_begin', 'while_cond', 'while_end'}
+    out: List[Tuple] = []
     i = 0
     n = len(ops)
     while i < n:
@@ -2777,22 +3312,270 @@ def _run_dse(ops: List[Tuple]) -> List[Tuple]:
         j = i
         while j < n and ops[j][0] not in cf_ops:
             j += 1
-        # Backward scan over straight-line block ops[i:j]
-        overwritten: Set[int] = set()
+        blk = list(ops[i:j])
+        dead_pos: Set[int] = set()
+        mul_def: Dict[int, Tuple] = {}   # reg -> (local_pos, kind, ...)
+        fneg_def: Dict[int, Tuple[int, int]] = {}
+        last_def: Dict[int, int] = {}
+
+        def safe_since(pos: int, *regs: int) -> bool:
+            return all(last_def.get(r, -1) <= pos for r in regs)
+
+        for k_idx, op in enumerate(blk):
+            ok = op[0]
+            new_op = None
+            consumed = -1
+
+            if ok == 'bop' and op[1] == 'fadd':
+                d, x, y = op[2], op[3], op[4]
+                for cand, other in ((x, y), (y, x)):
+                    if cand == other or cand not in mul_def:
+                        continue
+                    md = mul_def[cand]
+                    p_pos = md[0]
+                    if md[1] == 'fmul':
+                        a, b = md[2], md[3]
+                        if not safe_since(p_pos, a, b):
+                            continue
+                        if other in imm_val and a not in imm_val and b not in imm_val:
+                            new_op = ('fmaak', d, a, b, imm_val[other]); consumed = p_pos; break
+                        if b in imm_val and a not in imm_val and not _is_su_imm(other):
+                            new_op = ('fmamk', d, a, other, imm_val[b]); consumed = p_pos; break
+                        if a in imm_val and b not in imm_val and not _is_su_imm(other):
+                            new_op = ('fmamk', d, b, other, imm_val[a]); consumed = p_pos; break
+                        if not (_is_su_imm(a) or _is_su_imm(b) or _is_su_imm(other)):
+                            new_op = ('fma', d, a, b, other); consumed = p_pos; break
+                    elif md[1] == 'fmul_imm':
+                        a, K = md[2], md[3]
+                        if safe_since(p_pos, a) and not _is_su_imm(other):
+                            new_op = ('fmamk', d, a, other, K); consumed = p_pos; break
+
+            elif ok == 'bop' and op[1] == 'fsub':
+                d, x, y = op[2], op[3], op[4]
+                if y != x and y in mul_def:
+                    md = mul_def[y]
+                    p_pos = md[0]
+                    if md[1] == 'fmul':
+                        a, b = md[2], md[3]
+                        if safe_since(p_pos, a, b):
+                            if b in imm_val and a not in imm_val and not _is_su_imm(x):
+                                new_op = ('fmamk', d, a, x, imm_val[b] ^ 0x80000000); consumed = p_pos
+                            elif a in imm_val and b not in imm_val and not _is_su_imm(x):
+                                new_op = ('fmamk', d, b, x, imm_val[a] ^ 0x80000000); consumed = p_pos
+                            elif not (_is_su_imm(a) or _is_su_imm(b) or _is_su_imm(x)):
+                                new_op = ('fnma', d, a, b, x); consumed = p_pos
+                    elif md[1] == 'fmul_imm':
+                        a, K = md[2], md[3]
+                        if safe_since(p_pos, a) and not _is_su_imm(x):
+                            new_op = ('fmamk', d, a, x, K ^ 0x80000000); consumed = p_pos
+                if new_op is None and x != y and x in mul_def:
+                    md = mul_def[x]
+                    p_pos = md[0]
+                    if md[1] == 'fmul':
+                        a, b = md[2], md[3]
+                        if safe_since(p_pos, a, b) and y in imm_val and a not in imm_val and b not in imm_val:
+                            new_op = ('fmaak', d, a, b, imm_val[y] ^ 0x80000000); consumed = p_pos
+                if new_op is None and y in fneg_def:
+                    p_pos, z = fneg_def[y]
+                    if safe_since(p_pos, z):
+                        new_op = ('bop', 'fadd', d, x, z); consumed = p_pos
+
+            elif ok == 'fop_imm' and op[1] in ('fadd', 'fsub'):
+                fn, d, x, K = op[1], op[2], op[3], op[4] & 0xFFFFFFFF
+                if x in mul_def and mul_def[x][1] == 'fmul':
+                    p_pos, _, a, b = mul_def[x]
+                    if safe_since(p_pos, a, b):
+                        new_op = ('fmaak', d, a, b, K if fn == 'fadd' else (K ^ 0x80000000))
+                        consumed = p_pos
+
+            elif ok == 'fma':
+                d, a, b, c = op[1], op[2], op[3], op[4]
+                if a in fneg_def and safe_since(fneg_def[a][0], fneg_def[a][1]):
+                    p_pos, z = fneg_def[a]
+                    new_op = ('fnma', d, z, b, c); consumed = p_pos
+                elif b in fneg_def and safe_since(fneg_def[b][0], fneg_def[b][1]):
+                    p_pos, z = fneg_def[b]
+                    new_op = ('fnma', d, a, z, c); consumed = p_pos
+
+            if new_op is not None:
+                blk[k_idx] = new_op
+                dead_pos.add(consumed)
+                op = new_op
+
+            # Record single-def single-use producers
+            if op[0] == 'bop' and op[1] == 'fmul' and def_tot.get(op[2], 0) == 1 and use_tot.get(op[2], 0) == 1:
+                mul_def[op[2]] = (k_idx, 'fmul', op[3], op[4])
+            elif op[0] == 'fop_imm' and op[1] == 'fmul' and def_tot.get(op[2], 0) == 1 and use_tot.get(op[2], 0) == 1:
+                mul_def[op[2]] = (k_idx, 'fmul_imm', op[3], op[4] & 0xFFFFFFFF)
+            elif op[0] == 'uop' and op[1] == 'fneg' and def_tot.get(op[2], 0) == 1 and use_tot.get(op[2], 0) == 1:
+                fneg_def[op[2]] = (k_idx, op[3])
+
+            for d_r in op_defs_uses(op)[0]:
+                last_def[d_r] = k_idx
+
+        for k_idx, op in enumerate(blk):
+            if k_idx not in dead_pos:
+                out.append(op)
+        i = j
+    return out
+
+def _parse_struct_ops(ops: List[Tuple], i: int = 0) -> Tuple[List[Tuple], int]:
+    """Parse flat structured VIR ops into nested ('op',...) / ('if_node',...) / ('while_node',...) tree."""
+    items: List[Tuple] = []
+    n = len(ops)
+    while i < n:
+        k = ops[i][0]
+        if k in ('else', 'endif', 'while_end'):
+            break
+        if k == 'if':
+            if_op = ops[i]
+            then_it, i = _parse_struct_ops(ops, i + 1)
+            else_it = None
+            if i < n and ops[i][0] == 'else':
+                else_it, i = _parse_struct_ops(ops, i + 1)
+            if i < n and ops[i][0] == 'endif':
+                i += 1
+            items.append(('if_node', if_op, then_it, else_it))
+        elif k == 'while_begin':
+            wb_op = ops[i]
+            i += 1
+            wc_op = ops[i] if i < n and ops[i][0] == 'while_cond' else None
+            if wc_op is not None:
+                i += 1
+            body_it, i = _parse_struct_ops(ops, i)
+            if i < n and ops[i][0] == 'while_end':
+                i += 1
+            items.append(('while_node', wb_op, wc_op, body_it))
+        else:
+            items.append(('op', ops[i]))
+            i += 1
+    return items, i
+
+def _flatten_struct_ops(items: List[Tuple], out: List[Tuple]):
+    for it in items:
+        k = it[0]
+        if k == 'op':
+            out.append(it[1])
+        elif k == 'if_node':
+            out.append(it[1])
+            _flatten_struct_ops(it[2], out)
+            if it[3] is not None:
+                out.append(('else',))
+                _flatten_struct_ops(it[3], out)
+            out.append(('endif',))
+        elif k == 'while_node':
+            out.append(it[1])
+            if it[2] is not None:
+                out.append(it[2])
+            _flatten_struct_ops(it[3], out)
+            out.append(('while_end',))
+
+def _run_dse(ops: List[Tuple]) -> List[Tuple]:
+    """Structured global backward-liveness Dead-Store & Dead-Init Elimination!
+    Eliminates pure writes (including alloc_var imm 0 initializations!) whenever all paths
+    overwrite the register before any read, with exact fixed-point liveness across while loops.
+    """
+    tree, _ = _parse_struct_ops(ops, 0)
+
+    def liveness_walk(items: List[Tuple], live_out: Set[int], prune: bool) -> Tuple[List[Tuple], Set[int]]:
+        live = set(live_out)
         kept: List[Tuple] = []
-        for k_idx in range(j - 1, i - 1, -1):
-            op = ops[k_idx]
-            ds, us = op_defs_uses(op)
-            is_impure = (op[0] in ('store', 'pin_out', 'bary_last', 'sample2d')) or (op[0] == 'load' and op[2] == 0)
-            if not is_impure and len(ds) == 1 and ds[0] in overwritten:
-                continue
-            kept.append(op)
-            for d in ds:
-                overwritten.add(d)
-            for u in us:
-                overwritten.discard(u)
+        for it in reversed(items):
+            k = it[0]
+            if k == 'op':
+                op = it[1]
+                ds, us = op_defs_uses(op)
+                is_impure = (op[0] in ('store', 'pin_out', 'bary_last', 'sample2d')) or (op[0] == 'load' and op[2] == 0)
+                if prune and ds and not is_impure and all(d not in live for d in ds):
+                    continue
+                kept.append(it)
+                for d in ds:
+                    live.discard(d)
+                for u in us:
+                    live.add(u)
+            elif k == 'if_node':
+                if_op, then_it, else_it = it[1], it[2], it[3]
+                kt, lt = liveness_walk(then_it, live, prune)
+                if else_it is not None:
+                    ke, le = liveness_walk(else_it, live, prune)
+                else:
+                    ke, le = None, set(live)
+                live = lt | le
+                live.update(op_defs_uses(if_op)[1])
+                kept.append(('if_node', if_op, kt, ke))
+            elif k == 'while_node':
+                wb_op, wc_op, body_it = it[1], it[2], it[3]
+                wc_uses = set(op_defs_uses(wc_op)[1]) if wc_op is not None else set()
+                loop_live = set(live) | wc_uses
+                while True:
+                    _, body_in = liveness_walk(body_it, loop_live, False)
+                    nxt = set(live) | wc_uses | body_in
+                    if nxt == loop_live:
+                        break
+                    loop_live = nxt
+                kb, _ = liveness_walk(body_it, loop_live, prune)
+                live = loop_live
+                kept.append(('while_node', wb_op, wc_op, kb))
         kept.reverse()
-        out.extend(kept)
+        return kept, live
+
+    pruned, _ = liveness_walk(tree, set(), True)
+    out: List[Tuple] = []
+    _flatten_struct_ops(pruned, out)
+    return out
+
+def _run_dst_coalesce(ops: List[Tuple]) -> List[Tuple]:
+    """Redirect single-def single-use temp producers directly into the target of a same-block `mov d, t`."""
+    def_cnt: Dict[int, int] = {}
+    use_cnt: Dict[int, int] = {}
+    for op in ops:
+        ds, us = op_defs_uses(op)
+        for d in ds: def_cnt[d] = def_cnt.get(d, 0) + 1
+        for u in us: use_cnt[u] = use_cnt.get(u, 0) + 1
+
+    cf_ops = {'if', 'else', 'endif', 'while_begin', 'while_cond', 'while_end'}
+    out: List[Tuple] = []
+    i = 0
+    n = len(ops)
+    while i < n:
+        if ops[i][0] in cf_ops:
+            out.append(ops[i])
+            i += 1
+            continue
+        j = i
+        while j < n and ops[j][0] not in cf_ops:
+            j += 1
+        blk = list(ops[i:j])
+        dead: Set[int] = set()
+        su_def_pos: Dict[int, int] = {}
+        for k_idx, op in enumerate(blk):
+            if op[0] == 'mov':
+                d, s = op[1], op[2]
+                if s in su_def_pos and d != s:
+                    p_pos = su_def_pos[s]
+                    if p_pos not in dead:
+                        # Ensure d is neither read nor written strictly between p_pos and k_idx
+                        conflict = False
+                        for mid in range(p_pos + 1, k_idx):
+                            if mid in dead:
+                                continue
+                            mds, mus = op_defs_uses(blk[mid])
+                            if d in mds or d in mus:
+                                conflict = True
+                                break
+                        if not conflict:
+                            rep = _replace_dst(blk[p_pos], d)
+                            if rep is not None:
+                                blk[p_pos] = rep
+                                dead.add(k_idx)
+                                del su_def_pos[s]
+                                continue
+            ds, _ = op_defs_uses(op)
+            if len(ds) == 1 and op[0] != 'mov' and def_cnt.get(ds[0], 0) == 1 and use_cnt.get(ds[0], 0) == 1:
+                su_def_pos[ds[0]] = k_idx
+        for k_idx, op in enumerate(blk):
+            if k_idx not in dead:
+                out.append(op)
         i = j
     return out
 
@@ -2831,141 +3614,234 @@ def _run_cmp_branch_fuse(ops: List[Tuple]) -> List[Tuple]:
     return out
 
 def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
-    """Full compounding optimization pipeline: DSE -> CopyProp -> Smart FMA -> ImmFold -> CSE -> LICM -> CmpFuse -> DCE."""
+    """Full compounding optimization pipeline:
+       LivenessDSE -> CopyProp -> AlgFold -> CopyProp -> FmaFuse -> ImmFold -> FmaFuse
+       -> ScopedCSE -> CopyProp -> LICM -> ScopedCSE -> CopyProp -> AlgFold
+       -> FmaFuse -> ImmFold -> FmaFuse -> CmpFuse -> LivenessDSE -> DstCoalesce -> DCE.
+    """
     ops = _run_dse(ops)
     ops = _run_copy_prop(ops)
-
-    # Smart FMA fusion: fuse fmul(a, b) + fadd(t, c) -> fma(a, b, c) ONLY when operands are NOT
-    # single-use immediates (otherwise fmul_imm + fadd_imm is 2 insns / 0 VGPRs vs 3 insns / 2 VGPRs for v_mov+v_mov+v_fma!).
-    use_tot: Dict[int, int] = {}
-    def_tot: Dict[int, int] = {}
-    imm_regs: Set[int] = set()
-    for op in ops:
-        ds, us = op_defs_uses(op)
-        for d in ds: def_tot[d] = def_tot.get(d, 0) + 1
-        for u in us: use_tot[u] = use_tot.get(u, 0) + 1
-    for op in ops:
-        if op[0] == 'imm' and def_tot.get(op[1], 0) == 1:
-            imm_regs.add(op[1])
-
-    def _is_su_imm(r: int) -> bool:
-        return r in imm_regs and use_tot.get(r, 0) <= 1
-
-    fused: List[Tuple] = []
-    i = 0
-    n_ops = len(ops)
-    while i < n_ops:
-        op = ops[i]
-        if (i + 1 < n_ops and op[0] == 'bop' and op[1] == 'fmul'
-                and def_tot.get(op[2], 0) == 1 and use_tot.get(op[2], 0) == 1):
-            nxt = ops[i + 1]
-            if nxt[0] == 'bop' and nxt[1] == 'fadd':
-                t, a, b = op[2], op[3], op[4]
-                if nxt[3] == t and nxt[4] != t:
-                    c = nxt[4]
-                    if not (_is_su_imm(a) or _is_su_imm(b) or _is_su_imm(c)):
-                        fused.append(('fma', nxt[2], a, b, c))
-                        i += 2
-                        continue
-                if nxt[4] == t and nxt[3] != t:
-                    c = nxt[3]
-                    if not (_is_su_imm(a) or _is_su_imm(b) or _is_su_imm(c)):
-                        fused.append(('fma', nxt[2], a, b, c))
-                        i += 2
-                        continue
-        fused.append(op)
-        i += 1
-    ops = fused
-
+    ops = _run_alg_fold(ops)
+    ops = _run_copy_prop(ops)
+    ops = _run_fma_fuse(ops)
     ops = _run_imm_fold(ops)
-    ops = _run_fmak_fuse(ops)
+    ops = _run_fma_fuse(ops)
     ops = _run_dce(ops)
     ops = _run_scoped_cse(ops)
     ops = _run_dse(ops)
+    ops = _run_copy_prop(ops)
+    ops = _run_alg_fold(ops)
     ops = _run_copy_prop(ops)
     ops = _run_licm(ops)
     ops = _run_scoped_cse(ops)
     ops = _run_dse(ops)
     ops = _run_copy_prop(ops)
-    ops = _run_fmak_fuse(ops)
+    ops = _run_fma_fuse(ops)
+    ops = _run_imm_fold(ops)
+    ops = _run_fma_fuse(ops)
     ops = _run_cmp_branch_fuse(ops)
+    ops = _run_dse(ops)
+    ops = _run_dst_coalesce(ops)
     ops = _run_dce(ops)
     return ops
 
 def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 8, local_y: int = 4, max_vregs: int = 96,
                              stage: str = 'compute', used_unifs: Optional[Set[int]] = None, used_tex: Optional[Set[int]] = None) -> Tuple[str, Dict[str, int]]:
     """
-    Linear-scan live-range allocator targeting Kyogre's portable v0..v31.
-    If simultaneous live temps exceed physical register budget, spills cold temps
-    to per-thread on-chip LDS (`shared` memory, 100% portable across RDNA2/3/Adreno/SPIR-V).
+    Exact structured-liveness Chaitin-Briggs graph-coloring register allocator targeting
+    Kyogre's portable VGPRs, with copy-coalescing, dying-source reuse, immediate/cold-UBO
+    rematerialization, and automatic per-thread LDS spill fallback when needed.
     """
     ops = optimize_vir(ops)
     n = len(ops)
 
-    # Track while-loop spans so any reg live across a loop stays live until while_end
-    loop_stack: List[int] = []
-    loop_spans: List[Tuple[int, int]] = []
-    for i, op in enumerate(ops):
-        if op[0] == 'while_begin':
-            loop_stack.append(i)
-        elif op[0] == 'while_end' and loop_stack:
-            loop_spans.append((loop_stack.pop(), i))
+    # Compute exact per-op backward liveness over structured if/else/while (eliminates interval holes & branch false conflicts!)
+    def _parse_idx(i: int = 0) -> Tuple[List[Tuple], int]:
+        items: List[Tuple] = []
+        while i < n:
+            k = ops[i][0]
+            if k in ('else', 'endif', 'while_end'):
+                break
+            if k == 'if':
+                if_idx = i
+                t_it, i = _parse_idx(i + 1)
+                e_it = None
+                if i < n and ops[i][0] == 'else':
+                    e_it, i = _parse_idx(i + 1)
+                if i < n and ops[i][0] == 'endif':
+                    i += 1
+                items.append(('if', if_idx, t_it, e_it))
+            elif k == 'while_begin':
+                wb = i; i += 1
+                wc = i if i < n and ops[i][0] == 'while_cond' else -1
+                if wc >= 0: i += 1
+                b_it, i = _parse_idx(i)
+                if i < n and ops[i][0] == 'while_end':
+                    i += 1
+                items.append(('wh', wb, wc, b_it))
+            else:
+                items.append(('op', i))
+                i += 1
+        return items, i
 
-    # Compute live intervals [first_def, last_use] and loop-depth-weighted use counts!
-    # Weighting inner-loop uses by 16^depth keeps raymarch hot vars in VGPRs instead of LDS spills!
+    struct_tree, _ = _parse_idx(0)
+    live_out_op: List[Optional[frozenset]] = [None] * n
+
+    def _liveness_walk(items: List[Tuple], live_out: Set[int], rec: bool) -> Set[int]:
+        live = set(live_out)
+        for it in reversed(items):
+            tk = it[0]
+            if tk == 'op':
+                idx = it[1]
+                if rec:
+                    live_out_op[idx] = frozenset(live)
+                ds, us = op_defs_uses(ops[idx])
+                for d in ds: live.discard(d)
+                for u in us: live.add(u)
+            elif tk == 'if':
+                _, if_idx, t_it, e_it = it
+                lt = _liveness_walk(t_it, live, rec)
+                le = _liveness_walk(e_it, live, rec) if e_it is not None else set(live)
+                live = lt | le | set(op_defs_uses(ops[if_idx])[1])
+                if rec:
+                    live_out_op[if_idx] = frozenset(live)
+            elif tk == 'wh':
+                _, wb, wc, b_it = it
+                wcu = set(op_defs_uses(ops[wc])[1]) if wc >= 0 else set()
+                ll = set(live) | wcu
+                while True:
+                    bi = _liveness_walk(b_it, ll, False)
+                    nxt = set(live) | wcu | bi
+                    if nxt == ll:
+                        break
+                    ll = nxt
+                if rec:
+                    _liveness_walk(b_it, ll, True)
+                    live_out_op[wb] = frozenset(ll)
+                    if wc >= 0:
+                        live_out_op[wc] = frozenset(ll)
+                live = ll
+        return live
+
+    live_in_0 = _liveness_walk(struct_tree, set(), True)
+
+    # Build exact interference graph, loop-weighted use counts, copy partners, and dying-source hints!
+    adj: Dict[int, Set[int]] = {}
     first_def: Dict[int, int] = {}
-    last_use: Dict[int, int] = {}
     use_cnt: Dict[int, int] = {}
+    def_cnt_all: Dict[int, int] = {}
+    copy_partners: Dict[int, List[int]] = {}
+    die_src_hints: Dict[int, List[int]] = {}
 
     cur_ldepth = 0
     for i, op in enumerate(ops):
-        if op[0] == 'while_begin': cur_ldepth += 1
-        elif op[0] == 'while_end': cur_ldepth = max(0, cur_ldepth - 1)
+        k = op[0]
+        if k == 'while_begin': cur_ldepth += 1
+        elif k == 'while_end': cur_ldepth = max(0, cur_ldepth - 1)
         w = 1 << (min(cur_ldepth, 4) * 4)
         ds, us = op_defs_uses(op)
         for r in ds:
+            def_cnt_all[r] = def_cnt_all.get(r, 0) + 1
             if r not in first_def: first_def[r] = i
-            last_use[r] = max(last_use.get(r, i), i)
+            adj.setdefault(r, set())
             use_cnt[r] = use_cnt.get(r, 0) + w
         for r in us:
             if r not in first_def: first_def[r] = 0
-            last_use[r] = max(last_use.get(r, i), i)
+            adj.setdefault(r, set())
             use_cnt[r] = use_cnt.get(r, 0) + w
+        lo = live_out_op[i]
+        if ds:
+            # Multi-def ops (sample2d) must keep all outputs distinct
+            if len(ds) > 1:
+                for a_i in range(len(ds)):
+                    for b_i in range(a_i + 1, len(ds)):
+                        da, db = ds[a_i], ds[b_i]
+                        if da != db:
+                            adj[da].add(db); adj[db].add(da)
+            if lo:
+                skip = op[2] if k == 'mov' else -1
+                for d in ds:
+                    ad = adj[d]
+                    for l in lo:
+                        if l != d and l != skip:
+                            ad.add(l)
+                            adj[l].add(d)
+            # Record copy-coalescing & dying-source preference hints
+            if k == 'mov' and op[1] != op[2]:
+                copy_partners.setdefault(op[1], []).append(op[2])
+                copy_partners.setdefault(op[2], []).append(op[1])
+            elif len(ds) == 1 and us and k in ('uop', 'bop', 'bop_imm', 'fop_imm', 'fmamk', 'fmaak', 'cmp', 'fma', 'fnma', 'sel'):
+                d = ds[0]
+                for u in us:
+                    if u != d and (not lo or u not in lo):
+                        die_src_hints.setdefault(d, []).append(u)
+                        die_src_hints.setdefault(u, []).append(d)
 
-    # Extend intervals across any enclosing while loop!
-    # If a var is defined before loop_start and used inside [loop_start, loop_end], extend last_use to loop_end.
-    # If a var is defined AND used inside a loop (or reassigned), extend [first_def, last_use] to cover back-edge.
-    changed = True
-    while changed:
-        changed = False
-        for ls, le in loop_spans:
-            for r in list(first_def.keys()):
-                s, e = first_def[r], last_use[r]
-                if s <= ls and e >= ls and e < le:
-                    last_use[r] = le
-                    changed = True
+    if len(live_in_0) > 1:
+        li_list = list(live_in_0)
+        for a_i in range(len(li_list)):
+            for b_i in range(a_i + 1, len(li_list)):
+                adj.setdefault(li_list[a_i], set()).add(li_list[b_i])
+                adj.setdefault(li_list[b_i], set()).add(li_list[a_i])
 
-    # Identify single-def immediate constants that can be rematerialized in 1 ALU cycle instead of spilling to LDS!
-    def_cnt_all: Dict[int, int] = {}
-    for op in ops:
-        ds, _ = op_defs_uses(op)
-        for d in ds:
-            def_cnt_all[d] = def_cnt_all.get(d, 0) + 1
+    # Identify single-def immediates, cold read-only UBO loads, and 1-op cheap ALU ops whose
+    # inputs strictly dominate their live range (adj[r] <= adj[src] | {src}), so they can be
+    # rematerialized in 1 ALU cycle to drop RDNA VGPR tiers with 0 LDS spills!
     remat_imm: Dict[int, int] = {}
     for op in ops:
         if op[0] == 'imm' and def_cnt_all.get(op[1], 0) == 1:
             remat_imm[op[1]] = op[2] & 0xFFFFFFFF
+    remat_ubo: Dict[int, int] = {}
+    if stage == 'compute':
+        for op in ops:
+            if op[0] == 'load' and op[2] == 1 and def_cnt_all.get(op[1], 0) == 1 and op[3] in remat_imm:
+                # Only rematerialize cold outer-scope UBO loads (never inside loops!)
+                if use_cnt.get(op[1], 0) <= 6:
+                    remat_ubo[op[1]] = remat_imm[op[3]]
 
-    # Pin all while_cond operands to physical registers (never spilled!) so loop back-edge
-    # always compares live physical registers directly without needing reloads inside the header.
+    # 1-op cheap ALU remat: fneg/fabs/fop_imm/fmamk/fmaak/bop whose inputs are single-def,
+    # non-remat, and live throughout r's entire interference neighborhood!
+    remat_alu: Dict[int, Tuple] = {}
+    remat_alu_deps: Set[int] = set()
+    if stage == 'compute':
+        for op in ops:
+            k = op[0]
+            ds, us = op_defs_uses(op)
+            if len(ds) != 1:
+                continue
+            r = ds[0]
+            if def_cnt_all.get(r, 0) != 1 or r in remat_imm or r in remat_ubo:
+                continue
+            if use_cnt.get(r, 0) > 24:
+                continue
+            is_cheap = (
+                (k == 'uop' and op[1] in ('fneg', 'fabs', 'ffloor', 'ffract')) or
+                (k in ('fop_imm', 'bop_imm', 'fmamk', 'fmaak')) or
+                (k == 'bop' and op[1] in ('fadd', 'fsub', 'fmul', 'fmin', 'fmax', 'add', 'sub'))
+            )
+            if not is_cheap or not us:
+                continue
+            # All source operands must be single-def, non-remat, and cover adj[r]
+            ok = True
+            ar = adj[r]
+            for u in us:
+                if u == r or def_cnt_all.get(u, 0) != 1 or u in remat_imm or u in remat_ubo or u in remat_alu:
+                    ok = False; break
+                if not ar.issubset(adj[u] | {u}):
+                    ok = False; break
+            if ok:
+                remat_alu[r] = op
+                remat_alu_deps.update(us)
+        # Never allow a dependency of a remat_alu to itself be in remat_alu
+        for dep in list(remat_alu_deps):
+            remat_alu.pop(dep, None)
+
+    # Pin all while_cond operands to physical registers (never spilled!)
     pinned_regs: Set[int] = set()
     for op in ops:
         if op[0] == 'while_cond':
             pinned_regs.add(op[3])
             pinned_regs.add(op[4])
-
-    # Also extend if a reg is defined inside an `if`/`else` and also defined/used outside (already covered by first_def..last_use!)
-    intervals = sorted(((first_def[r], last_use[r], r) for r in first_def), key=lambda x: (x[0], x[1]))
 
     # Reserve hardware output/scratch slots for VS (v4..v19 outputs, v20..v23 sample2d scratch if used)
     # and FS (v0..v3 outputs, v4..v7 sample2d scratch)
@@ -2980,122 +3856,156 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     elif stage == 'fragment':
         min_phys = 8
 
-    # Copy-coalescing hints: prefer allocating mov destinations to their source's freed VGPR!
-    copy_hint: Dict[int, int] = {}
-    for op in ops:
-        if op[0] == 'mov' and op[1] not in copy_hint:
-            copy_hint[op[1]] = op[2]
+    all_vregs = list(adj.keys())
 
-    # Pass 1: linear-scan register allocation; Pass 2: exact interference-free interval coloring for spilled regs!
-    # Rematerializable immediates NEVER take LDS slots and are evicted before any computed value!
-    def spill_key(vreg: int, end_pos: int):
-        # Lower key = preferred to KEEP in VGPR; higher key = preferred to EVICT first!
-        is_remat = 1 if vreg in remat_imm else 0
-        return (is_remat, -use_cnt.get(vreg, 0), end_pos)
+    def _evict_priority(r: int) -> Tuple[int, float]:
+        # Higher priority = evict FIRST (imms -> cheap 1-op ALU -> cold UBO loads -> normal spill)
+        if r in pinned_regs:
+            return (-2, -1e18)
+        if r in remat_alu_deps:
+            return (-1, -1e18)
+        deg = max(len(adj[r]), 1)
+        if r in remat_imm:
+            return (3, deg / (use_cnt.get(r, 1) + 0.5))
+        if r in remat_alu:
+            return (2, deg / (use_cnt.get(r, 1) + 0.5))
+        if r in remat_ubo:
+            return (1, deg / (use_cnt.get(r, 1) + 0.5))
+        return (0, deg / (use_cnt.get(r, 1) + 0.5))
+
+    # Pre-sort eviction order once (O(V log V)) so Chaitin-Briggs simplify is O(V + E), never O(V^2)!
+    evict_sorted = sorted(all_vregs, key=_evict_priority, reverse=True)
 
     def try_alloc(max_phys: int) -> Tuple[Dict[int, int], Dict[int, int], Set[int], int]:
-        import heapq
-        active: List[Tuple[int, int, int]] = []        # (end, phys_reg, vreg)
-        free_regs = list(range(min_phys, max_phys))
-        heapq.heapify(free_regs)
-        free_set = set(free_regs)
+        k_colors = max_phys - min_phys
+        if k_colors <= 0:
+            return {}, {}, set(), 9999
+
+        # Chaitin-Briggs simplify-select over exact interference graph!
+        deg: Dict[int, int] = {r: len(adj[r]) for r in all_vregs}
+        in_graph: Set[int] = set(all_vregs)
+        # Bucket nodes with deg < k_colors for O(V + E) simplification
+        low_q: List[int] = [r for r in all_vregs if deg[r] < k_colors]
+        stack: List[int] = []
+        ev_idx = 0
+        ev_n = len(evict_sorted)
+
+        while in_graph:
+            while low_q:
+                r = low_q.pop()
+                if r not in in_graph:
+                    continue
+                in_graph.remove(r)
+                stack.append(r)
+                for nb in adj[r]:
+                    if nb in in_graph:
+                        deg[nb] -= 1
+                        if deg[nb] == k_colors - 1:
+                            low_q.append(nb)
+            if not in_graph:
+                break
+            # All remaining nodes have deg >= k_colors: pop next highest-priority spill/remat candidate in O(1) amortized!
+            while ev_idx < ev_n and evict_sorted[ev_idx] not in in_graph:
+                ev_idx += 1
+            cand = evict_sorted[ev_idx]
+            ev_idx += 1
+            in_graph.remove(cand)
+            stack.append(cand)
+            for nb in adj[cand]:
+                if nb in in_graph:
+                    deg[nb] -= 1
+                    if deg[nb] == k_colors - 1:
+                        low_q.append(nb)
+
+        # Select phase: pop in reverse order, preferring copy-coalescing & dying-source colors!
         reg_map: Dict[int, int] = {}
         spilled_vregs: Set[int] = set()
         remat_vregs: Set[int] = set()
+        peak_used = min_phys
 
-        def evict_vreg(vr: int):
-            if vr in remat_imm:
-                remat_vregs.add(vr)
+        for r in reversed(stack):
+            forbidden = {reg_map[nb] for nb in adj[r] if nb in reg_map}
+            chosen_p = None
+            # 1. Prefer coalescing with a non-interfering mov partner already colored!
+            if r in copy_partners:
+                for pt in copy_partners[r]:
+                    pp = reg_map.get(pt)
+                    if pp is not None and pp not in forbidden and pp < max_phys:
+                        chosen_p = pp
+                        break
+            # 2. Prefer reusing a dying source operand's physical VGPR (without inflating peak_used!)
+            if chosen_p is None and r in die_src_hints:
+                best_dp = None
+                for pt in die_src_hints[r]:
+                    pp = reg_map.get(pt)
+                    if pp is not None and pp not in forbidden and pp <= peak_used:
+                        if best_dp is None or pp < best_dp:
+                            best_dp = pp
+                if best_dp is not None:
+                    chosen_p = best_dp
+            # 3. Lowest available physical VGPR in [min_phys, max_phys)
+            if chosen_p is None:
+                p = min_phys
+                while p in forbidden and p < max_phys:
+                    p += 1
+                if p < max_phys:
+                    chosen_p = p
+
+            if chosen_p is not None:
+                reg_map[r] = chosen_p
+                if chosen_p > peak_used:
+                    peak_used = chosen_p
+            elif (r in remat_imm or r in remat_ubo) and r not in pinned_regs:
+                remat_vregs.add(r)
+            elif r in remat_alu and r not in pinned_regs and all(u in reg_map for u in op_defs_uses(remat_alu[r])[1]):
+                remat_vregs.add(r)
             else:
-                spilled_vregs.add(vr)
+                spilled_vregs.add(r)
 
-        for s, e, r in intervals:
-            # Release intervals that ended before s (or right at s for single-result ALU ops where inputs read before dst write!)
-            can_reuse_at_s = (s < n and ops[s][0] in ('mov', 'uop', 'bop', 'bop_imm', 'fop_imm', 'fmamk', 'fmaak', 'cmp', 'fma', 'sel'))
-            still = []
-            for ae, ap, ar in active:
-                if ae < s or (can_reuse_at_s and ae == s):
-                    if ap not in free_set:
-                        heapq.heappush(free_regs, ap)
-                        free_set.add(ap)
-                else:
-                    still.append((ae, ap, ar))
-            active = still
+        # Verify every remat_alu's sources actually stayed in reg_map (in case a source was popped later and spilled)
+        for r in list(remat_vregs):
+            if r in remat_alu and not all(u in reg_map for u in op_defs_uses(remat_alu[r])[1]):
+                remat_vregs.remove(r)
+                spilled_vregs.add(r)
 
-            if free_set:
-                hint_src = copy_hint.get(r)
-                hint_p = reg_map.get(hint_src) if hint_src is not None else None
-                if hint_p is not None and hint_p in free_set:
-                    free_set.remove(hint_p)
-                    p = hint_p
-                else:
-                    p = heapq.heappop(free_regs)
-                    while p not in free_set:
-                        p = heapq.heappop(free_regs)
-                    free_set.remove(p)
-                reg_map[r] = p
-                active.append((e, p, r))
-            else:
-                spillable = [x for x in active if x[2] not in pinned_regs]
-                if r in pinned_regs and spillable:
-                    spillable.sort(key=lambda x: spill_key(x[2], x[0]))
-                    cand = spillable[-1]
-                    active.remove(cand)
-                    del reg_map[cand[2]]
-                    evict_vreg(cand[2])
-                    reg_map[r] = cand[1]
-                    active.append((e, cand[1], r))
-                elif spillable:
-                    spillable.sort(key=lambda x: spill_key(x[2], x[0]))
-                    cand = spillable[-1]
-                    if spill_key(r, e) < spill_key(cand[2], cand[0]):
-                        active.remove(cand)
-                        del reg_map[cand[2]]
-                        evict_vreg(cand[2])
-                        reg_map[r] = cand[1]
-                        active.append((e, cand[1], r))
-                    else:
-                        evict_vreg(r)
-                else:
-                    evict_vreg(r)
-
-        # Pass 2: exact greedy interval-graph coloring for non-remat spilled_vregs in strict start order
+        # Pass 2: exact interference-graph coloring for non-remat spilled_vregs into minimal LDS slots!
         spill_map: Dict[int, int] = {}
-        active_spills: List[Tuple[int, int]] = []      # (end, slot)
-        free_spills: List[int] = []
         peak_spills = 0
-        for s, e, r in intervals:
-            if r not in spilled_vregs:
-                continue
-            still_sp = []
-            for se, ss in active_spills:
-                if se < s:
-                    free_spills.append(ss)
-                else:
-                    still_sp.append((se, ss))
-            active_spills = still_sp
-            if free_spills:
-                slot = free_spills.pop()
-            else:
-                slot = peak_spills
-                peak_spills += 1
-            spill_map[r] = slot
-            active_spills.append((e, slot))
+        if spilled_vregs:
+            for r in sorted(spilled_vregs, key=lambda x: (-len(adj[x]), first_def[x])):
+                used_slots = {spill_map[nb] for nb in adj[r] if nb in spill_map}
+                slot = 0
+                while slot in used_slots:
+                    slot += 1
+                spill_map[r] = slot
+                if slot + 1 > peak_spills:
+                    peak_spills = slot + 1
 
         return reg_map, spill_map, remat_vregs, peak_spills
 
-    # Progressive tight VGPR budget search: find the SMALLEST VGPR count with 0 LDS spills
-    # for maximum RDNA 2/3 Wave32 hardware occupancy (e.g., 56 VGPRs = 16 waves/SIMD vs 136 = 7 waves/SIMD)!
+    # Progressive tight RDNA 8-VGPR granule search: find the SMALLEST RDNA hardware VGPR tier
+    # (24/40/48/56/64/72/80/88/96/104/112/120/128/136) with 0 LDS spills for max Wave32 occupancy!
+    # Above 32: rdna.asm maps max_vreg -> align_up(max_vreg + 9, 8), so max_vreg <= 55 => 64 VGPRs (16 waves/SIMD)!
     chosen = None
     if stage == 'compute':
-        for cand_cap in (44, 52, 60, 68, 76, 84, 92, 108, max_vregs):
-            if cand_cap > max_vregs:
-                continue
-            rm, sm, rv, ns = try_alloc(cand_cap)
+        for target_max in (15, 31, 39, 47, 55, 63, 71, 79, 87, 95, 103, 111, 119, max_vregs - 1):
+            cap = min(target_max + 1, max_vregs)
+            rm, sm, rv, ns = try_alloc(cap)
             if ns == 0:
-                if not rv or (max(rm.values(), default=min_phys) + 5 <= max_vregs):
+                max_used = max(rm.values(), default=min_phys)
+                if not rv:
                     chosen = (rm, sm, rv, ns)
                     break
+                if max_used + 3 <= min(target_max, max_vregs - 1):
+                    chosen = (rm, sm, rv, ns)
+                    break
+                # Reserve 3 remat scratch VGPRs inside this exact RDNA granule!
+                remat_cap = min(target_max - 2, max_vregs - 3)
+                if remat_cap > min_phys:
+                    rm2, sm2, rv2, ns2 = try_alloc(remat_cap)
+                    if ns2 == 0 and (not rv2 or max(rm2.values(), default=min_phys) + 3 <= min(target_max, max_vregs - 1)):
+                        chosen = (rm2, sm2, rv2, ns2)
+                        break
     if chosen is not None:
         reg_map, spill_map, remat_vregs, n_spills = chosen
     else:
@@ -3103,7 +4013,7 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
         if n_spills > 0:
             reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 5)
         elif remat_vregs:
-            reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 4)
+            reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 3)
             if n_spills > 0:
                 reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 5)
 
@@ -3138,9 +4048,9 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
         TID_REG = min(max_vregs - 5, peak_alloc)
         SCR = [TID_REG + 1, TID_REG + 2, TID_REG + 3, TID_REG + 4]
     elif remat_vregs:
-        scr_base = min(max_vregs - 4, peak_alloc)
+        scr_base = min(max_vregs - 3, peak_alloc)
         TID_REG = scr_base
-        SCR = [scr_base, scr_base + 1, scr_base + 2, scr_base + 3]
+        SCR = [scr_base, scr_base + 1, scr_base + 2, scr_base + 2]
     else:
         TID_REG = max_vregs - 5
         SCR = [max_vregs - 4, max_vregs - 3, max_vregs - 2, max_vregs - 1]
@@ -3158,12 +4068,50 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     def emit_ln(txt: str):
         lines.append("    " * indent + txt)
 
+    UOP_MAP = {
+        'fneg': 'fneg', 'fabs': 'fabs', 'frcp': 'frcp', 'frsq': 'frsq',
+        'fsqrt': 'fsqrt', 'ffloor': 'ffloor', 'fsin': 'fsin', 'fcos': 'fcos',
+        'fsin_turn': 'fsin_turn', 'fcos_turn': 'fcos_turn',
+        'fexp2': 'fexp2', 'flog2': 'flog2', 'ffract': 'ffract',
+        'ddx': 'ddx', 'ddy': 'ddy',
+        'u2f': 'u32_to_f32', 'f2u': 'f32_to_u32', 's2f': 's32_to_f32', 'f2s': 'f32_to_s32',
+    }
+    BOP_SYM = {'add': '+', 'sub': '-', 'mul': '*', 'and': '&', 'or': '|', 'xor': '^'}
+    BOP_FN  = {'fadd': 'fadd', 'fsub': 'fsub', 'fmul': 'fmul', 'fmin': 'fmin', 'fmax': 'fmax'}
+    IMM_SYM = {'add_imm': '+', 'shl_imm': '<<', 'shr_imm': '>>', 'and_imm': '&', 'or_imm': '|'}
+
     def load_src(r: int, scr_idx: int) -> int:
         if r in reg_map:
             return reg_map[r]
         pr = SCR[scr_idx]
         if r in remat_vregs:
-            emit_ln(f"v{pr} = 0x{remat_imm[r]:08x}")
+            if r in remat_imm:
+                emit_ln(f"v{pr} = 0x{remat_imm[r]:08x}")
+            elif r in remat_ubo:
+                emit_ln(f"v{pr} = 0x{remat_ubo[r]:08x}")
+                emit_ln(f"v{pr} = load32 ubo[v{pr}]")
+            else:
+                rop = remat_alu[r]
+                rk = rop[0]
+                if rk == 'uop':
+                    emit_ln(f"v{pr} = {UOP_MAP[rop[1]]}(v{reg_map[rop[3]]})")
+                elif rk == 'fop_imm':
+                    if rop[1] == 'frsub':
+                        emit_ln(f"v{pr} = fsub(0x{rop[4] & 0xFFFFFFFF:08x}, v{reg_map[rop[3]]})")
+                    else:
+                        emit_ln(f"v{pr} = {rop[1]}(v{reg_map[rop[3]]}, 0x{rop[4] & 0xFFFFFFFF:08x})")
+                elif rk == 'bop_imm':
+                    emit_ln(f"v{pr} = v{reg_map[rop[3]]} {IMM_SYM[rop[1]]} 0x{rop[4] & 0xFFFFFFFF:08x}")
+                elif rk == 'fmamk':
+                    emit_ln(f"v{pr} = fma(v{reg_map[rop[2]]}, 0x{rop[4] & 0xFFFFFFFF:08x}, v{reg_map[rop[3]]})")
+                elif rk == 'fmaak':
+                    emit_ln(f"v{pr} = fma(v{reg_map[rop[2]]}, v{reg_map[rop[3]]}, 0x{rop[4] & 0xFFFFFFFF:08x})")
+                elif rk == 'bop':
+                    p0, p1 = reg_map[rop[3]], reg_map[rop[4]]
+                    if rop[1] in BOP_FN:
+                        emit_ln(f"v{pr} = {BOP_FN[rop[1]]}(v{p0}, v{p1})")
+                    else:
+                        emit_ln(f"v{pr} = v{p0} {BOP_SYM[rop[1]]} v{p1}")
             return pr
         slot_off = spill_map[r] * 4
         if slot_off == 0:
@@ -3187,19 +4135,12 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             emit_ln(f"v{SCR[3]} = v{TID_REG} + {spill_off}")
             emit_ln(f"store_shared32 [v{SCR[3]}], v{pr}")
 
-    UOP_MAP = {
-        'fneg': 'fneg', 'fabs': 'fabs', 'frcp': 'frcp', 'frsq': 'frsq',
-        'fsqrt': 'fsqrt', 'ffloor': 'ffloor', 'fsin': 'fsin', 'fcos': 'fcos',
-        'fexp2': 'fexp2', 'flog2': 'flog2', 'ffract': 'ffract',
-        'ddx': 'ddx', 'ddy': 'ddy',
-        'u2f': 'u32_to_f32', 'f2u': 'f32_to_u32', 's2f': 's32_to_f32', 'f2s': 'f32_to_s32',
-    }
-    BOP_SYM = {'add': '+', 'sub': '-', 'mul': '*', 'and': '&', 'or': '|', 'xor': '^'}
-    BOP_FN  = {'fadd': 'fadd', 'fsub': 'fsub', 'fmul': 'fmul', 'fmin': 'fmin', 'fmax': 'fmax'}
-    IMM_SYM = {'add_imm': '+', 'shl_imm': '<<', 'shr_imm': '>>', 'and_imm': '&', 'or_imm': '|'}
-
     for op in ops:
         k = op[0]
+        if k in ('imm', 'uop', 'bop', 'bop_imm', 'fop_imm', 'fmamk', 'fmaak', 'load'):
+            ds0 = op_defs_uses(op)[0]
+            if ds0 and ds0[0] in remat_vregs:
+                continue
         if k == 'imm':
             if op[1] in remat_vregs:
                 continue
@@ -3284,6 +4225,13 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             pd, so = dst_reg(op[1])
             emit_ln(f"v{pd} = fma(v{p0}, v{p1}, v{p2})")
             store_dst(pd, so)
+        elif k == 'fnma':
+            p0 = load_src(op[2], 0)
+            p1 = load_src(op[3], 1)
+            p2 = load_src(op[4], 2)
+            pd, so = dst_reg(op[1])
+            emit_ln(f"v{pd} = fnma(v{p0}, v{p1}, v{p2})")
+            store_dst(pd, so)
         elif k == 'fmamk':
             p0 = load_src(op[2], 1)
             p1 = load_src(op[3], 2)
@@ -3304,6 +4252,8 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             emit_ln(f"v{pd} = sel(v{p0}, v{p1}, v{p2})")
             store_dst(pd, so)
         elif k == 'load':
+            if op[1] in remat_vregs:
+                continue
             poff = load_src(op[3], 1)
             pd, so = dst_reg(op[1])
             bname = 'fb' if op[2] == 0 else 'ubo'
@@ -3390,11 +4340,16 @@ def fix_while_conditions(ops: List[Tuple]) -> List[Tuple]:
                 k += 1
             cond_fixed = fix_while_conditions(cond_ops)
             body_fixed = fix_while_conditions(body_ops)
+            # Omit loop-invariant immediate defs from the bottom copy so constants stay single-def!
+            body_defs: Set[int] = set()
+            for bop in body_fixed:
+                body_defs.update(op_defs_uses(bop)[0])
+            cond_bottom = [op for op in cond_fixed if not (op[0] == 'imm' and op[1] not in body_defs)]
             out.extend(cond_fixed)
             out.append(('while_begin',))
             out.append(cond_op)
             out.extend(body_fixed)
-            out.extend(cond_fixed)
+            out.extend(cond_bottom)
             out.append(('while_end',))
             i = k + 1
         else:

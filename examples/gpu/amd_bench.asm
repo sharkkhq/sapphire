@@ -654,10 +654,10 @@ record_multi_obj_ib:
         test rax, rax
         jz .fail
 
-        // 1. Hardware GPU start timestamp -> g_ts_buf + slot*16 + 0
+        // 1. Hardware GPU start timestamp -> g_ts_buf + slot*64 + 0 (separate 64B cache lines per slot!)
         mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
         mov eax, ebx
-        shl eax, 4
+        shl eax, 6
         add rsi, rax
         lea rdi, [rel g_pm4]
         call agfx.amd_gfx_emit_timestamp
@@ -728,10 +728,10 @@ record_multi_obj_ib:
         jmp .obj_lp
 
     .end_pass:
-        // 4. End pass: drain PS + flush CB/DB/GL2 + write hardware GPU end timestamp (slot*16 + 8)
+        // 4. End pass: drain PS + flush CB/DB/GL2 + write hardware GPU end timestamp (slot*64 + 8)
         mov rsi, [rel g_ts_buf + gt.GpuBuffer.gpu_va]
         mov eax, ebx
-        shl eax, 4
+        shl eax, 6
         add eax, 8
         add rsi, rax
         lea rdi, [rel g_pm4]
@@ -919,6 +919,10 @@ _start:
     mov ecx, gt.GPU_MEM_STORAGE_BUF
     lea r8, [rel g_ts_buf]
     call gmem.gpu_arena_alloc
+    mov rdi, [rel g_ts_buf + gt.GpuBuffer.cpu_va]
+    mov esi, 256
+    call mem.zero
+    sfence
     lea rdi, [rel g_arena]
     mov esi, 256
     mov edx, 256
@@ -1118,12 +1122,15 @@ _start:
     jnz .fail5
     mov r8, [rel g_ts_buf + gt.GpuBuffer.cpu_va]
     mov eax, ebx
-    shl eax, 4
+    shl eax, 6
     mov rcx, [r8 + rax + 8]
     mov rdx, [r8 + rax + 0]
     cmp rcx, rdx
     jbe .s1_ts_skip
     sub rcx, rdx
+    mov rdx, 10000000000            // sanity cap: < 100s per frame at 100 MHz
+    cmp rcx, rdx
+    jae .s1_ts_skip
     add [rel g_gpu_ticks_sum], rcx
 .s1_ts_skip:
     mov dword [rel g_in_flight + rbx * 4], 0
@@ -1175,12 +1182,15 @@ _start:
     call amdgpu.amdgpu_wait_cs
     mov r8, [rel g_ts_buf + gt.GpuBuffer.cpu_va]
     mov eax, ebx
-    shl eax, 4
+    shl eax, 6
     mov rcx, [r8 + rax + 8]
     mov rdx, [r8 + rax + 0]
     cmp rcx, rdx
     jbe .s1_dr_ts_skip
     sub rcx, rdx
+    mov rdx, 10000000000            // sanity cap: < 100s per frame at 100 MHz
+    cmp rcx, rdx
+    jae .s1_dr_ts_skip
     add [rel g_gpu_ticks_sum], rcx
 .s1_dr_ts_skip:
     mov dword [rel g_in_flight + rbx * 4], 0
