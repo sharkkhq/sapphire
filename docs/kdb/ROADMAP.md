@@ -56,7 +56,11 @@ All six lanes merged and verified: `make -f tools/kdb/build.mk test-kdb` (ptrace
 
 Integration: each lane merges into `kdb`, and its worktree and branch are then deleted. `kdb` merges to `main` only with the owner's approval.
 
-## Wave 2 lanes
+## Wave 2 (complete, merged into `kdb`)
+
+All seven lanes merged. `test-kdb` runs 10 suites (ptrace, cli, ktr, khd, provenance, x86dec, a64dec, rsp, bare, kscript). Notable results: x86 decoding matches objdump on 1.63M instructions with zero deltas; A64 decoding matches llvm-objdump exactly on real code; KTR `seek_time` takes 1–2 µs; the KDP stubs are 6.9 KiB (x86-64) and 11 KiB (A64); Kscript evaluates 158M native predicates/s.
+
+### Wave 2 lanes
 
 | Lane | Branch | Owns | Delivers |
 |---|---|---|---|
@@ -67,3 +71,17 @@ Integration: each lane merges into `kdb`, and its worktree and branch are then d
 | D stubs | `kdb-stubs` | `stub/`, `target/kdp/` | KDP v1 framing; bare-metal x86-64 (real→long mode) and AArch64 virt stubs; host KDP client |
 | E polish | `kdb-polish` | `trace/`, `desc/`, `decode/`, `descriptions/`, `gpu-specgen` | Low-microsecond KTR seek, native `crc32`, `advise` proofs, KHD field enums, workaround removal |
 | F kscript | `kdb-kscript` | `script/` | Bounded, deterministic Kscript compiler, verifier and VM |
+
+## Wave 3 lanes
+
+| Lane | Branch | Owns | Delivers |
+|---|---|---|---|
+| A integrate | `kdb-integrate` | `main.asm`, `core/`, `target/linux/`, `target/common/` | Common target interface for ptrace, RSP and KDP (`target remote`/`target kdp`); Kscript conditions, assertions and `source`; exact `rwatch` via the decoder; range watchpoints on new threads; command registration table |
+| B record | `kdb-record` | `capture/audit*`, `replay/{controller,verify,qemu}*`, `adapters/qemu/` | M3 single-step audit recorder → KTR, register/page snapshots, exact reverse queries, QEMU TCG plugin and icount record/replay |
+| C rr | `kdb-rr` | `replay/native*` | rr-style native replay on Zen 4 (retired-conditional-branch counter, recorded syscalls and signals) for a whitelisted envelope |
+| D perf | `kdb-perf` | `capture/perf*`, `export/` | PMU counters, IBS, LbrExtV2, sampling → KTR; Perfetto export; latency/stall attribution |
+| E tui | `kdb-tui` | `ui/` | Terminal UI: source+disasm, regs, memory, packets, timeline (LOD), counters, contracts; <16 ms navigation |
+| F analysis | `kdb-analysis` | `contract/`, `diff/` | Full runtime contracts (stack_max watermark, vector/flag clobbers); x86↔A64 and RDNA2↔RDNA3 differential alignment |
+| G exact | `kdb-exact` | `arch/` | Zero residual A64 diffs, full SVE/SVE2/SME, x86 APX/AVX10.2, wider feature masks |
+| H proofs | `kdb-proofs` | `trace/`, `script/`, `src/advise*` | µs-level `last_write`/`find_next`, pager for every query, advise proofs of vtable population, all Kscript routines proven |
+| I stubs | `kdb-stubs2` | `stub/`, `target/kdp/` | SMP rendezvous, full vector state (A64 Q0–31, x86 XSAVE), all comparators, interrupt-driven halt, KSP1 predicates in-stub, 16/32-bit targets |
