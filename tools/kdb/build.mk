@@ -116,6 +116,10 @@ KDB_SRCS := \
 	tools/kdb/capture/gpu/dxg.asm \
 	tools/kdb/capture/gpu/format.asm \
 	tools/kdb/capture/gpu/commands.asm \
+	tools/kdb/ui/gpuimg.asm \
+	tools/kdb/decode/gfxstate.asm \
+	tools/kdb/decode/gfxstate_fmt.asm \
+	tools/kdb/decode/gfxstate_cmd.asm \
 	tools/kdb/diff/gpu_bufdiff.asm \
 	tools/kdb/replay/gpu/schema.asm \
 	tools/kdb/replay/gpu/plan.asm \
@@ -133,7 +137,15 @@ KDB_SRCS := \
 	tools/kdb/stub/gpu/trap_gfx103.asm \
 	tools/kdb/target/kfd/trap.asm \
 	tools/kdb/target/kfd/break.asm \
-	tools/kdb/target/kfd/break_cmd.asm
+	tools/kdb/target/kfd/break_cmd.asm \
+	tools/kdb/capture/gpuperf/abi.asm \
+	tools/kdb/capture/gpuperf/pm4_emit.asm \
+	tools/kdb/capture/gpuperf/sqtt_dec.asm \
+	tools/kdb/capture/gpuperf/spm_dec.asm \
+	tools/kdb/capture/gpuperf/ktr_emit.asm \
+	tools/kdb/capture/gpuperf/live.asm \
+	tools/kdb/capture/gpuperf/report.asm \
+	tools/kdb/capture/gpuperf/commands.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb
 
@@ -170,8 +182,10 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gui.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpucap.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpureplay.sh
+	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpugfx.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_kfd.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpuunify.sh
+	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpuperf.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpubreak.sh
 
 clean-kdb:

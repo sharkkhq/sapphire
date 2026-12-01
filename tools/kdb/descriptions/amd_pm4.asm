@@ -11,7 +11,7 @@ import "amd_regs_gen.asm" as reggen
 AMD_DEV_COUNT   = 3
 AMD_SPACE_COUNT = 4
 AMD_FAM_COUNT   = 3
-AMD_OP_COUNT    = 37
+AMD_OP_COUNT    = 43
 AMD_PROTO_COUNT = 12
 
 // ============================================================================
@@ -38,7 +38,7 @@ sec_dir:
     dword khd.KHD_KIND_ENUM,       (sec_enums_end - sec_enums) >> 4, sec_enums - khd_base, khd.KhdEnum.SIZE
     dword khd.KHD_KIND_PKT_FAMILY, AMD_FAM_COUNT,               sec_fam - khd_base,     khd.KhdPktFamily.SIZE
     dword khd.KHD_KIND_PKT_OPCODE, AMD_OP_COUNT,                sec_ops - khd_base,     khd.KhdPktOpcode.SIZE
-    dword khd.KHD_KIND_PKT_FIELD,  94, sec_pflds - khd_base, khd.KhdPktField.SIZE
+    dword khd.KHD_KIND_PKT_FIELD,  98, sec_pflds - khd_base, khd.KhdPktField.SIZE
     dword khd.KHD_KIND_PROTOCOL,   AMD_PROTO_COUNT,             sec_proto - khd_base,   khd.KhdProtocol.SIZE
 
 // ============================================================================
@@ -567,6 +567,21 @@ pf_acquire_mem:
     byte  6, 16, 2, khd.KHD_PFLD_ENUM
     dword khd.KHD_GEN_ALL, en_gcr_seq - khd_base, (en_gcr_seq_end - en_gcr_seq) >> 4, 0
 pf_acquire_mem_end:
+
+pf_load_reg:
+    dword s_f_addr_lo - khd_base
+    byte  0, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_LO
+    dword khd.KHD_GEN_ALL, 0, 0, 0
+    dword s_f_addr_hi - khd_base
+    byte  1, 0, 32, khd.KHD_PFLD_HEX | khd.KHD_PFLD_ADDR_HI
+    dword khd.KHD_GEN_ALL, 0, 0, 0
+    dword s_f_reg_off - khd_base
+    byte  2, 0, 16, khd.KHD_PFLD_HEX | khd.KHD_PFLD_REG_OFFSET
+    dword khd.KHD_GEN_ALL, 0, 0, 0
+    dword s_f_num_dw - khd_base
+    byte  3, 0, 14, 0
+    dword khd.KHD_GEN_ALL, 0, 0, 0
+pf_load_reg_end:
 sec_pflds_end:
 
 // ============================================================================
@@ -805,6 +820,46 @@ sec_ops:
     byte  0, 0, 0, 0, 0, 0
     dword pf_acquire_mem - khd_base, 14
 
+    // 0x5e PKT3_LOAD_UCONFIG_REG
+    dword khd.KHD_FAM_AMD_TYPE3, 0x5e, s_op_load_ucfg_reg - khd_base, khd.KHD_GEN_ALL
+    word  4, 0xffff
+    dword 0
+    word  khd.KHD_SPACE_AMD_UCONFIG
+    byte  0, 0, 0, 0, 0, 0
+    dword pf_load_reg - khd_base, 4
+
+    // 0x5f PKT3_LOAD_SH_REG
+    dword khd.KHD_FAM_AMD_TYPE3, 0x5f, s_op_load_sh_reg - khd_base, khd.KHD_GEN_ALL
+    word  4, 0xffff
+    dword 0
+    word  khd.KHD_SPACE_AMD_SH
+    byte  0, 0, 0, 0, 0, 0
+    dword pf_load_reg - khd_base, 4
+
+    // 0x60 PKT3_LOAD_CONFIG_REG
+    dword khd.KHD_FAM_AMD_TYPE3, 0x60, s_op_load_cfg_reg - khd_base, khd.KHD_GEN_ALL
+    word  4, 0xffff
+    dword 0
+    word  khd.KHD_SPACE_AMD_MMIO
+    byte  0, 0, 0, 0, 0, 0
+    dword pf_load_reg - khd_base, 4
+
+    // 0x61 PKT3_LOAD_CONTEXT_REG
+    dword khd.KHD_FAM_AMD_TYPE3, 0x61, s_op_load_ctx_reg - khd_base, khd.KHD_GEN_ALL
+    word  4, 0xffff
+    dword 0
+    word  khd.KHD_SPACE_AMD_CONTEXT
+    byte  0, 0, 0, 0, 0, 0
+    dword pf_load_reg - khd_base, 4
+
+    // 0x63 PKT3_LOAD_SH_REG_INDEX
+    dword khd.KHD_FAM_AMD_TYPE3, 0x63, s_op_load_sh_reg_idx - khd_base, khd.KHD_GEN_ALL
+    word  4, 0xffff
+    dword khd.KHD_OPF_REG_INDEXED
+    word  khd.KHD_SPACE_AMD_SH
+    byte  0, 0, 0, 0, 0, 0
+    dword pf_load_reg - khd_base, 4
+
     // 0x69 PKT3_SET_CONTEXT_REG
     dword khd.KHD_FAM_AMD_TYPE3, 0x69, s_op_set_ctx_reg - khd_base, khd.KHD_GEN_ALL
     word  2, 0xffff
@@ -852,6 +907,14 @@ sec_ops:
     word  khd.KHD_SPACE_AMD_SH
     byte  0, 0, 0, 0, 0, 1
     dword 0, 0
+
+    // 0x9f PKT3_LOAD_CONTEXT_REG_INDEX
+    dword khd.KHD_FAM_AMD_TYPE3, 0x9f, s_op_load_ctx_reg_idx - khd_base, khd.KHD_GEN_ALL
+    word  4, 0xffff
+    dword khd.KHD_OPF_REG_INDEXED
+    word  khd.KHD_SPACE_AMD_CONTEXT
+    byte  0, 0, 0, 0, 0, 0
+    dword pf_load_reg - khd_base, 4
 
     // 0xb8 PKT3_SET_CONTEXT_REG_PAIRS (RDNA3 / gfx11 only)
     dword khd.KHD_FAM_AMD_TYPE3, 0xb8, s_op_set_ctx_pairs - khd_base, khd.KHD_GEN_AMD_GFX11
@@ -1047,6 +1110,8 @@ s_f_byte_cnt:           byte "byte_count", 0
 s_f_coher_sz:           byte "coher_size", 0
 s_f_coher_base_lo:      byte "coher_base_lo", 0
 s_f_coher_base_hi:      byte "coher_base_hi", 0
+s_f_reg_off:            byte "reg_offset", 0
+s_f_num_dw:             byte "num_dwords", 0
 
 s_op_nop:               byte "PKT3_NOP", 0
 s_op_set_base:          byte "PKT3_SET_BASE", 0
@@ -1077,12 +1142,18 @@ s_op_release_mem:       byte "PKT3_RELEASE_MEM", 0
 s_op_preamble_cntl:     byte "PKT3_PREAMBLE_CNTL", 0
 s_op_dma_data:          byte "PKT3_DMA_DATA", 0
 s_op_acquire_mem:       byte "PKT3_ACQUIRE_MEM", 0
+s_op_load_ucfg_reg:     byte "PKT3_LOAD_UCONFIG_REG", 0
+s_op_load_sh_reg:       byte "PKT3_LOAD_SH_REG", 0
+s_op_load_cfg_reg:      byte "PKT3_LOAD_CONFIG_REG", 0
+s_op_load_ctx_reg:      byte "PKT3_LOAD_CONTEXT_REG", 0
+s_op_load_sh_reg_idx:   byte "PKT3_LOAD_SH_REG_INDEX", 0
 s_op_set_ctx_reg:       byte "PKT3_SET_CONTEXT_REG", 0
 s_op_set_sh_reg:        byte "PKT3_SET_SH_REG", 0
 s_op_set_ucfg_reg:      byte "PKT3_SET_UCONFIG_REG", 0
 s_op_set_ucfg_reg_idx:  byte "PKT3_SET_UCONFIG_REG_INDEX", 0
 s_op_hdp_flush:         byte "PKT3_HDP_FLUSH", 0
 s_op_set_sh_reg_idx:    byte "PKT3_SET_SH_REG_INDEX", 0
+s_op_load_ctx_reg_idx:  byte "PKT3_LOAD_CONTEXT_REG_INDEX", 0
 s_op_set_ctx_pairs:     byte "PKT3_SET_CONTEXT_REG_PAIRS", 0
 s_op_set_sh_pairs:      byte "PKT3_SET_SH_REG_PAIRS", 0
 
@@ -1097,7 +1168,8 @@ sec_str_end:
 khd_end:
 
 // Compile-time section size checks
-assert sec_pflds_end - sec_pflds == 94 * khd.KhdPktField.SIZE
+assert sec_pflds_end - sec_pflds == 98 * khd.KhdPktField.SIZE
+assert pf_load_reg_end - pf_load_reg == 4 * khd.KhdPktField.SIZE
 assert pf_set_base_end - pf_set_base == 3 * khd.KhdPktField.SIZE
 assert pf_dispatch_direct_end - pf_dispatch_direct == 7 * khd.KhdPktField.SIZE
 assert pf_dispatch_indirect_end - pf_dispatch_indirect == 2 * khd.KhdPktField.SIZE
