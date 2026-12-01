@@ -1794,9 +1794,13 @@ if_arch x86_64
         call ktrw.ktr_writer_append_event
 
     .ar_post_xstate:
-        // 3. If SIMD instruction and xstate available, diff xstate in 16-byte slices
+        // 3. If SIMD instruction (or step 0, where Linux materializes post-execve PKRU in XSAVE)
+        //    and xstate available, diff xstate in 16-byte slices
         cmp dword [rsp + 380], 0
-        je .ar_finalize_step
+        jne .ar_xs_run
+        cmp qword [rbx + AuditState.step_idx], 0
+        jne .ar_finalize_step
+    .ar_xs_run:
         mov edx, dword [rbx + AuditState.xstate_size]
         test edx, edx
         jz .ar_finalize_step
@@ -1809,21 +1813,18 @@ if_arch x86_64
         xor r13d, r13d
         mov r14d, dword [rbx + AuditState.xstate_size]
     .ar_xs_loop:
-        lea eax, [r13d + 16]
+        lea eax, [r13d + 8]
         cmp eax, r14d
         ja .ar_xs_copy
         mov rcx, qword [rbx + AuditState.xstate_prev]
         mov r8,  qword [rbx + AuditState.xstate_curr]
         mov rax, qword [rcx + r13]
         cmp rax, qword [r8 + r13]
-        jne .ar_xs_diff
-        mov rax, qword [rcx + r13 + 8]
-        cmp rax, qword [r8 + r13 + 8]
         je .ar_xs_next
     .ar_xs_diff:
         mov rdi, rbx
         mov esi, r13d
-        mov edx, 16
+        mov edx, 8
         add rcx, r13
         add r8, r13
         call _audit_append_delta_xstate
@@ -1831,7 +1832,7 @@ if_arch x86_64
         jz .ar_xs_next
         inc dword [rsp + 340]
     .ar_xs_next:
-        add r13d, 16
+        add r13d, 8
         jmp .ar_xs_loop
     .ar_xs_copy:
         mov rdi, qword [rbx + AuditState.xstate_prev]
@@ -2124,10 +2125,10 @@ if_arch x86_64
         mov rdi, qword [rbx + AuditState.ktr_file + kio.KtrLinuxFile.fd]
         call kio.ktr_linux_close
     .ar_err_io:
-        mov eax, sch.REV_ERR_IO
+        mov rax, sch.REV_ERR_IO
         jmp .ar_ret_err
     .ar_err_inval:
-        mov eax, sch.REV_ERR_INVALID
+        mov rax, sch.REV_ERR_INVALID
     .ar_ret_err:
         add rsp, 416
         pop r15

@@ -477,7 +477,7 @@ if_arch x86_64
         lea rdi, [rel s_nl]
         mov esi, 1
         call _wr_str
-        mov eax, -1
+        mov rax, -1
         jmp .ec_ret
 
     .ec_rsi:
@@ -665,7 +665,7 @@ if_arch x86_64
         lea rdi, [rel s_nl]
         mov esi, 1
         call _wr_str
-        mov eax, -1
+        mov rax, -1
         jmp .ec_ret
 
     .ec_regs:
@@ -786,7 +786,7 @@ if_arch x86_64
         lea rdi, [rel s_nl]
         mov esi, 1
         call _wr_str
-        mov eax, -1
+        mov rax, -1
 
     .ec_ret:
         add rsp, 160

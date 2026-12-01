@@ -252,10 +252,10 @@ if_arch x86_64
         mov eax, sys.SYS_CLOSE
         syscall
     .qi_io_err:
-        mov eax, sch.REV_ERR_IO
+        mov rax, sch.REV_ERR_IO
         jmp .qi_ret
     .qi_inval:
-        mov eax, sch.REV_ERR_INVALID
+        mov rax, sch.REV_ERR_INVALID
     .qi_ret:
         add rsp, 368
         pop r15

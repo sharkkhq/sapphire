@@ -152,6 +152,10 @@ if_arch x86_64
         mov qword [rdi + 40], rax
         add r12, sch.QemuTcgEvent.SIZE
         mov qword [rel g_buf_pos], r12
+        mov rax, qword [rel g_emitted]
+        cmp rax, qword [rel g_max_events]
+        jb .pe_unlock
+        call _plug_flush_locked
     .pe_unlock:
         call _plug_unlock
         pop r12
@@ -199,7 +203,9 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 88                     // [rsp+0..47]=QemuTcgEvent, [rsp+48..71]=qemu_plugin_mem_value(24B)
+        // 5 pushes (40B) + ret (8B) + 80B = 128B (16-byte aligned for C ABI calls!)
+        // [rsp+0..47]=QemuTcgEvent, [rsp+48..71]=qemu_plugin_mem_value(24B), [rsp+72]=hwaddr
+        sub rsp, 80
         mov r12d, edi                   // vcpu_index
         mov r13d, esi                   // meminfo
         mov r14, rdx                    // vaddr
@@ -234,14 +240,14 @@ if_arch x86_64
         mov qword [rsp + sch.QemuTcgEvent.paddr], 0
         test rax, rax
         jz .cm_fill
-        push rax
+        mov qword [rsp + 72], rax
         mov rdi, rax
         call qemu_plugin_hwaddr_is_io
         test al, al
         jz .cm_phys
         or ebx, sch.QEMU_MEM_FL_IO
     .cm_phys:
-        pop rdi
+        mov rdi, qword [rsp + 72]
         call qemu_plugin_hwaddr_phys_addr
         mov qword [rsp + sch.QemuTcgEvent.paddr], rax
         or ebx, sch.QEMU_MEM_FL_PHYS
@@ -257,7 +263,7 @@ if_arch x86_64
         mov rdi, rsp
         call _plug_emit
 
-        add rsp, 88
+        add rsp, 80
         pop r15
         pop r14
         pop r13

@@ -255,7 +255,7 @@ if_arch x86_64
     .vr_mismatch_r15:
         mov r14, r15
     .vr_mismatch:
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
     .vr_fail_at:
         mov rcx, qword [rsp + 24]
         test rcx, rcx
@@ -263,10 +263,10 @@ if_arch x86_64
         mov qword [rcx], r14
         jmp .vr_ret
     .vr_inexact:
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
         jmp .vr_ret
     .vr_inval:
-        mov eax, sch.REV_ERR_INVALID
+        mov rax, sch.REV_ERR_INVALID
     .vr_ret:
         add rsp, 48
         pop r15

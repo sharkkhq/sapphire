@@ -253,10 +253,10 @@ if_arch x86_64
         pop rax
         jmp .co_ret
     .co_io_err:
-        mov eax, sch.REV_ERR_IO
+        mov rax, sch.REV_ERR_IO
         jmp .co_ret
     .co_inval:
-        mov eax, sch.REV_ERR_INVALID
+        mov rax, sch.REV_ERR_INVALID
     .co_ret:
         pop r14
         pop r13

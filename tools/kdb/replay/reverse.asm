@@ -265,13 +265,13 @@ if_arch x86_64
         xor eax, eax
         jmp .rrc_ret
     .rrc_corrupt:
-        mov eax, sch.REV_ERR_CORRUPT
+        mov rax, sch.REV_ERR_CORRUPT
         jmp .rrc_ret
     .rrc_inval:
-        mov eax, sch.REV_ERR_INVALID
+        mov rax, sch.REV_ERR_INVALID
         jmp .rrc_ret
     .rrc_io:
-        mov eax, sch.REV_ERR_IO
+        mov rax, sch.REV_ERR_IO
     .rrc_ret:
         add rsp, 112
         pop r14
@@ -491,7 +491,7 @@ if_arch x86_64
         xor eax, eax
         jmp .rk_ret
     .rk_inexact:
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
     .rk_ret:
         add rsp, 16
         pop r15
@@ -687,7 +687,7 @@ if_arch x86_64
     .as_inexact:
         mov dword [rbx + RevCtx.exact], 0
         mov dword [rbx + RevCtx.inexact_err], sch.REV_ERR_INEXACT
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
     .as_ret:
         add rsp, 32
         pop r15
@@ -1001,15 +1001,15 @@ if_arch x86_64
     .ro_refuse_inexact:
         mov dword [rbx + RevCtx.exact], 0
         mov dword [rbx + RevCtx.inexact_err], sch.REV_ERR_INEXACT
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
         jmp .ro_ret
     .ro_corrupt:
         mov dword [rbx + RevCtx.exact], 0
         mov dword [rbx + RevCtx.inexact_err], sch.REV_ERR_CORRUPT
-        mov eax, sch.REV_ERR_CORRUPT
+        mov rax, sch.REV_ERR_CORRUPT
         jmp .ro_ret
     .ro_inval:
-        mov eax, sch.REV_ERR_INVALID
+        mov rax, sch.REV_ERR_INVALID
     .ro_ret:
         add rsp, 128
         pop r15
@@ -1109,13 +1109,13 @@ if_arch x86_64
         xor eax, eax
         jmp .gt_ret
     .gt_inexact:
-        mov eax, dword [rbx + RevCtx.inexact_err]
-        test eax, eax
+        movsxd rax, dword [rbx + RevCtx.inexact_err]
+        test rax, rax
         js .gt_ret
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
         jmp .gt_ret
     .gt_bounds:
-        mov eax, sch.REV_ERR_BOUNDS
+        mov rax, sch.REV_ERR_BOUNDS
     .gt_ret:
         pop r14
         pop r13
@@ -1137,7 +1137,7 @@ if_arch x86_64
         dec rsi
         jmp rev_goto
     .sb_bounds:
-        mov eax, sch.REV_ERR_BOUNDS
+        mov rax, sch.REV_ERR_BOUNDS
         ret
 
     // rev_read_mem(rdi=RevCtx*, rsi=addr, rdx=out_buf, rcx=len) -> rax=REV_OK or neg_err
@@ -1217,10 +1217,10 @@ if_arch x86_64
         xor eax, eax
         jmp .rm_ret
     .rm_inexact:
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
         jmp .rm_ret
     .rm_unknown:
-        mov eax, sch.REV_ERR_UNKNOWN_MEM
+        mov rax, sch.REV_ERR_UNKNOWN_MEM
     .rm_ret:
         pop r14
         pop r13
@@ -1244,7 +1244,7 @@ if_arch x86_64
         mov qword [r8 + RevBp.len], rcx
         ret
     .ab_full:
-        mov eax, sch.REV_ERR_INVALID
+        mov rax, sch.REV_ERR_INVALID
         ret
 
     // rev_continue_backward(rdi=RevCtx*, rsi=out_reason_u32*, rdx=out_id_u32*) -> rax=REV_OK or REV_ERR_NOT_FOUND
@@ -1418,10 +1418,10 @@ if_arch x86_64
         jmp .cb_ret
 
     .cb_inexact:
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
         jmp .cb_ret
     .cb_not_found:
-        mov eax, sch.REV_ERR_NOT_FOUND
+        mov rax, sch.REV_ERR_NOT_FOUND
     .cb_ret:
         add rsp, 24
         pop r15
@@ -1496,10 +1496,10 @@ if_arch x86_64
         xor eax, eax
         jmp .lw_ret
     .lw_inexact:
-        mov eax, sch.REV_ERR_INEXACT
+        mov rax, sch.REV_ERR_INEXACT
         jmp .lw_ret
     .lw_nf:
-        mov eax, sch.REV_ERR_NOT_FOUND
+        mov rax, sch.REV_ERR_NOT_FOUND
     .lw_ret:
         add rsp, 64
         pop r14
