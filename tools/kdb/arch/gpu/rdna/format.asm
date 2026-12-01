@@ -113,8 +113,15 @@ str_mrt:        byte "mrt", 0
 str_mrtz:       byte "mrtz", 0
 str_pos:        byte "pos", 0
 str_param:      byte "param", 0
+str_prim:       byte "prim", 0
 str_dsb:        byte "dual_src_blend", 0
 str_inv_tgt:    byte "invalid_target_", 0
+str_lit_open:   byte "lit(0x", 0
+str_unorm:      byte " unorm", 0
+str_r128:       byte " r128", 0
+str_a16:        byte " a16", 0
+str_lwe:        byte " lwe", 0
+str_d16:        byte " d16", 0
 str_p10:        byte "p10", 0
 str_p20:        byte "p20", 0
 str_p0:         byte "p0", 0
@@ -678,6 +685,16 @@ rdna_fmt_op:
 
 .f_lit:
         mov rcx, qword [r12 + rt.RdnaOperand.imm]
+        cmp byte [r12 + rt.RdnaOperand.flags], 1
+        jne .f_lit_val
+        push rcx
+        lea rcx, [rel str_lit_open]
+        call rdna_fmt_str
+        pop rcx
+        call rdna_fmt_hex
+        mov cl, ')'
+        call rdna_fmt_ch
+        jmp .op_end
 .f_lit_val:
         push rcx
         lea rcx, [rel str_0x]
@@ -857,11 +874,13 @@ rdna_fmt_op:
         cmp ebx, 8
         je .exp_mrtz
         cmp ebx, 9
-        je .exp_null
+        je .exp_chk_null
         cmp ebx, 12
         jb .exp_inv
         cmp ebx, 16
         jbe .exp_pos
+        cmp ebx, 20
+        je .exp_prim
         cmp dword [r13 + rt.RdnaInsn.arch], rt.RDNA_ARCH_GFX1100
         jae .exp_g11_tgt
         cmp ebx, 32
@@ -869,10 +888,18 @@ rdna_fmt_op:
         cmp ebx, 63
         jbe .exp_param
         jmp .exp_inv
+.exp_chk_null:
+        cmp dword [r13 + rt.RdnaInsn.arch], rt.RDNA_ARCH_GFX1100
+        jae .exp_inv
+        jmp .exp_null
+.exp_prim:
+        lea rcx, [rel str_prim]
+        call rdna_fmt_str
+        jmp .op_end
 .exp_g11_tgt:
-        cmp ebx, 20
-        je .exp_dsb
         cmp ebx, 21
+        je .exp_dsb
+        cmp ebx, 22
         je .exp_dsb
 .exp_inv:
         lea rcx, [rel str_inv_tgt]
@@ -883,7 +910,7 @@ rdna_fmt_op:
 .exp_dsb:
         lea rcx, [rel str_dsb]
         call rdna_fmt_str
-        lea ecx, [ebx - 20]
+        lea ecx, [ebx - 21]
         call rdna_fmt_u64_dec
         jmp .op_end
 .exp_mrt:
@@ -1111,6 +1138,8 @@ rdna_format:
         je .mod_flat
         cmp eax, rt.RENC_MTBUF
         je .mod_flat
+        cmp eax, rt.RENC_SMEM
+        je .mod_smem
         jmp .mod_vop
 
 .mod_exp:
@@ -1192,6 +1221,132 @@ rdna_format:
         lea rcx, [rel str_dim_7]
 .mimg_dim_go:
         call rdna_fmt_str
+        // MIMG trailing flags in LLVM order: unorm, glc, slc, dlc, r128, a16, tfe, lwe, d16
+        mov ebx, dword [r12 + rt.RdnaInsn.raw0]
+        mov r13d, dword [r12 + rt.RdnaInsn.raw1]
+        cmp dword [r12 + rt.RdnaInsn.arch], rt.RDNA_ARCH_GFX1100
+        jae .mi_fl11
+        // GFX10: w0[12]=unorm, w0[13]=glc, w0[25]=slc, w0[7]=dlc, w0[15]=r128, w1[30]=a16, w0[16]=tfe, w0[17]=lwe, w1[31]=d16
+        test ebx, 0x1000
+        jz .mi10_glc
+        lea rcx, [rel str_unorm]
+        call rdna_fmt_str
+.mi10_glc:
+        test ebx, 0x2000
+        jz .mi10_slc
+        lea rcx, [rel str_glc]
+        call rdna_fmt_str
+.mi10_slc:
+        test ebx, 0x02000000
+        jz .mi10_dlc
+        lea rcx, [rel str_slc]
+        call rdna_fmt_str
+.mi10_dlc:
+        test ebx, 0x80
+        jz .mi10_r128
+        lea rcx, [rel str_dlc]
+        call rdna_fmt_str
+.mi10_r128:
+        test ebx, 0x8000
+        jz .mi10_a16
+        lea rcx, [rel str_r128]
+        call rdna_fmt_str
+.mi10_a16:
+        test r13d, 0x40000000
+        jz .mi10_tfe
+        lea rcx, [rel str_a16]
+        call rdna_fmt_str
+.mi10_tfe:
+        test ebx, 0x10000
+        jz .mi10_lwe
+        lea rcx, [rel str_tfe]
+        call rdna_fmt_str
+.mi10_lwe:
+        test ebx, 0x20000
+        jz .mi10_d16
+        lea rcx, [rel str_lwe]
+        call rdna_fmt_str
+.mi10_d16:
+        test r13d, 0x80000000
+        jz .finish
+        lea rcx, [rel str_d16]
+        call rdna_fmt_str
+        jmp .finish
+.mi_fl11:
+        // GFX11: w0[7]=unorm, w0[14]=glc, w0[12]=slc, w0[13]=dlc, w0[15]=r128, w0[16]=a16, w1[21]=tfe, w1[22]=lwe, w0[17]=d16
+        test ebx, 0x80
+        jz .mi11_glc
+        lea rcx, [rel str_unorm]
+        call rdna_fmt_str
+.mi11_glc:
+        test ebx, 0x4000
+        jz .mi11_slc
+        lea rcx, [rel str_glc]
+        call rdna_fmt_str
+.mi11_slc:
+        test ebx, 0x1000
+        jz .mi11_dlc
+        lea rcx, [rel str_slc]
+        call rdna_fmt_str
+.mi11_dlc:
+        test ebx, 0x2000
+        jz .mi11_r128
+        lea rcx, [rel str_dlc]
+        call rdna_fmt_str
+.mi11_r128:
+        test ebx, 0x8000
+        jz .mi11_a16
+        lea rcx, [rel str_r128]
+        call rdna_fmt_str
+.mi11_a16:
+        test ebx, 0x10000
+        jz .mi11_tfe
+        lea rcx, [rel str_a16]
+        call rdna_fmt_str
+.mi11_tfe:
+        test r13d, 0x00200000
+        jz .mi11_lwe
+        lea rcx, [rel str_tfe]
+        call rdna_fmt_str
+.mi11_lwe:
+        test r13d, 0x00400000
+        jz .mi11_d16
+        lea rcx, [rel str_lwe]
+        call rdna_fmt_str
+.mi11_d16:
+        test ebx, 0x20000
+        jz .finish
+        lea rcx, [rel str_d16]
+        call rdna_fmt_str
+        jmp .finish
+
+.mod_smem:
+        // SMEM: if op_count==3 and op2 is a register (not imm/null), emit offset:0x... / offset:-0x... if mod_extra!=0
+        cmp byte [r12 + rt.RdnaInsn.op_count], 3
+        jne .finish
+        movzx eax, byte [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2 + rt.RdnaOperand.kind]
+        cmp eax, rt.ROP_IMM_INT
+        je .finish
+        cmp eax, rt.ROP_SPECIAL
+        jne .sm_chk_off
+        cmp byte [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2 + rt.RdnaOperand.reg_class], rt.RRC_NULL
+        je .finish
+.sm_chk_off:
+        mov rbx, qword [r12 + rt.RdnaInsn.mod_extra]
+        test rbx, rbx
+        jz .finish
+        lea rcx, [rel str_offset]
+        call rdna_fmt_str
+        test rbx, rbx
+        jns .sm_off_pos
+        mov cl, '-'
+        call rdna_fmt_ch
+        neg rbx
+.sm_off_pos:
+        lea rcx, [rel str_0x]
+        call rdna_fmt_str
+        mov rcx, rbx
+        call rdna_fmt_hex
         jmp .finish
 
 .mod_ds:
@@ -1236,6 +1391,8 @@ rdna_format:
         call rdna_fmt_ch
         jmp .mfl_off
 .mt_fmt_num:
+        cmp ebx, 1                      // format:1 is default and omitted by LLVM
+        je .mfl_off
         lea rcx, [rel str_fmt_num]
         call rdna_fmt_str
         mov ecx, ebx
