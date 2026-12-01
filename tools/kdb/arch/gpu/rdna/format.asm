@@ -1078,6 +1078,14 @@ rdna_format:
         lea rcx, [rel str_comma]
         call rdna_fmt_str
 .op_no_comma:
+        // MIMG NSA op1: format coordinate list [vA, vB, ...] (last element may be v[X:Y] on GFX11 when count > 5)
+        cmp ebx, 1
+        jne .op_normal_ptr
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_MIMG
+        jne .op_normal_ptr
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_NSA
+        jnz .op_mimg_nsa
+.op_normal_ptr:
         imul rax, rbx, rt.RdnaOperand.SIZE
         lea rcx, [r12 + rt.RdnaInsn.ops + rax]
         // Apply GFX11 True16 .l/.h flag if VOP1/VOP2/VOPC and mod_extra2 bit ebx is set
@@ -1114,6 +1122,87 @@ rdna_format:
 .op_call:
         mov r8, r12
         call rdna_fmt_op
+        inc ebx
+        jmp .op_lp
+
+.op_mimg_nsa:
+        // r14d = total num_addr_dwords, r15d = max_slots (1 + 4*nsize), ebp = slot index k
+        movzx r14d, byte [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE + rt.RdnaOperand.count]
+        mov rax, qword [r12 + rt.RdnaInsn.mod_extra]
+        shr eax, 12
+        and eax, 3
+        lea r15d, [eax*4 + 1]           // max_slots (5 for nsize=1, 9 for nsize=2, 13 for nsize=3)
+        mov cl, '['
+        call rdna_fmt_ch
+        xor ebp, ebp
+.nsa_lp:
+        cmp ebp, r14d
+        jae .nsa_done
+        cmp ebp, r15d
+        jae .nsa_done
+        test ebp, ebp
+        jz .nsa_no_comma
+        lea rcx, [rel str_comma]
+        call rdna_fmt_str
+.nsa_no_comma:
+        // Fetch vaddr[ebp]: 0->raw1[7:0], 1..4->raw2 bytes 0..3, 5..8->raw3 bytes 0..3, 9..12->raw4 bytes 0..3
+        test ebp, ebp
+        jnz .nsa_gt0
+        movzx eax, byte [r12 + rt.RdnaInsn.raw1]
+        jmp .nsa_got_reg
+.nsa_gt0:
+        lea ecx, [ebp - 1]
+        cmp ecx, 4
+        jb .nsa_r2
+        cmp ecx, 8
+        jb .nsa_r3
+        sub ecx, 8
+        movzx eax, byte [r12 + rt.RdnaInsn.raw4 + rcx]
+        jmp .nsa_got_reg
+.nsa_r2:
+        movzx eax, byte [r12 + rt.RdnaInsn.raw2 + rcx]
+        jmp .nsa_got_reg
+.nsa_r3:
+        sub ecx, 4
+        movzx eax, byte [r12 + rt.RdnaInsn.raw3 + rcx]
+.nsa_got_reg:
+        // Check if this is the last slot (ebp == r15d - 1) and r14d > r15d -> range v[reg : reg + r14d - r15d]
+        lea ecx, [ebp + 1]
+        cmp ecx, r15d
+        jne .nsa_single
+        cmp r14d, r15d
+        jbe .nsa_single
+        push rax
+        mov cl, 'v'
+        call rdna_fmt_ch
+        mov cl, '['
+        call rdna_fmt_ch
+        pop rax
+        push rax
+        mov ecx, eax
+        call rdna_fmt_u64_dec
+        mov cl, ':'
+        call rdna_fmt_ch
+        pop rax
+        add eax, r14d
+        sub eax, r15d
+        mov ecx, eax
+        call rdna_fmt_u64_dec
+        mov cl, ']'
+        call rdna_fmt_ch
+        jmp .nsa_next
+.nsa_single:
+        push rax
+        mov cl, 'v'
+        call rdna_fmt_ch
+        pop rcx
+        call rdna_fmt_u64_dec
+.nsa_next:
+        inc ebp
+        jmp .nsa_lp
+.nsa_done:
+        mov cl, ']'
+        call rdna_fmt_ch
         inc ebx
         jmp .op_lp
 

@@ -3411,15 +3411,25 @@ rdna_dec_mem_group:
         jz .unknown
         lea r9, [rel rtbl.tbl_g10_mimg_leg]
         movzx ecx, byte [r9 + rax]
-        // GFX10 MIMG: d16 (w1[31]) is illegal on image_get_lod (96) and image_atomic_* (15..31)
+        // GFX10 MIMG: d16 (w1[31]) is illegal on pck loads/stores (2..5, 10..11), get_resinfo (14), atomics (15..31), get_lod (96)
         test r11d, 0x80000000
         jz .mi10_g16
         cmp eax, 96
         je .unknown
-        cmp eax, 15
-        jb .mi10_g16
+        cmp eax, 14
+        jb .mi10_d16_lo
         cmp eax, 31
         jbe .unknown
+        jmp .mi10_g16
+.mi10_d16_lo:
+        cmp eax, 2
+        jb .mi10_g16
+        cmp eax, 5
+        jbe .unknown
+        cmp eax, 10
+        je .unknown
+        cmp eax, 11
+        je .unknown
 .mi10_g16:
         // Check w0[0] (g16) against leg bit 0
         test ebx, 1
@@ -3538,8 +3548,13 @@ rdna_dec_mem_group:
         jb .mi_no_nsa
         mov edx, dword [r14 + 12]
         mov dword [r13 + rt.RdnaInsn.raw3], edx
+        cmp eax, 3
+        jb .mi_no_nsa
+        mov edx, dword [r14 + 16]
+        mov dword [r13 + rt.RdnaInsn.raw4], edx
 .mi_no_nsa:
-        // Normalize dmask (w0[11:8]) and dim (GFX10: w0[5:3], GFX11: w0[4:2]) into mod_extra = (dmask<<8)|(dim<<3)
+        // Normalize dmask (w0[11:8]), dim (GFX10: w0[5:3], GFX11: w0[4:2]), nsize (eax) into mod_extra = (nsize<<12)|(dmask<<8)|(dim<<3)
+        mov r8d, eax                    // save nsize (0..3)
         mov eax, ebx
         test r15d, r15d
         jnz .mi_dim11
@@ -3555,25 +3570,105 @@ rdna_dec_mem_group:
         mov ecx, ebx
         and ecx, 0x0F00
         or eax, ecx
+        shl r8d, 12
+        or eax, r8d
         mov qword [r13 + rt.RdnaInsn.mod_extra], rax
 
-        // vaddr count from dim: 0->1, 1->2, 2->3, 3->3, 4->2, 5->3, 6->3, 7->4
-        mov ebp, 1
-        cmp edx, 1
-        je .mi_va2
-        cmp edx, 4
-        je .mi_va2
-        cmp edx, 7
-        je .mi_va4
+        // Compute exact MIMG vaddr dword count from tbl_g10/g11_mimg_addr[op], dim(edx), a16, g16
+        movzx ecx, word [r13 + rt.RdnaInsn.opcode]
+        test r15d, r15d
+        jnz .mi_af11
+        lea r9, [rel rtbl.tbl_g10_mimg_addr]
+        jmp .mi_af_ld
+.mi_af11:
+        lea r9, [rel rtbl.tbl_g11_mimg_addr]
+.mi_af_ld:
+        movzx eax, byte [r9 + rcx]      // eax = addr_flags
+        test al, 0x80
+        jz .mi_va_calc
+        mov ebp, eax
+        and ebp, 0x0F                   // special fixed count (get_resinfo=1, bvh=11/12)
+        jmp .mi_va_ok
+.mi_va_calc:
+        // nc (coords) from dim(edx): 0->1, 1->2, 2->3, 3->3, 4->2, 5->3, 6->3, 7->4
+        // ng (grads)  from dim(edx): 0->1, 1->2, 2->3, 3->2, 4->1, 5->2, 6->2, 7->2
+        mov ecx, 1                      // nc
+        mov r8d, 1                      // ng
         test edx, edx
-        jz .mi_va_ok
-        mov ebp, 3
-        jmp .mi_va_ok
-.mi_va2:
-        mov ebp, 2
-        jmp .mi_va_ok
-.mi_va4:
-        mov ebp, 4
+        jz .mi_nc_ok
+        cmp edx, 1
+        je .mi_d1
+        cmp edx, 2
+        je .mi_d2
+        cmp edx, 4
+        je .mi_d4
+        cmp edx, 7
+        je .mi_d7
+        // dim 3, 5, 6 -> nc=3, ng=2
+        mov ecx, 3
+        mov r8d, 2
+        jmp .mi_nc_ok
+.mi_d1:
+        mov ecx, 2
+        mov r8d, 2
+        jmp .mi_nc_ok
+.mi_d2:
+        mov ecx, 3
+        mov r8d, 3
+        jmp .mi_nc_ok
+.mi_d4:
+        mov ecx, 2
+        mov r8d, 1
+        jmp .mi_nc_ok
+.mi_d7:
+        mov ecx, 4
+        mov r8d, 2
+.mi_nc_ok:
+        // ebp = fixed (o + b + c) = popcnt(eax & 7)
+        mov r9d, eax
+        and r9d, 7
+        popcnt ebp, r9d
+        // gradients (bit 3): if set, add 2*((ng+1)>>1) if g16 else 2*ng
+        test al, 0x08
+        jz .mi_va_coords
+        test al, 0x40                   // GFX11 *_g16 opcode
+        jnz .mi_va_g16
+        test r15d, r15d
+        jnz .mi_va_g32
+        test ebx, 1                     // GFX10 g16 = w0[0]
+        jnz .mi_va_g16
+.mi_va_g32:
+        shl r8d, 1
+        jmp .mi_va_gadd
+.mi_va_g16:
+        inc r8d
+        and r8d, ~1                     // 2 * ((ng + 1) >> 1)
+.mi_va_gadd:
+        add ebp, r8d
+.mi_va_coords:
+        // coords + l(bit4) + cl(bit5)
+        test al, 0x10
+        jz .mi_va_cl
+        inc ecx
+.mi_va_cl:
+        test al, 0x20
+        jz .mi_va_a16
+        inc ecx
+.mi_va_a16:
+        // If a16 (GFX10: w1[30], GFX11: w0[16]), coords = (ecx + 1) >> 1
+        test r15d, r15d
+        jnz .mi_a16_11
+        test r11d, 0x40000000
+        jz .mi_va_addc
+        jmp .mi_a16_pack
+.mi_a16_11:
+        test ebx, 0x10000
+        jz .mi_va_addc
+.mi_a16_pack:
+        inc ecx
+        shr ecx, 1
+.mi_va_addc:
+        add ebp, ecx
 .mi_va_ok:
 
         // vdata width: gather4* (shape low 5 bits == 4) uses 4; else popcnt(dmask) (default 1)
