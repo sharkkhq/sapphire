@@ -20,8 +20,9 @@ import "std/abi/linux.asm" as sys
 import "std/abi/wayland.asm" as wl
 import "std/mem.asm" as mem
 import "std/os/linux.asm" as linux
+import "xkb.asm" as xkb
 
-// Extra Wayland opcodes beyond std/abi/wayland.asm (verified against wayland.xml)
+// Extra Wayland opcodes beyond std/abi/wayland.asm (verified against wayland.xml, viewporter.xml, fractional-scale-v1.xml)
 GWL_SURF_REQ_SET_SCALE    = 8   // wl_surface.set_buffer_scale(i32) [since v3]
 GWL_SURF_REQ_DAMAGE_BUF   = 9   // wl_surface.damage_buffer(x, y, w, h) [since v4]
 GWL_SURF_EV_ENTER         = 0   // wl_surface.enter(output)
@@ -29,6 +30,14 @@ GWL_SURF_EV_PREF_SCALE    = 2   // wl_surface.preferred_buffer_scale(i32) [since
 GWL_OUTPUT_EV_SCALE       = 3   // wl_output.scale(i32) [since v2]
 GWL_KBD_EV_MODIFIERS      = 4   // wl_keyboard.modifiers(serial, dep, lat, lock, grp)
 GWL_PTR_EV_AXIS           = 4   // wl_pointer.axis(time, axis, value_fixed)
+GWL_VP_REQ_DESTROY        = 0   // wp_viewporter.destroy()
+GWL_VP_REQ_GET_VIEWPORT   = 1   // wp_viewporter.get_viewport(id, surface)
+GWL_VPORT_REQ_DESTROY     = 0   // wp_viewport.destroy()
+GWL_VPORT_REQ_SET_DEST    = 2   // wp_viewport.set_destination(w, h)
+GWL_FSM_REQ_DESTROY       = 0   // wp_fractional_scale_manager_v1.destroy()
+GWL_FSM_REQ_GET_FRAC      = 1   // wp_fractional_scale_manager_v1.get_fractional_scale(id, surface)
+GWL_FS_REQ_DESTROY        = 0   // wp_fractional_scale_v1.destroy()
+GWL_FS_EV_PREF_SCALE      = 0   // wp_fractional_scale_v1.preferred_scale(scale120)
 
 GWL_NUM_BUFS     = 3            // triple buffering
 GWL_MAX_OUTPUTS  = 4
@@ -57,6 +66,9 @@ GWL_F_CONFIGURED = 1 << 5
 GWL_F_HAS_KBD    = 1 << 6
 GWL_F_HAS_PTR    = 1 << 7
 GWL_F_HAS_DECOR  = 1 << 8
+GWL_F_HAS_VP     = 1 << 9
+GWL_F_HAS_FS     = 1 << 10
+GWL_F_FRAC_ACT   = 1 << 11
 
 struct GuiInputEvent
     ev_type: u32                // +0  GEV_*
@@ -128,16 +140,24 @@ struct GuiWlWindow
     fd_q_head:       u32        // +248 SCM_RIGHTS FIFO read index (0..7)
     fd_q_tail:       u32        // +252 SCM_RIGHTS FIFO write index (0..7)
     fd_q:            i32[8]     // +256..287 SCM_RIGHTS fd FIFO queue
-    has_xkb_custom:  u32        // +288 1 if custom XKB keymap (e.g. wtype) was parsed
-    _pad_xkb:        u32        // +292
-    xkb_ascii:       u8[256]    // +296..551 parsed XKB evdev->ASCII table
-    xkb_evdev:       u8[256]    // +552..807 parsed XKB evdev->special evdev keycode
-    events:          u8[512]    // +808..1319 GuiInputEvent[32]
-    rx_buf:          u8[GWL_RX_CAP] // +1320..17703
+    has_xkb_custom:  u32        // +288 1 if compiled XKB keymap is active
+    scale120:        u32        // +292 fractional scale in 120ths (120=1.0, 150=1.25, 180=1.5, 210=1.75, 240=2.0)
+    vp_name:         u32        // +296 wp_viewporter global name
+    fs_name:         u32        // +300 wp_fractional_scale_manager_v1 global name
+    vp_mgr_id:       u32        // +304 bound wp_viewporter id
+    vp_id:           u32        // +308 wp_viewport id for WL_ID_SURFACE
+    fs_mgr_id:       u32        // +312 bound wp_fractional_scale_manager_v1 id
+    fs_id:           u32        // +316 wp_fractional_scale_v1 id for WL_ID_SURFACE
+    mods_locked:     u32        // +320 wl_keyboard.modifiers locked mask
+    kbd_group:       u32        // +324 wl_keyboard.modifiers active layout group
+    events:          u8[512]    // +328..839 GuiInputEvent[32]
+    xkb_km:          xkb.XkbKeymap // +840..12111 compiled XKB keymap (11272B)
+    rx_buf:          u8[GWL_RX_CAP] // +12112..28495
 end
-assert GuiWlWindow.SIZE == 17704
-assert GuiWlWindow.events == 808
-assert GuiWlWindow.rx_buf == 1320
+assert GuiWlWindow.SIZE == 28496
+assert GuiWlWindow.events == 328
+assert GuiWlWindow.xkb_km == 840
+assert GuiWlWindow.rx_buf == 12112
 
 // ---- Contracts ----
 contract gui_wl_env_lookup
@@ -184,7 +204,7 @@ contract gui_wl_parse_xkb
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 160
+    stack_max 352
     stack_net 0
 end
 
@@ -208,7 +228,7 @@ contract gui_wl_dispatch_one
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 448
+    stack_max 640
     stack_net 0
 end
 
@@ -216,7 +236,7 @@ contract gui_wl_poll
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 712
+    stack_max 912
     stack_net 0
 end
 
@@ -224,7 +244,7 @@ contract gui_wl_open
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1408
+    stack_max 1664
     stack_net 0
 end
 
@@ -276,6 +296,8 @@ gwl_s_xdg:      byte "xdg_wm_base", 0
 gwl_s_seat:     byte "wl_seat", 0
 gwl_s_out:      byte "wl_output", 0
 gwl_s_decor:    byte "zxdg_decoration_manager_v1", 0
+gwl_s_vp:       byte "wp_viewporter", 0
+gwl_s_fs:       byte "wp_fractional_scale_manager_v1", 0
 gwl_s_memfd:    byte "kdbgui-shm", 0
 gwl_s_env_disp: byte "WAYLAND_DISPLAY=", 0
 gwl_s_env_xdg:  byte "XDG_RUNTIME_DIR=", 0
@@ -392,19 +414,13 @@ gui_wl_evdev_to_ascii:
     ret
 
 // gui_wl_parse_xkb(rdi=GuiWlWindow*, esi=size)
-// Parses minimal synthetic XKB keymaps (e.g. wtype: `key <K1> { [ ... ] };`) from win->keymap_fd,
-// populating xkb_ascii/xkb_evdev, then unmaps and closes keymap_fd (zero fd leak).
+// Pops keymap fd from SCM_RIGHTS FIFO, mmaps it, compiles the full XKB keymap text
+// (xkb_keycodes, xkb_types, xkb_symbols, modifier_map) via xkb.xkb_compile, then unmaps and closes fd.
 gui_wl_parse_xkb:
-    frame save rbx, r12, r13, r14, r15, locals(map_ptr: u64, map_sz: u64), align 16
+    frame save rbx, r12, locals(map_ptr: u64, map_sz: u64), align 16
         mov rbx, rdi
         mov r12d, esi
         mov dword [rbx + GuiWlWindow.has_xkb_custom], 0
-
-        // Clear xkb_ascii and xkb_evdev (512 bytes = 64 qwords)
-        lea rdi, [rbx + GuiWlWindow.xkb_ascii]
-        xor eax, eax
-        mov ecx, 64
-        rep stosq
 
         // Pop 1 fd from SCM_RIGHTS FIFO queue
         mov eax, [rbx + GuiWlWindow.fd_q_head]
@@ -421,7 +437,7 @@ gui_wl_parse_xkb:
         push r8                     // save fd for close at end
         test r12d, r12d
         jz .close_fd
-        cmp r12d, 65536
+        cmp r12d, 262144            // up to 256 KiB compiled XKB keymap
         ja .close_fd
 
         mov [rsp + frame.map_sz + 8], r12
@@ -435,373 +451,14 @@ gui_wl_parse_xkb:
         cmp rax, -4095
         jae .close_fd
         mov [rsp + frame.map_ptr + 8], rax
-        mov r13, rax                // base
-        xor r14d, r14d              // i = 0
 
-        // Scan for "<K<digits>>" followed by '{' ... '[' (matches xkb_symbols regardless of whitespace)
-    .scan:
-        lea rax, [r14 + 8]
-        cmp rax, r12
-        jae .unmap
-        cmp byte [r13 + r14], '<'
-        jne .scan_nxt
-        cmp byte [r13 + r14 + 1], 'K'
-        jne .scan_nxt
+        // Compile full XKB keymap text into win->xkb_km
+        lea rdi, [rbx + GuiWlWindow.xkb_km]
+        mov rsi, rax
+        mov rdx, r12
+        call xkb.xkb_compile
+        mov [rbx + GuiWlWindow.has_xkb_custom], eax
 
-        // Parse decimal keycode n after "<K"
-        add r14, 2
-        xor r15d, r15d              // n
-    .num_lp:
-        cmp r14, r12
-        jae .unmap
-        movzx eax, byte [r13 + r14]
-        cmp al, '0'
-        jb .num_done
-        cmp al, '9'
-        ja .num_done
-        imul r15d, 10
-        sub eax, '0'
-        add r15d, eax
-        add r14, 1
-        jmp .num_lp
-    .num_done:
-        cmp byte [r13 + r14], '>'
-        jne .scan_nxt
-        cmp r15d, 255
-        ja .scan_nxt
-        test r15d, r15d
-        jz .scan_nxt
-        add r14, 1
-
-        // Skip whitespace and require '{' (distinguishes xkb_symbols from xkb_keycodes '= 9;')
-    .skip_ws1:
-        cmp r14, r12
-        jae .unmap
-        movzx eax, byte [r13 + r14]
-        cmp al, ' '
-        je .ws1_inc
-        cmp al, 9
-        jne .chk_lbrace
-    .ws1_inc:
-        add r14, 1
-        jmp .skip_ws1
-    .chk_lbrace:
-        cmp al, '{'
-        jne .scan_nxt
-        add r14, 1
-
-        // Find '[' within next 64 bytes
-        xor ecx, ecx
-    .find_lb:
-        cmp r14, r12
-        jae .unmap
-        cmp ecx, 64
-        jae .scan_nxt
-        cmp byte [r13 + r14], '['
-        je .got_lb
-        add r14, 1
-        add ecx, 1
-        jmp .find_lb
-    .got_lb:
-        add r14, 1
-        // Skip spaces
-    .skip_sp:
-        cmp r14, r12
-        jae .unmap
-        movzx eax, byte [r13 + r14]
-        cmp al, ' '
-        je .sp_inc
-        cmp al, 9
-        jne .tok_start
-    .sp_inc:
-        add r14, 1
-        jmp .skip_sp
-
-    .tok_start:
-        mov r8, r14                 // tok start
-    .tok_end:
-        cmp r14, r12
-        jae .tok_eval
-        movzx eax, byte [r13 + r14]
-        cmp al, ' '
-        je .tok_eval
-        cmp al, ']'
-        je .tok_eval
-        cmp al, ','
-        je .tok_eval
-        cmp al, 10
-        je .tok_eval
-        add r14, 1
-        jmp .tok_end
-
-    .tok_eval:
-        mov r9, r14
-        sub r9, r8                  // tok_len
-        test r9, r9
-        jz .scan_nxt
-        lea r10, [r13 + r8]         // tok_ptr
-
-        // 1-char token -> direct ASCII
-        cmp r9, 1
-        jne .chk_uhex
-        mov al, [r10]
-        mov [rbx + GuiWlWindow.xkb_ascii + r15], al
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-
-    .chk_uhex:
-        // "0x..." hex X11/XKB keysym (e.g. wtype emits 0x76 for 'v', 0xff0d for Return)
-        cmp r9, 3
-        jb .chk_named
-        cmp byte [r10], '0'
-        jne .chk_u_pref
-        cmp byte [r10 + 1], 'x'
-        jne .chk_named
-        xor eax, eax
-        mov ecx, 2
-    .hx_lp:
-        cmp rcx, r9
-        jae .hx_done
-        movzx edx, byte [r10 + rcx]
-        cmp dl, '0'
-        jb .chk_named
-        cmp dl, '9'
-        jbe .hx_d
-        cmp dl, 'A'
-        jb .chk_named
-        cmp dl, 'F'
-        jbe .hx_u
-        cmp dl, 'a'
-        jb .chk_named
-        cmp dl, 'f'
-        ja .chk_named
-        sub dl, 'a' - 10
-        jmp .hx_add
-    .hx_u:
-        sub dl, 'A' - 10
-        jmp .hx_add
-    .hx_d:
-        sub dl, '0'
-    .hx_add:
-        shl eax, 4
-        or eax, edx
-        add rcx, 1
-        jmp .hx_lp
-    .hx_done:
-        // Printable ASCII 0x20..0x7E
-        cmp eax, 0x20
-        jb .hx_spec
-        cmp eax, 0x7E
-        ja .hx_spec
-        mov [rbx + GuiWlWindow.xkb_ascii + r15], al
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_spec:
-        // Common X11 special keysyms (0xFFxx)
-        cmp eax, 0xFF0D             // Return
-        jne .hx_esc
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 28
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 13
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_esc:
-        cmp eax, 0xFF1B             // Escape
-        jne .hx_tab
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 1
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 27
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_tab:
-        cmp eax, 0xFF09             // Tab
-        jne .hx_bs
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 15
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 9
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_bs:
-        cmp eax, 0xFF08             // BackSpace
-        jne .hx_left
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 14
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 8
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_left:
-        cmp eax, 0xFF51             // Left
-        jne .hx_up
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 105
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_up:
-        cmp eax, 0xFF52             // Up
-        jne .hx_right
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 103
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_right:
-        cmp eax, 0xFF53             // Right
-        jne .hx_down
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 106
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .hx_down:
-        cmp eax, 0xFF54             // Down
-        jne .scan_nxt
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 108
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-
-    .chk_u_pref:
-        // "Uxxxx" (5 chars) -> Unicode hex codepoint
-        cmp r9, 5
-        jne .chk_named
-        cmp byte [r10], 'U'
-        jne .chk_named
-        xor eax, eax
-        mov ecx, 1
-    .uh_lp:
-        cmp ecx, 5
-        jae .uh_done
-        movzx edx, byte [r10 + rcx]
-        cmp dl, '0'
-        jb .chk_named
-        cmp dl, '9'
-        jbe .uh_d
-        cmp dl, 'A'
-        jb .chk_named
-        cmp dl, 'F'
-        jbe .uh_u
-        cmp dl, 'a'
-        jb .chk_named
-        cmp dl, 'f'
-        ja .chk_named
-        sub dl, 'a' - 10
-        jmp .uh_add
-    .uh_u:
-        sub dl, 'A' - 10
-        jmp .uh_add
-    .uh_d:
-        sub dl, '0'
-    .uh_add:
-        shl eax, 4
-        or eax, edx
-        add ecx, 1
-        jmp .uh_lp
-    .uh_done:
-        cmp eax, 0x20
-        jb .scan_nxt
-        cmp eax, 0x7E
-        ja .scan_nxt
-        mov [rbx + GuiWlWindow.xkb_ascii + r15], al
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-
-    .chk_named:
-        movzx eax, byte [r10]
-        // "Return" (6)
-        cmp r9, 6
-        jne .cn_tab
-        cmp al, 'R'
-        jne .cn_esc
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 28
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 13
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_esc:
-        // "Escape" (6)
-        cmp al, 'E'
-        jne .scan_nxt
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 1
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 27
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_tab:
-        // "Tab" (3)
-        cmp r9, 3
-        jne .cn_bs
-        cmp al, 'T'
-        jne .scan_nxt
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 15
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 9
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_bs:
-        // "BackSpace" (9)
-        cmp r9, 9
-        jne .cn_2
-        cmp al, 'B'
-        jne .scan_nxt
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 14
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], 8
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_2:
-        // "Up" (2)
-        cmp r9, 2
-        jne .cn_4
-        cmp al, 'U'
-        jne .scan_nxt
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 103
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_4:
-        // "Down" / "Left" / "plus" (4)
-        cmp r9, 4
-        jne .cn_5
-        cmp al, 'D'
-        jne .cn_left
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 108
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_left:
-        cmp al, 'L'
-        jne .cn_plus
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 105
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_plus:
-        cmp al, 'p'
-        jne .scan_nxt
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], '+'
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_5:
-        // "Right" / "minus" / "equal" / "colon" / "space" (5)
-        cmp r9, 5
-        jne .scan_nxt
-        cmp al, 'R'
-        jne .cn_min
-        mov byte [rbx + GuiWlWindow.xkb_evdev + r15], 106
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_min:
-        cmp al, 'm'
-        jne .cn_eq
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], '-'
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_eq:
-        cmp al, 'e'
-        jne .cn_col
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], '='
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_col:
-        cmp al, 'c'
-        jne .cn_spc
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], ':'
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-        jmp .scan_nxt
-    .cn_spc:
-        cmp al, 's'
-        jne .scan_nxt
-        mov byte [rbx + GuiWlWindow.xkb_ascii + r15], ' '
-        mov dword [rbx + GuiWlWindow.has_xkb_custom], 1
-
-    .scan_nxt:
-        add r14, 1
-        jmp .scan
-
-    .unmap:
         mov rdi, [rsp + frame.map_ptr + 8]
         mov rsi, [rsp + frame.map_sz + 8]
         call linux.munmap
@@ -937,16 +594,25 @@ gui_wl_create_shm:
         // Destroy any existing SHM pool first (no leaks)
         call gui_wl_destroy_shm
 
-        // Compute physical dims
+        // Compute physical dims from scale120: (logical * scale120 + 60) / 120
+        mov r8d, [rbx + GuiWlWindow.scale120]
+        mov r9d, 120
         mov eax, [rbx + GuiWlWindow.logical_w]
-        imul eax, [rbx + GuiWlWindow.scale]
+        imul eax, r8d
+        add eax, 60
+        xor edx, edx
+        div r9d
         mov [rbx + GuiWlWindow.phys_w], eax
-        mov ecx, [rbx + GuiWlWindow.logical_h]
-        imul ecx, [rbx + GuiWlWindow.scale]
-        mov [rbx + GuiWlWindow.phys_h], ecx
+        mov r12d, eax
+        mov eax, [rbx + GuiWlWindow.logical_h]
+        imul eax, r8d
+        add eax, 60
+        xor edx, edx
+        div r9d
+        mov [rbx + GuiWlWindow.phys_h], eax
+        mov ecx, eax
 
         // frame_bytes = phys_w * phys_h * 4
-        mov r12d, eax
         imul r12, rcx
         shl r12, 2
         test r12, r12
@@ -1036,7 +702,44 @@ gui_wl_create_shm:
         jmp .mk_buf
 
     .set_scale:
-        // Send wl_surface.set_buffer_scale(scale) if compositor version >= 3
+        // If wp_viewport is active: use buffer_scale=1 + wp_viewport.set_destination(logical_w, logical_h)
+        // so fractional scales (1.25/1.5/1.75) and integer scales both map 1:1 to physical pixels!
+        mov eax, [rbx + GuiWlWindow.vp_id]
+        test eax, eax
+        jz .set_int_scale
+
+        cmp dword [rbx + GuiWlWindow.comp_ver], 3
+        jb .set_vp_dest
+        mov dword [rsp + frame.tx + 0], wl.WL_ID_SURFACE
+        mov dword [rsp + frame.tx + 4], (12 << 16) | GWL_SURF_REQ_SET_SCALE
+        mov dword [rsp + frame.tx + 8], 1
+        mov edi, [rbx + GuiWlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 12
+        mov ecx, -1
+        call gui_wl_send_raw
+        test rax, rax
+        js .fail
+
+    .set_vp_dest:
+        mov eax, [rbx + GuiWlWindow.vp_id]
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (16 << 16) | GWL_VPORT_REQ_SET_DEST
+        mov eax, [rbx + GuiWlWindow.logical_w]
+        mov [rsp + frame.tx + 8], eax
+        mov eax, [rbx + GuiWlWindow.logical_h]
+        mov [rsp + frame.tx + 12], eax
+        mov edi, [rbx + GuiWlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 16
+        mov ecx, -1
+        call gui_wl_send_raw
+        test rax, rax
+        js .fail
+        jmp .ok
+
+    .set_int_scale:
+        // Fallback without wp_viewporter: wl_surface.set_buffer_scale(scale) if compositor v3+
         cmp dword [rbx + GuiWlWindow.comp_ver], 3
         jb .ok
         mov dword [rsp + frame.tx + 0], wl.WL_ID_SURFACE
@@ -1120,7 +823,7 @@ gui_wl_dispatch_one:
         mov ecx, [r12 + rax]        // version
         lea rdi, [r12 + 16]
 
-        // wl_compositor (14 bytes)
+        // wl_compositor (14 bytes) / wp_viewporter (14 bytes)
         cmp r11d, 14
         jne .chk_shm
         lea rsi, [rel gwl_s_comp]
@@ -1131,7 +834,7 @@ gui_wl_dispatch_one:
         pop rcx
         pop r10
         test rax, rax
-        jz .ok
+        jz .chk_vp14
         mov [rbx + GuiWlWindow.comp_name], r10d
         cmp ecx, 6
         jbe .cv_ok
@@ -1139,6 +842,18 @@ gui_wl_dispatch_one:
     .cv_ok:
         mov [rbx + GuiWlWindow.comp_ver], ecx
         or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_COMP
+        jmp .ok
+    .chk_vp14:
+        lea rdi, [r12 + 16]
+        lea rsi, [rel gwl_s_vp]
+        mov edx, 14
+        push r10
+        call mem.eq
+        pop r10
+        test rax, rax
+        jz .ok
+        mov [rbx + GuiWlWindow.vp_name], r10d
+        or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_VP
         jmp .ok
 
     .chk_shm:
@@ -1221,7 +936,7 @@ gui_wl_dispatch_one:
 
     .chk_decor:
         cmp r11d, 27
-        jne .ok
+        jne .chk_fs
         lea rsi, [rel gwl_s_decor]
         mov edx, 27
         push r10
@@ -1231,6 +946,21 @@ gui_wl_dispatch_one:
         jz .ok
         mov [rbx + GuiWlWindow.decor_name], r10d
         or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_DECOR
+        jmp .ok
+
+    .chk_fs:
+        // wp_fractional_scale_manager_v1 (31 bytes incl NUL)
+        cmp r11d, 31
+        jne .ok
+        lea rsi, [rel gwl_s_fs]
+        mov edx, 31
+        push r10
+        call mem.eq
+        pop r10
+        test rax, rax
+        jz .ok
+        mov [rbx + GuiWlWindow.fs_name], r10d
+        or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_FS
         jmp .ok
 
     .chk_sync_cb:
@@ -1251,11 +981,45 @@ gui_wl_dispatch_one:
         jmp .ok
 
     .chk_surface:
+        // 2b. wp_fractional_scale_v1.preferred_scale(scale120) [op 0]
+        mov eax, [rbx + GuiWlWindow.fs_id]
+        test eax, eax
+        jz .chk_surf_ev
+        cmp r8d, eax
+        jne .chk_surf_ev
+        test r9d, r9d
+        jnz .ok
+        cmp r13d, 12
+        jb .ok
+        cmp dword [rbx + GuiWlWindow.scale_override], 0
+        jne .ok
+        mov eax, [r12 + 8]          // scale120 (120=1.0, 150=1.25, 180=1.5, 210=1.75, 240=2.0)
+        cmp eax, 60
+        jb .ok
+        cmp eax, 480
+        jbe .fs_rng
+        mov eax, 480
+    .fs_rng:
+        or dword [rbx + GuiWlWindow.flags], GWL_F_FRAC_ACT
+        cmp eax, [rbx + GuiWlWindow.scale120]
+        je .ok
+        mov [rbx + GuiWlWindow.scale120], eax
+        lea eax, [eax + 60]
+        xor edx, edx
+        mov ecx, 120
+        div ecx
+        mov [rbx + GuiWlWindow.scale], eax
+        mov dword [rbx + GuiWlWindow.resized], 1
+        jmp .ok
+
+    .chk_surf_ev:
         // 3. wl_surface events: enter(output) [op 0], preferred_buffer_scale(factor) [op 2]
         cmp r8d, wl.WL_ID_SURFACE
         jne .chk_xdg_wm
         cmp dword [rbx + GuiWlWindow.scale_override], 0
         jne .ok
+        test dword [rbx + GuiWlWindow.flags], GWL_F_FRAC_ACT
+        jnz .ok                     // wp_fractional_scale_v1 takes precedence
         cmp r9d, GWL_SURF_EV_PREF_SCALE
         jne .chk_surf_enter
         cmp r13d, 12
@@ -1285,9 +1049,11 @@ gui_wl_dispatch_one:
         jle .sc_rng
         mov eax, 4
     .sc_rng:
-        cmp eax, [rbx + GuiWlWindow.scale]
+        imul ecx, eax, 120
+        cmp ecx, [rbx + GuiWlWindow.scale120]
         je .ok
         mov [rbx + GuiWlWindow.scale], eax
+        mov [rbx + GuiWlWindow.scale120], ecx
         mov dword [rbx + GuiWlWindow.resized], 1
         jmp .ok
 
@@ -1454,6 +1220,10 @@ gui_wl_dispatch_one:
         mov eax, [r12 + 12]         // mods_depressed
         or eax, [r12 + 16]          // mods_latched
         mov [rbx + GuiWlWindow.mods], eax
+        mov eax, [r12 + 20]         // mods_locked
+        mov [rbx + GuiWlWindow.mods_locked], eax
+        mov eax, [r12 + 24]         // group
+        mov [rbx + GuiWlWindow.kbd_group], eax
         jmp .ok
     .chk_kbd_key:
         cmp r9d, wl.WL_KEYBOARD_EV_KEY
@@ -1464,17 +1234,34 @@ gui_wl_dispatch_one:
         mov ecx, [r12 + 20]         // state (1=press, 0=release)
         cmp ecx, 1
         jne .ok                     // only queue presses
-        // Check custom parsed XKB map first (for wtype virtual keyboards)
+        // Resolve via compiled XKB keymap first (full multi-layout + modifiers + wtype)
         cmp dword [rbx + GuiWlWindow.has_xkb_custom], 0
         je .kbd_us
-        cmp edx, 255
-        ja .kbd_us
-        movzx eax, byte [rbx + GuiWlWindow.xkb_ascii + rdx]
-        movzx r9d, byte [rbx + GuiWlWindow.xkb_evdev + rdx]
-        mov r10d, eax
-        or r10d, r9d
+        lea rdi, [rbx + GuiWlWindow.xkb_km]
+        mov esi, edx
+        mov r8d, [rbx + GuiWlWindow.mods]
+        or r8d, [rbx + GuiWlWindow.mods_locked]
+        mov ecx, [rbx + GuiWlWindow.kbd_group]
+        push rdx
+        mov edx, r8d
+        call xkb.xkb_lookup
+        pop rdx
+        test eax, eax
         jz .kbd_us
-        mov edx, r9d                // use mapped special evdev (0 if pure ASCII)
+        test eax, xkb.XKB_SP_FLAG
+        jz .kbd_xkb_ch
+        // Special key: low 8 bits = evdev, bits 8..15 = ascii
+        mov edx, eax
+        and edx, 0xFF
+        shr eax, 8
+        and eax, 0xFF
+        jmp .kbd_emit
+    .kbd_xkb_ch:
+        // Character codepoint from XKB: clear evdev so gui_handle_event uses mapped char
+        xor edx, edx
+        cmp eax, 0xFF
+        jbe .kbd_emit
+        xor eax, eax
         jmp .kbd_emit
     .kbd_us:
         mov edi, edx
@@ -1619,9 +1406,13 @@ gui_wl_dispatch_one:
         mov [rbx + GuiWlWindow.out_scale + rcx * 4], eax
         cmp dword [rbx + GuiWlWindow.scale_override], 0
         jne .ok
-        cmp eax, [rbx + GuiWlWindow.scale]
+        test dword [rbx + GuiWlWindow.flags], GWL_F_FRAC_ACT
+        jnz .ok
+        imul ecx, eax, 120
+        cmp ecx, [rbx + GuiWlWindow.scale120]
         je .ok
         mov [rbx + GuiWlWindow.scale], eax
+        mov [rbx + GuiWlWindow.scale120], ecx
         mov dword [rbx + GuiWlWindow.resized], 1
         jmp .ok
 
@@ -1836,14 +1627,36 @@ gui_wl_open:
         mov [rbx + GuiWlWindow.pending_w], r13d
         mov [rbx + GuiWlWindow.pending_h], r14d
         mov dword [rbx + GuiWlWindow.scale], 1
+        mov dword [rbx + GuiWlWindow.scale120], 120
         test r15d, r15d
         jz .no_sc_ov
+        cmp r15d, 60
+        jae .sc_ov_frac
         cmp r15d, 4
         jbe .sc_ov_ok
         mov r15d, 4
     .sc_ov_ok:
         mov [rbx + GuiWlWindow.scale], r15d
+        imul eax, r15d, 120
+        mov [rbx + GuiWlWindow.scale120], eax
         mov [rbx + GuiWlWindow.scale_override], r15d
+        jmp .no_sc_ov
+    .sc_ov_frac:
+        cmp r15d, 120
+        jae .sc_ov_fhi
+        mov r15d, 120
+    .sc_ov_fhi:
+        cmp r15d, 480
+        jbe .sc_ov_fok
+        mov r15d, 480
+    .sc_ov_fok:
+        mov [rbx + GuiWlWindow.scale120], r15d
+        mov [rbx + GuiWlWindow.scale_override], r15d
+        lea eax, [r15d + 60]
+        xor edx, edx
+        mov ecx, 120
+        div ecx
+        mov [rbx + GuiWlWindow.scale], eax
     .no_sc_ov:
         mov dword [rbx + GuiWlWindow.next_id], 10   // strictly sequential after static IDs 1..9
 
@@ -2088,6 +1901,94 @@ gui_wl_open:
         jmp .bo_lp
 
     .mk_surf:
+        // 7. Bind wp_viewporter (v1) + get_viewport(WL_ID_SURFACE) for crisp fractional scaling
+        test dword [rbx + GuiWlWindow.flags], GWL_F_HAS_VP
+        jz .bind_fs
+        mov r8d, [rbx + GuiWlWindow.next_id]
+        add dword [rbx + GuiWlWindow.next_id], 1
+        mov [rbx + GuiWlWindow.vp_mgr_id], r8d
+        mov dword [rsp + frame.tx + 0], wl.WL_ID_REGISTRY
+        mov dword [rsp + frame.tx + 4], (40 << 16) | wl.WL_REGISTRY_REQ_BIND
+        mov eax, [rbx + GuiWlWindow.vp_name]
+        mov [rsp + frame.tx + 8], eax
+        mov dword [rsp + frame.tx + 12], 14         // "wp_viewporter\0"
+        mov dword [rsp + frame.tx + 16], 0x765F7077 // "wp_v"
+        mov dword [rsp + frame.tx + 20], 0x70776569 // "iewp"
+        mov dword [rsp + frame.tx + 24], 0x6574726F // "orte"
+        mov dword [rsp + frame.tx + 28], 0x00000072 // "r\0\0\0"
+        mov dword [rsp + frame.tx + 32], 1          // v1
+        mov [rsp + frame.tx + 36], r8d
+        mov edi, [rbx + GuiWlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 40
+        mov ecx, -1
+        call gui_wl_send_raw
+        test rax, rax
+        js .fail
+
+        mov r9d, [rbx + GuiWlWindow.next_id]
+        add dword [rbx + GuiWlWindow.next_id], 1
+        mov [rbx + GuiWlWindow.vp_id], r9d
+        mov eax, [rbx + GuiWlWindow.vp_mgr_id]
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (16 << 16) | GWL_VP_REQ_GET_VIEWPORT
+        mov [rsp + frame.tx + 8], r9d
+        mov dword [rsp + frame.tx + 12], wl.WL_ID_SURFACE
+        mov edi, [rbx + GuiWlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 16
+        mov ecx, -1
+        call gui_wl_send_raw
+        test rax, rax
+        js .fail
+
+    .bind_fs:
+        // 8. Bind wp_fractional_scale_manager_v1 (v1) + get_fractional_scale(WL_ID_SURFACE)
+        test dword [rbx + GuiWlWindow.flags], GWL_F_HAS_FS
+        jz .set_title
+        mov r8d, [rbx + GuiWlWindow.next_id]
+        add dword [rbx + GuiWlWindow.next_id], 1
+        mov [rbx + GuiWlWindow.fs_mgr_id], r8d
+        mov dword [rsp + frame.tx + 0], wl.WL_ID_REGISTRY
+        mov dword [rsp + frame.tx + 4], (56 << 16) | wl.WL_REGISTRY_REQ_BIND
+        mov eax, [rbx + GuiWlWindow.fs_name]
+        mov [rsp + frame.tx + 8], eax
+        mov dword [rsp + frame.tx + 12], 31         // "wp_fractional_scale_manager_v1\0"
+        mov dword [rsp + frame.tx + 16], 0x665F7077 // "wp_f"
+        mov dword [rsp + frame.tx + 20], 0x74636172 // "ract"
+        mov dword [rsp + frame.tx + 24], 0x616E6F69 // "iona"
+        mov dword [rsp + frame.tx + 28], 0x63735F6C // "l_sc"
+        mov dword [rsp + frame.tx + 32], 0x5F656C61 // "ale_"
+        mov dword [rsp + frame.tx + 36], 0x616E616D // "mana"
+        mov dword [rsp + frame.tx + 40], 0x5F726567 // "ger_"
+        mov dword [rsp + frame.tx + 44], 0x00003176 // "v1\0\0"
+        mov dword [rsp + frame.tx + 48], 1          // v1
+        mov [rsp + frame.tx + 52], r8d
+        mov edi, [rbx + GuiWlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 56
+        mov ecx, -1
+        call gui_wl_send_raw
+        test rax, rax
+        js .fail
+
+        mov r9d, [rbx + GuiWlWindow.next_id]
+        add dword [rbx + GuiWlWindow.next_id], 1
+        mov [rbx + GuiWlWindow.fs_id], r9d
+        mov eax, [rbx + GuiWlWindow.fs_mgr_id]
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (16 << 16) | GWL_FSM_REQ_GET_FRAC
+        mov [rsp + frame.tx + 8], r9d
+        mov dword [rsp + frame.tx + 12], wl.WL_ID_SURFACE
+        mov edi, [rbx + GuiWlWindow.fd]
+        lea rsi, [rsp + frame.tx]
+        mov edx, 16
+        mov ecx, -1
+        call gui_wl_send_raw
+        test rax, rax
+        js .fail
+
+    .set_title:
 
         // Set xdg_toplevel.title
         mov r12, [rsp + frame.title]
@@ -2350,11 +2251,35 @@ gui_wl_commit:
         mov dword [rsp + frame.tx + 0], wl.WL_ID_SURFACE
         cmp dword [rbx + GuiWlWindow.comp_ver], 4
         jb .dmg_log
-        mov ecx, [rbx + GuiWlWindow.scale]
-        imul r8d, ecx
-        imul r9d, ecx
-        imul r10d, ecx
-        imul r11d, ecx
+        // Scale damage rect by scale120/120 (rounded outward to cover all physical pixels)
+        mov ecx, [rbx + GuiWlWindow.scale120]
+        mov eax, r8d
+        add r10d, r8d               // x1
+        imul eax, ecx
+        xor edx, edx
+        mov edi, 120
+        div edi
+        mov r8d, eax                // px_x0
+        mov eax, r10d
+        imul eax, ecx
+        add eax, 119
+        xor edx, edx
+        div edi
+        sub eax, r8d
+        mov r10d, eax               // px_w
+        mov eax, r9d
+        add r11d, r9d               // y1
+        imul eax, ecx
+        xor edx, edx
+        div edi
+        mov r9d, eax                // px_y0
+        mov eax, r11d
+        imul eax, ecx
+        add eax, 119
+        xor edx, edx
+        div edi
+        sub eax, r9d
+        mov r11d, eax               // px_h
         mov dword [rsp + frame.tx + 4], (24 << 16) | GWL_SURF_REQ_DAMAGE_BUF
         jmp .dmg_wr
     .dmg_log:
@@ -2428,8 +2353,33 @@ gui_wl_close:
         mov rdi, rbx
         call gui_wl_destroy_shm
         mov edi, [rbx + GuiWlWindow.fd]
-        cmp edi, 0
-        jl .ok
+        test edi, edi
+        js .ok
+        // Destroy fractional_scale and viewport objects if bound
+        mov eax, [rbx + GuiWlWindow.fs_id]
+        test eax, eax
+        jz .cl_vp
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (8 << 16) | GWL_FS_REQ_DESTROY
+        lea rsi, [rsp + frame.tx]
+        mov edx, 8
+        mov ecx, -1
+        call gui_wl_send_raw
+        mov dword [rbx + GuiWlWindow.fs_id], 0
+    .cl_vp:
+        mov eax, [rbx + GuiWlWindow.vp_id]
+        test eax, eax
+        jz .cl_surf
+        mov edi, [rbx + GuiWlWindow.fd]
+        mov [rsp + frame.tx + 0], eax
+        mov dword [rsp + frame.tx + 4], (8 << 16) | GWL_VPORT_REQ_DESTROY
+        lea rsi, [rsp + frame.tx]
+        mov edx, 8
+        mov ecx, -1
+        call gui_wl_send_raw
+        mov dword [rbx + GuiWlWindow.vp_id], 0
+    .cl_surf:
+        mov edi, [rbx + GuiWlWindow.fd]
         // Destroy toplevel, xdg_surface, surface cleanly
         mov dword [rsp + frame.tx + 0], wl.WL_ID_TOPLEVEL
         mov dword [rsp + frame.tx + 4], (8 << 16) | wl.XDG_TOPLEVEL_REQ_DESTROY

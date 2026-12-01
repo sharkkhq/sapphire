@@ -110,6 +110,7 @@ import "diff/cmd_table.asm" as dctbl
 import "ui/term.asm" as term
 import "ui/term_linux.asm" as tlin
 import "ui/model.asm" as mdl
+import "ui/path_elide.asm" as pe
 import "ui/widgets.asm" as wid
 import "ui/tui.asm" as tui
 import "ui/model_live.asm" as mlive
@@ -8957,6 +8958,7 @@ emit gdiff.text
 emit dctbl.text
 emit term.text
 emit tlin.text
+emit pe.text
 emit wid.text
 emit tui.text
 emit mlive.text

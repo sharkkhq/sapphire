@@ -554,9 +554,49 @@ gui_render:
         call rast.rast_draw_text
         mov r14d, eax
 
+        // Format scale (handles integer 1..4 or fractional scale120 e.g. 120->1, 150->1.25, 180->1.5, 210->1.75, 240->2)
+        mov eax, [rbx + GuiApp.scale]
+        cmp eax, 60
+        jae .fmt_sc120
         lea rdi, [rsp + frame.tmp]
-        mov esi, [rbx + GuiApp.scale]
+        mov esi, eax
         call rast.rast_fmt_u64
+        jmp .draw_sc
+    .fmt_sc120:
+        xor edx, edx
+        mov ecx, 120
+        div ecx                     // eax = integer part, edx = rem (0..119)
+        push rdx
+        lea rdi, [rsp + frame.tmp + 8]
+        mov esi, eax
+        call rast.rast_fmt_u64
+        pop rdx
+        test edx, edx
+        jz .draw_sc
+        // Convert rem/120 to hundredths: (rem * 100 + 60) / 120
+        mov r8, rax                 // len so far
+        mov byte [rsp + frame.tmp + r8], '.'
+        add r8, 1
+        mov eax, edx
+        imul eax, 100
+        add eax, 60
+        xor edx, edx
+        mov ecx, 120
+        div ecx                     // eax = 0..99
+        xor edx, edx
+        mov ecx, 10
+        div ecx                     // eax = tens, edx = ones
+        add al, '0'
+        mov [rsp + frame.tmp + r8], al
+        add r8, 1
+        test edx, edx
+        jz .sc_frac_done
+        add dl, '0'
+        mov [rsp + frame.tmp + r8], dl
+        add r8, 1
+    .sc_frac_done:
+        mov rax, r8
+    .draw_sc:
         mov rdi, r12
         mov esi, r14d
         mov edx, 5

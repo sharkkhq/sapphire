@@ -10,27 +10,39 @@ end
 bits 64
 
 import "font8x16.asm" as font
+import "ttf.asm" as ttf
 
 struct FbView
     pixels:    u64          // +0  u32* XRGB8888 linear framebuffer
     stride_px: u32          // +8  physical stride in pixels
     width:     u32          // +12 logical width
     height:    u32          // +16 logical height
-    phys_w:    u32          // +20 physical width = width * scale
-    phys_h:    u32          // +24 physical height = height * scale
-    scale:     u32          // +28 integer HiDPI scale (1..4)
+    phys_w:    u32          // +20 physical width = ceil(width * scale120 / 120)
+    phys_h:    u32          // +24 physical height = ceil(height * scale120 / 120)
+    scale:     u32          // +28 integer scale floor/ceil (1..4)
     clip_x:    i32          // +32 logical clip rect
     clip_y:    i32          // +36
     clip_w:    i32          // +40
     clip_h:    i32          // +44
+    ttf_font:  u64          // +48 TtfFont* (0 = fallback 8x16 bitmap)
+    scale120:  u32          // +56 fractional scale in 120ths (120=1.0, 150=1.25, 180=1.5, 210=1.75, 240=2.0)
+    pad0:      u32          // +60
 end
-assert FbView.SIZE == 48
+assert FbView.SIZE == 64
 
 // ---- Contracts ----
 contract rast_init
     inputs    rdi, rsi, rdx, rcx, r8
     outputs   none
-    clobbers  rax, rdx, r8, flags
+    clobbers  rax, rdx, r8, r9, r10, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rast_set_ttf
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  flags
     stack_max 0
     stack_net 0
 end
@@ -103,7 +115,7 @@ contract rast_draw_char
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 496
     stack_net 0
 end
 
@@ -111,7 +123,7 @@ contract rast_draw_text
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 224
+    stack_max 576
     stack_net 0
 end
 
@@ -150,12 +162,17 @@ end
 region rodata, align=8
 
 rast_hex_digits: byte "0123456789abcdef"
+rast_tofu_8x16:  byte 0x00, 0x00, 0x7E, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x42, 0x7E, 0x00, 0x00, 0x00
 end
 
 region text, align=16
 
-// rast_init(rdi=FbView*, rsi=pixels, edx=logical_w, ecx=logical_h, r8d=scale)
+// rast_init(rdi=FbView*, rsi=pixels, edx=logical_w, ecx=logical_h, r8d=scale_or_scale120)
+// If r8d <= 4: treated as integer scale 1..4 (scale120 = r8d * 120).
+// If r8d >= 60: treated as fractional scale in 120ths (clamped to 120..480).
 rast_init:
+    cmp r8d, 60
+    jae .is_frac
     cmp r8d, 1
     jae .s_ok
     mov r8d, 1
@@ -164,21 +181,54 @@ rast_init:
     jbe .s_cap
     mov r8d, 4
 .s_cap:
+    imul r8d, 120
+    jmp .s120_ok
+.is_frac:
+    cmp r8d, 120
+    jae .f_lo
+    mov r8d, 120
+.f_lo:
+    cmp r8d, 480
+    jbe .s120_ok
+    mov r8d, 480
+.s120_ok:
     mov [rdi + FbView.pixels], rsi
     mov [rdi + FbView.width], edx
     mov [rdi + FbView.height], ecx
-    mov [rdi + FbView.scale], r8d
-    mov eax, edx
+    mov [rdi + FbView.scale120], r8d
+    mov r9d, edx                    // save logical_w
+    mov r10d, 120
+    // Integer scale = (scale120 + 60) / 120
+    lea eax, [r8d + 60]
+    xor edx, edx
+    div r10d
+    mov [rdi + FbView.scale], eax
+    // phys_w = (logical_w * scale120 + 60) / 120
+    mov eax, r9d
     imul eax, r8d
+    add eax, 60
+    xor edx, edx
+    div r10d
     mov [rdi + FbView.phys_w], eax
     mov [rdi + FbView.stride_px], eax
+    // phys_h = (logical_h * scale120 + 60) / 120
     mov eax, ecx
     imul eax, r8d
+    add eax, 60
+    xor edx, edx
+    div r10d
     mov [rdi + FbView.phys_h], eax
     mov dword [rdi + FbView.clip_x], 0
     mov dword [rdi + FbView.clip_y], 0
-    mov [rdi + FbView.clip_w], edx
+    mov [rdi + FbView.clip_w], r9d
     mov [rdi + FbView.clip_h], ecx
+    mov qword [rdi + FbView.ttf_font], 0
+    mov dword [rdi + FbView.pad0], 0
+    ret
+
+// rast_set_ttf(rdi=FbView*, rsi=TtfFont* or 0)
+rast_set_ttf:
+    mov [rdi + FbView.ttf_font], rsi
     ret
 
 // rast_set_clip(rdi=FbView*, esi=x, edx=y, ecx=w, r8d=h)
@@ -273,12 +323,51 @@ rast_fill_rect:
         sub r11d, edx           // clipped h
         jle .done
 
-        // Scale to physical coordinates
-        mov ebx, [rdi + FbView.scale]
-        imul esi, ebx           // px_x
-        imul edx, ebx           // px_y
-        imul r10d, ebx          // px_w
-        imul r11d, ebx          // px_h
+        // Scale logical [esi, esi+r10d) x [edx, edx+r11d) to physical coordinates
+        mov ebx, [rdi + FbView.scale120]
+        cmp ebx, 120
+        je .sc_done
+        // x1 = esi + r10d, y1 = edx + r11d
+        add r10d, esi
+        add r11d, edx
+        mov r12d, edx           // save y0
+        mov r13d, 120
+        // px_x0 = (x0 * scale120) / 120
+        mov eax, esi
+        imul eax, ebx
+        xor edx, edx
+        div r13d
+        mov esi, eax
+        // px_x1 = (x1 * scale120) / 120
+        mov eax, r10d
+        imul eax, ebx
+        xor edx, edx
+        div r13d
+        sub eax, esi
+        cmp eax, 1
+        jge .pw_min
+        mov eax, 1
+    .pw_min:
+        mov r10d, eax
+        // px_y0 = (y0 * scale120) / 120
+        mov eax, r12d
+        imul eax, ebx
+        xor edx, edx
+        div r13d
+        mov r12d, eax           // px_y0
+        // px_y1 = (y1 * scale120) / 120
+        mov eax, r11d
+        imul eax, ebx
+        xor edx, edx
+        div r13d
+        sub eax, r12d
+        cmp eax, 1
+        jge .ph_min
+        mov eax, 1
+    .ph_min:
+        mov r11d, eax
+        mov edx, r12d
+    .sc_done:
 
         // Clamp against phys_w / phys_h for safety
         mov eax, [rdi + FbView.phys_w]
@@ -478,21 +567,24 @@ rast_draw_line:
     end
     ret
 
-// rast_draw_char(rdi=FbView*, esi=x, edx=y, ecx=ch, r8d=fg, r9d=bg)
-// Draws an 8x16 glyph at logical (x, y). bg == 0 means transparent background.
+// rast_draw_char(rdi=FbView*, esi=x, edx=y, ecx=codepoint, r8d=fg, r9d=bg)
+// Draws a glyph at logical (x, y). Uses TTF scanline AA glyph cache if FbView.ttf_font != 0,
+// else falls back to embedded 8x16 ASCII bitmap (and tofu box for missing/non-ASCII).
+// bg == 0 means transparent background (blends over existing framebuffer pixels).
 rast_draw_char:
-    frame save rbx, r12, r13, r14, r15, locals(fb: u64, x0: i32, y0: i32, fg: u32, bg: u32, scale: u32), align 16
+    frame save rbx, r12, r13, r14, r15, locals(fb: u64, x0: i32, y0: i32, fg: u32, bg: u32, scale: u32, cp: u32, px_x0: i32, px_y0: i32, pgw: i32, pgh: i32, cpx0: i32, cpx1: i32, cpy0: i32, cpy1: i32, pad0: i32), align 16
         cmp qword [rdi + FbView.pixels], 0
         je .done
         mov [rsp + frame.fb], rdi
         mov [rsp + frame.x0], esi
         mov [rsp + frame.y0], edx
+        mov [rsp + frame.cp], ecx
         mov [rsp + frame.fg], r8d
         mov [rsp + frame.bg], r9d
         mov eax, [rdi + FbView.scale]
         mov [rsp + frame.scale], eax
 
-        // Quick reject outside clip rect
+        // Quick reject outside logical clip rect
         mov eax, [rdi + FbView.clip_x]
         add eax, [rdi + FbView.clip_w]
         cmp esi, eax
@@ -508,14 +600,196 @@ rast_draw_char:
         cmp eax, [rdi + FbView.clip_y]
         jle .done
 
-        // Get glyph pointer
-        mov edi, ecx
+        mov rbx, rdi
+        // Check if TrueType font is loaded
+        mov r12, [rbx + FbView.ttf_font]
+        test r12, r12
+        jz .fallback_bmp
+
+        // ---- TTF Scanline AA Path (supports 1.0, 1.25, 1.5, 1.75, 2.0..4.0) ----
+        mov r13d, [rbx + FbView.scale120]
+        mov r14d, 120
+        // phys_gw = (8 * scale120 + 60) / 120
+        mov eax, r13d
+        shl eax, 3
+        add eax, 60
+        xor edx, edx
+        div r14d
+        mov [rsp + frame.pgw], eax
+        // phys_gh = (16 * scale120 + 60) / 120
+        mov eax, r13d
+        shl eax, 4
+        add eax, 60
+        xor edx, edx
+        div r14d
+        mov [rsp + frame.pgh], eax
+
+        // px_x0 = (x0 * scale120) / 120, px_y0 = (y0 * scale120) / 120
+        mov eax, [rsp + frame.x0]
+        imul eax, r13d
+        mov edx, eax
+        sar edx, 31
+        idiv r14d
+        mov [rsp + frame.px_x0], eax
+        mov eax, [rsp + frame.y0]
+        imul eax, r13d
+        mov edx, eax
+        sar edx, 31
+        idiv r14d
+        mov [rsp + frame.px_y0], eax
+
+        // Physical clip bounds [cpx0..cpx1, cpy0..cpy1]
+        mov eax, [rbx + FbView.clip_x]
+        imul eax, r13d
+        mov edx, eax
+        sar edx, 31
+        idiv r14d
+        mov [rsp + frame.cpx0], eax
+        mov eax, [rbx + FbView.clip_x]
+        add eax, [rbx + FbView.clip_w]
+        imul eax, r13d
+        mov edx, eax
+        sar edx, 31
+        idiv r14d
+        cmp eax, [rbx + FbView.phys_w]
+        jle .t_cpx1_ok
+        mov eax, [rbx + FbView.phys_w]
+    .t_cpx1_ok:
+        mov [rsp + frame.cpx1], eax
+
+        mov eax, [rbx + FbView.clip_y]
+        imul eax, r13d
+        mov edx, eax
+        sar edx, 31
+        idiv r14d
+        mov [rsp + frame.cpy0], eax
+        mov eax, [rbx + FbView.clip_y]
+        add eax, [rbx + FbView.clip_h]
+        imul eax, r13d
+        mov edx, eax
+        sar edx, 31
+        idiv r14d
+        cmp eax, [rbx + FbView.phys_h]
+        jle .t_cpy1_ok
+        mov eax, [rbx + FbView.phys_h]
+    .t_cpy1_ok:
+        mov [rsp + frame.cpy1], eax
+
+        // Fetch cached or freshly rasterized TTF glyph
+        mov rdi, r12
+        mov esi, [rsp + frame.cp]
+        mov edx, [rsp + frame.pgw]
+        mov ecx, [rsp + frame.pgh]
+        call ttf.ttf_get_glyph
+        lea r12, [rax + ttf.TtfCacheEntry.alpha]    // alpha bitmap ptr
+
+        // Compute visible sub-rectangle in glyph coords: [rx0..rx1) x [ry0..ry1)
+        xor r13d, r13d                  // row = 0
+        mov r14d, [rsp + frame.pgh]     // rows = pgh
+    .ttf_row:
+        cmp r13d, r14d
+        jae .done
+        mov eax, [rsp + frame.px_y0]
+        add eax, r13d                   // py
+        cmp eax, [rsp + frame.cpy0]
+        jl .ttf_next_row
+        cmp eax, [rsp + frame.cpy1]
+        jge .done
+
+        // Compute framebuffer row base ptr
+        mov ecx, [rbx + FbView.stride_px]
+        imul rax, rcx
+        shl rax, 2
+        mov r15, [rbx + FbView.pixels]
+        add r15, rax                    // fb_row_ptr
+
+        // Compute alpha row ptr: r12 + r13 * pgw
+        mov eax, r13d
+        imul eax, [rsp + frame.pgw]
+        lea r11, [r12 + rax]
+
+        xor ecx, ecx                    // col = 0
+    .ttf_col:
+        cmp ecx, [rsp + frame.pgw]
+        jae .ttf_next_row
+        mov edx, [rsp + frame.px_x0]
+        add edx, ecx                    // px
+        cmp edx, [rsp + frame.cpx0]
+        jl .ttf_next_col
+        cmp edx, [rsp + frame.cpx1]
+        jge .ttf_next_row
+
+        movzx eax, byte [r11 + rcx]     // alpha (0..255)
+        mov r9d, [rsp + frame.bg]
+        test eax, eax
+        jnz .ttf_has_cov
+        // alpha == 0: write bg if opaque, else skip
+        test r9d, r9d
+        jz .ttf_next_col
+        mov [r15 + rdx * 4], r9d
+        jmp .ttf_next_col
+    .ttf_has_cov:
+        mov r8d, [rsp + frame.fg]
+        cmp eax, 255
+        jne .ttf_blend
+        mov [r15 + rdx * 4], r8d
+        jmp .ttf_next_col
+    .ttf_blend:
+        // Blend fg (r8d) over dst (bg if opaque, else fb[px]) with coverage eax (1..254)
+        test r9d, r9d
+        jnz .ttf_dst_ok
+        mov r9d, [r15 + rdx * 4]
+    .ttf_dst_ok:
+        mov edi, 255
+        sub edi, eax                    // inv_a = 255 - a
+        // R & B channels in parallel: (fg & 0x00FF00FF)*a + (dst & 0x00FF00FF)*inv_a + 0x00800080
+        mov esi, r8d
+        and esi, 0x00FF00FF
+        imul esi, eax
+        mov r10d, r9d
+        and r10d, 0x00FF00FF
+        imul r10d, edi
+        add esi, r10d
+        add esi, 0x00800080
+        shr esi, 8
+        and esi, 0x00FF00FF
+        // G channel: ((fg & 0xFF00)*a + (dst & 0xFF00)*inv_a + 0x8000) >> 8 & 0xFF00
+        and r8d, 0x0000FF00
+        imul r8d, eax
+        and r9d, 0x0000FF00
+        imul r9d, edi
+        add r8d, r9d
+        add r8d, 0x00008000
+        shr r8d, 8
+        and r8d, 0x0000FF00
+        or esi, r8d
+        or esi, 0xFF000000
+        mov [r15 + rdx * 4], esi
+
+    .ttf_next_col:
+        add ecx, 1
+        jmp .ttf_col
+    .ttf_next_row:
+        add r13d, 1
+        jmp .ttf_row
+
+    .fallback_bmp:
+        // Get glyph pointer (embedded 8x16 for ASCII, tofu box for non-ASCII)
+        mov edi, [rsp + frame.cp]
+        cmp edi, 0x20
+        jb .fb_tofu
+        cmp edi, 0x7E
+        ja .fb_tofu
         call font.font_glyph_ptr
         mov r12, rax            // glyph bitmap (16 bytes)
+        jmp .fb_have_bmp
+    .fb_tofu:
+        lea r12, [rel rast_tofu_8x16]
+    .fb_have_bmp:
 
         mov rbx, [rsp + frame.fb]
-        // Check fast path: scale == 1 and fully inside clip rect
-        cmp dword [rsp + frame.scale], 1
+        // Check fast path: scale120 == 120 (1x) and fully inside clip rect
+        cmp dword [rbx + FbView.scale120], 120
         jne .slow_path
         mov eax, [rsp + frame.x0]
         cmp eax, [rbx + FbView.clip_x]
@@ -591,7 +865,7 @@ rast_draw_char:
         jmp .done
 
     .slow_path:
-        // Clipped or HiDPI (scale >= 2) path: iterate 16 rows x 8 cols
+        // Clipped or scaled fallback path: iterate 16 rows x 8 cols
         xor r13d, r13d          // row = 0
     .slow_row:
         mov r14d, [rsp + frame.y0]
@@ -663,6 +937,7 @@ rast_draw_char:
     ret
 
 // rast_draw_text(rdi=FbView*, esi=x, edx=y, rcx=str_ptr, r8=str_len, r9=fg|(bg<<32)) -> rax=end_x
+// Full UTF-8 decoder (1-, 2-, 3-, and 4-byte sequences; invalid bytes -> U+FFFD tofu box).
 rast_draw_text:
     frame save rbx, r12, r13, r14, r15, locals(y0: i32, fg: u32, bg: u32, x_lim: i32), align 16
         mov rbx, rdi            // FbView*
@@ -689,8 +964,76 @@ rast_draw_text:
         je .done
         cmp cl, 13
         je .done
-        cmp cl, 0
-        je .done
+        test cl, cl
+        jz .done
+        add r13, 1
+        sub r14, 1
+        cmp cl, 0x80
+        jb .emit_cp
+
+        // Decode multi-byte UTF-8 sequence
+        mov eax, ecx
+        and eax, 0xE0
+        cmp eax, 0xC0
+        je .u2
+        mov eax, ecx
+        and eax, 0xF0
+        cmp eax, 0xE0
+        je .u3
+        mov eax, ecx
+        and eax, 0xF8
+        cmp eax, 0xF0
+        je .u4
+        mov ecx, 0xFFFD
+        jmp .emit_cp
+    .u2:
+        cmp r14, 1
+        jb .u_inv
+        and ecx, 0x1F
+        shl ecx, 6
+        movzx eax, byte [r13]
+        and eax, 0x3F
+        or ecx, eax
+        add r13, 1
+        sub r14, 1
+        jmp .emit_cp
+    .u3:
+        cmp r14, 2
+        jb .u_inv
+        and ecx, 0x0F
+        shl ecx, 12
+        movzx eax, byte [r13]
+        and eax, 0x3F
+        shl eax, 6
+        or ecx, eax
+        movzx eax, byte [r13 + 1]
+        and eax, 0x3F
+        or ecx, eax
+        add r13, 2
+        sub r14, 2
+        jmp .emit_cp
+    .u4:
+        cmp r14, 3
+        jb .u_inv
+        and ecx, 0x07
+        shl ecx, 18
+        movzx eax, byte [r13]
+        and eax, 0x3F
+        shl eax, 12
+        or ecx, eax
+        movzx eax, byte [r13 + 1]
+        and eax, 0x3F
+        shl eax, 6
+        or ecx, eax
+        movzx eax, byte [r13 + 2]
+        and eax, 0x3F
+        or ecx, eax
+        add r13, 3
+        sub r14, 3
+        jmp .emit_cp
+    .u_inv:
+        mov ecx, 0xFFFD
+    .emit_cp:
         mov rdi, rbx
         mov esi, r12d
         mov edx, [rsp + frame.y0]
@@ -698,8 +1041,6 @@ rast_draw_text:
         mov r9d, [rsp + frame.bg]
         call rast_draw_char
         add r12d, font.FONT_W
-        add r13, 1
-        sub r14, 1
         jmp .lp
     .done:
         movsxd rax, r12d
