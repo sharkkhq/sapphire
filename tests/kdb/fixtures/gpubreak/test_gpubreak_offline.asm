@@ -43,7 +43,6 @@ contract _start
     stack_net 0
 end
 _start:
-    and rsp, -16
     sub rsp, 384
 
     // ---- Test 1: Decode entire GFX10.3 trap handler TBA with tools/kdb/arch/gpu/rdna ----
