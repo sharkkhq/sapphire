@@ -419,7 +419,7 @@ if_arch x86_64
         call _fmt_ch
         mov al, '0'
         call _fmt_ch
-        jmp .fr_done
+        jmp .fr_v_lane
 
     .fr_p:
         mov al, 'p'
@@ -1152,6 +1152,9 @@ if_arch x86_64
     .fzs_hv:
         call _fmt_ch
     .fzs_dot:
+        movzx eax, byte [rbx + t.A64Operand.arr]
+        test eax, eax
+        jz .fzs_nodot
         mov al, '.'
         call _fmt_ch
         movzx eax, byte [rbx + t.A64Operand.arr]
@@ -1159,13 +1162,17 @@ if_arch x86_64
         lea rsi, [rel tbl.tbl_arr_names]
         add rsi, rax
         call _fmt_cstr
+    .fzs_nodot:
         mov al, '['
         call _fmt_ch
         mov al, 'w'
         call _fmt_ch
         movzx eax, byte [rbx + t.A64Operand.lane]
+        test byte [rbx + t.A64Operand.mem_flags], 0x40
+        jnz .fzs_w12
         test byte [rbx + t.A64Operand.mem_flags], 4
         jnz .fzs_w8
+    .fzs_w12:
         add eax, 12
         jmp .fzs_wgo
     .fzs_w8:
