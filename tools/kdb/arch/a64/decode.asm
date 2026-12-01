@@ -144,6 +144,20 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
+    contract _dec_sve_25
+        inputs    rbx, r12, r13, r14
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract _s25_while_mn
+        inputs    rax
+        outputs   rcx
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
     contract _sls_ld1_mnem
         inputs    rax, rcx, r10
         outputs   rcx
@@ -13631,11 +13645,16 @@ if_arch x86_64
         xor eax, eax
         ret
     .sve_unk:
-        // Fallback to _dec_sve_ls for op0_hi in {4, 5, 6, 7} (0x84/85, 0xA4/A5, 0xC4/C5, 0xE4/E5)
+        // Fallback to _dec_sve_ls (op0_hi >= 4) or _dec_sve_25 (op0_hi == 1)
         mov eax, r12d
         shr eax, 29
         cmp eax, 4
-        jb .sve_unk_ret
+        jae .sve_fb_ls
+        cmp eax, 1
+        jne .sve_unk_ret
+        call _dec_sve_25
+        ret
+    .sve_fb_ls:
         call _dec_sve_ls
         ret
     .sve_unk_ret:
@@ -14933,6 +14952,1069 @@ if_arch x86_64
         shr eax, 10
         and eax, 7
         mov byte [rdi + t.A64Operand.reg_id], al
+        ret
+
+    // =========================================================================
+    // _dec_sve_25: SVE 0x25 Predicate Compare Imm, Pred Logicals, BRK*, WHILE*, PSEL, PEXT, CNTP/INCP/DECP, Imm ALU
+    // =========================================================================
+    _dec_sve_25:
+        // Must have bit 24 == 1 (0x25......)
+        test r12d, 0x01000000
+        jz .s25_unk
+        mov r8d, r12d
+        shr r8d, 22
+        and r8d, 3                          // sz = bits[23:22]
+        mov r9d, r12d
+        shr r9d, 13
+        and r9d, 7                          // b15_13 (0..7)
+        test r12d, 0x00200000               // bit 21
+        jnz .s25_b21_1
+
+        // ---- bit 21 == 0 ----
+        // 1. Compare Vector with Signed Imm5: b15_13 in {0, 1, 4}
+        test r9d, r9d
+        jz .s25_cmp_i5
+        cmp r9d, 1
+        je .s25_cmp_i5
+        cmp r9d, 4
+        je .s25_cmp_i5
+        // 2. Predicate Logical / BRKA/B/N: b15_13 in {2, 3}
+        cmp r9d, 2
+        je .s25_plog
+        cmp r9d, 3
+        je .s25_plog
+        // 3. BRKPA / BRKPB / BRKPAS / BRKPBS: b15_13 in {6, 7}
+        cmp r9d, 6
+        jae .s25_brkp
+        jmp .s25_unk
+
+    .s25_cmp_i5:
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov eax, r12d
+        shr eax, 4
+        and eax, 1                          // bit 4
+        test r9d, r9d
+        jz .s25_ci5_0
+        cmp r9d, 1
+        je .s25_ci5_1
+        mov ecx, tbl.MN_CMPEQ
+        test eax, eax
+        jz .s25_ci5_go
+        mov ecx, tbl.MN_CMPNE
+        jmp .s25_ci5_go
+    .s25_ci5_0:
+        mov ecx, tbl.MN_CMPGE
+        test eax, eax
+        jz .s25_ci5_go
+        mov ecx, tbl.MN_CMPGT
+        jmp .s25_ci5_go
+    .s25_ci5_1:
+        mov ecx, tbl.MN_CMPLT
+        test eax, eax
+        jz .s25_ci5_go
+        mov ecx, tbl.MN_CMPLE
+    .s25_ci5_go:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        lea r10d, [r8d + t.ARR_B]
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], r10b
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_P_Z
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], r10b
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        shl rax, 59
+        sar rax, 59
+        mov ecx, t.OPF_HEX | t.OPF_SIGNED
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .s25_plog:
+        // Check bit 20: 1 -> BRKA/BRKB/BRKN; 0 -> Predicate logical (AND/BIC/EOR/SEL/ORR/ORN/NOR/NAND)
+        test r12d, 0x00100000
+        jnz .s25_brk1
+        // Predicate logical: op = (bit23<<2)|(bit9<<1)|bit4; S = bit22
+        mov r10d, r12d
+        shr r10d, 10
+        and r10d, 15                        // Pg (0..15)
+        mov r11d, r12d
+        shr r11d, 5
+        and r11d, 15                        // Pn (0..15)
+        mov esi, r12d
+        shr esi, 16
+        and esi, 15                         // Pm (0..15)
+        mov eax, r12d
+        shr eax, 21
+        and eax, 4                          // bit23 << 2
+        mov ecx, r12d
+        shr ecx, 8
+        and ecx, 2                          // bit9 << 1
+        or eax, ecx
+        mov ecx, r12d
+        shr ecx, 4
+        and ecx, 1                          // bit4
+        or eax, ecx                         // op (0..7): 0=and,1=bic,2=eor,3=sel,4=orr,5=orn,6=nor,7=nand
+        // Check S (bit 22)
+        test r8d, 1
+        jz .s25_pl_ns
+        // S==1: op==3 (sel) is UNALLOCATED!
+        cmp eax, 3
+        je .s25_unk
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        // Check aliases: ANDS(0) Pn==Pm -> MOVS Pd.b, Pg/z, Pn.b; ORRS(4) Pn==Pm==Pg -> MOVS Pd.b, Pn.b; EORS(2) Pm==Pg -> NOTS Pd.b, Pg/z, Pn.b
+        test eax, eax
+        jz .s25_pl_ands
+        cmp eax, 2
+        je .s25_pl_eors
+        cmp eax, 4
+        je .s25_pl_orrs
+        mov ecx, tbl.MN_BICS
+        cmp eax, 1
+        je .s25_pl_4op
+        mov ecx, tbl.MN_ORNS
+        cmp eax, 5
+        je .s25_pl_4op
+        mov ecx, tbl.MN_NORS
+        cmp eax, 6
+        je .s25_pl_4op
+        mov ecx, tbl.MN_NANDS
+        jmp .s25_pl_4op
+    .s25_pl_ands:
+        cmp r11d, esi
+        jne .s25_pl_ands4
+        mov ecx, tbl.MN_MOVS
+        jmp .s25_pl_3op_z
+    .s25_pl_ands4:
+        mov ecx, tbl.MN_ANDS
+        jmp .s25_pl_4op
+    .s25_pl_eors:
+        cmp esi, r10d
+        jne .s25_pl_eors4
+        mov ecx, tbl.MN_NOTS
+        jmp .s25_pl_3op_z
+    .s25_pl_eors4:
+        mov ecx, tbl.MN_EORS
+        jmp .s25_pl_4op
+    .s25_pl_orrs:
+        cmp r11d, esi
+        jne .s25_pl_orrs4
+        cmp r11d, r10d
+        jne .s25_pl_orrs4
+        mov ecx, tbl.MN_MOVS
+        jmp .s25_pl_2op
+    .s25_pl_orrs4:
+        mov ecx, tbl.MN_ORRS
+        jmp .s25_pl_4op
+
+    .s25_pl_ns:
+        // S==0: check aliases
+        test eax, eax
+        jz .s25_pl_and
+        cmp eax, 2
+        je .s25_pl_eor
+        cmp eax, 3
+        je .s25_pl_sel
+        cmp eax, 4
+        je .s25_pl_orr
+        mov ecx, tbl.MN_BIC
+        cmp eax, 1
+        je .s25_pl_4op
+        mov ecx, tbl.MN_ORN
+        cmp eax, 5
+        je .s25_pl_4op
+        mov ecx, tbl.MN_NOR
+        cmp eax, 6
+        je .s25_pl_4op
+        mov ecx, tbl.MN_NAND
+        jmp .s25_pl_4op
+    .s25_pl_and:
+        cmp r11d, esi
+        jne .s25_pl_and4
+        mov ecx, tbl.MN_MOV
+        jmp .s25_pl_3op_z
+    .s25_pl_and4:
+        mov ecx, tbl.MN_AND
+        jmp .s25_pl_4op
+    .s25_pl_eor:
+        cmp esi, r10d
+        jne .s25_pl_eor4
+        mov ecx, tbl.MN_NOT
+        jmp .s25_pl_3op_z
+    .s25_pl_eor4:
+        mov ecx, tbl.MN_EOR
+        jmp .s25_pl_4op
+    .s25_pl_orr:
+        cmp r11d, esi
+        jne .s25_pl_orr4
+        cmp r11d, r10d
+        jne .s25_pl_orr4
+        mov ecx, tbl.MN_MOV
+        jmp .s25_pl_2op
+    .s25_pl_orr4:
+        mov ecx, tbl.MN_ORR
+        jmp .s25_pl_4op
+    .s25_pl_sel:
+        mov eax, r12d
+        and eax, 15                         // Pd
+        cmp esi, eax
+        jne .s25_pl_sel4
+        mov ecx, tbl.MN_MOV
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov edx, t.ARR_P_M
+        jmp .s25_pl_3op_emit
+    .s25_pl_sel4:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_SEL
+        xor edx, edx                        // Pg has no /z
+        jmp .s25_pl_4op_emit
+    .s25_pl_2op:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_B
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov byte [rdi + t.A64Operand.reg_id], r11b
+        mov byte [rdi + t.A64Operand.arr], t.ARR_B
+        xor eax, eax
+        ret
+    .s25_pl_3op_z:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov edx, t.ARR_P_Z
+    .s25_pl_3op_emit:
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_B
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov byte [rdi + t.A64Operand.reg_id], r10b
+        mov byte [rdi + t.A64Operand.arr], dl
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov byte [rdi + t.A64Operand.reg_id], r11b
+        mov byte [rdi + t.A64Operand.arr], t.ARR_B
+        xor eax, eax
+        ret
+    .s25_pl_4op:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov edx, t.ARR_P_Z
+    .s25_pl_4op_emit:
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_B
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov byte [rdi + t.A64Operand.reg_id], r10b
+        mov byte [rdi + t.A64Operand.arr], dl
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov byte [rdi + t.A64Operand.reg_id], r11b
+        mov byte [rdi + t.A64Operand.arr], t.ARR_B
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov byte [rdi + t.A64Operand.reg_id], sil
+        mov byte [rdi + t.A64Operand.arr], t.ARR_B
+        xor eax, eax
+        ret
+
+    .s25_brk1:
+        // bit 9 must be 0
+        test r12d, 0x200
+        jnz .s25_unk
+        mov r10d, r12d
+        shr r10d, 10
+        and r10d, 15                        // Pg
+        mov r11d, r12d
+        shr r11d, 5
+        and r11d, 15                        // Pn
+        mov eax, r12d
+        shr eax, 16
+        and eax, 15                         // bits[19:16]
+        cmp eax, 8
+        je .s25_brkn
+        test eax, eax
+        jnz .s25_unk
+        // BRKA/BRKAS/BRKB/BRKBS: r8d bit1=b, bit0=S; bit4=M(0=/z,1=/m; invalid if S==1)
+        mov edx, t.ARR_P_Z
+        test r12d, 0x10
+        jz .s25_brk1_m_ok
+        test r8d, 1
+        jnz .s25_unk
+        mov edx, t.ARR_P_M
+    .s25_brk1_m_ok:
+        mov ecx, tbl.MN_BRKA
+        test r8d, 2
+        jz .s25_brk1_s
+        mov ecx, tbl.MN_BRKB
+    .s25_brk1_s:
+        test r8d, 1
+        jz .s25_brk1_go
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        add ecx, 1                          // MN_BRKAS / MN_BRKBS (check consecutive!)
+        cmp r8d, 1
+        je .s25_brk1_as
+        mov ecx, tbl.MN_BRKBS
+        jmp .s25_brk1_go
+    .s25_brk1_as:
+        mov ecx, tbl.MN_BRKAS
+    .s25_brk1_go:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        jmp .s25_pl_3op_emit
+    .s25_brkn:
+        // BRKN / BRKNS: bit23==0, bit4==0
+        test r8d, 2
+        jnz .s25_unk
+        test r12d, 0x10
+        jnz .s25_unk
+        mov ecx, tbl.MN_BRKN
+        test r8d, 1
+        jz .s25_brkn_go
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov ecx, tbl.MN_BRKNS
+    .s25_brkn_go:
+        mov esi, r12d
+        and esi, 15                         // op3 = Pd
+        jmp .s25_pl_4op
+
+    .s25_brkp:
+        // BRKPA/BRKPB/BRKPAS/BRKPBS: bit23==0, bit20==0, bit9==0
+        test r8d, 2
+        jnz .s25_unk
+        test r12d, 0x00100200
+        jnz .s25_unk
+        mov r10d, r12d
+        shr r10d, 10
+        and r10d, 15                        // Pg
+        mov r11d, r12d
+        shr r11d, 5
+        and r11d, 15                        // Pn
+        mov esi, r12d
+        shr esi, 16
+        and esi, 15                         // Pm
+        test r12d, 0x10
+        jnz .s25_brkpb
+        mov ecx, tbl.MN_BRKPA
+        test r8d, 1
+        jz .s25_pl_4op
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov ecx, tbl.MN_BRKPAS
+        jmp .s25_pl_4op
+    .s25_brkpb:
+        mov ecx, tbl.MN_BRKPB
+        test r8d, 1
+        jz .s25_pl_4op
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov ecx, tbl.MN_BRKPBS
+        jmp .s25_pl_4op
+
+    // ---- bit 21 == 1 ----
+    .s25_b21_1:
+        test r9d, r9d
+        jz .s25_while_ge
+        cmp r9d, 1
+        je .s25_while_rw
+        cmp r9d, 2
+        je .s25_b21_23
+        cmp r9d, 3
+        je .s25_b21_23
+        cmp r9d, 4
+        je .s25_cnt_incp
+        cmp r9d, 5
+        je .s25_cnt_incp
+        jmp .s25_imm_alu                    // r9d in {6, 7}
+
+    .s25_while_ge:
+        // WHILEGE/GT/HS/HI: bit10==0, bit12=sf, bit11=u, bit4=eq
+        test r12d, 0x400
+        jnz .s25_unk
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov ecx, tbl.MN_WHILEGE
+        test r12d, 0x800
+        jz .s25_wg_eq
+        mov ecx, tbl.MN_WHILEHS
+    .s25_wg_eq:
+        test r12d, 0x10
+        jz .s25_wg_emit
+        cmp ecx, tbl.MN_WHILEGE
+        je .s25_wg_gt
+        mov ecx, tbl.MN_WHILEHI
+        jmp .s25_wg_emit
+    .s25_wg_gt:
+        mov ecx, tbl.MN_WHILEGT
+    .s25_wg_emit:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        mov edx, t.RC_W
+        test r12d, 0x1000
+        jz .s25_wg_gp
+        mov edx, t.RC_X
+    .s25_wg_gp:
+        mov eax, edx
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        mov eax, edx
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        xor eax, eax
+        ret
+
+    .s25_while_rw:
+        // WHILERW (bit4=0) / WHILEWR (bit4=1): bits[12:10]==100
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        cmp eax, 4
+        jne .s25_unk
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov ecx, tbl.MN_WHILEWR
+        test r12d, 0x10
+        jz .s25_wrw_go
+        mov ecx, tbl.MN_WHILERW
+    .s25_wrw_go:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        xor eax, eax
+        ret
+
+    .s25_b21_23:
+        // Check PEXT: (w & 0xFF3FF810) == 0x25207010 (b15_13==3, b20_16==0, bit12==1, bit11==0, bit4==1)
+        mov eax, r12d
+        and eax, 0xFF3FF810
+        cmp eax, 0x25207010
+        je .s25_pext
+        // Check WHILE* counter (bit12==0, bit4==1): pn(8+bits[2:0]).<sz>, Xn, Xm, vlx2(r9d=2)/vlx4(r9d=3)
+        test r12d, 0x1000
+        jnz .s25_b21_23_m1
+        test r12d, 0x10
+        jz .s25_psel
+        // WHILE* counter
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov eax, r12d
+        shr eax, 10
+        and eax, 3                          // (u<<1)|lt
+        shl eax, 1
+        mov ecx, r12d
+        shr ecx, 3
+        and ecx, 1                          // eq
+        or eax, ecx                         // 0=ge,1=gt,2=lt,3=le,4=hs,5=hi,6=lo,7=ls
+        call _s25_while_mn
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_PN
+        mov eax, r12d
+        and eax, 7
+        add eax, 8
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLX
+        mov eax, 2
+        cmp r9d, 2
+        je .s25_wc_vlx
+        mov eax, 4
+    .s25_wc_vlx:
+        mov qword [rdi + t.A64Operand.imm], rax
+        xor eax, eax
+        ret
+
+    .s25_b21_23_m1:
+        // bit12==1: if r9d==2 & bit4==1 -> WHILE* pair { pN.t, pM.t }, Xn, Xm
+        //           else if bit4==0 & bit9==0 -> PSEL
+        test r12d, 0x10
+        jz .s25_psel
+        cmp r9d, 2
+        jne .s25_unk
+        or word [rbx + t.A64Insn.insn_flags], t.IF_SETS_FLAGS
+        mov eax, r12d
+        shr eax, 10
+        and eax, 3
+        shl eax, 1
+        mov ecx, r12d
+        and ecx, 1                          // eq = bit 0
+        or eax, ecx
+        call _s25_while_mn
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLIST
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 14                         // bits[3:1]*2 (even p0..p14)
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        mov byte [rdi + t.A64Operand.lane], 2
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        xor eax, eax
+        ret
+
+    .s25_psel:
+        // PSEL: bit15==0, bit14==1 (r9d in {2,3}), bit9==0, bit4==0
+        test r12d, 0x210
+        jnz .s25_unk
+        mov eax, r8d
+        shl eax, 3
+        mov ecx, r12d
+        shr ecx, 18
+        and ecx, 7
+        or eax, ecx                         // imm5
+        test eax, eax
+        jz .s25_unk
+        bsf ecx, eax                        // sz = 0..3
+        cmp ecx, 3
+        ja .s25_unk
+        mov edx, ecx
+        add ecx, 1
+        shr eax, cl                         // idx
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_PSEL
+        push rax                            // save idx
+        push rdx                            // save sz
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        call _add_op
+        pop rdx                             // sz
+        pop rax                             // idx
+        mov byte [rdi + t.A64Operand.kind], t.OP_P_IDX
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 15
+        mov byte [rdi + t.A64Operand.reg_id], cl
+        lea ecx, [edx + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], cl
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 3
+        mov byte [rdi + t.A64Operand.lane], cl
+        mov qword [rdi + t.A64Operand.imm], rax
+        xor eax, eax
+        ret
+
+    .s25_pext:
+        // PEXT Pd.<sz>, PNn[imm2] (bit10=0, bits[9:8]=imm2, bits[7:5]=PNn-8, bits[3:0]=Pd)
+        test r12d, 0x400
+        jnz .s25_unk
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_PEXT
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_PN
+        mov eax, r12d
+        shr eax, 5
+        and eax, 7
+        add eax, 8
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov eax, r12d
+        shr eax, 8
+        and eax, 3
+        mov byte [rdi + t.A64Operand.lane], al
+        xor eax, eax
+        ret
+
+    .s25_cnt_incp:
+        // r9d in {4, 5}: CNTP, FIRSTP, LASTP, INCP, DECP, SQINCP, UQINCP, SQDECP, UQDECP
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31                         // opc (bits[20:16])
+        test eax, eax
+        jz .s25_cntp
+        cmp eax, 1
+        je .s25_firstp
+        cmp eax, 2
+        je .s25_lastp
+        cmp r9d, 4
+        jne .s25_unk
+        cmp eax, 8
+        jb .s25_unk
+        cmp eax, 13
+        ja .s25_unk
+        // INCP/DECP/SQINCP/UQINCP/SQDECP/UQDECP: bits[12:11]==00 (Z) or 01 (GP)
+        mov edx, r12d
+        shr edx, 11
+        and edx, 3
+        cmp edx, 1
+        ja .s25_unk
+        // Check bit 9==0
+        test r12d, 0x200
+        jnz .s25_unk
+        mov ecx, tbl.MN_SQINCP
+        cmp eax, 8
+        je .s25_ip_m
+        mov ecx, tbl.MN_UQINCP
+        cmp eax, 9
+        je .s25_ip_m
+        mov ecx, tbl.MN_SQDECP
+        cmp eax, 10
+        je .s25_ip_m
+        mov ecx, tbl.MN_UQDECP
+        cmp eax, 11
+        je .s25_ip_m
+        mov ecx, tbl.MN_INCP
+        cmp eax, 12
+        je .s25_ip_m
+        mov ecx, tbl.MN_DECP
+    .s25_ip_m:
+        test edx, edx
+        jz .s25_ip_z
+        // GP form: bit10 = sf(0=32/W, 1=64/X); INCP/DECP require sf==1 (bit10==0? wait: check 25ad88d3 decp x19, p6.s -> bit10=0!)
+        // Wait: 25a88826 sqincp x6, p1.s, w6 -> bit10=0; 25ea8df0 sqdecp x16, p15.d -> bit10=1!
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov esi, t.RC_X
+        cmp eax, 12
+        jae .s25_ip_gp_xd
+        test r12d, 0x400
+        jnz .s25_ip_gp_xd
+        // 32-bit saturating: UQINCP/UQDECP -> wD, Pm.t; SQINCP/SQDECP -> xD, Pm.t, wD
+        test eax, 1
+        jnz .s25_ip_gp_w
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 5
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        mov eax, t.RC_W
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        xor eax, eax
+        ret
+    .s25_ip_gp_w:
+        mov esi, t.RC_W
+        jmp .s25_ip_gp_go
+    .s25_ip_gp_xd:
+        cmp eax, 12
+        jb .s25_ip_gp_go
+        test r12d, 0x400
+        jnz .s25_unk                        // INCP/DECP GP requires bit10==0
+    .s25_ip_gp_go:
+        mov eax, esi
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 5
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        xor eax, eax
+        ret
+    .s25_ip_z:
+        // Vector form: bit10==0, sz!=0
+        test r12d, 0x400
+        jnz .s25_unk
+        test r8d, r8d
+        jz .s25_unk
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 5
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        xor eax, eax
+        ret
+
+    .s25_cntp:
+        // Check counter form: (w & 0xFF3FF800) == 0x25208000 (r9d==4, bit12==0, bit11==0, bit9==1 -> cntp Xd, PNn.<sz>, vlx2/vlx4)
+        cmp r9d, 4
+        jne .s25_cntp_p
+        test r12d, 0x1800
+        jnz .s25_cntp_p
+        test r12d, 0x200
+        jz .s25_cntp_p
+        // CNTP Xd, PNn.<sz>, vlx2(bit10=0)/vlx4(bit10=1)
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_CNTP
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_PN
+        mov eax, r12d
+        shr eax, 5
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLX
+        mov eax, 2
+        test r12d, 0x400
+        jz .s25_cp_vlx
+        mov eax, 4
+    .s25_cp_vlx:
+        mov qword [rdi + t.A64Operand.imm], rax
+        xor eax, eax
+        ret
+    .s25_cntp_p:
+        mov ecx, tbl.MN_CNTP
+        jmp .s25_p_3op
+    .s25_firstp:
+        mov ecx, tbl.MN_FIRSTP
+        jmp .s25_p_3op
+    .s25_lastp:
+        mov ecx, tbl.MN_LASTP
+    .s25_p_3op:
+        // bit 9 must be 0
+        test r12d, 0x200
+        jnz .s25_unk
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 5
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        xor eax, eax
+        ret
+
+    .s25_imm_alu:
+        // r9d in {6, 7}: sh = bit 13 (r9d & 1); opc = bits[20:16]; imm8 = bits[12:5]
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31                         // opc
+        mov edx, r9d
+        and edx, 1                          // sh (0 or 1)
+        cmp eax, 25
+        je .s25_fmov_u
+        cmp eax, 24
+        je .s25_mov_i
+        cmp eax, 16
+        je .s25_mul_i
+        cmp eax, 8
+        jb .s25_add_i
+        cmp eax, 11
+        ja .s25_unk
+        // 8=smax, 9=umax, 10=smin, 11=umin (sh must be 0)
+        test edx, edx
+        jnz .s25_unk
+        mov ecx, tbl.MN_SMAX
+        cmp eax, 8
+        je .s25_ialu_s
+        mov ecx, tbl.MN_UMAX
+        cmp eax, 9
+        je .s25_ialu_u
+        mov ecx, tbl.MN_SMIN
+        cmp eax, 10
+        je .s25_ialu_s
+        mov ecx, tbl.MN_UMIN
+        jmp .s25_ialu_u
+    .s25_mul_i:
+        test edx, edx
+        jnz .s25_unk
+        mov ecx, tbl.MN_MUL
+        jmp .s25_ialu_s
+    .s25_add_i:
+        cmp eax, 2
+        je .s25_unk
+        test edx, edx
+        jz .s25_ai_m
+        test r8d, r8d
+        jz .s25_unk                         // sh=1 invalid for .b
+    .s25_ai_m:
+        mov ecx, tbl.MN_ADD
+        test eax, eax
+        jz .s25_ialu_u
+        mov ecx, tbl.MN_SUB
+        cmp eax, 1
+        je .s25_ialu_u
+        mov ecx, tbl.MN_SUBR
+        cmp eax, 3
+        je .s25_ialu_u
+        mov ecx, tbl.MN_SQADD
+        cmp eax, 4
+        je .s25_ialu_u
+        mov ecx, tbl.MN_UQADD
+        cmp eax, 5
+        je .s25_ialu_u
+        mov ecx, tbl.MN_SQSUB
+        cmp eax, 6
+        je .s25_ialu_u
+        mov ecx, tbl.MN_UQSUB
+    .s25_ialu_u:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, r12d
+        shr eax, 5
+        and eax, 255
+        test edx, edx
+        jz .s25_ialu_emit
+        shl eax, 8
+        jmp .s25_ialu_emit
+    .s25_ialu_s:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, r12d
+        shr eax, 5
+        and eax, 255
+        shl rax, 56
+        sar rax, 56
+        mov ecx, t.OPF_HEX | t.OPF_SIGNED
+        jmp .s25_ialu_emit_f
+    .s25_ialu_emit:
+        mov ecx, t.OPF_HEX
+    .s25_ialu_emit_f:
+        push rcx
+        push rax
+        lea r10d, [r8d + t.ARR_B]
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], r10b
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], r10b
+        pop rax
+        pop rcx
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .s25_mov_i:
+        // DUP (MOV) Zd.<sz>, #imm (sh=1 invalid for .b)
+        test edx, edx
+        jz .s25_mi_ok
+        test r8d, r8d
+        jz .s25_unk
+    .s25_mi_ok:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_MOV
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        mov eax, r12d
+        shr eax, 5
+        and eax, 255
+        shl rax, 56
+        sar rax, 56
+        test edx, edx
+        jz .s25_mi_mask
+        shl rax, 8
+    .s25_mi_mask:
+        // Truncate signed imm to element width (8/16/32/64) for hex formatting
+        test r8d, r8d
+        jz .s25_mi_b
+        cmp r8d, 1
+        je .s25_mi_h
+        cmp r8d, 2
+        je .s25_mi_s
+        jmp .s25_mi_em
+    .s25_mi_b:
+        and rax, 0xFF
+        jmp .s25_mi_em
+    .s25_mi_h:
+        and rax, 0xFFFF
+        jmp .s25_mi_em
+    .s25_mi_s:
+        mov eax, eax
+    .s25_mi_em:
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .s25_fmov_u:
+        // FMOV Zd.<h/s/d>, #fpimm8 (sh must be 0, sz!=0)
+        test edx, edx
+        jnz .s25_unk
+        test r8d, r8d
+        jz .s25_unk
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_FMOV
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        lea eax, [r8d + t.ARR_B]
+        mov byte [rdi + t.A64Operand.arr], al
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_FPIMM
+        mov eax, r12d
+        shr eax, 5
+        and eax, 255
+        mov qword [rdi + t.A64Operand.imm], rax
+        xor eax, eax
+        ret
+
+    .s25_unk:
+        mov eax, t.A64_ERR_UNKNOWN
+        ret
+
+    // Helper: map 0..7 -> WHILEGE/GT/LT/LE/HS/HI/LO/LS
+    _s25_while_mn:
+        mov ecx, tbl.MN_WHILEGE
+        test eax, eax
+        jz .swm_ret
+        mov ecx, tbl.MN_WHILEGT
+        cmp eax, 1
+        je .swm_ret
+        mov ecx, tbl.MN_WHILELT
+        cmp eax, 2
+        je .swm_ret
+        mov ecx, tbl.MN_WHILELE
+        cmp eax, 3
+        je .swm_ret
+        mov ecx, tbl.MN_WHILEHS
+        cmp eax, 4
+        je .swm_ret
+        mov ecx, tbl.MN_WHILEHI
+        cmp eax, 5
+        je .swm_ret
+        mov ecx, tbl.MN_WHILELO
+        cmp eax, 6
+        je .swm_ret
+        mov ecx, tbl.MN_WHILELS
+    .swm_ret:
         ret
 
     // =========================================================================

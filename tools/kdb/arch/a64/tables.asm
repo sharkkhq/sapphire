@@ -1347,7 +1347,305 @@ MN_ST4H          = 1340
 MN_ST4W          = 1341
 MN_ST4D          = 1342
 MN_ST4Q          = 1343
-MN_COUNT         = 1344
+MN_ADCLB           = 1344
+MN_ADCLT           = 1345
+MN_ADDHA           = 1346
+MN_ADDHNB          = 1347
+MN_ADDHNT          = 1348
+MN_ADDQP           = 1349
+MN_ADDQV           = 1350
+MN_ADDSPL          = 1351
+MN_ADDSUBP         = 1352
+MN_ADDSVL          = 1353
+MN_ADDVA           = 1354
+MN_ANDQV           = 1355
+MN_ANDV            = 1356
+MN_ASRD            = 1357
+MN_ASRR            = 1358
+MN_BDEP            = 1359
+MN_BEXT            = 1360
+MN_BFADD           = 1361
+MN_BFCLAMP         = 1362
+MN_BFCVTNT         = 1363
+MN_BFMAX           = 1364
+MN_BFMAXNM         = 1365
+MN_BFMIN           = 1366
+MN_BFMINNM         = 1367
+MN_BFMLA           = 1368
+MN_BFMLAL          = 1369
+MN_BFMLS           = 1370
+MN_BFMLSL          = 1371
+MN_BFMLSLB         = 1372
+MN_BFMLSLT         = 1373
+MN_BFMOP4A         = 1374
+MN_BFMOP4S         = 1375
+MN_BFMUL           = 1376
+MN_BFSCALE         = 1377
+MN_BFSUB           = 1378
+MN_BFTMOPA         = 1379
+MN_BFVDOT          = 1380
+MN_BGRP            = 1381
+MN_BRKA            = 1382
+MN_BRKAS           = 1383
+MN_BRKB            = 1384
+MN_BRKBS           = 1385
+MN_BRKN            = 1386
+MN_BRKNS           = 1387
+MN_BRKPA           = 1388
+MN_BRKPAS          = 1389
+MN_BRKPB           = 1390
+MN_BRKPBS          = 1391
+MN_BSL1N           = 1392
+MN_BSL2N           = 1393
+MN_CADD            = 1394
+MN_CDOT            = 1395
+MN_CLASTA          = 1396
+MN_CLASTB          = 1397
+MN_CMLA            = 1398
+MN_CNOT            = 1399
+MN_COMPACT         = 1400
+MN_DECP            = 1401
+MN_DUPM            = 1402
+MN_DUPQ            = 1403
+MN_EORBT           = 1404
+MN_EORQV           = 1405
+MN_EORS            = 1406
+MN_EORTB           = 1407
+MN_EORV            = 1408
+MN_EXPAND          = 1409
+MN_EXTQ            = 1410
+MN_F1CVT           = 1411
+MN_FADDA           = 1412
+MN_FADDQV          = 1413
+MN_FADDV           = 1414
+MN_FCLAMP          = 1415
+MN_FCMNE           = 1416
+MN_FCMUO           = 1417
+MN_FCVTLT          = 1418
+MN_FCVTNT          = 1419
+MN_FCVTX           = 1420
+MN_FCVTXNT         = 1421
+MN_FCVTZUN         = 1422
+MN_FDIVR           = 1423
+MN_FEXPA           = 1424
+MN_FIRSTP          = 1425
+MN_FLOGB           = 1426
+MN_FMAXNMQV        = 1427
+MN_FMAXQV          = 1428
+MN_FMINNMQV        = 1429
+MN_FMINQV          = 1430
+MN_FMLALL          = 1431
+MN_FMLSLB          = 1432
+MN_FMLSLT          = 1433
+MN_FMOP4A          = 1434
+MN_FMOP4S          = 1435
+MN_FSUBR           = 1436
+MN_FTMAD           = 1437
+MN_FTMOPA          = 1438
+MN_FTSMUL          = 1439
+MN_FTSSEL          = 1440
+MN_FVDOT           = 1441
+MN_FVDOTB          = 1442
+MN_FVDOTT          = 1443
+MN_HISTCNT         = 1444
+MN_HISTSEG         = 1445
+MN_INCP            = 1446
+MN_INSR            = 1447
+MN_LASTA           = 1448
+MN_LASTB           = 1449
+MN_LASTP           = 1450
+MN_LSLR            = 1451
+MN_LSRR            = 1452
+MN_LUTI6           = 1453
+MN_MADPT           = 1454
+MN_MATCH           = 1455
+MN_MLAPT           = 1456
+MN_MOVA            = 1457
+MN_MOVAZ           = 1458
+MN_MOVS            = 1459
+MN_NAND            = 1460
+MN_NANDS           = 1461
+MN_NBSL            = 1462
+MN_NMATCH          = 1463
+MN_NOR             = 1464
+MN_NORS            = 1465
+MN_NOTS            = 1466
+MN_ORNS            = 1467
+MN_ORQV            = 1468
+MN_ORRS            = 1469
+MN_ORV             = 1470
+MN_PEXT            = 1471
+MN_PMLAL           = 1472
+MN_PMOV            = 1473
+MN_PMULLB          = 1474
+MN_PMULLT          = 1475
+MN_PSEL            = 1476
+MN_RADDHNB         = 1477
+MN_RADDHNT         = 1478
+MN_RDSVL           = 1479
+MN_REVB            = 1480
+MN_REVD            = 1481
+MN_REVH            = 1482
+MN_REVW            = 1483
+MN_RSHRNB          = 1484
+MN_RSHRNT          = 1485
+MN_RSUBHNB         = 1486
+MN_RSUBHNT         = 1487
+MN_SABALB          = 1488
+MN_SABALT          = 1489
+MN_SABDLB          = 1490
+MN_SABDLT          = 1491
+MN_SADDLB          = 1492
+MN_SADDLBT         = 1493
+MN_SADDLT          = 1494
+MN_SADDV           = 1495
+MN_SADDWB          = 1496
+MN_SADDWT          = 1497
+MN_SBCLB           = 1498
+MN_SBCLT           = 1499
+MN_SCLAMP          = 1500
+MN_SHRNB           = 1501
+MN_SHRNT           = 1502
+MN_SHSUBR          = 1503
+MN_SMAXQV          = 1504
+MN_SMINQV          = 1505
+MN_SMLALB          = 1506
+MN_SMLALL          = 1507
+MN_SMLALT          = 1508
+MN_SMLSLB          = 1509
+MN_SMLSLL          = 1510
+MN_SMLSLT          = 1511
+MN_SMOP4A          = 1512
+MN_SMOP4S          = 1513
+MN_SMULLB          = 1514
+MN_SMULLT          = 1515
+MN_SPLICE          = 1516
+MN_SQCADD          = 1517
+MN_SQDECB          = 1518
+MN_SQDECD          = 1519
+MN_SQDECH          = 1520
+MN_SQDECP          = 1521
+MN_SQDECW          = 1522
+MN_SQDMLALB        = 1523
+MN_SQDMLALBT       = 1524
+MN_SQDMLALT        = 1525
+MN_SQDMLSLB        = 1526
+MN_SQDMLSLBT       = 1527
+MN_SQDMLSLT        = 1528
+MN_SQDMULLB        = 1529
+MN_SQDMULLT        = 1530
+MN_SQINCB          = 1531
+MN_SQINCD          = 1532
+MN_SQINCH          = 1533
+MN_SQINCP          = 1534
+MN_SQINCW          = 1535
+MN_SQRDCMLAH       = 1536
+MN_SQRSHLR         = 1537
+MN_SQRSHR          = 1538
+MN_SQRSHRNB        = 1539
+MN_SQRSHRNT        = 1540
+MN_SQRSHRU         = 1541
+MN_SQRSHRUNB       = 1542
+MN_SQRSHRUNT       = 1543
+MN_SQSHLR          = 1544
+MN_SQSHRNB         = 1545
+MN_SQSHRNT         = 1546
+MN_SQSHRUNB        = 1547
+MN_SQSHRUNT        = 1548
+MN_SQSUBR          = 1549
+MN_SQXTUNB         = 1550
+MN_SQXTUNT         = 1551
+MN_SRSHLR          = 1552
+MN_SSHLLB          = 1553
+MN_SSHLLT          = 1554
+MN_SSUBLB          = 1555
+MN_SSUBLBT         = 1556
+MN_SSUBLT          = 1557
+MN_SSUBLTB         = 1558
+MN_SSUBWB          = 1559
+MN_SSUBWT          = 1560
+MN_STMOPA          = 1561
+MN_SUBHNB          = 1562
+MN_SUBHNT          = 1563
+MN_SUMLALL         = 1564
+MN_SUMOP4A         = 1565
+MN_SUMOP4S         = 1566
+MN_SUNPK           = 1567
+MN_SUNPKLO         = 1568
+MN_SUTMOPA         = 1569
+MN_SUVDOT          = 1570
+MN_SVDOT           = 1571
+MN_TBLQ            = 1572
+MN_TBXQ            = 1573
+MN_UABALB          = 1574
+MN_UABALT          = 1575
+MN_UABDLB          = 1576
+MN_UABDLT          = 1577
+MN_UADDLB          = 1578
+MN_UADDLT          = 1579
+MN_UADDV           = 1580
+MN_UADDWB          = 1581
+MN_UADDWT          = 1582
+MN_UCLAMP          = 1583
+MN_UHSUBR          = 1584
+MN_UMAXQV          = 1585
+MN_UMINQV          = 1586
+MN_UMLALB          = 1587
+MN_UMLALL          = 1588
+MN_UMLALT          = 1589
+MN_UMLSLB          = 1590
+MN_UMLSLL          = 1591
+MN_UMLSLT          = 1592
+MN_UMOP4A          = 1593
+MN_UMOP4S          = 1594
+MN_UMULLB          = 1595
+MN_UMULLT          = 1596
+MN_UQCVT           = 1597
+MN_UQDECB          = 1598
+MN_UQDECD          = 1599
+MN_UQDECH          = 1600
+MN_UQDECP          = 1601
+MN_UQDECW          = 1602
+MN_UQINCB          = 1603
+MN_UQINCD          = 1604
+MN_UQINCH          = 1605
+MN_UQINCP          = 1606
+MN_UQINCW          = 1607
+MN_UQRSHLR         = 1608
+MN_UQRSHR          = 1609
+MN_UQRSHRNB        = 1610
+MN_UQRSHRNT        = 1611
+MN_UQSHLR          = 1612
+MN_UQSHRNB         = 1613
+MN_UQSHRNT         = 1614
+MN_UQSUBR          = 1615
+MN_URSHLR          = 1616
+MN_USHLLB          = 1617
+MN_USHLLT          = 1618
+MN_USMLALL         = 1619
+MN_USMOP4A         = 1620
+MN_USMOP4S         = 1621
+MN_USTMOPA         = 1622
+MN_USUBLB          = 1623
+MN_USUBLT          = 1624
+MN_USUBWB          = 1625
+MN_USUBWT          = 1626
+MN_USVDOT          = 1627
+MN_UTMOPA          = 1628
+MN_UUNPKHI         = 1629
+MN_UUNPKLO         = 1630
+MN_UVDOT           = 1631
+MN_UXTW            = 1632
+MN_UZP             = 1633
+MN_UZPQ1           = 1634
+MN_UZPQ2           = 1635
+MN_WHILERW         = 1636
+MN_WHILEWR         = 1637
+MN_ZERO            = 1638
+MN_ZIP             = 1639
+MN_ZIPQ1           = 1640
+MN_ZIPQ2           = 1641
+MN_COUNT         = 1642
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1474,6 +1772,31 @@ region rodata
         word 8880, 8885, 8890, 8895, 8900, 8905, 8910, 8915, 8920, 8925, 8932, 8939
         word 8946, 8953, 8958, 8963, 8968, 8973, 8978, 8983, 8988, 8993, 8998, 9003
         word 9008, 9013, 9018, 9023
+        word 9028, 9034, 9040, 9046, 9053, 9060, 9066, 9072, 9079, 9087, 9094, 9100
+        word 9106, 9111, 9116, 9121, 9126, 9131, 9137, 9145, 9153, 9159, 9167, 9173
+        word 9181, 9187, 9194, 9200, 9207, 9215, 9223, 9231, 9239, 9245, 9253, 9259
+        word 9267, 9274, 9279, 9284, 9290, 9295, 9301, 9306, 9312, 9318, 9325, 9331
+        word 9338, 9344, 9350, 9355, 9360, 9367, 9374, 9379, 9384, 9392, 9397, 9402
+        word 9407, 9413, 9419, 9424, 9430, 9435, 9442, 9447, 9453, 9459, 9466, 9472
+        word 9479, 9485, 9491, 9498, 9505, 9511, 9519, 9527, 9533, 9539, 9546, 9552
+        word 9561, 9568, 9577, 9584, 9591, 9598, 9605, 9612, 9619, 9625, 9631, 9638
+        word 9645, 9652, 9658, 9665, 9672, 9680, 9688, 9693, 9698, 9704, 9710, 9716
+        word 9721, 9726, 9732, 9738, 9744, 9750, 9755, 9761, 9766, 9771, 9777, 9782
+        word 9789, 9793, 9798, 9803, 9808, 9813, 9818, 9822, 9827, 9833, 9838, 9845
+        word 9852, 9857, 9865, 9873, 9879, 9884, 9889, 9894, 9899, 9906, 9913, 9921
+        word 9929, 9936, 9943, 9950, 9957, 9964, 9972, 9979, 9985, 9992, 9999, 10005
+        word 10011, 10018, 10024, 10030, 10037, 10044, 10051, 10058, 10065, 10072, 10079, 10086
+        word 10093, 10100, 10107, 10114, 10121, 10128, 10135, 10142, 10149, 10156, 10163, 10170
+        word 10179, 10189, 10198, 10207, 10217, 10226, 10235, 10244, 10251, 10258, 10265, 10272
+        word 10279, 10289, 10297, 10304, 10313, 10322, 10330, 10340, 10350, 10357, 10365, 10373
+        word 10382, 10391, 10398, 10406, 10414, 10421, 10428, 10435, 10442, 10450, 10457, 10465
+        word 10472, 10479, 10486, 10493, 10500, 10508, 10516, 10524, 10530, 10538, 10546, 10553
+        word 10559, 10564, 10569, 10576, 10583, 10590, 10597, 10604, 10611, 10617, 10624, 10631
+        word 10638, 10645, 10652, 10659, 10666, 10673, 10680, 10687, 10694, 10701, 10708, 10715
+        word 10722, 10729, 10735, 10742, 10749, 10756, 10763, 10770, 10777, 10784, 10791, 10798
+        word 10805, 10813, 10820, 10829, 10838, 10845, 10853, 10861, 10868, 10875, 10882, 10889
+        word 10897, 10905, 10913, 10921, 10928, 10935, 10942, 10949, 10956, 10963, 10971, 10979
+        word 10985, 10990, 10994, 11000, 11006, 11014, 11022, 11027, 11031, 11037
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1702,6 +2025,44 @@ region rodata
         byte "ld4q", 0, "stnt1b", 0, "stnt1h", 0, "stnt1w", 0, "stnt1d", 0, "st2b", 0, "st2h", 0, "st2w", 0
         byte "st2d", 0, "st2q", 0, "st3b", 0, "st3h", 0, "st3w", 0, "st3d", 0, "st3q", 0, "st4b", 0
         byte "st4h", 0, "st4w", 0, "st4d", 0, "st4q", 0
+        byte "adclb", 0, "adclt", 0, "addha", 0, "addhnb", 0, "addhnt", 0, "addqp", 0, "addqv", 0, "addspl", 0
+        byte "addsubp", 0, "addsvl", 0, "addva", 0, "andqv", 0, "andv", 0, "asrd", 0, "asrr", 0, "bdep", 0
+        byte "bext", 0, "bfadd", 0, "bfclamp", 0, "bfcvtnt", 0, "bfmax", 0, "bfmaxnm", 0, "bfmin", 0, "bfminnm", 0
+        byte "bfmla", 0, "bfmlal", 0, "bfmls", 0, "bfmlsl", 0, "bfmlslb", 0, "bfmlslt", 0, "bfmop4a", 0, "bfmop4s", 0
+        byte "bfmul", 0, "bfscale", 0, "bfsub", 0, "bftmopa", 0, "bfvdot", 0, "bgrp", 0, "brka", 0, "brkas", 0
+        byte "brkb", 0, "brkbs", 0, "brkn", 0, "brkns", 0, "brkpa", 0, "brkpas", 0, "brkpb", 0, "brkpbs", 0
+        byte "bsl1n", 0, "bsl2n", 0, "cadd", 0, "cdot", 0, "clasta", 0, "clastb", 0, "cmla", 0, "cnot", 0
+        byte "compact", 0, "decp", 0, "dupm", 0, "dupq", 0, "eorbt", 0, "eorqv", 0, "eors", 0, "eortb", 0
+        byte "eorv", 0, "expand", 0, "extq", 0, "f1cvt", 0, "fadda", 0, "faddqv", 0, "faddv", 0, "fclamp", 0
+        byte "fcmne", 0, "fcmuo", 0, "fcvtlt", 0, "fcvtnt", 0, "fcvtx", 0, "fcvtxnt", 0, "fcvtzun", 0, "fdivr", 0
+        byte "fexpa", 0, "firstp", 0, "flogb", 0, "fmaxnmqv", 0, "fmaxqv", 0, "fminnmqv", 0, "fminqv", 0, "fmlall", 0
+        byte "fmlslb", 0, "fmlslt", 0, "fmop4a", 0, "fmop4s", 0, "fsubr", 0, "ftmad", 0, "ftmopa", 0, "ftsmul", 0
+        byte "ftssel", 0, "fvdot", 0, "fvdotb", 0, "fvdott", 0, "histcnt", 0, "histseg", 0, "incp", 0, "insr", 0
+        byte "lasta", 0, "lastb", 0, "lastp", 0, "lslr", 0, "lsrr", 0, "luti6", 0, "madpt", 0, "match", 0
+        byte "mlapt", 0, "mova", 0, "movaz", 0, "movs", 0, "nand", 0, "nands", 0, "nbsl", 0, "nmatch", 0
+        byte "nor", 0, "nors", 0, "nots", 0, "orns", 0, "orqv", 0, "orrs", 0, "orv", 0, "pext", 0
+        byte "pmlal", 0, "pmov", 0, "pmullb", 0, "pmullt", 0, "psel", 0, "raddhnb", 0, "raddhnt", 0, "rdsvl", 0
+        byte "revb", 0, "revd", 0, "revh", 0, "revw", 0, "rshrnb", 0, "rshrnt", 0, "rsubhnb", 0, "rsubhnt", 0
+        byte "sabalb", 0, "sabalt", 0, "sabdlb", 0, "sabdlt", 0, "saddlb", 0, "saddlbt", 0, "saddlt", 0, "saddv", 0
+        byte "saddwb", 0, "saddwt", 0, "sbclb", 0, "sbclt", 0, "sclamp", 0, "shrnb", 0, "shrnt", 0, "shsubr", 0
+        byte "smaxqv", 0, "sminqv", 0, "smlalb", 0, "smlall", 0, "smlalt", 0, "smlslb", 0, "smlsll", 0, "smlslt", 0
+        byte "smop4a", 0, "smop4s", 0, "smullb", 0, "smullt", 0, "splice", 0, "sqcadd", 0, "sqdecb", 0, "sqdecd", 0
+        byte "sqdech", 0, "sqdecp", 0, "sqdecw", 0, "sqdmlalb", 0, "sqdmlalbt", 0, "sqdmlalt", 0, "sqdmlslb", 0, "sqdmlslbt", 0
+        byte "sqdmlslt", 0, "sqdmullb", 0, "sqdmullt", 0, "sqincb", 0, "sqincd", 0, "sqinch", 0, "sqincp", 0, "sqincw", 0
+        byte "sqrdcmlah", 0, "sqrshlr", 0, "sqrshr", 0, "sqrshrnb", 0, "sqrshrnt", 0, "sqrshru", 0, "sqrshrunb", 0, "sqrshrunt", 0
+        byte "sqshlr", 0, "sqshrnb", 0, "sqshrnt", 0, "sqshrunb", 0, "sqshrunt", 0, "sqsubr", 0, "sqxtunb", 0, "sqxtunt", 0
+        byte "srshlr", 0, "sshllb", 0, "sshllt", 0, "ssublb", 0, "ssublbt", 0, "ssublt", 0, "ssubltb", 0, "ssubwb", 0
+        byte "ssubwt", 0, "stmopa", 0, "subhnb", 0, "subhnt", 0, "sumlall", 0, "sumop4a", 0, "sumop4s", 0, "sunpk", 0
+        byte "sunpklo", 0, "sutmopa", 0, "suvdot", 0, "svdot", 0, "tblq", 0, "tbxq", 0, "uabalb", 0, "uabalt", 0
+        byte "uabdlb", 0, "uabdlt", 0, "uaddlb", 0, "uaddlt", 0, "uaddv", 0, "uaddwb", 0, "uaddwt", 0, "uclamp", 0
+        byte "uhsubr", 0, "umaxqv", 0, "uminqv", 0, "umlalb", 0, "umlall", 0, "umlalt", 0, "umlslb", 0, "umlsll", 0
+        byte "umlslt", 0, "umop4a", 0, "umop4s", 0, "umullb", 0, "umullt", 0, "uqcvt", 0, "uqdecb", 0, "uqdecd", 0
+        byte "uqdech", 0, "uqdecp", 0, "uqdecw", 0, "uqincb", 0, "uqincd", 0, "uqinch", 0, "uqincp", 0, "uqincw", 0
+        byte "uqrshlr", 0, "uqrshr", 0, "uqrshrnb", 0, "uqrshrnt", 0, "uqshlr", 0, "uqshrnb", 0, "uqshrnt", 0, "uqsubr", 0
+        byte "urshlr", 0, "ushllb", 0, "ushllt", 0, "usmlall", 0, "usmop4a", 0, "usmop4s", 0, "ustmopa", 0, "usublb", 0
+        byte "usublt", 0, "usubwb", 0, "usubwt", 0, "usvdot", 0, "utmopa", 0, "uunpkhi", 0, "uunpklo", 0, "uvdot", 0
+        byte "uxtw", 0, "uzp", 0, "uzpq1", 0, "uzpq2", 0, "whilerw", 0, "whilewr", 0, "zero", 0, "zip", 0
+        byte "zipq1", 0, "zipq2", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0

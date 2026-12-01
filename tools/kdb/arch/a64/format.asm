@@ -98,6 +98,25 @@ region rodata
     _fmt_s_vl_op:  byte "{ ", 0
     _fmt_s_vl_cl:  byte " }", 0
     _fmt_s_mulvl:  byte ", mul vl", 0
+    align 8
+    _fmt_tbl_pat:
+        byte "pow2",0,0,0,0
+        byte "vl1",0,0,0,0,0
+        byte "vl2",0,0,0,0,0
+        byte "vl3",0,0,0,0,0
+        byte "vl4",0,0,0,0,0
+        byte "vl5",0,0,0,0,0
+        byte "vl6",0,0,0,0,0
+        byte "vl7",0,0,0,0,0
+        byte "vl8",0,0,0,0,0
+        byte "vl16",0,0,0,0
+        byte "vl32",0,0,0,0
+        byte "vl64",0,0,0,0
+        byte "vl128",0,0,0
+        byte "vl256",0,0,0
+        byte "mul4",0,0,0,0
+        byte "mul3",0,0,0,0
+        byte "all",0,0,0,0,0
     _fmt_hex_dig:  byte "0123456789abcdef"
 end
 
@@ -410,11 +429,11 @@ if_arch x86_64
         call _fmt_u64_dec
         mov rax, qword [rsp + 8]    // arr
         test eax, eax
-        jz .fr_done
+        jz .fr_v_lane
         cmp eax, t.ARR_P_Z
         jb .fr_p_dot
         cmp eax, t.ARR_P_M
-        ja .fr_done
+        ja .fr_v_lane
         shl eax, 2
         lea rsi, [rel tbl.tbl_arr_names]
         add rsi, rax
@@ -429,7 +448,7 @@ if_arch x86_64
         lea rsi, [rel tbl.tbl_arr_names]
         add rsi, rax
         call _fmt_cstr
-        jmp .fr_done
+        jmp .fr_v_lane
 
     .fr_za:
         mov al, 'z'
@@ -681,6 +700,12 @@ if_arch x86_64
         je .fo_cr
         cmp eax, t.OP_ZA_SLICE
         je .fo_za_slice
+        cmp eax, t.OP_P_IDX
+        je .fo_p_idx
+        cmp eax, t.OP_VLX
+        je .fo_vlx
+        cmp eax, t.OP_PATTERN
+        je .fo_pat
         jmp .fo_done
 
     .fo_reg:
@@ -1141,6 +1166,67 @@ if_arch x86_64
         jz .fo_done
         mov al, '}'
         call _fmt_ch
+        jmp .fo_done
+
+    .fo_p_idx:
+        // p<reg_id>.<arr>[w<lane+12>, <imm>]
+        mov al, 'p'
+        call _fmt_ch
+        movzx eax, byte [rbx + t.A64Operand.reg_id]
+        call _fmt_u64_dec
+        mov al, '.'
+        call _fmt_ch
+        movzx eax, byte [rbx + t.A64Operand.arr]
+        shl eax, 2
+        lea rsi, [rel tbl.tbl_arr_names]
+        add rsi, rax
+        call _fmt_cstr
+        mov al, '['
+        call _fmt_ch
+        mov al, 'w'
+        call _fmt_ch
+        movzx eax, byte [rbx + t.A64Operand.lane]
+        add eax, 12
+        call _fmt_u64_dec
+        lea rsi, [rel _fmt_s_cm]
+        call _fmt_cstr
+        mov rax, qword [rbx + t.A64Operand.imm]
+        call _fmt_u64_dec
+        mov al, ']'
+        call _fmt_ch
+        jmp .fo_done
+
+    .fo_vlx:
+        mov al, 'v'
+        call _fmt_ch
+        mov al, 'l'
+        call _fmt_ch
+        mov al, 'x'
+        call _fmt_ch
+        mov rax, qword [rbx + t.A64Operand.imm]
+        call _fmt_u64_dec
+        jmp .fo_done
+
+    .fo_pat:
+        mov rax, qword [rbx + t.A64Operand.imm]
+        and eax, 31
+        cmp eax, 13
+        jbe .fo_pat_tbl
+        cmp eax, 29
+        jae .fo_pat_hi
+        mov al, '#'
+        call _fmt_ch
+        mov rax, qword [rbx + t.A64Operand.imm]
+        and eax, 31
+        call _fmt_u64_dec
+        jmp .fo_done
+    .fo_pat_hi:
+        sub eax, 15                         // 29->14(mul4), 30->15(mul3), 31->16(all)
+    .fo_pat_tbl:
+        shl eax, 3
+        lea rsi, [rel _fmt_tbl_pat]
+        add rsi, rax
+        call _fmt_cstr
 
     .fo_done:
         pop rbp
