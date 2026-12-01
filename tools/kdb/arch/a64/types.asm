@@ -131,6 +131,8 @@ OPF_SIGNED    = 0x0004  // Immediate is signed
 OPF_FP_ZERO   = 0x0008  // FP immediate is #0.0 (not 8-bit encoded float)
 OPF_VLIST_EL  = 0x0010  // Vector list with element index: { v0.b, v1.b }[lane]
 OPF_NO_HASH   = 0x0020  // Omit '#' prefix on immediate
+OPF_SYSREG_W  = 0x0040  // System register is written (MSR/MSRR)
+OPF_RPRFM     = 0x0080  // OP_PRFOP uses 6-bit RPRFM hint encoding (0..63)
 
 // ---- Access Bitmask (A64Insn.mem_rw / A64Operand.access) ----
 ACC_NONE  = 0
@@ -190,6 +192,7 @@ FEAT_LOR     = 0x0000000020000000
 FEAT_HBC     = 0x0000000040000000
 FEAT_CSSC    = 0x0000000080000000
 FEAT_MOPS    = 0x0000000100000000
+FEAT_RPRFM   = 0x0000000200000000
 
 // ---- Input Context Structure (32 bytes) ----
 struct A64DecodeCtx

@@ -426,7 +426,7 @@ if_arch x86_64
     _fmt_sysreg:
         push rbx
         mov ebx, eax
-        and ebx, 0x7FFF
+        and ebx, 0xFFFF                     // bit 15 = is_write (OPF_SYSREG_W), bits 14:0 = enc15
 
         // Binary search
         xor ecx, ecx                        // lo = 0
@@ -439,7 +439,9 @@ if_arch x86_64
         add r9d, edx
         shr r9d, 1                          // mid
         movzx r10d, word [r8 + r9 * 2]
-        cmp r10d, ebx
+        mov eax, ebx
+        and eax, 0x7FFF
+        cmp r10d, eax
         je .fsr_found
         jb .fsr_hi
         lea edx, [r9d - 1]
@@ -449,6 +451,15 @@ if_arch x86_64
         jmp .fsr_bs
 
     .fsr_found:
+        lea r8, [rel tbl.tbl_sysreg_rw]
+        movzx eax, byte [r8 + r9]
+        mov ecx, 1
+        test ebx, 0x8000
+        jz .fsr_chk_rw
+        mov ecx, 2
+    .fsr_chk_rw:
+        test eax, ecx
+        jz .fsr_generic
         lea r8, [rel tbl.tbl_sysreg_off]
         movzx eax, word [r8 + r9 * 2]
         lea rsi, [rel tbl.tbl_sysreg_pool]
@@ -458,6 +469,7 @@ if_arch x86_64
         ret
 
     .fsr_generic:
+        and ebx, 0x7FFF
         mov al, 's'
         call _fmt_ch
         mov eax, ebx
@@ -806,6 +818,10 @@ if_arch x86_64
 
     .fo_sysreg:
         movzx eax, word [rbx + t.A64Operand.sysreg_id]
+        test word [rbx + t.A64Operand.flags], t.OPF_SYSREG_W
+        jz .fo_sr_call
+        or eax, 0x8000
+    .fo_sr_call:
         call _fmt_sysreg
         jmp .fo_done
 
@@ -831,10 +847,24 @@ if_arch x86_64
 
     .fo_prf:
         mov rax, qword [rbx + t.A64Operand.imm]
+        test word [rbx + t.A64Operand.flags], t.OPF_RPRFM
+        jnz .fo_rprf
         and eax, 31
         mov r8d, eax
         imul eax, eax, 12
         lea rsi, [rel tbl.tbl_prfop_names]
+        add rsi, rax
+        cmp byte [rsi], 0
+        je .fo_prf_imm
+        call _fmt_cstr
+        jmp .fo_done
+    .fo_rprf:
+        and eax, 63
+        mov r8d, eax
+        cmp eax, 5
+        ja .fo_prf_imm
+        shl eax, 3
+        lea rsi, [rel tbl.tbl_rprfm_names]
         add rsi, rax
         cmp byte [rsi], 0
         je .fo_prf_imm

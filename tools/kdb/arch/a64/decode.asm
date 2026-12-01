@@ -1940,6 +1940,7 @@ if_arch x86_64
         call _add_op
         mov byte [rdi + t.A64Operand.kind], t.OP_SYSREG
         mov word [rdi + t.A64Operand.sysreg_id], r8w
+        mov word [rdi + t.A64Operand.flags], t.OPF_SYSREG_W
         mov eax, t.RC_X
         mov ecx, r12d
         and ecx, 31
@@ -2725,13 +2726,12 @@ if_arch x86_64
         xor edx, 1
         cmp r10d, 31
         jne .dr_csel_ci
-        // rn==rm==31: csinc->CSET, csinv->CSETM
+        // rn==rm==31: csinc->CSET, csinv->CSETM, csneg->CNEG (Arm ARM: CNEG allows Rn==Rm==31)
         cmp r9d, 1
         je .dr_cset
         cmp r9d, 2
         je .dr_csetm
-        xor edx, 1                          // restore for csneg
-        jmp .dr_csel_gen
+        jmp .dr_csel_ci
     .dr_cset:
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_CSET
         jmp .dr_cset_emit
@@ -4102,7 +4102,7 @@ if_arch x86_64
         jmp .ls_sc_m
 
     .ls_sc_prfm:
-        // PRFM only valid for mode 0 (PRFUM), 4 (PRFM uimm), 5 (PRFM regoff)
+        // PRFM only valid for mode 0 (PRFUM), 4 (PRFM uimm), 5 (PRFM regoff / RPRFM)
         mov rax, qword [rsp]
         test eax, eax
         je .ls_sc_prfum
@@ -4110,6 +4110,56 @@ if_arch x86_64
         je .ls_sc_prfm_ok
         cmp eax, 5
         jne .ls_sc_unk
+        // FEAT_RPRFM: mode==5 with Rt[4:3]==11 -> rprfm <imm6>, <Xm>, [<Xn|SP>]
+        mov eax, r12d
+        and eax, 0x18
+        cmp eax, 0x18
+        jne .ls_sc_prfm_ok
+        // Validate option[1]==1 (option in {2,3,6,7})
+        mov r8d, r12d
+        shr r8d, 13
+        and r8d, 7
+        test r8d, 2
+        jz .ls_sc_unk
+        pop rax                             // discard mode
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_RPRFM
+        mov byte [rbx + t.A64Insn.mem_size], 0
+        or qword [rbx + t.A64Insn.feature], t.FEAT_RPRFM
+        // imm6 = option[2]<<5 | option[0]<<4 | S<<3 | Rt[2:0]
+        mov eax, r8d
+        and eax, 4
+        shl eax, 3                          // option[2] << 5
+        mov ecx, r8d
+        and ecx, 1
+        shl ecx, 4                          // option[0] << 4
+        or eax, ecx
+        mov ecx, r12d
+        shr ecx, 9
+        and ecx, 8                          // S << 3
+        or eax, ecx
+        mov ecx, r12d
+        and ecx, 7                          // Rt[2:0]
+        or eax, ecx
+        push rax
+        call _add_op
+        pop rax
+        mov byte [rdi + t.A64Operand.kind], t.OP_PRFOP
+        mov word [rdi + t.A64Operand.flags], t.OPF_RPRFM
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        mov byte [rdi + t.A64Operand.mem_base], cl
+        xor eax, eax
+        ret
     .ls_sc_prfm_ok:
         mov ecx, tbl.MN_PRFM
         mov r11d, -1
@@ -7128,12 +7178,7 @@ if_arch x86_64
         // sz1 == 0
         test r9d, r9d
         jnz .sv_2mf_0_u1
-        // U=0, sz1=0: 12=fcmgt0, 13=fcmeq0, 14=fcmlt0, 15=fabs, 24=frintn, 25=frintm, 26=fcvtns, 27=fcvtms, 28=fcvtas, 29=scvtf
-        cmp r11d, 15
-        jne .sv_2mf_00a
-        mov ecx, tbl.MN_FABS
-        jmp .sv_2mf_go
-    .sv_2mf_00a:
+        // U=0, sz1=0: 24=frintn, 25=frintm, 26=fcvtns, 27=fcvtms, 28=fcvtas, 29=scvtf, 30=frint32z, 31=frint64z
         cmp r11d, 24
         jne .sv_2mf_00b
         mov ecx, tbl.MN_FRINTN
@@ -7160,24 +7205,31 @@ if_arch x86_64
         jmp .sv_2mf_go
     .sv_2mf_00f:
         cmp r11d, 29
-        jne .sv_unk
+        jne .sv_2mf_00g
         mov ecx, tbl.MN_SCVTF
         jmp .sv_2mf_go
-    .sv_2mf_0_u1:
-        // U=1, sz1=0: 15=fneg, 24=frintp, 25=frintz, 26=fcvtnu, 27=fcvtmu, 28=fcvtau, 29=ucvtf, 31=fsqrt
-        cmp r11d, 15
-        jne .sv_2mf_01a
-        mov ecx, tbl.MN_FNEG
+    .sv_2mf_00g:
+        cmp r11d, 30
+        jne .sv_2mf_00h
+        mov ecx, tbl.MN_FRINT32Z
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FRINTTS
         jmp .sv_2mf_go
-    .sv_2mf_01a:
+    .sv_2mf_00h:
+        cmp r11d, 31
+        jne .sv_unk
+        mov ecx, tbl.MN_FRINT64Z
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FRINTTS
+        jmp .sv_2mf_go
+    .sv_2mf_0_u1:
+        // U=1, sz1=0: 24=frinta, 25=frintx, 26=fcvtnu, 27=fcvtmu, 28=fcvtau, 29=ucvtf, 30=frint32x, 31=frint64x
         cmp r11d, 24
         jne .sv_2mf_01b
-        mov ecx, tbl.MN_FRINTP
+        mov ecx, tbl.MN_FRINTA
         jmp .sv_2mf_go
     .sv_2mf_01b:
         cmp r11d, 25
         jne .sv_2mf_01c
-        mov ecx, tbl.MN_FRINTZ
+        mov ecx, tbl.MN_FRINTX
         jmp .sv_2mf_go
     .sv_2mf_01c:
         cmp r11d, 26
@@ -7200,15 +7252,22 @@ if_arch x86_64
         mov ecx, tbl.MN_UCVTF
         jmp .sv_2mf_go
     .sv_2mf_01g:
+        cmp r11d, 30
+        jne .sv_2mf_01h
+        mov ecx, tbl.MN_FRINT32X
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FRINTTS
+        jmp .sv_2mf_go
+    .sv_2mf_01h:
         cmp r11d, 31
         jne .sv_unk
-        mov ecx, tbl.MN_FSQRT
+        mov ecx, tbl.MN_FRINT64X
+        or qword [rbx + t.A64Insn.feature], t.FEAT_FRINTTS
         jmp .sv_2mf_go
 
     .sv_2mf_sz1:
         test r9d, r9d
         jnz .sv_2mf_1_u1
-        // U=0, sz1=1: 15=fabs, 24=frinta, 25=frintx, 26=fcvtps, 27=fcvtzs, 29=frecpe
+        // U=0, sz1=1: 15=fabs, 24=frintp, 25=frintz, 26=fcvtps, 27=fcvtzs, 28=urecpe(sz0=0), 29=frecpe
         cmp r11d, 15
         jne .sv_2mf_10z
         mov ecx, tbl.MN_FABS
@@ -7216,12 +7275,12 @@ if_arch x86_64
     .sv_2mf_10z:
         cmp r11d, 24
         jne .sv_2mf_10a
-        mov ecx, tbl.MN_FRINTA
+        mov ecx, tbl.MN_FRINTP
         jmp .sv_2mf_go
     .sv_2mf_10a:
         cmp r11d, 25
         jne .sv_2mf_10b
-        mov ecx, tbl.MN_FRINTX
+        mov ecx, tbl.MN_FRINTZ
         jmp .sv_2mf_go
     .sv_2mf_10b:
         cmp r11d, 26
@@ -7234,12 +7293,19 @@ if_arch x86_64
         mov ecx, tbl.MN_FCVTZS
         jmp .sv_2mf_go
     .sv_2mf_10d:
+        cmp r11d, 28
+        jne .sv_2mf_10e
+        test r10d, 1
+        jnz .sv_unk
+        mov ecx, tbl.MN_URECPE
+        jmp .sv_2mf_go
+    .sv_2mf_10e:
         cmp r11d, 29
         jne .sv_unk
         mov ecx, tbl.MN_FRECPE
         jmp .sv_2mf_go
     .sv_2mf_1_u1:
-        // U=1, sz1=1: 15=fneg, 25=frinti, 26=fcvtpu, 27=fcvtzu, 29=frsqrte, 31=fsqrt
+        // U=1, sz1=1: 15=fneg, 25=frinti, 26=fcvtpu, 27=fcvtzu, 28=ursqrte(sz0=0), 29=frsqrte, 31=fsqrt
         cmp r11d, 15
         jne .sv_2mf_11z
         mov ecx, tbl.MN_FNEG
@@ -7260,11 +7326,18 @@ if_arch x86_64
         mov ecx, tbl.MN_FCVTZU
         jmp .sv_2mf_go
     .sv_2mf_11c:
-        cmp r11d, 29
+        cmp r11d, 28
         jne .sv_2mf_11d
-        mov ecx, tbl.MN_FRSQRTE
+        test r10d, 1
+        jnz .sv_unk
+        mov ecx, tbl.MN_URSQRTE
         jmp .sv_2mf_go
     .sv_2mf_11d:
+        cmp r11d, 29
+        jne .sv_2mf_11e
+        mov ecx, tbl.MN_FRSQRTE
+        jmp .sv_2mf_go
+    .sv_2mf_11e:
         cmp r11d, 31
         jne .sv_unk
         mov ecx, tbl.MN_FSQRT
@@ -7329,6 +7402,12 @@ if_arch x86_64
     .sv_ac_addlv:
         cmp r10d, 3
         je .sv_unk
+        // Arm ARM: size==10 && Q==0 (.2s) is unallocated
+        cmp r10d, 2
+        jne .sv_ac_addlv_ok
+        test r8d, r8d
+        jz .sv_unk
+    .sv_ac_addlv_ok:
         mov ecx, tbl.MN_SADDLV
         test r9d, r9d
         jz .sv_ac_lv_go
@@ -7350,6 +7429,11 @@ if_arch x86_64
     .sv_ac_maxv:
         cmp r10d, 3
         je .sv_unk
+        cmp r10d, 2
+        jne .sv_ac_maxv_ok
+        test r8d, r8d
+        jz .sv_unk
+    .sv_ac_maxv_ok:
         mov ecx, tbl.MN_SMAXV
         test r9d, r9d
         jz .sv_ac_int_go
@@ -7358,6 +7442,11 @@ if_arch x86_64
     .sv_ac_minv:
         cmp r10d, 3
         je .sv_unk
+        cmp r10d, 2
+        jne .sv_ac_minv_ok
+        test r8d, r8d
+        jz .sv_unk
+    .sv_ac_minv_ok:
         mov ecx, tbl.MN_SMINV
         test r9d, r9d
         jz .sv_ac_int_go
@@ -7368,6 +7457,11 @@ if_arch x86_64
         jnz .sv_unk
         cmp r10d, 3
         je .sv_unk
+        cmp r10d, 2
+        jne .sv_ac_addv_ok
+        test r8d, r8d
+        jz .sv_unk
+    .sv_ac_addv_ok:
         mov ecx, tbl.MN_ADDV
     .sv_ac_int_go:
         mov word [rbx + t.A64Insn.mnemonic], cx
