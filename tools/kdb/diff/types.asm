@@ -152,6 +152,7 @@ SLICE_MAX_DELTAS    = 8192
 // SliceNode.kind
 SLICE_DEF_REG       = 1
 SLICE_DEF_MEM       = 2
+SLICE_DEF_VEC       = 3
 
 // Slice completeness / incomplete reasons
 SLICE_COMPLETE      = 0
@@ -185,11 +186,23 @@ struct SliceMemDelta
 end
 assert SliceMemDelta.SIZE == 32
 
+// Compact parsed A64 vector XOR delta entry indexed by step (32 bytes)
+struct SliceVecDelta
+    step:    u64        // +0
+    reg_idx: u32        // +8   0..31 (V0..V31 / Z0..Z31 low 128b)
+    flags:   u32        // +12  reserved (0)
+    xor_lo:  u64        // +16  old[63:0] ^ new[63:0]
+    xor_hi:  u64        // +24  old[127:64] ^ new[127:64]
+end
+assert SliceVecDelta.SIZE == 32
+
 // Caller-supplied workspace for slicing one trace side
 struct SliceWork
     snap_ptrs:  u8[SLICE_MAX_STEPS * 8]         // u64[8192] pointers into KTR buffer
     code_ptrs:  u8[SLICE_MAX_STEPS * 8]         // u64[8192] pointers to KtrStepCode
     deltas:     u8[SLICE_MAX_DELTAS * SliceMemDelta.SIZE]
+    vec_deltas: u8[SLICE_MAX_DELTAS * SliceVecDelta.SIZE]
+    cur_vec:    u8[32 * 16]                     // 512B running A64 V0..V31 state
     nodes:      u8[SLICE_MAX_NODES * SliceNode.SIZE]
 end
 

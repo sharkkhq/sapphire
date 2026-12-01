@@ -11,8 +11,8 @@ All shipped components are written in pure freestanding Kyogre x86-64 assembly w
 
 | Module | Role |
 |---|---|
-| `tools/kdb/replay/schema.asm` | Layer 0 binary schemas: `KdbrDeltaChunkHdr` (`"KDRD"`), `KdbrStepHdrV2` (16B compact v2) + `KdbrStepHdrV1` (32B legacy v1), typed delta sub-records (`DELTA_REG_GP`, `DELTA_MEM`, `DELTA_XSTATE`, `DELTA_MEM_UNKNOWN`, `DELTA_STOP_EVENT`), `QemuTcgEvent` (`"QTCG"`), and `REV_ERR_*` status codes |
-| `tools/kdb/replay/delta_codec.asm` | Layer 1 single-source-of-truth KDRD delta encoder (v2) and version-tagged decoder (v2 + legacy v1 on-disk readability), shared by `audit.asm`, `reverse.asm`, `diff/tracer_x64.asm`, `diff/tracer_a64.asm`, and `diff/slice.asm` |
+| `tools/kdb/replay/schema.asm` | Layer 0 binary schemas: `KdbrDeltaChunkHdr` (`"KDRD"`), `KdbrStepHdrV2` (16B compact v2/v3) + `KdbrStepHdrV1` (32B legacy v1), typed delta sub-records (`DELTA_REG_GP`, `DELTA_MEM`, `DELTA_XSTATE`, `DELTA_MEM_UNKNOWN`, `DELTA_STOP_EVENT`, plus v3 `DELTA_A64_FP_CTRL`, `DELTA_A64_VREG`, `DELTA_A64_ZREG`, `DELTA_A64_PREG`, `DELTA_A64_FFR`), `QemuTcgEvent` (`"QTCG"`), and `REV_ERR_*` status codes |
+| `tools/kdb/replay/delta_codec.asm` | Layer 1 single-source-of-truth KDRD delta encoder (v2 + v3 A64 SIMD/FP/SVE) and version-tagged decoder (v3 + v2 + legacy v1 on-disk readability), shared by `audit.asm`, `reverse.asm`, `diff/tracer_x64.asm`, `diff/tracer_a64.asm`, `diff/slice.asm`, and `contract/offline.asm` |
 | `tools/kdb/capture/audit.asm` | Tier A Linux native single-step audit recorder → KTR v1 |
 | `tools/kdb/replay/reverse.asm` | Zero-OS reverse state reconstruction engine over KTR v1 (`rev_open`, `rev_goto`, `rev_step_forward`, `rev_step_backward`, `rev_continue_backward`, `rev_read_mem`, `rev_last_write`) |
 | `tools/kdb/replay/verify.asm` | Forward-oracle vs backward-reconstruction round-trip verifier (`rev_verify_roundtrip`) |
@@ -43,14 +43,19 @@ No new `EVT_*` kinds were added to `tools/kdb/api/event.asm`. All events use the
 
 3. **Exact Delta Chunks** (`KTR_CHUNK_BLOB`, kind 8):
    - Payload begins with `KdbrDeltaChunkHdr` (`magic = 0x4452444B` `"KDRD"`, `version = 2`, `flags` with optional `KDBR_DELTA_FL_LZ4 = 1`, `step_count`, `reserved = uncompressed_body_bytes`, `first_step`, `last_step`).
-   - All writers (`audit.asm`, `diff/tracer_x64.asm`, `diff/tracer_a64.asm`) emit compact v2 (`KdbrStepHdrV2`, 16B; GP reg deltas as 1B `reg_idx < 27` + ULEB128(`old ^ new`); extended deltas as `0x80 | kind` + `u32 payload_bytes` + payload) via the shared `tools/kdb/replay/delta_codec.asm`.
-   - **Legacy v1 readability**: `delta_codec.asm` (`kdbr_dec_step_hdr` / `kdbr_dec_delta`) dispatches on `KdbrDeltaChunkHdr.version`, so existing on-disk v1 KTR traces (`version == 1`, 32B `KdbrStepHdrV1` + 8B `KdbrDeltaHdr`) remain readable by both `reverse.asm` and `diff/slice.asm`.
+   - All x86-64 writers (`audit.asm`, `diff/tracer_x64.asm`) emit compact v2 (`KdbrStepHdrV2`, 16B; GP reg deltas as 1B `reg_idx < 27` + ULEB128(`old ^ new`); extended deltas as `0x80 | kind` + `u32 payload_bytes` + payload), and `diff/tracer_a64.asm` emits additive v3 (`version = 3`, identical framing with AArch64 SIMD/FP/SVE delta kinds) via the shared `tools/kdb/replay/delta_codec.asm`.
+   - **Version-tagged v1/v2/v3 readability**: `delta_codec.asm` (`kdbr_dec_step_hdr` / `kdbr_dec_delta`) dispatches on `KdbrDeltaChunkHdr.version`, so v1, v2, and v3 KTR traces remain readable across `reverse.asm`, `diff/slice.asm`, and `contract/offline.asm`.
    - Typed delta sub-records:
-     - `DELTA_REG_GP (1)`: v2 compact `reg_idx (0..26)` + ULEB128(`old_val ^ new_val`); v1 `KdbrDeltaRegGp` (`old_val`, `new_val`)
+     - `DELTA_REG_GP (1)`: v2/v3 compact `reg_idx (0..26)` + ULEB128(`old_val ^ new_val`); v1 `KdbrDeltaRegGp` (`old_val`, `new_val`)
      - `DELTA_MEM (2)`: `addr`, `len`, `mem_flags` (`DMEM_ZERO_PAGE` omits byte arrays), `old_bytes[len]`, `new_bytes[len]`
      - `DELTA_XSTATE (3)`: `offset`, `len`, `old_bytes[len]`, `new_bytes[len]` (8-byte slices; covers XMM/YMM/ZMM and Linux post-execve PKRU materialization at step 0)
      - `DELTA_MEM_UNKNOWN (4)`: `addr`, `len`, `reason`, `syscall_nr`
      - `DELTA_STOP_EVENT (5)`: `stop_kind`, `code`, `val0`, `val1`
+     - `DELTA_A64_FP_CTRL (6)` *(v3)*: `fpcr`, `fpsr`, `sve_vl` (bytes, 0 if no SVE), `evid_flags` (`A64_FP_EVID_*`)
+     - `DELTA_A64_VREG (7)` *(v3)*: `reg_idx (0..31)`, `xor_lo`, `xor_hi` (128-bit `V0..V31` XOR delta)
+     - `DELTA_A64_ZREG (8)` *(v3)*: `reg_idx (0..31)`, `vl_bytes (16..256)`, `offset`, `len`, `xor_bytes[len]` (variable-VL SVE `Z0..Z31` slice XOR delta)
+     - `DELTA_A64_PREG (9)` *(v3)*: `reg_idx (0..15)`, `pl_bytes (2..32)`, `xor_bytes[pl_bytes]` (SVE `P0..P15` XOR delta)
+     - `DELTA_A64_FFR (10)` *(v3)*: `pl_bytes (2..32)`, `xor_bytes[pl_bytes]` (SVE `FFR` XOR delta)
 
 ---
 
