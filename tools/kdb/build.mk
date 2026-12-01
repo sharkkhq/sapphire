@@ -105,6 +105,13 @@ KDB_SRCS := \
 	tools/kdb/ui/widgets.asm \
 	tools/kdb/ui/tui.asm \
 	tools/kdb/ui/model_live.asm \
+	tools/kdb/decode/pm4.asm \
+	tools/kdb/target/linux/drm_abi.asm \
+	tools/kdb/target/linux/drm_trace.asm \
+	tools/kdb/capture/gpu/state.asm \
+	tools/kdb/capture/gpu/ktr_emit.asm \
+	tools/kdb/capture/gpu/format.asm \
+	tools/kdb/capture/gpu/commands.asm \
 	tools/kdb/target/kfd/abi.asm \
 	tools/kdb/target/kfd/sys.asm \
 	tools/kdb/target/kfd/cwsr.asm \
@@ -130,6 +137,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_ktr.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_khd.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_provenance.sh
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_shaderprov.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_x86dec.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_a64dec.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gpuisa.sh
@@ -143,6 +151,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_contract.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_tui.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gui.sh
+	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpucap.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_kfd.sh
 
 clean-kdb:

@@ -36,8 +36,8 @@ if_arch x86_64
 
     contract kfd_cmd_dispatch
         inputs    rdi, rsi, rdx, rcx
-        outputs   none
-        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 10160
         stack_net 0
     end
@@ -315,7 +315,7 @@ if_arch x86_64
             call tokenize_args
             mov dword [rsp + frame.argc], eax
             test eax, eax
-            jz .print_usage
+            jz .not_handled
 
             mov r12, qword [rsp + frame.ptrs]   // subcommand
 
@@ -381,6 +381,10 @@ if_arch x86_64
             call str.eq
             test rax, rax
             jnz .do_wave
+
+        .not_handled:
+            xor eax, eax
+            jmp .ret_out
 
         .print_usage:
             lea rdi, [rel s_usage]
@@ -977,6 +981,8 @@ if_arch x86_64
             mov rdi, rax
             call print_kfd_err
         .done:
+            mov eax, 1
+        .ret_out:
         end
         ret
 end

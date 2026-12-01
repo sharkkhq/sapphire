@@ -39,8 +39,8 @@ pass=$((pass + 1))
 
 # 3. Offline kdb CLI `gpu` command registration & error handling
 if [ -x "$KDB" ]; then
-    gpu_help="$("$KDB" -ex "gpu" -ex "gpu info" -ex "quit")"
-    echo "$gpu_help" | grep -q 'usage: gpu <attach' || { echo "FAIL: gpu usage missing: $gpu_help"; exit 1; }
+    gpu_help="$("$KDB" -ex "gpu attach" -ex "gpu info" -ex "quit")"
+    echo "$gpu_help" | grep -q 'gpu: no target pid' || { echo "FAIL: gpu attach guard missing: $gpu_help"; exit 1; }
     echo "$gpu_help" | grep -q 'gpu: not attached' || { echo "FAIL: gpu not-attached error missing: $gpu_help"; exit 1; }
     echo "[PASS] offline kdb gpu CLI registration and not-attached guard"
     pass=$((pass + 1))

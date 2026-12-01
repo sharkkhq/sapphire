@@ -32,12 +32,12 @@ fi
 PROVEN_CNT="$(echo "$ADV_OUT" | grep -c '^\[PROVEN' || true)"
 echo "[PASS] ${PROVEN_CNT}/${PROVEN_CNT} contracts PROVEN, 0 advise findings"
 
-echo "==> Assembling kdbrr and 15 rr fixtures..."
+echo "==> Assembling kdbrr and 24 rr fixtures..."
 KDBRR="$SCRATCH/kdbrr"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/replay/native.asm" -o "$KDBRR"
 chmod +x "$KDBRR"
 
-for f in compute fileio pipeio rdtsc getrandom sigalrm unsupported mt_rr vdso_clock xstate_vec big_read map_shared_excl map_shared_refuse more_syscalls rseq_refuse; do
+for f in compute fileio pipeio rdtsc getrandom sigalrm unsupported mt_rr vdso_clock xstate_vec big_read map_shared_excl map_shared_refuse more_syscalls rseq_refuse fork_pipe exec_helper vfork_exec clone3_sockpair sigchld_wait map_shared_proc rseq_det iouring_ops iouring_sqpoll_refuse; do
     nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
     chmod +x "$SCRATCH/$f"
 done
@@ -203,13 +203,13 @@ set -e
 echo "$DIV_REG" | grep -q '^\[RR_DIVERGENCE\] event=6 field=rbx ' || { echo "FAIL: wrong reg divergence: $DIV_REG" >&2; exit 1; }
 echo "[PASS] tampered rbx divergence detected: $DIV_REG"
 
-echo "==> Test 4: Unsupported syscall => clean refusal..."
+echo "==> Test 4: Unsupported syscall (shmget) => clean refusal..."
 set +e
 REF_OUT="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_unsup" "$SCRATCH/unsupported" 2>&1)"
 REF_RC=$?
 set -e
 [ "$REF_RC" -eq 2 ] || { echo "FAIL: unsupported syscall returned $REF_RC (expected 2): $REF_OUT" >&2; exit 1; }
-echo "$REF_OUT" | grep -q '^\[RR_REFUSE\] syscall=57 ' || { echo "FAIL: wrong refusal message: $REF_OUT" >&2; exit 1; }
+echo "$REF_OUT" | grep -q '^\[RR_REFUSE\] syscall=29 ' || { echo "FAIL: wrong refusal message: $REF_OUT" >&2; exit 1; }
 echo "[PASS] unsupported syscall refused cleanly (rc=2): $REF_OUT"
 
 echo "==> Test 5: Overhead & Zen 4 PMU counter-skid benchmark..."
@@ -323,5 +323,163 @@ set -e
 [ "$REF_RSEQ_RC" -eq 2 ] || { echo "FAIL: rseq returned $REF_RSEQ_RC (expected 2): $REF_RSEQ" >&2; exit 1; }
 echo "$REF_RSEQ" | grep -q '^\[RR_REFUSE\] syscall=334 ' || { echo "FAIL: wrong rseq refusal: $REF_RSEQ" >&2; exit 1; }
 echo "[PASS] rseq refused cleanly (rc=2): $REF_RSEQ"
+
+echo "==> Test 10: Wave 5 envelope fixtures (fork_pipe, vfork_exec, clone3_sockpair, sigchld_wait, map_shared_proc, rseq_det, iouring_ops)..."
+for f in fork_pipe vfork_exec clone3_sockpair sigchld_wait map_shared_proc rseq_det iouring_ops; do
+    TR="$SCRATCH/tr_$f"
+    if [ "$f" = "vfork_exec" ]; then
+        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f" "$SCRATCH/exec_helper")"
+    elif [ "$f" = "iouring_ops" ]; then
+        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f" "$SCRATCH/iour_test.dat")"
+        # Delete the file before replay to prove io_uring_enter completions are 100% emulated!
+        rm -f "$SCRATCH/iour_test.dat"
+    else
+        REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f")"
+    fi
+    REC_LN="$(echo "$REC_OUT" | grep '^\[RR_RECORD\]')"
+    echo "  [$f] $REC_LN"
+    # Verify expected non-failure exit status (fixture failure codes are >= 90)
+    EX_CODE="$(echo "$REC_LN" | sed -E 's/.*exit=(-?[0-9]+).*/\1/')"
+    [ "$EX_CODE" -lt 90 ] && [ "$EX_CODE" -ge 0 ] || { echo "FAIL fixture $f exited with error code $EX_CODE" >&2; exit 1; }
+
+    CHK_OUT="$(nice -n 10 "$KDBRR" check "$TR")"
+    echo "$CHK_OUT" | grep -q '^\[RR_CHECK\] ok ' || { echo "FAIL check $f: $CHK_OUT" >&2; exit 1; }
+
+    R1="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R2="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R3="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    echo "$R1" | grep -q '^\[RR_REPLAY\] ok ' || { echo "FAIL replay $f: $R1" >&2; exit 1; }
+    [ "$R1" = "$R2" ] && [ "$R2" = "$R3" ] || { echo "FAIL non-deterministic replay $f: $R1 | $R2 | $R3" >&2; exit 1; }
+    echo "  [PASS] $f: 3x replay identical ($R1)"
+done
+
+echo "==> Test 11: Wave 5 tampering detection (process tree + io_uring)..."
+cp -r "$SCRATCH/tr_fork_pipe" "$SCRATCH/tr_corrupt_fp"
+python3 -c '
+import struct
+
+def crc32c(data: bytes) -> int:
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            if crc & 1:
+                crc = (crc >> 1) ^ 0x82F63B78
+            else:
+                crc >>= 1
+    return crc ^ 0xFFFFFFFF
+
+p = "'"$SCRATCH/tr_corrupt_fp/events.ktr"'"
+b = bytearray(open(p, "rb").read())
+off = 128
+found = False
+while off < len(b):
+    magic, hbytes, kind = struct.unpack_from("<IHH", b, off)
+    stored_bytes = struct.unpack_from("<Q", b, off + 0x40)[0]
+    aligned = (stored_bytes + 7) & ~7
+    total = 96 + aligned + 24
+    if kind == 11:
+        ev_idx = struct.unpack_from("<Q", b, off + 96 + 0)[0]
+        if ev_idx == 4:
+            old_rax = struct.unpack_from("<Q", b, off + 96 + 32)[0]
+            struct.pack_into("<Q", b, off + 96 + 32, old_rax ^ 0x1)
+            pcrc = crc32c(bytes(b[off + 96 : off + 96 + stored_bytes]))
+            struct.pack_into("<I", b, off + 0x50, pcrc)
+            struct.pack_into("<I", b, off + 0x54, 0)
+            hcrc = crc32c(bytes(b[off : off + 96]))
+            struct.pack_into("<I", b, off + 0x54, hcrc)
+            struct.pack_into("<I", b, off + 96 + aligned + 4, pcrc)
+            found = True
+            break
+    off += total
+assert found
+open(p, "wb").write(b)
+'
+set +e
+DIV_FP="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_fp" 2>&1)"
+DIV_FP_RC=$?
+set -e
+[ "$DIV_FP_RC" -ne 0 ] || { echo "FAIL: tampered fork_pipe did not fail replay" >&2; exit 1; }
+echo "$DIV_FP" | grep -q '^\[RR_DIVERGENCE\] ' || { echo "FAIL: wrong fork_pipe divergence: $DIV_FP" >&2; exit 1; }
+echo "[PASS] tampered fork_pipe divergence detected: $DIV_FP"
+
+# Also tamper io_uring_enter return value in iouring_ops
+cp -r "$SCRATCH/tr_iouring_ops" "$SCRATCH/tr_corrupt_iour"
+python3 -c '
+import struct
+
+def crc32c(data: bytes) -> int:
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            if crc & 1:
+                crc = (crc >> 1) ^ 0x82F63B78
+            else:
+                crc >>= 1
+    return crc ^ 0xFFFFFFFF
+
+p = "'"$SCRATCH/tr_corrupt_iour/events.ktr"'"
+b = bytearray(open(p, "rb").read())
+off = 128
+found = False
+while off < len(b):
+    magic, hbytes, kind = struct.unpack_from("<IHH", b, off)
+    stored_bytes = struct.unpack_from("<Q", b, off + 0x40)[0]
+    aligned = (stored_bytes + 7) & ~7
+    total = 96 + aligned + 24
+    if kind == 11:
+        ev_idx = struct.unpack_from("<Q", b, off + 96 + 0)[0]
+        if ev_idx == 7:
+            old_rcb = struct.unpack_from("<Q", b, off + 96 + 16)[0]
+            struct.pack_into("<Q", b, off + 96 + 16, old_rcb + 3)
+            pcrc = crc32c(bytes(b[off + 96 : off + 96 + stored_bytes]))
+            struct.pack_into("<I", b, off + 0x50, pcrc)
+            struct.pack_into("<I", b, off + 0x54, 0)
+            hcrc = crc32c(bytes(b[off : off + 96]))
+            struct.pack_into("<I", b, off + 0x54, hcrc)
+            struct.pack_into("<I", b, off + 96 + aligned + 4, pcrc)
+            found = True
+            break
+    off += total
+assert found
+open(p, "wb").write(b)
+'
+set +e
+DIV_IOUR="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_iour" 2>&1)"
+DIV_IOUR_RC=$?
+set -e
+[ "$DIV_IOUR_RC" -ne 0 ] || { echo "FAIL: tampered iouring_ops did not fail replay" >&2; exit 1; }
+echo "$DIV_IOUR" | grep -q '^\[RR_DIVERGENCE\] event=7 field=rcb ' || { echo "FAIL: wrong iouring divergence: $DIV_IOUR" >&2; exit 1; }
+echo "[PASS] tampered iouring_ops divergence detected: $DIV_IOUR"
+
+echo "==> Test 12: io_uring IORING_SETUP_SQPOLL explicit refusal (rc=2)..."
+set +e
+REF_SQP="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_ref_sqp" "$SCRATCH/iouring_sqpoll_refuse" 2>&1)"
+REF_SQP_RC=$?
+set -e
+[ "$REF_SQP_RC" -eq 2 ] || { echo "FAIL: io_uring SQPOLL returned $REF_SQP_RC (expected 2): $REF_SQP" >&2; exit 1; }
+echo "$REF_SQP" | grep -q '^\[RR_REFUSE\] syscall=425 ' || { echo "FAIL: wrong SQPOLL refusal: $REF_SQP" >&2; exit 1; }
+echo "[PASS] io_uring SQPOLL refused cleanly (rc=2): $REF_SQP"
+
+echo "==> Test 13: Wave 5 overhead benchmark (fork_pipe, map_shared_proc, iouring_ops)..."
+for f in fork_pipe map_shared_proc iouring_ops; do
+    if [ "$f" = "iouring_ops" ]; then
+        NAT_NS="$(python3 -c 'import subprocess, time; t0=time.perf_counter_ns(); subprocess.run(["'"$SCRATCH/$f"'", "'"$SCRATCH/nat_iour.dat"'"], check=False); print(time.perf_counter_ns()-t0)')"
+        rm -f "$SCRATCH/nat_iour.dat"
+        REC_B="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_b_$f" "$SCRATCH/$f" "$SCRATCH/rec_iour.dat")"
+        rm -f "$SCRATCH/rec_iour.dat"
+    else
+        NAT_NS="$(python3 -c 'import subprocess, time; t0=time.perf_counter_ns(); subprocess.run(["'"$SCRATCH/$f"'"], check=False); print(time.perf_counter_ns()-t0)')"
+        REC_B="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_b_$f" "$SCRATCH/$f")"
+    fi
+    REP_B="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_b_$f")"
+    REC_NS="$(echo "$REC_B" | sed -E 's/.*time_ns=([0-9]+).*/\1/')"
+    REP_NS="$(echo "$REP_B" | sed -E 's/.*time_ns=([0-9]+).*/\1/')"
+    python3 -c '
+nat, rec, rep = int("'"$NAT_NS"'"), int("'"$REC_NS"'"), int("'"$REP_NS"'")
+print(f"[BENCH] '"$f"': native={nat/1e6:.2f}ms record={rec/1e6:.2f}ms ({rec/nat:.2f}x) replay={rep/1e6:.2f}ms ({rep/nat:.2f}x)")
+'
+done
 
 echo "[ALL RR TESTS PASSED]"

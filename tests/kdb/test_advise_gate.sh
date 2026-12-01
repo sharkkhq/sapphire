@@ -59,6 +59,7 @@ check_entry "tools/kdb/replay/native.asm"            --arch x86 --abi sysv_x64 -
 check_entry "tools/kdb/replay/kdbrec.asm"            --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm"
 check_entry "tools/kdb/adapters/qemu/plugin.asm"     --arch x86 --abi sysv_x64 --format elf64-obj -I "$ROOT" "$ROOT/tools/kdb/adapters/qemu/plugin.asm"
 check_entry "tools/kdb/capture/perf_driver.asm"      --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/capture/perf_driver.asm"
+check_entry "tools/kdb/capture/gpu_driver.asm"       --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/capture/gpu_driver.asm"
 check_entry "tools/kdb/ui/kdbtui.asm"                --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/ui/kdbtui.asm"
 check_entry "tools/kdb/ui/kdbgui.asm"                --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm"
 check_entry "tools/kdb/contract/kdbcheck.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/contract/kdbcheck.asm"
@@ -70,10 +71,11 @@ check_entry "tools/kdb/trace/test_driver.asm"        --arch x86 --abi sysv_x64 -
 check_entry "tools/kdb/decode/test_driver.asm"       --arch x86 --abi sysv_x64 -I "$ROOT" -I "$SCRATCH" "$ROOT/tools/kdb/decode/test_driver.asm"
 check_entry "tests/kdb/fixtures/a64dec/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/a64dec/harness.asm"
 check_entry "tests/kdb/fixtures/x86dec/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/x86dec/harness.asm"
-check_entry "tests/kdb/fixtures/gpuisa/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/gpuisa/harness.asm"
+check_entry "tests/kdb/fixtures/gpuisa/harness.asm"      --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/gpuisa/harness.asm"
+check_entry "tests/kdb/fixtures/shaderprov/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/shaderprov/harness.asm"
 check_entry "tests/kdb/fixtures/kfd/test_cwsr_driver.asm" --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/test_cwsr_driver.asm"
-check_entry "tests/kdb/fixtures/kfd/kfd_idle.asm"    --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_idle.asm"
-check_entry "tests/kdb/fixtures/kfd/kfd_compute.asm" --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_compute.asm"
+check_entry "tests/kdb/fixtures/kfd/kfd_idle.asm"        --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_idle.asm"
+check_entry "tests/kdb/fixtures/kfd/kfd_compute.asm"     --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/kfd/kfd_compute.asm"
 
 # Bare-metal stub images (x86-64, x86-32, x86-16, AArch64)
 check_entry "tests/kdb/fixtures/bare/stubs/x64_image.asm"    --arch x86 -I "$ROOT" "$ROOT/tests/kdb/fixtures/bare/stubs/x64_image.asm"

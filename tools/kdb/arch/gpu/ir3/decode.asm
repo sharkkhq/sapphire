@@ -196,6 +196,28 @@ ir3_decode:
         or ebp, it.IR3F_JP
 .no_jp:
 
+        // Validate against exact Mesa a7xx bitset table (eff_mask, match, mnem_id) for this category
+        lea r8, [rel itbl.tbl_ir3_a7xx_cat_off]
+        mov eax, dword [r8 + r15*4]
+        lea r8, [rel itbl.tbl_ir3_a7xx_cat_cnt]
+        mov ecx, dword [r8 + r15*4]
+        imul rax, rax, 24
+        lea r8, [rel itbl.tbl_ir3_a7xx_bs]
+        add r8, rax
+.bs_lp:
+        test ecx, ecx
+        jz .unknown
+        mov rax, rbx
+        and rax, qword [r8]
+        cmp rax, qword [r8 + 8]
+        je .bs_hit
+        add r8, 24
+        dec ecx
+        jmp .bs_lp
+.bs_hit:
+        mov eax, dword [r8 + 16]
+        mov word [r13 + it.Ir3Insn.mnemonic], ax
+
         cmp r15d, 0
         je .cat0
         cmp r15d, 1
@@ -226,11 +248,6 @@ ir3_decode:
         shr rax, 55
         and eax, 0x0F
         mov byte [r13 + it.Ir3Insn.opc], al
-        lea r8, [rel itbl.tbl_ir3_cat0]
-        mov eax, dword [r8 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
         mov word [r13 + it.Ir3Insn.flags], bp
 
         movzx eax, byte [r13 + it.Ir3Insn.opc]
@@ -351,11 +368,12 @@ ir3_decode:
         mov eax, 5                      // swz
 .c1_lu:
         mov byte [r13 + it.Ir3Insn.opc], al
-        lea r10, [rel itbl.tbl_ir3_cat1]
-        mov eax, dword [r10 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
+        // For cat1 mov/cov (opc 0..1), use "mov" (17) / "cov" (18) instead of Mesa bitset name "mov-gpr"/"mov-immed"
+        cmp al, 1
+        ja .c1_mnem_ok
+        lea ecx, [eax + 17]
+        mov word [r13 + it.Ir3Insn.mnemonic], cx
+.c1_mnem_ok:
 
         // Check full vs half for dst (f32=1, u32=3, s32=5 -> full)
         xor edx, edx
@@ -467,11 +485,6 @@ ir3_decode:
         jnc .c2_lu
         or ebp, it.IR3F_SAT
 .c2_lu:
-        lea r8, [rel itbl.tbl_ir3_cat2]
-        mov eax, dword [r8 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
         mov word [r13 + it.Ir3Insn.flags], bp
 
         // op0 = dst = bits[39:32], op1 = src1 = bits[15:0], op2 = src2 = bits[31:16]
@@ -543,11 +556,6 @@ ir3_decode:
         shr rax, 55
         and eax, 0x0F
         mov byte [r13 + it.Ir3Insn.opc], al
-        lea r8, [rel itbl.tbl_ir3_cat3]
-        mov eax, dword [r8 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
         mov word [r13 + it.Ir3Insn.flags], bp
 
         mov byte [r13 + it.Ir3Insn.op_count], 4
@@ -601,14 +609,7 @@ ir3_decode:
         mov rax, rbx
         shr rax, 53
         and eax, 0x3F
-        cmp eax, 16
-        jae .unknown
         mov byte [r13 + it.Ir3Insn.opc], al
-        lea r8, [rel itbl.tbl_ir3_cat4]
-        mov eax, dword [r8 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
         mov word [r13 + it.Ir3Insn.flags], bp
 
         mov byte [r13 + it.Ir3Insn.op_count], 2
@@ -648,11 +649,6 @@ ir3_decode:
         shr rax, 54
         and eax, 0x1F
         mov byte [r13 + it.Ir3Insn.opc], al
-        lea r8, [rel itbl.tbl_ir3_cat5]
-        mov eax, dword [r8 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
         mov word [r13 + it.Ir3Insn.flags], bp
 
         mov byte [r13 + it.Ir3Insn.op_count], 4
@@ -699,11 +695,6 @@ ir3_decode:
         and eax, 0x1F
         mov byte [r13 + it.Ir3Insn.opc], al
         mov r15d, eax                   // r15d = cat6 opc
-        lea r8, [rel itbl.tbl_ir3_cat6]
-        mov eax, dword [r8 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
         mov word [r13 + it.Ir3Insn.flags], bp
 
         // Classify load (0,1,2) vs store (3,4,5) vs atomic (16..26)
@@ -825,11 +816,6 @@ ir3_decode:
         shr rax, 55
         and eax, 0x0F
         mov byte [r13 + it.Ir3Insn.opc], al
-        lea r8, [rel itbl.tbl_ir3_cat7]
-        mov eax, dword [r8 + rax*4]
-        test eax, eax
-        jz .unknown
-        mov word [r13 + it.Ir3Insn.mnemonic], ax
         mov word [r13 + it.Ir3Insn.flags], bp
         // Scope flags (g=bit54, l=bit53, r=bit52, w=bit51) stored in wrmask
         mov rax, rbx

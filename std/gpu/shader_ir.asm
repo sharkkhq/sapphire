@@ -178,9 +178,74 @@ struct ShaderArtifact
 end
 assert ShaderArtifact.SIZE == 32
 
+// ---- Companion Provenance & Register-Allocation Metadata (zero impact on ShaderIrOp ABI) ----
+SHPROV_NONE             = 0xFFFFFFFF
+SHPROV_FLG_GENERATED    = 1         // compiler-generated (prologue, epilogue, preamble, padding, etc.)
+SHPROV_FLG_MERGED       = 2         // merged from multiple IR ops (VOPD pairing, FMA folding)
+SHPROV_FLG_DUPLICATED   = 4         // duplicated from an IR op (unrolling, rematerialization)
+SHPROV_FLG_CONTROL_FLOW = 8         // control-flow lowering (exec/predicate save, branch, reconvergence)
+SHPROV_FLG_HAZARD_SYNC  = 16        // hardware hazard NOP / waitcnt / barrier sync
+SHPROV_FLG_PADDING      = 32        // trailing alignment padding
+
+SHREG_CLS_VGPR          = 0         // AMD RDNA2/3 VGPR (vN)
+SHREG_CLS_SGPR          = 1         // AMD RDNA2/3 SGPR (sN)
+SHREG_CLS_IR3_FULL      = 2         // Adreno ir3 full GPR (rN.comp = N*4 + comp)
+SHREG_CLS_IR3_CONST     = 3         // Adreno ir3 const (cN.comp = N*4 + comp)
+SHREG_CLS_SPV_VAR       = 4         // SPIR-V OpVariable SSA ID
+
+SHREG_FLG_LIVE_RANGE    = 1         // exact live range vs whole-shader static allocation
+SHREG_FLG_SCRATCH       = 2         // compiler scratch register
+SHREG_FLG_UNIFORM       = 4         // scalar uniform / constant slot
+SHREG_FLG_CF_SAVE       = 8         // control-flow exec/predicate save slot
+SHREG_VREG_NONE         = 0xFFFF
+
+struct ShaderProvRec
+    byte_off:  u32          // byte offset within emitted shader blob
+    byte_len:  u32          // instruction byte length (> 0)
+    ir_op_idx: u32          // originating ShaderIrOp index, or SHPROV_NONE
+    flags:     u32          // SHPROV_FLG_*
+end
+assert ShaderProvRec.SIZE == 16
+
+struct ShaderRegRec
+    start_off: u32          // inclusive byte offset
+    end_off:   u32          // exclusive byte offset
+    vreg:      u16          // portable IR vreg (0..127) or SHREG_VREG_NONE
+    hw_class:  u8           // SHREG_CLS_*
+    flags:     u8           // SHREG_FLG_*
+    hw_reg:    u32          // physical GPU register index or SPIR-V SSA ID
+end
+assert ShaderRegRec.SIZE == 16
+
+struct ShaderProvSink
+    recs:      u64          // ShaderProvRec*
+    rec_cnt:   u64          // written record count
+    rec_cap:   u64          // capacity in ShaderProvRec entries
+    regs:      u64          // ShaderRegRec* (nullable)
+    reg_cnt:   u64          // written register-allocation record count
+    reg_cap:   u64          // capacity in ShaderRegRec entries
+end
+assert ShaderProvSink.SIZE == 48
+
 // ============================================================================
 // Machine-Checkable Contracts
 // ============================================================================
+
+contract shir_prov_push
+    inputs    x0, x1, x2, x3, x4
+    outputs   none
+    clobbers  x5, x6, x7, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shir_reg_push
+    inputs    x0, x1, x2, x3, x4
+    outputs   none
+    clobbers  x5, x6, x7, flags
+    stack_max 0
+    stack_net 0
+end
 
 contract shir_init
     inputs    x0, x1, x2, x3, x4, x5, x6
@@ -706,6 +771,44 @@ shir_sample_tex2d:
     b shir_emit
 .fail:
     mov x0, 0
+    ret
+
+// shir_prov_push(x0=ShaderProvSink*_or_0, w1=byte_off, w2=byte_len, w3=ir_op_idx, w4=flags)
+shir_prov_push:
+    cbz x0, .ret
+    ldr x5, [x0, ShaderProvSink.recs]
+    cbz x5, .ret
+    ldr x6, [x0, ShaderProvSink.rec_cnt]
+    ldr x7, [x0, ShaderProvSink.rec_cap]
+    cmp x6, x7
+    b.hs .ret
+    add x7, x5, x6, lsl 4
+    str w1, [x7, ShaderProvRec.byte_off]
+    str w2, [x7, ShaderProvRec.byte_len]
+    str w3, [x7, ShaderProvRec.ir_op_idx]
+    str w4, [x7, ShaderProvRec.flags]
+    add x6, x6, 1
+    str x6, [x0, ShaderProvSink.rec_cnt]
+.ret:
+    ret
+
+// shir_reg_push(x0=ShaderProvSink*_or_0, w1=start_off, w2=end_off, w3=vreg|(cls<<16)|(flg<<24), w4=hw_reg)
+shir_reg_push:
+    cbz x0, .ret
+    ldr x5, [x0, ShaderProvSink.regs]
+    cbz x5, .ret
+    ldr x6, [x0, ShaderProvSink.reg_cnt]
+    ldr x7, [x0, ShaderProvSink.reg_cap]
+    cmp x6, x7
+    b.hs .ret
+    add x7, x5, x6, lsl 4
+    str w1, [x7, ShaderRegRec.start_off]
+    str w2, [x7, ShaderRegRec.end_off]
+    str w3, [x7, ShaderRegRec.vreg]
+    str w4, [x7, ShaderRegRec.hw_reg]
+    add x6, x6, 1
+    str x6, [x0, ShaderProvSink.reg_cnt]
+.ret:
     ret
 
 end

@@ -25,18 +25,31 @@ KDBG_ERR_REQUIRED  = 4
 KDBG_ERR_STRINGS   = 5
 KDBG_ERR_EXPANSION = 6
 KDBG_ERR_RANGES    = 7
+KDBG_ERR_SHADERS   = 8
+
+// Header flags
+KDBG_FLG_ELF_SECTIONS  = 1
+KDBG_FLG_GC_ENABLED    = 2
+KDBG_FLG_HAS_CONTRACTS = 4
+KDBG_FLG_HAS_FRAMES    = 8
+KDBG_FLG_HAS_RELOCS    = 16
+KDBG_FLG_HAS_SHADERS   = 32
 
 // Table kind IDs
-KDBG_TBL_STRINGS      = 1
-KDBG_TBL_FILES        = 2
-KDBG_TBL_REGIONS      = 3
-KDBG_TBL_EXPANSIONS   = 4
-KDBG_TBL_RANGES       = 5
-KDBG_TBL_RESERVATIONS = 6
-KDBG_TBL_SYMBOLS      = 7
-KDBG_TBL_CONTRACTS    = 8
-KDBG_TBL_FRAMES       = 9
-KDBG_TBL_SECTIONS     = 10
+KDBG_TBL_STRINGS        = 1
+KDBG_TBL_FILES          = 2
+KDBG_TBL_REGIONS        = 3
+KDBG_TBL_EXPANSIONS     = 4
+KDBG_TBL_RANGES         = 5
+KDBG_TBL_RESERVATIONS   = 6
+KDBG_TBL_SYMBOLS        = 7
+KDBG_TBL_CONTRACTS      = 8
+KDBG_TBL_FRAMES         = 9
+KDBG_TBL_SECTIONS       = 10
+KDBG_TBL_SHADERS        = 11
+KDBG_TBL_SHADER_RANGES  = 12
+KDBG_TBL_SHADER_REGS    = 13
+KDBG_TBL_SHADER_ORIGINS = 14
 
 // Fixed entry sizes
 KDBG_FILE_SZ     = 48
@@ -48,6 +61,37 @@ KDBG_SYM_SZ      = 56
 KDBG_CONTRACT_SZ = 96
 KDBG_FRAME_SZ    = 48
 KDBG_SECTION_SZ  = 48
+KDBG_SHADER_SZ   = 80
+KDBG_SHRANGE_SZ  = 48
+KDBG_SHREG_SZ    = 32
+KDBG_SHORIG_SZ   = 24
+
+// GPU target IDs
+KDBG_GPU_SHADER_IR = 1
+KDBG_GPU_IR3       = 2
+KDBG_GPU_RDNA2     = 3
+KDBG_GPU_RDNA3     = 4
+KDBG_GPU_SPIRV10   = 5
+
+// ShaderRange flags
+SHRNG_FLG_GENERATED    = 1
+SHRNG_FLG_MERGED       = 2
+SHRNG_FLG_DUPLICATED   = 4
+SHRNG_FLG_CONTROL_FLOW = 8
+SHRNG_FLG_HAZARD_SYNC  = 16
+SHRNG_FLG_PADDING      = 32
+
+// ShaderReg hw_class & flags
+SHREG_CLS_VGPR         = 0
+SHREG_CLS_SGPR         = 1
+SHREG_CLS_IR3_FULL     = 2
+SHREG_CLS_IR3_CONST    = 3
+SHREG_CLS_SPV_VAR      = 4
+SHREG_FLG_LIVE_RANGE   = 1
+SHREG_FLG_SCRATCH      = 2
+SHREG_FLG_UNIFORM      = 4
+SHREG_FLG_CF_SAVE      = 8
+SHREG_VREG_NONE        = 0xFFFF
 
 // Header offsets
 HDR_MAGIC      = 0x00
@@ -140,39 +184,105 @@ CT_STACK_MAX   = 0x48
 CT_STACK_NET   = 0x50
 CT_REQ_TIER    = 0x58
 
-// Caller-owned validated view struct (208 bytes)
+// Shader offsets (80 bytes)
+SH_ID          = 0x00
+SH_NAME_STR    = 0x04
+SH_MOD_ID      = 0x08
+SH_EMIT_FILE   = 0x0C
+SH_EMIT_LINE   = 0x10
+SH_EMIT_EXP    = 0x14
+SH_HOST_RNG    = 0x18
+SH_STAGE       = 0x1C
+SH_GPU_TARGET  = 0x1D
+SH_FLAGS       = 0x1E
+SH_CODE_SIZE   = 0x20
+SH_OP_COUNT    = 0x24
+SH_FULL_REGS   = 0x28
+SH_CONST_VEC4S = 0x2C
+SH_LOCAL_X     = 0x30
+SH_LOCAL_Y     = 0x34
+SH_LOCAL_Z     = 0x38
+SH_RNG_START   = 0x3C
+SH_RNG_COUNT   = 0x40
+SH_REG_START   = 0x44
+SH_REG_COUNT   = 0x48
+SH_BSTACK      = 0x4C
+
+// ShaderRange offsets (48 bytes)
+SHRNG_SHADER_ID = 0x00
+SHRNG_BYTE_OFF  = 0x04
+SHRNG_BYTE_LEN  = 0x08
+SHRNG_IR_OP     = 0x0C
+SHRNG_FILE_ID   = 0x10
+SHRNG_LINE      = 0x14
+SHRNG_COL       = 0x18
+SHRNG_END_COL   = 0x1A
+SHRNG_EXP_ID    = 0x1C
+SHRNG_FLAGS     = 0x20
+SHRNG_OSET_ST   = 0x24
+SHRNG_OSET_CNT  = 0x28
+
+// ShaderReg offsets (32 bytes)
+SHREG_SHADER_ID = 0x00
+SHREG_START_OFF = 0x04
+SHREG_END_OFF   = 0x08
+SHREG_VREG      = 0x0C
+SHREG_HW_CLASS  = 0x0E
+SHREG_FLAGS     = 0x0F
+SHREG_HW_REG    = 0x10
+SHREG_ALIAS_STR = 0x14
+SHREG_FIRST_OP  = 0x18
+SHREG_LAST_OP   = 0x1C
+
+// ShaderOrigin offsets (24 bytes)
+SHORIG_IR_OP    = 0x00
+SHORIG_FILE_ID  = 0x04
+SHORIG_LINE     = 0x08
+SHORIG_COL      = 0x0C
+SHORIG_END_COL  = 0x0E
+SHORIG_EXP_ID   = 0x10
+
+// Caller-owned validated view struct (264 bytes)
 struct KdbgView
-    base:          u64
-    len:           u64
-    flags:         u32
-    arch:          u8
-    bits:          u8
-    abi:           u8
-    out_fmt:       u8
-    image_org:     u64
-    image_size:    u64
-    strings_ptr:   u64
-    strings_size:  u64
-    files_ptr:     u64
-    files_cnt:     u64
-    regions_ptr:   u64
-    regions_cnt:   u64
-    exps_ptr:      u64
-    exps_cnt:      u64
-    ranges_ptr:    u64
-    ranges_cnt:    u64
-    resv_ptr:      u64
-    resv_cnt:      u64
-    syms_ptr:      u64
-    syms_cnt:      u64
-    contracts_ptr: u64
-    contracts_cnt: u64
-    frames_ptr:    u64
-    frames_cnt:    u64
-    secs_ptr:      u64
-    secs_cnt:      u64
+    base:           u64
+    len:            u64
+    flags:          u32
+    arch:           u8
+    bits:           u8
+    abi:            u8
+    out_fmt:        u8
+    image_org:      u64
+    image_size:     u64
+    strings_ptr:    u64
+    strings_size:   u64
+    files_ptr:      u64
+    files_cnt:      u64
+    regions_ptr:    u64
+    regions_cnt:    u64
+    exps_ptr:       u64
+    exps_cnt:       u64
+    ranges_ptr:     u64
+    ranges_cnt:     u64
+    resv_ptr:       u64
+    resv_cnt:       u64
+    syms_ptr:       u64
+    syms_cnt:       u64
+    contracts_ptr:  u64
+    contracts_cnt:  u64
+    frames_ptr:     u64
+    frames_cnt:     u64
+    secs_ptr:       u64
+    secs_cnt:       u64
+    shaders_ptr:    u64
+    shaders_cnt:    u64
+    sh_ranges_ptr:  u64
+    sh_ranges_cnt:  u64
+    sh_regs_ptr:    u64
+    sh_regs_cnt:    u64
+    sh_origins_ptr: u64
+    sh_origins_cnt: u64
 end
-assert KdbgView.SIZE == 200
+assert KdbgView.SIZE == 264
 
 // ---- Contracts for all exported routines ----
 
@@ -249,6 +359,62 @@ contract contract_by_name
 end
 
 contract expansion_get
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shader_get
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract shader_by_name
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract shader_by_host_addr
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, r8, r9, r10, r11, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract gpu_addr_to_origin
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, r8, r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract origin_to_gpu_offsets
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  r10, r11, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract gpu_reg_lookup
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  r8, r9, r10, r11, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract gpu_origin_set_get
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, flags
@@ -386,7 +552,7 @@ parse:
     // Check kind
     cmp eax, 0
     je .err_dir
-    cmp eax, 10
+    cmp eax, 14
     ja .dir_unknown
 
     // Duplicate kind check
@@ -422,7 +588,25 @@ parse:
     je .t_contracts
     cmp eax, KDBG_TBL_FRAMES
     je .t_frames
-    // KDBG_TBL_SECTIONS (10)
+    cmp eax, KDBG_TBL_SECTIONS
+    je .t_secs
+    cmp eax, KDBG_TBL_SHADERS
+    je .t_shaders
+    cmp eax, KDBG_TBL_SHADER_RANGES
+    je .t_sh_ranges
+    cmp eax, KDBG_TBL_SHADER_REGS
+    je .t_sh_regs
+    // KDBG_TBL_SHADER_ORIGINS (14)
+    cmp ecx, KDBG_SHORIG_SZ
+    jne .err_dir
+    imul rcx, rsi, KDBG_SHORIG_SZ
+    cmp rcx, rdx
+    jne .err_dir
+    mov qword [r12 + KdbgView.sh_origins_ptr], r11
+    mov qword [r12 + KdbgView.sh_origins_cnt], rsi
+    jmp .dir_nx
+
+.t_secs:
     cmp ecx, KDBG_SECTION_SZ
     jne .err_dir
     imul rcx, rsi, KDBG_SECTION_SZ
@@ -430,6 +614,36 @@ parse:
     jne .err_dir
     mov qword [r12 + KdbgView.secs_ptr], r11
     mov qword [r12 + KdbgView.secs_cnt], rsi
+    jmp .dir_nx
+
+.t_shaders:
+    cmp ecx, KDBG_SHADER_SZ
+    jne .err_dir
+    imul rcx, rsi, KDBG_SHADER_SZ
+    cmp rcx, rdx
+    jne .err_dir
+    mov qword [r12 + KdbgView.shaders_ptr], r11
+    mov qword [r12 + KdbgView.shaders_cnt], rsi
+    jmp .dir_nx
+
+.t_sh_ranges:
+    cmp ecx, KDBG_SHRANGE_SZ
+    jne .err_dir
+    imul rcx, rsi, KDBG_SHRANGE_SZ
+    cmp rcx, rdx
+    jne .err_dir
+    mov qword [r12 + KdbgView.sh_ranges_ptr], r11
+    mov qword [r12 + KdbgView.sh_ranges_cnt], rsi
+    jmp .dir_nx
+
+.t_sh_regs:
+    cmp ecx, KDBG_SHREG_SZ
+    jne .err_dir
+    imul rcx, rsi, KDBG_SHREG_SZ
+    cmp rcx, rdx
+    jne .err_dir
+    mov qword [r12 + KdbgView.sh_regs_ptr], r11
+    mov qword [r12 + KdbgView.sh_regs_cnt], rsi
     jmp .dir_nx
 
 .dir_unknown:
@@ -591,6 +805,77 @@ parse:
     cmp r8, qword [r12 + KdbgView.image_size]
     jne .err_ranges
 
+    // Validate optional GPU shader tables (SHADERS, SHADER_RANGES, SHADER_REGS)
+    mov rcx, qword [r12 + KdbgView.shaders_cnt]
+    test rcx, rcx
+    jz .chk_sh_empty
+    mov rdx, qword [r12 + KdbgView.shaders_ptr]
+    xor r9d, r9d                // i = 0
+.sh_lp:
+    cmp r9, rcx
+    jae .sh_ok
+    imul rax, r9, KDBG_SHADER_SZ
+    lea r10, [rdx + rax]        // Shader*
+    mov eax, dword [r10 + SH_ID]
+    cmp rax, r9
+    jne .err_shaders
+    // Check range_start + range_count <= sh_ranges_cnt
+    mov esi, dword [r10 + SH_RNG_START]
+    mov r8d, dword [r10 + SH_RNG_COUNT]
+    mov r11, rsi
+    add r11, r8
+    jc .err_shaders
+    cmp r11, qword [r12 + KdbgView.sh_ranges_cnt]
+    ja .err_shaders
+    // Check reg_start + reg_count <= sh_regs_cnt
+    mov eax, dword [r10 + SH_REG_START]
+    mov ebx, dword [r10 + SH_REG_COUNT]
+    add rax, rbx
+    jc .err_shaders
+    cmp rax, qword [r12 + KdbgView.sh_regs_cnt]
+    ja .err_shaders
+    // Validate this shader's SHADER_RANGES slice: ascending non-overlapping within [0, code_size]
+    mov r13d, dword [r10 + SH_CODE_SIZE]
+    xor r14d, r14d              // prev_end = 0
+    mov r15, qword [r12 + KdbgView.sh_ranges_ptr]
+    // j from rsi to r11
+.shr_lp:
+    cmp rsi, r11
+    jae .sh_nx
+    imul rax, rsi, KDBG_SHRANGE_SZ
+    lea rbx, [r15 + rax]        // ShaderRange*
+    mov eax, dword [rbx + SHRNG_SHADER_ID]
+    cmp rax, r9
+    jne .err_shaders
+    mov eax, dword [rbx + SHRNG_BYTE_OFF]
+    cmp rax, r14
+    jb .err_shaders
+    mov r8d, dword [rbx + SHRNG_BYTE_LEN]
+    test r8d, r8d
+    jz .err_shaders
+    add rax, r8
+    jc .err_shaders
+    cmp rax, r13
+    ja .err_shaders
+    mov r14, rax                // prev_end = byte_off + byte_len
+    // Validate origin_set bounds
+    mov eax, dword [rbx + SHRNG_OSET_ST]
+    mov r8d, dword [rbx + SHRNG_OSET_CNT]
+    add rax, r8
+    jc .err_shaders
+    cmp rax, qword [r12 + KdbgView.sh_origins_cnt]
+    ja .err_shaders
+    inc rsi
+    jmp .shr_lp
+.sh_nx:
+    inc r9
+    jmp .sh_lp
+.chk_sh_empty:
+    // If SHADERS is absent, SHADER_RANGES and SHADER_REGS must also be empty
+    mov rax, qword [r12 + KdbgView.sh_ranges_cnt]
+    or rax, qword [r12 + KdbgView.sh_regs_cnt]
+    jnz .err_shaders
+.sh_ok:
     xor eax, eax                // KDBG_OK
     jmp .p_ret
 
@@ -614,6 +899,9 @@ parse:
     jmp .p_ret
 .err_ranges:
     mov eax, KDBG_ERR_RANGES
+    jmp .p_ret
+.err_shaders:
+    mov eax, KDBG_ERR_SHADERS
 .p_ret:
     pop r15
     pop r14
@@ -936,6 +1224,241 @@ expansion_get:
     add rax, qword [rdi + KdbgView.exps_ptr]
     ret
 .eg_oob:
+    xor eax, eax
+    ret
+
+// ============================================================================
+// shader_get(rdi=KdbgView*, rsi=shader_id) -> rax=Shader* or 0
+// ============================================================================
+shader_get:
+    mov rcx, qword [rdi + KdbgView.shaders_cnt]
+    cmp rsi, rcx
+    jae .shg_oob
+    imul rax, rsi, KDBG_SHADER_SZ
+    add rax, qword [rdi + KdbgView.shaders_ptr]
+    ret
+.shg_oob:
+    xor eax, eax
+    ret
+
+// ============================================================================
+// shader_by_name(rdi=KdbgView*, rsi=name_cstr) -> rax=Shader* or 0
+// ============================================================================
+shader_by_name:
+    push rbx
+    push r12
+    push r13
+    mov r12, rdi
+    mov r13, rsi
+    mov r8, qword [r12 + KdbgView.shaders_cnt]
+    mov r9, qword [r12 + KdbgView.shaders_ptr]
+    mov r10, qword [r12 + KdbgView.strings_ptr]
+    mov r11, qword [r12 + KdbgView.strings_size]
+    xor ebx, ebx
+.sbn_lp:
+    cmp rbx, r8
+    jae .sbn_nf
+    mov eax, dword [r9 + SH_NAME_STR]
+    cmp rax, r11
+    jae .sbn_nx
+    lea rdi, [r10 + rax]
+    mov rsi, r13
+    call _cstr_eq
+    test eax, eax
+    jnz .sbn_hit
+.sbn_nx:
+    add r9, KDBG_SHADER_SZ
+    inc rbx
+    jmp .sbn_lp
+.sbn_hit:
+    mov rax, r9
+    jmp .sbn_ret
+.sbn_nf:
+    xor eax, eax
+.sbn_ret:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ============================================================================
+// shader_by_host_addr(rdi=KdbgView*, rsi=section_id, rdx=host_addr) -> rax=Shader* or 0
+// Resolves a host binary address inside an emitted shader blob to its Shader*.
+// ============================================================================
+shader_by_host_addr:
+    push rbx
+    mov rbx, rdi                // view*
+    call addr_to_range
+    test rax, rax
+    jz .sbha_nf
+    // Compute host_range_idx = (Range* - ranges_ptr) / KDBG_RANGE_SZ
+    sub rax, qword [rbx + KdbgView.ranges_ptr]
+    mov r8, qword [rbx + KdbgView.shaders_cnt]
+    mov r9, qword [rbx + KdbgView.shaders_ptr]
+    xor r10d, r10d
+.sbha_lp:
+    cmp r10, r8
+    jae .sbha_nf
+    mov ecx, dword [r9 + SH_HOST_RNG]
+    imul r11, rcx, KDBG_RANGE_SZ
+    cmp r11, rax
+    je .sbha_hit
+    add r9, KDBG_SHADER_SZ
+    inc r10
+    jmp .sbha_lp
+.sbha_hit:
+    mov rax, r9
+    pop rbx
+    ret
+.sbha_nf:
+    xor eax, eax
+    pop rbx
+    ret
+
+// ============================================================================
+// gpu_addr_to_origin(rdi=KdbgView*, rsi=shader_id, rdx=byte_off) -> rax=ShaderRange* or 0
+// O(log N) binary search over shader_id's sorted SHADER_RANGES slice.
+// ============================================================================
+gpu_addr_to_origin:
+    mov rcx, qword [rdi + KdbgView.shaders_cnt]
+    cmp rsi, rcx
+    jae .gto_nf
+    imul rax, rsi, KDBG_SHADER_SZ
+    add rax, qword [rdi + KdbgView.shaders_ptr]
+    mov r8d, dword [rax + SH_RNG_COUNT]
+    test r8, r8
+    jz .gto_nf
+    mov r10d, dword [rax + SH_RNG_START]    // lo = range_start
+    lea r11, [r10 + r8]                     // hi = range_start + range_count
+    mov r9, qword [rdi + KdbgView.sh_ranges_ptr]
+.gto_bs:
+    cmp r10, r11
+    jae .gto_nf
+    mov rcx, r11
+    sub rcx, r10
+    shr rcx, 1
+    add rcx, r10                            // mid
+    imul rax, rcx, KDBG_SHRANGE_SZ
+    add rax, r9                             // ShaderRange*
+    mov r8d, dword [rax + SHRNG_BYTE_OFF]
+    cmp rdx, r8
+    jb .gto_left
+    mov ecx, dword [rax + SHRNG_BYTE_LEN]
+    add r8, rcx                             // end = byte_off + byte_len
+    cmp rdx, r8
+    jb .gto_hit
+    // byte_off >= end -> lo = mid + 1
+    mov rcx, r11
+    sub rcx, r10
+    shr rcx, 1
+    add r10, rcx
+    inc r10
+    jmp .gto_bs
+.gto_left:
+    mov r11, rcx
+    jmp .gto_bs
+.gto_hit:
+    ret
+.gto_nf:
+    xor eax, eax
+    ret
+
+// ============================================================================
+// origin_to_gpu_offsets(rdi=KdbgView*, rsi=shader_id_or_NONE, rdx=file_id, rcx=line,
+//                       r8=out_u32*, r9=max_out) -> rax=written
+// ============================================================================
+origin_to_gpu_offsets:
+    push rbx
+    push r12
+    push r13
+    xor eax, eax                            // written = 0
+    cmp rsi, KDBG_NONE
+    je .otg_all
+    mov r10, qword [rdi + KdbgView.shaders_cnt]
+    cmp rsi, r10
+    jae .otg_ret
+    imul r10, rsi, KDBG_SHADER_SZ
+    add r10, qword [rdi + KdbgView.shaders_ptr]
+    mov r11d, dword [r10 + SH_RNG_START]    // cur = range_start
+    mov ebx, dword [r10 + SH_RNG_COUNT]
+    add rbx, r11                            // end = range_start + range_count
+    jmp .otg_scan
+.otg_all:
+    xor r11d, r11d
+    mov rbx, qword [rdi + KdbgView.sh_ranges_cnt]
+.otg_scan:
+    mov r12, qword [rdi + KdbgView.sh_ranges_ptr]
+.otg_lp:
+    cmp r11, rbx
+    jae .otg_ret
+    cmp rax, r9
+    jae .otg_ret
+    imul r13, r11, KDBG_SHRANGE_SZ
+    add r13, r12
+    cmp dword [r13 + SHRNG_FILE_ID], edx
+    jne .otg_nx
+    cmp dword [r13 + SHRNG_LINE], ecx
+    jne .otg_nx
+    mov r10d, dword [r13 + SHRNG_BYTE_OFF]
+    mov dword [r8 + rax * 4], r10d
+    inc rax
+.otg_nx:
+    inc r11
+    jmp .otg_lp
+.otg_ret:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ============================================================================
+// gpu_reg_lookup(rdi=KdbgView*, rsi=shader_id, rdx=byte_off, rcx=vreg) -> rax=ShaderReg* or 0
+// ============================================================================
+gpu_reg_lookup:
+    mov r8, qword [rdi + KdbgView.shaders_cnt]
+    cmp rsi, r8
+    jae .grl_nf
+    imul rax, rsi, KDBG_SHADER_SZ
+    add rax, qword [rdi + KdbgView.shaders_ptr]
+    mov r8d, dword [rax + SH_REG_START]
+    mov r9d, dword [rax + SH_REG_COUNT]
+    add r9, r8                              // end index
+    mov r10, qword [rdi + KdbgView.sh_regs_ptr]
+.grl_lp:
+    cmp r8, r9
+    jae .grl_nf
+    mov rax, r8
+    shl rax, 5                              // * 32 (KDBG_SHREG_SZ)
+    add rax, r10
+    movzx r11d, word [rax + SHREG_VREG]
+    cmp r11, rcx
+    jne .grl_nx
+    mov r11d, dword [rax + SHREG_START_OFF]
+    cmp rdx, r11
+    jb .grl_nx
+    mov r11d, dword [rax + SHREG_END_OFF]
+    cmp rdx, r11
+    jb .grl_hit
+.grl_nx:
+    inc r8
+    jmp .grl_lp
+.grl_hit:
+    ret
+.grl_nf:
+    xor eax, eax
+    ret
+
+// ============================================================================
+// gpu_origin_set_get(rdi=KdbgView*, rsi=origin_idx) -> rax=ShaderOrigin* or 0
+// ============================================================================
+gpu_origin_set_get:
+    mov rcx, qword [rdi + KdbgView.sh_origins_cnt]
+    cmp rsi, rcx
+    jae .gos_oob
+    imul rax, rsi, KDBG_SHORIG_SZ
+    add rax, qword [rdi + KdbgView.sh_origins_ptr]
+    ret
+.gos_oob:
     xor eax, eax
     ret
 

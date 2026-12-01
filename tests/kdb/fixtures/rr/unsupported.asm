@@ -9,8 +9,11 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=mem_end - rw_start)
 
 _start:
-    // Call fork (SYS_FORK = 57) -> recorder must explicitly refuse!
-    mov eax, 57
+    // Call shmget (SYS_SHMGET = 29) -> recorder must explicitly refuse!
+    xor edi, edi
+    mov esi, 4096
+    xor edx, edx
+    mov eax, 29
     syscall
     xor edi, edi
     mov eax, sys.SYS_EXIT_GROUP
