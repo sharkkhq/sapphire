@@ -1,0 +1,450 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+KYOGRE="${KYOGRE:-$ROOT/kyogre}"
+SCRATCH="$ROOT/build/kdb/test_record_$$"
+QEMU_PIDS=()
+
+cleanup() {
+    for pid in "${QEMU_PIDS[@]}"; do
+        kill "$pid" 2>/dev/null || true
+        wait "$pid" 2>/dev/null || true
+    done
+    rm -rf "$SCRATCH"
+}
+trap cleanup EXIT
+mkdir -p "$SCRATCH"
+
+if [ ! -x "$KYOGRE" ]; then
+    echo "ERROR: kyogre assembler not found at $KYOGRE" >&2
+    exit 1
+fi
+
+wait_for_sock() {
+    local sock="$1"
+    for _ in $(seq 1 80); do
+        [ -S "$sock" ] && return 0
+        sleep 0.05
+    done
+    echo "ERROR: timed out waiting for socket $sock" >&2
+    return 1
+}
+
+sym_addr() {
+    awk -v s="$2" '$2 == s { gsub(/^0x0*/, "", $1); print $1; exit }' "$1"
+}
+
+# Create a minimal valid empty qcow2 v3 image (64 KiB clusters, 1 MiB virtual size)
+# so QEMU -icount rrsnapshot=init works without requiring qemu-img.
+make_empty_qcow2() {
+    python3 - "$1" <<'PY'
+import struct, sys
+out = sys.argv[1]
+cluster_bits = 16
+cluster_size = 1 << cluster_bits  # 65536
+virtual_size = 1 << 20            # 1 MiB
+# Cluster 0: header (104B)
+# Cluster 1: refcount table (entry 0 -> cluster 2)
+# Cluster 2: refcount block (clusters 0,1,2,3 marked refcount=1)
+# Cluster 3: L1 table (1 entry, 0 = unallocated)
+hdr = struct.pack(
+    ">4sIIQIIQIIQQIIQQQQII",
+    b"QFI\xfb",     # magic
+    3,              # version 3
+    0,              # backing_file_offset
+    0,              # backing_file_size (u32) -> wait, use exact format below
+    0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
+) if False else (
+    struct.pack(
+        ">4sI Q I I Q I I Q Q I Q Q Q I I",
+        b"QFI\xfb",         # +0  magic (4)
+        3,                  # +4  version (4)
+        0,                  # +8  backing_file_offset (8)
+        0,                  # +16 backing_file_size (4)
+        cluster_bits,       # +20 cluster_bits (4)
+        virtual_size,       # +24 size (8)
+        0,                  # +32 crypt_method (4)
+        1,                  # +36 l1_size (4)
+        3 * cluster_size,   # +40 l1_table_offset (8)
+        1 * cluster_size,   # +48 refcount_table_offset (8)
+        1,                  # +56 refcount_table_clusters (4)
+        0,                  # +60 nb_snapshots (4)
+        0,                  # +64 snapshots_offset (8)
+        0,                  # +72 incompatible_features (8)
+        0,                  # +80 compatible_features (8)
+        0,                  # +88 autoclear_features (8) -> wait: refcount_order(4) + header_length(4)
+    )
+)
+# Pack exact 104-byte qcow2 v3 header
+hdr = struct.pack(
+    ">4sIQIIQIIQQIIQQQQII",
+    b"QFI\xfb",         # magic (4)
+    3,                  # version (4)
+    0,                  # backing_file_offset (8)
+    0,                  # backing_file_size (4)
+    cluster_bits,       # cluster_bits (4)
+    virtual_size,       # size (8)
+    0,                  # crypt_method (4)
+    1,                  # l1_size (4)
+    3 * cluster_size,   # l1_table_offset (8)
+    1 * cluster_size,   # refcount_table_offset (8)
+    1,                  # refcount_table_clusters (4)
+    0,                  # nb_snapshots (4)
+    0,                  # snapshots_offset (8)
+    0,                  # incompatible_features (8)
+    0,                  # compatible_features (8)
+    0,                  # autoclear_features (8)
+    4,                  # refcount_order (4 => 16-bit refcounts)
+    104,                # header_length (4)
+)
+assert len(hdr) == 104
+img = bytearray(4 * cluster_size)
+img[0:104] = hdr
+# Cluster 1: refcount table entry 0 -> cluster 2
+struct.pack_into(">Q", img, 1 * cluster_size, 2 * cluster_size)
+# Cluster 2: refcount block: mark clusters 0,1,2,3 as refcount=1
+for c in range(4):
+    struct.pack_into(">H", img, 2 * cluster_size + c * 2, 1)
+with open(out, "wb") as f:
+    f.write(img)
+PY
+}
+
+echo "==> 1. Checking Kyogre contracts on kdbrec (0 violations, 0 UNPROVEN) and qemu_ctl..."
+ADV_KDBREC="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" 2>&1)"
+if echo "$ADV_KDBREC" | grep -qE '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]'; then
+    echo "$ADV_KDBREC" | grep -E '\[VIOLATED\]|\[UNPROVEN\]|\[contract-violation\]' >&2
+    echo "ERROR: contract violation/UNPROVEN in kdbrec.asm" >&2
+    exit 1
+fi
+ADV_QCTL="$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I "$ROOT" "$ROOT/tools/kdb/replay/qemu_ctl.asm" 2>&1)"
+if echo "$ADV_QCTL" | grep -qE '\[VIOLATED\]|\[contract-violation\]'; then
+    echo "$ADV_QCTL" | grep -E '\[VIOLATED\]|\[contract-violation\]' >&2
+    echo "ERROR: contract violation in qemu_ctl.asm" >&2
+    exit 1
+fi
+echo "[PASS] 0 contract violations, 0 UNPROVEN in lane B"
+
+echo "==> 2. Building kdbrec, qemu_ctl, and pure-asm QEMU TCG plugin (libkdb_tcg.so)..."
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" -o "$SCRATCH/kdbrec_1"
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/kdbrec.asm" -o "$SCRATCH/kdbrec_2"
+cmp -s "$SCRATCH/kdbrec_1" "$SCRATCH/kdbrec_2"
+chmod +x "$SCRATCH/kdbrec_1"
+KDBREC="$SCRATCH/kdbrec_1"
+
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/replay/qemu_ctl.asm" -o "$SCRATCH/qemu_ctl"
+chmod +x "$SCRATCH/qemu_ctl"
+QCTL="$SCRATCH/qemu_ctl"
+
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --format elf64-obj -I "$ROOT" \
+    "$ROOT/tools/kdb/adapters/qemu/plugin.asm" -o "$SCRATCH/libkdb_tcg.o"
+ld -shared "$SCRATCH/libkdb_tcg.o" -o "$SCRATCH/libkdb_tcg.so"
+readelf --dyn-syms -W "$SCRATCH/libkdb_tcg.so" | grep -q "OBJECT.*qemu_plugin_version"
+readelf --dyn-syms -W "$SCRATCH/libkdb_tcg.so" | grep -q "FUNC.*qemu_plugin_install"
+if ldd "$SCRATCH/libkdb_tcg.so" 2>&1 | grep -qE 'libc\.so|libglib'; then
+    echo "ERROR: libkdb_tcg.so linked against libc or glib!" >&2
+    exit 1
+fi
+echo "[PASS] deterministic kdbrec + qemu_ctl + zero-libc libkdb_tcg.so"
+
+echo "==> 3. Assembling Tier A record fixtures..."
+for name in stores_loop pipe_mmap fault_demo; do
+    nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
+        --map "$SCRATCH/${name}.map" \
+        "$ROOT/tests/kdb/fixtures/record/${name}.asm" -o "$SCRATCH/${name}"
+    chmod +x "$SCRATCH/${name}"
+done
+
+echo "==> 4. Tier A audit record + forward/backward oracle verify on stores_loop..."
+REC_STORES="$(nice -n 10 "$KDBREC" record --keyframe 16 -o "$SCRATCH/stores.ktr" -- "$SCRATCH/stores_loop" | grep '^RECORD_OK')"
+echo "    $REC_STORES"
+echo "$REC_STORES" | grep -q "exit=0 fault_sig=0"
+
+TARGET_SLOT="$(sym_addr "$SCRATCH/stores_loop.map" stores_loop.target_slot)"
+STORE_TARGET_PC="$(sym_addr "$SCRATCH/stores_loop.map" stores_loop.store_target_pc)"
+STORE_FINAL_PC="$(sym_addr "$SCRATCH/stores_loop.map" stores_loop.store_final_pc)"
+SIMD_OUT="$(sym_addr "$SCRATCH/stores_loop.map" stores_loop.simd_out)"
+STEPS_STORES="$(echo "$REC_STORES" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
+
+REP_STORES="$(nice -n 10 "$KDBREC" replay "$SCRATCH/stores.ktr" \
+    -ex "verify" \
+    -ex "goto $STEPS_STORES" \
+    -ex "when" \
+    -ex "mem 0x$TARGET_SLOT 8" \
+    -ex "mem 0x$SIMD_OUT 16" \
+    -ex "xstate" \
+    -ex "last-write 0x$TARGET_SLOT" \
+    -ex "watch 0x$TARGET_SLOT 8" \
+    -ex "rc" \
+    -ex "mem 0x$TARGET_SLOT 8" \
+    -ex "rc" \
+    -ex "mem 0x$TARGET_SLOT 8" \
+    -ex "rsi" \
+    -ex "si")"
+echo "$REP_STORES" | grep -q "^VERIFY_OK checked_steps="
+# Final target_slot = 0x11110008 + 0x100 = 0x11110108 (LE: 0801111100000000)
+echo "$REP_STORES" | grep -q "0801111100000000"
+# SIMD result: (0x0000000100000002 + 0x0000001000000020) = 0x0000001100000022
+echo "$REP_STORES" | grep -q "xmm0_lo=0x1100000022"
+echo "$REP_STORES" | grep -q "xmm0_hi=0x3300000044"
+# last-write via KIDX found final store at STORE_FINAL_PC with val=0x11110108
+echo "$REP_STORES" | grep -q "^LAST_WRITE .*val=0x11110108"
+# rc #1 hit store_final_pc (before store_final, target_slot was 0x11110008 -> 0800111100000000)
+echo "$REP_STORES" | grep -q "0800111100000000"
+# rc #2 hit 8th loop store (before 8th store, target_slot was 0x11110007 -> 0700111100000000)
+echo "$REP_STORES" | grep -q "0700111100000000"
+echo "[PASS] stores_loop: verify 100% bit-exact, SIMD xstate, KIDX last-write, rc watchpoints"
+
+echo "==> 5. Tier A audit record + verify on pipe_mmap (SYS_PIPE, SYS_WRITE, SYS_READ, SYS_MMAP)..."
+REC_PIPE="$(nice -n 10 "$KDBREC" record --keyframe 8 -o "$SCRATCH/pipe.ktr" -- "$SCRATCH/pipe_mmap" | grep '^RECORD_OK')"
+echo "    $REC_PIPE"
+echo "$REC_PIPE" | grep -q "exit=0 fault_sig=0 unknown_regions=0"
+PIPE_BUF="$(sym_addr "$SCRATCH/pipe_mmap.map" pipe_mmap.pipe_buf)"
+STEPS_PIPE="$(echo "$REC_PIPE" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
+
+REP_PIPE="$(nice -n 10 "$KDBREC" replay "$SCRATCH/pipe.ktr" \
+    -ex "verify" \
+    -ex "goto $STEPS_PIPE" \
+    -ex "mem 0x$PIPE_BUF 8" \
+    -ex "last-write 0x$PIPE_BUF")"
+echo "$REP_PIPE" | grep -q "^VERIFY_OK checked_steps="
+# "KDBREC42" in hex = 4b44425245433432
+echo "$REP_PIPE" | grep -q "4b44425245433432"
+echo "$REP_PIPE" | grep -q "^LAST_WRITE .*val=0x323443455242444b"
+echo "[PASS] pipe_mmap: verify 100% bit-exact, kernel SYS_READ + SYS_MMAP captured"
+
+echo "==> 6. Tier A audit record + reverse-from-first-fault on fault_demo (attempted != retired)..."
+REC_FAULT="$(nice -n 10 "$KDBREC" record --keyframe 4 -o "$SCRATCH/fault.ktr" -- "$SCRATCH/fault_demo" | grep '^RECORD_OK')"
+echo "    $REC_FAULT"
+echo "$REC_FAULT" | grep -q "fault_sig=11"
+FAULT_SLOT="$(sym_addr "$SCRATCH/fault_demo.map" fault_demo.fault_slot)"
+STEPS_FAULT="$(echo "$REC_FAULT" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
+
+REP_FAULT="$(nice -n 10 "$KDBREC" replay "$SCRATCH/fault.ktr" \
+    -ex "verify" \
+    -ex "goto $STEPS_FAULT" \
+    -ex "rc" \
+    -ex "mem 0x$FAULT_SLOT 8" \
+    -ex "watch 0x$FAULT_SLOT 8" \
+    -ex "rc" \
+    -ex "mem 0x$FAULT_SLOT 8" \
+    -ex "rc" \
+    -ex "mem 0x$FAULT_SLOT 8")"
+echo "$REP_FAULT" | grep -q "^VERIFY_OK checked_steps="
+# First rc hits fault (reason=3) where fault_slot == 0xbbbbbbbb22222222 (22222222bbbbbbbb)
+echo "$REP_FAULT" | grep -q "^RC_OK .*reason=3"
+echo "$REP_FAULT" | grep -q "22222222bbbbbbbb"
+# Second rc hits store2 where fault_slot was 0xaaaaaaaa11111111 (11111111aaaaaaaa)
+echo "$REP_FAULT" | grep -q "11111111aaaaaaaa"
+# Third rc hits store1 where fault_slot was 0 (0000000000000000)
+echo "$REP_FAULT" | grep -q "0000000000000000"
+echo "[PASS] fault_demo: SIGSEGV captured as attempted!=retired, rc back to fault and every store"
+
+echo "==> 7. Exactness refusal: corrupt 1 byte OR drop 1 delta chunk => MUST refuse..."
+# 7a. Flip 1 byte in a delta chunk -> CRC mismatch => EXACTNESS_REFUSED
+cp "$SCRATCH/stores.ktr" "$SCRATCH/corrupt_byte.ktr"
+python3 - "$SCRATCH/corrupt_byte.ktr" <<'PY'
+import sys
+p = sys.argv[1]
+data = bytearray(open(p, "rb").read())
+# Flip a byte in the middle of the trace
+pos = len(data) // 2
+data[pos] ^= 0xFF
+open(p, "wb").write(data)
+PY
+set +e
+OUT_CORR="$(nice -n 10 "$KDBREC" replay "$SCRATCH/corrupt_byte.ktr" -ex "when" 2>&1)"
+RC_CORR=$?
+set -e
+[ "$RC_CORR" -eq 2 ] || { echo "ERROR: expected exit 2 on corrupt byte, got $RC_CORR: $OUT_CORR" >&2; exit 1; }
+echo "$OUT_CORR" | grep -q "^EXACTNESS_REFUSED"
+
+# 7b. Surgically drop one valid KTR_CHUNK_BLOB (kind=8) while keeping KTR framing intact!
+python3 - "$SCRATCH/stores.ktr" "$SCRATCH/dropped_delta.ktr" <<'PY'
+import struct, sys
+src = open(sys.argv[1], "rb").read()
+out = bytearray(src[:128])
+off = 128
+dropped = False
+while off + 96 <= len(src):
+    magic, hbytes, kind = struct.unpack_from("<IHH", src, off)
+    stored = struct.unpack_from("<Q", src, off + 64)[0]
+    aligned = (stored + 7) & ~7
+    total = 96 + aligned + 24
+    if kind == 8 and not dropped:
+        dropped = True
+    else:
+        out.extend(src[off:off+total])
+    off += total
+assert dropped, "no KTR_CHUNK_BLOB found to drop"
+open(sys.argv[2], "wb").write(out)
+PY
+set +e
+OUT_DROP="$(nice -n 10 "$KDBREC" replay "$SCRATCH/dropped_delta.ktr" -ex "when" 2>&1)"
+RC_DROP=$?
+set -e
+[ "$RC_DROP" -eq 2 ] || { echo "ERROR: expected exit 2 on dropped delta, got $RC_DROP: $OUT_DROP" >&2; exit 1; }
+echo "$OUT_DROP" | grep -q "^EXACTNESS_REFUSED"
+echo "[PASS] exactness refusal verified on both 1-byte corruption and dropped delta chunk"
+
+echo "==> 8. QEMU TCG plugin (pure Kyogre asm .so) on x86-64 and AArch64 bare-metal fixtures..."
+nice -n 10 "$KYOGRE" as --arch x86 --raw --map "$SCRATCH/x86_boot.map" \
+    "$ROOT/tests/kdb/fixtures/bare/x86_boot.asm" -o "$SCRATCH/x86_boot.bin"
+nice -n 10 "$KYOGRE" as --arch aarch64 --raw --map "$SCRATCH/a64_bare.map" \
+    "$ROOT/tests/kdb/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
+
+# 8a. x86-64 bare-metal guest with TCG plugin
+nice -n 10 timeout 5 qemu-system-x86_64 \
+    -machine pc -accel tcg,thread=single -smp 1 -display none -net none -nodefaults \
+    -drive format=raw,file="$SCRATCH/x86_boot.bin",if=ide \
+    -plugin "$SCRATCH/libkdb_tcg.so,out=$SCRATCH/x86_tcg.bin,max=512" \
+    </dev/null >/dev/null 2>&1 &
+QPID=$!
+QEMU_PIDS+=("$QPID")
+sleep 0.8
+kill "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+QEMU_PIDS=()
+
+ING_X86="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/x86_tcg.bin" "$SCRATCH/x86_tcg.ktr")"
+echo "    x86-64 TCG: $ING_X86"
+echo "$ING_X86" | grep -q "^QEMU_INGEST_OK total="
+X86_INSN="$(echo "$ING_X86" | sed -n 's/.*insn=\([0-9]*\).*/\1/p')"
+X86_MEM="$(echo "$ING_X86" | sed -n 's/.*mem=\([0-9]*\).*/\1/p')"
+[ "$X86_INSN" -gt 0 ] || { echo "ERROR: x86 TCG captured 0 insn events" >&2; exit 1; }
+[ "$X86_MEM" -gt 0 ] || { echo "ERROR: x86 TCG captured 0 mem events" >&2; exit 1; }
+
+# 8b. AArch64 bare-metal guest with TCG plugin
+nice -n 10 timeout 5 qemu-system-aarch64 \
+    -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
+    -display none -net none -nodefaults \
+    -device loader,file="$SCRATCH/a64_bare.bin",addr=0x40200000,cpu-num=0 \
+    -plugin "$SCRATCH/libkdb_tcg.so,out=$SCRATCH/a64_tcg.bin,max=512" \
+    </dev/null >/dev/null 2>&1 &
+QPID=$!
+QEMU_PIDS+=("$QPID")
+sleep 0.5
+kill "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+QEMU_PIDS=()
+
+ING_A64="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/a64_tcg.bin" "$SCRATCH/a64_tcg.ktr")"
+echo "    AArch64 TCG: $ING_A64"
+echo "$ING_A64" | grep -q "^QEMU_INGEST_OK total="
+A64_INSN="$(echo "$ING_A64" | sed -n 's/.*insn=\([0-9]*\).*/\1/p')"
+A64_MEM="$(echo "$ING_A64" | sed -n 's/.*mem=\([0-9]*\).*/\1/p')"
+[ "$A64_INSN" -gt 0 ] || { echo "ERROR: a64 TCG captured 0 insn events" >&2; exit 1; }
+[ "$A64_MEM" -gt 0 ] || { echo "ERROR: a64 TCG captured 0 mem events" >&2; exit 1; }
+echo "[PASS] QEMU TCG plugin captured insn + mem events for both x86-64 and AArch64 into KTR"
+
+echo "==> 9. QEMU icount rr=record + replay TWICE => identical event hashes + RSP bs/bc reverse..."
+make_empty_qcow2 "$SCRATCH/rr_snap.qcow2"
+RR_FILE="$SCRATCH/a64_rr.bin"
+
+# 9a. Record deterministic icount execution with rrsnapshot=init
+nice -n 10 timeout 6 qemu-system-aarch64 \
+    -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
+    -display none -net none -nodefaults \
+    -icount shift=auto,rr=record,rrfile="$RR_FILE",rrsnapshot=init \
+    -drive file="$SCRATCH/rr_snap.qcow2",if=none,id=rrdisk \
+    -device loader,file="$SCRATCH/a64_bare.bin",addr=0x40200000,cpu-num=0 \
+    </dev/null >/dev/null 2>&1 &
+QPID=$!
+QEMU_PIDS+=("$QPID")
+sleep 0.6
+kill -INT "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+QEMU_PIDS=()
+[ -s "$RR_FILE" ] || { echo "ERROR: rrfile not created" >&2; exit 1; }
+
+# 9b. Replay #1 with TCG plugin
+nice -n 10 timeout 6 qemu-system-aarch64 \
+    -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
+    -display none -net none -nodefaults \
+    -icount shift=auto,rr=replay,rrfile="$RR_FILE",rrsnapshot=init \
+    -drive file="$SCRATCH/rr_snap.qcow2",if=none,id=rrdisk \
+    -device loader,file="$SCRATCH/a64_bare.bin",addr=0x40200000,cpu-num=0 \
+    -plugin "$SCRATCH/libkdb_tcg.so,out=$SCRATCH/rep1.bin,max=256" \
+    </dev/null >/dev/null 2>&1 &
+QPID=$!
+QEMU_PIDS+=("$QPID")
+sleep 0.6
+kill "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+QEMU_PIDS=()
+
+# 9c. Replay #2 with TCG plugin
+nice -n 10 timeout 6 qemu-system-aarch64 \
+    -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
+    -display none -net none -nodefaults \
+    -icount shift=auto,rr=replay,rrfile="$RR_FILE",rrsnapshot=init \
+    -drive file="$SCRATCH/rr_snap.qcow2",if=none,id=rrdisk \
+    -device loader,file="$SCRATCH/a64_bare.bin",addr=0x40200000,cpu-num=0 \
+    -plugin "$SCRATCH/libkdb_tcg.so,out=$SCRATCH/rep2.bin,max=256" \
+    </dev/null >/dev/null 2>&1 &
+QPID=$!
+QEMU_PIDS+=("$QPID")
+sleep 0.6
+kill "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+QEMU_PIDS=()
+
+ING_R1="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/rep1.bin" "$SCRATCH/rep1.ktr")"
+ING_R2="$(nice -n 10 "$KDBREC" qemu-ingest "$SCRATCH/rep2.bin" "$SCRATCH/rep2.ktr")"
+echo "    Replay 1: $ING_R1"
+echo "    Replay 2: $ING_R2"
+HASH1="$(echo "$ING_R1" | sed -n 's/.*crc32c=\(0x[0-9a-f]*\).*/\1/p')"
+HASH2="$(echo "$ING_R2" | sed -n 's/.*crc32c=\(0x[0-9a-f]*\).*/\1/p')"
+[ -n "$HASH1" ] && [ "$HASH1" != "0x0" ] && [ "$HASH1" = "$HASH2" ] || { echo "ERROR: replay hashes invalid or differ: $HASH1 vs $HASH2" >&2; exit 1; }
+echo "[PASS] QEMU icount replay twice produced identical event hashes ($HASH1)"
+
+# 9d. QEMU rr=replay + gdbstub reverse debugging (bs / bc) via pure-asm qemu_ctl!
+RR_SOCK="$SCRATCH/a64_rr.sock"
+A64_BP_HERE="$(sym_addr "$SCRATCH/a64_bare.map" a64_bare.bp_here)"
+A64_LOOP="$(sym_addr "$SCRATCH/a64_bare.map" a64_bare.store_loop)"
+nice -n 10 timeout 15 qemu-system-aarch64 \
+    -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
+    -display none -net none -nodefaults \
+    -icount shift=auto,rr=replay,rrfile="$RR_FILE",rrsnapshot=init \
+    -drive file="$SCRATCH/rr_snap.qcow2",if=none,id=rrdisk \
+    -device loader,file="$SCRATCH/a64_bare.bin",addr=0x40200000,cpu-num=0 \
+    -S -chardev socket,id=gdb0,path="$RR_SOCK",server=on,wait=off -gdb chardev:gdb0 \
+    </dev/null >/dev/null 2>&1 &
+QPID=$!
+QEMU_PIDS+=("$QPID")
+wait_for_sock "$RR_SOCK"
+
+QOUT="$(nice -n 10 timeout 10 "$QCTL" --unix "$RR_SOCK" \
+    -ex "hbp 0x$A64_LOOP" \
+    -ex "cont" \
+    -ex "reg 0" \
+    -ex "rmhbp 0x$A64_LOOP" \
+    -ex "si" \
+    -ex "si" \
+    -ex "si" \
+    -ex "reg 0" \
+    -ex "bs" \
+    -ex "bs" \
+    -ex "bs" \
+    -ex "reg 0" \
+    -ex "hbp 0x$A64_BP_HERE" \
+    -ex "bc" \
+    -ex "reg 32" || true)"
+kill "$QPID" 2>/dev/null || true
+wait "$QPID" 2>/dev/null || true
+QEMU_PIDS=()
+echo "$QOUT" | sed 's/^/    /'
+
+echo "$QOUT" | grep -q "^BS_OK "
+echo "$QOUT" | grep -q "^BC_OK "
+# At store_loop: x0 = 0x56781234; after 3 si (str, add, b): x0 = 0x56781235; after 3 bs: x0 = 0x56781234!
+REGS_X0=($(echo "$QOUT" | awk '/^REG 0=/ { print $2 }'))
+[ "${REGS_X0[0]}" = "0=0x56781234" ] || { echo "ERROR: unexpected initial x0: ${REGS_X0[*]}" >&2; exit 1; }
+[ "${REGS_X0[1]}" = "0=0x56781235" ] || { echo "ERROR: unexpected post-si x0: ${REGS_X0[*]}" >&2; exit 1; }
+[ "${REGS_X0[2]}" = "0=0x56781234" ] || { echo "ERROR: unexpected post-bs x0: ${REGS_X0[*]}" >&2; exit 1; }
+# After bc to bp_here, PC (reg 32) == A64_BP_HERE
+echo "$QOUT" | grep -qi "^REG 32=0x$A64_BP_HERE"
+echo "[PASS] QEMU rr=replay RSP reverse debugging (bs + bc) verified on AArch64"
+
+echo "=== ALL RECORD/REPLAY TESTS PASSED ==="

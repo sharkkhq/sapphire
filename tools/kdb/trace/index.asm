@@ -32,7 +32,7 @@ struct KidxReader
     addr_post_count: u32
     lod_level_count: u32
     ktr_header_crc:  u32
-    reserved:        u32
+    version:         u32
 end
 assert KidxReader.SIZE == 104
 
@@ -84,7 +84,8 @@ struct KidxPager
     chunk_count:     u32
     pc_post_count:   u32
     addr_post_count: u32
-    lod_level_count: u32
+    lod_level_count: u16
+    version:         u16
 end
 assert KidxPager.SIZE == 136
 
@@ -128,7 +129,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 640
+        stack_max 4864
         stack_net 0
     end
     contract kidx_find_prev
@@ -142,7 +143,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 640
+        stack_max 4864
         stack_net 0
     end
     contract kidx_lod_query
@@ -178,6 +179,34 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 384
+        stack_net 0
+    end
+    contract kidx_scan_chunk_find_next
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4736
+        stack_net 0
+    end
+    contract kidx_scan_chunk_last_write
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4736
+        stack_net 0
+    end
+    contract kidx_pager_find_next
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4864
+        stack_net 0
+    end
+    contract kidx_pager_last_write
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4864
         stack_net 0
     end
 end
@@ -722,30 +751,99 @@ if_arch x86_64
         mov dword [r11 + fmt.KidxPosting.flags], 0
         inc qword [rsp + 136]
 
-        // Address-page posting (key = (addr_space_id << 52) | (addr >> 12)), deduped per chunk
+        // v2 Write-address postings: 64-byte cache-line granularity
+        // key   = (addr_space_id << 58) | ((addr >> 6) & 0x03ffffffffffffff)
+        // flags = bit 0: KIDX_POST_WRITE | bits 1..15: last_ev_idx (capped 32767)
+        //       | bits 16..23: exact 8B-slot write bitmap | bits 24..31: 512-ev block-group bitmap
     .kb_ev_addr_post:
+        cmp word [r15 + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
+        jne .kb_ev_next
+        test word [r15 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
+        jz .kb_ev_next
         mov rax, qword [r15 + ev.KtrEvent.addr]
         test rax, rax
         jz .kb_ev_next
-        shr rax, 12
-        mov rdx, 0x000fffffffffffff
+        mov edx, dword [r15 + ev.KtrEvent.aux]
+        test edx, edx
+        jnz .kb_ap_hsz
+        mov edx, 1
+    .kb_ap_hsz:
+        // start_addr = rax, end_addr = rax + rdx - 1
+        lea rdi, [rax + rdx - 1]        // end_addr
+        mov rsi, rax
+        shr rsi, 6                      // start_line (64B)
+        mov rdx, rdi
+        shr rdx, 6                      // end_line (64B)
+        // Cap cross-line span to 64 lines (4 KiB)
+        lea rcx, [rsi + 63]
+        cmp rdx, rcx
+        cmova rdx, rcx
+        push rbx
+        push r8
+        push r9
+        mov rbx, rsi                    // cur_line
+        mov r9, rax                     // start_addr
+    .kb_ap_blk_lp:
+        // Compute lo_slot (0..7) and hi_slot (0..7) inside cur_line (64B)
+        xor ecx, ecx                    // lo_slot = 0
+        cmp rbx, rsi
+        jne .kb_ap_lo_ok
+        mov rcx, r9
+        and ecx, 63
+        shr ecx, 3
+    .kb_ap_lo_ok:
+        mov eax, 7                      // hi_slot = 7
+        cmp rbx, rdx
+        jne .kb_ap_hi_ok
+        mov rax, rdi
+        and eax, 63
+        shr eax, 3
+    .kb_ap_hi_ok:
+        // slot_mask = ((2 << hi_slot) - (1 << lo_slot)) << 16 (bits 16..23)
+        push rdx
+        push rsi
+        mov r10d, 1
+        shl r10d, cl                    // 1 << lo_slot
+        mov ecx, eax
+        mov r11d, 2
+        shl r11d, cl                    // 2 << hi_slot
+        sub r11d, r10d
+        shl r11d, 16                    // slot_mask in bits 16..23
+        // grp_bit = 1 << (24 + min(7, ev_idx >> 9)) in bits 24..31
+        mov rax, qword [rsp + 24]       // saved r8 (ev_idx)
+        mov rcx, rax
+        shr rcx, 9
+        cmp rcx, 7
+        jbe .kb_ap_grp_ok
+        mov ecx, 7
+    .kb_ap_grp_ok:
+        add ecx, 24
+        mov r10d, 1
+        shl r10d, cl
+        or r11d, r10d
+        // ev_bits = (min(ev_idx, 32767) << 1) | KIDX_POST_WRITE
+        cmp rax, 32767
+        jbe .kb_ap_ev_ok
+        mov eax, 32767
+    .kb_ap_ev_ok:
+        shl eax, 1
+        or eax, fmt.KIDX_POST_WRITE
+        or eax, r11d
+        mov esi, eax                    // new_flags
+
+        // Build key = (addr_space_id << 58) | (cur_line & 0x03ffffffffffffff)
+        mov rax, rbx
+        mov rdx, 0x03ffffffffffffff
         and rax, rdx
         mov ecx, dword [r15 + ev.KtrEvent.addr_space_id]
-        shl rcx, 52
+        shl rcx, 58
         or rax, rcx                     // addr_key
-        // Check if write flag should be set
-        xor esi, esi
-        cmp word [r15 + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
-        jne .kb_ap_hash
-        test word [r15 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
-        jz .kb_ap_hash
-        mov esi, fmt.KIDX_POST_WRITE
-    .kb_ap_hash:
+
         mov rcx, rax
         shr rcx, 7
         xor rcx, rax
         and ecx, KIDX_DEDUP_SLOTS - 1
-        mov r10, qword [rsp + 24]
+        mov r10, qword [rsp + 24 + 40]  // work_buf (rsp+24 + 5 pushes*8)
         add r10, 24576                  // addr_keys at +0, addr_tags at +16384, addr_idx at +24576
         mov r11d, 8
     .kb_ap_probe:
@@ -757,30 +855,42 @@ if_arch x86_64
         and ecx, KIDX_DEDUP_SLOTS - 1
         dec r11d
         jnz .kb_ap_probe
-        jmp .kb_ev_next
+        jmp .kb_ap_blk_nx
     .kb_ap_found:
-        test esi, esi
-        jz .kb_ev_next
-        // Upgrade existing posting flags with KIDX_POST_WRITE
+        // Update existing posting: OR slot_mask (bits 16..31) & replace last_ev_idx (bits 1..15)
         mov edx, dword [r10 + 24576 + rcx * 4]
         shl rdx, 4
-        add rdx, qword [rsp + 144]
-        or dword [rdx + fmt.KidxPosting.flags], esi
-        jmp .kb_ev_next
+        add rdx, qword [rsp + 144 + 40]
+        mov eax, dword [rdx + fmt.KidxPosting.flags]
+        and eax, 0xffff0001             // keep KIDX_POST_WRITE + existing slot_mask
+        or eax, esi                     // set new slot_mask + latest last_ev_idx
+        mov dword [rdx + fmt.KidxPosting.flags], eax
+        jmp .kb_ap_blk_nx
     .kb_ap_insert:
-        mov rdx, qword [rsp + 160]      // addr_post_count
-        cmp rdx, qword [rsp + 152]      // addr_post_cap
-        jae .kb_ev_next
+        mov rdx, qword [rsp + 160 + 40] // addr_post_count
+        cmp rdx, qword [rsp + 152 + 40] // addr_post_cap
+        jae .kb_ap_blk_nx
         mov dword [r10 + 16384 + rcx * 4], r13d
         mov qword [r10 + rcx * 8], rax
         mov dword [r10 + 24576 + rcx * 4], edx
         mov r11, rdx
         shl r11, 4
-        add r11, qword [rsp + 144]
+        add r11, qword [rsp + 144 + 40]
         mov qword [r11 + fmt.KidxPosting.key], rax
         mov dword [r11 + fmt.KidxPosting.chunk_id], r12d
         mov dword [r11 + fmt.KidxPosting.flags], esi
-        inc qword [rsp + 160]
+        inc qword [rsp + 160 + 40]
+    .kb_ap_blk_nx:
+        pop rsi
+        pop rdx
+        cmp rbx, rdx
+        jae .kb_ap_blk_done
+        inc rbx
+        jmp .kb_ap_blk_lp
+    .kb_ap_blk_done:
+        pop r9
+        pop r8
+        pop rbx
 
     .kb_ev_next:
         add r15, ev.KtrEvent.SIZE
@@ -1139,11 +1249,15 @@ if_arch x86_64
         cmp rax, qword [rbx + KidxReader.mem_size]
         jne .ko_io_err
 
-        // Validate KidxHeader
+        // Validate KidxHeader (accept v1 and v2)
         cmp dword [r14 + fmt.KidxHeader.magic], fmt.KIDX_FILE_MAGIC
         jne .ko_bad_magic
-        cmp word [r14 + fmt.KidxHeader.version], fmt.KIDX_VERSION
-        jne .ko_bad_ver
+        movzx eax, word [r14 + fmt.KidxHeader.version]
+        cmp eax, fmt.KIDX_VERSION_V1
+        jb .ko_bad_ver
+        cmp eax, fmt.KIDX_VERSION
+        ja .ko_bad_ver
+        mov dword [rbx + KidxReader.version], eax
         cmp word [r14 + fmt.KidxHeader.header_bytes], fmt.KidxHeader.SIZE
         jne .ko_bad_ver
 
@@ -1523,97 +1637,22 @@ if_arch x86_64
     .fn_decode_chunk:
         mov rdi, rbp
         mov rsi, qword [r15 + rax + fmt.KidxChunkEntry.file_offset]
-        xor edx, edx
-        mov rcx, qword [rsp + 8]
-        mov r8d, dword [rbp + rdr.KtrReader.chunk_target]
-        test r8d, r8d
-        jnz .fn_read
-        mov r8d, 65536
-    .fn_read:
-        call rdr.ktr_reader_read_chunk_at
-        test rax, rax
-        jle .fn_next_chunk
-        mov qword [rsp + 32], rax       // decoded_count
-
         mov rdx, qword [rsp + 0]        // KidxQuery*
+        mov rcx, r14                    // start_ev
         mov r8, qword [rsp + 8]         // ev_buf
-    .fn_ev_loop:
-        cmp r14, qword [rsp + 32]
-        jae .fn_next_chunk
-        mov r9, r14
-        shl r9, 6
-        add r9, r8                      // &ev_buf[r14]
+        mov r9, qword [rsp + 16]        // out_event_64
+        call kidx_scan_chunk_find_next
+        test rax, rax
+        js .fn_next_chunk
 
-        // Predicate check: kind_filter
-        mov ecx, dword [rdx + KidxQuery.kind_filter]
-        test ecx, ecx
-        jz .fn_chk_as
-        movzx eax, word [r9 + ev.KtrEvent.kind]
-        cmp eax, ecx
-        jne .fn_ev_next
-    .fn_chk_as:
-        mov ecx, dword [rdx + KidxQuery.addr_space]
-        test ecx, ecx
-        jz .fn_chk_wr
-        cmp dword [r9 + ev.KtrEvent.addr_space_id], ecx
-        jne .fn_ev_next
-    .fn_chk_wr:
-        test dword [rdx + KidxQuery.flags], 1
-        jz .fn_chk_pc
-        test word [r9 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
-        jz .fn_ev_next
-    .fn_chk_pc:
-        mov rcx, qword [rdx + KidxQuery.pc_max]
-        test rcx, rcx
-        jz .fn_chk_addr
-        mov rax, qword [r9 + ev.KtrEvent.pc]
-        cmp rax, qword [rdx + KidxQuery.pc_min]
-        jb .fn_ev_next
-        cmp rax, rcx
-        ja .fn_ev_next
-    .fn_chk_addr:
-        mov rcx, qword [rdx + KidxQuery.addr_max]
-        test rcx, rcx
-        jz .fn_match
-        mov rax, qword [r9 + ev.KtrEvent.addr]
-        cmp rax, qword [rdx + KidxQuery.addr_min]
-        jb .fn_ev_next
-        cmp rax, rcx
-        ja .fn_ev_next
-
-    .fn_match:
-        mov rdi, qword [rsp + 16]       // out_event_64
-        test rdi, rdi
-        jz .fn_out_pos
-        mov rax, qword [r9 + 0]
-        mov qword [rdi + 0], rax
-        mov rax, qword [r9 + 8]
-        mov qword [rdi + 8], rax
-        mov rax, qword [r9 + 16]
-        mov qword [rdi + 16], rax
-        mov rax, qword [r9 + 24]
-        mov qword [rdi + 24], rax
-        mov rax, qword [r9 + 32]
-        mov qword [rdi + 32], rax
-        mov rax, qword [r9 + 40]
-        mov qword [rdi + 40], rax
-        mov rax, qword [r9 + 48]
-        mov qword [rdi + 48], rax
-        mov rax, qword [r9 + 56]
-        mov qword [rdi + 56], rax
-    .fn_out_pos:
         mov rdi, qword [rsp + 24]
         test rdi, rdi
         jz .fn_ok
         mov qword [rdi + KidxPos.chunk_id], r13
-        mov qword [rdi + KidxPos.ev_idx], r14
+        mov qword [rdi + KidxPos.ev_idx], rax
     .fn_ok:
         xor eax, eax
         jmp .fn_ret
-
-    .fn_ev_next:
-        inc r14
-        jmp .fn_ev_loop
 
     .fn_next_chunk:
         inc r13
@@ -1819,14 +1858,34 @@ if_arch x86_64
         mov rbx, rdi                    // KidxReader*
         mov rbp, rsi                    // KtrReader*
 
-        // Build key = (addr_space << 52) | ((target_addr >> 12) & 0x000fffffffffffff)
+        // Build key: v2 uses 64-byte cache lines (addr >> 6), v1 uses 4 KiB pages (addr >> 12)
         mov rax, qword [rdx + KidxLastWriteReq.target_addr]
+        cmp dword [rbx + KidxReader.version], fmt.KIDX_VERSION
+        jb .lw_key_v1
+        // v2: key = (addr_space << 58) | ((target_addr >> 6) & 0x03ffffffffffffff)
+        mov rcx, rax
+        and ecx, 63
+        shr ecx, 3
+        add ecx, 16
+        mov r8d, 1
+        shl r8d, cl                     // exact 8-byte slot mask in bits 16..23
+        mov qword [rsp + 40], r8        // slot_bit_mask
+        shr rax, 6
+        mov r8, 0x03ffffffffffffff
+        and rax, r8
+        mov ecx, dword [rdx + KidxLastWriteReq.addr_space]
+        shl rcx, 58
+        or rax, rcx
+        jmp .lw_key_ok
+    .lw_key_v1:
+        mov qword [rsp + 40], 0
         shr rax, 12
         mov r8, 0x000fffffffffffff
         and rax, r8
         mov ecx, dword [rdx + KidxLastWriteReq.addr_space]
         shl rcx, 52
         or rax, rcx
+    .lw_key_ok:
         mov qword [rsp + 32], rax       // search_key
 
         // Upper-bound binary search in addr_posts[0..addr_post_count) for (key <= search_key)
@@ -1867,91 +1926,64 @@ if_arch x86_64
         jne .lw_not_found
 
         // Require KIDX_POST_WRITE flag
-        test dword [r15 + r8 + fmt.KidxPosting.flags], fmt.KIDX_POST_WRITE
+        mov r9d, dword [r15 + r8 + fmt.KidxPosting.flags]
+        test r9d, fmt.KIDX_POST_WRITE
         jz .lw_post_prev
 
+        // v2 exact 8-byte slot filter (skips non-matching chunks in ~2 ns)
+        mov rax, qword [rsp + 40]
+        test rax, rax
+        jz .lw_chk_cid
+        test r9d, eax
+        jz .lw_post_prev
+
+    .lw_chk_cid:
         // Check chunk_id <= before_chunk
         mov r14d, dword [r15 + r8 + fmt.KidxPosting.chunk_id]
         mov rdx, qword [rsp + 0]
         cmp r14, qword [rdx + KidxLastWriteReq.before_chunk]
         ja .lw_post_prev
 
-        // Decode candidate chunk r14
-        mov r9, qword [rbx + KidxReader.chunk_dir]
-        mov rax, r14
-        shl rax, 6
-        mov rdi, rbp
-        mov rsi, qword [r9 + rax + fmt.KidxChunkEntry.file_offset]
-        xor edx, edx
-        mov rcx, qword [rsp + 8]
-        mov r8d, dword [rbp + rdr.KtrReader.chunk_target]
-        test r8d, r8d
-        jnz .lw_read
-        mov r8d, 65536
-    .lw_read:
-        call rdr.ktr_reader_read_chunk_at
-        test rax, rax
-        jle .lw_post_prev
-
-        // Determine max ev_idx to scan in this chunk (strictly before (before_chunk, before_ev))
-        mov rdx, qword [rsp + 0]
+        // Compute max_ev_excl (low 32 bits) + v2 blk_group_mask (high 32 bits)
+        mov ecx, 0xffffffff             // default: full chunk
         cmp r14, qword [rdx + KidxLastWriteReq.before_chunk]
-        jne .lw_scan_all
+        jne .lw_try_hint
         mov rcx, qword [rdx + KidxLastWriteReq.before_ev]
         test rcx, rcx
         jz .lw_post_prev
+        mov eax, 0xffffffff
         cmp rcx, rax
-        cmovb rax, rcx
-    .lw_scan_all:
-        dec rax                         // start at rax - 1
+        cmova rcx, rax
+    .lw_try_hint:
+        cmp qword [rsp + 40], 0
+        je .lw_scan_chunk
+        mov eax, r9d
+        shr eax, 1
+        and eax, 0x7fff                 // last_ev_idx (0..32767)
+        cmp eax, 32767
+        jae .lw_pack_grp
+        inc rax                         // last_ev_idx + 1 (exclusive)
+        cmp rax, rcx
+        cmovb rcx, rax
+    .lw_pack_grp:
+        mov eax, r9d
+        shr eax, 24                     // 8-bit block-group mask
+        shl rax, 32
+        or rcx, rax
+
+    .lw_scan_chunk:
+        mov r9, qword [rbx + KidxReader.chunk_dir]
+        mov rax, r14
+        shl rax, 6
+        mov rdi, rbp                    // KtrReader*
+        mov rsi, qword [r9 + rax + fmt.KidxChunkEntry.file_offset]
+        // rdx = KidxLastWriteReq*, rcx = max_ev_excl
         mov r8, qword [rsp + 8]         // ev_buf
-        mov r10, qword [rdx + KidxLastWriteReq.target_addr]
-        mov r11d, dword [rdx + KidxLastWriteReq.addr_space]
+        mov r9, qword [rsp + 16]        // out_event_64
+        call kidx_scan_chunk_last_write
+        test rax, rax
+        js .lw_post_prev
 
-    .lw_ev_loop:
-        mov r9, rax
-        shl r9, 6
-        add r9, r8
-        cmp word [r9 + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
-        jne .lw_ev_prev
-        test word [r9 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
-        jz .lw_ev_prev
-        cmp dword [r9 + ev.KtrEvent.addr_space_id], r11d
-        jne .lw_ev_prev
-        // Check ev.addr <= target_addr < ev.addr + max(1, ev.aux & 0xffffffff)
-        mov rcx, qword [r9 + ev.KtrEvent.addr]
-        cmp r10, rcx
-        jb .lw_ev_prev
-        mov edi, dword [r9 + ev.KtrEvent.aux]
-        test edi, edi
-        jnz .lw_have_sz
-        mov edi, 1
-    .lw_have_sz:
-        add rcx, rdi
-        cmp r10, rcx
-        jae .lw_ev_prev
-
-        // Found last write!
-        mov rdi, qword [rsp + 16]
-        test rdi, rdi
-        jz .lw_out_pos
-        mov rcx, qword [r9 + 0]
-        mov qword [rdi + 0], rcx
-        mov rcx, qword [r9 + 8]
-        mov qword [rdi + 8], rcx
-        mov rcx, qword [r9 + 16]
-        mov qword [rdi + 16], rcx
-        mov rcx, qword [r9 + 24]
-        mov qword [rdi + 24], rcx
-        mov rcx, qword [r9 + 32]
-        mov qword [rdi + 32], rcx
-        mov rcx, qword [r9 + 40]
-        mov qword [rdi + 40], rcx
-        mov rcx, qword [r9 + 48]
-        mov qword [rdi + 48], rcx
-        mov rcx, qword [r9 + 56]
-        mov qword [rdi + 56], rcx
-    .lw_out_pos:
         mov rdi, qword [rsp + 24]
         test rdi, rdi
         jz .lw_ok
@@ -1960,12 +1992,6 @@ if_arch x86_64
     .lw_ok:
         xor eax, eax
         jmp .lw_ret
-
-    .lw_ev_prev:
-        test rax, rax
-        jz .lw_post_prev
-        dec rax
-        jmp .lw_ev_loop
 
     .lw_post_prev:
         test r13, r13
@@ -2227,8 +2253,12 @@ if_arch x86_64
 
         cmp dword [rsp + fmt.KidxHeader.magic], fmt.KIDX_FILE_MAGIC
         jne .kpo_bad_magic
-        cmp word [rsp + fmt.KidxHeader.version], fmt.KIDX_VERSION
-        jne .kpo_bad_ver
+        movzx eax, word [rsp + fmt.KidxHeader.version]
+        cmp eax, fmt.KIDX_VERSION_V1
+        jb .kpo_bad_ver
+        cmp eax, fmt.KIDX_VERSION
+        ja .kpo_bad_ver
+        mov word [rbx + KidxPager.version], ax
         cmp word [rsp + fmt.KidxHeader.header_bytes], fmt.KidxHeader.SIZE
         jne .kpo_bad_ver
 
@@ -2260,7 +2290,7 @@ if_arch x86_64
         mov eax, dword [rsp + fmt.KidxHeader.addr_post_count]
         mov dword [rbx + KidxPager.addr_post_count], eax
         mov eax, dword [rsp + fmt.KidxHeader.lod_level_count]
-        mov dword [rbx + KidxPager.lod_level_count], eax
+        mov word [rbx + KidxPager.lod_level_count], ax
 
         xor eax, eax
         jmp .kpo_ret
@@ -2551,6 +2581,851 @@ if_arch x86_64
         mov rax, fmt.KTR_ERR_NOT_FOUND
     .kpsp_ret:
         add rsp, 32
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
+        pop rbx
+        ret
+
+    // ---- kidx_scan_chunk_find_next ----
+    // kidx_scan_chunk_find_next(rdi=KtrReader*, rsi=chunk_file_off, rdx=KidxQuery*,
+    //                           rcx=start_ev, r8=ev_buf, r9=out_event_64)
+    //   -> rax = matched ev_idx (>=0) or -1 if not found in this chunk
+    // Uses v1.2 per-skip-block kind_mask/write_bloom + selective column decoding (~2-3 us).
+    // Falls back cleanly to full-chunk decode on v1.0 / v1.1 / RAW / LZ4 chunks.
+    kidx_scan_chunk_find_next:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 112
+        mov qword [rsp + 0], rdi        // KtrReader*
+        mov qword [rsp + 8], rsi        // chunk_file_off
+        mov qword [rsp + 16], rdx       // KidxQuery*
+        mov qword [rsp + 24], rcx       // start_ev
+        mov qword [rsp + 32], r8        // ev_buf
+        mov qword [rsp + 40], r9        // out_event_64
+
+        // Load chunk into KtrReader.scratch_buf in 1 read_at syscall
+        call rdr.ktr_reader_read_skip_table
+        test rax, rax
+        jle .scfn_fallback
+        mov r10, qword [rsp + 0]
+        mov r10, qword [r10 + rdr.KtrReader.scratch_buf]
+        mov qword [rsp + 80], r10       // chunk_base
+        test dword [r10 + 96 + fmt.KtrColBatchHdr.flags], fmt.KTR_BATCH_HAS_SKIP_META
+        jz .scfn_fallback
+
+        mov qword [rsp + 48], rax       // skip_count
+        movzx r12d, word [r10 + 96 + fmt.KtrColBatchHdr.restart_stride]
+        mov qword [rsp + 56], r12       // stride
+        mov eax, dword [r10 + 96 + fmt.KtrColBatchHdr.num_events]
+        cmp qword [rsp + 24], rax
+        jae .scfn_nf
+
+        // Compute filter_col_mask from query predicates
+        mov rdx, qword [rsp + 16]
+        xor ebx, ebx
+        cmp dword [rdx + KidxQuery.kind_filter], 0
+        je .scfn_m1
+        or ebx, 1 << fmt.KTR_COL_KIND
+    .scfn_m1:
+        test dword [rdx + KidxQuery.flags], 1
+        jz .scfn_m2
+        or ebx, 1 << fmt.KTR_COL_EVIDENCE
+    .scfn_m2:
+        cmp dword [rdx + KidxQuery.addr_space], 0
+        je .scfn_m3
+        or ebx, 1 << fmt.KTR_COL_ADDR_SPACE
+    .scfn_m3:
+        cmp qword [rdx + KidxQuery.pc_max], 0
+        je .scfn_m4
+        or ebx, 1 << fmt.KTR_COL_PC
+    .scfn_m4:
+        cmp qword [rdx + KidxQuery.addr_max], 0
+        je .scfn_m5
+        or ebx, 1 << fmt.KTR_COL_ADDR
+    .scfn_m5:
+        test ebx, ebx
+        jnz .scfn_have_mask
+        mov ebx, 0x7ff
+    .scfn_have_mask:
+        mov qword [rsp + 64], rbx       // filter_col_mask
+
+        // Compute start_blk = start_ev / stride, start_in_blk = start_ev % stride
+        mov rax, qword [rsp + 24]
+        xor edx, edx
+        div r12
+        mov r13, rax                    // cur_blk
+        mov r14, rdx                    // start_in_blk
+
+    .scfn_blk_lp:
+        cmp r13, qword [rsp + 48]
+        jae .scfn_nf
+        mov rax, r13
+        shl rax, 6
+        mov r10, qword [rsp + 80]
+        lea rbp, [r10 + 272 + rax]      // &skip_table[cur_blk]
+
+        // Filter via skip_table[cur_blk].kind_mask & write_bloom
+        mov rdx, qword [rsp + 16]
+        mov ecx, dword [rdx + KidxQuery.kind_filter]
+        test ecx, ecx
+        jz .scfn_chk_wb
+        cmp ecx, 32
+        jae .scfn_chk_wb
+        mov eax, 1
+        shl eax, cl
+        test dword [rbp + fmt.KtrColSkipEntry.kind_mask], eax
+        jz .scfn_next_blk
+    .scfn_chk_wb:
+        test dword [rdx + KidxQuery.flags], 1
+        jz .scfn_dec_blk
+        cmp dword [rbp + fmt.KtrColSkipEntry.write_bloom], 0
+        je .scfn_next_blk
+
+    .scfn_dec_blk:
+        mov rdi, qword [rsp + 0]
+        mov rsi, qword [rsp + 8]
+        mov rdx, r13
+        mov rcx, qword [rsp + 32]
+        mov r8, qword [rsp + 64]        // filter_col_mask
+        call rdr.ktr_reader_decode_skip_block
+        test rax, rax
+        jle .scfn_next_blk
+        mov qword [rsp + 72], rax       // blk_cnt
+
+        mov rdx, qword [rsp + 16]       // KidxQuery*
+        mov r8, qword [rsp + 32]        // ev_buf
+        mov r15, r14                    // i = start_in_blk
+    .scfn_ev_lp:
+        cmp r15, qword [rsp + 72]
+        jae .scfn_next_blk
+        mov r9, r15
+        shl r9, 6
+        add r9, r8
+
+        mov ecx, dword [rdx + KidxQuery.kind_filter]
+        test ecx, ecx
+        jz .scfn_p_as
+        movzx eax, word [r9 + ev.KtrEvent.kind]
+        cmp eax, ecx
+        jne .scfn_ev_nx
+    .scfn_p_as:
+        mov ecx, dword [rdx + KidxQuery.addr_space]
+        test ecx, ecx
+        jz .scfn_p_wr
+        cmp dword [r9 + ev.KtrEvent.addr_space_id], ecx
+        jne .scfn_ev_nx
+    .scfn_p_wr:
+        test dword [rdx + KidxQuery.flags], 1
+        jz .scfn_p_pc
+        test word [r9 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
+        jz .scfn_ev_nx
+    .scfn_p_pc:
+        mov rcx, qword [rdx + KidxQuery.pc_max]
+        test rcx, rcx
+        jz .scfn_p_addr
+        mov rax, qword [r9 + ev.KtrEvent.pc]
+        cmp rax, qword [rdx + KidxQuery.pc_min]
+        jb .scfn_ev_nx
+        cmp rax, rcx
+        ja .scfn_ev_nx
+    .scfn_p_addr:
+        mov rcx, qword [rdx + KidxQuery.addr_max]
+        test rcx, rcx
+        jz .scfn_hit
+        mov rax, qword [r9 + ev.KtrEvent.addr]
+        cmp rax, qword [rdx + KidxQuery.addr_min]
+        jb .scfn_ev_nx
+        cmp rax, rcx
+        ja .scfn_ev_nx
+
+    .scfn_hit:
+        // Decode remaining columns + source_id if out_event_64 != NULL and filter_col_mask != 0x7ff
+        mov rdi, qword [rsp + 40]
+        test rdi, rdi
+        jz .scfn_ret_idx
+        mov r8, qword [rsp + 64]
+        cmp r8, 0x7ff
+        je .scfn_copy_out
+        not r8
+        and r8, 0x3ff
+        or r8, 0x400                    // remaining cols + source_id
+        mov rdi, qword [rsp + 0]
+        mov rsi, qword [rsp + 8]
+        mov rdx, r13
+        mov rcx, qword [rsp + 32]
+        call rdr.ktr_reader_decode_skip_block
+        test rax, rax
+        js .scfn_nf
+    .scfn_copy_out:
+        mov r9, r15
+        shl r9, 6
+        add r9, qword [rsp + 32]
+        mov rdi, qword [rsp + 40]
+        mov rax, qword [r9 + 0]
+        mov qword [rdi + 0], rax
+        mov rax, qword [r9 + 8]
+        mov qword [rdi + 8], rax
+        mov rax, qword [r9 + 16]
+        mov qword [rdi + 16], rax
+        mov rax, qword [r9 + 24]
+        mov qword [rdi + 24], rax
+        mov rax, qword [r9 + 32]
+        mov qword [rdi + 32], rax
+        mov rax, qword [r9 + 40]
+        mov qword [rdi + 40], rax
+        mov rax, qword [r9 + 48]
+        mov qword [rdi + 48], rax
+        mov rax, qword [r9 + 56]
+        mov qword [rdi + 56], rax
+    .scfn_ret_idx:
+        mov rax, r13
+        imul rax, qword [rsp + 56]
+        add rax, r15
+        jmp .scfn_ret
+
+    .scfn_ev_nx:
+        inc r15
+        jmp .scfn_ev_lp
+
+    .scfn_next_blk:
+        inc r13
+        xor r14d, r14d
+        jmp .scfn_blk_lp
+
+    .scfn_fallback:
+        // v1.0 / v1.1 / RAW / LZ4 fallback: full-chunk decode
+        mov rdi, qword [rsp + 0]
+        mov rsi, qword [rsp + 8]
+        xor edx, edx
+        mov rcx, qword [rsp + 32]
+        mov r8d, dword [rdi + rdr.KtrReader.chunk_target]
+        test r8d, r8d
+        jnz .scfn_fb_rd
+        mov r8d, 65536
+    .scfn_fb_rd:
+        call rdr.ktr_reader_read_chunk_at
+        test rax, rax
+        jle .scfn_nf
+        mov qword [rsp + 72], rax
+        mov rdx, qword [rsp + 16]
+        mov r8, qword [rsp + 32]
+        mov r15, qword [rsp + 24]
+    .scfn_fb_lp:
+        cmp r15, qword [rsp + 72]
+        jae .scfn_nf
+        mov r9, r15
+        shl r9, 6
+        add r9, r8
+        mov ecx, dword [rdx + KidxQuery.kind_filter]
+        test ecx, ecx
+        jz .scfn_fb_as
+        movzx eax, word [r9 + ev.KtrEvent.kind]
+        cmp eax, ecx
+        jne .scfn_fb_nx
+    .scfn_fb_as:
+        mov ecx, dword [rdx + KidxQuery.addr_space]
+        test ecx, ecx
+        jz .scfn_fb_wr
+        cmp dword [r9 + ev.KtrEvent.addr_space_id], ecx
+        jne .scfn_fb_nx
+    .scfn_fb_wr:
+        test dword [rdx + KidxQuery.flags], 1
+        jz .scfn_fb_pc
+        test word [r9 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
+        jz .scfn_fb_nx
+    .scfn_fb_pc:
+        mov rcx, qword [rdx + KidxQuery.pc_max]
+        test rcx, rcx
+        jz .scfn_fb_addr
+        mov rax, qword [r9 + ev.KtrEvent.pc]
+        cmp rax, qword [rdx + KidxQuery.pc_min]
+        jb .scfn_fb_nx
+        cmp rax, rcx
+        ja .scfn_fb_nx
+    .scfn_fb_addr:
+        mov rcx, qword [rdx + KidxQuery.addr_max]
+        test rcx, rcx
+        jz .scfn_fb_hit
+        mov rax, qword [r9 + ev.KtrEvent.addr]
+        cmp rax, qword [rdx + KidxQuery.addr_min]
+        jb .scfn_fb_nx
+        cmp rax, rcx
+        ja .scfn_fb_nx
+    .scfn_fb_hit:
+        mov rdi, qword [rsp + 40]
+        test rdi, rdi
+        jz .scfn_fb_ret
+        mov rax, qword [r9 + 0]
+        mov qword [rdi + 0], rax
+        mov rax, qword [r9 + 8]
+        mov qword [rdi + 8], rax
+        mov rax, qword [r9 + 16]
+        mov qword [rdi + 16], rax
+        mov rax, qword [r9 + 24]
+        mov qword [rdi + 24], rax
+        mov rax, qword [r9 + 32]
+        mov qword [rdi + 32], rax
+        mov rax, qword [r9 + 40]
+        mov qword [rdi + 40], rax
+        mov rax, qword [r9 + 48]
+        mov qword [rdi + 48], rax
+        mov rax, qword [r9 + 56]
+        mov qword [rdi + 56], rax
+    .scfn_fb_ret:
+        mov rax, r15
+        jmp .scfn_ret
+    .scfn_fb_nx:
+        inc r15
+        jmp .scfn_fb_lp
+
+    .scfn_nf:
+        mov rax, -1
+    .scfn_ret:
+        add rsp, 112
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
+        pop rbx
+        ret
+
+    // ---- kidx_scan_chunk_last_write ----
+    // kidx_scan_chunk_last_write(rdi=KtrReader*, rsi=chunk_file_off, rdx=KidxLastWriteReq*,
+    //                            rcx=max_ev_excl, r8=ev_buf, r9=out_event_64)
+    //   -> rax = matched ev_idx (>=0) or -1 if not found in this chunk
+    // Uses 1 read_at into KtrReader.scratch_buf + v1.2 write_bloom + zero-syscall skip-block decode (~2-3 us).
+    kidx_scan_chunk_last_write:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 112
+        mov qword [rsp + 0], rdi        // KtrReader*
+        mov qword [rsp + 8], rsi        // chunk_file_off
+        mov qword [rsp + 16], rdx       // KidxLastWriteReq*
+        mov eax, ecx
+        mov qword [rsp + 24], rax       // max_ev_excl (low 32 bits)
+        shr rcx, 32
+        mov qword [rsp + 88], rcx       // blk_group_mask (high 32 bits; 0 = all)
+        mov qword [rsp + 32], r8        // ev_buf
+        mov qword [rsp + 40], r9        // out_event_64
+
+        test rax, rax
+        jz .sclw_nf
+
+        call rdr.ktr_reader_read_skip_table
+        test rax, rax
+        jle .sclw_fallback
+        mov r10, qword [rsp + 0]
+        mov r10, qword [r10 + rdr.KtrReader.scratch_buf]
+        mov qword [rsp + 80], r10       // chunk_base
+        test dword [r10 + 96 + fmt.KtrColBatchHdr.flags], fmt.KTR_BATCH_HAS_SKIP_META
+        jz .sclw_fallback
+
+        mov qword [rsp + 48], rax       // skip_count
+        movzx r12d, word [r10 + 96 + fmt.KtrColBatchHdr.restart_stride]
+        mov qword [rsp + 56], r12       // stride
+        mov eax, dword [r10 + 96 + fmt.KtrColBatchHdr.num_events]
+        cmp qword [rsp + 24], rax
+        jb .sclw_have_max
+        mov qword [rsp + 24], rax
+    .sclw_have_max:
+        mov rax, qword [rsp + 24]
+        test rax, rax
+        jz .sclw_nf
+        dec rax                         // max_ev_incl = max_ev_excl - 1
+        mov qword [rsp + 64], rax
+
+        // Compute 32-bit write_bloom bit for target_addr's 8-byte word
+        mov rdx, qword [rsp + 16]
+        mov rcx, qword [rdx + KidxLastWriteReq.target_addr]
+        and rcx, -8
+        mov rax, rcx
+        shr rcx, 3
+        shr rax, 9
+        xor rcx, rax
+        and ecx, 31
+        mov eax, 1
+        shl eax, cl
+        mov qword [rsp + 72], rax       // bloom_bit
+
+        // start_blk = max_ev_incl / stride
+        mov rax, qword [rsp + 64]
+        xor edx, edx
+        div r12
+        mov r13, rax                    // cur_blk
+
+    .sclw_blk_lp:
+        // v2 512-event block-group filter (skips empty chunk regions in 1 cycle)
+        mov rdx, qword [rsp + 88]
+        test rdx, rdx
+        jz .sclw_chk_bloom
+        mov rcx, r13
+        shr rcx, 2
+        cmp rcx, 7
+        jbe .sclw_grp_ok
+        mov ecx, 7
+    .sclw_grp_ok:
+        mov eax, 1
+        shl eax, cl
+        test edx, eax
+        jz .sclw_prev_blk
+    .sclw_chk_bloom:
+        mov rax, r13
+        shl rax, 6
+        mov r10, qword [rsp + 80]
+        lea rbp, [r10 + 272 + rax]
+        mov eax, dword [rsp + 72]
+        test dword [rbp + fmt.KtrColSkipEntry.write_bloom], eax
+        jz .sclw_prev_blk
+
+        // Decode only the 5 filter columns: kind(0), evidence(1), addr_space(5), addr(7), aux(9) = 0x2a3
+        mov rdi, qword [rsp + 0]
+        mov rsi, qword [rsp + 8]
+        mov rdx, r13
+        mov rcx, qword [rsp + 32]
+        mov r8d, 0x2a3
+        call rdr.ktr_reader_decode_skip_block
+        test rax, rax
+        jle .sclw_prev_blk
+
+        // max_i_in_blk = min(blk_cnt - 1, max_ev_incl - cur_blk * stride)
+        dec rax                         // blk_cnt - 1
+        mov rcx, r13
+        imul rcx, qword [rsp + 56]
+        mov rdx, qword [rsp + 64]
+        sub rdx, rcx
+        cmp rdx, rax
+        cmovb rax, rdx
+        mov r15, rax                    // i
+
+        mov rdx, qword [rsp + 16]       // KidxLastWriteReq*
+        mov r8, qword [rsp + 32]        // ev_buf
+        mov r10, qword [rdx + KidxLastWriteReq.target_addr]
+        mov r11d, dword [rdx + KidxLastWriteReq.addr_space]
+    .sclw_ev_lp:
+        mov r9, r15
+        shl r9, 6
+        add r9, r8
+        cmp word [r9 + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
+        jne .sclw_ev_prev
+        test word [r9 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
+        jz .sclw_ev_prev
+        cmp dword [r9 + ev.KtrEvent.addr_space_id], r11d
+        jne .sclw_ev_prev
+        mov rcx, qword [r9 + ev.KtrEvent.addr]
+        cmp r10, rcx
+        jb .sclw_ev_prev
+        mov edi, dword [r9 + ev.KtrEvent.aux]
+        test edi, edi
+        jnz .sclw_hsz
+        mov edi, 1
+    .sclw_hsz:
+        add rcx, rdi
+        cmp r10, rcx
+        jae .sclw_ev_prev
+
+        // Match! Decode remaining 5 columns + source_id (0x55c) if out_event_64 != NULL
+        mov rdi, qword [rsp + 40]
+        test rdi, rdi
+        jz .sclw_ret_idx
+        mov rdi, qword [rsp + 0]
+        mov rsi, qword [rsp + 8]
+        mov rdx, r13
+        mov rcx, qword [rsp + 32]
+        mov r8d, 0x55c
+        call rdr.ktr_reader_decode_skip_block
+        test rax, rax
+        js .sclw_nf
+
+        mov r9, r15
+        shl r9, 6
+        add r9, qword [rsp + 32]
+        mov rdi, qword [rsp + 40]
+        mov rax, qword [r9 + 0]
+        mov qword [rdi + 0], rax
+        mov rax, qword [r9 + 8]
+        mov qword [rdi + 8], rax
+        mov rax, qword [r9 + 16]
+        mov qword [rdi + 16], rax
+        mov rax, qword [r9 + 24]
+        mov qword [rdi + 24], rax
+        mov rax, qword [r9 + 32]
+        mov qword [rdi + 32], rax
+        mov rax, qword [r9 + 40]
+        mov qword [rdi + 40], rax
+        mov rax, qword [r9 + 48]
+        mov qword [rdi + 48], rax
+        mov rax, qword [r9 + 56]
+        mov qword [rdi + 56], rax
+    .sclw_ret_idx:
+        mov rax, r13
+        imul rax, qword [rsp + 56]
+        add rax, r15
+        jmp .sclw_ret
+
+    .sclw_ev_prev:
+        test r15, r15
+        jz .sclw_prev_blk
+        dec r15
+        jmp .sclw_ev_lp
+
+    .sclw_prev_blk:
+        test r13, r13
+        jz .sclw_nf
+        dec r13
+        jmp .sclw_blk_lp
+
+    .sclw_fallback:
+        mov rdi, qword [rsp + 0]
+        mov rsi, qword [rsp + 8]
+        xor edx, edx
+        mov rcx, qword [rsp + 32]
+        mov r8d, dword [rdi + rdr.KtrReader.chunk_target]
+        test r8d, r8d
+        jnz .sclw_fb_rd
+        mov r8d, 65536
+    .sclw_fb_rd:
+        call rdr.ktr_reader_read_chunk_at
+        test rax, rax
+        jle .sclw_nf
+        mov rcx, qword [rsp + 24]
+        cmp rcx, rax
+        cmovb rax, rcx
+        test rax, rax
+        jz .sclw_nf
+        dec rax
+        mov rdx, qword [rsp + 16]
+        mov r8, qword [rsp + 32]
+        mov r10, qword [rdx + KidxLastWriteReq.target_addr]
+        mov r11d, dword [rdx + KidxLastWriteReq.addr_space]
+    .sclw_fb_lp:
+        mov r9, rax
+        shl r9, 6
+        add r9, r8
+        cmp word [r9 + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
+        jne .sclw_fb_prev
+        test word [r9 + ev.KtrEvent.evidence_flags], ev.EVID_MEM_WRITE
+        jz .sclw_fb_prev
+        cmp dword [r9 + ev.KtrEvent.addr_space_id], r11d
+        jne .sclw_fb_prev
+        mov rcx, qword [r9 + ev.KtrEvent.addr]
+        cmp r10, rcx
+        jb .sclw_fb_prev
+        mov edi, dword [r9 + ev.KtrEvent.aux]
+        test edi, edi
+        jnz .sclw_fb_hsz
+        mov edi, 1
+    .sclw_fb_hsz:
+        add rcx, rdi
+        cmp r10, rcx
+        jae .sclw_fb_prev
+        mov rdi, qword [rsp + 40]
+        test rdi, rdi
+        jz .sclw_ret
+        mov rcx, qword [r9 + 0]
+        mov qword [rdi + 0], rcx
+        mov rcx, qword [r9 + 8]
+        mov qword [rdi + 8], rcx
+        mov rcx, qword [r9 + 16]
+        mov qword [rdi + 16], rcx
+        mov rcx, qword [r9 + 24]
+        mov qword [rdi + 24], rcx
+        mov rcx, qword [r9 + 32]
+        mov qword [rdi + 32], rcx
+        mov rcx, qword [r9 + 40]
+        mov qword [rdi + 40], rcx
+        mov rcx, qword [r9 + 48]
+        mov qword [rdi + 48], rcx
+        mov rcx, qword [r9 + 56]
+        mov qword [rdi + 56], rcx
+        jmp .sclw_ret
+    .sclw_fb_prev:
+        test rax, rax
+        jz .sclw_nf
+        dec rax
+        jmp .sclw_fb_lp
+
+    .sclw_nf:
+        mov rax, -1
+    .sclw_ret:
+        add rsp, 112
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
+        pop rbx
+        ret
+
+    // ---- kidx_pager_find_next ----
+    // kidx_pager_find_next(rdi=KidxPager*, rsi=KtrReader*, rdx=KidxQuery*,
+    //                      rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    kidx_pager_find_next:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 48
+        mov qword [rsp + 0], rdx        // KidxQuery*
+        mov qword [rsp + 8], rcx        // ev_buf
+        mov qword [rsp + 16], r8        // out_event_64
+        mov qword [rsp + 24], r9        // KidxPos*
+
+        mov rbx, rdi                    // KidxPager*
+        mov rbp, rsi                    // KtrReader*
+        mov r12d, dword [rbx + KidxPager.chunk_count]
+        mov r13, qword [rdx + KidxQuery.start_chunk]
+        mov r14, qword [rdx + KidxQuery.start_ev]
+
+    .kpfn_lp:
+        cmp r13, r12
+        jae .kpfn_nf
+        mov rsi, r13
+        shl rsi, 6
+        add rsi, qword [rbx + KidxPager.chunk_dir_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxChunkEntry.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kpfn_nf
+        cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+        jne .kpfn_nx
+
+        mov rdx, qword [rsp + 0]
+        mov ecx, dword [rdx + KidxQuery.kind_filter]
+        test ecx, ecx
+        jz .kpfn_scan
+        cmp ecx, 32
+        jae .kpfn_scan
+        mov r8d, 1
+        shl r8d, cl
+        test dword [rax + fmt.KidxChunkEntry.kind_mask], r8d
+        jz .kpfn_nx
+
+    .kpfn_scan:
+        mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
+        mov rdi, rbp
+        mov rdx, qword [rsp + 0]
+        mov rcx, r14
+        mov r8, qword [rsp + 8]
+        mov r9, qword [rsp + 16]
+        call kidx_scan_chunk_find_next
+        test rax, rax
+        js .kpfn_nx
+
+        mov rdi, qword [rsp + 24]
+        test rdi, rdi
+        jz .kpfn_ok
+        mov qword [rdi + KidxPos.chunk_id], r13
+        mov qword [rdi + KidxPos.ev_idx], rax
+    .kpfn_ok:
+        xor eax, eax
+        jmp .kpfn_ret
+    .kpfn_nx:
+        inc r13
+        xor r14d, r14d
+        jmp .kpfn_lp
+    .kpfn_nf:
+        mov rax, fmt.KTR_ERR_NOT_FOUND
+    .kpfn_ret:
+        add rsp, 48
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
+        pop rbx
+        ret
+
+    // ---- kidx_pager_last_write ----
+    // kidx_pager_last_write(rdi=KidxPager*, rsi=KtrReader*, rdx=KidxLastWriteReq*,
+    //                       rcx=ev_buf, r8=out_event_64, r9=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    kidx_pager_last_write:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 64
+        mov qword [rsp + 0], rdx        // KidxLastWriteReq*
+        mov qword [rsp + 8], rcx        // ev_buf
+        mov qword [rsp + 16], r8        // out_event_64
+        mov qword [rsp + 24], r9        // KidxPos*
+
+        mov rbx, rdi                    // KidxPager*
+        mov rbp, rsi                    // KtrReader*
+
+        // Build key & v2 slot mask (64B cache lines)
+        mov rax, qword [rdx + KidxLastWriteReq.target_addr]
+        cmp word [rbx + KidxPager.version], fmt.KIDX_VERSION
+        jb .kplw_kv1
+        mov rcx, rax
+        and ecx, 63
+        shr ecx, 3
+        add ecx, 16
+        mov r8d, 1
+        shl r8d, cl
+        mov qword [rsp + 40], r8        // slot_bit_mask
+        shr rax, 6
+        mov r8, 0x03ffffffffffffff
+        and rax, r8
+        mov ecx, dword [rdx + KidxLastWriteReq.addr_space]
+        shl rcx, 58
+        or rax, rcx
+        jmp .kplw_kok
+    .kplw_kv1:
+        mov qword [rsp + 40], 0
+        shr rax, 12
+        mov r8, 0x000fffffffffffff
+        and rax, r8
+        mov ecx, dword [rdx + KidxLastWriteReq.addr_space]
+        shl rcx, 52
+        or rax, rcx
+    .kplw_kok:
+        mov qword [rsp + 32], rax       // search_key
+
+        mov r12d, dword [rbx + KidxPager.addr_post_count]
+        test r12d, r12d
+        jz .kplw_nf
+
+        xor r13d, r13d                  // lo = 0
+        mov r14, r12                    // hi = count
+    .kplw_ub:
+        cmp r13, r14
+        jae .kplw_ub_done
+        mov r15, r13
+        add r15, r14
+        shr r15, 1
+        mov rsi, r15
+        shl rsi, 4
+        add rsi, qword [rbx + KidxPager.addr_post_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxPosting.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kplw_nf
+        mov rcx, qword [rsp + 32]
+        cmp qword [rax + fmt.KidxPosting.key], rcx
+        jbe .kplw_ub_r
+        mov r14, r15
+        jmp .kplw_ub
+    .kplw_ub_r:
+        lea r13, [r15 + 1]
+        jmp .kplw_ub
+
+    .kplw_ub_done:
+        test r13, r13
+        jz .kplw_nf
+        dec r13
+
+    .kplw_plp:
+        mov rsi, r13
+        shl rsi, 4
+        add rsi, qword [rbx + KidxPager.addr_post_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxPosting.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kplw_nf
+        mov rcx, qword [rsp + 32]
+        cmp qword [rax + fmt.KidxPosting.key], rcx
+        jne .kplw_nf
+
+        mov r9d, dword [rax + fmt.KidxPosting.flags]
+        test r9d, fmt.KIDX_POST_WRITE
+        jz .kplw_prev
+
+        mov rcx, qword [rsp + 40]
+        test rcx, rcx
+        jz .kplw_cid
+        test r9d, ecx
+        jz .kplw_prev
+
+    .kplw_cid:
+        mov r14d, dword [rax + fmt.KidxPosting.chunk_id]
+        mov rdx, qword [rsp + 0]
+        cmp r14, qword [rdx + KidxLastWriteReq.before_chunk]
+        ja .kplw_prev
+
+        // Compute max_ev_excl (low 32 bits) + v2 blk_group_mask (high 32 bits)
+        mov r15d, 0xffffffff
+        cmp r14, qword [rdx + KidxLastWriteReq.before_chunk]
+        jne .kplw_hint
+        mov r15, qword [rdx + KidxLastWriteReq.before_ev]
+        test r15, r15
+        jz .kplw_prev
+        mov eax, 0xffffffff
+        cmp r15, rax
+        cmova r15, rax
+    .kplw_hint:
+        cmp qword [rsp + 40], 0
+        je .kplw_rd_dir
+        mov eax, r9d
+        shr eax, 1
+        and eax, 0x7fff
+        cmp eax, 32767
+        jae .kplw_pack_grp
+        inc rax
+        cmp rax, r15
+        cmovb r15, rax
+    .kplw_pack_grp:
+        mov eax, r9d
+        shr eax, 24
+        shl rax, 32
+        or r15, rax
+
+    .kplw_rd_dir:
+        mov rsi, r14
+        shl rsi, 6
+        add rsi, qword [rbx + KidxPager.chunk_dir_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxChunkEntry.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kplw_nf
+        mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
+        mov rdi, rbp
+        mov rdx, qword [rsp + 0]
+        mov rcx, r15
+        mov r8, qword [rsp + 8]
+        mov r9, qword [rsp + 16]
+        call kidx_scan_chunk_last_write
+        test rax, rax
+        js .kplw_prev
+
+        mov rdi, qword [rsp + 24]
+        test rdi, rdi
+        jz .kplw_ok
+        mov qword [rdi + KidxPos.chunk_id], r14
+        mov qword [rdi + KidxPos.ev_idx], rax
+    .kplw_ok:
+        xor eax, eax
+        jmp .kplw_ret
+
+    .kplw_prev:
+        test r13, r13
+        jz .kplw_nf
+        dec r13
+        jmp .kplw_plp
+
+    .kplw_nf:
+        mov rax, fmt.KTR_ERR_NOT_FOUND
+    .kplw_ret:
+        add rsp, 64
         pop r15
         pop r14
         pop r13

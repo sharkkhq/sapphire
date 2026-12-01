@@ -239,8 +239,10 @@ struct State
     kdbg_resv:       u64
     kdbg_resv_len:   u64
     kdbg_elf:        u64
+    cb_fields:       u64
+    cb_field_len:    u64
 end
-assert State.SIZE == 832
+assert State.SIZE == 848
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -314,6 +316,8 @@ ST_ADV_HIDES       = State.adv_hides
 ST_ADV_HIDE_LEN    = State.adv_hide_len
 ST_ADV_IGNORES     = State.adv_ignores
 ST_ADV_IGNORE_LEN  = State.adv_ignore_len
+ST_CB_FIELDS       = State.cb_fields
+ST_CB_FIELD_LEN    = State.cb_field_len
 ST_COLLECT_ADV     = State.collect_adv
 ST_DIAG_QUIET      = State.diag_quiet
 ST_EVAL_REGION     = State.eval_region
@@ -400,6 +404,26 @@ AI_IGN_FILE = AdvIgnore.file
 AI_IGN_LINE = AdvIgnore.line
 AI_IGN_TEXT = AdvIgnore.text
 AI_IGN_SIZE = AdvIgnore.SIZE
+
+struct CbFieldRec
+    mod_idx:  u64
+    sname:    u64
+    fname:    u64
+    offset:   u64
+    file:     u64
+    line:     u64
+    cb_text:  u64
+    reserved: u64
+end
+assert CbFieldRec.SIZE == 64
+CBF_MOD    = CbFieldRec.mod_idx
+CBF_SNAME  = CbFieldRec.sname
+CBF_FNAME  = CbFieldRec.fname
+CBF_OFF    = CbFieldRec.offset
+CBF_FILE   = CbFieldRec.file
+CBF_LINE   = CbFieldRec.line
+CBF_TEXT   = CbFieldRec.cb_text
+CBF_SIZE   = CbFieldRec.SIZE
 
 struct RegRec
     mod_idx:     u64

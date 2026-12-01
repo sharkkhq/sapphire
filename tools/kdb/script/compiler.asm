@@ -16,7 +16,119 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 21504
+        stack_max 21632
+        stack_net 0
+    end
+    contract c_tok_eq
+        inputs    rdi, rsi, r12
+        outputs   rax
+        clobbers  rcx, rdx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_memeq
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_cur_pc
+        inputs    r12
+        outputs   rax
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_emit_insn
+        inputs    rdi, rsi, rdx, rcx, r12
+        outputs   rax
+        clobbers  r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_patch_imm32
+        inputs    rdi, rsi, r12
+        outputs   none
+        clobbers  rax, rdi, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_add_str
+        inputs    rdi, rsi, r12
+        outputs   rax
+        clobbers  rcx, rdx, r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_add_const
+        inputs    rdi, rsi, rdx, r12
+        outputs   rax
+        clobbers  rcx, r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_lex_next
+        inputs    r12
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_lex_unget
+        inputs    r12
+        outputs   none
+        clobbers  rax, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_pstack_push
+        inputs    rdi, rsi, r12
+        outputs   rax
+        clobbers  rcx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract c_compile_expr_step
+        inputs    r12
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract c_compile_expr_driver
+        inputs    rdi, r12
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract c_compile_expr_tok
+        inputs    r12
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 144
+        stack_net 0
+    end
+    contract c_compile_brace_block
+        inputs    r12
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 144
+        stack_net 0
+    end
+    contract c_compile_word_def
+        inputs    r12
+        outputs   rax
+        clobbers  rbx, rbp, rcx, rdx, rsi, rdi, r8..r11, r14, r15, flags
+        stack_max 208
+        stack_net 0
+    end
+    contract c_compile_stmt
+        inputs    r12
+        outputs   rax
+        clobbers  rbx, rbp, rcx, rdx, rsi, rdi, r8..r11, r14, r15, flags
+        stack_max 256
         stack_net 0
     end
 end
@@ -95,7 +207,19 @@ C_MAIN_CNT   = 18088    // u32
 C_IN_MAIN    = 18092    // u32 (1 = emitting to C_MAIN_BUF, 0 = emitting to C_INSNS)
 C_ERR_CODE   = 18096    // i32
 C_TMP_BUF    = 18104    // 256 bytes scratch for filter string / event spec
-C_FRAME      = 18488    // 18488 + 56 = 18544 (16B aligned)
+C_PSTACK     = 18360    // 32 x 8 bytes explicit parser continuation stack (kind:u32, aux:u32)
+C_PSP        = 18616    // u32 current parser continuation stack depth
+C_MAX_PDEPTH = 32
+C_FRAME      = 18632    // 18632 + 56 = 18688 (16B aligned)
+
+// Explicit parser continuation frame kinds (zero recursion)
+CFRAME_TOP_BRACE    = 1
+CFRAME_MEM_PAREN    = 2
+CFRAME_SYM_PAREN    = 3
+CFRAME_ASSERT_BRACE = 4
+CFRAME_IF_THEN      = 5
+CFRAME_IF_ELSE      = 6
+CFRAME_TIMES_BRACE  = 7
 
 region rodata, align=8
 c_zero4:        dword 0
@@ -670,9 +794,28 @@ c_lex_unget:
     mov [r12 + C_PEEK_COL], rax
     ret
 
-// ---- Compile a single expression item (current token already loaded) ----
-// Returns eax = 0 on OK, <0 on error
-c_compile_expr_tok:
+// ---- Push a parser continuation frame (edi=kind, esi=aux) -> eax=0 or KS_ERR_SYNTAX ----
+c_pstack_push:
+    mov eax, [r12 + C_PSP]
+    cmp eax, C_MAX_PDEPTH
+    jae .cps_ovf
+    mov ecx, eax
+    shl ecx, 3
+    mov [r12 + C_PSTACK + rcx], edi
+    mov [r12 + C_PSTACK + rcx + 4], esi
+    inc eax
+    mov [r12 + C_PSP], eax
+    xor eax, eax
+    ret
+.cps_ovf:
+    mov dword [r12 + C_ERR_CODE], ks.KS_ERR_SYNTAX
+    mov eax, ks.KS_ERR_SYNTAX
+    ret
+
+// ---- Compile a single expression step (current token already loaded) ----
+// Non-recursive: nested constructs push a continuation frame onto C_PSTACK.
+// Returns eax = 0 on OK, <0 on error.
+c_compile_expr_step:
     mov eax, [r12 + C_TOK_KIND]
     cmp eax, TOK_INT
     je .ce_int
@@ -1379,25 +1522,24 @@ c_compile_expr_tok:
     ret
 
 // ---- mem8/16/32/64 & sym (with optional call-syntax sugar `mem64(...)`, `sym("...")`) ----
-.ce_mem8:  mov r13d, 1
+.ce_mem8:  mov eax, 1
            jmp .ce_mem_common
-.ce_mem16: mov r13d, 2
+.ce_mem16: mov eax, 2
            jmp .ce_mem_common
-.ce_mem32: mov r13d, 4
+.ce_mem32: mov eax, 4
            jmp .ce_mem_common
-.ce_mem64: mov r13d, 8
+.ce_mem64: mov eax, 8
 .ce_mem_common:
-    push r13
+    push rax
     call c_lex_next
     cmp dword [r12 + C_TOK_KIND], TOK_LPAREN
     jne .mem_postfix
-    call c_compile_paren_expr
-    test eax, eax
-    js .mem_pop_err
-    jmp .mem_emit
+    mov edi, CFRAME_MEM_PAREN
+    pop rsi                                 // size
+    call c_pstack_push
+    ret
 .mem_postfix:
     call c_lex_unget
-.mem_emit:
     pop rsi                                 // size
     mov edi, ks.OP_MEM_READ
     xor edx, edx
@@ -1405,21 +1547,17 @@ c_compile_expr_tok:
     call c_emit_insn
     sar eax, 31
     ret
-.mem_pop_err:
-    pop r13
-    ret
 
 .ce_sym:
     call c_lex_next
     cmp dword [r12 + C_TOK_KIND], TOK_LPAREN
     jne .sym_postfix
-    call c_compile_paren_expr
-    test eax, eax
-    js .ce_ret
-    jmp .sym_emit
+    mov edi, CFRAME_SYM_PAREN
+    xor esi, esi
+    call c_pstack_push
+    ret
 .sym_postfix:
     call c_lex_unget
-.sym_emit:
     mov edi, ks.OP_SYM
     xor esi, esi
     xor edx, edx
@@ -1433,32 +1571,9 @@ c_compile_expr_tok:
     call c_lex_next
     cmp dword [r12 + C_TOK_KIND], TOK_LBRACE
     jne .assert_postfix
-    call c_compile_brace_block
-    test eax, eax
-    js .ce_ret
-    call c_lex_next
-    cmp dword [r12 + C_TOK_KIND], TOK_STR
-    jne .assert_no_msg
-    mov rdi, [r12 + C_TOK_PTR]
-    mov esi, [r12 + C_TOK_LEN]
-    call c_add_str
-    test eax, eax
-    js .ce_ret
-    mov ecx, eax
-    mov edx, [r12 + C_TOK_LEN]
-    mov edi, ks.OP_ASSERT
+    mov edi, CFRAME_ASSERT_BRACE
     xor esi, esi
-    call c_emit_insn
-    sar eax, 31
-    ret
-.assert_no_msg:
-    call c_lex_unget
-    mov edi, ks.OP_ASSERT
-    xor esi, esi
-    xor edx, edx
-    xor ecx, ecx
-    call c_emit_insn
-    sar eax, 31
+    call c_pstack_push
     ret
 .assert_postfix:
     call c_lex_unget
@@ -1475,7 +1590,6 @@ c_compile_expr_tok:
     call c_lex_next
     cmp dword [r12 + C_TOK_KIND], TOK_LBRACE
     jne .ce_syn
-    // Emit OP_JZ placeholder
     mov edi, ks.OP_JZ
     xor esi, esi
     xor edx, edx
@@ -1483,57 +1597,9 @@ c_compile_expr_tok:
     call c_emit_insn
     test eax, eax
     js .ce_ret
-    push rax                                // save jz_idx
-    call c_compile_brace_block
-    test eax, eax
-    js .if_pop_err
-    // Check optional `else`
-    call c_lex_next
-    cmp dword [r12 + C_TOK_KIND], TOK_IDENT
-    jne .if_no_else
-    lea rdi, [s_else]
-    mov esi, 4
-    call c_tok_eq
-    test eax, eax
-    jz .if_no_else
-    // Emit OP_JMP placeholder at end of then-arm
-    mov edi, ks.OP_JMP
-    xor esi, esi
-    xor edx, edx
-    xor ecx, ecx
-    call c_emit_insn
-    test eax, eax
-    js .if_pop_err
-    pop rdi                                 // jz_idx
-    push rax                                // save jmp_idx
-    call c_cur_pc
-    mov esi, eax                            // else starts here
-    call c_patch_imm32
-    call c_lex_next
-    cmp dword [r12 + C_TOK_KIND], TOK_LBRACE
-    jne .if_pop_syn
-    call c_compile_brace_block
-    test eax, eax
-    js .if_pop_err
-    pop rdi                                 // jmp_idx
-    call c_cur_pc
-    mov esi, eax
-    call c_patch_imm32
-    xor eax, eax
-    ret
-.if_no_else:
-    call c_lex_unget
-    pop rdi                                 // jz_idx
-    call c_cur_pc
-    mov esi, eax
-    call c_patch_imm32
-    xor eax, eax
-    ret
-.if_pop_syn:
-    mov dword [r12 + C_ERR_CODE], ks.KS_ERR_SYNTAX
-    mov eax, ks.KS_ERR_SYNTAX
-.if_pop_err:
-    pop rdi
+    mov edi, CFRAME_IF_THEN
+    mov esi, eax                            // jz_idx
+    call c_pstack_push
     ret
 
 // ---- count times { body } / count repeat { body } ----
@@ -1548,22 +1614,9 @@ c_compile_expr_tok:
     call c_emit_insn
     test eax, eax
     js .ce_ret
-    push rax                                // save begin_idx
-    call c_compile_brace_block
-    test eax, eax
-    js .if_pop_err
-    pop rcx                                 // begin_idx
-    push rcx
-    mov edi, ks.OP_LOOP_END
-    xor esi, esi
-    xor edx, edx
-    call c_emit_insn
-    test eax, eax
-    js .if_pop_err
-    mov esi, eax                            // end_idx
-    pop rdi                                 // begin_idx
-    call c_patch_imm32
-    xor eax, eax
+    mov edi, CFRAME_TIMES_BRACE
+    mov esi, eax                            // begin_idx
+    call c_pstack_push
     ret
 
 .ce_syn:
@@ -1572,48 +1625,208 @@ c_compile_expr_tok:
 .ce_ret:
     ret
 
-// ---- Compile expression until matching ')' (opening '(' already consumed) ----
-c_compile_paren_expr:
-.cpe_lp:
-    call c_lex_next
-    mov eax, [r12 + C_TOK_KIND]
-    cmp eax, TOK_RPAREN
-    je .cpe_ok
-    cmp eax, TOK_EOF
-    je .cpe_syn
-    call c_compile_expr_tok
+// ---- Non-recursive explicit-stack expression/block compiler driver ----
+// edi = 0 (single expression item, current token loaded), 1 (brace block, '{' consumed)
+c_compile_expr_driver:
+    mov dword [r12 + C_PSP], 0
+    test edi, edi
+    jnz .ced_init_brace
+    call c_compile_expr_step
     test eax, eax
-    js .cpe_ret
-    jmp .cpe_lp
-.cpe_ok:
+    js .ced_ret
+    cmp dword [r12 + C_PSP], 0
+    je .ced_ok
+    jmp .ced_lp
+.ced_init_brace:
+    mov edi, CFRAME_TOP_BRACE
+    xor esi, esi
+    call c_pstack_push
+    test eax, eax
+    js .ced_ret
+
+.ced_lp:
+    call c_lex_next
+    mov ecx, [r12 + C_PSP]
+    dec ecx
+    shl ecx, 3
+    mov edx, [r12 + C_PSTACK + rcx]         // top frame kind
+    mov eax, TOK_RBRACE
+    cmp edx, CFRAME_MEM_PAREN
+    je .ced_want_rp
+    cmp edx, CFRAME_SYM_PAREN
+    jne .ced_chk_delim
+.ced_want_rp:
+    mov eax, TOK_RPAREN
+.ced_chk_delim:
+    cmp dword [r12 + C_TOK_KIND], eax
+    je .ced_close
+    cmp dword [r12 + C_TOK_KIND], TOK_EOF
+    je .ced_syn
+    call c_compile_expr_step
+    test eax, eax
+    js .ced_ret
+    jmp .ced_lp
+
+.ced_close:
+    // Pop top frame: edx = kind, eax = aux
+    mov ecx, [r12 + C_PSP]
+    dec ecx
+    mov [r12 + C_PSP], ecx
+    shl ecx, 3
+    mov edx, [r12 + C_PSTACK + rcx]
+    mov eax, [r12 + C_PSTACK + rcx + 4]
+
+    cmp edx, CFRAME_TOP_BRACE
+    je .ced_after_pop
+    cmp edx, CFRAME_MEM_PAREN
+    je .ced_fin_mem
+    cmp edx, CFRAME_SYM_PAREN
+    je .ced_fin_sym
+    cmp edx, CFRAME_ASSERT_BRACE
+    je .ced_fin_assert
+    cmp edx, CFRAME_IF_THEN
+    je .ced_fin_if_then
+    cmp edx, CFRAME_IF_ELSE
+    je .ced_fin_if_else
+    cmp edx, CFRAME_TIMES_BRACE
+    je .ced_fin_times
+    jmp .ced_syn
+
+.ced_fin_mem:
+    mov esi, eax                            // size
+    mov edi, ks.OP_MEM_READ
+    xor edx, edx
+    xor ecx, ecx
+    call c_emit_insn
+    test eax, eax
+    js .ced_ret
+    jmp .ced_after_pop
+
+.ced_fin_sym:
+    mov edi, ks.OP_SYM
+    xor esi, esi
+    xor edx, edx
+    xor ecx, ecx
+    call c_emit_insn
+    test eax, eax
+    js .ced_ret
+    jmp .ced_after_pop
+
+.ced_fin_assert:
+    call c_lex_next
+    cmp dword [r12 + C_TOK_KIND], TOK_STR
+    jne .ced_assert_nomsg
+    mov rdi, [r12 + C_TOK_PTR]
+    mov esi, [r12 + C_TOK_LEN]
+    call c_add_str
+    test eax, eax
+    js .ced_ret
+    mov ecx, eax
+    mov edx, [r12 + C_TOK_LEN]
+    mov edi, ks.OP_ASSERT
+    xor esi, esi
+    call c_emit_insn
+    test eax, eax
+    js .ced_ret
+    jmp .ced_after_pop
+.ced_assert_nomsg:
+    call c_lex_unget
+    mov edi, ks.OP_ASSERT
+    xor esi, esi
+    xor edx, edx
+    xor ecx, ecx
+    call c_emit_insn
+    test eax, eax
+    js .ced_ret
+    jmp .ced_after_pop
+
+.ced_fin_if_then:
+    push rax                                // save jz_idx
+    call c_lex_next
+    cmp dword [r12 + C_TOK_KIND], TOK_IDENT
+    jne .ced_if_no_else
+    lea rdi, [s_else]
+    mov esi, 4
+    call c_tok_eq
+    test eax, eax
+    jz .ced_if_no_else
+    mov edi, ks.OP_JMP
+    xor esi, esi
+    xor edx, edx
+    xor ecx, ecx
+    call c_emit_insn
+    test eax, eax
+    js .ced_pop_err
+    pop rdi                                 // jz_idx
+    push rax                                // save jmp_idx
+    call c_cur_pc
+    mov esi, eax
+    call c_patch_imm32
+    call c_lex_next
+    cmp dword [r12 + C_TOK_KIND], TOK_LBRACE
+    jne .ced_pop_syn
+    mov edi, CFRAME_IF_ELSE
+    pop rsi                                 // jmp_idx
+    call c_pstack_push
+    test eax, eax
+    js .ced_ret
+    jmp .ced_after_pop
+.ced_if_no_else:
+    call c_lex_unget
+    pop rdi                                 // jz_idx
+    call c_cur_pc
+    mov esi, eax
+    call c_patch_imm32
+    jmp .ced_after_pop
+
+.ced_fin_if_else:
+    push rax                                // jmp_idx
+    call c_cur_pc
+    mov esi, eax
+    pop rdi
+    call c_patch_imm32
+    jmp .ced_after_pop
+
+.ced_fin_times:
+    push rax                                // begin_idx
+    mov ecx, eax
+    mov edi, ks.OP_LOOP_END
+    xor esi, esi
+    xor edx, edx
+    call c_emit_insn
+    test eax, eax
+    js .ced_pop_err
+    mov esi, eax                            // end_idx
+    pop rdi                                 // begin_idx
+    call c_patch_imm32
+
+.ced_after_pop:
+    cmp dword [r12 + C_PSP], 0
+    jne .ced_lp
+.ced_ok:
     xor eax, eax
-.cpe_ret:
+.ced_ret:
     ret
-.cpe_syn:
+.ced_pop_syn:
+    pop rdi
+.ced_syn:
     mov dword [r12 + C_ERR_CODE], ks.KS_ERR_SYNTAX
     mov eax, ks.KS_ERR_SYNTAX
+    ret
+.ced_pop_err:
+    pop rdi
+    ret
+
+// ---- Compile a single expression item (current token already loaded) ----
+c_compile_expr_tok:
+    xor edi, edi
+    call c_compile_expr_driver
     ret
 
 // ---- Compile block until matching '}' (opening '{' already consumed) ----
 c_compile_brace_block:
-.cbb_lp:
-    call c_lex_next
-    mov eax, [r12 + C_TOK_KIND]
-    cmp eax, TOK_RBRACE
-    je .cbb_ok
-    cmp eax, TOK_EOF
-    je .cbb_syn
-    call c_compile_expr_tok
-    test eax, eax
-    js .cbb_ret
-    jmp .cbb_lp
-.cbb_ok:
-    xor eax, eax
-.cbb_ret:
-    ret
-.cbb_syn:
-    mov dword [r12 + C_ERR_CODE], ks.KS_ERR_SYNTAX
-    mov eax, ks.KS_ERR_SYNTAX
+    mov edi, 1
+    call c_compile_expr_driver
     ret
 
 // ---- Compile named word definition `: name ( in... -- out... ) { body }` ----

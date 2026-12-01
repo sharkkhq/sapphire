@@ -2229,7 +2229,7 @@ run_scale_bench:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 408]
     mov rcx, qword [rel g_work_buf]
-    mov r8d, 67108864
+    mov r8d, 536870912
     mov r9, qword [rel g_ev_b]
     call idx.kidx_build
     test rax, rax
@@ -2248,7 +2248,7 @@ run_scale_bench:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 408]
     mov rcx, qword [rel g_idx_mem]
-    mov r8d, 67108864
+    mov r8d, 536870912
     call idx.kidx_open
     test rax, rax
     js .sb_fail4
@@ -2706,6 +2706,89 @@ run_scale_bench:
     cmp rax, qword [rsp + 848 + idx.KidxPos.ev_idx]
     jne .sb_fail6
 
+    // Pager find_next parity
+    lea rdi, [rsp + 616]
+    mov esi, 64
+    call mem.zero
+    mov dword [rsp + 616 + idx.KidxQuery.kind_filter], ev.EVT_SYSCALL
+    lea rdi, [rsp + 520]
+    call rng_next
+    mov ecx, dword [rsp + 288 + idx.KidxReader.chunk_count]
+    dec ecx
+    xor edx, edx
+    div rcx
+    mov qword [rsp + 616 + idx.KidxQuery.start_chunk], rdx
+    mov qword [rsp + 616 + idx.KidxQuery.start_ev], 0
+
+    lea rdi, [rsp + 288]
+    lea rsi, [rsp + 192]
+    lea rdx, [rsp + 616]
+    mov rcx, qword [rel g_ev_b]
+    lea r8, [rsp + 424]
+    lea r9, [rsp + 488]
+    call idx.kidx_find_next
+    mov rbp, rax
+
+    lea rdi, [rsp + 712]
+    lea rsi, [rsp + 192]
+    lea rdx, [rsp + 616]
+    mov rcx, qword [rel g_ev_b]
+    lea r8, [rsp + 424]
+    lea r9, [rsp + 848]
+    call idx.kidx_pager_find_next
+    cmp rax, rbp
+    jne .sb_fail6
+    test rax, rax
+    js .sb_pg_lw
+    mov rax, qword [rsp + 488 + idx.KidxPos.chunk_id]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.chunk_id]
+    jne .sb_fail6
+    mov rax, qword [rsp + 488 + idx.KidxPos.ev_idx]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.ev_idx]
+    jne .sb_fail6
+
+.sb_pg_lw:
+    // Pager last_write parity
+    lea rdi, [rsp + 520]
+    call rng_next
+    and eax, 0x1fff8
+    add rax, 0x70000000
+    mov dword [rsp + 680 + idx.KidxLastWriteReq.addr_space], ev.ADDR_SPACE_CPU_VIRT
+    mov dword [rsp + 680 + idx.KidxLastWriteReq.reserved], 0
+    mov qword [rsp + 680 + idx.KidxLastWriteReq.target_addr], rax
+    mov eax, dword [rsp + 288 + idx.KidxReader.chunk_count]
+    dec eax
+    mov qword [rsp + 680 + idx.KidxLastWriteReq.before_chunk], rax
+    mov qword [rsp + 680 + idx.KidxLastWriteReq.before_ev], 4096
+
+    lea rdi, [rsp + 288]
+    lea rsi, [rsp + 192]
+    lea rdx, [rsp + 680]
+    mov rcx, qword [rel g_ev_b]
+    lea r8, [rsp + 424]
+    lea r9, [rsp + 488]
+    call idx.kidx_last_write
+    mov rbp, rax
+
+    lea rdi, [rsp + 712]
+    lea rsi, [rsp + 192]
+    lea rdx, [rsp + 680]
+    mov rcx, qword [rel g_ev_b]
+    lea r8, [rsp + 424]
+    lea r9, [rsp + 848]
+    call idx.kidx_pager_last_write
+    cmp rax, rbp
+    jne .sb_fail6
+    test rax, rax
+    js .sb_pg_nx
+    mov rax, qword [rsp + 488 + idx.KidxPos.chunk_id]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.chunk_id]
+    jne .sb_fail6
+    mov rax, qword [rsp + 488 + idx.KidxPos.ev_idx]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.ev_idx]
+    jne .sb_fail6
+
+.sb_pg_nx:
     inc ebx
     jmp .sb_pg_loop
 .sb_pg_ok:
@@ -2831,11 +2914,11 @@ _start:
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_scratch_buf], rax
 
-    mov edi, 67108864               // 64 MiB g_work_buf (index build workspace)
+    mov edi, 536870912              // 512 MiB g_work_buf (virtual; touched lazily for 1e8 bench)
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_work_buf], rax
 
-    mov edi, 67108864               // 64 MiB g_idx_mem (loaded KIDX image)
+    mov edi, 536870912              // 512 MiB g_idx_mem (loaded KIDX image)
     call lio.ktr_linux_mmap_anon
     mov qword [rel g_idx_mem], rax
 

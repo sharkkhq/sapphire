@@ -44,7 +44,7 @@ A `.ktr` file consists of a 128-byte `KtrFileHeader` followed by zero or more 8-
 |---:|---:|---|---|
 | 0x00 | 4 | `magic` | `0x3152544B` (`"KTR1"`) |
 | 0x04 | 2 | `version_major` | `1` |
-| 0x06 | 2 | `version_minor` | `1` (v1.0 readable without skip table; v1.1 adds intra-chunk skip table) |
+| 0x06 | 2 | `version_minor` | `2` (v1.0/v1.1 backward-readable; v1.1 adds intra-chunk skip table; v1.2 adds per-block `kind_mask`/`write_bloom` and block-interleaved layout) |
 | 0x08 | 4 | `header_bytes` | `128` |
 | 0x0C | 4 | `compat_flags` | Compatibility feature bitmask (`0` for v1 baseline) |
 | 0x10 | 4 | `schema_version` | `1` (`KTR_EVENT_SCHEMA_V1`) |
@@ -140,19 +140,22 @@ Payload begins with a 16-byte `KtrColBatchHdr` followed by 10 `KtrColDesc` entri
 
 ```text
 KtrColBatchHdr (16 bytes):
-  num_events:u32, num_cols:u16 (10), restart_stride:u16 (128), flags:u32 (bit 0 = KTR_BATCH_HAS_SKIP), skip_count:u32
+  num_events:u32, num_cols:u16 (10), restart_stride:u16 (128),
+  flags:u32 (bit 0 = KTR_BATCH_HAS_SKIP, bit 1 = KTR_BATCH_HAS_SKIP_META, bit 2 = KTR_BATCH_BLOCK_INTERLEAVED),
+  skip_count:u32
 
 KtrColDesc (16 bytes x 10):
   col_id:u16, col_codec:u16, col_offset:u32, col_stored_bytes:u32, col_raw_bytes:u32
 
 KtrColSkipEntry (64 bytes x skip_count, present when flags & KTR_BATCH_HAS_SKIP):
-  first_seq:u64, first_tick:u64, col_off:u32[10], reserved:u64
+  first_seq:u64, first_tick:u64, col_off:u32[10], kind_mask:u32, write_bloom:u32
 ```
 
-When `KTR_BATCH_HAS_SKIP` is set (v1.1):
+When `KTR_BATCH_HAS_SKIP` is set (v1.1/v1.2):
 - RLE runs never cross a `restart_stride`-event boundary, and `VARINT_DELTA` restarts with a raw `u64` base value at every `i % restart_stride == 0`.
-- `seek_time` and `seek_pos` binary-search `KtrColSkipEntry[0..skip_count)` and decode only the single target column (`local_tick` or `source_seq`) for the matching `restart_stride`-event block (~1–2 µs warm).
-- v1.0 chunks (`flags == 0`) remain readable and fall back to full-chunk decode on seek.
+- When `KTR_BATCH_HAS_SKIP_META` is set (v1.2), each `KtrColSkipEntry` carries a 32-bit `kind_mask` (bit `k` set if event kind `k` occurs in the block) and a 32-bit `write_bloom` (8-byte-word hash bloom filter over memory writes in the block) with zero extra bytes on disk.
+- When `KTR_BATCH_BLOCK_INTERLEAVED` is set (v1.2 `KTR_CODEC_COLUMNAR`), all 10 columns of each 128-event skip block are stored contiguously (~2.5 KiB per block); `col_off[c]` stores the offset from batch start in bits `0..30` and a per-block RAW-fallback flag in bit `31`. This allows `seek_time`, `seek_pos`, `find_next`, and `last_write` to complete in ≤2 small `read_at` calls (~1–5 µs p50, ≤9 µs p99 warm even at 1e8 events).
+- v1.0 (`flags == 0`) and v1.1 (`flags == KTR_BATCH_HAS_SKIP`) chunks remain fully readable.
 
 | Col ID | Field | Width | Preferred Codec (falls back to RAW if encoded >= raw) |
 |---:|---|---:|---|
@@ -192,7 +195,7 @@ Implementation provides both a 256-entry software table (`crc32c_sw`) and a CPUI
 | Offset | Size | Field | Description |
 |---:|---:|---|---|
 | 0x00 | 4 | `magic` | `0x5844494B` (`"KIDX"`) |
-| 0x04 | 2 | `version` | `1` |
+| 0x04 | 2 | `version` | `2` (`1` remains backward-readable) |
 | 0x06 | 2 | `header_bytes` | `96` |
 | 0x08 | 8 | `ktr_file_size` | Validated `.ktr` byte length at index build time |
 | 0x10 | 4 | `ktr_header_crc` | `KtrFileHeader.header_crc32c` of the indexed `.ktr` |
@@ -220,9 +223,12 @@ Enables `O(log C)` binary search for `seek_time` and `seek_pos`, and immediate c
 
 Sorted lexicographically by `(key:u64, chunk_id:u32, flags:u32)`:
 - **PC postings**: `key = pc >> 12` (4 KiB code page), `chunk_id`, `flags = 0`.
-- **Address-page postings**: `key = (addr_space_id << 52) | (addr >> 12)`, `chunk_id`, `flags` bit 0 = `has_write`.
+- **Address-write postings (KIDX v2)**: write-only, 64-byte cache-line granularity:
+  - `key = (addr_space_id << 58) | ((addr >> 6) & 0x03ffffffffffffff)` (multi-line writes emit postings for each overlapped line).
+  - `flags`: bit 0 = `KIDX_POST_WRITE`, bits `1..15` = `last_ev_idx` (highest write event index in chunk, capped at 32767), bits `16..23` = exact 8-byte-word write bitmap within the 64-byte cache line, bits `24..31` = 512-event skip-block-group bitmap (`1 << min(7, ev_idx >> 9)`).
+  - KIDX v1 files (4 KiB page key `(addr_space_id << 52) | (addr >> 12)`) remain backward-readable.
 
-Deduplicated per `(key, chunk_id)` during index build so index size remains bounded even at 1e8–1e9 events while allowing `O(log P)` binary search to locate exact candidate chunks for `last_write(address)` and `find_next/prev` with PC/address filters.
+Deduplicated per `(key, chunk_id)` during index build so index size remains bounded while allowing `O(log P)` binary search and zero-false-positive 8-byte-slot chunk filtering for `last_write(address)`.
 
 ### 5.4 Multi-Resolution LOD Pyramid
 
@@ -239,7 +245,7 @@ Total complexity: **`O(log N + width_px)`**, independent of trace size.
 
 ### 5.5 Windowed KIDX Paging (`KidxPager`)
 
-For huge traces where loading the entire `.kidx` into RAM is undesirable, `KidxPager` (`kidx_pager_open`, `kidx_pager_read`, `kidx_pager_seek_time`, `kidx_pager_seek_pos`) reads only the 96-byte `KidxHeader` on open and slides a caller-supplied bounded window buffer (`win_cap >= 4096`, e.g. 8–64 KiB) on demand, keeping index memory strictly `O(win_cap)`.
+For huge traces where loading the entire `.kidx` into RAM is undesirable, `KidxPager` (`kidx_pager_open`, `kidx_pager_read`, `kidx_pager_seek_time`, `kidx_pager_seek_pos`, `kidx_pager_find_next`, `kidx_pager_last_write`) reads only the 96-byte `KidxHeader` on open and slides a caller-supplied bounded window buffer (`win_cap >= 4096`, e.g. 8–64 KiB) on demand, keeping index memory strictly `O(win_cap)` with exact parity against in-memory `KidxReader`.
 
 ---
 

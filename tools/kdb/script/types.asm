@@ -316,20 +316,95 @@ assert KspHeader.SIZE == 8
 // 80-byte caller-supplied host binding table (zero OS calls inside script/)
 struct KsBindings
     ctx:         u64            // +0  opaque host context pointer passed as rdi to all callbacks
-    reg_read:    u64            // +8  fn(ctx, reg_id, name_ptr, name_len, out_val*) -> i64
-    mem_read:    u64            // +16 fn(ctx, space_id, addr, size, out_val*) -> i64
-    sym_lookup:  u64            // +24 fn(ctx, name_ptr, name_len, out_val*) -> i64
-    get_pc:      u64            // +32 fn(ctx, out_val*) -> i64
-    get_thread:  u64            // +40 fn(ctx, out_val*) -> i64
-    event_field: u64            // +48 fn(ctx, field_id, name_ptr, name_len, out_val*) -> i64
-    emit_cb:     u64            // +56 fn(ctx, buf_ptr, buf_len) -> i64
-    cmd_cb:      u64            // +64 fn(ctx, cmd_id, args_ptr, arg_count, out_val*) -> i64
-    query_cb:    u64            // +72 fn(ctx, filter_ptr, filter_len, step_idx, out_has_more*) -> i64
+    reg_read:    u64            // advise:callback ks_cb_reg_read
+    mem_read:    u64            // advise:callback ks_cb_mem_read
+    sym_lookup:  u64            // advise:callback ks_cb_sym_lookup
+    get_pc:      u64            // advise:callback ks_cb_get_pc
+    get_thread:  u64            // advise:callback ks_cb_get_thread
+    event_field: u64            // advise:callback ks_cb_event_field
+    emit_cb:     u64            // advise:callback ks_cb_emit
+    cmd_cb:      u64            // advise:callback ks_cb_cmd
+    query_cb:    u64            // advise:callback ks_cb_query
 end
 assert KsBindings.SIZE == 80
 assert KsBindings.reg_read == 8
 assert KsBindings.mem_read == 16
 assert KsBindings.query_cb == 72
+
+if_arch x86_64
+    contract ks_cb_reg_read
+        callback
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_mem_read
+        callback
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_sym_lookup
+        callback
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_get_pc
+        callback
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_get_thread
+        callback
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_event_field
+        callback
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_emit
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_cmd
+        callback
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ks_cb_query
+        callback
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+end
 
 // 32-byte execution budget
 struct KsBudget

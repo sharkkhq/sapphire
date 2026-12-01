@@ -58,7 +58,8 @@ CS_UNSP_GP = 576
 CS_VAL_VEC = 584
 CS_PRES_VEC = 592
 CS_UNSP_VEC = 600
-CS_SIZE    = 608
+CS_REG_SYM = 608     // 32 slots * 8B: 0=unknown, 1=null(0), >=2=(sym_idx+2)
+CS_SIZE    = 864
 
 // ---- AdviseFinding Layout (64 bytes) ----
 FD_RULE = 0

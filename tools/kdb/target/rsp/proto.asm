@@ -382,7 +382,7 @@ if_arch x86_64
         mov rdi, qword [r12 + t.RspCtx.userdata]
         mov rsi, r13
         mov rdx, r14
-        call rbx
+        call rbx  // advise:contract t.rsp_write_cb
         cmp rax, 0
         jle .err
         add r13, rax
@@ -418,7 +418,7 @@ if_arch x86_64
         mov rdi, qword [r12 + t.RspCtx.userdata]
         mov rsi, qword [r12 + t.RspCtx.rx_buf]
         mov edx, dword [r12 + t.RspCtx.rx_cap]
-        call rbx
+        call rbx  // advise:contract t.rsp_read_cb
         cmp rax, 0
         je .eof
         jl .ioerr

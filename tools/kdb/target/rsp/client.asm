@@ -728,7 +728,7 @@ if_arch x86_64
         mov rdi, qword [r12 + t.RspCtx.console_ud]
         lea rsi, [rsp]
         mov rdx, rax
-        call r8
+        call r8  // advise:contract t.rsp_console_cb
         jmp .lp
 
     .not_console:
