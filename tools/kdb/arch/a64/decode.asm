@@ -297,14 +297,14 @@ if_arch x86_64
         ret
 
     // =========================================================================
-    // _dec_res (op0 == 0000): UDF vs Reserved
+    // _dec_res (op0 == 0000): UDF, SME/SME2, or Reserved
     // =========================================================================
     _dec_res:
         // UDF: bits[31:16] == 0x0000
         mov eax, r12d
         shr eax, 16
         test eax, eax
-        jnz .dr_reserved
+        jnz .dr_chk_sme
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_UDF
         mov byte [rbx + t.A64Insn.cf_class], t.CF_UDF
         mov eax, r12d
@@ -313,6 +313,373 @@ if_arch x86_64
         call _add_imm
         xor eax, eax
         ret
+
+    .dr_chk_sme:
+        // SME / SME2 live in op0==0000 with bit 31 == 1 (0x80/81, 0xA0/A1, 0xC0/C1, 0xE0/E1)
+        test r12d, 0x80000000
+        jz .dr_reserved
+        mov eax, r12d
+        shr eax, 24                         // top byte: 0x80/81, 0xA0/A1, 0xC0/C1, 0xE0/E1
+        cmp eax, 0xE0
+        je .sme_ldst
+        cmp eax, 0xE1
+        je .sme_ldst_q
+        cmp eax, 0x80
+        je .sme_op_80
+        cmp eax, 0x81
+        je .sme_op_81
+        cmp eax, 0xA0
+        je .sme_op_a0
+        cmp eax, 0xA1
+        je .sme_op_a1
+        jmp .dr_reserved
+
+    // ---- SME ZA Tile LD1/ST1 (0xE0: b/h/w/d, 0xE1: q) ----
+    // Bit 15 = V (0=h, 1=v); Bit 4 MUST be 0!
+    .sme_ldst_q:
+        // 11100001 11 L Rm V Rv[1:0] Pg[2:0] Rn 0 ZAt[3:0]
+        mov eax, r12d
+        and eax, 0x00C00010
+        cmp eax, 0x00C00000
+        jne .dr_reserved
+        mov r8d, 4                          // msz = 4 (Q)
+        jmp .sme_ldst_go
+    .sme_ldst:
+        test r12d, 0x10                     // bit 4 must be 0
+        jnz .dr_reserved
+        mov r8d, r12d
+        shr r8d, 22
+        and r8d, 3                          // msz = 0(B),1(H),2(W),3(D)
+    .sme_ldst_go:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_SME
+        mov r9d, r12d
+        shr r9d, 21
+        and r9d, 1                          // L: 0=ld1, 1=st1
+        // Select mnemonic
+        test r9d, r9d
+        jnz .sme_st_mn
+        mov ecx, tbl.MN_LD1B
+        test r8d, r8d
+        jz .sme_ls_mset
+        mov ecx, tbl.MN_LD1H
+        cmp r8d, 1
+        je .sme_ls_mset
+        mov ecx, tbl.MN_LD1W
+        cmp r8d, 2
+        je .sme_ls_mset
+        mov ecx, tbl.MN_LD1D
+        cmp r8d, 3
+        je .sme_ls_mset
+        mov ecx, tbl.MN_LD1Q
+        jmp .sme_ls_mset
+    .sme_st_mn:
+        mov ecx, tbl.MN_ST1B
+        test r8d, r8d
+        jz .sme_ls_mset
+        mov ecx, tbl.MN_ST1H
+        cmp r8d, 1
+        je .sme_ls_mset
+        mov ecx, tbl.MN_ST1W
+        cmp r8d, 2
+        je .sme_ls_mset
+        mov ecx, tbl.MN_ST1D
+        cmp r8d, 3
+        je .sme_ls_mset
+        mov ecx, tbl.MN_ST1Q
+    .sme_ls_mset:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        // Op 0: OP_ZA_SLICE {za<tile><h|v>.<arr>[w<rv+12>, <off>]}
+        //   ZAt_off = bits[3:0]; shift = 4 - msz; tile = bits >> shift; off = bits & ((1<<shift)-1)
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_ZA_SLICE
+        mov eax, r12d
+        and eax, 15                         // bits[3:0]
+        mov ecx, 4
+        sub ecx, r8d                        // shift = 4 - msz (4,3,2,1,0)
+        mov edx, eax
+        shr edx, cl                         // tile
+        mov byte [rdi + t.A64Operand.reg_id], dl
+        mov edx, 1
+        shl edx, cl
+        sub edx, 1
+        and eax, edx                        // off
+        mov qword [rdi + t.A64Operand.imm], rax
+        lea eax, [r8d + t.ARR_B]            // ARR_B..ARR_Q
+        mov byte [rdi + t.A64Operand.arr], al
+        mov eax, r12d
+        shr eax, 13
+        and eax, 3                          // Rv (0..3)
+        mov byte [rdi + t.A64Operand.lane], al
+        mov eax, r12d
+        shr eax, 15
+        and eax, 1                          // V = bit 15 (0=h, 1=v)
+        or eax, 2                           // wrap in { ... }
+        mov byte [rdi + t.A64Operand.mem_flags], al
+        // Op 1: Pg (p0..p7, /z if load, none if store)
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
+        test r9d, r9d
+        jnz .sme_ls_mem
+        mov byte [rdi + t.A64Operand.arr], t.ARR_P_Z
+    .sme_ls_mem:
+        // Op 2: [Xn|SP{, Xm{, lsl #msz}}] (omit Xm if Rm==31)
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31                         // Rm
+        cmp eax, 31
+        je .sme_ls_noidx
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_index], al
+        test r8d, r8d
+        jz .sme_ls_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], r8b
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        jmp .sme_ls_ok
+    .sme_ls_noidx:
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+    .sme_ls_ok:
+        xor eax, eax
+        ret
+
+    // ---- SME Outer Products (0x80/81/A0/A1, bit23==1) ----
+    // Common emitter: r8d=mnem, r9d=dst_arr(H/S/D), r10d=src_arr(B/H/S/D)
+    .sme_op_80:
+        test r12d, 0x00800000
+        jz .dr_reserved
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3                          // bits[22:21]: 0=S/S, 1=FP8, 2=D/D
+        mov ecx, r12d
+        shr ecx, 3
+        and ecx, 3                          // bits[4:3]: bit4=S(sub), bit3=op
+        test eax, eax
+        jz .sme_80_s
+        cmp eax, 1
+        je .sme_80_fp8
+        cmp eax, 2
+        jne .dr_reserved
+        // 80c: fmopa/fmops za.d, z.d, z.d (bit3 must be 0)
+        test ecx, 1
+        jnz .dr_reserved
+        mov r8d, tbl.MN_FMOPA
+        test ecx, 2
+        jz .sme_80_d_go
+        mov r8d, tbl.MN_FMOPS
+    .sme_80_d_go:
+        mov r9d, t.ARR_D
+        mov r10d, t.ARR_D
+        jmp .sme_op_emit
+    .sme_80_s:
+        // 808: bit3=0 -> fmopa/fmops, bit3=1 -> bmopa/bmops (S/S)
+        mov r8d, tbl.MN_FMOPA
+        test ecx, 1
+        jz .sme_80_s_sub
+        mov r8d, tbl.MN_BMOPA
+    .sme_80_s_sub:
+        test ecx, 2
+        jz .sme_80_s_go
+        add r8d, 1                          // fmops / bmops
+    .sme_80_s_go:
+        mov r9d, t.ARR_S
+        mov r10d, t.ARR_S
+        jmp .sme_op_emit
+    .sme_80_fp8:
+        // 80a: fmopa (bit4 must be 0), bit3=0 -> za.s/z.b, bit3=1 -> za.h/z.b
+        test ecx, 2
+        jnz .dr_reserved
+        mov r8d, tbl.MN_FMOPA
+        mov r9d, t.ARR_S
+        test ecx, 1
+        jz .sme_80_fp8_go
+        mov r9d, t.ARR_H
+    .sme_80_fp8_go:
+        mov r10d, t.ARR_B
+        jmp .sme_op_emit
+
+    .sme_op_81:
+        test r12d, 0x00800000
+        jz .dr_reserved
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3
+        cmp eax, 1
+        ja .dr_reserved
+        mov ecx, r12d
+        shr ecx, 3
+        and ecx, 3                          // bit4=sub, bit3=sel
+        mov r10d, t.ARR_H
+        test eax, eax
+        jnz .sme_81_a
+        // 818: bit3=0 -> bfmopa/s (.s), bit3=1 -> fmopa/s (.h)
+        mov r8d, tbl.MN_BFMOPA
+        mov r9d, t.ARR_S
+        test ecx, 1
+        jz .sme_81_sub
+        mov r8d, tbl.MN_FMOPA
+        mov r9d, t.ARR_H
+        jmp .sme_81_sub
+    .sme_81_a:
+        // 81a: bit3=0 -> fmopa/s (.s), bit3=1 -> bfmopa/s (.h)
+        mov r8d, tbl.MN_FMOPA
+        mov r9d, t.ARR_S
+        test ecx, 1
+        jz .sme_81_sub
+        mov r8d, tbl.MN_BFMOPA
+        mov r9d, t.ARR_H
+    .sme_81_sub:
+        test ecx, 2
+        jz .sme_op_emit
+        add r8d, 1
+        jmp .sme_op_emit
+
+    .sme_op_a0:
+        test r12d, 0x00800000
+        jz .dr_reserved
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3                          // 0=a08, 1=a0a, 2=a0c, 3=a0e
+        mov ecx, r12d
+        shr ecx, 3
+        and ecx, 3                          // bit4=sub, bit3=h16
+        mov r8d, tbl.MN_SMOPA
+        test eax, 1
+        jz .sme_a0_sz
+        mov r8d, tbl.MN_SUMOPA
+    .sme_a0_sz:
+        test eax, 2
+        jnz .sme_a0_d
+        // S tile
+        mov r9d, t.ARR_S
+        mov r10d, t.ARR_B
+        test ecx, 1
+        jz .sme_a0_sub
+        test eax, 1
+        jnz .dr_reserved                    // a0a bit3=1 unalloc
+        mov r10d, t.ARR_H
+        jmp .sme_a0_sub
+    .sme_a0_d:
+        // D tile (bit3 must be 0)
+        test ecx, 1
+        jnz .dr_reserved
+        mov r9d, t.ARR_D
+        mov r10d, t.ARR_H
+    .sme_a0_sub:
+        test ecx, 2
+        jz .sme_op_emit
+        add r8d, 1
+        jmp .sme_op_emit
+
+    .sme_op_a1:
+        test r12d, 0x00800000
+        jz .dr_reserved
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3                          // 0=a18, 1=a1a, 2=a1c, 3=a1e
+        mov ecx, r12d
+        shr ecx, 3
+        and ecx, 3
+        mov r8d, tbl.MN_USMOPA
+        test eax, 1
+        jz .sme_a1_sz
+        mov r8d, tbl.MN_UMOPA
+    .sme_a1_sz:
+        test eax, 2
+        jnz .sme_a1_d
+        mov r9d, t.ARR_S
+        mov r10d, t.ARR_B
+        test ecx, 1
+        jz .sme_a1_sub
+        test eax, 1
+        jnz .dr_reserved
+        mov r8d, tbl.MN_UMOPA               // a18 bit3=1 -> umopa/s .h
+        mov r10d, t.ARR_H
+        jmp .sme_a1_sub
+    .sme_a1_d:
+        test ecx, 1
+        jnz .dr_reserved
+        mov r9d, t.ARR_D
+        mov r10d, t.ARR_H
+    .sme_a1_sub:
+        test ecx, 2
+        jz .sme_op_emit
+        add r8d, 1
+
+    .sme_op_emit:
+        // Validate ZAd bits[2:0] against r9d (H: <=1, S: <=3, D: <=7)
+        mov eax, r12d
+        and eax, 7
+        cmp r9d, t.ARR_H
+        jne .sme_oe_cs
+        cmp eax, 1
+        ja .dr_reserved
+        jmp .sme_oe_ok
+    .sme_oe_cs:
+        cmp r9d, t.ARR_S
+        jne .sme_oe_ok
+        cmp eax, 3
+        ja .dr_reserved
+    .sme_oe_ok:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_SME
+        mov word [rbx + t.A64Insn.mnemonic], r8w
+        // Op 0: za<d>.<r9d>
+        push rax
+        call _add_op
+        pop rax
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_ZA
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], r9b
+        // Op 1: Pn/m (bits[12:10])
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_P_M
+        // Op 2: Pm/m (bits[15:13])
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 13
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_P_M
+        // Op 3: Zn.<r10d> (bits[9:5])
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], r10b
+        // Op 4: Zm.<r10d> (bits[20:16])
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], r10b
+        xor eax, eax
+        ret
+
     .dr_reserved:
         mov eax, t.A64_ERR_RESERVED
         ret

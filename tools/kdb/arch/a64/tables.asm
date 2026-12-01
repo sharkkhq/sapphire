@@ -1246,7 +1246,23 @@ MN_BF1CVTL       = 1239
 MN_BF1CVTL2      = 1240
 MN_BF2CVTL       = 1241
 MN_BF2CVTL2      = 1242
-MN_COUNT         = 1243
+MN_LD1Q          = 1243
+MN_ST1Q          = 1244
+MN_FMOPA         = 1245
+MN_FMOPS         = 1246
+MN_BFMOPA        = 1247
+MN_BFMOPS        = 1248
+MN_BMOPA         = 1249
+MN_BMOPS         = 1250
+MN_SMOPA         = 1251
+MN_SMOPS         = 1252
+MN_UMOPA         = 1253
+MN_UMOPS         = 1254
+MN_SUMOPA        = 1255
+MN_SUMOPS        = 1256
+MN_USMOPA        = 1257
+MN_USMOPS        = 1258
+MN_COUNT         = 1259
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1362,6 +1378,8 @@ region rodata
         word 8169, 8177, 8185, 8194, 8201, 8209, 8217, 8226, 8233, 8241, 8249
         word 8258, 8263, 8270, 8277, 8286, 8295, 8304, 8313, 8319, 8325, 8331, 8337
         word 8344, 8350, 8357, 8365, 8372, 8380, 8388, 8397, 8405
+        word 8414, 8419, 8424, 8430, 8436, 8443, 8450, 8456, 8462, 8468, 8474, 8480
+        word 8486, 8493, 8500, 8507
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1573,6 +1591,9 @@ region rodata
         byte "fmlalltt", 0, "luti2", 0, "luti4", 0, "famin", 0, "famax", 0, "fscale", 0
         byte "fmmla", 0, "f1cvtl", 0, "f1cvtl2", 0, "f2cvtl", 0, "f2cvtl2", 0, "bf1cvtl", 0
         byte "bf1cvtl2", 0, "bf2cvtl", 0, "bf2cvtl2", 0
+        byte "ld1q", 0, "st1q", 0, "fmopa", 0, "fmops", 0, "bfmopa", 0, "bfmops", 0
+        byte "bmopa", 0, "bmops", 0, "smopa", 0, "smops", 0, "umopa", 0, "umops", 0
+        byte "sumopa", 0, "sumops", 0, "usmopa", 0, "usmops", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0

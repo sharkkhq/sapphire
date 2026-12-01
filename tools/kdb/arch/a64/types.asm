@@ -52,6 +52,7 @@ OP_VLIST   = 11         // Vector register list ({ vN.arr, ... } or { vN.el }[la
 OP_SYSOP   = 12         // SYS alias operation name (sysreg_id = sysop table index)
 OP_BTI     = 13         // BTI target (imm = 0=none, 1=c, 2=j, 3=jc)
 OP_CR      = 14         // Coprocessor / system register number c0..c15 (imm = 0..15)
+OP_ZA_SLICE= 15         // SME ZA tile slice ({za<t><h|v>.<T>[w<rv>, <off>]})
 
 // ---- Register Classes (A64Operand.reg_class) ----
 RC_NONE = 0
@@ -67,6 +68,7 @@ RC_Q    = 9             // 128-bit FP/SIMD scalar q0..q31
 RC_V    = 10            // 128-bit AdvSIMD vector v0..v31 (with arr & optional lane)
 RC_Z    = 11            // SVE scalable vector z0..z31 (with arr)
 RC_P    = 12            // SVE predicate p0..p15 (with optional /z or /m in arr)
+RC_ZA   = 13            // SME ZA tile za0..za15 (with arr .b/.h/.s/.d/.q)
 
 // ---- Vector Arrangements & Predicate Qualifiers (A64Operand.arr) ----
 ARR_NONE = 0
