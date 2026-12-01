@@ -34,9 +34,10 @@ MAP_0F      = 1         // 2-byte 0F escape map
 MAP_0F38    = 2         // 3-byte 0F 38 escape map
 MAP_0F3A    = 3         // 3-byte 0F 3A escape map
 MAP_3DNOW   = 4         // 3DNow! 0F 0F suffix-opcode map
-MAP_EVEX_M5 = 5         // EVEX map 5 (AVX512-FP16)
-MAP_EVEX_M6 = 6         // EVEX map 6 (AVX512-FP16)
+MAP_EVEX_M5 = 5         // EVEX map 5 (AVX512-FP16 / AVX10.2)
+MAP_EVEX_M6 = 6         // EVEX map 6 (AVX512-FP16 / AVX10.2)
 MAP_X87     = 7         // x87 FPU D8..DF escape map
+MAP_EVEX_M4 = 8         // EVEX map 4 (APX extended legacy)
 
 // ---- Prefix & Decode Flags (X86Insn.prefixes) ----
 PFX_LOCK       = 0x00000001   // F0
@@ -61,6 +62,9 @@ PFX_REX_B      = 0x00040000   // Effective B=1
 PFX_EVEX_RP    = 0x00080000   // EVEX R'=1 (reg bit 4)
 PFX_EVEX_VP    = 0x00100000   // EVEX V'=1 (vvvv bit 4)
 PFX_MAND_PP    = 0x00200000   // 66/F2/F3 consumed as mandatory opcode prefix (not printed as rep)
+PFX_REX2       = 0x00400000   // APX REX2 prefix (0xD5)
+PFX_APX_X4     = 0x00800000   // APX X4=1 (SIB index bit 4)
+PFX_APX_B4     = 0x01000000   // APX B4=1 (rm/base/opreg bit 4)
 
 // ---- Segment Override Values (X86Insn.seg_override / X86Operand.mem_seg) ----
 SEG_NONE = 0
@@ -149,6 +153,26 @@ FEAT_F16C    = 0x10000000
 FEAT_SHA     = 0x20000000
 FEAT_RDRAND  = 0x40000000
 FEAT_CLFLUSH = 0x80000000
+
+// ---- Extended CPU Feature Bitmask (X86Insn.feature_ext, high 32 bits) ----
+FEAT2_NONE          = 0x00000000
+FEAT2_APX           = 0x00000001  // Intel APX (REX2, EGPR, NDD, NF, PUSH2/POP2, CCMP/CTEST, CFCMOV, JMPABS)
+FEAT2_AVX10_2       = 0x00000002  // Intel AVX10.2 (MINMAX, saturating converts, BF16 map5/6)
+FEAT2_AMX_COMPLEX   = 0x00000004  // AMX-COMPLEX (TCMMIMFP16PS, TCMMRLFP16PS)
+FEAT2_AMX_FP8       = 0x00000008  // AMX-FP8 (TDPBF8PS, TDPBHF8PS, TDPHBF8PS, TDPHF8PS)
+FEAT2_AMX_TF32      = 0x00000010  // AMX-TF32 (TMMULTF32PS)
+FEAT2_AVX512ER      = 0x00000020  // Xeon Phi AVX-512ER (VEXP2*, VRCP28*, VRSQRT28*)
+FEAT2_AVX512PF      = 0x00000040  // Xeon Phi AVX-512PF (VGATHERPF*, VSCATTERPF*)
+FEAT2_AVX512_4FMAPS = 0x00000080  // Xeon Phi AVX-512_4FMAPS (V4FMADD*, V4FNMADD*)
+FEAT2_AVX512_4VNNIW = 0x00000100  // Xeon Phi AVX-512_4VNNIW (VP4DPWSSD, VP4DPWSSDS)
+FEAT2_VMX           = 0x00000200  // Intel VT-x (VMREAD, VMWRITE, etc.)
+FEAT2_XOP           = 0x00000400  // AMD XOP / FMA4
+
+// ---- APX Flags (X86Insn.apx_flags) ----
+APX_ND  = 0x01          // New Data Destination (3-operand NDD)
+APX_NF  = 0x02          // No Flags ({nf})
+APX_ZU  = 0x04          // Zero Upper (IMULZU / SETZUcc)
+APX_DFV = 0x08          // CCMP/CTEST default flags value valid in apx_dfv
 
 // ---- RFLAGS Bitmask (X86Insn.flags_read / flags_written) ----
 RFL_CF = 0x0001         // bit 0: Carry
@@ -290,7 +314,11 @@ struct X86Insn
     flags_written: u32  // RFL_* bitmask
     address:       u64  // Instruction address (from ctx.address)
     branch_target: u64  // Direct branch target (valid if PFX_HAS_TARGET set)
-    pad1:          u64  // Align operands to offset 64
+    feature_ext:   u32  // FEAT2_* extended feature bitmask (high 32 bits)
+    apx_flags:     u8   // APX_* bitmask (ND/NF/ZU/DFV)
+    apx_dfv:       u8   // APX CCMP/CTEST default flags value (0..15: OF:SF:ZF:CF)
+    rex2:          u8   // Raw REX2 payload byte (valid if PFX_REX2 set)
+    pad1:          u8   // Align operands to offset 64
     operands:      u8[128] // 4 * X86Operand (offsets 64, 96, 128, 160)
 end
 assert X86Insn.SIZE == 192
@@ -301,4 +329,5 @@ assert X86Insn.flags_read == 32
 assert X86Insn.flags_written == 36
 assert X86Insn.address == 40
 assert X86Insn.branch_target == 48
+assert X86Insn.feature_ext == 56
 assert X86Insn.operands == 64

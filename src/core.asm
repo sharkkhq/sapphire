@@ -293,37 +293,281 @@ is_reserved:
     ret
 
 // ---- Lookup helpers ----
-// find_mod_by_name(x0=name) -> x0=idx or -1
-find_mod_by_name:
+// find_mod_alias(x0=mod_idx, x1=name) -> x0=target_mid or -1 (clobbers x0..x3)
+find_mod_alias:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    cmp x0, 0
+    b.lt .fma_none
+    ldr x2, [x28, kyogre.ST_MOD_LEN]
+    cmp x0, x2
+    b.ge .fma_none
+    mov x19, x1
+    bl mod_ptr
+    ldr x20, [x0, kyogre.MOD_ALIASES]
+.fma_lp:
+    cbz x20, .fma_none
+    ldr x0, [x20, kyogre.MA_NAME]
+    mov x1, x19
+    bl sys.streq
+    cbnz x0, .fma_hit
+    ldr x20, [x20, kyogre.MA_NEXT]
+    b .fma_lp
+.fma_hit:
+    ldr x0, [x20, kyogre.MA_TARGET]
+    b .fma_ret
+.fma_none:
+    mov x0, -1
+.fma_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// bind_mod_alias(x0=caller_mid, x1=name, x2=target_mid) -> x0=1(ok) or 0(conflict)
+bind_mod_alias:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     str x21, [sp, 32]
-    do
-        let name @ x19, idx @ x20, rem @ x21, res @ x0
-        name = res
-        mov x20, 0
-        ldr x21, [x28, kyogre.ST_MOD_LEN]
-        if rem ~= 0 then
-            repeat
-                res = idx
-                bl mod_ptr
-                ldr x1, [x0, kyogre.MOD_NAME]
-                res = name
-                bl sys.streq
-                if res ~= 0 then
-                    res = idx
-                    goto .ret
-                end
-                idx = idx + 1
-                rem = rem - 1
-            until rem == 0
-        end
-        mov x0, -1
-    .ret:
-    end
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    bl find_mod_alias
+    cmp x0, 0
+    b.lt .bma_add
+    cmp x0, x21
+    cset x0, eq
+    b .bma_ret
+.bma_add:
+    mov x0, kyogre.MA_SIZE
+    bl sys.alloc
+    str x20, [x0, kyogre.MA_NAME]
+    str x21, [x0, kyogre.MA_TARGET]
+    mov x21, x0
+    mov x0, x19
+    bl mod_ptr
+    ldr x1, [x0, kyogre.MOD_ALIASES]
+    str x1, [x21, kyogre.MA_NEXT]
+    str x21, [x0, kyogre.MOD_ALIASES]
+    mov x0, 1
+.bma_ret:
     ldr x21, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
+    ret
+
+// find_mod_by_canon_name(x0=name) -> x0=idx or -1 (clobbers x0..x3)
+find_mod_by_canon_name:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0
+    mov x20, 0
+    ldr x21, [x28, kyogre.ST_MOD_LEN]
+.fmcn_lp:
+    cmp x20, x21
+    b.ge .fmcn_none
+    mov x0, x20
+    bl mod_ptr
+    ldr x1, [x0, kyogre.MOD_NAME]
+    mov x0, x19
+    bl sys.streq
+    cbnz x0, .fmcn_hit
+    add x20, x20, 1
+    b .fmcn_lp
+.fmcn_hit:
+    mov x0, x20
+    b .fmcn_ret
+.fmcn_none:
+    mov x0, -1
+.fmcn_ret:
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// fmt_mod_disambig(x0=base_cstr, x1=num) -> x0=arena_cstr ("<base>#<num>")
+fmt_mod_disambig:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // base
+    mov x20, x1                 // num
+    bl sys.strlen
+    mov x21, x0                 // base_len
+    add x0, x21, 24
+    bl sys.alloc
+    mov x22, x0                 // dst
+    mov x2, 0
+.fmd_cp:
+    cmp x2, x21
+    b.ge .fmd_hash
+    ldrb w3, [x19, x2]
+    strb w3, [x22, x2]
+    add x2, x2, 1
+    b .fmd_cp
+.fmd_hash:
+    mov w3, '#'
+    strb w3, [x22, x2]
+    add x2, x2, 1
+    // Format decimal digits into stack scratch [sp, 48..63]
+    add x4, sp, 48
+    mov x5, 0
+    mov x6, x20
+    mov x7, 10
+.fmd_dig:
+    udiv x8, x6, x7
+    msub x9, x8, x7, x6
+    add w9, w9, '0'
+    strb w9, [x4, x5]
+    add x5, x5, 1
+    mov x6, x8
+    cbnz x6, .fmd_dig
+.fmd_rev:
+    sub x5, x5, 1
+    ldrb w3, [x4, x5]
+    strb w3, [x22, x2]
+    add x2, x2, 1
+    cbnz x5, .fmd_rev
+    strb wzr, [x22, x2]
+    mov x0, x22
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// alloc_unique_mod_name(x0=preferred_name, x1=path) -> x0=unique_canon_name
+alloc_unique_mod_name:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0                 // preferred
+    mov x20, x1                 // path
+    bl find_mod_by_canon_name
+    cmp x0, 0
+    b.lt .aumn_pref
+    // Try path stem if valid, non-reserved, and unused
+    mov x0, x20
+    bl sys.path_module_name
+    mov x21, x0
+    bl sys.is_valid_ident
+    cbz x0, .aumn_num
+    mov x0, x21
+    bl is_reserved
+    cbnz x0, .aumn_num
+    mov x0, x21
+    bl find_mod_by_canon_name
+    cmp x0, 0
+    b.ge .aumn_num
+    mov x0, x21
+    b .aumn_ret
+.aumn_num:
+    mov x21, 2
+.aumn_lp:
+    mov x0, x19
+    mov x1, x21
+    bl fmt_mod_disambig
+    mov x20, x0
+    bl find_mod_by_canon_name
+    cmp x0, 0
+    b.lt .aumn_got
+    add x21, x21, 1
+    b .aumn_lp
+.aumn_got:
+    mov x0, x20
+    b .aumn_ret
+.aumn_pref:
+    mov x0, x19
+.aumn_ret:
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// find_mod_in_scope(x0=cur_mod, x1=name) -> x0=idx or -1 (clobbers x0..x3)
+find_mod_in_scope:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // cur_mod
+    mov x20, x1                 // name
+    cmp x19, 0
+    b.lt .fms_unit
+    ldr x22, [x28, kyogre.ST_MOD_LEN]
+    cmp x19, x22
+    b.ge .fms_unit
+    // 1. Lexical alias table of cur_mod
+    mov x0, x19
+    mov x1, x20
+    bl find_mod_alias
+    cmp x0, 0
+    b.ge .fms_ret
+    // 2. Self-name of cur_mod
+    mov x0, x19
+    bl mod_ptr
+    mov x21, x0
+    ldr x0, [x21, kyogre.MOD_NAME]
+    mov x1, x20
+    bl sys.streq
+    cbz x0, .fms_chk_unit
+    mov x0, x19
+    b .fms_ret
+.fms_chk_unit:
+    // Imported modules resolve strictly lexically; include-unit modules also see unit bindings
+    ldr x0, [x21, kyogre.MOD_FLAGS]
+    tst x0, kyogre.MODF_UNIT
+    b.eq .fms_none
+.fms_unit:
+    ldr x22, [x28, kyogre.ST_MOD_LEN]
+    cbz x22, .fms_none
+    // 3a. Root module (mod 0) lexical aliases (shared across include-unit files)
+    mov x0, 0
+    mov x1, x20
+    bl find_mod_alias
+    cmp x0, 0
+    b.ge .fms_ret
+    // 3b. Canonical names of include-unit modules (root + included siblings)
+    mov x21, 0
+.fms_ulp:
+    cmp x21, x22
+    b.ge .fms_none
+    mov x0, x21
+    bl mod_ptr
+    ldr x1, [x0, kyogre.MOD_FLAGS]
+    tst x1, kyogre.MODF_UNIT
+    b.eq .fms_unx
+    ldr x0, [x0, kyogre.MOD_NAME]
+    mov x1, x20
+    bl sys.streq
+    cbnz x0, .fms_uhit
+.fms_unx:
+    add x21, x21, 1
+    b .fms_ulp
+.fms_uhit:
+    mov x0, x21
+    b .fms_ret
+.fms_none:
+    mov x0, -1
+.fms_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// find_mod_by_name(x0=name) -> x0=idx or -1 (legacy 1-arg wrapper for advise; clobbers x0..x3)
+find_mod_by_name:
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    mov x19, x0
+    ldr x0, [x28, kyogre.ST_CUR_MOD]
+    mov x1, x19
+    bl find_mod_in_scope
+    cmp x0, 0
+    b.ge .fmbn_ret
+    mov x0, x19
+    bl find_mod_by_canon_name
+.fmbn_ret:
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
     ret
 
 // find_ordinary_sym(x0=mod_idx, x1=name) -> x0=sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
@@ -535,7 +779,9 @@ resolve_alias_sym:
     ldr x22, [x21, kyogre.SM_MOD]
     b .ras_find_sym
 .ras_find_mod:
-    bl find_mod_by_name
+    mov x1, x0
+    ldr x0, [x21, kyogre.SM_MOD]
+    bl find_mod_in_scope
     mov x22, x0
     cmp x22, 0
     b.lt .ras_fail
@@ -664,8 +910,9 @@ resolve_sym:
     mov x3, 1
     b .ret
 .res_qual_mod:
-    ldr x0, [x19, kyogre.EX_A]
-    bl find_mod_by_name
+    ldr x0, [x28, kyogre.ST_CUR_MOD]
+    ldr x1, [x19, kyogre.EX_A]
+    bl find_mod_in_scope
     cmp x0, 0
     b.lt .res_qual_local
     ldr x1, [x19, kyogre.EX_B]
@@ -1445,6 +1692,8 @@ parse_include_ex:
     str x27, [sp, 80]
     stp x5, x6, [sp, 96]        // [sp,96]=alias, [sp,104]=is_once
     str x7, [sp, 112]           // [sp,112]=is_import
+    ldr x8, [x28, kyogre.ST_CUR_MOD]
+    str x8, [sp, 88]            // [sp,88]=caller_mid
 
     mov x19, x0                 // path
     mov x20, x1                 // inc_file
@@ -1464,10 +1713,10 @@ parse_include_ex:
     mov x0, x19
 .mname_from_log:
     bl sys.path_module_name
-    mov x25, x0                 // mod_name
+    mov x25, x0                 // bind_name
 .have_mname:
 
-    // Validate module name
+    // Validate module alias / name
     mov x0, x25
     bl sys.is_valid_ident
     cbz x0, .bad_modname
@@ -1475,7 +1724,21 @@ parse_include_ex:
     bl is_reserved
     cbnz x0, .bad_modname
 
-    // Check duplicates, cycles, and module name collisions
+    // Check caller-local alias collision (same alias bound to a distinct file in this file)
+    cbnz x23, .chk_mods_start
+    ldr x0, [sp, 88]            // caller_mid
+    mov x1, x25                 // bind_name
+    bl find_mod_alias
+    cmp x0, 0
+    b.lt .chk_mods_start
+    bl mod_ptr
+    ldr x1, [x0, kyogre.MOD_NORM]
+    mov x0, x24                 // norm_path
+    bl sys.streq
+    cbz x0, .dup_modname
+
+.chk_mods_start:
+    // Check duplicates and cycles by canonical normalized path
     mov x26, 0
     ldr x27, [x28, kyogre.ST_MOD_LEN]
 .chk_mod:
@@ -1490,10 +1753,6 @@ parse_include_ex:
     bl sys.streq
     ldr x9, [sp], 16
     cbnz x0, .same_path
-    ldr x1, [x9, kyogre.MOD_NAME]
-    mov x0, x25
-    bl sys.streq
-    cbnz x0, .dup_modname
     add x26, x26, 1
     b .chk_mod
 
@@ -1504,11 +1763,18 @@ parse_include_ex:
     ldr x3, [sp, 112]           // is_import
     orr x2, x2, x3
     cbz x2, .err_dup_inc
-    ldr x0, [sp, 96]            // alias_or_0
-    cbz x0, .once_ok
-    ldr x1, [x9, kyogre.MOD_NAME]
-    bl sys.streq
-    cbz x0, .err_realias
+    cbnz x3, .same_bind
+    // Re-included via include once: promote to include-unit visibility
+    ldr x1, [x9, kyogre.MOD_FLAGS]
+    orr x1, x1, kyogre.MODF_UNIT
+    str x1, [x9, kyogre.MOD_FLAGS]
+.same_bind:
+    cbnz x23, .once_ok
+    ldr x0, [sp, 88]            // caller_mid
+    mov x1, x25                 // bind_name
+    mov x2, x26                 // existing target_mid
+    bl bind_mod_alias
+    cbz x0, .dup_modname
 .once_ok:
     mov x0, 1
     b .ret
@@ -1516,13 +1782,6 @@ parse_include_ex:
     mov x0, x20
     mov x1, x21
     adr x2, .m_dup_inc
-    bl sys.diag_err
-    mov x0, 0
-    b .ret
-.err_realias:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_realias
     bl sys.diag_err
     mov x0, 0
     b .ret
@@ -1562,18 +1821,41 @@ parse_include_ex:
     adr x0, s_lim_mod_max
     b fatal_limit
 .mod_cap_ok:
+    // Allocate deterministic unique canonical display name for --map/--list/--kdbg
+    mov x0, x25                 // bind_name
+    mov x1, x19                 // path
+    bl alloc_unique_mod_name
+    mov x9, x0                  // canon_name
+    ldr x5, [x28, kyogre.ST_MOD_LEN]
     add x6, x5, 1
     str x6, [x28, kyogre.ST_MOD_LEN]
     mov x0, x5
     bl mod_ptr
     str x19, [x0, kyogre.MOD_PATH]
     str x24, [x0, kyogre.MOD_NORM]
-    str x25, [x0, kyogre.MOD_NAME]
+    str x9,  [x0, kyogre.MOD_NAME]
     str x26, [x0, kyogre.MOD_SRC]
     mov x6, 1
-    str x6, [x0, kyogre.MOD_IN_STACK]
+    str x6,  [x0, kyogre.MOD_IN_STACK]
+    str xzr, [x0, kyogre.MOD_ALIASES]
+    ldr x7,  [sp, 112]          // is_import
+    mov x6, 0
+    cbnz x23, .mod_set_unit
+    cbnz x7, .mod_store_fl
+.mod_set_unit:
+    mov x6, kyogre.MODF_UNIT
+.mod_store_fl:
+    str x6,  [x0, kyogre.MOD_FLAGS]
     mov x24, x5                 // mid
 
+    // Bind alias in caller's lexical scope
+    cbnz x23, .mod_lex
+    ldr x0, [sp, 88]            // caller_mid
+    mov x1, x25                 // bind_name
+    mov x2, x24                 // new mid
+    bl bind_mod_alias
+
+.mod_lex:
     // Lex source
     ldr x25, [x28, kyogre.ST_ERR_COUNT]
     mov x0, x19
@@ -1606,6 +1888,7 @@ parse_include_ex:
     ldr x0, [x28, kyogre.ST_CUR_EXP]
 .pft_exp_sv:
     str x0, [sp, 16]
+    str x24, [x28, kyogre.ST_CUR_MOD]
     ldp x2, x3, [sp]            // toks, ntoks
     mov x0, x24                 // mid
     mov x1, x22                 // inherited_bits
@@ -1616,6 +1899,8 @@ parse_include_ex:
     bl debug_info.pop_exp
     ldr x6, [sp, 120]
     str x6, [x28, kyogre.ST_ACT_REG]
+    ldr x6, [sp, 88]
+    str x6, [x28, kyogre.ST_CUR_MOD]
 
     mov x0, x24
     bl mod_ptr
@@ -1649,9 +1934,8 @@ parse_include_ex:
     ret
 
 .m_dup_inc: byte "duplicate placement of included file", 0
-.m_realias: byte "module already loaded under a different alias", 0
 .m_inc_cyc: byte "include cycle detected", 0
-.m_dup_mod: byte "duplicate module name from distinct file", 0
+.m_dup_mod: byte "duplicate module alias in current file", 0
 .m_bad_mod: byte "invalid or reserved module name", 0
 .m_read:    byte "cannot read source file", 0
 
@@ -3309,6 +3593,7 @@ align 4
     mov x3, x20                 // inherited bits
     mov x4, 0                   // is_root = 0
     mov x7, 0                   // is_import = 0
+    str x19, [x28, kyogre.ST_CUR_MOD]
     bl parse_include_ex
     b .stmt_loop
 
@@ -3377,6 +3662,7 @@ align 4
     mov x4, 0                   // is_root = 0
     mov x6, 1                   // is_once = 1
     mov x7, 1                   // is_import = 1
+    str x19, [x28, kyogre.ST_CUR_MOD]
     bl parse_include_ex
     b .stmt_loop
 .imp_bad_pop:
@@ -3575,8 +3861,9 @@ align 4
     add x25, x25, 2
     str x25, [sp, 88]
     str x10, [sp, -16]!
-    mov x0, x27
-    bl find_mod_by_name
+    mov x0, x19
+    mov x1, x27
+    bl find_mod_in_scope
     ldr x27, [sp], 16           // rname
     mov x9, x0                  // target_mod
     cmp x9, 0

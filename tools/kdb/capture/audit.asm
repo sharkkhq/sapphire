@@ -11,6 +11,8 @@ import "std/mem.asm" as mem
 import "tools/kdb/api/types.asm" as kapi
 import "tools/kdb/api/event.asm" as ev
 import "tools/kdb/target/linux/abi/ptrace_x64.asm" as pt
+import "tools/kdb/target/linux/ptrace.asm" as ptc
+import "tools/kdb/target/linux/xstate.asm" as xs
 import "tools/kdb/target/linux/memory.asm" as tmem
 import "tools/kdb/platform/linux/sys.asm" as psys
 import "tools/kdb/arch/x86/types.asm" as t
@@ -96,25 +98,11 @@ end
 assert AuditState.SIZE == 3024
 
 if_arch x86_64
-    contract _audit_get_regs
-        inputs    rdi, rsi
-        outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 32
-        stack_net 0
-    end
     contract _audit_discover_xstate_size
         inputs    none
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 16
-        stack_net 0
-    end
-    contract _audit_fetch_xstate
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 32
         stack_net 0
     end
     contract _audit_parse_hex
@@ -236,19 +224,6 @@ end
 
 region text, align=16
 if_arch x86_64
-    // _audit_get_regs(pid=rdi, regs_buf=rsi) -> rax=0_or_neg_errno
-    _audit_get_regs:
-        sub rsp, 16
-        mov qword [rsp + 0], rsi
-        mov qword [rsp + 8], pt.UserRegsX64.SIZE
-        mov rsi, rdi
-        mov edi, pt.PTRACE_GETREGSET
-        mov edx, pt.NT_PRSTATUS
-        mov rcx, rsp
-        call psys.ptrace
-        add rsp, 16
-        ret
-
     // _audit_discover_xstate_size() -> rax=std_xstate_size (0 if no OSXSAVE)
     _audit_discover_xstate_size:
         push rbx
@@ -266,19 +241,6 @@ if_arch x86_64
     .dxs_none:
         xor eax, eax
         pop rbx
-        ret
-
-    // _audit_fetch_xstate(pid=rdi, buf=rsi, len=rdx) -> rax=0_or_neg_errno
-    _audit_fetch_xstate:
-        sub rsp, 16
-        mov qword [rsp + 0], rsi
-        mov qword [rsp + 8], rdx
-        mov rsi, rdi
-        mov edi, pt.PTRACE_GETREGSET
-        mov edx, pt.NT_X86_XSTATE
-        mov rcx, rsp
-        call psys.ptrace
-        add rsp, 16
         ret
 
     // _audit_parse_hex(rdi=ptr, rsi=end) -> (rax=val, rdx=next_ptr)
@@ -1243,7 +1205,7 @@ if_arch x86_64
         // Read initial GP regs & xstate
         mov edi, dword [rbx + AuditState.pid]
         lea rsi, [rbx + AuditState.regs_prev]
-        call _audit_get_regs
+        call ptc.get_regs
         test rax, rax
         js .ar_kill_err
 
@@ -1252,7 +1214,7 @@ if_arch x86_64
         jz .ar_init_kf
         mov edi, dword [rbx + AuditState.pid]
         mov rsi, qword [rbx + AuditState.xstate_prev]
-        call _audit_fetch_xstate
+        call xs.fetch_xstate
         test rax, rax
         jns .ar_init_kf
         mov dword [rbx + AuditState.xstate_size], 0
@@ -1462,7 +1424,7 @@ if_arch x86_64
         // Read post-step registers
         mov edi, dword [rbx + AuditState.pid]
         lea rsi, [rbx + AuditState.regs_curr]
-        call _audit_get_regs
+        call ptc.get_regs
         test rax, rax
         js .ar_finish_done
 
@@ -1806,7 +1768,7 @@ if_arch x86_64
         jz .ar_finalize_step
         mov edi, dword [rbx + AuditState.pid]
         mov rsi, qword [rbx + AuditState.xstate_curr]
-        call _audit_fetch_xstate
+        call xs.fetch_xstate
         test rax, rax
         js .ar_finalize_step
 
@@ -1924,7 +1886,7 @@ if_arch x86_64
         jz .ar_do_kf
         mov edi, dword [rbx + AuditState.pid]
         mov rsi, qword [rbx + AuditState.xstate_prev]
-        call _audit_fetch_xstate
+        call xs.fetch_xstate
     .ar_do_kf:
         mov rdi, rbx
         call audit_write_keyframe

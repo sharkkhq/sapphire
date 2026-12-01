@@ -21,7 +21,7 @@ All shipped components are written in pure freestanding Kyogre x86-64 assembly w
 | `tools/kdb/adapters/qemu/plugin.asm` | Pure-Kyogre-asm QEMU TCG plugin (`--format elf64-obj` + `ld -shared`, zero libc) |
 | `tools/kdb/adapters/qemu/ingest.asm` | QEMU TCG binary event stream → KTR v1 + deterministic CRC32C hash |
 | `tools/kdb/replay/qemu.asm` | QEMU `rr=replay` RSP reverse helpers (`bs`, `bc`) over `tools/kdb/target/rsp` |
-| `tools/kdb/replay/qemu_ctl.asm` | Standalone QEMU RSP reverse controller (`si`, `cont`, `bs`, `bc`, `hbp`, `rmhbp`, `reg`, `mem`) |
+| `tools/kdb/replay/qemu_ctl.asm` | QEMU RSP reverse controller module (`kdbrec qemu-ctl`: `si`, `cont`, `bs`, `bc`, `hbp`, `rmhbp`, `reg`, `mem`) |
 
 ---
 
@@ -90,10 +90,6 @@ import "tools/kdb/replay/commands.asm" as rcmd
 ```
 - `rcmd.kdbr_cmd_table` contains `rcmd.KDBR_CMD_COUNT` (8) `KdbrCmdEntry` descriptors (`record`/`rec`, `reverse-stepi`/`rsi`, `reverse-continue`/`rc`, `last-write`/`lw`, `goto`/`g`, `when`/`w`, `verify`/`v`, `stepi`/`si`).
 - Call `rcmd.kdbr_lookup_cmd(name_ptr, name_len) -> KDBR_CMD_*` (0 if not matched) to dispatch into `audit.asm`, `controller.asm`, `reverse.asm`, and `verify.asm`.
-
-**Note on cross-module import aliases:**
-- `tools/kdb/target/linux/ptrace.asm` imports `platform/linux/io.asm as io`, while `tools/kdb/trace/writer.asm` imports `trace/io.asm as io`. `audit.asm` therefore uses thin `ptrace(PTRACE_GETREGSET)` helpers over `tools/kdb/platform/linux/sys.asm` instead of importing `target/linux/ptrace.asm`.
-- `tools/kdb/arch/x86/decode.asm` imports `arch/x86/types.asm as t`, while `tools/kdb/target/rsp/proto.asm` imports `target/rsp/types.asm as t`. Until those aliases are disambiguated, `kdbrec` (native audit + reverse + QEMU ingest) and `qemu_ctl` (QEMU RSP reverse) are built as separate drivers.
 
 ---
 

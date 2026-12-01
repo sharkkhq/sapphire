@@ -9,7 +9,7 @@ import "std/os/linux.asm" as linux
 import "std/str.asm" as str
 import "../../target/linux/abi/ptrace_x64.asm" as pt
 import "../../platform/linux/sys.asm" as psys
-import "io.asm" as pio
+import "../../platform/linux/io.asm" as pio
 import "../../trace/format.asm" as fmt
 import "../../trace/writer.asm" as wr
 import "../../trace/linux_io.asm" as lio

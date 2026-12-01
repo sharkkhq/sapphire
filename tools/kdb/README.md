@@ -23,3 +23,19 @@ The plan is in [`docs/kdb/ROADMAP.md`](../../docs/kdb/ROADMAP.md) and the design
 | `desc/`, `decode/`, `descriptions/` | KHD hardware descriptions and packet/register decoding |
 | `trace/` | KTR trace store |
 | `stub/`, `target/rsp/`, `target/kdp/` | Bare-metal stubs and remote protocols (later waves) |
+| `target/common/` | Common `TargetOps` vtable, native/RSP/KDP adapters, Kscript host bridge |
+
+## Adding commands
+
+The CLI dispatches every command through the declarative `CmdRegistry` (`tools/kdb/core/cmd_table.asm`), and `help` is generated directly from the registered tables. To contribute new commands from another module:
+
+1. Define a `rodata` table of `cmdt.CmdDesc` entries (56 bytes each: `name_ptr`, `alias_ptr` (comma-separated or `0`), `args_ptr`, `help_ptr`, `handler`, `req_caps` (`ct.TCAP_*` bitmask), `flags` (`0` or `cmdt.CMD_FLAG_PREFIX`), `pad=0`) in your module's command file (e.g. `tools/kdb/trace/cmds.asm`).
+2. Implement each handler matching the `cmdt.cmd_handler_cb` contract: `(args_ptr=rdi, args_end=rsi, tok_ptr=rdx, tok_len=rcx) -> rax (0=ok, <0=err)`.
+3. `import` your command module in `tools/kdb/main.asm`, `emit` its `text`/`rodata` regions, and register the table during startup with:
+   ```asm
+   lea rdi, [g_cmd_reg]
+   lea rsi, [my_mod.my_cmds]
+   mov edx, my_mod.MY_CMD_COUNT
+   call cmdt.cmd_reg_add
+   ```
+4. Capability gating (`req_caps`) and `help` output are handled automatically by `cmd_table.asm`.

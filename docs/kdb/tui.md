@@ -127,5 +127,4 @@ Budget: **< 16,000 µs (16 ms) p99** for frame build + diff and navigation.
 
 ## 6. Known Limitations
 
-1. **Module alias collision (`arch/a64` & `decode/pm4`)**: Kyogre's module loader uses a compilation-unit-global alias namespace. Currently `tools/kdb/arch/x86/decode.asm` and `tools/kdb/arch/a64/decode.asm` both import their respective `types.asm`/`tables.asm` as `t`/`tbl`, and `tools/kdb/trace/reader.asm` (`format.asm`) and `tools/kdb/decode/pm4.asm` (`std/fmt.asm`) both use alias `fmt`. Until those modules use distinct aliases, `model_offline.asm` uses the full `arch/x86` decoder + a compact native A64 decoder, and decodes PM4 packets directly via `tools/kdb/desc/lookup.asm` against real `.khd` tables.
-2. **Memory-mapped KIDX**: `kdbtui` loads `.kidx` into an anonymous mapping; for multi-GB `.kidx` files on constrained hosts, switching `model_offline.asm` to `KidxPager` keeps index RAM strictly bounded.
+1. **Memory-mapped KIDX**: `kdbtui` loads `.kidx` into an anonymous mapping; for multi-GB `.kidx` files on constrained hosts, switching `model_offline.asm` to `KidxPager` keeps index RAM strictly bounded.

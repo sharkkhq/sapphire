@@ -9,7 +9,7 @@ Differential debugging compares declared semantic observations across two execut
 | `tools/kdb/diff/types.asm` | 0 | `KtrRegSnapA64`, `DiffAnchor`, `DiffEvent`, `DiffResult`, `GpuDiffPacket` (zero bytes emitted) |
 | `tools/kdb/diff/ktr_mini.asm` | 1 | Minimal CRC32C-verified KTR v1 writer for `KTR_CHUNK_REG_IMAGE` chunks |
 | `tools/kdb/diff/tracer_x64.asm` | 2 | Native x86-64 `ptrace` single-step KTR recorder (consumes `target/linux/*` read-only) |
-| `tools/kdb/diff/tracer_a64.asm` | 3 | Standalone `kdbtrace_a64` AArch64 RSP single-step recorder (consumes `target/rsp/*` read-only via `qemu-aarch64 -g`) |
+| `tools/kdb/diff/tracer_a64.asm` | 2 | AArch64 RSP single-step KTR recorder module (`kdbdiff record-a64`, consumes `target/rsp/*` read-only via `qemu-aarch64 -g`) |
 | `tools/kdb/diff/align.asm` | 1 | Pure-logic anchor extractor, ABI/ASLR/syscall normalizer, bounded-window aligner, divergence & reconvergence detector |
 | `tools/kdb/diff/gpu_diff.asm` | 1 | KHD-driven RDNA2 vs RDNA3 PM4 semantic aligner and bitfield/payload differ |
 | `tools/kdb/diff/cmd_table.asm` | 0 | Declarative command table (`diff trace`, `diff gpu`, `trace record-x64`, `trace record-a64`) for Lane A integration |
@@ -21,7 +21,7 @@ Differential debugging compares declared semantic observations across two execut
 # 1. Record traces
 ./kdbdiff record-x64 prog_x64.ktr ./prog_x64 [args...]
 qemu-aarch64 -g 24000 ./prog_a64 &
-./kdbtrace_a64 24000 prog_a64.ktr 50000
+./kdbdiff record-a64 24000 prog_a64.ktr 50000
 
 # 2. Cross-architecture trace differential
 ./kdbdiff trace prog_x64.kdbg prog_x64.ktr prog_a64.kdbg prog_a64.ktr
@@ -43,5 +43,4 @@ Exit codes: `0` = identical / no divergence (or recording succeeded), `1` = dive
 ## Limitations
 
 - Single-step KTR recording is intended for focused algorithms and test workloads (default cap 50,000 steps); large traces should use contract-boundary or periodic sampling capture.
-- AArch64 recording is provided via the standalone `kdbtrace_a64` binary because `tools/kdb/target/rsp/` and `tools/kdb/arch/x86/` share the module alias `t`.
 - `diff trace` reports the earliest *observed* divergence at aligned anchors; establishing root cause across arbitrary memory mutations requires dataflow tracking beyond register snapshots.

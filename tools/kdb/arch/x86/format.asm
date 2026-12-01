@@ -63,6 +63,12 @@ region rodata
     _fmt_s_lock:   byte "lock ", 0
     _fmt_s_rep:    byte "rep ", 0
     _fmt_s_repne:  byte "repne ", 0
+    _fmt_s_nf:     byte "{nf} ", 0
+    _fmt_s_dfv:    byte " {dfv=", 0
+    _fmt_s_of:     byte "of", 0
+    _fmt_s_sf:     byte "sf", 0
+    _fmt_s_zf:     byte "zf", 0
+    _fmt_s_cf:     byte "cf", 0
     _fmt_s_cm:     byte ", ", 0
     _fmt_s_plus:   byte " + ", 0
     _fmt_s_minus:  byte " - ", 0
@@ -206,7 +212,9 @@ if_arch x86_64
     // _fmt_gp(eax=reg_id, ecx=size 1|2|4|8, r12/r13/r14) -> r14
     // =========================================================================
     _fmt_gp:
-        and eax, 15
+        and eax, 31
+        cmp eax, 16
+        jae .fgp_egpr
         shl eax, 3
         cmp cl, 1
         je .fgp_1
@@ -227,6 +235,43 @@ if_arch x86_64
     .fgp_emit:
         lea rsi, [rdx + rax]
         call _fmt_cstr
+        ret
+    .fgp_egpr:
+        // APX EGPR r16..r31 with optional b/w/d suffix (preserves rcx)
+        mov edx, eax
+        mov al, 'r'
+        call _fmt_ch
+        mov al, '1'
+        cmp edx, 20
+        jb .fgp_eg_d2
+        mov al, '2'
+        sub edx, 10
+        cmp edx, 20
+        jb .fgp_eg_d2
+        mov al, '3'
+        sub edx, 10
+    .fgp_eg_d2:
+        call _fmt_ch
+        lea eax, [edx - 10 + '0']
+        call _fmt_ch
+        cmp cl, 1
+        je .fgp_eg_b
+        cmp cl, 2
+        je .fgp_eg_w
+        cmp cl, 4
+        je .fgp_eg_d
+        ret
+    .fgp_eg_b:
+        mov al, 'b'
+        call _fmt_ch
+        ret
+    .fgp_eg_w:
+        mov al, 'w'
+        call _fmt_ch
+        ret
+    .fgp_eg_d:
+        mov al, 'd'
+        call _fmt_ch
         ret
 
     // =========================================================================
@@ -305,6 +350,11 @@ if_arch x86_64
         lea rsi, [rel _fmt_s_repne]
         call _fmt_cstr
     .p_done:
+        test byte [r15 + t.X86Insn.apx_flags], t.APX_NF
+        jz .p_nonf
+        lea rsi, [rel _fmt_s_nf]
+        call _fmt_cstr
+    .p_nonf:
 
         // 2. Emit mnemonic string
         movzx eax, word [r15 + t.X86Insn.mnemonic]
@@ -313,6 +363,55 @@ if_arch x86_64
         lea rdx, [rel tbl.tbl_mnem_pool]
         lea rsi, [rdx + rax]
         call _fmt_cstr
+
+        // 2b. Emit APX {dfv=...} if present (CCMP/CTEST)
+        test byte [r15 + t.X86Insn.apx_flags], t.APX_DFV
+        jz .no_dfv
+        lea rsi, [rel _fmt_s_dfv]
+        call _fmt_cstr
+        movzx ebx, byte [r15 + t.X86Insn.apx_dfv]
+        xor ebp, ebp                // emitted_any flag
+        test ebx, 8
+        jz .dfv_no_of
+        lea rsi, [rel _fmt_s_of]
+        call _fmt_cstr
+        mov ebp, 1
+    .dfv_no_of:
+        test ebx, 4
+        jz .dfv_no_sf
+        test ebp, ebp
+        jz .dfv_sf_nc
+        lea rsi, [rel _fmt_s_cm]
+        call _fmt_cstr
+    .dfv_sf_nc:
+        lea rsi, [rel _fmt_s_sf]
+        call _fmt_cstr
+        mov ebp, 1
+    .dfv_no_sf:
+        test ebx, 2
+        jz .dfv_no_zf
+        test ebp, ebp
+        jz .dfv_zf_nc
+        lea rsi, [rel _fmt_s_cm]
+        call _fmt_cstr
+    .dfv_zf_nc:
+        lea rsi, [rel _fmt_s_zf]
+        call _fmt_cstr
+        mov ebp, 1
+    .dfv_no_zf:
+        test ebx, 1
+        jz .dfv_no_cf
+        test ebp, ebp
+        jz .dfv_cf_nc
+        lea rsi, [rel _fmt_s_cm]
+        call _fmt_cstr
+    .dfv_cf_nc:
+        lea rsi, [rel _fmt_s_cf]
+        call _fmt_cstr
+    .dfv_no_cf:
+        mov al, '}'
+        call _fmt_ch
+    .no_dfv:
 
         // 3. Emit operands
         movzx ebp, byte [r15 + t.X86Insn.op_count]
@@ -665,6 +764,9 @@ if_arch x86_64
         jmp .op_next
 
     .op_after_evex:
+        // Skip EVEX opmask/rounding for APX map 4
+        cmp byte [r15 + t.X86Insn.opcode_map], t.MAP_EVEX_M4
+        je .op_next
         // If operand 0 and EVEX opmask {k1..k7} is set, append {kN}{z}
         test ebx, ebx
         jnz .op_check_rc

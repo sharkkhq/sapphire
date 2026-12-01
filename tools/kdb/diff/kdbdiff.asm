@@ -1,6 +1,7 @@
 // tools/kdb/diff/kdbdiff.asm — Standalone Differential Debugging Driver (`kdbdiff`)
 // Usage:
 //   kdbdiff record-x64 <out.ktr> <binary> [args...]
+//   kdbdiff record-a64 <port> <out.ktr> [max_steps]
 //   kdbdiff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>
 //   kdbdiff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>
 // Exit codes: 0=no divergence (or record ok), 1=divergence, 2=transient divergence (reconverged), 3=error
@@ -26,14 +27,26 @@ import "../target/linux/abi/ptrace_x64.asm" as pt
 import "../platform/linux/sys.asm" as psys
 import "../platform/linux/io.asm" as io
 import "../core/effects.asm" as eff
+import "../arch/x86/tables.asm" as x86tbl
+import "../arch/x86/decode.asm" as x86d
+import "../arch/x86/format.asm" as x86f
+import "../arch/a64/tables.asm" as a64tbl
+import "../arch/a64/decode.asm" as a64d
+import "../arch/a64/format.asm" as a64f
+import "../core/decode_hook.asm" as dec
 import "../target/linux/memory.asm" as tmem
 import "../target/linux/breakpoints.asm" as bpt
 import "../target/linux/xstate.asm" as xs
 import "../target/linux/ptrace.asm" as ptc
+import "../target/rsp/types.asm" as rspt
+import "../target/rsp/proto.asm" as rspp
+import "../target/rsp/client.asm" as rcli
+import "../target/rsp/transport_linux.asm" as rsptr
 import "../contract/types.asm" as ct
 import "types.asm" as dt
 import "ktr_mini.asm" as kmini
 import "tracer_x64.asm" as tx64
+import "tracer_a64.asm" as ta64
 import "align.asm" as aln
 import "gpu_diff.asm" as gdiff
 import "cmd_table.asm" as dctbl
@@ -45,6 +58,14 @@ STREAM_BUF_CAP = 65536
 
 contract cstr_eq
     inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract parse_u64_dec
+    inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, flags
     stack_max 0
@@ -87,6 +108,21 @@ cstr_eq:
     ret
 .eq_no:
     xor eax, eax
+    ret
+
+parse_u64_dec:
+    xor eax, eax
+    xor ecx, ecx
+.pd_lp:
+    movzx edx, byte [rdi + rcx]
+    sub edx, '0'
+    cmp edx, 9
+    ja .pd_done
+    imul rax, rax, 10
+    add rax, rdx
+    inc rcx
+    jmp .pd_lp
+.pd_done:
     ret
 
 // print_diff_report(rdi=DiffResult*, rsi=DiffEvent[])
@@ -237,6 +273,12 @@ _start:
     jnz .do_record_x64
 
     mov rdi, qword [r13 + 8]
+    lea rsi, [s_cmd_ra64]
+    call cstr_eq
+    test eax, eax
+    jnz .do_record_a64
+
+    mov rdi, qword [r13 + 8]
     lea rsi, [s_cmd_trace]
     call cstr_eq
     test eax, eax
@@ -263,6 +305,38 @@ _start:
     js .err_io
     push rax
     lea rdi, [s_rec_ok]
+    call io.write_cstr
+    pop rdi
+    call io.write_dec64
+    call io.write_nl
+    xor edi, edi
+    call linux.exit
+
+    // ---- record-a64 <port> <out.ktr> [max_steps] ----
+.do_record_a64:
+    cmp r12, 4
+    jb .usage
+    mov rdi, qword [r13 + 16]   // port
+    call parse_u64_dec
+    mov qword [rsp + 0], rax
+    mov qword [rsp + 8], 50000
+    cmp r12, 5
+    jb .ra64_go
+    mov rdi, qword [r13 + 32]   // max_steps
+    call parse_u64_dec
+    test rax, rax
+    jz .ra64_go
+    mov qword [rsp + 8], rax
+.ra64_go:
+    lea rdi, [g_ta64_work]
+    mov rsi, qword [rsp + 0]    // port
+    mov rdx, qword [r13 + 24]   // out.ktr
+    mov rcx, qword [rsp + 8]    // max_steps
+    call ta64.trace_record_a64
+    test rax, rax
+    js .err_io
+    push rax
+    lea rdi, [s_rec_a64_ok]
     call io.write_cstr
     pop rdi
     call io.write_dec64
@@ -452,6 +526,8 @@ _start:
     call linux.exit
 
 emit linux.text
+emit linux.ipc
+emit linux.net
 emit mem.text
 emit str.text
 emit fmt.text
@@ -463,12 +539,26 @@ emit klook.text
 emit psys.text
 emit io.text
 emit eff.text
+emit x86tbl.rodata
+emit x86d.text
+emit x86f.rodata
+emit x86f.text
+emit a64tbl.rodata
+emit a64d.text
+emit a64f.rodata
+emit a64f.text
+emit dec.text
 emit tmem.text
 emit bpt.text
 emit xs.text
 emit ptc.text
+emit rspp.text
+emit rcli.text
+emit rcli.rodata
+emit rsptr.text
 emit kmini.text
 emit tx64.text
+emit ta64.text
 emit aln.text
 emit gdiff.text
 emit gdiff.rodata
@@ -476,13 +566,16 @@ emit dctbl.rodata
 
 s_usage:
     byte "usage: kdbdiff record-x64 <out.ktr> <binary> [args...]\n"
+    byte "       kdbdiff record-a64 <port> <out.ktr> [max_steps]\n"
     byte "       kdbdiff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>\n"
     byte "       kdbdiff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>\n", 0
 s_cmd_rx64:  byte "record-x64", 0
+s_cmd_ra64:  byte "record-a64", 0
 s_cmd_trace: byte "trace", 0
 s_cmd_gpu:   byte "gpu", 0
 s_err_io:    byte "kdbdiff: I/O or format parse error\n", 0
 s_rec_ok:    byte "recorded x86-64 trace steps=", 0
+s_rec_a64_ok: byte "recorded aarch64 trace steps=", 0
 s_div_hdr:   byte "[FIRST_DIVERGENCE] sym=", 0
 s_rec_hdr:   byte "[RECONVERGED] sym=", 0
 s_anon:      byte "<line>", 0
@@ -510,6 +603,7 @@ file_end:
 
 region bss, address=file_end
     g_tx64_work: reserve tx64.TracerX64Work, align=16
+    g_ta64_work: reserve ta64.TracerA64Work, align=16
     g_kdbg_a:    reserve u8[KDBG_BUF_CAP], align=16
     g_kdbg_b:    reserve u8[KDBG_BUF_CAP], align=16
     g_view_a:    reserve kdbg.KdbgView, align=8

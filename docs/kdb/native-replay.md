@@ -11,7 +11,7 @@ All code is pure freestanding x86-64 Kyogre assembly (~24 KiB W^X ELF64 binary, 
 | `tools/kdb/replay/native.asm` | Standalone CLI driver `kdbrr` (`record`, `replay`, `check`) |
 | `tools/kdb/replay/native/abi.asm` | Layer 0 Linux ABI constants, `RrManifest` (448 B), `RrRecordHdr` (288 B), `RrSkidStats` |
 | `tools/kdb/replay/native/sys.asm` | Thin syscall helpers not in `tools/kdb/platform/linux/sys.asm` (`personality`, `prctl`, `arch_prctl`, `process_vm_writev`, `ioctl`, `fcntl`, `mkdirat`, `read/write/openat/close/getpid`) |
-| `tools/kdb/replay/native/io.asm` | Thin stdout formatting & `sha256_file` helper (avoids `fmt` alias collision between `platform/linux/io.asm` and `trace/format.asm`) |
+| `tools/kdb/platform/linux/io.asm` | Shared stdout formatting & `sha256_file` helper (reused directly now that module aliases are lexically scoped) |
 | `tools/kdb/replay/native/mem.asm` | `PTRACE_GETREGSET`/`SETREGSET` (`NT_PRSTATUS`), `PTRACE_GETSIGINFO`, `process_vm_readv`/`writev` with `POKETEXT` fallback, `/proc/<tid>/maps` CRC32C |
 | `tools/kdb/replay/native/perf.asm` | Zen 4 Retired Conditional Branch PMU counter (`PERF_TYPE_RAW`, `config=0x5100D1`, `pinned`, `exclude_kernel`, `exclude_hv`, optional `sigtrap=1`) |
 | `tools/kdb/replay/native/syscalls.asm` | Whitelisted syscall classifier (`EMULATE` / `EXEC_REPLAY` / `REFUSE`) and per-syscall kernel output-buffer model |

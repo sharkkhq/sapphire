@@ -65,6 +65,27 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract mmap
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract mprotect
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract munmap
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region text
@@ -118,6 +139,25 @@ if_arch x86_64
     perf_event_open:
         mov r10, rcx
         mov eax, pt.SYS_PERF_EVENT_OPEN
+        syscall
+        ret
+
+    // mmap(addr=rdi, len=rsi, prot=rdx, flags=rcx, fd=r8, off=r9) -> ptr or -errno
+    mmap:
+        mov r10, rcx
+        mov eax, 9                      // SYS_mmap
+        syscall
+        ret
+
+    // mprotect(addr=rdi, len=rsi, prot=rdx) -> 0 or -errno
+    mprotect:
+        mov eax, 10                     // SYS_mprotect
+        syscall
+        ret
+
+    // munmap(addr=rdi, len=rsi) -> 0 or -errno
+    munmap:
+        mov eax, 11                     // SYS_munmap
         syscall
         ret
 end

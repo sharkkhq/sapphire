@@ -337,7 +337,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_mem_read
@@ -345,7 +345,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_sym_lookup
@@ -353,7 +353,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_get_pc
@@ -361,7 +361,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_get_thread
@@ -369,7 +369,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_event_field
@@ -377,7 +377,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_emit
@@ -385,7 +385,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_cmd
@@ -393,7 +393,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
     contract ks_cb_query
@@ -401,7 +401,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 2176
         stack_net 0
     end
 end

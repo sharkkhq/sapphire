@@ -4,19 +4,37 @@
 //   kdbrec record [--keyframe N] [--max-steps N] -o <out.ktr> -- <prog> [args...]
 //   kdbrec replay <trace.ktr> [-ex "<cmd>"]...
 //   kdbrec qemu-ingest <events.bin> <out.ktr>
+//   kdbrec qemu-ctl --unix <sock> [-ex "<cmd>"]...
 
 bits 64
 org 0x400000
 
 import "std/abi/linux.asm" as sys
 import "std/abi/elf64.asm" as elf
+import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
+import "std/str.asm" as str
+import "std/fmt.asm" as sfmt
+import "std/crypto/sha256.asm" as sha
 import "tools/kdb/api/event.asm" as ev
 import "tools/kdb/target/linux/abi/ptrace_x64.asm" as pt
 import "tools/kdb/platform/linux/sys.asm" as psys
+import "tools/kdb/platform/linux/io.asm" as pio
+import "tools/kdb/core/effects.asm" as eff
 import "tools/kdb/target/linux/memory.asm" as tmem
+import "tools/kdb/target/linux/breakpoints.asm" as bpt
+import "tools/kdb/target/linux/xstate.asm" as xs
+import "tools/kdb/target/linux/ptrace.asm" as ptc
 import "tools/kdb/arch/x86/tables.asm" as tbl
 import "tools/kdb/arch/x86/decode.asm" as x86dec
+import "tools/kdb/arch/x86/format.asm" as x86fmt
+import "tools/kdb/arch/a64/tables.asm" as a64tbl
+import "tools/kdb/arch/a64/decode.asm" as a64dec
+import "tools/kdb/arch/a64/format.asm" as a64fmt
+import "tools/kdb/core/decode_hook.asm" as dec
+import "tools/kdb/target/rsp/proto.asm" as rspp
+import "tools/kdb/target/rsp/client.asm" as rspc
+import "tools/kdb/target/rsp/transport_linux.asm" as rsptr
 import "tools/kdb/trace/crc.asm" as crc
 import "tools/kdb/trace/lz4.asm" as lz4
 import "tools/kdb/trace/codecs.asm" as codecs
@@ -31,6 +49,8 @@ import "tools/kdb/replay/verify.asm" as ver
 import "tools/kdb/replay/controller.asm" as ctrl
 import "tools/kdb/replay/commands.asm" as rcmd
 import "tools/kdb/adapters/qemu/ingest.asm" as qing
+import "tools/kdb/replay/qemu.asm" as qrev
+import "tools/kdb/replay/qemu_ctl.asm" as qctl
 
 if_arch x86
     bits 64
@@ -90,7 +110,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1024
+        stack_max 5376
         stack_net 0
     end
 end
@@ -99,10 +119,11 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
 
 align 8
-s_usage:      byte "usage: kdbrec record|replay|qemu-ingest ...", 10, 0
+s_usage:      byte "usage: kdbrec record|replay|qemu-ingest|qemu-ctl ...", 10, 0
 s_cmd_rec:    byte "record", 0
 s_cmd_rep:    byte "replay", 0
 s_cmd_qing:   byte "qemu-ingest", 0
+s_cmd_qctl:   byte "qemu-ctl", 0
 s_opt_kf:     byte "--keyframe", 0
 s_opt_ms:     byte "--max-steps", 0
 s_opt_o:      byte "-o", 0
@@ -825,6 +846,12 @@ if_arch x86_64
         call _cstr_eq
         test eax, eax
         jnz .mode_qemu_ingest
+
+        mov rdi, qword [r13 + 8]
+        lea rsi, [rel s_cmd_qctl]
+        call _cstr_eq
+        test eax, eax
+        jnz .mode_qemu_ctl
         jmp .usage_exit
 
     // ---- MODE 1: kdbrec record [--keyframe N] [--max-steps N] -o <out.ktr> -- <prog> [args...] ----
@@ -1104,6 +1131,15 @@ if_arch x86_64
         call _wr_str
         jmp .exit_fail
 
+    .mode_qemu_ctl:
+        lea rdi, [rel g_qctl_work]
+        mov rsi, r12
+        mov rdx, r13
+        call qctl.qemu_ctl_run
+        test eax, eax
+        jnz .exit_fail
+        jmp .exit_ok
+
     .usage_exit:
         lea rdi, [rel s_usage]
         call _wr_cstr
@@ -1117,11 +1153,33 @@ if_arch x86_64
         syscall
 end
 
+emit linux.text
+emit linux.ipc
+emit linux.net
 emit mem.text
+emit str.text
+emit sfmt.text
+emit sha.text
 emit psys.text
+emit pio.text
+emit eff.text
 emit tmem.text
+emit bpt.text
+emit xs.text
+emit ptc.text
 emit x86dec.text
+emit x86fmt.text
+emit x86fmt.rodata
 emit tbl.rodata
+emit a64tbl.rodata
+emit a64dec.text
+emit a64fmt.rodata
+emit a64fmt.text
+emit dec.text
+emit rspp.text
+emit rspc.text
+emit rspc.rodata
+emit rsptr.text
 emit crc.text
 emit crc.rodata
 emit lz4.text
@@ -1141,6 +1199,10 @@ emit ctrl.rodata
 emit rcmd.text
 emit rcmd.rodata
 emit qing.text
+emit qrev.text
+emit qrev.rodata
+emit qctl.text
+emit qctl.rodata
 
 align 4096
 text_end:
@@ -1154,5 +1216,6 @@ g_audit_cfg:   reserve u8[64], align=8
 g_audit_stats: reserve u8[56], align=8
 g_session:     reserve u8[656], align=8
 g_qi_stats:    reserve u8[48], align=8
+g_qctl_work:   reserve qctl.QemuCtlWork, align=16
 bss_end:       reserve u8[1], align=1
 end

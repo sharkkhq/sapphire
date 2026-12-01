@@ -44,7 +44,7 @@ record_a64() {
     local qpid=$!
     QEMU_PIDS+=("$qpid")
     wait_for_listen "$port"
-    nice -n 10 timeout 15 "$SCRATCH/kdbtrace_a64" "$port" "$out_ktr" 5000
+    nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "$port" "$out_ktr" 5000 >/dev/null
     wait "$qpid" 2>/dev/null || true
 }
 
@@ -57,12 +57,11 @@ if echo "$ADV_OUT" | grep -F 'tools/kdb/diff/' | grep -v '\.\./' | grep -qE '\[V
 fi
 echo "[PASS] 0 contract violations, 0 UNPROVEN in tools/kdb/diff/"
 
-echo "==> [2/5] Assembling kdbdiff, kdbtrace_a64, amd_pm4.khd, and diff fixtures..."
+echo "==> [2/5] Assembling kdbdiff, amd_pm4.khd, and diff fixtures..."
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/diff/kdbdiff.asm" -o "$SCRATCH/kdbdiff"
-nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/diff/tracer_a64.asm" -o "$SCRATCH/kdbtrace_a64"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/kdb/descriptions/amd_pm4.asm" -o "$SCRATCH/amd_pm4.khd"
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/diff/gen_gpu_diff.asm" -o "$SCRATCH/gen_gpu_diff"
-chmod +x "$SCRATCH/kdbdiff" "$SCRATCH/kdbtrace_a64" "$SCRATCH/gen_gpu_diff"
+chmod +x "$SCRATCH/kdbdiff" "$SCRATCH/gen_gpu_diff"
 
 for name in algo_portable algo_bug algo_transient; do
     nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \

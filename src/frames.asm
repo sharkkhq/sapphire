@@ -1318,8 +1318,9 @@ parse_open:
     ldr x8, [x21]
     add x8, x8, 2
     str x8, [x21]
-    mov x0, x25
-    bl core.find_mod_by_name
+    mov x0, x26
+    mov x1, x25
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.lt .err_loc_type
     mov x26, x0

@@ -14,7 +14,7 @@ A64_SYNTAX_LLVM   = 0   // llvm-objdump / Kyogre AArch64 syntax
 
 // ---- Fixed Instruction Length & Max Operands ----
 A64_INSN_LEN      = 4
-A64_MAX_OPERANDS  = 5
+A64_MAX_OPERANDS = 6
 
 // ---- Control-Flow Classes (A64Insn.cf_class) ----
 CF_NONE  = 0
@@ -52,6 +52,7 @@ OP_VLIST   = 11         // Vector register list ({ vN.arr, ... } or { vN.el }[la
 OP_SYSOP   = 12         // SYS alias operation name (sysreg_id = sysop table index)
 OP_BTI     = 13         // BTI target (imm = 0=none, 1=c, 2=j, 3=jc)
 OP_CR      = 14         // Coprocessor / system register number c0..c15 (imm = 0..15)
+OP_ZA_SLICE= 15         // SME ZA tile slice ({za<t><h|v>.<T>[w<rv>, <off>]})
 
 // ---- Register Classes (A64Operand.reg_class) ----
 RC_NONE = 0
@@ -67,6 +68,7 @@ RC_Q    = 9             // 128-bit FP/SIMD scalar q0..q31
 RC_V    = 10            // 128-bit AdvSIMD vector v0..v31 (with arr & optional lane)
 RC_Z    = 11            // SVE scalable vector z0..z31 (with arr)
 RC_P    = 12            // SVE predicate p0..p15 (with optional /z or /m in arr)
+RC_ZA   = 13            // SME ZA tile za0..za15 (with arr .b/.h/.s/.d/.q)
 
 // ---- Vector Arrangements & Predicate Qualifiers (A64Operand.arr) ----
 ARR_NONE = 0
@@ -87,6 +89,8 @@ ARR_Q    = 14           // .q (SVE)
 ARR_P_Z  = 15           // /z (SVE zeroing predicate)
 ARR_P_M  = 16           // /m (SVE merging predicate)
 ARR_4B   = 17           // .4b (DotProd / I8MM indexed element)
+ARR_2B   = 18           // .2b (FP8 FDOT indexed element)
+ARR_2H   = 19           // .2h (BFDOT / FDOT indexed element)
 
 // ---- Shift / Extend Types (A64Operand.shift_type) ----
 SH_NONE = 0
@@ -131,6 +135,11 @@ OPF_SIGNED    = 0x0004  // Immediate is signed
 OPF_FP_ZERO   = 0x0008  // FP immediate is #0.0 (not 8-bit encoded float)
 OPF_VLIST_EL  = 0x0010  // Vector list with element index: { v0.b, v1.b }[lane]
 OPF_NO_HASH   = 0x0020  // Omit '#' prefix on immediate
+OPF_SYSREG_W  = 0x0040  // System register is written (MSR/MSRR)
+OPF_RPRFM     = 0x0080  // OP_PRFOP uses 6-bit RPRFM hint encoding (0..63)
+OPF_SYSREG_LO = 0x0100  // System register op0 is 0 or 1 (generic s0_/s1_)
+OPF_BANG      = 0x0200  // Print trailing '!' on register operand (MOPS)
+OPF_MUL_VL    = 0x0400  // Print ", mul vl" after memory immediate offset (SVE)
 
 // ---- Access Bitmask (A64Insn.mem_rw / A64Operand.access) ----
 ACC_NONE  = 0
@@ -190,6 +199,19 @@ FEAT_LOR     = 0x0000000020000000
 FEAT_HBC     = 0x0000000040000000
 FEAT_CSSC    = 0x0000000080000000
 FEAT_MOPS    = 0x0000000100000000
+FEAT_RPRFM   = 0x0000000200000000
+FEAT_CPA     = 0x0000000400000000
+FEAT_CMPBR   = 0x0000000800000000
+FEAT_LSUI    = 0x0000001000000000
+FEAT_LSFE    = 0x0000002000000000
+FEAT_LUT     = 0x0000004000000000
+FEAT_GCS     = 0x0000008000000000
+FEAT_THE     = 0x0000010000000000
+FEAT_D128    = 0x0000020000000000
+FEAT_RCPC3   = 0x0000040000000000
+FEAT_SME2    = 0x0000080000000000
+FEAT_FP8     = 0x0000100000000000
+FEAT_FAMINMAX= 0x0000200000000000
 
 // ---- Input Context Structure (32 bytes) ----
 struct A64DecodeCtx
@@ -250,8 +272,7 @@ struct A64Insn
     pad0:          u64
     pad1:          u64
     pad2:          u64  // Align operands to offset 64
-    operands:      u8[160] // 5 * A64Operand (offsets 64, 96, 128, 160, 192)
-    reserved:      u8[32]  // Reserved / future extension (224..255)
+    operands:      u8[192] // 6 * A64Operand (offsets 64, 96, 128, 160, 192, 224)
 end
 assert A64Insn.SIZE == 256
 assert A64Insn.raw == 8
