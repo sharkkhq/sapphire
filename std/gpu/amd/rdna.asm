@@ -716,14 +716,23 @@ rdna_lower_shader_ir_gen:
         cbz x0, .fail
         b .end_pgm
     .end_fs:
-        // GFX10: exp mrt0 ... done vm (0xf800180f); GFX11: exp mrt0 ... done (0xf800080f)
+        // RB+-compliant compressed FP16_ABGR export (2x bandwidth + required for GFX10.3 COLOR_8_8_8_8 blending!):
+        //   v_cvt_pkrtz_f16_f32 v4, v4, v5  (0x5e080b04 — identical on GFX10 & GFX11)
+        //   v_cvt_pkrtz_f16_f32 v5, v6, v7  (0x5e0a0f06 — identical on GFX10 & GFX11)
+        //   GFX10: exp mrt0, v4, v4, v5, v5 done compr vm (0xf8001c0f, 0x00000504)
+        //   GFX11: exp mrt0, v4, v5, off, off done        (0xf8000803, 0x00000504)
         add x0, sp, frame.out
-        movi w1, 0xf800180f
-        movi w11, 0xf800080f
+        movi w1, 0x5e080b04
+        movi w2, 0x5e0a0f06
+        bl rdna_push2
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, 0xf8001c0f
+        movi w11, 0xf8000803
         ldr x15, [sp, frame.out + RdnaOut.gen]
         cmp w15, RDNA_GEN_3
         csel w1, w11, w1, eq
-        movi w2, 0x07060504
+        movi w2, 0x00000504
         bl rdna_push2
         cbz x0, .fail
     .end_pgm:

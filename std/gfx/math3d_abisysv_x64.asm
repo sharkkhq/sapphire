@@ -50,7 +50,7 @@ end
 contract orbit_mvp_f32
     inputs    rdi, xmm0, xmm1, xmm2, xmm3, xmm4, xmm5, xmm6
     outputs   none
-    clobbers  rax, xmm0..xmm12, flags
+    clobbers  rax, xmm0..xmm14, flags
     stack_max 48
     stack_net 0
 end
@@ -141,15 +141,17 @@ orbit_mvp_f32:
         movss xmm11, xmm6           // proj_z3
         movss xmm12, xmm1           // pitch
 
-        // sin/cos(yaw) -> xmm5=sy, xmm6=cy
+        // sin/cos(yaw) -> xmm13=sy, xmm14=cy (saved above sincos_f32's xmm2..xmm6 scratch!)
         call sincos_f32
-        movss xmm5, xmm0
-        movss xmm6, xmm1
+        movss xmm13, xmm0
+        movss xmm14, xmm1
 
         // sin/cos(pitch) -> xmm0=sp, xmm1=cp
         movss xmm0, xmm12
         call sincos_f32
         movss xmm12, xmm0           // sp
+        movss xmm5, xmm13           // sy
+        movss xmm6, xmm14           // cy
         // xmm1 = cp
 
         // Row 0 (clip X): fx * (cy, 0, -sy, 0)

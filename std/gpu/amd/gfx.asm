@@ -1080,10 +1080,10 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
-        // PS exports 4x f32 RGBA (SPI_SHADER_32_ABGR = 9) -> MRT0
+        // PS exports compressed 4x fp16 RGBA (SPI_SHADER_FP16_ABGR = 4) -> MRT0 (required for GFX10.3 RB+ blending!)
         mov rdi, rbx
         mov esi, ag3d.SPI_SHADER_COL_FORMAT
-        mov edx, ag3d.SPI_SHADER_32_ABGR
+        mov edx, ag3d.SPI_SHADER_FP16_ABGR
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
@@ -1129,21 +1129,32 @@ amd_gfx_emit_draw:
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
+        // RB+ downconvert + blend-opt state for FP16_ABGR -> COLOR_8_8_8_8
         mov rdi, rbx
         mov esi, ag3d.SX_PS_DOWNCONVERT
-        xor edx, edx
+        mov edx, 5                  // V_028754_SX_RT_EXPORT_8_8_8_8
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
         mov rdi, rbx
         mov esi, ag3d.SX_BLEND_OPT_EPSILON
-        xor edx, edx
+        mov edx, 7                  // V_028758_8BIT_FORMAT
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
         mov rdi, rbx
         mov esi, ag3d.SX_BLEND_OPT_CONTROL
         xor edx, edx
+        call apm4.amd_pm4_emit_set_context_reg1
+        test rax, rax
+        jz .fail_rb
+        mov rdi, rbx
+        mov esi, 0x28760            // SX_MRT0_BLEND_OPT
+        mov edx, 0x06000600         // OPT_COMB_BLEND_DISABLED (color & alpha)
+        test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_BLEND_PREMUL | AMD_GFX_DRAW_BLEND_ADDITIVE
+        jz .set_mrt_opt
+        mov edx, 0x01770177         // PRESERVE_NONE_IGNORE_NONE + OPT_COMB_ADD (safe for PREMUL & ADDITIVE)
+    .set_mrt_opt:
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
