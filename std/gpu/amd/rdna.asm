@@ -27,6 +27,7 @@ RDNA_SCR0_LO     = 20           // v20..v23 when max_vreg < 16 (total 24 VGPRs)
 RDNA_SCR0_HI     = 36           // v36..v39 when max_vreg < 32 (total 40 VGPRs)
 RDNA_SCR0_64     = 68           // v68..v71 when max_vreg < 64 (total 72 VGPRs)
 RDNA_SCR0_96     = 100          // v100..v103 when max_vreg < 96 (total 104 VGPRs)
+RDNA_SCR0_128    = 132          // v132..v135 when max_vreg < 128 (total 136 VGPRs, Wave32 = 8 waves/SIMD)
 RDNA_VGPRS_LO    = 24
 RDNA_VGPRS_HI    = 40
 RDNA_SGPR_UNIF0  = 8            // s8..s15 = u0..u7
@@ -359,13 +360,60 @@ rdna_enc_vcmp:
     ret
 
 // rdna_emit_mov_imm(x0=RdnaOut*, w1=vdst, w2=imm32) -> x0=1 ok / 0 fail
+// Encodes RDNA 2/3 inline constants (0..64, -1..-16, +/-0.5/1.0/2.0/4.0) as 4-byte VOP1!
 rdna_emit_mov_imm:
     frame save x30, x19, x20 align 16
         mov x19, x0
         mov w20, w2
         cmp w20, 64
-        b.hi .lit32
+        b.hi .chk_neg_int
         add w2, w20, RDNA_SRC_INT0
+        b .emit_inline
+    .chk_neg_int:
+        // -1 (0xffffffff) .. -16 (0xfffffff0) -> inline codes 193..208 (0xc1..0xd0)
+        neg w3, w20
+        cmp w3, 1
+        b.lo .chk_f32_imm
+        cmp w3, 16
+        b.hi .chk_f32_imm
+        add w2, w3, 192
+        b .emit_inline
+    .chk_f32_imm:
+        // Inline IEEE-754 float constants: 0.5(240), -0.5(241), 1.0(242), -1.0(243),
+        //                                  2.0(244), -2.0(245), 4.0(246), -4.0(247)
+        mov w2, 240
+        movi w3, 0x3f000000
+        cmp w20, w3
+        b.eq .emit_inline
+        mov w2, 241
+        movi w3, 0xbf000000
+        cmp w20, w3
+        b.eq .emit_inline
+        mov w2, 242
+        movi w3, 0x3f800000
+        cmp w20, w3
+        b.eq .emit_inline
+        mov w2, 243
+        movi w3, 0xbf800000
+        cmp w20, w3
+        b.eq .emit_inline
+        mov w2, 244
+        movi w3, 0x40000000
+        cmp w20, w3
+        b.eq .emit_inline
+        mov w2, 245
+        movi w3, 0xc0000000
+        cmp w20, w3
+        b.eq .emit_inline
+        mov w2, 246
+        movi w3, 0x40800000
+        cmp w20, w3
+        b.eq .emit_inline
+        mov w2, 247
+        movi w3, 0xc0800000
+        cmp w20, w3
+        b.ne .lit32
+    .emit_inline:
         mov w0, RDNA_VOP1_MOV_B32
         bl rdna_enc_vop1
         mov w1, w0
@@ -601,6 +649,8 @@ rdna_lower_shader_ir_gen:
         b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_PACK_F16
         b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_CMP
+        b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_ATOMIC_ADD_U32
         b.ne .ps_nx
     .ps_chk_s1:
@@ -617,17 +667,17 @@ rdna_lower_shader_ir_gen:
         add x4, x4, 1
         b .prescan
     .ps_done:
-        // Map max_vreg (w24) -> vScr0 tier (20, 36, 68, 100)
+        // Map max_vreg (w24) -> vScr0 (tight 8-VGPR RDNA2/3 hardware granule above 32 for max wave occupancy!)
+        // Keeps exact 24/40 VGPR tiers below 32; above 32: full_regs = align_up(max_vreg + 9, 8), vScr0 = full_regs - 4.
         mov w10, RDNA_SCR0_LO
         cmp w24, 16
         b.lo .ps_set_tier
         mov w10, RDNA_SCR0_HI
         cmp w24, 32
         b.lo .ps_set_tier
-        mov w10, RDNA_SCR0_64
-        cmp w24, 64
-        b.lo .ps_set_tier
-        mov w10, RDNA_SCR0_96
+        add w10, w24, 16
+        and w10, w10, ~7
+        sub w10, w10, 4
     .ps_set_tier:
         mov w24, w10
 
@@ -1967,7 +2017,7 @@ rdna_lower_shader_ir_gen:
         cmp w5, shir.SH_OP_DDX
         b.eq .ddxy_stage
         cmp w5, shir.SH_OP_DDY
-        b.ne .fail
+        b.ne .c_cmp
     .ddxy_stage:
         ldr w12, [sp, frame.stage]
         cmp w12, shir.SH_STAGE_FRAGMENT
@@ -2027,6 +2077,41 @@ rdna_lower_shader_ir_gen:
         mov w1, w0
         add x0, sp, frame.out
         bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+
+    .c_cmp:
+        // SH_OP_CMP (58): hardware branchless compare -> 0 or 1 in vD (12B, 2 cycles, ZERO branches!)
+        //   v_cmp_*_e32 vcc_lo, vA, vB
+        //   v_cndmask_b32_e64 vD, 0, 1, vcc_lo (0xd5010000 | vD, 0x01a90280 — identical GFX10 & GFX11!)
+        cmp w5, shir.SH_OP_CMP
+        b.ne .fail
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        and w0, w9, 0xff
+        lsr w1, w9, 8
+        cmp w0, shir.SH_CMP_COUNT
+        b.hs .fail
+        cmp w1, shir.SH_CMPTYPE_COUNT
+        b.hs .fail
+        add w10, w6, RDNA_V0_BASE   // preserve vD across rdna_enc_vcmp (clobbers w1..w6) and rdna_push (clobbers w2..w5)
+        add w2, w7, RDNA_V0_BASE
+        add w3, w8, RDNA_V0_BASE
+        ldr x4, [sp, frame.out + RdnaOut.gen]
+        bl rdna_enc_vcmp
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        movi w1, 0xd5010000
+        orr w1, w1, w10
+        movi w2, 0x01a90280
+        add x0, sp, frame.out
+        bl rdna_push2
         cbz x0, .fail
 
     .op_nx:

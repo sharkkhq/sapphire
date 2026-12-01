@@ -130,7 +130,7 @@ AT_FDCWD   = lsys.AT_FDCWD
 O_RDONLY   = lsys.O_RDONLY
 O_WRCREAT  = lsys.O_WRCREAT     // O_WRONLY | O_CREAT | O_TRUNC
 ARENA_SIZE = 1024 * 1024 * 1024 // 1 GiB virtual bump arena (lazy-paged)
-OUT_CAP    = 8 * 1024 * 1024    // 8 MiB output buffer
+OUT_CAP    = 32 * 1024 * 1024   // 32 MiB output buffer (lazy virtual mmap)
 
 // ---- Global State Struct (pointed to by x28) ----
 struct State

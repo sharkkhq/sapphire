@@ -721,6 +721,8 @@ ir3_lower_shader_ir:
         cmp w9, shir.SH_OP_SELECT
         b.eq .scan_chk_s1
         cmp w9, shir.SH_OP_PACK_F16
+        b.eq .scan_chk_s1
+        cmp w9, shir.SH_OP_CMP
         b.ne .scan_no_s1
     .scan_chk_s1:
         cmp w15, w10
@@ -2292,7 +2294,7 @@ ir3_lower_shader_ir:
         b.eq .do_ir3_dxy
         mov w11, 0x17               // Cat5 opc=0x17 dsy
         cmp w9, shir.SH_OP_DDY
-        b.ne .fail
+        b.ne .not_dxy
     .do_ir3_dxy:
         cmp w27, 32
         b.hs .fail
@@ -2319,6 +2321,42 @@ ir3_lower_shader_ir:
         bl ir3_push
         cbz x0, .fail
         b .next_op
+
+    .not_dxy:
+        // ---- Hardware branchless compare: SH_OP_CMP (58) -> Cat2 cmps.f / cmps.u / cmps.s ----
+        cmp w9, shir.SH_OP_CMP
+        b.ne .fail
+        cmp w27, 32
+        b.hs .fail
+        cmp w28, 32
+        b.hs .fail
+        cmp w14, 32
+        b.hs .fail
+        ldr w15, [x26, shir.ShaderIrOp.imm32]
+        and w1, w15, 0xff
+        lsr w11, w15, 8
+        cmp w1, shir.SH_CMP_COUNT
+        b.hs .fail
+        cmp w11, shir.SH_CMPTYPE_COUNT
+        b.hs .fail
+        mov w0, IR3_OPC_CMPS_U
+        cmp w11, shir.SH_CMPTYPE_F32
+        b.ne .cmp_ct_s
+        mov w0, IR3_OPC_CMPS_F
+        b .cmp_ct_ok
+    .cmp_ct_s:
+        cmp w11, shir.SH_CMPTYPE_S32
+        b.ne .cmp_ct_ok
+        mov w0, IR3_OPC_CMPS_S
+    .cmp_ct_ok:
+        add w2, w27, IR3_REG_V0_BASE
+        add w3, w28, IR3_REG_V0_BASE
+        add w4, w14, IR3_REG_V0_BASE
+        bl ir3_enc_cat2
+        mov x1, x0
+        mov x0, x21
+        bl ir3_push
+        cbz x0, .fail
 
     .emit_alu_sync:
         mov w0, 3                           // (rpt3)nop: covers A7xx ALU-to-ALU latency

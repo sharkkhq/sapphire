@@ -6,7 +6,7 @@ SHADER_INIT   = 32
 SH_OPS_INIT   = 64
 SH_ALIAS_INIT = 32
 
-SH_VREG_MAX     = 96
+SH_VREG_MAX     = 128
 SH_BUF_MAX      = 4
 SH_UNIF_MAX     = 64
 SH_TEX_MAX      = 4
@@ -92,6 +92,7 @@ SH_OP_F16_HI_TO_F32    = 54
 SH_OP_PACK_F16         = 55
 SH_OP_DDX              = 56
 SH_OP_DDY              = 57
+SH_OP_CMP              = 58
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -240,11 +241,21 @@ parse_raw_vreg:
     cmp w3, '9'
     b.gt .prv_no
     ldrb w4, [x0, 3]
-    cbnz w4, .prv_no
     mov w5, 10
     mul w2, w2, w5
     sub w3, w3, '0'
     add w2, w2, w3
+    cbz w4, .prv_chk
+    cmp w4, '0'
+    b.lt .prv_no
+    cmp w4, '9'
+    b.gt .prv_no
+    ldrb w6, [x0, 4]
+    cbnz w6, .prv_no
+    mul w2, w2, w5
+    sub w4, w4, '0'
+    add w2, w2, w4
+.prv_chk:
     cmp w2, SH_VREG_MAX
     b.hs .prv_no
 .prv_ok:
@@ -1005,13 +1016,16 @@ parse_decl:
 .pd_cf_if:
     mov x0, 0                   // is_while = 0
 .pd_cf_common:
-    str x0, [sp, 192]           // [sp, 192] = is_while
+    str x0, [sp, 192]           // [sp, 192] = is_while (0=if, 1=while, 0x10000|dst=cmp expr)
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
+    cmp x0, 2
+    b.hs .pd_cf_no_depth
     ldr x5, [sp, 216]
     cmp x5, SH_CF_MAX_DEPTH
     b.hs .pd_line_err
+.pd_cf_no_depth:
     cmp x1, x21
     b.ge .pd_line_err
     mov x0, x20
@@ -1140,6 +1154,30 @@ parse_decl:
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
+    // Check if this is `vD = cmp <type> <vA> <op> <vB>` (encoded as 0x10000 | dst_v in [sp, 192])
+    ldr x5, [sp, 192]
+    cmp x5, 2
+    b.lo .cf_expect_kw
+    mov x0, x20
+    mov x1, x21
+    ldr x2, [x22]
+    bl at_eol
+    cbz x0, .pd_line_err
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    bl sh_skip_line
+    ldr x0, [sp, 144]
+    add x1, sp, 152
+    mov w2, SH_OP_CMP
+    ldr x3, [sp, 192]
+    and w3, w3, 0xff            // dst_v
+    ldr x4, [sp, 240]           // lhs_v
+    ldr x5, [sp, 248]           // rhs_v
+    ldr x6, [sp, 200]           // imm32 = cmp | (cmptype << 8)
+    bl sh_push_op
+    b .pd_body
+.cf_expect_kw:
     // Expect 'then' (if) or 'do' (while) + EOL
     cmp x1, x21
     b.ge .pd_line_err
@@ -1972,7 +2010,7 @@ parse_decl:
     mov x0, x25
     adr x1, sh_s_atom_add
     bl sys.strcaseeq
-    cbz x0, .pd_rhs_builtin
+    cbz x0, .pd_rhs_cmp
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
@@ -2076,6 +2114,16 @@ parse_decl:
     ldr x6, [sp, 200]           // imm32 = bid
     bl sh_push_op
     b .pd_body
+
+    // RHS Form 1a: Hardware branchless comparison: `vD = cmp <u32|f32|s32> <vA> <op> <vB>`
+.pd_rhs_cmp:
+    mov x0, x25
+    adr x1, sh_s_cmp
+    bl sys.strcaseeq
+    cbz x0, .pd_rhs_builtin
+    ldr x0, [sp, 192]           // dst_v
+    orr x0, x0, 0x10000         // tag as SH_OP_CMP for .pd_cf_common
+    b .pd_cf_common
 
     // RHS Form 1b: Math / Conversion builtins: fn(a), fn(a, b), fma(a, b, c),
     // and fragment barycentric interpolation: bary(slot) / bary_last(slot)
@@ -3624,6 +3672,7 @@ sh_s_f16_hi:     byte "f16_hi", 0
 sh_s_pack_f16:   byte "pack_f16", 0
 sh_s_ddx:        byte "ddx", 0
 sh_s_ddy:        byte "ddy", 0
+sh_s_cmp:        byte "cmp", 0
 sh_s_u2f:        byte "u32_to_f32", 0
 sh_s_f2u:        byte "f32_to_u32", 0
 sh_s_s2f:        byte "s32_to_f32", 0

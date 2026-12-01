@@ -8,8 +8,8 @@
 
 if_arch aarch64
 
-// ---- Portable Virtual Registers (v0..v95; Adreno ir3 caps at 32) ----
-VREG_MAX = 96
+// ---- Portable Virtual Registers (v0..v127; Adreno ir3 caps at 32) ----
+VREG_MAX = 128
 BUF_MAX  = 4
 UNIF_MAX = 64
 TEX_MAX  = 4
@@ -126,8 +126,9 @@ SH_OP_SELECT           = 52 // dst = (src0 != 0) ? src1 : imm32(src2) (branchles
 SH_OP_F16_LO_TO_F32    = 53 // dst = f32(low  16 bits of u32(src0) as IEEE-754 binary16)
 SH_OP_F16_HI_TO_F32    = 54 // dst = f32(high 16 bits of u32(src0) as IEEE-754 binary16)
 SH_OP_PACK_F16         = 55 // dst = pack_f16x2(f32(src0) -> lo16, f32(src1) -> hi16)
-SH_OP_DDX              = 56 // dst = dFdx_coarse(f32(src0)) (2x2 hardware pixel quad horizontal derivative)
-SH_OP_DDY              = 57 // dst = dFdy_coarse(f32(src0)) (2x2 hardware pixel quad vertical derivative)
+SH_OP_DDX              = 56 // dst = dFdx_coarse(f32(src0)) (2x2 hardware pixel quad / 8x8 compute horizontal derivative)
+SH_OP_DDY              = 57 // dst = dFdy_coarse(f32(src0)) (2x2 hardware pixel quad / 8x8 compute vertical derivative)
+SH_OP_CMP              = 58 // dst = (cmptype(src0) <cmp> cmptype(src1)) ? 1 : 0; imm32 = cmp | (cmptype << 8)
 
 SH_MAX_SHARED_BYTES = 32768
 

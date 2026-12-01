@@ -214,6 +214,7 @@ class Parser:
         self.toks = toks
         self.i = 0
         self.structs: Dict[str, List[Tuple[str, str, Optional[int]]]] = {}
+        self.const_ints: Dict[str, int] = {}
 
     def peek(self, off: int = 0) -> Tok:
         idx = self.i + off
@@ -283,7 +284,7 @@ class Parser:
                 if self.match('['):
                     arr_expr = self.parse_expr()
                     self.eat(']')
-                    arr_len = eval_const_int(arr_expr)
+                    arr_len = eval_const_int(arr_expr, self.const_ints)
                 fields.append((ftype, fname, arr_len))
                 if not self.match(','):
                     break
@@ -306,7 +307,7 @@ class Parser:
         type_arr = None
         if self.match('['):
             if self.peek().val != ']':
-                type_arr = eval_const_int(self.parse_expr())
+                type_arr = eval_const_int(self.parse_expr(), self.const_ints)
             self.eat(']')
         name = self.eat(kind='IDENT').val
         if self.peek().val == '(':
@@ -326,7 +327,7 @@ class Parser:
                         pname = self.eat(kind='IDENT').val
                     if self.match('['):
                         if self.peek().val != ']':
-                            parr = eval_const_int(self.parse_expr())
+                            parr = eval_const_int(self.parse_expr(), self.const_ints)
                         self.eat(']')
                     params.append((pquals, ptype, pname, parr))
                     if self.match(')'):
@@ -344,13 +345,18 @@ class Parser:
             while True:
                 if self.match('['):
                     if self.peek().val != ']':
-                        cur_arr = eval_const_int(self.parse_expr())
+                        cur_arr = eval_const_int(self.parse_expr(), self.const_ints)
                     else:
                         cur_arr = -1
                     self.eat(']')
                 init = None
                 if self.match('='):
                     init = self.parse_initializer()
+                if 'const' in quals and tname in ('int', 'uint') and cur_arr is None and init is not None:
+                    try:
+                        self.const_ints[cur_name] = eval_const_int(init, self.const_ints)
+                    except Exception:
+                        pass
                 items.append((cur_name, cur_arr, init))
                 if not self.match(','):
                     break
@@ -366,13 +372,18 @@ class Parser:
             arr = None
             if self.match('['):
                 if self.peek().val != ']':
-                    arr = eval_const_int(self.parse_expr())
+                    arr = eval_const_int(self.parse_expr(), self.const_ints)
                 else:
                     arr = -1
                 self.eat(']')
             init = None
             if self.match('='):
                 init = self.parse_initializer()
+            if 'const' in quals and tname in ('int', 'uint') and arr is None and init is not None:
+                try:
+                    self.const_ints[name] = eval_const_int(init, self.const_ints)
+                except Exception:
+                    pass
             items.append((name, arr, init))
             if not self.match(','):
                 break
@@ -497,7 +508,7 @@ class Parser:
             type_arr = None
             if self.match('['):
                 if self.peek().val != ']':
-                    type_arr = eval_const_int(self.parse_expr())
+                    type_arr = eval_const_int(self.parse_expr(), self.const_ints)
                 self.eat(']')
             items = []
             while True:
@@ -505,13 +516,18 @@ class Parser:
                 arr = type_arr
                 if self.match('['):
                     if self.peek().val != ']':
-                        arr = eval_const_int(self.parse_expr())
+                        arr = eval_const_int(self.parse_expr(), self.const_ints)
                     else:
                         arr = -1
                     self.eat(']')
                 init = None
                 if self.match('='):
                     init = self.parse_initializer()
+                if 'const' in quals and tname in ('int', 'uint') and arr is None and init is not None:
+                    try:
+                        self.const_ints[name] = eval_const_int(init, self.const_ints)
+                    except Exception:
+                        pass
                 items.append((name, arr, init))
                 if not self.match(','):
                     break
@@ -638,7 +654,7 @@ class Parser:
                     self.eat(']')
                     # Check if followed by '(' -> sized array constructor float[4](...)
                     if isinstance(e, tuple) and e[0] == 'ident' and self.is_type_name(e[1]) and self.peek().val == '(':
-                        e = ('arr_type', e, eval_const_int(idx))
+                        e = ('arr_type', e, eval_const_int(idx, self.const_ints))
                     else:
                         e = ('index', e, idx)
             elif self.match('.'):
@@ -676,16 +692,18 @@ class Parser:
         raise SyntaxError(f"Unexpected token {t.val!r} ({t.kind}) at pos {t.pos}")
 
 
-def eval_const_int(e: Any) -> int:
+def eval_const_int(e: Any, env: Optional[Dict[str, int]] = None) -> int:
     k = e[0]
     if k in ('int', 'uint'): return int(e[1])
     if k == 'float': return int(e[1])
+    if k == 'ident' and env and e[1] in env:
+        return env[e[1]]
     if k == 'unary':
-        v = eval_const_int(e[2])
+        v = eval_const_int(e[2], env)
         if e[1] == '-': return -v
         if e[1] == '+': return v
     if k == 'bin':
-        a, b = eval_const_int(e[2]), eval_const_int(e[3])
+        a, b = eval_const_int(e[2], env), eval_const_int(e[3], env)
         if e[1] == '+': return a + b
         if e[1] == '-': return a - b
         if e[1] == '*': return a * b
@@ -1018,11 +1036,9 @@ class Lowerer:
             x, y = ca[1], cb[1]
             res = {'<': x < y, '<=': x <= y, '>': x > y, '>=': x >= y, '==': x == y, '!=': x != y}[op]
             return self.const_u(1 if res else 0)
+        # Hardware branchless SH_OP_CMP -> 2 cycles, ZERO branches, ZERO exec-mask stalls!
         dst = self.new_reg()
-        self.emit(('imm', dst, 0))
-        self.emit(('if', cmptype, op, a, b))
-        self.emit(('imm', dst, 1))
-        self.emit(('endif',))
+        self.emit(('cmp', cmptype, op, dst, a, b))
         return dst
 
     def select_reg(self, cond_b: int, t_r: int, f_r: int) -> int:
@@ -2344,6 +2360,13 @@ class Lowerer:
             acc = args[0].regs[0]
             for r in args[0].regs[1:]: acc = self.b_op('and', acc, r)
             return Val('bool', regs=[acc])
+        if name == 'isnan':
+            a = self.coerce_val(args[0], make_vec_type('f', len(args[0].regs)))
+            return Val(make_vec_type('b', len(a.regs)), regs=[self.cmp_to_bool('f32', '!=', r, r) for r in a.regs])
+        if name == 'isinf':
+            a = self.coerce_val(args[0], make_vec_type('f', len(args[0].regs)))
+            inf_r = self.const_f(float('inf'))
+            return Val(make_vec_type('b', len(a.regs)), regs=[self.cmp_to_bool('f32', '==', self.u_op('fabs', r), inf_r) for r in a.regs])
         raise NotImplementedError(f"Unsupported GLSL builtin: {name}")
 
 # ============================================================================
@@ -2356,6 +2379,7 @@ def op_defs_uses(op: Tuple) -> Tuple[List[int], List[int]]:
     if k == 'mov': return [op[1]], [op[2]]
     if k == 'uop': return [op[2]], [op[3]]
     if k == 'bop': return [op[2]], [op[3], op[4]]
+    if k == 'cmp': return [op[3]], [op[4], op[5]]
     if k == 'bop_imm': return [op[2]], [op[3]]
     if k == 'fma': return [op[1]], [op[2], op[3], op[4]]
     if k == 'sel': return [op[1]], [op[2], op[3], op[4]]
@@ -2368,7 +2392,7 @@ def op_defs_uses(op: Tuple) -> Tuple[List[int], List[int]]:
     return [], []
 
 def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
-    """Copy propagation (for single-def SSA regs) + dead-code elimination on Virtual IR."""
+    """Copy propagation, FMA fusion & dead-code elimination on Virtual IR."""
     # Count definitions per virtual reg
     def_cnt: Dict[int, int] = {}
     for op in ops:
@@ -2398,6 +2422,7 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
             if k == 'mov': new_ops.append(('mov', op[1], subst(op[2])))
             elif k == 'uop': new_ops.append(('uop', op[1], op[2], subst(op[3])))
             elif k == 'bop': new_ops.append(('bop', op[1], op[2], subst(op[3]), subst(op[4])))
+            elif k == 'cmp': new_ops.append(('cmp', op[1], op[2], op[3], subst(op[4]), subst(op[5])))
             elif k == 'bop_imm': new_ops.append(('bop_imm', op[1], op[2], subst(op[3]), op[4]))
             elif k == 'fma': new_ops.append(('fma', op[1], subst(op[2]), subst(op[3]), subst(op[4])))
             elif k == 'sel': new_ops.append(('sel', op[1], subst(op[2]), subst(op[3]), subst(op[4])))
@@ -2408,6 +2433,35 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
             elif k in ('if', 'while_cond'): new_ops.append((k, op[1], op[2], subst(op[3]), subst(op[4])))
             else: new_ops.append(op)
         ops = new_ops
+
+    # Adjacent single-use FMA fusion: fmul(a, b) -> t followed by fadd(t, c) / fadd(c, t) -> fma(a, b, c)
+    use_tot: Dict[int, int] = {}
+    def_tot: Dict[int, int] = {}
+    for op in ops:
+        ds, us = op_defs_uses(op)
+        for d in ds: def_tot[d] = def_tot.get(d, 0) + 1
+        for u in us: use_tot[u] = use_tot.get(u, 0) + 1
+    fused: List[Tuple] = []
+    i = 0
+    n_ops = len(ops)
+    while i < n_ops:
+        op = ops[i]
+        if (i + 1 < n_ops and op[0] == 'bop' and op[1] == 'fmul'
+                and def_tot.get(op[2], 0) == 1 and use_tot.get(op[2], 0) == 1):
+            nxt = ops[i + 1]
+            if nxt[0] == 'bop' and nxt[1] == 'fadd':
+                t, a, b = op[2], op[3], op[4]
+                if nxt[3] == t and nxt[4] != t:
+                    fused.append(('fma', nxt[2], a, b, nxt[4]))
+                    i += 2
+                    continue
+                if nxt[4] == t and nxt[3] != t:
+                    fused.append(('fma', nxt[2], a, b, nxt[3]))
+                    i += 2
+                    continue
+        fused.append(op)
+        i += 1
+    ops = fused
 
     # Iterative DCE (UBO reads from buf1 are pure and safe to drop if unused!)
     for _ in range(5):
@@ -2482,6 +2536,17 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
                     last_use[r] = le
                     changed = True
 
+    # Identify single-def immediate constants that can be rematerialized in 1 ALU cycle instead of spilling to LDS!
+    def_cnt_all: Dict[int, int] = {}
+    for op in ops:
+        ds, _ = op_defs_uses(op)
+        for d in ds:
+            def_cnt_all[d] = def_cnt_all.get(d, 0) + 1
+    remat_imm: Dict[int, int] = {}
+    for op in ops:
+        if op[0] == 'imm' and def_cnt_all.get(op[1], 0) == 1:
+            remat_imm[op[1]] = op[2] & 0xFFFFFFFF
+
     # Pin all while_cond operands to physical registers (never spilled!) so loop back-edge
     # always compares live physical registers directly without needing reloads inside the header.
     pinned_regs: Set[int] = set()
@@ -2507,11 +2572,24 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
         min_phys = 8
 
     # Pass 1: linear-scan register allocation; Pass 2: exact interference-free interval coloring for spilled regs!
-    def try_alloc(max_phys: int) -> Tuple[Dict[int, int], Dict[int, int], int]:
+    # Rematerializable immediates NEVER take LDS slots and are evicted before any computed value!
+    def spill_key(vreg: int, end_pos: int):
+        # Lower key = preferred to KEEP in VGPR; higher key = preferred to EVICT first!
+        is_remat = 1 if vreg in remat_imm else 0
+        return (is_remat, -use_cnt.get(vreg, 0), end_pos)
+
+    def try_alloc(max_phys: int) -> Tuple[Dict[int, int], Dict[int, int], Set[int], int]:
         active: List[Tuple[int, int, int]] = []        # (end, phys_reg, vreg)
         free_regs = list(range(max_phys - 1, min_phys - 1, -1))
         reg_map: Dict[int, int] = {}
         spilled_vregs: Set[int] = set()
+        remat_vregs: Set[int] = set()
+
+        def evict_vreg(vr: int):
+            if vr in remat_imm:
+                remat_vregs.add(vr)
+            else:
+                spilled_vregs.add(vr)
 
         for s, e, r in intervals:
             still = []
@@ -2529,32 +2607,28 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             else:
                 spillable = [x for x in active if x[2] not in pinned_regs]
                 if r in pinned_regs and spillable:
-                    spillable.sort(key=lambda x: (-use_cnt.get(x[2], 0), x[0]))
+                    spillable.sort(key=lambda x: spill_key(x[2], x[0]))
                     cand = spillable[-1]
                     active.remove(cand)
                     del reg_map[cand[2]]
-                    spilled_vregs.add(cand[2])
+                    evict_vreg(cand[2])
                     reg_map[r] = cand[1]
                     active.append((e, cand[1], r))
                 elif spillable:
-                    # Prefer keeping loop-hot variables in physical registers; spill lowest-use-weight first!
-                    spillable.sort(key=lambda x: (-use_cnt.get(x[2], 0), x[0]))
+                    spillable.sort(key=lambda x: spill_key(x[2], x[0]))
                     cand = spillable[-1]
-                    r_hot = use_cnt.get(r, 0)
-                    c_hot = use_cnt.get(cand[2], 0)
-                    if (r_hot > c_hot) or (r_hot == c_hot and cand[0] > e):
+                    if spill_key(r, e) < spill_key(cand[2], cand[0]):
                         active.remove(cand)
                         del reg_map[cand[2]]
-                        spilled_vregs.add(cand[2])
+                        evict_vreg(cand[2])
                         reg_map[r] = cand[1]
                         active.append((e, cand[1], r))
                     else:
-                        spilled_vregs.add(r)
+                        evict_vreg(r)
                 else:
-                    spilled_vregs.add(r)
+                    evict_vreg(r)
 
-        # Pass 2: exact greedy interval-graph coloring for spilled_vregs in strict start order
-        # (Zero retroactive evictions -> mathematically guaranteed zero spill-slot collisions!)
+        # Pass 2: exact greedy interval-graph coloring for non-remat spilled_vregs in strict start order
         spill_map: Dict[int, int] = {}
         active_spills: List[Tuple[int, int]] = []      # (end, slot)
         free_spills: List[int] = []
@@ -2577,12 +2651,17 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             spill_map[r] = slot
             active_spills.append((e, slot))
 
-        return reg_map, spill_map, peak_spills
+        return reg_map, spill_map, remat_vregs, peak_spills
 
-    reg_map, spill_map, n_spills = try_alloc(max_vregs)
+    reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs)
     if n_spills > 0:
         # Reserve top 5 physical vregs: TID_REG + 4 reload/writeback scratch regs
-        reg_map, spill_map, n_spills = try_alloc(max_vregs - 5)
+        reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 5)
+    elif remat_vregs:
+        # Rematerialized immediates need 4 scratch regs (ZERO LDS, ZERO TID_REG!)
+        reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 4)
+        if n_spills > 0:
+            reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 5)
 
     n_threads = local_x * local_y
     shared_bytes = n_threads * n_spills * 4 if n_spills > 0 else 0
@@ -2628,8 +2707,11 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     def load_src(r: int, scr_idx: int) -> int:
         if r in reg_map:
             return reg_map[r]
-        slot_off = spill_map[r] * 4
         pr = SCR[scr_idx]
+        if r in remat_vregs:
+            emit_ln(f"v{pr} = 0x{remat_imm[r]:08x}")
+            return pr
+        slot_off = spill_map[r] * 4
         if slot_off == 0:
             emit_ln(f"v{pr} = load_shared32 [v{TID_REG}]")
         else:
@@ -2665,6 +2747,8 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     for op in ops:
         k = op[0]
         if k == 'imm':
+            if op[1] in remat_vregs:
+                continue
             pd, so = dst_reg(op[1])
             emit_ln(f"v{pd} = 0x{op[2] & 0xFFFFFFFF:08x}")
             store_dst(pd, so)
@@ -2719,6 +2803,12 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
                 emit_ln(f"v{pd} = {BOP_FN[op[1]]}(v{p0}, v{p1})")
             else:
                 emit_ln(f"v{pd} = v{p0} {BOP_SYM[op[1]]} v{p1}")
+            store_dst(pd, so)
+        elif k == 'cmp':
+            p0 = load_src(op[4], 1)
+            p1 = load_src(op[5], 2)
+            pd, so = dst_reg(op[3])
+            emit_ln(f"v{pd} = cmp {op[1]} v{p0} {op[2]} v{p1}")
             store_dst(pd, so)
         elif k == 'bop_imm':
             p0 = load_src(op[3], 1)
@@ -3366,7 +3456,7 @@ def main():
             if len(pretty) > 32:
                 pretty = pretty[:29] + '...'
             try:
-                asm, is_3d, stats = compile_glsl_to_kyogre(src, slug, max_vregs=96)
+                asm, is_3d, stats = compile_glsl_to_kyogre(src, slug, max_vregs=128)
                 if stats['vir_ops'] > 24000 or stats['spills'] > 40:
                     continue
                 out_asm = write_exhibit_mod(slug, asm)

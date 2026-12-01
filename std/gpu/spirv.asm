@@ -716,7 +716,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_DDY
+        cmp w4, shir.SH_OP_CMP
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -801,6 +801,8 @@ spv_pass0:
         b.eq .p0_nx
         cmp w4, shir.SH_OP_SELECT
         b.eq .p0_ternary
+        cmp w4, shir.SH_OP_CMP
+        b.eq .p0_cmp_op
         cmp w4, shir.SH_OP_DDX
         b.hs .p0_ddxy
         cmp w4, shir.SH_OP_F16_LO_TO_F32
@@ -836,6 +838,26 @@ spv_pass0:
         b.hs .p0_fail
         cmp w7, w26
         csel w26, w7, w26, hi
+        b .p0_nx
+    .p0_cmp_op:
+        cmp w7, shir.VREG_MAX
+        b.hs .p0_fail
+        cmp w7, w26
+        csel w26, w7, w26, hi
+        and w9, w8, 0xff
+        lsr w10, w8, 8
+        cmp w9, shir.SH_CMP_COUNT
+        b.hs .p0_fail
+        cmp w10, shir.SH_CMPTYPE_COUNT
+        b.hs .p0_fail
+        mov x0, x21
+        mov w1, 0
+        bl spv_intern_const
+        cbz w0, .p0_fail
+        mov x0, x21
+        mov w1, 1
+        bl spv_intern_const
+        cbz w0, .p0_fail
         b .p0_nx
     .p0_ddxy:
         ldr w9, [x21, SpvCtx.stage]
@@ -2687,6 +2709,8 @@ spirv_lower_shader_ir:
         b.eq .op_ddx
         cmp w4, shir.SH_OP_DDY
         b.eq .op_ddy
+        cmp w4, shir.SH_OP_CMP
+        b.eq .op_cmp
         b .fail
 
     .op_mov_imm:
@@ -3672,6 +3696,57 @@ spirv_lower_shader_ir:
         mov w1, w26
         bl spv_store_vreg
         b .op_nx
+
+    .op_cmp:
+        sub sp, sp, 32
+        mov x0, x21
+        mov w1, w27
+        mov w2, w14
+        mov w3, w15
+        bl spv_emit_cmp
+        cbz w0, .op_cmp_fail
+        str w0, [sp, 0]             // bool_id
+        mov x0, x21
+        mov w1, 1
+        bl spv_intern_const
+        str w0, [sp, 4]             // id_1
+        mov x0, x21
+        mov w1, 0
+        bl spv_intern_const
+        str w0, [sp, 8]             // id_0
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 12]            // res_id
+        // %res = OpSelect %ID_T_U32 %bool %1 %0 (6 words)
+        mov x0, x21
+        mov w1, OP_SELECT
+        mov w2, 6
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 12]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 4]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_w
+        ldr w2, [sp, 12]
+        add sp, sp, 32
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
+    .op_cmp_fail:
+        add sp, sp, 32
+        b .fail
+
     .op_ffloor: mov w16, GLSL_FLOOR
     .do_f32_g1:
         stp x16, xzr, [sp, -16]!
