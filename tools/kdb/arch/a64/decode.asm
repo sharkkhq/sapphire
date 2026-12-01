@@ -3938,16 +3938,22 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // ---- RCPC2 (LDAPR/STLR unscaled) & MTE Memory Tags ----
+    // ---- RCPC2 (LDAPR/STLR unscaled), MOPS, SETGO, RCPC3, LSUI_ATOMIC, LSE128, THE_RCW, MTE ----
     .ls_rcpc2_mte:
-        // V (bit 26) must be 0
-        test r12d, 0x04000000
-        jnz .ls_unk
-        test r12d, 0x00200000               // bit 21: 0=RCPC2, 1=MTE
-        jnz .ls_mte_tag
+        test r12d, 0x04000000               // V (bit 26)
+        jnz .ls_v1_lit24
+        test r12d, 0x00200000               // bit 21: 0=RCPC2/MOPS/RCPC3, 1=MTE/LSUI/LSE128/RCW
+        jnz .ls_v0_b21_1
 
-        // RCPC2: bits[11:10] must be 00
-        test r12d, 0x00000C00
+        // V=0, bit21=0: check bits[11:10]
+        mov eax, r12d
+        shr eax, 10
+        and eax, 3
+        cmp eax, 1
+        je .ls_mops                         // b11_10==01: MOPS (V=0)
+        cmp eax, 2
+        je .ls_rcpc3_pair                   // b11_10==10: RCPC3 ldiapp/stilp/ldap/ldapp/stlp
+        test eax, eax
         jnz .ls_unk
         mov r8d, r12d
         shr r8d, 30                         // size (0=B,1=H,2=W,3=X)
@@ -4045,6 +4051,473 @@ if_arch x86_64
         mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
         xor eax, eax
         ret
+
+    .ls_v1_lit24:
+        // V=1, bit24=1: bit21 must be 0
+        test r12d, 0x00200000
+        jnz .ls_unk
+        mov eax, r12d
+        shr eax, 10
+        and eax, 3                          // bits[11:10]
+        cmp eax, 1
+        je .ls_mops                         // MOPS (V=1)
+        test eax, eax
+        jz .ls_setgo                        // SETGO (V=1, sz=0, opc=3, b11_10=00)
+        cmp eax, 2
+        jne .ls_unk
+        // FEAT_RCPC2 FP/SIMD LDAPUR/STLUR (V=1, bit21=0, b11_10=10)
+        mov r8d, r12d
+        shr r8d, 30                         // size
+        mov r10d, r12d
+        shr r10d, 22
+        and r10d, 3                         // opc
+        test r10d, 2
+        jz .ls_rc2fp_n128
+        test r8d, r8d
+        jnz .ls_unk
+        mov eax, t.RC_Q
+        mov byte [rbx + t.A64Insn.mem_size], 16
+        jmp .ls_rc2fp_go
+    .ls_rc2fp_n128:
+        mov ecx, r8d
+        mov eax, 1
+        shl eax, cl
+        mov byte [rbx + t.A64Insn.mem_size], al
+        lea eax, [r8d + t.RC_B]
+    .ls_rc2fp_go:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC2 | t.FEAT_FP
+        mov edx, tbl.MN_STLUR
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_REL
+        test r10d, 1
+        jz .ls_rc2_emit
+        mov edx, tbl.MN_LDAPUR
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov byte [rbx + t.A64Insn.mem_attr], t.MA_ACQ
+        jmp .ls_rc2_emit
+
+    .ls_setgo:
+        // SETGO*: sz==0, V==1, opc==3 (0x1DC00000), op2(bits15:12) < 12, Rd != 31, Rd != Rn
+        mov eax, r12d
+        and eax, 0xFFC00000
+        cmp eax, 0x1DC00000
+        jne .ls_unk
+        mov r9d, r12d
+        and r9d, 31
+        cmp r9d, 31
+        je .ls_unk
+        mov r10d, r12d
+        shr r10d, 5
+        and r10d, 31
+        cmp r9d, r10d
+        je .ls_unk
+        mov ecx, r12d
+        shr ecx, 12
+        and ecx, 15
+        cmp ecx, 12
+        jae .ls_unk
+        lea r8, [rel tbl.tbl_setgo]
+        movzx edx, word [r8 + rcx * 2]
+        test edx, edx
+        jz .ls_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_MOPS | t.FEAT_MTE
+        mov word [rbx + t.A64Insn.mnemonic], dx
+        // [Xd]!, Xn!
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_PRE
+        mov byte [rdi + t.A64Operand.mem_base], r9b
+        mov eax, t.RC_X
+        mov ecx, r10d
+        call _add_reg
+        mov word [rdi + t.A64Operand.flags], t.OPF_BANG
+        xor eax, eax
+        ret
+
+    .ls_mops:
+        // MOPS: sz==0 (bits31:30==00), idx = (V<<6) | (op1<<4) | op2
+        test r12d, 0xC0000000
+        jnz .ls_unk
+        mov eax, r12d
+        shr eax, 20
+        and eax, 0x40                       // V << 6
+        mov ecx, r12d
+        shr ecx, 18
+        and ecx, 0x30                       // op1 << 4
+        or eax, ecx
+        mov ecx, r12d
+        shr ecx, 12
+        and ecx, 15                         // op2
+        or eax, ecx
+        lea r8, [rel tbl.tbl_mops]
+        movzx edx, word [r8 + rax * 2]
+        test edx, edx
+        jz .ls_unk
+        mov r9d, r12d
+        and r9d, 31                         // Rd
+        cmp r9d, 31
+        je .ls_unk
+        mov r10d, r12d
+        shr r10d, 16
+        and r10d, 31                        // Rs
+        mov r11d, r12d
+        shr r11d, 5
+        and r11d, 31                        // Rn
+        // Arm ARM MOPS: Rd, Rs, Rn must be pairwise distinct
+        cmp r9d, r10d
+        je .ls_unk
+        cmp r9d, r11d
+        je .ls_unk
+        cmp r10d, r11d
+        je .ls_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_MOPS
+        mov word [rbx + t.A64Insn.mnemonic], dx
+        and eax, 0x30
+        cmp eax, 0x30
+        je .ls_mops_set
+        // CPY*: Rs != 31; operands: [Xd]!, [Xs]!, Xn!
+        cmp r10d, 31
+        je .ls_unk
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_PRE
+        mov byte [rdi + t.A64Operand.mem_base], r9b
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_PRE
+        mov byte [rdi + t.A64Operand.mem_base], r10b
+        mov eax, t.RC_X
+        mov ecx, r11d
+        call _add_reg
+        mov word [rdi + t.A64Operand.flags], t.OPF_BANG
+        xor eax, eax
+        ret
+    .ls_mops_set:
+        // SET*: operands: [Xd]!, Xn!, Xs
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_PRE
+        mov byte [rdi + t.A64Operand.mem_base], r9b
+        mov eax, t.RC_X
+        mov ecx, r11d
+        call _add_reg
+        mov word [rdi + t.A64Operand.flags], t.OPF_BANG
+        mov eax, t.RC_X
+        mov ecx, r10d
+        call _add_reg
+        xor eax, eax
+        ret
+
+    .ls_rcpc3_pair:
+        // FEAT_RCPC3 (V=0, bit21=0, b11_10=10):
+        //   sz=2 (W, 0x99) or sz=3 (X, 0xD9)
+        //   opc in {0,1}: ldiapp/stilp/ldap/ldapp/stlp
+        //   opc in {2,3}: pre-inc STLR / post-inc LDAPR (bits[20:12]==0)
+        mov r8d, r12d
+        shr r8d, 30                         // sz
+        cmp r8d, 2
+        jb .ls_unk
+        mov r9d, r12d
+        shr r9d, 22
+        and r9d, 3                          // opc
+        cmp r9d, 2
+        jae .ls_rcpc3_wb
+        mov r10d, r12d
+        shr r10d, 12
+        and r10d, 15                        // op2
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC3
+        mov eax, t.RC_W
+        mov r11d, 8                         // imm = 8 for W, 16 for X
+        mov byte [rbx + t.A64Insn.mem_size], 8
+        cmp r8d, 2
+        je .ls_rc3_sz
+        mov eax, t.RC_X
+        mov r11d, 16
+        mov byte [rbx + t.A64Insn.mem_size], 16
+    .ls_rc3_sz:
+        cmp r10d, 1
+        jbe .ls_rc3_ilp
+        cmp r8d, 3
+        jne .ls_unk
+        cmp r10d, 5
+        je .ls_rc3_lp
+        cmp r10d, 7
+        jne .ls_unk
+        test r9d, r9d
+        jz .ls_unk
+        mov ecx, tbl.MN_LDAPP
+        jmp .ls_rc3_noinc
+    .ls_rc3_lp:
+        mov ecx, tbl.MN_STLP
+        test r9d, r9d
+        jz .ls_rc3_noinc
+        mov ecx, tbl.MN_LDAP
+    .ls_rc3_noinc:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push rax
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        pop rax
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_rc3_ilp:
+        mov ecx, tbl.MN_STILP
+        test r9d, r9d
+        jz .ls_rc3_ilp_m
+        mov ecx, tbl.MN_LDIAPP
+    .ls_rc3_ilp_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push rax
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        pop rax
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        cmp r10d, 1
+        je .ls_at_mem
+        // op2 == 0: STILP -> [Xn, #-8/16]!, LDIAPP -> [Xn], #8/16
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov word [rdi + t.A64Operand.flags], t.OPF_DEC | t.OPF_SIGNED
+        test r9d, r9d
+        jnz .ls_rc3_post
+        neg r11
+        mov qword [rdi + t.A64Operand.imm], r11
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_PRE
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        xor eax, eax
+        ret
+    .ls_rc3_post:
+        mov qword [rdi + t.A64Operand.imm], r11
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_POST
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        xor eax, eax
+        ret
+    .ls_rcpc3_wb:
+        // FEAT_RCPC3 pre-inc STLR (opc==2) / post-inc LDAPR (opc==3), bits[20:12]==0
+        test r12d, 0x001FF000
+        jnz .ls_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC3
+        mov eax, t.RC_W
+        mov r11d, 4
+        mov byte [rbx + t.A64Insn.mem_size], 4
+        cmp r8d, 2
+        je .ls_rc3_wb_sz
+        mov eax, t.RC_X
+        mov r11d, 8
+        mov byte [rbx + t.A64Insn.mem_size], 8
+    .ls_rc3_wb_sz:
+        mov ecx, tbl.MN_STLR
+        cmp r9d, 2
+        je .ls_rc3_wb_m
+        mov ecx, tbl.MN_LDAPR
+    .ls_rc3_wb_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov word [rdi + t.A64Operand.flags], t.OPF_DEC | t.OPF_SIGNED
+        cmp r9d, 3
+        je .ls_rc3_post
+        neg r11
+        mov qword [rdi + t.A64Operand.imm], r11
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_PRE
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        xor eax, eax
+        ret
+
+    .ls_v0_b21_1:
+        // V=0, bit24=1, bit21=1:
+        //   sz==3 -> MTE tags (.ls_mte_tag)
+        //   sz in {0, 1} -> LSUI_ATOMIC (b11_10=01), LSE128/THE_RCW*P (b11_10=00), THE_RCWCAS/P (b11_10=10/11)
+        mov r8d, r12d
+        shr r8d, 30
+        cmp r8d, 3
+        je .ls_mte_tag
+        cmp r8d, 2
+        je .ls_unk
+        mov r9d, r12d
+        shr r9d, 22
+        and r9d, 3                          // A:R (0..3)
+        mov r10d, r12d
+        shr r10d, 12
+        and r10d, 15                        // opc
+        mov eax, r12d
+        shr eax, 10
+        and eax, 3                          // b11_10
+        cmp eax, 1
+        je .ls_lsui_at
+        test eax, eax
+        jz .ls_lse128_rcwp
+        // b11_10 in {2, 3}: opc must be 0 -> RCWCAS/RCWSCAS (2) or RCWCASP/RCWSCASP (3)
+        test r10d, r10d
+        jnz .ls_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_THE
+        mov ecx, r8d
+        shl ecx, 5                          // s*32
+        cmp eax, 3
+        je .ls_rcwcasp
+        lea edx, [ecx + r9d + tbl.MN_RCWCAS]
+        mov word [rbx + t.A64Insn.mnemonic], dx
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_rcwcasp:
+        // Rs even, Rt even
+        mov r11d, r12d
+        shr r11d, 16
+        and r11d, 31
+        test r11d, 1
+        jnz .ls_unk
+        test r12d, 1
+        jnz .ls_unk
+        lea edx, [ecx + r9d + tbl.MN_RCWCASP]
+        mov word [rbx + t.A64Insn.mnemonic], dx
+        mov eax, t.RC_X
+        mov ecx, r11d
+        call _add_reg
+        mov eax, t.RC_X
+        lea ecx, [r11d + 1]
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        add ecx, 1
+        call _add_reg
+        jmp .ls_at_mem
+
+    .ls_lsui_at:
+        // FEAT_LSUI atomics (b11_10==01): opc in {0=add, 1=clr, 3=set, 8=swpt}
+        xor edx, edx
+        test r10d, r10d
+        jz .ls_lsui_at_ok
+        mov edx, 1
+        cmp r10d, 1
+        je .ls_lsui_at_ok
+        mov edx, 2
+        cmp r10d, 3
+        je .ls_lsui_at_ok
+        mov edx, 3
+        cmp r10d, 8
+        jne .ls_unk
+    .ls_lsui_at_ok:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSUI
+        mov esi, t.RC_W
+        test r8d, r8d
+        jz .ls_lsui_at_rc
+        mov esi, t.RC_X
+    .ls_lsui_at_rc:
+        // Check STT* alias: edx < 3 && A==0 (r9d < 2) && Rt == 31
+        cmp edx, 3
+        je .ls_lsui_at_ld
+        cmp r9d, 2
+        jae .ls_lsui_at_ld
+        mov eax, r12d
+        and eax, 31
+        cmp eax, 31
+        jne .ls_lsui_at_ld
+        lea eax, [edx * 2 + r9d + tbl.MN_STTADD]
+        mov word [rbx + t.A64Insn.mnemonic], ax
+        mov eax, esi
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_lsui_at_ld:
+        lea eax, [edx * 4 + r9d + tbl.MN_LDTADD]
+        mov word [rbx + t.A64Insn.mnemonic], ax
+        mov eax, esi
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        mov eax, esi
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+
+    .ls_lse128_rcwp:
+        // b11_10==00, sz in {0, 1}:
+        //   sz=0, opc in {1=ldclrp, 3=ldsetp, 8=swpp} -> LSE128
+        //   sz in {0,1}, opc in {9=rcwclrp, 10=rcwswpp, 11=rcwsetp} -> THE_RCW*P
+        //   Operands: Xt, Xt2 (Rs), [Xn|SP]
+        cmp r10d, 9
+        jae .ls_rcwp_chk
+        test r8d, r8d
+        jnz .ls_unk
+        xor edx, edx
+        cmp r10d, 1
+        je .ls_lse128_ok
+        mov edx, 1
+        cmp r10d, 3
+        je .ls_lse128_ok
+        mov edx, 2
+        cmp r10d, 8
+        jne .ls_unk
+    .ls_lse128_ok:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSE
+        lea eax, [edx * 4 + r9d + tbl.MN_LDCLRP]
+        jmp .ls_lse128_emit
+    .ls_rcwp_chk:
+        cmp r10d, 11
+        ja .ls_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_THE
+        // opc 9->clrp(3), 10->swpp(5), 11->setp(7)
+        mov eax, r10d
+        sub eax, 9
+        lea edx, [eax * 2 + 3]              // 3, 5, 7
+        shl r8d, 5                          // s*32
+        lea eax, [edx * 4 + r9d + tbl.MN_RCWCAS]
+        add eax, r8d
+    .ls_lse128_emit:
+        // Arm ARM: Rt != 31 && Rt2(Rs) != 31 for LSE128 / RCW*P
+        mov ecx, r12d
+        and ecx, 31
+        cmp ecx, 31
+        je .ls_unk
+        mov edx, r12d
+        shr edx, 16
+        and edx, 31
+        cmp edx, 31
+        je .ls_unk
+        mov word [rbx + t.A64Insn.mnemonic], ax
+        push rdx
+        mov eax, t.RC_X
+        call _add_reg
+        pop rcx
+        mov eax, t.RC_X
+        call _add_reg
+        jmp .ls_at_mem
 
     .ls_mte_tag:
         // size must be 3 (bits[31:30]==11)
@@ -4432,20 +4905,20 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // ---- LSE Atomics & RCPC LDAPR (V==0, bit24==0, bit21==1, bits[11:10]==00) ----
+    // ---- LSE Atomics, LSFE, THE_RCW, LS64 & RCPC LDAPR (bit24==0, bit21==1, bits[11:10]==00) ----
     .ls_atomic:
         test r9d, r9d
-        jnz .ls_unk
+        jnz .ls_lsfe
         // A=bit23, R=bit22, o3=bit15, opc=bits[14:12]
         mov eax, r12d
         shr eax, 12
         and eax, 15                         // o3:opc (0..15)
-        // Check RCPC LDAPR/B/H: o3:opc == 12 (0xC), A=1, R=0 (bits[23:22]==10), Rs==31
+        // Check RCPC LDAPR/B/H: o3:opc == 12 (0xC), A=1, R=0 (bits[23:22]==10)
         cmp eax, 12
         je .ls_rcpc_ldapr
-        // 0..7 = LDADD/LDCLR/LDEOR/LDSET/LDSMAX/LDSMIN/LDUMAX/LDUMIN, 8 = SWP
+        // Check THE_RCW (sz in {0,1}, opc in {9,10,11}) and LS64 (sz==3, A:R==0, opc in {9,10,11,13})
         cmp eax, 8
-        ja .ls_unk
+        ja .ls_rcw_ls64
         // Check LDAPR (o3=1, opc=000? No, LDAPR is in 0x38bfc000: size:111:000:10:1:11111:1100:00 => o3=1, opc=4, Rs=31, A=1, R=0!)
         // Wait: SWP is o3=1, opc=000 (eax==8).
         mov qword [rbx + t.A64Insn.feature], t.FEAT_LSE
@@ -4557,12 +5030,7 @@ if_arch x86_64
         mov ecx, r12d
         shr ecx, 22
         and ecx, 3
-        cmp ecx, 2                          // A=1, R=0
-        jne .ls_unk
-        mov ecx, r12d
-        shr ecx, 16
-        and ecx, 31
-        cmp ecx, 31                         // Rs==31
+        cmp ecx, 2                          // A=1, R=0 (Rs ignored per Arm ARM)
         jne .ls_unk
         mov qword [rbx + t.A64Insn.feature], t.FEAT_RCPC
         mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
@@ -4584,6 +5052,162 @@ if_arch x86_64
         mov eax, t.RC_X
     .ls_rcpc_go:
         mov word [rbx + t.A64Insn.mnemonic], dx
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+
+    .ls_lsfe:
+        // FEAT_LSFE (V=1, bit24=0, bit21=1, b11_10=00):
+        //   sz(r8d): 0=BF16(H), 1=FP16(H), 2=FP32(S), 3=FP64(D)
+        //   ar(bits23:22): 0=none, 1=L, 2=A, 3=AL
+        //   opc(bits15:12): 0,4,5,6,7 = LDBF/LDF*; 8,12,13,14,15 (A=0, Rt=31) = STBF/STF*
+        mov eax, r12d
+        shr eax, 12
+        and eax, 15                         // opc
+        mov ecx, eax
+        and ecx, 7                          // low 3 bits: 0=add, 4=max, 5=min, 6=maxnm, 7=minnm
+        xor edx, edx
+        test ecx, ecx
+        jz .ls_lsfe_op_ok
+        cmp ecx, 4
+        jb .ls_unk
+        lea edx, [ecx - 3]                  // 1..4
+    .ls_lsfe_op_ok:
+        mov r11d, r12d
+        shr r11d, 22
+        and r11d, 3                         // A:R
+        mov esi, t.RC_H
+        cmp r8d, 2
+        jb .ls_lsfe_rc
+        mov esi, t.RC_S
+        cmp r8d, 2
+        je .ls_lsfe_rc
+        mov esi, t.RC_D
+    .ls_lsfe_rc:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_LSFE
+        test eax, 8                         // bit 15: 0=LD, 1=ST
+        jnz .ls_lsfe_st
+        lea ecx, [edx * 4 + r11d + tbl.MN_LDBFADD]
+        test r8d, r8d
+        jz .ls_lsfe_ld_m
+        add ecx, 20                         // MN_LDFADD
+    .ls_lsfe_ld_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, esi
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        mov eax, esi
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_lsfe_st:
+        cmp r11d, 2
+        jae .ls_unk
+        mov ecx, r12d
+        and ecx, 31
+        cmp ecx, 31
+        jne .ls_unk
+        lea ecx, [edx * 2 + r11d + tbl.MN_STBFADD]
+        test r8d, r8d
+        jz .ls_lsfe_st_m
+        add ecx, 10                         // MN_STFADD
+    .ls_lsfe_st_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, esi
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+
+    .ls_rcw_ls64:
+        // eax = opc (9..15), r8d = sz (0..3)
+        mov r11d, r12d
+        shr r11d, 22
+        and r11d, 3                         // A:R
+        cmp r8d, 1
+        jbe .ls_the_rcw
+        cmp r8d, 3
+        jne .ls_unk
+        test r11d, r11d
+        jnz .ls_unk
+        // LS64: Rt must be even and <= 22 (8-reg group Rt..Rt+7)
+        mov ecx, r12d
+        and ecx, 31
+        test ecx, 1
+        jnz .ls_unk
+        cmp ecx, 22
+        ja .ls_unk
+        // opc=10 -> st64bv0, opc=11 -> st64bv, opc=9(Rs=31) -> st64b, opc=13(Rs=31) -> ld64b
+        cmp eax, 10
+        je .ls_st64bv0
+        cmp eax, 11
+        je .ls_st64bv
+        cmp eax, 9
+        je .ls_st64b
+        cmp eax, 13
+        jne .ls_unk
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        cmp ecx, 31
+        jne .ls_unk
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_LD64B
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_st64b:
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        cmp ecx, 31
+        jne .ls_unk
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_ST64B
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_st64bv0:
+        mov ecx, tbl.MN_ST64BV0
+        jmp .ls_st64bv_emit
+    .ls_st64bv:
+        mov ecx, tbl.MN_ST64BV
+    .ls_st64bv_emit:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        jmp .ls_at_mem
+    .ls_the_rcw:
+        // THE_RCW (0x38/0x78): opc in {9=clr(2), 10=swp(4), 11=set(6)}
+        cmp eax, 11
+        ja .ls_unk
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_THE
+        sub eax, 9
+        lea edx, [eax * 2 + 2]              // 2, 4, 6
+        shl r8d, 5                          // s*32
+        lea ecx, [edx * 4 + r11d + tbl.MN_RCWCAS]
+        add ecx, r8d
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
         mov ecx, r12d
         and ecx, 31
         call _add_reg

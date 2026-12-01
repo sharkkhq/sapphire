@@ -641,6 +641,11 @@ if_arch x86_64
         movzx edx, byte [rbx + t.A64Operand.arr]
         movzx r8d, byte [rbx + t.A64Operand.lane]
         call _fmt_reg
+        test word [rbx + t.A64Operand.flags], t.OPF_BANG
+        jz .fo_reg_sh
+        mov al, '!'
+        call _fmt_ch
+    .fo_reg_sh:
         movzx eax, byte [rbx + t.A64Operand.shift_type]
         test eax, eax
         jz .fo_done

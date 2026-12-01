@@ -926,7 +926,306 @@ MN_CASPT         = 919
 MN_CASPAT        = 920
 MN_CASPALT       = 921
 MN_CASPLT        = 922
-MN_COUNT         = 923
+MN_LDBFADD       = 923
+MN_LDBFADDL      = 924
+MN_LDBFADDA      = 925
+MN_LDBFADDAL     = 926
+MN_LDBFMAX       = 927
+MN_LDBFMAXL      = 928
+MN_LDBFMAXA      = 929
+MN_LDBFMAXAL     = 930
+MN_LDBFMIN       = 931
+MN_LDBFMINL      = 932
+MN_LDBFMINA      = 933
+MN_LDBFMINAL     = 934
+MN_LDBFMAXNM     = 935
+MN_LDBFMAXNML    = 936
+MN_LDBFMAXNMA    = 937
+MN_LDBFMAXNMAL   = 938
+MN_LDBFMINNM     = 939
+MN_LDBFMINNML    = 940
+MN_LDBFMINNMA    = 941
+MN_LDBFMINNMAL   = 942
+MN_LDFADD        = 943
+MN_LDFADDL       = 944
+MN_LDFADDA       = 945
+MN_LDFADDAL      = 946
+MN_LDFMAX        = 947
+MN_LDFMAXL       = 948
+MN_LDFMAXA       = 949
+MN_LDFMAXAL      = 950
+MN_LDFMIN        = 951
+MN_LDFMINL       = 952
+MN_LDFMINA       = 953
+MN_LDFMINAL      = 954
+MN_LDFMAXNM      = 955
+MN_LDFMAXNML     = 956
+MN_LDFMAXNMA     = 957
+MN_LDFMAXNMAL    = 958
+MN_LDFMINNM      = 959
+MN_LDFMINNML     = 960
+MN_LDFMINNMA     = 961
+MN_LDFMINNMAL    = 962
+MN_STBFADD       = 963
+MN_STBFADDL      = 964
+MN_STBFMAX       = 965
+MN_STBFMAXL      = 966
+MN_STBFMIN       = 967
+MN_STBFMINL      = 968
+MN_STBFMAXNM     = 969
+MN_STBFMAXNML    = 970
+MN_STBFMINNM     = 971
+MN_STBFMINNML    = 972
+MN_STFADD        = 973
+MN_STFADDL       = 974
+MN_STFMAX        = 975
+MN_STFMAXL       = 976
+MN_STFMIN        = 977
+MN_STFMINL       = 978
+MN_STFMAXNM      = 979
+MN_STFMAXNML     = 980
+MN_STFMINNM      = 981
+MN_STFMINNML     = 982
+MN_LDTADD        = 983
+MN_LDTADDL       = 984
+MN_LDTADDA       = 985
+MN_LDTADDAL      = 986
+MN_LDTCLR        = 987
+MN_LDTCLRL       = 988
+MN_LDTCLRA       = 989
+MN_LDTCLRAL      = 990
+MN_LDTSET        = 991
+MN_LDTSETL       = 992
+MN_LDTSETA       = 993
+MN_LDTSETAL      = 994
+MN_SWPT          = 995
+MN_SWPTL         = 996
+MN_SWPTA         = 997
+MN_SWPTAL        = 998
+MN_STTADD        = 999
+MN_STTADDL       = 1000
+MN_STTCLR        = 1001
+MN_STTCLRL       = 1002
+MN_STTSET        = 1003
+MN_STTSETL       = 1004
+MN_LDCLRP        = 1005
+MN_LDCLRPL       = 1006
+MN_LDCLRPA       = 1007
+MN_LDCLRPAL      = 1008
+MN_LDSETP        = 1009
+MN_LDSETPL       = 1010
+MN_LDSETPA       = 1011
+MN_LDSETPAL      = 1012
+MN_SWPP          = 1013
+MN_SWPPL         = 1014
+MN_SWPPA         = 1015
+MN_SWPPAL        = 1016
+MN_RCWCAS        = 1017
+MN_RCWCASL       = 1018
+MN_RCWCASA       = 1019
+MN_RCWCASAL      = 1020
+MN_RCWCASP       = 1021
+MN_RCWCASPL      = 1022
+MN_RCWCASPA      = 1023
+MN_RCWCASPAL     = 1024
+MN_RCWCLR        = 1025
+MN_RCWCLRL       = 1026
+MN_RCWCLRA       = 1027
+MN_RCWCLRAL      = 1028
+MN_RCWCLRP       = 1029
+MN_RCWCLRPL      = 1030
+MN_RCWCLRPA      = 1031
+MN_RCWCLRPAL     = 1032
+MN_RCWSWP        = 1033
+MN_RCWSWPL       = 1034
+MN_RCWSWPA       = 1035
+MN_RCWSWPAL      = 1036
+MN_RCWSWPP       = 1037
+MN_RCWSWPPL      = 1038
+MN_RCWSWPPA      = 1039
+MN_RCWSWPPAL     = 1040
+MN_RCWSET        = 1041
+MN_RCWSETL       = 1042
+MN_RCWSETA       = 1043
+MN_RCWSETAL      = 1044
+MN_RCWSETP       = 1045
+MN_RCWSETPL      = 1046
+MN_RCWSETPA      = 1047
+MN_RCWSETPAL     = 1048
+MN_RCWSCAS       = 1049
+MN_RCWSCASL      = 1050
+MN_RCWSCASA      = 1051
+MN_RCWSCASAL     = 1052
+MN_RCWSCASP      = 1053
+MN_RCWSCASPL     = 1054
+MN_RCWSCASPA     = 1055
+MN_RCWSCASPAL    = 1056
+MN_RCWSCLR       = 1057
+MN_RCWSCLRL      = 1058
+MN_RCWSCLRA      = 1059
+MN_RCWSCLRAL     = 1060
+MN_RCWSCLRP      = 1061
+MN_RCWSCLRPL     = 1062
+MN_RCWSCLRPA     = 1063
+MN_RCWSCLRPAL    = 1064
+MN_RCWSSWP       = 1065
+MN_RCWSSWPL      = 1066
+MN_RCWSSWPA      = 1067
+MN_RCWSSWPAL     = 1068
+MN_RCWSSWPP      = 1069
+MN_RCWSSWPPL     = 1070
+MN_RCWSSWPPA     = 1071
+MN_RCWSSWPPAL    = 1072
+MN_RCWSSET       = 1073
+MN_RCWSSETL      = 1074
+MN_RCWSSETA      = 1075
+MN_RCWSSETAL     = 1076
+MN_RCWSSETP      = 1077
+MN_RCWSSETPL     = 1078
+MN_RCWSSETPA     = 1079
+MN_RCWSSETPAL    = 1080
+MN_LDIAPP        = 1081
+MN_STILP         = 1082
+MN_LDAP          = 1083
+MN_LDAPP         = 1084
+MN_STLP          = 1085
+MN_LD64B         = 1086
+MN_ST64B         = 1087
+MN_ST64BV        = 1088
+MN_ST64BV0       = 1089
+MN_CPYFP         = 1090
+MN_CPYFPWT       = 1091
+MN_CPYFPRT       = 1092
+MN_CPYFPT        = 1093
+MN_CPYFPWN       = 1094
+MN_CPYFPWTWN     = 1095
+MN_CPYFPRTWN     = 1096
+MN_CPYFPTWN      = 1097
+MN_CPYFPRN       = 1098
+MN_CPYFPWTRN     = 1099
+MN_CPYFPRTRN     = 1100
+MN_CPYFPTRN      = 1101
+MN_CPYFPN        = 1102
+MN_CPYFPWTN      = 1103
+MN_CPYFPRTN      = 1104
+MN_CPYFPTN       = 1105
+MN_CPYFM         = 1106
+MN_CPYFMWT       = 1107
+MN_CPYFMRT       = 1108
+MN_CPYFMT        = 1109
+MN_CPYFMWN       = 1110
+MN_CPYFMWTWN     = 1111
+MN_CPYFMRTWN     = 1112
+MN_CPYFMTWN      = 1113
+MN_CPYFMRN       = 1114
+MN_CPYFMWTRN     = 1115
+MN_CPYFMRTRN     = 1116
+MN_CPYFMTRN      = 1117
+MN_CPYFMN        = 1118
+MN_CPYFMWTN      = 1119
+MN_CPYFMRTN      = 1120
+MN_CPYFMTN       = 1121
+MN_CPYFE         = 1122
+MN_CPYFEWT       = 1123
+MN_CPYFERT       = 1124
+MN_CPYFET        = 1125
+MN_CPYFEWN       = 1126
+MN_CPYFEWTWN     = 1127
+MN_CPYFERTWN     = 1128
+MN_CPYFETWN      = 1129
+MN_CPYFERN       = 1130
+MN_CPYFEWTRN     = 1131
+MN_CPYFERTRN     = 1132
+MN_CPYFETRN      = 1133
+MN_CPYFEN        = 1134
+MN_CPYFEWTN      = 1135
+MN_CPYFERTN      = 1136
+MN_CPYFETN       = 1137
+MN_SETP          = 1138
+MN_SETPT         = 1139
+MN_SETPN         = 1140
+MN_SETPTN        = 1141
+MN_SETM          = 1142
+MN_SETMT         = 1143
+MN_SETMN         = 1144
+MN_SETMTN        = 1145
+MN_SETE          = 1146
+MN_SETET         = 1147
+MN_SETEN         = 1148
+MN_SETETN        = 1149
+MN_CPYP          = 1150
+MN_CPYPWT        = 1151
+MN_CPYPRT        = 1152
+MN_CPYPT         = 1153
+MN_CPYPWN        = 1154
+MN_CPYPWTWN      = 1155
+MN_CPYPRTWN      = 1156
+MN_CPYPTWN       = 1157
+MN_CPYPRN        = 1158
+MN_CPYPWTRN      = 1159
+MN_CPYPRTRN      = 1160
+MN_CPYPTRN       = 1161
+MN_CPYPN         = 1162
+MN_CPYPWTN       = 1163
+MN_CPYPRTN       = 1164
+MN_CPYPTN        = 1165
+MN_CPYM          = 1166
+MN_CPYMWT        = 1167
+MN_CPYMRT        = 1168
+MN_CPYMT         = 1169
+MN_CPYMWN        = 1170
+MN_CPYMWTWN      = 1171
+MN_CPYMRTWN      = 1172
+MN_CPYMTWN       = 1173
+MN_CPYMRN        = 1174
+MN_CPYMWTRN      = 1175
+MN_CPYMRTRN      = 1176
+MN_CPYMTRN       = 1177
+MN_CPYMN         = 1178
+MN_CPYMWTN       = 1179
+MN_CPYMRTN       = 1180
+MN_CPYMTN        = 1181
+MN_CPYE          = 1182
+MN_CPYEWT        = 1183
+MN_CPYERT        = 1184
+MN_CPYET         = 1185
+MN_CPYEWN        = 1186
+MN_CPYEWTWN      = 1187
+MN_CPYERTWN      = 1188
+MN_CPYETWN       = 1189
+MN_CPYERN        = 1190
+MN_CPYEWTRN      = 1191
+MN_CPYERTRN      = 1192
+MN_CPYETRN       = 1193
+MN_CPYEN         = 1194
+MN_CPYEWTN       = 1195
+MN_CPYERTN       = 1196
+MN_CPYETN        = 1197
+MN_SETGP         = 1198
+MN_SETGPT        = 1199
+MN_SETGPN        = 1200
+MN_SETGPTN       = 1201
+MN_SETGM         = 1202
+MN_SETGMT        = 1203
+MN_SETGMN        = 1204
+MN_SETGMTN       = 1205
+MN_SETGE         = 1206
+MN_SETGET        = 1207
+MN_SETGEN        = 1208
+MN_SETGETN       = 1209
+MN_SETGOP        = 1210
+MN_SETGOPT       = 1211
+MN_SETGOPN       = 1212
+MN_SETGOPTN      = 1213
+MN_SETGOM        = 1214
+MN_SETGOMT       = 1215
+MN_SETGOMN       = 1216
+MN_SETGOMTN      = 1217
+MN_SETGOE        = 1218
+MN_SETGOET       = 1219
+MN_SETGOEN       = 1220
+MN_SETGOETN      = 1221
+MN_COUNT         = 1222
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1015,6 +1314,31 @@ region rodata
         word 5694, 5699, 5704, 5710, 5716, 5722, 5728, 5735, 5742, 5747, 5753, 5760
         word 5766, 5772
         word 5777, 5783, 5790, 5798
+        word 5805, 5813, 5822, 5831, 5841, 5849, 5858, 5867, 5877, 5885, 5894, 5903
+        word 5913, 5923, 5934, 5945, 5957, 5967, 5978, 5989, 6001, 6008, 6016, 6024
+        word 6033, 6040, 6048, 6056, 6065, 6072, 6080, 6088, 6097, 6106, 6116, 6126
+        word 6137, 6146, 6156, 6166, 6177, 6185, 6194, 6202, 6211, 6219, 6228, 6238
+        word 6249, 6259, 6270, 6277, 6285, 6292, 6300, 6307, 6315, 6324, 6334, 6343
+        word 6353, 6360, 6368, 6376, 6385, 6392, 6400, 6408, 6417, 6424, 6432, 6440
+        word 6449, 6454, 6460, 6466, 6473, 6480, 6488, 6495, 6503, 6510, 6518, 6525
+        word 6533, 6541, 6550, 6557, 6565, 6573, 6582, 6587, 6593, 6599, 6606, 6613
+        word 6621, 6629, 6638, 6646, 6655, 6664, 6674, 6681, 6689, 6697, 6706, 6714
+        word 6723, 6732, 6742, 6749, 6757, 6765, 6774, 6782, 6791, 6800, 6810, 6817
+        word 6825, 6833, 6842, 6850, 6859, 6868, 6878, 6886, 6895, 6904, 6914, 6923
+        word 6933, 6943, 6954, 6962, 6971, 6980, 6990, 6999, 7009, 7019, 7030, 7038
+        word 7047, 7056, 7066, 7075, 7085, 7095, 7106, 7114, 7123, 7132, 7142, 7151
+        word 7161, 7171, 7182, 7189, 7195, 7200, 7206, 7211, 7217, 7223, 7230, 7238
+        word 7244, 7252, 7260, 7267, 7275, 7285, 7295, 7304, 7312, 7322, 7332, 7341
+        word 7348, 7357, 7366, 7374, 7380, 7388, 7396, 7403, 7411, 7421, 7431, 7440
+        word 7448, 7458, 7468, 7477, 7484, 7493, 7502, 7510, 7516, 7524, 7532, 7539
+        word 7547, 7557, 7567, 7576, 7584, 7594, 7604, 7613, 7620, 7629, 7638, 7646
+        word 7651, 7657, 7663, 7670, 7675, 7681, 7687, 7694, 7699, 7705, 7711, 7718
+        word 7723, 7730, 7737, 7743, 7750, 7759, 7768, 7776, 7783, 7792, 7801, 7809
+        word 7815, 7823, 7831, 7838, 7843, 7850, 7857, 7863, 7870, 7879, 7888, 7896
+        word 7903, 7912, 7921, 7929, 7935, 7943, 7951, 7958, 7963, 7970, 7977, 7983
+        word 7990, 7999, 8008, 8016, 8023, 8032, 8041, 8049, 8055, 8063, 8071, 8078
+        word 8084, 8091, 8098, 8106, 8112, 8119, 8126, 8134, 8140, 8147, 8154, 8162
+        word 8169, 8177, 8185, 8194, 8201, 8209, 8217, 8226, 8233, 8241, 8249
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1172,6 +1496,56 @@ region rodata
         byte "ldatxr", 0, "stltxr", 0, "cast", 0, "casat", 0, "casalt", 0, "caslt", 0
         byte "ldap1", 0, "stl1", 0
         byte "caspt", 0, "caspat", 0, "caspalt", 0, "casplt", 0
+        byte "ldbfadd", 0, "ldbfaddl", 0, "ldbfadda", 0, "ldbfaddal", 0, "ldbfmax", 0, "ldbfmaxl", 0
+        byte "ldbfmaxa", 0, "ldbfmaxal", 0, "ldbfmin", 0, "ldbfminl", 0, "ldbfmina", 0, "ldbfminal", 0
+        byte "ldbfmaxnm", 0, "ldbfmaxnml", 0, "ldbfmaxnma", 0, "ldbfmaxnmal", 0, "ldbfminnm", 0, "ldbfminnml", 0
+        byte "ldbfminnma", 0, "ldbfminnmal", 0, "ldfadd", 0, "ldfaddl", 0, "ldfadda", 0, "ldfaddal", 0
+        byte "ldfmax", 0, "ldfmaxl", 0, "ldfmaxa", 0, "ldfmaxal", 0, "ldfmin", 0, "ldfminl", 0
+        byte "ldfmina", 0, "ldfminal", 0, "ldfmaxnm", 0, "ldfmaxnml", 0, "ldfmaxnma", 0, "ldfmaxnmal", 0
+        byte "ldfminnm", 0, "ldfminnml", 0, "ldfminnma", 0, "ldfminnmal", 0, "stbfadd", 0, "stbfaddl", 0
+        byte "stbfmax", 0, "stbfmaxl", 0, "stbfmin", 0, "stbfminl", 0, "stbfmaxnm", 0, "stbfmaxnml", 0
+        byte "stbfminnm", 0, "stbfminnml", 0, "stfadd", 0, "stfaddl", 0, "stfmax", 0, "stfmaxl", 0
+        byte "stfmin", 0, "stfminl", 0, "stfmaxnm", 0, "stfmaxnml", 0, "stfminnm", 0, "stfminnml", 0
+        byte "ldtadd", 0, "ldtaddl", 0, "ldtadda", 0, "ldtaddal", 0, "ldtclr", 0, "ldtclrl", 0
+        byte "ldtclra", 0, "ldtclral", 0, "ldtset", 0, "ldtsetl", 0, "ldtseta", 0, "ldtsetal", 0
+        byte "swpt", 0, "swptl", 0, "swpta", 0, "swptal", 0, "sttadd", 0, "sttaddl", 0
+        byte "sttclr", 0, "sttclrl", 0, "sttset", 0, "sttsetl", 0, "ldclrp", 0, "ldclrpl", 0
+        byte "ldclrpa", 0, "ldclrpal", 0, "ldsetp", 0, "ldsetpl", 0, "ldsetpa", 0, "ldsetpal", 0
+        byte "swpp", 0, "swppl", 0, "swppa", 0, "swppal", 0, "rcwcas", 0, "rcwcasl", 0
+        byte "rcwcasa", 0, "rcwcasal", 0, "rcwcasp", 0, "rcwcaspl", 0, "rcwcaspa", 0, "rcwcaspal", 0
+        byte "rcwclr", 0, "rcwclrl", 0, "rcwclra", 0, "rcwclral", 0, "rcwclrp", 0, "rcwclrpl", 0
+        byte "rcwclrpa", 0, "rcwclrpal", 0, "rcwswp", 0, "rcwswpl", 0, "rcwswpa", 0, "rcwswpal", 0
+        byte "rcwswpp", 0, "rcwswppl", 0, "rcwswppa", 0, "rcwswppal", 0, "rcwset", 0, "rcwsetl", 0
+        byte "rcwseta", 0, "rcwsetal", 0, "rcwsetp", 0, "rcwsetpl", 0, "rcwsetpa", 0, "rcwsetpal", 0
+        byte "rcwscas", 0, "rcwscasl", 0, "rcwscasa", 0, "rcwscasal", 0, "rcwscasp", 0, "rcwscaspl", 0
+        byte "rcwscaspa", 0, "rcwscaspal", 0, "rcwsclr", 0, "rcwsclrl", 0, "rcwsclra", 0, "rcwsclral", 0
+        byte "rcwsclrp", 0, "rcwsclrpl", 0, "rcwsclrpa", 0, "rcwsclrpal", 0, "rcwsswp", 0, "rcwsswpl", 0
+        byte "rcwsswpa", 0, "rcwsswpal", 0, "rcwsswpp", 0, "rcwsswppl", 0, "rcwsswppa", 0, "rcwsswppal", 0
+        byte "rcwsset", 0, "rcwssetl", 0, "rcwsseta", 0, "rcwssetal", 0, "rcwssetp", 0, "rcwssetpl", 0
+        byte "rcwssetpa", 0, "rcwssetpal", 0, "ldiapp", 0, "stilp", 0, "ldap", 0, "ldapp", 0
+        byte "stlp", 0, "ld64b", 0, "st64b", 0, "st64bv", 0, "st64bv0", 0, "cpyfp", 0
+        byte "cpyfpwt", 0, "cpyfprt", 0, "cpyfpt", 0, "cpyfpwn", 0, "cpyfpwtwn", 0, "cpyfprtwn", 0
+        byte "cpyfptwn", 0, "cpyfprn", 0, "cpyfpwtrn", 0, "cpyfprtrn", 0, "cpyfptrn", 0, "cpyfpn", 0
+        byte "cpyfpwtn", 0, "cpyfprtn", 0, "cpyfptn", 0, "cpyfm", 0, "cpyfmwt", 0, "cpyfmrt", 0
+        byte "cpyfmt", 0, "cpyfmwn", 0, "cpyfmwtwn", 0, "cpyfmrtwn", 0, "cpyfmtwn", 0, "cpyfmrn", 0
+        byte "cpyfmwtrn", 0, "cpyfmrtrn", 0, "cpyfmtrn", 0, "cpyfmn", 0, "cpyfmwtn", 0, "cpyfmrtn", 0
+        byte "cpyfmtn", 0, "cpyfe", 0, "cpyfewt", 0, "cpyfert", 0, "cpyfet", 0, "cpyfewn", 0
+        byte "cpyfewtwn", 0, "cpyfertwn", 0, "cpyfetwn", 0, "cpyfern", 0, "cpyfewtrn", 0, "cpyfertrn", 0
+        byte "cpyfetrn", 0, "cpyfen", 0, "cpyfewtn", 0, "cpyfertn", 0, "cpyfetn", 0, "setp", 0
+        byte "setpt", 0, "setpn", 0, "setptn", 0, "setm", 0, "setmt", 0, "setmn", 0
+        byte "setmtn", 0, "sete", 0, "setet", 0, "seten", 0, "setetn", 0, "cpyp", 0
+        byte "cpypwt", 0, "cpyprt", 0, "cpypt", 0, "cpypwn", 0, "cpypwtwn", 0, "cpyprtwn", 0
+        byte "cpyptwn", 0, "cpyprn", 0, "cpypwtrn", 0, "cpyprtrn", 0, "cpyptrn", 0, "cpypn", 0
+        byte "cpypwtn", 0, "cpyprtn", 0, "cpyptn", 0, "cpym", 0, "cpymwt", 0, "cpymrt", 0
+        byte "cpymt", 0, "cpymwn", 0, "cpymwtwn", 0, "cpymrtwn", 0, "cpymtwn", 0, "cpymrn", 0
+        byte "cpymwtrn", 0, "cpymrtrn", 0, "cpymtrn", 0, "cpymn", 0, "cpymwtn", 0, "cpymrtn", 0
+        byte "cpymtn", 0, "cpye", 0, "cpyewt", 0, "cpyert", 0, "cpyet", 0, "cpyewn", 0
+        byte "cpyewtwn", 0, "cpyertwn", 0, "cpyetwn", 0, "cpyern", 0, "cpyewtrn", 0, "cpyertrn", 0
+        byte "cpyetrn", 0, "cpyen", 0, "cpyewtn", 0, "cpyertn", 0, "cpyetn", 0, "setgp", 0
+        byte "setgpt", 0, "setgpn", 0, "setgptn", 0, "setgm", 0, "setgmt", 0, "setgmn", 0
+        byte "setgmtn", 0, "setge", 0, "setget", 0, "setgen", 0, "setgetn", 0, "setgop", 0
+        byte "setgopt", 0, "setgopn", 0, "setgoptn", 0, "setgom", 0, "setgomt", 0, "setgomn", 0
+        byte "setgomtn", 0, "setgoe", 0, "setgoet", 0, "setgoen", 0, "setgoetn", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0
@@ -1336,6 +1710,18 @@ region rodata
     tbl_hint_arg_pool:
         byte "", 0, "csync", 0, "dsync", 0, "r", 0, "c", 0, "j", 0
         byte "jc", 0, "x16", 0, "keep", 0, "strm", 0, "ph", 0
+    align 2
+    tbl_mops:
+        word 1090, 1091, 1092, 1093, 1094, 1095, 1096, 1097, 1098, 1099, 1100, 1101, 1102, 1103, 1104, 1105
+        word 1106, 1107, 1108, 1109, 1110, 1111, 1112, 1113, 1114, 1115, 1116, 1117, 1118, 1119, 1120, 1121
+        word 1122, 1123, 1124, 1125, 1126, 1127, 1128, 1129, 1130, 1131, 1132, 1133, 1134, 1135, 1136, 1137
+        word 1138, 1139, 1140, 1141, 1142, 1143, 1144, 1145, 1146, 1147, 1148, 1149, 0, 0, 0, 0
+        word 1150, 1151, 1152, 1153, 1154, 1155, 1156, 1157, 1158, 1159, 1160, 1161, 1162, 1163, 1164, 1165
+        word 1166, 1167, 1168, 1169, 1170, 1171, 1172, 1173, 1174, 1175, 1176, 1177, 1178, 1179, 1180, 1181
+        word 1182, 1183, 1184, 1185, 1186, 1187, 1188, 1189, 1190, 1191, 1192, 1193, 1194, 1195, 1196, 1197
+        word 1198, 1199, 1200, 1201, 1202, 1203, 1204, 1205, 1206, 1207, 1208, 1209, 0, 0, 0, 0
+    tbl_setgo:
+        word 1210, 1211, 1212, 1213, 1214, 1215, 1216, 1217, 1218, 1219, 1220, 1221
     align 2
     tbl_sysreg_enc:
         word 2, 4, 5, 6, 7, 12, 13, 14, 15, 16, 18, 20
