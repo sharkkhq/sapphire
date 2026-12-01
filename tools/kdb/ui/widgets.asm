@@ -161,21 +161,23 @@ S_VT_COUNTERS_LEN = 8
 s_vt_contract:  byte "Contract (.kdbg)"
 S_VT_CONTRACT_LEN = 16
 
-// Reg format labels
-s_rf_hex:       byte "[HEX64]"
-s_rf_u32:       byte "[U32]  "
-s_rf_f32:       byte "[F32]  "
-s_rf_u8:        byte "[U8]   "
+// Reg format labels (contiguous 7-byte table under one label for --gc)
+s_rf_hex:
+    byte "[HEX64]"
+    byte "[U32]  "
+    byte "[F32]  "
+    byte "[U8]   "
 
 // Address space labels (fixed 8B)
 wid_space_names:
     byte "UNKNOWN ", "CPU_VIRT", "CPU_PHYS", "GST_PHYS"
     byte "MMIO_BAR", "GPU_VIRT", "GPU_LDS ", "GPU_SCR "
 
-// Memory header labels
-s_mf_hex:       byte " HEX+ASCII"
-s_mf_u32:       byte " U32      "
-s_mf_u64:       byte " U64      "
+// Memory header labels (contiguous 10-byte table under one label for --gc)
+s_mf_hex:
+    byte " HEX+ASCII"
+    byte " U32      "
+    byte " U64      "
 s_unk_pair:     byte "??"
 
 // Packet header
@@ -463,7 +465,7 @@ wid_draw_box:
     mov r9, term.ATTR_BOLD
     shl r9, 32
     or r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
 .wdb_done:
@@ -607,7 +609,7 @@ wid_render_source:
     sub eax, 2
     shl rax, 48
     mov r9, rax
-    or r9d, r13d
+    or r9, r13
     call term.term_put_str
 
     // Emit disassembly at x+13
@@ -634,7 +636,7 @@ wid_render_source:
     mov r9, r15
     shl r9, 32
     or r9, rax
-    or r9d, r13d
+    or r9, r13
     call term.term_put_str
 
     // Emit provenance line/source at x+42 if room
@@ -680,7 +682,7 @@ wid_render_source:
     sub eax, 42
     shl rax, 48
     mov r9, rax
-    or r9d, r13d
+    or r9, r13
     call term.term_put_str
 
 .wrs_next:
@@ -760,7 +762,7 @@ wid_render_regs:
     mov r8d, term.COL_FG_ACCENT
     mov r9, 7
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
 .wrr_rows:
@@ -823,7 +825,7 @@ wid_render_regs:
     mov r8d, term.COL_FG_ACCENT
     mov r9, 7
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Register value at ix+9
@@ -846,7 +848,7 @@ wid_render_regs:
     mov r9, r15
     shl r9, 32
     or r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
 .wrr_next:
@@ -925,7 +927,7 @@ wid_render_mem:
     mov rax, term.ATTR_BOLD
     shl rax, 32
     or r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     mov r8, qword [rsp + 32]
@@ -948,7 +950,7 @@ wid_render_mem:
     mov r8d, term.COL_FG_DIM
     mov r9, 10
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Data rows: 1..inner_h-1
@@ -985,7 +987,7 @@ wid_render_mem:
     mov r8d, term.COL_FG_ACCENT
     mov r9, 10
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Render 16 bytes with explicit unknown ('??' in COL_FG_MAG + ATTR_DIM)
@@ -994,10 +996,10 @@ wid_render_mem:
 .wrm_blp:
     cmp r13d, 16
     jae .wrm_ascii
-    mov eax, r13d
-    imul eax, 3
-    add eax, 11                     // col offset
-    lea ecx, [eax + 2]
+    mov ebp, r13d
+    imul ebp, 3
+    add ebp, 11                     // col offset (callee-saved across wid_fmt_hex8)
+    lea ecx, [ebp + 2]
     cmp ecx, dword [rsp + 48]
     ja .wrm_next_row
 
@@ -1021,7 +1023,7 @@ wid_render_mem:
     mov rsi, rcx
     shl rsi, 32
     mov ecx, dword [rsp + 40]
-    add ecx, eax
+    add ecx, ebp
     or rsi, rcx
     lea rdx, [rsp + 128]
     mov ecx, 2
@@ -1030,7 +1032,7 @@ wid_render_mem:
     mov rax, r15
     shl rax, 32
     or r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
     inc r13d
     jmp .wrm_blp
@@ -1139,7 +1141,7 @@ wid_render_packets:
     mov eax, dword [rsp + 48]
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     mov r12d, 1
@@ -1184,7 +1186,7 @@ wid_render_packets:
     mov eax, dword [rsp + 48]
     shl rax, 48
     mov r9, rax
-    or r9d, r14d
+    or r9, r14
     call term.term_put_str
 
     inc r12d
@@ -1206,7 +1208,7 @@ wid_render_packets:
     mov eax, dword [rsp + 48]
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
 .wrp_done:
@@ -1340,7 +1342,7 @@ wid_render_timeline:
     mov eax, dword [rsp + 48]
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Find max total_count across plot_w buckets for scaling
@@ -1387,7 +1389,7 @@ wid_render_timeline:
     mov r8d, term.COL_FG_ACCENT
     mov r9, 8
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Plot columns x = 0..plot_w-1
@@ -1525,7 +1527,7 @@ wid_render_events:
     mov eax, dword [rsp + 48]
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     mov r12d, 1
@@ -1611,7 +1613,7 @@ wid_render_events:
     mov eax, dword [rsp + 48]
     shl rax, 48
     mov r9, rax
-    or r9d, r13d
+    or r9, r13
     call term.term_put_str
 
     inc r12d
@@ -1711,7 +1713,7 @@ wid_render_counters:
     mov r8d, term.COL_FG_ACCENT
     mov r9, 8
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Compute per-track max across plot_w
@@ -1794,7 +1796,7 @@ wid_render_counters:
     mov r8d, term.COL_FG_WARN
     mov r9, 10
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     inc r12d
@@ -1871,7 +1873,7 @@ wid_render_contract:
     mov r8d, term.COL_FG_DIM
     mov r9, 11
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     mov ecx, dword [rsp + 64 + mdl.UiContractInfo.sym_name_len]
@@ -1892,7 +1894,7 @@ wid_render_contract:
     mov r9, term.ATTR_BOLD
     shl r9, 32
     or r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
 .wrct_row1:
@@ -1909,7 +1911,7 @@ wid_render_contract:
     mov r8d, term.COL_FG_DIM
     mov r9, 11
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     mov eax, dword [rsp + 64 + mdl.UiContractInfo.check_status]
@@ -1950,7 +1952,7 @@ wid_render_contract:
     sub eax, 11
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     cmp dword [rsp + 64 + mdl.UiContractInfo.has_contract], 0
@@ -1971,7 +1973,7 @@ wid_render_contract:
     mov r8d, term.COL_FG_DIM
     mov r9, 11
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.in_gp]
@@ -1991,7 +1993,7 @@ wid_render_contract:
     sub eax, 11
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Row 3: out_gp
@@ -2009,7 +2011,7 @@ wid_render_contract:
     mov r8d, term.COL_FG_DIM
     mov r9, 11
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.out_gp]
@@ -2029,7 +2031,7 @@ wid_render_contract:
     sub eax, 11
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Row 4: clob_gp
@@ -2047,7 +2049,7 @@ wid_render_contract:
     mov r8d, term.COL_FG_DIM
     mov r9, 11
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.clob_gp]
@@ -2067,7 +2069,7 @@ wid_render_contract:
     sub eax, 11
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
     // Row 5: stack_max
@@ -2085,7 +2087,7 @@ wid_render_contract:
     mov r8d, term.COL_FG_DIM
     mov r9, 11
     shl r9, 48
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
     lea rdi, [rsp + 272]
     mov rsi, qword [rsp + 64 + mdl.UiContractInfo.stack_max]
@@ -2105,7 +2107,7 @@ wid_render_contract:
     sub eax, 11
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG
+    or r9, term.COL_BG
     call term.term_put_str
 
 .wrct_done:

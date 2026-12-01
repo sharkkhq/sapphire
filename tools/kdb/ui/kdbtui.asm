@@ -20,6 +20,7 @@ import "../trace/io.asm" as io
 import "../trace/crc.asm" as crc
 import "../trace/lz4.asm" as lz4
 import "../trace/codecs.asm" as codecs
+import "../trace/writer.asm" as wr
 import "../trace/reader.asm" as rdr
 import "../trace/index.asm" as idx
 import "../trace/linux_io.asm" as lio
@@ -69,6 +70,7 @@ s_f_khd:        byte "--khd", 0
 s_f_pm4:        byte "--pm4", 0
 s_f_256:        byte "--256", 0
 s_f_bench:      byte "--bench", 0
+s_f_gen:        byte "--gen-ktr", 0
 s_f_help:       byte "--help", 0
 
 s_usage:        byte "Usage: kdbtui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--256] [--bench]", 10, 0
@@ -183,12 +185,21 @@ contract run_bench
     stack_net 0
 end
 
+contract run_gen_ktr
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 5600
+    stack_net 0
+end
+
 // ---- Code ----
 emit linux.text
 emit linux.ipc
 emit crc.text
 emit lz4.text
 emit codecs.text
+emit wr.text
 emit rdr.text
 emit idx.text
 emit lio.text
@@ -597,6 +608,209 @@ run_bench:
     pop rbx
     ret
 
+// run_gen_ktr(rdi=ktr_path, rsi=kidx_path, rdx=num_events) -> rax=0 ok, <0 err
+// Generates a deterministic columnar KTR v1 trace + KIDX sidecar for offline/benchmark testing.
+run_gen_ktr:
+    push rbx
+    push rbp
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 464
+    // [rsp+0..127]=KtrWriter, [rsp+128..191]=KtrWriterCfg, [rsp+192..255]=KtrEvent
+    // [rsp+256..271]=KtrLinuxFile(ktr), [rsp+272..287]=KtrLinuxFile(kidx)
+    // [rsp+288..383]=KtrReader, [rsp+384]=ktr_path, [rsp+392]=kidx_path, [rsp+400]=num_events
+    // [rsp+408]=ev_buf, [rsp+416]=enc_buf, [rsp+424]=work_buf
+    mov qword [rsp + 384], rdi
+    mov qword [rsp + 392], rsi
+    mov qword [rsp + 400], rdx
+
+    // Allocate buffers: ev_buf (1 MiB = 16384 events), enc_buf (2 MiB), work_buf (64 MiB for up to 1e8 events!)
+    mov rdi, 1048576
+    call lio.ktr_linux_mmap_anon
+    mov qword [rsp + 408], rax
+    mov rdi, 2097152
+    call lio.ktr_linux_mmap_anon
+    mov qword [rsp + 416], rax
+    mov rdi, 67108864
+    call lio.ktr_linux_mmap_anon
+    mov qword [rsp + 424], rax
+
+    // Open KTR file for create+trunc
+    mov rdi, qword [rsp + 384]
+    mov esi, 1
+    call lio.ktr_linux_open
+    test rax, rax
+    js .gk_err
+    mov qword [rsp + 256 + lio.KtrLinuxFile.fd], rax
+    mov qword [rsp + 256 + lio.KtrLinuxFile.write_pos], 0
+
+    // Setup KtrWriterCfg at [rsp+128]
+    lea rax, [rel lio.ktr_linux_io_vtable]
+    mov qword [rsp + 128 + wr.KtrWriterCfg.io_vtable], rax
+    lea rax, [rsp + 256]
+    mov qword [rsp + 128 + wr.KtrWriterCfg.io_ctx], rax
+    mov rax, qword [rsp + 408]
+    mov qword [rsp + 128 + wr.KtrWriterCfg.ev_buf], rax
+    mov rax, qword [rsp + 416]
+    mov qword [rsp + 128 + wr.KtrWriterCfg.enc_buf], rax
+    mov qword [rsp + 128 + wr.KtrWriterCfg.enc_cap], 2097152
+    mov rax, 0x4B44425455490001
+    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_lo], rax
+    mov rax, 0x2026113000000001
+    mov qword [rsp + 128 + wr.KtrWriterCfg.session_id_hi], rax
+    mov dword [rsp + 128 + wr.KtrWriterCfg.ev_cap], 16384
+    mov dword [rsp + 128 + wr.KtrWriterCfg.codec_mode], fmt.KTR_CODEC_COLUMNAR
+
+    mov rdi, rsp
+    lea rsi, [rsp + 128]
+    call wr.ktr_writer_init
+    test rax, rax
+    js .gk_err
+
+    // Generate deterministic events i = 0 .. num_events - 1
+    xor r12d, r12d                  // seq
+    mov r13, 1000                   // tick
+    mov r14, qword [rsp + 400]      // num_events
+    mov r15, 0x123456789ABCDEF1     // xorshift64 state
+.gk_loop:
+    cmp r12, r14
+    jae .gk_finish
+
+    // xorshift64* step
+    mov rax, r15
+    mov rcx, rax
+    shr rcx, 12
+    xor rax, rcx
+    mov rcx, rax
+    shl rcx, 25
+    xor rax, rcx
+    mov rcx, rax
+    shr rcx, 27
+    xor rax, rcx
+    mov r15, rax
+
+    // Pick kind (mostly CPU_INSN, MEM_ACCESS, BRANCH, occasional SYSCALL/SIGNAL/LOSS)
+    mov edx, eax
+    and edx, 31
+    mov ecx, ev.EVT_CPU_INSN
+    cmp edx, 20
+    jb .gk_k_ok
+    mov ecx, ev.EVT_MEM_ACCESS
+    cmp edx, 26
+    jb .gk_k_ok
+    mov ecx, ev.EVT_BRANCH
+    cmp edx, 29
+    jb .gk_k_ok
+    mov ecx, ev.EVT_SYSCALL
+    cmp edx, 30
+    jb .gk_k_ok
+    mov ecx, ev.EVT_SIGNAL
+    cmp edx, 31
+    jb .gk_k_ok
+    mov ecx, ev.EVT_LOSS
+.gk_k_ok:
+    mov word [rsp + 192 + ev.KtrEvent.kind], cx
+    mov word [rsp + 192 + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_RETIRED
+    mov dword [rsp + 192 + ev.KtrEvent.source_id], 1
+    mov qword [rsp + 192 + ev.KtrEvent.source_seq], r12
+    mov qword [rsp + 192 + ev.KtrEvent.local_tick], r13
+    mov edx, eax
+    and edx, 3
+    inc edx
+    mov dword [rsp + 192 + ev.KtrEvent.actor_id], edx
+    mov dword [rsp + 192 + ev.KtrEvent.addr_space_id], ev.ADDR_SPACE_CPU_VIRT
+    // PC in 0x401000..0x40101C
+    mov rdx, rax
+    and rdx, 0x1C
+    add rdx, 0x401000
+    mov qword [rsp + 192 + ev.KtrEvent.pc], rdx
+    // Addr in 0x700000..0x700FF8
+    mov rdx, rax
+    shr rdx, 8
+    and rdx, 0xFF8
+    add rdx, 0x700000
+    mov qword [rsp + 192 + ev.KtrEvent.addr], rdx
+    mov qword [rsp + 192 + ev.KtrEvent.value], rax
+    mov qword [rsp + 192 + ev.KtrEvent.aux], 8
+
+    // Advance tick deterministically (1..8)
+    and eax, 7
+    inc eax
+    add r13, rax
+
+    mov rdi, rsp
+    lea rsi, [rsp + 192]
+    call wr.ktr_writer_append_event
+    test rax, rax
+    js .gk_err
+
+    inc r12
+    jmp .gk_loop
+
+.gk_finish:
+    mov rdi, rsp
+    call wr.ktr_writer_finish
+    test rax, rax
+    js .gk_err
+
+    // Open KtrReader on written file
+    lea rdi, [rsp + 288]
+    lea rsi, [rel lio.ktr_linux_io_vtable]
+    lea rdx, [rsp + 256]
+    mov rcx, qword [rsp + 416]
+    mov r8, 2097152
+    call rdr.ktr_reader_open
+    test rax, rax
+    js .gk_err
+
+    // Open KIDX output file
+    mov rdi, qword [rsp + 392]
+    mov esi, 1
+    call lio.ktr_linux_open
+    test rax, rax
+    js .gk_err
+    mov qword [rsp + 272 + lio.KtrLinuxFile.fd], rax
+    mov qword [rsp + 272 + lio.KtrLinuxFile.write_pos], 0
+
+    // Build KIDX sidecar
+    lea rdi, [rsp + 288]
+    lea rsi, [rel lio.ktr_linux_io_vtable]
+    lea rdx, [rsp + 272]
+    mov rcx, qword [rsp + 424]
+    mov r8, 67108864
+    mov r9, qword [rsp + 408]
+    call idx.kidx_build
+    test rax, rax
+    js .gk_err
+
+    // Close files
+    mov rdi, qword [rsp + 256 + lio.KtrLinuxFile.fd]
+    call lio.ktr_linux_close
+    mov rdi, qword [rsp + 272 + lio.KtrLinuxFile.fd]
+    call lio.ktr_linux_close
+
+    xor eax, eax
+    add rsp, 464
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+.gk_err:
+    mov rax, -1
+    add rsp, 464
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbp
+    pop rbx
+    ret
+
 // ============================================================================
 // Entry Point
 // ============================================================================
@@ -629,6 +843,12 @@ _start:
     call cstr_eq
     test eax, eax
     jnz .set_bench
+
+    mov rdi, rbx
+    lea rsi, [rel s_f_gen]
+    call cstr_eq
+    test eax, eax
+    jnz .do_gen_ktr
 
     // Two-arg flags
     lea rax, [r14 + 1]
@@ -727,6 +947,34 @@ _start:
     lea rdi, [rel s_usage]
     call print_cstr
     xor edi, edi
+    call linux.exit
+
+.do_gen_ktr:
+    // --gen-ktr <ktr_path> <kidx_path> <num_events>
+    lea rax, [r14 + 3]
+    cmp rax, r12
+    jae .do_help
+    mov r15, qword [r13 + r14*8 + 24]
+    // Compute strlen of num_events
+    xor esi, esi
+.dg_sl:
+    cmp byte [r15 + rsi], 0
+    je .dg_parse
+    inc rsi
+    jmp .dg_sl
+.dg_parse:
+    mov rdi, r15
+    call tui.tui_parse_u64
+    mov rdx, rax
+    mov rdi, qword [r13 + r14*8 + 8]
+    mov rsi, qword [r13 + r14*8 + 16]
+    call run_gen_ktr
+    test rax, rax
+    js .dg_fail
+    xor edi, edi
+    call linux.exit
+.dg_fail:
+    mov edi, 1
     call linux.exit
 
 .args_done:
@@ -871,9 +1119,9 @@ _start:
     call load_entire_file
     test rax, rax
     jz .chk_khd
-    mov rdi, rax
-    mov rsi, qword [rel g_tmp_len]
-    lea rdx, [rel g_kdbg_view]
+    mov rsi, rax                    // buf*
+    lea rdi, [rel g_kdbg_view]      // KdbgView*
+    mov rdx, qword [rel g_tmp_len]  // buf_len
     call kdbg.parse
     test rax, rax
     jnz .chk_khd

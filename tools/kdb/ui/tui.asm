@@ -751,7 +751,7 @@ tui_render_frame:
     mov rax, term.ATTR_BOLD
     shl rax, 32
     or r9, rax
-    or r9d, term.COL_BG_BAR
+    or r9, term.COL_BG_BAR
     call term.term_put_str
 
     // ---- 2. Render visible panes ----
@@ -879,7 +879,7 @@ tui_render_frame:
     mov r8d, term.COL_FG_DIM
     mov r9, r13
     shl r9, 48
-    or r9d, term.COL_BG_BAR
+    or r9, term.COL_BG_BAR
     call term.term_put_str
     jmp .trf_done
 
@@ -904,7 +904,7 @@ tui_render_frame:
     lea rax, [r13 - 1]
     shl rax, 48
     mov r9, rax
-    or r9d, term.COL_BG_BAR
+    or r9, term.COL_BG_BAR
     call term.term_put_str
 
     mov eax, dword [rbx + TuiApp.cmd_len]
@@ -1369,9 +1369,23 @@ tui_handle_key:
     cmp eax, term.KEY_MOUSE
     je .thk_mouse
 
-    // Ignore raw pasted chars outside command mode to prevent accidental commands
+    // Ignore raw pasted chars outside command mode, except ESC/Ctrl-C which reset paste state
     cmp dword [rbx + TuiApp.in_paste], 0
     je .thk_not_paste
+    cmp eax, term.KEY_SPECIAL
+    jne .thk_chk_paste_cc
+    cmp dword [r12 + term.KeyEvent.code], term.SP_ESC
+    jne .thk_chk_paste_cmd
+    mov dword [rbx + TuiApp.in_paste], 0
+    jmp .thk_not_paste
+.thk_chk_paste_cc:
+    test dword [r12 + term.KeyEvent.mods], term.MOD_CTRL
+    jz .thk_chk_paste_cmd
+    cmp dword [r12 + term.KeyEvent.code], 'c'
+    jne .thk_chk_paste_cmd
+    mov dword [rbx + TuiApp.in_paste], 0
+    jmp .thk_not_paste
+.thk_chk_paste_cmd:
     cmp dword [rbx + TuiApp.cmd_mode], 0
     je .thk_noop
 .thk_not_paste:

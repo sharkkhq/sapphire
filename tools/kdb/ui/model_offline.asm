@@ -889,8 +889,8 @@ off_get_source_row:
     mov rdi, qword [rbx + OfflineModel.kdbg_view]
     test rdi, rdi
     jz .gsr_ok
-    mov rsi, qword [rsp + 288]
-    xor edx, edx                    // section_id = 0
+    mov rdx, qword [rsp + 288]      // addr
+    xor esi, esi                    // section_id = 0
     call kdbg.addr_to_range
     test rax, rax
     jz .gsr_ok
@@ -1342,6 +1342,7 @@ off_pkt_decode_stream:
 .pds_ind_done:
 
     // Special AMD header-only NOP 0xFFFF1000
+    mov qword [rsp + 80], 0
     mov eax, dword [rsp + 56]
     cmp eax, 0xFFFF1000
     jne .pds_t3
@@ -1869,8 +1870,8 @@ off_get_contract_info:
     test rdi, rdi
     jz .gci_none
 
-    mov rsi, r12
-    xor edx, edx
+    xor esi, esi                    // section_id = 0
+    mov rdx, r12                    // addr (pc)
     call kdbg.find_sym_by_addr
     test rax, rax
     jz .gci_none

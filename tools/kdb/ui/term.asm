@@ -1346,6 +1346,8 @@ term_parse_input:
     cmp rsi, 1
     je .tpi_plain_esc
     movzx ecx, byte [rdi + 1]
+    cmp cl, 0x1B
+    je .tpi_plain_esc
     cmp cl, '['
     je .tpi_csi
     cmp cl, 'O'
