@@ -75,6 +75,13 @@ region rodata
     _fmt_s_zmm:    byte "zmm", 0
     _fmt_s_mm:     byte "mm", 0
     _fmt_s_st:     byte "st(", 0
+    _fmt_s_tmm:    byte "tmm", 0
+    _fmt_s_1to:    byte "{1to", 0
+    _fmt_s_sae:    byte "{sae}", 0
+    _fmt_s_rn:     byte "{rn-sae}", 0
+    _fmt_s_rd:     byte "{rd-sae}", 0
+    _fmt_s_ru:     byte "{ru-sae}", 0
+    _fmt_s_rz:     byte "{rz-sae}", 0
     _fmt_s_sz1:    byte "byte ", 0
     _fmt_s_sz2:    byte "word ", 0
     _fmt_s_sz4:    byte "dword ", 0
@@ -367,6 +374,8 @@ if_arch x86_64
         je .reg_st
         cmp edx, t.RC_K
         je .reg_k
+        cmp edx, t.RC_TMM
+        je .reg_tmm
         jmp .op_after_evex
 
     .reg_gp:
@@ -441,6 +450,13 @@ if_arch x86_64
         push rax
         mov al, 'k'
         call _fmt_ch
+        pop rax
+        call _fmt_u8_dec
+        jmp .op_after_evex
+    .reg_tmm:
+        push rax
+        lea rsi, [rel _fmt_s_tmm]
+        call _fmt_cstr
         pop rax
         call _fmt_u8_dec
         jmp .op_after_evex
@@ -614,6 +630,18 @@ if_arch x86_64
     .mem_close:
         mov al, ']'
         call _fmt_ch
+        test byte [r11 + t.X86Operand.mem_flags], t.MEM_BCAST
+        jz .op_after_evex
+        movzx eax, byte [r15 + t.X86Insn.evex_bcast]
+        test eax, eax
+        jz .op_after_evex
+        push rax
+        lea rsi, [rel _fmt_s_1to]
+        call _fmt_cstr
+        pop rax
+        call _fmt_u8_dec
+        mov al, '}'
+        call _fmt_ch
         jmp .op_after_evex
 
     .op_imm:
@@ -639,12 +667,12 @@ if_arch x86_64
     .op_after_evex:
         // If operand 0 and EVEX opmask {k1..k7} is set, append {kN}{z}
         test ebx, ebx
-        jnz .op_next
+        jnz .op_check_rc
         test dword [r15 + t.X86Insn.prefixes], t.PFX_EVEX
         jz .op_next
         movzx eax, byte [r15 + t.X86Insn.evex_aaa]
         test eax, eax
-        jz .op_next
+        jz .op_check_rc
         push rax
         mov al, '{'
         call _fmt_ch
@@ -655,13 +683,52 @@ if_arch x86_64
         mov al, '}'
         call _fmt_ch
         test dword [r15 + t.X86Insn.prefixes], t.PFX_EVEX_Z
-        jz .op_next
+        jz .op_check_rc
         mov al, '{'
         call _fmt_ch
         mov al, 'z'
         call _fmt_ch
         mov al, '}'
         call _fmt_ch
+
+    .op_check_rc:
+        // If EVEX rounding/SAE is active, emit after the last non-immediate operand
+        movzx eax, byte [r15 + t.X86Insn.evex_rc]
+        test eax, eax
+        jz .op_next
+        lea ecx, [ebx + 1]
+        cmp ecx, ebp
+        je .op_emit_rc
+        // Or if this is op_count-2 and the final operand is OP_IMM
+        lea ecx, [ebx + 2]
+        cmp ecx, ebp
+        jne .op_next
+        cmp byte [r11 + 32 + t.X86Operand.kind], t.OP_IMM
+        jne .op_next
+    .op_emit_rc:
+        cmp eax, t.EVEX_RC_SAE
+        je .rc_sae
+        cmp eax, t.EVEX_RC_RN
+        je .rc_rn
+        cmp eax, t.EVEX_RC_RD
+        je .rc_rd
+        cmp eax, t.EVEX_RC_RU
+        je .rc_ru
+        lea rsi, [rel _fmt_s_rz]
+        jmp .rc_do
+    .rc_sae:
+        lea rsi, [rel _fmt_s_sae]
+        jmp .rc_do
+    .rc_rn:
+        lea rsi, [rel _fmt_s_rn]
+        jmp .rc_do
+    .rc_rd:
+        lea rsi, [rel _fmt_s_rd]
+        jmp .rc_do
+    .rc_ru:
+        lea rsi, [rel _fmt_s_ru]
+    .rc_do:
+        call _fmt_cstr
 
     .op_next:
         add ebx, 1

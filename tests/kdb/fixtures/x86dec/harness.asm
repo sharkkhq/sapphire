@@ -465,6 +465,126 @@ _start:
     test dword [rsi + t.X86Insn.feature], t.FEAT_SYSCALL
     jz .u_fail10
 
+    // Test 11: EVEX disp8*N Full Vector (62 f1 74 48 58 40 01 -> vaddps zmm0, zmm1, [rax+0x40])
+    lea rdi, [rel g_ctx]
+    lea rax, [rel u_evex_d8_fv]
+    mov qword [rdi + t.X86DecodeCtx.bytes], rax
+    mov qword [rdi + t.X86DecodeCtx.avail], 7
+    mov qword [rdi + t.X86DecodeCtx.address], 0
+    mov byte [rdi + t.X86DecodeCtx.mode], 64
+    lea rsi, [rel g_insn]
+    call x86d.x86_decode
+    test eax, eax
+    jnz .u_fail11
+    lea rsi, [rel g_insn]
+    cmp qword [rsi + t.X86Insn.operands + 64 + t.X86Operand.imm_or_disp], 0x40
+    jne .u_fail11
+
+    // Test 12: EVEX disp8*N Broadcast (62 f1 74 d9 58 40 01 -> vaddps zmm0{k1}{z}, zmm1, dword [rax+4]{1to16})
+    lea rdi, [rel g_ctx]
+    lea rax, [rel u_evex_d8_bcst]
+    mov qword [rdi + t.X86DecodeCtx.bytes], rax
+    mov qword [rdi + t.X86DecodeCtx.avail], 7
+    mov qword [rdi + t.X86DecodeCtx.address], 0
+    mov byte [rdi + t.X86DecodeCtx.mode], 64
+    lea rsi, [rel g_insn]
+    call x86d.x86_decode
+    test eax, eax
+    jnz .u_fail12
+    lea rsi, [rel g_insn]
+    cmp qword [rsi + t.X86Insn.operands + 64 + t.X86Operand.imm_or_disp], 4
+    jne .u_fail12
+    cmp byte [rsi + t.X86Insn.operands + 64 + t.X86Operand.size], 4
+    jne .u_fail12
+    cmp byte [rsi + t.X86Insn.evex_bcast], 16
+    jne .u_fail12
+
+    // Test 13: EVEX negative disp8*N FVM (62 a1 7e 28 6f 44 02 fe -> vmovdqu32 ymm16, [rdx+r8-0x40])
+    lea rdi, [rel g_ctx]
+    lea rax, [rel u_evex_d8_neg]
+    mov qword [rdi + t.X86DecodeCtx.bytes], rax
+    mov qword [rdi + t.X86DecodeCtx.avail], 8
+    mov qword [rdi + t.X86DecodeCtx.address], 0
+    mov byte [rdi + t.X86DecodeCtx.mode], 64
+    lea rsi, [rel g_insn]
+    call x86d.x86_decode
+    test eax, eax
+    jnz .u_fail13
+    lea rsi, [rel g_insn]
+    cmp qword [rsi + t.X86Insn.operands + 32 + t.X86Operand.imm_or_disp], -64
+    jne .u_fail13
+
+    // Test 14: EVEX rounding {rn-sae} + 512-bit override (62 f1 74 18 58 c2 -> vaddps zmm0, zmm1, zmm2{rn-sae})
+    lea rdi, [rel g_ctx]
+    lea rax, [rel u_evex_rn]
+    mov qword [rdi + t.X86DecodeCtx.bytes], rax
+    mov qword [rdi + t.X86DecodeCtx.avail], 6
+    mov qword [rdi + t.X86DecodeCtx.address], 0
+    mov byte [rdi + t.X86DecodeCtx.mode], 64
+    lea rsi, [rel g_insn]
+    call x86d.x86_decode
+    test eax, eax
+    jnz .u_fail14
+    lea rsi, [rel g_insn]
+    cmp byte [rsi + t.X86Insn.evex_rc], t.EVEX_RC_RN
+    jne .u_fail14
+    cmp byte [rsi + t.X86Insn.operands + 64 + t.X86Operand.reg_class], t.RC_ZMM
+    jne .u_fail14
+
+    // Test 15: AVX512-FP16 map 5 broadcast disp8*2 (62 f5 74 58 58 40 01 -> vaddph zmm0, zmm1, word [rax+2]{1to32})
+    lea rdi, [rel g_ctx]
+    lea rax, [rel u_evex_fp16]
+    mov qword [rdi + t.X86DecodeCtx.bytes], rax
+    mov qword [rdi + t.X86DecodeCtx.avail], 7
+    mov qword [rdi + t.X86DecodeCtx.address], 0
+    mov byte [rdi + t.X86DecodeCtx.mode], 64
+    lea rsi, [rel g_insn]
+    call x86d.x86_decode
+    test eax, eax
+    jnz .u_fail15
+    lea rsi, [rel g_insn]
+    cmp byte [rsi + t.X86Insn.opcode_map], t.MAP_EVEX_M5
+    jne .u_fail15
+    cmp qword [rsi + t.X86Insn.operands + 64 + t.X86Operand.imm_or_disp], 2
+    jne .u_fail15
+    cmp byte [rsi + t.X86Insn.evex_bcast], 32
+    jne .u_fail15
+
+    // Test 16: AMX tdpbssd tmm0, tmm1, tmm2 (c4 e2 6b 5e c1) & 3DNow! pfadd mm0, mm1 (0f 0f c1 9e)
+    lea rdi, [rel g_ctx]
+    lea rax, [rel u_amx_tdp]
+    mov qword [rdi + t.X86DecodeCtx.bytes], rax
+    mov qword [rdi + t.X86DecodeCtx.avail], 5
+    mov qword [rdi + t.X86DecodeCtx.address], 0
+    mov byte [rdi + t.X86DecodeCtx.mode], 64
+    lea rsi, [rel g_insn]
+    call x86d.x86_decode
+    test eax, eax
+    jnz .u_fail16
+    lea rsi, [rel g_insn]
+    cmp byte [rsi + t.X86Insn.operands + t.X86Operand.reg_class], t.RC_TMM
+    jne .u_fail16
+    cmp byte [rsi + t.X86Insn.operands + 32 + t.X86Operand.reg_id], 1
+    jne .u_fail16
+    cmp byte [rsi + t.X86Insn.operands + 64 + t.X86Operand.reg_id], 2
+    jne .u_fail16
+
+    lea rdi, [rel g_ctx]
+    lea rax, [rel u_3dnow_pfadd]
+    mov qword [rdi + t.X86DecodeCtx.bytes], rax
+    mov qword [rdi + t.X86DecodeCtx.avail], 4
+    mov qword [rdi + t.X86DecodeCtx.address], 0
+    mov byte [rdi + t.X86DecodeCtx.mode], 64
+    lea rsi, [rel g_insn]
+    call x86d.x86_decode
+    test eax, eax
+    jnz .u_fail16
+    lea rsi, [rel g_insn]
+    cmp byte [rsi + t.X86Insn.opcode_map], t.MAP_3DNOW
+    jne .u_fail16
+    cmp byte [rsi + t.X86Insn.opcode], 0x9E
+    jne .u_fail16
+
     mov qword [rel out_len], 0
     lea rsi, [rel s_unit_pass]
     call out_cstr
@@ -490,6 +610,18 @@ _start:
 .u_fail9:  mov eax, 9
     jmp .u_fail
 .u_fail10: mov eax, 10
+    jmp .u_fail
+.u_fail11: mov eax, 11
+    jmp .u_fail
+.u_fail12: mov eax, 12
+    jmp .u_fail
+.u_fail13: mov eax, 13
+    jmp .u_fail
+.u_fail14: mov eax, 14
+    jmp .u_fail
+.u_fail15: mov eax, 15
+    jmp .u_fail
+.u_fail16: mov eax, 16
 .u_fail:
     push rax
     mov qword [rel out_len], 0
@@ -681,6 +813,13 @@ u_push_es:     byte 0x06
 u_fma3:        byte 0xc4, 0xe2, 0x75, 0xb8, 0xc2
 u_evex_vaddps: byte 0x62, 0xf1, 0x74, 0xc9, 0x58, 0xc2
 u_syscall:     byte 0x0f, 0x05
+u_evex_d8_fv:  byte 0x62, 0xf1, 0x74, 0x48, 0x58, 0x40, 0x01
+u_evex_d8_bcst:byte 0x62, 0xf1, 0x74, 0xd9, 0x58, 0x40, 0x01
+u_evex_d8_neg: byte 0x62, 0xa1, 0x7e, 0x28, 0x6f, 0x44, 0x02, 0xfe
+u_evex_rn:     byte 0x62, 0xf1, 0x74, 0x18, 0x58, 0xc2
+u_evex_fp16:   byte 0x62, 0xf5, 0x74, 0x58, 0x58, 0x40, 0x01
+u_amx_tdp:     byte 0xc4, 0xe2, 0x6b, 0x5e, 0xc1
+u_3dnow_pfadd: byte 0x0f, 0x0f, 0xc1, 0x9e
 
 align 0x1000
 text_end:
