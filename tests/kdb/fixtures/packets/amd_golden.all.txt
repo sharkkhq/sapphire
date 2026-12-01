@@ -1,0 +1,53 @@
++0x0000: RAW [3 dw] c0012800 80000000 80000000
++0x0000: AMD_PM4_TYPE3 PKT3_CONTEXT_CONTROL (op=0x28, payload=2 dw, shader=GFX)
+  BITS hdr: [31:30]=3 [29:16]=0x1 [15:8]=0x28 [1]=0 [0]=0
+  FIELDS: load_control@w0[31:0]=0x80000000, shadow_control@w1[31:0]=0x80000000
++0x000c: RAW [8 dw] c0065802 00000000 ffffffff 000000ff 00000000 00000000 0000000a 0000c301
++0x000c: AMD_PM4_TYPE3 PKT3_ACQUIRE_MEM (op=0x58, payload=7 dw, shader=COMPUTE)
+  BITS hdr: [31:30]=3 [29:16]=0x6 [15:8]=0x58 [1]=1 [0]=0
+  FIELDS: coher_size@w1[31:0]=0xffffffff, coher_base_lo@w3[31:0]=0x0, coher_base_hi@w4[23:0]=0x0, GLI_INV@w6[1:0]=0x1, GLM_WB@w6[4:4]=0, GLM_INV@w6[5:5]=0, GLK_WB@w6[6:6]=0, GLK_INV@w6[7:7]=0, GLV_INV@w6[8:8]=1, GL1_INV@w6[9:9]=1, GL2_INV@w6[14:14]=1, GL2_WB@w6[15:15]=1, GCR_SEQ@w6[17:16]=PARALLEL(0x0)
++0x002c: RAW [3 dw] c0017602 0000020c 00100000
++0x002c: AMD_PM4_TYPE3 PKT3_SET_SH_REG (op=0x76, payload=2 dw, shader=COMPUTE)
+  BITS hdr: [31:30]=3 [29:16]=0x1 [15:8]=0x76 [1]=1 [0]=0
+  REG SH[0xb830] COMPUTE_PGM_LO = 0x00100000
++0x0038: RAW [3 dw] c0017602 00000212 400c0044
++0x0038: AMD_PM4_TYPE3 PKT3_SET_SH_REG (op=0x76, payload=2 dw, shader=COMPUTE)
+  BITS hdr: [31:30]=3 [29:16]=0x1 [15:8]=0x76 [1]=1 [0]=0
+  REG SH[0xb848] COMPUTE_PGM_RSRC1 = 0x400c0044 {VGPRS[5:0]=0x4, SGPRS[9:6]=0x1, PRIORITY[11:10]=0x0, FLOAT_MODE[19:12]=0xc0, PRIV[20:20]=0x0, DX10_CLAMP[21:21]=0x0, IEEE_MODE[23:23]=0x0, BULKY[24:24]=0x0, FP16_OVFL[26:26]=0x0, WGP_MODE[29:29]=0x0, MEM_ORDERED[30:30]=0x1, FWD_PROGRESS[31:31]=0x0}
++0x0044: RAW [3 dw] c0017602 00000207 00000040
++0x0044: AMD_PM4_TYPE3 PKT3_SET_SH_REG (op=0x76, payload=2 dw, shader=COMPUTE)
+  BITS hdr: [31:30]=3 [29:16]=0x1 [15:8]=0x76 [1]=1 [0]=0
+  REG SH[0xb81c] COMPUTE_NUM_THREAD_X = 0x00000040 {NUM_THREAD_FULL[15:0]=0x40, NUM_THREAD_PARTIAL[31:16]=0x0}
++0x0050: RAW [5 dw] c0031502 00000040 00000001 00000001 00008005
++0x0050: AMD_PM4_TYPE3 PKT3_DISPATCH_DIRECT (op=0x15, payload=4 dw, shader=COMPUTE)
+  BITS hdr: [31:30]=3 [29:16]=0x3 [15:8]=0x15 [1]=1 [0]=0
+  FIELDS: dim_x@w0[31:0]=64, dim_y@w1[31:0]=1, dim_z@w2[31:0]=1, COMPUTE_SHADER_EN@w3[0:0]=1, FORCE_START_AT_000@w3[2:2]=1, USE_THREAD_DIM@w3[5:5]=0, CS_W32_EN@w3[15:15]=1
++0x0064: RAW [2 dw] c0004602 00000407
++0x0064: AMD_PM4_TYPE3 PKT3_EVENT_WRITE (op=0x46, payload=1 dw, shader=COMPUTE)
+  BITS hdr: [31:30]=3 [29:16]=0x0 [15:8]=0x46 [1]=1 [0]=0
+  FIELDS: event_type@w0[5:0]=CS_PARTIAL_FLUSH(0x7), event_index@w0[11:8]=PARTIAL_FLUSH(0x4)
++0x006c: RAW [3 dw] c0016900 00000318 00200000
++0x006c: AMD_PM4_TYPE3 PKT3_SET_CONTEXT_REG (op=0x69, payload=2 dw, shader=GFX)
+  BITS hdr: [31:30]=3 [29:16]=0x1 [15:8]=0x69 [1]=0 [0]=0
+  REG CONTEXT[0x28c60] CB_COLOR0_BASE = 0x00200000
++0x0078: RAW [2 dw] c0002f00 00000001
++0x0078: AMD_PM4_TYPE3 PKT3_NUM_INSTANCES (op=0x2f, payload=1 dw, shader=GFX)
+  BITS hdr: [31:30]=3 [29:16]=0x0 [15:8]=0x2f [1]=0 [0]=0
++0x0080: RAW [3 dw] c0012d00 00000003 00000002
++0x0080: AMD_PM4_TYPE3 PKT3_DRAW_INDEX_AUTO (op=0x2d, payload=2 dw, shader=GFX)
+  BITS hdr: [31:30]=3 [29:16]=0x1 [15:8]=0x2d [1]=0 [0]=0
+  FIELDS: index_count@w0[31:0]=3, initiator@w1[31:0]=0x2
++0x008c: RAW [5 dw] c0033702 00100500 10002000 00000000 deadbeef
++0x008c: AMD_PM4_TYPE3 PKT3_WRITE_DATA (op=0x37, payload=4 dw, shader=COMPUTE)
+  BITS hdr: [31:30]=3 [29:16]=0x3 [15:8]=0x37 [1]=1 [0]=0
+  FIELDS: dst_sel@w0[11:8]=MEM_ASYNC(0x5), addr_no_incr@w0[16:16]=0, wr_confirm@w0[20:20]=1, engine_sel@w0[31:30]=ME(0x0), dst_addr_lo@w1[31:0]=0x10002000, dst_addr_hi@w2[31:0]=0x0, data[0]=0xdeadbeef
++0x00a0: RAW [8 dw] c0064900 00201528 60000000 10003000 00000000 00000000 00000000 00000000
++0x00a0: AMD_PM4_TYPE3 PKT3_RELEASE_MEM (op=0x49, payload=7 dw, shader=GFX)
+  BITS hdr: [31:30]=3 [29:16]=0x6 [15:8]=0x49 [1]=0 [0]=0
+  FIELDS: event_type@w0[5:0]=BOTTOM_OF_PIPE_TS(0x28), event_index@w0[11:8]=EOP(0x5), GLM_WB@w0[12:12]=1, GLM_INV@w0[13:13]=0, GLV_INV@w0[14:14]=0, GL1_INV@w0[15:15]=0, GL2_INV@w0[20:20]=0, GL2_WB@w0[21:21]=1, dst_sel@w1[17:16]=0x0, int_sel@w1[26:24]=0x0, data_sel@w1[31:29]=TIMESTAMP(0x3), addr_lo@w2[31:0]=0x10003000, addr_hi@w3[31:0]=0x0, data_lo@w4[31:0]=0x0, data_hi@w5[31:0]=0x0, int_ctxid@w6[31:0]=0x0
++0x00c0: RAW [1 dw] ffff1000
++0x00c0: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=0 dw, shader=GFX)
+  BITS hdr: [31:30]=3 [29:16]=0x3fff [15:8]=0x10 [1]=0 [0]=0
++0x00c4: RAW [3 dw] c0011000 00000000 00000000
++0x00c4: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=2 dw, shader=GFX)
+  BITS hdr: [31:30]=3 [29:16]=0x1 [15:8]=0x10 [1]=0 [0]=0
