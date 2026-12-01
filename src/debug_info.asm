@@ -1896,10 +1896,9 @@ write_kdbg_file:
     b.eq .wk_sm_nx              // skip constants from symbol table
     cmp x4, kyogre.SYM_EXTERN
     b.eq .wk_sm_keep
-    // Check if placed (addr_def != -1)
+    // Check if placed (addr_def != 0)
     ldr x5, [x23, kyogre.SM_ADDR_DEF]
-    cmp x5, 0
-    b.lt .wk_sm_nx
+    cbz x5, .wk_sm_nx
     // If symbol belongs to a region in elf64-obj or unemitted region, check emitted
     ldr x6, [x23, kyogre.SM_REG_IDX]
     cmp x6, 0
@@ -2604,8 +2603,45 @@ write_kdbg_file:
     add x9, x9, 1
     str x9, [sp, 320]
 
-    // 8. Build RESERVATIONS table (ST_KDBG_RESV)
+    // 8. Build RESERVATIONS table (first collect REG_ATTR_ADDRESS reserves, then serialize ST_KDBG_RESV)
 .wk_resv:
+    mov x19, 0
+    ldr x20, [x28, kyogre.ST_REG_LEN]
+.wk_ar_lp:
+    cmp x19, x20
+    b.ge .wk_ar_d
+    mov x0, x19
+    bl core.reg_ptr
+    mov x21, x0
+    ldr x4, [x21, kyogre.RG_ATTRS]
+    tst x4, kyogre.REG_ATTR_ADDRESS
+    b.eq .wk_ar_nx
+    ldr x4, [x21, kyogre.RG_FROM_IMP]
+    cbnz x4, .wk_ar_nx
+    ldr x22, [x21, kyogre.RG_STMTS]
+    ldr x23, [x21, kyogre.RG_STMT_LEN]
+    mov x24, 0
+.wk_ar_sl:
+    cmp x24, x23
+    b.ge .wk_ar_nx
+    mov x5, kyogre.SN_SIZE
+    madd x25, x24, x5, x22
+    ldr x6, [x25, kyogre.SN_KIND]
+    cmp x6, kyogre.STMT_RESERVE
+    b.ne .wk_ar_sn
+    ldr x0, [x25, kyogre.SN_OFFSET]
+    ldr x1, [x25, kyogre.SN_SIZE_B]
+    mov x2, x19
+    mov x3, x25
+    mov x4, 2                   // ADDR_ONLY
+    bl push_rec_resv
+.wk_ar_sn:
+    add x24, x24, 1
+    b .wk_ar_sl
+.wk_ar_nx:
+    add x19, x19, 1
+    b .wk_ar_lp
+.wk_ar_d:
     mov x19, 0
     ldr x20, [x28, kyogre.ST_KDBG_RESV_LEN]
     ldr x21, [x28, kyogre.ST_KDBG_RESV]
