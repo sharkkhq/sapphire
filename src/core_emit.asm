@@ -17,6 +17,10 @@ assemble_file:
     mov x0, core.MOD_MAX * kyogre.MOD_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_MODS]
+    movi x0, kyogre.MOD_ALIAS_MAX * kyogre.MA_SIZE
+    bl sys.alloc
+    str x0, [x28, kyogre.ST_MOD_ALIASES]
+    str xzr, [x28, kyogre.ST_MOD_ALIAS_LEN]
     mov x0, core.SYM_MAX * kyogre.SM_SIZE
     bl sys.alloc
     str x0, [x28, kyogre.ST_SYMS]

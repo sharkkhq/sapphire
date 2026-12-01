@@ -179,8 +179,13 @@ find_call_contract_at:
 .fcc_id2_end:
     cbz x9, .fcc_nx
     strb wzr, [x10, x9]
-    mov x0, sp
+    ldr x1, [x28, kyogre.ST_CUR_MOD]
+    str x1, [sp, -16]!
+    str x21, [x28, kyogre.ST_CUR_MOD]
+    add x0, sp, 16
     bl core.find_mod_by_name
+    ldr x1, [sp], 16
+    str x1, [x28, kyogre.ST_CUR_MOD]
     cmp x0, 0
     b.lt .fcc_nx
     add x1, sp, 128

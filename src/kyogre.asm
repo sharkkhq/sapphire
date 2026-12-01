@@ -239,8 +239,21 @@ struct State
     kdbg_resv:       u64
     kdbg_resv_len:   u64
     kdbg_elf:        u64
+    mod_aliases:     u64
+    mod_alias_len:   u64
 end
-assert State.SIZE == 832
+assert State.SIZE == 848
+
+struct ModAlias
+    owner:  u64
+    name:   u64
+    target: u64
+end
+MA_OWNER  = ModAlias.owner
+MA_NAME   = ModAlias.name
+MA_TARGET = ModAlias.target
+MA_SIZE   = ModAlias.SIZE
+MOD_ALIAS_MAX = 4096
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -346,6 +359,8 @@ ST_KDBG_RCAP       = State.kdbg_rcap
 ST_KDBG_RESV       = State.kdbg_resv
 ST_KDBG_RESV_LEN   = State.kdbg_resv_len
 ST_KDBG_ELF        = State.kdbg_elf
+ST_MOD_ALIASES     = State.mod_aliases
+ST_MOD_ALIAS_LEN   = State.mod_alias_len
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
