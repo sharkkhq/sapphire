@@ -155,51 +155,17 @@ func buildKhdRegsFromAsm(consts map[string]uint64, arch string) []khdRegDef {
 		genExpr = "khd.KHD_GEN_ADRENO_A7XX"
 	}
 
+	// Map each <REG>_<FIELD>_SHIFT to its longest matching register rawPrefix so
+	// fields of e.g. CB_COLOR0_BASE_EXT never attach to CB_COLOR0_BASE.
+	regByPrefix := make(map[string]int, len(regs))
+	var prefixes []string
 	for _, rc := range regCandidates {
 		k := spaceOffKey{rc.spaceOrd, rc.offset}
 		if seenKey[k] {
 			continue
 		}
 		seenKey[k] = true
-
-		// Gather bitfields matching <rawPrefix>_<FIELD>_SHIFT + _MASK
-		prefix := rc.rawPrefix + "_"
-		var fields []khdFieldDef
-		for cname, shiftVal := range consts {
-			if !strings.HasPrefix(cname, prefix) || !strings.HasSuffix(cname, "_SHIFT") {
-				continue
-			}
-			fldName := strings.TrimSuffix(strings.TrimPrefix(cname, prefix), "_SHIFT")
-			if fldName == "" {
-				continue
-			}
-			maskName := prefix + fldName + "_MASK"
-			maskVal, ok := consts[maskName]
-			if !ok {
-				continue
-			}
-			if shiftVal > 63 {
-				continue
-			}
-			w := maskWidth(maskVal, shiftVal)
-			var flags uint16
-			if strings.Contains(fldName, "RESERVED") || strings.HasPrefix(fldName, "UNK") {
-				flags |= 4 // KHD_FLD_RESERVED
-			}
-			fields = append(fields, khdFieldDef{
-				Name:  fldName,
-				LSB:   uint8(shiftVal),
-				Width: w,
-				Flags: flags,
-			})
-		}
-		sort.Slice(fields, func(i, j int) bool {
-			if fields[i].LSB != fields[j].LSB {
-				return fields[i].LSB < fields[j].LSB
-			}
-			return fields[i].Name < fields[j].Name
-		})
-
+		idx := len(regs)
 		regs = append(regs, khdRegDef{
 			Name:        rc.dispName,
 			SpaceExpr:   rc.spaceExpr,
@@ -208,7 +174,55 @@ func buildKhdRegsFromAsm(consts map[string]uint64, arch string) []khdRegDef {
 			WidthBits:   32,
 			AccessFlags: 3, // KHD_REG_R | KHD_REG_W
 			GenMaskExpr: genExpr,
-			Fields:      fields,
+		})
+		regByPrefix[rc.rawPrefix] = idx
+		prefixes = append(prefixes, rc.rawPrefix)
+	}
+	// Sort prefixes longest-first for unambiguous field ownership.
+	sort.Slice(prefixes, func(i, j int) bool {
+		if len(prefixes[i]) != len(prefixes[j]) {
+			return len(prefixes[i]) > len(prefixes[j])
+		}
+		return prefixes[i] < prefixes[j]
+	})
+
+	for cname, shiftVal := range consts {
+		if !strings.HasSuffix(cname, "_SHIFT") || shiftVal > 63 {
+			continue
+		}
+		stem := strings.TrimSuffix(cname, "_SHIFT")
+		maskVal, ok := consts[stem+"_MASK"]
+		if !ok {
+			continue
+		}
+		for _, pfx := range prefixes {
+			if strings.HasPrefix(stem, pfx+"_") {
+				fldName := strings.TrimPrefix(stem, pfx+"_")
+				if fldName == "" {
+					break
+				}
+				w := maskWidth(maskVal, shiftVal)
+				var flags uint16
+				if strings.Contains(fldName, "RESERVED") || strings.HasPrefix(fldName, "UNK") {
+					flags |= 4 // KHD_FLD_RESERVED
+				}
+				idx := regByPrefix[pfx]
+				regs[idx].Fields = append(regs[idx].Fields, khdFieldDef{
+					Name:  fldName,
+					LSB:   uint8(shiftVal),
+					Width: w,
+					Flags: flags,
+				})
+				break
+			}
+		}
+	}
+	for i := range regs {
+		sort.Slice(regs[i].Fields, func(a, b int) bool {
+			if regs[i].Fields[a].LSB != regs[i].Fields[b].LSB {
+				return regs[i].Fields[a].LSB < regs[i].Fields[b].LSB
+			}
+			return regs[i].Fields[a].Name < regs[i].Fields[b].Name
 		})
 	}
 	return regs

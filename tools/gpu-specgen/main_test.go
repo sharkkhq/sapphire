@@ -211,14 +211,17 @@ COMPUTE_PGM_RSRC1_VGPRS_MASK = 0x3f
 COMPUTE_PGM_RSRC1_MEM_ORDERED_SHIFT = 30
 COMPUTE_PGM_RSRC1_MEM_ORDERED_MASK = 0x40000000
 CB_COLOR0_BASE = 0x28c60
+CB_COLOR0_BASE_EXT = 0x28e40
+CB_COLOR0_BASE_EXT_BASE_256B_SHIFT = 0
+CB_COLOR0_BASE_EXT_BASE_256B_MASK = 0xff
 `
 	consts, err := parseAsmRegConstants(strings.NewReader(amdSrc))
 	if err != nil {
 		t.Fatalf("parseAsmRegConstants failed: %v", err)
 	}
 	regs := buildKhdRegsFromAsm(consts, "amd")
-	if len(regs) != 2 {
-		t.Fatalf("got %d regs, want 2: %+v", len(regs), regs)
+	if len(regs) != 3 {
+		t.Fatalf("got %d regs, want 3: %+v", len(regs), regs)
 	}
 	if regs[0].Name != "COMPUTE_PGM_RSRC1" || regs[0].SpaceExpr != "khd.KHD_SPACE_AMD_SH" {
 		t.Fatalf("unexpected regs[0]: %+v", regs[0])
@@ -226,13 +229,16 @@ CB_COLOR0_BASE = 0x28c60
 	if len(regs[0].Fields) != 2 || regs[0].Fields[0].Name != "VGPRS" || regs[0].Fields[0].Width != 6 {
 		t.Fatalf("unexpected fields on regs[0]: %+v", regs[0].Fields)
 	}
-	if regs[1].Name != "CB_COLOR0_BASE" || regs[1].SpaceExpr != "khd.KHD_SPACE_AMD_CONTEXT" {
-		t.Fatalf("unexpected regs[1]: %+v", regs[1])
+	if regs[1].Name != "CB_COLOR0_BASE" || len(regs[1].Fields) != 0 {
+		t.Fatalf("CB_COLOR0_BASE should not absorb CB_COLOR0_BASE_EXT fields: %+v", regs[1])
+	}
+	if regs[2].Name != "CB_COLOR0_BASE_EXT" || len(regs[2].Fields) != 1 || regs[2].Fields[0].Name != "BASE_256B" {
+		t.Fatalf("unexpected regs[2]: %+v", regs[2])
 	}
 	asm := string(formatKhdRegsAsm(regs, "test", "amd_"))
 	for _, want := range []string{
-		"amd_REG_COUNT   = 2",
-		"amd_FIELD_COUNT = 2",
+		"amd_REG_COUNT   = 3",
+		"amd_FIELD_COUNT = 3",
 		"region regs(base)",
 		"region fields(base)",
 		"region strings",

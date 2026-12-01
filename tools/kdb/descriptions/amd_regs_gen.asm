@@ -4,7 +4,7 @@
 import "../desc/schema.asm" as khd
 
 amd_g_REG_COUNT   = 172
-amd_g_FIELD_COUNT = 956
+amd_g_FIELD_COUNT = 945
 
 region regs(base)
     // [0] SPI_SHADER_PGM_RSRC4_PS @ 0xb004 (1 fields)
@@ -637,29 +637,29 @@ region regs(base)
     dword amd_g_f_69 - base
     dword 9
     qword 0
-    // [70] DB_Z_READ_BASE @ 0x28048 (1 fields)
+    // [70] DB_Z_READ_BASE @ 0x28048 (0 fields)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28048
     dword amd_g_s_240 - base
     dword khd.KHD_GEN_ALL
-    dword amd_g_f_70 - base
-    dword 1
+    dword 0
+    dword 0
     qword 0
-    // [71] DB_Z_WRITE_BASE @ 0x28050 (1 fields)
+    // [71] DB_Z_WRITE_BASE @ 0x28050 (0 fields)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28050
-    dword amd_g_s_242 - base
+    dword amd_g_s_241 - base
     dword khd.KHD_GEN_ALL
-    dword amd_g_f_71 - base
-    dword 1
+    dword 0
+    dword 0
     qword 0
     // [72] DB_Z_READ_BASE_HI @ 0x28068 (1 fields)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28068
-    dword amd_g_s_243 - base
+    dword amd_g_s_242 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_72 - base
     dword 1
@@ -668,7 +668,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28070
-    dword amd_g_s_245 - base
+    dword amd_g_s_244 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_73 - base
     dword 1
@@ -677,7 +677,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2807c
-    dword amd_g_s_246 - base
+    dword amd_g_s_245 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_74 - base
     dword 13
@@ -686,7 +686,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28200
-    dword amd_g_s_260 - base
+    dword amd_g_s_259 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_75 - base
     dword 2
@@ -695,7 +695,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28204
-    dword amd_g_s_263 - base
+    dword amd_g_s_262 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_76 - base
     dword 3
@@ -704,7 +704,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28208
-    dword amd_g_s_265 - base
+    dword amd_g_s_264 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_77 - base
     dword 2
@@ -713,7 +713,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2820c
-    dword amd_g_s_266 - base
+    dword amd_g_s_265 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_78 - base
     dword 1
@@ -722,7 +722,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28230
-    dword amd_g_s_268 - base
+    dword amd_g_s_267 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_79 - base
     dword 7
@@ -731,7 +731,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28234
-    dword amd_g_s_276 - base
+    dword amd_g_s_275 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_80 - base
     dword 2
@@ -740,7 +740,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28240
-    dword amd_g_s_279 - base
+    dword amd_g_s_278 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_81 - base
     dword 3
@@ -749,7 +749,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28244
-    dword amd_g_s_280 - base
+    dword amd_g_s_279 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_82 - base
     dword 2
@@ -758,7 +758,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28250
-    dword amd_g_s_281 - base
+    dword amd_g_s_280 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_83 - base
     dword 3
@@ -767,7 +767,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28254
-    dword amd_g_s_282 - base
+    dword amd_g_s_281 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_84 - base
     dword 2
@@ -776,7 +776,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x282d0
-    dword amd_g_s_283 - base
+    dword amd_g_s_282 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -785,7 +785,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x282d4
-    dword amd_g_s_284 - base
+    dword amd_g_s_283 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -794,7 +794,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28410
-    dword amd_g_s_285 - base
+    dword amd_g_s_284 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_87 - base
     dword 14
@@ -803,7 +803,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2843c
-    dword amd_g_s_300 - base
+    dword amd_g_s_299 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -812,7 +812,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28440
-    dword amd_g_s_301 - base
+    dword amd_g_s_300 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -821,7 +821,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28444
-    dword amd_g_s_302 - base
+    dword amd_g_s_301 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -830,7 +830,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28448
-    dword amd_g_s_303 - base
+    dword amd_g_s_302 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -839,7 +839,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2844c
-    dword amd_g_s_304 - base
+    dword amd_g_s_303 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -848,7 +848,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28450
-    dword amd_g_s_305 - base
+    dword amd_g_s_304 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -857,7 +857,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28644
-    dword amd_g_s_306 - base
+    dword amd_g_s_305 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_94 - base
     dword 13
@@ -866,7 +866,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28648
-    dword amd_g_s_320 - base
+    dword amd_g_s_319 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_95 - base
     dword 13
@@ -875,7 +875,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2864c
-    dword amd_g_s_321 - base
+    dword amd_g_s_320 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_96 - base
     dword 13
@@ -884,7 +884,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x286c4
-    dword amd_g_s_322 - base
+    dword amd_g_s_321 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_97 - base
     dword 4
@@ -893,7 +893,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x286cc
-    dword amd_g_s_327 - base
+    dword amd_g_s_326 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_98 - base
     dword 16
@@ -902,7 +902,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x286d0
-    dword amd_g_s_344 - base
+    dword amd_g_s_343 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_99 - base
     dword 16
@@ -911,7 +911,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x286d8
-    dword amd_g_s_345 - base
+    dword amd_g_s_344 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_100 - base
     dword 6
@@ -920,7 +920,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x286e0
-    dword amd_g_s_352 - base
+    dword amd_g_s_351 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_101 - base
     dword 7
@@ -929,7 +929,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2870c
-    dword amd_g_s_360 - base
+    dword amd_g_s_359 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_102 - base
     dword 5
@@ -938,7 +938,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28710
-    dword amd_g_s_366 - base
+    dword amd_g_s_365 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_103 - base
     dword 1
@@ -947,7 +947,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28714
-    dword amd_g_s_368 - base
+    dword amd_g_s_367 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_104 - base
     dword 8
@@ -956,25 +956,25 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28750
-    dword amd_g_s_377 - base
+    dword amd_g_s_376 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_105 - base
     dword 8
     qword 0
-    // [106] SX_PS_DOWNCONVERT @ 0x28754 (16 fields)
+    // [106] SX_PS_DOWNCONVERT @ 0x28754 (8 fields)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28754
-    dword amd_g_s_386 - base
+    dword amd_g_s_385 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_106 - base
-    dword 16
+    dword 8
     qword 0
     // [107] SX_BLEND_OPT_EPSILON @ 0x28758 (8 fields)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28758
-    dword amd_g_s_403 - base
+    dword amd_g_s_394 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_107 - base
     dword 8
@@ -983,7 +983,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2875c
-    dword amd_g_s_412 - base
+    dword amd_g_s_403 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_108 - base
     dword 17
@@ -992,7 +992,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28780
-    dword amd_g_s_430 - base
+    dword amd_g_s_421 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_109 - base
     dword 9
@@ -1001,7 +1001,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28800
-    dword amd_g_s_440 - base
+    dword amd_g_s_431 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_110 - base
     dword 10
@@ -1010,7 +1010,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28804
-    dword amd_g_s_451 - base
+    dword amd_g_s_442 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_111 - base
     dword 12
@@ -1019,7 +1019,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28808
-    dword amd_g_s_464 - base
+    dword amd_g_s_455 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_112 - base
     dword 5
@@ -1028,7 +1028,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2880c
-    dword amd_g_s_470 - base
+    dword amd_g_s_461 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_113 - base
     dword 17
@@ -1037,7 +1037,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28810
-    dword amd_g_s_488 - base
+    dword amd_g_s_479 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_114 - base
     dword 20
@@ -1046,7 +1046,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28814
-    dword amd_g_s_509 - base
+    dword amd_g_s_500 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_115 - base
     dword 16
@@ -1055,7 +1055,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28818
-    dword amd_g_s_526 - base
+    dword amd_g_s_517 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_116 - base
     dword 10
@@ -1064,7 +1064,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x2881c
-    dword amd_g_s_537 - base
+    dword amd_g_s_528 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_117 - base
     dword 30
@@ -1073,7 +1073,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28820
-    dword amd_g_s_568 - base
+    dword amd_g_s_559 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_118 - base
     dword 16
@@ -1082,7 +1082,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28830
-    dword amd_g_s_585 - base
+    dword amd_g_s_576 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_119 - base
     dword 5
@@ -1091,7 +1091,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28848
-    dword amd_g_s_591 - base
+    dword amd_g_s_582 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_120 - base
     dword 6
@@ -1100,7 +1100,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28a40
-    dword amd_g_s_598 - base
+    dword amd_g_s_589 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_121 - base
     dword 15
@@ -1109,7 +1109,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28a48
-    dword amd_g_s_613 - base
+    dword amd_g_s_604 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_122 - base
     dword 6
@@ -1118,7 +1118,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28a4c
-    dword amd_g_s_620 - base
+    dword amd_g_s_611 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_123 - base
     dword 24
@@ -1127,7 +1127,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28a6c
-    dword amd_g_s_645 - base
+    dword amd_g_s_636 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_124 - base
     dword 5
@@ -1136,7 +1136,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28a84
-    dword amd_g_s_651 - base
+    dword amd_g_s_642 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_125 - base
     dword 3
@@ -1145,7 +1145,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28a98
-    dword amd_g_s_655 - base
+    dword amd_g_s_646 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_126 - base
     dword 4
@@ -1154,7 +1154,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28aac
-    dword amd_g_s_660 - base
+    dword amd_g_s_651 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_127 - base
     dword 1
@@ -1163,7 +1163,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28ab4
-    dword amd_g_s_662 - base
+    dword amd_g_s_653 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_128 - base
     dword 1
@@ -1172,7 +1172,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28abc
-    dword amd_g_s_664 - base
+    dword amd_g_s_655 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_129 - base
     dword 10
@@ -1181,7 +1181,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28b50
-    dword amd_g_s_674 - base
+    dword amd_g_s_665 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_130 - base
     dword 5
@@ -1190,7 +1190,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28b54
-    dword amd_g_s_680 - base
+    dword amd_g_s_671 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_131 - base
     dword 20
@@ -1199,7 +1199,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28be0
-    dword amd_g_s_700 - base
+    dword amd_g_s_691 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_132 - base
     dword 8
@@ -1208,7 +1208,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28be4
-    dword amd_g_s_709 - base
+    dword amd_g_s_700 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_133 - base
     dword 3
@@ -1217,7 +1217,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28be8
-    dword amd_g_s_713 - base
+    dword amd_g_s_704 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1226,7 +1226,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28bec
-    dword amd_g_s_714 - base
+    dword amd_g_s_705 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1235,7 +1235,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28bf0
-    dword amd_g_s_715 - base
+    dword amd_g_s_706 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1244,7 +1244,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28bf4
-    dword amd_g_s_716 - base
+    dword amd_g_s_707 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1253,7 +1253,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c38
-    dword amd_g_s_717 - base
+    dword amd_g_s_708 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_138 - base
     dword 2
@@ -1262,7 +1262,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c3c
-    dword amd_g_s_720 - base
+    dword amd_g_s_711 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_139 - base
     dword 2
@@ -1271,7 +1271,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c40
-    dword amd_g_s_723 - base
+    dword amd_g_s_714 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_140 - base
     dword 4
@@ -1280,7 +1280,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c44
-    dword amd_g_s_726 - base
+    dword amd_g_s_717 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_141 - base
     dword 12
@@ -1289,7 +1289,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c48
-    dword amd_g_s_739 - base
+    dword amd_g_s_730 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_142 - base
     dword 2
@@ -1298,7 +1298,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c4c
-    dword amd_g_s_742 - base
+    dword amd_g_s_733 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_143 - base
     dword 20
@@ -1307,7 +1307,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c50
-    dword amd_g_s_763 - base
+    dword amd_g_s_754 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_144 - base
     dword 2
@@ -1316,7 +1316,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c58
-    dword amd_g_s_766 - base
+    dword amd_g_s_757 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_145 - base
     dword 1
@@ -1325,25 +1325,25 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c5c
-    dword amd_g_s_768 - base
+    dword amd_g_s_759 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_146 - base
     dword 1
     qword 0
-    // [147] CB_COLOR0_BASE @ 0x28c60 (1 fields)
+    // [147] CB_COLOR0_BASE @ 0x28c60 (0 fields)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c60
-    dword amd_g_s_770 - base
+    dword amd_g_s_761 - base
     dword khd.KHD_GEN_ALL
-    dword amd_g_f_147 - base
-    dword 1
+    dword 0
+    dword 0
     qword 0
     // [148] CB_COLOR0_VIEW @ 0x28c6c (3 fields)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c6c
-    dword amd_g_s_772 - base
+    dword amd_g_s_762 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_148 - base
     dword 3
@@ -1352,7 +1352,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c70
-    dword amd_g_s_774 - base
+    dword amd_g_s_764 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_149 - base
     dword 19
@@ -1361,7 +1361,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c74
-    dword amd_g_s_792 - base
+    dword amd_g_s_782 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_150 - base
     dword 8
@@ -1370,7 +1370,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28c78
-    dword amd_g_s_800 - base
+    dword amd_g_s_790 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_151 - base
     dword 14
@@ -1379,7 +1379,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28cac
-    dword amd_g_s_815 - base
+    dword amd_g_s_805 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_152 - base
     dword 19
@@ -1388,7 +1388,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28ce8
-    dword amd_g_s_816 - base
+    dword amd_g_s_806 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_153 - base
     dword 19
@@ -1397,7 +1397,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28d24
-    dword amd_g_s_817 - base
+    dword amd_g_s_807 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_154 - base
     dword 19
@@ -1406,7 +1406,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28d60
-    dword amd_g_s_818 - base
+    dword amd_g_s_808 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_155 - base
     dword 19
@@ -1415,7 +1415,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28d9c
-    dword amd_g_s_819 - base
+    dword amd_g_s_809 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_156 - base
     dword 19
@@ -1424,7 +1424,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28dd8
-    dword amd_g_s_820 - base
+    dword amd_g_s_810 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_157 - base
     dword 19
@@ -1433,7 +1433,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28e14
-    dword amd_g_s_821 - base
+    dword amd_g_s_811 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_158 - base
     dword 19
@@ -1442,7 +1442,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28e40
-    dword amd_g_s_822 - base
+    dword amd_g_s_812 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_159 - base
     dword 1
@@ -1451,7 +1451,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28ec0
-    dword amd_g_s_824 - base
+    dword amd_g_s_814 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_160 - base
     dword 3
@@ -1460,7 +1460,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_CONTEXT
     word 32, 3
     qword 0x28ee0
-    dword amd_g_s_828 - base
+    dword amd_g_s_818 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_161 - base
     dword 9
@@ -1469,7 +1469,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30908
-    dword amd_g_s_837 - base
+    dword amd_g_s_827 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_162 - base
     dword 1
@@ -1478,7 +1478,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30924
-    dword amd_g_s_839 - base
+    dword amd_g_s_829 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1487,7 +1487,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30928
-    dword amd_g_s_840 - base
+    dword amd_g_s_830 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1496,7 +1496,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3092c
-    dword amd_g_s_841 - base
+    dword amd_g_s_831 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_165 - base
     dword 2
@@ -1505,7 +1505,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30964
-    dword amd_g_s_844 - base
+    dword amd_g_s_834 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1514,7 +1514,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30968
-    dword amd_g_s_845 - base
+    dword amd_g_s_835 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
@@ -1523,7 +1523,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3096c
-    dword amd_g_s_846 - base
+    dword amd_g_s_836 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_168 - base
     dword 4
@@ -1532,7 +1532,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3097c
-    dword amd_g_s_851 - base
+    dword amd_g_s_841 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_169 - base
     dword 3
@@ -1541,7 +1541,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30980
-    dword amd_g_s_855 - base
+    dword amd_g_s_845 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_170 - base
     dword 2
@@ -1550,7 +1550,7 @@ region regs(base)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30988
-    dword amd_g_s_858 - base
+    dword amd_g_s_848 - base
     dword khd.KHD_GEN_ALL
     dword amd_g_f_171 - base
     dword 3
@@ -2770,103 +2770,91 @@ amd_g_f_69:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_g_f_70:
-    dword amd_g_s_241 - base
-    byte 0, 8
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_g_f_71:
-    dword amd_g_s_241 - base
-    byte 0, 8
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
 amd_g_f_72:
-    dword amd_g_s_244 - base
+    dword amd_g_s_243 - base
     byte 0, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_73:
-    dword amd_g_s_244 - base
+    dword amd_g_s_243 - base
     byte 0, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_74:
-    dword amd_g_s_247 - base
+    dword amd_g_s_246 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_248 - base
+    dword amd_g_s_247 - base
     byte 2, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_249 - base
+    dword amd_g_s_248 - base
     byte 4, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_250 - base
+    dword amd_g_s_249 - base
     byte 6, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_251 - base
+    dword amd_g_s_250 - base
     byte 16, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_252 - base
+    dword amd_g_s_251 - base
     byte 18, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_253 - base
+    dword amd_g_s_252 - base
     byte 20, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_254 - base
+    dword amd_g_s_253 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_255 - base
+    dword amd_g_s_254 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_256 - base
+    dword amd_g_s_255 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_257 - base
+    dword amd_g_s_256 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_258 - base
+    dword amd_g_s_257 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_259 - base
+    dword amd_g_s_258 - base
     byte 29, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_75:
-    dword amd_g_s_261 - base
+    dword amd_g_s_260 - base
     byte 0, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_262 - base
+    dword amd_g_s_261 - base
     byte 16, 16
     word 0
     dword khd.KHD_GEN_ALL
@@ -2882,7 +2870,7 @@ amd_g_f_76:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_264 - base
+    dword amd_g_s_263 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -2899,54 +2887,54 @@ amd_g_f_77:
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_78:
-    dword amd_g_s_267 - base
+    dword amd_g_s_266 - base
     byte 0, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_79:
-    dword amd_g_s_269 - base
+    dword amd_g_s_268 - base
     byte 0, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_270 - base
+    dword amd_g_s_269 - base
     byte 4, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_271 - base
+    dword amd_g_s_270 - base
     byte 8, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_272 - base
+    dword amd_g_s_271 - base
     byte 12, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_273 - base
+    dword amd_g_s_272 - base
     byte 18, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_274 - base
+    dword amd_g_s_273 - base
     byte 24, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_275 - base
+    dword amd_g_s_274 - base
     byte 28, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_80:
-    dword amd_g_s_277 - base
+    dword amd_g_s_276 - base
     byte 0, 9
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_278 - base
+    dword amd_g_s_277 - base
     byte 16, 9
     word 0
     dword khd.KHD_GEN_ALL
@@ -2962,7 +2950,7 @@ amd_g_f_81:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_264 - base
+    dword amd_g_s_263 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -2989,7 +2977,7 @@ amd_g_f_83:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_264 - base
+    dword amd_g_s_263 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -3006,686 +2994,687 @@ amd_g_f_84:
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_87:
-    dword amd_g_s_286 - base
+    dword amd_g_s_285 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_287 - base
+    dword amd_g_s_286 - base
     byte 2, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_288 - base
+    dword amd_g_s_287 - base
     byte 4, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_289 - base
+    dword amd_g_s_288 - base
     byte 6, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_290 - base
+    dword amd_g_s_289 - base
     byte 16, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_291 - base
+    dword amd_g_s_290 - base
     byte 18, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_292 - base
+    dword amd_g_s_291 - base
     byte 20, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_293 - base
+    dword amd_g_s_292 - base
     byte 22, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_294 - base
+    dword amd_g_s_293 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_295 - base
+    dword amd_g_s_294 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_296 - base
+    dword amd_g_s_295 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_297 - base
+    dword amd_g_s_296 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_298 - base
+    dword amd_g_s_297 - base
     byte 30, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_299 - base
+    dword amd_g_s_298 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_94:
-    dword amd_g_s_307 - base
+    dword amd_g_s_306 - base
     byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_308 - base
+    dword amd_g_s_307 - base
     byte 8, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_309 - base
+    dword amd_g_s_308 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_310 - base
+    dword amd_g_s_309 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_311 - base
+    dword amd_g_s_310 - base
     byte 13, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_312 - base
+    dword amd_g_s_311 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_313 - base
+    dword amd_g_s_312 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_314 - base
+    dword amd_g_s_313 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_315 - base
+    dword amd_g_s_314 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_316 - base
+    dword amd_g_s_315 - base
     byte 21, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_317 - base
+    dword amd_g_s_316 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_318 - base
+    dword amd_g_s_317 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_319 - base
+    dword amd_g_s_318 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_95:
-    dword amd_g_s_307 - base
+    dword amd_g_s_306 - base
     byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_308 - base
+    dword amd_g_s_307 - base
     byte 8, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_309 - base
+    dword amd_g_s_308 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_310 - base
+    dword amd_g_s_309 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_311 - base
+    dword amd_g_s_310 - base
     byte 13, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_312 - base
+    dword amd_g_s_311 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_313 - base
+    dword amd_g_s_312 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_314 - base
+    dword amd_g_s_313 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_315 - base
+    dword amd_g_s_314 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_316 - base
+    dword amd_g_s_315 - base
     byte 21, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_317 - base
+    dword amd_g_s_316 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_318 - base
+    dword amd_g_s_317 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_319 - base
+    dword amd_g_s_318 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_96:
-    dword amd_g_s_307 - base
+    dword amd_g_s_306 - base
     byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_308 - base
+    dword amd_g_s_307 - base
     byte 8, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_309 - base
+    dword amd_g_s_308 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_310 - base
+    dword amd_g_s_309 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_311 - base
+    dword amd_g_s_310 - base
     byte 13, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_312 - base
+    dword amd_g_s_311 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_313 - base
+    dword amd_g_s_312 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_314 - base
+    dword amd_g_s_313 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_315 - base
+    dword amd_g_s_314 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_316 - base
+    dword amd_g_s_315 - base
     byte 21, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_317 - base
+    dword amd_g_s_316 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_318 - base
+    dword amd_g_s_317 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_319 - base
+    dword amd_g_s_318 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_97:
-    dword amd_g_s_323 - base
+    dword amd_g_s_322 - base
     byte 1, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_324 - base
+    dword amd_g_s_323 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_325 - base
+    dword amd_g_s_324 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_326 - base
+    dword amd_g_s_325 - base
     byte 8, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_98:
-    dword amd_g_s_328 - base
+    dword amd_g_s_327 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_329 - base
+    dword amd_g_s_328 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_330 - base
+    dword amd_g_s_329 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_331 - base
+    dword amd_g_s_330 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_332 - base
+    dword amd_g_s_331 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_333 - base
+    dword amd_g_s_332 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_334 - base
+    dword amd_g_s_333 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_335 - base
+    dword amd_g_s_334 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_336 - base
+    dword amd_g_s_335 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_337 - base
+    dword amd_g_s_336 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_338 - base
+    dword amd_g_s_337 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_339 - base
+    dword amd_g_s_338 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_340 - base
+    dword amd_g_s_339 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_341 - base
+    dword amd_g_s_340 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_342 - base
+    dword amd_g_s_341 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_343 - base
+    dword amd_g_s_342 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_99:
-    dword amd_g_s_328 - base
+    dword amd_g_s_327 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_329 - base
+    dword amd_g_s_328 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_330 - base
+    dword amd_g_s_329 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_331 - base
+    dword amd_g_s_330 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_332 - base
+    dword amd_g_s_331 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_333 - base
+    dword amd_g_s_332 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_334 - base
+    dword amd_g_s_333 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_335 - base
+    dword amd_g_s_334 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_336 - base
+    dword amd_g_s_335 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_337 - base
+    dword amd_g_s_336 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_338 - base
+    dword amd_g_s_337 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_339 - base
+    dword amd_g_s_338 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_340 - base
+    dword amd_g_s_339 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_341 - base
+    dword amd_g_s_340 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_342 - base
+    dword amd_g_s_341 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_343 - base
+    dword amd_g_s_342 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_100:
-    dword amd_g_s_346 - base
+    dword amd_g_s_345 - base
     byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_347 - base
+    dword amd_g_s_346 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_348 - base
+    dword amd_g_s_347 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_349 - base
+    dword amd_g_s_348 - base
     byte 9, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_350 - base
+    dword amd_g_s_349 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_351 - base
+    dword amd_g_s_350 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_101:
-    dword amd_g_s_353 - base
+    dword amd_g_s_352 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_354 - base
+    dword amd_g_s_353 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_355 - base
+    dword amd_g_s_354 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_356 - base
+    dword amd_g_s_355 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_357 - base
+    dword amd_g_s_356 - base
     byte 16, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_358 - base
+    dword amd_g_s_357 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_359 - base
+    dword amd_g_s_358 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_102:
-    dword amd_g_s_361 - base
+    dword amd_g_s_360 - base
     byte 0, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_362 - base
+    dword amd_g_s_361 - base
     byte 4, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_363 - base
+    dword amd_g_s_362 - base
     byte 8, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_364 - base
+    dword amd_g_s_363 - base
     byte 12, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_365 - base
+    dword amd_g_s_364 - base
     byte 16, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_103:
-    dword amd_g_s_367 - base
+    dword amd_g_s_366 - base
     byte 0, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_104:
-    dword amd_g_s_369 - base
+    dword amd_g_s_368 - base
     byte 0, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_370 - base
+    dword amd_g_s_369 - base
     byte 4, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_371 - base
+    dword amd_g_s_370 - base
     byte 8, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_372 - base
+    dword amd_g_s_371 - base
     byte 12, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_373 - base
+    dword amd_g_s_372 - base
     byte 16, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_374 - base
+    dword amd_g_s_373 - base
     byte 20, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_375 - base
+    dword amd_g_s_374 - base
     byte 24, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_376 - base
+    dword amd_g_s_375 - base
     byte 28, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_105:
-    dword amd_g_s_378 - base
+    dword amd_g_s_377 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_379 - base
+    dword amd_g_s_378 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_380 - base
+    dword amd_g_s_379 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_381 - base
+    dword amd_g_s_380 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_382 - base
+    dword amd_g_s_381 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_383 - base
+    dword amd_g_s_382 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_384 - base
+    dword amd_g_s_383 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_385 - base
+    dword amd_g_s_384 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_106:
-    dword amd_g_s_387 - base
-    byte 0, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_388 - base
+    dword amd_g_s_386 - base
     byte 0, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_389 - base
-    byte 1, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_390 - base
-    byte 2, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_391 - base
-    byte 3, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_392 - base
-    byte 4, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_393 - base
+    dword amd_g_s_387 - base
     byte 4, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_394 - base
-    byte 5, 1
+    dword amd_g_s_388 - base
+    byte 8, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
+    dword amd_g_s_389 - base
+    byte 12, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_390 - base
+    byte 16, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_391 - base
+    byte 20, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_392 - base
+    byte 24, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_393 - base
+    byte 28, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_g_f_107:
     dword amd_g_s_395 - base
-    byte 6, 1
+    byte 0, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
     dword amd_g_s_396 - base
-    byte 7, 1
+    byte 4, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
@@ -3719,120 +3708,120 @@ amd_g_f_106:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_g_f_107:
-    dword amd_g_s_404 - base
-    byte 0, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_405 - base
-    byte 4, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_406 - base
-    byte 8, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_407 - base
-    byte 12, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_408 - base
-    byte 16, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_409 - base
-    byte 20, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_410 - base
-    byte 24, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_411 - base
-    byte 28, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
 amd_g_f_108:
-    dword amd_g_s_413 - base
+    dword amd_g_s_404 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_414 - base
+    dword amd_g_s_405 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_415 - base
+    dword amd_g_s_406 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_416 - base
+    dword amd_g_s_407 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_417 - base
+    dword amd_g_s_408 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_418 - base
+    dword amd_g_s_409 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_419 - base
+    dword amd_g_s_410 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_420 - base
+    dword amd_g_s_411 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_421 - base
+    dword amd_g_s_412 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_422 - base
+    dword amd_g_s_413 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_423 - base
+    dword amd_g_s_414 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_424 - base
+    dword amd_g_s_415 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_425 - base
+    dword amd_g_s_416 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_426 - base
+    dword amd_g_s_417 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_427 - base
+    dword amd_g_s_418 - base
     byte 28, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_419 - base
+    byte 29, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_420 - base
+    byte 31, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_g_f_109:
+    dword amd_g_s_422 - base
+    byte 0, 5
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_423 - base
+    byte 5, 3
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_424 - base
+    byte 8, 5
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_425 - base
+    byte 16, 5
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_426 - base
+    byte 21, 3
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_g_s_427 - base
+    byte 24, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
@@ -3842,1101 +3831,1060 @@ amd_g_f_108:
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
     dword amd_g_s_429 - base
-    byte 31, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_g_f_109:
-    dword amd_g_s_431 - base
-    byte 0, 5
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_432 - base
-    byte 5, 3
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_433 - base
-    byte 8, 5
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_434 - base
-    byte 16, 5
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_435 - base
-    byte 21, 3
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_436 - base
-    byte 24, 5
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_437 - base
-    byte 29, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_g_s_438 - base
     byte 30, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_439 - base
+    dword amd_g_s_430 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_110:
-    dword amd_g_s_441 - base
+    dword amd_g_s_432 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_442 - base
+    dword amd_g_s_433 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_443 - base
+    dword amd_g_s_434 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_444 - base
+    dword amd_g_s_435 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_445 - base
+    dword amd_g_s_436 - base
     byte 4, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_446 - base
+    dword amd_g_s_437 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_447 - base
+    dword amd_g_s_438 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_448 - base
+    dword amd_g_s_439 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_449 - base
+    dword amd_g_s_440 - base
     byte 30, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_450 - base
+    dword amd_g_s_441 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_111:
-    dword amd_g_s_452 - base
+    dword amd_g_s_443 - base
     byte 0, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_453 - base
+    dword amd_g_s_444 - base
     byte 4, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_454 - base
+    dword amd_g_s_445 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_455 - base
+    dword amd_g_s_446 - base
     byte 12, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_456 - base
+    dword amd_g_s_447 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_457 - base
+    dword amd_g_s_448 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_458 - base
+    dword amd_g_s_449 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_459 - base
+    dword amd_g_s_450 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_460 - base
+    dword amd_g_s_451 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_461 - base
+    dword amd_g_s_452 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_462 - base
+    dword amd_g_s_453 - base
     byte 24, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_463 - base
+    dword amd_g_s_454 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_112:
-    dword amd_g_s_465 - base
+    dword amd_g_s_456 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_466 - base
+    dword amd_g_s_457 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_467 - base
+    dword amd_g_s_458 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_468 - base
+    dword amd_g_s_459 - base
     byte 4, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_469 - base
+    dword amd_g_s_460 - base
     byte 16, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_113:
-    dword amd_g_s_471 - base
+    dword amd_g_s_462 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_472 - base
+    dword amd_g_s_463 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_473 - base
+    dword amd_g_s_464 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_474 - base
+    dword amd_g_s_465 - base
     byte 4, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_475 - base
+    dword amd_g_s_466 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_476 - base
+    dword amd_g_s_467 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_477 - base
+    dword amd_g_s_468 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_478 - base
+    dword amd_g_s_469 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_479 - base
+    dword amd_g_s_470 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_480 - base
+    dword amd_g_s_471 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_481 - base
+    dword amd_g_s_472 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_482 - base
+    dword amd_g_s_473 - base
     byte 13, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_483 - base
+    dword amd_g_s_474 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_484 - base
+    dword amd_g_s_475 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_485 - base
+    dword amd_g_s_476 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_486 - base
+    dword amd_g_s_477 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_487 - base
+    dword amd_g_s_478 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_114:
-    dword amd_g_s_489 - base
+    dword amd_g_s_480 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_490 - base
+    dword amd_g_s_481 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_491 - base
+    dword amd_g_s_482 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_492 - base
+    dword amd_g_s_483 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_493 - base
+    dword amd_g_s_484 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_494 - base
+    dword amd_g_s_485 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_495 - base
+    dword amd_g_s_486 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_496 - base
+    dword amd_g_s_487 - base
     byte 14, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_497 - base
+    dword amd_g_s_488 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_498 - base
+    dword amd_g_s_489 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_499 - base
+    dword amd_g_s_490 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_500 - base
+    dword amd_g_s_491 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_501 - base
+    dword amd_g_s_492 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_502 - base
+    dword amd_g_s_493 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_503 - base
+    dword amd_g_s_494 - base
     byte 22, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_504 - base
+    dword amd_g_s_495 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_505 - base
+    dword amd_g_s_496 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_506 - base
+    dword amd_g_s_497 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_507 - base
+    dword amd_g_s_498 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_508 - base
+    dword amd_g_s_499 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_115:
-    dword amd_g_s_510 - base
+    dword amd_g_s_501 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_511 - base
+    dword amd_g_s_502 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_512 - base
+    dword amd_g_s_503 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_513 - base
+    dword amd_g_s_504 - base
     byte 3, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_514 - base
+    dword amd_g_s_505 - base
     byte 5, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_515 - base
+    dword amd_g_s_506 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_516 - base
+    dword amd_g_s_507 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_517 - base
+    dword amd_g_s_508 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_518 - base
+    dword amd_g_s_509 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_519 - base
+    dword amd_g_s_510 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_520 - base
+    dword amd_g_s_511 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_521 - base
+    dword amd_g_s_512 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_522 - base
+    dword amd_g_s_513 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_523 - base
+    dword amd_g_s_514 - base
     byte 22, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_524 - base
+    dword amd_g_s_515 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_525 - base
+    dword amd_g_s_516 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_116:
-    dword amd_g_s_527 - base
+    dword amd_g_s_518 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_528 - base
+    dword amd_g_s_519 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_529 - base
+    dword amd_g_s_520 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_530 - base
+    dword amd_g_s_521 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_531 - base
+    dword amd_g_s_522 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_532 - base
+    dword amd_g_s_523 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_533 - base
+    dword amd_g_s_524 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_534 - base
+    dword amd_g_s_525 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_535 - base
+    dword amd_g_s_526 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_536 - base
+    dword amd_g_s_527 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_117:
-    dword amd_g_s_538 - base
+    dword amd_g_s_529 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_539 - base
+    dword amd_g_s_530 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_540 - base
+    dword amd_g_s_531 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_541 - base
+    dword amd_g_s_532 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_542 - base
+    dword amd_g_s_533 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_543 - base
+    dword amd_g_s_534 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_544 - base
+    dword amd_g_s_535 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_545 - base
+    dword amd_g_s_536 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_546 - base
+    dword amd_g_s_537 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_547 - base
+    dword amd_g_s_538 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_548 - base
+    dword amd_g_s_539 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_549 - base
+    dword amd_g_s_540 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_550 - base
+    dword amd_g_s_541 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_551 - base
+    dword amd_g_s_542 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_552 - base
+    dword amd_g_s_543 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_553 - base
+    dword amd_g_s_544 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_554 - base
+    dword amd_g_s_545 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_555 - base
+    dword amd_g_s_546 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_556 - base
+    dword amd_g_s_547 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_557 - base
+    dword amd_g_s_548 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_558 - base
+    dword amd_g_s_549 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_559 - base
+    dword amd_g_s_550 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_560 - base
+    dword amd_g_s_551 - base
     byte 22, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_561 - base
+    dword amd_g_s_552 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_562 - base
+    dword amd_g_s_553 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_563 - base
+    dword amd_g_s_554 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_564 - base
+    dword amd_g_s_555 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_565 - base
+    dword amd_g_s_556 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_566 - base
+    dword amd_g_s_557 - base
     byte 29, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_567 - base
+    dword amd_g_s_558 - base
     byte 30, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_118:
-    dword amd_g_s_569 - base
+    dword amd_g_s_560 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_570 - base
+    dword amd_g_s_561 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_571 - base
+    dword amd_g_s_562 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_572 - base
+    dword amd_g_s_563 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_573 - base
+    dword amd_g_s_564 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_574 - base
+    dword amd_g_s_565 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_575 - base
+    dword amd_g_s_566 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_576 - base
+    dword amd_g_s_567 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_577 - base
+    dword amd_g_s_568 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_578 - base
+    dword amd_g_s_569 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_579 - base
+    dword amd_g_s_570 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_580 - base
+    dword amd_g_s_571 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_581 - base
+    dword amd_g_s_572 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_582 - base
+    dword amd_g_s_573 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_583 - base
+    dword amd_g_s_574 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_584 - base
+    dword amd_g_s_575 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_119:
-    dword amd_g_s_586 - base
+    dword amd_g_s_577 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_587 - base
+    dword amd_g_s_578 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_588 - base
+    dword amd_g_s_579 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_589 - base
+    dword amd_g_s_580 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_590 - base
+    dword amd_g_s_581 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_120:
-    dword amd_g_s_592 - base
+    dword amd_g_s_583 - base
     byte 0, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_593 - base
+    dword amd_g_s_584 - base
     byte 3, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_594 - base
+    dword amd_g_s_585 - base
     byte 6, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_595 - base
+    dword amd_g_s_586 - base
     byte 9, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_596 - base
+    dword amd_g_s_587 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_597 - base
+    dword amd_g_s_588 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_121:
-    dword amd_g_s_468 - base
+    dword amd_g_s_459 - base
     byte 0, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_599 - base
+    dword amd_g_s_590 - base
     byte 3, 1
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_600 - base
+    dword amd_g_s_591 - base
     byte 4, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_601 - base
+    dword amd_g_s_592 - base
     byte 6, 5
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_602 - base
+    dword amd_g_s_593 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_603 - base
+    dword amd_g_s_594 - base
     byte 12, 1
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_604 - base
+    dword amd_g_s_595 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_605 - base
+    dword amd_g_s_596 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_606 - base
+    dword amd_g_s_597 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_607 - base
+    dword amd_g_s_598 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_608 - base
+    dword amd_g_s_599 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_609 - base
+    dword amd_g_s_600 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_610 - base
+    dword amd_g_s_601 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_611 - base
+    dword amd_g_s_602 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_612 - base
+    dword amd_g_s_603 - base
     byte 21, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_122:
-    dword amd_g_s_614 - base
+    dword amd_g_s_605 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_615 - base
+    dword amd_g_s_606 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_616 - base
+    dword amd_g_s_607 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_617 - base
+    dword amd_g_s_608 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_618 - base
+    dword amd_g_s_609 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_619 - base
+    dword amd_g_s_610 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_123:
-    dword amd_g_s_621 - base
+    dword amd_g_s_612 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_622 - base
+    dword amd_g_s_613 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_623 - base
+    dword amd_g_s_614 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_624 - base
+    dword amd_g_s_615 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_625 - base
+    dword amd_g_s_616 - base
     byte 4, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_626 - base
+    dword amd_g_s_617 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_627 - base
+    dword amd_g_s_618 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_628 - base
+    dword amd_g_s_619 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_629 - base
+    dword amd_g_s_620 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_630 - base
+    dword amd_g_s_621 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_631 - base
+    dword amd_g_s_622 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_632 - base
+    dword amd_g_s_623 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_633 - base
+    dword amd_g_s_624 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_634 - base
+    dword amd_g_s_625 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_635 - base
+    dword amd_g_s_626 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_636 - base
+    dword amd_g_s_627 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_637 - base
+    dword amd_g_s_628 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_638 - base
+    dword amd_g_s_629 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_639 - base
+    dword amd_g_s_630 - base
     byte 20, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_640 - base
+    dword amd_g_s_631 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_641 - base
+    dword amd_g_s_632 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_642 - base
+    dword amd_g_s_633 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_643 - base
+    dword amd_g_s_634 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_644 - base
+    dword amd_g_s_635 - base
     byte 28, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_124:
-    dword amd_g_s_646 - base
+    dword amd_g_s_637 - base
     byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_647 - base
+    dword amd_g_s_638 - base
     byte 8, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_648 - base
+    dword amd_g_s_639 - base
     byte 16, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_649 - base
+    dword amd_g_s_640 - base
     byte 22, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_650 - base
+    dword amd_g_s_641 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_125:
-    dword amd_g_s_652 - base
+    dword amd_g_s_643 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_653 - base
+    dword amd_g_s_644 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_654 - base
+    dword amd_g_s_645 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_126:
-    dword amd_g_s_656 - base
+    dword amd_g_s_647 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_657 - base
+    dword amd_g_s_648 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_658 - base
+    dword amd_g_s_649 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_659 - base
+    dword amd_g_s_650 - base
     byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_127:
-    dword amd_g_s_661 - base
+    dword amd_g_s_652 - base
     byte 0, 15
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_128:
-    dword amd_g_s_663 - base
+    dword amd_g_s_654 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -4947,104 +4895,104 @@ amd_g_f_129:
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_665 - base
+    dword amd_g_s_656 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_666 - base
+    dword amd_g_s_657 - base
     byte 2, 1
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_667 - base
+    dword amd_g_s_658 - base
     byte 3, 1
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_668 - base
+    dword amd_g_s_659 - base
     byte 4, 6
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_669 - base
+    dword amd_g_s_660 - base
     byte 10, 6
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_670 - base
+    dword amd_g_s_661 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_671 - base
+    dword amd_g_s_662 - base
     byte 17, 1
     word 4
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_672 - base
+    dword amd_g_s_663 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_673 - base
+    dword amd_g_s_664 - base
     byte 19, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_130:
-    dword amd_g_s_675 - base
+    dword amd_g_s_666 - base
     byte 0, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_676 - base
+    dword amd_g_s_667 - base
     byte 8, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_677 - base
+    dword amd_g_s_668 - base
     byte 16, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_678 - base
+    dword amd_g_s_669 - base
     byte 24, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_679 - base
+    dword amd_g_s_670 - base
     byte 29, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_131:
-    dword amd_g_s_681 - base
+    dword amd_g_s_672 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_682 - base
+    dword amd_g_s_673 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_683 - base
+    dword amd_g_s_674 - base
     byte 3, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_684 - base
+    dword amd_g_s_675 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_685 - base
+    dword amd_g_s_676 - base
     byte 6, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_686 - base
+    dword amd_g_s_677 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -5054,152 +5002,152 @@ amd_g_f_131:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_687 - base
+    dword amd_g_s_678 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_688 - base
+    dword amd_g_s_679 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_689 - base
+    dword amd_g_s_680 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_690 - base
+    dword amd_g_s_681 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_691 - base
+    dword amd_g_s_682 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_692 - base
+    dword amd_g_s_683 - base
     byte 15, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_693 - base
+    dword amd_g_s_684 - base
     byte 19, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_694 - base
+    dword amd_g_s_685 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_695 - base
+    dword amd_g_s_686 - base
     byte 22, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_696 - base
+    dword amd_g_s_687 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_697 - base
+    dword amd_g_s_688 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_698 - base
+    dword amd_g_s_689 - base
     byte 25, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_699 - base
+    dword amd_g_s_690 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_132:
-    dword amd_g_s_701 - base
+    dword amd_g_s_692 - base
     byte 0, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_702 - base
+    dword amd_g_s_693 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_703 - base
+    dword amd_g_s_694 - base
     byte 13, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_704 - base
+    dword amd_g_s_695 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_705 - base
+    dword amd_g_s_696 - base
     byte 24, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_706 - base
+    dword amd_g_s_697 - base
     byte 26, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_707 - base
+    dword amd_g_s_698 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_708 - base
+    dword amd_g_s_699 - base
     byte 29, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_133:
-    dword amd_g_s_710 - base
+    dword amd_g_s_701 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 1, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_712 - base
+    dword amd_g_s_703 - base
     byte 3, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_138:
-    dword amd_g_s_718 - base
+    dword amd_g_s_709 - base
     byte 0, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_719 - base
+    dword amd_g_s_710 - base
     byte 16, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_139:
-    dword amd_g_s_721 - base
+    dword amd_g_s_712 - base
     byte 0, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_722 - base
+    dword amd_g_s_713 - base
     byte 16, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_140:
-    dword amd_g_s_724 - base
+    dword amd_g_s_715 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -5214,210 +5162,204 @@ amd_g_f_140:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_725 - base
+    dword amd_g_s_716 - base
     byte 5, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_141:
-    dword amd_g_s_727 - base
+    dword amd_g_s_718 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_728 - base
+    dword amd_g_s_719 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_729 - base
+    dword amd_g_s_720 - base
     byte 3, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_730 - base
+    dword amd_g_s_721 - base
     byte 4, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_731 - base
+    dword amd_g_s_722 - base
     byte 7, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_732 - base
+    dword amd_g_s_723 - base
     byte 10, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_733 - base
+    dword amd_g_s_724 - base
     byte 13, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_734 - base
+    dword amd_g_s_725 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_735 - base
+    dword amd_g_s_726 - base
     byte 19, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_736 - base
+    dword amd_g_s_727 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_737 - base
+    dword amd_g_s_728 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_738 - base
+    dword amd_g_s_729 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_142:
-    dword amd_g_s_740 - base
+    dword amd_g_s_731 - base
     byte 0, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_741 - base
+    dword amd_g_s_732 - base
     byte 16, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_143:
-    dword amd_g_s_743 - base
+    dword amd_g_s_734 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_744 - base
+    dword amd_g_s_735 - base
     byte 1, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_745 - base
+    dword amd_g_s_736 - base
     byte 5, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_746 - base
+    dword amd_g_s_737 - base
     byte 6, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_747 - base
+    dword amd_g_s_738 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_748 - base
+    dword amd_g_s_739 - base
     byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_749 - base
+    dword amd_g_s_740 - base
     byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_750 - base
+    dword amd_g_s_741 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_751 - base
+    dword amd_g_s_742 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_752 - base
+    dword amd_g_s_743 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_753 - base
+    dword amd_g_s_744 - base
     byte 16, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_754 - base
+    dword amd_g_s_745 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_755 - base
+    dword amd_g_s_746 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_756 - base
+    dword amd_g_s_747 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_757 - base
+    dword amd_g_s_748 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_758 - base
+    dword amd_g_s_749 - base
     byte 22, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_759 - base
+    dword amd_g_s_750 - base
     byte 23, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_760 - base
+    dword amd_g_s_751 - base
     byte 24, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_761 - base
+    dword amd_g_s_752 - base
     byte 25, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_762 - base
+    dword amd_g_s_753 - base
     byte 27, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_144:
-    dword amd_g_s_764 - base
+    dword amd_g_s_755 - base
     byte 0, 11
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_765 - base
+    dword amd_g_s_756 - base
     byte 16, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_145:
-    dword amd_g_s_767 - base
+    dword amd_g_s_758 - base
     byte 0, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_146:
-    dword amd_g_s_769 - base
+    dword amd_g_s_760 - base
     byte 0, 7
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_g_f_147:
-    dword amd_g_s_771 - base
-    byte 0, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
@@ -5432,13 +5374,13 @@ amd_g_f_148:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_773 - base
+    dword amd_g_s_763 - base
     byte 26, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_149:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -5448,103 +5390,103 @@ amd_g_f_149:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_150:
-    dword amd_g_s_793 - base
+    dword amd_g_s_783 - base
     byte 0, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_794 - base
+    dword amd_g_s_784 - base
     byte 5, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_795 - base
+    dword amd_g_s_785 - base
     byte 10, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -5554,99 +5496,99 @@ amd_g_f_150:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_796 - base
+    dword amd_g_s_786 - base
     byte 15, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_797 - base
+    dword amd_g_s_787 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_798 - base
+    dword amd_g_s_788 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_799 - base
+    dword amd_g_s_789 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_151:
-    dword amd_g_s_801 - base
+    dword amd_g_s_791 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_802 - base
+    dword amd_g_s_792 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_803 - base
+    dword amd_g_s_793 - base
     byte 2, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_804 - base
+    dword amd_g_s_794 - base
     byte 4, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_805 - base
+    dword amd_g_s_795 - base
     byte 5, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_806 - base
+    dword amd_g_s_796 - base
     byte 7, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_807 - base
+    dword amd_g_s_797 - base
     byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_808 - base
+    dword amd_g_s_798 - base
     byte 10, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_809 - base
+    dword amd_g_s_799 - base
     byte 14, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_810 - base
+    dword amd_g_s_800 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_811 - base
+    dword amd_g_s_801 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_812 - base
+    dword amd_g_s_802 - base
     byte 20, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_813 - base
+    dword amd_g_s_803 - base
     byte 21, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_814 - base
+    dword amd_g_s_804 - base
     byte 22, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_152:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -5656,93 +5598,93 @@ amd_g_f_152:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_153:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -5752,93 +5694,93 @@ amd_g_f_153:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_154:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -5848,93 +5790,93 @@ amd_g_f_154:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_155:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -5944,93 +5886,93 @@ amd_g_f_155:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_156:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -6040,93 +5982,93 @@ amd_g_f_156:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_157:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -6136,93 +6078,93 @@ amd_g_f_157:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_158:
-    dword amd_g_s_775 - base
+    dword amd_g_s_765 - base
     byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
@@ -6232,140 +6174,140 @@ amd_g_f_158:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_776 - base
+    dword amd_g_s_766 - base
     byte 7, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_777 - base
+    dword amd_g_s_767 - base
     byte 8, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_778 - base
+    dword amd_g_s_768 - base
     byte 11, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_779 - base
+    dword amd_g_s_769 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_780 - base
+    dword amd_g_s_770 - base
     byte 14, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_781 - base
+    dword amd_g_s_771 - base
     byte 15, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_782 - base
+    dword amd_g_s_772 - base
     byte 16, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_783 - base
+    dword amd_g_s_773 - base
     byte 17, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_711 - base
+    dword amd_g_s_702 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_784 - base
+    dword amd_g_s_774 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_785 - base
+    dword amd_g_s_775 - base
     byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_786 - base
+    dword amd_g_s_776 - base
     byte 23, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_787 - base
+    dword amd_g_s_777 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_788 - base
+    dword amd_g_s_778 - base
     byte 27, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_789 - base
+    dword amd_g_s_779 - base
     byte 28, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_790 - base
+    dword amd_g_s_780 - base
     byte 29, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_791 - base
+    dword amd_g_s_781 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_159:
-    dword amd_g_s_823 - base
+    dword amd_g_s_813 - base
     byte 0, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_160:
-    dword amd_g_s_825 - base
+    dword amd_g_s_815 - base
     byte 0, 14
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_826 - base
+    dword amd_g_s_816 - base
     byte 14, 14
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_827 - base
+    dword amd_g_s_817 - base
     byte 28, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_161:
-    dword amd_g_s_829 - base
+    dword amd_g_s_819 - base
     byte 0, 13
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_830 - base
+    dword amd_g_s_820 - base
     byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_831 - base
+    dword amd_g_s_821 - base
     byte 14, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_832 - base
+    dword amd_g_s_822 - base
     byte 19, 5
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_833 - base
+    dword amd_g_s_823 - base
     byte 24, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_834 - base
+    dword amd_g_s_824 - base
     byte 26, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -6375,93 +6317,93 @@ amd_g_f_161:
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_835 - base
+    dword amd_g_s_825 - base
     byte 30, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_836 - base
+    dword amd_g_s_826 - base
     byte 31, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_162:
-    dword amd_g_s_838 - base
+    dword amd_g_s_828 - base
     byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_165:
-    dword amd_g_s_842 - base
+    dword amd_g_s_832 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_843 - base
+    dword amd_g_s_833 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_168:
-    dword amd_g_s_847 - base
+    dword amd_g_s_837 - base
     byte 0, 9
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_848 - base
+    dword amd_g_s_838 - base
     byte 9, 9
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_849 - base
+    dword amd_g_s_839 - base
     byte 18, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_850 - base
+    dword amd_g_s_840 - base
     byte 19, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_169:
-    dword amd_g_s_852 - base
+    dword amd_g_s_842 - base
     byte 0, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_853 - base
+    dword amd_g_s_843 - base
     byte 3, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_854 - base
+    dword amd_g_s_844 - base
     byte 8, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_170:
-    dword amd_g_s_856 - base
+    dword amd_g_s_846 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_857 - base
+    dword amd_g_s_847 - base
     byte 1, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_g_f_171:
-    dword amd_g_s_859 - base
+    dword amd_g_s_849 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_860 - base
+    dword amd_g_s_850 - base
     byte 1, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_g_s_861 - base
+    dword amd_g_s_851 - base
     byte 2, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -6710,625 +6652,615 @@ amd_g_s_237: byte "ZRANGE_PRECISION", 0
 amd_g_s_238: byte "DB_STENCIL_INFO", 0
 amd_g_s_239: byte "TILE_STENCIL_DISABLE", 0
 amd_g_s_240: byte "DB_Z_READ_BASE", 0
-amd_g_s_241: byte "HI_BASE_HI", 0
-amd_g_s_242: byte "DB_Z_WRITE_BASE", 0
-amd_g_s_243: byte "DB_Z_READ_BASE_HI", 0
-amd_g_s_244: byte "BASE_HI", 0
-amd_g_s_245: byte "DB_Z_WRITE_BASE_HI", 0
-amd_g_s_246: byte "DB_RMI_L2_CACHE_CONTROL", 0
-amd_g_s_247: byte "Z_WR_POLICY", 0
-amd_g_s_248: byte "S_WR_POLICY", 0
-amd_g_s_249: byte "HTILE_WR_POLICY", 0
-amd_g_s_250: byte "ZPCPSD_WR_POLICY", 0
-amd_g_s_251: byte "Z_RD_POLICY", 0
-amd_g_s_252: byte "S_RD_POLICY", 0
-amd_g_s_253: byte "HTILE_RD_POLICY", 0
-amd_g_s_254: byte "Z_BIG_PAGE", 0
-amd_g_s_255: byte "S_BIG_PAGE", 0
-amd_g_s_256: byte "Z_NOALLOC", 0
-amd_g_s_257: byte "S_NOALLOC", 0
-amd_g_s_258: byte "HTILE_NOALLOC", 0
-amd_g_s_259: byte "ZPCPSD_NOALLOC", 0
-amd_g_s_260: byte "PA_SC_WINDOW_OFFSET", 0
-amd_g_s_261: byte "WINDOW_X_OFFSET", 0
-amd_g_s_262: byte "WINDOW_Y_OFFSET", 0
-amd_g_s_263: byte "PA_SC_WINDOW_SCISSOR_TL", 0
-amd_g_s_264: byte "WINDOW_OFFSET_DISABLE", 0
-amd_g_s_265: byte "PA_SC_WINDOW_SCISSOR_BR", 0
-amd_g_s_266: byte "PA_SC_CLIPRECT_RULE", 0
-amd_g_s_267: byte "CLIP_RULE", 0
-amd_g_s_268: byte "PA_SC_EDGERULE", 0
-amd_g_s_269: byte "ER_TRI", 0
-amd_g_s_270: byte "ER_POINT", 0
-amd_g_s_271: byte "ER_RECT", 0
-amd_g_s_272: byte "ER_LINE_LR", 0
-amd_g_s_273: byte "ER_LINE_RL", 0
-amd_g_s_274: byte "ER_LINE_TB", 0
-amd_g_s_275: byte "ER_LINE_BT", 0
-amd_g_s_276: byte "PA_SU_HARDWARE_SCREEN_OFFSET", 0
-amd_g_s_277: byte "HW_SCREEN_OFFSET_X", 0
-amd_g_s_278: byte "HW_SCREEN_OFFSET_Y", 0
-amd_g_s_279: byte "PA_SC_GENERIC_SCISSOR_TL", 0
-amd_g_s_280: byte "PA_SC_GENERIC_SCISSOR_BR", 0
-amd_g_s_281: byte "PA_SC_VPORT_SCISSOR_0_TL", 0
-amd_g_s_282: byte "PA_SC_VPORT_SCISSOR_0_BR", 0
-amd_g_s_283: byte "PA_SC_VPORT_ZMIN_0", 0
-amd_g_s_284: byte "PA_SC_VPORT_ZMAX_0", 0
-amd_g_s_285: byte "CB_RMI_GL2_CACHE_CONTROL", 0
-amd_g_s_286: byte "CMASK_WR_POLICY", 0
-amd_g_s_287: byte "FMASK_WR_POLICY", 0
-amd_g_s_288: byte "DCC_WR_POLICY", 0
-amd_g_s_289: byte "COLOR_WR_POLICY", 0
-amd_g_s_290: byte "CMASK_RD_POLICY", 0
-amd_g_s_291: byte "FMASK_RD_POLICY", 0
-amd_g_s_292: byte "DCC_RD_POLICY", 0
-amd_g_s_293: byte "COLOR_RD_POLICY", 0
-amd_g_s_294: byte "CMASK_L3_BYPASS", 0
-amd_g_s_295: byte "FMASK_L3_BYPASS", 0
-amd_g_s_296: byte "DCC_L3_BYPASS", 0
-amd_g_s_297: byte "COLOR_L3_BYPASS", 0
-amd_g_s_298: byte "FMASK_BIG_PAGE", 0
-amd_g_s_299: byte "COLOR_BIG_PAGE", 0
-amd_g_s_300: byte "PA_CL_VPORT_XSCALE", 0
-amd_g_s_301: byte "PA_CL_VPORT_XOFFSET", 0
-amd_g_s_302: byte "PA_CL_VPORT_YSCALE", 0
-amd_g_s_303: byte "PA_CL_VPORT_YOFFSET", 0
-amd_g_s_304: byte "PA_CL_VPORT_ZSCALE", 0
-amd_g_s_305: byte "PA_CL_VPORT_ZOFFSET", 0
-amd_g_s_306: byte "SPI_PS_INPUT_CNTL_0", 0
-amd_g_s_307: byte "OFFSET", 0
-amd_g_s_308: byte "DEFAULT_VAL", 0
-amd_g_s_309: byte "FLAT_SHADE", 0
-amd_g_s_310: byte "ROTATE_PC_PTR", 0
-amd_g_s_311: byte "CYL_WRAP", 0
-amd_g_s_312: byte "PT_SPRITE_TEX", 0
-amd_g_s_313: byte "DUP", 0
-amd_g_s_314: byte "FP16_INTERP_MODE", 0
-amd_g_s_315: byte "USE_DEFAULT_ATTR1", 0
-amd_g_s_316: byte "DEFAULT_VAL_ATTR1", 0
-amd_g_s_317: byte "PT_SPRITE_TEX_ATTR1", 0
-amd_g_s_318: byte "ATTR0_VALID", 0
-amd_g_s_319: byte "ATTR1_VALID", 0
-amd_g_s_320: byte "SPI_PS_INPUT_CNTL_1", 0
-amd_g_s_321: byte "SPI_PS_INPUT_CNTL_2", 0
-amd_g_s_322: byte "SPI_VS_OUT_CONFIG", 0
-amd_g_s_323: byte "VS_EXPORT_COUNT", 0
-amd_g_s_324: byte "VS_HALF_PACK", 0
-amd_g_s_325: byte "NO_PC_EXPORT", 0
-amd_g_s_326: byte "PRIM_EXPORT_COUNT", 0
-amd_g_s_327: byte "SPI_PS_INPUT_ENA", 0
-amd_g_s_328: byte "PERSP_SAMPLE_ENA", 0
-amd_g_s_329: byte "PERSP_CENTER_ENA", 0
-amd_g_s_330: byte "PERSP_CENTROID_ENA", 0
-amd_g_s_331: byte "PERSP_PULL_MODEL_ENA", 0
-amd_g_s_332: byte "LINEAR_SAMPLE_ENA", 0
-amd_g_s_333: byte "LINEAR_CENTER_ENA", 0
-amd_g_s_334: byte "LINEAR_CENTROID_ENA", 0
-amd_g_s_335: byte "LINE_STIPPLE_TEX_ENA", 0
-amd_g_s_336: byte "POS_X_FLOAT_ENA", 0
-amd_g_s_337: byte "POS_Y_FLOAT_ENA", 0
-amd_g_s_338: byte "POS_Z_FLOAT_ENA", 0
-amd_g_s_339: byte "POS_W_FLOAT_ENA", 0
-amd_g_s_340: byte "FRONT_FACE_ENA", 0
-amd_g_s_341: byte "ANCILLARY_ENA", 0
-amd_g_s_342: byte "SAMPLE_COVERAGE_ENA", 0
-amd_g_s_343: byte "POS_FIXED_PT_ENA", 0
-amd_g_s_344: byte "SPI_PS_INPUT_ADDR", 0
-amd_g_s_345: byte "SPI_PS_IN_CONTROL", 0
-amd_g_s_346: byte "NUM_INTERP", 0
-amd_g_s_347: byte "OFFCHIP_PARAM_EN", 0
-amd_g_s_348: byte "LATE_PC_DEALLOC", 0
-amd_g_s_349: byte "NUM_PRIM_INTERP", 0
-amd_g_s_350: byte "BC_OPTIMIZE_DISABLE", 0
-amd_g_s_351: byte "PS_W32_EN", 0
-amd_g_s_352: byte "SPI_BARYC_CNTL", 0
-amd_g_s_353: byte "PERSP_CENTER_CNTL", 0
-amd_g_s_354: byte "PERSP_CENTROID_CNTL", 0
-amd_g_s_355: byte "LINEAR_CENTER_CNTL", 0
-amd_g_s_356: byte "LINEAR_CENTROID_CNTL", 0
-amd_g_s_357: byte "POS_FLOAT_LOCATION", 0
-amd_g_s_358: byte "POS_FLOAT_ULC", 0
-amd_g_s_359: byte "FRONT_FACE_ALL_BITS", 0
-amd_g_s_360: byte "SPI_SHADER_POS_FORMAT", 0
-amd_g_s_361: byte "POS0_EXPORT_FORMAT", 0
-amd_g_s_362: byte "POS1_EXPORT_FORMAT", 0
-amd_g_s_363: byte "POS2_EXPORT_FORMAT", 0
-amd_g_s_364: byte "POS3_EXPORT_FORMAT", 0
-amd_g_s_365: byte "POS4_EXPORT_FORMAT", 0
-amd_g_s_366: byte "SPI_SHADER_Z_FORMAT", 0
-amd_g_s_367: byte "Z_EXPORT_FORMAT", 0
-amd_g_s_368: byte "SPI_SHADER_COL_FORMAT", 0
-amd_g_s_369: byte "COL0_EXPORT_FORMAT", 0
-amd_g_s_370: byte "COL1_EXPORT_FORMAT", 0
-amd_g_s_371: byte "COL2_EXPORT_FORMAT", 0
-amd_g_s_372: byte "COL3_EXPORT_FORMAT", 0
-amd_g_s_373: byte "COL4_EXPORT_FORMAT", 0
-amd_g_s_374: byte "COL5_EXPORT_FORMAT", 0
-amd_g_s_375: byte "COL6_EXPORT_FORMAT", 0
-amd_g_s_376: byte "COL7_EXPORT_FORMAT", 0
-amd_g_s_377: byte "SX_PS_DOWNCONVERT_CONTROL", 0
-amd_g_s_378: byte "MRT0_FMT_MAPPING_DISABLE", 0
-amd_g_s_379: byte "MRT1_FMT_MAPPING_DISABLE", 0
-amd_g_s_380: byte "MRT2_FMT_MAPPING_DISABLE", 0
-amd_g_s_381: byte "MRT3_FMT_MAPPING_DISABLE", 0
-amd_g_s_382: byte "MRT4_FMT_MAPPING_DISABLE", 0
-amd_g_s_383: byte "MRT5_FMT_MAPPING_DISABLE", 0
-amd_g_s_384: byte "MRT6_FMT_MAPPING_DISABLE", 0
-amd_g_s_385: byte "MRT7_FMT_MAPPING_DISABLE", 0
-amd_g_s_386: byte "SX_PS_DOWNCONVERT", 0
-amd_g_s_387: byte "CONTROL_MRT0_FMT_MAPPING_DISABLE", 0
-amd_g_s_388: byte "MRT0", 0
-amd_g_s_389: byte "CONTROL_MRT1_FMT_MAPPING_DISABLE", 0
-amd_g_s_390: byte "CONTROL_MRT2_FMT_MAPPING_DISABLE", 0
-amd_g_s_391: byte "CONTROL_MRT3_FMT_MAPPING_DISABLE", 0
-amd_g_s_392: byte "CONTROL_MRT4_FMT_MAPPING_DISABLE", 0
-amd_g_s_393: byte "MRT1", 0
-amd_g_s_394: byte "CONTROL_MRT5_FMT_MAPPING_DISABLE", 0
-amd_g_s_395: byte "CONTROL_MRT6_FMT_MAPPING_DISABLE", 0
-amd_g_s_396: byte "CONTROL_MRT7_FMT_MAPPING_DISABLE", 0
-amd_g_s_397: byte "MRT2", 0
-amd_g_s_398: byte "MRT3", 0
-amd_g_s_399: byte "MRT4", 0
-amd_g_s_400: byte "MRT5", 0
-amd_g_s_401: byte "MRT6", 0
-amd_g_s_402: byte "MRT7", 0
-amd_g_s_403: byte "SX_BLEND_OPT_EPSILON", 0
-amd_g_s_404: byte "MRT0_EPSILON", 0
-amd_g_s_405: byte "MRT1_EPSILON", 0
-amd_g_s_406: byte "MRT2_EPSILON", 0
-amd_g_s_407: byte "MRT3_EPSILON", 0
-amd_g_s_408: byte "MRT4_EPSILON", 0
-amd_g_s_409: byte "MRT5_EPSILON", 0
-amd_g_s_410: byte "MRT6_EPSILON", 0
-amd_g_s_411: byte "MRT7_EPSILON", 0
-amd_g_s_412: byte "SX_BLEND_OPT_CONTROL", 0
-amd_g_s_413: byte "MRT0_COLOR_OPT_DISABLE", 0
-amd_g_s_414: byte "MRT0_ALPHA_OPT_DISABLE", 0
-amd_g_s_415: byte "MRT1_COLOR_OPT_DISABLE", 0
-amd_g_s_416: byte "MRT1_ALPHA_OPT_DISABLE", 0
-amd_g_s_417: byte "MRT2_COLOR_OPT_DISABLE", 0
-amd_g_s_418: byte "MRT2_ALPHA_OPT_DISABLE", 0
-amd_g_s_419: byte "MRT3_COLOR_OPT_DISABLE", 0
-amd_g_s_420: byte "MRT3_ALPHA_OPT_DISABLE", 0
-amd_g_s_421: byte "MRT4_COLOR_OPT_DISABLE", 0
-amd_g_s_422: byte "MRT4_ALPHA_OPT_DISABLE", 0
-amd_g_s_423: byte "MRT5_COLOR_OPT_DISABLE", 0
-amd_g_s_424: byte "MRT5_ALPHA_OPT_DISABLE", 0
-amd_g_s_425: byte "MRT6_COLOR_OPT_DISABLE", 0
-amd_g_s_426: byte "MRT6_ALPHA_OPT_DISABLE", 0
-amd_g_s_427: byte "MRT7_COLOR_OPT_DISABLE", 0
-amd_g_s_428: byte "MRT7_ALPHA_OPT_DISABLE", 0
-amd_g_s_429: byte "PIXEN_ZERO_OPT_DISABLE", 0
-amd_g_s_430: byte "CB_BLEND0_CONTROL", 0
-amd_g_s_431: byte "COLOR_SRCBLEND", 0
-amd_g_s_432: byte "COLOR_COMB_FCN", 0
-amd_g_s_433: byte "COLOR_DESTBLEND", 0
-amd_g_s_434: byte "ALPHA_SRCBLEND", 0
-amd_g_s_435: byte "ALPHA_COMB_FCN", 0
-amd_g_s_436: byte "ALPHA_DESTBLEND", 0
-amd_g_s_437: byte "SEPARATE_ALPHA_BLEND", 0
-amd_g_s_438: byte "ENABLE", 0
-amd_g_s_439: byte "DISABLE_ROP3", 0
-amd_g_s_440: byte "DB_DEPTH_CONTROL", 0
-amd_g_s_441: byte "STENCIL_ENABLE", 0
-amd_g_s_442: byte "Z_ENABLE", 0
-amd_g_s_443: byte "Z_WRITE_ENABLE", 0
-amd_g_s_444: byte "DEPTH_BOUNDS_ENABLE", 0
-amd_g_s_445: byte "ZFUNC", 0
-amd_g_s_446: byte "BACKFACE_ENABLE", 0
-amd_g_s_447: byte "STENCILFUNC", 0
-amd_g_s_448: byte "STENCILFUNC_BF", 0
-amd_g_s_449: byte "ENABLE_COLOR_WRITES_ON_DEPTH_FAIL", 0
-amd_g_s_450: byte "DISABLE_COLOR_WRITES_ON_DEPTH_PASS", 0
-amd_g_s_451: byte "DB_EQAA", 0
-amd_g_s_452: byte "MAX_ANCHOR_SAMPLES", 0
-amd_g_s_453: byte "PS_ITER_SAMPLES", 0
-amd_g_s_454: byte "MASK_EXPORT_NUM_SAMPLES", 0
-amd_g_s_455: byte "ALPHA_TO_MASK_NUM_SAMPLES", 0
-amd_g_s_456: byte "HIGH_QUALITY_INTERSECTIONS", 0
-amd_g_s_457: byte "INCOHERENT_EQAA_READS", 0
-amd_g_s_458: byte "INTERPOLATE_COMP_Z", 0
-amd_g_s_459: byte "INTERPOLATE_SRC_Z", 0
-amd_g_s_460: byte "STATIC_ANCHOR_ASSOCIATIONS", 0
-amd_g_s_461: byte "ALPHA_TO_MASK_EQAA_DISABLE", 0
-amd_g_s_462: byte "OVERRASTERIZATION_AMOUNT", 0
-amd_g_s_463: byte "ENABLE_POSTZ_OVERRASTERIZATION", 0
-amd_g_s_464: byte "CB_COLOR_CONTROL", 0
-amd_g_s_465: byte "DISABLE_DUAL_QUAD", 0
-amd_g_s_466: byte "ENABLE_1FRAG_PS_INVOKE", 0
-amd_g_s_467: byte "DEGAMMA_ENABLE", 0
-amd_g_s_468: byte "MODE", 0
-amd_g_s_469: byte "ROP3", 0
-amd_g_s_470: byte "DB_SHADER_CONTROL", 0
-amd_g_s_471: byte "Z_EXPORT_ENABLE", 0
-amd_g_s_472: byte "STENCIL_TEST_VAL_EXPORT_ENABLE", 0
-amd_g_s_473: byte "STENCIL_OP_VAL_EXPORT_ENABLE", 0
-amd_g_s_474: byte "Z_ORDER", 0
-amd_g_s_475: byte "KILL_ENABLE", 0
-amd_g_s_476: byte "COVERAGE_TO_MASK_ENABLE", 0
-amd_g_s_477: byte "MASK_EXPORT_ENABLE", 0
-amd_g_s_478: byte "EXEC_ON_HIER_FAIL", 0
-amd_g_s_479: byte "EXEC_ON_NOOP", 0
-amd_g_s_480: byte "ALPHA_TO_MASK_DISABLE", 0
-amd_g_s_481: byte "DEPTH_BEFORE_SHADER", 0
-amd_g_s_482: byte "CONSERVATIVE_Z_EXPORT", 0
-amd_g_s_483: byte "DUAL_QUAD_DISABLE", 0
-amd_g_s_484: byte "PRIMITIVE_ORDERED_PIXEL_SHADER", 0
-amd_g_s_485: byte "EXEC_IF_OVERLAPPED", 0
-amd_g_s_486: byte "POPS_OVERLAP_NUM_SAMPLES", 0
-amd_g_s_487: byte "PRE_SHADER_DEPTH_COVERAGE_ENABLE", 0
-amd_g_s_488: byte "PA_CL_CLIP_CNTL", 0
-amd_g_s_489: byte "UCP_ENA_0", 0
-amd_g_s_490: byte "UCP_ENA_1", 0
-amd_g_s_491: byte "UCP_ENA_2", 0
-amd_g_s_492: byte "UCP_ENA_3", 0
-amd_g_s_493: byte "UCP_ENA_4", 0
-amd_g_s_494: byte "UCP_ENA_5", 0
-amd_g_s_495: byte "PS_UCP_Y_SCALE_NEG", 0
-amd_g_s_496: byte "PS_UCP_MODE", 0
-amd_g_s_497: byte "CLIP_DISABLE", 0
-amd_g_s_498: byte "UCP_CULL_ONLY_ENA", 0
-amd_g_s_499: byte "BOUNDARY_EDGE_FLAG_ENA", 0
-amd_g_s_500: byte "DX_CLIP_SPACE_DEF", 0
-amd_g_s_501: byte "DIS_CLIP_ERR_DETECT", 0
-amd_g_s_502: byte "VTX_KILL_OR", 0
-amd_g_s_503: byte "DX_RASTERIZATION_KILL", 0
-amd_g_s_504: byte "DX_LINEAR_ATTR_CLIP_ENA", 0
-amd_g_s_505: byte "VTE_VPORT_PROVOKE_DISABLE", 0
-amd_g_s_506: byte "ZCLIP_NEAR_DISABLE", 0
-amd_g_s_507: byte "ZCLIP_FAR_DISABLE", 0
-amd_g_s_508: byte "ZCLIP_PROG_NEAR_ENA", 0
-amd_g_s_509: byte "PA_SU_SC_MODE_CNTL", 0
-amd_g_s_510: byte "CULL_FRONT", 0
-amd_g_s_511: byte "CULL_BACK", 0
-amd_g_s_512: byte "FACE", 0
-amd_g_s_513: byte "POLY_MODE", 0
-amd_g_s_514: byte "POLYMODE_FRONT_PTYPE", 0
-amd_g_s_515: byte "POLYMODE_BACK_PTYPE", 0
-amd_g_s_516: byte "POLY_OFFSET_FRONT_ENABLE", 0
-amd_g_s_517: byte "POLY_OFFSET_BACK_ENABLE", 0
-amd_g_s_518: byte "POLY_OFFSET_PARA_ENABLE", 0
-amd_g_s_519: byte "VTX_WINDOW_OFFSET_ENABLE", 0
-amd_g_s_520: byte "PROVOKING_VTX_LAST", 0
-amd_g_s_521: byte "PERSP_CORR_DIS", 0
-amd_g_s_522: byte "MULTI_PRIM_IB_ENA", 0
-amd_g_s_523: byte "RIGHT_TRIANGLE_ALTERNATE_GRADIENT_REF", 0
-amd_g_s_524: byte "NEW_QUAD_DECOMPOSITION", 0
-amd_g_s_525: byte "KEEP_TOGETHER_ENABLE", 0
-amd_g_s_526: byte "PA_CL_VTE_CNTL", 0
-amd_g_s_527: byte "VPORT_X_SCALE_ENA", 0
-amd_g_s_528: byte "VPORT_X_OFFSET_ENA", 0
-amd_g_s_529: byte "VPORT_Y_SCALE_ENA", 0
-amd_g_s_530: byte "VPORT_Y_OFFSET_ENA", 0
-amd_g_s_531: byte "VPORT_Z_SCALE_ENA", 0
-amd_g_s_532: byte "VPORT_Z_OFFSET_ENA", 0
-amd_g_s_533: byte "VTX_XY_FMT", 0
-amd_g_s_534: byte "VTX_Z_FMT", 0
-amd_g_s_535: byte "VTX_W0_FMT", 0
-amd_g_s_536: byte "PERFCOUNTER_REF", 0
-amd_g_s_537: byte "PA_CL_VS_OUT_CNTL", 0
-amd_g_s_538: byte "CLIP_DIST_ENA_0", 0
-amd_g_s_539: byte "CLIP_DIST_ENA_1", 0
-amd_g_s_540: byte "CLIP_DIST_ENA_2", 0
-amd_g_s_541: byte "CLIP_DIST_ENA_3", 0
-amd_g_s_542: byte "CLIP_DIST_ENA_4", 0
-amd_g_s_543: byte "CLIP_DIST_ENA_5", 0
-amd_g_s_544: byte "CLIP_DIST_ENA_6", 0
-amd_g_s_545: byte "CLIP_DIST_ENA_7", 0
-amd_g_s_546: byte "CULL_DIST_ENA_0", 0
-amd_g_s_547: byte "CULL_DIST_ENA_1", 0
-amd_g_s_548: byte "CULL_DIST_ENA_2", 0
-amd_g_s_549: byte "CULL_DIST_ENA_3", 0
-amd_g_s_550: byte "CULL_DIST_ENA_4", 0
-amd_g_s_551: byte "CULL_DIST_ENA_5", 0
-amd_g_s_552: byte "CULL_DIST_ENA_6", 0
-amd_g_s_553: byte "CULL_DIST_ENA_7", 0
-amd_g_s_554: byte "USE_VTX_POINT_SIZE", 0
-amd_g_s_555: byte "USE_VTX_EDGE_FLAG", 0
-amd_g_s_556: byte "USE_VTX_RENDER_TARGET_INDX", 0
-amd_g_s_557: byte "USE_VTX_VIEWPORT_INDX", 0
-amd_g_s_558: byte "USE_VTX_KILL_FLAG", 0
-amd_g_s_559: byte "VS_OUT_MISC_VEC_ENA", 0
-amd_g_s_560: byte "VS_OUT_CCDIST0_VEC_ENA", 0
-amd_g_s_561: byte "VS_OUT_CCDIST1_VEC_ENA", 0
-amd_g_s_562: byte "VS_OUT_MISC_SIDE_BUS_ENA", 0
-amd_g_s_563: byte "USE_VTX_GS_CUT_FLAG", 0
-amd_g_s_564: byte "USE_VTX_LINE_WIDTH", 0
-amd_g_s_565: byte "USE_VTX_VRS_RATE", 0
-amd_g_s_566: byte "BYPASS_VTX_RATE_COMBINER", 0
-amd_g_s_567: byte "BYPASS_PRIM_RATE_COMBINER", 0
-amd_g_s_568: byte "PA_CL_NANINF_CNTL", 0
-amd_g_s_569: byte "VTE_XY_INF_DISCARD", 0
-amd_g_s_570: byte "VTE_Z_INF_DISCARD", 0
-amd_g_s_571: byte "VTE_W_INF_DISCARD", 0
-amd_g_s_572: byte "VTE_0XNANINF_IS_0", 0
-amd_g_s_573: byte "VTE_XY_NAN_RETAIN", 0
-amd_g_s_574: byte "VTE_Z_NAN_RETAIN", 0
-amd_g_s_575: byte "VTE_W_NAN_RETAIN", 0
-amd_g_s_576: byte "VTE_W_RECIP_NAN_IS_0", 0
-amd_g_s_577: byte "VS_XY_NAN_TO_INF", 0
-amd_g_s_578: byte "VS_XY_INF_RETAIN", 0
-amd_g_s_579: byte "VS_Z_NAN_TO_INF", 0
-amd_g_s_580: byte "VS_Z_INF_RETAIN", 0
-amd_g_s_581: byte "VS_W_NAN_TO_INF", 0
-amd_g_s_582: byte "VS_W_INF_RETAIN", 0
-amd_g_s_583: byte "VS_CLIP_DIST_INF_DISCARD", 0
-amd_g_s_584: byte "VTE_NO_OUTPUT_NEG_0", 0
-amd_g_s_585: byte "PA_SU_SMALL_PRIM_FILTER_CNTL", 0
-amd_g_s_586: byte "SMALL_PRIM_FILTER_ENABLE", 0
-amd_g_s_587: byte "TRIANGLE_FILTER_DISABLE", 0
-amd_g_s_588: byte "LINE_FILTER_DISABLE", 0
-amd_g_s_589: byte "POINT_FILTER_DISABLE", 0
-amd_g_s_590: byte "RECTANGLE_FILTER_DISABLE", 0
-amd_g_s_591: byte "PA_CL_VRS_CNTL", 0
-amd_g_s_592: byte "VERTEX_RATE_COMBINER_MODE", 0
-amd_g_s_593: byte "PRIMITIVE_RATE_COMBINER_MODE", 0
-amd_g_s_594: byte "HTILE_RATE_COMBINER_MODE", 0
-amd_g_s_595: byte "SAMPLE_ITER_COMBINER_MODE", 0
-amd_g_s_596: byte "EXPOSE_VRS_PIXELS_MASK", 0
-amd_g_s_597: byte "CMASK_RATE_HINT_FORCE_ZERO", 0
-amd_g_s_598: byte "VGT_GS_MODE", 0
-amd_g_s_599: byte "RESERVED_0", 0
-amd_g_s_600: byte "CUT_MODE", 0
-amd_g_s_601: byte "RESERVED_1", 0
-amd_g_s_602: byte "GS_C_PACK_EN", 0
-amd_g_s_603: byte "RESERVED_2", 0
-amd_g_s_604: byte "ES_PASSTHRU", 0
-amd_g_s_605: byte "COMPUTE_MODE", 0
-amd_g_s_606: byte "FAST_COMPUTE_MODE", 0
-amd_g_s_607: byte "ELEMENT_INFO_EN", 0
-amd_g_s_608: byte "PARTIAL_THD_AT_EOI", 0
-amd_g_s_609: byte "SUPPRESS_CUTS", 0
-amd_g_s_610: byte "ES_WRITE_OPTIMIZE", 0
-amd_g_s_611: byte "GS_WRITE_OPTIMIZE", 0
-amd_g_s_612: byte "ONCHIP", 0
-amd_g_s_613: byte "PA_SC_MODE_CNTL_0", 0
-amd_g_s_614: byte "MSAA_ENABLE", 0
-amd_g_s_615: byte "VPORT_SCISSOR_ENABLE", 0
-amd_g_s_616: byte "LINE_STIPPLE_ENABLE", 0
-amd_g_s_617: byte "SEND_UNLIT_STILES_TO_PKR", 0
-amd_g_s_618: byte "ALTERNATE_RBS_PER_TILE", 0
-amd_g_s_619: byte "COARSE_TILE_STARTS_ON_EVEN_RB", 0
-amd_g_s_620: byte "PA_SC_MODE_CNTL_1", 0
-amd_g_s_621: byte "WALK_SIZE", 0
-amd_g_s_622: byte "WALK_ALIGNMENT", 0
-amd_g_s_623: byte "WALK_ALIGN8_PRIM_FITS_ST", 0
-amd_g_s_624: byte "WALK_FENCE_ENABLE", 0
-amd_g_s_625: byte "WALK_FENCE_SIZE", 0
-amd_g_s_626: byte "SUPERTILE_WALK_ORDER_ENABLE", 0
-amd_g_s_627: byte "TILE_WALK_ORDER_ENABLE", 0
-amd_g_s_628: byte "TILE_COVER_DISABLE", 0
-amd_g_s_629: byte "TILE_COVER_NO_SCISSOR", 0
-amd_g_s_630: byte "ZMM_LINE_EXTENT", 0
-amd_g_s_631: byte "ZMM_LINE_OFFSET", 0
-amd_g_s_632: byte "ZMM_RECT_EXTENT", 0
-amd_g_s_633: byte "KILL_PIX_POST_HI_Z", 0
-amd_g_s_634: byte "KILL_PIX_POST_DETAIL_MASK", 0
-amd_g_s_635: byte "PS_ITER_SAMPLE", 0
-amd_g_s_636: byte "MULTI_SHADER_ENGINE_PRIM_DISCARD_ENABLE", 0
-amd_g_s_637: byte "MULTI_GPU_SUPERTILE_ENABLE", 0
-amd_g_s_638: byte "GPU_ID_OVERRIDE_ENABLE", 0
-amd_g_s_639: byte "GPU_ID_OVERRIDE", 0
-amd_g_s_640: byte "MULTI_GPU_PRIM_DISCARD_ENABLE", 0
-amd_g_s_641: byte "FORCE_EOV_CNTDWN_ENABLE", 0
-amd_g_s_642: byte "FORCE_EOV_REZ_ENABLE", 0
-amd_g_s_643: byte "OUT_OF_ORDER_PRIMITIVE_ENABLE", 0
-amd_g_s_644: byte "OUT_OF_ORDER_WATER_MARK", 0
-amd_g_s_645: byte "VGT_GS_OUT_PRIM_TYPE", 0
-amd_g_s_646: byte "OUTPRIM_TYPE", 0
-amd_g_s_647: byte "OUTPRIM_TYPE_1", 0
-amd_g_s_648: byte "OUTPRIM_TYPE_2", 0
-amd_g_s_649: byte "OUTPRIM_TYPE_3", 0
-amd_g_s_650: byte "UNIQUE_TYPE_PER_STREAM", 0
-amd_g_s_651: byte "VGT_PRIMITIVEID_EN", 0
-amd_g_s_652: byte "PRIMITIVEID_EN", 0
-amd_g_s_653: byte "DISABLE_RESET_ON_EOI", 0
-amd_g_s_654: byte "NGG_DISABLE_PROVOK_REUSE", 0
-amd_g_s_655: byte "VGT_DRAW_PAYLOAD_CNTL", 0
-amd_g_s_656: byte "EN_REG_RT_INDEX", 0
-amd_g_s_657: byte "EN_PRIM_PAYLOAD", 0
-amd_g_s_658: byte "EN_DRAW_VP", 0
-amd_g_s_659: byte "EN_VRS_RATE", 0
-amd_g_s_660: byte "VGT_ESGS_RING_ITEMSIZE", 0
-amd_g_s_661: byte "ITEMSIZE", 0
-amd_g_s_662: byte "VGT_REUSE_OFF", 0
-amd_g_s_663: byte "REUSE_OFF", 0
-amd_g_s_664: byte "DB_HTILE_SURFACE", 0
-amd_g_s_665: byte "FULL_CACHE", 0
-amd_g_s_666: byte "RESERVED_FIELD_2", 0
-amd_g_s_667: byte "RESERVED_FIELD_3", 0
-amd_g_s_668: byte "RESERVED_FIELD_4", 0
-amd_g_s_669: byte "RESERVED_FIELD_5", 0
-amd_g_s_670: byte "DST_OUTSIDE_ZERO_TO_ONE", 0
-amd_g_s_671: byte "RESERVED_FIELD_6", 0
-amd_g_s_672: byte "PIPE_ALIGNED", 0
-amd_g_s_673: byte "VRS_HTILE_ENCODING", 0
-amd_g_s_674: byte "VGT_TESS_DISTRIBUTION", 0
-amd_g_s_675: byte "ACCUM_ISOLINE", 0
-amd_g_s_676: byte "ACCUM_TRI", 0
-amd_g_s_677: byte "ACCUM_QUAD", 0
-amd_g_s_678: byte "DONUT_SPLIT", 0
-amd_g_s_679: byte "TRAP_SPLIT", 0
-amd_g_s_680: byte "VGT_SHADER_STAGES_EN", 0
-amd_g_s_681: byte "LS_EN", 0
-amd_g_s_682: byte "HS_EN", 0
-amd_g_s_683: byte "ES_EN", 0
-amd_g_s_684: byte "GS_EN", 0
-amd_g_s_685: byte "VS_EN", 0
-amd_g_s_686: byte "DYNAMIC_HS", 0
-amd_g_s_687: byte "DIS_DEALLOC_ACCUM_0", 0
-amd_g_s_688: byte "DIS_DEALLOC_ACCUM_1", 0
-amd_g_s_689: byte "VS_WAVE_ID_EN", 0
-amd_g_s_690: byte "PRIMGEN_EN", 0
-amd_g_s_691: byte "ORDERED_ID_MODE", 0
-amd_g_s_692: byte "MAX_PRIMGRP_IN_WAVE", 0
-amd_g_s_693: byte "GS_FAST_LAUNCH", 0
-amd_g_s_694: byte "HS_W32_EN", 0
-amd_g_s_695: byte "GS_W32_EN", 0
-amd_g_s_696: byte "VS_W32_EN", 0
-amd_g_s_697: byte "NGG_WAVE_ID_EN", 0
-amd_g_s_698: byte "PRIMGEN_PASSTHRU_EN", 0
-amd_g_s_699: byte "PRIMGEN_PASSTHRU_NO_MSG", 0
-amd_g_s_700: byte "PA_SC_AA_CONFIG", 0
-amd_g_s_701: byte "MSAA_NUM_SAMPLES", 0
-amd_g_s_702: byte "AA_MASK_CENTROID_DTMN", 0
-amd_g_s_703: byte "MAX_SAMPLE_DIST", 0
-amd_g_s_704: byte "MSAA_EXPOSED_SAMPLES", 0
-amd_g_s_705: byte "DETAIL_TO_EXPOSED_MODE", 0
-amd_g_s_706: byte "COVERAGE_TO_SHADER_SELECT", 0
-amd_g_s_707: byte "SAMPLE_COVERAGE_ENCODING", 0
-amd_g_s_708: byte "COVERED_CENTROID_IS_CENTER", 0
-amd_g_s_709: byte "PA_SU_VTX_CNTL", 0
-amd_g_s_710: byte "PIX_CENTER", 0
-amd_g_s_711: byte "ROUND_MODE", 0
-amd_g_s_712: byte "QUANT_MODE", 0
-amd_g_s_713: byte "PA_CL_GB_VERT_CLIP_ADJ", 0
-amd_g_s_714: byte "PA_CL_GB_VERT_DISC_ADJ", 0
-amd_g_s_715: byte "PA_CL_GB_HORZ_CLIP_ADJ", 0
-amd_g_s_716: byte "PA_CL_GB_HORZ_DISC_ADJ", 0
-amd_g_s_717: byte "PA_SC_AA_MASK_X0Y0_X1Y0", 0
-amd_g_s_718: byte "AA_MASK_X0Y0", 0
-amd_g_s_719: byte "AA_MASK_X1Y0", 0
-amd_g_s_720: byte "PA_SC_AA_MASK_X0Y1_X1Y1", 0
-amd_g_s_721: byte "AA_MASK_X0Y1", 0
-amd_g_s_722: byte "AA_MASK_X1Y1", 0
-amd_g_s_723: byte "PA_SC_SHADER_CONTROL", 0
-amd_g_s_724: byte "REALIGN_DQUADS_AFTER_N_WAVES", 0
-amd_g_s_725: byte "WAVE_BREAK_REGION_SIZE", 0
-amd_g_s_726: byte "PA_SC_BINNER_CNTL_0", 0
-amd_g_s_727: byte "BINNING_MODE", 0
-amd_g_s_728: byte "BIN_SIZE_X", 0
-amd_g_s_729: byte "BIN_SIZE_Y", 0
-amd_g_s_730: byte "BIN_SIZE_X_EXTEND", 0
-amd_g_s_731: byte "BIN_SIZE_Y_EXTEND", 0
-amd_g_s_732: byte "CONTEXT_STATES_PER_BIN", 0
-amd_g_s_733: byte "PERSISTENT_STATES_PER_BIN", 0
-amd_g_s_734: byte "DISABLE_START_OF_PRIM", 0
-amd_g_s_735: byte "FPOVS_PER_BATCH", 0
-amd_g_s_736: byte "OPTIMAL_BIN_SELECTION", 0
-amd_g_s_737: byte "FLUSH_ON_BINNING_TRANSITION", 0
-amd_g_s_738: byte "BIN_MAPPING_MODE", 0
-amd_g_s_739: byte "PA_SC_BINNER_CNTL_1", 0
-amd_g_s_740: byte "MAX_ALLOC_COUNT", 0
-amd_g_s_741: byte "MAX_PRIM_PER_BATCH", 0
-amd_g_s_742: byte "PA_SC_CONSERVATIVE_RASTERIZATION_CNTL", 0
-amd_g_s_743: byte "OVER_RAST_ENABLE", 0
-amd_g_s_744: byte "OVER_RAST_SAMPLE_SELECT", 0
-amd_g_s_745: byte "UNDER_RAST_ENABLE", 0
-amd_g_s_746: byte "UNDER_RAST_SAMPLE_SELECT", 0
-amd_g_s_747: byte "PBB_UNCERTAINTY_REGION_ENABLE", 0
-amd_g_s_748: byte "ZMM_TRI_EXTENT", 0
-amd_g_s_749: byte "ZMM_TRI_OFFSET", 0
-amd_g_s_750: byte "OVERRIDE_OVER_RAST_INNER_TO_NORMAL", 0
-amd_g_s_751: byte "OVERRIDE_UNDER_RAST_INNER_TO_NORMAL", 0
-amd_g_s_752: byte "DEGENERATE_OVERRIDE_INNER_TO_NORMAL_DISABLE", 0
-amd_g_s_753: byte "UNCERTAINTY_REGION_MODE", 0
-amd_g_s_754: byte "OUTER_UNCERTAINTY_EDGERULE_OVERRIDE", 0
-amd_g_s_755: byte "INNER_UNCERTAINTY_EDGERULE_OVERRIDE", 0
-amd_g_s_756: byte "NULL_SQUAD_AA_MASK_ENABLE", 0
-amd_g_s_757: byte "COVERAGE_AA_MASK_ENABLE", 0
-amd_g_s_758: byte "PREZ_AA_MASK_ENABLE", 0
-amd_g_s_759: byte "POSTZ_AA_MASK_ENABLE", 0
-amd_g_s_760: byte "CENTROID_SAMPLE_OVERRIDE", 0
-amd_g_s_761: byte "UNCERTAINTY_REGION_MULT", 0
-amd_g_s_762: byte "UNCERTAINTY_REGION_PBB_MULT", 0
-amd_g_s_763: byte "PA_SC_NGG_MODE_CNTL", 0
-amd_g_s_764: byte "MAX_DEALLOCS_IN_WAVE", 0
-amd_g_s_765: byte "MAX_FPOVS_IN_WAVE", 0
-amd_g_s_766: byte "VGT_VERTEX_REUSE_BLOCK_CNTL", 0
-amd_g_s_767: byte "VTX_REUSE_DEPTH", 0
-amd_g_s_768: byte "VGT_OUT_DEALLOC_CNTL", 0
-amd_g_s_769: byte "DEALLOC_DIST", 0
-amd_g_s_770: byte "CB_COLOR0_BASE", 0
-amd_g_s_771: byte "EXT_BASE_256B", 0
-amd_g_s_772: byte "CB_COLOR0_VIEW", 0
-amd_g_s_773: byte "MIP_LEVEL", 0
-amd_g_s_774: byte "CB_COLOR0_INFO", 0
-amd_g_s_775: byte "ENDIAN", 0
-amd_g_s_776: byte "LINEAR_GENERAL", 0
-amd_g_s_777: byte "NUMBER_TYPE", 0
-amd_g_s_778: byte "COMP_SWAP", 0
-amd_g_s_779: byte "FAST_CLEAR", 0
-amd_g_s_780: byte "COMPRESSION", 0
-amd_g_s_781: byte "BLEND_CLAMP", 0
-amd_g_s_782: byte "BLEND_BYPASS", 0
-amd_g_s_783: byte "SIMPLE_FLOAT", 0
-amd_g_s_784: byte "CMASK_IS_LINEAR", 0
-amd_g_s_785: byte "BLEND_OPT_DONT_RD_DST", 0
-amd_g_s_786: byte "BLEND_OPT_DISCARD_PIXEL", 0
-amd_g_s_787: byte "FMASK_COMPRESSION_DISABLE", 0
-amd_g_s_788: byte "FMASK_COMPRESS_1FRAG_ONLY", 0
-amd_g_s_789: byte "DCC_ENABLE", 0
-amd_g_s_790: byte "CMASK_ADDR_TYPE", 0
-amd_g_s_791: byte "NBC_TILING", 0
-amd_g_s_792: byte "CB_COLOR0_ATTRIB", 0
-amd_g_s_793: byte "TILE_MODE_INDEX", 0
-amd_g_s_794: byte "FMASK_TILE_MODE_INDEX", 0
-amd_g_s_795: byte "FMASK_BANK_HEIGHT", 0
-amd_g_s_796: byte "NUM_FRAGMENTS", 0
-amd_g_s_797: byte "FORCE_DST_ALPHA_1", 0
-amd_g_s_798: byte "DISABLE_FMASK_NOFETCH_OPT", 0
-amd_g_s_799: byte "LIMIT_COLOR_FETCH_TO_256B_MAX", 0
-amd_g_s_800: byte "CB_COLOR0_DCC_CONTROL", 0
-amd_g_s_801: byte "OVERWRITE_COMBINER_DISABLE", 0
-amd_g_s_802: byte "KEY_CLEAR_ENABLE", 0
-amd_g_s_803: byte "MAX_UNCOMPRESSED_BLOCK_SIZE", 0
-amd_g_s_804: byte "MIN_COMPRESSED_BLOCK_SIZE", 0
-amd_g_s_805: byte "MAX_COMPRESSED_BLOCK_SIZE", 0
-amd_g_s_806: byte "COLOR_TRANSFORM", 0
-amd_g_s_807: byte "INDEPENDENT_64B_BLOCKS", 0
-amd_g_s_808: byte "LOSSY_RGB_PRECISION", 0
-amd_g_s_809: byte "LOSSY_ALPHA_PRECISION", 0
-amd_g_s_810: byte "DISABLE_CONSTANT_ENCODE_REG", 0
-amd_g_s_811: byte "ENABLE_CONSTANT_ENCODE_REG_WRITE", 0
-amd_g_s_812: byte "INDEPENDENT_128B_BLOCKS", 0
-amd_g_s_813: byte "SKIP_LOW_COMP_RATIO", 0
-amd_g_s_814: byte "DCC_COMPRESS_DISABLE", 0
-amd_g_s_815: byte "CB_COLOR1_INFO", 0
-amd_g_s_816: byte "CB_COLOR2_INFO", 0
-amd_g_s_817: byte "CB_COLOR3_INFO", 0
-amd_g_s_818: byte "CB_COLOR4_INFO", 0
-amd_g_s_819: byte "CB_COLOR5_INFO", 0
-amd_g_s_820: byte "CB_COLOR6_INFO", 0
-amd_g_s_821: byte "CB_COLOR7_INFO", 0
-amd_g_s_822: byte "CB_COLOR0_BASE_EXT", 0
-amd_g_s_823: byte "BASE_256B", 0
-amd_g_s_824: byte "CB_COLOR0_ATTRIB2", 0
-amd_g_s_825: byte "MIP0_HEIGHT", 0
-amd_g_s_826: byte "MIP0_WIDTH", 0
-amd_g_s_827: byte "MAX_MIP", 0
-amd_g_s_828: byte "CB_COLOR0_ATTRIB3", 0
-amd_g_s_829: byte "MIP0_DEPTH", 0
-amd_g_s_830: byte "META_LINEAR", 0
-amd_g_s_831: byte "COLOR_SW_MODE", 0
-amd_g_s_832: byte "FMASK_SW_MODE", 0
-amd_g_s_833: byte "RESOURCE_TYPE", 0
-amd_g_s_834: byte "CMASK_PIPE_ALIGNED", 0
-amd_g_s_835: byte "DCC_PIPE_ALIGNED", 0
-amd_g_s_836: byte "VRS_RATE_HINT_ENABLE", 0
-amd_g_s_837: byte "VGT_PRIMITIVE_TYPE", 0
-amd_g_s_838: byte "PRIM_TYPE", 0
-amd_g_s_839: byte "GE_MIN_VTX_INDX", 0
-amd_g_s_840: byte "GE_INDX_OFFSET", 0
-amd_g_s_841: byte "GE_MULTI_PRIM_IB_RESET_EN", 0
-amd_g_s_842: byte "RESET_EN", 0
-amd_g_s_843: byte "MATCH_ALL_BITS", 0
-amd_g_s_844: byte "GE_MAX_VTX_INDX", 0
-amd_g_s_845: byte "VGT_INSTANCE_BASE_ID", 0
-amd_g_s_846: byte "GE_CNTL", 0
-amd_g_s_847: byte "PRIM_GRP_SIZE", 0
-amd_g_s_848: byte "VERT_GRP_SIZE", 0
-amd_g_s_849: byte "BREAK_WAVE_AT_EOI", 0
-amd_g_s_850: byte "PACKET_TO_ONE_PA", 0
-amd_g_s_851: byte "GE_STEREO_CNTL", 0
-amd_g_s_852: byte "RT_SLICE", 0
-amd_g_s_853: byte "VIEWPORT", 0
-amd_g_s_854: byte "EN_STEREO", 0
-amd_g_s_855: byte "GE_PC_ALLOC", 0
-amd_g_s_856: byte "OVERSUB_EN", 0
-amd_g_s_857: byte "NUM_PC_LINES", 0
-amd_g_s_858: byte "GE_USER_VGPR_EN", 0
-amd_g_s_859: byte "EN_USER_VGPR1", 0
-amd_g_s_860: byte "EN_USER_VGPR2", 0
-amd_g_s_861: byte "EN_USER_VGPR3", 0
+amd_g_s_241: byte "DB_Z_WRITE_BASE", 0
+amd_g_s_242: byte "DB_Z_READ_BASE_HI", 0
+amd_g_s_243: byte "BASE_HI", 0
+amd_g_s_244: byte "DB_Z_WRITE_BASE_HI", 0
+amd_g_s_245: byte "DB_RMI_L2_CACHE_CONTROL", 0
+amd_g_s_246: byte "Z_WR_POLICY", 0
+amd_g_s_247: byte "S_WR_POLICY", 0
+amd_g_s_248: byte "HTILE_WR_POLICY", 0
+amd_g_s_249: byte "ZPCPSD_WR_POLICY", 0
+amd_g_s_250: byte "Z_RD_POLICY", 0
+amd_g_s_251: byte "S_RD_POLICY", 0
+amd_g_s_252: byte "HTILE_RD_POLICY", 0
+amd_g_s_253: byte "Z_BIG_PAGE", 0
+amd_g_s_254: byte "S_BIG_PAGE", 0
+amd_g_s_255: byte "Z_NOALLOC", 0
+amd_g_s_256: byte "S_NOALLOC", 0
+amd_g_s_257: byte "HTILE_NOALLOC", 0
+amd_g_s_258: byte "ZPCPSD_NOALLOC", 0
+amd_g_s_259: byte "PA_SC_WINDOW_OFFSET", 0
+amd_g_s_260: byte "WINDOW_X_OFFSET", 0
+amd_g_s_261: byte "WINDOW_Y_OFFSET", 0
+amd_g_s_262: byte "PA_SC_WINDOW_SCISSOR_TL", 0
+amd_g_s_263: byte "WINDOW_OFFSET_DISABLE", 0
+amd_g_s_264: byte "PA_SC_WINDOW_SCISSOR_BR", 0
+amd_g_s_265: byte "PA_SC_CLIPRECT_RULE", 0
+amd_g_s_266: byte "CLIP_RULE", 0
+amd_g_s_267: byte "PA_SC_EDGERULE", 0
+amd_g_s_268: byte "ER_TRI", 0
+amd_g_s_269: byte "ER_POINT", 0
+amd_g_s_270: byte "ER_RECT", 0
+amd_g_s_271: byte "ER_LINE_LR", 0
+amd_g_s_272: byte "ER_LINE_RL", 0
+amd_g_s_273: byte "ER_LINE_TB", 0
+amd_g_s_274: byte "ER_LINE_BT", 0
+amd_g_s_275: byte "PA_SU_HARDWARE_SCREEN_OFFSET", 0
+amd_g_s_276: byte "HW_SCREEN_OFFSET_X", 0
+amd_g_s_277: byte "HW_SCREEN_OFFSET_Y", 0
+amd_g_s_278: byte "PA_SC_GENERIC_SCISSOR_TL", 0
+amd_g_s_279: byte "PA_SC_GENERIC_SCISSOR_BR", 0
+amd_g_s_280: byte "PA_SC_VPORT_SCISSOR_0_TL", 0
+amd_g_s_281: byte "PA_SC_VPORT_SCISSOR_0_BR", 0
+amd_g_s_282: byte "PA_SC_VPORT_ZMIN_0", 0
+amd_g_s_283: byte "PA_SC_VPORT_ZMAX_0", 0
+amd_g_s_284: byte "CB_RMI_GL2_CACHE_CONTROL", 0
+amd_g_s_285: byte "CMASK_WR_POLICY", 0
+amd_g_s_286: byte "FMASK_WR_POLICY", 0
+amd_g_s_287: byte "DCC_WR_POLICY", 0
+amd_g_s_288: byte "COLOR_WR_POLICY", 0
+amd_g_s_289: byte "CMASK_RD_POLICY", 0
+amd_g_s_290: byte "FMASK_RD_POLICY", 0
+amd_g_s_291: byte "DCC_RD_POLICY", 0
+amd_g_s_292: byte "COLOR_RD_POLICY", 0
+amd_g_s_293: byte "CMASK_L3_BYPASS", 0
+amd_g_s_294: byte "FMASK_L3_BYPASS", 0
+amd_g_s_295: byte "DCC_L3_BYPASS", 0
+amd_g_s_296: byte "COLOR_L3_BYPASS", 0
+amd_g_s_297: byte "FMASK_BIG_PAGE", 0
+amd_g_s_298: byte "COLOR_BIG_PAGE", 0
+amd_g_s_299: byte "PA_CL_VPORT_XSCALE", 0
+amd_g_s_300: byte "PA_CL_VPORT_XOFFSET", 0
+amd_g_s_301: byte "PA_CL_VPORT_YSCALE", 0
+amd_g_s_302: byte "PA_CL_VPORT_YOFFSET", 0
+amd_g_s_303: byte "PA_CL_VPORT_ZSCALE", 0
+amd_g_s_304: byte "PA_CL_VPORT_ZOFFSET", 0
+amd_g_s_305: byte "SPI_PS_INPUT_CNTL_0", 0
+amd_g_s_306: byte "OFFSET", 0
+amd_g_s_307: byte "DEFAULT_VAL", 0
+amd_g_s_308: byte "FLAT_SHADE", 0
+amd_g_s_309: byte "ROTATE_PC_PTR", 0
+amd_g_s_310: byte "CYL_WRAP", 0
+amd_g_s_311: byte "PT_SPRITE_TEX", 0
+amd_g_s_312: byte "DUP", 0
+amd_g_s_313: byte "FP16_INTERP_MODE", 0
+amd_g_s_314: byte "USE_DEFAULT_ATTR1", 0
+amd_g_s_315: byte "DEFAULT_VAL_ATTR1", 0
+amd_g_s_316: byte "PT_SPRITE_TEX_ATTR1", 0
+amd_g_s_317: byte "ATTR0_VALID", 0
+amd_g_s_318: byte "ATTR1_VALID", 0
+amd_g_s_319: byte "SPI_PS_INPUT_CNTL_1", 0
+amd_g_s_320: byte "SPI_PS_INPUT_CNTL_2", 0
+amd_g_s_321: byte "SPI_VS_OUT_CONFIG", 0
+amd_g_s_322: byte "VS_EXPORT_COUNT", 0
+amd_g_s_323: byte "VS_HALF_PACK", 0
+amd_g_s_324: byte "NO_PC_EXPORT", 0
+amd_g_s_325: byte "PRIM_EXPORT_COUNT", 0
+amd_g_s_326: byte "SPI_PS_INPUT_ENA", 0
+amd_g_s_327: byte "PERSP_SAMPLE_ENA", 0
+amd_g_s_328: byte "PERSP_CENTER_ENA", 0
+amd_g_s_329: byte "PERSP_CENTROID_ENA", 0
+amd_g_s_330: byte "PERSP_PULL_MODEL_ENA", 0
+amd_g_s_331: byte "LINEAR_SAMPLE_ENA", 0
+amd_g_s_332: byte "LINEAR_CENTER_ENA", 0
+amd_g_s_333: byte "LINEAR_CENTROID_ENA", 0
+amd_g_s_334: byte "LINE_STIPPLE_TEX_ENA", 0
+amd_g_s_335: byte "POS_X_FLOAT_ENA", 0
+amd_g_s_336: byte "POS_Y_FLOAT_ENA", 0
+amd_g_s_337: byte "POS_Z_FLOAT_ENA", 0
+amd_g_s_338: byte "POS_W_FLOAT_ENA", 0
+amd_g_s_339: byte "FRONT_FACE_ENA", 0
+amd_g_s_340: byte "ANCILLARY_ENA", 0
+amd_g_s_341: byte "SAMPLE_COVERAGE_ENA", 0
+amd_g_s_342: byte "POS_FIXED_PT_ENA", 0
+amd_g_s_343: byte "SPI_PS_INPUT_ADDR", 0
+amd_g_s_344: byte "SPI_PS_IN_CONTROL", 0
+amd_g_s_345: byte "NUM_INTERP", 0
+amd_g_s_346: byte "OFFCHIP_PARAM_EN", 0
+amd_g_s_347: byte "LATE_PC_DEALLOC", 0
+amd_g_s_348: byte "NUM_PRIM_INTERP", 0
+amd_g_s_349: byte "BC_OPTIMIZE_DISABLE", 0
+amd_g_s_350: byte "PS_W32_EN", 0
+amd_g_s_351: byte "SPI_BARYC_CNTL", 0
+amd_g_s_352: byte "PERSP_CENTER_CNTL", 0
+amd_g_s_353: byte "PERSP_CENTROID_CNTL", 0
+amd_g_s_354: byte "LINEAR_CENTER_CNTL", 0
+amd_g_s_355: byte "LINEAR_CENTROID_CNTL", 0
+amd_g_s_356: byte "POS_FLOAT_LOCATION", 0
+amd_g_s_357: byte "POS_FLOAT_ULC", 0
+amd_g_s_358: byte "FRONT_FACE_ALL_BITS", 0
+amd_g_s_359: byte "SPI_SHADER_POS_FORMAT", 0
+amd_g_s_360: byte "POS0_EXPORT_FORMAT", 0
+amd_g_s_361: byte "POS1_EXPORT_FORMAT", 0
+amd_g_s_362: byte "POS2_EXPORT_FORMAT", 0
+amd_g_s_363: byte "POS3_EXPORT_FORMAT", 0
+amd_g_s_364: byte "POS4_EXPORT_FORMAT", 0
+amd_g_s_365: byte "SPI_SHADER_Z_FORMAT", 0
+amd_g_s_366: byte "Z_EXPORT_FORMAT", 0
+amd_g_s_367: byte "SPI_SHADER_COL_FORMAT", 0
+amd_g_s_368: byte "COL0_EXPORT_FORMAT", 0
+amd_g_s_369: byte "COL1_EXPORT_FORMAT", 0
+amd_g_s_370: byte "COL2_EXPORT_FORMAT", 0
+amd_g_s_371: byte "COL3_EXPORT_FORMAT", 0
+amd_g_s_372: byte "COL4_EXPORT_FORMAT", 0
+amd_g_s_373: byte "COL5_EXPORT_FORMAT", 0
+amd_g_s_374: byte "COL6_EXPORT_FORMAT", 0
+amd_g_s_375: byte "COL7_EXPORT_FORMAT", 0
+amd_g_s_376: byte "SX_PS_DOWNCONVERT_CONTROL", 0
+amd_g_s_377: byte "MRT0_FMT_MAPPING_DISABLE", 0
+amd_g_s_378: byte "MRT1_FMT_MAPPING_DISABLE", 0
+amd_g_s_379: byte "MRT2_FMT_MAPPING_DISABLE", 0
+amd_g_s_380: byte "MRT3_FMT_MAPPING_DISABLE", 0
+amd_g_s_381: byte "MRT4_FMT_MAPPING_DISABLE", 0
+amd_g_s_382: byte "MRT5_FMT_MAPPING_DISABLE", 0
+amd_g_s_383: byte "MRT6_FMT_MAPPING_DISABLE", 0
+amd_g_s_384: byte "MRT7_FMT_MAPPING_DISABLE", 0
+amd_g_s_385: byte "SX_PS_DOWNCONVERT", 0
+amd_g_s_386: byte "MRT0", 0
+amd_g_s_387: byte "MRT1", 0
+amd_g_s_388: byte "MRT2", 0
+amd_g_s_389: byte "MRT3", 0
+amd_g_s_390: byte "MRT4", 0
+amd_g_s_391: byte "MRT5", 0
+amd_g_s_392: byte "MRT6", 0
+amd_g_s_393: byte "MRT7", 0
+amd_g_s_394: byte "SX_BLEND_OPT_EPSILON", 0
+amd_g_s_395: byte "MRT0_EPSILON", 0
+amd_g_s_396: byte "MRT1_EPSILON", 0
+amd_g_s_397: byte "MRT2_EPSILON", 0
+amd_g_s_398: byte "MRT3_EPSILON", 0
+amd_g_s_399: byte "MRT4_EPSILON", 0
+amd_g_s_400: byte "MRT5_EPSILON", 0
+amd_g_s_401: byte "MRT6_EPSILON", 0
+amd_g_s_402: byte "MRT7_EPSILON", 0
+amd_g_s_403: byte "SX_BLEND_OPT_CONTROL", 0
+amd_g_s_404: byte "MRT0_COLOR_OPT_DISABLE", 0
+amd_g_s_405: byte "MRT0_ALPHA_OPT_DISABLE", 0
+amd_g_s_406: byte "MRT1_COLOR_OPT_DISABLE", 0
+amd_g_s_407: byte "MRT1_ALPHA_OPT_DISABLE", 0
+amd_g_s_408: byte "MRT2_COLOR_OPT_DISABLE", 0
+amd_g_s_409: byte "MRT2_ALPHA_OPT_DISABLE", 0
+amd_g_s_410: byte "MRT3_COLOR_OPT_DISABLE", 0
+amd_g_s_411: byte "MRT3_ALPHA_OPT_DISABLE", 0
+amd_g_s_412: byte "MRT4_COLOR_OPT_DISABLE", 0
+amd_g_s_413: byte "MRT4_ALPHA_OPT_DISABLE", 0
+amd_g_s_414: byte "MRT5_COLOR_OPT_DISABLE", 0
+amd_g_s_415: byte "MRT5_ALPHA_OPT_DISABLE", 0
+amd_g_s_416: byte "MRT6_COLOR_OPT_DISABLE", 0
+amd_g_s_417: byte "MRT6_ALPHA_OPT_DISABLE", 0
+amd_g_s_418: byte "MRT7_COLOR_OPT_DISABLE", 0
+amd_g_s_419: byte "MRT7_ALPHA_OPT_DISABLE", 0
+amd_g_s_420: byte "PIXEN_ZERO_OPT_DISABLE", 0
+amd_g_s_421: byte "CB_BLEND0_CONTROL", 0
+amd_g_s_422: byte "COLOR_SRCBLEND", 0
+amd_g_s_423: byte "COLOR_COMB_FCN", 0
+amd_g_s_424: byte "COLOR_DESTBLEND", 0
+amd_g_s_425: byte "ALPHA_SRCBLEND", 0
+amd_g_s_426: byte "ALPHA_COMB_FCN", 0
+amd_g_s_427: byte "ALPHA_DESTBLEND", 0
+amd_g_s_428: byte "SEPARATE_ALPHA_BLEND", 0
+amd_g_s_429: byte "ENABLE", 0
+amd_g_s_430: byte "DISABLE_ROP3", 0
+amd_g_s_431: byte "DB_DEPTH_CONTROL", 0
+amd_g_s_432: byte "STENCIL_ENABLE", 0
+amd_g_s_433: byte "Z_ENABLE", 0
+amd_g_s_434: byte "Z_WRITE_ENABLE", 0
+amd_g_s_435: byte "DEPTH_BOUNDS_ENABLE", 0
+amd_g_s_436: byte "ZFUNC", 0
+amd_g_s_437: byte "BACKFACE_ENABLE", 0
+amd_g_s_438: byte "STENCILFUNC", 0
+amd_g_s_439: byte "STENCILFUNC_BF", 0
+amd_g_s_440: byte "ENABLE_COLOR_WRITES_ON_DEPTH_FAIL", 0
+amd_g_s_441: byte "DISABLE_COLOR_WRITES_ON_DEPTH_PASS", 0
+amd_g_s_442: byte "DB_EQAA", 0
+amd_g_s_443: byte "MAX_ANCHOR_SAMPLES", 0
+amd_g_s_444: byte "PS_ITER_SAMPLES", 0
+amd_g_s_445: byte "MASK_EXPORT_NUM_SAMPLES", 0
+amd_g_s_446: byte "ALPHA_TO_MASK_NUM_SAMPLES", 0
+amd_g_s_447: byte "HIGH_QUALITY_INTERSECTIONS", 0
+amd_g_s_448: byte "INCOHERENT_EQAA_READS", 0
+amd_g_s_449: byte "INTERPOLATE_COMP_Z", 0
+amd_g_s_450: byte "INTERPOLATE_SRC_Z", 0
+amd_g_s_451: byte "STATIC_ANCHOR_ASSOCIATIONS", 0
+amd_g_s_452: byte "ALPHA_TO_MASK_EQAA_DISABLE", 0
+amd_g_s_453: byte "OVERRASTERIZATION_AMOUNT", 0
+amd_g_s_454: byte "ENABLE_POSTZ_OVERRASTERIZATION", 0
+amd_g_s_455: byte "CB_COLOR_CONTROL", 0
+amd_g_s_456: byte "DISABLE_DUAL_QUAD", 0
+amd_g_s_457: byte "ENABLE_1FRAG_PS_INVOKE", 0
+amd_g_s_458: byte "DEGAMMA_ENABLE", 0
+amd_g_s_459: byte "MODE", 0
+amd_g_s_460: byte "ROP3", 0
+amd_g_s_461: byte "DB_SHADER_CONTROL", 0
+amd_g_s_462: byte "Z_EXPORT_ENABLE", 0
+amd_g_s_463: byte "STENCIL_TEST_VAL_EXPORT_ENABLE", 0
+amd_g_s_464: byte "STENCIL_OP_VAL_EXPORT_ENABLE", 0
+amd_g_s_465: byte "Z_ORDER", 0
+amd_g_s_466: byte "KILL_ENABLE", 0
+amd_g_s_467: byte "COVERAGE_TO_MASK_ENABLE", 0
+amd_g_s_468: byte "MASK_EXPORT_ENABLE", 0
+amd_g_s_469: byte "EXEC_ON_HIER_FAIL", 0
+amd_g_s_470: byte "EXEC_ON_NOOP", 0
+amd_g_s_471: byte "ALPHA_TO_MASK_DISABLE", 0
+amd_g_s_472: byte "DEPTH_BEFORE_SHADER", 0
+amd_g_s_473: byte "CONSERVATIVE_Z_EXPORT", 0
+amd_g_s_474: byte "DUAL_QUAD_DISABLE", 0
+amd_g_s_475: byte "PRIMITIVE_ORDERED_PIXEL_SHADER", 0
+amd_g_s_476: byte "EXEC_IF_OVERLAPPED", 0
+amd_g_s_477: byte "POPS_OVERLAP_NUM_SAMPLES", 0
+amd_g_s_478: byte "PRE_SHADER_DEPTH_COVERAGE_ENABLE", 0
+amd_g_s_479: byte "PA_CL_CLIP_CNTL", 0
+amd_g_s_480: byte "UCP_ENA_0", 0
+amd_g_s_481: byte "UCP_ENA_1", 0
+amd_g_s_482: byte "UCP_ENA_2", 0
+amd_g_s_483: byte "UCP_ENA_3", 0
+amd_g_s_484: byte "UCP_ENA_4", 0
+amd_g_s_485: byte "UCP_ENA_5", 0
+amd_g_s_486: byte "PS_UCP_Y_SCALE_NEG", 0
+amd_g_s_487: byte "PS_UCP_MODE", 0
+amd_g_s_488: byte "CLIP_DISABLE", 0
+amd_g_s_489: byte "UCP_CULL_ONLY_ENA", 0
+amd_g_s_490: byte "BOUNDARY_EDGE_FLAG_ENA", 0
+amd_g_s_491: byte "DX_CLIP_SPACE_DEF", 0
+amd_g_s_492: byte "DIS_CLIP_ERR_DETECT", 0
+amd_g_s_493: byte "VTX_KILL_OR", 0
+amd_g_s_494: byte "DX_RASTERIZATION_KILL", 0
+amd_g_s_495: byte "DX_LINEAR_ATTR_CLIP_ENA", 0
+amd_g_s_496: byte "VTE_VPORT_PROVOKE_DISABLE", 0
+amd_g_s_497: byte "ZCLIP_NEAR_DISABLE", 0
+amd_g_s_498: byte "ZCLIP_FAR_DISABLE", 0
+amd_g_s_499: byte "ZCLIP_PROG_NEAR_ENA", 0
+amd_g_s_500: byte "PA_SU_SC_MODE_CNTL", 0
+amd_g_s_501: byte "CULL_FRONT", 0
+amd_g_s_502: byte "CULL_BACK", 0
+amd_g_s_503: byte "FACE", 0
+amd_g_s_504: byte "POLY_MODE", 0
+amd_g_s_505: byte "POLYMODE_FRONT_PTYPE", 0
+amd_g_s_506: byte "POLYMODE_BACK_PTYPE", 0
+amd_g_s_507: byte "POLY_OFFSET_FRONT_ENABLE", 0
+amd_g_s_508: byte "POLY_OFFSET_BACK_ENABLE", 0
+amd_g_s_509: byte "POLY_OFFSET_PARA_ENABLE", 0
+amd_g_s_510: byte "VTX_WINDOW_OFFSET_ENABLE", 0
+amd_g_s_511: byte "PROVOKING_VTX_LAST", 0
+amd_g_s_512: byte "PERSP_CORR_DIS", 0
+amd_g_s_513: byte "MULTI_PRIM_IB_ENA", 0
+amd_g_s_514: byte "RIGHT_TRIANGLE_ALTERNATE_GRADIENT_REF", 0
+amd_g_s_515: byte "NEW_QUAD_DECOMPOSITION", 0
+amd_g_s_516: byte "KEEP_TOGETHER_ENABLE", 0
+amd_g_s_517: byte "PA_CL_VTE_CNTL", 0
+amd_g_s_518: byte "VPORT_X_SCALE_ENA", 0
+amd_g_s_519: byte "VPORT_X_OFFSET_ENA", 0
+amd_g_s_520: byte "VPORT_Y_SCALE_ENA", 0
+amd_g_s_521: byte "VPORT_Y_OFFSET_ENA", 0
+amd_g_s_522: byte "VPORT_Z_SCALE_ENA", 0
+amd_g_s_523: byte "VPORT_Z_OFFSET_ENA", 0
+amd_g_s_524: byte "VTX_XY_FMT", 0
+amd_g_s_525: byte "VTX_Z_FMT", 0
+amd_g_s_526: byte "VTX_W0_FMT", 0
+amd_g_s_527: byte "PERFCOUNTER_REF", 0
+amd_g_s_528: byte "PA_CL_VS_OUT_CNTL", 0
+amd_g_s_529: byte "CLIP_DIST_ENA_0", 0
+amd_g_s_530: byte "CLIP_DIST_ENA_1", 0
+amd_g_s_531: byte "CLIP_DIST_ENA_2", 0
+amd_g_s_532: byte "CLIP_DIST_ENA_3", 0
+amd_g_s_533: byte "CLIP_DIST_ENA_4", 0
+amd_g_s_534: byte "CLIP_DIST_ENA_5", 0
+amd_g_s_535: byte "CLIP_DIST_ENA_6", 0
+amd_g_s_536: byte "CLIP_DIST_ENA_7", 0
+amd_g_s_537: byte "CULL_DIST_ENA_0", 0
+amd_g_s_538: byte "CULL_DIST_ENA_1", 0
+amd_g_s_539: byte "CULL_DIST_ENA_2", 0
+amd_g_s_540: byte "CULL_DIST_ENA_3", 0
+amd_g_s_541: byte "CULL_DIST_ENA_4", 0
+amd_g_s_542: byte "CULL_DIST_ENA_5", 0
+amd_g_s_543: byte "CULL_DIST_ENA_6", 0
+amd_g_s_544: byte "CULL_DIST_ENA_7", 0
+amd_g_s_545: byte "USE_VTX_POINT_SIZE", 0
+amd_g_s_546: byte "USE_VTX_EDGE_FLAG", 0
+amd_g_s_547: byte "USE_VTX_RENDER_TARGET_INDX", 0
+amd_g_s_548: byte "USE_VTX_VIEWPORT_INDX", 0
+amd_g_s_549: byte "USE_VTX_KILL_FLAG", 0
+amd_g_s_550: byte "VS_OUT_MISC_VEC_ENA", 0
+amd_g_s_551: byte "VS_OUT_CCDIST0_VEC_ENA", 0
+amd_g_s_552: byte "VS_OUT_CCDIST1_VEC_ENA", 0
+amd_g_s_553: byte "VS_OUT_MISC_SIDE_BUS_ENA", 0
+amd_g_s_554: byte "USE_VTX_GS_CUT_FLAG", 0
+amd_g_s_555: byte "USE_VTX_LINE_WIDTH", 0
+amd_g_s_556: byte "USE_VTX_VRS_RATE", 0
+amd_g_s_557: byte "BYPASS_VTX_RATE_COMBINER", 0
+amd_g_s_558: byte "BYPASS_PRIM_RATE_COMBINER", 0
+amd_g_s_559: byte "PA_CL_NANINF_CNTL", 0
+amd_g_s_560: byte "VTE_XY_INF_DISCARD", 0
+amd_g_s_561: byte "VTE_Z_INF_DISCARD", 0
+amd_g_s_562: byte "VTE_W_INF_DISCARD", 0
+amd_g_s_563: byte "VTE_0XNANINF_IS_0", 0
+amd_g_s_564: byte "VTE_XY_NAN_RETAIN", 0
+amd_g_s_565: byte "VTE_Z_NAN_RETAIN", 0
+amd_g_s_566: byte "VTE_W_NAN_RETAIN", 0
+amd_g_s_567: byte "VTE_W_RECIP_NAN_IS_0", 0
+amd_g_s_568: byte "VS_XY_NAN_TO_INF", 0
+amd_g_s_569: byte "VS_XY_INF_RETAIN", 0
+amd_g_s_570: byte "VS_Z_NAN_TO_INF", 0
+amd_g_s_571: byte "VS_Z_INF_RETAIN", 0
+amd_g_s_572: byte "VS_W_NAN_TO_INF", 0
+amd_g_s_573: byte "VS_W_INF_RETAIN", 0
+amd_g_s_574: byte "VS_CLIP_DIST_INF_DISCARD", 0
+amd_g_s_575: byte "VTE_NO_OUTPUT_NEG_0", 0
+amd_g_s_576: byte "PA_SU_SMALL_PRIM_FILTER_CNTL", 0
+amd_g_s_577: byte "SMALL_PRIM_FILTER_ENABLE", 0
+amd_g_s_578: byte "TRIANGLE_FILTER_DISABLE", 0
+amd_g_s_579: byte "LINE_FILTER_DISABLE", 0
+amd_g_s_580: byte "POINT_FILTER_DISABLE", 0
+amd_g_s_581: byte "RECTANGLE_FILTER_DISABLE", 0
+amd_g_s_582: byte "PA_CL_VRS_CNTL", 0
+amd_g_s_583: byte "VERTEX_RATE_COMBINER_MODE", 0
+amd_g_s_584: byte "PRIMITIVE_RATE_COMBINER_MODE", 0
+amd_g_s_585: byte "HTILE_RATE_COMBINER_MODE", 0
+amd_g_s_586: byte "SAMPLE_ITER_COMBINER_MODE", 0
+amd_g_s_587: byte "EXPOSE_VRS_PIXELS_MASK", 0
+amd_g_s_588: byte "CMASK_RATE_HINT_FORCE_ZERO", 0
+amd_g_s_589: byte "VGT_GS_MODE", 0
+amd_g_s_590: byte "RESERVED_0", 0
+amd_g_s_591: byte "CUT_MODE", 0
+amd_g_s_592: byte "RESERVED_1", 0
+amd_g_s_593: byte "GS_C_PACK_EN", 0
+amd_g_s_594: byte "RESERVED_2", 0
+amd_g_s_595: byte "ES_PASSTHRU", 0
+amd_g_s_596: byte "COMPUTE_MODE", 0
+amd_g_s_597: byte "FAST_COMPUTE_MODE", 0
+amd_g_s_598: byte "ELEMENT_INFO_EN", 0
+amd_g_s_599: byte "PARTIAL_THD_AT_EOI", 0
+amd_g_s_600: byte "SUPPRESS_CUTS", 0
+amd_g_s_601: byte "ES_WRITE_OPTIMIZE", 0
+amd_g_s_602: byte "GS_WRITE_OPTIMIZE", 0
+amd_g_s_603: byte "ONCHIP", 0
+amd_g_s_604: byte "PA_SC_MODE_CNTL_0", 0
+amd_g_s_605: byte "MSAA_ENABLE", 0
+amd_g_s_606: byte "VPORT_SCISSOR_ENABLE", 0
+amd_g_s_607: byte "LINE_STIPPLE_ENABLE", 0
+amd_g_s_608: byte "SEND_UNLIT_STILES_TO_PKR", 0
+amd_g_s_609: byte "ALTERNATE_RBS_PER_TILE", 0
+amd_g_s_610: byte "COARSE_TILE_STARTS_ON_EVEN_RB", 0
+amd_g_s_611: byte "PA_SC_MODE_CNTL_1", 0
+amd_g_s_612: byte "WALK_SIZE", 0
+amd_g_s_613: byte "WALK_ALIGNMENT", 0
+amd_g_s_614: byte "WALK_ALIGN8_PRIM_FITS_ST", 0
+amd_g_s_615: byte "WALK_FENCE_ENABLE", 0
+amd_g_s_616: byte "WALK_FENCE_SIZE", 0
+amd_g_s_617: byte "SUPERTILE_WALK_ORDER_ENABLE", 0
+amd_g_s_618: byte "TILE_WALK_ORDER_ENABLE", 0
+amd_g_s_619: byte "TILE_COVER_DISABLE", 0
+amd_g_s_620: byte "TILE_COVER_NO_SCISSOR", 0
+amd_g_s_621: byte "ZMM_LINE_EXTENT", 0
+amd_g_s_622: byte "ZMM_LINE_OFFSET", 0
+amd_g_s_623: byte "ZMM_RECT_EXTENT", 0
+amd_g_s_624: byte "KILL_PIX_POST_HI_Z", 0
+amd_g_s_625: byte "KILL_PIX_POST_DETAIL_MASK", 0
+amd_g_s_626: byte "PS_ITER_SAMPLE", 0
+amd_g_s_627: byte "MULTI_SHADER_ENGINE_PRIM_DISCARD_ENABLE", 0
+amd_g_s_628: byte "MULTI_GPU_SUPERTILE_ENABLE", 0
+amd_g_s_629: byte "GPU_ID_OVERRIDE_ENABLE", 0
+amd_g_s_630: byte "GPU_ID_OVERRIDE", 0
+amd_g_s_631: byte "MULTI_GPU_PRIM_DISCARD_ENABLE", 0
+amd_g_s_632: byte "FORCE_EOV_CNTDWN_ENABLE", 0
+amd_g_s_633: byte "FORCE_EOV_REZ_ENABLE", 0
+amd_g_s_634: byte "OUT_OF_ORDER_PRIMITIVE_ENABLE", 0
+amd_g_s_635: byte "OUT_OF_ORDER_WATER_MARK", 0
+amd_g_s_636: byte "VGT_GS_OUT_PRIM_TYPE", 0
+amd_g_s_637: byte "OUTPRIM_TYPE", 0
+amd_g_s_638: byte "OUTPRIM_TYPE_1", 0
+amd_g_s_639: byte "OUTPRIM_TYPE_2", 0
+amd_g_s_640: byte "OUTPRIM_TYPE_3", 0
+amd_g_s_641: byte "UNIQUE_TYPE_PER_STREAM", 0
+amd_g_s_642: byte "VGT_PRIMITIVEID_EN", 0
+amd_g_s_643: byte "PRIMITIVEID_EN", 0
+amd_g_s_644: byte "DISABLE_RESET_ON_EOI", 0
+amd_g_s_645: byte "NGG_DISABLE_PROVOK_REUSE", 0
+amd_g_s_646: byte "VGT_DRAW_PAYLOAD_CNTL", 0
+amd_g_s_647: byte "EN_REG_RT_INDEX", 0
+amd_g_s_648: byte "EN_PRIM_PAYLOAD", 0
+amd_g_s_649: byte "EN_DRAW_VP", 0
+amd_g_s_650: byte "EN_VRS_RATE", 0
+amd_g_s_651: byte "VGT_ESGS_RING_ITEMSIZE", 0
+amd_g_s_652: byte "ITEMSIZE", 0
+amd_g_s_653: byte "VGT_REUSE_OFF", 0
+amd_g_s_654: byte "REUSE_OFF", 0
+amd_g_s_655: byte "DB_HTILE_SURFACE", 0
+amd_g_s_656: byte "FULL_CACHE", 0
+amd_g_s_657: byte "RESERVED_FIELD_2", 0
+amd_g_s_658: byte "RESERVED_FIELD_3", 0
+amd_g_s_659: byte "RESERVED_FIELD_4", 0
+amd_g_s_660: byte "RESERVED_FIELD_5", 0
+amd_g_s_661: byte "DST_OUTSIDE_ZERO_TO_ONE", 0
+amd_g_s_662: byte "RESERVED_FIELD_6", 0
+amd_g_s_663: byte "PIPE_ALIGNED", 0
+amd_g_s_664: byte "VRS_HTILE_ENCODING", 0
+amd_g_s_665: byte "VGT_TESS_DISTRIBUTION", 0
+amd_g_s_666: byte "ACCUM_ISOLINE", 0
+amd_g_s_667: byte "ACCUM_TRI", 0
+amd_g_s_668: byte "ACCUM_QUAD", 0
+amd_g_s_669: byte "DONUT_SPLIT", 0
+amd_g_s_670: byte "TRAP_SPLIT", 0
+amd_g_s_671: byte "VGT_SHADER_STAGES_EN", 0
+amd_g_s_672: byte "LS_EN", 0
+amd_g_s_673: byte "HS_EN", 0
+amd_g_s_674: byte "ES_EN", 0
+amd_g_s_675: byte "GS_EN", 0
+amd_g_s_676: byte "VS_EN", 0
+amd_g_s_677: byte "DYNAMIC_HS", 0
+amd_g_s_678: byte "DIS_DEALLOC_ACCUM_0", 0
+amd_g_s_679: byte "DIS_DEALLOC_ACCUM_1", 0
+amd_g_s_680: byte "VS_WAVE_ID_EN", 0
+amd_g_s_681: byte "PRIMGEN_EN", 0
+amd_g_s_682: byte "ORDERED_ID_MODE", 0
+amd_g_s_683: byte "MAX_PRIMGRP_IN_WAVE", 0
+amd_g_s_684: byte "GS_FAST_LAUNCH", 0
+amd_g_s_685: byte "HS_W32_EN", 0
+amd_g_s_686: byte "GS_W32_EN", 0
+amd_g_s_687: byte "VS_W32_EN", 0
+amd_g_s_688: byte "NGG_WAVE_ID_EN", 0
+amd_g_s_689: byte "PRIMGEN_PASSTHRU_EN", 0
+amd_g_s_690: byte "PRIMGEN_PASSTHRU_NO_MSG", 0
+amd_g_s_691: byte "PA_SC_AA_CONFIG", 0
+amd_g_s_692: byte "MSAA_NUM_SAMPLES", 0
+amd_g_s_693: byte "AA_MASK_CENTROID_DTMN", 0
+amd_g_s_694: byte "MAX_SAMPLE_DIST", 0
+amd_g_s_695: byte "MSAA_EXPOSED_SAMPLES", 0
+amd_g_s_696: byte "DETAIL_TO_EXPOSED_MODE", 0
+amd_g_s_697: byte "COVERAGE_TO_SHADER_SELECT", 0
+amd_g_s_698: byte "SAMPLE_COVERAGE_ENCODING", 0
+amd_g_s_699: byte "COVERED_CENTROID_IS_CENTER", 0
+amd_g_s_700: byte "PA_SU_VTX_CNTL", 0
+amd_g_s_701: byte "PIX_CENTER", 0
+amd_g_s_702: byte "ROUND_MODE", 0
+amd_g_s_703: byte "QUANT_MODE", 0
+amd_g_s_704: byte "PA_CL_GB_VERT_CLIP_ADJ", 0
+amd_g_s_705: byte "PA_CL_GB_VERT_DISC_ADJ", 0
+amd_g_s_706: byte "PA_CL_GB_HORZ_CLIP_ADJ", 0
+amd_g_s_707: byte "PA_CL_GB_HORZ_DISC_ADJ", 0
+amd_g_s_708: byte "PA_SC_AA_MASK_X0Y0_X1Y0", 0
+amd_g_s_709: byte "AA_MASK_X0Y0", 0
+amd_g_s_710: byte "AA_MASK_X1Y0", 0
+amd_g_s_711: byte "PA_SC_AA_MASK_X0Y1_X1Y1", 0
+amd_g_s_712: byte "AA_MASK_X0Y1", 0
+amd_g_s_713: byte "AA_MASK_X1Y1", 0
+amd_g_s_714: byte "PA_SC_SHADER_CONTROL", 0
+amd_g_s_715: byte "REALIGN_DQUADS_AFTER_N_WAVES", 0
+amd_g_s_716: byte "WAVE_BREAK_REGION_SIZE", 0
+amd_g_s_717: byte "PA_SC_BINNER_CNTL_0", 0
+amd_g_s_718: byte "BINNING_MODE", 0
+amd_g_s_719: byte "BIN_SIZE_X", 0
+amd_g_s_720: byte "BIN_SIZE_Y", 0
+amd_g_s_721: byte "BIN_SIZE_X_EXTEND", 0
+amd_g_s_722: byte "BIN_SIZE_Y_EXTEND", 0
+amd_g_s_723: byte "CONTEXT_STATES_PER_BIN", 0
+amd_g_s_724: byte "PERSISTENT_STATES_PER_BIN", 0
+amd_g_s_725: byte "DISABLE_START_OF_PRIM", 0
+amd_g_s_726: byte "FPOVS_PER_BATCH", 0
+amd_g_s_727: byte "OPTIMAL_BIN_SELECTION", 0
+amd_g_s_728: byte "FLUSH_ON_BINNING_TRANSITION", 0
+amd_g_s_729: byte "BIN_MAPPING_MODE", 0
+amd_g_s_730: byte "PA_SC_BINNER_CNTL_1", 0
+amd_g_s_731: byte "MAX_ALLOC_COUNT", 0
+amd_g_s_732: byte "MAX_PRIM_PER_BATCH", 0
+amd_g_s_733: byte "PA_SC_CONSERVATIVE_RASTERIZATION_CNTL", 0
+amd_g_s_734: byte "OVER_RAST_ENABLE", 0
+amd_g_s_735: byte "OVER_RAST_SAMPLE_SELECT", 0
+amd_g_s_736: byte "UNDER_RAST_ENABLE", 0
+amd_g_s_737: byte "UNDER_RAST_SAMPLE_SELECT", 0
+amd_g_s_738: byte "PBB_UNCERTAINTY_REGION_ENABLE", 0
+amd_g_s_739: byte "ZMM_TRI_EXTENT", 0
+amd_g_s_740: byte "ZMM_TRI_OFFSET", 0
+amd_g_s_741: byte "OVERRIDE_OVER_RAST_INNER_TO_NORMAL", 0
+amd_g_s_742: byte "OVERRIDE_UNDER_RAST_INNER_TO_NORMAL", 0
+amd_g_s_743: byte "DEGENERATE_OVERRIDE_INNER_TO_NORMAL_DISABLE", 0
+amd_g_s_744: byte "UNCERTAINTY_REGION_MODE", 0
+amd_g_s_745: byte "OUTER_UNCERTAINTY_EDGERULE_OVERRIDE", 0
+amd_g_s_746: byte "INNER_UNCERTAINTY_EDGERULE_OVERRIDE", 0
+amd_g_s_747: byte "NULL_SQUAD_AA_MASK_ENABLE", 0
+amd_g_s_748: byte "COVERAGE_AA_MASK_ENABLE", 0
+amd_g_s_749: byte "PREZ_AA_MASK_ENABLE", 0
+amd_g_s_750: byte "POSTZ_AA_MASK_ENABLE", 0
+amd_g_s_751: byte "CENTROID_SAMPLE_OVERRIDE", 0
+amd_g_s_752: byte "UNCERTAINTY_REGION_MULT", 0
+amd_g_s_753: byte "UNCERTAINTY_REGION_PBB_MULT", 0
+amd_g_s_754: byte "PA_SC_NGG_MODE_CNTL", 0
+amd_g_s_755: byte "MAX_DEALLOCS_IN_WAVE", 0
+amd_g_s_756: byte "MAX_FPOVS_IN_WAVE", 0
+amd_g_s_757: byte "VGT_VERTEX_REUSE_BLOCK_CNTL", 0
+amd_g_s_758: byte "VTX_REUSE_DEPTH", 0
+amd_g_s_759: byte "VGT_OUT_DEALLOC_CNTL", 0
+amd_g_s_760: byte "DEALLOC_DIST", 0
+amd_g_s_761: byte "CB_COLOR0_BASE", 0
+amd_g_s_762: byte "CB_COLOR0_VIEW", 0
+amd_g_s_763: byte "MIP_LEVEL", 0
+amd_g_s_764: byte "CB_COLOR0_INFO", 0
+amd_g_s_765: byte "ENDIAN", 0
+amd_g_s_766: byte "LINEAR_GENERAL", 0
+amd_g_s_767: byte "NUMBER_TYPE", 0
+amd_g_s_768: byte "COMP_SWAP", 0
+amd_g_s_769: byte "FAST_CLEAR", 0
+amd_g_s_770: byte "COMPRESSION", 0
+amd_g_s_771: byte "BLEND_CLAMP", 0
+amd_g_s_772: byte "BLEND_BYPASS", 0
+amd_g_s_773: byte "SIMPLE_FLOAT", 0
+amd_g_s_774: byte "CMASK_IS_LINEAR", 0
+amd_g_s_775: byte "BLEND_OPT_DONT_RD_DST", 0
+amd_g_s_776: byte "BLEND_OPT_DISCARD_PIXEL", 0
+amd_g_s_777: byte "FMASK_COMPRESSION_DISABLE", 0
+amd_g_s_778: byte "FMASK_COMPRESS_1FRAG_ONLY", 0
+amd_g_s_779: byte "DCC_ENABLE", 0
+amd_g_s_780: byte "CMASK_ADDR_TYPE", 0
+amd_g_s_781: byte "NBC_TILING", 0
+amd_g_s_782: byte "CB_COLOR0_ATTRIB", 0
+amd_g_s_783: byte "TILE_MODE_INDEX", 0
+amd_g_s_784: byte "FMASK_TILE_MODE_INDEX", 0
+amd_g_s_785: byte "FMASK_BANK_HEIGHT", 0
+amd_g_s_786: byte "NUM_FRAGMENTS", 0
+amd_g_s_787: byte "FORCE_DST_ALPHA_1", 0
+amd_g_s_788: byte "DISABLE_FMASK_NOFETCH_OPT", 0
+amd_g_s_789: byte "LIMIT_COLOR_FETCH_TO_256B_MAX", 0
+amd_g_s_790: byte "CB_COLOR0_DCC_CONTROL", 0
+amd_g_s_791: byte "OVERWRITE_COMBINER_DISABLE", 0
+amd_g_s_792: byte "KEY_CLEAR_ENABLE", 0
+amd_g_s_793: byte "MAX_UNCOMPRESSED_BLOCK_SIZE", 0
+amd_g_s_794: byte "MIN_COMPRESSED_BLOCK_SIZE", 0
+amd_g_s_795: byte "MAX_COMPRESSED_BLOCK_SIZE", 0
+amd_g_s_796: byte "COLOR_TRANSFORM", 0
+amd_g_s_797: byte "INDEPENDENT_64B_BLOCKS", 0
+amd_g_s_798: byte "LOSSY_RGB_PRECISION", 0
+amd_g_s_799: byte "LOSSY_ALPHA_PRECISION", 0
+amd_g_s_800: byte "DISABLE_CONSTANT_ENCODE_REG", 0
+amd_g_s_801: byte "ENABLE_CONSTANT_ENCODE_REG_WRITE", 0
+amd_g_s_802: byte "INDEPENDENT_128B_BLOCKS", 0
+amd_g_s_803: byte "SKIP_LOW_COMP_RATIO", 0
+amd_g_s_804: byte "DCC_COMPRESS_DISABLE", 0
+amd_g_s_805: byte "CB_COLOR1_INFO", 0
+amd_g_s_806: byte "CB_COLOR2_INFO", 0
+amd_g_s_807: byte "CB_COLOR3_INFO", 0
+amd_g_s_808: byte "CB_COLOR4_INFO", 0
+amd_g_s_809: byte "CB_COLOR5_INFO", 0
+amd_g_s_810: byte "CB_COLOR6_INFO", 0
+amd_g_s_811: byte "CB_COLOR7_INFO", 0
+amd_g_s_812: byte "CB_COLOR0_BASE_EXT", 0
+amd_g_s_813: byte "BASE_256B", 0
+amd_g_s_814: byte "CB_COLOR0_ATTRIB2", 0
+amd_g_s_815: byte "MIP0_HEIGHT", 0
+amd_g_s_816: byte "MIP0_WIDTH", 0
+amd_g_s_817: byte "MAX_MIP", 0
+amd_g_s_818: byte "CB_COLOR0_ATTRIB3", 0
+amd_g_s_819: byte "MIP0_DEPTH", 0
+amd_g_s_820: byte "META_LINEAR", 0
+amd_g_s_821: byte "COLOR_SW_MODE", 0
+amd_g_s_822: byte "FMASK_SW_MODE", 0
+amd_g_s_823: byte "RESOURCE_TYPE", 0
+amd_g_s_824: byte "CMASK_PIPE_ALIGNED", 0
+amd_g_s_825: byte "DCC_PIPE_ALIGNED", 0
+amd_g_s_826: byte "VRS_RATE_HINT_ENABLE", 0
+amd_g_s_827: byte "VGT_PRIMITIVE_TYPE", 0
+amd_g_s_828: byte "PRIM_TYPE", 0
+amd_g_s_829: byte "GE_MIN_VTX_INDX", 0
+amd_g_s_830: byte "GE_INDX_OFFSET", 0
+amd_g_s_831: byte "GE_MULTI_PRIM_IB_RESET_EN", 0
+amd_g_s_832: byte "RESET_EN", 0
+amd_g_s_833: byte "MATCH_ALL_BITS", 0
+amd_g_s_834: byte "GE_MAX_VTX_INDX", 0
+amd_g_s_835: byte "VGT_INSTANCE_BASE_ID", 0
+amd_g_s_836: byte "GE_CNTL", 0
+amd_g_s_837: byte "PRIM_GRP_SIZE", 0
+amd_g_s_838: byte "VERT_GRP_SIZE", 0
+amd_g_s_839: byte "BREAK_WAVE_AT_EOI", 0
+amd_g_s_840: byte "PACKET_TO_ONE_PA", 0
+amd_g_s_841: byte "GE_STEREO_CNTL", 0
+amd_g_s_842: byte "RT_SLICE", 0
+amd_g_s_843: byte "VIEWPORT", 0
+amd_g_s_844: byte "EN_STEREO", 0
+amd_g_s_845: byte "GE_PC_ALLOC", 0
+amd_g_s_846: byte "OVERSUB_EN", 0
+amd_g_s_847: byte "NUM_PC_LINES", 0
+amd_g_s_848: byte "GE_USER_VGPR_EN", 0
+amd_g_s_849: byte "EN_USER_VGPR1", 0
+amd_g_s_850: byte "EN_USER_VGPR2", 0
+amd_g_s_851: byte "EN_USER_VGPR3", 0
 end

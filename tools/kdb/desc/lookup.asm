@@ -256,7 +256,7 @@ khd_validate:
     test rax, rax
     jz .reg_slice_ok
     mov edx, [rbx + khd.KhdReg.field_off]
-    imul rax, khd.KhdField.SIZE
+    imul rax, rax, khd.KhdField.SIZE
     add rax, rdx
     cmp rax, r12
     jbe .reg_slice_ok
@@ -293,7 +293,7 @@ khd_validate:
     test rax, rax
     jz .op_slice_ok
     mov edx, [rbx + khd.KhdPktOpcode.field_off]
-    imul rax, khd.KhdPktField.SIZE
+    imul rax, rax, khd.KhdPktField.SIZE
     add rax, rdx
     cmp rax, r12
     jbe .op_slice_ok

@@ -445,7 +445,7 @@ _decode_reg_write_one:
     mov rax, [rbx + Pm4DecCtx.stats]
     test rax, rax
     jz .emit_undesc_reg
-    inc dword [rax + Pm4DecodeStats.undescribed_regs]
+    add dword [rax + Pm4DecodeStats.undescribed_regs], 1
 .emit_undesc_reg:
     mov rdi, rbx
     lea rsi, [s_undesc]
@@ -595,7 +595,7 @@ _decode_reg_write_one:
 
 .fld_next:
     add qword [rsp + 0], khd.KhdField.SIZE
-    dec qword [rsp + 8]
+    sub qword [rsp + 8], 1
     jmp .fld_loop
 
 .fld_end:
@@ -814,14 +814,14 @@ _decode_pkt_fields:
     mov esi, [rcx + rax * 4]
     mov rdi, rbx
     call _out_hex0x
-    inc qword [rsp + 0]
+    add qword [rsp + 0], 1
     jmp .rep_loop
 .rep_done:
     pop rax
 
 .next:
     add qword [rsp + 16], khd.KhdPktField.SIZE
-    dec qword [rsp + 24]
+    sub qword [rsp + 24], 1
     jmp .loop
 
 .eol:
@@ -914,8 +914,8 @@ _follow_ib:
     mov rax, [rbx + Pm4DecCtx.stats]
     test rax, rax
     jz .emit_cyc
-    inc dword [rax + Pm4DecodeStats.ib_cycles]
-    inc dword [rax + Pm4DecodeStats.packets_err]
+    add dword [rax + Pm4DecodeStats.ib_cycles], 1
+    add dword [rax + Pm4DecodeStats.packets_err], 1
 .emit_cyc:
     mov rdi, rbx
     call _out_indent
@@ -938,8 +938,8 @@ _follow_ib:
     mov rax, [rbx + Pm4DecCtx.stats]
     test rax, rax
     jz .emit_depth
-    inc dword [rax + Pm4DecodeStats.ib_depth_hits]
-    inc dword [rax + Pm4DecodeStats.packets_err]
+    add dword [rax + Pm4DecodeStats.ib_depth_hits], 1
+    add dword [rax + Pm4DecodeStats.packets_err], 1
 .emit_depth:
     mov rdi, rbx
     call _out_indent
@@ -982,7 +982,7 @@ _follow_ib:
     mov rax, [rbx + Pm4DecCtx.stats]
     test rax, rax
     jz .emit_enter
-    inc dword [rax + Pm4DecodeStats.ib_followed]
+    add dword [rax + Pm4DecodeStats.ib_followed], 1
 .emit_enter:
     mov rdi, rbx
     call _out_indent
@@ -1000,7 +1000,7 @@ _follow_ib:
     mov eax, [rbx + Pm4DecCtx.ib_depth]
     mov r10, [rsp + 16]
     mov [rbx + Pm4DecCtx.active_va0 + rax * 8], r10
-    inc dword [rbx + Pm4DecCtx.ib_depth]
+    add dword [rbx + Pm4DecCtx.ib_depth], 1
 
     // Recurse on min(ib_bytes, span.len)
     mov rsi, [rsp + 0]                      // span.ptr
@@ -1014,7 +1014,7 @@ _follow_ib:
     call _decode_buffer
 
     // Pop VA & decrement ib_depth
-    dec dword [rbx + Pm4DecCtx.ib_depth]
+    sub dword [rbx + Pm4DecCtx.ib_depth], 1
     mov rdi, rbx
     call _out_indent
     mov rdi, rbx
@@ -1061,7 +1061,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .emit_tail
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .emit_tail:
     push rax
     mov rdi, rbx
@@ -1102,7 +1102,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .amd_t1_msg
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .amd_t1_msg:
     mov rdi, rbx
     mov rsi, r13
@@ -1151,7 +1151,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .amd_t2_adv
-    inc dword [rcx + Pm4DecodeStats.packets_ok]
+    add dword [rcx + Pm4DecodeStats.packets_ok], 1
 .amd_t2_adv:
     add qword [rsp + 16], 4
     jmp .pkt_loop
@@ -1227,7 +1227,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .amd_t0_adv
-    inc dword [rcx + Pm4DecodeStats.packets_ok]
+    add dword [rcx + Pm4DecodeStats.packets_ok], 1
 .amd_t0_adv:
     mov eax, [rsp + 32]
     inc eax
@@ -1298,7 +1298,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .amd_t3_emit_undesc
-    inc dword [rcx + Pm4DecodeStats.undescribed_ops]
+    add dword [rcx + Pm4DecodeStats.undescribed_ops], 1
 .amd_t3_emit_undesc:
     mov rdi, rbx
     lea rsi, [s_undesc_op]
@@ -1462,7 +1462,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .amd_t3_bl_msg
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .amd_t3_bl_msg:
     mov rdi, rbx
     call _out_indent
@@ -1481,7 +1481,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .amd_t3_adv
-    inc dword [rcx + Pm4DecodeStats.packets_ok]
+    add dword [rcx + Pm4DecodeStats.packets_ok], 1
 .amd_t3_adv:
     mov eax, [rsp + 32]
     inc eax
@@ -1501,7 +1501,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .adr_unk_msg
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .adr_unk_msg:
     mov rdi, rbx
     mov rsi, r13
@@ -1657,7 +1657,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .adr_t4_adv
-    inc dword [rcx + Pm4DecodeStats.packets_ok]
+    add dword [rcx + Pm4DecodeStats.packets_ok], 1
 .adr_t4_adv:
     mov eax, [rsp + 32]
     inc eax
@@ -1669,8 +1669,8 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .adr_t4_pe_msg
-    inc dword [rcx + Pm4DecodeStats.parity_errs]
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.parity_errs], 1
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .adr_t4_pe_msg:
     mov rdi, rbx
     mov rsi, r13
@@ -1757,7 +1757,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .adr_t7_emit_undesc
-    inc dword [rcx + Pm4DecodeStats.undescribed_ops]
+    add dword [rcx + Pm4DecodeStats.undescribed_ops], 1
 .adr_t7_emit_undesc:
     mov rdi, rbx
     lea rsi, [s_undesc_op]
@@ -1866,7 +1866,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .adr_t7_bl_msg
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .adr_t7_bl_msg:
     mov rdi, rbx
     call _out_indent
@@ -1885,7 +1885,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .adr_t7_adv
-    inc dword [rcx + Pm4DecodeStats.packets_ok]
+    add dword [rcx + Pm4DecodeStats.packets_ok], 1
 .adr_t7_adv:
     mov eax, [rsp + 32]
     inc eax
@@ -1897,8 +1897,8 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .adr_t7_pe_msg
-    inc dword [rcx + Pm4DecodeStats.parity_errs]
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.parity_errs], 1
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .adr_t7_pe_msg:
     mov rdi, rbx
     mov rsi, r13
@@ -1920,7 +1920,7 @@ _decode_buffer:
     mov rcx, [rbx + Pm4DecCtx.stats]
     test rcx, rcx
     jz .trunc_msg
-    inc dword [rcx + Pm4DecodeStats.packets_err]
+    add dword [rcx + Pm4DecodeStats.packets_err], 1
 .trunc_msg:
     mov rdi, rbx
     mov rsi, r13
