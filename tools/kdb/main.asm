@@ -10,12 +10,14 @@ import "std/os/linux.asm" as linux
 import "std/mem.asm" as mem
 import "std/str.asm" as str
 import "std/fmt.asm" as fmt
+import "std/crypto/sha256.asm" as sha
 
 import "api/types.asm" as kapi
 import "tools/kdb/arch/x86/types.asm" as t
 import "tools/kdb/arch/x86/tables.asm" as tbl
 import "tools/kdb/arch/x86/decode.asm" as x86d
 import "tools/kdb/arch/x86/format.asm" as x86f
+import "tools/kdb/provenance/kdbg.asm" as kdbg
 import "target/linux/abi/ptrace_x64.asm" as pt
 import "platform/linux/sys.asm" as psys
 import "platform/linux/io.asm" as io
@@ -75,13 +77,23 @@ _start:
 
     mov dword [g_batch_cnt], 0
     mov dword [g_quit_flag], 0
+    mov dword [g_kdbg_loaded], 0
+    mov dword [g_kdbg_explicit], 0
+    mov dword [g_kdbg_verified], 0
+    mov qword [g_load_bias], 0
 
-    // Parse CLI arguments: -m <map>, -l <list>, -x <script>, -ex <cmd>
+    // Parse CLI arguments: -g <kdbg>, -m <map>, -l <list>, -x <script>, -ex <cmd>
     mov ebx, 1
 .arg_lp:
     cmp rbx, r12
     jae .args_done
     mov r15, qword [r13 + rbx * 8]  // argv[i]
+    // Check "-g"
+    mov rdi, r15
+    lea rsi, [s_opt_g]
+    call str.eq
+    test rax, rax
+    jnz .opt_g
     // Check "-m"
     mov rdi, r15
     lea rsi, [s_opt_m]
@@ -114,6 +126,28 @@ _start:
     call io.write_nl
     mov edi, 2
     call linux.exit
+
+.opt_g:
+    inc rbx
+    cmp rbx, r12
+    jae .arg_missing
+    mov rdi, qword [r13 + rbx * 8]
+    lea rsi, [g_kdbg_buf]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .err_load_file
+    lea rdi, [g_kdbg_view]
+    lea rsi, [g_kdbg_buf]
+    mov rdx, rax
+    call kdbg.parse
+    test rax, rax
+    jnz .err_kdbg_parse
+    mov dword [g_kdbg_loaded], 1
+    mov dword [g_kdbg_explicit], 1
+    mov dword [g_kdbg_verified], 0
+    inc rbx
+    jmp .arg_lp
 
 .opt_m:
     inc rbx
@@ -195,6 +229,12 @@ _start:
     mov rdi, qword [r13 + rbx * 8]
     call io.write_cstr
     call io.write_nl
+    mov edi, 1
+    call linux.exit
+
+.err_kdbg_parse:
+    lea rdi, [s_err_kdbg_bad]
+    call io.write_cstr
     mov edi, 1
     call linux.exit
 
@@ -300,7 +340,7 @@ contract run_script_file
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 2048
+    stack_max 6400
     stack_net 0
 end
 run_script_file:
@@ -346,50 +386,600 @@ run_script_file:
     pop rbx
     ret
 
-// ---- Helper: resolve_addr(tok=rdi, len=rsi) -> (rax=addr, rdx=ok) ----
-// Tries hex/dec first; if that fails, looks up symbol in g_symtab
-contract resolve_addr
+// ---- Helper: path_matches_suffix(full_cstr=rdi, query_ptr=rsi, query_len=rdx) -> rax=(1/0) ----
+contract path_matches_suffix
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8, r9, flags
+    stack_max 48
+    stack_net 0
+end
+path_matches_suffix:
+    push rbx
+    push r12
+    push r13
+    mov rbx, rdi                // full_cstr
+    mov r12, rsi                // query_ptr
+    mov r13, rdx                // query_len
+    call str.len
+    cmp rax, r13
+    jb .pms_no
+    je .pms_cmp
+    // Check char immediately before suffix is '/'
+    mov rcx, rax
+    sub rcx, r13
+    cmp byte [rbx + rcx - 1], '/'
+    jne .pms_no
+    add rbx, rcx
+.pms_cmp:
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, r12
+    mov rcx, r13
+    call str.span_eq
+    jmp .pms_out
+.pms_no:
+    xor eax, eax
+.pms_out:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: kdbg_find_file_id(file_ptr=rdi, file_len=rsi) -> (rax=file_id, rdx=ok) ----
+contract kdbg_find_file_id
     inputs    rdi, rsi
     outputs   rax, rdx
     clobbers  rcx, rsi, rdi, r8..r11, flags
     stack_max 96
     stack_net 0
 end
+kdbg_find_file_id:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov r12, rdi
+    mov r13, rsi
+    mov r14, qword [g_kdbg_view + kdbg.KdbgView.files_cnt]
+    xor ebx, ebx
+.kff_lp:
+    cmp rbx, r14
+    jae .kff_no
+    mov rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
+    imul rcx, rbx, kdbg.KDBG_FILE_SZ
+    mov esi, dword [rax + rcx]  // path_str
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .kff_nx
+    mov rdi, rax
+    mov rsi, r12
+    mov rdx, r13
+    call path_matches_suffix
+    test rax, rax
+    jnz .kff_yes
+.kff_nx:
+    inc rbx
+    jmp .kff_lp
+.kff_yes:
+    mov rax, rbx
+    mov edx, 1
+    jmp .kff_out
+.kff_no:
+    xor eax, eax
+    xor edx, edx
+.kff_out:
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: resolve_file_line(file_ptr=rdi, file_len=rsi, line_num=rdx) -> (rax=va, rdx=ok) ----
+contract resolve_file_line
+    inputs    rdi, rsi, rdx
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, flags
+    stack_max 160
+    stack_net 0
+end
+resolve_file_line:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 32
+    mov rbx, rdi                // file_ptr
+    mov r12, rsi                // file_len
+    mov r13, rdx                // line_num
+
+    cmp dword [g_kdbg_loaded], 0
+    je .rfl_list
+    mov rdi, rbx
+    mov rsi, r12
+    call kdbg_find_file_id
+    test rdx, rdx
+    jz .rfl_no
+    lea rdi, [g_kdbg_view]
+    mov rsi, rax                // file_id
+    mov rdx, r13                // line
+    mov rcx, rsp                // out_u64[1]
+    mov r8d, 1
+    call kdbg.line_to_addrs
+    test rax, rax
+    jz .rfl_no
+    mov rax, qword [rsp]
+    add rax, qword [g_load_bias]
+    mov edx, 1
+    jmp .rfl_out
+
+.rfl_list:
+    // Fallback: scan g_provs for matching file suffix + line_num
+    xor ecx, ecx
+.rfl_llp:
+    cmp ecx, dword [g_provtab + kapi.ProvTable.count]
+    jae .rfl_no
+    mov rax, qword [g_provtab + kapi.ProvTable.entries]
+    imul rdx, rcx, kapi.ProvEntry.SIZE
+    add rax, rdx
+    mov edx, dword [rax + kapi.ProvEntry.line_num]
+    cmp rdx, r13
+    jne .rfl_lnx
+    // Match file span suffix
+    mov r8, qword [rax + kapi.ProvEntry.file_ptr]
+    mov r9d, dword [rax + kapi.ProvEntry.file_len]
+    cmp r9, r12
+    jb .rfl_lnx
+    je .rfl_lcmp
+    mov r10, r9
+    sub r10, r12
+    cmp byte [r8 + r10 - 1], '/'
+    jne .rfl_lnx
+    add r8, r10
+.rfl_lcmp:
+    push rcx
+    push rax
+    mov rdi, r8
+    mov rsi, r12
+    mov rdx, rbx
+    mov rcx, r12
+    call str.span_eq
+    pop r8                      // entry*
+    pop rcx
+    test rax, rax
+    jz .rfl_lnx
+    mov rax, qword [r8 + kapi.ProvEntry.addr]
+    add rax, qword [g_load_bias]
+    mov edx, 1
+    jmp .rfl_out
+.rfl_lnx:
+    inc ecx
+    jmp .rfl_llp
+.rfl_no:
+    xor eax, eax
+    xor edx, edx
+.rfl_out:
+    add rsp, 32
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: verify_or_autoload_kdbg(prog_cstr=rdi) ----
+// If -g was not explicitly passed, tries to auto-load <prog>.kdbg.
+// If any .kdbg is loaded, verifies its SHA-256 image_hash against <prog>.
+contract verify_or_autoload_kdbg
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 4928
+    stack_net 0
+end
+verify_or_autoload_kdbg:
+    push rbx
+    sub rsp, 48                 // [rsp+0..31]=sha256 digest
+    mov rbx, rdi                // prog_cstr
+
+    cmp dword [g_kdbg_explicit], 0
+    jne .chk_hash
+
+    // Auto-load <prog>.kdbg if present
+    mov dword [g_kdbg_loaded], 0
+    mov dword [g_kdbg_verified], 0
+    mov rdi, rbx
+    call str.len
+    cmp rax, 4000
+    jae .done
+    push rax
+    lea rdi, [g_path_buf]
+    mov rsi, rbx
+    mov rdx, rax
+    call mem.copy
+    pop rax
+    lea rcx, [g_path_buf]
+    mov byte [rcx + rax + 0], '.'
+    mov byte [rcx + rax + 1], 'k'
+    mov byte [rcx + rax + 2], 'd'
+    mov byte [rcx + rax + 3], 'b'
+    mov byte [rcx + rax + 4], 'g'
+    mov byte [rcx + rax + 5], 0
+    mov rdi, rcx
+    lea rsi, [g_kdbg_buf]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .done
+    lea rdi, [g_kdbg_view]
+    lea rsi, [g_kdbg_buf]
+    mov rdx, rax
+    call kdbg.parse
+    test rax, rax
+    jnz .done
+    mov dword [g_kdbg_loaded], 1
+
+.chk_hash:
+    cmp dword [g_kdbg_loaded], 0
+    je .done
+    mov rdi, rbx
+    mov rsi, rsp                // 32-byte digest out
+    call io.sha256_file
+    test rax, rax
+    jz .hash_mismatch
+    mov rdi, rsp
+    lea rsi, [g_kdbg_buf + kdbg.HDR_IMAGE_HASH]
+    mov edx, 32
+    call mem.eq
+    test rax, rax
+    jz .hash_mismatch
+    mov dword [g_kdbg_verified], 1
+    jmp .done
+
+.hash_mismatch:
+    mov dword [g_kdbg_loaded], 0
+    mov dword [g_kdbg_verified], 0
+    lea rdi, [s_err_kdbg_hash]
+    call io.write_cstr
+.done:
+    add rsp, 48
+    pop rbx
+    ret
+
+// ---- Helper: print_gp_mask(gp_mask=rdi, flags_bit=rsi) ----
+// Prints comma-separated x86-64 GP register names (+ optional "flags"), or "none".
+contract print_gp_mask
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+print_gp_mask:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov r12, rdi                // gp_mask
+    mov r13, rsi                // flags_bit
+    xor r14d, r14d              // printed_any = 0
+    xor ebx, ebx                // r = 0..15
+.pgm_lp:
+    cmp ebx, 16
+    jae .pgm_fl
+    bt r12, rbx
+    jnc .pgm_nx
+    test r14d, r14d
+    jz .pgm_nc
+    lea rdi, [s_comma_sp]
+    call io.write_cstr
+.pgm_nc:
+    mov r14d, 1
+    lea rax, [tbl_gp_names]
+    mov rdi, qword [rax + rbx * 8]
+    call io.write_cstr
+.pgm_nx:
+    inc ebx
+    jmp .pgm_lp
+.pgm_fl:
+    test r13, r13
+    jz .pgm_end
+    test r14d, r14d
+    jz .pgm_fl_nc
+    lea rdi, [s_comma_sp]
+    call io.write_cstr
+.pgm_fl_nc:
+    mov r14d, 1
+    lea rdi, [s_flags_word]
+    call io.write_cstr
+.pgm_end:
+    test r14d, r14d
+    jnz .pgm_ret
+    lea rdi, [s_none_word]
+    call io.write_cstr
+.pgm_ret:
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: print_file_lines(path_cstr=rdi, target_line=rsi, single_only=rdx) -> rax=ok(1/0) ----
+// Reads source file into g_src_buf and prints either single line ("src: ...") or window [line-3..line+3].
+contract print_file_lines
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 160
+    stack_net 0
+end
+print_file_lines:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 24                 // [rsp+0]=lo_line, [rsp+8]=hi_line, [rsp+16]=single_only
+    mov r12, rsi                // target_line
+    mov qword [rsp + 16], rdx
+
+    lea rsi, [g_src_buf]
+    mov edx, 262144
+    call io.read_file
+    test rdx, rdx
+    jz .pfl_fail
+
+    lea r13, [g_src_buf]        // cur
+    lea r14, [r13 + rax]        // end
+    // Compute [lo_line, hi_line]
+    cmp qword [rsp + 16], 0
+    jne .pfl_single
+    mov rax, r12
+    cmp rax, 3
+    jbe .pfl_lo1
+    sub rax, 3
+    jmp .pfl_hi
+.pfl_lo1:
+    mov eax, 1
+.pfl_hi:
+    mov qword [rsp + 0], rax
+    lea rax, [r12 + 3]
+    mov qword [rsp + 8], rax
+    jmp .pfl_scan
+.pfl_single:
+    mov qword [rsp + 0], r12
+    mov qword [rsp + 8], r12
+
+.pfl_scan:
+    mov r15d, 1                 // cur_line = 1
+.pfl_lp:
+    cmp r13, r14
+    jae .pfl_ok
+    cmp r15, qword [rsp + 8]
+    ja .pfl_ok
+    mov rbx, r13
+.pfl_eol:
+    cmp rbx, r14
+    jae .pfl_got
+    cmp byte [rbx], 10
+    je .pfl_got
+    inc rbx
+    jmp .pfl_eol
+.pfl_got:
+    cmp r15, qword [rsp + 0]
+    jb .pfl_next
+    // Strip trailing \r
+    mov rcx, rbx
+    cmp rcx, r13
+    jbe .pfl_pr
+    cmp byte [rcx - 1], 13
+    jne .pfl_pr
+    dec rcx
+.pfl_pr:
+    sub rcx, r13                // line_len
+    push rcx
+    cmp qword [rsp + 24], 0     // single_only? (shifted +8 by push rcx)
+    jne .pfl_pr_s
+    cmp r15, r12
+    jne .pfl_nomk
+    lea rdi, [s_mark_cur]
+    jmp .pfl_mk
+.pfl_nomk:
+    lea rdi, [s_mark_sp]
+.pfl_mk:
+    call io.write_cstr
+    mov rdi, r15
+    call io.write_dec64
+    lea rdi, [s_bar]
+    call io.write_cstr
+    jmp .pfl_pr_txt
+.pfl_pr_s:
+    lea rdi, [s_src_pfx]
+    call io.write_cstr
+.pfl_pr_txt:
+    mov rdi, r13
+    pop rsi
+    call io.write_str
+    call io.write_nl
+.pfl_next:
+    mov r13, rbx
+    cmp r13, r14
+    jae .pfl_ok
+    inc r13
+    inc r15
+    jmp .pfl_lp
+.pfl_ok:
+    mov eax, 1
+    jmp .pfl_out
+.pfl_fail:
+    xor eax, eax
+.pfl_out:
+    add rsp, 24
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: resolve_addr(tok=rdi, len=rsi) -> (rax=va, rdx=ok) ----
+// Tries hex/dec -> file:line -> .kdbg symbol -> --map symbol (adds g_load_bias for symbols)
+contract resolve_addr
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, flags
+    stack_max 352
+    stack_net 0
+end
 resolve_addr:
     push rbx
     push r12
+    sub rsp, 144                // NUL-terminated copy buffer for kdbg.find_sym_by_name
     mov rbx, rdi
     mov r12, rsi
+
+    // 1. Hex/dec literal
     call clip.parse_u64
     test rdx, rdx
     jnz .ok
+
+    // 2. file:line
+    mov rdi, rbx
+    mov rsi, r12
+    call clip.parse_file_line
+    test r8, r8
+    jz .try_kdbg_sym
+    mov rdi, rax
+    mov rsi, rdx
+    mov rdx, rcx
+    call resolve_file_line
+    test rdx, rdx
+    jnz .ok
+
+.try_kdbg_sym:
+    cmp dword [g_kdbg_loaded], 0
+    je .try_map_sym
+    cmp r12, 127
+    jae .try_map_sym
+    mov rdi, rsp
+    mov rsi, rbx
+    mov rdx, r12
+    call mem.copy
+    mov byte [rsp + r12], 0
+    lea rdi, [g_kdbg_view]
+    mov rsi, rsp
+    call kdbg.find_sym_by_name
+    test rax, rax
+    jz .try_map_sym
+    mov rax, qword [rax + kdbg.SYM_ADDR]
+    add rax, qword [g_load_bias]
+    mov edx, 1
+    jmp .ok
+
+.try_map_sym:
     lea rdi, [g_symtab]
     mov rsi, rbx
     mov rdx, r12
     call sym.find_by_name
+    test rdx, rdx
+    jz .ok
+    add rax, qword [g_load_bias]
 .ok:
+    add rsp, 144
     pop r12
     pop rbx
     ret
 
 // ---- Helper: print_addr_sym_prov(addr=rdi) ----
-// Prints "0x<addr>" + optional " (<sym>+0x<off>)" + optional " [<file>:<line>]"
+// Prints "0x<va>" + optional " (<sym>+0x<off>)" + optional " [<file>:<line>]"
 contract print_addr_sym_prov
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 96
+    stack_max 128
     stack_net 0
 end
 print_addr_sym_prov:
     push rbx
     push r12
-    mov rbx, rdi
+    push r13
+    mov rbx, rdi                // va
     call io.write_hex64
+    mov r13, rbx
+    sub r13, qword [g_load_bias] // link_addr
 
-    // Symbol lookup
+    cmp dword [g_kdbg_loaded], 0
+    je .map_sym
+
+    // .kdbg symbol lookup
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    mov rdx, r13
+    call kdbg.find_sym_by_addr
+    test rax, rax
+    jz .kdbg_prov
+    mov r12, rax                // Symbol*
+    mov esi, dword [r12 + kdbg.SYM_QUAL_STR]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .kdbg_prov
+    push rax
+    lea rdi, [s_sp_lp]
+    call io.write_cstr
+    pop rdi
+    call io.write_cstr
+    mov rax, r13
+    sub rax, qword [r12 + kdbg.SYM_ADDR]
+    test rax, rax
+    jz .kdbg_sym_cl
+    push rax
+    lea rdi, [s_plus]
+    call io.write_cstr
+    pop rdi
+    call io.write_hex64
+.kdbg_sym_cl:
+    lea rdi, [s_rp]
+    call io.write_cstr
+
+.kdbg_prov:
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    mov rdx, r13
+    call kdbg.addr_to_range
+    test rax, rax
+    jz .done
+    mov r12, rax                // Range*
+    mov eax, dword [r12 + kdbg.RNG_FILE_ID]
+    cmp eax, kdbg.KDBG_NONE
+    je .done
+    cmp rax, qword [g_kdbg_view + kdbg.KdbgView.files_cnt]
+    jae .done
+    mov ecx, dword [r12 + kdbg.RNG_LINE]
+    test ecx, ecx
+    jz .done
+    imul rax, rax, kdbg.KDBG_FILE_SZ
+    add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
+    mov esi, dword [rax]        // path_str
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .done
+    push rax
+    lea rdi, [s_sp_lb]
+    call io.write_cstr
+    pop rdi
+    call io.write_cstr
+    lea rdi, [s_colon]
+    call io.write_cstr
+    mov edi, dword [r12 + kdbg.RNG_LINE]
+    call io.write_dec64
+    lea rdi, [s_rb]
+    call io.write_cstr
+    jmp .done
+
+.map_sym:
+    // Fallback: --map symbol lookup
     lea rdi, [g_symtab]
-    mov rsi, rbx
+    mov rsi, r13
     call sym.find_by_addr
     test rax, rax
     jz .chk_prov
@@ -414,7 +1004,7 @@ print_addr_sym_prov:
 
 .chk_prov:
     lea rdi, [g_provtab]
-    mov rsi, rbx
+    mov rsi, r13
     call prov.lookup_addr
     test rdx, rdx
     jz .done
@@ -437,6 +1027,7 @@ print_addr_sym_prov:
     call io.write_cstr
 
 .done:
+    pop r13
     pop r12
     pop rbx
     ret
@@ -782,7 +1373,7 @@ contract exec_line
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1984
+    stack_max 6144
     stack_net 0
 end
 exec_line:
@@ -791,7 +1382,7 @@ exec_line:
     push r13
     push r14
     push r15
-    sub rsp, 512                // [rsp+0..63]=locals, [rsp+64..287]=UserRegsX64(216B), [rsp+288..479]=X86Insn(192B), [rsp+480..511]=scratch
+    sub rsp, 768                // [rsp+0..63]=locals, [rsp+64..287]=UserRegsX64(216B), [rsp+288..479]=X86Insn(192B), [rsp+480..511]=scratch, [rsp+512..735]=exit_regs(216B)
     mov r12, rdi                // line_start
     lea r13, [rdi + rsi]        // line_end
 
@@ -1068,6 +1659,14 @@ exec_line:
     test rax, rax
     jnz .cmd_disas
 
+    // contract (contract check <sym>)
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_contract]
+    call tok_is
+    test rax, rax
+    jnz .cmd_contract
+
     // help
     mov rdi, r14
     mov rsi, r15
@@ -1134,6 +1733,9 @@ exec_line:
     jz .err_usage
     lea r9, [g_run_argv]
     mov qword [r9 + r10 * 8], 0
+    // Auto-load / verify .kdbg image_hash against executable
+    mov rdi, qword [g_run_argv]
+    call verify_or_autoload_kdbg
     // Reset breakpoints for new target
     lea rdi, [g_ctx]
     lea rsi, [g_bps]
@@ -1145,6 +1747,15 @@ exec_line:
     call ptc.launch
     test rax, rax
     js .run_fail
+    // Compute ASLR/PIE load bias from /proc/<pid>/maps
+    mov esi, 0x400000
+    cmp dword [g_kdbg_loaded], 0
+    je .run_bias
+    mov rsi, qword [g_kdbg_view + kdbg.KdbgView.image_org]
+.run_bias:
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    call io.compute_load_bias
+    mov qword [g_load_bias], rax
     lea rdi, [s_launched]
     call io.write_cstr
     mov edi, dword [g_ctx + kapi.TargetCtx.pid]
@@ -1327,13 +1938,104 @@ exec_line:
     call clip.next_tok
     test rdx, rdx
     jz .cmd_info_break
-    mov rdi, rax
-    mov rsi, rdx
+    mov rbx, rcx
+    mov r14, rax
+    mov r15, rdx
+    mov rdi, r14
+    mov rsi, r15
     lea rdx, [c_break]
     call tok_is
     test rax, rax
     jnz .cmd_info_break
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_contract]
+    call tok_is
+    test rax, rax
+    jnz .cmd_info_contract
     jmp .err_usage
+
+.cmd_info_contract:
+    cmp dword [g_kdbg_loaded], 0
+    je .err_nokdbg
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    cmp rdx, 127
+    jae .err_usage
+    mov r14, rax
+    mov r15, rdx
+    lea rdi, [g_dec_buf]
+    mov rsi, r14
+    mov rdx, r15
+    call mem.copy
+    lea r8, [g_dec_buf]
+    mov byte [r8 + r15], 0
+    lea rdi, [g_kdbg_view]
+    mov rsi, r8
+    call kdbg.contract_by_name
+    test rax, rax
+    jz .err_nocontract
+    mov rbx, rax                // Contract*
+    lea rdi, [s_ct_hdr]
+    call io.write_cstr
+    mov rdi, r14
+    mov rsi, r15
+    call io.write_str
+    lea rdi, [s_colon_nl]
+    call io.write_cstr
+    // inputs
+    lea rdi, [s_ct_in]
+    call io.write_cstr
+    mov rdi, qword [rbx + kdbg.CT_IN_GP]
+    xor esi, esi
+    call print_gp_mask
+    call io.write_nl
+    // outputs
+    lea rdi, [s_ct_out]
+    call io.write_cstr
+    mov rdi, qword [rbx + kdbg.CT_OUT_GP]
+    xor esi, esi
+    call print_gp_mask
+    call io.write_nl
+    // clobbers
+    lea rdi, [s_ct_clob]
+    call io.write_cstr
+    mov rdi, qword [rbx + kdbg.CT_CLOB_GP]
+    mov esi, dword [rbx + kdbg.CT_FLAGS]
+    and esi, 1                  // bit 0 = CLOB_FLAGS
+    call print_gp_mask
+    call io.write_nl
+    // stack_max
+    lea rdi, [s_ct_smax]
+    call io.write_cstr
+    mov eax, dword [rbx + kdbg.CT_FLAGS]
+    bt eax, 1                   // HAS_STACK_MAX
+    jnc .ic_smax_unspec
+    mov rdi, qword [rbx + kdbg.CT_STACK_MAX]
+    call io.write_i64
+    call io.write_nl
+    jmp .ic_snet
+.ic_smax_unspec:
+    lea rdi, [s_unspec_nl]
+    call io.write_cstr
+.ic_snet:
+    // stack_net
+    lea rdi, [s_ct_snet]
+    call io.write_cstr
+    mov eax, dword [rbx + kdbg.CT_FLAGS]
+    bt eax, 2                   // HAS_STACK_NET
+    jnc .ic_snet_unspec
+    mov rdi, qword [rbx + kdbg.CT_STACK_NET]
+    call io.write_i64
+    call io.write_nl
+    jmp .done
+.ic_snet_unspec:
+    lea rdi, [s_unspec_nl]
+    call io.write_cstr
+    jmp .done
 
 .cmd_info_break:
     xor ebx, ebx                // idx
@@ -1439,8 +2141,8 @@ exec_line:
     mov rdx, r14
     lea rcx, [rsp + 288]        // X86Insn
     call dec.decode_structured
-    cmp eax, t.X86_OK
-    jne .ni_step
+    test eax, eax
+    jnz .ni_step
     cmp byte [rsp + 288 + t.X86Insn.cf_class], t.CF_CALL
     jne .ni_step
     // Step over CALL via temp SW BP at rip + insn.length
@@ -1494,21 +2196,40 @@ exec_line:
     mov rdx, r14
     lea rcx, [rsp + 288]
     call dec.decode_structured
-    cmp eax, t.X86_OK
-    jne .fin_chk_sym
+    test eax, eax
+    jnz .fin_chk_sym
     cmp byte [rsp + 288 + t.X86Insn.cf_class], t.CF_RET
     je .fin_from_rsp
 .fin_chk_sym:
-    // Check if at exact symbol entry (offset == 0)
+    // Check if at exact symbol entry (offset == 0) via .kdbg or --map
+    mov r15, r14
+    sub r15, qword [g_load_bias]
+    cmp dword [g_kdbg_loaded], 0
+    je .fin_map_sym
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    mov rdx, r15
+    call kdbg.find_sym_by_addr
+    test rax, rax
+    jz .fin_map_sym
+    mov rcx, qword [rax + kdbg.SYM_ADDR]
+    cmp rcx, r15
+    je .fin_from_rsp
+    add rcx, qword [g_load_bias]
+    mov rdi, rcx
+    jmp .fin_chk_prol
+.fin_map_sym:
     lea rdi, [g_symtab]
-    mov rsi, r14
+    mov rsi, r15
     call sym.find_by_addr
     test rax, rax
     jz .fin_unknown
     test rdx, rdx
     jz .fin_from_rsp
-    // Enclosing symbol found at rax->addr; check if prologue starts with push rbp (0x55)
     mov rdi, qword [rax + kapi.SymEntry.addr]
+    add rdi, qword [g_load_bias]
+.fin_chk_prol:
+    // Check if prologue starts with push rbp (0x55)
     lea rsi, [rsp + 480]
     mov edx, 1
     call read_mem_clean
@@ -1808,11 +2529,10 @@ exec_line:
     call clip.parse_u64
     test rdx, rdx
     jnz .sym_by_addr
-    // Name lookup
-    lea rdi, [g_symtab]
-    mov rsi, r14
-    mov rdx, r15
-    call sym.find_by_name
+    // Name lookup (unified .kdbg / --map via resolve_addr)
+    mov rdi, r14
+    mov rsi, r15
+    call resolve_addr
     test rdx, rdx
     jz .err_sym
     mov rdi, rax
@@ -1830,6 +2550,35 @@ exec_line:
     call io.write_nl
     jmp .done
 .sym_list_all:
+    cmp dword [g_kdbg_loaded], 0
+    je .sym_list_map
+    mov r14, qword [g_kdbg_view + kdbg.KdbgView.syms_cnt]
+    test r14, r14
+    jz .sym_none
+    xor ebx, ebx
+.sl_klp:
+    cmp rbx, r14
+    jae .done
+    mov r15, qword [g_kdbg_view + kdbg.KdbgView.syms_ptr]
+    imul rdx, rbx, kdbg.KDBG_SYM_SZ
+    add r15, rdx
+    mov rdi, qword [r15 + kdbg.SYM_ADDR]
+    add rdi, qword [g_load_bias]
+    call io.write_hex64
+    lea rdi, [s_sp]
+    call io.write_cstr
+    lea rdi, [g_kdbg_view]
+    mov esi, dword [r15 + kdbg.SYM_QUAL_STR]
+    call kdbg.get_string
+    test rax, rax
+    jz .sl_knx
+    mov rdi, rax
+    call io.write_cstr
+.sl_knx:
+    call io.write_nl
+    inc rbx
+    jmp .sl_klp
+.sym_list_map:
     mov r14d, dword [g_symtab + kapi.SymTable.count]
     test r14d, r14d
     jz .sym_none
@@ -1841,6 +2590,7 @@ exec_line:
     imul rdx, rbx, kapi.SymEntry.SIZE
     add r15, rdx
     mov rdi, qword [r15 + kapi.SymEntry.addr]
+    add rdi, qword [g_load_bias]
     call io.write_hex64
     lea rdi, [s_sp]
     call io.write_cstr
@@ -1864,9 +2614,41 @@ exec_line:
     mov rdi, r14
     call print_addr_sym_prov
     call io.write_nl
-    // Print source line if available
+    // Print source line if available (.kdbg or --list)
+    mov r15, r14
+    sub r15, qword [g_load_bias]
+    cmp dword [g_kdbg_loaded], 0
+    je .where_list
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    mov rdx, r15
+    call kdbg.addr_to_range
+    test rax, rax
+    jz .where_bytes
+    mov rbx, rax
+    mov eax, dword [rbx + kdbg.RNG_FILE_ID]
+    cmp eax, kdbg.KDBG_NONE
+    je .where_bytes
+    cmp rax, qword [g_kdbg_view + kdbg.KdbgView.files_cnt]
+    jae .where_bytes
+    mov ecx, dword [rbx + kdbg.RNG_LINE]
+    test ecx, ecx
+    jz .where_bytes
+    imul rax, rax, kdbg.KDBG_FILE_SZ
+    add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
+    mov esi, dword [rax]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .where_bytes
+    mov rdi, rax
+    mov esi, dword [rbx + kdbg.RNG_LINE]
+    mov edx, 1                  // single line
+    call print_file_lines
+    jmp .where_bytes
+.where_list:
     lea rdi, [g_provtab]
-    mov rsi, r14
+    mov rsi, r15
     call prov.lookup_addr
     test rdx, rdx
     jz .where_bytes
@@ -1908,22 +2690,88 @@ exec_line:
     jmp .done
 
 .cmd_list:
-    // Optional addr/sym arg; default to last_rip
+    // Optional arg: file:line OR addr/sym; default to last_rip
     mov r14, qword [g_ctx + kapi.TargetCtx.last_rip]
     mov rdi, rbx
     mov rsi, r13
     call clip.next_tok
     test rdx, rdx
     jz .list_lookup
+    mov r14, rax                // tok
+    mov r15, rdx                // len
+    // Check file:line first if .kdbg is loaded
+    cmp dword [g_kdbg_loaded], 0
+    je .list_resolve_any
+    mov rdi, r14
+    mov rsi, r15
+    call clip.parse_file_line
+    test r8, r8
+    jz .list_resolve_any
+    // Direct file:line listing from .kdbg FILES + disk
+    mov qword [rsp + 0], rcx    // line_num
     mov rdi, rax
     mov rsi, rdx
+    call kdbg_find_file_id
+    test rdx, rdx
+    jz .list_none
+    imul rax, rax, kdbg.KDBG_FILE_SZ
+    add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
+    mov esi, dword [rax]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .list_none
+    mov rdi, rax
+    mov rsi, qword [rsp + 0]
+    xor edx, edx                // window mode
+    call print_file_lines
+    test rax, rax
+    jnz .done
+    jmp .list_none
+.list_resolve_any:
+    mov rdi, r14
+    mov rsi, r15
     call resolve_addr
     test rdx, rdx
     jz .err_sym
     mov r14, rax
 .list_lookup:
+    mov r15, r14
+    sub r15, qword [g_load_bias]
+    cmp dword [g_kdbg_loaded], 0
+    je .list_provtab
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    mov rdx, r15
+    call kdbg.addr_to_range
+    test rax, rax
+    jz .list_none
+    mov rbx, rax
+    mov eax, dword [rbx + kdbg.RNG_FILE_ID]
+    cmp eax, kdbg.KDBG_NONE
+    je .list_none
+    cmp rax, qword [g_kdbg_view + kdbg.KdbgView.files_cnt]
+    jae .list_none
+    mov ecx, dword [rbx + kdbg.RNG_LINE]
+    test ecx, ecx
+    jz .list_none
+    imul rax, rax, kdbg.KDBG_FILE_SZ
+    add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
+    mov esi, dword [rax]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .list_none
+    mov rdi, rax
+    mov esi, dword [rbx + kdbg.RNG_LINE]
+    xor edx, edx
+    call print_file_lines
+    test rax, rax
+    jnz .done
+    jmp .list_none
+.list_provtab:
     lea rdi, [g_provtab]
-    mov rsi, r14
+    mov rsi, r15
     call prov.lookup_addr
     test rdx, rdx
     jz .list_none
@@ -2026,8 +2874,71 @@ exec_line:
     cmp qword [rsp + 0], 0
     je .done
     // Print symbol label header if exact match at r14
+    mov r15, r14
+    sub r15, qword [g_load_bias]
+    cmp dword [g_kdbg_loaded], 0
+    je .disas_map_sym
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    mov rdx, r15
+    call kdbg.find_sym_by_addr
+    test rax, rax
+    jz .disas_kdbg_prov
+    cmp qword [rax + kdbg.SYM_ADDR], r15
+    jne .disas_kdbg_prov
+    mov esi, dword [rax + kdbg.SYM_QUAL_STR]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .disas_kdbg_prov
+    mov rdi, rax
+    call io.write_cstr
+    lea rdi, [s_colon_nl]
+    call io.write_cstr
+.disas_kdbg_prov:
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    mov rdx, r15
+    call kdbg.addr_to_range
+    test rax, rax
+    jz .disas_insn
+    mov r15, rax
+    mov eax, dword [r15 + kdbg.RNG_FILE_ID]
+    cmp eax, kdbg.KDBG_NONE
+    je .disas_insn
+    mov ecx, dword [r15 + kdbg.RNG_LINE]
+    test ecx, ecx
+    jz .disas_insn
+    cmp rcx, qword [rsp + 8]
+    jne .disas_kpr_src
+    cmp rax, qword [rsp + 16]
+    je .disas_insn
+.disas_kpr_src:
+    mov qword [rsp + 8], rcx
+    mov qword [rsp + 16], rax
+    cmp rax, qword [g_kdbg_view + kdbg.KdbgView.files_cnt]
+    jae .disas_insn
+    imul rax, rax, kdbg.KDBG_FILE_SZ
+    add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
+    mov esi, dword [rax]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .disas_insn
+    push rax
+    lea rdi, [s_semi_sp]
+    call io.write_cstr
+    pop rdi
+    call io.write_cstr
+    lea rdi, [s_colon]
+    call io.write_cstr
+    mov edi, dword [r15 + kdbg.RNG_LINE]
+    call io.write_dec64
+    call io.write_nl
+    jmp .disas_insn
+.disas_map_sym:
     lea rdi, [g_symtab]
-    mov rsi, r14
+    mov rsi, r15
     call sym.find_by_addr
     test rax, rax
     jz .disas_prov
@@ -2041,7 +2952,7 @@ exec_line:
 .disas_prov:
     // Print source annotation when file:line changes
     lea rdi, [g_provtab]
-    mov rsi, r14
+    mov rsi, r15
     call prov.lookup_addr
     test rdx, rdx
     jz .disas_insn
@@ -2103,6 +3014,215 @@ exec_line:
     dec qword [rsp + 0]
     jmp .disas_lp
 
+.cmd_contract:
+    // contract check <sym>
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .err_notgt
+    cmp dword [g_kdbg_loaded], 0
+    je .err_nokdbg
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    mov rbx, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [c_check]
+    call tok_is
+    test rax, rax
+    jz .err_usage
+    // Parse <sym>
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    cmp rdx, 127
+    jae .err_usage
+    mov qword [rsp + 0], rax    // sym_ptr
+    mov qword [rsp + 8], rdx    // sym_len
+    lea rdi, [g_dec_buf]
+    mov rsi, rax
+    call mem.copy
+    mov rdx, qword [rsp + 8]
+    lea r8, [g_dec_buf]
+    mov byte [r8 + rdx], 0
+    // Look up symbol and contract in .kdbg
+    lea rdi, [g_kdbg_view]
+    mov rsi, r8
+    call kdbg.find_sym_by_name
+    test rax, rax
+    jz .err_sym
+    mov r14, rax                // Symbol*
+    lea rdi, [g_kdbg_view]
+    mov rsi, r14
+    call kdbg.contract_by_sym
+    test rax, rax
+    jnz .cc_have_ct
+    lea rdi, [g_kdbg_view]
+    lea rsi, [g_dec_buf]
+    call kdbg.contract_by_name
+    test rax, rax
+    jz .err_nocontract
+.cc_have_ct:
+    mov qword [rsp + 16], rax   // Contract*
+    mov r15, qword [r14 + kdbg.SYM_ADDR]
+    add r15, qword [g_load_bias] // entry_va
+    // Run to entry_va if not already there
+    cmp r15, qword [g_ctx + kapi.TargetCtx.last_rip]
+    je .cc_at_entry
+    mov rdi, r15
+    call run_to_temp_bp
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .cc_aborted
+    cmp r15, qword [g_ctx + kapi.TargetCtx.last_rip]
+    jne .cc_aborted
+.cc_at_entry:
+    // Snapshot entry registers into [rsp+64..279]
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    lea rsi, [rsp + 64]
+    call ptc.get_regs
+    test rax, rax
+    js .cc_aborted
+    // Read return address at [entry_rsp]
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
+    lea rdx, [rsp + 480]
+    mov ecx, 8
+    call tmem.read_mem
+    cmp rax, 8
+    jne .fin_unreadable
+    mov r15, qword [rsp + 480]  // ret_addr
+    // Run to ret_addr via temp BP
+    mov rdi, r15
+    call run_to_temp_bp
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .cc_aborted
+    cmp r15, qword [g_ctx + kapi.TargetCtx.last_rip]
+    jne .cc_aborted
+    // Snapshot exit registers into [rsp+512..727]
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    lea rsi, [rsp + 512]
+    call ptc.get_regs
+    test rax, rax
+    js .cc_aborted
+
+    // Compare preserved GP registers (not in outputs | clobbers | rsp)
+    mov rbx, qword [rsp + 16]   // Contract*
+    mov r14, qword [rbx + kdbg.CT_OUT_GP]
+    or r14, qword [rbx + kdbg.CT_CLOB_GP]
+    bts r14, 4                  // exclude rsp (checked via stack_net)
+    mov qword [rsp + 24], 0     // violations = 0
+    xor r15d, r15d              // r = 0..15
+.cc_reg_lp:
+    cmp r15d, 16
+    jae .cc_chk_rsp
+    bt r14, r15
+    jc .cc_reg_nx
+    lea rax, [tbl_gp_uoff]
+    movzx ecx, word [rax + r15 * 2]
+    mov r8, qword [rsp + 64 + rcx]   // entry_val
+    mov r9, qword [rsp + 512 + rcx]  // exit_val
+    cmp r8, r9
+    je .cc_reg_nx
+    // Violation!
+    inc qword [rsp + 24]
+    mov qword [rsp + 32], r8
+    mov qword [rsp + 40], r9
+    lea rdi, [s_cc_viol]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    call io.write_str
+    lea rdi, [s_cc_clob]
+    call io.write_cstr
+    lea rax, [tbl_gp_names]
+    mov rdi, qword [rax + r15 * 8]
+    call io.write_cstr
+    lea rdi, [s_cc_ent]
+    call io.write_cstr
+    mov rdi, qword [rsp + 32]
+    call io.write_hex64
+    lea rdi, [s_cc_ext]
+    call io.write_cstr
+    mov rdi, qword [rsp + 40]
+    call io.write_hex64
+    lea rdi, [s_rp]
+    call io.write_cstr
+    call io.write_nl
+.cc_reg_nx:
+    inc r15d
+    jmp .cc_reg_lp
+
+.cc_chk_rsp:
+    // actual_stack_net = exit_rsp - (entry_rsp + 8)
+    mov r8, qword [rsp + 512 + pt.UserRegsX64.rsp]
+    mov r9, qword [rsp + 64 + pt.UserRegsX64.rsp]
+    add r9, 8
+    sub r8, r9                  // actual_stack_net
+    mov qword [rsp + 32], r8
+    mov rbx, qword [rsp + 16]
+    mov eax, dword [rbx + kdbg.CT_FLAGS]
+    bt eax, 2                   // HAS_STACK_NET
+    jnc .cc_summary
+    mov r9, qword [rbx + kdbg.CT_STACK_NET]
+    cmp r8, r9
+    je .cc_summary
+    inc qword [rsp + 24]
+    mov qword [rsp + 40], r9
+    lea rdi, [s_cc_viol]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    call io.write_str
+    lea rdi, [s_cc_snet]
+    call io.write_cstr
+    mov rdi, qword [rsp + 40]
+    call io.write_i64
+    lea rdi, [s_cc_act]
+    call io.write_cstr
+    mov rdi, qword [rsp + 32]
+    call io.write_i64
+    lea rdi, [s_rp]
+    call io.write_cstr
+    call io.write_nl
+
+.cc_summary:
+    cmp qword [rsp + 24], 0
+    jne .cc_fail
+    lea rdi, [s_cc_pass]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    call io.write_str
+    lea rdi, [s_cc_pass2]
+    call io.write_cstr
+    mov rdi, qword [rsp + 32]
+    call io.write_i64
+    lea rdi, [s_rp]
+    call io.write_cstr
+    call io.write_nl
+    jmp .done
+.cc_fail:
+    lea rdi, [s_cc_fail]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    call io.write_str
+    lea rdi, [s_sp_lp]
+    call io.write_cstr
+    mov rdi, qword [rsp + 24]
+    call io.write_dec64
+    lea rdi, [s_cc_fail2]
+    call io.write_cstr
+    jmp .done
+.cc_aborted:
+    lea rdi, [s_cc_abort]
+    call io.write_cstr
+    call print_stop_status
+    jmp .done
+
 .cmd_help:
     lea rdi, [s_help]
     call io.write_cstr
@@ -2131,8 +3251,16 @@ exec_line:
 .err_del:
     lea rdi, [s_err_del]
     call io.write_cstr
+    jmp .done
+.err_nokdbg:
+    lea rdi, [s_err_nokdbg]
+    call io.write_cstr
+    jmp .done
+.err_nocontract:
+    lea rdi, [s_err_noct]
+    call io.write_cstr
 .done:
-    add rsp, 512
+    add rsp, 768
     pop r15
     pop r14
     pop r13
@@ -2144,12 +3272,14 @@ exec_line:
 emit mem.text
 emit str.text
 emit fmt.text
+emit sha.text
 emit linux.text
 emit psys.text
 emit io.text
 emit eff.text
 emit sym.text
 emit prov.text
+emit kdbg.text
 emit x86d.text
 emit x86f.text
 emit dec.text
@@ -2164,6 +3294,7 @@ emit x86f.rodata
 emit tbl.rodata
 
 // ---- Read-Only Strings ----
+s_opt_g:       byte "-g", 0
 s_opt_m:       byte "-m", 0
 s_opt_l:       byte "-l", 0
 s_opt_x:       byte "-x", 0
@@ -2193,6 +3324,8 @@ c_finish:      byte "finish", 0
 c_fin:         byte "fin", 0
 c_until:       byte "until", 0
 c_disas:       byte "disas", 0
+c_contract:    byte "contract", 0
+c_check:       byte "check", 0
 c_regs:        byte "regs", 0
 c_xregs:       byte "xregs", 0
 c_maps:        byte "maps", 0
@@ -2215,6 +3348,62 @@ s_semi_sp:     byte "; ", 0
 s_branch_arrow: byte "  ; -> ", 0
 s_fin_unknown: byte "cannot determine return address (no frame pointer and not at function entry/ret)\n", 0
 s_fin_unread:  byte "cannot determine return address (saved return address unreadable)\n", 0
+s_comma_sp:    byte ", ", 0
+s_none_word:   byte "none", 0
+s_flags_word:  byte "flags", 0
+s_unspec_nl:   byte "unspecified\n", 0
+s_ct_hdr:      byte "contract ", 0
+s_ct_in:       byte "  inputs:    ", 0
+s_ct_out:      byte "  outputs:   ", 0
+s_ct_clob:     byte "  clobbers:  ", 0
+s_ct_smax:     byte "  stack_max: ", 0
+s_ct_snet:     byte "  stack_net: ", 0
+s_cc_viol:     byte "VIOLATION: ", 0
+s_cc_clob:     byte " clobbered ", 0
+s_cc_ent:      byte " (entry=", 0
+s_cc_ext:      byte " exit=", 0
+s_cc_snet:     byte " stack_net mismatch (expected=", 0
+s_cc_act:      byte " actual=", 0
+s_cc_pass:     byte "CONTRACT PASS: ", 0
+s_cc_pass2:    byte " (preserved GP regs ok, stack_net=", 0
+s_cc_fail:     byte "CONTRACT FAIL: ", 0
+s_cc_fail2:    byte " violation(s))\n", 0
+s_cc_abort:    byte "contract check aborted (target stopped unexpectedly)\n", 0
+s_err_kdbg_bad: byte "error: invalid or malformed .kdbg file\n", 0
+s_err_kdbg_hash: byte "error: kdbg image_hash mismatch (refusing sidecar)\n", 0
+s_err_nokdbg:  byte "error: no .kdbg provenance loaded\n", 0
+s_err_noct:    byte "error: no contract found for symbol\n", 0
+
+// ---- GP Register Tables (x86-64 ModRM index 0..15) ----
+s_rn_rax: byte "rax", 0
+s_rn_rcx: byte "rcx", 0
+s_rn_rdx: byte "rdx", 0
+s_rn_rbx: byte "rbx", 0
+s_rn_rsp: byte "rsp", 0
+s_rn_rbp: byte "rbp", 0
+s_rn_rsi: byte "rsi", 0
+s_rn_rdi: byte "rdi", 0
+s_rn_r8:  byte "r8", 0
+s_rn_r9:  byte "r9", 0
+s_rn_r10: byte "r10", 0
+s_rn_r11: byte "r11", 0
+s_rn_r12: byte "r12", 0
+s_rn_r13: byte "r13", 0
+s_rn_r14: byte "r14", 0
+s_rn_r15: byte "r15", 0
+
+align 8
+tbl_gp_names:
+    qword s_rn_rax, s_rn_rcx, s_rn_rdx, s_rn_rbx
+    qword s_rn_rsp, s_rn_rbp, s_rn_rsi, s_rn_rdi
+    qword s_rn_r8,  s_rn_r9,  s_rn_r10, s_rn_r11
+    qword s_rn_r12, s_rn_r13, s_rn_r14, s_rn_r15
+
+tbl_gp_uoff:
+    word pt.UserRegsX64.rax, pt.UserRegsX64.rcx, pt.UserRegsX64.rdx, pt.UserRegsX64.rbx
+    word pt.UserRegsX64.rsp, pt.UserRegsX64.rbp, pt.UserRegsX64.rsi, pt.UserRegsX64.rdi
+    word pt.UserRegsX64.r8,  pt.UserRegsX64.r9,  pt.UserRegsX64.r10, pt.UserRegsX64.r11
+    word pt.UserRegsX64.r12, pt.UserRegsX64.r13, pt.UserRegsX64.r14, pt.UserRegsX64.r15
 s_slash:       byte "/", 0
 s_sp_lp:       byte " (", 0
 s_plus:        byte "+", 0
@@ -2339,5 +3528,13 @@ region bss, address=file_end
     g_batch_ptrs:    reserve u64[80], align=8
     g_batch_cnt:     reserve u32, align=4
     g_quit_flag:     reserve u32, align=4
+    g_kdbg_loaded:   reserve u32, align=4
+    g_kdbg_explicit: reserve u32, align=4
+    g_kdbg_verified: reserve u32, align=4
+    g_load_bias:     reserve u64, align=8
+    g_kdbg_view:     reserve kdbg.KdbgView, align=8
+    g_kdbg_buf:      reserve u8[524288], align=16
+    g_src_buf:       reserve u8[262144], align=16
+    g_path_buf:      reserve u8[4096], align=16
     bss_end:         reserve u8[1], align=1
 end
