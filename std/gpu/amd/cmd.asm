@@ -337,14 +337,7 @@ amd_cmd_dispatch:
         test rax, rax
         jz .ovf
 
-        // Optional trailing compute barrier unless GPU_DISPATCH_NO_FLUSH is set
-        test dword [r12 + gt.GpuDispatch.flags], gt.GPU_DISPATCH_NO_FLUSH
-        jnz .commit
-        lea rdi, [rsp + frame.s]
-        call acs.amd_cs_emit_barrier
-        test rax, rax
-        jz .ovf
-
+        // Note: amd_cs_emit_dispatch already emits CS_PARTIAL_FLUSH + L2 barrier; avoid duplicate flush!
     .commit:
         mov rax, [rsp + frame.s + apm4.AmdPm4Stream.dwords]
         shl rax, 2

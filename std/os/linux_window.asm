@@ -155,6 +155,30 @@ contract win_present_buffer
     stack_net 0
 end
 
+contract win_track_buffer
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract win_buffer_busy
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rdi, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract win_pump_events
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 544
+    stack_net 0
+end
+
 contract win_close
     inputs    rdi
     outputs   rax
@@ -442,6 +466,42 @@ win_present_buffer:
     jmp wayland.wl_present_buffer
 .bad:
     mov rax, -sys.EINVAL
+    ret
+
+// win_track_buffer(rdi=LinuxWindow*, esi=slot(0..3), edx=wl_buf_id)
+win_track_buffer:
+    test rdi, rdi
+    jz .done
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .done
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_track_buffer
+.done:
+    ret
+
+// win_buffer_busy(rdi=LinuxWindow*, esi=slot(0..3)) -> eax=1 if compositor owns buffer, else 0
+win_buffer_busy:
+    test rdi, rdi
+    jz .free
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .free
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_buffer_busy
+.free:
+    xor eax, eax
+    ret
+
+// win_pump_events(rdi=LinuxWindow*, esi=timeout_ms) -> rax=0 / -err
+// Drains Wayland wire events (including wl_buffer.release) without clearing latched key_pressed pulses.
+win_pump_events:
+    test rdi, rdi
+    jz .ok
+    cmp dword [rdi + LinuxWindow.backend], LINUX_WIN_WAYLAND
+    jne .ok
+    lea rdi, [rdi + LinuxWindow.storage]
+    jmp wayland.wl_poll
+.ok:
+    xor eax, eax
     ret
 
 // win_close(rdi=LinuxWindow*) -> rax=0

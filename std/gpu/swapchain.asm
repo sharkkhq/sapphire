@@ -18,11 +18,11 @@ import "../gfx/font5x7.asm" as f57
 import "types.asm" as gt
 import "backend.asm" as gpu
 
-SWAP_MAX_SLOTS = 3
+SWAP_MAX_SLOTS = 4
 
-// Caller-owned N-slot zero-copy swapchain state (304 bytes)
+// Caller-owned N-slot zero-copy Mailbox swapchain state (400 bytes)
 struct GpuSwapchain
-    num_slots:    u32                               // +0   2 or 3
+    num_slots:    u32                               // +0   1..4 (3+ recommended for zero-wait Mailbox!)
     use_dmabuf:   u32                               // +4   1=Wayland zero-copy DMA-BUF, 0=SHM/X11
     win_w:        u32                               // +8   visible window width
     win_h:        u32                               // +12  visible window height
@@ -34,19 +34,19 @@ struct GpuSwapchain
     _pad0:        u32                               // +36
     max_fb_bytes: u64                               // +40  max bytes per framebuffer BO
     x11_fb:       u64                               // +48  packed X11/SHM staging buffer (0 if DMA-BUF)
-    fb_slab:      gt.GpuSlab[SWAP_MAX_SLOTS]        // +56..199  (144 B)
-    fence:        gt.GpuFence[SWAP_MAX_SLOTS]       // +200..271 (72 B)
-    dmabuf_fd:    i32[SWAP_MAX_SLOTS]               // +272..283 (12 B)
-    wl_buf_id:    u32[SWAP_MAX_SLOTS]               // +284..295 (12 B)
-    in_flight:    u32[SWAP_MAX_SLOTS]               // +296..307 (12 B)
-    _pad1:        u32                               // +308..311
+    win_ptr:      u64                               // +56  cached LinuxWindow* for wl_buffer.release tracking
+    fb_slab:      gt.GpuSlab[SWAP_MAX_SLOTS]        // +64..255  (192 B)
+    fence:        gt.GpuFence[SWAP_MAX_SLOTS]       // +256..351 (96 B)
+    dmabuf_fd:    i32[SWAP_MAX_SLOTS]               // +352..367 (16 B)
+    wl_buf_id:    u32[SWAP_MAX_SLOTS]               // +368..383 (16 B)
+    in_flight:    u32[SWAP_MAX_SLOTS]               // +384..399 (16 B)
 end
-assert GpuSwapchain.SIZE == 312
-assert GpuSwapchain.fb_slab == 56
-assert GpuSwapchain.fence == 200
-assert GpuSwapchain.dmabuf_fd == 272
-assert GpuSwapchain.wl_buf_id == 284
-assert GpuSwapchain.in_flight == 296
+assert GpuSwapchain.SIZE == 400
+assert GpuSwapchain.fb_slab == 64
+assert GpuSwapchain.fence == 256
+assert GpuSwapchain.dmabuf_fd == 352
+assert GpuSwapchain.wl_buf_id == 368
+assert GpuSwapchain.in_flight == 384
 
 // ============================================================================
 // Machine-Checkable Contracts (x86-64 SysV AMD64)
@@ -80,7 +80,7 @@ contract swap_acquire
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 640
     stack_net 0
 end
 
@@ -143,9 +143,11 @@ swap_init:
         mov [rbx + GpuSwapchain.num_slots], r14d
         mov [rbx + GpuSwapchain.max_fb_bytes], r15
         mov [rbx + GpuSwapchain.chrome_h], r9d
+        mov [rbx + GpuSwapchain.win_ptr], r13
         mov dword [rbx + GpuSwapchain.dmabuf_fd + 0], -1
         mov dword [rbx + GpuSwapchain.dmabuf_fd + 4], -1
         mov dword [rbx + GpuSwapchain.dmabuf_fd + 8], -1
+        mov dword [rbx + GpuSwapchain.dmabuf_fd + 12], -1
 
         // Probe Wayland zwp_linux_dmabuf_v1 support
         mov rdi, r13
@@ -329,6 +331,10 @@ swap_rebind:
         test eax, eax
         jz .fail_io
         mov [rbx + GpuSwapchain.wl_buf_id + r15 * 4], eax
+        mov rdi, r13
+        mov esi, r15d
+        mov edx, eax
+        call lwin.win_track_buffer
     .slot_nx:
         add r15d, 1
         jmp .slot_lp
@@ -345,14 +351,113 @@ swap_rebind:
     ret
 
 // swap_acquire(rdi=GpuSwapchain*, rsi=GpuDevice*) -> rax=slot_idx (0..num_slots-1) or -err
+// True Zero-Wait Mailbox Acquire:
+//   1. Non-blocking drain of Wayland wl_buffer.release events.
+//   2. Pass 1 (0 ns wait): pick first compositor-free slot whose GPU fence is ALREADY signaled (or idle).
+//   3. Pass 2 (minimal wait): pick first compositor-free slot and wait only on its GPU fence.
+//   4. Pass 3 (compositor holds all slots): wake immediately on wl_buffer.release (<=16 ms safety cap).
 swap_acquire:
-    frame save rbx, r12, r13, align 16
+    frame save rbx, r12, r13, r14, r15, align 16
         test rdi, rdi
         jz .bad
         test rsi, rsi
         jz .bad
-        mov rbx, rdi
-        mov r12, rsi
+        mov rbx, rdi                // sw
+        mov r12, rsi                // dev
+        xor r15d, r15d              // wait_iters = 0
+
+    .retry:
+        // Pump any freshly arrived wl_buffer.release events without blocking or clearing key_pressed
+        cmp dword [rbx + GpuSwapchain.use_dmabuf], 0
+        je .pass1
+        mov rdi, [rbx + GpuSwapchain.win_ptr]
+        xor esi, esi                // timeout_ms = 0 (non-blocking)
+        call lwin.win_pump_events
+
+    .pass1:
+        // Pass 1: instant 0-wait scan for a slot free on BOTH compositor AND GPU
+        xor r14d, r14d              // k = 0..num_slots-1
+    .p1_lp:
+        cmp r14d, [rbx + GpuSwapchain.num_slots]
+        jae .pass2
+        mov r13d, [rbx + GpuSwapchain.cur_slot]
+        add r13d, r14d
+        cmp r13d, [rbx + GpuSwapchain.num_slots]
+        jb .p1_idx
+        sub r13d, [rbx + GpuSwapchain.num_slots]
+    .p1_idx:
+        cmp dword [rbx + GpuSwapchain.use_dmabuf], 0
+        je .p1_gpu
+        mov rdi, [rbx + GpuSwapchain.win_ptr]
+        mov esi, r13d
+        call lwin.win_buffer_busy
+        test eax, eax
+        jnz .p1_nx
+    .p1_gpu:
+        cmp dword [rbx + GpuSwapchain.in_flight + r13 * 4], 0
+        je .ready                   // idle on GPU & compositor -> 0 ns acquire!
+        imul eax, r13d, gt.GpuFence.SIZE
+        lea rsi, [rbx + GpuSwapchain.fence]
+        add rsi, rax
+        mov rdi, r12
+        xor edx, edx                // timeout = 0 ns (non-blocking poll!)
+        call gpu.wait_fence
+        test rax, rax
+        jnz .p1_nx
+        mov dword [rbx + GpuSwapchain.in_flight + r13 * 4], 0
+        jmp .ready                  // GPU already signaled -> 0 ns acquire!
+    .p1_nx:
+        add r14d, 1
+        jmp .p1_lp
+
+    .pass2:
+        // Pass 2: pick first compositor-free slot and wait only on its GPU fence
+        xor r14d, r14d
+    .p2_lp:
+        cmp r14d, [rbx + GpuSwapchain.num_slots]
+        jae .pass3
+        mov r13d, [rbx + GpuSwapchain.cur_slot]
+        add r13d, r14d
+        cmp r13d, [rbx + GpuSwapchain.num_slots]
+        jb .p2_idx
+        sub r13d, [rbx + GpuSwapchain.num_slots]
+    .p2_idx:
+        cmp dword [rbx + GpuSwapchain.use_dmabuf], 0
+        je .p2_wait
+        mov rdi, [rbx + GpuSwapchain.win_ptr]
+        mov esi, r13d
+        call lwin.win_buffer_busy
+        test eax, eax
+        jnz .p2_nx
+    .p2_wait:
+        cmp dword [rbx + GpuSwapchain.in_flight + r13 * 4], 0
+        je .ready
+        imul eax, r13d, gt.GpuFence.SIZE
+        lea rsi, [rbx + GpuSwapchain.fence]
+        add rsi, rax
+        mov rdi, r12
+        mov rdx, drm.AMDGPU_TIMEOUT_INFINITE
+        call gpu.wait_fence
+        test rax, rax
+        jnz .done
+        mov dword [rbx + GpuSwapchain.in_flight + r13 * 4], 0
+        jmp .ready
+    .p2_nx:
+        add r14d, 1
+        jmp .p2_lp
+
+    .pass3:
+        // Pass 3: all slots currently owned by compositor — wake immediately on wl_buffer.release (<=16 ms cap)
+        cmp r15d, 16
+        jae .fallback
+        add r15d, 1
+        mov rdi, [rbx + GpuSwapchain.win_ptr]
+        mov esi, 1                  // wake immediately on socket readable (max 1 ms)
+        call lwin.win_pump_events
+        jmp .pass1
+
+    .fallback:
+        // Safety cap (e.g. minimized surface not releasing): wait on cur_slot GPU fence so input stays alive
         mov r13d, [rbx + GpuSwapchain.cur_slot]
         cmp dword [rbx + GpuSwapchain.in_flight + r13 * 4], 0
         je .ready
@@ -365,6 +470,7 @@ swap_acquire:
         test rax, rax
         jnz .done
         mov dword [rbx + GpuSwapchain.in_flight + r13 * 4], 0
+
     .ready:
         mov eax, r13d
         jmp .done

@@ -43,13 +43,15 @@ struct WlWindow
     buf0_id:     u32            // +112 active wl_buffer[0] object id
     buf1_id:     u32            // +116 active wl_buffer[1] object id
     btn_serial:  u32            // +120 latest wl_pointer.button serial (for xdg_toplevel.move)
-    dmabuf_name: u32            // +124 zwp_linux_dmabuf_v1 global name
-    dmabuf_ver:  u32            // +128 zwp_linux_dmabuf_v1 version (clamped to 3)
-    dmabuf_id:   u32            // +132 bound zwp_linux_dmabuf_v1 object id (0 if unavailable)
-    rx_buf:      u8[WL_RX_BUF_CAP] // +136..8327
+    dmabuf_name:  u32           // +124 zwp_linux_dmabuf_v1 global name
+    dmabuf_ver:   u32           // +128 zwp_linux_dmabuf_v1 version (clamped to 3)
+    dmabuf_id:    u32           // +132 bound zwp_linux_dmabuf_v1 object id (0 if unavailable)
+    tracked_id:   u32[4]        // +136..151 swapchain wl_buffer IDs tracked for wl_buffer.release
+    tracked_busy: u32[4]        // +152..167 1=compositor owns buffer, 0=released/free
+    rx_buf:       u8[WL_RX_BUF_CAP] // +168..8359
 end
-assert WlWindow.SIZE == 8328
-assert WlWindow.rx_buf == 136
+assert WlWindow.SIZE == 8360
+assert WlWindow.rx_buf == 168
 
 WL_F_HAS_COMP   = 1 << 0
 WL_F_HAS_SHM    = 1 << 1
@@ -175,6 +177,22 @@ contract wl_present_buffer
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 256
+    stack_net 0
+end
+
+contract wl_track_buffer
+    inputs    rdi, rsi, rdx
+    outputs   none
+    clobbers  rax, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract wl_buffer_busy
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  flags
+    stack_max 0
     stack_net 0
 end
 
@@ -601,9 +619,9 @@ wl_dispatch_one:
         // 8. wl_pointer.enter(0)/motion(2)/button(3)
         mov eax, [rbx + WlWindow.ptr_id]
         test eax, eax
-        jz .ok
+        jz .chk_buf_rel
         cmp r8d, eax
-        jne .ok
+        jne .chk_buf_rel
         mov r10, [rbx + WlWindow.input_ptr]
         test r10, r10
         jz .ok
@@ -658,6 +676,23 @@ wl_dispatch_one:
     .btn_up:
         not edx
         and [r10 + wl.LinuxInput.mouse_buttons], edx
+        jmp .ok
+    .chk_buf_rel:
+        // 9. wl_buffer.release() [opcode 0, size 8] -> mark swapchain slot free for zero-wait reuse!
+        test r9d, r9d
+        jnz .ok
+        cmp edx, 8
+        jb .ok
+        xor ecx, ecx
+    .rel_lp:
+        cmp ecx, 4
+        jae .ok
+        cmp [rbx + WlWindow.tracked_id + rcx * 4], r8d
+        je .rel_hit
+        add ecx, 1
+        jmp .rel_lp
+    .rel_hit:
+        mov dword [rbx + WlWindow.tracked_busy + rcx * 4], 0
     .ok:
         xor eax, eax
     .done:
@@ -1725,6 +1760,18 @@ wl_present_buffer:
         test esi, esi
         jz .bad
         mov rbx, rdi
+        // Mark tracked swapchain slot busy until compositor sends wl_buffer.release
+        xor ecx, ecx
+    .trk_lp:
+        cmp ecx, 4
+        jae .trk_done
+        cmp [rbx + WlWindow.tracked_id + rcx * 4], esi
+        je .trk_hit
+        add ecx, 1
+        jmp .trk_lp
+    .trk_hit:
+        mov dword [rbx + WlWindow.tracked_busy + rcx * 4], 1
+    .trk_done:
         mov dword [rsp + frame.tx + 0],  wl.WL_ID_SURFACE
         mov dword [rsp + frame.tx + 4],  (20 << 16) | wl.WL_SURFACE_REQ_ATTACH
         mov [rsp + frame.tx + 8], esi
@@ -1751,6 +1798,31 @@ wl_present_buffer:
         mov rax, -sys.EINVAL
     .done:
     end
+    ret
+
+// wl_track_buffer(rdi=WlWindow*, esi=slot(0..3), edx=wl_buf_id)
+// Registers a swapchain wl_buffer ID for automatic wl_buffer.release busy tracking.
+wl_track_buffer:
+    test rdi, rdi
+    jz .done
+    cmp esi, 4
+    jae .done
+    mov eax, esi
+    mov [rdi + WlWindow.tracked_id + rax * 4], edx
+    mov dword [rdi + WlWindow.tracked_busy + rax * 4], 0
+.done:
+    ret
+
+// wl_buffer_busy(rdi=WlWindow*, esi=slot(0..3)) -> eax=1 if compositor owns buffer, else 0
+wl_buffer_busy:
+    xor eax, eax
+    test rdi, rdi
+    jz .done
+    cmp esi, 4
+    jae .done
+    mov eax, esi
+    mov eax, [rdi + WlWindow.tracked_busy + rax * 4]
+.done:
     ret
 
 // wl_present_xrgb32(rdi=WlWindow*, rsi=u32* xrgb_pixels) -> rax=0 ok / -err
