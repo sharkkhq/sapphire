@@ -123,6 +123,10 @@ import "capture/gpu/dxg.asm" as dxgcap
 import "target/linux/drm_trace.asm" as dtr
 import "capture/gpu/format.asm" as gfmt
 import "capture/gpu/commands.asm" as gcmds
+import "ui/gpuimg.asm" as gimg
+import "decode/gfxstate.asm" as gxs
+import "decode/gfxstate_fmt.asm" as gxsfmt
+import "decode/gfxstate_cmd.asm" as gxscmd
 import "target/kfd/abi.asm" as kfdabi
 import "target/kfd/sys.asm" as kfdsys
 import "target/kfd/cwsr.asm" as kfdcwsr
@@ -347,6 +351,23 @@ _start:
     mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_buf], rax
     mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_cap], 16384
     mov dword [g_gpu_cli + gcmds.GpuCliCtx.ktr_open], 0
+    lea rax, [g_gpu_sess]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.session], rax
+    lea rax, [g_kdbg_view]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.kdbg_view], rax
+    lea rax, [g_kdbg_loaded]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.kdbg_loaded], rax
+    lea rax, [g_gfx_hbin_buf]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.host_bin_buf], rax
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.host_bin_cap], 262144
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.host_bin_len], 0
+    lea rax, [g_gfx_regfile]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.regfile], rax
+    lea rax, [g_gfx_table]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.table], rax
+    lea rax, [g_gpu_out_buf]
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.out_buf], rax
+    mov qword [g_gfx_cli + gxscmd.GfxCliCtx.out_cap], 262144
 
     // Initialize GPU replay & differential CLI context
     lea rax, [g_gr_plan_a]
@@ -9325,6 +9346,19 @@ _cmd_gpu_unify_sub:
         call clip.next_tok
         test rdx, rdx
         jz .gpu_help
+        // If argument is a hex GPU VA ("0x..."), defer to gpugfx `gpu image <va> [format]`
+        cmp rdx, 2
+        jb .gpu_img_file
+        cmp byte [rax], '0'
+        jne .gpu_img_file
+        cmp byte [rax + 1], 'x'
+        je .gpu_img_defer
+        cmp byte [rax + 1], 'X'
+        jne .gpu_img_file
+    .gpu_img_defer:
+        xor eax, eax
+        jmp .ret
+    .gpu_img_file:
         cmp rdx, 4000
         jae .handled
         push rdx
@@ -9528,6 +9562,12 @@ cmd_gpu:
         mov r9d, 4096
         call tokenize_to_cstr_argv
         mov r12, rax
+        lea rdi, [g_gfx_cli]
+        mov rsi, r12
+        lea rdx, [g_sub_argv]
+        call gxscmd.gfx_try_dispatch_argv
+        cmp rax, 1
+        jne .gpu_done
         lea rdi, [g_gr_ctx]
         mov rsi, r12
         lea rdx, [g_sub_argv]
@@ -9648,6 +9688,10 @@ emit dxgcap.text
 emit dtr.text
 emit gfmt.text
 emit gcmds.text
+emit gimg.text
+emit gxs.text
+emit gxsfmt.text
+emit gxscmd.text
 emit gbd.text
 emit gplan.text
 emit gext.text
@@ -9715,6 +9759,8 @@ emit tui.rodata
 emit dtr.rodata
 emit gfmt.rodata
 emit gcmds.rodata
+emit gxsfmt.rodata
+emit gxscmd.rodata
 emit gexec.rodata
 emit grcmd.rodata
 emit mlive.rodata
@@ -10568,6 +10614,10 @@ region bss, address=file_end
     g_gpu_out_buf:    reserve u8[262144], align=16
     g_gpu_khd_buf:    reserve u8[262144], align=16
     g_gpu_tr_buf:     reserve u8[262144], align=16
+    g_gfx_cli:        reserve gxscmd.GfxCliCtx, align=8
+    g_gfx_regfile:    reserve gxs.GfxRegFile, align=16
+    g_gfx_table:      reserve gxs.GfxDrawTable, align=16
+    g_gfx_hbin_buf:   reserve u8[262144], align=16
     g_gpu_ent:        reserve gent.GpuEntityTable, align=16
     g_wave_ctx:       reserve wi.WaveInspectCtx, align=8
     g_cwsr_buf:       reserve u8[131072], align=16

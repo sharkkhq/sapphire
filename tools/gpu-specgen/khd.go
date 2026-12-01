@@ -221,9 +221,16 @@ func buildKhdRegsFromAsm(consts map[string]uint64, arch string) []khdRegDef {
 	}
 	var regCandidates []regEntry
 	for name, val := range consts {
-		if strings.HasSuffix(name, "_SHIFT") || strings.HasSuffix(name, "_MASK") ||
+		if strings.HasSuffix(name, "_SHIFT") ||
 			strings.HasSuffix(name, "_DEFAULT") || strings.HasSuffix(name, "_LENGTH") {
 			continue
+		}
+		if strings.HasSuffix(name, "_MASK") {
+			// Only skip bitfield masks (which have a companion _SHIFT constant);
+			// actual registers like CB_TARGET_MASK / CB_SHADER_MASK have no _SHIFT.
+			if _, hasShift := consts[strings.TrimSuffix(name, "_MASK")+"_SHIFT"]; hasShift {
+				continue
+			}
 		}
 		if val < 0x100 {
 			continue
