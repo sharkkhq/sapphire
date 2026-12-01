@@ -25,9 +25,13 @@ PEND_NONE   = 0
 PEND_OPEN   = 1
 PEND_MMAP   = 2
 PEND_IOCTL  = 3
-PEND_CLOSE  = 4
-PEND_DUP    = 5
-PEND_MUNMAP = 6
+PEND_CLOSE      = 4
+PEND_DUP        = 5
+PEND_MUNMAP     = 6
+PEND_KFD_OPEN   = 7
+PEND_KFD_ACQ_VM = 8
+
+AMDKFD_IOC_ACQUIRE_VM = 0x40084b15
 
 // Max single BO snapshot size captured at submit time (for nested IB / gpu bo inspection)
 GPU_BO_SNAP_MAX = 16384
@@ -108,6 +112,13 @@ if_arch x86_64
         stack_net 0
     end
     contract drm_is_render_node_path
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract drm_is_kfd_path
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, flags
@@ -223,6 +234,7 @@ end
 
 region rodata, align=8
 s_render_prefix: byte "/dev/dri/renderD", 0
+s_kfd_path:      byte "/dev/kfd", 0
 end
 
 region text, align=16
@@ -1720,6 +1732,26 @@ if_arch x86_64
         mov qword [rdi + dabi.GpuDriverHooks.query_timestamp], 0
         ret
 
+    // drm_is_kfd_path(rdi=cstr) -> rax=1 if exact "/dev/kfd", else 0
+    drm_is_kfd_path:
+        lea rsi, [rel s_kfd_path]
+        xor ecx, ecx
+    .ikfd_lp:
+        movzx edx, byte [rsi + rcx]
+        movzx eax, byte [rdi + rcx]
+        cmp al, dl
+        jne .ikfd_no
+        test dl, dl
+        jz .ikfd_yes
+        inc ecx
+        jmp .ikfd_lp
+    .ikfd_yes:
+        mov eax, 1
+        ret
+    .ikfd_no:
+        xor eax, eax
+        ret
+
     // drm_trace_spawn(rdi=session, rsi=prog, rdx=argv, rcx=envp) -> rax=child_pid or -errno
     drm_trace_spawn:
         push rbx
@@ -1739,6 +1771,10 @@ if_arch x86_64
 
         // Parent
         mov dword [rbx + gst.GpuCapSession.child_pid], eax
+        // Launched by kdb under ptrace before first /dev/kfd open -> complete VM observation
+        mov dword [rbx + gst.GpuCapSession.kfd_obs_complete], 1
+        mov dword [rbx + gst.GpuCapSession.kfd_acq_count], 0
+        mov dword [rbx + gst.GpuCapSession.kfd_acq_fail_cnt], 0
     .sp_wait:
         mov edi, dword [rbx + gst.GpuCapSession.child_pid]
         mov rsi, rsp
@@ -1951,7 +1987,16 @@ if_arch x86_64
         lea rdi, [rsp + 256]
         call drm_is_render_node_path
         test rax, rax
+        jnz .rl_ent_open_drm
+        lea rdi, [rsp + 256]
+        call drm_is_kfd_path
+        test rax, rax
         jz .rl_cont_zero
+        call sys_clock_monotonic_ns
+        mov qword [r14 + gst.GpuTidState.enter_ns], rax
+        mov dword [r14 + gst.GpuTidState.pending_kind], PEND_KFD_OPEN
+        jmp .rl_cont_zero
+    .rl_ent_open_drm:
         call sys_clock_monotonic_ns
         mov qword [r14 + gst.GpuTidState.enter_ns], rax
         mov dword [r14 + gst.GpuTidState.pending_kind], PEND_OPEN
@@ -1985,6 +2030,8 @@ if_arch x86_64
         call drm_fd_find
         test rax, rax
         jz .rl_cont_zero
+        mov eax, dword [rax + gst.GpuFdEntry.driver_kind]
+        mov qword [r14 + gst.GpuTidState.saved_in0], rax
         mov dword [r14 + gst.GpuTidState.pending_kind], PEND_DUP
         jmp .rl_cont_zero
 
@@ -1994,6 +2041,8 @@ if_arch x86_64
         call drm_fd_find
         test rax, rax
         jz .rl_cont_zero
+        cmp dword [rax + gst.GpuFdEntry.driver_kind], dabi.GPU_DRV_KFD
+        je .rl_ent_kfd_ioctl
         call sys_clock_monotonic_ns
         mov qword [r14 + gst.GpuTidState.enter_ns], rax
         mov dword [r14 + gst.GpuTidState.pending_kind], PEND_IOCTL
@@ -2007,6 +2056,22 @@ if_arch x86_64
         cmp dword [rbx + gst.GpuCapSession.driver_kind], dabi.GPU_DRV_DXG
         je .rl_ent_dxg
         call amdgpu_on_ioctl_enter
+        jmp .rl_cont_zero
+    .rl_ent_kfd_ioctl:
+        // Track AMDKFD_IOC_ACQUIRE_VM (0x40084b15): struct { u32 drm_fd; u32 gpu_id; }
+        mov eax, dword [r14 + gst.GpuTidState.arg1]
+        cmp eax, AMDKFD_IOC_ACQUIRE_VM
+        jne .rl_cont_zero
+        mov edi, r13d
+        mov rsi, qword [r14 + gst.GpuTidState.arg2]
+        lea rdx, [rsp + 256]
+        mov ecx, 8
+        call drm_read_tracee_mem
+        cmp rax, 8
+        jne .rl_cont_zero
+        mov eax, dword [rsp + 260]                      // gpu_id at +4
+        mov qword [r14 + gst.GpuTidState.saved_in0], rax
+        mov dword [r14 + gst.GpuTidState.pending_kind], PEND_KFD_ACQ_VM
         jmp .rl_cont_zero
     .rl_ent_msm:
         call msm.msm_on_ioctl_enter
@@ -2032,6 +2097,28 @@ if_arch x86_64
         je .rl_ex_close
         cmp eax, PEND_DUP
         je .rl_ex_dup
+        cmp eax, PEND_KFD_OPEN
+        je .rl_ex_kfd_open
+        cmp eax, PEND_KFD_ACQ_VM
+        je .rl_ex_kfd_acq_vm
+        jmp .rl_cont_zero
+
+    .rl_ex_kfd_open:
+        mov rsi, qword [rsp + 16 + pt.UserRegsX64.rax]  // returned fd
+        test rsi, rsi
+        js .rl_cont_zero
+        mov rdi, rbx
+        mov edx, -1
+        mov ecx, dabi.GPU_DRV_KFD
+        mov r8, qword [r14 + gst.GpuTidState.enter_ns]
+        call drm_fd_add
+        jmp .rl_cont_zero
+
+    .rl_ex_kfd_acq_vm:
+        mov rdi, rbx
+        mov esi, dword [r14 + gst.GpuTidState.saved_in0] // gpu_id
+        mov rdx, qword [rsp + 16 + pt.UserRegsX64.rax]   // ioctl return value
+        call gst.gpu_kfd_record_acquire_vm
         jmp .rl_cont_zero
 
     .rl_ex_open:
@@ -2111,7 +2198,7 @@ if_arch x86_64
         js .rl_cont_zero
         mov rdi, rbx
         mov edx, -1
-        mov ecx, dabi.GPU_DRV_AMDGPU
+        mov ecx, dword [r14 + gst.GpuTidState.saved_in0]
         xor r8d, r8d
         call drm_fd_add
         jmp .rl_cont_zero

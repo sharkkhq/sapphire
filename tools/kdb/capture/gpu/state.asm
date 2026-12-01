@@ -19,6 +19,7 @@ GPU_MAX_IBS     = 512
 GPU_MAX_CALS    = 64
 GPU_MAX_DRM_FDS = 16
 GPU_MAX_TIDS    = 32
+GPU_MAX_KFD_NODES = 8
 
 // ---- BO Flags ----
 GPU_BO_F_ACTIVE      = 1 << 0
@@ -195,10 +196,13 @@ struct GpuCapSession
     cal_offset_ns:    i64       // +192 interval-intersection fitted offset (cpu_ns - gpu_ns)
     cal_half_err_ns:  u64       // +200 measured half-width uncertainty (ns)
     cal_fit_valid:    u32       // +208 1 if interval-intersection fit is valid
-    _pad_cal:         u32       // +212
+    kfd_obs_complete: u32       // +212 1 iff traced since before first /dev/kfd open
+    kfd_acq_count:    u32       // +216 number of distinct gpu_ids with observed ACQUIRE_VM == 0
+    kfd_acq_fail_cnt: u32       // +220 number of observed failed ACQUIRE_VM ioctls
+    kfd_acq_gpu_ids:  u32[GPU_MAX_KFD_NODES]  // +224 observed gpu_ids with ACQUIRE_VM == 0 (32 B)
 
     // Embedded fixed tables
-    bos:              GpuBoEntry[GPU_MAX_BOS]         // +216
+    bos:              GpuBoEntry[GPU_MAX_BOS]         // +256
     vas:              GpuVaEntry[GPU_MAX_VAS]
     ctxs:             GpuCtxEntry[GPU_MAX_CTXS]
     submits:          GpuSubmitEntry[GPU_MAX_SUBMITS]
@@ -335,6 +339,13 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract gpu_kfd_record_acquire_vm
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r8, flags
         stack_max 0
         stack_net 0
     end
@@ -983,6 +994,37 @@ if_arch x86_64
         add rax, r9
         ret
     .gtc_zero:
+        xor eax, eax
+        ret
+
+    // gpu_kfd_record_acquire_vm(rdi=GpuCapSession*, esi=gpu_id, rdx=ioctl_ret) -> rax=1 if recorded ok, 0 if failed/ignored
+    // Records positive ptrace syscall-exit evidence of AMDKFD_IOC_ACQUIRE_VM (ret == 0) per gpu_id.
+    gpu_kfd_record_acquire_vm:
+        test rdx, rdx
+        jnz .kfd_acq_fail
+        test esi, esi
+        jz .kfd_acq_zero
+        mov ecx, dword [rdi + GpuCapSession.kfd_acq_count]
+        xor r8d, r8d
+    .kfd_acq_dup:
+        cmp r8d, ecx
+        jae .kfd_acq_add
+        cmp dword [rdi + GpuCapSession.kfd_acq_gpu_ids + r8 * 4], esi
+        je .kfd_acq_ok
+        inc r8d
+        jmp .kfd_acq_dup
+    .kfd_acq_add:
+        cmp ecx, GPU_MAX_KFD_NODES
+        jae .kfd_acq_ok
+        mov dword [rdi + GpuCapSession.kfd_acq_gpu_ids + rcx * 4], esi
+        inc ecx
+        mov dword [rdi + GpuCapSession.kfd_acq_count], ecx
+    .kfd_acq_ok:
+        mov eax, 1
+        ret
+    .kfd_acq_fail:
+        inc dword [rdi + GpuCapSession.kfd_acq_fail_cnt]
+    .kfd_acq_zero:
         xor eax, eax
         ret
 
