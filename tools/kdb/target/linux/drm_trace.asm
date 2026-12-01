@@ -18,6 +18,7 @@ import "../../capture/gpu/state.asm" as gst
 import "../../capture/gpu/ktr_emit.asm" as gktr
 import "../../capture/gpu/msm.asm" as msm
 import "../../capture/gpu/dxg.asm" as dxgcap
+import "../../replay/gpu/schema.asm" as rsch
 
 // Pending syscall kind tags for GpuTidState.pending_kind
 PEND_NONE   = 0
@@ -131,7 +132,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 5120
+        stack_max 14080
+        stack_net 0
+    end
+    contract drm_emit_all_bo_snaps
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 13824
         stack_net 0
     end
     contract drm_snapshot_bo_for_va
@@ -145,14 +153,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 5632
+        stack_max 14336
         stack_net 0
     end
     contract amdgpu_on_ioctl_exit
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 5632
+        stack_max 14592
         stack_net 0
     end
     contract msm_on_ioctl_stub
@@ -201,14 +209,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 6080
+        stack_max 15104
         stack_net 0
     end
     contract drm_trace_replay_transcript
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 5696
+        stack_max 15104
         stack_net 0
     end
 end
@@ -573,6 +581,8 @@ if_arch x86_64
         mov dword [rbx + gst.GpuCapSession.gpu_freq_khz], eax
         mov eax, dword [rsp + 48 + drm.DrmAmdgpuInfoDevice.cu_active_number]
         mov dword [rbx + gst.GpuCapSession.cu_active], eax
+        mov rdi, rbx
+        call gktr.gpu_ktr_emit_kgrp_device
 
     .cal_ts_loop_init:
         mov r13d, 16                // 16 bracketed calibration pairs for interval-intersection fit
@@ -716,6 +726,15 @@ if_arch x86_64
         mov dword [r8 + gst.GpuSubmitEntry.gpu_eop_valid], 1
 
     .pf_emit:
+        // Capture post-submit BO snapshots on fence completion
+        push r8
+        mov rdi, rbx
+        mov esi, dword [rbx + gst.GpuCapSession.child_pid]
+        mov edx, dword [r8 + gst.GpuSubmitEntry.submit_id]
+        mov ecx, 1
+        call drm_emit_all_bo_snaps
+        pop r8
+
         mov esi, dword [r8 + gst.GpuSubmitEntry.ip_type]
         shl esi, 8
         or esi, dword [r8 + gst.GpuSubmitEntry.ring]
@@ -733,6 +752,133 @@ if_arch x86_64
     .pf_done:
         mov eax, r15d
         add rsp, 48
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // drm_emit_all_bo_snaps(rdi=session, esi=tid, edx=submit_id, ecx=is_post) -> rax=count_emitted
+    // Emits KGRP_REC_BO_PRE (is_post=0) or KGRP_REC_BO_POST (is_post=1) for every active BO.
+    // Reads tracee BO memory in 4 KiB slices (capped at 256 KiB per BO); emits GPU_CAP_UNAVAILABLE if not CPU-mapped.
+    drm_emit_all_bo_snaps:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 4168               // [rsp+0..23]=KgrpBoDataRec, [rsp+24..31]=bo_i, [rsp+32..39]=submit_id/is_post, [rsp+40..47]=emitted, [rsp+48..4143]=page_buf(4096)
+        mov rbx, rdi                // session
+        mov r12d, esi               // tid
+        mov dword [rsp + 32], edx   // submit_id
+        mov dword [rsp + 36], ecx   // is_post
+        mov qword [rsp + 40], 0     // emitted count
+
+        cmp qword [rbx + gst.GpuCapSession.ktr_writer], 0
+        je .eabs_done
+
+        mov dword [rsp + 24], 0     // bo_i
+    .eabs_bo_lp:
+        mov eax, dword [rsp + 24]
+        cmp eax, dword [rbx + gst.GpuCapSession.bo_cnt]
+        jae .eabs_done
+        imul r13, rax, gst.GpuBoEntry.SIZE
+        lea r14, [rbx + gst.GpuCapSession.bos]
+        add r13, r14                // r13 = GpuBoEntry*
+
+        test dword [r13 + gst.GpuBoEntry.flags], gst.GPU_BO_F_ACTIVE
+        jz .eabs_bo_nx
+
+        // Check if CPU-mapped and not marked unavailable
+        test dword [r13 + gst.GpuBoEntry.flags], gst.GPU_BO_F_CPU_MAPPED
+        jz .eabs_unavail
+        test dword [r13 + gst.GpuBoEntry.flags], gst.GPU_BO_F_UNAVAILABLE
+        jnz .eabs_unavail
+        cmp qword [r13 + gst.GpuBoEntry.cpu_va], 0
+        je .eabs_unavail
+
+        // Determine readable byte length (min(size, cpu_len, 262144))
+        mov r14, qword [r13 + gst.GpuBoEntry.size]
+        cmp r14, qword [r13 + gst.GpuBoEntry.cpu_len]
+        jbe .eabs_sz1
+        mov r14, qword [r13 + gst.GpuBoEntry.cpu_len]
+    .eabs_sz1:
+        cmp r14, 262144
+        jbe .eabs_sz2
+        mov r14d, 262144
+    .eabs_sz2:
+        test r14, r14
+        jz .eabs_unavail
+
+        // Stream in 4096-byte slices
+        xor r15d, r15d              // off = 0
+    .eabs_sl_lp:
+        cmp r15, r14
+        jae .eabs_bo_nx
+        mov rcx, r14
+        sub rcx, r15
+        cmp rcx, 4096
+        jbe .eabs_sl_len
+        mov ecx, 4096
+    .eabs_sl_len:
+        push rcx
+        mov edi, r12d
+        mov rsi, qword [r13 + gst.GpuBoEntry.cpu_va]
+        add rsi, r15
+        lea rdx, [rsp + 56]         // [rsp+48] + 8 pushed
+        call drm_read_tracee_mem
+        pop rcx
+        test rax, rax
+        jle .eabs_unavail
+
+        mov edx, dword [r13 + gst.GpuBoEntry.handle]
+        mov dword [rsp + rsch.KgrpBoDataRec.bo_handle], edx
+        mov dword [rsp + rsch.KgrpBoDataRec.cap_status], dabi.GPU_CAP_EXACT
+        mov qword [rsp + rsch.KgrpBoDataRec.bo_offset], r15
+        mov dword [rsp + rsch.KgrpBoDataRec.byte_len], eax
+        mov edx, dword [r13 + gst.GpuBoEntry.size]
+        mov dword [rsp + rsch.KgrpBoDataRec.total_size], edx
+
+        push rax
+        mov rdi, rbx
+        mov rsi, rsp
+        add rsi, 8                  // &KgrpBoDataRec
+        mov edx, dword [rsp + 40]   // submit_id (32+8)
+        mov ecx, dword [rsp + 44]   // is_post (36+8)
+        lea r8, [rsp + 56]          // page_buf (48+8)
+        mov r9d, eax
+        call gktr.gpu_ktr_emit_kgrp_bo_slice
+        pop rax
+        inc qword [rsp + 40]
+        add r15, rax
+        jmp .eabs_sl_lp
+
+    .eabs_unavail:
+        // Explicitly record BO as unavailable at this submit boundary
+        mov edx, dword [r13 + gst.GpuBoEntry.handle]
+        mov dword [rsp + rsch.KgrpBoDataRec.bo_handle], edx
+        mov dword [rsp + rsch.KgrpBoDataRec.cap_status], dabi.GPU_CAP_UNAVAILABLE
+        mov qword [rsp + rsch.KgrpBoDataRec.bo_offset], 0
+        mov dword [rsp + rsch.KgrpBoDataRec.byte_len], 0
+        mov edx, dword [r13 + gst.GpuBoEntry.size]
+        mov dword [rsp + rsch.KgrpBoDataRec.total_size], edx
+
+        mov rdi, rbx
+        mov rsi, rsp
+        mov edx, dword [rsp + 32]   // submit_id
+        mov ecx, dword [rsp + 36]   // is_post
+        xor r8d, r8d
+        xor r9d, r9d
+        call gktr.gpu_ktr_emit_kgrp_bo_slice
+
+    .eabs_bo_nx:
+        inc dword [rsp + 24]
+        jmp .eabs_bo_lp
+
+    .eabs_done:
+        mov rax, qword [rsp + 40]
+        add rsp, 4168
         pop r15
         pop r14
         pop r13
@@ -1001,6 +1147,13 @@ if_arch x86_64
         mov edx, dword [rsp + drm.DrmAmdgpuCsIn.bo_list_handle]
         mov dword [rax + gst.GpuSubmitEntry.bo_list_handle], edx
 
+        // Snapshot all active BOs into KGRP_REC_BO_PRE before GPU executes this submit
+        mov rdi, rbx
+        mov esi, dword [r12 + gst.GpuTidState.tid]
+        mov edx, ecx                // submit_id
+        xor ecx, ecx                // is_post = 0
+        call drm_emit_all_bo_snaps
+
         // Read chunks pointer array (cap at 16 chunks)
         mov ecx, dword [rsp + drm.DrmAmdgpuCsIn.num_chunks]
         test ecx, ecx
@@ -1167,10 +1320,17 @@ if_arch x86_64
         pop r8
 
     .cs_ib_emit:
+        push r8
         mov rdi, rbx
         mov rsi, r8
         mov rdx, r15
         call gktr.gpu_ktr_emit_ib
+        pop r8
+        mov r9, qword [rsp + 224]
+        mov edx, dword [r9 + gst.GpuSubmitEntry.submit_id]
+        mov rdi, rbx
+        mov rsi, r8
+        call gktr.gpu_ktr_emit_kgrp_ib
 
     .cs_ch_nx:
         inc dword [rsp + 236]
@@ -1271,6 +1431,11 @@ if_arch x86_64
         mov rcx, qword [r12 + gst.GpuTidState.saved_in2]        // domains
         mov r8, qword [r12 + gst.GpuTidState.saved_in3]         // domain_flags
         call gst.gpu_bo_create
+        test rax, rax
+        jz .ex_ok
+        mov rdi, rbx
+        mov rsi, rax
+        call gktr.gpu_ktr_emit_kgrp_bo
         jmp .ex_ok
 
     .ex_gem_mmap:
@@ -1310,6 +1475,12 @@ if_arch x86_64
         mov r8, qword [r12 + gst.GpuTidState.saved_in3]         // offset_in_bo
         mov r9d, dword [r12 + gst.GpuTidState.saved_in1 + 4]    // flags
         call gst.gpu_va_map
+        test rax, rax
+        jz .ex_ok
+        mov rdi, rbx
+        mov rsi, rax
+        mov edx, dword [r12 + gst.GpuTidState.saved_in1]        // op
+        call gktr.gpu_ktr_emit_kgrp_va
         jmp .ex_ok
     .ex_va_unmap:
         mov rdi, rbx
@@ -1372,7 +1543,7 @@ if_arch x86_64
         mov r9, r14                                             // exit_ns
         call gst.gpu_submit_mark_fence_done
         test rax, rax
-        jz .ex_wc_emit
+        jz .ex_wc_sync
         mov r8, rax
         // Read EOP GPU timestamp if RELEASE_MEM VA was detected
         mov rdx, qword [r8 + gst.GpuSubmitEntry.gpu_eop_va]
@@ -1391,6 +1562,15 @@ if_arch x86_64
         mov qword [r8 + gst.GpuSubmitEntry.gpu_eop_ts], rax
         mov dword [r8 + gst.GpuSubmitEntry.gpu_eop_valid], 1
     .ex_wc_emit:
+        // Capture post-submit BO snapshots after fence completion
+        test r8, r8
+        jz .ex_wc_sync
+        mov rdi, rbx
+        mov esi, dword [r12 + gst.GpuTidState.tid]
+        mov edx, dword [r8 + gst.GpuSubmitEntry.submit_id]
+        mov ecx, 1
+        call drm_emit_all_bo_snaps
+    .ex_wc_sync:
         mov esi, dword [r12 + gst.GpuTidState.saved_in2]        // ip_type
         shl esi, 8
         or esi, dword [r12 + gst.GpuTidState.saved_in3]         // ring
@@ -1445,6 +1625,8 @@ if_arch x86_64
         mov dword [rbx + gst.GpuCapSession.gpu_freq_khz], eax
         mov eax, dword [rsp + drm.DrmAmdgpuInfoDevice.cu_active_number]
         mov dword [rbx + gst.GpuCapSession.cu_active], eax
+        mov rdi, rbx
+        call gktr.gpu_ktr_emit_kgrp_device
         jmp .ex_ok
     .ex_info_ts:
         mov edi, dword [r12 + gst.GpuTidState.tid]

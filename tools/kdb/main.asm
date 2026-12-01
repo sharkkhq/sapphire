@@ -135,6 +135,12 @@ import "target/kfd/commands.asm" as kfdcmd
 import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
 import "tools/kdb/arch/gpu/rdna/decode.asm" as rdnadec
 import "tools/kdb/arch/gpu/rdna/format.asm" as rdnafmt
+import "diff/gpu_bufdiff.asm" as gbd
+import "replay/gpu/schema.asm" as rsch
+import "replay/gpu/plan.asm" as gplan
+import "replay/gpu/extract.asm" as gext
+import "replay/gpu/exec.asm" as gexec
+import "replay/gpu/commands.asm" as grcmd
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:
@@ -331,6 +337,40 @@ _start:
     mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_buf], rax
     mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_cap], 16384
     mov dword [g_gpu_cli + gcmds.GpuCliCtx.ktr_open], 0
+
+    // Initialize GPU replay & differential CLI context
+    lea rax, [g_gr_plan_a]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.plan_a], rax
+    lea rax, [g_gr_plan_b]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.plan_b], rax
+    lea rax, [g_gr_ib_a]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.ib_pool_a], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.ib_pool_a_cap], 262144
+    lea rax, [g_gr_bo_a]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.bo_pool_a], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.bo_pool_a_cap], 1048576
+    lea rax, [g_gr_ib_b]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.ib_pool_b], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.ib_pool_b_cap], 262144
+    lea rax, [g_gr_bo_b]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.bo_pool_b], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.bo_pool_b_cap], 1048576
+    lea rax, [g_gr_ktr_sc]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.ktr_scratch], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.ktr_scratch_cap], 16384
+    lea rax, [g_gpu_khd_buf]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.khd_buf], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.khd_cap], 262144
+    lea rax, [g_gr_kdbg]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.kdbg_buf], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.kdbg_cap], 1048576
+    lea rax, [g_gr_aux_a]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.aux_buf_a], rax
+    lea rax, [g_gr_aux_b]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.aux_buf_b], rax
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.aux_cap], 262144
+    lea rax, [g_gr_pkts]
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.pkt_buf], rax
     lea rdi, [g_gpu_cmds]
     lea rsi, [cmd_gpu]
     call gcmds.gpu_fill_cmd_descs
@@ -9187,7 +9227,7 @@ contract cmd_gpu
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 10256
+    stack_max 15216
     stack_net 0
 end
 cmd_gpu:
@@ -9279,8 +9319,15 @@ cmd_gpu:
         lea r8, [g_sub_strbuf]
         mov r9d, 4096
         call tokenize_to_cstr_argv
+        mov r12, rax
+        lea rdi, [g_gr_ctx]
+        mov rsi, r12
+        lea rdx, [g_sub_argv]
+        call grcmd.gpurep_try_dispatch_argv
+        cmp rax, -1
+        jne .gpu_done
         lea rdi, [g_gpu_cli]
-        mov rsi, rax
+        mov rsi, r12
         lea rdx, [g_sub_argv]
         call gcmds.gpu_dispatch_argv
         jmp .gpu_done
@@ -9555,6 +9602,11 @@ emit dxgcap.text
 emit dtr.text
 emit gfmt.text
 emit gcmds.text
+emit gbd.text
+emit gplan.text
+emit gext.text
+emit gexec.text
+emit grcmd.text
 emit kfdsys.text
 emit kfdcwsr.text
 emit kfdhaz.text
@@ -9608,6 +9660,8 @@ emit tui.rodata
 emit dtr.rodata
 emit gfmt.rodata
 emit gcmds.rodata
+emit gexec.rodata
+emit grcmd.rodata
 emit mlive.rodata
 emit kfdsys.rodata
 emit kfdhaz.rodata
@@ -10459,5 +10513,17 @@ region bss, address=file_end
     g_cwsr_buf:       reserve u8[131072], align=16
     g_gpu_img_buf:    reserve u8[262144], align=16
     g_wave_scratch:   reserve u8[4096], align=16
+    g_gr_ctx:         reserve grcmd.GpuRepCliCtx, align=8
+    g_gr_plan_a:      reserve rsch.GpuReplayPlan, align=16
+    g_gr_plan_b:      reserve rsch.GpuReplayPlan, align=16
+    g_gr_ib_a:        reserve u8[262144], align=16
+    g_gr_bo_a:        reserve u8[1048576], align=16
+    g_gr_ib_b:        reserve u8[262144], align=16
+    g_gr_bo_b:        reserve u8[1048576], align=16
+    g_gr_ktr_sc:      reserve u8[16384], align=16
+    g_gr_kdbg:        reserve u8[1048576], align=16
+    g_gr_aux_a:       reserve u8[262144], align=16
+    g_gr_aux_b:       reserve u8[262144], align=16
+    g_gr_pkts:        reserve dt.GpuDiffPacket[1024], align=16
     bss_end:          reserve u8[1], align=1
 end
