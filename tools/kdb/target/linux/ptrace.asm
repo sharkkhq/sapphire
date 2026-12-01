@@ -552,6 +552,26 @@ if_arch x86_64
         js .sao_nx
         mov rax, qword [rsp + 16 + pt.UserRegsX64.rip]
         mov qword [r15 + kapi.ThreadEntry.last_rip], rax
+        // If another thread concurrently hit an owned SW BP (SIGTRAP at bp+1) while stopping,
+        // rewind its RIP back to bp and clear pending_sig so it re-hits cleanly on resume.
+        cmp dword [r15 + kapi.ThreadEntry.pending_sig], pt.SIGTRAP
+        jne .sao_nx
+        test rax, rax
+        jz .sao_nx
+        dec rax
+        mov rdi, rbx
+        mov rsi, rax
+        call bpt.find_sw_by_addr
+        test rax, rax
+        jz .sao_nx
+        mov rax, qword [rsp + 16 + pt.UserRegsX64.rip]
+        dec rax
+        mov qword [rsp + 16 + pt.UserRegsX64.rip], rax
+        mov qword [r15 + kapi.ThreadEntry.last_rip], rax
+        mov dword [r15 + kapi.ThreadEntry.pending_sig], 0
+        mov edi, dword [r15 + kapi.ThreadEntry.tid]
+        lea rsi, [rsp + 16]
+        call set_regs
         jmp .sao_nx
     .sao_rem:
         mov rdi, rbx

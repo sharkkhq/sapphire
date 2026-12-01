@@ -1303,7 +1303,7 @@ run_w3_a64:
     lea rdx, [g_fp_regs]
     mov ecx, 3072
     call kcli.kdp_read_regs
-    cmp rax, 520
+    cmp rax, 554                    // 8B hdr + 512B Z0..Z31 + 32B P0..P15 + 2B FFR at VL=16B
     jne .fp_fail
     cmp dword [g_fp_regs + 0], 16
     jne .fp_fail
@@ -1894,6 +1894,6 @@ region bss, address=file_end
     g_unmapped_addr: reserve u64,      align=8
     g_done_addr:     reserve u64,      align=8
     g_sw_bp_id:      reserve u64,      align=8
-    g_stub_test:     reserve u8[14224], align=8
+    g_stub_test:     reserve u8[st.KdpStubState.SIZE], align=8
 bss_end:
 end

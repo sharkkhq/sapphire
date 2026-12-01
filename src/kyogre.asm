@@ -242,8 +242,11 @@ struct State
     kdbg_elf:        u64
     cb_fields:       u64
     cb_field_len:    u64
+    pmap_old:        u64
+    pmap_new:        u64
+    pmap_len:        u64
 end
-assert State.SIZE == 848
+assert State.SIZE == 872
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -351,6 +354,9 @@ ST_KDBG_RCAP       = State.kdbg_rcap
 ST_KDBG_RESV       = State.kdbg_resv
 ST_KDBG_RESV_LEN   = State.kdbg_resv_len
 ST_KDBG_ELF        = State.kdbg_elf
+ST_PMAP_OLD        = State.pmap_old
+ST_PMAP_NEW        = State.pmap_new
+ST_PMAP_LEN        = State.pmap_len
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -1063,6 +1069,15 @@ _start:
     cbnz x0, .as_opt_kdbg
 
     mov x0, x24
+    adr x1, str_pmap
+    bl sys.streq
+    cbnz x0, .as_opt_pmap
+
+    mov x0, x24
+    bl debug_info.is_pmap_eq_opt
+    cbnz x0, .as_opt_pmap_eq
+
+    mov x0, x24
     adr x1, str_expand
     bl sys.streq
     cbnz x0, .as_opt_expand
@@ -1180,6 +1195,21 @@ _start:
     b.ge .bad_opt
     ldr x0, [x20, x23, lsl 3]
     str x0, [x28, ST_KDBG_PATH]
+    b .as_next
+
+.as_opt_pmap:
+    add x23, x23, 1
+    cmp x23, x19
+    b.ge .bad_opt
+    ldr x0, [x20, x23, lsl 3]
+    bl debug_info.add_path_prefix_map
+    cbz x0, .bad_opt
+    b .as_next
+
+.as_opt_pmap_eq:
+    add x0, x24, 18
+    bl debug_info.add_path_prefix_map
+    cbz x0, .bad_opt
     b .as_next
 
 .as_opt_expand:
@@ -2000,6 +2030,7 @@ str_o:           byte "-o", 0
 str_map:         byte "--map", 0
 str_list:        byte "--list", 0
 str_kdbg:        byte "--kdbg", 0
+str_pmap:        byte "--path-prefix-map", 0
 str_expand:      byte "--expand", 0
 str_gc:          byte "--gc", 0
 str_format:      byte "--format", 0
@@ -2017,7 +2048,7 @@ str_arm64:       byte "arm64", 0
 msg_usage:
     byte "Kyogre Assembly Toolchain\n"
     byte "Usage:\n"
-    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--kdbg <file>] <input.asm> [-o <output.bin>]\n"
+    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--kdbg <file>] [--path-prefix-map OLD=NEW]... <input.asm> [-o <output.bin>]\n"
     byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
     byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--strict] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
 msg_oom:        byte "fatal: mmap failed\n", 0

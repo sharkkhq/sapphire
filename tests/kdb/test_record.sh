@@ -437,4 +437,116 @@ REGS_X0=($(echo "$QOUT" | awk '/^REG 0=/ { print $2 }'))
 echo "$QOUT" | grep -qi "^REG 32=0x$A64_BP_HERE"
 echo "[PASS] QEMU rr=replay RSP reverse debugging (bs + bc) verified on AArch64"
 
+echo "==> 10. Tier A streaming (>65,536 steps, no 8 MiB/65536 cap) & delta compression (<64 B/insn)..."
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I . \
+    tests/kdb/fixtures/record/stream_loop.asm -o "$SCRATCH/stream_loop"
+chmod +x "$SCRATCH/stream_loop"
+REC_STRM="$(nice -n 10 "$KDBREC" record --keyframe 8192 -o "$SCRATCH/stream.ktr" -- "$SCRATCH/stream_loop" | grep '^RECORD_OK')"
+echo "    $REC_STRM"
+STEPS_STRM="$(echo "$REC_STRM" | sed -n 's/.*steps=\([0-9]*\).*/\1/p')"
+BPI_STRM="$(echo "$REC_STRM" | sed -n 's/.*bytes_per_insn=\([0-9]*\).*/\1/p')"
+[ "$STEPS_STRM" -gt 90000 ] || { echo "ERROR: expected >90000 steps (past 65536 cap), got $STEPS_STRM" >&2; exit 1; }
+[ "$BPI_STRM" -lt 64 ] || { echo "ERROR: expected <64 B/insn compressed, got $BPI_STRM B/insn" >&2; exit 1; }
+REP_STRM="$(nice -n 10 "$KDBREC" replay "$SCRATCH/stream.ktr" \
+    -ex "goto 80000" \
+    -ex "regs" \
+    -ex "si" \
+    -ex "rsi" \
+    -ex "regs" \
+    -ex "goto $STEPS_STRM" \
+    -ex "when")"
+echo "$REP_STRM" | grep -q "^GOTO_OK step=80000 "
+echo "$REP_STRM" | grep -q "^SI_OK step=80001 "
+echo "$REP_STRM" | grep -q "^RSI_OK step=80000 "
+echo "$REP_STRM" | grep -q "^WHEN step=$STEPS_STRM/$STEPS_STRM .* exact=1"
+R1="$(echo "$REP_STRM" | grep '^REGS ' | sed -n '1p')"
+R2="$(echo "$REP_STRM" | grep '^REGS ' | sed -n '2p')"
+[ "$R1" = "$R2" ] || { echo "ERROR: si+rsi mismatch at step 80000: $R1 vs $R2" >&2; exit 1; }
+echo "[PASS] stream_loop: $STEPS_STRM steps (>65536), $BPI_STRM B/insn (<64), exact seek & rsi/si at step 80000"
+
+echo "==> 11. Tier A multi-thread per-thread streams (mt_audit)..."
+nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I . \
+    tests/kdb/fixtures/record/mt_audit.asm -o "$SCRATCH/mt_audit"
+chmod +x "$SCRATCH/mt_audit"
+REC_MT="$(nice -n 10 "$KDBREC" record --keyframe 64 -o "$SCRATCH/mt_audit.ktr" -- "$SCRATCH/mt_audit" | grep '^RECORD_OK')"
+echo "    $REC_MT"
+echo "$REC_MT" | grep -q "threads=2"
+REP_MT="$(nice -n 10 "$KDBREC" replay "$SCRATCH/mt_audit.ktr" -ex "verify")"
+echo "$REP_MT" | grep -q "^VERIFY_OK checked_steps="
+echo "[PASS] mt_audit: threads=2 recorded into per-thread KTR streams, main stream verified 100% bit-exact"
+
+echo "==> 12. Version-tagged legacy v1 KDRD reader compatibility test..."
+python3 - "$SCRATCH/stores.ktr" "$SCRATCH/legacy_v1.ktr" <<'PY'
+import struct, sys
+
+def crc32c(data: bytes) -> int:
+    c = 0xFFFFFFFF
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = ((c >> 1) ^ 0x82F63B78) if (c & 1) else (c >> 1)
+    return c ^ 0xFFFFFFFF
+
+def make_chunk(kind, src_id, payload, codec=0, item_count=0, chunk_seq=0):
+    hdr = bytearray(96)
+    pcrc = crc32c(payload)
+    # magic(0), header_bytes(4), kind(6), codec(8), flags(10), schema_id(12), source_id(16),
+    # clock_id(20), clock_epoch(24), item_count(28), first_seq..tick_max(32..63),
+    # stored_bytes(64), raw_bytes(72), payload_crc32c(80), header_crc32c(84), chunk_id(88)
+    struct.pack_into("<IHHHHIIIII", hdr, 0, 0x4352544b, 96, kind, codec, 0, 0, src_id, 0, 0, item_count)
+    struct.pack_into("<QQQQQQIIQ", hdr, 32, 0, 0, 0, 0, len(payload), len(payload), pcrc, 0, chunk_seq)
+    hcrc = crc32c(bytes(hdr))
+    struct.pack_into("<I", hdr, 84, hcrc)
+    pad_len = (-len(payload)) & 7
+    trl = struct.pack("<IIQQ", 0x4552544b, pcrc, chunk_seq, 96 + len(payload) + pad_len + 24)
+    return bytes(hdr) + payload + (b"\x00" * pad_len) + trl
+
+# Copy file header + keyframe 0 (REG_IMAGE + PAGE_IMAGEs) from stores.ktr, then append
+# a 1-step v1 KDRD blob (version=1, KdbrStepHdrV1 + DELTA_REG_GP) + 1 EVT_CPU_INSN chunk!
+src = open(sys.argv[1], "rb").read()
+out = bytearray(src[:128])
+off = 128
+chunk_seq = 0
+reg_rip = 0x400080
+while off + 96 <= len(src):
+    kind = struct.unpack_from("<H", src, off + 6)[0]
+    stored = struct.unpack_from("<Q", src, off + 64)[0]
+    aligned = (stored + 7) & ~7
+    total = 96 + aligned + 24
+    if kind == 10:  # KTR_CHUNK_REG_IMAGE (take keyframe 0 only)
+        if chunk_seq > 0:
+            break
+        reg_rip = struct.unpack_from("<Q", src, off + 96 + 56 + 128)[0]
+        out.extend(src[off:off + total])
+        chunk_seq += 1
+    elif kind == 9 and chunk_seq >= 1:  # KTR_CHUNK_PAGE_IMAGE for epoch 0
+        ep = struct.unpack_from("<Q", src, off + 96 + 16)[0]
+        if ep == 0:
+            out.extend(src[off:off + total])
+            chunk_seq += 1
+        else:
+            break
+    elif kind == 8:
+        break
+    off += total
+
+# Build 1-step v1 KDRD blob (KdbrDeltaChunkHdr v1 + KdbrStepHdrV1 + KdbrDeltaHdr + KdbrDeltaRegGp for RIP += 3)
+blob = bytearray()
+blob.extend(struct.pack("<IHHIIQQ", 0x4452444b, 1, 0, 1, 0, 0, 0))  # version=1!
+blob.extend(struct.pack("<QQQIHBB", 0, 0, reg_rip, 1, 1, 3, 0))      # KdbrStepHdrV1 (32B)
+blob.extend(struct.pack("<HHI", 1, 0, 24))                            # KdbrDeltaHdr (DELTA_REG_GP=1, 24B)
+blob.extend(struct.pack("<IIQQ", 16, 0, reg_rip, reg_rip + 3))        # KdbrDeltaRegGp (reg_idx=16=RIP)
+out.extend(make_chunk(8, 1, bytes(blob), codec=0, item_count=0, chunk_seq=chunk_seq))
+chunk_seq += 1
+
+# Append 1 raw EVT_CPU_INSN (kind=1, codec=0=KTR_CODEC_RAW, 64B KtrEvent)
+ev = bytearray(64)
+struct.pack_into("<HHIQQIIQQQQ", ev, 0, 1, 7, 1, 0, 0, 1, 1, reg_rip, 0, 3, 0)
+out.extend(make_chunk(7, 1, bytes(ev), codec=0, item_count=1, chunk_seq=chunk_seq))
+open(sys.argv[2], "wb").write(out)
+PY
+REP_V1="$(nice -n 10 "$KDBREC" replay "$SCRATCH/legacy_v1.ktr" -ex "verify" -ex "goto 1" -ex "regs" -ex "rsi" -ex "regs")"
+echo "$REP_V1" | grep -q "^VERIFY_OK checked_steps=2"
+echo "[PASS] legacy v1 KDRD trace decoded and round-trip verified via shared version-tagged codec"
+
 echo "=== ALL RECORD/REPLAY TESTS PASSED ==="

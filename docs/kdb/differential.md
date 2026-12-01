@@ -11,6 +11,7 @@ Differential debugging compares declared semantic observations across two execut
 | `tools/kdb/diff/tracer_x64.asm` | 2 | Native x86-64 `ptrace` single-step KTR recorder (consumes `target/linux/*` read-only) |
 | `tools/kdb/diff/tracer_a64.asm` | 2 | AArch64 RSP single-step KTR recorder module (`kdbdiff record-a64`, consumes `target/rsp/*` read-only via `qemu-aarch64 -g`) |
 | `tools/kdb/diff/align.asm` | 1 | Pure-logic anchor extractor, ABI/ASLR/syscall normalizer, bounded-window aligner, divergence & reconvergence detector |
+| `tools/kdb/diff/slice.asm` | 1 | Pure-logic backward dynamic data-dependence slicer (register + `DELTA_MEM` memory def-use chains over decoded x86-64/AArch64 operands) and provenance-aligned root-cause identifier |
 | `tools/kdb/diff/gpu_diff.asm` | 1 | KHD-driven RDNA2 vs RDNA3 PM4 semantic aligner and bitfield/payload differ |
 | `tools/kdb/diff/cmd_table.asm` | 0 | Declarative command table (`diff trace`, `diff gpu`, `trace record-x64`, `trace record-a64`) for Lane A integration |
 | `tools/kdb/diff/kdbdiff.asm` | 3 | Standalone native x86-64 ELF64 driver `kdbdiff` |
@@ -38,9 +39,10 @@ Exit codes: `0` = identical / no divergence (or recording succeeded), `1` = dive
 2. **ABI register normalization**: Maps SysV x86-64 (`rdi, rsi, rdx, rcx` inputs; `rax, rdx` outputs) and AAPCS64 (`x0..x3` inputs; `x0, x1` outputs) to canonical positional slots according to each contract's `in_gp_mask` / `out_gp_mask`.
 3. **ASLR / address-space normalization**: Stack-relative pointers (`base_sp - val < 1 MiB`) normalize to `NORM_SP_TAG | offset`; image-relative pointers normalize to `NORM_IMG_TAG | offset`.
 4. **Bounded-window alignment**: Aligns anchor sequences in `O(N * W)` time (`W = 32`), reporting the earliest observed divergence (`[FIRST_DIVERGENCE]`), both sides' source lines/PCs/values, the last agreed anchor, and whether execution subsequently reconverged (`[RECONVERGED]`).
-5. **RDNA2 vs RDNA3 GPU differential**: Parses AMD PM4 Type-3/Type-2 streams via `amd_pm4.khd` (`KHD_GEN_AMD_GFX103` vs `KHD_GEN_AMD_GFX11`), skips NOP/filler packets, expands `SET_*_REG` writes into individual register-name-keyed semantic packets, and reports exact bitfield differences (`KhdField`) and packet payload word differences.
+5. **Backward dynamic root-cause slicing**: From the first observed divergence (`[FIRST_DIVERGENCE]`), reconstructs backward dynamic data-dependence slices over both KTR traces (`KTR_CHUNK_REG_IMAGE` + `KTR_CHUNK_CODE` + `KTR_CHUNK_BLOB` `"KDRD"` memory deltas) using the native x86-64 and AArch64 decoders, follows register and memory def-use chains across functions, aligns both slices by symbol provenance, and reports the earliest diverging instruction/source line (`[ROOT_CAUSE]`). Missing code/deltas or `DELTA_MEM_UNKNOWN` are reported honestly as `[SLICE_INCOMPLETE]` (never guessed).
+6. **RDNA2 vs RDNA3 GPU differential**: Parses AMD PM4 Type-3/Type-2 streams via `amd_pm4.khd` (`KHD_GEN_AMD_GFX103` vs `KHD_GEN_AMD_GFX11`), skips NOP/filler packets, expands `SET_*_REG` writes into individual register-name-keyed semantic packets, and reports exact bitfield differences (`KhdField`) and packet payload word differences.
 
 ## Limitations
 
 - Single-step KTR recording is intended for focused algorithms and test workloads (default cap 50,000 steps); large traces should use contract-boundary or periodic sampling capture.
-- `diff trace` reports the earliest *observed* divergence at aligned anchors; establishing root cause across arbitrary memory mutations requires dataflow tracking beyond register snapshots.
+- Traces recorded without `KTR_CHUNK_CODE` or `"KDRD"` memory deltas, or steps encountering unknown syscalls/unreadable memory writes (`DELTA_MEM_UNKNOWN`), stop slicing honestly with `[SLICE_INCOMPLETE]`.

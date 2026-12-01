@@ -35,6 +35,7 @@ import "target/linux/memory.asm" as tmem
 import "target/linux/breakpoints.asm" as bpt
 import "target/linux/xstate.asm" as xst
 import "target/linux/ptrace.asm" as ptc
+import "target/rsp/types.asm" as rt
 import "target/rsp/proto.asm" as rproto
 import "target/rsp/xml.asm" as rxml
 import "target/rsp/client.asm" as rcli
@@ -55,6 +56,62 @@ import "script/vm.asm" as ksvm
 import "script/pred_stub.asm" as ksp
 import "script/pred_jit.asm" as ksj
 import "target/common/kscript_bridge.asm" as ksb
+
+// Unified Wave 4 subsystem modules (trace, replay/record, rr, perf, contract, diff, ui)
+import "api/event.asm" as ev
+import "trace/format.asm" as kfmt
+import "trace/io.asm" as kio_if
+import "trace/lz4.asm" as lz4
+import "trace/codecs.asm" as codecs
+import "trace/writer.asm" as ktrw
+import "trace/reader.asm" as rdr
+import "trace/index.asm" as kidx
+import "trace/linux_io.asm" as kio
+import "replay/schema.asm" as sch
+import "replay/delta_codec.asm" as dcod
+import "capture/audit.asm" as aud
+import "replay/reverse.asm" as rev
+import "replay/verify.asm" as ver
+import "replay/controller.asm" as ctrl
+import "replay/commands.asm" as rcmd
+import "replay/native/abi.asm" as rabi
+import "replay/native/sys.asm" as rsys
+import "replay/native/mem.asm" as rmem
+import "replay/native/perf.asm" as rperf
+import "replay/native/syscalls.asm" as rsc
+import "replay/native/trace_io.asm" as rtio
+import "replay/native/record.asm" as rrec
+import "replay/native/replay.asm" as rrep
+import "capture/perf/abi.asm" as pabi
+import "capture/perf/sys.asm" as pfsys
+import "capture/perf/out.asm" as pfout
+import "capture/perf/ring.asm" as pfring
+import "capture/perf/ktr_emit.asm" as pfkemit
+import "capture/perf/report.asm" as pfrep
+import "capture/perf/commands.asm" as pcmds
+import "export/perfetto.asm" as pfexp
+import "contract/types.asm" as ctt
+import "contract/engine.asm" as ceng
+import "contract/report.asm" as crep
+import "contract/live.asm" as clive
+import "contract/offline.asm" as coff
+import "contract/cmd_table.asm" as ctbl
+import "desc/schema.asm" as khd
+import "desc/lookup.asm" as klook
+import "diff/types.asm" as dft
+import "diff/slice.asm" as slc
+import "diff/ktr_mini.asm" as kmini
+import "diff/tracer_x64.asm" as tx64
+import "diff/tracer_a64.asm" as ta64
+import "diff/align.asm" as daln
+import "diff/gpu_diff.asm" as gdiff
+import "diff/cmd_table.asm" as dctbl
+import "ui/term.asm" as term
+import "ui/term_linux.asm" as tlin
+import "ui/model.asm" as mdl
+import "ui/widgets.asm" as wid
+import "ui/tui.asm" as tui
+import "ui/model_live.asm" as mlive
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:
@@ -128,6 +185,8 @@ _start:
     mov dword [g_kdbg_explicit], 0
     mov dword [g_kdbg_verified], 0
     mov qword [g_load_bias], 0
+    lea rdi, [g_srcpath]
+    call prov.srcpath_init
 
     // Initialize common target vtables and default to native Linux ptrace
     lea rdi, [g_native_ops]
@@ -151,7 +210,7 @@ _start:
     lea rax, [ks_native_bp_eval]
     mov qword [g_ctx + kapi.TargetCtx.kscript_eval_cb], rax
 
-    // Initialize declarative command registry with core command table
+    // Initialize declarative command registry with core + all unified module command tables
     lea rdi, [g_cmd_reg]
     lea rsi, [g_cmd_refs]
     mov edx, cmdt.MAX_CMD_TABLES
@@ -161,7 +220,46 @@ _start:
     mov edx, CORE_CMD_COUNT
     call cmdt.cmd_reg_add
 
-    // Parse CLI arguments: -g <kdbg>, -m <map>, -l <list>, -x <script>, -ex <cmd>
+    lea rdi, [g_replay_cmds]
+    lea rsi, [g_replay_handlers]
+    call rcmd.kdbr_fill_cmd_descs
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_replay_cmds]
+    mov edx, rcmd.KDBR_REG_COUNT
+    call cmdt.cmd_reg_add
+
+    lea rdi, [g_perf_cmds]
+    lea rsi, [cmd_perf]
+    call pcmds.perf_fill_cmd_descs
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_perf_cmds]
+    mov edx, pcmds.PERF_REG_COUNT
+    call cmdt.cmd_reg_add
+
+    lea rdi, [g_contract_cmds]
+    lea rsi, [cmd_contract]
+    call ctbl.contract_fill_cmd_descs
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_contract_cmds]
+    mov edx, ctbl.CONTRACT_REG_COUNT
+    call cmdt.cmd_reg_add
+
+    lea rdi, [g_diff_cmds]
+    lea rsi, [g_diff_handler_ptr]
+    mov rsi, qword [rsi]
+    call dctbl.diff_fill_cmd_descs
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_diff_cmds]
+    mov edx, dctbl.DIFF_REG_COUNT
+    call cmdt.cmd_reg_add
+
+    mov dword [g_live_rec_active], 0
+    mov dword [g_rev_open], 0
+    mov dword [g_ct_has_res], 0
+    mov dword [g_diff_has_res], 0
+    mov byte [g_last_prog_path], 0
+
+    // Parse CLI arguments: -g <kdbg>, -d <dir>, -m <map>, -l <list>, -x <script>, -ex <cmd>
     mov ebx, 1
 .arg_lp:
     cmp rbx, r12
@@ -173,6 +271,12 @@ _start:
     call str.eq
     test rax, rax
     jnz .opt_g
+    // Check "-d"
+    mov rdi, r15
+    lea rsi, [s_opt_d]
+    call str.eq
+    test rax, rax
+    jnz .opt_d
     // Check "-m"
     mov rdi, r15
     lea rsi, [s_opt_m]
@@ -210,7 +314,8 @@ _start:
     inc rbx
     cmp rbx, r12
     jae .arg_missing
-    mov rdi, qword [r13 + rbx * 8]
+    mov r15, qword [r13 + rbx * 8]
+    mov rdi, r15
     lea rsi, [g_kdbg_buf]
     mov edx, 524288
     call io.read_file
@@ -225,6 +330,23 @@ _start:
     mov dword [g_kdbg_loaded], 1
     mov dword [g_kdbg_explicit], 1
     mov dword [g_kdbg_verified], 0
+    lea rdi, [g_srcpath]
+    mov rsi, r15
+    call prov.srcpath_set_kdbg_path
+    inc rbx
+    jmp .arg_lp
+
+.opt_d:
+    inc rbx
+    cmp rbx, r12
+    jae .arg_missing
+    mov r15, qword [r13 + rbx * 8]
+    mov rdi, r15
+    call str.len
+    lea rdi, [g_srcpath]
+    mov rsi, r15
+    mov rdx, rax
+    call prov.srcpath_add_dir
     inc rbx
     jmp .arg_lp
 
@@ -421,7 +543,7 @@ contract run_script_file
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 31488
+    stack_max 6592
     stack_net 0
 end
 run_script_file:
@@ -714,6 +836,9 @@ verify_or_autoload_kdbg:
     test rax, rax
     jnz .done
     mov dword [g_kdbg_loaded], 1
+    lea rdi, [g_srcpath]
+    lea rsi, [g_path_buf]
+    call prov.srcpath_set_kdbg_path
 
 .chk_hash:
     cmp dword [g_kdbg_loaded], 0
@@ -800,13 +925,15 @@ print_gp_mask:
     pop rbx
     ret
 
-// ---- Helper: print_file_lines(path_cstr=rdi, target_line=rsi, single_only=rdx) -> rax=ok(1/0) ----
-// Reads source file into g_src_buf and prints either single line ("src: ...") or window [line-3..line+3].
+// ---- Helper: print_file_lines(kdbg_file_ptr=rdi, target_line=rsi, single_only=rdx) -> rax=ok(1/0) ----
+// Resolves recorded path via g_srcpath (-d/dir dirs, .kdbg dir, CWD), verifies SHA-256
+// content_hash against KDBG FILES entry before printing. Refuses stale/wrong source with
+// an explicit warning on hash mismatch.
 contract print_file_lines
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 160
+    stack_max 712
     stack_net 0
 end
 print_file_lines:
@@ -815,18 +942,80 @@ print_file_lines:
     push r13
     push r14
     push r15
-    sub rsp, 24                 // [rsp+0]=lo_line, [rsp+8]=hi_line, [rsp+16]=single_only
+    sub rsp, 88                 // [rsp+0]=lo_line, [rsp+8]=hi_line, [rsp+16]=single_only,
+                                // [rsp+24]=kdbg_file_ptr, [rsp+32]=rec_path, [rsp+40]=saw_mismatch,
+                                // [rsp+48..79]=sha256_digest(32)
+    mov qword [rsp + 24], rdi   // kdbg_file_ptr
     mov r12, rsi                // target_line
     mov qword [rsp + 16], rdx
+    mov qword [rsp + 40], 0     // saw_mismatch = 0
 
+    // Resolve recorded path string from KDBG FILES entry
+    mov esi, dword [rdi + kdbg.FILE_PATH_STR]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .pfl_fail
+    mov qword [rsp + 32], rax   // rec_path
+
+    // Probe candidate paths in search order; verify SHA-256 content_hash before accepting
+    xor ebx, ebx                // cand_idx = 0
+.pfl_cand_lp:
+    lea rdi, [g_srcpath]
+    mov rsi, qword [rsp + 32]
+    mov rdx, rbx
+    lea rcx, [g_src_cand_buf]
+    mov r8d, 512
+    call prov.srcpath_format_candidate
+    test rax, rax
+    jz .pfl_no_match
+    lea rdi, [g_src_cand_buf]
     lea rsi, [g_src_buf]
     mov edx, 262144
     call io.read_file
     test rdx, rdx
-    jz .pfl_fail
+    jz .pfl_cand_nx
+    mov r14, rax                // bytes_read
+    // Compute SHA-256 of loaded source bytes
+    lea rdi, [g_src_buf]
+    mov rsi, r14
+    lea rdx, [rsp + 48]
+    call sha.sha256_hash
+    // Compare against KDBG FILES content_hash (32 bytes)
+    lea rdi, [rsp + 48]
+    mov rsi, qword [rsp + 24]
+    add rsi, kdbg.FILE_HASH
+    mov edx, 32
+    call mem.eq
+    test rax, rax
+    jnz .pfl_verified
+    // Hash mismatch: record first mismatched path and keep checking remaining dirs
+    cmp qword [rsp + 40], 0
+    jne .pfl_cand_nx
+    mov qword [rsp + 40], 1
+    lea rdi, [g_src_mis_buf]
+    lea rsi, [g_src_cand_buf]
+    mov edx, 512
+    call mem.copy
+.pfl_cand_nx:
+    inc rbx
+    jmp .pfl_cand_lp
 
+.pfl_no_match:
+    cmp qword [rsp + 40], 0
+    je .pfl_fail
+    lea rdi, [s_warn_src_hash1]
+    call io.write_cstr
+    lea rdi, [g_src_mis_buf]
+    call io.write_cstr
+    lea rdi, [s_warn_src_hash2]
+    call io.write_cstr
+    mov eax, 1
+    jmp .pfl_out
+
+.pfl_verified:
     lea r13, [g_src_buf]        // cur
-    lea r14, [r13 + rax]        // end
+    add r14, r13                // end = g_src_buf + bytes_read
     // Compute [lo_line, hi_line]
     cmp qword [rsp + 16], 0
     jne .pfl_single
@@ -910,7 +1099,7 @@ print_file_lines:
 .pfl_fail:
     xor eax, eax
 .pfl_out:
-    add rsp, 24
+    add rsp, 88
     pop r15
     pop r14
     pop r13
@@ -1762,7 +1951,7 @@ contract exec_line
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 31232
+    stack_max 6560
     stack_net 0
 end
 exec_line:
@@ -1964,6 +2153,21 @@ exec_native_cmd:
     lea rdi, [g_ctx]
     lea rsi, [g_bps]
     call bpt.init
+    // Save launched program path for `contract check` without explicit binary
+    mov rsi, qword [g_run_argv]
+    lea rdi, [g_last_prog_path]
+    xor ecx, ecx
+.save_prog_lp:
+    cmp ecx, 255
+    jae .save_prog_done
+    mov al, byte [rsi + rcx]
+    mov byte [rdi + rcx], al
+    test al, al
+    jz .save_prog_done
+    inc ecx
+    jmp .save_prog_lp
+.save_prog_done:
+    mov byte [rdi + 255], 0
     // Launch!
     lea rdi, [g_ctx]
     mov rsi, qword [g_run_argv]
@@ -2988,11 +3192,6 @@ exec_native_cmd:
     jz .where_bytes
     imul rax, rax, kdbg.KDBG_FILE_SZ
     add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
-    mov esi, dword [rax]
-    lea rdi, [g_kdbg_view]
-    call kdbg.get_string
-    test rax, rax
-    jz .where_bytes
     mov rdi, rax
     mov esi, dword [rbx + kdbg.RNG_LINE]
     mov edx, 1                  // single line
@@ -3068,11 +3267,6 @@ exec_native_cmd:
     jz .list_none
     imul rax, rax, kdbg.KDBG_FILE_SZ
     add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
-    mov esi, dword [rax]
-    lea rdi, [g_kdbg_view]
-    call kdbg.get_string
-    test rax, rax
-    jz .list_none
     mov rdi, rax
     mov rsi, qword [rsp + 0]
     xor edx, edx                // window mode
@@ -3109,11 +3303,6 @@ exec_native_cmd:
     jz .list_none
     imul rax, rax, kdbg.KDBG_FILE_SZ
     add rax, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
-    mov esi, dword [rax]
-    lea rdi, [g_kdbg_view]
-    call kdbg.get_string
-    test rax, rax
-    jz .list_none
     mov rdi, rax
     mov esi, dword [rbx + kdbg.RNG_LINE]
     xor edx, edx
@@ -3996,7 +4185,7 @@ contract run_kscript_file
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 4792
     stack_net 0
 end
 run_kscript_file:
@@ -4356,8 +4545,93 @@ cmd_target:
     test rax, rax
     jnz .t_kdp
 
+    // "nonstop" (on|off) — RSP QNonStop control
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_nonstop]
+    call tok_is
+    test rax, rax
+    jnz .t_nonstop
+
+    // "mode" (16|32|64|auto) — RSP x86 decode mode override
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_mode]
+    call tok_is
+    test rax, rax
+    jnz .t_mode
+
     add rsp, 16
     jmp .usage
+
+.t_nonstop:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    xor esi, esi
+    cmp rdx, 2
+    jne .tns_chk1
+    cmp byte [rax], 'o'
+    jne .tns_chk1
+    cmp byte [rax + 1], 'n'
+    jne .tns_chk1
+    mov esi, 1
+    jmp .tns_go
+.tns_chk1:
+    cmp rdx, 1
+    jne .tns_go
+    cmp byte [rax], '1'
+    jne .tns_go
+    mov esi, 1
+.tns_go:
+    lea rdi, [g_rsp_ad]
+    call arsp.rsp_adapter_set_nonstop
+    test rax, rax
+    js .conn_fail
+    lea rdi, [s_nonstop_ok]
+    call io.write_cstr
+    jmp .ok
+
+.t_mode:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    xor esi, esi                    // 0 = auto
+    cmp rdx, 2
+    jne .tm_go
+    cmp byte [rax], '1'
+    jne .tm_32
+    cmp byte [rax + 1], '6'
+    jne .tm_go
+    mov esi, ct.TARCH_X86_16
+    jmp .tm_go
+.tm_32:
+    cmp byte [rax], '3'
+    jne .tm_64
+    cmp byte [rax + 1], '2'
+    jne .tm_go
+    mov esi, ct.TARCH_X86_32
+    jmp .tm_go
+.tm_64:
+    cmp byte [rax], '6'
+    jne .tm_go
+    cmp byte [rax + 1], '4'
+    jne .tm_go
+    mov esi, ct.TARCH_X86_64
+.tm_go:
+    lea rdi, [g_rsp_ad]
+    call arsp.rsp_set_arch_override
+    lea rdi, [g_rsp_ad]
+    call arsp.rsp_refresh_x86_mode
+    lea rdi, [s_mode_ok]
+    call io.write_cstr
+    jmp .ok
 
 .t_native:
     add rsp, 16
@@ -5057,7 +5331,7 @@ contract cmd_cond
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 2704
     stack_net 0
 end
 cmd_cond:
@@ -5229,8 +5503,20 @@ cmd_si:
     test eax, eax
     jz .rem_lp
 .nat_lp:
+    cmp dword [g_live_rec_active], 0
+    je .nat_plain
+    call _live_rec_step
+    cmp qword [g_audit_arena + aud.AuditState.delta_len], aud.AUDIT_DELTA_FLUSH
+    jb .nat_after_step
+    push rax
+    lea rdi, [g_audit_arena]
+    call aud.audit_flush_deltas
+    pop rax
+    jmp .nat_after_step
+.nat_plain:
     lea rdi, [g_ctx]
     call ptc.step_one
+.nat_after_step:
     dec rbx
     jz .nat_rep
     cmp eax, kapi.STOP_STEP
@@ -5316,6 +5602,12 @@ cmd_disas:
     call disp.tgt_read_pc
     test rax, rax
     js .notgt
+    cmp dword [rsp + ct.TargetDesc.backend], ct.TBACKEND_RSP
+    jne .have_addr
+    lea rdi, [g_rsp_ad]
+    mov rsi, qword [rsp + 80]
+    call arsp.rsp_effective_pc
+    mov qword [rsp + 80], rax
 
 .have_addr:
     mov r14, qword [rsp + 80]       // cur_addr
@@ -5932,7 +6224,7 @@ contract cmd_eval
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 4784
     stack_net 0
 end
 cmd_eval:
@@ -5975,7 +6267,7 @@ contract cmd_assert
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 22528
+    stack_max 4800
     stack_net 0
 end
 cmd_assert:
@@ -6076,7 +6368,7 @@ contract cmd_source
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 31808
+    stack_max 6872
     stack_net 0
 end
 cmd_source:
@@ -6218,6 +6510,61 @@ contract cmd_maps
     stack_net 0
 end
 cmd_maps:
+    lea rax, [g_native_ops]
+    cmp qword [g_target + ct.TargetHandle.ops], rax
+    je .nat_maps
+    // RSP qXfer:memory-map:read regions (RAM / ROM / FLASH)
+    push rbx
+    push r12
+    mov ebx, dword [g_rsp_ad + arsp.RspAdapter.memmap + rt.RspMemMap.count]
+    test ebx, ebx
+    jz .rsp_maps_none
+    xor r12d, r12d
+.rsp_maps_lp:
+    cmp r12d, ebx
+    jae .rsp_maps_done
+    imul rax, r12, rt.RspMemRegion.SIZE
+    lea r8, [g_rsp_ad + arsp.RspAdapter.mem_regions]
+    add r8, rax
+    mov rdi, qword [r8 + rt.RspMemRegion.start]
+    push r8
+    call io.write_hex64
+    lea rdi, [s_dash]
+    call io.write_cstr
+    pop r8
+    push r8
+    mov rdi, qword [r8 + rt.RspMemRegion.start]
+    add rdi, qword [r8 + rt.RspMemRegion.length]
+    call io.write_hex64
+    lea rdi, [s_sp_open]
+    call io.write_cstr
+    pop r8
+    mov eax, dword [r8 + rt.RspMemRegion.kind]
+    cmp eax, rt.RSP_MEM_ROM
+    je .mm_rom
+    cmp eax, rt.RSP_MEM_FLASH
+    je .mm_flash
+    lea rdi, [s_mm_ram]
+    jmp .mm_pr
+.mm_rom:
+    lea rdi, [s_mm_rom]
+    jmp .mm_pr
+.mm_flash:
+    lea rdi, [s_mm_flash]
+.mm_pr:
+    call io.write_cstr
+    call io.write_nl
+    inc r12d
+    jmp .rsp_maps_lp
+.rsp_maps_none:
+    lea rdi, [s_maps_none]
+    call io.write_cstr
+.rsp_maps_done:
+    xor eax, eax
+    pop r12
+    pop rbx
+    ret
+.nat_maps:
     mov r8, rcx
     mov rcx, rdx
     mov rdx, rsi
@@ -6278,14 +6625,157 @@ cmd_list:
     xor eax, eax
     ret
 
+contract cmd_dir
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 56
+    stack_net 0
+end
+cmd_dir:
+    push rbx
+    push r12
+    push r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .cd_show
+    mov r12, rax
+    mov r13, rdx
+    // Check "-clear"
+    cmp r13, 6
+    jne .cd_add
+    mov rdi, r12
+    lea rsi, [s_dir_clear_arg]
+    mov edx, 6
+    call mem.eq
+    test rax, rax
+    jz .cd_add
+    lea rdi, [g_srcpath]
+    call prov.srcpath_clear
+    lea rdi, [s_dir_cleared]
+    call io.write_cstr
+    jmp .cd_ret
+.cd_add:
+    lea rdi, [g_srcpath]
+    mov rsi, r12
+    mov rdx, r13
+    call prov.srcpath_add_dir
+    test rax, rax
+    jz .cd_full
+    lea rdi, [s_dir_added]
+    call io.write_cstr
+    mov rdi, r12
+    mov rsi, r13
+    call io.write_str
+    call io.write_nl
+    jmp .cd_ret
+.cd_full:
+    lea rdi, [s_dir_full]
+    call io.write_cstr
+    jmp .cd_ret
+.cd_show:
+    lea rdi, [s_dir_hdr]
+    call io.write_cstr
+    xor ebx, ebx
+    mov r12d, dword [g_srcpath + prov.SrcSearchPath.count]
+.cd_lp:
+    cmp rbx, r12
+    jae .cd_kdbg
+    lea rdi, [s_dir_indent]
+    call io.write_cstr
+    mov rax, rbx
+    shl rax, 8
+    lea rdi, [g_srcpath + prov.SrcSearchPath.dirs]
+    add rdi, rax
+    call io.write_cstr
+    call io.write_nl
+    inc rbx
+    jmp .cd_lp
+.cd_kdbg:
+    cmp byte [g_srcpath + prov.SrcSearchPath.kdbg_dir], 0
+    je .cd_cwd
+    lea rdi, [s_dir_kdbg_pfx]
+    call io.write_cstr
+    lea rdi, [g_srcpath + prov.SrcSearchPath.kdbg_dir]
+    call io.write_cstr
+    call io.write_nl
+.cd_cwd:
+    lea rdi, [s_dir_cwd]
+    call io.write_cstr
+.cd_ret:
+    xor eax, eax
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
 contract cmd_contract
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 6400
+    stack_max 16384
     stack_net 0
 end
 cmd_contract:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 64                     // [rsp+0]=args_ptr, [rsp+8]=args_end, [rsp+16]=tok_ptr, [rsp+24]=tok_len, [rsp+32]=sub_argc, [rsp+40]=sym_filter, [rsp+48]=poison
+    mov qword [rsp + 0], rdi
+    mov qword [rsp + 8], rsi
+    mov qword [rsp + 16], rdx
+    mov qword [rsp + 24], rcx
+
+    // Peek first token to check for runtime subcommands: check|live|offline|watch|report
+    call clip.next_tok
+    test rdx, rdx
+    jz .ct_static
+    mov r12, rax                    // sub_ptr
+    mov r13, rdx                    // sub_len
+    mov r14, rcx                    // rest_ptr
+
+    mov rdi, r12
+    mov rsi, r13
+    lea rdx, [c_check]
+    call tok_is
+    test rax, rax
+    jnz .ct_do_live
+
+    mov rdi, r12
+    mov rsi, r13
+    lea rdx, [s_sub_live]
+    call tok_is
+    test rax, rax
+    jnz .ct_do_live
+
+    mov rdi, r12
+    mov rsi, r13
+    lea rdx, [s_sub_offline]
+    call tok_is
+    test rax, rax
+    jnz .ct_do_offline
+
+    mov rdi, r12
+    mov rsi, r13
+    lea rdx, [s_sub_report]
+    call tok_is
+    test rax, rax
+    jnz .ct_do_report
+
+    mov rdi, r12
+    mov rsi, r13
+    lea rdx, [c_watch]
+    call tok_is
+    test rax, rax
+    jnz .ct_do_watch
+
+.ct_static:
+    mov rdi, qword [rsp + 0]
+    mov rsi, qword [rsp + 8]
+    mov rdx, qword [rsp + 16]
+    mov rcx, qword [rsp + 24]
     mov r8, rcx
     mov rcx, rdx
     mov rdx, rsi
@@ -6293,6 +6783,249 @@ cmd_contract:
     mov edi, NCMD_CONTRACT
     call exec_native_cmd
     xor eax, eax
+    jmp .ct_out
+
+.ct_do_watch:
+    mov rdi, r14
+    mov rsi, qword [rsp + 8]
+    call clip.next_tok
+    test rdx, rdx
+    jz .ct_out_ok
+    cmp rdx, 63
+    jbe .ctw_len
+    mov edx, 63
+.ctw_len:
+    xor ecx, ecx
+.ctw_cp:
+    cmp rcx, rdx
+    jae .ctw_nul
+    mov r8b, byte [rax + rcx]
+    mov byte [abs g_ct_watch_sym + rcx], r8b
+    inc rcx
+    jmp .ctw_cp
+.ctw_nul:
+    mov byte [abs g_ct_watch_sym + rcx], 0
+    lea rdi, [s_ct_watch_ok]
+    call io.write_cstr
+    lea rdi, [g_ct_watch_sym]
+    call io.write_cstr
+    call io.write_nl
+    jmp .ct_out_ok
+
+.ct_do_report:
+    cmp dword [g_ct_has_res], 0
+    je .ct_no_res
+    lea rdi, [g_ct_engine]
+    call crep.ct_print_report
+    jmp .ct_out_ok
+.ct_no_res:
+    lea rdi, [s_ct_no_res]
+    call io.write_cstr
+    jmp .ct_out_ok
+
+.ct_do_live:
+    // Tokenize remaining args into g_sub_argv
+    mov rdi, r14
+    mov rsi, qword [rsp + 8]
+    lea rdx, [g_sub_argv]
+    mov ecx, 30
+    lea r8, [g_sub_strbuf]
+    mov r9d, 4096
+    call tokenize_to_cstr_argv
+    mov qword [rsp + 32], rax       // argc
+    mov qword [rsp + 40], 0         // sym_filter
+    mov qword [rsp + 48], 512       // poison_bytes
+
+    // Parse optional --sym <name> / --poison <N>
+    xor ebx, ebx
+.ctl_opt:
+    cmp rbx, qword [rsp + 32]
+    jae .ctl_chk_session
+    mov r15, qword [abs g_sub_argv + rbx*8]
+    mov rdi, r15
+    lea rsi, [s_opt_sym]
+    call str.eq
+    test rax, rax
+    jnz .ctl_opt_sym
+    mov rdi, r15
+    lea rsi, [s_opt_poison]
+    call str.eq
+    test rax, rax
+    jnz .ctl_opt_psn
+    jmp .ctl_files
+.ctl_opt_sym:
+    inc rbx
+    cmp rbx, qword [rsp + 32]
+    jae .ctl_err
+    mov rax, qword [abs g_sub_argv + rbx*8]
+    mov qword [rsp + 40], rax
+    inc rbx
+    jmp .ctl_opt
+.ctl_opt_psn:
+    inc rbx
+    cmp rbx, qword [rsp + 32]
+    jae .ctl_err
+    mov rdi, qword [abs g_sub_argv + rbx*8]
+    call str.len
+    mov rsi, rax
+    mov rdi, qword [abs g_sub_argv + rbx*8]
+    call clip.parse_u64
+    mov qword [rsp + 48], rax
+    inc rbx
+    jmp .ctl_opt
+
+.ctl_chk_session:
+    // Zero file args: use current session's loaded .kdbg and last launched binary!
+    cmp dword [g_kdbg_loaded], 0
+    je .ctl_err
+    cmp byte [g_last_prog_path], 0
+    je .ctl_err
+    lea r12, [g_kdbg_view]
+    lea r13, [g_last_prog_path]
+    mov qword [g_sub_argv + 0], r13
+    mov qword [g_sub_argv + 8], 0
+    lea r14, [g_sub_argv]
+    jmp .ctl_init_eng
+
+.ctl_files:
+    // If `contract check <single_sym>` on a stopped native target, delegate to NCMD_CONTRACT
+    cmp qword [rsp + 32], 1
+    jne .ctl_two_files
+    test rbx, rbx
+    jnz .ctl_two_files
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    je .ct_static
+.ctl_two_files:
+    // Expect <kdbg> <binary> [args...]
+    lea rax, [rbx + 1]
+    cmp rax, qword [rsp + 32]
+    jae .ctl_err
+    mov rdi, qword [abs g_sub_argv + rbx*8]
+    lea rsi, [g_work_arena]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .ctl_err
+    lea rdi, [g_ct_kdbg_view]
+    lea rsi, [g_work_arena]
+    mov rdx, rax
+    call kdbg.parse
+    cmp eax, kdbg.KDBG_OK
+    jne .ctl_err
+    lea r12, [g_ct_kdbg_view]
+    inc rbx
+    mov r13, qword [abs g_sub_argv + rbx*8]
+    lea r14, [abs g_sub_argv + rbx*8]
+
+.ctl_init_eng:
+    lea rdi, [g_ct_opts]
+    mov esi, ctt.ContractOpts.SIZE
+    call mem.zero
+    mov rax, qword [rsp + 48]
+    mov qword [g_ct_opts + ctt.ContractOpts.poison_bytes], rax
+    mov dword [g_ct_opts + ctt.ContractOpts.filter_sym], kdbg.KDBG_NONE
+    mov rsi, qword [rsp + 40]
+    test rsi, rsi
+    jnz .ctl_res_sym
+    cmp byte [g_ct_watch_sym], 0
+    je .ctl_go
+    lea rsi, [g_ct_watch_sym]
+.ctl_res_sym:
+    mov rdi, r12
+    call kdbg.find_sym_by_name
+    test rax, rax
+    jz .ctl_go
+    sub rax, qword [r12 + kdbg.KdbgView.syms_ptr]
+    xor edx, edx
+    mov ecx, kdbg.KDBG_SYM_SZ
+    div rcx
+    mov dword [g_ct_opts + ctt.ContractOpts.filter_sym], eax
+
+.ctl_go:
+    lea rdi, [g_ct_engine]
+    mov rsi, r12
+    lea rdx, [g_ct_acts]
+    mov ecx, ctt.CT_MAX_ACTIVATIONS
+    lea r8, [g_ct_finds]
+    mov r9d, ctt.CT_MAX_FINDINGS
+    call ceng.ct_init
+
+    lea rax, [g_work_arena + 524288]
+    mov qword [g_ct_opts + ctt.ContractOpts.work_buf], rax
+    lea rdi, [g_ct_engine]
+    mov rsi, r12
+    mov rdx, r13
+    mov rcx, r14
+    lea r8, [g_ct_opts]
+    call clive.ct_live_run
+    test rax, rax
+    js .ctl_err
+    mov dword [g_ct_has_res], 1
+    lea rdi, [g_ct_engine]
+    call crep.ct_print_report
+    jmp .ct_out_ok
+
+.ct_do_offline:
+    mov rdi, r14
+    mov rsi, qword [rsp + 8]
+    lea rdx, [g_sub_argv]
+    mov ecx, 30
+    lea r8, [g_sub_strbuf]
+    mov r9d, 4096
+    call tokenize_to_cstr_argv
+    cmp rax, 2
+    jb .ctl_err
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [g_work_arena]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .ctl_err
+    lea rdi, [g_ct_kdbg_view]
+    lea rsi, [g_work_arena]
+    mov rdx, rax
+    call kdbg.parse
+    cmp eax, kdbg.KDBG_OK
+    jne .ctl_err
+    lea rdi, [g_ct_opts]
+    mov esi, ctt.ContractOpts.SIZE
+    call mem.zero
+    mov dword [g_ct_opts + ctt.ContractOpts.filter_sym], kdbg.KDBG_NONE
+    lea rax, [g_work_arena + 524288]
+    mov qword [g_ct_opts + ctt.ContractOpts.work_buf], rax
+    lea rdi, [g_ct_engine]
+    lea rsi, [g_ct_kdbg_view]
+    lea rdx, [g_ct_acts]
+    mov ecx, ctt.CT_MAX_ACTIVATIONS
+    lea r8, [g_ct_finds]
+    mov r9d, ctt.CT_MAX_FINDINGS
+    call ceng.ct_init
+    lea rdi, [g_ct_engine]
+    lea rsi, [g_ct_kdbg_view]
+    mov rdx, qword [g_sub_argv + 8]
+    xor ecx, ecx
+    xor r8d, r8d
+    lea r9, [g_ct_opts]
+    call coff.ct_offline_run
+    test rax, rax
+    js .ctl_err
+    mov dword [g_ct_has_res], 1
+    lea rdi, [g_ct_engine]
+    call crep.ct_print_report
+    jmp .ct_out_ok
+
+.ctl_err:
+    lea rdi, [s_ct_err]
+    call io.write_cstr
+.ct_out_ok:
+    xor eax, eax
+.ct_out:
+    add rsp, 64
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
     ret
 
 contract cmd_handle
@@ -6310,6 +7043,1762 @@ cmd_handle:
     mov edi, NCMD_HANDLE
     call exec_native_cmd
     xor eax, eax
+    ret
+
+// ============================================================================
+// Wave 4 Unified Subsystem Command Handlers
+// ============================================================================
+
+contract tokenize_to_cstr_argv
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+// tokenize_to_cstr_argv(args_ptr=rdi, args_end=rsi, out_argv=rdx, max_argv=rcx, str_buf=r8, str_cap=r9) -> rax=argc
+tokenize_to_cstr_argv:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov r12, rdi                    // cur
+    mov r13, rsi                    // end
+    mov r14, rdx                    // out_argv
+    mov r15, rcx                    // max_argv
+    mov rbx, r8                     // str_buf
+    xor r10d, r10d                  // argc = 0
+    xor r11d, r11d                  // str_pos = 0
+.ta_lp:
+    cmp r10, r15
+    jae .ta_done
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok              // rax=tok_ptr, rdx=tok_len, rcx=rest
+    test rdx, rdx
+    jz .ta_done
+    mov r12, rcx
+    lea r8, [r11 + rdx + 1]
+    cmp r8, r9
+    ja .ta_done
+    lea r8, [rbx + r11]
+    mov qword [r14 + r10*8], r8
+    xor ecx, ecx
+.ta_cp:
+    cmp rcx, rdx
+    jae .ta_nul
+    mov sil, byte [rax + rcx]
+    mov byte [r8 + rcx], sil
+    inc rcx
+    jmp .ta_cp
+.ta_nul:
+    mov byte [r8 + rdx], 0
+    lea r11, [r11 + rdx + 1]
+    inc r10
+    jmp .ta_lp
+.ta_done:
+    mov qword [r14 + r10*8], 0
+    mov rax, r10
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Live Single-Step Audit Recorder (_live_rec_start / _live_rec_step / _live_rec_stop) ----
+contract _live_rec_start
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 5120
+    stack_net 0
+end
+_live_rec_start:
+    push rbx
+    push r12
+    sub rsp, 128                    // [rsp+0..63]=KtrWriterCfg
+    mov r12, rdi                    // out_ktr_path cstr
+
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .lrs_err
+    mov eax, dword [g_ctx + kapi.TargetCtx.pid]
+    test eax, eax
+    jle .lrs_err
+
+    // Copy path into g_live_rec_path
+    xor ecx, ecx
+.lrs_cp:
+    cmp ecx, 255
+    jae .lrs_cp_end
+    mov al, byte [r12 + rcx]
+    mov byte [abs g_live_rec_path + rcx], al
+    test al, al
+    jz .lrs_cp_end
+    inc ecx
+    jmp .lrs_cp
+.lrs_cp_end:
+    mov byte [g_live_rec_path + 255], 0
+
+    // Partition g_audit_arena identically to audit_record_run
+    lea rbx, [g_audit_arena]
+    mov rdi, rbx
+    mov esi, aud.AuditState.SIZE
+    call mem.zero
+
+    mov eax, dword [g_ctx + kapi.TargetCtx.pid]
+    mov dword [rbx + aud.AuditState.pid], eax
+    mov dword [rbx + aud.AuditState.cur_source_id], sch.KDBR_SRC_AUDIT
+    lea rax, [rbx + 397312]
+    mov qword [rbx + aud.AuditState.delta_buf], rax
+    mov qword [rbx + aud.AuditState.delta_len], sch.KdbrDeltaChunkHdr.SIZE
+    lea rax, [rbx + 659456]
+    mov qword [rbx + aud.AuditState.lz4_buf], rax
+    lea rax, [rbx + 929792]
+    mov qword [rbx + aud.AuditState.page_tmp], rax
+    lea rax, [rbx + 937984]
+    mov qword [rbx + aud.AuditState.pre_buf], rax
+    lea rax, [rbx + 942080]
+    mov qword [rbx + aud.AuditState.post_buf], rax
+    lea rax, [rbx + 962560]
+    mov qword [rbx + aud.AuditState.xstate_prev], rax
+    lea rax, [rbx + 958464]
+    mov qword [rbx + aud.AuditState.xstate_curr], rax
+    mov qword [rbx + aud.AuditState.kf_interval], 64
+    mov qword [rbx + aud.AuditState.max_steps], 100000
+
+    call aud._audit_discover_xstate_size
+    cmp eax, sch.KDBR_MAX_XSTATE_BYTES
+    jbe .lrs_xs_ok
+    mov eax, sch.KDBR_MAX_XSTATE_BYTES
+.lrs_xs_ok:
+    mov dword [rbx + aud.AuditState.xstate_size], eax
+
+    // Open KTR output file
+    lea rdi, [g_live_rec_path]
+    mov esi, 1                      // O_RDWR | O_CREAT | O_TRUNC
+    call kio.ktr_linux_open
+    test rax, rax
+    js .lrs_err
+    mov qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd], rax
+    mov qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.write_pos], 0
+
+    // Init KtrWriter
+    mov rdi, rsp
+    mov esi, ktrw.KtrWriterCfg.SIZE
+    call mem.zero
+    lea rax, [kio.ktr_linux_io_vtable]
+    mov qword [rsp + ktrw.KtrWriterCfg.io_vtable], rax
+    lea rax, [rbx + aud.AuditState.ktr_file]
+    mov qword [rsp + ktrw.KtrWriterCfg.io_ctx], rax
+    lea rax, [rbx + 4096]
+    mov qword [rsp + ktrw.KtrWriterCfg.ev_buf], rax
+    lea rax, [rbx + 69632]
+    mov qword [rsp + ktrw.KtrWriterCfg.enc_buf], rax
+    mov qword [rsp + ktrw.KtrWriterCfg.enc_cap], 327680
+    mov dword [rsp + ktrw.KtrWriterCfg.ev_cap], 1024
+    mov dword [rsp + ktrw.KtrWriterCfg.codec_mode], kfmt.KTR_CODEC_COLUMNAR
+    lea rdi, [rbx + aud.AuditState.ktr_writer]
+    mov rsi, rsp
+    call ktrw.ktr_writer_init
+    test rax, rax
+    js .lrs_err_close
+
+    // Discover tracked writable pages + snapshot initial GP regs + xstate + keyframe 0
+    mov edi, dword [rbx + aud.AuditState.pid]
+    lea rsi, [rbx + aud.AuditState.tracked_pages]
+    mov edx, sch.KDBR_MAX_TRACKED_PAGES
+    mov rcx, qword [rbx + aud.AuditState.page_tmp]
+    call aud.audit_read_maps
+    mov dword [rbx + aud.AuditState.tracked_cnt], eax
+
+    mov edi, dword [rbx + aud.AuditState.pid]
+    lea rsi, [rbx + aud.AuditState.regs_prev]
+    call ptc.get_regs
+
+    mov rdi, rbx
+    call aud.audit_write_keyframe
+    test rax, rax
+    js .lrs_err_close
+
+    mov dword [g_live_rec_active], 1
+    lea rdi, [s_rec_start_ok]
+    call io.write_cstr
+    lea rdi, [g_live_rec_path]
+    call io.write_cstr
+    call io.write_nl
+    xor eax, eax
+    jmp .lrs_out
+
+.lrs_err_close:
+    mov rdi, qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd]
+    call linux.close
+.lrs_err:
+    mov rax, -1
+.lrs_out:
+    add rsp, 128
+    pop r12
+    pop rbx
+    ret
+
+contract _live_rec_step
+    inputs    none
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 5008
+    stack_net 0
+end
+// _live_rec_step() -> rax = stop_reason from ptc.step_one
+_live_rec_step:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 240                    // [rsp+0..63]=KtrEvent, [rsp+64..95]=X86DecodeCtx, [rsp+96..127]=AuditWriteDesc[2], [rsp+128..143]=insn_bytes, [rsp+144]=step_hdr_off, [rsp+152]=writes_cnt, [rsp+160]=delta_cnt, [rsp+168]=stop_reason
+    lea rbx, [g_audit_arena]
+
+    // Snapshot pre-step regs from g_ctx
+    mov edi, dword [rbx + aud.AuditState.pid]
+    lea rsi, [rbx + aud.AuditState.regs_prev]
+    call ptc.get_regs
+
+    // Read & decode instruction at RIP to detect memory writes
+    mov dword [rsp + 152], 0        // writes_cnt = 0
+    mov edi, dword [rbx + aud.AuditState.pid]
+    mov rsi, qword [rbx + aud.AuditState.regs_prev + pt.UserRegsX64.rip]
+    lea rdx, [rsp + 128]
+    mov ecx, 16
+    call tmem.read_mem
+    test rax, rax
+    jle .lrs_do_step
+    lea rcx, [rsp + 128]
+    mov qword [rsp + 64 + t.X86DecodeCtx.bytes], rcx
+    mov qword [rsp + 64 + t.X86DecodeCtx.avail], rax
+    mov rcx, qword [rbx + aud.AuditState.regs_prev + pt.UserRegsX64.rip]
+    mov qword [rsp + 64 + t.X86DecodeCtx.address], rcx
+    mov byte [rsp + 64 + t.X86DecodeCtx.mode], 64
+    mov byte [rsp + 64 + t.X86DecodeCtx.flags], 0
+    lea rdi, [rsp + 64]
+    lea rsi, [rbx + aud.AuditState.insn]
+    call x86d.x86_decode
+    cmp byte [rbx + aud.AuditState.insn + t.X86Insn.status], t.X86_OK
+    jne .lrs_do_step
+
+    lea rdi, [rbx + aud.AuditState.regs_prev]
+    lea rsi, [rbx + aud.AuditState.insn]
+    lea rdx, [rsp + 96]
+    call aud.audit_detect_writes
+    mov dword [rsp + 152], eax
+
+    // Read pre-images of memory writes
+    xor r14d, r14d
+.lrs_pre_lp:
+    cmp r14d, dword [rsp + 152]
+    jae .lrs_do_step
+    mov rcx, r14
+    shl rcx, 4
+    mov rsi, qword [rsp + 96 + rcx + aud.AuditWriteDesc.addr]
+    mov r15, qword [rsp + 96 + rcx + aud.AuditWriteDesc.len]
+    cmp r15, 64
+    jbe .lrs_pre_rd
+    mov r15d, 64
+.lrs_pre_rd:
+    mov edi, dword [rbx + aud.AuditState.pid]
+    mov rdx, qword [rbx + aud.AuditState.pre_buf]
+    mov rax, r14
+    shl rax, 6
+    add rdx, rax
+    mov rcx, r15
+    call tmem.read_mem
+    inc r14d
+    jmp .lrs_pre_lp
+
+.lrs_do_step:
+    lea rdi, [g_ctx]
+    call ptc.step_one
+    mov qword [rsp + 168], rax      // stop_reason
+
+    // Copy post-step regs
+    mov edi, dword [rbx + aud.AuditState.pid]
+    lea rsi, [rbx + aud.AuditState.regs_curr]
+    call ptc.get_regs
+
+    // Append delta step header (KdbrStepHdrV2, 16 bytes)
+    mov rax, qword [rbx + aud.AuditState.delta_len]
+    mov qword [rsp + 144], rax
+    mov r8, qword [rbx + aud.AuditState.delta_buf]
+    add r8, rax
+    mov rcx, qword [rbx + aud.AuditState.regs_prev + pt.UserRegsX64.rip]
+    mov qword [r8 + sch.KdbrStepHdrV2.pc], rcx
+    mov word [r8 + sch.KdbrStepHdrV2.flags], sch.STEP_FL_RETIRED
+    mov word [r8 + sch.KdbrStepHdrV2.delta_count], 0
+    mov dword [r8 + sch.KdbrStepHdrV2.step_bytes], sch.KdbrStepHdrV2.SIZE
+    add qword [rbx + aud.AuditState.delta_len], sch.KdbrStepHdrV2.SIZE
+    mov dword [rsp + 160], 0        // delta_count = 0
+
+    // Diff GP registers (27 u64 slots in UserRegsX64)
+    xor r14d, r14d
+.lrs_reg_lp:
+    cmp r14d, 27
+    jae .lrs_mem_post
+    mov rax, qword [rbx + aud.AuditState.regs_prev + r14*8]
+    mov rcx, qword [rbx + aud.AuditState.regs_curr + r14*8]
+    cmp rax, rcx
+    je .lrs_reg_nx
+    mov rdi, rbx
+    mov esi, r14d
+    mov rdx, rax
+    // rcx = new_val
+    call aud._audit_append_delta_reg
+    inc dword [rsp + 160]
+.lrs_reg_nx:
+    inc r14d
+    jmp .lrs_reg_lp
+
+.lrs_mem_post:
+    // Diff predicted memory writes + emit EVT_MEM_WRITE
+    xor r14d, r14d
+.lrs_mp_lp:
+    cmp r14d, dword [rsp + 152]
+    jae .lrs_step_ev
+    mov rcx, r14
+    shl rcx, 4
+    mov r12, qword [rsp + 96 + rcx + aud.AuditWriteDesc.addr]
+    mov r15, qword [rsp + 96 + rcx + aud.AuditWriteDesc.len]
+    cmp r15, 64
+    jbe .lrs_mp_rd
+    mov r15d, 64
+.lrs_mp_rd:
+    mov edi, dword [rbx + aud.AuditState.pid]
+    mov rsi, r12
+    mov rdx, qword [rbx + aud.AuditState.post_buf]
+    mov rax, r14
+    shl rax, 6
+    add rdx, rax
+    mov rcx, r15
+    call tmem.read_mem
+    test rax, rax
+    jle .lrs_mp_nx
+    mov r15, rax
+
+    // Append memory delta (pre_ptr, post_ptr, mem_flags=0)
+    mov rdi, rbx
+    mov rsi, r12
+    mov rdx, r15
+    mov rcx, qword [rbx + aud.AuditState.pre_buf]
+    mov r8, qword [rbx + aud.AuditState.post_buf]
+    mov rax, r14
+    shl rax, 6
+    add rcx, rax
+    add r8, rax
+    xor r9d, r9d
+    call aud._audit_append_delta_mem
+    inc dword [rsp + 160]
+
+    // Emit EVT_MEM_ACCESS (write) for KIDX last_write
+    mov rdi, rsp
+    mov esi, ev.KtrEvent.SIZE
+    call mem.zero
+    mov word [rsp + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
+    mov word [rsp + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_COMPLETED | ev.EVID_MEM_WRITE
+    mov dword [rsp + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+    mov rax, qword [rbx + aud.AuditState.next_seq]
+    mov qword [rsp + ev.KtrEvent.source_seq], rax
+    inc qword [rbx + aud.AuditState.next_seq]
+    mov rax, qword [rbx + aud.AuditState.step_idx]
+    mov qword [rsp + ev.KtrEvent.local_tick], rax
+    shl rax, 32
+    or rax, r15                     // low32 = write size in bytes, high32 = step_idx
+    mov qword [rsp + ev.KtrEvent.aux], rax
+    mov eax, dword [rbx + aud.AuditState.pid]
+    mov dword [rsp + ev.KtrEvent.actor_id], eax
+    mov dword [rsp + ev.KtrEvent.addr_space_id], ev.ADDR_SPACE_CPU_VIRT
+    mov rax, qword [rbx + aud.AuditState.regs_prev + pt.UserRegsX64.rip]
+    mov qword [rsp + ev.KtrEvent.pc], rax
+    mov qword [rsp + ev.KtrEvent.addr], r12
+    mov r8, qword [rbx + aud.AuditState.post_buf]
+    mov rax, r14
+    shl rax, 6
+    mov rax, qword [r8 + rax]
+    mov qword [rsp + ev.KtrEvent.value], rax
+    lea rdi, [rbx + aud.AuditState.ktr_writer]
+    mov rsi, rsp
+    call ktrw.ktr_writer_append_event
+.lrs_mp_nx:
+    inc r14d
+    jmp .lrs_mp_lp
+
+.lrs_step_ev:
+    // Patch delta_count and step_bytes in KdbrStepHdrV2
+    mov rax, qword [rsp + 144]
+    mov r8, qword [rbx + aud.AuditState.delta_buf]
+    mov ecx, dword [rsp + 160]
+    mov word [r8 + rax + sch.KdbrStepHdrV2.delta_count], cx
+    mov rcx, qword [rbx + aud.AuditState.delta_len]
+    sub rcx, rax
+    mov dword [r8 + rax + sch.KdbrStepHdrV2.step_bytes], ecx
+
+    // Track delta chunk step bounds
+    cmp dword [rbx + aud.AuditState.delta_steps], 0
+    jne .lrs_ds_inc
+    mov rax, qword [rbx + aud.AuditState.step_idx]
+    mov qword [rbx + aud.AuditState.delta_first_step], rax
+.lrs_ds_inc:
+    mov rax, qword [rbx + aud.AuditState.step_idx]
+    mov qword [rbx + aud.AuditState.delta_last_step], rax
+    inc dword [rbx + aud.AuditState.delta_steps]
+
+    // Emit EVT_CPU_INSN
+    mov rdi, rsp
+    mov esi, ev.KtrEvent.SIZE
+    call mem.zero
+    mov word [rsp + ev.KtrEvent.kind], ev.EVT_CPU_INSN
+    mov word [rsp + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_RETIRED
+    mov dword [rsp + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
+    mov rax, qword [rbx + aud.AuditState.next_seq]
+    mov qword [rsp + ev.KtrEvent.source_seq], rax
+    inc qword [rbx + aud.AuditState.next_seq]
+    mov rax, qword [rbx + aud.AuditState.step_idx]
+    mov qword [rsp + ev.KtrEvent.local_tick], rax
+    mov qword [rsp + ev.KtrEvent.aux], rax
+    mov eax, dword [rbx + aud.AuditState.pid]
+    mov dword [rsp + ev.KtrEvent.actor_id], eax
+    mov dword [rsp + ev.KtrEvent.addr_space_id], ev.ADDR_SPACE_CPU_VIRT
+    mov rax, qword [rbx + aud.AuditState.regs_prev + pt.UserRegsX64.rip]
+    mov qword [rsp + ev.KtrEvent.pc], rax
+    lea rdi, [rbx + aud.AuditState.ktr_writer]
+    mov rsi, rsp
+    call ktrw.ktr_writer_append_event
+
+    inc qword [rbx + aud.AuditState.step_idx]
+
+.lrs_done:
+    mov rax, qword [rsp + 168]
+    add rsp, 240
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract _live_rec_stop
+    inputs    none
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 4864
+    stack_net 0
+end
+_live_rec_stop:
+    push rbx
+    cmp dword [g_live_rec_active], 0
+    je .lrst_none
+    lea rbx, [g_audit_arena]
+    mov rdi, rbx
+    call aud.audit_flush_deltas
+    lea rdi, [rbx + aud.AuditState.ktr_writer]
+    call ktrw.ktr_writer_finish
+    mov rdi, qword [rbx + aud.AuditState.ktr_file + kio.KtrLinuxFile.fd]
+    call linux.close
+    mov dword [g_live_rec_active], 0
+
+    lea rdi, [s_rec_stop_ok]
+    call io.write_cstr
+    mov rdi, qword [rbx + aud.AuditState.step_idx]
+    call io.write_dec64
+    lea rdi, [s_sp_file]
+    call io.write_cstr
+    lea rdi, [g_live_rec_path]
+    call io.write_cstr
+    call io.write_nl
+
+    // Automatically open recorded trace into g_rev_sess at final step
+    cmp dword [g_rev_open], 0
+    je .lrst_open
+    lea rdi, [g_rev_sess]
+    call ctrl.ctrl_close
+    mov dword [g_rev_open], 0
+.lrst_open:
+    lea rdi, [g_rev_sess]
+    lea rsi, [g_live_rec_path]
+    lea rdx, [g_rev_arena]
+    mov ecx, ctrl.CTRL_MIN_ARENA
+    call ctrl.ctrl_open
+    test rax, rax
+    js .lrst_ok
+    mov dword [g_rev_open], 1
+    mov rsi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.total_steps]
+    test rsi, rsi
+    jz .lrst_ok
+    dec rsi
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    call rev.rev_goto
+.lrst_ok:
+    xor eax, eax
+    pop rbx
+    ret
+.lrst_none:
+    lea rdi, [s_rec_not_active]
+    call io.write_cstr
+    xor eax, eax
+    pop rbx
+    ret
+
+// ---- Replay / Record / Reverse / RR Commands ----
+contract cmd_record
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 5760
+    stack_net 0
+end
+cmd_record:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 128                    // [rsp+0..63]=AuditCfg, [rsp+64..119]=AuditStats
+    mov r12, rdi
+    mov r13, rsi
+    call clip.next_tok
+    test rdx, rdx
+    jz .rec_usage
+    mov rbx, rcx                    // rest
+
+    // "start [file.ktr]"
+    push rax
+    push rdx
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [s_sub_start]
+    call tok_is
+    test rax, rax
+    jnz .rec_start
+
+    // "stop"
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [s_sub_stop]
+    call tok_is
+    test rax, rax
+    jnz .rec_stop
+    add rsp, 16
+
+    // Batch mode: record <out.ktr> -- <prog> [args...]
+    mov rdi, r12
+    mov rsi, r13
+    lea rdx, [g_sub_argv]
+    mov ecx, 30
+    lea r8, [g_sub_strbuf]
+    mov r9d, 4096
+    call tokenize_to_cstr_argv
+    cmp rax, 2
+    jb .rec_usage
+    mov r12, rax                    // argc
+    mov rdi, rsp
+    mov esi, aud.AuditCfg.SIZE
+    call mem.zero
+    mov rax, qword [g_sub_argv + 0]
+    mov qword [rsp + aud.AuditCfg.out_ktr_path], rax
+    mov ebx, 1
+    mov rdi, qword [g_sub_argv + 8]
+    lea rsi, [s_dashdash]
+    call str.eq
+    test rax, rax
+    jz .rec_b_go
+    mov ebx, 2
+    cmp rbx, r12
+    jae .rec_usage
+.rec_b_go:
+    mov rax, qword [abs g_sub_argv + rbx*8]
+    mov qword [rsp + aud.AuditCfg.prog_path], rax
+    lea rax, [abs g_sub_argv + rbx*8]
+    mov qword [rsp + aud.AuditCfg.argv], rax
+    mov rax, qword [g_ctx + kapi.TargetCtx.envp]
+    mov qword [rsp + aud.AuditCfg.envp], rax
+    lea rax, [g_audit_arena]
+    mov qword [rsp + aud.AuditCfg.work_buf], rax
+    mov qword [rsp + aud.AuditCfg.work_cap], 1048576
+    mov rdi, rsp
+    lea rsi, [rsp + 64]
+    call aud.audit_record_run
+    test rax, rax
+    js .rec_err
+    lea rdi, [s_rec_ok]
+    call io.write_cstr
+    mov rdi, qword [rsp + 64 + aud.AuditStats.steps]
+    call io.write_dec64
+    call io.write_nl
+    // Open recorded trace automatically
+    cmp dword [g_rev_open], 0
+    je .rec_b_open
+    lea rdi, [g_rev_sess]
+    call ctrl.ctrl_close
+    mov dword [g_rev_open], 0
+.rec_b_open:
+    lea rdi, [g_rev_sess]
+    mov rsi, qword [rsp + aud.AuditCfg.out_ktr_path]
+    lea rdx, [g_rev_arena]
+    mov ecx, ctrl.CTRL_MIN_ARENA
+    call ctrl.ctrl_open
+    test rax, rax
+    js .rec_ok
+    mov dword [g_rev_open], 1
+    jmp .rec_ok
+
+.rec_start:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    lea rdx, [g_sub_argv]
+    mov ecx, 2
+    lea r8, [g_sub_strbuf]
+    mov r9d, 512
+    call tokenize_to_cstr_argv
+    lea rdi, [s_def_rec_ktr]
+    test rax, rax
+    jz .rec_st_go
+    mov rdi, qword [g_sub_argv + 0]
+.rec_st_go:
+    call _live_rec_start
+    test rax, rax
+    js .rec_err
+    jmp .rec_ok
+
+.rec_stop:
+    add rsp, 16
+    call _live_rec_stop
+    jmp .rec_ok
+
+.rec_usage:
+    lea rdi, [s_rec_usage]
+    call io.write_cstr
+    jmp .rec_ok
+.rec_err:
+    lea rdi, [s_rec_err]
+    call io.write_cstr
+.rec_ok:
+    xor eax, eax
+    add rsp, 128
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_open
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2048
+    stack_net 0
+end
+cmd_open:
+    lea rdx, [g_sub_argv]
+    mov ecx, 2
+    lea r8, [g_sub_strbuf]
+    mov r9d, 512
+    call tokenize_to_cstr_argv
+    test rax, rax
+    jz .op_err
+    cmp dword [g_rev_open], 0
+    je .op_go
+    lea rdi, [g_rev_sess]
+    call ctrl.ctrl_close
+    mov dword [g_rev_open], 0
+.op_go:
+    lea rdi, [g_rev_sess]
+    mov rsi, qword [g_sub_argv + 0]
+    lea rdx, [g_rev_arena]
+    mov ecx, ctrl.CTRL_MIN_ARENA
+    call ctrl.ctrl_open
+    test rax, rax
+    js .op_err
+    mov dword [g_rev_open], 1
+    lea rdi, [s_open_ok]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.total_steps]
+    call io.write_dec64
+    call io.write_nl
+    xor eax, eax
+    ret
+.op_err:
+    lea rdi, [s_open_err]
+    call io.write_cstr
+    xor eax, eax
+    ret
+
+contract cmd_rsi
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2688
+    stack_net 0
+end
+cmd_rsi:
+    push rbx
+    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
+    mov ebx, 1
+    call clip.next_tok
+    test rdx, rdx
+    jz .rsi_go
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .rsi_go
+    test rax, rax
+    jz .rsi_go
+    mov rbx, rax
+.rsi_go:
+    // If RSP target is active and no local KTR is open (or RSP supports reverse step), forward 'bs'
+    lea rax, [g_rsp_ops]
+    cmp qword [g_target + ct.TargetHandle.ops], rax
+    jne .rsi_local
+    cmp dword [g_rev_open], 0
+    je .rsi_rsp
+    lea rdi, [g_rsp_ad]
+    call arsp.rsp_caps
+    test rax, ct.TCAP_REVERSE_STEP
+    jz .rsi_local
+.rsi_rsp:
+    lea rdi, [g_rsp_ad]
+    mov rsi, rsp
+    call arsp.rsp_adapter_reverse_step
+    test rax, rax
+    js .rsi_err
+    dec rbx
+    jnz .rsi_rsp
+    mov rdi, rsp
+    call report_remote_stop
+    jmp .rsi_ok
+.rsi_local:
+    cmp dword [g_rev_open], 0
+    je .rsi_no_tr
+.rsi_lp:
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    call rev.rev_step_backward
+    test rax, rax
+    js .rsi_err
+    dec rbx
+    jnz .rsi_lp
+    lea rdi, [s_rsi_ok]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_step]
+    call io.write_dec64
+    lea rdi, [s_sp_pc]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_regs + pt.UserRegsX64.rip]
+    call io.write_hex64
+    call io.write_nl
+    jmp .rsi_ok
+.rsi_no_tr:
+    lea rdi, [s_no_rev_trace]
+    call io.write_cstr
+    jmp .rsi_ok
+.rsi_err:
+    lea rdi, [s_rev_err]
+    call io.write_cstr
+.rsi_ok:
+    xor eax, eax
+    add rsp, 56
+    pop rbx
+    ret
+
+contract cmd_rc
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2688
+    stack_net 0
+end
+cmd_rc:
+    sub rsp, 64                     // [rsp+0..47]=TargetStopInfo, [rsp+48]=reason, [rsp+56]=bp_id
+    lea rax, [g_rsp_ops]
+    cmp qword [g_target + ct.TargetHandle.ops], rax
+    jne .rc_local
+    cmp dword [g_rev_open], 0
+    je .rc_rsp
+    lea rdi, [g_rsp_ad]
+    call arsp.rsp_caps
+    test rax, ct.TCAP_REVERSE_CONT
+    jz .rc_local
+.rc_rsp:
+    lea rdi, [g_rsp_ad]
+    mov rsi, rsp
+    call arsp.rsp_adapter_reverse_continue
+    test rax, rax
+    js .rc_err
+    mov rdi, rsp
+    call report_remote_stop
+    jmp .rc_ok
+.rc_local:
+    cmp dword [g_rev_open], 0
+    je .rc_no_tr
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    lea rsi, [rsp + 48]
+    lea rdx, [rsp + 56]
+    call rev.rev_continue_backward
+    test rax, rax
+    js .rc_nf
+    lea rdi, [s_rc_ok]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_step]
+    call io.write_dec64
+    lea rdi, [s_sp_pc]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_regs + pt.UserRegsX64.rip]
+    call io.write_hex64
+    call io.write_nl
+    jmp .rc_ok
+.rc_nf:
+    lea rdi, [s_rc_nf]
+    call io.write_cstr
+    jmp .rc_ok
+.rc_no_tr:
+    lea rdi, [s_no_rev_trace]
+    call io.write_cstr
+    jmp .rc_ok
+.rc_err:
+    lea rdi, [s_rev_err]
+    call io.write_cstr
+.rc_ok:
+    xor eax, eax
+    add rsp, 64
+    ret
+
+contract cmd_last_write
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1536
+    stack_net 0
+end
+cmd_last_write:
+    sub rsp, 80                     // [rsp+0..63]=KtrEvent, [rsp+64]=out_step_u64
+    cmp dword [g_rev_open], 0
+    je .lw_no_tr
+    call clip.next_tok
+    test rdx, rdx
+    jz .lw_err
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .lw_err
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    lea rsi, [g_rev_sess + ctrl.RevSession.kidx_rdr]
+    mov rdx, rax                    // target_addr
+    mov rcx, qword [g_rev_sess + ctrl.RevSession.ev_buf]
+    mov r8, rsp                     // out_event_64 (KtrEvent*)
+    lea r9, [rsp + 64]              // out_step_u64*
+    call rev.rev_last_write
+    test rax, rax
+    js .lw_nf
+    lea rdi, [s_lw_ok]
+    call io.write_cstr
+    mov rdi, qword [rsp + 64]
+    call io.write_dec64
+    lea rdi, [s_sp_pc]
+    call io.write_cstr
+    mov rdi, qword [rsp + ev.KtrEvent.pc]
+    call io.write_hex64
+    lea rdi, [s_sp_val]
+    call io.write_cstr
+    mov rdi, qword [rsp + ev.KtrEvent.value]
+    call io.write_hex64
+    call io.write_nl
+    jmp .lw_ok
+.lw_nf:
+    lea rdi, [s_lw_nf]
+    call io.write_cstr
+    jmp .lw_ok
+.lw_no_tr:
+    lea rdi, [s_no_rev_trace]
+    call io.write_cstr
+    jmp .lw_ok
+.lw_err:
+    lea rdi, [s_rev_err]
+    call io.write_cstr
+.lw_ok:
+    xor eax, eax
+    add rsp, 80
+    ret
+
+contract cmd_goto
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1536
+    stack_net 0
+end
+cmd_goto:
+    cmp dword [g_rev_open], 0
+    je .gt_no_tr
+    call clip.next_tok
+    test rdx, rdx
+    jz .gt_err
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .gt_err
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    mov rsi, rax
+    call rev.rev_goto
+    test rax, rax
+    js .gt_err
+    lea rdi, [s_goto_ok]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_step]
+    call io.write_dec64
+    lea rdi, [s_sp_pc]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_regs + pt.UserRegsX64.rip]
+    call io.write_hex64
+    call io.write_nl
+    xor eax, eax
+    ret
+.gt_no_tr:
+    lea rdi, [s_no_rev_trace]
+    call io.write_cstr
+    xor eax, eax
+    ret
+.gt_err:
+    lea rdi, [s_rev_err]
+    call io.write_cstr
+    xor eax, eax
+    ret
+
+contract cmd_when
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
+    stack_net 0
+end
+cmd_when:
+    cmp dword [g_rev_open], 0
+    je .wh_no_tr
+    lea rdi, [s_when_ok]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_step]
+    call io.write_dec64
+    lea rdi, [s_u_slash]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.total_steps]
+    call io.write_dec64
+    lea rdi, [s_sp_pc]
+    call io.write_cstr
+    mov rdi, qword [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.cur_regs + pt.UserRegsX64.rip]
+    call io.write_hex64
+    call io.write_nl
+    xor eax, eax
+    ret
+.wh_no_tr:
+    lea rdi, [s_no_rev_trace]
+    call io.write_cstr
+    xor eax, eax
+    ret
+
+contract cmd_verify
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1024
+    stack_net 0
+end
+cmd_verify:
+    sub rsp, 32
+    cmp dword [g_rev_open], 0
+    je .vf_no_tr
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    mov rsi, qword [g_rev_sess + ctrl.RevSession.oracle_buf]
+    mov rdx, qword [g_rev_sess + ctrl.RevSession.oracle_cap]
+    xor ecx, ecx
+    mov r8, rsp
+    call ver.rev_verify_roundtrip
+    test rax, rax
+    js .vf_fail
+    mov qword [rsp + 24], rax
+    lea rdi, [s_verify_ok]
+    call io.write_cstr
+    mov rdi, qword [rsp + 24]
+    call io.write_dec64
+    call io.write_nl
+    jmp .vf_ok
+.vf_no_tr:
+    lea rdi, [s_no_rev_trace]
+    call io.write_cstr
+    jmp .vf_ok
+.vf_fail:
+    lea rdi, [s_verify_fail]
+    call io.write_cstr
+.vf_ok:
+    xor eax, eax
+    add rsp, 32
+    ret
+
+// ---- RR (Native Replay) Command ----
+contract cmd_rr
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 16384
+    stack_net 0
+end
+cmd_rr:
+    push rbx
+    push r12
+    push r13
+    lea rdx, [g_sub_argv]
+    mov ecx, 30
+    lea r8, [g_sub_strbuf]
+    mov r9d, 4096
+    call tokenize_to_cstr_argv
+    cmp rax, 2
+    jb .rr_usage
+    mov r12, rax                    // argc
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_record]
+    call str.eq
+    test rax, rax
+    jnz .rr_rec
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_replay]
+    call str.eq
+    test rax, rax
+    jnz .rr_rep
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [c_check]
+    call str.eq
+    test rax, rax
+    jnz .rr_chk
+    jmp .rr_usage
+
+.rr_rec:
+    cmp r12, 3
+    jb .rr_usage
+    mov ebx, 2
+    mov rdi, qword [g_sub_argv + 16]
+    lea rsi, [s_dashdash]
+    call str.eq
+    test rax, rax
+    jz .rr_rec_go
+    mov ebx, 3
+    cmp rbx, r12
+    jae .rr_usage
+.rr_rec_go:
+    lea r13, [g_rr_rec]
+    lea rax, [g_work_arena]
+    mov qword [r13 + rrec.RrRecState.ev_buf], rax
+    lea rax, [g_work_arena + 1048576]
+    mov qword [r13 + rrec.RrRecState.enc_buf], rax
+    lea rax, [g_work_arena + 3145728]
+    mov qword [r13 + rrec.RrRecState.mem_buf], rax
+    lea rax, [g_work_arena + 4194304]
+    mov qword [r13 + rrec.RrRecState.pack_buf], rax
+    mov rdi, r13
+    mov rsi, qword [g_sub_argv + 8]
+    lea rdx, [abs g_sub_argv + rbx*8]
+    mov rcx, r12
+    sub rcx, rbx
+    call rrec.rr_record
+    jmp .rr_ok
+
+.rr_rep:
+    mov r13, -1
+    cmp r12, 4
+    jb .rr_rep_go
+    mov rdi, qword [g_sub_argv + 16]
+    lea rsi, [s_opt_to]
+    call str.eq
+    test rax, rax
+    jz .rr_rep_go
+    mov rdi, qword [g_sub_argv + 24]
+    call str.len
+    mov rsi, rax
+    mov rdi, qword [g_sub_argv + 24]
+    call clip.parse_u64
+    test rdx, rdx
+    jz .rr_rep_go
+    mov r13, rax
+.rr_rep_go:
+    lea rbx, [g_rr_rep]
+    lea rax, [g_work_arena + 1048576]
+    mov qword [rbx + rrep.RrRepState.scratch_buf], rax
+    mov rdi, rbx
+    mov rsi, qword [g_sub_argv + 8]
+    mov rdx, r13
+    call rrep.rr_replay
+    jmp .rr_ok
+
+.rr_chk:
+    lea rbx, [g_rr_rep]
+    lea rax, [g_work_arena + 1048576]
+    mov qword [rbx + rrep.RrRepState.scratch_buf], rax
+    mov rdi, rbx
+    mov rsi, qword [g_sub_argv + 8]
+    call rrep.rr_check
+    jmp .rr_ok
+
+.rr_usage:
+    lea rdi, [s_rr_usage]
+    call io.write_cstr
+.rr_ok:
+    xor eax, eax
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Perf Command (perf stat|report|export) ----
+contract cmd_perf
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 8192
+    stack_net 0
+end
+cmd_perf:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 64                     // [rsp+0]=core_only, [rsp+8]=wstatus, [rsp+16]=in_ktr, [rsp+24]=kdbg_path, [rsp+32]=bin_path
+    lea rdx, [g_sub_argv]
+    mov ecx, 30
+    lea r8, [g_sub_strbuf]
+    mov r9d, 4096
+    call tokenize_to_cstr_argv
+    test rax, rax
+    jz .pf_usage
+    mov r12, rax                    // argc
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_stat]
+    call str.eq
+    test rax, rax
+    jnz .pf_stat
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_report]
+    call str.eq
+    test rax, rax
+    jnz .pf_report
+    jmp .pf_usage
+
+.pf_stat:
+    mov qword [rsp + 0], 0          // core_only = 0
+    mov ebx, 1
+.pfs_opt:
+    cmp rbx, r12
+    jae .pf_usage
+    mov r14, qword [abs g_sub_argv + rbx*8]
+    mov rdi, r14
+    lea rsi, [s_dashdash]
+    call str.eq
+    test rax, rax
+    jnz .pfs_dd
+    mov rdi, r14
+    lea rsi, [s_opt_core_only]
+    call str.eq
+    test rax, rax
+    jz .pfs_run
+    mov qword [rsp + 0], 1
+    inc rbx
+    jmp .pfs_opt
+.pfs_dd:
+    inc rbx
+    cmp rbx, r12
+    jae .pf_usage
+.pfs_run:
+    mov rdi, qword [abs g_sub_argv + rbx*8]
+    lea rsi, [abs g_sub_argv + rbx*8]
+    mov rdx, qword [g_ctx + kapi.TargetCtx.envp]
+    call pfsys.perf_spawn_stopped
+    test rax, rax
+    js .pf_err
+    mov r15, rax
+
+    lea rdi, [g_perf_grp]
+    mov rsi, r15
+    mov rdx, qword [rsp + 0]
+    call pfring.perf_stat_open_group
+    lea rdi, [g_perf_grp]
+    call pfring.perf_stat_enable
+    mov edi, pabi.PTRACE_DETACH
+    mov rsi, r15
+    xor edx, edx
+    xor ecx, ecx
+    call pfsys.sys_ptrace
+    mov rdi, r15
+    lea rsi, [rsp + 8]
+    xor edx, edx
+    xor ecx, ecx
+    call pfsys.sys_wait4
+    lea rdi, [g_perf_grp]
+    call pfring.perf_stat_disable
+    lea rdi, [g_perf_grp]
+    call pfring.perf_stat_read_group
+    lea rdi, [g_perf_grp]
+    call pfring.perf_stat_close_group
+
+    // Print counter table
+    lea rdi, [s_perf_hdr]
+    call io.write_cstr
+    xor ebx, ebx
+    mov r13d, dword [g_perf_grp + pabi.PerfStatGroup.count]
+.pfs_pr:
+    cmp ebx, r13d
+    jae .pf_ok
+    imul rax, rbx, pabi.PerfCounterSlot.SIZE
+    lea r14, [g_perf_grp + pabi.PerfStatGroup.slots]
+    add r14, rax
+    cmp dword [r14 + pabi.PerfCounterSlot.available], 0
+    je .pfs_pr_nx
+    lea rdi, [s_u_sp2]
+    call io.write_cstr
+    mov edi, dword [r14 + pabi.PerfCounterSlot.counter_id]
+    call io.write_dec64
+    lea rdi, [s_u_eq]
+    call io.write_cstr
+    mov rdi, qword [r14 + pabi.PerfCounterSlot.scaled_value]
+    call io.write_dec64
+    call io.write_nl
+.pfs_pr_nx:
+    inc ebx
+    jmp .pfs_pr
+
+.pf_report:
+    mov qword [rsp + 16], 0
+    mov qword [rsp + 24], 0
+    mov qword [rsp + 32], 0
+    mov ebx, 1
+.pfr_opt:
+    cmp rbx, r12
+    jae .pfr_run
+    mov r14, qword [abs g_sub_argv + rbx*8]
+    mov rdi, r14
+    lea rsi, [s_opt_i]
+    call str.eq
+    test rax, rax
+    jnz .pfr_i
+    mov rdi, r14
+    lea rsi, [s_opt_kdbg]
+    call str.eq
+    test rax, rax
+    jnz .pfr_kdbg
+    mov qword [rsp + 16], r14
+    inc rbx
+    jmp .pfr_opt
+.pfr_i:
+    inc rbx
+    cmp rbx, r12
+    jae .pf_usage
+    mov rax, qword [abs g_sub_argv + rbx*8]
+    mov qword [rsp + 16], rax
+    inc rbx
+    jmp .pfr_opt
+.pfr_kdbg:
+    inc rbx
+    cmp rbx, r12
+    jae .pf_usage
+    mov rax, qword [abs g_sub_argv + rbx*8]
+    mov qword [rsp + 24], rax
+    inc rbx
+    jmp .pfr_opt
+.pfr_run:
+    mov rdi, qword [rsp + 16]
+    test rdi, rdi
+    jz .pf_usage
+    mov rsi, qword [rsp + 24]
+    mov rdx, qword [rsp + 32]
+    lea rcx, [g_work_arena]
+    mov r8d, 4194304
+    call pfrep.perf_report_run
+    jmp .pf_ok
+
+.pf_usage:
+    lea rdi, [s_perf_usage]
+    call io.write_cstr
+    jmp .pf_ok
+.pf_err:
+    lea rdi, [s_perf_err]
+    call io.write_cstr
+.pf_ok:
+    xor eax, eax
+    add rsp, 64
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Diff Command (diff record-x64|record-a64|align|trace|gpu|report) ----
+contract cmd_diff
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 8192
+    stack_net 0
+end
+cmd_diff:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 32
+    lea rdx, [g_sub_argv]
+    mov ecx, 30
+    lea r8, [g_sub_strbuf]
+    mov r9d, 4096
+    call tokenize_to_cstr_argv
+    test rax, rax
+    jz .df_usage
+    mov r12, rax
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_rx64]
+    call str.eq
+    test rax, rax
+    jnz .df_rx64
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_align]
+    call str.eq
+    test rax, rax
+    jnz .df_trace
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_trace]
+    call str.eq
+    test rax, rax
+    jnz .df_trace
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_gpu]
+    call str.eq
+    test rax, rax
+    jnz .df_gpu
+
+    mov rdi, qword [g_sub_argv + 0]
+    lea rsi, [s_sub_report]
+    call str.eq
+    test rax, rax
+    jnz .df_rep
+    jmp .df_usage
+
+.df_rx64:
+    cmp r12, 3
+    jb .df_usage
+    lea rdi, [g_work_arena]
+    mov rsi, qword [g_sub_argv + 8]
+    mov rdx, qword [g_sub_argv + 16]
+    lea rcx, [g_sub_argv + 16]
+    mov r8d, 50000
+    call tx64.trace_record_x64
+    test rax, rax
+    js .df_err
+    mov qword [rsp + 0], rax
+    lea rdi, [s_rec_ok]
+    call io.write_cstr
+    mov rdi, qword [rsp + 0]
+    call io.write_dec64
+    call io.write_nl
+    jmp .df_ok
+
+.df_trace:
+    cmp r12, 5
+    jb .df_usage
+    // Load kdbg_a (+0, 512K), ktr_a (+512K, 1M), kdbg_b (+1536K, 512K), ktr_b (+2M, 1M)
+    mov rdi, qword [g_sub_argv + 8]
+    lea rsi, [g_work_arena]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .df_err
+    lea rdi, [g_diff_view_a]
+    lea rsi, [g_work_arena]
+    mov rdx, rax
+    call kdbg.parse
+    cmp eax, kdbg.KDBG_OK
+    jne .df_err
+
+    mov rdi, qword [g_sub_argv + 16]
+    lea rsi, [g_work_arena + 524288]
+    mov edx, 1048576
+    call io.read_file
+    test rdx, rdx
+    jz .df_err
+    mov qword [rsp + 0], rax
+
+    mov rdi, qword [g_sub_argv + 24]
+    lea rsi, [g_work_arena + 1572864]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .df_err
+    lea rdi, [g_diff_view_b]
+    lea rsi, [g_work_arena + 1572864]
+    mov rdx, rax
+    call kdbg.parse
+    cmp eax, kdbg.KDBG_OK
+    jne .df_err
+
+    mov rdi, qword [g_sub_argv + 32]
+    lea rsi, [g_work_arena + 2097152]
+    mov edx, 1048576
+    call io.read_file
+    test rdx, rdx
+    jz .df_err
+    mov qword [rsp + 8], rax
+
+    lea rdi, [g_diff_view_a]
+    lea rsi, [g_work_arena + 524288]
+    mov rdx, qword [rsp + 0]
+    lea rcx, [g_work_arena + 3145728]
+    mov r8d, dft.DIFF_MAX_ANCHORS
+    xor r9d, r9d
+    call daln.diff_extract_anchors
+    mov qword [rsp + 16], rax
+
+    lea rdi, [g_diff_view_b]
+    lea rsi, [g_work_arena + 2097152]
+    mov rdx, qword [rsp + 8]
+    lea rcx, [g_work_arena + 3670016]
+    mov r8d, dft.DIFF_MAX_ANCHORS
+    xor r9d, r9d
+    call daln.diff_extract_anchors
+    mov rcx, rax
+
+    lea rdi, [g_work_arena + 3145728]
+    mov rsi, qword [rsp + 16]
+    lea rdx, [g_work_arena + 3670016]
+    lea r8, [g_diff_res]
+    lea r9, [g_diff_events]
+    call daln.diff_compare
+    mov dword [g_diff_has_res], 1
+    jmp .df_rep
+
+.df_gpu:
+    cmp r12, 4
+    jb .df_usage
+    mov rdi, qword [g_sub_argv + 8]
+    lea rsi, [g_work_arena]
+    mov edx, 524288
+    call io.read_file
+    test rdx, rdx
+    jz .df_err
+    mov qword [rsp + 0], rax
+    mov rdi, qword [g_sub_argv + 16]
+    lea rsi, [g_work_arena + 524288]
+    mov edx, 65536
+    call io.read_file
+    test rdx, rdx
+    jz .df_err
+    mov qword [rsp + 8], rax
+    mov rdi, qword [g_sub_argv + 24]
+    lea rsi, [g_work_arena + 589824]
+    mov edx, 65536
+    call io.read_file
+    test rdx, rdx
+    jz .df_err
+    mov qword [rsp + 16], rax
+
+    // Parse RDNA2 & RDNA3 PM4 streams into packet arrays at +655360 and +1179648
+    lea rdi, [g_work_arena]
+    mov esi, 1                      // GEN_RDNA2
+    lea rdx, [g_work_arena + 524288]
+    mov rcx, qword [rsp + 8]
+    lea r8, [g_work_arena + 655360]
+    mov r9d, 512
+    call gdiff.gpu_parse_stream
+    mov qword [rsp + 0], rax        // cnt_r2
+
+    lea rdi, [g_work_arena]
+    mov esi, 2                      // GEN_RDNA3
+    lea rdx, [g_work_arena + 589824]
+    mov rcx, qword [rsp + 16]
+    lea r8, [g_work_arena + 1179648]
+    mov r9d, 512
+    call gdiff.gpu_parse_stream
+    mov r8, rax                     // cnt_r3
+
+    lea rdi, [g_work_arena]
+    lea rsi, [g_work_arena + 655360]
+    mov rdx, qword [rsp + 0]
+    lea rcx, [g_work_arena + 1179648]
+    xor r9d, r9d
+    call gdiff.gpu_diff_streams
+    mov ecx, dword [rsp + 0]
+    mov dword [g_diff_res + dft.DiffResult.aligned_cnt], ecx
+    mov dword [g_diff_res + dft.DiffResult.diverged], eax
+    mov dword [g_diff_has_res], 1
+
+.df_rep:
+    cmp dword [g_diff_has_res], 0
+    je .df_nores
+    lea rdi, [s_diff_sum]
+    call io.write_cstr
+    mov edi, dword [g_diff_res + dft.DiffResult.aligned_cnt]
+    call io.write_dec64
+    lea rdi, [s_diff_div]
+    call io.write_cstr
+    mov edi, dword [g_diff_res + dft.DiffResult.diverged]
+    call io.write_dec64
+    call io.write_nl
+    jmp .df_ok
+.df_nores:
+    lea rdi, [s_diff_nores]
+    call io.write_cstr
+    jmp .df_ok
+.df_usage:
+    lea rdi, [s_diff_usage]
+    call io.write_cstr
+    jmp .df_ok
+.df_err:
+    lea rdi, [s_diff_err]
+    call io.write_cstr
+.df_ok:
+    xor eax, eax
+    add rsp, 32
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Live TUI Command (`tui`) ----
+contract cmd_tui
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 8192
+    stack_net 0
+end
+cmd_tui:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 96                     // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id, [rsp+56]=cols, [rsp+60]=rows, [rsp+64..87]=KeyEvent
+
+    // Bind LiveModel to active g_target + optional g_kdbg_view + optional g_rev_sess KTR/KIDX
+    lea rdi, [g_live_model]
+    lea rsi, [g_target]
+    xor edx, edx
+    cmp dword [g_kdbg_loaded], 0
+    je .tui_nokdbg
+    lea rdx, [g_kdbg_view]
+.tui_nokdbg:
+    xor ecx, ecx
+    xor r8d, r8d
+    xor r9d, r9d
+    cmp dword [g_rev_open], 0
+    je .tui_noktr
+    lea rcx, [g_rev_sess + ctrl.RevSession.rev_ctx + rev.RevCtx.ktr_reader]
+    lea r8, [g_rev_sess + ctrl.RevSession.kidx_rdr]
+    mov r9, qword [g_rev_sess + ctrl.RevSession.ev_buf]
+.tui_noktr:
+    call mlive.live_model_init
+
+    lea rdi, [g_live_model]
+    call mlive.live_model_refresh
+
+    // Init TermGrid using g_work_arena (front: +0..512K, back: +512K..1M, out_buf: +1M..1.5M)
+    lea rdi, [g_tui_grid]
+    lea rsi, [g_work_arena]
+    lea rdx, [g_work_arena + 524288]
+    lea rcx, [g_tui_dirty]
+    mov r8d, 256
+    mov r9d, 128
+    call term.term_grid_init
+
+    lea rdi, [g_tui_app]
+    lea rsi, [g_tui_grid]
+    lea rdx, [mlive.live_model_vtable]
+    lea rcx, [g_live_model]
+    lea r8, [g_tui_lod]
+    lea r9, [mlive.live_cmd_table]
+    call tui.tui_init
+
+    mov rax, qword [g_live_model + mlive.LiveModel.cur_pc]
+    mov qword [g_tui_app + tui.TuiApp.cursor + mdl.UiCursor.cursor_pc], rax
+    mov rax, qword [g_live_model + mlive.LiveModel.mem_base]
+    mov qword [g_tui_app + tui.TuiApp.mem_base], rax
+
+    // Enter raw terminal mode
+    lea rdi, [g_tui_tlin]
+    mov esi, sys.STDIN
+    mov edx, sys.STDOUT
+    call tlin.term_linux_enter
+
+    lea rdi, [g_tui_tlin]
+    lea rsi, [rsp + 56]
+    lea rdx, [rsp + 60]
+    call tlin.term_linux_winsize
+    lea rdi, [g_tui_grid]
+    mov esi, dword [rsp + 56]
+    mov edx, dword [rsp + 60]
+    call term.term_grid_resize
+
+.tui_draw:
+    lea rdi, [g_tui_app]
+    call tui.tui_render_frame
+    lea rdi, [g_tui_grid]
+    lea rsi, [g_work_arena + 1048576]
+    mov edx, 524288
+    call term.term_diff_flush
+    mov edi, sys.STDOUT
+    lea rsi, [g_work_arena + 1048576]
+    mov rdx, rax
+    call tlin.term_linux_write_frame
+
+.tui_lp:
+    cmp dword [g_tui_app + tui.TuiApp.quit_flag], 0
+    jne .tui_exit
+
+    call tlin.term_linux_take_winch
+    test eax, eax
+    jz .tui_poll
+    lea rdi, [g_tui_tlin]
+    lea rsi, [rsp + 56]
+    lea rdx, [rsp + 60]
+    call tlin.term_linux_winsize
+    lea rdi, [g_tui_grid]
+    mov esi, dword [rsp + 56]
+    mov edx, dword [rsp + 60]
+    call term.term_grid_resize
+    jmp .tui_draw
+
+.tui_poll:
+    mov edi, sys.STDIN
+    lea rsi, [g_tui_in_buf]
+    mov edx, 256
+    mov ecx, 50
+    call tlin.term_linux_poll_read
+    test rax, rax
+    js .tui_exit
+    jz .tui_lp
+
+    mov r12, rax
+    xor r13d, r13d
+    xor r14d, r14d
+.tui_parse:
+    cmp r13, r12
+    jae .tui_after_in
+    lea rdi, [g_tui_in_buf]
+    add rdi, r13
+    mov rsi, r12
+    sub rsi, r13
+    lea rdx, [rsp + 64]
+    call term.term_parse_input
+    test rax, rax
+    jz .tui_after_in
+    add r13, rax
+
+    lea rdi, [g_tui_app]
+    lea rsi, [rsp + 64]
+    call tui.tui_handle_key
+    or r14d, eax
+
+    // Execute any deferred live target action requested from TUI ':' command line
+    mov eax, dword [g_live_model + mlive.LiveModel.pending_action]
+    test eax, eax
+    jz .tui_chk_q
+    mov dword [g_live_model + mlive.LiveModel.pending_action], 0
+    mov r15, qword [g_live_model + mlive.LiveModel.pending_arg]
+    cmp eax, mlive.LIVE_ACT_STEP
+    je .tui_act_step
+    cmp eax, mlive.LIVE_ACT_CONT
+    je .tui_act_cont
+    cmp eax, mlive.LIVE_ACT_BREAK
+    je .tui_act_brk
+    cmp eax, mlive.LIVE_ACT_DEL_BP
+    je .tui_act_del
+    cmp eax, mlive.LIVE_ACT_RSTEP
+    je .tui_act_rstep
+    cmp eax, mlive.LIVE_ACT_RCONT
+    je .tui_act_rcont
+    cmp eax, mlive.LIVE_ACT_MEM
+    je .tui_act_mem
+    jmp .tui_chk_q
+
+.tui_act_step:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_step
+    jmp .tui_ref
+.tui_act_cont:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_resume
+    jmp .tui_ref
+.tui_act_brk:
+    lea rdi, [g_target]
+    mov esi, kapi.BP_SW
+    mov rdx, r15
+    lea rcx, [rsp + 48]
+    call disp.tgt_break_set
+    jmp .tui_ref
+.tui_act_del:
+    lea rdi, [g_target]
+    mov rsi, r15
+    call disp.tgt_break_clear
+    jmp .tui_ref
+.tui_act_rstep:
+    cmp dword [g_rev_open], 0
+    je .tui_ref
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    call rev.rev_step_backward
+    jmp .tui_ref
+.tui_act_rcont:
+    cmp dword [g_rev_open], 0
+    je .tui_ref
+    lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
+    lea rsi, [rsp + 48]
+    lea rdx, [rsp + 52]
+    call rev.rev_continue_backward
+    jmp .tui_ref
+.tui_act_mem:
+    lea rdi, [g_live_model]
+    mov rsi, r15
+    call mlive.live_model_refresh_mem
+    mov r14d, 1
+    jmp .tui_chk_q
+
+.tui_ref:
+    lea rdi, [g_live_model]
+    call mlive.live_model_refresh
+    mov rax, qword [g_live_model + mlive.LiveModel.cur_pc]
+    mov qword [g_tui_app + tui.TuiApp.cursor + mdl.UiCursor.cursor_pc], rax
+    mov r14d, 1
+
+.tui_chk_q:
+    cmp dword [g_tui_app + tui.TuiApp.quit_flag], 0
+    jne .tui_exit
+    jmp .tui_parse
+
+.tui_after_in:
+    test r14d, r14d
+    jz .tui_lp
+    jmp .tui_draw
+
+.tui_exit:
+    lea rdi, [g_tui_tlin]
+    call tlin.term_linux_leave
+    xor eax, eax
+    add rsp, 96
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
     ret
 
 // ---- Emitted Module Code Regions ----
@@ -6355,6 +8844,50 @@ emit ksvm.text
 emit ksp.text
 emit ksj.text
 emit ksb.text
+emit lz4.text
+emit codecs.text
+emit ktrw.text
+emit rdr.text
+emit kidx.text
+emit kio.text
+emit dcod.text
+emit aud.text
+emit rev.text
+emit ver.text
+emit ctrl.text
+emit rcmd.text
+emit rsys.text
+emit rmem.text
+emit rperf.text
+emit rsc.text
+emit rtio.text
+emit rrec.text
+emit rrep.text
+emit pfsys.text
+emit pfout.text
+emit pfring.text
+emit pfkemit.text
+emit pfrep.text
+emit pcmds.text
+emit pfexp.text
+emit ceng.text
+emit crep.text
+emit clive.text
+emit coff.text
+emit ctbl.text
+emit klook.text
+emit slc.text
+emit kmini.text
+emit tx64.text
+emit ta64.text
+emit daln.text
+emit gdiff.text
+emit dctbl.text
+emit term.text
+emit tlin.text
+emit wid.text
+emit tui.text
+emit mlive.text
 
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
@@ -6373,9 +8906,33 @@ emit ksvm.rodata
 emit ksp.rodata
 emit ksj.rodata
 emit ksb.rodata
+emit codecs.rodata
+emit kio.rodata
+emit aud.rodata
+emit ctrl.rodata
+emit rcmd.rodata
+emit rmem.rodata
+emit rsc.rodata
+emit rtio.rodata
+emit rrec.rodata
+emit rrep.rodata
+emit pfout.rodata
+emit pfring.rodata
+emit pfrep.rodata
+emit pcmds.rodata
+emit pfexp.rodata
+emit crep.rodata
+emit ctbl.rodata
+emit gdiff.rodata
+emit dctbl.rodata
+emit tlin.rodata
+emit wid.rodata
+emit tui.rodata
+emit mlive.rodata
 
 // ---- Read-Only Strings ----
 s_opt_g:       byte "-g", 0
+s_opt_d:       byte "-d", 0
 s_opt_m:       byte "-m", 0
 s_opt_l:       byte "-l", 0
 s_opt_x:       byte "-x", 0
@@ -6561,6 +9118,16 @@ s_clone_refuse: byte "error: multithreaded target detected (PTRACE_EVENT_CLONE);
 
 s_pc:          byte "pc: ", 0
 s_src_pfx:     byte "src: ", 0
+s_warn_src_hash1: byte "warning: source content_hash mismatch for ", 0
+s_warn_src_hash2: byte " (refusing to show stale/wrong source)\n", 0
+s_dir_clear_arg:  byte "-clear", 0
+s_dir_cleared:    byte "source search directories cleared\n", 0
+s_dir_added:      byte "source dir: ", 0
+s_dir_full:       byte "error: source search path full or invalid\n", 0
+s_dir_hdr:        byte "source search path:\n", 0
+s_dir_indent:     byte "  ", 0
+s_dir_kdbg_pfx:   byte "  (kdbg) ", 0
+s_dir_cwd:        byte "  (cwd) .\n", 0
 s_bytes_pfx:   byte "bytes: ", 0
 s_partial_1:   byte "partial read: ", 0
 s_partial_2:   byte " bytes (unmapped/inaccessible at ", 0
@@ -6765,6 +9332,10 @@ s_cn_list:     byte "list", 0
 s_cal_list:    byte "src", 0
 s_ca_list:     byte "[addr|sym|file:line]", 0
 s_ch_list:     byte "List source lines", 0
+s_cn_dir:      byte "dir", 0
+s_cal_dir:     byte "directory", 0
+s_ca_dir:      byte "[path|-clear]", 0
+s_ch_dir:      byte "Add or list source search directories", 0
 
 s_cn_disas:    byte "disas", 0
 s_cal_disas:   byte "u", 0
@@ -6802,7 +9373,97 @@ s_cn_quit:     byte "quit", 0
 s_cal_quit:    byte "q", 0
 s_ch_quit:     byte "Exit kdb", 0
 
-CORE_CMD_COUNT = 36
+s_cn_tui:      byte "tui", 0
+s_ca_tui:      byte "", 0
+s_ch_tui:      byte "Launch live interactive TUI over active target + KTR/.kdbg", 0
+
+// Unified command strings & handler tables
+c_nonstop:        byte "nonstop", 0
+c_mode:           byte "mode", 0
+s_nonstop_ok:     byte "QNonStop updated", 10, 0
+s_mode_ok:        byte "x86 decode mode updated", 10, 0
+s_dash:           byte "-", 0
+s_sp_open:        byte " [", 0
+s_mm_ram:         byte "RAM]", 0
+s_mm_rom:         byte "ROM]", 0
+s_mm_flash:       byte "FLASH]", 0
+s_maps_none:      byte "(no remote memory map)", 10, 0
+
+s_sub_start:      byte "start", 0
+s_sub_stop:       byte "stop", 0
+s_sub_record:     byte "record", 0
+s_sub_replay:     byte "replay", 0
+s_sub_stat:       byte "stat", 0
+s_sub_report:     byte "report", 0
+s_sub_live:       byte "live", 0
+s_sub_offline:    byte "offline", 0
+s_sub_rx64:       byte "record-x64", 0
+s_sub_align:      byte "align", 0
+s_sub_trace:      byte "trace", 0
+s_sub_gpu:        byte "gpu", 0
+s_dashdash:       byte "--", 0
+s_opt_to:         byte "--to", 0
+s_opt_core_only:  byte "--core-only", 0
+s_opt_i:          byte "-i", 0
+s_opt_kdbg:       byte "--kdbg", 0
+s_opt_sym:        byte "--sym", 0
+s_opt_poison:     byte "--poison", 0
+s_def_rec_ktr:    byte ".kdb_live_rec.ktr", 0
+
+s_rec_start_ok:   byte "RECORD_START file=", 0
+s_rec_stop_ok:    byte "RECORD_STOP steps=", 0
+s_sp_file:        byte " file=", 0
+s_rec_not_active: byte "record: not active", 10, 0
+s_rec_ok:         byte "RECORD_OK steps=", 0
+s_rec_usage:      byte "usage: record start [file.ktr] | stop | <out.ktr> -- <prog> [args...]", 10, 0
+s_rec_err:        byte "record: error", 10, 0
+s_open_ok:        byte "OPEN_OK steps=", 0
+s_open_err:       byte "open: failed to open KTR", 10, 0
+s_rsi_ok:         byte "RSI_OK step=", 0
+s_rc_ok:          byte "RC_OK step=", 0
+s_rc_nf:          byte "RC_NOT_FOUND", 10, 0
+s_lw_ok:          byte "LAST_WRITE step=", 0
+s_lw_nf:          byte "LAST_WRITE_NOT_FOUND", 10, 0
+s_goto_ok:        byte "GOTO_OK step=", 0
+s_when_ok:        byte "WHEN step=", 0
+s_u_slash:        byte "/", 0
+s_sp_pc:          byte " pc=", 0
+s_sp_val:         byte " val=", 0
+s_verify_ok:      byte "VERIFY_OK steps=", 0
+s_verify_fail:    byte "VERIFY_FAIL", 10, 0
+s_no_rev_trace:   byte "no recorded trace (use 'record start' / 'open <ktr>' or RSP rr=replay)", 10, 0
+s_rev_err:        byte "reverse: error", 10, 0
+s_rr_usage:       byte "usage: rr record|replay|check <dir> [prog...]", 10, 0
+s_perf_hdr:       byte "PERF_STAT:", 10, 0
+s_u_sp2:          byte "  ", 0
+s_u_eq:           byte "=", 0
+s_perf_usage:     byte "usage: perf stat [--core-only] -- <prog> | perf report -i <ktr>", 10, 0
+s_perf_err:       byte "perf: error", 10, 0
+s_ct_watch_ok:    byte "CONTRACT_WATCH ", 0
+s_ct_no_res:      byte "contract: no runtime check run yet", 10, 0
+s_ct_err:         byte "contract: error", 10, 0
+s_diff_sum:       byte "DIFF_SUMMARY matched=", 0
+s_diff_div:       byte " divergences=", 0
+s_diff_nores:     byte "diff: no diff run yet", 10, 0
+s_diff_usage:     byte "usage: diff record-x64|align|gpu|report ...", 10, 0
+s_diff_err:       byte "diff: error", 10, 0
+
+align 8
+g_replay_handlers:
+    qword cmd_record
+    qword cmd_rsi
+    qword cmd_rc
+    qword cmd_last_write
+    qword cmd_goto
+    qword cmd_when
+    qword cmd_verify
+    qword cmd_open
+    qword cmd_rr
+
+g_diff_handler_ptr:
+    qword cmd_diff
+
+CORE_CMD_COUNT = 37
 
 align 8
 g_core_cmds:
@@ -6887,11 +9548,14 @@ g_core_cmds:
     // 27. list
     qword s_cn_list, s_cal_list, s_ca_list, s_ch_list, cmd_list, ct.TCAP_NONE
     dword 0, 0
+    // 28. dir
+    qword s_cn_dir, s_cal_dir, s_ca_dir, s_ch_dir, cmd_dir, ct.TCAP_NONE
+    dword 0, 0
     // 28. disas
     qword s_cn_disas, s_cal_disas, s_ca_disas, s_ch_disas, cmd_disas, ct.TCAP_STOPPED | ct.TCAP_READ_MEM
     dword 0, 0
-    // 29. contract
-    qword s_cn_contract, 0, s_ca_contract, s_ch_contract, cmd_contract, ct.TCAP_STOPPED | ct.TCAP_LAUNCH
+    // 29. tui (contract is registered via contract/cmd_table.asm)
+    qword s_cn_tui, 0, s_ca_tui, s_ch_tui, cmd_tui, ct.TCAP_NONE
     dword 0, 0
     // 30. thread
     qword s_cn_thread, 0, s_ca_thread, s_ch_thread, cmd_thread, ct.TCAP_STOPPED
@@ -6921,6 +9585,7 @@ text_end:
 // ---- Read-Write Data + Zero-Initialized BSS (non-executable) ----
 rw_start:
     qword 0
+    emit tlin.data
 file_end:
 
 region bss, address=file_end
@@ -6957,6 +9622,9 @@ region bss, address=file_end
     g_kdbg_view:     reserve kdbg.KdbgView, align=8
     g_kdbg_buf:      reserve u8[524288], align=16
     g_src_buf:       reserve u8[262144], align=16
+    g_srcpath:       reserve prov.SrcSearchPath, align=8
+    g_src_cand_buf:  reserve u8[512], align=8
+    g_src_mis_buf:   reserve u8[512], align=8
     g_path_buf:      reserve u8[4096], align=16
     g_target:        reserve ct.TargetHandle, align=8
     g_native_ops:    reserve ct.TargetOps, align=8
@@ -6966,7 +9634,45 @@ region bss, address=file_end
     g_kdp_ad:        reserve akdp.KdpAdapter, align=16
     g_ks_host:       reserve ksb.KsHostCtx, align=16
     g_ks_tmp_buf:    reserve u8[4096], align=16
-    g_cmd_reg:       reserve cmdt.CmdRegistry, align=8
-    g_cmd_refs:      reserve cmdt.CmdTableRef[cmdt.MAX_CMD_TABLES], align=8
-    bss_end:         reserve u8[1], align=1
+    g_cmd_reg:        reserve cmdt.CmdRegistry, align=8
+    g_cmd_refs:       reserve cmdt.CmdTableRef[cmdt.MAX_CMD_TABLES], align=8
+    g_replay_cmds:    reserve cmdt.CmdDesc[rcmd.KDBR_REG_COUNT], align=8
+    g_perf_cmds:      reserve cmdt.CmdDesc[pcmds.PERF_REG_COUNT], align=8
+    g_contract_cmds:  reserve cmdt.CmdDesc[ctbl.CONTRACT_REG_COUNT], align=8
+    g_diff_cmds:      reserve cmdt.CmdDesc[dctbl.DIFF_REG_COUNT], align=8
+
+    // Wave 4 unified subsystem state (zero-initialized BSS, 0 bytes on disk)
+    g_sub_argv:       reserve u64[32], align=8
+    g_sub_strbuf:     reserve u8[4096], align=16
+    g_last_prog_path: reserve u8[256], align=8
+    g_live_rec_active: reserve u32, align=4
+    g_rev_open:       reserve u32, align=4
+    g_ct_has_res:     reserve u32, align=4
+    g_diff_has_res:   reserve u32, align=4
+    g_live_rec_path:  reserve u8[256], align=8
+    g_ct_watch_sym:   reserve u8[64], align=8
+    g_rev_sess:       reserve ctrl.RevSession, align=16
+    g_audit_arena:    reserve u8[1048576], align=16
+    g_rev_arena:      reserve u8[ctrl.CTRL_MIN_ARENA], align=16
+    g_rr_rec:         reserve u8[rrec.RrRecState.SIZE], align=16
+    g_rr_rep:         reserve u8[rrep.RrRepState.SIZE], align=16
+    g_perf_grp:       reserve u8[pabi.PerfStatGroup.SIZE], align=16
+    g_ct_kdbg_view:   reserve kdbg.KdbgView, align=8
+    g_ct_opts:        reserve u8[ctt.ContractOpts.SIZE], align=8
+    g_ct_engine:      reserve u8[ctt.ContractEngine.SIZE], align=16
+    g_ct_acts:        reserve u8[ctt.CT_MAX_ACTIVATIONS * ctt.ContractActivation.SIZE], align=16
+    g_ct_finds:       reserve u8[ctt.CT_MAX_FINDINGS * ctt.ContractFinding.SIZE], align=16
+    g_diff_view_a:    reserve kdbg.KdbgView, align=8
+    g_diff_view_b:    reserve kdbg.KdbgView, align=8
+    g_diff_res:       reserve u8[dft.DiffResult.SIZE], align=8
+    g_diff_events:    reserve u8[dft.DIFF_MAX_EVENTS * dft.DiffEvent.SIZE], align=16
+    g_live_model:     reserve u8[mlive.LiveModel.SIZE], align=16
+    g_tui_grid:       reserve u8[term.TermGrid.SIZE], align=16
+    g_tui_app:        reserve u8[tui.TuiApp.SIZE], align=16
+    g_tui_tlin:       reserve u8[tlin.TermLinuxCtx.SIZE], align=16
+    g_tui_dirty:      reserve u8[128], align=16
+    g_tui_lod:        reserve u8[wid.WIDGET_MAX_LOD_COLS * kfmt.KidxLodBucket.SIZE], align=16
+    g_tui_in_buf:     reserve u8[256], align=16
+    g_work_arena:     reserve u8[8388608], align=16
+    bss_end:          reserve u8[1], align=1
 end

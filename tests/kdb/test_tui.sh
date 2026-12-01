@@ -28,7 +28,7 @@ echo "=== [2/5] Build kdbtui, sample_prog (.kdbg), amd_pm4.khd ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I . tools/kdb/ui/kdbtui.asm -o "$OUT_DIR/kdbtui"
 chmod +x "$OUT_DIR/kdbtui"
 
-nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --kdbg "$OUT_DIR/sample.kdbg" \
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$(pwd)/=" --kdbg "$OUT_DIR/sample.kdbg" \
     "$GOLDEN_DIR/sample_prog.asm" -o "$OUT_DIR/sample.bin"
 
 nice -n 10 "$KYOGRE" as --raw -I . tools/kdb/descriptions/amd_pm4.asm -o "$OUT_DIR/amd_pm4.khd"

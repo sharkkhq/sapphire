@@ -11,7 +11,8 @@ All shipped components are written in pure freestanding Kyogre x86-64 assembly w
 
 | Module | Role |
 |---|---|
-| `tools/kdb/replay/schema.asm` | Layer 0 binary schemas: `KdbrDeltaChunkHdr` (`"KDRD"`), `KdbrStepHdr`, typed delta sub-records (`DELTA_REG_GP`, `DELTA_MEM`, `DELTA_XSTATE`, `DELTA_MEM_UNKNOWN`, `DELTA_STOP_EVENT`), `QemuTcgEvent` (`"QTCG"`), and `REV_ERR_*` status codes |
+| `tools/kdb/replay/schema.asm` | Layer 0 binary schemas: `KdbrDeltaChunkHdr` (`"KDRD"`), `KdbrStepHdrV2` (16B compact v2) + `KdbrStepHdrV1` (32B legacy v1), typed delta sub-records (`DELTA_REG_GP`, `DELTA_MEM`, `DELTA_XSTATE`, `DELTA_MEM_UNKNOWN`, `DELTA_STOP_EVENT`), `QemuTcgEvent` (`"QTCG"`), and `REV_ERR_*` status codes |
+| `tools/kdb/replay/delta_codec.asm` | Layer 1 single-source-of-truth KDRD delta encoder (v2) and version-tagged decoder (v2 + legacy v1 on-disk readability), shared by `audit.asm`, `reverse.asm`, `diff/tracer_x64.asm`, `diff/tracer_a64.asm`, and `diff/slice.asm` |
 | `tools/kdb/capture/audit.asm` | Tier A Linux native single-step audit recorder → KTR v1 |
 | `tools/kdb/replay/reverse.asm` | Zero-OS reverse state reconstruction engine over KTR v1 (`rev_open`, `rev_goto`, `rev_step_forward`, `rev_step_backward`, `rev_continue_backward`, `rev_read_mem`, `rev_last_write`) |
 | `tools/kdb/replay/verify.asm` | Forward-oracle vs backward-reconstruction round-trip verifier (`rev_verify_roundtrip`) |
@@ -41,9 +42,12 @@ No new `EVT_*` kinds were added to `tools/kdb/api/event.asm`. All events use the
    - `KTR_CHUNK_PAGE_IMAGE` (kind 9): `KtrSnapshotPageHdr` (32B) + 4096B page image (`SNAP_PAGE_FULL`), or 0 data bytes when all zeros (`SNAP_PAGE_ZERO`).
 
 3. **Exact Delta Chunks** (`KTR_CHUNK_BLOB`, kind 8):
-   - Payload begins with `KdbrDeltaChunkHdr` (`magic = 0x4452444B` `"KDRD"`, `version = 1`, `step_count`, `first_step`, `last_step`), followed by `step_count` `KdbrStepHdr` records and their typed delta sub-records:
-     - `DELTA_REG_GP (1)`: `reg_idx (0..26)`, `old_val`, `new_val`
-     - `DELTA_MEM (2)`: `addr`, `len`, `mem_flags`, `old_bytes[len]`, `new_bytes[len]`
+   - Payload begins with `KdbrDeltaChunkHdr` (`magic = 0x4452444B` `"KDRD"`, `version = 2`, `flags` with optional `KDBR_DELTA_FL_LZ4 = 1`, `step_count`, `reserved = uncompressed_body_bytes`, `first_step`, `last_step`).
+   - All writers (`audit.asm`, `diff/tracer_x64.asm`, `diff/tracer_a64.asm`) emit compact v2 (`KdbrStepHdrV2`, 16B; GP reg deltas as 1B `reg_idx < 27` + ULEB128(`old ^ new`); extended deltas as `0x80 | kind` + `u32 payload_bytes` + payload) via the shared `tools/kdb/replay/delta_codec.asm`.
+   - **Legacy v1 readability**: `delta_codec.asm` (`kdbr_dec_step_hdr` / `kdbr_dec_delta`) dispatches on `KdbrDeltaChunkHdr.version`, so existing on-disk v1 KTR traces (`version == 1`, 32B `KdbrStepHdrV1` + 8B `KdbrDeltaHdr`) remain readable by both `reverse.asm` and `diff/slice.asm`.
+   - Typed delta sub-records:
+     - `DELTA_REG_GP (1)`: v2 compact `reg_idx (0..26)` + ULEB128(`old_val ^ new_val`); v1 `KdbrDeltaRegGp` (`old_val`, `new_val`)
+     - `DELTA_MEM (2)`: `addr`, `len`, `mem_flags` (`DMEM_ZERO_PAGE` omits byte arrays), `old_bytes[len]`, `new_bytes[len]`
      - `DELTA_XSTATE (3)`: `offset`, `len`, `old_bytes[len]`, `new_bytes[len]` (8-byte slices; covers XMM/YMM/ZMM and Linux post-execve PKRU materialization at step 0)
      - `DELTA_MEM_UNKNOWN (4)`: `addr`, `len`, `reason`, `syscall_nr`
      - `DELTA_STOP_EVENT (5)`: `stop_kind`, `code`, `val0`, `val1`
@@ -93,20 +97,25 @@ import "tools/kdb/replay/commands.asm" as rcmd
 
 ---
 
-## 6. Measured Overhead & Limitations
+## 6. Measured Overhead & Limitations (Wave 3 Before vs Wave 4 After)
 
-Measured on host (AMD Zen 4, Linux x86-64, `nice -n 10`, `tests/kdb/test_record.sh`):
+Wave 4 upgrades Tier A (`audit.asm` + `reverse.asm`):
+- **Streaming KTR deltas**: removed the 65,536-step / 8 MiB arena cap by replacing the flat per-step RAM table in `reverse.asm` with a chunk-level `RevBlobLoc[16384]` index (>50M steps in a 4 MiB arena) and unlimited default `max_steps`.
+- **v2 compact deltas + LZ4 + dirty-page keyframes**: GP register deltas use 1-byte `reg_idx` + ULEB128(`old ^ new`) XOR encoding; anonymous `mmap` uses zero-byte `DMEM_ZERO_PAGE`; delta blobs are LZ4-compressed (`KDBR_DELTA_FL_LZ4`); periodic keyframes after epoch 0 snapshot only dirty pages; 4 KiB code-page cache eliminates per-step `process_vm_readv` and `PTRACE_GETSIGINFO` on normal `SIGTRAP`.
+- **Multi-thread per-thread streams**: `PTRACE_O_TRACECLONE` tracks up to 16 threads with round-robin 32-step quanta, independent per-thread `source_id` streams, and per-thread dirty-page masks.
 
-| Workload | Steps | Keyframes | Rate (steps/s) | Storage (bytes/insn) |
-|---|---:|---:|---:|---:|
-| `stores_loop` (loop + stack + SIMD + `write`) | 74 | 5 (`kf=16`) | ~5,590–21,896 steps/s | ~1,859–2,135 B/insn |
-| `pipe_mmap` (`pipe` + `write` + `read` + `mmap`) | 37 | 5 (`kf=8`) | ~13,919–15,357 steps/s | ~3,947 B/insn |
-| `fault_demo` (2 stores + `SIGSEGV`) | 7 | 2 (`kf=4`) | ~3,424–3,807 steps/s | ~7,128 B/insn |
+Measured on host (AMD Zen 4, Linux x86-64, `nice -n 10`):
 
-Storage per instruction on short traces is dominated by periodic full-page keyframe images (`KTR_CHUNK_PAGE_IMAGE`, 4 KiB per non-zero page); increasing `--keyframe N` amortizes keyframe overhead proportionally.
+| Workload | Steps | Keyframes | Before (Wave 3) | After (Wave 4) |
+|---|---:|---:|---|---|
+| `stores_loop` (`kf=16`) | 74 | 5 | 5,569 steps/s, 1,859 B/insn (137.6 KiB) | 5,732 steps/s, **810 B/insn** (60.0 KiB) |
+| `pipe_mmap` (`kf=8`) | 37 | 5 | 14,718 steps/s, 3,947 B/insn (146.0 KiB) | 17,931 steps/s, **1,482 B/insn** (54.8 KiB) |
+| `fault_demo` (`kf=4`) | 7 | 2 | 2,793 steps/s, 7,128 B/insn (49.9 KiB) | 4,025 steps/s, **4,369 B/insn** (30.6 KiB) |
+| `stream_loop` (`kf=8192`) | 100,006 | 13 | *(refused >65,536 cap)* | **165,262 steps/s, 13 B/insn** (1.25 MiB) |
+| `loop10m` (`kf=65536`) | 10,000,006 | 153 | *(refused >65,536 cap)* | **166,949 steps/s, 12 B/insn** (118.3 MiB) |
+| `mt_audit` (2 threads, `kf=64`) | 197 | 4 | *(single-thread only)* | 54,641 steps/s, 353 B/insn (`threads=2`) |
 
 ### Limitations
-- Tier A audit recorder targets single-threaded Linux x86-64 processes (`clone`/multi-thread recording is out of scope for Tier A).
 - Only the explicit syscall whitelist has modeled memory output buffers; unknown syscalls are honestly marked `DELTA_MEM_UNKNOWN`.
-- Fixed arena caps: up to 65,536 steps and 256 tracked 4 KiB writable pages per session in the default 8 MiB `kdbrec` arena.
+- Up to 16 concurrent threads and 256 tracked 4 KiB writable pages per session in the default arena.
 - QEMU `rr=record|replay` requires single-vCPU TCG (`-accel tcg,thread=single -smp 1`) and a writable qcow2 snapshot overlay for `rrsnapshot=init`.

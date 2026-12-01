@@ -119,6 +119,20 @@ if_arch x86_64
         stack_max 16
         stack_net 0
     end
+    contract perf_probe_uncore
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 240
+        stack_net 0
+    end
+    contract perf_uncore_close
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 32
+        stack_net 0
+    end
 end
 
 region rodata, align=8
@@ -135,8 +149,11 @@ perf_stat_configs:
     qword pabi.AMD_EVT_STALL_FE         // 7: stalled-cycles-frontend
     qword pabi.AMD_EVT_STALL_BE         // 8: stalled-cycles-backend (dispatch stall)
 
-perf_sysfs_ibs_op:    byte "/sys/bus/event_source/devices/ibs_op/type", 0
-perf_sysfs_ibs_fetch: byte "/sys/bus/event_source/devices/ibs_fetch/type", 0
+perf_sysfs_ibs_op:     byte "/sys/bus/event_source/devices/ibs_op/type", 0
+perf_sysfs_ibs_fetch:  byte "/sys/bus/event_source/devices/ibs_fetch/type", 0
+perf_sysfs_amd_l3:     byte "/sys/bus/event_source/devices/amd_l3/type", 0
+perf_sysfs_amd_df:     byte "/sys/bus/event_source/devices/amd_df/type", 0
+perf_sysfs_amd_uncore: byte "/sys/bus/event_source/devices/amd_uncore/type", 0
 end
 
 region text, align=16
@@ -226,8 +243,8 @@ if_arch x86_64
         mov rcx, qword [r12 + pabi.PerfStatGroup.leader1_fd]
     .so_gfd_ok:
 
-        // Leader gets disabled=1; followers in same group start enabled so leader ioctl controls all
-        mov eax, pabi.PERF_ATTR_EXCLUDE_KERNEL | pabi.PERF_ATTR_EXCLUDE_HV
+        // Leader gets disabled=1; inherit=1 aggregates across child threads
+        mov eax, pabi.PERF_ATTR_INHERIT | pabi.PERF_ATTR_EXCLUDE_KERNEL | pabi.PERF_ATTR_EXCLUDE_HV
         cmp rcx, -1
         jne .so_not_leader
         or eax, pabi.PERF_ATTR_DISABLED
@@ -807,6 +824,105 @@ if_arch x86_64
         mov dword [rbx + pabi.PerfEventAttr.wakeup_events], 1
         mov qword [rbx + pabi.PerfEventAttr.config2], 1             // swfilt=1 (config2:0)
         mov dword [rbx + pabi.PerfEventAttr.clockid], pabi.LINUX_CLOCK_MONOTONIC
+        pop rbx
+        ret
+
+    // perf_probe_uncore(rdi=PerfUncoreInfo*) -> rax=present_count (0..3; never fails if absent)
+    perf_probe_uncore:
+        push rbx
+        push r12
+        sub rsp, 136                    // [rsp..rsp+128): PerfEventAttr
+
+        mov rbx, rdi
+        mov dword [rbx + pabi.PerfUncoreInfo.l3_type], -1
+        mov dword [rbx + pabi.PerfUncoreInfo.df_type], -1
+        mov dword [rbx + pabi.PerfUncoreInfo.uncore_type], -1
+        mov dword [rbx + pabi.PerfUncoreInfo.present_count], 0
+        mov qword [rbx + pabi.PerfUncoreInfo.l3_fd], -1
+        mov qword [rbx + pabi.PerfUncoreInfo.df_fd], -1
+        mov qword [rbx + pabi.PerfUncoreInfo.l3_val], 0
+        mov qword [rbx + pabi.PerfUncoreInfo.df_val], 0
+        xor r12d, r12d                  // present_count
+
+        // Probe amd_l3
+        lea rdi, [perf_sysfs_amd_l3]
+        call psys.perf_discover_pmu_type
+        test rax, rax
+        jle .pu_df
+        mov dword [rbx + pabi.PerfUncoreInfo.l3_type], eax
+        inc r12d
+        // Attempt uncore open on CPU 0 (may return -EACCES at paranoid=2; never fail)
+        mov rdi, rsp
+        call perf_attr_zero
+        mov eax, dword [rbx + pabi.PerfUncoreInfo.l3_type]
+        mov dword [rsp + pabi.PerfEventAttr.type], eax
+        mov dword [rsp + pabi.PerfEventAttr.size], pabi.PerfEventAttr.SIZE
+        mov qword [rsp + pabi.PerfEventAttr.config], 0xFF04         // L3 cache access
+        mov qword [rsp + pabi.PerfEventAttr.flags], pabi.PERF_ATTR_DISABLED
+        mov rdi, rsp
+        mov rsi, -1                     // system-wide (uncore requirement)
+        xor edx, edx                    // cpu 0
+        mov rcx, -1
+        mov r8d, pabi.PERF_FLAG_FD_CLOEXEC
+        call psys.sys_perf_event_open
+        mov qword [rbx + pabi.PerfUncoreInfo.l3_fd], rax
+
+    .pu_df:
+        lea rdi, [perf_sysfs_amd_df]
+        call psys.perf_discover_pmu_type
+        test rax, rax
+        jle .pu_unc
+        mov dword [rbx + pabi.PerfUncoreInfo.df_type], eax
+        inc r12d
+        mov rdi, rsp
+        call perf_attr_zero
+        mov eax, dword [rbx + pabi.PerfUncoreInfo.df_type]
+        mov dword [rsp + pabi.PerfEventAttr.type], eax
+        mov dword [rsp + pabi.PerfEventAttr.size], pabi.PerfEventAttr.SIZE
+        mov qword [rsp + pabi.PerfEventAttr.config], 0x07
+        mov qword [rsp + pabi.PerfEventAttr.flags], pabi.PERF_ATTR_DISABLED
+        mov rdi, rsp
+        mov rsi, -1
+        xor edx, edx
+        mov rcx, -1
+        mov r8d, pabi.PERF_FLAG_FD_CLOEXEC
+        call psys.sys_perf_event_open
+        mov qword [rbx + pabi.PerfUncoreInfo.df_fd], rax
+
+    .pu_unc:
+        lea rdi, [perf_sysfs_amd_uncore]
+        call psys.perf_discover_pmu_type
+        test rax, rax
+        jle .pu_done
+        mov dword [rbx + pabi.PerfUncoreInfo.uncore_type], eax
+        inc r12d
+
+    .pu_done:
+        mov dword [rbx + pabi.PerfUncoreInfo.present_count], r12d
+        mov rax, r12
+        add rsp, 136
+        pop r12
+        pop rbx
+        ret
+
+    // perf_uncore_close(rdi=PerfUncoreInfo*)
+    perf_uncore_close:
+        push rbx
+        sub rsp, 16
+        mov rbx, rdi
+        mov rdi, qword [rbx + pabi.PerfUncoreInfo.l3_fd]
+        cmp rdi, 0
+        jl .uc_df
+        call psys.sys_close
+        mov qword [rbx + pabi.PerfUncoreInfo.l3_fd], -1
+    .uc_df:
+        mov rdi, qword [rbx + pabi.PerfUncoreInfo.df_fd]
+        cmp rdi, 0
+        jl .uc_done
+        call psys.sys_close
+        mov qword [rbx + pabi.PerfUncoreInfo.df_fd], -1
+    .uc_done:
+        add rsp, 16
         pop rbx
         ret
 end

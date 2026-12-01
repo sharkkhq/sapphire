@@ -63,7 +63,7 @@ nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/diff/gen_gpu_diff.asm" -o "$SCRATCH/gen_gpu_diff"
 chmod +x "$SCRATCH/kdbdiff" "$SCRATCH/gen_gpu_diff"
 
-for name in algo_portable algo_bug algo_transient; do
+for name in algo_portable algo_bug algo_transient algo_deep_bug; do
     nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I "$ROOT" \
         --kdbg "$SCRATCH/${name}_x64.kdbg" \
         "$ROOT/tests/kdb/fixtures/diff/${name}.asm" -o "$SCRATCH/${name}_x64"
@@ -84,7 +84,10 @@ record_a64 "$SCRATCH/algo_bug_a64" "$SCRATCH/bug_a64.ktr" $((BASE_PORT + 1))
 
 nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/trans_x64.ktr" "$SCRATCH/algo_transient_x64" >/dev/null
 record_a64 "$SCRATCH/algo_transient_a64" "$SCRATCH/trans_a64.ktr" $((BASE_PORT + 2))
-echo "[PASS] recorded all 6 KTR traces (3 x86-64 + 3 AArch64)"
+
+nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/deep_x64.ktr" "$SCRATCH/algo_deep_bug_x64" >/dev/null
+record_a64 "$SCRATCH/algo_deep_bug_a64" "$SCRATCH/deep_a64.ktr" $((BASE_PORT + 3))
+echo "[PASS] recorded all 8 KTR traces (4 x86-64 + 4 AArch64)"
 
 run_expect() {
     local desc="$1"
@@ -115,10 +118,37 @@ run_expect "x86-64 vs AArch64 identical algorithm" 0 "\[NO_DIVERGENCE\].*diverge
     "$SCRATCH/algo_portable_x64.kdbg" "$SCRATCH/portable_x64.ktr" \
     "$SCRATCH/algo_portable_a64.kdbg" "$SCRATCH/portable_a64.ktr"
 
-run_expect "x86-64 vs AArch64 injected bug in step_mul" 1 "\[FIRST_DIVERGENCE\] sym=step_mul.*val_a=0x000000000000002d val_b=0x000000000000002e" \
+run_expect "x86-64 vs AArch64 injected bug in step_mul (root cause line 105)" 1 "\[FIRST_DIVERGENCE\] sym=step_mul.*val_a=0x000000000000002d val_b=0x000000000000002e.*\[ROOT_CAUSE\] sym=step_mul.*line_b=105.*val_a=0x000000000000002d val_b=0x000000000000002e" \
     "$SCRATCH/kdbdiff" trace \
     "$SCRATCH/algo_bug_x64.kdbg" "$SCRATCH/bug_x64.ktr" \
     "$SCRATCH/algo_bug_a64.kdbg" "$SCRATCH/bug_a64.ktr"
+
+run_expect "x86-64 vs AArch64 deep multi-fn memory-propagated bug -> root cause at fn_init:131" 1 "\[FIRST_DIVERGENCE\] sym=fn_finish.*val_a=0x0000000000000034 val_b=0x0000000000000037.*\[ROOT_CAUSE\] sym=fn_init.*line_b=131.*val_a=0x000000000000000f val_b=0x0000000000000010" \
+    "$SCRATCH/kdbdiff" trace \
+    "$SCRATCH/algo_deep_bug_x64.kdbg" "$SCRATCH/deep_x64.ktr" \
+    "$SCRATCH/algo_deep_bug_a64.kdbg" "$SCRATCH/deep_a64.ktr"
+
+# Strip KTR_CHUNK_BLOB (kind 8) from deep_a64.ktr -> verify slice reports [SLICE_INCOMPLETE] (never guesses)
+python3 -c '
+import struct, sys
+data = open(sys.argv[1], "rb").read()
+out = bytearray(data[:128])
+off = 128
+while off + 96 <= len(data):
+    magic, hbytes, kind = struct.unpack_from("<IHH", data, off)
+    if magic != 0x4352544B: break
+    stored = struct.unpack_from("<Q", data, off + 64)[0]
+    total = 96 + ((stored + 7) & ~7) + 24
+    if kind != 8:
+        out.extend(data[off:off+total])
+    off += total
+open(sys.argv[2], "wb").write(out)
+' "$SCRATCH/deep_a64.ktr" "$SCRATCH/deep_a64_nodeltas.ktr"
+
+run_expect "missing memory deltas -> honest [SLICE_INCOMPLETE] (never guesses)" 1 "\[FIRST_DIVERGENCE\] sym=fn_finish.*\[SLICE_INCOMPLETE\] side=2 reason=missing-deltas" \
+    "$SCRATCH/kdbdiff" trace \
+    "$SCRATCH/algo_deep_bug_x64.kdbg" "$SCRATCH/deep_x64.ktr" \
+    "$SCRATCH/algo_deep_bug_a64.kdbg" "$SCRATCH/deep_a64_nodeltas.ktr"
 
 run_expect "x86-64 vs AArch64 transient divergence + reconvergence" 2 "\[FIRST_DIVERGENCE\] sym=step_mid.*\[RECONVERGED\] sym=step_reconverge" \
     "$SCRATCH/kdbdiff" trace \

@@ -1,0 +1,1257 @@
+// tools/kdb/arch/gpu/rdna/format.asm — Layer 1: Native x86-64 AMD RDNA2/RDNA3 Formatter
+// Dependencies: tools/kdb/arch/gpu/rdna/types.asm, tools/kdb/arch/gpu/rdna/tables.asm
+// Zero OS calls, zero libc, zero heap allocation, 0 bytes emitted on import.
+
+import "types.asm" as rt
+import "tables.asm" as rtbl
+
+bits 64
+
+// ============================================================================
+// Machine-Checkable Contracts (SysV AMD64 ABI)
+// ============================================================================
+
+contract rdna_fmt_ch
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rdx
+    clobbers  rax, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_fmt_str
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rdx
+    clobbers  rax, rcx, r8, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract rdna_fmt_u64_dec
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rdx
+    clobbers  rax, rcx, r8, r9, r10, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract rdna_fmt_i64_dec
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rdx
+    clobbers  rax, rcx, r8, r9, r10, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract rdna_fmt_hex
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rdx
+    clobbers  rax, rcx, r8, r9, r10, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract rdna_fmt_op
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   rdx
+    clobbers  rax, rcx, r8, r9, r10, r11, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract rdna_fmt_sdwa_sel
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rdx
+    clobbers  rax, rcx, r8, flags
+    stack_max 16
+    stack_net 0
+end
+
+contract rdna_format
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 176
+    stack_net 0
+end
+
+// ============================================================================
+// Read-only formatting strings
+// ============================================================================
+
+region rodata
+    align 4
+
+str_trunc:      byte "<truncated>", 0
+str_unk:        byte "<unknown>", 0
+str_inv:        byte "<invalid>", 0
+str_bad:        byte "<bad_ctx>", 0
+str_exp:        byte "exp", 0
+str_off:        byte "off", 0
+str_vcc_lo:     byte "vcc_lo", 0
+str_vcc_hi:     byte "vcc_hi", 0
+str_vcc:        byte "vcc", 0
+str_exec_lo:    byte "exec_lo", 0
+str_exec_hi:    byte "exec_hi", 0
+str_exec:       byte "exec", 0
+str_m0:         byte "m0", 0
+str_null:       byte "null", 0
+str_scc:        byte "scc", 0
+str_vccz:       byte "src_vccz", 0
+str_execz:      byte "src_execz", 0
+str_lds_dir:    byte "lds_direct", 0
+str_sh_base:    byte "src_shared_base", 0
+str_sh_lim:     byte "src_shared_limit", 0
+str_pr_base:    byte "src_private_base", 0
+str_pr_lim:     byte "src_private_limit", 0
+str_pops:       byte "src_pops_exiting_wave_id", 0
+str_ttmp:       byte "ttmp", 0
+str_attr:       byte "attr", 0
+str_mrt:        byte "mrt", 0
+str_mrtz:       byte "mrtz", 0
+str_pos:        byte "pos", 0
+str_param:      byte "param", 0
+str_comma:      byte ", ", 0
+str_dual_sep:   byte " :: ", 0
+str_vmcnt:      byte "vmcnt(", 0
+str_expcnt:     byte "expcnt(", 0
+str_lgkmcnt:    byte "lgkmcnt(", 0
+str_offset:     byte " offset:", 0
+str_glc:        byte " glc", 0
+str_slc:        byte " slc", 0
+str_dlc:        byte " dlc", 0
+str_clamp:      byte " clamp", 0
+str_mul2:       byte " mul:2", 0
+str_mul4:       byte " mul:4", 0
+str_div2:       byte " div:2", 0
+str_done:       byte " done", 0
+str_compr:      byte " compr", 0
+str_vm:         byte " vm", 0
+str_wait_vdst:  byte " wait_vdst:", 0
+str_wait_exp:   byte " wait_exp:", 0
+str_dmask:      byte " dmask:0x", 0
+str_dpp8:       byte " dpp8:[", 0
+str_qperm:      byte " quad_perm:[", 0
+str_row_mask:   byte " row_mask:0x", 0
+str_bank_mask:  byte " bank_mask:0x", 0
+str_fi1:        byte " fi:1", 0
+str_bc1:        byte " bound_ctrl:1", 0
+str_sdwa_tag:   byte " sdwa", 0
+str_dst_sel:    byte " dst_sel:", 0
+str_dst_unu:    byte " dst_unused:", 0
+str_src0_sel:   byte " src0_sel:", 0
+str_src1_sel:   byte " src1_sel:", 0
+str_sel_b0:     byte "BYTE_0", 0
+str_sel_b1:     byte "BYTE_1", 0
+str_sel_b2:     byte "BYTE_2", 0
+str_sel_b3:     byte "BYTE_3", 0
+str_sel_w0:     byte "WORD_0", 0
+str_sel_w1:     byte "WORD_1", 0
+str_sel_dw:     byte "DWORD", 0
+str_unu_pad:    byte "UNUSED_PAD", 0
+str_unu_sext:   byte "UNUSED_SEXT", 0
+str_unu_pres:   byte "UNUSED_PRESERVE", 0
+str_fmt_br:     byte " format:[", 0
+str_fmt_num:    byte " format:", 0
+str_suf_dpp:    byte "_dpp", 0
+str_suf_sdwa:   byte "_sdwa", 0
+str_suf_g16:    byte "_g16", 0
+str_0x:         byte "0x", 0
+
+str_fp_05:      byte "0.5", 0
+str_fp_n05:     byte "-0.5", 0
+str_fp_10:      byte "1.0", 0
+str_fp_n10:     byte "-1.0", 0
+str_fp_20:      byte "2.0", 0
+str_fp_n20:     byte "-2.0", 0
+str_fp_40:      byte "4.0", 0
+str_fp_n40:     byte "-4.0", 0
+str_fp_inv2pi:  byte "0.15915494", 0
+
+str_dim_0:      byte " dim:SQ_RSRC_IMG_1D", 0
+str_dim_1:      byte " dim:SQ_RSRC_IMG_2D", 0
+str_dim_2:      byte " dim:SQ_RSRC_IMG_3D", 0
+str_dim_3:      byte " dim:SQ_RSRC_IMG_CUBE", 0
+str_dim_4:      byte " dim:SQ_RSRC_IMG_1D_ARRAY", 0
+str_dim_5:      byte " dim:SQ_RSRC_IMG_2D_ARRAY", 0
+str_dim_6:      byte " dim:SQ_RSRC_IMG_2D_MSAA", 0
+str_dim_7:      byte " dim:SQ_RSRC_IMG_2D_MSAA_ARRAY", 0
+
+str_chans:      byte "xyzw"
+str_hex_dig:    byte "0123456789abcdef"
+
+// ============================================================================
+// Buffer Writer Helpers (rdi=buf, rsi=cap, rdx=pos)
+// ============================================================================
+
+end
+
+region text
+    align 16
+
+// rdna_fmt_ch(rdi=buf, rsi=cap, rdx=pos, cl=char) -> rdx=new_pos
+rdna_fmt_ch:
+    lea rax, [rdx + 1]
+    cmp rax, rsi
+    jae .skip
+    mov byte [rdi + rdx], cl
+    mov rdx, rax
+.skip:
+    ret
+
+// rdna_fmt_str(rdi=buf, rsi=cap, rdx=pos, rcx=cstr) -> rdx=new_pos
+rdna_fmt_str:
+.lp:
+    movzx eax, byte [rcx]
+    test al, al
+    jz .done
+    lea r8, [rdx + 1]
+    cmp r8, rsi
+    jae .done
+    mov byte [rdi + rdx], al
+    mov rdx, r8
+    inc rcx
+    jmp .lp
+.done:
+    ret
+
+// rdna_fmt_u64_dec(rdi=buf, rsi=cap, rdx=pos, rcx=val) -> rdx=new_pos
+rdna_fmt_u64_dec:
+    sub rsp, 40
+    mov rax, rcx
+    lea r8, [rsp + 32]
+    xor r9d, r9d
+    mov r10d, 10
+    test rax, rax
+    jnz .div_lp
+    dec r8
+    mov byte [r8], '0'
+    mov r9d, 1
+    jmp .emit_lp
+.div_lp:
+    test rax, rax
+    jz .emit_lp
+    push rdx
+    xor edx, edx
+    div r10
+    add dl, '0'
+    dec r8
+    mov byte [r8], dl
+    pop rdx
+    inc r9d
+    jmp .div_lp
+.emit_lp:
+    test r9d, r9d
+    jz .done
+    movzx eax, byte [r8]
+    inc r8
+    dec r9d
+    lea rcx, [rdx + 1]
+    cmp rcx, rsi
+    jae .emit_lp
+    mov byte [rdi + rdx], al
+    mov rdx, rcx
+    jmp .emit_lp
+.done:
+    add rsp, 40
+    ret
+
+// rdna_fmt_i64_dec(rdi=buf, rsi=cap, rdx=pos, rcx=sval) -> rdx=new_pos
+rdna_fmt_i64_dec:
+    test rcx, rcx
+    jns .pos
+    push rcx
+    mov cl, '-'
+    call rdna_fmt_ch
+    pop rcx
+    neg rcx
+.pos:
+    call rdna_fmt_u64_dec
+    ret
+
+// rdna_fmt_hex(rdi=buf, rsi=cap, rdx=pos, rcx=val) -> rdx=new_pos
+rdna_fmt_hex:
+    sub rsp, 40
+    mov rax, rcx
+    lea r8, [rsp + 32]
+    xor r9d, r9d
+    lea r10, [rel str_hex_dig]
+    test rax, rax
+    jnz .hex_lp
+    dec r8
+    mov byte [r8], '0'
+    mov r9d, 1
+    jmp .emit_lp
+.hex_lp:
+    test rax, rax
+    jz .emit_lp
+    mov rcx, rax
+    and ecx, 0x0F
+    movzx ecx, byte [r10 + rcx]
+    dec r8
+    mov byte [r8], cl
+    shr rax, 4
+    inc r9d
+    jmp .hex_lp
+.emit_lp:
+    test r9d, r9d
+    jz .done
+    movzx eax, byte [r8]
+    inc r8
+    dec r9d
+    lea rcx, [rdx + 1]
+    cmp rcx, rsi
+    jae .emit_lp
+    mov byte [rdi + rdx], al
+    mov rdx, rcx
+    jmp .emit_lp
+.done:
+    add rsp, 40
+    ret
+
+// ============================================================================
+// Operand Formatter: rdna_fmt_op(rdi=buf, rsi=cap, rdx=pos, rcx=RdnaOperand*, r8=RdnaInsn*) -> rdx
+// ============================================================================
+rdna_fmt_op:
+    frame save rbx, r12, r13, r14 align 16
+        mov r12, rcx                    // op*
+        mov r13, r8                     // insn*
+        movzx r14d, byte [r12 + rt.RdnaOperand.mods]
+
+        // Leading neg/abs
+        test r14d, rt.RMOD_NEG
+        jz .no_neg
+        mov cl, '-'
+        call rdna_fmt_ch
+.no_neg:
+        test r14d, rt.RMOD_ABS
+        jz .no_abs1
+        mov cl, '|'
+        call rdna_fmt_ch
+.no_abs1:
+
+        movzx eax, byte [r12 + rt.RdnaOperand.kind]
+        cmp eax, rt.ROP_SGPR
+        je .f_sgpr
+        cmp eax, rt.ROP_VGPR
+        je .f_vgpr
+        cmp eax, rt.ROP_SPECIAL
+        je .f_special
+        cmp eax, rt.ROP_IMM_INT
+        je .f_imm_int
+        cmp eax, rt.ROP_IMM_FLOAT
+        je .f_imm_fp
+        cmp eax, rt.ROP_LITERAL
+        je .f_lit
+        cmp eax, rt.ROP_OFF
+        je .f_off
+        cmp eax, rt.ROP_ATTR
+        je .f_attr
+        cmp eax, rt.ROP_REL
+        je .f_rel
+        cmp eax, rt.ROP_SIMM
+        je .f_simm
+        cmp eax, rt.ROP_EXP_TGT
+        je .f_exp_tgt
+        jmp .op_end
+
+.f_sgpr:
+        mov cl, 's'
+        call rdna_fmt_ch
+        jmp .f_reg_body
+.f_vgpr:
+        mov cl, 'v'
+        call rdna_fmt_ch
+        // Check GFX11 True16 .l/.h (indicated by RMOD_LO16 / RMOD_HI16 in r14d)
+        test r14d, rt.RMOD_LO16 | rt.RMOD_HI16
+        jz .f_reg_body
+        movzx ecx, word [r12 + rt.RdnaOperand.reg_id]
+        and ecx, 0x7F
+        call rdna_fmt_u64_dec
+        mov cl, '.'
+        call rdna_fmt_ch
+        mov cl, 'l'
+        test r14d, rt.RMOD_HI16
+        jz .f_t16_ch
+        mov cl, 'h'
+.f_t16_ch:
+        call rdna_fmt_ch
+        jmp .op_end
+.f_reg_body:
+        movzx ebx, byte [r12 + rt.RdnaOperand.count]
+        movzx ecx, word [r12 + rt.RdnaOperand.reg_id]
+        cmp ebx, 1
+        jbe .f_reg_single
+        push rcx
+        mov cl, '['
+        call rdna_fmt_ch
+        pop rcx
+        push rcx
+        call rdna_fmt_u64_dec
+        mov cl, ':'
+        call rdna_fmt_ch
+        pop rcx
+        add ecx, ebx
+        dec ecx
+        call rdna_fmt_u64_dec
+        mov cl, ']'
+        call rdna_fmt_ch
+        jmp .op_end
+.f_reg_single:
+        call rdna_fmt_u64_dec
+        jmp .op_end
+
+.f_special:
+        movzx eax, byte [r12 + rt.RdnaOperand.reg_class]
+        movzx ebx, word [r12 + rt.RdnaOperand.reg_id]
+        cmp eax, rt.RRC_VCC
+        je .sp_vcc
+        cmp eax, rt.RRC_EXEC
+        je .sp_exec
+        cmp eax, rt.RRC_M0
+        je .sp_m0
+        cmp eax, rt.RRC_NULL
+        je .sp_null
+        cmp eax, rt.RRC_TTMP
+        je .sp_ttmp
+        // Other special IDs
+        cmp ebx, 253
+        je .sp_scc
+        cmp ebx, 251
+        je .sp_vccz
+        cmp ebx, 252
+        je .sp_execz
+        cmp ebx, 254
+        je .sp_lds
+        cmp ebx, 235
+        je .sp_shb
+        cmp ebx, 236
+        je .sp_shl
+        cmp ebx, 237
+        je .sp_prb
+        cmp ebx, 238
+        je .sp_prl
+        cmp ebx, 239
+        je .sp_pops
+        lea rcx, [rel str_0x]
+        call rdna_fmt_str
+        mov ecx, ebx
+        call rdna_fmt_hex
+        jmp .op_end
+.sp_vcc:
+        cmp byte [r12 + rt.RdnaOperand.count], 2
+        jae .sp_vcc64
+        cmp ebx, 107
+        je .sp_vcchi
+        lea rcx, [rel str_vcc_lo]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_vcchi:
+        lea rcx, [rel str_vcc_hi]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_vcc64:
+        lea rcx, [rel str_vcc]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_exec:
+        cmp byte [r12 + rt.RdnaOperand.count], 2
+        jae .sp_exec64
+        cmp ebx, 127
+        je .sp_exechi
+        lea rcx, [rel str_exec_lo]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_exechi:
+        lea rcx, [rel str_exec_hi]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_exec64:
+        lea rcx, [rel str_exec]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_m0:
+        lea rcx, [rel str_m0]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_null:
+        lea rcx, [rel str_null]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_ttmp:
+        lea rcx, [rel str_ttmp]
+        call rdna_fmt_str
+        sub ebx, 108
+        movzx eax, byte [r12 + rt.RdnaOperand.count]
+        cmp eax, 1
+        jbe .sp_ttmp_1
+        push rax
+        mov cl, '['
+        call rdna_fmt_ch
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+        mov cl, ':'
+        call rdna_fmt_ch
+        pop rax
+        lea ecx, [ebx + eax - 1]
+        call rdna_fmt_u64_dec
+        mov cl, ']'
+        call rdna_fmt_ch
+        jmp .op_end
+.sp_ttmp_1:
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+        jmp .op_end
+.sp_scc:
+        lea rcx, [rel str_scc]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_vccz:
+        lea rcx, [rel str_vccz]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_execz:
+        lea rcx, [rel str_execz]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_lds:
+        lea rcx, [rel str_lds_dir]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_shb:
+        lea rcx, [rel str_sh_base]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_shl:
+        lea rcx, [rel str_sh_lim]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_prb:
+        lea rcx, [rel str_pr_base]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_prl:
+        lea rcx, [rel str_pr_lim]
+        call rdna_fmt_str
+        jmp .op_end
+.sp_pops:
+        lea rcx, [rel str_pops]
+        call rdna_fmt_str
+        jmp .op_end
+
+.f_imm_int:
+        mov rcx, qword [r12 + rt.RdnaOperand.imm]
+        // SMEM offsets are printed in hex (0x...) by llvm-objdump
+        cmp byte [r13 + rt.RdnaInsn.enc], rt.RENC_SMEM
+        je .f_lit_val
+        call rdna_fmt_i64_dec
+        jmp .op_end
+
+.f_imm_fp:
+        movzx eax, word [r12 + rt.RdnaOperand.reg_id]
+        sub eax, 240
+        lea rcx, [rel str_fp_05]
+        cmp eax, 0
+        je .fp_go
+        lea rcx, [rel str_fp_n05]
+        cmp eax, 1
+        je .fp_go
+        lea rcx, [rel str_fp_10]
+        cmp eax, 2
+        je .fp_go
+        lea rcx, [rel str_fp_n10]
+        cmp eax, 3
+        je .fp_go
+        lea rcx, [rel str_fp_20]
+        cmp eax, 4
+        je .fp_go
+        lea rcx, [rel str_fp_n20]
+        cmp eax, 5
+        je .fp_go
+        lea rcx, [rel str_fp_40]
+        cmp eax, 6
+        je .fp_go
+        lea rcx, [rel str_fp_n40]
+        cmp eax, 7
+        je .fp_go
+        lea rcx, [rel str_fp_inv2pi]
+.fp_go:
+        call rdna_fmt_str
+        jmp .op_end
+
+.f_lit:
+        mov rcx, qword [r12 + rt.RdnaOperand.imm]
+.f_lit_val:
+        push rcx
+        lea rcx, [rel str_0x]
+        call rdna_fmt_str
+        pop rcx
+        call rdna_fmt_hex
+        jmp .op_end
+
+.f_off:
+        lea rcx, [rel str_off]
+        call rdna_fmt_str
+        jmp .op_end
+
+.f_attr:
+        lea rcx, [rel str_attr]
+        call rdna_fmt_str
+        movzx ecx, word [r12 + rt.RdnaOperand.reg_id]
+        call rdna_fmt_u64_dec
+        mov cl, '.'
+        call rdna_fmt_ch
+        movzx eax, byte [r12 + rt.RdnaOperand.flags]
+        and eax, 3
+        lea rcx, [rel str_chans]
+        mov cl, byte [rcx + rax]
+        call rdna_fmt_ch
+        jmp .op_end
+
+.f_rel:
+        movzx rcx, word [r12 + rt.RdnaOperand.imm]
+        call rdna_fmt_u64_dec
+        jmp .op_end
+
+.f_simm:
+        movzx eax, byte [r12 + rt.RdnaOperand.flags]
+        cmp eax, 1                      // decimal SOPP (s_nop 0, s_sleep 0)
+        je .f_simm_dec
+        mov rcx, qword [r12 + rt.RdnaOperand.imm]
+        jmp .f_lit_val
+.f_simm_dec:
+        mov rcx, qword [r12 + rt.RdnaOperand.imm]
+        call rdna_fmt_u64_dec
+        jmp .op_end
+
+.f_exp_tgt:
+        movzx ebx, word [r12 + rt.RdnaOperand.reg_id]
+        cmp ebx, 8
+        jb .exp_mrt
+        cmp ebx, 8
+        je .exp_mrtz
+        cmp ebx, 9
+        je .exp_null
+        cmp ebx, 12
+        jb .exp_raw
+        cmp ebx, 16
+        jbe .exp_pos
+        cmp ebx, 32
+        jb .exp_raw
+        cmp ebx, 63
+        jbe .exp_param
+.exp_raw:
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+        jmp .op_end
+.exp_mrt:
+        lea rcx, [rel str_mrt]
+        call rdna_fmt_str
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+        jmp .op_end
+.exp_mrtz:
+        lea rcx, [rel str_mrtz]
+        call rdna_fmt_str
+        jmp .op_end
+.exp_null:
+        lea rcx, [rel str_null]
+        call rdna_fmt_str
+        jmp .op_end
+.exp_pos:
+        lea rcx, [rel str_pos]
+        call rdna_fmt_str
+        lea ecx, [ebx - 12]
+        call rdna_fmt_u64_dec
+        jmp .op_end
+.exp_param:
+        lea rcx, [rel str_param]
+        call rdna_fmt_str
+        lea ecx, [ebx - 32]
+        call rdna_fmt_u64_dec
+
+.op_end:
+        test r14d, rt.RMOD_ABS
+        jz .done
+        mov cl, '|'
+        call rdna_fmt_ch
+.done:
+    end
+    ret
+
+// rdna_fmt_sdwa_sel(rdi=buf, rsi=cap, rdx=pos, ecx=sel(0..7)) -> rdx
+rdna_fmt_sdwa_sel:
+    mov eax, ecx
+    lea rcx, [rel str_sel_b0]
+    test eax, eax
+    jz .s_go
+    lea rcx, [rel str_sel_b1]
+    cmp eax, 1
+    je .s_go
+    lea rcx, [rel str_sel_b2]
+    cmp eax, 2
+    je .s_go
+    lea rcx, [rel str_sel_b3]
+    cmp eax, 3
+    je .s_go
+    lea rcx, [rel str_sel_w0]
+    cmp eax, 4
+    je .s_go
+    lea rcx, [rel str_sel_w1]
+    cmp eax, 5
+    je .s_go
+    lea rcx, [rel str_sel_dw]
+.s_go:
+    call rdna_fmt_str
+    ret
+
+// ============================================================================
+// Main Formatter: rdna_format(rdi=RdnaInsn*, rsi=syntax, rdx=out_buf, rcx=out_cap) -> rax=len
+// ============================================================================
+rdna_format:
+    frame save rbx, rbp, r12, r13, r14, r15 align 16
+        mov r12, rdi                    // insn
+        mov rdi, rdx                    // out_buf
+        mov rsi, rcx                    // out_cap
+        xor edx, edx                    // pos = 0
+
+        test rdi, rdi
+        jz .ret_zero
+        test rsi, rsi
+        jz .ret_zero
+
+        test r12, r12
+        jz .fmt_bad
+
+        movzx eax, byte [r12 + rt.RdnaInsn.status]
+        test eax, eax
+        jnz .fmt_err
+
+        // Special formatting for VOPD dual-issue
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_VOPD
+        je .fmt_vopd
+
+        // Mnemonic
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_EXP
+        je .mnem_exp
+        movzx eax, word [r12 + rt.RdnaInsn.mnemonic]
+        lea r8, [rel rtbl.tbl_mnem_off]
+        mov eax, dword [r8 + rax*4]
+        lea rcx, [rel rtbl.tbl_mnem_pool]
+        add rcx, rax
+        call rdna_fmt_str
+.chk_dpp_mnem:
+        // If DPP16/DPP8 or SDWA on an _e32 mnemonic, replace trailing "_e32" with "_dpp" / "_sdwa";
+        // if DPP on a non-_e32 VOP2 mnemonic (e.g. v_dot2c_f32_f16), append "_dpp"
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16 | rt.RIF_DPP8 | rt.RIF_SDWA
+        jz .after_mnem
+        cmp rdx, 4
+        jb .mnem_ext_suf
+        cmp dword [rdi + rdx - 4], 0x3233655f   // "_e32" little-endian
+        jne .mnem_ext_suf
+        sub rdx, 4
+.mnem_ext_suf:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
+        jnz .mnem_sdwa
+        lea rcx, [rel str_suf_dpp]
+        call rdna_fmt_str
+        jmp .after_mnem
+.mnem_sdwa:
+        lea rcx, [rel str_suf_sdwa]
+        call rdna_fmt_str
+        jmp .after_mnem
+
+.mnem_exp:
+        lea rcx, [rel str_exp]
+        call rdna_fmt_str
+
+.after_mnem:
+        // Special SOPP s_waitcnt formatting
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_SOPP
+        jne .normal_ops
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_WAIT_OP
+        jnz .fmt_sopp_waitcnt
+
+.normal_ops:
+        movzx r13d, byte [r12 + rt.RdnaInsn.op_count]
+        test r13d, r13d
+        jz .after_ops
+
+        mov cl, ' '
+        call rdna_fmt_ch
+
+        xor ebx, ebx                    // i = 0
+.op_lp:
+        cmp ebx, r13d
+        jae .after_ops
+        test ebx, ebx
+        jz .op_no_comma
+        lea rcx, [rel str_comma]
+        call rdna_fmt_str
+.op_no_comma:
+        imul rax, rbx, rt.RdnaOperand.SIZE
+        lea rcx, [r12 + rt.RdnaInsn.ops + rax]
+        // Apply GFX11 True16 .l/.h flag if VOP1/VOP2/VOPC and mod_extra2 bit ebx is set
+        cmp dword [r12 + rt.RdnaInsn.arch], rt.RDNA_ARCH_GFX1100
+        jb .op_call
+        movzx eax, byte [r12 + rt.RdnaInsn.enc]
+        cmp eax, rt.RENC_VOP1
+        jb .op_call
+        cmp eax, rt.RENC_VOPC
+        ja .op_call
+        cmp byte [rcx + rt.RdnaOperand.kind], rt.ROP_VGPR
+        jne .op_call
+        mov r8, qword [r12 + rt.RdnaInsn.mod_extra2]
+        bt r8, rbx
+        jnc .op_call
+        and byte [rcx + rt.RdnaOperand.mods], ~(rt.RMOD_LO16 | rt.RMOD_HI16)
+        test word [rcx + rt.RdnaOperand.reg_id], 0x80
+        jnz .op_t16_h
+        or byte [rcx + rt.RdnaOperand.mods], rt.RMOD_LO16
+        jmp .op_call
+.op_t16_h:
+        or byte [rcx + rt.RdnaOperand.mods], rt.RMOD_HI16
+.op_call:
+        mov r8, r12
+        call rdna_fmt_op
+        inc ebx
+        jmp .op_lp
+
+.after_ops:
+        // Encoding-specific trailing modifiers
+        movzx eax, byte [r12 + rt.RdnaInsn.enc]
+        cmp eax, rt.RENC_EXP
+        je .mod_exp
+        cmp eax, rt.RENC_LDSDIR
+        je .mod_ldsdir
+        cmp eax, rt.RENC_VINTERP
+        je .mod_vinterp
+        cmp eax, rt.RENC_MIMG
+        je .mod_mimg
+        cmp eax, rt.RENC_DS
+        je .mod_ds
+        cmp eax, rt.RENC_FLAT
+        je .mod_flat
+        cmp eax, rt.RENC_GLOBAL
+        je .mod_flat
+        cmp eax, rt.RENC_SCRATCH
+        je .mod_flat
+        cmp eax, rt.RENC_MUBUF
+        je .mod_flat
+        cmp eax, rt.RENC_MTBUF
+        je .mod_flat
+        jmp .mod_vop
+
+.mod_exp:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_EXP_DONE
+        jz .mexp_c
+        lea rcx, [rel str_done]
+        call rdna_fmt_str
+.mexp_c:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_EXP_COMPR
+        jz .mexp_v
+        lea rcx, [rel str_compr]
+        call rdna_fmt_str
+.mexp_v:
+        test qword [r12 + rt.RdnaInsn.mod_extra], 0x1000
+        jz .finish
+        lea rcx, [rel str_vm]
+        call rdna_fmt_str
+        jmp .finish
+
+.mod_ldsdir:
+        lea rcx, [rel str_wait_vdst]
+        call rdna_fmt_str
+        mov rcx, qword [r12 + rt.RdnaInsn.mod_extra]
+        call rdna_fmt_u64_dec
+        jmp .finish
+
+.mod_vinterp:
+        lea rcx, [rel str_wait_exp]
+        call rdna_fmt_str
+        mov rcx, qword [r12 + rt.RdnaInsn.mod_extra]
+        call rdna_fmt_u64_dec
+        jmp .finish
+
+.mod_mimg:
+        mov rbx, qword [r12 + rt.RdnaInsn.mod_extra]
+        mov eax, ebx
+        shr eax, 8
+        and eax, 0x0F
+        test eax, eax
+        jz .mimg_dim
+        push rax
+        lea rcx, [rel str_dmask]
+        call rdna_fmt_str
+        pop rcx
+        call rdna_fmt_hex
+.mimg_dim:
+        mov eax, ebx
+        shr eax, 3
+        and eax, 7
+        lea rcx, [rel str_dim_0]
+        cmp eax, 0
+        je .mimg_dim_go
+        lea rcx, [rel str_dim_1]
+        cmp eax, 1
+        je .mimg_dim_go
+        lea rcx, [rel str_dim_2]
+        cmp eax, 2
+        je .mimg_dim_go
+        lea rcx, [rel str_dim_3]
+        cmp eax, 3
+        je .mimg_dim_go
+        lea rcx, [rel str_dim_4]
+        cmp eax, 4
+        je .mimg_dim_go
+        lea rcx, [rel str_dim_5]
+        cmp eax, 5
+        je .mimg_dim_go
+        lea rcx, [rel str_dim_6]
+        cmp eax, 6
+        je .mimg_dim_go
+        lea rcx, [rel str_dim_7]
+.mimg_dim_go:
+        call rdna_fmt_str
+        jmp .finish
+
+.mod_ds:
+        mov rbx, qword [r12 + rt.RdnaInsn.mod_extra]
+        test rbx, rbx
+        jz .finish
+        lea rcx, [rel str_offset]
+        call rdna_fmt_str
+        mov rcx, rbx
+        call rdna_fmt_u64_dec
+        jmp .finish
+
+.mod_flat:
+        // MTBUF format:[BUF_FMT_...] before offset
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_MTBUF
+        jne .mfl_off
+        mov rbx, qword [r12 + rt.RdnaInsn.mod_extra2]
+        and ebx, 0x7F
+        lea r8, [rel rtbl.tbl_g10_buf_fmt]
+        cmp dword [r12 + rt.RdnaInsn.arch], rt.RDNA_ARCH_GFX1100
+        jb .mt_fmt_lu
+        lea r8, [rel rtbl.tbl_g11_buf_fmt]
+.mt_fmt_lu:
+        mov eax, dword [r8 + rbx*4]
+        test eax, eax
+        jz .mt_fmt_num
+        push rax
+        lea rcx, [rel str_fmt_br]
+        call rdna_fmt_str
+        pop rax
+        lea r8, [rel rtbl.tbl_mnem_off]
+        mov eax, dword [r8 + rax*4]
+        lea rcx, [rel rtbl.tbl_mnem_pool]
+        add rcx, rax
+        call rdna_fmt_str
+        mov cl, ']'
+        call rdna_fmt_ch
+        jmp .mfl_off
+.mt_fmt_num:
+        lea rcx, [rel str_fmt_num]
+        call rdna_fmt_str
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+.mfl_off:
+        mov rbx, qword [r12 + rt.RdnaInsn.mod_extra]
+        test rbx, rbx
+        jz .mfl_flags
+        lea rcx, [rel str_offset]
+        call rdna_fmt_str
+        mov rcx, rbx
+        call rdna_fmt_i64_dec
+.mfl_flags:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_GLC
+        jz .mfl_slc
+        lea rcx, [rel str_glc]
+        call rdna_fmt_str
+.mfl_slc:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_SLC
+        jz .mfl_dlc
+        lea rcx, [rel str_slc]
+        call rdna_fmt_str
+.mfl_dlc:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_DLC
+        jz .finish
+        lea rcx, [rel str_dlc]
+        call rdna_fmt_str
+        jmp .finish
+
+.mod_vop:
+        // VOP3 clamp / omod
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_CLAMP
+        jz .mv_omod
+        lea rcx, [rel str_clamp]
+        call rdna_fmt_str
+.mv_omod:
+        movzx eax, word [r12 + rt.RdnaInsn.insn_flags]
+        shr eax, rt.RIF_OMOD_SHIFT
+        and eax, 3
+        test eax, eax
+        jz .mv_dpp
+        lea rcx, [rel str_mul2]
+        cmp eax, 1
+        je .mv_omod_go
+        lea rcx, [rel str_mul4]
+        cmp eax, 2
+        je .mv_omod_go
+        lea rcx, [rel str_div2]
+.mv_omod_go:
+        call rdna_fmt_str
+
+.mv_dpp:
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16
+        jnz .mv_dpp16
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_DPP8
+        jnz .mv_dpp8
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
+        jz .finish
+        // Full SDWA formatting: dst_sel=w1[10:8], dst_unused=w1[12:11], src0_sel=w1[18:16], src1_sel=w1[26:24]
+        mov ebx, dword [r12 + rt.RdnaInsn.raw1]
+        lea rcx, [rel str_dst_sel]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 7
+        call rdna_fmt_sdwa_sel
+        lea rcx, [rel str_dst_unu]
+        call rdna_fmt_str
+        mov eax, ebx
+        shr eax, 11
+        and eax, 3
+        lea rcx, [rel str_unu_pad]
+        test eax, eax
+        jz .sdwa_u_go
+        lea rcx, [rel str_unu_sext]
+        cmp eax, 1
+        je .sdwa_u_go
+        lea rcx, [rel str_unu_pres]
+.sdwa_u_go:
+        call rdna_fmt_str
+        lea rcx, [rel str_src0_sel]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 16
+        and ecx, 7
+        call rdna_fmt_sdwa_sel
+        cmp byte [r12 + rt.RdnaInsn.enc], rt.RENC_VOP2
+        jne .finish
+        lea rcx, [rel str_src1_sel]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 24
+        and ecx, 7
+        call rdna_fmt_sdwa_sel
+        jmp .finish
+
+.mv_dpp16:
+        mov ebx, dword [r12 + rt.RdnaInsn.raw1]
+        lea rcx, [rel str_qperm]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 3
+        call rdna_fmt_u64_dec
+        mov cl, ','
+        call rdna_fmt_ch
+        mov ecx, ebx
+        shr ecx, 10
+        and ecx, 3
+        call rdna_fmt_u64_dec
+        mov cl, ','
+        call rdna_fmt_ch
+        mov ecx, ebx
+        shr ecx, 12
+        and ecx, 3
+        call rdna_fmt_u64_dec
+        mov cl, ','
+        call rdna_fmt_ch
+        mov ecx, ebx
+        shr ecx, 14
+        and ecx, 3
+        call rdna_fmt_u64_dec
+        mov cl, ']'
+        call rdna_fmt_ch
+        lea rcx, [rel str_row_mask]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 28
+        and ecx, 0x0F
+        call rdna_fmt_hex
+        lea rcx, [rel str_bank_mask]
+        call rdna_fmt_str
+        mov ecx, ebx
+        shr ecx, 24
+        and ecx, 0x0F
+        call rdna_fmt_hex
+        test ebx, 0x80000
+        jz .dpp16_fi
+        lea rcx, [rel str_bc1]
+        call rdna_fmt_str
+.dpp16_fi:
+        test ebx, 0x40000
+        jz .finish
+        lea rcx, [rel str_fi1]
+        call rdna_fmt_str
+        jmp .finish
+
+.mv_dpp8:
+        mov ebx, dword [r12 + rt.RdnaInsn.raw1]
+        lea rcx, [rel str_dpp8]
+        call rdna_fmt_str
+        shr ebx, 8                      // 8 x 3-bit lane selectors
+        xor r13d, r13d
+.dpp8_lp:
+        cmp r13d, 8
+        jae .dpp8_end
+        test r13d, r13d
+        jz .dpp8_nc
+        mov cl, ','
+        call rdna_fmt_ch
+.dpp8_nc:
+        mov ecx, ebx
+        and ecx, 7
+        call rdna_fmt_u64_dec
+        shr ebx, 3
+        inc r13d
+        jmp .dpp8_lp
+.dpp8_end:
+        mov cl, ']'
+        call rdna_fmt_ch
+        jmp .finish
+
+        // ---- s_waitcnt vmcnt(N) expcnt(N) lgkmcnt(N) ----
+.fmt_sopp_waitcnt:
+        movzx ebx, byte [r12 + rt.RdnaInsn.wait_vm]
+        cmp ebx, rt.RWAIT_NONE
+        je .wc_exp
+        mov cl, ' '
+        call rdna_fmt_ch
+        lea rcx, [rel str_vmcnt]
+        call rdna_fmt_str
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+        mov cl, ')'
+        call rdna_fmt_ch
+.wc_exp:
+        movzx ebx, byte [r12 + rt.RdnaInsn.wait_exp]
+        cmp ebx, rt.RWAIT_NONE
+        je .wc_lgkm
+        mov cl, ' '
+        call rdna_fmt_ch
+        lea rcx, [rel str_expcnt]
+        call rdna_fmt_str
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+        mov cl, ')'
+        call rdna_fmt_ch
+.wc_lgkm:
+        movzx ebx, byte [r12 + rt.RdnaInsn.wait_lgkm]
+        cmp ebx, rt.RWAIT_NONE
+        je .finish
+        mov cl, ' '
+        call rdna_fmt_ch
+        lea rcx, [rel str_lgkmcnt]
+        call rdna_fmt_str
+        mov ecx, ebx
+        call rdna_fmt_u64_dec
+        mov cl, ')'
+        call rdna_fmt_ch
+        jmp .finish
+
+        // ---- VOPD: mnem1 op0, op1, op2 :: mnem2 op3, op4, op5 ----
+.fmt_vopd:
+        movzx eax, word [r12 + rt.RdnaInsn.mnemonic]
+        lea r8, [rel rtbl.tbl_mnem_off]
+        mov eax, dword [r8 + rax*4]
+        lea rcx, [rel rtbl.tbl_mnem_pool]
+        add rcx, rax
+        call rdna_fmt_str
+        mov cl, ' '
+        call rdna_fmt_ch
+        lea rcx, [r12 + rt.RdnaInsn.ops]
+        mov r8, r12
+        call rdna_fmt_op
+        lea rcx, [rel str_comma]
+        call rdna_fmt_str
+        lea rcx, [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
+        mov r8, r12
+        call rdna_fmt_op
+        // OpX has 3rd operand unless shape == 1 (mov)
+        mov rax, qword [r12 + rt.RdnaInsn.mod_extra]
+        and eax, 0xFF
+        cmp eax, 1
+        je .vopd_sep
+        lea rcx, [rel str_comma]
+        call rdna_fmt_str
+        lea rcx, [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*2]
+        mov r8, r12
+        call rdna_fmt_op
+.vopd_sep:
+        lea rcx, [rel str_dual_sep]
+        call rdna_fmt_str
+        movzx eax, word [r12 + rt.RdnaInsn.mnemonic2]
+        lea r8, [rel rtbl.tbl_mnem_off]
+        mov eax, dword [r8 + rax*4]
+        lea rcx, [rel rtbl.tbl_mnem_pool]
+        add rcx, rax
+        call rdna_fmt_str
+        mov cl, ' '
+        call rdna_fmt_ch
+        lea rcx, [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*3]
+        mov r8, r12
+        call rdna_fmt_op
+        lea rcx, [rel str_comma]
+        call rdna_fmt_str
+        lea rcx, [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*4]
+        mov r8, r12
+        call rdna_fmt_op
+        mov rax, qword [r12 + rt.RdnaInsn.mod_extra]
+        shr eax, 8
+        and eax, 0xFF
+        cmp eax, 1
+        je .finish
+        lea rcx, [rel str_comma]
+        call rdna_fmt_str
+        lea rcx, [r12 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*5]
+        mov r8, r12
+        call rdna_fmt_op
+        jmp .finish
+
+.fmt_err:
+        cmp eax, rt.RDNA_ERR_TRUNCATED
+        je .e_trunc
+        cmp eax, rt.RDNA_ERR_UNKNOWN
+        je .e_unk
+        cmp eax, rt.RDNA_ERR_INVALID
+        je .e_inv
+.fmt_bad:
+        lea rcx, [rel str_bad]
+        call rdna_fmt_str
+        jmp .finish
+.e_trunc:
+        lea rcx, [rel str_trunc]
+        call rdna_fmt_str
+        jmp .finish
+.e_unk:
+        lea rcx, [rel str_unk]
+        call rdna_fmt_str
+        jmp .finish
+.e_inv:
+        lea rcx, [rel str_inv]
+        call rdna_fmt_str
+
+.finish:
+        mov byte [rdi + rdx], 0
+        mov rax, rdx
+        jmp .ret_out
+.ret_zero:
+        xor eax, eax
+.ret_out:
+    end
+    ret
+end

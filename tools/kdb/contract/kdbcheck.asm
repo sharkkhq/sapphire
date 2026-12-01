@@ -35,10 +35,19 @@ import "../target/linux/memory.asm" as tmem
 import "../target/linux/breakpoints.asm" as bpt
 import "../target/linux/xstate.asm" as xs
 import "../target/linux/ptrace.asm" as ptc
+import "../target/rsp/types.asm" as rspt
+import "../target/rsp/proto.asm" as rspp
+import "../target/rsp/xml.asm" as rspx
+import "../target/rsp/client.asm" as rcli
+import "../target/rsp/transport_linux.asm" as rsptr
+import "../target/common/types.asm" as ctgt
+import "../target/common/dispatch.asm" as disp
+import "../target/common/adapter_rsp.asm" as rspad
 import "types.asm" as ct
 import "engine.asm" as eng
 import "report.asm" as rep
 import "live.asm" as live
+import "live_common.asm" as clive
 import "offline.asm" as off
 import "cmd_table.asm" as ctbl
 
@@ -131,11 +140,21 @@ _start:
     jnz .mode_live
 
     mov rdi, qword [r13 + 8]
+    lea rsi, [s_live_rsp]
+    call cstr_eq
+    test eax, eax
+    jnz .mode_live_rsp
+
+    mov rdi, qword [r13 + 8]
     lea rsi, [s_offline]
     call cstr_eq
     test eax, eax
     jz .usage
     mov qword [rsp + 0], 1      // offline
+    jmp .parse_opts
+
+.mode_live_rsp:
+    mov qword [rsp + 0], 2      // live-rsp (common target interface over RSP)
     jmp .parse_opts
 
 .mode_live:
@@ -236,10 +255,12 @@ _start:
 
     mov rbx, qword [rsp + 24]
     inc rbx
-    cmp qword [rsp + 0], 0
-    jne .run_offline
+    cmp qword [rsp + 0], 1
+    je .run_offline
+    cmp qword [rsp + 0], 2
+    je .run_live_rsp
 
-    // ---- Live mode ----
+    // ---- Live mode (native Linux ptrace, multi-threaded) ----
     lea rax, [g_live_work]
     mov qword [g_opts + ct.ContractOpts.work_buf], rax
     lea rdi, [g_engine]
@@ -248,6 +269,42 @@ _start:
     lea rcx, [r13 + rbx * 8]
     lea r8, [g_opts]
     call live.ct_live_run
+    test rax, rax
+    js .err_run
+    jmp .report_and_exit
+
+.run_live_rsp:
+    // live-rsp <kdbg> <spec> (e.g. 127.0.0.1:26000, 26000, or unix:/path)
+    mov rsi, qword [r13 + rbx * 8] // spec_cstr
+    xor edx, edx
+.rlr_len:
+    cmp byte [rsi + rdx], 0
+    je .rlr_conn
+    inc rdx
+    jmp .rlr_len
+.rlr_conn:
+    push rsi
+    push rdx
+    lea rdi, [g_rsp_ops]
+    call rspad.rsp_init_ops
+    pop rdx
+    pop rsi
+    lea rdi, [g_rsp_ad]
+    call rspad.rsp_connect_remote
+    test rax, rax
+    js .err_run
+
+    lea rax, [g_rsp_ops]
+    mov qword [g_tgt_handle + ctgt.TargetHandle.ops], rax
+    lea rax, [g_rsp_ad]
+    mov qword [g_tgt_handle + ctgt.TargetHandle.self], rax
+
+    lea rdi, [g_engine]
+    lea rsi, [g_kdbg_view]
+    lea rdx, [g_tgt_handle]
+    lea rcx, [g_opts]
+    lea r8, [g_clive_work]
+    call clive.ct_live_common_run
     test rax, rax
     js .err_run
     jmp .report_and_exit
@@ -328,6 +385,8 @@ _start:
 
 // ---- Emit imported code & read-only data ----
 emit linux.text
+emit linux.ipc
+emit linux.net
 emit mem.text
 emit str.text
 emit fmt.text
@@ -351,17 +410,30 @@ emit tmem.text
 emit bpt.text
 emit xs.text
 emit ptc.text
+emit rspp.text
+emit rspx.text
+emit rspx.rodata
+emit rcli.text
+emit rcli.rodata
+emit rsptr.text
+emit disp.text
+emit rspad.text
+emit rspad.rodata
 emit eng.text
 emit rep.text
 emit rep.rodata
 emit live.text
+emit clive.text
+emit clive.rodata
 emit off.text
 emit ctbl.rodata
 
 s_usage:
     byte "usage: kdbcheck live [--sym <name>] [--poison <bytes>] <kdbg> <binary> [args...]\n"
+    byte "       kdbcheck live-rsp [--sym <name>] [--poison <bytes>] <kdbg> <host> <port>\n"
     byte "       kdbcheck offline [--sym <name>] <kdbg> <trace.ktr> [binary]\n", 0
 s_live:      byte "live", 0
+s_live_rsp:  byte "live-rsp", 0
 s_offline:   byte "offline", 0
 s_opt_sym:   byte "--sym", 0
 s_opt_psn:   byte "--poison", 0
@@ -377,6 +449,10 @@ file_end:
 
 region bss, address=file_end
     g_live_work:   reserve live.LiveWork, align=16
+    g_clive_work:  reserve clive.CommonLiveWork, align=16
+    g_rsp_ad:      reserve rspad.RspAdapter, align=16
+    g_rsp_ops:     reserve ctgt.TargetOps, align=8
+    g_tgt_handle:  reserve ctgt.TargetHandle, align=8
     g_off_ktr_buf: reserve u8[off.OFF_KTR_MAX], align=16
     g_kdbg_buf:    reserve u8[KDBG_MAX_SIZE], align=16
     g_bin_buf:     reserve u8[BIN_MAX_SIZE], align=16

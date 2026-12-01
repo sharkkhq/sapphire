@@ -1954,6 +1954,7 @@ write_map_file:
     adr x0, .wm_s_bop
     bl sys.out_cstr
     ldr x0, [x26, kyogre.MOD_PATH]
+    bl debug_info.map_path
     bl sys.out_cstr
     adr x0, .wm_s_cln
     bl sys.out_cstr
@@ -2201,6 +2202,7 @@ out_src_line:
     adr x0, .osl_pfx
     bl sys.out_cstr
     mov x0, x21
+    bl debug_info.map_path
     bl sys.out_cstr
     mov w0, ':'
     bl sys.out_push_byte
@@ -2293,7 +2295,10 @@ we_emit_one_stmt:
     adr x1, .we_mem
     cbnz x0, .weo_hf
     mov x0, x1
+    b .weo_pf
 .weo_hf:
+    bl debug_info.map_path
+.weo_pf:
     bl sys.out_cstr
     mov w0, ':'
     bl sys.out_push_byte
@@ -2541,6 +2546,7 @@ write_list_file:
     ldr x0, [x21, kyogre.SN_MOD]
     bl core.mod_ptr
     ldr x0, [x0, kyogre.MOD_PATH]
+    bl debug_info.map_path
     bl sys.out_cstr
     adr x0, .wl_rend2
     bl sys.out_cstr
@@ -2805,8 +2811,11 @@ write_list_file:
     adr x0, .wl_sp_lp
     bl sys.out_cstr
     ldr x0, [x21, kyogre.SN_FILE]
-    cbnz x0, .wl_tl_f
+    cbnz x0, .wl_tl_m
     adr x0, .wl_s_mem
+    b .wl_tl_f
+.wl_tl_m:
+    bl debug_info.map_path
 .wl_tl_f:
     bl sys.out_cstr
     mov w0, ':'

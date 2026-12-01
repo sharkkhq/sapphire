@@ -128,6 +128,13 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
+    contract perf_read_exec_load_base
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4288
+        stack_net 0
+    end
 end
 
 region text, align=16
@@ -371,6 +378,260 @@ if_arch x86_64
 
     .ps_ret:
         add rsp, 24
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // perf_read_exec_load_base(rdi=pid, rsi=out_map_end*) -> rax=load_base (or 0 on error)
+    // Reads /proc/<pid>/maps and finds the first executable ("r-xp") mapping of the main binary.
+    // Returns (start_vaddr - file_offset) so both ET_EXEC (0x400000) and PIE ET_DYN (ASLR)
+    // yield the exact runtime load base corresponding to file offset 0.
+    perf_read_exec_load_base:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 4224                   // [rsp..rsp+64): path, [rsp+64..rsp+4160): maps buf, [rsp+4160]: out_end*
+
+        mov r12, rdi                    // pid
+        mov qword [rsp + 4160], rsi     // out_end*
+
+        // Build "/proc/<pid>/maps\0" at [rsp]
+        mov byte [rsp + 0], '/'
+        mov byte [rsp + 1], 'p'
+        mov byte [rsp + 2], 'r'
+        mov byte [rsp + 3], 'o'
+        mov byte [rsp + 4], 'c'
+        mov byte [rsp + 5], '/'
+        lea rdi, [rsp + 6]
+        // Format decimal pid
+        mov rax, r12
+        lea r8, [rsp + 48]              // temp digits reversed
+        xor ecx, ecx
+    .lb_div:
+        xor edx, edx
+        mov r9d, 10
+        div r9
+        add dl, '0'
+        mov byte [r8 + rcx], dl
+        inc ecx
+        test rax, rax
+        jnz .lb_div
+    .lb_rev:
+        dec ecx
+        mov al, byte [r8 + rcx]
+        mov byte [rdi], al
+        inc rdi
+        test ecx, ecx
+        jnz .lb_rev
+        mov byte [rdi + 0], '/'
+        mov byte [rdi + 1], 'm'
+        mov byte [rdi + 2], 'a'
+        mov byte [rdi + 3], 'p'
+        mov byte [rdi + 4], 's'
+        mov byte [rdi + 5], 0
+
+        mov rdi, rsp
+        call sys_openat_ro
+        test rax, rax
+        js .lb_fail
+        mov rbx, rax                    // fd
+
+        mov rdi, rbx
+        lea rsi, [rsp + 64]
+        mov edx, 4095
+        call sys_read
+        mov r13, rax                    // nread
+
+        mov rdi, rbx
+        call sys_close
+
+        cmp r13, 16
+        jl .lb_fail
+        mov byte [rsp + 64 + r13], 0
+
+        // Walk lines in [rsp+64 .. rsp+64+r13)
+        lea r14, [rsp + 64]
+        lea r15, [rsp + 64 + r13]
+    .lb_line:
+        cmp r14, r15
+        jae .lb_fail
+
+        // Parse hex start -> r8
+        xor r8d, r8d
+    .lb_hex1:
+        cmp r14, r15
+        jae .lb_fail
+        movzx eax, byte [r14]
+        cmp eax, '-'
+        je .lb_hex1_end
+        cmp eax, '0'
+        jb .lb_skip_ln
+        cmp eax, '9'
+        jbe .lb_h1_d
+        cmp eax, 'a'
+        jb .lb_h1_U
+        cmp eax, 'f'
+        ja .lb_skip_ln
+        sub eax, 'a' - 10
+        jmp .lb_h1_add
+    .lb_h1_U:
+        cmp eax, 'A'
+        jb .lb_skip_ln
+        cmp eax, 'F'
+        ja .lb_skip_ln
+        sub eax, 'A' - 10
+        jmp .lb_h1_add
+    .lb_h1_d:
+        sub eax, '0'
+    .lb_h1_add:
+        shl r8, 4
+        or r8, rax
+        inc r14
+        jmp .lb_hex1
+    .lb_hex1_end:
+        inc r14                         // skip '-'
+
+        // Parse hex end -> r9
+        xor r9d, r9d
+    .lb_hex2:
+        cmp r14, r15
+        jae .lb_fail
+        movzx eax, byte [r14]
+        cmp eax, ' '
+        je .lb_hex2_end
+        cmp eax, '0'
+        jb .lb_skip_ln
+        cmp eax, '9'
+        jbe .lb_h2_d
+        cmp eax, 'a'
+        jb .lb_h2_U
+        cmp eax, 'f'
+        ja .lb_skip_ln
+        sub eax, 'a' - 10
+        jmp .lb_h2_add
+    .lb_h2_U:
+        cmp eax, 'A'
+        jb .lb_skip_ln
+        cmp eax, 'F'
+        ja .lb_skip_ln
+        sub eax, 'A' - 10
+        jmp .lb_h2_add
+    .lb_h2_d:
+        sub eax, '0'
+    .lb_h2_add:
+        shl r9, 4
+        or r9, rax
+        inc r14
+        jmp .lb_hex2
+    .lb_hex2_end:
+        inc r14                         // skip ' '
+
+        // Check perms: need 4 chars + ' ', and perms[2] == 'x'
+        lea rax, [r14 + 5]
+        cmp rax, r15
+        jae .lb_fail
+        cmp byte [r14 + 2], 'x'
+        jne .lb_skip_ln
+        add r14, 5                      // skip "r-xp "
+
+        // Parse hex file offset -> r10
+        xor r10d, r10d
+    .lb_hex3:
+        cmp r14, r15
+        jae .lb_found
+        movzx eax, byte [r14]
+        cmp eax, ' '
+        je .lb_found
+        cmp eax, '0'
+        jb .lb_found
+        cmp eax, '9'
+        jbe .lb_h3_d
+        cmp eax, 'a'
+        jb .lb_h3_U
+        cmp eax, 'f'
+        ja .lb_found
+        sub eax, 'a' - 10
+        jmp .lb_h3_add
+    .lb_h3_U:
+        cmp eax, 'A'
+        jb .lb_found
+        cmp eax, 'F'
+        ja .lb_found
+        sub eax, 'A' - 10
+        jmp .lb_h3_add
+    .lb_h3_d:
+        sub eax, '0'
+    .lb_h3_add:
+        shl r10, 4
+        or r10, rax
+        inc r14
+        jmp .lb_hex3
+
+    .lb_found:
+        // Verify this line has a file-backed pathname starting with '/' (skips [vdso], [vsyscall], anonymous)
+        // Scan forward on current line until newline; find '/' after the inode field.
+        // Skip spaces -> dev -> spaces -> inode -> spaces -> first char of pathname.
+        xor ecx, ecx                    // field transitions seen after offset (0=sp1, 1=dev, 2=sp2, 3=inode, 4=sp3)
+    .lb_chk_path:
+        cmp r14, r15
+        jae .lb_fail
+        movzx eax, byte [r14]
+        cmp eax, 10
+        je .lb_next_from_nl             // no pathname on this line -> skip
+        cmp eax, ' '
+        je .lb_is_sp
+        cmp eax, 9
+        je .lb_is_sp
+        // Non-space character
+        test ecx, 1
+        jnz .lb_adv_ch                  // inside dev (1) or inode (3)
+        cmp ecx, 6
+        jae .lb_got_path_ch             // first char of pathname!
+        inc ecx                         // enter dev (1) or inode (3) or path (5->handled below)
+        cmp ecx, 5
+        je .lb_got_path_ch
+        jmp .lb_adv_ch
+    .lb_is_sp:
+        test ecx, 1
+        jz .lb_adv_ch                   // still in whitespace
+        inc ecx                         // finish dev (2) or inode (4)
+    .lb_adv_ch:
+        inc r14
+        jmp .lb_chk_path
+    .lb_got_path_ch:
+        cmp eax, '/'
+        jne .lb_skip_ln                 // e.g. "[vdso]" -> skip this line!
+        // Return load_base = start - offset
+        mov rax, r8
+        sub rax, r10
+        mov rdi, qword [rsp + 4160]
+        test rdi, rdi
+        jz .lb_ret
+        mov qword [rdi], r9
+        jmp .lb_ret
+
+    .lb_next_from_nl:
+        inc r14
+        jmp .lb_line
+
+    .lb_skip_ln:
+        cmp r14, r15
+        jae .lb_fail
+        mov al, byte [r14]
+        inc r14
+        cmp al, 10
+        jne .lb_skip_ln
+        jmp .lb_line
+
+    .lb_fail:
+        xor eax, eax
+    .lb_ret:
+        add rsp, 4224
+        pop r15
         pop r14
         pop r13
         pop r12

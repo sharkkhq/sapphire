@@ -44,7 +44,18 @@ WNOHANG         = 1
 PTRACE_TRACEME  = 0
 PTRACE_CONT     = 7
 PTRACE_DETACH   = 17
+PTRACE_SETOPTIONS  = 0x4200
+PTRACE_GETEVENTMSG = 0x4201
+PTRACE_O_TRACECLONE = 0x00000008
+PTRACE_EVENT_CLONE  = 3
+WAIT_WALL       = 0x40000000
+SIGTRAP         = 5
 SIGKILL         = 9
+SIGSTOP         = 19
+ECHILD          = 10
+
+PERF_MAX_THREADS    = 16
+PERF_LOAD_BIAS_MAGIC = 0x42444C50  // "PLDB"
 
 // ---- perf_event_open flags ----
 PERF_FLAG_FD_CLOEXEC = 8
@@ -298,3 +309,27 @@ struct PerfRing
     records_read: u64
 end
 assert PerfRing.SIZE == 88
+
+// ---- PIE/ASLR Load Bias Record (32 bytes, stored in KTR_CHUNK_PROVENANCE) ----
+struct PerfLoadBiasRec
+    magic:     u32      // PERF_LOAD_BIAS_MAGIC ("PLDB")
+    version:   u32      // 1
+    pid:       u32
+    flags:     u32
+    load_base: u64      // runtime vaddr corresponding to ELF file offset 0
+    map_end:   u64      // end vaddr of main executable mapping
+end
+assert PerfLoadBiasRec.SIZE == 32
+
+// ---- Uncore PMU Discovery & Status (48 bytes) ----
+struct PerfUncoreInfo
+    l3_type:       i32  // >0 if /sys/bus/event_source/devices/amd_l3/type exists, else -1
+    df_type:       i32  // >0 if /sys/bus/event_source/devices/amd_df/type exists, else -1
+    uncore_type:   i32  // >0 if /sys/bus/event_source/devices/amd_uncore/type exists, else -1
+    present_count: u32
+    l3_fd:         i64  // >=0 if opened, or -errno
+    df_fd:         i64  // >=0 if opened, or -errno
+    l3_val:        u64
+    df_val:        u64
+end
+assert PerfUncoreInfo.SIZE == 48

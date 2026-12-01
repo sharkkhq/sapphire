@@ -5,24 +5,29 @@
 // ---- Source IDs ----
 KDBR_SRC_AUDIT      = 1
 KDBR_SRC_QEMU_TCG   = 2
+KDBR_SRC_AUDIT_BASE = 16            // secondary thread streams: 16 + thread_slot
 
 // ---- ISA IDs (KtrSnapshotRegHdr.isa_id) ----
 KDBR_ISA_X86_64     = 1
 KDBR_ISA_AARCH64    = 2
 
 // ---- Magic Numbers ----
-KDBR_DELTA_MAGIC    = 0x4452444b    // "KDRD"
-KDBR_DELTA_VERSION  = 1
-QEMU_EVT_MAGIC      = 0x47435451    // "QTCG"
+KDBR_DELTA_MAGIC      = 0x4452444b  // "KDRD"
+KDBR_DELTA_VERSION_V1 = 1           // Legacy v1 step records (readable via version-tagged decoder)
+KDBR_DELTA_VERSION    = 2           // Current compact v2 step records (XOR+ULEB128 GP, optional LZ4)
+KDBR_DELTA_FL_LZ4     = 0x0001
+QEMU_EVT_MAGIC        = 0x47435451  // "QTCG"
 
 // ---- Limits ----
 KDBR_MAX_XSTATE_BYTES = 2688        // Standard AVX-512 XSAVE size
 KDBR_PAGE_SIZE        = 4096
 KDBR_MAX_TRACKED_PAGES = 256        // Up to 1 MiB of tracked writable pages per snapshot
-KDBR_MAX_KEYFRAMES    = 512
-KDBR_MAX_DELTA_CHUNKS = 1024
+KDBR_MAX_KEYFRAMES    = 4096
+KDBR_MAX_BLOBS        = 16384       // Up to 16384 delta blobs (>50M steps)
+KDBR_MAX_BLOB_STEPS   = 16384       // Max steps per single 256 KiB delta blob
 KDBR_MAX_UNKNOWN_RANGES = 128
 KDBR_MAX_REV_BPS      = 32
+KDBR_MAX_THREADS      = 16
 
 // ---- Step Flags (KdbrStepHdr.flags) ----
 STEP_FL_RETIRED     = 0x0001
@@ -42,6 +47,7 @@ DELTA_STOP_EVENT    = 5
 // ---- Memory Delta Flags ----
 DMEM_OLD_UNKNOWN    = 0x0001
 DMEM_NEW_UNKNOWN    = 0x0002
+DMEM_ZERO_PAGE      = 0x0004        // 0 data bytes follow: old & new are all zeros (anon mmap)
 
 // ---- Unknown Memory Reasons ----
 UNK_SYSCALL         = 1
@@ -80,8 +86,8 @@ struct KdbrDeltaChunkHdr
 end
 assert KdbrDeltaChunkHdr.SIZE == 32
 
-// ---- Per-Step Record Header (32 bytes) ----
-struct KdbrStepHdr
+// ---- Per-Step Record Header v1 (32 bytes, legacy on-disk readability) ----
+struct KdbrStepHdrV1
     step_idx:    u64
     seq:         u64
     pc:          u64
@@ -90,7 +96,20 @@ struct KdbrStepHdr
     insn_len:    u8
     cf_class:    u8
 end
-assert KdbrStepHdr.SIZE == 32
+assert KdbrStepHdrV1.SIZE == 32
+
+// ---- Per-Step Record Header v2 (16 bytes, current compact format) ----
+// Compact delta format inside KDBR_DELTA_VERSION == 2:
+//   Each delta starts with a 1-byte tag:
+//     tag < 27:    GP register XOR delta: reg_idx = tag, followed by ULEB128(old_val ^ new_val)
+//     tag >= 0x80: extended delta: kind = tag & 0x7f, followed by u32 payload_bytes + payload
+struct KdbrStepHdrV2
+    pc:          u64
+    flags:       u16
+    delta_count: u16
+    step_bytes:  u32
+end
+assert KdbrStepHdrV2.SIZE == 16
 
 // ---- Generic Delta Sub-Record Header (8 bytes) ----
 struct KdbrDeltaHdr

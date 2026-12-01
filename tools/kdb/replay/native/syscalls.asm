@@ -12,7 +12,7 @@ end
 
 if_arch x86_64
     contract syscall_classify
-        inputs    rdi, rsi
+        inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, flags
         stack_max 0
@@ -35,9 +35,10 @@ if_arch x86_64
 end
 
 region rodata, align=8
-s_ref_thread:   byte "multi-thread/process syscall (clone/fork/vfork/clone3) unsupported", 0
-s_ref_shm:      byte "shared memory (MAP_SHARED/shmget/shmat) with outside processes unsupported", 0
+s_ref_thread:   byte "process creation syscall (fork/vfork/clone without CLONE_THREAD/clone3) unsupported", 0
+s_ref_shm:      byte "MAP_SHARED of non-exclusive file or SysV shm unsupported", 0
 s_ref_iouring:  byte "io_uring unsupported", 0
+s_ref_rseq:     byte "rseq disabled/refused for deterministic replay", 0
 s_ref_ioctl:    byte "unsupported ioctl request (only TCGETS whitelisted)", 0
 s_ref_fcntl:    byte "unsupported fcntl command (only F_GETFD/F_GETFL whitelisted)", 0
 s_ref_archp:    byte "unsupported arch_prctl code (only ARCH_SET_FS/ARCH_GET_FS whitelisted)", 0
@@ -46,7 +47,7 @@ end
 
 region text, align=16
 if_arch x86_64
-    // syscall_classify(nr=rdi, entry_regs=rsi) -> rax=SYSCALL_REFUSE(-1) | SYSCALL_EMULATE(0) | SYSCALL_EXEC_REPLAY(1)
+    // syscall_classify(nr=rdi, entry_regs=rsi, fd_exclusive=rdx) -> rax=SYSCALL_REFUSE(-1) | SYSCALL_EMULATE(0) | SYSCALL_EXEC_REPLAY(1)
     syscall_classify:
         // Explicitly emulated syscalls (no real kernel execution on replay)
         cmp rdi, abi.SYS_READ
@@ -57,6 +58,8 @@ if_arch x86_64
         je .emulate
         cmp rdi, abi.SYS_FSTAT
         je .emulate
+        cmp rdi, abi.SYS_POLL
+        je .emulate
         cmp rdi, abi.SYS_LSEEK
         je .emulate
         cmp rdi, abi.SYS_ACCESS
@@ -66,6 +69,16 @@ if_arch x86_64
         cmp rdi, abi.SYS_PIPE
         je .emulate
         cmp rdi, abi.SYS_PIPE2
+        je .emulate
+        cmp rdi, abi.SYS_SCHED_YIELD
+        je .emulate
+        cmp rdi, abi.SYS_DUP
+        je .emulate
+        cmp rdi, abi.SYS_DUP2
+        je .emulate
+        cmp rdi, abi.SYS_DUP3
+        je .emulate
+        cmp rdi, abi.SYS_NANOSLEEP
         je .emulate
         cmp rdi, abi.SYS_ALARM
         je .emulate
@@ -85,18 +98,42 @@ if_arch x86_64
         je .emulate
         cmp rdi, abi.SYS_UNAME
         je .emulate
+        cmp rdi, abi.SYS_FUTEX
+        je .emulate
+        cmp rdi, abi.SYS_GETDENTS64
+        je .emulate
         cmp rdi, abi.SYS_SET_TID_ADDRESS
         je .emulate
         cmp rdi, abi.SYS_CLOCK_GETTIME
+        je .emulate
+        cmp rdi, abi.SYS_CLOCK_NANOSLEEP
+        je .emulate
+        cmp rdi, abi.SYS_EPOLL_CREATE1
+        je .emulate
+        cmp rdi, abi.SYS_EPOLL_CTL
+        je .emulate
+        cmp rdi, abi.SYS_EPOLL_WAIT
+        je .emulate
+        cmp rdi, abi.SYS_EPOLL_PWAIT
         je .emulate
         cmp rdi, abi.SYS_OPENAT
         je .emulate
         cmp rdi, abi.SYS_NEWFSTATAT
         je .emulate
+        cmp rdi, abi.SYS_READLINKAT
+        je .emulate
+        cmp rdi, abi.SYS_PPOLL
+        je .emulate
         cmp rdi, abi.SYS_PRLIMIT64
         je .emulate
         cmp rdi, abi.SYS_GETRANDOM
         je .emulate
+        cmp rdi, abi.SYS_MEMFD_CREATE
+        je .emulate
+
+        // Explicitly refused rseq
+        cmp rdi, abi.SYS_RSEQ
+        je .refuse
 
         // ioctl: whitelist TCGETS only
         cmp rdi, abi.SYS_IOCTL
@@ -106,12 +143,20 @@ if_arch x86_64
         cmp rdi, abi.SYS_FCNTL
         je .chk_fcntl
 
+        // clone: allow CLONE_THREAD (serialized multi-threading), refuse fork-like clone
+        cmp rdi, abi.SYS_CLONE
+        je .chk_clone
+
         // Syscalls that must execute in the tracee during replay (memory layout / signals / exit)
         cmp rdi, abi.SYS_MMAP
         je .chk_mmap
         cmp rdi, abi.SYS_MPROTECT
         je .exec_replay
         cmp rdi, abi.SYS_MUNMAP
+        je .exec_replay
+        cmp rdi, abi.SYS_MREMAP
+        je .exec_replay
+        cmp rdi, abi.SYS_MADVISE
         je .exec_replay
         cmp rdi, abi.SYS_BRK
         je .exec_replay
@@ -131,6 +176,12 @@ if_arch x86_64
         // Everything else is explicitly refused
         jmp .refuse
 
+    .chk_clone:
+        mov rcx, qword [rsi + pt.UserRegsX64.rdi]
+        test rcx, abi.CLONE_THREAD
+        jnz .exec_replay
+        jmp .refuse
+
     .chk_ioctl:
         mov rcx, qword [rsi + pt.UserRegsX64.rsi]
         cmp rcx, abi.TCGETS
@@ -146,13 +197,17 @@ if_arch x86_64
         jmp .refuse
 
     .chk_mmap:
-        // r10 holds mmap flags; require MAP_PRIVATE and forbid MAP_SHARED
+        // r10 holds mmap flags; allow MAP_PRIVATE, or MAP_SHARED when anonymous or fd_exclusive!=0
         mov rcx, qword [rsi + pt.UserRegsX64.r10]
-        test rcx, sys.MAP_SHARED
-        jnz .refuse
         test rcx, sys.MAP_PRIVATE
+        jnz .exec_replay
+        test rcx, sys.MAP_SHARED
         jz .refuse
-        jmp .exec_replay
+        test rcx, sys.MAP_ANONYMOUS
+        jnz .exec_replay
+        test rdx, rdx
+        jnz .exec_replay
+        jmp .refuse
 
     .chk_arch_prctl:
         mov rcx, qword [rsi + pt.UserRegsX64.rdi]
@@ -208,6 +263,18 @@ if_arch x86_64
         je .ob_prlimit64
         cmp rdi, abi.SYS_MMAP
         je .ob_mmap
+        cmp rdi, abi.SYS_GETDENTS64
+        je .ob_getdents64
+        cmp rdi, abi.SYS_READLINKAT
+        je .ob_readlinkat
+        cmp rdi, abi.SYS_POLL
+        je .ob_poll
+        cmp rdi, abi.SYS_PPOLL
+        je .ob_poll
+        cmp rdi, abi.SYS_EPOLL_WAIT
+        je .ob_epoll_wait
+        cmp rdi, abi.SYS_EPOLL_PWAIT
+        je .ob_epoll_wait
         jmp .ob_none
 
     .ob_read:
@@ -303,12 +370,41 @@ if_arch x86_64
         ret
 
     .ob_mmap:
-        // Only capture initial bytes for non-anonymous (file-backed) MAP_PRIVATE mappings
+        // Capture initial bytes for non-anonymous (file-backed) mappings
         mov rcx, qword [rsi + pt.UserRegsX64.r10]
         test rcx, sys.MAP_ANONYMOUS
         jnz .ob_none
         mov rax, r8                     // mapped base address
         mov rdx, qword [rsi + pt.UserRegsX64.rsi]  // length
+        ret
+
+    .ob_getdents64:
+        test r8, r8
+        jle .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rsi]
+        mov rdx, r8
+        ret
+
+    .ob_readlinkat:
+        test r8, r8
+        jle .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rdx]
+        mov rdx, r8
+        ret
+
+    .ob_poll:
+        test r8, r8
+        js .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rdi]
+        mov rdx, qword [rsi + pt.UserRegsX64.rsi]   // nfds
+        shl rdx, 3                                  // * sizeof(struct pollfd) = 8
+        ret
+
+    .ob_epoll_wait:
+        test r8, r8
+        jle .ob_none
+        mov rax, qword [rsi + pt.UserRegsX64.rsi]
+        imul rdx, r8, 12                            // rax * sizeof(struct epoll_event) = 12 (packed on x86-64)
         ret
 
     .ob_none:
@@ -326,6 +422,8 @@ if_arch x86_64
         je .rr_thr
         cmp rdi, abi.SYS_CLONE3
         je .rr_thr
+        cmp rdi, abi.SYS_RSEQ
+        je .rr_rseq
         cmp rdi, abi.SYS_SHMGET
         je .rr_shm
         cmp rdi, abi.SYS_SHMAT
@@ -344,6 +442,9 @@ if_arch x86_64
         ret
     .rr_thr:
         lea rax, [rel s_ref_thread]
+        ret
+    .rr_rseq:
+        lea rax, [rel s_ref_rseq]
         ret
     .rr_shm:
         lea rax, [rel s_ref_shm]

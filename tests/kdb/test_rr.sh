@@ -32,12 +32,12 @@ fi
 PROVEN_CNT="$(echo "$ADV_OUT" | grep -c '^\[PROVEN' || true)"
 echo "[PASS] ${PROVEN_CNT}/${PROVEN_CNT} contracts PROVEN, 0 advise findings"
 
-echo "==> Assembling kdbrr and 7 rr fixtures..."
+echo "==> Assembling kdbrr and 15 rr fixtures..."
 KDBRR="$SCRATCH/kdbrr"
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/replay/native.asm" -o "$KDBRR"
 chmod +x "$KDBRR"
 
-for f in compute fileio pipeio rdtsc getrandom sigalrm unsupported; do
+for f in compute fileio pipeio rdtsc getrandom sigalrm unsupported mt_rr vdso_clock xstate_vec big_read map_shared_excl map_shared_refuse more_syscalls rseq_refuse; do
     nice -n 10 "$KYOGRE" as --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/rr/$f.asm" -o "$SCRATCH/$f"
     chmod +x "$SCRATCH/$f"
 done
@@ -236,5 +236,92 @@ for i in 1 2 3 4 5; do
     SKID_LIST="$SKID_LIST $SM"
 done
 echo "[SKID] 5x sigalrm Zen 4 PMU overflow skid (branches):$SKID_LIST"
+
+echo "==> Test 6: Post-execve CPUID faulting re-arm verified (cpuid=1 in rdtsc)..."
+CHK_RDTSC="$(nice -n 10 "$KDBRR" check "$SCRATCH/tr_rdtsc")"
+echo "$CHK_RDTSC" | grep -q 'cpuid=1 ' || { echo "FAIL: expected cpuid=1 after post-execve ARCH_SET_CPUID injection: $CHK_RDTSC" >&2; exit 1; }
+echo "[PASS] post-execve CPUID faulting trapped and replayed ($CHK_RDTSC)"
+
+echo "==> Test 7: Wave 4 envelope fixtures (mt_rr, vdso_clock, xstate_vec, big_read, map_shared_excl, more_syscalls)..."
+for f in mt_rr vdso_clock xstate_vec big_read map_shared_excl more_syscalls; do
+    TR="$SCRATCH/tr_$f"
+    REC_OUT="$(nice -n 10 "$KDBRR" record "$TR" "$SCRATCH/$f")"
+    REC_LN="$(echo "$REC_OUT" | grep '^\[RR_RECORD\]')"
+    echo "  [$f] $REC_LN"
+    CHK_OUT="$(nice -n 10 "$KDBRR" check "$TR")"
+    echo "$CHK_OUT" | grep -q '^\[RR_CHECK\] ok ' || { echo "FAIL check $f: $CHK_OUT" >&2; exit 1; }
+
+    R1="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R2="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    R3="$(nice -n 10 "$KDBRR" replay "$TR" | sed -E 's/ time_ns=[0-9]+//; s/ skid_samples=[0-9]+ skid_min=-?[0-9]+ skid_max=-?[0-9]+//')"
+    echo "$R1" | grep -q '^\[RR_REPLAY\] ok ' || { echo "FAIL replay $f: $R1" >&2; exit 1; }
+    [ "$R1" = "$R2" ] && [ "$R2" = "$R3" ] || { echo "FAIL non-deterministic replay $f: $R1 | $R2 | $R3" >&2; exit 1; }
+    echo "  [PASS] $f: 3x replay identical ($R1)"
+done
+
+echo "==> Test 8: XSTATE (XMM/YMM/ZMM + MXCSR) divergence detection..."
+cp -r "$SCRATCH/tr_xstate_vec" "$SCRATCH/tr_corrupt_xs"
+python3 -c '
+import struct
+
+def crc32c(data: bytes) -> int:
+    crc = 0xFFFFFFFF
+    for byte in data:
+        crc ^= byte
+        for _ in range(8):
+            if crc & 1:
+                crc = (crc >> 1) ^ 0x82F63B78
+            else:
+                crc >>= 1
+    return crc ^ 0xFFFFFFFF
+
+p = "'"$SCRATCH/tr_corrupt_xs/events.ktr"'"
+b = bytearray(open(p, "rb").read())
+off = 128
+while off < len(b):
+    magic, hbytes, kind = struct.unpack_from("<IHH", b, off)
+    stored_bytes = struct.unpack_from("<Q", b, off + 0x40)[0]
+    aligned = (stored_bytes + 7) & ~7
+    total = 96 + aligned + 24
+    if kind == 11:
+        ev_idx = struct.unpack_from("<Q", b, off + 96 + 0)[0]
+        if ev_idx == 2:
+            # Tamper RrRecordHdr.xstate_crc32c at offset 272
+            old_xs = struct.unpack_from("<I", b, off + 96 + 272)[0]
+            struct.pack_into("<I", b, off + 96 + 272, old_xs ^ 0x55aa55aa)
+            pcrc = crc32c(bytes(b[off + 96 : off + 96 + stored_bytes]))
+            struct.pack_into("<I", b, off + 0x50, pcrc)
+            struct.pack_into("<I", b, off + 0x54, 0)
+            hcrc = crc32c(bytes(b[off : off + 96]))
+            struct.pack_into("<I", b, off + 0x54, hcrc)
+            struct.pack_into("<I", b, off + 96 + aligned + 4, pcrc)
+            break
+    off += total
+open(p, "wb").write(b)
+'
+set +e
+DIV_XS="$(nice -n 10 "$KDBRR" replay "$SCRATCH/tr_corrupt_xs" 2>&1)"
+DIV_XS_RC=$?
+set -e
+[ "$DIV_XS_RC" -ne 0 ] || { echo "FAIL: tampered xstate did not fail replay" >&2; exit 1; }
+echo "$DIV_XS" | grep -q '^\[RR_DIVERGENCE\] event=2 field=xstate ' || { echo "FAIL: wrong xstate divergence: $DIV_XS" >&2; exit 1; }
+echo "[PASS] tampered xstate divergence detected: $DIV_XS"
+
+echo "==> Test 9: Non-exclusive MAP_SHARED & rseq explicit refusals (rc=2)..."
+set +e
+REF_SHM="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_ref_shm" "$SCRATCH/map_shared_refuse" 2>&1)"
+REF_SHM_RC=$?
+set -e
+[ "$REF_SHM_RC" -eq 2 ] || { echo "FAIL: non-exclusive MAP_SHARED returned $REF_SHM_RC (expected 2): $REF_SHM" >&2; exit 1; }
+echo "$REF_SHM" | grep -q '^\[RR_REFUSE\] syscall=9 ' || { echo "FAIL: wrong MAP_SHARED refusal: $REF_SHM" >&2; exit 1; }
+echo "[PASS] non-exclusive MAP_SHARED refused cleanly (rc=2): $REF_SHM"
+
+set +e
+REF_RSEQ="$(nice -n 10 "$KDBRR" record "$SCRATCH/tr_ref_rseq" "$SCRATCH/rseq_refuse" 2>&1)"
+REF_RSEQ_RC=$?
+set -e
+[ "$REF_RSEQ_RC" -eq 2 ] || { echo "FAIL: rseq returned $REF_RSEQ_RC (expected 2): $REF_RSEQ" >&2; exit 1; }
+echo "$REF_RSEQ" | grep -q '^\[RR_REFUSE\] syscall=334 ' || { echo "FAIL: wrong rseq refusal: $REF_RSEQ" >&2; exit 1; }
+echo "[PASS] rseq refused cleanly (rc=2): $REF_RSEQ"
 
 echo "[ALL RR TESTS PASSED]"

@@ -43,11 +43,13 @@ import "../target/rsp/proto.asm" as rspp
 import "../target/rsp/client.asm" as rcli
 import "../target/rsp/transport_linux.asm" as rsptr
 import "../contract/types.asm" as ct
+import "../replay/delta_codec.asm" as dcod
 import "types.asm" as dt
 import "ktr_mini.asm" as kmini
 import "tracer_x64.asm" as tx64
 import "tracer_a64.asm" as ta64
 import "align.asm" as aln
+import "slice.asm" as slc
 import "gpu_diff.asm" as gdiff
 import "cmd_table.asm" as dctbl
 
@@ -77,6 +79,22 @@ contract print_diff_report
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 192
+    stack_net 0
+end
+
+contract seed_mask_for_anchor
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract print_root_cause
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 88
     stack_net 0
 end
 
@@ -257,6 +275,140 @@ print_diff_report:
     pop rbx
     ret
 
+// seed_mask_for_anchor(edi=arch, esi=anchor_kind, edx=val_idx) -> rax=reg_bitmask
+seed_mask_for_anchor:
+    cmp edi, dt.DIFF_ARCH_AARCH64
+    je .sm_a64
+    // x86-64: canonical GP indices 0=rax, 1=rcx, 2=rdx, 6=rsi, 7=rdi
+    cmp esi, dt.ANCHOR_CONTRACT_ENTRY
+    je .sm_x64_in
+    // EXIT / default: slot 0 = rax (0), slot 1 = rdx (2)
+    cmp edx, 1
+    je .sm_x64_rdx
+    mov eax, 1                  // bit 0 = rax
+    ret
+.sm_x64_rdx:
+    mov eax, 4                  // bit 2 = rdx
+    ret
+.sm_x64_in:
+    cmp edx, 0
+    je .sm_x64_rdi
+    cmp edx, 1
+    je .sm_x64_rsi
+    cmp edx, 2
+    je .sm_x64_rdx
+    mov eax, 2                  // bit 1 = rcx
+    ret
+.sm_x64_rdi:
+    mov eax, 128                // bit 7 = rdi
+    ret
+.sm_x64_rsi:
+    mov eax, 64                 // bit 6 = rsi
+    ret
+.sm_a64:
+    // AArch64: inputs x0..x3, outputs x0..x1 -> bit = val_idx
+    mov ecx, edx
+    cmp ecx, 4
+    jb .sm_a64_ok
+    xor ecx, ecx
+.sm_a64_ok:
+    mov eax, 1
+    shl rax, cl
+    ret
+
+// print_root_cause(rdi=SliceRootCause*)
+print_root_cause:
+    push rbx
+    mov rbx, rdi
+    cmp dword [rbx + dt.SliceRootCause.incomplete], 0
+    jne .prc_inc
+    cmp dword [rbx + dt.SliceRootCause.found], 0
+    je .prc_done
+
+    lea rdi, [s_rc_hdr]
+    call io.write_cstr
+    mov rax, qword [rbx + dt.SliceRootCause.sym_name_a]
+    test rax, rax
+    jnz .prc_sym
+    mov rax, qword [rbx + dt.SliceRootCause.sym_name_b]
+    test rax, rax
+    jnz .prc_sym
+    lea rax, [s_anon]
+.prc_sym:
+    mov rdi, rax
+    call io.write_cstr
+    lea rdi, [s_line_a]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.SliceRootCause.line_a]
+    call io.write_dec64
+    lea rdi, [s_line_b]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.SliceRootCause.line_b]
+    call io.write_dec64
+    lea rdi, [s_pc_a]
+    call io.write_cstr
+    mov rdi, qword [rbx + dt.SliceRootCause.pc_a]
+    call io.write_hex64
+    lea rdi, [s_pc_b]
+    call io.write_cstr
+    mov rdi, qword [rbx + dt.SliceRootCause.pc_b]
+    call io.write_hex64
+    lea rdi, [s_val_a]
+    call io.write_cstr
+    mov rdi, qword [rbx + dt.SliceRootCause.val_a]
+    call io.write_hex64
+    lea rdi, [s_val_b]
+    call io.write_cstr
+    mov rdi, qword [rbx + dt.SliceRootCause.val_b]
+    call io.write_hex64
+    lea rdi, [s_rc_slen]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.SliceRootCause.slice_len_a]
+    call io.write_dec64
+    lea rdi, [s_rc_slen_b]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.SliceRootCause.slice_len_b]
+    call io.write_dec64
+    call io.write_nl
+    jmp .prc_done
+
+.prc_inc:
+    lea rdi, [s_slc_inc]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.SliceRootCause.incomplete_side]
+    call io.write_dec64
+    lea rdi, [s_slc_rsn]
+    call io.write_cstr
+    mov eax, dword [rbx + dt.SliceRootCause.incomplete_reason]
+    cmp eax, dt.SLICE_INC_NO_CODE
+    je .prc_r_nocode
+    cmp eax, dt.SLICE_INC_NO_DELTAS
+    je .prc_r_nodelta
+    cmp eax, dt.SLICE_INC_UNK_MEM
+    je .prc_r_unkmem
+    cmp eax, dt.SLICE_INC_DECODE
+    je .prc_r_decode
+    lea rdi, [s_rsn_ovf]
+    jmp .prc_r_pr
+.prc_r_nocode:
+    lea rdi, [s_rsn_nocode]
+    jmp .prc_r_pr
+.prc_r_nodelta:
+    lea rdi, [s_rsn_nodelta]
+    jmp .prc_r_pr
+.prc_r_unkmem:
+    lea rdi, [s_rsn_unkmem]
+    jmp .prc_r_pr
+.prc_r_decode:
+    lea rdi, [s_rsn_decode]
+.prc_r_pr:
+    call io.write_cstr
+    call io.write_nl
+
+.prc_done:
+    pop rbx
+    ret
+
 _start:
     mov r12, qword [rsp]        // argc
     lea r13, [rsp + 8]          // argv
@@ -434,6 +586,92 @@ _start:
 
     cmp dword [g_result + dt.DiffResult.diverged], 0
     je .exit_0
+
+    // Backward dynamic data-dependence slicing from the first observed divergence on BOTH sides
+    cmp dword [g_result + dt.DiffResult.events_cnt], 0
+    je .skip_slice
+    lea rbx, [g_events]
+    cmp dword [rbx + dt.DiffEvent.kind], dt.DIFF_EVT_FIRST_DIVERGENCE
+    jne .skip_slice
+
+    // Slice side A
+    mov eax, dword [rbx + dt.DiffEvent.idx_a]
+    imul rax, dt.DiffAnchor.SIZE
+    lea r14, [g_anc_a]
+    add r14, rax
+    mov edi, dword [r14 + dt.DiffAnchor.arch]
+    mov esi, dword [rbx + dt.DiffEvent.anchor_kind]
+    mov edx, dword [rbx + dt.DiffEvent.val_idx]
+    call seed_mask_for_anchor
+
+    lea r15, [g_slc_in]
+    lea rcx, [g_view_a]
+    mov qword [r15 + dt.SliceSideIn.kdbg_view], rcx
+    lea rcx, [g_ktr_a]
+    mov qword [r15 + dt.SliceSideIn.ktr_buf], rcx
+    mov rcx, qword [rsp + 0]
+    mov qword [r15 + dt.SliceSideIn.ktr_len], rcx
+    lea rcx, [g_slc_work_a]
+    mov qword [r15 + dt.SliceSideIn.work], rcx
+    mov rcx, qword [r14 + dt.DiffAnchor.seq]
+    test rcx, rcx
+    jz .slc_a_seq0
+    dec rcx                     // anchor.seq is 1-based; convert to 0-based step index
+.slc_a_seq0:
+    mov qword [r15 + dt.SliceSideIn.start_step], rcx
+    mov qword [r15 + dt.SliceSideIn.seed_regs], rax
+    mov ecx, dword [r14 + dt.DiffAnchor.arch]
+    mov dword [r15 + dt.SliceSideIn.arch], ecx
+    mov dword [r15 + dt.SliceSideIn.pad0], 0
+    mov qword [r15 + dt.SliceSideIn.load_bias], 0
+    mov rdi, r15
+    lea rsi, [g_slc_out_a]
+    call slc.diff_slice_trace
+
+    // Slice side B
+    mov eax, dword [rbx + dt.DiffEvent.idx_b]
+    imul rax, dt.DiffAnchor.SIZE
+    lea r14, [g_anc_b]
+    add r14, rax
+    mov edi, dword [r14 + dt.DiffAnchor.arch]
+    mov esi, dword [rbx + dt.DiffEvent.anchor_kind]
+    mov edx, dword [rbx + dt.DiffEvent.val_idx]
+    call seed_mask_for_anchor
+
+    lea r15, [g_slc_in]
+    lea rcx, [g_view_b]
+    mov qword [r15 + dt.SliceSideIn.kdbg_view], rcx
+    lea rcx, [g_ktr_b]
+    mov qword [r15 + dt.SliceSideIn.ktr_buf], rcx
+    mov rcx, qword [rsp + 8]
+    mov qword [r15 + dt.SliceSideIn.ktr_len], rcx
+    lea rcx, [g_slc_work_b]
+    mov qword [r15 + dt.SliceSideIn.work], rcx
+    mov rcx, qword [r14 + dt.DiffAnchor.seq]
+    test rcx, rcx
+    jz .slc_b_seq0
+    dec rcx                     // anchor.seq is 1-based; convert to 0-based step index
+.slc_b_seq0:
+    mov qword [r15 + dt.SliceSideIn.start_step], rcx
+    mov qword [r15 + dt.SliceSideIn.seed_regs], rax
+    mov ecx, dword [r14 + dt.DiffAnchor.arch]
+    mov dword [r15 + dt.SliceSideIn.arch], ecx
+    mov dword [r15 + dt.SliceSideIn.pad0], 0
+    mov qword [r15 + dt.SliceSideIn.load_bias], 0
+    mov rdi, r15
+    lea rsi, [g_slc_out_b]
+    call slc.diff_slice_trace
+
+    // Align slices by provenance & report earliest root cause (or slice incomplete)
+    lea rdi, [g_slc_out_a]
+    lea rsi, [g_slc_out_b]
+    lea rdx, [g_root_cause]
+    call slc.diff_slice_root_cause
+
+    lea rdi, [g_root_cause]
+    call print_root_cause
+
+.skip_slice:
     cmp dword [g_result + dt.DiffResult.reconverged], 0
     jne .exit_2
     mov edi, 1
@@ -557,9 +795,11 @@ emit rcli.text
 emit rcli.rodata
 emit rsptr.text
 emit kmini.text
+emit dcod.text
 emit tx64.text
 emit ta64.text
 emit aln.text
+emit slc.text
 emit gdiff.text
 emit gdiff.rodata
 emit dctbl.rodata
@@ -594,6 +834,16 @@ s_sum_al:    byte " aligned=", 0
 s_sum_ag:    byte " agreed=", 0
 s_sum_dv:    byte " diverged=", 0
 s_sum_rc:    byte " reconverged=", 0
+s_rc_hdr:    byte "[ROOT_CAUSE] sym=", 0
+s_rc_slen:   byte " slice_a=", 0
+s_rc_slen_b: byte " slice_b=", 0
+s_slc_inc:   byte "[SLICE_INCOMPLETE] side=", 0
+s_slc_rsn:   byte " reason=", 0
+s_rsn_nocode:  byte "missing-code", 0
+s_rsn_nodelta: byte "missing-deltas", 0
+s_rsn_unkmem:  byte "unknown-mem-delta", 0
+s_rsn_decode:  byte "decode-error", 0
+s_rsn_ovf:     byte "slice-overflow", 0
 
 align 4096
 text_end:
@@ -617,7 +867,13 @@ region bss, address=file_end
     g_khd_buf:   reserve u8[KHD_BUF_CAP], align=16
     g_str_r2:    reserve u8[STREAM_BUF_CAP], align=16
     g_str_r3:    reserve u8[STREAM_BUF_CAP], align=16
-    g_pkts_r2:   reserve dt.GpuDiffPacket[dt.GPU_MAX_PKTS], align=16
-    g_pkts_r3:   reserve dt.GpuDiffPacket[dt.GPU_MAX_PKTS], align=16
-    bss_end:     reserve u8[1], align=1
+    g_pkts_r2:    reserve dt.GpuDiffPacket[dt.GPU_MAX_PKTS], align=16
+    g_pkts_r3:    reserve dt.GpuDiffPacket[dt.GPU_MAX_PKTS], align=16
+    g_slc_work_a: reserve dt.SliceWork, align=16
+    g_slc_work_b: reserve dt.SliceWork, align=16
+    g_slc_in:     reserve dt.SliceSideIn, align=8
+    g_slc_out_a:  reserve dt.SliceTraceOut, align=8
+    g_slc_out_b:  reserve dt.SliceTraceOut, align=8
+    g_root_cause: reserve dt.SliceRootCause, align=8
+    bss_end:      reserve u8[1], align=1
 end
