@@ -58,10 +58,11 @@ MAX_W        = 1920
 MAX_H        = 1080
 MAX_GPU_W    = 1920
 MAX_FB_BYTES = MAX_GPU_W * MAX_H * 4
-NUM_SLOTS          = 2
+NUM_SLOTS          = 4               // Zero-Wait Quad-Buffered Mailbox (1 scanout + 1 release-in-flight + 2 ping-pong!)
+ALL_SLOTS_MASK     = (1 << NUM_SLOTS) - 1
 ACTIVE_CODE_BYTES  = 4 * 1024 * 1024 // 4 MiB reusable VRAM shader slot (fits even the largest 513k-op GLSL study!)
-ARENA_BYTES        = 5 * 1024 * 1024 // 5 MiB GPU arena: active shader slot + double-buffered IBs & UBOs
-IB_BYTES           = 4096
+ARENA_BYTES        = 5 * 1024 * 1024 // 5 MiB GPU arena: active shader slot + triple-buffered 64 KiB IBs & UBOs
+IB_BYTES           = 65536           // 64 KiB per slot (fits unified 3D GFX + 4-level HDR Bloom IB!)
 UBO_BYTES          = 256
 FRAME_NS           = 16666667       // 60 Hz pacing
 STAT_WINDOW_NS     = 250000000      // 250 ms rolling FPS / frame-time telemetry window
@@ -188,7 +189,15 @@ contract paint_all_chrome
     inputs    none
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 384
+    stack_max 160
+    stack_net 0
+end
+
+contract paint_slot_chrome
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 256
     stack_net 0
 end
 
@@ -502,24 +511,31 @@ format_hud_stats:
     end
     ret
 
-// paint_all_chrome(): repaints 2-row 32px telemetry chrome bar on every swapchain slot
+// paint_all_chrome(): refreshes HUD text buffers and marks all Mailbox slots dirty.
+// Actual pixel painting happens strictly on the compositor-free slot returned by swap_acquire!
 paint_all_chrome:
-    frame save rbx, r12, r13, r14, align 16
+    frame align 16
         call format_hud_title
         call format_hud_stats
-        xor ebx, ebx
-    .lp:
+        mov dword [rel g_chrome_dirty], ALL_SLOTS_MASK
+    end
+    ret
+
+// paint_slot_chrome(edi=slot): repaints the 32px 2-row telemetry HUD on ONE acquired free slot!
+paint_slot_chrome:
+    frame save rbx, r12, r13, r14, align 16
+        mov ebx, edi
         cmp ebx, [rel g_swap + swap.GpuSwapchain.num_slots]
         jae .done
         imul eax, ebx, gt.GpuSlab.SIZE
         lea r12, [rel g_swap + swap.GpuSwapchain.fb_slab]
         mov r12, [r12 + rax + gt.GpuSlab.cpu_va]
         test r12, r12
-        jz .nx
+        jz .done
         mov r13d, [rel g_swap + swap.GpuSwapchain.gpu_w]
         mov r14d, [rel g_swap + swap.GpuSwapchain.win_w]
         cmp r14d, 40
-        jb .nx
+        jb .done
 
         // Background fill [0..win_w, 0..32) dark obsidian navy #0e1320
         mov rdi, r12
@@ -573,9 +589,7 @@ paint_all_chrome:
         mov esi, r13d
         mov edx, r14d
         call f57.font5x7_draw_close_btn
-    .nx:
-        inc ebx
-        jmp .lp
+        sfence
     .done:
     end
     ret
@@ -1561,14 +1575,26 @@ _start:
     movss [rel g_pitch], xmm1
     movss [rel g_dist], xmm3
 
-    // ---- Acquire Swapchain Slot & Upload Per-Frame UBO ----
+    // ---- Acquire Compositor-Free & GPU-Ready Mailbox Slot ----
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     call swap.swap_acquire
     test rax, rax
     js .exit_ok
-    mov ebx, eax                    // ebx = slot (0 or 1)
+    mov ebx, eax                    // ebx = slot (0..NUM_SLOTS-1)
     mov [rel g_last_slot], ebx
+
+    // Lazily repaint the 32px HUD ONLY on this freshly acquired free slot (0 race with compositor!)
+    mov eax, 1
+    mov ecx, ebx
+    shl eax, cl
+    test [rel g_chrome_dirty], eax
+    jz .chrome_ok
+    not eax
+    and [rel g_chrome_dirty], eax
+    mov edi, ebx
+    call paint_slot_chrome
+.chrome_ok:
 
     // Fill AquariumUbo for this slot (precomputing cos/sin yaw & pitch on CPU via m3d.sincos_f32!)
     imul eax, ebx, gt.GpuBuffer.SIZE
@@ -1604,7 +1630,8 @@ _start:
     movss [r13 + AquariumUbo.open_param], xmm0
     mov dword [r13 + AquariumUbo.cam_mode], 0
 
-    // Record compute dispatch into g_cb[slot] and submit + present on GPU_QUEUE_COMPUTE!
+    // Record frame into g_cb[slot] and submit on GPU_QUEUE_GFX (VFX.LAB unified 3D+Bloom)
+    // or GPU_QUEUE_COMPUTE (GLSL-Studies pure compute)!
     mov edi, ebx
     call record_slot_dispatch
     test rax, rax
@@ -1613,11 +1640,15 @@ _start:
     imul eax, ebx, gt.GpuCmdBuf.SIZE
     lea rcx, [rel g_cb]
     add rcx, rax
+    mov r9d, gt.GPU_QUEUE_COMPUTE
+    cmp dword [rel g_cur_demo], vdat.VFXLAB_PRESET_COUNT
+    jae .sub_q_ok
+    mov r9d, gt.GPU_QUEUE_GFX
+.sub_q_ok:
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
     mov r8d, ebx
-    mov r9d, gt.GPU_QUEUE_COMPUTE
     call swap.swap_submit_present_q
     test rax, rax
     jnz .exit_ok
@@ -1844,6 +1875,7 @@ region bss, address=text_end
     g_cur_demo:        reserve u32, align=4
     g_bound_glsl:      reserve u32, align=4
     g_last_slot:       reserve u32, align=4
+    g_chrome_dirty:    reserve u32, align=4
     g_max_frames:      reserve u32, align=4
     g_cycle_frames:    reserve u32, align=4
     g_frame_cnt:       reserve u32, align=4

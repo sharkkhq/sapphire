@@ -1578,7 +1578,7 @@ amd_gfx_emit_timestamp:
         mov esi, ag10r.BOTTOM_OF_PIPE_TS
         mov edx, apm4r.EOP_DATA_SEL_TIMESTAMP | apm4r.EOP_DST_SEL_MEM
         xor r8d, r8d
-        mov r9d, apm4r.RELEASE_MEM_GL2_WB
+        mov r9d, apm4r.RELEASE_MEM_GL2_WB | apm4r.RELEASE_MEM_GL2_INV
         call apm4.amd_pm4_emit_release_mem
         jmp .done
     .fail:

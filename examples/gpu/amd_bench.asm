@@ -1120,8 +1120,12 @@ _start:
     mov eax, ebx
     shl eax, 4
     mov rcx, [r8 + rax + 8]
-    sub rcx, [r8 + rax + 0]
+    mov rdx, [r8 + rax + 0]
+    cmp rcx, rdx
+    jbe .s1_ts_skip
+    sub rcx, rdx
     add [rel g_gpu_ticks_sum], rcx
+.s1_ts_skip:
     mov dword [rel g_in_flight + rbx * 4], 0
 
 .s1_go:
@@ -1173,8 +1177,12 @@ _start:
     mov eax, ebx
     shl eax, 4
     mov rcx, [r8 + rax + 8]
-    sub rcx, [r8 + rax + 0]
+    mov rdx, [r8 + rax + 0]
+    cmp rcx, rdx
+    jbe .s1_dr_ts_skip
+    sub rcx, rdx
     add [rel g_gpu_ticks_sum], rcx
+.s1_dr_ts_skip:
     mov dword [rel g_in_flight + rbx * 4], 0
 .s1_dr_nx:
     add ebx, 1

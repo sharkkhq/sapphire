@@ -45,7 +45,7 @@ contract amd_cmd_dispatch
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 288
+    stack_max 336
     stack_net 0
 end
 
@@ -333,11 +333,11 @@ amd_cmd_dispatch:
 
         lea rdi, [rsp + frame.s]
         lea rsi, [rsp + frame.d]
-        call acs.amd_cs_emit_dispatch
+        mov edx, [r12 + gt.GpuDispatch.flags]
+        call acs.amd_cs_emit_dispatch_flags
         test rax, rax
         jz .ovf
 
-        // Note: amd_cs_emit_dispatch already emits CS_PARTIAL_FLUSH + L2 barrier; avoid duplicate flush!
     .commit:
         mov rax, [rsp + frame.s + apm4.AmdPm4Stream.dwords]
         shl rax, 2

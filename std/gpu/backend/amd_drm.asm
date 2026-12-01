@@ -91,7 +91,7 @@ contract cmd_dispatch
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 304
+    stack_max 336
     stack_net 0
 end
 

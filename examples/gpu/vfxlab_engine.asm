@@ -23,8 +23,9 @@ import "aquarium_shaders/vfxlab_shaders.asm" as vsh
 import "aquarium_shaders/vfxlab_data.asm" as vdat
 
 VFX_MAX_LAYERS_FRAME = 24
+VFX_NUM_SLOTS        = 4            // matches Quad-Buffered Mailbox (NUM_SLOTS = 4)
 VFX_UBO_STRIDE       = 256          // 64 scalar uniforms (u0..u63) per draw (power of 2: shl 8)
-VFX_SLAB_BYTES       = 48 * 1024 * 1024  // 48 MiB GPU slab: Z32 + RGBA16F HDR + 4 bloom mips + 12-preset meshes + ramps + UBOs
+VFX_SLAB_BYTES       = 48 * 1024 * 1024  // 48 MiB GPU slab: Z32 + RGBA16F HDR + 4 bloom mips + 26-preset meshes + ramps + UBOs
 VFX_TEX_SLOT_SIZE    = 48           // GFX10.3 AmdGfxTexSlot (32B T# + 16B S#)
 VFX_Z_CLEAR          = 0x3f800000   // 1.0f
 VFX_LAYER_PASS_FLAGS = gt.GPU_PASS_NO_CLEAR_STATE | gt.GPU_PASS_NO_FLUSH | gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_DEPTH_NO_WRITE
@@ -49,15 +50,12 @@ struct VfxEngine
     surf_fs_buf:   gt.GpuBuffer
     part_vs_buf:   gt.GpuBuffer
     part_fs_buf:   gt.GpuBuffer
-    gfx_ib_buf:    gt.GpuBuffer[2]
-    vs_ubo_buf:    gt.GpuBuffer[2]  // 16 layers * 256B per slot
-    fs_ubo_buf:    gt.GpuBuffer[2]  // 16 layers * 256B per slot
+    vs_ubo_buf:    gt.GpuBuffer[VFX_NUM_SLOTS]  // 24 layers * 256B per Mailbox slot
+    fs_ubo_buf:    gt.GpuBuffer[VFX_NUM_SLOTS]  // 24 layers * 256B per Mailbox slot
     bloom_pre_p:   gt.GpuPipeline
     bloom_down_p:  gt.GpuPipeline
     bloom_up_p:    gt.GpuPipeline
     bloom_comp_p:  gt.GpuPipeline
-    gfx_cb:        gt.GpuCmdBuf[2]
-    gfx_fence:     gt.GpuFence
 end
 assert VfxEngine.SIZE <= 3072
 
@@ -796,22 +794,11 @@ vfx_init:
         test rax, rax
         jnz .done
 
-        // 5. Double-buffered GFX IBs (32 KiB each) + per-layer VS/FS UBO rings (16 * 256B)
+        // 5. Triple-buffered per-layer VS/FS UBO rings (24 * 256B per Mailbox slot)
         xor r14d, r14d
     .slot_lp:
-        cmp r14d, 2
+        cmp r14d, VFX_NUM_SLOTS
         jae .ok
-        lea rdi, [rbx + VfxEngine.arena]
-        mov esi, 32768
-        mov edx, 256
-        mov ecx, gt.GPU_MEM_CMD_BUFFER
-        imul eax, r14d, gt.GpuBuffer.SIZE
-        lea r8, [rbx + VfxEngine.gfx_ib_buf]
-        add r8, rax
-        call gmem.gpu_arena_alloc
-        test rax, rax
-        jnz .done
-
         lea rdi, [rbx + VfxEngine.arena]
         mov esi, VFX_MAX_LAYERS_FRAME * VFX_UBO_STRIDE
         mov edx, 256
@@ -901,19 +888,9 @@ vfx_render_frame:
         lea rsi, [rsp + frame.cam_basis]
         call vfx_build_vp
 
-        // Begin GFX command buffer g_vfx.gfx_cb[slot]
-        mov eax, [rsp + frame.slot_id]
-        imul eax, eax, gt.GpuCmdBuf.SIZE
-        lea r13, [rbx + VfxEngine.gfx_cb]
-        add r13, rax
-        mov eax, [rsp + frame.slot_id]
-        imul eax, eax, gt.GpuBuffer.SIZE
-        lea rsi, [rbx + VfxEngine.gfx_ib_buf]
-        add rsi, rax
-        mov rdi, r13
-        call gpu.cmd_begin
-        test rax, rax
-        jnz .done
+        // Unified Single-Submit Pipeline: record Pass 1 (3D GFX) + cmd_end_pass + Pass 2 (Bloom CS)
+        // directly into out_cb (submitted once on GPU_QUEUE_GFX with ZERO mid-frame CPU wait!).
+        mov r13, [rsp + frame.out_cb]
 
         // ---- Draw 0: Clear RGBA16F HDR target (to 0) + Z32 depth (to 1.0) & draw studio 3D floor grid ----
         mov eax, [rsp + frame.slot_id]
@@ -1443,26 +1420,11 @@ vfx_render_frame:
         jmp .layer_lp
 
     .end_gfx:
-        // Flush RGBA16F HDR color/depth caches and submit 3D pass on GPU_QUEUE_GFX
+        // Flush RGBA16F HDR color/depth caches into GL2 on GPU — NO mid-frame CPU wait_fence!
+        // Pass 2 compute dispatches immediately follow in the exact same GPU_QUEUE_GFX IB!
         mov rdi, r13
         xor esi, esi
         call gpu.cmd_end_pass
-        test rax, rax
-        jnz .done
-
-        mov rdi, [rsp + frame.dev_ptr]
-        mov rsi, r13
-        xor edx, edx
-        xor ecx, ecx
-        lea r8, [rbx + VfxEngine.gfx_fence]
-        call gpu.submit_queue
-        test rax, rax
-        jnz .done
-
-        mov rdi, [rsp + frame.dev_ptr]
-        lea rsi, [rbx + VfxEngine.gfx_fence]
-        mov rdx, -1
-        call gpu.wait_fence
         test rax, rax
         jnz .done
 
@@ -1515,6 +1477,7 @@ vfx_render_frame:
         mov [rsp + frame.disp + gt.GpuDispatch.uniforms + 12], eax
         mov dword [rsp + frame.disp + gt.GpuDispatch.grid_z], 1
         mov dword [rsp + frame.disp + gt.GpuDispatch.num_uniforms], 4
+        mov dword [rsp + frame.disp + gt.GpuDispatch.flags], gt.GPU_DISPATCH_L1_ONLY
         mov rdi, [rsp + frame.out_cb]
         lea rsi, [rsp + frame.disp]
         call gpu.cmd_dispatch
@@ -1618,6 +1581,7 @@ vfx_render_frame:
         mov [rsp + frame.disp + gt.GpuDispatch.uniforms + 8], eax
         mov eax, [rsp + frame.mh + 0]
         mov [rsp + frame.disp + gt.GpuDispatch.uniforms + 12], eax
+        mov dword [rsp + frame.disp + gt.GpuDispatch.flags], gt.GPU_DISPATCH_NONE
         mov rdi, [rsp + frame.out_cb]
         lea rsi, [rsp + frame.disp]
         call gpu.cmd_dispatch

@@ -2296,7 +2296,7 @@ fi
 # 21b. Contract proofs, builds, and live RX 6700 XT silicon verification for all 3 compute demos
 for ex in amd_compute_ppm amd_3d_raytrace amd_sgemm_atomic; do
     "$SELFHOST" advise --arch x86 -I . --contracts "examples/gpu/${ex}.asm" > "$TMP/${ex}_ct.txt"
-    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 77
+    test "$(grep -c '^\[PROVEN  \]' "$TMP/${ex}_ct.txt")" -eq 79
     ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/${ex}_ct.txt"
     test -z "$("$SELFHOST" advise --arch x86 -I . "examples/gpu/${ex}.asm")"
     "$SELFHOST" as --arch x86 -I . "examples/gpu/${ex}.asm" -o "$TMP/${ex}_sh"
@@ -2560,7 +2560,7 @@ emit gpu.core
 emit gpu.compute
 EOF
 "$SELFHOST" advise --arch x86 -I . --contracts "$TMP/amd_drm_ct.asm" > "$TMP/amd_drm_ct.txt"
-test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 95
+test "$(grep -c '^\[PROVEN  \]' "$TMP/amd_drm_ct.txt")" -eq 97
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_drm_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . "$TMP/amd_drm_ct.asm")"
 echo "    OK: std/gpu/amd/cmd.asm + std/gpu/backend/amd_drm.asm (91/91 contracts PROVEN, 0 findings)"
@@ -2584,7 +2584,7 @@ echo "    OK: std/abi/{wayland,x11}.asm + std/os/{wayland,x11,linux_window}.asm 
 # 25b. Full contract proof (100% PROVEN, 0 findings) & build of examples/gpu/amd_pbr_viewer.asm (unified --abi/--gpu API)
 "$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . --contracts examples/gpu/amd_pbr_viewer.asm > "$TMP/amd_viewer_ct.txt"
 VIEWER_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_viewer_ct.txt")
-test "$VIEWER_PROV" -eq 168
+test "$VIEWER_PROV" -eq 173
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_viewer_ct.txt"
 test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm)"
 "$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 -I . examples/gpu/amd_pbr_viewer.asm -o "$TMP/amd_pbr_viewer_sh"
@@ -2618,7 +2618,7 @@ fi
 echo "==> 26. AMD RDNA2 5-Axis Benchmark (Uncapped 3D, Multi-Object, Concurrent GFX+Compute, VRAM/GTT Bandwidth)"
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_bench.asm > "$TMP/amd_bench_ct.txt"
 BENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_bench_ct.txt")
-test "$BENCH_PROV" -eq 99
+test "$BENCH_PROV" -eq 101
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_bench_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_bench.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_bench.asm -o "$TMP/amd_bench_sh"
@@ -2640,7 +2640,7 @@ fi
 echo "==> 27. Interactive Visual RDNA2 Benchmark (Procedural 3D Meshes, font5x7 HUD, Triple-Buffered DMA-BUF)"
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_bench_win.asm > "$TMP/amd_vbench_ct.txt"
 VBENCH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_vbench_ct.txt")
-test "$VBENCH_PROV" -eq 151
+test "$VBENCH_PROV" -eq 158
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_vbench_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_bench_win.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_bench_win.asm -o "$TMP/amd_bench_win_sh"
@@ -2663,7 +2663,7 @@ fi
 echo "==> 28. GPU-Driven Indirect Rendering (Compute Transforms, 6-Plane Frustum Culling, PKT3_DRAW_INDEX_INDIRECT)"
 "$SELFHOST" advise --arch x86 -I . --contracts examples/gpu/amd_gpu_driven.asm > "$TMP/amd_gdrv_ct.txt"
 GDRV_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/amd_gdrv_ct.txt")
-test "$GDRV_PROV" -eq 149
+test "$GDRV_PROV" -eq 156
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/amd_gdrv_ct.txt"
 test -z "$("$SELFHOST" advise --arch x86 -I . examples/gpu/amd_gpu_driven.asm)"
 "$SELFHOST" as --arch x86 -I . examples/gpu/amd_gpu_driven.asm -o "$TMP/amd_gpu_driven_sh"

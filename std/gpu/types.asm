@@ -86,6 +86,7 @@ GPU_MAX_UNIFORMS = 8
 
 GPU_DISPATCH_NONE        = 0
 GPU_DISPATCH_NO_FLUSH    = 1 << 0
+GPU_DISPATCH_L1_ONLY     = 1 << 1   // GPU-to-GPU barrier: CS_PARTIAL_FLUSH + GLV/GL1 inv (keeps L2 hot!)
 
 // ============================================================================
 // Pool Block States

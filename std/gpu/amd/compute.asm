@@ -43,11 +43,27 @@ contract amd_cs_emit_barrier
     stack_net 0
 end
 
+contract amd_cs_emit_barrier_l1
+    inputs    rdi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r10, flags
+    stack_max 32
+    stack_net 0
+end
+
 contract amd_cs_emit_dispatch
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 160
+    stack_net 0
+end
+
+contract amd_cs_emit_dispatch_flags
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 160
     stack_net 0
 end
 
@@ -81,16 +97,45 @@ amd_cs_emit_barrier:
     end
     ret
 
+// amd_cs_emit_barrier_l1(rdi=AmdPm4Stream*) -> rax=1 ok / 0 fail
+// Emits CS_PARTIAL_FLUSH + GLV/GL1 invalidate only (keeps intermediate GPU buffers hot in GL2!).
+amd_cs_emit_barrier_l1:
+    frame save rbx, align 16
+        test rdi, rdi
+        jz .fail
+        mov rbx, rdi
+        mov esi, ag10r.CS_PARTIAL_FLUSH
+        mov edx, apm4r.EVENT_INDEX_PARTIAL_FLUSH
+        mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
+        call apm4.amd_pm4_emit_event_write
+        test rax, rax
+        jz .fail
+        mov rdi, rbx
+        mov esi, apm4r.GCR_GLV_INV | apm4r.GCR_GL1_INV
+        mov edx, apm4r.PM4_SHADER_TYPE_COMPUTE
+        call apm4.amd_pm4_emit_acquire_mem
+        jmp .done
+    .fail:
+        xor eax, eax
+    .done:
+    end
+    ret
+
 // amd_cs_emit_dispatch(rdi=AmdPm4Stream*, rsi=AmdCsDispatchDesc*) -> rax=1 ok / 0 fail
 // Atomically rolls back stream->dwords if any packet overflows capacity.
 amd_cs_emit_dispatch:
-    frame save rbx, r12, r13, locals(regs: u32[16]), align 16
+    xor edx, edx                    // default: full GL2 writeback/invalidate barrier
+// amd_cs_emit_dispatch_flags(rdi=AmdPm4Stream*, rsi=AmdCsDispatchDesc*, edx=flags) -> rax=1 ok / 0 fail
+// flags: bit0=NO_FLUSH (skip barrier), bit1=L1_ONLY (GLV+GL1 inv, keep L2 hot), 0=full GL2 WB+INV.
+amd_cs_emit_dispatch_flags:
+    frame save rbx, r12, r13, r14, locals(regs: u32[16]), align 16
         test rdi, rdi
         jz .fail_no_rb
         test rsi, rsi
         jz .fail_no_rb
         mov rbx, rdi                // stream
         mov r12, rsi                // desc
+        mov r14d, edx               // barrier flags
         mov r13, [rbx + apm4.AmdPm4Stream.dwords]
 
         // Validate shader VA (256B aligned, nonzero), vgprs, lds_blocks, local & grid dims
@@ -242,12 +287,20 @@ amd_cs_emit_dispatch:
         test rax, rax
         jz .fail_rb
 
-        // 8. CS_PARTIAL_FLUSH + L2 writeback/invalidate so GPU outputs are host-visible
+        // 8. Select barrier mode: bit0=NO_FLUSH, bit1=L1_ONLY (L2 hot!), 0=full GL2 WB+INV
+        test r14d, 1
+        jnz .ok
         mov rdi, rbx
+        test r14d, 2
+        jnz .l1_bar
         call amd_cs_emit_barrier
+        jmp .chk_bar
+    .l1_bar:
+        call amd_cs_emit_barrier_l1
+    .chk_bar:
         test rax, rax
         jz .fail_rb
-
+    .ok:
         mov eax, 1
         jmp .done
 

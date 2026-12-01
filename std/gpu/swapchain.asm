@@ -364,22 +364,14 @@ swap_acquire:
         jz .bad
         mov rbx, rdi                // sw
         mov r12, rsi                // dev
-        xor r15d, r15d              // wait_iters = 0
-
-    .retry:
-        // Pump any freshly arrived wl_buffer.release events without blocking or clearing key_pressed
-        cmp dword [rbx + GpuSwapchain.use_dmabuf], 0
-        je .pass1
-        mov rdi, [rbx + GpuSwapchain.win_ptr]
-        xor esi, esi                // timeout_ms = 0 (non-blocking)
-        call lwin.win_pump_events
+        xor r15d, r15d              // wait_iters = 0 (0=pre-pump fast path, 1=post-0ms-pump, 2..17=1ms polls)
 
     .pass1:
-        // Pass 1: instant 0-wait scan for a slot free on BOTH compositor AND GPU
+        // Pass 1 (FAST PATH — 0 Wayland syscalls!): instant 0-wait scan for a slot free on BOTH compositor AND GPU
         xor r14d, r14d              // k = 0..num_slots-1
     .p1_lp:
         cmp r14d, [rbx + GpuSwapchain.num_slots]
-        jae .pass2
+        jae .p1_miss
         mov r13d, [rbx + GpuSwapchain.cur_slot]
         add r13d, r14d
         cmp r13d, [rbx + GpuSwapchain.num_slots]
@@ -395,7 +387,7 @@ swap_acquire:
         jnz .p1_nx
     .p1_gpu:
         cmp dword [rbx + GpuSwapchain.in_flight + r13 * 4], 0
-        je .ready                   // idle on GPU & compositor -> 0 ns acquire!
+        je .ready                   // idle on GPU & compositor -> 0 ns, 0 syscalls acquire!
         imul eax, r13d, gt.GpuFence.SIZE
         lea rsi, [rbx + GpuSwapchain.fence]
         add rsi, rax
@@ -409,6 +401,18 @@ swap_acquire:
     .p1_nx:
         add r14d, 1
         jmp .p1_lp
+
+    .p1_miss:
+        // If we haven't drained newly arrived wl_buffer.release events yet, do one 0ms non-blocking pump and retry Pass 1!
+        test r15d, r15d
+        jnz .pass2
+        add r15d, 1
+        cmp dword [rbx + GpuSwapchain.use_dmabuf], 0
+        je .pass2
+        mov rdi, [rbx + GpuSwapchain.win_ptr]
+        xor esi, esi                // timeout_ms = 0 (non-blocking)
+        call lwin.win_pump_events
+        jmp .pass1
 
     .pass2:
         // Pass 2: pick first compositor-free slot and wait only on its GPU fence
