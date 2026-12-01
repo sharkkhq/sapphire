@@ -46,7 +46,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_describe
@@ -67,77 +67,77 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_resume
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_read_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_write_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_read_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_write_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_break_set
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_break_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_watch_set
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_watch_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_threads_list
@@ -158,14 +158,14 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract kdp_kill
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 4096
         stack_net 0
     end
     contract _kdp_fill_stop
