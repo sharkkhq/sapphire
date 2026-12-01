@@ -42,6 +42,7 @@ import "model.asm" as mdl
 import "path_elide.asm" as pe
 import "model_offline.asm" as off
 import "font8x16.asm" as font
+import "ttf.asm" as ttf
 import "raster.asm" as rast
 import "gui_wl.asm" as gwl
 import "gui_views.asm" as gv
@@ -86,9 +87,21 @@ s_f_width:      byte "--width", 0
 s_f_height:     byte "--height", 0
 s_f_scale:      byte "--scale", 0
 s_f_appid:      byte "--app-id", 0
+s_f_font:       byte "--font", 0
+s_f_nottf:      byte "--no-ttf", 0
 s_f_bench:      byte "--bench", 0
 s_f_gen:        byte "--gen-ktr", 0
 s_f_help:       byte "--help", 0
+
+s_ttf_p0:       byte "/usr/share/fonts/noto/NotoSansMono-Regular.ttf", 0
+s_ttf_p1:       byte "/usr/share/fonts/Adwaita/AdwaitaMono-Regular.ttf", 0
+s_ttf_p2:       byte "/usr/share/fonts/liberation/LiberationMono-Regular.ttf", 0
+s_ttf_p3:       byte "/usr/share/fonts/TTF/DejaVuSansMono.ttf", 0
+s_ttf_p4:       byte "/usr/share/fonts/truetype/dejavu/DejaVuSansMono.ttf", 0
+s_ttf_p5:       byte "/usr/share/fonts/truetype/liberation/LiberationMono-Regular.ttf", 0
+align 8
+s_ttf_paths:
+    qword s_ttf_p0, s_ttf_p1, s_ttf_p2, s_ttf_p3, s_ttf_p4, s_ttf_p5, 0
 
 s_title:        byte "kdbgui", 0
 s_usage:        byte "Usage: kdbgui [--ktr FILE] [--kidx FILE] [--kdbg FILE] [--code FILE] [--src FILE] [--khd FILE] [--width W] [--height H] [--scale N] [--app-id ID] [--bench]", 10, 0
@@ -239,6 +252,7 @@ emit klook.text
 emit pe.text
 emit off.text
 emit font.text
+emit ttf.text
 emit rast.text
 emit gwl.text
 emit gv.text
@@ -399,6 +413,12 @@ run_bench:
         mov ecx, BENCH_H
         mov r8d, 1
         call rast.rast_init
+        cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
+        je .b_no_ttf
+        lea rdi, [rsp + frame.fb]
+        lea rsi, [rel g_ttf_font]
+        call rast.rast_set_ttf
+    .b_no_ttf:
 
         mov rdi, rbx
         mov esi, BENCH_W
@@ -1003,12 +1023,34 @@ _start:
     lea rsi, [rel s_f_appid]
     call cstr_eq
     test eax, eax
-    jz .a_gen
+    jz .a_font
     add r15, 1
     cmp r15, r12
     jae .args_done
     mov rax, [r13 + r15 * 8]
     mov [rel g_wl_win + gwl.GuiWlWindow.app_id_ptr], rax
+    jmp .a_next
+
+.a_font:
+    mov rdi, rbx
+    lea rsi, [rel s_f_font]
+    call cstr_eq
+    test eax, eax
+    jz .a_nottf
+    add r15, 1
+    cmp r15, r12
+    jae .args_done
+    mov rax, [r13 + r15 * 8]
+    mov [rel g_font_path], rax
+    jmp .a_next
+
+.a_nottf:
+    mov rdi, rbx
+    lea rsi, [rel s_f_nottf]
+    call cstr_eq
+    test eax, eax
+    jz .a_gen
+    mov dword [rel g_no_ttf], 1
     jmp .a_next
 
 .a_gen:
@@ -1230,6 +1272,45 @@ _start:
     lea rdi, [rel g_off_model]
     call off.off_model_index_code
 
+    // Load system monospace TrueType font (unless --no-ttf)
+    cmp dword [rel g_no_ttf], 0
+    jne .font_done
+    mov rdi, [rel g_font_path]
+    test rdi, rdi
+    jz .try_sys_fonts
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .try_sys_fonts
+    lea rdi, [rel g_ttf_font]
+    mov rsi, rax
+    mov rdx, [rel g_tmp_len]
+    lea rcx, [rel g_ttf_ws]
+    call ttf.ttf_init
+    test eax, eax
+    jnz .font_done
+.try_sys_fonts:
+    lea r14, [rel s_ttf_paths]
+.sf_lp:
+    mov rdi, [r14]
+    test rdi, rdi
+    jz .font_done
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .sf_nxt
+    lea rdi, [rel g_ttf_font]
+    mov rsi, rax
+    mov rdx, [rel g_tmp_len]
+    lea rcx, [rel g_ttf_ws]
+    call ttf.ttf_init
+    test eax, eax
+    jnz .font_done
+.sf_nxt:
+    add r14, 8
+    jmp .sf_lp
+.font_done:
+
     // Initialize GuiApp with shared off_model_vtable
     lea rdi, [rel g_gui_app]
     lea rsi, [rel off.off_model_vtable]
@@ -1331,6 +1412,12 @@ _start:
     mov ecx, [rel g_wl_win + gwl.GuiWlWindow.logical_h]
     mov r8d, [rel g_wl_win + gwl.GuiWlWindow.scale]
     call rast.rast_init
+    cmp dword [rel g_ttf_font + ttf.TtfFont.valid], 0
+    je .r_no_ttf
+    lea rdi, [rel g_fb_view]
+    lea rsi, [rel g_ttf_font]
+    call rast.rast_set_ttf
+.r_no_ttf:
 
     // Damage-limited render
     lea rdi, [rel g_gui_app]
@@ -1384,6 +1471,7 @@ g_code_path:     fill 8, 0
 g_src_path:      fill 8, 0
 g_khd_path:      fill 8, 0
 g_pm4_path:      fill 8, 0
+g_font_path:     fill 8, 0
 g_ev_cache:      fill 8, 0
 g_ktr_scratch:   fill 8, 0
 g_pkt_text:      fill 8, 0
@@ -1393,7 +1481,7 @@ g_win_h:         fill 4, 0
 g_scale_ov:      fill 4, 0
 g_bench_mode:    fill 4, 0
 g_ktr_ok:        fill 4, 0
-g_pad0:          fill 4, 0
+g_no_ttf:        fill 4, 0
 
 align 16
 g_ktr_file:      fill lio.KtrLinuxFile.SIZE, 0
@@ -1405,11 +1493,14 @@ g_off_model:     fill off.OfflineModel.SIZE, 0
 g_gui_app:       fill gui.GuiApp.SIZE, 0
 g_wl_win:        fill gwl.GuiWlWindow.SIZE, 0
 g_fb_view:       fill rast.FbView.SIZE, 0
+g_ttf_font:      fill ttf.TtfFont.SIZE, 0
 g_cur_ev:        fill gwl.GuiInputEvent.SIZE, 0
 g_dmg_rects:     fill gwl.GuiDamageRect.SIZE * 8, 0
 g_x86_offs:      fill off.OFF_MAX_INSNS * 4, 0
 g_pkt_offs:      fill off.OFF_MAX_PKT_LINES * 4, 0
 g_lod_buf:       fill fmt.KidxLodBucket.SIZE * gv.GUI_MAX_LOD_COLS, 0
+align 4096
+g_ttf_ws:        fill ttf.TTF_WORKSPACE_SZ, 0
 
 align 4096
 mem_end:
