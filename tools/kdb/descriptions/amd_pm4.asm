@@ -12,7 +12,7 @@ AMD_DEV_COUNT   = 3
 AMD_SPACE_COUNT = 4
 AMD_FAM_COUNT   = 3
 AMD_OP_COUNT    = 37
-AMD_PROTO_COUNT = 4
+AMD_PROTO_COUNT = 12
 
 // ============================================================================
 // KHD v1 Header (32 bytes)
@@ -225,6 +225,7 @@ en_gcr_seq:
     qword 2
     dword s_seq_rev - khd_base, khd.KHD_GEN_ALL
 en_gcr_seq_end:
+    emit reggen.enums(base=khd_base)
 sec_enums_end:
 
 // ============================================================================
@@ -872,17 +873,48 @@ sec_ops:
 // Protocols (AMD Compute Dispatch Sequence: 4 * 24 bytes)
 // ============================================================================
 sec_proto:
-    dword s_pr_cs_inv - khd_base, khd.KHD_FAM_AMD_TYPE3
+    // States: 0=IDLE, 1=PREAMBLE_OK, 2=ACQUIRED, 3=STATE_LOADED, 4=WORK_ISSUED
+    // Preamble ordering: CONTEXT_CONTROL (0x28) / CLEAR_STATE (0x12) valid at stream start (0 -> 1)
+    dword s_pr_ctx_ctl - khd_base, khd.KHD_FAM_AMD_TYPE3
     word  0, 1
-    dword 0x58, khd.KHD_GEN_ALL, 0
-    dword s_pr_cs_state - khd_base, khd.KHD_FAM_AMD_TYPE3
+    dword 0x28, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    dword s_pr_clr_state - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  0, 1
+    dword 0x12, khd.KHD_GEN_ALL, 0
+    dword s_pr_clr_state - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  1, 1
+    dword 0x12, khd.KHD_GEN_ALL, 0
+    // ACQUIRE_MEM (0x58): valid from IDLE (0 -> 2) or PREAMBLE_OK (1 -> 2)
+    dword s_pr_cs_inv - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  0, 2
+    dword 0x58, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    dword s_pr_cs_inv - khd_base, khd.KHD_FAM_AMD_TYPE3
     word  1, 2
-    dword 0x76, khd.KHD_GEN_ALL, 0
-    dword s_pr_cs_disp - khd_base, khd.KHD_FAM_AMD_TYPE3
+    dword 0x58, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    // SET_SH_REG (0x76): loads shader state from PREAMBLE_OK or ACQUIRED (1/2 -> 3, repeatable)
+    dword s_pr_cs_state - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  1, 3
+    dword 0x76, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    dword s_pr_cs_state - khd_base, khd.KHD_FAM_AMD_TYPE3
     word  2, 3
-    dword 0x15, khd.KHD_GEN_ALL, 0
+    dword 0x76, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    // DISPATCH_DIRECT (0x15): requires shader state loaded (3 -> 4, repeatable)
+    dword s_pr_cs_disp - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  3, 4
+    dword 0x15, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    // INDIRECT_BUFFER (0x3f): requires preamble/acquire (1 -> 1 or 2 -> 2, repeatable)
+    dword s_pr_ib_chain - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  1, 1
+    dword 0x3f, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    dword s_pr_ib_chain - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  2, 2
+    dword 0x3f, khd.KHD_GEN_ALL, khd.KHD_PROTO_F_ALLOW_REPEAT
+    // RELEASE_MEM (0x49): closes WORK_ISSUED (4 -> 0) or PREAMBLE_OK/IB (1 -> 0)
     dword s_pr_cs_rel - khd_base, khd.KHD_FAM_AMD_TYPE3
-    word  3, 0
+    word  4, 0
+    dword 0x49, khd.KHD_GEN_ALL, 0
+    dword s_pr_cs_rel - khd_base, khd.KHD_FAM_AMD_TYPE3
+    word  1, 0
     dword 0x49, khd.KHD_GEN_ALL, 0
 
 // ============================================================================
@@ -1054,6 +1086,9 @@ s_op_set_sh_reg_idx:    byte "PKT3_SET_SH_REG_INDEX", 0
 s_op_set_ctx_pairs:     byte "PKT3_SET_CONTEXT_REG_PAIRS", 0
 s_op_set_sh_pairs:      byte "PKT3_SET_SH_REG_PAIRS", 0
 
+s_pr_ctx_ctl:           byte "preamble_context_control", 0
+s_pr_clr_state:         byte "preamble_clear_state", 0
+s_pr_ib_chain:          byte "ib_chain", 0
 s_pr_cs_inv:            byte "cs_invalidate", 0
 s_pr_cs_state:          byte "cs_program_sh", 0
 s_pr_cs_disp:           byte "cs_dispatch", 0

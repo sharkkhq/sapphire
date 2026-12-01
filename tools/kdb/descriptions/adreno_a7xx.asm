@@ -160,6 +160,7 @@ en_marker_mode:
     qword 4
     dword s_mk_compute - khd_base, khd.KHD_GEN_ADRENO_A7XX
 en_marker_mode_end:
+    emit reggen.enums(base=khd_base)
 sec_enums_end:
 
 // ============================================================================

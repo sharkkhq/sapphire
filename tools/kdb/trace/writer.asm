@@ -60,28 +60,28 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 320
+        stack_max 4608
         stack_net 0
     end
     contract ktr_writer_append_event
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 4672
         stack_net 0
     end
     contract ktr_writer_write_meta
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 416
+        stack_max 4736
         stack_net 0
     end
     contract ktr_writer_finish
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 384
+        stack_max 4672
         stack_net 0
     end
 end
@@ -162,7 +162,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, rsp
         mov edx, fmt.KtrFileHeader.SIZE
-        call qword [rax + io.KtrIoVtable.write_append]
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         cmp rax, fmt.KtrFileHeader.SIZE
         jne .wi_io_err
 
@@ -216,8 +216,7 @@ if_arch x86_64
         mov r15d, eax                   // payload_crc32c
 
         // Zero-pad payload to 8-byte alignment
-        mov rcx, r14
-        add rcx, 7
+        lea rcx, [r14 + 7]
         and rcx, -8                     // aligned_stored
         mov rdx, r14
     .wf_pad:
@@ -284,12 +283,12 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, r13
         mov rdx, r9
-        call qword [rax + io.KtrIoVtable.write_append]
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         cmp rax, qword [rsp + 8]
         jne .wf_io_err
 
         // Update writer state
-        add qword [rbx + KtrWriter.next_chunk_id], 1
+        inc qword [rbx + KtrWriter.next_chunk_id]
         mov rax, qword [rsp + 8]
         add qword [rbx + KtrWriter.bytes_written], rax
         add qword [rbx + KtrWriter.events_written], r12
@@ -420,8 +419,7 @@ if_arch x86_64
         js .wm_ret
 
         // Check enc_cap >= 96 + aligned(payload_len) + 24
-        mov rcx, r14
-        add rcx, 7
+        lea rcx, [r14 + 7]
         and rcx, -8                     // aligned_stored
         lea r9, [rcx + fmt.KtrChunkHeader.SIZE + fmt.KtrChunkTrailer.SIZE]
         cmp r9, qword [rbx + KtrWriter.enc_cap]
@@ -501,11 +499,11 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, r13
         mov rdx, r9
-        call qword [rax + io.KtrIoVtable.write_append]
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         cmp rax, qword [rsp + 24]
         jne .wm_io_err
 
-        add qword [rbx + KtrWriter.next_chunk_id], 1
+        inc qword [rbx + KtrWriter.next_chunk_id]
         mov rax, qword [rsp + 24]
         add qword [rbx + KtrWriter.bytes_written], rax
         xor eax, eax
@@ -533,7 +531,7 @@ if_arch x86_64
         js .wfin_ret
         mov rax, qword [rbx + KtrWriter.io_vtable]
         mov rdi, qword [rbx + KtrWriter.io_ctx]
-        call qword [rax + io.KtrIoVtable.sync]
+        call qword [rax + io.KtrIoVtable.sync]  // advise:contract io.ktr_io_sync
         test rax, rax
         js .wfin_io_err
         xor eax, eax

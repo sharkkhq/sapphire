@@ -44,6 +44,173 @@ find_contract_for_sym:
     ldp x29, x30, [sp], 64
     ret
 
+align 4
+// find_call_contract_at(x0=file, x1=line, x2=mod_idx) -> x0=ContractDecl* or 0
+// Parses `// advise:contract [mod.]name` on (file, line) and resolves to ContractDecl*.
+find_call_contract_at:
+    stp x29, x30, [sp, -96]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    sub sp, sp, 256             // [sp+0..127]=mod/name buf1, [sp+128..255]=name buf2
+
+    mov x19, x0                 // file
+    mov x20, x1                 // line
+    mov x21, x2                 // default mod_idx
+    cbz x19, .fcc_no
+    ldr x22, [x28, kyogre.ST_ADV_IGNORES]
+    ldr x23, [x28, kyogre.ST_ADV_IGNORE_LEN]
+    cbz x22, .fcc_no
+    mov x24, 0
+.fcc_lp:
+    cmp x24, x23
+    b.ge .fcc_no
+    mov x3, kyogre.AI_IGN_SIZE
+    madd x25, x24, x3, x22
+    ldr x5, [x25, kyogre.AI_IGN_LINE]
+    cmp x5, x20
+    b.ne .fcc_nx
+    ldr x0, [x25, kyogre.AI_IGN_FILE]
+    mov x1, x19
+    bl sys.streq
+    cbz x0, .fcc_nx
+
+    // Check if text starts with optional ws + "advise:contract" + ws
+    ldr x26, [x25, kyogre.AI_IGN_TEXT]
+.fcc_ws1:
+    ldrb w1, [x26]
+    cmp w1, ' '
+    b.eq .fcc_ws1_n
+    cmp w1, 9
+    b.ne .fcc_chk_kw
+.fcc_ws1_n:
+    add x26, x26, 1
+    b .fcc_ws1
+.fcc_chk_kw:
+    adr x27, .s_adv_ct_kw
+    mov x9, 0
+.fcc_kw_lp:
+    cmp x9, 15
+    b.ge .fcc_kw_ok
+    ldrb w1, [x26, x9]
+    ldrb w2, [x27, x9]
+    cmp w1, w2
+    b.ne .fcc_nx
+    add x9, x9, 1
+    b .fcc_kw_lp
+.fcc_kw_ok:
+    add x26, x26, 15
+    ldrb w1, [x26]
+    cmp w1, ' '
+    b.eq .fcc_ws2
+    cmp w1, 9
+    b.ne .fcc_nx
+.fcc_ws2:
+    ldrb w1, [x26]
+    cmp w1, ' '
+    b.eq .fcc_ws2_n
+    cmp w1, 9
+    b.ne .fcc_parse_id
+.fcc_ws2_n:
+    add x26, x26, 1
+    b .fcc_ws2
+.fcc_parse_id:
+    // Copy first identifier into [sp+0..126]
+    mov x9, 0
+.fcc_id1:
+    cmp x9, 126
+    b.ge .fcc_nx
+    ldrb w1, [x26]
+    cmp w1, '_'
+    b.eq .fcc_id1_c
+    cmp w1, '0'
+    b.lt .fcc_id1_end
+    cmp w1, '9'
+    b.le .fcc_id1_c
+    cmp w1, 'A'
+    b.lt .fcc_id1_end
+    cmp w1, 'Z'
+    b.le .fcc_id1_c
+    cmp w1, 'a'
+    b.lt .fcc_id1_end
+    cmp w1, 'z'
+    b.gt .fcc_id1_end
+.fcc_id1_c:
+    strb w1, [sp, x9]
+    add x9, x9, 1
+    add x26, x26, 1
+    b .fcc_id1
+.fcc_id1_end:
+    cbz x9, .fcc_nx
+    strb wzr, [sp, x9]
+
+    // Check for '.' -> mod.sym
+    ldrb w1, [x26]
+    cmp w1, '.'
+    b.ne .fcc_unqual
+    add x26, x26, 1
+    mov x9, 0
+    add x10, sp, 128
+.fcc_id2:
+    cmp x9, 126
+    b.ge .fcc_nx
+    ldrb w1, [x26]
+    cmp w1, '_'
+    b.eq .fcc_id2_c
+    cmp w1, '0'
+    b.lt .fcc_id2_end
+    cmp w1, '9'
+    b.le .fcc_id2_c
+    cmp w1, 'A'
+    b.lt .fcc_id2_end
+    cmp w1, 'Z'
+    b.le .fcc_id2_c
+    cmp w1, 'a'
+    b.lt .fcc_id2_end
+    cmp w1, 'z'
+    b.gt .fcc_id2_end
+.fcc_id2_c:
+    strb w1, [x10, x9]
+    add x9, x9, 1
+    add x26, x26, 1
+    b .fcc_id2
+.fcc_id2_end:
+    cbz x9, .fcc_nx
+    strb wzr, [x10, x9]
+    mov x0, sp
+    bl core.find_mod_by_name
+    cmp x0, 0
+    b.lt .fcc_nx
+    add x1, sp, 128
+    bl find_contract_for_sym
+    cbnz x0, .fcc_ret
+    b .fcc_nx
+
+.fcc_unqual:
+    mov x0, x21
+    mov x1, sp
+    bl find_contract_for_sym
+    cbnz x0, .fcc_ret
+
+.fcc_nx:
+    add x24, x24, 1
+    b .fcc_lp
+.fcc_no:
+    mov x0, 0
+.fcc_ret:
+    add sp, sp, 256
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 96
+    ret
+.s_adv_ct_kw: byte "advise:contract", 0
+align 4
+
 // cstate_invalidate_slot(x0=ContractState*, x1=frame_off)
 cstate_invalidate_slot:
     ldr x2, [x0, advise.CS_NSLOTS]
@@ -669,6 +836,11 @@ check_contracts:
     madd x25, x1, x2, x21       // cd
     str x25, [sp, 104]
 
+    // Abstract callback signature contracts have no body to verify
+    ldr x2, [x25, kyogre.CT_FLAGS]
+    tst x2, kyogre.CT_FLG_CALLBACK
+    b.ne .cc_next
+
     // Look up ordinary symbol (following canonical aliases)
     ldr x0, [x25, kyogre.CT_MOD]
     ldr x1, [x25, kyogre.CT_NAME]
@@ -927,7 +1099,16 @@ check_contracts:
     bl sys.streq
     cbz x0, .ca_bl
     ldr x4, [x27, kyogre.SN_MECH_CALL]
-    cbz x4, .ca_indir
+    cbnz x4, .ca_mech
+    ldr x0, [x27, kyogre.SN_FILE]
+    ldr x1, [x27, kyogre.SN_LINE]
+    ldr x2, [x27, kyogre.SN_MOD]
+    bl find_call_contract_at
+    cbz x0, .ca_indir
+    ldr x1, [sp, 296 + advise.CS_MREGS]
+    orr x1, x1, 1 << 30         // LR clobbered
+    str x1, [sp, 296 + advise.CS_MREGS]
+    b .ca_bl_have_ct
 .ca_mech:
     ldr x4, [x27, kyogre.SN_MECH_CALL]
     ldr x1, [x4, 8]            // target Expr*
@@ -1044,6 +1225,7 @@ check_contracts:
     ldr x0, [x0, kyogre.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_bl_unp
+.ca_bl_have_ct:
     // Apply callee contract and distinguish defined outputs from unspecified clobbers.
     str x0, [sp, 264]           // preserve callee ptr
     mov x1, x0
@@ -2046,11 +2228,11 @@ check_contracts:
     cbnz x4, .cx_mech_call
     ldr x11, [sp, 32]
     cmp x11, 1
-    b.ne .ca_indir
+    b.ne .cx_call_indir
     ldr x12, [sp, 40]
     ldr x2, [x12, x86_enc.XO_KIND]
     cmp x2, x86_enc.XOP_IMM
-    b.ne .ca_indir
+    b.ne .cx_call_indir
     mov x0, x27
     ldr x1, [x12, x86_enc.XO_BASE_CLS]
     bl advise.resolve_expr_to_label_sym
@@ -2061,6 +2243,14 @@ check_contracts:
     ldr x0, [x0, kyogre.SM_MOD]
     bl find_contract_for_sym
     cbz x0, .ca_bl_unp
+    b .cx_call_have_ct
+.cx_call_indir:
+    ldr x0, [x27, kyogre.SN_FILE]
+    ldr x1, [x27, kyogre.SN_LINE]
+    ldr x2, [x27, kyogre.SN_MOD]
+    bl find_call_contract_at
+    cbz x0, .ca_indir
+.cx_call_have_ct:
     str x0, [sp, 264]
     mov x1, x0
     add x0, sp, 296

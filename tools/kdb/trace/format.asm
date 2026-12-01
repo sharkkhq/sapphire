@@ -9,7 +9,7 @@ KTR_TRAILER_MAGIC = 0x4552544b  // "KTRE"
 KIDX_FILE_MAGIC   = 0x5844494b  // "KIDX"
 
 KTR_VERSION_MAJOR = 1
-KTR_VERSION_MINOR = 0
+KTR_VERSION_MINOR = 1
 KIDX_VERSION      = 1
 
 // ---- Chunk Kinds ----
@@ -37,7 +37,11 @@ KTR_CODEC_RAW          = 0
 KTR_CODEC_RLE          = 1
 KTR_CODEC_VARINT_DELTA = 2
 KTR_CODEC_COLUMNAR     = 3
-KTR_CODEC_LZ4_RESERVED = 4
+KTR_CODEC_LZ4          = 4
+
+// ---- Columnar Batch Flags ----
+KTR_BATCH_HAS_SKIP      = 0x0001
+KTR_DEFAULT_SKIP_STRIDE = 128
 
 // ---- Chunk Flags ----
 KTR_CFLAG_HAS_TRAILER   = 0x0001
@@ -125,13 +129,13 @@ struct KtrChunkTrailer
 end
 assert KtrChunkTrailer.SIZE == 24
 
-// ---- Columnar Batch Header (16 bytes) + Column Descriptor (16 bytes) ----
+// ---- Columnar Batch Header (16 bytes) + Column Descriptor (16 bytes) + Skip Entry (64 bytes) ----
 struct KtrColBatchHdr
     num_events:     u32
     num_cols:       u16
     restart_stride: u16
     flags:          u32
-    reserved:       u32
+    skip_count:     u32
 end
 assert KtrColBatchHdr.SIZE == 16
 
@@ -143,6 +147,15 @@ struct KtrColDesc
     col_raw_bytes:    u32
 end
 assert KtrColDesc.SIZE == 16
+
+struct KtrColSkipEntry
+    first_seq:  u64
+    first_tick: u64
+    col_off:    u32[10]
+    reserved:   u64
+end
+assert KtrColSkipEntry.SIZE == 64
+assert KtrColSkipEntry.col_off == 16
 
 // ---- KIDX Sidecar Index Header (96 bytes) ----
 struct KidxHeader

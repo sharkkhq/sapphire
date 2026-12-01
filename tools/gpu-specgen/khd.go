@@ -14,11 +14,17 @@ import (
 	"strings"
 )
 
-type khdFieldDef struct {
+type khdEnumVal struct {
+	Value uint64
 	Name  string
-	LSB   uint8
-	Width uint8
-	Flags uint16
+}
+
+type khdFieldDef struct {
+	Name      string
+	LSB       uint8
+	Width     uint8
+	Flags     uint16
+	EnumGroup string // empty if field has no explicit enum association
 }
 
 type khdRegDef struct {
@@ -30,6 +36,117 @@ type khdRegDef struct {
 	AccessFlags uint16
 	GenMaskExpr string
 	Fields      []khdFieldDef
+}
+
+type khdFieldEnumKey struct {
+	Arch  string
+	Reg   string
+	Field string
+}
+
+// Explicit, verified register-field -> enum-group side table.
+// Every enum value is resolved strictly from parsed std/gpu/*/*_regs.asm constants
+// (never guessed or fabricated).
+var khdFieldEnumBindings = map[khdFieldEnumKey]string{
+	// AMD GFX10/10.3
+	{"amd", "CB_COLOR_CONTROL", "MODE"}:                   "amd_cb_mode",
+	{"amd", "CB_COLOR_CONTROL", "ROP3"}:                   "amd_rop3",
+	{"amd", "CB_COLOR0_INFO", "FORMAT"}:                   "amd_color_fmt",
+	{"amd", "DB_Z_INFO", "FORMAT"}:                        "amd_z_fmt",
+	{"amd", "DB_DEPTH_CONTROL", "ZFUNC"}:                  "amd_frag_func",
+	{"amd", "DB_DEPTH_CONTROL", "STENCILFUNC"}:            "amd_frag_func",
+	{"amd", "DB_DEPTH_CONTROL", "STENCILFUNC_BF"}:         "amd_frag_func",
+	{"amd", "DB_SHADER_CONTROL", "Z_ORDER"}:               "amd_z_order",
+	{"amd", "SPI_SHADER_Z_FORMAT", "Z_EXPORT_FORMAT"}:     "amd_spi_z_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL0_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL1_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL2_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL3_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL4_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL5_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL6_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	{"amd", "SPI_SHADER_COL_FORMAT", "COL7_EXPORT_FORMAT"}: "amd_spi_col_fmt",
+	// Adreno A7xx
+	{"adreno", "SP_CS_CNTL_0", "THREADSIZE"}:      "adr_threadsize",
+	{"adreno", "SP_CS_CNTL_1", "CONSTANTRAMMODE"}: "adr_constlen",
+}
+
+var khdEnumGroupConsts = map[string][]string{
+	"amd_cb_mode": {
+		"CB_DISABLE", "CB_NORMAL", "CB_ELIMINATE_FAST_CLEAR", "CB_RESOLVE",
+		"CB_DECOMPRESS", "CB_FMASK_DECOMPRESS", "CB_DCC_DECOMPRESS", "CB_RESERVED",
+	},
+	"amd_rop3": {
+		"ROP3_CLEAR", "ROP3_NOR", "ROP3_AND_INVERTED", "ROP3_COPY_INVERTED",
+		"ROP3_AND_REVERSE", "ROP3_INVERT", "ROP3_XOR", "ROP3_NAND",
+		"ROP3_AND", "ROP3_EQUIVALENT", "ROP3_NO_OP", "ROP3_OR_INVERTED",
+		"ROP3_COPY", "ROP3_OR_REVERSE", "ROP3_OR", "ROP3_SET",
+	},
+	"amd_color_fmt": {
+		"COLOR_INVALID", "COLOR_8", "COLOR_16", "COLOR_8_8", "COLOR_32",
+		"COLOR_16_16", "COLOR_10_11_11", "COLOR_11_11_10", "COLOR_10_10_10_2",
+		"COLOR_2_10_10_10", "COLOR_8_8_8_8", "COLOR_32_32", "COLOR_16_16_16_16",
+		"COLOR_32_32_32_32", "COLOR_5_6_5", "COLOR_1_5_5_5", "COLOR_5_5_5_1",
+		"COLOR_4_4_4_4", "COLOR_8_24", "COLOR_24_8", "COLOR_X24_8_32_FLOAT",
+		"COLOR_5_9_9_9",
+	},
+	"amd_z_fmt": {
+		"Z_INVALID", "Z_16", "Z_24", "Z_32_FLOAT",
+	},
+	"amd_frag_func": {
+		"FRAG_NEVER", "FRAG_LESS", "FRAG_EQUAL", "FRAG_LEQUAL",
+		"FRAG_GREATER", "FRAG_NOTEQUAL", "FRAG_GEQUAL", "FRAG_ALWAYS",
+	},
+	"amd_z_order": {
+		"LATE_Z", "EARLY_Z_THEN_LATE_Z", "RE_Z", "EARLY_Z_THEN_RE_Z",
+	},
+	"amd_spi_z_fmt": {
+		"SPI_SHADER_NONE", "SPI_SHADER_1COMP", "SPI_SHADER_2COMP",
+		"SPI_SHADER_4COMPRESS", "SPI_SHADER_4COMP",
+	},
+	"amd_spi_col_fmt": {
+		"SPI_SHADER_ZERO", "SPI_SHADER_32_R", "SPI_SHADER_32_GR", "SPI_SHADER_32_AR",
+		"SPI_SHADER_FP16_ABGR", "SPI_SHADER_UNORM16_ABGR", "SPI_SHADER_SNORM16_ABGR",
+		"SPI_SHADER_UINT16_ABGR", "SPI_SHADER_SINT16_ABGR", "SPI_SHADER_32_ABGR",
+	},
+	"adr_threadsize": {
+		"THREAD64", "THREAD128",
+	},
+	"adr_constlen": {
+		"CONSTLEN_128", "CONSTLEN_192", "CONSTLEN_256", "CONSTLEN_512",
+	},
+}
+
+func buildKhdEnumGroups(consts map[string]uint64, regs []khdRegDef) map[string][]khdEnumVal {
+	used := make(map[string]bool)
+	for _, r := range regs {
+		for _, f := range r.Fields {
+			if f.EnumGroup != "" {
+				used[f.EnumGroup] = true
+			}
+		}
+	}
+	groups := make(map[string][]khdEnumVal)
+	for gname := range used {
+		names := khdEnumGroupConsts[gname]
+		var vals []khdEnumVal
+		for _, cn := range names {
+			if v, ok := consts[cn]; ok {
+				vals = append(vals, khdEnumVal{Value: v, Name: cn})
+			}
+		}
+		if len(vals) == 0 {
+			continue
+		}
+		sort.Slice(vals, func(i, j int) bool {
+			if vals[i].Value != vals[j].Value {
+				return vals[i].Value < vals[j].Value
+			}
+			return vals[i].Name < vals[j].Name
+		})
+		groups[gname] = vals
+	}
+	return groups
 }
 
 // parseAsmRegConstants parses `NAME = VALUE` lines from a Layer 0 Kyogre .asm file.
@@ -207,11 +324,13 @@ func buildKhdRegsFromAsm(consts map[string]uint64, arch string) []khdRegDef {
 					flags |= 4 // KHD_FLD_RESERVED
 				}
 				idx := regByPrefix[pfx]
+				enumGrp := khdFieldEnumBindings[khdFieldEnumKey{arch, regs[idx].Name, fldName}]
 				regs[idx].Fields = append(regs[idx].Fields, khdFieldDef{
-					Name:  fldName,
-					LSB:   uint8(shiftVal),
-					Width: w,
-					Flags: flags,
+					Name:      fldName,
+					LSB:       uint8(shiftVal),
+					Width:     w,
+					Flags:     flags,
+					EnumGroup: enumGrp,
 				})
 				break
 			}
@@ -231,13 +350,27 @@ func buildKhdRegsFromAsm(consts map[string]uint64, arch string) []khdRegDef {
 // formatKhdRegsAsm emits a Kyogre .asm module with parameterized regions:
 //   - regs(base)
 //   - fields(base)
+//   - enums(base)
 //   - strings
-// plus REG_COUNT and FIELD_COUNT constants. Zero bytes emitted on import.
-func formatKhdRegsAsm(regs []khdRegDef, sourceDesc string, symPrefix string) []byte {
+// plus REG_COUNT, FIELD_COUNT, and ENUM_COUNT constants. Zero bytes emitted on import.
+func formatKhdRegsAsm(regs []khdRegDef, enumGroups map[string][]khdEnumVal, arch string, sourceDesc string, symPrefix string) []byte {
 	var buf bytes.Buffer
 	totalFields := 0
 	for _, r := range regs {
 		totalFields += len(r.Fields)
+	}
+
+	// Deterministic ordered list of emitted enum groups
+	var groupNames []string
+	for g := range enumGroups {
+		groupNames = append(groupNames, g)
+	}
+	sort.Strings(groupNames)
+	groupIdx := make(map[string]int, len(groupNames))
+	totalEnums := 0
+	for i, g := range groupNames {
+		groupIdx[g] = i
+		totalEnums += len(enumGroups[g])
 	}
 
 	// Deduplicate strings deterministically
@@ -258,12 +391,23 @@ func formatKhdRegsAsm(regs []khdRegDef, sourceDesc string, symPrefix string) []b
 			intern(f.Name)
 		}
 	}
+	for _, g := range groupNames {
+		for _, ev := range enumGroups[g] {
+			intern(ev.Name)
+		}
+	}
+
+	genExpr := "khd.KHD_GEN_ALL"
+	if arch == "adreno" {
+		genExpr = "khd.KHD_GEN_ADRENO_A7XX"
+	}
 
 	fmt.Fprintf(&buf, "// Generated by tools/gpu-specgen from %s\n", sourceDesc)
-	fmt.Fprintf(&buf, "// KHD v1 pre-sorted register & bitfield table (0 bytes emitted on import).\n\n")
+	fmt.Fprintf(&buf, "// KHD v1 pre-sorted register, bitfield & enum table (0 bytes emitted on import).\n\n")
 	fmt.Fprintf(&buf, "import \"../desc/schema.asm\" as khd\n\n")
 	fmt.Fprintf(&buf, "%sREG_COUNT   = %d\n", symPrefix, len(regs))
-	fmt.Fprintf(&buf, "%sFIELD_COUNT = %d\n\n", symPrefix, totalFields)
+	fmt.Fprintf(&buf, "%sFIELD_COUNT = %d\n", symPrefix, totalFields)
+	fmt.Fprintf(&buf, "%sENUM_COUNT  = %d\n\n", symPrefix, totalEnums)
 
 	// Emit KhdReg[] region
 	fmt.Fprintf(&buf, "region regs(base)\n")
@@ -298,7 +442,23 @@ func formatKhdRegsAsm(regs []khdRegDef, sourceDesc string, symPrefix string) []b
 			fmt.Fprintf(&buf, "    byte %d, %d\n", f.LSB, f.Width)
 			fmt.Fprintf(&buf, "    word %d\n", f.Flags)
 			fmt.Fprintf(&buf, "    dword %s\n", r.GenMaskExpr)
-			fmt.Fprintf(&buf, "    dword 0, 0, 0\n")
+			if vals, ok := enumGroups[f.EnumGroup]; ok && len(vals) > 0 {
+				fmt.Fprintf(&buf, "    dword %se_%d - base, %d, 0\n", symPrefix, groupIdx[f.EnumGroup], len(vals))
+			} else {
+				fmt.Fprintf(&buf, "    dword 0, 0, 0\n")
+			}
+		}
+	}
+	fmt.Fprintf(&buf, "end\n\n")
+
+	// Emit KhdEnum[] region (sorted ascending by value within each slice)
+	fmt.Fprintf(&buf, "region enums(base)\n")
+	for i, g := range groupNames {
+		fmt.Fprintf(&buf, "%se_%d: // %s\n", symPrefix, i, g)
+		for _, ev := range enumGroups[g] {
+			sIdx := strIndex[ev.Name]
+			fmt.Fprintf(&buf, "    qword 0x%x\n", ev.Value)
+			fmt.Fprintf(&buf, "    dword %ss_%d - base, %s\n", symPrefix, sIdx, genExpr)
 		}
 	}
 	fmt.Fprintf(&buf, "end\n\n")
@@ -339,6 +499,7 @@ func generateKhdFromAsmFiles(inCSV, arch, symPrefix string) ([]byte, error) {
 		basenames = append(basenames, filepath.Base(p))
 	}
 	regs := buildKhdRegsFromAsm(merged, arch)
+	enumGroups := buildKhdEnumGroups(merged, regs)
 	desc := fmt.Sprintf("khd-%s-asm (%s)", arch, strings.Join(basenames, ", "))
-	return formatKhdRegsAsm(regs, desc, symPrefix), nil
+	return formatKhdRegsAsm(regs, enumGroups, arch, desc, symPrefix), nil
 }

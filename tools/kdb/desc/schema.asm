@@ -114,6 +114,13 @@ KHD_PFLD_REG_OFFSET     = 1 << 5
 KHD_PFLD_ENUM           = 1 << 6
 KHD_PFLD_FLAG_BIT       = 1 << 7
 
+// ---- Protocol Edge Flags & Step Status ----
+KHD_PROTO_F_ALLOW_REPEAT = 1 << 0       // Allow repeated packet in to_state (self-loop)
+
+KHD_PROTO_UNCONSTRAINED  = 0
+KHD_PROTO_OK             = 1
+KHD_PROTO_VIOLATION      = -1
+
 // ============================================================================
 // Binary Table Structures (all sizes are multiples of 8 bytes)
 // ============================================================================

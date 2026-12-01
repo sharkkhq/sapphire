@@ -116,8 +116,7 @@ if_arch x86_64
         shr rcx, 3
         jz .hw_tail
     .hw_q8:
-        // crc32 rax, qword [rsi]
-        byte 0xf2, 0x48, 0x0f, 0x38, 0xf1, 0x06
+        crc32 rax, qword [rsi]
         add rsi, 8
         dec rcx
         jnz .hw_q8
@@ -125,8 +124,7 @@ if_arch x86_64
         and edx, 7
         jz .hw_done
     .hw_b1:
-        // crc32 eax, byte [rsi]
-        byte 0xf2, 0x0f, 0x38, 0xf0, 0x06
+        crc32 eax, byte [rsi]
         inc rsi
         dec edx
         jnz .hw_b1

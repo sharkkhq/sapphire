@@ -67,6 +67,13 @@ if_arch x86_64
         stack_max 512
         stack_net 0
     end
+    contract ktr_reader_seek_chunk_u64
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 192
+        stack_net 0
+    end
 end
 
 region text, align=16
@@ -95,7 +102,7 @@ if_arch x86_64
 
         // Query file size
         mov rdi, rdx
-        call qword [rsi + io.KtrIoVtable.size]
+        call qword [rsi + io.KtrIoVtable.size]  // advise:contract io.ktr_io_size
         test rax, rax
         js .ro_io_err
         cmp rax, fmt.KtrFileHeader.SIZE
@@ -108,7 +115,7 @@ if_arch x86_64
         xor esi, esi
         mov rdx, rsp
         mov ecx, fmt.KtrFileHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, fmt.KtrFileHeader.SIZE
         jne .ro_io_err
 
@@ -117,6 +124,8 @@ if_arch x86_64
         jne .ro_bad_magic
         cmp word [rsp + fmt.KtrFileHeader.version_major], fmt.KTR_VERSION_MAJOR
         jne .ro_bad_ver
+        cmp word [rsp + fmt.KtrFileHeader.version_minor], fmt.KTR_VERSION_MINOR
+        ja .ro_bad_ver
         cmp dword [rsp + fmt.KtrFileHeader.header_bytes], fmt.KtrFileHeader.SIZE
         jne .ro_bad_ver
         cmp dword [rsp + fmt.KtrFileHeader.schema_version], ev.KTR_EVENT_SCHEMA_V1
@@ -198,7 +207,7 @@ if_arch x86_64
         mov rsi, r12
         mov rdx, rsp
         mov ecx, fmt.KtrChunkHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, fmt.KtrChunkHeader.SIZE
         jne .vc_io_err
 
@@ -248,7 +257,7 @@ if_arch x86_64
         lea rsi, [r12 + fmt.KtrChunkHeader.SIZE]
         mov rdx, qword [rbx + KtrReader.scratch_buf]
         mov rcx, r15
-        call qword [rax + io.KtrIoVtable.read_at]
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, r15
         jne .vc_io_err
 
@@ -326,7 +335,7 @@ if_arch x86_64
         push r14
         mov rbx, rdi
         mov r12, rsi                    // do_truncate
-        mov r13, fmt.KtrFileHeader.SIZE // cur_off
+        mov r13d, fmt.KtrFileHeader.SIZE // cur_off
         xor r14d, r14d                  // valid_chunks
 
     .vr_loop:
@@ -353,12 +362,12 @@ if_arch x86_64
         jae .vr_ret
         // Truncate torn tail via io_vtable->truncate
         mov rax, qword [rbx + KtrReader.io_vtable]
-        mov rcx, qword [rax + io.KtrIoVtable.truncate]
+        mov rcx, qword [rax + io.KtrIoVtable.truncate]  // advise:contract io.ktr_io_truncate
         test rcx, rcx
         jz .vr_ret
         mov rdi, qword [rbx + KtrReader.io_ctx]
         mov rsi, r13
-        call rcx
+        call rcx  // advise:contract io.ktr_io_truncate
         test rax, rax
         js .vr_ret
         mov qword [rbx + KtrReader.file_size], r13
@@ -471,6 +480,236 @@ if_arch x86_64
         pop r14
         pop r13
         pop r12
+        pop rbx
+        ret
+
+    // ktr_reader_seek_chunk_u64(rdi=KtrReader*, rsi=file_offset, rdx=col_id (SEQ=2 or TICK=3), rcx=target_val)
+    //   -> rax = ev_idx in chunk (>=0), KTR_ERR_NOT_FOUND (-8), or KTR_ERR_BAD_CODEC (-6, caller falls back to full decode)
+    ktr_reader_seek_chunk_u64:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 48
+        // [rsp+0]  = file_offset
+        // [rsp+8]  = col_id (2=SEQ, 3=TICK)
+        // [rsp+16] = target_val
+        // [rsp+24] = initial_read_bytes
+        // [rsp+32] = skip_count
+        // [rsp+40] = restart_stride
+        mov rbx, rdi                    // KtrReader*
+        mov qword [rsp + 0], rsi
+        mov qword [rsp + 8], rdx
+        mov qword [rsp + 16], rcx
+
+        // Read up to 4096 bytes starting at file_offset into scratch_buf
+        mov r12, qword [rbx + KtrReader.file_size]
+        sub r12, rsi
+        jbe .sk_fallback
+        mov r13d, 4096
+        cmp r12, r13
+        cmova r12, r13
+        cmp r12, qword [rbx + KtrReader.scratch_cap]
+        ja .sk_fallback
+        cmp r12, fmt.KtrChunkHeader.SIZE + fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
+        jb .sk_fallback
+
+        mov rax, qword [rbx + KtrReader.io_vtable]
+        mov rdi, qword [rbx + KtrReader.io_ctx]
+        mov rdx, qword [rbx + KtrReader.scratch_buf]
+        mov rcx, r12
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        cmp rax, r12
+        jne .sk_fallback
+        mov qword [rsp + 24], r12
+
+        mov rbp, qword [rbx + KtrReader.scratch_buf]
+        cmp dword [rbp + fmt.KtrChunkHeader.magic], fmt.KTR_CHUNK_MAGIC
+        jne .sk_fallback
+        cmp word [rbp + fmt.KtrChunkHeader.kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+        jne .sk_fallback
+        movzx eax, word [rbp + fmt.KtrChunkHeader.codec]
+        test eax, eax                   // RAW chunk has no skip table
+        jz .sk_fallback
+        cmp eax, fmt.KTR_CODEC_COLUMNAR
+        ja .sk_fallback
+
+        // Inspect KtrColBatchHdr at rbp + 96
+        lea r14, [rbp + fmt.KtrChunkHeader.SIZE]
+        test dword [r14 + fmt.KtrColBatchHdr.flags], fmt.KTR_BATCH_HAS_SKIP
+        jz .sk_fallback
+        mov eax, dword [r14 + fmt.KtrColBatchHdr.skip_count]
+        test eax, eax
+        jz .sk_fallback
+        movzx ecx, word [r14 + fmt.KtrColBatchHdr.restart_stride]
+        test ecx, ecx
+        jz .sk_fallback
+        mov qword [rsp + 32], rax       // skip_count
+        mov qword [rsp + 40], rcx       // restart_stride
+
+        // Ensure entire skip table fits in buffer; if > 4096, read the rest
+        mov rdx, rax
+        shl rdx, 6                      // skip_count * 64
+        add rdx, fmt.KtrChunkHeader.SIZE + fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
+        cmp rdx, qword [rsp + 24]
+        jbe .sk_have_table
+        cmp rdx, qword [rbx + KtrReader.scratch_cap]
+        ja .sk_fallback
+        // Read remaining bytes [initial_read .. rdx)
+        mov r13, rdx
+        sub r13, qword [rsp + 24]       // extra_len
+        mov rax, qword [rbx + KtrReader.io_vtable]
+        mov rdi, qword [rbx + KtrReader.io_ctx]
+        mov rsi, qword [rsp + 0]
+        add rsi, qword [rsp + 24]
+        mov rdx, rbp
+        add rdx, qword [rsp + 24]
+        mov rcx, r13
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        cmp rax, r13
+        jne .sk_fallback
+        add qword [rsp + 24], r13
+
+    .sk_have_table:
+        // Binary search skip_table[0..skip_count) for first_ge (first s with key >= target_val)
+        lea r15, [r14 + fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE]
+        mov r8, qword [rsp + 16]        // target_val
+        xor r9d, r9d                    // lo = 0
+        mov r10, qword [rsp + 32]       // hi = skip_count
+        mov rax, qword [rsp + 8]        // col_id: 2=SEQ (off 0), 3=TICK (off 8)
+        xor r11d, r11d
+        cmp eax, fmt.KTR_COL_TICK
+        jne .sk_bs_loop
+        mov r11d, fmt.KtrColSkipEntry.first_tick
+    .sk_bs_loop:
+        cmp r9, r10
+        jae .sk_bs_done
+        mov rcx, r9
+        add rcx, r10
+        shr rcx, 1                      // mid
+        mov rdx, rcx
+        shl rdx, 6
+        add rdx, r11
+        cmp qword [r15 + rdx], r8
+        jb .sk_bs_right
+        mov r10, rcx
+        jmp .sk_bs_loop
+    .sk_bs_right:
+        lea r9, [rcx + 1]
+        jmp .sk_bs_loop
+    .sk_bs_done:
+        // first_ge = r9
+        test r9, r9
+        jnz .sk_check_prev
+        // Event 0 already >= target_val!
+        xor eax, eax
+        jmp .sk_ret
+
+    .sk_check_prev:
+        // Decode block blk = first_ge - 1
+        lea r12, [r9 - 1]               // blk
+        mov rcx, qword [rsp + 8]        // col_id
+        // Get col_desc[col_id]: codec, col_offset, col_stored_bytes
+        mov rax, rcx
+        shl rax, 4
+        add rax, fmt.KtrColBatchHdr.SIZE
+        movzx r13d, word [r14 + rax + fmt.KtrColDesc.col_codec]
+        mov r10d, dword [r14 + rax + fmt.KtrColDesc.col_offset]
+        mov r11d, dword [r14 + rax + fmt.KtrColDesc.col_stored_bytes]
+
+        // blk_off = skip_table[blk].col_off[col_id]
+        mov rax, r12
+        shl rax, 6
+        add rax, r15
+        mov edi, dword [rax + rcx * 4 + fmt.KtrColSkipEntry.col_off]
+        // blk_end = (blk + 1 < skip_count) ? skip_table[blk + 1].col_off[col_id] : col_stored_bytes
+        cmp r9, qword [rsp + 32]
+        jae .sk_end_is_col
+        mov rax, r9
+        shl rax, 6
+        add rax, r15
+        mov esi, dword [rax + rcx * 4 + fmt.KtrColSkipEntry.col_off]
+        jmp .sk_have_span
+    .sk_end_is_col:
+        mov esi, r11d
+    .sk_have_span:
+        sub rsi, rdi                    // slice_len = blk_end - blk_off
+        jbe .sk_try_next_blk
+        // Absolute offset within chunk = 96 + col_offset + blk_off
+        lea rdx, [r10 + rdi + fmt.KtrChunkHeader.SIZE]
+        // Compute blk_count = min(restart_stride, num_events - blk * restart_stride)
+        mov eax, dword [r14 + fmt.KtrColBatchHdr.num_events]
+        mov rcx, r12
+        imul rcx, qword [rsp + 40]
+        sub rax, rcx
+        cmp rax, qword [rsp + 40]
+        cmova rax, qword [rsp + 40]
+        mov r11, rax                    // blk_count
+
+        // Check if [rdx .. rdx + rsi) is already inside scratch_buf[0 .. initial_read_bytes)
+        lea rax, [rdx + rsi]
+        cmp rax, qword [rsp + 24]
+        ja .sk_read_slice
+        lea rdi, [rbp + rdx]
+        jmp .sk_run_seek
+
+    .sk_read_slice:
+        cmp rsi, qword [rbx + KtrReader.scratch_cap]
+        ja .sk_fallback
+        push r9
+        push r11
+        push rsi
+        mov rax, qword [rbx + KtrReader.io_vtable]
+        mov rdi, qword [rbx + KtrReader.io_ctx]
+        mov rsi, qword [rsp + 24 + 0]   // file_offset
+        add rsi, rdx                    // file_offset + 96 + col_off + blk_off
+        mov rdx, rbp                    // scratch_buf
+        mov rcx, qword [rsp + 0]        // slice_len
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        pop rsi
+        pop r11
+        pop r9
+        cmp rax, rsi
+        jne .sk_fallback
+        mov rdi, rbp
+
+    .sk_run_seek:
+        // columns_seek_u64_col(rdi=slice_ptr, rsi=slice_len, rdx=col_codec, rcx=blk_count, r8=target_val)
+        mov rdx, r13
+        mov rcx, r11
+        mov r8, qword [rsp + 16]
+        push r9
+        call codecs.columns_seek_u64_col
+        pop r9
+        test rax, rax
+        js .sk_try_next_blk
+        // Found at blk * restart_stride + rax!
+        imul r12, qword [rsp + 40]
+        add rax, r12
+        jmp .sk_ret
+
+    .sk_try_next_blk:
+        // All events in blk were < target_val; answer is first_ge * restart_stride if first_ge < skip_count
+        cmp r9, qword [rsp + 32]
+        jae .sk_not_found
+        mov rax, r9
+        imul rax, qword [rsp + 40]
+        jmp .sk_ret
+
+    .sk_not_found:
+        mov rax, fmt.KTR_ERR_NOT_FOUND
+        jmp .sk_ret
+    .sk_fallback:
+        mov rax, fmt.KTR_ERR_BAD_CODEC
+    .sk_ret:
+        add rsp, 48
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
         pop rbx
         ret
 end

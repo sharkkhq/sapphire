@@ -186,7 +186,7 @@ Declarative command-stream state machine edge.
 | 10 | `u16` | `to_state` |
 | 12 | `u32` | `opcode` |
 | 16 | `u32` | `gen_mask` |
-| 20 | `u32` | `flags` |
+| 20 | `u32` | `flags` (`KHD_PROTO_F_ALLOW_REPEAT=1`) |
 
 ---
 
@@ -226,7 +226,9 @@ The top-level KHD descriptions (`tools/kdb/descriptions/amd_pm4.asm` and `tools/
 ## 5. Offline PM4 Decoder (`tools/kdb/decode/pm4.asm`)
 
 The decoder library is freestanding x86-64 Kyogre assembly (zero OS calls; caller supplies output buffer and optional IB resolver callback):
-- **Views:** `KDB_VIEW_SYMBOLIC` (1), `KDB_VIEW_BITFIELD` (2), `KDB_VIEW_RAW` (4), or any bitwise combination.
+- **Views:** `PM4_VIEW_SYMBOLIC` (1), `PM4_VIEW_BITFIELD` (2), `PM4_VIEW_RAW` (4), `PM4_VIEW_PROTOCOL` (8), or any bitwise combination.
+- **Register-field enumerations:** `tools/gpu-specgen` carries explicit, verified register-field → enum associations from `std/gpu/*/*_regs.asm` into `KhdField.enum_off`/`enum_count` and `region enums(base)`; the decoder prints symbolic enum names (e.g. `MODE=CB_NORMAL(0x1)`, `ROP3=ROP3_COPY(0xcc)`, `THREADSIZE=THREAD128(0x1)`), leaving undescribed values as raw hex.
+- **Stateful protocol checking v0:** when `PM4_VIEW_PROTOCOL` is set, `pm4_decode_stream` validates each decoded packet against the `KHD_KIND_PROTOCOL` state-machine edges via `khd_proto_step` (e.g. `CONTEXT_CONTROL`/`CLEAR_STATE` preamble ordering, `ACQUIRE_MEM`/`RELEASE_MEM` pairing, `SET_SH_REG`/`DISPATCH_DIRECT` sequencing, `INDIRECT_BUFFER` chains, and non-idle end-of-stream checks) and emits explicit `PROTOCOL_ERR:` diagnostics while incrementing `Pm4DecodeStats.proto_errs`.
 - **AMD PM4:** Type-3 (with special header-only NOP `0xffff1000` handling), Type-2 filler, Type-0 register writes; `SET_SH_REG`/`SET_CONTEXT_REG`/`SET_UCONFIG_REG`/`SET_UCONFIG_REG_INDEX` register-space expansion (`0xb000`, `0x28000`, `0x30000` + `offset * 4`); RDNA2 (`gfx10.3`) vs RDNA3 (`gfx11`) generation selection via `gen_mask`.
 - **Adreno A7xx PM4:** Type-4 register writes (with odd-parity checks on count and dword register index) and Type-7 opcode packets (with odd-parity checks on count and 7-bit opcode, plus reserved bit validation).
 - **Nested IBs:** `INDIRECT_BUFFER` / `CP_INDIRECT_BUFFER` are only followed through a caller-supplied `resolver(ctx, gpu_va, size_bytes, out_buf)` callback, with explicit depth limit (`max_depth`) and active-VA stack cycle detection.
