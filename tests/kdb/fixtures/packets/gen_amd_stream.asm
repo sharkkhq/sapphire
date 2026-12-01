@@ -67,10 +67,15 @@ _start:
     mov ecx, apm4r.PM4_SHADER_TYPE_COMPUTE
     call pm4.amd_pm4_emit_event_write
 
-    // 6. SET_CONTEXT_REG: CB_COLOR0_BASE
+    // 6. SET_CONTEXT_REG: CB_COLOR0_BASE + CB_COLOR_CONTROL (MODE=CB_NORMAL, ROP3=ROP3_COPY)
     lea rdi, [stream]
     mov esi, g10_3d.CB_COLOR0_BASE
     mov edx, 0x00200000
+    call pm4.amd_pm4_emit_set_context_reg1
+
+    lea rdi, [stream]
+    mov esi, g10_3d.CB_COLOR_CONTROL
+    mov edx, (g10_3d.CB_NORMAL << g10_3d.CB_COLOR_CONTROL_MODE_SHIFT) | (g10_3d.ROP3_COPY << g10_3d.CB_COLOR_CONTROL_ROP3_SHIFT)
     call pm4.amd_pm4_emit_set_context_reg1
 
     // 7. DRAW_INDEX_AUTO (3 vertices, 1 instance)

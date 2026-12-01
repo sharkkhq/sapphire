@@ -235,12 +235,14 @@ CB_COLOR0_BASE_EXT_BASE_256B_MASK = 0xff
 	if regs[2].Name != "CB_COLOR0_BASE_EXT" || len(regs[2].Fields) != 1 || regs[2].Fields[0].Name != "BASE_256B" {
 		t.Fatalf("unexpected regs[2]: %+v", regs[2])
 	}
-	asm := string(formatKhdRegsAsm(regs, "test", "amd_"))
+	asm := string(formatKhdRegsAsm(regs, buildKhdEnumGroups(consts, regs), "amd", "test", "amd_"))
 	for _, want := range []string{
 		"amd_REG_COUNT   = 3",
 		"amd_FIELD_COUNT = 3",
+		"amd_ENUM_COUNT  = 0",
 		"region regs(base)",
 		"region fields(base)",
+		"region enums(base)",
 		"region strings",
 		`"COMPUTE_PGM_RSRC1"`,
 	} {
@@ -251,11 +253,15 @@ CB_COLOR0_BASE_EXT_BASE_256B_MASK = 0xff
 
 	adrenoSrc := `
 FMT6_8_8_8_8_UNORM = 0x30
+THREAD64 = 0x0
+THREAD128 = 0x1
 SP_CS_CNTL_0_OFFSET = 0xa9b0
 SP_CS_CNTL_0_THREADMODE_SHIFT = 0
 SP_CS_CNTL_0_THREADMODE_MASK = 0x1
 SP_CS_CNTL_0_FULLREGFOOTPRINT_SHIFT = 7
 SP_CS_CNTL_0_FULLREGFOOTPRINT_MASK = 0x1f80
+SP_CS_CNTL_0_THREADSIZE_SHIFT = 20
+SP_CS_CNTL_0_THREADSIZE_MASK = 0x100000
 `
 	aconsts, err := parseAsmRegConstants(strings.NewReader(adrenoSrc))
 	if err != nil {
@@ -265,7 +271,18 @@ SP_CS_CNTL_0_FULLREGFOOTPRINT_MASK = 0x1f80
 	if len(aregs) != 1 || aregs[0].Name != "SP_CS_CNTL_0" || aregs[0].Offset != 0xa9b0 {
 		t.Fatalf("unexpected adreno regs: %+v", aregs)
 	}
-	if len(aregs[0].Fields) != 2 || aregs[0].Fields[1].Width != 6 {
+	if len(aregs[0].Fields) != 3 || aregs[0].Fields[1].Width != 6 || aregs[0].Fields[2].EnumGroup != "adr_threadsize" {
 		t.Fatalf("unexpected adreno fields: %+v", aregs[0].Fields)
+	}
+	aasm := string(formatKhdRegsAsm(aregs, buildKhdEnumGroups(aconsts, aregs), "adreno", "test", "adr_"))
+	for _, want := range []string{
+		"adr_ENUM_COUNT  = 2",
+		"adr_e_0 - base, 2, 0",
+		`"THREAD64"`,
+		`"THREAD128"`,
+	} {
+		if !strings.Contains(aasm, want) {
+			t.Errorf("missing %q in adreno KHD asm:\n%s", want, aasm)
+		}
 	}
 }

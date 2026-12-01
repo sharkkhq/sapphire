@@ -14,12 +14,14 @@
   FIELDS: event_type=CS_PARTIAL_FLUSH(0x7), event_index=PARTIAL_FLUSH(0x4)
 +0x006c: AMD_PM4_TYPE3 PKT3_SET_CONTEXT_REG (op=0x69, payload=2 dw, shader=GFX)
   REG CONTEXT[0x28c60] CB_COLOR0_BASE = 0x00200000
-+0x0078: AMD_PM4_TYPE3 PKT3_NUM_INSTANCES (op=0x2f, payload=1 dw, shader=GFX)
-+0x0080: AMD_PM4_TYPE3 PKT3_DRAW_INDEX_AUTO (op=0x2d, payload=2 dw, shader=GFX)
++0x0078: AMD_PM4_TYPE3 PKT3_SET_CONTEXT_REG (op=0x69, payload=2 dw, shader=GFX)
+  REG CONTEXT[0x28808] CB_COLOR_CONTROL = 0x00cc0010 {MODE=CB_NORMAL(0x1), ROP3=ROP3_COPY(0xcc)}
++0x0084: AMD_PM4_TYPE3 PKT3_NUM_INSTANCES (op=0x2f, payload=1 dw, shader=GFX)
++0x008c: AMD_PM4_TYPE3 PKT3_DRAW_INDEX_AUTO (op=0x2d, payload=2 dw, shader=GFX)
   FIELDS: index_count=3, initiator=0x2
-+0x008c: AMD_PM4_TYPE3 PKT3_WRITE_DATA (op=0x37, payload=4 dw, shader=COMPUTE)
++0x0098: AMD_PM4_TYPE3 PKT3_WRITE_DATA (op=0x37, payload=4 dw, shader=COMPUTE)
   FIELDS: dst_sel=MEM_ASYNC(0x5), addr_no_incr=0, wr_confirm=1, engine_sel=ME(0x0), dst_addr_lo=0x10002000, dst_addr_hi=0x0, data[0]=0xdeadbeef
-+0x00a0: AMD_PM4_TYPE3 PKT3_RELEASE_MEM (op=0x49, payload=7 dw, shader=GFX)
++0x00ac: AMD_PM4_TYPE3 PKT3_RELEASE_MEM (op=0x49, payload=7 dw, shader=GFX)
   FIELDS: event_type=BOTTOM_OF_PIPE_TS(0x28), event_index=EOP(0x5), GLV_INV=0, GL1_INV=0, GL2_INV=0, GL2_WB=1, PWS_ENA=0, dst_sel=0x0, int_sel=0x0, data_sel=TIMESTAMP(0x3), addr_lo=0x10003000, addr_hi=0x0, data_lo=0x0, data_hi=0x0, int_ctxid=0x0
-+0x00c0: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=0 dw, shader=GFX)
-+0x00c4: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=2 dw, shader=GFX)
++0x00cc: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=0 dw, shader=GFX)
++0x00d0: AMD_PM4_TYPE3 PKT3_NOP (op=0x10, payload=2 dw, shader=GFX)

@@ -225,6 +225,7 @@ en_gcr_seq:
     qword 2
     dword s_seq_rev - khd_base, khd.KHD_GEN_ALL
 en_gcr_seq_end:
+    emit reggen.enums(base=khd_base)
 sec_enums_end:
 
 // ============================================================================
