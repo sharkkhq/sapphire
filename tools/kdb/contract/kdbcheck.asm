@@ -19,6 +19,11 @@ import "../api/types.asm" as kapi
 import "tools/kdb/arch/x86/types.asm" as t
 import "tools/kdb/arch/x86/tables.asm" as tbl
 import "tools/kdb/arch/x86/decode.asm" as x86dec
+import "tools/kdb/arch/x86/format.asm" as x86fmt
+import "tools/kdb/arch/a64/tables.asm" as a64tbl
+import "tools/kdb/arch/a64/decode.asm" as a64dec
+import "tools/kdb/arch/a64/format.asm" as a64fmt
+import "../core/decode_hook.asm" as dec
 import "../provenance/kdbg.asm" as kdbg
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
@@ -329,6 +334,13 @@ emit fmt.text
 emit sha.text
 emit tbl.rodata
 emit x86dec.text
+emit x86fmt.rodata
+emit x86fmt.text
+emit a64tbl.rodata
+emit a64dec.text
+emit a64fmt.rodata
+emit a64fmt.text
+emit dec.text
 emit kdbg.text
 emit kcrc.text
 emit kcrc.rodata

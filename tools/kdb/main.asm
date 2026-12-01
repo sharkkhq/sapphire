@@ -17,6 +17,10 @@ import "tools/kdb/arch/x86/types.asm" as t
 import "tools/kdb/arch/x86/tables.asm" as tbl
 import "tools/kdb/arch/x86/decode.asm" as x86d
 import "tools/kdb/arch/x86/format.asm" as x86f
+import "tools/kdb/arch/a64/types.asm" as a64t
+import "tools/kdb/arch/a64/tables.asm" as a64tbl
+import "tools/kdb/arch/a64/decode.asm" as a64d
+import "tools/kdb/arch/a64/format.asm" as a64f
 import "tools/kdb/provenance/kdbg.asm" as kdbg
 import "target/linux/abi/ptrace_x64.asm" as pt
 import "platform/linux/sys.asm" as psys
@@ -26,10 +30,31 @@ import "core/symmap.asm" as sym
 import "core/provenance.asm" as prov
 import "core/decode_hook.asm" as dec
 import "core/cli_parse.asm" as clip
+import "core/cmd_table.asm" as cmdt
 import "target/linux/memory.asm" as tmem
 import "target/linux/breakpoints.asm" as bpt
 import "target/linux/xstate.asm" as xst
 import "target/linux/ptrace.asm" as ptc
+import "target/rsp/proto.asm" as rproto
+import "target/rsp/xml.asm" as rxml
+import "target/rsp/client.asm" as rcli
+import "target/rsp/transport_linux.asm" as rtr
+import "target/kdp/codec.asm" as kcodec
+import "target/kdp/transport_unix.asm" as kxport
+import "target/kdp/client.asm" as kcli
+import "target/common/types.asm" as ct
+import "target/common/dispatch.asm" as disp
+import "target/common/adapter_native.asm" as anat
+import "target/common/adapter_rsp.asm" as arsp
+import "target/common/adapter_kdp.asm" as akdp
+import "script/types.asm" as ks
+import "trace/crc.asm" as crc
+import "script/compiler.asm" as ksc
+import "script/verifier.asm" as ksv
+import "script/vm.asm" as ksvm
+import "script/pred_stub.asm" as ksp
+import "script/pred_jit.asm" as ksj
+import "target/common/kscript_bridge.asm" as ksb
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:
@@ -74,6 +99,12 @@ _start:
     lea rax, [g_threads]
     mov qword [g_ctx + kapi.TargetCtx.threads], rax
 
+    lea rdi, [g_range_fds]
+    mov esi, kapi.MAX_RANGE_FDS * kapi.RangeFdEntry.SIZE
+    call mem.zero
+    lea rax, [g_range_fds]
+    mov qword [g_ctx + kapi.TargetCtx.range_fds], rax
+
     lea rdi, [g_sig_policy]
     mov esi, 64
     call mem.zero
@@ -92,10 +123,43 @@ _start:
 
     mov dword [g_batch_cnt], 0
     mov dword [g_quit_flag], 0
+    mov dword [g_exit_code], 0
     mov dword [g_kdbg_loaded], 0
     mov dword [g_kdbg_explicit], 0
     mov dword [g_kdbg_verified], 0
     mov qword [g_load_bias], 0
+
+    // Initialize common target vtables and default to native Linux ptrace
+    lea rdi, [g_native_ops]
+    call anat.native_init_ops
+    lea rdi, [g_rsp_ops]
+    call arsp.rsp_init_ops
+    lea rdi, [g_kdp_ops]
+    call akdp.kdp_init_ops
+    lea rax, [g_native_ops]
+    mov qword [g_target + ct.TargetHandle.ops], rax
+    lea rax, [g_ctx]
+    mov qword [g_target + ct.TargetHandle.self], rax
+
+    // Initialize Kscript host bridge and wire native BP condition callback
+    lea rdi, [g_ks_host]
+    lea rsi, [g_target]
+    lea rdx, [ks_cb_resolve_sym]
+    lea rcx, [ks_cb_emit]
+    lea r8,  [ks_cb_cmd]
+    call ksb.ks_host_init
+    lea rax, [ks_native_bp_eval]
+    mov qword [g_ctx + kapi.TargetCtx.kscript_eval_cb], rax
+
+    // Initialize declarative command registry with core command table
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_cmd_refs]
+    mov edx, cmdt.MAX_CMD_TABLES
+    call cmdt.cmd_reg_init
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_core_cmds]
+    mov edx, CORE_CMD_COUNT
+    call cmdt.cmd_reg_add
 
     // Parse CLI arguments: -g <kdbg>, -m <map>, -l <list>, -x <script>, -ex <cmd>
     mov ebx, 1
@@ -299,7 +363,7 @@ _start:
     jmp .repl_loop
 
 .exit_ok:
-    xor edi, edi
+    mov edi, dword [g_exit_code]
     call linux.exit
 
 // ---- Helper: read_stdin_line(buf=rdi, cap=rsi) -> (rax=len, rdx=got_line) ----
@@ -351,17 +415,35 @@ read_stdin_line:
     ret
 
 // ---- Helper: run_script_file(path=rdi) ----
+// If path ends with ".ks", compiles and executes as Kscript (setting g_exit_code on failure).
+// Otherwise executes line-by-line CLI commands.
 contract run_script_file
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 6400
+    stack_max 31488
     stack_net 0
 end
 run_script_file:
     push rbx
     push r12
     push r13
+    mov rbx, rdi
+    // Check if path ends with ".ks"
+    call str.len
+    cmp rax, 3
+    jb .is_cli_script
+    cmp byte [rbx + rax - 3], '.'
+    jne .is_cli_script
+    cmp byte [rbx + rax - 2], 'k'
+    jne .is_cli_script
+    cmp byte [rbx + rax - 1], 's'
+    jne .is_cli_script
+    mov rdi, rbx
+    call run_kscript_file
+    jmp .done
+.is_cli_script:
+    mov rdi, rbx
     lea rsi, [g_script_buf]
     mov edx, 65535
     call io.read_file
@@ -395,6 +477,7 @@ run_script_file:
 .err:
     lea rdi, [s_err_script]
     call io.write_cstr
+    mov dword [g_exit_code], 1
 .done:
     pop r13
     pop r12
@@ -1182,7 +1265,7 @@ contract run_to_temp_bp
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1088
+    stack_max 2880
     stack_net 0
 end
 run_to_temp_bp:
@@ -1674,11 +1757,12 @@ tok_is:
     ret
 
 // ---- Command Dispatcher: exec_line(ptr=rdi, len=rsi) ----
+// Dispatches through the declarative command registry (g_cmd_reg).
 contract exec_line
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 6144
+    stack_max 31232
     stack_net 0
 end
 exec_line:
@@ -1687,342 +1771,141 @@ exec_line:
     push r13
     push r14
     push r15
-    sub rsp, 768                // [rsp+0..63]=locals, [rsp+64..287]=UserRegsX64(216B), [rsp+288..479]=X86Insn(192B), [rsp+480..511]=scratch, [rsp+512..735]=exit_regs(216B)
     mov r12, rdi                // line_start
     lea r13, [rdi + rsi]        // line_end
 
-    // Get command token
     mov rdi, r12
     mov rsi, r13
     call clip.next_tok
     test rdx, rdx
-    jz .done
-    mov r14, rax                // cmd_ptr
-    mov r15, rdx                // cmd_len
-    mov rbx, rcx                // rest_ptr
+    jz .el_done
+    mov r14, rax                // tok_ptr
+    mov r15, rdx                // tok_len
+    mov rbx, rcx                // args_ptr
 
-    // Ignore '#' comments
-    cmp byte [r14], '#'
-    je .done
+    // Ignore "#" comments
+    cmp byte [r14], 35
+    je .el_done
 
-    // Check x/... prefix first
-    cmp r15, 3
-    jb .not_x
-    cmp byte [r14], 'x'
-    jne .not_x
-    cmp byte [r14 + 1], '/'
-    je .cmd_x
-.not_x:
+    lea rdi, [g_target]
+    call disp.tgt_caps
+    mov r9, rax                 // cur_caps
 
-    // quit / q
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_quit]
-    call tok_is
-    test rax, rax
-    jnz .cmd_quit
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_q]
-    call tok_is
-    test rax, rax
-    jnz .cmd_quit
+    lea rdi, [g_cmd_reg]
+    mov rsi, r14
+    mov rdx, r15
+    mov rcx, rbx
+    mov r8, r13
+    call cmdt.cmd_dispatch
+    cmp eax, cmdt.CMD_DISPATCH_UNKNOWN
+    je .el_unknown
+    cmp eax, cmdt.CMD_DISPATCH_NOCAP
+    je .el_nocap
+    jmp .el_done
 
-    // run / r
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_run]
-    call tok_is
-    test rax, rax
-    jnz .cmd_run
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_r]
-    call tok_is
-    test rax, rax
-    jnz .cmd_run
-
-    // attach
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_attach]
-    call tok_is
-    test rax, rax
-    jnz .cmd_attach
-
-    // detach
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_detach]
-    call tok_is
-    test rax, rax
-    jnz .cmd_detach
-
-    // kill
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_kill]
-    call tok_is
-    test rax, rax
-    jnz .cmd_kill
-
-    // break / b
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_break]
-    call tok_is
-    test rax, rax
-    jnz .cmd_break
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_b]
-    call tok_is
-    test rax, rax
-    jnz .cmd_break
-
-    // hbreak / hb
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_hbreak]
-    call tok_is
-    test rax, rax
-    jnz .cmd_hbreak
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_hb]
-    call tok_is
-    test rax, rax
-    jnz .cmd_hbreak
-
-    // delete / d / bd
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_delete]
-    call tok_is
-    test rax, rax
-    jnz .cmd_delete
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_d]
-    call tok_is
-    test rax, rax
-    jnz .cmd_delete
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_bd]
-    call tok_is
-    test rax, rax
-    jnz .cmd_delete
-
-    // info (info break) / bl
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_info]
-    call tok_is
-    test rax, rax
-    jnz .cmd_info
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_bl]
-    call tok_is
-    test rax, rax
-    jnz .cmd_info_break
-
-    // continue / c
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_continue]
-    call tok_is
-    test rax, rax
-    jnz .cmd_cont
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_c]
-    call tok_is
-    test rax, rax
-    jnz .cmd_cont
-
-    // si
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_si]
-    call tok_is
-    test rax, rax
-    jnz .cmd_si
-
-    // ni
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_ni]
-    call tok_is
-    test rax, rax
-    jnz .cmd_ni
-
-    // finish / fin
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_finish]
-    call tok_is
-    test rax, rax
-    jnz .cmd_finish
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_fin]
-    call tok_is
-    test rax, rax
-    jnz .cmd_finish
-
-    // until
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_until]
-    call tok_is
-    test rax, rax
-    jnz .cmd_until
-
-    // regs
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_regs]
-    call tok_is
-    test rax, rax
-    jnz .cmd_regs
-
-    // xregs
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_xregs]
-    call tok_is
-    test rax, rax
-    jnz .cmd_xregs
-
-    // maps
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_maps]
-    call tok_is
-    test rax, rax
-    jnz .cmd_maps
-
-    // caps
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_caps]
-    call tok_is
-    test rax, rax
-    jnz .cmd_caps
-
-    // effects
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_effects]
-    call tok_is
-    test rax, rax
-    jnz .cmd_effects
-
-    // sym
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_sym]
-    call tok_is
-    test rax, rax
-    jnz .cmd_sym
-
-    // where
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_where]
-    call tok_is
-    test rax, rax
-    jnz .cmd_where
-
-    // list / src
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_list]
-    call tok_is
-    test rax, rax
-    jnz .cmd_list
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_src]
-    call tok_is
-    test rax, rax
-    jnz .cmd_list
-
-    // disas / u (disassemble via native x86 decoder)
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_disas]
-    call tok_is
-    test rax, rax
-    jnz .cmd_disas
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_u]
-    call tok_is
-    test rax, rax
-    jnz .cmd_disas
-
-    // contract (contract check <sym>)
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_contract]
-    call tok_is
-    test rax, rax
-    jnz .cmd_contract
-
-    // watch / rwatch / awatch
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_watch]
-    call tok_is
-    test rax, rax
-    jnz .cmd_watch
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_rwatch]
-    call tok_is
-    test rax, rax
-    jnz .cmd_rwatch
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_awatch]
-    call tok_is
-    test rax, rax
-    jnz .cmd_awatch
-
-    // thread
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_thread]
-    call tok_is
-    test rax, rax
-    jnz .cmd_thread
-
-    // handle
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_handle]
-    call tok_is
-    test rax, rax
-    jnz .cmd_handle
-
-    // help
-    mov rdi, r14
-    mov rsi, r15
-    lea rdx, [c_help]
-    call tok_is
-    test rax, rax
-    jnz .cmd_help
-
-    // Unknown command
+.el_unknown:
     lea rdi, [s_err_cmd]
     call io.write_cstr
     mov rdi, r14
     mov rsi, r15
     call io.write_str
     call io.write_nl
+    jmp .el_done
+
+.el_nocap:
+    test rdx, ct.TCAP_STOPPED | ct.TCAP_ACTIVE
+    jnz .el_notgt
+    lea rdi, [s_err_nocap]
+    call io.write_cstr
+    jmp .el_done
+.el_notgt:
+    lea rdi, [s_err_notgt]
+    call io.write_cstr
+.el_done:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Native Command Body Dispatcher: exec_native_cmd(id=rdi, args_ptr=rsi, args_end=rdx, tok_ptr=rcx, tok_len=r8) ----
+NCMD_RUN      = 1
+NCMD_ATTACH   = 2
+NCMD_BREAK    = 3
+NCMD_INFO     = 4
+NCMD_NI       = 5
+NCMD_UNTIL    = 6
+NCMD_FINISH   = 7
+NCMD_XREGS    = 8
+NCMD_MAPS     = 9
+NCMD_EFFECTS  = 10
+NCMD_SYM      = 11
+NCMD_LIST     = 12
+NCMD_CONTRACT = 13
+NCMD_WATCH    = 14
+NCMD_RWATCH   = 15
+NCMD_AWATCH   = 16
+NCMD_THREAD   = 17
+NCMD_HANDLE   = 18
+NCMD_CAPS     = 19
+
+contract exec_native_cmd
+    inputs    rdi, rsi, rdx, rcx, r8
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6144
+    stack_net 0
+end
+exec_native_cmd:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 768                // [rsp+0..63]=locals, [rsp+64..287]=UserRegsX64(216B), [rsp+288..479]=X86Insn(192B), [rsp+480..511]=scratch, [rsp+512..735]=exit_regs(216B)
+    mov rbx, rsi                // rest_ptr (args_ptr)
+    mov r13, rdx                // line_end (args_end)
+    mov r14, rcx                // tok_ptr
+    mov r15, r8                 // tok_len
+    cmp edi, NCMD_RUN
+    je .cmd_run
+    cmp edi, NCMD_ATTACH
+    je .cmd_attach
+    cmp edi, NCMD_BREAK
+    je .cmd_break
+    cmp edi, NCMD_INFO
+    je .cmd_info
+    cmp edi, NCMD_NI
+    je .cmd_ni
+    cmp edi, NCMD_UNTIL
+    je .cmd_until
+    cmp edi, NCMD_FINISH
+    je .cmd_finish
+    cmp edi, NCMD_XREGS
+    je .cmd_xregs
+    cmp edi, NCMD_MAPS
+    je .cmd_maps
+    cmp edi, NCMD_EFFECTS
+    je .cmd_effects
+    cmp edi, NCMD_SYM
+    je .cmd_sym
+    cmp edi, NCMD_LIST
+    je .cmd_list
+    cmp edi, NCMD_CONTRACT
+    je .cmd_contract
+    cmp edi, NCMD_WATCH
+    je .cmd_watch
+    cmp edi, NCMD_RWATCH
+    je .cmd_rwatch
+    cmp edi, NCMD_AWATCH
+    je .cmd_awatch
+    cmp edi, NCMD_THREAD
+    je .cmd_thread
+    cmp edi, NCMD_HANDLE
+    je .cmd_handle
+    cmp edi, NCMD_CAPS
+    je .cmd_caps
     jmp .done
 
 .cmd_quit:
@@ -3935,12 +3818,2508 @@ exec_line:
     pop rbx
     ret
 
+// ============================================================================
+// Wave 3: Kscript Callbacks, Uniform Target Handlers, & Declarative Command Table
+// ============================================================================
+
+// ---- Kscript Host Callbacks ----
+contract ks_cb_resolve_sym
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, flags
+    stack_max 448
+    stack_net 0
+end
+ks_cb_resolve_sym:
+    call resolve_addr
+    ret
+
+contract ks_cb_emit
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+ks_cb_emit:
+    call io.write_str
+    ret
+
+contract ks_cb_cmd
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1920
+    stack_net 0
+end
+ks_cb_cmd:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 64                     // [rsp+0..47]=TargetStopInfo, [rsp+48]=bp_id
+    mov rbx, rdi                    // cmd_id
+    mov r12, rsi                    // args_ptr (KsVal*)
+    mov r13, rdx                    // arg_count
+
+    cmp ebx, ks.KS_CMD_PRINT
+    je .kcmd_print
+    cmp ebx, ks.KS_CMD_STEP
+    je .kcmd_step
+    cmp ebx, ks.KS_CMD_CONTINUE
+    je .kcmd_cont
+    cmp ebx, ks.KS_CMD_BREAK
+    je .kcmd_break
+    xor eax, eax
+    jmp .kcmd_out
+
+.kcmd_print:
+    test r13, r13
+    jz .kcmd_ok
+    mov rdi, r12
+    call print_ks_val
+    call io.write_nl
+    jmp .kcmd_ok
+
+.kcmd_step:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_step
+    test rax, rax
+    js .kcmd_err
+    jmp .kcmd_ok
+
+.kcmd_cont:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_resume
+    test rax, rax
+    js .kcmd_err
+    jmp .kcmd_ok
+
+.kcmd_break:
+    test r13, r13
+    jz .kcmd_ok
+    mov eax, dword [r12 + ks.KsVal.tag]
+    cmp eax, ks.KS_VAL_ADDR
+    je .kcmd_b_addr
+    cmp eax, ks.KS_VAL_U64
+    je .kcmd_b_addr
+    jmp .kcmd_ok
+.kcmd_b_addr:
+    lea rdi, [g_target]
+    mov esi, kapi.BP_SW
+    mov rdx, qword [r12 + ks.KsVal.val]
+    lea rcx, [rsp + 48]
+    call disp.tgt_break_set
+    test rax, rax
+    js .kcmd_err
+.kcmd_ok:
+    xor eax, eax
+    jmp .kcmd_out
+.kcmd_err:
+    mov rax, ks.KS_ERR_HOST
+.kcmd_out:
+    add rsp, 64
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// Native ptrace breakpoint Kscript condition callback:
+// ks_native_bp_eval(bp_id=rdi, regs_ptr=rsi) -> rax (1=hit, 0=skip)
+contract ks_native_bp_eval
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2304
+    stack_net 0
+end
+ks_native_bp_eval:
+    mov rdx, rsi
+    mov esi, edi
+    lea rdi, [g_ks_host]
+    call ksb.ks_host_eval_bp_cond
+    ret
+
+// ---- Helper: print_ks_val(val=rdi) ----
+contract print_ks_val
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+print_ks_val:
+    push rbx
+    mov rbx, rdi
+    mov eax, dword [rbx + ks.KsVal.tag]
+    cmp eax, ks.KS_VAL_UNKNOWN
+    je .unk
+    cmp eax, ks.KS_VAL_BOOL
+    je .bool
+    cmp eax, ks.KS_VAL_BYTES
+    je .bytes
+    cmp eax, ks.KS_VAL_ADDR
+    je .addr
+    // Integer (u8/u16/u32/u64/i64)
+    mov rdi, qword [rbx + ks.KsVal.val]
+    call io.write_hex64
+    jmp .done
+.addr:
+    mov rdi, qword [rbx + ks.KsVal.val]
+    call io.write_hex64
+    jmp .done
+.bool:
+    cmp qword [rbx + ks.KsVal.val], 0
+    je .b_false
+    lea rdi, [s_ks_true]
+    call io.write_cstr
+    jmp .done
+.b_false:
+    lea rdi, [s_ks_false]
+    call io.write_cstr
+    jmp .done
+.bytes:
+    mov rdi, qword [rbx + ks.KsVal.val]
+    mov esi, dword [rbx + ks.KsVal.aux]
+    call io.write_str
+    jmp .done
+.unk:
+    lea rdi, [s_unavail]
+    call io.write_cstr
+.done:
+    pop rbx
+    ret
+
+// ---- Helper: run_kscript_file(path_cstr=rdi) ----
+contract run_kscript_file
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 22528
+    stack_net 0
+end
+run_kscript_file:
+    push rbx
+    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+    lea rsi, [g_script_buf]
+    mov edx, 65535
+    call io.read_file
+    test rdx, rdx
+    jz .err_rd
+    lea rdi, [g_ks_host]
+    lea rsi, [g_script_buf]
+    mov rdx, rax
+    mov rcx, rsp
+    lea r8, [rsp + 64]
+    call ksb.ks_host_run_script
+    mov rbx, rax
+    test eax, eax
+    jz .ok
+    cmp eax, ks.KS_ERR_ASSERT_FAIL
+    je .afail
+    cmp eax, ks.KS_ERR_INCONCLUSIVE
+    je .ainc
+    lea rdi, [s_ks_err]
+    call io.write_cstr
+    movsxd rdi, ebx
+    neg rdi
+    call io.write_dec64
+    call io.write_nl
+    mov dword [g_exit_code], 1
+    jmp .out
+.afail:
+    lea rdi, [s_ks_assert_fail]
+    call io.write_cstr
+    mov dword [g_exit_code], 1
+    jmp .out
+.ainc:
+    lea rdi, [s_ks_assert_inc]
+    call io.write_cstr
+    mov dword [g_exit_code], 2
+    jmp .out
+.ok:
+    mov eax, dword [rsp + ks.KsResult.assert_passed]
+    test eax, eax
+    jz .out
+    lea rdi, [s_ks_assert_pass]
+    call io.write_cstr
+    mov edi, dword [rsp + ks.KsResult.assert_passed]
+    call io.write_dec64
+    lea rdi, [s_rparen_nl]
+    call io.write_cstr
+    jmp .out
+.err_rd:
+    lea rdi, [s_err_script]
+    call io.write_cstr
+    mov dword [g_exit_code], 1
+.out:
+    add rsp, 96
+    pop rbx
+    ret
+
+// ---- Helper: is_native_target() -> rax (1 if native, 0 if remote) ----
+contract is_native_target
+    inputs    none
+    outputs   rax
+    clobbers  rcx, flags
+    stack_max 0
+    stack_net 0
+end
+is_native_target:
+    lea rcx, [g_native_ops]
+    xor eax, eax
+    cmp qword [g_target + ct.TargetHandle.ops], rcx
+    sete al
+    ret
+
+// ---- Helper: report_remote_stop(stop_info=rdi) ----
+contract report_remote_stop
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2560
+    stack_net 0
+end
+report_remote_stop:
+    push rbx
+    push r12
+    sub rsp, 96                     // [rsp+0..63]=TargetDesc, [rsp+64..79]=insn_bytes
+    mov rbx, rdi                    // TargetStopInfo*
+    mov eax, dword [rbx + ct.TargetStopInfo.reason]
+    cmp eax, kapi.STOP_EXITED
+    je .r_exited
+    cmp eax, kapi.STOP_KILLED
+    je .r_killed
+    cmp eax, kapi.STOP_SW_BP
+    je .r_bp
+    cmp eax, kapi.STOP_HW_BP
+    je .r_hbp
+    cmp eax, kapi.STOP_WATCH
+    je .r_watch
+    cmp eax, kapi.STOP_STEP
+    je .r_step
+    // Generic signal/halt stop
+    lea rdi, [s_stopped_sig]
+    call io.write_cstr
+    mov edi, dword [rbx + ct.TargetStopInfo.signal]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, qword [rbx + ct.TargetStopInfo.pc]
+    call io.write_hex64
+    call io.write_nl
+    jmp .show_insn
+
+.r_exited:
+    lea rdi, [s_exited]
+    call io.write_cstr
+    mov edi, dword [rbx + ct.TargetStopInfo.signal]
+    call io.write_dec64
+    call io.write_nl
+    jmp .out
+
+.r_killed:
+    lea rdi, [s_killed]
+    call io.write_cstr
+    mov edi, dword [rbx + ct.TargetStopInfo.signal]
+    call io.write_dec64
+    call io.write_nl
+    jmp .out
+
+.r_bp:
+    lea rdi, [s_hit_bp]
+    call io.write_cstr
+    mov edi, dword [rbx + ct.TargetStopInfo.bp_id]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, qword [rbx + ct.TargetStopInfo.pc]
+    call io.write_hex64
+    call io.write_nl
+    jmp .show_insn
+
+.r_hbp:
+    lea rdi, [s_hit_hbp]
+    call io.write_cstr
+    mov edi, dword [rbx + ct.TargetStopInfo.bp_id]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, qword [rbx + ct.TargetStopInfo.pc]
+    call io.write_hex64
+    call io.write_nl
+    jmp .show_insn
+
+.r_watch:
+    lea rdi, [s_hit_watch]
+    call io.write_cstr
+    mov edi, dword [rbx + ct.TargetStopInfo.bp_id]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, qword [rbx + ct.TargetStopInfo.pc]
+    call io.write_hex64
+    call io.write_nl
+    jmp .show_insn
+
+.r_step:
+    lea rdi, [s_step_at]
+    call io.write_cstr
+    mov rdi, qword [rbx + ct.TargetStopInfo.pc]
+    call io.write_hex64
+    call io.write_nl
+
+.show_insn:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    test rax, rax
+    js .out
+    mov r12, qword [rbx + ct.TargetStopInfo.pc]
+    lea rdi, [g_target]
+    mov rsi, r12
+    lea rdx, [rsp + 64]
+    mov ecx, 16
+    call disp.tgt_read_mem
+    test rax, rax
+    jle .out
+    mov edi, dword [rsp + ct.TargetDesc.arch]
+    lea rsi, [rsp + 64]
+    mov rdx, rax
+    mov rcx, r12
+    lea r8, [g_dec_buf]
+    mov r9d, 255
+    call dec.decode_insn_isa
+    test rax, rax
+    jz .out
+    push rax
+    lea rdi, [s_arrow_pc]
+    call io.write_cstr
+    mov rdi, r12
+    call io.write_hex64
+    lea rdi, [s_colon_sp]
+    call io.write_cstr
+    pop rsi
+    lea rdi, [g_dec_buf]
+    call io.write_str
+    call io.write_nl
+.out:
+    add rsp, 96
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: print_arch_name(arch=rdi) ----
+contract print_arch_name
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 32
+    stack_net 0
+end
+print_arch_name:
+    cmp edi, ct.TARCH_X86_16
+    je .a16
+    cmp edi, ct.TARCH_X86_32
+    je .a32
+    cmp edi, ct.TARCH_X86_64
+    je .a64x
+    cmp edi, ct.TARCH_AARCH64
+    je .aa64
+    lea rdi, [s_arch_unk]
+    call io.write_cstr
+    ret
+.a16:
+    lea rdi, [s_arch_x16]
+    call io.write_cstr
+    ret
+.a32:
+    lea rdi, [s_arch_x32]
+    call io.write_cstr
+    ret
+.a64x:
+    lea rdi, [s_arch_x64]
+    call io.write_cstr
+    ret
+.aa64:
+    lea rdi, [s_arch_a64]
+    call io.write_cstr
+    ret
+
+// ---- Declarative Command Handlers (signature: args_ptr=rdi, args_end=rsi, tok_ptr=rdx, tok_len=rcx -> rax=0) ----
+
+contract cmd_quit
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 16
+    stack_net 0
+end
+cmd_quit:
+    mov dword [g_quit_flag], 1
+    xor eax, eax
+    ret
+
+contract cmd_help
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 128
+    stack_net 0
+end
+cmd_help:
+    push rbx
+    push r12
+    push r13
+    push r14
+    lea rdi, [s_help_hdr]
+    call io.write_cstr
+    xor ebx, ebx
+.tbl_lp:
+    cmp ebx, dword [g_cmd_reg + cmdt.CmdRegistry.table_cnt]
+    jae .done
+    mov rax, qword [g_cmd_reg + cmdt.CmdRegistry.tables_ptr]
+    imul rcx, rbx, cmdt.CmdTableRef.SIZE
+    mov r12, qword [rax + rcx + cmdt.CmdTableRef.descs]
+    mov r13, qword [rax + rcx + cmdt.CmdTableRef.count]
+    xor r14d, r14d
+.ent_lp:
+    cmp r14, r13
+    jae .tbl_nx
+    imul rcx, r14, cmdt.CmdDesc.SIZE
+    lea rdi, [r12 + rcx]
+    lea rsi, [g_dec_buf]
+    mov edx, 255
+    call cmdt.cmd_format_help_line
+    lea rdi, [g_dec_buf]
+    mov rsi, rax
+    call io.write_str
+    inc r14
+    jmp .ent_lp
+.tbl_nx:
+    inc ebx
+    jmp .tbl_lp
+.done:
+    xor eax, eax
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_target
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 4608
+    stack_net 0
+end
+cmd_target:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 336                    // [rsp+0..63]=TargetDesc, [rsp+64..319]=path_buf
+    mov r12, rdi                    // args_ptr
+    mov r13, rsi                    // args_end
+
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov rbx, rcx                    // after subcmd
+    push rax
+    push rdx
+
+    // "native"
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [c_native]
+    call tok_is
+    test rax, rax
+    jnz .t_native
+
+    // "remote"
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_remote]
+    call tok_is
+    test rax, rax
+    jnz .t_remote
+
+    // "kdp"
+    mov rdi, qword [rsp + 8]
+    mov rsi, qword [rsp + 0]
+    lea rdx, [c_kdp]
+    call tok_is
+    test rax, rax
+    jnz .t_kdp
+
+    add rsp, 16
+    jmp .usage
+
+.t_native:
+    add rsp, 16
+    lea rax, [g_native_ops]
+    mov qword [g_target + ct.TargetHandle.ops], rax
+    lea rax, [g_ctx]
+    mov qword [g_target + ct.TargetHandle.self], rax
+    lea rdi, [s_tgt_hdr]
+    call io.write_cstr
+    lea rdi, [s_tgt_native_ok]
+    call io.write_cstr
+    jmp .ok
+
+.t_remote:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    lea rdi, [g_rsp_ad]
+    mov rsi, rax
+    call arsp.rsp_connect_remote
+    test rax, rax
+    js .conn_fail
+    lea rax, [g_rsp_ops]
+    mov qword [g_target + ct.TargetHandle.ops], rax
+    lea rax, [g_rsp_ad]
+    mov qword [g_target + ct.TargetHandle.self], rax
+    jmp .print_desc
+
+.t_kdp:
+    add rsp, 16
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    // Strip optional "unix:" prefix
+    cmp rdx, 6
+    jb .kdp_cp
+    cmp byte [rax + 0], 'u'
+    jne .kdp_cp
+    cmp byte [rax + 1], 'n'
+    jne .kdp_cp
+    cmp byte [rax + 2], 'i'
+    jne .kdp_cp
+    cmp byte [rax + 3], 'x'
+    jne .kdp_cp
+    cmp byte [rax + 4], ':'
+    jne .kdp_cp
+    add rax, 5
+    sub rdx, 5
+.kdp_cp:
+    cmp rdx, 255
+    jae .usage
+    xor ecx, ecx
+.kdp_cplp:
+    cmp rcx, rdx
+    jae .kdp_cpdn
+    movzx r8d, byte [rax + rcx]
+    mov byte [rsp + 64 + rcx], r8b
+    inc rcx
+    jmp .kdp_cplp
+.kdp_cpdn:
+    mov byte [rsp + 64 + rcx], 0
+    lea rdi, [g_kdp_ad]
+    lea rsi, [rsp + 64]
+    call akdp.kdp_connect_unix
+    test rax, rax
+    js .conn_fail
+    lea rax, [g_kdp_ops]
+    mov qword [g_target + ct.TargetHandle.ops], rax
+    lea rax, [g_kdp_ad]
+    mov qword [g_target + ct.TargetHandle.self], rax
+
+.print_desc:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    lea rdi, [s_tgt_hdr]
+    call io.write_cstr
+    mov rdi, qword [rsp + ct.TargetDesc.name_ptr]
+    call io.write_cstr
+    lea rdi, [s_tgt_arch]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.arch]
+    call print_arch_name
+    lea rdi, [s_tgt_regs]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.reg_count]
+    call io.write_dec64
+    lea rdi, [s_rparen_nl]
+    call io.write_cstr
+    jmp .ok
+
+.conn_fail:
+    lea rdi, [s_err_conn]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 336
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_regs
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2048
+    stack_net 0
+end
+cmd_regs:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 96                     // [rsp+0..63]=TargetDesc, [rsp+64]=val
+    mov r12, rdi                    // args_ptr
+    mov r13, rsi                    // args_end
+
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    test rax, rax
+    js .notgt
+
+    // Check optional single-register name argument
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jnz .single_reg
+
+    // Native x86-64: preserve exact M0/M1 regs formatting
+    cmp dword [rsp + ct.TargetDesc.backend], ct.TBACKEND_NATIVE
+    jne .remote_all
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    call ptc.print_regs
+    jmp .ok
+
+.single_reg:
+    mov r14, rax                    // name_ptr
+    mov r15, rdx                    // name_len
+    mov rdi, rsp
+    mov rsi, r14
+    mov rdx, r15
+    call disp.tgt_find_reg_by_name
+    test rax, rax
+    js .bad_reg
+    mov rbx, rax
+    mov rdi, r14
+    mov rsi, r15
+    call io.write_str
+    lea rdi, [s_eq]
+    call io.write_cstr
+    lea rdi, [g_target]
+    mov rsi, rbx
+    lea rdx, [rsp + 64]
+    call disp.tgt_read_reg
+    test rax, rax
+    js .s_unavail
+    mov rdi, qword [rsp + 64]
+    call io.write_hex64
+    call io.write_nl
+    jmp .ok
+.s_unavail:
+    lea rdi, [s_unavail]
+    call io.write_cstr
+    call io.write_nl
+    jmp .ok
+.bad_reg:
+    lea rdi, [s_err_reg]
+    call io.write_cstr
+    jmp .ok
+
+.remote_all:
+    mov r14d, dword [rsp + ct.TargetDesc.reg_count]
+    cmp r14d, 40
+    jbe .rc_ok
+    mov r14d, 40
+.rc_ok:
+    xor r15d, r15d                  // reg index
+    xor ebx, ebx                    // col counter (0..3)
+.rlp:
+    cmp r15d, r14d
+    jae .rdone
+    mov rax, qword [rsp + ct.TargetDesc.regs_ptr]
+    imul rcx, r15, ct.TargetRegDesc.SIZE
+    lea r12, [rax + rcx]
+    // Show registers with bitsize <= 64
+    cmp dword [r12 + ct.TargetRegDesc.bitsize], 64
+    ja .rnx
+    test ebx, ebx
+    jz .no_sp
+    lea rdi, [s_sp]
+    call io.write_cstr
+.no_sp:
+    mov rdi, qword [r12 + ct.TargetRegDesc.name_ptr]
+    mov esi, dword [r12 + ct.TargetRegDesc.name_len]
+    call io.write_str
+    lea rdi, [s_eq]
+    call io.write_cstr
+    lea rdi, [g_target]
+    mov rsi, r15
+    lea rdx, [rsp + 64]
+    call disp.tgt_read_reg
+    test rax, rax
+    js .r_unav
+    mov rdi, qword [rsp + 64]
+    call io.write_hex64
+    jmp .r_col
+.r_unav:
+    lea rdi, [s_unavail]
+    call io.write_cstr
+.r_col:
+    inc ebx
+    cmp ebx, 4
+    jb .rnx
+    call io.write_nl
+    xor ebx, ebx
+.rnx:
+    inc r15d
+    jmp .rlp
+.rdone:
+    test ebx, ebx
+    jz .ok
+    call io.write_nl
+    jmp .ok
+.notgt:
+    lea rdi, [s_err_notgt]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 96
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_x
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1920
+    stack_net 0
+end
+cmd_x:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 48                     // [rsp+0]=count, [rsp+8]=elem_sz, [rsp+16]=addr, [rsp+24]=got, [rsp+32]=fault
+    mov rbx, rdi                    // args_ptr
+    mov r13, rsi                    // args_end
+    // tok_ptr = rdx ("x/..."), tok_len = rcx
+    cmp rcx, 3
+    jb .usage
+    lea rdi, [rdx + 2]
+    lea rsi, [rcx - 2]
+    call clip.parse_x_spec
+    test rcx, rcx
+    jz .usage
+    mov qword [rsp + 0], rax        // count
+    mov qword [rsp + 8], rdx        // elem_size
+
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .bad_sym
+    mov qword [rsp + 16], rax       // addr
+
+    mov rcx, qword [rsp + 0]
+    imul rcx, qword [rsp + 8]
+    cmp rcx, 4096
+    jbe .len_ok
+    mov ecx, 4096
+.len_ok:
+    lea rdi, [g_target]
+    mov rsi, qword [rsp + 16]
+    lea rdx, [g_mem_buf]
+    call disp.tgt_read_mem
+    test rax, rax
+    jle .mem_err
+    mov qword [rsp + 24], rax       // bytes read
+    mov qword [rsp + 32], rdx       // fault
+
+    mov rdi, qword [rsp + 16]
+    call io.write_hex64
+    lea rdi, [s_colon]
+    call io.write_cstr
+
+    mov r12, qword [rsp + 8]        // elem_size
+    xor r14d, r14d                  // offset
+    mov r15, qword [rsp + 24]       // total_got
+.x_lp:
+    lea rax, [r14 + r12]
+    cmp rax, r15
+    ja .x_end
+    lea rdi, [s_sp]
+    call io.write_cstr
+    lea rcx, [g_mem_buf]
+    add rcx, r14
+    cmp r12, 1
+    je .x1
+    cmp r12, 2
+    je .x2
+    cmp r12, 4
+    je .x4
+    mov rdi, qword [rcx]
+    call io.write_hex64
+    jmp .x_nx
+.x1:
+    movzx edi, byte [rcx]
+    call io.write_hex8
+    jmp .x_nx
+.x2:
+    movzx edi, word [rcx]
+    call io.write_hex32
+    jmp .x_nx
+.x4:
+    mov edi, dword [rcx]
+    call io.write_hex32
+.x_nx:
+    add r14, r12
+    jmp .x_lp
+.x_end:
+    call io.write_nl
+    mov rax, qword [rsp + 0]
+    imul rax, qword [rsp + 8]
+    cmp qword [rsp + 24], rax
+    jae .ok
+    lea rdi, [s_partial_1]
+    call io.write_cstr
+    mov rdi, qword [rsp + 24]
+    call io.write_dec64
+    lea rdi, [s_slash]
+    call io.write_cstr
+    mov rax, qword [rsp + 0]
+    imul rax, qword [rsp + 8]
+    mov rdi, rax
+    call io.write_dec64
+    lea rdi, [s_partial_2]
+    call io.write_cstr
+    mov rdi, qword [rsp + 16]
+    add rdi, qword [rsp + 24]
+    call io.write_hex64
+    lea rdi, [s_rparen_nl]
+    call io.write_cstr
+    jmp .ok
+.mem_err:
+    lea rdi, [s_err_mem]
+    call io.write_cstr
+    jmp .ok
+.bad_sym:
+    lea rdi, [s_err_sym]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 48
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_break
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_break:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 16
+    mov r12, rdi
+    mov r13, rsi
+    call is_native_target
+    test eax, eax
+    jz .remote
+    mov edi, NCMD_BREAK
+    mov rsi, r12
+    mov rdx, r13
+    xor ecx, ecx
+    xor r8d, r8d
+    call exec_native_cmd
+    jmp .ok
+.remote:
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .bad_sym
+    mov rbx, rax
+    lea rdi, [g_target]
+    mov esi, kapi.BP_SW
+    mov rdx, rbx
+    mov rcx, rsp
+    call disp.tgt_break_set
+    test rax, rax
+    js .bp_err
+    lea rdi, [s_bp_set]
+    call io.write_cstr
+    mov edi, dword [rsp]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_hex64
+    call io.write_nl
+    jmp .ok
+.bp_err:
+    lea rdi, [s_err_bp]
+    call io.write_cstr
+    jmp .ok
+.bad_sym:
+    lea rdi, [s_err_sym]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 16
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_hbreak
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1920
+    stack_net 0
+end
+cmd_hbreak:
+    push rbx
+    sub rsp, 16
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .bad_sym
+    mov rbx, rax
+    lea rdi, [g_target]
+    mov esi, kapi.BP_HW_EXEC
+    mov rdx, rbx
+    mov rcx, rsp
+    call disp.tgt_break_set
+    test rax, rax
+    js .hbp_err
+    lea rdi, [s_hbp_set]
+    call io.write_cstr
+    mov edi, dword [rsp]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_hex64
+    call io.write_nl
+    jmp .ok
+.hbp_err:
+    lea rdi, [s_err_hbp]
+    call io.write_cstr
+    jmp .ok
+.bad_sym:
+    lea rdi, [s_err_sym]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 16
+    pop rbx
+    ret
+
+contract cmd_watch_impl
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_watch_impl:
+    push rbx
+    push r12
+    push r13
+    push r14
+    sub rsp, 16
+    mov r12, rdi                    // args_ptr
+    mov r13, rsi                    // args_end
+    mov r14d, edx                   // kapi.BP_HW_WATCH/RWATCH/AWATCH
+    call is_native_target
+    test eax, eax
+    jz .remote
+    mov edi, NCMD_WATCH
+    cmp r14d, kapi.BP_HW_WATCH
+    je .nat_go
+    mov edi, NCMD_RWATCH
+    cmp r14d, kapi.BP_HW_RWATCH
+    je .nat_go
+    mov edi, NCMD_AWATCH
+.nat_go:
+    mov rsi, r12
+    mov rdx, r13
+    xor ecx, ecx
+    xor r8d, r8d
+    call exec_native_cmd
+    jmp .ok
+.remote:
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov r12, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .bad_sym
+    mov rbx, rax                    // addr
+    // Optional len (default 8)
+    mov qword [rsp + 8], 8
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .set_wp
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .usage
+    mov qword [rsp + 8], rax
+.set_wp:
+    lea rdi, [g_target]
+    mov esi, r14d
+    mov rdx, rbx
+    mov rcx, qword [rsp + 8]
+    mov r8, rsp
+    call disp.tgt_watch_set
+    test rax, rax
+    js .wp_err
+    lea rdi, [s_watch_set]
+    call io.write_cstr
+    mov edi, dword [rsp]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_hex64
+    lea rdi, [s_len_eq]
+    call io.write_cstr
+    mov rdi, qword [rsp + 8]
+    call io.write_dec64
+    lea rdi, [s_rparen_nl]
+    call io.write_cstr
+    jmp .ok
+.wp_err:
+    lea rdi, [s_err_watch_slots]
+    call io.write_cstr
+    jmp .ok
+.bad_sym:
+    lea rdi, [s_err_sym]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 16
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_watch
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6464
+    stack_net 0
+end
+cmd_watch:
+    mov edx, kapi.BP_HW_WATCH
+    call cmd_watch_impl
+    ret
+
+contract cmd_rwatch
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6464
+    stack_net 0
+end
+cmd_rwatch:
+    mov edx, kapi.BP_HW_RWATCH
+    call cmd_watch_impl
+    ret
+
+contract cmd_awatch
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6464
+    stack_net 0
+end
+cmd_awatch:
+    mov edx, kapi.BP_HW_AWATCH
+    call cmd_watch_impl
+    ret
+
+contract cmd_delete
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1920
+    stack_net 0
+end
+cmd_delete:
+    push rbx
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .usage
+    mov rbx, rax
+    lea rdi, [g_target]
+    mov rsi, rbx
+    call disp.tgt_break_clear
+    test rax, rax
+    js .not_found
+    lea rdi, [g_ks_host]
+    mov esi, ebx
+    call ksb.ks_host_clear_bp_cond
+    lea rdi, [s_bp_del]
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_dec64
+    call io.write_nl
+    jmp .ok
+.not_found:
+    lea rdi, [s_err_del]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    pop rbx
+    ret
+
+contract cmd_cond
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 22528
+    stack_net 0
+end
+cmd_cond:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov r12, rdi                    // args_ptr
+    mov r13, rsi                    // args_end
+
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    mov r12, rcx                    // after bp_id
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .usage
+    mov rbx, rax                    // bp_id
+
+    // Skip leading spaces before kscript expression
+.sk:
+    cmp r12, r13
+    jae .usage
+    cmp byte [r12], ' '
+    je .sk_i
+    cmp byte [r12], 9
+    je .sk_i
+    jmp .have_expr
+.sk_i:
+    inc r12
+    jmp .sk
+.have_expr:
+    mov r14, r13
+    sub r14, r12                    // expr_len
+    test r14, r14
+    jz .usage
+
+    call is_native_target
+    mov r8d, eax                    // is_native
+    test r8d, r8d
+    jz .compile_cond
+    // Verify native breakpoint exists
+    lea rdi, [g_ctx]
+    mov rsi, rbx
+    call bpt.find_by_id
+    test rax, rax
+    jz .not_found
+    mov byte [rax + kapi.BpEntry.cond_kind], kapi.COND_KSCRIPT
+    mov r8d, 1
+
+.compile_cond:
+    push r8
+    lea rdi, [g_ks_host]
+    mov esi, ebx
+    mov rdx, r12
+    mov rcx, r14
+    call ksb.ks_host_set_bp_cond
+    pop r14                         // is_native in callee-saved r14
+    test rax, rax
+    js .comp_err
+    lea rdi, [s_cond_ok]
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_dec64
+    test r14d, r14d
+    jz .c_ksp
+    lea rdi, [s_cond_jit]
+    call io.write_cstr
+    jmp .ok
+.c_ksp:
+    lea rdi, [s_cond_ksp]
+    call io.write_cstr
+    jmp .ok
+.comp_err:
+    lea rdi, [s_ks_err]
+    call io.write_cstr
+    neg rax
+    mov rdi, rax
+    call io.write_dec64
+    call io.write_nl
+    jmp .ok
+.not_found:
+    lea rdi, [s_err_del]
+    call io.write_cstr
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_cont
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 5120
+    stack_net 0
+end
+cmd_cont:
+    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
+    call is_native_target
+    test eax, eax
+    jz .remote
+    lea rdi, [g_ctx]
+    call ptc.cont
+    call print_stop_status
+    jmp .ok
+.remote:
+.rem_lp:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_resume
+    test rax, rax
+    js .io_err
+    // Check Kscript condition if stopped at a remote BP
+    mov esi, dword [rsp + ct.TargetStopInfo.bp_id]
+    test esi, esi
+    jz .rem_rep
+    lea rdi, [g_ks_host]
+    xor edx, edx
+    call ksb.ks_host_eval_bp_cond
+    test eax, eax
+    jz .rem_lp
+.rem_rep:
+    mov rdi, rsp
+    call report_remote_stop
+    jmp .ok
+.io_err:
+    lea rdi, [s_err_notgt]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 56
+    ret
+
+contract cmd_si
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 5120
+    stack_net 0
+end
+cmd_si:
+    push rbx
+    sub rsp, 56                     // [rsp+0..47]=TargetStopInfo
+    mov ebx, 1
+    call clip.next_tok
+    test rdx, rdx
+    jz .go
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .go
+    test rax, rax
+    jz .go
+    mov rbx, rax
+.go:
+    call is_native_target
+    test eax, eax
+    jz .rem_lp
+.nat_lp:
+    lea rdi, [g_ctx]
+    call ptc.step_one
+    dec rbx
+    jz .nat_rep
+    cmp eax, kapi.STOP_STEP
+    je .nat_lp
+.nat_rep:
+    call print_stop_status
+    jmp .ok
+.rem_lp:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_step
+    test rax, rax
+    js .ok
+    dec rbx
+    jz .rem_rep
+    cmp dword [rsp + ct.TargetStopInfo.reason], kapi.STOP_STEP
+    je .rem_lp
+.rem_rep:
+    mov rdi, rsp
+    call report_remote_stop
+.ok:
+    xor eax, eax
+    add rsp, 56
+    pop rbx
+    ret
+
+contract cmd_disas
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2560
+    stack_net 0
+end
+cmd_disas:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    sub rsp, 112                    // [rsp+0..63]=TargetDesc, [rsp+64..79]=insn_bytes, [rsp+80]=pc, [rsp+88]=count, [rsp+96]=target
+    mov r12, rdi                    // args_ptr
+    mov r13, rsi                    // args_end
+    mov qword [rsp + 88], 10        // default count = 10
+
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    test rax, rax
+    js .notgt
+
+    // Optional addr/sym arg
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .use_pc
+    mov r12, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .bad_sym
+    mov qword [rsp + 80], rax
+    // Optional count arg
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .have_addr
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .have_addr
+    test rax, rax
+    jz .have_addr
+    mov qword [rsp + 88], rax
+    jmp .have_addr
+
+.use_pc:
+    lea rdi, [g_target]
+    lea rsi, [rsp + 80]
+    call disp.tgt_read_pc
+    test rax, rax
+    js .notgt
+
+.have_addr:
+    mov r14, qword [rsp + 80]       // cur_addr
+    mov r15, qword [rsp + 88]       // remaining count
+
+.d_lp:
+    test r15, r15
+    jz .ok
+    mov rdi, r14
+    call print_sym_if_exact
+    lea rdi, [g_target]
+    mov rsi, r14
+    lea rdx, [rsp + 64]
+    mov ecx, 16
+    call disp.tgt_read_mem
+    test rax, rax
+    jle .ok
+    mov edi, dword [rsp + ct.TargetDesc.arch]
+    lea rsi, [rsp + 64]
+    mov rdx, rax
+    mov rcx, r14
+    lea r8, [g_dec_buf]
+    mov r9d, 255
+    call dec.decode_insn_isa
+    mov rbx, rdx                    // insn_len
+    mov qword [rsp + 96], rcx       // branch_target
+    push rax                        // formatted_len
+
+    // Print "  0x<addr>: <mnemonic>"
+    lea rdi, [s_sp2]
+    call io.write_cstr
+    mov rdi, r14
+    call io.write_hex64
+    lea rdi, [s_colon_sp]
+    call io.write_cstr
+    pop rsi
+    lea rdi, [g_dec_buf]
+    call io.write_str
+
+    // Branch target annotation if present
+    mov rax, qword [rsp + 96]
+    test rax, rax
+    jz .no_bt
+    lea rdi, [s_branch_arrow]
+    call io.write_cstr
+    mov rdi, qword [rsp + 96]
+    call io.write_hex64
+.no_bt:
+    // Provenance annotation if loaded
+    cmp dword [g_kdbg_loaded], 0
+    je .no_pr
+    mov rdi, r14
+    call print_kdbg_loc_inline
+.no_pr:
+    call io.write_nl
+
+    test rbx, rbx
+    jnz .adv
+    mov ebx, 1
+    cmp dword [rsp + ct.TargetDesc.arch], ct.TARCH_AARCH64
+    jne .adv
+    mov ebx, 4
+.adv:
+    add r14, rbx
+    dec r15
+    jmp .d_lp
+
+.bad_sym:
+    lea rdi, [s_err_sym]
+    call io.write_cstr
+    jmp .ok
+.notgt:
+    lea rdi, [s_err_notgt]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 112
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: print_sym_if_exact(va=rdi) ----
+contract print_sym_if_exact
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 128
+    stack_net 0
+end
+print_sym_if_exact:
+    push rbx
+    mov rbx, rdi
+    cmp dword [g_kdbg_loaded], 0
+    je .try_sym
+    mov rdx, rbx
+    sub rdx, qword [g_load_bias]
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    call kdbg.find_sym_by_addr
+    test rax, rax
+    jz .try_sym
+    mov rcx, rbx
+    sub rcx, qword [g_load_bias]
+    cmp qword [rax + kdbg.SYM_ADDR], rcx
+    jne .try_sym
+    mov esi, dword [rax + kdbg.SYM_QUAL_STR]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .try_sym
+    mov rdi, rax
+    call io.write_cstr
+    lea rdi, [s_colon_nl]
+    call io.write_cstr
+    pop rbx
+    ret
+.try_sym:
+    lea rdi, [g_symtab]
+    mov rsi, rbx
+    call sym.find_by_addr
+    test rax, rax
+    jz .done
+    test rdx, rdx
+    jnz .done
+    mov rdi, qword [rax + kapi.SymEntry.name_ptr]
+    mov esi, dword [rax + kapi.SymEntry.name_len]
+    call io.write_str
+    lea rdi, [s_colon_nl]
+    call io.write_cstr
+.done:
+    pop rbx
+    ret
+
+// ---- Helper: print_kdbg_loc_inline(va=rdi) ----
+contract print_kdbg_loc_inline
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 128
+    stack_net 0
+end
+print_kdbg_loc_inline:
+    push rbx
+    push r12
+    mov rdx, rdi
+    sub rdx, qword [g_load_bias]
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    call kdbg.addr_to_range
+    test rax, rax
+    jz .out
+    mov r12, rax
+    mov eax, dword [r12 + kdbg.RNG_FILE_ID]
+    cmp eax, kdbg.KDBG_NONE
+    je .out
+    cmp rax, qword [g_kdbg_view + kdbg.KdbgView.files_cnt]
+    jae .out
+    mov ebx, dword [r12 + kdbg.RNG_LINE]
+    test ebx, ebx
+    jz .out
+    imul rcx, rax, kdbg.KDBG_FILE_SZ
+    add rcx, qword [g_kdbg_view + kdbg.KdbgView.files_ptr]
+    mov esi, dword [rcx]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    test rax, rax
+    jz .out
+    push rax
+    lea rdi, [s_semi_sp]
+    call io.write_cstr
+    pop rdi
+    call io.write_cstr
+    lea rdi, [s_colon]
+    call io.write_cstr
+    mov edi, ebx
+    call io.write_dec64
+.out:
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_where
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 2560
+    stack_net 0
+end
+cmd_where:
+    push rbx
+    push r12
+    sub rsp, 112                    // [rsp+0..63]=TargetDesc, [rsp+64..79]=bytes, [rsp+80]=pc
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    test rax, rax
+    js .notgt
+    lea rdi, [g_target]
+    lea rsi, [rsp + 80]
+    call disp.tgt_read_pc
+    test rax, rax
+    js .notgt
+    mov r12, qword [rsp + 80]
+
+    mov rdi, r12
+    call io.write_hex64
+    // Symbol lookup (.kdbg or --map)
+    cmp dword [g_kdbg_loaded], 0
+    je .w_sym
+    mov rdx, r12
+    sub rdx, qword [g_load_bias]
+    lea rdi, [g_kdbg_view]
+    xor esi, esi
+    call kdbg.find_sym_by_addr
+    test rax, rax
+    jz .w_sym
+    mov rcx, r12
+    sub rcx, qword [g_load_bias]
+    sub rcx, qword [rax + kdbg.SYM_ADDR]
+    push rcx
+    mov esi, dword [rax + kdbg.SYM_QUAL_STR]
+    lea rdi, [g_kdbg_view]
+    call kdbg.get_string
+    pop rdx
+    test rax, rax
+    jz .w_sym
+    push rdx
+    push rax
+    lea rdi, [s_sp]
+    call io.write_cstr
+    pop rdi
+    call io.write_cstr
+    pop rdx
+    test rdx, rdx
+    jz .w_loc
+    push rdx
+    lea rdi, [s_plus]
+    call io.write_cstr
+    pop rdi
+    call io.write_hex64
+    jmp .w_loc
+
+.w_sym:
+    lea rdi, [g_symtab]
+    mov rsi, r12
+    call sym.find_by_addr
+    test rax, rax
+    jz .w_loc
+    push rdx
+    push rax
+    lea rdi, [s_sp]
+    call io.write_cstr
+    pop rax
+    mov rdi, qword [rax + kapi.SymEntry.name_ptr]
+    mov esi, dword [rax + kapi.SymEntry.name_len]
+    call io.write_str
+    pop rdx
+    test rdx, rdx
+    jz .w_loc
+    push rdx
+    lea rdi, [s_plus]
+    call io.write_cstr
+    pop rdi
+    call io.write_hex64
+
+.w_loc:
+    cmp dword [g_kdbg_loaded], 0
+    je .w_list_prov
+    mov rdi, r12
+    call print_kdbg_loc_inline
+    jmp .w_nl
+.w_list_prov:
+    lea rdi, [g_provtab]
+    mov rsi, r12
+    call prov.lookup_addr
+    test rdx, rdx
+    jz .w_nl
+    lea rdi, [g_provtab]
+    mov rsi, rax
+    call prov.get_entry
+    test rax, rax
+    jz .w_nl
+    push rax
+    lea rdi, [s_semi_sp]
+    call io.write_cstr
+    pop rax
+    push rax
+    mov rdi, qword [rax + kapi.ProvEntry.file_ptr]
+    mov esi, dword [rax + kapi.ProvEntry.file_len]
+    call io.write_str
+    lea rdi, [s_colon]
+    call io.write_cstr
+    pop rax
+    mov edi, dword [rax + kapi.ProvEntry.line_num]
+    call io.write_dec64
+.w_nl:
+    call io.write_nl
+
+    // Read & decode current instruction
+    lea rdi, [g_target]
+    mov rsi, r12
+    lea rdx, [rsp + 64]
+    mov ecx, 16
+    call disp.tgt_read_mem
+    test rax, rax
+    jle .ok
+    mov rbx, rax
+    lea rdi, [s_bytes_pfx]
+    call io.write_cstr
+    lea rdi, [rsp + 64]
+    mov rsi, rbx
+    lea rdx, [g_dec_buf]
+    mov ecx, 255
+    call dec.format_raw_bytes
+    lea rdi, [g_dec_buf]
+    mov rsi, rax
+    call io.write_str
+    call io.write_nl
+
+    mov edi, dword [rsp + ct.TargetDesc.arch]
+    lea rsi, [rsp + 64]
+    mov rdx, rbx
+    mov rcx, r12
+    lea r8, [g_dec_buf]
+    mov r9d, 255
+    call dec.decode_insn_isa
+    test rax, rax
+    jz .ok
+    push rax
+    lea rdi, [s_arrow_pc]
+    call io.write_cstr
+    mov rdi, r12
+    call io.write_hex64
+    lea rdi, [s_colon_sp]
+    call io.write_cstr
+    pop rsi
+    lea rdi, [g_dec_buf]
+    call io.write_str
+    call io.write_nl
+    jmp .ok
+.notgt:
+    lea rdi, [s_err_notgt]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 112
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_caps
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_caps:
+    sub rsp, 72                     // [rsp+0..63]=TargetDesc
+    lea rdi, [g_target]
+    mov rsi, rsp
+    call disp.tgt_describe
+    lea rdi, [s_tgt_hdr]
+    call io.write_cstr
+    mov rdi, qword [rsp + ct.TargetDesc.name_ptr]
+    call io.write_cstr
+    lea rdi, [s_tgt_arch]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.arch]
+    call print_arch_name
+    lea rdi, [s_tgt_regs]
+    call io.write_cstr
+    mov edi, dword [rsp + ct.TargetDesc.reg_count]
+    call io.write_dec64
+    lea rdi, [s_rparen_nl]
+    call io.write_cstr
+
+    cmp dword [rsp + ct.TargetDesc.backend], ct.TBACKEND_NATIVE
+    jne .caps_done
+    mov edi, 19
+    xor esi, esi
+    xor edx, edx
+    xor ecx, ecx
+    xor r8d, r8d
+    call exec_native_cmd
+.caps_done:
+    xor eax, eax
+    add rsp, 72
+    ret
+
+contract cmd_info
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_info:
+    push rbx
+    push r12
+    push r13
+    push r14
+    sub rsp, 160                    // [rsp+0..127]=tids[32], [rsp+128]=cur_tid
+    mov r12, rdi
+    mov r13, rsi
+    mov r14, rdx
+    mov rbx, rcx
+    call is_native_target
+    test eax, eax
+    jz .remote
+    mov edi, NCMD_INFO
+    mov rsi, r12
+    mov rdx, r13
+    mov rcx, r14
+    mov r8, rbx
+    call exec_native_cmd
+    jmp .ok
+
+.remote:
+    // Check "info threads" vs "info break" (or "bl")
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .rem_bps
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [c_threads]
+    call tok_is
+    test rax, rax
+    jnz .rem_threads
+
+.rem_bps:
+    // Choose bps array based on active backend
+    lea rdi, [g_rsp_ops]
+    lea r12, [g_rsp_ad + arsp.RspAdapter.bps]
+    cmp qword [g_target + ct.TargetHandle.ops], rdi
+    je .bp_scan
+    lea r12, [g_kdp_ad + akdp.KdpAdapter.bps]
+.bp_scan:
+    xor ebx, ebx
+    xor r14d, r14d                  // found count
+.bp_lp:
+    cmp ebx, ct.TMAX_REMOTE_BPS
+    jae .bp_done
+    imul rax, rbx, ct.RemoteBpEntry.SIZE
+    lea r13, [r12 + rax]
+    cmp dword [r13 + ct.RemoteBpEntry.id], 0
+    je .bp_nx
+    inc r14d
+    lea rdi, [s_hash]
+    call io.write_cstr
+    mov edi, dword [r13 + ct.RemoteBpEntry.id]
+    call io.write_dec64
+    lea rdi, [s_sp]
+    call io.write_cstr
+    mov rdi, qword [r13 + ct.RemoteBpEntry.addr]
+    call io.write_hex64
+    lea rdi, [s_hits_eq]
+    call io.write_cstr
+    mov edi, dword [r13 + ct.RemoteBpEntry.hits]
+    call io.write_dec64
+    call io.write_nl
+.bp_nx:
+    inc ebx
+    jmp .bp_lp
+.bp_done:
+    test r14d, r14d
+    jnz .ok
+    lea rdi, [s_no_bps]
+    call io.write_cstr
+    jmp .ok
+
+.rem_threads:
+    lea rdi, [g_target]
+    mov rsi, rsp
+    mov edx, 32
+    lea rcx, [rsp + 128]
+    call disp.tgt_threads_list
+    test rax, rax
+    jle .ok
+    mov r14, rax
+    xor ebx, ebx
+.tlp:
+    cmp rbx, r14
+    jae .ok
+    mov eax, dword [rsp + rbx * 4]
+    cmp eax, dword [rsp + 128]
+    jne .t_sp
+    lea rdi, [s_star_sp]
+    call io.write_cstr
+    jmp .t_id
+.t_sp:
+    lea rdi, [s_sp2]
+    call io.write_cstr
+.t_id:
+    lea rdi, [s_tid_eq]
+    call io.write_cstr
+    mov edi, dword [rsp + rbx * 4]
+    call io.write_dec64
+    call io.write_nl
+    inc rbx
+    jmp .tlp
+
+.ok:
+    xor eax, eax
+    add rsp, 160
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_thread
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_thread:
+    push rbx
+    push r12
+    push r13
+    mov r12, rdi
+    mov r13, rsi
+    call is_native_target
+    test eax, eax
+    jz .remote
+    mov edi, NCMD_THREAD
+    mov rsi, r12
+    mov rdx, r13
+    xor ecx, ecx
+    xor r8d, r8d
+    call exec_native_cmd
+    jmp .ok
+.remote:
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .ok
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .ok
+    mov rbx, rax
+    lea rdi, [g_target]
+    mov rsi, rbx
+    call disp.tgt_thread_select
+    test rax, rax
+    js .ok
+    lea rdi, [s_thr_sw]
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_dec64
+    call io.write_nl
+.ok:
+    xor eax, eax
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_detach
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1920
+    stack_net 0
+end
+cmd_detach:
+    lea rdi, [g_target]
+    call disp.tgt_detach
+    test rax, rax
+    js .notgt
+    lea rdi, [s_detached]
+    call io.write_cstr
+    xor eax, eax
+    ret
+.notgt:
+    lea rdi, [s_err_notgt]
+    call io.write_cstr
+    xor eax, eax
+    ret
+
+contract cmd_kill
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1920
+    stack_net 0
+end
+cmd_kill:
+    lea rdi, [g_target]
+    call disp.tgt_kill
+    test rax, rax
+    js .notgt
+    lea rdi, [s_killed_ok]
+    call io.write_cstr
+    xor eax, eax
+    ret
+.notgt:
+    lea rdi, [s_err_notgt]
+    call io.write_cstr
+    xor eax, eax
+    ret
+
+contract cmd_eval
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 22528
+    stack_net 0
+end
+cmd_eval:
+    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+    mov rax, rsi
+    sub rax, rdi
+    test rax, rax
+    jz .usage
+    mov rdx, rax
+    mov rsi, rdi
+    lea rdi, [g_ks_host]
+    mov rcx, rsp
+    lea r8, [rsp + 64]
+    call ksb.ks_host_run_script
+    test rax, rax
+    js .err
+    cmp dword [rsp + ks.KsResult.stack_depth], 0
+    je .ok
+    lea rdi, [rsp + ks.KsResult.top_val]
+    call print_ks_val
+    call io.write_nl
+    jmp .ok
+.err:
+    lea rdi, [s_ks_err]
+    call io.write_cstr
+    neg rax
+    mov rdi, rax
+    call io.write_dec64
+    call io.write_nl
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 96
+    ret
+
+contract cmd_assert
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 22528
+    stack_net 0
+end
+cmd_assert:
+    push rbx
+    push r12
+    sub rsp, 96                     // [rsp+0..63]=KsResult, [rsp+64..87]=KsError
+    // Trim leading spaces
+.sk:
+    cmp rdi, rsi
+    jae .usage
+    cmp byte [rdi], ' '
+    je .sk_i
+    cmp byte [rdi], 9
+    je .sk_i
+    jmp .have
+.sk_i:
+    inc rdi
+    jmp .sk
+.have:
+    mov r12, rsi
+    sub r12, rdi
+    cmp r12, 3900
+    jae .usage
+
+    // Build: "assert { <expr> } \"assert\"" in g_ks_tmp_buf
+    lea rbx, [g_ks_tmp_buf]
+    mov dword [rbx + 0], 0x65737361 // "asse"
+    mov dword [rbx + 4], 0x7b207472 // "rt {"
+    mov byte  [rbx + 8], ' '
+    xor ecx, ecx
+.cp:
+    cmp rcx, r12
+    jae .cp_dn
+    movzx eax, byte [rdi + rcx]
+    mov byte [rbx + 9 + rcx], al
+    inc rcx
+    jmp .cp
+.cp_dn:
+    lea r8, [rbx + 9 + r12]
+    mov byte [r8 + 0], ' '
+    mov byte [r8 + 1], '}'
+    mov byte [r8 + 2], ' '
+    mov byte [r8 + 3], 34           // '"'
+    mov byte [r8 + 4], 'a'
+    mov byte [r8 + 5], 's'
+    mov byte [r8 + 6], 's'
+    mov byte [r8 + 7], 'e'
+    mov byte [r8 + 8], 'r'
+    mov byte [r8 + 9], 't'
+    mov byte [r8 + 10], 34          // '"'
+    lea rdx, [r12 + 20]
+
+    lea rdi, [g_ks_host]
+    mov rsi, rbx
+    mov rcx, rsp
+    lea r8, [rsp + 64]
+    call ksb.ks_host_run_script
+    mov rbx, rax
+    test eax, eax
+    jz .pass
+    cmp eax, ks.KS_ERR_ASSERT_FAIL
+    je .afail
+    cmp eax, ks.KS_ERR_INCONCLUSIVE
+    je .ainc
+    lea rdi, [s_ks_err]
+    call io.write_cstr
+    movsxd rdi, ebx
+    neg rdi
+    call io.write_dec64
+    call io.write_nl
+    mov dword [g_exit_code], 1
+    jmp .ok
+.pass:
+    lea rdi, [s_assert_ok]
+    call io.write_cstr
+    jmp .ok
+.afail:
+    lea rdi, [s_ks_assert_fail]
+    call io.write_cstr
+    mov dword [g_exit_code], 1
+    jmp .ok
+.ainc:
+    lea rdi, [s_ks_assert_inc]
+    call io.write_cstr
+    mov dword [g_exit_code], 2
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 96
+    pop r12
+    pop rbx
+    ret
+
+contract cmd_source
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 31808
+    stack_net 0
+end
+cmd_source:
+    sub rsp, 272                    // [rsp+0..255]=path_cstr
+    call clip.next_tok
+    test rdx, rdx
+    jz .usage
+    cmp rdx, 255
+    jae .usage
+    xor ecx, ecx
+.cp:
+    cmp rcx, rdx
+    jae .cp_dn
+    movzx r8d, byte [rax + rcx]
+    mov byte [rsp + rcx], r8b
+    inc rcx
+    jmp .cp
+.cp_dn:
+    mov byte [rsp + rcx], 0
+    mov rdi, rsp
+    call run_script_file
+    jmp .ok
+.usage:
+    lea rdi, [s_err_usage]
+    call io.write_cstr
+.ok:
+    xor eax, eax
+    add rsp, 272
+    ret
+
+// ---- Thin Native-Only Command Wrappers ----
+contract cmd_run
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_run:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_RUN
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_attach
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_attach:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_ATTACH
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_ni
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_ni:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_NI
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_until
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_until:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_UNTIL
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_finish
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_finish:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_FINISH
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_xregs
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_xregs:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_XREGS
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_maps
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_maps:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_MAPS
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_effects
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_effects:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_EFFECTS
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_sym
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_sym:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_SYM
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_list
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_list:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_LIST
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_contract
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_contract:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_CONTRACT
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
+contract cmd_handle
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_handle:
+    mov r8, rcx
+    mov rcx, rdx
+    mov rdx, rsi
+    mov rsi, rdi
+    mov edi, NCMD_HANDLE
+    call exec_native_cmd
+    xor eax, eax
+    ret
+
 // ---- Emitted Module Code Regions ----
 emit mem.text
 emit str.text
 emit fmt.text
 emit sha.text
 emit linux.text
+emit linux.ipc
+emit linux.net
 emit psys.text
 emit io.text
 emit eff.text
@@ -3949,16 +6328,51 @@ emit prov.text
 emit kdbg.text
 emit x86d.text
 emit x86f.text
+emit a64d.text
+emit a64f.text
 emit dec.text
 emit clip.text
+emit cmdt.text
 emit tmem.text
 emit bpt.text
 emit xst.text
 emit ptc.text
+emit rproto.text
+emit rxml.text
+emit rcli.text
+emit rtr.text
+emit kcodec.text
+emit kxport.text
+emit kcli.text
+emit disp.text
+emit anat.text
+emit arsp.text
+emit akdp.text
+emit crc.text
+emit ksc.text
+emit ksv.text
+emit ksvm.text
+emit ksp.text
+emit ksj.text
+emit ksb.text
 
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
 emit tbl.rodata
+emit a64f.rodata
+emit a64tbl.rodata
+emit rxml.rodata
+emit rcli.rodata
+emit anat.rodata
+emit arsp.rodata
+emit akdp.rodata
+emit crc.rodata
+emit ksc.rodata
+emit ksv.rodata
+emit ksvm.rodata
+emit ksp.rodata
+emit ksj.rodata
+emit ksb.rodata
 
 // ---- Read-Only Strings ----
 s_opt_g:       byte "-g", 0
@@ -4206,6 +6620,300 @@ s_err_attach:  byte "error: attach failed (errno ", 0
 s_err_mem:     byte "error: memory read failed (unmapped/inaccessible)\n", 0
 s_err_maps:    byte "error: failed to read /proc/<pid>/maps\n", 0
 s_err_xregs:   byte "error: failed to read xstate registers\n", 0
+s_err_nocap:   byte "error: target lacks required capability\n", 0
+s_err_conn:    byte "error: failed to connect to remote target\n", 0
+s_err_reg:     byte "error: unknown register\n", 0
+
+c_native:      byte "native", 0
+c_remote:      byte "remote", 0
+c_kdp:         byte "kdp", 0
+
+s_help_hdr:    byte "kdb commands:\n", 0
+s_tgt_hdr:     byte "target: ", 0
+s_tgt_native_ok: byte "native-linux-x86_64\n", 0
+s_tgt_arch:    byte " (arch=", 0
+s_tgt_regs:    byte ", regs=", 0
+s_rparen_nl:   byte ")\n", 0
+s_arch_x16:    byte "x86-16", 0
+s_arch_x32:    byte "x86-32", 0
+s_arch_x64:    byte "x86-64", 0
+s_arch_a64:    byte "aarch64", 0
+s_arch_unk:    byte "unknown", 0
+s_eq:          byte "=", 0
+s_unavail:     byte "<unavailable>", 0
+s_ks_true:     byte "true", 0
+s_ks_false:    byte "false", 0
+s_ks_err:      byte "kscript error: ", 0
+s_ks_assert_fail: byte "ASSERT FAIL\n", 0
+s_ks_assert_inc:  byte "ASSERT INCONCLUSIVE (unknown)\n", 0
+s_ks_assert_pass: byte "kscript ok (assertions passed: ", 0
+s_assert_ok:   byte "ASSERT PASS\n", 0
+s_cond_ok:     byte "condition set on breakpoint ", 0
+s_cond_jit:    byte " (kscript, native jit)\n", 0
+s_cond_ksp:    byte " (kscript, ksp1)\n", 0
+s_len_eq:      byte " (len ", 0
+s_sp2:         byte "  ", 0
+s_star_sp:     byte "* ", 0
+s_tid_eq:      byte "tid=", 0
+s_stopped_sig: byte "stopped by signal ", 0
+s_arrow_pc:    byte "=> ", 0
+s_err_watch_slots: byte "error: failed to set watchpoint\n", 0
+s_hits_eq:     byte " hits=", 0
+
+// ---- Declarative Command Table (g_core_cmds) ----
+// Each entry is a cmdt.CmdDesc (56 bytes): name, aliases, args, help, handler, req_caps, flags, pad
+s_cn_target:   byte "target", 0
+s_ca_target:   byte "native | remote <host:port|unix:path> | kdp <unix:path>", 0
+s_ch_target:   byte "Select or connect debug target", 0
+
+s_cn_run:      byte "run", 0
+s_cal_run:     byte "r", 0
+s_ca_run:      byte "<path> [args...]", 0
+s_ch_run:      byte "Launch native process under ptrace", 0
+
+s_cn_attach:   byte "attach", 0
+s_ca_attach:   byte "<pid>", 0
+s_ch_attach:   byte "Attach to running PID via PTRACE_SEIZE", 0
+
+s_cn_detach:   byte "detach", 0
+s_ch_detach:   byte "Restore breakpoints and detach from target", 0
+
+s_cn_kill:     byte "kill", 0
+s_ch_kill:     byte "Terminate active target", 0
+
+s_cn_break:    byte "break", 0
+s_cal_break:   byte "b", 0
+s_ca_break:    byte "<addr|sym|file:line> [if <cond>]", 0
+s_ch_break:    byte "Set software breakpoint", 0
+
+s_cn_hbreak:   byte "hbreak", 0
+s_cal_hbreak:  byte "hb", 0
+s_ca_hbreak:   byte "<addr|sym>", 0
+s_ch_hbreak:   byte "Set hardware execute breakpoint", 0
+
+s_cn_watch:    byte "watch", 0
+s_ca_watch:    byte "<addr|sym> [len]", 0
+s_ch_watch:    byte "Set hardware write watchpoint", 0
+
+s_cn_rwatch:   byte "rwatch", 0
+s_ch_rwatch:   byte "Set exact hardware read watchpoint", 0
+
+s_cn_awatch:   byte "awatch", 0
+s_ch_awatch:   byte "Set hardware read/write watchpoint", 0
+
+s_cn_delete:   byte "delete", 0
+s_cal_delete:  byte "d,bd", 0
+s_ca_delete:   byte "<id>", 0
+s_ch_delete:   byte "Delete breakpoint or watchpoint", 0
+
+s_cn_cond:     byte "cond", 0
+s_ca_cond:     byte "<bp_id> <kscript>", 0
+s_ch_cond:     byte "Attach Kscript predicate condition to breakpoint", 0
+
+s_cn_info:     byte "info", 0
+s_cal_info:    byte "bl", 0
+s_ca_info:     byte "break|threads|contract <sym>", 0
+s_ch_info:     byte "Inspect breakpoints, threads, or contracts", 0
+
+s_cn_cont:     byte "continue", 0
+s_cal_cont:    byte "c", 0
+s_ch_cont:     byte "Resume target execution", 0
+
+s_cn_si:       byte "si", 0
+s_ca_si:       byte "[n]", 0
+s_ch_si:       byte "Single-step instruction(s)", 0
+
+s_cn_ni:       byte "ni", 0
+s_ch_ni:       byte "Step over call instruction", 0
+
+s_cn_until:    byte "until", 0
+s_ca_until:    byte "<addr|sym>", 0
+s_ch_until:    byte "Run until address", 0
+
+s_cn_finish:   byte "finish", 0
+s_cal_finish:  byte "fin", 0
+s_ch_finish:   byte "Run until current function returns", 0
+
+s_cn_regs:     byte "regs", 0
+s_ca_regs:     byte "[name]", 0
+s_ch_regs:     byte "Display target registers", 0
+
+s_cn_xregs:    byte "xregs", 0
+s_ch_xregs:    byte "Display x86 extended XSAVE/AVX state", 0
+
+s_cn_x:        byte "x/", 0
+s_ca_x:        byte "<n>[bhwg][x] <addr|sym>", 0
+s_ch_x:        byte "Examine target memory", 0
+
+s_cn_maps:     byte "maps", 0
+s_ch_maps:     byte "Display Linux /proc/<pid>/maps", 0
+
+s_cn_caps:     byte "caps", 0
+s_ch_caps:     byte "Display active target description and capabilities", 0
+
+s_cn_effects:  byte "effects", 0
+s_ch_effects:  byte "Display debugger effect ledger", 0
+
+s_cn_sym:      byte "sym", 0
+s_ca_sym:      byte "[name|addr]", 0
+s_ch_sym:      byte "Lookup symbol or address", 0
+
+s_cn_where:    byte "where", 0
+s_ch_where:    byte "Show current PC, symbol, source, and instruction", 0
+
+s_cn_list:     byte "list", 0
+s_cal_list:    byte "src", 0
+s_ca_list:     byte "[addr|sym|file:line]", 0
+s_ch_list:     byte "List source lines", 0
+
+s_cn_disas:    byte "disas", 0
+s_cal_disas:   byte "u", 0
+s_ca_disas:    byte "[addr|sym] [count]", 0
+s_ch_disas:    byte "Disassemble instructions (ISA-aware)", 0
+
+s_cn_contract: byte "contract", 0
+s_ca_contract: byte "check <sym>", 0
+s_ch_contract: byte "Check runtime contract at function entry/exit", 0
+
+s_cn_thread:   byte "thread", 0
+s_ca_thread:   byte "<id>", 0
+s_ch_thread:   byte "Select active thread", 0
+
+s_cn_handle:   byte "handle", 0
+s_ca_handle:   byte "<sig> pass|nopass", 0
+s_ch_handle:   byte "Configure signal delivery policy", 0
+
+s_cn_eval:     byte "eval", 0
+s_ca_eval:     byte "<kscript_expr>", 0
+s_ch_eval:     byte "Evaluate Kscript expression against live target", 0
+
+s_cn_assert:   byte "assert", 0
+s_ca_assert:   byte "<kscript_expr>", 0
+s_ch_assert:   byte "Assert Kscript predicate (sets exit status on failure)", 0
+
+s_cn_source:   byte "source", 0
+s_ca_source:   byte "<file.ks|file.kdb>", 0
+s_ch_source:   byte "Execute Kscript (.ks) or CLI command script", 0
+
+s_cn_help:     byte "help", 0
+s_ch_help:     byte "List all registered commands", 0
+
+s_cn_quit:     byte "quit", 0
+s_cal_quit:    byte "q", 0
+s_ch_quit:     byte "Exit kdb", 0
+
+CORE_CMD_COUNT = 36
+
+align 8
+g_core_cmds:
+    // 1. target
+    qword s_cn_target, 0, s_ca_target, s_ch_target, cmd_target, ct.TCAP_NONE
+    dword 0, 0
+    // 2. run
+    qword s_cn_run, s_cal_run, s_ca_run, s_ch_run, cmd_run, ct.TCAP_LAUNCH
+    dword 0, 0
+    // 3. attach
+    qword s_cn_attach, 0, s_ca_attach, s_ch_attach, cmd_attach, ct.TCAP_ATTACH
+    dword 0, 0
+    // 4. detach
+    qword s_cn_detach, 0, 0, s_ch_detach, cmd_detach, ct.TCAP_DETACH
+    dword 0, 0
+    // 5. kill
+    qword s_cn_kill, 0, 0, s_ch_kill, cmd_kill, ct.TCAP_KILL
+    dword 0, 0
+    // 6. break
+    qword s_cn_break, s_cal_break, s_ca_break, s_ch_break, cmd_break, ct.TCAP_STOPPED | ct.TCAP_SW_BP
+    dword 0, 0
+    // 7. hbreak
+    qword s_cn_hbreak, s_cal_hbreak, s_ca_hbreak, s_ch_hbreak, cmd_hbreak, ct.TCAP_STOPPED | ct.TCAP_HW_BP
+    dword 0, 0
+    // 8. watch
+    qword s_cn_watch, 0, s_ca_watch, s_ch_watch, cmd_watch, ct.TCAP_STOPPED | ct.TCAP_WATCH_W
+    dword 0, 0
+    // 9. rwatch
+    qword s_cn_rwatch, 0, s_ca_watch, s_ch_rwatch, cmd_rwatch, ct.TCAP_STOPPED | ct.TCAP_WATCH_R
+    dword 0, 0
+    // 10. awatch
+    qword s_cn_awatch, 0, s_ca_watch, s_ch_awatch, cmd_awatch, ct.TCAP_STOPPED | ct.TCAP_WATCH_RW
+    dword 0, 0
+    // 11. delete
+    qword s_cn_delete, s_cal_delete, s_ca_delete, s_ch_delete, cmd_delete, ct.TCAP_STOPPED
+    dword 0, 0
+    // 12. cond
+    qword s_cn_cond, 0, s_ca_cond, s_ch_cond, cmd_cond, ct.TCAP_STOPPED
+    dword 0, 0
+    // 13. info
+    qword s_cn_info, s_cal_info, s_ca_info, s_ch_info, cmd_info, ct.TCAP_NONE
+    dword 0, 0
+    // 14. continue
+    qword s_cn_cont, s_cal_cont, 0, s_ch_cont, cmd_cont, ct.TCAP_STOPPED | ct.TCAP_CONT
+    dword 0, 0
+    // 15. si
+    qword s_cn_si, 0, s_ca_si, s_ch_si, cmd_si, ct.TCAP_STOPPED | ct.TCAP_STEP
+    dword 0, 0
+    // 16. ni
+    qword s_cn_ni, 0, 0, s_ch_ni, cmd_ni, ct.TCAP_STOPPED | ct.TCAP_STEP
+    dword 0, 0
+    // 17. until
+    qword s_cn_until, 0, s_ca_until, s_ch_until, cmd_until, ct.TCAP_STOPPED | ct.TCAP_CONT
+    dword 0, 0
+    // 18. finish
+    qword s_cn_finish, s_cal_finish, 0, s_ch_finish, cmd_finish, ct.TCAP_STOPPED | ct.TCAP_CONT
+    dword 0, 0
+    // 19. regs
+    qword s_cn_regs, 0, s_ca_regs, s_ch_regs, cmd_regs, ct.TCAP_STOPPED | ct.TCAP_READ_REGS
+    dword 0, 0
+    // 20. xregs
+    qword s_cn_xregs, 0, 0, s_ch_xregs, cmd_xregs, ct.TCAP_STOPPED | ct.TCAP_XSTATE
+    dword 0, 0
+    // 21. x/ (prefix match)
+    qword s_cn_x, 0, s_ca_x, s_ch_x, cmd_x, ct.TCAP_STOPPED | ct.TCAP_READ_MEM
+    dword cmdt.CMD_FLAG_PREFIX, 0
+    // 22. maps
+    qword s_cn_maps, 0, 0, s_ch_maps, cmd_maps, ct.TCAP_STOPPED | ct.TCAP_MAPS
+    dword 0, 0
+    // 23. caps
+    qword s_cn_caps, 0, 0, s_ch_caps, cmd_caps, ct.TCAP_NONE
+    dword 0, 0
+    // 24. effects
+    qword s_cn_effects, 0, 0, s_ch_effects, cmd_effects, ct.TCAP_NONE
+    dword 0, 0
+    // 25. sym
+    qword s_cn_sym, 0, s_ca_sym, s_ch_sym, cmd_sym, ct.TCAP_NONE
+    dword 0, 0
+    // 26. where
+    qword s_cn_where, 0, 0, s_ch_where, cmd_where, ct.TCAP_STOPPED | ct.TCAP_READ_REGS
+    dword 0, 0
+    // 27. list
+    qword s_cn_list, s_cal_list, s_ca_list, s_ch_list, cmd_list, ct.TCAP_NONE
+    dword 0, 0
+    // 28. disas
+    qword s_cn_disas, s_cal_disas, s_ca_disas, s_ch_disas, cmd_disas, ct.TCAP_STOPPED | ct.TCAP_READ_MEM
+    dword 0, 0
+    // 29. contract
+    qword s_cn_contract, 0, s_ca_contract, s_ch_contract, cmd_contract, ct.TCAP_STOPPED | ct.TCAP_LAUNCH
+    dword 0, 0
+    // 30. thread
+    qword s_cn_thread, 0, s_ca_thread, s_ch_thread, cmd_thread, ct.TCAP_STOPPED
+    dword 0, 0
+    // 31. handle
+    qword s_cn_handle, 0, s_ca_handle, s_ch_handle, cmd_handle, ct.TCAP_NONE
+    dword 0, 0
+    // 32. eval
+    qword s_cn_eval, 0, s_ca_eval, s_ch_eval, cmd_eval, ct.TCAP_NONE
+    dword 0, 0
+    // 33. assert
+    qword s_cn_assert, 0, s_ca_assert, s_ch_assert, cmd_assert, ct.TCAP_NONE
+    dword 0, 0
+    // 34. source
+    qword s_cn_source, 0, s_ca_source, s_ch_source, cmd_source, ct.TCAP_NONE
+    dword 0, 0
+    // 35. help
+    qword s_cn_help, 0, 0, s_ch_help, cmd_help, ct.TCAP_NONE
+    dword 0, 0
+    // 36. quit
+    qword s_cn_quit, s_cal_quit, 0, s_ch_quit, cmd_quit, ct.TCAP_NONE
+    dword 0, 0
 
 align 4096
 text_end:
@@ -4221,6 +6929,7 @@ region bss, address=file_end
     g_effects:       reserve kapi.EffectEntry[kapi.MAX_EFFECTS], align=8
     g_bps:           reserve kapi.BpEntry[kapi.MAX_BREAKPOINTS], align=8
     g_threads:       reserve kapi.ThreadEntry[kapi.MAX_THREADS], align=8
+    g_range_fds:     reserve kapi.RangeFdEntry[kapi.MAX_RANGE_FDS], align=8
     g_sig_policy:    reserve u8[64], align=8
     g_xlayout:       reserve kapi.XstateLayout, align=8
     g_xstate_buf:    reserve u8[4096], align=64
@@ -4240,6 +6949,7 @@ region bss, address=file_end
     g_batch_ptrs:    reserve u64[80], align=8
     g_batch_cnt:     reserve u32, align=4
     g_quit_flag:     reserve u32, align=4
+    g_exit_code:     reserve u32, align=4
     g_kdbg_loaded:   reserve u32, align=4
     g_kdbg_explicit: reserve u32, align=4
     g_kdbg_verified: reserve u32, align=4
@@ -4248,5 +6958,15 @@ region bss, address=file_end
     g_kdbg_buf:      reserve u8[524288], align=16
     g_src_buf:       reserve u8[262144], align=16
     g_path_buf:      reserve u8[4096], align=16
+    g_target:        reserve ct.TargetHandle, align=8
+    g_native_ops:    reserve ct.TargetOps, align=8
+    g_rsp_ops:       reserve ct.TargetOps, align=8
+    g_kdp_ops:       reserve ct.TargetOps, align=8
+    g_rsp_ad:        reserve arsp.RspAdapter, align=16
+    g_kdp_ad:        reserve akdp.KdpAdapter, align=16
+    g_ks_host:       reserve ksb.KsHostCtx, align=16
+    g_ks_tmp_buf:    reserve u8[4096], align=16
+    g_cmd_reg:       reserve cmdt.CmdRegistry, align=8
+    g_cmd_refs:      reserve cmdt.CmdTableRef[cmdt.MAX_CMD_TABLES], align=8
     bss_end:         reserve u8[1], align=1
 end

@@ -19,6 +19,9 @@ import "../provenance/kdbg.asm" as kdbg
 import "../arch/x86/types.asm" as t
 import "../arch/x86/decode.asm" as x86d
 import "../arch/x86/format.asm" as x86f
+import "../arch/a64/types.asm" as a64t
+import "../arch/a64/decode.asm" as a64d
+import "../arch/a64/format.asm" as a64f
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "model.asm" as mdl
@@ -151,14 +154,6 @@ contract off_fmt_hex8
     stack_net 0
 end
 
-contract off_fmt_a64_word
-    inputs    rdi, rsi
-    outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, flags
-    stack_max 0
-    stack_net 0
-end
-
 contract off_get_summary
     inputs    rdi, rsi
     outputs   rax
@@ -171,7 +166,7 @@ contract off_get_source_row
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 416
+    stack_max 640
     stack_net 0
 end
 
@@ -296,12 +291,6 @@ off_model_vtable:
     qword 0
 
 s_hex_chars:    byte "0123456789abcdef"
-s_a64_nop:      byte "nop"
-s_a64_ret:      byte "ret"
-s_a64_svc:      byte "svc #0"
-s_a64_mov:      byte "mov x"
-s_a64_add:      byte "add x"
-s_a64_word:     byte "a64 0x"
 s_mode_off:     byte "OFFLINE KTR"
 S_MODE_OFF_LEN = 11
 s_unknown_reg:  byte "<unknown/unobserved>"
@@ -393,140 +382,6 @@ off_fmt_hex8:
     and eax, 0xF
     mov al, byte [rcx + rax]
     mov byte [rdi + 1], al
-    ret
-
-// off_fmt_a64_word(rdi=out_buf, rsi=u32 word) -> rax=len
-// Decodes common AArch64 instructions (nop, ret, svc, movz/add/raw word) cleanly.
-off_fmt_a64_word:
-    cmp esi, 0xD503201F
-    je .fa64_nop
-    cmp esi, 0xD65F03C0
-    je .fa64_ret
-    cmp esi, 0xD4000001
-    je .fa64_svc
-    // Check ADD (imm64): (word & 0xFF800000) == 0x91000000
-    mov eax, esi
-    and eax, 0xFF800000
-    cmp eax, 0x91000000
-    je .fa64_add
-    // Check MOVZ (64-bit): (word & 0xFF800000) == 0xD2800000
-    cmp eax, 0xD2800000
-    je .fa64_movz
-    // Generic fallback: "a64 0xXXXXXXXX"
-    mov byte [rdi + 0], 'a'
-    mov byte [rdi + 1], '6'
-    mov byte [rdi + 2], '4'
-    mov byte [rdi + 3], ' '
-    add rdi, 4
-    call off_fmt_hex32
-    add eax, 4
-    ret
-.fa64_nop:
-    mov byte [rdi + 0], 'n'
-    mov byte [rdi + 1], 'o'
-    mov byte [rdi + 2], 'p'
-    mov eax, 3
-    ret
-.fa64_ret:
-    mov byte [rdi + 0], 'r'
-    mov byte [rdi + 1], 'e'
-    mov byte [rdi + 2], 't'
-    mov eax, 3
-    ret
-.fa64_svc:
-    mov byte [rdi + 0], 's'
-    mov byte [rdi + 1], 'v'
-    mov byte [rdi + 2], 'c'
-    mov byte [rdi + 3], ' '
-    mov byte [rdi + 4], '#'
-    mov byte [rdi + 5], '0'
-    mov eax, 6
-    ret
-.fa64_add:
-    // add x<rd>, x<rn>, #0x<imm12>
-    mov byte [rdi + 0], 'a'
-    mov byte [rdi + 1], 'd'
-    mov byte [rdi + 2], 'd'
-    mov byte [rdi + 3], ' '
-    mov byte [rdi + 4], 'x'
-    mov eax, esi
-    and eax, 31
-    mov ecx, 5
-    cmp eax, 10
-    jb .fa64_ad1
-    mov byte [rdi + rcx], '1'
-    cmp eax, 20
-    jb .fa64_ad10
-    mov byte [rdi + rcx], '2'
-    cmp eax, 30
-    jb .fa64_ad20
-    mov byte [rdi + rcx], '3'
-    sub eax, 30
-    jmp .fa64_ad_d2
-.fa64_ad20:
-    sub eax, 20
-    jmp .fa64_ad_d2
-.fa64_ad10:
-    sub eax, 10
-.fa64_ad_d2:
-    inc ecx
-.fa64_ad1:
-    add al, '0'
-    mov byte [rdi + rcx], al
-    inc ecx
-    mov byte [rdi + rcx + 0], ','
-    mov byte [rdi + rcx + 1], ' '
-    mov byte [rdi + rcx + 2], '#'
-    add ecx, 3
-    mov r9, rcx
-    add rdi, rcx
-    shr esi, 10
-    and esi, 0xFFF
-    call off_fmt_hex32
-    add rax, r9
-    ret
-.fa64_movz:
-    // movz x<rd>, #0x<imm16>
-    mov byte [rdi + 0], 'm'
-    mov byte [rdi + 1], 'o'
-    mov byte [rdi + 2], 'v'
-    mov byte [rdi + 3], ' '
-    mov byte [rdi + 4], 'x'
-    mov eax, esi
-    and eax, 31
-    mov ecx, 5
-    cmp eax, 10
-    jb .fa64_mz1
-    mov byte [rdi + rcx], '1'
-    cmp eax, 20
-    jb .fa64_mz10
-    mov byte [rdi + rcx], '2'
-    cmp eax, 30
-    jb .fa64_mz20
-    mov byte [rdi + rcx], '3'
-    sub eax, 30
-    jmp .fa64_mz_d2
-.fa64_mz20:
-    sub eax, 20
-    jmp .fa64_mz_d2
-.fa64_mz10:
-    sub eax, 10
-.fa64_mz_d2:
-    inc ecx
-.fa64_mz1:
-    add al, '0'
-    mov byte [rdi + rcx], al
-    inc ecx
-    mov byte [rdi + rcx + 0], ','
-    mov byte [rdi + rcx + 1], ' '
-    mov byte [rdi + rcx + 2], '#'
-    add ecx, 3
-    mov r9, rcx
-    add rdi, rcx
-    shr esi, 5
-    and esi, 0xFFFF
-    call off_fmt_hex32
-    add rax, r9
     ret
 
 // off_model_init(rdi=OfflineModel*, rsi=KtrReader*, rdx=KidxReader*, rcx=ev_cache_buf, r8=ev_cache_cap)
@@ -858,7 +713,7 @@ off_get_source_row:
     mov dword [r14 + mdl.UiSourceRow.disasm_len], eax
     jmp .gsr_prov
 
-    // ---- AArch64 decode (compact native decoder for common A64 encodings) ----
+    // ---- AArch64 decode (full tools/kdb/arch/a64 decoder) ----
 .gsr_a64:
     cmp r12d, dword [rbx + OfflineModel.a64_insn_cnt]
     jae .gsr_eof
@@ -877,9 +732,18 @@ off_get_source_row:
     mov dword [r14 + mdl.UiSourceRow.insn_len], 4
     mov eax, dword [r9]
     mov dword [r14 + mdl.UiSourceRow.raw_bytes], eax
-    lea rdi, [r14 + mdl.UiSourceRow.disasm]
-    mov esi, eax
-    call off_fmt_a64_word
+    mov qword [rsp + a64t.A64DecodeCtx.bytes], r9
+    mov qword [rsp + a64t.A64DecodeCtx.avail], 4
+    mov qword [rsp + a64t.A64DecodeCtx.address], r11
+    mov qword [rsp + a64t.A64DecodeCtx.features], 0
+    mov rdi, rsp
+    lea rsi, [rsp + 32]
+    call a64d.a64_decode
+    lea rdi, [rsp + 32]
+    mov esi, a64t.A64_SYNTAX_LLVM
+    lea rdx, [r14 + mdl.UiSourceRow.disasm]
+    mov ecx, 76
+    call a64f.a64_format
     mov dword [r14 + mdl.UiSourceRow.disasm_len], eax
 
     // ---- Provenance lookup via .kdbg ----

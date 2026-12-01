@@ -1,9 +1,9 @@
  kdb TUI | OFFLINE KTR | ev=4096 | t=1000 | seq=0 | L4                                              
 ╔═Source + Disasm══════════════════════════════════════════════════════════════════════════════════╗
-║  0000401000 mov x0, #0x0000002a          ;L14     push rbp                                       ║
-║  0000401004 add x0, #0x00000001          ;L16     mov rax, rdi                                   ║
+║  0000401000 mov x0, #0x2a                ;L14     push rbp                                       ║
+║  0000401004 add x0, x0, #0x1             ;L16     mov rax, rdi                                   ║
 ║  0000401008 nop                          ;L17     add rax, rsi                                   ║
-║► 000040100c svc #0                       ;L18     mov rcx, rax                                   ║
+║► 000040100c svc #0x0                     ;L18     mov rcx, rax                                   ║
 ║  0000401010 ret                          ;L32     mov rbp, rsp                                   ║
 ║                                                                                                  ║
 ║                                                                                                  ║

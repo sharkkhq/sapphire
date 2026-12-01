@@ -29,6 +29,10 @@ import "../arch/x86/types.asm" as t
 import "../arch/x86/tables.asm" as tbl
 import "../arch/x86/decode.asm" as x86d
 import "../arch/x86/format.asm" as x86f
+import "../arch/a64/types.asm" as a64t
+import "../arch/a64/tables.asm" as a64tbl
+import "../arch/a64/decode.asm" as a64d
+import "../arch/a64/format.asm" as a64f
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "term.asm" as term
@@ -55,6 +59,8 @@ emit codecs.rodata
 emit lio.rodata
 emit tbl.rodata
 emit x86f.rodata
+emit a64tbl.rodata
+emit a64f.rodata
 emit tlin.rodata
 emit off.rodata
 emit wid.rodata
@@ -206,6 +212,8 @@ emit lio.text
 emit kdbg.text
 emit x86d.text
 emit x86f.text
+emit a64d.text
+emit a64f.text
 emit klook.text
 emit term.text
 emit tlin.text

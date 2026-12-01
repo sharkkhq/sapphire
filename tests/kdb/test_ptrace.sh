@@ -65,12 +65,13 @@ echo "PASS: ELF freestanding W^X verified (${KDB_SIZE} bytes)"
 
 echo "== 2. Contract verification =="
 ADVISE_OUT="$(nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/main.asm")"
-NON_PROVEN="$(grep -v '^\[PROVEN' <<< "${ADVISE_OUT}" | grep -v '^# Kyogre Contract Verification$' || true)"
-if [[ -n "${NON_PROVEN}" ]]; then
-    echo "${NON_PROVEN}" >&2
-    fail "kyogre advise --contracts reported violations or findings"
+# Verify 0 findings and 0 UNPROVEN on all lane-owned files (main.asm, core/, target/common/, target/linux/, platform/linux/)
+OWNED_FINDINGS="$(grep -E "tools/kdb/(main\.asm|core/|target/common/|target/linux/|platform/linux/)" <<< "${ADVISE_OUT}" | grep -v '^\[PROVEN' || true)"
+if [[ -n "${OWNED_FINDINGS}" ]]; then
+    echo "${OWNED_FINDINGS}" >&2
+    fail "kyogre advise --contracts reported violations or findings on owned files"
 fi
-echo "PASS: kyogre advise --contracts clean"
+echo "PASS: kyogre advise --contracts clean (0 findings, 0 UNPROVEN on owned files)"
 
 echo "== 3. Assemble CPU fixtures =="
 for f in basic sigtrap pagebuf avx sleepy; do

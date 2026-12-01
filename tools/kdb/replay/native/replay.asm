@@ -10,7 +10,7 @@ import "std/os/linux.asm" as linux
 import "../../target/linux/abi/ptrace_x64.asm" as pt
 import "../../target/linux/memory.asm" as tmem
 import "../../platform/linux/sys.asm" as psys
-import "io.asm" as pio
+import "../../platform/linux/io.asm" as pio
 import "../../trace/format.asm" as fmt
 import "../../trace/reader.asm" as rdr
 import "../../trace/linux_io.asm" as lio

@@ -1007,6 +1007,70 @@ test_codecs:
     lea rdi, [rel s_nl]
     call print_cstr
 
+    // Regression: high-entropy 64-bit values & alternating RLE fields in v1.2 KTR_CODEC_COLUMNAR
+    // must cleanly trigger per-block RAW fallback when uleb128_encode returns KTR_ERR_BUF_SMALL (-6).
+    mov r12, qword [rel g_ev_a]
+    mov r13, 0x123456789ABCDEF1
+    xor ebx, ebx
+.tco_hi_gen:
+    cmp ebx, 256
+    jae .tco_hi_enc
+    mov rax, r13
+    mov rcx, rax
+    shr rcx, 12
+    xor rax, rcx
+    mov rcx, rax
+    shl rcx, 25
+    xor rax, rcx
+    mov rcx, rax
+    shr rcx, 27
+    xor rax, rcx
+    mov r13, rax
+    mov rdi, rbx
+    shl rdi, 6
+    add rdi, r12
+    mov edx, ebx
+    and edx, 1
+    inc edx
+    mov word  [rdi + ev.KtrEvent.kind], dx
+    mov word  [rdi + ev.KtrEvent.evidence_flags], dx
+    mov dword [rdi + ev.KtrEvent.source_id], 1
+    mov qword [rdi + ev.KtrEvent.source_seq], rbx
+    mov qword [rdi + ev.KtrEvent.local_tick], rbx
+    mov dword [rdi + ev.KtrEvent.actor_id], edx
+    mov dword [rdi + ev.KtrEvent.addr_space_id], edx
+    mov qword [rdi + ev.KtrEvent.pc], rax
+    mov qword [rdi + ev.KtrEvent.addr], rax
+    mov qword [rdi + ev.KtrEvent.value], rax
+    mov qword [rdi + ev.KtrEvent.aux], rax
+    inc ebx
+    jmp .tco_hi_gen
+.tco_hi_enc:
+    mov rdi, qword [rel g_ev_a]
+    mov esi, 256
+    mov edx, fmt.KTR_CODEC_COLUMNAR
+    mov rcx, qword [rel g_enc_buf]
+    mov r8d, 1048576
+    call codecs.columns_encode
+    test rax, rax
+    js .tco_fail_enc
+    mov r13, rax
+    mov rdi, qword [rel g_enc_buf]
+    mov rsi, r13
+    mov edx, fmt.KTR_CODEC_COLUMNAR
+    mov ecx, 1
+    mov r8, qword [rel g_ev_b]
+    mov r9d, 256
+    call codecs.columns_decode
+    cmp rax, 256
+    jne .tco_fail_dec
+    mov rdi, qword [rel g_ev_a]
+    mov rsi, qword [rel g_ev_b]
+    mov edx, 256 * ev.KtrEvent.SIZE
+    call mem.eq
+    test rax, rax
+    jz .tco_fail_eq
+
     add rsp, 32
     pop r13
     pop r12

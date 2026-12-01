@@ -616,17 +616,18 @@ for arch in aarch64 x86; do
     cmp "$TMP/p12_${arch}_sh.bin" "$TMP/p12_${arch}_c.bin"
 done
 
-# Failing assert & re-alias rejection on self-hosted binary
+# Failing assert & same-file duplicate alias rejection on self-hosted binary
 printf 'assert 1 == 2\n' > "$TMP/bad_assert.asm"
 if "$SH" as --arch aarch64 "$TMP/bad_assert.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
     echo "FAIL: selfhost should reject failing assert"; exit 1
 fi
-cat > "$TMP/bad_realias.asm" <<'EOF'
+printf 'OTHER_V = 9\n' > "$TMP/inc_dir/other_alias.asm"
+cat > "$TMP/bad_dupalias.asm" <<'EOF'
 include once "shared.asm" as a
-include once "shared.asm" as b
+include once "other_alias.asm" as a
 EOF
-if "$SH" as --arch aarch64 -I "$TMP/inc_dir" "$TMP/bad_realias.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
-    echo "FAIL: selfhost should reject re-aliasing include once"; exit 1
+if "$SH" as --arch aarch64 -I "$TMP/inc_dir" "$TMP/bad_dupalias.asm" -o "$TMP/bad.bin" 2>"$TMP/err"; then
+    echo "FAIL: selfhost should reject duplicate alias for distinct files in one file"; exit 1
 fi
 echo "PASS: Phase 1 & 2 (-I, -D, include once/as, if_arch/if_const, struct, enum, assert) match C17 byte-for-byte!"
 

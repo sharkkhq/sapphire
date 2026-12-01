@@ -1071,8 +1071,9 @@ parse_struct_decl:
     mov x0, x24
     bl core.is_reserved
     cbnz x0, .err_hdr
-    mov x0, x24
-    bl core.find_mod_by_name
+    ldr x0, [sp, 96]
+    mov x1, x24
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.ge .err_hdr
 
@@ -1320,9 +1321,10 @@ parse_struct_decl:
     ldr x8, [x21]
     add x8, x8, 2
     str x8, [x21]
-    ldr x0, [sp], 16            // mod name
+    ldr x1, [sp], 16            // mod name
     str x12, [sp, -16]!
-    bl core.find_mod_by_name
+    ldr x0, [sp, 96 + 16]       // current mod
+    bl core.find_mod_in_scope
     ldr x10, [sp], 16
     mov x11, x0
     cmp x11, 0
@@ -1622,8 +1624,9 @@ parse_enum_decl:
     mov x0, x23
     bl core.is_reserved
     cbnz x0, .err_hdr
-    mov x0, x23
-    bl core.find_mod_by_name
+    ldr x0, [sp, 96]
+    mov x1, x23
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.ge .err_hdr
     mov x0, x19
@@ -2402,8 +2405,9 @@ parse_reserve_type:
     cmp x5, kyogre.TOK_IDENT
     b.ne .prt_fail
     ldr x7, [x0, kyogre.TK_TEXT]
-    mov x0, x25
-    bl core.find_mod_by_name
+    mov x0, x23
+    mov x1, x25
+    bl core.find_mod_in_scope
     mov x6, x0
     add x4, x4, 2
     str x4, [x21]

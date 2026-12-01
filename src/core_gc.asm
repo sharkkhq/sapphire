@@ -924,8 +924,9 @@ walk_expr:
     b .we_ret
 
 .we_qual:
-    ldr x0, [x19, kyogre.EX_A]
-    bl core.find_mod_by_name
+    mov x0, x20
+    ldr x1, [x19, kyogre.EX_A]
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.lt .we_qual_loc
     ldr x1, [x19, kyogre.EX_B]

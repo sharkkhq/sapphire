@@ -25,7 +25,7 @@ import "../trace/reader.asm" as rdr
 import "../trace/linux_io.asm" as lio
 import "native/abi.asm" as abi
 import "native/sys.asm" as rsys
-import "native/io.asm" as pio
+import "../platform/linux/io.asm" as pio
 import "native/mem.asm" as rmem
 import "native/perf.asm" as perf
 import "native/syscalls.asm" as sc
