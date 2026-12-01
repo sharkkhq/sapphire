@@ -47,6 +47,13 @@ if_arch x86_64
         stack_max 4928
         stack_net 0
     end
+    contract rr_emit_blob_chunk
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4800
+        stack_net 0
+    end
 end
 
 region rodata, align=8
@@ -310,7 +317,10 @@ if_arch x86_64
         cmp rcx, abi.RrRecordHdr.SIZE
         jb .re_cp_hdr
 
-        // Append mem_len bytes from mem_buf into pack_buf + 288
+        // Append mem_len bytes from mem_buf into pack_buf + 288 (unless RR_FLAG_MEM_STREAMED!)
+        xor r8d, r8d
+        test dword [r12 + abi.RrRecordHdr.flags], abi.RR_FLAG_MEM_STREAMED
+        jnz .re_write_meta
         mov r8, qword [r12 + abi.RrRecordHdr.mem_len]
         xor ecx, ecx
     .re_cp_mem:
@@ -336,6 +346,15 @@ if_arch x86_64
         pop r13
         pop r12
         pop rbx
+        ret
+
+    // rr_emit_blob_chunk(writer=rdi, data_ptr=rsi, data_len=rdx) -> rax=0 or err
+    rr_emit_blob_chunk:
+        mov r8, rdx
+        mov rcx, rsi
+        mov esi, fmt.KTR_CHUNK_BLOB
+        mov edx, 1
+        call wr.ktr_writer_write_meta
         ret
 end
 end
