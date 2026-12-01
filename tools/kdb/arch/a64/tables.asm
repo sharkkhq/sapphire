@@ -1293,7 +1293,9 @@ MN_LDNF1D        = 1286
 MN_LDNF1SB       = 1287
 MN_LDNF1SH       = 1288
 MN_LDNF1SW       = 1289
-MN_COUNT         = 1290
+MN_FCMLE         = 1290
+MN_FCMLT         = 1291
+MN_COUNT         = 1292
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1414,6 +1416,7 @@ region rodata
         word 8514, 8519, 8525, 8531, 8535, 8539, 8545, 8551, 8556, 8561, 8567, 8573
         word 8579, 8585, 8591, 8597, 8603, 8609, 8615, 8621, 8627
         word 8633, 8641, 8649, 8657, 8664, 8671, 8678, 8685, 8693, 8701
+        word 8709, 8715
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1634,6 +1637,7 @@ region rodata
         byte "cmple", 0, "cmplo", 0, "cmpls", 0
         byte "ldff1sb", 0, "ldff1sh", 0, "ldff1sw", 0, "ldnf1b", 0, "ldnf1h", 0, "ldnf1w", 0
         byte "ldnf1d", 0, "ldnf1sb", 0, "ldnf1sh", 0, "ldnf1sw", 0
+        byte "fcmle", 0, "fcmlt", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0
