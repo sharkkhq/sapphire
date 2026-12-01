@@ -70,6 +70,7 @@ check_entry "tools/kdb/trace/test_driver.asm"        --arch x86 --abi sysv_x64 -
 check_entry "tools/kdb/decode/test_driver.asm"       --arch x86 --abi sysv_x64 -I "$ROOT" -I "$SCRATCH" "$ROOT/tools/kdb/decode/test_driver.asm"
 check_entry "tests/kdb/fixtures/a64dec/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/a64dec/harness.asm"
 check_entry "tests/kdb/fixtures/x86dec/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/x86dec/harness.asm"
+check_entry "tests/kdb/fixtures/gpuisa/harness.asm"  --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tests/kdb/fixtures/gpuisa/harness.asm"
 
 # Bare-metal stub images (x86-64, x86-32, x86-16, AArch64)
 check_entry "tests/kdb/fixtures/bare/stubs/x64_image.asm"    --arch x86 -I "$ROOT" "$ROOT/tests/kdb/fixtures/bare/stubs/x64_image.asm"

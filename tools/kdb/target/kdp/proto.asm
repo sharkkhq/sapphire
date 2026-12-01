@@ -33,6 +33,8 @@ KDP_MSG_READ_MEM    = 0x0012
 KDP_MSG_WRITE_MEM   = 0x0013
 KDP_MSG_CORE_INFO   = 0x0014
 KDP_MSG_SELECT_CORE = 0x0015
+KDP_MSG_BULK_READ   = 0x0016
+KDP_MSG_BULK_WRITE  = 0x0017
 
 KDP_MSG_BP_SET      = 0x0020
 KDP_MSG_BP_CLEAR    = 0x0021
@@ -101,6 +103,18 @@ KDP_BANK_FP            = 1
 KDP_BANK_XSTATE        = 1
 KDP_BANK_SVE           = 2
 KDP_BANK_XSTATE_LAYOUT = 3
+KDP_BANK_SME           = 4
+KDP_BANK_ZA            = 5
+KDP_BANK_ZT0           = 6
+
+// ---- Bulk Transfer Constants ----
+KDP_BULK_KIND_REGS     = 0
+KDP_BULK_KIND_MEM      = 1
+KDP_BULK_FLAG_MORE     = 0x0001
+KDP_BULK_FLAG_LAST     = 0x0002
+KDP_BULK_FLAG_FAULT    = 0x0004
+KDP_BULK_READ_HDR_SZ   = 32
+KDP_BULK_WRITE_HDR_SZ  = 40
 
 // ---- Capability TLV Tags ----
 KDP_TLV_MANDATORY        = 0x8000
@@ -118,7 +132,8 @@ KDP_TLV_SMP_CORES        = 0x000B
 KDP_TLV_KSP1_COND        = 0x000C
 KDP_TLV_IRQ_HALT         = 0x000D
 KDP_TLV_X86_MODES        = 0x000E
-KDP_TLV_MAX_KNOWN        = 0x000E
+KDP_TLV_BULK_XFER        = 0x000F
+KDP_TLV_MAX_KNOWN        = 0x000F
 
 // ---- Fixed 40-Byte Wire Header ----
 struct KdpHeader
@@ -183,3 +198,48 @@ struct KdpCoreInfo
     cond_saved_rt: u64          // +24 cumulative KSP1 false-predicate round-trips saved
 end
 assert KdpCoreInfo.SIZE == 32
+
+// ---- Chunked Bulk Transfer Payload Headers ----
+struct KdpBulkReadReq
+    stop_gen:      u64          // +0
+    target_kind:   u32          // +8  0=KDP_BULK_KIND_REGS, 1=KDP_BULK_KIND_MEM
+    bank_or_space: u32          // +12 KDP_BANK_* or address space
+    base_addr:     u64          // +16 0 for regs, base address for mem
+    offset:        u32          // +24 byte offset (resumable)
+    max_len:       u32          // +28 max chunk bytes requested
+    chunk_seq:     u32          // +32 client chunk sequence index (echoed)
+    flags:         u32          // +36 reserved (0)
+end
+assert KdpBulkReadReq.SIZE == 40
+
+struct KdpBulkReadRep
+    stop_gen:      u64          // +0
+    total_bytes:   u32          // +8  total byte size of bank or mem transfer
+    offset:        u32          // +12 starting byte offset of this chunk
+    chunk_len:     u32          // +16 actual bytes following in data[]
+    chunk_seq:     u32          // +20 echoed chunk sequence index
+    flags:         u32          // +24 KDP_BULK_FLAG_*
+    status:        u32          // +28 KDP_OK or KDP_ERR_*
+end
+assert KdpBulkReadRep.SIZE == 32
+
+struct KdpBulkWriteReq
+    stop_gen:      u64          // +0
+    target_kind:   u32          // +8  0=KDP_BULK_KIND_REGS, 1=KDP_BULK_KIND_MEM
+    bank_or_space: u32          // +12 KDP_BANK_* or address space
+    base_addr:     u64          // +16 0 for regs, base address for mem
+    offset:        u32          // +24 byte offset (resumable)
+    chunk_len:     u32          // +28 byte count following in data[]
+    chunk_seq:     u32          // +32 client chunk sequence index (echoed)
+    flags:         u32          // +36 KDP_BULK_FLAG_*
+end
+assert KdpBulkWriteReq.SIZE == 40
+
+struct KdpBulkWriteRep
+    stop_gen:      u64          // +0
+    offset:        u32          // +8  echoed byte offset
+    written:       u32          // +12 actual bytes written
+    chunk_seq:     u32          // +16 echoed chunk sequence index
+    status:        u32          // +20 KDP_OK or KDP_ERR_*
+end
+assert KdpBulkWriteRep.SIZE == 24

@@ -30,6 +30,13 @@ A64_MMU_L1        = 0x40120000      // 4 KiB L1 page table
 A64_MMU_L2        = 0x40121000      // 4 KiB L2 page table
 A64_STUB_STACK    = 0x40180000      // Per-core SP_EL1 stacks: 0x40180000 - core_id * 0x4000
 A64_PAYLOAD_STACK = 0x401C0000      // Per-core SP_EL0 stacks: 0x401C0000 - core_id * 0x4000
+A64_SVE_BASE      = 0x40400000      // 4 * 128 KiB per-core SVE/SME/ZA/ZT0 save area (0x40400000..0x4047FFFF)
+
+// Per-core SVE/SME area offsets (inside A64_SVE_BASE + (core_id << 17))
+SVE_OFF_HDR       = 0x0000          // vl_bytes:u32, flags:u32, Z0..Z31, P0..P15, FFR (max 8744B)
+SVE_OFF_SME       = 0x3000          // svcr:u64, svl_bytes:u32, sme_flags:u32 (16B)
+SVE_OFF_ZT0       = 0x4000          // SME2 ZT0 (64B, 4KiB aligned)
+SVE_OFF_ZA        = 0x5000          // SME ZA array (SVL*SVL bytes, max 65536B, 4KiB aligned)
 
 // QEMU virt GICv3 MMIO bases
 GICD_BASE         = 0x08000000
@@ -111,6 +118,10 @@ OFF_SVE_VL          = 816           // u32
 OFF_INIT_FLAGS      = 820           // u32 (bit0=SMP, bit1=IRQ-enable)
 OFF_FAULT_FIXUP_ELR = 824           // u64
 OFF_AP_ENTRY        = 832           // u64
+OFF_SME_OK          = 840           // u32 (1 if FEAT_SME implemented)
+OFF_SME2_OK         = 844           // u32 (1 if FEAT_SME2 / ZT0 implemented)
+OFF_SME_FA64        = 848           // u32 (1 if FEAT_SME_FA64 implemented)
+OFF_SME_SVL         = 852           // u32 (streaming VL in bytes via RDSVL)
 OFF_COND_BPS        = 1024          // 8 * 264 = 2112 bytes (1024..3135)
 OFF_KDP             = 0x2000        // 14224 bytes (0x2000..0x578F)
 A64_RAM_TOTAL       = 0x6000        // 24576 bytes
@@ -643,70 +654,283 @@ if_arch aarch64
         mov  x0, #-proto.KDP_ERR_BAD_ARGS
         ret
 
-    // cb_read_regs(w0=bank, x1=dst, w2=cap) -> x0 (bytes or -KDP_ERR_*)
-    cb_read_regs:
+    // Helper: _sel_sve_ptr() -> x10 = A64_SVE_BASE + (selected_core << 17)
+    _sel_sve_ptr:
+        movz x9, #0x4010, lsl #16
+        add  x9, x9, #OFF_KDP
+        ldr  w10, [x9, #st.KdpStubState.selected_core]
+        cmp  w10, #A64_MAX_CORES
+        b.lo .ok
+        mov  w10, #0
+    .ok:
+        movz x9, #0x4040, lsl #16
+        add  x10, x9, x10, lsl #17
+        ret
+
+    // Helper: _resolve_reg_bank(w0=bank) -> x0=ptr (0 on error), w1=total_bytes (or err_code)
+    _resolve_reg_bank:
         stp  x29, x30, [sp, #-16]!
-        cbz  w0, .core                  // KDP_BANK_CORE == 0
+        cbz  w0, .b_core
         cmp  w0, #proto.KDP_BANK_FP
-        b.eq .fp
+        b.eq .b_fp
         cmp  w0, #proto.KDP_BANK_SVE
-        b.eq .sve
-        mov  x0, #-proto.KDP_ERR_BAD_ARGS
-        b    .ret
-    .core:
-        cmp  w2, #A64_CORE_BYTES
-        b.lo .too_small
+        b.eq .b_sve
+        cmp  w0, #proto.KDP_BANK_SME
+        b.eq .b_sme
+        cmp  w0, #proto.KDP_BANK_ZA
+        b.eq .b_za
+        cmp  w0, #proto.KDP_BANK_ZT0
+        b.eq .b_zt0
+        mov  x0, #0
+        mov  w1, #proto.KDP_ERR_BAD_ARGS
+        b    .done
+    .b_core:
         bl   _sel_core_ptr
-        add  x3, x10, #CORE_REGS
-        mov  w4, #A64_CORE_BYTES
-    .cp_core:
-        ldrb w5, [x3], #1
-        strb w5, [x1], #1
-        subs w4, w4, #1
-        b.ne .cp_core
-        mov  x0, #A64_CORE_BYTES
-        b    .ret
-    .fp:
-        cmp  w2, #A64_FP_BYTES
-        b.lo .too_small
+        add  x0, x10, #CORE_REGS
+        mov  w1, #A64_CORE_BYTES
+        b    .done
+    .b_fp:
         bl   _sel_core_ptr
-        add  x3, x10, #CORE_FPSIMD
-        mov  w4, #A64_FP_BYTES
-    .cp_fp:
-        ldrb w5, [x3], #1
-        strb w5, [x1], #1
-        subs w4, w4, #1
-        b.ne .cp_fp
-        mov  x0, #A64_FP_BYTES
-        b    .ret
-    .sve:
+        add  x0, x10, #CORE_FPSIMD
+        mov  w1, #A64_FP_BYTES
+        b    .done
+    .b_sve:
         movz x9, #0x4010, lsl #16
         ldr  w4, [x9, #OFF_SVE_OK]
-        cbz  w4, .no_sve
-        cmp  w2, #A64_SVE_BYTES
-        b.lo .too_small
-        ldr  w4, [x9, #OFF_SVE_VL]
-        str  w4, [x1, #0]
-        mov  w4, #1
-        str  w4, [x1, #4]
-        add  x1, x1, #8
-        bl   _sel_core_ptr
-        add  x3, x10, #CORE_FPSIMD      // at VL=16B, Z0..Z31 alias Q0..Q31
-        mov  w4, #512
-    .cp_sve:
-        ldrb w5, [x3], #1
-        strb w5, [x1], #1
-        subs w4, w4, #1
-        b.ne .cp_sve
-        mov  x0, #A64_SVE_BYTES
+        cbz  w4, .unsup
+        bl   _sel_sve_ptr
+        ldr  w2, [x10, #0]              // active vl_bytes
+        cbnz w2, .sve_sz
+        movz x9, #0x4010, lsl #16
+        ldr  w2, [x9, #OFF_SVE_VL]
+    .sve_sz:
+        // total = 8 + 32*vl + 16*(vl/8) + (vl/8) = 8 + (vl<<5) + (vl<<1) + (vl>>3)
+        mov  w1, #8
+        add  w1, w1, w2, lsl #5
+        add  w1, w1, w2, lsl #1
+        add  w1, w1, w2, lsr #3
+        mov  x0, x10
+        b    .done
+    .b_sme:
+        movz x9, #0x4010, lsl #16
+        ldr  w4, [x9, #OFF_SME_OK]
+        cbz  w4, .unsup
+        bl   _sel_sve_ptr
+        add  x0, x10, #SVE_OFF_SME
+        mov  w1, #16
+        b    .done
+    .b_za:
+        movz x9, #0x4010, lsl #16
+        ldr  w4, [x9, #OFF_SME_OK]
+        cbz  w4, .unsup
+        bl   _sel_sve_ptr
+        ldr  x4, [x10, #SVE_OFF_SME]    // svcr
+        tst  x4, #2                     // SVCR.ZA
+        b.eq .unsup
+        movz x9, #0x4010, lsl #16
+        ldr  w2, [x9, #OFF_SME_SVL]
+        mul  w1, w2, w2                 // SVL * SVL
+        add  x0, x10, #SVE_OFF_ZA
+        b    .done
+    .b_zt0:
+        movz x9, #0x4010, lsl #16
+        ldr  w4, [x9, #OFF_SME2_OK]
+        cbz  w4, .unsup
+        bl   _sel_sve_ptr
+        ldr  x4, [x10, #SVE_OFF_SME]    // svcr
+        tst  x4, #2                     // SVCR.ZA
+        b.eq .unsup
+        add  x0, x10, #SVE_OFF_ZT0
+        mov  w1, #64
+        b    .done
+    .unsup:
+        mov  x0, #0
+        mov  w1, #proto.KDP_ERR_UNSUP_CAP
+    .done:
+        ldp  x29, x30, [sp], #16
+        ret
+
+    // Helper: _sync_z_to_fpsimd(x0=core_sve, x1=core_ctx) — mirror low 128b of Z0..Z31 -> Q0..Q31
+    _sync_z_to_fpsimd:
+        ldr  w2, [x0, #0]               // vl_bytes
+        cbz  w2, .done
+        add  x3, x0, #8                 // Z0
+        add  x4, x1, #CORE_FPSIMD
+        mov  w5, #32
+    .lp:
+        ldp  x6, x7, [x3]
+        stp  x6, x7, [x4], #16
+        add  x3, x3, x2
+        subs w5, w5, #1
+        b.ne .lp
+    .done:
+        ret
+
+    // cb_read_regs(w0=bank, x1=dst, w2=cap) -> x0 (bytes or -KDP_ERR_*)
+    cb_read_regs:
+        stp  x29, x30, [sp, #-32]!
+        stp  x19, x20, [sp, #16]
+        mov  x19, x1                    // dst
+        mov  w20, w2                    // cap
+        bl   _resolve_reg_bank          // x0=ptr, w1=total_or_err
+        cbz  x0, .err
+        cmp  w1, w20
+        b.hi .too_small
+        mov  w3, w1
+        mov  x4, x0
+        mov  x5, x19
+        cbz  w3, .cp_done
+    .cp:
+        ldrb w6, [x4], #1
+        strb w6, [x5], #1
+        subs w3, w3, #1
+        b.ne .cp
+    .cp_done:
+        mov  w0, w1
         b    .ret
-    .no_sve:
-        mov  x0, #-proto.KDP_ERR_UNSUP_CAP
+    .err:
+        neg  x0, x1
         b    .ret
     .too_small:
         mov  x0, #-proto.KDP_ERR_BAD_LEN
     .ret:
-        ldp  x29, x30, [sp], #16
+        ldp  x19, x20, [sp, #16]
+        ldp  x29, x30, [sp], #32
+        ret
+
+    // cb_bulk_read_regs(w0=bank, w1=offset, x2=dst, w3=cap, x4=out_total) -> x0 (chunk_len or -err)
+    cb_bulk_read_regs:
+        stp  x29, x30, [sp, #-48]!
+        stp  x19, x20, [sp, #16]
+        stp  x21, x22, [sp, #32]
+        mov  w19, w1                    // offset
+        mov  x20, x2                    // dst
+        mov  w21, w3                    // cap
+        mov  x22, x4                    // out_total
+        bl   _resolve_reg_bank          // x0=ptr, w1=total_or_err
+        cbz  x0, .err
+        str  w1, [x22]                  // *out_total = total
+        cmp  w19, w1
+        b.hs .eof
+        sub  w2, w1, w19                // rem = total - offset
+        cmp  w2, w21
+        csel w2, w2, w21, ls            // n = min(rem, cap)
+        add  x3, x0, x19                // src = ptr + offset
+        mov  x4, x20                    // dst
+        mov  w5, w2
+        cbz  w5, .done_n
+    .cp:
+        ldrb w6, [x3], #1
+        strb w6, [x4], #1
+        subs w5, w5, #1
+        b.ne .cp
+    .done_n:
+        mov  w0, w2
+        b    .ret
+    .eof:
+        mov  x0, #0
+        b    .ret
+    .err:
+        neg  x0, x1
+    .ret:
+        ldp  x21, x22, [sp, #32]
+        ldp  x19, x20, [sp, #16]
+        ldp  x29, x30, [sp], #48
+        ret
+
+    // cb_bulk_write_regs(w0=bank, w1=offset, x2=src, w3=len) -> x0 (written or -err)
+    cb_bulk_write_regs:
+        stp  x29, x30, [sp, #-48]!
+        stp  x19, x20, [sp, #16]
+        stp  x21, x22, [sp, #32]
+        mov  w19, w0                    // bank
+        mov  w20, w1                    // offset
+        mov  x21, x2                    // src
+        mov  w22, w3                    // len
+        bl   _resolve_reg_bank          // x0=ptr, w1=total_or_err
+        cbz  x0, .err
+        add  w4, w20, w22
+        cmp  w4, w1
+        b.hi .bad_len
+        cmp  w19, #proto.KDP_BANK_SME
+        b.eq .wr_sme
+        // Copy bytes (for KDP_BANK_SVE, skip read-only header bytes 0..7)
+        mov  w5, #0
+    .lp:
+        cmp  w5, w22
+        b.hs .after_cp
+        add  w6, w20, w5                // cur_off
+        cmp  w19, #proto.KDP_BANK_SVE
+        b.ne .do_st
+        cmp  w6, #8
+        b.lo .skip_b
+    .do_st:
+        ldrb w7, [x21, x5]
+        strb w7, [x0, x6]
+    .skip_b:
+        add  w5, w5, #1
+        b    .lp
+    .after_cp:
+        cmp  w19, #proto.KDP_BANK_SVE
+        b.ne .chk_fp
+        // Re-sync low 128b of Z0..Z31 -> CORE_FPSIMD
+        mov  x4, x0
+        bl   _sel_core_ptr
+        mov  x0, x4
+        mov  x1, x10
+        bl   _sync_z_to_fpsimd
+        b    .ok
+    .chk_fp:
+        cmp  w19, #proto.KDP_BANK_FP
+        b.ne .ok
+        movz x9, #0x4010, lsl #16
+        ldr  w4, [x9, #OFF_SVE_OK]
+        cbz  w4, .ok
+        bl   _sel_sve_ptr
+        ldr  w2, [x10, #0]              // vl
+        cbz  w2, .ok
+        add  x3, x10, #8                // Z0
+        bl   _sel_core_ptr
+        add  x4, x10, #CORE_FPSIMD
+        mov  w5, #32
+    .fp2z:
+        ldp  x6, x7, [x4], #16
+        stp  x6, x7, [x3]
+        add  x3, x3, x2
+        subs w5, w5, #1
+        b.ne .fp2z
+        b    .ok
+    .wr_sme:
+        // Allow writing svcr (offset 0, len >= 8); mask to bits [1:0] (SM, ZA)
+        cbnz w20, .ok
+        cmp  w22, #8
+        b.lo .bad_len
+        ldr  x4, [x21]
+        and  x4, x4, #3
+        str  x4, [x0, #0]
+        // Update sme_flags bits 3 (ZA active) and 4 (ZT0 active)
+        ldr  w5, [x0, #12]
+        bic  w5, w5, #0x18
+        tst  x4, #2
+        b.eq .sme_fl_st
+        orr  w5, w5, #8
+        tst  w5, #2                     // SME2 present?
+        b.eq .sme_fl_st
+        orr  w5, w5, #16
+    .sme_fl_st:
+        str  w5, [x0, #12]
+    .ok:
+        mov  w0, w22
+        b    .ret
+    .bad_len:
+        mov  x0, #-proto.KDP_ERR_BAD_LEN
+        b    .ret
+    .err:
+        neg  x0, x1
+    .ret:
+        ldp  x21, x22, [sp, #32]
+        ldp  x19, x20, [sp, #16]
+        ldp  x29, x30, [sp], #48
         ret
 
     // cb_write_regs(w0=bank, x1=pairs, w2=count) -> x0 (written or -KDP_ERR_*)
@@ -739,7 +963,7 @@ if_arch aarch64
         mov  w3, #0
     .lp_f:
         cmp  w3, w2
-        b.hs .done
+        b.hs .fp_sync
         ldr  w4, [x1, #0]               // byte offset (8-byte aligned)
         tst  w4, #7
         b.ne .bad
@@ -751,6 +975,23 @@ if_arch aarch64
         add  x1, x1, #16
         add  w3, w3, #1
         b    .lp_f
+    .fp_sync:
+        // Mirror Q0..Q31 into low 128b of Z0..Z31 when SVE is active
+        mov  x12, x9                    // preserve CORE_FPSIMD across _sel_sve_ptr
+        movz x11, #0x4010, lsl #16
+        ldr  w4, [x11, #OFF_SVE_OK]
+        cbz  w4, .done
+        bl   _sel_sve_ptr
+        ldr  w4, [x10, #0]              // vl_bytes
+        cbz  w4, .done
+        add  x11, x10, #8               // Z0
+        mov  w5, #32
+    .lp_fs:
+        ldp  x6, x7, [x12], #16
+        stp  x6, x7, [x11]
+        add  x11, x11, x4
+        subs w5, w5, #1
+        b.ne .lp_fs
     .done:
         mov  x0, x3
         b    .ret
@@ -1301,28 +1542,10 @@ if_arch aarch64
         mrs  x2, far_el1
         str  x2, [x23, #CORE_LAST_FAR]
 
-        // Save FULL FP/SIMD Q0..Q31 + FPCR + FPSR
-        add  x1, x23, #CORE_FPSIMD
-        stp  q0,  q1,  [x1, #0]
-        stp  q2,  q3,  [x1, #32]
-        stp  q4,  q5,  [x1, #64]
-        stp  q6,  q7,  [x1, #96]
-        stp  q8,  q9,  [x1, #128]
-        stp  q10, q11, [x1, #160]
-        stp  q12, q13, [x1, #192]
-        stp  q14, q15, [x1, #224]
-        stp  q16, q17, [x1, #256]
-        stp  q18, q19, [x1, #288]
-        stp  q20, q21, [x1, #320]
-        stp  q22, q23, [x1, #352]
-        stp  q24, q25, [x1, #384]
-        stp  q26, q27, [x1, #416]
-        stp  q28, q29, [x1, #448]
-        stp  q30, q31, [x1, #480]
-        mrs  x2, fpcr
-        str  x2, [x1, #512]
-        mrs  x2, fpsr
-        str  x2, [x1, #520]
+        // Save FULL FP/SIMD + SVE/SME/ZA/ZT0 state for this core
+        mov  w0, w24
+        mov  x1, x23
+        bl   _save_sve_sme
 
         movz x19, #0x4010, lsl #16
 
@@ -1803,28 +2026,10 @@ if_arch aarch64
         str  x2, [x23, #CORE_REGS + REG_PSTATE]
 
     _do_eret_regs:
-        // Restore FULL FP/SIMD Q0..Q31 + FPCR + FPSR
-        add  x1, x23, #CORE_FPSIMD
-        ldp  q0,  q1,  [x1, #0]
-        ldp  q2,  q3,  [x1, #32]
-        ldp  q4,  q5,  [x1, #64]
-        ldp  q6,  q7,  [x1, #96]
-        ldp  q8,  q9,  [x1, #128]
-        ldp  q10, q11, [x1, #160]
-        ldp  q12, q13, [x1, #192]
-        ldp  q14, q15, [x1, #224]
-        ldp  q16, q17, [x1, #256]
-        ldp  q18, q19, [x1, #288]
-        ldp  q20, q21, [x1, #320]
-        ldp  q22, q23, [x1, #352]
-        ldp  q24, q25, [x1, #384]
-        ldp  q26, q27, [x1, #416]
-        ldp  q28, q29, [x1, #448]
-        ldp  q30, q31, [x1, #480]
-        ldr  x2, [x1, #512]
-        msr  fpcr, x2
-        ldr  x2, [x1, #520]
-        msr  fpsr, x2
+        // Restore FULL FP/SIMD + SVE/SME/ZA/ZT0 state for this core
+        mov  w0, w24
+        mov  x1, x23
+        bl   _restore_sve_sme
 
         // Restore SP_EL0, ELR_EL1, SPSR_EL1
         add  x1, x23, #CORE_REGS
@@ -1965,6 +2170,220 @@ if_arch aarch64
         isb
         ret
 
+    // ---- Full SVE/SME/SME2 Save & Restore Helpers (any VL/SVL: 128..2048 bits) ----
+    // _save_sve_sme(w0=core_id, x1=core_ctx)
+    _save_sve_sme:
+        add  x8, x1, #CORE_FPSIMD
+        mrs  x2, fpcr
+        str  x2, [x8, #512]
+        mrs  x2, fpsr
+        str  x2, [x8, #520]
+
+        movz x9, #0x4010, lsl #16
+        ldr  w2, [x9, #OFF_SVE_OK]
+        cbnz w2, .save_sve
+        // Fallback: pure FPSIMD (Q0..Q31)
+        stp  q0,  q1,  [x8, #0]
+        stp  q2,  q3,  [x8, #32]
+        stp  q4,  q5,  [x8, #64]
+        stp  q6,  q7,  [x8, #96]
+        stp  q8,  q9,  [x8, #128]
+        stp  q10, q11, [x8, #160]
+        stp  q12, q13, [x8, #192]
+        stp  q14, q15, [x8, #224]
+        stp  q16, q17, [x8, #256]
+        stp  q18, q19, [x8, #288]
+        stp  q20, q21, [x8, #320]
+        stp  q22, q23, [x8, #352]
+        stp  q24, q25, [x8, #384]
+        stp  q26, q27, [x8, #416]
+        stp  q28, q29, [x8, #448]
+        stp  q30, q31, [x8, #480]
+        ret
+
+    .save_sve:
+        movz x10, #0x4040, lsl #16
+        add  x10, x10, x0, lsl #17      // x10 = core_sve
+        mov  x4, #0                     // default svcr = 0
+        ldr  w5, [x9, #OFF_SME_OK]
+        cbz  w5, .no_rd_svcr
+        mrs  x4, S3_3_C4_C2_2           // SVCR
+    .no_rd_svcr:
+        dword 0x04BF5022                // rdvl x2, #1 (active VL in bytes)
+        str  w2, [x10, #0]              // vl_bytes
+        mov  w3, #1                     // flags: bit0 = SVE valid
+        tst  x4, #1                     // SVCR.SM?
+        b.eq .ffr_ok
+        orr  w3, w3, #2                 // bit1 = streaming mode
+        ldr  w6, [x9, #OFF_SME_FA64]
+        cbz  w6, .st_fl
+    .ffr_ok:
+        orr  w3, w3, #4                 // bit2 = FFR valid
+    .st_fl:
+        str  w3, [x10, #4]
+
+        // Store Z0..Z31 at [x10 + 8]
+        add  x11, x10, #8
+        dword 0xE5804160, 0xE5804561, 0xE5804962, 0xE5804D63, 0xE5805164, 0xE5805565, 0xE5805966, 0xE5805D67
+        dword 0xE5814168, 0xE5814569, 0xE581496A, 0xE5814D6B, 0xE581516C, 0xE581556D, 0xE581596E, 0xE5815D6F
+        dword 0xE5824170, 0xE5824571, 0xE5824972, 0xE5824D73, 0xE5825174, 0xE5825575, 0xE5825976, 0xE5825D77
+        dword 0xE5834178, 0xE5834579, 0xE583497A, 0xE5834D7B, 0xE583517C, 0xE583557D, 0xE583597E, 0xE5835D7F
+
+        // Sync low 128b of Z0..Z31 -> CORE_FPSIMD (x8)
+        mov  x12, x11
+        mov  x13, x8
+        mov  w6, #32
+    .z2fp:
+        ldp  x14, x15, [x12]
+        stp  x14, x15, [x13], #16
+        add  x12, x12, x2
+        subs w6, w6, #1
+        b.ne .z2fp
+
+        // Store P0..P15 at [x10 + 8 + 32*vl]
+        add  x11, x11, x2, lsl #5
+        dword 0xE5800160, 0xE5800561, 0xE5800962, 0xE5800D63, 0xE5801164, 0xE5801565, 0xE5801966, 0xE5801D67
+        dword 0xE5810168, 0xE5810569, 0xE581096A, 0xE5810D6B, 0xE581116C, 0xE581156D, 0xE581196E, 0xE5811D6F
+
+        // Store FFR at [x10 + 8 + 34*vl]
+        add  x11, x11, x2, lsl #1
+        tst  w3, #4
+        b.eq .zero_ffr
+        dword 0x2519F000                // rdffr p0.b
+        dword 0xE5800160                // str p0, [x11]
+        b    .save_sme
+    .zero_ffr:
+        lsr  w6, w2, #3
+    .zf_lp:
+        strb wzr, [x11], #1
+        subs w6, w6, #1
+        b.ne .zf_lp
+
+    .save_sme:
+        cbz  w5, .done
+        add  x14, x10, #SVE_OFF_SME
+        str  x4, [x14, #0]              // svcr
+        ldr  w6, [x9, #OFF_SME_SVL]
+        str  w6, [x14, #8]              // svl_bytes
+        mov  w7, #1                     // bit0 = SME present
+        ldr  w12, [x9, #OFF_SME2_OK]
+        cbz  w12, .no_s2_fl
+        orr  w7, w7, #2
+    .no_s2_fl:
+        ldr  w13, [x9, #OFF_SME_FA64]
+        cbz  w13, .no_fa_fl
+        orr  w7, w7, #4
+    .no_fa_fl:
+        tst  x4, #2                     // SVCR.ZA?
+        b.eq .st_sme_fl
+        orr  w7, w7, #8                 // bit3 = ZA active
+        cbz  w12, .st_sme_fl
+        orr  w7, w7, #16                // bit4 = ZT0 active
+    .st_sme_fl:
+        str  w7, [x14, #12]
+        tst  x4, #2
+        b.eq .done
+        // Save ZA array (svl rows of svl bytes) into [x10 + SVE_OFF_ZA]
+        add  x11, x10, #SVE_OFF_ZA
+        mov  w12, #0
+    .za_sv:
+        dword 0xE1200160                // str za[w12, #0], [x11]
+        add  x11, x11, x6
+        add  w12, w12, #1
+        cmp  w12, w6
+        b.lo .za_sv
+        // Save SME2 ZT0 (64 bytes) if supported
+        ldr  w12, [x9, #OFF_SME2_OK]
+        cbz  w12, .done
+        add  x11, x10, #SVE_OFF_ZT0
+        dword 0xE13F8160                // str zt0, [x11]
+    .done:
+        ret
+
+    // _restore_sve_sme(w0=core_id, x1=core_ctx)
+    _restore_sve_sme:
+        add  x8, x1, #CORE_FPSIMD
+        movz x9, #0x4010, lsl #16
+        ldr  w2, [x9, #OFF_SVE_OK]
+        cbnz w2, .rest_sve
+        // Fallback: pure FPSIMD
+        ldp  q0,  q1,  [x8, #0]
+        ldp  q2,  q3,  [x8, #32]
+        ldp  q4,  q5,  [x8, #64]
+        ldp  q6,  q7,  [x8, #96]
+        ldp  q8,  q9,  [x8, #128]
+        ldp  q10, q11, [x8, #160]
+        ldp  q12, q13, [x8, #192]
+        ldp  q14, q15, [x8, #224]
+        ldp  q16, q17, [x8, #256]
+        ldp  q18, q19, [x8, #288]
+        ldp  q20, q21, [x8, #320]
+        ldp  q22, q23, [x8, #352]
+        ldp  q24, q25, [x8, #384]
+        ldp  q26, q27, [x8, #416]
+        ldp  q28, q29, [x8, #448]
+        ldp  q30, q31, [x8, #480]
+        ldr  x2, [x8, #512]
+        msr  fpcr, x2
+        ldr  x2, [x8, #520]
+        msr  fpsr, x2
+        ret
+
+    .rest_sve:
+        movz x10, #0x4040, lsl #16
+        add  x10, x10, x0, lsl #17      // x10 = core_sve
+        ldr  w5, [x9, #OFF_SME_OK]
+        cbz  w5, .rest_zpf
+        add  x14, x10, #SVE_OFF_SME
+        ldr  x4, [x14, #0]              // desired svcr
+        mrs  x5, S3_3_C4_C2_2           // current svcr
+        cmp  x4, x5
+        b.eq .svcr_ok
+        msr  S3_3_C4_C2_2, x4
+        isb
+    .svcr_ok:
+        tst  x4, #2                     // SVCR.ZA?
+        b.eq .rest_zpf
+        ldr  w6, [x9, #OFF_SME_SVL]
+        add  x11, x10, #SVE_OFF_ZA
+        mov  w12, #0
+    .za_rs:
+        dword 0xE1000160                // ldr za[w12, #0], [x11]
+        add  x11, x11, x6
+        add  w12, w12, #1
+        cmp  w12, w6
+        b.lo .za_rs
+        ldr  w12, [x9, #OFF_SME2_OK]
+        cbz  w12, .rest_zpf
+        add  x11, x10, #SVE_OFF_ZT0
+        dword 0xE11F8160                // ldr zt0, [x11]
+
+    .rest_zpf:
+        dword 0x04BF5022                // rdvl x2, #1 (active VL in current mode)
+        ldr  w3, [x10, #4]              // flags
+        tst  w3, #4                     // FFR valid?
+        b.eq .rest_p
+        add  x11, x10, #8
+        add  x11, x11, x2, lsl #5
+        add  x11, x11, x2, lsl #1
+        dword 0x85800160                // ldr p0, [x11]
+        dword 0x25289000                // wrffr p0.b
+    .rest_p:
+        add  x11, x10, #8
+        add  x11, x11, x2, lsl #5
+        dword 0x85800160, 0x85800561, 0x85800962, 0x85800D63, 0x85801164, 0x85801565, 0x85801966, 0x85801D67
+        dword 0x85810168, 0x85810569, 0x8581096A, 0x85810D6B, 0x8581116C, 0x8581156D, 0x8581196E, 0x85811D6F
+        add  x11, x10, #8
+        dword 0x85804160, 0x85804561, 0x85804962, 0x85804D63, 0x85805164, 0x85805565, 0x85805966, 0x85805D67
+        dword 0x85814168, 0x85814569, 0x8581496A, 0x85814D6B, 0x8581516C, 0x8581556D, 0x8581596E, 0x85815D6F
+        dword 0x85824170, 0x85824571, 0x85824972, 0x85824D73, 0x85825174, 0x85825575, 0x85825976, 0x85825D77
+        dword 0x85834178, 0x85834579, 0x8583497A, 0x85834D7B, 0x8583517C, 0x8583557D, 0x8583597E, 0x85835D7F
+        ldr  x2, [x8, #512]
+        msr  fpcr, x2
+        ldr  x2, [x8, #520]
+        msr  fpsr, x2
+        ret
+
     // ---- Secondary Core Entry (via PSCI CPU_ON, x0 = core_id) ----
     ap_entry_a64:
         mov  x24, x0                    // core_id (1..3)
@@ -1976,6 +2395,22 @@ if_arch aarch64
         movz x3, #0x8000, lsl #16
         msr  hcr_el2, x3
         msr  mdcr_el2, xzr
+        msr  S3_4_C1_C1_2, xzr          // CPTR_EL2 = 0 (untrap FP/SVE/SME)
+        isb
+        mrs  x3, id_aa64pfr0_el1
+        ubfx x3, x3, #32, #4
+        cbz  x3, .ap_el2_nosve
+        mov  x3, #0xF
+        msr  S3_4_C1_C2_0, x3           // ZCR_EL2.LEN = 15 (max VL)
+    .ap_el2_nosve:
+        mrs  x3, S3_0_C0_C4_1           // ID_AA64PFR1_EL1
+        ubfx x3, x3, #24, #4
+        cbz  x3, .ap_el2_nosme
+        movz x3, #0x000F
+        movk x3, #0xC000, lsl #16       // SMCR_EL2: FA64 | EZT0 | LEN=15
+        msr  S3_4_C1_C2_6, x3
+    .ap_el2_nosme:
+        isb
         mov  x3, #0x3C5
         msr  spsr_el2, x3
         adr  x3, .ap_el1
@@ -1987,19 +2422,37 @@ if_arch aarch64
         sub  x2, x2, x24, lsl #14
         mov  sp, x2
 
-        // Enable FP/SIMD (+ SVE if detected)
+        // Enable FP/SIMD (+ SVE + SME if detected)
         movz x19, #0x4010, lsl #16
         ldr  w3, [x19, #OFF_SVE_OK]
-        movz x2, #0x0030, lsl #16
-        cbz  w3, .ap_cpacr
-        movz x2, #0x0033, lsl #16
+        ldr  w4, [x19, #OFF_SME_OK]
+        movz x2, #0x0030, lsl #16       // FPEN=11
+        cbz  w3, .ap_chk_sme
+        orr  x2, x2, #0x00030000        // ZEN=11
+    .ap_chk_sme:
+        cbz  w4, .ap_cpacr
+        orr  x2, x2, #0x03000000        // SMEN=11
     .ap_cpacr:
         msr  S3_0_C1_C0_2, x2
         isb
         cbz  w3, .ap_no_zcr
-        msr  S3_0_C1_C2_0, xzr          // ZCR_EL1 = 0 (VL=16B)
+        mov  x2, #0xF
+        msr  S3_0_C1_C2_0, x2           // ZCR_EL1.LEN = 15 (max supported VL)
         isb
     .ap_no_zcr:
+        cbz  w4, .ap_no_smcr
+        movz x2, #0x000F
+        ldr  w5, [x19, #OFF_SME2_OK]
+        cbz  w5, .ap_no_ezt0
+        orr  x2, x2, #0x40000000        // EZT0
+    .ap_no_ezt0:
+        ldr  w5, [x19, #OFF_SME_FA64]
+        cbz  w5, .ap_set_smcr
+        orr  x2, x2, #0x80000000        // FA64
+    .ap_set_smcr:
+        msr  S3_0_C1_C2_6, x2           // SMCR_EL1
+        isb
+    .ap_no_smcr:
         bl   _enable_mmu_this_core
         adr  x2, vector_table
         msr  vbar_el1, x2
@@ -2065,6 +2518,22 @@ if_arch aarch64
         movz x3, #0x8000, lsl #16
         msr  hcr_el2, x3
         msr  mdcr_el2, xzr
+        msr  S3_4_C1_C1_2, xzr          // CPTR_EL2 = 0 (untrap FP/SVE/SME)
+        isb
+        mrs  x3, id_aa64pfr0_el1
+        ubfx x3, x3, #32, #4
+        cbz  x3, .el2_nosve
+        mov  x3, #0xF
+        msr  S3_4_C1_C2_0, x3           // ZCR_EL2.LEN = 15 (max VL)
+    .el2_nosve:
+        mrs  x3, S3_0_C0_C4_1           // ID_AA64PFR1_EL1
+        ubfx x3, x3, #24, #4
+        cbz  x3, .el2_nosme
+        movz x3, #0x000F
+        movk x3, #0xC000, lsl #16       // SMCR_EL2: FA64 | EZT0 | LEN=15
+        msr  S3_4_C1_C2_6, x3
+    .el2_nosme:
+        isb
         mov  x3, #0x3C5
         msr  spsr_el2, x3
         adr  x3, .in_el1
@@ -2075,20 +2544,51 @@ if_arch aarch64
         movz x2, #0x4018, lsl #16
         mov  sp, x2
 
-        // Probe SVE & GICv3 from ID_AA64PFR0_EL1
+        // Probe SVE, SME, SME2, FA64 & GICv3 from ID_AA64PFR0/PFR1/SMFR0
         mrs  x20, id_aa64pfr0_el1
         ubfx x21, x20, #32, #4          // SVE field
+        mrs  x10, S3_0_C0_C4_1          // ID_AA64PFR1_EL1
+        ubfx x11, x10, #24, #4          // SME field
+        mov  x12, #0                    // SME2 flag
+        mov  x13, #0                    // FA64 flag
+        mov  x14, #0                    // probed VL
+        mov  x15, #0                    // probed SVL
+
         movz x2, #0x0030, lsl #16       // CPACR_EL1.FPEN = 0b11
-        cbz  x21, .set_cpacr
-        movz x2, #0x0033, lsl #16       // FPEN | ZEN = 0b11
+        cbz  x21, .chk_sme_en
+        orr  x2, x2, #0x00030000        // ZEN = 0b11
+    .chk_sme_en:
+        cbz  x11, .set_cpacr
+        orr  x2, x2, #0x03000000        // SMEN = 0b11
     .set_cpacr:
         msr  S3_0_C1_C0_2, x2
         isb
         cbz  x21, .no_zcr
-        msr  S3_0_C1_C2_0, xzr          // ZCR_EL1 = 0 (VL=16B)
+        mov  x2, #0xF
+        msr  S3_0_C1_C2_0, x2           // ZCR_EL1.LEN = 15 (max supported VL)
         isb
+        dword 0x04BF5020                // rdvl x0, #1 -> actual max VL in bytes
+        mov  x14, x0
     .no_zcr:
-        // Zero global RAM and per-core contexts
+        cbz  x11, .no_smcr
+        mrs  x3, S3_0_C0_C4_5           // ID_AA64SMFR0_EL1
+        ubfx x4, x3, #56, #4            // SMEver (>=1 => SME2 / ZT0)
+        cmp  x4, #1
+        cset x12, hs
+        lsr  x13, x3, #63               // FA64 bit 63
+        mov  x2, #0xF                   // SMCR_EL1.LEN = 15 (max supported SVL)
+        cbz  x12, .no_ezt0
+        orr  x2, x2, #0x40000000        // EZT0 bit 30
+    .no_ezt0:
+        cbz  x13, .set_smcr
+        orr  x2, x2, #0x80000000        // FA64 bit 31
+    .set_smcr:
+        msr  S3_0_C1_C2_6, x2           // SMCR_EL1
+        isb
+        dword 0x04BF5820                // rdsvl x0, #1 -> actual max SVL in bytes
+        mov  x15, x0
+    .no_smcr:
+        // Zero global RAM, per-core contexts, and core 0 SVE/SME metadata
         movz x2, #0x4010, lsl #16
         mov  w3, #A64_RAM_TOTAL >> 3
     .zero_ram:
@@ -2113,9 +2613,32 @@ if_arch aarch64
         str  wzr, [x19, #OFF_MON_OWNER]
         cbz  x21, .no_sve_rec
         str  w2, [x19, #OFF_SVE_OK]
-        mov  w2, #16
-        str  w2, [x19, #OFF_SVE_VL]
+        str  w14, [x19, #OFF_SVE_VL]
+        // Seed core 0 SVE header for initial stop inspection
+        movz x3, #0x4040, lsl #16
+        str  w14, [x3, #0]
+        mov  w4, #5                     // SVE valid + FFR valid
+        str  w4, [x3, #4]
     .no_sve_rec:
+        cbz  x11, .no_sme_rec
+        str  w2, [x19, #OFF_SME_OK]
+        str  w12, [x19, #OFF_SME2_OK]
+        str  w13, [x19, #OFF_SME_FA64]
+        str  w15, [x19, #OFF_SME_SVL]
+        // Seed core 0 SME metadata for initial stop inspection
+        movz x3, #0x4040, lsl #16
+        add  x3, x3, #SVE_OFF_SME
+        str  xzr, [x3, #0]              // svcr = 0
+        str  w15, [x3, #8]              // svl_bytes
+        mov  w4, #1
+        cbz  x12, .sd_no_s2
+        orr  w4, w4, #2
+    .sd_no_s2:
+        cbz  x13, .sd_no_fa
+        orr  w4, w4, #4
+    .sd_no_fa:
+        str  w4, [x3, #12]
+    .no_sme_rec:
 
         // Setup identity MMU
         bl   _setup_mmu_tables
@@ -2270,6 +2793,10 @@ if_arch aarch64
         str  x2, [x8, #st.KdpStubState.fn_bp_set_cond]
         adr  x2, cb_select_core
         str  x2, [x8, #st.KdpStubState.fn_select_core]
+        adr  x2, cb_bulk_read_regs
+        str  x2, [x8, #st.KdpStubState.fn_bulk_read_regs]
+        adr  x2, cb_bulk_write_regs
+        str  x2, [x8, #st.KdpStubState.fn_bulk_write_regs]
 
         // Enter initial stop on core 0 (send_notify=0, wait for host HELLO)
         mov  w24, #0

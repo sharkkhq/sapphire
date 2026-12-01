@@ -296,6 +296,9 @@ if_arch x86_64
         mov si, proto.KDP_TLV_X86_MODES
         mov edx, dword [rbx + st.KdpStubState.x86_modes_cap]
         call _write_tlv_u32
+        mov si, proto.KDP_TLV_BULK_XFER
+        mov edx, 1
+        call _write_tlv_u32
         mov rax, rdi
         sub rax, r10
         ret
@@ -528,6 +531,10 @@ if_arch x86_64
         je .h_core_info
         cmp eax, proto.KDP_MSG_SELECT_CORE
         je .h_select_core
+        cmp eax, proto.KDP_MSG_BULK_READ
+        je .h_bulk_read
+        cmp eax, proto.KDP_MSG_BULK_WRITE
+        je .h_bulk_write
         cmp eax, proto.KDP_MSG_BP_SET
         je .h_bp_set
         cmp eax, proto.KDP_MSG_BP_CLEAR
@@ -812,6 +819,206 @@ if_arch x86_64
         mov r8, rsp
         mov r9d, 16
         call _send_frame
+        jmp .cmd_loop
+
+    // ---- BULK_READ (chunked, resumable multi-frame read on KDP_STREAM_BULK) ----
+    .h_bulk_read:
+        cmp r15d, proto.KdpBulkReadReq.SIZE
+        jb .err_bad_len_cur
+        mov rax, qword [r13 + proto.KdpBulkReadReq.stop_gen]
+        test rax, rax
+        jz .br_gen_ok
+        cmp rax, qword [rbx + st.KdpStubState.stop_gen]
+        jne .err_stale_cur
+    .br_gen_ok:
+        mov ecx, dword [r13 + proto.KdpBulkReadReq.max_len]
+        mov eax, st.KDP_STUB_MAX_FRAME - proto.KDP_BULK_READ_HDR_SZ
+        cmp ecx, eax
+        jbe .br_cap_ok
+        mov ecx, eax
+    .br_cap_ok:
+        mov eax, dword [r13 + proto.KdpBulkReadReq.target_kind]
+        test eax, eax                   // KDP_BULK_KIND_REGS == 0
+        jz .br_regs
+        cmp eax, proto.KDP_BULK_KIND_MEM
+        jne .err_bad_args_cur
+        // Memory chunk read: base_addr + offset, len = ecx
+        mov rdi, qword [r13 + proto.KdpBulkReadReq.base_addr]
+        mov eax, dword [r13 + proto.KdpBulkReadReq.offset]
+        add rdi, rax
+        lea rsi, [rbx + st.KdpStubState.rx_cobs_buf + proto.KDP_BULK_READ_HDR_SZ]
+        mov edx, ecx
+        mov dword [rsp + 0], 0          // fault_reason
+        mov rcx, rsp
+        mov rax, qword [rbx + st.KdpStubState.fn_read_mem]
+        call rax  // advise:contract st.cb_read_mem (eax = chunk_len)
+        lea r8, [rbx + st.KdpStubState.rx_cobs_buf]
+        mov rcx, qword [rbx + st.KdpStubState.stop_gen]
+        mov qword [r8 + proto.KdpBulkReadRep.stop_gen], rcx
+        mov edx, dword [r13 + proto.KdpBulkReadReq.offset]
+        mov dword [r8 + proto.KdpBulkReadRep.offset], edx
+        add edx, eax
+        mov dword [r8 + proto.KdpBulkReadRep.total_bytes], edx
+        mov dword [r8 + proto.KdpBulkReadRep.chunk_len], eax
+        mov ecx, dword [r13 + proto.KdpBulkReadReq.chunk_seq]
+        mov dword [r8 + proto.KdpBulkReadRep.chunk_seq], ecx
+        mov ecx, dword [rsp + 0]        // fault_reason
+        mov dword [r8 + proto.KdpBulkReadRep.status], ecx
+        mov edx, proto.KDP_BULK_FLAG_LAST
+        test ecx, ecx
+        jz .br_mem_send
+        or edx, proto.KDP_BULK_FLAG_FAULT
+    .br_mem_send:
+        mov dword [r8 + proto.KdpBulkReadRep.flags], edx
+        lea r9d, [eax + proto.KDP_BULK_READ_HDR_SZ]
+        mov edi, proto.KDP_MSG_BULK_READ
+        mov esi, proto.KDP_FLAG_REPLY
+        mov edx, proto.KDP_STREAM_BULK
+        mov rcx, r14
+        call _send_frame
+        jmp .cmd_loop
+
+    .br_regs:
+        mov rax, qword [rbx + st.KdpStubState.fn_bulk_read_regs]
+        test rax, rax
+        jz .br_unsup
+        mov edi, dword [r13 + proto.KdpBulkReadReq.bank_or_space]
+        mov esi, dword [r13 + proto.KdpBulkReadReq.offset]
+        lea rdx, [rbx + st.KdpStubState.rx_cobs_buf + proto.KDP_BULK_READ_HDR_SZ]
+        // ecx already holds clamped max_len
+        mov dword [rsp + 0], 0          // out_total
+        mov r8, rsp
+        call rax  // advise:contract st.cb_bulk_read_regs (rax = chunk_len or -err)
+        test rax, rax
+        js .br_err
+        lea r8, [rbx + st.KdpStubState.rx_cobs_buf]
+        mov rcx, qword [rbx + st.KdpStubState.stop_gen]
+        mov qword [r8 + proto.KdpBulkReadRep.stop_gen], rcx
+        mov edx, dword [rsp + 0]        // total_bytes
+        mov dword [r8 + proto.KdpBulkReadRep.total_bytes], edx
+        mov ecx, dword [r13 + proto.KdpBulkReadReq.offset]
+        mov dword [r8 + proto.KdpBulkReadRep.offset], ecx
+        mov dword [r8 + proto.KdpBulkReadRep.chunk_len], eax
+        mov r10d, dword [r13 + proto.KdpBulkReadReq.chunk_seq]
+        mov dword [r8 + proto.KdpBulkReadRep.chunk_seq], r10d
+        mov dword [r8 + proto.KdpBulkReadRep.status], proto.KDP_OK
+        add ecx, eax                    // offset + chunk_len
+        mov r10d, proto.KDP_BULK_FLAG_LAST
+        cmp ecx, edx
+        jae .br_reg_flags
+        mov r10d, proto.KDP_BULK_FLAG_MORE
+    .br_reg_flags:
+        mov dword [r8 + proto.KdpBulkReadRep.flags], r10d
+        lea r9d, [eax + proto.KDP_BULK_READ_HDR_SZ]
+        mov edi, proto.KDP_MSG_BULK_READ
+        mov esi, proto.KDP_FLAG_REPLY
+        mov edx, proto.KDP_STREAM_BULK
+        mov rcx, r14
+        call _send_frame
+        jmp .cmd_loop
+    .br_unsup:
+        mov edi, proto.KDP_MSG_BULK_READ
+        mov rsi, r14
+        mov edx, proto.KDP_ERR_UNSUP_CAP
+        xor ecx, ecx
+        call _send_error
+        jmp .cmd_loop
+    .br_err:
+        neg eax
+        mov edi, proto.KDP_MSG_BULK_READ
+        mov rsi, r14
+        mov edx, eax
+        xor ecx, ecx
+        call _send_error
+        jmp .cmd_loop
+
+    // ---- BULK_WRITE (chunked, resumable multi-frame write on KDP_STREAM_BULK) ----
+    .h_bulk_write:
+        cmp r15d, proto.KdpBulkWriteReq.SIZE
+        jb .err_bad_len_cur
+        mov rax, qword [r13 + proto.KdpBulkWriteReq.stop_gen]
+        test rax, rax
+        jz .bw_gen_ok
+        cmp rax, qword [rbx + st.KdpStubState.stop_gen]
+        jne .err_stale_cur
+    .bw_gen_ok:
+        mov ecx, dword [r13 + proto.KdpBulkWriteReq.chunk_len]
+        lea eax, [ecx + proto.KDP_BULK_WRITE_HDR_SZ]
+        cmp eax, r15d
+        ja .err_bad_len_cur
+        mov eax, dword [r13 + proto.KdpBulkWriteReq.target_kind]
+        test eax, eax                   // KDP_BULK_KIND_REGS == 0
+        jz .bw_regs
+        cmp eax, proto.KDP_BULK_KIND_MEM
+        jne .err_bad_args_cur
+        // Memory chunk write: base_addr + offset
+        mov rdi, qword [r13 + proto.KdpBulkWriteReq.base_addr]
+        mov eax, dword [r13 + proto.KdpBulkWriteReq.offset]
+        add rdi, rax
+        lea rsi, [r13 + proto.KDP_BULK_WRITE_HDR_SZ]
+        mov edx, ecx
+        mov dword [rsp + 24], 0         // fault_reason
+        lea rcx, [rsp + 24]
+        mov rax, qword [rbx + st.KdpStubState.fn_write_mem]
+        call rax  // advise:contract st.cb_write_mem (eax = written)
+        mov rcx, qword [rbx + st.KdpStubState.stop_gen]
+        mov qword [rsp + proto.KdpBulkWriteRep.stop_gen], rcx
+        mov ecx, dword [r13 + proto.KdpBulkWriteReq.offset]
+        mov dword [rsp + proto.KdpBulkWriteRep.offset], ecx
+        mov dword [rsp + proto.KdpBulkWriteRep.written], eax
+        mov ecx, dword [r13 + proto.KdpBulkWriteReq.chunk_seq]
+        mov dword [rsp + proto.KdpBulkWriteRep.chunk_seq], ecx
+        mov ecx, dword [rsp + 24]
+        mov dword [rsp + proto.KdpBulkWriteRep.status], ecx
+        jmp .bw_reply
+    .bw_regs:
+        mov rax, qword [rbx + st.KdpStubState.fn_bulk_write_regs]
+        test rax, rax
+        jz .bw_unsup
+        mov edi, dword [r13 + proto.KdpBulkWriteReq.bank_or_space]
+        mov esi, dword [r13 + proto.KdpBulkWriteReq.offset]
+        lea rdx, [r13 + proto.KDP_BULK_WRITE_HDR_SZ]
+        // ecx already holds chunk_len
+        call rax  // advise:contract st.cb_bulk_write_regs
+        test rax, rax
+        js .bw_err
+        mov rcx, qword [rbx + st.KdpStubState.stop_gen]
+        mov qword [rsp + proto.KdpBulkWriteRep.stop_gen], rcx
+        mov ecx, dword [r13 + proto.KdpBulkWriteReq.offset]
+        mov dword [rsp + proto.KdpBulkWriteRep.offset], ecx
+        mov dword [rsp + proto.KdpBulkWriteRep.written], eax
+        mov ecx, dword [r13 + proto.KdpBulkWriteReq.chunk_seq]
+        mov dword [rsp + proto.KdpBulkWriteRep.chunk_seq], ecx
+        mov dword [rsp + proto.KdpBulkWriteRep.status], proto.KDP_OK
+    .bw_reply:
+        mov rdi, r14
+        mov esi, proto.KDP_MSG_BULK_WRITE
+        mov edx, proto.KDP_FLAG_REPLY
+        mov rcx, rsp
+        mov r8d, proto.KdpBulkWriteRep.SIZE
+        call _cache_store
+        mov edi, proto.KDP_MSG_BULK_WRITE
+        mov esi, proto.KDP_FLAG_REPLY
+        mov edx, proto.KDP_STREAM_BULK
+        mov rcx, r14
+        mov r8, rsp
+        mov r9d, proto.KdpBulkWriteRep.SIZE
+        call _send_frame
+        jmp .cmd_loop
+    .bw_unsup:
+        mov edi, proto.KDP_MSG_BULK_WRITE
+        mov rsi, r14
+        mov edx, proto.KDP_ERR_UNSUP_CAP
+        xor ecx, ecx
+        call _send_error
+        jmp .cmd_loop
+    .bw_err:
+        neg eax
+        mov edi, proto.KDP_MSG_BULK_WRITE
+        mov rsi, r14
+        mov edx, eax
+        xor ecx, ecx
+        call _send_error
         jmp .cmd_loop
 
     // ---- BP_SET ----
@@ -1406,6 +1613,9 @@ elseif_arch aarch64
         mov w1, #proto.KDP_TLV_X86_MODES
         ldr w2, [x19, #st.KdpStubState.x86_modes_cap]
         bl  _write_tlv_u32
+        mov w1, #proto.KDP_TLV_BULK_XFER
+        mov w2, #1
+        bl  _write_tlv_u32
         sub x0, x0, x20
         ldr x20, [sp, #16]
         ldp x29, x30, [sp], #32
@@ -1634,6 +1844,10 @@ elseif_arch aarch64
         b.eq .h_core_info
         cmp w0, #proto.KDP_MSG_SELECT_CORE
         b.eq .h_select_core
+        cmp w0, #proto.KDP_MSG_BULK_READ
+        b.eq .h_bulk_read
+        cmp w0, #proto.KDP_MSG_BULK_WRITE
+        b.eq .h_bulk_write
         cmp w0, #proto.KDP_MSG_BP_SET
         b.eq .h_bp_set
         cmp w0, #proto.KDP_MSG_BP_CLEAR
@@ -1902,6 +2116,199 @@ elseif_arch aarch64
         mov x4, x24
         mov w5, #16
         bl  _send_frame
+        b   .cmd_loop
+
+    // ---- BULK_READ (AArch64) ----
+    .h_bulk_read:
+        cmp w23, #proto.KdpBulkReadReq.SIZE
+        b.lo .err_bad_len_cur
+        ldr x1, [x21, #proto.KdpBulkReadReq.stop_gen]
+        cbz x1, .br_gen_ok
+        ldr x2, [x19, #st.KdpStubState.stop_gen]
+        cmp x1, x2
+        b.ne .err_stale_cur
+    .br_gen_ok:
+        ldr w3, [x21, #proto.KdpBulkReadReq.max_len]
+        mov w4, #st.KDP_STUB_MAX_FRAME - proto.KDP_BULK_READ_HDR_SZ
+        cmp w3, w4
+        csel w3, w3, w4, ls
+        ldr w5, [x21, #proto.KdpBulkReadReq.target_kind]
+        cbz w5, .br_regs                // KDP_BULK_KIND_REGS == 0
+        cmp w5, #proto.KDP_BULK_KIND_MEM
+        b.ne .err_bad_args_cur
+        // Memory chunk read
+        ldr x0, [x21, #proto.KdpBulkReadReq.base_addr]
+        ldr w1, [x21, #proto.KdpBulkReadReq.offset]
+        add x0, x0, x1
+        add x24, x19, #st.KdpStubState.rx_cobs_buf
+        add x1, x24, #proto.KDP_BULK_READ_HDR_SZ
+        mov w2, w3
+        add x3, sp, #80
+        str wzr, [x3]
+        ldr x8, [x19, #st.KdpStubState.fn_read_mem]
+        blr x8  // advise:contract st.cb_read_mem
+        ldr x1, [x19, #st.KdpStubState.stop_gen]
+        str x1, [x24, #proto.KdpBulkReadRep.stop_gen]
+        ldr w1, [x21, #proto.KdpBulkReadReq.offset]
+        str w1, [x24, #proto.KdpBulkReadRep.offset]
+        add w2, w1, w0
+        str w2, [x24, #proto.KdpBulkReadRep.total_bytes]
+        str w0, [x24, #proto.KdpBulkReadRep.chunk_len]
+        ldr w1, [x21, #proto.KdpBulkReadReq.chunk_seq]
+        str w1, [x24, #proto.KdpBulkReadRep.chunk_seq]
+        ldr w2, [sp, #80]
+        str w2, [x24, #proto.KdpBulkReadRep.status]
+        mov w1, #proto.KDP_BULK_FLAG_LAST
+        cbz w2, .br_mem_send
+        orr w1, w1, #proto.KDP_BULK_FLAG_FAULT
+    .br_mem_send:
+        str w1, [x24, #proto.KdpBulkReadRep.flags]
+        add w5, w0, #proto.KDP_BULK_READ_HDR_SZ
+        mov w0, #proto.KDP_MSG_BULK_READ
+        mov w1, #proto.KDP_FLAG_REPLY
+        mov w2, #proto.KDP_STREAM_BULK
+        mov x3, x22
+        mov x4, x24
+        bl  _send_frame
+        b   .cmd_loop
+
+    .br_regs:
+        ldr x8, [x19, #st.KdpStubState.fn_bulk_read_regs]
+        cbz x8, .br_unsup
+        ldr w0, [x21, #proto.KdpBulkReadReq.bank_or_space]
+        ldr w1, [x21, #proto.KdpBulkReadReq.offset]
+        add x24, x19, #st.KdpStubState.rx_cobs_buf
+        add x2, x24, #proto.KDP_BULK_READ_HDR_SZ
+        // w3 already holds clamped max_len
+        add x4, sp, #80
+        str wzr, [x4]
+        blr x8  // advise:contract st.cb_bulk_read_regs
+        tbnz x0, #63, .br_err
+        ldr x1, [x19, #st.KdpStubState.stop_gen]
+        str x1, [x24, #proto.KdpBulkReadRep.stop_gen]
+        ldr w2, [sp, #80]               // total_bytes
+        str w2, [x24, #proto.KdpBulkReadRep.total_bytes]
+        ldr w1, [x21, #proto.KdpBulkReadReq.offset]
+        str w1, [x24, #proto.KdpBulkReadRep.offset]
+        str w0, [x24, #proto.KdpBulkReadRep.chunk_len]
+        ldr w3, [x21, #proto.KdpBulkReadReq.chunk_seq]
+        str w3, [x24, #proto.KdpBulkReadRep.chunk_seq]
+        str wzr, [x24, #proto.KdpBulkReadRep.status]
+        add w1, w1, w0                  // offset + chunk_len
+        mov w3, #proto.KDP_BULK_FLAG_LAST
+        cmp w1, w2
+        b.hs .br_reg_flags
+        mov w3, #proto.KDP_BULK_FLAG_MORE
+    .br_reg_flags:
+        str w3, [x24, #proto.KdpBulkReadRep.flags]
+        add w5, w0, #proto.KDP_BULK_READ_HDR_SZ
+        mov w0, #proto.KDP_MSG_BULK_READ
+        mov w1, #proto.KDP_FLAG_REPLY
+        mov w2, #proto.KDP_STREAM_BULK
+        mov x3, x22
+        mov x4, x24
+        bl  _send_frame
+        b   .cmd_loop
+    .br_unsup:
+        mov w0, #proto.KDP_MSG_BULK_READ
+        mov x1, x22
+        mov w2, #proto.KDP_ERR_UNSUP_CAP
+        mov w3, #0
+        bl  _send_error
+        b   .cmd_loop
+    .br_err:
+        neg w2, w0
+        mov w0, #proto.KDP_MSG_BULK_READ
+        mov x1, x22
+        mov w3, #0
+        bl  _send_error
+        b   .cmd_loop
+
+    // ---- BULK_WRITE (AArch64) ----
+    .h_bulk_write:
+        cmp w23, #proto.KdpBulkWriteReq.SIZE
+        b.lo .err_bad_len_cur
+        ldr x1, [x21, #proto.KdpBulkWriteReq.stop_gen]
+        cbz x1, .bw_gen_ok
+        ldr x2, [x19, #st.KdpStubState.stop_gen]
+        cmp x1, x2
+        b.ne .err_stale_cur
+    .bw_gen_ok:
+        ldr w3, [x21, #proto.KdpBulkWriteReq.chunk_len]
+        add w4, w3, #proto.KDP_BULK_WRITE_HDR_SZ
+        cmp w4, w23
+        b.hi .err_bad_len_cur
+        ldr w5, [x21, #proto.KdpBulkWriteReq.target_kind]
+        cbz w5, .bw_regs                // KDP_BULK_KIND_REGS == 0
+        cmp w5, #proto.KDP_BULK_KIND_MEM
+        b.ne .err_bad_args_cur
+        // Memory chunk write
+        ldr x0, [x21, #proto.KdpBulkWriteReq.base_addr]
+        ldr w1, [x21, #proto.KdpBulkWriteReq.offset]
+        add x0, x0, x1
+        add x1, x21, #proto.KDP_BULK_WRITE_HDR_SZ
+        mov w2, w3
+        add x3, sp, #96
+        str wzr, [x3]
+        ldr x8, [x19, #st.KdpStubState.fn_write_mem]
+        blr x8  // advise:contract st.cb_write_mem
+        add x24, sp, #64
+        ldr x1, [x19, #st.KdpStubState.stop_gen]
+        str x1, [x24, #proto.KdpBulkWriteRep.stop_gen]
+        ldr w1, [x21, #proto.KdpBulkWriteReq.offset]
+        str w1, [x24, #proto.KdpBulkWriteRep.offset]
+        str w0, [x24, #proto.KdpBulkWriteRep.written]
+        ldr w1, [x21, #proto.KdpBulkWriteReq.chunk_seq]
+        str w1, [x24, #proto.KdpBulkWriteRep.chunk_seq]
+        ldr w1, [sp, #96]
+        str w1, [x24, #proto.KdpBulkWriteRep.status]
+        b   .bw_reply
+    .bw_regs:
+        ldr x8, [x19, #st.KdpStubState.fn_bulk_write_regs]
+        cbz x8, .bw_unsup
+        ldr w0, [x21, #proto.KdpBulkWriteReq.bank_or_space]
+        ldr w1, [x21, #proto.KdpBulkWriteReq.offset]
+        add x2, x21, #proto.KDP_BULK_WRITE_HDR_SZ
+        // w3 already holds chunk_len
+        blr x8  // advise:contract st.cb_bulk_write_regs
+        tbnz x0, #63, .bw_err
+        add x24, sp, #64
+        ldr x1, [x19, #st.KdpStubState.stop_gen]
+        str x1, [x24, #proto.KdpBulkWriteRep.stop_gen]
+        ldr w1, [x21, #proto.KdpBulkWriteReq.offset]
+        str w1, [x24, #proto.KdpBulkWriteRep.offset]
+        str w0, [x24, #proto.KdpBulkWriteRep.written]
+        ldr w1, [x21, #proto.KdpBulkWriteReq.chunk_seq]
+        str w1, [x24, #proto.KdpBulkWriteRep.chunk_seq]
+        str wzr, [x24, #proto.KdpBulkWriteRep.status]
+    .bw_reply:
+        mov x0, x22
+        mov w1, #proto.KDP_MSG_BULK_WRITE
+        mov w2, #proto.KDP_FLAG_REPLY
+        mov x3, x24
+        mov w4, #proto.KdpBulkWriteRep.SIZE
+        bl  _cache_store
+        mov w0, #proto.KDP_MSG_BULK_WRITE
+        mov w1, #proto.KDP_FLAG_REPLY
+        mov w2, #proto.KDP_STREAM_BULK
+        mov x3, x22
+        mov x4, x24
+        mov w5, #proto.KdpBulkWriteRep.SIZE
+        bl  _send_frame
+        b   .cmd_loop
+    .bw_unsup:
+        mov w0, #proto.KDP_MSG_BULK_WRITE
+        mov x1, x22
+        mov w2, #proto.KDP_ERR_UNSUP_CAP
+        mov w3, #0
+        bl  _send_error
+        b   .cmd_loop
+    .bw_err:
+        neg w2, w0
+        mov w0, #proto.KDP_MSG_BULK_WRITE
+        mov x1, x22
+        mov w3, #0
+        bl  _send_error
         b   .cmd_loop
 
     .h_bp_set:
