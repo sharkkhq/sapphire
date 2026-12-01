@@ -129,6 +129,8 @@ import "target/kfd/cwsr.asm" as kfdcwsr
 import "target/kfd/hazard.asm" as kfdhaz
 import "target/kfd/client.asm" as kfdcli
 import "target/kfd/signal.asm" as kfdsig
+import "target/common/gpu_entity.asm" as gent
+import "target/kfd/wave_inspect.asm" as wi
 import "target/kfd/commands.asm" as kfdcmd
 import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
 import "tools/kdb/arch/gpu/rdna/decode.asm" as rdnadec
@@ -284,6 +286,21 @@ _start:
     // Initialize KFD wave-debug session + signal cleanup handlers + GPU capture subsystem
     lea rdi, [g_kfd_sess]
     call kfdcli.kfd_session_init
+    lea rdi, [g_gpu_ent]
+    call gent.gpu_entity_init
+    lea rax, [g_kfd_sess]
+    mov qword [g_wave_ctx + wi.WaveInspectCtx.kfd_sess], rax
+    lea rax, [g_gpu_ent]
+    mov qword [g_wave_ctx + wi.WaveInspectCtx.gpu_ent], rax
+    lea rax, [g_kdbg_view]
+    mov qword [g_wave_ctx + wi.WaveInspectCtx.kdbg_view], rax
+    lea rax, [g_gpu_sess]
+    mov qword [g_wave_ctx + wi.WaveInspectCtx.gpucap_sess], rax
+    lea rax, [print_file_lines]
+    mov qword [g_wave_ctx + wi.WaveInspectCtx.print_src_fn], rax
+    lea rax, [g_wave_scratch]
+    mov qword [g_wave_ctx + wi.WaveInspectCtx.scratch_ptr], rax
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], 0
     lea rdi, [g_kfd_sess]
     lea rsi, [g_kfd_altstack]
     mov edx, kfdsig.KFD_ALTSTACK_SIZE
@@ -357,6 +374,10 @@ _start:
     lea rdi, [g_gpu_cmds]
     lea rsi, [cmd_gpu]
     call gcmds.gpu_fill_cmd_descs
+    lea rax, [s_ca_gpu_unify]
+    mov qword [g_gpu_cmds + cmdt.CmdDesc.args_ptr], rax
+    lea rax, [s_ch_gpu_unify]
+    mov qword [g_gpu_cmds + cmdt.CmdDesc.help_ptr], rax
     lea rdi, [g_cmd_reg]
     lea rsi, [g_gpu_cmds]
     mov edx, gcmds.GPU_REG_COUNT
@@ -975,6 +996,22 @@ verify_or_autoload_kdbg:
     test rax, rax
     jz .hash_mismatch
     mov dword [g_kdbg_verified], 1
+    // Auto-index .kdbg GPU shader content hashes from target binary
+    mov eax, dword [g_kdbg_loaded]
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+    cmp qword [g_kdbg_view + kdbg.KdbgView.shaders_cnt], 0
+    je .done
+    mov rdi, rbx
+    lea rsi, [g_gpu_img_buf]
+    mov edx, 262144
+    call io.read_file
+    test rdx, rdx
+    jz .done
+    mov rcx, rax
+    lea rdi, [g_gpu_ent]
+    lea rsi, [g_kdbg_view]
+    lea rdx, [g_gpu_img_buf]
+    call gent.gpu_entity_index_kdbg_image
     jmp .done
 
 .hash_mismatch:
@@ -2098,6 +2135,11 @@ exec_line:
 
     lea rdi, [g_target]
     call disp.tgt_caps
+    or rax, qword [g_gpu_ent + gent.GpuEntityTable.caps]
+    cmp dword [g_gpu_ent + gent.GpuEntityTable.wave_count], 0
+    je .el_caps_ok
+    or rax, ct.TCAP_STOPPED | ct.TCAP_READ_REGS | ct.TCAP_READ_MEM | ct.TCAP_THREADS
+.el_caps_ok:
     mov r9, rax                 // cur_caps
 
     lea rdi, [g_cmd_reg]
@@ -2546,19 +2588,27 @@ exec_native_cmd:
     jmp .err_usage
 
 .cmd_info_threads:
+    mov eax, dword [g_kdbg_loaded]
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
     cmp dword [g_ctx + kapi.TargetCtx.pid], 0
+    jne .it_cpu
+    cmp dword [g_gpu_ent + gent.GpuEntityTable.wave_count], 0
     je .err_notgt
+    jmp .it_gpu
+.it_cpu:
     xor ebx, ebx                // idx 0..MAX_THREADS-1
     xor r14d, r14d              // 1-based display number
 .it_lp:
     cmp ebx, kapi.MAX_THREADS
-    jae .done
+    jae .it_gpu
     lea r15, [g_threads]
     imul rax, rbx, kapi.ThreadEntry.SIZE
     add r15, rax
     cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
     je .it_nx
     inc r14d
+    cmp dword [g_gpu_ent + gent.GpuEntityTable.selected_kind], ct.TENTITY_GPU_WAVE
+    je .it_nocur
     mov eax, dword [r15 + kapi.ThreadEntry.tid]
     cmp eax, dword [g_ctx + kapi.TargetCtx.pid]
     jne .it_nocur
@@ -2582,6 +2632,10 @@ exec_native_cmd:
 .it_nx:
     inc ebx
     jmp .it_lp
+.it_gpu:
+    lea rdi, [g_wave_ctx]
+    call wi.wave_print_threads
+    jmp .done
 
 .cmd_info_contract:
     cmp dword [g_kdbg_loaded], 0
@@ -4867,7 +4921,7 @@ contract cmd_regs
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 2048
+    stack_max 2112
     stack_net 0
 end
 cmd_regs:
@@ -4880,6 +4934,60 @@ cmd_regs:
     mov r12, rdi                    // args_ptr
     mov r13, rsi                    // args_end
 
+    // GPU wave selected?
+    lea rdi, [g_gpu_ent]
+    call gent.gpu_entity_get_selected_wave
+    test rax, rax
+    jz .regs_cpu
+    mov rbx, rax                    // GpuWaveEntity*
+    mov eax, dword [g_kdbg_loaded]
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+    xor r14d, r14d                  // fmt = TWAVE_FMT_HEX
+    xor r15d, r15d                  // show_all = 0
+.regs_w_arg:
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .regs_w_go
+    mov r12, rcx
+    mov qword [rsp + 72], rax
+    mov qword [rsp + 80], rdx
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [s_wfmt_f32]
+    call tok_is
+    test rax, rax
+    jz .regs_w_chk_i32
+    mov r14d, ct.TWAVE_FMT_F32
+    jmp .regs_w_arg
+.regs_w_chk_i32:
+    mov rdi, qword [rsp + 72]
+    mov rsi, qword [rsp + 80]
+    lea rdx, [s_wfmt_i32]
+    call tok_is
+    test rax, rax
+    jz .regs_w_chk_all
+    mov r14d, ct.TWAVE_FMT_I32
+    jmp .regs_w_arg
+.regs_w_chk_all:
+    mov rdi, qword [rsp + 72]
+    mov rsi, qword [rsp + 80]
+    lea rdx, [s_wfmt_all]
+    call tok_is
+    test rax, rax
+    jz .regs_w_arg
+    mov r15d, 1
+    jmp .regs_w_arg
+.regs_w_go:
+    lea rdi, [g_wave_ctx]
+    mov rsi, rbx
+    mov edx, r14d
+    mov ecx, r15d
+    call wi.wave_print_regs
+    jmp .ok
+
+.regs_cpu:
     lea rdi, [g_target]
     mov rsi, rsp
     call disp.tgt_describe
@@ -5046,12 +5154,31 @@ cmd_x:
     jbe .len_ok
     mov ecx, 4096
 .len_ok:
+    cmp dword [g_gpu_ent + gent.GpuEntityTable.selected_kind], ct.TENTITY_GPU_WAVE
+    jne .x_cpu_rd
+    lea rdi, [g_wave_ctx]
+    mov rsi, qword [rsp + 16]
+    lea rdx, [g_mem_buf]
+    call wi.wave_read_mem
+    test rax, rax
+    jle .x_gpu_unavail
+    xor edx, edx
+    jmp .x_rd_ok
+.x_gpu_unavail:
+    lea rdi, [s_err_gpu_mem]
+    call io.write_cstr
+    mov rdi, qword [rsp + 16]
+    call io.write_hex64
+    call io.write_nl
+    jmp .ok
+.x_cpu_rd:
     lea rdi, [g_target]
     mov rsi, qword [rsp + 16]
     lea rdx, [g_mem_buf]
     call disp.tgt_read_mem
     test rax, rax
     jle .mem_err
+.x_rd_ok:
     mov qword [rsp + 24], rax       // bytes read
     mov qword [rsp + 32], rdx       // fault
 
@@ -5681,6 +5808,51 @@ cmd_disas:
     mov r13, rsi                    // args_end
     mov qword [rsp + 88], 10        // default count = 10
 
+    // GPU wave selected?
+    lea rdi, [g_gpu_ent]
+    call gent.gpu_entity_get_selected_wave
+    test rax, rax
+    jz .disas_cpu
+    mov rbx, rax                    // GpuWaveEntity*
+    mov eax, dword [g_kdbg_loaded]
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+    mov r14, qword [rbx + gent.GpuWaveEntity.pc]
+    mov r15d, 8                     // default count = 8
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .disas_w_go
+    mov r12, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .disas_w_go
+    cmp rax, 64
+    jbe .disas_w_cnt
+    mov r14, rax                    // address argument
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .disas_w_go
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .disas_w_go
+.disas_w_cnt:
+    mov r15d, eax
+.disas_w_go:
+    lea rdi, [g_wave_ctx]
+    mov rsi, rbx
+    mov rdx, r14
+    mov ecx, r15d
+    call wi.wave_print_disas
+    jmp .ok
+
+.disas_cpu:
     lea rdi, [g_target]
     mov rsi, rsp
     call disp.tgt_describe
@@ -5923,6 +6095,20 @@ cmd_where:
     push rbx
     push r12
     sub rsp, 112                    // [rsp+0..63]=TargetDesc, [rsp+64..79]=bytes, [rsp+80]=pc
+    // GPU wave selected?
+    lea rdi, [g_gpu_ent]
+    call gent.gpu_entity_get_selected_wave
+    test rax, rax
+    jz .where_cpu
+    mov rbx, rax
+    mov eax, dword [g_kdbg_loaded]
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+    lea rdi, [g_wave_ctx]
+    mov rsi, rbx
+    call wi.wave_print_where
+    jmp .ok
+
+.where_cpu:
     lea rdi, [g_target]
     mov rsi, rsp
     call disp.tgt_describe
@@ -6257,6 +6443,71 @@ cmd_thread:
     push r13
     mov r12, rdi
     mov r13, rsi
+    // Check if argument selects a GPU wave: w<N>, W<N>, or >= 0x80000000
+    mov rdi, r12
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .thr_cpu_disp
+    mov bl, byte [rax]
+    cmp bl, 'w'
+    je .thr_wave_pfx
+    cmp bl, 'W'
+    je .thr_wave_pfx
+    // Check numeric >= TENTITY_WAVE_ID_BASE
+    push rax
+    push rdx
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    mov rcx, rax
+    pop r8
+    pop r9
+    test rdx, rdx
+    jz .thr_cpu_disp
+    cmp rcx, ct.TENTITY_WAVE_ID_BASE
+    jb .thr_cpu_disp
+    sub rcx, ct.TENTITY_WAVE_ID_BASE
+    jmp .thr_wave_sel
+.thr_wave_pfx:
+    cmp rdx, 2
+    jb .thr_cpu_disp
+    lea rdi, [rax + 1]
+    lea rsi, [rdx - 1]
+    call clip.parse_u64
+    test rdx, rdx
+    jz .thr_cpu_disp
+    mov rcx, rax
+.thr_wave_sel:
+    lea rdi, [g_gpu_ent]
+    mov esi, ecx
+    call gent.gpu_entity_select_wave
+    test rax, rax
+    jz .thr_bad_wave
+    mov rbx, rax
+    mov eax, dword [g_kdbg_loaded]
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+    lea rdi, [g_wave_ctx]
+    mov rsi, rbx
+    call wi.wave_auto_associate_shader
+    lea rdi, [s_thr_wave_sw]
+    call io.write_cstr
+    mov edi, dword [rbx + gent.GpuWaveEntity.wave_id]
+    call io.write_dec64
+    lea rdi, [s_thr_wave_pc]
+    call io.write_cstr
+    mov rdi, qword [rbx + gent.GpuWaveEntity.pc]
+    call io.write_hex64
+    call io.write_nl
+    jmp .ok
+.thr_bad_wave:
+    lea rdi, [s_err_bad_wave]
+    call io.write_cstr
+    jmp .ok
+
+.thr_cpu_disp:
+    lea rdi, [g_gpu_ent]
+    call gent.gpu_entity_select_cpu
     call is_native_target
     test eax, eax
     jz .remote
@@ -6759,13 +7010,41 @@ contract cmd_list
     stack_net 0
 end
 cmd_list:
-    mov r8, rcx
-    mov rcx, rdx
-    mov rdx, rsi
-    mov rsi, rdi
+    push rbx
+    push r12
+    mov r12, rdi
+    mov rbx, rsi
+    // If GPU wave selected and no explicit arg, list shader source at wave PC
+    lea rdi, [g_gpu_ent]
+    call gent.gpu_entity_get_selected_wave
+    test rax, rax
+    jz .list_cpu
+    push rax
+    mov rdi, r12
+    mov rsi, rbx
+    call clip.next_tok
+    pop r8
+    test rdx, rdx
+    jnz .list_cpu
+    mov eax, dword [g_kdbg_loaded]
+    mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+    lea rdi, [g_wave_ctx]
+    mov rsi, r8
+    call wi.wave_print_list
+    xor eax, eax
+    pop r12
+    pop rbx
+    ret
+.list_cpu:
+    mov rsi, r12
+    mov rdx, rbx
+    xor ecx, ecx
+    xor r8d, r8d
     mov edi, NCMD_LIST
     call exec_native_cmd
     xor eax, eax
+    pop r12
+    pop rbx
     ret
 
 contract cmd_dir
@@ -8944,6 +9223,247 @@ cmd_tui:
     pop rbx
     ret
 
+contract _cmd_gpu_unify_sub
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1280
+    stack_net 0
+end
+_cmd_gpu_unify_sub:
+    frame save rbx, r12, r13, r14, r15, align 16
+        mov rbx, rdi                // args_ptr
+        mov r12, rsi                // args_end
+
+        // Parse first subcommand token
+        mov rdi, rbx
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .gpu_help
+        mov r13, rax                // sub_ptr
+        mov r14, rdx                // sub_len
+        mov r15, rcx                // rest_ptr
+
+        // "gpu help"
+        mov rdi, r13
+        mov rsi, r14
+        lea rdx, [s_gsub_help]
+        call tok_is
+        test rax, rax
+        jnz .gpu_help
+
+        // "gpu complete [prefix]"
+        mov rdi, r13
+        mov rsi, r14
+        lea rdx, [s_gsub_complete]
+        call tok_is
+        test rax, rax
+        jnz .gpu_complete
+
+        // "gpu shaders"
+        mov rdi, r13
+        mov rsi, r14
+        lea rdx, [s_gsub_shaders]
+        call tok_is
+        test rax, rax
+        jnz .gpu_shaders
+
+        // "gpu image <host_binary>" (index .kdbg shader content hashes offline)
+        mov rdi, r13
+        mov rsi, r14
+        lea rdx, [s_gsub_image]
+        call tok_is
+        test rax, rax
+        jnz .gpu_image
+
+        // "gpu cwsr <cwsr_file.bin> [base_va]" (load offline CWSR fixture)
+        mov rdi, r13
+        mov rsi, r14
+        lea rdx, [s_gsub_cwsr]
+        call tok_is
+        test rax, rax
+        jnz .gpu_cwsr
+
+        xor eax, eax
+        jmp .ret
+
+    .gpu_help:
+        lea rdi, [s_gpu_help_full]
+        call io.write_cstr
+        mov eax, 1
+        jmp .ret
+
+    .gpu_complete:
+        mov rdi, r15
+        mov rsi, r12
+        call clip.next_tok
+        mov rsi, rax
+        lea rdi, [g_gpu_subcmds]
+        lea rcx, [g_wave_scratch]
+        mov r8d, 256
+        call cmdt.cmd_complete_list
+        lea rdi, [g_wave_scratch]
+        call io.write_cstr
+        call io.write_nl
+        mov eax, 1
+        jmp .ret
+
+    .gpu_image:
+        mov rdi, r15
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .gpu_help
+        cmp rdx, 4000
+        jae .handled
+        push rdx
+        lea rdi, [g_path_buf]
+        mov rsi, rax
+        call mem.copy
+        pop rdx
+        lea rax, [g_path_buf]
+        mov byte [rax + rdx], 0
+        lea rdi, [g_path_buf]
+        lea rsi, [g_gpu_img_buf]
+        mov edx, 262144
+        call io.read_file
+        test rdx, rdx
+        jz .gpu_img_err
+        mov rcx, rax
+        lea rdi, [g_gpu_ent]
+        lea rsi, [g_kdbg_view]
+        lea rdx, [g_gpu_img_buf]
+        call gent.gpu_entity_index_kdbg_image
+        push rax
+        lea rdi, [s_gpu_img_ok]
+        call io.write_cstr
+        pop rdi
+        call io.write_dec64
+        call io.write_nl
+        jmp .handled
+    .gpu_img_err:
+        lea rdi, [s_gpu_img_err]
+        call io.write_cstr
+        jmp .handled
+
+    .gpu_cwsr:
+        mov rdi, r15
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .gpu_help
+        mov r15, rcx                // optional base_va
+        cmp rdx, 4000
+        jae .handled
+        push rdx
+        lea rdi, [g_path_buf]
+        mov rsi, rax
+        call mem.copy
+        pop rdx
+        lea rax, [g_path_buf]
+        mov byte [rax + rdx], 0
+
+        // Parse optional base_va (default 0x10000000)
+        mov r13d, 0x10000000
+        mov rdi, r15
+        mov rsi, r12
+        call clip.next_tok
+        test rdx, rdx
+        jz .cwsr_rd
+        mov rdi, rax
+        mov rsi, rdx
+        call clip.parse_u64
+        test rdx, rdx
+        jz .cwsr_rd
+        mov r13, rax
+    .cwsr_rd:
+        lea rdi, [g_path_buf]
+        lea rsi, [g_cwsr_buf]
+        mov edx, 131072
+        call io.read_file
+        test rdx, rdx
+        jz .gpu_cwsr_err
+        mov rdx, rax
+        lea rdi, [g_wave_ctx]
+        lea rsi, [g_cwsr_buf]
+        mov rcx, r13
+        call wi.wave_load_offline_cwsr
+        test rax, rax
+        js .gpu_cwsr_err
+        push rax
+        lea rdi, [s_gpu_cwsr_ok]
+        call io.write_cstr
+        pop rdi
+        call io.write_dec64
+        call io.write_nl
+        jmp .handled
+    .gpu_cwsr_err:
+        lea rdi, [s_gpu_cwsr_err]
+        call io.write_cstr
+        jmp .handled
+
+    .gpu_shaders:
+        lea rdi, [s_gpu_sh_hdr]
+        call io.write_cstr
+        mov edi, dword [g_gpu_ent + gent.GpuEntityTable.kdbg_hash_count]
+        call io.write_dec64
+        lea rdi, [s_gpu_sh_mapped]
+        call io.write_cstr
+        mov edi, dword [g_gpu_ent + gent.GpuEntityTable.shader_map_count]
+        call io.write_dec64
+        call io.write_nl
+        xor r13d, r13d
+        mov r14d, dword [g_gpu_ent + gent.GpuEntityTable.shader_map_count]
+    .sh_lp:
+        cmp r13d, r14d
+        jae .handled
+        imul rax, r13, gent.GpuShaderMapEntry.SIZE
+        lea r15, [g_gpu_ent + gent.GpuEntityTable.shader_maps]
+        add r15, rax
+        cmp dword [r15 + gent.GpuShaderMapEntry.active], 0
+        je .sh_nx
+        lea rdi, [s_gpu_sh_row]
+        call io.write_cstr
+        mov edi, dword [r15 + gent.GpuShaderMapEntry.shader_id]
+        call io.write_dec64
+        lea rdi, [s_gpu_sh_va]
+        call io.write_cstr
+        mov rdi, qword [r15 + gent.GpuShaderMapEntry.base_va]
+        call io.write_hex64
+        lea rdi, [s_gpu_sh_sz]
+        call io.write_cstr
+        mov edi, dword [r15 + gent.GpuShaderMapEntry.code_size]
+        call io.write_dec64
+        cmp dword [g_kdbg_loaded], 0
+        je .sh_nl
+        lea rdi, [g_kdbg_view]
+        mov esi, dword [r15 + gent.GpuShaderMapEntry.shader_id]
+        call kdbg.shader_get
+        test rax, rax
+        jz .sh_nl
+        mov esi, dword [rax + kdbg.SH_NAME_STR]
+        lea rdi, [g_kdbg_view]
+        call kdbg.get_string
+        test rax, rax
+        jz .sh_nl
+        push rax
+        lea rdi, [s_sp]
+        call io.write_cstr
+        pop rdi
+        call io.write_cstr
+    .sh_nl:
+        call io.write_nl
+    .sh_nx:
+        inc r13d
+        jmp .sh_lp
+
+    .handled:
+        mov eax, 1
+    .ret:
+    end
+    ret
+
 contract cmd_gpu
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
@@ -8955,9 +9475,22 @@ cmd_gpu:
     frame save rbx, r12, align 16
         mov rbx, rdi                // args_ptr
         mov r12, rsi                // args_end
-        mov rdx, rdi
-        mov rcx, rsi
-        sub rcx, rdi
+
+        // Sync .kdbg availability
+        mov eax, dword [g_kdbg_loaded]
+        mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+
+        // Unified GPU subcommands (help/complete/shaders/image/cwsr)
+        mov rdi, rbx
+        mov rsi, r12
+        call _cmd_gpu_unify_sub
+        test eax, eax
+        jnz .gpu_done
+
+        // Try KFD wave-debugger subcommands (attach/detach/info/suspend/resume/mode/events/waves/wave)
+        mov rdx, rbx
+        mov rcx, r12
+        sub rcx, rbx
         lea rdi, [g_kfd_sess]
         mov esi, dword [g_ctx + kapi.TargetCtx.pid]
         xor r8d, r8d
@@ -8968,7 +9501,15 @@ cmd_gpu:
         mov r9d, dword [g_batch_mode]
         call kfdcmd.kfd_cmd_dispatch
         test rax, rax
-        jnz .gpu_done
+        jz .gpu_cap_dispatch
+
+        // Sync KFD session devices/queues/waves into unified GpuEntityTable
+        lea rdi, [g_gpu_ent]
+        lea rsi, [g_kfd_sess]
+        call gent.gpu_entity_sync_kfd
+        jmp .gpu_done
+
+    .gpu_cap_dispatch:
         mov rdi, rbx
         mov rsi, r12
         lea rdx, [g_sub_argv]
@@ -8987,6 +9528,7 @@ cmd_gpu:
         mov rsi, r12
         lea rdx, [g_sub_argv]
         call gcmds.gpu_dispatch_argv
+
     .gpu_done:
         xor eax, eax
     end
@@ -9099,6 +9641,8 @@ emit kfdcwsr.text
 emit kfdhaz.text
 emit kfdcli.text
 emit kfdsig.text
+emit gent.text
+emit wi.text
 emit kfdcmd.text
 emit rdnadec.text
 emit rdnafmt.text
@@ -9152,6 +9696,7 @@ emit kfdsys.rodata
 emit kfdhaz.rodata
 emit kfdcli.rodata
 emit kfdsig.rodata
+emit wi.rodata
 emit kfdcmd.rodata
 emit rdnatbl.rodata
 emit rdnafmt.rodata
@@ -9531,8 +10076,8 @@ s_cal_finish:  byte "fin", 0
 s_ch_finish:   byte "Run until current function returns", 0
 
 s_cn_regs:     byte "regs", 0
-s_ca_regs:     byte "[name]", 0
-s_ch_regs:     byte "Display target registers", 0
+s_ca_regs:     byte "[name|hex|f32|i32|all]", 0
+s_ch_regs:     byte "Display CPU or GPU wave registers (lane tables + SHADER_REGS)", 0
 
 s_cn_xregs:    byte "xregs", 0
 s_ch_xregs:    byte "Display x86 extended XSAVE/AVX state", 0
@@ -9553,6 +10098,76 @@ s_ch_effects:  byte "Display debugger effect ledger", 0
 s_cn_sym:      byte "sym", 0
 s_ca_sym:      byte "[name|addr]", 0
 s_ch_sym:      byte "Lookup symbol or address", 0
+
+s_ca_gpu_unify:  byte "attach|detach|info|suspend|resume|mode|events|waves|wave|shaders|cwsr|image|capture|submits|ib|timeline|bo|complete|help", 0
+s_ch_gpu_unify:  byte "Unified GPU debugger (KFD waves, auto shader provenance, submission capture)", 0
+s_wfmt_f32:      byte "f32", 0
+s_wfmt_i32:      byte "i32", 0
+s_wfmt_all:      byte "all", 0
+s_thr_wave_sw:   byte "switched to wave W", 0
+s_thr_wave_pc:   byte " at ", 0
+s_err_bad_wave:  byte "thread: invalid wave id", 10, 0
+s_err_gpu_mem:   byte "gpu memory unavailable at ", 0
+s_gsub_help:     byte "help", 0
+s_gsub_complete: byte "complete", 0
+s_gsub_shaders:  byte "shaders", 0
+s_gsub_image:    byte "image", 0
+s_gsub_cwsr:     byte "cwsr", 0
+s_gpu_img_ok:    byte "gpu: indexed kdbg shaders=", 0
+s_gpu_img_err:   byte "gpu: failed to read shader image", 10, 0
+s_gpu_cwsr_ok:   byte "gpu: loaded offline CWSR waves=", 0
+s_gpu_cwsr_err:  byte "gpu: failed to load offline CWSR", 10, 0
+s_gpu_sh_hdr:    byte "gpu shaders: kdbg_indexed=", 0
+s_gpu_sh_mapped: byte " mapped=", 0
+s_gpu_sh_row:    byte "  shader#", 0
+s_gpu_sh_va:     byte " base=", 0
+s_gpu_sh_sz:     byte " size=", 0
+s_gpu_help_full:
+    byte "GPU commands:", 10
+    byte "  gpu attach [pid]              - Attach AMDKFD wave debugger", 10
+    byte "  gpu detach                    - Resume queues and detach AMDKFD", 10
+    byte "  gpu info                      - Show KFD devices and queues", 10
+    byte "  gpu suspend [qid]             - Suspend GPU compute queues", 10
+    byte "  gpu resume [qid]              - Resume suspended GPU queues", 10
+    byte "  gpu mode <normal|halt|debug>  - Set wave launch mode", 10
+    byte "  gpu events                    - Drain pending KFD debug events", 10
+    byte "  gpu waves                     - Refresh & list GPU waves", 10
+    byte "  gpu wave <id> regs|disas [n]  - Inspect wave registers or RDNA2 disas", 10
+    byte "  gpu shaders                   - List auto-associated .kdbg shaders", 10
+    byte "  gpu image <bin>               - Index .kdbg shader hashes from binary", 10
+    byte "  gpu cwsr <file> [base_va]     - Load offline GFX10.3 CWSR fixture", 10
+    byte "  gpu capture on|off|run|replay - DRM submission capture & KTR export", 10
+    byte "  gpu submits|ib|timeline|bo    - Inspect captured GPU submissions/BOs", 10
+    byte "  gpu complete <prefix>         - Complete gpu subcommand prefix", 10
+    byte "Integrated commands (when wave selected via 'thread w<id>'):", 10
+    byte "  info threads | thread w<id> | regs [hex|f32|i32] [all] | where | list | disas [n] | x/<fmt> <addr>", 10, 0
+
+s_gs_attach:   byte "attach", 0
+s_gs_bo:       byte "bo", 0
+s_gs_capture:  byte "capture", 0
+s_gs_complete: byte "complete", 0
+s_gs_cwsr:     byte "cwsr", 0
+s_gs_detach:   byte "detach", 0
+s_gs_events:   byte "events", 0
+s_gs_help:     byte "help", 0
+s_gs_ib:       byte "ib", 0
+s_gs_image:    byte "image", 0
+s_gs_info:     byte "info", 0
+s_gs_mode:     byte "mode", 0
+s_gs_resume:   byte "resume", 0
+s_gs_shaders:  byte "shaders", 0
+s_gs_submits:  byte "submits", 0
+s_gs_suspend:  byte "suspend", 0
+s_gs_timeline: byte "timeline", 0
+s_gs_wave:     byte "wave", 0
+s_gs_waves:    byte "waves", 0
+
+align 8
+g_gpu_subcmds:
+    qword s_gs_attach, s_gs_bo, s_gs_capture, s_gs_complete, s_gs_cwsr
+    qword s_gs_detach, s_gs_events, s_gs_help, s_gs_ib, s_gs_image
+    qword s_gs_info, s_gs_mode, s_gs_resume, s_gs_shaders, s_gs_submits
+    qword s_gs_suspend, s_gs_timeline, s_gs_wave, s_gs_waves, 0
 
 s_cn_where:    byte "where", 0
 s_ch_where:    byte "Show current PC, symbol, source, and instruction", 0
@@ -9922,6 +10537,11 @@ region bss, address=file_end
     g_gpu_out_buf:    reserve u8[262144], align=16
     g_gpu_khd_buf:    reserve u8[262144], align=16
     g_gpu_tr_buf:     reserve u8[262144], align=16
+    g_gpu_ent:        reserve gent.GpuEntityTable, align=16
+    g_wave_ctx:       reserve wi.WaveInspectCtx, align=8
+    g_cwsr_buf:       reserve u8[131072], align=16
+    g_gpu_img_buf:    reserve u8[262144], align=16
+    g_wave_scratch:   reserve u8[4096], align=16
     g_gr_ctx:         reserve grcmd.GpuRepCliCtx, align=8
     g_gr_plan_a:      reserve rsch.GpuReplayPlan, align=16
     g_gr_plan_b:      reserve rsch.GpuReplayPlan, align=16

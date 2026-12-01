@@ -33,12 +33,17 @@ import "../arch/a64/types.asm" as a64t
 import "../arch/a64/tables.asm" as a64tbl
 import "../arch/a64/decode.asm" as a64d
 import "../arch/a64/format.asm" as a64f
+import "../arch/gpu/rdna/types.asm" as rt
+import "../arch/gpu/rdna/tables.asm" as rdnatbl
+import "../arch/gpu/rdna/decode.asm" as rdnadec
+import "../arch/gpu/rdna/format.asm" as rdnafmt
 import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "term.asm" as term
 import "term_linux.asm" as tlin
 import "model.asm" as mdl
 import "path_elide.asm" as pe
+import "gpu_views.asm" as gvw
 import "model_offline.asm" as off
 import "widgets.asm" as wid
 import "tui.asm" as tui
@@ -63,6 +68,8 @@ emit x86f.rodata
 emit a64tbl.rodata
 emit a64f.rodata
 emit tlin.rodata
+emit rdnatbl.rodata
+emit rdnafmt.rodata
 emit off.rodata
 emit wid.rodata
 emit tui.rodata
@@ -75,6 +82,7 @@ s_f_code:       byte "--code", 0
 s_f_src:        byte "--src", 0
 s_f_khd:        byte "--khd", 0
 s_f_pm4:        byte "--pm4", 0
+s_f_gsh:        byte "--gpu-shader", 0
 s_f_256:        byte "--256", 0
 s_f_bench:      byte "--bench", 0
 s_f_gen:        byte "--gen-ktr", 0
@@ -219,6 +227,9 @@ emit klook.text
 emit term.text
 emit tlin.text
 emit pe.text
+emit rdnadec.text
+emit rdnafmt.text
+emit gvw.text
 emit off.text
 emit wid.text
 emit tui.text
@@ -907,6 +918,12 @@ _start:
     test eax, eax
     jnz .set_pm4
 
+    mov rdi, rbx
+    lea rsi, [rel s_f_gsh]
+    call cstr_eq
+    test eax, eax
+    jnz .set_gsh
+
     jmp .arg_next
 
 .set_256:
@@ -949,6 +966,11 @@ _start:
     inc r14
     mov rax, qword [r13 + r14*8]
     mov qword [rel g_path_pm4], rax
+    jmp .arg_next
+.set_gsh:
+    inc r14
+    mov rax, qword [r13 + r14*8]
+    mov qword [rel g_path_gsh], rax
 .arg_next:
     inc r14
     jmp .arg_lp
@@ -1191,6 +1213,29 @@ _start:
     mov rdi, rbx
     call off.off_model_index_code
 
+    // Optional --gpu-shader <bin> for unified CPU+GPU timeline shader source inspection
+    mov rdi, qword [rel g_path_gsh]
+    test rdi, rdi
+    jz .init_grid
+    lea rsi, [rel g_tmp_len]
+    call load_entire_file
+    test rax, rax
+    jz .init_grid
+    mov rsi, rax
+    mov rdx, qword [rel g_tmp_len]
+    mov r8d, kdbg.KDBG_NONE
+    cmp dword [rbx + off.OfflineModel.has_kdbg], 0
+    je .gsh_bind
+    cmp qword [rel g_kdbg_view + kdbg.KdbgView.shaders_cnt], 0
+    je .gsh_bind
+    xor r8d, r8d                    // shader_id = 0
+.gsh_bind:
+    mov rdi, rbx
+    mov ecx, 0x10000000             // default GPU shader VA
+    lea r9, [rel g_gsh_offs]
+    call off.off_model_set_gpu_shader
+
+.init_grid:
     // ---- Initialize TermGrid & TuiApp ----
     lea rdi, [rel g_grid]
     mov rsi, qword [rel g_front_buf]
@@ -1358,6 +1403,8 @@ g_path_code:    fill 8, 0
 g_path_src:     fill 8, 0
 g_path_khd:     fill 8, 0
 g_path_pm4:     fill 8, 0
+g_path_gsh:     fill 8, 0
+g_gsh_offs:     fill gvw.GPU_UI_MAX_INSNS * 4, 0
 g_tmp_len:      fill 8, 0
 
 g_front_buf:    fill 8, 0
