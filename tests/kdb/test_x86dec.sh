@@ -1,0 +1,381 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+KYOGRE="${KYOGRE:-./kyogre}"
+REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
+SCRATCH="$REPO_ROOT/.x86dec_test_scratch_$$"
+mkdir -p "$SCRATCH"
+trap 'rm -rf "$SCRATCH"' EXIT
+
+cd "$REPO_ROOT"
+
+echo "=== 1. Zero-Byte Import Guarantee ==="
+cat > "$SCRATCH/imp_only.asm" <<'EOF'
+import "tools/kdb/arch/x86/types.asm" as t
+import "tools/kdb/arch/x86/tables.asm" as tbl
+import "tools/kdb/arch/x86/decode.asm" as x86d
+import "tools/kdb/arch/x86/format.asm" as x86f
+EOF
+nice -n 10 "$KYOGRE" as --arch x86 -I . "$SCRATCH/imp_only.asm" -o "$SCRATCH/imp_only.bin"
+imp_sz=$(wc -c < "$SCRATCH/imp_only.bin")
+if [ "$imp_sz" -ne 0 ]; then
+    echo "FAIL: import-only emitted $imp_sz bytes (expected 0)"
+    exit 1
+fi
+echo "PASS: import-only emits 0 bytes"
+
+echo "=== 2. Contract Verification (kyogre advise --contracts) ==="
+cat > "$SCRATCH/adv_check.asm" <<'EOF'
+import "tools/kdb/arch/x86/tables.asm" as tbl
+import "tools/kdb/arch/x86/decode.asm" as x86d
+import "tools/kdb/arch/x86/format.asm" as x86f
+bits 64
+org 0x400000
+emit x86d.text
+emit x86f.text
+emit x86f.rodata
+emit tbl.rodata
+EOF
+adv_out=$(nice -n 10 "$KYOGRE" advise --arch x86 --abi sysv_x64 --contracts -I . "$SCRATCH/adv_check.asm")
+if echo "$adv_out" | grep -qE '\[(VIOLATED|UNPROVEN)\]|\[[a-z0-9-]+\]$'; then
+    echo "FAIL: kyogre advise reported findings:"
+    echo "$adv_out"
+    exit 1
+fi
+proven_cnt=$(echo "$adv_out" | grep -c '^\[PROVEN' || true)
+echo "PASS: $proven_cnt/$proven_cnt contracts [PROVEN], 0 advise findings"
+
+echo "=== 3. Build Native x86-64 Harness & Run Structured Unit Tests ==="
+nice -n 10 "$KYOGRE" as --arch x86 -I . tests/kdb/fixtures/x86dec/harness.asm -o "$SCRATCH/harness"
+chmod +x "$SCRATCH/harness"
+unit_out=$("$SCRATCH/harness" unit)
+if [ "$unit_out" != "UNIT_PASS" ]; then
+    echo "FAIL: harness unit tests returned: $unit_out"
+    exit 1
+fi
+echo "PASS: native structured unit tests ($unit_out)"
+
+# Shared Python oracle comparator
+cat > "$SCRATCH/oracle_cmp.py" <<'PYEOF'
+import re, sys
+
+mode_label, ours_path, obj_path, min_norm_pct = sys.argv[1], sys.argv[2], sys.argv[3], float(sys.argv[4])
+
+def norm(s):
+    s = s.split("#")[0].strip().lower()
+    s = re.sub(r"\s+", " ", s)
+    # Strip objdump display-only prefix tokens before mnemonic
+    for pfx in ("addr32 ", "addr16 ", "data16 ", "data32 ", "notrack ", "cs ", "ds ", "es ", "ss ", "bnd "):
+        while s.startswith(pfx):
+            s = s[len(pfx):].strip()
+    s = re.sub(r"\b(byte|word|dword|qword|tbyte|xmmword|ymmword|zmmword|oword|yword|zword)\s+ptr\b", r"\1", s)
+    s = s.replace("xmmword", "oword").replace("ymmword", "yword").replace("zmmword", "zword")
+    parts = s.split(" ", 1)
+    m = parts[0]
+    ops = parts[1] if len(parts) > 1 else ""
+    if m in ("repz", "repe"): m = "rep"
+    if m == "repnz": m = "repne"
+    if m == "nop" and ops: ops = ""
+    if m == "xchg" and ops.replace(" ", "") in ("ax,ax", "eax,eax", "rax,rax"): m = "nop"; ops = ""
+    if m == "movabs": m = "mov"
+    if m == "retq": m = "ret"
+    if m == "cltq": m = "cdqe"
+    if m == "cqto": m = "cqo"
+    if m == "cwtl": m = "cwde"
+    if m == "cltd": m = "cdq"
+    if m == "cbtw": m = "cbw"
+    if m == "cwtd": m = "cwd"
+    if m == "ud2a": m = "ud2"
+    if m == "int" and ops.strip() in ("3", "0x3"): m = "int3"; ops = ""
+    if m == "wait": m = "fwait"
+    ops = re.sub(r"\s*,\s*", ",", ops)
+    ops = re.sub(r"\s*\+\s*", "+", ops)
+    ops = re.sub(r"\s*-\s*", "-", ops)
+    ops = re.sub(r"\s*\*\s*", "*", ops)
+    ops = re.sub(r"\*1\b", "", ops)
+    ops = re.sub(r"\+0x0\b", "", ops)
+    ops = re.sub(r"\b0x0+([0-9a-f]+)", r"0x\1", ops)
+    ops = re.sub(r"(?<![0-9a-fx])([0-9])(?![0-9a-f])", lambda g: hex(int(g.group(1))), ops)
+    # Normalize objdump fs:0x28 -> [fs:0x28] and seg:[...] -> [seg:...]
+    ops = re.sub(r"\b([a-z]{2}):(0x[0-9a-f]+)\b", r"[\1:\2]", ops)
+    ops = re.sub(r"\b([a-z]{2}):\[", r"[\1:", ops)
+    ops = re.sub(r"\b(byte|word|dword|qword|oword|yword|zword|tbyte)\s+", "", ops)
+    # Normalize st vs st(0)
+    ops = re.sub(r"\bst\b(?!\()", "st(0)", ops)
+    return (m + (" " + ops if ops else "")).strip()
+
+obj = {}
+last_addr = -1
+for line in open(obj_path):
+    m = re.match(r"^\s*([0-9a-f]+):\t([0-9a-f ]+?)\t(.*)$", line)
+    if m:
+        addr = int(m.group(1), 16)
+        b = m.group(2).strip().split()
+        obj[addr] = [len(b), "".join(b), m.group(3).strip()]
+        last_addr = addr
+    else:
+        m2 = re.match(r"^\s*([0-9a-f]+):\t([0-9a-f ]+)$", line)
+        if m2 and last_addr >= 0:
+            b = m2.group(2).strip().split()
+            obj[last_addr][0] += len(b)
+            obj[last_addr][1] += "".join(b)
+
+ours = {}
+for line in open(ours_path):
+    parts = line.rstrip("\n").split("\t")
+    if len(parts) < 5:
+        print(f"FAIL: malformed harness line: {line!r}")
+        sys.exit(1)
+    addr = int(parts[0], 16)
+    ours[addr] = (int(parts[1]), parts[2], parts[3], parts[4])
+
+tot = 0; len_ok = 0; mnem_ok = 0; norm_ok = 0; mism = []
+for addr, (olen, obytes, otxt) in sorted(obj.items()):
+    if otxt.startswith("(bad)") or otxt.startswith(".byte"):
+        continue
+    tot += 1
+    if addr not in ours:
+        mism.append((addr, olen, obytes, otxt, -1, "<desync>"))
+        continue
+    ulen, ubytes, ucf, utxt = ours[addr]
+    if ulen != olen:
+        mism.append((addr, olen, obytes, otxt, ulen, utxt))
+        continue
+    len_ok += 1
+    no = norm(otxt); nu = norm(utxt)
+    if no.split(" ")[0] == nu.split(" ")[0]:
+        mnem_ok += 1
+    if no == nu:
+        norm_ok += 1
+
+len_pct = 100.0 * len_ok / max(tot, 1)
+mnem_pct = 100.0 * mnem_ok / max(tot, 1)
+norm_pct = 100.0 * norm_ok / max(tot, 1)
+print(f"ORACLE [{mode_label}]: insns={tot} len={len_ok}/{tot} ({len_pct:.3f}%) mnem={mnem_ok}/{tot} ({mnem_pct:.2f}%) norm={norm_ok}/{tot} ({norm_pct:.2f}%)")
+if mism:
+    print(f"FAIL [{mode_label}]: {len(mism)} length mismatches (showing first 15):")
+    for x in mism[:15]:
+        print(f"  0x{x[0]:x}: obj=({x[1]}B {x[2]} {x[3]})  ours=({x[4]}B {x[5]})")
+    sys.exit(1)
+if norm_pct < min_norm_pct:
+    print(f"FAIL [{mode_label}]: normalized text match {norm_pct:.2f}% < {min_norm_pct:.2f}%")
+    sys.exit(1)
+PYEOF
+
+echo "=== 4. Oracle 1: Kyogre std/ x86-64 Code (GP + SSE2 + AVX2 + FMA3) ==="
+cat > "$SCRATCH/std_corpus.asm" <<'EOF'
+import "std/mem.asm" as mem
+import "std/str.asm" as str
+import "std/math.asm" as math
+import "std/fmt.asm" as fmt
+import "std/simd/f32.asm" as sf32
+bits 64
+org 0
+emit mem.text
+emit str.text
+emit math.text
+emit fmt.text
+emit sf32.text
+emit sf32.text_avx2
+emit sf32.text_avx2_fma
+EOF
+nice -n 10 "$KYOGRE" as --arch x86 -I . "$SCRATCH/std_corpus.asm" -o "$SCRATCH/std_corpus.bin"
+"$SCRATCH/harness" 64 "$SCRATCH/std_corpus.bin" > "$SCRATCH/std_ours.txt"
+nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/std_corpus.bin" > "$SCRATCH/std_obj.txt"
+python3 "$SCRATCH/oracle_cmp.py" "kyogre-std-x64" "$SCRATCH/std_ours.txt" "$SCRATCH/std_obj.txt" 95.0
+
+echo "=== 5. Oracle 2: 16-bit, 32-bit, and 64-bit Extended ISA (x87, SSE-SSE4.2, AVX/AVX2/FMA3, BMI1/2, System, EVEX) ==="
+python3 - "$SCRATCH" <<'PYEOF'
+import sys, os
+sc = sys.argv[1]
+
+# 16-bit real mode corpus
+b16 = bytes([
+    0x90,                               # nop
+    0x06, 0x07, 0x1E, 0x1F,             # push/pop es, ds
+    0xB8, 0x34, 0x12,                   # mov ax, 0x1234
+    0x8B, 0x07,                         # mov ax, [bx]
+    0x8B, 0x44, 0x10,                   # mov ax, [si+0x10]
+    0x8B, 0x80, 0x00, 0x02,             # mov ax, [bx+si+0x200]
+    0x8B, 0x06, 0x34, 0x12,             # mov ax, [0x1234]
+    0x66, 0xB8, 0x78, 0x56, 0x34, 0x12, # mov eax, 0x12345678
+    0x67, 0x8B, 0x04, 0x88,             # mov ax, [eax+ecx*4]
+    0xA1, 0x00, 0x10,                   # mov ax, [0x1000]
+    0xCD, 0x21,                         # int 0x21
+    0xCF,                               # iret
+    0xE8, 0x10, 0x00,                   # call 0x...
+    0xEB, 0xFE,                         # jmp short $
+    0x74, 0x02,                         # je +2
+    0xC3,                               # ret
+])
+open(os.path.join(sc, "isa16.bin"), "wb").write(b16)
+
+# 32-bit protected mode corpus
+b32 = bytes([
+    0x55, 0x89, 0xE5,                   # push ebp; mov ebp, esp
+    0x83, 0xEC, 0x10,                   # sub esp, 0x10
+    0x8B, 0x45, 0x08,                   # mov eax, [ebp+8]
+    0x8D, 0x04, 0x85, 0x00, 0x00, 0x00, 0x00, # lea eax, [eax*4+0]
+    0x66, 0x8B, 0x00,                   # mov ax, [eax]
+    0x0F, 0x20, 0xC0,                   # mov eax, cr0
+    0x0F, 0x22, 0xD8,                   # mov cr3, eax
+    0x0F, 0x01, 0x10,                   # lgdt [eax]
+    0x0F, 0x01, 0x18,                   # lidt [eax]
+    0x0F, 0x32, 0x0F, 0x30,             # rdmsr; wrmsr
+    0xE4, 0x60, 0xE6, 0x60,             # in al, 0x60; out 0x60, al
+    0xEC, 0xEE,                         # in al, dx; out dx, al
+    0x0F, 0xA2, 0x0F, 0x31,             # cpuid; rdtsc
+    0xC9, 0xC3,                         # leave; ret
+])
+open(os.path.join(sc, "isa32.bin"), "wb").write(b32)
+
+# 64-bit extended ISA corpus (privileged, x87, SSE-SSE4.2, AVX/AVX2/FMA3, BMI1/2, EVEX/AVX-512)
+b64 = bytes([
+    # Privileged & system
+    0x0F, 0x20, 0xC0,                   # mov rax, cr0
+    0x0F, 0x22, 0xD8,                   # mov cr3, rax
+    0x0F, 0x21, 0xF8,                   # mov rax, dr7
+    0x0F, 0x23, 0xF8,                   # mov dr7, rax
+    0x0F, 0x01, 0x10,                   # lgdt [rax]
+    0x0F, 0x01, 0x18,                   # lidt [rax]
+    0x0F, 0x32, 0x0F, 0x30,             # rdmsr; wrmsr
+    0x0F, 0xAE, 0x20,                   # xsave [rax]
+    0x0F, 0xAE, 0x28,                   # xrstor [rax]
+    0x0F, 0x01, 0xD0,                   # xgetbv
+    0x0F, 0x05, 0x48, 0x0F, 0x07,       # syscall; sysretq
+    0x48, 0xCF,                         # iretq
+    0xCC, 0xCD, 0x80,                   # int3; int 0x80
+    0x0F, 0xA2, 0x0F, 0x31, 0x0F, 0x01, 0xF9, # cpuid; rdtsc; rdtscp
+    0xF3, 0x0F, 0x1E, 0xFA,             # endbr64
+    0x0F, 0xAE, 0xE8, 0x0F, 0xAE, 0xF0, 0x0F, 0xAE, 0xF8, # lfence; mfence; sfence
+    # x87
+    0xD9, 0xE8, 0xD9, 0xEE, 0xD8, 0xC1, 0xDE, 0xC1, # fld1; fldz; fadd st0,st1; faddp st1,st0
+    0xD9, 0x00, 0xDD, 0x18, 0xDF, 0xE0, # fld dword [rax]; fstp qword [rax]; fnstsw ax
+    # SSE..SSE4.2
+    0x0F, 0x28, 0xC1,                   # movaps xmm0, xmm1
+    0x66, 0x0F, 0x58, 0xC1,             # addpd xmm0, xmm1
+    0xF3, 0x0F, 0x59, 0xC1,             # mulss xmm0, xmm1
+    0xF2, 0x0F, 0x5E, 0xC1,             # divsd xmm0, xmm1
+    0x66, 0x0F, 0x38, 0x00, 0xC1,       # pshufb xmm0, xmm1
+    0x66, 0x0F, 0x3A, 0x0F, 0xC1, 0x04, # palignr xmm0, xmm1, 4
+    0xF2, 0x48, 0x0F, 0x38, 0xF1, 0xC3, # crc32 rax, rbx
+    0xF3, 0x48, 0x0F, 0xB8, 0xC3,       # popcnt rax, rbx
+    # AVX / AVX2 / FMA3
+    0xC5, 0xF4, 0x58, 0xC2,             # vaddps ymm0, ymm1, ymm2
+    0xC4, 0xE2, 0x75, 0xB8, 0xC2,       # vfmadd231ps ymm0, ymm1, ymm2
+    0xC5, 0xF8, 0x77,                   # vzeroupper
+    # BMI1 / BMI2
+    0xC4, 0xE2, 0xF0, 0xF2, 0xC2,       # andn rax, rcx, rdx
+    0xC4, 0xE2, 0xF0, 0xF3, 0xCA,       # blsr rcx, rdx
+    0xC4, 0xE2, 0xF2, 0xF5, 0xC2,       # pext rax, rcx, rdx
+    0xC4, 0xE2, 0xF3, 0xF5, 0xC2,       # pdep rax, rcx, rdx
+    0xC4, 0xE3, 0xFB, 0xF0, 0xC1, 0x07, # rorx rax, rcx, 7
+    0xC4, 0xE2, 0xE9, 0xF7, 0xC2,       # shlx rax, rdx, rcx
+    # AVX-512 EVEX & opmask
+    0x62, 0xF1, 0x74, 0x48, 0x58, 0xC2, # vaddps zmm0, zmm1, zmm2
+    0x62, 0xF1, 0x74, 0xC9, 0x58, 0xC2, # vaddps zmm0{k1}{z}, zmm1, zmm2
+    0x62, 0xF1, 0x7C, 0x48, 0x28, 0x00, # vmovaps zmm0, zword [rax]
+    0xC5, 0xF4, 0x41, 0xC2,             # kandw k0, k1, k2 (VEX.L1.0F.W0 41 /r)
+    0xC5, 0xF8, 0x90, 0xC1,             # kmovw k0, k1 (VEX.L0.0F.W0 90 /r)
+])
+open(os.path.join(sc, "isa64.bin"), "wb").write(b64)
+PYEOF
+
+for pair in "16:isa16:i8086" "32:isa32:i386" "64:isa64:i386:x86-64"; do
+    mode="${pair%%:*}"
+    rest="${pair#*:}"
+    name="${rest%%:*}"
+    arch="${rest#*:}"
+    "$SCRATCH/harness" "$mode" "$SCRATCH/${name}.bin" > "$SCRATCH/${name}_ours.txt"
+    nice -n 10 objdump -D -b binary -m "$arch" -M intel "$SCRATCH/${name}.bin" > "$SCRATCH/${name}_obj.txt"
+    python3 "$SCRATCH/oracle_cmp.py" "isa-${mode}bit" "$SCRATCH/${name}_ours.txt" "$SCRATCH/${name}_obj.txt" 85.0
+done
+
+echo "=== 6. Oracle 3: Real System Binaries (/usr/bin/ls, /usr/bin/bash, /usr/bin/objdump, 2MB /usr/bin/gdb) ==="
+for bin in /usr/bin/ls /usr/bin/objdump /usr/bin/bash; do
+    if [ -r "$bin" ]; then
+        bn="$(basename "$bin")"
+        objcopy -O binary --only-section=.text "$bin" "$SCRATCH/${bn}.bin"
+        "$SCRATCH/harness" 64 "$SCRATCH/${bn}.bin" > "$SCRATCH/${bn}_ours.txt"
+        nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/${bn}.bin" > "$SCRATCH/${bn}_obj.txt"
+        python3 "$SCRATCH/oracle_cmp.py" "usr-bin-${bn}" "$SCRATCH/${bn}_ours.txt" "$SCRATCH/${bn}_obj.txt" 95.0
+    fi
+done
+
+if [ -r /usr/bin/gdb ]; then
+    objcopy -O binary --only-section=.text /usr/bin/gdb "$SCRATCH/gdb_full.bin"
+    head -c 2097152 "$SCRATCH/gdb_full.bin" > "$SCRATCH/gdb_2m.bin"
+    rm -f "$SCRATCH/gdb_full.bin"
+    "$SCRATCH/harness" 64 "$SCRATCH/gdb_2m.bin" > "$SCRATCH/gdb_ours.txt"
+    nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/gdb_2m.bin" > "$SCRATCH/gdb_obj.txt"
+    python3 "$SCRATCH/oracle_cmp.py" "usr-bin-gdb-2MB" "$SCRATCH/gdb_ours.txt" "$SCRATCH/gdb_obj.txt" 95.0
+fi
+
+echo "=== 7. Deterministic Random Byte Fuzzing & Truncation Verification ==="
+python3 - "$SCRATCH" <<'PYEOF'
+import os, random, subprocess, sys
+
+sc = sys.argv[1]
+harness = os.path.join(sc, "harness")
+rng = random.Random(0x58383644)  # deterministic seed
+
+# 1) 64 KB deterministic random stream in 16, 32, and 64-bit modes
+rand_bytes = bytes(rng.getrandbits(8) for _ in range(65536))
+rpath = os.path.join(sc, "rand64k.bin")
+open(rpath, "wb").write(rand_bytes)
+for mode in ("16", "32", "64"):
+    p = subprocess.run([harness, mode, rpath], stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
+    lines = p.stdout.decode("ascii").splitlines()
+    ok_cnt = sum(1 for l in lines if "\tERR:" not in l)
+    err_cnt = len(lines) - ok_cnt
+    # Verify monotonic addresses & no OOB
+    prev = -1
+    for l in lines:
+        parts = l.split("\t")
+        assert len(parts) == 5, f"malformed line: {l!r}"
+        addr = int(parts[0], 16)
+        ln = int(parts[1])
+        assert addr > prev and addr < len(rand_bytes)
+        assert ln == 0 or (1 <= ln <= 15 and addr + ln <= len(rand_bytes))
+        prev = addr
+    print(f"FUZZ [mode={mode}]: 65536B random -> {ok_cnt} decoded, {err_cnt} rejected, 0 crashes/OOB")
+
+# 2) Truncation tests: every proper prefix of valid multi-byte instructions must yield ERR:1 (TRUNCATED)
+samples = [
+    bytes.fromhex("488d0510000000"),          # lea rax, [rip+0x10] (7B)
+    bytes.fromhex("c4e275b8c2"),              # vfmadd231ps ymm0,ymm1,ymm2 (5B)
+    bytes.fromhex("62f174c958c2"),            # vaddps zmm0{k1}{z},zmm1,zmm2 (6B)
+    bytes.fromhex("48b81122334455667788"),    # mov rax, imm64 (10B)
+    bytes.fromhex("660f3a0fc104"),            # palignr xmm0, xmm1, 4 (6B)
+    bytes.fromhex("f30f1efa"),                # endbr64 (4B)
+]
+trunc_checked = 0
+for s in samples:
+    for k in range(1, len(s)):
+        tp = os.path.join(sc, "trunc.bin")
+        open(tp, "wb").write(s[:k])
+        p = subprocess.run([harness, "64", tp], stdout=subprocess.PIPE, check=True)
+        first = p.stdout.decode("ascii").splitlines()[0]
+        parts = first.split("\t")
+        assert parts[3] == "ERR:1" and parts[4] == "<truncated>", f"expected ERR:1/<truncated> for {s[:k].hex()}, got {first!r}"
+        trunc_checked += 1
+print(f"PASS: {trunc_checked}/{trunc_checked} truncated prefixes returned X86_ERR_TRUNCATED")
+PYEOF
+
+echo "=== 8. Native Decode Throughput Benchmark ==="
+bench_bin="$SCRATCH/gdb_2m.bin"
+if [ ! -f "$bench_bin" ]; then
+    bench_bin="$SCRATCH/std_corpus.bin"
+fi
+bench_out=$("$SCRATCH/harness" 64 "$bench_bin" bench 10)
+echo "$bench_out"
+python3 - "$bench_out" <<'PYEOF'
+import re, sys
+m = re.match(r"BENCH insns=(\d+) bytes=(\d+) ns=(\d+)", sys.argv[1].strip())
+assert m, f"unexpected bench output: {sys.argv[1]!r}"
+insns, nbytes, ns = int(m.group(1)), int(m.group(2)), max(int(m.group(3)), 1)
+sec = ns / 1e9
+print(f"THROUGHPUT: {insns/sec/1e6:.2f} M insns/s ({nbytes/sec/1e6:.1f} MB/s) over {insns} insns in {sec*1000:.1f} ms")
+PYEOF
+
+echo "=== ALL X86DEC TESTS PASSED ==="
