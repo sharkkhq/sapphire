@@ -65,6 +65,29 @@ struct KidxLastWriteReq
 end
 assert KidxLastWriteReq.SIZE == 32
 
+struct KidxPager
+    io_vtable:       u64
+    io_ctx:          u64
+    win_buf:         u64
+    win_cap:         u64
+    win_file_off:    u64
+    win_valid_len:   u64
+    file_size:       u64
+    chunk_dir_off:   u64
+    pc_post_off:     u64
+    addr_post_off:   u64
+    lod_dir_off:     u64
+    total_events:    u64
+    tick_min:        u64
+    tick_max:        u64
+    pages_loaded:    u64
+    chunk_count:     u32
+    pc_post_count:   u32
+    addr_post_count: u32
+    lod_level_count: u32
+end
+assert KidxPager.SIZE == 136
+
 if_arch x86_64
     contract kidx_sort_postings
         inputs    rdi, rsi
@@ -127,6 +150,34 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 128
+        stack_net 0
+    end
+    contract kidx_pager_open
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 256
+        stack_net 0
+    end
+    contract kidx_pager_read
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 160
+        stack_net 0
+    end
+    contract kidx_pager_seek_time
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract kidx_pager_seek_pos
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 384
         stack_net 0
     end
 end
@@ -2125,6 +2176,380 @@ if_arch x86_64
     .lq_invalid:
         mov rax, fmt.KTR_ERR_INVALID
     .lq_ret:
+        add rsp, 32
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
+        pop rbx
+        ret
+
+    // ---- kidx_pager_open ----
+    // Windowed KIDX pager: O(win_cap) bounded memory for arbitrarily large .kidx files.
+    // kidx_pager_open(rdi=KidxPager*, rsi=kidx_io_vtable, rdx=kidx_io_ctx, rcx=win_buf, r8=win_cap) -> rax=KTR_OK or err
+    kidx_pager_open:
+        push rbx
+        push r12
+        push r13
+        sub rsp, 112                    // 96B KidxHeader + 16B align
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+
+        cmp r8, 4096
+        jb .kpo_buf_small
+
+        mov qword [rbx + KidxPager.io_vtable], rsi
+        mov qword [rbx + KidxPager.io_ctx], rdx
+        mov qword [rbx + KidxPager.win_buf], rcx
+        mov qword [rbx + KidxPager.win_cap], r8
+        mov qword [rbx + KidxPager.win_file_off], 0
+        mov qword [rbx + KidxPager.win_valid_len], 0
+        mov qword [rbx + KidxPager.pages_loaded], 0
+
+        mov rdi, r13
+        call qword [r12 + io.KtrIoVtable.size]  // advise:contract io.ktr_io_size
+        test rax, rax
+        js .kpo_io_err
+        cmp rax, fmt.KidxHeader.SIZE
+        jb .kpo_trunc
+        mov qword [rbx + KidxPager.file_size], rax
+
+        // Read ONLY the 96-byte KidxHeader
+        mov rdi, r13
+        xor esi, esi
+        mov rdx, rsp
+        mov ecx, fmt.KidxHeader.SIZE
+        call qword [r12 + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        cmp rax, fmt.KidxHeader.SIZE
+        jne .kpo_io_err
+
+        cmp dword [rsp + fmt.KidxHeader.magic], fmt.KIDX_FILE_MAGIC
+        jne .kpo_bad_magic
+        cmp word [rsp + fmt.KidxHeader.version], fmt.KIDX_VERSION
+        jne .kpo_bad_ver
+        cmp word [rsp + fmt.KidxHeader.header_bytes], fmt.KidxHeader.SIZE
+        jne .kpo_bad_ver
+
+        xor edi, edi
+        mov rsi, rsp
+        mov edx, fmt.KidxHeader.header_crc32c
+        call crc.crc32c
+        cmp eax, dword [rsp + fmt.KidxHeader.header_crc32c]
+        jne .kpo_bad_crc
+
+        mov rax, qword [rsp + fmt.KidxHeader.chunk_dir_off]
+        mov qword [rbx + KidxPager.chunk_dir_off], rax
+        mov rax, qword [rsp + fmt.KidxHeader.pc_post_off]
+        mov qword [rbx + KidxPager.pc_post_off], rax
+        mov rax, qword [rsp + fmt.KidxHeader.addr_post_off]
+        mov qword [rbx + KidxPager.addr_post_off], rax
+        mov rax, qword [rsp + fmt.KidxHeader.lod_dir_off]
+        mov qword [rbx + KidxPager.lod_dir_off], rax
+        mov rax, qword [rsp + fmt.KidxHeader.total_events]
+        mov qword [rbx + KidxPager.total_events], rax
+        mov rax, qword [rsp + fmt.KidxHeader.tick_min]
+        mov qword [rbx + KidxPager.tick_min], rax
+        mov rax, qword [rsp + fmt.KidxHeader.tick_max]
+        mov qword [rbx + KidxPager.tick_max], rax
+        mov eax, dword [rsp + fmt.KidxHeader.chunk_count]
+        mov dword [rbx + KidxPager.chunk_count], eax
+        mov eax, dword [rsp + fmt.KidxHeader.pc_post_count]
+        mov dword [rbx + KidxPager.pc_post_count], eax
+        mov eax, dword [rsp + fmt.KidxHeader.addr_post_count]
+        mov dword [rbx + KidxPager.addr_post_count], eax
+        mov eax, dword [rsp + fmt.KidxHeader.lod_level_count]
+        mov dword [rbx + KidxPager.lod_level_count], eax
+
+        xor eax, eax
+        jmp .kpo_ret
+    .kpo_io_err:
+        mov rax, fmt.KTR_ERR_IO
+        jmp .kpo_ret
+    .kpo_trunc:
+        mov rax, fmt.KTR_ERR_TRUNCATED
+        jmp .kpo_ret
+    .kpo_buf_small:
+        mov rax, fmt.KTR_ERR_BUF_SMALL
+        jmp .kpo_ret
+    .kpo_bad_magic:
+        mov rax, fmt.KTR_ERR_BAD_MAGIC
+        jmp .kpo_ret
+    .kpo_bad_ver:
+        mov rax, fmt.KTR_ERR_BAD_VERSION
+        jmp .kpo_ret
+    .kpo_bad_crc:
+        mov rax, fmt.KTR_ERR_BAD_CRC
+    .kpo_ret:
+        add rsp, 112
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // ---- kidx_pager_read ----
+    // kidx_pager_read(rdi=KidxPager*, rsi=file_off, rdx=len) -> rax=ptr inside win_buf, or 0 on error
+    kidx_pager_read:
+        push rbx
+        push r12
+        push r13
+        push r14
+        mov rbx, rdi
+        mov r12, rsi                    // file_off
+        mov r13, rdx                    // len
+
+        // Bounds check
+        lea rax, [r12 + r13]
+        cmp rax, r12
+        jb .kpr_fail
+        cmp rax, qword [rbx + KidxPager.file_size]
+        ja .kpr_fail
+        cmp r13, qword [rbx + KidxPager.win_cap]
+        ja .kpr_fail
+
+        // Check if [file_off .. file_off+len) is inside cached window
+        mov r8, qword [rbx + KidxPager.win_valid_len]
+        test r8, r8
+        jz .kpr_load
+        mov r9, qword [rbx + KidxPager.win_file_off]
+        cmp r12, r9
+        jb .kpr_load
+        lea r10, [r9 + r8]
+        cmp rax, r10
+        ja .kpr_load
+        // Cache hit!
+        mov rax, r12
+        sub rax, r9
+        add rax, qword [rbx + KidxPager.win_buf]
+        jmp .kpr_ret
+
+    .kpr_load:
+        // Align window start down to 4096 if [aligned .. file_off+len) fits in win_cap, else use file_off
+        mov r14, r12
+        and r14, -4096
+        lea rax, [r12 + r13]
+        sub rax, r14
+        cmp rax, qword [rbx + KidxPager.win_cap]
+        jbe .kpr_read_len
+        mov r14, r12
+    .kpr_read_len:
+        mov rcx, qword [rbx + KidxPager.file_size]
+        sub rcx, r14
+        cmp rcx, qword [rbx + KidxPager.win_cap]
+        cmova rcx, qword [rbx + KidxPager.win_cap]
+
+        mov rax, qword [rbx + KidxPager.io_vtable]
+        mov rdi, qword [rbx + KidxPager.io_ctx]
+        mov rsi, r14
+        mov rdx, qword [rbx + KidxPager.win_buf]
+        push rcx
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
+        pop rcx
+        cmp rax, rcx
+        jne .kpr_fail
+
+        mov qword [rbx + KidxPager.win_file_off], r14
+        mov qword [rbx + KidxPager.win_valid_len], rcx
+        inc qword [rbx + KidxPager.pages_loaded]
+
+        mov rax, r12
+        sub rax, r14
+        add rax, qword [rbx + KidxPager.win_buf]
+        jmp .kpr_ret
+
+    .kpr_fail:
+        xor eax, eax
+    .kpr_ret:
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // ---- kidx_pager_seek_time ----
+    // kidx_pager_seek_time(rdi=KidxPager*, rsi=KtrReader*, rdx=source_id, rcx=target_tick, r8=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    kidx_pager_seek_time:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 32
+        mov qword [rsp + 0], rdx        // source_id
+        mov qword [rsp + 8], rcx        // target_tick
+        mov qword [rsp + 16], r8        // KidxPos*
+
+        mov rbx, rdi                    // KidxPager*
+        mov rbp, rsi                    // KtrReader*
+        mov r12d, dword [rbx + KidxPager.chunk_count]
+        test r12d, r12d
+        jz .kpst_nf
+
+        xor r13d, r13d                  // lo = 0
+        mov r14, r12                    // hi = chunk_count
+    .kpst_bs:
+        cmp r13, r14
+        jae .kpst_scan
+        mov r15, r13
+        add r15, r14
+        shr r15, 1                      // mid
+        mov rsi, r15
+        shl rsi, 6
+        add rsi, qword [rbx + KidxPager.chunk_dir_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxChunkEntry.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kpst_nf
+        cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+        jne .kpst_scan
+        mov rcx, qword [rsp + 8]
+        cmp qword [rax + fmt.KidxChunkEntry.tick_max], rcx
+        jb .kpst_bs_r
+        mov r14, r15
+        jmp .kpst_bs
+    .kpst_bs_r:
+        lea r13, [r15 + 1]
+        jmp .kpst_bs
+
+    .kpst_scan:
+        cmp r13, r12
+        jae .kpst_nf
+        mov rsi, r13
+        shl rsi, 6
+        add rsi, qword [rbx + KidxPager.chunk_dir_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxChunkEntry.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kpst_nf
+        cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+        jne .kpst_nx
+        mov ecx, dword [rsp + 0]
+        cmp ecx, -1
+        je .kpst_chk_t
+        cmp ecx, dword [rax + fmt.KidxChunkEntry.source_id]
+        jne .kpst_nx
+    .kpst_chk_t:
+        mov rcx, qword [rsp + 8]
+        cmp qword [rax + fmt.KidxChunkEntry.tick_max], rcx
+        jb .kpst_nx
+
+        mov rdi, rbp
+        mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
+        mov edx, fmt.KTR_COL_TICK
+        call rdr.ktr_reader_seek_chunk_u64
+        test rax, rax
+        js .kpst_nx
+        mov rdi, qword [rsp + 16]
+        mov qword [rdi + KidxPos.chunk_id], r13
+        mov qword [rdi + KidxPos.ev_idx], rax
+        xor eax, eax
+        jmp .kpst_ret
+    .kpst_nx:
+        inc r13
+        jmp .kpst_scan
+    .kpst_nf:
+        mov rax, fmt.KTR_ERR_NOT_FOUND
+    .kpst_ret:
+        add rsp, 32
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
+        pop rbx
+        ret
+
+    // ---- kidx_pager_seek_pos ----
+    // kidx_pager_seek_pos(rdi=KidxPager*, rsi=KtrReader*, rdx=source_id, rcx=target_seq, r8=KidxPos*) -> rax=KTR_OK or KTR_ERR_NOT_FOUND
+    kidx_pager_seek_pos:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 32
+        mov qword [rsp + 0], rdx        // source_id
+        mov qword [rsp + 8], rcx        // target_seq
+        mov qword [rsp + 16], r8        // KidxPos*
+
+        mov rbx, rdi                    // KidxPager*
+        mov rbp, rsi                    // KtrReader*
+        mov r12d, dword [rbx + KidxPager.chunk_count]
+        test r12d, r12d
+        jz .kpsp_nf
+
+        xor r13d, r13d                  // lo = 0
+        mov r14, r12                    // hi = chunk_count
+    .kpsp_bs:
+        cmp r13, r14
+        jae .kpsp_scan
+        mov r15, r13
+        add r15, r14
+        shr r15, 1
+        mov rsi, r15
+        shl rsi, 6
+        add rsi, qword [rbx + KidxPager.chunk_dir_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxChunkEntry.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kpsp_nf
+        cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+        jne .kpsp_scan
+        mov rcx, qword [rsp + 8]
+        cmp qword [rax + fmt.KidxChunkEntry.last_seq], rcx
+        jb .kpsp_bs_r
+        mov r14, r15
+        jmp .kpsp_bs
+    .kpsp_bs_r:
+        lea r13, [r15 + 1]
+        jmp .kpsp_bs
+
+    .kpsp_scan:
+        cmp r13, r12
+        jae .kpsp_nf
+        mov rsi, r13
+        shl rsi, 6
+        add rsi, qword [rbx + KidxPager.chunk_dir_off]
+        mov rdi, rbx
+        mov edx, fmt.KidxChunkEntry.SIZE
+        call kidx_pager_read
+        test rax, rax
+        jz .kpsp_nf
+        cmp word [rax + fmt.KidxChunkEntry.chunk_kind], fmt.KTR_CHUNK_EVENT_COLUMNS
+        jne .kpsp_nx
+        mov ecx, dword [rsp + 0]
+        cmp ecx, -1
+        je .kpsp_chk_s
+        cmp ecx, dword [rax + fmt.KidxChunkEntry.source_id]
+        jne .kpsp_nx
+    .kpsp_chk_s:
+        mov rcx, qword [rsp + 8]
+        cmp qword [rax + fmt.KidxChunkEntry.last_seq], rcx
+        jb .kpsp_nx
+
+        mov rdi, rbp
+        mov rsi, qword [rax + fmt.KidxChunkEntry.file_offset]
+        mov edx, fmt.KTR_COL_SEQ
+        call rdr.ktr_reader_seek_chunk_u64
+        test rax, rax
+        js .kpsp_nx
+        mov rdi, qword [rsp + 16]
+        mov qword [rdi + KidxPos.chunk_id], r13
+        mov qword [rdi + KidxPos.ev_idx], rax
+        xor eax, eax
+        jmp .kpsp_ret
+    .kpsp_nx:
+        inc r13
+        jmp .kpsp_scan
+    .kpsp_nf:
+        mov rax, fmt.KTR_ERR_NOT_FOUND
+    .kpsp_ret:
         add rsp, 32
         pop r15
         pop r14

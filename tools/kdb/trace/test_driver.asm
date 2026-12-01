@@ -61,6 +61,7 @@ s_pass_rt:      byte "[PASS] KTR round-trip + metadata/loss/snapshot + determini
 s_pass_torn:    byte "[PASS] torn-tail recovery at every byte offset of last chunk\n", 0
 s_pass_bad:     byte "[PASS] malformed headers & corrupted CRC/trailer rejected\n", 0
 s_pass_idx:     byte "[PASS] KIDX rebuild determinism + LOD/seek/find/last_write vs brute-force\n", 0
+s_pass_pager:   byte "[PASS] KIDX windowed pager (8 KiB window on multi-MB .kidx, exact parity)\n", 0
 s_fail_pre:     byte "[FAIL] test=", 0
 s_fail_code:    byte " code=", 0
 s_nl:           byte "\n", 0
@@ -2097,7 +2098,7 @@ run_scale_bench:
     push r13
     push r14
     push r15
-    sub rsp, 768
+    sub rsp, 928
     // [rsp+0..127]   = KtrWriter
     // [rsp+128..191] = KtrWriterCfg
     // [rsp+192..287] = KtrReader (96B)
@@ -2122,6 +2123,8 @@ run_scale_bench:
     // [rsp+608]      = lw_p99_us
     // [rsp+616..679] = KidxQuery (64B)
     // [rsp+680..711] = KidxLastWriteReq (32B)
+    // [rsp+712..847] = KidxPager (136B)
+    // [rsp+848..863] = KidxPos2 (16B)
 
     lea rdi, [rel g_path_a]
     mov rsi, qword [rel g_dir_ptr]
@@ -2626,6 +2629,89 @@ run_scale_bench:
     lea rdi, [rel s_nl]
     call print_cstr
 
+    // Verify windowed KIDX pager (8 KiB window on scale.kidx) matches in-memory KidxReader
+    lea rdi, [rsp + 712]
+    lea rsi, [rel lio.ktr_linux_io_vtable]
+    lea rdx, [rsp + 408]
+    mov rcx, qword [rel g_work_buf]
+    mov r8d, 8192
+    call idx.kidx_pager_open
+    test rax, rax
+    js .sb_fail6
+
+    xor ebx, ebx
+.sb_pg_loop:
+    cmp ebx, 50
+    jae .sb_pg_ok
+    lea rdi, [rsp + 520]
+    call rng_next
+    xor edx, edx
+    div r14
+    lea rbp, [r13 + rdx]            // target_tick
+
+    lea rdi, [rsp + 288]
+    lea rsi, [rsp + 192]
+    mov edx, 1
+    mov rcx, rbp
+    mov r8, qword [rel g_ev_b]
+    lea r9, [rsp + 488]
+    call idx.kidx_seek_time
+    test rax, rax
+    js .sb_fail6
+
+    lea rdi, [rsp + 712]
+    lea rsi, [rsp + 192]
+    mov edx, 1
+    mov rcx, rbp
+    lea r8, [rsp + 848]
+    call idx.kidx_pager_seek_time
+    test rax, rax
+    js .sb_fail6
+    mov rax, qword [rsp + 488 + idx.KidxPos.chunk_id]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.chunk_id]
+    jne .sb_fail6
+    mov rax, qword [rsp + 488 + idx.KidxPos.ev_idx]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.ev_idx]
+    jne .sb_fail6
+
+    lea rdi, [rsp + 520]
+    call rng_next
+    mov rcx, qword [rel g_bench_events]
+    xor edx, edx
+    div rcx
+    mov rbp, rdx                    // target_seq
+
+    lea rdi, [rsp + 288]
+    lea rsi, [rsp + 192]
+    mov edx, 1
+    mov rcx, rbp
+    mov r8, qword [rel g_ev_b]
+    lea r9, [rsp + 488]
+    call idx.kidx_seek_pos
+    test rax, rax
+    js .sb_fail6
+
+    lea rdi, [rsp + 712]
+    lea rsi, [rsp + 192]
+    mov edx, 1
+    mov rcx, rbp
+    lea r8, [rsp + 848]
+    call idx.kidx_pager_seek_pos
+    test rax, rax
+    js .sb_fail6
+    mov rax, qword [rsp + 488 + idx.KidxPos.chunk_id]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.chunk_id]
+    jne .sb_fail6
+    mov rax, qword [rsp + 488 + idx.KidxPos.ev_idx]
+    cmp rax, qword [rsp + 848 + idx.KidxPos.ev_idx]
+    jne .sb_fail6
+
+    inc ebx
+    jmp .sb_pg_loop
+.sb_pg_ok:
+    lea rdi, [rel s_pass_pager]
+    call print_cstr
+
     // Close & unlink scale files
     mov rdi, qword [rsp + 392 + lio.KtrLinuxFile.fd]
     call lio.ktr_linux_close
@@ -2636,7 +2722,7 @@ run_scale_bench:
     lea rdi, [rel g_path_c]
     call lio.ktr_linux_unlink
 
-    add rsp, 768
+    add rsp, 928
     pop r15
     pop r14
     pop r13

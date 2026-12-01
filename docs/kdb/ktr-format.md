@@ -44,11 +44,11 @@ A `.ktr` file consists of a 128-byte `KtrFileHeader` followed by zero or more 8-
 |---:|---:|---|---|
 | 0x00 | 4 | `magic` | `0x3152544B` (`"KTR1"`) |
 | 0x04 | 2 | `version_major` | `1` |
-| 0x06 | 2 | `version_minor` | `0` |
+| 0x06 | 2 | `version_minor` | `1` (v1.0 readable without skip table; v1.1 adds intra-chunk skip table) |
 | 0x08 | 4 | `header_bytes` | `128` |
 | 0x0C | 4 | `compat_flags` | Compatibility feature bitmask (`0` for v1 baseline) |
 | 0x10 | 4 | `schema_version` | `1` (`KTR_EVENT_SCHEMA_V1`) |
-| 0x14 | 4 | `default_codec` | Default chunk codec (`0..3`) |
+| 0x14 | 4 | `default_codec` | Default chunk codec (`0..4`) |
 | 0x18 | 8 | `session_id_lo` | Lower 64 bits of deterministic session/content ID |
 | 0x20 | 8 | `session_id_hi` | Upper 64 bits of deterministic session/content ID |
 | 0x28 | 8 | `manifest_offset` | Byte offset of finalized manifest/directory chunk, or `0` when streaming |
@@ -74,7 +74,7 @@ Each chunk on disk has the layout:
 | 0x00 | 4 | `magic` | `0x4352544B` (`"KTRC"`) |
 | 0x04 | 2 | `header_bytes` | `96` |
 | 0x06 | 2 | `kind` | Chunk kind enum (see §3.3) |
-| 0x08 | 2 | `codec` | Payload codec (`0=RAW`, `1=RLE`, `2=VARINT_DELTA`, `3=COLUMNAR_PACKED`, `4=LZ4_RESERVED`) |
+| 0x08 | 2 | `codec` | Payload codec (`0=RAW`, `1=RLE`, `2=VARINT_DELTA`, `3=COLUMNAR_PACKED`, `4=LZ4`) |
 | 0x0A | 2 | `flags` | Bit 0: `HAS_TRAILER (1)`, Bit 1: `OPTIONAL_SKIP (2)`, Bit 2: `DICT_RESET (4)` |
 | 0x0C | 4 | `schema_id` | `1` (`KTR_EVENT_SCHEMA_V1`) |
 | 0x10 | 4 | `source_id` | Source ID for this chunk |
@@ -136,15 +136,23 @@ On recovery, scanning stops at the first chunk failing any check; all preceding 
 When `codec == KTR_CODEC_RAW (0)`: payload is `item_count * 64` raw packed `KtrEvent` structs.
 
 When `codec == KTR_CODEC_COLUMNAR (3)` (or `RLE=1` / `VARINT_DELTA=2`):
-Payload begins with a 16-byte `KtrColBatchHdr` followed by 10 `KtrColDesc` entries (16 bytes each = 160 bytes), followed by concatenated column streams:
+Payload begins with a 16-byte `KtrColBatchHdr` followed by 10 `KtrColDesc` entries (16 bytes each = 160 bytes), an optional v1.1 intra-chunk skip table (`KtrColSkipEntry[skip_count]`, 64 bytes each when `flags & KTR_BATCH_HAS_SKIP`), and concatenated column streams:
 
 ```text
 KtrColBatchHdr (16 bytes):
-  num_events:u32, num_cols:u16 (10), restart_stride:u16 (256), flags:u32, reserved:u32
+  num_events:u32, num_cols:u16 (10), restart_stride:u16 (128), flags:u32 (bit 0 = KTR_BATCH_HAS_SKIP), skip_count:u32
 
 KtrColDesc (16 bytes x 10):
   col_id:u16, col_codec:u16, col_offset:u32, col_stored_bytes:u32, col_raw_bytes:u32
+
+KtrColSkipEntry (64 bytes x skip_count, present when flags & KTR_BATCH_HAS_SKIP):
+  first_seq:u64, first_tick:u64, col_off:u32[10], reserved:u64
 ```
+
+When `KTR_BATCH_HAS_SKIP` is set (v1.1):
+- RLE runs never cross a `restart_stride`-event boundary, and `VARINT_DELTA` restarts with a raw `u64` base value at every `i % restart_stride == 0`.
+- `seek_time` and `seek_pos` binary-search `KtrColSkipEntry[0..skip_count)` and decode only the single target column (`local_tick` or `source_seq`) for the matching `restart_stride`-event block (~1–2 µs warm).
+- v1.0 chunks (`flags == 0`) remain readable and fall back to full-chunk decode on seek.
 
 | Col ID | Field | Width | Preferred Codec (falls back to RAW if encoded >= raw) |
 |---:|---|---:|---|
@@ -165,7 +173,7 @@ Note: `source_id` is stored once in `KtrChunkHeader.source_id` for homogeneous p
 - **RAW (`0`)**: packed little-endian values (`u16`, `u32`, or `u64`).
 - **RLE (`1`)**: sequence of `(run_len:uleb128, value:u16|u32)` pairs.
 - **VARINT_DELTA (`2`)**: first value stored as raw little-endian `u64`, followed by `num_events - 1` zigzag-encoded (`(d << 1) ^ (d >> 63)`) unsigned LEB128 deltas `d = val[i] - val[i-1]`.
-- **LZ4 (`4`)**: reserved for future optional block compression (not emitted in v1).
+- **LZ4 (`4`)**: 4-byte `num_events:u32` followed by a standard deterministic LZ4 block compressing the packed `KtrEvent[num_events]` bytes (`tools/kdb/trace/lz4.asm`).
 
 ---
 
@@ -228,6 +236,10 @@ Deduplicated per `(key, chunk_id)` during index build so index size remains boun
 4. Scans only buckets intersecting `[t0, t1)` (`O(width_px)`) and merges into `width_px` output pixel buckets.
 
 Total complexity: **`O(log N + width_px)`**, independent of trace size.
+
+### 5.5 Windowed KIDX Paging (`KidxPager`)
+
+For huge traces where loading the entire `.kidx` into RAM is undesirable, `KidxPager` (`kidx_pager_open`, `kidx_pager_read`, `kidx_pager_seek_time`, `kidx_pager_seek_pos`) reads only the 96-byte `KidxHeader` on open and slides a caller-supplied bounded window buffer (`win_cap >= 4096`, e.g. 8–64 KiB) on demand, keeping index memory strictly `O(win_cap)`.
 
 ---
 
