@@ -34,6 +34,7 @@ BP_PERF_RANGE   = 6
 // ---- Breakpoint Condition Interface ----
 COND_NONE       = 0
 COND_REG_CMP    = 1
+COND_KSCRIPT    = 2
 
 COND_OP_EQ      = 1
 COND_OP_NE      = 2
@@ -45,6 +46,15 @@ COND_OP_GE      = 6
 MAX_BREAKPOINTS = 64
 MAX_HW_SLOTS    = 4
 MAX_THREADS     = 32
+MAX_RANGE_FDS   = 128
+
+struct RangeFdEntry
+    bp_id: u32                  // +0  BpEntry.id (0 = free)
+    tid:   i32                  // +4  Linux TID
+    fd:    i32                  // +8  perf_event_open fd
+    _pad0: u32                  // +12
+end
+assert RangeFdEntry.SIZE == 16
 
 THREAD_FREE     = 0
 THREAD_STOPPED  = 1
@@ -198,5 +208,18 @@ struct TargetCtx
     dr_addrs:        u64[4]     // +104 shadow DR0..DR3 addresses for syncing new threads
     amd_bpext:       u32        // +136 1 if CPUID 0x80000001:ECX[26] bpext supported
     thread_cnt:      u32        // +140 number of live threads
+    range_fds:       u64        // +144 pointer to RangeFdEntry[MAX_RANGE_FDS]
+    kscript_eval_cb: u64        // +152 fn(bp_id=rdi, regs_ptr=rsi) -> rax (1=hit, 0=skip)
 end
-assert TargetCtx.SIZE == 144
+assert TargetCtx.SIZE == 160
+
+if_arch x86_64
+    contract kscript_cond_cb
+        callback
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 2048
+        stack_net 0
+    end
+end

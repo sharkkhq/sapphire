@@ -210,8 +210,9 @@ parse_mod_sym_from_text:
 .pms_id2_end:
     cbz x9, .pms_bad
     strb wzr, [x22, x9]
-    mov x0, x21
-    bl core.find_mod_by_name
+    mov x0, x20
+    mov x1, x21
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.lt .pms_bad
     mov x1, x22
@@ -460,8 +461,9 @@ find_cb_field_for_expr:
     bl lookup_cb_field
     b .fcfe_ret
 .fcfe_qual:
-    ldr x0, [x20, kyogre.EX_A]
-    bl core.find_mod_by_name
+    ldr x0, [x19, kyogre.SN_MOD]
+    ldr x1, [x20, kyogre.EX_A]
+    bl core.find_mod_in_scope
     cmp x0, 0
     b.lt .fcfe_q_local
     ldr x1, [x20, kyogre.EX_B]
