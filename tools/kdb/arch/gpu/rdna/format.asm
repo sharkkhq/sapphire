@@ -89,8 +89,8 @@ str_exec:       byte "exec", 0
 str_m0:         byte "m0", 0
 str_null:       byte "null", 0
 str_scc:        byte "scc", 0
-str_vccz:       byte "vccz", 0
-str_execz:      byte "execz", 0
+str_vccz:       byte "src_vccz", 0
+str_execz:      byte "src_execz", 0
 str_lds_dir:    byte "lds_direct", 0
 str_sh_base:    byte "src_shared_base", 0
 str_sh_lim:     byte "src_shared_limit", 0
@@ -129,6 +129,8 @@ str_bank_mask:  byte " bank_mask:0x", 0
 str_fi1:        byte " fi:1", 0
 str_bc1:        byte " bound_ctrl:1", 0
 str_sdwa_tag:   byte " sdwa", 0
+str_suf_dpp:    byte "_dpp", 0
+str_suf_sdwa:   byte "_sdwa", 0
 str_0x:         byte "0x", 0
 
 str_fp_05:      byte "0.5", 0
@@ -671,6 +673,22 @@ rdna_format:
         mov eax, dword [r8 + rax*4]
         lea rcx, [rel rtbl.tbl_mnem_pool]
         add rcx, rax
+        call rdna_fmt_str
+        // If DPP16/DPP8 or SDWA on an _e32 mnemonic, replace trailing "_e32" with "_dpp" / "_sdwa"
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_DPP16 | rt.RIF_DPP8 | rt.RIF_SDWA
+        jz .after_mnem
+        cmp rdx, 4
+        jb .after_mnem
+        cmp dword [rdi + rdx - 4], 0x3233655f   // "_e32" little-endian
+        jne .after_mnem
+        sub rdx, 4
+        test word [r12 + rt.RdnaInsn.insn_flags], rt.RIF_SDWA
+        jnz .mnem_sdwa
+        lea rcx, [rel str_suf_dpp]
+        call rdna_fmt_str
+        jmp .after_mnem
+.mnem_sdwa:
+        lea rcx, [rel str_suf_sdwa]
         call rdna_fmt_str
         jmp .after_mnem
 
