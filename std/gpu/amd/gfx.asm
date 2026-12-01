@@ -318,7 +318,7 @@ amd_gfx_emit_draw:
     .cnt_ok:
         cmp dword [r12 + AmdGfxDrawDesc.cull_mode], 2
         ja .fail_rb
-        cmp dword [r12 + AmdGfxDrawDesc.color_swap], 1
+        cmp dword [r12 + AmdGfxDrawDesc.color_swap], 2
         ja .fail_rb
         cmp dword [r12 + AmdGfxDrawDesc.idx_type], 2
         ja .fail_rb
@@ -355,7 +355,11 @@ amd_gfx_emit_draw:
         mov eax, [r12 + AmdGfxDrawDesc.width]
         mov ecx, [r12 + AmdGfxDrawDesc.height]
         mul ecx
-        shl rax, 2                  // fb_bytes = width * height * 4
+        shl rax, 2                  // fb_bytes = width * height * 4 (8 for RGBA16F)
+        cmp dword [r12 + AmdGfxDrawDesc.color_swap], 2
+        jne .clr_sz_ok
+        shl rax, 1
+    .clr_sz_ok:
         mov [rsp + frame.ud + 0], rax
         test dword [r12 + AmdGfxDrawDesc.draw_flags], AMD_GFX_DRAW_CLEAR_COLOR
         jz .chk_clr_depth
@@ -1129,16 +1133,26 @@ amd_gfx_emit_draw:
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
-        // RB+ downconvert + blend-opt state for FP16_ABGR -> COLOR_8_8_8_8
+        // RB+ downconvert + blend-opt state:
+        //   RGBA8/BGRA8 (color_swap 0..1): SX_RT_EXPORT_8_8_8_8 (5), epsilon 8BIT (7)
+        //   RGBA16F     (color_swap 2):    SX_RT_EXPORT_NO_OPT  (0), epsilon 0 (1:1 FP16_ABGR!)
         mov rdi, rbx
         mov esi, ag3d.SX_PS_DOWNCONVERT
         mov edx, 5                  // V_028754_SX_RT_EXPORT_8_8_8_8
+        cmp dword [r12 + AmdGfxDrawDesc.color_swap], 2
+        jne .set_sx_down
+        xor edx, edx
+    .set_sx_down:
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
         mov rdi, rbx
         mov esi, ag3d.SX_BLEND_OPT_EPSILON
         mov edx, 7                  // V_028758_8BIT_FORMAT
+        cmp dword [r12 + AmdGfxDrawDesc.color_swap], 2
+        jne .set_sx_eps
+        xor edx, edx
+    .set_sx_eps:
         call apm4.amd_pm4_emit_set_context_reg1
         test rax, rax
         jz .fail_rb
@@ -1189,11 +1203,19 @@ amd_gfx_emit_draw:
         test rax, rax
         jz .fail_rb
 
-        // CB_COLOR0_INFO: COLOR_8_8_8_8 | NUMBER_UNORM | BLEND_CLAMP | SIMPLE_FLOAT | COMP_SWAP (SW_LINEAR=0 in ATTRIB3)
-        mov edx, (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
+        // CB_COLOR0_INFO:
+        //   color_swap 0..1: COLOR_8_8_8_8 | NUMBER_UNORM | BLEND_CLAMP | SIMPLE_FLOAT | COMP_SWAP
+        //   color_swap 2:    COLOR_16_16_16_16 | NUMBER_FLOAT(7) | SIMPLE_FLOAT | ROUND_MODE (unclamped HDR!)
         mov eax, [r12 + AmdGfxDrawDesc.color_swap]
+        cmp eax, 2
+        je .cb_info_f16
+        mov edx, (ag3d.COLOR_8_8_8_8 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | ag3d.CB_COLOR0_INFO_BLEND_CLAMP_MASK | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK
         shl eax, ag3d.CB_COLOR0_INFO_COMP_SWAP_SHIFT
         or edx, eax
+        jmp .set_cb_info
+    .cb_info_f16:
+        mov edx, (ag3d.COLOR_16_16_16_16 << ag3d.CB_COLOR0_INFO_FORMAT_SHIFT) | (7 << ag3d.CB_COLOR0_INFO_NUMBER_TYPE_SHIFT) | ag3d.CB_COLOR0_INFO_SIMPLE_FLOAT_MASK | ag3d.CB_COLOR0_INFO_ROUND_MODE_MASK
+    .set_cb_info:
         mov rdi, rbx
         mov esi, ag3d.CB_COLOR0_INFO
         call apm4.amd_pm4_emit_set_context_reg1

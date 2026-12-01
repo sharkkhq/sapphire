@@ -83,6 +83,8 @@ GLSL_SQRT                = 31
 GLSL_INV_SQRT            = 32
 GLSL_FMIN                = 37
 GLSL_FMA                 = 50
+GLSL_PACK_HALF2X16       = 58
+GLSL_UNPACK_HALF2X16     = 62
 
 // Fixed SSA IDs (1..32) — Pass-0 deduplicated u32 constants start at 33
 ID_EXT_GLSL    = 1
@@ -711,7 +713,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_SELECT
+        cmp w4, shir.SH_OP_PACK_F16
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -796,6 +798,8 @@ spv_pass0:
         b.eq .p0_nx
         cmp w4, shir.SH_OP_SELECT
         b.eq .p0_ternary
+        cmp w4, shir.SH_OP_F16_LO_TO_F32
+        b.hs .p0_f16
         cmp w4, shir.SH_OP_FNEG
         b.hs .p0_u1_chk
         // Binary (ADD/SUB/MUL/AND/OR/XOR/FADD/FSUB/FMUL/FMIN/FMAX/FMA) -> check src1
@@ -815,6 +819,18 @@ spv_pass0:
         b.hs .p0_fail
         cmp w8, w26
         csel w26, w8, w26, hi
+        b .p0_nx
+    .p0_f16:
+        // Flag bit 16 of tex_mask so ID_T_FVEC2 is emitted for UnpackHalf2x16 / PackHalf2x16
+        ldr w10, [x21, SpvCtx.tex_mask]
+        orr w10, w10, 0x10000
+        str w10, [x21, SpvCtx.tex_mask]
+        cmp w4, shir.SH_OP_PACK_F16
+        b.ne .p0_nx
+        cmp w7, shir.VREG_MAX
+        b.hs .p0_fail
+        cmp w7, w26
+        csel w26, w7, w26, hi
         b .p0_nx
     .p0_u1_chk:
         // FNEG..F32_TO_S32 (24..33) are unary (src0 already checked)
@@ -1977,7 +1993,8 @@ spv_emit_preamble:
 
     .t_fs_tex:
         ldr w4, [x21, SpvCtx.tex_mask]
-        cbz w4, .emit_cvals
+        tst w4, 0xf
+        b.eq .emit_cvals
         mov x0, x21
         mov w1, spv.OP_TYPE_VECTOR
         mov w2, 4
@@ -2049,6 +2066,30 @@ spv_emit_preamble:
 
         // Emit Pass-0 deduplicated u32 OpConstants at IDs ID_CONST_BASE..
     .emit_cvals:
+        // If f16 ops are used and ID_T_FVEC2 was not already emitted by FS textures, emit %vec2 now!
+        ldr w4, [x21, SpvCtx.tex_mask]
+        tst w4, 0x10000
+        b.eq .emit_cvals_go
+        ldr w5, [x21, SpvCtx.stage]
+        cmp w5, shir.SH_STAGE_FRAGMENT
+        b.ne .emit_fvec2_only
+        tst w4, 0xf
+        b.ne .emit_cvals_go
+    .emit_fvec2_only:
+        mov x0, x21
+        mov w1, spv.OP_TYPE_VECTOR
+        mov w2, 4
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC2
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        mov w1, 2
+        bl spv_w
+    .emit_cvals_go:
         ldr w25, [x21, SpvCtx.num_consts]
         mov w26, 0
         ldr x27, [x21, SpvCtx.const_vals]
@@ -2629,6 +2670,12 @@ spirv_lower_shader_ir:
         b.eq .op_ffract
         cmp w4, shir.SH_OP_SELECT
         b.eq .op_select
+        cmp w4, shir.SH_OP_F16_LO_TO_F32
+        b.eq .op_f16_lo
+        cmp w4, shir.SH_OP_F16_HI_TO_F32
+        b.eq .op_f16_hi
+        cmp w4, shir.SH_OP_PACK_F16
+        b.eq .op_pack_f16
         b .fail
 
     .op_mov_imm:
@@ -3392,6 +3439,139 @@ spirv_lower_shader_ir:
         bl spv_w
         mov x0, x21
         ldr w1, [sp, 20]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        add sp, sp, 32
+        mov x0, x21
+        mov w1, w26
+        mov w2, w16
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_f16_lo:
+        mov w16, 0
+        b .do_unpack_f16
+    .op_f16_hi:
+        mov w16, 1
+    .do_unpack_f16:
+        stp x16, xzr, [sp, -32]!    // [sp,0]=lane(0 or 1)
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        str w0, [sp, 16]            // src_u32
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 20]            // v2_id
+        // %v2 = OpExtInst %ID_T_FVEC2 %ID_EXT_GLSL UnpackHalf2x16 %src_u32 (6 words)
+        mov x0, x21
+        mov w1, spv.OP_EXT_INST
+        mov w2, 6
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC2
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_EXT_GLSL
+        bl spv_w
+        mov x0, x21
+        mov w1, GLSL_UNPACK_HALF2X16
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        // %f = OpCompositeExtract %ID_T_F32 %v2 lane (5 words)
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 24]            // f_id
+        mov x0, x21
+        mov w1, spv.OP_COMPOSITE_EXTRACT
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_w
+        ldr w2, [sp, 24]
+        add sp, sp, 32
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_pack_f16:
+        stp x14, xzr, [sp, -32]!    // [sp,0]=hi_vreg
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 16]            // lo_f32
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 20]            // hi_f32
+        // %v2 = OpCompositeConstruct %ID_T_FVEC2 %lo_f32 %hi_f32 (5 words)
+        mov x0, x21
+        bl spv_new_id
+        str w0, [sp, 24]            // v2_id
+        mov x0, x21
+        mov w1, spv.OP_COMPOSITE_CONSTRUCT
+        mov w2, 5
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_FVEC2
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 24]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_w
+        mov x0, x21
+        ldr w1, [sp, 20]
+        bl spv_w
+        // %u = OpExtInst %ID_T_U32 %ID_EXT_GLSL PackHalf2x16 %v2 (6 words)
+        mov x0, x21
+        bl spv_new_id
+        mov w16, w0
+        mov x0, x21
+        mov w1, spv.OP_EXT_INST
+        mov w2, 6
+        bl spv_hdr
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_w
+        mov x0, x21
+        mov w1, w16
+        bl spv_w
+        mov x0, x21
+        mov w1, ID_EXT_GLSL
+        bl spv_w
+        mov x0, x21
+        mov w1, GLSL_PACK_HALF2X16
         bl spv_w
         mov x0, x21
         ldr w1, [sp, 24]

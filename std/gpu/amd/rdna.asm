@@ -64,6 +64,7 @@ RDNA_VOP1_CVT_F32_I32 = 0x05
 RDNA_VOP1_CVT_F32_U32 = 0x06
 RDNA_VOP1_CVT_U32_F32 = 0x07
 RDNA_VOP1_CVT_I32_F32 = 0x08
+RDNA_VOP1_CVT_F32_F16 = 0x0b
 RDNA_VOP1_FRACT_F32   = 0x20
 RDNA_VOP1_FLOOR_F32   = 0x24
 RDNA_VOP1_EXP_F32     = 0x25
@@ -90,6 +91,7 @@ RDNA_VOP2_OR_B32       = 0x1c
 RDNA_VOP2_XOR_B32      = 0x1d
 RDNA_VOP2_ADD_NC_U32   = 0x25
 RDNA_VOP2_SUB_NC_U32   = 0x26
+RDNA_VOP2_CVT_PKRTZ_F16 = 0x2f
 
 // ---- VOP3 Opcodes (bits 25:16) ----
 RDNA_VOP3_ADD_CO_CI    = 0x128       // v_add_co_ci_u32_e64
@@ -597,6 +599,8 @@ rdna_lower_shader_ir_gen:
         b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_SAMPLE_TEX2D
         b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_PACK_F16
+        b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_ATOMIC_ADD_U32
         b.ne .ps_nx
     .ps_chk_s1:
@@ -1028,6 +1032,9 @@ rdna_lower_shader_ir_gen:
         b.eq .do_vop2_rr
         mov w0, RDNA_VOP2_MAX_F32
         cmp w5, shir.SH_OP_FMAX
+        b.eq .do_vop2_rr
+        mov w0, RDNA_VOP2_CVT_PKRTZ_F16
+        cmp w5, shir.SH_OP_PACK_F16
         b.ne .c_mul_u32
     .do_vop2_rr:
         cmp w6, shir.VREG_MAX
@@ -1209,6 +1216,39 @@ rdna_lower_shader_ir_gen:
         mov w0, RDNA_VOP1_CVT_I32_F32
         cmp w5, shir.SH_OP_F32_TO_S32
         b.eq .do_vop1
+        mov w0, RDNA_VOP1_CVT_F32_F16
+        cmp w5, shir.SH_OP_F16_LO_TO_F32
+        b.eq .do_vop1
+        cmp w5, shir.SH_OP_F16_HI_TO_F32
+        b.ne .chk_trig_ops
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        // v_lshrrev_b32 v[vScr0], 16, v[src0]; v_cvt_f32_f16 v[dst], v[vScr0]
+        mov w0, RDNA_VOP2_LSHRREV_B32
+        mov w11, RDNA3_VOP2_LSHRREV_B32
+        ldr x15, [sp, frame.out + RdnaOut.gen]
+        cmp w15, RDNA_GEN_3
+        csel w0, w11, w0, eq
+        mov w1, w24
+        mov w2, RDNA_SRC_INT0 + 16
+        add w3, w7, RDNA_V0_BASE
+        bl rdna_enc_vop2
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        mov w0, RDNA_VOP1_CVT_F32_F16
+        add w1, w6, RDNA_V0_BASE
+        orr w2, w24, 0x100
+        bl rdna_enc_vop1
+        mov w1, w0
+        add x0, sp, frame.out
+        bl rdna_push
+        cbz x0, .fail
+        b .op_nx
+    .chk_trig_ops:
         // Radians trig: v_mul_f32 v[scr0], 1/(2*pi), v[src0]; v_fract_f32 v[scr0], v[scr0]; v_sin/cos_f32 v[dst], v[scr0]
         mov w10, RDNA_VOP1_SIN_F32
         cmp w5, shir.SH_OP_FSIN

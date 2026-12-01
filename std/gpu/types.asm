@@ -62,6 +62,7 @@ GPU_IDX_U32            = 2
 
 GPU_COLOR_RGBA8        = 0
 GPU_COLOR_BGRA8        = 1
+GPU_COLOR_RGBA16F      = 2      // Linear 4x IEEE-754 binary16 HDR color target (8 bytes/pixel)
 
 GPU_TEX_FILTER_NEAREST = 0
 GPU_TEX_FILTER_LINEAR  = 1

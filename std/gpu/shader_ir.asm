@@ -11,7 +11,7 @@ if_arch aarch64
 // ---- Portable Virtual Registers (v0..v95; Adreno ir3 caps at 32) ----
 VREG_MAX = 96
 BUF_MAX  = 4
-UNIF_MAX = 32
+UNIF_MAX = 64
 TEX_MAX  = 4
 SH_CF_MAX_DEPTH = 32
 
@@ -123,6 +123,9 @@ SH_OP_FEXP2            = 49 // dst = 2^f32(src0)
 SH_OP_FLOG2            = 50 // dst = log2(f32(src0))
 SH_OP_FFRACT           = 51 // dst = fract(f32(src0)) = x - floor(x)
 SH_OP_SELECT           = 52 // dst = (src0 != 0) ? src1 : imm32(src2) (branchless HW select)
+SH_OP_F16_LO_TO_F32    = 53 // dst = f32(low  16 bits of u32(src0) as IEEE-754 binary16)
+SH_OP_F16_HI_TO_F32    = 54 // dst = f32(high 16 bits of u32(src0) as IEEE-754 binary16)
+SH_OP_PACK_F16         = 55 // dst = pack_f16x2(f32(src0) -> lo16, f32(src1) -> hi16)
 
 SH_MAX_SHARED_BYTES = 32768
 
