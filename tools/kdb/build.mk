@@ -120,7 +120,12 @@ KDB_SRCS := \
 	tools/kdb/target/kfd/cwsr.asm \
 	tools/kdb/target/kfd/client.asm \
 	tools/kdb/target/kfd/signal.asm \
-	tools/kdb/target/kfd/commands.asm
+	tools/kdb/target/kfd/commands.asm \
+	tools/kdb/stub/gpu/rdna2_isa.asm \
+	tools/kdb/stub/gpu/trap_gfx103.asm \
+	tools/kdb/target/kfd/trap.asm \
+	tools/kdb/target/kfd/break.asm \
+	tools/kdb/target/kfd/break_cmd.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb
 

@@ -129,6 +129,10 @@ import "target/kfd/cwsr.asm" as kfdcwsr
 import "target/kfd/client.asm" as kfdcli
 import "target/kfd/signal.asm" as kfdsig
 import "target/kfd/commands.asm" as kfdcmd
+import "stub/gpu/trap_gfx103.asm" as gtrap
+import "target/kfd/trap.asm" as kfdtrap
+import "target/kfd/break.asm" as kfdbrk
+import "target/kfd/break_cmd.asm" as kfdbcmd
 import "tools/kdb/arch/gpu/rdna/tables.asm" as rdnatbl
 import "tools/kdb/arch/gpu/rdna/decode.asm" as rdnadec
 import "tools/kdb/arch/gpu/rdna/format.asm" as rdnafmt
@@ -276,6 +280,8 @@ _start:
     // Initialize KFD wave-debug session + signal cleanup handlers + GPU capture subsystem
     lea rdi, [g_kfd_sess]
     call kfdcli.kfd_session_init
+    lea rdi, [g_kfd_bp_tbl]
+    call kfdbrk.kfd_bp_table_init
     lea rdi, [g_kfd_sess]
     lea rsi, [g_kfd_altstack]
     mov edx, kfdsig.KFD_ALTSTACK_SIZE
@@ -318,6 +324,13 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_gpu_cmds]
     mov edx, gcmds.GPU_REG_COUNT
+    call cmdt.cmd_reg_add
+    lea rdi, [g_gbreak_cmds]
+    lea rsi, [cmd_gbreak]
+    call kfdbcmd.kfd_gbreak_fill_cmd_descs
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_gbreak_cmds]
+    mov edx, kfdbcmd.KFD_GBREAK_REG_COUNT
     call cmdt.cmd_reg_add
 
     mov dword [g_live_rec_active], 0
@@ -8906,6 +8919,34 @@ cmd_gpu:
     end
     ret
 
+contract cmd_gbreak
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 1088
+    stack_net 0
+end
+cmd_gbreak:
+    frame save rbx, r12, align 16
+        lea rax, [rel s_gbreak_argv0]
+        mov qword [g_sub_argv], rax
+        lea rdx, [g_sub_argv + 8]
+        mov ecx, 29
+        lea r8, [g_sub_strbuf]
+        mov r9d, 4096
+        call tokenize_to_cstr_argv
+        inc rax
+        mov rcx, rax
+        lea rdi, [g_kfd_sess]
+        lea rsi, [g_kfd_bp_tbl]
+        lea rdx, [g_ledger]
+        lea r8, [g_sub_argv]
+        xor r9d, r9d
+        call kfdbcmd.kfd_gbreak_cmd_dispatch
+        xor eax, eax
+    end
+    ret
+
 // ---- Emitted Module Code Regions ----
 emit mem.text
 emit str.text
@@ -9008,6 +9049,9 @@ emit kfdcwsr.text
 emit kfdcli.text
 emit kfdsig.text
 emit kfdcmd.text
+emit kfdtrap.text
+emit kfdbrk.text
+emit kfdbcmd.text
 emit rdnadec.text
 emit rdnafmt.text
 
@@ -9058,10 +9102,13 @@ emit kfdsys.rodata
 emit kfdcli.rodata
 emit kfdsig.rodata
 emit kfdcmd.rodata
+emit gtrap.rodata
+emit kfdbcmd.rodata
 emit rdnatbl.rodata
 emit rdnafmt.rodata
 
 // ---- Read-Only Strings ----
+s_gbreak_argv0: byte "gbreak", 0
 s_opt_g:       byte "-g", 0
 s_opt_d:       byte "-d", 0
 s_opt_m:       byte "-m", 0
@@ -9773,7 +9820,9 @@ region bss, address=file_end
     g_contract_cmds:  reserve cmdt.CmdDesc[ctbl.CONTRACT_REG_COUNT], align=8
     g_diff_cmds:      reserve cmdt.CmdDesc[dctbl.DIFF_REG_COUNT], align=8
     g_kfd_cmds:       reserve cmdt.CmdDesc[kfdcmd.KFD_REG_COUNT], align=8
+    g_gbreak_cmds:    reserve cmdt.CmdDesc[kfdbcmd.KFD_GBREAK_REG_COUNT], align=8
     g_kfd_sess:       reserve kfdcli.KfdSession, align=16
+    g_kfd_bp_tbl:     reserve kfdbrk.KfdGpuBpTable, align=16
     g_kfd_altstack:   reserve u8[kfdsig.KFD_ALTSTACK_SIZE], align=16
 
     // Wave 4 unified subsystem state (zero-initialized BSS, 0 bytes on disk)
