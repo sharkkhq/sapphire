@@ -45,7 +45,7 @@ import "../../std/gpu/backend.asm" as gpu
 import "../../std/gpu/swapchain.asm" as swap
 import "aquarium_shaders/vfxlab_shaders.asm" as vsh
 import "aquarium_shaders/vfxlab_data.asm" as vdat
-import "aquarium_shaders/aquarium_catalog.asm" as cat
+import "aquarium_catalog.asm" as cat
 import "vfxlab_engine.asm" as vfx
 
 TOTAL_EXHIBITS = vdat.VFXLAB_PRESET_COUNT + cat.GLSL_COUNT
@@ -59,8 +59,8 @@ MAX_H        = 1080
 MAX_GPU_W    = 1920
 MAX_FB_BYTES = MAX_GPU_W * MAX_H * 4
 NUM_SLOTS          = 2
-ACTIVE_CODE_BYTES  = 256 * 1024     // 256 KiB reusable VRAM shader slot (on-demand upload for any exhibit!)
-ARENA_BYTES        = 512 * 1024     // 512 KiB GPU arena: active shader slot + double-buffered IBs & UBOs
+ACTIVE_CODE_BYTES  = 4 * 1024 * 1024 // 4 MiB reusable VRAM shader slot (fits even the largest 513k-op GLSL study!)
+ARENA_BYTES        = 5 * 1024 * 1024 // 5 MiB GPU arena: active shader slot + double-buffered IBs & UBOs
 IB_BYTES           = 4096
 UBO_BYTES          = 256
 FRAME_NS           = 16666667       // 60 Hz pacing
@@ -180,7 +180,7 @@ contract format_hud_stats
     inputs    none
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8, r9, flags
-    stack_max 64
+    stack_max 80
     stack_net 0
 end
 

@@ -19,20 +19,8 @@ global.window = {};
 eval(fs.readFileSync(path.join(vfxlabDir, 'js', 'presets.js'), 'utf8'));
 const ALL_PRESETS = window.VFX.data.PRESETS;
 
-const SELECTED = [
-  'Arcane Comet',
-  'Crescent Slash',
-  'Flame Pillar',
-  'Thunder Strike',
-  'Rift Portal',
-  'Toon Blast',
-  'Frost Nova',
-  'Black Hole',
-  'Mending Aura',
-  'Nova Beam',
-  'Meteor Strike',
-  'Hex Barrier',
-];
+// Export ALL 26 starter presets from vfx.lab-main/js/presets.js!
+const SELECTED = ALL_PRESETS.map(p => p.name);
 
 const NOISE_TYPES = ['clouds', 'flames', 'cells', 'sigil', 'none', 'streaks', 'waves', 'dots', 'image'];
 const GRAD_MAPS = ['life', 'noise', 'v'];

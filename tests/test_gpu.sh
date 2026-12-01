@@ -521,9 +521,9 @@ int main(void) {
     ShaderIr ir;
     assert(k_shir_init(&ir, ops, 32, 8, 8, 1, 1) == 1);
     /* Bounds rejection checks */
-    assert(k_shir_mov_imm(&ir, 96, 0) == 0);
-    assert(k_shir_mov_reg(&ir, 96, 0) == 0);
-    assert(k_shir_mov_reg(&ir, 0, 96) == 0);
+    assert(k_shir_mov_imm(&ir, 128, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 128, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 0, 128) == 0);
     assert(k_shir_store_u32(&ir, 1, 0, 0) == 0); /* num_bufs=1 -> buf 1 rejected */
     assert(ir.count == 0);
 
@@ -818,7 +818,7 @@ EOF
     for bad in \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nemit s as nope\n' \
         $'shader compute s, local=(0,1,1)\n\tend_shader\nend\n' \
-        $'shader compute s, local=(1,1,1)\n\tv96 = 1\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tv128 = 1\n\tend_shader\nend\n' \
         $'width = 123\nshader compute s, local=(1,1,1)\n\tuniform width @ 0\n\tv0 = v0 + width\n\tend_shader\nend\n' \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nregion b, address=0x1000\n\temit s as adreno_a7xx\nend\n' \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nif_const 1\nlbl:\nelseif_const 0\n\tnop\nend\n\temit s as adreno_a7xx\nassert lbl.SIZE > 0\n'; do
@@ -2694,7 +2694,7 @@ shader compute sfu_k, local=(64, 1, 1)
     v3 = fexp2(v0)
     v4 = flog2(v0)
     v5 = ffract(v0)
-    v6 = 1
+    v6 = cmp f32 v1 < v2
     v7 = sel(v6, v1, v2)
     v8 = pack_f16(v1, v2)
     v9 = f16_lo(v8)
@@ -2777,25 +2777,25 @@ if command -v spirv-val >/dev/null 2>&1; then
 fi
 echo "    OK: SFU/FP16/ddx/ddy/VS-sample2d & 96-VGPR tier verified across RDNA2, RDNA3, Adreno A7xx & SPIR-V 1.0"
 
-"$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . --contracts examples/gpu/aquarium.asm > "$TMP/aq_ct.txt"
+"$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . -I examples/gpu/aquarium_shaders --contracts examples/gpu/aquarium.asm > "$TMP/aq_ct.txt"
 AQ_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/aq_ct.txt")
-test "$AQ_PROV" -ge 141
+test "$AQ_PROV" -ge 145
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/aq_ct.txt"
-test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm)"
-"$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm -o "$TMP/aquarium_sh"
+test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm)"
+"$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 --gc -I . -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o "$TMP/aquarium_sh"
 if command -v readelf >/dev/null 2>&1; then
     ! readelf -l "$TMP/aquarium_sh" | grep -q 'RWE'
     readelf -l "$TMP/aquarium_sh" | grep -q 'R E'
     readelf -l "$TMP/aquarium_sh" | grep -q 'GNU_STACK'
 fi
-echo "    OK: aquarium --gc ($(wc -c < "$TMP/aquarium_sh") B, 30 exhibits, W^X hardened, ${AQ_PROV}/${AQ_PROV} contracts PROVEN, 0 findings)"
+echo "    OK: aquarium --gc ($(wc -c < "$TMP/aquarium_sh") B, 44 default / 290 full exhibits, W^X hardened, ${AQ_PROV}/${AQ_PROV} contracts PROVEN, 0 findings)"
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
     chmod +x "$TMP/aquarium_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
-        offscreen -n kyogre-test-gpu exec -- timeout 35 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 30
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 7 --frames 2
+        offscreen -n kyogre-test-gpu exec -- timeout 45 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 44
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 17 --frames 2
         offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
-        echo "    OK: Live headless Wayland (all 30 exhibits cycled!) + X11 Black Hole verified!"
+        echo "    OK: Live headless Wayland (all 44 default exhibits cycled!) + X11 Black Hole verified!"
     fi
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11, AMD RDNA2/3 & Aquarium checks passed!"

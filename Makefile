@@ -67,8 +67,14 @@ fuzz: kyogre_fuzz bootstrap/kyogre
 
 aquarium: kyogre examples/gpu/aquarium.asm examples/gpu/vfxlab_engine.asm examples/gpu/aquarium_shaders/vfxlab_shaders.asm examples/gpu/aquarium_shaders/vfxlab_data.asm examples/gpu/aquarium_shaders/aquarium_catalog.asm
 	rm -f $@
-	./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm -o $@
+	./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I . -I examples/gpu/aquarium_shaders examples/gpu/aquarium.asm -o $@
 	chmod +x $@
+
+aquarium-all: kyogre examples/gpu/aquarium.asm examples/gpu/vfxlab_engine.asm examples/gpu/aquarium_shaders/vfxlab_shaders.asm examples/gpu/aquarium_shaders/vfxlab_data.asm
+	python3 tools/glsl2kyogre.py build-all ~/Downloads/glsl-studies-main ~/Downloads/vfx.lab-main -o .cache/aquarium_all --kyogre ./kyogre --gpu amd_rdna2
+	rm -f aquarium
+	./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I .cache/aquarium_all -I . examples/gpu/aquarium.asm -o aquarium
+	chmod +x aquarium
 
 aquarium-browser:
 	python3 tools/aquarium_compare.py --open

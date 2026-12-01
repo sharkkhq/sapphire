@@ -2522,6 +2522,10 @@ parse_file_tokens:
     bl sys.strcaseeq
     cbnz x0, .dir_cstr
     mov x0, x27
+    adr x1, .kw_incbin
+    bl sys.strcaseeq
+    cbnz x0, .dir_incbin
+    mov x0, x27
     adr x1, .kw_word
     bl sys.strcaseeq
     cbnz x0, .dir_word
@@ -2846,6 +2850,88 @@ parse_file_tokens:
     bl parse_data_stmt
     ldr x20, [sp], 16
     b .stmt_loop
+
+.dir_incbin:
+    // Enforce placed/nobits region checks identical to .do_data
+    ldr x6, [sp, 144]
+    ldr x8, [x28, kyogre.ST_OUT_FMT]
+    orr x6, x6, x8
+    cbz x6, .ib_ok
+    ldr x7, [sp, 152]
+    cmp x7, 0
+    b.lt .err_imp_placed
+    mov x0, x7
+    bl reg_ptr
+    ldr x8, [x0, kyogre.RG_ATTRS]
+    tbnz x8, 3, .err_in_nobits
+.ib_ok:
+    ldr x25, [sp, 88]
+    add x25, x25, 1
+    str x25, [sp, 88]
+    cmp x25, x22
+    b.ge .err_ib_str
+    mov x0, x21
+    mov x1, x25
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_STRING
+    b.ne .err_ib_str
+    ldr x27, [x0, kyogre.TK_TEXT]       // rel_path
+    ldr x25, [sp, 88]
+    add x25, x25, 1
+    str x25, [sp, 88]
+    mov x0, x21
+    mov x1, x22
+    add x2, sp, 88
+    mov x3, x24
+    bl expect_eol
+    // Resolve path relative to current file & -I search dirs, then read raw bytes into arena
+    mov x0, x24
+    mov x1, x27
+    bl core_decl.resolve_inc_path
+    cbz x0, .err_ib_open
+    bl sys.read_file
+    cbz x0, .err_ib_open
+    stp x0, x1, [sp, -16]!              // [sp,0]=buf, [sp,8]=len
+    mov x0, kyogre.DI_SIZE
+    bl sys.alloc
+    ldp x1, x2, [sp], 16                // x1=buf, x2=len
+    mov x4, 1
+    str x4, [x0, kyogre.DI_KIND]
+    ldr x5, [x26, kyogre.TK_LINE]
+    str x5, [x0, kyogre.DI_LINE]
+    str x1, [x0, kyogre.DI_PTR]
+    str x2, [x0, kyogre.DI_LEN]
+    str x0, [sp, -16]!
+    bl mark_org_blocked
+    mov x0, kyogre.STMT_DATA
+    mov x1, x24
+    ldr x2, [x26, kyogre.TK_LINE]
+    mov x3, x19
+    mov x4, x23
+    mov x5, 64
+    bl add_stmt
+    ldr x1, [sp], 16                    // item ptr
+    mov x2, 1
+    str x2, [x0, kyogre.SN_ARG1]        // width = 1 byte
+    str x1, [x0, kyogre.SN_ARG2]        // items = &item
+    str x2, [x0, kyogre.SN_ARG3]        // nitems = 1
+    b .stmt_loop
+.err_ib_str:
+    mov x0, x24
+    ldr x1, [x26, kyogre.TK_LINE]
+    adr x2, .m_ib_str
+    bl sys.diag_err
+    b .skip_line
+.err_ib_open:
+    mov x0, x24
+    ldr x1, [x26, kyogre.TK_LINE]
+    adr x2, .m_ib_open
+    bl sys.diag_err
+    b .stmt_loop
+.m_ib_str:  byte "incbin expects a string file path", 0
+.m_ib_open: byte "incbin cannot open file", 0
+align 4
 
 .dir_f32:   mov x0, 4
     b .do_fdata
@@ -4248,6 +4334,7 @@ align 4
 .kw_org:       byte "org", 0
 .kw_byte:      byte "byte", 0
 .kw_cstr:      byte "cstr", 0
+.kw_incbin:    byte "incbin", 0
 .kw_word:      byte "word", 0
 .kw_dword:     byte "dword", 0
 .kw_qword:     byte "qword", 0

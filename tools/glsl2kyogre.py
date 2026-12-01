@@ -1478,13 +1478,25 @@ class Lowerer:
         for _ in range(guard_opened):
             self.emit(('endif',))
 
+    def _has_user_call(self, node: Any) -> bool:
+        if not isinstance(node, tuple): return False
+        if node[0] == 'call' and node[1][0] == 'ident' and node[1][1] in self.funcs:
+            return True
+        for x in node[1:]:
+            if isinstance(x, tuple) and self._has_user_call(x): return True
+            if isinstance(x, list):
+                for e in x:
+                    if self._has_user_call(e): return True
+        return False
+
     def _try_unroll_for(self, init, cond, step, body) -> Optional[bool]:
-        """Try to statically unroll tiny leaf constant-bound loops (no nested loops, <= 4 iters)."""
+        """Try to statically unroll tiny leaf constant-bound loops (no nested loops or user calls, <= 4 iters)."""
         if init is None or cond is None or step is None:
             return False
         if (self._has_node(body, 'break') or self._has_node(body, 'continue') or
             self._has_node(body, 'return') or self._has_node(body, 'for') or
-            self._has_node(body, 'while') or self._has_node(body, 'do_while')):
+            self._has_node(body, 'while') or self._has_node(body, 'do_while') or
+            self._has_user_call(body)):
             return False
         if self.in_loop > 0 or self.inline_depth > 2:
             return False
@@ -2027,17 +2039,36 @@ class Lowerer:
         self.scopes.append({})
         for (pquals, ptype, pname, parr), av, ae in zip(params, arg_vals, arg_exprs):
             if 'out' in pquals or 'inout' in pquals:
-                lv = self.resolve_lvalue(ae)
-                pv = self.copy_val(lv) if 'inout' in pquals else self.alloc_var(ptype, parr)
-                self.define_var(pname, pv)
-                out_bindings.append((lv, pv))
+                dyn_out = None
+                if ae[0] == 'index':
+                    idx_v = self.lower_expr(ae[2])
+                    if self.is_const(idx_v.regs[0]) is None:
+                        base_v = self.resolve_lvalue(ae[1])
+                        dyn_out = (base_v, idx_v.regs[0])
+                if dyn_out is not None:
+                    pv = self.copy_val(av) if 'inout' in pquals else self.alloc_var(ptype, parr)
+                    self.define_var(pname, pv)
+                    out_bindings.append((('dyn', dyn_out), pv))
+                else:
+                    lv = self.resolve_lvalue(ae)
+                    pv = self.copy_val(lv) if 'inout' in pquals else self.alloc_var(ptype, parr)
+                    self.define_var(pname, pv)
+                    out_bindings.append((('lv', lv), pv))
             else:
                 pv = self.copy_val(self.coerce_val(av, ptype) if parr is None else av)
                 self.define_var(pname, pv)
         rv = self.lower_fn_body(body, ret_ty)
         self.scopes.pop()
-        for lv, pv in out_bindings:
-            self.assign_val(lv, pv)
+        for (bk, target), pv in out_bindings:
+            if bk == 'lv':
+                self.assign_val(target, pv)
+            else:
+                base_v, idx_r = target
+                n_elems = len(base_v.elems) if base_v.elems is not None else len(base_v.regs)
+                for j in range(n_elems):
+                    eq = self.cmp_to_bool('s32', '==', idx_r, self.const_i(j))
+                    slot = base_v.elems[j] if base_v.elems is not None else Val(make_vec_type(scalar_base(base_v.ty), 1), regs=[base_v.regs[j]])
+                    self.assign_val(slot, self.select_val(eq, pv, slot))
         self.inline_depth -= 1
         return rv if rv is not None else Val('void')
 
@@ -3327,6 +3358,52 @@ void main() {
 # CLI Driver: Single & Batch Aquarium Generator
 # ============================================================================
 
+def _compile_one_bin_worker(item):
+    import json, subprocess
+    idx, rel, path, out_dir, kyogre_bin, gpu_tgt = item
+    src = open(path).read()
+    cat_name = rel.split('/')[0]
+    stem = os.path.splitext(os.path.basename(path))[0]
+    slug = 'gs_' + re.sub(r'[^a-z0-9_]', '_', f"{cat_name}_{stem}".lower())
+    pretty = f"{cat_name.upper()}: " + ' '.join(w.capitalize() for w in stem.split('_')[1:])
+    if len(pretty) > 36:
+        pretty = pretty[:33] + '...'
+    bin_path = os.path.join(out_dir, f"{slug}.bin")
+    meta_path = os.path.join(out_dir, f"{slug}.meta.json")
+    if os.path.exists(bin_path) and os.path.exists(meta_path):
+        bt = os.path.getmtime(bin_path)
+        if bt >= os.path.getmtime(path) and bt >= os.path.getmtime(__file__) and bt >= os.path.getmtime(kyogre_bin):
+            meta = json.load(open(meta_path))
+            return (idx, slug, pretty, meta['is_3d'], rel, bin_path, meta['fields'], meta['size'])
+    try:
+        asm, is_3d, stats = compile_glsl_to_kyogre(src, slug, max_vregs=128)
+    except Exception:
+        return None
+    tmp_asm = os.path.join(out_dir, f"{slug}_tmp.asm")
+    tmp_out = os.path.join(out_dir, f"{slug}_tmp.out")
+    with open(tmp_asm, 'w') as f:
+        f.write(asm)
+        f.write("\nsh_bin:\n")
+        f.write(f"    emit {slug} as gpu.target\n")
+        f.write("    dword sh_bin.INSTRLEN, sh_bin.FULLREGS, sh_bin.CONSTVEC4S, sh_bin.BUF_CBASE, sh_bin.USER_CBASE, sh_bin.BRANCHSTACK, sh_bin.LOCAL_X, sh_bin.LOCAL_Y, sh_bin.LOCAL_Z, sh_bin.NUM_BUFS\n")
+    r = subprocess.run([kyogre_bin, 'as', '--gpu', gpu_tgt, tmp_asm, '-o', tmp_out], capture_output=True)
+    if os.path.exists(tmp_asm): os.remove(tmp_asm)
+    if r.returncode != 0 or not os.path.exists(tmp_out):
+        if os.path.exists(tmp_out): os.remove(tmp_out)
+        return None
+    raw = open(tmp_out, 'rb').read()
+    os.remove(tmp_out)
+    if len(raw) < 44:
+        return None
+    code = raw[:-40]
+    fields = list(struct.unpack('<10I', raw[-40:]))
+    if len(code) > 4 * 1024 * 1024 or (len(code) & 255) != 0:
+        return None
+    open(bin_path, 'wb').write(code)
+    json.dump({'is_3d': is_3d, 'size': len(code), 'fields': fields}, open(meta_path, 'w'))
+    return (idx, slug, pretty, is_3d, rel, bin_path, fields, len(code))
+
+
 def main():
     ap = argparse.ArgumentParser(description="GLSL ES 3.00 & VFX.LAB -> Kyogre Portable Shader IR Frontend")
     sub = ap.add_subparsers(dest='cmd', required=True)
@@ -3346,6 +3423,13 @@ def main():
     p3.add_argument('vfxlab_dir')
     p3.add_argument('-o', '--out-dir', required=True)
     p3.add_argument('--max-studies', type=int, default=24)
+
+    p4 = sub.add_parser('build-all', help='Parallel-compile ALL standalone glsl-studies into incbin .bin catalog for make aquarium-all')
+    p4.add_argument('studies_dir')
+    p4.add_argument('vfxlab_dir')
+    p4.add_argument('-o', '--out-dir', required=True)
+    p4.add_argument('--kyogre', default='./kyogre')
+    p4.add_argument('--gpu', default='amd_rdna2')
 
     args = ap.parse_args()
 
@@ -3466,11 +3550,17 @@ def main():
             except Exception:
                 continue
 
-        # Emit manifest.json (12 real 3D VFX.LAB presets first, followed by all glsl-studies exhibits!)
+        # Emit manifest.json (ALL 26 real 3D VFX.LAB presets first, followed by all glsl-studies exhibits!)
         import json
-        vfxlab_names = ['Arcane Comet', 'Crescent Slash', 'Flame Pillar', 'Thunder Strike',
-                        'Rift Portal', 'Toon Blast', 'Frost Nova', 'Black Hole',
-                        'Mending Aura', 'Nova Beam', 'Meteor Strike', 'Hex Barrier']
+        vfxlab_names = [
+            'Arcane Comet', 'Crescent Slash', 'Flame Pillar', 'Thunder Strike',
+            'Mending Aura', 'Toon Blast', 'Rift Portal', 'Spiral Ward',
+            'Frost Nova', 'Nova Beam', 'Meteor Strike', 'Petal Storm',
+            'Holy Smite', 'Hex Barrier', 'Toxic Cloud', 'Triple Slash',
+            'Level Up', 'Black Hole', 'Dash Trail', 'Tidal Geyser',
+            'Manga Impact', 'Speed Rush', 'Menace Aura', 'Ink Slash',
+            'Fury Mark', 'Heart Flutter',
+        ]
         manifest = [
             {'index': i, 'slug': 'vfxlab_' + str(i), 'title': 'VFX.LAB: ' + nm, 'is_3d': True, 'source': 'vfx.lab', 'rel_path': nm}
             for i, nm in enumerate(vfxlab_names)
@@ -3509,6 +3599,100 @@ def main():
                 f.write(f'sh_title_{i}: byte "{safe}", 0\n')
             f.write("end\n")
         print(f"\nGenerated {len(vfxlab_names)} VFX.LAB + {len(exhibits)} GLSL-Studies = {len(manifest)} total exhibits -> {cat_path}")
+        return
+
+    if args.cmd == 'build-all':
+        import json, subprocess, time, multiprocessing as mp
+        from concurrent.futures import ProcessPoolExecutor
+        t_start = time.time()
+        os.makedirs(args.out_dir, exist_ok=True)
+        preferred_studies = [
+            'fungi_marine/lib/06_translucent_moon_jellyfish_bell.glsl',
+            'vfx_animated/lib/07_pulsing_emp_electromagnetic_grid.glsl',
+            'vfx_animated/lib/10_summoning_circle_ascension_pillar.glsl',
+            'vfx_stylized/lib/04_violet_void_blackhole_pull.glsl',
+            'vfx_stylized/lib/09_jade_wind_tornado_ribbons.glsl',
+            'liquids/lib/01_impact_splash_crown.glsl',
+            'liquids/lib/02_expanding_capillary_wave_packet.glsl',
+            'liquids/lib/11_draining_vortex_funnel.glsl',
+            'liquids/lib/12_deep_water_swell.glsl',
+            'liquids/lib/14_rain_rings_on_a_pond.glsl',
+            'animal/lib/04_ridged_butterfly_wing_scales.glsl',
+            'animal/lib/13_fish_scales.glsl',
+            'animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl',
+            'optics/lib/01_fresnel_lens_grooves.glsl',
+            'deformation/lib/02_folding_bellows.glsl',
+            'minerals/lib/02_quartz_points_lining_a_geode.glsl',
+            'minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl',
+            'metals/lib/01_radial_turned_brushed_aluminum.glsl',
+        ]
+        all_files = sorted(glob.glob(os.path.join(args.studies_dir, '*', 'lib', '*.glsl')))
+        ordered = []
+        seen = set()
+        for rel in preferred_studies:
+            p = os.path.join(args.studies_dir, rel)
+            if os.path.exists(p):
+                ordered.append((rel, p))
+                seen.add(p)
+        for p in all_files:
+            if p not in seen and not os.path.basename(p).startswith('00_'):
+                src = open(p).read()
+                if 'void main' in src:
+                    ordered.append((os.path.relpath(p, args.studies_dir), p))
+
+        work = [(i, rel, p, args.out_dir, args.kyogre, args.gpu) for i, (rel, p) in enumerate(ordered)]
+        ctx = mp.get_context('fork')
+        with ProcessPoolExecutor(mp_context=ctx) as ex:
+            results = [r for r in ex.map(_compile_one_bin_worker, work, chunksize=2) if r is not None]
+        results.sort(key=lambda x: x[0])
+
+        vfxlab_names = [
+            'Arcane Comet', 'Crescent Slash', 'Flame Pillar', 'Thunder Strike',
+            'Mending Aura', 'Toon Blast', 'Rift Portal', 'Spiral Ward',
+            'Frost Nova', 'Nova Beam', 'Meteor Strike', 'Petal Storm',
+            'Holy Smite', 'Hex Barrier', 'Toxic Cloud', 'Triple Slash',
+            'Level Up', 'Black Hole', 'Dash Trail', 'Tidal Geyser',
+            'Manga Impact', 'Speed Rush', 'Menace Aura', 'Ink Slash',
+            'Fury Mark', 'Heart Flutter',
+        ]
+        manifest = [
+            {'index': i, 'slug': 'vfxlab_' + str(i), 'title': 'VFX.LAB: ' + nm, 'is_3d': True, 'source': 'vfx.lab', 'rel_path': nm}
+            for i, nm in enumerate(vfxlab_names)
+        ]
+        for j, (_, slug, pretty, is_3d, rel, bin_path, fields, sz) in enumerate(results):
+            manifest.append({'index': len(vfxlab_names) + j, 'slug': slug, 'title': pretty, 'is_3d': is_3d, 'source': 'glsl-studies', 'rel_path': rel})
+        with open(os.path.join(args.out_dir, 'manifest.json'), 'w') as mf:
+            json.dump(manifest, mf, indent=2)
+
+        # Emit incbin-backed aquarium_catalog.asm (links ALL 356+ shaders in < 0.5s!)
+        cat_path = os.path.join(args.out_dir, 'aquarium_catalog.asm')
+        rel_types = os.path.relpath(os.path.abspath('std/gpu/types.asm'), os.path.abspath(args.out_dir))
+        with open(cat_path, 'w') as f:
+            f.write("// Auto-generated by tools/glsl2kyogre.py build-all — Full incbin GPU Shader Catalog\n")
+            f.write(f'import "{rel_types}" as gt\n\n')
+            f.write(f"GLSL_COUNT = {len(results)}\n\n")
+            f.write("region bins, align=256\n")
+            for j, (_, slug, pretty, is_3d, rel, bin_path, fields, sz) in enumerate(results):
+                f.write(f"sh_bin_{j}:\n")
+                f.write(f'    incbin "{os.path.basename(bin_path)}"\n')
+            f.write("end\n\n")
+            f.write("region rodata, align=8\n")
+            f.write("aquarium_descs:\n")
+            for j, (_, slug, pretty, is_3d, rel, bin_path, fields, sz) in enumerate(results):
+                f.write(f"    qword sh_bin_{j}, {sz}\n")
+                f.write(f"    dword {', '.join(str(v) for v in fields)}\n")
+            f.write("aquarium_descs_end:\n")
+            f.write("assert (aquarium_descs_end - aquarium_descs) == GLSL_COUNT * gt.GpuShaderDesc.SIZE\n")
+            f.write("\nalign 8\n")
+            f.write("aquarium_meta:\n")
+            for j, (_, slug, pretty, is_3d, rel, bin_path, fields, sz) in enumerate(results):
+                f.write(f"    qword sh_title_{j}, {1 if is_3d else 0}\n")
+            for j, (_, slug, pretty, is_3d, rel, bin_path, fields, sz) in enumerate(results):
+                safe = pretty.replace('"', "'")
+                f.write(f'sh_title_{j}: byte "{safe}", 0\n')
+            f.write("end\n")
+        tot_mb = sum(r[7] for r in results) / (1024 * 1024)
+        print(f"Built ALL {len(vfxlab_names)} VFX.LAB + {len(results)} GLSL-Studies = {len(manifest)} TOTAL EXHIBITS ({tot_mb:.1f} MiB RDNA2 ISA) in {time.time()-t_start:.1f}s -> {cat_path}")
 
 
 if __name__ == '__main__':

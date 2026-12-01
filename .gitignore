@@ -9,6 +9,7 @@
 /kyogre_s3
 /kyogre_fuzz
 /aquarium
+/.cache/
 *.o
 *.exe
 tests/test_runner

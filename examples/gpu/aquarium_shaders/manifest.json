@@ -34,10 +34,10 @@
   {
     "index": 4,
     "slug": "vfxlab_4",
-    "title": "VFX.LAB: Rift Portal",
+    "title": "VFX.LAB: Mending Aura",
     "is_3d": true,
     "source": "vfx.lab",
-    "rel_path": "Rift Portal"
+    "rel_path": "Mending Aura"
   },
   {
     "index": 5,
@@ -50,26 +50,26 @@
   {
     "index": 6,
     "slug": "vfxlab_6",
-    "title": "VFX.LAB: Frost Nova",
+    "title": "VFX.LAB: Rift Portal",
     "is_3d": true,
     "source": "vfx.lab",
-    "rel_path": "Frost Nova"
+    "rel_path": "Rift Portal"
   },
   {
     "index": 7,
     "slug": "vfxlab_7",
-    "title": "VFX.LAB: Black Hole",
+    "title": "VFX.LAB: Spiral Ward",
     "is_3d": true,
     "source": "vfx.lab",
-    "rel_path": "Black Hole"
+    "rel_path": "Spiral Ward"
   },
   {
     "index": 8,
     "slug": "vfxlab_8",
-    "title": "VFX.LAB: Mending Aura",
+    "title": "VFX.LAB: Frost Nova",
     "is_3d": true,
     "source": "vfx.lab",
-    "rel_path": "Mending Aura"
+    "rel_path": "Frost Nova"
   },
   {
     "index": 9,
@@ -90,13 +90,125 @@
   {
     "index": 11,
     "slug": "vfxlab_11",
+    "title": "VFX.LAB: Petal Storm",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Petal Storm"
+  },
+  {
+    "index": 12,
+    "slug": "vfxlab_12",
+    "title": "VFX.LAB: Holy Smite",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Holy Smite"
+  },
+  {
+    "index": 13,
+    "slug": "vfxlab_13",
     "title": "VFX.LAB: Hex Barrier",
     "is_3d": true,
     "source": "vfx.lab",
     "rel_path": "Hex Barrier"
   },
   {
-    "index": 12,
+    "index": 14,
+    "slug": "vfxlab_14",
+    "title": "VFX.LAB: Toxic Cloud",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Toxic Cloud"
+  },
+  {
+    "index": 15,
+    "slug": "vfxlab_15",
+    "title": "VFX.LAB: Triple Slash",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Triple Slash"
+  },
+  {
+    "index": 16,
+    "slug": "vfxlab_16",
+    "title": "VFX.LAB: Level Up",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Level Up"
+  },
+  {
+    "index": 17,
+    "slug": "vfxlab_17",
+    "title": "VFX.LAB: Black Hole",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Black Hole"
+  },
+  {
+    "index": 18,
+    "slug": "vfxlab_18",
+    "title": "VFX.LAB: Dash Trail",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Dash Trail"
+  },
+  {
+    "index": 19,
+    "slug": "vfxlab_19",
+    "title": "VFX.LAB: Tidal Geyser",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Tidal Geyser"
+  },
+  {
+    "index": 20,
+    "slug": "vfxlab_20",
+    "title": "VFX.LAB: Manga Impact",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Manga Impact"
+  },
+  {
+    "index": 21,
+    "slug": "vfxlab_21",
+    "title": "VFX.LAB: Speed Rush",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Speed Rush"
+  },
+  {
+    "index": 22,
+    "slug": "vfxlab_22",
+    "title": "VFX.LAB: Menace Aura",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Menace Aura"
+  },
+  {
+    "index": 23,
+    "slug": "vfxlab_23",
+    "title": "VFX.LAB: Ink Slash",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Ink Slash"
+  },
+  {
+    "index": 24,
+    "slug": "vfxlab_24",
+    "title": "VFX.LAB: Fury Mark",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Fury Mark"
+  },
+  {
+    "index": 25,
+    "slug": "vfxlab_25",
+    "title": "VFX.LAB: Heart Flutter",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Heart Flutter"
+  },
+  {
+    "index": 26,
     "slug": "gs_fungi_marine_06_translucent_moon_jellyfish_bell",
     "title": "FUNGI_MARINE: Translucent Moo...",
     "is_3d": true,
@@ -104,7 +216,7 @@
     "rel_path": "fungi_marine/lib/06_translucent_moon_jellyfish_bell.glsl"
   },
   {
-    "index": 13,
+    "index": 27,
     "slug": "gs_vfx_animated_07_pulsing_emp_electromagnetic_grid",
     "title": "VFX_ANIMATED: Pulsing Emp Ele...",
     "is_3d": true,
@@ -112,7 +224,7 @@
     "rel_path": "vfx_animated/lib/07_pulsing_emp_electromagnetic_grid.glsl"
   },
   {
-    "index": 14,
+    "index": 28,
     "slug": "gs_vfx_animated_10_summoning_circle_ascension_pillar",
     "title": "VFX_ANIMATED: Summoning Circl...",
     "is_3d": true,
@@ -120,7 +232,7 @@
     "rel_path": "vfx_animated/lib/10_summoning_circle_ascension_pillar.glsl"
   },
   {
-    "index": 15,
+    "index": 29,
     "slug": "gs_vfx_stylized_04_violet_void_blackhole_pull",
     "title": "VFX_STYLIZED: Violet Void Bla...",
     "is_3d": true,
@@ -128,7 +240,7 @@
     "rel_path": "vfx_stylized/lib/04_violet_void_blackhole_pull.glsl"
   },
   {
-    "index": 16,
+    "index": 30,
     "slug": "gs_vfx_stylized_09_jade_wind_tornado_ribbons",
     "title": "VFX_STYLIZED: Jade Wind Torna...",
     "is_3d": true,
@@ -136,7 +248,7 @@
     "rel_path": "vfx_stylized/lib/09_jade_wind_tornado_ribbons.glsl"
   },
   {
-    "index": 17,
+    "index": 31,
     "slug": "gs_liquids_01_impact_splash_crown",
     "title": "LIQUIDS: Impact Splash Crown",
     "is_3d": true,
@@ -144,7 +256,7 @@
     "rel_path": "liquids/lib/01_impact_splash_crown.glsl"
   },
   {
-    "index": 18,
+    "index": 32,
     "slug": "gs_liquids_02_expanding_capillary_wave_packet",
     "title": "LIQUIDS: Expanding Capillary ...",
     "is_3d": true,
@@ -152,7 +264,7 @@
     "rel_path": "liquids/lib/02_expanding_capillary_wave_packet.glsl"
   },
   {
-    "index": 19,
+    "index": 33,
     "slug": "gs_liquids_11_draining_vortex_funnel",
     "title": "LIQUIDS: Draining Vortex Funnel",
     "is_3d": false,
@@ -160,7 +272,7 @@
     "rel_path": "liquids/lib/11_draining_vortex_funnel.glsl"
   },
   {
-    "index": 20,
+    "index": 34,
     "slug": "gs_liquids_12_deep_water_swell",
     "title": "LIQUIDS: Deep Water Swell",
     "is_3d": true,
@@ -168,7 +280,7 @@
     "rel_path": "liquids/lib/12_deep_water_swell.glsl"
   },
   {
-    "index": 21,
+    "index": 35,
     "slug": "gs_liquids_14_rain_rings_on_a_pond",
     "title": "LIQUIDS: Rain Rings On A Pond",
     "is_3d": false,
@@ -176,7 +288,7 @@
     "rel_path": "liquids/lib/14_rain_rings_on_a_pond.glsl"
   },
   {
-    "index": 22,
+    "index": 36,
     "slug": "gs_animal_04_ridged_butterfly_wing_scales",
     "title": "ANIMAL: Ridged Butterfly Wing...",
     "is_3d": true,
@@ -184,7 +296,7 @@
     "rel_path": "animal/lib/04_ridged_butterfly_wing_scales.glsl"
   },
   {
-    "index": 23,
+    "index": 37,
     "slug": "gs_animal_13_fish_scales",
     "title": "ANIMAL: Fish Scales",
     "is_3d": false,
@@ -192,7 +304,7 @@
     "rel_path": "animal/lib/13_fish_scales.glsl"
   },
   {
-    "index": 24,
+    "index": 38,
     "slug": "gs_animal_01_human_iris_fibres_responding_to_pupil_dilation",
     "title": "ANIMAL: Human Iris Fibres Res...",
     "is_3d": false,
@@ -200,7 +312,7 @@
     "rel_path": "animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl"
   },
   {
-    "index": 25,
+    "index": 39,
     "slug": "gs_optics_01_fresnel_lens_grooves",
     "title": "OPTICS: Fresnel Lens Grooves",
     "is_3d": true,
@@ -208,7 +320,7 @@
     "rel_path": "optics/lib/01_fresnel_lens_grooves.glsl"
   },
   {
-    "index": 26,
+    "index": 40,
     "slug": "gs_deformation_02_folding_bellows",
     "title": "DEFORMATION: Folding Bellows",
     "is_3d": true,
@@ -216,7 +328,7 @@
     "rel_path": "deformation/lib/02_folding_bellows.glsl"
   },
   {
-    "index": 27,
+    "index": 41,
     "slug": "gs_minerals_02_quartz_points_lining_a_geode",
     "title": "MINERALS: Quartz Points Linin...",
     "is_3d": false,
@@ -224,7 +336,7 @@
     "rel_path": "minerals/lib/02_quartz_points_lining_a_geode.glsl"
   },
   {
-    "index": 28,
+    "index": 42,
     "slug": "gs_minerals_11_oriented_inclusions_producing_a_star_sapphire",
     "title": "MINERALS: Oriented Inclusions...",
     "is_3d": false,
@@ -232,7 +344,7 @@
     "rel_path": "minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl"
   },
   {
-    "index": 29,
+    "index": 43,
     "slug": "gs_metals_01_radial_turned_brushed_aluminum",
     "title": "METALS: Radial Turned Brushed...",
     "is_3d": true,

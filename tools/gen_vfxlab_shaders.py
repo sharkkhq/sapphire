@@ -523,23 +523,68 @@ void main() {
         a = exp(-r * r * mix(9.0, 3.0, u1)) * (1.0 - smoothstep(max(0.62, 0.98 - rf * 2.5), 1.0, r));
         d = r - 0.45;
     } else {
-        if (u0 < 1.5) d = r - 0.80;
-        else if (u0 < 2.5) d = abs(r - 0.72) - 0.10;
-        else if (u0 < 3.5) d = (sqrt(abs(p.x)) + sqrt(abs(p.y)) - 0.92) * 0.6;
-        else if (u0 < 4.5) {
-            float w = 0.26 * pow(clamp((p.x + 1.0) / 1.75, 0.0, 1.0), 1.4);
-            d = max(abs(p.y) - w, (p.x - 0.75) * 0.8 + abs(p.y) * 0.6 - 0.1);
-        } else if (u0 < 5.5) {
-            float nz = fbm3(p * 1.4 + vec2(seed * 17.0, -t * 0.5));
-            d = r - 0.72 + (nz - 0.5) * 0.60;
-        } else if (u0 < 6.5) {
-            vec2 fp = vec2(p.x * (1.0 + (p.y + 1.0) * 0.6), p.y * 0.9 + 0.12);
-            float nz = fbm3(vec2(p.x * 2.0, p.y * 1.5 - t * 2.0) + vec2(seed * 9.0));
-            d = length(fp) - 0.70 + (nz - 0.5) * 0.50;
-        } else if (u0 < 7.5) d = (abs(p.x) * 1.7 + abs(p.y) - 0.86) * 0.55;
-        else if (u0 < 8.5) d = max(max(dot(p, vec2(0.9, 0.44)) - 0.34, dot(p, vec2(-0.75, 0.66)) - 0.3), -p.y * 0.9 - p.x * 0.25 - 0.5);
-        else if (u0 < 9.5) d = min(max(abs(p.x) - 0.17, abs(p.y) - 0.85), max(abs(p.y) - 0.17, abs(p.x) - 0.85));
-        else d = max(r - 0.86, 0.72 - length(p - vec2(0.38, 0.0)));
+        // Balanced binary dispatch across all 17 non-glow VFX.LAB sprite SDFs (max branch depth = 4!)
+        if (u0 < 8.5) {
+            if (u0 < 4.5) {
+                if (u0 < 2.5) {
+                    d = (u0 < 1.5) ? (r - 0.80) : (abs(r - 0.72) - 0.10);
+                } else if (u0 < 3.5) {
+                    d = (sqrt(abs(p.x)) + sqrt(abs(p.y)) - 0.92) * 0.6;
+                } else {
+                    float w = 0.26 * pow(clamp((p.x + 1.0) / 1.75, 0.0, 1.0), 1.4);
+                    d = max(abs(p.y) - w, (p.x - 0.75) * 0.8 + abs(p.y) * 0.6 - 0.1);
+                }
+            } else {
+                if (u0 < 6.5) {
+                    if (u0 < 5.5) {
+                        float nz = fbm3(p * 1.4 + vec2(seed * 17.0, -t * 0.5));
+                        d = r - 0.72 + (nz - 0.5) * 0.60;
+                    } else {
+                        vec2 fp = vec2(p.x * (1.0 + (p.y + 1.0) * 0.6), p.y * 0.9 + 0.12);
+                        float nz = fbm3(vec2(p.x * 2.0, p.y * 1.5 - t * 2.0) + vec2(seed * 9.0));
+                        d = length(fp) - 0.70 + (nz - 0.5) * 0.50;
+                    }
+                } else if (u0 < 7.5) {
+                    d = (abs(p.x) * 1.7 + abs(p.y) - 0.86) * 0.55;
+                } else {
+                    d = max(max(dot(p, vec2(0.9, 0.44)) - 0.34, dot(p, vec2(-0.75, 0.66)) - 0.3), -p.y * 0.9 - p.x * 0.25 - 0.5);
+                }
+            }
+        } else {
+            if (u0 < 13.5) {
+                if (u0 < 10.5) {
+                    d = (u0 < 9.5) ? min(max(abs(p.x) - 0.17, abs(p.y) - 0.85), max(abs(p.y) - 0.17, abs(p.x) - 0.85))
+                                   : max(r - 0.86, 0.72 - length(p - vec2(0.38, 0.0)));
+                } else if (u0 < 12.5) {
+                    d = (u0 < 11.5) ? (max(abs(p.x), abs(p.y)) - 0.70) : -0.5;
+                } else {
+                    vec2 q = vec2(abs(p.x), p.y + 0.8) / 1.6;
+                    float dd;
+                    if (q.y + q.x > 1.0) dd = length(q - vec2(0.25, 0.75)) - 0.35355;
+                    else {
+                        vec2 a2 = q - vec2(0.0, 1.0);
+                        vec2 b2 = q - 0.5 * max(q.x + q.y, 0.0);
+                        dd = sqrt(min(dot(a2, a2), dot(b2, b2))) * sign(q.x - q.y);
+                    }
+                    d = dd * 1.6;
+                }
+            } else {
+                if (u0 < 15.5) {
+                    if (u0 < 14.5) {
+                        d = (p.y < -0.3) ? (length(p + vec2(0.0, 0.3)) - 0.45) : max(abs(p.x) - 0.45 * (1.0 - (p.y + 0.3) / 1.15), p.y - 0.85);
+                    } else {
+                        vec2 q = abs(p);
+                        d = max(abs(length(q - vec2(0.8)) - 0.55) - 0.11, max(q.x - 0.8, q.y - 0.8));
+                    }
+                } else if (u0 < 16.5) {
+                    float w = 0.12 + 0.11 * clamp((p.y + 0.3) / 1.15, 0.0, 1.0);
+                    d = min(max(abs(p.x) - w, abs(p.y - 0.28) - 0.58), length(p - vec2(0.0, -0.68)) - 0.17);
+                } else {
+                    float s2 = r * 2.4 - atan(p.y, p.x) / 6.28318;
+                    d = max((abs(fract(s2) - 0.5) - 0.2) * 0.32, r - 0.88);
+                }
+            }
+        }
         // Hardware quad-derivative pixel-exact anti-aliasing via fwidth(d)!
         float aa = max(fwidth(d) * 0.75, 0.015);
         float edgeSoft = max(u1 * 0.5 + 0.012, aa);
