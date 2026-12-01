@@ -1,0 +1,47 @@
+# kdb Differential Debugging (`tools/kdb/diff/`, `kdbdiff`)
+
+Differential debugging compares declared semantic observations across two executions (including cross-architecture x86-64 vs AArch64 compiled from the same Kyogre source via `--kdbg`) and across AMD GPU PM4 command streams (RDNA2 `gfx10.3` vs RDNA3 `gfx11` via `KHD v1`).
+
+## Architecture
+
+| File | Layer | Role |
+|---|---|---|
+| `tools/kdb/diff/types.asm` | 0 | `KtrRegSnapA64`, `DiffAnchor`, `DiffEvent`, `DiffResult`, `GpuDiffPacket` (zero bytes emitted) |
+| `tools/kdb/diff/ktr_mini.asm` | 1 | Minimal CRC32C-verified KTR v1 writer for `KTR_CHUNK_REG_IMAGE` chunks |
+| `tools/kdb/diff/tracer_x64.asm` | 2 | Native x86-64 `ptrace` single-step KTR recorder (consumes `target/linux/*` read-only) |
+| `tools/kdb/diff/tracer_a64.asm` | 3 | Standalone `kdbtrace_a64` AArch64 RSP single-step recorder (consumes `target/rsp/*` read-only via `qemu-aarch64 -g`) |
+| `tools/kdb/diff/align.asm` | 1 | Pure-logic anchor extractor, ABI/ASLR/syscall normalizer, bounded-window aligner, divergence & reconvergence detector |
+| `tools/kdb/diff/gpu_diff.asm` | 1 | KHD-driven RDNA2 vs RDNA3 PM4 semantic aligner and bitfield/payload differ |
+| `tools/kdb/diff/cmd_table.asm` | 0 | Declarative command table (`diff trace`, `diff gpu`, `trace record-x64`, `trace record-a64`) for Lane A integration |
+| `tools/kdb/diff/kdbdiff.asm` | 3 | Standalone native x86-64 ELF64 driver `kdbdiff` |
+
+## Usage
+
+```sh
+# 1. Record traces
+./kdbdiff record-x64 prog_x64.ktr ./prog_x64 [args...]
+qemu-aarch64 -g 24000 ./prog_a64 &
+./kdbtrace_a64 24000 prog_a64.ktr 50000
+
+# 2. Cross-architecture trace differential
+./kdbdiff trace prog_x64.kdbg prog_x64.ktr prog_a64.kdbg prog_a64.ktr
+
+# 3. RDNA2 vs RDNA3 PM4 packet-stream differential
+./kdbdiff gpu amd_pm4.khd rdna2.bin rdna3.bin
+```
+
+Exit codes: `0` = identical / no divergence (or recording succeeded), `1` = divergence / GPU field diff detected, `2` = transient divergence that reconverged, `3` = usage/IO/parse error.
+
+## Alignment & Normalization
+
+1. **Provenance anchors**: Extracts `ANCHOR_CONTRACT_ENTRY`, `ANCHOR_CONTRACT_EXIT`, `ANCHOR_SOURCE_LINE`, and `ANCHOR_SYSCALL` from `KTR_CHUNK_REG_IMAGE` snapshots mapped through `.kdbg`.
+2. **ABI register normalization**: Maps SysV x86-64 (`rdi, rsi, rdx, rcx` inputs; `rax, rdx` outputs) and AAPCS64 (`x0..x3` inputs; `x0, x1` outputs) to canonical positional slots according to each contract's `in_gp_mask` / `out_gp_mask`.
+3. **ASLR / address-space normalization**: Stack-relative pointers (`base_sp - val < 1 MiB`) normalize to `NORM_SP_TAG | offset`; image-relative pointers normalize to `NORM_IMG_TAG | offset`.
+4. **Bounded-window alignment**: Aligns anchor sequences in `O(N * W)` time (`W = 32`), reporting the earliest observed divergence (`[FIRST_DIVERGENCE]`), both sides' source lines/PCs/values, the last agreed anchor, and whether execution subsequently reconverged (`[RECONVERGED]`).
+5. **RDNA2 vs RDNA3 GPU differential**: Parses AMD PM4 Type-3/Type-2 streams via `amd_pm4.khd` (`KHD_GEN_AMD_GFX103` vs `KHD_GEN_AMD_GFX11`), skips NOP/filler packets, expands `SET_*_REG` writes into individual register-name-keyed semantic packets, and reports exact bitfield differences (`KhdField`) and packet payload word differences.
+
+## Limitations
+
+- Single-step KTR recording is intended for focused algorithms and test workloads (default cap 50,000 steps); large traces should use contract-boundary or periodic sampling capture.
+- AArch64 recording is provided via the standalone `kdbtrace_a64` binary because `tools/kdb/target/rsp/` and `tools/kdb/arch/x86/` share the module alias `t`.
+- `diff trace` reports the earliest *observed* divergence at aligned anchors; establishing root cause across arbitrary memory mutations requires dataflow tracking beyond register snapshots.

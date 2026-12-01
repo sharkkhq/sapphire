@@ -1,0 +1,529 @@
+// tools/kdb/diff/kdbdiff.asm — Standalone Differential Debugging Driver (`kdbdiff`)
+// Usage:
+//   kdbdiff record-x64 <out.ktr> <binary> [args...]
+//   kdbdiff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>
+//   kdbdiff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>
+// Exit codes: 0=no divergence (or record ok), 1=divergence, 2=transient divergence (reconverged), 3=error
+// Pure freestanding Kyogre x86-64 assembly.
+
+bits 64
+org 0x400000
+
+import "std/abi/elf64.asm" as elf
+import "std/abi/linux.asm" as sys
+import "std/os/linux.asm" as linux
+import "std/str.asm" as str
+import "std/mem.asm" as mem
+import "std/fmt.asm" as fmt
+import "std/crypto/sha256.asm" as sha
+import "../api/types.asm" as kapi
+import "../provenance/kdbg.asm" as kdbg
+import "../trace/format.asm" as kfmt
+import "../trace/crc.asm" as kcrc
+import "../desc/schema.asm" as khd
+import "../desc/lookup.asm" as klook
+import "../target/linux/abi/ptrace_x64.asm" as pt
+import "../platform/linux/sys.asm" as psys
+import "../platform/linux/io.asm" as io
+import "../core/effects.asm" as eff
+import "../target/linux/memory.asm" as tmem
+import "../target/linux/breakpoints.asm" as bpt
+import "../target/linux/xstate.asm" as xs
+import "../target/linux/ptrace.asm" as ptc
+import "../contract/types.asm" as ct
+import "types.asm" as dt
+import "ktr_mini.asm" as kmini
+import "tracer_x64.asm" as tx64
+import "align.asm" as aln
+import "gpu_diff.asm" as gdiff
+import "cmd_table.asm" as dctbl
+
+KDBG_BUF_CAP   = 524288
+KTR_BUF_CAP    = 2097152
+KHD_BUF_CAP    = 524288
+STREAM_BUF_CAP = 65536
+
+contract cstr_eq
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract print_diff_report
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract _start
+    inputs    none
+    outputs   none
+    clobbers  rax, rbx, rcx, rdx, rsi, rdi, rbp, r8..r15, flags
+    stack_max 2560
+    stack_net 0
+    noreturn
+end
+
+ehdr:
+    emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
+
+cstr_eq:
+    xor ecx, ecx
+.eq_lp:
+    movzx eax, byte [rdi + rcx]
+    movzx edx, byte [rsi + rcx]
+    cmp eax, edx
+    jne .eq_no
+    test eax, eax
+    jz .eq_yes
+    inc rcx
+    jmp .eq_lp
+.eq_yes:
+    mov eax, 1
+    ret
+.eq_no:
+    xor eax, eax
+    ret
+
+// print_diff_report(rdi=DiffResult*, rsi=DiffEvent[])
+print_diff_report:
+    push rbx
+    push r12
+    push r13
+    push r14
+    mov rbx, rdi                // res*
+    mov r12, rsi                // events*
+
+    xor r13d, r13d
+.pdr_lp:
+    cmp r13d, dword [rbx + dt.DiffResult.events_cnt]
+    jae .pdr_sum
+    imul r14, r13, dt.DiffEvent.SIZE
+    add r14, r12                // ev*
+
+    mov eax, dword [r14 + dt.DiffEvent.kind]
+    cmp eax, dt.DIFF_EVT_FIRST_DIVERGENCE
+    je .pdr_div
+    cmp eax, dt.DIFF_EVT_RECONVERGED
+    je .pdr_rec
+    jmp .pdr_nx
+
+.pdr_div:
+    lea rdi, [s_div_hdr]
+    call io.write_cstr
+    mov rax, qword [r14 + dt.DiffEvent.sym_name_a]
+    test rax, rax
+    jz .pdr_div_nosym
+    mov rdi, rax
+    call io.write_cstr
+    jmp .pdr_div_ln
+.pdr_div_nosym:
+    lea rdi, [s_anon]
+    call io.write_cstr
+.pdr_div_ln:
+    lea rdi, [s_line_a]
+    call io.write_cstr
+    mov edi, dword [r14 + dt.DiffEvent.line_a]
+    call io.write_dec64
+    lea rdi, [s_line_b]
+    call io.write_cstr
+    mov edi, dword [r14 + dt.DiffEvent.line_b]
+    call io.write_dec64
+    lea rdi, [s_pc_a]
+    call io.write_cstr
+    mov rdi, qword [r14 + dt.DiffEvent.pc_a]
+    call io.write_hex64
+    lea rdi, [s_pc_b]
+    call io.write_cstr
+    mov rdi, qword [r14 + dt.DiffEvent.pc_b]
+    call io.write_hex64
+    lea rdi, [s_val_a]
+    call io.write_cstr
+    mov rdi, qword [r14 + dt.DiffEvent.val_a]
+    call io.write_hex64
+    lea rdi, [s_val_b]
+    call io.write_cstr
+    mov rdi, qword [r14 + dt.DiffEvent.val_b]
+    call io.write_hex64
+    lea rdi, [s_last_ag]
+    call io.write_cstr
+    mov edi, dword [r14 + dt.DiffEvent.last_agreed_line]
+    call io.write_dec64
+    call io.write_nl
+    jmp .pdr_nx
+
+.pdr_rec:
+    lea rdi, [s_rec_hdr]
+    call io.write_cstr
+    mov rax, qword [r14 + dt.DiffEvent.sym_name_a]
+    test rax, rax
+    jz .pdr_rec_nosym
+    mov rdi, rax
+    call io.write_cstr
+    jmp .pdr_rec_ln
+.pdr_rec_nosym:
+    lea rdi, [s_anon]
+    call io.write_cstr
+.pdr_rec_ln:
+    lea rdi, [s_line_a]
+    call io.write_cstr
+    mov edi, dword [r14 + dt.DiffEvent.line_a]
+    call io.write_dec64
+    lea rdi, [s_val_eq]
+    call io.write_cstr
+    mov rdi, qword [r14 + dt.DiffEvent.val_a]
+    call io.write_hex64
+    call io.write_nl
+
+.pdr_nx:
+    inc r13d
+    jmp .pdr_lp
+
+.pdr_sum:
+    cmp dword [rbx + dt.DiffResult.diverged], 0
+    jne .pdr_sum_line
+    lea rdi, [s_no_div]
+    call io.write_cstr
+.pdr_sum_line:
+    lea rdi, [s_sum_a]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.DiffResult.anchors_a]
+    call io.write_dec64
+    lea rdi, [s_sum_b]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.DiffResult.anchors_b]
+    call io.write_dec64
+    lea rdi, [s_sum_al]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.DiffResult.aligned_cnt]
+    call io.write_dec64
+    lea rdi, [s_sum_ag]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.DiffResult.agreed_cnt]
+    call io.write_dec64
+    lea rdi, [s_sum_dv]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.DiffResult.diverged]
+    call io.write_dec64
+    lea rdi, [s_sum_rc]
+    call io.write_cstr
+    mov edi, dword [rbx + dt.DiffResult.reconverged]
+    call io.write_dec64
+    call io.write_nl
+
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+_start:
+    mov r12, qword [rsp]        // argc
+    lea r13, [rsp + 8]          // argv
+    sub rsp, 64
+
+    cmp r12, 2
+    jb .usage
+
+    // Subcommand dispatch
+    mov rdi, qword [r13 + 8]
+    lea rsi, [s_cmd_rx64]
+    call cstr_eq
+    test eax, eax
+    jnz .do_record_x64
+
+    mov rdi, qword [r13 + 8]
+    lea rsi, [s_cmd_trace]
+    call cstr_eq
+    test eax, eax
+    jnz .do_trace
+
+    mov rdi, qword [r13 + 8]
+    lea rsi, [s_cmd_gpu]
+    call cstr_eq
+    test eax, eax
+    jnz .do_gpu
+    jmp .usage
+
+    // ---- record-x64 <out.ktr> <binary> [args...] ----
+.do_record_x64:
+    cmp r12, 4
+    jb .usage
+    lea rdi, [g_tx64_work]
+    mov rsi, qword [r13 + 16]   // out.ktr
+    mov rdx, qword [r13 + 24]   // binary
+    lea rcx, [r13 + 24]         // child_argv
+    mov r8d, 50000
+    call tx64.trace_record_x64
+    test rax, rax
+    js .err_io
+    push rax
+    lea rdi, [s_rec_ok]
+    call io.write_cstr
+    pop rdi
+    call io.write_dec64
+    call io.write_nl
+    xor edi, edi
+    call linux.exit
+
+    // ---- trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr> ----
+.do_trace:
+    cmp r12, 6
+    jb .usage
+
+    // Load & parse kdbg_a
+    mov rdi, qword [r13 + 16]
+    lea rsi, [g_kdbg_a]
+    mov edx, KDBG_BUF_CAP
+    call io.read_file
+    test rdx, rdx
+    jz .err_io
+    lea rdi, [g_view_a]
+    lea rsi, [g_kdbg_a]
+    mov rdx, rax
+    call kdbg.parse
+    cmp eax, kdbg.KDBG_OK
+    jne .err_io
+
+    // Load trace_a
+    mov rdi, qword [r13 + 24]
+    lea rsi, [g_ktr_a]
+    mov edx, KTR_BUF_CAP
+    call io.read_file
+    test rdx, rdx
+    jz .err_io
+    mov qword [rsp + 0], rax    // ktr_a_len
+
+    // Load & parse kdbg_b
+    mov rdi, qword [r13 + 32]
+    lea rsi, [g_kdbg_b]
+    mov edx, KDBG_BUF_CAP
+    call io.read_file
+    test rdx, rdx
+    jz .err_io
+    lea rdi, [g_view_b]
+    lea rsi, [g_kdbg_b]
+    mov rdx, rax
+    call kdbg.parse
+    cmp eax, kdbg.KDBG_OK
+    jne .err_io
+
+    // Load trace_b
+    mov rdi, qword [r13 + 40]
+    lea rsi, [g_ktr_b]
+    mov edx, KTR_BUF_CAP
+    call io.read_file
+    test rdx, rdx
+    jz .err_io
+    mov qword [rsp + 8], rax    // ktr_b_len
+
+    // Extract anchors A
+    lea rdi, [g_view_a]
+    lea rsi, [g_ktr_a]
+    mov rdx, qword [rsp + 0]
+    lea rcx, [g_anc_a]
+    mov r8d, dt.DIFF_MAX_ANCHORS
+    xor r9d, r9d
+    call aln.diff_extract_anchors
+    test rax, rax
+    js .err_io
+    mov qword [rsp + 16], rax   // cnt_a
+
+    // Extract anchors B
+    lea rdi, [g_view_b]
+    lea rsi, [g_ktr_b]
+    mov rdx, qword [rsp + 8]
+    lea rcx, [g_anc_b]
+    mov r8d, dt.DIFF_MAX_ANCHORS
+    xor r9d, r9d
+    call aln.diff_extract_anchors
+    test rax, rax
+    js .err_io
+    mov qword [rsp + 24], rax   // cnt_b
+
+    // Align & compare
+    lea rdi, [g_anc_a]
+    mov rsi, qword [rsp + 16]
+    lea rdx, [g_anc_b]
+    mov rcx, qword [rsp + 24]
+    lea r8, [g_events]
+    lea r9, [g_result]
+    call aln.diff_compare
+
+    lea rdi, [g_result]
+    lea rsi, [g_events]
+    call print_diff_report
+
+    cmp dword [g_result + dt.DiffResult.diverged], 0
+    je .exit_0
+    cmp dword [g_result + dt.DiffResult.reconverged], 0
+    jne .exit_2
+    mov edi, 1
+    call linux.exit
+
+    // ---- gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin> ----
+.do_gpu:
+    cmp r12, 5
+    jb .usage
+
+    // Load & validate KHD
+    mov rdi, qword [r13 + 16]
+    lea rsi, [g_khd_buf]
+    mov edx, KHD_BUF_CAP
+    call io.read_file
+    test rdx, rdx
+    jz .err_io
+    lea rdi, [g_khd_buf]
+    mov rsi, rax
+    call klook.khd_validate
+    cmp eax, khd.KHD_OK
+    jne .err_io
+
+    // Load rdna2 stream
+    mov rdi, qword [r13 + 24]
+    lea rsi, [g_str_r2]
+    mov edx, STREAM_BUF_CAP
+    call io.read_file
+    test rdx, rdx
+    jz .err_io
+    mov qword [rsp + 0], rax
+
+    // Load rdna3 stream
+    mov rdi, qword [r13 + 32]
+    lea rsi, [g_str_r3]
+    mov edx, STREAM_BUF_CAP
+    call io.read_file
+    test rdx, rdx
+    jz .err_io
+    mov qword [rsp + 8], rax
+
+    // Parse RDNA2 (KHD_GEN_AMD_GFX103)
+    lea rdi, [g_khd_buf]
+    mov esi, khd.KHD_GEN_AMD_GFX103
+    lea rdx, [g_str_r2]
+    mov rcx, qword [rsp + 0]
+    lea r8, [g_pkts_r2]
+    mov r9d, dt.GPU_MAX_PKTS
+    call gdiff.gpu_parse_stream
+    mov qword [rsp + 16], rax
+
+    // Parse RDNA3 (KHD_GEN_AMD_GFX11)
+    lea rdi, [g_khd_buf]
+    mov esi, khd.KHD_GEN_AMD_GFX11
+    lea rdx, [g_str_r3]
+    mov rcx, qword [rsp + 8]
+    lea r8, [g_pkts_r3]
+    mov r9d, dt.GPU_MAX_PKTS
+    call gdiff.gpu_parse_stream
+    mov qword [rsp + 24], rax
+
+    // Diff semantic streams
+    lea rdi, [g_khd_buf]
+    lea rsi, [g_pkts_r2]
+    mov rdx, qword [rsp + 16]
+    lea rcx, [g_pkts_r3]
+    mov r8, qword [rsp + 24]
+    xor r9d, r9d
+    call gdiff.gpu_diff_streams
+    test rax, rax
+    jz .exit_0
+    mov edi, 1
+    call linux.exit
+
+.exit_0:
+    xor edi, edi
+    call linux.exit
+.exit_2:
+    mov edi, 2
+    call linux.exit
+.usage:
+    lea rdi, [s_usage]
+    call io.write_cstr
+    mov edi, 3
+    call linux.exit
+.err_io:
+    lea rdi, [s_err_io]
+    call io.write_cstr
+    mov edi, 3
+    call linux.exit
+
+emit linux.text
+emit mem.text
+emit str.text
+emit fmt.text
+emit sha.text
+emit kdbg.text
+emit kcrc.text
+emit kcrc.rodata
+emit klook.text
+emit psys.text
+emit io.text
+emit eff.text
+emit tmem.text
+emit bpt.text
+emit xs.text
+emit ptc.text
+emit kmini.text
+emit tx64.text
+emit aln.text
+emit gdiff.text
+emit gdiff.rodata
+emit dctbl.rodata
+
+s_usage:
+    byte "usage: kdbdiff record-x64 <out.ktr> <binary> [args...]\n"
+    byte "       kdbdiff trace <kdbg_a> <trace_a.ktr> <kdbg_b> <trace_b.ktr>\n"
+    byte "       kdbdiff gpu <amd_pm4.khd> <rdna2.bin> <rdna3.bin>\n", 0
+s_cmd_rx64:  byte "record-x64", 0
+s_cmd_trace: byte "trace", 0
+s_cmd_gpu:   byte "gpu", 0
+s_err_io:    byte "kdbdiff: I/O or format parse error\n", 0
+s_rec_ok:    byte "recorded x86-64 trace steps=", 0
+s_div_hdr:   byte "[FIRST_DIVERGENCE] sym=", 0
+s_rec_hdr:   byte "[RECONVERGED] sym=", 0
+s_anon:      byte "<line>", 0
+s_line_a:    byte " line_a=", 0
+s_line_b:    byte " line_b=", 0
+s_pc_a:      byte " pc_a=", 0
+s_pc_b:      byte " pc_b=", 0
+s_val_a:     byte " val_a=", 0
+s_val_b:     byte " val_b=", 0
+s_val_eq:    byte " val=", 0
+s_last_ag:   byte " last_agreed_line=", 0
+s_no_div:    byte "[NO_DIVERGENCE] executions agreed at all aligned anchors\n", 0
+s_sum_a:     byte "diff summary: anchors_a=", 0
+s_sum_b:     byte " anchors_b=", 0
+s_sum_al:    byte " aligned=", 0
+s_sum_ag:    byte " agreed=", 0
+s_sum_dv:    byte " diverged=", 0
+s_sum_rc:    byte " reconverged=", 0
+
+align 4096
+text_end:
+rw_start:
+    qword 0
+file_end:
+
+region bss, address=file_end
+    g_tx64_work: reserve tx64.TracerX64Work, align=16
+    g_kdbg_a:    reserve u8[KDBG_BUF_CAP], align=16
+    g_kdbg_b:    reserve u8[KDBG_BUF_CAP], align=16
+    g_view_a:    reserve kdbg.KdbgView, align=8
+    g_view_b:    reserve kdbg.KdbgView, align=8
+    g_ktr_a:     reserve u8[KTR_BUF_CAP], align=16
+    g_ktr_b:     reserve u8[KTR_BUF_CAP], align=16
+    g_anc_a:     reserve dt.DiffAnchor[dt.DIFF_MAX_ANCHORS], align=16
+    g_anc_b:     reserve dt.DiffAnchor[dt.DIFF_MAX_ANCHORS], align=16
+    g_events:    reserve dt.DiffEvent[dt.DIFF_MAX_EVENTS], align=8
+    g_result:    reserve dt.DiffResult, align=8
+    g_khd_buf:   reserve u8[KHD_BUF_CAP], align=16
+    g_str_r2:    reserve u8[STREAM_BUF_CAP], align=16
+    g_str_r3:    reserve u8[STREAM_BUF_CAP], align=16
+    g_pkts_r2:   reserve dt.GpuDiffPacket[dt.GPU_MAX_PKTS], align=16
+    g_pkts_r3:   reserve dt.GpuDiffPacket[dt.GPU_MAX_PKTS], align=16
+    bss_end:     reserve u8[1], align=1
+end
