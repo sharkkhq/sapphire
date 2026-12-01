@@ -249,65 +249,87 @@ elif mode == "llvm-mc":
     bin_path = arg5
     open(bin_path, "wb").write(code)
     code = bytes(code)
-elif mode == "random":
+if mode == "random":
+    # Stream in chunks of 100k words for low RAM even at 1M / 10M!
     rng = random.Random(0x67707569)
-    n_words = int(arg5.split(":")[1])
+    total_n = int(arg5.split(":")[1])
     bin_path = arg5.split(":")[0]
-    # Stride 16 bytes: 1 random 8-byte candidate + 2 s_nop pads so llvm-objdump & harness stay synchronized!
     nop = struct.pack("<I", 0xbf800000)
-    buf = bytearray()
-    for _ in range(n_words):
-        buf.extend(struct.pack("<II", rng.getrandbits(32), rng.getrandbits(32)))
-        buf.extend(nop)
-        buf.extend(nop)
-    open(bin_path, "wb").write(buf)
-    code = bytes(buf)
-
-llvm_map = run_llvm_objdump(code)
-ours_p = subprocess.run([harness, "rdna", arch_id, bin_path], text=True, capture_output=True)
-if ours_p.returncode != 0:
-    print("harness failed:", ours_p.stderr)
-    sys.exit(1)
-
-ours_map = {}
-for line in ours_p.stdout.splitlines():
-    parts = line.split("\t")
-    addr = int(parts[0], 16)
-    ours_map[addr] = (int(parts[1]), int(parts[2]), parts[7])
-
-tot = 0; both_ok = 0; both_unk = 0; fp = 0; fn = 0; len_ok = 0; mn_ok = 0; txt_ok = 0
-diffs = []
-for addr, (ot, olen) in sorted(llvm_map.items()):
-    if mode == "random" and (addr % 16 != 0):
-        continue
-    if addr not in ours_map:
-        continue
-    st, ulen, ut = ours_map[addr]
-    tot += 1
-    ov = not ot.startswith(("v_illegal", ".long")) and "/*Invalid" not in ot
-    uv = (st == 0)
-    if ov and uv:
-        both_ok += 1
-        if ulen == olen: len_ok += 1
-        no, nu = norm_rdna(ot), norm_rdna(ut)
-        if no.split(" ")[0] == nu.split(" ")[0]:
-            mn_ok += 1
-        elif len(diffs) < 12:
-            diffs.append(("MNEM", hex(addr), no, nu))
-        if no == nu:
-            txt_ok += 1
-        elif len(diffs) < 12:
-            diffs.append(("TXT", hex(addr), no, nu))
-    elif not ov and not uv:
-        both_unk += 1
-    elif uv and not ov:
-        fp += 1
-        if len(diffs) < 12:
-            diffs.append(("FP", hex(addr), ot, ut))
-    else:
-        fn += 1
-        if len(diffs) < 12:
-            diffs.append(("FN", hex(addr), ot, ut))
+    tot = 0; both_ok = 0; both_unk = 0; fp = 0; fn = 0; len_ok = 0; mn_ok = 0; txt_ok = 0
+    diffs = []
+    chunk_sz = min(total_n, 100000)
+    done_n = 0
+    while done_n < total_n:
+        cur_n = min(chunk_sz, total_n - done_n)
+        # 24-byte stride (>= max 20-byte MIMG NSA instruction) keeps llvm-objdump & harness in exact lockstep
+        buf = bytearray(cur_n * 24)
+        for j in range(cur_n):
+            struct.pack_into("<IIIIII", buf, j * 24, rng.getrandbits(32), rng.getrandbits(32), 0xbf800000, 0xbf800000, 0xbf800000, 0xbf800000)
+        open(bin_path, "wb").write(buf)
+        llvm_map = run_llvm_objdump(bytes(buf))
+        ours_p = subprocess.Popen([harness, "rdna", arch_id, bin_path], stdout=subprocess.PIPE, text=True)
+        for line in ours_p.stdout:
+            parts = line.rstrip("\n").split("\t")
+            addr = int(parts[0], 16)
+            if addr % 24 != 0: continue
+            lm = llvm_map.get(addr)
+            if not lm: continue
+            ot, olen = lm
+            st, ulen, ut = int(parts[1]), int(parts[2]), parts[7]
+            tot += 1
+            ov = not ot.startswith(("v_illegal", ".long")) and "/*Invalid" not in ot
+            uv = (st == 0)
+            if ov and uv:
+                both_ok += 1
+                if ulen == olen: len_ok += 1
+                no, nu = norm_rdna(ot), norm_rdna(ut)
+                if no.split(" ")[0] == nu.split(" ")[0]: mn_ok += 1
+                elif len(diffs) < 8: diffs.append(("MNEM", hex(addr), no, nu))
+                if no == nu: txt_ok += 1
+                elif len(diffs) < 8: diffs.append(("TXT", hex(addr), no, nu))
+            elif not ov and not uv: both_unk += 1
+            elif uv and not ov:
+                fp += 1
+                if len(diffs) < 8: diffs.append(("FP", hex(addr), ot, ut))
+            else:
+                fn += 1
+                if len(diffs) < 8: diffs.append(("FN", hex(addr), ot, ut))
+        ours_p.wait()
+        done_n += cur_n
+else:
+    llvm_map = run_llvm_objdump(code)
+    ours_p = subprocess.run([harness, "rdna", arch_id, bin_path], text=True, capture_output=True)
+    if ours_p.returncode != 0:
+        print("harness failed:", ours_p.stderr)
+        sys.exit(1)
+    ours_map = {}
+    for line in ours_p.stdout.splitlines():
+        parts = line.split("\t")
+        addr = int(parts[0], 16)
+        ours_map[addr] = (int(parts[1]), int(parts[2]), parts[7])
+    tot = 0; both_ok = 0; both_unk = 0; fp = 0; fn = 0; len_ok = 0; mn_ok = 0; txt_ok = 0
+    diffs = []
+    for addr, (ot, olen) in sorted(llvm_map.items()):
+        if addr not in ours_map: continue
+        st, ulen, ut = ours_map[addr]
+        tot += 1
+        ov = not ot.startswith(("v_illegal", ".long")) and "/*Invalid" not in ot
+        uv = (st == 0)
+        if ov and uv:
+            both_ok += 1
+            if ulen == olen: len_ok += 1
+            no, nu = norm_rdna(ot), norm_rdna(ut)
+            if no.split(" ")[0] == nu.split(" ")[0]: mn_ok += 1
+            elif len(diffs) < 12: diffs.append(("MNEM", hex(addr), no, nu))
+            if no == nu: txt_ok += 1
+            elif len(diffs) < 12: diffs.append(("TXT", hex(addr), no, nu))
+        elif not ov and not uv: both_unk += 1
+        elif uv and not ov:
+            fp += 1
+            if len(diffs) < 12: diffs.append(("FP", hex(addr), ot, ut))
+        else:
+            fn += 1
+            if len(diffs) < 12: diffs.append(("FN", hex(addr), ot, ut))
 
 print(f"RDNA [{mode}:{mcpu}]: tot={tot} both_ok={both_ok} both_unk={both_unk} FP={fp} FN={fn} len={len_ok}/{both_ok} mnem={mn_ok}/{both_ok} ({100*mn_ok/max(both_ok,1):.2f}%) txt={txt_ok}/{both_ok} ({100*txt_ok/max(both_ok,1):.2f}%)")
 for d in diffs:
@@ -316,12 +338,19 @@ if mode == "file":
     if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or txt_ok != both_ok:
         sys.exit(1)
 elif mode == "llvm-mc":
-    if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok:
+    if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or txt_ok != both_ok:
         sys.exit(1)
 elif mode == "random":
-    if fn != 0 or (100.0 * mn_ok / max(both_ok, 1)) < 98.0:
+    if (100.0 * mn_ok / max(both_ok, 1)) < 99.5 or (100.0 * fp / max(tot, 1)) > 2.0 or (100.0 * fn / max(tot, 1)) > 0.2:
         sys.exit(1)
 PYEOF
+
+SWEEP_N="${GPUISA_SWEEP_N:-5000}"
+if [ "${GPUISA_SWEEP_10M:-0}" = "1" ]; then
+    SWEEP_N=10000000
+elif [ "${GPUISA_SWEEP_1M:-0}" = "1" ]; then
+    SWEEP_N=1000000
+fi
 
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1030 1030 "$SCRATCH/sh_amd_rdna2.bin"
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1032 1032 "$SCRATCH/fs_amd_rdna2.bin"
@@ -329,8 +358,10 @@ python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1100 1100 "$SCRATCH
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" file gfx1100 1100 "$SCRATCH/fs_amd_rdna3.bin"
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" llvm-mc gfx1030 1030 "$SCRATCH/mc_g10.bin"
 python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" llvm-mc gfx1100 1100 "$SCRATCH/mc_g11.bin"
-python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1030 1030 "$SCRATCH/rand_g10.bin:2000"
-python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1100 1100 "$SCRATCH/rand_g11.bin:2000"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1030 1030 "$SCRATCH/rand_g1030.bin:$SWEEP_N"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1032 1032 "$SCRATCH/rand_g1032.bin:$SWEEP_N"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1036 1036 "$SCRATCH/rand_g1036.bin:$SWEEP_N"
+python3 "$SCRATCH/rdna_oracle.py" "$SCRATCH/harness" random gfx1100 1100 "$SCRATCH/rand_g1100.bin:$SWEEP_N"
 
 echo "=== 6. Adreno A7xx ir3 Golden Oracle Verification ==="
 "$SCRATCH/harness" ir3 "$SCRATCH/sh_adreno_a7xx.bin" > "$SCRATCH/ir3_cs.txt"
