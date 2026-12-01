@@ -127,15 +127,15 @@ if_arch x86_64
     contract _rev_find_or_add_page
         inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, r8, r9, flags
+        clobbers  rcx, rsi, rdi, r8, r9, flags
         stack_max 32
         stack_net 0
     end
     contract _rev_write_mem_bytes
         inputs    rdi, rsi, rdx, rcx
         outputs   none
-        clobbers  rax, r8, r9, r10, r11, flags
-        stack_max 64
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 80
         stack_net 0
     end
     contract _rev_restore_keyframe
@@ -184,7 +184,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 80
         stack_net 0
     end
     contract rev_add_bp
@@ -198,7 +198,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 544
         stack_net 0
     end
     contract rev_last_write

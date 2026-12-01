@@ -169,7 +169,7 @@ if_arch x86_64
     contract _audit_append_delta_reg
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
-        clobbers  r8, r9, flags
+        clobbers  r8, r9, r10, flags
         stack_max 0
         stack_net 0
     end
@@ -205,7 +205,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 5248
+        stack_max 5504
         stack_net 0
     end
 end
@@ -1402,15 +1402,15 @@ if_arch x86_64
         mov rcx, r14
         shl rcx, 4
         mov rsi, qword [rsp + 160 + rcx + AuditWriteDesc.addr]
-        mov r8,  qword [rsp + 160 + rcx + AuditWriteDesc.len]
+        mov r15, qword [rsp + 160 + rcx + AuditWriteDesc.len]
         mov edi, dword [rbx + AuditState.pid]
         mov rdx, qword [rbx + AuditState.pre_buf]
         mov rax, r14
         shl rax, 6
         add rdx, rax
-        mov rcx, r8
+        mov rcx, r15
         call tmem.read_mem
-        cmp rax, r8
+        cmp rax, r15
         jne .ar_pre_mem_next
         mov eax, 1
         mov ecx, r14d
@@ -1913,7 +1913,8 @@ if_arch x86_64
         // Periodic keyframe check: step_idx % kf_interval == 0
         mov rax, qword [rbx + AuditState.step_idx]
         xor edx, edx
-        div qword [rbx + AuditState.kf_interval]
+        mov rcx, qword [rbx + AuditState.kf_interval]
+        div rcx
         test rdx, rdx
         jnz .ar_step_loop
         // Refresh xstate before keyframe if available
@@ -2102,6 +2103,11 @@ if_arch x86_64
         call psys.execve
         // execve failed -> exit(127)
         mov edi, 127
+        xor esi, esi
+        xor edx, edx
+        xor r10d, r10d
+        xor r8d, r8d
+        xor r9d, r9d
         mov eax, sys.SYS_EXIT_GROUP
         syscall
 

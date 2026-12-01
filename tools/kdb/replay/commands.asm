@@ -43,7 +43,7 @@ if_arch x86_64
     contract kdbr_lookup_cmd
         inputs    rdi, rsi
         outputs   rax
-        clobbers  rcx, rdx, r8, r9, r10, flags
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, flags
         stack_max 32
         stack_net 0
     end
