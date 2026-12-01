@@ -92,7 +92,11 @@ Wave 3 added two extra lanes: J moved import aliases to file scope, and K added 
 | H proofs | `kdb-proofs` | `trace/`, `script/`, `src/advise*` | µs-level `last_write`/`find_next`, pager for every query, advise proofs of vtable population, all Kscript routines proven |
 | I stubs | `kdb-stubs2` | `stub/`, `target/kdp/` | SMP rendezvous, full vector state (A64 Q0–31, x86 XSAVE), all comparators, interrupt-driven halt, KSP1 predicates in-stub, 16/32-bit targets |
 
-## Wave 4 backlog
+## Wave 4 (complete, merged into `kdb`)
+
+One `kdb` binary (421 KiB) carries every command: record, reverse, rr, perf, contract, diff, tui and target. The live TUI and a pure-asm CPU-rendered Wayland GUI share one view model; GUI tests run only in the offscreen sandbox. Decoders: RDNA2/3, ir3 and SPIR-V; x86 and AArch64 at zero residuals (including SVE2 and SME2). The stubs carry full SVE/SME state at any vector length, with KDP bulk transfer. Native replay handles multi-threaded programs and verifies xstate. The streaming recorder costs 12 B/insn. Differential debugging slices back to the root cause. Kscript compiles in an arena (stack 21.6 KiB → 320 B). `--path-prefix-map` plus hash-verified source lookup makes sidecars reproducible. Gate: 24 entries, 20 suites.
+
+### Original wave 4 backlog
 
 - GPU ISA decoders: RDNA2/3 against the LLVM oracle, Adreno ir3, SPIR-V. GPU shader per-op provenance (in `src/shader.asm`; wait until the graphics work settles).
 - CPU↔GPU timeline: capture DRM submit/fence ioctls (ptrace), decode PM4 in the timeline, and calibrate clock domains. Live GPU counters, SQTT and wave debugging only with exclusive-machine gating.
@@ -100,3 +104,15 @@ Wave 3 added two extra lanes: J moved import aliases to file scope, and K added 
 - Replay envelope: multi-thread, vDSO, xstate verification, CPUID faulting after exec. Audit recorder streaming and scale. Multi-thread perf capture.
 - Remaining decoder tail: SVE gather/scatter, SME2, XOP/FMA4. Full SVE/SME state and variable vector lengths in the stubs.
 - Kscript compiler: move its 21.6 KiB stack frame into an arena. Dataflow slicing for divergence root causes. One `kdb` binary that registers every command table.
+
+## Wave 5 backlog
+
+- **Needs owner approval:**
+  - Live GPU capture: DRM submit/fence ptrace capture, CPU↔GPU timeline, counters, SQTT, wave debugging. These need exclusive GPU access.
+  - Report the QEMU 11.1.2 real-mode DR0 crash upstream.
+  - Install `meson`, `ninja` and `mako` to build Mesa `ir3-disasm` as an ir3 oracle.
+  - Merge `kdb` into `main`.
+- RDNA random-sweep residuals: about 1% false positives and 0.1% false negatives (DS `data1`, VOP3 `op_sel` legality, MIMG g16).
+- GUI: Unicode glyphs, full XKB layouts, fractional scale. TUI/GUI: elide long paths from the left.
+- rr: fork/vfork/clone3/io_uring. Live AArch64 SIMD contracts and CPU-tier checks over RSP.
+- GPU shader per-op provenance in `src/shader.asm`, once the graphics work settles.
