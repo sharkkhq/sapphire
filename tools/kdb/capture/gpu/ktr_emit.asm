@@ -10,6 +10,7 @@ import "../../api/event.asm" as ev
 import "../../trace/format.asm" as kfmt
 import "../../trace/writer.asm" as wr
 import "../../target/linux/drm_abi.asm" as dabi
+import "../../replay/gpu/schema.asm" as rsch
 import "state.asm" as gst
 
 // GPU actor ID encoding: high 16 bits = 0x4750 ('GP'), bits 15:8 = ip_type, bits 7:0 = ring
@@ -56,6 +57,41 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 4928
+        stack_net 0
+    end
+    contract gpu_ktr_emit_kgrp_device
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4864
+        stack_net 0
+    end
+    contract gpu_ktr_emit_kgrp_bo
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4864
+        stack_net 0
+    end
+    contract gpu_ktr_emit_kgrp_va
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 4864
+        stack_net 0
+    end
+    contract gpu_ktr_emit_kgrp_ib
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 13312
+        stack_net 0
+    end
+    contract gpu_ktr_emit_kgrp_bo_slice
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 9216
         stack_net 0
     end
 end
@@ -371,6 +407,267 @@ if_arch x86_64
     .ec_ret:
         add rsp, 144
         pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // gpu_ktr_emit_kgrp_device(rdi=GpuCapSession*) -> rax=0 or err
+    gpu_ktr_emit_kgrp_device:
+        push rbx
+        sub rsp, 64                 // [rsp+0..15]=KgrpBlobHdr, [rsp+16..47]=KgrpDeviceRec
+        mov rbx, qword [rdi + gst.GpuCapSession.ktr_writer]
+        test rbx, rbx
+        jz .kd_ok
+        mov dword [rsp + rsch.KgrpBlobHdr.magic], rsch.KGRP_MAGIC
+        mov word [rsp + rsch.KgrpBlobHdr.rec_kind], rsch.KGRP_REC_DEVICE
+        mov word [rsp + rsch.KgrpBlobHdr.flags], 0
+        mov dword [rsp + rsch.KgrpBlobHdr.submit_id], rsch.KGRP_SUBMIT_GLOBAL
+        mov dword [rsp + rsch.KgrpBlobHdr.payload_len], rsch.KgrpDeviceRec.SIZE
+
+        mov eax, dword [rdi + gst.GpuCapSession.device_id]
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.device_id], eax
+        mov eax, dword [rdi + gst.GpuCapSession.family]
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.family], eax
+        mov eax, dword [rdi + gst.GpuCapSession.gpu_freq_khz]
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.gpu_freq_khz], eax
+        mov eax, dword [rdi + gst.GpuCapSession.cu_active]
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.cu_active], eax
+        mov eax, dword [rdi + gst.GpuCapSession.driver_kind]
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.driver_kind], eax
+        mov eax, dword [rdi + gst.GpuCapSession.vendor_id]
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.vendor_id], eax
+        mov eax, dword [rdi + gst.GpuCapSession.gen_mask]
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.gen_mask], eax
+        mov dword [rsp + 16 + rsch.KgrpDeviceRec.reserved], 0
+
+        mov rdi, rbx
+        mov esi, kfmt.KTR_CHUNK_BLOB
+        mov edx, dabi.GPU_KTR_SOURCE_ID
+        mov rcx, rsp
+        mov r8d, rsch.KgrpBlobHdr.SIZE + rsch.KgrpDeviceRec.SIZE
+        call wr.ktr_writer_write_meta
+        jmp .kd_ret
+    .kd_ok:
+        xor eax, eax
+    .kd_ret:
+        add rsp, 64
+        pop rbx
+        ret
+
+    // gpu_ktr_emit_kgrp_bo(rdi=GpuCapSession*, rsi=GpuBoEntry*) -> rax=0 or err
+    gpu_ktr_emit_kgrp_bo:
+        push rbx
+        sub rsp, 64                 // [rsp+0..15]=KgrpBlobHdr, [rsp+16..55]=KgrpBoRec
+        mov rbx, qword [rdi + gst.GpuCapSession.ktr_writer]
+        test rbx, rbx
+        jz .kb_ok
+        mov dword [rsp + rsch.KgrpBlobHdr.magic], rsch.KGRP_MAGIC
+        mov word [rsp + rsch.KgrpBlobHdr.rec_kind], rsch.KGRP_REC_BO
+        mov word [rsp + rsch.KgrpBlobHdr.flags], 0
+        mov dword [rsp + rsch.KgrpBlobHdr.submit_id], rsch.KGRP_SUBMIT_GLOBAL
+        mov dword [rsp + rsch.KgrpBlobHdr.payload_len], rsch.KgrpBoRec.SIZE
+
+        mov eax, dword [rsi + gst.GpuBoEntry.handle]
+        mov dword [rsp + 16 + rsch.KgrpBoRec.handle], eax
+        mov eax, dword [rsi + gst.GpuBoEntry.flags]
+        mov dword [rsp + 16 + rsch.KgrpBoRec.flags], eax
+        mov rax, qword [rsi + gst.GpuBoEntry.size]
+        mov qword [rsp + 16 + rsch.KgrpBoRec.size], rax
+        mov rax, qword [rsi + gst.GpuBoEntry.domains]
+        mov qword [rsp + 16 + rsch.KgrpBoRec.domains], rax
+        mov rax, qword [rsi + gst.GpuBoEntry.domain_flags]
+        mov qword [rsp + 16 + rsch.KgrpBoRec.domain_flags], rax
+        mov qword [rsp + 16 + rsch.KgrpBoRec.reserved], 0
+
+        mov rdi, rbx
+        mov esi, kfmt.KTR_CHUNK_BLOB
+        mov edx, dabi.GPU_KTR_SOURCE_ID
+        mov rcx, rsp
+        mov r8d, rsch.KgrpBlobHdr.SIZE + rsch.KgrpBoRec.SIZE
+        call wr.ktr_writer_write_meta
+        jmp .kb_ret
+    .kb_ok:
+        xor eax, eax
+    .kb_ret:
+        add rsp, 64
+        pop rbx
+        ret
+
+    // gpu_ktr_emit_kgrp_va(rdi=GpuCapSession*, rsi=GpuVaEntry*, edx=op) -> rax=0 or err
+    gpu_ktr_emit_kgrp_va:
+        push rbx
+        sub rsp, 64                 // [rsp+0..15]=KgrpBlobHdr, [rsp+16..55]=KgrpVaRec
+        mov rbx, qword [rdi + gst.GpuCapSession.ktr_writer]
+        test rbx, rbx
+        jz .kv_ok
+        mov dword [rsp + rsch.KgrpBlobHdr.magic], rsch.KGRP_MAGIC
+        mov word [rsp + rsch.KgrpBlobHdr.rec_kind], rsch.KGRP_REC_VA
+        mov word [rsp + rsch.KgrpBlobHdr.flags], 0
+        mov dword [rsp + rsch.KgrpBlobHdr.submit_id], rsch.KGRP_SUBMIT_GLOBAL
+        mov dword [rsp + rsch.KgrpBlobHdr.payload_len], rsch.KgrpVaRec.SIZE
+
+        mov rax, qword [rsi + gst.GpuVaEntry.gpu_va]
+        mov qword [rsp + 16 + rsch.KgrpVaRec.gpu_va], rax
+        mov rax, qword [rsi + gst.GpuVaEntry.size]
+        mov qword [rsp + 16 + rsch.KgrpVaRec.size], rax
+        mov rax, qword [rsi + gst.GpuVaEntry.bo_offset]
+        mov qword [rsp + 16 + rsch.KgrpVaRec.bo_offset], rax
+        mov eax, dword [rsi + gst.GpuVaEntry.bo_handle]
+        mov dword [rsp + 16 + rsch.KgrpVaRec.bo_handle], eax
+        mov eax, dword [rsi + gst.GpuVaEntry.vm_flags]
+        mov dword [rsp + 16 + rsch.KgrpVaRec.vm_flags], eax
+        mov dword [rsp + 16 + rsch.KgrpVaRec.op], edx
+        mov dword [rsp + 16 + rsch.KgrpVaRec.reserved], 0
+
+        mov rdi, rbx
+        mov esi, kfmt.KTR_CHUNK_BLOB
+        mov edx, dabi.GPU_KTR_SOURCE_ID
+        mov rcx, rsp
+        mov r8d, rsch.KgrpBlobHdr.SIZE + rsch.KgrpVaRec.SIZE
+        call wr.ktr_writer_write_meta
+        jmp .kv_ret
+    .kv_ok:
+        xor eax, eax
+    .kv_ret:
+        add rsp, 64
+        pop rbx
+        ret
+
+    // gpu_ktr_emit_kgrp_ib(rdi=GpuCapSession*, rsi=GpuIbRef*, edx=submit_id) -> rax=0 or err
+    // Emits KGRP_REC_IB (up to 8192 bytes of IB payload in one blob)
+    gpu_ktr_emit_kgrp_ib:
+        push rbx
+        push r12
+        push r13
+        sub rsp, 8272               // [rsp+0..15]=Hdr, [rsp+16..63]=KgrpIbRec(48B), [rsp+64..8255]=IB data
+        mov rbx, qword [rdi + gst.GpuCapSession.ktr_writer]
+        test rbx, rbx
+        jz .ki_ok
+        mov r12, rdi
+        mov r13, rsi
+
+        mov ecx, dword [r13 + gst.GpuIbRef.pool_len]
+        cmp ecx, 8192
+        jbe .ki_len_ok
+        mov ecx, 8192
+    .ki_len_ok:
+        mov dword [rsp + rsch.KgrpBlobHdr.magic], rsch.KGRP_MAGIC
+        mov word [rsp + rsch.KgrpBlobHdr.rec_kind], rsch.KGRP_REC_IB
+        mov word [rsp + rsch.KgrpBlobHdr.flags], 0
+        mov dword [rsp + rsch.KgrpBlobHdr.submit_id], edx
+        lea eax, [ecx + rsch.KgrpIbRec.SIZE]
+        mov dword [rsp + rsch.KgrpBlobHdr.payload_len], eax
+
+        mov rax, qword [r13 + gst.GpuIbRef.va_start]
+        mov qword [rsp + 16 + rsch.KgrpIbRec.va_start], rax
+        mov eax, dword [r13 + gst.GpuIbRef.ib_bytes]
+        mov dword [rsp + 16 + rsch.KgrpIbRec.ib_bytes], eax
+        mov eax, dword [r13 + gst.GpuIbRef.ip_type]
+        mov dword [rsp + 16 + rsch.KgrpIbRec.ip_type], eax
+        mov eax, dword [r13 + gst.GpuIbRef.ip_instance]
+        mov dword [rsp + 16 + rsch.KgrpIbRec.ip_instance], eax
+        mov eax, dword [r13 + gst.GpuIbRef.ring]
+        mov dword [rsp + 16 + rsch.KgrpIbRec.ring], eax
+        mov eax, dword [r13 + gst.GpuIbRef.ib_flags]
+        mov dword [rsp + 16 + rsch.KgrpIbRec.ib_flags], eax
+        mov eax, dword [r13 + gst.GpuIbRef.cap_status]
+        mov dword [rsp + 16 + rsch.KgrpIbRec.cap_status], eax
+        mov dword [rsp + 16 + rsch.KgrpIbRec.bo_list_handle], 0
+        mov dword [rsp + 16 + rsch.KgrpIbRec.num_bo_handles], 0
+        mov dword [rsp + 16 + rsch.KgrpIbRec.payload_bytes], ecx
+        mov dword [rsp + 16 + rsch.KgrpIbRec.reserved], 0
+
+        test ecx, ecx
+        jz .ki_write
+        mov eax, dword [r13 + gst.GpuIbRef.pool_off]
+        add rax, qword [r12 + gst.GpuCapSession.ib_pool_ptr]
+        xor r8d, r8d
+    .ki_cp:
+        cmp r8d, ecx
+        jae .ki_write
+        mov dl, byte [rax + r8]
+        mov byte [rsp + 64 + r8], dl
+        inc r8d
+        jmp .ki_cp
+
+    .ki_write:
+        lea r8d, [ecx + rsch.KgrpBlobHdr.SIZE + rsch.KgrpIbRec.SIZE]
+        mov rdi, rbx
+        mov esi, kfmt.KTR_CHUNK_BLOB
+        mov edx, dabi.GPU_KTR_SOURCE_ID
+        mov rcx, rsp
+        call wr.ktr_writer_write_meta
+        jmp .ki_ret
+    .ki_ok:
+        xor eax, eax
+    .ki_ret:
+        add rsp, 8272
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // gpu_ktr_emit_kgrp_bo_slice(rdi=GpuCapSession*, rsi=KgrpBoDataRec*, edx=submit_id, ecx=is_post, r8=slice_ptr, r9d=slice_len) -> rax=0 or err
+    // Emits KGRP_REC_BO_PRE (is_post=0) or KGRP_REC_BO_POST (is_post=1), slice_len <= 4096.
+    gpu_ktr_emit_kgrp_bo_slice:
+        push rbx
+        push r12
+        sub rsp, 4152               // [rsp+0..15]=Hdr, [rsp+16..39]=KgrpBoDataRec(24B), [rsp+40..4135]=data
+        mov rbx, qword [rdi + gst.GpuCapSession.ktr_writer]
+        test rbx, rbx
+        jz .ks_ok
+
+        cmp r9d, 4096
+        jbe .ks_len_ok
+        mov r9d, 4096
+    .ks_len_ok:
+        mov dword [rsp + rsch.KgrpBlobHdr.magic], rsch.KGRP_MAGIC
+        mov eax, rsch.KGRP_REC_BO_PRE
+        test ecx, ecx
+        jz .ks_kind_ok
+        mov eax, rsch.KGRP_REC_BO_POST
+    .ks_kind_ok:
+        mov word [rsp + rsch.KgrpBlobHdr.rec_kind], ax
+        mov word [rsp + rsch.KgrpBlobHdr.flags], 0
+        mov dword [rsp + rsch.KgrpBlobHdr.submit_id], edx
+        lea eax, [r9d + rsch.KgrpBoDataRec.SIZE]
+        mov dword [rsp + rsch.KgrpBlobHdr.payload_len], eax
+
+        // Copy 24-byte KgrpBoDataRec
+        mov rax, qword [rsi + 0]
+        mov qword [rsp + 16 + 0], rax
+        mov rax, qword [rsi + 8]
+        mov qword [rsp + 16 + 8], rax
+        mov rax, qword [rsi + 16]
+        mov qword [rsp + 16 + 16], rax
+        mov dword [rsp + 16 + rsch.KgrpBoDataRec.byte_len], r9d
+
+        // Copy slice bytes if r9d > 0 && r8 != 0
+        test r9d, r9d
+        jz .ks_write
+        test r8, r8
+        jz .ks_write
+        xor r10d, r10d
+    .ks_cp:
+        cmp r10d, r9d
+        jae .ks_write
+        mov al, byte [r8 + r10]
+        mov byte [rsp + 40 + r10], al
+        inc r10d
+        jmp .ks_cp
+
+    .ks_write:
+        lea r8d, [r9d + rsch.KgrpBlobHdr.SIZE + rsch.KgrpBoDataRec.SIZE]
+        mov rdi, rbx
+        mov esi, kfmt.KTR_CHUNK_BLOB
+        mov edx, dabi.GPU_KTR_SOURCE_ID
+        mov rcx, rsp
+        call wr.ktr_writer_write_meta
+        jmp .ks_ret
+    .ks_ok:
+        xor eax, eax
+    .ks_ret:
+        add rsp, 4152
         pop r12
         pop rbx
         ret
