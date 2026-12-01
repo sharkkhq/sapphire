@@ -115,21 +115,21 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 8960
+        stack_max 9248
         stack_net 0
     end
     contract _gr_cmd_diff_cap
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 8960
+        stack_max 9248
         stack_net 0
     end
     contract gpurep_try_dispatch_argv
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 9216
+        stack_max 9504
         stack_net 0
     end
 end
@@ -173,7 +173,7 @@ s_err_drm:        byte "gpureplay: DRM device open/ioctl failed", 10, 0
 s_err_timeout:    byte "gpureplay: bounded WAIT_CS deadline exceeded", 10, 0
 s_err_usage:      byte "usage: gpu plan|replay|goto|diff-replay|diff-cap ...", 10, 0
 
-s_plan_hdr:       byte "[GPU_PLAN] device=0x", 0
+s_plan_hdr:       byte "[GPU_PLAN] device=", 0
 s_plan_bos:       byte " bos=", 0
 s_plan_vas:       byte " vas=", 0
 s_plan_subs:      byte " submits=", 0
@@ -190,7 +190,7 @@ s_ext_bytes:      byte " ib_bytes=", 0
 s_ext_regs:       byte " tracked_regs=", 0
 
 s_rep_run:        byte "[GPU_REPLAY] run=", 0
-s_rep_dev:        byte " dev=0x", 0
+s_rep_dev:        byte " dev=", 0
 s_rep_sub:        byte " submit=", 0
 s_rep_ns:         byte " elapsed_ns=", 0
 s_rep_ver_ok:     byte " verify=bit-exact bytes=", 0
@@ -203,8 +203,8 @@ s_goto_ok:        byte "[GPU_GOTO] submit=", 0
 s_goto_dry:       byte " mode=dry-run", 10, 0
 s_goto_live:      byte " status=ok verified_bytes=", 0
 
-s_dr_match:       byte "[GPU_DIFF_REPLAY_MATCH] dev_a=0x", 0
-s_dr_devb:        byte " dev_b=0x", 0
+s_dr_match:       byte "[GPU_DIFF_REPLAY_MATCH] dev_a=", 0
+s_dr_devb:        byte " dev_b=", 0
 s_dr_bos:         byte " bos=", 0
 s_dr_bytes:       byte " bytes=", 0
 s_dr_ulp:         byte " max_ulp=", 0
@@ -1353,7 +1353,7 @@ _gr_cmd_diff_replay:
     push r13
     push r14
     push r15
-    sub rsp, 4240               // [rsp+0..63]=devA, [rsp+64..127]=devB, [rsp+128..207]=GpuBufDiffResult(80B), [rsp+208..3791]=GpuDispatchInfo[32](3584B), [rsp+3792..3919]=KdbgView(128B), [rsp+3920..4223]=locals
+    sub rsp, 4528               // [rsp+0..63]=devA, [rsp+64..127]=devB, [rsp+128..207]=GpuBufDiffResult(80B), [rsp+208..3791]=GpuDispatchInfo[32](3584B), [rsp+3920..4223]=locals, [rsp+4224..4487]=KdbgView(264B)
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
@@ -1533,9 +1533,9 @@ _gr_cmd_diff_replay:
     call _gr_read_file
     test rax, rax
     jle .dr_run_a
-    mov rdi, qword [rbx + GpuRepCliCtx.kdbg_buf]
-    mov rsi, rax
-    lea rdx, [rsp + 3792]
+    mov rdx, rax
+    lea rdi, [rsp + 4224]
+    mov rsi, qword [rbx + GpuRepCliCtx.kdbg_buf]
     call kdbg.parse
     test rax, rax
     jnz .dr_run_a
@@ -1746,7 +1746,7 @@ _gr_cmd_diff_replay:
     call io.write_dec64
     cmp dword [rsp + 3980], 0
     je .dr_attr_nl
-    lea rdi, [rsp + 3792]
+    lea rdi, [rsp + 4224]
     xor esi, esi
     lea rdx, [rsp + 4000]
     lea rcx, [rsp + 4008]
@@ -1797,7 +1797,7 @@ _gr_cmd_diff_replay:
     call io.write_cstr
     mov eax, 2
 .dr_ret:
-    add rsp, 4240
+    add rsp, 4528
     pop r15
     pop r14
     pop r13
@@ -1813,7 +1813,7 @@ _gr_cmd_diff_cap:
     push r13
     push r14
     push r15
-    sub rsp, 4240               // [rsp+0..79]=GpuBufDiffResult(80B), [rsp+80..3663]=GpuDispatchInfo[32](3584B), [rsp+3664..3791]=KdbgView(128B), [rsp+3792..4223]=locals
+    sub rsp, 4528               // [rsp+0..79]=GpuBufDiffResult(80B), [rsp+80..3663]=GpuDispatchInfo[32](3584B), [rsp+3792..4223]=locals, [rsp+4224..4487]=KdbgView(264B)
     mov rbx, rdi
     mov r12, rsi
     mov r13, rdx
@@ -1927,9 +1927,9 @@ _gr_cmd_diff_cap:
     call _gr_read_file
     test rax, rax
     jle .dc_load_ab
-    mov rdi, qword [rbx + GpuRepCliCtx.kdbg_buf]
-    mov rsi, rax
-    lea rdx, [rsp + 3664]
+    mov rdx, rax
+    lea rdi, [rsp + 4224]
+    mov rsi, qword [rbx + GpuRepCliCtx.kdbg_buf]
     call kdbg.parse
     test rax, rax
     jnz .dc_load_ab
@@ -2138,7 +2138,7 @@ _gr_cmd_diff_cap:
     call io.write_dec64
     cmp dword [rsp + 3836], 0
     je .dc_attr_nl
-    lea rdi, [rsp + 3664]
+    lea rdi, [rsp + 4224]
     xor esi, esi
     lea rdx, [rsp + 3936]
     lea rcx, [rsp + 3944]
@@ -2208,7 +2208,7 @@ _gr_cmd_diff_cap:
     call io.write_cstr
     mov eax, 2
 .dc_ret:
-    add rsp, 4240
+    add rsp, 4528
     pop r15
     pop r14
     pop r13

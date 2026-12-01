@@ -346,7 +346,7 @@ _start:
     mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.khd_cap], 262144
     lea rax, [g_gr_kdbg]
     mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.kdbg_buf], rax
-    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.kdbg_cap], 262144
+    mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.kdbg_cap], 1048576
     lea rax, [g_gr_aux_a]
     mov qword [g_gr_ctx + grcmd.GpuRepCliCtx.aux_buf_a], rax
     lea rax, [g_gr_aux_b]
@@ -9930,7 +9930,7 @@ region bss, address=file_end
     g_gr_ib_b:        reserve u8[262144], align=16
     g_gr_bo_b:        reserve u8[1048576], align=16
     g_gr_ktr_sc:      reserve u8[16384], align=16
-    g_gr_kdbg:        reserve u8[262144], align=16
+    g_gr_kdbg:        reserve u8[1048576], align=16
     g_gr_aux_a:       reserve u8[262144], align=16
     g_gr_aux_b:       reserve u8[262144], align=16
     g_gr_pkts:        reserve dt.GpuDiffPacket[1024], align=16
