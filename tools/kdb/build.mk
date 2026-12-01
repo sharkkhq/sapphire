@@ -8,6 +8,11 @@ KDB_BIN ?= kdb
 KDB_SRCS := \
 	tools/kdb/main.asm \
 	tools/kdb/api/types.asm \
+	tools/kdb/arch/x86/types.asm \
+	tools/kdb/arch/x86/tables.asm \
+	tools/kdb/arch/x86/decode.asm \
+	tools/kdb/arch/x86/format.asm \
+	tools/kdb/provenance/kdbg.asm \
 	tools/kdb/core/effects.asm \
 	tools/kdb/core/symmap.asm \
 	tools/kdb/core/provenance.asm \
@@ -33,6 +38,7 @@ advise-kdb:
 test-kdb: $(KDB_BIN)
 	@$(KYOGRE) as --help 2>&1 | grep -q -- --kdbg || { echo "test-kdb: $(KYOGRE) lacks --kdbg; build this branch's assembler first (make kyogre)"; exit 1; }
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_ptrace.sh
+	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_cli.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_ktr.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_khd.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_provenance.sh

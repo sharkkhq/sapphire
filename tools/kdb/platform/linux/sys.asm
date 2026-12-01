@@ -51,6 +51,20 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract tgkill
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract perf_event_open
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region text
@@ -91,6 +105,19 @@ if_arch x86_64
     process_vm_readv:
         mov r10, rcx
         mov eax, pt.SYS_PROCESS_VM_READV
+        syscall
+        ret
+
+    // tgkill(tgid=rdi, tid=rsi, sig=rdx) -> 0 or -errno
+    tgkill:
+        mov eax, pt.SYS_TGKILL
+        syscall
+        ret
+
+    // perf_event_open(attr=rdi, pid=rsi, cpu=rdx, group_fd=rcx, flags=r8) -> fd or -errno
+    perf_event_open:
+        mov r10, rcx
+        mov eax, pt.SYS_PERF_EVENT_OPEN
         syscall
         ret
 end

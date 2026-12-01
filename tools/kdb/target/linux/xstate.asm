@@ -35,6 +35,13 @@ if_arch x86_64
         stack_max 176
         stack_net 0
     end
+    contract detect_amd_bpext
+        inputs    none
+        outputs   rax
+        clobbers  rcx, rdx, flags
+        stack_max 8
+        stack_net 0
+    end
 end
 
 region text
@@ -51,8 +58,8 @@ if_arch x86_64
         mov eax, 1
         xor ecx, ecx
         cpuid
-        test ecx, 1 << 27
-        jz .done
+        bt ecx, 27
+        jnc .done
 
         // XGETBV(0) -> EDX:EAX = xcr0_enabled
         xor ecx, ecx
@@ -73,8 +80,8 @@ if_arch x86_64
         mov r8, rax
 
         // Subleaf 2: YMM_Hi128
-        test r8d, 1 << 2
-        jz .chk5
+        bt r8d, 2
+        jnc .chk5
         mov eax, 0xd
         mov ecx, 2
         cpuid
@@ -84,8 +91,8 @@ if_arch x86_64
     .chk5:
         // Subleaf 5: Opmask (K0-K7)
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        test r8d, 1 << 5
-        jz .chk6
+        bt r8d, 5
+        jnc .chk6
         mov eax, 0xd
         mov ecx, 5
         cpuid
@@ -95,8 +102,8 @@ if_arch x86_64
     .chk6:
         // Subleaf 6: ZMM_Hi256 (ZMM0-15 upper 256 bits)
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        test r8d, 1 << 6
-        jz .chk7
+        bt r8d, 6
+        jnc .chk7
         mov eax, 0xd
         mov ecx, 6
         cpuid
@@ -106,8 +113,8 @@ if_arch x86_64
     .chk7:
         // Subleaf 7: Hi16_ZMM (ZMM16-31 full 512 bits)
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        test r8d, 1 << 7
-        jz .chk9
+        bt r8d, 7
+        jnc .chk9
         mov eax, 0xd
         mov ecx, 7
         cpuid
@@ -117,8 +124,8 @@ if_arch x86_64
     .chk9:
         // Subleaf 9: PKRU
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        test r8d, 1 << 9
-        jz .done
+        bt r8d, 9
+        jnc .done
         mov eax, 0xd
         mov ecx, 9
         cpuid
@@ -194,8 +201,8 @@ if_arch x86_64
         call io.write_dec64
         lea rdi, [.s_eq]
         call io.write_cstr
-        test r15d, 1 << 1
-        jz .xmm_zero
+        bt r15d, 1
+        jnc .xmm_zero
         mov eax, ebx
         shl eax, 4
         add eax, pt.XSAVE_XMM_OFF
@@ -238,8 +245,8 @@ if_arch x86_64
         lea rdi, [.s_eq]
         call io.write_cstr
         // Upper 128 bits from component 2 (only if XSTATE_BV bit 2 set)
-        test r15d, 1 << 2
-        jz .ymm_hi_zero
+        bt r15d, 2
+        jnc .ymm_hi_zero
         mov eax, dword [r12 + kapi.XstateLayout.ymm_off]
         mov ecx, ebx
         shl ecx, 4
@@ -254,8 +261,8 @@ if_arch x86_64
         mov qword [rsp + 8], 0
     .ymm_lo:
         // Lower 128 bits from XMM (only if XSTATE_BV bit 1 set)
-        test r15d, 1 << 1
-        jz .ymm_lo_zero
+        bt r15d, 1
+        jnc .ymm_lo_zero
         mov eax, ebx
         shl eax, 4
         add eax, pt.XSAVE_XMM_OFF
@@ -305,8 +312,8 @@ if_arch x86_64
         call io.write_dec64
         lea rdi, [.s_eq]
         call io.write_cstr
-        test r15d, 1 << 5
-        jz .k_zero
+        bt r15d, 5
+        jnc .k_zero
         mov eax, dword [r12 + kapi.XstateLayout.opmask_off]
         add rax, r13
         mov rdi, qword [rax + rbx * 8]
@@ -326,8 +333,8 @@ if_arch x86_64
         jz .done
         lea rdi, [.s_zmm_info]
         call io.write_cstr
-        test r15d, 1 << 6
-        jnz .zmm_act
+        bt r15d, 6
+        jc .zmm_act
         lea rdi, [.s_init]
         call io.write_cstr
         jmp .done
@@ -365,5 +372,29 @@ if_arch x86_64
     .s_zmm_info: byte "zmm_hi256: ", 0
     .s_init:     byte "initial (all zero)\n", 0
     .s_active:   byte "active zmm0_hi=", 0
+
+    // detect_amd_bpext() -> rax=1 if AuthenticAMD CPUID 0x80000001:ECX[26] (bpext) is set, else 0
+    detect_amd_bpext:
+        push rbx
+        mov eax, 0x80000000
+        xor ecx, ecx
+        cpuid
+        cmp eax, 0x80000001
+        jb .no_bpext
+        // Check vendor "AuthenticAMD" (EBX='Auth', EDX='enti', ECX='cAMD')
+        cmp ebx, 0x68747541
+        jne .no_bpext
+        mov eax, 0x80000001
+        xor ecx, ecx
+        cpuid
+        bt ecx, 26
+        jnc .no_bpext
+        mov eax, 1
+        pop rbx
+        ret
+    .no_bpext:
+        xor eax, eax
+        pop rbx
+        ret
 end
 end

@@ -28,6 +28,13 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract parse_file_line
+        inputs    rdi, rsi
+        outputs   rax, rdx, rcx, r8
+        clobbers  r9, r10, r11, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region text
@@ -223,6 +230,58 @@ if_arch x86_64
         xor eax, eax
         xor edx, edx
         xor ecx, ecx
+        ret
+
+    // parse_file_line(ptr=rdi, len=rsi) -> (rax=file_ptr, rdx=file_len, rcx=line_num, r8=ok)
+    // Parses "<file>:<decimal_line>" (using last ':' in token).
+    parse_file_line:
+        cmp rsi, 3
+        jb .fl_fail
+        // Search backwards for ':'
+        mov r9, rsi
+    .fl_col:
+        test r9, r9
+        jz .fl_fail
+        dec r9
+        cmp byte [rdi + r9], ':'
+        je .fl_found
+        jmp .fl_col
+    .fl_found:
+        test r9, r9
+        jz .fl_fail
+        lea r10, [r9 + 1]
+        cmp r10, rsi
+        jae .fl_fail
+        xor ecx, ecx            // line_num = 0
+        xor r11d, r11d          // digit count
+    .fl_dig:
+        cmp r10, rsi
+        jae .fl_done
+        movzx eax, byte [rdi + r10]
+        cmp al, '0'
+        jb .fl_fail
+        cmp al, '9'
+        ja .fl_fail
+        imul rcx, rcx, 10
+        sub al, '0'
+        add rcx, rax
+        inc r10
+        inc r11d
+        jmp .fl_dig
+    .fl_done:
+        test r11d, r11d
+        jz .fl_fail
+        test rcx, rcx
+        jz .fl_fail
+        mov rax, rdi
+        mov rdx, r9
+        mov r8d, 1
+        ret
+    .fl_fail:
+        xor eax, eax
+        xor edx, edx
+        xor ecx, ecx
+        xor r8d, r8d
         ret
 end
 end
