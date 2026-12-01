@@ -3,8 +3,8 @@
 
 import "../desc/schema.asm" as khd
 
-amd_p_REG_COUNT   = 69
-amd_p_FIELD_COUNT = 63
+amd_p_REG_COUNT   = 71
+amd_p_FIELD_COUNT = 72
 amd_p_ENUM_COUNT  = 0
 
 region regs(base)
@@ -35,598 +35,616 @@ region regs(base)
     dword amd_p_f_2 - base
     dword 2
     qword 0
-    // [3] SQ_THREAD_TRACE_CTRL @ 0x8d1c (11 fields)
+    // [3] SQ_THREAD_TRACE_MASK @ 0x8d14 (4 fields)
     dword khd.KHD_SPACE_AMD_MMIO
     word 32, 3
-    qword 0x8d1c
+    qword 0x8d14
     dword amd_p_s_7 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_3 - base
-    dword 11
+    dword 4
     qword 0
-    // [4] SQ_THREAD_TRACE_STATUS @ 0x8d20 (5 fields)
+    // [4] SQ_THREAD_TRACE_TOKEN_MASK @ 0x8d18 (5 fields)
     dword khd.KHD_SPACE_AMD_MMIO
     word 32, 3
-    qword 0x8d20
-    dword amd_p_s_19 - base
+    qword 0x8d18
+    dword amd_p_s_12 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_4 - base
     dword 5
     qword 0
-    // [5] SQ_THREAD_TRACE_DROPPED_CNTR @ 0x8d24 (0 fields)
+    // [5] SQ_THREAD_TRACE_CTRL @ 0x8d1c (11 fields)
+    dword khd.KHD_SPACE_AMD_MMIO
+    word 32, 3
+    qword 0x8d1c
+    dword amd_p_s_18 - base
+    dword khd.KHD_GEN_ALL
+    dword amd_p_f_5 - base
+    dword 11
+    qword 0
+    // [6] SQ_THREAD_TRACE_STATUS @ 0x8d20 (5 fields)
+    dword khd.KHD_SPACE_AMD_MMIO
+    word 32, 3
+    qword 0x8d20
+    dword amd_p_s_30 - base
+    dword khd.KHD_GEN_ALL
+    dword amd_p_f_6 - base
+    dword 5
+    qword 0
+    // [7] SQ_THREAD_TRACE_DROPPED_CNTR @ 0x8d24 (0 fields)
     dword khd.KHD_SPACE_AMD_MMIO
     word 32, 3
     qword 0x8d24
-    dword amd_p_s_25 - base
+    dword amd_p_s_36 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [6] COMPUTE_PERFCOUNT_ENABLE @ 0xb82c (1 fields)
+    // [8] COMPUTE_PERFCOUNT_ENABLE @ 0xb82c (1 fields)
     dword khd.KHD_SPACE_AMD_SH
     word 32, 3
     qword 0xb82c
-    dword amd_p_s_26 - base
+    dword amd_p_s_37 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_6 - base
+    dword amd_p_f_8 - base
     dword 1
     qword 0
-    // [7] COMPUTE_THREAD_TRACE_ENABLE @ 0xb878 (1 fields)
+    // [9] COMPUTE_THREAD_TRACE_ENABLE @ 0xb878 (1 fields)
     dword khd.KHD_SPACE_AMD_SH
     word 32, 3
     qword 0xb878
-    dword amd_p_s_28 - base
+    dword amd_p_s_39 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_7 - base
+    dword amd_p_f_9 - base
     dword 1
     qword 0
-    // [8] GRBM_GFX_INDEX @ 0x30800 (6 fields)
+    // [10] GRBM_GFX_INDEX @ 0x30800 (6 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30800
-    dword amd_p_s_30 - base
+    dword amd_p_s_41 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_8 - base
+    dword amd_p_f_10 - base
     dword 6
     qword 0
-    // [9] SQ_THREAD_TRACE_USERDATA_2 @ 0x30d08 (0 fields)
+    // [11] SQ_THREAD_TRACE_USERDATA_2 @ 0x30d08 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x30d08
-    dword amd_p_s_37 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [10] SQ_THREAD_TRACE_USERDATA_3 @ 0x30d0c (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x30d0c
-    dword amd_p_s_38 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [11] SPI_CONFIG_CNTL @ 0x31100 (5 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x31100
-    dword amd_p_s_39 - base
-    dword khd.KHD_GEN_ALL
-    dword amd_p_f_11 - base
-    dword 5
-    qword 0
-    // [12] GRBM_PERFCOUNTER0_LO @ 0x34100 (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x34100
-    dword amd_p_s_45 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [13] GRBM_PERFCOUNTER0_HI @ 0x34104 (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x34104
-    dword amd_p_s_46 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [14] GRBM_PERFCOUNTER1_LO @ 0x3410c (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x3410c
-    dword amd_p_s_47 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [15] GRBM_PERFCOUNTER1_HI @ 0x34110 (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x34110
     dword amd_p_s_48 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [16] SPI_PERFCOUNTER0_LO @ 0x34604 (0 fields)
+    // [12] SQ_THREAD_TRACE_USERDATA_3 @ 0x30d0c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34604
+    qword 0x30d0c
     dword amd_p_s_49 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [17] SPI_PERFCOUNTER0_HI @ 0x34608 (0 fields)
+    // [13] SPI_CONFIG_CNTL @ 0x31100 (5 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34608
+    qword 0x31100
     dword amd_p_s_50 - base
     dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
+    dword amd_p_f_13 - base
+    dword 5
     qword 0
-    // [18] SQ_PERFCOUNTER0_LO @ 0x34700 (0 fields)
+    // [14] GRBM_PERFCOUNTER0_LO @ 0x34100 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34700
-    dword amd_p_s_51 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [19] SQ_PERFCOUNTER0_HI @ 0x34704 (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x34704
-    dword amd_p_s_52 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [20] SQ_PERFCOUNTER1_LO @ 0x34708 (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x34708
-    dword amd_p_s_53 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [21] SQ_PERFCOUNTER1_HI @ 0x3470c (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x3470c
-    dword amd_p_s_54 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [22] SQ_PERFCOUNTER2_LO @ 0x34710 (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x34710
-    dword amd_p_s_55 - base
-    dword khd.KHD_GEN_ALL
-    dword 0
-    dword 0
-    qword 0
-    // [23] SQ_PERFCOUNTER2_HI @ 0x34714 (0 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x34714
+    qword 0x34100
     dword amd_p_s_56 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [24] SQ_PERFCOUNTER3_LO @ 0x34718 (0 fields)
+    // [15] GRBM_PERFCOUNTER0_HI @ 0x34104 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34718
+    qword 0x34104
     dword amd_p_s_57 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [25] SQ_PERFCOUNTER3_HI @ 0x3471c (0 fields)
+    // [16] GRBM_PERFCOUNTER1_LO @ 0x3410c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x3471c
+    qword 0x3410c
     dword amd_p_s_58 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [26] TA_PERFCOUNTER0_LO @ 0x34b00 (0 fields)
+    // [17] GRBM_PERFCOUNTER1_HI @ 0x34110 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34b00
+    qword 0x34110
     dword amd_p_s_59 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [27] TA_PERFCOUNTER0_HI @ 0x34b04 (0 fields)
+    // [18] SPI_PERFCOUNTER0_LO @ 0x34604 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34b04
+    qword 0x34604
     dword amd_p_s_60 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [28] TCP_PERFCOUNTER0_LO @ 0x34d00 (0 fields)
+    // [19] SPI_PERFCOUNTER0_HI @ 0x34608 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34d00
+    qword 0x34608
     dword amd_p_s_61 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [29] TCP_PERFCOUNTER0_HI @ 0x34d04 (0 fields)
+    // [20] SQ_PERFCOUNTER0_LO @ 0x34700 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34d04
+    qword 0x34700
     dword amd_p_s_62 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [30] TCP_PERFCOUNTER1_LO @ 0x34d08 (0 fields)
+    // [21] SQ_PERFCOUNTER0_HI @ 0x34704 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34d08
+    qword 0x34704
     dword amd_p_s_63 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [31] TCP_PERFCOUNTER1_HI @ 0x34d0c (0 fields)
+    // [22] SQ_PERFCOUNTER1_LO @ 0x34708 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34d0c
+    qword 0x34708
     dword amd_p_s_64 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [32] GL2C_PERFCOUNTER0_LO @ 0x34e00 (0 fields)
+    // [23] SQ_PERFCOUNTER1_HI @ 0x3470c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e00
+    qword 0x3470c
     dword amd_p_s_65 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [33] GL2C_PERFCOUNTER0_HI @ 0x34e04 (0 fields)
+    // [24] SQ_PERFCOUNTER2_LO @ 0x34710 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e04
+    qword 0x34710
     dword amd_p_s_66 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [34] GL2C_PERFCOUNTER1_LO @ 0x34e08 (0 fields)
+    // [25] SQ_PERFCOUNTER2_HI @ 0x34714 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e08
+    qword 0x34714
     dword amd_p_s_67 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [35] GL2C_PERFCOUNTER1_HI @ 0x34e0c (0 fields)
+    // [26] SQ_PERFCOUNTER3_LO @ 0x34718 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e0c
+    qword 0x34718
     dword amd_p_s_68 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [36] GL1C_PERFCOUNTER0_LO @ 0x34e80 (0 fields)
+    // [27] SQ_PERFCOUNTER3_HI @ 0x3471c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e80
+    qword 0x3471c
     dword amd_p_s_69 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [37] GL1C_PERFCOUNTER0_HI @ 0x34e84 (0 fields)
+    // [28] TA_PERFCOUNTER0_LO @ 0x34b00 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e84
+    qword 0x34b00
     dword amd_p_s_70 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [38] GL1C_PERFCOUNTER1_LO @ 0x34e88 (0 fields)
+    // [29] TA_PERFCOUNTER0_HI @ 0x34b04 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e88
+    qword 0x34b04
     dword amd_p_s_71 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [39] GL1C_PERFCOUNTER1_HI @ 0x34e8c (0 fields)
+    // [30] TCP_PERFCOUNTER0_LO @ 0x34d00 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x34e8c
+    qword 0x34d00
     dword amd_p_s_72 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [40] CP_PERFMON_CNTL @ 0x36020 (4 fields)
+    // [31] TCP_PERFCOUNTER0_HI @ 0x34d04 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34d04
+    dword amd_p_s_73 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [32] TCP_PERFCOUNTER1_LO @ 0x34d08 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34d08
+    dword amd_p_s_74 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [33] TCP_PERFCOUNTER1_HI @ 0x34d0c (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34d0c
+    dword amd_p_s_75 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [34] GL2C_PERFCOUNTER0_LO @ 0x34e00 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e00
+    dword amd_p_s_76 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [35] GL2C_PERFCOUNTER0_HI @ 0x34e04 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e04
+    dword amd_p_s_77 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [36] GL2C_PERFCOUNTER1_LO @ 0x34e08 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e08
+    dword amd_p_s_78 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [37] GL2C_PERFCOUNTER1_HI @ 0x34e0c (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e0c
+    dword amd_p_s_79 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [38] GL1C_PERFCOUNTER0_LO @ 0x34e80 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e80
+    dword amd_p_s_80 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [39] GL1C_PERFCOUNTER0_HI @ 0x34e84 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e84
+    dword amd_p_s_81 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [40] GL1C_PERFCOUNTER1_LO @ 0x34e88 (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e88
+    dword amd_p_s_82 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [41] GL1C_PERFCOUNTER1_HI @ 0x34e8c (0 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x34e8c
+    dword amd_p_s_83 - base
+    dword khd.KHD_GEN_ALL
+    dword 0
+    dword 0
+    qword 0
+    // [42] CP_PERFMON_CNTL @ 0x36020 (4 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x36020
-    dword amd_p_s_73 - base
+    dword amd_p_s_84 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_40 - base
+    dword amd_p_f_42 - base
     dword 4
     qword 0
-    // [41] GRBM_PERFCOUNTER0_SELECT @ 0x36100 (1 fields)
+    // [43] GRBM_PERFCOUNTER0_SELECT @ 0x36100 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x36100
-    dword amd_p_s_78 - base
-    dword khd.KHD_GEN_ALL
-    dword amd_p_f_41 - base
-    dword 1
-    qword 0
-    // [42] GRBM_PERFCOUNTER1_SELECT @ 0x36104 (1 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x36104
-    dword amd_p_s_80 - base
-    dword khd.KHD_GEN_ALL
-    dword amd_p_f_42 - base
-    dword 1
-    qword 0
-    // [43] SPI_PERFCOUNTER0_SELECT @ 0x36600 (1 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x36600
-    dword amd_p_s_81 - base
+    dword amd_p_s_89 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_43 - base
     dword 1
     qword 0
-    // [44] SQ_PERFCOUNTER0_SELECT @ 0x36700 (3 fields)
+    // [44] GRBM_PERFCOUNTER1_SELECT @ 0x36104 (1 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x36104
+    dword amd_p_s_91 - base
+    dword khd.KHD_GEN_ALL
+    dword amd_p_f_44 - base
+    dword 1
+    qword 0
+    // [45] SPI_PERFCOUNTER0_SELECT @ 0x36600 (1 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x36600
+    dword amd_p_s_92 - base
+    dword khd.KHD_GEN_ALL
+    dword amd_p_f_45 - base
+    dword 1
+    qword 0
+    // [46] SQ_PERFCOUNTER0_SELECT @ 0x36700 (3 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x36700
-    dword amd_p_s_82 - base
+    dword amd_p_s_93 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_44 - base
+    dword amd_p_f_46 - base
     dword 3
     qword 0
-    // [45] SQ_PERFCOUNTER1_SELECT @ 0x36704 (0 fields)
+    // [47] SQ_PERFCOUNTER1_SELECT @ 0x36704 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x36704
-    dword amd_p_s_85 - base
+    dword amd_p_s_96 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [46] SQ_PERFCOUNTER2_SELECT @ 0x36708 (0 fields)
+    // [48] SQ_PERFCOUNTER2_SELECT @ 0x36708 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x36708
-    dword amd_p_s_86 - base
+    dword amd_p_s_97 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [47] SQ_PERFCOUNTER3_SELECT @ 0x3670c (0 fields)
+    // [49] SQ_PERFCOUNTER3_SELECT @ 0x3670c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3670c
-    dword amd_p_s_87 - base
+    dword amd_p_s_98 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [48] SQ_PERFCOUNTER_CTRL @ 0x36780 (7 fields)
+    // [50] SQ_PERFCOUNTER_CTRL @ 0x36780 (7 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x36780
-    dword amd_p_s_88 - base
+    dword amd_p_s_99 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_48 - base
+    dword amd_p_f_50 - base
     dword 7
     qword 0
-    // [49] TA_PERFCOUNTER0_SELECT @ 0x36b00 (1 fields)
+    // [51] TA_PERFCOUNTER0_SELECT @ 0x36b00 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x36b00
-    dword amd_p_s_96 - base
-    dword khd.KHD_GEN_ALL
-    dword amd_p_f_49 - base
-    dword 1
-    qword 0
-    // [50] TCP_PERFCOUNTER0_SELECT @ 0x36d00 (1 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x36d00
-    dword amd_p_s_97 - base
-    dword khd.KHD_GEN_ALL
-    dword amd_p_f_50 - base
-    dword 1
-    qword 0
-    // [51] TCP_PERFCOUNTER1_SELECT @ 0x36d08 (1 fields)
-    dword khd.KHD_SPACE_AMD_UCONFIG
-    word 32, 3
-    qword 0x36d08
-    dword amd_p_s_98 - base
+    dword amd_p_s_107 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_51 - base
     dword 1
     qword 0
-    // [52] GL2C_PERFCOUNTER0_SELECT @ 0x36e00 (1 fields)
+    // [52] TCP_PERFCOUNTER0_SELECT @ 0x36d00 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x36e00
-    dword amd_p_s_99 - base
+    qword 0x36d00
+    dword amd_p_s_108 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_52 - base
     dword 1
     qword 0
-    // [53] GL2C_PERFCOUNTER1_SELECT @ 0x36e08 (1 fields)
+    // [53] TCP_PERFCOUNTER1_SELECT @ 0x36d08 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x36e08
-    dword amd_p_s_100 - base
+    qword 0x36d08
+    dword amd_p_s_109 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_53 - base
     dword 1
     qword 0
-    // [54] GL1C_PERFCOUNTER0_SELECT @ 0x36e80 (1 fields)
+    // [54] GL2C_PERFCOUNTER0_SELECT @ 0x36e00 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x36e80
-    dword amd_p_s_101 - base
+    qword 0x36e00
+    dword amd_p_s_110 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_54 - base
     dword 1
     qword 0
-    // [55] GL1C_PERFCOUNTER1_SELECT @ 0x36e88 (1 fields)
+    // [55] GL2C_PERFCOUNTER1_SELECT @ 0x36e08 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
-    qword 0x36e88
-    dword amd_p_s_102 - base
+    qword 0x36e08
+    dword amd_p_s_111 - base
     dword khd.KHD_GEN_ALL
     dword amd_p_f_55 - base
     dword 1
     qword 0
-    // [56] RLC_SPM_PERFMON_CNTL @ 0x37200 (2 fields)
+    // [56] GL1C_PERFCOUNTER0_SELECT @ 0x36e80 (1 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x36e80
+    dword amd_p_s_112 - base
+    dword khd.KHD_GEN_ALL
+    dword amd_p_f_56 - base
+    dword 1
+    qword 0
+    // [57] GL1C_PERFCOUNTER1_SELECT @ 0x36e88 (1 fields)
+    dword khd.KHD_SPACE_AMD_UCONFIG
+    word 32, 3
+    qword 0x36e88
+    dword amd_p_s_113 - base
+    dword khd.KHD_GEN_ALL
+    dword amd_p_f_57 - base
+    dword 1
+    qword 0
+    // [58] RLC_SPM_PERFMON_CNTL @ 0x37200 (2 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37200
-    dword amd_p_s_103 - base
+    dword amd_p_s_114 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_56 - base
+    dword amd_p_f_58 - base
     dword 2
     qword 0
-    // [57] RLC_SPM_PERFMON_RING_BASE_LO @ 0x37204 (0 fields)
+    // [59] RLC_SPM_PERFMON_RING_BASE_LO @ 0x37204 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37204
-    dword amd_p_s_106 - base
+    dword amd_p_s_117 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [58] RLC_SPM_PERFMON_RING_BASE_HI @ 0x37208 (1 fields)
+    // [60] RLC_SPM_PERFMON_RING_BASE_HI @ 0x37208 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37208
-    dword amd_p_s_107 - base
+    dword amd_p_s_118 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_58 - base
+    dword amd_p_f_60 - base
     dword 1
     qword 0
-    // [59] RLC_SPM_PERFMON_RING_SIZE @ 0x3720c (0 fields)
+    // [61] RLC_SPM_PERFMON_RING_SIZE @ 0x3720c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3720c
-    dword amd_p_s_109 - base
+    dword amd_p_s_120 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [60] RLC_SPM_PERFMON_SEGMENT_SIZE @ 0x37210 (0 fields)
+    // [62] RLC_SPM_PERFMON_SEGMENT_SIZE @ 0x37210 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37210
-    dword amd_p_s_110 - base
+    dword amd_p_s_121 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [61] RLC_SPM_SE_MUXSEL_ADDR @ 0x3721c (0 fields)
+    // [63] RLC_SPM_SE_MUXSEL_ADDR @ 0x3721c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3721c
-    dword amd_p_s_111 - base
+    dword amd_p_s_122 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [62] RLC_SPM_SE_MUXSEL_DATA @ 0x37220 (0 fields)
+    // [64] RLC_SPM_SE_MUXSEL_DATA @ 0x37220 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37220
-    dword amd_p_s_112 - base
+    dword amd_p_s_123 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [63] RLC_SPM_GLOBAL_MUXSEL_ADDR @ 0x37224 (0 fields)
+    // [65] RLC_SPM_GLOBAL_MUXSEL_ADDR @ 0x37224 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37224
-    dword amd_p_s_113 - base
+    dword amd_p_s_124 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [64] RLC_SPM_GLOBAL_MUXSEL_DATA @ 0x37228 (0 fields)
+    // [66] RLC_SPM_GLOBAL_MUXSEL_DATA @ 0x37228 (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37228
-    dword amd_p_s_114 - base
+    dword amd_p_s_125 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [65] RLC_SPM_ACCUM_MODE @ 0x3726c (0 fields)
+    // [67] RLC_SPM_ACCUM_MODE @ 0x3726c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3726c
-    dword amd_p_s_115 - base
+    dword amd_p_s_126 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [66] RLC_SPM_PERFMON_SE3TO0_SEGMENT_SIZE @ 0x3727c (0 fields)
+    // [68] RLC_SPM_PERFMON_SE3TO0_SEGMENT_SIZE @ 0x3727c (0 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x3727c
-    dword amd_p_s_116 - base
+    dword amd_p_s_127 - base
     dword khd.KHD_GEN_ALL
     dword 0
     dword 0
     qword 0
-    // [67] RLC_SPM_PERFMON_GLB_SEGMENT_SIZE @ 0x37280 (2 fields)
+    // [69] RLC_SPM_PERFMON_GLB_SEGMENT_SIZE @ 0x37280 (2 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37280
-    dword amd_p_s_117 - base
+    dword amd_p_s_128 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_67 - base
+    dword amd_p_f_69 - base
     dword 2
     qword 0
-    // [68] RLC_PERFMON_CLK_CNTL @ 0x37390 (1 fields)
+    // [70] RLC_PERFMON_CLK_CNTL @ 0x37390 (1 fields)
     dword khd.KHD_SPACE_AMD_UCONFIG
     word 32, 3
     qword 0x37390
-    dword amd_p_s_120 - base
+    dword amd_p_s_131 - base
     dword khd.KHD_GEN_ALL
-    dword amd_p_f_68 - base
+    dword amd_p_f_70 - base
     dword 1
     qword 0
 end
@@ -661,7 +679,7 @@ amd_p_f_3:
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
     dword amd_p_s_9 - base
-    byte 6, 3
+    byte 4, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
@@ -671,303 +689,350 @@ amd_p_f_3:
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
     dword amd_p_s_11 - base
-    byte 10, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_12 - base
-    byte 11, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_13 - base
-    byte 12, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_14 - base
-    byte 13, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_15 - base
-    byte 16, 2
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_16 - base
-    byte 20, 3
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_17 - base
-    byte 29, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_18 - base
-    byte 31, 1
+    byte 10, 7
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_4:
-    dword amd_p_s_20 - base
-    byte 0, 12
+    dword amd_p_s_13 - base
+    byte 0, 11
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_21 - base
-    byte 12, 12
+    dword amd_p_s_14 - base
+    byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_22 - base
-    byte 24, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_23 - base
-    byte 25, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_24 - base
-    byte 28, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_p_f_6:
-    dword amd_p_s_27 - base
-    byte 0, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_p_f_7:
-    dword amd_p_s_29 - base
-    byte 0, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_p_f_8:
-    dword amd_p_s_31 - base
-    byte 0, 8
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_32 - base
-    byte 8, 8
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_33 - base
+    dword amd_p_s_15 - base
     byte 16, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_34 - base
-    byte 29, 1
+    dword amd_p_s_16 - base
+    byte 24, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_35 - base
-    byte 30, 1
+    dword amd_p_s_17 - base
+    byte 26, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_36 - base
-    byte 31, 1
+amd_p_f_5:
+    dword amd_p_s_19 - base
+    byte 0, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_11:
-    dword amd_p_s_40 - base
-    byte 0, 21
+    dword amd_p_s_20 - base
+    byte 6, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_41 - base
-    byte 21, 3
+    dword amd_p_s_21 - base
+    byte 9, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_42 - base
-    byte 24, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_43 - base
-    byte 25, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_44 - base
-    byte 30, 2
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_p_f_40:
-    dword amd_p_s_74 - base
-    byte 0, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_75 - base
-    byte 4, 4
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_76 - base
-    byte 8, 2
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-    dword amd_p_s_77 - base
+    dword amd_p_s_22 - base
     byte 10, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_41:
-    dword amd_p_s_79 - base
-    byte 0, 6
+    dword amd_p_s_23 - base
+    byte 11, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_42:
-    dword amd_p_s_79 - base
-    byte 0, 6
+    dword amd_p_s_24 - base
+    byte 12, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_43:
-    dword amd_p_s_79 - base
-    byte 0, 10
+    dword amd_p_s_25 - base
+    byte 13, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_44:
-    dword amd_p_s_79 - base
-    byte 0, 9
+    dword amd_p_s_26 - base
+    byte 16, 2
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_83 - base
-    byte 20, 4
+    dword amd_p_s_27 - base
+    byte 20, 3
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_84 - base
+    dword amd_p_s_28 - base
+    byte 29, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_29 - base
+    byte 31, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_p_f_6:
+    dword amd_p_s_31 - base
+    byte 0, 12
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_32 - base
+    byte 12, 12
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_33 - base
+    byte 24, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_34 - base
+    byte 25, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_35 - base
     byte 28, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_48:
-    dword amd_p_s_89 - base
+amd_p_f_8:
+    dword amd_p_s_38 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
+amd_p_f_9:
+    dword amd_p_s_40 - base
+    byte 0, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_p_f_10:
+    dword amd_p_s_42 - base
+    byte 0, 8
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_43 - base
+    byte 8, 8
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_44 - base
+    byte 16, 8
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_45 - base
+    byte 29, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_46 - base
+    byte 30, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_47 - base
+    byte 31, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_p_f_13:
+    dword amd_p_s_51 - base
+    byte 0, 21
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_52 - base
+    byte 21, 3
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_53 - base
+    byte 24, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_54 - base
+    byte 25, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_55 - base
+    byte 30, 2
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_p_f_42:
+    dword amd_p_s_85 - base
+    byte 0, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_86 - base
+    byte 4, 4
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_87 - base
+    byte 8, 2
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_88 - base
+    byte 10, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_p_f_43:
     dword amd_p_s_90 - base
-    byte 1, 1
+    byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_91 - base
-    byte 2, 1
+amd_p_f_44:
+    dword amd_p_s_90 - base
+    byte 0, 6
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_92 - base
-    byte 3, 1
+amd_p_f_45:
+    dword amd_p_s_90 - base
+    byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_93 - base
-    byte 4, 1
+amd_p_f_46:
+    dword amd_p_s_90 - base
+    byte 0, 9
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
     dword amd_p_s_94 - base
-    byte 5, 1
+    byte 20, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
     dword amd_p_s_95 - base
-    byte 6, 1
-    word 0
-    dword khd.KHD_GEN_ALL
-    dword 0, 0, 0
-amd_p_f_49:
-    dword amd_p_s_79 - base
-    byte 0, 10
+    byte 28, 4
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_50:
-    dword amd_p_s_79 - base
-    byte 0, 10
+    dword amd_p_s_100 - base
+    byte 0, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_101 - base
+    byte 1, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_102 - base
+    byte 2, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_103 - base
+    byte 3, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_104 - base
+    byte 4, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_105 - base
+    byte 5, 1
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_106 - base
+    byte 6, 1
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_51:
-    dword amd_p_s_79 - base
+    dword amd_p_s_90 - base
     byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_52:
-    dword amd_p_s_79 - base
+    dword amd_p_s_90 - base
     byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_53:
-    dword amd_p_s_79 - base
+    dword amd_p_s_90 - base
     byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_54:
-    dword amd_p_s_79 - base
+    dword amd_p_s_90 - base
     byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_55:
-    dword amd_p_s_79 - base
+    dword amd_p_s_90 - base
     byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_56:
-    dword amd_p_s_104 - base
-    byte 12, 2
+    dword amd_p_s_90 - base
+    byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_105 - base
-    byte 16, 16
+amd_p_f_57:
+    dword amd_p_s_90 - base
+    byte 0, 10
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
 amd_p_f_58:
-    dword amd_p_s_108 - base
+    dword amd_p_s_115 - base
+    byte 12, 2
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+    dword amd_p_s_116 - base
+    byte 16, 16
+    word 0
+    dword khd.KHD_GEN_ALL
+    dword 0, 0, 0
+amd_p_f_60:
+    dword amd_p_s_119 - base
     byte 0, 16
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_67:
-    dword amd_p_s_118 - base
+amd_p_f_69:
+    dword amd_p_s_129 - base
     byte 0, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-    dword amd_p_s_119 - base
+    dword amd_p_s_130 - base
     byte 8, 8
     word 0
     dword khd.KHD_GEN_ALL
     dword 0, 0, 0
-amd_p_f_68:
-    dword amd_p_s_121 - base
+amd_p_f_70:
+    dword amd_p_s_132 - base
     byte 0, 1
     word 0
     dword khd.KHD_GEN_ALL
@@ -985,119 +1050,130 @@ amd_p_s_3: byte "SIZE", 0
 amd_p_s_4: byte "SQ_THREAD_TRACE_WPTR", 0
 amd_p_s_5: byte "OFFSET", 0
 amd_p_s_6: byte "BUFFER_ID", 0
-amd_p_s_7: byte "SQ_THREAD_TRACE_CTRL", 0
-amd_p_s_8: byte "MODE", 0
-amd_p_s_9: byte "HIWATER", 0
-amd_p_s_10: byte "REG_STALL_EN", 0
-amd_p_s_11: byte "SPI_STALL_EN", 0
-amd_p_s_12: byte "SQ_STALL_EN", 0
-amd_p_s_13: byte "REG_DROP_ON_STALL", 0
-amd_p_s_14: byte "UTIL_TIMER", 0
-amd_p_s_15: byte "RT_FREQ", 0
-amd_p_s_16: byte "LOWATER_OFFSET", 0
-amd_p_s_17: byte "AUTO_FLUSH_MODE", 0
-amd_p_s_18: byte "DRAW_EVENT_EN", 0
-amd_p_s_19: byte "SQ_THREAD_TRACE_STATUS", 0
-amd_p_s_20: byte "FINISH_PENDING", 0
-amd_p_s_21: byte "FINISH_DONE", 0
-amd_p_s_22: byte "UTC_ERR", 0
-amd_p_s_23: byte "BUSY", 0
-amd_p_s_24: byte "OWNER_VMID", 0
-amd_p_s_25: byte "SQ_THREAD_TRACE_DROPPED_CNTR", 0
-amd_p_s_26: byte "COMPUTE_PERFCOUNT_ENABLE", 0
-amd_p_s_27: byte "PERFCOUNT_ENABLE", 0
-amd_p_s_28: byte "COMPUTE_THREAD_TRACE_ENABLE", 0
-amd_p_s_29: byte "THREAD_TRACE_ENABLE", 0
-amd_p_s_30: byte "GRBM_GFX_INDEX", 0
-amd_p_s_31: byte "INSTANCE_INDEX", 0
-amd_p_s_32: byte "SA_INDEX", 0
-amd_p_s_33: byte "SE_INDEX", 0
-amd_p_s_34: byte "SA_BROADCAST_WRITES", 0
-amd_p_s_35: byte "INSTANCE_BROADCAST_WRITES", 0
-amd_p_s_36: byte "SE_BROADCAST_WRITES", 0
-amd_p_s_37: byte "SQ_THREAD_TRACE_USERDATA_2", 0
-amd_p_s_38: byte "SQ_THREAD_TRACE_USERDATA_3", 0
-amd_p_s_39: byte "SPI_CONFIG_CNTL", 0
-amd_p_s_40: byte "GPR_WRITE_PRIORITY", 0
-amd_p_s_41: byte "EXP_PRIORITY_ORDER", 0
-amd_p_s_42: byte "ENABLE_SQG_TOP_EVENTS", 0
-amd_p_s_43: byte "ENABLE_SQG_BOP_EVENTS", 0
-amd_p_s_44: byte "PS_PKR_PRIORITY_CNTL", 0
-amd_p_s_45: byte "GRBM_PERFCOUNTER0_LO", 0
-amd_p_s_46: byte "GRBM_PERFCOUNTER0_HI", 0
-amd_p_s_47: byte "GRBM_PERFCOUNTER1_LO", 0
-amd_p_s_48: byte "GRBM_PERFCOUNTER1_HI", 0
-amd_p_s_49: byte "SPI_PERFCOUNTER0_LO", 0
-amd_p_s_50: byte "SPI_PERFCOUNTER0_HI", 0
-amd_p_s_51: byte "SQ_PERFCOUNTER0_LO", 0
-amd_p_s_52: byte "SQ_PERFCOUNTER0_HI", 0
-amd_p_s_53: byte "SQ_PERFCOUNTER1_LO", 0
-amd_p_s_54: byte "SQ_PERFCOUNTER1_HI", 0
-amd_p_s_55: byte "SQ_PERFCOUNTER2_LO", 0
-amd_p_s_56: byte "SQ_PERFCOUNTER2_HI", 0
-amd_p_s_57: byte "SQ_PERFCOUNTER3_LO", 0
-amd_p_s_58: byte "SQ_PERFCOUNTER3_HI", 0
-amd_p_s_59: byte "TA_PERFCOUNTER0_LO", 0
-amd_p_s_60: byte "TA_PERFCOUNTER0_HI", 0
-amd_p_s_61: byte "TCP_PERFCOUNTER0_LO", 0
-amd_p_s_62: byte "TCP_PERFCOUNTER0_HI", 0
-amd_p_s_63: byte "TCP_PERFCOUNTER1_LO", 0
-amd_p_s_64: byte "TCP_PERFCOUNTER1_HI", 0
-amd_p_s_65: byte "GL2C_PERFCOUNTER0_LO", 0
-amd_p_s_66: byte "GL2C_PERFCOUNTER0_HI", 0
-amd_p_s_67: byte "GL2C_PERFCOUNTER1_LO", 0
-amd_p_s_68: byte "GL2C_PERFCOUNTER1_HI", 0
-amd_p_s_69: byte "GL1C_PERFCOUNTER0_LO", 0
-amd_p_s_70: byte "GL1C_PERFCOUNTER0_HI", 0
-amd_p_s_71: byte "GL1C_PERFCOUNTER1_LO", 0
-amd_p_s_72: byte "GL1C_PERFCOUNTER1_HI", 0
-amd_p_s_73: byte "CP_PERFMON_CNTL", 0
-amd_p_s_74: byte "PERFMON_STATE", 0
-amd_p_s_75: byte "SPM_PERFMON_STATE", 0
-amd_p_s_76: byte "PERFMON_ENABLE_MODE", 0
-amd_p_s_77: byte "PERFMON_SAMPLE_ENABLE", 0
-amd_p_s_78: byte "GRBM_PERFCOUNTER0_SELECT", 0
-amd_p_s_79: byte "PERF_SEL", 0
-amd_p_s_80: byte "GRBM_PERFCOUNTER1_SELECT", 0
-amd_p_s_81: byte "SPI_PERFCOUNTER0_SELECT", 0
-amd_p_s_82: byte "SQ_PERFCOUNTER0_SELECT", 0
-amd_p_s_83: byte "SPM_MODE", 0
-amd_p_s_84: byte "PERF_MODE", 0
-amd_p_s_85: byte "SQ_PERFCOUNTER1_SELECT", 0
-amd_p_s_86: byte "SQ_PERFCOUNTER2_SELECT", 0
-amd_p_s_87: byte "SQ_PERFCOUNTER3_SELECT", 0
-amd_p_s_88: byte "SQ_PERFCOUNTER_CTRL", 0
-amd_p_s_89: byte "PS_EN", 0
-amd_p_s_90: byte "VS_EN", 0
-amd_p_s_91: byte "GS_EN", 0
-amd_p_s_92: byte "ES_EN", 0
-amd_p_s_93: byte "HS_EN", 0
-amd_p_s_94: byte "LS_EN", 0
-amd_p_s_95: byte "CS_EN", 0
-amd_p_s_96: byte "TA_PERFCOUNTER0_SELECT", 0
-amd_p_s_97: byte "TCP_PERFCOUNTER0_SELECT", 0
-amd_p_s_98: byte "TCP_PERFCOUNTER1_SELECT", 0
-amd_p_s_99: byte "GL2C_PERFCOUNTER0_SELECT", 0
-amd_p_s_100: byte "GL2C_PERFCOUNTER1_SELECT", 0
-amd_p_s_101: byte "GL1C_PERFCOUNTER0_SELECT", 0
-amd_p_s_102: byte "GL1C_PERFCOUNTER1_SELECT", 0
-amd_p_s_103: byte "RLC_SPM_PERFMON_CNTL", 0
-amd_p_s_104: byte "PERFMON_RING_MODE", 0
-amd_p_s_105: byte "PERFMON_SAMPLE_INTERVAL", 0
-amd_p_s_106: byte "RLC_SPM_PERFMON_RING_BASE_LO", 0
-amd_p_s_107: byte "RLC_SPM_PERFMON_RING_BASE_HI", 0
-amd_p_s_108: byte "RING_BASE_HI", 0
-amd_p_s_109: byte "RLC_SPM_PERFMON_RING_SIZE", 0
-amd_p_s_110: byte "RLC_SPM_PERFMON_SEGMENT_SIZE", 0
-amd_p_s_111: byte "RLC_SPM_SE_MUXSEL_ADDR", 0
-amd_p_s_112: byte "RLC_SPM_SE_MUXSEL_DATA", 0
-amd_p_s_113: byte "RLC_SPM_GLOBAL_MUXSEL_ADDR", 0
-amd_p_s_114: byte "RLC_SPM_GLOBAL_MUXSEL_DATA", 0
-amd_p_s_115: byte "RLC_SPM_ACCUM_MODE", 0
-amd_p_s_116: byte "RLC_SPM_PERFMON_SE3TO0_SEGMENT_SIZE", 0
-amd_p_s_117: byte "RLC_SPM_PERFMON_GLB_SEGMENT_SIZE", 0
-amd_p_s_118: byte "PERFMON_SEGMENT_SIZE", 0
-amd_p_s_119: byte "GLOBAL_NUM_LINE", 0
-amd_p_s_120: byte "RLC_PERFMON_CLK_CNTL", 0
-amd_p_s_121: byte "PERFMON_CLOCK_STATE", 0
+amd_p_s_7: byte "SQ_THREAD_TRACE_MASK", 0
+amd_p_s_8: byte "SIMD_SEL", 0
+amd_p_s_9: byte "WGP_SEL", 0
+amd_p_s_10: byte "SA_SEL", 0
+amd_p_s_11: byte "WTYPE_INCLUDE", 0
+amd_p_s_12: byte "SQ_THREAD_TRACE_TOKEN_MASK", 0
+amd_p_s_13: byte "TOKEN_EXCLUDE", 0
+amd_p_s_14: byte "BOP_EVENTS_TOKEN_INCLUDE", 0
+amd_p_s_15: byte "REG_INCLUDE", 0
+amd_p_s_16: byte "INST_EXCLUDE", 0
+amd_p_s_17: byte "REG_EXCLUDE", 0
+amd_p_s_18: byte "SQ_THREAD_TRACE_CTRL", 0
+amd_p_s_19: byte "MODE", 0
+amd_p_s_20: byte "HIWATER", 0
+amd_p_s_21: byte "REG_STALL_EN", 0
+amd_p_s_22: byte "SPI_STALL_EN", 0
+amd_p_s_23: byte "SQ_STALL_EN", 0
+amd_p_s_24: byte "REG_DROP_ON_STALL", 0
+amd_p_s_25: byte "UTIL_TIMER", 0
+amd_p_s_26: byte "RT_FREQ", 0
+amd_p_s_27: byte "LOWATER_OFFSET", 0
+amd_p_s_28: byte "AUTO_FLUSH_MODE", 0
+amd_p_s_29: byte "DRAW_EVENT_EN", 0
+amd_p_s_30: byte "SQ_THREAD_TRACE_STATUS", 0
+amd_p_s_31: byte "FINISH_PENDING", 0
+amd_p_s_32: byte "FINISH_DONE", 0
+amd_p_s_33: byte "UTC_ERR", 0
+amd_p_s_34: byte "BUSY", 0
+amd_p_s_35: byte "OWNER_VMID", 0
+amd_p_s_36: byte "SQ_THREAD_TRACE_DROPPED_CNTR", 0
+amd_p_s_37: byte "COMPUTE_PERFCOUNT_ENABLE", 0
+amd_p_s_38: byte "PERFCOUNT_ENABLE", 0
+amd_p_s_39: byte "COMPUTE_THREAD_TRACE_ENABLE", 0
+amd_p_s_40: byte "THREAD_TRACE_ENABLE", 0
+amd_p_s_41: byte "GRBM_GFX_INDEX", 0
+amd_p_s_42: byte "INSTANCE_INDEX", 0
+amd_p_s_43: byte "SA_INDEX", 0
+amd_p_s_44: byte "SE_INDEX", 0
+amd_p_s_45: byte "SA_BROADCAST_WRITES", 0
+amd_p_s_46: byte "INSTANCE_BROADCAST_WRITES", 0
+amd_p_s_47: byte "SE_BROADCAST_WRITES", 0
+amd_p_s_48: byte "SQ_THREAD_TRACE_USERDATA_2", 0
+amd_p_s_49: byte "SQ_THREAD_TRACE_USERDATA_3", 0
+amd_p_s_50: byte "SPI_CONFIG_CNTL", 0
+amd_p_s_51: byte "GPR_WRITE_PRIORITY", 0
+amd_p_s_52: byte "EXP_PRIORITY_ORDER", 0
+amd_p_s_53: byte "ENABLE_SQG_TOP_EVENTS", 0
+amd_p_s_54: byte "ENABLE_SQG_BOP_EVENTS", 0
+amd_p_s_55: byte "PS_PKR_PRIORITY_CNTL", 0
+amd_p_s_56: byte "GRBM_PERFCOUNTER0_LO", 0
+amd_p_s_57: byte "GRBM_PERFCOUNTER0_HI", 0
+amd_p_s_58: byte "GRBM_PERFCOUNTER1_LO", 0
+amd_p_s_59: byte "GRBM_PERFCOUNTER1_HI", 0
+amd_p_s_60: byte "SPI_PERFCOUNTER0_LO", 0
+amd_p_s_61: byte "SPI_PERFCOUNTER0_HI", 0
+amd_p_s_62: byte "SQ_PERFCOUNTER0_LO", 0
+amd_p_s_63: byte "SQ_PERFCOUNTER0_HI", 0
+amd_p_s_64: byte "SQ_PERFCOUNTER1_LO", 0
+amd_p_s_65: byte "SQ_PERFCOUNTER1_HI", 0
+amd_p_s_66: byte "SQ_PERFCOUNTER2_LO", 0
+amd_p_s_67: byte "SQ_PERFCOUNTER2_HI", 0
+amd_p_s_68: byte "SQ_PERFCOUNTER3_LO", 0
+amd_p_s_69: byte "SQ_PERFCOUNTER3_HI", 0
+amd_p_s_70: byte "TA_PERFCOUNTER0_LO", 0
+amd_p_s_71: byte "TA_PERFCOUNTER0_HI", 0
+amd_p_s_72: byte "TCP_PERFCOUNTER0_LO", 0
+amd_p_s_73: byte "TCP_PERFCOUNTER0_HI", 0
+amd_p_s_74: byte "TCP_PERFCOUNTER1_LO", 0
+amd_p_s_75: byte "TCP_PERFCOUNTER1_HI", 0
+amd_p_s_76: byte "GL2C_PERFCOUNTER0_LO", 0
+amd_p_s_77: byte "GL2C_PERFCOUNTER0_HI", 0
+amd_p_s_78: byte "GL2C_PERFCOUNTER1_LO", 0
+amd_p_s_79: byte "GL2C_PERFCOUNTER1_HI", 0
+amd_p_s_80: byte "GL1C_PERFCOUNTER0_LO", 0
+amd_p_s_81: byte "GL1C_PERFCOUNTER0_HI", 0
+amd_p_s_82: byte "GL1C_PERFCOUNTER1_LO", 0
+amd_p_s_83: byte "GL1C_PERFCOUNTER1_HI", 0
+amd_p_s_84: byte "CP_PERFMON_CNTL", 0
+amd_p_s_85: byte "PERFMON_STATE", 0
+amd_p_s_86: byte "SPM_PERFMON_STATE", 0
+amd_p_s_87: byte "PERFMON_ENABLE_MODE", 0
+amd_p_s_88: byte "PERFMON_SAMPLE_ENABLE", 0
+amd_p_s_89: byte "GRBM_PERFCOUNTER0_SELECT", 0
+amd_p_s_90: byte "PERF_SEL", 0
+amd_p_s_91: byte "GRBM_PERFCOUNTER1_SELECT", 0
+amd_p_s_92: byte "SPI_PERFCOUNTER0_SELECT", 0
+amd_p_s_93: byte "SQ_PERFCOUNTER0_SELECT", 0
+amd_p_s_94: byte "SPM_MODE", 0
+amd_p_s_95: byte "PERF_MODE", 0
+amd_p_s_96: byte "SQ_PERFCOUNTER1_SELECT", 0
+amd_p_s_97: byte "SQ_PERFCOUNTER2_SELECT", 0
+amd_p_s_98: byte "SQ_PERFCOUNTER3_SELECT", 0
+amd_p_s_99: byte "SQ_PERFCOUNTER_CTRL", 0
+amd_p_s_100: byte "PS_EN", 0
+amd_p_s_101: byte "VS_EN", 0
+amd_p_s_102: byte "GS_EN", 0
+amd_p_s_103: byte "ES_EN", 0
+amd_p_s_104: byte "HS_EN", 0
+amd_p_s_105: byte "LS_EN", 0
+amd_p_s_106: byte "CS_EN", 0
+amd_p_s_107: byte "TA_PERFCOUNTER0_SELECT", 0
+amd_p_s_108: byte "TCP_PERFCOUNTER0_SELECT", 0
+amd_p_s_109: byte "TCP_PERFCOUNTER1_SELECT", 0
+amd_p_s_110: byte "GL2C_PERFCOUNTER0_SELECT", 0
+amd_p_s_111: byte "GL2C_PERFCOUNTER1_SELECT", 0
+amd_p_s_112: byte "GL1C_PERFCOUNTER0_SELECT", 0
+amd_p_s_113: byte "GL1C_PERFCOUNTER1_SELECT", 0
+amd_p_s_114: byte "RLC_SPM_PERFMON_CNTL", 0
+amd_p_s_115: byte "PERFMON_RING_MODE", 0
+amd_p_s_116: byte "PERFMON_SAMPLE_INTERVAL", 0
+amd_p_s_117: byte "RLC_SPM_PERFMON_RING_BASE_LO", 0
+amd_p_s_118: byte "RLC_SPM_PERFMON_RING_BASE_HI", 0
+amd_p_s_119: byte "RING_BASE_HI", 0
+amd_p_s_120: byte "RLC_SPM_PERFMON_RING_SIZE", 0
+amd_p_s_121: byte "RLC_SPM_PERFMON_SEGMENT_SIZE", 0
+amd_p_s_122: byte "RLC_SPM_SE_MUXSEL_ADDR", 0
+amd_p_s_123: byte "RLC_SPM_SE_MUXSEL_DATA", 0
+amd_p_s_124: byte "RLC_SPM_GLOBAL_MUXSEL_ADDR", 0
+amd_p_s_125: byte "RLC_SPM_GLOBAL_MUXSEL_DATA", 0
+amd_p_s_126: byte "RLC_SPM_ACCUM_MODE", 0
+amd_p_s_127: byte "RLC_SPM_PERFMON_SE3TO0_SEGMENT_SIZE", 0
+amd_p_s_128: byte "RLC_SPM_PERFMON_GLB_SEGMENT_SIZE", 0
+amd_p_s_129: byte "PERFMON_SEGMENT_SIZE", 0
+amd_p_s_130: byte "GLOBAL_NUM_LINE", 0
+amd_p_s_131: byte "RLC_PERFMON_CLK_CNTL", 0
+amd_p_s_132: byte "PERFMON_CLOCK_STATE", 0
 end
