@@ -271,6 +271,8 @@ assemble_file:
     mov x0, x22
     bl core.stmt_ptr
     mov x24, x0
+    ldr x3, [x28, kyogre.ST_OUT_LEN]
+    str x3, [sp, -16]!          // save off_before for --kdbg
     ldr x3, [x24, kyogre.SN_SRC_REG]
     str x3, [x28, kyogre.ST_EVAL_REGION]
     ldr x3, [x24, kyogre.SN_FRAME_ID]
@@ -398,6 +400,10 @@ assemble_file:
     bl sys.diag_err
 
 .em_nx:
+    ldr x1, [sp], 16            // off_before
+    ldr x2, [x28, kyogre.ST_OUT_LEN]
+    mov x0, x24
+    bl debug_info.record_raw_stmt
     str xzr, [x28, kyogre.ST_EVAL_FRAME]
     add x22, x22, 1
     b .em_loop
@@ -1198,6 +1204,11 @@ layout_and_emit_obj:
     ldr x6, [x25, kyogre.SN_ARG1]
     add x22, x22, x6
 .lo_es_nx:
+    mov x0, x19                 // reg_idx
+    mov x1, x25                 // Stmt*
+    ldr x2, [x28, kyogre.ST_CUR_STMT_OFF] // off_before
+    mov x3, x22                 // off_after
+    bl debug_info.record_obj_stmt
     str xzr, [x28, kyogre.ST_EVAL_FRAME]
     add x23, x23, 1
     b .lo_es

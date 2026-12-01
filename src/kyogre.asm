@@ -225,8 +225,21 @@ struct State
     gc_kept:         u64
     gc_pruned:       u64
     gc_stmts_rm:     u64
+    kdbg_path:       u64
+    cur_exp:         u64
+    exp_buf:         u64
+    exp_len:         u64
+    exp_cap:         u64
+    frames_buf:      u64
+    frames_len:      u64
+    kdbg_ranges:     u64
+    kdbg_rlen:       u64
+    kdbg_rcap:       u64
+    kdbg_resv:       u64
+    kdbg_resv_len:   u64
+    kdbg_elf:        u64
 end
-assert State.SIZE == 728
+assert State.SIZE == 832
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -319,6 +332,19 @@ ST_GC_ENABLED      = State.gc_enabled
 ST_GC_KEPT         = State.gc_kept
 ST_GC_PRUNED       = State.gc_pruned
 ST_GC_STMTS_RM     = State.gc_stmts_rm
+ST_KDBG_PATH       = State.kdbg_path
+ST_CUR_EXP         = State.cur_exp
+ST_EXP_BUF         = State.exp_buf
+ST_EXP_LEN         = State.exp_len
+ST_EXP_CAP         = State.exp_cap
+ST_FRAMES_BUF      = State.frames_buf
+ST_FRAMES_LEN      = State.frames_len
+ST_KDBG_RANGES     = State.kdbg_ranges
+ST_KDBG_RLEN       = State.kdbg_rlen
+ST_KDBG_RCAP       = State.kdbg_rcap
+ST_KDBG_RESV       = State.kdbg_resv
+ST_KDBG_RESV_LEN   = State.kdbg_resv_len
+ST_KDBG_ELF        = State.kdbg_elf
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -795,8 +821,9 @@ struct Stmt
     frame_id: u64
     sugar:    u64
     mech_call: u64
+    exp_id:   u64
 end
-assert Stmt.SIZE == 120
+assert Stmt.SIZE == 128
 
 SN_KIND     = Stmt.kind
 SN_FILE     = Stmt.file
@@ -813,6 +840,7 @@ SN_SRC_REG  = Stmt.src_reg
 SN_FRAME_ID = Stmt.frame_id
 SN_SUGAR    = Stmt.sugar
 SN_MECH_CALL = Stmt.mech_call
+SN_EXP_ID   = Stmt.exp_id
 SN_SIZE     = Stmt.SIZE
 
 struct DataItem
@@ -985,6 +1013,11 @@ _start:
     cbnz x0, .as_opt_list
 
     mov x0, x24
+    adr x1, str_kdbg
+    bl sys.streq
+    cbnz x0, .as_opt_kdbg
+
+    mov x0, x24
     adr x1, str_expand
     bl sys.streq
     cbnz x0, .as_opt_expand
@@ -1096,6 +1129,14 @@ _start:
     str x0, [x28, ST_LIST_PATH]
     b .as_next
 
+.as_opt_kdbg:
+    add x23, x23, 1
+    cmp x23, x19
+    b.ge .bad_opt
+    ldr x0, [x20, x23, lsl 3]
+    str x0, [x28, ST_KDBG_PATH]
+    b .as_next
+
 .as_opt_expand:
     mov x0, 1
     str x0, [x28, ST_SHOW_EXPAND]
@@ -1152,6 +1193,12 @@ _start:
     bl sys.write_file
     cbnz x0, .write_err
 
+    // Optional --kdbg <file> provenance sidecar (runs before --expand/--list/--map while ST_OUT_BUF holds exact binary)
+    ldr x0, [x28, ST_KDBG_PATH]
+    cbz x0, .as_chk_expand
+    bl debug_info.write_kdbg_file
+    cbnz x0, .write_err
+.as_chk_expand:
     // Optional --expand output to stdout (restores ST_OUT_BUF/ST_OUT_LEN for --list/--map)
     ldr x0, [x28, ST_SHOW_EXPAND]
     cbz x0, .as_chk_list
@@ -1869,6 +1916,7 @@ str_source:      byte "--source", 0
 str_o:           byte "-o", 0
 str_map:         byte "--map", 0
 str_list:        byte "--list", 0
+str_kdbg:        byte "--kdbg", 0
 str_expand:      byte "--expand", 0
 str_gc:          byte "--gc", 0
 str_format:      byte "--format", 0
@@ -1886,7 +1934,7 @@ str_arm64:       byte "arm64", 0
 msg_usage:
     byte "Kyogre Assembly Toolchain\n"
     byte "Usage:\n"
-    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] <input.asm> [-o <output.bin>]\n"
+    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--kdbg <file>] <input.asm> [-o <output.bin>]\n"
     byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
     byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
 msg_oom:        byte "fatal: mmap failed\n", 0
@@ -1940,6 +1988,8 @@ include once "x86_dis.asm"
 align 4
 include once "elf64_obj.asm"
 align 4
+include once "debug_info.asm"
+align 4
 include once "advise.asm"
 align 4
 include once "advise_contracts.asm"
@@ -1950,4 +2000,4 @@ include once "advise_intent.asm"
 
 align 8
 file_end:
-assert file_end - ehdr <= 288 * 1024
+assert file_end - ehdr <= 320 * 1024

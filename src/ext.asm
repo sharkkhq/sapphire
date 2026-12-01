@@ -4247,6 +4247,13 @@ ext_parse_block:
     bl ext_adv
     mov x0, x19
     bl ext_expect_eol
+    mov x0, debug_info.EXP_SCOPED_DO
+    ldr x1, [x19, EC_FILE]
+    mov x2, x23
+    adr x3, ext_kw_do
+    mov x4, 0
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x19
     bl ext_push_scope
     mov x0, x19
@@ -4254,36 +4261,83 @@ ext_parse_block:
     bl ext_parse_block
     mov x0, x19
     bl ext_pop_scope
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
     b .stmt_loop
 
 .st_let:
+    mov x0, debug_info.EXP_SCOPED_LET
+    ldr x1, [x19, EC_FILE]
+    mov x2, x23
+    adr x3, ext_kw_let
+    mov x4, 0
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x19
     mov x1, x23
     bl ext_parse_let
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
     b .stmt_loop
 
 .st_if:
+    mov x0, debug_info.EXP_SCOPED_IF
+    ldr x1, [x19, EC_FILE]
+    mov x2, x23
+    adr x3, ext_kw_if
+    mov x4, 0
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x19
     mov x1, x23
     bl ext_parse_if
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
     b .stmt_loop
 
 .st_while:
+    mov x0, debug_info.EXP_SCOPED_WHILE
+    ldr x1, [x19, EC_FILE]
+    mov x2, x23
+    adr x3, ext_kw_while
+    mov x4, 0
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x19
     mov x1, x23
     bl ext_parse_while
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
     b .stmt_loop
 
 .st_repeat:
+    mov x0, debug_info.EXP_SCOPED_REPEAT
+    ldr x1, [x19, EC_FILE]
+    mov x2, x23
+    adr x3, ext_kw_repeat
+    mov x4, 0
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x19
     mov x1, x23
     bl ext_parse_repeat
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
     b .stmt_loop
 
 .st_match:
+    mov x0, debug_info.EXP_SCOPED_MATCH
+    ldr x1, [x19, EC_FILE]
+    mov x2, x23
+    adr x3, ext_kw_match
+    mov x4, 0
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x19
     mov x1, x23
     bl ext_parse_match
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
     b .stmt_loop
 
 .st_break:
@@ -4449,6 +4503,7 @@ parse_do_block:
     bl core.expect_eol
 
     // Allocate ExtCtx and stacks
+    str x26, [sp, -16]!         // save do_line
     mov x0, EC_SIZE
     bl sys.alloc
     mov x26, x0                 // ctx*
@@ -4470,6 +4525,13 @@ parse_do_block:
     bl sys.alloc
     str x0, [x26, EC_LOOPS]
 
+    mov x0, debug_info.EXP_SCOPED_DO
+    mov x1, x25
+    ldr x2, [sp], 16            // do_line
+    adr x3, ext_kw_do
+    mov x4, 0
+    bl debug_info.push_exp
+    str x0, [sp, -16]!
     mov x0, x26
     bl ext_push_scope
     mov x0, x26
@@ -4477,6 +4539,8 @@ parse_do_block:
     bl ext_parse_block
     mov x0, x26
     bl ext_pop_scope
+    ldr x0, [sp], 16
+    bl debug_info.pop_exp
 
 .ret:
     ldp x25, x26, [sp, 64]

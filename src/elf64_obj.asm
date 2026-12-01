@@ -959,6 +959,18 @@ write_object:
     b .shdr_loop
 
 .shdr_done:
+    ldr x0, [x28, kyogre.ST_KDBG_PATH]
+    cbz x0, .shdr_ok
+    ldr x0, [sp, 72]            // secs_ptr
+    ldr x1, [sp, 80]            // sec_len
+    ldr x2, [sp, 88]            // reg_to_shndx
+    ldr x3, [x28, kyogre.ST_REG_LEN]
+    ldr x4, [sp, 0]             // shstrtab.ptr
+    ldr x5, [x28, kyogre.ST_OUT_BUF]
+    ldr x5, [x5, 40]            // e_shoff
+    ldr x6, [x28, kyogre.ST_OUT_LEN]
+    bl debug_info.record_elf_layout
+.shdr_ok:
     mov x0, 1
 .ret:
     add sp, sp, 144
