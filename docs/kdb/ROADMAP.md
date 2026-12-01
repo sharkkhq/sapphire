@@ -1,0 +1,53 @@
+# kdb — master plan
+
+**Guiding principle:** no observable machine behavior beyond inspection.
+**Invariant:** never cover anything up. Unknown, unobserved, inferred and measured data are separate and labeled. No silent mutation of the target. Investigate root causes fully, fix them cleanly, then keep improving.
+
+Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](research/)
+(`kyogre-internals.md`, `cpu-debug.md`, `gpu-hw-tracing.md`).
+
+## Measured host facts that drive the plan
+
+| Fact | Source | Consequence |
+|---|---|---|
+| Kyogre emits native x86-64 ELF executables (`std/abi/elf64.asm` W^X header) | internals §4.1 | kdb is a native x86-64 freestanding binary, built by the AArch64 self-hosted assembler under qemu-aarch64 |
+| The assembler's x86/A64 disassemblers are written in AArch64 code and coupled to assembler state | internals §3.1 | New native structured decoders go in `tools/kdb/arch/` |
+| ptrace, single-step and AVX-512 xstate work as an unprivileged user | cpu §1.3 | M0 is feasible without root |
+| The retired-conditional-branch counter is exact. SpecLockMap probes returned 0 | cpu §8.3 | rr-style native replay is feasible on this Zen 4 |
+| Zen 4 has LbrExtV2 (depth 16), IBS, and AMD DR address-mask range watchpoints | cpu §7.1, §3.3 | Low-overhead branch history, sampling and range watchpoints |
+| GPUs: Navi 22 `gfx1032` and Raphael `gfx1036` (RDNA2) | gpu §1 | Offline PM4 decoding first. Live GPU work needs exclusive-machine gating |
+| No encodings exist for MOV CR/DR, LGDT/LIDT, RDMSR/WRMSR, IN/OUT, XSAVE or AVX-512, or for A64 debug system registers | internals §6.1 | Add them to the assembler, with oracle tests, before building bare-metal stubs |
+
+## Layout and build
+
+- Code: `tools/kdb/` (see `tools/kdb/README.md` for module ownership). Tests: `tests/kdb/`. Docs: `docs/kdb/`.
+- Build file: `tools/kdb/build.mk`, run with `make -f tools/kdb/build.mk <target>`. The root `Makefile` gets a one-line `include` only when the branch merges to `main`.
+- The assembler is used read-only: `KYOGRE ?= ./kyogre` (copy or point at a known-good build). Never rebuild a shared `./kyogre` implicitly.
+- Tests never touch `/dev/dri`, GPU debugfs or the display. QEMU tests run headless (`-display none -net none`, TCG, bounded timeouts).
+
+## Milestones
+
+| M | Increment | Status |
+|---|---|---|
+| **M0** | Native x86-64 CLI: launch/attach, stop/continue, software and hardware breakpoints, `si`, GP and xstate registers, memory and maps, native x86 decode, listing-backed provenance, effect ledger, `caps` | wave 1 |
+| **M1** | Threads/exec/signals state machine, watchpoints (including AMD range masks), TUI, RSP client (QEMU x86/A64), `.kdbg` sidecar import, register/ABI descriptors, A64 decode | wave 2 |
+| **M2** | KTR trace store: chunks, codecs, indexes, LOD timeline, `seek/find/lastwrite` | wave 1 (core) / 2 |
+| **M3** | Reverse reference: single-step audit recorder, snapshots, QEMU TCG plugin + record/replay | wave 3 |
+| **M4** | Bare-metal KDP stubs for x86-64 (16/32/64 bring-up) and AArch64 QEMU virt; UART/COBS; RSP gateway | wave 2–3 |
+| **M5** | Runtime contract checking, Kscript VM, differential (x86 vs A64, RDNA2 vs RDNA3) | wave 3–4 |
+| **M6** | KHD hardware descriptions (RDNA2/3, a7xx); CPU/GPU correlation; rr-style native replay pilot (retired conditional branches) | wave 1 (KHD/PM4) / 4 |
+| **M7** | Wayland GUI, GPU provenance, SQTT/SPM/counter import, IBS/LBR perf views | wave 4–5 |
+| **M8** | ETM/ETE/PT imports, broader replay, more OS/probe backends, hardening | ongoing |
+
+## Wave 1 lanes (parallel, disjoint file ownership)
+
+| Lane | Branch | Owns | Delivers |
+|---|---|---|---|
+| A ptrace | `kdb/ptrace` | `tools/kdb/{main.asm,build.mk,core,target/linux,platform/linux}`, `tests/kdb/test_ptrace.sh`, fixtures | M0 CLI vertical slice |
+| B x86 decode | `kdb/x86dec` | `tools/kdb/arch/x86/`, `tests/kdb/test_x86dec.sh` | Native structured x86 16/32/64 decoder and formatter, checked against an objdump oracle |
+| C provenance | `kdb/provenance` | `src/` debug-info hook (`--kdbg`), `tools/kdb/provenance/`, `tests/kdb/test_provenance.sh` | Versioned `.kdbg` sidecar plus reader. Self-host fixed point preserved |
+| D privileged ISA | `kdb/privisa` | `src/x86_enc.asm`, `src/x86_dis.asm`, `src/a64_enc.asm`, `src/a64_dis.asm`, oracle tests | Encodings needed for bare-metal stubs |
+| E KHD + PM4 | `kdb/khd` | `tools/kdb/{desc,decode,descriptions}/`, `tests/kdb/test_khd.sh` | Declarative register/packet descriptions and offline PM4 type-3/4/7 decoder |
+| F trace store | `kdb/ktr` | `tools/kdb/trace/`, `tests/kdb/test_ktr.sh` | KTR v1 writer/reader, chunk index, crash-tail recovery, synthetic benchmark |
+
+Integration: each lane merges into `kdb`, and its worktree and branch are then deleted. `kdb` merges to `main` only with the owner's approval.
