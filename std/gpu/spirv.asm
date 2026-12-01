@@ -716,7 +716,7 @@ spv_pass0:
         ldr  w8, [x9, shir.ShaderIrOp.imm32]
 
         cbz w4, .p0_end             // SH_OP_END stops scan
-        cmp w4, shir.SH_OP_FMAX_IMM
+        cmp w4, shir.SH_OP_FMAAK
         b.hi .p0_fail
 
         // Track vreg bounds per opcode class
@@ -803,6 +803,8 @@ spv_pass0:
         b.eq .p0_ternary
         cmp w4, shir.SH_OP_CMP
         b.eq .p0_cmp_op
+        cmp w4, shir.SH_OP_FMAMK
+        b.hs .p0_fmak
         cmp w4, shir.SH_OP_FADD_IMM
         b.hs .p0_imm
         cmp w4, shir.SH_OP_DDX
@@ -841,6 +843,12 @@ spv_pass0:
         cmp w7, w26
         csel w26, w7, w26, hi
         b .p0_nx
+    .p0_fmak:
+        cmp w7, shir.VREG_MAX
+        b.hs .p0_fail
+        cmp w7, w26
+        csel w26, w7, w26, hi
+        b .p0_imm
     .p0_cmp_op:
         cmp w7, shir.VREG_MAX
         b.hs .p0_fail
@@ -2723,6 +2731,12 @@ spirv_lower_shader_ir:
         b.eq .op_fmin_imm
         cmp w4, shir.SH_OP_FMAX_IMM
         b.eq .op_fmax_imm
+        cmp w4, shir.SH_OP_FRSUB_IMM
+        b.eq .op_frsub_imm
+        cmp w4, shir.SH_OP_FMAMK
+        b.eq .op_fmamk
+        cmp w4, shir.SH_OP_FMAAK
+        b.eq .op_fmaak
         b .fail
 
     .op_mov_imm:
@@ -3829,6 +3843,114 @@ spirv_lower_shader_ir:
         ldr w2, [sp, 16]            // a_f32
         bl spv_emit_glsl2
         add sp, sp, 32
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_frsub_imm:
+        stp x15, xzr, [sp, -32]!    // [sp,0]=imm32
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 16]            // vA_f32
+        mov x0, x21
+        ldr w1, [sp, 0]
+        bl spv_intern_const
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        mov w3, w0                  // imm_f32 (lhs)
+        mov x0, x21
+        mov w1, spv.OP_FSUB
+        mov w2, ID_T_F32
+        ldr w4, [sp, 16]            // vA_f32 (rhs)
+        bl spv_emit_binop
+        add sp, sp, 32
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_U32
+        bl spv_bitcast
+        mov w2, w0
+        mov x0, x21
+        mov w1, w26
+        bl spv_store_vreg
+        b .op_nx
+
+    .op_fmamk:
+        mov w16, 0                  // 0 = vA*K + vC
+        b .do_spv_fmak
+    .op_fmaak:
+        mov w16, 1                  // 1 = vA*vB + K
+    .do_spv_fmak:
+        stp x16, x15, [sp, -48]!    // [sp,0]=kind, [sp,8]=imm32
+        str w14, [sp, 16]           // src1 vreg
+        mov x0, x21
+        mov w1, w27
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 20]            // a_f32
+        mov x0, x21
+        ldr w1, [sp, 16]
+        bl spv_load_vreg
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 24]            // s1_f32
+        mov x0, x21
+        ldr w1, [sp, 8]
+        bl spv_intern_const
+        mov w2, w0
+        mov x0, x21
+        mov w1, ID_T_F32
+        bl spv_bitcast
+        str w0, [sp, 28]            // k_f32
+        ldr w16, [sp, 0]
+        cbnz w16, .spv_fmaak_go
+        // fmamk: prod = a_f32 * k_f32; res = prod + s1_f32
+        mov x0, x21
+        mov w1, spv.OP_FMUL
+        mov w2, ID_T_F32
+        ldr w3, [sp, 20]
+        ldr w4, [sp, 28]
+        bl spv_emit_binop
+        mov w3, w0
+        mov x0, x21
+        mov w1, spv.OP_FADD
+        mov w2, ID_T_F32
+        ldr w4, [sp, 24]
+        bl spv_emit_binop
+        b .spv_fmak_st
+    .spv_fmaak_go:
+        // fmaak: prod = a_f32 * s1_f32; res = prod + k_f32
+        mov x0, x21
+        mov w1, spv.OP_FMUL
+        mov w2, ID_T_F32
+        ldr w3, [sp, 20]
+        ldr w4, [sp, 24]
+        bl spv_emit_binop
+        mov w3, w0
+        mov x0, x21
+        mov w1, spv.OP_FADD
+        mov w2, ID_T_F32
+        ldr w4, [sp, 28]
+        bl spv_emit_binop
+    .spv_fmak_st:
+        add sp, sp, 48
         mov w2, w0
         mov x0, x21
         mov w1, ID_T_U32

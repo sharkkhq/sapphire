@@ -98,6 +98,9 @@ SH_OP_FSUB_IMM         = 60
 SH_OP_FMUL_IMM         = 61
 SH_OP_FMIN_IMM         = 62
 SH_OP_FMAX_IMM         = 63
+SH_OP_FRSUB_IMM        = 64
+SH_OP_FMAMK            = 65
+SH_OP_FMAAK            = 66
 SH_MAX_SHARED_BYTES    = 32768
 
 SH_ALIAS_VREG = 0
@@ -2225,7 +2228,95 @@ parse_decl:
     ldr x1, [x22]
     add x1, x1, 2
     str x1, [x22]
-    // Parse arg0
+    // Parse arg0 (for fsub(imm, vA), arg0 may be an immediate literal -> SH_OP_FRSUB_IMM!)
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .bi_arg0_imm
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .bi_arg0_imm
+    mov x27, x0                 // arg0 = vreg
+    str xzr, [sp, 248]          // arg1 = 0
+    mov x25, 0                  // arg2 = 0
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    b .bi_after_arg0
+.bi_arg0_imm:
+    // Only fsub(imm, vA) -> SH_OP_FRSUB_IMM accepts an immediate as arg0
+    ldr x5, [sp, 200]
+    cmp x5, SH_OP_FSUB
+    b.ne .pd_line_err
+    mov x5, SH_OP_FRSUB_IMM
+    str x5, [sp, 200]
+    ldr x1, [x22]
+    mov x10, 0
+    mov x11, x1
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_MINUS
+    b.ne .bi0_chk_plus
+    movi w10, 0x80000000
+    add x11, x11, 1
+    b .bi0_chk_fl
+.bi0_chk_plus:
+    cmp x4, kyogre.TOK_PLUS
+    b.ne .bi0_chk_fl
+    add x11, x11, 1
+.bi0_chk_fl:
+    cmp x11, x21
+    b.ge .bi0_int
+    mov x0, x20
+    mov x1, x11
+    stp x10, x11, [sp, -16]!
+    bl lexer.tok_ptr
+    ldp x10, x11, [sp], 16
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_FLOAT
+    b.ne .bi0_int
+    ldr x0, [x0, kyogre.TK_TEXT]
+    mov x1, 1
+    stp x10, x11, [sp, -16]!
+    bl ieee.parse_float_bits
+    ldp x10, x11, [sp], 16
+    cbz x1, .pd_line_err
+    eor w0, w0, w10
+    mov w25, w0
+    add x11, x11, 1
+    str x11, [x22]
+    b .bi0_comma
+.bi0_int:
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x19
+    ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
+    bl sh_eval_const
+    cbz x2, .pd_line_err
+    mov x25, x0                 // imm32
+.bi0_comma:
+    ldr x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
     cmp x1, x21
     b.ge .pd_line_err
     mov x0, x20
@@ -2239,12 +2330,13 @@ parse_decl:
     bl resolve_vreg
     cmp x0, 0
     b.lt .pd_line_err
-    mov x27, x0                 // arg0
+    mov x27, x0                 // src0 = vA
     str xzr, [sp, 248]          // arg1 = 0
-    mov x25, 0                  // arg2 = 0
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
+    b .bi_rparen
+.bi_after_arg0:
     ldr x6, [sp, 240]
     cmp x6, 1
     b.eq .bi_rparen
@@ -2281,14 +2373,21 @@ parse_decl:
     b.eq .bi_rparen
     b .bi_arg2_parse
 .bi_arg1_imm:
-    // Immediate 2nd operand supported for fadd/fsub/fmul/fmin/fmax (op_id 18..22 -> 59..63)
+    // Immediate 2nd operand supported for fadd..fmax (18..22 -> 59..63) AND fma(vA, imm, vC) -> SH_OP_FMAMK (65)!
     ldr x5, [sp, 200]
+    cmp x5, SH_OP_FMA
+    b.eq .bi_arg1_fmamk
     cmp x5, SH_OP_FADD
     b.lo .pd_line_err
     cmp x5, SH_OP_FMAX
     b.hi .pd_line_err
     add x5, x5, (SH_OP_FADD_IMM - SH_OP_FADD)
     str x5, [sp, 200]
+    b .bi_arg1_parse_imm
+.bi_arg1_fmamk:
+    mov x5, SH_OP_FMAMK
+    str x5, [sp, 200]
+.bi_arg1_parse_imm:
     // Check optional [+-] TOK_FLOAT literal first, else integer/hex expression via sh_eval_const
     ldr x1, [x22]
     mov x10, 0                  // sign bit (0 or 0x80000000)
@@ -2326,8 +2425,7 @@ parse_decl:
     mov w25, w0
     add x11, x11, 1
     str x11, [x22]
-    str xzr, [sp, 248]
-    b .bi_rparen
+    b .bi_arg1_imm_done
 .bi_imm_int:
     mov x0, x20
     mov x1, x21
@@ -2340,10 +2438,15 @@ parse_decl:
     bl sh_eval_const
     cbz x2, .pd_line_err
     mov x25, x0                 // imm32 (u32 or f32 bits)
+.bi_arg1_imm_done:
+    ldr x5, [sp, 200]
+    cmp x5, SH_OP_FMAMK
+    b.eq .bi_fmamk_arg2
     str xzr, [sp, 248]          // arg1 = 0
     b .bi_rparen
-.bi_arg2_parse:
-    // Expect ',' + arg2 (fma)
+.bi_fmamk_arg2:
+    // Expect ',' + vC (stored in src1=[sp,248]; imm32 stays in x25!)
+    ldr x1, [x22]
     cmp x1, x21
     b.ge .pd_line_err
     mov x0, x20
@@ -2367,10 +2470,97 @@ parse_decl:
     bl resolve_vreg
     cmp x0, 0
     b.lt .pd_line_err
-    mov x25, x0                 // arg2
+    str x0, [sp, 248]           // src1 = vC
     ldr x1, [x22]
     add x1, x1, 1
     str x1, [x22]
+    b .bi_rparen
+.bi_arg2_parse:
+    // Expect ',' + arg2 (fma: vreg OR immediate -> SH_OP_FMAAK!)
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .pd_line_err
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    cmp x1, x21
+    b.ge .pd_line_err
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .bi_arg2_imm
+    ldr x2, [x0, kyogre.TK_TEXT]
+    ldr x0, [sp, 160]
+    ldr x1, [sp, 168]
+    bl resolve_vreg
+    cmp x0, 0
+    b.lt .bi_arg2_imm
+    mov x25, x0                 // arg2 = vreg
+    ldr x1, [x22]
+    add x1, x1, 1
+    str x1, [x22]
+    b .bi_rparen
+.bi_arg2_imm:
+    // Immediate 3rd arg only for fma(vA, vB, imm) -> SH_OP_FMAAK (66)!
+    ldr x5, [sp, 200]
+    cmp x5, SH_OP_FMA
+    b.ne .pd_line_err
+    mov x5, SH_OP_FMAAK
+    str x5, [sp, 200]
+    ldr x1, [x22]
+    mov x10, 0
+    mov x11, x1
+    mov x0, x20
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_MINUS
+    b.ne .bi2_chk_plus
+    movi w10, 0x80000000
+    add x11, x11, 1
+    b .bi2_chk_fl
+.bi2_chk_plus:
+    cmp x4, kyogre.TOK_PLUS
+    b.ne .bi2_chk_fl
+    add x11, x11, 1
+.bi2_chk_fl:
+    cmp x11, x21
+    b.ge .bi2_int
+    mov x0, x20
+    mov x1, x11
+    stp x10, x11, [sp, -16]!
+    bl lexer.tok_ptr
+    ldp x10, x11, [sp], 16
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_FLOAT
+    b.ne .bi2_int
+    ldr x0, [x0, kyogre.TK_TEXT]
+    mov x1, 1
+    stp x10, x11, [sp, -16]!
+    bl ieee.parse_float_bits
+    ldp x10, x11, [sp], 16
+    cbz x1, .pd_line_err
+    eor w0, w0, w10
+    mov w25, w0
+    add x11, x11, 1
+    str x11, [x22]
+    b .bi_rparen
+.bi2_int:
+    mov x0, x20
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x19
+    ldr x5, [sp, 88]
+    ldr x6, [sp, 160]
+    ldr x7, [sp, 168]
+    bl sh_eval_const
+    cbz x2, .pd_line_err
+    mov x25, x0                 // imm32
 .bi_rparen:
     ldr x1, [x22]
     cmp x1, x21

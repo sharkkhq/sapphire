@@ -688,14 +688,18 @@ record_slot_dispatch:
         lea r13, [rel g_active_pipe]
         mov [rsp + frame.disp + gt.GpuDispatch.pipeline_ptr], r13
 
-        // grid_x = (gpu_w + 7) >> 3, grid_y = (gpu_h + 7) >> 3, grid_z = 1
+        // grid_x = (gpu_w + local_x - 1) / local_x, grid_y = (gpu_h + local_y - 1) / local_y, grid_z = 1
+        mov ecx, [r13 + gt.GpuPipeline.local_x]
         mov eax, [rel g_swap + swap.GpuSwapchain.gpu_w]
-        add eax, 7
-        shr eax, 3
+        lea eax, [rax + rcx - 1]
+        xor edx, edx
+        div ecx
         mov [rsp + frame.disp + gt.GpuDispatch.grid_x], eax
+        mov ecx, [r13 + gt.GpuPipeline.local_y]
         mov eax, [rel g_swap + swap.GpuSwapchain.gpu_h]
-        add eax, 7
-        shr eax, 3
+        lea eax, [rax + rcx - 1]
+        xor edx, edx
+        div ecx
         mov [rsp + frame.disp + gt.GpuDispatch.grid_y], eax
         mov dword [rsp + frame.disp + gt.GpuDispatch.grid_z], 1
 

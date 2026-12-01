@@ -81,6 +81,8 @@ RDNA_VOP2_CNDMASK_B32  = 0x01
 RDNA_VOP2_ADD_F32      = 0x03
 RDNA_VOP2_SUB_F32      = 0x04
 RDNA_VOP2_SUBREV_F32   = 0x05       // vD = vsrc1 - src0 (for fsub_imm: vA - imm32!)
+RDNA_VOP2_FMAMK_F32    = 0x2c       // vD = src0 * lit32 + vsrc1 (identical GFX10 & GFX11!)
+RDNA_VOP2_FMAAK_F32    = 0x2d       // vD = src0 * vsrc1 + lit32 (identical GFX10 & GFX11!)
 RDNA_VOP2_MUL_F32      = 0x08
 RDNA_VOP2_MIN_F32      = 0x0f
 RDNA_VOP2_MAX_F32      = 0x10
@@ -688,6 +690,10 @@ rdna_lower_shader_ir_gen:
         b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_CMP
         b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_FMAMK
+        b.eq .ps_chk_s1
+        cmp w6, shir.SH_OP_FMAAK
+        b.eq .ps_chk_s1
         cmp w6, shir.SH_OP_ATOMIC_ADD_U32
         b.ne .ps_nx
     .ps_chk_s1:
@@ -1256,11 +1262,40 @@ rdna_lower_shader_ir_gen:
         mov w0, RDNA_VOP2_MAX_F32
         cmp w5, shir.SH_OP_FMAX_IMM
         b.eq .do_alu_lit
+        mov w0, RDNA_VOP2_SUB_F32
+        cmp w5, shir.SH_OP_FRSUB_IMM
+        b.eq .do_alu_lit
+        // Hardware 1-cycle FMA-with-literal VOP2: v_fmamk_f32 (0x2c) & v_fmaak_f32 (0x2d)
+        mov w0, RDNA_VOP2_FMAMK_F32
+        cmp w5, shir.SH_OP_FMAMK
+        b.eq .do_fmak
+        mov w0, RDNA_VOP2_FMAAK_F32
+        cmp w5, shir.SH_OP_FMAAK
+        b.eq .do_fmak
         cmp w5, shir.SH_OP_FNEG
         b.ne .c_fabs
         mov w0, RDNA_VOP2_XOR_B32
         movi w9, 0x80000000
         b .do_alu_lit
+    .do_fmak:
+        cmp w6, shir.VREG_MAX
+        b.hs .fail
+        cmp w7, shir.VREG_MAX
+        b.hs .fail
+        cmp w8, shir.VREG_MAX
+        b.hs .fail
+        mov w10, w9                 // preserve imm32
+        add w1, w6, RDNA_V0_BASE    // vD
+        add w2, w7, RDNA_V0_BASE
+        orr w2, w2, 0x100           // src0 = vA
+        add w3, w8, RDNA_V0_BASE    // vsrc1 = vC (fmamk) or vB (fmaak)
+        bl rdna_enc_vop2
+        mov w1, w0
+        mov w2, w10                 // lit32 K
+        add x0, sp, frame.out
+        bl rdna_push2
+        cbz x0, .fail
+        b .op_nx
     .c_fabs:
         cmp w5, shir.SH_OP_FABS
         b.ne .c_vop1_unary

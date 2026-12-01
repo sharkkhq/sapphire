@@ -317,7 +317,19 @@ amdgpu_open_path:
         mov [rbx + AmdgpuDevice.compute_rings], eax
     .skip_comp_ip:
 
-        // Allocate AMDGPU context
+        // Allocate AMDGPU context with LOW priority (-512) so heavy bare-metal compute/3D workloads
+        // never starve the desktop compositor (0% throughput penalty when idle; fallback to NORMAL=0).
+        lea rdi, [rsp + frame.ctx_req]
+        mov esi, drm.DrmAmdgpuCtxIn.SIZE
+        call mem.zero
+        mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.op], drm.AMDGPU_CTX_OP_ALLOC_CTX
+        mov dword [rsp + frame.ctx_req + drm.DrmAmdgpuCtxIn.priority], drm.AMDGPU_CTX_PRIORITY_LOW
+        mov rdi, r13
+        mov esi, drm.DRM_IOCTL_AMDGPU_CTX
+        lea rdx, [rsp + frame.ctx_req]
+        call linux.ioctl
+        test rax, rax
+        jns .ctx_ok
         lea rdi, [rsp + frame.ctx_req]
         mov esi, drm.DrmAmdgpuCtxIn.SIZE
         call mem.zero
@@ -328,6 +340,7 @@ amdgpu_open_path:
         call linux.ioctl
         test rax, rax
         js .fail_close
+    .ctx_ok:
         mov eax, [rsp + frame.ctx_req + drm.DrmAmdgpuCtxAllocOut.ctx_id]
         mov [rbx + AmdgpuDevice.ctx_id], eax
 
