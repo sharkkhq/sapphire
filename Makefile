@@ -86,5 +86,9 @@ install-desktop:
 	@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database ~/.local/share/applications || true
 
 clean:
-	rm -f kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
+	rm -f kdb kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
 	$(MAKE) -C bootstrap clean
+
+# kdb — pure-assembly debugger (tools/kdb). Built with the self-hosted assembler from src/.
+include tools/kdb/build.mk
+$(KDB_BIN) test-kdb advise-kdb: kyogre
