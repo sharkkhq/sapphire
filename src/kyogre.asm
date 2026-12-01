@@ -245,8 +245,12 @@ struct State
     pmap_old:        u64
     pmap_new:        u64
     pmap_len:        u64
+    kdbg_shaders:    u64
+    kdbg_shader_len: u64
+    kdbg_shader_cap: u64
+    kdbg_flc:        u64
 end
-assert State.SIZE == 872
+assert State.SIZE == 904
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -357,6 +361,10 @@ ST_KDBG_ELF        = State.kdbg_elf
 ST_PMAP_OLD        = State.pmap_old
 ST_PMAP_NEW        = State.pmap_new
 ST_PMAP_LEN        = State.pmap_len
+ST_KDBG_SHADERS    = State.kdbg_shaders
+ST_KDBG_SHLEN      = State.kdbg_shader_len
+ST_KDBG_SHCAP      = State.kdbg_shader_cap
+ST_KDBG_FLC        = State.kdbg_flc
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

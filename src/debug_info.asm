@@ -14,18 +14,23 @@ KDBG_FLG_GC_ENABLED    = 2
 KDBG_FLG_HAS_CONTRACTS = 4
 KDBG_FLG_HAS_FRAMES    = 8
 KDBG_FLG_HAS_RELOCS    = 16
+KDBG_FLG_HAS_SHADERS   = 32
 
 // Table kind IDs
-KDBG_TBL_STRINGS      = 1
-KDBG_TBL_FILES        = 2
-KDBG_TBL_REGIONS      = 3
-KDBG_TBL_EXPANSIONS   = 4
-KDBG_TBL_RANGES       = 5
-KDBG_TBL_RESERVATIONS = 6
-KDBG_TBL_SYMBOLS      = 7
-KDBG_TBL_CONTRACTS    = 8
-KDBG_TBL_FRAMES       = 9
-KDBG_TBL_SECTIONS     = 10
+KDBG_TBL_STRINGS        = 1
+KDBG_TBL_FILES          = 2
+KDBG_TBL_REGIONS        = 3
+KDBG_TBL_EXPANSIONS     = 4
+KDBG_TBL_RANGES         = 5
+KDBG_TBL_RESERVATIONS   = 6
+KDBG_TBL_SYMBOLS        = 7
+KDBG_TBL_CONTRACTS      = 8
+KDBG_TBL_FRAMES         = 9
+KDBG_TBL_SECTIONS       = 10
+KDBG_TBL_SHADERS        = 11
+KDBG_TBL_SHADER_RANGES  = 12
+KDBG_TBL_SHADER_REGS    = 13
+KDBG_TBL_SHADER_ORIGINS = 14
 
 // Fixed entry sizes
 KDBG_FILE_SZ     = 48
@@ -37,6 +42,10 @@ KDBG_SYM_SZ      = 56
 KDBG_CONTRACT_SZ = 96
 KDBG_FRAME_SZ    = 48
 KDBG_SECTION_SZ  = 48
+KDBG_SHADER_SZ   = 80
+KDBG_SHRANGE_SZ  = 48
+KDBG_SHREG_SZ    = 32
+KDBG_SHORIG_SZ   = 24
 
 // Expansion kinds
 EXP_NONE         = 0
@@ -100,6 +109,25 @@ ELFS_SHOFF    = 40
 ELFS_TOTLEN   = 48
 ELFS_RCNT     = 56
 ELFS_SIZE     = 64
+
+// RecShader (128 bytes, stored in ST_KDBG_SHADERS)
+RS_DATA_ITEM = 0
+RS_DECL      = 8
+RS_TARGET    = 16
+RS_PROV      = 24
+RS_EMIT_FILE = 32
+RS_EMIT_LINE = 40
+RS_EMIT_EXP  = 48
+RS_CODE_SIZE = 56
+RS_OP_COUNT  = 64
+RS_FULLREGS  = 72
+RS_CONSTVEC4 = 80
+RS_LOCAL_X   = 88
+RS_LOCAL_Y   = 96
+RS_LOCAL_Z   = 104
+RS_BSTACK    = 112
+RS_HOST_RNG  = 120
+RS_SIZE      = 128
 
 // Growable byte buffer (24 bytes): [0]=ptr, [8]=len, [16]=cap
 DB_PTR  = 0
@@ -1423,24 +1451,50 @@ find_line_cols:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
     str x21, [sp, 32]
+    mov x21, x0                 // file_id
     mov x19, x1                 // target line
     mov x20, x2                 // skip_label
+
+    // Check monotonic line cache [kdbg_flc] = {fid, line, ptr}
+    ldr x7, [x28, kyogre.ST_KDBG_FLC]
+    cbnz x7, .flc_chk_cache
+    mov x0, 24
+    bl sys.alloc
+    mov x7, x0
+    mov x4, -1
+    str x4, [x7, 0]
+    str xzr, [x7, 8]
+    str xzr, [x7, 16]
+    str x7, [x28, kyogre.ST_KDBG_FLC]
+.flc_chk_cache:
+    ldr x8, [x7, 0]             // cached fid
+    cmp x8, x21
+    b.ne .flc_from_start
+    ldr x5, [x7, 8]             // cached line
+    cmp x19, x5
+    b.lo .flc_from_start
+    ldr x4, [x7, 16]            // cached ptr
+    cbnz x4, .flc_seek
+.flc_from_start:
+    mov x0, x21
     bl core.mod_ptr
     ldr x4, [x0, kyogre.MOD_SRC]
     cbz x4, .flc_zret
-
-    // Scan to 1-based target line
     mov x5, 1                   // cur_line
 .flc_seek:
     cmp x5, x19
-    b.eq .flc_at
+    b.eq .flc_save_at
     ldrb w6, [x4], 1
     cbz w6, .flc_zret
     cmp w6, 10
     b.ne .flc_seek
     add x5, x5, 1
     b .flc_seek
-
+.flc_save_at:
+    ldr x7, [x28, kyogre.ST_KDBG_FLC]
+    str x21, [x7, 0]
+    str x5,  [x7, 8]
+    str x4,  [x7, 16]
 .flc_at:
     // x4 points to start of line. Find effective end before \n, \0, or // (outside quotes)
     mov x6, 0                   // i
@@ -1587,6 +1641,34 @@ emit_range_row:
 
     ldr x24, [x21, RR_STMT]     // Stmt* (may be 0 for ELF_META)
 
+    // If this is a shader STMT_DATA range, record its KDBG range index in matching RecShader
+    cbz x24, .err_hdr_emit
+    ldr x5, [x28, kyogre.ST_KDBG_SHLEN]
+    cbz x5, .err_hdr_emit
+    ldr x6, [x24, kyogre.SN_KIND]
+    cmp x6, kyogre.STMT_DATA
+    b.ne .err_hdr_emit
+    ldr x6, [x24, kyogre.SN_ARG2]   // DataItem*
+    ldr x7, [x28, kyogre.ST_KDBG_SHADERS]
+    mov x8, 0
+.err_sh_lp:
+    cmp x8, x5
+    b.ge .err_hdr_emit
+    lsl x9, x8, 7                   // * 128 (RS_SIZE)
+    add x9, x7, x9
+    ldr x10, [x9, RS_DATA_ITEM]
+    cmp x10, x6
+    b.ne .err_sh_nx
+    ldr x10, [x19, DB_LEN]
+    mov x11, KDBG_RANGE_SZ
+    udiv x10, x10, x11
+    str x10, [x9, RS_HOST_RNG]
+    b .err_hdr_emit
+.err_sh_nx:
+    add x8, x8, 1
+    b .err_sh_lp
+
+.err_hdr_emit:
     // 0x00 addr, 0x08 file_off, 0x10 size, 0x14 section_id
     mov x0, x19
     ldr x1, [x21, RR_ADDR]
@@ -1754,6 +1836,561 @@ emit_range_row:
     ret
 
 // ============================================================================
+// GPU Shader Provenance Recording & Table Serialization
+// ============================================================================
+
+// record_shader_emit(x0=data_item_ptr, x1=ShaderDecl*, x2=gpu_target_id, x3=ShaderMeta*,
+//                    x4=ShaderProvSink*, x5=emit_file, x6=emit_line, x7=emit_exp_id)
+align 4
+record_shader_emit:
+    ldr x9, [x28, kyogre.ST_KDBG_PATH]
+    cbz x9, .rse_noop
+    stp x29, x30, [sp, -96]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+
+    mov x19, x0                 // data_item_ptr
+    mov x20, x1                 // ShaderDecl*
+    mov x21, x2                 // gpu_target_id
+    mov x22, x3                 // ShaderMeta*
+    mov x23, x4                 // ShaderProvSink*
+    mov x24, x5                 // emit_file
+    mov x25, x6                 // emit_line
+    mov x26, x7                 // emit_exp_id
+
+    ldr x8, [x28, kyogre.ST_KDBG_SHADERS]
+    cbnz x8, .rse_chk_cap
+    mov x0, 32 * RS_SIZE
+    bl sys.alloc
+    str x0, [x28, kyogre.ST_KDBG_SHADERS]
+    str xzr, [x28, kyogre.ST_KDBG_SHLEN]
+    mov x1, 32
+    str x1, [x28, kyogre.ST_KDBG_SHCAP]
+    mov x8, x0
+    b .rse_write
+
+.rse_chk_cap:
+    ldr x9, [x28, kyogre.ST_KDBG_SHLEN]
+    ldr x10, [x28, kyogre.ST_KDBG_SHCAP]
+    cmp x9, x10
+    b.lt .rse_write
+    lsl x10, x10, 1
+    str x10, [x28, kyogre.ST_KDBG_SHCAP]
+    lsl x0, x10, 7              // * 128 (RS_SIZE)
+    bl sys.alloc
+    ldr x11, [x28, kyogre.ST_KDBG_SHADERS]
+    ldr x9, [x28, kyogre.ST_KDBG_SHLEN]
+    lsl x12, x9, 4              // qwords = len * 16
+    mov x13, 0
+.rse_cp:
+    cmp x13, x12
+    b.ge .rse_cpd
+    ldr x14, [x11, x13, lsl 3]
+    str x14, [x0, x13, lsl 3]
+    add x13, x13, 1
+    b .rse_cp
+.rse_cpd:
+    str x0, [x28, kyogre.ST_KDBG_SHADERS]
+    mov x8, x0
+
+.rse_write:
+    ldr x9, [x28, kyogre.ST_KDBG_SHLEN]
+    lsl x10, x9, 7
+    add x27, x8, x10            // RecShader*
+    add x9, x9, 1
+    str x9, [x28, kyogre.ST_KDBG_SHLEN]
+
+    str x19, [x27, RS_DATA_ITEM]
+    str x20, [x27, RS_DECL]
+    str x21, [x27, RS_TARGET]
+    str x23, [x27, RS_PROV]
+    str x24, [x27, RS_EMIT_FILE]
+    str x25, [x27, RS_EMIT_LINE]
+    str x26, [x27, RS_EMIT_EXP]
+    ldr x10, [x22, shdr.SMETA_SIZE]
+    str x10, [x27, RS_CODE_SIZE]
+    ldr x10, [x22, shdr.SMETA_OP_COUNT]
+    str x10, [x27, RS_OP_COUNT]
+    ldr x10, [x22, shdr.SMETA_FULLREGS]
+    str x10, [x27, RS_FULLREGS]
+    ldr x10, [x22, shdr.SMETA_CONSTVEC4S]
+    str x10, [x27, RS_CONSTVEC4]
+    ldr x10, [x22, shdr.SMETA_LOCAL_X]
+    str x10, [x27, RS_LOCAL_X]
+    ldr x10, [x22, shdr.SMETA_LOCAL_Y]
+    str x10, [x27, RS_LOCAL_Y]
+    ldr x10, [x22, shdr.SMETA_LOCAL_Z]
+    str x10, [x27, RS_LOCAL_Z]
+    ldr x10, [x22, shdr.SMETA_BSTACK]
+    str x10, [x27, RS_BSTACK]
+    mov w10, KDBG_NONE
+    str x10, [x27, RS_HOST_RNG]
+
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 96
+.rse_noop:
+    ret
+
+// build_gpu_tables(x0=sbuf*, x1=shbuf*, x2=shrbuf*, x3=shrgbuf*)
+//   -> x0=sh_cnt, x1=shr_cnt, x2=shrg_cnt
+align 4
+build_gpu_tables:
+    stp x29, x30, [sp, -224]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    // Locals:
+    // [sp,  88] = sbuf*, [sp, 96] = shbuf*, [sp, 104] = shrbuf*, [sp, 112] = shrgbuf*
+    // [sp, 120] = sh_cnt, [sp, 128] = shr_cnt, [sp, 136] = shrg_cnt
+    // [sp, 144] = decl_file_id, [sp, 152] = range_start, [sp, 160] = reg_start, [sp, 168] = i
+    // [sp, 176] = src_ptr (cursor at src_line), [sp, 184] = src_line (1-based)
+    // [sp, 192] = cache_line, [sp, 200] = cache_col, [sp, 208] = cache_ecol
+    str x0, [sp, 88]
+    str x1, [sp, 96]
+    str x2, [sp, 104]
+    str x3, [sp, 112]
+    str xzr, [sp, 120]
+    str xzr, [sp, 128]
+    str xzr, [sp, 136]
+    str xzr, [sp, 168]
+
+.bgt_lp:
+    ldr x19, [sp, 168]          // i
+    ldr x4, [x28, kyogre.ST_KDBG_SHLEN]
+    cmp x19, x4
+    b.ge .bgt_done
+    ldr x5, [x28, kyogre.ST_KDBG_SHADERS]
+    lsl x6, x19, 7
+    add x20, x5, x6             // x20 = RecShader*
+    ldr x6, [x20, RS_HOST_RNG]
+    mov w7, KDBG_NONE
+    cmp x6, x7
+    b.eq .bgt_nx                // skip GC-pruned / unplaced shader
+
+    ldr x21, [x20, RS_DECL]     // x21 = ShaderDecl*
+    ldr x22, [x20, RS_PROV]     // x22 = ShaderProvSink*
+
+    // Resolve decl_file_id and init O(file_size) line cursor for this shader
+    ldr x0, [x21, shdr.SD_FILE]
+    bl resolve_file_id
+    str x0, [sp, 144]           // decl_file_id
+    str xzr, [sp, 176]          // src_ptr = 0
+    mov x4, 1
+    str x4,  [sp, 184]          // src_line = 1
+    str xzr, [sp, 192]          // cache_line = 0
+    str xzr, [sp, 200]          // cache_col = 0
+    str xzr, [sp, 208]          // cache_ecol = 0
+    ldr x4, [x28, kyogre.ST_MOD_LEN]
+    cmp x0, x4
+    b.hs .bgt_src_done
+    bl core.mod_ptr
+    ldr x4, [x0, kyogre.MOD_SRC]
+    str x4, [sp, 176]
+.bgt_src_done:
+
+    // Record range_start & reg_start
+    ldr x4, [sp, 128]
+    str x4, [sp, 152]
+    ldr x4, [sp, 136]
+    str x4, [sp, 160]
+
+    // ---- Emit SHADER_RANGES for this shader ----
+    cbz x22, .bgt_regs
+    ldr x23, [x22, shir.ShaderProvSink.recs]
+    cbz x23, .bgt_regs
+    ldr x24, [x22, shir.ShaderProvSink.rec_cnt]
+    mov x25, 0                  // j = 0
+.bgt_rlp:
+    cmp x25, x24
+    b.ge .bgt_regs
+    add x26, x23, x25, lsl 4    // ShaderProvRec*
+    ldr w27, [x26, shir.ShaderProvRec.ir_op_idx]
+    mov w4, KDBG_NONE
+    cmp w27, w4
+    b.eq .bgt_r_gen
+    ldr x5, [x21, shdr.SD_OP_LEN]
+    cmp x27, x5
+    b.hs .bgt_r_gen
+    // Valid IR op -> resolve (file_id, line, col, end_col, exp_id) using monotonic line cursor
+    ldr x4, [sp, 144]           // file_id
+    ldr x5, [x21, shdr.SD_OP_LINES]
+    ldr w6, [x5, x27, lsl 2]    // target line
+    ldr x7, [sp, 192]           // cache_line
+    cmp x6, x7
+    b.ne .bgt_r_seek
+    ldr x0, [sp, 200]           // cache_col
+    ldr x1, [sp, 208]           // cache_ecol
+    b .bgt_r_have_cols
+.bgt_r_seek:
+    ldr x8, [sp, 176]           // src_ptr
+    cbz x8, .bgt_r_fallback
+    ldr x9, [sp, 184]           // src_line
+    cmp x6, x9
+    b.lo .bgt_r_fallback
+.bgt_r_adv:
+    cmp x9, x6
+    b.eq .bgt_r_at
+    ldrb w10, [x8], 1
+    cbz w10, .bgt_r_eof
+    cmp w10, 10
+    b.ne .bgt_r_adv
+    add x9, x9, 1
+    b .bgt_r_adv
+.bgt_r_eof:
+    mov x0, 0
+    mov x1, 0
+    b .bgt_r_cache
+.bgt_r_at:
+    str x8, [sp, 176]
+    str x9, [sp, 184]
+    // Compute 1-based col & end_col on line at x8 (trimming leading/trailing ws and // comments)
+    mov x10, 0                  // len
+.bgt_r_len:
+    ldrb w11, [x8, x10]
+    cbz w11, .bgt_r_ld
+    cmp w11, 10
+    b.eq .bgt_r_ld
+    cmp w11, 13
+    b.eq .bgt_r_ld
+    cmp w11, 47                 // '/'
+    b.ne .bgt_r_lnx
+    add x12, x10, 1
+    ldrb w12, [x8, x12]
+    cmp w12, 47
+    b.eq .bgt_r_ld
+.bgt_r_lnx:
+    add x10, x10, 1
+    b .bgt_r_len
+.bgt_r_ld:
+    // Trim trailing spaces/tabs
+.bgt_r_tr:
+    cbz x10, .bgt_r_eof
+    sub x12, x10, 1
+    ldrb w11, [x8, x12]
+    cmp w11, 32
+    b.eq .bgt_r_trd
+    cmp w11, 9
+    b.ne .bgt_r_st
+.bgt_r_trd:
+    sub x10, x10, 1
+    b .bgt_r_tr
+.bgt_r_st:
+    // Skip leading spaces/tabs
+    mov x12, 0
+.bgt_r_sk:
+    cmp x12, x10
+    b.ge .bgt_r_eof
+    ldrb w11, [x8, x12]
+    cmp w11, 32
+    b.eq .bgt_r_skn
+    cmp w11, 9
+    b.ne .bgt_r_got
+.bgt_r_skn:
+    add x12, x12, 1
+    b .bgt_r_sk
+.bgt_r_got:
+    add x0, x12, 1              // 1-based col
+    mov x1, x10                 // 1-based inclusive end_col
+    b .bgt_r_cache
+.bgt_r_fallback:
+    str x4, [sp, -16]!
+    str x6, [sp, 8]
+    mov x0, x4
+    mov x1, x6
+    mov x2, 0
+    bl find_line_cols
+    ldr x4, [sp, 0]
+    ldr x6, [sp, 8]
+    add sp, sp, 16
+.bgt_r_cache:
+    str x6, [sp, 192]
+    str x0, [sp, 200]
+    str x1, [sp, 208]
+.bgt_r_have_cols:
+    str x4, [sp, -32]!
+    str x6, [sp, 8]
+    str x0, [sp, 16]
+    str x1, [sp, 24]
+    ldr x19, [sp, 104 + 32]     // shrbuf*
+    mov x0, x19
+    ldr x1, [sp, 120 + 32]      // shader_id
+    bl db_u32                   // 0x00 shader_id
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderProvRec.byte_off]
+    bl db_u32                   // 0x04 byte_off
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderProvRec.byte_len]
+    bl db_u32                   // 0x08 byte_len
+    mov x0, x19
+    mov w1, w27
+    bl db_u32                   // 0x0C ir_op_idx
+    mov x0, x19
+    ldr x1, [sp, 0]             // file_id
+    bl db_u32                   // 0x10 file_id
+    mov x0, x19
+    ldr x1, [sp, 8]             // line
+    bl db_u32                   // 0x14 line
+    mov x0, x19
+    ldr x1, [sp, 16]            // col
+    bl db_u16                   // 0x18 col
+    mov x0, x19
+    ldr x1, [sp, 24]            // end_col
+    bl db_u16                   // 0x1A end_col
+    add sp, sp, 32
+    mov x0, x19
+    ldr x1, [x21, shdr.SD_EXP_ID]
+    bl db_u32                   // 0x1C exp_id
+    b .bgt_r_tail
+
+.bgt_r_gen:
+    ldr x19, [sp, 104]          // shrbuf*
+    mov x0, x19
+    ldr x1, [sp, 120]           // shader_id
+    bl db_u32                   // 0x00 shader_id
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderProvRec.byte_off]
+    bl db_u32                   // 0x04 byte_off
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderProvRec.byte_len]
+    bl db_u32                   // 0x08 byte_len
+    mov x0, x19
+    mov w1, KDBG_NONE
+    bl db_u32                   // 0x0C ir_op_idx
+    mov x0, x19
+    mov w1, KDBG_NONE
+    bl db_u32                   // 0x10 file_id
+    mov x0, x19
+    mov x1, 0
+    bl db_u32                   // 0x14 line
+    mov x0, x19
+    mov x1, 0
+    bl db_u16                   // 0x18 col
+    mov x0, x19
+    mov x1, 0
+    bl db_u16                   // 0x1A end_col
+    mov x0, x19
+    mov x1, 0
+    bl db_u32                   // 0x1C exp_id
+
+.bgt_r_tail:
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderProvRec.flags]
+    bl db_u32                   // 0x20 flags
+    mov x0, x19
+    mov x1, 0
+    bl db_u32                   // 0x24 origin_set_start
+    mov x0, x19
+    mov x1, 0
+    bl db_u32                   // 0x28 origin_set_count
+    mov x0, x19
+    mov x1, 0
+    bl db_u32                   // 0x2C reserved
+    ldr x4, [sp, 128]
+    add x4, x4, 1
+    str x4, [sp, 128]
+    add x25, x25, 1
+    b .bgt_rlp
+
+    // ---- Emit SHADER_REGS for this shader ----
+.bgt_regs:
+    cbz x22, .bgt_sh_row
+    ldr x23, [x22, shir.ShaderProvSink.regs]
+    cbz x23, .bgt_sh_row
+    ldr x24, [x22, shir.ShaderProvSink.reg_cnt]
+    mov x25, 0                  // k = 0
+.bgt_glp:
+    cmp x25, x24
+    b.ge .bgt_sh_row
+    add x26, x23, x25, lsl 4    // ShaderRegRec*
+
+    // Find optional alias_str for vreg in ShaderDecl.SD_ALIASES
+    mov x27, 0                  // alias_str = 0
+    ldrh w4, [x26, shir.ShaderRegRec.vreg]
+    mov w5, shir.SHREG_VREG_NONE
+    cmp w4, w5
+    b.eq .bgt_g_emit
+    ldr x6, [x21, shdr.SD_ALIASES]
+    ldr x7, [x21, shdr.SD_ALIAS_LEN]
+    mov x8, 0
+    mov x9, shdr.SA_SIZE
+.bgt_al_lp:
+    cmp x8, x7
+    b.ge .bgt_g_emit
+    madd x10, x8, x9, x6
+    ldr x11, [x10, shdr.SA_KIND]
+    cmp x11, shdr.SH_ALIAS_VREG
+    b.ne .bgt_al_nx
+    ldr x11, [x10, shdr.SA_INDEX]
+    cmp x11, x4
+    b.ne .bgt_al_nx
+    ldr x0, [sp, 88]            // sbuf*
+    ldr x1, [x10, shdr.SA_NAME]
+    bl str_intern
+    mov x27, x0
+    b .bgt_g_emit
+.bgt_al_nx:
+    add x8, x8, 1
+    b .bgt_al_lp
+
+.bgt_g_emit:
+    ldr x19, [sp, 112]          // shrgbuf*
+    mov x0, x19
+    ldr x1, [sp, 120]           // shader_id
+    bl db_u32                   // 0x00 shader_id
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderRegRec.start_off]
+    bl db_u32                   // 0x04 start_off
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderRegRec.end_off]
+    bl db_u32                   // 0x08 end_off
+    mov x0, x19
+    ldrh w1, [x26, shir.ShaderRegRec.vreg]
+    bl db_u16                   // 0x0C vreg
+    mov x0, x19
+    ldrb w1, [x26, shir.ShaderRegRec.hw_class]
+    bl db_u8                    // 0x0E hw_class
+    mov x0, x19
+    ldrb w1, [x26, shir.ShaderRegRec.flags]
+    bl db_u8                    // 0x0F flags
+    mov x0, x19
+    ldr w1, [x26, shir.ShaderRegRec.hw_reg]
+    bl db_u32                   // 0x10 hw_reg
+    mov x0, x19
+    mov x1, x27
+    bl db_u32                   // 0x14 alias_str
+    mov x0, x19
+    mov w1, KDBG_NONE
+    bl db_u32                   // 0x18 first_ir_op
+    mov x0, x19
+    mov w1, KDBG_NONE
+    bl db_u32                   // 0x1C last_ir_op
+    ldr x4, [sp, 136]
+    add x4, x4, 1
+    str x4, [sp, 136]
+    add x25, x25, 1
+    b .bgt_glp
+
+    // ---- Emit SHADERS row (80 bytes) ----
+.bgt_sh_row:
+    // Build qualified name "<mod_name>.<shader_name>"
+    ldr x0, [x21, shdr.SD_MOD]
+    bl core.mod_ptr
+    ldr x0, [x0, kyogre.MOD_NAME]
+    ldr x1, [x21, shdr.SD_NAME]
+    bl sys.str_join_dot
+    mov x1, x0
+    ldr x0, [sp, 88]            // sbuf*
+    bl str_intern
+    mov x25, x0                 // name_str
+
+    ldr x0, [x20, RS_EMIT_FILE]
+    bl resolve_file_id
+    mov x26, x0                 // emit_file_id
+
+    ldr x19, [sp, 96]           // shbuf*
+    mov x0, x19
+    ldr x1, [sp, 120]
+    bl db_u32                   // 0x00 shader_id
+    mov x0, x19
+    mov x1, x25
+    bl db_u32                   // 0x04 name_str
+    mov x0, x19
+    ldr x1, [x21, shdr.SD_MOD]
+    bl db_u32                   // 0x08 mod_id
+    mov x0, x19
+    mov x1, x26
+    bl db_u32                   // 0x0C emit_file_id
+    mov x0, x19
+    ldr x1, [x20, RS_EMIT_LINE]
+    bl db_u32                   // 0x10 emit_line
+    mov x0, x19
+    ldr x1, [x20, RS_EMIT_EXP]
+    bl db_u32                   // 0x14 emit_exp_id
+    mov x0, x19
+    ldr x1, [x20, RS_HOST_RNG]
+    bl db_u32                   // 0x18 host_range_idx
+    mov x0, x19
+    ldr w1, [x21, shdr.SD_STAGE]
+    bl db_u8                    // 0x1C stage
+    mov x0, x19
+    ldr x1, [x20, RS_TARGET]
+    bl db_u8                    // 0x1D gpu_target
+    mov x0, x19
+    mov x1, 0
+    bl db_u16                   // 0x1E flags
+    mov x0, x19
+    ldr x1, [x20, RS_CODE_SIZE]
+    bl db_u32                   // 0x20 code_size
+    mov x0, x19
+    ldr x1, [x20, RS_OP_COUNT]
+    bl db_u32                   // 0x24 op_count
+    mov x0, x19
+    ldr x1, [x20, RS_FULLREGS]
+    bl db_u32                   // 0x28 full_regs
+    mov x0, x19
+    ldr x1, [x20, RS_CONSTVEC4]
+    bl db_u32                   // 0x2C const_vec4s
+    mov x0, x19
+    ldr x1, [x20, RS_LOCAL_X]
+    bl db_u32                   // 0x30 local_x
+    mov x0, x19
+    ldr x1, [x20, RS_LOCAL_Y]
+    bl db_u32                   // 0x34 local_y
+    mov x0, x19
+    ldr x1, [x20, RS_LOCAL_Z]
+    bl db_u32                   // 0x38 local_z
+    mov x0, x19
+    ldr x1, [sp, 152]           // range_start
+    bl db_u32                   // 0x3C range_start
+    mov x0, x19
+    ldr x4, [sp, 128]
+    ldr x5, [sp, 152]
+    sub x1, x4, x5              // range_count
+    bl db_u32                   // 0x40 range_count
+    mov x0, x19
+    ldr x1, [sp, 160]           // reg_start
+    bl db_u32                   // 0x44 reg_start
+    mov x0, x19
+    ldr x4, [sp, 136]
+    ldr x5, [sp, 160]
+    sub x1, x4, x5              // reg_count
+    bl db_u32                   // 0x48 reg_count
+    mov x0, x19
+    ldr x1, [x20, RS_BSTACK]
+    bl db_u32                   // 0x4C branch_stack
+
+    ldr x4, [sp, 120]
+    add x4, x4, 1
+    str x4, [sp, 120]
+
+.bgt_nx:
+    ldr x4, [sp, 168]
+    add x4, x4, 1
+    str x4, [sp, 168]
+    b .bgt_lp
+
+.bgt_done:
+    ldr x0, [sp, 120]
+    ldr x1, [sp, 128]
+    ldr x2, [sp, 136]
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 224
+    ret
+
+// ============================================================================
 // Main Serializer: write_kdbg_file() -> x0=err (0=ok, nonzero=error)
 // Runs BEFORE --expand/--list/--map while ST_OUT_BUF holds exact emitted binary.
 // ============================================================================
@@ -1791,7 +2428,7 @@ write_kdbg_file:
     stp x23, x24, [sp, 48]
     stp x25, x26, [sp, 64]
     str x27, [sp, 80]
-    sub sp, sp, 560
+    sub sp, sp, 656
 
     // Ensure expansion table has root sentinel
     bl ensure_exp_init
@@ -1834,12 +2471,24 @@ write_kdbg_file:
     add x0, sp, 240
     mov x1, 65536
     bl db_init
+    add x0, sp, 560             // shbuf (SHADERS)
+    mov x1, 1024
+    bl db_init
+    add x0, sp, 584             // shrbuf (SHADER_RANGES)
+    mov x1, 4096
+    bl db_init
+    add x0, sp, 608             // shrgbuf (SHADER_REGS)
+    mov x1, 2048
+    bl db_init
 
     str xzr, [sp, 312]          // sym_cnt
     str xzr, [sp, 320]          // rng_cnt
     str xzr, [sp, 328]          // rsv_cnt
     str xzr, [sp, 336]          // sec_cnt
     str xzr, [sp, 344]          // hdr_flags
+    str xzr, [sp, 632]          // sh_cnt
+    str xzr, [sp, 640]          // shr_cnt
+    str xzr, [sp, 648]          // shrg_cnt
 
     // 1. Compute SHA-256 of emitted binary image ST_OUT_BUF[0..ST_OUT_LEN)
     ldr x0, [x28, kyogre.ST_OUT_BUF]
@@ -2937,6 +3586,21 @@ write_kdbg_file:
 .wk_rvd:
     str x20, [sp, 328]          // rsv_cnt
 
+    // 8b. Build optional GPU shader provenance tables (SHADERS, SHADER_RANGES, SHADER_REGS)
+    add x0, sp, 0
+    add x1, sp, 560
+    add x2, sp, 584
+    add x3, sp, 608
+    bl build_gpu_tables
+    str x0, [sp, 632]           // sh_cnt
+    str x1, [sp, 640]           // shr_cnt
+    str x2, [sp, 648]           // shrg_cnt
+    cbz x0, .wk_no_sh_flg
+    ldr x5, [sp, 344]
+    orr x5, x5, KDBG_FLG_HAS_SHADERS
+    str x5, [sp, 344]
+.wk_no_sh_flg:
+
     // 9. Assemble final KDBG file in outbuf ([sp+240])
     ldr x4, [x28, kyogre.ST_GC_ENABLED]
     cbz x4, .wk_no_gc
@@ -2946,7 +3610,7 @@ write_kdbg_file:
 .wk_no_gc:
 
     // Count tables: 6 required (STRINGS, FILES, REGIONS, EXPANSIONS, RANGES, SYMBOLS)
-    // + optional RESERVATIONS, CONTRACTS, FRAMES, SECTIONS if non-empty
+    // + optional RESERVATIONS, CONTRACTS, FRAMES, SECTIONS, SHADERS, SHADER_RANGES, SHADER_REGS
     mov x19, 6                  // table_count
     ldr x4, [sp, 328]           // rsv_cnt
     cbz x4, .wk_tc1
@@ -2964,6 +3628,18 @@ write_kdbg_file:
     cbz x4, .wk_tc4
     add x19, x19, 1
 .wk_tc4:
+    ldr x4, [sp, 632]           // sh_cnt
+    cbz x4, .wk_tc5
+    add x19, x19, 1
+.wk_tc5:
+    ldr x4, [sp, 640]           // shr_cnt
+    cbz x4, .wk_tc6
+    add x19, x19, 1
+.wk_tc6:
+    ldr x4, [sp, 648]           // shrg_cnt
+    cbz x4, .wk_tc7
+    add x19, x19, 1
+.wk_tc7:
 
     // Write 80-byte header
     add x0, sp, 240
@@ -3117,12 +3793,48 @@ write_kdbg_file:
 .wk_d_sc:
     // 10. SECTIONS (optional)
     ldr x4, [sp, 336]
-    cbz x4, .wk_pay
+    cbz x4, .wk_d_sh
     add x0, sp, 240
     mov x1, KDBG_TBL_SECTIONS
     mov x2, x20
     ldr x3, [sp, 216 + DB_LEN]
     mov x5, KDBG_SECTION_SZ
+    bl emit_dir_entry
+    mov x20, x0
+
+.wk_d_sh:
+    // 11. SHADERS (optional)
+    ldr x4, [sp, 632]
+    cbz x4, .wk_d_shr
+    add x0, sp, 240
+    mov x1, KDBG_TBL_SHADERS
+    mov x2, x20
+    ldr x3, [sp, 560 + DB_LEN]
+    mov x5, KDBG_SHADER_SZ
+    bl emit_dir_entry
+    mov x20, x0
+
+.wk_d_shr:
+    // 12. SHADER_RANGES (optional)
+    ldr x4, [sp, 640]
+    cbz x4, .wk_d_shrg
+    add x0, sp, 240
+    mov x1, KDBG_TBL_SHADER_RANGES
+    mov x2, x20
+    ldr x3, [sp, 584 + DB_LEN]
+    mov x5, KDBG_SHRANGE_SZ
+    bl emit_dir_entry
+    mov x20, x0
+
+.wk_d_shrg:
+    // 13. SHADER_REGS (optional)
+    ldr x4, [sp, 648]
+    cbz x4, .wk_pay
+    add x0, sp, 240
+    mov x1, KDBG_TBL_SHADER_REGS
+    mov x2, x20
+    ldr x3, [sp, 608 + DB_LEN]
+    mov x5, KDBG_SHREG_SZ
     bl emit_dir_entry
     mov x20, x0
 
@@ -3201,10 +3913,40 @@ write_kdbg_file:
 
 .wk_p_sc:
     ldr x4, [sp, 336]
-    cbz x4, .wk_fin
+    cbz x4, .wk_p_sh
     add x0, sp, 240
     ldr x1, [sp, 216 + DB_PTR]
     ldr x2, [sp, 216 + DB_LEN]
+    bl db_bytes
+    add x0, sp, 240
+    bl db_align8
+
+.wk_p_sh:
+    ldr x4, [sp, 632]
+    cbz x4, .wk_p_shr
+    add x0, sp, 240
+    ldr x1, [sp, 560 + DB_PTR]
+    ldr x2, [sp, 560 + DB_LEN]
+    bl db_bytes
+    add x0, sp, 240
+    bl db_align8
+
+.wk_p_shr:
+    ldr x4, [sp, 640]
+    cbz x4, .wk_p_shrg
+    add x0, sp, 240
+    ldr x1, [sp, 584 + DB_PTR]
+    ldr x2, [sp, 584 + DB_LEN]
+    bl db_bytes
+    add x0, sp, 240
+    bl db_align8
+
+.wk_p_shrg:
+    ldr x4, [sp, 648]
+    cbz x4, .wk_fin
+    add x0, sp, 240
+    ldr x1, [sp, 608 + DB_PTR]
+    ldr x2, [sp, 608 + DB_LEN]
     bl db_bytes
     add x0, sp, 240
     bl db_align8
@@ -3219,7 +3961,7 @@ write_kdbg_file:
     ldr x0, [x28, kyogre.ST_KDBG_PATH]
     bl sys.write_file
 
-    add sp, sp, 560
+    add sp, sp, 656
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
