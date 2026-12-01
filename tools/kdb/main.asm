@@ -9187,11 +9187,7 @@ contract cmd_gpu
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-<<<<<<< HEAD
-    stack_max 10240
-=======
     stack_max 10256
->>>>>>> kdb
     stack_net 0
 end
 cmd_gpu:
