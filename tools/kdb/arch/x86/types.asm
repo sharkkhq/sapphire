@@ -33,8 +33,9 @@ MAP_1B      = 0         // Primary 1-byte opcode map
 MAP_0F      = 1         // 2-byte 0F escape map
 MAP_0F38    = 2         // 3-byte 0F 38 escape map
 MAP_0F3A    = 3         // 3-byte 0F 3A escape map
-MAP_EVEX_M5 = 5         // EVEX map 5
-MAP_EVEX_M6 = 6         // EVEX map 6
+MAP_3DNOW   = 4         // 3DNow! 0F 0F suffix-opcode map
+MAP_EVEX_M5 = 5         // EVEX map 5 (AVX512-FP16)
+MAP_EVEX_M6 = 6         // EVEX map 6 (AVX512-FP16)
 MAP_X87     = 7         // x87 FPU D8..DF escape map
 
 // ---- Prefix & Decode Flags (X86Insn.prefixes) ----
@@ -92,6 +93,7 @@ RC_MM    = 9            // 64-bit MM0..MM7
 RC_ST    = 10           // 80-bit x87 ST(0)..ST(7)
 RC_K     = 11           // AVX-512 opmask K0..K7
 RC_RIP   = 12           // RIP / EIP
+RC_TMM   = 13           // AMX tile registers TMM0..TMM7
 
 // ---- Memory Operand Special Base/Index Sentinels ----
 REG_NONE = 0xFF
@@ -168,8 +170,44 @@ DK_NORMAL  = 1
 DK_GROUP   = 2
 DK_PP      = 3
 DK_VEX_PP  = 4
-DK_MODE    = 5
-DK_SPECIAL = 6
+DK_MODE     = 5
+DK_SPECIAL  = 6
+DK_EVEX_PPW = 7         // EVEX (pp*2 + W) 8-entry dispatch table
+
+// ---- EVEX Tuple Types (OpDesc bits 48..51) for disp8*N scaling ----
+TUP_NONE    = 0         // No scaling (N=1)
+TUP_FV      = 1         // Full Vector: bcast ? elem : VL
+TUP_HV      = 2         // Half Vector: bcast ? elem : VL/2
+TUP_FVM     = 3         // Full Vector Mem: VL
+TUP_T1S     = 4         // Tuple1 Scalar: elem (2/4/8)
+TUP_T1S8    = 5         // Tuple1 Scalar 8-bit: 1
+TUP_T1S16   = 6         // Tuple1 Scalar 16-bit: 2
+TUP_T1F32   = 7         // Tuple1 Fixed 32-bit: 4
+TUP_T1F64   = 8         // Tuple1 Fixed 64-bit: 8
+TUP_T2      = 9         // Tuple2: W ? 16 : 8
+TUP_T4      = 10        // Tuple4: W ? 32 : 16
+TUP_T8      = 11        // Tuple8: 32
+TUP_HVM     = 12        // Half Mem: VL/2
+TUP_QVM     = 13        // Quarter Mem: VL/4
+TUP_OVM     = 14        // Eighth Mem: VL/8
+TUP_M128    = 15        // Mem128: 16 (or MOVDDUP if EV_MOVDDUP set)
+
+// ---- EVEX Flags (OpDesc bits 52..59) ----
+EV_BCAST    = 0x01      // bit 52: supports memory broadcast {1toN}
+EV_ER       = 0x02      // bit 53: supports embedded rounding {rn/rd/ru/rz-sae}
+EV_SAE      = 0x04      // bit 54: supports {sae}
+EV_FP16     = 0x08      // bit 55: 16-bit element size (FP16/BF16/word)
+EV_MOVDDUP  = 0x10      // bit 56: MOVDDUP tuple (VL=128->8, 256->32, 512->64)
+EV_ELEM64   = 0x20      // bit 57: fixed 64-bit element size regardless of W
+EV_ELEM32   = 0x40      // bit 58: fixed 32-bit element size regardless of W
+
+// ---- EVEX Rounding / SAE Mode (X86Insn.evex_rc) ----
+EVEX_RC_NONE = 0
+EVEX_RC_SAE  = 1        // {sae}
+EVEX_RC_RN   = 2        // {rn-sae}
+EVEX_RC_RD   = 3        // {rd-sae}
+EVEX_RC_RU   = 4        // {ru-sae}
+EVEX_RC_RZ   = 5        // {rz-sae}
 
 // ---- OpDesc Extra Flags (OpDesc bits 40..47) ----
 EX_MODRM    = 0x01      // Has ModRM byte
@@ -245,7 +283,8 @@ struct X86Insn
     mem_rw:        u8   // ACC_* for memory operand
     cc:            u8   // Condition code (0..15) or 0xFF if none
     mnemonic:      u16  // Mnemonic ID (0 = none/unknown)
-    pad0:          u16
+    evex_rc:       u8   // EVEX_RC_* (0=none, 1=sae, 2=rn, 3=rd, 4=ru, 5=rz)
+    evex_bcast:    u8   // EVEX broadcast factor N (0=none, else 2/4/8/16/32)
     feature:       u32  // FEAT_* bitmask
     flags_read:    u32  // RFL_* bitmask
     flags_written: u32  // RFL_* bitmask
