@@ -2311,7 +2311,13 @@ class Lowerer:
             regs = [self.select_reg(ok, self.b_op('fsub', self.b_op('fmul', eta, ir), self.b_op('fmul', fac, nr)), z) for ir, nr in zip(I.regs, N.regs)]
             return Val(I.ty, regs=regs)
         if name in ('dFdx', 'dFdy', 'fwidth'):
-            # Pixel-scale derivative estimate from actual viewport resolution (2.0 / min(res.x, res.y))
+            if self.stage == 'fragment':
+                if name == 'dFdx':
+                    return self._vec_map1(args[0], lambda r: self.u_op('ddx', r))
+                if name == 'dFdy':
+                    return self._vec_map1(args[0], lambda r: self.u_op('ddy', r))
+                return self._vec_map1(args[0], lambda r: self.b_op('fadd', self.u_op('fabs', self.u_op('ddx', r)), self.u_op('fabs', self.u_op('ddy', r))))
+            # Compute stage fallback: pixel-scale derivative estimate from actual viewport resolution
             px = self.fdiv_op(self.const_f(2.0), self.b_op('fmin', self.u_res.regs[0], self.u_res.regs[1]))
             return Val(args[0].ty, regs=[px] * len(args[0].regs))
         if name == 'floatBitsToUint':
@@ -2492,10 +2498,18 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     # Also extend if a reg is defined inside an `if`/`else` and also defined/used outside (already covered by first_def..last_use!)
     intervals = sorted(((first_def[r], last_use[r], r) for r in first_def), key=lambda x: (x[0], x[1]))
 
-    # Reserve hardware output/scratch slots for VS (v4..v19 outputs) & FS (v0..v3 outputs, v4..v7 sample2d scratch)
+    # Reserve hardware output/scratch slots for VS (v4..v19 outputs, v20..v23 sample2d scratch if used)
+    # and FS (v0..v3 outputs, v4..v7 sample2d scratch)
     min_phys = 0
-    if stage == 'vertex': min_phys = 20
-    elif stage == 'fragment': min_phys = 8
+    tex_scr_base = 4
+    if stage == 'vertex':
+        if used_tex:
+            tex_scr_base = 20
+            min_phys = 24
+        else:
+            min_phys = 20
+    elif stage == 'fragment':
+        min_phys = 8
 
     # Pass 1: linear-scan register allocation; Pass 2: exact interference-free interval coloring for spilled regs!
     def try_alloc(max_phys: int) -> Tuple[Dict[int, int], Dict[int, int], int]:
@@ -2646,6 +2660,7 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
         'fneg': 'fneg', 'fabs': 'fabs', 'frcp': 'frcp', 'frsq': 'frsq',
         'fsqrt': 'fsqrt', 'ffloor': 'ffloor', 'fsin': 'fsin', 'fcos': 'fcos',
         'fexp2': 'fexp2', 'flog2': 'flog2', 'ffract': 'ffract',
+        'ddx': 'ddx', 'ddy': 'ddy',
         'u2f': 'u32_to_f32', 'f2u': 'f32_to_u32', 's2f': 's32_to_f32', 'f2s': 'f32_to_s32',
     }
     BOP_SYM = {'add': '+', 'sub': '-', 'mul': '*', 'and': '&', 'or': '|', 'xor': '^'}
@@ -2674,12 +2689,13 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
         elif k == 'sample2d':
             pu = load_src(op[6], 1)
             pv = load_src(op[7], 2)
-            # Sample into reserved consecutive v4..v7, then move into allocated destinations
-            emit_ln(f"(v4, v5, v6, v7) = sample2d(tex{op[5]}, v{pu}, v{pv})")
+            # Sample into reserved consecutive scratch regs (FS: v4..v7, VS: v20..v23), then move into destinations
+            tb = tex_scr_base
+            emit_ln(f"(v{tb}, v{tb+1}, v{tb+2}, v{tb+3}) = sample2d(tex{op[5]}, v{pu}, v{pv})")
             for ci in range(4):
                 pd, so = dst_reg(op[1 + ci])
-                if pd != 4 + ci:
-                    emit_ln(f"v{pd} = v{4 + ci}")
+                if pd != tb + ci:
+                    emit_ln(f"v{pd} = v{tb + ci}")
                 store_dst(pd, so)
         elif k == 'pin_out':
             ps = load_src(op[2], 1)
@@ -3293,13 +3309,17 @@ def main():
             'vfx_animated/lib/10_summoning_circle_ascension_pillar.glsl',
             'vfx_stylized/lib/04_violet_void_blackhole_pull.glsl',
             'vfx_stylized/lib/09_jade_wind_tornado_ribbons.glsl',
+            'liquids/lib/01_impact_splash_crown.glsl',
             'liquids/lib/02_expanding_capillary_wave_packet.glsl',
             'liquids/lib/11_draining_vortex_funnel.glsl',
+            'liquids/lib/12_deep_water_swell.glsl',
             'liquids/lib/14_rain_rings_on_a_pond.glsl',
+            'animal/lib/04_ridged_butterfly_wing_scales.glsl',
             'animal/lib/13_fish_scales.glsl',
             'animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl',
             'optics/lib/01_fresnel_lens_grooves.glsl',
             'deformation/lib/02_folding_bellows.glsl',
+            'minerals/lib/02_quartz_points_lining_a_geode.glsl',
             'minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl',
             'metals/lib/01_radial_turned_brushed_aluminum.glsl',
         ]
@@ -3361,10 +3381,11 @@ def main():
             except Exception:
                 continue
 
-        # Emit manifest.json (8 real 3D VFX.LAB presets first, followed by all glsl-studies exhibits!)
+        # Emit manifest.json (12 real 3D VFX.LAB presets first, followed by all glsl-studies exhibits!)
         import json
         vfxlab_names = ['Arcane Comet', 'Crescent Slash', 'Flame Pillar', 'Thunder Strike',
-                        'Rift Portal', 'Toon Blast', 'Frost Nova', 'Black Hole']
+                        'Rift Portal', 'Toon Blast', 'Frost Nova', 'Black Hole',
+                        'Mending Aura', 'Nova Beam', 'Meteor Strike', 'Hex Barrier']
         manifest = [
             {'index': i, 'slug': 'vfxlab_' + str(i), 'title': 'VFX.LAB: ' + nm, 'is_3d': True, 'source': 'vfx.lab', 'rel_path': nm}
             for i, nm in enumerate(vfxlab_names)

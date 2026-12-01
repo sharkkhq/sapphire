@@ -28,6 +28,10 @@ const SELECTED = [
   'Toon Blast',
   'Frost Nova',
   'Black Hole',
+  'Mending Aura',
+  'Nova Beam',
+  'Meteor Strike',
+  'Hex Barrier',
 ];
 
 const NOISE_TYPES = ['clouds', 'flames', 'cells', 'sigil', 'none', 'streaks', 'waves', 'dots', 'image'];
@@ -112,10 +116,10 @@ const norm3 = a => { const l = len3(a); return l > 1e-8 ? [a[0] / l, a[1] / l, a
 function eulerRot(v, deg) {
   const rx = deg[0] * Math.PI / 180, ry = deg[1] * Math.PI / 180, rz = deg[2] * Math.PI / 180;
   let [x, y, z] = v;
-  // XYZ Euler matching Three.js default
-  if (rx) { const c = Math.cos(rx), s = Math.sin(rx); [y, z] = [y * c - z * s, y * s + z * c]; }
-  if (ry) { const c = Math.cos(ry), s = Math.sin(ry); [x, z] = [x * c + z * s, -x * s + z * c]; }
+  // Exact Three.js Euler('XYZ'): M = Rx(rx) * Ry(ry) * Rz(rz) -> apply Rz, then Ry, then Rx!
   if (rz) { const c = Math.cos(rz), s = Math.sin(rz); [x, y] = [x * c - y * s, x * s + y * c]; }
+  if (ry) { const c = Math.cos(ry), s = Math.sin(ry); [x, z] = [x * c + z * s, -x * s + z * c]; }
+  if (rx) { const c = Math.cos(rx), s = Math.sin(rx); [y, z] = [y * c - z * s, y * s + z * c]; }
   return [x, y, z];
 }
 
@@ -402,6 +406,23 @@ function getPrimMesh(l) {
   return meshCache.get(key);
 }
 
+// Exact Three.js occGeo() from vfx.lab-main/js/engine.js: radius 0.5, translated +0.5 in Y!
+function buildOccMesh(shape) {
+  if (shape === 'cylinder') {
+    return makeSurfGeo((u, v) => [Math.cos(u * TAU) * 0.5, v, Math.sin(u * TAU) * 0.5], 32, 8);
+  }
+  return makeSurfGeo((u, v) => {
+    const s = Math.sin(v * Math.PI) * 0.5;
+    return [Math.cos(u * TAU) * s, 0.5 - Math.cos(v * Math.PI) * 0.5, Math.sin(u * TAU) * s];
+  }, 28, 14);
+}
+
+function getOccMesh(shape) {
+  const key = 'occ|' + (shape || 'sphere');
+  if (!meshCache.has(key)) meshCache.set(key, pushMesh(buildOccMesh(shape || 'sphere')));
+  return meshCache.get(key);
+}
+
 function pushRamp(bytes) {
   const idx = rampBytes.length / 512;
   for (let i = 0; i < bytes.length; i++) rampBytes.push(bytes[i]);
@@ -418,7 +439,9 @@ for (const wantName of SELECTED) {
   for (const po of proj.paths) pathMap.set(po.id, buildPath(po));
 
   const firstLayer = layersOut.length;
-  for (const l of proj.layers) {
+  // Sort occluders FIRST (matching Three.js opaque depth-writing pass before translucent layers!)
+  const orderedLayers = proj.layers.slice().sort((a, b) => (a.type === 'occluder' ? 0 : 1) - (b.type === 'occluder' ? 0 : 1));
+  for (const l of orderedLayers) {
     if (!l.visible) continue;
     if (!['mesh', 'ribbon', 'particles', 'occluder'].includes(l.type)) continue;
     if (l.type === 'occluder' && (l.ghost || l.shape === 'floor')) continue;
@@ -438,7 +461,7 @@ for (const wantName of SELECTED) {
       if (geo && geo.idxs.length > 0) m = pushMesh(geo);
     } else if (l.type === 'occluder') {
       kind = 3;
-      m = getPrimMesh({ prim: l.shape || 'sphere', inner: 0, taper: 1 });
+      m = getOccMesh(l.shape || 'sphere');
     }
     if (!m || m.idxCount === 0) continue;
 

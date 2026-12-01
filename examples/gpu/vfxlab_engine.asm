@@ -22,9 +22,9 @@ import "../../std/gpu/backend.asm" as gpu
 import "aquarium_shaders/vfxlab_shaders.asm" as vsh
 import "aquarium_shaders/vfxlab_data.asm" as vdat
 
-VFX_MAX_LAYERS_FRAME = 16
+VFX_MAX_LAYERS_FRAME = 24
 VFX_UBO_STRIDE       = 256          // 64 scalar uniforms (u0..u63) per draw (power of 2: shl 8)
-VFX_SLAB_BYTES       = 36 * 1024 * 1024  // 36 MiB GPU slab: Z32 + RGBA16F HDR + 4 bloom mips + meshes + ramps + UBOs
+VFX_SLAB_BYTES       = 48 * 1024 * 1024  // 48 MiB GPU slab: Z32 + RGBA16F HDR + 4 bloom mips + 12-preset meshes + ramps + UBOs
 VFX_TEX_SLOT_SIZE    = 48           // GFX10.3 AmdGfxTexSlot (32B T# + 16B S#)
 VFX_Z_CLEAR          = 0x3f800000   // 1.0f
 VFX_LAYER_PASS_FLAGS = gt.GPU_PASS_NO_CLEAR_STATE | gt.GPU_PASS_NO_FLUSH | gt.GPU_PASS_BLEND_PREMUL | gt.GPU_PASS_DEPTH_NO_WRITE
@@ -379,68 +379,69 @@ vfx_build_model:
         movss [rsp + frame.srz], xmm0
         movss [rsp + frame.crz], xmm1
 
-        // Full 3-axis R = Rz(rz) * Ry(ry) * Rx(rx) * S(sx, sy, sz)
-        // r00 = crz*cry,                   r10 = srz*cry,                   r20 = -sry
-        // r01 = crz*sry*srx - srz*crx,     r11 = srz*sry*srx + crz*crx,     r21 = cry*srx
-        // r02 = crz*sry*crx + srz*srx,     r12 = srz*sry*crx - crz*srx,     r22 = cry*crx
+        // Exact Three.js Euler('XYZ'): R = Rx(rx) * Ry(ry) * Rz(rz) * S(sx, sy, sz)
+        // Col 0 (sx): r00 = cry*crz,  r10 = crx*srz + srx*sry*crz,  r20 = srx*srz - crx*sry*crz
+        // Col 1 (sy): r01 = -cry*srz, r11 = crx*crz - srx*sry*srz,  r21 = srx*crz + crx*sry*srz
+        // Col 2 (sz): r02 = sry,      r12 = -srx*cry,               r22 = crx*cry
         xorps xmm2, xmm2
         movss xmm7, [rsp + frame.sx]
-        movss xmm0, [rsp + frame.crz]
-        mulss xmm0, [rsp + frame.cry]
+        movss xmm0, [rsp + frame.cry]
+        mulss xmm0, [rsp + frame.crz]
         mulss xmm0, xmm7
         movss [rbx + 0], xmm0
-        movss xmm0, [rsp + frame.srz]
-        mulss xmm0, [rsp + frame.cry]
+        movss xmm0, [rsp + frame.crx]
+        mulss xmm0, [rsp + frame.srz]
+        movss xmm1, [rsp + frame.srx]
+        mulss xmm1, [rsp + frame.sry]
+        mulss xmm1, [rsp + frame.crz]
+        addss xmm0, xmm1
         mulss xmm0, xmm7
         movss [rbx + 4], xmm0
-        movss xmm0, [rsp + frame.sry]
-        mulss xmm0, [rel vf_neg1]
+        movss xmm0, [rsp + frame.srx]
+        mulss xmm0, [rsp + frame.srz]
+        movss xmm1, [rsp + frame.crx]
+        mulss xmm1, [rsp + frame.sry]
+        mulss xmm1, [rsp + frame.crz]
+        subss xmm0, xmm1
         mulss xmm0, xmm7
         movss [rbx + 8], xmm0
         movss [rbx + 12], xmm2
 
         movss xmm7, [rsp + frame.sy]
-        movss xmm0, [rsp + frame.crz]
-        mulss xmm0, [rsp + frame.sry]
-        mulss xmm0, [rsp + frame.srx]
-        movss xmm1, [rsp + frame.srz]
-        mulss xmm1, [rsp + frame.crx]
-        subss xmm0, xmm1
+        movss xmm0, [rsp + frame.cry]
+        mulss xmm0, [rsp + frame.srz]
+        mulss xmm0, [rel vf_neg1]
         mulss xmm0, xmm7
         movss [rbx + 16], xmm0
-        movss xmm0, [rsp + frame.srz]
-        mulss xmm0, [rsp + frame.sry]
-        mulss xmm0, [rsp + frame.srx]
-        movss xmm1, [rsp + frame.crz]
-        mulss xmm1, [rsp + frame.crx]
-        addss xmm0, xmm1
+        movss xmm0, [rsp + frame.crx]
+        mulss xmm0, [rsp + frame.crz]
+        movss xmm1, [rsp + frame.srx]
+        mulss xmm1, [rsp + frame.sry]
+        mulss xmm1, [rsp + frame.srz]
+        subss xmm0, xmm1
         mulss xmm0, xmm7
         movss [rbx + 20], xmm0
-        movss xmm0, [rsp + frame.cry]
-        mulss xmm0, [rsp + frame.srx]
+        movss xmm0, [rsp + frame.srx]
+        mulss xmm0, [rsp + frame.crz]
+        movss xmm1, [rsp + frame.crx]
+        mulss xmm1, [rsp + frame.sry]
+        mulss xmm1, [rsp + frame.srz]
+        addss xmm0, xmm1
         mulss xmm0, xmm7
         movss [rbx + 24], xmm0
         movss [rbx + 28], xmm2
 
         movss xmm7, [rsp + frame.sz]
-        movss xmm0, [rsp + frame.crz]
-        mulss xmm0, [rsp + frame.sry]
-        mulss xmm0, [rsp + frame.crx]
-        movss xmm1, [rsp + frame.srz]
-        mulss xmm1, [rsp + frame.srx]
-        addss xmm0, xmm1
+        movss xmm0, [rsp + frame.sry]
         mulss xmm0, xmm7
         movss [rbx + 32], xmm0
-        movss xmm0, [rsp + frame.srz]
-        mulss xmm0, [rsp + frame.sry]
-        mulss xmm0, [rsp + frame.crx]
-        movss xmm1, [rsp + frame.crz]
-        mulss xmm1, [rsp + frame.srx]
-        subss xmm0, xmm1
+        movss xmm0, [rsp + frame.srx]
+        mulss xmm0, [rsp + frame.cry]
+        mulss xmm0, [rel vf_neg1]
         mulss xmm0, xmm7
         movss [rbx + 36], xmm0
-        movss xmm0, [rsp + frame.cry]
-        mulss xmm0, [rsp + frame.crx]
+        movss xmm0, [rsp + frame.crx]
+        mulss xmm0, [rsp + frame.cry]
         mulss xmm0, xmm7
         movss [rbx + 40], xmm0
         movss [rbx + 44], xmm2

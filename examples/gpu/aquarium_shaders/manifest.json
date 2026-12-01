@@ -65,6 +65,38 @@
   },
   {
     "index": 8,
+    "slug": "vfxlab_8",
+    "title": "VFX.LAB: Mending Aura",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Mending Aura"
+  },
+  {
+    "index": 9,
+    "slug": "vfxlab_9",
+    "title": "VFX.LAB: Nova Beam",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Nova Beam"
+  },
+  {
+    "index": 10,
+    "slug": "vfxlab_10",
+    "title": "VFX.LAB: Meteor Strike",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Meteor Strike"
+  },
+  {
+    "index": 11,
+    "slug": "vfxlab_11",
+    "title": "VFX.LAB: Hex Barrier",
+    "is_3d": true,
+    "source": "vfx.lab",
+    "rel_path": "Hex Barrier"
+  },
+  {
+    "index": 12,
     "slug": "gs_fungi_marine_06_translucent_moon_jellyfish_bell",
     "title": "FUNGI_MARINE: Translucent Moo...",
     "is_3d": true,
@@ -72,7 +104,7 @@
     "rel_path": "fungi_marine/lib/06_translucent_moon_jellyfish_bell.glsl"
   },
   {
-    "index": 9,
+    "index": 13,
     "slug": "gs_vfx_animated_07_pulsing_emp_electromagnetic_grid",
     "title": "VFX_ANIMATED: Pulsing Emp Ele...",
     "is_3d": true,
@@ -80,7 +112,7 @@
     "rel_path": "vfx_animated/lib/07_pulsing_emp_electromagnetic_grid.glsl"
   },
   {
-    "index": 10,
+    "index": 14,
     "slug": "gs_vfx_animated_10_summoning_circle_ascension_pillar",
     "title": "VFX_ANIMATED: Summoning Circl...",
     "is_3d": true,
@@ -88,7 +120,7 @@
     "rel_path": "vfx_animated/lib/10_summoning_circle_ascension_pillar.glsl"
   },
   {
-    "index": 11,
+    "index": 15,
     "slug": "gs_vfx_stylized_04_violet_void_blackhole_pull",
     "title": "VFX_STYLIZED: Violet Void Bla...",
     "is_3d": true,
@@ -96,7 +128,7 @@
     "rel_path": "vfx_stylized/lib/04_violet_void_blackhole_pull.glsl"
   },
   {
-    "index": 12,
+    "index": 16,
     "slug": "gs_vfx_stylized_09_jade_wind_tornado_ribbons",
     "title": "VFX_STYLIZED: Jade Wind Torna...",
     "is_3d": true,
@@ -104,7 +136,15 @@
     "rel_path": "vfx_stylized/lib/09_jade_wind_tornado_ribbons.glsl"
   },
   {
-    "index": 13,
+    "index": 17,
+    "slug": "gs_liquids_01_impact_splash_crown",
+    "title": "LIQUIDS: Impact Splash Crown",
+    "is_3d": true,
+    "source": "glsl-studies",
+    "rel_path": "liquids/lib/01_impact_splash_crown.glsl"
+  },
+  {
+    "index": 18,
     "slug": "gs_liquids_02_expanding_capillary_wave_packet",
     "title": "LIQUIDS: Expanding Capillary ...",
     "is_3d": true,
@@ -112,7 +152,7 @@
     "rel_path": "liquids/lib/02_expanding_capillary_wave_packet.glsl"
   },
   {
-    "index": 14,
+    "index": 19,
     "slug": "gs_liquids_11_draining_vortex_funnel",
     "title": "LIQUIDS: Draining Vortex Funnel",
     "is_3d": false,
@@ -120,7 +160,15 @@
     "rel_path": "liquids/lib/11_draining_vortex_funnel.glsl"
   },
   {
-    "index": 15,
+    "index": 20,
+    "slug": "gs_liquids_12_deep_water_swell",
+    "title": "LIQUIDS: Deep Water Swell",
+    "is_3d": true,
+    "source": "glsl-studies",
+    "rel_path": "liquids/lib/12_deep_water_swell.glsl"
+  },
+  {
+    "index": 21,
     "slug": "gs_liquids_14_rain_rings_on_a_pond",
     "title": "LIQUIDS: Rain Rings On A Pond",
     "is_3d": false,
@@ -128,7 +176,15 @@
     "rel_path": "liquids/lib/14_rain_rings_on_a_pond.glsl"
   },
   {
-    "index": 16,
+    "index": 22,
+    "slug": "gs_animal_04_ridged_butterfly_wing_scales",
+    "title": "ANIMAL: Ridged Butterfly Wing...",
+    "is_3d": true,
+    "source": "glsl-studies",
+    "rel_path": "animal/lib/04_ridged_butterfly_wing_scales.glsl"
+  },
+  {
+    "index": 23,
     "slug": "gs_animal_13_fish_scales",
     "title": "ANIMAL: Fish Scales",
     "is_3d": false,
@@ -136,7 +192,7 @@
     "rel_path": "animal/lib/13_fish_scales.glsl"
   },
   {
-    "index": 17,
+    "index": 24,
     "slug": "gs_animal_01_human_iris_fibres_responding_to_pupil_dilation",
     "title": "ANIMAL: Human Iris Fibres Res...",
     "is_3d": false,
@@ -144,7 +200,7 @@
     "rel_path": "animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl"
   },
   {
-    "index": 18,
+    "index": 25,
     "slug": "gs_optics_01_fresnel_lens_grooves",
     "title": "OPTICS: Fresnel Lens Grooves",
     "is_3d": true,
@@ -152,7 +208,7 @@
     "rel_path": "optics/lib/01_fresnel_lens_grooves.glsl"
   },
   {
-    "index": 19,
+    "index": 26,
     "slug": "gs_deformation_02_folding_bellows",
     "title": "DEFORMATION: Folding Bellows",
     "is_3d": true,
@@ -160,7 +216,15 @@
     "rel_path": "deformation/lib/02_folding_bellows.glsl"
   },
   {
-    "index": 20,
+    "index": 27,
+    "slug": "gs_minerals_02_quartz_points_lining_a_geode",
+    "title": "MINERALS: Quartz Points Linin...",
+    "is_3d": false,
+    "source": "glsl-studies",
+    "rel_path": "minerals/lib/02_quartz_points_lining_a_geode.glsl"
+  },
+  {
+    "index": 28,
     "slug": "gs_minerals_11_oriented_inclusions_producing_a_star_sapphire",
     "title": "MINERALS: Oriented Inclusions...",
     "is_3d": false,
@@ -168,7 +232,7 @@
     "rel_path": "minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl"
   },
   {
-    "index": 21,
+    "index": 29,
     "slug": "gs_metals_01_radial_turned_brushed_aluminum",
     "title": "METALS: Radial Turned Brushed...",
     "is_3d": true,

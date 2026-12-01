@@ -1702,7 +1702,8 @@ PYEOF
         $'shader fragment f_ipos\n v0 = in_pos.x\n end_shader\nend\norg 0x400000\nemit f_ipos as adreno_a7xx' \
         $'shader vertex v_bar\n barrier\n end_shader\nend\norg 0x400000\nemit v_bar as adreno_a7xx' \
         $'shader fragment f_ei\n v0 = bary_last(0)\n v1 = bary(1)\n end_shader\nend\norg 0x400000\nemit f_ei as adreno_a7xx' \
-        $'shader vertex v_sam\n texture t0 @ 0\n (v0,v1,v2,v3) = sample2d(t0, v4, v5)\n end_shader\nend\norg 0x400000\nemit v_sam as adreno_a7xx' \
+        $'shader compute c_sam\n texture t0 @ 0\n (v0,v1,v2,v3) = sample2d(t0, v4, v5)\n end_shader\nend\norg 0x400000\nemit c_sam as adreno_a7xx' \
+        $'shader vertex v_ddx\n v4 = ddx(v0)\n end_shader\nend\norg 0x400000\nemit v_ddx as amd_rdna2' \
         $'shader fragment f_bad_tup\n texture t0 @ 0\n (v0,v2,v3,v4) = sample2d(t0, v5, v6)\n end_shader\nend\norg 0x400000\nemit f_bad_tup as adreno_a7xx'
     do
         printf '%s\n' "$neg_case" > "$TMP/t4_neg.asm"
@@ -2682,7 +2683,7 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
     fi
 fi
 
-echo "==> 29. Hardware SFU/Select Opcodes, 96-VGPR/RB+ Blending & The Aquarium (22 Exhibits: 8 3D VFX.LAB + 14 GLSL-Studies)"
+echo "==> 29. Hardware SFU/FP16/DDX-DDY/VS-Sample2D, HDR Bloom & The Aquarium (30 Exhibits: 12 3D VFX.LAB + 18 GLSL-Studies)"
 cat > "$TMP/sfu_oracle.asm" << 'EOF'
 shader compute sfu_k, local=(64, 1, 1)
     buffer dst @ 0
@@ -2714,14 +2715,51 @@ shader compute sfu_k, local=(64, 1, 1)
 end
 sh: emit sfu_k as gpu.target
 EOF
-"$SELFHOST" as --gpu amd_rdna2 "$TMP/sfu_oracle.asm" -o "$TMP/sfu_r2.bin"
-"$SELFHOST" as --gpu amd_rdna3 "$TMP/sfu_oracle.asm" -o "$TMP/sfu_r3.bin"
-"$SELFHOST" as --gpu adreno_a7xx "$TMP/sfu_oracle.asm" -o "$TMP/sfu_a7.bin"
-"$SELFHOST" as --gpu spirv10 "$TMP/sfu_oracle.asm" -o "$TMP/sfu_spv.bin"
+cat > "$TMP/h3_vs_oracle.asm" << 'EOF'
+shader vertex h3_vs
+    texture tex0 @ 0
+    v20 = in_pos.x
+    v21 = in_pos.y
+    (v24, v25, v26, v27) = sample2d(tex0, v20, v21)
+    v4 = v24
+    v5 = v25
+    v6 = v26
+    v7 = 0x3f800000
+    v8 = v24
+    v9 = v25
+    v10 = v26
+    v11 = v27
+    end_shader
+end
+sh: emit h3_vs as gpu.target
+EOF
+cat > "$TMP/h3_fs_oracle.asm" << 'EOF'
+shader fragment h3_fs
+    v8 = bary(0)
+    v9 = bary_last(1)
+    v10 = ddx(v8)
+    v11 = ddy(v8)
+    v10 = fabs(v10)
+    v11 = fabs(v11)
+    v0 = fadd(v10, v11)
+    v1 = v9
+    v2 = v9
+    v3 = 0x3f800000
+    end_shader
+end
+sh: emit h3_fs as gpu.target
+EOF
+for tgt in amd_rdna2 amd_rdna3 adreno_a7xx spirv10; do
+    "$SELFHOST" as --gpu "$tgt" "$TMP/sfu_oracle.asm" -o "$TMP/sfu_${tgt}.bin"
+    "$SELFHOST" as --gpu "$tgt" "$TMP/h3_vs_oracle.asm" -o "$TMP/h3_vs_${tgt}.bin"
+    "$SELFHOST" as --gpu "$tgt" "$TMP/h3_fs_oracle.asm" -o "$TMP/h3_fs_${tgt}.bin"
+done
 if command -v spirv-val >/dev/null 2>&1; then
-    spirv-val "$TMP/sfu_spv.bin"
+    spirv-val "$TMP/sfu_spirv10.bin"
+    spirv-val "$TMP/h3_vs_spirv10.bin"
+    spirv-val "$TMP/h3_fs_spirv10.bin"
 fi
-echo "    OK: fsin/fcos/fexp2/flog2/ffract/sel & 96-VGPR tier lowered across RDNA2, RDNA3, Adreno A7xx & SPIR-V 1.0"
+echo "    OK: SFU/FP16/ddx/ddy/VS-sample2d & 96-VGPR tier verified across RDNA2, RDNA3, Adreno A7xx & SPIR-V 1.0"
 
 "$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . --contracts examples/gpu/aquarium.asm > "$TMP/aq_ct.txt"
 AQ_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/aq_ct.txt")
@@ -2734,14 +2772,14 @@ if command -v readelf >/dev/null 2>&1; then
     readelf -l "$TMP/aquarium_sh" | grep -q 'R E'
     readelf -l "$TMP/aquarium_sh" | grep -q 'GNU_STACK'
 fi
-echo "    OK: aquarium --gc ($(wc -c < "$TMP/aquarium_sh") B, 22 exhibits, W^X hardened, ${AQ_PROV}/${AQ_PROV} contracts PROVEN, 0 findings)"
+echo "    OK: aquarium --gc ($(wc -c < "$TMP/aquarium_sh") B, 30 exhibits, W^X hardened, ${AQ_PROV}/${AQ_PROV} contracts PROVEN, 0 findings)"
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
     chmod +x "$TMP/aquarium_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
-        offscreen -n kyogre-test-gpu exec -- timeout 30 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 22
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 2 --frames 2
+        offscreen -n kyogre-test-gpu exec -- timeout 35 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 30
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 7 --frames 2
         offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
-        echo "    OK: Live headless Wayland (all 22 exhibits cycled!) + X11 Aquarium verified!"
+        echo "    OK: Live headless Wayland (all 30 exhibits cycled!) + X11 Black Hole verified!"
     fi
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11, AMD RDNA2/3 & Aquarium checks passed!"

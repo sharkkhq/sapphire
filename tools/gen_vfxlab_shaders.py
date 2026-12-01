@@ -194,13 +194,12 @@ void main() {
         P += (Nn * jx + B * jy) * 2.0 * u26 * env * (1.0 + strand * 0.25);
     }
 
-    // Clip smoothly to live [lo, hi] travel window
+    // Clip smoothly to live [lo, hi] travel window & sample exact Row-1 sizeCurve via VS sample2d!
     float rel = clamp((hi - un) / max(0.01, span), 0.0, 1.0);
     float inWin = step(lo - 0.015, un) * step(un, hi + 0.015);
     float winFade = smoothstep(0.0, 0.05, un - (lo - 0.015)) * smoothstep(0.0, 0.04, (hi + 0.015) - un);
-    // Smooth tapered ribbon width along rel (head=0 -> peak -> tail=1)
-    float wTaper = smoothstep(0.0, 0.12, rel) * (1.0 - 0.85 * smoothstep(0.15, 1.0, rel));
-    float w = u21 * max(0.08, wTaper) * (1.0 - u30 * fract(strand * 0.618 + 0.31)) * inWin;
+    float wCurve = sampleRamp(clamp(rel, 0.01, 0.99), 0.75).r;
+    float w = u21 * max(0.04, wCurve) * (1.0 - u30 * fract(strand * 0.618 + 0.31)) * inWin;
 
     vec3 camPos = vec3(u32, u33, u34);
     vec3 side;
@@ -274,7 +273,8 @@ float voroP(vec2 p, float per) {
     return md;
 }
 float ln(float d, float w) {
-    return 1.0 - smoothstep(w * 0.45, w, abs(d));
+    float fw = max(fwidth(d) * 0.65, w * 0.45);
+    return 1.0 - smoothstep(w * 0.35, max(w, fw), abs(d));
 }
 float sigil(vec2 q, float per) {
     float N = max(3.0, per);
@@ -443,8 +443,9 @@ void main() {
         p += sn3(in_pos.xyz * u32 + svec + age * u33) * u31 * smoothstep(0.0, 0.35, t);
     }
 
-    float szEnv = smoothstep(0.0, 0.16, t) * (1.0 - 0.72 * smoothstep(0.45, 1.0, t));
-    float sz = in_uv.z * max(0.12, szEnv);
+    // Sample exact Row-1 sizeCurve(t) from the layer's 64x2 ramp via hardware VS sample2d!
+    float szCurve = sampleRamp(clamp(t, 0.01, 0.99), 0.75).r;
+    float sz = in_uv.z * max(0.01, szCurve);
 
     vec3 camR = vec3(u16, u17, u18);
     vec3 camU = vec3(u19, u20, u21);
@@ -518,7 +519,8 @@ void main() {
     float d = r - 0.72;
     float a = 0.0;
     if (u0 < 0.5) {
-        a = exp(-r * r * mix(9.0, 3.0, u1)) * (1.0 - smoothstep(0.7, 1.0, r));
+        float rf = max(fwidth(r) * 0.8, 0.08);
+        a = exp(-r * r * mix(9.0, 3.0, u1)) * (1.0 - smoothstep(max(0.62, 0.98 - rf * 2.5), 1.0, r));
         d = r - 0.45;
     } else {
         if (u0 < 1.5) d = r - 0.80;
@@ -538,7 +540,10 @@ void main() {
         else if (u0 < 8.5) d = max(max(dot(p, vec2(0.9, 0.44)) - 0.34, dot(p, vec2(-0.75, 0.66)) - 0.3), -p.y * 0.9 - p.x * 0.25 - 0.5);
         else if (u0 < 9.5) d = min(max(abs(p.x) - 0.17, abs(p.y) - 0.85), max(abs(p.y) - 0.17, abs(p.x) - 0.85));
         else d = max(r - 0.86, 0.72 - length(p - vec2(0.38, 0.0)));
-        a = 1.0 - smoothstep(-u1 * 0.5 - 0.012, u1 * 0.5 + 0.012, d);
+        // Hardware quad-derivative pixel-exact anti-aliasing via fwidth(d)!
+        float aa = max(fwidth(d) * 0.75, 0.015);
+        float edgeSoft = max(u1 * 0.5 + 0.012, aa);
+        a = 1.0 - smoothstep(-edgeSoft, edgeSoft, d);
     }
     float box = 1.0 - smoothstep(0.72, 1.0, max(abs(p.x), abs(p.y)));
     a = clamp(a + u2 * exp(-max(d, 0.0) * 5.0) * box * (1.0 - a) * 0.75, 0.0, 1.0);
@@ -553,7 +558,8 @@ void main() {
         float sh = smoothstep(-0.06, 0.06, dot(p, vec2(-0.45, 0.6)) + (fbm3(p * 1.8 + vec2(seed * 31.0)) - 0.5) * 0.7 + 0.12);
         col *= mix(1.0 - u7, 1.0, sh);
     }
-    float core = 1.0 - smoothstep(-0.03, 0.03, d + 0.38);
+    float caa = max(fwidth(d) * 0.75, 0.035);
+    float core = 1.0 - smoothstep(-caa, caa, d + 0.38);
     col = mix(col, vec3(1.0), core * u4);
     if (u10 > 0.01) {
         a *= 1.0 - u10 * step(0.5, fract(seed * 13.0 + u8 * 17.0));

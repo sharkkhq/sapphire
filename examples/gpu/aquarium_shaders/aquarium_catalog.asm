@@ -6,17 +6,21 @@ import "gs_vfx_animated_07_pulsing_emp_electromagnetic_grid.asm" as ex1
 import "gs_vfx_animated_10_summoning_circle_ascension_pillar.asm" as ex2
 import "gs_vfx_stylized_04_violet_void_blackhole_pull.asm" as ex3
 import "gs_vfx_stylized_09_jade_wind_tornado_ribbons.asm" as ex4
-import "gs_liquids_02_expanding_capillary_wave_packet.asm" as ex5
-import "gs_liquids_11_draining_vortex_funnel.asm" as ex6
-import "gs_liquids_14_rain_rings_on_a_pond.asm" as ex7
-import "gs_animal_13_fish_scales.asm" as ex8
-import "gs_animal_01_human_iris_fibres_responding_to_pupil_dilation.asm" as ex9
-import "gs_optics_01_fresnel_lens_grooves.asm" as ex10
-import "gs_deformation_02_folding_bellows.asm" as ex11
-import "gs_minerals_11_oriented_inclusions_producing_a_star_sapphire.asm" as ex12
-import "gs_metals_01_radial_turned_brushed_aluminum.asm" as ex13
+import "gs_liquids_01_impact_splash_crown.asm" as ex5
+import "gs_liquids_02_expanding_capillary_wave_packet.asm" as ex6
+import "gs_liquids_11_draining_vortex_funnel.asm" as ex7
+import "gs_liquids_12_deep_water_swell.asm" as ex8
+import "gs_liquids_14_rain_rings_on_a_pond.asm" as ex9
+import "gs_animal_04_ridged_butterfly_wing_scales.asm" as ex10
+import "gs_animal_13_fish_scales.asm" as ex11
+import "gs_animal_01_human_iris_fibres_responding_to_pupil_dilation.asm" as ex12
+import "gs_optics_01_fresnel_lens_grooves.asm" as ex13
+import "gs_deformation_02_folding_bellows.asm" as ex14
+import "gs_minerals_02_quartz_points_lining_a_geode.asm" as ex15
+import "gs_minerals_11_oriented_inclusions_producing_a_star_sapphire.asm" as ex16
+import "gs_metals_01_radial_turned_brushed_aluminum.asm" as ex17
 
-GLSL_COUNT = 14
+GLSL_COUNT = 18
 
 region bins, align=256
     emit ex0.bin
@@ -33,6 +37,10 @@ region bins, align=256
     emit ex11.bin
     emit ex12.bin
     emit ex13.bin
+    emit ex14.bin
+    emit ex15.bin
+    emit ex16.bin
+    emit ex17.bin
 end
 
 region rodata, align=8
@@ -65,6 +73,14 @@ aquarium_descs:
     dword ex12.SH_INSTRLEN, ex12.SH_FULLREGS, ex12.SH_CONSTVEC4S, ex12.SH_BUF_CBASE, ex12.SH_USER_CBASE, ex12.SH_BRANCHSTACK, ex12.SH_LOCAL_X, ex12.SH_LOCAL_Y, ex12.SH_LOCAL_Z, ex12.SH_NUM_BUFS
     qword ex13.sh_bin, ex13.SH_SIZE
     dword ex13.SH_INSTRLEN, ex13.SH_FULLREGS, ex13.SH_CONSTVEC4S, ex13.SH_BUF_CBASE, ex13.SH_USER_CBASE, ex13.SH_BRANCHSTACK, ex13.SH_LOCAL_X, ex13.SH_LOCAL_Y, ex13.SH_LOCAL_Z, ex13.SH_NUM_BUFS
+    qword ex14.sh_bin, ex14.SH_SIZE
+    dword ex14.SH_INSTRLEN, ex14.SH_FULLREGS, ex14.SH_CONSTVEC4S, ex14.SH_BUF_CBASE, ex14.SH_USER_CBASE, ex14.SH_BRANCHSTACK, ex14.SH_LOCAL_X, ex14.SH_LOCAL_Y, ex14.SH_LOCAL_Z, ex14.SH_NUM_BUFS
+    qword ex15.sh_bin, ex15.SH_SIZE
+    dword ex15.SH_INSTRLEN, ex15.SH_FULLREGS, ex15.SH_CONSTVEC4S, ex15.SH_BUF_CBASE, ex15.SH_USER_CBASE, ex15.SH_BRANCHSTACK, ex15.SH_LOCAL_X, ex15.SH_LOCAL_Y, ex15.SH_LOCAL_Z, ex15.SH_NUM_BUFS
+    qword ex16.sh_bin, ex16.SH_SIZE
+    dword ex16.SH_INSTRLEN, ex16.SH_FULLREGS, ex16.SH_CONSTVEC4S, ex16.SH_BUF_CBASE, ex16.SH_USER_CBASE, ex16.SH_BRANCHSTACK, ex16.SH_LOCAL_X, ex16.SH_LOCAL_Y, ex16.SH_LOCAL_Z, ex16.SH_NUM_BUFS
+    qword ex17.sh_bin, ex17.SH_SIZE
+    dword ex17.SH_INSTRLEN, ex17.SH_FULLREGS, ex17.SH_CONSTVEC4S, ex17.SH_BUF_CBASE, ex17.SH_USER_CBASE, ex17.SH_BRANCHSTACK, ex17.SH_LOCAL_X, ex17.SH_LOCAL_Y, ex17.SH_LOCAL_Z, ex17.SH_NUM_BUFS
 aquarium_descs_end:
 assert (aquarium_descs_end - aquarium_descs) == GLSL_COUNT * gt.GpuShaderDesc.SIZE
 
@@ -76,26 +92,34 @@ aquarium_meta:
     qword sh_title_3, 1
     qword sh_title_4, 1
     qword sh_title_5, 1
-    qword sh_title_6, 0
+    qword sh_title_6, 1
     qword sh_title_7, 0
-    qword sh_title_8, 0
+    qword sh_title_8, 1
     qword sh_title_9, 0
     qword sh_title_10, 1
-    qword sh_title_11, 1
+    qword sh_title_11, 0
     qword sh_title_12, 0
     qword sh_title_13, 1
+    qword sh_title_14, 1
+    qword sh_title_15, 0
+    qword sh_title_16, 0
+    qword sh_title_17, 1
 sh_title_0: byte "FUNGI_MARINE: Translucent Moo...", 0
 sh_title_1: byte "VFX_ANIMATED: Pulsing Emp Ele...", 0
 sh_title_2: byte "VFX_ANIMATED: Summoning Circl...", 0
 sh_title_3: byte "VFX_STYLIZED: Violet Void Bla...", 0
 sh_title_4: byte "VFX_STYLIZED: Jade Wind Torna...", 0
-sh_title_5: byte "LIQUIDS: Expanding Capillary ...", 0
-sh_title_6: byte "LIQUIDS: Draining Vortex Funnel", 0
-sh_title_7: byte "LIQUIDS: Rain Rings On A Pond", 0
-sh_title_8: byte "ANIMAL: Fish Scales", 0
-sh_title_9: byte "ANIMAL: Human Iris Fibres Res...", 0
-sh_title_10: byte "OPTICS: Fresnel Lens Grooves", 0
-sh_title_11: byte "DEFORMATION: Folding Bellows", 0
-sh_title_12: byte "MINERALS: Oriented Inclusions...", 0
-sh_title_13: byte "METALS: Radial Turned Brushed...", 0
+sh_title_5: byte "LIQUIDS: Impact Splash Crown", 0
+sh_title_6: byte "LIQUIDS: Expanding Capillary ...", 0
+sh_title_7: byte "LIQUIDS: Draining Vortex Funnel", 0
+sh_title_8: byte "LIQUIDS: Deep Water Swell", 0
+sh_title_9: byte "LIQUIDS: Rain Rings On A Pond", 0
+sh_title_10: byte "ANIMAL: Ridged Butterfly Wing...", 0
+sh_title_11: byte "ANIMAL: Fish Scales", 0
+sh_title_12: byte "ANIMAL: Human Iris Fibres Res...", 0
+sh_title_13: byte "OPTICS: Fresnel Lens Grooves", 0
+sh_title_14: byte "DEFORMATION: Folding Bellows", 0
+sh_title_15: byte "MINERALS: Quartz Points Linin...", 0
+sh_title_16: byte "MINERALS: Oriented Inclusions...", 0
+sh_title_17: byte "METALS: Radial Turned Brushed...", 0
 end

@@ -66,6 +66,7 @@ fuzz: kyogre_fuzz bootstrap/kyogre
 	./kyogre_fuzz --target all --seed 42
 
 aquarium: kyogre examples/gpu/aquarium.asm examples/gpu/vfxlab_engine.asm examples/gpu/aquarium_shaders/vfxlab_shaders.asm examples/gpu/aquarium_shaders/vfxlab_data.asm examples/gpu/aquarium_shaders/aquarium_catalog.asm
+	rm -f $@
 	./kyogre as --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm -o $@
 	chmod +x $@
 
