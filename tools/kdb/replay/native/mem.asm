@@ -230,9 +230,9 @@ if_arch x86_64
         mov byte [rsp + 3], 'o'
         mov byte [rsp + 4], 'c'
         mov byte [rsp + 5], '/'
-        mov rdi, rbx
-        lea rsi, [rsp + 6]
-        mov edx, 32
+        lea rdi, [rsp + 6]
+        mov esi, 32
+        mov rdx, rbx
         call sfmt.u64_dec
         lea rdi, [rsp + 6 + rax]
         mov byte [rdi + 0], '/'

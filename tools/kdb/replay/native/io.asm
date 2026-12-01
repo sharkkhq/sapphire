@@ -110,8 +110,9 @@ if_arch x86_64
 
     write_dec64:
         sub rsp, 48
-        mov rsi, rsp
-        mov edx, 32
+        mov rdx, rdi
+        mov rdi, rsp
+        mov esi, 32
         call sfmt.u64_dec
         mov rdx, rax
         mov edi, sys.STDOUT
@@ -122,8 +123,9 @@ if_arch x86_64
 
     write_i64:
         sub rsp, 48
-        mov rsi, rsp
-        mov edx, 32
+        mov rdx, rdi
+        mov rdi, rsp
+        mov esi, 32
         call sfmt.i64_dec
         mov rdx, rax
         mov edi, sys.STDOUT

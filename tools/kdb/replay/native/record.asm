@@ -283,7 +283,23 @@ if_arch x86_64
         cmp eax, pt.PTRACE_EVENT_EXEC
         jne .rec_fork_fail
 
-        // At PTRACE_EVENT_EXEC: capture initial regs & /proc/<pid>/maps hash
+        // Consume the syscall-exit stop of execve() so the tracee is cleanly at _start
+        mov edi, abi.PTRACE_SYSCALL
+        mov rsi, r15
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        test rax, rax
+        js .rec_fork_fail
+        mov rdi, r15
+        lea rsi, [rsp + 0]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, r15
+        jne .rec_fork_fail
+
+        // At _start (after execve exit): capture initial regs & /proc/<pid>/maps hash
         mov rdi, r15
         lea rsi, [rbx + RrRecState.exit_regs]
         call rmem.get_regs

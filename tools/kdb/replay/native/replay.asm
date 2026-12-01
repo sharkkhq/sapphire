@@ -43,7 +43,7 @@ struct RrRepState
     ev_replayed:    u64
     stop_at_ev:     i64             // -1 = full replay, >=0 = stop after event N
     pending_sig:    i32
-    _pad0:          u32
+    after_sysemu:   u32
     start_ns:       u64
     cur_sha256:     u8[32]
     argv_ptrs:      u64[64]
@@ -417,6 +417,7 @@ if_arch x86_64
         mov qword [rbx + RrRepState.cur_rcb], 0
         mov qword [rbx + RrRepState.ev_replayed], 0
         mov dword [rbx + RrRepState.pending_sig], 0
+        mov dword [rbx + RrRepState.after_sysemu], 0
         mov qword [rbx + RrRepState.skid + abi.RrSkidStats.samples], 0
         mov qword [rbx + RrRepState.skid + abi.RrSkidStats.min_skid], 0x7fffffff
         mov qword [rbx + RrRepState.skid + abi.RrSkidStats.max_skid], -0x7fffffff
@@ -541,6 +542,22 @@ if_arch x86_64
         cmp eax, pt.PTRACE_EVENT_EXEC
         jne .rep_fail_kill
 
+        // Consume the syscall-exit stop of execve() so the tracee is cleanly at _start
+        mov edi, abi.PTRACE_SYSCALL
+        mov rsi, r15
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        test rax, rax
+        js .rep_fail_kill
+        mov rdi, r15
+        lea rsi, [rsp + 0]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, r15
+        jne .rep_fail_kill
+
         // Open pinned RCB counter on child TID (counting mode)
         mov rdi, r15
         xor esi, esi
@@ -617,6 +634,7 @@ if_arch x86_64
         jnz .rep_sc_exec
 
         // Emulated syscall via PTRACE_SYSEMU (1 stop, kernel skips syscall!)
+        mov dword [rbx + RrRepState.after_sysemu], 0
         mov edi, abi.PTRACE_SYSEMU
         mov rsi, r15
         xor edx, edx
@@ -703,10 +721,34 @@ if_arch x86_64
         inc ecx
         cmp ecx, 27
         jb .rep_cp_cr
+        mov dword [rbx + RrRepState.after_sysemu], 1
         jmp .rep_ev_done
 
         // ---- Executed syscall during replay (mmap/mprotect/munmap/brk/rt_sigaction/procmask/sigreturn/arch_prctl/exit) ----
     .rep_sc_exec:
+        // If previous stop was PTRACE_SYSEMU, resuming with PTRACE_SYSCALL first delivers
+        // the skipped syscall's exit stop before executing user code. Consume it cleanly.
+        cmp dword [rbx + RrRepState.after_sysemu], 0
+        je .rep_sc_exec_go
+        mov dword [rbx + RrRepState.after_sysemu], 0
+        mov edi, abi.PTRACE_SYSCALL
+        mov rsi, r15
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        test rax, rax
+        js .rep_fail_kill
+    .rep_sce_drain:
+        mov rdi, r15
+        lea rsi, [rsp + 0]
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .rep_sce_drain
+        cmp rax, r15
+        jne .rep_fail_kill
+    .rep_sc_exec_go:
         mov edi, abi.PTRACE_SYSCALL
         mov rsi, r15
         xor edx, edx
@@ -852,6 +894,7 @@ if_arch x86_64
 
         // ---- Replay RR_EV_RDTSC / RR_EV_RDTSCP / RR_EV_CPUID ----
     .rep_ev_trap_insn:
+        mov dword [rbx + RrRepState.after_sysemu], 0
         mov edi, abi.PTRACE_SYSEMU
         mov rsi, r15
         xor edx, edx
@@ -919,6 +962,7 @@ if_arch x86_64
 
         // ---- Replay RR_EV_SIGNAL (PMU overflow with skid handling + INT3/SINGLESTEP) ----
     .rep_ev_signal:
+        mov dword [rbx + RrRepState.after_sysemu], 0
         // Update cur_rcb
         mov rdi, qword [rbx + RrRepState.perf_fd]
         call perf.perf_read_rcb
