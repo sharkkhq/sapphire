@@ -930,6 +930,8 @@ exec_line:
     call io.write_cstr
     pop rdi
     call io.write_dec64
+    lea rdi, [s_rp]
+    call io.write_cstr
     call io.write_nl
     jmp .done
 
@@ -970,6 +972,8 @@ exec_line:
     call io.write_cstr
     pop rdi
     call io.write_dec64
+    lea rdi, [s_rp]
+    call io.write_cstr
     call io.write_nl
     jmp .done
 
