@@ -521,9 +521,9 @@ int main(void) {
     ShaderIr ir;
     assert(k_shir_init(&ir, ops, 32, 8, 8, 1, 1) == 1);
     /* Bounds rejection checks */
-    assert(k_shir_mov_imm(&ir, 32, 0) == 0);
-    assert(k_shir_mov_reg(&ir, 32, 0) == 0);
-    assert(k_shir_mov_reg(&ir, 0, 32) == 0);
+    assert(k_shir_mov_imm(&ir, 96, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 96, 0) == 0);
+    assert(k_shir_mov_reg(&ir, 0, 96) == 0);
     assert(k_shir_store_u32(&ir, 1, 0, 0) == 0); /* num_bufs=1 -> buf 1 rejected */
     assert(ir.count == 0);
 
@@ -818,7 +818,7 @@ EOF
     for bad in \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nemit s as nope\n' \
         $'shader compute s, local=(0,1,1)\n\tend_shader\nend\n' \
-        $'shader compute s, local=(1,1,1)\n\tv32 = 1\n\tend_shader\nend\n' \
+        $'shader compute s, local=(1,1,1)\n\tv96 = 1\n\tend_shader\nend\n' \
         $'width = 123\nshader compute s, local=(1,1,1)\n\tuniform width @ 0\n\tv0 = v0 + width\n\tend_shader\nend\n' \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nregion b, address=0x1000\n\temit s as adreno_a7xx\nend\n' \
         $'shader compute s, local=(1,1,1)\n\tend_shader\nend\nif_const 1\nlbl:\nelseif_const 0\n\tnop\nend\n\temit s as adreno_a7xx\nassert lbl.SIZE > 0\n'; do
@@ -2461,7 +2461,7 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
     chmod +x "$TMP/amd_hw_tex_pbr_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
         timeout 10 "$TMP/amd_hw_tex_pbr_sh" | tee "$TMP/amd_tex.out"
-        grep -q '^AMD_RDNA2_HW_TEX_PBR_PROVEN: dev=0x.* pixels=37364 warm_tile_px=10489 cool_tile_px=10517 center_rgba=0xff3d5ca5$' "$TMP/amd_tex.out"
+        grep -q '^AMD_RDNA2_HW_TEX_PBR_PROVEN: dev=0x.* pixels=37364 warm_tile_px=10490 cool_tile_px=10520 center_rgba=0xff3d5ca4$' "$TMP/amd_tex.out"
     else
         echo "    SKIP live AMD RDNA2 Phase 4 textured PBR execution (no AMDGPU render node)"
     fi
@@ -2529,7 +2529,7 @@ hex_bytes = " ".join(f"0x{b:02x}" for b in data)
 p = subprocess.run(["llvm-mc", "-disassemble", "-triple=amdgcn-amd-amdhsa", "-mcpu=gfx1100"], input=hex_bytes, text=True, capture_output=True)
 assert p.returncode == 0 and "invalid" not in p.stderr.lower() and "warning" not in p.stderr.lower(), p.stderr
 out = p.stdout
-for expect in ("global_load_b32", "v_fma_f32", "s_and_saveexec_b32", "s_and_not1_b32", "ds_load_b32", "s_barrier", "global_atomic_add", "s_mov_b32 m0, s6", "lds_param_load", "v_interp_p10_f32", "v_interp_p2_f32", "image_sample v[4:7], v[20:21], s[8:15], s[16:19] dmask:0xf dim:SQ_RSRC_IMG_2D", "exp mrt0, v4, v5, v6, v7 done", "s_endpgm"):
+for expect in ("global_load_b32", "v_fma_f32", "s_and_saveexec_b32", "s_and_not1_b32", "ds_load_b32", "s_barrier", "global_atomic_add", "s_mov_b32 m0, s6", "lds_param_load", "v_interp_p10_f32", "v_interp_p2_f32", "image_sample v[4:7], v[20:21], s[8:15], s[16:19] dmask:0xf dim:SQ_RSRC_IMG_2D", "v_cvt_pk_rtz_f16_f32", "exp mrt0, v4, v5, off, off done", "s_endpgm"):
     assert expect in out, f"missing expected RDNA3 insn: {expect}"
 print(f"    OK: emit ... as amd_rdna3 (gfx1100) verified via llvm-mc ({len(data)} B, aarch64 == x86)")
 PYEOF
@@ -2682,7 +2682,7 @@ if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/re
     fi
 fi
 
-echo "==> 29. Hardware SFU Opcodes (fsin/fcos/fexp2/flog2/ffract) & The Aquarium (20 Portable Exhibits)"
+echo "==> 29. Hardware SFU/Select Opcodes, 96-VGPR/RB+ Blending & The Aquarium (22 Exhibits: 8 3D VFX.LAB + 14 GLSL-Studies)"
 cat > "$TMP/sfu_oracle.asm" << 'EOF'
 shader compute sfu_k, local=(64, 1, 1)
     buffer dst @ 0
@@ -2693,8 +2693,10 @@ shader compute sfu_k, local=(64, 1, 1)
     v3 = fexp2(v0)
     v4 = flog2(v0)
     v5 = ffract(v0)
+    v6 = 1
+    v7 = sel(v6, v1, v2)
     v6 = 0
-    store32 dst[v6], v1
+    store32 dst[v6], v7
     v6 = 4
     store32 dst[v6], v2
     v6 = 8
@@ -2714,11 +2716,11 @@ EOF
 if command -v spirv-val >/dev/null 2>&1; then
     spirv-val "$TMP/sfu_spv.bin"
 fi
-echo "    OK: fsin/fcos/fexp2/flog2/ffract lowered across RDNA2, RDNA3, Adreno A7xx & SPIR-V 1.0"
+echo "    OK: fsin/fcos/fexp2/flog2/ffract/sel & 96-VGPR tier lowered across RDNA2, RDNA3, Adreno A7xx & SPIR-V 1.0"
 
 "$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . --contracts examples/gpu/aquarium.asm > "$TMP/aq_ct.txt"
 AQ_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/aq_ct.txt")
-test "$AQ_PROV" -ge 119
+test "$AQ_PROV" -ge 141
 ! grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/aq_ct.txt"
 test -z "$("$SELFHOST" advise --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm)"
 "$SELFHOST" as --abi sysv_x64 --gpu amd_rdna2 --gc -I . examples/gpu/aquarium.asm -o "$TMP/aquarium_sh"
@@ -2727,14 +2729,14 @@ if command -v readelf >/dev/null 2>&1; then
     readelf -l "$TMP/aquarium_sh" | grep -q 'R E'
     readelf -l "$TMP/aquarium_sh" | grep -q 'GNU_STACK'
 fi
-echo "    OK: aquarium --gc ($(wc -c < "$TMP/aquarium_sh") B, 20 exhibits, W^X hardened, ${AQ_PROV}/${AQ_PROV} contracts PROVEN, 0 findings)"
+echo "    OK: aquarium --gc ($(wc -c < "$TMP/aquarium_sh") B, 22 exhibits, W^X hardened, ${AQ_PROV}/${AQ_PROV} contracts PROVEN, 0 findings)"
 if [ "$HOST_ARCH" = "x86_64" ] && [ -r /dev/dri/renderD128 ] && [ -w /dev/dri/renderD128 ] && command -v offscreen >/dev/null 2>&1; then
     chmod +x "$TMP/aquarium_sh"
     if [ -f "$TMP/amd_probe.out" ] && grep -q '^AMDGPU_PROBE: dev=0x' "$TMP/amd_probe.out"; then
-        offscreen -n kyogre-test-gpu exec -- timeout 30 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 20
-        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 4 --frames 2
+        offscreen -n kyogre-test-gpu exec -- timeout 30 "$TMP/aquarium_sh" --wayland --demo 0 --cycle 1 --frames 22
+        offscreen -n kyogre-test-gpu exec -- timeout 15 "$TMP/aquarium_sh" --x11 --demo 2 --frames 2
         offscreen -n kyogre-test-gpu stop >/dev/null 2>&1 || true
-        echo "    OK: Live headless Wayland (all 20 exhibits cycled!) + X11 Aquarium verified!"
+        echo "    OK: Live headless Wayland (all 22 exhibits cycled!) + X11 Aquarium verified!"
     fi
 fi
 echo "PASS: All Phase 0-4, Track 1-5, GLB/.kmat, QOI/TGA, Windows glTF viewer, Linux Wayland/X11, AMD RDNA2/3 & Aquarium checks passed!"

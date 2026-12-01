@@ -42,7 +42,12 @@ import "../../std/gpu/types.asm" as gt
 import "../../std/gpu/mem.asm" as gmem
 import "../../std/gpu/backend.asm" as gpu
 import "../../std/gpu/swapchain.asm" as swap
+import "aquarium_shaders/vfxlab_shaders.asm" as vsh
+import "aquarium_shaders/vfxlab_data.asm" as vdat
 import "aquarium_shaders/aquarium_catalog.asm" as cat
+import "vfxlab_engine.asm" as vfx
+
+TOTAL_EXHIBITS = vdat.VFXLAB_PRESET_COUNT + cat.GLSL_COUNT
 
 // ---- Window & Swapchain Geometry ----
 WIN_W        = 896
@@ -151,8 +156,8 @@ end
 contract record_slot_dispatch
     inputs    rdi
     outputs   rax
-    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 464
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, xmm0..xmm15, flags
+    stack_max 1200
     stack_net 0
 end
 
@@ -277,7 +282,7 @@ format_hud_title:
 
     mov byte [rdi], '/'
     inc rdi
-    mov eax, cat.AQUARIUM_COUNT
+    mov eax, TOTAL_EXHIBITS
     xor edx, edx
     mov ecx, 10
     div ecx
@@ -292,8 +297,16 @@ format_hud_title:
     mov byte [rdi], ' '
     inc rdi
 
-    // Copy exhibit title string from cat.aquarium_meta[cur_demo * 16]
+    // Copy exhibit title string (0..7 = VFX.LAB presets, 8..21 = GLSL-Studies)
     mov eax, [rel g_cur_demo]
+    cmp eax, vdat.VFXLAB_PRESET_COUNT
+    jae .title_glsl
+    imul eax, eax, vdat.VfxPreset.SIZE
+    lea r8, [rel vdat.vfx_presets]
+    mov rsi, [r8 + rax + vdat.VfxPreset.title_ptr]
+    jmp .cp_title
+.title_glsl:
+    sub eax, vdat.VFXLAB_PRESET_COUNT
     shl eax, 4
     lea r8, [rel cat.aquarium_meta]
     mov rsi, [r8 + rax]
@@ -308,10 +321,14 @@ format_hud_title:
 
 .put_mode:
     mov eax, [rel g_cur_demo]
+    cmp eax, vdat.VFXLAB_PRESET_COUNT
+    jb .is_3d
+    sub eax, vdat.VFXLAB_PRESET_COUNT
     shl eax, 4
     lea r8, [rel cat.aquarium_meta]
     cmp qword [r8 + rax + 8], 0
     je .is_2d
+.is_3d:
     lea rsi, [rel s_mode_3d]
     jmp .cp_mode
 .is_2d:
@@ -363,9 +380,9 @@ paint_all_chrome:
     ret
 
 // record_slot_dispatch(edi=slot) -> rax=GPU_OK/-err
-// Records compute dispatch for g_cur_demo into g_cb[slot] targeting fb_slab[slot] + cb_yoff!
+// Dispatches real 3D hardware-rasterized VFX.LAB (0..7) OR 96-VGPR GLSL-Studies compute (8..21)!
 record_slot_dispatch:
-    frame save rbx, r12, r13, locals(disp: gt.GpuDispatch), align 16
+    frame save rbx, r12, r13, locals(disp: gt.GpuDispatch, vpar: u8[48]), align 16
         mov ebx, edi                // slot
         imul eax, ebx, gt.GpuCmdBuf.SIZE
         lea r12, [rel g_cb]
@@ -379,13 +396,50 @@ record_slot_dispatch:
         test rax, rax
         jnz .done
 
+        mov eax, [rel g_cur_demo]
+        cmp eax, vdat.VFXLAB_PRESET_COUNT
+        jae .do_glsl_compute
+
+        // ---- Real 3D Hardware-Rasterized + Blended + Bloomed VFX.LAB Preset (0..7) ----
+        imul ecx, ebx, gt.GpuSlab.SIZE
+        lea rdx, [rel g_swap + swap.GpuSwapchain.fb_slab]
+        mov r8, [rdx + rcx + gt.GpuSlab.gpu_va]
+        mov ecx, [rel g_swap + swap.GpuSwapchain.cb_yoff]
+        add r8, rcx
+        mov [rsp + frame.vpar + 0], r8
+        mov ecx, [rel g_swap + swap.GpuSwapchain.gpu_w]
+        mov [rsp + frame.vpar + 8], ecx
+        mov ecx, [rel g_swap + swap.GpuSwapchain.gpu_h]
+        mov [rsp + frame.vpar + 12], ecx
+        mov ecx, [rel g_swap + swap.GpuSwapchain.win_w]
+        mov [rsp + frame.vpar + 16], ecx
+        mov ecx, [rel g_anim_time]
+        mov [rsp + frame.vpar + 20], ecx
+        mov ecx, [rel g_yaw]
+        mov [rsp + frame.vpar + 24], ecx
+        mov ecx, [rel g_pitch]
+        mov [rsp + frame.vpar + 28], ecx
+        mov ecx, [rel g_dist]
+        mov [rsp + frame.vpar + 32], ecx
+
+        lea rdi, [rel g_vfx]
+        lea rsi, [rel g_dev]
+        mov rdx, r12                // out_bloom_cb
+        lea rcx, [rsp + frame.vpar]
+        mov r8d, eax                // preset_idx
+        mov r9d, ebx                // slot
+        call vfx.vfx_render_frame
+        jmp .done
+
+    .do_glsl_compute:
         // Zero GpuDispatch struct
         lea rdi, [rsp + frame.disp]
         mov esi, gt.GpuDispatch.SIZE
         call mem.zero
 
-        // pipeline = &g_pipes[g_cur_demo]
+        // pipeline = &g_pipes[g_cur_demo - VFXLAB_PRESET_COUNT]
         mov eax, [rel g_cur_demo]
+        sub eax, vdat.VFXLAB_PRESET_COUNT
         imul eax, eax, gt.GpuPipeline.SIZE
         lea r13, [rel g_pipes]
         add r13, rax
@@ -623,7 +677,7 @@ _start:
     mov rdi, [r13 + rbx * 8]
     call parse_u32
     xor edx, edx
-    mov ecx, cat.AQUARIUM_COUNT
+    mov ecx, TOTAL_EXHIBITS
     div ecx
     mov [rel g_cur_demo], edx
     jmp .arg_nx
@@ -770,11 +824,11 @@ _start:
     jmp .alloc_slot_bufs
 
 .upload_pipes:
-    // 5. Upload ALL 20 Aquarium portable shader exhibits into VRAM/GTT once!
+    // 5a. Upload ALL 14 GLSL-Studies compute pipelines into VRAM/GTT once!
     xor ebx, ebx
 .pipe_lp:
-    cmp ebx, cat.AQUARIUM_COUNT
-    jae .init_swap
+    cmp ebx, cat.GLSL_COUNT
+    jae .init_vfxlab
     imul eax, ebx, gt.GpuPipeline.SIZE
     lea rdi, [rel g_pipes]
     add rdi, rax
@@ -787,6 +841,15 @@ _start:
     jnz .fail_init
     inc ebx
     jmp .pipe_lp
+
+.init_vfxlab:
+    // 5b. Initialize bare-metal 3D hardware-rasterized VFX.LAB engine (meshes, ribbons, particles, ramps, bloom!)
+    lea rdi, [rel g_vfx]
+    lea rsi, [rel g_dev]
+    mov edx, MAX_FB_BYTES
+    call vfx.vfx_init
+    test rax, rax
+    jnz .fail_init
 
 .init_swap:
     // 6. Initialize zero-copy DMA-BUF Wayland / X11-SHM double-buffered swapchain
@@ -902,7 +965,7 @@ _start:
     jz .chk_prev
     mov eax, [rel g_cur_demo]
     inc eax
-    cmp eax, cat.AQUARIUM_COUNT
+    cmp eax, TOTAL_EXHIBITS
     jb .set_demo
     xor eax, eax
     jmp .set_demo
@@ -916,11 +979,16 @@ _start:
     mov eax, [rel g_cur_demo]
     test eax, eax
     jnz .dec_demo
-    mov eax, cat.AQUARIUM_COUNT
+    mov eax, TOTAL_EXHIBITS
 .dec_demo:
     dec eax
 .set_demo:
     mov [rel g_cur_demo], eax
+    cmp eax, vdat.VFXLAB_PRESET_COUNT
+    jae .sd_keep_time
+    xor edx, edx
+    mov [rel g_anim_time], edx
+.sd_keep_time:
     call reset_view
     lea rdi, [rel g_swap]
     lea rsi, [rel g_dev]
@@ -941,7 +1009,7 @@ _start:
     jnz .chk_toggles
     mov eax, [rel g_cur_demo]
     inc eax
-    cmp eax, cat.AQUARIUM_COUNT
+    cmp eax, TOTAL_EXHIBITS
     jb .set_demo
     xor eax, eax
     jmp .set_demo
@@ -985,9 +1053,14 @@ _start:
 .chk_nav_keys:
     // Determine if current exhibit is 3D (orbit) or 2D (pan)
     mov eax, [rel g_cur_demo]
+    mov r12d, 1
+    cmp eax, vdat.VFXLAB_PRESET_COUNT
+    jb .nav_mode_ok
+    sub eax, vdat.VFXLAB_PRESET_COUNT
     shl eax, 4
     lea r8, [rel cat.aquarium_meta]
     mov r12, [r8 + rax + 8]         // r12 = is_3d (1=3D orbit, 0=2D pan)
+.nav_mode_ok:
 
     movss xmm0, [rel g_yaw]
     movss xmm1, [rel g_pitch]
@@ -1228,6 +1301,9 @@ _start:
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
     call swap.swap_destroy
+    lea rdi, [rel g_vfx]
+    lea rsi, [rel g_dev]
+    call vfx.vfx_destroy
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
     call gpu.slab_free
@@ -1245,6 +1321,9 @@ _start:
     lea rsi, [rel g_dev]
     lea rdx, [rel g_win]
     call swap.swap_destroy
+    lea rdi, [rel g_vfx]
+    lea rsi, [rel g_dev]
+    call vfx.vfx_destroy
     lea rdi, [rel g_dev]
     lea rsi, [rel g_slab]
     call gpu.slab_free
@@ -1274,10 +1353,13 @@ emit gpu.core
 emit gpu.compute
 emit gpu.gfx
 emit swap.text
+emit vfx.text
 
 // ============================================================================
 // Read-Only Data & Portable Target-Native GPU Shader Exhibits (Strict RX Segment)
 // ============================================================================
+emit vsh.bins
+emit vdat.rodata
 emit cat.bins
 emit cat.rodata
 
@@ -1327,7 +1409,8 @@ region bss, address=text_end
     g_swap:           reserve swap.GpuSwapchain, align=16
     g_slab:           reserve gt.GpuSlab, align=16
     g_arena:          reserve gt.GpuArena, align=16
-    g_pipes:          reserve gt.GpuPipeline[cat.AQUARIUM_COUNT], align=16
+    g_vfx:            reserve vfx.VfxEngine, align=16
+    g_pipes:          reserve gt.GpuPipeline[cat.GLSL_COUNT], align=16
     g_cb:             reserve gt.GpuCmdBuf[NUM_SLOTS], align=16
     g_ib_buf:         reserve gt.GpuBuffer[NUM_SLOTS], align=16
     g_ubo_buf:        reserve gt.GpuBuffer[NUM_SLOTS], align=16

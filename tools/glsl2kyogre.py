@@ -762,9 +762,11 @@ def make_vec_type(base: str, n: int) -> str:
 class Lowerer:
     """Lowers parsed GLSL ES 3.00 AST into scalarized Virtual IR."""
 
-    def __init__(self, decls: List[Any], mode: str = 'auto'):
+    def __init__(self, decls: List[Any], mode: str = 'auto', stage: str = 'compute', n_params: int = 2):
         self.decls = decls
         self.mode = mode  # 'auto', '2d', '3d'
+        self.stage = stage  # 'compute', 'vertex', 'fragment'
+        self.n_params = n_params  # 1..3 vec4 varyings for vertex/fragment
         self.ops: List[Tuple] = []
         self.next_reg = 0
         self.consts: Dict[int, Tuple[str, Any]] = {}  # reg -> ('f', float) | ('i', int) | ('u', int)
@@ -782,6 +784,9 @@ class Lowerer:
         self.detected_3d = False
         self.camera_injected = False
         self.inline_depth = 0
+        self.used_unifs: Set[int] = set()
+        self.used_tex: Set[int] = set()
+        self.stage_out_regs: Dict[str, List[int]] = {}
 
         # Pre-cached UBO uniform registers (loaded once in prologue)
         self.u_res: Optional[Val] = None
@@ -1074,6 +1079,8 @@ class Lowerer:
     # ---- Top-Level Compilation Entry ----
 
     def compile(self, raw_src: str) -> Tuple[List[Tuple], bool]:
+        if self.stage in ('vertex', 'fragment'):
+            return self._compile_gfx(raw_src)
         self.detected_3d = self.detect_3d(raw_src)
 
         # Register structs & functions first
@@ -1209,6 +1216,96 @@ class Lowerer:
         self.emit(('endif',))
         self.emit(('endif',))
         return self.ops, self.detected_3d
+
+    def _compile_gfx(self, raw_src: str) -> Tuple[List[Tuple], bool]:
+        """Compile GLSL vertex or fragment shader directly to portable Kyogre VS/FS IR."""
+        top_gvars = []
+        for d in self.decls:
+            if d[0] == 'multi':
+                for sub in d[1]: self._reg_top(sub, top_gvars)
+            else:
+                self._reg_top(d, top_gvars)
+
+        # Expose u0..u31 scalar uniforms lazily via u(idx) or uniform u0..u31 declarations
+        for slot in range(32):
+            nm = f'u{slot}'
+            if re.search(r'\b' + nm + r'\b', raw_src):
+                r = self.new_reg()
+                self.emit(('unif', r, slot))
+                self.used_unifs.add(slot)
+                self.define_var(nm, Val('float', regs=[r]))
+
+        if self.stage == 'vertex':
+            for attr, pfx in [('in_pos', 'in_pos'), ('in_col', 'in_col'), ('in_uv', 'in_uv')]:
+                if re.search(r'\b' + attr + r'\b', raw_src):
+                    rs = []
+                    for c in ('x', 'y', 'z', 'w'):
+                        r = self.new_reg()
+                        self.emit(('sys', r, f'{pfx}.{c}'))
+                        rs.append(r)
+                    self.define_var(attr, Val('vec4', regs=rs))
+            if re.search(r'\bgl_InstanceID\b', raw_src):
+                r = self.new_reg()
+                self.emit(('sys', r, 'instance_id'))
+                self.define_var('gl_InstanceID', Val('int', regs=[r]))
+            gl_pos = self.alloc_var('vec4')
+            vp0 = self.alloc_var('vec4')
+            vp1 = self.alloc_var('vec4')
+            vp2 = self.alloc_var('vec4')
+            self.define_var('gl_Position', gl_pos)
+            self.define_var('vParam0', vp0)
+            self.define_var('vParam1', vp1)
+            self.define_var('vParam2', vp2)
+        else:
+            # Fragment stage: interpolate bary(0..n_params*4-1) with bary_last on final slot!
+            total_b = self.n_params * 4
+            bregs = []
+            for b in range(total_b):
+                r = self.new_reg()
+                self.emit(('bary_last' if b == total_b - 1 else 'bary', r, b))
+                bregs.append(r)
+            self.define_var('vParam0', Val('vec4', regs=bregs[0:4]))
+            if self.n_params >= 2:
+                self.define_var('vParam1', Val('vec4', regs=bregs[4:8]))
+            if self.n_params >= 3:
+                self.define_var('vParam2', Val('vec4', regs=bregs[8:12]))
+            frag_out = self.alloc_var('vec4')
+            self.define_var('fragColor', frag_out)
+            self.define_var('gl_FragColor', frag_out)
+
+        # Initialize global const/vars
+        for quals, tname, items in top_gvars:
+            if 'uniform' in quals or 'in' in quals or 'out' in quals:
+                for nm, arr, init in items:
+                    if self.lookup_var(nm) is None:
+                        self.define_var(nm, self.alloc_var(tname, arr))
+                continue
+            for nm, arr, init in items:
+                if init is not None:
+                    v = self.lower_init(tname, arr, init)
+                    if 'const' not in quals: v = self.copy_val(v)
+                    self.define_var(nm, v)
+                else:
+                    self.define_var(nm, self.alloc_var(tname, arr))
+
+        main_fn = self.funcs['main'][-1]
+        self.lower_fn_body(main_fn[4], ret_ty='void')
+
+        if self.stage == 'vertex':
+            self.stage_out_regs['pos'] = gl_pos.regs
+            self.stage_out_regs['p0'] = vp0.regs
+            if self.n_params >= 2: self.stage_out_regs['p1'] = vp1.regs
+            if self.n_params >= 3: self.stage_out_regs['p2'] = vp2.regs
+            # Emit explicit pinned exports at end of ops
+            for k_idx, r in enumerate(gl_pos.regs): self.emit(('pin_out', 4 + k_idx, r))
+            for k_idx, r in enumerate(vp0.regs): self.emit(('pin_out', 8 + k_idx, r))
+            if self.n_params >= 2:
+                for k_idx, r in enumerate(vp1.regs): self.emit(('pin_out', 12 + k_idx, r))
+            if self.n_params >= 3:
+                for k_idx, r in enumerate(vp2.regs): self.emit(('pin_out', 16 + k_idx, r))
+        else:
+            for k_idx, r in enumerate(frag_out.regs): self.emit(('pin_out', k_idx, r))
+        return self.ops, True
 
     def _reg_top(self, d: Any, top_gvars: List):
         k = d[0]
@@ -2234,6 +2331,14 @@ class Lowerer:
             acc = args[0].regs[0]
             for r in args[0].regs[1:]: acc = self.b_op('or', acc, r)
             return Val('bool', regs=[acc])
+        if name == 'sampleRamp':
+            # Hardware sample2d(tex0, u, v) -> vec4
+            u_r = self.coerce_val(args[0], 'float').regs[0]
+            v_r = self.coerce_val(args[1], 'float').regs[0]
+            r0, r1, r2, r3 = self.new_reg(), self.new_reg(), self.new_reg(), self.new_reg()
+            self.used_tex.add(0)
+            self.emit(('sample2d', r0, r1, r2, r3, 0, u_r, v_r))
+            return Val('vec4', regs=[r0, r1, r2, r3])
         if name == 'all':
             acc = args[0].regs[0]
             for r in args[0].regs[1:]: acc = self.b_op('and', acc, r)
@@ -2253,6 +2358,9 @@ def op_defs_uses(op: Tuple) -> Tuple[List[int], List[int]]:
     if k == 'bop_imm': return [op[2]], [op[3]]
     if k == 'fma': return [op[1]], [op[2], op[3], op[4]]
     if k == 'sel': return [op[1]], [op[2], op[3], op[4]]
+    if k in ('bary', 'bary_last'): return [op[1]], []
+    if k == 'sample2d': return [op[1], op[2], op[3], op[4]], [op[6], op[7]]
+    if k == 'pin_out': return [], [op[2]]
     if k == 'load': return [op[1]], [op[3]]
     if k == 'store': return [], [op[2], op[3]]
     if k in ('if', 'while_cond'): return [], [op[3], op[4]]
@@ -2292,6 +2400,8 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
             elif k == 'bop_imm': new_ops.append(('bop_imm', op[1], op[2], subst(op[3]), op[4]))
             elif k == 'fma': new_ops.append(('fma', op[1], subst(op[2]), subst(op[3]), subst(op[4])))
             elif k == 'sel': new_ops.append(('sel', op[1], subst(op[2]), subst(op[3]), subst(op[4])))
+            elif k == 'sample2d': new_ops.append(('sample2d', op[1], op[2], op[3], op[4], op[5], subst(op[6]), subst(op[7])))
+            elif k == 'pin_out': new_ops.append(('pin_out', op[1], subst(op[2])))
             elif k == 'load': new_ops.append(('load', op[1], op[2], subst(op[3])))
             elif k == 'store': new_ops.append(('store', op[1], subst(op[2]), subst(op[3])))
             elif k in ('if', 'while_cond'): new_ops.append((k, op[1], op[2], subst(op[3]), subst(op[4])))
@@ -2308,7 +2418,7 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
         changed = False
         for op in ops:
             ds, _ = op_defs_uses(op)
-            is_impure = (op[0] == 'store') or (op[0] == 'load' and op[2] == 0)
+            is_impure = (op[0] in ('store', 'pin_out', 'bary_last', 'sample2d')) or (op[0] == 'load' and op[2] == 0)
             if ds and not is_impure and all(d not in used for d in ds):
                 changed = True
                 continue
@@ -2318,7 +2428,8 @@ def optimize_vir(ops: List[Tuple]) -> List[Tuple]:
             break
     return ops
 
-def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 8, local_y: int = 8, max_vregs: int = 96) -> Tuple[str, Dict[str, int]]:
+def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 8, local_y: int = 8, max_vregs: int = 96,
+                             stage: str = 'compute', used_unifs: Optional[Set[int]] = None, used_tex: Optional[Set[int]] = None) -> Tuple[str, Dict[str, int]]:
     """
     Linear-scan live-range allocator targeting Kyogre's portable v0..v31.
     If simultaneous live temps exceed physical register budget, spills cold temps
@@ -2381,10 +2492,15 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
     # Also extend if a reg is defined inside an `if`/`else` and also defined/used outside (already covered by first_def..last_use!)
     intervals = sorted(((first_def[r], last_use[r], r) for r in first_def), key=lambda x: (x[0], x[1]))
 
+    # Reserve hardware output/scratch slots for VS (v4..v19 outputs) & FS (v0..v3 outputs, v4..v7 sample2d scratch)
+    min_phys = 0
+    if stage == 'vertex': min_phys = 20
+    elif stage == 'fragment': min_phys = 8
+
     # Pass 1: linear-scan register allocation; Pass 2: exact interference-free interval coloring for spilled regs!
     def try_alloc(max_phys: int) -> Tuple[Dict[int, int], Dict[int, int], int]:
         active: List[Tuple[int, int, int]] = []        # (end, phys_reg, vreg)
-        free_regs = list(range(max_phys - 1, -1, -1))
+        free_regs = list(range(max_phys - 1, min_phys - 1, -1))
         reg_map: Dict[int, int] = {}
         spilled_vregs: Set[int] = set()
 
@@ -2466,15 +2582,23 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
 
     # Emit Kyogre portable Shader IR text!
     lines: List[str] = []
-    if shared_bytes > 0:
-        # Round up to multiple of 4 (already multiple of 4)
-        lines.append(f"shader compute {shader_name}, local=({local_x}, {local_y}, 1), shared={shared_bytes}")
+    if stage == 'compute':
+        if shared_bytes > 0:
+            lines.append(f"shader compute {shader_name}, local=({local_x}, {local_y}, 1), shared={shared_bytes}")
+        else:
+            lines.append(f"shader compute {shader_name}, local=({local_x}, {local_y}, 1)")
+        lines.append("    buffer fb @ 0")
+        lines.append("    buffer ubo @ 1")
+        lines.append("    uniform u_w @ 0")
+        lines.append("    uniform u_h @ 1")
     else:
-        lines.append(f"shader compute {shader_name}, local=({local_x}, {local_y}, 1)")
-    lines.append("    buffer fb @ 0")
-    lines.append("    buffer ubo @ 1")
-    lines.append("    uniform u_w @ 0")
-    lines.append("    uniform u_h @ 1")
+        if n_spills > 0:
+            raise MemoryError(f"{stage} shader {shader_name} spilled {n_spills} regs (raise max_vregs or simplify)")
+        lines.append(f"shader {stage} {shader_name}")
+        for slot in sorted(used_unifs or ()):
+            lines.append(f"    uniform u{slot} @ {slot}")
+        for t in sorted(used_tex or ()):
+            lines.append(f"    texture tex{t} @ {t}")
 
     TID_REG = max_vregs - 5
     SCR = [max_vregs - 4, max_vregs - 3, max_vregs - 2, max_vregs - 1]
@@ -2536,9 +2660,31 @@ def allocate_and_emit_kyogre(ops: List[Tuple], shader_name: str, local_x: int = 
             store_dst(pd, so)
         elif k == 'unif':
             pd, so = dst_reg(op[1])
-            uname = ['u_w', 'u_h'][op[2]]
+            uname = (['u_w', 'u_h'][op[2]] if stage == 'compute' else f'u{op[2]}')
             emit_ln(f"v{pd} = {uname}")
             store_dst(pd, so)
+        elif k == 'bary':
+            pd, so = dst_reg(op[1])
+            emit_ln(f"v{pd} = bary({op[2]})")
+            store_dst(pd, so)
+        elif k == 'bary_last':
+            pd, so = dst_reg(op[1])
+            emit_ln(f"v{pd} = bary_last({op[2]})")
+            store_dst(pd, so)
+        elif k == 'sample2d':
+            pu = load_src(op[6], 1)
+            pv = load_src(op[7], 2)
+            # Sample into reserved consecutive v4..v7, then move into allocated destinations
+            emit_ln(f"(v4, v5, v6, v7) = sample2d(tex{op[5]}, v{pu}, v{pv})")
+            for ci in range(4):
+                pd, so = dst_reg(op[1 + ci])
+                if pd != 4 + ci:
+                    emit_ln(f"v{pd} = v{4 + ci}")
+                store_dst(pd, so)
+        elif k == 'pin_out':
+            ps = load_src(op[2], 1)
+            if op[1] != ps:
+                emit_ln(f"v{op[1]} = v{ps}")
         elif k == 'sys':
             pd, so = dst_reg(op[1])
             emit_ln(f"v{pd} = {op[2]}")
@@ -2682,17 +2828,20 @@ def fix_while_conditions(ops: List[Tuple]) -> List[Tuple]:
     return out
 
 
-def compile_glsl_to_kyogre(src: str, shader_name: str, mode: str = 'auto', max_vregs: int = 96) -> Tuple[str, bool, Dict[str, int]]:
+def compile_glsl_to_kyogre(src: str, shader_name: str, mode: str = 'auto', max_vregs: int = 96,
+                           stage: str = 'compute', n_params: int = 2) -> Tuple[str, bool, Dict[str, int]]:
     pre = preprocess_glsl(src)
     toks = tokenize(pre)
     parser = Parser(toks)
     decls = parser.parse_translation_unit()
-    low = Lowerer(decls, mode=mode)
+    low = Lowerer(decls, mode=mode, stage=stage, n_params=n_params)
     vir, is_3d = low.compile(src)
     if low.max_cf_depth > 31:
         raise ValueError(f"Control-flow nesting depth {low.max_cf_depth} exceeds portable limit 31")
     vir = fix_while_conditions(vir)
-    asm, stats = allocate_and_emit_kyogre(vir, shader_name, max_vregs=max_vregs)
+    asm, stats = allocate_and_emit_kyogre(
+        vir, shader_name, max_vregs=max_vregs,
+        stage=stage, used_unifs=low.used_unifs, used_tex=low.used_tex)
     stats['cf_depth'] = low.max_cf_depth
     return asm, is_3d, stats
 
@@ -3137,8 +3286,11 @@ def main():
 
     if args.cmd == 'build-aquarium':
         os.makedirs(args.out_dir, exist_ok=True)
-        # Curated diverse animated & visual showcase from glsl-studies-main + vfx.lab-main!
+        # Crown-jewel diverse 3D & 2D studies from glsl-studies-main (compiled with 96 VGPRs + HW sel!)
         preferred_studies = [
+            'fungi_marine/lib/06_translucent_moon_jellyfish_bell.glsl',
+            'vfx_animated/lib/07_pulsing_emp_electromagnetic_grid.glsl',
+            'vfx_animated/lib/10_summoning_circle_ascension_pillar.glsl',
             'vfx_stylized/lib/04_violet_void_blackhole_pull.glsl',
             'vfx_stylized/lib/09_jade_wind_tornado_ribbons.glsl',
             'liquids/lib/02_expanding_capillary_wave_packet.glsl',
@@ -3146,17 +3298,15 @@ def main():
             'liquids/lib/14_rain_rings_on_a_pond.glsl',
             'animal/lib/13_fish_scales.glsl',
             'animal/lib/01_human_iris_fibres_responding_to_pupil_dilation.glsl',
-            'minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl',
             'optics/lib/01_fresnel_lens_grooves.glsl',
             'deformation/lib/02_folding_bellows.glsl',
-            'animal/lib/02_compound_eye_facets.glsl',
+            'minerals/lib/11_oriented_inclusions_producing_a_star_sapphire.glsl',
             'metals/lib/01_radial_turned_brushed_aluminum.glsl',
-            'ice/lib/07_snowmelt_sun_cups.glsl',
-            'liquids/lib/10_liquid_sheet_breaking_into_ligaments.glsl',
         ]
-        # Clean stale .asm files in out_dir
+        # Clean stale generated exhibit .asm files (preserve vfxlab_data.asm & vfxlab_shaders.asm!)
         for old in glob.glob(os.path.join(args.out_dir, '*.asm')):
-            os.remove(old)
+            if os.path.basename(old) not in ('vfxlab_data.asm', 'vfxlab_shaders.asm'):
+                os.remove(old)
 
         all_files = sorted(glob.glob(os.path.join(args.studies_dir, '*', 'lib', '*.glsl')))
         ordered = []
@@ -3172,7 +3322,7 @@ def main():
                 if 'void main' in src and 'uTime' in src and 'uExposure' not in src and 'uCamPos' not in src:
                     ordered.append((os.path.relpath(p, args.studies_dir), p))
 
-        exhibits = []  # (slug, title, is_3d, source_tag, asm_path, stats)
+        exhibits = []  # (slug, title, is_3d, source_tag, asm_path, stats, rel)
 
         def write_exhibit_mod(slug: str, asm_body: str) -> str:
             out_asm = os.path.join(args.out_dir, f"{slug}.asm")
@@ -3188,14 +3338,7 @@ def main():
                     f.write(f"SH_{fld} = sh_bin.{fld}\n")
             return out_asm
 
-        # 1. Compile VFX.LAB presets first
-        for slug, title, glsl in vfxlab_glsl_shaders():
-            asm, is_3d, stats = compile_glsl_to_kyogre(glsl, slug)
-            out_asm = write_exhibit_mod(slug, asm)
-            exhibits.append((slug, title, is_3d, 'vfx.lab', out_asm, stats, title.replace('VFX.LAB: ', '')))
-            print(f"  [VFX.LAB]  {title:44s} ({'3D' if is_3d else '2D'}) ops={stats['vir_ops']:5d} sp={stats['spills']:2d}")
-
-        # 2. Compile glsl-studies exhibits (cap ops <= 15000 so assembly is fast & fits comfortably in 256 MiB arena)
+        # Compile crown-jewel glsl-studies exhibits with 96 VGPRs + branchless hardware sel!
         study_count = 0
         for rel, path in ordered:
             if study_count >= args.max_studies:
@@ -3208,24 +3351,30 @@ def main():
             if len(pretty) > 32:
                 pretty = pretty[:29] + '...'
             try:
-                asm, is_3d, stats = compile_glsl_to_kyogre(src, slug)
-                if stats['vir_ops'] > 15000 or stats['spills'] > 90:
+                asm, is_3d, stats = compile_glsl_to_kyogre(src, slug, max_vregs=96)
+                if stats['vir_ops'] > 24000 or stats['spills'] > 40:
                     continue
                 out_asm = write_exhibit_mod(slug, asm)
                 exhibits.append((slug, pretty, is_3d, 'glsl-studies', out_asm, stats, rel))
                 study_count += 1
-                print(f"  [GLSL]     {pretty:44s} ({'3D' if is_3d else '2D'}) ops={stats['vir_ops']:5d} sp={stats['spills']:2d}")
+                print(f"  [GLSL]     {pretty:34s} ({'3D' if is_3d else '2D'}) ops={stats['vir_ops']:5d} sp={stats['spills']:2d}")
             except Exception:
                 continue
 
-        # 3. Emit catalog module: aquarium_catalog.asm + manifest.json for browser comparison
+        # Emit manifest.json (8 real 3D VFX.LAB presets first, followed by all glsl-studies exhibits!)
         import json
+        vfxlab_names = ['Arcane Comet', 'Crescent Slash', 'Flame Pillar', 'Thunder Strike',
+                        'Rift Portal', 'Toon Blast', 'Frost Nova', 'Black Hole']
         manifest = [
-            {'index': i, 'slug': slug, 'title': title, 'is_3d': is_3d, 'source': src_tag, 'rel_path': rel}
-            for i, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits)
+            {'index': i, 'slug': 'vfxlab_' + str(i), 'title': 'VFX.LAB: ' + nm, 'is_3d': True, 'source': 'vfx.lab', 'rel_path': nm}
+            for i, nm in enumerate(vfxlab_names)
         ]
+        for j, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits):
+            manifest.append({'index': len(vfxlab_names) + j, 'slug': slug, 'title': title, 'is_3d': is_3d, 'source': src_tag, 'rel_path': rel})
         with open(os.path.join(args.out_dir, 'manifest.json'), 'w') as mf:
             json.dump(manifest, mf, indent=2)
+
+        # Emit catalog module: aquarium_catalog.asm (glsl-studies compute exhibits)
         cat_path = os.path.join(args.out_dir, 'aquarium_catalog.asm')
         with open(cat_path, 'w') as f:
             f.write("// Auto-generated by tools/glsl2kyogre.py — Portable Kyogre Shader IR Exhibit Catalog\n")
@@ -3233,7 +3382,7 @@ def main():
             f.write('import "../../../std/gpu/types.asm" as gt\n')
             for i, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits):
                 f.write(f'import "{os.path.basename(out_asm)}" as ex{i}\n')
-            f.write(f"\nAQUARIUM_COUNT = {len(exhibits)}\n\n")
+            f.write(f"\nGLSL_COUNT = {len(exhibits)}\n\n")
             f.write("region bins, align=256\n")
             for i in range(len(exhibits)):
                 f.write(f"    emit ex{i}.bin\n")
@@ -3244,7 +3393,7 @@ def main():
                 f.write(f"    qword ex{i}.sh_bin, ex{i}.SH_SIZE\n")
                 f.write(f"    dword ex{i}.SH_INSTRLEN, ex{i}.SH_FULLREGS, ex{i}.SH_CONSTVEC4S, ex{i}.SH_BUF_CBASE, ex{i}.SH_USER_CBASE, ex{i}.SH_BRANCHSTACK, ex{i}.SH_LOCAL_X, ex{i}.SH_LOCAL_Y, ex{i}.SH_LOCAL_Z, ex{i}.SH_NUM_BUFS\n")
             f.write("aquarium_descs_end:\n")
-            f.write("assert (aquarium_descs_end - aquarium_descs) == AQUARIUM_COUNT * gt.GpuShaderDesc.SIZE\n")
+            f.write("assert (aquarium_descs_end - aquarium_descs) == GLSL_COUNT * gt.GpuShaderDesc.SIZE\n")
             f.write("\nalign 8\n")
             f.write("aquarium_meta:\n")
             for i, (slug, title, is_3d, src_tag, out_asm, stats, rel) in enumerate(exhibits):
@@ -3253,7 +3402,7 @@ def main():
                 safe = title.replace('"', "'")
                 f.write(f'sh_title_{i}: byte "{safe}", 0\n')
             f.write("end\n")
-        print(f"\nGenerated {len(exhibits)} portable Aquarium exhibits -> {cat_path}")
+        print(f"\nGenerated {len(vfxlab_names)} VFX.LAB + {len(exhibits)} GLSL-Studies = {len(manifest)} total exhibits -> {cat_path}")
 
 
 if __name__ == '__main__':
