@@ -39,7 +39,11 @@ Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](
 | **M7** | Wayland GUI, GPU provenance, SQTT/SPM/counter import, IBS/LBR perf views | wave 4–5 |
 | **M8** | ETM/ETE/PT imports, broader replay, more OS/probe backends, hardening | ongoing |
 
-## Wave 1 lanes (parallel, disjoint file ownership)
+## Wave 1 (complete, merged into `kdb`)
+
+All six lanes merged and verified: `make -f tools/kdb/build.mk test-kdb` (ptrace, KTR, KHD, provenance, x86dec), plus `tests/test_privisa.sh` and the self-host fixed point. Branch names are `kdb-<lane>`, because git cannot create `kdb/<lane>` while the branch `kdb` exists. `test-kdb` requires an assembler built from this branch (`make kyogre`).
+
+### Wave 1 lanes
 
 | Lane | Branch | Owns | Delivers |
 |---|---|---|---|
@@ -51,3 +55,15 @@ Design reference: [`architecture.md`](architecture.md). Evidence: [`research/`](
 | F trace store | `kdb/ktr` | `tools/kdb/trace/`, `tests/kdb/test_ktr.sh` | KTR v1 writer/reader, chunk index, crash-tail recovery, synthetic benchmark |
 
 Integration: each lane merges into `kdb`, and its worktree and branch are then deleted. `kdb` merges to `main` only with the owner's approval.
+
+## Wave 2 lanes
+
+| Lane | Branch | Owns | Delivers |
+|---|---|---|---|
+| A cli-m1 | `kdb-cli` | `main.asm`, `core/`, `target/linux/`, `platform/linux/`, `api/` (except `event.asm`) | `.kdbg` and decoder wiring (`disas`/`ni`/`finish`/`where`/`contract`), threads/clone/exec state machine, watchpoints including AMD range masks, workaround removal |
+| B1 x86exact | `kdb-x86exact` | `arch/x86/` | Exact text parity with objdump; EVEX disp8\*N, FP16/AMX, 3DNow |
+| B2 a64dec | `kdb-a64dec` | `arch/a64/` | Native structured AArch64 decoder checked against an llvm-objdump oracle |
+| C rsp | `kdb-rsp` | `target/rsp/` | GDB RSP client plus target XML; headless QEMU x86-64/AArch64 tests |
+| D stubs | `kdb-stubs` | `stub/`, `target/kdp/` | KDP v1 framing; bare-metal x86-64 (real→long mode) and AArch64 virt stubs; host KDP client |
+| E polish | `kdb-polish` | `trace/`, `desc/`, `decode/`, `descriptions/`, `gpu-specgen` | Low-microsecond KTR seek, native `crc32`, `advise` proofs, KHD field enums, workaround removal |
+| F kscript | `kdb-kscript` | `script/` | Bounded, deterministic Kscript compiler, verifier and VM |
