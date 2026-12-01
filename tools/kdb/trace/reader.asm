@@ -800,11 +800,11 @@ if_arch x86_64
         test ecx, ecx
         jz .rst_fallback
 
-        // Invalidate block cache tag at scratch_buf + 8176 (if scratch_cap >= 8192)
-        cmp r13, 8192
+        // Invalidate block cache tag at scratch_buf + 16368 (if scratch_cap >= 16384)
+        cmp r13, 16384
         jb .rst_fallback
-        mov qword [r12 + 8176], -1
-        mov qword [r12 + 8184], -1
+        mov qword [r12 + 16368], -1
+        mov qword [r12 + 16376], -1
 
         // For v1.2 block-interleaved chunks, we ONLY need 272 + skip_count * 64 bytes now!
         test dword [r12 + 96 + fmt.KtrColBatchHdr.flags], fmt.KTR_BATCH_BLOCK_INTERLEAVED
@@ -812,7 +812,7 @@ if_arch x86_64
         mov rdx, rax
         shl rdx, 6
         add rdx, 272
-        cmp rdx, 8176
+        cmp rdx, 16368
         ja .rst_fallback
         cmp rdx, r14
         jbe .rst_ok
@@ -939,27 +939,27 @@ if_arch x86_64
     .dsb_il_len:
         sub r15, r14                    // blk_len
         jbe .dsb_err
-        lea rax, [rbp + 8192]
+        lea rax, [rbp + 16384]
         mov qword [rsp + 56], rax
 
-        // Skip read_at if this exact (chunk_off, blk_idx) is already cached at scratch_buf + 8192
+        // Skip read_at if this exact (chunk_off, blk_idx) is already cached at scratch_buf + 16384
         mov rax, qword [rsp + 8]
-        cmp rax, qword [rbp + 8176]
+        cmp rax, qword [rbp + 16368]
         jne .dsb_il_read
         mov rax, qword [rsp + 16]
-        cmp rax, qword [rbp + 8184]
+        cmp rax, qword [rbp + 16376]
         je .dsb_cols
 
     .dsb_il_read:
         mov r10, qword [rsp + 0]
         mov rax, qword [r10 + KtrReader.scratch_cap]
-        sub rax, 8192
+        sub rax, 16384
         cmp r15, rax
         ja .dsb_err
         mov rsi, qword [rsp + 8]
         add rsi, fmt.KtrChunkHeader.SIZE
         add rsi, r14                    // file_off = chunk_off + 96 + blk_start
-        mov rdx, qword [rsp + 56]       // scratch_buf + 8192
+        mov rdx, qword [rsp + 56]       // scratch_buf + 16384
         mov rcx, r15                    // blk_len (~2.5 KiB)
         mov rax, qword [r10 + KtrReader.io_vtable]
         mov rdi, qword [r10 + KtrReader.io_ctx]
@@ -967,9 +967,9 @@ if_arch x86_64
         cmp rax, r15
         jne .dsb_err
         mov rax, qword [rsp + 8]
-        mov qword [rbp + 8176], rax
+        mov qword [rbp + 16368], rax
         mov rax, qword [rsp + 16]
-        mov qword [rbp + 8184], rax
+        mov qword [rbp + 16376], rax
         jmp .dsb_cols
 
     .dsb_not_il:

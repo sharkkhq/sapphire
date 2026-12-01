@@ -223,15 +223,53 @@ if_arch x86_64
         stack_max 1344
         stack_net 0
     end
+    contract rsp_set_nonstop
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 288
+        stack_net 0
+    end
+    contract rsp_ack_vstopped
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 224
+        stack_net 0
+    end
+    contract rsp_reverse_step
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1344
+        stack_net 0
+    end
+    contract rsp_reverse_continue
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1344
+        stack_net 0
+    end
 end
 
 region rodata
     s_qsupported:
-        byte "qSupported:multiprocess+;swbreak+;hwbreak+;vContSupported+;qXfer:features:read+"
-    S_QSUPP_LEN = 79
+        byte "qSupported:multiprocess+;swbreak+;hwbreak+;vContSupported+;qXfer:features:read+;qXfer:memory-map:read+;QNonStop+;ReverseStep+;ReverseContinue+"
+    S_QSUPP_LEN = 143
 
     s_noack_cmd:    byte "QStartNoAckMode"
     S_NOACK_LEN = 15
+
+    s_nonstop_on:   byte "QNonStop:1"
+    s_nonstop_off:  byte "QNonStop:0"
+    S_NONSTOP_LEN = 10
+
+    s_vstopped:     byte "vStopped"
+    S_VSTOPPED_LEN = 8
+
+    s_rev_step:     byte "bs"
+    s_rev_cont:     byte "bc"
 
     s_vcont_q:      byte "vCont?"
     S_VCONT_Q_LEN = 6
@@ -248,6 +286,10 @@ region rodata
     s_tok_pktsize:  byte "PacketSize="
     s_tok_noack:    byte "QStartNoAckMode+"
     s_tok_xfer:     byte "qXfer:features:read+"
+    s_tok_memmap:   byte "qXfer:memory-map:read+"
+    s_tok_nonstop:  byte "QNonStop+"
+    s_tok_rstep:    byte "ReverseStep+"
+    s_tok_rcont:    byte "ReverseContinue+"
     s_tok_swbrk:    byte "swbreak+"
     s_tok_hwbrk:    byte "hwbreak+"
     s_tok_vcont:    byte "vContSupported+"
@@ -682,7 +724,8 @@ if_arch x86_64
         ret
 
     // rsp_recv_stop(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
-    // Handles interleaved 'O<hex>' console output packets before the actual T/S/W/X stop reply.
+    // Handles interleaved 'O<hex>' console output packets and async '%Stop:...' notifications
+    // in QNonStop mode (acknowledging with vStopped).
     rsp_recv_stop:
         push rbx
         push r12
@@ -690,15 +733,63 @@ if_arch x86_64
         sub rsp, 1024           // console decode scratch (up to 1024 decoded bytes per O packet)
         mov r12, rdi            // ctx
         mov r13, rsi            // stop_out
+
+        // If an async %Stop was already captured during a prior exchange, consume it first
+        cmp dword [r12 + t.RspCtx.pending_stop], 0
+        je .lp
+        mov dword [r12 + t.RspCtx.pending_stop], 0
+        lea rdi, [r12 + t.RspCtx.notif_buf]
+        mov esi, dword [r12 + t.RspCtx.pending_stop_len]
+        mov rdx, r13
+        call rsp_parse_stop
+        test rax, rax
+        jl .fail
+        mov rdi, r12
+        call rsp_ack_vstopped
+        jmp .upd_state
+
     .lp:
         mov rdi, r12
         mov rsi, qword [r12 + t.RspCtx.pkt_buf]
         mov edx, dword [r12 + t.RspCtx.pkt_cap]
-        call proto.recv_packet
+        call proto.recv_packet_any
         test rax, rax
         jl .fail
         mov rbx, rax            // pkt_len
         mov rcx, qword [r12 + t.RspCtx.pkt_buf]
+
+        // If this is an async '%' notification, handle "%Stop:<stop_reply>"
+        cmp dword [r12 + t.RspCtx.last_was_notif], 0
+        je .chk_console
+        cmp rbx, 6
+        jb .lp
+        cmp byte [rcx + 0], 'S'
+        jne .lp
+        cmp byte [rcx + 1], 't'
+        jne .lp
+        cmp byte [rcx + 2], 'o'
+        jne .lp
+        cmp byte [rcx + 3], 'p'
+        jne .lp
+        cmp byte [rcx + 4], ':'
+        jne .lp
+        lea rdi, [rcx + 5]
+        lea rsi, [rbx - 5]
+        mov rdx, r13
+        call rsp_parse_stop
+        test rax, rax
+        jl .fail
+        mov rdi, r12
+        call rsp_ack_vstopped
+        jmp .upd_state
+
+    .chk_console:
+        // Empty packet means command unsupported (e.g. bs/bc on non-replay stub)
+        test rbx, rbx
+        jnz .chk_o
+        mov rax, t.RSP_ERR_UNSUPPORTED
+        jmp .fail
+    .chk_o:
         // Check for console output packet: 'O' followed by even number of hex digits (NOT "OK")
         cmp rbx, 3
         jb .not_console
@@ -706,7 +797,7 @@ if_arch x86_64
         jne .not_console
         movzx edi, byte [rcx + 1]
         call proto.hex_val
-        cmp eax, 0
+        test eax, eax
         jl .not_console
         // It is an 'O<hex>' console packet!
         mov rdx, rbx
@@ -720,7 +811,7 @@ if_arch x86_64
         mov rsi, qword [r12 + t.RspCtx.pkt_buf]
         inc rsi
         call proto.hex_decode
-        cmp rax, 0
+        test rax, rax
         jl .lp                  // ignore malformed O
         mov r8, qword [r12 + t.RspCtx.on_console]
         test r8, r8
@@ -732,12 +823,23 @@ if_arch x86_64
         jmp .lp
 
     .not_console:
+        // In non-stop mode, vCont/c/s returns "OK" before the async "%Stop:..." notification
+        cmp dword [r12 + t.RspCtx.nonstop], 0
+        je .parse_reg
+        cmp rbx, 2
+        jne .parse_reg
+        cmp byte [rcx], 'O'
+        jne .parse_reg
+        cmp byte [rcx + 1], 'K'
+        je .lp
+    .parse_reg:
         mov rdi, qword [r12 + t.RspCtx.pkt_buf]
         mov rsi, rbx
         mov rdx, r13
         call rsp_parse_stop
         test rax, rax
         jl .fail
+    .upd_state:
         // Update ctx state & cur_tid/pid
         mov eax, dword [r13 + t.RspStopReply.kind]
         cmp eax, t.RSP_STOP_EXITED
@@ -933,8 +1035,56 @@ if_arch x86_64
         mov ecx, 13
         call _eq
         test eax, eax
-        jz .tok_lp
+        jz .chk_memmap
         or dword [r12 + t.RspCtx.features], t.RSP_FEAT_MULTIPROCESS
+        jmp .tok_lp
+
+    .chk_memmap:
+        mov r8, qword [rsp + 0]
+        lea rdi, [r15 + r8]
+        mov rsi, qword [rsp + 8]
+        lea rdx, [s_tok_memmap]
+        mov ecx, 22
+        call _eq
+        test eax, eax
+        jz .chk_nonstop
+        or dword [r12 + t.RspCtx.features], t.RSP_FEAT_XFER_MEMMAP
+        jmp .tok_lp
+
+    .chk_nonstop:
+        mov r8, qword [rsp + 0]
+        lea rdi, [r15 + r8]
+        mov rsi, qword [rsp + 8]
+        lea rdx, [s_tok_nonstop]
+        mov ecx, 9
+        call _eq
+        test eax, eax
+        jz .chk_rstep
+        or dword [r12 + t.RspCtx.features], t.RSP_FEAT_NONSTOP
+        jmp .tok_lp
+
+    .chk_rstep:
+        mov r8, qword [rsp + 0]
+        lea rdi, [r15 + r8]
+        mov rsi, qword [rsp + 8]
+        lea rdx, [s_tok_rstep]
+        mov ecx, 12
+        call _eq
+        test eax, eax
+        jz .chk_rcont
+        or dword [r12 + t.RspCtx.features], t.RSP_FEAT_REV_STEP
+        jmp .tok_lp
+
+    .chk_rcont:
+        mov r8, qword [rsp + 0]
+        lea rdi, [r15 + r8]
+        mov rsi, qword [rsp + 8]
+        lea rdx, [s_tok_rcont]
+        mov ecx, 16
+        call _eq
+        test eax, eax
+        jz .tok_lp
+        or dword [r12 + t.RspCtx.features], t.RSP_FEAT_REV_CONT
         jmp .tok_lp
 
     .qsupp_done:
@@ -1587,6 +1737,108 @@ if_arch x86_64
         call rsp_recv_stop
     .done:
         add rsp, 16
+        pop r12
+        pop rbx
+        ret
+
+    // rsp_set_nonstop(ctx=rdi, enable=rsi) -> rax = 0 or <0
+    // Sends QNonStop:1 or QNonStop:0.
+    rsp_set_nonstop:
+        push rbx
+        push r12
+        mov r12, rdi
+        mov rbx, rsi
+        test rbx, rbx
+        jz .ns_off
+        lea rsi, [s_nonstop_on]
+        jmp .ns_send
+    .ns_off:
+        lea rsi, [s_nonstop_off]
+    .ns_send:
+        mov rdi, r12
+        mov edx, S_NONSTOP_LEN
+        xor ecx, ecx
+        mov r8, qword [r12 + t.RspCtx.pkt_buf]
+        mov r9d, dword [r12 + t.RspCtx.pkt_cap]
+        call proto.exchange
+        test rax, rax
+        jl .ns_done
+        mov rdi, r12
+        mov rsi, qword [r12 + t.RspCtx.pkt_buf]
+        mov rdx, rax
+        call _check_ok
+        test rax, rax
+        jnz .ns_done
+        xor ecx, ecx
+        test rbx, rbx
+        setnz cl
+        mov dword [r12 + t.RspCtx.nonstop], ecx
+    .ns_done:
+        pop r12
+        pop rbx
+        ret
+
+    // rsp_ack_vstopped(ctx=rdi) -> rax = 0 or <0
+    // Sends vStopped to acknowledge an async %Stop notification in QNonStop mode.
+    rsp_ack_vstopped:
+        push r12
+        mov r12, rdi
+        mov rdi, r12
+        lea rsi, [s_vstopped]
+        mov edx, S_VSTOPPED_LEN
+        xor ecx, ecx
+        mov r8, qword [r12 + t.RspCtx.pkt_buf]
+        mov r9d, dword [r12 + t.RspCtx.pkt_cap]
+        call proto.exchange
+        test rax, rax
+        js .vs_done
+        xor eax, eax
+    .vs_done:
+        pop r12
+        ret
+
+    // rsp_reverse_step(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
+    // Sends 'bs' (reverse single-step, e.g. QEMU rr=replay).
+    rsp_reverse_step:
+        push rbx
+        push r12
+        mov r12, rdi
+        mov rbx, rsi
+        mov dword [r12 + t.RspCtx.state], t.RSP_STATE_RUNNING
+        mov rdi, r12
+        lea rsi, [s_rev_step]
+        mov edx, 2
+        xor ecx, ecx
+        call proto.send_packet
+        test rax, rax
+        jl .rs_done
+        mov rdi, r12
+        mov rsi, rbx
+        call rsp_recv_stop
+    .rs_done:
+        pop r12
+        pop rbx
+        ret
+
+    // rsp_reverse_continue(ctx=rdi, stop_out=rsi) -> rax = 0 or <0
+    // Sends 'bc' (reverse continue, e.g. QEMU rr=replay).
+    rsp_reverse_continue:
+        push rbx
+        push r12
+        mov r12, rdi
+        mov rbx, rsi
+        mov dword [r12 + t.RspCtx.state], t.RSP_STATE_RUNNING
+        mov rdi, r12
+        lea rsi, [s_rev_cont]
+        mov edx, 2
+        xor ecx, ecx
+        call proto.send_packet
+        test rax, rax
+        jl .rc_done
+        mov rdi, r12
+        mov rsi, rbx
+        call rsp_recv_stop
+    .rc_done:
         pop r12
         pop rbx
         ret

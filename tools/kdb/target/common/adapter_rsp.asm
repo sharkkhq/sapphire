@@ -40,8 +40,14 @@ struct RspAdapter
     next_bp_id:       u32                              // +776
     regs_cache_valid: u32                              // +780
     g_len:            u32                              // +784
-    _pad0:            u32                              // +788
-    rx_buf:           u8[RSP_AD_RX_CAP]                // +792
+    arch_override:    u32                              // +788  0=auto, or TARCH_*
+    effective_arch:   u32                              // +792  auto-detected or overridden TARCH_*
+    cr0_reg_idx:      u32                              // +796  index of "cr0" in common_regs (or TREG_IDX_NONE)
+    cs_reg_idx:       u32                              // +800  index of "cs" in common_regs (or TREG_IDX_NONE)
+    _pad0:            u32                              // +804
+    memmap:           u8[rt.RspMemMap.SIZE]            // +808
+    mem_regions:      u8[rt.RSP_MAX_MEM_REGIONS * rt.RspMemRegion.SIZE]
+    rx_buf:           u8[RSP_AD_RX_CAP]
     pkt_buf:          u8[RSP_AD_PKT_CAP]
     tx_buf:           u8[RSP_AD_TX_CAP]
     xml_buf:          u8[RSP_AD_XML_CAP]
@@ -194,6 +200,48 @@ if_arch x86_64
         stack_max 576
         stack_net 0
     end
+    contract rsp_set_arch_override
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract rsp_refresh_x86_mode
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 544
+        stack_net 0
+    end
+    contract rsp_effective_pc
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 560
+        stack_net 0
+    end
+    contract rsp_adapter_set_nonstop
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 352
+        stack_net 0
+    end
+    contract rsp_adapter_reverse_step
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1536
+        stack_net 0
+    end
+    contract rsp_adapter_reverse_continue
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1536
+        stack_net 0
+    end
 end
 
 region rodata
@@ -263,13 +311,21 @@ if_arch x86_64
         // Reset metadata and bp table
         mov dword [rbx + RspAdapter.connected], 0
         mov dword [rbx + RspAdapter.arch], t.TARCH_UNKNOWN
+        mov dword [rbx + RspAdapter.arch_override], 0
+        mov dword [rbx + RspAdapter.effective_arch], t.TARCH_UNKNOWN
         mov dword [rbx + RspAdapter.ptr_bytes], 8
         mov dword [rbx + RspAdapter.reg_count], 0
         mov dword [rbx + RspAdapter.pc_reg_idx], t.TREG_IDX_NONE
         mov dword [rbx + RspAdapter.sp_reg_idx], t.TREG_IDX_NONE
+        mov dword [rbx + RspAdapter.cr0_reg_idx], t.TREG_IDX_NONE
+        mov dword [rbx + RspAdapter.cs_reg_idx], t.TREG_IDX_NONE
         mov dword [rbx + RspAdapter.next_bp_id], 1
         mov dword [rbx + RspAdapter.regs_cache_valid], 0
         mov dword [rbx + RspAdapter.g_len], 0
+        lea rdi, [rbx + RspAdapter.memmap]
+        lea rsi, [rbx + RspAdapter.mem_regions]
+        mov edx, rt.RSP_MAX_MEM_REGIONS
+        call rxml.memmap_init
         lea rdi, [rbx + RspAdapter.bps]
         mov esi, t.TMAX_REMOTE_BPS * t.RemoteBpEntry.SIZE
         call mem.zero
@@ -448,11 +504,20 @@ if_arch x86_64
         mov dword [r9 + t.TargetRegDesc.flags], t.TREG_FLAG_GP
         mov dword [r9 + 28], 0
 
-        // Detect PC ("rip", "eip", "pc") and SP ("rsp", "esp", "sp")
+        // Detect PC ("rip", "eip", "pc"), SP ("rsp", "esp", "sp"), CR0 ("cr0"), CS ("cs")
         cmp r11d, 2
         je .chk_len2
         cmp r11d, 3
         jne .reg_nx
+        cmp byte [r10 + 0], 'c'
+        jne .chk_pc3
+        cmp byte [r10 + 1], 'r'
+        jne .chk_pc3
+        cmp byte [r10 + 2], '0'
+        jne .chk_pc3
+        mov dword [rbx + RspAdapter.cr0_reg_idx], r15d
+        jmp .reg_nx
+    .chk_pc3:
         cmp byte [r10 + 1], 'i'
         jne .chk_sp3
         cmp byte [r10 + 2], 'p'
@@ -480,9 +545,16 @@ if_arch x86_64
         jmp .reg_nx
     .chk_sp2:
         cmp byte [r10 + 0], 's'
-        jne .reg_nx
+        jne .chk_cs2
         cmp byte [r10 + 1], 'p'
         je .is_sp
+        jmp .reg_nx
+    .chk_cs2:
+        cmp byte [r10 + 0], 'c'
+        jne .reg_nx
+        cmp byte [r10 + 1], 's'
+        jne .reg_nx
+        mov dword [rbx + RspAdapter.cs_reg_idx], r15d
         jmp .reg_nx
     .is_pc:
         mov dword [r9 + t.TargetRegDesc.flags], t.TREG_FLAG_PC
@@ -496,7 +568,22 @@ if_arch x86_64
         jmp .reg_lp
 
     .regs_done:
+        mov eax, dword [rbx + RspAdapter.arch]
+        mov dword [rbx + RspAdapter.effective_arch], eax
+
+        // Fetch qXfer:memory-map:read if peer advertised support
+        test dword [rbx + RspAdapter.ctx + rt.RspCtx.features], rt.RSP_FEAT_XFER_MEMMAP
+        jz .skip_memmap
+        lea rdi, [rbx + RspAdapter.ctx]
+        lea rsi, [rbx + RspAdapter.memmap]
+        lea rdx, [rbx + RspAdapter.xml_buf]
+        mov ecx, RSP_AD_XML_CAP
+        call rxml.fetch_memory_map
+    .skip_memmap:
         mov dword [rbx + RspAdapter.connected], 1
+        // Auto-detect x86 real mode (CR0.PE == 0) if cr0 exposed
+        mov rdi, rbx
+        call rsp_refresh_x86_mode
         xor eax, eax
         jmp .out
     .err_io_close:
@@ -521,6 +608,23 @@ if_arch x86_64
         mov eax, t.TCAP_SW_BP | t.TCAP_HW_BP | t.TCAP_WATCH_W | t.TCAP_WATCH_R | t.TCAP_WATCH_RW | t.TCAP_STEP | t.TCAP_CONT | t.TCAP_STOP | t.TCAP_READ_REGS | t.TCAP_WRITE_REGS | t.TCAP_READ_MEM | t.TCAP_WRITE_MEM | t.TCAP_THREADS | t.TCAP_DETACH | t.TCAP_KILL
         cmp dword [rdi + RspAdapter.connected], 0
         je .done
+        cmp dword [rdi + RspAdapter.memmap + rt.RspMemMap.count], 0
+        je .no_mm
+        or rax, t.TCAP_MAPS
+    .no_mm:
+        mov edx, dword [rdi + RspAdapter.ctx + rt.RspCtx.features]
+        test edx, rt.RSP_FEAT_REV_STEP
+        jz .no_rs
+        or rax, t.TCAP_REVERSE_STEP
+    .no_rs:
+        test edx, rt.RSP_FEAT_REV_CONT
+        jz .no_rc
+        or rax, t.TCAP_REVERSE_CONT
+    .no_rc:
+        test edx, rt.RSP_FEAT_NONSTOP
+        jz .no_ns
+        or rax, t.TCAP_NONSTOP
+    .no_ns:
         mov ecx, dword [rdi + RspAdapter.ctx + rt.RspCtx.state]
         cmp ecx, rt.RSP_STATE_NONE
         je .done
@@ -540,10 +644,23 @@ if_arch x86_64
         mov rbx, rdi
         mov r12, rsi
         mov dword [r12 + t.TargetDesc.backend], t.TBACKEND_RSP
+        mov eax, dword [rbx + RspAdapter.effective_arch]
+        test eax, eax
+        jnz .have_ea
         mov eax, dword [rbx + RspAdapter.arch]
+    .have_ea:
         mov dword [r12 + t.TargetDesc.arch], eax
-        mov eax, dword [rbx + RspAdapter.ptr_bytes]
-        mov dword [r12 + t.TargetDesc.ptr_bytes], eax
+        mov ecx, 8
+        cmp eax, t.TARCH_X86_16
+        jne .chk_pb32
+        mov ecx, 2
+        jmp .set_pb
+    .chk_pb32:
+        cmp eax, t.TARCH_X86_32
+        jne .set_pb
+        mov ecx, 4
+    .set_pb:
+        mov dword [r12 + t.TargetDesc.ptr_bytes], ecx
         mov dword [r12 + t.TargetDesc.priv_level], 0
         mov dword [r12 + t.TargetDesc.hw_bp_slots], 4
         mov dword [r12 + t.TargetDesc.hw_wp_slots], 4
@@ -964,24 +1081,56 @@ if_arch x86_64
         ret
 
     // rsp_write_mem(ad=rdi, addr=rsi, buf=rdx, len=rcx) -> rax (n_or_neg_terr)
+    // Respects qXfer:memory-map:read regions: refuses writes to ROM/flash regions.
     rsp_write_mem:
         push rbx
+        push r12
+        push r13
+        push r14
+        mov r12, rdi
+        mov r13, rsi
+        mov r14, rdx
         mov rbx, rcx
-        cmp dword [rdi + RspAdapter.connected], 0
+        cmp dword [r12 + RspAdapter.connected], 0
         je .no_tgt
-        lea rdi, [rdi + RspAdapter.ctx]
+        cmp dword [r12 + RspAdapter.memmap + rt.RspMemMap.count], 0
+        je .do_wr
+        lea rdi, [r12 + RspAdapter.memmap]
+        mov rsi, r13
+        call rxml.memmap_find_region
+        test rax, rax
+        jz .do_wr
+        mov ecx, dword [rax + rt.RspMemRegion.kind]
+        cmp ecx, rt.RSP_MEM_ROM
+        je .fault
+        cmp ecx, rt.RSP_MEM_FLASH
+        je .fault
+    .do_wr:
+        lea rdi, [r12 + RspAdapter.ctx]
+        mov rsi, r13
+        mov rdx, r14
+        mov rcx, rbx
         call rcli.rsp_write_mem
         test rax, rax
         js .fault
         mov rax, rbx
+        pop r14
+        pop r13
+        pop r12
         pop rbx
         ret
     .fault:
         mov rax, t.TERR_FAULT
+        pop r14
+        pop r13
+        pop r12
         pop rbx
         ret
     .no_tgt:
         mov rax, t.TERR_NO_TARGET
+        pop r14
+        pop r13
+        pop r12
         pop rbx
         ret
 
@@ -1315,6 +1464,202 @@ if_arch x86_64
         ret
     .no_tgt:
         mov rax, t.TERR_NO_TARGET
+        pop rbx
+        ret
+
+    // rsp_set_arch_override(ad=rdi, arch=rsi)
+    // arch: 0=auto, or TARCH_X86_16 / TARCH_X86_32 / TARCH_X86_64 / TARCH_AARCH64
+    rsp_set_arch_override:
+        mov dword [rdi + RspAdapter.arch_override], esi
+        test esi, esi
+        jz .sao_auto
+        mov dword [rdi + RspAdapter.effective_arch], esi
+        ret
+    .sao_auto:
+        mov eax, dword [rdi + RspAdapter.arch]
+        mov dword [rdi + RspAdapter.effective_arch], eax
+        ret
+
+    // rsp_refresh_x86_mode(ad=rdi) -> rax = effective TARCH_*
+    // Auto-detects 16-bit x86 real mode when CR0.PE == 0 (if target.xml exposes cr0).
+    rsp_refresh_x86_mode:
+        push rbx
+        sub rsp, 16
+        mov rbx, rdi
+        mov eax, dword [rbx + RspAdapter.arch_override]
+        test eax, eax
+        jnz .rxm_set
+        mov eax, dword [rbx + RspAdapter.arch]
+        cmp eax, t.TARCH_AARCH64
+        je .rxm_set
+        test eax, eax
+        jz .rxm_set
+        mov esi, dword [rbx + RspAdapter.cr0_reg_idx]
+        cmp esi, t.TREG_IDX_NONE
+        je .rxm_set
+        cmp dword [rbx + RspAdapter.connected], 0
+        je .rxm_set
+        cmp dword [rbx + RspAdapter.ctx + rt.RspCtx.state], rt.RSP_STATE_STOPPED
+        jne .rxm_set
+        mov rdi, rbx
+        lea rdx, [rsp]
+        call rsp_read_reg
+        test rax, rax
+        js .rxm_base
+        mov rax, qword [rsp]
+        test rax, 1                     // CR0.PE (bit 0)
+        jnz .rxm_base
+        mov eax, t.TARCH_X86_16
+        jmp .rxm_set
+    .rxm_base:
+        mov eax, dword [rbx + RspAdapter.arch]
+    .rxm_set:
+        mov dword [rbx + RspAdapter.effective_arch], eax
+        add rsp, 16
+        pop rbx
+        ret
+
+    // rsp_effective_pc(ad=rdi, raw_pc=rsi) -> rax = linear PC
+    // In 16-bit real mode (TARCH_X86_16), linearizes (CS << 4) + (IP & 0xFFFF) when CS is exposed.
+    rsp_effective_pc:
+        push rbx
+        push r12
+        sub rsp, 16
+        mov rbx, rdi
+        mov r12, rsi
+        cmp dword [rbx + RspAdapter.effective_arch], t.TARCH_X86_16
+        jne .epc_raw
+        cmp r12, 0x10000
+        jae .epc_raw
+        mov esi, dword [rbx + RspAdapter.cs_reg_idx]
+        cmp esi, t.TREG_IDX_NONE
+        je .epc_raw
+        mov rdi, rbx
+        lea rdx, [rsp]
+        call rsp_read_reg
+        test rax, rax
+        js .epc_raw
+        mov rax, qword [rsp]
+        and rax, 0xFFFF
+        shl rax, 4
+        and r12, 0xFFFF
+        add rax, r12
+        jmp .epc_done
+    .epc_raw:
+        mov rax, r12
+    .epc_done:
+        add rsp, 16
+        pop r12
+        pop rbx
+        ret
+
+    // rsp_adapter_set_nonstop(ad=rdi, enable=rsi) -> rax (TERR_*)
+    rsp_adapter_set_nonstop:
+        push rbx
+        mov rbx, rdi
+        cmp dword [rbx + RspAdapter.connected], 0
+        je .ns_notgt
+        lea rdi, [rbx + RspAdapter.ctx]
+        call rcli.rsp_set_nonstop
+        cmp rax, rt.RSP_ERR_UNSUPPORTED
+        je .ns_unsup
+        test rax, rax
+        js .ns_io
+        xor eax, eax
+        pop rbx
+        ret
+    .ns_notgt:
+        mov rax, t.TERR_NO_TARGET
+        pop rbx
+        ret
+    .ns_unsup:
+        mov rax, t.TERR_UNSUPPORTED
+        pop rbx
+        ret
+    .ns_io:
+        mov rax, t.TERR_IO
+        pop rbx
+        ret
+
+    // rsp_adapter_reverse_step(ad=rdi, out_stop=rsi) -> rax (TERR_*)
+    rsp_adapter_reverse_step:
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov r12, rsi
+        cmp dword [rbx + RspAdapter.connected], 0
+        je .rs_notgt
+        mov dword [rbx + RspAdapter.regs_cache_valid], 0
+        lea rdi, [rbx + RspAdapter.ctx]
+        lea rsi, [rbx + RspAdapter.stop_reply]
+        call rcli.rsp_reverse_step
+        cmp rax, rt.RSP_ERR_UNSUPPORTED
+        je .rs_unsup
+        test rax, rax
+        js .rs_io
+        mov rdi, rbx
+        call rsp_refresh_x86_mode
+        mov rdi, rbx
+        mov rsi, r12
+        call _rsp_fill_stop_info
+        xor eax, eax
+        pop r12
+        pop rbx
+        ret
+    .rs_notgt:
+        mov rax, t.TERR_NO_TARGET
+        pop r12
+        pop rbx
+        ret
+    .rs_unsup:
+        mov rax, t.TERR_UNSUPPORTED
+        pop r12
+        pop rbx
+        ret
+    .rs_io:
+        mov rax, t.TERR_IO
+        pop r12
+        pop rbx
+        ret
+
+    // rsp_adapter_reverse_continue(ad=rdi, out_stop=rsi) -> rax (TERR_*)
+    rsp_adapter_reverse_continue:
+        push rbx
+        push r12
+        mov rbx, rdi
+        mov r12, rsi
+        cmp dword [rbx + RspAdapter.connected], 0
+        je .rc_notgt
+        mov dword [rbx + RspAdapter.regs_cache_valid], 0
+        lea rdi, [rbx + RspAdapter.ctx]
+        lea rsi, [rbx + RspAdapter.stop_reply]
+        call rcli.rsp_reverse_continue
+        cmp rax, rt.RSP_ERR_UNSUPPORTED
+        je .rc_unsup
+        test rax, rax
+        js .rc_io
+        mov rdi, rbx
+        call rsp_refresh_x86_mode
+        mov rdi, rbx
+        mov rsi, r12
+        call _rsp_fill_stop_info
+        xor eax, eax
+        pop r12
+        pop rbx
+        ret
+    .rc_notgt:
+        mov rax, t.TERR_NO_TARGET
+        pop r12
+        pop rbx
+        ret
+    .rc_unsup:
+        mov rax, t.TERR_UNSUPPORTED
+        pop r12
+        pop rbx
+        ret
+    .rc_io:
+        mov rax, t.TERR_IO
+        pop r12
         pop rbx
         ret
 end
