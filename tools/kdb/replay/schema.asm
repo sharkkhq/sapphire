@@ -14,7 +14,9 @@ KDBR_ISA_AARCH64    = 2
 // ---- Magic Numbers ----
 KDBR_DELTA_MAGIC      = 0x4452444b  // "KDRD"
 KDBR_DELTA_VERSION_V1 = 1           // Legacy v1 step records (readable via version-tagged decoder)
-KDBR_DELTA_VERSION    = 2           // Current compact v2 step records (XOR+ULEB128 GP, optional LZ4)
+KDBR_DELTA_VERSION_V2 = 2           // Compact v2 step records (XOR+ULEB128 GP, optional LZ4)
+KDBR_DELTA_VERSION    = 2           // Default x86-64 compact v2 version
+KDBR_DELTA_VERSION_V3 = 3           // v3 additive: v2 framing + AArch64 SIMD/FP/SVE delta kinds
 KDBR_DELTA_FL_LZ4     = 0x0001
 QEMU_EVT_MAGIC        = 0x47435451  // "QTCG"
 
@@ -43,6 +45,17 @@ DELTA_MEM           = 2
 DELTA_XSTATE        = 3
 DELTA_MEM_UNKNOWN   = 4
 DELTA_STOP_EVENT    = 5
+DELTA_A64_FP_CTRL   = 6             // v3: AArch64 FPCR/FPSR + SVE VL + evidence flags
+DELTA_A64_VREG      = 7             // v3: AArch64 128-bit V0..V31 XOR delta
+DELTA_A64_ZREG      = 8             // v3: AArch64 SVE Z0..Z31 variable-VL slice XOR delta
+DELTA_A64_PREG      = 9             // v3: AArch64 SVE P0..P15 variable-PL XOR delta
+DELTA_A64_FFR       = 10            // v3: AArch64 SVE FFR variable-PL XOR delta
+
+// ---- AArch64 FP/SIMD/SVE Evidence Bits (KdbrDeltaA64FpCtrl.evid_flags) ----
+A64_FP_EVID_SIMD     = 0x0001       // V0..V31 captured
+A64_FP_EVID_SVE      = 0x0002       // SVE Z0..Z31 + P0..P15 captured
+A64_FP_EVID_FP_FLAGS = 0x0004       // FPCR + FPSR captured
+A64_FP_EVID_FFR      = 0x0008       // SVE FFR captured
 
 // ---- Memory Delta Flags ----
 DMEM_OLD_UNKNOWN    = 0x0001
@@ -160,6 +173,49 @@ struct KdbrDeltaStop
     val1:      u64
 end
 assert KdbrDeltaStop.SIZE == 24
+
+// ---- DELTA_A64_FP_CTRL Payload (16 bytes, v3) ----
+struct KdbrDeltaA64FpCtrl
+    fpcr:       u32
+    fpsr:       u32
+    sve_vl:     u32                 // SVE VL in bytes (0 if no SVE, else 16..256)
+    evid_flags: u32                 // A64_FP_EVID_*
+end
+assert KdbrDeltaA64FpCtrl.SIZE == 16
+
+// ---- DELTA_A64_VREG Payload (24 bytes, v3) ----
+struct KdbrDeltaA64Vreg
+    reg_idx: u32                    // 0..31 (v0..v31)
+    flags:   u32                    // reserved (0)
+    xor_lo:  u64                    // old[63:0] ^ new[63:0]
+    xor_hi:  u64                    // old[127:64] ^ new[127:64]
+end
+assert KdbrDeltaA64Vreg.SIZE == 24
+
+// ---- DELTA_A64_ZREG Header (8 bytes, followed by xor_bytes[len], v3) ----
+struct KdbrDeltaA64ZregHdr
+    reg_idx:  u16                   // 0..31 (z0..z31)
+    vl_bytes: u16                   // 16..256 (current SVE VL in bytes)
+    offset:   u16                   // byte offset within Z register
+    len:      u16                   // byte length of XOR payload following header
+end
+assert KdbrDeltaA64ZregHdr.SIZE == 8
+
+// ---- DELTA_A64_PREG Header (8 bytes, followed by xor_bytes[pl_bytes], v3) ----
+struct KdbrDeltaA64PregHdr
+    reg_idx:  u16                   // 0..15 (p0..p15)
+    pl_bytes: u16                   // 2..32 (VL / 8)
+    flags:    u32                   // reserved (0)
+end
+assert KdbrDeltaA64PregHdr.SIZE == 8
+
+// ---- DELTA_A64_FFR Header (8 bytes, followed by xor_bytes[pl_bytes], v3) ----
+struct KdbrDeltaA64FfrHdr
+    pl_bytes: u16                   // 2..32 (VL / 8)
+    flags:    u16                   // reserved (0)
+    reserved: u32                   // 0
+end
+assert KdbrDeltaA64FfrHdr.SIZE == 8
 
 // ---- Register Snapshot Extension Header (16 bytes, follows KtrSnapshotRegHdr) ----
 struct KdbrRegSnapExt

@@ -27,6 +27,7 @@ import "../core/decode_hook.asm" as dec
 import "../provenance/kdbg.asm" as kdbg
 import "../trace/format.asm" as kfmt
 import "../trace/crc.asm" as kcrc
+import "../replay/delta_codec.asm" as dcod
 import "../target/linux/abi/ptrace_x64.asm" as pt
 import "../platform/linux/sys.asm" as psys
 import "../platform/linux/io.asm" as io
@@ -447,6 +448,7 @@ emit dec.text
 emit kdbg.text
 emit kcrc.text
 emit kcrc.rodata
+emit dcod.text
 emit psys.text
 emit io.text
 emit eff.text

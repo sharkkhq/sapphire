@@ -148,6 +148,14 @@ contract a64_viol_sve_p4
     stack_net 0
 end
 
+contract a64_viol_sve_z20
+    inputs    x0
+    outputs   x0
+    clobbers  v0
+    stack_max 0
+    stack_net 0
+end
+
 contract a64_viol_out_undef
     inputs    x0
     outputs   x0, x1
@@ -252,6 +260,14 @@ a64_viol_sve_p4:
     dword 0x2598E3E4            // DELIBERATE VIOLATION: ptrue p4.s, all (clobbers callee-saved SVE p4)!
     ret
 
+a64_viol_sve_z20:
+    dword 0x2518E120            // ptrue p0.b, vl16
+    dword 0x2518E3E1            // ptrue p1.b, all
+    dword 0x25014600            // not p0.b, p1/z, p0.b (active only on bytes [16..VL-1])
+    dword 0x059040F4            // DELIBERATE VIOLATION: mov z20.s, p0/m, #7 (clobbers upper lanes z20[VL-1:128]!)
+    dword 0x252C9000            // setffr (exercises DELTA_A64_FFR capture)
+    ret
+
 a64_viol_out_undef:
     add x0, x0, 1               // DELIBERATE VIOLATION: outputs declares x0, x1 but x1 is never written!
     ret
@@ -320,6 +336,8 @@ _start:
     b.eq .do_s
     cmp x11, 'p'
     b.eq .do_p
+    cmp x11, 'z'
+    b.eq .do_z
     cmp x11, 'u'
     b.eq .do_u
     mov x0, 0
@@ -385,6 +403,12 @@ _start:
 .do_p:
     mov x0, 1
     bl a64_viol_sve_p4
+    mov x0, 0
+    bl linux.exit
+
+.do_z:
+    mov x0, 1
+    bl a64_viol_sve_z20
     mov x0, 0
     bl linux.exit
 

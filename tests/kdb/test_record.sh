@@ -549,4 +549,90 @@ REP_V1="$(nice -n 10 "$KDBREC" replay "$SCRATCH/legacy_v1.ktr" -ex "verify" -ex 
 echo "$REP_V1" | grep -q "^VERIFY_OK checked_steps=2"
 echo "[PASS] legacy v1 KDRD trace decoded and round-trip verified via shared version-tagged codec"
 
+echo "==> 13. Version-tagged v3 KDRD (A64 FP/SIMD/SVE delta kinds) reader compatibility test..."
+python3 - "$SCRATCH/stores.ktr" "$SCRATCH/compat_v3.ktr" <<'PY'
+import struct, sys
+
+def crc32c(data: bytes) -> int:
+    c = 0xFFFFFFFF
+    for b in data:
+        c ^= b
+        for _ in range(8):
+            c = ((c >> 1) ^ 0x82F63B78) if (c & 1) else (c >> 1)
+    return c ^ 0xFFFFFFFF
+
+def make_chunk(kind, src_id, payload, codec=0, item_count=0, chunk_seq=0):
+    hdr = bytearray(96)
+    pcrc = crc32c(payload)
+    struct.pack_into("<IHHHHIIIII", hdr, 0, 0x4352544b, 96, kind, codec, 0, 0, src_id, 0, 0, item_count)
+    struct.pack_into("<QQQQQQIIQ", hdr, 32, 0, 0, 0, 0, len(payload), len(payload), pcrc, 0, chunk_seq)
+    hcrc = crc32c(bytes(hdr))
+    struct.pack_into("<I", hdr, 84, hcrc)
+    pad_len = (-len(payload)) & 7
+    trl = struct.pack("<IIQQ", 0x4552544b, pcrc, chunk_seq, 96 + len(payload) + pad_len + 24)
+    return bytes(hdr) + payload + (b"\x00" * pad_len) + trl
+
+def uleb128(v: int) -> bytes:
+    out = bytearray()
+    while True:
+        b = v & 0x7f
+        v >>= 7
+        if v:
+            out.append(b | 0x80)
+        else:
+            out.append(b)
+            break
+    return bytes(out)
+
+src = open(sys.argv[1], "rb").read()
+out = bytearray(src[:128])
+off = 128
+chunk_seq = 0
+reg_rip = 0x400080
+while off + 96 <= len(src):
+    kind = struct.unpack_from("<H", src, off + 6)[0]
+    stored = struct.unpack_from("<Q", src, off + 64)[0]
+    aligned = (stored + 7) & ~7
+    total = 96 + aligned + 24
+    if kind == 10:
+        if chunk_seq > 0:
+            break
+        reg_rip = struct.unpack_from("<Q", src, off + 96 + 56 + 128)[0]
+        out.extend(src[off:off + total])
+        chunk_seq += 1
+    elif kind == 9 and chunk_seq >= 1:
+        ep = struct.unpack_from("<Q", src, off + 96 + 16)[0]
+        if ep == 0:
+            out.extend(src[off:off + total])
+            chunk_seq += 1
+        else:
+            break
+    elif kind == 8:
+        break
+    off += total
+
+# Build 1-step v3 KDRD blob containing GP XOR + all 5 A64 v3 delta kinds (6..10)
+step_body = bytearray()
+step_body.append(16)                                                   # GP reg 16 (RIP)
+step_body.extend(uleb128(reg_rip ^ (reg_rip + 3)))
+step_body.extend(struct.pack("<BI", 0x80 | 6, 16) + struct.pack("<IIII", 0, 0, 64, 0xf))            # DELTA_A64_FP_CTRL
+step_body.extend(struct.pack("<BI", 0x80 | 7, 24) + struct.pack("<IIQQ", 8, 0, 0x1234, 0x5678))     # DELTA_A64_VREG
+step_body.extend(struct.pack("<BI", 0x80 | 8, 16) + struct.pack("<HHHH", 20, 64, 16, 8) + b"\xaa"*8)# DELTA_A64_ZREG
+step_body.extend(struct.pack("<BI", 0x80 | 9, 16) + struct.pack("<HHI", 4, 8, 0) + b"\xff"*8)       # DELTA_A64_PREG
+step_body.extend(struct.pack("<BI", 0x80 | 10, 16) + struct.pack("<HHI", 8, 0, 0) + b"\x55"*8)      # DELTA_A64_FFR
+
+step_rec = struct.pack("<QHHI", reg_rip, 1, 6, 16 + len(step_body)) + step_body
+blob = struct.pack("<IHHIIQQ", 0x4452444b, 3, 0, 1, len(step_rec), 0, 0) + step_rec  # version=3!
+out.extend(make_chunk(8, 1, bytes(blob), codec=0, item_count=0, chunk_seq=chunk_seq))
+chunk_seq += 1
+
+ev = bytearray(64)
+struct.pack_into("<HHIQQIIQQQQ", ev, 0, 1, 7, 1, 0, 0, 1, 1, reg_rip, 0, 3, 0)
+out.extend(make_chunk(7, 1, bytes(ev), codec=0, item_count=1, chunk_seq=chunk_seq))
+open(sys.argv[2], "wb").write(out)
+PY
+REP_V3="$(nice -n 10 "$KDBREC" replay "$SCRATCH/compat_v3.ktr" -ex "verify" -ex "goto 1" -ex "rsi")"
+echo "$REP_V3" | grep -q "^VERIFY_OK checked_steps=2"
+echo "[PASS] v3 KDRD trace (with A64 FP/V/Z/P/FFR deltas) decoded cleanly via shared version-tagged codec"
+
 echo "=== ALL RECORD/REPLAY TESTS PASSED ==="

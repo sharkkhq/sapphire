@@ -258,13 +258,22 @@ run_expect_a64_kdp "live AArch64 KDP bare-metal v8 clobber" 1 "bare_viol_v8 vec-
 run_expect_a64_kdp "live AArch64 KDP bare-metal FPCR change" 1 "bare_viol_fpcr fpcr-clobber" \
     "$SCRATCH/kdp_fpcr.sock" "$SCRATCH/a64_bare_contracts.kdbg" "$SCRATCH/a64_bare_contracts.bin" --sym bare_viol_fpcr
 
-echo "==> [9/9] Offline AArch64 KTR trace contract checks (exact stack_max + dataflow + tier)..."
-record_a64_ktr $((BASE_PORT + 12)) "$SCRATCH/a64_clean.ktr" "$SCRATCH/a64_contracts"
+echo "==> [9/9] Offline AArch64 KTR trace contract checks (full parity with live A64: SIMD/FP/SVE/FPCR/FPSR/tier/dataflow)..."
+record_a64_ktr $((BASE_PORT + 12)) "$SCRATCH/a64_clean.ktr" -cpu max "$SCRATCH/a64_contracts"
 record_a64_ktr $((BASE_PORT + 13)) "$SCRATCH/a64_viol_gp.ktr" "$SCRATCH/a64_contracts" g
 record_a64_ktr $((BASE_PORT + 14)) "$SCRATCH/a64_viol_undef.ktr" "$SCRATCH/a64_contracts" u
-record_a64_ktr $((BASE_PORT + 15)) "$SCRATCH/a64_viol_tier.ktr" "$SCRATCH/a64_contracts" s
+record_a64_ktr $((BASE_PORT + 15)) "$SCRATCH/a64_viol_tier.ktr" -cpu max "$SCRATCH/a64_contracts" s
+record_a64_ktr $((BASE_PORT + 17)) "$SCRATCH/a64_viol_v8.ktr" -cpu max "$SCRATCH/a64_contracts" v
+record_a64_ktr $((BASE_PORT + 18)) "$SCRATCH/a64_viol_v20.ktr" -cpu max "$SCRATCH/a64_contracts" w
+record_a64_ktr $((BASE_PORT + 19)) "$SCRATCH/a64_viol_fpcr.ktr" -cpu max "$SCRATCH/a64_contracts" c
+record_a64_ktr $((BASE_PORT + 20)) "$SCRATCH/a64_viol_fpsr.ktr" -cpu max "$SCRATCH/a64_contracts" r
+record_a64_ktr $((BASE_PORT + 21)) "$SCRATCH/a64_viol_sve_p4.ktr" -cpu max "$SCRATCH/a64_contracts" p
+record_a64_ktr $((BASE_PORT + 22)) "$SCRATCH/a64_a53_clean.ktr" -cpu cortex-a53 "$SCRATCH/a64_contracts"
+record_a64_ktr $((BASE_PORT + 23)) "$SCRATCH/a64_a53_v8.ktr" -cpu cortex-a53 "$SCRATCH/a64_contracts" v
+record_a64_ktr $((BASE_PORT + 24)) "$SCRATCH/a64_sve_z20_max.ktr" -cpu max "$SCRATCH/a64_contracts" z
+record_a64_ktr $((BASE_PORT + 25)) "$SCRATCH/a64_sve_z20_vl32.ktr" -cpu max,sve-max-vq=2 "$SCRATCH/a64_contracts" z
 
-run_expect "offline AArch64 clean (exact trace)" 0 "violations=0 inconclusive=0 tail_calls=1 max_recursion=3" \
+run_expect "offline AArch64 -cpu max clean (exact trace + d8 low64 + v20 clobber + fpcr saved)" 0 "violations=0 inconclusive=0 tail_calls=1 max_recursion=3" \
     "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_clean.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 GP clobber (x19)" 1 "a64_viol_gp gp-clobber reg=x19.*\[exact-trace\]" \
     "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_gp.ktr" "$SCRATCH/a64_contracts"
@@ -272,5 +281,75 @@ run_expect "offline AArch64 output-undefined dataflow (x1)" 1 "a64_viol_out_unde
     "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_undef.ktr" "$SCRATCH/a64_contracts"
 run_expect "offline AArch64 SVE tier violation (exact)" 1 "a64_viol_sve_tier cpu-tier-violation.*\[exact-trace\]" \
     "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_tier.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 SIMD/FP d8/v8 clobber (-cpu max)" 1 "a64_viol_v8 vec-clobber reg=v8.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_v8.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 undeclared v20 clobber (-cpu max)" 1 "a64_viol_v20 vec-clobber reg=v20.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_v20.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 FPCR change (-cpu max)" 1 "a64_viol_fpcr fpcr-clobber.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_fpcr.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 FPSR change (-cpu max)" 1 "a64_viol_fpsr fpsr-clobber.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_fpsr.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 SVE predicate p4 clobber (-cpu max)" 1 "a64_viol_sve_p4 vec-clobber reg=p4.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_viol_sve_p4.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 SVE upper-lane z20 clobber (-cpu max, default VL)" 1 "a64_viol_sve_z20 vec-clobber reg=z20.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_sve_z20_max.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 SVE upper-lane z20 clobber (-cpu max,sve-max-vq=2, VL=32B)" 1 "a64_viol_sve_z20 vec-clobber reg=z20.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_sve_z20_vl32.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 non-SVE CPU (cortex-a53) clean" 0 "violations=0 inconclusive=0" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_a53_clean.ktr" "$SCRATCH/a64_contracts"
+run_expect "offline AArch64 non-SVE CPU (cortex-a53) d8/v8 clobber" 1 "a64_viol_v8 vec-clobber reg=v8.*\[exact-trace\]" \
+    "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_a53_v8.ktr" "$SCRATCH/a64_contracts"
+
+# Verify v3 KDRD delta kinds (FP_CTRL=6, ZREG=8, PREG=9, FFR=10) & VLs recorded in SVE traces
+python3 - "$SCRATCH/a64_sve_z20_max.ktr" "$SCRATCH/a64_sve_z20_vl32.ktr" "$SCRATCH/a64_a53_v8.ktr" <<'PY'
+import struct, sys
+
+def scan_kdrd(path):
+    data = open(path, "rb").read()
+    off = 128
+    versions, kinds, vls = set(), set(), set()
+    while off + 96 <= len(data):
+        magic, hbytes, kind = struct.unpack_from("<IHH", data, off)
+        if magic != 0x4352544B: break
+        stored = struct.unpack_from("<Q", data, off + 64)[0]
+        if kind == 8 and stored >= 32:
+            p = off + 96
+            dmagic, ver, flags, scnt = struct.unpack_from("<IHHI", data, p)
+            if dmagic == 0x4452444B:
+                versions.add(ver)
+                cur, end = p + 32, p + stored
+                for _ in range(scnt):
+                    if cur + 16 > end: break
+                    pc, sfl, dcnt, sbytes = struct.unpack_from("<QHHI", data, cur)
+                    dp = cur + 16
+                    for _ in range(dcnt):
+                        tag = data[dp]; dp += 1
+                        if tag < 27:
+                            while data[dp] & 0x80: dp += 1
+                            dp += 1
+                            kinds.add(1)
+                        else:
+                            dk = tag & 0x7f
+                            plen = struct.unpack_from("<I", data, dp)[0]; dp += 4
+                            kinds.add(dk)
+                            if dk == 6 and plen >= 16:
+                                fpcr, fpsr, vl, ev = struct.unpack_from("<IIII", data, dp)
+                                vls.add(vl)
+                            dp += plen
+                    cur += sbytes
+        off += 96 + ((stored + 7) & ~7) + 24
+    return versions, kinds, vls
+
+v1, k1, vl1 = scan_kdrd(sys.argv[1])
+assert 3 in v1 and {6, 8, 9, 10}.issubset(k1), f"max SVE trace missing v3/SVE/FFR kinds: ver={v1} kinds={k1}"
+assert any(vl >= 32 for vl in vl1), f"max SVE trace VL unexpected: {vl1}"
+
+v2, k2, vl2 = scan_kdrd(sys.argv[2])
+assert 3 in v2 and {6, 8, 9, 10}.issubset(k2) and 32 in vl2, f"vl32 SVE trace mismatch: ver={v2} kinds={k2} vls={vl2}"
+
+v3, k3, vl3 = scan_kdrd(sys.argv[3])
+assert 3 in v3 and {6, 7}.issubset(k3) and 0 in vl3, f"cortex-a53 V-reg trace mismatch: ver={v3} kinds={k3} vls={vl3}"
+print(f"[PASS] v3 KDRD deltas verified: -cpu max VL={sorted(vl1)} kinds={sorted(k1)}, vl32 VL={sorted(vl2)}, cortex-a53 kinds={sorted(k3)}")
+PY
 
 echo "=== ALL RUNTIME CONTRACT TESTS PASSED ==="

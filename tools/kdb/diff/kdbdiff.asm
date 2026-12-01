@@ -40,6 +40,7 @@ import "../target/linux/xstate.asm" as xs
 import "../target/linux/ptrace.asm" as ptc
 import "../target/rsp/types.asm" as rspt
 import "../target/rsp/proto.asm" as rspp
+import "../target/rsp/xml.asm" as rspx
 import "../target/rsp/client.asm" as rcli
 import "../target/rsp/transport_linux.asm" as rsptr
 import "../contract/types.asm" as ct
@@ -791,6 +792,8 @@ emit bpt.text
 emit xs.text
 emit ptc.text
 emit rspp.text
+emit rspx.text
+emit rspx.rodata
 emit rcli.text
 emit rcli.rodata
 emit rsptr.text

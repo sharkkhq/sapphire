@@ -68,5 +68,5 @@ Exit codes: `0` = all observed activations `OBSERVED_OK` (0 violations, 0 inconc
 ## Limitations
 
 - Live stack poison painting is bounded (default 512 B, max 4096 B) and cannot observe stack space reserved (`sub rsp, N` / `sub sp, sp, N`) without writing memory; use offline trace mode for exact `stack_max`.
-- Offline AArch64 `KtrRegSnapA64` traces (`kdbdiff record-a64`) capture GP (`x0..x30`, `sp`, `pc`, `cpsr`) for exact `stack_max`, CPU tier, and outputs-defined dataflow; live RSP or live KDP mode is required for AArch64 SIMD/FP/SVE/FPCR/FPSR state preservation checks.
+- Offline AArch64 KTR traces recorded via `kdbdiff record-a64` capture GP (`KtrRegSnapA64`) plus compact v3 `KDRD` XOR deltas for SIMD/FP (`V0..V31`, `FPCR`/`FPSR`) and SVE (`Z0..Z31`, `P0..P15`, `FFR`, any VL exposed by `target.xml`), achieving full offline parity with live A64 contract checks (`d8..d15` low-64 callee-saved, undeclared `v0..v31`/`z0..z31`, `FPCR`/`FPSR`, SVE `P4..P15`, CPU tier, exact `stack_max`, and outputs-defined dataflow).
 - Indirect calls into uncontracted functions or signal handlers modifying stack frames outside normal call/return are reported as `INCONCLUSIVE` rather than guessed.
