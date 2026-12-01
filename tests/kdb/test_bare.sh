@@ -52,6 +52,9 @@ nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/t
 nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/x86_64/stub.asm"
 nice -n 10 "${KYOGRE}" advise --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/x86_64/stub16.asm"
 nice -n 10 "${KYOGRE}" advise --abi aapcs64  --contracts -I "${ROOT}" "${ROOT}/tools/kdb/stub/aarch64/stub.asm"
+nice -n 10 "${KYOGRE}" advise --strict --arch aarch64 --abi aapcs64 --contracts -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/a64_w4_sve_image.asm" >/dev/null
+nice -n 10 "${KYOGRE}" advise --strict --arch x86 --contracts -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/x16_w4_hw_image.asm" >/dev/null
+nice -n 10 "${KYOGRE}" advise --strict --abi sysv_x64 --contracts -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/x64_avx512_layout_test.asm" >/dev/null
 echo "PASS: all KDP & stub modules passed advise --contracts with 0 findings"
 
 echo "=== 2. Build kdpcli & run KDP v1 codec unit tests ==="
@@ -196,7 +199,7 @@ A64_COND_BP="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.bsp_cond_bp")"
 A64_AP_ENTRY="$(sym_addr "${A64_W3_MAP}" "a64_w3_image.ap_payload")"
 
 nice -n 10 timeout 25 qemu-system-aarch64 \
-    -M virt,gic-version=3 -accel tcg -cpu max -m 128M -smp 2 \
+    -M virt,gic-version=3 -accel tcg -cpu max,sve-max-vq=1 -m 128M -smp 2 \
     -display none -net none -nodefaults \
     -kernel "${A64_W3_IMG}" \
     -chardev "socket,id=ser0,path=${A64_W3_SOCK},server=on,wait=off" \
@@ -259,5 +262,58 @@ timeout 15 "${KDPCLI}" w3-x32 "${X32_SOCK}" "${X32_BP}" "${X32_DONE}"
 kill -TERM "${X32_PID}" 2>/dev/null || true
 wait "${X32_PID}" 2>/dev/null || true
 echo "PASS: x86 32-bit protected mode stub verified under headless QEMU TCG"
+
+echo "=== 11. Wave 4 AArch64 full SVE + SME + SME2 + KDP chunked bulk transfer (VL = 128, 256, 512, 2048 bits) ==="
+A64_W4_IMG="${SCRATCH}/a64_w4_sve.bin"
+A64_W4_MAP="${SCRATCH}/a64_w4_sve.map"
+nice -n 10 "${KYOGRE}" as --arch aarch64 -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/a64_w4_sve_image.asm" -o "${A64_W4_IMG}" --map "${A64_W4_MAP}"
+
+for VL_CFG in "128:1:1" "256:2:1" "512:4:1" "2048:16:1"; do
+    IFS=':' read -r VL_BITS VQ EXPECT_SME <<< "${VL_CFG}"
+    A64_W4_SOCK="${SCRATCH}/a64_w4_${VL_BITS}.sock"
+    nice -n 10 timeout 40 qemu-system-aarch64 \
+        -M virt -accel tcg -cpu "max,sve-max-vq=${VQ},sme=on" -m 128M -smp 1 \
+        -display none -net none -nodefaults \
+        -kernel "${A64_W4_IMG}" \
+        -chardev "socket,id=ser0,path=${A64_W4_SOCK},server=on,wait=off" \
+        -serial chardev:ser0 \
+        >/dev/null 2>&1 &
+    A64_W4_PID=$!
+    QEMU_PIDS+=("${A64_W4_PID}")
+
+    timeout 35 python3 "${ROOT}/tests/kdb/fixtures/bare/stubs/w4_verify.py" sve-sme "${A64_W4_SOCK}" "${VL_BITS}" "${EXPECT_SME}"
+
+    kill -TERM "${A64_W4_PID}" 2>/dev/null || true
+    wait "${A64_W4_PID}" 2>/dev/null || true
+done
+echo "PASS: AArch64 full SVE/SME/SME2 & KDP chunked bulk transfer verified at 128, 256, 512, and 2048 bits"
+
+echo "=== 12. Wave 4 x86-16 Real Mode Hardware DR0-DR7 Breakpoints & Watchpoints ==="
+X16_HW_IMG="${SCRATCH}/x16_w4_hw.img"
+X16_HW_MAP="${SCRATCH}/x16_w4_hw.map"
+X16_HW_SOCK="${SCRATCH}/x16_w4_hw.sock"
+nice -n 10 "${KYOGRE}" as --arch x86 -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/x16_w4_hw_image.asm" -o "${X16_HW_IMG}" --map "${X16_HW_MAP}"
+
+nice -n 10 timeout 20 qemu-system-x86_64 \
+    -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
+    -display none -net none -nodefaults \
+    -drive "file=${X16_HW_IMG},format=raw,if=ide" \
+    -chardev "socket,id=ser0,path=${X16_HW_SOCK},server=on,wait=off" \
+    -serial chardev:ser0 \
+    >/dev/null 2>&1 &
+X16_HW_PID=$!
+QEMU_PIDS+=("${X16_HW_PID}")
+
+timeout 15 python3 "${ROOT}/tests/kdb/fixtures/bare/stubs/w4_verify.py" x16-hw "${X16_HW_SOCK}"
+
+kill -TERM "${X16_HW_PID}" 2>/dev/null || true
+wait "${X16_HW_PID}" 2>/dev/null || true
+echo "PASS: x86-16 real-mode DR0-DR7 HW breakpoints & watchpoints verified under headless QEMU TCG"
+
+echo "=== 13. Wave 4 x86-64 AVX-512 Offline XSAVE Layout Verification (native Zen 4 CPUID 0xD, no KVM) ==="
+AVX512_BIN="${SCRATCH}/x64_avx512_layout_test"
+nice -n 10 "${KYOGRE}" as --abi sysv_x64 -I "${ROOT}" "${ROOT}/tests/kdb/fixtures/bare/stubs/x64_avx512_layout_test.asm" -o "${AVX512_BIN}"
+chmod +x "${AVX512_BIN}"
+"${AVX512_BIN}"
 
 echo "=== ALL BARE-METAL KDP v1 TESTS PASSED ==="

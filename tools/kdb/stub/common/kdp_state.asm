@@ -59,9 +59,9 @@ struct KdpStubState
     irq_halt_cap:     u32           // +144 1 if IRQ-driven UART RX break-in enabled
     ksp1_cap:         u32           // +148 1 if in-stub KSP1 conditional BPs supported
     x86_modes_cap:    u32           // +152 bitmask: 1=64, 2=32, 4=16
-    _pad_meta:        u32           // +156
+    bulk_xfer_cap:    u32           // +156 1 if KDP_MSG_BULK_READ/WRITE supported
 
-    // Arch / board callback pointers (+160..+271)
+    // Arch / board callback pointers (+160..+287)
     fn_putc:          u64           // +160 (ch:u8) -> void
     fn_getc:          u64           // +168 () -> ch:u8
     fn_rx_ready:      u64           // +176 () -> 0/1
@@ -76,18 +76,20 @@ struct KdpStubState
     fn_detach:        u64           // +248 () -> void
     fn_bp_set_cond:   u64           // +256 (bp_id:u32, ksp_ptr:ptr, ksp_len:u32) -> i64
     fn_select_core:   u64           // +264 (core_id:u32) -> i64
+    fn_bulk_read_regs:  u64         // +272 (bank:u32, offset:u32, dst:ptr, cap:u32, out_total:ptr) -> i64
+    fn_bulk_write_regs: u64         // +280 (bank:u32, offset:u32, src:ptr, len:u32) -> i64
 
-    // Fixed communication buffers (+272..)
-    rx_cobs_buf:      u8[3328]      // +272
-    rx_raw_buf:       u8[3328]      // +3600
-    tx_raw_buf:       u8[3328]      // +6928
-    tx_cobs_buf:      u8[3328]      // +10256
-    idem_cache:       u8[640]       // +13584 (8 * KdpIdemEntry)
+    // Fixed communication buffers (+288..)
+    rx_cobs_buf:      u8[3328]      // +288
+    rx_raw_buf:       u8[3328]      // +3616
+    tx_raw_buf:       u8[3328]      // +6944
+    tx_cobs_buf:      u8[3328]      // +10272
+    idem_cache:       u8[640]       // +13600 (8 * KdpIdemEntry)
 end
 assert KdpStubState.fn_putc == 160
-assert KdpStubState.rx_cobs_buf == 272
-assert KdpStubState.idem_cache == 13584
-assert KdpStubState.SIZE == 14224
+assert KdpStubState.rx_cobs_buf == 288
+assert KdpStubState.idem_cache == 13600
+assert KdpStubState.SIZE == 14240
 
 if_arch x86_64
     contract cb_putc
@@ -202,6 +204,22 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
+    contract cb_bulk_read_regs
+        callback
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bulk_write_regs
+        callback
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
 elseif_arch aarch64
     contract cb_putc
         callback
@@ -310,6 +328,22 @@ elseif_arch aarch64
     contract cb_select_core
         callback
         inputs    x0
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bulk_read_regs
+        callback
+        inputs    x0, x1, x2, x3, x4
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract cb_bulk_write_regs
+        callback
+        inputs    x0, x1, x2, x3
         outputs   x0
         clobbers  x1..x18, x30, flags
         stack_max 64
