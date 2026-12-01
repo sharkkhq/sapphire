@@ -1,0 +1,193 @@
+// tools/kdb/replay/native/abi.asm — Layer 0: Native rr-style record/replay ABI & formats (0 bytes emitted)
+// Dependencies: tools/kdb/target/linux/abi/ptrace_x64.asm
+
+import "../../target/linux/abi/ptrace_x64.asm" as pt
+
+// ---- Linux x86-64 Syscall Numbers ----
+SYS_READ             = 0
+SYS_WRITE            = 1
+SYS_CLOSE            = 3
+SYS_FSTAT            = 5
+SYS_LSEEK            = 8
+SYS_MMAP             = 9
+SYS_MPROTECT         = 10
+SYS_MUNMAP           = 11
+SYS_BRK              = 12
+SYS_RT_SIGACTION     = 13
+SYS_RT_SIGPROCMASK   = 14
+SYS_RT_SIGRETURN     = 15
+SYS_IOCTL            = 16
+SYS_ACCESS           = 21
+SYS_PIPE             = 22
+SYS_SHMGET           = 29
+SYS_SHMAT            = 30
+SYS_ALARM            = 37
+SYS_SETITIMER        = 38
+SYS_GETPID           = 39
+SYS_CLONE            = 56
+SYS_FORK             = 57
+SYS_VFORK            = 58
+SYS_EXECVE           = 59
+SYS_EXIT             = 60
+SYS_UNAME            = 63
+SYS_FCNTL            = 72
+SYS_GETUID           = 102
+SYS_GETGID           = 104
+SYS_GETEUID          = 107
+SYS_GETEGID          = 108
+SYS_PERSONALITY      = 135
+SYS_PRCTL            = 157
+SYS_ARCH_PRCTL       = 158
+SYS_GETTID           = 186
+SYS_SET_TID_ADDRESS  = 218
+SYS_CLOCK_GETTIME    = 228
+SYS_EXIT_GROUP       = 231
+SYS_OPENAT           = 257
+SYS_MKDIRAT          = 258
+SYS_NEWFSTATAT       = 262
+SYS_FACCESSAT        = 269
+SYS_PIPE2            = 293
+SYS_PRLIMIT64        = 302
+SYS_PROCESS_VM_WRITEV = 311
+SYS_GETRANDOM        = 318
+SYS_IO_URING_SETUP   = 425
+SYS_CLONE3           = 435
+
+// ---- Personality / prctl / arch_prctl Constants ----
+ADDR_NO_RANDOMIZE    = 0x00040000
+PR_SET_TSC           = 26
+PR_TSC_ENABLE        = 1
+PR_TSC_SIGSEGV       = 2
+ARCH_SET_FS          = 0x1002
+ARCH_GET_FS          = 0x1003
+ARCH_SET_CPUID       = 0x1012
+
+// ---- Ptrace Extensions (not in ptrace_x64.asm) ----
+PTRACE_SYSCALL          = 24
+PTRACE_SYSEMU           = 31
+PTRACE_SYSEMU_SINGLESTEP = 32
+
+// ---- Extra Signals ----
+SIGUSR1              = 10
+SIGUSR2              = 12
+SIGALRM              = 14
+SIGTERM              = 15
+SIGSTKFLT            = 16
+SIGVTALRM            = 26
+SIGPROF              = 27
+SIGIO                = 29
+SIGSYS               = 31
+
+// ---- ioctl / fcntl Constants ----
+TCGETS               = 0x5401
+F_GETFD              = 1
+F_GETFL              = 3
+F_SETFL              = 4
+F_SETSIG             = 10
+F_SETOWN_EX          = 15
+F_OWNER_TID          = 0
+O_ASYNC              = 0x2000
+
+// ---- Perf Constants (Zen 4 Retired Conditional Branches, cpu-debug.md §1.3, §5.7) ----
+PERF_TYPE_RAW        = 4
+PERF_RCB_CONFIG      = 0x5100D1
+PERF_ATTR_SIZE       = 128
+PERF_READ_FMT_TIME   = 3            // TOTAL_TIME_ENABLED (1) | TOTAL_TIME_RUNNING (2)
+PERF_FLAG_BASE       = 0x65         // disabled(0) | pinned(2) | exclude_kernel(5) | exclude_hv(6)
+PERF_BIT_REMOVE_EXEC = 36
+PERF_BIT_SIGTRAP     = 37
+PERF_IOC_ENABLE      = 0x2400
+PERF_IOC_DISABLE     = 0x2401
+PERF_IOC_RESET       = 0x2403
+PERF_IOC_PERIOD      = 0x40082404
+
+// ---- Skid Margin for Zen 4 PMU Overflow ----
+// rr uses 10,000 nominal skid allowance on Zen 4; we stop at least SKID_MARGIN branches early.
+RR_SKID_MARGIN       = 10000
+
+// ---- Syscall Classification ----
+SYSCALL_REFUSE       = -1
+SYSCALL_EMULATE      = 0
+SYSCALL_EXEC_REPLAY  = 1
+
+// ---- Replay Event Types ----
+RR_EV_EXEC           = 1
+RR_EV_SYSCALL        = 2
+RR_EV_SIGNAL         = 3
+RR_EV_RDTSC          = 4
+RR_EV_RDTSCP         = 5
+RR_EV_CPUID          = 6
+RR_EV_EXIT           = 7
+
+// ---- Record Flags ----
+RR_FLAG_EXEC_SYSCALL = 0x0001
+RR_FLAG_MMAP_FILE    = 0x0002
+
+// ---- Manifest Magic & Version ----
+RR_MANIFEST_MAGIC    = 0x3152524B   // "KRR1"
+RR_MANIFEST_VERSION  = 1
+RR_MAX_PATH          = 256
+RR_MAX_ARGV_BYTES    = 4096
+
+// ---- RrManifest (448 bytes fixed header; followed in manifest.bin by argv_bytes of NUL-separated args) ----
+struct RrManifest
+    magic:           u32            // +0
+    version:         u32            // +4
+    rcb_config:      u64            // +8
+    cpuid_faulting:  u32            // +16
+    flags:           u32            // +20
+    total_events:    u64            // +24
+    syscall_count:   u64            // +32
+    signal_count:    u64            // +40
+    rdtsc_count:     u64            // +48
+    cpuid_count:     u64            // +56
+    exit_status:     i32            // +64
+    exit_signal:     i32            // +68
+    record_ns:       u64            // +72
+    initial_rip:     u64            // +80
+    initial_rsp:     u64            // +88
+    final_rcb:       u64            // +96
+    maps_crc32c:     u32            // +104
+    prog_path_len:   u32            // +108
+    argc:            u32            // +112
+    argv_bytes:      u32            // +116
+    bin_sha256:      u8[32]         // +120
+    prog_path:       u8[256]        // +152
+    reserved:        u8[36]         // +408
+    manifest_crc32c: u32            // +444 (CRC32C over bytes [0..444))
+end
+assert RrManifest.SIZE == 448
+assert RrManifest.manifest_crc32c == 444
+
+// ---- RrRecordHdr (288 bytes; stored in KTR_CHUNK_NONDET_INPUT followed by mem_len bytes) ----
+struct RrRecordHdr
+    ev_index:        u64            // +0
+    ev_type:         u32            // +8
+    flags:           u32            // +12
+    rcb_count:       u64            // +16
+    syscall_nr:      i64            // +24 (or signal number for RR_EV_SIGNAL)
+    aux0:            u64            // +32 (syscall rax / rdtsc u64 / cpuid eax|ebx / si_code)
+    aux1:            u64            // +40 (mem_out_addr / rdtscp rcx / cpuid ecx|edx)
+    mem_len:         u64            // +48 (trailing payload byte count)
+    regs:            u8[216]        // +56 (UserRegsX64)
+    reserved:        u8[16]         // +272
+end
+assert RrRecordHdr.SIZE == 288
+assert RrRecordHdr.regs == 56
+
+// ---- Perf Read Buffer (24 bytes for read_format=3) ----
+struct PerfReadVal
+    value:           u64            // +0
+    time_enabled:    u64            // +8
+    time_running:    u64            // +16
+end
+assert PerfReadVal.SIZE == 24
+
+// ---- Replay Skid Statistics ----
+struct RrSkidStats
+    samples:         u64            // +0
+    min_skid:        i64            // +8
+    max_skid:        i64            // +16
+    sum_skid:        i64            // +24
+end
+assert RrSkidStats.SIZE == 32
