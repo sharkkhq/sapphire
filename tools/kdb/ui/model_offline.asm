@@ -26,6 +26,7 @@ import "../desc/schema.asm" as khd
 import "../desc/lookup.asm" as klook
 import "model.asm" as mdl
 import "path_elide.asm" as pe
+import "gpu_views.asm" as gvw
 
 PM4_VIEW_SYMBOLIC = 1
 PM4_VIEW_BITFIELD = 2
@@ -95,8 +96,11 @@ struct OfflineModel
     regs_prev:       u64[18]    // +432 (144 bytes)
     xmm_cur:         u64[8]     // +576 (64 bytes: 4 x 128-bit)
     xmm_prev:        u64[8]     // +640 (64 bytes)
+    gpu_shader:      gvw.GpuShaderViewCfg // +704 (72 bytes)
+    cur_ev_kind:     u32        // +776
+    has_gpu_shader:  u32        // +780
 end
-assert OfflineModel.SIZE == 704
+assert OfflineModel.SIZE == 784
 
 // ---- Contracts ----
 contract off_model_init
@@ -112,6 +116,14 @@ contract off_model_index_code
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
     stack_max 432
+    stack_net 0
+end
+
+contract off_model_set_gpu_shader
+    inputs    rdi, rsi, rdx, rcx, r8, r9
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 544
     stack_net 0
 end
 
@@ -394,9 +406,9 @@ off_fmt_hex8:
 
 // off_model_init(rdi=OfflineModel*, rsi=KtrReader*, rdx=KidxReader*, rcx=ev_cache_buf, r8=ev_cache_cap)
 off_model_init:
-    // Zero entire 704-byte struct (88 qwords)
+    // Zero entire 784-byte struct (98 qwords)
     xor eax, eax
-    mov r9d, 88
+    mov r9d, 98
     mov r10, rdi
 .omi_z:
     mov qword [r10], rax
@@ -550,6 +562,9 @@ off_model_set_regs_from_event:
     mov rax, qword [rsi + ev.KtrEvent.pc]
     mov qword [rdi + OfflineModel.regs_cur + 16*8], rax     // rip = pc
     mov qword [rdi + OfflineModel.cur_pc], rax
+    mov qword [rdi + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.cur_pc], rax
+    movzx eax, word [rsi + ev.KtrEvent.kind]
+    mov dword [rdi + OfflineModel.cur_ev_kind], eax
     mov rax, qword [rsi + ev.KtrEvent.source_seq]
     mov qword [rdi + OfflineModel.cur_seq], rax
     // Vary RSP & XMM0 deterministically with seq
@@ -608,8 +623,21 @@ off_get_summary:
 .ogs_nokidx:
     mov eax, dword [rbx + OfflineModel.x86_insn_cnt]
     cmp dword [rbx + OfflineModel.isa_mode], mdl.ISA_A64
-    jne .ogs_sc
+    jne .ogs_chk_gpu
     mov eax, dword [rbx + OfflineModel.a64_insn_cnt]
+    jmp .ogs_sc
+.ogs_chk_gpu:
+    cmp dword [rbx + OfflineModel.has_gpu_shader], 0
+    je .ogs_sc
+    cmp dword [rbx + OfflineModel.isa_mode], mdl.ISA_RDNA2
+    je .ogs_use_gpu
+    mov ecx, dword [rbx + OfflineModel.cur_ev_kind]
+    cmp ecx, ev.EVT_GPU_WAVE
+    je .ogs_use_gpu
+    cmp ecx, ev.EVT_CMD_PACKET
+    jne .ogs_sc
+.ogs_use_gpu:
+    mov eax, dword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.insn_cnt]
 .ogs_sc:
     mov dword [rsi + mdl.UiSummary.source_rows], eax
     mov dword [rsi + mdl.UiSummary.reg_rows], OFF_TOTAL_REGS
@@ -639,8 +667,55 @@ off_get_summary:
     pop rbx
     ret
 
+// off_model_set_gpu_shader(model=rdi, code_ptr=rsi, code_len=rdx, base_va=rcx, shader_id=r8d, insn_offs_buf=r9) -> rax = insn_cnt
+off_model_set_gpu_shader:
+    push rbx
+    mov rbx, rdi
+    mov rax, qword [rbx + OfflineModel.kdbg_view]
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.kdbg_view], rax
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.code_ptr], rsi
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.code_len], rdx
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.base_va], rcx
+    mov rax, qword [rbx + OfflineModel.cur_pc]
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.cur_pc], rax
+    mov rax, qword [rbx + OfflineModel.src_buf]
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.src_buf], rax
+    mov rax, qword [rbx + OfflineModel.src_len]
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.src_len], rax
+    mov qword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.insn_offs], r9
+    mov dword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.shader_id], r8d
+
+    mov rdi, rsi
+    mov rsi, rdx
+    mov rdx, r9
+    mov ecx, gvw.GPU_UI_MAX_INSNS
+    call gvw.gpu_ui_index_rdna
+    mov dword [rbx + OfflineModel.gpu_shader + gvw.GpuShaderViewCfg.insn_cnt], eax
+    test eax, eax
+    jz .ms_done
+    mov dword [rbx + OfflineModel.has_gpu_shader], 1
+.ms_done:
+    pop rbx
+    ret
+
 // off_get_source_row(rdi=OfflineModel*, rsi=row_idx, rdx=isa_mode, rcx=UiSourceRow*) -> rax=1 ok, 0 eof
 off_get_source_row:
+    // Additive GPU shader dispatch (before large stack frame so stack_max <= 512)
+    cmp dword [rdi + OfflineModel.has_gpu_shader], 0
+    je .gsr_cpu
+    cmp edx, mdl.ISA_RDNA2
+    je .gsr_gpu
+    mov eax, dword [rdi + OfflineModel.cur_ev_kind]
+    cmp eax, ev.EVT_GPU_WAVE
+    je .gsr_gpu
+    cmp eax, ev.EVT_CMD_PACKET
+    jne .gsr_cpu
+.gsr_gpu:
+    lea rdi, [rdi + OfflineModel.gpu_shader]
+    mov rdx, rcx
+    jmp gvw.gpu_ui_get_shader_row
+
+.gsr_cpu:
     push rbx
     push rbp
     push r12

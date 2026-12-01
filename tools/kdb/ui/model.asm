@@ -38,6 +38,7 @@ MEMFMT_COUNT  = 3
 // ---- ISA Modes ----
 ISA_X86_64    = 0
 ISA_A64       = 1
+ISA_RDNA2     = 2
 
 // ---- Register Groups ----
 REGG_GP       = 0
