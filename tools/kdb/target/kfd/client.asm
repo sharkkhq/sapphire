@@ -55,7 +55,7 @@ struct KfdSession
     kernel_ver:  haz.KfdKernelVer                       // +10408 16 bytes parsed uname release
     last_hazard: u64                                    // +10424 KfdHazardRule* of most recent refusal
     unsafe_override: u32                                // +10432 one-shot interactive override flag
-    _pad_hz:     u32                                    // +10436
+    all_vm_verified: u32                                // +10436 1 if all KFD GPU nodes verified VM-acquired
 end
 assert KfdSession.rinfo == 40
 assert KfdSession.devices == 136
@@ -66,6 +66,7 @@ assert KfdSession.shader_base == 10384
 assert KfdSession.kernel_ver == 10408
 assert KfdSession.last_hazard == 10424
 assert KfdSession.unsafe_override == 10432
+assert KfdSession.all_vm_verified == 10436
 assert KfdSession.SIZE == 10440
 
 if_arch x86_64
@@ -101,6 +102,14 @@ if_arch x86_64
         stack_net 0
     end
 
+    contract kfd_probe_all_nodes_vm
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 1232
+        stack_net 0
+    end
+
     contract kfd_check_kill_hazard
         inputs    rdi
         outputs   rax
@@ -113,7 +122,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 256
+        stack_max 1264
         stack_net 0
     end
 
@@ -129,7 +138,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 560
+        stack_max 1312
         stack_net 0
     end
 
@@ -161,7 +170,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 352
+        stack_max 1312
         stack_net 0
     end
 
@@ -238,8 +247,12 @@ if_arch x86_64
     end
 end
 
+KFD_O_DIRECTORY = 0x10000
+
 region rodata, align=8
-s_dev_kfd: byte "/dev/kfd", 0
+s_dev_kfd:      byte "/dev/kfd", 0
+s_proc_pfx:     byte "/proc/", 0
+s_fdinfo_sfx:   byte "/fdinfo", 0
 end
 
 region text, align=16
@@ -287,6 +300,159 @@ if_arch x86_64
         end
         ret
 
+    // kfd_probe_all_nodes_vm(sess=rdi) -> rax = 1 if every KFD GPU node has an open amdgpu DRM client
+    // with pasid > 0 in /proc/<pid>/fdinfo matching KfdDbgDeviceInfoEntry.location_id, else 0.
+    // Fails closed (0) on any procfs error, missing device, or dev_count == 0.
+    kfd_probe_all_nodes_vm:
+        frame save rbx, r12, r13, r14, r15, locals(path: u8[64], dent: u8[512], info: u8[512], loc_id: u32, dir_fd: i32, seen_mask: u32, dent_len: u32, dent_pos: u32), align 16
+            mov rbx, rdi
+            mov dword [rbx + KfdSession.all_vm_verified], 0
+            mov eax, dword [rbx + KfdSession.dev_count]
+            test eax, eax
+            jz .fail
+            cmp eax, KFD_MAX_DEVICES
+            ja .fail
+            mov r12d, dword [rbx + KfdSession.pid]
+            test r12d, r12d
+            jz .fail
+
+            // Format "/proc/<pid>/fdinfo" into rsp + frame.path
+            lea rdi, [rsp + frame.path]
+            lea rsi, [rel s_proc_pfx]
+            mov edx, 6
+            call mem.copy
+            lea r13, [rsp + frame.path + 6]
+
+            // Convert r12d (pid) to decimal digits reversed on stack via path tail
+            mov eax, r12d
+            xor ecx, ecx
+            lea r8, [rsp + frame.path + 48]
+        .pid_lp:
+            xor edx, edx
+            mov r9d, 10
+            div r9d
+            add dl, '0'
+            mov byte [r8 + rcx], dl
+            inc ecx
+            test eax, eax
+            jnz .pid_lp
+        .pid_rev:
+            dec ecx
+            movzx eax, byte [r8 + rcx]
+            mov byte [r13], al
+            inc r13
+            test ecx, ecx
+            jnz .pid_rev
+
+            mov rdi, r13
+            lea rsi, [rel s_fdinfo_sfx]
+            mov edx, 8                  // "/fdinfo\0"
+            call mem.copy
+
+            // openat(AT_FDCWD, path, O_RDONLY | O_DIRECTORY | O_CLOEXEC, 0)
+            mov edi, sys.AT_FDCWD
+            lea rsi, [rsp + frame.path]
+            mov edx, sys.O_RDONLY | KFD_O_DIRECTORY | sys.O_CLOEXEC
+            xor ecx, ecx
+            call ksys.kfd_openat
+            test rax, rax
+            js .fail
+            mov dword [rsp + frame.dir_fd], eax
+            mov dword [rsp + frame.seen_mask], 0
+
+        .gd_lp:
+            mov edi, dword [rsp + frame.dir_fd]
+            lea rsi, [rsp + frame.dent]
+            mov edx, 512
+            call ksys.kfd_getdents64
+            cmp rax, 0
+            jle .gd_done
+            mov dword [rsp + frame.dent_len], eax
+            mov dword [rsp + frame.dent_pos], 0
+
+        .ent_lp:
+            mov eax, dword [rsp + frame.dent_pos]
+            cmp eax, dword [rsp + frame.dent_len]
+            jae .gd_lp
+            lea r14, [rsp + frame.dent + rax]
+            movzx r15d, word [r14 + 16]         // d_reclen
+            test r15d, r15d
+            jz .gd_done
+            add dword [rsp + frame.dent_pos], r15d
+
+            // d_name starts at +19; only inspect numeric fd entries
+            lea rsi, [r14 + 19]
+            movzx eax, byte [rsi]
+            sub al, '0'
+            cmp al, 9
+            ja .ent_lp
+
+            // openat(dir_fd, d_name, O_RDONLY | O_CLOEXEC, 0)
+            mov edi, dword [rsp + frame.dir_fd]
+            mov edx, sys.O_RDONLY | sys.O_CLOEXEC
+            xor ecx, ecx
+            call ksys.kfd_openat
+            test rax, rax
+            js .ent_lp
+            mov r12d, eax
+
+            mov edi, r12d
+            lea rsi, [rsp + frame.info]
+            mov edx, 512
+            call ksys.kfd_read
+            mov r13, rax
+            mov edi, r12d
+            call ksys.kfd_close
+            cmp r13, 1
+            jl .ent_lp
+
+            lea rdi, [rsp + frame.info]
+            mov rsi, r13
+            lea rdx, [rsp + frame.loc_id]
+            call haz.kfd_parse_fdinfo_amdgpu
+            test eax, eax
+            jz .ent_lp
+
+            // Match loc_id against sess->devices[0..dev_count-1].location_id
+            mov r8d, dword [rsp + frame.loc_id]
+            mov r9d, dword [rbx + KfdSession.dev_count]
+            xor ecx, ecx
+        .match_dev:
+            cmp ecx, r9d
+            jae .ent_lp
+            mov rax, rcx
+            shl rax, 7                          // * KfdDbgDeviceInfoEntry.SIZE (128)
+            cmp dword [rbx + KfdSession.devices + rax + kabi.KfdDbgDeviceInfoEntry.location_id], r8d
+            jne .next_dev
+            mov eax, 1
+            shl eax, cl
+            or dword [rsp + frame.seen_mask], eax
+        .next_dev:
+            inc ecx
+            jmp .match_dev
+
+        .gd_done:
+            mov edi, dword [rsp + frame.dir_fd]
+            call ksys.kfd_close
+
+            // Check if all dev_count devices were matched
+            mov ecx, dword [rbx + KfdSession.dev_count]
+            mov eax, 1
+            shl eax, cl
+            dec eax                             // expected_mask = (1 << dev_count) - 1
+            mov edx, dword [rsp + frame.seen_mask]
+            and edx, eax
+            cmp edx, eax
+            jne .fail
+            mov dword [rbx + KfdSession.all_vm_verified], 1
+            mov eax, 1
+            jmp .done
+        .fail:
+            xor eax, eax
+        .done:
+        end
+        ret
+
     // kfd_check_kill_hazard(sess=rdi) -> rax = KfdHazardRule* or 0
     kfd_check_kill_hazard:
         cmp dword [rdi + KfdSession.attached], 0
@@ -301,7 +467,8 @@ if_arch x86_64
         ret
 
     // kfd_check_suspend_hazard(sess=rdi, queue_id=rsi) -> rax = KfdHazardRule* or 0
-    // Refreshes queue snapshot if kfd_fd >= 0 and evaluates the declarative hazard table.
+    // Refreshes queue snapshot and live all-node VM verification if kfd_fd >= 0, then
+    // evaluates the declarative hazard table.
     kfd_check_suspend_hazard:
         frame save rbx, r12, align 16
             mov rbx, rdi
@@ -314,6 +481,11 @@ if_arch x86_64
             call kfd_refresh_queues
             test rax, rax
             js .none
+            lea rax, [rel ksys.kfd_linux_ops_vtable]
+            cmp qword [rbx + KfdSession.ops], rax
+            jne .skip_refresh
+            mov rdi, rbx
+            call kfd_probe_all_nodes_vm
         .skip_refresh:
             lea rdi, [rbx + KfdSession.kernel_ver]
             lea rsi, [rbx + KfdSession.devices]
@@ -324,6 +496,11 @@ if_arch x86_64
             shl r9, 32
             mov eax, r12d
             or r9, rax
+            cmp dword [rbx + KfdSession.all_vm_verified], 0
+            je .no_vm_bit
+            mov rax, haz.KFD_HAZARD_CTX_ALL_VM_MASK
+            or r9, rax
+        .no_vm_bit:
             call haz.kfd_check_session_hazard
             mov qword [rbx + KfdSession.last_hazard], rax
             jmp .done
@@ -420,9 +597,11 @@ if_arch x86_64
             mov dword [rbx + KfdSession.attached], 1
             mov dword [rbx + KfdSession.last_errno], 0
 
-            // 5. Populate initial device snapshot (best-effort; attach stays valid)
+            // 5. Populate initial device snapshot and probe all-node VM acquisition (best-effort)
             mov rdi, rbx
             call kfd_refresh_devices
+            mov rdi, rbx
+            call kfd_probe_all_nodes_vm
             xor eax, eax
             jmp .done
 
@@ -629,6 +808,11 @@ if_arch x86_64
             call kfd_refresh_queues
             test rax, rax
             js .err
+            lea rax, [rel ksys.kfd_linux_ops_vtable]
+            cmp qword [rbx + KfdSession.ops], rax
+            jne .skip_ref
+            mov rdi, rbx
+            call kfd_probe_all_nodes_vm
         .skip_ref:
             cmp dword [rsp + frame.allow_unsafe], 0
             jne .hazard_ok
@@ -641,6 +825,11 @@ if_arch x86_64
             shl r9, 32
             mov eax, r12d
             or r9, rax
+            cmp dword [rbx + KfdSession.all_vm_verified], 0
+            je .no_vm_bit_s
+            mov rax, haz.KFD_HAZARD_CTX_ALL_VM_MASK
+            or r9, rax
+        .no_vm_bit_s:
             call haz.kfd_check_session_hazard
             test rax, rax
             jz .hazard_ok

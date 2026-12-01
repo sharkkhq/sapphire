@@ -244,9 +244,72 @@ _start:
     test rax, rax
     jnz .fail9
 
+    // 10. Test kfd_parse_fdinfo_amdgpu on real captured fdinfo samples (valid + invalid)
+    lea rdi, [rel s_fdi_128]
+    mov esi, s_fdi_128_end - s_fdi_128
+    lea rdx, [rsp]
+    call haz.kfd_parse_fdinfo_amdgpu
+    cmp eax, 1
+    jne .fail10
+    cmp dword [rsp], 768            // 0000:03:00.0 -> (3<<8) = 768
+    jne .fail10
+
+    lea rdi, [rel s_fdi_129]
+    mov esi, s_fdi_129_end - s_fdi_129
+    lea rdx, [rsp]
+    call haz.kfd_parse_fdinfo_amdgpu
+    cmp eax, 1
+    jne .fail10
+    cmp dword [rsp], 4608           // 0000:12:00.0 -> (0x12<<8) = 4608
+    jne .fail10
+
+    lea rdi, [rel s_fdi_nopasid]
+    mov esi, s_fdi_nopasid_end - s_fdi_nopasid
+    lea rdx, [rsp]
+    call haz.kfd_parse_fdinfo_amdgpu
+    test eax, eax
+    jnz .fail10
+
+    lea rdi, [rel s_fdi_kfd]
+    mov esi, s_fdi_kfd_end - s_fdi_kfd
+    lea rdx, [rsp]
+    call haz.kfd_parse_fdinfo_amdgpu
+    test eax, eax
+    jnz .fail10
+
+    // 11. Narrowed hazard rule: on Linux 7.2.15, gfx1032 SUSPEND_QUEUES is allowed iff all_vm_verified == 1
+    mov dword [g_sess + kfd.KfdSession.attached], 1
+    mov dword [g_sess + kfd.KfdSession.all_vm_verified], 1
+    lea rdi, [g_sess]
+    xor esi, esi                    // qid=0 on gfx1032
+    xor edx, edx
+    call kfd.kfd_suspend_queues
+    cmp rax, 1
+    jne .fail11
+    cmp dword [g_susp_calls], 4
+    jne .fail11
+
+    // Clearing all_vm_verified restores fail-closed refusal on gfx1032 under Linux 7.2.15
+    mov dword [g_sess + kfd.KfdSession.all_vm_verified], 0
+    lea rdi, [g_sess]
+    xor esi, esi
+    xor edx, edx
+    call kfd.kfd_suspend_queues
+    cmp rax, -sys.EPERM
+    jne .fail11
+    cmp dword [g_susp_calls], 4
+    jne .fail11
+
     lea rdi, [rel s_pass]
     call io.write_cstr
     xor edi, edi
+    call linux.exit
+
+.fail10:
+    mov edi, 10
+    call linux.exit
+.fail11:
+    mov edi, 11
     call linux.exit
 
 .fail1:
@@ -312,7 +375,15 @@ s_cmd_susp:     byte "suspend"
 s_cmd_susp_end:
 s_cmd_unsafe:   byte "suspend --unsafe-known-kernel-bug"
 s_cmd_unsafe_end:
-s_pass:         byte "KFD_HAZARD_OFFLINE_PASS checks=9", 10, 0
+s_fdi_128:      byte "pos:", 9, "0", 10, "drm-driver:", 9, "amdgpu", 10, "drm-client-id:", 9, "186", 10, "drm-pdev:", 9, "0000:03:00.0", 10, "pasid:", 9, "185", 10
+s_fdi_128_end:
+s_fdi_129:      byte "drm-driver:", 9, "amdgpu", 10, "drm-client-id:", 9, "187", 10, "drm-pdev:", 9, "0000:12:00.0", 10, "pasid:", 9, "186", 10
+s_fdi_129_end:
+s_fdi_nopasid:  byte "drm-driver:", 9, "amdgpu", 10, "drm-client-id:", 9, "187", 10, "drm-pdev:", 9, "0000:12:00.0", 10, "pasid:", 9, "0", 10
+s_fdi_nopasid_end:
+s_fdi_kfd:      byte "pos:", 9, "0", 10, "flags:", 9, "02100002", 10, "ino:", 9, "502", 10
+s_fdi_kfd_end:
+s_pass:         byte "KFD_HAZARD_OFFLINE_PASS checks=11", 10, 0
 text_end:
 
 align 4096

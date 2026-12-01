@@ -14,6 +14,7 @@ SYS_CLOSE         = 3
 SYS_POLL          = 7
 SYS_IOCTL         = 16
 SYS_UNAME         = 63
+SYS_GETDENTS64    = 217
 SYS_CLOCK_GETTIME = 228
 SYS_OPENAT        = 257
 SYS_PIPE2         = 293
@@ -122,6 +123,13 @@ if_arch x86_64
         stack_max 64
         stack_net 0
     end
+    contract kfd_getdents64
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r11, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region rodata, align=8
@@ -226,6 +234,11 @@ if_arch x86_64
         ret
     .yes:
         mov eax, 1
+        ret
+
+    kfd_getdents64:
+        mov eax, SYS_GETDENTS64
+        syscall
         ret
 end
 end
