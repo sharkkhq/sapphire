@@ -19,6 +19,7 @@ import "tools/kdb/platform/linux/io.asm" as io
 import "tools/kdb/target/kfd/abi.asm" as kabi
 import "tools/kdb/target/kfd/sys.asm" as ksys
 import "tools/kdb/target/kfd/cwsr.asm" as cwsr
+import "tools/kdb/target/kfd/hazard.asm" as haz
 import "tools/kdb/target/kfd/client.asm" as kfd
 import "tools/kdb/target/kfd/signal.asm" as ksig
 
@@ -261,10 +262,12 @@ emit psys.text
 emit io.text
 emit ksys.text
 emit cwsr.text
+emit haz.text
 emit kfd.text
 emit ksig.text
 
 emit ksys.rodata
+emit haz.rodata
 emit kfd.rodata
 emit ksig.rodata
 
