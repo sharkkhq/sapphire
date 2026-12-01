@@ -32,6 +32,7 @@ advise-kdb:
 
 test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_ptrace.sh
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_ktr.sh
 
 clean-kdb:
 	rm -f $(KDB_BIN)
