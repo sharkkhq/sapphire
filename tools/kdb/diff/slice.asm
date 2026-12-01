@@ -24,7 +24,7 @@ if_arch x86
     bits 64
 end
 
-// Decoded instruction dataflow summary (40 bytes)
+// Decoded instruction dataflow summary (56 bytes)
 struct SliceInsnInfo
     def_regs:      u64  // +0  bitmask of GP regs written
     use_regs:      u64  // +8  bitmask of GP regs read (data operands)
@@ -32,8 +32,10 @@ struct SliceInsnInfo
     mem_write_ea:  u64  // +24 effective address of memory write (if mem_write_len > 0)
     mem_read_len:  u32  // +32
     mem_write_len: u32  // +36
+    def_vec:       u64  // +40 bitmask of vector regs written (0..31=XMM/YMM/ZMM or V/Z; 32..47=P0..15)
+    use_vec:       u64  // +48 bitmask of vector regs read
 end
-assert SliceInsnInfo.SIZE == 40
+assert SliceInsnInfo.SIZE == 56
 
 // Active tracked memory location during backward slice (16 bytes)
 struct SliceMemItem
@@ -196,6 +198,8 @@ x86_analyze_insn:
     mov qword [r13 + SliceInsnInfo.mem_write_ea], 0
     mov dword [r13 + SliceInsnInfo.mem_read_len], 0
     mov dword [r13 + SliceInsnInfo.mem_write_len], 0
+    mov qword [r13 + SliceInsnInfo.def_vec], 0
+    mov qword [r13 + SliceInsnInfo.use_vec], 0
 
     // Skip control-flow instructions (except push/pop which have CF_NONE)
     movzx eax, byte [rbx + x86t.X86Insn.cf_class]
@@ -246,9 +250,15 @@ x86_analyze_insn:
     cmp eax, x86t.OP_REG
     jne .xa_done
 
-    // op0 is OP_REG: map RC_GP / RC_GP_HI -> bit index in 0..15
+    // op0 is OP_REG: map RC_GP / RC_GP_HI -> bit 0..15, or RC_XMM/YMM/ZMM -> def_vec
     movzx ecx, byte [r15 + x86t.X86Operand.reg_class]
     movzx r8d, byte [r15 + x86t.X86Operand.reg_id]
+    cmp ecx, x86t.RC_XMM
+    je .xa_op0_vec
+    cmp ecx, x86t.RC_YMM
+    je .xa_op0_vec
+    cmp ecx, x86t.RC_ZMM
+    je .xa_op0_vec
     cmp ecx, x86t.RC_GP
     je .xa_op0_gp
     cmp ecx, x86t.RC_GP_HI
@@ -257,6 +267,70 @@ x86_analyze_insn:
 .xa_op0_gp:
     cmp r8d, 16
     jae .xa_done
+    jmp .xa_op0_gp_cont
+
+.xa_op0_vec:
+    cmp r8d, 32
+    jae .xa_done
+    mov eax, 1
+    mov ecx, r8d
+    shl rax, cl
+    mov qword [r13 + SliceInsnInfo.def_vec], rax
+    // 3+ operand VEX/EVEX or shuffle (op_count >= 3): pure def on op0
+    cmp r14d, 3
+    jae .xa_scan_src
+    // Check 2-op zeroing idioms: MAP_0F pxor (0xEF), xorps/pd (0x57), psub* (0xF8..0xFB)
+    movzx r9d, byte [rbx + x86t.X86Insn.opcode_map]
+    cmp r9d, x86t.MAP_0F
+    jne .xa_vec_rmw
+    movzx r9d, byte [rbx + x86t.X86Insn.opcode]
+    cmp r9d, 0xEF
+    je .xa_vchk_zero
+    cmp r9d, 0x57
+    je .xa_vchk_zero
+    cmp r9d, 0xF8
+    jb .xa_vchk_pure
+    cmp r9d, 0xFB
+    jbe .xa_vchk_zero
+    jmp .xa_vchk_pure
+.xa_vchk_zero:
+    lea r10, [rbx + x86t.X86Insn.operands + x86t.X86Operand.SIZE]
+    cmp byte [r10 + x86t.X86Operand.kind], x86t.OP_REG
+    jne .xa_vec_rmw
+    cmp byte [r10 + x86t.X86Operand.reg_id], r8b
+    je .xa_done                 // pxor xmm, xmm -> pure def, zero use!
+    jmp .xa_vec_rmw
+.xa_vchk_pure:
+    // Pure-write 2-op SSE moves/loads/converts: 0x10, 0x28, 0x6E, 0x6F, 0x7E, 0xD6, 0x70, 0x5B, 0xE6, 0x2A, 0x2C, 0x2D
+    cmp r9d, 0x10
+    je .xa_scan_src
+    cmp r9d, 0x28
+    je .xa_scan_src
+    cmp r9d, 0x6E
+    je .xa_scan_src
+    cmp r9d, 0x6F
+    je .xa_scan_src
+    cmp r9d, 0x7E
+    je .xa_scan_src
+    cmp r9d, 0xD6
+    je .xa_scan_src
+    cmp r9d, 0x70
+    je .xa_scan_src
+    cmp r9d, 0x5B
+    je .xa_scan_src
+    cmp r9d, 0xE6
+    je .xa_scan_src
+    cmp r9d, 0x2A
+    je .xa_scan_src
+    cmp r9d, 0x2C
+    je .xa_scan_src
+    cmp r9d, 0x2D
+    je .xa_scan_src
+.xa_vec_rmw:
+    or qword [r13 + SliceInsnInfo.use_vec], rax
+    jmp .xa_scan_src
+
+.xa_op0_gp_cont:
 
     // Check PUSH / POP (1-op with mem_rw != 0)
     cmp r14d, 1
@@ -351,6 +425,8 @@ x86_analyze_insn:
     cmp r9d, x86t.MAP_0F
     jne .xa_add_op0_use
     movzx r9d, byte [rbx + x86t.X86Insn.opcode]
+    cmp r9d, 0x7E               // movd/movq r32/r64, xmm
+    je .xa_scan_src
     cmp r9d, 0xB6               // movzx
     je .xa_scan_src
     cmp r9d, 0xB7
@@ -382,6 +458,12 @@ x86_analyze_insn:
 .xa_src_reg:
     movzx ecx, byte [r15 + x86t.X86Operand.reg_class]
     movzx r8d, byte [r15 + x86t.X86Operand.reg_id]
+    cmp ecx, x86t.RC_XMM
+    je .xa_svec_ok
+    cmp ecx, x86t.RC_YMM
+    je .xa_svec_ok
+    cmp ecx, x86t.RC_ZMM
+    je .xa_svec_ok
     cmp ecx, x86t.RC_GP
     je .xa_sreg_ok
     cmp ecx, x86t.RC_GP_HI
@@ -394,6 +476,14 @@ x86_analyze_insn:
     mov ecx, r8d
     shl rax, cl
     or qword [r13 + SliceInsnInfo.use_regs], rax
+    jmp .xa_src_nx
+.xa_svec_ok:
+    cmp r8d, 32
+    jae .xa_src_nx
+    mov eax, 1
+    mov ecx, r8d
+    shl rax, cl
+    or qword [r13 + SliceInsnInfo.use_vec], rax
     jmp .xa_src_nx
 
 .xa_src_mem:
@@ -482,6 +572,8 @@ a64_analyze_insn:
     mov qword [r13 + SliceInsnInfo.mem_write_ea], 0
     mov dword [r13 + SliceInsnInfo.mem_read_len], 0
     mov dword [r13 + SliceInsnInfo.mem_write_len], 0
+    mov qword [r13 + SliceInsnInfo.def_vec], 0
+    mov qword [r13 + SliceInsnInfo.use_vec], 0
 
     // Skip branches/syscalls/traps
     movzx eax, byte [rbx + a64t.A64Insn.cf_class]
@@ -498,12 +590,43 @@ a64_analyze_insn:
     test eax, a64t.ACC_READ
     jnz .aa_load
 
-    // ALU / move / shift / mul / adr: op0 is def (if GP reg != XZR/WZR), op1.. are uses
+    // ALU / move / shift / mul / adr / SIMD / FP / SVE: op0 is def, op1.. are uses
     lea r15, [rbx + a64t.A64Insn.operands]
     cmp byte [r15 + a64t.A64Operand.kind], a64t.OP_REG
     jne .aa_done
     movzx ecx, byte [r15 + a64t.A64Operand.reg_class]
     movzx r8d, byte [r15 + a64t.A64Operand.reg_id]
+    cmp ecx, a64t.RC_B
+    jb .aa_op0_gp
+    cmp ecx, a64t.RC_Z
+    jbe .aa_op0_vec
+    cmp ecx, a64t.RC_P
+    je .aa_op0_pred
+    jmp .aa_done
+
+.aa_op0_vec:
+    cmp r8d, 32
+    jae .aa_done
+    mov eax, 1
+    mov ecx, r8d
+    shl rax, cl
+    mov qword [r13 + SliceInsnInfo.def_vec], rax
+    // Partial lane write (e.g. ins v0.s[i], w1) also reads op0
+    cmp byte [r15 + a64t.A64Operand.lane], 0xFF
+    je .aa_alu_uses
+    or qword [r13 + SliceInsnInfo.use_vec], rax
+    jmp .aa_alu_uses
+
+.aa_op0_pred:
+    cmp r8d, 16
+    jae .aa_done
+    mov eax, 1
+    lea ecx, [r8d + 32]
+    shl rax, cl
+    mov qword [r13 + SliceInsnInfo.def_vec], rax
+    jmp .aa_alu_uses
+
+.aa_op0_gp:
     cmp ecx, a64t.RC_X
     je .aa_op0_zr
     cmp ecx, a64t.RC_W
@@ -550,6 +673,30 @@ a64_analyze_insn:
     jne .aa_use_nx
     movzx ecx, byte [r15 + a64t.A64Operand.reg_class]
     movzx r8d, byte [r15 + a64t.A64Operand.reg_id]
+    cmp ecx, a64t.RC_B
+    jb .aa_u_gp
+    cmp ecx, a64t.RC_Z
+    jbe .aa_u_vec
+    cmp ecx, a64t.RC_P
+    je .aa_u_pred
+    jmp .aa_use_nx
+.aa_u_vec:
+    cmp r8d, 32
+    jae .aa_use_nx
+    mov eax, 1
+    mov ecx, r8d
+    shl rax, cl
+    or qword [r13 + SliceInsnInfo.use_vec], rax
+    jmp .aa_use_nx
+.aa_u_pred:
+    cmp r8d, 16
+    jae .aa_use_nx
+    mov eax, 1
+    lea ecx, [r8d + 32]
+    shl rax, cl
+    or qword [r13 + SliceInsnInfo.use_vec], rax
+    jmp .aa_use_nx
+.aa_u_gp:
     cmp ecx, a64t.RC_X
     je .aa_u_zr
     cmp ecx, a64t.RC_W
@@ -575,7 +722,7 @@ a64_analyze_insn:
     jmp .aa_use_lp
 
 .aa_store:
-    // Store: all GP OP_REG operands are stored value uses; OP_MEM is write EA
+    // Store: GP & VEC OP_REG operands are stored value uses; OP_MEM is write EA
     xor r9d, r9d
 .aa_st_lp:
     cmp r9d, r14d
@@ -589,6 +736,30 @@ a64_analyze_insn:
     jne .aa_st_nx
     movzx ecx, byte [r15 + a64t.A64Operand.reg_class]
     movzx r8d, byte [r15 + a64t.A64Operand.reg_id]
+    cmp ecx, a64t.RC_B
+    jb .aa_st_gp
+    cmp ecx, a64t.RC_Z
+    jbe .aa_st_vec
+    cmp ecx, a64t.RC_P
+    je .aa_st_pred
+    jmp .aa_st_nx
+.aa_st_vec:
+    cmp r8d, 32
+    jae .aa_st_nx
+    mov eax, 1
+    mov ecx, r8d
+    shl rax, cl
+    or qword [r13 + SliceInsnInfo.use_vec], rax
+    jmp .aa_st_nx
+.aa_st_pred:
+    cmp r8d, 16
+    jae .aa_st_nx
+    mov eax, 1
+    lea ecx, [r8d + 32]
+    shl rax, cl
+    or qword [r13 + SliceInsnInfo.use_vec], rax
+    jmp .aa_st_nx
+.aa_st_gp:
     cmp ecx, a64t.RC_X
     je .aa_st_r
     cmp ecx, a64t.RC_W
@@ -613,7 +784,7 @@ a64_analyze_insn:
     jmp .aa_st_lp
 
 .aa_load:
-    // Load: GP OP_REG operands are defs; OP_MEM is read EA
+    // Load: GP & VEC OP_REG operands are defs; OP_MEM is read EA
     xor r9d, r9d
 .aa_ld_lp:
     cmp r9d, r14d
@@ -627,6 +798,30 @@ a64_analyze_insn:
     jne .aa_ld_nx
     movzx ecx, byte [r15 + a64t.A64Operand.reg_class]
     movzx r8d, byte [r15 + a64t.A64Operand.reg_id]
+    cmp ecx, a64t.RC_B
+    jb .aa_ld_gp
+    cmp ecx, a64t.RC_Z
+    jbe .aa_ld_vec
+    cmp ecx, a64t.RC_P
+    je .aa_ld_pred
+    jmp .aa_ld_nx
+.aa_ld_vec:
+    cmp r8d, 32
+    jae .aa_ld_nx
+    mov eax, 1
+    mov ecx, r8d
+    shl rax, cl
+    or qword [r13 + SliceInsnInfo.def_vec], rax
+    jmp .aa_ld_nx
+.aa_ld_pred:
+    cmp r8d, 16
+    jae .aa_ld_nx
+    mov eax, 1
+    lea ecx, [r8d + 32]
+    shl rax, cl
+    or qword [r13 + SliceInsnInfo.def_vec], rax
+    jmp .aa_ld_nx
+.aa_ld_gp:
     cmp ecx, a64t.RC_X
     je .aa_ld_r
     cmp ecx, a64t.RC_W
@@ -675,9 +870,11 @@ diff_slice_trace:
     //   [rsp+0..511]    mem_set: SliceMemItem[32] (32 * 16 = 512B)
     //   [rsp+512..767]  decoded insn buffer (256B: X86Insn 192B or A64Insn 256B)
     //   [rsp+768..799]  decode ctx (32B: X86DecodeCtx or A64DecodeCtx)
-    //   [rsp+800..839]  SliceInsnInfo (40B)
-    //   [rsp+840..887]  KdbgLoc (48B)
-    //   [rsp+888..919]  KdbgSym (32B)
+    //   [rsp+800..855]  SliceInsnInfo (56B)
+    //   [rsp+856]       vec_set (u64)
+    //   [rsp+864]       vdelta_cnt (u64)
+    //   [rsp+872]       vdelta_cur (i64)
+    //   [rsp+880]       start_step_lim (u64)
     //   [rsp+920]       in_ptr (SliceSideIn*)
     //   [rsp+928]       out_ptr (SliceTraceOut*)
     //   [rsp+936]       work_ptr (SliceWork*)
@@ -706,11 +903,20 @@ diff_slice_trace:
     mov esi, dt.SliceTraceOut.SIZE
     call mem.zero
 
-    // Zero code_ptrs array in SliceWork (snap_ptrs populated sequentially)
+    // Zero code_ptrs and cur_vec arrays in SliceWork
     lea rdi, [rbx + dt.SliceWork.code_ptrs]
     mov esi, dt.SLICE_MAX_STEPS * 8
     call mem.zero
+    lea rdi, [rbx + dt.SliceWork.cur_vec]
+    mov esi, 32 * 16
+    call mem.zero
 
+    mov qword [rsp + 856], 0    // vec_set
+    mov qword [rsp + 864], 0    // vdelta_cnt
+    mov qword [rsp + 872], -1   // vdelta_cur
+    mov r12, qword [rsp + 920]
+    mov rax, qword [r12 + dt.SliceSideIn.start_step]
+    mov qword [rsp + 880], rax  // start_step_lim
     mov qword [rsp + 944], 0    // snap_cnt
     mov qword [rsp + 952], 0    // delta_cnt
     mov dword [rsp + 968], 0    // mem_cnt
@@ -888,6 +1094,92 @@ diff_slice_trace:
     je .p1_rec_dmem
     cmp edx, rsc.DELTA_MEM_UNKNOWN
     je .p1_rec_dunk
+    cmp edx, rsc.DELTA_A64_VREG
+    je .p1_rec_dvreg
+    cmp edx, rsc.DELTA_A64_ZREG
+    je .p1_rec_dzreg
+    jmp .p1_dsub_nx
+
+.p1_rec_dvreg:
+    cmp eax, rsc.KdbrDeltaA64Vreg.SIZE
+    jb .p1_dsub_nx
+    cmp r11, qword [rsp + 880]
+    ja .p1_dsub_nx
+    mov edx, dword [r8 + rsc.KdbrDeltaA64Vreg.reg_idx]
+    cmp edx, 32
+    jae .p1_dsub_nx
+    mov r12, qword [r8 + rsc.KdbrDeltaA64Vreg.xor_lo]
+    mov rax, qword [r8 + rsc.KdbrDeltaA64Vreg.xor_hi]
+    // Apply XOR to work.cur_vec[reg_idx]
+    mov edi, edx
+    shl edi, 4
+    xor qword [rbx + dt.SliceWork.cur_vec + rdi + 0], r12
+    xor qword [rbx + dt.SliceWork.cur_vec + rdi + 8], rax
+    // Record in work.vec_deltas
+    mov rsi, qword [rsp + 864]
+    cmp rsi, dt.SLICE_MAX_DELTAS
+    jae .p1_dsub_nx
+    imul rsi, dt.SliceVecDelta.SIZE
+    lea rdi, [rbx + dt.SliceWork.vec_deltas + rsi]
+    mov qword [rdi + dt.SliceVecDelta.step], r11
+    mov dword [rdi + dt.SliceVecDelta.reg_idx], edx
+    mov dword [rdi + dt.SliceVecDelta.flags], 0
+    mov qword [rdi + dt.SliceVecDelta.xor_lo], r12
+    mov qword [rdi + dt.SliceVecDelta.xor_hi], rax
+    inc qword [rsp + 864]
+    jmp .p1_dsub_nx
+
+.p1_rec_dzreg:
+    cmp eax, rsc.KdbrDeltaA64ZregHdr.SIZE
+    jb .p1_dsub_nx
+    cmp r11, qword [rsp + 880]
+    ja .p1_dsub_nx
+    movzx edx, word [r8 + rsc.KdbrDeltaA64ZregHdr.reg_idx]
+    cmp edx, 32
+    jae .p1_dsub_nx
+    movzx r12d, word [r8 + rsc.KdbrDeltaA64ZregHdr.offset]
+    cmp r12d, 16
+    jae .p1_dsub_nx             // only low 16B overlaps V0..V31
+    movzx edi, word [r8 + rsc.KdbrDeltaA64ZregHdr.len]
+    lea esi, [edi + rsc.KdbrDeltaA64ZregHdr.SIZE]
+    cmp esi, eax
+    ja .p1_dsub_nx
+    // Extract overlapping XOR bytes into 16B buffer at [rsp+888..903]
+    mov qword [rsp + 888], 0
+    mov qword [rsp + 896], 0
+    lea rsi, [r8 + rsc.KdbrDeltaA64ZregHdr.SIZE]
+    xor eax, eax
+.p1_dz_cp:
+    cmp eax, edi
+    jae .p1_dz_done
+    lea r8d, [r12d + eax]
+    cmp r8d, 16
+    jae .p1_dz_done
+    mov r13b, byte [rsi + rax]
+    mov byte [rsp + 888 + r8], r13b
+    inc eax
+    jmp .p1_dz_cp
+.p1_dz_done:
+    mov r12, qword [rsp + 888]
+    mov rax, qword [rsp + 896]
+    mov rsi, r12
+    or rsi, rax
+    jz .p1_dsub_nx
+    mov edi, edx
+    shl edi, 4
+    xor qword [rbx + dt.SliceWork.cur_vec + rdi + 0], r12
+    xor qword [rbx + dt.SliceWork.cur_vec + rdi + 8], rax
+    mov rsi, qword [rsp + 864]
+    cmp rsi, dt.SLICE_MAX_DELTAS
+    jae .p1_dsub_nx
+    imul rsi, dt.SliceVecDelta.SIZE
+    lea rdi, [rbx + dt.SliceWork.vec_deltas + rsi]
+    mov qword [rdi + dt.SliceVecDelta.step], r11
+    mov dword [rdi + dt.SliceVecDelta.reg_idx], edx
+    mov dword [rdi + dt.SliceVecDelta.flags], 0
+    mov qword [rdi + dt.SliceVecDelta.xor_lo], r12
+    mov qword [rdi + dt.SliceVecDelta.xor_hi], rax
+    inc qword [rsp + 864]
     jmp .p1_dsub_nx
 
 .p1_rec_dmem:
@@ -985,13 +1277,18 @@ diff_slice_trace:
     // Start at start_step - 1 (start_step is the state AT the anchor; instruction at t produces state t+1)
     dec rax
     mov qword [rsp + 976], rax  // cur_step
+    mov rax, qword [rsp + 864]
+    dec rax
+    mov qword [rsp + 872], rax  // vdelta_cur = vdelta_cnt - 1
 
 .p2_loop:
     mov r14, qword [rsp + 976]  // r14 = t
     test r14, r14
     js .sl_finish
-    // Stop if both reg_set == 0 and mem_cnt == 0
+    // Stop if reg_set == 0, vec_set == 0, and mem_cnt == 0
     cmp qword [rsp + 960], 0
+    jne .p2_active
+    cmp qword [rsp + 856], 0
     jne .p2_active
     cmp dword [rsp + 968], 0
     je .sl_finish
@@ -1096,17 +1393,19 @@ diff_slice_trace:
     mov rax, qword [rsp + 800 + SliceInsnInfo.def_regs]
     and rax, qword [rsp + 960]
     test rax, rax
-    jz .p2_check_mem_def
+    jz .p2_check_vec_def
 
     // First matching reg bit in rax -> r8d
     bsf r8, rax
 
-    // Update reg_set: kill def_regs, add use_regs
+    // Update reg_set & vec_set: kill def_regs, add use_regs & use_vec
     mov rcx, qword [rsp + 800 + SliceInsnInfo.def_regs]
     not rcx
     and qword [rsp + 960], rcx
     mov rcx, qword [rsp + 800 + SliceInsnInfo.use_regs]
     or qword [rsp + 960], rcx
+    mov rcx, qword [rsp + 800 + SliceInsnInfo.use_vec]
+    or qword [rsp + 856], rcx
 
     // If this instruction read memory, add (mem_read_ea, mem_read_len) to mem_set
     cmp dword [rsp + 800 + SliceInsnInfo.mem_read_len], 0
@@ -1167,6 +1466,115 @@ diff_slice_trace:
     mov edi, dt.SLICE_DEF_REG
     jmp .p2_record_node
 
+.p2_check_vec_def:
+    // ---- Case 1b: Vector/SIMD def hits tracked vec_set? ----
+    mov rax, qword [rsp + 800 + SliceInsnInfo.def_vec]
+    and rax, qword [rsp + 856]
+    test rax, rax
+    jz .p2_check_mem_def
+
+    bsf r8, rax                 // matching vector reg index (0..31 = XMM/V/Z, 32..47 = P0..15)
+
+    // Update vec_set & reg_set: kill def_vec, add use_vec & use_regs
+    mov rcx, qword [rsp + 800 + SliceInsnInfo.def_vec]
+    not rcx
+    and qword [rsp + 856], rcx
+    mov rcx, qword [rsp + 800 + SliceInsnInfo.use_vec]
+    or qword [rsp + 856], rcx
+    mov rcx, qword [rsp + 800 + SliceInsnInfo.use_regs]
+    or qword [rsp + 960], rcx
+
+    // If this vector instruction read memory, add (mem_read_ea, mem_read_len) to mem_set
+    cmp dword [rsp + 800 + SliceInsnInfo.mem_read_len], 0
+    je .p2_emit_vec_node
+    cmp dword [rsp + 1012], 0
+    je .sl_inc_nodeltas
+    mov ecx, dword [rsp + 968]
+    cmp ecx, dt.SLICE_MAX_MEM
+    jae .sl_inc_overflow
+    mov edx, ecx
+    shl rdx, 4
+    mov rax, qword [rsp + 800 + SliceInsnInfo.mem_read_ea]
+    mov qword [rsp + rdx + SliceMemItem.addr], rax
+    mov eax, dword [rsp + 800 + SliceInsnInfo.mem_read_len]
+    mov dword [rsp + rdx + SliceMemItem.len], eax
+    inc dword [rsp + 968]
+
+.p2_emit_vec_node:
+    // Extract canonical 128-bit digest: (hi == 0) ? lo : (lo ^ rol64(hi, 17))
+    xor r10d, r10d              // post-step val
+    xor r11d, r11d              // pre-step old_val
+    mov r12, qword [rsp + 920]
+    cmp dword [r12 + dt.SliceSideIn.arch], dt.DIFF_ARCH_AARCH64
+    je .p2_vval_a64
+
+    // x86-64: snap[t+1].xmm[r8] (post) and snap[t].xmm[r8] (pre)
+    mov rbp, qword [r15 + ct.KtrRegSnapX64.rip]
+    cmp r8d, 16
+    jae .p2_vec_rec
+    lea rax, [rbx + dt.SliceWork.snap_ptrs]
+    lea rcx, [r14 + 1]
+    mov r9, qword [rax + rcx*8] // snap[t+1]
+    mov rdx, r8
+    shl rdx, 4
+    mov r10, qword [r9 + ct.KtrRegSnapX64.xmm + rdx + 0]
+    mov rax, qword [r9 + ct.KtrRegSnapX64.xmm + rdx + 8]
+    test rax, rax
+    jz .p2_vx_pre
+    rol rax, 17
+    xor r10, rax
+.p2_vx_pre:
+    mov r11, qword [r15 + ct.KtrRegSnapX64.xmm + rdx + 0]
+    mov rax, qword [r15 + ct.KtrRegSnapX64.xmm + rdx + 8]
+    test rax, rax
+    jz .p2_vec_rec
+    rol rax, 17
+    xor r11, rax
+    jmp .p2_vec_rec
+
+.p2_vval_a64:
+    mov rbp, qword [r15 + dt.KtrRegSnapA64.pc]
+    cmp r8d, 32
+    jae .p2_vec_rec
+    mov rdx, r8
+    shl rdx, 4
+    // Post-step value is currently in work.cur_vec[r8]
+    mov r10, qword [rbx + dt.SliceWork.cur_vec + rdx + 0]
+    mov rcx, qword [rbx + dt.SliceWork.cur_vec + rdx + 8]
+    // Compute pre-step by XORing any vec_deltas at step == t+1 for reg_idx == r8
+    mov r11, r10
+    mov r9, rcx
+    lea rsi, [r14 + 1]          // t + 1
+    mov rax, qword [rsp + 872]  // vdelta_cur
+.p2_va_pre_lp:
+    test rax, rax
+    js .p2_va_dig
+    imul rdi, rax, dt.SliceVecDelta.SIZE
+    lea rdi, [rbx + dt.SliceWork.vec_deltas + rdi]
+    cmp qword [rdi + dt.SliceVecDelta.step], rsi
+    jne .p2_va_dig
+    cmp dword [rdi + dt.SliceVecDelta.reg_idx], r8d
+    jne .p2_va_pre_nx
+    xor r11, qword [rdi + dt.SliceVecDelta.xor_lo]
+    xor r9,  qword [rdi + dt.SliceVecDelta.xor_hi]
+.p2_va_pre_nx:
+    dec rax
+    jmp .p2_va_pre_lp
+.p2_va_dig:
+    test rcx, rcx
+    jz .p2_va_dig_pre
+    rol rcx, 17
+    xor r10, rcx
+.p2_va_dig_pre:
+    test r9, r9
+    jz .p2_vec_rec
+    rol r9, 17
+    xor r11, r9
+
+.p2_vec_rec:
+    mov edi, dt.SLICE_DEF_VEC
+    jmp .p2_record_node
+
 .p2_check_mem_def:
     // ---- Case 2: Memory write hits tracked mem_set? ----
     cmp dword [rsp + 968], 0
@@ -1208,9 +1616,11 @@ diff_slice_trace:
     mov ebp, dword [rsp + rax + SliceMemItem.len]
     mov dword [rsp + r10 + SliceMemItem.len], ebp
 
-    // Add stored value use_regs to reg_set
+    // Add stored value use_regs & use_vec to reg_set & vec_set
     mov rax, qword [rsp + 800 + SliceInsnInfo.use_regs]
     or qword [rsp + 960], rax
+    mov rax, qword [rsp + 800 + SliceInsnInfo.use_vec]
+    or qword [rsp + 856], rax
 
     // Normalize written value from DELTA_MEM
     mov rdi, qword [r9 + dt.SliceMemDelta.new_val]
@@ -1319,6 +1729,32 @@ diff_slice_trace:
     pop r8
 
 .p2_next:
+    // Undo any A64 vector XOR deltas at step == cur_step + 1 so cur_vec transitions state[t+1] -> state[t]
+    mov rsi, qword [rsp + 976]
+    inc rsi                     // t + 1
+    mov rax, qword [rsp + 872]  // vdelta_cur
+.p2_vundo_lp:
+    test rax, rax
+    js .p2_vundo_done
+    imul rdi, rax, dt.SliceVecDelta.SIZE
+    lea rdi, [rbx + dt.SliceWork.vec_deltas + rdi]
+    cmp qword [rdi + dt.SliceVecDelta.step], rsi
+    jb .p2_vundo_done
+    ja .p2_vundo_skip
+    mov edx, dword [rdi + dt.SliceVecDelta.reg_idx]
+    cmp edx, 32
+    jae .p2_vundo_skip
+    shl edx, 4
+    mov rcx, qword [rdi + dt.SliceVecDelta.xor_lo]
+    xor qword [rbx + dt.SliceWork.cur_vec + rdx + 0], rcx
+    mov rcx, qword [rdi + dt.SliceVecDelta.xor_hi]
+    xor qword [rbx + dt.SliceWork.cur_vec + rdx + 8], rcx
+.p2_vundo_skip:
+    dec rax
+    jmp .p2_vundo_lp
+.p2_vundo_done:
+    mov qword [rsp + 872], rax
+
     dec qword [rsp + 976]
     jmp .p2_loop
 

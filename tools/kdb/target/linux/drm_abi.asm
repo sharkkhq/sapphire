@@ -117,6 +117,7 @@ TREC_INFO_TS          = 10              // arg0=gpu_ts, arg1=enter_ns, arg2=exit
 TREC_BO_DATA          = 11              // arg0=handle, arg1=bo_offset; payload=BO bytes (for offline nested IB / EOP TS)
 TREC_GEM_CLOSE        = 12              // arg0=handle
 TREC_SYNCOBJ_WAIT     = 13              // arg0=handle, arg1=flags, arg2=ret_val
+TREC_RAW_IOCTL        = 14              // arg0=ioctl_req, arg1=ret_val, arg2=enter_len, arg3=exit_len, arg4=arg_va; payload=enter+exit+subbufs
 
 struct GpuTranscriptHdr
     magic:        u32                   // +0  GPU_TRANSCRIPT_MAGIC
@@ -139,3 +140,25 @@ struct GpuTranscriptRec
     arg5:         u64                   // +64
 end
 assert GpuTranscriptRec.SIZE == 72
+
+// Offline memory context passed via GpuTidState.arg4 when tid == 0 (64 bytes)
+struct GpuOfflineMemCtx
+    arg_va:       u64                   // +0  synthetic tracee pointer for ioctl arg struct
+    enter_ptr:    u64                   // +8  local pointer to enter struct bytes
+    enter_len:    u64                   // +16 byte length of enter struct
+    exit_ptr:     u64                   // +24 local pointer to exit struct bytes
+    exit_len:     u64                   // +32 byte length of exit struct
+    aux_ptr:      u64                   // +40 local pointer to GpuRawSubBuf stream
+    aux_len:      u64                   // +48 byte length of GpuRawSubBuf stream
+    is_exit:      u32                   // +56 0=enter phase, 1=exit phase
+    _pad0:        u32                   // +60
+end
+assert GpuOfflineMemCtx.SIZE == 64
+
+// Sub-buffer header inside TREC_RAW_IOCTL trailing aux region (16 bytes)
+struct GpuRawSubBuf
+    remote_va:    u64                   // +0  synthetic tracee pointer address
+    byte_len:     u32                   // +8  data length immediately following this header
+    _pad0:        u32                   // +12
+end
+assert GpuRawSubBuf.SIZE == 16
