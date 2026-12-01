@@ -175,6 +175,19 @@ assert RspRegTable.str_ptr == 16
 assert RspRegTable.arch_id == 32
 assert RspRegTable.xml_bytes_used == 52
 
+// ---- Bulk Register Read Request (for rsp_read_regs_bulk) ----
+struct RspRegReadReq
+    regnum:   u32               // +0  GDB register number
+    out_cap:  u32               // +4  max bytes to decode into out_buf (and byte size if in g)
+    out_buf:  u64               // +8  caller destination buffer
+    g_offset: u32               // +16 byte offset in g-packet (or RSP_REG_GOFF_UNKNOWN)
+    out_len:  i32               // +20 result: decoded bytes (>=0) or negative RSP_ERR_*
+end
+assert RspRegReadReq.SIZE == 24
+assert RspRegReadReq.out_buf == 8
+assert RspRegReadReq.g_offset == 16
+assert RspRegReadReq.out_len == 20
+
 // ---- RSP Session Context ----
 struct RspCtx
     transport:   u64            // +0  pointer to RspTransport

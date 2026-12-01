@@ -118,6 +118,13 @@ if_arch x86_64
         stack_max 288
         stack_net 0
     end
+    contract rsp_read_regs_bulk
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 448
+        stack_net 0
+    end
     contract rsp_write_reg
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
@@ -1326,6 +1333,231 @@ if_arch x86_64
         pop r14
         pop r13
         pop r12
+        pop rbx
+        ret
+
+    // rsp_read_regs_bulk(ctx=rdi, reqs=rsi, count=rdx, g_buf=rcx, g_len=r8)
+    //   -> rax = number of registers read (>=0) or fatal transport error (<0)
+    // Additive bulk register read:
+    //   1. Extracts any register covered by g_buf (g_offset != UNKNOWN && g_offset + out_cap <= g_len) with 0 packets.
+    //   2. For remaining registers:
+    //      - If no_ack != 0: pipelines framed $p<hex>#<cs> packets in tx_buf in batched waves.
+    //      - If no_ack == 0: issues sequential rsp_read_reg (safe for ACK-mode peers like qemu-aarch64).
+    rsp_read_regs_bulk:
+        push rbx
+        push rbp
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 88
+        // [rsp+0..23]  24B scratch for "p<hex>"
+        // [rsp+24]     count (u64)
+        // [rsp+32]     g_buf (u64)
+        // [rsp+40]     g_len (u64)
+        // [rsp+48]     ok_cnt (u64)
+        // [rsp+56]     pending_cnt (u64)
+        // [rsp+64]     wave_start (u64)
+        // [rsp+72]     wave_end (u64)
+        // [rsp+80]     tx_pos (u64)
+        mov r12, rdi            // ctx
+        mov r13, rsi            // reqs
+        mov qword [rsp + 24], rdx
+        mov qword [rsp + 32], rcx
+        mov qword [rsp + 40], r8
+        mov qword [rsp + 48], 0
+        mov qword [rsp + 56], 0
+
+        // Pass 1: satisfy from g_buf where available
+        xor ebx, ebx
+    .bulk_p1:
+        cmp rbx, qword [rsp + 24]
+        jae .bulk_p1_done
+        imul r14, rbx, t.RspRegReadReq.SIZE
+        lea r14, [r13 + r14]
+        mov dword [r14 + t.RspRegReadReq.out_len], t.RSP_ERR_UNAVAIL
+        mov rax, qword [rsp + 32]
+        test rax, rax
+        jz .bulk_p1_pend
+        mov r8d, dword [r14 + t.RspRegReadReq.g_offset]
+        cmp r8d, t.RSP_REG_GOFF_UNKNOWN
+        je .bulk_p1_pend
+        mov r9d, dword [r14 + t.RspRegReadReq.out_cap]
+        lea rcx, [r8 + r9]
+        cmp rcx, qword [rsp + 40]
+        ja .bulk_p1_pend
+        // Copy directly from g_buf + g_offset
+        mov rdi, qword [r14 + t.RspRegReadReq.out_buf]
+        lea rsi, [rax + r8]
+        mov rdx, r9
+        call mem.copy
+        mov eax, dword [r14 + t.RspRegReadReq.out_cap]
+        mov dword [r14 + t.RspRegReadReq.out_len], eax
+        inc qword [rsp + 48]
+        jmp .bulk_p1_nx
+    .bulk_p1_pend:
+        inc qword [rsp + 56]
+    .bulk_p1_nx:
+        inc rbx
+        jmp .bulk_p1
+
+    .bulk_p1_done:
+        cmp qword [rsp + 56], 0
+        je .bulk_ret_ok
+
+        // Pass 2: fetch remaining registers via 'p' packets
+        cmp dword [r12 + t.RspCtx.no_ack], 0
+        jne .bulk_pipe
+
+        // ACK-mode sequential path
+        xor ebx, ebx
+    .bulk_seq:
+        cmp rbx, qword [rsp + 24]
+        jae .bulk_ret_ok
+        imul r14, rbx, t.RspRegReadReq.SIZE
+        lea r14, [r13 + r14]
+        cmp dword [r14 + t.RspRegReadReq.out_len], 0
+        jge .bulk_seq_nx
+        mov rdi, r12
+        mov esi, dword [r14 + t.RspRegReadReq.regnum]
+        mov rdx, qword [r14 + t.RspRegReadReq.out_buf]
+        mov ecx, dword [r14 + t.RspRegReadReq.out_cap]
+        call rsp_read_reg
+        mov dword [r14 + t.RspRegReadReq.out_len], eax
+        test rax, rax
+        jns .bulk_seq_ok
+        cmp rax, t.RSP_ERR_IO
+        je .bulk_done
+        cmp rax, t.RSP_ERR_EOF
+        je .bulk_done
+        jmp .bulk_seq_nx
+    .bulk_seq_ok:
+        inc qword [rsp + 48]
+    .bulk_seq_nx:
+        inc rbx
+        jmp .bulk_seq
+
+        // NoAckMode pipelined wave path
+    .bulk_pipe:
+        xor ebx, ebx            // cursor
+    .bulk_wave:
+        cmp rbx, qword [rsp + 24]
+        jae .bulk_ret_ok
+        mov qword [rsp + 64], rbx   // wave_start
+        mov qword [rsp + 80], 0     // tx_pos
+        xor ebp, ebp                // wave_pkt_cnt
+    .bulk_pack:
+        cmp rbx, qword [rsp + 24]
+        jae .bulk_send
+        cmp ebp, 64
+        jae .bulk_send
+        imul r14, rbx, t.RspRegReadReq.SIZE
+        lea r14, [r13 + r14]
+        cmp dword [r14 + t.RspRegReadReq.out_len], 0
+        jge .bulk_pack_skip
+
+        mov byte [rsp + 0], 'p'
+        lea rdi, [rsp + 1]
+        mov esi, dword [r14 + t.RspRegReadReq.regnum]
+        call proto.hex_fmt_u64
+        inc rax                     // req_len
+
+        mov r9, qword [rsp + 80]    // tx_pos
+        mov r10d, dword [r12 + t.RspCtx.tx_cap]
+        sub r10, r9
+        mov rdi, qword [r12 + t.RspCtx.tx_buf]
+        add rdi, r9
+        mov rsi, r10
+        lea rdx, [rsp + 0]
+        mov rcx, rax
+        xor r8d, r8d
+        call proto.frame_packet
+        test rax, rax
+        js .bulk_pack_full
+        add qword [rsp + 80], rax
+        inc ebp
+    .bulk_pack_skip:
+        inc rbx
+        jmp .bulk_pack
+
+    .bulk_pack_full:
+        test ebp, ebp
+        jnz .bulk_send
+        mov rax, t.RSP_ERR_OVERFLOW
+        jmp .bulk_done
+
+    .bulk_send:
+        mov qword [rsp + 72], rbx   // wave_end
+        test ebp, ebp
+        jz .bulk_wave
+        mov rdi, r12
+        mov rsi, qword [r12 + t.RspCtx.tx_buf]
+        mov rdx, qword [rsp + 80]
+        call proto.write_all
+        test rax, rax
+        js .bulk_done
+
+        // Receive replies in order for wave_start..wave_end-1
+        mov r15, qword [rsp + 64]
+    .bulk_recv:
+        cmp r15, qword [rsp + 72]
+        jae .bulk_wave
+        imul r14, r15, t.RspRegReadReq.SIZE
+        lea r14, [r13 + r14]
+        cmp dword [r14 + t.RspRegReadReq.out_len], 0
+        jge .bulk_recv_nx
+
+        mov rdi, r12
+        mov rsi, qword [r12 + t.RspCtx.pkt_buf]
+        mov edx, dword [r12 + t.RspCtx.pkt_cap]
+        call proto.recv_packet
+        test rax, rax
+        js .bulk_done
+        je .bulk_r_unsup
+        mov r8, qword [r12 + t.RspCtx.pkt_buf]
+        cmp byte [r8], 'E'
+        je .bulk_r_peer
+        mov rcx, rax
+        shr rax, 1
+        mov edx, dword [r14 + t.RspRegReadReq.out_cap]
+        cmp rax, rdx
+        ja .bulk_r_ovf
+        mov rdi, qword [r14 + t.RspRegReadReq.out_buf]
+        xor esi, esi
+        mov rdx, r8
+        call proto.hex_decode_avail
+        test rax, rax
+        js .bulk_r_store
+        test rdx, rdx
+        jnz .bulk_r_unavail
+        inc qword [rsp + 48]
+        jmp .bulk_r_store
+    .bulk_r_unavail:
+        mov eax, t.RSP_ERR_UNAVAIL
+        jmp .bulk_r_store
+    .bulk_r_unsup:
+        mov eax, t.RSP_ERR_UNSUPPORTED
+        jmp .bulk_r_store
+    .bulk_r_peer:
+        mov eax, t.RSP_ERR_PEER
+        jmp .bulk_r_store
+    .bulk_r_ovf:
+        mov eax, t.RSP_ERR_OVERFLOW
+    .bulk_r_store:
+        mov dword [r14 + t.RspRegReadReq.out_len], eax
+    .bulk_recv_nx:
+        inc r15
+        jmp .bulk_recv
+
+    .bulk_ret_ok:
+        mov rax, qword [rsp + 48]
+    .bulk_done:
+        add rsp, 88
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbp
         pop rbx
         ret
 
