@@ -48,10 +48,11 @@ struct WlWindow
     dmabuf_id:    u32           // +132 bound zwp_linux_dmabuf_v1 object id (0 if unavailable)
     tracked_id:   u32[4]        // +136..151 swapchain wl_buffer IDs tracked for wl_buffer.release
     tracked_busy: u32[4]        // +152..167 1=compositor owns buffer, 0=released/free
-    rx_buf:       u8[WL_RX_BUF_CAP] // +168..8359
+    app_id_ptr:   u64           // +168..175 optional cstr app_id (set via wl_set_app_id before wl_open; default "kyogre")
+    rx_buf:       u8[WL_RX_BUF_CAP] // +176..8367
 end
-assert WlWindow.SIZE == 8360
-assert WlWindow.rx_buf == 168
+assert WlWindow.SIZE == 8368
+assert WlWindow.rx_buf == 176
 
 WL_F_HAS_COMP   = 1 << 0
 WL_F_HAS_SHM    = 1 << 1
@@ -196,6 +197,14 @@ contract wl_buffer_busy
     stack_net 0
 end
 
+contract wl_set_app_id
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
 contract wl_present_xrgb32
     inputs    rdi, rsi
     outputs   rax
@@ -323,6 +332,31 @@ wl_dispatch_one:
         mov r9d, [r12 + 4]
         and r9d, 0xffff             // opcode
 
+        // 0. wl_display.error(object_id, code, message) [obj=1, op=0] -> log error & return -EPROTO
+        cmp r8d, wl.WL_ID_DISPLAY
+        jne .chk_reg
+        test r9d, r9d
+        jnz .ok
+        cmp edx, 20
+        jb .disp_err_ret
+        mov eax, [r12 + 16]         // msg_len (includes NUL)
+        test eax, eax
+        jz .disp_err_ret
+        sub eax, 1                  // strip NUL
+        lea ecx, [edx - 20]
+        cmp eax, ecx
+        jbe .disp_err_wr
+        mov eax, ecx
+    .disp_err_wr:
+        mov edi, 2                  // stderr
+        lea rsi, [r12 + 20]
+        mov edx, eax
+        call linux.write_all
+    .disp_err_ret:
+        mov rax, -sys.EPIPE
+        jmp .done
+
+    .chk_reg:
         // 1. wl_registry.global(name, interface_str, version)
         cmp r8d, wl.WL_ID_REGISTRY
         jne .chk_cb
@@ -920,11 +954,15 @@ wl_open:
         mov r14d, ecx               // width
         mov r15d, r8d               // height
         mov [rsp + frame.tx + 240], r9 // stash title_cstr safely at top of tx scratch
+        mov rax, [rbx + WlWindow.app_id_ptr]
+        mov [rsp + frame.tx + 248], rax // preserve optional pre-open app_id_ptr across mem.zero
 
         // Zero WlWindow & optional LinuxInput
         mov rdi, rbx
         mov esi, WlWindow.SIZE
         call mem.zero
+        mov rax, [rsp + frame.tx + 248]
+        mov [rbx + WlWindow.app_id_ptr], rax
         mov dword [rbx + WlWindow.fd], -1
         mov dword [rbx + WlWindow.shm_fd], -1
         mov dword [rbx + WlWindow.next_id], wl.WL_ID_TOPLEVEL + 1 // 10: strictly monotonic dynamic IDs!
@@ -1241,9 +1279,13 @@ wl_open:
     .set_appid:
         mov dword [rsp + frame.tx + 0], wl.WL_ID_TOPLEVEL
         lea rdi, [rsp + frame.tx + 8]
+        mov rsi, [rbx + WlWindow.app_id_ptr]
+        test rsi, rsi
+        jnz .got_appid
         lea rsi, [rel .s_appid]
-        call wl_append_str          // 12B ("kyogre\0" -> 4+8)
-        lea edx, [eax + 8]          // 20B
+    .got_appid:
+        call wl_append_str          // wire string bytes in eax
+        lea edx, [eax + 8]          // header + string
         mov ecx, edx
         shl ecx, 16
         or ecx, wl.XDG_TOPLEVEL_REQ_SET_APP_ID
@@ -1822,6 +1864,15 @@ wl_buffer_busy:
     jae .done
     mov eax, esi
     mov eax, [rdi + WlWindow.tracked_busy + rax * 4]
+.done:
+    ret
+
+// wl_set_app_id(rdi=WlWindow*, rsi=app_id_cstr)
+// Sets custom Wayland xdg_toplevel app_id (call before wl_open so initialClass matches on frame 0).
+wl_set_app_id:
+    test rdi, rdi
+    jz .done
+    mov [rdi + WlWindow.app_id_ptr], rsi
 .done:
     ret
 

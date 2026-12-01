@@ -11,9 +11,11 @@
 
 import fs from 'fs';
 import path from 'path';
+import { execFileSync } from 'child_process';
 
 const vfxlabDir = process.argv[2] || path.join(process.env.HOME, 'Downloads', 'vfx.lab-main');
 const outPath = process.argv[3] || path.join('examples', 'gpu', 'aquarium_shaders', 'vfxlab_data.asm');
+const atlasPath = path.join(path.dirname(outPath), 'vfxlab_text_atlas.bin');
 
 global.window = {};
 eval(fs.readFileSync(path.join(vfxlabDir, 'js', 'presets.js'), 'utf8'));
@@ -25,7 +27,17 @@ const SELECTED = ALL_PRESETS.map(p => p.name);
 const NOISE_TYPES = ['clouds', 'flames', 'cells', 'sigil', 'none', 'streaks', 'waves', 'dots', 'image'];
 const GRAD_MAPS = ['life', 'noise', 'v'];
 const SPRITES = ['glow', 'disc', 'ring', 'star', 'streak', 'smoke', 'flame', 'diamond', 'shard', 'cross', 'crescent', 'square', 'image', 'heart', 'drop', 'vein', 'bang', 'spiral'];
-const EASE_NAMES = ['linear', 'in', 'out', 'inOut', 'cubicIn', 'cubicOut', 'expoIn', 'expoOut', 'backOut'];
+const FACES = ['camera', 'flat', 'upright'];
+const EASES = ['linear', 'in', 'out', 'inOut', 'cubicOut', 'expoOut'];
+const MANGA_MODES = ['focus', 'speed', 'burst', 'tone', 'impact'];
+
+function mapEase(name) {
+  const idx = EASES.indexOf(name || 'linear');
+  if (idx >= 0) return idx;
+  if (name === 'cubicIn' || name === 'expoIn') return 1;
+  if (name === 'backOut') return 2;
+  return 0;
+}
 
 const clamp = (x, a, b) => (x < a ? a : x > b ? b : x);
 const lerp = (a, b, t) => a + (b - a) * t;
@@ -337,10 +349,11 @@ function buildRibbonMesh(l, pathMap) {
   return { verts, idxs };
 }
 
-// Bake deterministic particle quad buffer (high density up to 200, exact engine.js ParticleFX.sync!)
+// Bake deterministic particle quad buffer (exact engine.js ParticleFX.sync!)
 function buildParticleMesh(l, pathMap) {
   const pd = l.pathId ? pathMap.get(l.pathId) : null;
-  const n = clamp(Math.round((l.count || 100) * 0.72), 20, 200);
+  const rawCount = l.count ?? 100;
+  const n = rawCount <= 20 ? Math.max(1, Math.round(rawCount)) : clamp(Math.round(rawCount * 0.85), 20, 320);
   const R = rng((l.seed | 0) * 7919 + 13);
   const dir = norm3(l.dir || [0, 1, 0]);
   let e1 = Math.abs(dir[0]) > 0.9 ? [0, 0, 1] : [1, 0, 0];
@@ -386,16 +399,264 @@ function buildParticleMesh(l, pathMap) {
     }
     const px = P[0] + L[0] + off[0], py = P[1] + L[1] + off[1], pz = P[2] + L[2] + off[2];
     const sz = lerp(l.size[0], l.size[1], R());
-    const rotSeed = R() * TAU * (l.rotRand ?? 1);
-    const seed2 = R();
+    // Store raw independent seed in [0, 1); PART_VS multiplies by uRotRand * TAU so rotRand=0 never zeroes seed!
+    const seedRaw = R();
     const base = i * 4;
     for (const [qx, qy] of corners) {
-      // in_pos = (pos.xyz, birth), in_col = (vel.xyz, life), in_uv = (qx, qy, sz, rotSeed + seed2_packed)
-      verts.push(px, py, pz, birth, V[0], V[1], V[2], life, qx, qy, sz, rotSeed);
+      // in_pos = (pos.xyz, birth), in_col = (vel.xyz, life), in_uv = (qx, qy, sz, seedRaw)
+      verts.push(px, py, pz, birth, V[0], V[1], V[2], life, qx, qy, sz, seedRaw);
     }
     idxs.push(base, base + 1, base + 2, base, base + 2, base + 3);
   }
   return { verts, idxs };
+}
+
+// Build exact 28x20 LatheGeometry reference dummy figure (matches engine.js:950-951!)
+function buildDummyMesh() {
+  const su = 28, sv = 20;
+  const profileR = v => Math.sin(Math.min(1, v * 3) * Math.PI / 2) * 0.32 * (v > 0.78 ? Math.cos((v - 0.78) / 0.22 * Math.PI / 2) * 0.9 + 0.02 : 1);
+  const profileY = v => v * 1.75;
+  const verts = [], idxs = [];
+  const e = 1e-3;
+  for (let j = 0; j <= sv; j++) {
+    const v = j / sv;
+    const r = profileR(v);
+    const y = profileY(v);
+    const v0 = Math.max(0, v - e), v1 = Math.min(1, v + e);
+    const dr = (profileR(v1) - profileR(v0)) / (v1 - v0);
+    const dy = (profileY(v1) - profileY(v0)) / (v1 - v0);
+    const nl = Math.hypot(dy, dr) || 1;
+    const nr = dy / nl, ny = -dr / nl;
+    for (let i = 0; i <= su; i++) {
+      const u = i / su;
+      const phi = u * TAU;
+      const sp = Math.sin(phi), cp = Math.cos(phi);
+      verts.push(sp * r, y, cp * r, 1.0, sp * nr, ny, cp * nr, 0.0, u, v, 0.0, 0.0);
+    }
+  }
+  for (let j = 0; j < sv; j++) {
+    for (let i = 0; i < su; i++) {
+      const k = j * (su + 1) + i;
+      idxs.push(k, k + 1, k + su + 1, k + 1, k + su + 2, k + su + 1);
+    }
+  }
+  return { verts, idxs };
+}
+
+// Shared unit billboard quad for kind=4 TextFX cards (UV.y=0 at top +0.5, UV.y=1 at bottom -0.5 for sample2d)
+function buildTextQuad() {
+  const verts = [
+    -0.5, -0.5, 0.0, 0.0,   0.0, 0.0, 1.0, 0.0,   0.0, 1.0, 0.0, 0.0,
+     0.5, -0.5, 0.0, 0.0,   0.0, 0.0, 1.0, 0.0,   1.0, 1.0, 0.0, 0.0,
+     0.5,  0.5, 0.0, 0.0,   0.0, 0.0, 1.0, 0.0,   1.0, 0.0, 0.0, 0.0,
+    -0.5,  0.5, 0.0, 0.0,   0.0, 0.0, 1.0, 0.0,   0.0, 0.0, 0.0, 0.0,
+  ];
+  const idxs = [0, 1, 2, 0, 2, 3];
+  return { verts, idxs };
+}
+
+// Bake all unique 128x128 straight-alpha RGBA8 SFX text cards via inline Python Cairo + PangoCairo
+const TEXT_CARD_W = 128;
+const TEXT_CARD_H = 128;
+
+function bakeTextAtlas(cards, outBinPath) {
+  if (cards.length === 0) {
+    fs.mkdirSync(path.dirname(outBinPath), { recursive: true });
+    fs.writeFileSync(outBinPath, Buffer.alloc(0));
+    return [];
+  }
+  const pyScript = `
+import sys, json, math, cairo, gi
+gi.require_version("Pango", "1.0")
+gi.require_version("PangoCairo", "1.0")
+from gi.repository import Pango, PangoCairo
+
+payload = json.loads(sys.stdin.read())
+cards = payload["cards"]
+CW = payload["w"]
+CH = payload["h"]
+out_path = payload["outPath"]
+
+FS = 150.0
+font_desc = Pango.FontDescription("Noto Sans CJK JP Black 150px")
+fo = cairo.FontOptions()
+fo.set_hint_style(cairo.HINT_STYLE_NONE)
+fo.set_hint_metrics(cairo.HINT_METRICS_OFF)
+fo.set_antialias(cairo.ANTIALIAS_BEST)
+
+def draw_glyphs(ctx, chars, layouts, metrics, adv, W, H, card, pad):
+    sk = math.tan(card["skew"] * math.pi / 180.0)
+    tf = card["tf"]
+    vertical = card["vertical"]
+    stroke_w = card["strokeW"]
+    fill_rgb = card["fill"]
+    stroke_rgb = card["stroke"]
+
+    ctx.set_font_options(fo)
+    ctx.set_line_join(cairo.LINE_JOIN_ROUND)
+    ctx.set_line_cap(cairo.LINE_CAP_ROUND)
+    ctx.set_miter_limit(2.0)
+
+    for p_idx in range(2):
+        if p_idx == 0 and not (stroke_w > 0.0):
+            continue
+        cur = pad
+        for i, ch in enumerate(chars):
+            c = cur + adv[i] * 0.5
+            cur += adv[i]
+            cx = W * 0.5 if vertical else c
+            cy = c if vertical else H * 0.5
+            rot, sc, dy = tf[i]
+            lx, ly, lw, lh = metrics[i]
+
+            ctx.save()
+            ctx.translate(cx, cy)
+            ctx.rotate(rot)
+            ctx.scale(sc, sc)
+            ctx.transform(cairo.Matrix(1.0, 0.0, -sk, 1.0, 0.0, 0.0))
+            ctx.translate(0.0, dy * FS)
+            ctx.translate(-(lx + lw * 0.5), -(ly + lh * 0.5))
+            ctx.new_path()
+            PangoCairo.layout_path(ctx, layouts[i])
+            if p_idx == 0:
+                ctx.set_line_width(stroke_w * FS * 2.0)
+                ctx.set_source_rgb(stroke_rgb[0], stroke_rgb[1], stroke_rgb[2])
+                ctx.stroke()
+            else:
+                ctx.set_source_rgb(fill_rgb[0], fill_rgb[1], fill_rgb[2])
+                ctx.fill()
+            ctx.restore()
+
+# Scratch surface for glyph measurement
+meas_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, 8, 8)
+meas_ctx = cairo.Context(meas_surf)
+meas_ctx.set_font_options(fo)
+
+atlas_chunks = []
+results = []
+
+for card in cards:
+    chars = list(card["text"])
+    if not chars:
+        chars = [" "]
+    layouts = []
+    metrics = []
+    ws = []
+    for ch in chars:
+        lo = PangoCairo.create_layout(meas_ctx)
+        lo.set_font_description(font_desc)
+        lo.set_text(ch, -1)
+        ink, log = lo.get_extents()
+        sc_p = float(Pango.SCALE)
+        # Use ink extents for tight visual centering, logical width for advance (matching Canvas2D measureText)
+        ix, iy, iw, ih = ink.x / sc_p, ink.y / sc_p, ink.width / sc_p, ink.height / sc_p
+        lx, ly, lw, lh = log.x / sc_p, log.y / sc_p, log.width / sc_p, log.height / sc_p
+        if iw > 0.0 and ih > 0.0:
+            metrics.append((ix, iy, iw, ih))
+        else:
+            metrics.append((lx, ly, lw, lh))
+        ws.append(max(FS * 0.3, lw))
+        layouts.append(lo)
+
+    sp = 1.0 + card["spacing"]
+    pad = FS * (0.4 + card["strokeW"] + card["chaos"] * 0.35 + 0.25)
+    col_w = max([FS * 0.6] + ws)
+    adv = [FS * 0.98 * sp for _ in chars] if card["vertical"] else [w * sp for w in ws]
+    total = sum(adv)
+    W = (col_w if card["vertical"] else total) + pad * 2.0
+    H = (total if card["vertical"] else FS * 1.1) + pad * 2.0
+
+    # Pass 1: Measure exact ink bounding box on high-res in-memory canvas
+    hi_w = max(16, int(math.ceil(W)))
+    hi_h = max(16, int(math.ceil(H)))
+    hi_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, hi_w, hi_h)
+    hi_ctx = cairo.Context(hi_surf)
+    draw_glyphs(hi_ctx, chars, layouts, metrics, adv, W, H, card, pad)
+    hi_surf.flush()
+    hi_buf = memoryview(hi_surf.get_data())
+
+    min_x, min_y, max_x, max_y = hi_w, hi_h, -1, -1
+    stride = hi_surf.get_stride()
+    for y in range(hi_h):
+        row_off = y * stride
+        for x in range(hi_w):
+            if hi_buf[row_off + x * 4 + 3] > 2:
+                if x < min_x: min_x = x
+                if x > max_x: max_x = x
+                if y < min_y: min_y = y
+                if y > max_y: max_y = y
+
+    if max_x < min_x or max_y < min_y:
+        min_x, min_y, max_x, max_y = 0, 0, hi_w - 1, hi_h - 1
+
+    ink_w = float(max_x - min_x + 1)
+    ink_h = float(max_y - min_y + 1)
+    # Add ~4% transparent border on each side (>= 4px in 128x128) for clean linear sampling
+    pad_x = max(6.0, ink_w * 0.05)
+    pad_y = max(6.0, ink_h * 0.05)
+    bw = ink_w + pad_x * 2.0
+    bh = ink_h + pad_y * 2.0
+
+    # Pass 2: Render crisp vectors fitted into exact CW x CH card
+    card_surf = cairo.ImageSurface(cairo.FORMAT_ARGB32, CW, CH)
+    card_ctx = cairo.Context(card_surf)
+    card_ctx.scale(CW / bw, CH / bh)
+    card_ctx.translate(-(min_x - pad_x), -(min_y - pad_y))
+    draw_glyphs(card_ctx, chars, layouts, metrics, adv, W, H, card, pad)
+    card_surf.flush()
+
+    # Convert Cairo native little-endian premultiplied BGRA -> straight-alpha RGBA8
+    raw = bytes(card_surf.get_data())
+    rgba = bytearray(CW * CH * 4)
+    nz_px = 0
+    bx0, by0, bx1, by1 = CW, CH, -1, -1
+    for y in range(CH):
+        for x in range(CW):
+            off = (y * CW + x) * 4
+            b = raw[off]
+            g = raw[off + 1]
+            r = raw[off + 2]
+            a = raw[off + 3]
+            if a > 0:
+                nz_px += 1
+                if x < bx0: bx0 = x
+                if x > bx1: bx1 = x
+                if y < by0: by0 = y
+                if y > by1: by1 = y
+                if a == 255:
+                    rgba[off] = r
+                    rgba[off + 1] = g
+                    rgba[off + 2] = b
+                    rgba[off + 3] = 255
+                else:
+                    rr = (r * 255 + (a >> 1)) // a
+                    gg = (g * 255 + (a >> 1)) // a
+                    bb = (b * 255 + (a >> 1)) // a
+                    rgba[off] = 255 if rr > 255 else rr
+                    rgba[off + 1] = 255 if gg > 255 else gg
+                    rgba[off + 2] = 255 if bb > 255 else bb
+                    rgba[off + 3] = a
+    atlas_chunks.append(bytes(rgba))
+    results.append({
+        "aw": bw / FS,
+        "ah": bh / FS,
+        "nzPx": nz_px,
+        "bbox": [bx0, by0, bx1, by1],
+    })
+
+with open(out_path, "wb") as f:
+    for ch in atlas_chunks:
+        f.write(ch)
+
+sys.stdout.write(json.dumps(results))
+`;
+  fs.mkdirSync(path.dirname(outBinPath), { recursive: true });
+  const stdout = execFileSync('python3', ['-c', pyScript], {
+    input: JSON.stringify({ cards, w: TEXT_CARD_W, h: TEXT_CARD_H, outPath: outBinPath }),
+    encoding: 'utf8',
+    maxBuffer: 16 * 1024 * 1024,
+  });
+  return JSON.parse(stdout);
 }
 
 // Build dark studio floor grid mesh (20 lines x 20 lines as thin quads on y=0)
@@ -428,7 +689,11 @@ const vbFloats = [];
 const ibU32s = [];
 const rampBytes = [];
 const layersOut = [];
+const screensOut = [];
+const mangasOut = [];
 const presetsOut = [];
+const textCardMap = new Map();
+const textCards = [];
 
 const meshCache = new Map();
 function pushMesh(geo) {
@@ -445,8 +710,40 @@ function getPrimMesh(l) {
   return meshCache.get(key);
 }
 
-// Exact Three.js occGeo() from vfx.lab-main/js/engine.js: radius 0.5, translated +0.5 in Y!
+// Exact Three.js occGeo() from vfx.lab-main/js/engine.js: floor, box, cylinder, sphere
 function buildOccMesh(shape) {
+  if (shape === 'floor') {
+    const S = 6.0;
+    const verts = [
+      -S, 0.0, -S, 1.0,   0.0, 1.0, 0.0, 0.0,   0.0, 0.0, 0.0, 0.0,
+       S, 0.0, -S, 1.0,   0.0, 1.0, 0.0, 0.0,   1.0, 0.0, 0.0, 0.0,
+       S, 0.0,  S, 1.0,   0.0, 1.0, 0.0, 0.0,   1.0, 1.0, 0.0, 0.0,
+      -S, 0.0,  S, 1.0,   0.0, 1.0, 0.0, 0.0,   0.0, 1.0, 0.0, 0.0,
+    ];
+    return { verts, idxs: [0, 1, 2, 0, 2, 3] };
+  }
+  if (shape === 'box') {
+    const faces = [
+      { n: [0, 0, 1],  v: [[-0.5, 0,  0.5], [ 0.5, 0,  0.5], [ 0.5, 1,  0.5], [-0.5, 1,  0.5]] },
+      { n: [0, 0, -1], v: [[ 0.5, 0, -0.5], [-0.5, 0, -0.5], [-0.5, 1, -0.5], [ 0.5, 1, -0.5]] },
+      { n: [1, 0, 0],  v: [[ 0.5, 0,  0.5], [ 0.5, 0, -0.5], [ 0.5, 1, -0.5], [ 0.5, 1,  0.5]] },
+      { n: [-1, 0, 0], v: [[-0.5, 0, -0.5], [-0.5, 0,  0.5], [-0.5, 1,  0.5], [-0.5, 1, -0.5]] },
+      { n: [0, 1, 0],  v: [[-0.5, 1,  0.5], [ 0.5, 1,  0.5], [ 0.5, 1, -0.5], [-0.5, 1, -0.5]] },
+      { n: [0, -1, 0], v: [[-0.5, 0, -0.5], [ 0.5, 0, -0.5], [ 0.5, 0,  0.5], [-0.5, 0,  0.5]] },
+    ];
+    const verts = [], idxs = [];
+    const uvs = [[0, 0], [1, 0], [1, 1], [0, 1]];
+    let vi = 0;
+    for (const f of faces) {
+      for (let i = 0; i < 4; i++) {
+        const p = f.v[i];
+        verts.push(p[0], p[1], p[2], 1.0, f.n[0], f.n[1], f.n[2], 0.0, uvs[i][0], uvs[i][1], 0.0, 0.0);
+      }
+      idxs.push(vi, vi + 1, vi + 2, vi, vi + 2, vi + 3);
+      vi += 4;
+    }
+    return { verts, idxs };
+  }
   if (shape === 'cylinder') {
     return makeSurfGeo((u, v) => [Math.cos(u * TAU) * 0.5, v, Math.sin(u * TAU) * 0.5], 32, 8);
   }
@@ -462,6 +759,35 @@ function getOccMesh(shape) {
   return meshCache.get(key);
 }
 
+function getOrAddTextCard(l) {
+  const key = [l.text || '', l.font || '', l.fill || '#ffffff', l.stroke || '#0c0b12', l.strokeW ?? 0.09, !!l.vertical, l.skew ?? 8, l.spacing ?? 0, l.chaos ?? 0.3, l.seed | 0].join('|');
+  if (textCardMap.has(key)) return textCardMap.get(key);
+  const idx = textCards.length;
+  const chars = [...(l.text || '')];
+  const R = rng((l.seed | 0) * 53 + 5);
+  const chaos = l.chaos ?? 0.3;
+  const tf = chars.map(() => [
+    (R() - 0.5) * chaos * 0.7,
+    1 + (R() - 0.5) * chaos * 0.5,
+    (R() - 0.5) * chaos * 0.35,
+  ]);
+  textCards.push({
+    key,
+    text: l.text || '',
+    fill: hexRGB(l.fill || '#ffffff'),
+    stroke: hexRGB(l.stroke || '#0c0b12'),
+    strokeW: l.strokeW ?? 0.09,
+    vertical: !!l.vertical,
+    skew: l.skew ?? 8,
+    spacing: l.spacing ?? 0,
+    chaos,
+    seed: l.seed | 0,
+    tf,
+  });
+  textCardMap.set(key, idx);
+  return idx;
+}
+
 function pushRamp(bytes) {
   const idx = rampBytes.length / 512;
   for (let i = 0; i < bytes.length; i++) rampBytes.push(bytes[i]);
@@ -469,6 +795,11 @@ function pushRamp(bytes) {
 }
 
 const gridGeo = pushMesh(buildFloorGrid());
+const dummyGeo = pushMesh(buildDummyMesh());
+const textQuadGeo = pushMesh(buildTextQuad());
+
+let totalOccCount = 0;
+let totalTextCount = 0;
 
 for (const wantName of SELECTED) {
   const pr = ALL_PRESETS.find(p => p.name === wantName);
@@ -478,15 +809,70 @@ for (const wantName of SELECTED) {
   for (const po of proj.paths) pathMap.set(po.id, buildPath(po));
 
   const firstLayer = layersOut.length;
+  const firstScreen = screensOut.length;
+  const firstManga = mangasOut.length;
+
+  // Export screen & manga layers in original preset order
+  for (const l of proj.layers) {
+    if (!l.visible) continue;
+    if (l.type === 'screen') {
+      const fc = hexRGB(l.flashColor || '#cfe9ff');
+      const visK = [];
+      for (let k = 0; k < 8; k++) visK.push(clamp(evalCurve(l.visCurve, k / 7), 0, 1));
+      screensOut.push({
+        start: l.start ?? 0.0,
+        dur: Math.max(0.01, l.dur ?? 0.25),
+        flashRGB: fc,
+        flashAmt: l.flashAmt ?? 0.35,
+        shakeAmp: l.shakeAmp ?? 0.08,
+        shakeFreq: l.shakeFreq ?? 9.0,
+        visK,
+      });
+    } else if (l.type === 'manga') {
+      const c1 = hexRGB(l.color || '#ffffff');
+      const c2 = hexRGB(l.color2 || '#f3efe6');
+      const visK = [];
+      for (let k = 0; k < 8; k++) visK.push(clamp(evalCurve(l.visCurve, k / 7), 0, 1));
+      const modeIdx = Math.max(0, MANGA_MODES.indexOf(l.mode || 'focus'));
+      const anchorIdx = l.anchor === 'world' ? 1 : 0;
+      const mp = l.pos || [0, 1.2, 0];
+      mangasOut.push({
+        mode: modeIdx,
+        anchor: anchorIdx,
+        start: l.start ?? 0.0,
+        dur: Math.max(0.01, l.dur ?? 1.0),
+        colRGB: c1,
+        col2RGB: c2,
+        opacity: l.opacity ?? 1.0,
+        density: l.density ?? 150.0,
+        thick: l.thick ?? 0.5,
+        inner: l.inner ?? 0.5,
+        innerVar: l.innerVar ?? 0.35,
+        skip: l.skip ?? 0.25,
+        rate: l.rate ?? 12.0,
+        scroll: l.scroll ?? 2.0,
+        angleRad: (l.angle ?? 0.0) * Math.PI / 180,
+        dotSize: l.dotSize ?? l.size ?? 1.0,
+        gradA: l.grad ? l.grad[0] : 0.2,
+        gradB: l.grad ? l.grad[1] : 0.9,
+        thr: l.thr ?? 0.35,
+        invert: l.invert ? 1.0 : 0.0,
+        seed: l.seed ?? 1.0,
+        pos: [mp[0], mp[1], mp[2]],
+        visK,
+      });
+    }
+  }
+
   // Sort occluders FIRST (matching Three.js opaque depth-writing pass before translucent layers!)
   const orderedLayers = proj.layers.slice().sort((a, b) => (a.type === 'occluder' ? 0 : 1) - (b.type === 'occluder' ? 0 : 1));
   for (const l of orderedLayers) {
     if (!l.visible) continue;
-    if (!['mesh', 'ribbon', 'particles', 'occluder'].includes(l.type)) continue;
-    if (l.type === 'occluder' && (l.ghost || l.shape === 'floor')) continue;
+    if (!['mesh', 'ribbon', 'particles', 'occluder', 'text'].includes(l.type)) continue;
 
     let m = null;
-    let kind = 0; // 0=mesh, 1=ribbon, 2=particles, 3=occluder
+    let kind = 0; // 0=mesh, 1=ribbon, 2=particles, 3=occluder, 4=text
+    let textCardIdx = -1;
     if (l.type === 'mesh') {
       kind = 0;
       m = getPrimMesh(l);
@@ -501,22 +887,29 @@ for (const wantName of SELECTED) {
     } else if (l.type === 'occluder') {
       kind = 3;
       m = getOccMesh(l.shape || 'sphere');
+      totalOccCount++;
+    } else if (l.type === 'text') {
+      if (!l.text) continue;
+      kind = 4;
+      m = textQuadGeo;
+      textCardIdx = getOrAddTextCard(l);
+      totalTextCount++;
     }
     if (!m || m.idxCount === 0) continue;
 
-    const rampIdx = pushRamp(bakeRamp64x2(l));
+    const rampIdx = kind === 4 ? -1 : pushRamp(bakeRamp64x2(l));
 
-    // Sample path position if mesh/occluder follows a path (8 keyframes!)
+    // Sample path position if mesh/occluder/text follows a path (8 keyframes!)
     const pd = l.pathId ? pathMap.get(l.pathId) : null;
     const posK = [];
     for (let k = 0; k < 8; k++) {
       const tn = k / 7;
       let P = l.pos || [0, 0, 0];
-      if ((kind === 0 || kind === 3) && pd) {
+      if ((kind === 0 || kind === 3 || kind === 4) && pd) {
         const u = lerp(l.pathFrom ?? 0, l.pathTo ?? 1, ease(l.pathEase, tn));
         P = add3(P, pd.sample(u).P);
       }
-      const sc = kind === 0 ? Math.max(0.001, evalCurve(l.sizeCurve, tn)) : 1.0;
+      const sc = (kind === 0 || kind === 3 || kind === 4) ? Math.max(0.001, evalCurve(l.sizeCurve, tn)) : 1.0;
       posK.push([P[0], P[1], P[2], sc]);
     }
     const visK = [];
@@ -552,8 +945,11 @@ for (const wantName of SELECTED) {
         emitPos = add3(pd.sample(uMid).P, l.pos || [0, 0, 0]);
       }
     }
-    const FACES = ['camera', 'flat', 'upright'];
-    const EASES = ['linear', 'in', 'out', 'inOut'];
+
+    // Occluder timing: honor l.start/l.dur when animated (!l.always); otherwise span full preset duration
+    const layerStart = (kind === 3 && l.always) ? 0.0 : (l.start ?? 0.0);
+    const layerDur = (kind === 3 && l.always) ? (proj.duration || 4.0) : Math.max(0.05, l.dur ?? 1.0);
+    const layerSize = (kind === 3 && l.shape === 'floor') ? [1.0, 1.0, 1.0] : (l.size || [1.0, 1.0, 1.0]);
 
     layersOut.push({
       kind,
@@ -561,23 +957,25 @@ for (const wantName of SELECTED) {
       ibOff: m.ibOff,
       idxCount: m.idxCount,
       rampIdx,
-      start: kind === 3 ? 0.0 : (l.start || 0),
-      dur: kind === 3 ? (proj.duration || 4.0) : Math.max(0.05, l.dur || 1),
+      textCardIdx,
+      textScale: kind === 4 ? (l.scale ?? 0.9) : 1.0,
+      start: layerStart,
+      dur: layerDur,
       lifeMax: kind === 2 ? (l.life ? l.life[1] : 1.0) : 0.0,
       loop: (kind === 2 && l.loop && l.emit !== 'burst') ? 1 : 0,
       // Transform / scale / rot / spin
-      size: l.size || [1, 1, 1],
+      size: layerSize,
       rotDeg,
-      spinDeg: l.spin || 0,
+      spinDeg: l.spin ?? 0,
       facingCam: l.facing === 'camera' ? 1 : 0,
-      // Surface / ribbon / particle uniforms
-      noiseType: kind === 2 ? Math.max(0, SPRITES.indexOf(l.sprite || 'glow')) : Math.max(0, NOISE_TYPES.indexOf(l.noise || 'clouds')),
-      gradMap: Math.max(0, GRAD_MAPS.indexOf(l.gradMap || 'noise')),
+      // Surface / ribbon / particle / text uniforms
+      noiseType: kind === 2 ? Math.max(0, SPRITES.indexOf(l.sprite || 'glow')) : (kind === 4 ? 0 : Math.max(0, NOISE_TYPES.indexOf(l.noise || 'clouds'))),
+      gradMap: kind === 4 ? 0 : Math.max(0, GRAD_MAPS.indexOf(l.gradMap || 'noise')),
       tile: [tx1, rawTile[1]],
       scroll: l.scroll || [1, 0],
       tile2: [tx2, rawTile2[1]],
       scroll2: l.scroll2 || [0.4, 0],
-      per1: wrapped ? tx1 : 64.0,
+      per1: kind === 4 ? (l.seed ?? 0.0) : (wrapped ? tx1 : 64.0),
       per2: wrapped ? tx2 : 64.0,
       distort: l.distort ?? 0.0,
       edgeW: l.edgeW ?? 0.1,
@@ -588,9 +986,9 @@ for (const wantName of SELECTED) {
       core: l.core ?? 0.5,
       coreThr: l.coreThr ?? 0.65,
       bands: l.bands ?? 0,
-      intensity: l.intensity ?? 2.0,
-      additive: l.additive ?? 1.0,
-      alpha: l.alpha ?? 1.0,
+      intensity: kind === 4 ? (l.bright ?? 1.0) : (l.intensity ?? 2.0),
+      additive: kind === 4 ? (l.additive ? 1.0 : 0.0) : (l.additive ?? 1.0),
+      alpha: kind === 4 ? (l.opacity ?? 1.0) : (l.alpha ?? 1.0),
       fadeV0: l.fadeV0 ?? 0.0,
       fadeV1: l.fadeV1 ?? 0.0,
       fresnel: l.fresnel ?? 0.0,
@@ -601,9 +999,9 @@ for (const wantName of SELECTED) {
       wobSpeed: l.wobSpeed ?? 1.5,
       contrast: Math.max(0.2, l.contrast ?? 1.4),
       skew: l.skew ?? 0.0,
-      // Ribbon params
+      // Ribbon params (jitAmp/jitRate also carry text shake/shakeRate for kind=4!)
       ribFull: (kind === 1 && l.mode === 'full') ? 1 : 0,
-      pathEase: Math.max(0, EASES.indexOf(l.pathEase || 'linear')),
+      pathEase: mapEase(l.pathEase),
       travel: l.travel ?? 0.6,
       tailDelay: l.tailDelay ?? 0.3,
       ribLen: l.len ?? 1.0,
@@ -612,9 +1010,9 @@ for (const wantName of SELECTED) {
       helixR: l.helixR ?? 0.0,
       helixTurns: l.helixTurns ?? 3.0,
       helixSpin: l.helixSpin ?? 0.0,
-      jitAmp: l.jitAmp ?? 0.0,
+      jitAmp: kind === 4 ? (l.shake ?? 0.0) : (l.jitAmp ?? 0.0),
       jitFreq: l.jitFreq ?? 7.0,
-      jitRate: l.jitRate ?? 0.0,
+      jitRate: kind === 4 ? (l.shakeRate ?? 12.0) : (l.jitRate ?? 0.0),
       pin: l.pin ?? 0.0,
       strandVar: l.strandVar ?? 0.0,
       faceMode: Math.max(0, FACES.indexOf(l.face || 'camera')),
@@ -635,6 +1033,8 @@ for (const wantName of SELECTED) {
       turbFreq: l.turbFreq ?? 1.2,
       turbSpeed: l.turbSpeed ?? 1.0,
       flicker: l.flicker ?? 0.0,
+      hueVar: l.hueVar ?? 0.0,
+      rotRand: l.rotRand ?? 1.0,
       axis,
       emitPos,
       posK,
@@ -642,6 +1042,9 @@ for (const wantName of SELECTED) {
     });
   }
 
+  const lk = proj.look || {};
+  const bl = proj.bloom || {};
+  const tgt = proj.cam.target || [0, 1.3, 0];
   presetsOut.push({
     name: 'VFX.LAB: ' + proj.name,
     rawName: proj.name,
@@ -649,13 +1052,50 @@ for (const wantName of SELECTED) {
     camTheta: proj.cam.theta ?? 0.45,
     camPhi: proj.cam.phi ?? 1.22,
     camDist: proj.cam.dist ?? 9.0,
-    camTargetY: (proj.cam.target ? proj.cam.target[1] : 1.3),
+    camTgtX: tgt[0] ?? 0.0,
+    camTgtY: tgt[1] ?? 1.3,
+    camTgtZ: tgt[2] ?? 0.0,
     firstLayer,
     layerCount: layersOut.length - firstLayer,
+    flags: proj.figure ? 1 : 0,
+    bloomStr: bl.strength ?? 1.15,
+    bloomRad: bl.radius ?? 0.85,
+    bloomThr: bl.threshold ?? 0.70,
+    lookPoster: lk.poster ?? 0.0,
+    lookOutline: lk.outline ?? 0.0,
+    lookHalftone: lk.halftone ?? 0.0,
+    lookSat: lk.sat ?? 1.0,
+    lookContrast: lk.contrast ?? 1.0,
+    lookTintAmt: lk.tintAmt ?? 0.0,
+    lookGrain: lk.grain ?? 0.0,
+    lookVignette: lk.vignette ?? 0.5,
+    outlineRGB: hexRGB(lk.outlineCol || '#0a0a14'),
+    tintARGB: hexRGB(lk.tintA || '#000000'),
+    tintBRGB: hexRGB(lk.tintB || '#ffffff'),
+    firstScreen,
+    screenCount: screensOut.length - firstScreen,
+    firstManga,
+    mangaCount: mangasOut.length - firstManga,
   });
 }
 
-// Helper to emit raw bytes efficiently as dword arrays (tiny & fast for Kyogre to parse!)
+// Bake all unique 128x128 straight-alpha RGBA8 SFX text cards into vfxlab_text_atlas.bin
+const totalRampCount = rampBytes.length / 512;
+const textCardMeta = bakeTextAtlas(textCards, atlasPath);
+for (const l of layersOut) {
+  if (l.kind === 4) {
+    const meta = textCardMeta[l.textCardIdx];
+    l.rampIdx = totalRampCount + l.textCardIdx;
+    l.size = [l.textScale * meta.aw, l.textScale * meta.ah, 1.0];
+  }
+}
+const textAtlasBytes = textCards.length * TEXT_CARD_W * TEXT_CARD_H * 4;
+const actualAtlasSize = fs.statSync(atlasPath).size;
+if (actualAtlasSize !== textAtlasBytes) {
+  throw new Error(`Text atlas size mismatch: expected ${textAtlasBytes}B, got ${actualAtlasSize}B`);
+}
+
+// Helper to emit raw bytes efficiently as byte string arrays (tiny & fast for Kyogre to parse!)
 const f32Buf = new ArrayBuffer(4);
 const f32View = new Float32Array(f32Buf);
 const u32View = new Uint32Array(f32Buf);
@@ -676,41 +1116,125 @@ function emitRawBytes(out, label, u8arr) {
 
 const out = [];
 out.push('// Auto-generated by tools/export_vfxlab.mjs directly from ~/Downloads/vfx.lab-main/js/presets.js');
-out.push('// Emits 0 bytes on import. Contains real 3D meshes, Catmull-Rom ribbons, particles, and 64x2 RGBA8 ramps!');
-out.push(`VFXLAB_PRESET_COUNT = ${presetsOut.length}`);
-out.push(`VFXLAB_LAYER_COUNT  = ${layersOut.length}`);
-out.push(`VFXLAB_RAMP_COUNT   = ${rampBytes.length / 512}`);
-out.push(`VFXLAB_VB_BYTES     = ${vbFloats.length * 4}`);
-out.push(`VFXLAB_IB_BYTES     = ${ibU32s.length * 4}`);
-out.push(`VFXLAB_RAMPS_BYTES  = ${rampBytes.length}`);
-out.push(`VFXLAB_GRID_VB_OFF  = ${gridGeo.vbOff}`);
-out.push(`VFXLAB_GRID_IB_OFF  = ${gridGeo.ibOff}`);
-out.push(`VFXLAB_GRID_IDX_CNT = ${gridGeo.idxCount}`);
+out.push('// Emits 0 bytes on import. Contains real 3D meshes, Catmull-Rom ribbons, particles, occluders, dummy figure,');
+out.push('// 64x2 RGBA8 ramps, per-preset look/bloom/screen/manga descriptors, and 128x128 RGBA8 SFX text atlas!');
+out.push(`VFXLAB_PRESET_COUNT     = ${presetsOut.length}`);
+out.push(`VFXLAB_LAYER_COUNT      = ${layersOut.length}`);
+out.push(`VFXLAB_SCREEN_COUNT     = ${screensOut.length}`);
+out.push(`VFXLAB_MANGA_COUNT      = ${mangasOut.length}`);
+out.push(`VFXLAB_RAMP_COUNT       = ${totalRampCount}`);
+out.push(`VFXLAB_TEXT_CARD_COUNT  = ${textCards.length}`);
+out.push(`VFXLAB_TEXT_CARD_W      = ${TEXT_CARD_W}`);
+out.push(`VFXLAB_TEXT_CARD_H      = ${TEXT_CARD_H}`);
+out.push(`VFXLAB_TEXT_ATLAS_BYTES = ${textAtlasBytes}`);
+out.push(`VFXLAB_VB_BYTES         = ${vbFloats.length * 4}`);
+out.push(`VFXLAB_IB_BYTES         = ${ibU32s.length * 4}`);
+out.push(`VFXLAB_RAMPS_BYTES      = ${rampBytes.length}`);
+out.push(`VFXLAB_GRID_VB_OFF      = ${gridGeo.vbOff}`);
+out.push(`VFXLAB_GRID_IB_OFF      = ${gridGeo.ibOff}`);
+out.push(`VFXLAB_GRID_IDX_CNT     = ${gridGeo.idxCount}`);
+out.push(`VFXLAB_DUMMY_VB_OFF     = ${dummyGeo.vbOff}`);
+out.push(`VFXLAB_DUMMY_IB_OFF     = ${dummyGeo.ibOff}`);
+out.push(`VFXLAB_DUMMY_IDX_COUNT  = ${dummyGeo.idxCount}`);
 out.push('');
-out.push('// VfxPreset (40 bytes): title_ptr(8), dur(4), theta(4), phi(4), dist(4), tgt_y(4), first_layer(4), layer_cnt(4), _pad(4)');
+out.push('// VfxPreset (144 bytes): camera, layer range, figure flag, bloom, whole-frame look, screen & manga ranges');
 out.push('struct VfxPreset');
-out.push('    title_ptr:   u64');
-out.push('    duration:    f32');
-out.push('    cam_theta:   f32');
-out.push('    cam_phi:     f32');
-out.push('    cam_dist:    f32');
-out.push('    cam_tgt_y:   f32');
-out.push('    first_layer: u32');
-out.push('    layer_count: u32');
-out.push('    _pad0:       u32');
+out.push('    title_ptr:     u64        // +0');
+out.push('    duration:      f32        // +8');
+out.push('    cam_theta:     f32        // +12');
+out.push('    cam_phi:       f32        // +16');
+out.push('    cam_dist:      f32        // +20');
+out.push('    cam_tgt_x:     f32        // +24');
+out.push('    cam_tgt_y:     f32        // +28');
+out.push('    cam_tgt_z:     f32        // +32');
+out.push('    first_layer:   u32        // +36');
+out.push('    layer_count:   u32        // +40');
+out.push('    flags:         u32        // +44 bit0 = proj.figure');
+out.push('    bloom_str:     f32        // +48');
+out.push('    bloom_rad:     f32        // +52');
+out.push('    bloom_thr:     f32        // +56');
+out.push('    look_poster:   f32        // +60');
+out.push('    look_outline:  f32        // +64');
+out.push('    look_halftone: f32        // +68');
+out.push('    look_sat:      f32        // +72');
+out.push('    look_contrast: f32        // +76');
+out.push('    look_tint_amt: f32        // +80');
+out.push('    look_grain:    f32        // +84');
+out.push('    look_vignette: f32        // +88');
+out.push('    outline_r:     f32        // +92');
+out.push('    outline_g:     f32        // +96');
+out.push('    outline_b:     f32        // +100');
+out.push('    tint_a_r:      f32        // +104');
+out.push('    tint_a_g:      f32        // +108');
+out.push('    tint_a_b:      f32        // +112');
+out.push('    tint_b_r:      f32        // +116');
+out.push('    tint_b_g:      f32        // +120');
+out.push('    tint_b_b:      f32        // +124');
+out.push('    first_screen:  u32        // +128');
+out.push('    screen_count:  u32        // +132');
+out.push('    first_manga:   u32        // +136');
+out.push('    manga_count:   u32        // +140');
 out.push('end');
-out.push('assert VfxPreset.SIZE == 40');
+out.push('assert VfxPreset.SIZE == 144');
 out.push('');
-out.push('// VfxLayer (496 bytes): complete GPU-ready descriptor for mesh, ribbon, particle, or occluder layer');
+out.push('// VfxScreen (64 bytes): flash + camera shake descriptor');
+out.push('struct VfxScreen');
+out.push('    start_t:       f32        // +0');
+out.push('    dur_t:         f32        // +4');
+out.push('    flash_r:       f32        // +8');
+out.push('    flash_g:       f32        // +12');
+out.push('    flash_b:       f32        // +16');
+out.push('    flash_amt:     f32        // +20');
+out.push('    shake_amp:     f32        // +24');
+out.push('    shake_freq:    f32        // +28');
+out.push('    vis_k:         f32[8]     // +32..63');
+out.push('end');
+out.push('assert VfxScreen.SIZE == 64');
+out.push('');
+out.push('// VfxManga (144 bytes): focus/speed/burst/tone/impact overlay descriptor');
+out.push('struct VfxManga');
+out.push('    mode:          u32        // +0  0=focus, 1=speed, 2=burst, 3=tone, 4=impact');
+out.push('    anchor:        u32        // +4  0=screen, 1=world');
+out.push('    start_t:       f32        // +8');
+out.push('    dur_t:         f32        // +12');
+out.push('    col_r:         f32        // +16');
+out.push('    col_g:         f32        // +20');
+out.push('    col_b:         f32        // +24');
+out.push('    col2_r:        f32        // +28');
+out.push('    col2_g:        f32        // +32');
+out.push('    col2_b:        f32        // +36');
+out.push('    opacity:       f32        // +40');
+out.push('    density:       f32        // +44');
+out.push('    thick:         f32        // +48');
+out.push('    inner:         f32        // +52');
+out.push('    inner_var:     f32        // +56');
+out.push('    skip:          f32        // +60');
+out.push('    rate:          f32        // +64');
+out.push('    scroll:        f32        // +68');
+out.push('    angle_rad:     f32        // +72');
+out.push('    dot_size:      f32        // +76');
+out.push('    grad_a:        f32        // +80');
+out.push('    grad_b:        f32        // +84');
+out.push('    thr:           f32        // +88');
+out.push('    invert:        f32        // +92');
+out.push('    seed:          f32        // +96');
+out.push('    pos_x:         f32        // +100');
+out.push('    pos_y:         f32        // +104');
+out.push('    pos_z:         f32        // +108');
+out.push('    vis_k:         f32[8]     // +112..143');
+out.push('end');
+out.push('assert VfxManga.SIZE == 144');
+out.push('');
+out.push('// VfxLayer (512 bytes): complete GPU-ready descriptor for mesh, ribbon, particle, occluder, or text layer');
 out.push('struct VfxLayer');
-out.push('    kind:        u32        // +0  0=mesh, 1=ribbon, 2=particles, 3=occluder');
+out.push('    kind:        u32        // +0  0=mesh, 1=ribbon, 2=particles, 3=occluder, 4=text');
 out.push('    vb_off:      u32        // +4');
 out.push('    ib_off:      u32        // +8');
 out.push('    idx_count:   u32        // +12');
-out.push('    ramp_idx:    u32        // +16');
+out.push('    ramp_idx:    u32        // +16 (for kind=4: VFXLAB_RAMP_COUNT + cardIdx)');
 out.push('    noise_type:  u32        // +20 (or sprite shape for particles)');
 out.push('    grad_map:    u32        // +24');
-out.push('    flags:       u32        // +28 bit0=loop, bit1=facingCam, bit2=ribFull, bits[4:3]=pathEase, bits[6:5]=faceMode');
+out.push('    flags:       u32        // +28 bit0=loop, bit1=facingCam, bit2=ribFull, bits[5:3]=pathEase, bits[7:6]=faceMode');
 out.push('    start_t:     f32        // +32');
 out.push('    dur_t:       f32        // +36');
 out.push('    life_max:    f32        // +40');
@@ -755,7 +1279,7 @@ out.push('    dissolve:    f32        // +192');
 out.push('    shade:       f32        // +196');
 out.push('    pos_k:       f32[32]    // +200..327 (8 keyframes x vec4(x,y,z,scale))');
 out.push('    vis_k:       f32[8]     // +328..359 (8 visibility keyframes)');
-out.push('    // Extended G_SURF + Live R_VS + P_VS physics fields (+360..495)');
+out.push('    // Extended G_SURF + Live R_VS + P_VS physics fields (+360..511)');
 out.push('    contrast:    f32        // +360');
 out.push('    distort:     f32        // +364');
 out.push('    skew:        f32        // +368');
@@ -791,8 +1315,9 @@ out.push('    axis_z:      f32        // +484');
 out.push('    emit_x:      f32        // +488');
 out.push('    emit_y:      f32        // +492');
 out.push('    emit_z:      f32        // +496');
-out.push('    _pad1:       u32        // +500');
-out.push('    _pad2:       u64        // +504..511 (512B power-of-2 stride -> shl eax, 9!)');
+out.push('    hue_var:     f32        // +500');
+out.push('    rot_rand:    f32        // +504');
+out.push('    _pad3:       u32        // +508..511 (512B power-of-2 stride -> shl eax, 9!)');
 out.push('end');
 out.push('assert VfxLayer.SIZE == 512');
 out.push('');
@@ -801,21 +1326,84 @@ out.push('vfx_presets:');
 for (let i = 0; i < presetsOut.length; i++) {
   const p = presetsOut[i];
   out.push(`    qword vfx_title_${i}`);
-  out.push(`    dword ${fbits(p.duration)}, ${fbits(p.camTheta)}, ${fbits(p.camPhi)}, ${fbits(p.camDist)}, ${fbits(p.camTargetY)}, ${p.firstLayer}, ${p.layerCount}, 0`);
+  const pdws = [
+    fbits(p.duration), fbits(p.camTheta), fbits(p.camPhi), fbits(p.camDist),
+    fbits(p.camTgtX), fbits(p.camTgtY), fbits(p.camTgtZ),
+    p.firstLayer, p.layerCount, p.flags,
+    fbits(p.bloomStr), fbits(p.bloomRad), fbits(p.bloomThr),
+    fbits(p.lookPoster), fbits(p.lookOutline), fbits(p.lookHalftone), fbits(p.lookSat),
+    fbits(p.lookContrast), fbits(p.lookTintAmt), fbits(p.lookGrain), fbits(p.lookVignette),
+    fbits(p.outlineRGB[0]), fbits(p.outlineRGB[1]), fbits(p.outlineRGB[2]),
+    fbits(p.tintARGB[0]), fbits(p.tintARGB[1]), fbits(p.tintARGB[2]),
+    fbits(p.tintBRGB[0]), fbits(p.tintBRGB[1]), fbits(p.tintBRGB[2]),
+    p.firstScreen, p.screenCount, p.firstManga, p.mangaCount,
+  ];
+  if (pdws.length !== 34) throw new Error('Expected 34 dwords (+8B title_ptr = 144B), got ' + pdws.length);
+  for (let j = 0; j < pdws.length; j += 10) {
+    out.push('    dword ' + pdws.slice(j, j + 10).join(', '));
+  }
 }
 for (let i = 0; i < presetsOut.length; i++) {
   out.push(`vfx_title_${i}: byte "${presetsOut[i].name}", 0`);
 }
+
+out.push('align 16');
+out.push('vfx_screens:');
+if (screensOut.length === 0) {
+  out.push('    dword 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0');
+} else {
+  for (const s of screensOut) {
+    const sdws = [
+      fbits(s.start), fbits(s.dur),
+      fbits(s.flashRGB[0]), fbits(s.flashRGB[1]), fbits(s.flashRGB[2]),
+      fbits(s.flashAmt), fbits(s.shakeAmp), fbits(s.shakeFreq),
+      ...s.visK.map(fbits),
+    ];
+    if (sdws.length !== 16) throw new Error('Expected 16 dwords (64B) for VfxScreen, got ' + sdws.length);
+    out.push('    dword ' + sdws.slice(0, 8).join(', '));
+    out.push('    dword ' + sdws.slice(8, 16).join(', '));
+  }
+}
+
+out.push('align 16');
+out.push('vfx_mangas:');
+if (mangasOut.length === 0) {
+  out.push('    dword 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0');
+  out.push('    dword 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0');
+  out.push('    dword 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0');
+} else {
+  for (const mg of mangasOut) {
+    const mdws = [
+      mg.mode, mg.anchor,
+      fbits(mg.start), fbits(mg.dur),
+      fbits(mg.colRGB[0]), fbits(mg.colRGB[1]), fbits(mg.colRGB[2]),
+      fbits(mg.col2RGB[0]), fbits(mg.col2RGB[1]), fbits(mg.col2RGB[2]),
+      fbits(mg.opacity), fbits(mg.density), fbits(mg.thick), fbits(mg.inner),
+      fbits(mg.innerVar), fbits(mg.skip), fbits(mg.rate), fbits(mg.scroll),
+      fbits(mg.angleRad), fbits(mg.dotSize),
+      fbits(mg.gradA), fbits(mg.gradB), fbits(mg.thr), fbits(mg.invert),
+      fbits(mg.seed), fbits(mg.pos[0]), fbits(mg.pos[1]), fbits(mg.pos[2]),
+      ...mg.visK.map(fbits),
+    ];
+    if (mdws.length !== 36) throw new Error('Expected 36 dwords (144B) for VfxManga, got ' + mdws.length);
+    for (let j = 0; j < mdws.length; j += 9) {
+      out.push('    dword ' + mdws.slice(j, j + 9).join(', '));
+    }
+  }
+}
+
 out.push('align 16');
 out.push('vfx_layers:');
 const D2R = Math.PI / 180;
 for (const l of layersOut) {
-  const flg = (l.loop ? 1 : 0) | (l.facingCam ? 2 : 0) | (l.ribFull ? 4 : 0) | ((l.pathEase & 3) << 3) | ((l.faceMode & 3) << 5);
+  const flg = (l.loop ? 1 : 0) | (l.facingCam ? 2 : 0) | (l.ribFull ? 4 : 0) | ((l.pathEase & 7) << 3) | ((l.faceMode & 3) << 6);
+  // Particles store l.spin directly in rad/sec (engine.js P_VS); meshes/text/occluders use deg/sec -> rad/sec!
+  const spinRad = l.kind === 2 ? l.spinDeg : (l.spinDeg * D2R);
   const dws = [
     l.kind, l.vbOff, l.ibOff, l.idxCount, l.rampIdx, l.noiseType, l.gradMap, flg,
     fbits(l.start), fbits(l.dur), fbits(l.lifeMax),
     fbits(l.size[0]), fbits(l.size[1]), fbits(l.size[2]),
-    fbits(l.rotDeg[0] * D2R), fbits(l.rotDeg[1] * D2R), fbits(l.rotDeg[2] * D2R), fbits(l.spinDeg * D2R),
+    fbits(l.rotDeg[0] * D2R), fbits(l.rotDeg[1] * D2R), fbits(l.rotDeg[2] * D2R), fbits(spinRad),
     fbits(l.tile[0]), fbits(l.tile[1]), fbits(l.scroll[0]), fbits(l.scroll[1]),
     fbits(l.cut), fbits(l.fill), fbits(l.soft), fbits(l.edgeBoost), fbits(l.core), fbits(l.coreThr),
     fbits(l.bands), fbits(l.intensity), fbits(l.additive), fbits(l.alpha),
@@ -837,7 +1425,7 @@ for (const l of layersOut) {
     fbits(l.turbAmp), fbits(l.turbFreq), fbits(l.turbSpeed), fbits(l.flicker),
     fbits(l.axis[0]), fbits(l.axis[1]), fbits(l.axis[2]),
     fbits(l.emitPos[0]), fbits(l.emitPos[1]), fbits(l.emitPos[2]),
-    0, 0, 0
+    fbits(l.hueVar), fbits(l.rotRand), 0
   );
   if (dws.length !== 128) throw new Error('Expected 128 dwords (512B), got ' + dws.length);
   for (let i = 0; i < dws.length; i += 10) {
@@ -845,7 +1433,7 @@ for (const l of layersOut) {
   }
 }
 
-// Emit VB, IB, and Ramps as ultra-compact hex-escaped byte strings (1 token per 48B -> 80x faster assembly!)
+// Emit VB, IB, Ramps, and incbin Text Atlas
 const vbU8 = new Uint8Array(new Float32Array(vbFloats).buffer);
 const ibU8 = new Uint8Array(new Uint32Array(ibU32s).buffer);
 const rampU8 = new Uint8Array(rampBytes);
@@ -853,8 +1441,18 @@ const rampU8 = new Uint8Array(rampBytes);
 emitRawBytes(out, 'vfx_vb_data', vbU8);
 emitRawBytes(out, 'vfx_ib_data', ibU8);
 emitRawBytes(out, 'vfx_ramps_data', rampU8);
+
+const atlasIncPath = atlasPath.replace(/\\/g, '/');
+out.push('align 16');
+out.push('vfx_text_atlas:');
+out.push(`    incbin "${atlasIncPath}"`);
 out.push('end');
 
 fs.mkdirSync(path.dirname(outPath), { recursive: true });
 fs.writeFileSync(outPath, out.join('\n') + '\n');
-console.log(`Exported ${presetsOut.length} real VFX.LAB presets (${layersOut.length} layers, VB=${(vbFloats.length*4/1024).toFixed(1)}KiB, IB=${(ibU32s.length*4/1024).toFixed(1)}KiB, Ramps=${(rampBytes.length/1024).toFixed(1)}KiB) -> ${outPath}`);
+console.log(`Exported ${presetsOut.length} VFX.LAB presets (${layersOut.length} layers [${totalOccCount} occ, ${totalTextCount} text], ${screensOut.length} screens, ${mangasOut.length} mangas, ${totalRampCount} ramps, ${textCards.length} text cards)`);
+console.log(`Sizes: VB=${(vbFloats.length*4/1024).toFixed(1)}KiB, IB=${(ibU32s.length*4/1024).toFixed(1)}KiB, Ramps=${(rampBytes.length/1024).toFixed(1)}KiB, TextAtlas=${(textAtlasBytes/1024).toFixed(1)}KiB -> ${outPath}`);
+for (let i = 0; i < textCards.length; i++) {
+  const c = textCards[i], m = textCardMeta[i];
+  console.log(`  Card[${i}] "${c.text}" (skew=${c.skew}, seed=${c.seed}): aw=${m.aw.toFixed(3)}, ah=${m.ah.toFixed(3)}, nzPx=${m.nzPx}/${TEXT_CARD_W*TEXT_CARD_H}, bbox=[${m.bbox.join(',')}]`);
+}

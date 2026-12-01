@@ -773,12 +773,17 @@ amdgpu_submit_ib:
         lea rax, [rsp + frame.chunk_ptr]
         mov [rsp + frame.cs_req + drm.DrmAmdgpuCsIn.chunks], rax
 
-        // Flush CPU writes before notifying kernel CS
+        // Flush CPU writes before notifying kernel CS (retry on transient -EINTR / -EAGAIN)
         sfence
+    .cs_retry:
         mov rdi, [rbx + AmdgpuDevice.fd]
         mov esi, drm.DRM_IOCTL_AMDGPU_CS
         lea rdx, [rsp + frame.cs_req]
         call linux.ioctl
+        cmp rax, -sys.EINTR
+        je .cs_retry
+        cmp rax, -sys.EAGAIN
+        je .cs_retry
         test rax, rax
         js .err_io
 
@@ -814,10 +819,17 @@ amdgpu_wait_cs:
         mov eax, [rdi + AmdgpuDevice.ctx_id]
         mov [rsp + frame.wait_req + drm.DrmAmdgpuWaitCsIn.ctx_id], eax
 
-        mov rdi, [rdi + AmdgpuDevice.fd]
+        mov rax, [rdi + AmdgpuDevice.fd]
+        mov r9, rax
+    .wait_retry:
+        mov rdi, r9
         mov esi, drm.DRM_IOCTL_AMDGPU_WAIT_CS
         lea rdx, [rsp + frame.wait_req]
         call linux.ioctl
+        cmp rax, -sys.EINTR
+        je .wait_retry
+        cmp rax, -sys.EAGAIN
+        je .wait_retry
         test rax, rax
         js .err_io
         cmp qword [rsp + frame.wait_req + drm.DrmAmdgpuWaitCsOut.status], 0
@@ -972,10 +984,15 @@ amdgpu_submit_ib_bo:
         mov [rsp + frame.cs_req + drm.DrmAmdgpuCsIn.chunks], rax
 
         sfence
+    .cs_bo_retry:
         mov rdi, [rbx + AmdgpuDevice.fd]
         mov esi, drm.DRM_IOCTL_AMDGPU_CS
         lea rdx, [rsp + frame.cs_req]
         call linux.ioctl
+        cmp rax, -sys.EINTR
+        je .cs_bo_retry
+        cmp rax, -sys.EAGAIN
+        je .cs_bo_retry
         test rax, rax
         js .err_io
 

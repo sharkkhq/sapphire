@@ -179,6 +179,14 @@ contract win_pump_events
     stack_net 0
 end
 
+contract win_set_app_id
+    inputs    rdi, rsi
+    outputs   none
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+
 contract win_close
     inputs    rdi
     outputs   rax
@@ -502,6 +510,16 @@ win_pump_events:
     jmp wayland.wl_poll
 .ok:
     xor eax, eax
+    ret
+
+// win_set_app_id(rdi=LinuxWindow*, rsi=app_id_cstr)
+// Sets custom Wayland xdg_toplevel app_id & X11 WM_CLASS (call before win_open for initialClass!).
+win_set_app_id:
+    test rdi, rdi
+    jz .done
+    mov [rdi + LinuxWindow.storage + wayland.WlWindow.app_id_ptr], rsi
+    mov [rdi + LinuxWindow.storage + x11.X11Window.app_id_ptr], rsi
+.done:
     ret
 
 // win_close(rdi=LinuxWindow*) -> rax=0

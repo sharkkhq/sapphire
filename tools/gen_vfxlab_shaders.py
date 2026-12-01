@@ -1,22 +1,26 @@
 #!/usr/bin/env python3
 """
-Generate ALL 11 real VFX.LAB shaders (VS/FS + 4-pass FP16 Dual-Kawase HDR Bloom)
+Generate ALL 18 real VFX.LAB shaders (VS/FS + 4-pass FP16 Dual-Kawase HDR Bloom + LOOK_FS/MANGA_FS)
 in clean portable Kyogre Shader IR:
-  1.  vfx_grid_vs / vfx_grid_fs       — dark studio 3D floor grid (linear HDR -> RGBA16F)
-  2.  vfx_occ_vs  / vfx_occ_fs        — opaque depth-writing occluder sphere (Black Hole horizon)
-  3.  vfx_surf_vs                     — exact M_VS mesh shader (wobble, twist, camera-facing billboard)
-  4.  vfx_rib_vs                      — exact live GPU R_VS Catmull-Rom ribbon shader (live helixSpin,
-                                        live animated lightning jitter, live camera-facing extrusion)
-  5.  vfx_surf_fs                     — exact G_SURF (u0..u35: skew, 2nd-octave distort/tile2/scroll2,
-                                        periodic fbmP/voroP, exact sigil, streaks, waves, dots, contrast,
-                                        edgeW, bands, core, Row-1 visCurve dissolve, unclamped HDR!)
-  6.  vfx_part_vs / vfx_part_fs       — exact P_VS/P_FS (rotAx around emitter axis, 3D curl turbulence,
-                                        velocity-aligned screen-space streak stretch, flicker, fbmP smoke/flame,
-                                        unclamped HDR!)
-  7.  vfx_bloom_pre_cs                — FP16 Dual-Kawase prefilter (soft-knee threshold 0.8, clamp 24.0)
-  8.  vfx_bloom_down_cs               — FP16 Dual-Kawase 5-tap downsample pyramid
-  9.  vfx_bloom_up_cs                 — FP16 Dual-Kawase 8-tap additive tent upsample
-  10. vfx_bloom_comp_cs               — FP16 HDR composite + exact COMP_FS shoulder-knee tonemap + vignette
+  1.  vfx_grid_vs  / vfx_grid_fs       — dark studio 3D floor grid (linear HDR -> RGBA16F)
+  2.  vfx_occ_vs   / vfx_occ_fs        — depth-only holdout occluder (color=(0,0,0,0) + depthWrite)
+  3.  vfx_dummy_vs / vfx_dummy_fs      — 3D reference character silhouette (exact DUMMY_VS/DUMMY_FS)
+  4.  vfx_text_vs  / vfx_text_fs       — inked Japanese SFX billboard cards (exact TextFX/CARD_FS)
+  5.  vfx_surf_vs                      — exact M_VS mesh shader (wobble, twist, camera-facing billboard)
+  6.  vfx_rib_vs                       — exact live GPU R_VS Catmull-Rom ribbon shader (live helixSpin,
+                                         live animated lightning jitter, live camera-facing extrusion)
+  7.  vfx_surf_fs                      — exact G_SURF (u0..u36: skew, 2nd-octave distort/tile2/scroll2,
+                                         periodic fbmP/voroP, exact sigil, streaks, waves, dots, contrast,
+                                         edgeW, bands, core, Row-1 visCurve dissolve, unclamped HDR!)
+  8.  vfx_part_vs  / vfx_part_fs       — exact P_VS/P_FS (rotAx around emitter axis, 3D curl turbulence,
+                                         velocity-aligned screen-space streak stretch, uRotRand, uHueVar,
+                                         flicker, fbmP smoke/flame, unclamped HDR!)
+  9.  vfx_bloom_pre_cs                 — FP16 Dual-Kawase prefilter (dynamic u_thr, clamp 24.0)
+  10. vfx_bloom_down_cs                — FP16 Dual-Kawase 5-tap downsample pyramid
+  11. vfx_bloom_up_cs                  — FP16 Dual-Kawase 8-tap additive tent upsample (dynamic u_rad_div16)
+  12. vfx_bloom_comp_cs                — FP16 HDR composite + dynamic bloom_gain + flash + COMP_FS tonemap -> LDR
+  13. vfx_look_manga_cs                — exact LOOK_FS (outline, grade, poster, halftone, duotone, impact,
+                                         grain, vignette, dither) + exact MANGA_FS (focus, speed, burst, tone)
 """
 import os
 import sys
@@ -71,7 +75,86 @@ OCC_FS = r"""
 #version 300 es
 precision highp float;
 void main() {
-    fragColor = vec4(0.008, 0.008, 0.014, 1.0);
+    // True colorWrite=false, depthWrite=true holdout under GPU_PASS_BLEND_PREMUL
+    fragColor = vec4(0.0, 0.0, 0.0, 0.0);
+}
+"""
+
+# 2b. 3D Reference Character Silhouette (exact engine.js DUMMY_VS / DUMMY_FS)
+# Uniforms (VS): u0..u15 = VP (col-major, dummy at origin), u16..u18 = camPos.xyz
+# Inputs   (VS): in_pos.xyz = world pos, in_col.xyz = world normal
+DUMMY_VS = r"""
+#version 300 es
+precision highp float;
+void main() {
+    vec3 p = in_pos.xyz;
+    vec3 N = in_col.xyz;
+    vec3 V = normalize(vec3(u16, u17, u18) - p);
+    gl_Position = vec4(
+        u0 * p.x + u4 * p.y + u8  * p.z + u12,
+        u1 * p.x + u5 * p.y + u9  * p.z + u13,
+        u2 * p.x + u6 * p.y + u10 * p.z + u14,
+        u3 * p.x + u7 * p.y + u11 * p.z + u15
+    );
+    vParam0 = vec4(N.x, N.y, N.z, 0.0);
+    vParam1 = vec4(V.x, V.y, V.z, 0.0);
+}
+"""
+
+DUMMY_FS = r"""
+#version 300 es
+precision highp float;
+void main() {
+    vec3 N = normalize(vParam0.xyz);
+    vec3 V = normalize(vParam1.xyz);
+    float f = pow(max(0.0, 1.0 - abs(dot(N, V))), 2.2);
+    float l = step(0.1, dot(N, normalize(vec3(0.4, 0.8, 0.5)))) * 0.05;
+    vec3 col = vec3(0.07, 0.075, 0.11) + vec3(l) + f * vec3(0.18, 0.2, 0.34);
+    fragColor = vec4(col, 1.0);
+}
+"""
+
+# 2c. Inked Japanese SFX Billboard Cards (exact TextFX / CARD_FS)
+# Uniforms (VS):
+#   u0..u15  = VP (col-major)
+#   u16..u18 = centerPos.xyz (includes stepped anime shake offset)
+#   u19..u21 = camR.xyz
+#   u22..u24 = camU.xyz
+#   u25      = worldW, u26 = worldH (includes sizeCurve(tn) * shakeScale)
+#   u27      = cosRoll, u28 = sinRoll
+TEXT_VS = r"""
+#version 300 es
+precision highp float;
+void main() {
+    float lx = in_pos.x * u25;
+    float ly = in_pos.y * u26;
+    float rx = lx * u27 - ly * u28;
+    float ry = lx * u28 + ly * u27;
+    vec3 wp = vec3(u16, u17, u18)
+            + vec3(u19, u20, u21) * rx
+            + vec3(u22, u23, u24) * ry;
+    gl_Position = vec4(
+        u0 * wp.x + u4 * wp.y + u8  * wp.z + u12,
+        u1 * wp.x + u5 * wp.y + u9  * wp.z + u13,
+        u2 * wp.x + u6 * wp.y + u10 * wp.z + u14,
+        u3 * wp.x + u7 * wp.y + u11 * wp.z + u15
+    );
+    vParam0 = vec4(in_uv.x, in_uv.y, 0.0, 0.0);
+}
+"""
+
+# Uniforms (FS): u0 = uBright, u1 = uAlpha (vis_k), u2 = uAdditive
+TEXT_FS = r"""
+#version 300 es
+precision highp float;
+void main() {
+    vec4 t = sampleRamp(vParam0.x, vParam0.y);
+    float a = t.a * u1;
+    if (a < 0.01) {
+        fragColor = vec4(0.0, 0.0, 0.0, 0.0);
+    } else {
+        fragColor = vec4(t.rgb * u0 * a, clamp(a * (1.0 - u2), 0.0, 1.0));
+    }
 }
 """
 
@@ -401,6 +484,7 @@ void main() {
 #   u29=uStretch, u30=uSpinRad, u31=uTurbAmp, u32=uTurbFreq, u33=uTurbSpeed,
 #   u34..u36 = uAxis (emitter rotated up axis for exact plane-aligned orbit!)
 #   u37..u39 = uEmit (emitter origin!)
+#   u44      = uRotRand (initial random Z rotation multiplier)
 PART_VS = r"""
 #version 300 es
 precision highp float;
@@ -469,7 +553,8 @@ void main() {
     }
     if (didStretch < 0.5) {
         float dirSign = (fract(seed * 5.31) > 0.5) ? 1.0 : -1.0;
-        float a = seed + u30 * age * dirSign;
+        float rot0 = seed * 6.2831853 * u44;
+        float a = rot0 + u30 * age * dirSign;
         ax = vec2(cos(a), sin(a));
         ay = vec2(-ax.y, ax.x);
     }
@@ -486,12 +571,17 @@ void main() {
 }
 """
 
-# 7. Exact VFX.LAB Sprite SDF Particle Fragment Shader (P_FS: fbmP smoke/flame + flicker + unclamped HDR!)
+# 7. Exact VFX.LAB Sprite SDF Particle Fragment Shader (P_FS: fbmP smoke/flame + hueVar + flicker + unclamped HDR!)
 # Uniforms: u0=shape, u1=soft, u2=halo, u3=dissolve, u4=core, u5=intensity, u6=additive,
-#           u7=shade, u8=uTime, u9=alpha, u10=flicker
+#           u7=shade, u8=uTime, u9=alpha, u10=flicker, u11=hueVar
 PART_FS = r"""
 #version 300 es
 precision highp float;
+vec3 hueRot(vec3 c, float a) {
+    vec3 k = vec3(0.57735027);
+    float ca = cos(a), sa = sin(a);
+    return c * ca + cross(k, c) * sa + k * dot(k, c) * (1.0 - ca);
+}
 float h21(vec2 p) {
     p = fract(p * vec2(123.34, 456.21));
     p += dot(p, p + 45.32);
@@ -600,6 +690,9 @@ void main() {
     }
     vec4 g = sampleRamp(clamp(t, 0.01, 0.99), 0.25);
     vec3 col = g.rgb;
+    if (u11 > 0.001) {
+        col = max(hueRot(col, (seed - 0.5) * u11 * 6.2831853), vec3(0.0));
+    }
     if (u7 > 0.01) {
         float sh = smoothstep(-0.06, 0.06, dot(p, vec2(-0.45, 0.6)) + (fbm3(p * 1.8 + vec2(seed * 31.0)) - 0.5) * 0.7 + 0.12);
         col *= mix(1.0 - u7, 1.0, sh);
@@ -634,7 +727,7 @@ def emit_fp16_load_rgb(buf_name, x_reg, y_reg, w_reg, r_out, g_out, b_out, tmp_o
             {b_out} = f16_lo({tmp_p1})"""
 
 # Pass 1: Prefilter hdr_buf (src_w x src_h RGBA16F) -> mip0 (dst_w x dst_h RGBA16F)
-# Exact engine.js PRE_FS: 2x2 box average, soft-knee threshold=0.8 (knee=0.2), clamp 24.0!
+# Exact engine.js PRE_FS: 2x2 box average, dynamic soft-knee threshold u_thr (knee=0.2), clamp 24.0!
 BLOOM_PRE_CS = f"""
 shader compute vfx_bloom_pre_cs, local=(8, 8, 1)
     buffer dst_mip @ 0
@@ -643,6 +736,7 @@ shader compute vfx_bloom_pre_cs, local=(8, 8, 1)
     uniform u_dh @ 1
     uniform u_sw @ 2
     uniform u_sh @ 3
+    uniform u_thr @ 4
     v0 = global_id.x
     v1 = global_id.y
     v2 = u_dw
@@ -685,11 +779,13 @@ shader compute vfx_bloom_pre_cs, local=(8, 8, 1)
             v13 = fmul(v13, v19)
             v14 = fmul(v14, v19)
             v15 = fmul(v15, v19)
-            // Soft-knee threshold: thr=0.8 (0x3f4ccccd), knee=0.2 -> soft = clamp(br-0.6, 0, 0.4)^2 / 0.8
+            // Soft-knee threshold: dynamic u_thr, knee=0.2 -> soft = clamp(br - u_thr + 0.2, 0, 0.4)^2 / 0.8
             v16 = fmax(v13, v14)
             v16 = fmax(v16, v15)
-            v17 = 0x3f19999a
-            v18 = fsub(v16, v17)
+            v21 = u_thr
+            v22 = fsub(v16, v21)
+            v17 = 0x3e4ccccd
+            v18 = fadd(v22, v17)
             v19 = 0x00000000
             v18 = fmax(v18, v19)
             v20 = 0x3ecccccd
@@ -697,8 +793,6 @@ shader compute vfx_bloom_pre_cs, local=(8, 8, 1)
             v18 = fmul(v18, v18)
             v20 = 0x3fa00000
             v18 = fmul(v18, v20)
-            v21 = 0x3f4ccccd
-            v22 = fsub(v16, v21)
             v18 = fmax(v18, v22)
             v21 = 0x38d1b717
             v16 = fmax(v16, v21)
@@ -813,7 +907,7 @@ shader compute vfx_bloom_down_cs, local=(8, 8, 1)
 end
 """
 
-# Pass 3: Dual-Kawase 8-tap Tent Upsample & Accumulate: dst_mip += tent(src_mip) * 0.90
+# Pass 3: Dual-Kawase 8-tap Tent Upsample & Accumulate: dst_mip += tent(src_mip) * u_rad_div16
 BLOOM_UP_CS = f"""
 shader compute vfx_bloom_up_cs, local=(8, 8, 1)
     buffer dst_mip @ 0
@@ -822,6 +916,7 @@ shader compute vfx_bloom_up_cs, local=(8, 8, 1)
     uniform u_dh @ 1
     uniform u_sw @ 2
     uniform u_sh @ 3
+    uniform u_rad_div16 @ 4
     v0 = global_id.x
     v1 = global_id.y
     v2 = u_dw
@@ -899,8 +994,8 @@ shader compute vfx_bloom_up_cs, local=(8, 8, 1)
             v13 = fadd(v13, v16)
             v14 = fadd(v14, v17)
             v15 = fadd(v15, v18)
-            // Scale by 0.90 / 16.0 = 0.05625 (0x3d666666) and accumulate onto dst_mip!
-            v19 = 0x3d666666
+            // Scale by dynamic preset.bloom_rad / 16.0 (u_rad_div16) and accumulate onto dst_mip!
+            v19 = u_rad_div16
             v13 = fmul(v13, v19)
             v14 = fmul(v14, v19)
             v15 = fmul(v15, v19)
@@ -923,13 +1018,14 @@ shader compute vfx_bloom_up_cs, local=(8, 8, 1)
 end
 """
 
-# Pass 4: Exact engine.js COMP_FS Composite + Shoulder-Knee HDR Tonemapping + Vignette
-# Reads hdr_buf (RGBA16F, buf1) + mip0 (W/2 x H/2 RGBA16F, buf2) -> writes swapchain XRGB8888 (buf0)!
+# Pass 4: Exact engine.js COMP_FS Composite + Dynamic Bloom + Flash + Shoulder-Knee HDR Tonemapping
+# Reads hdr_buf (RGBA16F, buf1) + mip0 (W/2 x H/2 RGBA16F, buf2) + post_ubo (buf3) -> writes dst_ldr XRGB8888 (buf0)!
 BLOOM_COMP_CS = f"""
 shader compute vfx_bloom_comp_cs, local=(8, 8, 1)
-    buffer dst_fb  @ 0
-    buffer src_hdr @ 1
-    buffer src_blm @ 2
+    buffer dst_ldr  @ 0
+    buffer src_hdr  @ 1
+    buffer src_blm  @ 2
+    buffer post_ubo @ 3
     uniform u_w  @ 0
     uniform u_h  @ 1
     uniform u_bw @ 2
@@ -953,47 +1049,63 @@ shader compute vfx_bloom_comp_cs, local=(8, 8, 1)
             v11 = fma(v26, v20, v11)
             v20 = 0x3d99999a
             v12 = fma(v26, v20, v12)
-            // Bilinearly sample mip0 bloom at (x*0.5, y*0.5)
-            v4 = u_bw
-            v5 = u_bh
-            v6 = 1
-            v7 = v4 - v6
-            v8 = v5 - v6
-            v9 = v0 >> 1
-            v23 = v1 >> 1
-            if u32 v9 > v7 then
-                v9 = v7
-            end
-            if u32 v23 > v8 then
-                v23 = v8
-            end
-            v24 = v9 + v6
-            if u32 v24 > v7 then
-                v24 = v7
-            end
-            v25 = v23 + v6
-            if u32 v25 > v8 then
-                v25 = v8
-            end
-            // 4-tap bilinear average of bloom mip0
+
+            // Read dynamic bloom_gain = post_ubo[0] (bloom_str * 0.26 * 0.25); skip src_blm if <= 0.0!
+            v20 = 0
+            v19 = load32 post_ubo[v20]
+            v21 = 0x00000000
+            if f32 v19 > v21 then
+                // Bilinearly sample mip0 bloom at (x*0.5, y*0.5)
+                v4 = u_bw
+                v5 = u_bh
+                v6 = 1
+                v7 = v4 - v6
+                v8 = v5 - v6
+                v9 = v0 >> 1
+                v23 = v1 >> 1
+                if u32 v9 > v7 then
+                    v9 = v7
+                end
+                if u32 v23 > v8 then
+                    v23 = v8
+                end
+                v24 = v9 + v6
+                if u32 v24 > v7 then
+                    v24 = v7
+                end
+                v25 = v23 + v6
+                if u32 v25 > v8 then
+                    v25 = v8
+                end
+                // 4-tap bilinear sum of bloom mip0
 {emit_fp16_load_rgb("src_blm", "v9", "v23", "v4", "v13", "v14", "v15", "v20", "v21", "v22")}
 {emit_fp16_load_rgb("src_blm", "v24", "v23", "v4", "v16", "v17", "v18", "v20", "v21", "v22")}
-            v13 = fadd(v13, v16)
-            v14 = fadd(v14, v17)
-            v15 = fadd(v15, v18)
+                v13 = fadd(v13, v16)
+                v14 = fadd(v14, v17)
+                v15 = fadd(v15, v18)
 {emit_fp16_load_rgb("src_blm", "v9", "v25", "v4", "v16", "v17", "v18", "v20", "v21", "v22")}
-            v13 = fadd(v13, v16)
-            v14 = fadd(v14, v17)
-            v15 = fadd(v15, v18)
+                v13 = fadd(v13, v16)
+                v14 = fadd(v14, v17)
+                v15 = fadd(v15, v18)
 {emit_fp16_load_rgb("src_blm", "v24", "v25", "v4", "v16", "v17", "v18", "v20", "v21", "v22")}
-            v13 = fadd(v13, v16)
-            v14 = fadd(v14, v17)
-            v15 = fadd(v15, v18)
-            // bloomStrength * 0.25 = 0.90 * 0.25 = 0.225 (0x3e666666)
-            v19 = 0x3e666666
-            v10 = fma(v13, v19, v10)
-            v11 = fma(v14, v19, v11)
-            v12 = fma(v15, v19, v12)
+                v13 = fadd(v13, v16)
+                v14 = fadd(v14, v17)
+                v15 = fadd(v15, v18)
+                v10 = fma(v13, v19, v10)
+                v11 = fma(v14, v19, v11)
+                v12 = fma(v15, v19, v12)
+            end
+
+            // Add linear screen flash = post_ubo[1..3] BEFORE shoulder-knee tonemap (matching COMP_FS!)
+            v20 = 4
+            v13 = load32 post_ubo[v20]
+            v20 = 8
+            v14 = load32 post_ubo[v20]
+            v20 = 12
+            v15 = load32 post_ubo[v20]
+            v10 = fadd(v10, v13)
+            v11 = fadd(v11, v14)
+            v12 = fadd(v12, v15)
 
             // Exact engine.js COMP_FS shoulder-knee HDR tonemap:
             //   m = max(c.r, max(c.g, c.b))
@@ -1045,28 +1157,7 @@ shader compute vfx_bloom_comp_cs, local=(8, 8, 1)
                 v12 = fma(v20, v22, v12)
             end
 
-            // Subtle LOOK_FS vignette (0.42 * dot(uv-0.5, uv-0.5) * 1.6)
-            v20 = u32_to_f32(v0)
-            v21 = u32_to_f32(v2)
-            v21 = frcp(v21)
-            v20 = fmul(v20, v21)
-            v22 = 0x3f000000
-            v20 = fsub(v20, v22)
-            v21 = u32_to_f32(v1)
-            v26 = u32_to_f32(v3)
-            v26 = frcp(v26)
-            v21 = fmul(v21, v26)
-            v21 = fsub(v21, v22)
-            v20 = fmul(v20, v20)
-            v20 = fma(v21, v21, v20)
-            v21 = 0xbf2c0831
-            v26 = 0x3f800000
-            v20 = fma(v20, v21, v26)
-            v10 = fmul(v10, v20)
-            v11 = fmul(v11, v20)
-            v12 = fmul(v12, v20)
-
-            // Clamp [0,1] -> pack XRGB8888 (0xff_RR_GG_BB)
+            // Clamp [0,1] -> pack XRGB8888 (0xff_RR_GG_BB) to dst_ldr
             v19 = 0x00000000
             v20 = 0x3f800000
             v21 = 0x437f0000
@@ -1092,12 +1183,610 @@ shader compute vfx_bloom_comp_cs, local=(8, 8, 1)
             v20 = v1 * v2
             v20 = v20 + v0
             v20 = v20 << 2
-            store32 dst_fb[v20], v15
+            store32 dst_ldr[v20], v15
         end
     end
     end_shader
 end
 """
+
+# ============================================================================
+# Pass 5: Exact LOOK_FS + MANGA_FS Post-Processing Compute Shader (GLSL -> Kyogre IR)
+#   local=(8, 4, 1)
+#   buf0 (dst_fb)   : output XRGB8888 (0xff_RR_GG_BB)
+#   buf1 (src_ldr)  : input  XRGB8888 (0xff_RR_GG_BB) from vfx_bloom_comp_cs
+#   buf2 (post_ubo) : 128-dword f32 UBO:
+#     [0..3]        : bloom_gain, flash_r, flash_g, flash_b (consumed by vfx_bloom_comp_cs)
+#     [4..11]       : poster, outline, halftone, sat, contrast, tint_amt, grain, vignette
+#     [12..14]      : outline_r, outline_g, outline_b
+#     [15..17]      : tint_a_r, tint_a_g, tint_a_b
+#     [18..20]      : tint_b_r, tint_b_g, tint_b_b
+#     [21]          : u_time
+#     [22..30]      : imp_amt, imp_thr, imp_inv, imp_a_r..b, imp_b_r..b
+#     [31]          : manga_count (f32: 0.0..4.0)
+#     [32+k*20..+19]: k=0..3 manga layer params:
+#                     +0:mode, +1:op, +2..4:col.rgb, +5..6:cx,cy, +7:density, +8:thick,
+#                     +9:inner, +10:inner_var, +11:skip, +12:seed, +13:scroll,
+#                     +14..15:cosA,sinA, +16:dot_size, +17..18:grad_a,grad_b, +19:local_t
+#   uniforms: u_w @ 0 (gpu_w stride), u_h @ 1 (gpu_h), u_win_w @ 2 (visible width)
+# ============================================================================
+
+LOOK_MANGA_GLSL = r"""
+#version 300 es
+precision highp float;
+
+float hash21(vec2 p) {
+    return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453);
+}
+
+float h1(float x, float seed) {
+    return fract(sin(x * 127.1 + seed * 17.31) * 43758.5453);
+}
+
+float lum(vec3 c) {
+    return dot(c, vec3(0.299, 0.587, 0.114));
+}
+
+vec3 unpackRgb(uint px) {
+    float r = float((px >> 16u) & 255u) * (1.0 / 255.0);
+    float g = float((px >> 8u)  & 255u) * (1.0 / 255.0);
+    float b = float(px & 255u) * (1.0 / 255.0);
+    return vec3(r, g, b);
+}
+
+vec3 loadLdr(uint px, uint py) {
+    return unpackRgb(loadBuf1(py * u_w + px));
+}
+
+void main() {
+    float resW = float(u_win_w);
+    float resH = float(u_h);
+    vec2 vUv = vec2((float(g_x) + 0.5) / resW, 1.0 - (float(g_y) + 0.5) / resH);
+    vec2 fragCoord = vec2(float(g_x) + 0.5, float(u_h - 1u - g_y) + 0.5);
+
+    vec3 c = loadLdr(g_x, g_y);
+
+    // 1. Optional 4-tap +-2px max3(rgb) Outline (0 extra memory reads when uOutline <= 0.001!)
+    float uOutline = loadUboF(5u);
+    float ol = 0.0;
+    if (uOutline > 0.001) {
+        uint maxX = (u_win_w > 1u) ? (u_win_w - 1u) : 0u;
+        if (maxX >= u_w && u_w > 0u) maxX = u_w - 1u;
+        uint maxY = (u_h > 1u) ? (u_h - 1u) : 0u;
+        uint xp = (g_x + 2u < maxX) ? (g_x + 2u) : maxX;
+        uint xm = (g_x > 2u) ? (g_x - 2u) : 0u;
+        uint ym = (g_y > 2u) ? (g_y - 2u) : 0u;
+        uint yp = (g_y + 2u < maxY) ? (g_y + 2u) : maxY;
+        vec3 a  = loadLdr(xp, g_y);
+        vec3 b  = loadLdr(xm, g_y);
+        vec3 c2 = loadLdr(g_x, ym);
+        vec3 d  = loadLdr(g_x, yp);
+        float gx = max(a.r, max(a.g, a.b)) - max(b.r, max(b.g, b.b));
+        float gy = max(c2.r, max(c2.g, c2.b)) - max(d.r, max(d.g, d.b));
+        ol = smoothstep(0.12, 0.4, length(vec2(gx, gy))) * uOutline;
+    }
+
+    // 2. Grade: sat, contrast, poster, 45-deg halftone, luminance duotone
+    float uSat = loadUboF(7u);
+    c = mix(vec3(lum(c)), c, uSat);
+    float uContrast = loadUboF(8u);
+    c = max((c - 0.5) * uContrast + 0.5, vec3(0.0));
+
+    float uPoster = loadUboF(4u);
+    if (uPoster > 1.5) {
+        c = floor(c * uPoster + 0.5) / uPoster;
+    }
+
+    float uHalftone = loadUboF(6u);
+    if (uHalftone > 0.001) {
+        float sz = max(5.0, resH / 105.0);
+        vec2 g = vec2(
+            0.70710678 * fragCoord.x + 0.70710678 * fragCoord.y,
+           -0.70710678 * fragCoord.x + 0.70710678 * fragCoord.y
+        ) / sz;
+        float d = length(fract(g) - 0.5);
+        float l0 = clamp(lum(c), 0.0, 1.0);
+        float rad = l0 * 0.64 + 0.04 * step(0.02, l0);
+        float dm = 1.0 - smoothstep(rad - 0.05, rad + 0.05, d);
+        vec3 full = c / max(l0, 0.001) * min(1.0, l0 * 1.6 + 0.25);
+        c = mix(c, full * dm, uHalftone * step(0.02, l0));
+    }
+
+    float uTintAmt = loadUboF(9u);
+    if (uTintAmt > 0.001) {
+        vec3 tintA = vec3(loadUboF(15u), loadUboF(16u), loadUboF(17u));
+        vec3 tintB = vec3(loadUboF(18u), loadUboF(19u), loadUboF(20u));
+        c = mix(c, mix(tintA, tintB, clamp(lum(c), 0.0, 1.0)), uTintAmt);
+    }
+
+    // 3. Apply outline
+    if (uOutline > 0.001) {
+        vec3 outlineCol = vec3(loadUboF(12u), loadUboF(13u), loadUboF(14u));
+        c = mix(c, outlineCol, ol);
+    }
+
+    // 4. Apply impact frame (high-contrast 2-tone threshold)
+    float impAmt = loadUboF(22u);
+    if (impAmt > 0.001) {
+        float impThr = loadUboF(23u);
+        float impInv = loadUboF(24u);
+        vec3 impA = vec3(loadUboF(25u), loadUboF(26u), loadUboF(27u));
+        vec3 impB = vec3(loadUboF(28u), loadUboF(29u), loadUboF(30u));
+        float bw = smoothstep(impThr - 0.03, impThr + 0.03, lum(c));
+        if (impInv > 0.5) bw = 1.0 - bw;
+        c = mix(c, mix(impA, impB, bw), impAmt);
+    }
+
+    // 5. Grain, Vignette, subtle Dither
+    float uGrain = loadUboF(10u);
+    if (uGrain > 0.001) {
+        float uTime = loadUboF(21u);
+        c += (hash21(fragCoord + fract(uTime) * 91.7) - 0.5) * uGrain * 0.28;
+    }
+
+    float uVignette = loadUboF(11u);
+    vec2 d2 = vUv - 0.5;
+    c *= 1.0 - uVignette * dot(d2, d2) * 1.6;
+
+    c += (hash21(fragCoord) - 0.5) / 255.0;
+    c = clamp(c, vec3(0.0), vec3(1.0));
+
+    // 6. Exact MANGA_FS overlay loop (up to 4 layers: 0=focus, 1=speed, 2=burst, 3=tone)
+    float mangaCount = loadUboF(31u);
+    if (mangaCount > 0.5) {
+        float asp = resW / resH;
+        float px = 2.0 / resH;
+        for (int k = 0; k < 4; k++) {
+            if (float(k) >= mangaCount) break;
+            uint base = 32u + uint(k) * 20u;
+            float mode = loadUboF(base + 0u);
+            float op = loadUboF(base + 1u);
+            if (op > 0.001) {
+                float a = 0.0;
+                if (mode < 0.5 || (mode > 1.5 && mode < 2.5)) {
+                    // 0=focus or 2=burst
+                    vec2 center = vec2(loadUboF(base + 5u), loadUboF(base + 6u));
+                    vec2 p = (vUv - center) * vec2(asp, 1.0) * 2.0;
+                    float density = loadUboF(base + 7u);
+                    float thick = loadUboF(base + 8u);
+                    float inner = loadUboF(base + 9u);
+                    float r = length(p);
+                    float scrollOff = (mode > 1.5) ? (loadUboF(base + 19u) * loadUboF(base + 13u)) : 0.0;
+                    float kv = (atan(p.y, p.x) / 6.2831853 + 0.5) * density + scrollOff;
+                    float id = floor(kv);
+                    float f = abs(fract(kv) - 0.5) * 2.0;
+                    float aa = density / (6.2831853 * max(r, 0.02)) * px * 1.5;
+                    if (mode > 1.5) {
+                        a = smoothstep(inner, inner + 0.02, r) * (1.0 - smoothstep(thick - aa, thick + aa, f));
+                    } else {
+                        float innerVar = loadUboF(base + 10u);
+                        float skip = loadUboF(base + 11u);
+                        float seed = loadUboF(base + 12u);
+                        float rnd = h1(id, seed);
+                        float rnd2 = h1(id * 1.7 + 3.0, seed);
+                        float rnd3 = h1(id * 2.3 + 7.0, seed);
+                        float st = inner * (1.0 + innerVar * (rnd * 2.0 - 1.0));
+                        float tv = clamp((r - st) / max(0.05, 1.5 - st), 0.0, 1.0);
+                        float lw = thick * (0.3 + 0.7 * rnd2) * tv;
+                        a = step(st, r) * step(skip, rnd3) * (1.0 - smoothstep(lw - aa, lw + aa, f));
+                    }
+                } else if (mode < 1.5) {
+                    // 1=speed
+                    vec2 center = vec2(loadUboF(base + 5u), loadUboF(base + 6u));
+                    vec2 p = (vUv - center) * vec2(asp, 1.0) * 2.0;
+                    float cosA = loadUboF(base + 14u);
+                    float sinA = loadUboF(base + 15u);
+                    vec2 q = vec2(cosA * p.x + sinA * p.y, -sinA * p.x + cosA * p.y);
+                    float density = loadUboF(base + 7u);
+                    float thick = loadUboF(base + 8u);
+                    float inner = loadUboF(base + 9u);
+                    float skip = loadUboF(base + 11u);
+                    float seed = loadUboF(base + 12u);
+                    float scroll = loadUboF(base + 13u);
+                    float localT = loadUboF(base + 19u);
+                    float kv = q.y * density * 0.5;
+                    float id = floor(kv);
+                    float f = abs(fract(kv) - 0.5) * 2.0;
+                    float aa = density * 0.5 * px * 1.5;
+                    float rnd = h1(id, seed);
+                    float rnd2 = h1(id * 1.7 + 3.0, seed);
+                    float rnd3 = h1(id * 2.3 + 7.0, seed);
+                    float seg = fract(q.x * 0.22 * (0.6 + rnd) + rnd * 7.0 - localT * scroll * (0.5 + rnd2) * 0.25);
+                    float len = 0.4 + 0.5 * rnd2;
+                    float lw = thick * (0.3 + 0.7 * rnd2) * sin(3.14159265 * clamp(seg / len, 0.0, 1.0));
+                    a = step(seg, len) * step(skip, rnd3) * (1.0 - smoothstep(lw - aa, lw + aa, f));
+                    if (inner > 0.0) {
+                        a *= smoothstep(inner, inner + 0.3, abs(q.y));
+                    }
+                } else {
+                    // 3=tone
+                    float cosA = loadUboF(base + 14u);
+                    float sinA = loadUboF(base + 15u);
+                    float dotSize = loadUboF(base + 16u);
+                    float gradA = loadUboF(base + 17u);
+                    float gradB = loadUboF(base + 18u);
+                    vec2 g = vec2(
+                        0.70710678 * fragCoord.x + 0.70710678 * fragCoord.y,
+                       -0.70710678 * fragCoord.x + 0.70710678 * fragCoord.y
+                    ) / max(3.0, dotSize * resH / 95.0);
+                    float d = length(fract(g) - 0.5);
+                    vec2 pc = (vUv - 0.5) * vec2(asp, 1.0) * 2.0;
+                    float tv = clamp((dot(pc, vec2(cosA, sinA)) * 0.5 + 0.5 - gradA) / max(0.001, gradB - gradA), 0.0, 1.0);
+                    float rad = tv * 0.72;
+                    a = (1.0 - smoothstep(rad - 0.06, rad + 0.06, d)) * step(0.001, tv);
+                }
+                if (a > 0.001) {
+                    vec3 mcol = vec3(loadUboF(base + 2u), loadUboF(base + 3u), loadUboF(base + 4u));
+                    c = mix(c, mcol, a * op);
+                }
+            }
+        }
+    }
+
+    fragColor = vec4(c, 1.0);
+}
+"""
+
+
+class _PostComputeLowerer(g2k.Lowerer):
+    """Extends glsl2kyogre.Lowerer for multi-buffer compute post-processing shaders."""
+
+    def lower_builtin(self, name, args):
+        if name == 'loadBuf1':
+            idx_r = self.coerce_val(args[0], 'uint').regs[0]
+            off_r = self.new_reg()
+            self.emit(('bop_imm', 'shl_imm', off_r, idx_r, 2))
+            dst = self.new_reg()
+            self.emit(('load', dst, 1, off_r))
+            return g2k.Val('uint', regs=[dst])
+        if name == 'loadUboF':
+            idx_r = self.coerce_val(args[0], 'uint').regs[0]
+            c = self.is_const(idx_r)
+            if c is not None and c[0] in ('i', 'u'):
+                off_r = self.const_u((c[1] & 0xFFFFFFFF) << 2)
+            else:
+                off_r = self.new_reg()
+                self.emit(('bop_imm', 'shl_imm', off_r, idx_r, 2))
+            dst = self.new_reg()
+            self.emit(('load', dst, 2, off_r))
+            return g2k.Val('float', regs=[dst])
+        return super().lower_builtin(name, args)
+
+    def compile(self, raw_src):
+        top_gvars = []
+        for d in self.decls:
+            if d[0] == 'multi':
+                for sub in d[1]:
+                    self._reg_top(sub, top_gvars)
+            else:
+                self._reg_top(d, top_gvars)
+
+        gx = self.new_reg(); self.emit(('sys', gx, 'global_id.x'))
+        gy = self.new_reg(); self.emit(('sys', gy, 'global_id.y'))
+        uw = self.new_reg(); self.emit(('unif', uw, 0))
+        uh = self.new_reg(); self.emit(('unif', uh, 1))
+        uwin = self.new_reg(); self.emit(('unif', uwin, 2))
+
+        self.define_var('g_x', g2k.Val('uint', regs=[gx]))
+        self.define_var('g_y', g2k.Val('uint', regs=[gy]))
+        self.define_var('u_w', g2k.Val('uint', regs=[uw]))
+        self.define_var('u_h', g2k.Val('uint', regs=[uh]))
+        self.define_var('u_win_w', g2k.Val('uint', regs=[uwin]))
+
+        frag_out = self.alloc_var('vec4')
+        self.define_var('fragColor', frag_out)
+        self.define_var('gl_FragColor', frag_out)
+
+        # Bounds-guard all loads, ALU, and final store32 for edge workgroups
+        self.emit(('if', 'u32', '<', gx, uw))
+        self.emit(('if', 'u32', '<', gy, uh))
+
+        for quals, tname, items in top_gvars:
+            if 'uniform' in quals or 'out' in quals:
+                continue
+            for nm, arr, init in items:
+                if init is not None:
+                    v = self.lower_init(tname, arr, init)
+                    if 'const' not in quals:
+                        v = self.copy_val(v)
+                    self.define_var(nm, v)
+                else:
+                    self.define_var(nm, self.alloc_var(tname, arr))
+
+        main_fn = self.funcs['main'][-1]
+        self.lower_fn_body(main_fn[4], ret_ty='void')
+
+        # Pack clamped [0,1] RGB -> XRGB8888 (0xff_RR_GG_BB) and store to dst_fb[(gy * uw + gx) << 2]
+        z = self.const_f(0.0)
+        one = self.const_f(1.0)
+        c255 = self.const_f(255.0)
+        half_f = self.const_f(0.5)
+        r_f = self.fma_op(self.b_op('fmin', self.b_op('fmax', frag_out.regs[0], z), one), c255, half_f)
+        g_f = self.fma_op(self.b_op('fmin', self.b_op('fmax', frag_out.regs[1], z), one), c255, half_f)
+        b_f = self.fma_op(self.b_op('fmin', self.b_op('fmax', frag_out.regs[2], z), one), c255, half_f)
+        ri = self.u_op('f2u', r_f)
+        gi = self.u_op('f2u', g_f)
+        bi = self.u_op('f2u', b_f)
+
+        t_g = self.new_reg(); self.emit(('bop_imm', 'shl_imm', t_g, gi, 8))
+        t_r = self.new_reg(); self.emit(('bop_imm', 'shl_imm', t_r, ri, 16))
+        px = self.b_op('or', bi, t_g)
+        px = self.b_op('or', px, t_r)
+        alpha = self.const_u(0xFF000000)
+        px = self.b_op('or', px, alpha)
+
+        row = self.b_op('mul', gy, uw)
+        idx = self.b_op('add', row, gx)
+        off = self.new_reg(); self.emit(('bop_imm', 'shl_imm', off, idx, 2))
+        self.emit(('store', 0, off, px))
+
+        self.emit(('endif',))
+        self.emit(('endif',))
+        return self.ops, False
+
+
+def _compile_post_compute_glsl(src, shader_name, buffers, uniforms, local_x=8, local_y=4, max_vregs=96):
+    """Compile a multi-buffer GLSL compute shader using glsl2kyogre frontend + VIR optimizer + allocator."""
+    import heapq
+    pre = g2k.preprocess_glsl(src)
+    toks = g2k.tokenize(pre)
+    decls = g2k.Parser(toks).parse_translation_unit()
+    low = _PostComputeLowerer(decls, mode='2d', stage='compute', n_params=0)
+    vir, _ = low.compile(src)
+    if low.max_cf_depth > 31:
+        raise ValueError(f"Control-flow nesting depth {low.max_cf_depth} exceeds portable limit 31")
+    vir = g2k.fix_while_conditions(vir)
+    ops = g2k.optimize_vir(vir)
+    n = len(ops)
+
+    loop_stack = []
+    loop_spans = []
+    for i, op in enumerate(ops):
+        if op[0] == 'while_begin':
+            loop_stack.append(i)
+        elif op[0] == 'while_end' and loop_stack:
+            loop_spans.append((loop_stack.pop(), i))
+
+    first_def, last_use, use_cnt = {}, {}, {}
+    cur_ldepth = 0
+    for i, op in enumerate(ops):
+        if op[0] == 'while_begin': cur_ldepth += 1
+        elif op[0] == 'while_end': cur_ldepth = max(0, cur_ldepth - 1)
+        w = 1 << (min(cur_ldepth, 4) * 4)
+        ds, us = g2k.op_defs_uses(op)
+        for r in ds:
+            if r not in first_def: first_def[r] = i
+            last_use[r] = max(last_use.get(r, i), i)
+            use_cnt[r] = use_cnt.get(r, 0) + w
+        for r in us:
+            if r not in first_def: first_def[r] = 0
+            last_use[r] = max(last_use.get(r, i), i)
+            use_cnt[r] = use_cnt.get(r, 0) + w
+
+    changed = True
+    while changed:
+        changed = False
+        for ls, le in loop_spans:
+            for r in list(first_def.keys()):
+                s, e = first_def[r], last_use[r]
+                if s <= ls and e >= ls and e < le:
+                    last_use[r] = le
+                    changed = True
+
+    def_cnt_all = {}
+    for op in ops:
+        for d in g2k.op_defs_uses(op)[0]:
+            def_cnt_all[d] = def_cnt_all.get(d, 0) + 1
+    remat_imm = {op[1]: op[2] & 0xFFFFFFFF for op in ops if op[0] == 'imm' and def_cnt_all.get(op[1], 0) == 1}
+    pinned_regs = set()
+    for op in ops:
+        if op[0] == 'while_cond':
+            pinned_regs.add(op[3]); pinned_regs.add(op[4])
+
+    intervals = sorted(((first_def[r], last_use[r], r) for r in first_def), key=lambda x: (x[0], x[1]))
+    copy_hint = {}
+    for op in ops:
+        if op[0] == 'mov' and op[1] not in copy_hint:
+            copy_hint[op[1]] = op[2]
+
+    def spill_key(vreg, end_pos):
+        return (1 if vreg in remat_imm else 0, -use_cnt.get(vreg, 0), end_pos)
+
+    def try_alloc(max_phys):
+        active = []
+        free_regs = list(range(0, max_phys))
+        heapq.heapify(free_regs)
+        free_set = set(free_regs)
+        reg_map, spilled_vregs, remat_vregs = {}, set(), set()
+
+        def evict(vr):
+            (remat_vregs if vr in remat_imm else spilled_vregs).add(vr)
+
+        for s, e, r in intervals:
+            can_reuse = (s < n and ops[s][0] in ('mov', 'uop', 'bop', 'bop_imm', 'fop_imm', 'fmamk', 'fmaak', 'cmp', 'fma', 'sel'))
+            still = []
+            for ae, ap, ar in active:
+                if ae < s or (can_reuse and ae == s):
+                    if ap not in free_set:
+                        heapq.heappush(free_regs, ap)
+                        free_set.add(ap)
+                else:
+                    still.append((ae, ap, ar))
+            active = still
+            if free_set:
+                hs = copy_hint.get(r)
+                hp = reg_map.get(hs) if hs is not None else None
+                if hp is not None and hp in free_set:
+                    free_set.remove(hp)
+                    p = hp
+                else:
+                    p = heapq.heappop(free_regs)
+                    while p not in free_set:
+                        p = heapq.heappop(free_regs)
+                    free_set.remove(p)
+                reg_map[r] = p
+                active.append((e, p, r))
+            else:
+                spillable = [x for x in active if x[2] not in pinned_regs]
+                if r in pinned_regs and spillable:
+                    spillable.sort(key=lambda x: spill_key(x[2], x[0]))
+                    cand = spillable[-1]
+                    active.remove(cand); del reg_map[cand[2]]; evict(cand[2])
+                    reg_map[r] = cand[1]; active.append((e, cand[1], r))
+                elif spillable:
+                    spillable.sort(key=lambda x: spill_key(x[2], x[0]))
+                    cand = spillable[-1]
+                    if spill_key(r, e) < spill_key(cand[2], cand[0]):
+                        active.remove(cand); del reg_map[cand[2]]; evict(cand[2])
+                        reg_map[r] = cand[1]; active.append((e, cand[1], r))
+                    else:
+                        evict(r)
+                else:
+                    evict(r)
+
+        spill_map, active_spills, free_spills, peak_spills = {}, [], [], 0
+        for s, e, r in intervals:
+            if r not in spilled_vregs:
+                continue
+            still_sp = []
+            for se, ss in active_spills:
+                if se < s: free_spills.append(ss)
+                else: still_sp.append((se, ss))
+            active_spills = still_sp
+            slot = free_spills.pop() if free_spills else peak_spills
+            if slot == peak_spills: peak_spills += 1
+            spill_map[r] = slot
+            active_spills.append((e, slot))
+        return reg_map, spill_map, remat_vregs, peak_spills
+
+    chosen = None
+    for cand_cap in (44, 52, 60, 68, 76, 84, 92, 108, max_vregs):
+        if cand_cap > max_vregs:
+            continue
+        rm, sm, rv, ns = try_alloc(cand_cap)
+        if ns == 0 and (not rv or (max(rm.values(), default=0) + 5 <= max_vregs)):
+            chosen = (rm, sm, rv, ns)
+            break
+    if chosen is not None:
+        reg_map, spill_map, remat_vregs, n_spills = chosen
+    else:
+        reg_map, spill_map, remat_vregs, n_spills = try_alloc(max_vregs - 5)
+    if n_spills > 0:
+        raise MemoryError(f"{shader_name} spilled {n_spills} regs (simplify or raise max_vregs)")
+
+    peak_alloc = max(reg_map.values(), default=-1) + 1
+    scr_base = min(max_vregs - 4, peak_alloc)
+    SCR = [scr_base, scr_base + 1, scr_base + 2, scr_base + 3]
+    peak_vregs = (scr_base + 4) if remat_vregs else peak_alloc
+
+    lines = [f"shader compute {shader_name}, local=({local_x}, {local_y}, 1)"]
+    for bid, bname in enumerate(buffers):
+        lines.append(f"    buffer {bname} @ {bid}")
+    for uid, uname in enumerate(uniforms):
+        lines.append(f"    uniform {uname} @ {uid}")
+
+    indent = 1
+    def emit_ln(txt):
+        lines.append("    " * indent + txt)
+
+    def load_src(r, scr_idx):
+        if r in reg_map:
+            return reg_map[r]
+        pr = SCR[scr_idx]
+        emit_ln(f"v{pr} = 0x{remat_imm[r]:08x}")
+        return pr
+
+    UOP_MAP = {
+        'fneg': 'fneg', 'fabs': 'fabs', 'frcp': 'frcp', 'frsq': 'frsq',
+        'fsqrt': 'fsqrt', 'ffloor': 'ffloor', 'fsin': 'fsin', 'fcos': 'fcos',
+        'fexp2': 'fexp2', 'flog2': 'flog2', 'ffract': 'ffract',
+        'u2f': 'u32_to_f32', 'f2u': 'f32_to_u32', 's2f': 's32_to_f32', 'f2s': 'f32_to_s32',
+    }
+    BOP_SYM = {'add': '+', 'sub': '-', 'mul': '*', 'and': '&', 'or': '|', 'xor': '^'}
+    BOP_FN  = {'fadd': 'fadd', 'fsub': 'fsub', 'fmul': 'fmul', 'fmin': 'fmin', 'fmax': 'fmax'}
+    IMM_SYM = {'add_imm': '+', 'shl_imm': '<<', 'shr_imm': '>>', 'and_imm': '&', 'or_imm': '|'}
+
+    for op in ops:
+        k = op[0]
+        if k == 'imm':
+            if op[1] in remat_vregs: continue
+            emit_ln(f"v{reg_map[op[1]]} = 0x{op[2] & 0xFFFFFFFF:08x}")
+        elif k == 'unif':
+            emit_ln(f"v{reg_map[op[1]]} = {uniforms[op[2]]}")
+        elif k == 'sys':
+            emit_ln(f"v{reg_map[op[1]]} = {op[2]}")
+        elif k == 'mov':
+            ps = load_src(op[2], 1)
+            pd = reg_map[op[1]]
+            if pd != ps: emit_ln(f"v{pd} = v{ps}")
+        elif k == 'uop':
+            ps = load_src(op[3], 1)
+            emit_ln(f"v{reg_map[op[2]]} = {UOP_MAP[op[1]]}(v{ps})")
+        elif k == 'bop':
+            p0, p1 = load_src(op[3], 1), load_src(op[4], 2)
+            pd = reg_map[op[2]]
+            if op[1] in BOP_FN: emit_ln(f"v{pd} = {BOP_FN[op[1]]}(v{p0}, v{p1})")
+            else: emit_ln(f"v{pd} = v{p0} {BOP_SYM[op[1]]} v{p1}")
+        elif k == 'cmp':
+            p0, p1 = load_src(op[4], 1), load_src(op[5], 2)
+            emit_ln(f"v{reg_map[op[3]]} = cmp {op[1]} v{p0} {op[2]} v{p1}")
+        elif k == 'bop_imm':
+            p0 = load_src(op[3], 1)
+            emit_ln(f"v{reg_map[op[2]]} = v{p0} {IMM_SYM[op[1]]} 0x{op[4] & 0xFFFFFFFF:08x}")
+        elif k == 'fop_imm':
+            p0 = load_src(op[3], 1)
+            pd = reg_map[op[2]]
+            if op[1] == 'frsub': emit_ln(f"v{pd} = fsub(0x{op[4] & 0xFFFFFFFF:08x}, v{p0})")
+            else: emit_ln(f"v{pd} = {op[1]}(v{p0}, 0x{op[4] & 0xFFFFFFFF:08x})")
+        elif k == 'fma':
+            p0, p1, p2 = load_src(op[2], 0), load_src(op[3], 1), load_src(op[4], 2)
+            emit_ln(f"v{reg_map[op[1]]} = fma(v{p0}, v{p1}, v{p2})")
+        elif k == 'fmamk':
+            p0, p1 = load_src(op[2], 1), load_src(op[3], 2)
+            emit_ln(f"v{reg_map[op[1]]} = fma(v{p0}, 0x{op[4] & 0xFFFFFFFF:08x}, v{p1})")
+        elif k == 'fmaak':
+            p0, p1 = load_src(op[2], 1), load_src(op[3], 2)
+            emit_ln(f"v{reg_map[op[1]]} = fma(v{p0}, v{p1}, 0x{op[4] & 0xFFFFFFFF:08x})")
+        elif k == 'sel':
+            p0, p1, p2 = load_src(op[2], 0), load_src(op[3], 1), load_src(op[4], 2)
+            emit_ln(f"v{reg_map[op[1]]} = sel(v{p0}, v{p1}, v{p2})")
+        elif k == 'load':
+            poff = load_src(op[3], 1)
+            emit_ln(f"v{reg_map[op[1]]} = load32 {buffers[op[2]]}[v{poff}]")
+        elif k == 'store':
+            poff, pval = load_src(op[2], 1), load_src(op[3], 2)
+            emit_ln(f"store32 {buffers[op[1]]}[v{poff}], v{pval}")
+        elif k == 'if':
+            p0, p1 = load_src(op[3], 1), load_src(op[4], 2)
+            emit_ln(f"if {op[1]} v{p0} {op[2]} v{p1} then")
+            indent += 1
+        elif k == 'else':
+            indent -= 1
+            emit_ln("else")
+            indent += 1
+        elif k == 'endif':
+            indent -= 1
+            emit_ln("end")
+        elif k == 'while_begin':
+            pass
+        elif k == 'while_cond':
+            p0, p1 = load_src(op[3], 1), load_src(op[4], 2)
+            emit_ln(f"while {op[1]} v{p0} {op[2]} v{p1} do")
+            indent += 1
+        elif k == 'while_end':
+            indent -= 1
+            emit_ln("end")
+
+    emit_ln("end_shader")
+    lines.append("end")
+    stats = {
+        'vir_ops': len(ops),
+        'ir_lines': len(lines),
+        'spills': n_spills,
+        'vregs': peak_vregs,
+        'cf_depth': low.max_cf_depth,
+    }
+    return '\n'.join(lines) + '\n', stats
 
 
 def main():
@@ -1106,21 +1795,25 @@ def main():
         "examples", "gpu", "aquarium_shaders", "vfxlab_shaders.asm",
     )
     shaders = [
-        ("vfx_grid_vs", "vertex",   1, GRID_VS),
-        ("vfx_grid_fs", "fragment", 1, GRID_FS),
-        ("vfx_occ_vs",  "vertex",   1, OCC_VS),
-        ("vfx_occ_fs",  "fragment", 1, OCC_FS),
-        ("vfx_surf_vs", "vertex",   2, SURF_VS),
-        ("vfx_rib_vs",  "vertex",   2, RIB_VS),
-        ("vfx_surf_fs", "fragment", 2, SURF_FS),
-        ("vfx_part_vs", "vertex",   1, PART_VS),
-        ("vfx_part_fs", "fragment", 1, PART_FS),
+        ("vfx_grid_vs",  "vertex",   1, GRID_VS),
+        ("vfx_grid_fs",  "fragment", 1, GRID_FS),
+        ("vfx_occ_vs",   "vertex",   1, OCC_VS),
+        ("vfx_occ_fs",   "fragment", 1, OCC_FS),
+        ("vfx_dummy_vs", "vertex",   2, DUMMY_VS),
+        ("vfx_dummy_fs", "fragment", 2, DUMMY_FS),
+        ("vfx_text_vs",  "vertex",   1, TEXT_VS),
+        ("vfx_text_fs",  "fragment", 1, TEXT_FS),
+        ("vfx_surf_vs",  "vertex",   2, SURF_VS),
+        ("vfx_rib_vs",   "vertex",   2, RIB_VS),
+        ("vfx_surf_fs",  "fragment", 2, SURF_FS),
+        ("vfx_part_vs",  "vertex",   1, PART_VS),
+        ("vfx_part_fs",  "fragment", 1, PART_FS),
     ]
-    parts = ["// Auto-generated by tools/gen_vfxlab_shaders.py — Real HDR VFX.LAB 3D Shaders + 4-Pass FP16 Dual-Kawase Bloom\n"]
+    parts = ["// Auto-generated by tools/gen_vfxlab_shaders.py — Full VFX.LAB 3D Shaders + FP16 Bloom + LOOK_FS/MANGA_FS\n"]
     names = []
     for name, stage, n_params, src in shaders:
         ir, _is3d, stats = g2k.compile_glsl_to_kyogre(src, name, stage=stage, n_params=n_params)
-        print(f"  {name:18s} ({stage:8s}): ops={stats.get('vir_ops',0):4d} lines={stats.get('lines',0):4d} spills={stats.get('spills',0)}")
+        print(f"  {name:18s} ({stage:8s}): ops={stats.get('vir_ops',0):4d} lines={stats.get('ir_lines',0):4d} spills={stats.get('spills',0)}")
         parts.append(ir)
         names.append(name)
 
@@ -1132,6 +1825,20 @@ def main():
     ]:
         parts.append(cs_src)
         names.append(cs_name)
+        print(f"  {cs_name:18s} (compute ): hand-IR lines={len(cs_src.splitlines()):4d} spills=0")
+
+    lm_ir, lm_stats = _compile_post_compute_glsl(
+        LOOK_MANGA_GLSL,
+        "vfx_look_manga_cs",
+        buffers=["dst_fb", "src_ldr", "post_ubo"],
+        uniforms=["u_w", "u_h", "u_win_w"],
+        local_x=8,
+        local_y=4,
+        max_vregs=96,
+    )
+    print(f"  {'vfx_look_manga_cs':18s} (compute ): ops={lm_stats['vir_ops']:4d} lines={lm_stats['ir_lines']:4d} vregs={lm_stats['vregs']:3d} spills={lm_stats['spills']} cf={lm_stats['cf_depth']}")
+    parts.append(lm_ir)
+    names.append("vfx_look_manga_cs")
 
     parts.append("\nregion bins, align=256")
     for name in names:

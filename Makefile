@@ -79,6 +79,12 @@ aquarium-all: kyogre examples/gpu/aquarium.asm examples/gpu/vfxlab_engine.asm ex
 aquarium-browser:
 	python3 tools/aquarium_compare.py --open
 
+install-desktop:
+	mkdir -p ~/.local/share/applications ~/.local/share/icons/hicolor/scalable/apps
+	cp examples/gpu/kyogre-aquarium.svg ~/.local/share/icons/hicolor/scalable/apps/kyogre-aquarium.svg
+	sed "s|^Exec=.*|Exec=$(CURDIR)/aquarium|" examples/gpu/kyogre-aquarium.desktop > ~/.local/share/applications/kyogre-aquarium.desktop
+	@command -v update-desktop-database >/dev/null 2>&1 && update-desktop-database ~/.local/share/applications || true
+
 clean:
 	rm -f kyogre kyogre.s1 kyogre.next kyogre-selfhost kyogre-selfhost.s1 kyogre_s1 kyogre_s2 kyogre_s3 kyogre_fuzz aquarium
 	$(MAKE) -C bootstrap clean
