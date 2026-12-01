@@ -162,7 +162,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, rsp
         mov edx, fmt.KtrFileHeader.SIZE
-        call qword [rax + io.KtrIoVtable.write_append]
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         cmp rax, fmt.KtrFileHeader.SIZE
         jne .wi_io_err
 
@@ -216,8 +216,7 @@ if_arch x86_64
         mov r15d, eax                   // payload_crc32c
 
         // Zero-pad payload to 8-byte alignment
-        mov rcx, r14
-        add rcx, 7
+        lea rcx, [r14 + 7]
         and rcx, -8                     // aligned_stored
         mov rdx, r14
     .wf_pad:
@@ -284,7 +283,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, r13
         mov rdx, r9
-        call qword [rax + io.KtrIoVtable.write_append]
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         cmp rax, qword [rsp + 8]
         jne .wf_io_err
 
@@ -420,8 +419,7 @@ if_arch x86_64
         js .wm_ret
 
         // Check enc_cap >= 96 + aligned(payload_len) + 24
-        mov rcx, r14
-        add rcx, 7
+        lea rcx, [r14 + 7]
         and rcx, -8                     // aligned_stored
         lea r9, [rcx + fmt.KtrChunkHeader.SIZE + fmt.KtrChunkTrailer.SIZE]
         cmp r9, qword [rbx + KtrWriter.enc_cap]
@@ -501,7 +499,7 @@ if_arch x86_64
         mov rdi, qword [rbx + KtrWriter.io_ctx]
         mov rsi, r13
         mov rdx, r9
-        call qword [rax + io.KtrIoVtable.write_append]
+        call qword [rax + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         cmp rax, qword [rsp + 24]
         jne .wm_io_err
 
@@ -533,7 +531,7 @@ if_arch x86_64
         js .wfin_ret
         mov rax, qword [rbx + KtrWriter.io_vtable]
         mov rdi, qword [rbx + KtrWriter.io_ctx]
-        call qword [rax + io.KtrIoVtable.sync]
+        call qword [rax + io.KtrIoVtable.sync]  // advise:contract io.ktr_io_sync
         test rax, rax
         js .wfin_io_err
         xor eax, eax

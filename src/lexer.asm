@@ -233,8 +233,9 @@ lex_source:
     add x10, x10, 1
     b .lc_ws
 .lc_chk:
-    // Check if comment starts with "advise:ignore" (13 bytes)
-    sub x11, x24, x10
+    // Check if comment starts with "advise:ignore" (13B) or "advise:contract" (15B)
+    mov x14, x10                // save start of non-ws comment text
+    sub x11, x24, x14
     cmp x11, 14
     b.lt .loop
     adr x12, .s_adv_ign
@@ -245,10 +246,27 @@ lex_source:
     ldrb w1, [x20, x10]
     ldrb w2, [x12, x13]
     cmp w1, w2
-    b.ne .loop
+    b.ne .lc_chk_ct
     add x10, x10, 1
     add x13, x13, 1
     b .lc_cmp
+.lc_chk_ct:
+    sub x11, x24, x14
+    cmp x11, 16
+    b.lt .loop
+    mov x10, x14
+    adr x12, .s_adv_ct
+    mov x13, 0
+.lc_cmp_ct:
+    cmp x13, 15
+    b.ge .lc_matched
+    ldrb w1, [x20, x10]
+    ldrb w2, [x12, x13]
+    cmp w1, w2
+    b.ne .loop
+    add x10, x10, 1
+    add x13, x13, 1
+    b .lc_cmp_ct
 .lc_matched:
     // Next char must be space or tab
     ldrb w1, [x20, x10]
@@ -280,6 +298,7 @@ lex_source:
     str x2, [x28, kyogre.ST_ADV_IGNORE_LEN]
     b .loop
 .s_adv_ign: byte "advise:ignore", 0
+.s_adv_ct:  byte "advise:contract", 0
 align 4
 
 .block_comment:

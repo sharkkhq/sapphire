@@ -23,3 +23,46 @@ assert KtrIoVtable.write_append == 8
 assert KtrIoVtable.sync == 16
 assert KtrIoVtable.size == 24
 assert KtrIoVtable.truncate == 32
+
+if_arch x86_64
+    contract ktr_io_read_at
+        callback
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ktr_io_write_append
+        callback
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract ktr_io_sync
+        callback
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract ktr_io_size
+        callback
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract ktr_io_truncate
+        callback
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8, r9, r10, r11, flags
+        stack_max 16
+        stack_net 0
+    end
+end

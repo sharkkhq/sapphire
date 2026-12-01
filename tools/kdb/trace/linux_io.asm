@@ -114,14 +114,14 @@ region text, align=16
 if_arch x86_64
     // ktr_linux_open(rdi=path_cstr, rsi=create_trunc: 1=O_RDWR|O_CREAT|O_TRUNC, 0=O_RDWR) -> rax=fd or -errno
     ktr_linux_open:
-        mov rdx, sys.O_RDWR
+        mov edx, sys.O_RDWR
         test rsi, rsi
         jz .lo_do
-        mov rdx, sys.O_RDWR | sys.O_CREAT | sys.O_TRUNC
+        mov edx, sys.O_RDWR | sys.O_CREAT | sys.O_TRUNC
     .lo_do:
         mov rsi, rdi
         mov rdi, sys.AT_FDCWD
-        mov r10, 0x1a4                  // 0644
+        mov r10d, 0x1a4                 // 0644
         mov eax, sys.SYS_OPENAT
         syscall
         ret

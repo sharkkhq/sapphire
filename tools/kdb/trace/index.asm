@@ -379,7 +379,7 @@ if_arch x86_64
 
         // Pass 1: fast chunk-header scan to count valid chunks & find tick_min/tick_max
         mov rbx, qword [rsp + 0]        // KtrReader*
-        mov r12, fmt.KtrFileHeader.SIZE // cur_off
+        mov r12d, fmt.KtrFileHeader.SIZE // cur_off
         xor r13d, r13d                  // chunk_count
         mov r14, -1                     // tick_min = UINT64_MAX
         xor r15d, r15d                  // tick_max = 0
@@ -398,7 +398,7 @@ if_arch x86_64
         mov rsi, r12
         lea rdx, [rsp + 176]
         mov ecx, fmt.KtrChunkHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, fmt.KtrChunkHeader.SIZE
         jne .kb_p1_done
 
@@ -455,7 +455,7 @@ if_arch x86_64
         jb .kb_shift_loop
     .kb_shift_ok:
         mov qword [rsp + 80], rcx       // lod_base_shift
-        mov rdx, 1
+        mov edx, 1
         shl rdx, cl
         mov qword [rsp + 88], rdx       // lod_base_dt = 1 << shift
         mov rdx, rax
@@ -882,7 +882,7 @@ if_arch x86_64
         // Compute file offsets for KIDX sections
         // [0..96): KidxHeader
         // [96..): chunk_dir (chunk_count * 64)
-        mov r8, fmt.KidxHeader.SIZE     // chunk_dir_off = 96
+        mov r8d, fmt.KidxHeader.SIZE    // chunk_dir_off = 96
         mov r9, qword [rsp + 48]
         shl r9, 6                       // chunk_dir_bytes
         lea r10, [r8 + r9]              // pc_post_off
@@ -958,7 +958,7 @@ if_arch x86_64
         push r9
         push r11
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         pop r13
         pop r11
         pop r9
@@ -974,7 +974,7 @@ if_arch x86_64
         push r9
         push r11
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         pop r13
         pop r11
         pop r9
@@ -990,7 +990,7 @@ if_arch x86_64
         mov rdx, r11
         push r11
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         pop r13
         pop r11
         cmp rax, r11
@@ -1004,7 +1004,7 @@ if_arch x86_64
         mov rsi, qword [rsp + 144]
         mov rdx, r13
         push r13
-        call qword [rbp + io.KtrIoVtable.write_append]
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         pop r13
         cmp rax, r13
         jne .kb_io_err
@@ -1016,7 +1016,7 @@ if_arch x86_64
         mov rdi, qword [rsp + 16]
         lea rsi, [rsp + 368]
         push rdx
-        call qword [rbp + io.KtrIoVtable.write_append]
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         pop rdx
         cmp rax, rdx
         jne .kb_io_err
@@ -1027,13 +1027,13 @@ if_arch x86_64
         mov rdi, qword [rsp + 16]
         mov rsi, qword [rsp + 112]
         mov rdx, rbx
-        call qword [rbp + io.KtrIoVtable.write_append]
+        call qword [rbp + io.KtrIoVtable.write_append]  // advise:contract io.ktr_io_write_append
         cmp rax, rbx
         jne .kb_io_err
 
     .kb_wr_sync:
         mov rdi, qword [rsp + 16]
-        call qword [rbp + io.KtrIoVtable.sync]
+        call qword [rbp + io.KtrIoVtable.sync]  // advise:contract io.ktr_io_sync
         test rax, rax
         js .kb_io_err
         xor eax, eax
@@ -1068,7 +1068,7 @@ if_arch x86_64
 
         mov rdi, r13
         push r8
-        call qword [r12 + io.KtrIoVtable.size]
+        call qword [r12 + io.KtrIoVtable.size]  // advise:contract io.ktr_io_size
         pop r8
         test rax, rax
         js .ko_io_err
@@ -1084,7 +1084,7 @@ if_arch x86_64
         xor esi, esi
         mov rdx, r14
         mov rcx, rax
-        call qword [r12 + io.KtrIoVtable.read_at]
+        call qword [r12 + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, qword [rbx + KidxReader.mem_size]
         jne .ko_io_err
 
@@ -1206,10 +1206,8 @@ if_arch x86_64
         jmp .st_bsearch
     .st_bs_linear:
         // If metadata chunks are interleaved, fall back safely from lo
-        jmp .st_scan_from
 
     .st_scan_from:
-        mov r13, r13
     .st_chunk_loop:
         cmp r13, r12
         jae .st_not_found

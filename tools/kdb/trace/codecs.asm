@@ -164,13 +164,13 @@ if_arch x86_64
         mov qword [rsp + 24], rcx
         mov qword [rsp + 32], r8
 
-        cmp rdx, fmt.KTR_CODEC_RAW
+        test rdx, rdx
         je .ce_raw_all
         cmp rdx, fmt.KTR_CODEC_COLUMNAR
         ja .ce_bad_codec
 
         // Columnar header: 16B KtrColBatchHdr + 10*16B KtrColDesc = 176 bytes
-        mov rax, fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
+        mov eax, fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
         cmp r8, rax
         jb .ce_buf_small
 
@@ -200,14 +200,14 @@ if_arch x86_64
         jne .ce_chk_vd
         cmp r14d, fmt.KTR_CODEC_RLE
         je .ce_use_codec
-        mov r14d, fmt.KTR_CODEC_RAW
+        xor r14d, r14d
         jmp .ce_use_codec
     .ce_chk_vd:
         cmp rax, fmt.KTR_CODEC_VARINT_DELTA
         jne .ce_use_codec
         cmp r14d, fmt.KTR_CODEC_VARINT_DELTA
         je .ce_use_codec
-        mov r14d, fmt.KTR_CODEC_RAW
+        xor r14d, r14d
 
     .ce_use_codec:
         mov rax, qword [rsp + 40]
@@ -255,7 +255,7 @@ if_arch x86_64
     .ce_rle_ld2:
         movzx ecx, word [r10]
     .ce_rle_cnt:
-        mov rdx, 1
+        mov edx, 1
         add r10, ev.KtrEvent.SIZE
         dec r11
     .ce_rle_same:
@@ -318,7 +318,7 @@ if_arch x86_64
         mov r15, rax                    // stored_bytes
         jmp .ce_record_desc
     .ce_rle_fallback:
-        mov r14d, fmt.KTR_CODEC_RAW
+        xor r14d, r14d
         jmp .ce_write_raw
 
     // ---- Try VARINT_DELTA (width 8) ----
@@ -384,7 +384,7 @@ if_arch x86_64
         mov r15, rax                    // stored_bytes
         jmp .ce_record_desc
     .ce_vd_fallback:
-        mov r14d, fmt.KTR_CODEC_RAW
+        xor r14d, r14d
 
     // ---- Write RAW column ----
     .ce_write_raw:
@@ -505,13 +505,13 @@ if_arch x86_64
         mov qword [rsp + 16], rcx
         mov qword [rsp + 24], r8
 
-        cmp rdx, fmt.KTR_CODEC_RAW
+        test rdx, rdx
         je .cd_raw_all
         cmp rdx, fmt.KTR_CODEC_COLUMNAR
         ja .cd_bad_codec
 
         // Validate columnar header size
-        mov rax, fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
+        mov eax, fmt.KtrColBatchHdr.SIZE + fmt.KTR_NUM_COLS * fmt.KtrColDesc.SIZE
         cmp rsi, rax
         jb .cd_truncated
 

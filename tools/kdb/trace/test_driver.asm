@@ -445,7 +445,7 @@ cmp_files:
 
 // Simple insertion sort on u64[n] for p50/p99 latency calculation: sort_u64(rdi=arr, rsi=n)
 sort_u64:
-    mov rcx, 1
+    mov ecx, 1
 .su_outer:
     cmp rcx, rsi
     jae .su_done
@@ -599,7 +599,7 @@ test_codecs:
     mov esi, 512
     mov edx, ebx
     mov rcx, qword [rel g_enc_buf]
-    mov r8, 1048576
+    mov r8d, 1048576
     call codecs.columns_encode
     test rax, rax
     jle .tco_fail_enc
@@ -1289,7 +1289,7 @@ test_index_and_queries:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 216]
     mov rcx, qword [rel g_work_buf]
-    mov r8, 16777216
+    mov r8d, 16777216
     mov r9, qword [rel g_ev_b]
     call idx.kidx_build
     test rax, rax
@@ -1310,7 +1310,7 @@ test_index_and_queries:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 216]
     mov rcx, qword [rel g_work_buf]
-    mov r8, 16777216
+    mov r8d, 16777216
     mov r9, qword [rel g_ev_b]
     call idx.kidx_build
     test rax, rax
@@ -1342,7 +1342,7 @@ test_index_and_queries:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 216]
     mov rcx, qword [rel g_idx_mem]
-    mov r8, 16777216
+    mov r8d, 16777216
     call idx.kidx_open
     test rax, rax
     js .ti_fail5
@@ -1566,7 +1566,7 @@ test_index_and_queries:
 
     mov r13, qword [r8 + rax + ev.KtrEvent.addr]    // target_addr
     // Brute-force latest write covering r13 across [0..2000)
-    mov r14, 1999
+    mov r14d, 1999
 .ti_lw_bf:
     mov rax, r14
     shl rax, 6
@@ -1807,7 +1807,7 @@ run_scale_bench:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 408]
     mov rcx, qword [rel g_work_buf]
-    mov r8, 67108864
+    mov r8d, 67108864
     mov r9, qword [rel g_ev_b]
     call idx.kidx_build
     test rax, rax
@@ -1826,7 +1826,7 @@ run_scale_bench:
     lea rsi, [rel lio.ktr_linux_io_vtable]
     lea rdx, [rsp + 408]
     mov rcx, qword [rel g_idx_mem]
-    mov r8, 67108864
+    mov r8d, 67108864
     call idx.kidx_open
     test rax, rax
     js .sb_fail4
@@ -1966,7 +1966,7 @@ run_scale_bench:
     lea rdi, [rel s_b_ev_s]
     call print_cstr
     mov rax, qword [rel g_bench_events]
-    mov rcx, 1000000000
+    mov ecx, 1000000000
     mul rcx
     mov rcx, qword [rsp + 528]
     div rcx
@@ -1976,7 +1976,7 @@ run_scale_bench:
     lea rdi, [rel s_b_mb_s]
     call print_cstr
     mov rax, qword [rsp + 536]
-    mov rcx, 1000
+    mov ecx, 1000
     mul rcx
     mov rcx, qword [rsp + 528]
     div rcx

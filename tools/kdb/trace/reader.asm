@@ -95,7 +95,7 @@ if_arch x86_64
 
         // Query file size
         mov rdi, rdx
-        call qword [rsi + io.KtrIoVtable.size]
+        call qword [rsi + io.KtrIoVtable.size]  // advise:contract io.ktr_io_size
         test rax, rax
         js .ro_io_err
         cmp rax, fmt.KtrFileHeader.SIZE
@@ -108,7 +108,7 @@ if_arch x86_64
         xor esi, esi
         mov rdx, rsp
         mov ecx, fmt.KtrFileHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, fmt.KtrFileHeader.SIZE
         jne .ro_io_err
 
@@ -198,7 +198,7 @@ if_arch x86_64
         mov rsi, r12
         mov rdx, rsp
         mov ecx, fmt.KtrChunkHeader.SIZE
-        call qword [rax + io.KtrIoVtable.read_at]
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, fmt.KtrChunkHeader.SIZE
         jne .vc_io_err
 
@@ -248,7 +248,7 @@ if_arch x86_64
         lea rsi, [r12 + fmt.KtrChunkHeader.SIZE]
         mov rdx, qword [rbx + KtrReader.scratch_buf]
         mov rcx, r15
-        call qword [rax + io.KtrIoVtable.read_at]
+        call qword [rax + io.KtrIoVtable.read_at]  // advise:contract io.ktr_io_read_at
         cmp rax, r15
         jne .vc_io_err
 
@@ -326,7 +326,7 @@ if_arch x86_64
         push r14
         mov rbx, rdi
         mov r12, rsi                    // do_truncate
-        mov r13, fmt.KtrFileHeader.SIZE // cur_off
+        mov r13d, fmt.KtrFileHeader.SIZE // cur_off
         xor r14d, r14d                  // valid_chunks
 
     .vr_loop:
@@ -353,12 +353,12 @@ if_arch x86_64
         jae .vr_ret
         // Truncate torn tail via io_vtable->truncate
         mov rax, qword [rbx + KtrReader.io_vtable]
-        mov rcx, qword [rax + io.KtrIoVtable.truncate]
+        mov rcx, qword [rax + io.KtrIoVtable.truncate]  // advise:contract io.ktr_io_truncate
         test rcx, rcx
         jz .vr_ret
         mov rdi, qword [rbx + KtrReader.io_ctx]
         mov rsi, r13
-        call rcx
+        call rcx  // advise:contract io.ktr_io_truncate
         test rax, rax
         js .vr_ret
         mov qword [rbx + KtrReader.file_size], r13

@@ -412,6 +412,11 @@ parse_contract_decl:
     bl sys.strcaseeq
     cbnz x0, .pcd_noret
 
+    mov x0, x9
+    adr x1, .pc_callback
+    bl sys.strcaseeq
+    cbnz x0, .pcd_callback
+
 .pcd_bad_clause:
     mov x0, x24
     ldr x1, [x26, kyogre.TK_LINE]
@@ -502,6 +507,12 @@ parse_contract_decl:
     ldr x4, [x27, kyogre.CT_FLAGS]
     orr x4, x4, kyogre.CT_FLG_NORETURN
     str x4, [x27, kyogre.CT_FLAGS]
+    b .pcd_eol
+
+.pcd_callback:
+    ldr x4, [x27, kyogre.CT_FLAGS]
+    orr x4, x4, kyogre.CT_FLG_CALLBACK
+    str x4, [x27, kyogre.CT_FLAGS]
 
 .pcd_eol:
     mov x0, x21
@@ -564,6 +575,7 @@ parse_contract_decl:
 .pc_stack_max: byte "stack_max", 0
 .pc_stack_net: byte "stack_net", 0
 .pc_noreturn:  byte "noreturn", 0
+.pc_callback:  byte "callback", 0
 .m_pc_name:    byte "expected routine label name after 'contract'", 0
 .m_pc_clause:  byte "unknown clause in 'contract' block", 0
 .m_pc_eof:     byte "unterminated 'contract' block before EOF", 0
