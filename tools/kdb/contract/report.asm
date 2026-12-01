@@ -58,6 +58,8 @@ if_arch x86_64
     s_v_tier:       byte "cpu-tier-violation", 0
     s_v_noret:      byte "noreturn-returned", 0
     s_v_undef:      byte "output-undefined reg=", 0
+    s_v_fpcr:       byte "fpcr-clobber", 0
+    s_v_fpsr:       byte "fpsr-clobber", 0
 
     // Inconclusive reasons
     s_i_unwind:     byte "reason=unwind/longjmp", 0
@@ -82,6 +84,9 @@ if_arch x86_64
     s_xmm:          byte "xmm", 0
     s_ymm:          byte "ymm", 0
     s_zmm:          byte "zmm", 0
+    s_a64_v:        byte "v", 0
+    s_a64_z:        byte "z", 0
+    s_a64_p:        byte "p", 0
     s_a64_x:        byte "x", 0
     s_a64_sp:       byte "sp", 0
 
@@ -303,6 +308,10 @@ ct_print_finding:
     je .pf_v_noret
     cmp eax, ct.CT_VIOL_OUTPUT_UNDEF
     je .pf_v_undef
+    cmp eax, ct.CT_VIOL_FPCR_CLOBBER
+    je .pf_v_fpcr
+    cmp eax, ct.CT_VIOL_FPSR_CLOBBER
+    je .pf_v_fpsr
     jmp .pf_evid
 
 .pf_v_gp:
@@ -349,6 +358,14 @@ ct_print_finding:
     je .pf_v_ymm
     cmp eax, ct.VEC_W_ZMM
     je .pf_v_zmm
+    cmp eax, ct.VEC_W_A64_D
+    je .pf_v_a64v
+    cmp eax, ct.VEC_W_A64_V
+    je .pf_v_a64v
+    cmp eax, ct.VEC_W_SVE_Z
+    je .pf_v_svez
+    cmp eax, ct.VEC_W_SVE_P
+    je .pf_v_svep
     lea rdi, [s_xmm]
     jmp .pf_v_vp
 .pf_v_ymm:
@@ -356,6 +373,15 @@ ct_print_finding:
     jmp .pf_v_vp
 .pf_v_zmm:
     lea rdi, [s_zmm]
+    jmp .pf_v_vp
+.pf_v_a64v:
+    lea rdi, [s_a64_v]
+    jmp .pf_v_vp
+.pf_v_svez:
+    lea rdi, [s_a64_z]
+    jmp .pf_v_vp
+.pf_v_svep:
+    lea rdi, [s_a64_p]
 .pf_v_vp:
     call io.write_cstr
     mov edi, dword [r12 + ct.ContractFinding.reg_id]
@@ -430,11 +456,62 @@ ct_print_finding:
 .pf_v_undef:
     lea rdi, [s_v_undef]
     call io.write_cstr
+    mov eax, dword [r12 + ct.ContractFinding.vec_width]
+    test eax, eax
+    jnz .pf_v_undef_vec
+    test rbx, rbx
+    jz .pf_v_undef_x64
+    cmp byte [rbx + kdbg.KdbgView.arch], ct.CT_ARCH_AARCH64
+    jne .pf_v_undef_x64
+    lea rdi, [s_a64_x]
+    call io.write_cstr
+    mov edi, dword [r12 + ct.ContractFinding.reg_id]
+    call io.write_dec64
+    jmp .pf_evid
+.pf_v_undef_x64:
     mov eax, dword [r12 + ct.ContractFinding.reg_id]
     and eax, 15
     lea rcx, [tbl_gp_names]
     mov rdi, qword [rcx + rax * 8]
     call io.write_cstr
+    jmp .pf_evid
+.pf_v_undef_vec:
+    cmp eax, ct.VEC_W_A64_V
+    je .pf_v_undef_a64v
+    lea rdi, [s_xmm]
+    jmp .pf_v_undef_vp
+.pf_v_undef_a64v:
+    lea rdi, [s_a64_v]
+.pf_v_undef_vp:
+    call io.write_cstr
+    mov edi, dword [r12 + ct.ContractFinding.reg_id]
+    call io.write_dec64
+    jmp .pf_evid
+
+.pf_v_fpcr:
+    lea rdi, [s_v_fpcr]
+    call io.write_cstr
+    lea rdi, [s_ent]
+    call io.write_cstr
+    mov rdi, qword [r12 + ct.ContractFinding.expected]
+    call io.write_hex64
+    lea rdi, [s_ext]
+    call io.write_cstr
+    mov rdi, qword [r12 + ct.ContractFinding.actual]
+    call io.write_hex64
+    jmp .pf_evid
+
+.pf_v_fpsr:
+    lea rdi, [s_v_fpsr]
+    call io.write_cstr
+    lea rdi, [s_ent]
+    call io.write_cstr
+    mov rdi, qword [r12 + ct.ContractFinding.expected]
+    call io.write_hex64
+    lea rdi, [s_ext]
+    call io.write_cstr
+    mov rdi, qword [r12 + ct.ContractFinding.actual]
+    call io.write_hex64
     jmp .pf_evid
 
 .pf_body_ok:
