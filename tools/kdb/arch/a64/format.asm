@@ -97,6 +97,7 @@ region rodata
     _fmt_s_0x:     byte "0x", 0
     _fmt_s_vl_op:  byte "{ ", 0
     _fmt_s_vl_cl:  byte " }", 0
+    _fmt_s_mulvl:  byte ", mul vl", 0
     _fmt_hex_dig:  byte "0123456789abcdef"
 end
 
@@ -763,6 +764,10 @@ if_arch x86_64
         mov rax, qword [rbx + t.A64Operand.imm]
         movzx ecx, word [rbx + t.A64Operand.flags]
         call _fmt_s64_imm
+        test word [rbx + t.A64Operand.flags], t.OPF_MUL_VL
+        jz .fo_mem_cl
+        lea rsi, [rel _fmt_s_mulvl]
+        call _fmt_cstr
     .fo_mem_cl:
         mov al, ']'
         call _fmt_ch

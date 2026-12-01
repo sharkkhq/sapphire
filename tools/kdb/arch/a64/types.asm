@@ -139,6 +139,7 @@ OPF_SYSREG_W  = 0x0040  // System register is written (MSR/MSRR)
 OPF_RPRFM     = 0x0080  // OP_PRFOP uses 6-bit RPRFM hint encoding (0..63)
 OPF_SYSREG_LO = 0x0100  // System register op0 is 0 or 1 (generic s0_/s1_)
 OPF_BANG      = 0x0200  // Print trailing '!' on register operand (MOPS)
+OPF_MUL_VL    = 0x0400  // Print ", mul vl" after memory immediate offset (SVE)
 
 // ---- Access Bitmask (A64Insn.mem_rw / A64Operand.access) ----
 ACC_NONE  = 0
