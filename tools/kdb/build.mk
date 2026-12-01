@@ -51,7 +51,59 @@ KDB_SRCS := \
 	tools/kdb/script/verifier.asm \
 	tools/kdb/script/vm.asm \
 	tools/kdb/script/pred_stub.asm \
-	tools/kdb/script/pred_jit.asm
+	tools/kdb/script/pred_jit.asm \
+	tools/kdb/api/event.asm \
+	tools/kdb/trace/format.asm \
+	tools/kdb/trace/io.asm \
+	tools/kdb/trace/lz4.asm \
+	tools/kdb/trace/codecs.asm \
+	tools/kdb/trace/writer.asm \
+	tools/kdb/trace/reader.asm \
+	tools/kdb/trace/index.asm \
+	tools/kdb/trace/linux_io.asm \
+	tools/kdb/replay/schema.asm \
+	tools/kdb/capture/audit.asm \
+	tools/kdb/replay/reverse.asm \
+	tools/kdb/replay/verify.asm \
+	tools/kdb/replay/controller.asm \
+	tools/kdb/replay/commands.asm \
+	tools/kdb/replay/native/abi.asm \
+	tools/kdb/replay/native/sys.asm \
+	tools/kdb/replay/native/mem.asm \
+	tools/kdb/replay/native/perf.asm \
+	tools/kdb/replay/native/syscalls.asm \
+	tools/kdb/replay/native/trace_io.asm \
+	tools/kdb/replay/native/record.asm \
+	tools/kdb/replay/native/replay.asm \
+	tools/kdb/capture/perf/abi.asm \
+	tools/kdb/capture/perf/sys.asm \
+	tools/kdb/capture/perf/out.asm \
+	tools/kdb/capture/perf/ring.asm \
+	tools/kdb/capture/perf/ktr_emit.asm \
+	tools/kdb/capture/perf/report.asm \
+	tools/kdb/capture/perf/commands.asm \
+	tools/kdb/export/perfetto.asm \
+	tools/kdb/contract/types.asm \
+	tools/kdb/contract/engine.asm \
+	tools/kdb/contract/report.asm \
+	tools/kdb/contract/live.asm \
+	tools/kdb/contract/offline.asm \
+	tools/kdb/contract/cmd_table.asm \
+	tools/kdb/desc/schema.asm \
+	tools/kdb/desc/lookup.asm \
+	tools/kdb/diff/types.asm \
+	tools/kdb/diff/ktr_mini.asm \
+	tools/kdb/diff/tracer_x64.asm \
+	tools/kdb/diff/tracer_a64.asm \
+	tools/kdb/diff/align.asm \
+	tools/kdb/diff/gpu_diff.asm \
+	tools/kdb/diff/cmd_table.asm \
+	tools/kdb/ui/term.asm \
+	tools/kdb/ui/term_linux.asm \
+	tools/kdb/ui/model.asm \
+	tools/kdb/ui/widgets.asm \
+	tools/kdb/ui/tui.asm \
+	tools/kdb/ui/model_live.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb
 

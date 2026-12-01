@@ -20,6 +20,7 @@ KDBR_CMD_WHEN       = 6
 KDBR_CMD_VERIFY     = 7
 KDBR_CMD_SI         = 8
 KDBR_CMD_COUNT      = 8
+KDBR_REG_COUNT      = 9
 
 struct KdbrCmdEntry
     name_ptr:  u64                  // +0  primary command name
@@ -47,40 +48,72 @@ if_arch x86_64
         stack_max 32
         stack_net 0
     end
+    contract kdbr_fill_cmd_descs
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, r8, r9, flags
+        stack_max 0
+        stack_net 0
+    end
 end
 
 region rodata, align=8
-s_cmd_record:     byte "record"
-s_als_record:     byte "rec"
-s_hlp_record:     byte "Record single-step audit trace to KTR"
+s_cmd_record:     byte "record", 0
+s_als_record:     byte "rec", 0
+s_arg_record:     byte "start|stop|<out.ktr> -- <prog>", 0
+s_hlp_record:     byte "Record single-step audit trace to KTR", 0
 
-s_cmd_rsi:        byte "reverse-stepi"
-s_als_rsi:        byte "rsi"
-s_hlp_rsi:        byte "Step one instruction backward in recorded KTR"
+s_cmd_rsi:        byte "reverse-stepi", 0
+s_als_rsi:        byte "rsi", 0
+s_arg_rsi:        byte "[N]", 0
+s_hlp_rsi:        byte "Step one instruction backward in recorded KTR", 0
 
-s_cmd_rc:         byte "reverse-continue"
-s_als_rc:         byte "rc"
-s_hlp_rc:         byte "Continue backward to previous breakpoint/watchpoint/fault"
+s_cmd_rc:         byte "reverse-continue", 0
+s_als_rc:         byte "rc", 0
+s_hlp_rc:         byte "Continue backward to previous breakpoint/watchpoint/fault", 0
 
-s_cmd_lw:         byte "last-write"
-s_als_lw:         byte "lw"
-s_hlp_lw:         byte "Find last instruction writing <addr> via KIDX"
+s_cmd_lw:         byte "last-write", 0
+s_als_lw:         byte "lw", 0
+s_arg_lw:         byte "<addr>", 0
+s_hlp_lw:         byte "Find last instruction writing <addr> via KIDX", 0
 
-s_cmd_goto:       byte "goto"
-s_als_goto:       byte "g"
-s_hlp_goto:       byte "Reconstruct exact state at step <pos>"
+s_cmd_goto:       byte "goto", 0
+s_als_goto:       byte "g", 0
+s_arg_goto:       byte "<step>", 0
+s_hlp_goto:       byte "Reconstruct exact state at step <pos>", 0
 
-s_cmd_when:       byte "when"
-s_als_when:       byte "w"
-s_hlp_when:       byte "Show current step position, PC, and exactness status"
+s_cmd_when:       byte "when", 0
+s_als_when:       byte "w", 0
+s_hlp_when:       byte "Show current step position, PC, and exactness status", 0
 
-s_cmd_verify:     byte "verify"
-s_als_verify:     byte "v"
-s_hlp_verify:     byte "Verify backward reconstruction matches forward oracle at every step"
+s_cmd_verify:     byte "verify", 0
+s_als_verify:     byte "v", 0
+s_hlp_verify:     byte "Verify backward reconstruction matches forward oracle at every step", 0
 
-s_cmd_si:         byte "stepi"
-s_als_si:         byte "si"
-s_hlp_si:         byte "Step one instruction forward in recorded KTR"
+s_cmd_si:         byte "stepi", 0
+s_als_si:         byte "si", 0
+s_hlp_si:         byte "Step one instruction forward in recorded KTR", 0
+
+s_cmd_open:       byte "open", 0
+s_arg_open:       byte "<trace.ktr>", 0
+s_hlp_open:       byte "Open recorded KTR trace for reverse inspection", 0
+
+s_cmd_rr:         byte "rr", 0
+s_arg_rr:         byte "record|replay|check <dir> [prog...]", 0
+s_hlp_rr:         byte "Native rr-style record/replay (Zen4 retired-branch PMU)", 0
+
+align 8
+// Template descriptors (56B CmdDesc layout, handler filled by kdbr_fill_cmd_descs)
+kdbr_reg_meta:
+    qword s_cmd_record, s_als_record, s_arg_record, s_hlp_record
+    qword s_cmd_rsi,    s_als_rsi,    s_arg_rsi,    s_hlp_rsi
+    qword s_cmd_rc,     s_als_rc,     0,            s_hlp_rc
+    qword s_cmd_lw,     s_als_lw,     s_arg_lw,     s_hlp_lw
+    qword s_cmd_goto,   s_als_goto,   s_arg_goto,   s_hlp_goto
+    qword s_cmd_when,   s_als_when,   0,            s_hlp_when
+    qword s_cmd_verify, s_als_verify, 0,            s_hlp_verify
+    qword s_cmd_open,   0,            s_arg_open,   s_hlp_open
+    qword s_cmd_rr,     0,            s_arg_rr,     s_hlp_rr
 
 align 8
 kdbr_cmd_table:
@@ -200,6 +233,35 @@ if_arch x86_64
         pop r13
         pop r12
         pop rbx
+        ret
+
+    // kdbr_fill_cmd_descs(out_descs=rdi, handlers_u64_arr=rsi) -> rax = KDBR_REG_COUNT
+    // Populates KDBR_REG_COUNT 56-byte core/cmd_table.CmdDesc entries for cmd_reg_add.
+    kdbr_fill_cmd_descs:
+        lea r8, [rel kdbr_reg_meta]
+        xor ecx, ecx
+    .kf_lp:
+        cmp ecx, KDBR_REG_COUNT
+        jae .kf_done
+        mov rax, rcx
+        shl rax, 5                  // * 32 (4 qwords in meta)
+        imul r9, rcx, 56            // CmdDesc.SIZE == 56
+        mov rdx, qword [r8 + rax + 0]
+        mov qword [rdi + r9 + 0], rdx
+        mov rdx, qword [r8 + rax + 8]
+        mov qword [rdi + r9 + 8], rdx
+        mov rdx, qword [r8 + rax + 16]
+        mov qword [rdi + r9 + 16], rdx
+        mov rdx, qword [r8 + rax + 24]
+        mov qword [rdi + r9 + 24], rdx
+        mov rdx, qword [rsi + rcx * 8]
+        mov qword [rdi + r9 + 32], rdx  // handler
+        mov qword [rdi + r9 + 40], 0    // req_caps = TCAP_NONE
+        mov qword [rdi + r9 + 48], 0    // flags = 0, pad = 0
+        inc ecx
+        jmp .kf_lp
+    .kf_done:
+        mov eax, KDBR_REG_COUNT
         ret
 end
 end
