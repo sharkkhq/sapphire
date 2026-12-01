@@ -112,6 +112,13 @@ import "ui/model.asm" as mdl
 import "ui/widgets.asm" as wid
 import "ui/tui.asm" as tui
 import "ui/model_live.asm" as mlive
+import "decode/pm4.asm" as pm4
+import "target/linux/drm_abi.asm" as dabi
+import "capture/gpu/state.asm" as gst
+import "capture/gpu/ktr_emit.asm" as gktr
+import "target/linux/drm_trace.asm" as dtr
+import "capture/gpu/format.asm" as gfmt
+import "capture/gpu/commands.asm" as gcmds
 
 // ---- W^X ELF64 Executable Header ----
 ehdr:
@@ -251,6 +258,47 @@ _start:
     lea rdi, [g_cmd_reg]
     lea rsi, [g_diff_cmds]
     mov edx, dctbl.DIFF_REG_COUNT
+    call cmdt.cmd_reg_add
+
+    // Initialize GPU capture subsystem & register `gpu` command
+    lea rdi, [g_gpu_sess]
+    lea rsi, [g_gpu_ib_pool]
+    mov edx, 262144
+    lea rcx, [g_gpu_bo_pool]
+    mov r8d, 262144
+    call gst.gpu_state_init
+    lea rdi, [g_gpu_hooks]
+    call dtr.drm_init_amdgpu_hooks
+    lea rax, [g_gpu_hooks]
+    mov qword [g_gpu_sess + gst.GpuCapSession.hooks], rax
+    lea rax, [g_gpu_sess]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.session], rax
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.envp], r14
+    lea rax, [g_gpu_out_buf]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.out_buf], rax
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.out_cap], 262144
+    lea rax, [g_gpu_khd_buf]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.khd_buf], rax
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.khd_cap], 262144
+    lea rax, [g_gpu_tr_buf]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.tr_buf], rax
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.tr_cap], 262144
+    lea rax, [g_gpu_ktr_w]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_writer], rax
+    lea rax, [g_gpu_ktr_f]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_file], rax
+    lea rax, [g_gpu_ktr_ev]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_ev_buf], rax
+    lea rax, [g_gpu_ktr_enc]
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_buf], rax
+    mov qword [g_gpu_cli + gcmds.GpuCliCtx.ktr_enc_cap], 16384
+    mov dword [g_gpu_cli + gcmds.GpuCliCtx.ktr_open], 0
+    lea rdi, [g_gpu_cmds]
+    lea rsi, [cmd_gpu]
+    call gcmds.gpu_fill_cmd_descs
+    lea rdi, [g_cmd_reg]
+    lea rsi, [g_gpu_cmds]
+    mov edx, gcmds.GPU_REG_COUNT
     call cmdt.cmd_reg_add
 
     mov dword [g_live_rec_active], 0
@@ -8801,6 +8849,28 @@ cmd_tui:
     pop rbx
     ret
 
+contract cmd_gpu
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 6400
+    stack_net 0
+end
+cmd_gpu:
+    push rbx
+    lea rdx, [g_sub_argv]
+    mov ecx, 30
+    lea r8, [g_sub_strbuf]
+    mov r9d, 4096
+    call tokenize_to_cstr_argv
+    lea rdi, [g_gpu_cli]
+    mov rsi, rax
+    lea rdx, [g_sub_argv]
+    call gcmds.gpu_dispatch_argv
+    xor eax, eax
+    pop rbx
+    ret
+
 // ---- Emitted Module Code Regions ----
 emit mem.text
 emit str.text
@@ -8888,6 +8958,12 @@ emit tlin.text
 emit wid.text
 emit tui.text
 emit mlive.text
+emit pm4.text
+emit gst.text
+emit gktr.text
+emit dtr.text
+emit gfmt.text
+emit gcmds.text
 
 // ---- Emitted Module Read-Only Data Regions ----
 emit x86f.rodata
@@ -8928,6 +9004,9 @@ emit dctbl.rodata
 emit tlin.rodata
 emit wid.rodata
 emit tui.rodata
+emit dtr.rodata
+emit gfmt.rodata
+emit gcmds.rodata
 emit mlive.rodata
 
 // ---- Read-Only Strings ----
@@ -9674,5 +9753,18 @@ region bss, address=file_end
     g_tui_lod:        reserve u8[wid.WIDGET_MAX_LOD_COLS * kfmt.KidxLodBucket.SIZE], align=16
     g_tui_in_buf:     reserve u8[256], align=16
     g_work_arena:     reserve u8[8388608], align=16
+    g_gpu_cmds:       reserve cmdt.CmdDesc[gcmds.GPU_REG_COUNT], align=8
+    g_gpu_hooks:      reserve dabi.GpuDriverHooks, align=8
+    g_gpu_cli:        reserve gcmds.GpuCliCtx, align=8
+    g_gpu_ktr_w:      reserve ktrw.KtrWriter, align=8
+    g_gpu_ktr_f:      reserve kio.KtrLinuxFile, align=8
+    g_gpu_ktr_ev:     reserve ev.KtrEvent[64], align=16
+    g_gpu_ktr_enc:    reserve u8[16384], align=16
+    g_gpu_sess:       reserve gst.GpuCapSession, align=16
+    g_gpu_ib_pool:    reserve u8[262144], align=16
+    g_gpu_bo_pool:    reserve u8[262144], align=16
+    g_gpu_out_buf:    reserve u8[262144], align=16
+    g_gpu_khd_buf:    reserve u8[262144], align=16
+    g_gpu_tr_buf:     reserve u8[262144], align=16
     bss_end:          reserve u8[1], align=1
 end
