@@ -79,7 +79,7 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1120
+        stack_max 1152
         stack_net 0
     end
 end
@@ -122,7 +122,7 @@ if_arch x86_64
         sub rsp, 32
         mov byte [rsp], '0'
         mov byte [rsp + 1], 'x'
-        mov rcx, 16
+        mov ecx, 16
         mov rax, rdi
     .lp:
         mov rdx, rax
@@ -148,7 +148,7 @@ if_arch x86_64
     // write_hex32(val=rdi) -> writes 8 lowercase hex digits (no 0x prefix)
     write_hex32:
         sub rsp, 32
-        mov rcx, 8
+        mov ecx, 8
         mov eax, edi
     .lp:
         mov edx, eax

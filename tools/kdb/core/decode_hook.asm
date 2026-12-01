@@ -34,8 +34,7 @@ if_arch x86_64
         cmp r9, rsi
         jae .done
         // Need 2 chars (+1 space if r9 > 0)
-        mov r10, rax
-        add r10, 3
+        lea r10, [rax + 3]
         cmp r10, r8
         ja .done
         test r9, r9

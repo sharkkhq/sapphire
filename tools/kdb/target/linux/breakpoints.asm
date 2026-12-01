@@ -230,7 +230,7 @@ if_arch x86_64
 
         // Populate BpEntry
         mov eax, dword [rbx + kapi.TargetCtx.next_bp_id]
-        inc dword [rbx + kapi.TargetCtx.next_bp_id]
+        add dword [rbx + kapi.TargetCtx.next_bp_id], 1
         mov dword [r14 + kapi.BpEntry.id], eax
         mov dword [r14 + kapi.BpEntry.kind], kapi.BP_SW
         mov qword [r14 + kapi.BpEntry.addr], r12
@@ -307,14 +307,14 @@ if_arch x86_64
         mov ecx, r15d
         shl ecx, 2
         add ecx, 16
-        mov r9, 0xf
+        mov r9d, 0xf
         shl r9, cl
         not r9
         and r13, r9
         // Set L_n bit at 2*slot
         mov ecx, r15d
         shl ecx, 1
-        mov r9, 1
+        mov r9d, 1
         shl r9, cl
         or r13, r9
 
@@ -340,7 +340,7 @@ if_arch x86_64
 
         // Populate BpEntry
         mov eax, dword [rbx + kapi.TargetCtx.next_bp_id]
-        inc dword [rbx + kapi.TargetCtx.next_bp_id]
+        add dword [rbx + kapi.TargetCtx.next_bp_id], 1
         mov dword [r14 + kapi.BpEntry.id], eax
         mov dword [r14 + kapi.BpEntry.kind], kapi.BP_HW_EXEC
         mov qword [r14 + kapi.BpEntry.addr], r12
@@ -411,7 +411,7 @@ if_arch x86_64
         mov r9, r8
         mov ecx, r13d
         shl ecx, 1
-        mov r10, 1
+        mov r10d, 1
         shl r10, cl
         not r10
         and r9, r10
@@ -515,7 +515,7 @@ if_arch x86_64
         mov rbx, rdi
         movzx ecx, byte [rsi + kapi.BpEntry.hw_slot]
         shl ecx, 1
-        mov r8, 1
+        mov r8d, 1
         shl r8, cl
         not r8
         mov rcx, qword [rbx + kapi.TargetCtx.dr7_shadow]

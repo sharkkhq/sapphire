@@ -12,7 +12,7 @@ import "../../core/effects.asm" as eff
 import "abi/ptrace_x64.asm" as pt
 import "../../platform/linux/sys.asm" as psys
 import "../../platform/linux/io.asm" as io
-import "breakpoints.asm" as bp
+import "breakpoints.asm" as bpt
 
 if_arch x86
     bits 64
@@ -37,14 +37,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 288
+        stack_max 320
         stack_net 0
     end
     contract attach
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 288
+        stack_max 320
         stack_net 0
     end
     contract detach
@@ -184,7 +184,7 @@ if_arch x86_64
         jmp .out
 
     .child:
-        mov edi, pt.PTRACE_TRACEME
+        xor edi, edi            // PTRACE_TRACEME = 0
         xor esi, esi
         xor edx, edx
         xor ecx, ecx
@@ -283,7 +283,7 @@ if_arch x86_64
         cmp dword [rbx + kapi.TargetCtx.pid], 0
         je .no_tgt
         mov rdi, rbx
-        call bp.restore_all
+        call bpt.restore_all
         mov edi, pt.PTRACE_DETACH
         mov esi, dword [rbx + kapi.TargetCtx.pid]
         xor edx, edx
@@ -444,29 +444,29 @@ if_arch x86_64
         mov rsi, qword [rsp + 144 + pt.UserRegsX64.rip]
         dec rsi
         mov rdi, rbx
-        call bp.find_sw_by_addr
+        call bpt.find_sw_by_addr
         test rax, rax
         jz .app_trap            // Not our breakpoint -> application INT3! Do NOT rewind RIP!
 
         // Owned SW breakpoint hit!
         mov r13, rax            // BpEntry*
-        inc dword [r13 + kapi.BpEntry.hits]
+        add dword [r13 + kapi.BpEntry.hits], 1
         mov eax, dword [r13 + kapi.BpEntry.id]
         mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], eax
         // Rewind RIP by 1 and write back via SETREGSET
-        mov r8, qword [rsp + 144 + pt.UserRegsX64.rip]
-        lea r9, [r8 - 1]
-        mov qword [rsp + 144 + pt.UserRegsX64.rip], r9
-        mov qword [rbx + kapi.TargetCtx.last_rip], r9
+        mov r12, qword [rsp + 144 + pt.UserRegsX64.rip]
+        lea r13, [r12 - 1]
+        mov qword [rsp + 144 + pt.UserRegsX64.rip], r13
+        mov qword [rbx + kapi.TargetCtx.last_rip], r13
         mov edi, dword [rbx + kapi.TargetCtx.pid]
         lea rsi, [rsp + 144]
         call set_regs
         // Record RIP rewind in effect ledger
         mov rdi, qword [rbx + kapi.TargetCtx.ledger]
         mov esi, kapi.EFFECT_RIP_REWIND
-        mov rdx, r9
-        mov rcx, r8
-        mov r8, r9
+        mov rdx, r13
+        mov rcx, r12
+        mov r8, r13
         call eff.record
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_SW_BP
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
@@ -491,16 +491,19 @@ if_arch x86_64
     .hw_lp:
         cmp r13d, kapi.MAX_HW_SLOTS
         jae .chk_step
-        bt r12d, r13d
-        jnc .hw_next
+        mov eax, 1
+        mov ecx, r13d
+        shl eax, cl
+        test r12d, eax
+        jz .hw_next
         mov rdi, rbx
         mov rsi, r13
-        call bp.find_hw_by_slot
+        call bpt.find_hw_by_slot
         test rax, rax
         jz .hw_next
         // Owned HW breakpoint hit!
         mov r13, rax
-        inc dword [r13 + kapi.BpEntry.hits]
+        add dword [r13 + kapi.BpEntry.hits], 1
         mov eax, dword [r13 + kapi.BpEntry.id]
         mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
         // Clear DR6 status bits (baseline 0xFFFF0FF0)
@@ -568,7 +571,7 @@ if_arch x86_64
     .err_exit:
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_NONE
         mov dword [rbx + kapi.TargetCtx.pid], 0
-        mov eax, kapi.STOP_NONE
+        xor eax, eax            // STOP_NONE = 0
     .out:
         add rsp, 384
         pop r13
@@ -591,13 +594,13 @@ if_arch x86_64
         test esi, esi
         jz .chk_hw
         mov rdi, rbx
-        call bp.find_by_id
+        call bpt.find_by_id
         test rax, rax
         jz .chk_hw
         mov r12, rax
         mov rdi, rbx
         mov rsi, r12
-        call bp.temp_disable_sw
+        call bpt.temp_disable_sw
 
     .chk_hw:
         // If stopped at owned HW BP, temporarily disable its DR slot
@@ -605,13 +608,13 @@ if_arch x86_64
         test esi, esi
         jz .do_step
         mov rdi, rbx
-        call bp.find_by_id
+        call bpt.find_by_id
         test rax, rax
         jz .do_step
         mov r13, rax
         mov rdi, rbx
         mov rsi, r13
-        call bp.temp_disable_hw
+        call bpt.temp_disable_hw
 
     .do_step:
         mov edi, pt.PTRACE_SINGLESTEP
@@ -631,7 +634,7 @@ if_arch x86_64
         push rdx
         mov rdi, rbx
         mov rsi, r12
-        call bp.temp_reenable_sw
+        call bpt.temp_reenable_sw
         pop rdx
     .reen_hw:
         test r13, r13
@@ -639,7 +642,7 @@ if_arch x86_64
         push rdx
         mov rdi, rbx
         mov rsi, r13
-        call bp.temp_reenable_hw
+        call bpt.temp_reenable_hw
         pop rdx
     .done_step:
         mov rax, rdx
@@ -777,53 +780,53 @@ if_arch x86_64
         call io.write_hex64
         lea rdi, [.s_lb]
         call io.write_cstr
-        bt r12, 0
-        jnc .f_pf
+        test r12d, 1 << 0
+        jz .f_pf
         lea rdi, [.f_cf_s]
         call io.write_cstr
     .f_pf:
-        bt r12, 2
-        jnc .f_af
+        test r12d, 1 << 2
+        jz .f_af
         lea rdi, [.f_pf_s]
         call io.write_cstr
     .f_af:
-        bt r12, 4
-        jnc .f_zf
+        test r12d, 1 << 4
+        jz .f_zf
         lea rdi, [.f_af_s]
         call io.write_cstr
     .f_zf:
-        bt r12, 6
-        jnc .f_sf
+        test r12d, 1 << 6
+        jz .f_sf
         lea rdi, [.f_zf_s]
         call io.write_cstr
     .f_sf:
-        bt r12, 7
-        jnc .f_tf
+        test r12d, 1 << 7
+        jz .f_tf
         lea rdi, [.f_sf_s]
         call io.write_cstr
     .f_tf:
-        bt r12, 8
-        jnc .f_if
+        test r12d, 1 << 8
+        jz .f_if
         lea rdi, [.f_tf_s]
         call io.write_cstr
     .f_if:
-        bt r12, 9
-        jnc .f_df
+        test r12d, 1 << 9
+        jz .f_df
         lea rdi, [.f_if_s]
         call io.write_cstr
     .f_df:
-        bt r12, 10
-        jnc .f_of
+        test r12d, 1 << 10
+        jz .f_of
         lea rdi, [.f_df_s]
         call io.write_cstr
     .f_of:
-        bt r12, 11
-        jnc .f_rf
+        test r12d, 1 << 11
+        jz .f_rf
         lea rdi, [.f_of_s]
         call io.write_cstr
     .f_rf:
-        bt r12, 16
-        jnc .f_end
+        test r12d, 1 << 16
+        jz .f_end
         lea rdi, [.f_rf_s]
         call io.write_cstr
     .f_end:

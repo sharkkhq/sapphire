@@ -32,7 +32,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 176
         stack_net 0
     end
 end
@@ -51,8 +51,8 @@ if_arch x86_64
         mov eax, 1
         xor ecx, ecx
         cpuid
-        bt ecx, 27
-        jnc .done
+        test ecx, 1 << 27
+        jz .done
 
         // XGETBV(0) -> EDX:EAX = xcr0_enabled
         xor ecx, ecx
@@ -73,8 +73,8 @@ if_arch x86_64
         mov r8, rax
 
         // Subleaf 2: YMM_Hi128
-        bt r8, 2
-        jnc .chk5
+        test r8d, 1 << 2
+        jz .chk5
         mov eax, 0xd
         mov ecx, 2
         cpuid
@@ -84,8 +84,8 @@ if_arch x86_64
     .chk5:
         // Subleaf 5: Opmask (K0-K7)
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        bt r8, 5
-        jnc .chk6
+        test r8d, 1 << 5
+        jz .chk6
         mov eax, 0xd
         mov ecx, 5
         cpuid
@@ -95,8 +95,8 @@ if_arch x86_64
     .chk6:
         // Subleaf 6: ZMM_Hi256 (ZMM0-15 upper 256 bits)
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        bt r8, 6
-        jnc .chk7
+        test r8d, 1 << 6
+        jz .chk7
         mov eax, 0xd
         mov ecx, 6
         cpuid
@@ -106,8 +106,8 @@ if_arch x86_64
     .chk7:
         // Subleaf 7: Hi16_ZMM (ZMM16-31 full 512 bits)
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        bt r8, 7
-        jnc .chk9
+        test r8d, 1 << 7
+        jz .chk9
         mov eax, 0xd
         mov ecx, 7
         cpuid
@@ -117,8 +117,8 @@ if_arch x86_64
     .chk9:
         // Subleaf 9: PKRU
         mov r8, qword [r12 + kapi.XstateLayout.xcr0_supported]
-        bt r8, 9
-        jnc .done
+        test r8d, 1 << 9
+        jz .done
         mov eax, 0xd
         mov ecx, 9
         cpuid
@@ -194,8 +194,8 @@ if_arch x86_64
         call io.write_dec64
         lea rdi, [.s_eq]
         call io.write_cstr
-        bt r15, 1
-        jnc .xmm_zero
+        test r15d, 1 << 1
+        jz .xmm_zero
         mov eax, ebx
         shl eax, 4
         add eax, pt.XSAVE_XMM_OFF
@@ -238,8 +238,8 @@ if_arch x86_64
         lea rdi, [.s_eq]
         call io.write_cstr
         // Upper 128 bits from component 2 (only if XSTATE_BV bit 2 set)
-        bt r15, 2
-        jnc .ymm_hi_zero
+        test r15d, 1 << 2
+        jz .ymm_hi_zero
         mov eax, dword [r12 + kapi.XstateLayout.ymm_off]
         mov ecx, ebx
         shl ecx, 4
@@ -254,8 +254,8 @@ if_arch x86_64
         mov qword [rsp + 8], 0
     .ymm_lo:
         // Lower 128 bits from XMM (only if XSTATE_BV bit 1 set)
-        bt r15, 1
-        jnc .ymm_lo_zero
+        test r15d, 1 << 1
+        jz .ymm_lo_zero
         mov eax, ebx
         shl eax, 4
         add eax, pt.XSAVE_XMM_OFF
@@ -305,10 +305,11 @@ if_arch x86_64
         call io.write_dec64
         lea rdi, [.s_eq]
         call io.write_cstr
-        bt r15, 5
-        jnc .k_zero
+        test r15d, 1 << 5
+        jz .k_zero
         mov eax, dword [r12 + kapi.XstateLayout.opmask_off]
-        mov rdi, qword [r13 + rax + rbx * 8]
+        add rax, r13
+        mov rdi, qword [rax + rbx * 8]
         jmp .k_pr
     .k_zero:
         xor edi, edi
@@ -325,8 +326,8 @@ if_arch x86_64
         jz .done
         lea rdi, [.s_zmm_info]
         call io.write_cstr
-        bt r15, 6
-        jc .zmm_act
+        test r15d, 1 << 6
+        jnz .zmm_act
         lea rdi, [.s_init]
         call io.write_cstr
         jmp .done

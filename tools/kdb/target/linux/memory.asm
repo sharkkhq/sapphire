@@ -116,7 +116,7 @@ if_arch x86_64
         mov r9, r8
         shr r9, cl
         and r9d, 0xff           // r9 = old_byte
-        mov r10, 0xff
+        mov r10d, 0xff
         shl r10, cl
         not r10
         and r8, r10             // clear target byte

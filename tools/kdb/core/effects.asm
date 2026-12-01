@@ -12,7 +12,7 @@ if_arch x86_64
     contract init
         inputs    rdi, rsi, rdx
         outputs   none
-        clobbers  rax
+        clobbers  rax, flags
         stack_max 0
         stack_net 0
     end
@@ -60,7 +60,7 @@ if_arch x86_64
         mov qword [r10 + kapi.EffectEntry.addr], rdx
         mov qword [r10 + kapi.EffectEntry.old_val], rcx
         mov qword [r10 + kapi.EffectEntry.new_val], r8
-        inc dword [rdi + kapi.EffectLedger.count]
+        add dword [rdi + kapi.EffectLedger.count], 1
     .full:
         ret
 
