@@ -55,28 +55,49 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 80
+        stack_max 96
         stack_net 0
     end
     contract gpuperf_pm4_sqtt_stop
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 64
+        stack_max 80
+        stack_net 0
+    end
+    contract gpuperf_pm4_wait_for_idle
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract gpuperf_pm4_spm_reset
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 32
         stack_net 0
     end
     contract gpuperf_pm4_spm_start
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 80
+        stack_max 96
         stack_net 0
     end
     contract gpuperf_pm4_spm_stop
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 48
+        stack_max 72
+        stack_net 0
+    end
+    contract gpuperf_pm4_emergency_teardown
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 72
         stack_net 0
     end
     contract gpuperf_compute_metrics
@@ -411,8 +432,49 @@ gpuperf_pm4_counters_end:
     pop rbx
     ret
 
+// gpuperf_pm4_wait_for_idle(rdi=AmdPm4Stream*, esi=is_compute) -> rax=0 ok, -1 err
+// Ports Mesa 26.x radv_sqtt.c:radv_emit_wait_for_idle (lines 552, 634):
+// waits for compute (and pixel on GFX) waves to drain before starting/stopping SQTT or SPM.
+gpuperf_pm4_wait_for_idle:
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov r12d, esi
+
+    mov rdi, rbx
+    mov esi, gpabi.PM4_EV_CS_PARTIAL_FLUSH
+    mov edx, gpabi.PM4_EV_INDEX_PARTIAL_FLUSH
+    xor ecx, ecx
+    call apm4.amd_pm4_emit_event_write
+    test rax, rax
+    js .wfi_fail
+
+    test r12d, r12d
+    jnz .wfi_ok
+    mov rdi, rbx
+    mov esi, gpabi.PM4_EV_PS_PARTIAL_FLUSH
+    mov edx, gpabi.PM4_EV_INDEX_PARTIAL_FLUSH
+    xor ecx, ecx
+    call apm4.amd_pm4_emit_event_write
+    test rax, rax
+    js .wfi_fail
+.wfi_ok:
+    xor eax, eax
+    pop r12
+    pop rbx
+    ret
+.wfi_fail:
+    mov rax, -1
+    pop r12
+    pop rbx
+    ret
+
 // gpuperf_pm4_sqtt_start(rdi=AmdPm4Stream*, rsi=sqtt_data_va, edx=sqtt_buf_bytes, ecx=wgp_sel, r8d=is_compute) -> rax
-// Ports Mesa 26.x src/amd/common/ac_sqtt.c:ac_sqtt_emit_start + radv_begin_sqtt for GFX10.3.
+// Ports Mesa 26.x src/amd/common/ac_sqtt.c:ac_sqtt_emit_start (lines 365-472) +
+// src/amd/vulkan/tools/radv_sqtt.c:radv_begin_sqtt (lines 551-575) for GFX10.3.
+// Precondition (enforced by live.asm): AMDGPU_VM_OP_RESERVE_VMID succeeded on the submitting VM.
+// On GFX10.3, SQTT captures the submitting VMID automatically (SQ_THREAD_TRACE_STATUS.OWNER_VMID);
+// user PM4 never touches RLC_SPM_MC_CNTL.
 gpuperf_pm4_sqtt_start:
     push rbx
     push r12
@@ -425,13 +487,30 @@ gpuperf_pm4_sqtt_start:
     mov r14d, ecx                   // wgp_sel
     mov r15d, r8d                   // is_compute
 
-    // 1. Inhibit clockgating (RLC_PERFMON_CLK_CNTL = 1)
+    // Validate alignment & non-zero size (Mesa ac_sqtt.c:727 — 0-sized buffer hangs GPU)
+    test r12, r12
+    jz .ss_fail
+    test r12d, gpabi.SQTT_BUF_ALIGN - 1
+    jnz .ss_fail
+    cmp r13d, gpabi.SQTT_BUF_ALIGN
+    jb .ss_fail
+    test r13d, gpabi.SQTT_BUF_ALIGN - 1
+    jnz .ss_fail
+
+    // 0. Wait for idle before starting SQTT (Mesa radv_sqtt.c:552)
+    mov rdi, rbx
+    mov esi, r15d
+    call gpuperf_pm4_wait_for_idle
+    test rax, rax
+    js .ss_fail
+
+    // 1. Inhibit clockgating (RLC_PERFMON_CLK_CNTL = 1, Mesa ac_cmdbuf_cp.c:615)
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     mov edx, 1
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
-    // 2. Enable SQG top/bop events (SPI_CONFIG_CNTL)
+    // 2. Enable SQG top/bop events (SPI_CONFIG_CNTL, Mesa ac_cmdbuf_cp.c:634-642)
     mov rdi, rbx
     mov esi, apreg.SPI_CONFIG_CNTL
     mov edx, gpabi.SPI_CONFIG_CNTL_SQTT_ON
@@ -443,7 +522,7 @@ gpuperf_pm4_sqtt_start:
     mov edx, 0x40000000             // INSTANCE_BROADCAST_WRITES=1, SE=0, SA=0
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
-    // 4. Program SQ_THREAD_TRACE_BUF0_SIZE (0x8d04) via COPY_DATA(IMM->PERF)
+    // 4. Program SQ_THREAD_TRACE_BUF0_SIZE (0x8d04) BEFORE BUF0_BASE (Mesa ac_sqtt.c:439-443)
     //    value = ((shifted_size & 0x3fffff) << 8) | ((shifted_va >> 32) & 0xf)
     mov rax, r12
     shr rax, 44                     // (va >> 12) >> 32
@@ -490,7 +569,7 @@ gpuperf_pm4_sqtt_start:
     xor r8d, r8d
     call _gp_emit_copy_data
 
-    // 8. Program SQ_THREAD_TRACE_CTRL (0x8d1c) = ON (must be last)
+    // 8. Program SQ_THREAD_TRACE_CTRL (0x8d1c) = ON (must be last, Mesa ac_sqtt.c:471)
     mov rdi, rbx
     mov esi, gpabi.PM4_COPY_DATA_SRC_IMM | (gpabi.PM4_COPY_DATA_DST_PERF << 8)
     mov edx, gpabi.SQTT_GFX103_CTRL_ON
@@ -537,8 +616,9 @@ gpuperf_pm4_sqtt_start:
     ret
 
 // gpuperf_pm4_sqtt_stop(rdi=AmdPm4Stream*, rsi=info_va, edx=is_compute) -> rax
-// Ports Mesa 26.x src/amd/common/ac_sqtt.c:ac_sqtt_emit_stop + ac_sqtt_emit_wait for GFX10.3.
-// Copies WPTR, STATUS, DROPPED_CNTR to info_va + 0, +4, +8.
+// Ports Mesa 26.x src/amd/common/ac_sqtt.c:ac_sqtt_emit_stop (lines 618-631) +
+// ac_sqtt_emit_wait (lines 634-711) + radv_sqtt.c:radv_end_sqtt (lines 634-651) for GFX10.3.
+// Copies WPTR, STATUS, DROPPED_CNTR to info_va + 0, +4, +8 (when info_va != 0).
 gpuperf_pm4_sqtt_stop:
     push rbx
     push r12
@@ -547,7 +627,14 @@ gpuperf_pm4_sqtt_stop:
     mov r12, rsi
     mov r13d, edx
 
-    // 1. Stop thread trace
+    // 0. Wait for idle before stopping SQTT (Mesa radv_sqtt.c:634)
+    mov rdi, rbx
+    mov esi, r13d
+    call gpuperf_pm4_wait_for_idle
+    test rax, rax
+    js .st_fail
+
+    // 1. Stop thread trace (Mesa ac_sqtt.c:622-627)
     test r13d, r13d
     jz .st_gfx_stop
     mov rdi, rbx
@@ -564,7 +651,7 @@ gpuperf_pm4_sqtt_stop:
     call apm4.amd_pm4_emit_event_write
 
 .st_finish_ev:
-    // 2. Emit THREAD_TRACE_FINISH (0x37)
+    // 2. Emit THREAD_TRACE_FINISH (0x37, Mesa ac_sqtt.c:629-630)
     mov rdi, rbx
     mov esi, gpabi.PM4_EV_THREAD_TRACE_FINISH
     xor edx, edx
@@ -577,7 +664,17 @@ gpuperf_pm4_sqtt_stop:
     mov edx, 0x40000000
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
-    // 4. Disable CTRL mode
+    // 4. WAIT_REG_MEM until SQ_THREAD_TRACE_STATUS.FINISH_DONE (bits 23:12) != 0 (Mesa ac_sqtt.c:671-677)
+    mov rdi, rbx
+    mov esi, gpabi.PM4_WAIT_REG_MEM_NE
+    mov edx, apreg.SQ_THREAD_TRACE_STATUS
+    xor ecx, ecx
+    mov r8d, apreg.SQ_THREAD_TRACE_STATUS_FINISH_DONE_MASK
+    call _gp_emit_wait_reg_mem
+    test rax, rax
+    js .st_fail
+
+    // 5. Disable CTRL mode (Mesa ac_sqtt.c:681)
     mov rdi, rbx
     mov esi, gpabi.PM4_COPY_DATA_SRC_IMM | (gpabi.PM4_COPY_DATA_DST_PERF << 8)
     mov edx, gpabi.SQTT_GFX103_CTRL_OFF
@@ -585,7 +682,7 @@ gpuperf_pm4_sqtt_stop:
     xor r8d, r8d
     call _gp_emit_copy_data
 
-    // 5. WAIT_REG_MEM until SQ_THREAD_TRACE_STATUS.BUSY (bit 25) == 0
+    // 6. WAIT_REG_MEM until SQ_THREAD_TRACE_STATUS.BUSY (bit 25) == 0 (Mesa ac_sqtt.c:684-690)
     mov rdi, rbx
     mov esi, gpabi.PM4_WAIT_REG_MEM_EQ
     mov edx, apreg.SQ_THREAD_TRACE_STATUS
@@ -595,7 +692,9 @@ gpuperf_pm4_sqtt_stop:
     test rax, rax
     js .st_fail
 
-    // 6. Copy WPTR, STATUS, DROPPED_CNTR to info_va + 0/4/8
+    // 7. Copy WPTR, STATUS, DROPPED_CNTR to info_va + 0/4/8 (if info_va != 0)
+    test r12, r12
+    jz .st_restore
     mov rdi, rbx
     mov esi, gpabi.PM4_COPY_DATA_SRC_PERF | (gpabi.PM4_COPY_DATA_DST_TC_L2 << 8) | gpabi.PM4_COPY_DATA_WR_CONFIRM
     mov edx, apreg.SQ_THREAD_TRACE_WPTR >> 2
@@ -617,7 +716,8 @@ gpuperf_pm4_sqtt_stop:
     xor r8d, r8d
     call _gp_emit_copy_data
 
-    // 7. Restore broadcast, clockgating & SPI_CONFIG_CNTL
+.st_restore:
+    // 8. Restore broadcast, SPI_CONFIG_CNTL & clockgating (Mesa radv_sqtt.c:648-651)
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
@@ -645,9 +745,22 @@ gpuperf_pm4_sqtt_stop:
     pop rbx
     ret
 
+// gpuperf_pm4_spm_reset(rdi=AmdPm4Stream*) -> rax=0 ok, -1 err
+// Ports Mesa 26.x src/amd/common/ac_spm.c:ac_emit_spm_reset (lines 2168-2175).
+// Disables and resets both discrete and streaming perfmon state.
+gpuperf_pm4_spm_reset:
+    mov esi, apreg.CP_PERFMON_CNTL
+    xor edx, edx
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+    ret
+
 // gpuperf_pm4_spm_start(rdi=AmdPm4Stream*, rsi=spm_ring_va, edx=spm_ring_bytes, ecx=sample_interval, r8d=is_compute) -> rax
-// Ports Mesa 26.x src/amd/common/ac_spm.c:ac_emit_spm_setup + ac_emit_spm_start for GFX10.3.
-// Programs 1 global muxsel line (32 bytes/sample): 64-bit GPU timestamp + 12x 16-bit counter slots.
+// Ports Mesa 26.x src/amd/common/ac_spm.c:ac_emit_spm_setup (lines 2079-2133) +
+// ac_emit_spm_start (lines 2136-2148) + radv_sqtt.c:radv_begin_sqtt (lines 551-575) for GFX10.3.
+// Precondition (enforced by live.asm): AMDGPU_VM_OP_RESERVE_VMID succeeded on the submitting VM
+// so Linux amdgpu_vmid_grab_reserved() sets job->spm_update_needed=true and
+// gfx_v10_0_update_spm_vmid() programs RLC_SPM_MC_CNTL.RLC_SPM_VMID = job->vmid.
+// User PM4 NEVER writes RLC_SPM_MC_CNTL (matching Mesa ac_spm.c).
 gpuperf_pm4_spm_start:
     push rbx
     push r12
@@ -660,20 +773,51 @@ gpuperf_pm4_spm_start:
     mov r14d, ecx
     mov r15d, r8d
 
-    // Inhibit clockgating (do not reset discrete PERFMON_STATE if already counting)
+    // Validate ring alignment & sample_interval (Mesa ac_spm.c:2084-2086)
+    test r12, r12
+    jz .spm_fail
+    test r12d, gpabi.SPM_RING_BASE_ALIGN - 1
+    jnz .spm_fail
+    cmp r13d, 64
+    jb .spm_fail
+    test r13d, gpabi.SPM_RING_BASE_ALIGN - 1
+    jnz .spm_fail
+    cmp r14d, 32
+    jb .spm_fail
+
+    // 1. Wait for idle before configuring SPM (Mesa radv_sqtt.c:552)
+    mov rdi, rbx
+    mov esi, r15d
+    call gpuperf_pm4_wait_for_idle
+    test rax, rax
+    js .spm_fail
+
+    // 2. Inhibit clockgating (Mesa ac_cmdbuf_cp.c:615)
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     mov edx, 1
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
-    // RLC_SPM_PERFMON_CNTL = (interval << 16) | ring_mode(0)
+    // 3. Reset SPM & perfmon BEFORE programming ring base/size/muxsel (Mesa radv_sqtt.c:561)
+    mov rdi, rbx
+    call gpuperf_pm4_spm_reset
+    test rax, rax
+    js .spm_fail
+
+    // 4. Enable all shader stages (Mesa radv_sqtt.c:564 ac_pc_emit_shaders)
+    mov rdi, rbx
+    mov esi, apreg.SQ_PERFCOUNTER_CTRL
+    mov edx, 0x7f
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    // 5. RLC_SPM_PERFMON_CNTL = (interval << 16) | ring_mode(0) (Mesa ac_spm.c:2091-2093)
     mov edx, r14d
     shl edx, 16
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_CNTL
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
-    // RING_BASE_LO, RING_BASE_HI, RING_SIZE
+    // 6. RING_BASE_LO, RING_BASE_HI, RING_SIZE (Mesa ac_spm.c:2094-2097)
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_PERFMON_RING_BASE_LO
     mov edx, r12d
@@ -690,7 +834,7 @@ gpuperf_pm4_spm_start:
     mov edx, r13d
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
-    // ACCUM_MODE=0, SEGMENT_SIZE=0, SE3TO0=0, GLB_SEGMENT_SIZE=(total=1 | global=1<<8)
+    // 7. ACCUM_MODE=0, SEGMENT_SIZE=0, SE3TO0=0, GLB_SEGMENT_SIZE=(total=1 | global=1<<8) (Mesa ac_spm.c:2105-2123)
     mov rdi, rbx
     mov esi, apreg.RLC_SPM_ACCUM_MODE
     xor edx, edx
@@ -708,7 +852,7 @@ gpuperf_pm4_spm_start:
     mov edx, 0x0101
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
-    // Upload 1 global muxsel line (8 dwords) via WRITE_DATA(NO_INCR) to RLC_SPM_GLOBAL_MUXSEL_DATA
+    // 8. Upload 1 global muxsel line (8 dwords) via WRITE_DATA(NO_INCR) to RLC_SPM_GLOBAL_MUXSEL_DATA (Mesa ac_spm.c:1958-1976)
     mov rdi, rbx
     mov esi, apreg.GRBM_GFX_INDEX
     mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
@@ -750,10 +894,10 @@ gpuperf_pm4_spm_start:
     dec r14d
     jnz .spm_z
 
-    // Start SPM: CP_PERFMON_CNTL = PERFMON_START(1) | SPM_START(1 << 4)
+    // 9. Start SPM: CP_PERFMON_CNTL = PERFMON_START(1) | SPM_START(1 << 4) + windowed enable (Mesa ac_spm.c:2141-2147)
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
-    mov edx, gpabi.CP_PERFMON_START | (1 << 4)
+    mov edx, gpabi.CP_PERFMON_START | gpabi.CP_PERFMON_SPM_START
     call apm4.amd_pm4_emit_set_uconfig_reg1
     mov rdi, rbx
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
@@ -778,27 +922,171 @@ gpuperf_pm4_spm_start:
     ret
 
 // gpuperf_pm4_spm_stop(rdi=AmdPm4Stream*, esi=is_compute) -> rax
+// Ports Mesa 26.x ac_spm.c:ac_emit_spm_stop (lines 2151-2165) + ac_emit_spm_reset (lines 2168-2175)
+// + radv_sqtt.c:radv_end_sqtt (lines 634-651): wait idle -> disable windowed -> SPM_STOP ->
+// SPM_RESET (CP_PERFMON_CNTL=0) -> zero RING_SIZE -> restore clockgating.
 gpuperf_pm4_spm_stop:
     push rbx
     push r12
     mov rbx, rdi
     mov r12d, esi
 
+    // 1. Wait for idle before stopping SPM (Mesa radv_sqtt.c:634)
+    mov rdi, rbx
+    mov esi, r12d
+    call gpuperf_pm4_wait_for_idle
+    test rax, rax
+    js .spms_fail
+
+    // 2. Disable windowed performance counters (Mesa ac_spm.c:2155)
     mov rdi, rbx
     mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
     xor edx, edx
     mov ecx, r12d
     call apm4.amd_pm4_emit_set_sh_reg1
+
+    // 3. Stop SPM counters (Mesa ac_spm.c:2159-2163)
     mov rdi, rbx
     mov esi, apreg.CP_PERFMON_CNTL
-    mov edx, gpabi.CP_PERFMON_START | (2 << 4) // keep discrete counting, SPM_STOP
+    mov edx, gpabi.CP_PERFMON_SPM_STOP
     call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    // 4. Reset SPM & perfmon state to DISABLE_AND_RESET (Mesa ac_spm.c:2168-2175, radv_sqtt.c:645)
+    mov rdi, rbx
+    call gpuperf_pm4_spm_reset
+    test rax, rax
+    js .spms_fail
+
+    // 5. Disarm ring size so RLC cannot DMA-write after teardown
+    mov rdi, rbx
+    mov esi, apreg.RLC_SPM_PERFMON_RING_SIZE
+    xor edx, edx
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    // 6. Re-enable clockgating (Mesa ac_cmdbuf_cp.c:615)
     mov rdi, rbx
     mov esi, apreg.RLC_PERFMON_CLK_CNTL
     xor edx, edx
     call apm4.amd_pm4_emit_set_uconfig_reg1
 
     xor eax, eax
+    pop r12
+    pop rbx
+    ret
+.spms_fail:
+    mov rax, -1
+    pop r12
+    pop rbx
+    ret
+
+// gpuperf_pm4_emergency_teardown(rdi=AmdPm4Stream*, esi=is_compute) -> rax=0 ok, -1 err
+// Idempotent stop-all PM4 sequence for signal handlers and error-exit teardown:
+// stops & resets SPM, disarms RLC_SPM_PERFMON_RING_SIZE, stops & drains SQTT (CTRL_OFF + BUSY==0),
+// restores GRBM_GFX_INDEX, SPI_CONFIG_CNTL, RLC_PERFMON_CLK_CNTL, and flushes idle.
+gpuperf_pm4_emergency_teardown:
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov r12d, esi
+
+    // 1. Wait for idle
+    mov rdi, rbx
+    mov esi, r12d
+    call gpuperf_pm4_wait_for_idle
+    test rax, rax
+    js .et_fail
+
+    // 2. Stop & reset SPM + windowed counters + disarm ring size
+    mov rdi, rbx
+    mov esi, apreg.COMPUTE_PERFCOUNT_ENABLE
+    xor edx, edx
+    mov ecx, r12d
+    call apm4.amd_pm4_emit_set_sh_reg1
+
+    mov rdi, rbx
+    mov esi, apreg.CP_PERFMON_CNTL
+    mov edx, gpabi.CP_PERFMON_SPM_STOP
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    mov rdi, rbx
+    call gpuperf_pm4_spm_reset
+
+    mov rdi, rbx
+    mov esi, apreg.RLC_SPM_PERFMON_RING_SIZE
+    xor edx, edx
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    // 3. Stop & drain SQTT (do not poll FINISH_DONE in emergency path in case SQTT wasn't started)
+    test r12d, r12d
+    jz .et_gfx_sqtt
+    mov rdi, rbx
+    mov esi, apreg.COMPUTE_THREAD_TRACE_ENABLE
+    xor edx, edx
+    mov ecx, 1
+    call apm4.amd_pm4_emit_set_sh_reg1
+    jmp .et_sqtt_fin
+.et_gfx_sqtt:
+    mov rdi, rbx
+    mov esi, gpabi.PM4_EV_THREAD_TRACE_STOP
+    xor edx, edx
+    xor ecx, ecx
+    call apm4.amd_pm4_emit_event_write
+.et_sqtt_fin:
+    mov rdi, rbx
+    mov esi, gpabi.PM4_EV_THREAD_TRACE_FINISH
+    xor edx, edx
+    xor ecx, ecx
+    call apm4.amd_pm4_emit_event_write
+
+    mov rdi, rbx
+    mov esi, apreg.GRBM_GFX_INDEX
+    mov edx, 0x40000000
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    mov rdi, rbx
+    mov esi, gpabi.PM4_COPY_DATA_SRC_IMM | (gpabi.PM4_COPY_DATA_DST_PERF << 8)
+    mov edx, gpabi.SQTT_GFX103_CTRL_OFF
+    mov ecx, apreg.SQ_THREAD_TRACE_CTRL >> 2
+    xor r8d, r8d
+    call _gp_emit_copy_data
+
+    mov rdi, rbx
+    mov esi, gpabi.PM4_WAIT_REG_MEM_EQ
+    mov edx, apreg.SQ_THREAD_TRACE_STATUS
+    xor ecx, ecx
+    mov r8d, apreg.SQ_THREAD_TRACE_STATUS_BUSY_MASK
+    call _gp_emit_wait_reg_mem
+    test rax, rax
+    js .et_fail
+
+    // 4. Restore global broadcast, SPI_CONFIG_CNTL, RLC_PERFMON_CLK_CNTL, and flush idle
+    mov rdi, rbx
+    mov esi, apreg.GRBM_GFX_INDEX
+    mov edx, gpabi.GRBM_GFX_INDEX_BROADCAST
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    mov rdi, rbx
+    mov esi, apreg.SPI_CONFIG_CNTL
+    mov edx, gpabi.SPI_CONFIG_CNTL_SQTT_OFF
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    mov rdi, rbx
+    mov esi, apreg.RLC_PERFMON_CLK_CNTL
+    xor edx, edx
+    call apm4.amd_pm4_emit_set_uconfig_reg1
+
+    mov rdi, rbx
+    mov esi, r12d
+    call gpuperf_pm4_wait_for_idle
+    test rax, rax
+    js .et_fail
+
+    xor eax, eax
+    pop r12
+    pop rbx
+    ret
+.et_fail:
+    mov rax, -1
     pop r12
     pop rbx
     ret

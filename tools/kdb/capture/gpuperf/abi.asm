@@ -95,6 +95,17 @@ GPUPERF_SLOT_TA_BUSY        = 11    // TA_PERFCOUNTER0: TA_BUSY
 GPUPERF_SLOT_SPI_BUSY       = 12    // SPI_PERFCOUNTER0: SPI_BUSY
 GPUPERF_SLOT_COUNT          = 13
 
+// ---- Guard Error Codes (issue #4: live SPM/SQTT safety preconditions) ----
+GPUPERF_GUARD_OK              = 0
+GPUPERF_GUARD_ERR_NO_VMID     = -1001   // AMDGPU_VM_OP_RESERVE_VMID not active on submitting VM
+GPUPERF_GUARD_ERR_DISPLAY_GPU = -1002   // Target GPU drives a connected display connector
+GPUPERF_GUARD_ERR_NO_ACK      = -1003   // Missing KDB_GPU_PROFILING_ACK=issue-4-fixed
+GPUPERF_GUARD_ERR_SYSFS_FAIL  = -1004   // Cannot verify display state in sysfs (fail-closed)
+
+// ---- Alignment Constants (Mesa ac_spm.h / ac_sqtt.h) ----
+SPM_RING_BASE_ALIGN           = 32      // AC_SPM_RING_BASE_ALIGN
+SQTT_BUF_ALIGN                = 4096    // 1 << SQTT_BUFFER_ALIGN_SHIFT (12)
+
 // ---- PM4 Constants for Perf / SQTT / SPM ----
 PM4_COPY_DATA_SRC_REG       = 0
 PM4_COPY_DATA_SRC_MEM       = 1
@@ -108,6 +119,9 @@ PM4_COPY_DATA_DST_MEM       = 5
 PM4_COPY_DATA_COUNT_64      = 1 << 16
 PM4_COPY_DATA_WR_CONFIRM    = 1 << 20
 
+PM4_EV_CS_PARTIAL_FLUSH     = 0x07
+PM4_EV_PS_PARTIAL_FLUSH     = 0x10
+PM4_EV_INDEX_PARTIAL_FLUSH  = 4
 PM4_EV_PERFCOUNTER_START    = 0x17
 PM4_EV_PERFCOUNTER_STOP     = 0x18
 PM4_EV_PERFCOUNTER_SAMPLE   = 0x1b
@@ -122,6 +136,9 @@ GRBM_GFX_INDEX_BROADCAST    = 0xe0000000    // SE_BCAST | INST_BCAST | SA_BCAST
 CP_PERFMON_DISABLE_RESET    = 0
 CP_PERFMON_START            = 1
 CP_PERFMON_STOP_SAMPLE      = 2 | (1 << 10) // STOP_COUNTING | PERFMON_SAMPLE_ENABLE
+CP_PERFMON_SPM_RESET        = 0
+CP_PERFMON_SPM_START        = 1 << 4        // STRM_PERFMON_STATE_START_COUNTING
+CP_PERFMON_SPM_STOP         = 2 << 4        // STRM_PERFMON_STATE_STOP_COUNTING
 
 // SQTT CTRL value for GFX10.3 (Mesa ac_sqtt.c:ac_sqtt_get_ctrl)
 // MODE=1, HIWATER=5<<6, REG_STALL_EN=1<<9, SPI_STALL_EN=1<<10, SQ_STALL_EN=1<<11,
