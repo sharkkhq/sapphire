@@ -7040,12 +7040,13 @@ _live_rec_start:
 
     // Discover tracked writable pages + snapshot initial GP regs + xstate + keyframe 0
     mov edi, dword [rbx + aud.AuditState.pid]
-    mov rsi, qword [rbx + aud.AuditState.page_tmp]
-    mov edx, 8192
-    mov rcx, rbx
+    lea rsi, [rbx + aud.AuditState.tracked_pages]
+    mov edx, sch.KDBR_MAX_TRACKED_PAGES
+    mov rcx, qword [rbx + aud.AuditState.page_tmp]
     call aud.audit_read_maps
+    mov dword [rbx + aud.AuditState.tracked_cnt], eax
 
-    lea rdi, [g_ctx]
+    mov edi, dword [rbx + aud.AuditState.pid]
     lea rsi, [rbx + aud.AuditState.regs_prev]
     call ptc.get_regs
 
@@ -7092,7 +7093,7 @@ _live_rec_step:
     lea rbx, [g_audit_arena]
 
     // Snapshot pre-step regs from g_ctx
-    lea rdi, [g_ctx]
+    mov edi, dword [rbx + aud.AuditState.pid]
     lea rsi, [rbx + aud.AuditState.regs_prev]
     call ptc.get_regs
 
@@ -7153,7 +7154,7 @@ _live_rec_step:
     mov qword [rsp + 168], rax      // stop_reason
 
     // Copy post-step regs
-    lea rdi, [g_ctx]
+    mov edi, dword [rbx + aud.AuditState.pid]
     lea rsi, [rbx + aud.AuditState.regs_curr]
     call ptc.get_regs
 
@@ -7241,13 +7242,15 @@ _live_rec_step:
     mov esi, ev.KtrEvent.SIZE
     call mem.zero
     mov word [rsp + ev.KtrEvent.kind], ev.EVT_MEM_ACCESS
-    mov word [rsp + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_RETIRED | ev.EVID_MEM_WRITE
+    mov word [rsp + ev.KtrEvent.evidence_flags], ev.EVID_OBSERVED | ev.EVID_COMPLETED | ev.EVID_MEM_WRITE
     mov dword [rsp + ev.KtrEvent.source_id], sch.KDBR_SRC_AUDIT
     mov rax, qword [rbx + aud.AuditState.next_seq]
     mov qword [rsp + ev.KtrEvent.source_seq], rax
     inc qword [rbx + aud.AuditState.next_seq]
     mov rax, qword [rbx + aud.AuditState.step_idx]
     mov qword [rsp + ev.KtrEvent.local_tick], rax
+    shl rax, 32
+    or rax, r15                     // low32 = write size in bytes, high32 = step_idx
     mov qword [rsp + ev.KtrEvent.aux], rax
     mov eax, dword [rbx + aud.AuditState.pid]
     mov dword [rsp + ev.KtrEvent.actor_id], eax
@@ -7722,8 +7725,8 @@ cmd_last_write:
     jz .lw_err
     lea rdi, [g_rev_sess + ctrl.RevSession.rev_ctx]
     lea rsi, [g_rev_sess + ctrl.RevSession.kidx_rdr]
-    mov rdx, qword [g_rev_sess + ctrl.RevSession.ev_buf]
-    mov rcx, rax                    // addr
+    mov rdx, rax                    // target_addr
+    mov rcx, qword [g_rev_sess + ctrl.RevSession.ev_buf]
     mov r8, rsp                     // out_event_64 (KtrEvent*)
     lea r9, [rsp + 64]              // out_step_u64*
     call rev.rev_last_write
@@ -9244,8 +9247,8 @@ s_lw_nf:          byte "LAST_WRITE_NOT_FOUND", 10, 0
 s_goto_ok:        byte "GOTO_OK step=", 0
 s_when_ok:        byte "WHEN step=", 0
 s_u_slash:        byte "/", 0
-s_sp_pc:          byte " pc=0x", 0
-s_sp_val:         byte " val=0x", 0
+s_sp_pc:          byte " pc=", 0
+s_sp_val:         byte " val=", 0
 s_verify_ok:      byte "VERIFY_OK steps=", 0
 s_verify_fail:    byte "VERIFY_FAIL", 10, 0
 s_no_rev_trace:   byte "no recorded trace (use 'record start' / 'open <ktr>' or RSP rr=replay)", 10, 0
