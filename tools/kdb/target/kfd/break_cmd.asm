@@ -834,6 +834,8 @@ if_arch x86_64
             mov r14d, eax
         .do_wait_ev:
             mov rdi, rbx
+            call ktrap.kfd_trap_enable_all_exceptions
+            mov rdi, rbx
             mov esi, r14d
             lea rdx, [rsp + frame.ev_mask]
             lea rcx, [rsp + frame.ev_gpu]
@@ -1079,6 +1081,11 @@ if_arch x86_64
             lea rsi, [rbx + kfd.KfdSession.waves + rax]
             mov edi, dword [rbx + kfd.KfdSession.pid]
             mov edx, ktrap.KFD_WAVE_STATE_RUN
+            mov rax, [rsp + frame.bp_tbl]
+            cmp dword [rax + kbrk.KfdGpuBpTable.watch_count], 0
+            je .cont_nw
+            or edx, ktrap.KFD_WAVE_STATE_FLAG_WATCH_EN
+        .cont_nw:
             mov rcx, qword [rsp + frame.stop_info + ktrap.KfdWaveStopInfo.effective_pc]
             xor r8d, r8d
             cmp rcx, qword [rsi + kabi.KfdWaveInfo.pc]
@@ -1168,6 +1175,8 @@ if_arch x86_64
             call ktrap.kfd_trap_set_watch
             test rax, rax
             js .err_errno
+            mov rax, [rsp + frame.bp_tbl]
+            inc dword [rax + kbrk.KfdGpuBpTable.watch_count]
 
             lea rdi, [rel s_watch_ok]
             call io.write_cstr
@@ -1202,6 +1211,11 @@ if_arch x86_64
             call ktrap.kfd_trap_clear_watch
             test rax, rax
             js .err_errno
+            mov rax, [rsp + frame.bp_tbl]
+            cmp dword [rax + kbrk.KfdGpuBpTable.watch_count], 0
+            je .unw_pr
+            dec dword [rax + kbrk.KfdGpuBpTable.watch_count]
+        .unw_pr:
 
             lea rdi, [rel s_unwatch_ok]
             call io.write_cstr

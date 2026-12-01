@@ -223,7 +223,7 @@ def send_cmd(dbg, cmd):
     dbg.stdin.write((cmd + "\n").encode())
     dbg.stdin.flush()
 
-def read_until(dbg, needle, timeout_s=5.0):
+def read_until(dbg, needle, timeout_s=5.0, need_nl=False):
     buf = ""
     t0 = time.monotonic()
     while time.monotonic() - t0 < timeout_s:
@@ -233,27 +233,30 @@ def read_until(dbg, needle, timeout_s=5.0):
             if not chunk:
                 break
             buf += chunk
-            if needle in buf:
-                return buf
+            idx = buf.find(needle)
+            if idx != -1:
+                if not need_nl or "\n" in buf[idx:]:
+                    return buf
     return buf
 
 # ---- Live Scenario A: Software breakpoint + regs + 3x single-step + continue ----
 print("--- Live Scenario A: Software Breakpoint + Regs + 3x Single-Step + Continue (gfx1036) ---")
 def scen_a(inf, dbg, info):
-    # Patch BP at shader + 8 (third instruction, well before store32 out[0])
+    # Patch BP at shader + 8 (v_mov_b32_e32 v4, s8 — before ALU add and store32 out[0])
     bp_va = info["shader"] + 8
     send_cmd(dbg, f"attach {info['pid']}")
     send_cmd(dbg, f"gpu attach {info['pid']}")
     send_cmd(dbg, "gpu events")
-    send_cmd(dbg, f"gpu shader sh_break_add {hex(info['shader'])}")
+    send_cmd(dbg, f"gpu shader kfd_gpubreak_fixture.sh_break_add {hex(info['shader'])}")
     send_cmd(dbg, f"gbreak set {hex(bp_va)} 1")
-    out1 = read_until(dbg, "gbreak: set id=1", timeout_s=5.0)
+    out1 = read_until(dbg, "gbreak: set id=1", timeout_s=5.0, need_nl=True)
     print(out1.strip())
     assert "gbreak: set id=1" in out1, f"failed to set BP: {out1}"
+    assert "gpu: shader id=0" in out1, f"shader provenance not mapped: {out1}"
 
     # Release tracee CPU so it can receive GO byte and ring GPU doorbell
     send_cmd(dbg, "gbreak release")
-    out_rel = read_until(dbg, "gbreak: released cpu", timeout_s=4.0)
+    out_rel = read_until(dbg, "gbreak: released cpu", timeout_s=4.0, need_nl=True)
     assert "gbreak: released cpu" in out_rel, f"release failed: {out_rel}"
 
     # Tell fixture to ring GPU doorbell
@@ -262,34 +265,38 @@ def scen_a(inf, dbg, info):
 
     # Wait for EC_QUEUE_WAVE_TRAP (0x2) on debug pipe, then pause CPU, suspend queue, inspect wave
     send_cmd(dbg, "gbreak wait-ev 4000")
-    out_ev = read_until(dbg, "gbreak: event mask=", timeout_s=5.0)
+    out_ev = read_until(dbg, "gbreak: event mask=", timeout_s=5.0, need_nl=True)
     print(out_ev.strip())
-    assert "gbreak: event mask=" in out_ev, f"did not hit BP trap event: {out_ev}"
+    assert "gbreak: event mask=0x0000000000000002" in out_ev, f"did not hit BP trap event: {out_ev}"
 
     send_cmd(dbg, "gbreak pause")
-    read_until(dbg, "gbreak: paused cpu", timeout_s=4.0)
+    read_until(dbg, "gbreak: paused cpu", timeout_s=4.0, need_nl=True)
     send_cmd(dbg, "gpu suspend")
     send_cmd(dbg, "gpu waves")
     send_cmd(dbg, "gbreak status 0")
     send_cmd(dbg, "gpu wave 0 regs")
-    out_hit = read_until(dbg, "v3[0]=", timeout_s=5.0)
+    out_hit = read_until(dbg, "v3[0]=", timeout_s=5.0, need_nl=True)
     print(out_hit.strip())
     assert "reason=BREAKPOINT" in out_hit, f"expected BREAKPOINT stop reason: {out_hit}"
+    assert "kfd_gpubreak_fixture.asm:" in out_hit, f"missing .kdbg source provenance: {out_hit}"
     m_pc0 = re.search(r"gbreak: wave 0 pc=(0x[0-9a-fA-F]+)", out_hit)
     assert m_pc0, f"missing wave 0 pc: {out_hit}"
     pc0 = int(m_pc0.group(1), 16)
     assert pc0 == bp_va, f"expected effective_pc={hex(bp_va)}, got {hex(pc0)}"
 
-    # Single-step 3 instructions, verifying PC advances on each step
+    # Single-step 3 instructions, verifying PC advances by 4B each step and matches decoded ISA
+    exp_insns = ["v_mov_b32_e32 v5, s9", "v_add_nc_u32_e32 v6, v4, v5", "v_add_nc_u32_e32 v7, v6, v6"]
     pcs = [pc0]
-    for step_i in range(1, 4):
+    for step_i, exp_insn in enumerate(exp_insns, 1):
         send_cmd(dbg, "gbreak step 0")
-        out_st = read_until(dbg, f"gbreak: wave 0 pc=", timeout_s=5.0)
+        out_st = read_until(dbg, "gbreak: wave 0 pc=", timeout_s=5.0, need_nl=True)
         print(f"[step {step_i}] " + out_st.strip())
+        assert "reason=SINGLE_STEP" in out_st, f"step {step_i} missing SINGLE_STEP: {out_st}"
+        assert exp_insn in out_st, f"step {step_i} expected insn {exp_insn!r}: {out_st}"
         m_pcs = re.findall(r"gbreak: wave 0 pc=(0x[0-9a-fA-F]+)", out_st)
         assert m_pcs, f"step {step_i} missing pc: {out_st}"
         pc_next = int(m_pcs[-1], 16)
-        assert pc_next > pcs[-1], f"step {step_i} PC did not advance: {hex(pcs[-1])} -> {hex(pc_next)}"
+        assert pc_next == pcs[-1] + 4, f"step {step_i} PC expected {hex(pcs[-1]+4)}, got {hex(pc_next)}"
         pcs.append(pc_next)
 
     # Delete breakpoint, continue wave to completion, release CPU, detach cleanly
@@ -298,14 +305,14 @@ def scen_a(inf, dbg, info):
     send_cmd(dbg, "gbreak release")
     send_cmd(dbg, "gpu detach")
     send_cmd(dbg, "quit")
-    out_end = read_until(dbg, "gpu: detached", timeout_s=5.0)
+    out_end = read_until(dbg, "gpu: detached", timeout_s=5.0, need_nl=True)
     print(out_end.strip())
     return pcs
 
 info_a, pcs_a, inf_a = run_kdb_session("break", scen_a)
 done_a, _ = wait_line(inf_a, "GPUBREAK_DONE ", timeout_s=5.0)
 print("Scenario A fixture output:", done_a)
-assert "out0=0x00000054" in done_a and "out4=0x444f4e45" in done_a, f"wrong shader output after BP+step+cont: {done_a}"
+assert "out0=00000054" in done_a and "out4=444f4e45" in done_a, f"wrong shader output after BP+step+cont: {done_a}"
 print(f"[PASS] Live Scenario A: BP hit at {hex(pcs_a[0])}, 3x single-step -> {[hex(p) for p in pcs_a[1:]]}, output verified (0x54, DONE)")
 
 # ---- Live Scenario B: Hardware Address Watchpoint on Buffer Store ----
@@ -314,45 +321,58 @@ def scen_b(inf, dbg, info):
     send_cmd(dbg, f"attach {info['pid']}")
     send_cmd(dbg, f"gpu attach {info['pid']}")
     send_cmd(dbg, "gpu events")
-    send_cmd(dbg, f"gbreak watch {info['gpu']} {hex(info['out'])} 0 write")
-    out_w = read_until(dbg, "gbreak: watch set id=", timeout_s=5.0)
+    send_cmd(dbg, f"gpu shader kfd_gpubreak_fixture.sh_break_add {hex(info['shader'])}")
+    # Halt wave at entry BP so we can install TCP_WATCH0 + set MODE.EXCP_EN.ADDR_WATCH (bit 19)
+    # on the resident wave (on gfx1036 Linux 7.2.15, SPI_GDBG_TRAP_MASK does not persist across GFXOFF)
+    send_cmd(dbg, f"gbreak set {hex(info['shader'] + 8)} 1")
+    read_until(dbg, "gbreak: set id=1", timeout_s=5.0, need_nl=True)
+
+    send_cmd(dbg, "gbreak release")
+    read_until(dbg, "gbreak: released cpu", timeout_s=4.0, need_nl=True)
+    inf.stdin.write(b"G")
+    inf.stdin.flush()
+
+    send_cmd(dbg, "gbreak wait-ev 4000")
+    read_until(dbg, "gbreak: event mask=", timeout_s=5.0, need_nl=True)
+    send_cmd(dbg, "gbreak pause")
+    read_until(dbg, "gbreak: paused cpu", timeout_s=4.0, need_nl=True)
+    send_cmd(dbg, "gpu suspend")
+    send_cmd(dbg, "gpu waves")
+    send_cmd(dbg, f"gbreak watch {info['gpu']} {hex(info['out'])} 0xffffff80 write")
+    out_w = read_until(dbg, "gbreak: watch set id=", timeout_s=5.0, need_nl=True)
     print(out_w.strip())
     m_wid = re.search(r"gbreak: watch set id=(\d+)", out_w)
     assert m_wid, f"watch set failed: {out_w}"
     wid = int(m_wid.group(1))
 
-    send_cmd(dbg, "gbreak release")
-    read_until(dbg, "gbreak: released cpu", timeout_s=4.0)
-    inf.stdin.write(b"G")
-    inf.stdin.flush()
-
+    send_cmd(dbg, "gbreak del 1")
+    send_cmd(dbg, "gbreak cont 0")
     send_cmd(dbg, "gbreak wait-ev 4000")
-    out_ev = read_until(dbg, "gbreak: event mask=", timeout_s=5.0)
+    out_ev = read_until(dbg, "gbreak: event mask=", timeout_s=5.0, need_nl=True)
     print(out_ev.strip())
-    assert "gbreak: event mask=" in out_ev, f"watchpoint did not fire: {out_ev}"
+    assert "gbreak: event mask=0x0000000000000002" in out_ev, f"watchpoint did not fire: {out_ev}"
 
-    send_cmd(dbg, "gbreak pause")
-    read_until(dbg, "gbreak: paused cpu", timeout_s=4.0)
     send_cmd(dbg, "gpu suspend")
     send_cmd(dbg, "gpu waves")
     send_cmd(dbg, "gbreak status 0")
-    out_st = read_until(dbg, "gbreak: wave 0 pc=", timeout_s=5.0)
+    out_st = read_until(dbg, "gbreak: wave 0 pc=", timeout_s=5.0, need_nl=True)
     print(out_st.strip())
-    assert "WATCHPOINT" in out_st, f"expected WATCHPOINT stop reason: {out_st}"
+    assert "reason=WATCHPOINT" in out_st, f"expected WATCHPOINT stop reason: {out_st}"
+    assert "trapsts=40000080" in out_st, f"expected TRAPSTS.ADDR_WATCH0 (0x80): {out_st}"
 
     send_cmd(dbg, f"gbreak unwatch {info['gpu']} {wid}")
     send_cmd(dbg, "gbreak cont 0")
     send_cmd(dbg, "gbreak release")
     send_cmd(dbg, "gpu detach")
     send_cmd(dbg, "quit")
-    read_until(dbg, "gpu: detached", timeout_s=5.0)
+    read_until(dbg, "gpu: detached", timeout_s=5.0, need_nl=True)
     return out_st
 
 info_b, out_b, inf_b = run_kdb_session("watch", scen_b)
 done_b, _ = wait_line(inf_b, "GPUBREAK_DONE ", timeout_s=5.0)
 print("Scenario B fixture output:", done_b)
-assert "out0=0x00000054" in done_b and "out4=0x444f4e45" in done_b, f"wrong output after watchpoint: {done_b}"
-print("[PASS] Live Scenario B: Hardware address watchpoint hit, cleared, continued to completion")
+assert "out0=00000054" in done_b and "out4=444f4e45" in done_b, f"wrong output after watchpoint: {done_b}"
+print("[PASS] Live Scenario B: Hardware address watchpoint hit (TRAPSTS.ADDR_WATCH0=1), cleared, continued to completion")
 
 # ---- Live Scenario C: Deliberate Out-of-Bounds Store -> Memory Violation ----
 print("--- Live Scenario C: Deliberate Out-of-Bounds Store -> Memory Violation (gfx1036) ---")
@@ -360,32 +380,37 @@ def scen_c(inf, dbg, info):
     send_cmd(dbg, f"attach {info['pid']}")
     send_cmd(dbg, f"gpu attach {info['pid']}")
     send_cmd(dbg, "gpu events")
+    send_cmd(dbg, f"gpu shader kfd_gpubreak_fixture.sh_memviol {hex(info['shader'])}")
     send_cmd(dbg, "gbreak release")
-    read_until(dbg, "gbreak: released cpu", timeout_s=4.0)
+    read_until(dbg, "gbreak: released cpu", timeout_s=4.0, need_nl=True)
     inf.stdin.write(b"G")
     inf.stdin.flush()
 
     send_cmd(dbg, "gbreak wait-ev 4000")
-    out_ev = read_until(dbg, "gbreak: event mask=", timeout_s=5.0)
+    out_ev = read_until(dbg, "gbreak: event mask=", timeout_s=5.0, need_nl=True)
     print(out_ev.strip())
-    assert "gbreak: event mask=" in out_ev, f"memory violation event not received: {out_ev}"
+    assert "gbreak: event mask=0x0000000000000020" in out_ev or "gbreak: event mask=0x0000000100000000" in out_ev, f"memory violation event not received: {out_ev}"
 
     send_cmd(dbg, "gbreak pause")
-    read_until(dbg, "gbreak: paused cpu", timeout_s=4.0)
+    read_until(dbg, "gbreak: paused cpu", timeout_s=4.0, need_nl=True)
     send_cmd(dbg, "gpu suspend")
     send_cmd(dbg, "gpu waves")
     send_cmd(dbg, "gbreak status 0")
-    out_st = read_until(dbg, "gbreak: wave 0 pc=", timeout_s=5.0)
+    out_st = read_until(dbg, "gbreak: wave 0 pc=", timeout_s=5.0, need_nl=True)
     print(out_st.strip())
 
+    send_cmd(dbg, "gbreak release")
     send_cmd(dbg, "gpu detach")
     send_cmd(dbg, "quit")
-    read_until(dbg, "gpu: detached", timeout_s=5.0)
+    read_until(dbg, "gpu: detached", timeout_s=5.0, need_nl=True)
+    # Wave halted on MEM_VIOL so fence never completes; ask fixture to exit cleanly via SIGTERM
+    if inf.poll() is None:
+        inf.send_signal(signal.SIGTERM)
     return out_ev + "\n" + out_st
 
 info_c, out_c, inf_c = run_kdb_session("memviol", scen_c)
-assert ("0x0000000100000000" in out_c or "0x0000000000000010" in out_c or "0x0000000000000020" in out_c or "MEM_VIOL" in out_c), f"expected memory violation mask/reason: {out_c}"
-print("[PASS] Live Scenario C: Out-of-bounds store reported memory violation cleanly")
+assert "reason=MEM_VIOL" in out_c and "kfd_gpubreak_fixture.asm:" in out_c, f"expected MEM_VIOL + source provenance: {out_c}"
+print("[PASS] Live Scenario C: Out-of-bounds store reported MEM_VIOL with exact PC and .kdbg source provenance")
 PY
     pass=$((pass + 1))
 fi

@@ -41,7 +41,7 @@ shader compute sh_break_add, local=(1, 1, 1)
     uniform u_b  @ 1
 
     let va @ v0, vb @ v1, vc @ v2, vd @ v3
-    let off0 @ v4, off4 @ v5, vtag @ v6
+    let off0 @ v4, off4 @ v5, vtag @ v6, vtmp @ v7
 
     off0 = 0
     off4 = 4
@@ -50,6 +50,7 @@ shader compute sh_break_add, local=(1, 1, 1)
     vc   = va + vb
     vd   = vc + vc
     store32 out[off0], vd
+    vtmp = load32 out[off0]
     vtag = 0x444F4E45
     store32 out[off4], vtag
     end_shader
@@ -63,6 +64,7 @@ shader compute sh_memviol, local=(1, 1, 1)
     off0 = 0
     val  = 0xBAD00BAD
     store32 bad[off0], val
+    val  = load32 bad[off0]
     end_shader
 end
 

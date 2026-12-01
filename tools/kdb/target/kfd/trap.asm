@@ -56,9 +56,11 @@ KFD_WATCH_MODE_ATOMIC  = 2
 KFD_WATCH_MODE_ALL     = 3
 
 // ---- Wave Control States ----
-KFD_WAVE_STATE_STOP        = 0
-KFD_WAVE_STATE_RUN         = 1
-KFD_WAVE_STATE_SINGLE_STEP = 2
+KFD_WAVE_STATE_STOP          = 0
+KFD_WAVE_STATE_RUN           = 1
+KFD_WAVE_STATE_SINGLE_STEP   = 2
+KFD_WAVE_STATE_MASK          = 0xFF
+KFD_WAVE_STATE_FLAG_WATCH_EN = 0x100    // OR MODE.EXCP_EN.ADDR_WATCH (bit 19) on resume
 
 // ---- Stop Reason Bitmask (KfdWaveStopInfo.reason) ----
 KFD_STOP_NONE          = 0
@@ -149,6 +151,14 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 176
+        stack_net 0
+    end
+
+    contract kfd_trap_enable_all_exceptions
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 128
         stack_net 0
     end
 end
@@ -410,11 +420,13 @@ if_arch x86_64
             mov dword [rsp + frame.orig_mode], ecx
             mov r15d, dword [rsp + frame.hw + CWSR_HWREG_TTMP6_OFF]
 
-            test r14d, r14d
+            mov edx, r14d
+            and edx, KFD_WAVE_STATE_MASK
+            test edx, edx
             jz .do_stop
-            cmp r14d, KFD_WAVE_STATE_RUN
+            cmp edx, KFD_WAVE_STATE_RUN
             je .do_run
-            cmp r14d, KFD_WAVE_STATE_SINGLE_STEP
+            cmp edx, KFD_WAVE_STATE_SINGLE_STEP
             je .do_step
             jmp .bad_arg
 
@@ -436,6 +448,10 @@ if_arch x86_64
         .run_noh:
             and r15d, ~(TTMP6_WAVE_STOPPED_MASK | TTMP6_SAVED_HALT_MASK | TTMP6_SAVED_TRAP_ID_MASK)
             and ecx, ~SQ_WAVE_MODE_DEBUG_EN_MASK
+            test r14d, KFD_WAVE_STATE_FLAG_WATCH_EN
+            jz .run_nowatch
+            or ecx, SQ_WAVE_MODE_EXCP_EN_WATCH_MASK
+        .run_nowatch:
             and dword [rsp + frame.hw + kabi.CWSR_HWREG_TRAPSTS], ~SQ_WAVE_TRAPSTS_CLEAR_ON_RESUME
             jmp .apply_pc
 
@@ -447,6 +463,10 @@ if_arch x86_64
         .step_noh:
             and r15d, ~(TTMP6_WAVE_STOPPED_MASK | TTMP6_SAVED_HALT_MASK | TTMP6_SAVED_TRAP_ID_MASK)
             or ecx, SQ_WAVE_MODE_DEBUG_EN_MASK
+            test r14d, KFD_WAVE_STATE_FLAG_WATCH_EN
+            jz .step_nowatch
+            or ecx, SQ_WAVE_MODE_EXCP_EN_WATCH_MASK
+        .step_nowatch:
             and dword [rsp + frame.hw + kabi.CWSR_HWREG_TRAPSTS], ~SQ_WAVE_TRAPSTS_CLEAR_ON_RESUME
 
         .apply_pc:
@@ -568,7 +588,7 @@ if_arch x86_64
             mov dword [r12], r13d
 
         .set_ovr:
-            // Enable MODE.EXCP_EN.ADDR_WATCH for launched waves (best-effort)
+            // Enable MODE.EXCP_EN.ADDR_WATCH for launched waves
             mov rdi, rbx
             xor esi, esi
             mov edx, KFD_DBG_TRAP_MASK_DBG_ADDRESS_WATCH
@@ -576,6 +596,8 @@ if_arch x86_64
             xor r8d, r8d
             xor r9d, r9d
             call kfd.kfd_set_wave_launch_override
+            test rax, rax
+            js .err
             xor eax, eax
             jmp .done
 
@@ -696,6 +718,39 @@ if_arch x86_64
             jmp .done
         .not_att:
             mov rax, -sys.EINVAL
+        .done:
+        end
+        ret
+
+    // kfd_trap_enable_all_exceptions(sess=rdi) -> rax = 0 or -errno
+    // Subscribes to full debug exception mask including APERTURE_VIOL, DEVICE_MEM_VIOL, MATH_ERROR.
+    kfd_trap_enable_all_exceptions:
+        frame save rbx, locals(trap: kabi.KfdDbgTrapArgs), align 16
+            mov rbx, rdi
+            cmp dword [rbx + kfd.KfdSession.attached], 0
+            je .not_att
+
+            mov eax, dword [rbx + kfd.KfdSession.pid]
+            mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.pid], eax
+            mov dword [rsp + frame.trap + kabi.KfdDbgTrapArgs.op], kabi.KFD_IOC_DBG_TRAP_SET_EXCEPTIONS_ENABLED
+            mov rax, kabi.KFD_EC_MASK_DEFAULT | kabi.KFD_EC_MASK_WAVE_MATH_ERROR | kabi.KFD_EC_MASK_WAVE_APERTURE_VIOL | kabi.KFD_EC_MASK_DEVICE_MEM_VIOL
+            mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u0], rax
+            mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u1], 0
+            mov qword [rsp + frame.trap + kabi.KfdDbgTrapArgs.u2_lo], 0
+
+            mov rdi, qword [rbx + kfd.KfdSession.ops]
+            mov esi, dword [rbx + kfd.KfdSession.kfd_fd]
+            mov edx, kabi.AMDKFD_IOC_DBG_TRAP
+            lea rcx, [rsp + frame.trap]
+            call ksys.kfd_vtable_ioctl
+            test rax, rax
+            js .err
+            xor eax, eax
+            jmp .done
+        .not_att:
+            mov rax, -sys.EINVAL
+        .err:
+            mov dword [rbx + kfd.KfdSession.last_errno], eax
         .done:
         end
         ret

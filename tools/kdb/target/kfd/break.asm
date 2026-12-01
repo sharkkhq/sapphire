@@ -57,11 +57,13 @@ end
 assert KfdGpuBp.SIZE == 64
 
 struct KfdGpuBpTable
-    next_id: u32                // +0
-    count:   u32                // +4
-    slots:   KfdGpuBp[KFD_MAX_GPU_BPS] // +8 (2048 bytes)
+    next_id:     u32            // +0
+    count:       u32            // +4
+    watch_count: u32            // +8
+    _pad_t:      u32            // +12
+    slots:       KfdGpuBp[KFD_MAX_GPU_BPS] // +16 (2048 bytes)
 end
-assert KfdGpuBpTable.SIZE == 2056
+assert KfdGpuBpTable.SIZE == 2064
 
 if_arch x86_64
     contract kfd_bp_encode_strap
