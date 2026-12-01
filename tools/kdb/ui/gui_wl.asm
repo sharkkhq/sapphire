@@ -823,7 +823,7 @@ gui_wl_dispatch_one:
         mov ecx, [r12 + rax]        // version
         lea rdi, [r12 + 16]
 
-        // wl_compositor (14 bytes)
+        // wl_compositor (14 bytes) / wp_viewporter (14 bytes)
         cmp r11d, 14
         jne .chk_shm
         lea rsi, [rel gwl_s_comp]
@@ -834,7 +834,7 @@ gui_wl_dispatch_one:
         pop rcx
         pop r10
         test rax, rax
-        jz .chk_vp
+        jz .chk_vp14
         mov [rbx + GuiWlWindow.comp_name], r10d
         cmp ecx, 6
         jbe .cv_ok
@@ -842,6 +842,18 @@ gui_wl_dispatch_one:
     .cv_ok:
         mov [rbx + GuiWlWindow.comp_ver], ecx
         or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_COMP
+        jmp .ok
+    .chk_vp14:
+        lea rdi, [r12 + 16]
+        lea rsi, [rel gwl_s_vp]
+        mov edx, 14
+        push r10
+        call mem.eq
+        pop r10
+        test rax, rax
+        jz .ok
+        mov [rbx + GuiWlWindow.vp_name], r10d
+        or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_VP
         jmp .ok
 
     .chk_shm:
@@ -924,7 +936,7 @@ gui_wl_dispatch_one:
 
     .chk_decor:
         cmp r11d, 27
-        jne .chk_vp
+        jne .chk_fs
         lea rsi, [rel gwl_s_decor]
         mov edx, 27
         push r10
@@ -934,21 +946,6 @@ gui_wl_dispatch_one:
         jz .ok
         mov [rbx + GuiWlWindow.decor_name], r10d
         or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_DECOR
-        jmp .ok
-
-    .chk_vp:
-        // wp_viewporter (14 bytes incl NUL)
-        cmp r11d, 14
-        jne .chk_fs
-        lea rsi, [rel gwl_s_vp]
-        mov edx, 14
-        push r10
-        call mem.eq
-        pop r10
-        test rax, rax
-        jz .ok
-        mov [rbx + GuiWlWindow.vp_name], r10d
-        or dword [rbx + GuiWlWindow.flags], GWL_F_HAS_VP
         jmp .ok
 
     .chk_fs:

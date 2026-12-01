@@ -2,13 +2,14 @@
 
 Freestanding, pure Kyogre x86-64 assembly terminal user interface for `kdb`, implementing a double-buffered damage-tracked terminal engine, tiling pane manager, command line with history and completion, and 8 strictly virtualized views.
 
-All 168 routines in `kdbtui` (including imported KTR/KIDX/KDBG/KHD/x86 libraries) are verified by `kyogre advise --abi sysv_x64 --contracts` with **0 findings and 0 UNPROVEN**.
+All 262 routines in `kdbtui` (including imported KTR/KIDX/KDBG/KHD/x86/A64 and path-elision libraries) are verified by `kyogre advise --abi sysv_x64 --contracts` with **0 findings and 0 UNPROVEN**.
 
 ## 1. Architecture & Module Ownership
 
 | File | Layer | OS Calls | Responsibility |
 |---|---|---|---|
-| `tools/kdb/ui/term.asm` | Layer 1 | None | `Cell` (16B), `TermGrid` double buffer, row dirty-tracking, minimal CUP+SGR diff emitter (24-bit truecolor + xterm-256 fallback), UTF-8 box/block encoder, input parser (keys, CSI, SGR 1006 mouse, bracketed paste) |
+| `tools/kdb/ui/term.asm` | Layer 1 | None | `Cell` (16B), `TermGrid` double buffer, row dirty-tracking, minimal CUP+SGR diff emitter (24-bit truecolor + xterm-256 fallback), 1–4 byte UTF-8 decoder/encoder, compact East Asian Wide / emoji / combining-mark column-width table (`term_char_width` + `CH_WIDE_CONT` continuation cells), input parser (keys, CSI, SGR 1006 mouse, bracketed paste) |
+| `tools/kdb/ui/path_elide.asm` | Layer 1 | None | Shared width-aware left path elision (`…/dir/file.asm:14`) preserving basename, parent directories, and `:line` across TUI and GUI |
 | `tools/kdb/ui/term_linux.asm` | Layer 2 | Linux | Raw mode (`TCGETS`/`TCSETS`), window size (`TIOCGWINSZ`), `SIGWINCH` handler (`rt_sigaction` + `SA_RESTORER`), alt-screen / mouse / paste enter+leave sequences, `poll`+`read`, single `write()` per frame |
 | `tools/kdb/ui/model.asm` | Layer 0 | None | Target-agnostic view-model ABI (`UiModelVtable`, `UiCursor`, `UiSummary`, row structs) and command-table interface (`UiCmdTable`, `UiCmdEntry`) with `callback` contracts |
 | `tools/kdb/ui/model_offline.asm` | Layer 2 | None | Offline `UiModelVtable` implementation backed by KTR v1 + KIDX (1-slot chunk cache + O(log B + W) LOD), `.kdbg` provenance & contracts, x86-64 (`arch/x86`) + A64 disassembly, and KHD-table PM4 packet decoding with nested IB expansion |

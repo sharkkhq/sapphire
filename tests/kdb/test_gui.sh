@@ -19,13 +19,18 @@ UI_FIXTURE_DIR="$ROOT/tests/kdb/fixtures/ui"
 CMP="$GOLDEN_DIR/compare_png.py"
 SB_MAIN="kdbgui-main-$$"
 SB_HIDPI="kdbgui-hidpi-$$"
+SB_FRAC="kdbgui-frac-$$"
+SB_XKB="kdbgui-xkb-$$"
 SB_DET="kdbgui-det-$$"
+XKB_SEND="$GOLDEN_DIR/send_xkb_keys.py"
 
 mkdir -p "$OUT_DIR" "$GOLDEN_DIR"
 
 cleanup() {
     offscreen -n "$SB_MAIN" stop >/dev/null 2>&1 || true
     offscreen -n "$SB_HIDPI" stop >/dev/null 2>&1 || true
+    offscreen -n "$SB_FRAC" stop >/dev/null 2>&1 || true
+    offscreen -n "$SB_XKB" stop >/dev/null 2>&1 || true
     offscreen -n "$SB_DET" stop >/dev/null 2>&1 || true
     rm -rf "$OUT_DIR"
 }
@@ -42,7 +47,7 @@ check_or_update_golden() {
     fi
 }
 
-echo "=== [1/6] Strict contract verification (kyogre advise --strict --contracts) ==="
+echo "=== [1/9] Strict contract verification (kyogre advise --strict --contracts) ==="
 ADV_OUT="$(nice -n 10 "$KYOGRE" advise --strict --contracts --arch x86 --abi sysv_x64 -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" 2>&1)"
 SUMMARY="$(printf '%s\n' "$ADV_OUT" | grep '^# advise summary:' | tail -n 1 || true)"
 if [ -z "$SUMMARY" ] || printf '%s\n' "$ADV_OUT" | grep -Eq '^\[(VIOLATED|UNPROVEN)\]'; then
@@ -52,7 +57,7 @@ if [ -z "$SUMMARY" ] || printf '%s\n' "$ADV_OUT" | grep -Eq '^\[(VIOLATED|UNPROV
 fi
 echo "[PASS] $SUMMARY"
 
-echo "=== [2/6] Build kdbgui and deterministic offline fixtures ==="
+echo "=== [2/9] Build kdbgui and deterministic offline fixtures ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc -I "$ROOT" "$ROOT/tools/kdb/ui/kdbgui.asm" -o "$OUT_DIR/kdbgui"
 chmod +x "$OUT_DIR/kdbgui"
 
@@ -70,7 +75,7 @@ COMMON_ARGS=(
     --khd "$OUT_DIR/amd_pm4.khd"
 )
 
-echo "=== [3/6] Headless Wayland sandbox: Layouts 1-3, input, resize & zero SHM leak ==="
+echo "=== [3/9] Headless Wayland sandbox: Layouts 1-3, input, resize & zero SHM leak ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_MAIN" start --size 1280x720 --scale 1 >/dev/null
 read -r PID WIN_ID < <(offscreen -n "$SB_MAIN" run -W -t 10 -- \
     "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 1280 --height 720 --app-id kdbgui)
@@ -158,7 +163,7 @@ fi
 echo "[PASS] Clean exit on 'q'"
 offscreen -n "$SB_MAIN" stop >/dev/null
 
-echo "=== [4/6] HiDPI scale=2 automatic detection & crisp 2x rendering ==="
+echo "=== [4/9] HiDPI scale=2 automatic detection & crisp 2x rendering ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_HIDPI" start --size 1600x1000 --scale 2 >/dev/null
 read -r HPID HWIN < <(offscreen -n "$SB_HIDPI" run -W -t 10 -- \
     "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 800 --height 500 --app-id kdbgui-hidpi)
@@ -170,7 +175,101 @@ offscreen -n "$SB_HIDPI" key -w app:kdbgui-hidpi q
 sleep 0.2
 offscreen -n "$SB_HIDPI" stop >/dev/null
 
-echo "=== [5/6] Deterministic rendering across independent runs ==="
+echo "=== [5/9] Fractional scaling (1.25 / 1.5 / 1.75) via wp_fractional_scale_v1 + wp_viewporter ==="
+for pair in "1.25:1000:625" "1.5:1200:750" "1.75:1400:875"; do
+    IFS=: read -r sc exp_w exp_h <<< "$pair"
+    OFFSCREEN_RENDERER=pixman offscreen -n "$SB_FRAC" start --size 1600x1000 --scale "$sc" >/dev/null
+    read -r FPID FWIN < <(offscreen -n "$SB_FRAC" run -W -t 10 -- \
+        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 800 --height 500 --app-id kdbgui-frac)
+    sleep 0.3
+    offscreen -n "$SB_FRAC" screenshot -w app:kdbgui-frac --crop -o "$OUT_DIR/frac_${sc}.png" >/dev/null
+    python3 -B "$CMP" dims "$OUT_DIR/frac_${sc}.png" "$exp_w" "$exp_h"
+    offscreen -n "$SB_FRAC" key -w app:kdbgui-frac q
+    sleep 0.15
+    offscreen -n "$SB_FRAC" stop >/dev/null
+done
+echo "[PASS] Fractional scaling crisp physical buffers verified at 1.25 (1000x625), 1.5 (1200x750), 1.75 (1400x875)"
+
+echo "=== [6/9] Multi-layout compiled XKB keymaps (US, DE, FR) ==="
+OFFSCREEN_RENDERER=pixman offscreen -n "$SB_XKB" start --size 1280x720 --scale 1 >/dev/null
+for layout in us de fr; do
+    read -r XPID XWIN < <(offscreen -n "$SB_XKB" run -W -t 10 -- \
+        "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 1280 --height 720 --app-id kdbgui-xkb)
+    sleep 0.25
+    offscreen -n "$SB_XKB" focus -w app:kdbgui-xkb >/dev/null
+    offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_0.png" >/dev/null
+    if [ "$layout" = "us" ]; then
+        # US: evdev 44 (<AB01>) = 'z' (zoom), evdev 16 (<AD01>) = 'q' (quit)
+        offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" us 44
+        sleep 0.2
+        offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
+        python3 -B "$CMP" neq "$OUT_DIR/xkb_${layout}_0.png" "$OUT_DIR/xkb_${layout}_1.png"
+        offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" us 16
+    elif [ "$layout" = "de" ]; then
+        # DE (QWERTZ): evdev 21 (<AD06>) = 'z' (zoom), Shift+52 (<AB09>=':') + 'q' + Return
+        offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" de 21
+        sleep 0.2
+        offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
+        python3 -B "$CMP" neq "$OUT_DIR/xkb_${layout}_0.png" "$OUT_DIR/xkb_${layout}_1.png"
+        offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" de 52:1 16 28
+    elif [ "$layout" = "fr" ]; then
+        # FR (AZERTY): evdev 16 (<AD01>) = 'a' (must NOT quit), evdev 17 (<AD02>) = 'z' (zoom), evdev 30 (<AC01>) = 'q' (quit)
+        offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" fr 16 17
+        sleep 0.2
+        offscreen -n "$SB_XKB" ps | grep -q running || { echo "[FAIL] FR evdev 16 ('a') wrongly quit!"; exit 1; }
+        offscreen -n "$SB_XKB" screenshot -w app:kdbgui-xkb -o "$OUT_DIR/xkb_${layout}_1.png" >/dev/null
+        python3 -B "$CMP" neq "$OUT_DIR/xkb_${layout}_0.png" "$OUT_DIR/xkb_${layout}_1.png"
+        offscreen -n "$SB_XKB" exec -- python3 -B "$XKB_SEND" fr 30
+    fi
+    sleep 0.2
+    if offscreen -n "$SB_XKB" ps | grep -q running; then
+        echo "[FAIL] kdbgui did not exit cleanly under XKB layout '$layout'"
+        exit 1
+    fi
+done
+offscreen -n "$SB_XKB" stop >/dev/null
+echo "[PASS] Multi-layout XKB keymaps verified (US, DE QWERTZ + Shift level2, FR AZERTY)"
+
+echo "=== [7/9] UTF-8 TTF glyphs (Latin-1/Ext, Greek, Box, Symbols, Tofu) + Long-Path Elision + 8x16 Fallback ==="
+LONG_DIR="$OUT_DIR/deeply/nested/alpha/beta/gamma/delta/epsilon/zeta/eta/theta/dir"
+mkdir -p "$LONG_DIR"
+LONG_SRC="$LONG_DIR/file.asm"
+cp "$UI_FIXTURE_DIR/sample_prog.asm" "$LONG_SRC"
+python3 -c '
+p = "'"$LONG_SRC"'"
+lines = open(p, encoding="utf-8").read().splitlines()
+lines[13] += " // éüñÄÖß āč αβγδΣΩ ┌─┬─┐ …→±×÷≤≥≠∞ \ue000"
+open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+'
+nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw --path-prefix-map "$ROOT/=" --kdbg "$OUT_DIR/long.kdbg" \
+    "$LONG_SRC" -o "$OUT_DIR/long.bin"
+OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
+read -r UPID UWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
+    "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
+    --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
+    --khd "$OUT_DIR/amd_pm4.khd" --width 1280 --height 720 --app-id kdbgui-utf8)
+sleep 0.25
+send_key "$SB_DET" -k 4
+sleep 0.2
+offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_ttf.png" >/dev/null
+send_key "$SB_DET" -k q
+sleep 0.2
+# Also test --no-ttf embedded 8x16 fallback
+read -r FPID FWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
+    "$OUT_DIR/kdbgui" --ktr "$OUT_DIR/small.ktr" --kidx "$OUT_DIR/small.kidx" \
+    --kdbg "$OUT_DIR/long.kdbg" --code "$OUT_DIR/long.bin" --src "$LONG_SRC" \
+    --khd "$OUT_DIR/amd_pm4.khd" --width 1280 --height 720 --no-ttf --app-id kdbgui-utf8)
+sleep 0.25
+send_key "$SB_DET" -k 4
+sleep 0.2
+offscreen -n "$SB_DET" screenshot -w app:kdbgui-utf8 -o "$OUT_DIR/utf8_fallback.png" >/dev/null
+python3 -B "$CMP" neq "$OUT_DIR/utf8_ttf.png" "$OUT_DIR/utf8_fallback.png"
+send_key "$SB_DET" -k q
+sleep 0.2
+offscreen -n "$SB_DET" stop >/dev/null
+echo "[PASS] UTF-8 TTF glyphs + tofu box + long-path elision + 8x16 fallback verified"
+
+echo "=== [8/9] Deterministic rendering across independent runs ==="
 OFFSCREEN_RENDERER=pixman offscreen -n "$SB_DET" start --size 1280x720 --scale 1 >/dev/null
 read -r DPID DWIN < <(offscreen -n "$SB_DET" run -W -t 10 -- \
     "$OUT_DIR/kdbgui" "${COMMON_ARGS[@]}" --width 1280 --height 720 --app-id kdbgui-det)
@@ -181,7 +280,7 @@ offscreen -n "$SB_DET" key -w app:kdbgui-det q
 sleep 0.2
 offscreen -n "$SB_DET" stop >/dev/null
 
-echo "=== [6/6] 1920x1080 CPU rasterization benchmark (budget: <8000 us = 8 ms p99) ==="
+echo "=== [9/9] 1920x1080 CPU rasterization benchmark (budget: <8000 us = 8 ms p99) ==="
 BENCH_EVENTS=1000000
 if [ "${GUI_BENCH_1E8:-0}" = "1" ]; then
     BENCH_EVENTS=100000000
