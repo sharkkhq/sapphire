@@ -89,7 +89,7 @@ contract ir3_push
     inputs    x0, x1
     outputs   x0
     clobbers  x2, x3, x4, flags
-    stack_max 16
+    stack_max 0
     stack_net 0
 end
 
@@ -323,30 +323,26 @@ ir3_push:
     b.hs .full
     ldr x4, [x0, Ir3Out.base]
     str x1, [x4, x2, lsl 3]
-    add x3, x2, 1
-    str x3, [x0, Ir3Out.count]
+    add x2, x2, 1
+    str x2, [x0, Ir3Out.count]
     ldr x3, [x0, Ir3Out.prov]
     cbz x3, .ok
-    ldr x4, [x3, shir.ShaderProvSink.recs]
-    cbz x4, .ok
-    stp x5, x6, [sp, -16]!
-    ldr x5, [x3, shir.ShaderProvSink.rec_cnt]
-    ldr x6, [x3, shir.ShaderProvSink.rec_cap]
-    cmp x5, x6
-    b.hs .p_done
-    add x4, x4, x5, lsl 4
-    lsl w2, w2, 3
-    str w2, [x4, shir.ShaderProvRec.byte_off]
-    mov w6, 8
-    str w6, [x4, shir.ShaderProvRec.byte_len]
-    ldr w6, [x0, Ir3Out.cur_op]
-    str w6, [x4, shir.ShaderProvRec.ir_op_idx]
-    ldr w6, [x0, Ir3Out.cur_flags]
-    str w6, [x4, shir.ShaderProvRec.flags]
-    add x5, x5, 1
-    str x5, [x3, shir.ShaderProvSink.rec_cnt]
-.p_done:
-    ldp x5, x6, [sp], 16
+    ldr x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x2, [x3, shir.ShaderProvSink.rec_cap]
+    cmp x4, x2
+    b.hs .ok
+    ldr x2, [x3, shir.ShaderProvSink.recs]
+    cbz x2, .ok
+    add x2, x2, x4, lsl 4
+    add x4, x4, 1
+    str x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x3, [x0, Ir3Out.count]
+    sub x3, x3, 1
+    lsl w3, w3, 3
+    mov w4, 8
+    stp w3, w4, [x2, shir.ShaderProvRec.byte_off]
+    ldr x3, [x0, Ir3Out.cur_op]
+    str x3, [x2, shir.ShaderProvRec.ir_op_idx]
 .ok:
     mov x0, 1
     ret

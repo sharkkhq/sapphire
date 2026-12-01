@@ -2227,8 +2227,7 @@ build_gpu_tables:
     b.ge .bgt_g_emit
     madd x10, x8, x9, x6
     ldr x11, [x10, shdr.SA_KIND]
-    cmp x11, shdr.SH_ALIAS_VREG
-    b.ne .bgt_al_nx
+    cbnz x11, .bgt_al_nx            // SH_ALIAS_VREG == 0
     ldr x11, [x10, shdr.SA_INDEX]
     cmp x11, x4
     b.ne .bgt_al_nx

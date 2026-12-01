@@ -133,7 +133,7 @@ contract rdna_push
     inputs    x0, x1
     outputs   x0
     clobbers  x2, x3, x4, flags
-    stack_max 16
+    stack_max 0
     stack_net 0
 end
 
@@ -141,7 +141,7 @@ contract rdna_push2
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x3, x4, x5, flags
-    stack_max 16
+    stack_max 0
     stack_net 0
 end
 
@@ -149,7 +149,7 @@ contract rdna_push_pair
     inputs    x0, x1, x2
     outputs   x0
     clobbers  x3, x4, x5, flags
-    stack_max 16
+    stack_max 0
     stack_net 0
 end
 
@@ -271,30 +271,26 @@ rdna_push:
     b.hs .ovf
     ldr x4, [x0, RdnaOut.base]
     str w1, [x4, x2, lsl 2]
-    add x3, x2, 1
-    str x3, [x0, RdnaOut.count]
+    add x2, x2, 1
+    str x2, [x0, RdnaOut.count]
     ldr x3, [x0, RdnaOut.prov]
     cbz x3, .ok
-    ldr x4, [x3, shir.ShaderProvSink.recs]
-    cbz x4, .ok
-    stp x5, x6, [sp, -16]!
-    ldr x5, [x3, shir.ShaderProvSink.rec_cnt]
-    ldr x6, [x3, shir.ShaderProvSink.rec_cap]
-    cmp x5, x6
-    b.hs .p_done
-    add x4, x4, x5, lsl 4
-    lsl w2, w2, 2
-    str w2, [x4, shir.ShaderProvRec.byte_off]
-    mov w6, 4
-    str w6, [x4, shir.ShaderProvRec.byte_len]
-    ldr w6, [x0, RdnaOut.cur_op]
-    str w6, [x4, shir.ShaderProvRec.ir_op_idx]
-    ldr w6, [x0, RdnaOut.cur_flags]
-    str w6, [x4, shir.ShaderProvRec.flags]
-    add x5, x5, 1
-    str x5, [x3, shir.ShaderProvSink.rec_cnt]
-.p_done:
-    ldp x5, x6, [sp], 16
+    ldr x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x2, [x3, shir.ShaderProvSink.rec_cap]
+    cmp x4, x2
+    b.hs .ok
+    ldr x2, [x3, shir.ShaderProvSink.recs]
+    cbz x2, .ok
+    add x2, x2, x4, lsl 4
+    add x4, x4, 1
+    str x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x3, [x0, RdnaOut.count]
+    sub x3, x3, 1
+    lsl w3, w3, 2
+    mov w4, 4
+    stp w3, w4, [x2, shir.ShaderProvRec.byte_off]
+    ldr x3, [x0, RdnaOut.cur_op]
+    str x3, [x2, shir.ShaderProvRec.ir_op_idx]
 .ok:
     mov x0, 1
     ret
@@ -317,26 +313,22 @@ rdna_push2:
     str x4, [x0, RdnaOut.count]
     ldr x4, [x0, RdnaOut.prov]
     cbz x4, .ok
-    ldr x5, [x4, shir.ShaderProvSink.recs]
-    cbz x5, .ok
-    stp x6, x7, [sp, -16]!
-    ldr x6, [x4, shir.ShaderProvSink.rec_cnt]
-    ldr x7, [x4, shir.ShaderProvSink.rec_cap]
-    cmp x6, x7
-    b.hs .p2_done
-    add x5, x5, x6, lsl 4
-    lsl w3, w3, 2
-    str w3, [x5, shir.ShaderProvRec.byte_off]
-    mov w7, 8
-    str w7, [x5, shir.ShaderProvRec.byte_len]
-    ldr w7, [x0, RdnaOut.cur_op]
-    str w7, [x5, shir.ShaderProvRec.ir_op_idx]
-    ldr w7, [x0, RdnaOut.cur_flags]
-    str w7, [x5, shir.ShaderProvRec.flags]
-    add x6, x6, 1
-    str x6, [x4, shir.ShaderProvSink.rec_cnt]
-.p2_done:
-    ldp x6, x7, [sp], 16
+    ldr x5, [x4, shir.ShaderProvSink.rec_cnt]
+    ldr x3, [x4, shir.ShaderProvSink.rec_cap]
+    cmp x5, x3
+    b.hs .ok
+    ldr x3, [x4, shir.ShaderProvSink.recs]
+    cbz x3, .ok
+    add x3, x3, x5, lsl 4
+    add x5, x5, 1
+    str x5, [x4, shir.ShaderProvSink.rec_cnt]
+    ldr x4, [x0, RdnaOut.count]
+    sub x4, x4, 2
+    lsl w4, w4, 2
+    mov w5, 8
+    stp w4, w5, [x3, shir.ShaderProvRec.byte_off]
+    ldr x4, [x0, RdnaOut.cur_op]
+    str x4, [x3, shir.ShaderProvRec.ir_op_idx]
 .ok:
     mov x0, 1
     ret
@@ -359,41 +351,26 @@ rdna_push_pair:
     str x4, [x0, RdnaOut.count]
     ldr x4, [x0, RdnaOut.prov]
     cbz x4, .ok
+    ldr x5, [x4, shir.ShaderProvSink.rec_cnt]
+    add x3, x5, 2
+    ldr x5, [x4, shir.ShaderProvSink.rec_cap]
+    cmp x3, x5
+    b.hi .ok
     ldr x5, [x4, shir.ShaderProvSink.recs]
     cbz x5, .ok
-    stp x6, x7, [sp, -16]!
-    ldr x6, [x4, shir.ShaderProvSink.rec_cnt]
-    ldr x7, [x4, shir.ShaderProvSink.rec_cap]
-    add x3, x3, 0
-    cmp x6, x7
-    b.hs .pp_done
-    add x5, x5, x6, lsl 4
-    lsl w3, w3, 2
-    str w3, [x5, shir.ShaderProvRec.byte_off]
-    mov w7, 4
-    str w7, [x5, shir.ShaderProvRec.byte_len]
-    ldr w7, [x0, RdnaOut.cur_op]
-    str w7, [x5, shir.ShaderProvRec.ir_op_idx]
-    ldr w7, [x0, RdnaOut.cur_flags]
-    str w7, [x5, shir.ShaderProvRec.flags]
-    add x6, x6, 1
-    ldr x7, [x4, shir.ShaderProvSink.rec_cap]
-    cmp x6, x7
-    b.hs .pp_sto
-    add x5, x5, 16
-    add w3, w3, 4
-    str w3, [x5, shir.ShaderProvRec.byte_off]
-    mov w7, 4
-    str w7, [x5, shir.ShaderProvRec.byte_len]
-    ldr w7, [x0, RdnaOut.cur_op]
-    str w7, [x5, shir.ShaderProvRec.ir_op_idx]
-    ldr w7, [x0, RdnaOut.cur_flags]
-    str w7, [x5, shir.ShaderProvRec.flags]
-    add x6, x6, 1
-.pp_sto:
-    str x6, [x4, shir.ShaderProvSink.rec_cnt]
-.pp_done:
-    ldp x6, x7, [sp], 16
+    str x3, [x4, shir.ShaderProvSink.rec_cnt]
+    sub x3, x3, 2
+    add x3, x5, x3, lsl 4
+    ldr x4, [x0, RdnaOut.count]
+    sub x4, x4, 2
+    lsl w4, w4, 2
+    mov w5, 4
+    stp w4, w5, [x3, shir.ShaderProvRec.byte_off]
+    add w4, w4, 4
+    stp w4, w5, [x3, 16 + shir.ShaderProvRec.byte_off]
+    ldr x4, [x0, RdnaOut.cur_op]
+    str x4, [x3, shir.ShaderProvRec.ir_op_idx]
+    str x4, [x3, 16 + shir.ShaderProvRec.ir_op_idx]
 .ok:
     mov x0, 1
     ret

@@ -203,7 +203,7 @@ end
 contract spv_hdr
     inputs    x0, x1, x2
     clobbers  x1..x5, flags
-    stack_max 16
+    stack_max 0
     stack_net 0
 end
 
@@ -357,27 +357,21 @@ spv_hdr:
     cbnz w3, .sh_emit
     ldr x3, [x0, SpvCtx.prov]
     cbz x3, .sh_emit
-    ldr x4, [x3, shir.ShaderProvSink.recs]
-    cbz x4, .sh_emit
-    stp x6, x7, [sp, -16]!
-    ldr x5, [x3, shir.ShaderProvSink.rec_cnt]
-    ldr x6, [x3, shir.ShaderProvSink.rec_cap]
-    cmp x5, x6
-    b.hs .sh_pdone
-    add x4, x4, x5, lsl 4
-    ldr x6, [x0, SpvCtx.out_words]
-    lsl w6, w6, 2
-    str w6, [x4, shir.ShaderProvRec.byte_off]
-    lsl w7, w2, 2
-    str w7, [x4, shir.ShaderProvRec.byte_len]
-    ldr w7, [x0, SpvCtx.cur_op]
-    str w7, [x4, shir.ShaderProvRec.ir_op_idx]
-    ldr w7, [x0, SpvCtx.cur_flags]
-    str w7, [x4, shir.ShaderProvRec.flags]
-    add x5, x5, 1
-    str x5, [x3, shir.ShaderProvSink.rec_cnt]
-.sh_pdone:
-    ldp x6, x7, [sp], 16
+    ldr x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x5, [x3, shir.ShaderProvSink.rec_cap]
+    cmp x4, x5
+    b.hs .sh_emit
+    ldr x5, [x3, shir.ShaderProvSink.recs]
+    cbz x5, .sh_emit
+    add x5, x5, x4, lsl 4
+    add x4, x4, 1
+    str x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x3, [x0, SpvCtx.out_words]
+    lsl w3, w3, 2
+    lsl w4, w2, 2
+    stp w3, w4, [x5, shir.ShaderProvRec.byte_off]
+    ldr x3, [x0, SpvCtx.cur_op]
+    str x3, [x5, shir.ShaderProvRec.ir_op_idx]
 .sh_emit:
     orr w1, w1, w2, lsl 16
     b spv_w
