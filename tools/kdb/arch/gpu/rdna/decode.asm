@@ -1539,6 +1539,8 @@ rdna_dec_vop_e32:
         cmp rbp, 8
         jb .trunc
         mov r11d, dword [r14 + 4]
+        test r11d, 0xFF000000           // VOP1 SDWA has no src1 (w1[31:24] must be 0)
+        jnz .unknown
         test cl, 8
         jnz .v1_sd_ok
         test r11d, 0x00306000

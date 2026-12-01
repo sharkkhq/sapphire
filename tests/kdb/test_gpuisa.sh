@@ -341,7 +341,7 @@ elif mode == "llvm-mc":
     if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or txt_ok != both_ok:
         sys.exit(1)
 elif mode == "random":
-    if (100.0 * mn_ok / max(both_ok, 1)) < 99.5 or (100.0 * fp / max(tot, 1)) > 2.0 or (100.0 * fn / max(tot, 1)) > 0.2:
+    if fp != 0 or fn != 0 or len_ok != both_ok or mn_ok != both_ok or (100.0 * txt_ok / max(both_ok, 1)) < 99.0:
         sys.exit(1)
 PYEOF
 
@@ -377,6 +377,57 @@ for label, path in [("compute", sys.argv[1]), ("fragment", sys.argv[2])]:
         print("  ERRS:", errs[:5])
         sys.exit(1)
 PYEOF
+
+if [ -n "${IR3_DISASM:-}" ] && [ -x "${IR3_DISASM}" ]; then
+    echo "=== 6b. Adreno A7xx ir3 Live Mesa Oracle Comparison ($IR3_DISASM) ==="
+    python3 - "$IR3_DISASM" "$SCRATCH/harness" "$SCRATCH/sh_adreno_a7xx.bin" "$SCRATCH/fs_adreno_a7xx.bin" "$SCRATCH/ir3_rand.bin" "$SWEEP_N" <<'PYEOF'
+import subprocess, struct, random, re, sys
+ir3_dis, harness, cs_bin, fs_bin, rand_bin, n_str = sys.argv[1:7]
+n = int(n_str)
+
+def parse_mesa(stdout):
+    out = []
+    for l in stdout.splitlines():
+        m = re.match(r"^\s*(\d+)\[[0-9a-f_]+\]\s*(.*)$", l)
+        if not m: continue
+        idx = int(m.group(1))
+        txt = m.group(2).split("\t;")[0].strip()
+        if re.fullmatch(r"l\d+:", txt): continue
+        out.append((idx, txt))
+    return out
+
+def norm_br(idx, s):
+    return re.sub(r"#l(\d+)", lambda m: f"#{int(m.group(1)) - idx}", s)
+
+for label, path in [("compute", cs_bin), ("fragment", fs_bin)]:
+    m_ins = parse_mesa(subprocess.run([ir3_dis, path], capture_output=True, text=True, check=True).stdout)
+    o_ins = [l.split("\t")[6].strip() for l in subprocess.run([harness, "ir3", path], capture_output=True, text=True, check=True).stdout.splitlines()]
+    exact = sum(1 for (idx, mt), ot in zip(m_ins, o_ins) if norm_br(idx, mt) == ot)
+    print(f"IR3-ORACLE [{label}]: insns={len(m_ins)} exact={exact}/{len(m_ins)} ({100*exact/max(len(m_ins),1):.2f}%)")
+    if len(m_ins) != len(o_ins) or exact != len(m_ins):
+        sys.exit(1)
+
+rng = random.Random(0x69723337)
+buf = bytearray(n * 8)
+for i in range(n):
+    struct.pack_into("<Q", buf, i * 8, rng.getrandbits(64))
+open(rand_bin, "wb").write(buf)
+m_ins = parse_mesa(subprocess.run([ir3_dis, rand_bin], capture_output=True, text=True, check=True).stdout)
+o_raw = subprocess.run([harness, "ir3", rand_bin], capture_output=True, text=True, check=True).stdout.splitlines()
+both_ok = both_unk = fp = fn = 0
+for (idx, mt), oline in zip(m_ins, o_raw):
+    st = int(oline.split("\t")[1])
+    mv = not mt.startswith("no match: ")
+    uv = (st == 0)
+    if mv and uv: both_ok += 1
+    elif not mv and not uv: both_unk += 1
+    elif uv and not mv: fp += 1
+    else: fn += 1
+print(f"IR3-ORACLE [random:{n}]: both_ok={both_ok} both_unk={both_unk} FP={fp} FN={fn}")
+if fp != 0 or fn != 0:
+    sys.exit(1)
+PYEOF
+fi
 
 echo "=== 7. SPIR-V Oracle Comparison (vs spirv-dis --raw-id) ==="
 "$SCRATCH/harness" spirv "$SCRATCH/sh_spirv10.bin" > "$SCRATCH/spv_cs_ours.txt"
