@@ -607,7 +607,7 @@ if_arch x86_64
         shl rdx, 6                      // bucket_idx * 64
         add rdx, qword [rsp + 112]      // &l0[bucket_idx]
 
-        add qword [rdx + fmt.KidxLodBucket.total_count], 1
+        inc qword [rdx + fmt.KidxLodBucket.total_count]
         mov rcx, qword [r15 + ev.KtrEvent.value]
         cmp rcx, qword [rdx + fmt.KidxLodBucket.min_val]
         jae .kb_lod_chk_max
@@ -623,7 +623,7 @@ if_arch x86_64
     .kb_lod_kind:
         cmp eax, ev.EVT_LOSS
         jne .kb_lod_kbin
-        add dword [rdx + fmt.KidxLodBucket.loss_count], 1
+        inc dword [rdx + fmt.KidxLodBucket.loss_count]
     .kb_lod_kbin:
         // Map kind 1..5 to slot 0..4, everything else to slot 5
         mov ecx, 5
@@ -633,7 +633,7 @@ if_arch x86_64
         ja .kb_lod_kinc
         lea ecx, [eax - 1]
     .kb_lod_kinc:
-        add dword [rdx + fmt.KidxLodBucket.kind_counts + rcx * 4], 1
+        inc dword [rdx + fmt.KidxLodBucket.kind_counts + rcx * 4]
 
         // PC-page posting (key = pc >> 12), deduped per chunk via 2048-slot table at work_buf[0..24576)
     .kb_ev_pc_post:
@@ -669,7 +669,7 @@ if_arch x86_64
         mov qword [r11 + fmt.KidxPosting.key], rax
         mov dword [r11 + fmt.KidxPosting.chunk_id], r12d
         mov dword [r11 + fmt.KidxPosting.flags], 0
-        add qword [rsp + 136], 1
+        inc qword [rsp + 136]
 
         // Address-page posting (key = (addr_space_id << 52) | (addr >> 12)), deduped per chunk
     .kb_ev_addr_post:
@@ -729,7 +729,7 @@ if_arch x86_64
         mov qword [r11 + fmt.KidxPosting.key], rax
         mov dword [r11 + fmt.KidxPosting.chunk_id], r12d
         mov dword [r11 + fmt.KidxPosting.flags], esi
-        add qword [rsp + 160], 1
+        inc qword [rsp + 160]
 
     .kb_ev_next:
         add r15, ev.KtrEvent.SIZE

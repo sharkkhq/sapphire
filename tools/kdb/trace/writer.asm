@@ -289,7 +289,7 @@ if_arch x86_64
         jne .wf_io_err
 
         // Update writer state
-        add qword [rbx + KtrWriter.next_chunk_id], 1
+        inc qword [rbx + KtrWriter.next_chunk_id]
         mov rax, qword [rsp + 8]
         add qword [rbx + KtrWriter.bytes_written], rax
         add qword [rbx + KtrWriter.events_written], r12
@@ -505,7 +505,7 @@ if_arch x86_64
         cmp rax, qword [rsp + 24]
         jne .wm_io_err
 
-        add qword [rbx + KtrWriter.next_chunk_id], 1
+        inc qword [rbx + KtrWriter.next_chunk_id]
         mov rax, qword [rsp + 24]
         add qword [rbx + KtrWriter.bytes_written], rax
         xor eax, eax

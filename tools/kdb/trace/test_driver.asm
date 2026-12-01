@@ -237,7 +237,7 @@ rng_next:
     xor rax, rcx
     mov qword [rdi], rax
     mov rcx, 0x2545f4914f6cdd1d
-    mul rcx
+    imul rax, rcx
     ret
 
 // Synthetic event generator: gen_event(rdi=KtrEvent* out, rsi=u64 seq, rdx=u64* tick_state, rcx=u64* rng_state)
