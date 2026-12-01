@@ -1443,6 +1443,11 @@ _start:
     cbnz x0, .adv_opt_gpu
 
     mov x0, x24
+    adr x1, str_format
+    bl sys.streq
+    cbnz x0, .adv_opt_fmt
+
+    mov x0, x24
     adr x1, str_contracts
     bl sys.streq
     cbnz x0, .adv_opt_contracts
@@ -1543,6 +1548,26 @@ _start:
     b.ge .bad_opt
     ldr x0, [x20, x23, lsl 3]
     str x0, [x28, ST_GPU_NAME]
+    b .adv_next
+
+.adv_opt_fmt:
+    add x23, x23, 1
+    cmp x23, x19
+    b.ge .bad_opt
+    ldr x25, [x20, x23, lsl 3]
+    mov x0, x25
+    adr x1, str_fmt_raw
+    bl sys.streq
+    cbnz x0, .adv_fmt_raw
+    mov x0, x25
+    adr x1, str_fmt_elfobj
+    bl sys.streq
+    cbz x0, .bad_opt
+    mov x0, FMT_ELF64_OBJ
+    str x0, [x28, ST_OUT_FMT]
+    b .adv_next
+.adv_fmt_raw:
+    str xzr, [x28, ST_OUT_FMT]
     b .adv_next
 
 .adv_opt_contracts:
