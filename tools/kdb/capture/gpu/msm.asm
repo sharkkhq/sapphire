@@ -46,11 +46,12 @@ MSM_SUBMIT_FENCE_SN_IN       = 0x02000000
 MSM_DEFAULT_XO_FREQ_KHZ      = 19200
 
 // Adreno A7xx CP_EVENT_WRITE7 constants (std/gpu/adreno/pm4_regs.asm)
-ADRENO_CP_EVENT_WRITE7       = 0x46
-ADRENO_EW7_WRITE_ENABLED     = 0x08000000
-ADRENO_EW7_WRITE_DST_MASK    = 0x01000000
-ADRENO_EW7_WRITE_SRC_MASK    = 0x00700000
-ADRENO_EW7_WRITE_SRC_ALWAYSON = 0x00200000  // EV_WRITE_ALWAYSON (2) << 20
+ADRENO_CP_EVENT_WRITE7        = 0x46
+ADRENO_EW7_WRITE_ENABLED      = 0x08000000
+ADRENO_EW7_WRITE_DST_MASK     = 0x01000000
+ADRENO_EW7_WRITE_SRC_MASK     = 0x00700000
+ADRENO_EW7_WRITE_SRC_TS_SUM   = 0x00200000  // EV_WRITE_TIMESTAMP_SUM (2) << 20
+ADRENO_EW7_WRITE_SRC_ALWAYSON = 0x00300000  // EV_WRITE_ALWAYSON (3) << 20
 
 // struct drm_msm_syncobj (<drm/msm_drm.h>, 16 bytes)
 struct DrmMsmSyncobj
@@ -434,7 +435,10 @@ if_arch x86_64
         jnz .as_next
         and r8d, ADRENO_EW7_WRITE_SRC_MASK
         cmp r8d, ADRENO_EW7_WRITE_SRC_ALWAYSON
+        je .as_ts_hit
+        cmp r8d, ADRENO_EW7_WRITE_SRC_TS_SUM
         jne .as_next
+    .as_ts_hit:
         mov eax, dword [rdi + rcx + 8]      // addr_lo (word1)
         mov edx, dword [rdi + rcx + 12]     // addr_hi (word2)
         shl rdx, 32
