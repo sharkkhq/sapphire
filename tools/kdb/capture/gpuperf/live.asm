@@ -19,23 +19,33 @@ import "../../../../std/abi/drm.asm" as drm
 import "../../core/effects.asm" as eff
 import "abi.asm" as gpabi
 import "pm4_emit.asm" as gppm4
+import "guard.asm" as gpguard
 
 if_arch x86
     bits 64
 end
 
 // Linux x86-64 syscall numbers
-GP_SYS_CLOSE        = 3
-GP_SYS_MMAP         = 9
-GP_SYS_MUNMAP       = 11
-GP_SYS_IOCTL        = 16
-GP_SYS_FORK         = 57
-GP_SYS_EXECVE       = 59
-GP_SYS_WAIT4        = 61
-GP_SYS_PTRACE       = 101
+GP_SYS_CLOSE         = 3
+GP_SYS_MMAP          = 9
+GP_SYS_MUNMAP        = 11
+GP_SYS_RT_SIGACTION  = 13
+GP_SYS_RT_SIGRETURN  = 15
+GP_SYS_IOCTL         = 16
+GP_SYS_FORK          = 57
+GP_SYS_EXECVE        = 59
+GP_SYS_WAIT4         = 61
+GP_SYS_PTRACE        = 101
 GP_SYS_CLOCK_GETTIME = 228
-GP_SYS_EXIT_GROUP   = 231
-GP_SYS_OPENAT       = 257
+GP_SYS_EXIT_GROUP    = 231
+GP_SYS_OPENAT        = 257
+
+GP_SIGHUP            = 1
+GP_SIGINT            = 2
+GP_SIGTERM           = 15
+GP_SA_RESTORER       = 0x04000000
+GP_SA_RESETHAND      = 0x80000000
+GP_SIG_BLOCK_MASK    = (1 << (GP_SIGHUP - 1)) | (1 << (GP_SIGINT - 1)) | (1 << (GP_SIGTERM - 1))
 
 GP_AT_FDCWD         = -100
 GP_O_RDWR_CLOEXEC   = 0x80002
@@ -73,19 +83,23 @@ GP_SPM_RING_SIZE    = 0x10000       // 64 KiB
 
 // Live profiling device handle (96 bytes)
 struct GpuPerfLiveDev
-    drm_fd:         i32             // +0
-    ctx_id:         u32             // +4
-    bo_handle:      u32             // +8
-    vmid_reserved:  u32             // +12
-    pstate_active:  u32             // +16
-    _pad0:          u32             // +20
-    bo_cpu:         u64             // +24
-    bo_gpuva:       u64             // +32
-    bo_size:        u64             // +40
-    kfd_pmc_errno:  i32             // +48 recorded errno from KFD PROFILER_PMC probe
-    last_rc:        i32             // +52
-    submit_count:   u64             // +56
-    _res:           u64[4]          // +64..96
+    drm_fd:            i32          // +0
+    ctx_id:            u32          // +4
+    bo_handle:         u32          // +8
+    vmid_reserved:     u32          // +12
+    pstate_active:     u32          // +16
+    _pad0:             u32          // +20
+    bo_cpu:            u64          // +24
+    bo_gpuva:          u64          // +32
+    bo_size:           u64          // +40
+    kfd_pmc_errno:     i32          // +48 recorded errno from KFD PROFILER_PMC probe
+    last_rc:           i32          // +52
+    submit_count:      u64          // +56
+    vmid_fd:           i32          // +64 exact drm_fd on which RESERVE_VMID succeeded (-1 if none)
+    active_prof_flags: u32          // +68 bit0=sqtt_active, bit1=spm_active (triggers emergency teardown)
+    render_path_ptr:   u64          // +72 render node path cstr
+    envp_ptr:          u64          // +80 caller envp** for KDB_GPU_PROFILING_ACK check
+    sysfs_root_ptr:    u64          // +88 optional sysfs root override (0 -> /sys/class/drm)
 end
 assert GpuPerfLiveDev.SIZE == 96
 
@@ -111,18 +125,39 @@ if_arch x86_64
         stack_max 0
         stack_net 0
     end
+    contract _gp_sig_handler
+        noreturn
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 512
+    end
+    contract gpuperf_live_install_signals
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract gpuperf_live_set_envp
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
     contract gpuperf_live_open
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 256
+        stack_max 576
         stack_net 0
     end
     contract gpuperf_live_close
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 448
         stack_net 0
     end
     contract gpuperf_live_submit_wait
@@ -136,7 +171,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 6144
         stack_net 0
     end
     contract gpuperf_live_probe_kfd_pmc
@@ -158,10 +193,84 @@ end
 region rodata, align=8
 s_render_prefix: byte "/dev/dri/renderD", 0
 s_kfd_path:      byte "/dev/kfd", 0
+gp_sig_list:     dword GP_SIGINT, GP_SIGTERM, GP_SIGHUP
+end
+
+region data, align=8
+g_gp_active_dev:      qword 0
+g_gp_sig_in_progress: dword 0
+                      dword 0
 end
 
 region text, align=16
 if_arch x86_64
+
+// Linux x86-64 rt_sigreturn trampoline (SA_RESTORER)
+_gp_sig_restorer:
+    mov eax, GP_SYS_RT_SIGRETURN
+    syscall
+
+// _gp_sig_handler(edi=signum) — async-signal-safe GPU profiling teardown on SIGINT/SIGTERM/SIGHUP.
+// Submits emergency SPM/SQTT stop IB & waits idle before unmapping BOs and unreserving VMID.
+_gp_sig_handler:
+    push rbx
+    mov ebx, edi
+    cmp dword [rel g_gp_sig_in_progress], 0
+    jne .sh_exit
+    mov dword [rel g_gp_sig_in_progress], 1
+    mov rdi, qword [rel g_gp_active_dev]
+    test rdi, rdi
+    jz .sh_exit
+    call gpuperf_live_close
+.sh_exit:
+    lea edi, [ebx + 128]
+    mov eax, GP_SYS_EXIT_GROUP
+    syscall
+
+// gpuperf_live_install_signals(rdi=GpuPerfLiveDev*) -> rax=0 ok, <0 err
+gpuperf_live_install_signals:
+    push rbx
+    push r12
+    sub rsp, 40                     // 32B kernel_sigaction + alignment
+    mov qword [rel g_gp_active_dev], rdi
+    mov dword [rel g_gp_sig_in_progress], 0
+
+    lea rax, [rel _gp_sig_handler]
+    mov qword [rsp + 0], rax        // sa_handler
+    mov eax, GP_SA_RESTORER | GP_SA_RESETHAND
+    mov qword [rsp + 8], rax        // sa_flags
+    lea rax, [rel _gp_sig_restorer]
+    mov qword [rsp + 16], rax       // sa_restorer
+    mov eax, GP_SIG_BLOCK_MASK
+    mov qword [rsp + 24], rax       // sa_mask
+
+    xor ebx, ebx
+    lea r12, [rel gp_sig_list]
+.is_lp:
+    cmp ebx, 3
+    jae .is_ok
+    mov edi, dword [r12 + rbx*4]
+    lea rsi, [rsp + 0]
+    xor edx, edx
+    mov r10d, 8
+    mov eax, GP_SYS_RT_SIGACTION
+    syscall
+    test rax, rax
+    js .is_ret
+    inc ebx
+    jmp .is_lp
+.is_ok:
+    xor eax, eax
+.is_ret:
+    add rsp, 40
+    pop r12
+    pop rbx
+    ret
+
+// gpuperf_live_set_envp(rdi=GpuPerfLiveDev*, rsi=envp**)
+gpuperf_live_set_envp:
+    mov qword [rdi + GpuPerfLiveDev.envp_ptr], rsi
+    ret
 
 // _gp_ioctl(edi=fd, rsi=req, rdx=arg) -> rax (0 or -errno)
 _gp_ioctl:
@@ -224,6 +333,11 @@ gpuperf_live_open:
     mov qword [rbx + GpuPerfLiveDev.bo_gpuva], rax
     mov qword [rbx + GpuPerfLiveDev.bo_size], rax
     mov qword [rbx + GpuPerfLiveDev.submit_count], rax
+    mov dword [rbx + GpuPerfLiveDev.vmid_fd], -1
+    mov dword [rbx + GpuPerfLiveDev.active_prof_flags], eax
+    mov qword [rbx + GpuPerfLiveDev.render_path_ptr], r12
+    mov qword [rbx + GpuPerfLiveDev.envp_ptr], rax
+    mov qword [rbx + GpuPerfLiveDev.sysfs_root_ptr], rax
 
     // Enforce render-node-only rule
     mov rdi, r12
@@ -273,7 +387,7 @@ gpuperf_live_open:
     mov dword [rbx + GpuPerfLiveDev.pstate_active], r13d
 
 .lo_vmid:
-    // 3. Reserve VMID for SQTT & SPM
+    // 3. Reserve VMID on THIS exact DRM fd/VM (required for kernel update_spm_vmid -> RLC_SPM_MC_CNTL)
     mov dword [rsp + 0], gpabi.AMDGPU_VM_OP_RESERVE_VMID
     mov dword [rsp + 4], 0
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
@@ -281,8 +395,10 @@ gpuperf_live_open:
     mov rdx, rsp
     call _gp_ioctl
     test rax, rax
-    js .lo_gem                      // non-fatal; counters still work
+    js .lo_gem                      // discrete counters still work; live SPM/SQTT guard will refuse
     mov dword [rbx + GpuPerfLiveDev.vmid_reserved], 1
+    mov eax, dword [rbx + GpuPerfLiveDev.drm_fd]
+    mov dword [rbx + GpuPerfLiveDev.vmid_fd], eax
 
 .lo_gem:
     // 4. GEM_CREATE (256 KiB, align 4096, domain=GTT(2), flags=CPU_ACCESS(1)|VM_ALWAYS_VALID(0x40))
@@ -362,24 +478,47 @@ gpuperf_live_open:
     ret
 
 // gpuperf_live_close(rdi=GpuPerfLiveDev*)
+// Guaranteed teardown order (matches Mesa radv_sqtt_stop_capturing):
+//   1. If SPM/SQTT was active (e.g. signal or submit timeout): emit & wait emergency teardown IB
+//      to stop SPM/SQTT and drain RLC/SQ BEFORE touching BO mappings or VMID reservation.
+//   2. AMDGPU_VA_OP_UNMAP + munmap + GEM_CLOSE.
+//   3. FREE_CTX (auto-reverts stable pstate).
+//   4. AMDGPU_VM_OP_UNRESERVE_VMID (LAST, after GPU is idle and BOs unmapped).
+//   5. close(drm_fd).
 gpuperf_live_close:
     push rbx
-    sub rsp, 80
+    sub rsp, 128                    // [rsp+0..80): ioctl scratch, [rsp+80..104): AmdPm4Stream
     mov rbx, rdi
     mov eax, dword [rbx + GpuPerfLiveDev.drm_fd]
     test eax, eax
     js .lc_done
 
-    // Unreserve VMID if reserved
-    cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
+    // 1. Emergency stop & wait-idle if SPM/SQTT was still armed
+    cmp dword [rbx + GpuPerfLiveDev.active_prof_flags], 0
     je .lc_va
-    mov dword [rsp + 0], gpabi.AMDGPU_VM_OP_UNRESERVE_VMID
-    mov dword [rsp + 4], 0
-    mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
-    mov esi, gpabi.DRM_IOCTL_AMDGPU_VM
-    mov rdx, rsp
-    call _gp_ioctl
-    mov dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
+    mov dword [rbx + GpuPerfLiveDev.active_prof_flags], 0
+    cmp qword [rbx + GpuPerfLiveDev.bo_cpu], 0
+    je .lc_va
+    cmp qword [rbx + GpuPerfLiveDev.bo_gpuva], 0
+    je .lc_va
+    cmp dword [rbx + GpuPerfLiveDev.ctx_id], 0
+    je .lc_va
+    lea rdi, [rsp + 80]
+    mov rsi, qword [rbx + GpuPerfLiveDev.bo_cpu]
+    mov edx, 4096
+    call apm4.amd_pm4_init
+    lea rdi, [rsp + 80]
+    mov esi, 1                      // is_compute = 1
+    call gppm4.gpuperf_pm4_emergency_teardown
+    lea rdi, [rsp + 80]
+    mov esi, 8
+    call apm4.amd_pm4_emit_pad_align
+    lea rdi, [rsp + 80]
+    call apm4.amd_pm4_len_bytes
+    mov rdi, rbx
+    mov esi, eax
+    mov edx, 1
+    call gpuperf_live_submit_wait
 
 .lc_va:
     cmp qword [rbx + GpuPerfLiveDev.bo_gpuva], 0
@@ -423,7 +562,7 @@ gpuperf_live_close:
 .lc_ctx:
     mov eax, dword [rbx + GpuPerfLiveDev.ctx_id]
     test eax, eax
-    jz .lc_fd
+    jz .lc_unres
     mov dword [rsp + 0], 2          // FREE_CTX (also auto-reverts stable pstate)
     mov dword [rsp + 4], 0
     mov dword [rsp + 8], eax
@@ -434,14 +573,30 @@ gpuperf_live_close:
     call _gp_ioctl
     mov dword [rbx + GpuPerfLiveDev.ctx_id], 0
 
+.lc_unres:
+    // 4. Unreserve VMID LAST (after GPU is idle, BO unmapped, and ctx freed)
+    cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
+    je .lc_fd
+    mov dword [rsp + 0], gpabi.AMDGPU_VM_OP_UNRESERVE_VMID
+    mov dword [rsp + 4], 0
+    mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
+    mov esi, gpabi.DRM_IOCTL_AMDGPU_VM
+    mov rdx, rsp
+    call _gp_ioctl
+    mov dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
+    mov dword [rbx + GpuPerfLiveDev.vmid_fd], -1
+
 .lc_fd:
     mov eax, GP_SYS_CLOSE
     mov edi, dword [rbx + GpuPerfLiveDev.drm_fd]
     syscall
     mov dword [rbx + GpuPerfLiveDev.drm_fd], -1
+    cmp qword [rel g_gp_active_dev], rbx
+    jne .lc_done
+    mov qword [rel g_gp_active_dev], 0
 
 .lc_done:
-    add rsp, 80
+    add rsp, 128
     pop rbx
     ret
 
@@ -557,6 +712,27 @@ gpuperf_live_profile_shader:
 .ps_vg_ok:
     mov r15, qword [rbx + GpuPerfLiveDev.bo_cpu]
 
+    // Mandatory issue #4 fail-closed guards for ANY live SQTT (bit0) or SPM (bit1) run:
+    //   (a) VMID reserved on exact same DRM fd/VM used for submission
+    //   (b) Target GPU is NOT driving a connected display
+    //   (c) KDB_GPU_PROFILING_ACK=issue-4-fixed in environment
+    test r13d, 3
+    jz .ps_guards_ok
+    push rsi
+    push rdx
+    mov rdi, qword [rbx + GpuPerfLiveDev.render_path_ptr]
+    mov rsi, qword [rbx + GpuPerfLiveDev.sysfs_root_ptr]
+    mov rdx, qword [rbx + GpuPerfLiveDev.envp_ptr]
+    mov ecx, dword [rbx + GpuPerfLiveDev.vmid_reserved]
+    mov r8d, dword [rbx + GpuPerfLiveDev.vmid_fd]
+    mov r9d, dword [rbx + GpuPerfLiveDev.drm_fd]
+    call gpguard.gpuperf_guard_check_all
+    pop rdx
+    pop rsi
+    test rax, rax
+    js .ps_ret
+.ps_guards_ok:
+
     // Copy shader blob to bo_cpu + GP_OFF_SHADER (clamp to 4096)
     cmp edx, 4096
     ja .ps_einval
@@ -582,32 +758,16 @@ gpuperf_live_profile_shader:
     mov edx, 4096
     call apm4.amd_pm4_init
 
-    // 1. Optional SQTT start (if flags & 1 && vmid_reserved)
-    test r13d, 1
-    jz .ps_no_sqtt1
-    cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
-    je .ps_no_sqtt1
-    lea rdi, [rsp + 0]
-    mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
-    add rsi, GP_OFF_SQTT_BUF
-    mov edx, GP_SQTT_BUF_SIZE
-    xor ecx, ecx                    // wgp_sel = 0
-    mov r8d, 1                      // is_compute = 1
-    call gppm4.gpuperf_pm4_sqtt_start
-.ps_no_sqtt1:
-
-    // 2. Begin discrete perf counters
+    // 1. Begin discrete perf counters
     lea rdi, [rsp + 0]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_CNTRS
     mov edx, 1                      // is_compute = 1
     call gppm4.gpuperf_pm4_counters_begin
 
-    // 3. Optional SPM start AFTER counters_begin (so CP_PERFMON_CNTL keeps both PERFMON_START|SPM_START)
+    // 2. Optional SPM start (Mesa order: wait_idle -> inhibit_clk -> spm_reset -> setup -> start)
     test r13d, 2
     jz .ps_no_spm1
-    cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
-    je .ps_no_spm1
     lea rdi, [rsp + 0]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_SPM_RING
@@ -615,7 +775,23 @@ gpuperf_live_profile_shader:
     mov ecx, 64                     // sample_interval = 64 sclk
     mov r8d, 1
     call gppm4.gpuperf_pm4_spm_start
+    test rax, rax
+    js .ps_einval
 .ps_no_spm1:
+
+    // 3. Optional SQTT start (Mesa order: wait_idle -> inhibit_clk -> SPI_CONFIG_CNTL -> BUF0_SIZE/BASE -> CTRL -> ENABLE)
+    test r13d, 1
+    jz .ps_no_sqtt1
+    lea rdi, [rsp + 0]
+    mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
+    add rsi, GP_OFF_SQTT_BUF
+    mov edx, GP_SQTT_BUF_SIZE
+    xor ecx, ecx                    // wgp_sel = 0
+    mov r8d, 1                      // is_compute = 1
+    call gppm4.gpuperf_pm4_sqtt_start
+    test rax, rax
+    js .ps_einval
+.ps_no_sqtt1:
 
     // 4. Build AmdCsDispatchDesc at [rsp+32] and emit via std/gpu/amd/compute.asm
     lea rdi, [rsp + 32]
@@ -647,29 +823,16 @@ gpuperf_live_profile_shader:
     test rax, rax
     jz .ps_einval
 
-    // Reset CP_PERFMON_CNTL only if not running alongside counters? No, reset SPM_PERFMON_STATE before counters_end.
-    // 5. Optional SPM stop BEFORE counters_end (so counters_end's CP_PERFMON_CNTL doesn't reset SPM prematurely)
-    test r13d, 2
-    jz .ps_no_spm2
-    cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
-    je .ps_no_spm2
-    lea rdi, [rsp + 0]
-    mov esi, 1
-    call gppm4.gpuperf_pm4_spm_stop
-.ps_no_spm2:
-
-    // 6. End discrete perf counters
+    // 5. End discrete perf counters (CS_PARTIAL_FLUSH + sample + read 13 counters + CP_PERFMON_CNTL=0)
     lea rdi, [rsp + 0]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_CNTRS
     mov edx, 1
     call gppm4.gpuperf_pm4_counters_end
 
-    // 7. Optional SQTT stop & info copy
+    // 6. Optional SQTT stop & drain (wait_idle -> disable -> FINISH -> wait FINISH_DONE -> CTRL=OFF -> wait BUSY==0 -> copy info -> restore SPI/CLK)
     test r13d, 1
     jz .ps_no_sqtt2
-    cmp dword [rbx + GpuPerfLiveDev.vmid_reserved], 0
-    je .ps_no_sqtt2
     lea rdi, [rsp + 0]
     mov rsi, qword [rbx + GpuPerfLiveDev.bo_gpuva]
     add rsi, GP_OFF_SQTT_INFO
@@ -677,11 +840,29 @@ gpuperf_live_profile_shader:
     call gppm4.gpuperf_pm4_sqtt_stop
 .ps_no_sqtt2:
 
+    // 7. Optional SPM stop & reset (wait_idle -> disable windowed -> SPM_STOP -> spm_reset -> RING_SIZE=0 -> CLK=0)
+    test r13d, 2
+    jz .ps_no_spm2
+    lea rdi, [rsp + 0]
+    mov esi, 1
+    call gppm4.gpuperf_pm4_spm_stop
+.ps_no_spm2:
+
     // Pad IB to 8 dwords (32 bytes)
     lea rdi, [rsp + 0]
     mov esi, 8
     call apm4.amd_pm4_emit_pad_align
 
+    // Install async-signal-safe teardown handlers and arm active_prof_flags BEFORE submission
+    mov eax, r13d
+    and eax, 3
+    test eax, eax
+    jz .ps_submit
+    mov dword [rbx + GpuPerfLiveDev.active_prof_flags], eax
+    mov rdi, rbx
+    call gpuperf_live_install_signals
+
+.ps_submit:
     // Submit and wait on COMPUTE IP=1
     lea rdi, [rsp + 0]
     call apm4.amd_pm4_len_bytes
@@ -689,6 +870,10 @@ gpuperf_live_profile_shader:
     mov esi, eax
     mov edx, 1
     call gpuperf_live_submit_wait
+    test rax, rax
+    js .ps_ret
+    // Clean completion: GPU has already executed stop+reset+wait_idle in the IB
+    mov dword [rbx + GpuPerfLiveDev.active_prof_flags], 0
     jmp .ps_ret
 
 .ps_einval:

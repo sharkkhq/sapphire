@@ -10,13 +10,16 @@ if_arch x86
 end
 
 // Synthetic hazard op codes (disjoint from KFD_IOC_DBG_TRAP_* 0..31)
-KFD_HAZARD_OP_KILL   = 0xFF01
-KFD_HAZARD_ANY_GFX   = 0
-KFD_HAZARD_VER_ANY   = 0xFFFF
+KFD_HAZARD_OP_KILL     = 0xFF01
+KFD_HAZARD_OP_GPU_SPM  = 0xFF02
+KFD_HAZARD_OP_GPU_SQTT = 0xFF03
+KFD_HAZARD_ANY_GFX     = 0
+KFD_HAZARD_VER_ANY     = 0xFFFF
 
 // Rule mitigation flags (KfdHazardRule.flags)
-KFD_HAZARD_FLAG_NONE          = 0
-KFD_HAZARD_FLAG_UNLESS_ALL_VM = 1   // Mitigated when all KFD GPU nodes have verified VM acquisition
+KFD_HAZARD_FLAG_NONE                  = 0
+KFD_HAZARD_FLAG_UNLESS_ALL_VM         = 1   // Mitigated when all KFD GPU nodes have verified VM acquisition
+KFD_HAZARD_FLAG_UNLESS_VMID_NONDISPLAY = 2  // Mitigated when VMID reserved on same VM + non-display GPU + ACK (issue #4)
 
 // Context bit passed in r9[48] to kfd_check_session_hazard
 KFD_HAZARD_CTX_ALL_VM_BIT     = 48
@@ -54,7 +57,7 @@ assert KfdHazardRule.summary_ptr == 24
 assert KfdHazardRule.doc_anchor_ptr == 32
 assert KfdHazardRule.SIZE == 40
 
-KFD_HAZARD_RULE_COUNT = 2
+KFD_HAZARD_RULE_COUNT = 4
 
 if_arch x86_64
     contract kfd_parse_uname_release
@@ -109,6 +112,16 @@ s_haz_sigkill_sum:
 s_haz_sigkill_doc:
     byte "docs/kdb/gpu-waves.md#kernel-hazard-1-sigkill-deadlock", 0
 
+s_haz_spm_sum:
+    byte "RLC SPM ring DMA writes land in kernel VMID 0 (hang + failed mode1 reset -62) without AMDGPU_VM_OP_RESERVE_VMID on same VM, Mesa-ordered teardown, and non-display GPU (issue #4)", 0
+s_haz_spm_doc:
+    byte "docs/kdb/gpu-perf.md#vmid-routing-root-cause-issue-4", 0
+
+s_haz_sqtt_sum:
+    byte "SQTT thread trace requires AMDGPU_VM_OP_RESERVE_VMID on same VM, non-display GPU, and Mesa-ordered FINISH_DONE/BUSY teardown (issue #4)", 0
+s_haz_sqtt_doc:
+    byte "docs/kdb/gpu-perf.md#vmid-routing-root-cause-issue-4", 0
+
 align 8
 kfd_hazard_table:
     // Rule 0: gfx1032 (100301) + SUSPEND_QUEUES on Linux 7.2.x unless all KFD GPU nodes are VM-acquired
@@ -128,6 +141,24 @@ kfd_hazard_table:
     dword KFD_HAZARD_FLAG_NONE
     qword s_haz_sigkill_sum
     qword s_haz_sigkill_doc
+
+    // Rule 2: any GPU + live RLC SPM profiling on Linux <= 7.2.x unless VMID reserved + non-display GPU (issue #4)
+    dword KFD_HAZARD_ANY_GFX
+    dword KFD_HAZARD_OP_GPU_SPM
+    word  0, 0, 0
+    word  7, 2, KFD_HAZARD_VER_ANY
+    dword KFD_HAZARD_FLAG_UNLESS_VMID_NONDISPLAY
+    qword s_haz_spm_sum
+    qword s_haz_spm_doc
+
+    // Rule 3: any GPU + live SQTT profiling on Linux <= 7.2.x unless VMID reserved + non-display GPU (issue #4)
+    dword KFD_HAZARD_ANY_GFX
+    dword KFD_HAZARD_OP_GPU_SQTT
+    word  0, 0, 0
+    word  7, 2, KFD_HAZARD_VER_ANY
+    dword KFD_HAZARD_FLAG_UNLESS_VMID_NONDISPLAY
+    qword s_haz_sqtt_sum
+    qword s_haz_sqtt_doc
 end
 
 region text, align=16
