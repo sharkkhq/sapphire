@@ -72,10 +72,10 @@ if_arch x86_64
         stack_net 0
     end
     contract eval_bp_cond
-        inputs    rdi, rsi
+        inputs    rdi, rsi, rdx
         outputs   rax
-        clobbers  rcx, rdx, r8, flags
-        stack_max 0
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 2080
         stack_net 0
     end
     contract stop_all_other_threads
@@ -117,21 +117,21 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1216
+        stack_max 2624
         stack_net 0
     end
     contract step_one
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1280
+        stack_max 2688
         stack_net 0
     end
     contract cont
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1344
+        stack_max 2752
         stack_net 0
     end
     contract print_regs
@@ -403,18 +403,21 @@ if_arch x86_64
         pop rbx
         ret
 
-    // eval_bp_cond(entry=rdi, regs=rsi) -> rax=(1=stop/hit, 0=skip)
+    // eval_bp_cond(ctx=rdi, entry=rsi, regs=rdx) -> rax=(1=stop/hit, 0=skip)
     eval_bp_cond:
-        cmp byte [rdi + kapi.BpEntry.cond_kind], kapi.COND_REG_CMP
+        movzx eax, byte [rsi + kapi.BpEntry.cond_kind]
+        cmp eax, kapi.COND_KSCRIPT
+        je .ebc_kscript
+        cmp eax, kapi.COND_REG_CMP
         jne .ebc_yes
-        movzx ecx, byte [rdi + kapi.BpEntry.cond_reg]
+        movzx ecx, byte [rsi + kapi.BpEntry.cond_reg]
         cmp ecx, 16
         jae .ebc_yes
         lea r8, [.ebc_uoff]
-        movzx edx, word [r8 + rcx * 2]
-        mov rcx, qword [rsi + rdx]          // reg_val
-        mov rdx, qword [rdi + kapi.BpEntry.cond_imm]
-        movzx eax, byte [rdi + kapi.BpEntry.cond_op]
+        movzx r9d, word [r8 + rcx * 2]
+        mov rcx, qword [rdx + r9]           // reg_val
+        mov rdx, qword [rsi + kapi.BpEntry.cond_imm]
+        movzx eax, byte [rsi + kapi.BpEntry.cond_op]
         cmp eax, kapi.COND_OP_EQ
         je .ebc_eq
         cmp eax, kapi.COND_OP_NE
@@ -428,6 +431,14 @@ if_arch x86_64
         cmp eax, kapi.COND_OP_GE
         je .ebc_ge
         jmp .ebc_yes
+    .ebc_kscript:
+        mov r8, qword [rdi + kapi.TargetCtx.kscript_eval_cb]
+        test r8, r8
+        jz .ebc_yes
+        mov edi, dword [rsi + kapi.BpEntry.id]
+        mov rsi, rdx
+        call r8                         // advise:contract kapi.kscript_cond_cb
+        ret
     .ebc_eq:
         cmp rcx, rdx
         je .ebc_yes
@@ -999,8 +1010,9 @@ if_arch x86_64
         call eff.record
 
         // Evaluate breakpoint condition (host-side interface)
-        mov rdi, qword [rsp + 368]
-        lea rsi, [rsp + 144]
+        mov rdi, rbx
+        mov rsi, qword [rsp + 368]
+        lea rdx, [rsp + 144]
         call eval_bp_cond
         test eax, eax
         jnz .sw_bp_stop
@@ -1113,8 +1125,9 @@ if_arch x86_64
         jne .hw_is_watch
 
         // HW execute breakpoint: evaluate condition
-        mov rdi, r15
-        lea rsi, [rsp + 144]
+        mov rdi, rbx
+        mov rsi, r15
+        lea rdx, [rsp + 144]
         call eval_bp_cond
         test eax, eax
         jnz .hw_exec_stop

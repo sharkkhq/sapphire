@@ -5,6 +5,10 @@
 import "tools/kdb/arch/x86/types.asm" as t
 import "tools/kdb/arch/x86/decode.asm" as x86d
 import "tools/kdb/arch/x86/format.asm" as x86f
+import "tools/kdb/arch/a64/types.asm" as a64t
+import "tools/kdb/arch/a64/decode.asm" as a64d
+import "tools/kdb/arch/a64/format.asm" as a64f
+import "tools/kdb/target/common/types.asm" as ct
 
 if_arch x86
     bits 64
@@ -30,6 +34,13 @@ if_arch x86_64
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
         stack_max 448
+        stack_net 0
+    end
+    contract decode_insn_isa
+        inputs    rdi, rsi, rdx, rcx, r8, r9
+        outputs   rax, rdx, rcx
+        clobbers  rsi, rdi, r8..r11, flags
+        stack_max 640
         stack_net 0
     end
     contract format_raw_bytes
@@ -94,6 +105,86 @@ if_arch x86_64
         movzx edx, byte [rsp + t.X86Insn.length]
     .done:
         add rsp, 208
+        pop r12
+        pop rbx
+        ret
+
+    // decode_insn_isa(arch=rdi, bytes=rsi, len=rdx, pc=rcx, out_buf=r8, out_cap=r9)
+    //   -> (rax=formatted_len, rdx=insn_len_or_0, rcx=branch_target_or_0)
+    // Dispatches by target ISA: TARCH_X86_16/32/64 -> x86 decoder; TARCH_AARCH64 -> a64 decoder.
+    decode_insn_isa:
+        push rbx
+        push r12
+        push r13
+        sub rsp, 320            // [rsp+0..255]=X86Insn(192B) or A64Insn(256B), [rsp+256..287]=Ctx(32B)
+        mov rbx, r8             // out_buf
+        mov r12, r9             // out_cap
+        mov r13, rdi            // arch
+
+        cmp r13d, ct.TARCH_AARCH64
+        je .isa_a64
+
+        // x86 16/32/64
+        mov al, 64
+        cmp r13d, ct.TARCH_X86_16
+        jne .chk32
+        mov al, 16
+        jmp .x86_go
+    .chk32:
+        cmp r13d, ct.TARCH_X86_32
+        jne .x86_go
+        mov al, 32
+    .x86_go:
+        mov qword [rsp + 256 + t.X86DecodeCtx.bytes], rsi
+        mov qword [rsp + 256 + t.X86DecodeCtx.avail], rdx
+        mov qword [rsp + 256 + t.X86DecodeCtx.address], rcx
+        mov byte  [rsp + 256 + t.X86DecodeCtx.mode], al
+        mov byte  [rsp + 256 + t.X86DecodeCtx.flags], 0
+        mov word  [rsp + 256 + 26], 0
+        mov dword [rsp + 256 + 28], 0
+        lea rdi, [rsp + 256]
+        mov rsi, rsp
+        call x86d.x86_decode
+        mov rdi, rsp
+        mov esi, t.X86_SYNTAX_INTEL
+        mov rdx, rbx
+        mov rcx, r12
+        call x86f.x86_format
+        xor edx, edx
+        xor ecx, ecx
+        cmp byte [rsp + t.X86Insn.status], t.X86_OK
+        jne .isa_done
+        movzx edx, byte [rsp + t.X86Insn.length]
+        test dword [rsp + t.X86Insn.prefixes], t.PFX_HAS_TARGET
+        jz .isa_done
+        mov rcx, qword [rsp + t.X86Insn.branch_target]
+        jmp .isa_done
+
+    .isa_a64:
+        mov qword [rsp + 256 + a64t.A64DecodeCtx.bytes], rsi
+        mov qword [rsp + 256 + a64t.A64DecodeCtx.avail], rdx
+        mov qword [rsp + 256 + a64t.A64DecodeCtx.address], rcx
+        mov qword [rsp + 256 + a64t.A64DecodeCtx.features], 0
+        lea rdi, [rsp + 256]
+        mov rsi, rsp
+        call a64d.a64_decode
+        mov rdi, rsp
+        mov esi, a64t.A64_SYNTAX_LLVM
+        mov rdx, rbx
+        mov rcx, r12
+        call a64f.a64_format
+        xor edx, edx
+        xor ecx, ecx
+        cmp byte [rsp + a64t.A64Insn.status], a64t.A64_OK
+        jne .isa_done
+        movzx edx, byte [rsp + a64t.A64Insn.length]
+        test word [rsp + a64t.A64Insn.insn_flags], a64t.IF_HAS_TARGET
+        jz .isa_done
+        mov rcx, qword [rsp + a64t.A64Insn.branch_target]
+
+    .isa_done:
+        add rsp, 320
+        pop r13
         pop r12
         pop rbx
         ret
