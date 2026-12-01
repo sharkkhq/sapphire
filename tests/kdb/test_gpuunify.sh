@@ -212,7 +212,7 @@ nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I "$ROOT" "$ROOT/tools/kdb/descrip
 nice -n 10 "$SCRATCH/kdbtui" --gen-ktr "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" 128
 
 # Verify kdbtui headless PTY with --gpu-shader + --kdbg + --khd renders RDNA2 shader + KHD packets
-nice -n 10 python3 - "$ROOT/tests/kdb/fixtures/ui" "$SCRATCH/kdbtui" "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" \
+nice -n 10 python3 -B - "$ROOT/tests/kdb/fixtures/ui" "$SCRATCH/kdbtui" "$SCRATCH/gpu_tl.ktr" "$SCRATCH/gpu_tl.kidx" \
     "$SCRATCH/kfd_spin.kdbg" "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" \
     "$SCRATCH/amd_pm4.khd" "$SCRATCH/kfd_spin_shader.bin" <<'PY'
 import sys

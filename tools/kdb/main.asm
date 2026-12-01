@@ -9223,21 +9223,17 @@ cmd_tui:
     pop rbx
     ret
 
-contract cmd_gpu
-    inputs    rdi, rsi, rdx, rcx
+contract _cmd_gpu_unify_sub
+    inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 15216
+    stack_max 1280
     stack_net 0
 end
-cmd_gpu:
+_cmd_gpu_unify_sub:
     frame save rbx, r12, r13, r14, r15, align 16
         mov rbx, rdi                // args_ptr
         mov r12, rsi                // args_end
-
-        // Sync .kdbg availability
-        mov eax, dword [g_kdbg_loaded]
-        mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
 
         // Parse first subcommand token
         mov rdi, rbx
@@ -9289,53 +9285,14 @@ cmd_gpu:
         test rax, rax
         jnz .gpu_cwsr
 
-        // Try KFD wave-debugger subcommands (attach/detach/info/suspend/resume/mode/events/waves/wave)
-        mov rdx, rbx
-        mov rcx, r12
-        sub rcx, rbx
-        lea rdi, [g_kfd_sess]
-        mov esi, dword [g_ctx + kapi.TargetCtx.pid]
-        xor r8d, r8d
-        cmp dword [g_kdbg_loaded], 0
-        je .gpu_no_kdbg
-        lea r8, [g_kdbg_view]
-    .gpu_no_kdbg:
-        mov r9d, dword [g_batch_mode]
-        call kfdcmd.kfd_cmd_dispatch
-        test rax, rax
-        jz .gpu_cap_dispatch
-
-        // Sync KFD session devices/queues/waves into unified GpuEntityTable
-        lea rdi, [g_gpu_ent]
-        lea rsi, [g_kfd_sess]
-        call gent.gpu_entity_sync_kfd
-        jmp .gpu_done
-
-    .gpu_cap_dispatch:
-        mov rdi, rbx
-        mov rsi, r12
-        lea rdx, [g_sub_argv]
-        mov ecx, 30
-        lea r8, [g_sub_strbuf]
-        mov r9d, 4096
-        call tokenize_to_cstr_argv
-        mov r12, rax
-        lea rdi, [g_gr_ctx]
-        mov rsi, r12
-        lea rdx, [g_sub_argv]
-        call grcmd.gpurep_try_dispatch_argv
-        cmp rax, -1
-        jne .gpu_done
-        lea rdi, [g_gpu_cli]
-        mov rsi, r12
-        lea rdx, [g_sub_argv]
-        call gcmds.gpu_dispatch_argv
-        jmp .gpu_done
+        xor eax, eax
+        jmp .ret
 
     .gpu_help:
         lea rdi, [s_gpu_help_full]
         call io.write_cstr
-        jmp .gpu_done
+        mov eax, 1
+        jmp .ret
 
     .gpu_complete:
         mov rdi, r15
@@ -9349,7 +9306,8 @@ cmd_gpu:
         lea rdi, [g_wave_scratch]
         call io.write_cstr
         call io.write_nl
-        jmp .gpu_done
+        mov eax, 1
+        jmp .ret
 
     .gpu_image:
         mov rdi, r15
@@ -9358,7 +9316,7 @@ cmd_gpu:
         test rdx, rdx
         jz .gpu_help
         cmp rdx, 4000
-        jae .gpu_done
+        jae .handled
         push rdx
         lea rdi, [g_path_buf]
         mov rsi, rax
@@ -9383,11 +9341,11 @@ cmd_gpu:
         pop rdi
         call io.write_dec64
         call io.write_nl
-        jmp .gpu_done
+        jmp .handled
     .gpu_img_err:
         lea rdi, [s_gpu_img_err]
         call io.write_cstr
-        jmp .gpu_done
+        jmp .handled
 
     .gpu_cwsr:
         mov rdi, r15
@@ -9397,7 +9355,7 @@ cmd_gpu:
         jz .gpu_help
         mov r15, rcx                // optional base_va
         cmp rdx, 4000
-        jae .gpu_done
+        jae .handled
         push rdx
         lea rdi, [g_path_buf]
         mov rsi, rax
@@ -9439,11 +9397,11 @@ cmd_gpu:
         pop rdi
         call io.write_dec64
         call io.write_nl
-        jmp .gpu_done
+        jmp .handled
     .gpu_cwsr_err:
         lea rdi, [s_gpu_cwsr_err]
         call io.write_cstr
-        jmp .gpu_done
+        jmp .handled
 
     .gpu_shaders:
         lea rdi, [s_gpu_sh_hdr]
@@ -9459,7 +9417,7 @@ cmd_gpu:
         mov r14d, dword [g_gpu_ent + gent.GpuEntityTable.shader_map_count]
     .sh_lp:
         cmp r13d, r14d
-        jae .gpu_done
+        jae .handled
         imul rax, r13, gent.GpuShaderMapEntry.SIZE
         lea r15, [g_gpu_ent + gent.GpuEntityTable.shader_maps]
         add r15, rax
@@ -9499,6 +9457,77 @@ cmd_gpu:
     .sh_nx:
         inc r13d
         jmp .sh_lp
+
+    .handled:
+        mov eax, 1
+    .ret:
+    end
+    ret
+
+contract cmd_gpu
+    inputs    rdi, rsi, rdx, rcx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 15216
+    stack_net 0
+end
+cmd_gpu:
+    frame save rbx, r12, align 16
+        mov rbx, rdi                // args_ptr
+        mov r12, rsi                // args_end
+
+        // Sync .kdbg availability
+        mov eax, dword [g_kdbg_loaded]
+        mov dword [g_wave_ctx + wi.WaveInspectCtx.has_kdbg], eax
+
+        // Unified GPU subcommands (help/complete/shaders/image/cwsr)
+        mov rdi, rbx
+        mov rsi, r12
+        call _cmd_gpu_unify_sub
+        test eax, eax
+        jnz .gpu_done
+
+        // Try KFD wave-debugger subcommands (attach/detach/info/suspend/resume/mode/events/waves/wave)
+        mov rdx, rbx
+        mov rcx, r12
+        sub rcx, rbx
+        lea rdi, [g_kfd_sess]
+        mov esi, dword [g_ctx + kapi.TargetCtx.pid]
+        xor r8d, r8d
+        cmp dword [g_kdbg_loaded], 0
+        je .gpu_no_kdbg
+        lea r8, [g_kdbg_view]
+    .gpu_no_kdbg:
+        mov r9d, dword [g_batch_mode]
+        call kfdcmd.kfd_cmd_dispatch
+        test rax, rax
+        jz .gpu_cap_dispatch
+
+        // Sync KFD session devices/queues/waves into unified GpuEntityTable
+        lea rdi, [g_gpu_ent]
+        lea rsi, [g_kfd_sess]
+        call gent.gpu_entity_sync_kfd
+        jmp .gpu_done
+
+    .gpu_cap_dispatch:
+        mov rdi, rbx
+        mov rsi, r12
+        lea rdx, [g_sub_argv]
+        mov ecx, 30
+        lea r8, [g_sub_strbuf]
+        mov r9d, 4096
+        call tokenize_to_cstr_argv
+        mov r12, rax
+        lea rdi, [g_gr_ctx]
+        mov rsi, r12
+        lea rdx, [g_sub_argv]
+        call grcmd.gpurep_try_dispatch_argv
+        cmp rax, -1
+        jne .gpu_done
+        lea rdi, [g_gpu_cli]
+        mov rsi, r12
+        lea rdx, [g_sub_argv]
+        call gcmds.gpu_dispatch_argv
 
     .gpu_done:
         xor eax, eax
