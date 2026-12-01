@@ -35,6 +35,14 @@ KSP_RES_UNKNOWN     = 2
 KSP_RES_ERROR       = 3
 
 if_arch x86_64
+    contract cb_read_mem
+        callback
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 16
+        stack_net 0
+    end
     contract ksp_verify
         inputs    rdi, rsi
         outputs   rax
@@ -50,6 +58,14 @@ if_arch x86_64
         stack_net 0
     end
 elseif_arch aarch64
+    contract cb_read_mem
+        callback
+        inputs    x0, x1, x2, x3
+        outputs   x0
+        clobbers  x1..x18, x30, flags
+        stack_max 0
+        stack_net 0
+    end
     contract ksp_verify
         inputs    x0, x1
         outputs   x0
@@ -491,7 +507,7 @@ if_arch x86_64
     .op_push_u64:
         mov rax, qword [r12]
         add r12, 8
-        mov ecx, KSP_VAL_U64
+        xor ecx, ecx                    // KSP_VAL_U64 == 0
         jmp .push_val
     .op_push_i64:
         mov rax, qword [r12]
@@ -524,7 +540,7 @@ if_arch x86_64
         jae .reg_unk
         mov rdx, qword [rsp + 512]
         mov rax, qword [rdx + rax * 8]
-        mov ecx, KSP_VAL_U64
+        xor ecx, ecx                    // KSP_VAL_U64 == 0
         jmp .push_val
     .reg_unk:
         cmp r14d, KSP_MAX_STACK
@@ -572,7 +588,7 @@ if_arch x86_64
         lea rsi, [rsp + 536]            // dst
         mov edx, r15d                   // len
         lea rcx, [rsp + 544]            // out_fault
-        call rax
+        call rax                        // advise:contract cb_read_mem
         cmp dword [rsp + 544], 0
         jne .mem_unk
         cmp eax, r15d
@@ -728,7 +744,7 @@ if_arch x86_64
         mov eax, KSP_RES_TRUE
         jmp .out
     .res_false:
-        mov eax, KSP_RES_FALSE
+        xor eax, eax                    // KSP_RES_FALSE == 0
         jmp .out
     .res_unk:
         mov eax, KSP_RES_UNKNOWN
@@ -1144,7 +1160,7 @@ elseif_arch aarch64
         add  x1,  sp, #592              // dst
         mov  w2,  w9                    // len
         add  x3,  sp, #600              // out_fault
-        blr  x24
+        blr  x24                        // advise:contract cb_read_mem
         ldr  x7,  [sp, #608]
         ldr  w9,  [sp, #616]
         ldr  w10, [sp, #600]

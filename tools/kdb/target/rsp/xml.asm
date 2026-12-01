@@ -12,6 +12,41 @@ if_arch x86
 end
 
 if_arch x86_64
+    contract _span_eq
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _span_contains
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax
+        clobbers  rsi, r8..r10, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _intern_str
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, r8..r11, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _parse_uint
+        inputs    rdi, rsi
+        outputs   rax, rdx
+        clobbers  rcx, rsi, rdi, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _find_attr
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax, rdx, rcx
+        clobbers  rsi, rdi, r8..r11, flags
+        stack_max 48
+        stack_net 0
+    end
     contract regtab_init
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   none
@@ -380,7 +415,7 @@ if_arch x86_64
         mov r8, qword [r12 + t.RspCtx.pkt_buf]
         mov r9d, dword [r12 + t.RspCtx.pkt_cap]
         call proto.exchange
-        cmp rax, 0
+        test rax, rax
         jl .fail
         je .err_unsup
 
@@ -977,7 +1012,7 @@ if_arch x86_64
         push rdx
         call _intern_str
         pop rdx
-        cmp eax, 0
+        test eax, eax
         jl .err_ovf
         mov dword [rsp + 48], eax
         mov dword [rsp + 52], edx
@@ -1006,7 +1041,7 @@ if_arch x86_64
         mov rcx, qword [rsp + 32] // scratch_ptr
         mov r8, qword [rsp + 40]  // scratch_cap
         call xfer_read_feature
-        cmp rax, 0
+        test rax, rax
         jl .fail
         mov rbx, rax            // inc_len
         // Enforce total XML byte budget
@@ -1116,7 +1151,7 @@ if_arch x86_64
         mov rsi, qword [rsp + 72]
         mov rdx, qword [rsp + 80]
         call _intern_str
-        cmp eax, 0
+        test eax, eax
         jl .err_ovf
         mov dword [rbx + t.RspRegDesc.name_off], eax
         mov rax, qword [rsp + 80]
@@ -1133,7 +1168,7 @@ if_arch x86_64
         jz .skip_type
         mov rdi, qword [rsp + 0]
         call _intern_str
-        cmp eax, 0
+        test eax, eax
         jl .err_ovf
         mov dword [rbx + t.RspRegDesc.type_off], eax
         mov rax, qword [rsp + 120]
@@ -1150,7 +1185,7 @@ if_arch x86_64
         jz .skip_group
         mov rdi, qword [rsp + 0]
         call _intern_str
-        cmp eax, 0
+        test eax, eax
         jl .err_ovf
         mov dword [rbx + t.RspRegDesc.group_off], eax
         mov rax, qword [rsp + 136]

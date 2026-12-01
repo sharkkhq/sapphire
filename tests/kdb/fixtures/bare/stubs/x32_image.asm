@@ -20,7 +20,7 @@ PM32_STACK = 0x70000
 
 stub_entry64:
     lea rdi, [rel pm32_payload]
-    mov rsi, PM32_STACK
+    mov esi, PM32_STACK
     xor edx, edx
     mov ecx, 4                      // flags: bit2 = 32-bit protected/compat mode (CS=0x08, SS=0x10)
     jmp x64_stub.init_and_run_smp

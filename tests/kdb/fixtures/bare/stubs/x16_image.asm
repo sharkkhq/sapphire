@@ -21,7 +21,7 @@ RM16_LIN_BASE = 0x10000
 stub_entry64:
     // Copy 16-bit real-mode payload into linear 0x10000 (CS=0x1000, IP=0x0000)
     lea rsi, [rel rm16_payload_src]
-    mov rdi, RM16_LIN_BASE
+    mov edi, RM16_LIN_BASE
     mov ecx, rm16_payload_end - rm16_payload_src
 .cp:
     movzx eax, byte [rsi]

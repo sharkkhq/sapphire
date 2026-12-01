@@ -628,8 +628,8 @@ ct_check_code_tier:
     mov rdi, rsp
     lea rsi, [rsp + 32]
     call x86dec.x86_decode
-    cmp eax, t.X86_OK
-    jne .cct_skip1
+    test eax, eax               // t.X86_OK == 0
+    jnz .cct_skip1
 
     movzx ecx, byte [rsp + 32 + t.X86Insn.length]
     test ecx, ecx

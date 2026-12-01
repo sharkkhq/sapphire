@@ -173,8 +173,7 @@ ktr_mini_write_chunk:
 
     // Trailer
     mov dword [rsp + 96 + kfmt.KtrChunkTrailer.trailer_magic], kfmt.KTR_TRAILER_MAGIC
-    mov rax, r14
-    add rax, 7
+    lea rax, [r14 + 7]
     and rax, -8                 // aligned_payload
     lea rcx, [rax + kfmt.KtrChunkHeader.SIZE + kfmt.KtrChunkTrailer.SIZE]
     mov qword [rsp + 96 + kfmt.KtrChunkTrailer.total_chunk_bytes], rcx

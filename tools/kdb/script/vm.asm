@@ -16,14 +16,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4672
+        stack_max 4608
         stack_net 0
     end
     contract ks_run_verified
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 4032
         stack_net 0
     end
 end

@@ -205,7 +205,7 @@ _start:
     // TEST 3: Corrupted checksum -> NAK ('-') -> retransmit (peer->client)
     // =========================================================================
     lea rdi, [s_in_bad_csum]
-    mov rsi, S_IN_BAD_CSUM_LEN
+    mov esi, S_IN_BAD_CSUM_LEN
     mov edx, 1                      // 1-byte split too!
     call setup_mock
     lea rdi, [g_ctx]
@@ -232,7 +232,7 @@ _start:
     // TEST 4: Client->peer NAK retransmit recovery (2 NAKs then ACK + OK)
     // =========================================================================
     lea rdi, [s_in_nak_retry]
-    mov rsi, S_IN_NAK_RETRY_LEN
+    mov esi, S_IN_NAK_RETRY_LEN
     mov edx, 1
     call setup_mock
     lea rdi, [g_ctx]
@@ -249,7 +249,7 @@ _start:
     // TEST 5: No-Ack mode (QStartNoAckMode) & checksum error without NAK
     // =========================================================================
     lea rdi, [s_in_noack_bad]
-    mov rsi, S_IN_NOACK_BAD_LEN
+    mov esi, S_IN_NOACK_BAD_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -270,7 +270,7 @@ _start:
     // =========================================================================
     // Frame payload: "0* 42" -> "000042" (csum: '0'+'*'+' '+'4'+'2' = 0x30+0x2a+0x20+0x34+0x32 = 0xe0)
     lea rdi, [s_in_rle]
-    mov rsi, S_IN_RLE_LEN
+    mov esi, S_IN_RLE_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -288,7 +288,7 @@ _start:
     jz .fail_t6
     // RLE overflow check (out_cap = 3 < 6)
     lea rdi, [s_in_rle]
-    mov rsi, S_IN_RLE_LEN
+    mov esi, S_IN_RLE_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -301,7 +301,7 @@ _start:
     // Escaped literals: "}\x04}\x03}]}\x0a" -> "$#}*"
     // csum = 4*0x7d + 0x04 + 0x03 + 0x5d + 0x0a = 0x1f4 + 0x6e = 0x262 -> 0x62
     lea rdi, [s_in_esc]
-    mov rsi, S_IN_ESC_LEN
+    mov esi, S_IN_ESC_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -326,7 +326,7 @@ _start:
     // TEST 7: Binary X escaping + unsupported empty reply ($#00)
     // =========================================================================
     lea rdi, [s_in_unsup]
-    mov rsi, S_IN_UNSUP_LEN
+    mov esi, S_IN_UNSUP_LEN
     mov edx, 1
     call setup_mock
     lea rdi, [g_ctx]
@@ -343,7 +343,7 @@ _start:
     // TEST 8: 'O' console packet + T stop reply with swbreak, multiprocess tid, inline reg
     // =========================================================================
     lea rdi, [s_in_console_stop]
-    mov rsi, S_IN_CONSOLE_STOP_LEN
+    mov esi, S_IN_CONSOLE_STOP_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -389,7 +389,7 @@ _start:
     // TEST 9: Unavailable registers ('xx') in p and g — Unknown stays unknown!
     // =========================================================================
     lea rdi, [s_in_unavail_p]
-    mov rsi, S_IN_UNAVAIL_P_LEN
+    mov esi, S_IN_UNAVAIL_P_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -402,7 +402,7 @@ _start:
     jne .fail_t9
 
     lea rdi, [s_in_unavail_g]
-    mov rsi, S_IN_UNAVAIL_G_LEN
+    mov esi, S_IN_UNAVAIL_G_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -430,7 +430,7 @@ _start:
     // TEST 10: qRcmd monitor output + Ctrl-C 0x03 interrupt
     // =========================================================================
     lea rdi, [s_in_rcmd]
-    mov rsi, S_IN_RCMD_LEN
+    mov esi, S_IN_RCMD_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1
@@ -448,7 +448,7 @@ _start:
     jne .fail_t10
 
     lea rdi, [s_in_intr]
-    mov rsi, S_IN_INTR_LEN
+    mov esi, S_IN_INTR_LEN
     mov edx, 1
     call setup_mock
     mov dword [g_ctx + t.RspCtx.no_ack], 1

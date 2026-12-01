@@ -119,7 +119,7 @@ contract term_linux_winsize
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 32
+    stack_max 40
     stack_net 0
 end
 
@@ -127,7 +127,7 @@ contract term_linux_poll_read
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 32
+    stack_max 48
     stack_net 0
 end
 

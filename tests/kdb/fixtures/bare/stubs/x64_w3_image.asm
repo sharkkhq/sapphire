@@ -25,7 +25,7 @@ AP_COUNTER_ADDR = 0x81080           // AP core 1 increments this qword while run
 
 stub_entry64:
     lea rdi, [rel bsp_payload]
-    mov rsi, BSP_STACK
+    mov esi, BSP_STACK
     lea rdx, [rel ap_payload]
     mov ecx, 3                      // flags: bit0=SMP AP bring-up | bit1=IF=1
     jmp x64_stub.init_and_run_smp
@@ -34,7 +34,7 @@ stub_entry64:
 align 16
 bsp_payload:
     // 1. Initialize 64-byte ZMM_IN_ADDR with known pattern & load into ZMM0
-    mov rdi, ZMM_IN_ADDR
+    mov edi, ZMM_IN_ADDR
     mov rax, 0x1122334455667788
     mov qword [rdi + 0],  rax
     mov rax, 0x2233445566778899
@@ -55,7 +55,7 @@ bsp_payload:
     vmovdqu ymm0, [rdi]
 bsp_avx_bp:
     nop                             // host stops here, reads YMM0, modifies upper 128-bit lane
-    mov rdi, ZMM_OUT_ADDR
+    mov edi, ZMM_OUT_ADDR
     vmovdqu [rdi], ymm0             // guest writes modified YMM0 to memory
 bsp_avx_done:
     nop                             // host stops here and verifies ZMM_OUT_ADDR
@@ -81,7 +81,7 @@ bsp_spin:
 align 16
 ap_payload:
     // RDI = core_id (1, 2, 3), IF=1
-    mov rsi, AP_COUNTER_ADDR
+    mov esi, AP_COUNTER_ADDR
 .ap_lp:
     inc rdx
     mov qword [rsi], rdx

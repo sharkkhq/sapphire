@@ -129,7 +129,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4864
+        stack_max 664
         stack_net 0
     end
     contract kidx_find_prev
@@ -143,7 +143,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4864
+        stack_max 664
         stack_net 0
     end
     contract kidx_lod_query
@@ -185,28 +185,28 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4736
+        stack_max 560
         stack_net 0
     end
     contract kidx_scan_chunk_last_write
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4736
+        stack_max 560
         stack_net 0
     end
     contract kidx_pager_find_next
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4864
+        stack_max 664
         stack_net 0
     end
     contract kidx_pager_last_write
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4864
+        stack_max 680
         stack_net 0
     end
 end
@@ -2602,7 +2602,7 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 112
+        sub rsp, 104
         mov qword [rsp + 0], rdi        // KtrReader*
         mov qword [rsp + 8], rsi        // chunk_file_off
         mov qword [rsp + 16], rdx       // KidxQuery*
@@ -2888,7 +2888,7 @@ if_arch x86_64
     .scfn_nf:
         mov rax, -1
     .scfn_ret:
-        add rsp, 112
+        add rsp, 104
         pop r15
         pop r14
         pop r13
@@ -2909,7 +2909,7 @@ if_arch x86_64
         push r13
         push r14
         push r15
-        sub rsp, 112
+        sub rsp, 104
         mov qword [rsp + 0], rdi        // KtrReader*
         mov qword [rsp + 8], rsi        // chunk_file_off
         mov qword [rsp + 16], rdx       // KidxLastWriteReq*
@@ -3159,7 +3159,7 @@ if_arch x86_64
     .sclw_nf:
         mov rax, -1
     .sclw_ret:
-        add rsp, 112
+        add rsp, 104
         pop r15
         pop r14
         pop r13

@@ -80,7 +80,10 @@ AC_CFG_CONV   = 24
 AC_FINDINGS   = 32
 AC_FIND_LEN   = 40
 AC_CT_HDR     = 48  // 1 if "# Kyogre Contract Verification\n" already emitted
-AC_SIZE       = 56
+AC_CT_PROVEN  = 56
+AC_CT_VIOL    = 64
+AC_CT_UNPROV  = 72
+AC_SIZE       = 80
 
 // ============================================================================
 // Arena String Builder Helpers (build null-terminated strings directly in arena)
@@ -3263,6 +3266,36 @@ run_advise:
     b .ra_flp
 
 .ra_ret:
+    mov x0, 0
+    ldr x22, [x28, kyogre.ST_ADV_FLAGS]
+    tst x22, kyogre.ADVF_STRICT
+    b.eq .ra_done
+    adr x0, d_s_sum_pre
+    bl sys.out_cstr
+    ldr x0, [x19, AC_CT_PROVEN]
+    bl sys.out_dec
+    adr x0, d_s_sum_prov
+    bl sys.out_cstr
+    ldr x0, [x19, AC_CT_VIOL]
+    bl sys.out_dec
+    adr x0, d_s_sum_viol
+    bl sys.out_cstr
+    ldr x0, [x19, AC_CT_UNPROV]
+    bl sys.out_dec
+    adr x0, d_s_sum_unpr
+    bl sys.out_cstr
+    ldr x0, [x19, AC_FIND_LEN]
+    bl sys.out_dec
+    adr x0, d_s_sum_find
+    bl sys.out_cstr
+    ldr x1, [x19, AC_CT_VIOL]
+    ldr x2, [x19, AC_CT_UNPROV]
+    ldr x3, [x19, AC_FIND_LEN]
+    orr x1, x1, x2
+    orr x1, x1, x3
+    cmp x1, 0
+    cset x0, ne
+.ra_done:
     ldr x27, [sp, 80]
     ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
@@ -3271,12 +3304,17 @@ run_advise:
     ldp x29, x30, [sp], 96
     ret
 
-d_s_in_def:  byte "<input>", 0
-d_s_c1_lb:   byte ":1 [", 0
-d_s_rb_nl:   byte "]\n", 0
-d_s_ex_span: byte "  span: ", 0
-d_s_ex_c1nl: byte ":1\n", 0
-d_s_ex_act:  byte "  actual: ", 0
-d_s_ex_can:  byte "  candidate: ", 0
-d_s_ex_evs:  byte "  evidence: ", 0
-d_s_ex_cs:   byte "  cost scope: ", 0
+d_s_in_def:   byte "<input>", 0
+d_s_c1_lb:    byte ":1 [", 0
+d_s_rb_nl:    byte "]\n", 0
+d_s_ex_span:  byte "  span: ", 0
+d_s_ex_c1nl:  byte ":1\n", 0
+d_s_ex_act:   byte "  actual: ", 0
+d_s_ex_can:   byte "  candidate: ", 0
+d_s_ex_evs:   byte "  evidence: ", 0
+d_s_ex_cs:    byte "  cost scope: ", 0
+d_s_sum_pre:  byte "# advise summary: ", 0
+d_s_sum_prov: byte " proven, ", 0
+d_s_sum_viol: byte " violated, ", 0
+d_s_sum_unpr: byte " unproven, ", 0
+d_s_sum_find: byte " findings\n", 0

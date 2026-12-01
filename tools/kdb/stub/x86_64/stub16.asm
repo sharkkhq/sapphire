@@ -71,11 +71,25 @@ R16_DS     = 176                    // 16-bit DS
 R16_ES     = 184                    // 16-bit ES
 
 if_arch x86_64
-    contract init_and_run_rm16
-        inputs    rdi, rsi, rdx, rcx
+    contract _set_idt_gate
+        inputs    rdi, rsi
         outputs   none
-        clobbers  rax, rbx, rcx, rdx, rsi, rdi, rbp, r8..r15, flags
-        stack_max 384
+        clobbers  rax, rdx, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _linear_pc
+        inputs    none
+        outputs   rax
+        clobbers  r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _find_sw_bp
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, r8, flags
+        stack_max 0
         stack_net 0
     end
 end
@@ -137,7 +151,7 @@ if_arch x86_64
 
     isr_pf_gp:
         push rax
-        mov rax, RM16_RAM_BASE
+        mov eax, RM16_RAM_BASE
         cmp dword [rax + R16_FAULT_ACTIVE], 0
         je .halt
         mov dword [rax + R16_FAULT_OCCURRED], 1
@@ -152,7 +166,7 @@ if_arch x86_64
 
     // Helper: compute linear PC = (CS << 4) + IP in rax
     _linear_pc:
-        mov r8, RM16_RAM_BASE
+        mov r8d, RM16_RAM_BASE
         mov rax, qword [r8 + R16_REGS + R16_CS]
         shl rax, 4
         add rax, qword [r8 + R16_REGS + R16_RIP]
@@ -163,7 +177,7 @@ if_arch x86_64
         jne .bad
         cmp edx, RM16_CORE_BYTES
         jb .small
-        mov r8, RM16_RAM_BASE + R16_REGS
+        mov r8d, RM16_RAM_BASE + R16_REGS
         mov ecx, RM16_CORE_BYTES
     .cp:
         movzx eax, byte [r8]
@@ -184,7 +198,7 @@ if_arch x86_64
     cb_write_regs:
         cmp edi, proto.KDP_BANK_CORE
         jne .bad
-        mov r8, RM16_RAM_BASE + R16_REGS
+        mov r8d, RM16_RAM_BASE + R16_REGS
         xor ecx, ecx
     .lp:
         cmp ecx, edx
@@ -206,7 +220,7 @@ if_arch x86_64
 
     cb_read_mem:
         push rbx
-        mov rbx, RM16_RAM_BASE
+        mov ebx, RM16_RAM_BASE
         lea rax, [rel .fix]
         mov qword [rbx + R16_FAULT_FIXUP_RIP], rax
         mov dword [rbx + R16_FAULT_OCCURRED], 0
@@ -235,7 +249,7 @@ if_arch x86_64
 
     cb_write_mem:
         push rbx
-        mov rbx, RM16_RAM_BASE
+        mov ebx, RM16_RAM_BASE
         lea rax, [rel .fix]
         mov qword [rbx + R16_FAULT_FIXUP_RIP], rax
         mov dword [rbx + R16_FAULT_OCCURRED], 0
@@ -265,7 +279,7 @@ if_arch x86_64
     cb_bp_set:
         cmp edi, proto.KDP_BP_SW
         jne .bad
-        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        mov r8d, RM16_RAM_BASE + R16_SW_BPS
         xor ecx, ecx
     .find:
         cmp dword [r8 + Rm16SwBp.id], 0
@@ -282,7 +296,7 @@ if_arch x86_64
         mov byte [rdx], 0xCC
         mov qword [r8 + Rm16SwBp.addr], rdx
         mov dword [r8 + Rm16SwBp.enabled], 1
-        mov r9, RM16_RAM_BASE + R16_NEXT_ID
+        mov r9d, RM16_RAM_BASE + R16_NEXT_ID
         mov eax, dword [r9]
         inc eax
         mov dword [r9], eax
@@ -293,7 +307,7 @@ if_arch x86_64
         ret
 
     cb_bp_clear:
-        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        mov r8d, RM16_RAM_BASE + R16_SW_BPS
         xor ecx, ecx
     .lp:
         cmp dword [r8 + Rm16SwBp.id], edi
@@ -322,7 +336,7 @@ if_arch x86_64
         ret
 
     cb_detach:
-        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        mov r8d, RM16_RAM_BASE + R16_SW_BPS
         xor ecx, ecx
     .lp:
         cmp dword [r8 + Rm16SwBp.id], 0
@@ -340,7 +354,7 @@ if_arch x86_64
         ret
 
     _find_sw_bp:
-        mov r8, RM16_RAM_BASE + R16_SW_BPS
+        mov r8d, RM16_RAM_BASE + R16_SW_BPS
         xor ecx, ecx
     .lp:
         cmp dword [r8 + Rm16SwBp.id], 0
@@ -362,11 +376,11 @@ if_arch x86_64
     rm16_trap64:
         mov rsp, RM16_STUB_STACK
         cld
-        mov rbx, RM16_RAM_BASE
+        mov ebx, RM16_RAM_BASE
         lidt [rbx + R16_IDT64_DESC]
 
         // Copy saved 16/32-bit real-mode registers from 0x5300 into R16_REGS
-        mov r8, RM16_SAVE_BASE
+        mov r8d, RM16_SAVE_BASE
         mov eax, dword [r8 + 0]
         mov qword [rbx + R16_REGS + R16_RAX], rax
         mov eax, dword [r8 + 4]
@@ -451,12 +465,12 @@ if_arch x86_64
         mov rdx, rax                    // linear PC = (CS<<4) + IP
         pop rcx
         pop rsi
-        mov rdi, RM16_RAM_BASE + R16_KDP
+        mov edi, RM16_RAM_BASE + R16_KDP
         mov r8d, 1
         call srv.enter_stop
 
     rm16_prepare_resume:
-        mov rbx, RM16_RAM_BASE
+        mov ebx, RM16_RAM_BASE
         cmp eax, st.KDP_ACT_STEP
         je .do_step
         cmp eax, st.KDP_ACT_CONTINUE
@@ -501,8 +515,8 @@ if_arch x86_64
 
     rm16_resume_target:
         // Copy R16_REGS -> 0x5300 save area for 16-bit restore trampoline
-        mov rbx, RM16_RAM_BASE
-        mov r8, RM16_SAVE_BASE
+        mov ebx, RM16_RAM_BASE
+        mov r8d, RM16_SAVE_BASE
         mov rax, qword [rbx + R16_REGS + R16_RAX]
         mov dword [r8 + 0], eax
         mov rax, qword [rbx + R16_REGS + R16_RBX]
@@ -534,9 +548,9 @@ if_arch x86_64
         mov word [r8 + 46], 0
 
         // Load our 7-entry GDT (with 16-bit PM selectors 0x28/0x30) and jump to 0x5200
-        mov rax, RM16_GDT_DESC
+        mov eax, RM16_GDT_DESC
         lgdt [rax]
-        mov rax, RM16_EXIT_BASE
+        mov eax, RM16_EXIT_BASE
         jmp rax
 
     // ---- init_and_run_rm16(rdi=cs16, rsi=ip16, rdx=ss16, rcx=sp16) ----
@@ -547,11 +561,11 @@ if_arch x86_64
         mov r15, rcx
 
         // Zero RM16_RAM_BASE and 64-bit IDT
-        mov rdi, RM16_RAM_BASE
+        mov edi, RM16_RAM_BASE
         xor eax, eax
         mov ecx, R16_RAM_TOTAL >> 3
         rep stosq
-        mov rdi, RM16_IDT64_BASE
+        mov edi, RM16_IDT64_BASE
         mov ecx, 4096 >> 3
         rep stosq
 
@@ -570,7 +584,7 @@ if_arch x86_64
         lea rsi, [rel isr_pf_gp]
         call _set_idt_gate
 
-        mov rbx, RM16_RAM_BASE
+        mov ebx, RM16_RAM_BASE
         mov word  [rbx + R16_IDT64_DESC + 0], 4095
         mov qword [rbx + R16_IDT64_DESC + 2], RM16_IDT64_BASE
         lidt [rbx + R16_IDT64_DESC]
@@ -578,7 +592,7 @@ if_arch x86_64
 
         // Copy 16->32->64 enter trampoline to 0x5000 (224 bytes)
         lea rsi, [rel rm16_enter_bin]
-        mov rdi, RM16_TRAMP_BASE
+        mov edi, RM16_TRAMP_BASE
         mov ecx, 224
     .cp1:
         movzx eax, byte [rsi]
@@ -590,7 +604,7 @@ if_arch x86_64
 
         // Copy 64->32->16->RM exit trampoline to 0x5200 (240 bytes)
         lea rsi, [rel rm16_exit_bin]
-        mov rdi, RM16_EXIT_BASE
+        mov edi, RM16_EXIT_BASE
         mov ecx, 240
     .cp2:
         movzx eax, byte [rsi]
@@ -601,7 +615,7 @@ if_arch x86_64
         jnz .cp2
 
         // Write 7-entry GDT at 0x5110 & GDTR at 0x5100 & RM IDTR at 0x5180 & trap64 ptr at 0x5190
-        mov rdi, RM16_GDT_DESC
+        mov edi, RM16_GDT_DESC
         mov word  [rdi + 0], 55         // 7 * 8 - 1
         mov dword [rdi + 2], RM16_GDT_TABLE
         xor eax, eax
@@ -625,10 +639,10 @@ if_arch x86_64
         mov qword [rdi + 0x90], rax
 
         // Install real-mode IVT[1] (#DB -> 0x0000:0x5000) and IVT[3] (#BP -> 0x0000:0x5010)
-        mov rdi, 0x0004
+        mov edi, 0x0004
         mov word [rdi + 0], RM16_TRAMP_BASE
         mov word [rdi + 2], 0
-        mov rdi, 0x000C
+        mov edi, 0x000C
         mov word [rdi + 0], RM16_TRAMP_BASE + 0x10
         mov word [rdi + 2], 0
 
@@ -683,7 +697,7 @@ if_arch x86_64
         // Initial stop at linear PC = (CS<<4) + IP
         call _linear_pc
         mov rdx, rax
-        mov rdi, RM16_RAM_BASE + R16_KDP
+        mov edi, RM16_RAM_BASE + R16_KDP
         mov esi, proto.KDP_STOP_INIT
         xor ecx, ecx
         xor r8d, r8d

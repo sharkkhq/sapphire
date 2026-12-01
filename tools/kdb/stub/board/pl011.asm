@@ -86,8 +86,8 @@ if_arch aarch64
         ldr w2, [x1, #PL011_FR]
         tst w2, #0x20                   // TXFF bit 5
         b.ne .wait
-        and w0, w0, #0xFF
-        str w0, [x1, #PL011_DR]
+        and w2, w0, #0xFF
+        str w2, [x1, #PL011_DR]
         ret
 
     // rx_ready() -> w0 = 1 if RX byte available (!RXFE), 0 otherwise

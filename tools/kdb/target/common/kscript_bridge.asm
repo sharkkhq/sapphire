@@ -86,7 +86,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2048
+        stack_max 1216
         stack_net 0
     end
     contract ks_host_init
@@ -121,7 +121,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2240
+        stack_max 1344
         stack_net 0
     end
     contract ks_host_run_script
@@ -135,14 +135,14 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1920
+        stack_max 576
         stack_net 0
     end
     contract _ks_mem_read
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1792
+        stack_max 512
         stack_net 0
     end
     contract _ks_sym_lookup
@@ -156,14 +156,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1856
+        stack_max 576
         stack_net 0
     end
     contract _ks_get_thread
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1792
+        stack_max 512
         stack_net 0
     end
     contract _ks_emit

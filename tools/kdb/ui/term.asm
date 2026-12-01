@@ -197,7 +197,7 @@ end
 contract term_emit_u32
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
-    clobbers  rcx, rdx, r8, r9, r10, r11, flags
+    clobbers  rcx, rdx, rsi, r8, r9, r10, r11, flags
     stack_max 32
     stack_net 0
 end
@@ -205,7 +205,7 @@ end
 contract term_emit_utf8
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
-    clobbers  rcx, rdx, r8, flags
+    clobbers  rcx, rdx, rsi, r8, flags
     stack_max 0
     stack_net 0
 end
@@ -214,7 +214,7 @@ contract term_diff_flush
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 176
+    stack_max 192
     stack_net 0
 end
 
@@ -815,7 +815,7 @@ term_diff_flush:
 
     // Always hide cursor during frame diff to avoid flicker: "\x1b[?25l"
     mov rbx, rsi                    // out_buf
-    mov r12, 0                      // out_pos
+    xor r12, r12                      // out_pos
     mov r13, rdx                    // out_cap
     lea rax, [r12 + 6]
     cmp rax, r13
@@ -1418,7 +1418,7 @@ term_parse_input:
     cmp cl, '<'
     je .tpi_mouse
     // Scan CSI parameters up to final byte in 0x40..0x7E
-    mov r8, 2                       // index
+    mov r8d, 2                       // index
     xor r9d, r9d                    // p0
     xor r10d, r10d                  // p1
     xor r11d, r11d                  // param_idx (0 or 1)
@@ -1550,7 +1550,7 @@ term_parse_input:
 
 .tpi_mouse:
     // \x1b[<btn;x;yM or m
-    mov r8, 3
+    mov r8d, 3
     xor r9d, r9d                    // btn
     xor r10d, r10d                  // x
     xor r11d, r11d                  // y

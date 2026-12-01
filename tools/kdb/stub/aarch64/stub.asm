@@ -121,18 +121,67 @@ REG_PC              = 32 * 8        // 256 (ELR_EL1)
 REG_PSTATE          = 33 * 8        // 264 (SPSR_EL1)
 
 if_arch aarch64
-    contract init_and_run
-        inputs    x0, x1
+    contract _hw_disable_all
+        inputs    none
         outputs   none
-        clobbers  x0..x30, flags
-        stack_max 384
+        clobbers  x9, x13, flags
+        stack_max 0
         stack_net 0
     end
-    contract init_and_run_smp
-        inputs    x0, x1, x2, x3
+    contract _hw_program_all
+        inputs    none
         outputs   none
-        clobbers  x0..x30, flags
-        stack_max 384
+        clobbers  x0..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _setup_mmu_tables
+        inputs    none
+        outputs   none
+        clobbers  x0..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _enable_mmu_this_core
+        inputs    none
+        outputs   none
+        clobbers  x0..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _init_gicv3_dist
+        inputs    none
+        outputs   none
+        clobbers  x0..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _init_gicv3_cpu
+        inputs    x0
+        outputs   none
+        clobbers  x0..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _find_sw_bp
+        inputs    x0
+        outputs   x0
+        clobbers  x1..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _patch_insn
+        inputs    x0, x1
+        outputs   none
+        clobbers  x2..x18, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _smp_release_others
+        inputs    none
+        outputs   none
+        clobbers  x0..x18, flags
+        stack_max 0
         stack_net 0
     end
 end
@@ -597,8 +646,7 @@ if_arch aarch64
     // cb_read_regs(w0=bank, x1=dst, w2=cap) -> x0 (bytes or -KDP_ERR_*)
     cb_read_regs:
         stp  x29, x30, [sp, #-16]!
-        cmp  w0, #proto.KDP_BANK_CORE
-        b.eq .core
+        cbz  w0, .core                  // KDP_BANK_CORE == 0
         cmp  w0, #proto.KDP_BANK_FP
         b.eq .fp
         cmp  w0, #proto.KDP_BANK_SVE
@@ -831,8 +879,7 @@ if_arch aarch64
         ldr  w5, [x19]
         str  w5, [x20, #A64SwBp.orig_insn]
         mov  x0, x19
-        movz w1, #0x0000
-        movk w1, #0xD420, lsl #16
+        movz w1, #0xD420, lsl #16
         bl   _patch_insn
     .sw_fault:
         movz x9, #0x4010, lsl #16
@@ -1330,8 +1377,7 @@ if_arch aarch64
         ldr  w4, [x22, #A64SwBp.id]
         cbz  w4, .so_clear
         ldr  x0, [x22, #A64SwBp.addr]
-        movz w1, #0x0000
-        movk w1, #0xD420, lsl #16
+        movz w1, #0xD420, lsl #16
         bl   _patch_insn
     .so_clear:
         str  wzr, [x23, #CORE_STEP_OVER_KIND]
@@ -1902,8 +1948,7 @@ if_arch aarch64
         add  x1, x1, #0x10, lsl #12
         mov  w3, #-1
         str  w3, [x1, #0x080]           // GICR_IGROUPR0 = 0xFFFFFFFF (Group 1 NS)
-        movz w3, #0x8080
-        movk w3, #0x8080, lsl #16
+        mov  w3, #0x80808080
         str  w3, [x1, #0x400]           // GICR_IPRIORITYR0 = 0x80
         mov  w3, #1
         str  w3, [x1, #0x100]           // GICR_ISENABLER0 = bit 0 (SGI 0)
@@ -2001,7 +2046,7 @@ if_arch aarch64
     init_and_run:
         mov  x2, #0
         mov  x3, #0
-        b    init_and_run_smp
+        // fall through to init_and_run_smp
 
     // ---- init_and_run_smp(x0=bsp_entry, x1=bsp_stack, x2=ap_entry, x3=flags) ----
     // flags: bit0=SMP AP bring-up via PSCI CPU_ON, bit1=unmask IRQ (I=0) in payload PSTATE

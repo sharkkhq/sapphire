@@ -164,12 +164,11 @@ if_arch x86_64
 
     // perf_set_period(fd=rdi, period=rsi) -> rax=0 or -errno
     perf_set_period:
-        sub rsp, 24
-        mov qword [rsp + 0], rsi
+        push rsi
         mov esi, abi.PERF_IOC_PERIOD
         mov rdx, rsp
         call rsys.ioctl
-        add rsp, 24
+        add rsp, 8
         ret
 end
 end

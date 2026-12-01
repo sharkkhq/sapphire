@@ -75,7 +75,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2080
+        stack_max 1440
         stack_net 0
     end
     contract stop_all_other_threads
@@ -117,21 +117,21 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2624
+        stack_max 1984
         stack_net 0
     end
     contract step_one
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2688
+        stack_max 2048
         stack_net 0
     end
     contract cont
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 2752
+        stack_max 2112
         stack_net 0
     end
     contract print_regs

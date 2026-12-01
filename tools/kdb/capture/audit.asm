@@ -924,7 +924,7 @@ if_arch x86_64
         mov qword [r12 + ev.KtrSnapshotRegHdr.snapshot_epoch], rax
 
         // Extension header at +40
-        mov rdx, sch.REG_KNOWN_GP | sch.REG_KNOWN_EXACT
+        mov edx, sch.REG_KNOWN_GP | sch.REG_KNOWN_EXACT
         test ecx, ecx
         jz .wk_no_xs_mask
         or rdx, sch.REG_KNOWN_XSTATE
@@ -1312,8 +1312,8 @@ if_arch x86_64
 
         // Pre-read output buffer for known memory-writing syscalls
         mov rax, qword [rsp + 368]
-        cmp rax, sys.SYS_READ
-        je .ar_sys_pre_read
+        test rax, rax                   // sys.SYS_READ == 0
+        jz .ar_sys_pre_read
         cmp rax, 22                     // SYS_PIPE
         je .ar_sys_pre_pipe
         cmp rax, 293                    // SYS_PIPE2
@@ -1569,8 +1569,8 @@ if_arch x86_64
         xor r15d, r15d                  // extra_evid_flags (EVID_PARTIAL if unknown)
 
         // Dispatch known syscalls
-        cmp r13, sys.SYS_READ
-        je .ar_ps_read
+        test r13, r13                   // sys.SYS_READ == 0
+        jz .ar_ps_read
         cmp r13, sys.SYS_WRITE
         je .ar_ps_known_nomem
         cmp r13, 22                     // SYS_PIPE
@@ -2054,7 +2054,7 @@ if_arch x86_64
         ret
 
     .ar_child:
-        mov edi, pt.PTRACE_TRACEME
+        xor edi, edi                    // pt.PTRACE_TRACEME == 0
         xor esi, esi
         xor edx, edx
         xor ecx, ecx

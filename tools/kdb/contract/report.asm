@@ -276,8 +276,8 @@ ct_print_finding:
 
 .pf_body:
     mov eax, dword [r12 + ct.ContractFinding.status]
-    cmp eax, ct.CT_STATUS_OBSERVED_OK
-    je .pf_body_ok
+    test eax, eax               // ct.CT_STATUS_OBSERVED_OK == 0
+    jz .pf_body_ok
     cmp eax, ct.CT_STATUS_INCONCLUSIVE
     je .pf_body_inc
 

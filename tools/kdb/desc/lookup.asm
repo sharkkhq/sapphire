@@ -39,7 +39,7 @@ end
 contract khd_find_device
     inputs    rdi, rsi, rdx
     outputs   rax
-    clobbers  rcx, r8..r11, flags
+    clobbers  rcx, rdx, rsi, r8..r11, flags
     stack_max 32
     stack_net 0
 end
@@ -47,7 +47,7 @@ end
 contract khd_find_space
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, r8..r10, flags
+    clobbers  rcx, rdx, rsi, r8..r10, flags
     stack_max 16
     stack_net 0
 end
@@ -55,7 +55,7 @@ end
 contract khd_find_family
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, r8..r10, flags
+    clobbers  rcx, rdx, rsi, r8..r10, flags
     stack_max 16
     stack_net 0
 end
@@ -63,7 +63,7 @@ end
 contract khd_find_reg
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
-    clobbers  rcx, r8..r11, flags
+    clobbers  rcx, rdx, rsi, r8..r11, flags
     stack_max 48
     stack_net 0
 end
@@ -71,7 +71,7 @@ end
 contract khd_find_opcode
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
-    clobbers  rcx, r8..r11, flags
+    clobbers  rcx, rdx, rsi, r8..r11, flags
     stack_max 48
     stack_net 0
 end

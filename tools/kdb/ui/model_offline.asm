@@ -110,7 +110,7 @@ contract off_model_index_code
     inputs    rdi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 288
+    stack_max 432
     stack_net 0
 end
 
@@ -133,7 +133,7 @@ end
 contract off_fmt_hex64
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, r8, flags
+    clobbers  rcx, rdx, rsi, r8, flags
     stack_max 0
     stack_net 0
 end
@@ -141,7 +141,7 @@ end
 contract off_fmt_hex32
     inputs    rdi, rsi
     outputs   rax
-    clobbers  rcx, rdx, r8, flags
+    clobbers  rcx, rdx, rsi, r8, flags
     stack_max 0
     stack_net 0
 end
@@ -189,7 +189,7 @@ end
 contract off_pkt_append_cstr
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
-    clobbers  rcx, r8, flags
+    clobbers  rcx, rsi, r8, flags
     stack_max 0
     stack_net 0
 end
@@ -198,7 +198,6 @@ contract off_pkt_decode_stream
     inputs    rdi, rsi, rdx, rcx, r8, r9
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 192
     stack_net 0
 end
 
@@ -262,7 +261,7 @@ contract off_seek_time
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 736
+    stack_max 768
     stack_net 0
 end
 
@@ -270,7 +269,7 @@ contract off_seek_seq
     inputs    rdi, rsi, rdx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 704
+    stack_max 768
     stack_net 0
 end
 
@@ -412,14 +411,14 @@ off_model_init:
 
 .omi_init_regs:
     // Seed deterministic baseline register snapshot (prev == cur initially)
-    mov rax, 0x0000000000401000
+    mov eax, 0x0000000000401000
     mov qword [rdi + OfflineModel.cur_pc], rax
     mov qword [rdi + OfflineModel.regs_cur + 16*8], rax
     mov qword [rdi + OfflineModel.regs_prev + 16*8], rax
     mov rax, 0x00007fffffffe000
     mov qword [rdi + OfflineModel.regs_cur + 7*8], rax
     mov qword [rdi + OfflineModel.regs_prev + 7*8], rax
-    mov rax, 0x0000000000000246
+    mov eax, 0x0000000000000246
     mov qword [rdi + OfflineModel.regs_cur + 17*8], rax
     mov qword [rdi + OfflineModel.regs_prev + 17*8], rax
     // Seed SIMD lanes (IEEE-754 f32 values: 1.0=0x3f800000, 2.0=0x40000000, etc.)

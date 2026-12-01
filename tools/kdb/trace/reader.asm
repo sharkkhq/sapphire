@@ -57,7 +57,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 448
+        stack_max 400
         stack_net 0
     end
     contract ktr_reader_next_chunk

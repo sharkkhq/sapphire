@@ -41,7 +41,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1536
+        stack_max 2432
         stack_net 0
     end
 end
@@ -218,7 +218,7 @@ trace_record_x64:
     lea rdi, [rbx + TracerX64Work.writer]
     mov esi, kfmt.KTR_CHUNK_REG_IMAGE
     lea rdx, [rbx + TracerX64Work.batch]
-    mov rcx, TR_X64_BATCH * ct.KtrRegSnapX64.SIZE
+    mov ecx, TR_X64_BATCH * ct.KtrRegSnapX64.SIZE
     mov r8d, TR_X64_BATCH
     call kmini.ktr_mini_write_chunk
     test rax, rax

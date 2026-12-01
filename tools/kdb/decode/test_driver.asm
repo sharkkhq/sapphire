@@ -137,7 +137,7 @@ _start:
     mov edi, khd.KHD_VENDOR_QCOM
     mov esi, khd.KHD_GEN_ADRENO_A7XX
     mov edx, dec.PM4_VIEW_RAW
-    jmp .decode_stdin
+    // fall through to .decode_stdin
 
 .decode_stdin:
     push rdi
@@ -146,14 +146,14 @@ _start:
     // Read all stdin into in_buf (cap 65536)
     xor r13d, r13d
 .rd_loop:
-    mov rdx, 65536
+    mov edx, 65536
     sub rdx, r13
     jz .rd_done
     xor edi, edi                            // fd = 0 (stdin)
     lea rsi, [in_buf]
     add rsi, r13
     call linux.read
-    cmp rax, 0
+    test rax, rax
     jle .rd_done
     add r13, rax
     jmp .rd_loop

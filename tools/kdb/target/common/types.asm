@@ -205,7 +205,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 384
         stack_net 0
     end
     contract op_write_reg
@@ -213,7 +213,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 384
         stack_net 0
     end
     contract op_read_mem
@@ -221,7 +221,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 384
         stack_net 0
     end
     contract op_write_mem
@@ -229,7 +229,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 640
         stack_net 0
     end
     contract op_break_set
@@ -237,7 +237,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 384
         stack_net 0
     end
     contract op_break_clear
@@ -245,7 +245,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 384
         stack_net 0
     end
     contract op_watch_set
@@ -253,7 +253,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 576
         stack_net 0
     end
     contract op_watch_clear
@@ -261,7 +261,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 576
         stack_net 0
     end
     contract op_threads_list
@@ -269,7 +269,7 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 384
         stack_net 0
     end
     contract op_thread_select
@@ -277,7 +277,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 384
         stack_net 0
     end
     contract op_detach
@@ -285,7 +285,7 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 320
         stack_net 0
     end
     contract op_kill
@@ -293,7 +293,7 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1600
+        stack_max 576
         stack_net 0
     end
 end
