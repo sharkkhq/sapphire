@@ -844,7 +844,7 @@ rdna_fmt_op:
         je .f_lit_v3p
         cmp eax, rt.RENC_VOPD
         jne .f_lit_val
-        // VOPD: skip lit() on dot2acc_f32_f16/bf16 (mnem 0x6f8/0x6f9); on fmamk/fmaak (shape 4/5) print inline const directly
+        // VOPD: skip lit() on dot2acc_f32_f16/bf16 (mnem 0x6f8/0x6f9); when BOTH OpX & OpY are fmamk/fmaak (shape>=4), print inline const
         lea rax, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE*4]
         cmp r12, rax
         je .f_lit_vopdy
@@ -852,20 +852,21 @@ rdna_fmt_op:
         je .f_lit_val
         cmp word [r13 + rt.RdnaInsn.mnemonic], 0x6F9
         je .f_lit_val
-        mov eax, dword [r13 + rt.RdnaInsn.mod_extra]
-        and eax, 0xFF
-        cmp eax, 4
-        jae .f_lit_vopd_inl
-        jmp .f_lit_chk_inl
+        jmp .f_lit_vopd_both
 .f_lit_vopdy:
         cmp word [r13 + rt.RdnaInsn.mnemonic2], 0x6F8
         je .f_lit_val
         cmp word [r13 + rt.RdnaInsn.mnemonic2], 0x6F9
         je .f_lit_val
+.f_lit_vopd_both:
         mov eax, dword [r13 + rt.RdnaInsn.mod_extra]
-        shr eax, 8
+        mov r8d, eax
         and eax, 0xFF
         cmp eax, 4
+        jb .f_lit_chk_inl
+        shr r8d, 8
+        and r8d, 0xFF
+        cmp r8d, 4
         jb .f_lit_chk_inl
 .f_lit_vopd_inl:
         cmp ecx, 64
