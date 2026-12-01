@@ -153,6 +153,8 @@ str_vmcnt:      byte "vmcnt(", 0
 str_expcnt:     byte "expcnt(", 0
 str_lgkmcnt:    byte "lgkmcnt(", 0
 str_offset:     byte " offset:", 0
+str_offset0:    byte " offset0:", 0
+str_offset1:    byte " offset1:", 0
 str_idxen:      byte " idxen", 0
 str_offen:      byte " offen", 0
 str_glc:        byte " glc", 0
@@ -1353,9 +1355,46 @@ rdna_format:
         mov rbx, qword [r12 + rt.RdnaInsn.mod_extra]
         test rbx, rbx
         jz .mds_gds
+        // 2-offset DS ops (14,15,46,47,55,56,78,79,110,111,119,120) use offset0:X offset1:Y
+        movzx eax, word [r12 + rt.RdnaInsn.opcode]
+        and eax, 0x3F
+        cmp eax, 14
+        je .mds_off2
+        cmp eax, 15
+        je .mds_off2
+        cmp eax, 46
+        je .mds_off2
+        cmp eax, 47
+        je .mds_off2
+        cmp eax, 55
+        je .mds_off2
+        cmp eax, 56
+        je .mds_off2
         lea rcx, [rel str_offset]
         call rdna_fmt_str
         mov rcx, rbx
+        call rdna_fmt_u64_dec
+        jmp .mds_gds
+.mds_off2:
+        mov ecx, ebx
+        and ecx, 0xFF
+        test ecx, ecx
+        jz .mds_o2_1
+        push rcx
+        lea rcx, [rel str_offset0]
+        call rdna_fmt_str
+        pop rcx
+        call rdna_fmt_u64_dec
+.mds_o2_1:
+        mov ecx, ebx
+        shr ecx, 8
+        and ecx, 0xFF
+        test ecx, ecx
+        jz .mds_gds
+        push rcx
+        lea rcx, [rel str_offset1]
+        call rdna_fmt_str
+        pop rcx
         call rdna_fmt_u64_dec
 .mds_gds:
         test dword [r12 + rt.RdnaInsn.raw0], 0x20000

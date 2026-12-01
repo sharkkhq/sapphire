@@ -2714,11 +2714,29 @@ rdna_dec_mem_group:
         jmp .ok
 
 .ds_rtn:
+        // For 2-addr wrxchg2_rtn (ops 46, 47 = b32; 110, 111 = b64): vdst = 2*w, data0 = w, data1 = w
+        movzx eax, word [r13 + rt.RdnaInsn.opcode]
+        mov edx, r12d
+        cmp eax, 46
+        je .ds_rtn_w2
+        cmp eax, 47
+        je .ds_rtn_w2
+        cmp eax, 110
+        je .ds_rtn_w4
+        cmp eax, 111
+        jne .ds_rtn_go
+.ds_rtn_w4:
+        mov edx, 4
+        mov r12d, 2
+        jmp .ds_rtn_go
+.ds_rtn_w2:
+        mov edx, 2
+        mov r12d, 1
+.ds_rtn_go:
         mov byte [r13 + rt.RdnaInsn.op_count], 3
         lea rdi, [r13 + rt.RdnaInsn.ops]
         mov esi, r11d
         shr esi, 24
-        mov edx, r12d
         call rdna_set_vgpr
         lea rdi, [r13 + rt.RdnaInsn.ops + rt.RdnaOperand.SIZE]
         mov esi, r11d
@@ -3556,14 +3574,48 @@ rdna_dec_mem_group:
         mov ebp, 4
 .mi_va_ok:
 
-        // Count popcnt(dmask) for vdata width (default 1 if 0)
+        // vdata width: gather4* (shape low 5 bits == 4) uses 4; else popcnt(dmask) (default 1)
+        mov eax, r10d
+        shr eax, 16
+        and eax, 0x1F
+        cmp eax, 4
+        jne .mi_dc_pop
+        mov r12d, 4
+        jmp .mi_dc_d16
+.mi_dc_pop:
         mov eax, ebx
         shr eax, 8
         and eax, 0x0F
         popcnt r12d, eax
         test r12d, r12d
-        jnz .mi_dc_ok
+        jnz .mi_dc_d16
         mov r12d, 1
+.mi_dc_d16:
+        // d16 halves vdata count: (r12d + 1) >> 1 (GFX10: w1[31], GFX11: w0[17])
+        test r15d, r15d
+        jnz .mi_d16_11
+        test r11d, 0x80000000
+        jz .mi_dc_tfe
+        inc r12d
+        shr r12d, 1
+        jmp .mi_dc_tfe
+.mi_d16_11:
+        test ebx, 0x20000
+        jz .mi_dc_tfe
+        inc r12d
+        shr r12d, 1
+.mi_dc_tfe:
+        // tfe adds +1 to vdata count (GFX10: w0[16], GFX11: w1[21])
+        test r15d, r15d
+        jnz .mi_tfe_11
+        test ebx, 0x10000
+        jz .mi_dc_ok
+        inc r12d
+        jmp .mi_dc_ok
+.mi_tfe_11:
+        test r11d, 0x00200000
+        jz .mi_dc_ok
+        inc r12d
 .mi_dc_ok:
         mov byte [r13 + rt.RdnaInsn.op_count], 3
         // op0 = vdata = w1[15:8]
