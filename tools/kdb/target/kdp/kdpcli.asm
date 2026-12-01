@@ -424,12 +424,14 @@ run_selftest:
     mov edi, dword [g_cli + kcli.KdpClient.fd]
     lea rsi, [g_unit_enc]
     mov edx, 40
+    lea rcx, [g_cli + kcli.KdpClient.cobs_buf]
     call xport.unix_send_cobs_frame
     // Read error reply directly
     mov edi, dword [g_cli + kcli.KdpClient.fd]
     lea rsi, [g_unit_dec]
     mov edx, 512
     mov ecx, 5000
+    lea r8, [g_cli + kcli.KdpClient.cobs_buf]
     call xport.unix_recv_cobs_frame
     cmp rax, 48
     jl .corrupt_fail

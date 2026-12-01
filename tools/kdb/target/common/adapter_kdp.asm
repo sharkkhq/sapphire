@@ -46,7 +46,7 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_describe
@@ -67,77 +67,77 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_resume
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_read_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_write_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_read_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_write_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 640
         stack_net 0
     end
     contract kdp_break_set
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_break_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_watch_set
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_watch_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_threads_list
@@ -158,14 +158,14 @@ if_arch x86_64
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract kdp_kill
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4096
+        stack_max 576
         stack_net 0
     end
     contract _kdp_fill_stop
@@ -875,7 +875,64 @@ if_arch x86_64
 
     // kdp_write_mem(ad=rdi, addr=rsi, buf=rdx, len=rcx) -> rax (n_or_neg_terr)
     kdp_write_mem:
-        mov rax, t.TERR_UNSUPPORTED
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 24                     // [rsp+0]=fault(u32), [rsp+8]=total_written
+        mov rbx, rdi
+        mov r12, rsi                    // addr
+        mov r13, rdx                    // buf
+        mov r14, rcx                    // remaining len
+        mov qword [rsp + 8], 0
+        cmp dword [rbx + KdpAdapter.connected], 0
+        je .no_tgt
+    .lp:
+        test r14, r14
+        jz .done_ok
+        mov ecx, 256
+        cmp r14, 256
+        jae .chk_ok
+        mov ecx, r14d
+    .chk_ok:
+        mov dword [rsp + 0], 0
+        lea rdi, [rbx + KdpAdapter.cli]
+        mov rsi, r12
+        mov rdx, r13
+        mov r8, rsp
+        call kcli.kdp_write_mem
+        test rax, rax
+        js .chk_fault
+        add qword [rsp + 8], rax
+        add r12, rax
+        add r13, rax
+        sub r14, rax
+        cmp dword [rsp + 0], 0
+        jne .done_fault
+        test rax, rax
+        jz .done_fault
+        jmp .lp
+    .chk_fault:
+        cmp qword [rsp + 8], 0
+        ja .done_fault
+        mov rax, t.TERR_FAULT
+        jmp .out
+    .done_fault:
+        mov rax, qword [rsp + 8]
+        jmp .out
+    .done_ok:
+        mov rax, qword [rsp + 8]
+        jmp .out
+    .no_tgt:
+        mov rax, t.TERR_NO_TARGET
+    .out:
+        add rsp, 24
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
         ret
 
     // kdp_break_set(ad=rdi, kind=rsi, addr=rdx, out_id=rcx) -> rax (TERR_*)

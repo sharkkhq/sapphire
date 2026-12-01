@@ -37,10 +37,12 @@ struct KdpClient
     ptr_bytes:        u32           // +108
     tx_buf:           u8[3584]      // +112
     rx_buf:           u8[3584]      // +3696
+    cobs_buf:         u8[3680]      // +7280 (scratch for COBS encode/decode)
 end
 assert KdpClient.tx_buf == 112
 assert KdpClient.rx_buf == 3696
-assert KdpClient.SIZE == 7280
+assert KdpClient.cobs_buf == 7280
+assert KdpClient.SIZE == 10960
 
 if_arch x86_64
     contract client_init
@@ -54,140 +56,140 @@ if_arch x86_64
         inputs    rdi, rsi, rdx, rcx, r8, r9
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3856
+        stack_max 192
         stack_net 0
     end
     contract client_wait_stop
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3840
+        stack_max 128
         stack_net 0
     end
     contract kdp_hello
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_target_desc
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3888
+        stack_max 224
         stack_net 0
     end
     contract kdp_read_regs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3920
+        stack_max 256
         stack_net 0
     end
     contract kdp_write_regs
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4224
+        stack_max 544
         stack_net 0
     end
     contract kdp_read_mem
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3936
+        stack_max 272
         stack_net 0
     end
     contract kdp_write_mem
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4224
+        stack_max 544
         stack_net 0
     end
     contract kdp_core_info
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_select_core
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_bp_set
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3920
+        stack_max 256
         stack_net 0
     end
     contract kdp_bp_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_bp_set_cond
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 4224
+        stack_max 544
         stack_net 0
     end
     contract kdp_wp_set
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3920
+        stack_max 256
         stack_net 0
     end
     contract kdp_wp_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_step
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_step_flags
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_continue
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_halt
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
     contract kdp_detach
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3904
+        stack_max 240
         stack_net 0
     end
 end
@@ -246,6 +248,7 @@ if_arch x86_64
         mov edi, dword [rbx + KdpClient.fd]
         lea rsi, [rbx + KdpClient.tx_buf]
         mov rdx, rax
+        lea rcx, [rbx + KdpClient.cobs_buf]
         call xport.unix_send_cobs_frame
         test rax, rax
         js .err_xport
@@ -255,6 +258,7 @@ if_arch x86_64
         lea rsi, [rbx + KdpClient.rx_buf]
         mov edx, KDP_CLI_BUF_CAP
         mov ecx, dword [rbx + KdpClient.timeout_ms]
+        lea r8, [rbx + KdpClient.cobs_buf]
         call xport.unix_recv_cobs_frame
         test rax, rax
         js .err_xport
@@ -319,6 +323,7 @@ if_arch x86_64
         lea rsi, [rbx + KdpClient.rx_buf]
         mov edx, KDP_CLI_BUF_CAP
         mov ecx, dword [rbx + KdpClient.timeout_ms]
+        lea r8, [rbx + KdpClient.cobs_buf]
         call xport.unix_recv_cobs_frame
         test rax, rax
         js .err

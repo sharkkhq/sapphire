@@ -48,84 +48,84 @@ if_arch x86_64
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 416
         stack_net 0
     end
     contract tgt_write_reg
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 416
         stack_net 0
     end
     contract tgt_read_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 416
         stack_net 0
     end
     contract tgt_write_mem
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 672
         stack_net 0
     end
     contract tgt_break_set
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 416
         stack_net 0
     end
     contract tgt_break_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 416
         stack_net 0
     end
     contract tgt_watch_set
         inputs    rdi, rsi, rdx, rcx, r8
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 608
         stack_net 0
     end
     contract tgt_watch_clear
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 608
         stack_net 0
     end
     contract tgt_threads_list
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 416
         stack_net 0
     end
     contract tgt_thread_select
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 416
         stack_net 0
     end
     contract tgt_detach
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 352
         stack_net 0
     end
     contract tgt_kill
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1632
+        stack_max 608
         stack_net 0
     end
     contract tgt_find_reg_by_name
@@ -139,14 +139,14 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1760
+        stack_max 512
         stack_net 0
     end
     contract tgt_read_sp
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 1760
+        stack_max 512
         stack_net 0
     end
 end

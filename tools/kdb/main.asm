@@ -1265,7 +1265,7 @@ contract run_to_temp_bp
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 2880
+    stack_max 2240
     stack_net 0
 end
 run_to_temp_bp:
@@ -3931,7 +3931,7 @@ contract ks_native_bp_eval
     inputs    rdi, rsi
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 2304
+    stack_max 1408
     stack_net 0
 end
 ks_native_bp_eval:
@@ -4312,7 +4312,7 @@ contract cmd_target
     inputs    rdi, rsi, rdx, rcx
     outputs   rax
     clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 4608
+    stack_max 2176
     stack_net 0
 end
 cmd_target:

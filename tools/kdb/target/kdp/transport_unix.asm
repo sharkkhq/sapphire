@@ -39,17 +39,17 @@ if_arch x86_64
         stack_net 0
     end
     contract unix_send_cobs_frame
-        inputs    rdi, rsi, rdx
-        outputs   rax
-        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3760
-        stack_net 0
-    end
-    contract unix_recv_cobs_frame
         inputs    rdi, rsi, rdx, rcx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 3760
+        stack_max 80
+        stack_net 0
+    end
+    contract unix_recv_cobs_frame
+        inputs    rdi, rsi, rdx, rcx, r8
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 112
         stack_net 0
     end
 end
@@ -186,40 +186,45 @@ if_arch x86_64
         pop rbx
         ret
 
-    // unix_send_cobs_frame(fd=rdi, raw_buf=rsi, raw_len=rdx) -> rax (0 or -errno)
+    // unix_send_cobs_frame(fd=rdi, raw_buf=rsi, raw_len=rdx, cobs_buf=rcx) -> rax (0 or -errno)
+    // cobs_buf must be >= 3680 bytes (caller-provided scratch, zero large stack frame).
     unix_send_cobs_frame:
         push rbx
-        sub rsp, 3680                   // COBS encode buffer
+        push r12
         mov rbx, rdi
+        mov r12, rcx
         mov rdi, rsi
         mov rsi, rdx
-        mov rdx, rsp
+        mov rdx, r12
         mov ecx, 3680
         call codec.cobs_encode
         test rax, rax
         js .fail_len
         mov rdi, rbx
-        mov rsi, rsp
+        mov rsi, r12
         mov rdx, rax
         call unix_send_all
         jmp .out
     .fail_len:
         mov rax, -sys.EINVAL
     .out:
-        add rsp, 3680
+        pop r12
         pop rbx
         ret
 
-    // unix_recv_cobs_frame(fd=rdi, out_raw=rsi, out_cap=rdx, timeout_ms=rcx) -> rax (decoded len or <0)
+    // unix_recv_cobs_frame(fd=rdi, out_raw=rsi, out_cap=rdx, timeout_ms=rcx, cobs_buf=r8) -> rax (decoded len or <0)
+    // cobs_buf must be >= 3680 bytes (caller-provided scratch, zero large stack frame).
     unix_recv_cobs_frame:
         push rbx
+        push rbp
         push r12
         push r13
         push r14
         push r15
-        sub rsp, 3680                   // [rsp..rsp+3647]=cobs_buf, [rsp+3648]=pollfd(8B), [rsp+3656]=byte
+        sub rsp, 24                     // [rsp+0]=pollfd(8B), [rsp+8]=byte
 
         mov rbx, rdi                    // fd
+        mov rbp, r8                     // cobs_buf
         mov r12, rsi                    // out_raw
         mov r13, rdx                    // out_cap
         mov r14, rcx                    // timeout_ms
@@ -227,11 +232,11 @@ if_arch x86_64
 
     .rx_lp:
         // poll(&pollfd, 1, timeout_ms)
-        mov dword [rsp + 3648], ebx
-        mov word  [rsp + 3652], sys.POLLIN
-        mov word  [rsp + 3654], 0
+        mov dword [rsp + 0], ebx
+        mov word  [rsp + 4], sys.POLLIN
+        mov word  [rsp + 6], 0
         mov eax, SYS_POLL
-        lea rdi, [rsp + 3648]
+        mov rdi, rsp
         mov esi, 1
         mov rdx, r14
         syscall
@@ -240,18 +245,18 @@ if_arch x86_64
 
         // read(fd, &byte, 1)
         mov rdi, rbx
-        lea rsi, [rsp + 3656]
+        lea rsi, [rsp + 8]
         mov edx, 1
         call linux.read
         test rax, rax
         jle .eof_or_err
 
-        movzx eax, byte [rsp + 3656]
+        movzx eax, byte [rsp + 8]
         test al, al
         jz .delim
         cmp r15d, 3648
         jae .overflow
-        mov byte [rsp + r15], al
+        mov byte [rbp + r15], al
         inc r15d
         jmp .rx_lp
 
@@ -259,7 +264,7 @@ if_arch x86_64
         test r15d, r15d
         jz .rx_lp                       // skip leading/empty 0x00 delimiter
 
-        mov rdi, rsp
+        mov rdi, rbp
         mov rsi, r15
         mov rdx, r12
         mov rcx, r13
@@ -275,11 +280,12 @@ if_arch x86_64
     .overflow:
         mov rax, -sys.ERANGE
     .out:
-        add rsp, 3680
+        add rsp, 24
         pop r15
         pop r14
         pop r13
         pop r12
+        pop rbp
         pop rbx
         ret
 end
