@@ -14,7 +14,7 @@ A64_SYNTAX_LLVM   = 0   // llvm-objdump / Kyogre AArch64 syntax
 
 // ---- Fixed Instruction Length & Max Operands ----
 A64_INSN_LEN      = 4
-A64_MAX_OPERANDS  = 5
+A64_MAX_OPERANDS = 6
 
 // ---- Control-Flow Classes (A64Insn.cf_class) ----
 CF_NONE  = 0
@@ -133,6 +133,7 @@ OPF_VLIST_EL  = 0x0010  // Vector list with element index: { v0.b, v1.b }[lane]
 OPF_NO_HASH   = 0x0020  // Omit '#' prefix on immediate
 OPF_SYSREG_W  = 0x0040  // System register is written (MSR/MSRR)
 OPF_RPRFM     = 0x0080  // OP_PRFOP uses 6-bit RPRFM hint encoding (0..63)
+OPF_SYSREG_LO = 0x0100  // System register op0 is 0 or 1 (generic s0_/s1_)
 
 // ---- Access Bitmask (A64Insn.mem_rw / A64Operand.access) ----
 ACC_NONE  = 0
@@ -265,8 +266,7 @@ struct A64Insn
     pad0:          u64
     pad1:          u64
     pad2:          u64  // Align operands to offset 64
-    operands:      u8[160] // 5 * A64Operand (offsets 64, 96, 128, 160, 192)
-    reserved:      u8[32]  // Reserved / future extension (224..255)
+    operands:      u8[192] // 6 * A64Operand (offsets 64, 96, 128, 160, 192, 224)
 end
 assert A64Insn.SIZE == 256
 assert A64Insn.raw == 8

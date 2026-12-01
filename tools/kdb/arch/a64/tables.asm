@@ -879,7 +879,36 @@ MN_ADDPT         = 872
 MN_SUBPT         = 873
 MN_AUTIASPPC     = 874
 MN_AUTIBSPPC     = 875
-MN_COUNT         = 876
+MN_CBGT          = 876
+MN_CBGE          = 877
+MN_CBHI          = 878
+MN_CBHS          = 879
+MN_CBEQ          = 880
+MN_CBNE          = 881
+MN_CBLT          = 882
+MN_CBLO          = 883
+MN_CBBGT         = 884
+MN_CBBGE         = 885
+MN_CBBHI         = 886
+MN_CBBHS         = 887
+MN_CBBEQ         = 888
+MN_CBBNE         = 889
+MN_CBHGT         = 890
+MN_CBHGE         = 891
+MN_CBHHI         = 892
+MN_CBHHS         = 893
+MN_CBHEQ         = 894
+MN_CBHNE         = 895
+MN_MRRS          = 896
+MN_MSRR          = 897
+MN_SYSP          = 898
+MN_HINTE         = 899
+MN_RETAASPPC     = 900
+MN_RETABSPPC     = 901
+MN_TCHANGEF      = 902
+MN_TCHANGEB      = 903
+MN_TENTER        = 904
+MN_COUNT         = 905
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -962,6 +991,9 @@ region rodata
         word 5435, 5439, 5443, 5452, 5459
         word 5464
         word 5470, 5477, 5484, 5490, 5496, 5506
+        word 5516, 5521, 5526, 5531, 5536, 5541, 5546, 5551, 5556, 5562, 5568, 5574
+        word 5580, 5586, 5592, 5598, 5604, 5610, 5616, 5622, 5628, 5633, 5638, 5643
+        word 5649, 5659, 5669, 5678, 5687
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1110,6 +1142,11 @@ region rodata
         byte "gsb", 0, "gic", 0, "gcspushm", 0, "gcsss1", 0, "apas", 0
         byte "rprfm", 0
         byte "maddpt", 0, "msubpt", 0, "addpt", 0, "subpt", 0, "autiasppc", 0, "autibsppc", 0
+        byte "cbgt", 0, "cbge", 0, "cbhi", 0, "cbhs", 0, "cbeq", 0, "cbne", 0
+        byte "cblt", 0, "cblo", 0, "cbbgt", 0, "cbbge", 0, "cbbhi", 0, "cbbhs", 0
+        byte "cbbeq", 0, "cbbne", 0, "cbhgt", 0, "cbhge", 0, "cbhhi", 0, "cbhhs", 0
+        byte "cbheq", 0, "cbhne", 0, "mrrs", 0, "msrr", 0, "sysp", 0, "hinte", 0
+        byte "retaasppc", 0, "retabsppc", 0, "tchangef", 0, "tchangeb", 0, "tenter", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0
@@ -1245,6 +1282,7 @@ region rodata
         byte "c", 0, 0, 0
         byte "j", 0, 0, 0
         byte "jc", 0, 0
+        byte "nb", 0, 0
     align 2
     tbl_hint_mnem:
         word 77, 78, 79, 80, 81, 82, 83, 84, 85, 76, 86, 76

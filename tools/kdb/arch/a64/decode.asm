@@ -1249,8 +1249,114 @@ if_arch x86_64
         je .bs_bcond                        // 010: B.cond / BC.cond
         cmp eax, 6
         je .bs_exc_sys                      // 110: Exception / System / Uncond Br Reg
-        // 011 / 111: TBZ / TBNZ
+        // 011 / 111: FEAT_CMPBR (bit25==0: 0x74/0x75/0xF4/0xF5) or TBZ/TBNZ (bit25==1)
+        test r12d, 0x02000000
+        jz .bs_cmpbr
         jmp .bs_tbz
+
+    // ---- FEAT_CMPBR: CB<cc> / CBB<cc> / CBH<cc> (0x74/0x75/0xF4/0xF5) ----
+    .bs_cmpbr:
+        mov r8d, r12d
+        shr r8d, 31                         // sf
+        mov r9d, r12d
+        shr r9d, 21
+        and r9d, 7                          // cc: 0,1,2,3,6,7 valid
+        cmp r9d, 4
+        je .bs_unk
+        cmp r9d, 5
+        je .bs_unk
+        // Map cc (0,1,2,3,6,7) -> idx (0..5)
+        mov r10d, r9d
+        cmp r10d, 6
+        jb .bs_cbr_idx
+        sub r10d, 2
+    .bs_cbr_idx:
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_CMPBR
+        mov byte [rbx + t.A64Insn.cf_class], t.CF_CBZ
+        test r12d, 0x01000000               // bit 24: 0=reg, 1=imm
+        jnz .bs_cmpbr_imm
+        // Register form: h = bits[15:14]: 00=cb, 10=cbb(sf=0), 11=cbh(sf=0)
+        mov r11d, r12d
+        shr r11d, 14
+        and r11d, 3
+        cmp r11d, 1
+        je .bs_unk
+        test r11d, r11d
+        jz .bs_cbr_full
+        test r8d, r8d
+        jnz .bs_unk                         // cbb/cbh require sf==0
+        cmp r11d, 2
+        je .bs_cbr_b
+        lea ecx, [r10d + tbl.MN_CBHGT]
+        jmp .bs_cbr_remit
+    .bs_cbr_b:
+        lea ecx, [r10d + tbl.MN_CBBGT]
+        jmp .bs_cbr_remit
+    .bs_cbr_full:
+        lea ecx, [r10d + tbl.MN_CBGT]
+    .bs_cbr_remit:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_W
+        test r8d, r8d
+        jz .bs_cbr_rw
+        mov eax, t.RC_X
+    .bs_cbr_rw:
+        push rax
+        mov ecx, r12d
+        and ecx, 31                         // Rt
+        call _add_reg
+        pop rax
+        mov ecx, r12d
+        shr ecx, 16
+        and ecx, 31                         // Rm
+        call _add_reg
+        mov eax, r12d
+        shr eax, 5
+        and eax, 0x1FF                      // simm9
+        shl rax, 55
+        sar rax, 53                         // *4
+        add rax, r13
+        call _add_rel
+        xor eax, eax
+        ret
+    .bs_cmpbr_imm:
+        // Immediate form: bit 14 must be 0
+        test r12d, 0x4000
+        jnz .bs_unk
+        // cc idx 0..5 -> cbgt, cblt, cbhi, cblo, cbeq, cbne
+        lea ecx, [r10d + tbl.MN_CBGT]
+        cmp r10d, 1
+        jne .bs_cbri_c3
+        mov ecx, tbl.MN_CBLT
+        jmp .bs_cbri_m
+    .bs_cbri_c3:
+        cmp r10d, 3
+        jne .bs_cbri_m
+        mov ecx, tbl.MN_CBLO
+    .bs_cbri_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_W
+        test r8d, r8d
+        jz .bs_cbri_w
+        mov eax, t.RC_X
+    .bs_cbri_w:
+        mov ecx, r12d
+        and ecx, 31                         // Rt
+        call _add_reg
+        mov eax, r12d
+        shr eax, 15
+        and eax, 0x3F                       // imm6
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        mov eax, r12d
+        shr eax, 5
+        and eax, 0x1FF                      // simm9
+        shl rax, 55
+        sar rax, 53
+        add rax, r13
+        call _add_rel
+        xor eax, eax
+        ret
 
     // ---- B / BL ----
     .bs_b:
@@ -1347,11 +1453,12 @@ if_arch x86_64
         xor eax, eax
         ret
 
-    // ---- B.<cond> / BC.<cond> ----
+    // ---- B.<cond> / BC.<cond> + FEAT_PAuth_LR RETAASPPC / RETABSPPC ----
     .bs_bcond:
-        // Must have bit25==0, bit24==0, bit4==0 (for b.cond: bit4=0; bc.cond: bit4=1)
-        test r12d, 0x03000000
+        test r12d, 0x02000000
         jnz .bs_unk
+        test r12d, 0x01000000
+        jnz .bs_retsppc
         mov ecx, tbl.MN_B
         test r12d, 0x10
         jz .bs_bc_m
@@ -1373,6 +1480,30 @@ if_arch x86_64
         call _add_rel
         xor eax, eax
         ret
+    .bs_retsppc:
+        // RETAASPPC (0x5500001F) / RETABSPPC (0x5520001F), mask 0xFFC0001F
+        mov eax, r12d
+        and eax, 0xFFC0001F
+        cmp eax, 0x5500001F
+        jne .bs_unk
+        mov ecx, tbl.MN_RETAASPPC
+        test r12d, 0x00200000
+        jz .bs_retsppc_m
+        mov ecx, tbl.MN_RETABSPPC
+    .bs_retsppc_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.cf_class], t.CF_RET
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_PAUTH
+        mov eax, r12d
+        shr eax, 5
+        and eax, 0xFFFF
+        shl rax, 2
+        mov rcx, r13
+        sub rcx, rax
+        mov rax, rcx
+        call _add_rel
+        xor eax, eax
+        ret
 
     // ---- Exception / System / Uncond Branch Reg (bits[31:26] == 110101) ----
     .bs_exc_sys:
@@ -1390,6 +1521,11 @@ if_arch x86_64
 
     // ---- Exception Generation (0xd4xxxxxx) ----
     .bs_exc:
+        // TENTER: (word & 0xFFFC001F) == 0xD4E00000
+        mov eax, r12d
+        and eax, 0xFFFC001F
+        cmp eax, 0xD4E00000
+        je .bs_tenter
         // opc=bits[23:21], op2=bits[4:2], LL=bits[1:0]
         mov eax, r12d
         and eax, 0x1C                       // op2 must be 000
@@ -1463,6 +1599,20 @@ if_arch x86_64
         mov ecx, t.OPF_HEX
         call _add_imm
     .bs_ret_ok:
+        xor eax, eax
+        ret
+    .bs_tenter:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_TENTER
+        mov eax, r12d
+        shr eax, 5
+        and eax, 0x7F
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        test r12d, 0x20000                  // bit 17 = nb
+        jz .bs_ret_ok
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_BTI
+        mov qword [rdi + t.A64Operand.imm], 4
         xor eax, eax
         ret
 
@@ -1620,8 +1770,15 @@ if_arch x86_64
 
     // ---- System instructions (0xd5xxxxxx) ----
     .bs_sys:
-        // Check bit 23:22 must be 00 (0xd5000000..0xd53fffff)
-        test r12d, 0x00C00000
+        // Check bits[23:22]: 00 = sys/msr/mrs, 01 = FEAT_D128 mrrs/msrr/sysp, 10 = tchangef/b
+        mov eax, r12d
+        shr eax, 22
+        and eax, 3
+        cmp eax, 1
+        je .bs_sys_d128
+        cmp eax, 2
+        je .bs_tchange
+        test eax, eax
         jnz .bs_unk
         // Check bit 20 (op0[1]): if 1 => MRS (bit21=1) or MSR reg (bit21=0)
         test r12d, 0x00100000
@@ -1632,9 +1789,9 @@ if_arch x86_64
         test r12d, 0x00080000
         jnz .bs_sys_op
 
-        // op0 == 0 (0xd5000000..0xd507ffff): bit 21 must be 0
+        // op0 == 0 (0xd5000000..0xd507ffff / 0xd5200000..0xd527ffff)
         test r12d, 0x00200000
-        jnz .bs_unk
+        jnz .bs_sys_op0_fb
 
         // Check CFINV / XAFLAG / AXFLAG (0xd500401f, 0xd500403f, 0xd500405f)
         cmp r12d, 0xD500401F
@@ -1667,7 +1824,206 @@ if_arch x86_64
         and eax, 0xFFF8F01F
         cmp eax, 0xD500401F
         je .bs_msr_pstate
-        jmp .bs_unk
+
+    .bs_sys_op0_fb:
+        // op0 == 0 fallback: CRn == 2 -> HINTE #imm16, else MSR/MRS S0_...
+        mov eax, r12d
+        and eax, 0xF000
+        cmp eax, 0x2000
+        je .bs_hinte
+        mov r8d, r12d
+        shr r8d, 5
+        and r8d, 0x3FFF                     // op0=0 -> bit 14 = 0
+        test r12d, 0x00200000
+        jnz .bs_mrs_s0
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_MSR
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_SYSREG
+        mov word [rdi + t.A64Operand.sysreg_id], r8w
+        mov word [rdi + t.A64Operand.flags], t.OPF_SYSREG_W | t.OPF_SYSREG_LO
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        xor eax, eax
+        ret
+    .bs_mrs_s0:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_MRS
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_SYSREG
+        mov word [rdi + t.A64Operand.sysreg_id], r8w
+        mov word [rdi + t.A64Operand.flags], t.OPF_SYSREG_LO
+        xor eax, eax
+        ret
+    .bs_hinte:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_HINTE
+        // imm16 = (bit21<<15) | (op1<<12) | (CRm<<8) | (op2<<5) | Rt
+        mov eax, r12d
+        and eax, 0x0FFF                     // CRm<<8 | op2<<5 | Rt
+        mov ecx, r12d
+        shr ecx, 4
+        and ecx, 0x7000                     // op1<<12
+        or eax, ecx
+        test r12d, 0x00200000
+        jz .bs_hinte_emit
+        or eax, 0x8000
+    .bs_hinte_emit:
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        xor eax, eax
+        ret
+
+    .bs_tchange:
+        // TCHANGEF/B imm: (w & 0xFFF80000) == 0xD5900000; reg: (w & 0xFFF8FC00) == 0xD5800000
+        mov eax, r12d
+        and eax, 0xFFF80000
+        cmp eax, 0xD5900000
+        je .bs_tc_imm
+        mov eax, r12d
+        and eax, 0xFFF9FC00
+        cmp eax, 0xD5800000
+        jne .bs_unk
+        mov ecx, tbl.MN_TCHANGEF
+        test r12d, 0x40000
+        jz .bs_tcr_m
+        mov ecx, tbl.MN_TCHANGEB
+    .bs_tcr_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        mov eax, t.RC_X
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        call _add_reg
+        test r12d, 0x20000                  // bit 17 = nb
+        jz .bs_ret_ok
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_BTI
+        mov qword [rdi + t.A64Operand.imm], 4
+        xor eax, eax
+        ret
+    .bs_tc_imm:
+        mov ecx, tbl.MN_TCHANGEF
+        test r12d, 0x40000                  // bit 18
+        jz .bs_tc_m
+        mov ecx, tbl.MN_TCHANGEB
+    .bs_tc_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov eax, t.RC_X
+        mov ecx, r12d
+        and ecx, 31
+        call _add_reg
+        mov eax, r12d
+        shr eax, 5
+        and eax, 0x7F
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        test r12d, 0x20000                  // bit 17 = nb
+        jz .bs_ret_ok
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_BTI
+        mov qword [rdi + t.A64Operand.imm], 4
+        xor eax, eax
+        ret
+
+    .bs_sys_d128:
+        // FEAT_D128: MRRS / MSRR / SYSP (0xD5400000..0xD57FFFFF)
+        // Rt must be even, except SYSP also allows Rt==31 (no reg pair)
+        mov qword [rbx + t.A64Insn.feature], t.FEAT_D128
+        mov r9d, r12d
+        and r9d, 31                         // Rt
+        mov eax, r12d
+        shr eax, 19
+        and eax, 7                          // bits[21:19] = L:op0
+        cmp eax, 1
+        je .bs_sysp
+        test r9d, 1
+        jnz .bs_unk
+        mov r8d, r12d
+        shr r8d, 5
+        and r8d, 0x7FFF                     // ((op0&1)<<14) | op1:crn:crm:op2
+        xor r10d, r10d
+        test eax, 2                         // op0[1]: 0 => op0 in {0,1}
+        jnz .bs_d128_sr_hi
+        or r10d, t.OPF_SYSREG_LO
+    .bs_d128_sr_hi:
+        test eax, 4                         // bit 21 (L): 1=MRRS, 0=MSRR
+        jnz .bs_mrrs
+        or r10d, t.OPF_SYSREG_W
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_MSRR
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_SYSREG
+        mov word [rdi + t.A64Operand.sysreg_id], r8w
+        mov word [rdi + t.A64Operand.flags], r10w
+        mov eax, t.RC_X
+        mov ecx, r9d
+        call _add_reg
+        mov eax, t.RC_X
+        lea ecx, [r9d + 1]
+        call _add_reg
+        xor eax, eax
+        ret
+    .bs_mrrs:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_MRRS
+        mov eax, t.RC_X
+        mov ecx, r9d
+        call _add_reg
+        mov eax, t.RC_X
+        lea ecx, [r9d + 1]
+        call _add_reg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_SYSREG
+        mov word [rdi + t.A64Operand.sysreg_id], r8w
+        mov word [rdi + t.A64Operand.flags], r10w
+        xor eax, eax
+        ret
+    .bs_sysp:
+        // SYSP #op1, c<CRn>, c<CRm>, #op2{, Xt, X(t+1)} — Rt even or 31
+        cmp r9d, 31
+        je .bs_sysp_ok
+        test r9d, 1
+        jnz .bs_unk
+    .bs_sysp_ok:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_SYSP
+        mov eax, r12d
+        shr eax, 16
+        and eax, 7
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_CR
+        mov eax, r12d
+        shr eax, 12
+        and eax, 15
+        mov qword [rdi + t.A64Operand.imm], rax
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_CR
+        mov eax, r12d
+        shr eax, 8
+        and eax, 15
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov eax, r12d
+        shr eax, 5
+        and eax, 7
+        mov ecx, t.OPF_HEX
+        call _add_imm
+        cmp r9d, 31
+        je .bs_ret_ok
+        mov eax, t.RC_X
+        mov ecx, r9d
+        call _add_reg
+        mov eax, t.RC_X
+        lea ecx, [r9d + 1]
+        call _add_reg
+        xor eax, eax
+        ret
 
     .bs_cfinv:
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_CFINV
@@ -1751,7 +2107,7 @@ if_arch x86_64
         je .bs_isb
         cmp r8d, 7
         je .bs_sb
-        jmp .bs_unk
+        jmp .bs_sys_op0_fb
     .bs_clrex:
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_CLREX
         cmp r9d, 15
@@ -1799,7 +2155,7 @@ if_arch x86_64
         ret
     .bs_sb:
         test r9d, r9d
-        jnz .bs_unk
+        jnz .bs_sys_op0_fb
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_SB
         mov qword [rbx + t.A64Insn.feature], t.FEAT_SB
         xor eax, eax
@@ -1833,19 +2189,19 @@ if_arch x86_64
         jmp .bs_ps_emit
     .bs_ps_0b:
         cmp r9d, 4
-        jne .bs_unk
+        jne .bs_sys_op0_fb
         mov eax, 4                          // pan
         jmp .bs_ps_emit
     .bs_ps_1:
         cmp r8d, 1
         jne .bs_ps_3
         test r9d, r9d
-        jnz .bs_unk
+        jnz .bs_sys_op0_fb
         mov eax, 8                          // allint
         jmp .bs_ps_emit
     .bs_ps_3:
         cmp r8d, 3
-        jne .bs_unk
+        jne .bs_sys_op0_fb
         cmp r9d, 6
         jne .bs_ps_3a
         mov eax, 1                          // daifset
@@ -1867,7 +2223,7 @@ if_arch x86_64
         jmp .bs_ps_emit
     .bs_ps_3d:
         cmp r9d, 1
-        jne .bs_unk
+        jne .bs_sys_op0_fb
         mov eax, 7                          // ssbs
     .bs_ps_emit:
         mov word [rbx + t.A64Insn.mnemonic], tbl.MN_MSR

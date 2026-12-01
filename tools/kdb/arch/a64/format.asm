@@ -426,7 +426,9 @@ if_arch x86_64
     _fmt_sysreg:
         push rbx
         mov ebx, eax
-        and ebx, 0xFFFF                     // bit 15 = is_write (OPF_SYSREG_W), bits 14:0 = enc15
+        and ebx, 0x1FFFF                    // bit 16 = op0<2 (LO), bit 15 = is_write, bits 14:0 = enc15
+        test ebx, 0x10000
+        jnz .fsr_generic_lo
 
         // Binary search
         xor ecx, ecx                        // lo = 0
@@ -468,6 +470,15 @@ if_arch x86_64
         pop rbx
         ret
 
+    .fsr_generic_lo:
+        and ebx, 0x7FFF
+        mov al, 's'
+        call _fmt_ch
+        mov eax, ebx
+        shr eax, 14                         // op0 (0 or 1)
+        call _fmt_u64_dec
+        jmp .fsr_gen_rest
+
     .fsr_generic:
         and ebx, 0x7FFF
         mov al, 's'
@@ -476,6 +487,7 @@ if_arch x86_64
         shr eax, 14
         add eax, 2                          // op0 (2 or 3)
         call _fmt_u64_dec
+    .fsr_gen_rest:
         mov al, '_'
         call _fmt_ch
         mov eax, ebx
@@ -818,9 +830,14 @@ if_arch x86_64
 
     .fo_sysreg:
         movzx eax, word [rbx + t.A64Operand.sysreg_id]
-        test word [rbx + t.A64Operand.flags], t.OPF_SYSREG_W
-        jz .fo_sr_call
+        movzx ecx, word [rbx + t.A64Operand.flags]
+        test ecx, t.OPF_SYSREG_W
+        jz .fo_sr_lo
         or eax, 0x8000
+    .fo_sr_lo:
+        test ecx, t.OPF_SYSREG_LO
+        jz .fo_sr_call
+        or eax, 0x10000
     .fo_sr_call:
         call _fmt_sysreg
         jmp .fo_done
@@ -950,7 +967,8 @@ if_arch x86_64
 
     .fo_bti:
         mov rax, qword [rbx + t.A64Operand.imm]
-        and eax, 3
+        cmp eax, 4
+        ja .fo_done
         shl eax, 2
         lea rsi, [rel tbl.tbl_bti_names]
         add rsi, rax
