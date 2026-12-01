@@ -40,9 +40,14 @@ import "../target/rsp/proto.asm" as rspp
 import "../target/rsp/xml.asm" as rspx
 import "../target/rsp/client.asm" as rcli
 import "../target/rsp/transport_linux.asm" as rsptr
+import "../target/kdp/proto.asm" as kproto
+import "../target/kdp/codec.asm" as kcodec
+import "../target/kdp/transport_unix.asm" as kxport
+import "../target/kdp/client.asm" as kcli
 import "../target/common/types.asm" as ctgt
 import "../target/common/dispatch.asm" as disp
 import "../target/common/adapter_rsp.asm" as rspad
+import "../target/common/adapter_kdp.asm" as kdpad
 import "types.asm" as ct
 import "engine.asm" as eng
 import "report.asm" as rep
@@ -146,6 +151,12 @@ _start:
     jnz .mode_live_rsp
 
     mov rdi, qword [r13 + 8]
+    lea rsi, [s_live_kdp]
+    call cstr_eq
+    test eax, eax
+    jnz .mode_live_kdp
+
+    mov rdi, qword [r13 + 8]
     lea rsi, [s_offline]
     call cstr_eq
     test eax, eax
@@ -155,6 +166,10 @@ _start:
 
 .mode_live_rsp:
     mov qword [rsp + 0], 2      // live-rsp (common target interface over RSP)
+    jmp .parse_opts
+
+.mode_live_kdp:
+    mov qword [rsp + 0], 3      // live-kdp (common target interface over KDP bare-metal)
     jmp .parse_opts
 
 .mode_live:
@@ -259,6 +274,8 @@ _start:
     je .run_offline
     cmp qword [rsp + 0], 2
     je .run_live_rsp
+    cmp qword [rsp + 0], 3
+    je .run_live_kdp
 
     // ---- Live mode (native Linux ptrace, multi-threaded) ----
     lea rax, [g_live_work]
@@ -297,6 +314,33 @@ _start:
     lea rax, [g_rsp_ops]
     mov qword [g_tgt_handle + ctgt.TargetHandle.ops], rax
     lea rax, [g_rsp_ad]
+    mov qword [g_tgt_handle + ctgt.TargetHandle.self], rax
+
+    lea rdi, [g_engine]
+    lea rsi, [g_kdbg_view]
+    lea rdx, [g_tgt_handle]
+    lea rcx, [g_opts]
+    lea r8, [g_clive_work]
+    call clive.ct_live_common_run
+    test rax, rax
+    js .err_run
+    jmp .report_and_exit
+
+.run_live_kdp:
+    // live-kdp <kdbg> <unix_sock_path>
+    mov rsi, qword [r13 + rbx * 8] // unix_sock_cstr
+    push rsi
+    lea rdi, [g_kdp_ops]
+    call kdpad.kdp_init_ops
+    pop rsi
+    lea rdi, [g_kdp_ad]
+    call kdpad.kdp_connect_unix
+    test rax, rax
+    js .err_run
+
+    lea rax, [g_kdp_ops]
+    mov qword [g_tgt_handle + ctgt.TargetHandle.ops], rax
+    lea rax, [g_kdp_ad]
     mov qword [g_tgt_handle + ctgt.TargetHandle.self], rax
 
     lea rdi, [g_engine]
@@ -419,6 +463,11 @@ emit rsptr.text
 emit disp.text
 emit rspad.text
 emit rspad.rodata
+emit kcodec.text
+emit kxport.text
+emit kcli.text
+emit kdpad.text
+emit kdpad.rodata
 emit eng.text
 emit rep.text
 emit rep.rodata
@@ -430,10 +479,12 @@ emit ctbl.rodata
 
 s_usage:
     byte "usage: kdbcheck live [--sym <name>] [--poison <bytes>] <kdbg> <binary> [args...]\n"
-    byte "       kdbcheck live-rsp [--sym <name>] [--poison <bytes>] <kdbg> <host> <port>\n"
+    byte "       kdbcheck live-rsp [--sym <name>] [--poison <bytes>] <kdbg> <host:port|port|unix:/path>\n"
+    byte "       kdbcheck live-kdp [--sym <name>] [--poison <bytes>] <kdbg> <unix_sock>\n"
     byte "       kdbcheck offline [--sym <name>] <kdbg> <trace.ktr> [binary]\n", 0
 s_live:      byte "live", 0
 s_live_rsp:  byte "live-rsp", 0
+s_live_kdp:  byte "live-kdp", 0
 s_offline:   byte "offline", 0
 s_opt_sym:   byte "--sym", 0
 s_opt_psn:   byte "--poison", 0
@@ -452,6 +503,8 @@ region bss, address=file_end
     g_clive_work:  reserve clive.CommonLiveWork, align=16
     g_rsp_ad:      reserve rspad.RspAdapter, align=16
     g_rsp_ops:     reserve ctgt.TargetOps, align=8
+    g_kdp_ad:      reserve kdpad.KdpAdapter, align=16
+    g_kdp_ops:     reserve ctgt.TargetOps, align=8
     g_tgt_handle:  reserve ctgt.TargetHandle, align=8
     g_off_ktr_buf: reserve u8[off.OFF_KTR_MAX], align=16
     g_kdbg_buf:    reserve u8[KDBG_MAX_SIZE], align=16

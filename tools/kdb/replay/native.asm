@@ -29,6 +29,7 @@ import "../platform/linux/io.asm" as pio
 import "native/mem.asm" as rmem
 import "native/perf.asm" as perf
 import "native/syscalls.asm" as sc
+import "native/iouring.asm" as iour
 import "native/trace_io.asm" as tio
 import "native/record.asm" as rec
 import "native/replay.asm" as rep
@@ -75,6 +76,7 @@ emit rsys.text
 emit rmem.text
 emit perf.text
 emit sc.text
+emit iour.text
 emit tio.text
 emit rec.text
 emit rep.text

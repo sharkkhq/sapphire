@@ -70,13 +70,16 @@ IR3_CF_IF_ELSE    = 2
 IR3_CF_WHILE_HDR  = 3
 IR3_CF_WHILE_COND = 4
 
-// ---- Internal Encoder Stream State (24 bytes) ----
+// ---- Internal Encoder Stream State (40 bytes) ----
 struct Ir3Out
-    base:  u64
-    count: u64
-    cap:   u64
+    base:      u64
+    count:     u64
+    cap:       u64
+    prov:      u64                  // optional shir.ShaderProvSink* (0 if none)
+    cur_op:    u32                  // current ShaderIrOp index or SHPROV_NONE
+    cur_flags: u32                  // current SHPROV_FLG_*
 end
-assert Ir3Out.SIZE == 24
+assert Ir3Out.SIZE == 40
 
 // ============================================================================
 // Machine-Checkable Contracts
@@ -86,6 +89,14 @@ contract ir3_push
     inputs    x0, x1
     outputs   x0
     clobbers  x2, x3, x4, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract ir3_reg_push
+    inputs    x0, x1, x2, x3, x4
+    outputs   none
+    clobbers  x5, x6, x7, flags
     stack_max 0
     stack_net 0
 end
@@ -282,6 +293,14 @@ contract ir3_lower_ext_op
     stack_net 0
 end
 
+contract ir3_lower_shader_ir_prov
+    inputs    x0, x1, x2, x3, x4
+    outputs   x0
+    clobbers  x1..x7, x9..x15, flags
+    stack_max 768
+    stack_net 0
+end
+
 contract ir3_lower_shader_ir
     inputs    x0, x1, x2, x3
     outputs   x0
@@ -306,10 +325,48 @@ ir3_push:
     str x1, [x4, x2, lsl 3]
     add x2, x2, 1
     str x2, [x0, Ir3Out.count]
+    ldr x3, [x0, Ir3Out.prov]
+    cbz x3, .ok
+    ldr x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x2, [x3, shir.ShaderProvSink.rec_cap]
+    cmp x4, x2
+    b.hs .ok
+    ldr x2, [x3, shir.ShaderProvSink.recs]
+    cbz x2, .ok
+    add x2, x2, x4, lsl 4
+    add x4, x4, 1
+    str x4, [x3, shir.ShaderProvSink.rec_cnt]
+    ldr x3, [x0, Ir3Out.count]
+    sub x3, x3, 1
+    lsl w3, w3, 3
+    mov w4, 8
+    stp w3, w4, [x2, shir.ShaderProvRec.byte_off]
+    ldr x3, [x0, Ir3Out.cur_op]
+    str x3, [x2, shir.ShaderProvRec.ir_op_idx]
+.ok:
     mov x0, 1
     ret
 .full:
     mov x0, 0
+    ret
+
+// ir3_reg_push(x0=ShaderProvSink*, w1=start_off, w2=end_off, w3=vreg|(cls<<16)|(flg<<24), w4=hw_reg)
+ir3_reg_push:
+    cbz x0, .ir_ret
+    ldr x5, [x0, shir.ShaderProvSink.regs]
+    cbz x5, .ir_ret
+    ldr x6, [x0, shir.ShaderProvSink.reg_cnt]
+    ldr x7, [x0, shir.ShaderProvSink.reg_cap]
+    cmp x6, x7
+    b.hs .ir_ret
+    add x7, x5, x6, lsl 4
+    str w1, [x7, shir.ShaderRegRec.start_off]
+    str w2, [x7, shir.ShaderRegRec.end_off]
+    str w3, [x7, shir.ShaderRegRec.vreg]
+    str w4, [x7, shir.ShaderRegRec.hw_reg]
+    add x6, x6, 1
+    str x6, [x0, shir.ShaderProvSink.reg_cnt]
+.ir_ret:
     ret
 
 // ir3_enc_nop(w0=rpt(0..7), w1=sy(0/1), w2=ss(0/1)) -> x0=insn64
@@ -621,12 +678,22 @@ ir3_emit_addr64:
 
 // ir3_lower_shader_ir(x0=ShaderIr*, x1=out_u64_buf, x2=cap_qwords, x3=ShaderArtifact*) -> x0=1 ok / 0 fail
 ir3_lower_shader_ir:
-    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[512], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32, saw_bary_ei: u32) align 16
+    mov x4, 0
+    // fall through into ir3_lower_shader_ir_prov
+
+// ir3_lower_shader_ir_prov(x0=ShaderIr*, x1=out_u64_buf, x2=cap_qwords, x3=ShaderArtifact*, x4=ShaderProvSink*_or_0) -> x0=1/0
+ir3_lower_shader_ir_prov:
+    frame save x30, x19..x28, locals(out: Ir3Out, cf_stack: u8[512], cf_depth: u32, max_cf_depth: u32, scr0: u32, full_regs: u32, shared_kib: u32, max_cslot: u32, saw_bary_ei: u32, max_vreg: u32) align 16
         mov x19, x0                 // x19 = ShaderIr*
         mov x20, x3                 // x20 = ShaderArtifact*
         str x1,  [sp, frame.out + Ir3Out.base]
         str xzr, [sp, frame.out + Ir3Out.count]
         str x2,  [sp, frame.out + Ir3Out.cap]
+        str x4,  [sp, frame.out + Ir3Out.prov]
+        mov w9, shir.SHPROV_NONE
+        str w9,  [sp, frame.out + Ir3Out.cur_op]
+        mov w9, shir.SHPROV_FLG_GENERATED
+        str w9,  [sp, frame.out + Ir3Out.cur_flags]
         add x21, sp, frame.out      // x21 = &out
         str wzr, [sp, frame.cf_depth]
         str wzr, [sp, frame.max_cf_depth]
@@ -750,6 +817,7 @@ ir3_lower_shader_ir:
     .scan_done:
         cmp w10, 32
         b.hs .fail
+        str w10, [sp, frame.max_vreg]
         mov w11, IR3_REG_SCR0_LO
         mov w12, IR3_FULL_REGS_LO
         cmp w10, 16
@@ -770,6 +838,22 @@ ir3_lower_shader_ir:
         ldrb w9,  [x26, shir.ShaderIrOp.op]
         ldrb w27, [x26, shir.ShaderIrOp.dst]
         ldrb w28, [x26, shir.ShaderIrOp.src0]
+
+        // Update provenance cursor for this IR op
+        str w24, [x21, Ir3Out.cur_op]
+        mov w10, 0
+        cmp w9, shir.SH_OP_IF
+        b.lo .prov_chk_bar
+        cmp w9, shir.SH_OP_WHILE_END
+        b.hi .prov_chk_bar
+        mov w10, shir.SHPROV_FLG_CONTROL_FLOW
+        b .prov_set_flg
+    .prov_chk_bar:
+        cmp w9, shir.SH_OP_BARRIER
+        b.ne .prov_set_flg
+        mov w10, shir.SHPROV_FLG_HAZARD_SYNC
+    .prov_set_flg:
+        str w10, [x21, Ir3Out.cur_flags]
 
         // ---- SH_OP_END ----
         cmp w9, shir.SH_OP_END
@@ -2140,8 +2224,12 @@ ir3_lower_shader_ir:
         // Reject unclosed structured control flow at end of IR stream
         ldr w10, [sp, frame.cf_depth]
         cbnz w10, .fail
-        // If IR omitted SH_OP_END, append (sy)(ss)nop + end automatically
+        // If IR omitted SH_OP_END, append (sy)(ss)nop + end automatically (GENERATED)
         cbnz w25, .pad_shader
+        mov w10, shir.SHPROV_NONE
+        str w10, [x21, Ir3Out.cur_op]
+        mov w10, shir.SHPROV_FLG_GENERATED
+        str w10, [x21, Ir3Out.cur_flags]
         mov w0, 0
         mov w1, 1
         mov w2, 1
@@ -2157,7 +2245,11 @@ ir3_lower_shader_ir:
         cbz x0, .fail
 
     .pad_shader:
-        // Pad with at least 4 trailing NOPs and round up to 16-instruction (128B) alignment
+        // Pad with at least 4 trailing NOPs and round up to 16-instruction (128B) alignment (GENERATED | PADDING)
+        mov w10, shir.SHPROV_NONE
+        str w10, [x21, Ir3Out.cur_op]
+        mov w10, shir.SHPROV_FLG_GENERATED | shir.SHPROV_FLG_PADDING
+        str w10, [x21, Ir3Out.cur_flags]
         ldr x24, [x21, Ir3Out.count]
         add x25, x24, 4
         add x25, x25, IR3_INSTR_ALIGN - 1
@@ -2204,6 +2296,41 @@ ir3_lower_shader_ir:
         ldr w3, [sp, frame.shared_kib]
         orr w2, w2, w3, lsl 8               // flags[15:8] = shared_kib (0..32)
         str w2, [x20, shir.ShaderArtifact.flags]
+
+        // Emit register allocation records if prov sink is active
+        ldr x9, [x21, Ir3Out.prov]
+        cbz x9, .ir3_ok
+        ldr x10, [x20, shir.ShaderArtifact.code_bytes]
+        ldr w11, [sp, frame.max_vreg]
+        mov w12, 0
+    .ir3_rv_lp:
+        cmp w12, w11
+        b.hi .ir3_rs
+        mov x0, x9
+        mov w1, 0
+        mov w2, w10
+        mov w3, w12
+        orr w3, w3, shir.SHREG_CLS_IR3_FULL << 16
+        add w4, w12, IR3_REG_V0_BASE
+        bl ir3_reg_push
+        add w12, w12, 1
+        b .ir3_rv_lp
+    .ir3_rs:
+        ldr w11, [sp, frame.scr0]
+        mov w12, 0
+    .ir3_rs_lp:
+        cmp w12, 4
+        b.hs .ir3_ok
+        mov x0, x9
+        mov w1, 0
+        mov w2, w10
+        movi w3, shir.SHREG_VREG_NONE | (shir.SHREG_CLS_IR3_FULL << 16) | (shir.SHREG_FLG_SCRATCH << 24)
+        add w4, w11, w12
+        bl ir3_reg_push
+        add w12, w12, 1
+        b .ir3_rs_lp
+
+    .ir3_ok:
         mov x0, 1
         b .ret_ok
 
