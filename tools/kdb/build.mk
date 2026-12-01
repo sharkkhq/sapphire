@@ -111,6 +111,8 @@ KDB_SRCS := \
 	tools/kdb/target/linux/drm_trace.asm \
 	tools/kdb/capture/gpu/state.asm \
 	tools/kdb/capture/gpu/ktr_emit.asm \
+	tools/kdb/capture/gpu/msm.asm \
+	tools/kdb/capture/gpu/dxg.asm \
 	tools/kdb/capture/gpu/format.asm \
 	tools/kdb/capture/gpu/commands.asm \
 	tools/kdb/target/kfd/abi.asm \

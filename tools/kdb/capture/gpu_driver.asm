@@ -32,6 +32,8 @@ import "tools/kdb/decode/pm4.asm" as pm4
 import "tools/kdb/target/linux/drm_abi.asm" as dabi
 import "tools/kdb/capture/gpu/state.asm" as gst
 import "tools/kdb/capture/gpu/ktr_emit.asm" as gktr
+import "tools/kdb/capture/gpu/msm.asm" as msm
+import "tools/kdb/capture/gpu/dxg.asm" as dxgcap
 import "tools/kdb/target/linux/drm_trace.asm" as dtr
 import "tools/kdb/capture/gpu/format.asm" as gfmt
 import "tools/kdb/capture/gpu/commands.asm" as gcmds
@@ -159,6 +161,8 @@ emit klook.text
 emit pm4.text
 emit gst.text
 emit gktr.text
+emit msm.text
+emit dxgcap.text
 emit dtr.text
 emit gfmt.text
 emit gcmds.text
