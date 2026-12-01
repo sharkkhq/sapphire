@@ -273,8 +273,9 @@ float voroP(vec2 p, float per) {
     return md;
 }
 float ln(float d, float w) {
-    float fw = max(fwidth(d) * 0.65, w * 0.45);
-    return 1.0 - smoothstep(w * 0.35, max(w, fw), abs(d));
+    float fw = min(fwidth(d) * 0.75, w * 2.5);
+    float hw = max(w, fw);
+    return (1.0 - smoothstep(w * 0.35, hw, abs(d))) * (w / hw);
 }
 float sigil(vec2 q, float per) {
     float N = max(3.0, per);

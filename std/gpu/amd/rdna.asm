@@ -730,7 +730,11 @@ rdna_lower_shader_ir_gen:
         mov w27, 0
         mov w28, 0
 
-        // Fragment shader prologue: load hardware prim_mask (s6, right after USER_SGPR=6) into M0
+        // Fragment shader prologue:
+        //   1) load hardware prim_mask (s6, right after USER_SGPR=6) into M0
+        //   2) save exact triangle coverage mask in s7 (free in FS) and enter Whole-Quad Mode
+        //      (s_wqm_b32 exec_lo, exec_lo) so helper lanes along triangle edges compute valid
+        //      barycentrics & ALU values for ddx/ddy/fwidth (ds_swizzle_b32) and image_sample LOD!
         ldr w4, [sp, frame.stage]
         cmp w4, shir.SH_STAGE_FRAGMENT
         b.ne .op_lp
@@ -741,6 +745,17 @@ rdna_lower_shader_ir_gen:
         cmp w15, RDNA_GEN_3
         csel w1, w2, w1, eq
         bl rdna_push
+        cbz x0, .fail
+        add x0, sp, frame.out
+        movi w1, 0xbe87037e     // GFX10: s_mov_b32 s7, exec_lo
+        movi w11, 0xbe87007e    // GFX11: s_mov_b32 s7, exec_lo
+        movi w2, 0xbefe097e     // GFX10: s_wqm_b32 exec_lo, exec_lo
+        movi w12, 0xbefe1c7e    // GFX11: s_wqm_b32 exec_lo, exec_lo
+        ldr x15, [sp, frame.out + RdnaOut.gen]
+        cmp w15, RDNA_GEN_3
+        csel w1, w11, w1, eq
+        csel w2, w12, w2, eq
+        bl rdna_push2
         cbz x0, .fail
 
     .op_lp:
@@ -813,6 +828,17 @@ rdna_lower_shader_ir_gen:
         cbz x0, .fail
         b .end_pgm
     .end_fs:
+        // Restore exact triangle coverage mask before MRT0 export so WQM helper lanes never export/blend!
+        //   GFX10: s_and_b32 exec_lo, exec_lo, s7 (0x877e077e)
+        //   GFX11: s_and_b32 exec_lo, exec_lo, s7 (0x8b7e077e)
+        add x0, sp, frame.out
+        movi w1, 0x877e077e
+        movi w11, 0x8b7e077e
+        ldr x15, [sp, frame.out + RdnaOut.gen]
+        cmp w15, RDNA_GEN_3
+        csel w1, w11, w1, eq
+        bl rdna_push
+        cbz x0, .fail
         // RB+-compliant compressed FP16_ABGR export (2x bandwidth + required for GFX10.3 COLOR_8_8_8_8 blending!):
         //   v_cvt_pkrtz_f16_f32 v4, v4, v5  (0x5e080b04 — identical on GFX10 & GFX11)
         //   v_cvt_pkrtz_f16_f32 v5, v6, v7  (0x5e0a0f06 — identical on GFX10 & GFX11)

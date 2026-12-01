@@ -292,14 +292,14 @@ function makeSpikesGeo(count, inner, seed, flat) {
 function buildPrimMesh(l) {
   const inner = clamp(l.inner ?? 0.78, 0, 0.99), tp = l.taper ?? 1.0;
   switch (l.prim) {
-    case 'disc': return makeSurfGeo((u, v) => [Math.cos(u * TAU) * v, 0, Math.sin(u * TAU) * v], 40, 6);
+    case 'disc': return makeSurfGeo((u, v) => [Math.cos(u * TAU) * v, 0, Math.sin(u * TAU) * v], 72, 12);
     case 'cylinder': return makeSurfGeo((u, v) => { const r = lerp(1, tp, v); return [Math.cos(u * TAU) * r, v, Math.sin(u * TAU) * r]; }, 40, 14);
     case 'sphere': return makeSurfGeo((u, v) => { const s = Math.sin(v * Math.PI); return [Math.cos(u * TAU) * s, -Math.cos(v * Math.PI), Math.sin(u * TAU) * s]; }, 28, 12);
     case 'dome': return makeSurfGeo((u, v) => { const c = Math.cos(v * Math.PI * 0.5); return [Math.cos(u * TAU) * c, Math.sin(v * Math.PI * 0.5), Math.sin(u * TAU) * c]; }, 28, 8);
     case 'torus': { const tr = Math.max(0.01, inner * 0.5); return makeSurfGeo((u, v) => { const r = 1 + tr * Math.cos(v * TAU); return [Math.cos(u * TAU) * r, tr * Math.sin(v * TAU), Math.sin(u * TAU) * r]; }, 40, 10); }
     case 'spikes': return makeSpikesGeo(clamp(Math.round(l.spikes || 28), 3, 56), inner * 0.9, l.seed | 0, false);
     case 'burst': return makeSpikesGeo(clamp(Math.round(l.spikes || 28), 3, 56), inner * 0.9, l.seed | 0, true);
-    default: return makeSurfGeo((u, v) => { const r = lerp(inner, 1, v); return [Math.cos(u * TAU) * r, 0, Math.sin(u * TAU) * r]; }, 40, 3);
+    default: return makeSurfGeo((u, v) => { const r = lerp(inner, 1, v); return [Math.cos(u * TAU) * r, 0, Math.sin(u * TAU) * r]; }, 72, 6);
   }
 }
 
