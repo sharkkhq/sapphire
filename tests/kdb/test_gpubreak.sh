@@ -126,7 +126,7 @@ elif [ ! -x "$KDB" ]; then
     echo "[SKIP] live GPU tests: kdb binary not present"
     skip=$((skip + 1))
 else
-    for live_node in ${KDB_GPU_LIVE_NODES:-1 2}; do
+    for live_node in ${KDB_GPU_LIVE_NODES:-2}; do
     gpu_preflight_guard
     flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_gpubreak_fixture" "$SCRATCH/kfd_gpubreak_fixture.kdbg" "$KDB" "$live_node" <<'PY'
 import os, re, select, signal, subprocess, sys, time

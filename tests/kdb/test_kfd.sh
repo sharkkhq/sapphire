@@ -62,11 +62,15 @@ echo "$haz_out" | grep -q -- '--unsafe-known-kernel-bug is refused in batch/scri
     echo "FAIL: batch override refusal missing: $haz_out"
     exit 1
 }
-echo "$haz_out" | grep -q '^KFD_HAZARD_OFFLINE_PASS checks=11$' || {
+echo "$haz_out" | grep -q 'gpu: evidence required:' || {
+    echo "FAIL: hazard evidence-required message missing: $haz_out"
+    exit 1
+}
+echo "$haz_out" | grep -q '^KFD_HAZARD_OFFLINE_PASS checks=13$' || {
     echo "FAIL: hazard offline driver: $haz_out"
     exit 1
 }
-echo "[PASS] offline KFD declarative device/kernel hazard guard (11 checks, mocked uname + snapshots + fdinfo VM check)"
+echo "[PASS] offline KFD declarative device/kernel hazard guard (13 checks, sound ptrace ACQUIRE_VM proof)"
 pass=$((pass + 1))
 
 # 3. Offline build verification of KFD inferior fixtures (idle + compute + spin with .kdbg)
@@ -233,8 +237,8 @@ else
 fi
 
 # 7. Live KFD DBG_TRAP wave suspend/CWSR/regs/disas/.kdbg/resume (OPT-IN ONLY: KDB_KFD_LIVE_WAVES=1)
-# Runs on BOTH node 1 (gfx1032) and node 2 (gfx1036) by default (override via KDB_KFD_WAVES_NODES="1 2");
-# kfd_spin performs all-node ACQUIRE_VM and kdb verifies /proc/<pid>/fdinfo before allowing SUSPEND_QUEUES.
+# Late-attach harness defaults to node 2 (gfx1036); on Linux 7.2.x gfx1032 (node 1) requires
+# complete ptrace observation of AMDKFD_IOC_ACQUIRE_VM from launch (late attach fails closed).
 if [ "${KDB_KFD_LIVE_WAVES:-0}" != "1" ]; then
     echo "[SKIP] live KFD DBG_TRAP wave control (opt-in: set KDB_KFD_LIVE_WAVES=1; see docs/kdb/gpu-waves.md)"
     skip=$((skip + 1))
@@ -248,7 +252,7 @@ elif ! check_competing_gpu; then
     echo "[SKIP] live KFD DBG_TRAP wave control: competing GPU workload or wedged KFD kernel state detected"
     skip=$((skip + 1))
 else
-    for live_node in ${KDB_KFD_WAVES_NODES:-${KDB_KFD_WAVES_NODE:-1 2}}; do
+    for live_node in ${KDB_KFD_WAVES_NODES:-${KDB_KFD_WAVES_NODE:-2}}; do
     flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$KDB" "$live_node" <<'PY'
 import os, re, signal, subprocess, sys, time
 from pathlib import Path

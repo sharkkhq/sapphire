@@ -252,16 +252,16 @@ echo "[PASS] offline unified CPU+GPU timeline + shader source + KHD packets in k
 pass=$((pass + 1))
 
 # 6. Live Opt-In GPU Test (KDB_GPU_LIVE=1, under flock /tmp/kdb-gpu.lock + fail-closed D-state guard)
-#    Runs on BOTH node 1 (gfx1032, renderD128) and node 2 (gfx1036, renderD129) by default
-#    (override via KDB_GPU_LIVE_NODES="1 2"); kfd_spin acquires VMs on all KFD nodes.
+#    Late-attach harness defaults to node 2 (gfx1036, renderD129); override via KDB_GPU_LIVE_NODES="2"
+#    (on Linux 7.2.x gfx1032 suspend requires complete ptrace ACQUIRE_VM observation from launch).
 if [ "${KDB_GPU_LIVE:-0}" != "1" ]; then
-    echo "[SKIP] live gfx1032+gfx1036 unified wave test (opt-in: set KDB_GPU_LIVE=1)"
+    echo "[SKIP] live gfx1036 unified wave test (opt-in: set KDB_GPU_LIVE=1)"
     skip=$((skip + 1))
 elif [ ! -e /dev/kfd ] || [ ! -r /dev/kfd ] || [ ! -w /dev/kfd ]; then
-    echo "[SKIP] live gfx1032+gfx1036 unified wave test: /dev/kfd absent or inaccessible"
+    echo "[SKIP] live gfx1036 unified wave test: /dev/kfd absent or inaccessible"
     skip=$((skip + 1))
 else
-    for live_node in ${KDB_GPU_LIVE_NODES:-1 2}; do
+    for live_node in ${KDB_GPU_LIVE_NODES:-2}; do
     flock -w 600 /tmp/kdb-gpu.lock nice -n 10 python3 -u - "$SCRATCH/kfd_spin" "$SCRATCH/kfd_spin.kdbg" "$KDB" "$live_node" <<'PY'
 import os, re, signal, subprocess, sys, time
 from pathlib import Path
