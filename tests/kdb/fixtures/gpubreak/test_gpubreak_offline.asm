@@ -36,11 +36,9 @@ ehdr:
     emit elf.elf64_wx_header(entry=_start, base=ehdr, rx_size=text_end - ehdr, rw_off=rw_start - ehdr, rw_vaddr=rw_start, rw_filesz=file_end - rw_start, rw_memsz=bss_end - rw_start)
 
 contract _start
-    inputs    none
     outputs   none
     clobbers  rax, rbx, rcx, rdx, rsi, rdi, r8..r15, flags
-    stack_max 568
-    stack_net 0
+    noreturn
 end
 _start:
     sub rsp, 384
