@@ -8,6 +8,11 @@ KDB_BIN ?= kdb
 KDB_SRCS := \
 	tools/kdb/main.asm \
 	tools/kdb/api/types.asm \
+	tools/kdb/arch/x86/types.asm \
+	tools/kdb/arch/x86/tables.asm \
+	tools/kdb/arch/x86/decode.asm \
+	tools/kdb/arch/x86/format.asm \
+	tools/kdb/provenance/kdbg.asm \
 	tools/kdb/core/effects.asm \
 	tools/kdb/core/symmap.asm \
 	tools/kdb/core/provenance.asm \

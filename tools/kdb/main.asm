@@ -12,6 +12,10 @@ import "std/str.asm" as str
 import "std/fmt.asm" as fmt
 
 import "api/types.asm" as kapi
+import "tools/kdb/arch/x86/types.asm" as t
+import "tools/kdb/arch/x86/tables.asm" as tbl
+import "tools/kdb/arch/x86/decode.asm" as x86d
+import "tools/kdb/arch/x86/format.asm" as x86f
 import "target/linux/abi/ptrace_x64.asm" as pt
 import "platform/linux/sys.asm" as psys
 import "platform/linux/io.asm" as io
@@ -296,7 +300,7 @@ contract run_script_file
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1312
+    stack_max 2048
     stack_net 0
 end
 run_script_file:
@@ -437,12 +441,195 @@ print_addr_sym_prov:
     pop rbx
     ret
 
+// ---- Helper: read_mem_clean(addr=rdi, buf=rsi, len=rdx) -> rax=got_bytes ----
+// Reads target memory and overlays orig_byte for any active SW breakpoints in range.
+contract read_mem_clean
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 96
+    stack_net 0
+end
+read_mem_clean:
+    push rbx
+    push r12
+    push r13
+    mov rbx, rdi                // addr
+    mov r12, rsi                // buf
+    mov rcx, rdx                // len
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    mov rsi, rbx
+    mov rdx, r12
+    call tmem.read_mem
+    test rax, rax
+    jle .done
+    mov r13, rax                // got
+    // Overlay active SW BP orig_bytes
+    xor ecx, ecx
+    lea r8, [g_bps]
+.bp_lp:
+    cmp ecx, kapi.MAX_BREAKPOINTS
+    jae .bp_done
+    imul r9, rcx, kapi.BpEntry.SIZE
+    lea r10, [r8 + r9]
+    cmp dword [r10 + kapi.BpEntry.kind], kapi.BP_SW
+    jne .bp_nx
+    cmp byte [r10 + kapi.BpEntry.enabled], 0
+    je .bp_nx
+    mov r11, qword [r10 + kapi.BpEntry.addr]
+    sub r11, rbx
+    cmp r11, r13
+    jae .bp_nx
+    movzx edx, byte [r10 + kapi.BpEntry.orig_byte]
+    mov byte [r12 + r11], dl
+.bp_nx:
+    inc ecx
+    jmp .bp_lp
+.bp_done:
+    mov rax, r13
+.done:
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: print_insn_at(addr=rdi, marker=rsi) -> rax=insn_len_or_0 ----
+// Reads up to 15 clean bytes, decodes with x86_decode, prints "=> 0x<addr>: <insn>" + branch target.
+contract print_insn_at
+    inputs    rdi, rsi
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 512
+    stack_net 0
+end
+print_insn_at:
+    push rbx
+    push r12
+    push r13
+    sub rsp, 224                // [rsp+0..191]=X86Insn(192B), [rsp+192..207]=bytes(16B)
+    mov rbx, rdi                // addr
+    mov r12, rsi                // marker (1="=> ", 0="   ")
+
+    mov rdi, rbx
+    lea rsi, [rsp + 192]
+    mov edx, 15
+    call read_mem_clean
+    test rax, rax
+    jle .fail
+
+    lea rdi, [rsp + 192]
+    mov rsi, rax
+    mov rdx, rbx
+    mov rcx, rsp
+    call dec.decode_structured
+
+    mov rdi, rsp
+    lea rsi, [g_dec_buf]
+    mov edx, 255
+    call dec.format_insn
+    mov r13, rax                // formatted_len
+
+    test r12, r12
+    jz .no_mk
+    lea rdi, [s_mark_cur]
+    jmp .pr_mk
+.no_mk:
+    lea rdi, [s_mark_sp]
+.pr_mk:
+    call io.write_cstr
+    mov rdi, rbx
+    call io.write_hex64
+    lea rdi, [s_colon_sp]
+    call io.write_cstr
+    lea rdi, [g_dec_buf]
+    mov rsi, r13
+    call io.write_str
+
+    // Branch target annotation if direct target present
+    mov eax, dword [rsp + t.X86Insn.prefixes]
+    bt eax, 12                  // PFX_HAS_TARGET = 0x1000 (bit 12)
+    jnc .no_tgt
+    lea rdi, [s_branch_arrow]
+    call io.write_cstr
+    mov rdi, qword [rsp + t.X86Insn.branch_target]
+    call print_addr_sym_prov
+.no_tgt:
+    call io.write_nl
+
+    xor eax, eax
+    cmp byte [rsp + t.X86Insn.status], t.X86_OK
+    jne .out
+    movzx eax, byte [rsp + t.X86Insn.length]
+    jmp .out
+.fail:
+    xor eax, eax
+.out:
+    add rsp, 224
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: run_to_temp_bp(addr=rdi) ----
+// Plants a temporary SW BP at addr (if none exists), continues, and removes the temp BP.
+contract run_to_temp_bp
+    inputs    rdi
+    outputs   none
+    clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 640
+    stack_net 0
+end
+run_to_temp_bp:
+    push rbx
+    push r12
+    mov rbx, rdi                // target addr
+    xor r12d, r12d              // temp_bp_id = 0
+
+    // Check if an owned SW BP already exists at target addr
+    lea rdi, [g_ctx]
+    mov rsi, rbx
+    call bpt.find_sw_by_addr
+    test rax, rax
+    jnz .do_cont
+
+    lea rdi, [g_ctx]
+    mov rsi, rbx
+    call bpt.add_sw
+    test rdx, rdx
+    jz .err
+    mov r12, rax                // temp_bp_id
+.do_cont:
+    lea rdi, [g_ctx]
+    call ptc.cont
+    // Clean up temp BP if target is still stopped
+    test r12, r12
+    jz .done
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .done
+    // If we stopped at our temp BP, convert stop_reason to STOP_STEP
+    mov eax, dword [g_ctx + kapi.TargetCtx.stopped_sw_bp]
+    cmp eax, r12d
+    jne .del_only
+    mov dword [g_ctx + kapi.TargetCtx.stop_reason], kapi.STOP_STEP
+.del_only:
+    lea rdi, [g_ctx]
+    mov rsi, r12
+    call bpt.delete_bp
+    jmp .done
+.err:
+    lea rdi, [s_err_bp]
+    call io.write_cstr
+.done:
+    pop r12
+    pop rbx
+    ret
+
 // ---- Helper: print_stop_status() ----
 contract print_stop_status
     inputs    none
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 128
+    stack_max 576
     stack_net 0
 end
 print_stop_status:
@@ -471,7 +658,7 @@ print_stop_status:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
-    ret
+    jmp .show_insn
 
 .exited:
     lea rdi, [s_exited]
@@ -499,7 +686,7 @@ print_stop_status:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
-    ret
+    jmp .show_insn
 
 .hw_bp:
     lea rdi, [s_hit_hbp]
@@ -511,7 +698,7 @@ print_stop_status:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
-    ret
+    jmp .show_insn
 
 .step:
     lea rdi, [s_step_at]
@@ -519,7 +706,7 @@ print_stop_status:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
-    ret
+    jmp .show_insn
 
 .app_trap:
     lea rdi, [s_app_trap]
@@ -527,7 +714,7 @@ print_stop_status:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
-    ret
+    jmp .show_insn
 
 .sig:
     lea rdi, [s_sig_stop]
@@ -539,7 +726,7 @@ print_stop_status:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
-    ret
+    jmp .show_insn
 
 .ev_exec:
     lea rdi, [s_exec_stop]
@@ -547,11 +734,20 @@ print_stop_status:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
-    ret
+    jmp .show_insn
 
 .clone:
     lea rdi, [s_clone_refuse]
     call io.write_cstr
+    ret
+
+.show_insn:
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .si_ret
+    mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
+    mov esi, 1
+    call print_insn_at
+.si_ret:
     ret
 
 // ---- Helper: tok_is(tok_ptr=rdi, tok_len=rsi, lit_cstr=rdx) -> rax=(1/0) ----
@@ -586,7 +782,7 @@ contract exec_line
     inputs    rdi, rsi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 1264
+    stack_max 1984
     stack_net 0
 end
 exec_line:
@@ -595,7 +791,7 @@ exec_line:
     push r13
     push r14
     push r15
-    sub rsp, 64
+    sub rsp, 512                // [rsp+0..63]=locals, [rsp+64..287]=UserRegsX64(216B), [rsp+288..479]=X86Insn(192B), [rsp+480..511]=scratch
     mov r12, rdi                // line_start
     lea r13, [rdi + rsi]        // line_end
 
@@ -758,6 +954,36 @@ exec_line:
     test rax, rax
     jnz .cmd_si
 
+    // ni
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_ni]
+    call tok_is
+    test rax, rax
+    jnz .cmd_ni
+
+    // finish / fin
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_finish]
+    call tok_is
+    test rax, rax
+    jnz .cmd_finish
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_fin]
+    call tok_is
+    test rax, rax
+    jnz .cmd_finish
+
+    // until
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_until]
+    call tok_is
+    test rax, rax
+    jnz .cmd_until
+
     // regs
     mov rdi, r14
     mov rsi, r15
@@ -828,13 +1054,19 @@ exec_line:
     test rax, rax
     jnz .cmd_list
 
-    // u (disassemble / raw bytes via decode_hook)
+    // disas / u (disassemble via native x86 decoder)
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_disas]
+    call tok_is
+    test rax, rax
+    jnz .cmd_disas
     mov rdi, r14
     mov rsi, r15
     lea rdx, [c_u]
     call tok_is
     test rax, rax
-    jnz .cmd_u
+    jnz .cmd_disas
 
     // help
     mov rdi, r14
@@ -922,6 +1154,9 @@ exec_line:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
+    mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
+    mov esi, 1
+    call print_insn_at
     jmp .done
 .run_fail:
     neg rax
@@ -964,6 +1199,9 @@ exec_line:
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
     call io.write_nl
+    mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
+    mov esi, 1
+    call print_insn_at
     jmp .done
 .attach_fail:
     neg rax
@@ -1184,6 +1422,142 @@ exec_line:
     je .si_lp
 .si_done:
     call print_stop_status
+    jmp .done
+
+.cmd_ni:
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .err_notgt
+    mov r14, qword [g_ctx + kapi.TargetCtx.last_rip]
+    mov rdi, r14
+    lea rsi, [rsp + 480]
+    mov edx, 15
+    call read_mem_clean
+    test rax, rax
+    jle .ni_step
+    lea rdi, [rsp + 480]
+    mov rsi, rax
+    mov rdx, r14
+    lea rcx, [rsp + 288]        // X86Insn
+    call dec.decode_structured
+    cmp eax, t.X86_OK
+    jne .ni_step
+    cmp byte [rsp + 288 + t.X86Insn.cf_class], t.CF_CALL
+    jne .ni_step
+    // Step over CALL via temp SW BP at rip + insn.length
+    movzx eax, byte [rsp + 288 + t.X86Insn.length]
+    lea rdi, [r14 + rax]
+    call run_to_temp_bp
+    call print_stop_status
+    jmp .done
+.ni_step:
+    lea rdi, [g_ctx]
+    call ptc.step_one
+    call print_stop_status
+    jmp .done
+
+.cmd_until:
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .err_notgt
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .err_sym
+    mov rdi, rax
+    call run_to_temp_bp
+    call print_stop_status
+    jmp .done
+
+.cmd_finish:
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .err_notgt
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    lea rsi, [rsp + 64]         // UserRegsX64
+    call ptc.get_regs
+    test rax, rax
+    js .fin_unknown
+    mov r14, qword [rsp + 64 + pt.UserRegsX64.rip]
+    // Decode current instruction to check if at RET
+    mov rdi, r14
+    lea rsi, [rsp + 480]
+    mov edx, 15
+    call read_mem_clean
+    test rax, rax
+    jle .fin_chk_sym
+    lea rdi, [rsp + 480]
+    mov rsi, rax
+    mov rdx, r14
+    lea rcx, [rsp + 288]
+    call dec.decode_structured
+    cmp eax, t.X86_OK
+    jne .fin_chk_sym
+    cmp byte [rsp + 288 + t.X86Insn.cf_class], t.CF_RET
+    je .fin_from_rsp
+.fin_chk_sym:
+    // Check if at exact symbol entry (offset == 0)
+    lea rdi, [g_symtab]
+    mov rsi, r14
+    call sym.find_by_addr
+    test rax, rax
+    jz .fin_unknown
+    test rdx, rdx
+    jz .fin_from_rsp
+    // Enclosing symbol found at rax->addr; check if prologue starts with push rbp (0x55)
+    mov rdi, qword [rax + kapi.SymEntry.addr]
+    lea rsi, [rsp + 480]
+    mov edx, 1
+    call read_mem_clean
+    cmp rax, 1
+    jne .fin_unknown
+    cmp byte [rsp + 480], 0x55
+    jne .fin_unknown
+    // Validate rbp >= rsp, rbp - rsp < 65536, 8-byte aligned
+    mov rax, qword [rsp + 64 + pt.UserRegsX64.rbp]
+    mov rcx, qword [rsp + 64 + pt.UserRegsX64.rsp]
+    test al, 7
+    jnz .fin_unknown
+    cmp rax, rcx
+    jb .fin_unknown
+    mov rdx, rax
+    sub rdx, rcx
+    cmp rdx, 65536
+    jae .fin_unknown
+    lea rsi, [rax + 8]          // &saved_rip at [rbp+8]
+    jmp .fin_read_ret
+.fin_from_rsp:
+    mov rsi, qword [rsp + 64 + pt.UserRegsX64.rsp]
+.fin_read_ret:
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    lea rdx, [rsp + 480]
+    mov ecx, 8
+    call tmem.read_mem
+    cmp rax, 8
+    jne .fin_unreadable
+    mov r15, qword [rsp + 480]  // return address
+    // Verify return address is readable
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    mov rsi, r15
+    lea rdx, [rsp + 488]
+    mov ecx, 1
+    call tmem.read_mem
+    cmp rax, 1
+    jne .fin_unreadable
+    mov rdi, r15
+    call run_to_temp_bp
+    call print_stop_status
+    jmp .done
+.fin_unknown:
+    lea rdi, [s_fin_unknown]
+    call io.write_cstr
+    jmp .done
+.fin_unreadable:
+    lea rdi, [s_fin_unread]
+    call io.write_cstr
     jmp .done
 
 .cmd_regs:
@@ -1509,20 +1883,21 @@ exec_line:
     call io.write_str
     call io.write_nl
 .where_bytes:
-    // Read up to 16 bytes at PC and invoke decode_hook
-    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
-    mov rsi, r14
-    lea rdx, [g_mem_buf]
-    mov ecx, 16
-    call tmem.read_mem
+    // Show decoded instruction + raw bytes at PC
+    mov rdi, r14
+    mov esi, 1
+    call print_insn_at
+    mov rdi, r14
+    lea rsi, [g_mem_buf]
+    mov edx, 16
+    call read_mem_clean
     test rax, rax
     jle .done
     lea rdi, [g_mem_buf]
     mov rsi, rax
-    mov rdx, r14
-    lea rcx, [g_dec_buf]
-    mov r8d, 255
-    call dec.decode_insn
+    lea rdx, [g_dec_buf]
+    mov ecx, 255
+    call dec.format_raw_bytes
     push rax
     lea rdi, [s_bytes_pfx]
     call io.write_cstr
@@ -1609,45 +1984,124 @@ exec_line:
     call io.write_cstr
     jmp .done
 
-.cmd_u:
+.cmd_disas:
     cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
     jne .err_notgt
     mov r14, qword [g_ctx + kapi.TargetCtx.last_rip]
+    mov qword [rsp + 0], 10     // default count = 10
+    mov qword [rsp + 8], 0      // last printed source line_num
+    mov qword [rsp + 16], 0     // last printed source file_ptr
+    // Optional arg 1: addr/sym
     mov rdi, rbx
     mov rsi, r13
     call clip.next_tok
     test rdx, rdx
-    jz .u_read
+    jz .disas_lp
+    mov rbx, rcx
     mov rdi, rax
     mov rsi, rdx
     call resolve_addr
     test rdx, rdx
     jz .err_sym
     mov r14, rax
-.u_read:
-    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
-    mov rsi, r14
-    lea rdx, [g_mem_buf]
-    mov ecx, 16
-    call tmem.read_mem
+    // Optional arg 2: count
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .disas_lp
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .err_usage
     test rax, rax
-    jle .x_fault
-    lea rdi, [g_mem_buf]
-    mov rsi, rax
-    mov rdx, r14
-    lea rcx, [g_dec_buf]
-    mov r8d, 255
-    call dec.decode_insn
-    push rax
-    mov rdi, r14
-    call io.write_hex64
-    lea rdi, [s_colon_sp]
-    call io.write_cstr
-    lea rdi, [g_dec_buf]
-    pop rsi
+    jz .done
+    cmp rax, 128
+    jbe .disas_cnt_ok
+    mov eax, 128
+.disas_cnt_ok:
+    mov qword [rsp + 0], rax
+.disas_lp:
+    cmp qword [rsp + 0], 0
+    je .done
+    // Print symbol label header if exact match at r14
+    lea rdi, [g_symtab]
+    mov rsi, r14
+    call sym.find_by_addr
+    test rax, rax
+    jz .disas_prov
+    test rdx, rdx
+    jnz .disas_prov
+    mov rdi, qword [rax + kapi.SymEntry.name_ptr]
+    mov esi, dword [rax + kapi.SymEntry.name_len]
     call io.write_str
+    lea rdi, [s_colon_nl]
+    call io.write_cstr
+.disas_prov:
+    // Print source annotation when file:line changes
+    lea rdi, [g_provtab]
+    mov rsi, r14
+    call prov.lookup_addr
+    test rdx, rdx
+    jz .disas_insn
+    lea rdi, [g_provtab]
+    mov rsi, rax
+    call prov.get_entry
+    test rdx, rdx
+    jz .disas_insn
+    mov r15, rax
+    // Only annotate if prov.addr == r14 or line changed
+    mov eax, dword [r15 + kapi.ProvEntry.line_num]
+    cmp rax, qword [rsp + 8]
+    jne .disas_pr_src
+    mov rcx, qword [r15 + kapi.ProvEntry.file_ptr]
+    cmp rcx, qword [rsp + 16]
+    je .disas_insn
+.disas_pr_src:
+    mov qword [rsp + 8], rax
+    mov rcx, qword [r15 + kapi.ProvEntry.file_ptr]
+    mov qword [rsp + 16], rcx
+    lea rdi, [s_semi_sp]
+    call io.write_cstr
+    mov rdi, qword [r15 + kapi.ProvEntry.file_ptr]
+    mov esi, dword [r15 + kapi.ProvEntry.file_len]
+    call io.write_str
+    lea rdi, [s_colon]
+    call io.write_cstr
+    mov edi, dword [r15 + kapi.ProvEntry.line_num]
+    call io.write_dec64
+    cmp dword [r15 + kapi.ProvEntry.src_len], 0
+    je .disas_src_nl
+    lea rdi, [s_bar]
+    call io.write_cstr
+    mov rdi, qword [r15 + kapi.ProvEntry.src_ptr]
+    mov esi, dword [r15 + kapi.ProvEntry.src_len]
+    call io.write_str
+.disas_src_nl:
     call io.write_nl
-    jmp .done
+.disas_insn:
+    xor esi, esi
+    cmp r14, qword [g_ctx + kapi.TargetCtx.last_rip]
+    jne .disas_call
+    mov esi, 1
+.disas_call:
+    mov rdi, r14
+    call print_insn_at
+    test rax, rax
+    jnz .disas_adv
+    // Check if memory unreadable -> stop
+    mov rdi, r14
+    lea rsi, [rsp + 480]
+    mov edx, 1
+    call read_mem_clean
+    test rax, rax
+    jle .done
+    mov eax, 1
+.disas_adv:
+    add r14, rax
+    dec qword [rsp + 0]
+    jmp .disas_lp
 
 .cmd_help:
     lea rdi, [s_help]
@@ -1678,7 +2132,7 @@ exec_line:
     lea rdi, [s_err_del]
     call io.write_cstr
 .done:
-    add rsp, 64
+    add rsp, 512
     pop r15
     pop r14
     pop r13
@@ -1696,12 +2150,18 @@ emit io.text
 emit eff.text
 emit sym.text
 emit prov.text
+emit x86d.text
+emit x86f.text
 emit dec.text
 emit clip.text
 emit tmem.text
 emit bpt.text
 emit xst.text
 emit ptc.text
+
+// ---- Emitted Module Read-Only Data Regions ----
+emit x86f.rodata
+emit tbl.rodata
 
 // ---- Read-Only Strings ----
 s_opt_m:       byte "-m", 0
@@ -1728,6 +2188,11 @@ c_bl:          byte "bl", 0
 c_continue:    byte "continue", 0
 c_c:           byte "c", 0
 c_si:          byte "si", 0
+c_ni:          byte "ni", 0
+c_finish:      byte "finish", 0
+c_fin:         byte "fin", 0
+c_until:       byte "until", 0
+c_disas:       byte "disas", 0
 c_regs:        byte "regs", 0
 c_xregs:       byte "xregs", 0
 c_maps:        byte "maps", 0
@@ -1744,7 +2209,12 @@ s_sp:          byte " ", 0
 s_0x:          byte "0x", 0
 s_hash:        byte "#", 0
 s_colon:       byte ":", 0
+s_colon_nl:    byte ":\n", 0
 s_colon_sp:    byte ": ", 0
+s_semi_sp:     byte "; ", 0
+s_branch_arrow: byte "  ; -> ", 0
+s_fin_unknown: byte "cannot determine return address (no frame pointer and not at function entry/ret)\n", 0
+s_fin_unread:  byte "cannot determine return address (saved return address unreadable)\n", 0
 s_slash:       byte "/", 0
 s_sp_lp:       byte " (", 0
 s_plus:        byte "+", 0
@@ -1813,7 +2283,7 @@ s_caps_tail:
     byte "multithread: unavailable (M0 single-thread only)\n"
     byte "watchpoints: unavailable (M1)\n"
     byte "privileged_regs: unavailable (user-mode ptrace)\n"
-    byte "disasm: raw-bytes (decode_hook stub)\n", 0
+    byte "disasm: available (native x86 16/32/64 decoder)\n", 0
 
 s_help:
     byte "kdb M0 commands: run <prog> [args], attach <pid>, detach, kill,\n"
