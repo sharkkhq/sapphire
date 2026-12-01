@@ -60,10 +60,11 @@ $(KDB_BIN): $(KDB_SRCS)
 	chmod +x $(KDB_BIN)
 
 advise-kdb:
-	nice -n 10 $(KYOGRE) advise --abi sysv_x64 --contracts -I . tools/kdb/main.asm
+	nice -n 10 $(KYOGRE) advise --abi sysv_x64 --contracts --strict -I . tools/kdb/main.asm
 
 test-kdb: $(KDB_BIN)
 	@$(KYOGRE) as --help 2>&1 | grep -q -- --kdbg || { echo "test-kdb: $(KYOGRE) lacks --kdbg; build this branch's assembler first (make kyogre)"; exit 1; }
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_advise_gate.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_ptrace.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_cli.sh
 	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_integrate.sh
