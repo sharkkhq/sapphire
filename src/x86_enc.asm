@@ -29,6 +29,7 @@ XAM_REL  = 2
 XBR_AUTO  = 0
 XBR_SHORT = 1
 XBR_NEAR  = 2
+XBR_FAR   = 3
 
 // X86Op layout (96 bytes)
 XO_KIND     = 0
@@ -887,7 +888,7 @@ parse_insn:
     ldr x7, [x0, kyogre.TK_LINE]
     str x7, [x26, XO_LINE]
 
-    // Optional short/near
+    // Optional short/near/far
     cmp x5, kyogre.TOK_IDENT
     b.ne .chk_mem
     ldr x25, [x0, kyogre.TK_TEXT]
@@ -899,6 +900,10 @@ parse_insn:
     adr x1, .p_near
     bl sys.strcaseeq
     cbnz x0, .h_near
+    mov x0, x25
+    adr x1, .p_far
+    bl sys.strcaseeq
+    cbnz x0, .h_far
     b .chk_sz
 .h_short: mov x5, XBR_SHORT
     str x5, [x26, XO_BRHINT]
@@ -906,6 +911,11 @@ parse_insn:
     str x24, [x21]
     b .chk_sz_reload
 .h_near:  mov x5, XBR_NEAR
+    str x5, [x26, XO_BRHINT]
+    add x24, x24, 1
+    str x24, [x21]
+    b .chk_sz_reload
+.h_far:   mov x5, XBR_FAR
     str x5, [x26, XO_BRHINT]
     add x24, x24, 1
     str x24, [x21]
@@ -933,9 +943,17 @@ parse_insn:
     bl sys.strcaseeq
     cbnz x0, .sz4
     mov x0, x25
+    adr x1, .p_fword
+    bl sys.strcaseeq
+    cbnz x0, .sz6
+    mov x0, x25
     adr x1, .p_qword
     bl sys.strcaseeq
     cbnz x0, .sz8
+    mov x0, x25
+    adr x1, .p_tword
+    bl sys.strcaseeq
+    cbnz x0, .sz10
     mov x0, x25
     adr x1, .p_oword
     bl sys.strcaseeq
@@ -959,7 +977,11 @@ parse_insn:
     b .sz_set
 .sz4: mov x5, 4
     b .sz_set
+.sz6: mov x5, 6
+    b .sz_set
 .sz8: mov x5, 8
+    b .sz_set
+.sz10: mov x5, 10
     b .sz_set
 .sz16: mov x5, 16
     b .sz_set
@@ -1100,10 +1122,13 @@ parse_insn:
 .p_o64:   byte "o64",0
 .p_short: byte "short",0
 .p_near:  byte "near",0
+.p_far:   byte "far",0
 .p_byte:  byte "byte",0
 .p_word:  byte "word",0
 .p_dword:   byte "dword",0
+.p_fword:   byte "fword",0
 .p_qword:   byte "qword",0
+.p_tword:   byte "tword",0
 .p_oword:   byte "oword",0
 .p_xmmword: byte "xmmword",0
 .p_yword:   byte "yword",0
@@ -2181,12 +2206,18 @@ encode_stmt:
     b .build_and_finish
 
 .chk_ret16:
+    mov x26, 0xc2
     mov x0, x20
     adr x1, .k_ret
     bl sys.streq
     cbnz x0, .do_ret16
     mov x0, x20
     adr x1, .k_retn
+    bl sys.streq
+    cbnz x0, .do_ret16
+    mov x26, 0xca
+    mov x0, x20
+    adr x1, .k_retf
     bl sys.streq
     cbnz x0, .do_ret16
     b .chk_jmp_call
@@ -2197,35 +2228,67 @@ encode_stmt:
     ldr x0, [x23, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
-    mov x26, x0
+    mov x27, x0
     bl .init_es
     mov x4, 1
     str x4, [sp, 48 + ES_OPLEN]
-    mov x4, 0xc2
-    str x4, [sp, 48 + ES_OP0]
+    str x26, [sp, 48 + ES_OP0]
     mov x4, 2
     str x4, [sp, 48 + ES_IBYTES]
-    str x26, [sp, 48 + ES_IVAL]
+    str x27, [sp, 48 + ES_IVAL]
     b .build_and_finish
 
 .chk_jmp_call:
-    mov x26, 0                  // is_call
+    mov x26, 0                  // bit0=is_call, bit1=force_far
     mov x0, x20
     adr x1, .k_jmp
     bl sys.streq
     cbnz x0, .do_jc
     mov x0, x20
+    adr x1, .k_ljmp
+    bl sys.streq
+    cbz x0, .chk_jc_call
+    mov x26, 2
+    b .do_jc
+.chk_jc_call:
+    mov x0, x20
     adr x1, .k_call
     bl sys.streq
-    cbz x0, .chk_jcc
+    cbz x0, .chk_jc_lcall
     mov x26, 1
+    b .do_jc
+.chk_jc_lcall:
+    mov x0, x20
+    adr x1, .k_lcall
+    bl sys.streq
+    cbz x0, .chk_jcc
+    mov x26, 3
 .do_jc:
     ldr x4, [x23, XO_KIND]
     cmp x4, XOP_FAR_PTR
     b.eq .jc_far
     cmp x4, XOP_IMM
     b.eq .jc_direct
-    // Indirect jmp/call (FF /4 or FF /2)
+    // Check if indirect far memory jmp/call (FF /5 or FF /3)
+    ldr x5, [x23, XO_BRHINT]
+    ldr x6, [x23, XO_SZHINT]
+    mov x27, 0                  // is_far_ind
+    tst x26, 2
+    b.ne .jc_set_fi
+    cmp x5, XBR_FAR
+    b.eq .jc_set_fi
+    cmp x6, 6
+    b.eq .jc_set_fi
+    cmp x6, 10
+    b.ne .jc_ind_go
+.jc_set_fi:
+    mov x27, 1
+.jc_ind_go:
+    // Indirect jmp/call (FF /4 or FF /2, or far FF /5 or FF /3)
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .jc_ind_mem
+    cbnz x27, .unsup            // far indirect cannot be register
     bl .init_es
     mov x5, 1
     str x5, [sp, 48 + ES_OPLEN]
@@ -2233,13 +2296,10 @@ encode_stmt:
     str x5, [sp, 48 + ES_OP0]
     mov x5, 4
     mov x6, 2
-    cmp x26, 0
+    tst x26, 1
     csel x5, x6, x5, ne
     lsl x5, x5, 16
     str x5, [sp, 48 + ES_MODRM]
-    ldr x4, [x23, XO_KIND]
-    cmp x4, XOP_REG
-    b.ne .jc_ind_mem
     add x0, sp, 48
     ldr x1, [x23, XO_RCLS]
     ldr x2, [x23, XO_RNUM]
@@ -2252,6 +2312,46 @@ encode_stmt:
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    bl .init_es
+    cbz x27, .jc_im_op
+    // Far indirect memory operand size
+    ldr x6, [x23, XO_SZHINT]
+    mov x1, 0
+    cmp x6, 2
+    b.eq .jfi_2
+    cmp x6, 4
+    b.eq .jfi_4
+    cmp x6, 6
+    b.eq .jfi_4
+    cmp x6, 8
+    b.eq .jfi_8
+    cmp x6, 10
+    b.eq .jfi_8
+    ldr x6, [x19, XI_OSZ]
+    lsr x1, x6, 3
+    b .jfi_apply
+.jfi_2: mov x1, 2
+    b .jfi_apply
+.jfi_4: mov x1, 4
+    b .jfi_apply
+.jfi_8: mov x1, 8
+.jfi_apply:
+    cbz x1, .jc_im_op
+    add x0, sp, 48
+    mov x2, 0
+    bl es_apply_osize
+.jc_im_op:
+    mov x5, 1
+    str x5, [sp, 48 + ES_OPLEN]
+    mov x5, 0xff
+    str x5, [sp, 48 + ES_OP0]
+    mov x5, 4
+    mov x6, 2
+    tst x26, 1
+    csel x5, x6, x5, ne
+    add x5, x5, x27             // +1 -> /5 (far jmp) or /3 (far call)
+    lsl x5, x5, 16
+    str x5, [sp, 48 + ES_MODRM]
     add x0, sp, 48
     add x1, sp, 176
     bl es_apply_rm_mem
@@ -2267,24 +2367,49 @@ encode_stmt:
     ldr x0, [x23, XO_BASE_NUM]
     bl expr.eval
     cbz x3, .fail
-    mov x9, x0                  // off
+    mov x25, x0                 // off (callee-saved x25!)
     bl .init_es
+    // Determine offset size (2 or 4): default mode_bits/8, overridden by szhint or o16/o32
+    lsr x1, x21, 3
+    ldr x4, [x23, XO_SZHINT]
+    cmp x4, 2
+    b.eq .jcf_2
+    cmp x4, 4
+    b.eq .jcf_4
+    cmp x4, 6
+    b.eq .jcf_4
+    ldr x4, [x19, XI_OSZ]
+    cmp x4, 16
+    b.eq .jcf_2
+    cmp x4, 32
+    b.eq .jcf_4
+    b .jcf_sz_ok
+.jcf_2: mov x1, 2
+    b .jcf_sz_ok
+.jcf_4: mov x1, 4
+.jcf_sz_ok:
+    mov x24, x1                 // save off_bytes in x24 (callee-saved)
+    add x0, sp, 48
+    mov x2, 0
+    bl es_apply_osize
     mov x4, 1
     str x4, [sp, 48 + ES_OPLEN]
     mov x4, 0xea
     mov x5, 0x9a
-    cmp x26, 0
+    tst x26, 1
     csel x4, x5, x4, ne
     str x4, [sp, 48 + ES_OP0]
-    lsr x4, x21, 3              // 2 or 4
-    str x4, [sp, 48 + ES_IBYTES]
-    str x9, [sp, 48 + ES_IVAL]
+    str x24, [sp, 48 + ES_IBYTES]
+    str x25, [sp, 48 + ES_IVAL]
     mov x4, 2
     str x4, [sp, 48 + ES_I2BYTES]
     str x27, [sp, 48 + ES_I2VAL]
     b .build_and_finish
 
 .jc_direct:
+    tst x26, 2
+    b.ne .unsup                 // ljmp/lcall cannot be near direct
+    and x26, x26, 1
     ldr x0, [x23, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
@@ -4397,7 +4522,7 @@ encode_stmt:
     adr x26, .sys_fsgs_tbl
 .sfg_l:
     ldr x1, [x26]
-    cbz x1, .unsup
+    cbz x1, .sys_chk_xsave
     mov x0, x20
     bl sys.streq
     cbnz x0, .sfg_found
@@ -4437,6 +4562,57 @@ encode_stmt:
     ldr x1, [x23, XO_RCLS]
     ldr x2, [x23, XO_RNUM]
     bl es_apply_rm_reg
+    b .build_and_finish
+
+.sys_chk_xsave:
+    // FXSAVE/FXRSTOR/XSAVE/XRSTOR/XSAVEOPT (0F AE) and XSAVEC/XSAVES/XRSTORS (0F C7), mem only
+    // Table entry: (name, op2 | (ext<<8) | (is64<<16))
+    adr x26, .sys_xsave_tbl
+.sxs_l:
+    ldr x1, [x26]
+    cbz x1, .unsup
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .sxs_found
+    add x26, x26, 16
+    b .sxs_l
+.sxs_found:
+    ldr x27, [x26, 8]
+    tst x27, 1 << 16
+    b.eq .sxs_m
+    cmp x21, 64
+    b.ne .unsup
+.sxs_m:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    tst x27, 1 << 16
+    b.eq .sxs_nw
+    add x0, sp, 48
+    mov x1, 8
+    mov x2, 0
+    bl es_apply_osize
+.sxs_nw:
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    and x4, x27, 0xff
+    lsl x4, x4, 8
+    orr x4, x4, 0x0f
+    str x4, [sp, 48 + ES_OP0]
+    lsr x5, x27, 8
+    and x5, x5, 7
+    lsl x5, x5, 16
+    str x5, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
     b .build_and_finish
 
 // ---- Internal helpers for init_es ----
@@ -4512,6 +4688,25 @@ encode_stmt:
 .k_ret:   byte "ret",0
 .k_retn:  byte "retn",0
 .k_retf:  byte "retf",0
+.k_retfq: byte "retfq",0
+.k_ljmp:  byte "ljmp",0
+.k_lcall: byte "lcall",0
+.k_fxsave:    byte "fxsave",0
+.k_fxsave64:  byte "fxsave64",0
+.k_fxrstor:   byte "fxrstor",0
+.k_fxrstor64: byte "fxrstor64",0
+.k_xsave:     byte "xsave",0
+.k_xsave64:   byte "xsave64",0
+.k_xrstor:    byte "xrstor",0
+.k_xrstor64:  byte "xrstor64",0
+.k_xsaveopt:  byte "xsaveopt",0
+.k_xsaveopt64: byte "xsaveopt64",0
+.k_xsavec:    byte "xsavec",0
+.k_xsavec64:  byte "xsavec64",0
+.k_xsaves:    byte "xsaves",0
+.k_xsaves64:  byte "xsaves64",0
+.k_xrstors:   byte "xrstors",0
+.k_xrstors64: byte "xrstors64",0
 .k_leave: byte "leave",0
 .k_cli:   byte "cli",0
 .k_sti:   byte "sti",0
@@ -4641,6 +4836,7 @@ align 8
     qword .k_ret,     (1<<24)|0xc3, 0
     qword .k_retn,    (1<<24)|0xc3, 0
     qword .k_retf,    (1<<24)|0xcb, 0
+    qword .k_retfq,   (1<<24)|0xcb, 8
     qword .k_leave,   (1<<24)|0xc9, 0
     qword .k_cli,     (1<<24)|0xfa, 0
     qword .k_sti,     (1<<24)|0xfb, 0
@@ -4709,6 +4905,16 @@ align 8
     qword .k_sldt, 0, .k_str, 1, .k_lldt, 2, .k_ltr, 3, .k_verr, 4, .k_verw, 5, 0, 0
 .sys_fsgs_tbl:
     qword .k_rdfsbase, 0, .k_rdgsbase, 1, .k_wrfsbase, 2, .k_wrgsbase, 3, 0, 0
+.sys_xsave_tbl:
+    qword .k_fxsave,     0xae | (0<<8),           .k_fxsave64,   0xae | (0<<8) | (1<<16)
+    qword .k_fxrstor,    0xae | (1<<8),           .k_fxrstor64,  0xae | (1<<8) | (1<<16)
+    qword .k_xsave,      0xae | (4<<8),           .k_xsave64,    0xae | (4<<8) | (1<<16)
+    qword .k_xrstor,     0xae | (5<<8),           .k_xrstor64,   0xae | (5<<8) | (1<<16)
+    qword .k_xsaveopt,   0xae | (6<<8),           .k_xsaveopt64, 0xae | (6<<8) | (1<<16)
+    qword .k_xrstors,    0xc7 | (3<<8),           .k_xrstors64,  0xc7 | (3<<8) | (1<<16)
+    qword .k_xsavec,     0xc7 | (4<<8),           .k_xsavec64,   0xc7 | (4<<8) | (1<<16)
+    qword .k_xsaves,     0xc7 | (5<<8),           .k_xsaves64,   0xc7 | (5<<8) | (1<<16)
+    qword 0, 0
 
 .alu_tbl:
     qword .k_add, .k_or, .k_adc, .k_sbb, .k_and, .k_sub, .k_xor, .k_cmp

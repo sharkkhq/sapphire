@@ -1115,7 +1115,44 @@ disasm_one:
     cmp w6, 0xf0
     b.eq .e3_mf
     cmp w6, 0xf8
+    b.eq .e3_sf
+    // 0F AE /0,1,4,5,6 (mod != 3, no 66/F2/F3): fxsave/fxrstor/xsave/xrstor/xsaveopt (+64 if REX.W)
+    tst x24, 0x0e
     b.ne .e4
+    and w7, w6, 0xc0
+    cmp w7, 0xc0
+    b.eq .e4
+    lsr w7, w6, 3
+    and w7, w7, 7
+    cmp w7, 0
+    b.eq .eae_mem
+    cmp w7, 1
+    b.eq .eae_mem
+    cmp w7, 4
+    b.eq .eae_mem
+    cmp w7, 5
+    b.eq .eae_mem
+    cmp w7, 6
+    b.ne .e4
+.eae_mem:
+    mov x0, sp
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    and x1, x1, 7
+    str x2, [sp, -16]!
+    adr x4, t_0fae_names
+    adr x5, t_0fae64_names
+    tst x24, 0x800
+    csel x4, x5, x4, ne
+    ldr x0, [x4, x1, lsl 3]
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.e3_sf:
     add x4, x4, 1
     str x4, [sp, DC_POS]
     adr x0, t_s_sfence
@@ -1290,6 +1327,43 @@ disasm_one:
     bl sys.out_cstr
     b .ok
 .e_bswap:
+    // 0F C7 /3,4,5 (mod != 3, no 66/F2/F3): xrstors/xsavec/xsaves (+64 if REX.W)
+    cmp x21, 0xc7
+    b.ne .e_bswap_chk
+    tst x24, 0x0e
+    b.ne .e_simd
+    ldr x4, [sp, DC_POS]
+    ldr x5, [sp, DC_LEN]
+    cmp x4, x5
+    b.ge .unk
+    ldrb w6, [x19, x4]
+    and w7, w6, 0xc0
+    cmp w7, 0xc0
+    b.eq .e_simd
+    lsr w7, w6, 3
+    and w7, w7, 7
+    cmp w7, 3
+    b.lt .e_simd
+    cmp w7, 5
+    b.gt .e_simd
+    mov x0, sp
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    and x1, x1, 7
+    str x2, [sp, -16]!
+    adr x4, t_0fc7_names
+    adr x5, t_0fc764_names
+    tst x24, 0x800
+    csel x4, x5, x4, ne
+    ldr x0, [x4, x1, lsl 3]
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.e_bswap_chk:
     cmp x21, 0xc8
     b.lt .e_simd
     cmp x21, 0xcf
@@ -1871,7 +1945,12 @@ disasm_one:
     csel x0, x1, x0, eq
     bl sys.out_cstr
     b .ok
-.n90: cmp x21, 0xa4
+.n90: cmp x21, 0x9a
+    b.ne .n9a
+    cmp x20, 64
+    b.eq .unk
+    b .do_far_ptr
+.n9a: cmp x21, 0xa4
     b.ne .na4
     bl .fmt_pfx
     adr x0, t_s_movsb
@@ -1908,9 +1987,23 @@ disasm_one:
     adr x0, t_s_leave
     bl sys.out_cstr
     b .ok
-.nc9: cmp x21, 0xcb
+.nc9: cmp x21, 0xca
+    b.ne .nca
+    mov x0, sp
+    bl dec_u16
+    cbz x1, .unk
+    mov x26, x0
+    adr x0, t_s_retf_sp
+    bl sys.out_cstr
+    mov x0, x26
+    bl sys.out_hex
+    b .ok
+.nca: cmp x21, 0xcb
     b.ne .ncb
     adr x0, t_s_retf
+    adr x1, t_s_retfq
+    tst x24, 0x800
+    csel x0, x1, x0, ne
     bl sys.out_cstr
     b .ok
 .ncb: cmp x21, 0xcc
@@ -2212,7 +2305,44 @@ disasm_one:
     bl sys.out_cstr
     b .ok
 .not_inout:
-    // call E8 / jmp E9 / jmp short EB
+    // call E8 / jmp E9 / jmp far EA / jmp short EB
+    cmp x21, 0xea
+    b.ne .chk_e8_e9
+    cmp x20, 64
+    b.eq .unk
+.do_far_ptr:
+    // x21 == 0x9a (call) or 0xea (jmp); offset size is x22 (2 or 4)
+    mov x0, sp
+    mov x1, x22
+    bl .dec_imm_n
+    cbz x1, .unk
+    mov x26, x0                 // off
+    mov x0, sp
+    bl dec_u16
+    cbz x1, .unk
+    mov x27, x0                 // seg
+    adr x0, t_s_jmp_sp
+    adr x1, t_s_call_sp
+    cmp x21, 0x9a
+    csel x0, x1, x0, eq
+    bl sys.out_cstr
+    lsr x4, x20, 3
+    cmp x22, x4
+    b.eq .fp_no_sz
+    adr x0, t_sz_w
+    adr x1, t_sz_d
+    cmp x22, 4
+    csel x0, x1, x0, eq
+    bl sys.out_cstr
+.fp_no_sz:
+    mov x0, x27
+    bl sys.out_hex
+    mov w0, ':'
+    bl sys.out_push_byte
+    mov x0, x26
+    bl sys.out_hex
+    b .ok
+.chk_e8_e9:
     cmp x21, 0xe8
     b.eq .do_e8
     cmp x21, 0xe9
@@ -2268,9 +2398,20 @@ disasm_one:
     bl sys.out_hex
     b .ok
 .not_e8:
-    // FF /0..6
+    // FF /0..6 (/3 = call far m16:*, /5 = jmp far m16:*)
     cmp x21, 0xff
     b.ne .unk
+    ldr x4, [sp, DC_POS]
+    ldr x5, [sp, DC_LEN]
+    cmp x4, x5
+    b.ge .unk
+    ldrb w6, [x19, x4]
+    lsr w7, w6, 3
+    and w7, w7, 7
+    cmp w7, 3
+    b.eq .ff_far
+    cmp w7, 5
+    b.eq .ff_far
     mov x0, sp
     mov x1, x23
     mov x2, 1
@@ -2296,6 +2437,46 @@ disasm_one:
 .ff_em:
     str x2, [sp, -16]!
     bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.ff_far:
+    and w8, w6, 0xc0
+    cmp w8, 0xc0
+    b.eq .unk                   // far indirect must be memory
+    mov x0, sp
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    and x1, x1, 7
+    str x2, [sp, -16]!
+    adr x0, t_s_call_far
+    adr x4, t_s_jmp_far
+    cmp x1, 5
+    csel x0, x4, x0, eq
+    bl sys.out_cstr
+    // Emit size hint if non-default
+    cmp x22, 8
+    b.ne .fff_n8
+    adr x0, t_sz_q
+    bl sys.out_cstr
+    b .fff_mem
+.fff_n8:
+    cmp x20, 16
+    b.eq .fff_16
+    cmp x22, 2
+    b.ne .fff_mem
+    adr x0, t_sz_w
+    bl sys.out_cstr
+    b .fff_mem
+.fff_16:
+    cmp x22, 4
+    b.ne .fff_mem
+    adr x0, t_sz_d
+    bl sys.out_cstr
+.fff_mem:
     ldr x0, [sp], 16
     bl sys.out_cstr
     b .ok
@@ -2525,10 +2706,34 @@ t_fg_0:        byte "rdfsbase ",0
 t_fg_1:        byte "rdgsbase ",0
 t_fg_2:        byte "wrfsbase ",0
 t_fg_3:        byte "wrgsbase ",0
+t_s_retf_sp:   byte "retf ",0
+t_s_retfq:     byte "retfq",0
+t_s_jmp_far:   byte "jmp far ",0
+t_s_call_far:  byte "call far ",0
+t_ae_0:        byte "fxsave ",0
+t_ae_1:        byte "fxrstor ",0
+t_ae_4:        byte "xsave ",0
+t_ae_5:        byte "xrstor ",0
+t_ae_6:        byte "xsaveopt ",0
+t_ae64_0:      byte "fxsave64 ",0
+t_ae64_1:      byte "fxrstor64 ",0
+t_ae64_4:      byte "xsave64 ",0
+t_ae64_5:      byte "xrstor64 ",0
+t_ae64_6:      byte "xsaveopt64 ",0
+t_c7_3:        byte "xrstors ",0
+t_c7_4:        byte "xsavec ",0
+t_c7_5:        byte "xsaves ",0
+t_c764_3:      byte "xrstors64 ",0
+t_c764_4:      byte "xsavec64 ",0
+t_c764_5:      byte "xsaves64 ",0
 align 8
 t_0f00_names:  qword t_0f00_0,t_0f00_1,t_0f00_2,t_0f00_3,t_0f00_4,t_0f00_5
 t_0f01_names:  qword t_0f01_0,t_0f01_1,t_0f01_2,t_0f01_3,0,0,0,t_0f01_7
 t_fsgs_names:  qword t_fg_0,t_fg_1,t_fg_2,t_fg_3
+t_0fae_names:  qword t_ae_0,t_ae_1,0,0,t_ae_4,t_ae_5,t_ae_6,0
+t_0fae64_names: qword t_ae64_0,t_ae64_1,0,0,t_ae64_4,t_ae64_5,t_ae64_6,0
+t_0fc7_names:  qword 0,0,0,t_c7_3,t_c7_4,t_c7_5,0,0
+t_0fc764_names: qword 0,0,0,t_c764_3,t_c764_4,t_c764_5,0,0
 t_sz_b:        byte "byte ",0
 t_sz_w:        byte "word ",0
 t_sz_d:        byte "dword ",0
