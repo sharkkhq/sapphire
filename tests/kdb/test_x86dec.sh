@@ -65,11 +65,14 @@ def norm(s):
     s = s.split("#")[0].strip().lower()
     s = re.sub(r"\s+", " ", s)
     # Strip objdump display-only prefix tokens before mnemonic
-    for pfx in ("addr32 ", "addr16 ", "data16 ", "data32 ", "notrack ", "cs ", "ds ", "es ", "ss ", "bnd "):
+    for pfx in ("addr32 ", "addr16 ", "data16 ", "data32 ", "rex.w ", "notrack ", "cs ", "ds ", "es ", "ss ", "bnd "):
         while s.startswith(pfx):
             s = s[len(pfx):].strip()
     s = re.sub(r"\b(byte|word|dword|qword|tbyte|xmmword|ymmword|zmmword|oword|yword|zword)\s+ptr\b", r"\1", s)
     s = s.replace("xmmword", "oword").replace("ymmword", "yword").replace("zmmword", "zword")
+    # Normalize EVEX broadcast: objdump "dword bcst [mem]" vs Intel/Kyogre "dword [mem]{1toN}"
+    s = re.sub(r"\b(word|dword|qword)\s+bcst\s+(\[[^\]]+\])", r"bcst \2", s)
+    s = re.sub(r"\b(?:word|dword|qword)\s+(\[[^\]]+\])\{1to\d+\}", r"bcst \1", s)
     # Handle rep/repne/lock prefix before string ops
     pfx_out = ""
     parts = s.split(" ", 1)
@@ -112,15 +115,21 @@ def norm(s):
         "eq_us":24,"nge_uq":25,"ngt_uq":26,"false_os":27,"neq_os":28,"ge_oq":29,"gt_oq":30,"true_us":31,
     }
     int_preds = {"eq":0,"lt":1,"le":2,"false":3,"neq":4,"nlt":5,"nle":6,"true":7}
+    pclmul_preds = {"lqlq": 0x00, "hqlq": 0x01, "lqhq": 0x10, "hqhq": 0x11}
     cm = re.match(r"^(v?)cmp([a-z_]+)(ps|pd|ss|sd|ph|sh)$", m)
     if cm and cm.group(2) in fp_preds:
         m = f"{cm.group(1)}cmp{cm.group(3)}"
         ops = f"{ops},{hex(fp_preds[cm.group(2)])}"
     else:
-        icm = re.match(r"^vpcmp([a-z]+)(ub|uw|ud|uq|b|w|d|q)$", m)
+        icm = re.match(r"^vpcmp([a-z]+?)(ub|uw|ud|uq|b|w|d|q)$", m)
         if icm and icm.group(1) in int_preds:
             m = f"vpcmp{icm.group(2)}"
             ops = f"{ops},{hex(int_preds[icm.group(1)])}"
+        else:
+            pm = re.match(r"^(v?)pclmul([a-z]{4})dq$", m)
+            if pm and pm.group(2) in pclmul_preds:
+                m = f"{pm.group(1)}pclmulqdq"
+                ops = f"{ops},{hex(pclmul_preds[pm.group(2)])}"
     ops = re.sub(r"\s*,\s*", ",", ops)
     ops = re.sub(r"\s*\+\s*", "+", ops)
     ops = re.sub(r"\s*-\s*", "-", ops)
@@ -203,6 +212,9 @@ if mism:
     for x in mism[:15]:
         print(f"  0x{x[0]:x}: obj=({x[1]}B {x[2]} {x[3]})  ours=({x[4]}B {x[5]})")
     sys.exit(1)
+if mnem_ok != tot:
+    print(f"FAIL [{mode_label}]: mnemonic match {mnem_ok}/{tot} ({mnem_pct:.2f}%) < 100.00%")
+    sys.exit(1)
 if norm_pct < min_norm_pct:
     print(f"FAIL [{mode_label}]: normalized text match {norm_pct:.2f}% < {min_norm_pct:.2f}%")
     sys.exit(1)
@@ -228,7 +240,7 @@ EOF
 nice -n 10 "$KYOGRE" as --arch x86 -I . "$SCRATCH/std_corpus.asm" -o "$SCRATCH/std_corpus.bin"
 "$SCRATCH/harness" 64 "$SCRATCH/std_corpus.bin" > "$SCRATCH/std_ours.txt"
 nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/std_corpus.bin" > "$SCRATCH/std_obj.txt"
-python3 "$SCRATCH/oracle_cmp.py" "kyogre-std-x64" "$SCRATCH/std_ours.txt" "$SCRATCH/std_obj.txt" 95.0
+python3 "$SCRATCH/oracle_cmp.py" "kyogre-std-x64" "$SCRATCH/std_ours.txt" "$SCRATCH/std_obj.txt" 99.9
 
 echo "=== 5. Oracle 2: 16-bit, 32-bit, and 64-bit Extended ISA (x87, SSE-SSE4.2, AVX/AVX2/FMA3, BMI1/2, System, EVEX) ==="
 python3 - "$SCRATCH" <<'PYEOF'
@@ -334,8 +346,231 @@ for pair in "16:isa16:i8086" "32:isa32:i386" "64:isa64:i386:x86-64"; do
     arch="${rest#*:}"
     "$SCRATCH/harness" "$mode" "$SCRATCH/${name}.bin" > "$SCRATCH/${name}_ours.txt"
     nice -n 10 objdump -D -b binary -m "$arch" -M intel "$SCRATCH/${name}.bin" > "$SCRATCH/${name}_obj.txt"
-    python3 "$SCRATCH/oracle_cmp.py" "isa-${mode}bit" "$SCRATCH/${name}_ours.txt" "$SCRATCH/${name}_obj.txt" 85.0
+    python3 "$SCRATCH/oracle_cmp.py" "isa-${mode}bit" "$SCRATCH/${name}_ours.txt" "$SCRATCH/${name}_obj.txt" 99.9
 done
+
+echo "=== 5b. Oracle 2b: AVX-512 (F/CD/BW/DQ/VL/VNNI/IFMA/VBMI/VBMI2/BITALG/VPOPCNTDQ/BF16/FP16/VAES/VPCLMUL/GFNI), AMX, 3DNow! ==="
+if command -v clang >/dev/null 2>&1; then
+cat > "$SCRATCH/avx512_ext.s" <<'AVXEof'
+.intel_syntax noprefix
+vaddps xmm0, xmm1, xmmword ptr [rax + 0x10]
+vaddps ymm0, ymm1, ymmword ptr [rax + 0x20]
+vaddps zmm0, zmm1, zmmword ptr [rax + 0x40]
+vaddps zmm0{k1}{z}, zmm1, dword ptr [rax + 4]{1to16}
+vaddpd zmm2{k2}, zmm3, qword ptr [rbx - 8]{1to8}
+vaddpd ymm4, ymm5, qword ptr [rcx + 16]{1to4}
+vcvtps2pd xmm0, qword ptr [rax + 8]
+vcvtps2pd ymm0, xmmword ptr [rax + 0x10]
+vcvtps2pd zmm0, ymmword ptr [rax + 0x20]
+vcvtps2pd zmm0, dword ptr [rax + 4]{1to8}
+vmovups xmm16, xmmword ptr [rax + 0x10]
+vmovdqu32 ymm17, ymmword ptr [rdx + r8 - 0x40]
+vmovdqa64 zmm18, zmmword ptr [rsi + 0x80]
+vmovdqu8 zmm19, zmmword ptr [rdi - 0x40]
+vmovdqu16 ymm20, ymmword ptr [rbp + 0x20]
+vaddss xmm0, xmm1, dword ptr [rax + 4]
+vaddsd xmm0, xmm1, qword ptr [rax + 8]
+vpbroadcastb zmm0, byte ptr [rax + 1]
+vpbroadcastw zmm0, word ptr [rax + 2]
+vpbroadcastd zmm0, dword ptr [rax + 4]
+vpbroadcastq zmm0, qword ptr [rax + 8]
+vcvttss2si rax, dword ptr [rbx + 4]
+vcvttsd2si rcx, qword ptr [rbx + 8]
+vbroadcastf32x2 zmm0, qword ptr [rax + 8]
+vbroadcastf64x2 zmm0, xmmword ptr [rax + 0x10]
+vbroadcastf32x4 zmm0, xmmword ptr [rax + 0x10]
+vbroadcastf64x4 zmm0, ymmword ptr [rax + 0x20]
+vbroadcastf32x8 zmm0, ymmword ptr [rax + 0x20]
+vinserti32x4 zmm8, zmm8, xmmword ptr [r9 + rdx - 0x40], 1
+vextracti32x4 xmmword ptr [rbx + 0x40], zmm0, 2
+vinserti64x4 zmm16, zmm16, ymmword ptr [rdx + r12 - 0x40], 1
+vextracti64x4 ymmword ptr [rbx + 0x40], zmm1, 1
+vinsertf32x8 zmm2, zmm3, ymmword ptr [rax + 0x20], 1
+vextractf32x8 ymmword ptr [rax + 0x20], zmm4, 1
+vpmovsxbw zmm0, ymmword ptr [rax + 0x20]
+vpmovsxbd zmm0, xmmword ptr [rax + 0x10]
+vpmovsxbq zmm0, qword ptr [rax + 8]
+vpmovwb ymmword ptr [rax + 0x20], zmm0
+vpmovdb xmmword ptr [rax + 0x10], zmm0
+vpmovqb qword ptr [rax + 8], zmm0
+vpslld zmm0, zmm1, xmmword ptr [rax + 0x10]
+vmovddup xmm0, qword ptr [rax + 8]
+vmovddup ymm0, ymmword ptr [rax + 0x20]
+vmovddup zmm0, zmmword ptr [rax + 0x40]
+vaddps zmm0, zmm1, zmm2, {rn-sae}
+vaddps zmm0, zmm1, zmm2, {rd-sae}
+vaddps zmm0, zmm1, zmm2, {ru-sae}
+vaddps zmm0, zmm1, zmm2, {rz-sae}
+vmaxps zmm0, zmm1, zmm2, {sae}
+vrndscaleps zmm0, zmm1, {sae}, 3
+vaddss xmm0, xmm1, xmm2, {rd-sae}
+vfmadd231ps zmm0, zmm1, zmm2, {rn-sae}
+vfmadd231pd zmm0, zmm1, zmm2, {rz-sae}
+vpxord zmm12, zmm12, zmm0
+vpxorq zmm13, zmm14, zmm15
+vpandd ymm1, ymm2, ymm3
+vpord zmm4, zmm5, dword ptr [rax + 4]{1to16}
+vpcmpeqd k1, zmm0, zmm1
+vpcmpgtq k2, zmm2, zmm3
+vpcmpud k3, ymm4, ymm5, 1
+vcmpps k4, zmm6, zmm7, 2
+vptestmd k5, zmm0, zmm1
+vptestnmq k6, zmm2, zmm3
+vfpclassps k7, zmm0, 0x1f
+vpmovm2d zmm0, k1
+vpmovd2m k2, zmm0
+vpmovm2b zmm1, k3
+vpmovb2m k4, zmm1
+vpbroadcastd zmm0, eax
+vpbroadcastq zmm1, rbx
+vprord zmm0, zmm1, 5
+vprolq zmm2, zmm3, 7
+vpsraq zmm4, zmm5, 3
+vpternlogd zmm0, zmm1, zmm2, 0xca
+valignd zmm0, zmm1, zmm2, 4
+vshuff32x4 zmm0, zmm1, zmm2, 0xe4
+vshufi64x2 zmm0, zmm1, zmm2, 0x4e
+vpermt2d zmm0, zmm1, zmm2
+vpermi2ps zmm3, zmm4, zmm5
+vpblendmd zmm0{k1}, zmm1, zmm2
+vcompressps zmmword ptr [rax + 4], zmm0
+vexpandpd zmm1, zmmword ptr [rax + 8]
+vpgatherdd zmm0{k1}, dword ptr [rax + zmm1*4 + 4]
+vpscatterdq qword ptr [rax + ymm1*8 + 8]{k2}, zmm0
+vpconflictd zmm0, zmm1
+vplzcntq zmm2, zmm3
+vrcp14ps zmm0, zmm1
+vrsqrt14pd zmm2, zmm3
+vgetexpps zmm4, zmm5
+vgetmantpd zmm6, zmm7, 1
+vscalefps zmm0, zmm1, zmm2
+vrangeps zmm0, zmm1, zmm2, 3
+vreducepd zmm0, zmm1, 2
+vfixupimmps zmm0, zmm1, zmm2, 1
+vdbpsadbw zmm0, zmm1, zmm2, 0x44
+vpdpbusd zmm0, zmm1, zmm2
+vpdpbusds zmm0, zmm1, dword ptr [rax + 4]{1to16}
+vpdpwssd zmm3, zmm4, zmm5
+vpdpwssds zmm6, zmm7, zmm8
+vpmadd52luq zmm0, zmm1, zmm2
+vpmadd52huq zmm3, zmm4, qword ptr [rax + 8]{1to8}
+vpermb zmm0, zmm1, zmm2
+vpermw zmm3, zmm4, zmm5
+vpermi2b zmm0, zmm1, zmm2
+vpermt2w zmm3, zmm4, zmm5
+vpmultishiftqb zmm0, zmm1, zmm2
+vpshldd zmm0, zmm1, zmm2, 3
+vpshrdq zmm3, zmm4, zmm5, 5
+vpshldvd zmm0, zmm1, zmm2
+vpshrdvq zmm3, zmm4, zmm5
+vpcompressb zmmword ptr [rax + 1], zmm0
+vpexpandw zmm1, zmmword ptr [rax + 2]
+vpopcntb zmm0, zmm1
+vpopcntw zmm2, zmm3
+vpopcntd zmm4, zmm5
+vpopcntq zmm6, zmm7
+vpshufbitqmb k1, zmm0, zmm1
+vcvtne2ps2bf16 zmm0, zmm1, zmm2
+vcvtneps2bf16 ymm0, zmm1
+vdpbf16ps zmm0, zmm1, zmm2
+vaesenc zmm0, zmm1, zmm2
+vaesenclast zmm0, zmm1, zmm2
+vaesdec zmm0, zmm1, zmm2
+vaesdeclast zmm0, zmm1, zmm2
+vpclmulqdq zmm0, zmm1, zmm2, 0x11
+vgf2p8mulb zmm0, zmm1, zmm2
+vgf2p8affineqb zmm0, zmm1, zmm2, 5
+vgf2p8affineinvqb zmm0, zmm1, zmm2, 7
+vmovsh xmm0, word ptr [rax + 2]
+vmovsh word ptr [rax + 2], xmm0
+vmovw xmm0, eax
+vmovw eax, xmm0
+vaddph zmm0, zmm1, zmmword ptr [rax + 0x40]
+vaddph zmm0{k1}{z}, zmm1, word ptr [rax + 2]{1to32}
+vaddsh xmm0, xmm1, word ptr [rax + 2]
+vsubph ymm2, ymm3, ymm4
+vmulph zmm5, zmm6, zmm7, {rn-sae}
+vdivsh xmm0, xmm1, xmm2, {rz-sae}
+vsqrtph zmm0, zmm1
+vminph zmm0, zmm1, zmm2, {sae}
+vmaxsh xmm0, xmm1, xmm2
+vcmpph k1, zmm0, zmm1, 1
+vcmpsh k2, xmm0, xmm1, 2
+vcomish xmm0, xmm1
+vucomish xmm0, word ptr [rax + 2]
+vcvtph2psx zmm0, ymmword ptr [rax + 0x20]
+vcvtps2phx ymm0, zmmword ptr [rax + 0x40]
+vcvtph2dq zmm0, ymm1
+vcvtdq2ph ymm0, zmm1
+vcvtph2w zmm0, zmm1
+vcvtw2ph zmm0, zmm1
+vcvtsh2si eax, xmm0
+vcvtsi2sh xmm0, xmm1, eax
+vfmadd231ph zmm0, zmm1, zmm2, {rn-sae}
+vfmsub132sh xmm0, xmm1, word ptr [rax + 2]
+vrcpph zmm0, zmm1
+vrsqrtsh xmm0, xmm1, xmm2
+vgetexpph zmm0, zmm1
+vscalefph zmm0, zmm1, zmm2
+vfcmaddcph zmm0, zmm1, zmm2
+vfmaddcph zmm3, zmm4, zmm5
+vfcmulcph zmm6, zmm7, zmm8
+vfmulcsh xmm0, xmm1, xmm2
+vrndscaleph zmm0, zmm1, 3
+vreduceph zmm0, zmm1, 2
+vgetmantph zmm0, zmm1, 1
+vfpclassph k1, zmm0, 0x0f
+ldtilecfg [rax + 0x40]
+sttilecfg [rax + 0x40]
+tilerelease
+tilezero tmm0
+tileloadd tmm1, [rax + rbx*4 + 0x10]
+tileloaddt1 tmm2, [rax + rcx*1]
+tilestored [rax + rdx*2 + 0x20], tmm3
+tdpbssd tmm0, tmm1, tmm2
+tdpbsud tmm1, tmm2, tmm3
+tdpbusd tmm2, tmm3, tmm4
+tdpbuud tmm3, tmm4, tmm5
+tdpbf16ps tmm4, tmm5, tmm6
+tdpfp16ps tmm5, tmm6, tmm7
+femms
+pfadd mm0, mm1
+pfsub mm2, qword ptr [rax + 8]
+pfsubr mm3, mm4
+pfmul mm5, mm6
+pfmin mm0, mm7
+pfmax mm1, mm2
+pfcmpge mm3, mm4
+pfcmpgt mm5, mm6
+pfcmpeq mm7, mm0
+pfacc mm1, mm2
+pfnacc mm3, mm4
+pfpnacc mm5, mm6
+pfrcp mm0, mm1
+pfrcpit1 mm2, mm3
+pfrcpit2 mm4, mm5
+pfrsqrt mm6, mm7
+pfrsqit1 mm0, mm1
+pi2fd mm2, mm3
+pi2fw mm4, mm5
+pf2id mm6, mm7
+pf2iw mm0, mm1
+pmulhrw mm2, mm3
+pswapd mm4, mm5
+pavgusb mm6, mm7
+AVXEof
+    nice -n 10 clang -c -x assembler -target x86_64-linux-gnu \
+        -mavx512f -mavx512cd -mavx512bw -mavx512dq -mavx512vl \
+        -mavx512vnni -mavx512ifma -mavx512vbmi -mavx512vbmi2 \
+        -mavx512bitalg -mavx512vpopcntdq -mavx512bf16 -mavx512fp16 \
+        -mvaes -mvpclmulqdq -mgfni \
+        -mamx-tile -mamx-int8 -mamx-bf16 -mamx-fp16 \
+        "$SCRATCH/avx512_ext.s" -o "$SCRATCH/avx512_ext.o"
+    objcopy -O binary --only-section=.text "$SCRATCH/avx512_ext.o" "$SCRATCH/avx512_ext.bin"
+    "$SCRATCH/harness" 64 "$SCRATCH/avx512_ext.bin" > "$SCRATCH/avx512_ours.txt"
+    nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/avx512_ext.bin" > "$SCRATCH/avx512_obj.txt"
+    python3 "$SCRATCH/oracle_cmp.py" "avx512-amx-3dnow" "$SCRATCH/avx512_ours.txt" "$SCRATCH/avx512_obj.txt" 100.0
+fi
 
 echo "=== 6. Oracle 3: Real System Binaries (/usr/bin/ls, /usr/bin/bash, /usr/bin/objdump, 2MB /usr/bin/gdb) ==="
 for bin in /usr/bin/ls /usr/bin/objdump /usr/bin/bash; do
@@ -344,7 +579,7 @@ for bin in /usr/bin/ls /usr/bin/objdump /usr/bin/bash; do
         objcopy -O binary --only-section=.text "$bin" "$SCRATCH/${bn}.bin"
         "$SCRATCH/harness" 64 "$SCRATCH/${bn}.bin" > "$SCRATCH/${bn}_ours.txt"
         nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/${bn}.bin" > "$SCRATCH/${bn}_obj.txt"
-        python3 "$SCRATCH/oracle_cmp.py" "usr-bin-${bn}" "$SCRATCH/${bn}_ours.txt" "$SCRATCH/${bn}_obj.txt" 95.0
+        python3 "$SCRATCH/oracle_cmp.py" "usr-bin-${bn}" "$SCRATCH/${bn}_ours.txt" "$SCRATCH/${bn}_obj.txt" 99.9
     fi
 done
 
@@ -354,7 +589,16 @@ if [ -r /usr/bin/gdb ]; then
     rm -f "$SCRATCH/gdb_full.bin"
     "$SCRATCH/harness" 64 "$SCRATCH/gdb_2m.bin" > "$SCRATCH/gdb_ours.txt"
     nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/gdb_2m.bin" > "$SCRATCH/gdb_obj.txt"
-    python3 "$SCRATCH/oracle_cmp.py" "usr-bin-gdb-2MB" "$SCRATCH/gdb_ours.txt" "$SCRATCH/gdb_obj.txt" 95.0
+    python3 "$SCRATCH/oracle_cmp.py" "usr-bin-gdb-2MB" "$SCRATCH/gdb_ours.txt" "$SCRATCH/gdb_obj.txt" 99.9
+fi
+
+if [ -r /usr/lib/libLLVM.so ]; then
+    objcopy -O binary --only-section=.text /usr/lib/libLLVM.so "$SCRATCH/llvm_full.bin"
+    head -c 4194304 "$SCRATCH/llvm_full.bin" > "$SCRATCH/llvm_4m.bin"
+    rm -f "$SCRATCH/llvm_full.bin"
+    "$SCRATCH/harness" 64 "$SCRATCH/llvm_4m.bin" > "$SCRATCH/llvm_ours.txt"
+    nice -n 10 objdump -D -b binary -m i386:x86-64 -M intel "$SCRATCH/llvm_4m.bin" > "$SCRATCH/llvm_obj.txt"
+    python3 "$SCRATCH/oracle_cmp.py" "usr-lib-libLLVM-4MB" "$SCRATCH/llvm_ours.txt" "$SCRATCH/llvm_obj.txt" 99.9
 fi
 
 echo "=== 7. Deterministic Random Byte Fuzzing & Truncation Verification ==="
