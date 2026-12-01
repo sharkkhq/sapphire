@@ -97,6 +97,7 @@ region rodata
     _fmt_s_0x:     byte "0x", 0
     _fmt_s_vl_op:  byte "{ ", 0
     _fmt_s_vl_cl:  byte " }", 0
+    _fmt_s_mulvl:  byte ", mul vl", 0
     _fmt_hex_dig:  byte "0123456789abcdef"
 end
 
@@ -276,6 +277,8 @@ if_arch x86_64
         je .fr_z
         cmp ebx, t.RC_P
         je .fr_p
+        cmp ebx, t.RC_ZA
+        je .fr_za
         jmp .fr_done
 
     .fr_x:
@@ -336,7 +339,7 @@ if_arch x86_64
         mov rax, qword [rsp + 8]    // arr
         test eax, eax
         jz .fr_v_lane
-        cmp eax, t.ARR_4B
+        cmp eax, t.ARR_2H
         ja .fr_v_lane
         push rax
         mov al, '.'
@@ -407,6 +410,28 @@ if_arch x86_64
         call _fmt_cstr
         jmp .fr_done
 
+    .fr_za:
+        mov al, 'z'
+        call _fmt_ch
+        mov al, 'a'
+        call _fmt_ch
+        mov eax, ebp
+        call _fmt_u64_dec
+        mov rax, qword [rsp + 8]
+        test eax, eax
+        jz .fr_done
+        cmp eax, t.ARR_Q
+        ja .fr_done
+        push rax
+        mov al, '.'
+        call _fmt_ch
+        pop rax
+        shl eax, 2
+        lea rsi, [rel tbl.tbl_arr_names]
+        add rsi, rax
+        call _fmt_cstr
+        jmp .fr_done
+
     .fr_emit_num:
         call _fmt_ch
         mov eax, ebp
@@ -426,7 +451,9 @@ if_arch x86_64
     _fmt_sysreg:
         push rbx
         mov ebx, eax
-        and ebx, 0x7FFF
+        and ebx, 0x1FFFF                    // bit 16 = op0<2 (LO), bit 15 = is_write, bits 14:0 = enc15
+        test ebx, 0x10000
+        jnz .fsr_generic_lo
 
         // Binary search
         xor ecx, ecx                        // lo = 0
@@ -439,7 +466,9 @@ if_arch x86_64
         add r9d, edx
         shr r9d, 1                          // mid
         movzx r10d, word [r8 + r9 * 2]
-        cmp r10d, ebx
+        mov eax, ebx
+        and eax, 0x7FFF
+        cmp r10d, eax
         je .fsr_found
         jb .fsr_hi
         lea edx, [r9d - 1]
@@ -449,6 +478,15 @@ if_arch x86_64
         jmp .fsr_bs
 
     .fsr_found:
+        lea r8, [rel tbl.tbl_sysreg_rw]
+        movzx eax, byte [r8 + r9]
+        mov ecx, 1
+        test ebx, 0x8000
+        jz .fsr_chk_rw
+        mov ecx, 2
+    .fsr_chk_rw:
+        test eax, ecx
+        jz .fsr_generic
         lea r8, [rel tbl.tbl_sysreg_off]
         movzx eax, word [r8 + r9 * 2]
         lea rsi, [rel tbl.tbl_sysreg_pool]
@@ -457,13 +495,24 @@ if_arch x86_64
         pop rbx
         ret
 
+    .fsr_generic_lo:
+        and ebx, 0x7FFF
+        mov al, 's'
+        call _fmt_ch
+        mov eax, ebx
+        shr eax, 14                         // op0 (0 or 1)
+        call _fmt_u64_dec
+        jmp .fsr_gen_rest
+
     .fsr_generic:
+        and ebx, 0x7FFF
         mov al, 's'
         call _fmt_ch
         mov eax, ebx
         shr eax, 14
         add eax, 2                          // op0 (2 or 3)
         call _fmt_u64_dec
+    .fsr_gen_rest:
         mov al, '_'
         call _fmt_ch
         mov eax, ebx
@@ -609,6 +658,8 @@ if_arch x86_64
         je .fo_bti
         cmp eax, t.OP_CR
         je .fo_cr
+        cmp eax, t.OP_ZA_SLICE
+        je .fo_za_slice
         jmp .fo_done
 
     .fo_reg:
@@ -617,6 +668,11 @@ if_arch x86_64
         movzx edx, byte [rbx + t.A64Operand.arr]
         movzx r8d, byte [rbx + t.A64Operand.lane]
         call _fmt_reg
+        test word [rbx + t.A64Operand.flags], t.OPF_BANG
+        jz .fo_reg_sh
+        mov al, '!'
+        call _fmt_ch
+    .fo_reg_sh:
         movzx eax, byte [rbx + t.A64Operand.shift_type]
         test eax, eax
         jz .fo_done
@@ -708,6 +764,10 @@ if_arch x86_64
         mov rax, qword [rbx + t.A64Operand.imm]
         movzx ecx, word [rbx + t.A64Operand.flags]
         call _fmt_s64_imm
+        test word [rbx + t.A64Operand.flags], t.OPF_MUL_VL
+        jz .fo_mem_cl
+        lea rsi, [rel _fmt_s_mulvl]
+        call _fmt_cstr
     .fo_mem_cl:
         mov al, ']'
         call _fmt_ch
@@ -806,6 +866,15 @@ if_arch x86_64
 
     .fo_sysreg:
         movzx eax, word [rbx + t.A64Operand.sysreg_id]
+        movzx ecx, word [rbx + t.A64Operand.flags]
+        test ecx, t.OPF_SYSREG_W
+        jz .fo_sr_lo
+        or eax, 0x8000
+    .fo_sr_lo:
+        test ecx, t.OPF_SYSREG_LO
+        jz .fo_sr_call
+        or eax, 0x10000
+    .fo_sr_call:
         call _fmt_sysreg
         jmp .fo_done
 
@@ -831,10 +900,24 @@ if_arch x86_64
 
     .fo_prf:
         mov rax, qword [rbx + t.A64Operand.imm]
+        test word [rbx + t.A64Operand.flags], t.OPF_RPRFM
+        jnz .fo_rprf
         and eax, 31
         mov r8d, eax
         imul eax, eax, 12
         lea rsi, [rel tbl.tbl_prfop_names]
+        add rsi, rax
+        cmp byte [rsi], 0
+        je .fo_prf_imm
+        call _fmt_cstr
+        jmp .fo_done
+    .fo_rprf:
+        and eax, 63
+        mov r8d, eax
+        cmp eax, 5
+        ja .fo_prf_imm
+        shl eax, 3
+        lea rsi, [rel tbl.tbl_rprfm_names]
         add rsi, rax
         cmp byte [rsi], 0
         je .fo_prf_imm
@@ -920,7 +1003,8 @@ if_arch x86_64
 
     .fo_bti:
         mov rax, qword [rbx + t.A64Operand.imm]
-        and eax, 3
+        cmp eax, 4
+        ja .fo_done
         shl eax, 2
         lea rsi, [rel tbl.tbl_bti_names]
         add rsi, rax
@@ -933,6 +1017,51 @@ if_arch x86_64
         mov rax, qword [rbx + t.A64Operand.imm]
         and eax, 15
         call _fmt_u64_dec
+        jmp .fo_done
+
+    .fo_za_slice:
+        // {za<reg_id><h|v>.<arr>[w<lane+12>, <imm>]}
+        test byte [rbx + t.A64Operand.mem_flags], 2
+        jz .fzs_nb1
+        mov al, '{'
+        call _fmt_ch
+    .fzs_nb1:
+        mov al, 'z'
+        call _fmt_ch
+        mov al, 'a'
+        call _fmt_ch
+        movzx eax, byte [rbx + t.A64Operand.reg_id]
+        call _fmt_u64_dec
+        mov al, 'h'
+        test byte [rbx + t.A64Operand.mem_flags], 1
+        jz .fzs_hv
+        mov al, 'v'
+    .fzs_hv:
+        call _fmt_ch
+        mov al, '.'
+        call _fmt_ch
+        movzx eax, byte [rbx + t.A64Operand.arr]
+        shl eax, 2
+        lea rsi, [rel tbl.tbl_arr_names]
+        add rsi, rax
+        call _fmt_cstr
+        mov al, '['
+        call _fmt_ch
+        mov al, 'w'
+        call _fmt_ch
+        movzx eax, byte [rbx + t.A64Operand.lane]
+        add eax, 12
+        call _fmt_u64_dec
+        lea rsi, [rel _fmt_s_cm]
+        call _fmt_cstr
+        mov rax, qword [rbx + t.A64Operand.imm]
+        call _fmt_u64_dec
+        mov al, ']'
+        call _fmt_ch
+        test byte [rbx + t.A64Operand.mem_flags], 2
+        jz .fo_done
+        mov al, '}'
+        call _fmt_ch
 
     .fo_done:
         pop rbp
