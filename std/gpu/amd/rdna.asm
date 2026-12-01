@@ -1944,7 +1944,7 @@ rdna_lower_shader_ir_prov:
         csel w10, w11, w10, eq
         orr w2, w10, w2, lsl 16
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         // Record placeholder s_cbranch_execz index
         ldr x10, [sp, frame.out + RdnaOut.count]
@@ -2102,7 +2102,7 @@ rdna_lower_shader_ir_prov:
         cmp w15, RDNA_GEN_3
         csel w2, w11, w2, eq
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         // Upgrade frame to RDNA_CF_WHILE_COND and record exit branch placeholder
         ldr x12, [sp, frame.out + RdnaOut.count]
@@ -2189,7 +2189,7 @@ rdna_lower_shader_ir_prov:
         orr w2, w2, w10, lsl 18
         orr w2, w2, w7, lsl 8
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         b .op_nx
     .bary_g11:
@@ -2292,7 +2292,7 @@ rdna_lower_shader_ir_prov:
         orr w2, w2, w12, lsl 17
         orr w2, w2, w11
         add x0, sp, frame.out
-        bl rdna_push2
+        bl rdna_push_pair
         cbz x0, .fail
         // FS: image_sample (GFX10=0xf0800f08, GFX11=0xf06c0f04)
         // VS: image_sample_lz (GFX10=0xf09c0f08, GFX11=0xf07c0f04)

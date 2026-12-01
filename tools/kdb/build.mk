@@ -125,6 +125,7 @@ test-kdb: $(KDB_BIN)
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_ktr.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_khd.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_provenance.sh
+	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_shaderprov.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_x86dec.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_a64dec.sh
 	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gpuisa.sh
