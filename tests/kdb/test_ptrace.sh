@@ -227,7 +227,7 @@ echo "PASS: bad PID error handled cleanly"
 echo "== 12. Test stdin REPL + caps + sym + u =="
 OUT9="$(printf 'caps\nsym add_ten\nquit\n' | "${KDB}" -m "${SCRATCH}/basic.map")"
 assert_contains "${OUT9}" "backend: linux-ptrace" "caps backend"
-assert_contains "${OUT9}" "multithread: unavailable" "caps unavailable feature"
+assert_contains "${OUT9}" "multithread: available" "caps multithread available"
 assert_contains "${OUT9}" "add_ten" "sym lookup"
 echo "PASS: stdin REPL + caps + sym"
 

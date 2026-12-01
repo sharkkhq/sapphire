@@ -35,6 +35,13 @@ if_arch x86_64
         stack_max 176
         stack_net 0
     end
+    contract detect_amd_bpext
+        inputs    none
+        outputs   rax
+        clobbers  rcx, rdx, flags
+        stack_max 8
+        stack_net 0
+    end
 end
 
 region text
@@ -365,5 +372,29 @@ if_arch x86_64
     .s_zmm_info: byte "zmm_hi256: ", 0
     .s_init:     byte "initial (all zero)\n", 0
     .s_active:   byte "active zmm0_hi=", 0
+
+    // detect_amd_bpext() -> rax=1 if AuthenticAMD CPUID 0x80000001:ECX[26] (bpext) is set, else 0
+    detect_amd_bpext:
+        push rbx
+        mov eax, 0x80000000
+        xor ecx, ecx
+        cpuid
+        cmp eax, 0x80000001
+        jb .no_bpext
+        // Check vendor "AuthenticAMD" (EBX='Auth', EDX='enti', ECX='cAMD')
+        cmp ebx, 0x68747541
+        jne .no_bpext
+        mov eax, 0x80000001
+        xor ecx, ecx
+        cpuid
+        bt ecx, 26
+        jnc .no_bpext
+        mov eax, 1
+        pop rbx
+        ret
+    .no_bpext:
+        xor eax, eax
+        pop rbx
+        ret
 end
 end

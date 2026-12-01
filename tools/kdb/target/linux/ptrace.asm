@@ -7,11 +7,13 @@
 
 import "std/abi/linux.asm" as sys
 import "std/os/linux.asm" as linux
+import "std/mem.asm" as mem
 import "../../api/types.asm" as kapi
 import "../../core/effects.asm" as eff
 import "abi/ptrace_x64.asm" as pt
 import "../../platform/linux/sys.asm" as psys
 import "../../platform/linux/io.asm" as io
+import "memory.asm" as tmem
 import "breakpoints.asm" as bpt
 
 if_arch x86
@@ -33,53 +35,95 @@ if_arch x86_64
         stack_max 32
         stack_net 0
     end
+    contract threads_init
+        inputs    rdi, rsi, rdx
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8, flags
+        stack_max 32
+        stack_net 0
+    end
+    contract threads_find
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract threads_add
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract threads_remove
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, rdx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract eval_bp_cond
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, r8, flags
+        stack_max 0
+        stack_net 0
+    end
+    contract stop_all_other_threads
+        inputs    rdi, rsi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 320
+        stack_net 0
+    end
     contract launch
         inputs    rdi, rsi, rdx
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 320
+        stack_max 352
         stack_net 0
     end
     contract attach
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 320
+        stack_max 352
         stack_net 0
     end
     contract detach
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 160
+        stack_max 224
         stack_net 0
     end
     contract kill_target
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 48
+        stack_max 64
         stack_net 0
     end
     contract wait_and_decode
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 448
+        stack_max 832
         stack_net 0
     end
     contract step_one
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 512
+        stack_max 960
         stack_net 0
     end
     contract cont
         inputs    rdi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 544
+        stack_max 1024
         stack_net 0
     end
     contract print_regs
@@ -117,6 +161,282 @@ if_arch x86_64
         mov rcx, rsp
         call psys.ptrace
         add rsp, 16
+        ret
+
+    // threads_init(ctx=rdi, first_tid=rsi, rip=rdx)
+    threads_init:
+        push rbx
+        push r12
+        push r13
+        mov rbx, rdi
+        mov r12, rsi
+        mov r13, rdx
+        mov rdi, qword [rbx + kapi.TargetCtx.threads]
+        test rdi, rdi
+        jz .ti_done
+        mov esi, kapi.MAX_THREADS * kapi.ThreadEntry.SIZE
+        call mem.zero
+        mov rax, qword [rbx + kapi.TargetCtx.threads]
+        mov dword [rax + kapi.ThreadEntry.tid], r12d
+        mov dword [rax + kapi.ThreadEntry.state], kapi.THREAD_STOPPED
+        mov dword [rax + kapi.ThreadEntry.pending_sig], 0
+        mov dword [rax + kapi.ThreadEntry.stopped_sw_bp], 0
+        mov qword [rax + kapi.ThreadEntry.last_rip], r13
+        mov dword [rbx + kapi.TargetCtx.tgid], r12d
+        mov dword [rbx + kapi.TargetCtx.pid], r12d
+        mov dword [rbx + kapi.TargetCtx.thread_cnt], 1
+    .ti_done:
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // threads_find(ctx=rdi, tid=rsi) -> rax=ThreadEntry*_or_0
+    threads_find:
+        mov r8, qword [rdi + kapi.TargetCtx.threads]
+        test r8, r8
+        jz .tf_no
+        xor ecx, ecx
+    .tf_lp:
+        cmp ecx, kapi.MAX_THREADS
+        jae .tf_no
+        imul rdx, rcx, kapi.ThreadEntry.SIZE
+        lea rax, [r8 + rdx]
+        cmp dword [rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+        je .tf_nx
+        cmp dword [rax + kapi.ThreadEntry.tid], esi
+        je .tf_ret
+    .tf_nx:
+        inc ecx
+        jmp .tf_lp
+    .tf_no:
+        xor eax, eax
+    .tf_ret:
+        ret
+
+    // threads_add(ctx=rdi, tid=rsi) -> rax=ThreadEntry*_or_0
+    threads_add:
+        mov r8, qword [rdi + kapi.TargetCtx.threads]
+        test r8, r8
+        jz .ta_no
+        // Check if already present
+        xor ecx, ecx
+    .ta_dup:
+        cmp ecx, kapi.MAX_THREADS
+        jae .ta_find
+        imul rdx, rcx, kapi.ThreadEntry.SIZE
+        lea rax, [r8 + rdx]
+        cmp dword [rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+        je .ta_dnx
+        cmp dword [rax + kapi.ThreadEntry.tid], esi
+        je .ta_ret
+    .ta_dnx:
+        inc ecx
+        jmp .ta_dup
+    .ta_find:
+        xor ecx, ecx
+    .ta_lp:
+        cmp ecx, kapi.MAX_THREADS
+        jae .ta_no
+        imul rdx, rcx, kapi.ThreadEntry.SIZE
+        lea rax, [r8 + rdx]
+        cmp dword [rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+        je .ta_use
+        inc ecx
+        jmp .ta_lp
+    .ta_use:
+        mov dword [rax + kapi.ThreadEntry.tid], esi
+        mov dword [rax + kapi.ThreadEntry.state], kapi.THREAD_STOPPED
+        mov dword [rax + kapi.ThreadEntry.pending_sig], 0
+        mov dword [rax + kapi.ThreadEntry.stopped_sw_bp], 0
+        mov qword [rax + kapi.ThreadEntry.last_rip], 0
+        inc dword [rdi + kapi.TargetCtx.thread_cnt]
+        ret
+    .ta_no:
+        xor eax, eax
+    .ta_ret:
+        ret
+
+    // threads_remove(ctx=rdi, tid=rsi)
+    threads_remove:
+        mov r8, qword [rdi + kapi.TargetCtx.threads]
+        test r8, r8
+        jz .tr_ret
+        xor ecx, ecx
+    .tr_lp:
+        cmp ecx, kapi.MAX_THREADS
+        jae .tr_ret
+        imul rdx, rcx, kapi.ThreadEntry.SIZE
+        lea rax, [r8 + rdx]
+        cmp dword [rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+        je .tr_nx
+        cmp dword [rax + kapi.ThreadEntry.tid], esi
+        jne .tr_nx
+        mov dword [rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+        mov dword [rax + kapi.ThreadEntry.tid], 0
+        cmp dword [rdi + kapi.TargetCtx.thread_cnt], 0
+        je .tr_ret
+        dec dword [rdi + kapi.TargetCtx.thread_cnt]
+        ret
+    .tr_nx:
+        inc ecx
+        jmp .tr_lp
+    .tr_ret:
+        ret
+
+    // eval_bp_cond(entry=rdi, regs=rsi) -> rax=(1=stop/hit, 0=skip)
+    eval_bp_cond:
+        cmp byte [rdi + kapi.BpEntry.cond_kind], kapi.COND_REG_CMP
+        jne .ebc_yes
+        movzx ecx, byte [rdi + kapi.BpEntry.cond_reg]
+        cmp ecx, 16
+        jae .ebc_yes
+        lea r8, [.ebc_uoff]
+        movzx edx, word [r8 + rcx * 2]
+        mov rcx, qword [rsi + rdx]          // reg_val
+        mov rdx, qword [rdi + kapi.BpEntry.cond_imm]
+        movzx eax, byte [rdi + kapi.BpEntry.cond_op]
+        cmp eax, kapi.COND_OP_EQ
+        je .ebc_eq
+        cmp eax, kapi.COND_OP_NE
+        je .ebc_ne
+        cmp eax, kapi.COND_OP_LT
+        je .ebc_lt
+        cmp eax, kapi.COND_OP_LE
+        je .ebc_le
+        cmp eax, kapi.COND_OP_GT
+        je .ebc_gt
+        cmp eax, kapi.COND_OP_GE
+        je .ebc_ge
+        jmp .ebc_yes
+    .ebc_eq:
+        cmp rcx, rdx
+        je .ebc_yes
+        xor eax, eax
+        ret
+    .ebc_ne:
+        cmp rcx, rdx
+        jne .ebc_yes
+        xor eax, eax
+        ret
+    .ebc_lt:
+        cmp rcx, rdx
+        jb .ebc_yes
+        xor eax, eax
+        ret
+    .ebc_le:
+        cmp rcx, rdx
+        jbe .ebc_yes
+        xor eax, eax
+        ret
+    .ebc_gt:
+        cmp rcx, rdx
+        ja .ebc_yes
+        xor eax, eax
+        ret
+    .ebc_ge:
+        cmp rcx, rdx
+        jae .ebc_yes
+        xor eax, eax
+        ret
+    .ebc_yes:
+        mov eax, 1
+        ret
+    .ebc_uoff:
+        word pt.UserRegsX64.rax, pt.UserRegsX64.rcx, pt.UserRegsX64.rdx, pt.UserRegsX64.rbx
+        word pt.UserRegsX64.rsp, pt.UserRegsX64.rbp, pt.UserRegsX64.rsi, pt.UserRegsX64.rdi
+        word pt.UserRegsX64.r8,  pt.UserRegsX64.r9,  pt.UserRegsX64.r10, pt.UserRegsX64.r11
+        word pt.UserRegsX64.r12, pt.UserRegsX64.r13, pt.UserRegsX64.r14, pt.UserRegsX64.r15
+
+    // stop_all_other_threads(ctx=rdi, stopped_tid=rsi)
+    // All-stop: sends PTRACE_INTERRUPT (falling back to tgkill SIGSTOP for TRACEME) to every other RUNNING thread.
+    stop_all_other_threads:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 240            // [rsp+0]=status, [rsp+16..231]=UserRegsX64
+        mov rbx, rdi            // ctx
+        mov r12d, esi           // already_stopped_tid
+        mov r13, qword [rbx + kapi.TargetCtx.threads]
+        test r13, r13
+        jz .sao_done
+        xor r14d, r14d
+    .sao_lp:
+        cmp r14d, kapi.MAX_THREADS
+        jae .sao_done
+        imul rax, r14, kapi.ThreadEntry.SIZE
+        lea r15, [r13 + rax]
+        cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_RUNNING
+        jne .sao_nx
+        mov esi, dword [r15 + kapi.ThreadEntry.tid]
+        cmp esi, r12d
+        je .sao_nx
+        // Try PTRACE_INTERRUPT first (works on SEIZE'd threads)
+        mov edi, pt.PTRACE_INTERRUPT
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        test rax, rax
+        jns .sao_wait
+        // Fallback for TRACEME threads: tgkill(tgid, tid, SIGSTOP)
+        mov edi, dword [rbx + kapi.TargetCtx.tgid]
+        mov esi, dword [r15 + kapi.ThreadEntry.tid]
+        mov edx, pt.SIGSTOP
+        call psys.tgkill
+    .sao_wait:
+        mov edi, dword [r15 + kapi.ThreadEntry.tid]
+        mov rsi, rsp
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .sao_wait
+        test rax, rax
+        js .sao_rem
+        mov eax, dword [rsp]
+        and eax, 0xff
+        cmp eax, 0x7f
+        jne .sao_rem
+        // Thread stopped! Update state, rip, pending_sig
+        mov dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_STOPPED
+        mov eax, dword [rsp]
+        mov ecx, eax
+        shr ecx, 16             // ptrace_event
+        shr eax, 8
+        and eax, 0xff           // stop_sig
+        cmp ecx, pt.PTRACE_EVENT_STOP
+        je .sao_nosig
+        cmp eax, pt.SIGSTOP
+        je .sao_nosig
+        mov dword [r15 + kapi.ThreadEntry.pending_sig], eax
+        jmp .sao_regs
+    .sao_nosig:
+        mov dword [r15 + kapi.ThreadEntry.pending_sig], 0
+    .sao_regs:
+        mov edi, dword [r15 + kapi.ThreadEntry.tid]
+        lea rsi, [rsp + 16]
+        call get_regs
+        test rax, rax
+        js .sao_nx
+        mov rax, qword [rsp + 16 + pt.UserRegsX64.rip]
+        mov qword [r15 + kapi.ThreadEntry.last_rip], rax
+        jmp .sao_nx
+    .sao_rem:
+        mov rdi, rbx
+        mov esi, dword [r15 + kapi.ThreadEntry.tid]
+        call threads_remove
+    .sao_nx:
+        inc r14d
+        jmp .sao_lp
+    .sao_done:
+        add rsp, 240
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
         ret
 
     // launch(ctx=rdi, prog=rsi, argv=rdx) -> rax=0_or_neg_errno
@@ -175,8 +495,11 @@ if_arch x86_64
         call get_regs
         test rax, rax
         js .fail_clear
-        mov rax, qword [rsp + 16 + pt.UserRegsX64.rip]
-        mov qword [rbx + kapi.TargetCtx.last_rip], rax
+        mov rdx, qword [rsp + 16 + pt.UserRegsX64.rip]
+        mov qword [rbx + kapi.TargetCtx.last_rip], rdx
+        mov rdi, rbx
+        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        call threads_init
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_LAUNCH
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
@@ -263,8 +586,11 @@ if_arch x86_64
         call get_regs
         test rax, rax
         js .out
-        mov rax, qword [rsp + 16 + pt.UserRegsX64.rip]
-        mov qword [rbx + kapi.TargetCtx.last_rip], rax
+        mov rdx, qword [rsp + 16 + pt.UserRegsX64.rip]
+        mov qword [rbx + kapi.TargetCtx.last_rip], rdx
+        mov rdi, rbx
+        mov esi, r12d
+        call threads_init
         xor eax, eax
         jmp .out
     .inval:
@@ -276,28 +602,60 @@ if_arch x86_64
         ret
 
     // detach(ctx=rdi) -> rax=0_or_neg_errno
-    // Restores all SW/HW breakpoints before detaching
+    // Restores all SW/HW breakpoints before detaching all threads
     detach:
         push rbx
+        push r12
+        push r13
         mov rbx, rdi
         cmp dword [rbx + kapi.TargetCtx.pid], 0
         je .no_tgt
         mov rdi, rbx
         call bpt.restore_all
+        // Detach all live threads
+        mov r12, qword [rbx + kapi.TargetCtx.threads]
+        test r12, r12
+        jz .det_single
+        xor r13d, r13d
+    .det_lp:
+        cmp r13d, kapi.MAX_THREADS
+        jae .det_clr
+        imul rax, r13, kapi.ThreadEntry.SIZE
+        cmp dword [r12 + rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+        je .det_nx
+        mov edi, pt.PTRACE_DETACH
+        mov esi, dword [r12 + rax + kapi.ThreadEntry.tid]
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        imul rax, r13, kapi.ThreadEntry.SIZE
+        mov dword [r12 + rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+    .det_nx:
+        inc r13d
+        jmp .det_lp
+    .det_single:
         mov edi, pt.PTRACE_DETACH
         mov esi, dword [rbx + kapi.TargetCtx.pid]
         xor edx, edx
         xor ecx, ecx
         call psys.ptrace
+    .det_clr:
         mov dword [rbx + kapi.TargetCtx.pid], 0
+        mov dword [rbx + kapi.TargetCtx.tgid], 0
+        mov dword [rbx + kapi.TargetCtx.thread_cnt], 0
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_NONE
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
         mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], 0
+        xor eax, eax
+        pop r13
+        pop r12
         pop rbx
         ret
     .no_tgt:
         mov rax, -sys.ESRCH
+        pop r13
+        pop r12
         pop rbx
         ret
 
@@ -306,20 +664,34 @@ if_arch x86_64
         push rbx
         sub rsp, 16
         mov rbx, rdi
+        mov edi, dword [rbx + kapi.TargetCtx.tgid]
+        test edi, edi
+        jnz .kt_kill
         mov edi, dword [rbx + kapi.TargetCtx.pid]
         test edi, edi
         jz .no_tgt
+    .kt_kill:
         mov esi, pt.SIGKILL
         call psys.kill
     .reap:
-        mov edi, dword [rbx + kapi.TargetCtx.pid]
+        mov edi, -1
         mov rsi, rsp
         mov edx, pt.__WALL
         xor ecx, ecx
         call psys.wait4
         cmp rax, -sys.EINTR
         je .reap
+        test rax, rax
+        js .kt_done
+        mov rdi, rbx
+        mov rsi, rax
+        call threads_remove
+        cmp dword [rbx + kapi.TargetCtx.thread_cnt], 0
+        ja .reap
+    .kt_done:
         mov dword [rbx + kapi.TargetCtx.pid], 0
+        mov dword [rbx + kapi.TargetCtx.tgid], 0
+        mov dword [rbx + kapi.TargetCtx.thread_cnt], 0
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_NONE
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
@@ -335,19 +707,22 @@ if_arch x86_64
         ret
 
     // wait_and_decode(ctx=rdi) -> rax=STOP_*
-    // Waits for target state change, decodes exit/killed/stopped/ptrace-events/SIGTRAP
+    // Multi-thread all-stop wait4(-1) loop: handles CLONE, EXEC, watchpoints, TRAP_PERF,
+    // conditional BPs, signal pass/nopass policy, and all-stop via PTRACE_INTERRUPT/SIGSTOP.
     wait_and_decode:
         push rbx
         push r12
         push r13
-        sub rsp, 384            // [rsp+0]=status, [rsp+8]=dr6, [rsp+16..143]=siginfo(128B), [rsp+144..359]=UserRegsX64(216B)
+        push r14
+        push r15
+        sub rsp, 416            // [rsp+0]=status, [rsp+8]=dr6/eventmsg/val, [rsp+16..143]=siginfo(128B), [rsp+144..359]=UserRegsX64(216B), [rsp+360]=te*, [rsp+368]=bp*
         mov rbx, rdi
         mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
         mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], 0
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
 
     .w_lp:
-        mov edi, dword [rbx + kapi.TargetCtx.pid]
+        mov edi, -1
         mov rsi, rsp
         mov edx, pt.__WALL
         xor ecx, ecx
@@ -356,8 +731,8 @@ if_arch x86_64
         je .w_lp
         test rax, rax
         js .err_exit
-
-        mov r12d, dword [rsp]   // status
+        mov r14d, eax           // r14d = stopping_tid
+        mov r12d, dword [rsp]   // r12d = status
 
         // Stopped? (status & 0xFF) == 0x7F
         mov eax, r12d
@@ -365,7 +740,14 @@ if_arch x86_64
         cmp eax, 0x7f
         je .stopped
 
-        // Exited? (status & 0x7F) == 0
+        // Thread exited or killed: remove from thread table
+        mov rdi, rbx
+        mov esi, r14d
+        call threads_remove
+        cmp dword [rbx + kapi.TargetCtx.thread_cnt], 0
+        ja .w_lp                // other threads still alive -> keep waiting
+
+        // Last thread exited/killed
         mov eax, r12d
         and eax, 0x7f
         jz .exited
@@ -375,6 +757,7 @@ if_arch x86_64
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_KILLED
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_EXITED
         mov dword [rbx + kapi.TargetCtx.pid], 0
+        mov dword [rbx + kapi.TargetCtx.tgid], 0
         mov eax, kapi.STOP_KILLED
         jmp .out
 
@@ -386,17 +769,39 @@ if_arch x86_64
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_EXITED
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_EXITED
         mov dword [rbx + kapi.TargetCtx.pid], 0
+        mov dword [rbx + kapi.TargetCtx.tgid], 0
         mov eax, kapi.STOP_EXITED
         jmp .out
 
     .stopped:
+        // Check if stopping_tid is already known in thread table
+        mov rdi, rbx
+        mov esi, r14d
+        call threads_find
+        test rax, rax
+        jnz .known_tid
+        // Unknown TID: newly cloned child stopped before parent's PTRACE_EVENT_CLONE!
+        mov rdi, rbx
+        mov esi, r14d
+        call threads_add
+        mov rdi, rbx
+        mov esi, r14d
+        call bpt.sync_drs_to_tid
+        jmp .w_lp
+
+    .known_tid:
+        mov qword [rsp + 360], rax
+        mov dword [rax + kapi.ThreadEntry.state], kapi.THREAD_STOPPED
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+        mov dword [rbx + kapi.TargetCtx.pid], r14d
         // Read regs so last_rip is always fresh
-        mov edi, dword [rbx + kapi.TargetCtx.pid]
+        mov edi, r14d
         lea rsi, [rsp + 144]
         call get_regs
         mov rax, qword [rsp + 144 + pt.UserRegsX64.rip]
         mov qword [rbx + kapi.TargetCtx.last_rip], rax
+        mov rcx, qword [rsp + 360]
+        mov qword [rcx + kapi.ThreadEntry.last_rip], rax
 
         // Decode stop_sig and ptrace_event
         mov eax, r12d
@@ -409,15 +814,15 @@ if_arch x86_64
         // PTRACE_EVENT_STOP (128)
         cmp eax, pt.PTRACE_EVENT_STOP
         je .ev_stop
-        // PTRACE_EVENT_CLONE (3) — M0 refuses multithread cleanly!
+        // PTRACE_EVENT_CLONE (3) — track new thread, sync DRs, continue both
         cmp eax, pt.PTRACE_EVENT_CLONE
         je .ev_clone
-        // PTRACE_EVENT_EXEC (4)
+        // PTRACE_EVENT_EXEC (4) — invalidate BPs, reset threads, stop
         cmp eax, pt.PTRACE_EVENT_EXEC
         je .ev_exec
-        // Any other ptrace event != 0
+        // PTRACE_EVENT_FORK/VFORK/VFORK_DONE — resume transparently
         test eax, eax
-        jnz .ev_stop
+        jnz .resume_tid_cont
 
         // Ordinary signal stop: check if SIGTRAP
         cmp r13d, pt.SIGTRAP
@@ -425,7 +830,7 @@ if_arch x86_64
 
         // Inspect siginfo via PTRACE_GETSIGINFO
         mov edi, pt.PTRACE_GETSIGINFO
-        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        mov esi, r14d
         xor edx, edx
         lea rcx, [rsp + 16]
         call psys.ptrace
@@ -433,6 +838,10 @@ if_arch x86_64
         // Negative/zero si_code (e.g., kill/tgkill) is ALWAYS an application signal!
         test eax, eax
         jle .app_trap
+
+        // TRAP_PERF (6): AMD bpext range watchpoint via perf_event_open(sigtrap=1)
+        cmp eax, pt.TRAP_PERF
+        je .chk_perf
 
         // Check if RIP-1 matches an owned SW breakpoint
         // (Linux x86 INT3 reports SI_KERNEL=0x80 or TRAP_BRKPT=1)
@@ -448,37 +857,96 @@ if_arch x86_64
         test rax, rax
         jz .app_trap            // Not our breakpoint -> application INT3! Do NOT rewind RIP!
 
-        // Owned SW breakpoint hit!
-        mov r13, rax            // BpEntry*
-        inc dword [r13 + kapi.BpEntry.hits]
-        mov eax, dword [r13 + kapi.BpEntry.id]
-        mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], eax
-        // Rewind RIP by 1 and write back via SETREGSET
+        // Owned SW breakpoint hit: rewind RIP by 1 first
+        mov qword [rsp + 368], rax // BpEntry*
         mov r12, qword [rsp + 144 + pt.UserRegsX64.rip]
-        lea r13, [r12 - 1]
-        mov qword [rsp + 144 + pt.UserRegsX64.rip], r13
-        mov qword [rbx + kapi.TargetCtx.last_rip], r13
-        mov edi, dword [rbx + kapi.TargetCtx.pid]
+        lea r15, [r12 - 1]
+        mov qword [rsp + 144 + pt.UserRegsX64.rip], r15
+        mov qword [rbx + kapi.TargetCtx.last_rip], r15
+        mov rcx, qword [rsp + 360]
+        mov qword [rcx + kapi.ThreadEntry.last_rip], r15
+        mov edi, r14d
         lea rsi, [rsp + 144]
         call set_regs
         // Record RIP rewind in effect ledger
         mov rdi, qword [rbx + kapi.TargetCtx.ledger]
         mov esi, kapi.EFFECT_RIP_REWIND
-        mov rdx, r13
+        mov rdx, r15
         mov rcx, r12
-        mov r8, r13
+        mov r8, r15
         call eff.record
+
+        // Evaluate breakpoint condition (host-side interface)
+        mov rdi, qword [rsp + 368]
+        lea rsi, [rsp + 144]
+        call eval_bp_cond
+        test eax, eax
+        jnz .sw_bp_stop
+
+        // Condition FALSE: stop other threads, step this thread over SW BP, re-arm, resume all!
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
+        mov rdi, rbx
+        mov rsi, qword [rsp + 368]
+        call bpt.temp_disable_sw
+        mov edi, pt.PTRACE_SINGLESTEP
+        mov esi, r14d
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+    .sw_cond_w:
+        mov edi, r14d
+        mov rsi, rsp
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .sw_cond_w
+        mov rdi, rbx
+        mov rsi, qword [rsp + 368]
+        call bpt.temp_reenable_sw
+        // Resume all stopped threads and continue waiting
+        jmp .resume_all_and_wait
+
+    .sw_bp_stop:
+        mov r15, qword [rsp + 368]
+        inc dword [r15 + kapi.BpEntry.hits]
+        mov eax, dword [r15 + kapi.BpEntry.id]
+        mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], eax
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_SW_BP
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         mov eax, kapi.STOP_SW_BP
         jmp .out
 
+    .chk_perf:
+        mov rsi, qword [rsp + 16 + pt.SIGINFO_PERF_DATA]
+        mov rdi, rbx
+        call bpt.find_by_id
+        test rax, rax
+        jz .app_trap
+        mov r15, rax
+        inc dword [r15 + kapi.BpEntry.hits]
+        mov eax, dword [r15 + kapi.BpEntry.id]
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
+        mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_WATCH
+        mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
+        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
+        mov eax, kapi.STOP_WATCH
+        jmp .out
+
     .chk_hw:
-        // Read DR6 via PTRACE_PEEKUSER(pid, USER_DR6_OFF, &dr6)
+        // Read DR6 via PTRACE_PEEKUSER(tid, USER_DR6_OFF, &dr6)
         mov qword [rsp + 8], 0
         mov edi, pt.PTRACE_PEEKUSER
-        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        mov esi, r14d
         mov edx, pt.USER_DR6_OFF
         lea rcx, [rsp + 8]
         call psys.ptrace
@@ -498,21 +966,88 @@ if_arch x86_64
         call bpt.find_hw_by_slot
         test rax, rax
         jz .hw_next
-        // Owned HW breakpoint hit!
-        mov r13, rax
-        inc dword [r13 + kapi.BpEntry.hits]
-        mov eax, dword [r13 + kapi.BpEntry.id]
-        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
+        mov qword [rsp + 368], rax
         // Clear DR6 status bits (baseline 0xFFFF0FF0)
         mov edi, pt.PTRACE_POKEUSER
-        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        mov esi, r14d
         mov edx, pt.USER_DR6_OFF
         mov ecx, pt.DR6_BASELINE
         call psys.ptrace
+
+        mov r15, qword [rsp + 368]
+        mov eax, dword [r15 + kapi.BpEntry.kind]
+        cmp eax, kapi.BP_HW_EXEC
+        jne .hw_is_watch
+
+        // HW execute breakpoint: evaluate condition
+        mov rdi, r15
+        lea rsi, [rsp + 144]
+        call eval_bp_cond
+        test eax, eax
+        jnz .hw_exec_stop
+        // Condition FALSE: step over HW BP and resume
+        mov rdi, rbx
+        mov rsi, r15
+        call bpt.temp_disable_hw
+        mov edi, pt.PTRACE_SINGLESTEP
+        mov esi, r14d
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+    .hw_cond_w:
+        mov edi, r14d
+        mov rsi, rsp
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .hw_cond_w
+        mov rdi, rbx
+        mov rsi, qword [rsp + 368]
+        call bpt.temp_reenable_hw
+        jmp .resume_tid_cont
+
+    .hw_exec_stop:
+        inc dword [r15 + kapi.BpEntry.hits]
+        mov eax, dword [r15 + kapi.BpEntry.id]
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_HW_BP
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         mov eax, kapi.STOP_HW_BP
+        jmp .out
+
+    .hw_is_watch:
+        // If BP_HW_RWATCH, filter out writes by comparing memory value against shadow cond_imm
+        cmp eax, kapi.BP_HW_RWATCH
+        jne .hw_watch_stop
+        mov qword [rsp + 8], 0
+        mov edi, r14d
+        mov rsi, qword [r15 + kapi.BpEntry.addr]
+        lea rdx, [rsp + 8]
+        mov rcx, qword [r15 + kapi.BpEntry.watch_len]
+        call tmem.read_mem
+        mov rax, qword [rsp + 8]
+        cmp rax, qword [r15 + kapi.BpEntry.cond_imm]
+        je .hw_watch_stop       // value unchanged -> read access!
+        // Value changed -> write access; update shadow and continue transparently
+        mov qword [r15 + kapi.BpEntry.cond_imm], rax
+        jmp .resume_tid_cont
+
+    .hw_watch_stop:
+        inc dword [r15 + kapi.BpEntry.hits]
+        mov eax, dword [r15 + kapi.BpEntry.id]
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
+        mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_WATCH
+        mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
+        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
+        mov eax, kapi.STOP_WATCH
         jmp .out
     .hw_next:
         inc r13d
@@ -523,6 +1058,9 @@ if_arch x86_64
         mov eax, dword [rsp + 16 + pt.SIGINFO_CODE]
         cmp eax, pt.TRAP_TRACE
         jne .app_trap
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_STEP
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
@@ -530,21 +1068,48 @@ if_arch x86_64
         jmp .out
 
     .app_trap:
-        // Application-owned SIGTRAP (deliberate int3 or kill(SIGTRAP)) — do NOT rewind RIP!
+        // Application-owned SIGTRAP — do NOT rewind RIP! Respect sig_policy[SIGTRAP]
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_APP_TRAP
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
-        mov dword [rbx + kapi.TargetCtx.pending_sig], pt.SIGTRAP
+        mov eax, pt.SIGTRAP
+        mov rcx, qword [rbx + kapi.TargetCtx.sig_policy]
+        test rcx, rcx
+        jz .at_set_p
+        cmp byte [rcx + pt.SIGTRAP], 0
+        je .at_set_p
+        xor eax, eax
+    .at_set_p:
+        mov dword [rbx + kapi.TargetCtx.pending_sig], eax
         mov eax, kapi.STOP_APP_TRAP
         jmp .out
 
     .other_sig:
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_SIGNAL
         mov dword [rbx + kapi.TargetCtx.stop_sig], r13d
-        mov dword [rbx + kapi.TargetCtx.pending_sig], r13d
+        mov eax, r13d
+        mov rcx, qword [rbx + kapi.TargetCtx.sig_policy]
+        test rcx, rcx
+        jz .os_set_p
+        cmp r13d, 64
+        jae .os_set_p
+        cmp byte [rcx + r13], 0
+        je .os_set_p
+        xor eax, eax
+    .os_set_p:
+        mov dword [rbx + kapi.TargetCtx.pending_sig], eax
         mov eax, kapi.STOP_SIGNAL
         jmp .out
 
     .ev_stop:
+        mov rdi, rbx
+        mov esi, r14d
+        call stop_all_other_threads
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_INTERRUPT
         mov dword [rbx + kapi.TargetCtx.stop_sig], r13d
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
@@ -552,6 +1117,13 @@ if_arch x86_64
         jmp .out
 
     .ev_exec:
+        // Exec replaces address space and terminates all other threads
+        mov rdi, rbx
+        call bpt.invalidate_all
+        mov rdi, rbx
+        mov esi, r14d
+        mov rdx, qword [rsp + 144 + pt.UserRegsX64.rip]
+        call threads_init
         mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_EXEC
         mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
         mov dword [rbx + kapi.TargetCtx.pending_sig], 0
@@ -559,32 +1131,105 @@ if_arch x86_64
         jmp .out
 
     .ev_clone:
-        mov dword [rbx + kapi.TargetCtx.stop_reason], kapi.STOP_CLONE_REFUSED
-        mov dword [rbx + kapi.TargetCtx.stop_sig], pt.SIGTRAP
-        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
-        mov eax, kapi.STOP_CLONE_REFUSED
-        jmp .out
+        // Get new thread TID via PTRACE_GETEVENTMSG
+        mov qword [rsp + 8], 0
+        mov edi, pt.PTRACE_GETEVENTMSG
+        mov esi, r14d
+        xor edx, edx
+        lea rcx, [rsp + 8]
+        call psys.ptrace
+        mov r15d, dword [rsp + 8]       // new_tid
+        test r15d, r15d
+        jle .resume_tid_cont
+        // Check if new_tid already arrived and was added
+        mov rdi, rbx
+        mov esi, r15d
+        call threads_find
+        test rax, rax
+        jnz .clone_have_child
+        // Wait for new_tid's initial SIGSTOP/EVENT_STOP
+        mov rdi, rbx
+        mov esi, r15d
+        call threads_add
+        mov qword [rsp + 368], rax
+    .clone_w:
+        mov edi, r15d
+        mov rsi, rsp
+        mov edx, pt.__WALL
+        xor ecx, ecx
+        call psys.wait4
+        cmp rax, -sys.EINTR
+        je .clone_w
+        mov rax, qword [rsp + 368]
+    .clone_have_child:
+        // Sync DR0-DR3 + DR7 to new_tid and resume it
+        push rax
+        mov rdi, rbx
+        mov esi, r15d
+        call bpt.sync_drs_to_tid
+        pop rax
+        test rax, rax
+        jz .resume_tid_cont
+        mov dword [rax + kapi.ThreadEntry.state], kapi.THREAD_RUNNING
+        mov edi, pt.PTRACE_CONT
+        mov esi, r15d
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+    .resume_tid_cont:
+        mov rcx, qword [rsp + 360]
+        mov dword [rcx + kapi.ThreadEntry.state], kapi.THREAD_RUNNING
+        mov edi, pt.PTRACE_CONT
+        mov esi, r14d
+        xor edx, edx
+        xor ecx, ecx
+        call psys.ptrace
+        jmp .w_lp
+
+    .resume_all_and_wait:
+        mov r12, qword [rbx + kapi.TargetCtx.threads]
+        xor r13d, r13d
+    .raw_lp:
+        cmp r13d, kapi.MAX_THREADS
+        jae .w_lp
+        imul rax, r13, kapi.ThreadEntry.SIZE
+        lea r15, [r12 + rax]
+        cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_STOPPED
+        jne .raw_nx
+        mov dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_RUNNING
+        mov ecx, dword [r15 + kapi.ThreadEntry.pending_sig]
+        mov dword [r15 + kapi.ThreadEntry.pending_sig], 0
+        mov edi, pt.PTRACE_CONT
+        mov esi, dword [r15 + kapi.ThreadEntry.tid]
+        xor edx, edx
+        call psys.ptrace
+    .raw_nx:
+        inc r13d
+        jmp .raw_lp
 
     .err_exit:
         mov dword [rbx + kapi.TargetCtx.state], kapi.TARGET_NONE
         mov dword [rbx + kapi.TargetCtx.pid], 0
+        mov dword [rbx + kapi.TargetCtx.tgid], 0
         xor eax, eax            // STOP_NONE = 0
     .out:
-        add rsp, 384
+        add rsp, 416
+        pop r15
+        pop r14
         pop r13
         pop r12
         pop rbx
         ret
 
     // step_one(ctx=rdi) -> rax=STOP_*
-    // Handles stepping over owned SW or HW breakpoints transparently (restore -> step -> reinsert)
+    // Steps ONLY the active thread (other threads stay stopped); handles owned SW/HW exec BPs
     step_one:
         push rbx
         push r12
         push r13
         mov rbx, rdi
         xor r12d, r12d          // saved sw bp entry
-        xor r13d, r13d          // saved hw bp entry
+        xor r13d, r13d          // saved hw exec bp entry
 
         // If stopped at owned SW BP, temporarily restore original byte
         mov esi, dword [rbx + kapi.TargetCtx.stopped_sw_bp]
@@ -600,7 +1245,7 @@ if_arch x86_64
         call bpt.temp_disable_sw
 
     .chk_hw:
-        // If stopped at owned HW BP, temporarily disable its DR slot
+        // If stopped at owned HW EXEC BP, temporarily disable its DR slot
         mov esi, dword [rbx + kapi.TargetCtx.stopped_hw_bp]
         test esi, esi
         jz .do_step
@@ -608,16 +1253,27 @@ if_arch x86_64
         call bpt.find_by_id
         test rax, rax
         jz .do_step
+        cmp dword [rax + kapi.BpEntry.kind], kapi.BP_HW_EXEC
+        jne .do_step
         mov r13, rax
         mov rdi, rbx
         mov rsi, r13
         call bpt.temp_disable_hw
 
     .do_step:
+        // Mark active thread RUNNING
+        mov rdi, rbx
+        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        call threads_find
+        test rax, rax
+        jz .do_ss
+        mov dword [rax + kapi.ThreadEntry.state], kapi.THREAD_RUNNING
+    .do_ss:
         mov edi, pt.PTRACE_SINGLESTEP
         mov esi, dword [rbx + kapi.TargetCtx.pid]
         xor edx, edx
         mov ecx, dword [rbx + kapi.TargetCtx.pending_sig]
+        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         call psys.ptrace
         mov rdi, rbx
         call wait_and_decode
@@ -649,14 +1305,25 @@ if_arch x86_64
         ret
 
     // cont(ctx=rdi) -> rax=STOP_*
-    // If stopped at owned SW/HW BP, steps over it first, then PTRACE_CONT + wait_and_decode
+    // Coherent all-stop restart: if active thread is at owned SW/HW exec BP, steps it alone first,
+    // then resumes ALL stopped threads and waits via wait_and_decode.
     cont:
         push rbx
+        push r12
+        push r13
+        push r14
         mov rbx, rdi
         cmp dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
         jne .step_first
-        cmp dword [rbx + kapi.TargetCtx.stopped_hw_bp], 0
-        je .do_cont
+        mov esi, dword [rbx + kapi.TargetCtx.stopped_hw_bp]
+        test esi, esi
+        jz .do_cont
+        mov rdi, rbx
+        call bpt.find_by_id
+        test rax, rax
+        jz .do_cont
+        cmp dword [rax + kapi.BpEntry.kind], kapi.BP_HW_EXEC
+        jne .do_cont            // watchpoints trap AFTER insn -> no step-over needed
     .step_first:
         mov rdi, rbx
         call step_one
@@ -664,14 +1331,50 @@ if_arch x86_64
         cmp eax, kapi.STOP_STEP
         jne .out
     .do_cont:
+        // Copy ctx.pending_sig to active thread's pending_sig, then resume all stopped threads
+        mov rdi, rbx
+        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        call threads_find
+        test rax, rax
+        jz .cont_single
+        mov ecx, dword [rbx + kapi.TargetCtx.pending_sig]
+        mov dword [rax + kapi.ThreadEntry.pending_sig], ecx
+        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
+
+        mov r12, qword [rbx + kapi.TargetCtx.threads]
+        xor r13d, r13d
+    .c_lp:
+        cmp r13d, kapi.MAX_THREADS
+        jae .c_wait
+        imul rax, r13, kapi.ThreadEntry.SIZE
+        lea r14, [r12 + rax]
+        cmp dword [r14 + kapi.ThreadEntry.state], kapi.THREAD_STOPPED
+        jne .c_nx
+        mov dword [r14 + kapi.ThreadEntry.state], kapi.THREAD_RUNNING
+        mov ecx, dword [r14 + kapi.ThreadEntry.pending_sig]
+        mov dword [r14 + kapi.ThreadEntry.pending_sig], 0
+        mov edi, pt.PTRACE_CONT
+        mov esi, dword [r14 + kapi.ThreadEntry.tid]
+        xor edx, edx
+        call psys.ptrace
+    .c_nx:
+        inc r13d
+        jmp .c_lp
+
+    .cont_single:
         mov edi, pt.PTRACE_CONT
         mov esi, dword [rbx + kapi.TargetCtx.pid]
         xor edx, edx
         mov ecx, dword [rbx + kapi.TargetCtx.pending_sig]
+        mov dword [rbx + kapi.TargetCtx.pending_sig], 0
         call psys.ptrace
+    .c_wait:
         mov rdi, rbx
         call wait_and_decode
     .out:
+        pop r14
+        pop r13
+        pop r12
         pop rbx
         ret
 

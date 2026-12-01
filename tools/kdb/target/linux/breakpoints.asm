@@ -4,6 +4,7 @@
 //               tools/kdb/target/linux/memory.asm, std/mem.asm
 // Regions: text
 
+import "std/os/linux.asm" as linux
 import "../../api/types.asm" as kapi
 import "../../core/effects.asm" as eff
 import "abi/ptrace_x64.asm" as pt
@@ -23,6 +24,20 @@ if_arch x86_64
         stack_max 24
         stack_net 0
     end
+    contract sync_drs_to_tid
+        inputs    rdi, rsi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 48
+        stack_net 0
+    end
+    contract sync_drs_all
+        inputs    rdi
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 80
+        stack_net 0
+    end
     contract add_sw
         inputs    rdi, rsi
         outputs   rax, rdx
@@ -34,21 +49,35 @@ if_arch x86_64
         inputs    rdi, rsi
         outputs   rax, rdx
         clobbers  rcx, rsi, rdi, r8..r11, flags
-        stack_max 80
+        stack_max 144
+        stack_net 0
+    end
+    contract add_watch
+        inputs    rdi, rsi, rdx, rcx
+        outputs   rax, rdx
+        clobbers  rcx, rsi, rdi, r8..r11, flags
+        stack_max 320
         stack_net 0
     end
     contract delete_bp
         inputs    rdi, rsi
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 96
+        stack_max 128
         stack_net 0
     end
     contract restore_all
         inputs    rdi
         outputs   none
         clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-        stack_max 128
+        stack_max 160
+        stack_net 0
+    end
+    contract invalidate_all
+        inputs    rdi
+        outputs   none
+        clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
         stack_net 0
     end
     contract find_sw_by_addr
@@ -111,9 +140,82 @@ if_arch x86_64
         mov qword [rbx + kapi.TargetCtx.bp_table], rsi
         mov dword [rbx + kapi.TargetCtx.next_bp_id], 1
         mov qword [rbx + kapi.TargetCtx.dr7_shadow], pt.DR7_BASELINE
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 0], 0
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 8], 0
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 16], 0
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 24], 0
         mov rdi, rsi
         mov esi, kapi.MAX_BREAKPOINTS * kapi.BpEntry.SIZE
         call mem.zero
+        pop rbx
+        ret
+
+    // sync_drs_to_tid(ctx=rdi, tid=rsi) -> rax=0 or neg errno
+    sync_drs_to_tid:
+        push rbx
+        push r12
+        push r13
+        mov rbx, rdi            // ctx
+        mov r12, rsi            // tid
+        xor r13d, r13d
+    .sd_lp:
+        cmp r13d, 4
+        jae .sd_dr7
+        mov edi, pt.PTRACE_POKEUSER
+        mov esi, r12d
+        lea rdx, [r13 * 8 + pt.USER_DR0_OFF]
+        mov rcx, qword [rbx + kapi.TargetCtx.dr_addrs + r13 * 8]
+        call psys.ptrace
+        test rax, rax
+        js .sd_out
+        inc r13d
+        jmp .sd_lp
+    .sd_dr7:
+        mov edi, pt.PTRACE_POKEUSER
+        mov esi, r12d
+        mov edx, pt.USER_DR7_OFF
+        mov rcx, qword [rbx + kapi.TargetCtx.dr7_shadow]
+        call psys.ptrace
+    .sd_out:
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // sync_drs_all(ctx=rdi) -> rax=0 or neg errno
+    sync_drs_all:
+        push rbx
+        push r12
+        push r13
+        mov rbx, rdi
+        mov r12, qword [rbx + kapi.TargetCtx.threads]
+        test r12, r12
+        jz .sda_single
+        xor r13d, r13d
+    .sda_lp:
+        cmp r13d, kapi.MAX_THREADS
+        jae .sda_ok
+        imul rax, r13, kapi.ThreadEntry.SIZE
+        cmp dword [r12 + rax + kapi.ThreadEntry.state], kapi.THREAD_FREE
+        je .sda_nx
+        mov esi, dword [r12 + rax + kapi.ThreadEntry.tid]
+        mov rdi, rbx
+        call sync_drs_to_tid
+        test rax, rax
+        js .sda_out
+    .sda_nx:
+        inc r13d
+        jmp .sda_lp
+    .sda_single:
+        mov rdi, rbx
+        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        call sync_drs_to_tid
+        jmp .sda_out
+    .sda_ok:
+        xor eax, eax
+    .sda_out:
+        pop r13
+        pop r12
         pop rbx
         ret
 
@@ -139,6 +241,7 @@ if_arch x86_64
         ret
 
     // find_hw_by_slot(ctx=rdi, slot=rsi) -> rax=entry_ptr_or_0
+    // Matches any DR0-3 breakpoint or watchpoint (BP_HW_EXEC..BP_HW_AWATCH)
     find_hw_by_slot:
         mov r8, qword [rdi + kapi.TargetCtx.bp_table]
         xor ecx, ecx
@@ -147,8 +250,11 @@ if_arch x86_64
         jae .none
         imul rdx, rcx, kapi.BpEntry.SIZE
         lea rax, [r8 + rdx]
-        cmp dword [rax + kapi.BpEntry.kind], kapi.BP_HW_EXEC
-        jne .next
+        mov edx, dword [rax + kapi.BpEntry.kind]
+        cmp edx, kapi.BP_HW_EXEC
+        jb .next
+        cmp edx, kapi.BP_HW_AWATCH
+        ja .next
         movzx edx, byte [rax + kapi.BpEntry.hw_slot]
         cmp edx, esi
         je .found
@@ -237,7 +343,11 @@ if_arch x86_64
         mov byte [r14 + kapi.BpEntry.orig_byte], r13b
         mov byte [r14 + kapi.BpEntry.hw_slot], 0
         mov byte [r14 + kapi.BpEntry.enabled], 1
+        mov byte [r14 + kapi.BpEntry.cond_kind], kapi.COND_NONE
         mov dword [r14 + kapi.BpEntry.hits], 0
+        mov qword [r14 + kapi.BpEntry.watch_len], 0
+        mov dword [r14 + kapi.BpEntry.perf_fd], -1
+        mov qword [r14 + kapi.BpEntry.cond_imm], 0
         mov edx, 1
         pop r14
         pop r13
@@ -254,7 +364,7 @@ if_arch x86_64
         ret
 
     // add_hw(ctx=rdi, addr=rsi) -> (rax=bp_id, rdx=ok)
-    // Allocates a free DR0-DR3 slot and programs DRn + DR7 via PTRACE_POKEUSER
+    // Allocates a free DR0-DR3 slot and programs DRn + DR7 across all live threads
     add_hw:
         push rbx
         push r12
@@ -290,20 +400,13 @@ if_arch x86_64
         inc ecx
         jmp .bp_lp
     .bp_ok:
-        // Write addr to DRn: PTRACE_POKEUSER(pid, USER_DR0_OFF + 8*slot, addr)
-        mov edi, pt.PTRACE_POKEUSER
-        mov esi, dword [rbx + kapi.TargetCtx.pid]
-        lea rdx, [r15 * 8 + pt.USER_DR0_OFF]
-        mov rcx, r12
-        call psys.ptrace
-        test rax, rax
-        js .fail
+        // Save addr in shadow dr_addrs[slot]
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + r15 * 8], r12
 
         // Compute new DR7: keep baseline 0x400, set L_n = bit (2*slot), clear RW/LEN bits (16+4*slot..19+4*slot)
         mov r13, qword [rbx + kapi.TargetCtx.dr7_shadow]
-        mov r8, r13             // old_dr7
+        push r13                // save old_dr7
         or r13, pt.DR7_BASELINE
-        // Clear 4 bits at 16 + 4*slot (execute=00, len1=00)
         mov ecx, r15d
         shl ecx, 2
         add ecx, 16
@@ -311,30 +414,27 @@ if_arch x86_64
         shl r9, cl
         not r9
         and r13, r9
-        // Set L_n bit at 2*slot
         mov ecx, r15d
         shl ecx, 1
         mov r9d, 1
         shl r9, cl
         or r13, r9
-
-        // Write DR7: PTRACE_POKEUSER(pid, USER_DR7_OFF, new_dr7)
-        mov edi, pt.PTRACE_POKEUSER
-        mov esi, dword [rbx + kapi.TargetCtx.pid]
-        mov edx, pt.USER_DR7_OFF
-        mov rcx, r13
-        call psys.ptrace
-        test rax, rax
-        js .fail
-
-        mov r8, qword [rbx + kapi.TargetCtx.dr7_shadow]
         mov qword [rbx + kapi.TargetCtx.dr7_shadow], r13
 
+        mov rdi, rbx
+        call sync_drs_all
+        pop rcx                 // old_dr7
+        test rax, rax
+        jns .hw_ok
+        // Rollback shadow on failure
+        mov qword [rbx + kapi.TargetCtx.dr7_shadow], rcx
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + r15 * 8], 0
+        jmp .fail
+    .hw_ok:
         // Record effect in ledger
         mov rdi, qword [rbx + kapi.TargetCtx.ledger]
         mov esi, kapi.EFFECT_HW_BP_SET
         mov rdx, r12
-        mov rcx, r8
         mov r8, r13
         call eff.record
 
@@ -347,7 +447,11 @@ if_arch x86_64
         mov byte [r14 + kapi.BpEntry.orig_byte], 0
         mov byte [r14 + kapi.BpEntry.hw_slot], r15b
         mov byte [r14 + kapi.BpEntry.enabled], 1
+        mov byte [r14 + kapi.BpEntry.cond_kind], kapi.COND_NONE
         mov dword [r14 + kapi.BpEntry.hits], 0
+        mov qword [r14 + kapi.BpEntry.watch_len], 1
+        mov dword [r14 + kapi.BpEntry.perf_fd], -1
+        mov qword [r14 + kapi.BpEntry.cond_imm], 0
         mov edx, 1
         pop r15
         pop r14
@@ -358,6 +462,248 @@ if_arch x86_64
     .fail:
         xor eax, eax
         xor edx, edx
+        pop r15
+        pop r14
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // add_watch(ctx=rdi, kind=rsi, addr=rdx, len=rcx) -> (rax=bp_id, rdx=err_code)
+    // err_code: 0=OK, 1=bad_len, 2=unaligned, 3=no_slots, 4=no_bpext, 5=syscall_err
+    add_watch:
+        push rbx
+        push r12
+        push r13
+        push r14
+        push r15
+        sub rsp, 160            // [rsp+0..127]=perf_event_attr, [rsp+128]=kind, [rsp+136]=len, [rsp+144]=shadow_val
+        mov rbx, rdi            // ctx
+        mov qword [rsp + 128], rsi // kind (BP_HW_WATCH/RWATCH/AWATCH)
+        mov r12, rdx            // addr
+        mov qword [rsp + 136], rcx // len
+
+        // Validate len != 0 and power of 2
+        test rcx, rcx
+        jz .aw_err_len
+        lea rax, [rcx - 1]
+        test rcx, rax
+        jnz .aw_err_len
+
+        // Enforce natural alignment: (addr & (len - 1)) == 0
+        test r12, rax
+        jnz .aw_err_align
+
+        // Find free BpEntry slot
+        mov r13, qword [rbx + kapi.TargetCtx.bp_table]
+        xor eax, eax
+    .aw_bp_lp:
+        cmp eax, kapi.MAX_BREAKPOINTS
+        jae .aw_err_slots
+        imul rdx, rax, kapi.BpEntry.SIZE
+        lea r14, [r13 + rdx]
+        cmp dword [r14 + kapi.BpEntry.kind], kapi.BP_FREE
+        je .aw_bp_ok
+        inc eax
+        jmp .aw_bp_lp
+    .aw_bp_ok:
+        // Branch: len <= 8 -> DR0-3; len > 8 -> AMD bpext perf_event_open range watchpoint
+        cmp rcx, 8
+        ja .aw_perf_range
+
+        // Allocate free DR0-3 slot
+        xor r15d, r15d
+    .aw_dr_lp:
+        cmp r15d, kapi.MAX_HW_SLOTS
+        jae .aw_err_slots
+        mov rdi, rbx
+        mov rsi, r15
+        call find_hw_by_slot
+        test rax, rax
+        jz .aw_dr_ok
+        inc r15d
+        jmp .aw_dr_lp
+    .aw_dr_ok:
+        // Encode RW (01=write, 11=rw) and LEN (00=1, 01=2, 11=4, 10=8)
+        mov rax, qword [rsp + 128]
+        mov r8d, 1              // RW = 0b01 (write)
+        cmp eax, kapi.BP_HW_WATCH
+        je .aw_rw_ok
+        mov r8d, 3              // RW = 0b11 (read/write for awatch & rwatch)
+    .aw_rw_ok:
+        mov rcx, qword [rsp + 136]
+        xor r9d, r9d            // LEN = 0b00 (1 byte)
+        cmp rcx, 1
+        je .aw_len_ok
+        mov r9d, 1              // LEN = 0b01 (2 bytes)
+        cmp rcx, 2
+        je .aw_len_ok
+        mov r9d, 3              // LEN = 0b11 (4 bytes)
+        cmp rcx, 4
+        je .aw_len_ok
+        mov r9d, 2              // LEN = 0b10 (8 bytes)
+    .aw_len_ok:
+        shl r9d, 2
+        or r8d, r9d             // 4-bit (LEN<<2)|RW
+
+        // Update dr_addrs[slot] and dr7_shadow
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + r15 * 8], r12
+        mov r13, qword [rbx + kapi.TargetCtx.dr7_shadow]
+        mov qword [rsp + 144], r13 // save old_dr7
+        or r13, pt.DR7_BASELINE
+        mov ecx, r15d
+        shl ecx, 2
+        add ecx, 16
+        mov r9d, 0xf
+        shl r9, cl
+        not r9
+        and r13, r9
+        mov r9d, r8d
+        shl r9, cl
+        or r13, r9
+        // Set L_n bit at 2*slot
+        mov ecx, r15d
+        shl ecx, 1
+        mov r9d, 1
+        shl r9, cl
+        or r13, r9
+        mov qword [rbx + kapi.TargetCtx.dr7_shadow], r13
+
+        mov rdi, rbx
+        call sync_drs_all
+        test rax, rax
+        jns .aw_dr_synced
+        mov rcx, qword [rsp + 144]
+        mov qword [rbx + kapi.TargetCtx.dr7_shadow], rcx
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + r15 * 8], 0
+        jmp .aw_err_sys
+
+    .aw_dr_synced:
+        // Record effect in ledger
+        mov rdi, qword [rbx + kapi.TargetCtx.ledger]
+        mov esi, kapi.EFFECT_WATCH_SET
+        mov rdx, r12
+        mov rcx, qword [rsp + 144]
+        mov r8, r13
+        call eff.record
+
+        // If BP_HW_RWATCH, read initial memory value (up to 8 bytes) into cond_imm
+        mov qword [rsp + 144], 0
+        cmp qword [rsp + 128], kapi.BP_HW_RWATCH
+        jne .aw_dr_pop
+        mov edi, dword [rbx + kapi.TargetCtx.pid]
+        mov rsi, r12
+        lea rdx, [rsp + 144]
+        mov rcx, qword [rsp + 136]
+        call tmem.read_mem
+
+    .aw_dr_pop:
+        mov eax, dword [rbx + kapi.TargetCtx.next_bp_id]
+        inc dword [rbx + kapi.TargetCtx.next_bp_id]
+        mov dword [r14 + kapi.BpEntry.id], eax
+        mov ecx, dword [rsp + 128]
+        mov dword [r14 + kapi.BpEntry.kind], ecx
+        mov qword [r14 + kapi.BpEntry.addr], r12
+        mov byte [r14 + kapi.BpEntry.orig_byte], 0
+        mov byte [r14 + kapi.BpEntry.hw_slot], r15b
+        mov byte [r14 + kapi.BpEntry.enabled], 1
+        mov byte [r14 + kapi.BpEntry.cond_kind], kapi.COND_NONE
+        mov dword [r14 + kapi.BpEntry.hits], 0
+        mov rcx, qword [rsp + 136]
+        mov qword [r14 + kapi.BpEntry.watch_len], rcx
+        mov dword [r14 + kapi.BpEntry.perf_fd], -1
+        mov rcx, qword [rsp + 144]
+        mov qword [r14 + kapi.BpEntry.cond_imm], rcx
+        xor edx, edx            // err_code = 0 (OK)
+        jmp .aw_out
+
+    .aw_perf_range:
+        // AMD Zen bpext range watchpoint via perf_event_open(sigtrap=1)
+        cmp dword [rbx + kapi.TargetCtx.amd_bpext], 0
+        je .aw_err_bpext
+        // Zero 128-byte perf_event_attr at [rsp+0..127]
+        mov rdi, rsp
+        mov esi, 128
+        call mem.zero
+        mov dword [rsp + 0], pt.PERF_TYPE_BREAKPOINT
+        mov dword [rsp + 4], 128
+        mov qword [rsp + 16], 1             // sample_period = 1
+        // flags: exclude_kernel(5) | exclude_hv(6) | remove_on_exec(36) | sigtrap(37)
+        mov rax, (1 << 5) | (1 << 6) | (1 << 36) | (1 << 37)
+        mov qword [rsp + 40], rax
+        mov dword [rsp + 48], 1             // wakeup_events = 1
+        mov eax, pt.HW_BREAKPOINT_W
+        cmp qword [rsp + 128], kapi.BP_HW_WATCH
+        je .aw_pt_ok
+        mov eax, pt.HW_BREAKPOINT_RW
+    .aw_pt_ok:
+        mov dword [rsp + 52], eax           // bp_type
+        mov qword [rsp + 56], r12           // bp_addr
+        mov rax, qword [rsp + 136]
+        mov qword [rsp + 64], rax           // bp_len
+        mov eax, dword [rbx + kapi.TargetCtx.next_bp_id]
+        mov qword [rsp + 120], rax          // sig_data = bp_id
+
+        mov rdi, rsp
+        mov esi, dword [rbx + kapi.TargetCtx.pid]
+        mov edx, -1                         // cpu = -1
+        mov ecx, -1                         // group_fd = -1
+        mov r8d, pt.PERF_FLAG_FD_CLOEXEC
+        call psys.perf_event_open
+        test rax, rax
+        js .aw_perf_fail
+        mov r15, rax                        // perf_fd
+
+        // Record effect in ledger
+        mov rdi, qword [rbx + kapi.TargetCtx.ledger]
+        mov esi, kapi.EFFECT_WATCH_SET
+        mov rdx, r12
+        xor ecx, ecx
+        mov r8, qword [rsp + 136]
+        call eff.record
+
+        mov eax, dword [rbx + kapi.TargetCtx.next_bp_id]
+        inc dword [rbx + kapi.TargetCtx.next_bp_id]
+        mov dword [r14 + kapi.BpEntry.id], eax
+        mov dword [r14 + kapi.BpEntry.kind], kapi.BP_PERF_RANGE
+        mov qword [r14 + kapi.BpEntry.addr], r12
+        mov byte [r14 + kapi.BpEntry.orig_byte], 0
+        mov byte [r14 + kapi.BpEntry.hw_slot], 0xff
+        mov byte [r14 + kapi.BpEntry.enabled], 1
+        mov byte [r14 + kapi.BpEntry.cond_kind], kapi.COND_NONE
+        mov dword [r14 + kapi.BpEntry.hits], 0
+        mov rcx, qword [rsp + 136]
+        mov qword [r14 + kapi.BpEntry.watch_len], rcx
+        mov dword [r14 + kapi.BpEntry.perf_fd], r15d
+        mov qword [r14 + kapi.BpEntry.cond_imm], 0
+        xor edx, edx
+        jmp .aw_out
+
+    .aw_perf_fail:
+        cmp rax, -28            // -ENOSPC -> no free HW slots
+        je .aw_err_slots
+        jmp .aw_err_sys
+    .aw_err_len:
+        xor eax, eax
+        mov edx, 1
+        jmp .aw_out
+    .aw_err_align:
+        xor eax, eax
+        mov edx, 2
+        jmp .aw_out
+    .aw_err_slots:
+        xor eax, eax
+        mov edx, 3
+        jmp .aw_out
+    .aw_err_bpext:
+        xor eax, eax
+        mov edx, 4
+        jmp .aw_out
+    .aw_err_sys:
+        xor eax, eax
+        mov edx, 5
+    .aw_out:
+        add rsp, 160
         pop r15
         pop r14
         pop r13
@@ -378,8 +724,12 @@ if_arch x86_64
         mov eax, dword [r12 + kapi.BpEntry.kind]
         cmp eax, kapi.BP_SW
         je .del_sw
+        cmp eax, kapi.BP_PERF_RANGE
+        je .del_perf
         cmp eax, kapi.BP_HW_EXEC
-        je .del_hw
+        jb .fail
+        cmp eax, kapi.BP_HW_AWATCH
+        jbe .del_hw
         jmp .fail
 
     .del_sw:
@@ -404,10 +754,30 @@ if_arch x86_64
         mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
         jmp .clear_entry
 
+    .del_perf:
+        mov edi, dword [r12 + kapi.BpEntry.perf_fd]
+        test edi, edi
+        js .del_perf_eff
+        call linux.close
+        mov dword [r12 + kapi.BpEntry.perf_fd], -1
+    .del_perf_eff:
+        mov rdi, qword [rbx + kapi.TargetCtx.ledger]
+        mov esi, kapi.EFFECT_WATCH_CLEAR
+        mov rdx, qword [r12 + kapi.BpEntry.addr]
+        mov rcx, qword [r12 + kapi.BpEntry.watch_len]
+        xor r8d, r8d
+        call eff.record
+        mov eax, dword [r12 + kapi.BpEntry.id]
+        cmp dword [rbx + kapi.TargetCtx.stopped_hw_bp], eax
+        jne .clear_entry
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], 0
+        jmp .clear_entry
+
     .del_hw:
         movzx r13d, byte [r12 + kapi.BpEntry.hw_slot]
-        // Clear L_n bit in dr7_shadow
+        // Clear L_n bit in dr7_shadow and zero dr_addrs[slot]
         mov r8, qword [rbx + kapi.TargetCtx.dr7_shadow]
+        push r8                 // old_dr7
         mov r9, r8
         mov ecx, r13d
         shl ecx, 1
@@ -416,23 +786,19 @@ if_arch x86_64
         not r10
         and r9, r10
         mov qword [rbx + kapi.TargetCtx.dr7_shadow], r9
-        // Write DR7
-        mov edi, pt.PTRACE_POKEUSER
-        mov esi, dword [rbx + kapi.TargetCtx.pid]
-        mov edx, pt.USER_DR7_OFF
-        mov rcx, r9
-        call psys.ptrace
-        // Zero DRn
-        mov edi, pt.PTRACE_POKEUSER
-        mov esi, dword [rbx + kapi.TargetCtx.pid]
-        lea rdx, [r13 * 8 + pt.USER_DR0_OFF]
-        xor ecx, ecx
-        call psys.ptrace
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + r13 * 8], 0
+        // Sync across all live threads
+        mov rdi, rbx
+        call sync_drs_all
+        pop rcx                 // old_dr7
         // Record in effect ledger
-        mov rdi, qword [rbx + kapi.TargetCtx.ledger]
         mov esi, kapi.EFFECT_HW_BP_CLEAR
+        cmp dword [r12 + kapi.BpEntry.kind], kapi.BP_HW_EXEC
+        je .del_hw_eff
+        mov esi, kapi.EFFECT_WATCH_CLEAR
+    .del_hw_eff:
+        mov rdi, qword [rbx + kapi.TargetCtx.ledger]
         mov rdx, qword [r12 + kapi.BpEntry.addr]
-        mov rcx, r8
         mov r8, qword [rbx + kapi.TargetCtx.dr7_shadow]
         call eff.record
         // Clear stopped_hw_bp if matching
@@ -451,6 +817,44 @@ if_arch x86_64
         ret
     .fail:
         xor eax, eax
+        pop r13
+        pop r12
+        pop rbx
+        ret
+
+    // invalidate_all(ctx=rdi) -> clears all BP entries after exec WITHOUT patching new image
+    invalidate_all:
+        push rbx
+        push r12
+        push r13
+        mov rbx, rdi
+        xor r12d, r12d
+    .inv_lp:
+        cmp r12d, kapi.MAX_BREAKPOINTS
+        jae .inv_drs
+        mov r13, qword [rbx + kapi.TargetCtx.bp_table]
+        imul rdx, r12, kapi.BpEntry.SIZE
+        add r13, rdx
+        cmp dword [r13 + kapi.BpEntry.kind], kapi.BP_PERF_RANGE
+        jne .inv_clr
+        mov edi, dword [r13 + kapi.BpEntry.perf_fd]
+        test edi, edi
+        js .inv_clr
+        call linux.close
+    .inv_clr:
+        mov dword [r13 + kapi.BpEntry.kind], kapi.BP_FREE
+        mov dword [r13 + kapi.BpEntry.id], 0
+        mov dword [r13 + kapi.BpEntry.perf_fd], -1
+        inc r12d
+        jmp .inv_lp
+    .inv_drs:
+        mov qword [rbx + kapi.TargetCtx.dr7_shadow], pt.DR7_BASELINE
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 0], 0
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 8], 0
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 16], 0
+        mov qword [rbx + kapi.TargetCtx.dr_addrs + 24], 0
+        mov dword [rbx + kapi.TargetCtx.stopped_sw_bp], 0
+        mov dword [rbx + kapi.TargetCtx.stopped_hw_bp], 0
         pop r13
         pop r12
         pop rbx

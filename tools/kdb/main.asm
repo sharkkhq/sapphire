@@ -65,6 +65,21 @@ _start:
     lea rax, [g_xlayout]
     mov qword [g_ctx + kapi.TargetCtx.xlayout], rax
 
+    call xst.detect_amd_bpext
+    mov dword [g_ctx + kapi.TargetCtx.amd_bpext], eax
+
+    lea rdi, [g_threads]
+    mov esi, kapi.MAX_THREADS * kapi.ThreadEntry.SIZE
+    call mem.zero
+    lea rax, [g_threads]
+    mov qword [g_ctx + kapi.TargetCtx.threads], rax
+
+    lea rdi, [g_sig_policy]
+    mov esi, 64
+    call mem.zero
+    lea rax, [g_sig_policy]
+    mov qword [g_ctx + kapi.TargetCtx.sig_policy], rax
+
     lea rdi, [g_symtab]
     lea rsi, [g_syms]
     mov edx, kapi.MAX_SYMBOLS
@@ -1167,7 +1182,7 @@ contract run_to_temp_bp
     inputs    rdi
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 640
+    stack_max 1088
     stack_net 0
 end
 run_to_temp_bp:
@@ -1215,12 +1230,282 @@ run_to_temp_bp:
     pop rbx
     ret
 
+// ---- Helper: parse_gp_reg(ptr=rdi, len=rsi) -> (rax=reg_idx_0_15, rdx=ok) ----
+contract parse_gp_reg
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+parse_gp_reg:
+    push rbx
+    push r12
+    push r13
+    mov r12, rdi
+    mov r13, rsi
+    xor ebx, ebx
+.pgr_lp:
+    cmp ebx, 16
+    jae .pgr_no
+    lea rax, [tbl_gp_names]
+    mov rdx, qword [rax + rbx * 8]
+    mov rdi, r12
+    mov rsi, r13
+    call tok_is
+    test rax, rax
+    jnz .pgr_yes
+    inc ebx
+    jmp .pgr_lp
+.pgr_yes:
+    mov eax, ebx
+    mov edx, 1
+    pop r13
+    pop r12
+    pop rbx
+    ret
+.pgr_no:
+    xor eax, eax
+    xor edx, edx
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: parse_cond_clause(cur=rdi, end=rsi, bp_entry=rdx) -> rax=(0=none, 1=ok, -1=err) ----
+// Parses optional "if <reg> <op> <imm>" and populates bp_entry->cond_*
+contract parse_cond_clause
+    inputs    rdi, rsi, rdx
+    outputs   rax
+    clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+    stack_max 128
+    stack_net 0
+end
+parse_cond_clause:
+    push rbx
+    push r12
+    push r13
+    push r14
+    push r15
+    mov rbx, rdi                // cur
+    mov r12, rsi                // end
+    mov r13, rdx                // bp_entry
+
+    mov rdi, rbx
+    mov rsi, r12
+    call clip.next_tok
+    test rdx, rdx
+    jz .pcc_none
+    mov rbx, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    lea rdx, [c_if]
+    call tok_is
+    test rax, rax
+    jz .pcc_err
+
+    // <reg>
+    mov rdi, rbx
+    mov rsi, r12
+    call clip.next_tok
+    test rdx, rdx
+    jz .pcc_err
+    mov rbx, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    call parse_gp_reg
+    test rdx, rdx
+    jz .pcc_err
+    mov r14, rax                // reg_idx
+
+    // <op>: ==, !=, <, <=, >, >=
+    mov rdi, rbx
+    mov rsi, r12
+    call clip.next_tok
+    test rdx, rdx
+    jz .pcc_err
+    mov rbx, rcx
+    xor r15d, r15d
+    cmp rdx, 1
+    je .pcc_op1
+    cmp rdx, 2
+    jne .pcc_err
+    movzx ecx, byte [rax]
+    movzx r8d, byte [rax + 1]
+    cmp r8b, '='
+    jne .pcc_err
+    cmp cl, '='
+    je .pcc_eq
+    cmp cl, '!'
+    je .pcc_ne
+    cmp cl, '<'
+    je .pcc_le
+    cmp cl, '>'
+    je .pcc_ge
+    jmp .pcc_err
+.pcc_op1:
+    movzx ecx, byte [rax]
+    cmp cl, '<'
+    je .pcc_lt
+    cmp cl, '>'
+    je .pcc_gt
+    jmp .pcc_err
+.pcc_eq:
+    mov r15d, kapi.COND_OP_EQ
+    jmp .pcc_imm
+.pcc_ne:
+    mov r15d, kapi.COND_OP_NE
+    jmp .pcc_imm
+.pcc_lt:
+    mov r15d, kapi.COND_OP_LT
+    jmp .pcc_imm
+.pcc_le:
+    mov r15d, kapi.COND_OP_LE
+    jmp .pcc_imm
+.pcc_gt:
+    mov r15d, kapi.COND_OP_GT
+    jmp .pcc_imm
+.pcc_ge:
+    mov r15d, kapi.COND_OP_GE
+
+.pcc_imm:
+    mov rdi, rbx
+    mov rsi, r12
+    call clip.next_tok
+    test rdx, rdx
+    jz .pcc_err
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .pcc_err
+
+    mov byte [r13 + kapi.BpEntry.cond_kind], kapi.COND_REG_CMP
+    mov byte [r13 + kapi.BpEntry.cond_reg], r14b
+    mov byte [r13 + kapi.BpEntry.cond_op], r15b
+    mov qword [r13 + kapi.BpEntry.cond_imm], rax
+    mov eax, 1
+    jmp .pcc_out
+.pcc_none:
+    xor eax, eax
+    jmp .pcc_out
+.pcc_err:
+    mov rax, -1
+.pcc_out:
+    pop r15
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
+    ret
+
+// ---- Helper: parse_sig_num(ptr=rdi, len=rsi) -> (rax=sig_1_63, rdx=ok) ----
+contract parse_sig_num
+    inputs    rdi, rsi
+    outputs   rax, rdx
+    clobbers  rcx, rsi, rdi, r8..r11, flags
+    stack_max 64
+    stack_net 0
+end
+parse_sig_num:
+    push rbx
+    push r12
+    mov rbx, rdi
+    mov r12, rsi
+    call clip.parse_u64
+    test rdx, rdx
+    jz .psn_name
+    test rax, rax
+    jz .psn_no
+    cmp rax, 64
+    jae .psn_no
+    mov edx, 1
+    jmp .psn_out
+.psn_name:
+    mov rdi, rbx
+    mov rsi, r12
+    lea rdx, [s_sig_int]
+    call tok_is
+    test rax, rax
+    jnz .psn_2
+    mov rdi, rbx
+    mov rsi, r12
+    lea rdx, [s_sig_trap]
+    call tok_is
+    test rax, rax
+    jnz .psn_5
+    mov rdi, rbx
+    mov rsi, r12
+    lea rdx, [s_sig_usr1]
+    call tok_is
+    test rax, rax
+    jnz .psn_10
+    mov rdi, rbx
+    mov rsi, r12
+    lea rdx, [s_sig_segv]
+    call tok_is
+    test rax, rax
+    jnz .psn_11
+    mov rdi, rbx
+    mov rsi, r12
+    lea rdx, [s_sig_usr2]
+    call tok_is
+    test rax, rax
+    jnz .psn_12
+    mov rdi, rbx
+    mov rsi, r12
+    lea rdx, [s_sig_alrm]
+    call tok_is
+    test rax, rax
+    jnz .psn_14
+    mov rdi, rbx
+    mov rsi, r12
+    lea rdx, [s_sig_term]
+    call tok_is
+    test rax, rax
+    jnz .psn_15
+.psn_no:
+    xor eax, eax
+    xor edx, edx
+    jmp .psn_out
+.psn_2:
+    mov eax, 2
+    mov edx, 1
+    jmp .psn_out
+.psn_5:
+    mov eax, 5
+    mov edx, 1
+    jmp .psn_out
+.psn_10:
+    mov eax, 10
+    mov edx, 1
+    jmp .psn_out
+.psn_11:
+    mov eax, 11
+    mov edx, 1
+    jmp .psn_out
+.psn_12:
+    mov eax, 12
+    mov edx, 1
+    jmp .psn_out
+.psn_14:
+    mov eax, 14
+    mov edx, 1
+    jmp .psn_out
+.psn_15:
+    mov eax, 15
+    mov edx, 1
+.psn_out:
+    pop r12
+    pop rbx
+    ret
+
 // ---- Helper: print_stop_status() ----
 contract print_stop_status
     inputs    none
     outputs   none
     clobbers  rax, rcx, rdx, rsi, rdi, r8..r11, flags
-    stack_max 576
+    stack_max 4608
     stack_net 0
 end
 print_stop_status:
@@ -1233,6 +1518,8 @@ print_stop_status:
     je .sw_bp
     cmp eax, kapi.STOP_HW_BP
     je .hw_bp
+    cmp eax, kapi.STOP_WATCH
+    je .watch
     cmp eax, kapi.STOP_STEP
     je .step
     cmp eax, kapi.STOP_APP_TRAP
@@ -1291,6 +1578,18 @@ print_stop_status:
     call io.write_nl
     jmp .show_insn
 
+.watch:
+    lea rdi, [s_hit_watch]
+    call io.write_cstr
+    mov edi, dword [g_ctx + kapi.TargetCtx.stopped_hw_bp]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
+    call print_addr_sym_prov
+    call io.write_nl
+    jmp .show_insn
+
 .step:
     lea rdi, [s_step_at]
     call io.write_cstr
@@ -1320,11 +1619,17 @@ print_stop_status:
     jmp .show_insn
 
 .ev_exec:
+    // Recompute load bias for the new image after exec
+    mov edi, dword [g_ctx + kapi.TargetCtx.pid]
+    mov esi, 0x400000
+    call io.compute_load_bias
+    mov qword [g_load_bias], rax
     lea rdi, [s_exec_stop]
     call io.write_cstr
     mov rdi, qword [g_ctx + kapi.TargetCtx.last_rip]
     call print_addr_sym_prov
-    call io.write_nl
+    lea rdi, [s_exec_inv]
+    call io.write_cstr
     jmp .show_insn
 
 .clone:
@@ -1667,6 +1972,42 @@ exec_line:
     test rax, rax
     jnz .cmd_contract
 
+    // watch / rwatch / awatch
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_watch]
+    call tok_is
+    test rax, rax
+    jnz .cmd_watch
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_rwatch]
+    call tok_is
+    test rax, rax
+    jnz .cmd_rwatch
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_awatch]
+    call tok_is
+    test rax, rax
+    jnz .cmd_awatch
+
+    // thread
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_thread]
+    call tok_is
+    test rax, rax
+    jnz .cmd_thread
+
+    // handle
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_handle]
+    call tok_is
+    test rax, rax
+    jnz .cmd_handle
+
     // help
     mov rdi, r14
     mov rsi, r15
@@ -1852,6 +2193,7 @@ exec_line:
     call clip.next_tok
     test rdx, rdx
     jz .err_usage
+    mov rbx, rcx
     mov rdi, rax
     mov rsi, rdx
     call resolve_addr
@@ -1863,10 +2205,28 @@ exec_line:
     call bpt.add_sw
     test rdx, rdx
     jz .err_bp
-    push rax
+    mov qword [rsp + 8], rax    // bp_id
+    // Check optional "if <reg> <op> <imm>" condition
+    lea rdi, [g_ctx]
+    mov rsi, rax
+    call bpt.find_by_id
+    test rax, rax
+    jz .br_pr
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, rax
+    call parse_cond_clause
+    test rax, rax
+    jns .br_pr
+    // Bad condition syntax -> delete newly added BP and report usage error
+    lea rdi, [g_ctx]
+    mov rsi, qword [rsp + 8]
+    call bpt.delete_bp
+    jmp .err_usage
+.br_pr:
     lea rdi, [s_bp_set]
     call io.write_cstr
-    pop rdi
+    mov rdi, qword [rsp + 8]
     call io.write_dec64
     lea rdi, [s_at]
     call io.write_cstr
@@ -1883,6 +2243,7 @@ exec_line:
     call clip.next_tok
     test rdx, rdx
     jz .err_usage
+    mov rbx, rcx
     mov rdi, rax
     mov rsi, rdx
     call resolve_addr
@@ -1894,10 +2255,26 @@ exec_line:
     call bpt.add_hw
     test rdx, rdx
     jz .err_hbp
-    push rax
+    mov qword [rsp + 8], rax    // bp_id
+    lea rdi, [g_ctx]
+    mov rsi, rax
+    call bpt.find_by_id
+    test rax, rax
+    jz .hbr_pr
+    mov rdi, rbx
+    mov rsi, r13
+    mov rdx, rax
+    call parse_cond_clause
+    test rax, rax
+    jns .hbr_pr
+    lea rdi, [g_ctx]
+    mov rsi, qword [rsp + 8]
+    call bpt.delete_bp
+    jmp .err_usage
+.hbr_pr:
     lea rdi, [s_hbp_set]
     call io.write_cstr
-    pop rdi
+    mov rdi, qword [rsp + 8]
     call io.write_dec64
     lea rdi, [s_at]
     call io.write_cstr
@@ -1953,7 +2330,51 @@ exec_line:
     call tok_is
     test rax, rax
     jnz .cmd_info_contract
+    mov rdi, r14
+    mov rsi, r15
+    lea rdx, [c_threads]
+    call tok_is
+    test rax, rax
+    jnz .cmd_info_threads
     jmp .err_usage
+
+.cmd_info_threads:
+    cmp dword [g_ctx + kapi.TargetCtx.pid], 0
+    je .err_notgt
+    xor ebx, ebx                // idx 0..MAX_THREADS-1
+    xor r14d, r14d              // 1-based display number
+.it_lp:
+    cmp ebx, kapi.MAX_THREADS
+    jae .done
+    lea r15, [g_threads]
+    imul rax, rbx, kapi.ThreadEntry.SIZE
+    add r15, rax
+    cmp dword [r15 + kapi.ThreadEntry.state], kapi.THREAD_FREE
+    je .it_nx
+    inc r14d
+    mov eax, dword [r15 + kapi.ThreadEntry.tid]
+    cmp eax, dword [g_ctx + kapi.TargetCtx.pid]
+    jne .it_nocur
+    lea rdi, [s_thr_cur]
+    jmp .it_pmk
+.it_nocur:
+    lea rdi, [s_thr_sp]
+.it_pmk:
+    call io.write_cstr
+    mov edi, r14d
+    call io.write_dec64
+    lea rdi, [s_thr_tid]
+    call io.write_cstr
+    mov edi, dword [r15 + kapi.ThreadEntry.tid]
+    call io.write_dec64
+    lea rdi, [s_thr_rip]
+    call io.write_cstr
+    mov rdi, qword [r15 + kapi.ThreadEntry.last_rip]
+    call print_addr_sym_prov
+    call io.write_nl
+.it_nx:
+    inc ebx
+    jmp .it_lp
 
 .cmd_info_contract:
     cmp dword [g_kdbg_loaded], 0
@@ -2054,8 +2475,38 @@ exec_line:
     call io.write_cstr
     mov edi, dword [r15 + kapi.BpEntry.id]
     call io.write_dec64
-    cmp dword [r15 + kapi.BpEntry.kind], kapi.BP_SW
-    jne .ib_hw
+    mov eax, dword [r15 + kapi.BpEntry.kind]
+    cmp eax, kapi.BP_SW
+    je .ib_sw
+    cmp eax, kapi.BP_HW_EXEC
+    je .ib_hw
+    cmp eax, kapi.BP_PERF_RANGE
+    je .ib_range
+    // DR0-3 watchpoint
+    lea rdi, [s_ib_watch]
+    call io.write_cstr
+    movzx edi, byte [r15 + kapi.BpEntry.hw_slot]
+    call io.write_dec64
+    lea rdi, [s_sp]
+    call io.write_cstr
+    mov rdi, qword [r15 + kapi.BpEntry.addr]
+    call print_addr_sym_prov
+    lea rdi, [s_ib_len]
+    call io.write_cstr
+    mov rdi, qword [r15 + kapi.BpEntry.watch_len]
+    call io.write_dec64
+    jmp .ib_hits
+.ib_range:
+    lea rdi, [s_ib_range]
+    call io.write_cstr
+    mov rdi, qword [r15 + kapi.BpEntry.addr]
+    call print_addr_sym_prov
+    lea rdi, [s_ib_len]
+    call io.write_cstr
+    mov rdi, qword [r15 + kapi.BpEntry.watch_len]
+    call io.write_dec64
+    jmp .ib_hits
+.ib_sw:
     lea rdi, [s_ib_sw]
     call io.write_cstr
     mov rdi, qword [r15 + kapi.BpEntry.addr]
@@ -2449,6 +2900,14 @@ exec_line:
     call io.write_nl
     lea rdi, [s_caps_tail]
     call io.write_cstr
+    cmp dword [g_ctx + kapi.TargetCtx.amd_bpext], 0
+    je .caps_nobpext
+    lea rdi, [s_caps_bpext_yes]
+    jmp .caps_pr_bpext
+.caps_nobpext:
+    lea rdi, [s_caps_bpext_no]
+.caps_pr_bpext:
+    call io.write_cstr
     jmp .done
 
 .cmd_effects:
@@ -2480,7 +2939,17 @@ exec_line:
     je .ek_hw_set
     cmp eax, kapi.EFFECT_HW_BP_CLEAR
     je .ek_hw_clr
+    cmp eax, kapi.EFFECT_WATCH_SET
+    je .ek_w_set
+    cmp eax, kapi.EFFECT_WATCH_CLEAR
+    je .ek_w_clr
     lea rdi, [s_ek_rip]
+    jmp .ek_pr
+.ek_w_set:
+    lea rdi, [s_ek_w_set]
+    jmp .ek_pr
+.ek_w_clr:
+    lea rdi, [s_ek_w_clr]
     jmp .ek_pr
 .ek_sw_set:
     lea rdi, [s_ek_sw_set]
@@ -3223,6 +3692,204 @@ exec_line:
     call print_stop_status
     jmp .done
 
+.cmd_watch:
+    mov qword [rsp + 0], kapi.BP_HW_WATCH
+    jmp .cmd_watch_common
+.cmd_rwatch:
+    mov qword [rsp + 0], kapi.BP_HW_RWATCH
+    jmp .cmd_watch_common
+.cmd_awatch:
+    mov qword [rsp + 0], kapi.BP_HW_AWATCH
+.cmd_watch_common:
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .err_notgt
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    mov rbx, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    call resolve_addr
+    test rdx, rdx
+    jz .err_sym
+    mov qword [rsp + 8], rax    // addr
+    mov qword [rsp + 16], 8     // default len = 8
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .wc_add
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .err_usage
+    mov qword [rsp + 16], rax
+.wc_add:
+    lea rdi, [g_ctx]
+    mov rsi, qword [rsp + 0]    // kind
+    mov rdx, qword [rsp + 8]    // addr
+    mov rcx, qword [rsp + 16]   // len
+    call bpt.add_watch
+    test rdx, rdx
+    jnz .wc_err
+    push rax
+    lea rdi, [s_watch_set]
+    call io.write_cstr
+    pop rdi
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, qword [rsp + 8]
+    call print_addr_sym_prov
+    lea rdi, [s_ib_len]
+    call io.write_cstr
+    mov rdi, qword [rsp + 16]
+    call io.write_dec64
+    call io.write_nl
+    jmp .done
+.wc_err:
+    cmp edx, 1
+    je .wc_e1
+    cmp edx, 2
+    je .wc_e2
+    cmp edx, 3
+    je .wc_e3
+    cmp edx, 4
+    je .wc_e4
+    lea rdi, [s_err_w_sys]
+    call io.write_cstr
+    jmp .done
+.wc_e1:
+    lea rdi, [s_err_w_len]
+    call io.write_cstr
+    jmp .done
+.wc_e2:
+    lea rdi, [s_err_w_align]
+    call io.write_cstr
+    jmp .done
+.wc_e3:
+    lea rdi, [s_err_w_slots]
+    call io.write_cstr
+    jmp .done
+.wc_e4:
+    lea rdi, [s_err_w_bpext]
+    call io.write_cstr
+    jmp .done
+
+.cmd_thread:
+    cmp dword [g_ctx + kapi.TargetCtx.state], kapi.TARGET_STOPPED
+    jne .err_notgt
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    mov rdi, rax
+    mov rsi, rdx
+    call clip.parse_u64
+    test rdx, rdx
+    jz .err_usage
+    test rax, rax
+    jz .err_thr
+    mov r14, rax                // requested 1-based index (or TID)
+    xor ebx, ebx
+    xor r15d, r15d              // 1-based live counter
+.thr_lp:
+    cmp ebx, kapi.MAX_THREADS
+    jae .err_thr
+    lea rax, [g_threads]
+    imul rcx, rbx, kapi.ThreadEntry.SIZE
+    lea r12, [rax + rcx]
+    cmp dword [r12 + kapi.ThreadEntry.state], kapi.THREAD_FREE
+    je .thr_nx
+    inc r15d
+    cmp r15, r14
+    je .thr_sel
+    mov eax, dword [r12 + kapi.ThreadEntry.tid]
+    cmp rax, r14
+    je .thr_sel
+.thr_nx:
+    inc ebx
+    jmp .thr_lp
+.thr_sel:
+    mov eax, dword [r12 + kapi.ThreadEntry.tid]
+    mov dword [g_ctx + kapi.TargetCtx.pid], eax
+    mov rcx, qword [r12 + kapi.ThreadEntry.last_rip]
+    mov qword [g_ctx + kapi.TargetCtx.last_rip], rcx
+    lea rdi, [s_thr_sw]
+    call io.write_cstr
+    mov edi, r15d
+    call io.write_dec64
+    lea rdi, [s_thr_tid]
+    call io.write_cstr
+    mov edi, dword [r12 + kapi.ThreadEntry.tid]
+    call io.write_dec64
+    lea rdi, [s_at]
+    call io.write_cstr
+    mov rdi, qword [r12 + kapi.ThreadEntry.last_rip]
+    call print_addr_sym_prov
+    call io.write_nl
+    jmp .done
+.err_thr:
+    lea rdi, [s_err_thr]
+    call io.write_cstr
+    jmp .done
+
+.cmd_handle:
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    mov rbx, rcx
+    mov rdi, rax
+    mov rsi, rdx
+    call parse_sig_num
+    test rdx, rdx
+    jz .err_usage
+    mov r14, rax                // sig 1..63
+    mov rdi, rbx
+    mov rsi, r13
+    call clip.next_tok
+    test rdx, rdx
+    jz .err_usage
+    mov rbx, rax
+    mov r15, rdx
+    mov rdi, rbx
+    mov rsi, r15
+    lea rdx, [c_pass]
+    call tok_is
+    test rax, rax
+    jnz .hdl_pass
+    mov rdi, rbx
+    mov rsi, r15
+    lea rdx, [c_nopass]
+    call tok_is
+    test rax, rax
+    jz .err_usage
+    lea rax, [g_sig_policy]
+    mov byte [rax + r14], 1
+    lea rdi, [s_hdl_sig]
+    call io.write_cstr
+    mov rdi, r14
+    call io.write_dec64
+    lea rdi, [s_hdl_nopass]
+    call io.write_cstr
+    jmp .done
+.hdl_pass:
+    lea rax, [g_sig_policy]
+    mov byte [rax + r14], 0
+    lea rdi, [s_hdl_sig]
+    call io.write_cstr
+    mov rdi, r14
+    call io.write_dec64
+    lea rdi, [s_hdl_pass]
+    call io.write_cstr
+    jmp .done
+
 .cmd_help:
     lea rdi, [s_help]
     call io.write_cstr
@@ -3326,6 +3993,23 @@ c_until:       byte "until", 0
 c_disas:       byte "disas", 0
 c_contract:    byte "contract", 0
 c_check:       byte "check", 0
+c_watch:       byte "watch", 0
+c_rwatch:      byte "rwatch", 0
+c_awatch:      byte "awatch", 0
+c_thread:      byte "thread", 0
+c_threads:     byte "threads", 0
+c_handle:      byte "handle", 0
+c_pass:        byte "pass", 0
+c_nopass:      byte "nopass", 0
+c_if:          byte "if", 0
+
+s_sig_int:     byte "SIGINT", 0
+s_sig_trap:    byte "SIGTRAP", 0
+s_sig_usr1:    byte "SIGUSR1", 0
+s_sig_segv:    byte "SIGSEGV", 0
+s_sig_usr2:    byte "SIGUSR2", 0
+s_sig_alrm:    byte "SIGALRM", 0
+s_sig_term:    byte "SIGTERM", 0
 c_regs:        byte "regs", 0
 c_xregs:       byte "xregs", 0
 c_maps:        byte "maps", 0
@@ -3425,8 +4109,30 @@ s_bp_del:      byte "deleted breakpoint ", 0
 s_ib_sw:       byte " sw ", 0
 s_ib_orig:     byte " orig=0x", 0
 s_ib_hw:       byte " hw dr", 0
+s_ib_watch:    byte " watch dr", 0
+s_ib_range:    byte " range_watch ", 0
+s_ib_len:      byte " len=", 0
 s_ib_hits:     byte " hits=", 0
 s_no_bps:      byte "no breakpoints\n", 0
+s_watch_set:   byte "watchpoint ", 0
+s_hit_watch:   byte "hit watchpoint ", 0
+s_exec_inv:    byte " (all breakpoints invalidated)\n", 0
+s_thr_cur:     byte "* ", 0
+s_thr_sp:      byte "  ", 0
+s_thr_tid:     byte " tid=", 0
+s_thr_rip:     byte " rip=", 0
+s_thr_sw:      byte "switched to thread ", 0
+s_hdl_sig:     byte "signal ", 0
+s_hdl_pass:    byte ": pass\n", 0
+s_hdl_nopass:  byte ": nopass\n", 0
+s_ek_w_set:    byte "watch_set", 0
+s_ek_w_clr:    byte "watch_clear", 0
+s_err_thr:     byte "error: thread not found\n", 0
+s_err_w_len:   byte "error: invalid watchpoint length (use 1/2/4/8 or power-of-2 range)\n", 0
+s_err_w_align: byte "error: watchpoint address must be naturally aligned to length\n", 0
+s_err_w_slots: byte "error: no free hardware debug register slots (DR0-DR3 all in use)\n", 0
+s_err_w_bpext: byte "error: range watchpoints (len > 8) require AMD bpext capability\n", 0
+s_err_w_sys:   byte "error: failed to install watchpoint (ptrace/perf error)\n", 0
 
 s_stopped_at:  byte "stopped at ", 0
 s_exited:      byte "exited with code ", 0
@@ -3469,10 +4175,14 @@ s_caps_xsz:    byte " size=", 0
 s_caps_tail:
     byte "memory_read: available (process_vm_readv + PTRACE_PEEKTEXT)\n"
     byte "maps: available (/proc/<pid>/maps)\n"
-    byte "multithread: unavailable (M0 single-thread only)\n"
-    byte "watchpoints: unavailable (M1)\n"
+    byte "multithread: available (PTRACE_O_TRACECLONE, all-stop)\n"
+    byte "watchpoints: available (DR0-DR3 len 1/2/4/8)\n"
     byte "privileged_regs: unavailable (user-mode ptrace)\n"
     byte "disasm: available (native x86 16/32/64 decoder)\n", 0
+s_caps_bpext_yes:
+    byte "amd_range_watch: available (CPUID 0x80000001:ECX[26] bpext via perf)\n", 0
+s_caps_bpext_no:
+    byte "amd_range_watch: unavailable (no AMD bpext)\n", 0
 
 s_help:
     byte "kdb M0 commands: run <prog> [args], attach <pid>, detach, kill,\n"
@@ -3510,6 +4220,8 @@ region bss, address=file_end
     g_ledger:        reserve kapi.EffectLedger, align=8
     g_effects:       reserve kapi.EffectEntry[kapi.MAX_EFFECTS], align=8
     g_bps:           reserve kapi.BpEntry[kapi.MAX_BREAKPOINTS], align=8
+    g_threads:       reserve kapi.ThreadEntry[kapi.MAX_THREADS], align=8
+    g_sig_policy:    reserve u8[64], align=8
     g_xlayout:       reserve kapi.XstateLayout, align=8
     g_xstate_buf:    reserve u8[4096], align=64
     g_symtab:        reserve kapi.SymTable, align=8

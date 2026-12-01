@@ -20,29 +20,68 @@ STOP_EXEC       = 8
 STOP_CLONE_REFUSED = 9
 STOP_EXITED     = 10
 STOP_KILLED     = 11
+STOP_WATCH      = 12
 
-// ---- Breakpoint Types ----
+// ---- Breakpoint / Watchpoint Types ----
 BP_FREE         = 0
 BP_SW           = 1
 BP_HW_EXEC      = 2
+BP_HW_WATCH     = 3
+BP_HW_RWATCH    = 4
+BP_HW_AWATCH    = 5
+BP_PERF_RANGE   = 6
+
+// ---- Breakpoint Condition Interface ----
+COND_NONE       = 0
+COND_REG_CMP    = 1
+
+COND_OP_EQ      = 1
+COND_OP_NE      = 2
+COND_OP_LT      = 3
+COND_OP_LE      = 4
+COND_OP_GT      = 5
+COND_OP_GE      = 6
 
 MAX_BREAKPOINTS = 64
 MAX_HW_SLOTS    = 4
+MAX_THREADS     = 32
+
+THREAD_FREE     = 0
+THREAD_STOPPED  = 1
+THREAD_RUNNING  = 2
+
+struct ThreadEntry
+    tid:           i32          // +0  Linux TID
+    state:         u32          // +4  THREAD_*
+    pending_sig:   u32          // +8  signal to deliver on resume
+    stopped_sw_bp: u32          // +12 BP id if stopped at SW BP
+    last_rip:      u64          // +16 last observed RIP
+end
+assert ThreadEntry.SIZE == 24
 
 struct BpEntry
     id:        u32              // +0  (1..N; 0 = unused)
-    kind:      u32              // +4  (BP_FREE, BP_SW, BP_HW_EXEC)
+    kind:      u32              // +4  (BP_*)
     addr:      u64              // +8  target linear address
     orig_byte: u8               // +16 saved original byte (BP_SW)
-    hw_slot:   u8               // +17 DR slot 0..3 (BP_HW_EXEC)
+    hw_slot:   u8               // +17 DR slot 0..3 (BP_HW_*)
     enabled:   u8               // +18 1=active, 0=temporarily disabled
-    _pad0:     u8               // +19
+    cond_kind: u8               // +19 COND_*
     hits:      u32              // +20 hit counter
+    watch_len: u64              // +24 watchpoint length in bytes
+    cond_reg:  u8               // +32 GP reg index 0..15
+    cond_op:   u8               // +33 COND_OP_*
+    _pad1:     u16              // +34
+    perf_fd:   i32              // +36 perf_event fd for BP_PERF_RANGE (-1 if none)
+    cond_imm:  u64              // +40 condition immediate (or rwatch shadow val)
 end
-assert BpEntry.SIZE == 24
+assert BpEntry.SIZE == 48
 assert BpEntry.addr == 8
 assert BpEntry.orig_byte == 16
 assert BpEntry.hits == 20
+assert BpEntry.watch_len == 24
+assert BpEntry.perf_fd == 36
+assert BpEntry.cond_imm == 40
 
 // ---- Effect Ledger ----
 EFFECT_SW_BP_SET     = 1
@@ -50,6 +89,8 @@ EFFECT_SW_BP_RESTORE = 2
 EFFECT_HW_BP_SET     = 3
 EFFECT_HW_BP_CLEAR   = 4
 EFFECT_RIP_REWIND    = 5
+EFFECT_WATCH_SET     = 6
+EFFECT_WATCH_CLEAR   = 7
 
 MAX_EFFECTS = 256
 
@@ -136,21 +177,26 @@ assert XstateLayout.SIZE == 64
 
 // ---- Target Session Context ----
 struct TargetCtx
-    pid:             i32        // +0  active traced pid (0 if none)
+    pid:             i32        // +0  active selected thread TID (0 if none)
     state:           u32        // +4  TARGET_*
     attached:        u32        // +8  1 if attached via SEIZE, 0 if launched
     stop_reason:     u32        // +12 STOP_*
     stop_sig:        u32        // +16 signal number (or exit code)
     pending_sig:     u32        // +20 signal to deliver on next resume (0 = suppress)
     stopped_sw_bp:   u32        // +24 BP id if stopped at owned SW BP (0 if none)
-    stopped_hw_bp:   u32        // +28 BP id if stopped at owned HW BP (0 if none)
+    stopped_hw_bp:   u32        // +28 BP/watch id if stopped at owned HW BP/watch (0 if none)
     last_rip:        u64        // +32 last observed RIP
     next_bp_id:      u32        // +40 monotonic BP ID counter
-    _pad0:           u32        // +44
+    tgid:            i32        // +44 thread-group leader PID
     dr7_shadow:      u64        // +48 current DR7 value managed by kdb
     bp_table:        u64        // +56 pointer to BpEntry[MAX_BREAKPOINTS]
     ledger:          u64        // +64 pointer to EffectLedger
     xlayout:         u64        // +72 pointer to XstateLayout
     envp:            u64        // +80 pointer to host envp for execve
+    threads:         u64        // +88 pointer to ThreadEntry[MAX_THREADS]
+    sig_policy:      u64        // +96 pointer to u8[64] (0=pass, 1=nopass)
+    dr_addrs:        u64[4]     // +104 shadow DR0..DR3 addresses for syncing new threads
+    amd_bpext:       u32        // +136 1 if CPUID 0x80000001:ECX[26] bpext supported
+    thread_cnt:      u32        // +140 number of live threads
 end
-assert TargetCtx.SIZE == 88
+assert TargetCtx.SIZE == 144

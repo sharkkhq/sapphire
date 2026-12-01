@@ -8,6 +8,8 @@ SYS_EXECVE           = 59
 SYS_WAIT4            = 61
 SYS_KILL             = 62
 SYS_PTRACE           = 101
+SYS_TGKILL           = 234
+SYS_PERF_EVENT_OPEN  = 298
 SYS_PROCESS_VM_READV = 310
 
 // ---- ptrace Requests ----
@@ -75,10 +77,18 @@ SIGINFO_SIZE          = 128
 SIGINFO_SIGNUM        = 0
 SIGINFO_ERRNO         = 4
 SIGINFO_CODE          = 8
+SIGINFO_PERF_DATA     = 24
 SI_KERNEL             = 0x80
 TRAP_BRKPT            = 1
 TRAP_TRACE            = 2
 TRAP_HWBKPT           = 4
+TRAP_PERF             = 6
+
+// ---- perf_event_open Breakpoint Constants ----
+PERF_TYPE_BREAKPOINT  = 5
+PERF_FLAG_FD_CLOEXEC  = 8
+HW_BREAKPOINT_W       = 2
+HW_BREAKPOINT_RW      = 3
 
 // ---- Regset Note Types ----
 NT_PRSTATUS           = 1
