@@ -1295,7 +1295,59 @@ MN_LDNF1SH       = 1288
 MN_LDNF1SW       = 1289
 MN_FCMLE         = 1290
 MN_FCMLT         = 1291
-MN_COUNT         = 1292
+MN_LD1RSB        = 1292
+MN_LD1RSH        = 1293
+MN_LD1RSW        = 1294
+MN_LD1RQB        = 1295
+MN_LD1RQH        = 1296
+MN_LD1RQW        = 1297
+MN_LD1RQD        = 1298
+MN_LD1ROB        = 1299
+MN_LD1ROH        = 1300
+MN_LD1ROW        = 1301
+MN_LD1ROD        = 1302
+MN_LDNT1B        = 1303
+MN_LDNT1H        = 1304
+MN_LDNT1W        = 1305
+MN_LDNT1D        = 1306
+MN_LDNT1SB       = 1307
+MN_LDNT1SH       = 1308
+MN_LDNT1SW       = 1309
+MN_LD2B          = 1310
+MN_LD2H          = 1311
+MN_LD2W          = 1312
+MN_LD2D          = 1313
+MN_LD2Q          = 1314
+MN_LD3B          = 1315
+MN_LD3H          = 1316
+MN_LD3W          = 1317
+MN_LD3D          = 1318
+MN_LD3Q          = 1319
+MN_LD4B          = 1320
+MN_LD4H          = 1321
+MN_LD4W          = 1322
+MN_LD4D          = 1323
+MN_LD4Q          = 1324
+MN_STNT1B        = 1325
+MN_STNT1H        = 1326
+MN_STNT1W        = 1327
+MN_STNT1D        = 1328
+MN_ST2B          = 1329
+MN_ST2H          = 1330
+MN_ST2W          = 1331
+MN_ST2D          = 1332
+MN_ST2Q          = 1333
+MN_ST3B          = 1334
+MN_ST3H          = 1335
+MN_ST3W          = 1336
+MN_ST3D          = 1337
+MN_ST3Q          = 1338
+MN_ST4B          = 1339
+MN_ST4H          = 1340
+MN_ST4W          = 1341
+MN_ST4D          = 1342
+MN_ST4Q          = 1343
+MN_COUNT         = 1344
 
 SYSREG_COUNT     = 1621
 SYSOP_COUNT      = 320
@@ -1417,6 +1469,11 @@ region rodata
         word 8579, 8585, 8591, 8597, 8603, 8609, 8615, 8621, 8627
         word 8633, 8641, 8649, 8657, 8664, 8671, 8678, 8685, 8693, 8701
         word 8709, 8715
+        word 8721, 8728, 8735, 8742, 8749, 8756, 8763, 8770, 8777, 8784, 8791, 8798
+        word 8805, 8812, 8819, 8826, 8834, 8842, 8850, 8855, 8860, 8865, 8870, 8875
+        word 8880, 8885, 8890, 8895, 8900, 8905, 8910, 8915, 8920, 8925, 8932, 8939
+        word 8946, 8953, 8958, 8963, 8968, 8973, 8978, 8983, 8988, 8993, 8998, 9003
+        word 9008, 9013, 9018, 9023
     tbl_mnem_pool:
         byte "none", 0, "udf", 0, "adr", 0, "adrp", 0, "add", 0, "adds", 0
         byte "sub", 0, "subs", 0, "cmp", 0, "cmn", 0, "mov", 0, "addg", 0
@@ -1638,6 +1695,13 @@ region rodata
         byte "ldff1sb", 0, "ldff1sh", 0, "ldff1sw", 0, "ldnf1b", 0, "ldnf1h", 0, "ldnf1w", 0
         byte "ldnf1d", 0, "ldnf1sb", 0, "ldnf1sh", 0, "ldnf1sw", 0
         byte "fcmle", 0, "fcmlt", 0
+        byte "ld1rsb", 0, "ld1rsh", 0, "ld1rsw", 0, "ld1rqb", 0, "ld1rqh", 0, "ld1rqw", 0, "ld1rqd", 0, "ld1rob", 0
+        byte "ld1roh", 0, "ld1row", 0, "ld1rod", 0, "ldnt1b", 0, "ldnt1h", 0, "ldnt1w", 0, "ldnt1d", 0, "ldnt1sb", 0
+        byte "ldnt1sh", 0, "ldnt1sw", 0, "ld2b", 0, "ld2h", 0, "ld2w", 0, "ld2d", 0, "ld2q", 0, "ld3b", 0
+        byte "ld3h", 0, "ld3w", 0, "ld3d", 0, "ld3q", 0, "ld4b", 0, "ld4h", 0, "ld4w", 0, "ld4d", 0
+        byte "ld4q", 0, "stnt1b", 0, "stnt1h", 0, "stnt1w", 0, "stnt1d", 0, "st2b", 0, "st2h", 0, "st2w", 0
+        byte "st2d", 0, "st2q", 0, "st3b", 0, "st3h", 0, "st3w", 0, "st3d", 0, "st3q", 0, "st4b", 0
+        byte "st4h", 0, "st4w", 0, "st4d", 0, "st4q", 0
     align 4
     tbl_cond_names:
         byte "eq", 0, 0

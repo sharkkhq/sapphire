@@ -137,6 +137,58 @@ if_arch x86_64
         stack_max 96
         stack_net 0
     end
+    contract _dec_sve_ls
+        inputs    rbx, r12, r13, r14
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract _sls_ld1_mnem
+        inputs    rax, rcx, r10
+        outputs   rcx
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _sls_ldn_mnem
+        inputs    rax, r10
+        outputs   rcx
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _sls_stn_mnem
+        inputs    rax, r10
+        outputs   rcx
+        clobbers  flags
+        stack_max 0
+        stack_net 0
+    end
+    contract _sls_add_prf_pg
+        inputs    rbx, r12
+        clobbers  rax, rdi, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract _sls_add_z1_pgz
+        inputs    rbx, r12, rsi
+        clobbers  rax, rdx, rdi, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract _sls_add_zn_pgz
+        inputs    rbx, r12, rdx, rsi
+        clobbers  rax, rdi, flags
+        stack_max 16
+        stack_net 0
+    end
+    contract _sls_add_zn_pg
+        inputs    rbx, r12, rdx, rsi
+        clobbers  rax, rdi, flags
+        stack_max 16
+        stack_net 0
+    end
 end
 
 region text
@@ -13437,7 +13489,1308 @@ if_arch x86_64
         xor eax, eax
         ret
     .sve_unk:
+        // Fallback to _dec_sve_ls for op0_hi in {4, 5, 6, 7} (0x84/85, 0xA4/A5, 0xC4/C5, 0xE4/E5)
+        mov eax, r12d
+        shr eax, 29
+        cmp eax, 4
+        jb .sve_unk_ret
+        call _dec_sve_ls
+        ret
+    .sve_unk_ret:
         mov eax, t.A64_ERR_UNKNOWN
+        ret
+
+    // =========================================================================
+    // _dec_sve_ls: SVE Gather/Scatter Loads & Stores, LD1R/RQ/RO, LD2/3/4, ST2/3/4, LDNT1/STNT1, Prefetches, LDR/STR P
+    // =========================================================================
+    _dec_sve_ls:
+        mov r8d, r12d
+        shr r8d, 29                         // op0_hi: 4(84/85), 5(A4/A5), 6(C4/C5), 7(E4/E5)
+        mov r9d, r12d
+        shr r9d, 13
+        and r9d, 7                          // b15_13 (0..7)
+        mov r10d, r12d
+        shr r10d, 23
+        and r10d, 3                         // msz = bits[24:23] (0=B,1=H,2=W,3=D)
+
+        cmp r8d, 4
+        je .sls_84
+        cmp r8d, 5
+        je .sls_a4
+        cmp r8d, 6
+        je .sls_c4
+        jmp .sls_e4
+
+    // =========================================================================
+    // 0x84/0x85: 32-bit Gather Loads, LD1R*, LDR P, Prefetches
+    // =========================================================================
+    .sls_84:
+        // 1. LDR Pt, [Xn, #imm9, mul vl]: (w & 0xFFC0E010) == 0x85800000
+        mov eax, r12d
+        and eax, 0xFFC0E010
+        cmp eax, 0x85800000
+        je .sls_ldr_p
+        // 2. PRF* prfop, Pg, [Xn, #imm6, mul vl]: (w & 0xFFC08010) == 0x85C00000
+        mov eax, r12d
+        and eax, 0xFFC08010
+        cmp eax, 0x85C00000
+        je .sls_prf_imm_vl
+        // 3. PRF* prfop, Pg, [Xn, Xm{, lsl #msz}]: (w & 0xFE60E010) == 0x8400C000
+        mov eax, r12d
+        and eax, 0xFE60E010
+        cmp eax, 0x8400C000
+        je .sls_prf_sreg
+        // 4. PRF* prfop, Pg, [Zn.s{, #imm5<<msz}]: (w & 0xFE60E010) == 0x8400E000
+        cmp eax, 0x8400E000
+        je .sls_prf_vi32
+        // 5. PRF* prfop, Pg, [Xn, Zm.s, uxtw/sxtw {#msz}]: (w & 0xFFA08010) == 0x84200000
+        mov eax, r12d
+        and eax, 0xFFA08010
+        cmp eax, 0x84200000
+        je .sls_prf_g32
+        // 6. LD1R* { Zt.<t> }, Pg/z, [Xn{, #imm6<<scale}]: (w & 0xFE408000) == 0x84408000
+        mov eax, r12d
+        and eax, 0xFE408000
+        cmp eax, 0x84408000
+        je .sls_ld1r
+        // 7. LDNT1[s][b/h/w] { Zt.s }, Pg/z, [Zn.s, Xm]: (w & 0xFE60C000) == 0x84008000
+        mov eax, r12d
+        and eax, 0xFE60C000
+        cmp eax, 0x84008000
+        je .sls_ldnt1_g32
+        // 8. 32-bit vec+imm LD1/LDFF1 { Zt.s }, Pg/z, [Zn.s{, #imm5<<msz}]: (w & 0xFE608000) == 0x84208000
+        mov eax, r12d
+        and eax, 0xFE608000
+        cmp eax, 0x84208000
+        je .sls_ld1_vi32
+        // 9. 32-bit gather LD1/LDFF1 { Zt.s }, Pg/z, [Xn, Zm.s, uxtw/sxtw {#sh}]: bit 15 == 0
+        test r12d, 0x8000
+        jnz .sls_unk
+        // msz=3 invalid; msz=2 & u=0 invalid; msz=0 & sc=1 invalid (prf handled above)
+        cmp r10d, 3
+        je .sls_unk
+        mov eax, r12d
+        shr eax, 14
+        and eax, 1                          // u (0=signed, 1=unsigned)
+        cmp r10d, 2
+        jne .sls_84_g_chk0
+        test eax, eax
+        jz .sls_unk
+    .sls_84_g_chk0:
+        mov edx, r12d
+        shr edx, 21
+        and edx, 1                          // sc (scaled)
+        test r10d, r10d
+        jnz .sls_84_g_mn
+        test edx, edx
+        jnz .sls_unk
+    .sls_84_g_mn:
+        // Select mnemonic by (msz, u, ff=bit13)
+        mov ecx, r12d
+        shr ecx, 13
+        and ecx, 1                          // ff
+        call _sls_ld1_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov esi, t.ARR_S
+        jmp .sls_emit_gather_xw
+
+    .sls_ldr_p:
+        mov ecx, tbl.MN_LDR
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        jmp .sls_ls_p_go
+    .sls_str_p:
+        mov ecx, tbl.MN_STR
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+    .sls_ls_p_go:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        and eax, 15
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov eax, r12d
+        shr eax, 13
+        and eax, 0x1F8
+        mov ecx, r12d
+        shr ecx, 10
+        and ecx, 7
+        or eax, ecx
+        shl rax, 55
+        sar rax, 55
+        push rax
+        call _add_op
+        pop rax
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        mov byte [rdi + t.A64Operand.mem_base], cl
+        test rax, rax
+        jz .sls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX | t.OPF_SIGNED | t.OPF_MUL_VL
+        xor eax, eax
+        ret
+
+    .sls_prf_imm_vl:
+        mov ecx, r12d
+        shr ecx, 13
+        and ecx, 3                          // msz
+        lea eax, [ecx + tbl.MN_PRFB]
+        mov word [rbx + t.A64Insn.mnemonic], ax
+        call _sls_add_prf_pg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 63
+        shl rax, 58
+        sar rax, 58
+        test rax, rax
+        jz .sls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX | t.OPF_SIGNED | t.OPF_MUL_VL
+        xor eax, eax
+        ret
+
+    .sls_prf_sreg:
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31                         // Rm
+        cmp eax, 31
+        je .sls_unk
+        lea ecx, [r10d + tbl.MN_PRFB]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push rax
+        call _sls_add_prf_pg
+        call _add_op
+        pop rax
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov ecx, r12d
+        shr ecx, 5
+        and ecx, 31
+        mov byte [rdi + t.A64Operand.mem_base], cl
+        mov byte [rdi + t.A64Operand.mem_index], al
+        test r10d, r10d
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], r10b
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+
+    .sls_prf_vi32:
+        mov esi, t.ARR_S
+        jmp .sls_prf_vi_go
+    .sls_prf_vi64:
+        mov esi, t.ARR_D
+    .sls_prf_vi_go:
+        lea ecx, [r10d + tbl.MN_PRFB]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push rsi
+        call _sls_add_prf_pg
+        call _add_op
+        pop rsi
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_BASE
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov cl, r10b
+        shl eax, cl
+        test eax, eax
+        jz .sls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX
+        xor eax, eax
+        ret
+
+    .sls_prf_g32:
+        mov esi, t.ARR_S
+        jmp .sls_prf_g_xw
+    .sls_prf_g64_xw:
+        mov esi, t.ARR_D
+    .sls_prf_g_xw:
+        mov r10d, r12d
+        shr r10d, 13
+        and r10d, 3                         // msz
+        lea ecx, [r10d + tbl.MN_PRFB]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        push rsi
+        call _sls_add_prf_pg
+        call _add_op
+        pop rsi
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_IDX
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        mov eax, t.SH_UXTW
+        test r12d, 0x00400000
+        jz .sls_pg_sh
+        mov eax, t.SH_SXTW
+    .sls_pg_sh:
+        mov byte [rdi + t.A64Operand.shift_type], al
+        test r10d, r10d
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_amt], r10b
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+
+    .sls_prf_g64_lsl:
+        mov r10d, r12d
+        shr r10d, 13
+        and r10d, 3                         // msz
+        lea ecx, [r10d + tbl.MN_PRFB]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        call _sls_add_prf_pg
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_IDX
+        mov byte [rdi + t.A64Operand.arr], t.ARR_D
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        test r10d, r10d
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], r10b
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+
+    .sls_ld1r:
+        // opc = r10d (bits[24:23]), sz = bits[14:13]
+        mov eax, r12d
+        shr eax, 13
+        and eax, 3                          // sz
+        test r10d, r10d
+        jz .sls_ldr_0
+        cmp r10d, 1
+        je .sls_ldr_1
+        cmp r10d, 2
+        je .sls_ldr_2
+        // opc=3: sz=0,1,2 -> ld1rsb(.d/.s/.h, sc=0); sz=3 -> ld1rd(.d, sc=3)
+        cmp eax, 3
+        je .sls_ldr_d
+        mov ecx, tbl.MN_LD1RSB
+        mov edx, 3
+        sub edx, eax                        // 3,2,1 -> .d/.s/.h
+        add edx, t.ARR_B
+        xor esi, esi
+        jmp .sls_ldr_emit
+    .sls_ldr_d:
+        mov ecx, tbl.MN_LD1RD
+        mov edx, t.ARR_D
+        mov esi, 3
+        jmp .sls_ldr_emit
+    .sls_ldr_0:
+        mov ecx, tbl.MN_LD1RB
+        lea edx, [eax + t.ARR_B]
+        xor esi, esi
+        jmp .sls_ldr_emit
+    .sls_ldr_1:
+        test eax, eax
+        jz .sls_ldr_sw
+        mov ecx, tbl.MN_LD1RH
+        lea edx, [eax + t.ARR_B]
+        mov esi, 1
+        jmp .sls_ldr_emit
+    .sls_ldr_sw:
+        mov ecx, tbl.MN_LD1RSW
+        mov edx, t.ARR_D
+        mov esi, 2
+        jmp .sls_ldr_emit
+    .sls_ldr_2:
+        cmp eax, 2
+        jae .sls_ldr_w
+        mov ecx, tbl.MN_LD1RSH
+        mov edx, t.ARR_D
+        test eax, eax
+        jz .sls_ldr_2sh
+        mov edx, t.ARR_S
+    .sls_ldr_2sh:
+        mov esi, 1
+        jmp .sls_ldr_emit
+    .sls_ldr_w:
+        mov ecx, tbl.MN_LD1RW
+        lea edx, [eax + t.ARR_B]
+        mov esi, 2
+    .sls_ldr_emit:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        push rsi
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLIST
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], dl
+        mov byte [rdi + t.A64Operand.lane], 1
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_P_Z
+        call _add_op
+        pop rcx                             // scale
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 63
+        shl eax, cl
+        test eax, eax
+        jz .sls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX
+        xor eax, eax
+        ret
+
+    .sls_ldnt1_g32:
+        cmp r10d, 3
+        je .sls_unk
+        mov eax, r12d
+        shr eax, 13
+        and eax, 1                          // u
+        cmp r10d, 2
+        jne .sls_lnt32_ok
+        test eax, eax
+        jz .sls_unk
+    .sls_lnt32_ok:
+        mov esi, t.ARR_S
+        jmp .sls_ldnt1_g_go
+
+    .sls_ld1_vi32:
+        cmp r10d, 3
+        je .sls_unk
+        mov eax, r12d
+        shr eax, 14
+        and eax, 1                          // u
+        cmp r10d, 2
+        jne .sls_vi32_ok
+        test eax, eax
+        jz .sls_unk
+    .sls_vi32_ok:
+        mov ecx, r12d
+        shr ecx, 13
+        and ecx, 1                          // ff
+        call _sls_ld1_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov esi, t.ARR_S
+        jmp .sls_emit_vi
+
+    // =========================================================================
+    // 0xC4/0xC5: 64-bit Gather Loads, LD1Q, LDNT1, Prefetches
+    // =========================================================================
+    .sls_c4:
+        // 1. LD1Q { Zt.q }, Pg/z, [Zn.d{, Xm}]: (w & 0xFFE0E000) == 0xC400A000
+        mov eax, r12d
+        and eax, 0xFFE0E000
+        cmp eax, 0xC400A000
+        je .sls_ld1q
+        // 2. PRF* [Zn.d{, #imm5<<msz}]: (w & 0xFE60E010) == 0xC400E000
+        mov eax, r12d
+        and eax, 0xFE60E010
+        cmp eax, 0xC400E000
+        je .sls_prf_vi64
+        // 3. PRF* [Xn, Zm.d, uxtw/sxtw {#msz}]: (w & 0xFFA08010) == 0xC4200000
+        mov eax, r12d
+        and eax, 0xFFA08010
+        cmp eax, 0xC4200000
+        je .sls_prf_g64_xw
+        // 4. PRF* [Xn, Zm.d{, lsl #msz}]: (w & 0xFFE08010) == 0xC4608000
+        mov eax, r12d
+        and eax, 0xFFE08010
+        cmp eax, 0xC4608000
+        je .sls_prf_g64_lsl
+        // 5. LDNT1[s][b/h/w/d] { Zt.d }, Pg/z, [Zn.d{, Xm}]: (w & 0xFE60A000) == 0xC4008000
+        mov eax, r12d
+        and eax, 0xFE60A000
+        cmp eax, 0xC4008000
+        je .sls_ldnt1_g64
+        // 6. 64-bit vec+imm: (w & 0xFE608000) == 0xC4208000
+        mov eax, r12d
+        and eax, 0xFE608000
+        cmp eax, 0xC4208000
+        je .sls_ld1_vi64
+        // 7. 64-bit gather [Xn, Zm.d, uxtw/sxtw {#sh}]: bit 15 == 0
+        test r12d, 0x8000
+        jz .sls_c4_g_xw
+        // 8. 64-bit gather [Xn, Zm.d{, lsl #sh}]: bit 15 == 1, bit 22 == 1
+        test r12d, 0x00400000
+        jz .sls_unk
+        mov eax, r12d
+        shr eax, 14
+        and eax, 1                          // u
+        cmp r10d, 3
+        jne .sls_c4_gl_chk0
+        test eax, eax
+        jz .sls_unk
+    .sls_c4_gl_chk0:
+        mov edx, r12d
+        shr edx, 21
+        and edx, 1                          // sc
+        test r10d, r10d
+        jnz .sls_c4_gl_mn
+        test edx, edx
+        jnz .sls_unk
+    .sls_c4_gl_mn:
+        mov ecx, r12d
+        shr ecx, 13
+        and ecx, 1                          // ff
+        call _sls_ld1_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        // Emit { Zt.d }, Pg/z, [Xn, Zm.d{, lsl #msz}]
+        push rdx
+        mov esi, t.ARR_D
+        call _sls_add_z1_pgz
+        call _add_op
+        pop rdx                             // sc
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_IDX
+        mov byte [rdi + t.A64Operand.arr], t.ARR_D
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        test edx, edx
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], r10b
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+
+    .sls_c4_g_xw:
+        mov eax, r12d
+        shr eax, 14
+        and eax, 1                          // u
+        cmp r10d, 3
+        jne .sls_c4_gx_chk0
+        test eax, eax
+        jz .sls_unk
+    .sls_c4_gx_chk0:
+        mov edx, r12d
+        shr edx, 21
+        and edx, 1                          // sc
+        test r10d, r10d
+        jnz .sls_c4_gx_mn
+        test edx, edx
+        jnz .sls_unk
+    .sls_c4_gx_mn:
+        mov ecx, r12d
+        shr ecx, 13
+        and ecx, 1                          // ff
+        call _sls_ld1_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov esi, t.ARR_D
+        jmp .sls_emit_gather_xw
+
+    .sls_ld1q:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_LD1Q
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov esi, t.ARR_Q
+        call _sls_add_z1_pgz
+        mov esi, t.ARR_D
+        jmp .sls_emit_vx
+
+    .sls_ldnt1_g64:
+        mov eax, r12d
+        shr eax, 14
+        and eax, 1                          // u
+        cmp r10d, 3
+        jne .sls_lnt64_ok
+        test eax, eax
+        jz .sls_unk
+    .sls_lnt64_ok:
+        mov esi, t.ARR_D
+    .sls_ldnt1_g_go:
+        // r10d=msz, eax=u(0=signed,1=unsigned), esi=ARR_S/D
+        test eax, eax
+        jz .sls_lnt_s
+        lea ecx, [r10d + tbl.MN_LDNT1B]
+        jmp .sls_lnt_m
+    .sls_lnt_s:
+        lea ecx, [r10d + tbl.MN_LDNT1SB]
+    .sls_lnt_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        push rsi
+        call _sls_add_z1_pgz
+        pop rsi
+        jmp .sls_emit_vx
+
+    .sls_ld1_vi64:
+        mov eax, r12d
+        shr eax, 14
+        and eax, 1                          // u
+        cmp r10d, 3
+        jne .sls_vi64_ok
+        test eax, eax
+        jz .sls_unk
+    .sls_vi64_ok:
+        mov ecx, r12d
+        shr ecx, 13
+        and ecx, 1                          // ff
+        call _sls_ld1_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov esi, t.ARR_D
+        jmp .sls_emit_vi
+
+    // =========================================================================
+    // 0xA4/0xA5: LD1RQ*, LD1RO*, LDNT1*, LD2/3/4[B/H/W/D/Q], LD1W/D {Zt.q}
+    // =========================================================================
+    .sls_a4:
+        test r9d, r9d
+        jz .sls_a4_rqro_reg
+        cmp r9d, 1
+        je .sls_a4_rqro_imm
+        cmp r9d, 4
+        je .sls_a4_q_reg
+        cmp r9d, 6
+        je .sls_a4_multi_reg
+        cmp r9d, 7
+        je .sls_a4_multi_imm
+        jmp .sls_unk
+
+    .sls_a4_rqro_reg:
+        // bit 22 must be 0, Rm != 31
+        test r12d, 0x00400000
+        jnz .sls_unk
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        cmp eax, 31
+        je .sls_unk
+        lea ecx, [r10d + tbl.MN_LD1RQB]
+        test r12d, 0x00200000
+        jz .sls_a4_rq_m
+        lea ecx, [r10d + tbl.MN_LD1ROB]
+    .sls_a4_rq_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        lea esi, [r10d + t.ARR_B]
+        call _sls_add_z1_pgz
+        mov edx, r10d                       // lsl = msz
+        jmp .sls_emit_sreg
+
+    .sls_a4_rqro_imm:
+        // bit 22 must be 0
+        test r12d, 0x00400000
+        jnz .sls_unk
+        // Check bit 20 == 1 -> LD1W/D { Zt.q }, Pg/z, [Xn{, #simm4, mul vl}] (bit24==1, bit21==0)
+        test r12d, 0x00100000
+        jnz .sls_a4_ld1q_imm
+        // LD1RQ* (bit21==0, *16) / LD1RO* (bit21==1, *32)
+        lea ecx, [r10d + tbl.MN_LD1RQB]
+        mov edx, 4                          // shl 4 (*16)
+        test r12d, 0x00200000
+        jz .sls_a4_rqi_m
+        lea ecx, [r10d + tbl.MN_LD1ROB]
+        mov edx, 5                          // shl 5 (*32)
+    .sls_a4_rqi_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        push rdx
+        lea esi, [r10d + t.ARR_B]
+        call _sls_add_z1_pgz
+        call _add_op
+        pop rcx                             // shift (4 or 5)
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 15
+        shl rax, 60
+        sar rax, 60
+        sal rax, cl
+        test rax, rax
+        jz .sls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX | t.OPF_SIGNED
+        xor eax, eax
+        ret
+
+    .sls_a4_ld1q_imm:
+        test r12d, 0x00200000
+        jnz .sls_unk
+        cmp r10d, 2
+        jb .sls_unk
+        mov ecx, tbl.MN_LD1W
+        cmp r10d, 2
+        je .sls_a4_l1qi_m
+        mov ecx, tbl.MN_LD1D
+    .sls_a4_l1qi_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        mov esi, t.ARR_Q
+        call _sls_add_z1_pgz
+        mov edx, 1
+        jmp .sls_emit_imm4_vl
+
+    .sls_a4_q_reg:
+        // bits[22:21] == 00 -> LD1W/D { Zt.q }, Pg/z, [Xn, Xm, lsl #2/3]
+        // bits[22:21] == 01 -> LD2Q/3Q/4Q (r10d in 1..3), [Xn, Xm, lsl #4]
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        cmp eax, 31
+        je .sls_unk
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3
+        test eax, eax
+        jz .sls_a4_l1qr
+        cmp eax, 1
+        jne .sls_unk
+        test r10d, r10d
+        jz .sls_unk
+        // r10d = 1(ld2q), 2(ld3q), 3(ld4q)
+        mov ecx, tbl.MN_LD2Q
+        cmp r10d, 1
+        je .sls_a4_lqr_go
+        mov ecx, tbl.MN_LD3Q
+        cmp r10d, 2
+        je .sls_a4_lqr_go
+        mov ecx, tbl.MN_LD4Q
+    .sls_a4_lqr_go:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        lea edx, [r10d + 1]                 // nreg = 2,3,4
+        mov esi, t.ARR_Q
+        call _sls_add_zn_pgz
+        mov edx, 4                          // lsl #4
+        jmp .sls_emit_sreg
+    .sls_a4_l1qr:
+        cmp r10d, 2
+        jb .sls_unk
+        mov ecx, tbl.MN_LD1W
+        mov edx, 2
+        cmp r10d, 2
+        je .sls_a4_l1qr_m
+        mov ecx, tbl.MN_LD1D
+        mov edx, 3
+    .sls_a4_l1qr_m:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        push rdx
+        mov esi, t.ARR_Q
+        call _sls_add_z1_pgz
+        pop rdx
+        jmp .sls_emit_sreg
+
+    .sls_a4_multi_reg:
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        cmp eax, 31
+        je .sls_unk
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3                          // 0=ldnt1, 1=ld2, 2=ld3, 3=ld4
+        call _sls_ldn_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        lea edx, [eax + 1]
+        lea esi, [r10d + t.ARR_B]
+        call _sls_add_zn_pgz
+        mov edx, r10d
+        jmp .sls_emit_sreg
+
+    .sls_a4_multi_imm:
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3                          // 0..3
+        test r12d, 0x00100000               // bit 20
+        jnz .sls_a4_lqi_chk
+        call _sls_ldn_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        lea edx, [eax + 1]                  // nreg = 1..4
+        push rdx
+        lea esi, [r10d + t.ARR_B]
+        call _sls_add_zn_pgz
+        pop rdx
+        jmp .sls_emit_imm4_vl
+    .sls_a4_lqi_chk:
+        // bit20==1, bits[22:21]==00, r10d in 1..3 -> LD2Q/3Q/4Q imm
+        test eax, eax
+        jnz .sls_unk
+        test r10d, r10d
+        jz .sls_unk
+        mov ecx, tbl.MN_LD2Q
+        cmp r10d, 1
+        je .sls_a4_lqi_go
+        mov ecx, tbl.MN_LD3Q
+        cmp r10d, 2
+        je .sls_a4_lqi_go
+        mov ecx, tbl.MN_LD4Q
+    .sls_a4_lqi_go:
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_READ
+        lea edx, [r10d + 1]                 // nreg = 2,3,4
+        push rdx
+        mov esi, t.ARR_Q
+        call _sls_add_zn_pgz
+        pop rdx
+        jmp .sls_emit_imm4_vl
+
+    // =========================================================================
+    // 0xE4/0xE5: STR P, ST1Q, STNT1*, ST2/3/4*, Scatter ST1*
+    // =========================================================================
+    .sls_e4:
+        // 1. STR Pt, [Xn, #imm9, mul vl]: (w & 0xFFC0E010) == 0xE5800000
+        mov eax, r12d
+        and eax, 0xFFC0E010
+        cmp eax, 0xE5800000
+        je .sls_str_p
+        test r9d, r9d
+        jz .sls_e4_stnq
+        cmp r9d, 1
+        je .sls_e4_stnt_g
+        cmp r9d, 3
+        je .sls_e4_multi_reg
+        cmp r9d, 7
+        je .sls_e4_multi_imm
+        cmp r9d, 4
+        je .sls_e4_scat_xw
+        cmp r9d, 6
+        je .sls_e4_scat_xw
+        cmp r9d, 5
+        je .sls_e4_scat_5
+        jmp .sls_unk
+
+    .sls_e4_stnq:
+        // 0xE4 only (bit24==0): bits[23:22] = 1(st2q), 2(st3q), 3(st4q); bit21=0(imm, bit20=0), bit21=1(reg, Rm!=31)
+        test r12d, 0x01000000
+        jnz .sls_unk
+        mov eax, r12d
+        shr eax, 22
+        and eax, 3                          // 1,2,3
+        test eax, eax
+        jz .sls_unk
+        mov ecx, tbl.MN_ST2Q
+        cmp eax, 1
+        je .sls_e4_sq_m
+        mov ecx, tbl.MN_ST3Q
+        cmp eax, 2
+        je .sls_e4_sq_m
+        mov ecx, tbl.MN_ST4Q
+    .sls_e4_sq_m:
+        lea edx, [eax + 1]                  // nreg = 2,3,4
+        test r12d, 0x00200000
+        jnz .sls_e4_sq_reg
+        test r12d, 0x00100000
+        jnz .sls_unk
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        push rdx
+        mov esi, t.ARR_Q
+        call _sls_add_zn_pg
+        pop rdx
+        jmp .sls_emit_imm4_vl
+    .sls_e4_sq_reg:
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        cmp eax, 31
+        je .sls_unk
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        mov esi, t.ARR_Q
+        call _sls_add_zn_pg
+        mov edx, 4
+        jmp .sls_emit_sreg
+
+    .sls_e4_stnt_g:
+        // ST1Q { Zt.q }, Pg, [Zn.d{, Xm}]: (w & 0xFFE0E000) == 0xE4202000
+        mov eax, r12d
+        and eax, 0xFFE0E000
+        cmp eax, 0xE4202000
+        je .sls_st1q
+        // STNT1[b/h/w/d] { Zt.s/d }, Pg, [Zn.s/d{, Xm}]: bit21 == 0
+        test r12d, 0x00200000
+        jnz .sls_unk
+        mov esi, t.ARR_D
+        test r12d, 0x00400000
+        jz .sls_e4_stnt_ok
+        cmp r10d, 3
+        je .sls_unk
+        mov esi, t.ARR_S
+    .sls_e4_stnt_ok:
+        lea ecx, [r10d + tbl.MN_STNT1B]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        push rsi
+        mov edx, 1
+        call _sls_add_zn_pg
+        pop rsi
+        jmp .sls_emit_vx
+    .sls_st1q:
+        mov word [rbx + t.A64Insn.mnemonic], tbl.MN_ST1Q
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        mov edx, 1
+        mov esi, t.ARR_Q
+        call _sls_add_zn_pg
+        mov esi, t.ARR_D
+        jmp .sls_emit_vx
+
+    .sls_e4_multi_reg:
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        cmp eax, 31
+        je .sls_unk
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3                          // 0=stnt1, 1=st2, 2=st3, 3=st4
+        call _sls_stn_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        lea edx, [eax + 1]
+        lea esi, [r10d + t.ARR_B]
+        call _sls_add_zn_pg
+        mov edx, r10d
+        jmp .sls_emit_sreg
+
+    .sls_e4_multi_imm:
+        test r12d, 0x00100000
+        jz .sls_unk                         // bit20==0 is contiguous st1 (handled in _dec_sve)
+        mov eax, r12d
+        shr eax, 21
+        and eax, 3                          // 0=stnt1, 1=st2, 2=st3, 3=st4
+        call _sls_stn_mnem
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        lea edx, [eax + 1]
+        push rdx
+        lea esi, [r10d + t.ARR_B]
+        call _sls_add_zn_pg
+        pop rdx
+        jmp .sls_emit_imm4_vl
+
+    .sls_e4_scat_xw:
+        // r9d = 4(uxtw) or 6(sxtw); bit22=0(.d) or 1(.s, msz!=3); bit21=sc (msz==0 && sc==1 invalid)
+        mov esi, t.ARR_D
+        test r12d, 0x00400000
+        jz .sls_e4_sxw_sc
+        cmp r10d, 3
+        je .sls_unk
+        mov esi, t.ARR_S
+    .sls_e4_sxw_sc:
+        mov edx, r12d
+        shr edx, 21
+        and edx, 1                          // sc
+        test r10d, r10d
+        jnz .sls_e4_sxw_go
+        test edx, edx
+        jnz .sls_unk
+    .sls_e4_sxw_go:
+        lea ecx, [r10d + tbl.MN_ST1B]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        push rdx
+        push rsi
+        mov edx, 1
+        call _sls_add_zn_pg
+        call _add_op
+        pop rsi
+        pop rdx                             // sc
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_IDX
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        mov eax, t.SH_UXTW
+        cmp r9d, 4
+        je .sls_e4_sxw_sh
+        mov eax, t.SH_SXTW
+    .sls_e4_sxw_sh:
+        mov byte [rdi + t.A64Operand.shift_type], al
+        test edx, edx
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_amt], r10b
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+
+    .sls_e4_scat_5:
+        // bit22==0: ST1 { Zt.d }, Pg, [Xn, Zm.d{, lsl #msz}] (sc=bit21; msz==0 && sc==1 invalid)
+        // bit22==1: ST1 { Zt.s/d }, Pg, [Zn.s/d{, #imm5<<msz}] (bit21=0->.s msz!=3, bit21=1->.d)
+        test r12d, 0x00400000
+        jnz .sls_e4_vi
+        mov edx, r12d
+        shr edx, 21
+        and edx, 1
+        test r10d, r10d
+        jnz .sls_e4_sl_go
+        test edx, edx
+        jnz .sls_unk
+    .sls_e4_sl_go:
+        lea ecx, [r10d + tbl.MN_ST1B]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        push rdx
+        mov edx, 1
+        mov esi, t.ARR_D
+        call _sls_add_zn_pg
+        call _add_op
+        pop rdx
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_IDX
+        mov byte [rdi + t.A64Operand.arr], t.ARR_D
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        test edx, edx
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], r10b
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+    .sls_e4_vi:
+        mov esi, t.ARR_D
+        test r12d, 0x00200000
+        jz .sls_e4_vi_go
+        cmp r10d, 3
+        je .sls_unk
+        mov esi, t.ARR_S
+    .sls_e4_vi_go:
+        lea ecx, [r10d + tbl.MN_ST1B]
+        mov word [rbx + t.A64Insn.mnemonic], cx
+        mov byte [rbx + t.A64Insn.mem_rw], t.ACC_WRITE
+        push rsi
+        mov edx, 1
+        call _sls_add_zn_pg
+        pop rsi
+        jmp .sls_emit_vi_mem
+
+    // =========================================================================
+    // Shared SVE LS Emitters
+    // =========================================================================
+    .sls_emit_gather_xw:
+        // esi=ARR_S/D, edx=sc(0/1), r10d=msz, bit22=xs(0=uxtw,1=sxtw)
+        push rdx
+        push rsi
+        call _sls_add_z1_pgz
+        call _add_op
+        pop rsi
+        pop rdx
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_IDX
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        mov eax, t.SH_UXTW
+        test r12d, 0x00400000
+        jz .sls_gxw_sh
+        mov eax, t.SH_SXTW
+    .sls_gxw_sh:
+        mov byte [rdi + t.A64Operand.shift_type], al
+        test edx, edx
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_amt], r10b
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+
+    .sls_emit_vi:
+        push rsi
+        call _sls_add_z1_pgz
+        pop rsi
+    .sls_emit_vi_mem:
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_BASE
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov cl, r10b
+        shl eax, cl
+        test eax, eax
+        jz .sls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        or byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX
+        xor eax, eax
+        ret
+
+    .sls_emit_vx:
+        // [Zn.<esi>{, Xm}] (omit Xm if Rm==31)
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_SVE_BASE
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        cmp eax, 31
+        je .sls_vx_z
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov byte [rdi + t.A64Operand.mem_index], al
+        xor eax, eax
+        ret
+    .sls_vx_z:
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        xor eax, eax
+        ret
+
+    .sls_emit_sreg:
+        // [Xn, Xm{, lsl #edx}]
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_REG
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_index], al
+        test edx, edx
+        jz .sls_ok
+        mov byte [rdi + t.A64Operand.shift_type], t.SH_LSL
+        mov byte [rdi + t.A64Operand.shift_amt], dl
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_EXT_SH
+        xor eax, eax
+        ret
+
+    .sls_emit_imm4_vl:
+        // [Xn{, #simm4*edx, mul vl}]
+        push rdx
+        call _add_op
+        pop rdx
+        mov byte [rdi + t.A64Operand.kind], t.OP_MEM
+        mov byte [rdi + t.A64Operand.mem_mode], t.MEM_OFFSET
+        mov eax, r12d
+        shr eax, 5
+        and eax, 31
+        mov byte [rdi + t.A64Operand.mem_base], al
+        mov eax, r12d
+        shr eax, 16
+        and eax, 15
+        shl rax, 60
+        sar rax, 60
+        imul rax, rdx
+        test rax, rax
+        jz .sls_ok
+        mov qword [rdi + t.A64Operand.imm], rax
+        mov byte [rdi + t.A64Operand.mem_flags], t.MEMF_HAS_IMM
+        mov word [rdi + t.A64Operand.flags], t.OPF_HEX | t.OPF_SIGNED | t.OPF_MUL_VL
+    .sls_ok:
+        xor eax, eax
+        ret
+    .sls_unk:
+        mov eax, t.A64_ERR_UNKNOWN
+        ret
+
+    // Helper: select LD1/LDFF1 signed/unsigned mnemonic: r10d=msz, eax=u(0=s,1=u), ecx=ff(0/1) -> ecx=MN_*
+    _sls_ld1_mnem:
+        test ecx, ecx
+        jnz .slm_ff
+        test eax, eax
+        jz .slm_s
+        lea ecx, [r10d + tbl.MN_LD1B]
+        ret
+    .slm_s:
+        lea ecx, [r10d + tbl.MN_LD1SB]
+        ret
+    .slm_ff:
+        test eax, eax
+        jz .slm_ffs
+        lea ecx, [r10d + tbl.MN_LDFF1B]
+        ret
+    .slm_ffs:
+        lea ecx, [r10d + tbl.MN_LDFF1SB]
+        ret
+
+    // Helper: select LDNT1/LD2/LD3/LD4 mnemonic: eax=0..3, r10d=msz -> ecx=MN_*
+    _sls_ldn_mnem:
+        test eax, eax
+        jz .sln_nt
+        cmp eax, 1
+        je .sln_2
+        cmp eax, 2
+        je .sln_3
+        lea ecx, [r10d + tbl.MN_LD4B]
+        ret
+    .sln_nt:
+        lea ecx, [r10d + tbl.MN_LDNT1B]
+        ret
+    .sln_2:
+        lea ecx, [r10d + tbl.MN_LD2B]
+        ret
+    .sln_3:
+        lea ecx, [r10d + tbl.MN_LD3B]
+        ret
+
+    // Helper: select STNT1/ST2/ST3/ST4 mnemonic: eax=0..3, r10d=msz -> ecx=MN_*
+    _sls_stn_mnem:
+        test eax, eax
+        jz .ssn_nt
+        cmp eax, 1
+        je .ssn_2
+        cmp eax, 2
+        je .ssn_3
+        lea ecx, [r10d + tbl.MN_ST4B]
+        ret
+    .ssn_nt:
+        lea ecx, [r10d + tbl.MN_STNT1B]
+        ret
+    .ssn_2:
+        lea ecx, [r10d + tbl.MN_ST2B]
+        ret
+    .ssn_3:
+        lea ecx, [r10d + tbl.MN_ST3B]
+        ret
+
+    // Helper: add prfop (bits[3:0]) and Pg (bits[12:10])
+    _sls_add_prf_pg:
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_PRFOP
+        mov word [rdi + t.A64Operand.flags], t.OPF_SVE_PRF
+        mov eax, r12d
+        and eax, 15
+        mov qword [rdi + t.A64Operand.imm], rax
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
+        ret
+
+    // Helper: add { Zt.<esi> }, Pg/z
+    _sls_add_z1_pgz:
+        mov edx, 1
+    // Helper: add { Zt.<esi> .. (edx regs) }, Pg/z
+    _sls_add_zn_pgz:
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLIST
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov byte [rdi + t.A64Operand.lane], dl
+        mov word [rdi + t.A64Operand.flags], t.OPF_VLIST_RANGE
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], t.ARR_P_Z
+        ret
+
+    // Helper: add { Zt.<esi> .. (edx regs) }, Pg (no /z)
+    _sls_add_zn_pg:
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_VLIST
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_Z
+        mov eax, r12d
+        and eax, 31
+        mov byte [rdi + t.A64Operand.reg_id], al
+        mov byte [rdi + t.A64Operand.arr], sil
+        mov byte [rdi + t.A64Operand.lane], dl
+        mov word [rdi + t.A64Operand.flags], t.OPF_VLIST_RANGE
+        call _add_op
+        mov byte [rdi + t.A64Operand.kind], t.OP_REG
+        mov byte [rdi + t.A64Operand.reg_class], t.RC_P
+        mov eax, r12d
+        shr eax, 10
+        and eax, 7
+        mov byte [rdi + t.A64Operand.reg_id], al
         ret
 
     // =========================================================================

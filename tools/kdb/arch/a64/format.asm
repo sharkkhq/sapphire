@@ -279,6 +279,10 @@ if_arch x86_64
         je .fr_p
         cmp ebx, t.RC_ZA
         je .fr_za
+        cmp ebx, t.RC_PN
+        je .fr_pn
+        cmp ebx, t.RC_ZT0
+        je .fr_zt0
         jmp .fr_done
 
     .fr_x:
@@ -369,9 +373,9 @@ if_arch x86_64
         call _fmt_u64_dec
         mov rax, qword [rsp + 8]    // arr
         test eax, eax
-        jz .fr_done
+        jz .fr_v_lane
         cmp eax, t.ARR_Q
-        ja .fr_done
+        ja .fr_v_lane
         push rax
         mov al, '.'
         call _fmt_ch
@@ -380,11 +384,28 @@ if_arch x86_64
         lea rsi, [rel tbl.tbl_arr_names]
         add rsi, rax
         call _fmt_cstr
+        jmp .fr_v_lane
+
+    .fr_pn:
+        mov al, 'p'
+        call _fmt_ch
+        mov al, 'n'
+        call _fmt_ch
+        jmp .fr_p_num
+
+    .fr_zt0:
+        mov al, 'z'
+        call _fmt_ch
+        mov al, 't'
+        call _fmt_ch
+        mov al, '0'
+        call _fmt_ch
         jmp .fr_done
 
     .fr_p:
         mov al, 'p'
         call _fmt_ch
+    .fr_p_num:
         mov eax, ebp
         call _fmt_u64_dec
         mov rax, qword [rsp + 8]    // arr
@@ -747,8 +768,13 @@ if_arch x86_64
         mov al, '['
         call _fmt_ch
         mov eax, t.RC_XSP
-        movzx ecx, byte [rbx + t.A64Operand.mem_base]
         xor edx, edx
+        test byte [rbx + t.A64Operand.mem_flags], t.MEMF_SVE_BASE
+        jz .fo_mem_bgo
+        mov eax, t.RC_Z
+        movzx edx, byte [rbx + t.A64Operand.arr]
+    .fo_mem_bgo:
+        movzx ecx, byte [rbx + t.A64Operand.mem_base]
         mov r8d, t.LANE_NONE
         call _fmt_reg
         cmp ebp, t.MEM_POST
@@ -902,6 +928,8 @@ if_arch x86_64
         mov rax, qword [rbx + t.A64Operand.imm]
         test word [rbx + t.A64Operand.flags], t.OPF_RPRFM
         jnz .fo_rprf
+        test word [rbx + t.A64Operand.flags], t.OPF_SVE_PRF
+        jnz .fo_sve_prf
         and eax, 31
         mov r8d, eax
         imul eax, eax, 12
@@ -909,6 +937,22 @@ if_arch x86_64
         add rsi, rax
         cmp byte [rsi], 0
         je .fo_prf_imm
+        call _fmt_cstr
+        jmp .fo_done
+    .fo_sve_prf:
+        and eax, 15
+        mov r8d, eax
+        cmp eax, 5
+        jbe .fo_sve_prf_ok
+        cmp eax, 8
+        jb .fo_prf_imm
+        cmp eax, 13
+        ja .fo_prf_imm
+        add eax, 8                          // map 8..13 -> 16..21 (pstl1keep..pstl3strm)
+    .fo_sve_prf_ok:
+        imul eax, eax, 12
+        lea rsi, [rel tbl.tbl_prfop_names]
+        add rsi, rax
         call _fmt_cstr
         jmp .fo_done
     .fo_rprf:
@@ -946,6 +990,36 @@ if_arch x86_64
         lea rsi, [rel _fmt_s_vl_op]
         call _fmt_cstr
         movzx ebp, byte [rbx + t.A64Operand.lane]   // count 1..4
+        test word [rbx + t.A64Operand.flags], t.OPF_VLIST_RANGE
+        jz .fo_vl_norange
+        cmp ebp, 3
+        jb .fo_vl_norange
+        // Dash range only if no wrap past z31 (reg_id + count <= 32)
+        movzx eax, byte [rbx + t.A64Operand.reg_id]
+        add eax, ebp
+        cmp eax, 32
+        ja .fo_vl_norange
+        // Dash range: { zN.t - zM.t }
+        movzx eax, byte [rbx + t.A64Operand.reg_class]
+        movzx ecx, byte [rbx + t.A64Operand.reg_id]
+        movzx edx, byte [rbx + t.A64Operand.arr]
+        mov r8d, t.LANE_NONE
+        call _fmt_reg
+        mov al, ' '
+        call _fmt_ch
+        mov al, '-'
+        call _fmt_ch
+        mov al, ' '
+        call _fmt_ch
+        movzx eax, byte [rbx + t.A64Operand.reg_class]
+        movzx ecx, byte [rbx + t.A64Operand.reg_id]
+        lea ecx, [ecx + ebp - 1]
+        and ecx, 31
+        movzx edx, byte [rbx + t.A64Operand.arr]
+        mov r8d, t.LANE_NONE
+        call _fmt_reg
+        jmp .fo_vl_end
+    .fo_vl_norange:
         xor r11d, r11d
     .fo_vl_lp:
         cmp r11d, ebp
@@ -958,10 +1032,15 @@ if_arch x86_64
         pop r11
     .fo_vl_nocomma:
         push r11
-        movzx eax, byte [rbx + t.A64Operand.reg_class]
+        mov eax, r11d
+        test word [rbx + t.A64Operand.flags], t.OPF_VLIST_STRIDE
+        jz .fo_vl_step1
+        imul eax, dword [rbx + t.A64Operand.aux]
+    .fo_vl_step1:
         movzx ecx, byte [rbx + t.A64Operand.reg_id]
-        add ecx, r11d
+        add ecx, eax
         and ecx, 31
+        movzx eax, byte [rbx + t.A64Operand.reg_class]
         movzx edx, byte [rbx + t.A64Operand.arr]
         mov r8d, t.LANE_NONE
         call _fmt_reg
