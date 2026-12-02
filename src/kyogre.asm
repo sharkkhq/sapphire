@@ -249,8 +249,12 @@ struct State
     kdbg_shader_len: u64
     kdbg_shader_cap: u64
     kdbg_flc:        u64
+    dep_path:        u64
+    dep_list:        u64
+    dep_len:         u64
+    dep_cap:         u64
 end
-assert State.SIZE == 904
+assert State.SIZE == 936
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -303,6 +307,10 @@ ST_SYM_HT          = State.sym_ht
 ST_LOC_HT          = State.loc_ht
 ST_MAP_PATH        = State.map_path
 ST_LIST_PATH       = State.list_path
+ST_DEP_PATH        = State.dep_path
+ST_DEP_LIST        = State.dep_list
+ST_DEP_LEN         = State.dep_len
+ST_DEP_CAP         = State.dep_cap
 ST_ACT_FRAME       = State.act_frame
 ST_EVAL_FRAME      = State.eval_frame
 ST_NEXT_FRAME      = State.next_frame
@@ -1077,6 +1085,11 @@ _start:
     cbnz x0, .as_opt_kdbg
 
     mov x0, x24
+    adr x1, str_depfile
+    bl sys.streq
+    cbnz x0, .as_opt_depfile
+
+    mov x0, x24
     adr x1, str_pmap
     bl sys.streq
     cbnz x0, .as_opt_pmap
@@ -1205,6 +1218,14 @@ _start:
     str x0, [x28, ST_KDBG_PATH]
     b .as_next
 
+.as_opt_depfile:
+    add x23, x23, 1
+    cmp x23, x19
+    b.ge .bad_opt
+    ldr x0, [x20, x23, lsl 3]
+    str x0, [x28, ST_DEP_PATH]
+    b .as_next
+
 .as_opt_pmap:
     add x23, x23, 1
     cmp x23, x19
@@ -1295,8 +1316,15 @@ _start:
 .as_chk_map:
     // Optional --map <file> output
     ldr x0, [x28, ST_MAP_PATH]
-    cbz x0, .as_ok_exit
+    cbz x0, .as_chk_dep
     bl core_emit.write_map_file
+    cbnz x0, .write_err
+.as_chk_dep:
+    // Optional --depfile <file> Makefile dependency output
+    ldr x0, [x28, ST_DEP_PATH]
+    cbz x0, .as_ok_exit
+    mov x1, x22
+    bl core_emit.write_depfile
     cbnz x0, .write_err
 .as_ok_exit:
     mov x0, 0
@@ -2038,6 +2066,7 @@ str_o:           byte "-o", 0
 str_map:         byte "--map", 0
 str_list:        byte "--list", 0
 str_kdbg:        byte "--kdbg", 0
+str_depfile:     byte "--depfile", 0
 str_pmap:        byte "--path-prefix-map", 0
 str_expand:      byte "--expand", 0
 str_gc:          byte "--gc", 0
@@ -2056,7 +2085,7 @@ str_arm64:       byte "arm64", 0
 msg_usage:
     byte "Kyogre Assembly Toolchain\n"
     byte "Usage:\n"
-    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--kdbg <file>] [--path-prefix-map OLD=NEW]... <input.asm> [-o <output.bin>]\n"
+    byte "  kyogre as|asm [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--raw] [--gc] [--expand] [--format raw|elf64-obj] [--map <file>] [--list <file>] [--kdbg <file>] [--depfile <file>] [--path-prefix-map OLD=NEW]... <input.asm> [-o <output.bin>]\n"
     byte "  kyogre dis [--arch x86|aarch64] [--bits 16|32|64] [--org <addr>] [--source] <input.bin> [-o <output.asm>]\n"
     byte "  kyogre advise [--arch x86|aarch64] [--abi <profile>] [--gpu <target>] [-I <dir>]... [-D <NAME[=VAL]>]... [--gc] [--contracts] [--strict] [--explain] [--intent] [--hide <rule>]... <input.asm>\n", 0
 msg_oom:        byte "fatal: mmap failed\n", 0

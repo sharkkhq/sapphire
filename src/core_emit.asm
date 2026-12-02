@@ -2130,6 +2130,101 @@ write_map_file:
 .wm_s_0x:   byte "0x", 0
 
 align 4
+// ---- Makefile Dependency File (`--depfile <file>`) ----
+// out_dep_escaped(x0=cstr) — emits path with Make-special characters escaped
+out_dep_escaped:
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    mov x19, x0
+.ode_lp:
+    ldrb w0, [x19], 1
+    cbz w0, .ode_ret
+    cmp w0, ' '
+    b.eq .ode_bs
+    cmp w0, '#'
+    b.eq .ode_bs
+    cmp w0, '$'
+    b.eq .ode_dlr
+    bl sys.out_push_byte
+    b .ode_lp
+.ode_bs:
+    str x0, [sp, -16]!
+    mov w0, '\\'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_push_byte
+    b .ode_lp
+.ode_dlr:
+    mov w0, '$'
+    bl sys.out_push_byte
+    mov w0, '$'
+    bl sys.out_push_byte
+    b .ode_lp
+.ode_ret:
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// write_depfile(x0=dep_path, x1=out_path) -> x0=0 on success, -1 on error
+write_depfile:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
+
+    mov x19, x0                         // dep_path
+    mov x20, x1                         // out_path
+    str xzr, [x28, kyogre.ST_OUT_LEN]   // reuse ST_OUT_BUF for depfile text
+
+    // Emit "<out_path>:"
+    mov x0, x20
+    bl out_dep_escaped
+    mov w0, ':'
+    bl sys.out_push_byte
+
+    // Emit " <dep>" for each recorded input file
+    ldr x21, [x28, kyogre.ST_DEP_LIST]
+    ldr x22, [x28, kyogre.ST_DEP_LEN]
+    mov x23, 0
+.wd_lp1:
+    cmp x23, x22
+    b.ge .wd_nl1
+    mov w0, ' '
+    bl sys.out_push_byte
+    ldr x0, [x21, x23, lsl 3]
+    bl out_dep_escaped
+    add x23, x23, 1
+    b .wd_lp1
+.wd_nl1:
+    mov w0, '\n'
+    bl sys.out_push_byte
+
+    // Emit empty phony rules "<dep>:\n" (like gcc -MP) so deleted/renamed deps don't break make
+    mov x23, 0
+.wd_lp2:
+    cmp x23, x22
+    b.ge .wd_write
+    ldr x0, [x21, x23, lsl 3]
+    bl out_dep_escaped
+    mov w0, ':'
+    bl sys.out_push_byte
+    mov w0, '\n'
+    bl sys.out_push_byte
+    add x23, x23, 1
+    b .wd_lp2
+
+.wd_write:
+    mov x0, x19
+    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
+    bl sys.write_file
+
+    ldr x23, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+align 4
 // ---- Expanded Assembly Listing (`--list <file>`) ----
 // out_origin(x0=mod_idx, x1=reg_idx) — emits "<mod>" or "<mod>.<reg>"
 out_origin:

@@ -296,4 +296,38 @@ if "$KY" as --arch aarch64 --raw "$TMP/s5/leak_main.asm" -o "$TMP/s5/out.bin" 2>
     exit 1
 fi
 echo "PASS: all negative ambiguity and lexical-scoping checks passed"
+
+echo "=== 6. --depfile Makefile dependency generation (import, include, incbin, dedup, byte-identity) ==="
+mkdir -p "$TMP/s6/sub"
+printf '\xde\xad\xbe\xef' > "$TMP/s6/sub/blob.bin"
+cat > "$TMP/s6/sub/leaf.asm" <<'EOF'
+LEAF_K = 7
+EOF
+cat > "$TMP/s6/inc_hdr.asm" <<'EOF'
+INC_K = 11
+EOF
+cat > "$TMP/s6/mid.asm" <<'EOF'
+import "sub/../sub/leaf.asm" as lf2
+MID_K = lf2.LEAF_K + 1
+EOF
+cat > "$TMP/s6/main.asm" <<'EOF'
+import "sub/leaf.asm" as lf
+import "mid.asm" as md
+include "inc_hdr.asm"
+    mov x0, lf.LEAF_K + md.MID_K + inc_hdr.INC_K
+    ret
+    incbin "sub/blob.bin"
+EOF
+"$KY" as --arch aarch64 --raw "$TMP/s6/main.asm" -o "$TMP/s6/out_nodep.bin"
+"$KY" as --arch aarch64 --raw --depfile "$TMP/s6/out.d" "$TMP/s6/main.asm" -o "$TMP/s6/out.bin"
+cmp -s "$TMP/s6/out_nodep.bin" "$TMP/s6/out.bin" || { echo "FAIL: --depfile changed output bytes"; exit 1; }
+DEP_LINE="$(head -n 1 "$TMP/s6/out.d")"
+for expect in "$TMP/s6/out.bin:" "$TMP/s6/main.asm" "$TMP/s6/sub/leaf.asm" "$TMP/s6/inc_hdr.asm" "$TMP/s6/sub/blob.bin"; do
+    echo "$DEP_LINE" | grep -qF "$expect" || { echo "FAIL: depfile missing $expect: $DEP_LINE"; exit 1; }
+done
+# Deduplication: sub/leaf.asm imported twice (once via sub/../sub/leaf.asm) must appear only once in dep line
+test "$(echo "$DEP_LINE" | grep -o 'sub/leaf\.asm' | wc -l)" -eq 1 || { echo "FAIL: duplicate dep in $DEP_LINE"; exit 1; }
+# Phony target lines (-MP style) must exist for each dep
+grep -qxF "$TMP/s6/sub/blob.bin:" "$TMP/s6/out.d" || { echo "FAIL: missing phony target for incbin dep"; exit 1; }
+echo "PASS: --depfile verified (import, include, incbin, dedup, -MP phony targets, byte-identity)"
 echo "ALL IMPORT ALIAS TESTS PASSED!"
