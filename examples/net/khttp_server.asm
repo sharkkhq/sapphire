@@ -531,7 +531,7 @@ _start:
     mov r14, rax                    // epfd
 
     mov dword [rel g_ev_add + sys.EpollEvent.events], sys.EPOLLIN
-    mov qword [rel g_ev_add + sys.EpollEvent.data], 0xffffffff
+    mov qword [rel g_ev_add + sys.EpollEvent.data], -1
     mov rdi, r14
     mov esi, sys.EPOLL_CTL_ADD
     mov edx, r13d
@@ -572,7 +572,7 @@ _start:
     lea r8, [rel g_events]
     add r8, rcx
     mov r9, [r8 + sys.EpollEvent.data]
-    cmp r9, 0xffffffff
+    cmp r9, -1
     jne .client_ev
 
     // Accept new client (non-blocking)
