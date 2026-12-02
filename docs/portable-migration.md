@@ -381,3 +381,46 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 - **Module totals:** `shir.text` `1,180 B` → `1,508 B` (`+328 B` A64; `1,452 B` x64; 6 pure tail-call leaves at `0 B` delta); `ir3.text` `8,500 B` → `10,300 B` (`+1,800 B` A64; `10,645 B` x64; 4 constant-encoder leaves at `0 B` delta).
 - **Self-compile time (5-run median, `./kyogre as --abi aapcs64 src/kyogre.asm`):** `0.4195 s` → `0.4239 s` (`+4.4 ms`, `+1.0%`, within run-to-run noise).
 - **Test note:** Updated stale contract counts in `tests/test_gpu.sh` (`48` → `52` for `shader_ir + ir3` and `136` → `140` for `adreno_compute_ppm.asm`, reflecting 4 provenance/reg contracts added prior to WP4) and switched `shir.text`/`ir3.text` emitters in `tests/test_gpu.sh` and `Makefile` (`kyogre_fuzz`) from `--arch aarch64` to `--abi aapcs64`.
+
+---
+
+## WP2 Results (`src/ieee.asm` + `src/lexer.asm`)
+
+**Baseline (commit `08743ce`, post-WP1):**
+- `./kyogre` (`--abi aapcs64`): **438,136 bytes**
+- 5-run median self-compile wall time (`./kyogre as --abi aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4351 s** (`[0.4389, 0.4373, 0.4351, 0.4338, 0.4270]`)
+- Lexer throughput benchmark (10× `lexer.lex_source` on `src/a64_simd.asm`, 246,035 B × 10 = 2.35 MiB, `aapcs64` emulated): **0.0703 s** (`[0.0699, 0.0678, 0.0705, 0.0703, 0.0715]`, **33.4 MiB/s**)
+
+**Post-WP2:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **439,088 bytes** (**+952 B / +0.22%**; 85.2 KiB headroom under the 512 KiB ceiling)
+- 5-run median self-compile wall time: **0.4378 s** (`[0.4356, 0.4359, 0.4378, 0.4386, 0.4412]`, **+0.0027 s / +0.6%**)
+- Lexer throughput benchmark (same 2.35 MiB input):
+  - `aapcs64` portable (emulated): **0.0663 s** (`[0.0662, 0.0687, 0.0663, 0.0663, 0.0682]`, **35.4 MiB/s**, **-5.7% faster** than native AArch64 reference by eliminating per-token `bl .push_tok` and per-character `str/ldr [sp]` spills around `sys.is_ident_char`)
+  - `sysv_x64` portable (native): **0.0088 s** (`[0.0087, 0.0088, 0.0089, 0.0090, 0.0085]`, **266.6 MiB/s**)
+- Contracts: **18/18** converted routines (`14` in `src/ieee.asm` + `4` in `src/lexer.asm`) pass `kyogre advise --abi <profile> --contracts --strict` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64` (`src/kyogre.asm` total: 130/130 PROVEN, 0 findings).
+- Differential execution: all 18 routines have `.spec` files in `tests/difftest/specs/` (138 total vectors) passing both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved original AArch64 in `tests/difftest/ref/ieee_a64.asm` and `tests/difftest/ref/lexer_a64.asm`) modes.
+- Native arms (7 routines, 10 sites total): `bi_bitlen` (`clz`/`bsr`), `bi_shl` (2× variable shift), `bi_mul_add` (64×64→128 `mul`+`umulh` + carry chain), `u64_to_fp_bits` (`clz` + variable left shift), `out_fp_imm8` (variable right shift + 2× `udiv`/`div`), `hex_val` (`if_abi sysv_x64` `mov @res:32, @chr:32` avoiding redundant move on AArch64), `lex_source` (128-bit `u128*10+digit` `umulh`+carry chain, plus 2× `if_abi sysv_x64` `mov @a0, @r0` before `ieee.parse_float_bits`). `bi_sub` and `pack_ratio` needed **zero** native arms (borrow via unsigned `<u`, precision `P ∈ {24, 53}` via constant shifts).
+
+### Per-Routine AArch64 Byte Deltas (18 Routines: +956 B total)
+
+| Routine | Class | Native Arms | Base (B) | WP2 (B) | Delta (B) | Vectors |
+|---|---|---|---:|---:|---:|---:|
+| `lexer.tok_ptr` | (b) | none | 12 | 20 | +8 | 4 |
+| `lexer.hex_val` | (b) | 1 (`if_abi sysv_x64` ret move) | 64 | 80 | +16 | 12 |
+| `lexer.parse_escape` | (c) | none | 476 | 516 | +40 | 12 |
+| `lexer.lex_source` | (d) | 1 (`u128*10+d` `umulh`+carry) + 2 (`if_abi` `a0=r0`) | 4,220 | 4,504 | +284 | 13 |
+| `ieee.bi_zero` | (a) | none | 24 | 28 | +4 | 3 |
+| `ieee.bi_is_zero` | (a) | none | 40 | 40 | 0 | 4 |
+| `ieee.bi_bitlen` | (d) | 1 (`clz`/`bsr`) | 56 | 64 | +8 | 6 |
+| `ieee.bi_cmp` | (b) | none | 64 | 68 | +4 | 6 |
+| `ieee.bi_sub` | (b) | none (portable `<u` borrow) | 56 | 76 | +20 | 5 |
+| `ieee.bi_shl1` | (a) | none | 48 | 52 | +4 | 4 |
+| `ieee.bi_shl` | (d) | 2 (variable shifts) | 144 | 172 | +28 | 6 |
+| `ieee.bi_mul_add` | (d) | 1 (`mul`/`umulh` + carry) | 48 | 48 | 0 | 5 |
+| `ieee.bi_mul_pow10` | (b) | none | 100 | 92 | -8 | 5 |
+| `ieee.pack_ratio` | (c) | none (`P ∈ {24,53}` const shifts) | 540 | 648 | +108 | 10 |
+| `ieee.parse_float_bits` | (c) | none | 984 | 1,200 | +216 | 18 |
+| `ieee.u64_to_fp_bits` | (d) | 1 (`clz` + variable shift) | 216 | 312 | +96 | 11 |
+| `ieee.encode_fp_imm8` | (b) | none | 96 | 164 | +68 | 9 |
+| `ieee.out_fp_imm8` | (d) | 2 (var shift + `udiv`/`div`) | 228 | 288 | +60 | 5 |
+| **Total (18 routines)** | | **10 sites** | **7,416** | **8,372** | **+956** | **138** |
