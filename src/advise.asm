@@ -1,10 +1,12 @@
-// Kyogre Advisor Backend (written in AArch64 assembly)
+// Kyogre Advisor Backend (portable assembly)
 // Implements:
 //   - Machine-checkable routine contracts (AArch64 & x86-64: GP, FP/SIMD, flags, stack_max, stack_net, noreturn)
 //   - Explicit CPU feature tier verification (direct + transitive cross-region)
 //   - Core proven optimization rules (zero-branch, branch-to-next, redundant-move,
 //     zero-idiom, smaller-immediate, test-immediate-zero, multiply-add, address-arithmetic)
 //   - Comment suppression (`// advise:ignore <rule>`) and CLI `--hide <rule>` / `--contracts` / `--explain`
+
+AO_SIZE2 = 2 * a64_enc.AO_SIZE
 
 // ---- Flag Bitmasks ----
 XF_CF  = 1
@@ -24,7 +26,7 @@ AF_ALL = 15
 XREG_ALL = 0xFFFF
 AREG_ALL = 0xFFFFFFFF
 
-// ---- Per-Statement CFG Record (80 bytes) ----
+// ---- Per-Statement CFG Record (88 bytes) ----
 CF_SUCC0     = 0
 CF_SUCC1     = 8
 CF_INBR      = 16
@@ -44,7 +46,7 @@ CFM_COND     = 4
 CFM_CALL     = 8
 CFM_RET      = 16
 
-// ---- ContractState Layout (560 bytes) ----
+// ---- ContractState Layout (864 bytes) ----
 CS_VISITED = 0
 CS_SDEPTH  = 8
 CS_MREGS   = 16
@@ -72,7 +74,7 @@ FD_EVS  = 48
 FD_CS   = 56
 FD_SIZE = 64
 
-// ---- AdviseCtx Layout (80 bytes, passed in x27 or stored on stack) ----
+// ---- AdviseCtx Layout (80 bytes) ----
 AC_ORIG_BIN   = 0
 AC_SYM2STMT   = 8
 AC_CFG        = 16
@@ -86,374 +88,772 @@ AC_CT_UNPROV  = 72
 AC_SIZE       = 80
 
 // ============================================================================
+// Portable Contracts (38 self-contained routines; eval_pure_i64, eval_pure_u32
+// and run_advise call uncontracted expr.eval / advise_contracts.check_contracts
+// and are proven standalone against contracted stubs on both ABIs)
+// ============================================================================
+
+contract sb_begin
+    inputs    state
+    outputs   abi.ret0
+    clobbers  none
+    stack_max 0
+    stack_net 0
+end
+
+contract sb_ch
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg1, abi.arg2, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract sb_cstr
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract sb_u64
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract sb_i64
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 144
+    stack_net 0
+end
+
+contract sb_end
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract str_has_prefix
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract is_rule_hidden
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract comment_ignores_rule
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract is_suppressed_at
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 256
+    stack_net 0
+end
+
+contract x64_reg64_name
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x64_reg32_name
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x64_reg16_name
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x64_reg8_name
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x64_reg_name
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract sb_a64_reg
+    inputs    abi.arg0, abi.arg1, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract sb_reg_mask
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract sb_target_expr
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract resolve_expr_to_label_sym
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 256
+    stack_net 0
+end
+
+contract push_finding_rec
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+
+if_arch aarch64
+contract push_finding
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6, x7
+    outputs   none
+    clobbers  abi.t0, abi.t1, x8, flags
+    stack_max 0
+    stack_net 0
+end
+elseif_arch x86
+contract push_finding
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   none
+    clobbers  abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+end
+
+contract x86_reg_bit
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract x86_op_read_regs
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract x86_cc_read_flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract a64_reg_bit
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract a64_op_read_regs
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract a64_cond_read_flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract analyze_a64_cfg_entry
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract analyze_x86_cfg_entry
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract build_cfg
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract find_single_entry_prev_insn
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract x86_insn_req_features
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract expand_cpu_features
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract first_missing_feat_name
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract stmt_direct_target_sym
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 320
+    stack_net 0
+end
+
+contract check_region_features
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 576
+    stack_net 0
+end
+
+contract cmp_cstr_lex
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract sort_findings
+    inputs    abi.arg0
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 256
+    stack_net 0
+end
+
+// ============================================================================
 // Arena String Builder Helpers (build null-terminated strings directly in arena)
 // ============================================================================
 
 align 4
-// sb_begin() -> x0 = start_ptr
+// sb_begin() -> ret0 = start_ptr
 sb_begin:
-    ldr x0, [x28, kyogre.ST_ARENA_CUR]
-    ret
+    do portable
+        let res @ abi.ret0
+        res = mem64[state + kyogre.ST_ARENA_CUR]
+        ret
+    end
 
-// sb_ch(w0=byte)
+// sb_ch(arg0=byte)
 sb_ch:
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
-    ldr x2, [x28, kyogre.ST_ARENA_END]
-    cmp x1, x2
-    b.ge .sbc_ret
-    strb w0, [x1], 1
-    str x1, [x28, kyogre.ST_ARENA_CUR]
-.sbc_ret:
-    ret
+    do portable
+        let chr @ abi.arg0, cur @ abi.arg1, lim @ abi.arg2
+        cur = mem64[state + kyogre.ST_ARENA_CUR]
+        lim = mem64[state + kyogre.ST_ARENA_END]
+        if cur <s lim then
+            mem8[cur] = chr
+            cur += 1
+            mem64[state + kyogre.ST_ARENA_CUR] = cur
+        end
+        ret
+    end
 
-// sb_cstr(x0=str)
+// sb_cstr(arg0=str)
 sb_cstr:
-    cbz x0, .sbs_ret
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
-    ldr x2, [x28, kyogre.ST_ARENA_END]
-.sbs_lp:
-    ldrb w3, [x0], 1
-    cbz w3, .sbs_done
-    cmp x1, x2
-    b.ge .sbs_done
-    strb w3, [x1], 1
-    b .sbs_lp
-.sbs_done:
-    str x1, [x28, kyogre.ST_ARENA_CUR]
-.sbs_ret:
-    ret
+    do portable
+        let s @ abi.arg0, cur @ abi.arg1, lim @ abi.arg2, chr @ abi.arg3
+        if s ~= 0 then
+            cur = mem64[state + kyogre.ST_ARENA_CUR]
+            lim = mem64[state + kyogre.ST_ARENA_END]
+            chr = mem8[s]
+            while chr ~= 0 do
+                if cur >=s lim then
+                    break
+                end
+                mem8[cur] = chr
+                cur += 1
+                s += 1
+                chr = mem8[s]
+            end
+            mem64[state + kyogre.ST_ARENA_CUR] = cur
+        end
+        ret
+    end
 
-// sb_u64(x0=val)
+// sb_u64(arg0=val)
 sb_u64:
-    stp x29, x30, [sp, -48]!
-    add x2, sp, 44
-    mov x3, 0
-    mov x4, 10
-    cbnz x0, .sbu_lp
-    mov w0, '0'
-    bl sb_ch
-    ldp x29, x30, [sp], 48
-    ret
-.sbu_lp:
-    cbz x0, .sbu_emit
-    udiv x5, x0, x4
-    msub x6, x5, x4, x0
-    add w6, w6, '0'
-    sub x2, x2, 1
-    strb w6, [x2]
-    add x3, x3, 1
-    mov x0, x5
-    b .sbu_lp
-.sbu_emit:
-    cbz x3, .sbu_ret
-    ldrb w0, [x2], 1
-    stp x2, x3, [sp, 16]
-    bl sb_ch
-    ldp x2, x3, [sp, 16]
-    sub x3, x3, 1
-    b .sbu_emit
-.sbu_ret:
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let val @ abi.arg0, a0 @ abi.arg0
+        let ten @ abi.arg3
+        let q @ abi.t0, r @ abi.t1
+        let ptr @ abi.s0, cnt @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(buf: u8[32]), align 16
+            if val == 0 then
+                a0 = '0'
+                invoke sb_ch
+            else
+                addr_stack @ptr, frame.buf
+                ptr += 32
+                cnt = 0
+                ten = 10
+                while val ~= 0 do
+                    if_arch aarch64
+                        udiv @q, @val, @ten
+                        msub @r, @q, @ten, @val
+                    elseif_arch x86
+                        mov rax, @val
+                        xor edx, edx
+                        div @ten
+                        mov @q, rax
+                        mov @r, rdx
+                    end
+                    r += '0'
+                    ptr -= 1
+                    mem8[ptr] = r
+                    cnt += 1
+                    val = q
+                end
+                while cnt ~= 0 do
+                    a0 = mem8[ptr]
+                    ptr += 1
+                    invoke sb_ch
+                    cnt -= 1
+                end
+            end
+        end
+        ret
+    end
 
-// sb_i64(x0=signed val)
+// sb_i64(arg0=signed val)
 sb_i64:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    tbz x19, 63, .sbi_pos
-    mov w0, '-'
-    bl sb_ch
-    neg x19, x19
-.sbi_pos:
-    mov x0, x19
-    bl sb_u64
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0
+        let v @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            v = a0
+            if v <s 0 then
+                a0 = '-'
+                invoke sb_ch
+                v = -v
+            end
+            a0 = v
+            invoke sb_u64
+        end
+        ret
+    end
 
-// sb_end(x0=start_ptr) -> x0=start_ptr (terminates with 0 and 8-aligns arena_cur)
+// sb_end(arg0=start_ptr) -> ret0=start_ptr (terminates with 0 and 8-aligns arena_cur)
 sb_end:
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
-    ldr x2, [x28, kyogre.ST_ARENA_END]
-    cmp x1, x2
-    b.ge .sbe_al
-    strb wzr, [x1], 1
-.sbe_al:
-    add x1, x1, 7
-    and x1, x1, -8
-    str x1, [x28, kyogre.ST_ARENA_CUR]
-    ret
+    do portable
+        let start @ abi.arg0, res @ abi.ret0
+        let cur @ abi.arg1, lim @ abi.arg2, z @ abi.arg3
+        cur = mem64[state + kyogre.ST_ARENA_CUR]
+        lim = mem64[state + kyogre.ST_ARENA_END]
+        if cur <s lim then
+            z = 0
+            mem8[cur] = z
+            cur += 1
+        end
+        cur += 7
+        cur &= -8
+        mem64[state + kyogre.ST_ARENA_CUR] = cur
+        res := start
+        ret
+    end
 
 // ============================================================================
 // String & Prefix Utilities
 // ============================================================================
 
 align 4
-// str_has_prefix(x0=str, x1=prefix) -> x0=1/0
+// str_has_prefix(arg0=str, arg1=prefix) -> ret0=1/0
 str_has_prefix:
-.shp_lp:
-    ldrb w2, [x1], 1
-    cbz w2, .shp_yes
-    ldrb w3, [x0], 1
-    cmp w2, w3
-    b.ne .shp_no
-    b .shp_lp
-.shp_yes:
-    mov x0, 1
-    ret
-.shp_no:
-    mov x0, 0
-    ret
+    do portable
+        let s @ abi.arg0, pfx @ abi.arg1
+        let c1 @ abi.arg2, c2 @ abi.arg3, res @ abi.ret0
+        c1 = mem8[pfx]
+        while c1 ~= 0 do
+            c2 = mem8[s]
+            if c1 ~= c2 then
+                res = 0
+                ret
+            end
+            pfx += 1
+            s += 1
+            c1 = mem8[pfx]
+        end
+        res = 1
+        ret
+    end
 
 // ============================================================================
 // Hiding & Comment Suppression
 // ============================================================================
 
 align 4
-// is_rule_hidden(x0=rule_id) -> x0=1/0
+// is_rule_hidden(arg0=rule_id) -> ret0=1/0
 is_rule_hidden:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    ldr x20, [x28, kyogre.ST_ADV_HIDES]
-    ldr x21, [x28, kyogre.ST_ADV_HIDE_LEN]
-    cbz x20, .irh_no
-    mov x22, 0
-.irh_lp:
-    cmp x22, x21
-    b.ge .irh_no
-    ldr x0, [x20, x22, lsl 3]
-    mov x1, x19
-    bl sys.streq
-    cbnz x0, .irh_yes
-    add x22, x22, 1
-    b .irh_lp
-.irh_yes:
-    mov x0, 1
-    b .irh_ret
-.irh_no:
-    mov x0, 0
-.irh_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let rule @ abi.s0, arr @ abi.s1, cnt @ abi.s2, idx @ abi.s3, found @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            rule = a0
+            found = 0
+            arr = mem64[state + kyogre.ST_ADV_HIDES]
+            cnt = mem64[state + kyogre.ST_ADV_HIDE_LEN]
+            if arr ~= 0 then
+                idx = 0
+                while idx <s cnt do
+                    a0 = mem64[arr + idx * 8]
+                    a1 = rule
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        found = 1
+                        break
+                    end
+                    idx += 1
+                end
+            end
+            r0 = found
+        end
+        ret
+    end
 
 align 4
-// comment_ignores_rule(x0=comment_text, x1=rule_id) -> x0=1/0
+// comment_ignores_rule(arg0=comment_text, arg1=rule_id) -> ret0=1/0
 comment_ignores_rule:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // p
-    mov x20, x1                 // rule_id
-    cbz x19, .cir_no
-    cbz x20, .cir_no
-    // Skip leading ws
-.cir_ws0:
-    ldrb w2, [x19]
-    cmp w2, ' '
-    b.eq .cir_ws0n
-    cmp w2, 9
-    b.eq .cir_ws0n
-    cmp w2, 13
-    b.ne .cir_pfx
-.cir_ws0n:
-    add x19, x19, 1
-    b .cir_ws0
-.cir_pfx:
-    mov x0, x19
-    adr x1, d_s_adv_ign
-    bl str_has_prefix
-    cbz x0, .cir_no
-    add x19, x19, 13
-    ldrb w2, [x19]
-    cmp w2, ' '
-    b.eq .cir_toks
-    cmp w2, 9
-    b.ne .cir_no
-.cir_toks:
-    mov x0, x20
-    bl sys.strlen
-    mov x21, x0                 // rlen
-.cir_tlp:
-    ldrb w2, [x19]
-    cbz w2, .cir_no
-    cmp w2, ' '
-    b.eq .cir_sk
-    cmp w2, 9
-    b.eq .cir_sk
-    cmp w2, ','
-    b.eq .cir_sk
-    cmp w2, 13
-    b.eq .cir_sk
-    cmp w2, 10
-    b.eq .cir_no
-    mov x22, x19                // tok start
-.cir_tw:
-    ldrb w2, [x19]
-    cbz w2, .cir_tchk
-    cmp w2, ' '
-    b.eq .cir_tchk
-    cmp w2, 9
-    b.eq .cir_tchk
-    cmp w2, ','
-    b.eq .cir_tchk
-    cmp w2, 13
-    b.eq .cir_tchk
-    cmp w2, 10
-    b.eq .cir_tchk
-    add x19, x19, 1
-    b .cir_tw
-.cir_tchk:
-    sub x3, x19, x22
-    cmp x3, x21
-    b.ne .cir_tlp
-    mov x4, 0
-.cir_cmp:
-    cmp x4, x21
-    b.ge .cir_yes
-    ldrb w5, [x22, x4]
-    ldrb w6, [x20, x4]
-    cmp w5, w6
-    b.ne .cir_tlp
-    add x4, x4, 1
-    b .cir_cmp
-.cir_sk:
-    add x19, x19, 1
-    b .cir_tlp
-.cir_yes:
-    mov x0, 1
-    b .cir_ret
-.cir_no:
-    mov x0, 0
-.cir_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let chr @ abi.arg2, k @ abi.arg3, c1 @ abi.arg4, c2 @ abi.arg5
+        let p @ abi.s0, rule @ abi.s1, rlen @ abi.s2, tok @ abi.s3, found @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            p = a0
+            rule = a1
+            found = 0
+            if p ~= 0 then
+                if rule ~= 0 then
+                    chr = mem8[p]
+                    while chr ~= 0 do
+                        if chr == ' ' then
+                            p += 1
+                        else
+                            if chr == 9 then
+                                p += 1
+                            else
+                                if chr == 13 then
+                                    p += 1
+                                else
+                                    break
+                                end
+                            end
+                        end
+                        chr = mem8[p]
+                    end
+                    a0 = p
+                    addr.near @a1, d_s_adv_ign
+                    invoke str_has_prefix
+                    if r0 ~= 0 then
+                        p += 13
+                        chr = mem8[p]
+                        if chr == ' ' then
+                            k = 1
+                        else
+                            if chr == 9 then
+                                k = 1
+                            else
+                                k = 0
+                            end
+                        end
+                        if k ~= 0 then
+                            a0 = rule
+                            invoke sys.strlen
+                            rlen = r0
+                            chr = mem8[p]
+                            while chr ~= 0 do
+                                if chr == 10 then
+                                    break
+                                end
+                                if chr == ' ' then
+                                    p += 1
+                                else
+                                    if chr == 9 then
+                                        p += 1
+                                    else
+                                        if chr == ',' then
+                                            p += 1
+                                        else
+                                            if chr == 13 then
+                                                p += 1
+                                            else
+                                                tok = p
+                                                while chr ~= 0 do
+                                                    if chr == ' ' then
+                                                        break
+                                                    end
+                                                    if chr == 9 then
+                                                        break
+                                                    end
+                                                    if chr == ',' then
+                                                        break
+                                                    end
+                                                    if chr == 13 then
+                                                        break
+                                                    end
+                                                    if chr == 10 then
+                                                        break
+                                                    end
+                                                    p += 1
+                                                    chr = mem8[p]
+                                                end
+                                                k = p
+                                                k -= tok
+                                                if k == rlen then
+                                                    k = 0
+                                                    while k <s rlen do
+                                                        c1 = mem8[tok + k]
+                                                        c2 = mem8[rule + k]
+                                                        if c1 ~= c2 then
+                                                            break
+                                                        end
+                                                        k += 1
+                                                    end
+                                                    if k == rlen then
+                                                        found = 1
+                                                        break
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                                chr = mem8[p]
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = found
+        end
+        ret
+    end
 d_s_adv_ign: byte "advise:ignore", 0
 
 align 4
-// is_suppressed_at(x0=file, x1=line, x2=rule_id) -> x0=1/0
+// is_suppressed_at(arg0=file, arg1=line, arg2=rule_id) -> ret0=1/0
 is_suppressed_at:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // file
-    mov x20, x1                 // line
-    mov x21, x2                 // rule_id
-    cbz x19, .isa_no
-    ldr x22, [x28, kyogre.ST_ADV_IGNORES]
-    ldr x23, [x28, kyogre.ST_ADV_IGNORE_LEN]
-    cbz x22, .isa_no
-    mov x24, 0
-.isa_lp:
-    cmp x24, x23
-    b.ge .isa_no
-    mov x3, kyogre.AI_IGN_SIZE
-    madd x4, x24, x3, x22
-    ldr x5, [x4, kyogre.AI_IGN_LINE]
-    cmp x5, x20
-    b.ne .isa_nx
-    ldr x0, [x4, kyogre.AI_IGN_FILE]
-    mov x1, x19
-    str x4, [sp, -16]!
-    bl sys.streq
-    ldr x4, [sp], 16
-    cbz x0, .isa_nx
-    ldr x0, [x4, kyogre.AI_IGN_TEXT]
-    mov x1, x21
-    bl comment_ignores_rule
-    cbnz x0, .isa_yes
-.isa_nx:
-    add x24, x24, 1
-    b .isa_lp
-.isa_yes:
-    mov x0, 1
-    b .isa_ret
-.isa_no:
-    mov x0, 0
-.isa_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let ent @ abi.arg3, t0 @ abi.t0
+        let file @ abi.s0, line @ abi.s1, rule @ abi.s2, idx @ abi.s3, cnt @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arr: u64, ent_sp: u64, found: u64), align 16
+            file = a0
+            line = a1
+            rule = a2
+            t0 = 0
+            mem64[stack + frame.found] = t0
+            if file ~= 0 then
+                t0 = mem64[state + kyogre.ST_ADV_IGNORES]
+                cnt = mem64[state + kyogre.ST_ADV_IGNORE_LEN]
+                if t0 ~= 0 then
+                    mem64[stack + frame.arr] = t0
+                    idx = 0
+                    while idx <s cnt do
+                        ent = idx
+                        t0 = kyogre.AI_IGN_SIZE
+                        ent *= t0
+                        t0 = mem64[stack + frame.arr]
+                        ent += t0
+                        t0 = mem64[ent + kyogre.AI_IGN_LINE]
+                        if t0 == line then
+                            mem64[stack + frame.ent_sp] = ent
+                            a0 = mem64[ent + kyogre.AI_IGN_FILE]
+                            a1 = file
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                ent = mem64[stack + frame.ent_sp]
+                                a0 = mem64[ent + kyogre.AI_IGN_TEXT]
+                                a1 = rule
+                                invoke comment_ignores_rule
+                                if r0 ~= 0 then
+                                    t0 = 1
+                                    mem64[stack + frame.found] = t0
+                                    break
+                                end
+                            end
+                        end
+                        idx += 1
+                    end
+                end
+            end
+            r0 = mem64[stack + frame.found]
+        end
+        ret
+    end
 
 // ============================================================================
 // Register Naming & Formatting Helpers
 // ============================================================================
 
 align 4
-// x64_reg64_name(x0=rnum) -> x0=cstr
+// x64_reg64_name(arg0=rnum) -> ret0=cstr
 x64_reg64_name:
-    cmp x0, 16
-    b.hs xr_unk
-    adr x1, x64_r64_tbl
-    ldr x0, [x1, x0, lsl 3]
-    ret
-xr_unk:
-    adr x0, s_qmark
-    ret
+    do portable
+        let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+        if rnum >=u 16 then
+            addr.near @res, s_qmark
+            ret
+        end
+        addr.near @tbl, x64_r64_tbl
+        res = mem64[tbl + rnum * 8]
+        ret
+    end
 
-// x64_reg32_name(x0=rnum) -> x0=cstr
+// x64_reg32_name(arg0=rnum) -> ret0=cstr
 x64_reg32_name:
-    cmp x0, 16
-    b.hs xr_unk
-    adr x1, x64_r32_tbl
-    ldr x0, [x1, x0, lsl 3]
-    ret
+    do portable
+        let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+        if rnum >=u 16 then
+            addr.near @res, s_qmark
+            ret
+        end
+        addr.near @tbl, x64_r32_tbl
+        res = mem64[tbl + rnum * 8]
+        ret
+    end
 
-// x64_reg16_name(x0=rnum) -> x0=cstr
+// x64_reg16_name(arg0=rnum) -> ret0=cstr
 x64_reg16_name:
-    cmp x0, 16
-    b.hs xr_unk
-    adr x1, x64_r16_tbl
-    ldr x0, [x1, x0, lsl 3]
-    ret
+    do portable
+        let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+        if rnum >=u 16 then
+            addr.near @res, s_qmark
+            ret
+        end
+        addr.near @tbl, x64_r16_tbl
+        res = mem64[tbl + rnum * 8]
+        ret
+    end
 
-// x64_reg8_name(x0=rnum) -> x0=cstr
+// x64_reg8_name(arg0=rnum) -> ret0=cstr
 x64_reg8_name:
-    cmp x0, 16
-    b.hs xr_unk
-    adr x1, x64_r8_tbl
-    ldr x0, [x1, x0, lsl 3]
-    ret
+    do portable
+        let rnum @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+        if rnum >=u 16 then
+            addr.near @res, s_qmark
+            ret
+        end
+        addr.near @tbl, x64_r8_tbl
+        res = mem64[tbl + rnum * 8]
+        ret
+    end
 
-// x64_reg_name(x0=cls, x1=num) -> x0=cstr
+// x64_reg_name(arg0=cls, arg1=num) -> ret0=cstr
 x64_reg_name:
-    cmp x0, x86_enc.XR_GP64
-    b.ne .xrn_32
-    mov x0, x1
-    b x64_reg64_name
-.xrn_32:
-    cmp x0, x86_enc.XR_GP32
-    b.ne .xrn_16
-    mov x0, x1
-    b x64_reg32_name
-.xrn_16:
-    cmp x0, x86_enc.XR_GP16
-    b.ne .xrn_8
-    mov x0, x1
-    b x64_reg16_name
-.xrn_8:
-    cmp x0, x86_enc.XR_GP8
-    b.ne .xrn_8h
-    mov x0, x1
-    b x64_reg8_name
-.xrn_8h:
-    cmp x0, x86_enc.XR_GP8H
-    b.ne xr_unk
-    sub x1, x1, 4
-    cmp x1, 4
-    b.hs xr_unk
-    adr x2, x64_r8h_tbl
-    ldr x0, [x2, x1, lsl 3]
-    ret
+    do portable
+        let cls @ abi.arg0, num @ abi.arg1, tbl @ abi.arg2, res @ abi.ret0
+        if cls == x86_enc.XR_GP64 then
+            cls = num
+            tail_invoke x64_reg64_name
+        end
+        if cls == x86_enc.XR_GP32 then
+            cls = num
+            tail_invoke x64_reg32_name
+        end
+        if cls == x86_enc.XR_GP16 then
+            cls = num
+            tail_invoke x64_reg16_name
+        end
+        if cls == x86_enc.XR_GP8 then
+            cls = num
+            tail_invoke x64_reg8_name
+        end
+        if cls == x86_enc.XR_GP8H then
+            num -= 4
+            if num <u 4 then
+                addr.near @tbl, x64_r8h_tbl
+                res = mem64[tbl + num * 8]
+                ret
+            end
+        end
+        addr.near @res, s_qmark
+        ret
+    end
 
 align 8
 x64_r64_tbl:
@@ -542,211 +942,199 @@ d_xn_bh:  byte "bh",0
 s_qmark: byte "?", 0
 
 align 4
-// sb_a64_reg(x0=cls, x1=num) — appends AArch64 register name to arena sb
+// sb_a64_reg(arg0=cls, arg1=num) — appends AArch64 register name to arena sb
 sb_a64_reg:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, x1
-    cmp x19, a64_enc.RCLS_SP
-    b.ne .sar_wsp
-    adr x0, d_s_sp
-    bl sb_cstr
-    b .sar_ret
-.sar_wsp:
-    cmp x19, a64_enc.RCLS_WSP
-    b.ne .sar_x
-    adr x0, d_s_wsp
-    bl sb_cstr
-    b .sar_ret
-.sar_x:
-    cmp x19, a64_enc.RCLS_X
-    b.ne .sar_w
-    cmp x20, 31
-    b.ne .sar_xn
-    adr x0, d_s_xzr
-    bl sb_cstr
-    b .sar_ret
-.sar_xn:
-    mov w0, 'x'
-    bl sb_ch
-    mov x0, x20
-    bl sb_u64
-    b .sar_ret
-.sar_w:
-    cmp x19, a64_enc.RCLS_W
-    b.ne .sar_unk
-    cmp x20, 31
-    b.ne .sar_wn
-    adr x0, d_s_wzr
-    bl sb_cstr
-    b .sar_ret
-.sar_wn:
-    mov w0, 'w'
-    bl sb_ch
-    mov x0, x20
-    bl sb_u64
-    b .sar_ret
-.sar_unk:
-    mov w0, '?'
-    bl sb_ch
-.sar_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let cls @ abi.s0, num @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            cls = a0
+            num = a1
+            if cls == a64_enc.RCLS_SP then
+                addr.near @a0, d_s_sp
+                invoke sb_cstr
+            else
+                if cls == a64_enc.RCLS_WSP then
+                    addr.near @a0, d_s_wsp
+                    invoke sb_cstr
+                else
+                    if cls == a64_enc.RCLS_X then
+                        if num == 31 then
+                            addr.near @a0, d_s_xzr
+                            invoke sb_cstr
+                        else
+                            a0 = 'x'
+                            invoke sb_ch
+                            a0 = num
+                            invoke sb_u64
+                        end
+                    else
+                        if cls == a64_enc.RCLS_W then
+                            if num == 31 then
+                                addr.near @a0, d_s_wzr
+                                invoke sb_cstr
+                            else
+                                a0 = 'w'
+                                invoke sb_ch
+                                a0 = num
+                                invoke sb_u64
+                            end
+                        else
+                            a0 = '?'
+                            invoke sb_ch
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_s_sp:  byte "sp", 0
 d_s_wsp: byte "wsp", 0
 d_s_xzr: byte "xzr", 0
 d_s_wzr: byte "wzr", 0
 
 align 4
-// sb_reg_mask(x0=gp_mask, x1=vec_mask, x2=flags_bool) — appends comma-separated register list or "none"
+// sb_reg_mask(arg0=gp_mask, arg1=vec_mask, arg2=flags_bool) — appends comma-separated register list or "none"
 sb_reg_mask:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // gp_mask
-    mov x20, x1                 // vec_mask
-    mov x21, x2                 // flags
-    mov x22, 1                  // first = 1
-    ldr x23, [x28, kyogre.ST_ARCH]
-    mov x24, 0                  // r = 0
-    cmp x23, kyogre.ARCH_AARCH64
-    mov x5, 31
-    mov x6, 16
-    csel x5, x5, x6, eq         // max_r
-    str x5, [sp, -16]!
-.srm_gp:
-    ldr x5, [sp]
-    cmp x24, x5
-    b.ge .srm_gp_done
-    mov x6, 1
-    lsl x6, x6, x24
-    tst x19, x6
-    b.eq .srm_gp_nx
-    cbnz x22, .srm_gp_nc
-    adr x0, s_cma
-    bl sb_cstr
-.srm_gp_nc:
-    mov x22, 0
-    cmp x23, kyogre.ARCH_AARCH64
-    b.ne .srm_gp_x
-    mov w0, 'x'
-    bl sb_ch
-    mov x0, x24
-    bl sb_u64
-    b .srm_gp_nx
-.srm_gp_x:
-    mov x0, x24
-    bl x64_reg64_name
-    bl sb_cstr
-.srm_gp_nx:
-    add x24, x24, 1
-    b .srm_gp
-.srm_gp_done:
-    add sp, sp, 16
-    // Vector regs
-    mov x24, 0
-    cmp x23, kyogre.ARCH_AARCH64
-    mov x5, 32
-    mov x6, 16
-    csel x5, x5, x6, eq
-    str x5, [sp, -16]!
-.srm_vec:
-    ldr x5, [sp]
-    cmp x24, x5
-    b.ge .srm_vec_done
-    mov x6, 1
-    lsl x6, x6, x24
-    tst x20, x6
-    b.eq .srm_vec_nx
-    cbnz x22, .srm_vec_nc
-    adr x0, s_cma
-    bl sb_cstr
-.srm_vec_nc:
-    mov x22, 0
-    cmp x23, kyogre.ARCH_AARCH64
-    b.ne .srm_vec_x
-    mov w0, 'v'
-    bl sb_ch
-    mov x0, x24
-    bl sb_u64
-    b .srm_vec_nx
-.srm_vec_x:
-    adr x0, d_s_xmm
-    bl sb_cstr
-    mov x0, x24
-    bl sb_u64
-.srm_vec_nx:
-    add x24, x24, 1
-    b .srm_vec
-.srm_vec_done:
-    add sp, sp, 16
-    cbz x21, .srm_chk_empty
-    cbnz x22, .srm_fl_nc
-    adr x0, s_cma
-    bl sb_cstr
-.srm_fl_nc:
-    mov x22, 0
-    adr x0, d_s_flags
-    bl sb_cstr
-.srm_chk_empty:
-    cbz x22, .srm_ret
-    adr x0, d_s_none
-    bl sb_cstr
-.srm_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let tmp @ abi.t0
+        let mask @ abi.s0, first @ abi.s1, arch @ abi.s2, r @ abi.s3, max_r @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(vec_m: u64, flg: u64), align 16
+            mask = a0
+            mem64[stack + frame.vec_m] = a1
+            mem64[stack + frame.flg] = a2
+            first = 1
+            arch = mem64[state + kyogre.ST_ARCH]
+            if arch == kyogre.ARCH_AARCH64 then
+                max_r = 31
+            else
+                max_r = 16
+            end
+            r = 0
+            while r <s max_r do
+                tmp = mask
+                tmp &= 1
+                if tmp ~= 0 then
+                    if first == 0 then
+                        addr.near @a0, s_cma
+                        invoke sb_cstr
+                    end
+                    first = 0
+                    if arch == kyogre.ARCH_AARCH64 then
+                        a0 = 'x'
+                        invoke sb_ch
+                        a0 = r
+                        invoke sb_u64
+                    else
+                        a0 = r
+                        invoke x64_reg64_name
+                        a0 := r0
+                        invoke sb_cstr
+                    end
+                end
+                mask >>= 1
+                r += 1
+            end
+            mask = mem64[stack + frame.vec_m]
+            if arch == kyogre.ARCH_AARCH64 then
+                max_r = 32
+            else
+                max_r = 16
+            end
+            r = 0
+            while r <s max_r do
+                tmp = mask
+                tmp &= 1
+                if tmp ~= 0 then
+                    if first == 0 then
+                        addr.near @a0, s_cma
+                        invoke sb_cstr
+                    end
+                    first = 0
+                    if arch == kyogre.ARCH_AARCH64 then
+                        a0 = 'v'
+                        invoke sb_ch
+                        a0 = r
+                        invoke sb_u64
+                    else
+                        addr.near @a0, d_s_xmm
+                        invoke sb_cstr
+                        a0 = r
+                        invoke sb_u64
+                    end
+                end
+                mask >>= 1
+                r += 1
+            end
+            tmp = mem64[stack + frame.flg]
+            if tmp ~= 0 then
+                if first == 0 then
+                    addr.near @a0, s_cma
+                    invoke sb_cstr
+                end
+                first = 0
+                addr.near @a0, d_s_flags
+                invoke sb_cstr
+            end
+            if first ~= 0 then
+                addr.near @a0, d_s_none
+                invoke sb_cstr
+            end
+        end
+        ret
+    end
 s_cma:   byte ", ", 0
 d_s_xmm:   byte "xmm", 0
 d_s_flags: byte "flags", 0
 d_s_none:  byte "none", 0
 
 align 4
-// sb_target_expr(x0=Expr*) — appends human-readable branch target name
+// sb_target_expr(arg0=Expr*) — appends human-readable branch target name
 sb_target_expr:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    cbz x19, .ste_def
-    ldr x1, [x19, kyogre.EX_KIND]
-    cmp x1, kyogre.EXPR_SYM
-    b.eq .ste_sym
-    cmp x1, kyogre.EXPR_LOCAL
-    b.eq .ste_sym
-    cmp x1, kyogre.EXPR_QUAL
-    b.eq .ste_qual
-    cmp x1, kyogre.EXPR_PRIV_SYM
-    b.eq .ste_priv
-.ste_def:
-    adr x0, d_s_tgt
-    bl sb_cstr
-    b .ste_ret
-.ste_sym:
-    ldr x0, [x19, kyogre.EX_B]
-    bl sb_cstr
-    b .ste_ret
-.ste_qual:
-    ldr x0, [x19, kyogre.EX_A]
-    bl sb_cstr
-    mov w0, '.'
-    bl sb_ch
-    ldr x0, [x19, kyogre.EX_B]
-    bl sb_cstr
-    b .ste_ret
-.ste_priv:
-    adr x0, d_s_dotL
-    bl sb_cstr
-    ldr x0, [x19, kyogre.EX_LO]
-    bl sb_u64
-.ste_ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, kind @ abi.arg1
+        let ex @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            ex = a0
+            if ex == 0 then
+                addr.near @a0, d_s_tgt
+                invoke sb_cstr
+            else
+                kind = mem64[ex + kyogre.EX_KIND]
+                if kind == kyogre.EXPR_SYM then
+                    a0 = mem64[ex + kyogre.EX_B]
+                    invoke sb_cstr
+                else
+                    if kind == kyogre.EXPR_LOCAL then
+                        a0 = mem64[ex + kyogre.EX_B]
+                        invoke sb_cstr
+                    else
+                        if kind == kyogre.EXPR_QUAL then
+                            a0 = mem64[ex + kyogre.EX_A]
+                            invoke sb_cstr
+                            a0 = '.'
+                            invoke sb_ch
+                            a0 = mem64[ex + kyogre.EX_B]
+                            invoke sb_cstr
+                        else
+                            if kind == kyogre.EXPR_PRIV_SYM then
+                                addr.near @a0, d_s_dotL
+                                invoke sb_cstr
+                                a0 = mem64[ex + kyogre.EX_LO]
+                                invoke sb_u64
+                            else
+                                addr.near @a0, d_s_tgt
+                                invoke sb_cstr
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_s_tgt:  byte "<target>", 0
 d_s_dotL: byte ".L", 0
 
@@ -755,430 +1143,452 @@ d_s_dotL: byte ".L", 0
 // ============================================================================
 
 align 4
-// resolve_expr_to_label_sym(x0=Stmt*, x1=Expr*) -> x0=sym_idx or -1
+// resolve_expr_to_label_sym(arg0=Stmt*, arg1=Expr*) -> ret0=sym_idx or -1
 resolve_expr_to_label_sym:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // st
-    mov x20, x1                 // expr
-    cbz x20, .rel_none
-    ldr x21, [x20, kyogre.EX_KIND]
-    cmp x21, kyogre.EXPR_PRIV_SYM
-    b.eq .rel_priv
-    cmp x21, kyogre.EXPR_SYM
-    b.eq .rel_sym
-    cmp x21, kyogre.EXPR_LOCAL
-    b.eq .rel_loc
-    cmp x21, kyogre.EXPR_QUAL
-    b.eq .rel_qual
-    b .rel_none
-
-.rel_priv:
-    ldr x0, [x20, kyogre.EX_LO]
-    cmp x0, 0
-    b.lt .rel_none
-    ldr x1, [x28, kyogre.ST_SYM_LEN]
-    cmp x0, x1
-    b.ge .rel_none
-    mov x22, x0
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cmp x1, kyogre.SYM_PRIVATE_LABEL
-    b.ne .rel_none
-    mov x0, x22
-    b .rel_ret
-
-.rel_sym:
-    ldr x0, [x19, kyogre.SN_MOD]
-    ldr x1, [x20, kyogre.EX_B]
-    bl core.find_ordinary_sym
-    cmp x0, 0
-    b.lt .rel_none
-    bl core.resolve_alias_sym
-    cmp x0, 0
-    b.lt .rel_none
-    mov x22, x0
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cbnz x1, .rel_none          // SYM_LABEL == 0
-    mov x0, x22
-    b .rel_ret
-
-.rel_loc:
-    ldr x0, [x19, kyogre.SN_SCOPE]
-    ldr x1, [x20, kyogre.EX_B]
-    bl core.find_local_sym
-    cmp x0, 0
-    b.lt .rel_none
-    mov x22, x0
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cmp x1, kyogre.SYM_LOCAL_LABEL
-    b.ne .rel_none
-    mov x0, x22
-    b .rel_ret
-
-.rel_qual:
-    ldr x0, [x20, kyogre.EX_A]
-    bl core.find_mod_by_name
-    cmp x0, 0
-    b.lt .rel_none
-    ldr x1, [x20, kyogre.EX_B]
-    bl core.find_ordinary_sym
-    cmp x0, 0
-    b.lt .rel_none
-    bl core.resolve_alias_sym
-    cmp x0, 0
-    b.lt .rel_none
-    mov x22, x0
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cbnz x1, .rel_none          // SYM_LABEL == 0
-    mov x0, x22
-    b .rel_ret
-
-.rel_none:
-    mov x0, -1
-.rel_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let st @ abi.s0, ex @ abi.s1, kind @ abi.s2, sid @ abi.s3, res @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            st = a0
+            ex = a1
+            res = -1
+            if ex ~= 0 then
+                kind = mem64[ex + kyogre.EX_KIND]
+                if kind == kyogre.EXPR_PRIV_SYM then
+                    sid = mem64[ex + kyogre.EX_LO]
+                    t0 = mem64[state + kyogre.ST_SYM_LEN]
+                    if sid >=s 0 then
+                        if sid <s t0 then
+                            a0 = sid
+                            invoke core.sym_ptr
+                            t0 = mem64[r0 + kyogre.SM_KIND]
+                            if t0 == kyogre.SYM_PRIVATE_LABEL then
+                                res = sid
+                            end
+                        end
+                    end
+                else
+                    if kind == kyogre.EXPR_SYM then
+                        a0 = mem64[st + kyogre.SN_MOD]
+                        a1 = mem64[ex + kyogre.EX_B]
+                        invoke core.find_ordinary_sym
+                        if r0 >=s 0 then
+                            a0 := r0
+                            invoke core.resolve_alias_sym
+                            if r0 >=s 0 then
+                                sid = r0
+                                a0 := r0
+                                invoke core.sym_ptr
+                                t0 = mem64[r0 + kyogre.SM_KIND]
+                                if t0 == 0 then
+                                    res = sid
+                                end
+                            end
+                        end
+                    else
+                        if kind == kyogre.EXPR_LOCAL then
+                            a0 = mem64[st + kyogre.SN_SCOPE]
+                            a1 = mem64[ex + kyogre.EX_B]
+                            invoke core.find_local_sym
+                            if r0 >=s 0 then
+                                sid = r0
+                                a0 := r0
+                                invoke core.sym_ptr
+                                t0 = mem64[r0 + kyogre.SM_KIND]
+                                if t0 == kyogre.SYM_LOCAL_LABEL then
+                                    res = sid
+                                end
+                            end
+                        else
+                            if kind == kyogre.EXPR_QUAL then
+                                a0 = mem64[ex + kyogre.EX_A]
+                                invoke core.find_mod_by_name
+                                if r0 >=s 0 then
+                                    a0 := r0
+                                    a1 = mem64[ex + kyogre.EX_B]
+                                    invoke core.find_ordinary_sym
+                                    if r0 >=s 0 then
+                                        a0 := r0
+                                        invoke core.resolve_alias_sym
+                                        if r0 >=s 0 then
+                                            sid = r0
+                                            a0 := r0
+                                            invoke core.sym_ptr
+                                            t0 = mem64[r0 + kyogre.SM_KIND]
+                                            if t0 == 0 then
+                                                res = sid
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = res
+        end
+        ret
+    end
 
 align 4
-// eval_pure_i64(x0=Stmt*, x1=Expr*) -> x0=i64_val, x1=ok(1/0)
+// eval_pure_i64(arg0=Stmt*, arg1=Expr*) -> ret0=i64_val, ret1=ok(1/0)
 eval_pure_i64:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // st
-    mov x20, x1                 // expr
-    cbz x20, .epi_fail
-    ldr x2, [x19, kyogre.SN_MOD]
-    str x2, [x28, kyogre.ST_CUR_MOD]
-    ldr x2, [x19, kyogre.SN_SCOPE]
-    str x2, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x2, [x19, kyogre.SN_OFFSET]
-    ldr x3, [x28, kyogre.ST_ORG]
-    add x2, x2, x3
-    str x2, [x28, kyogre.ST_CUR_DOLLAR]
-    ldr x2, [x19, kyogre.SN_FRAME_ID]
-    str x2, [x28, kyogre.ST_EVAL_FRAME]
-    str xzr, [x28, kyogre.ST_ALLOW_UNRES]
-    str xzr, [x28, kyogre.ST_HAD_UNRES]
-    mov x21, 0
-    ldr x22, [x28, kyogre.ST_ERR_COUNT]
-    mov x0, x20
-    bl expr.eval
-    // Restore err_count (advisor queries must not poison global err_count)
-    str x22, [x28, kyogre.ST_ERR_COUNT]
-    // Check unresolved or address/label_dep
-    tst x2, kyogre.EVF_UNRES | kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
-    b.ne .epi_fail
-    ldr x3, [x28, kyogre.ST_HAD_UNRES]
-    cbnz x3, .epi_fail
-    // Must fit signed 64-bit: hi == (lo >> 63 arithmetic)
-    asr x3, x0, 63
-    cmp x1, x3
-    b.ne .epi_fail
-    mov x1, 1
-    b .epi_ret
-.epi_fail:
-    mov x0, 0
-    mov x1, 0
-.epi_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2
+        let res_val @ abi.ret0, res_ok @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, ex @ abi.s1, saved_err @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            st = a0
+            ex = a1
+            if ex == 0 then
+                res_val = 0
+                res_ok = 0
+            else
+                t0 = mem64[st + kyogre.SN_MOD]
+                mem64[state + kyogre.ST_CUR_MOD] = t0
+                t0 = mem64[st + kyogre.SN_SCOPE]
+                mem64[state + kyogre.ST_CUR_SCOPE] = t0
+                t0 = mem64[st + kyogre.SN_OFFSET]
+                t1 = mem64[state + kyogre.ST_ORG]
+                t0 += t1
+                mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+                t0 = mem64[st + kyogre.SN_FRAME_ID]
+                mem64[state + kyogre.ST_EVAL_FRAME] = t0
+                t0 = 0
+                mem64[state + kyogre.ST_ALLOW_UNRES] = t0
+                mem64[state + kyogre.ST_HAD_UNRES] = t0
+                saved_err = mem64[state + kyogre.ST_ERR_COUNT]
+                a0 = ex
+                invoke expr.eval
+                // Restore err_count (advisor queries must not poison global err_count)
+                mem64[state + kyogre.ST_ERR_COUNT] = saved_err
+                t0 = ev_fl
+                t0 &= kyogre.EVF_UNRES | kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+                if t0 ~= 0 then
+                    res_val = 0
+                    res_ok = 0
+                else
+                    t0 = mem64[state + kyogre.ST_HAD_UNRES]
+                    if t0 ~= 0 then
+                        res_val = 0
+                        res_ok = 0
+                    else
+                        t0 = ev_lo
+                        t0 >>>= 63
+                        if ev_hi ~= t0 then
+                            res_val = 0
+                            res_ok = 0
+                        else
+                            res_ok = 1
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 
-// eval_pure_u32(x0=Stmt*, x1=Expr*) -> x0=u64_val, x1=ok(1/0) (fits unsigned 32-bit, nonneg)
+// eval_pure_u32(arg0=Stmt*, arg1=Expr*) -> ret0=u64_val, ret1=ok(1/0) (fits unsigned 32-bit, nonneg)
 eval_pure_u32:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, x1
-    cbz x20, .epu_fail
-    ldr x2, [x19, kyogre.SN_MOD]
-    str x2, [x28, kyogre.ST_CUR_MOD]
-    ldr x2, [x19, kyogre.SN_SCOPE]
-    str x2, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x2, [x19, kyogre.SN_OFFSET]
-    ldr x3, [x28, kyogre.ST_ORG]
-    add x2, x2, x3
-    str x2, [x28, kyogre.ST_CUR_DOLLAR]
-    ldr x2, [x19, kyogre.SN_FRAME_ID]
-    str x2, [x28, kyogre.ST_EVAL_FRAME]
-    str xzr, [x28, kyogre.ST_ALLOW_UNRES]
-    str xzr, [x28, kyogre.ST_HAD_UNRES]
-    ldr x3, [x28, kyogre.ST_ERR_COUNT]
-    str x3, [sp, -16]!
-    mov x0, x20
-    bl expr.eval
-    ldr x3, [sp], 16
-    str x3, [x28, kyogre.ST_ERR_COUNT]
-    tst x2, kyogre.EVF_UNRES | kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
-    b.ne .epu_fail
-    ldr x3, [x28, kyogre.ST_HAD_UNRES]
-    cbnz x3, .epu_fail
-    cbnz x1, .epu_fail          // must be >= 0 and hi == 0
-    lsr x3, x0, 32
-    cbnz x3, .epu_fail          // must fit u32
-    mov x1, 1
-    b .epu_ret
-.epu_fail:
-    mov x0, 0
-    mov x1, 0
-.epu_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let ev_lo @ abi.ret0, ev_hi @ abi.arg1, ev_fl @ abi.arg2
+        let res_val @ abi.ret0, res_ok @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, ex @ abi.s1, saved_err @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            st = a0
+            ex = a1
+            if ex == 0 then
+                res_val = 0
+                res_ok = 0
+            else
+                t0 = mem64[st + kyogre.SN_MOD]
+                mem64[state + kyogre.ST_CUR_MOD] = t0
+                t0 = mem64[st + kyogre.SN_SCOPE]
+                mem64[state + kyogre.ST_CUR_SCOPE] = t0
+                t0 = mem64[st + kyogre.SN_OFFSET]
+                t1 = mem64[state + kyogre.ST_ORG]
+                t0 += t1
+                mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+                t0 = mem64[st + kyogre.SN_FRAME_ID]
+                mem64[state + kyogre.ST_EVAL_FRAME] = t0
+                t0 = 0
+                mem64[state + kyogre.ST_ALLOW_UNRES] = t0
+                mem64[state + kyogre.ST_HAD_UNRES] = t0
+                saved_err = mem64[state + kyogre.ST_ERR_COUNT]
+                a0 = ex
+                invoke expr.eval
+                mem64[state + kyogre.ST_ERR_COUNT] = saved_err
+                t0 = ev_fl
+                t0 &= kyogre.EVF_UNRES | kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+                if t0 ~= 0 then
+                    res_val = 0
+                    res_ok = 0
+                else
+                    t0 = mem64[state + kyogre.ST_HAD_UNRES]
+                    if t0 ~= 0 then
+                        res_val = 0
+                        res_ok = 0
+                    else
+                        if ev_hi ~= 0 then
+                            res_val = 0
+                            res_ok = 0
+                        else
+                            t0 = ev_lo
+                            t0 >>= 32
+                            if t0 ~= 0 then
+                                res_val = 0
+                                res_ok = 0
+                            else
+                                res_ok = 1
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 
 // ============================================================================
-// Finding Push Helper
+// Finding Push Helpers
 // ============================================================================
 
 align 4
-// push_finding(x0=ctx, x1=rule_id, x2=file, x3=line, x4=msg, x5=act, x6=can, x7=evs, [sp]=cs)
+// push_finding_rec(arg0=AdviseCtx*, arg1=AdviseFinding*) — portable 2-arg record push
+push_finding_rec:
+    do portable
+        let ac @ abi.arg0, rec @ abi.arg1
+        let len @ abi.arg2, dst @ abi.arg3, val @ abi.arg4
+        len = mem64[ac + AC_FIND_LEN]
+        if len <s 1024 then
+            dst = len
+            dst <<= 6
+            val = mem64[ac + AC_FINDINGS]
+            dst += val
+            val = mem64[rec + FD_RULE]
+            mem64[dst + FD_RULE] = val
+            val = mem64[rec + FD_FILE]
+            mem64[dst + FD_FILE] = val
+            val = mem64[rec + FD_LINE]
+            mem64[dst + FD_LINE] = val
+            val = mem64[rec + FD_MSG]
+            mem64[dst + FD_MSG] = val
+            val = mem64[rec + FD_ACT]
+            mem64[dst + FD_ACT] = val
+            val = mem64[rec + FD_CAN]
+            mem64[dst + FD_CAN] = val
+            val = mem64[rec + FD_EVS]
+            mem64[dst + FD_EVS] = val
+            val = mem64[rec + FD_CS]
+            mem64[dst + FD_CS] = val
+            len += 1
+            mem64[ac + AC_FIND_LEN] = len
+        end
+        ret
+    end
+
+// push_finding(arg0=ctx, arg1=rule_id, arg2=file, arg3=line, arg4=msg, arg5=act, x6=can, x7=evs, [sp]=cs)
+// Compatibility wrapper retained for unmigrated callers in src/advise_contracts.asm (WP20b).
 push_finding:
-    ldr x9, [x0, AC_FIND_LEN]
-    cmp x9, 1024
-    b.ge .pf_ret
-    ldr x10, [x0, AC_FINDINGS]
-    mov x11, FD_SIZE
-    madd x10, x9, x11, x10
-    str x1, [x10, FD_RULE]
-    str x2, [x10, FD_FILE]
-    str x3, [x10, FD_LINE]
-    str x4, [x10, FD_MSG]
-    str x5, [x10, FD_ACT]
-    str x6, [x10, FD_CAN]
-    str x7, [x10, FD_EVS]
-    ldr x11, [sp]
-    str x11, [x10, FD_CS]
-    add x9, x9, 1
-    str x9, [x0, AC_FIND_LEN]
-.pf_ret:
-    ret
+    do portable
+        let ac @ abi.arg0, rule @ abi.arg1, file @ abi.arg2, line @ abi.arg3
+        let msg @ abi.arg4, act @ abi.arg5
+        let len @ abi.t0, dst @ abi.t1
+        len = mem64[ac + AC_FIND_LEN]
+        if len <s 1024 then
+            dst = len
+            dst <<= 6
+            if_arch aarch64
+                ldr x8, [@ac, AC_FINDINGS]
+                add @dst, @dst, x8
+                str @rule, [@dst, FD_RULE]
+                str @file, [@dst, FD_FILE]
+                str @line, [@dst, FD_LINE]
+                str @msg,  [@dst, FD_MSG]
+                str @act,  [@dst, FD_ACT]
+                str x6,    [@dst, FD_CAN]
+                str x7,    [@dst, FD_EVS]
+                ldr x8,    [sp]
+                str x8,    [@dst, FD_CS]
+            elseif_arch x86
+                mov rax, qword [@ac + AC_FINDINGS]
+                add @dst, rax
+                mov qword [@dst + FD_RULE], @rule
+                mov qword [@dst + FD_FILE], @file
+                mov qword [@dst + FD_LINE], @line
+                mov qword [@dst + FD_MSG],  @msg
+                mov qword [@dst + FD_ACT],  @act
+                mov rax, qword [rsp + 8]
+                mov qword [@dst + FD_CAN],  rax
+                mov rax, qword [rsp + 16]
+                mov qword [@dst + FD_EVS],  rax
+                mov rax, qword [rsp + 24]
+                mov qword [@dst + FD_CS],   rax
+            end
+            len += 1
+            mem64[ac + AC_FIND_LEN] = len
+        end
+        ret
+    end
 
 // ============================================================================
 // x86 & AArch64 Register Bit & Condition Helpers
 // ============================================================================
 
 align 4
-// x86_reg_bit(x0=cls, x1=num) -> x0=bitmask
+d_bit32_tbl:
+    dword 1<<0,  1<<1,  1<<2,  1<<3,  1<<4,  1<<5,  1<<6,  1<<7
+    dword 1<<8,  1<<9,  1<<10, 1<<11, 1<<12, 1<<13, 1<<14, 1<<15
+    dword 1<<16, 1<<17, 1<<18, 1<<19, 1<<20, 1<<21, 1<<22, 1<<23
+    dword 1<<24, 1<<25, 1<<26, 1<<27, 1<<28, 1<<29, 1<<30, 1<<31
+
+align 4
+// x86_reg_bit(arg0=cls, arg1=num) -> ret0=bitmask
 x86_reg_bit:
-    cmp x0, x86_enc.XR_GP64
-    b.eq .xrb_gp
-    cmp x0, x86_enc.XR_GP32
-    b.eq .xrb_gp
-    cmp x0, x86_enc.XR_GP16
-    b.eq .xrb_gp
-    cmp x0, x86_enc.XR_GP8
-    b.eq .xrb_gp
-    cmp x0, x86_enc.XR_GP8H
-    b.ne .xrb_zero
-    sub x1, x1, 4
-    cmp x1, 4
-    b.hs .xrb_zero
-    mov x0, 1
-    lsl x0, x0, x1
-    ret
-.xrb_gp:
-    cmp x1, 16
-    b.hs .xrb_zero
-    mov x0, 1
-    lsl x0, x0, x1
-    ret
-.xrb_zero:
-    mov x0, 0
-    ret
+    do portable
+        let cls @ abi.arg0, num @ abi.arg1, tbl @ abi.arg2, res @ abi.ret0
+        if cls == x86_enc.XR_GP8H then
+            num -= 4
+            if num <u 4 then
+                addr.near @tbl, d_bit32_tbl
+                res = mem32[tbl + num * 4]
+                ret
+            end
+            res = 0
+            ret
+        end
+        if cls == x86_enc.XR_GP64 then
+            if num <u 16 then
+                addr.near @tbl, d_bit32_tbl
+                res = mem32[tbl + num * 4]
+                ret
+            end
+            res = 0
+            ret
+        end
+        if cls == x86_enc.XR_GP32 then
+            if num <u 16 then
+                addr.near @tbl, d_bit32_tbl
+                res = mem32[tbl + num * 4]
+                ret
+            end
+            res = 0
+            ret
+        end
+        if cls == x86_enc.XR_GP16 then
+            if num <u 16 then
+                addr.near @tbl, d_bit32_tbl
+                res = mem32[tbl + num * 4]
+                ret
+            end
+            res = 0
+            ret
+        end
+        if cls == x86_enc.XR_GP8 then
+            if num <u 16 then
+                addr.near @tbl, d_bit32_tbl
+                res = mem32[tbl + num * 4]
+                ret
+            end
+        end
+        res = 0
+        ret
+    end
 
-// x86_op_read_regs(x0=X86Op*) -> x0=mask
+// x86_op_read_regs(arg0=X86Op*) -> ret0=mask
 x86_op_read_regs:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    ldr x2, [x19, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .xorr_mem
-    ldr x0, [x19, x86_enc.XO_RCLS]
-    ldr x1, [x19, x86_enc.XO_RNUM]
-    bl x86_reg_bit
-    b .xorr_ret
-.xorr_mem:
-    cmp x2, x86_enc.XOP_MEM
-    b.ne .xorr_z
-    ldr x0, [x19, x86_enc.XO_BASE_CLS]
-    ldr x1, [x19, x86_enc.XO_BASE_NUM]
-    bl x86_reg_bit
-    mov x20, x0
-    ldr x0, [x19, x86_enc.XO_IDX_CLS]
-    ldr x1, [x19, x86_enc.XO_IDX_NUM]
-    bl x86_reg_bit
-    orr x0, x0, x20
-    b .xorr_ret
-.xorr_z:
-    mov x0, 0
-.xorr_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, kind @ abi.arg2, r0 @ abi.ret0
+        let op @ abi.s0, m @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            op = a0
+            kind = mem64[op + x86_enc.XO_KIND]
+            if kind == x86_enc.XOP_REG then
+                a0 = mem64[op + x86_enc.XO_RCLS]
+                a1 = mem64[op + x86_enc.XO_RNUM]
+                invoke x86_reg_bit
+            else
+                if kind == x86_enc.XOP_MEM then
+                    a0 = mem64[op + x86_enc.XO_BASE_CLS]
+                    a1 = mem64[op + x86_enc.XO_BASE_NUM]
+                    invoke x86_reg_bit
+                    m = r0
+                    a0 = mem64[op + x86_enc.XO_IDX_CLS]
+                    a1 = mem64[op + x86_enc.XO_IDX_NUM]
+                    invoke x86_reg_bit
+                    r0 |= m
+                else
+                    r0 = 0
+                end
+            end
+        end
+        ret
+    end
 
-// x86_cc_read_flags(x0=cc_str) -> x0=XF_* mask (0 if not cc)
+// x86_cc_read_flags(arg0=cc_str) -> ret0=XF_* mask (0 if not cc)
 x86_cc_read_flags:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    // z, e, nz, ne -> XF_ZF
-    adr x1, d_cc_z
-    bl sys.streq
-    cbnz x0, .xcc_zf
-    mov x0, x19
-    adr x1, d_cc_e
-    bl sys.streq
-    cbnz x0, .xcc_zf
-    mov x0, x19
-    adr x1, d_cc_nz
-    bl sys.streq
-    cbnz x0, .xcc_zf
-    mov x0, x19
-    adr x1, d_cc_ne
-    bl sys.streq
-    cbnz x0, .xcc_zf
-    // c, b, nae, nc, ae, nb -> XF_CF
-    mov x0, x19
-    adr x1, d_cc_c
-    bl sys.streq
-    cbnz x0, .xcc_cf
-    mov x0, x19
-    adr x1, d_cc_b
-    bl sys.streq
-    cbnz x0, .xcc_cf
-    mov x0, x19
-    adr x1, d_cc_nae
-    bl sys.streq
-    cbnz x0, .xcc_cf
-    mov x0, x19
-    adr x1, d_cc_nc
-    bl sys.streq
-    cbnz x0, .xcc_cf
-    mov x0, x19
-    adr x1, d_cc_ae
-    bl sys.streq
-    cbnz x0, .xcc_cf
-    mov x0, x19
-    adr x1, d_cc_nb
-    bl sys.streq
-    cbnz x0, .xcc_cf
-    // s, ns -> XF_SF
-    mov x0, x19
-    adr x1, d_cc_s
-    bl sys.streq
-    cbnz x0, .xcc_sf
-    mov x0, x19
-    adr x1, d_cc_ns
-    bl sys.streq
-    cbnz x0, .xcc_sf
-    // o, no -> XF_OF
-    mov x0, x19
-    adr x1, d_cc_o
-    bl sys.streq
-    cbnz x0, .xcc_of
-    mov x0, x19
-    adr x1, d_cc_no
-    bl sys.streq
-    cbnz x0, .xcc_of
-    // p, pe, np, po -> XF_PF
-    mov x0, x19
-    adr x1, d_cc_p
-    bl sys.streq
-    cbnz x0, .xcc_pf
-    mov x0, x19
-    adr x1, d_cc_pe
-    bl sys.streq
-    cbnz x0, .xcc_pf
-    mov x0, x19
-    adr x1, d_cc_np
-    bl sys.streq
-    cbnz x0, .xcc_pf
-    mov x0, x19
-    adr x1, d_cc_po
-    bl sys.streq
-    cbnz x0, .xcc_pf
-    // be, na, a, nbe -> CF|ZF
-    mov x0, x19
-    adr x1, d_cc_be
-    bl sys.streq
-    cbnz x0, .xcc_cz
-    mov x0, x19
-    adr x1, d_cc_na
-    bl sys.streq
-    cbnz x0, .xcc_cz
-    mov x0, x19
-    adr x1, d_cc_a
-    bl sys.streq
-    cbnz x0, .xcc_cz
-    mov x0, x19
-    adr x1, d_cc_nbe
-    bl sys.streq
-    cbnz x0, .xcc_cz
-    // l, nge, ge, nl -> SF|OF
-    mov x0, x19
-    adr x1, d_cc_l
-    bl sys.streq
-    cbnz x0, .xcc_so
-    mov x0, x19
-    adr x1, d_cc_nge
-    bl sys.streq
-    cbnz x0, .xcc_so
-    mov x0, x19
-    adr x1, d_cc_ge
-    bl sys.streq
-    cbnz x0, .xcc_so
-    mov x0, x19
-    adr x1, d_cc_nl
-    bl sys.streq
-    cbnz x0, .xcc_so
-    // le, ng, g, nle -> ZF|SF|OF
-    mov x0, x19
-    adr x1, d_cc_le
-    bl sys.streq
-    cbnz x0, .xcc_zso
-    mov x0, x19
-    adr x1, d_cc_ng
-    bl sys.streq
-    cbnz x0, .xcc_zso
-    mov x0, x19
-    adr x1, d_cc_g
-    bl sys.streq
-    cbnz x0, .xcc_zso
-    mov x0, x19
-    adr x1, d_cc_nle
-    bl sys.streq
-    cbnz x0, .xcc_zso
-    mov x0, 0
-    b .xcc_ret
-.xcc_zf:  mov x0, XF_ZF
-    b .xcc_ret
-.xcc_cf:  mov x0, XF_CF
-    b .xcc_ret
-.xcc_sf:  mov x0, XF_SF
-    b .xcc_ret
-.xcc_of:  mov x0, XF_OF
-    b .xcc_ret
-.xcc_pf:  mov x0, XF_PF
-    b .xcc_ret
-.xcc_cz:  mov x0, XF_CF | XF_ZF
-    b .xcc_ret
-.xcc_so:  mov x0, XF_SF | XF_OF
-    b .xcc_ret
-.xcc_zso: mov x0, XF_ZF | XF_SF | XF_OF
-.xcc_ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s @ abi.s0, tbl @ abi.s1, res @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s = a0
+            res = 0
+            addr.near @tbl, d_xcc_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                a0 = s
+                invoke sys.streq
+                if r0 ~= 0 then
+                    res = mem64[tbl + 8]
+                    break
+                end
+                tbl += 16
+                a1 = mem64[tbl]
+            end
+            r0 = res
+        end
+        ret
+    end
+
+align 8
+d_xcc_tbl:
+    qword d_cc_z,   XF_ZF
+    qword d_cc_e,   XF_ZF
+    qword d_cc_nz,  XF_ZF
+    qword d_cc_ne,  XF_ZF
+    qword d_cc_c,   XF_CF
+    qword d_cc_b,   XF_CF
+    qword d_cc_nae, XF_CF
+    qword d_cc_nc,  XF_CF
+    qword d_cc_ae,  XF_CF
+    qword d_cc_nb,  XF_CF
+    qword d_cc_s,   XF_SF
+    qword d_cc_ns,  XF_SF
+    qword d_cc_o,   XF_OF
+    qword d_cc_no,  XF_OF
+    qword d_cc_p,   XF_PF
+    qword d_cc_pe,  XF_PF
+    qword d_cc_np,  XF_PF
+    qword d_cc_po,  XF_PF
+    qword d_cc_be,  XF_CF | XF_ZF
+    qword d_cc_na,  XF_CF | XF_ZF
+    qword d_cc_a,   XF_CF | XF_ZF
+    qword d_cc_nbe, XF_CF | XF_ZF
+    qword d_cc_l,   XF_SF | XF_OF
+    qword d_cc_nge, XF_SF | XF_OF
+    qword d_cc_ge,  XF_SF | XF_OF
+    qword d_cc_nl,  XF_SF | XF_OF
+    qword d_cc_le,  XF_ZF | XF_SF | XF_OF
+    qword d_cc_ng,  XF_ZF | XF_SF | XF_OF
+    qword d_cc_g,   XF_ZF | XF_SF | XF_OF
+    qword d_cc_nle, XF_ZF | XF_SF | XF_OF
+    qword 0, 0
+
 d_cc_z:   byte "z",0
 d_cc_e:   byte "e",0
 d_cc_nz:  byte "nz",0
@@ -1211,82 +1621,93 @@ d_cc_g:   byte "g",0
 d_cc_nle: byte "nle",0
 
 align 4
-// a64_reg_bit(x0=cls, x1=num) -> x0=bitmask
+// a64_reg_bit(arg0=cls, arg1=num) -> ret0=bitmask
 a64_reg_bit:
-    cmp x0, a64_enc.RCLS_SP
-    b.eq .arb_sp
-    cmp x0, a64_enc.RCLS_WSP
-    b.eq .arb_sp
-    cmp x0, a64_enc.RCLS_X
-    b.eq .arb_gp
-    cmp x0, a64_enc.RCLS_W
-    b.ne .arb_z
-.arb_gp:
-    cmp x1, 31
-    b.hs .arb_z
-    mov x0, 1
-    lsl x0, x0, x1
-    ret
-.arb_sp:
-    mov x0, 1 << 31
-    ret
-.arb_z:
-    mov x0, 0
-    ret
+    do portable
+        let cls @ abi.arg0, num @ abi.arg1, tbl @ abi.arg2, res @ abi.ret0
+        if cls == a64_enc.RCLS_SP then
+            movi @res, 1 << 31
+            ret
+        end
+        if cls == a64_enc.RCLS_WSP then
+            movi @res, 1 << 31
+            ret
+        end
+        if cls == a64_enc.RCLS_X then
+            if num <u 31 then
+                addr.near @tbl, d_bit32_tbl
+                res = mem32[tbl + num * 4]
+                ret
+            end
+            res = 0
+            ret
+        end
+        if cls == a64_enc.RCLS_W then
+            if num <u 31 then
+                addr.near @tbl, d_bit32_tbl
+                res = mem32[tbl + num * 4]
+                ret
+            end
+        end
+        res = 0
+        ret
+    end
 
-// a64_op_read_regs(x0=A64Op*) -> x0=mask
+// a64_op_read_regs(arg0=A64Op*) -> ret0=mask
 a64_op_read_regs:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    ldr x2, [x19, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .aorr_mem
-    ldr x0, [x19, a64_enc.AO_A]
-    ldr x1, [x19, a64_enc.AO_B]
-    bl a64_reg_bit
-    b .aorr_ret
-.aorr_mem:
-    cmp x2, a64_enc.AOP_MEM
-    b.ne .aorr_z
-    ldr x1, [x19, a64_enc.AO_B]
-    cmp x1, 31
-    b.ne .aorr_bx
-    mov x20, 1 << 31
-    b .aorr_midx
-.aorr_bx:
-    mov x20, 1
-    lsl x20, x20, x1
-.aorr_midx:
-    ldr x2, [x19, a64_enc.AO_A]
-    cmp x2, a64_enc.AMEM_REG
-    b.ne .aorr_mret
-    ldr x1, [x19, a64_enc.AO_D]
-    cmp x1, 31
-    b.hs .aorr_mret
-    mov x3, 1
-    lsl x3, x3, x1
-    orr x20, x20, x3
-.aorr_mret:
-    mov x0, x20
-    b .aorr_ret
-.aorr_z:
-    mov x0, 0
-.aorr_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, kind @ abi.arg2, tbl @ abi.arg3, r0 @ abi.ret0
+        let op @ abi.s0, m @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            op = a0
+            kind = mem64[op + a64_enc.AO_KIND]
+            if kind == a64_enc.AOP_REG then
+                a0 = mem64[op + a64_enc.AO_A]
+                a1 = mem64[op + a64_enc.AO_B]
+                invoke a64_reg_bit
+            else
+                if kind == a64_enc.AOP_MEM then
+                    a1 = mem64[op + a64_enc.AO_B]
+                    if a1 == 31 then
+                        movi @m, 1 << 31
+                    else
+                        if a1 <u 31 then
+                            addr.near @tbl, d_bit32_tbl
+                            m = mem32[tbl + a1 * 4]
+                        else
+                            m = 0
+                        end
+                    end
+                    kind = mem64[op + a64_enc.AO_A]
+                    if kind == a64_enc.AMEM_REG then
+                        a1 = mem64[op + a64_enc.AO_D]
+                        if a1 <u 31 then
+                            addr.near @tbl, d_bit32_tbl
+                            kind = mem32[tbl + a1 * 4]
+                            m |= kind
+                        end
+                    end
+                    r0 = m
+                else
+                    r0 = 0
+                end
+            end
+        end
+        ret
+    end
 
-// a64_cond_read_flags(x0=cond 0..15) -> x0=AF_*
+// a64_cond_read_flags(arg0=cond 0..15) -> ret0=AF_*
 a64_cond_read_flags:
-    cmp x0, 16
-    b.hs .acrf_all
-    adr x1, d_acrf_tbl
-    ldrb w0, [x1, x0]
-    ret
-.acrf_all:
-    mov x0, AF_ALL
-    ret
+    do portable
+        let cond @ abi.arg0, tbl @ abi.arg1, res @ abi.ret0
+        if cond >=u 16 then
+            res = AF_ALL
+            ret
+        end
+        addr.near @tbl, d_acrf_tbl
+        res = mem8[tbl + cond]
+        ret
+    end
 d_acrf_tbl:
     byte AF_Z, AF_Z, AF_C, AF_C, AF_N, AF_N, AF_V, AF_V
     byte AF_C | AF_Z, AF_C | AF_Z, AF_N | AF_V, AF_N | AF_V
@@ -1297,361 +1718,419 @@ d_acrf_tbl:
 // ============================================================================
 
 align 4
-// analyze_a64_cfg_entry(x0=A64Insn*, x1=CfgRec*)
+// analyze_a64_cfg_entry(arg0=A64Insn*, arg1=CfgRec*)
 analyze_a64_cfg_entry:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // ins
-    mov x20, x1                 // rec
-    cbz x19, .aa_esc
-    ldr x21, [x19, a64_enc.AI_MNEM]
-    cbz x21, .aa_esc
-    ldr x22, [x19, a64_enc.AI_NOPS]
-    add x23, x19, a64_enc.AI_OPS
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg2, u1 @ abi.arg3
+        let rec @ abi.s0, mnem @ abi.s1, nops @ abi.s2, ops @ abi.s3, idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(acc: u64, mode: u64), align 16
+            rec = a1
+            nops = 0
+            ops = 0
+            // mode: 0=done, 1=esc, 2=set_esc_rf, 3=store_all, 4=rd_op0_rest
+            t0 = 0
+            mem64[stack + frame.mode] = t0
+            if a0 == 0 then
+                t0 = 1
+                mem64[stack + frame.mode] = t0
+            else
+                mnem = mem64[a0 + a64_enc.AI_MNEM]
+                if mnem == 0 then
+                    t0 = 1
+                    mem64[stack + frame.mode] = t0
+                else
+                    nops = mem64[a0 + a64_enc.AI_NOPS]
+                    ops = a0
+                    ops += a64_enc.AI_OPS
 
-    // ret
-    mov x0, x21
-    adr x1, m_ret
-    bl sys.streq
-    cbz x0, .aa_bl
-    mov x2, CFM_ESCAPES | CFM_RET
-    str x2, [x20, CF_META]
-    b .aa_set_esc_rf
-.aa_bl:
-    mov x0, x21
-    adr x1, m_bl
-    bl sys.streq
-    cbz x0, .aa_b
-    mov x2, CFM_ESCAPES | CFM_CALL
-    str x2, [x20, CF_META]
-    cmp x22, 1
-    b.ne .aa_set_esc_rf
-    ldr x3, [x23, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .aa_set_esc_rf
-    ldr x3, [x23, a64_enc.AO_E]
-    str x3, [x20, CF_BRTGT]
-    b .aa_set_esc_rf
-.aa_b:
-    mov x0, x21
-    adr x1, m_b
-    bl sys.streq
-    cbz x0, .aa_bcc
-    cmp x22, 1
-    b.ne .aa_esc
-    ldr x3, [x23, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .aa_esc
-    mov x2, CFM_UNCOND
-    str x2, [x20, CF_META]
-    ldr x3, [x23, a64_enc.AO_E]
-    str x3, [x20, CF_BRTGT]
-    b .aa_ret
-.aa_bcc:
-    ldrb w2, [x21]
-    cmp w2, 'b'
-    b.ne .aa_cbz
-    ldrb w2, [x21, 1]
-    cmp w2, '.'
-    b.ne .aa_cbz
-    cmp x22, 1
-    b.ne .aa_esc
-    ldr x3, [x23, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .aa_esc
-    add x0, x21, 2
-    bl a64_enc.parse_cond
-    cmp x0, 0
-    b.lt .aa_esc
-    bl a64_cond_read_flags
-    str x0, [x20, CF_RFLAGS]
-    mov x2, CFM_COND
-    str x2, [x20, CF_META]
-    ldr x3, [x23, a64_enc.AO_E]
-    str x3, [x20, CF_BRTGT]
-    b .aa_ret
-.aa_cbz:
-    mov x0, x21
-    adr x1, m_cbz
-    bl sys.streq
-    cbnz x0, .aa_is_cbz
-    mov x0, x21
-    adr x1, m_cbnz
-    bl sys.streq
-    cbz x0, .aa_tbz
-.aa_is_cbz:
-    cmp x22, 2
-    b.ne .aa_esc
-    add x4, x23, a64_enc.AO_SIZE
-    ldr x3, [x4, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .aa_esc
-    ldr x3, [x4, a64_enc.AO_E]
-    str x3, [x20, CF_BRTGT]
-    mov x0, x23
-    bl a64_op_read_regs
-    str x0, [x20, CF_RREGS]
-    mov x2, CFM_COND
-    str x2, [x20, CF_META]
-    b .aa_ret
-.aa_tbz:
-    mov x0, x21
-    adr x1, m_tbz
-    bl sys.streq
-    cbnz x0, .aa_is_tbz
-    mov x0, x21
-    adr x1, m_tbnz
-    bl sys.streq
-    cbz x0, .aa_cmp
-.aa_is_tbz:
-    cmp x22, 3
-    b.ne .aa_esc
-    add x4, x23, 2 * a64_enc.AO_SIZE
-    ldr x3, [x4, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .aa_esc
-    ldr x3, [x4, a64_enc.AO_E]
-    str x3, [x20, CF_BRTGT]
-    mov x0, x23
-    bl a64_op_read_regs
-    str x0, [x20, CF_RREGS]
-    mov x2, CFM_COND
-    str x2, [x20, CF_META]
-    b .aa_ret
-.aa_cmp:
-    mov x0, x21
-    adr x1, m_cmp
-    bl sys.streq
-    cbnz x0, .aa_is_cmp
-    mov x0, x21
-    adr x1, m_cmn
-    bl sys.streq
-    cbnz x0, .aa_is_cmp
-    mov x0, x21
-    adr x1, m_tst
-    bl sys.streq
-    cbz x0, .aa_flag_alu
-.aa_is_cmp:
-    mov x24, 0
-    mov x5, 0
-.aa_cmp_lp:
-    cmp x24, x22
-    b.ge .aa_cmp_dn
-    mov x6, a64_enc.AO_SIZE
-    madd x0, x24, x6, x23
-    str x5, [sp, -16]!
-    bl a64_op_read_regs
-    ldr x5, [sp], 16
-    orr x5, x5, x0
-    add x24, x24, 1
-    b .aa_cmp_lp
-.aa_cmp_dn:
-    str x5, [x20, CF_RREGS]
-    mov x2, AF_ALL
-    str x2, [x20, CF_KFLAGS]
-    b .aa_ret
+                    // ret
+                    a0 = mnem
+                    addr.near @a1, m_ret
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = CFM_ESCAPES | CFM_RET
+                        mem64[rec + CF_META] = t0
+                        t0 = 2
+                        mem64[stack + frame.mode] = t0
+                    else
+                        // bl
+                        a0 = mnem
+                        addr.near @a1, m_bl
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t0 = CFM_ESCAPES | CFM_CALL
+                            mem64[rec + CF_META] = t0
+                            if nops == 1 then
+                                t0 = mem64[ops + a64_enc.AO_KIND]
+                                if t0 == a64_enc.AOP_IMM then
+                                    t0 = mem64[ops + a64_enc.AO_E]
+                                    mem64[rec + CF_BRTGT] = t0
+                                end
+                            end
+                            t0 = 2
+                            mem64[stack + frame.mode] = t0
+                        else
+                            // b
+                            a0 = mnem
+                            addr.near @a1, m_b
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                if nops == 1 then
+                                    t0 = mem64[ops + a64_enc.AO_KIND]
+                                    if t0 == a64_enc.AOP_IMM then
+                                        t0 = CFM_UNCOND
+                                        mem64[rec + CF_META] = t0
+                                        t0 = mem64[ops + a64_enc.AO_E]
+                                        mem64[rec + CF_BRTGT] = t0
+                                    else
+                                        t0 = 1
+                                        mem64[stack + frame.mode] = t0
+                                    end
+                                else
+                                    t0 = 1
+                                    mem64[stack + frame.mode] = t0
+                                end
+                            else
+                                // b.<cc>
+                                u0 = mem8[mnem]
+                                u1 = mem8[mnem + 1]
+                                if u0 == 'b' then
+                                    if u1 == '.' then
+                                        t0 = 1
+                                    else
+                                        t0 = 0
+                                    end
+                                else
+                                    t0 = 0
+                                end
+                                if t0 ~= 0 then
+                                    if nops == 1 then
+                                        t0 = mem64[ops + a64_enc.AO_KIND]
+                                        if t0 == a64_enc.AOP_IMM then
+                                            a0 = mnem
+                                            a0 += 2
+                                            invoke a64_enc.parse_cond
+                                            if r0 >=s 0 then
+                                                a0 := r0
+                                                invoke a64_cond_read_flags
+                                                mem64[rec + CF_RFLAGS] = r0
+                                                t0 = CFM_COND
+                                                mem64[rec + CF_META] = t0
+                                                t0 = mem64[ops + a64_enc.AO_E]
+                                                mem64[rec + CF_BRTGT] = t0
+                                            else
+                                                t0 = 1
+                                                mem64[stack + frame.mode] = t0
+                                            end
+                                        else
+                                            t0 = 1
+                                            mem64[stack + frame.mode] = t0
+                                        end
+                                    else
+                                        t0 = 1
+                                        mem64[stack + frame.mode] = t0
+                                    end
+                                else
+                                    // cbz / cbnz
+                                    a0 = mnem
+                                    addr.near @a1, m_cbz
+                                    invoke sys.streq
+                                    if r0 == 0 then
+                                        a0 = mnem
+                                        addr.near @a1, m_cbnz
+                                        invoke sys.streq
+                                    end
+                                    if r0 ~= 0 then
+                                        if nops == 2 then
+                                            t0 = ops
+                                            t0 += a64_enc.AO_SIZE
+                                            t1 = mem64[t0 + a64_enc.AO_KIND]
+                                            if t1 == a64_enc.AOP_IMM then
+                                                t1 = mem64[t0 + a64_enc.AO_E]
+                                                mem64[rec + CF_BRTGT] = t1
+                                                a0 = ops
+                                                invoke a64_op_read_regs
+                                                mem64[rec + CF_RREGS] = r0
+                                                t0 = CFM_COND
+                                                mem64[rec + CF_META] = t0
+                                            else
+                                                t0 = 1
+                                                mem64[stack + frame.mode] = t0
+                                            end
+                                        else
+                                            t0 = 1
+                                            mem64[stack + frame.mode] = t0
+                                        end
+                                    else
+                                        // tbz / tbnz
+                                        a0 = mnem
+                                        addr.near @a1, m_tbz
+                                        invoke sys.streq
+                                        if r0 == 0 then
+                                            a0 = mnem
+                                            addr.near @a1, m_tbnz
+                                            invoke sys.streq
+                                        end
+                                        if r0 ~= 0 then
+                                            if nops == 3 then
+                                                t0 = ops
+                                                t0 += AO_SIZE2
+                                                t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                if t1 == a64_enc.AOP_IMM then
+                                                    t1 = mem64[t0 + a64_enc.AO_E]
+                                                    mem64[rec + CF_BRTGT] = t1
+                                                    a0 = ops
+                                                    invoke a64_op_read_regs
+                                                    mem64[rec + CF_RREGS] = r0
+                                                    t0 = CFM_COND
+                                                    mem64[rec + CF_META] = t0
+                                                else
+                                                    t0 = 1
+                                                    mem64[stack + frame.mode] = t0
+                                                end
+                                            else
+                                                t0 = 1
+                                                mem64[stack + frame.mode] = t0
+                                            end
+                                        else
+                                            // cmp / cmn / tst
+                                            a0 = mnem
+                                            addr.near @a1, m_cmp
+                                            invoke sys.streq
+                                            if r0 == 0 then
+                                                a0 = mnem
+                                                addr.near @a1, m_cmn
+                                                invoke sys.streq
+                                            end
+                                            if r0 == 0 then
+                                                a0 = mnem
+                                                addr.near @a1, m_tst
+                                                invoke sys.streq
+                                            end
+                                            if r0 ~= 0 then
+                                                t0 = AF_ALL
+                                                mem64[rec + CF_KFLAGS] = t0
+                                                t0 = 3
+                                                mem64[stack + frame.mode] = t0
+                                            else
+                                                // adds / subs / ands / bics / negs
+                                                addr.near @idx, d_aa_falu_tbl
+                                                t0 = 0
+                                                a1 = mem64[idx]
+                                                while a1 ~= 0 do
+                                                    a0 = mnem
+                                                    invoke sys.streq
+                                                    if r0 ~= 0 then
+                                                        t0 = 1
+                                                        break
+                                                    end
+                                                    idx += 8
+                                                    a1 = mem64[idx]
+                                                end
+                                                if t0 ~= 0 then
+                                                    t0 = AF_ALL
+                                                    mem64[rec + CF_KFLAGS] = t0
+                                                    t0 = 4
+                                                    mem64[stack + frame.mode] = t0
+                                                else
+                                                    // csel / csinc / ...
+                                                    addr.near @idx, d_aa_csel_tbl
+                                                    t0 = 0
+                                                    a1 = mem64[idx]
+                                                    while a1 ~= 0 do
+                                                        a0 = mnem
+                                                        invoke sys.streq
+                                                        if r0 ~= 0 then
+                                                            t0 = 1
+                                                            break
+                                                        end
+                                                        idx += 8
+                                                        a1 = mem64[idx]
+                                                    end
+                                                    if t0 ~= 0 then
+                                                        if nops == 0 then
+                                                            t0 = 1
+                                                            mem64[stack + frame.mode] = t0
+                                                        else
+                                                            t0 = nops
+                                                            t0 -= 1
+                                                            t1 = a64_enc.AO_SIZE
+                                                            t0 *= t1
+                                                            t0 += ops
+                                                            t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                            if t1 == a64_enc.AOP_COND then
+                                                                a0 = mem64[t0 + a64_enc.AO_A]
+                                                                invoke a64_cond_read_flags
+                                                                mem64[rec + CF_RFLAGS] = r0
+                                                                t0 = 4
+                                                                mem64[stack + frame.mode] = t0
+                                                            else
+                                                                t0 = 1
+                                                                mem64[stack + frame.mode] = t0
+                                                            end
+                                                        end
+                                                    else
+                                                        // movk
+                                                        a0 = mnem
+                                                        addr.near @a1, d_m_movk
+                                                        invoke sys.streq
+                                                        if r0 ~= 0 then
+                                                            if nops ~= 0 then
+                                                                a0 = ops
+                                                                invoke a64_op_read_regs
+                                                                mem64[rec + CF_RREGS] = r0
+                                                            end
+                                                        else
+                                                            // ldp
+                                                            a0 = mnem
+                                                            addr.near @a1, m_ldp
+                                                            invoke sys.streq
+                                                            if r0 ~= 0 then
+                                                                if nops >=s 3 then
+                                                                    a0 = ops
+                                                                    invoke a64_op_read_regs
+                                                                    idx = r0
+                                                                    a0 = ops
+                                                                    a0 += a64_enc.AO_SIZE
+                                                                    invoke a64_op_read_regs
+                                                                    r0 |= idx
+                                                                    mem64[rec + CF_WREGS] = r0
+                                                                    a0 = ops
+                                                                    a0 += AO_SIZE2
+                                                                    invoke a64_op_read_regs
+                                                                    mem64[rec + CF_RREGS] = r0
+                                                                end
+                                                            else
+                                                                // stp / str / strb / strh / stur
+                                                                addr.near @idx, d_aa_store_tbl
+                                                                t0 = 0
+                                                                a1 = mem64[idx]
+                                                                while a1 ~= 0 do
+                                                                    a0 = mnem
+                                                                    invoke sys.streq
+                                                                    if r0 ~= 0 then
+                                                                        t0 = 1
+                                                                        break
+                                                                    end
+                                                                    idx += 8
+                                                                    a1 = mem64[idx]
+                                                                end
+                                                                if t0 ~= 0 then
+                                                                    t0 = 3
+                                                                    mem64[stack + frame.mode] = t0
+                                                                else
+                                                                    // nop
+                                                                    a0 = mnem
+                                                                    addr.near @a1, m_nop
+                                                                    invoke sys.streq
+                                                                    if r0 == 0 then
+                                                                        // pure flag-preserving ALU / loads
+                                                                        addr.near @idx, d_aa_pure_tbl
+                                                                        t0 = 0
+                                                                        a1 = mem64[idx]
+                                                                        while a1 ~= 0 do
+                                                                            a0 = mnem
+                                                                            invoke sys.streq
+                                                                            if r0 ~= 0 then
+                                                                                t0 = 1
+                                                                                break
+                                                                            end
+                                                                            idx += 8
+                                                                            a1 = mem64[idx]
+                                                                        end
+                                                                        if t0 ~= 0 then
+                                                                            t0 = 4
+                                                                            mem64[stack + frame.mode] = t0
+                                                                        else
+                                                                            t0 = 1
+                                                                            mem64[stack + frame.mode] = t0
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
 
-.aa_flag_alu:
-    // adds, subs, ands, bics, negs
-    mov x0, x21
-    adr x1, m_adds
-    bl sys.streq
-    cbnz x0, .aa_is_falu
-    mov x0, x21
-    adr x1, m_subs
-    bl sys.streq
-    cbnz x0, .aa_is_falu
-    mov x0, x21
-    adr x1, m_ands
-    bl sys.streq
-    cbnz x0, .aa_is_falu
-    mov x0, x21
-    adr x1, m_bics
-    bl sys.streq
-    cbnz x0, .aa_is_falu
-    mov x0, x21
-    adr x1, m_negs
-    bl sys.streq
-    cbz x0, .aa_csel
-.aa_is_falu:
-    mov x2, AF_ALL
-    str x2, [x20, CF_KFLAGS]
-    b .aa_rd_op0_rest
-
-.aa_csel:
-    // csel, csinc, csinv, csneg, cset, csetm, cinc, cinv, cneg
-    mov x0, x21
-    adr x1, d_m_csel
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_csinc
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_csinv
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_csneg
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_cset
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_csetm
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_cinc
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_cinv
-    bl sys.streq
-    cbnz x0, .aa_is_csel
-    mov x0, x21
-    adr x1, d_m_cneg
-    bl sys.streq
-    cbz x0, .aa_movk
-.aa_is_csel:
-    cbz x22, .aa_esc
-    sub x4, x22, 1
-    mov x6, a64_enc.AO_SIZE
-    madd x4, x4, x6, x23
-    ldr x3, [x4, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_COND
-    b.ne .aa_esc
-    ldr x0, [x4, a64_enc.AO_A]
-    bl a64_cond_read_flags
-    str x0, [x20, CF_RFLAGS]
-    b .aa_rd_op0_rest
-
-.aa_movk:
-    mov x0, x21
-    adr x1, d_m_movk
-    bl sys.streq
-    cbz x0, .aa_ldp
-    cbz x22, .aa_ret
-    mov x0, x23
-    bl a64_op_read_regs
-    str x0, [x20, CF_RREGS]
-    b .aa_ret
-
-.aa_ldp:
-    mov x0, x21
-    adr x1, m_ldp
-    bl sys.streq
-    cbz x0, .aa_stp
-    cmp x22, 3
-    b.lt .aa_ret
-    mov x0, x23
-    bl a64_op_read_regs
-    mov x24, x0
-    add x0, x23, a64_enc.AO_SIZE
-    bl a64_op_read_regs
-    orr x0, x0, x24
-    str x0, [x20, CF_WREGS]
-    add x0, x23, 2 * a64_enc.AO_SIZE
-    bl a64_op_read_regs
-    str x0, [x20, CF_RREGS]
-    b .aa_ret
-
-.aa_stp:
-    mov x0, x21
-    adr x1, m_stp
-    bl sys.streq
-    cbnz x0, .aa_store_all
-    mov x0, x21
-    adr x1, m_str
-    bl sys.streq
-    cbnz x0, .aa_store_all
-    mov x0, x21
-    adr x1, m_strb
-    bl sys.streq
-    cbnz x0, .aa_store_all
-    mov x0, x21
-    adr x1, m_strh
-    bl sys.streq
-    cbnz x0, .aa_store_all
-    mov x0, x21
-    adr x1, m_stur
-    bl sys.streq
-    cbnz x0, .aa_store_all
-    mov x0, x21
-    adr x1, m_nop
-    bl sys.streq
-    cbnz x0, .aa_ret
-    // Check pure flag-preserving ALU / loads
-    adr x24, d_aa_pure_tbl
-.aa_pt_lp:
-    ldr x1, [x24], 8
-    cbz x1, .aa_esc
-    mov x0, x21
-    bl sys.streq
-    cbnz x0, .aa_rd_op0_rest
-    b .aa_pt_lp
-
-.aa_store_all:
-    mov x24, 0
-    mov x5, 0
-.aa_sa_lp:
-    cmp x24, x22
-    b.ge .aa_sa_dn
-    mov x6, a64_enc.AO_SIZE
-    madd x0, x24, x6, x23
-    str x5, [sp, -16]!
-    bl a64_op_read_regs
-    ldr x5, [sp], 16
-    orr x5, x5, x0
-    add x24, x24, 1
-    b .aa_sa_lp
-.aa_sa_dn:
-    str x5, [x20, CF_RREGS]
-    b .aa_ret
-
-.aa_rd_op0_rest:
-    cbz x22, .aa_ret
-    mov x0, x23
-    bl a64_op_read_regs
-    str x0, [x20, CF_WREGS]
-    mov x24, 1
-    mov x5, 0
-.aa_ro_lp:
-    cmp x24, x22
-    b.ge .aa_ro_dn
-    mov x6, a64_enc.AO_SIZE
-    madd x0, x24, x6, x23
-    str x5, [sp, -16]!
-    bl a64_op_read_regs
-    ldr x5, [sp], 16
-    orr x5, x5, x0
-    add x24, x24, 1
-    b .aa_ro_lp
-.aa_ro_dn:
-    str x5, [x20, CF_RREGS]
-    b .aa_ret
-
-.aa_esc:
-    mov x2, CFM_ESCAPES
-    str x2, [x20, CF_META]
-.aa_set_esc_rf:
-    mov x2, AF_ALL
-    str x2, [x20, CF_RFLAGS]
-    mov x2, AREG_ALL
-    str x2, [x20, CF_RREGS]
-.aa_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+            t0 = mem64[stack + frame.mode]
+            if t0 == 3 then
+                // store_all / cmp: read all ops
+                t0 = 0
+                mem64[stack + frame.acc] = t0
+                idx = 0
+                while idx <s nops do
+                    a0 = idx
+                    t1 = a64_enc.AO_SIZE
+                    a0 *= t1
+                    a0 += ops
+                    invoke a64_op_read_regs
+                    t0 = mem64[stack + frame.acc]
+                    t0 |= r0
+                    mem64[stack + frame.acc] = t0
+                    idx += 1
+                end
+                t0 = mem64[stack + frame.acc]
+                mem64[rec + CF_RREGS] = t0
+            else
+                if t0 == 4 then
+                    // rd_op0_rest: write op0, read ops[1..nops-1]
+                    if nops ~= 0 then
+                        a0 = ops
+                        invoke a64_op_read_regs
+                        mem64[rec + CF_WREGS] = r0
+                        t0 = 0
+                        mem64[stack + frame.acc] = t0
+                        idx = 1
+                        while idx <s nops do
+                            a0 = idx
+                            t1 = a64_enc.AO_SIZE
+                            a0 *= t1
+                            a0 += ops
+                            invoke a64_op_read_regs
+                            t0 = mem64[stack + frame.acc]
+                            t0 |= r0
+                            mem64[stack + frame.acc] = t0
+                            idx += 1
+                        end
+                        t0 = mem64[stack + frame.acc]
+                        mem64[rec + CF_RREGS] = t0
+                    end
+                else
+                    if t0 == 1 then
+                        t1 = CFM_ESCAPES
+                        mem64[rec + CF_META] = t1
+                    end
+                    if t0 ~= 0 then
+                        // mode 1 or 2: set_esc_rf
+                        t1 = AF_ALL
+                        mem64[rec + CF_RFLAGS] = t1
+                        movi @t1, AREG_ALL
+                        mem64[rec + CF_RREGS] = t1
+                    end
+                end
+            end
+        end
+        ret
+    end
 
 align 8
+d_aa_falu_tbl:
+    qword m_adds, m_subs, m_ands, m_bics, m_negs, 0
+d_aa_csel_tbl:
+    qword d_m_csel, d_m_csinc, d_m_csinv, d_m_csneg, d_m_cset, d_m_csetm
+    qword d_m_cinc, d_m_cinv, d_m_cneg, 0
+d_aa_store_tbl:
+    qword m_stp, m_str, m_strb, m_strh, m_stur, 0
 d_aa_pure_tbl:
     qword m_add, m_sub, m_and, d_m_orr, d_m_eor, d_m_bic, d_m_orn, d_m_eon
     qword d_m_mvn, d_m_neg, m_mov, d_m_movz, d_m_movn, d_m_adr, d_m_adrp
@@ -1738,312 +2217,372 @@ m_ldrsw: byte "ldrsw",0
 m_ldur:  byte "ldur",0
 
 align 4
-// analyze_x86_cfg_entry(x0=X86Insn*, x1=CfgRec*)
+// analyze_x86_cfg_entry(arg0=X86Insn*, arg1=CfgRec*)
 analyze_x86_cfg_entry:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // ins
-    mov x20, x1                 // rec
-    cbz x19, .ax_esc
-    ldr x21, [x19, x86_enc.XI_MNEM]
-    cbz x21, .ax_esc
-    ldr x22, [x19, x86_enc.XI_NOPS]
-    add x23, x19, x86_enc.XI_OPS
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg2, u1 @ abi.arg3
+        let rec @ abi.s0, mnem @ abi.s1, nops @ abi.s2, ops @ abi.s3, aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mode: u64), align 16
+            rec = a1
+            nops = 0
+            ops = 0
+            // mode: 0=done, 1=esc, 2=set_esc_rf, 3=kill_all_read_2
+            t0 = 0
+            mem64[stack + frame.mode] = t0
+            if a0 == 0 then
+                t0 = 1
+                mem64[stack + frame.mode] = t0
+            else
+                mnem = mem64[a0 + x86_enc.XI_MNEM]
+                if mnem == 0 then
+                    t0 = 1
+                    mem64[stack + frame.mode] = t0
+                else
+                    nops = mem64[a0 + x86_enc.XI_NOPS]
+                    ops = a0
+                    ops += x86_enc.XI_OPS
 
-    // ret
-    mov x0, x21
-    adr x1, m_ret
-    bl sys.streq
-    cbz x0, .ax_call
-    mov x2, CFM_ESCAPES | CFM_RET
-    str x2, [x20, CF_META]
-    b .ax_set_esc_rf
-.ax_call:
-    mov x0, x21
-    adr x1, xm_call
-    bl sys.streq
-    cbz x0, .ax_jmp
-    mov x2, CFM_ESCAPES | CFM_CALL
-    str x2, [x20, CF_META]
-    cmp x22, 1
-    b.ne .ax_set_esc_rf
-    ldr x3, [x23, x86_enc.XO_KIND]
-    cmp x3, x86_enc.XOP_IMM
-    b.ne .ax_set_esc_rf
-    ldr x3, [x23, x86_enc.XO_BASE_CLS]
-    str x3, [x20, CF_BRTGT]
-    b .ax_set_esc_rf
-.ax_jmp:
-    mov x0, x21
-    adr x1, xm_jmp
-    bl sys.streq
-    cbz x0, .ax_jcc
-    cmp x22, 1
-    b.ne .ax_esc
-    ldr x3, [x23, x86_enc.XO_KIND]
-    cmp x3, x86_enc.XOP_IMM
-    b.ne .ax_esc
-    mov x2, CFM_UNCOND
-    str x2, [x20, CF_META]
-    ldr x3, [x23, x86_enc.XO_BASE_CLS]
-    str x3, [x20, CF_BRTGT]
-    b .ax_ret
-.ax_jcc:
-    ldrb w2, [x21]
-    cmp w2, 'j'
-    b.ne .ax_setcc
-    cmp x22, 1
-    b.ne .ax_setcc
-    ldr x3, [x23, x86_enc.XO_KIND]
-    cmp x3, x86_enc.XOP_IMM
-    b.ne .ax_setcc
-    add x0, x21, 1
-    bl x86_cc_read_flags
-    cbz x0, .ax_setcc
-    str x0, [x20, CF_RFLAGS]
-    mov x2, CFM_COND
-    str x2, [x20, CF_META]
-    ldr x3, [x23, x86_enc.XO_BASE_CLS]
-    str x3, [x20, CF_BRTGT]
-    b .ax_ret
-.ax_setcc:
-    mov x0, x21
-    adr x1, xm_set
-    bl str_has_prefix
-    cbz x0, .ax_cmov
-    add x0, x21, 3
-    bl x86_cc_read_flags
-    cbz x0, .ax_cmov
-    str x0, [x20, CF_RFLAGS]
-    cbz x22, .ax_ret
-    mov x0, x23
-    bl x86_op_read_regs
-    str x0, [x20, CF_RREGS]
-    b .ax_ret
-.ax_cmov:
-    mov x0, x21
-    adr x1, xm_cmov
-    bl str_has_prefix
-    cbz x0, .ax_mov
-    add x0, x21, 4
-    bl x86_cc_read_flags
-    cbz x0, .ax_mov
-    str x0, [x20, CF_RFLAGS]
-    cmp x22, 2
-    b.ne .ax_ret
-    mov x0, x23
-    bl x86_op_read_regs
-    mov x24, x0
-    add x0, x23, x86_enc.XO_SIZE
-    bl x86_op_read_regs
-    orr x0, x0, x24
-    str x0, [x20, CF_RREGS]
-    b .ax_ret
-.ax_mov:
-    mov x0, x21
-    adr x1, m_mov
-    bl sys.streq
-    cbnz x0, .ax_is_mov
-    mov x0, x21
-    adr x1, xm_movzx
-    bl sys.streq
-    cbnz x0, .ax_is_mov
-    mov x0, x21
-    adr x1, xm_movsx
-    bl sys.streq
-    cbnz x0, .ax_is_mov
-    mov x0, x21
-    adr x1, xm_movsxd
-    bl sys.streq
-    cbnz x0, .ax_is_mov
-    mov x0, x21
-    adr x1, xm_lea
-    bl sys.streq
-    cbz x0, .ax_push
-.ax_is_mov:
-    cmp x22, 2
-    b.ne .ax_ret
-    add x0, x23, x86_enc.XO_SIZE
-    bl x86_op_read_regs
-    mov x24, x0                 // read
-    ldr x3, [x23, x86_enc.XO_KIND]
-    cmp x3, x86_enc.XOP_REG
-    b.ne .ax_mov_m0
-    ldr x0, [x23, x86_enc.XO_RCLS]
-    ldr x1, [x23, x86_enc.XO_RNUM]
-    cmp x0, x86_enc.XR_GP64
-    b.eq .ax_mov_fw
-    cmp x0, x86_enc.XR_GP32
-    b.eq .ax_mov_fw
-    bl x86_reg_bit
-    orr x24, x24, x0
-    str x24, [x20, CF_RREGS]
-    b .ax_ret
-.ax_mov_fw:
-    bl x86_reg_bit
-    str x0, [x20, CF_WREGS]
-    str x24, [x20, CF_RREGS]
-    b .ax_ret
-.ax_mov_m0:
-    mov x0, x23
-    bl x86_op_read_regs
-    orr x24, x24, x0
-    str x24, [x20, CF_RREGS]
-    b .ax_ret
+                    // ret
+                    a0 = mnem
+                    addr.near @a1, m_ret
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = CFM_ESCAPES | CFM_RET
+                        mem64[rec + CF_META] = t0
+                        t0 = 2
+                        mem64[stack + frame.mode] = t0
+                    else
+                        // call
+                        a0 = mnem
+                        addr.near @a1, xm_call
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t0 = CFM_ESCAPES | CFM_CALL
+                            mem64[rec + CF_META] = t0
+                            if nops == 1 then
+                                t0 = mem64[ops + x86_enc.XO_KIND]
+                                if t0 == x86_enc.XOP_IMM then
+                                    t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+                                    mem64[rec + CF_BRTGT] = t0
+                                end
+                            end
+                            t0 = 2
+                            mem64[stack + frame.mode] = t0
+                        else
+                            // jmp
+                            a0 = mnem
+                            addr.near @a1, xm_jmp
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                if nops == 1 then
+                                    t0 = mem64[ops + x86_enc.XO_KIND]
+                                    if t0 == x86_enc.XOP_IMM then
+                                        t0 = CFM_UNCOND
+                                        mem64[rec + CF_META] = t0
+                                        t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+                                        mem64[rec + CF_BRTGT] = t0
+                                    else
+                                        t0 = 1
+                                        mem64[stack + frame.mode] = t0
+                                    end
+                                else
+                                    t0 = 1
+                                    mem64[stack + frame.mode] = t0
+                                end
+                            else
+                                // j<cc>
+                                aux = 0
+                                u0 = mem8[mnem]
+                                if u0 == 'j' then
+                                    if nops == 1 then
+                                        t0 = mem64[ops + x86_enc.XO_KIND]
+                                        if t0 == x86_enc.XOP_IMM then
+                                            a0 = mnem
+                                            a0 += 1
+                                            invoke x86_cc_read_flags
+                                            if r0 ~= 0 then
+                                                mem64[rec + CF_RFLAGS] = r0
+                                                t0 = CFM_COND
+                                                mem64[rec + CF_META] = t0
+                                                t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+                                                mem64[rec + CF_BRTGT] = t0
+                                                aux = 1
+                                            end
+                                        end
+                                    end
+                                end
+                                if aux == 0 then
+                                    // set<cc>
+                                    a0 = mnem
+                                    addr.near @a1, xm_set
+                                    invoke str_has_prefix
+                                    if r0 ~= 0 then
+                                        a0 = mnem
+                                        a0 += 3
+                                        invoke x86_cc_read_flags
+                                        if r0 ~= 0 then
+                                            mem64[rec + CF_RFLAGS] = r0
+                                            if nops ~= 0 then
+                                                a0 = ops
+                                                invoke x86_op_read_regs
+                                                mem64[rec + CF_RREGS] = r0
+                                            end
+                                            aux = 1
+                                        end
+                                    end
+                                end
+                                if aux == 0 then
+                                    // cmov<cc>
+                                    a0 = mnem
+                                    addr.near @a1, xm_cmov
+                                    invoke str_has_prefix
+                                    if r0 ~= 0 then
+                                        a0 = mnem
+                                        a0 += 4
+                                        invoke x86_cc_read_flags
+                                        if r0 ~= 0 then
+                                            mem64[rec + CF_RFLAGS] = r0
+                                            if nops == 2 then
+                                                a0 = ops
+                                                invoke x86_op_read_regs
+                                                aux = r0
+                                                a0 = ops
+                                                a0 += x86_enc.XO_SIZE
+                                                invoke x86_op_read_regs
+                                                r0 |= aux
+                                                mem64[rec + CF_RREGS] = r0
+                                            end
+                                            aux = 1
+                                        end
+                                    end
+                                end
+                                if aux == 0 then
+                                    // mov / movzx / movsx / movsxd / lea
+                                    addr.near @aux, d_ax_mov_tbl
+                                    t0 = 0
+                                    a1 = mem64[aux]
+                                    while a1 ~= 0 do
+                                        a0 = mnem
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = 1
+                                            break
+                                        end
+                                        aux += 8
+                                        a1 = mem64[aux]
+                                    end
+                                    if t0 ~= 0 then
+                                        if nops == 2 then
+                                            a0 = ops
+                                            a0 += x86_enc.XO_SIZE
+                                            invoke x86_op_read_regs
+                                            aux = r0
+                                            t0 = mem64[ops + x86_enc.XO_KIND]
+                                            if t0 == x86_enc.XOP_REG then
+                                                a0 = mem64[ops + x86_enc.XO_RCLS]
+                                                a1 = mem64[ops + x86_enc.XO_RNUM]
+                                                if a0 == x86_enc.XR_GP64 then
+                                                    invoke x86_reg_bit
+                                                    mem64[rec + CF_WREGS] = r0
+                                                    mem64[rec + CF_RREGS] = aux
+                                                else
+                                                    if a0 == x86_enc.XR_GP32 then
+                                                        invoke x86_reg_bit
+                                                        mem64[rec + CF_WREGS] = r0
+                                                        mem64[rec + CF_RREGS] = aux
+                                                    else
+                                                        invoke x86_reg_bit
+                                                        aux |= r0
+                                                        mem64[rec + CF_RREGS] = aux
+                                                    end
+                                                end
+                                            else
+                                                a0 = ops
+                                                invoke x86_op_read_regs
+                                                aux |= r0
+                                                mem64[rec + CF_RREGS] = aux
+                                            end
+                                        end
+                                        aux = 1
+                                    else
+                                        aux = 0
+                                    end
+                                end
+                                if aux == 0 then
+                                    // push
+                                    a0 = mnem
+                                    addr.near @a1, xm_push
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        aux = 1 << 4
+                                        if nops ~= 0 then
+                                            a0 = ops
+                                            invoke x86_op_read_regs
+                                            aux |= r0
+                                        end
+                                        mem64[rec + CF_RREGS] = aux
+                                        aux = 1
+                                    end
+                                end
+                                if aux == 0 then
+                                    // pop
+                                    a0 = mnem
+                                    addr.near @a1, xm_pop
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        t0 = 1 << 4
+                                        mem64[rec + CF_RREGS] = t0
+                                        if nops ~= 0 then
+                                            t0 = mem64[ops + x86_enc.XO_KIND]
+                                            if t0 == x86_enc.XOP_REG then
+                                                a0 = mem64[ops + x86_enc.XO_RCLS]
+                                                a1 = mem64[ops + x86_enc.XO_RNUM]
+                                                invoke x86_reg_bit
+                                                mem64[rec + CF_WREGS] = r0
+                                            end
+                                        end
+                                        aux = 1
+                                    end
+                                end
+                                if aux == 0 then
+                                    // nop
+                                    a0 = mnem
+                                    addr.near @a1, m_nop
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        aux = 1
+                                    end
+                                end
+                                if aux == 0 then
+                                    // cmp / test / add / sub / and / or
+                                    addr.near @aux, d_ax_alu_tbl
+                                    t0 = 0
+                                    a1 = mem64[aux]
+                                    while a1 ~= 0 do
+                                        a0 = mnem
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = 1
+                                            break
+                                        end
+                                        aux += 8
+                                        a1 = mem64[aux]
+                                    end
+                                    if t0 ~= 0 then
+                                        t0 = 3
+                                        mem64[stack + frame.mode] = t0
+                                        aux = 1
+                                    else
+                                        aux = 0
+                                    end
+                                end
+                                if aux == 0 then
+                                    // xor (with self-xor zero-idiom)
+                                    a0 = mnem
+                                    addr.near @a1, d_xm_xor
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        t0 = 3
+                                        if nops == 2 then
+                                            u0 = mem64[ops + x86_enc.XO_KIND]
+                                            if u0 == x86_enc.XOP_REG then
+                                                t1 = ops
+                                                t1 += x86_enc.XO_SIZE
+                                                u0 = mem64[t1 + x86_enc.XO_KIND]
+                                                if u0 == x86_enc.XOP_REG then
+                                                    u0 = mem64[ops + x86_enc.XO_RCLS]
+                                                    u1 = mem64[t1 + x86_enc.XO_RCLS]
+                                                    if u0 == u1 then
+                                                        a0 = mem64[ops + x86_enc.XO_RNUM]
+                                                        a1 = mem64[t1 + x86_enc.XO_RNUM]
+                                                        if a0 == a1 then
+                                                            if u0 == x86_enc.XR_GP32 then
+                                                                t0 = 0
+                                                            else
+                                                                if u0 == x86_enc.XR_GP64 then
+                                                                    t0 = 0
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                        if t0 == 0 then
+                                            t1 = XF_ALL
+                                            mem64[rec + CF_KFLAGS] = t1
+                                        else
+                                            mem64[stack + frame.mode] = t0
+                                        end
+                                        aux = 1
+                                    end
+                                end
+                                if aux == 0 then
+                                    // inc / dec
+                                    a0 = mnem
+                                    addr.near @a1, d_xm_inc
+                                    invoke sys.streq
+                                    if r0 == 0 then
+                                        a0 = mnem
+                                        addr.near @a1, d_xm_dec
+                                        invoke sys.streq
+                                    end
+                                    if r0 ~= 0 then
+                                        t0 = XF_PF | XF_AF | XF_ZF | XF_SF | XF_OF
+                                        mem64[rec + CF_KFLAGS] = t0
+                                        if nops ~= 0 then
+                                            a0 = ops
+                                            invoke x86_op_read_regs
+                                            mem64[rec + CF_RREGS] = r0
+                                        end
+                                    else
+                                        t0 = 1
+                                        mem64[stack + frame.mode] = t0
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
 
-.ax_push:
-    mov x0, x21
-    adr x1, xm_push
-    bl sys.streq
-    cbz x0, .ax_pop
-    mov x24, 1 << 4
-    cbz x22, .ax_p_st
-    mov x0, x23
-    bl x86_op_read_regs
-    orr x24, x24, x0
-.ax_p_st:
-    str x24, [x20, CF_RREGS]
-    b .ax_ret
-.ax_pop:
-    mov x0, x21
-    adr x1, xm_pop
-    bl sys.streq
-    cbz x0, .ax_nop
-    mov x24, 1 << 4
-    str x24, [x20, CF_RREGS]
-    cbz x22, .ax_ret
-    ldr x3, [x23, x86_enc.XO_KIND]
-    cmp x3, x86_enc.XOP_REG
-    b.ne .ax_ret
-    ldr x0, [x23, x86_enc.XO_RCLS]
-    ldr x1, [x23, x86_enc.XO_RNUM]
-    bl x86_reg_bit
-    str x0, [x20, CF_WREGS]
-    b .ax_ret
-.ax_nop:
-    mov x0, x21
-    adr x1, m_nop
-    bl sys.streq
-    cbnz x0, .ax_ret
+            t0 = mem64[stack + frame.mode]
+            if t0 == 3 then
+                t1 = XF_ALL
+                mem64[rec + CF_KFLAGS] = t1
+                if nops == 2 then
+                    a0 = ops
+                    invoke x86_op_read_regs
+                    aux = r0
+                    a0 = ops
+                    a0 += x86_enc.XO_SIZE
+                    invoke x86_op_read_regs
+                    r0 |= aux
+                    mem64[rec + CF_RREGS] = r0
+                end
+            else
+                if t0 == 1 then
+                    t1 = CFM_ESCAPES
+                    mem64[rec + CF_META] = t1
+                end
+                if t0 ~= 0 then
+                    t1 = XF_ALL
+                    mem64[rec + CF_RFLAGS] = t1
+                    t1 = XREG_ALL
+                    mem64[rec + CF_RREGS] = t1
+                end
+            end
+        end
+        ret
+    end
 
-    // cmp / test
-    mov x0, x21
-    adr x1, m_cmp
-    bl sys.streq
-    cbnz x0, .ax_cmp_test
-    mov x0, x21
-    adr x1, xm_test
-    bl sys.streq
-    cbz x0, .ax_alu
-.ax_cmp_test:
-    mov x2, XF_ALL
-    str x2, [x20, CF_KFLAGS]
-    cmp x22, 2
-    b.ne .ax_ret
-    mov x0, x23
-    bl x86_op_read_regs
-    mov x24, x0
-    add x0, x23, x86_enc.XO_SIZE
-    bl x86_op_read_regs
-    orr x0, x0, x24
-    str x0, [x20, CF_RREGS]
-    b .ax_ret
+align 8
+d_ax_mov_tbl:
+    qword m_mov, xm_movzx, xm_movsx, xm_movsxd, xm_lea, 0
+d_ax_alu_tbl:
+    qword m_cmp, xm_test, m_add, m_sub, m_and, d_xm_or, 0
 
-.ax_alu:
-    // add, sub, and, or, xor -> kill XF_ALL
-    mov x0, x21
-    adr x1, m_add
-    bl sys.streq
-    cbnz x0, .ax_is_alu
-    mov x0, x21
-    adr x1, m_sub
-    bl sys.streq
-    cbnz x0, .ax_is_alu
-    mov x0, x21
-    adr x1, m_and
-    bl sys.streq
-    cbnz x0, .ax_is_alu
-    mov x0, x21
-    adr x1, d_xm_or
-    bl sys.streq
-    cbnz x0, .ax_is_alu
-    mov x0, x21
-    adr x1, d_xm_xor
-    bl sys.streq
-    cbz x0, .ax_inc
-    // xor r32/r64, same_r32/r64 is a zero-idiom (does not read the prior value)
-    cmp x22, 2
-    b.ne .ax_is_alu
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .ax_is_alu
-    add x5, x23, x86_enc.XO_SIZE
-    ldr x4, [x5, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .ax_is_alu
-    ldr x6, [x23, x86_enc.XO_RCLS]
-    ldr x7, [x5, x86_enc.XO_RCLS]
-    cmp x6, x7
-    b.ne .ax_is_alu
-    ldr x4, [x23, x86_enc.XO_RNUM]
-    ldr x7, [x5, x86_enc.XO_RNUM]
-    cmp x4, x7
-    b.ne .ax_is_alu
-    cmp x6, x86_enc.XR_GP32
-    b.eq .ax_xor_self
-    cmp x6, x86_enc.XR_GP64
-    b.ne .ax_is_alu
-.ax_xor_self:
-    mov x2, XF_ALL
-    str x2, [x20, CF_KFLAGS]
-    b .ax_ret
-.ax_is_alu:
-    mov x2, XF_ALL
-    str x2, [x20, CF_KFLAGS]
-    cmp x22, 2
-    b.ne .ax_ret
-    mov x0, x23
-    bl x86_op_read_regs
-    mov x24, x0
-    add x0, x23, x86_enc.XO_SIZE
-    bl x86_op_read_regs
-    orr x0, x0, x24
-    str x0, [x20, CF_RREGS]
-    b .ax_ret
-.ax_inc:
-    mov x0, x21
-    adr x1, d_xm_inc
-    bl sys.streq
-    cbnz x0, .ax_is_id
-    mov x0, x21
-    adr x1, d_xm_dec
-    bl sys.streq
-    cbz x0, .ax_esc
-.ax_is_id:
-    mov x2, XF_PF | XF_AF | XF_ZF | XF_SF | XF_OF
-    str x2, [x20, CF_KFLAGS]
-    cbz x22, .ax_ret
-    mov x0, x23
-    bl x86_op_read_regs
-    str x0, [x20, CF_RREGS]
-    b .ax_ret
-
-.ax_esc:
-    mov x2, CFM_ESCAPES
-    str x2, [x20, CF_META]
-.ax_set_esc_rf:
-    mov x2, XF_ALL
-    str x2, [x20, CF_RFLAGS]
-    mov x2, XREG_ALL
-    str x2, [x20, CF_RREGS]
-.ax_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
 xm_call:   byte "call",0
 xm_jmp:    byte "jmp",0
 xm_set:    byte "set",0
@@ -2061,478 +2600,614 @@ d_xm_inc:    byte "inc",0
 d_xm_dec:    byte "dec",0
 
 align 4
-// build_cfg(x0=AdviseCtx*)
+// build_cfg(arg0=AdviseCtx*)
 build_cfg:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let u0 @ abi.arg2, u1 @ abi.arg3, u2 @ abi.arg4, u3 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sym_len: u64, s2s: u64, arch: u64, all_f: u64, all_r: u64, rec_sp: u64, st_sp: u64, iter: u64, out_f: u64, out_r: u64), align 16
+            ctx = a0
+            stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+            t0 = mem64[state + kyogre.ST_SYM_LEN]
+            mem64[stack + frame.sym_len] = t0
 
-    mov x19, x0                 // ctx
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    // Allocate sym_to_stmt[sym_len + 1]
-    ldr x21, [x28, kyogre.ST_SYM_LEN]
-    add x0, x21, 1
-    lsl x0, x0, 3
-    bl sys.alloc
-    mov x22, x0
-    str x22, [x19, AC_SYM2STMT]
-    mov x23, 0
-    mov x4, -1
-.bc_s2s_init:
-    cmp x23, x21
-    b.ge .bc_s2s_fill
-    str x4, [x22, x23, lsl 3]
-    add x23, x23, 1
-    b .bc_s2s_init
-.bc_s2s_fill:
-    mov x23, 0
-.bc_s2s_lp:
-    cmp x23, x20
-    b.ge .bc_alloc_cfg
-    mov x0, x23
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
-    cbnz x1, .bc_s2s_nx         // STMT_LABEL == 0
-    ldr x2, [x0, kyogre.SN_ARG1]
-    cmp x2, 0
-    b.lt .bc_s2s_nx
-    cmp x2, x21
-    b.ge .bc_s2s_nx
-    str x23, [x22, x2, lsl 3]
-.bc_s2s_nx:
-    add x23, x23, 1
-    b .bc_s2s_lp
+            // Allocate sym_to_stmt[sym_len + 1]
+            a0 = t0
+            a0 += 1
+            a0 <<= 3
+            invoke sys.alloc
+            aux = r0
+            mem64[stack + frame.s2s] = aux
+            mem64[ctx + AC_SYM2STMT] = aux
+            t0 = mem64[stack + frame.sym_len]
+            t1 = -1
+            idx = 0
+            while idx <s t0 do
+                mem64[aux + idx * 8] = t1
+                idx += 1
+            end
 
-.bc_alloc_cfg:
-    add x0, x20, 1
-    mov x1, CF_SIZE
-    mul x0, x0, x1
-    bl sys.alloc
-    mov x24, x0                 // cfg array
-    str x24, [x19, AC_CFG]
+            idx = 0
+            while idx <s stmt_len do
+                a0 = idx
+                invoke core.stmt_ptr
+                t0 = mem64[r0 + kyogre.SN_KIND]
+                if t0 == 0 then
+                    t0 = mem64[r0 + kyogre.SN_ARG1]
+                    t1 = mem64[stack + frame.sym_len]
+                    if t0 >=s 0 then
+                        if t0 <s t1 then
+                            mem64[aux + t0 * 8] = idx
+                        end
+                    end
+                end
+                idx += 1
+            end
 
-    ldr x25, [x28, kyogre.ST_ARCH]
-    // x26 = all_flags, x27 = all_regs
-    cmp x25, kyogre.ARCH_AARCH64
-    mov x26, AF_ALL
-    mov x3, XF_ALL
-    csel x26, x26, x3, eq
-    mov x27, AREG_ALL
-    mov x3, XREG_ALL
-    csel x27, x27, x3, eq
+            // Allocate cfg[stmt_len + 1]
+            a0 = stmt_len
+            a0 += 1
+            t0 = CF_SIZE
+            a0 *= t0
+            invoke sys.alloc
+            cfg = r0
+            mem64[ctx + AC_CFG] = cfg
 
-    mov x23, 0
-.bc_init_lp:
-    cmp x23, x20
-    b.ge .bc_liveness
-    mov x1, CF_SIZE
-    madd x9, x23, x1, x24       // rec = &cfg[i]
-    mov x4, -1
-    str x4, [x9, CF_SUCC0]
-    str x4, [x9, CF_SUCC1]
+            t0 = mem64[state + kyogre.ST_ARCH]
+            mem64[stack + frame.arch] = t0
+            if t0 == kyogre.ARCH_AARCH64 then
+                t1 = AF_ALL
+                mem64[stack + frame.all_f] = t1
+                movi @t1, AREG_ALL
+                mem64[stack + frame.all_r] = t1
+            else
+                t1 = XF_ALL
+                mem64[stack + frame.all_f] = t1
+                t1 = XREG_ALL
+                mem64[stack + frame.all_r] = t1
+            end
 
-    mov x0, x23
-    bl core.stmt_ptr
-    mov x10, x0                 // st
-    ldr x1, [x10, kyogre.SN_KIND]
-    cbz x1, .bc_fall            // STMT_LABEL
-    cmp x1, kyogre.STMT_ANCHOR
-    b.eq .bc_fall
-    cmp x1, kyogre.STMT_INSN
-    b.ne .bc_non_insn
+            // Pass 1: initialize CFG entries & edges
+            idx = 0
+            while idx <s stmt_len do
+                t0 = idx
+                t1 = CF_SIZE
+                t0 *= t1
+                t0 += cfg
+                mem64[stack + frame.rec_sp] = t0
+                t1 = -1
+                mem64[t0 + CF_SUCC0] = t1
+                mem64[t0 + CF_SUCC1] = t1
 
-    stp x9, x10, [sp, -16]!
-    ldr x0, [x10, kyogre.SN_ARG1]
-    mov x1, x9
-    cmp x25, kyogre.ARCH_AARCH64
-    b.ne .bc_ax86
-    bl analyze_a64_cfg_entry
-    b .bc_a_dn
-.bc_ax86:
-    bl analyze_x86_cfg_entry
-.bc_a_dn:
-    ldp x9, x10, [sp], 16
-    ldr x3, [x9, CF_META]
-    tst x3, CFM_ESCAPES
-    b.ne .bc_init_nx
-    tst x3, CFM_UNCOND
-    b.ne .bc_uncond
-    tst x3, CFM_COND
-    b.ne .bc_cond
-.bc_fall:
-    add x4, x23, 1
-    cmp x4, x20
-    b.ge .bc_init_nx
-    str x4, [x9, CF_SUCC0]
-    b .bc_init_nx
-.bc_non_insn:
-    mov x3, CFM_ESCAPES
-    str x3, [x9, CF_META]
-    str x26, [x9, CF_RFLAGS]
-    str x27, [x9, CF_RREGS]
-    b .bc_init_nx
-.bc_uncond:
-    stp x9, x10, [sp, -16]!
-    mov x0, x10
-    ldr x1, [x9, CF_BRTGT]
-    bl resolve_expr_to_label_sym
-    ldp x9, x10, [sp], 16
-    cmp x0, 0
-    b.lt .bc_br_esc
-    ldr x4, [x22, x0, lsl 3]
-    cmp x4, 0
-    b.lt .bc_br_esc
-    str x4, [x9, CF_SUCC0]
-    mov x1, CF_SIZE
-    madd x5, x4, x1, x24
-    ldr x6, [x5, CF_INBR]
-    add x6, x6, 1
-    str x6, [x5, CF_INBR]
-    b .bc_init_nx
-.bc_cond:
-    add x4, x23, 1
-    cmp x4, x20
-    b.ge .bc_c_tgt
-    str x4, [x9, CF_SUCC0]
-.bc_c_tgt:
-    stp x9, x10, [sp, -16]!
-    mov x0, x10
-    ldr x1, [x9, CF_BRTGT]
-    bl resolve_expr_to_label_sym
-    ldp x9, x10, [sp], 16
-    cmp x0, 0
-    b.lt .bc_br_esc
-    ldr x4, [x22, x0, lsl 3]
-    cmp x4, 0
-    b.lt .bc_br_esc
-    str x4, [x9, CF_SUCC1]
-    mov x1, CF_SIZE
-    madd x5, x4, x1, x24
-    ldr x6, [x5, CF_INBR]
-    add x6, x6, 1
-    str x6, [x5, CF_INBR]
-    b .bc_init_nx
-.bc_br_esc:
-    mov x3, CFM_ESCAPES
-    str x3, [x9, CF_META]
-    str x26, [x9, CF_RFLAGS]
-    str x27, [x9, CF_RREGS]
-.bc_init_nx:
-    add x23, x23, 1
-    b .bc_init_lp
+                a0 = idx
+                invoke core.stmt_ptr
+                mem64[stack + frame.st_sp] = r0
+                t0 = mem64[r0 + kyogre.SN_KIND]
+                if t0 == 0 then
+                    // STMT_LABEL -> fallthrough
+                    u0 = 1
+                else
+                    if t0 == kyogre.STMT_ANCHOR then
+                        u0 = 1
+                    else
+                        if t0 == kyogre.STMT_INSN then
+                            a0 = mem64[r0 + kyogre.SN_ARG1]
+                            a1 = mem64[stack + frame.rec_sp]
+                            t1 = mem64[stack + frame.arch]
+                            if t1 == kyogre.ARCH_AARCH64 then
+                                invoke analyze_a64_cfg_entry
+                            else
+                                invoke analyze_x86_cfg_entry
+                            end
+                            t0 = mem64[stack + frame.rec_sp]
+                            t1 = mem64[t0 + CF_META]
+                            u1 = t1
+                            u1 &= CFM_ESCAPES
+                            if u1 ~= 0 then
+                                u0 = 0
+                            else
+                                u1 = t1
+                                u1 &= CFM_UNCOND
+                                if u1 ~= 0 then
+                                    u0 = 2
+                                else
+                                    u1 = t1
+                                    u1 &= CFM_COND
+                                    if u1 ~= 0 then
+                                        u0 = 3
+                                    else
+                                        u0 = 1
+                                    end
+                                end
+                            end
+                        else
+                            // non-insn -> escapes
+                            t0 = mem64[stack + frame.rec_sp]
+                            t1 = CFM_ESCAPES
+                            mem64[t0 + CF_META] = t1
+                            t1 = mem64[stack + frame.all_f]
+                            mem64[t0 + CF_RFLAGS] = t1
+                            t1 = mem64[stack + frame.all_r]
+                            mem64[t0 + CF_RREGS] = t1
+                            u0 = 0
+                        end
+                    end
+                end
 
-.bc_liveness:
-    mov x21, 0                  // iter = 0
-.bc_fp_outer:
-    cmp x21, 128
-    b.ge .bc_no_conv
-    add x21, x21, 1
-    mov x22, 0                  // changed = 0
-    mov x23, x20
-.bc_fp_inner:
-    cbz x23, .bc_fp_chk
-    sub x23, x23, 1
-    mov x1, CF_SIZE
-    madd x9, x23, x1, x24       // rec
-    mov x0, x23
-    bl core.stmt_ptr
-    ldr x2, [x0, kyogre.SN_KIND]
-    cbz x2, .bc_lv_passthru     // STMT_LABEL
-    cmp x2, kyogre.STMT_ANCHOR
-    b.eq .bc_lv_passthru
-    cmp x2, kyogre.STMT_INSN
-    b.ne .bc_lv_esc
-    ldr x3, [x9, CF_META]
-    tst x3, CFM_ESCAPES
-    b.ne .bc_lv_esc
+                if u0 == 1 then
+                    // fallthrough
+                    t1 = idx
+                    t1 += 1
+                    if t1 <s stmt_len then
+                        t0 = mem64[stack + frame.rec_sp]
+                        mem64[t0 + CF_SUCC0] = t1
+                    end
+                else
+                    if u0 == 2 then
+                        // uncond branch
+                        a0 = mem64[stack + frame.st_sp]
+                        t0 = mem64[stack + frame.rec_sp]
+                        a1 = mem64[t0 + CF_BRTGT]
+                        invoke resolve_expr_to_label_sym
+                        u1 = 1
+                        if r0 >=s 0 then
+                            t1 = mem64[aux + r0 * 8]
+                            if t1 >=s 0 then
+                                t0 = mem64[stack + frame.rec_sp]
+                                mem64[t0 + CF_SUCC0] = t1
+                                u2 = t1
+                                u3 = CF_SIZE
+                                u2 *= u3
+                                u2 += cfg
+                                u3 = mem64[u2 + CF_INBR]
+                                u3 += 1
+                                mem64[u2 + CF_INBR] = u3
+                                u1 = 0
+                            end
+                        end
+                        if u1 ~= 0 then
+                            t0 = mem64[stack + frame.rec_sp]
+                            t1 = CFM_ESCAPES
+                            mem64[t0 + CF_META] = t1
+                            t1 = mem64[stack + frame.all_f]
+                            mem64[t0 + CF_RFLAGS] = t1
+                            t1 = mem64[stack + frame.all_r]
+                            mem64[t0 + CF_RREGS] = t1
+                        end
+                    else
+                        if u0 == 3 then
+                            // cond branch
+                            t1 = idx
+                            t1 += 1
+                            if t1 <s stmt_len then
+                                t0 = mem64[stack + frame.rec_sp]
+                                mem64[t0 + CF_SUCC0] = t1
+                            end
+                            a0 = mem64[stack + frame.st_sp]
+                            t0 = mem64[stack + frame.rec_sp]
+                            a1 = mem64[t0 + CF_BRTGT]
+                            invoke resolve_expr_to_label_sym
+                            u1 = 1
+                            if r0 >=s 0 then
+                                t1 = mem64[aux + r0 * 8]
+                                if t1 >=s 0 then
+                                    t0 = mem64[stack + frame.rec_sp]
+                                    mem64[t0 + CF_SUCC1] = t1
+                                    u2 = t1
+                                    u3 = CF_SIZE
+                                    u2 *= u3
+                                    u2 += cfg
+                                    u3 = mem64[u2 + CF_INBR]
+                                    u3 += 1
+                                    mem64[u2 + CF_INBR] = u3
+                                    u1 = 0
+                                end
+                            end
+                            if u1 ~= 0 then
+                                t0 = mem64[stack + frame.rec_sp]
+                                t1 = CFM_ESCAPES
+                                mem64[t0 + CF_META] = t1
+                                t1 = mem64[stack + frame.all_f]
+                                mem64[t0 + CF_RFLAGS] = t1
+                                t1 = mem64[stack + frame.all_r]
+                                mem64[t0 + CF_RREGS] = t1
+                            end
+                        end
+                    end
+                end
+                idx += 1
+            end
 
-    // succ0 live_in
-    ldr x4, [x9, CF_SUCC0]
-    cmp x4, 0
-    b.lt .bc_s0_all
-    mov x1, CF_SIZE
-    madd x5, x4, x1, x24
-    ldr w6, [x5, CF_LIVE_F]     // out_f
-    ldr w7, [x5, CF_LIVE_R]     // out_r
-    b .bc_chk_s1
-.bc_s0_all:
-    mov x6, x26
-    mov x7, x27
-.bc_chk_s1:
-    tst x3, CFM_COND
-    b.eq .bc_comp_in
-    ldr x4, [x9, CF_SUCC1]
-    cmp x4, 0
-    b.lt .bc_s1_all
-    mov x1, CF_SIZE
-    madd x5, x4, x1, x24
-    ldr w8, [x5, CF_LIVE_F]
-    ldr w10, [x5, CF_LIVE_R]
-    orr x6, x6, x8
-    orr x7, x7, x10
-    b .bc_comp_in
-.bc_s1_all:
-    orr x6, x6, x26
-    orr x7, x7, x27
-.bc_comp_in:
-    ldr x8, [x9, CF_RFLAGS]
-    ldr x10, [x9, CF_KFLAGS]
-    bic x11, x6, x10
-    orr x8, x8, x11             // in_f
-    ldr x12, [x9, CF_RREGS]
-    ldr x13, [x9, CF_WREGS]
-    bic x14, x7, x13
-    orr x12, x12, x14           // in_r
-    b .bc_lv_upd
+            // Pass 2: backward flag/GPR liveness fixed point (max 128 iterations)
+            t0 = 0
+            mem64[stack + frame.iter] = t0
+            aux = 1
+            while aux ~= 0 do
+                t0 = mem64[stack + frame.iter]
+                if t0 >=s 128 then
+                    break
+                end
+                t0 += 1
+                mem64[stack + frame.iter] = t0
+                aux = 0
+                idx = stmt_len
+                while idx ~= 0 do
+                    idx -= 1
+                    t0 = idx
+                    t1 = CF_SIZE
+                    t0 *= t1
+                    t0 += cfg
+                    mem64[stack + frame.rec_sp] = t0
+                    a0 = idx
+                    invoke core.stmt_ptr
+                    t1 = mem64[r0 + kyogre.SN_KIND]
+                    t0 = mem64[stack + frame.rec_sp]
+                    if t1 == 0 then
+                        u0 = 1
+                    else
+                        if t1 == kyogre.STMT_ANCHOR then
+                            u0 = 1
+                        else
+                            if t1 == kyogre.STMT_INSN then
+                                u1 = mem64[t0 + CF_META]
+                                u2 = u1
+                                u2 &= CFM_ESCAPES
+                                if u2 ~= 0 then
+                                    u0 = 2
+                                else
+                                    u0 = 0
+                                end
+                            else
+                                u0 = 2
+                            end
+                        end
+                    end
 
-.bc_lv_passthru:
-    ldr x4, [x9, CF_SUCC0]
-    cmp x4, 0
-    b.lt .bc_lv_esc
-    mov x1, CF_SIZE
-    madd x5, x4, x1, x24
-    ldr w6, [x5, CF_LIVE_F]
-    ldr w7, [x5, CF_LIVE_R]
-    mov x8, x6
-    mov x12, x7
-    b .bc_lv_upd
+                    if u0 == 0 then
+                        // normal insn
+                        u2 = mem64[t0 + CF_SUCC0]
+                        if u2 >=s 0 then
+                            u3 = CF_SIZE
+                            u2 *= u3
+                            u2 += cfg
+                            u3 = mem32[u2 + CF_LIVE_F]
+                            mem64[stack + frame.out_f] = u3
+                            u3 = mem32[u2 + CF_LIVE_R]
+                            mem64[stack + frame.out_r] = u3
+                        else
+                            u3 = mem64[stack + frame.all_f]
+                            mem64[stack + frame.out_f] = u3
+                            u3 = mem64[stack + frame.all_r]
+                            mem64[stack + frame.out_r] = u3
+                        end
+                        u2 = mem64[t0 + CF_META]
+                        u2 &= CFM_COND
+                        if u2 ~= 0 then
+                            u2 = mem64[t0 + CF_SUCC1]
+                            if u2 >=s 0 then
+                                u3 = CF_SIZE
+                                u2 *= u3
+                                u2 += cfg
+                                u3 = mem32[u2 + CF_LIVE_F]
+                                t1 = mem64[stack + frame.out_f]
+                                t1 |= u3
+                                mem64[stack + frame.out_f] = t1
+                                u3 = mem32[u2 + CF_LIVE_R]
+                                t1 = mem64[stack + frame.out_r]
+                                t1 |= u3
+                                mem64[stack + frame.out_r] = t1
+                            else
+                                u3 = mem64[stack + frame.all_f]
+                                t1 = mem64[stack + frame.out_f]
+                                t1 |= u3
+                                mem64[stack + frame.out_f] = t1
+                                u3 = mem64[stack + frame.all_r]
+                                t1 = mem64[stack + frame.out_r]
+                                t1 |= u3
+                                mem64[stack + frame.out_r] = t1
+                            end
+                        end
+                        // in_f = rflags | (out_f & ~kflags)
+                        u2 = mem64[t0 + CF_KFLAGS]
+                        u2 = ~u2
+                        u3 = mem64[stack + frame.out_f]
+                        u2 &= u3
+                        u3 = mem64[t0 + CF_RFLAGS]
+                        u2 |= u3
+                        // in_r = rregs | (out_r & ~wregs)
+                        u3 = mem64[t0 + CF_WREGS]
+                        u3 = ~u3
+                        t1 = mem64[stack + frame.out_r]
+                        u3 &= t1
+                        t1 = mem64[t0 + CF_RREGS]
+                        u3 |= t1
+                    else
+                        if u0 == 1 then
+                            // passthru label / anchor
+                            u2 = mem64[t0 + CF_SUCC0]
+                            if u2 >=s 0 then
+                                u3 = CF_SIZE
+                                u2 *= u3
+                                u2 += cfg
+                                u3 = mem32[u2 + CF_LIVE_F]
+                                mem64[stack + frame.out_f] = u3
+                                u2 = mem32[u2 + CF_LIVE_R]
+                                mem64[stack + frame.out_r] = u2
+                                u2 = u3
+                                u3 = mem64[stack + frame.out_r]
+                            else
+                                u2 = mem64[stack + frame.all_f]
+                                mem64[stack + frame.out_f] = u2
+                                u3 = mem64[stack + frame.all_r]
+                                mem64[stack + frame.out_r] = u3
+                            end
+                        else
+                            // escapes
+                            u2 = mem64[stack + frame.all_f]
+                            mem64[stack + frame.out_f] = u2
+                            u3 = mem64[stack + frame.all_r]
+                            mem64[stack + frame.out_r] = u3
+                        end
+                    end
 
-.bc_lv_esc:
-    mov x6, x26
-    mov x8, x26
-    mov x7, x27
-    mov x12, x27
+                    // Pack: live_f = in_f | (out_f << 32), live_r = in_r | (out_r << 32)
+                    t1 = mem64[stack + frame.out_f]
+                    t1 <<= 32
+                    u2 |= t1
+                    t1 = mem64[stack + frame.out_r]
+                    t1 <<= 32
+                    u3 |= t1
+                    t1 = mem64[t0 + CF_LIVE_F]
+                    if t1 ~= u2 then
+                        mem64[t0 + CF_LIVE_F] = u2
+                        mem64[t0 + CF_LIVE_R] = u3
+                        aux = 1
+                    else
+                        t1 = mem64[t0 + CF_LIVE_R]
+                        if t1 ~= u3 then
+                            mem64[t0 + CF_LIVE_F] = u2
+                            mem64[t0 + CF_LIVE_R] = u3
+                            aux = 1
+                        end
+                    end
+                end
+            end
 
-.bc_lv_upd:
-    // Pack: live_f = in_f | (out_f << 32), live_r = in_r | (out_r << 32)
-    orr x14, x8, x6, lsl 32
-    orr x15, x12, x7, lsl 32
-    ldr x4, [x9, CF_LIVE_F]
-    ldr x5, [x9, CF_LIVE_R]
-    cmp x4, x14
-    b.ne .bc_lv_chg
-    cmp x5, x15
-    b.eq .bc_fp_inner
-.bc_lv_chg:
-    str x14, [x9, CF_LIVE_F]
-    str x15, [x9, CF_LIVE_R]
-    mov x22, 1
-    b .bc_fp_inner
-
-.bc_fp_chk:
-    cbnz x22, .bc_fp_outer
-    mov x0, 1
-    str x0, [x19, AC_CFG_CONV]
-    b .bc_ret
-
-.bc_no_conv:
-    str xzr, [x19, AC_CFG_CONV]
-.bc_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+            if aux == 0 then
+                t0 = 1
+            else
+                t0 = 0
+            end
+            mem64[ctx + AC_CFG_CONV] = t0
+        end
+        ret
+    end
 
 align 4
-// find_single_entry_prev_insn(x0=ctx, x1=idx) -> x0=prev_idx or -1
+// find_single_entry_prev_insn(arg0=ctx, arg1=idx) -> ret0=prev_idx or -1
 find_single_entry_prev_insn:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // ctx
-    mov x20, x1                 // idx
-    cbz x20, .fsp_no
-    ldr x21, [x19, AC_CFG]
-    mov x2, CF_SIZE
-    madd x3, x20, x2, x21
-    ldr x4, [x3, CF_INBR]
-    cbnz x4, .fsp_no
-.fsp_lp:
-    cbz x20, .fsp_no
-    sub x20, x20, 1
-    mov x0, x20
-    bl core.stmt_ptr
-    mov x22, x0
-    ldr x1, [x22, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_ANCHOR
-    b.ne .fsp_lbl
-    mov x2, CF_SIZE
-    madd x3, x20, x2, x21
-    ldr x4, [x3, CF_INBR]
-    cbnz x4, .fsp_no
-    b .fsp_lp
-.fsp_lbl:
-    cbnz x1, .fsp_insn          // STMT_LABEL == 0
-    ldr x0, [x22, kyogre.SN_ARG1]
-    cmp x0, 0
-    b.lt .fsp_no
-    bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
-    cmp x2, kyogre.SYM_PRIVATE_LABEL
-    b.ne .fsp_no
-    mov x2, CF_SIZE
-    madd x3, x20, x2, x21
-    ldr x4, [x3, CF_INBR]
-    cbnz x4, .fsp_no
-    b .fsp_lp
-.fsp_insn:
-    cmp x1, kyogre.STMT_INSN
-    b.ne .fsp_no
-    mov x2, CF_SIZE
-    madd x3, x20, x2, x21
-    ldr x4, [x3, CF_META]
-    tst x4, CFM_UNCOND | CFM_ESCAPES
-    b.ne .fsp_no
-    mov x0, x20
-    b .fsp_ret
-.fsp_no:
-    mov x0, -1
-.fsp_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ctx @ abi.s0, idx @ abi.s1, cfg @ abi.s2, st @ abi.s3, res @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            ctx = a0
+            idx = a1
+            res = -1
+            if idx ~= 0 then
+                cfg = mem64[ctx + AC_CFG]
+                t0 = idx
+                t1 = CF_SIZE
+                t0 *= t1
+                t0 += cfg
+                t1 = mem64[t0 + CF_INBR]
+                if t1 == 0 then
+                    while idx ~= 0 do
+                        idx -= 1
+                        a0 = idx
+                        invoke core.stmt_ptr
+                        st = r0
+                        t0 = mem64[st + kyogre.SN_KIND]
+                        if t0 == kyogre.STMT_ANCHOR then
+                            t0 = idx
+                            t1 = CF_SIZE
+                            t0 *= t1
+                            t0 += cfg
+                            t1 = mem64[t0 + CF_INBR]
+                            if t1 ~= 0 then
+                                break
+                            end
+                        else
+                            if t0 == 0 then
+                                a0 = mem64[st + kyogre.SN_ARG1]
+                                if a0 <s 0 then
+                                    break
+                                end
+                                invoke core.sym_ptr
+                                t0 = mem64[r0 + kyogre.SM_KIND]
+                                if t0 ~= kyogre.SYM_PRIVATE_LABEL then
+                                    break
+                                end
+                                t0 = idx
+                                t1 = CF_SIZE
+                                t0 *= t1
+                                t0 += cfg
+                                t1 = mem64[t0 + CF_INBR]
+                                if t1 ~= 0 then
+                                    break
+                                end
+                            else
+                                if t0 == kyogre.STMT_INSN then
+                                    t0 = idx
+                                    t1 = CF_SIZE
+                                    t0 *= t1
+                                    t0 += cfg
+                                    t1 = mem64[t0 + CF_META]
+                                    t1 &= CFM_UNCOND | CFM_ESCAPES
+                                    if t1 == 0 then
+                                        res = idx
+                                    end
+                                end
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = res
+        end
+        ret
+    end
 
 // ============================================================================
 // Region CPU Feature Verification (Direct + Transitive)
 // ============================================================================
 
 align 4
-// x86_insn_req_features(x0=X86Insn*) -> x0=CPU_FEAT_* mask
+// x86_insn_req_features(arg0=X86Insn*) -> ret0=CPU_FEAT_* mask
 x86_insn_req_features:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    ldr x20, [x19, x86_enc.XI_MNEM]
-    cbz x20, .xrf_z
-    // Check has_ymm
-    mov x21, 0
-    ldr x2, [x19, x86_enc.XI_NOPS]
-    add x3, x19, x86_enc.XI_OPS
-    mov x4, 0
-.xrf_ylp:
-    cmp x4, x2
-    b.ge .xrf_fma
-    mov x5, x86_enc.XO_SIZE
-    madd x6, x4, x5, x3
-    ldr x7, [x6, x86_enc.XO_KIND]
-    cmp x7, x86_enc.XOP_REG
-    b.ne .xrf_ynx
-    ldr x7, [x6, x86_enc.XO_RCLS]
-    cmp x7, x86_enc.XR_YMM
-    b.ne .xrf_ynx
-    mov x21, 1
-    b .xrf_fma
-.xrf_ynx:
-    add x4, x4, 1
-    b .xrf_ylp
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let u0 @ abi.arg2, u1 @ abi.arg3, u2 @ abi.arg4
+        let t0 @ abi.t0, t1 @ abi.t1
+        let mnem @ abi.s0, has_ymm @ abi.s1, tbl @ abi.s2, res @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            res = 0
+            mnem = mem64[a0 + x86_enc.XI_MNEM]
+            if mnem ~= 0 then
+                has_ymm = 0
+                u0 = mem64[a0 + x86_enc.XI_NOPS]
+                u1 = a0
+                u1 += x86_enc.XI_OPS
+                u2 = 0
+                while u2 <s u0 do
+                    t0 = u2
+                    t1 = x86_enc.XO_SIZE
+                    t0 *= t1
+                    t0 += u1
+                    t1 = mem64[t0 + x86_enc.XO_KIND]
+                    if t1 == x86_enc.XOP_REG then
+                        t1 = mem64[t0 + x86_enc.XO_RCLS]
+                        if t1 == x86_enc.XR_YMM then
+                            has_ymm = 1
+                            break
+                        end
+                    end
+                    u2 += 1
+                end
 
-.xrf_fma:
-    mov x0, x20
-    adr x1, d_fp_vfmadd
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_fma
-    mov x0, x20
-    adr x1, d_fp_vfmsub
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_fma
-    mov x0, x20
-    adr x1, d_fp_vfnmadd
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_fma
-    mov x0, x20
-    adr x1, d_fp_vfnmsub
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_fma
+                // FMA3
+                addr.near @tbl, d_fma_pfx_tbl
+                a1 = mem64[tbl]
+                while a1 ~= 0 do
+                    a0 = mnem
+                    invoke str_has_prefix
+                    if r0 ~= 0 then
+                        res = kyogre.CPU_FEAT_FMA3 | kyogre.CPU_FEAT_AVX
+                        break
+                    end
+                    tbl += 8
+                    a1 = mem64[tbl]
+                end
 
-    // AVX2
-    mov x0, x20
-    adr x1, d_fp_vpbc
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_avx2
-    adr x22, d_avx2_tbl
-.xrf_a2_lp:
-    ldr x1, [x22], 8
-    cbz x1, .xrf_vp_ymm
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .xrf_ret_avx2
-    b .xrf_a2_lp
-.xrf_vp_ymm:
-    cbz x21, .xrf_avx
-    mov x0, x20
-    adr x1, d_fp_vp
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_avx2
+                // AVX2
+                if res == 0 then
+                    a0 = mnem
+                    addr.near @a1, d_fp_vpbc
+                    invoke str_has_prefix
+                    if r0 ~= 0 then
+                        res = kyogre.CPU_FEAT_AVX2
+                    end
+                end
+                if res == 0 then
+                    addr.near @tbl, d_avx2_tbl
+                    a1 = mem64[tbl]
+                    while a1 ~= 0 do
+                        a0 = mnem
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            res = kyogre.CPU_FEAT_AVX2
+                            break
+                        end
+                        tbl += 8
+                        a1 = mem64[tbl]
+                    end
+                end
+                if res == 0 then
+                    if has_ymm ~= 0 then
+                        a0 = mnem
+                        addr.near @a1, d_fp_vp
+                        invoke str_has_prefix
+                        if r0 ~= 0 then
+                            res = kyogre.CPU_FEAT_AVX2
+                        end
+                    end
+                end
 
-.xrf_avx:
-    ldrb w2, [x20]
-    cmp w2, 'v'
-    b.eq .xrf_ret_avx
+                // AVX
+                if res == 0 then
+                    t0 = mem8[mnem]
+                    if t0 == 'v' then
+                        res = kyogre.CPU_FEAT_AVX
+                    end
+                end
 
-    // SHA-NI
-    mov x0, x20
-    adr x1, d_fp_sha256
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_shani
+                // SHA-NI
+                if res == 0 then
+                    a0 = mnem
+                    addr.near @a1, d_fp_sha256
+                    invoke str_has_prefix
+                    if r0 ~= 0 then
+                        res = kyogre.CPU_FEAT_SHANI
+                    end
+                end
 
-    // SSE4.1
-    mov x0, x20
-    adr x1, d_fp_pblend
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_s41
-    mov x0, x20
-    adr x1, d_fp_blend
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_s41
-    mov x0, x20
-    adr x1, d_fp_round
-    bl str_has_prefix
-    cbnz x0, .xrf_ret_s41
-    adr x22, d_s41_tbl
-.xrf_s4_lp:
-    ldr x1, [x22], 8
-    cbz x1, .xrf_z
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .xrf_ret_s41
-    b .xrf_s4_lp
-
-.xrf_ret_fma:
-    mov x0, kyogre.CPU_FEAT_FMA3 | kyogre.CPU_FEAT_AVX
-    b .xrf_ret
-.xrf_ret_avx2:
-    mov x0, kyogre.CPU_FEAT_AVX2
-    b .xrf_ret
-.xrf_ret_avx:
-    mov x0, kyogre.CPU_FEAT_AVX
-    b .xrf_ret
-.xrf_ret_shani:
-    mov x0, kyogre.CPU_FEAT_SHANI
-    b .xrf_ret
-.xrf_ret_s41:
-    mov x0, kyogre.CPU_FEAT_SSE41
-    b .xrf_ret
-.xrf_z:
-    mov x0, 0
-.xrf_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+                // SSE4.1
+                if res == 0 then
+                    addr.near @tbl, d_s41_pfx_tbl
+                    a1 = mem64[tbl]
+                    while a1 ~= 0 do
+                        a0 = mnem
+                        invoke str_has_prefix
+                        if r0 ~= 0 then
+                            res = kyogre.CPU_FEAT_SSE41
+                            break
+                        end
+                        tbl += 8
+                        a1 = mem64[tbl]
+                    end
+                end
+                if res == 0 then
+                    addr.near @tbl, d_s41_tbl
+                    a1 = mem64[tbl]
+                    while a1 ~= 0 do
+                        a0 = mnem
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            res = kyogre.CPU_FEAT_SSE41
+                            break
+                        end
+                        tbl += 8
+                        a1 = mem64[tbl]
+                    end
+                end
+            end
+            r0 = res
+        end
+        ret
+    end
 
 align 8
+d_fma_pfx_tbl:
+    qword d_fp_vfmadd, d_fp_vfmsub, d_fp_vfnmadd, d_fp_vfnmsub, 0
+d_s41_pfx_tbl:
+    qword d_fp_pblend, d_fp_blend, d_fp_round, 0
 d_avx2_tbl:
     qword d_f_vpermq, d_f_vpermd, d_f_vperm2i128, d_f_vinserti128, d_f_vextracti128, 0
 d_s41_tbl:
-    qword d_f_pmulld, d_f_pcmpeqq, d_f_pcmpgtq, advise_contracts.xm_ptest, d_f_packusdw
+    qword d_f_pmulld, d_f_pcmpeqq, d_f_pcmpgtq, d_f_ptest, d_f_packusdw
     qword d_f_dpps, d_f_dppd, d_f_pminsb, d_f_pminsd, d_f_pminuw, d_f_pminud
     qword d_f_pmaxsb, d_f_pmaxsd, d_f_pmaxuw, d_f_pmaxud, 0
 
@@ -2554,6 +3229,7 @@ d_f_vextracti128: byte "vextracti128",0
 d_f_pmulld:      byte "pmulld",0
 d_f_pcmpeqq:     byte "pcmpeqq",0
 d_f_pcmpgtq:     byte "pcmpgtq",0
+d_f_ptest:       byte "ptest",0
 d_f_packusdw:    byte "packusdw",0
 d_f_dpps:        byte "dpps",0
 d_f_dppd:        byte "dppd",0
@@ -2567,418 +3243,494 @@ d_f_pmaxuw:      byte "pmaxuw",0
 d_f_pmaxud:      byte "pmaxud",0
 
 align 4
-// expand_cpu_features(x0=mask) -> x0=expanded
+// expand_cpu_features(arg0=mask) -> ret0=expanded
 expand_cpu_features:
-    tst x0, kyogre.CPU_FEAT_AVX2
-    b.eq .ecf_avx
-    orr x0, x0, kyogre.CPU_FEAT_AVX | kyogre.CPU_FEAT_SSE41 | kyogre.CPU_FEAT_SSE2
-.ecf_avx:
-    tst x0, kyogre.CPU_FEAT_AVX
-    b.eq .ecf_s41
-    orr x0, x0, kyogre.CPU_FEAT_SSE41 | kyogre.CPU_FEAT_SSE2
-.ecf_s41:
-    tst x0, kyogre.CPU_FEAT_SSE41
-    b.eq .ecf_ret
-    orr x0, x0, kyogre.CPU_FEAT_SSE2
-.ecf_ret:
-    ret
+    do portable
+        let m @ abi.arg0, t @ abi.arg1, res @ abi.ret0
+        t = m
+        t &= kyogre.CPU_FEAT_AVX2
+        if t ~= 0 then
+            m |= kyogre.CPU_FEAT_AVX | kyogre.CPU_FEAT_SSE41 | kyogre.CPU_FEAT_SSE2
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_AVX
+        if t ~= 0 then
+            m |= kyogre.CPU_FEAT_SSE41 | kyogre.CPU_FEAT_SSE2
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_SSE41
+        if t ~= 0 then
+            m |= kyogre.CPU_FEAT_SSE2
+        end
+        res := m
+        ret
+    end
 
-// first_missing_feat_name(x0=missing_mask) -> x0=cstr
+// first_missing_feat_name(arg0=missing_mask) -> ret0=cstr
 first_missing_feat_name:
-    tst x0, kyogre.CPU_FEAT_SHANI
-    b.eq .fmf_f3
-    adr x0, core_decl.kf_shani
-    ret
-.fmf_f3:
-    tst x0, kyogre.CPU_FEAT_FMA3
-    b.eq .fmf_a2
-    adr x0, core_decl.kf_fma3
-    ret
-.fmf_a2:
-    tst x0, kyogre.CPU_FEAT_AVX2
-    b.eq .fmf_a
-    adr x0, core_decl.kf_avx2
-    ret
-.fmf_a:
-    tst x0, kyogre.CPU_FEAT_AVX
-    b.eq .fmf_s4
-    adr x0, core_decl.kf_avx
-    ret
-.fmf_s4:
-    tst x0, kyogre.CPU_FEAT_SSE41
-    b.eq .fmf_s2
-    adr x0, core_decl.kf_sse41
-    ret
-.fmf_s2:
-    tst x0, kyogre.CPU_FEAT_SSE2
-    b.eq .fmf_as
-    adr x0, core_decl.kf_sse2
-    ret
-.fmf_as:
-    tst x0, kyogre.CPU_FEAT_ASIMD
-    b.eq .fmf_unk
-    adr x0, core_decl.kf_asimd
-    ret
-.fmf_unk:
-    adr x0, d_s_unk_f
-    ret
+    do portable
+        let m @ abi.arg0, t @ abi.arg1, res @ abi.ret0
+        t = m
+        t &= kyogre.CPU_FEAT_SHANI
+        if t ~= 0 then
+            addr.near @res, core_decl.kf_shani
+            ret
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_FMA3
+        if t ~= 0 then
+            addr.near @res, core_decl.kf_fma3
+            ret
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_AVX2
+        if t ~= 0 then
+            addr.near @res, core_decl.kf_avx2
+            ret
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_AVX
+        if t ~= 0 then
+            addr.near @res, core_decl.kf_avx
+            ret
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_SSE41
+        if t ~= 0 then
+            addr.near @res, core_decl.kf_sse41
+            ret
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_SSE2
+        if t ~= 0 then
+            addr.near @res, core_decl.kf_sse2
+            ret
+        end
+        t = m
+        t &= kyogre.CPU_FEAT_ASIMD
+        if t ~= 0 then
+            addr.near @res, core_decl.kf_asimd
+            ret
+        end
+        addr.near @res, d_s_unk_f
+        ret
+    end
 d_s_unk_f: byte "unknown", 0
 
 align 4
-// stmt_direct_target_sym(x0=Stmt*) -> x0=sym_idx or -1
+// stmt_direct_target_sym(arg0=Stmt*) -> ret0=sym_idx or -1
 stmt_direct_target_sym:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    ldr x1, [x19, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .sdt_no
-    ldr x20, [x19, kyogre.SN_ARG1]
-    cbz x20, .sdt_no
-    ldr x2, [x28, kyogre.ST_ARCH]
-    cmp x2, kyogre.ARCH_AARCH64
-    b.eq .sdt_a64
-    // x86
-    ldr x3, [x20, x86_enc.XI_MNEM]
-    cbz x3, .sdt_no
-    ldr x4, [x20, x86_enc.XI_NOPS]
-    cmp x4, 1
-    b.ne .sdt_no
-    add x5, x20, x86_enc.XI_OPS
-    ldr x6, [x5, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_IMM
-    b.ne .sdt_no
-    ldrb w7, [x3]
-    cmp w7, 'j'
-    b.eq .sdt_x_ok
-    mov x0, x3
-    adr x1, xm_call
-    bl sys.streq
-    cbz x0, .sdt_no
-.sdt_x_ok:
-    add x5, x20, x86_enc.XI_OPS
-    mov x0, x19
-    ldr x1, [x5, x86_enc.XO_BASE_CLS]
-    bl resolve_expr_to_label_sym
-    b .sdt_ret
-.sdt_a64:
-    ldr x3, [x20, a64_enc.AI_MNEM]
-    cbz x3, .sdt_no
-    mov x0, x3
-    adr x1, m_bl
-    bl sys.streq
-    cbnz x0, .sdt_a0
-    ldr x0, [x20, a64_enc.AI_MNEM]
-    adr x1, m_b
-    bl sys.streq
-    cbnz x0, .sdt_a0
-    ldr x3, [x20, a64_enc.AI_MNEM]
-    ldrb w4, [x3]
-    cmp w4, 'b'
-    b.ne .sdt_a_cb
-    ldrb w4, [x3, 1]
-    cmp w4, '.'
-    b.eq .sdt_a0
-.sdt_a_cb:
-    mov x0, x3
-    adr x1, m_cbz
-    bl sys.streq
-    cbnz x0, .sdt_a1
-    ldr x0, [x20, a64_enc.AI_MNEM]
-    adr x1, m_cbnz
-    bl sys.streq
-    cbnz x0, .sdt_a1
-    ldr x0, [x20, a64_enc.AI_MNEM]
-    adr x1, m_tbz
-    bl sys.streq
-    cbnz x0, .sdt_a2
-    ldr x0, [x20, a64_enc.AI_MNEM]
-    adr x1, m_tbnz
-    bl sys.streq
-    cbz x0, .sdt_no
-.sdt_a2:
-    mov x4, 2
-    b .sdt_a_res
-.sdt_a1:
-    mov x4, 1
-    b .sdt_a_res
-.sdt_a0:
-    mov x4, 0
-.sdt_a_res:
-    ldr x5, [x20, a64_enc.AI_NOPS]
-    cmp x4, x5
-    b.ge .sdt_no
-    mov x6, a64_enc.AO_SIZE
-    add x7, x20, a64_enc.AI_OPS
-    madd x7, x4, x6, x7
-    ldr x8, [x7, a64_enc.AO_KIND]
-    cmp x8, a64_enc.AOP_IMM
-    b.ne .sdt_no
-    mov x0, x19
-    ldr x1, [x7, a64_enc.AO_E]
-    bl resolve_expr_to_label_sym
-    b .sdt_ret
-.sdt_no:
-    mov x0, -1
-.sdt_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let st @ abi.s0, ins @ abi.s1, mnem @ abi.s2, res @ abi.s3, op_idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            st = a0
+            res = -1
+            t0 = mem64[st + kyogre.SN_KIND]
+            if t0 == kyogre.STMT_INSN then
+                ins = mem64[st + kyogre.SN_ARG1]
+                if ins ~= 0 then
+                    t0 = mem64[state + kyogre.ST_ARCH]
+                    if t0 == kyogre.ARCH_AARCH64 then
+                        mnem = mem64[ins + a64_enc.AI_MNEM]
+                        if mnem ~= 0 then
+                            op_idx = -1
+                            a0 = mnem
+                            addr.near @a1, m_bl
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                op_idx = 0
+                            end
+                            if op_idx <s 0 then
+                                a0 = mnem
+                                addr.near @a1, m_b
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    op_idx = 0
+                                end
+                            end
+                            if op_idx <s 0 then
+                                t0 = mem8[mnem]
+                                if t0 == 'b' then
+                                    t1 = mem8[mnem + 1]
+                                    if t1 == '.' then
+                                        op_idx = 0
+                                    end
+                                end
+                            end
+                            if op_idx <s 0 then
+                                a0 = mnem
+                                addr.near @a1, m_cbz
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    op_idx = 1
+                                end
+                            end
+                            if op_idx <s 0 then
+                                a0 = mnem
+                                addr.near @a1, m_cbnz
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    op_idx = 1
+                                end
+                            end
+                            if op_idx <s 0 then
+                                a0 = mnem
+                                addr.near @a1, m_tbz
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    op_idx = 2
+                                end
+                            end
+                            if op_idx <s 0 then
+                                a0 = mnem
+                                addr.near @a1, m_tbnz
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    op_idx = 2
+                                end
+                            end
+                            if op_idx >=s 0 then
+                                t0 = mem64[ins + a64_enc.AI_NOPS]
+                                if op_idx <s t0 then
+                                    t0 = op_idx
+                                    t1 = a64_enc.AO_SIZE
+                                    t0 *= t1
+                                    t0 += ins
+                                    t0 += a64_enc.AI_OPS
+                                    t1 = mem64[t0 + a64_enc.AO_KIND]
+                                    if t1 == a64_enc.AOP_IMM then
+                                        a0 = st
+                                        a1 = mem64[t0 + a64_enc.AO_E]
+                                        invoke resolve_expr_to_label_sym
+                                        res = r0
+                                    end
+                                end
+                            end
+                        end
+                    else
+                        // x86
+                        mnem = mem64[ins + x86_enc.XI_MNEM]
+                        if mnem ~= 0 then
+                            t0 = mem64[ins + x86_enc.XI_NOPS]
+                            if t0 == 1 then
+                                t0 = ins
+                                t0 += x86_enc.XI_OPS
+                                t1 = mem64[t0 + x86_enc.XO_KIND]
+                                if t1 == x86_enc.XOP_IMM then
+                                    t0 = mem8[mnem]
+                                    if t0 == 'j' then
+                                        op_idx = 1
+                                    else
+                                        a0 = mnem
+                                        addr.near @a1, xm_call
+                                        invoke sys.streq
+                                        op_idx = r0
+                                    end
+                                    if op_idx ~= 0 then
+                                        t0 = ins
+                                        t0 += x86_enc.XI_OPS
+                                        a0 = st
+                                        a1 = mem64[t0 + x86_enc.XO_BASE_CLS]
+                                        invoke resolve_expr_to_label_sym
+                                        res = r0
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = res
+        end
+        ret
+    end
 
 align 4
-// check_region_features(x0=AdviseCtx*)
+// check_region_features(arg0=AdviseCtx*)
 check_region_features:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, reg_len @ abi.s1, stmt_len @ abi.s2, eff_req @ abi.s3, idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(arch: u64, chg: u64, ridx: u64, st_sp: u64, reg_sp: u64, avail: u64, miss: u64, aux: u64, aux2: u64, sbp: u64, emitted: u64, fd: u8[64]), align 16
+            ctx = a0
+            addr.near @a0, d_r_cpuf
+            invoke is_rule_hidden
+            if r0 == 0 then
+                reg_len = mem64[state + kyogre.ST_REG_LEN]
+                if reg_len ~= 0 then
+                    stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                    t0 = mem64[state + kyogre.ST_ARCH]
+                    mem64[stack + frame.arch] = t0
 
-    mov x19, x0                 // ctx
-    adr x0, d_r_cpuf
-    bl is_rule_hidden
-    cbnz x0, .crf_ret
-    ldr x20, [x28, kyogre.ST_REG_LEN]
-    cbz x20, .crf_ret
-    ldr x21, [x28, kyogre.ST_STMT_LEN]
-    ldr x22, [x28, kyogre.ST_ARCH]
+                    // Allocate eff_req[reg_len]
+                    a0 = reg_len
+                    a0 <<= 3
+                    invoke sys.alloc
+                    eff_req = r0
+                    idx = 0
+                    while idx <s reg_len do
+                        a0 = idx
+                        invoke core.reg_ptr
+                        t0 = mem64[r0 + kyogre.RG_REQS]
+                        mem64[eff_req + idx * 8] = t0
+                        idx += 1
+                    end
 
-    // Allocate eff_req[reg_len]
-    lsl x0, x20, 3
-    bl sys.alloc
-    mov x23, x0                 // eff_req
-    mov x24, 0
-.crf_init_r:
-    cmp x24, x20
-    b.ge .crf_init_x
-    mov x0, x24
-    bl core.reg_ptr
-    ldr x1, [x0, kyogre.RG_REQS]
-    str x1, [x23, x24, lsl 3]
-    add x24, x24, 1
-    b .crf_init_r
+                    // Direct x86 instruction features per region
+                    t0 = mem64[stack + frame.arch]
+                    if t0 == 0 then
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            t0 = mem64[r0 + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[r0 + kyogre.SN_SRC_REG]
+                                if t0 >=s 0 then
+                                    if t0 <s reg_len then
+                                        mem64[stack + frame.ridx] = t0
+                                        a0 = mem64[r0 + kyogre.SN_ARG1]
+                                        if a0 ~= 0 then
+                                            invoke x86_insn_req_features
+                                            t0 = mem64[stack + frame.ridx]
+                                            t1 = mem64[eff_req + t0 * 8]
+                                            t1 |= r0
+                                            mem64[eff_req + t0 * 8] = t1
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                    end
 
-.crf_init_x:
-    cbnz x22, .crf_closure      // ARCH_X86 == 0
-    mov x24, 0
-.crf_ix_lp:
-    cmp x24, x21
-    b.ge .crf_closure
-    mov x0, x24
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .crf_ix_nx
-    ldr x25, [x0, kyogre.SN_SRC_REG]
-    cmp x25, 0
-    b.lt .crf_ix_nx
-    cmp x25, x20
-    b.ge .crf_ix_nx
-    ldr x0, [x0, kyogre.SN_ARG1]
-    cbz x0, .crf_ix_nx
-    bl x86_insn_req_features
-    ldr x2, [x23, x25, lsl 3]
-    orr x2, x2, x0
-    str x2, [x23, x25, lsl 3]
-.crf_ix_nx:
-    add x24, x24, 1
-    b .crf_ix_lp
+                    // Transitive closure over direct calls/branches across regions
+                    t0 = 1
+                    mem64[stack + frame.chg] = t0
+                    while t0 ~= 0 do
+                        t0 = 0
+                        mem64[stack + frame.chg] = t0
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            t0 = mem64[r0 + kyogre.SN_SRC_REG]
+                            if t0 >=s 0 then
+                                if t0 <s reg_len then
+                                    mem64[stack + frame.ridx] = t0
+                                    a0 := r0
+                                    invoke stmt_direct_target_sym
+                                    if r0 >=s 0 then
+                                        a0 := r0
+                                        invoke core.sym_ptr
+                                        t1 = mem64[r0 + kyogre.SM_REG_IDX]
+                                        if t1 >=s 0 then
+                                            if t1 <s reg_len then
+                                                t0 = mem64[stack + frame.ridx]
+                                                u0 = mem64[eff_req + t0 * 8]
+                                                t1 = mem64[eff_req + t1 * 8]
+                                                t1 |= u0
+                                                if t1 ~= u0 then
+                                                    mem64[eff_req + t0 * 8] = t1
+                                                    t1 = 1
+                                                    mem64[stack + frame.chg] = t1
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                        t0 = mem64[stack + frame.chg]
+                    end
 
-    // Transitive closure over direct calls/branches across regions
-.crf_closure:
-    mov x26, 0                  // changed
-    mov x24, 0
-.crf_cl_lp:
-    cmp x24, x21
-    b.ge .crf_cl_chk
-    mov x0, x24
-    bl core.stmt_ptr
-    ldr x25, [x0, kyogre.SN_SRC_REG]
-    cmp x25, 0
-    b.lt .crf_cl_nx
-    cmp x25, x20
-    b.ge .crf_cl_nx
-    bl stmt_direct_target_sym
-    cmp x0, 0
-    b.lt .crf_cl_nx
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_REG_IDX]
-    cmp x1, 0
-    b.lt .crf_cl_nx
-    cmp x1, x20
-    b.ge .crf_cl_nx
-    ldr x2, [x23, x25, lsl 3]
-    ldr x3, [x23, x1, lsl 3]
-    orr x4, x2, x3
-    cmp x4, x2
-    b.eq .crf_cl_nx
-    str x4, [x23, x25, lsl 3]
-    mov x26, 1
-.crf_cl_nx:
-    add x24, x24, 1
-    b .crf_cl_lp
-.crf_cl_chk:
-    cbnz x26, .crf_closure
+                    // Scan statements in regions with REG_ATTR_HAS_REQUIRES
+                    idx = 0
+                    while idx <s stmt_len do
+                        a0 = idx
+                        invoke core.stmt_ptr
+                        mem64[stack + frame.st_sp] = r0
+                        t0 = mem64[r0 + kyogre.SN_KIND]
+                        if t0 == kyogre.STMT_INSN then
+                            t0 = mem64[r0 + kyogre.SN_SRC_REG]
+                            if t0 >=s 0 then
+                                if t0 <s reg_len then
+                                    mem64[stack + frame.ridx] = t0
+                                    a0 = t0
+                                    invoke core.reg_ptr
+                                    mem64[stack + frame.reg_sp] = r0
+                                    t0 = mem64[r0 + kyogre.RG_ATTRS]
+                                    t0 &= kyogre.REG_ATTR_HAS_REQUIRES
+                                    if t0 ~= 0 then
+                                        t1 = mem64[stack + frame.st_sp]
+                                        a0 = mem64[t1 + kyogre.SN_FILE]
+                                        a1 = mem64[t1 + kyogre.SN_LINE]
+                                        addr.near @a2, d_r_cpuf
+                                        invoke is_suppressed_at
+                                        if r0 == 0 then
+                                            t0 = mem64[stack + frame.reg_sp]
+                                            a0 = mem64[t0 + kyogre.RG_REQS]
+                                            invoke expand_cpu_features
+                                            mem64[stack + frame.avail] = r0
 
-    // Scan statements in regions with REG_ATTR_HAS_REQUIRES
-    mov x24, 0
-.crf_scan:
-    cmp x24, x21
-    b.ge .crf_ret
-    mov x0, x24
-    bl core.stmt_ptr
-    mov x25, x0                 // st
-    ldr x1, [x25, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .crf_snx
-    ldr x26, [x25, kyogre.SN_SRC_REG]
-    cmp x26, 0
-    b.lt .crf_snx
-    cmp x26, x20
-    b.ge .crf_snx
-    mov x0, x26
-    bl core.reg_ptr
-    mov x27, x0                 // RegRec*
-    ldr x1, [x27, kyogre.RG_ATTRS]
-    tst x1, kyogre.REG_ATTR_HAS_REQUIRES
-    b.eq .crf_snx
-    ldr x0, [x25, kyogre.SN_FILE]
-    ldr x1, [x25, kyogre.SN_LINE]
-    adr x2, d_r_cpuf
-    bl is_suppressed_at
-    cbnz x0, .crf_snx
+                                            // 1. Direct x86 instruction check
+                                            t0 = 0
+                                            mem64[stack + frame.emitted] = t0
+                                            t0 = mem64[stack + frame.arch]
+                                            if t0 == 0 then
+                                                t1 = mem64[stack + frame.st_sp]
+                                                a0 = mem64[t1 + kyogre.SN_ARG1]
+                                                if a0 ~= 0 then
+                                                    invoke x86_insn_req_features
+                                                    t0 = mem64[stack + frame.avail]
+                                                    t0 = ~t0
+                                                    r0 &= t0
+                                                    if r0 ~= 0 then
+                                                        a0 := r0
+                                                        invoke first_missing_feat_name
+                                                        mem64[stack + frame.miss] = r0
+                                                        t1 = mem64[stack + frame.st_sp]
+                                                        t0 = mem64[t1 + kyogre.SN_ARG1]
+                                                        t0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                        mem64[stack + frame.aux] = t0
+                                                        invoke sb_begin
+                                                        mem64[stack + frame.sbp] = r0
+                                                        addr.near @a0, d_s_cf_d1
+                                                        invoke sb_cstr
+                                                        a0 = mem64[stack + frame.aux]
+                                                        invoke sb_cstr
+                                                        addr.near @a0, d_s_cf_d2
+                                                        invoke sb_cstr
+                                                        a0 = mem64[stack + frame.miss]
+                                                        invoke sb_cstr
+                                                        addr.near @a0, d_s_cf_d3
+                                                        invoke sb_cstr
+                                                        t0 = mem64[stack + frame.reg_sp]
+                                                        a0 = mem64[t0 + kyogre.RG_NAME]
+                                                        invoke sb_cstr
+                                                        a0 = '\''
+                                                        invoke sb_ch
+                                                        a0 = mem64[stack + frame.sbp]
+                                                        invoke sb_end
+                                                        addr_stack @a1, frame.fd
+                                                        addr.near @t0, d_r_cpuf
+                                                        mem64[a1 + FD_RULE] = t0
+                                                        t1 = mem64[stack + frame.st_sp]
+                                                        t0 = mem64[t1 + kyogre.SN_FILE]
+                                                        mem64[a1 + FD_FILE] = t0
+                                                        t0 = mem64[t1 + kyogre.SN_LINE]
+                                                        mem64[a1 + FD_LINE] = t0
+                                                        mem64[a1 + FD_MSG] = r0
+                                                        t0 = mem64[stack + frame.aux]
+                                                        mem64[a1 + FD_ACT] = t0
+                                                        addr.near @t0, d_s_cf_dcan
+                                                        mem64[a1 + FD_CAN] = t0
+                                                        addr.near @t0, d_s_cf_devs
+                                                        mem64[a1 + FD_EVS] = t0
+                                                        addr.near @t0, d_s_cf_dcs
+                                                        mem64[a1 + FD_CS] = t0
+                                                        a0 = ctx
+                                                        invoke push_finding_rec
+                                                        t0 = 1
+                                                        mem64[stack + frame.emitted] = t0
+                                                    end
+                                                end
+                                            end
 
-    ldr x0, [x27, kyogre.RG_REQS]
-    bl expand_cpu_features
-    str x0, [sp, 88]            // avail
-
-    // 1. Direct x86 instruction check
-    cbnz x22, .crf_trans        // ARCH_X86 == 0
-    ldr x0, [x25, kyogre.SN_ARG1]
-    cbz x0, .crf_trans
-    bl x86_insn_req_features
-    ldr x1, [sp, 88]
-    bic x0, x0, x1
-    cbz x0, .crf_trans
-    bl first_missing_feat_name
-    mov x9, x0                  // miss_name
-    ldr x10, [x25, kyogre.SN_ARG1]
-    ldr x10, [x10, x86_enc.XI_MNEM]
-    stp x9, x10, [sp, -16]!
-    bl sb_begin
-    mov x11, x0
-    str x11, [sp, -16]!
-    adr x0, d_s_cf_d1
-    bl sb_cstr
-    ldr x0, [sp, 24]            // mnem
-    bl sb_cstr
-    adr x0, d_s_cf_d2
-    bl sb_cstr
-    ldr x0, [sp, 16]            // miss_name
-    bl sb_cstr
-    adr x0, d_s_cf_d3
-    bl sb_cstr
-    ldr x0, [x27, kyogre.RG_NAME]
-    bl sb_cstr
-    mov w0, '\''
-    bl sb_ch
-    ldr x0, [sp], 16
-    bl sb_end
-    mov x4, x0                  // msg
-    ldp x9, x10, [sp], 16
-    adr x0, d_s_cf_dcs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cpuf
-    ldr x2, [x25, kyogre.SN_FILE]
-    ldr x3, [x25, kyogre.SN_LINE]
-    mov x5, x10
-    adr x6, d_s_cf_dcan
-    adr x7, d_s_cf_devs
-    bl push_finding
-    add sp, sp, 16
-    b .crf_snx
-
-    // 2. Transitive direct call/branch check
-.crf_trans:
-    mov x0, x25
-    bl stmt_direct_target_sym
-    cmp x0, 0
-    b.lt .crf_snx
-    bl core.sym_ptr
-    mov x9, x0                  // target sym*
-    ldr x10, [x9, kyogre.SM_REG_IDX]
-    cmp x10, 0
-    b.lt .crf_snx
-    cmp x10, x20
-    b.ge .crf_snx
-    cmp x10, x26
-    b.eq .crf_snx
-    ldr x2, [x23, x10, lsl 3]
-    ldr x1, [sp, 88]
-    bic x0, x2, x1
-    cbz x0, .crf_snx
-    stp x9, x10, [sp, -16]!
-    bl first_missing_feat_name
-    mov x11, x0                 // miss_name
-    ldr x0, [sp, 8]
-    bl core.reg_ptr
-    mov x12, x0                 // treg*
-    ldp x9, x10, [sp], 16
-    ldr x13, [x9, kyogre.SM_NAME]
-    stp x11, x12, [sp, -16]!
-    str x13, [sp, -16]!
-    bl sb_begin
-    str x0, [sp, -16]!
-    adr x0, d_s_cf_t1
-    bl sb_cstr
-    ldr x0, [sp, 16]            // sym_name
-    bl sb_cstr
-    adr x0, d_s_cf_t2
-    bl sb_cstr
-    ldr x12, [sp, 40]
-    ldr x0, [x12, kyogre.RG_NAME]
-    bl sb_cstr
-    adr x0, d_s_cf_t3
-    bl sb_cstr
-    ldr x0, [sp, 32]            // miss_name
-    bl sb_cstr
-    adr x0, d_s_cf_d3
-    bl sb_cstr
-    ldr x0, [x27, kyogre.RG_NAME]
-    bl sb_cstr
-    mov w0, '\''
-    bl sb_ch
-    ldr x0, [sp], 16
-    bl sb_end
-    mov x4, x0
-    ldr x13, [sp], 16
-    add sp, sp, 16
-    adr x0, d_s_cf_tcs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cpuf
-    ldr x2, [x25, kyogre.SN_FILE]
-    ldr x3, [x25, kyogre.SN_LINE]
-    mov x5, x13
-    adr x6, d_s_cf_tcan
-    adr x7, d_s_cf_tevs
-    bl push_finding
-    add sp, sp, 16
-
-.crf_snx:
-    add x24, x24, 1
-    b .crf_scan
-
-.crf_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+                                            // 2. Transitive direct call/branch check
+                                            t0 = mem64[stack + frame.emitted]
+                                            if t0 == 0 then
+                                                a0 = mem64[stack + frame.st_sp]
+                                                invoke stmt_direct_target_sym
+                                                if r0 >=s 0 then
+                                                    a0 := r0
+                                                    invoke core.sym_ptr
+                                                    mem64[stack + frame.aux] = r0
+                                                    t0 = mem64[r0 + kyogre.SM_REG_IDX]
+                                                    if t0 >=s 0 then
+                                                        if t0 <s reg_len then
+                                                            t1 = mem64[stack + frame.ridx]
+                                                            if t0 ~= t1 then
+                                                                mem64[stack + frame.aux2] = t0
+                                                                t1 = mem64[eff_req + t0 * 8]
+                                                                u0 = mem64[stack + frame.avail]
+                                                                u0 = ~u0
+                                                                t1 &= u0
+                                                                if t1 ~= 0 then
+                                                                    a0 = t1
+                                                                    invoke first_missing_feat_name
+                                                                    mem64[stack + frame.miss] = r0
+                                                                    a0 = mem64[stack + frame.aux2]
+                                                                    invoke core.reg_ptr
+                                                                    mem64[stack + frame.aux2] = r0
+                                                                    t0 = mem64[stack + frame.aux]
+                                                                    t0 = mem64[t0 + kyogre.SM_NAME]
+                                                                    mem64[stack + frame.aux] = t0
+                                                                    invoke sb_begin
+                                                                    mem64[stack + frame.sbp] = r0
+                                                                    addr.near @a0, d_s_cf_t1
+                                                                    invoke sb_cstr
+                                                                    a0 = mem64[stack + frame.aux]
+                                                                    invoke sb_cstr
+                                                                    addr.near @a0, d_s_cf_t2
+                                                                    invoke sb_cstr
+                                                                    t0 = mem64[stack + frame.aux2]
+                                                                    a0 = mem64[t0 + kyogre.RG_NAME]
+                                                                    invoke sb_cstr
+                                                                    addr.near @a0, d_s_cf_t3
+                                                                    invoke sb_cstr
+                                                                    a0 = mem64[stack + frame.miss]
+                                                                    invoke sb_cstr
+                                                                    addr.near @a0, d_s_cf_d3
+                                                                    invoke sb_cstr
+                                                                    t0 = mem64[stack + frame.reg_sp]
+                                                                    a0 = mem64[t0 + kyogre.RG_NAME]
+                                                                    invoke sb_cstr
+                                                                    a0 = '\''
+                                                                    invoke sb_ch
+                                                                    a0 = mem64[stack + frame.sbp]
+                                                                    invoke sb_end
+                                                                    addr_stack @a1, frame.fd
+                                                                    addr.near @t0, d_r_cpuf
+                                                                    mem64[a1 + FD_RULE] = t0
+                                                                    t1 = mem64[stack + frame.st_sp]
+                                                                    t0 = mem64[t1 + kyogre.SN_FILE]
+                                                                    mem64[a1 + FD_FILE] = t0
+                                                                    t0 = mem64[t1 + kyogre.SN_LINE]
+                                                                    mem64[a1 + FD_LINE] = t0
+                                                                    mem64[a1 + FD_MSG] = r0
+                                                                    t0 = mem64[stack + frame.aux]
+                                                                    mem64[a1 + FD_ACT] = t0
+                                                                    addr.near @t0, d_s_cf_tcan
+                                                                    mem64[a1 + FD_CAN] = t0
+                                                                    addr.near @t0, d_s_cf_tevs
+                                                                    mem64[a1 + FD_EVS] = t0
+                                                                    addr.near @t0, d_s_cf_tcs
+                                                                    mem64[a1 + FD_CS] = t0
+                                                                    a0 = ctx
+                                                                    invoke push_finding_rec
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        idx += 1
+                    end
+                end
+            end
+        end
+        ret
+    end
 
 d_r_cpuf:    byte "cpu-feature-mismatch", 0
 d_s_cf_d1:   byte "instruction '", 0
@@ -2996,118 +3748,118 @@ d_s_cf_tcs:  byte "correctness (prevents #UD via unguarded cross-tier call)", 0
 
 align 4
 cmp_cstr_lex:
-    cbz x0, .ccl_a0
-    cbz x1, .ccl_pos
-.ccl_lp:
-    ldrb w2, [x0], 1
-    ldrb w3, [x1], 1
-    subs w4, w2, w3
-    b.ne .ccl_diff
-    cbnz w2, .ccl_lp
-    mov x0, 0
-    ret
-.ccl_diff:
-    sxtw x0, w4
-    ret
-.ccl_a0:
-    cbz x1, .ccl_z
-    mov x0, -1
-    ret
-.ccl_z:
-    mov x0, 0
-    ret
-.ccl_pos:
-    mov x0, 1
-    ret
+    do portable
+        let a @ abi.arg0, b @ abi.arg1, c1 @ abi.arg2, c2 @ abi.arg3, res @ abi.ret0
+        if a == 0 then
+            if b == 0 then
+                res = 0
+            else
+                res = -1
+            end
+            ret
+        end
+        if b == 0 then
+            res = 1
+            ret
+        end
+        repeat
+            c1 = mem8[a]
+            a += 1
+            c2 = mem8[b]
+            b += 1
+            if c1 ~= c2 then
+                c1 -= c2
+                res := c1
+                ret
+            end
+        until c1 == 0
+        res = 0
+        ret
+    end
 
-// sort_findings(x0=AdviseCtx*) — deterministic insertion sort by (file, line, rule_id)
+// sort_findings(arg0=AdviseCtx*) — deterministic insertion sort by (file, line, rule_id)
 align 4
 sort_findings:
-    stp x29, x30, [sp, -144]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    // [sp, 80..143] = tmp AdviseFinding (64B)
-    ldr x19, [x0, AC_FINDINGS]
-    ldr x20, [x0, AC_FIND_LEN]
-    cmp x20, 2
-    b.lt .sf_ret
-    mov x21, 1                  // i = 1
-.sf_outer:
-    cmp x21, x20
-    b.ge .sf_ret
-    // Copy findings[i] into tmp
-    lsl x2, x21, 6              // * 64 (FD_SIZE)
-    add x22, x19, x2
-    add x23, sp, 80
-    mov x3, 0
-.sf_cp1:
-    cmp x3, 8
-    b.ge .sf_cp1d
-    ldr x4, [x22, x3, lsl 3]
-    str x4, [x23, x3, lsl 3]
-    add x3, x3, 1
-    b .sf_cp1
-.sf_cp1d:
-    mov x24, x21                // j = i
-.sf_inner:
-    cbz x24, .sf_ins
-    sub x25, x24, 1
-    lsl x2, x25, 6
-    add x26, x19, x2            // &findings[j-1]
-    // Compare findings[j-1] vs tmp: file, then line, then rule_id
-    ldr x0, [x26, FD_FILE]
-    ldr x1, [x23, FD_FILE]
-    bl cmp_cstr_lex
-    cmp x0, 0
-    b.lt .sf_ins
-    b.gt .sf_shift
-    ldr x0, [x26, FD_LINE]
-    ldr x1, [x23, FD_LINE]
-    cmp x0, x1
-    b.lt .sf_ins
-    b.gt .sf_shift
-    ldr x0, [x26, FD_RULE]
-    ldr x1, [x23, FD_RULE]
-    bl cmp_cstr_lex
-    cmp x0, 0
-    b.le .sf_ins
-.sf_shift:
-    lsl x2, x24, 6
-    add x5, x19, x2
-    mov x3, 0
-.sf_cp2:
-    cmp x3, 8
-    b.ge .sf_cp2d
-    ldr x4, [x26, x3, lsl 3]
-    str x4, [x5, x3, lsl 3]
-    add x3, x3, 1
-    b .sf_cp2
-.sf_cp2d:
-    mov x24, x25
-    b .sf_inner
-.sf_ins:
-    lsl x2, x24, 6
-    add x5, x19, x2
-    mov x3, 0
-.sf_cp3:
-    cmp x3, 8
-    b.ge .sf_cp3d
-    ldr x4, [x23, x3, lsl 3]
-    str x4, [x5, x3, lsl 3]
-    add x3, x3, 1
-    b .sf_cp3
-.sf_cp3d:
-    add x21, x21, 1
-    b .sf_outer
-.sf_ret:
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 144
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg2, u1 @ abi.arg3
+        let arr @ abi.s0, flen @ abi.s1, i @ abi.s2, j @ abi.s3, prev_p @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tmp: u8[64]), align 16
+            arr = mem64[a0 + AC_FINDINGS]
+            flen = mem64[a0 + AC_FIND_LEN]
+            if flen >=s 2 then
+                i = 1
+                while i <s flen do
+                    // Copy findings[i] into tmp
+                    t0 = i
+                    t0 <<= 6
+                    t0 += arr
+                    addr_stack @t1, frame.tmp
+                    u0 = 0
+                    while u0 <s 8 do
+                        u1 = mem64[t0 + u0 * 8]
+                        mem64[t1 + u0 * 8] = u1
+                        u0 += 1
+                    end
+                    j = i
+                    while j ~= 0 do
+                        t0 = j
+                        t0 -= 1
+                        t0 <<= 6
+                        prev_p = arr
+                        prev_p += t0
+                        addr_stack @a1, frame.tmp
+                        a0 = mem64[prev_p + FD_FILE]
+                        a1 = mem64[a1 + FD_FILE]
+                        invoke cmp_cstr_lex
+                        if r0 <s 0 then
+                            break
+                        end
+                        if r0 == 0 then
+                            addr_stack @t1, frame.tmp
+                            u0 = mem64[prev_p + FD_LINE]
+                            u1 = mem64[t1 + FD_LINE]
+                            if u0 <s u1 then
+                                break
+                            end
+                            if u0 == u1 then
+                                a0 = mem64[prev_p + FD_RULE]
+                                a1 = mem64[t1 + FD_RULE]
+                                invoke cmp_cstr_lex
+                                if r0 <=s 0 then
+                                    break
+                                end
+                            end
+                        end
+                        // Shift findings[j-1] -> findings[j]
+                        t0 = j
+                        t0 <<= 6
+                        t0 += arr
+                        u0 = 0
+                        while u0 <s 8 do
+                            u1 = mem64[prev_p + u0 * 8]
+                            mem64[t0 + u0 * 8] = u1
+                            u0 += 1
+                        end
+                        j -= 1
+                    end
+                    // Insert tmp at findings[j]
+                    t0 = j
+                    t0 <<= 6
+                    t0 += arr
+                    addr_stack @t1, frame.tmp
+                    u0 = 0
+                    while u0 <s 8 do
+                        u1 = mem64[t1 + u0 * 8]
+                        mem64[t0 + u0 * 8] = u1
+                        u0 += 1
+                    end
+                    i += 1
+                end
+            end
+        end
+        ret
+    end
 
 // ============================================================================
 // Top-Level Entry: run_advise()
@@ -3115,194 +3867,191 @@ sort_findings:
 
 align 4
 run_advise:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg1
+        let ctx @ abi.s0, arr @ abi.s1, flen @ abi.s2, idx @ abi.s3, cur @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(adv_flags: u64, fname: u64), align 16
+            // Allocate AdviseCtx on arena and Finding[1024]
+            a0 = AC_SIZE
+            invoke sys.alloc
+            ctx = r0
+            t0 = mem64[state + kyogre.ST_OUT_LEN]
+            mem64[ctx + AC_ORIG_BIN] = t0
+            t0 = 0
+            mem64[state + kyogre.ST_OUT_LEN] = t0
 
-    // Allocate AdviseCtx on arena and Finding[1024]
-    mov x0, AC_SIZE
-    bl sys.alloc
-    mov x19, x0                 // AdviseCtx*
-    ldr x1, [x28, kyogre.ST_OUT_LEN]
-    str x1, [x19, AC_ORIG_BIN]
-    str xzr, [x28, kyogre.ST_OUT_LEN] // reuse ST_OUT_BUF for report text
+            movi @a0, 1024 * FD_SIZE
+            invoke sys.alloc
+            mem64[ctx + AC_FINDINGS] = r0
 
-    mov x0, 1024 * FD_SIZE
-    bl sys.alloc
-    str x0, [x19, AC_FINDINGS]
+            // 1. Build CFG & liveness
+            a0 = ctx
+            invoke build_cfg
 
-    // 1. Build CFG & liveness
-    mov x0, x19
-    bl build_cfg
+            // 2. Machine-checkable contracts (writes contract table to ST_OUT_BUF if --contracts)
+            a0 = ctx
+            invoke advise_contracts.check_contracts
 
-    // 2. Machine-checkable contracts (writes contract table to ST_OUT_BUF if --contracts)
-    mov x0, x19
-    bl advise_contracts.check_contracts
+            // 3. Explicit CPU feature verification (direct + transitive)
+            a0 = ctx
+            invoke check_region_features
 
-    // 3. Explicit CPU feature verification (direct + transitive)
-    mov x0, x19
-    bl check_region_features
+            // 4. Proven rules
+            a0 = ctx
+            invoke advise_rules.check_repeat_zero_test
+            a0 = ctx
+            invoke advise_rules.check_zero_branch
+            a0 = ctx
+            invoke advise_rules.check_branch_to_next
+            a0 = ctx
+            invoke advise_rules.check_redundant_move
+            a0 = ctx
+            invoke advise_rules.check_multiply_add
+            a0 = ctx
+            invoke advise_rules.check_address_arithmetic
+            a0 = ctx
+            invoke advise_rules.check_constant_materialization
+            a0 = ctx
+            invoke advise_rules.check_direct_match_dispatch
+            a0 = ctx
+            invoke advise_rules.check_x86_proven_rules
 
-    // 4. Proven rules
-    mov x0, x19
-    bl advise_rules.check_repeat_zero_test
-    mov x0, x19
-    bl advise_rules.check_zero_branch
-    mov x0, x19
-    bl advise_rules.check_branch_to_next
-    mov x0, x19
-    bl advise_rules.check_redundant_move
-    mov x0, x19
-    bl advise_rules.check_multiply_add
-    mov x0, x19
-    bl advise_rules.check_address_arithmetic
-    mov x0, x19
-    bl advise_rules.check_constant_materialization
-    mov x0, x19
-    bl advise_rules.check_direct_match_dispatch
-    mov x0, x19
-    bl advise_rules.check_x86_proven_rules
+            // 4b. Conditional / intent rules (--intent only)
+            a0 = ctx
+            invoke advise_rules.check_flag_source
+            a0 = ctx
+            invoke advise_intent.check_paired_memory
+            a0 = ctx
+            invoke advise_intent.check_indexed_memory
+            a0 = ctx
+            invoke advise_intent.check_tail_call
+            a0 = ctx
+            invoke advise_intent.check_leaf_frame
+            a0 = ctx
+            invoke advise_intent.check_loop_backedge
+            a0 = ctx
+            invoke advise_intent.check_accumulator_chain
+            a0 = ctx
+            invoke advise_intent.check_vectorization
 
-    // 4b. Conditional / intent rules (--intent only)
-    mov x0, x19
-    bl advise_rules.check_flag_source
-    mov x0, x19
-    bl advise_intent.check_paired_memory
-    mov x0, x19
-    bl advise_intent.check_indexed_memory
-    mov x0, x19
-    bl advise_intent.check_tail_call
-    mov x0, x19
-    bl advise_intent.check_leaf_frame
-    mov x0, x19
-    bl advise_intent.check_loop_backedge
-    mov x0, x19
-    bl advise_intent.check_accumulator_chain
-    mov x0, x19
-    bl advise_intent.check_vectorization
+            // 4c. Deterministic ordering by (file, line, rule_id)
+            a0 = ctx
+            invoke sort_findings
 
-    // 4c. Deterministic ordering by (file, line, rule_id)
-    mov x0, x19
-    bl sort_findings
+            // 5. Format findings into ST_OUT_BUF
+            arr = mem64[ctx + AC_FINDINGS]
+            flen = mem64[ctx + AC_FIND_LEN]
+            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+            mem64[stack + frame.adv_flags] = t0
+            idx = 0
+            while idx <s flen do
+                if idx ~= 0 then
+                    a0 = 10
+                    invoke sys.out_push_byte
+                end
+                cur = idx
+                cur <<= 6
+                cur += arr
+                t0 = mem64[cur + FD_FILE]
+                if t0 == 0 then
+                    addr.near @t0, d_s_in_def
+                end
+                mem64[stack + frame.fname] = t0
+                a0 = t0
+                invoke sys.out_cstr
+                a0 = ':'
+                invoke sys.out_push_byte
+                a0 = mem64[cur + FD_LINE]
+                invoke sys.out_dec
+                addr.near @a0, d_s_c1_lb
+                invoke sys.out_cstr
+                a0 = mem64[cur + FD_RULE]
+                invoke sys.out_cstr
+                addr.near @a0, d_s_rb_nl
+                invoke sys.out_cstr
+                a0 = mem64[cur + FD_MSG]
+                invoke sys.out_cstr
+                a0 = 10
+                invoke sys.out_push_byte
 
-    // 5. Format findings into ST_OUT_BUF
-    ldr x20, [x19, AC_FINDINGS]
-    ldr x21, [x19, AC_FIND_LEN]
-    ldr x22, [x28, kyogre.ST_ADV_FLAGS]
-    mov x23, 0
-.ra_flp:
-    cmp x23, x21
-    b.ge .ra_ret
-    cbz x23, .ra_no_bl
-    mov w0, 10
-    bl sys.out_push_byte
-.ra_no_bl:
-    mov x1, FD_SIZE
-    madd x24, x23, x1, x20
-    ldr x25, [x24, FD_FILE]
-    adr x2, d_s_in_def
-    cbnz x25, .ra_hf
-    mov x25, x2
-.ra_hf:
-    mov x0, x25
-    bl sys.out_cstr
-    mov w0, ':'
-    bl sys.out_push_byte
-    ldr x0, [x24, FD_LINE]
-    bl sys.out_dec
-    adr x0, d_s_c1_lb
-    bl sys.out_cstr
-    ldr x0, [x24, FD_RULE]
-    bl sys.out_cstr
-    adr x0, d_s_rb_nl
-    bl sys.out_cstr
-    ldr x0, [x24, FD_MSG]
-    bl sys.out_cstr
-    mov w0, 10
-    bl sys.out_push_byte
+                t0 = mem64[stack + frame.adv_flags]
+                t0 &= kyogre.ADVF_EXPLAIN
+                if t0 ~= 0 then
+                    addr.near @a0, d_s_ex_span
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.fname]
+                    invoke sys.out_cstr
+                    a0 = ':'
+                    invoke sys.out_push_byte
+                    a0 = mem64[cur + FD_LINE]
+                    invoke sys.out_dec
+                    addr.near @a0, d_s_ex_c1nl
+                    invoke sys.out_cstr
+                    addr.near @a0, d_s_ex_act
+                    invoke sys.out_cstr
+                    a0 = mem64[cur + FD_ACT]
+                    invoke sys.out_cstr
+                    a0 = 10
+                    invoke sys.out_push_byte
+                    addr.near @a0, d_s_ex_can
+                    invoke sys.out_cstr
+                    a0 = mem64[cur + FD_CAN]
+                    invoke sys.out_cstr
+                    a0 = 10
+                    invoke sys.out_push_byte
+                    addr.near @a0, d_s_ex_evs
+                    invoke sys.out_cstr
+                    a0 = mem64[cur + FD_EVS]
+                    invoke sys.out_cstr
+                    a0 = 10
+                    invoke sys.out_push_byte
+                    addr.near @a0, d_s_ex_cs
+                    invoke sys.out_cstr
+                    a0 = mem64[cur + FD_CS]
+                    invoke sys.out_cstr
+                    a0 = 10
+                    invoke sys.out_push_byte
+                end
+                idx += 1
+            end
 
-    tst x22, kyogre.ADVF_EXPLAIN
-    b.eq .ra_fnx
-    adr x0, d_s_ex_span
-    bl sys.out_cstr
-    mov x0, x25
-    bl sys.out_cstr
-    mov w0, ':'
-    bl sys.out_push_byte
-    ldr x0, [x24, FD_LINE]
-    bl sys.out_dec
-    adr x0, d_s_ex_c1nl
-    bl sys.out_cstr
-    adr x0, d_s_ex_act
-    bl sys.out_cstr
-    ldr x0, [x24, FD_ACT]
-    bl sys.out_cstr
-    mov w0, 10
-    bl sys.out_push_byte
-    adr x0, d_s_ex_can
-    bl sys.out_cstr
-    ldr x0, [x24, FD_CAN]
-    bl sys.out_cstr
-    mov w0, 10
-    bl sys.out_push_byte
-    adr x0, d_s_ex_evs
-    bl sys.out_cstr
-    ldr x0, [x24, FD_EVS]
-    bl sys.out_cstr
-    mov w0, 10
-    bl sys.out_push_byte
-    adr x0, d_s_ex_cs
-    bl sys.out_cstr
-    ldr x0, [x24, FD_CS]
-    bl sys.out_cstr
-    mov w0, 10
-    bl sys.out_push_byte
-
-.ra_fnx:
-    add x23, x23, 1
-    b .ra_flp
-
-.ra_ret:
-    mov x0, 0
-    ldr x22, [x28, kyogre.ST_ADV_FLAGS]
-    tst x22, kyogre.ADVF_STRICT
-    b.eq .ra_done
-    adr x0, d_s_sum_pre
-    bl sys.out_cstr
-    ldr x0, [x19, AC_CT_PROVEN]
-    bl sys.out_dec
-    adr x0, d_s_sum_prov
-    bl sys.out_cstr
-    ldr x0, [x19, AC_CT_VIOL]
-    bl sys.out_dec
-    adr x0, d_s_sum_viol
-    bl sys.out_cstr
-    ldr x0, [x19, AC_CT_UNPROV]
-    bl sys.out_dec
-    adr x0, d_s_sum_unpr
-    bl sys.out_cstr
-    ldr x0, [x19, AC_FIND_LEN]
-    bl sys.out_dec
-    adr x0, d_s_sum_find
-    bl sys.out_cstr
-    ldr x1, [x19, AC_CT_VIOL]
-    ldr x2, [x19, AC_CT_UNPROV]
-    ldr x3, [x19, AC_FIND_LEN]
-    orr x1, x1, x2
-    orr x1, x1, x3
-    cmp x1, 0
-    cset x0, ne
-.ra_done:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+            r0 = 0
+            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+            t0 &= kyogre.ADVF_STRICT
+            if t0 ~= 0 then
+                addr.near @a0, d_s_sum_pre
+                invoke sys.out_cstr
+                a0 = mem64[ctx + AC_CT_PROVEN]
+                invoke sys.out_dec
+                addr.near @a0, d_s_sum_prov
+                invoke sys.out_cstr
+                a0 = mem64[ctx + AC_CT_VIOL]
+                invoke sys.out_dec
+                addr.near @a0, d_s_sum_viol
+                invoke sys.out_cstr
+                a0 = mem64[ctx + AC_CT_UNPROV]
+                invoke sys.out_dec
+                addr.near @a0, d_s_sum_unpr
+                invoke sys.out_cstr
+                a0 = mem64[ctx + AC_FIND_LEN]
+                invoke sys.out_dec
+                addr.near @a0, d_s_sum_find
+                invoke sys.out_cstr
+                t0 = mem64[ctx + AC_CT_VIOL]
+                t1 = mem64[ctx + AC_CT_UNPROV]
+                t0 |= t1
+                u0 = mem64[ctx + AC_FIND_LEN]
+                t0 |= u0
+                if t0 ~= 0 then
+                    r0 = 1
+                else
+                    r0 = 0
+                end
+            end
+        end
+        ret
+    end
 
 d_s_in_def:   byte "<input>", 0
 d_s_c1_lb:    byte ":1 [", 0
