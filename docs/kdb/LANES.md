@@ -30,7 +30,7 @@ Only lanes whose spec explicitly grants GPU access may use `/dev/dri/renderD*`. 
 
 ## GPU profiling freeze (2026-12-01 incident)
 
-- **Frozen:** no live SPM or SQTT capture (any live `gpu perf` mode that programs RLC_SPM_* or SQ_THREAD_TRACE_*) until the VMID routing fix in issue #4 lands and is verified on the iGPU first.
+- **Partly lifted:** issue #4 is fixed (Mesa-aligned reserved-VMID routing, plus teardown and guards). It was verified live on the iGPU (gfx1036) on 2026-12-01: SQTT 30,055 tokens with 0 lost, SPM 407 samples with 0 overflow, and 0 kernel faults, resets or VRAM loss. Live SPM/SQTT is now allowed **only on non-display GPUs**: kdb refuses a GPU with a connected display, and requires `KDB_GPU_PROFILING_ACK=issue-4-fixed`. The display GPU remains off-limits for profiling.
 - **Incident:** SPM ring writes from the RLC landed in VMID 0 (the kernel GPU address space) at VA 0x8600000. The GPU hung, and the mode1 reset failed with -62. The display GPU (Navi 22, which runs Hyprland) died, and the OS crashed.
 - **Earlier incident, misreported:** the 13:33 gpuperf run also triggered a ring timeout plus a GPU reset with VRAM lost. That was reported as only page faults.
 - **Live-test fault check:** it must also fail on `ring .* timeout`, `GPU reset`, and `VRAM is lost` lines in `journalctl -k`, not only on `page fault`.
