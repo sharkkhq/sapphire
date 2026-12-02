@@ -1393,3 +1393,65 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
   - 127/127 sampled advise invocations (pre-WP20a `src/kyogre.asm` `--contracts --strict` / `--intent` / `--intent --explain` / `--hide`, `tools/kdb/main.asm` `--contracts --strict` / `--intent` / `--intent --explain`, `std/`, `examples/`, and all portable fixtures) are **100% byte-identical**.
   - `tests/test_advise_callbacks.sh`: 29/29 PASS; `tests/kdb/test_advise_gate.sh`: 37/37 KDB entry points PASS.
 - **Blocker requiring owner change outside WP20a scope:** `src/core.asm:4` has `SYM_MAX = 32768`. Pre-WP20a `src/kyogre.asm` already had 19,180 private labels (~31.7k total symbols), so converting `src/advise*.asm` to `do portable` exceeds `SYM_MAX = 32768` at stage 2 (`./kyogre.s1 as --abi aapcs64 src/kyogre.asm` exits with `fatal: symbol table capacity exceeded`). Raising `SYM_MAX = 65536` (and `SYM_HT_CAP = 131072`, `SYM_HT_MASK = 131071`) in `src/core.asm:4-8` unblocks stage-2 self-hosting for WP20a, WP12, WP17, and WP20b.
+
+## WP17 Results (`src/x86_simd.asm`)
+
+**Baseline (commit `3b01322`, pre-WP17):**
+- `./kyogre` (`--abi aapcs64`): **512,720 bytes**
+- `module x86_simd` (code + tables): **29,056 bytes** (22,264 B code + 6,788 B tables)
+- `module x86_x87`: **8,208 bytes**
+
+**Post-WP17 (stage-1 image built by `./bootstrap/kyogre` — see blocker note below on `src/core.asm:4` `SYM_MAX`):**
+- `./kyogre` (`--abi aapcs64`, stage-1): **521,304 bytes** (**+8,584 B / +1.67%**; `module x86_simd` `29,056 B → 37,600 B` = `+8,544 B`; `module x86_x87` `8,208 B → 8,248 B` = `+40 B`)
+- **Fixed-input timing benchmark:** skipped per process change (owner directive; `src/x86_simd.asm` is not on the AArch64 self-compile hot path).
+- **Interface & structural decisions (1 external caller edit in `src/x86_x87.asm`):**
+  - **`x86_simd.apply_rm_op(args: ApplyRmArgs*)`** (`ARO_INSN..ARO_MSZ`, 56 B caller-owned parameter record replacing 7-arg `x0..x6`): embedded `ApplyRmArgs` at offset 0 of `XSimdEncCtx` (128 B) so all 33 internal call sites in `src/x86_simd.asm` only write 3 fields (`ARO_OP`, `ARO_RCLS`, `ARO_MSZ`) and pass `ctx*` directly in `abi.arg0`. Updated sole external caller `src/x86_x87.asm:emit_mem_x87` (`+40 B`), removing the temporary `if_arch aarch64 mov x6, 0` arm (both `src/x86_x87.asm` and `src/x86_simd.asm` now have **0 `if_arch` arms**).
+  - **Modularization:** Split monolithic 3,750-line `try_encode` into 11 cohesive category helpers (`enc_0op_1op`, `enc_vex_fma_bcast`, `enc_vex_perm_gather`, `enc_vex_extr_p4`, `enc_tbl_legacy`, `enc_tbl_vex`, `enc_tbl_simd`, `enc_packed_shifts`, `enc_conv_msk`, `enc_movdq`, `enc_pextr_pinsr_mmx`) sharing `XSimdEncCtx*`, and split 2,286-line `disasm_simd_op` into 6 category helpers (`disasm_simd_1op`, `disasm_simd_vex_m2`, `disasm_simd_vex_m3`, `disasm_simd_shifts_cvt`, `disasm_simd_msk_pextr`, `disasm_simd_tbl`) sharing `XSimdDisCtx*` (72 B) with a 3-way status (`0=next, 1=ok, 2=#UD fail`) preserving exact `#UD` rejections. Eliminated all dynamic `str/stp [sp, -N]!` pushes in favor of static `frame locals(...)` (`abi.s0..s4` only, reserving `abi.s5`/`r15` for `pin state`).
+  - **Native arms:** **0 `if_arch` arms and 0 `if_abi` arms** across all 28 routines in `src/x86_simd.asm` (100% pure `do portable`). Rewrote all 72 `csel`/`cset` sites as structured `if … else … end`, replaced the sole variable shift (VSIB gather scale `1 << (sib >> 6)` for `1..3`) with a bounded portable `if/elseif`, and used `:=` for register-to-register copies.
+- **Contracts:**
+  - **15/28** self-contained routines in `src/x86_simd.asm` contracted unconditionally in `src/` (`set_vex`, `set_mand_pp`, `set_legacy_op`, `finish_cand`, `check_imm8`, `tbl_expect_msz`, `out_vreg`, `out_mm`, `disasm_simd_1op`, `disasm_simd_vex_m2`, `disasm_simd_vex_m3`, `disasm_simd_shifts_cvt`, `disasm_simd_msk_pextr`, `disasm_simd_tbl`, `disasm_simd_op`).
+  - **Enabled 5 deferred WP15 sibling contracts:** `x86_x87.emit_fixed_x87` (1/3 in `src/x86_x87.asm`) and `x86_dis.{disasm_vex, disasm_0f, disasm_one, disasm_buffer}` (4/4 — **19/19** `src/x86_dis.asm` now contracted and PROVEN in `src/`!).
+  - Brings `src/kyogre.asm` from **388 → 408/408 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 408).
+  - **Remaining deferred contracts:** 13 encoder routines in `src/x86_simd.asm` (`apply_rm_op`, `enc_*`, `try_encode`), 2 in `src/x86_x87.asm` (`emit_mem_x87`, `try_encode`), and `x86_enc.encode_stmt` remain blocked solely on `expr.eval` -> `x86_enc.resolve_mem` (WP12). All **28/28** `src/x86_simd.asm` routines and **24/24** WP15 routines are verified **PROVEN (0 violated, 0 unproven, 0 findings, seed == selfhost)** on both `aapcs64` and `sysv_x64` in `tests/difftest/test_wp17_x86_simd.sh` and `tests/difftest/test_wp15_contracts.sh`.
+- **Differential execution:** 8 unit `.spec` files (`tests/difftest/specs/x86_simd_*.spec`, 39 vectors) + all 5 WP15 `x86_x87_*.spec` files pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/x86_simd_a64.asm`) modes, plus `tests/difftest/test_wp17_x86_simd.sh` verifying **160 x86 SIMD/x87 instructions (6,271 B encoded + disassembled output)** byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved AArch64 reference.
+- **Full ISA audits & sampled byte-identity:**
+  - `bash tests/test_isa_x86_simd.sh --full`: **0 failures** (8,264/8,264 positive encode/disasm/text/round-trip, 92/92 negative, 20,638 decode sweep probes, 180,104 diff acceptance cases).
+  - `bash tests/test_isa_x86_gp.sh --full`: **0 failures** (4,077/4,077 valid, 148/148 invalid, 61,039 decode sweep probes, 73,688 diff acceptance cases).
+  - `tools/kdb/main.asm` (`794,680 B`), `tests/fixtures/boot.asm` (`512 B`), `tests/spine/kyogre.asm` (`5,016 B`), and 3× 256 KiB random streams in 16/32/64-bit modes (`8.38 MiB` disassembled text) are 100% byte-identical old vs new; `tests/test_std_simd_x64.sh` passes native x86-64 SSE2/AVX2/FMA3 execution (`X64_STD_SIMD_OK`).
+- **Blocker (outside WP17 ownership):** `src/core.asm:4` defines `SYM_MAX = 32768`. Adding WP17's 2,196 portable private `.L` labels pushes `src/kyogre.asm` past 32,768 total symbols (`fatal: symbol table capacity exceeded` during stage-2 self-compile; `./bootstrap/kyogre` has no fixed cap and assembles stage-1 cleanly). Raising `SYM_MAX` to `65536` (and `SYM_HT_CAP = 131072`, `SYM_HT_MASK = 131071`) in `src/core.asm` is required for `make kyogre` (`s1 == s2 == s3`) and WP12/WP20.
+
+### Per-Routine AArch64 Byte Deltas (11 Original → 28 Routines: +8,536 B module total)
+
+| Routine | Class | Native Arms | Base (B) | WP17 (B) | Delta (B) | Contract | Vectors |
+|---|---|---|---:|---:|---:|---|---:|
+| `x86_simd.set_vex` | (b) | none | 56 | 76 | +20 | PROVEN (`src/`) | 4 |
+| `x86_simd.set_mand_pp` | (b) | none | 28 | 32 | +4 | PROVEN (`src/`) | 4 |
+| `x86_simd.set_legacy_op` | (b) | none | 76 | 84 | +8 | PROVEN (`src/`) | 4 |
+| `x86_simd.finish_cand` | (b) | none | 64 | 52 | -12 | PROVEN (`src/`) | 2 |
+| `x86_simd.check_imm8` | (b) | none | 36 | 48 | +12 | PROVEN (`src/`) | 7 |
+| `x86_simd.tbl_expect_msz` | (b) | none | 112 | 128 | +16 | PROVEN (`src/`) | 10 |
+| `x86_simd.apply_rm_op` | (c) | none | 276 | 396 | +120 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_0op_1op` | (c) | none | — | 520 | +520 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_vex_fma_bcast` | (c) | none | — | 1,508 | +1,508 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_vex_perm_gather` | (c) | none | — | 2,680 | +2,680 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_vex_extr_p4` | (c) | none | — | 2,088 | +2,088 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_tbl_legacy` | (c) | none | — | 1,264 | +1,264 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_tbl_vex` | (c) | none | — | 2,220 | +2,220 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_tbl_simd` | (c) | none | — | 600 | +600 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_packed_shifts` | (c) | none | — | 1,172 | +1,172 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_conv_msk` | (c) | none | — | 1,548 | +1,548 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_movdq` | (c) | none | — | 1,804 | +1,804 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.enc_pextr_pinsr_mmx` | (c) | none | — | 2,380 | +2,380 | deferred (stub PROVEN) | via 157 corpus |
+| `x86_simd.try_encode` | (c) | none | 13,468† | 288 | -13,180 (+4,604 net†) | deferred (stub PROVEN) | 157 corpus |
+| `x86_simd.out_vreg` | (b) | none | 60 | 52 | -8 | PROVEN (`src/`) | 4 |
+| `x86_simd.out_mm` | (b) | none | 40 | 36 | -4 | PROVEN (`src/`) | 4 |
+| `x86_simd.disasm_simd_1op` | (c) | none | — | 920 | +920 | PROVEN (`src/`) | via 157 corpus |
+| `x86_simd.disasm_simd_vex_m2` | (c) | none | — | 2,896 | +2,896 | PROVEN (`src/`) | via 157 corpus |
+| `x86_simd.disasm_simd_vex_m3` | (c) | none | — | 1,516 | +1,516 | PROVEN (`src/`) | via 157 corpus |
+| `x86_simd.disasm_simd_shifts_cvt` | (c) | none | — | 1,900 | +1,900 | PROVEN (`src/`) | via 157 corpus |
+| `x86_simd.disasm_simd_msk_pextr` | (c) | none | — | 2,572 | +2,572 | PROVEN (`src/`) | via 157 corpus |
+| `x86_simd.disasm_simd_tbl` | (c) | none | — | 1,824 | +1,824 | PROVEN (`src/`) | via 157 corpus |
+| `x86_simd.disasm_simd_op` | (c) | none | 8,048† | 200 | -7,848 (+3,780 net†) | PROVEN (`src/`) | 157 corpus + 768 KiB |
+| **Total (`module x86_simd`)** | | **0 `if_arch` + 0 `if_abi`** | **29,056** | **37,592** | **+8,536** | **15/28 in `src/`, 28/28 both ABIs (+5 sibling)** | **39 (+157)** |
+
+*†Net deltas include all split category helpers (`try_encode` + 11 helpers: `13,468 B → 18,072 B` = `+4,604 B`; `disasm_simd_op` + 6 helpers: `8,048 B → 11,828 B` = `+3,780 B`). Data tables (`t_pp_pfx..simd_tbl` = 6,788 B) are verbatim unchanged.*

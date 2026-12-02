@@ -132,4 +132,7 @@ bash "$SCRIPT_DIR/test_wp20b_advise_contracts.sh"
 echo "=== 19. WP20a Cross-ABI strict contracts (63/63 advise + advise_rules + advise_intent on aapcs64 & sysv_x64) ==="
 bash "$SCRIPT_DIR/test_wp20a_advise.sh"
 
+echo "=== 20. WP17 Cross-ABI contracts & x86 SIMD encoder/disassembler cross-host identity ==="
+bash "$SCRIPT_DIR/test_wp17_x86_simd.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"

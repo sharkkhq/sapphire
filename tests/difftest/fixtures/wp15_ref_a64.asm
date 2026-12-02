@@ -3,7 +3,7 @@ pin state @ sysv_x64:r15, aapcs64:x28
 include once "tests/difftest/fixtures/wp15_env.asm" as kyogre
 include once "src/sys.asm" as sys
 include once "tests/difftest/fixtures/wp15_mock_x86_enc.asm" as x86_enc
-include once "tests/difftest/fixtures/wp15_mock_x86_simd.asm" as x86_simd
+include once "tests/difftest/fixtures/wp15_mock_x86_simd_ref.asm" as x86_simd
 include once "tests/difftest/ref/x86_x87_a64.asm" as x86_x87
 include once "tests/difftest/ref/x86_dis_a64.asm" as x86_dis
 

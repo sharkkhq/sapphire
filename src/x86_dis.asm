@@ -11,8 +11,7 @@ DC_PFX   = 40                   // bit0=lock, bits1..2=rep, bit3=66, bit4=67, bi
 DC_SIZE  = 48
 
 // ============================================================================
-// Portable Contracts (all self-contained routines; disasm_one/disasm_buffer
-// deferred to WP17 until x86_simd.disasm_simd_op is contracted)
+// Portable Contracts (19/19 routines contracted and PROVEN)
 // ============================================================================
 
 contract gp_name
@@ -115,6 +114,33 @@ contract disasm_1byte_hi
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 544
+    stack_net 0
+end
+contract disasm_vex
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 768
+    stack_net 0
+end
+contract disasm_0f
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 832
+    stack_net 0
+end
+contract disasm_one
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 1024
+    stack_net 0
+end
+contract disasm_buffer
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 1152
     stack_net 0
 end
 
