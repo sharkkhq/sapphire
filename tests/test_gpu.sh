@@ -443,16 +443,16 @@ org 0x400000
 emit shir.text
 emit ir3.text
 EOF
-    "$SELFHOST" advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_sh.txt"
-    "$KYOGRE"   advise --arch aarch64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
+    "$SELFHOST" advise --abi aapcs64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_sh.txt"
+    "$KYOGRE"   advise --abi aapcs64 -I . --contracts "$TMP/ir3_adv.asm" > "$TMP/ir3_adv_c.txt"
     cmp "$TMP/ir3_adv_sh.txt" "$TMP/ir3_adv_c.txt"
     ir3_proven=$(grep -c '^\[PROVEN  \]' "$TMP/ir3_adv_sh.txt")
-    if [ "$ir3_proven" -ne 48 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
-        echo "FAIL: expected 48/48 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
+    if [ "$ir3_proven" -ne 52 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/ir3_adv_sh.txt"; then
+        echo "FAIL: expected 52/52 PROVEN contracts for shader_ir + ir3 (got $ir3_proven)"
         cat "$TMP/ir3_adv_sh.txt"
         exit 1
     fi
-    test -z "$("$SELFHOST" advise --arch aarch64 -I . "$TMP/ir3_adv.asm")"
+    test -z "$("$SELFHOST" advise --abi aapcs64 -I . "$TMP/ir3_adv.asm")"
 
     cat > "$TMP/ir3_mod.asm" << 'EOF'
 import "std/gpu/shader_ir.asm" as shir
@@ -484,8 +484,8 @@ emit shir.text
 emit ir3.text
 end
 EOF
-    "$SELFHOST" as --arch aarch64 -I . --format elf64-obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_sh.o"
-    "$KYOGRE"   as --arch aarch64 -I . --format elf64-obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_c.o"
+    "$SELFHOST" as --abi aapcs64 -I . --format elf64-obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_sh.o"
+    "$KYOGRE"   as --abi aapcs64 -I . --format elf64-obj "$TMP/ir3_mod.asm" -o "$TMP/ir3_c.o"
     cmp "$TMP/ir3_sh.o" "$TMP/ir3_c.o"
 
     cat > "$TMP/ir3_oracle.c" << 'EOF'
@@ -659,25 +659,25 @@ EOF
     fi
 
     echo "==> 9. Phase 2 portable ShaderIr -> Adreno A7xx ir3 65,536-thread compute + PPM proof"
-    "$SELFHOST" advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_sh.txt"
-    "$KYOGRE"   advise --arch aarch64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
+    "$SELFHOST" advise --abi aapcs64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_sh.txt"
+    "$KYOGRE"   advise --abi aapcs64 -I . --contracts examples/gpu/adreno_compute_ppm.asm > "$TMP/p2_adv_c.txt"
     cmp "$TMP/p2_adv_sh.txt" "$TMP/p2_adv_c.txt"
     p2_proven=$(grep -c '^\[PROVEN  \]' "$TMP/p2_adv_sh.txt")
-    if [ "$p2_proven" -ne 136 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
-        echo "FAIL: expected 136/136 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
+    if [ "$p2_proven" -ne 140 ] || grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/p2_adv_sh.txt"; then
+        echo "FAIL: expected 140/140 PROVEN contracts in adreno_compute_ppm.asm (got $p2_proven)"
         cat "$TMP/p2_adv_sh.txt"
         exit 1
     fi
-    p2_find=$("$SELFHOST" advise --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm)
+    p2_find=$("$SELFHOST" advise --abi aapcs64 -I . examples/gpu/adreno_compute_ppm.asm)
     if [ -n "$p2_find" ]; then
         echo "FAIL: unexpected advisor findings in adreno_compute_ppm.asm:"
         echo "$p2_find"
         exit 1
     fi
-    "$SELFHOST" as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
-    "$KYOGRE"   as --arch aarch64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
+    "$SELFHOST" as --abi aapcs64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_sh"
+    "$KYOGRE"   as --abi aapcs64 -I . examples/gpu/adreno_compute_ppm.asm -o "$TMP/adreno_compute_c"
     cmp "$TMP/adreno_compute_sh" "$TMP/adreno_compute_c"
-    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/129 contracts PROVEN, selfhost == C17)"
+    echo "    OK: adreno_compute_ppm ($(wc -c < "$TMP/adreno_compute_sh") B, ${p2_proven}/140 contracts PROVEN, selfhost == C17)"
     if [ -r /dev/dxg ] && [ -w /dev/dxg ]; then
         chmod +x "$TMP/adreno_compute_sh"
         "$TMP/adreno_compute_sh" --out "$TMP/gpu_xor.ppm" | tee "$TMP/adreno_compute.out"

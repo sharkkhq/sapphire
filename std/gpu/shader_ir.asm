@@ -1,12 +1,10 @@
-// std/gpu/shader_ir.asm — Layer 1: Backend-Agnostic Portable GPU Compute Shader IR (AArch64)
+// std/gpu/shader_ir.asm — Layer 1: Backend-Agnostic Portable GPU Compute Shader IR
 // Dependencies: none (strictly freestanding, 0 bytes emitted on import, zero vendor/OS assumptions).
 //
 // Write compute shaders ONCE against virtual 32-bit scalar registers v0..v15, abstract storage
 // buffers buf0..buf3, scalar uniforms u0..u7, and portable system IDs (LOCAL_ID, WG_ID, GLOBAL_ID).
 // Lower the resulting ShaderIr stream through any GPU ISA backend (e.g. std/gpu/adreno/ir3.asm,
 // or future AMD RDNA3 / Intel Xe / SPIR-V backends).
-
-if_arch aarch64
 
 // ---- Portable Virtual Registers (v0..v127; Adreno ir3 caps at 32) ----
 VREG_MAX = 128
@@ -228,197 +226,209 @@ end
 assert ShaderProvSink.SIZE == 48
 
 // ============================================================================
-// Machine-Checkable Contracts
+// Machine-Checkable Contracts & Portable Implementation
 // ============================================================================
+if_abi none
+else
 
 contract shir_prov_push
-    inputs    x0, x1, x2, x3, x4
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  x5, x6, x7, flags
+    clobbers  abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_reg_push
-    inputs    x0, x1, x2, x3, x4
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
     outputs   none
-    clobbers  x5, x6, x7, flags
+    clobbers  abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
+if_arch aarch64
 contract shir_init
-    inputs    x0, x1, x2, x3, x4, x5, x6
-    outputs   x0
-    clobbers  flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
+end
+elseif_arch x86
+contract shir_init
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
 end
 
 contract shir_emit
-    inputs    x0, x1, x2, x3, x4, x5
-    outputs   x0
-    clobbers  x6, x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
+    outputs   abi.ret0
+    clobbers  abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_mov_imm
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_mov_reg
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_mov_uniform
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_mov_sys
-    inputs    x0, x1, x2
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_binop
-    inputs    x0, x1, x2, x3, x4
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_immop
-    inputs    x0, x1, x2, x3, x4
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_store_u32
-    inputs    x0, x1, x2, x3
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_load_u32
-    inputs    x0, x1, x2, x3
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_end
-    inputs    x0
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_unop
-    inputs    x0, x1, x2, x3
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_fma
-    inputs    x0, x1, x2, x3, x4
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_if
-    inputs    x0, x1, x2, x3, x4
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_else
-    inputs    x0
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_endif
-    inputs    x0
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_while_begin
-    inputs    x0
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_while_cond
-    inputs    x0, x1, x2, x3, x4
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_while_end
-    inputs    x0
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_bary_f
-    inputs    x0, x1, x2, x3
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_set_stage
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x2, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.t0, flags
     stack_max 0
     stack_net 0
 end
 
 contract shir_sample_tex2d
-    inputs    x0, x1, x2, x3, x4
-    outputs   x0
-    clobbers  x1..x7, x9, flags
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
@@ -429,387 +439,564 @@ end
 
 region text, align=4
 
-// shir_init(x0=ir, x1=ops_buf, x2=cap, w3=local_x, w4=local_y, w5=local_z, w6=num_bufs) -> x0=1 ok / 0 invalid
+// shir_init(arg0=ir, arg1=ops_buf, arg2=cap, arg3=local_x, arg4=local_y, arg5=local_z, 7th=num_bufs) -> ret0=1 ok / 0 invalid
 shir_init:
-    cbz w3, .bad
-    cbz w4, .bad
-    cbz w5, .bad
-    cmp w6, BUF_MAX
-    b.hi .bad
-    str x1,  [x0, ShaderIr.ops]
-    str xzr, [x0, ShaderIr.count]
-    str x2,  [x0, ShaderIr.cap]
-    str w3,  [x0, ShaderIr.local_x]
-    str w4,  [x0, ShaderIr.local_y]
-    str w5,  [x0, ShaderIr.local_z]
-    str w6,  [x0, ShaderIr.num_bufs]
-    mov x0, 1
-    ret
-.bad:
-    mov x0, 0
-    ret
+    do portable
+        let ir @ abi.arg0, ops_buf @ abi.arg1, cap @ abi.arg2
+        let lx @ abi.arg3, ly @ abi.arg4, lz @ abi.arg5
+        let num_bufs @ abi.t0, zero_v @ abi.t1, res @ abi.ret0
+        // 7th argument exceeds portable abi.arg0..arg5: read w6 (aapcs64) or [rsp+8] (sysv_x64)
+        if_arch aarch64
+            mov @num_bufs:32, w6
+        elseif_arch x86
+            mov @num_bufs:32, dword [rsp + 8]
+        end
+        if lx:32 == 0 then
+            res = 0
+            ret
+        end
+        if ly:32 == 0 then
+            res = 0
+            ret
+        end
+        if lz:32 == 0 then
+            res = 0
+            ret
+        end
+        if num_bufs:32 >u BUF_MAX then
+            res = 0
+            ret
+        end
+        zero_v = 0
+        mem64[ir + ShaderIr.ops] = ops_buf
+        mem64[ir + ShaderIr.count] = zero_v
+        mem64[ir + ShaderIr.cap] = cap
+        mem32[ir + ShaderIr.local_x] = lx:32
+        mem32[ir + ShaderIr.local_y] = ly:32
+        mem32[ir + ShaderIr.local_z] = lz:32
+        mem32[ir + ShaderIr.num_bufs] = num_bufs:32
+        res = 1
+        ret
+    end
 
-// shir_emit(x0=ir, w1=op, w2=dst, w3=src0, w4=src1, w5=imm32) -> x0=1 ok / 0 overflow
+// shir_emit(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1, arg5=imm32) -> ret0=1 ok / 0 overflow
 shir_emit:
-    ldr x6, [x0, ShaderIr.count]
-    ldr x7, [x0, ShaderIr.cap]
-    cmp x6, x7
-    b.hs .full
-    ldr x9, [x0, ShaderIr.ops]
-    add x9, x9, x6, lsl 3
-    strb w1, [x9, ShaderIrOp.op]
-    strb w2, [x9, ShaderIrOp.dst]
-    strb w3, [x9, ShaderIrOp.src0]
-    strb w4, [x9, ShaderIrOp.src1]
-    str  w5, [x9, ShaderIrOp.imm32]
-    add x6, x6, 1
-    str x6, [x0, ShaderIr.count]
-    mov x0, 1
-    ret
-.full:
-    mov x0, 0
-    ret
+    do portable
+        let ir @ abi.arg0, op_v @ abi.arg1, dst_v @ abi.arg2
+        let src0_v @ abi.arg3, src1_v @ abi.arg4, imm_v @ abi.arg5
+        let cnt @ abi.t0, tmp @ abi.t1, res @ abi.ret0
+        cnt = mem64[ir + ShaderIr.count]
+        tmp = mem64[ir + ShaderIr.cap]
+        if cnt >=u tmp then
+            res = 0
+            ret
+        end
+        tmp = cnt
+        tmp += 1
+        mem64[ir + ShaderIr.count] = tmp
+        cnt <<= 3
+        tmp = mem64[ir + ShaderIr.ops]
+        tmp += cnt
+        mem8[tmp + ShaderIrOp.op] = op_v:32
+        mem8[tmp + ShaderIrOp.dst] = dst_v:32
+        mem8[tmp + ShaderIrOp.src0] = src0_v:32
+        mem8[tmp + ShaderIrOp.src1] = src1_v:32
+        mem32[tmp + ShaderIrOp.imm32] = imm_v:32
+        res = 1
+        ret
+    end
 
-// shir_mov_imm(x0=ir, w1=dst_vreg, w2=imm32) -> x0=1 ok / 0 fail
+// shir_mov_imm(arg0=ir, arg1=dst_vreg, arg2=imm32) -> ret0=1 ok / 0 fail
 shir_mov_imm:
-    cmp w1, VREG_MAX
-    b.hs .fail
-    mov w5, w2
-    mov w2, w1
-    mov w1, SH_OP_MOV_IMM
-    mov w3, 0
-    mov w4, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg1, imm_in @ abi.arg2
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        imm_arg:32 = imm_in:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_MOV_IMM
+        src0_arg:32 = 0
+        src1_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_mov_reg(x0=ir, w1=dst_vreg, w2=src_vreg) -> x0=1 ok / 0 fail
+// shir_mov_reg(arg0=ir, arg1=dst_vreg, arg2=src_vreg) -> ret0=1 ok / 0 fail
 shir_mov_reg:
-    cmp w1, VREG_MAX
-    b.hs .fail
-    cmp w2, VREG_MAX
-    b.hs .fail
-    mov w3, w2
-    mov w2, w1
-    mov w1, SH_OP_MOV_REG
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg1, src_v @ abi.arg2
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        src0_arg:32 = src_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_MOV_REG
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_mov_uniform(x0=ir, w1=dst_vreg, w2=uniform_slot) -> x0=1 ok / 0 fail
+// shir_mov_uniform(arg0=ir, arg1=dst_vreg, arg2=uniform_slot) -> ret0=1 ok / 0 fail
 shir_mov_uniform:
-    cmp w1, VREG_MAX
-    b.hs .fail
-    cmp w2, UNIF_MAX
-    b.hs .fail
-    mov w3, w2
-    mov w2, w1
-    mov w1, SH_OP_MOV_UNIFORM
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg1, slot_v @ abi.arg2
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if slot_v:32 >=u UNIF_MAX then
+            res = 0
+            ret
+        end
+        src0_arg:32 = slot_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_MOV_UNIFORM
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_mov_sys(x0=ir, w1=dst_vreg, w2=sys_id) -> x0=1 ok / 0 fail
+// shir_mov_sys(arg0=ir, arg1=dst_vreg, arg2=sys_id) -> ret0=1 ok / 0 fail
 shir_mov_sys:
-    cmp w1, VREG_MAX
-    b.hs .fail
-    cmp w2, SH_SYS_COUNT
-    b.hs .fail
-    mov w3, w2
-    mov w2, w1
-    mov w1, SH_OP_MOV_SYS
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg1, sys_v @ abi.arg2
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if sys_v:32 >=u SH_SYS_COUNT then
+            res = 0
+            ret
+        end
+        src0_arg:32 = sys_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_MOV_SYS
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_binop(x0=ir, w1=op, w2=dst, w3=src0, w4=src1) -> x0=1 ok / 0 fail
+// shir_binop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
 shir_binop:
-    cmp w2, VREG_MAX
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    cmp w4, VREG_MAX
-    b.hs .fail
-    mov w5, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src0_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src1_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_immop(x0=ir, w1=op, w2=dst, w3=src0, w4=imm32) -> x0=1 ok / 0 fail
+// shir_immop(arg0=ir, arg1=op, arg2=dst, arg3=src0, arg4=imm32) -> ret0=1 ok / 0 fail
 shir_immop:
-    cmp w2, VREG_MAX
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    mov w5, w4
-    mov w4, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg2, src0_v @ abi.arg3, imm_in @ abi.arg4
+        let src1_arg @ abi.arg4, imm_arg @ abi.arg5, res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src0_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        imm_arg:32 = imm_in:32
+        src1_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_store_u32(x0=ir, w1=buf_id, w2=byte_off_vreg, w3=val_vreg) -> x0=1 ok / 0 fail
+// shir_store_u32(arg0=ir, arg1=buf_id, arg2=byte_off_vreg, arg3=val_vreg) -> ret0=1 ok / 0 fail
 shir_store_u32:
-    ldr w9, [x0, ShaderIr.num_bufs]
-    and w9, w9, 0xff
-    cmp w1, w9
-    b.hs .fail
-    cmp w2, VREG_MAX
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    mov w4, w3
-    mov w3, w2
-    mov w2, w1
-    mov w1, SH_OP_STORE_U32
-    mov w5, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let ir @ abi.arg0, buf_v @ abi.arg1, off_v @ abi.arg2, val_v @ abi.arg3
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let nb @ abi.t0, res @ abi.ret0
+        nb:32 = mem32[ir + ShaderIr.num_bufs]
+        nb:32 &= 0xff
+        if buf_v:32 >=u nb:32 then
+            res = 0
+            ret
+        end
+        if off_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if val_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        src1_arg:32 = val_v:32
+        src0_arg:32 = off_v:32
+        dst_arg:32 = buf_v:32
+        op_arg:32 = SH_OP_STORE_U32
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_load_u32(x0=ir, w1=dst_vreg, w2=buf_id, w3=byte_off_vreg) -> x0=1 ok / 0 fail
+// shir_load_u32(arg0=ir, arg1=dst_vreg, arg2=buf_id, arg3=byte_off_vreg) -> ret0=1 ok / 0 fail
 shir_load_u32:
-    ldr w9, [x0, ShaderIr.num_bufs]
-    and w9, w9, 0xff
-    cmp w2, w9
-    b.hs .fail
-    cmp w1, VREG_MAX
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    mov w4, w3
-    mov w3, w2
-    mov w2, w1
-    mov w1, SH_OP_LOAD_U32
-    mov w5, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let ir @ abi.arg0, dst_v @ abi.arg1, buf_v @ abi.arg2, off_v @ abi.arg3
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let nb @ abi.t0, res @ abi.ret0
+        nb:32 = mem32[ir + ShaderIr.num_bufs]
+        nb:32 &= 0xff
+        if buf_v:32 >=u nb:32 then
+            res = 0
+            ret
+        end
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if off_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        src1_arg:32 = off_v:32
+        src0_arg:32 = buf_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_LOAD_U32
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_end(x0=ir) -> x0=1 ok / 0 overflow
+// shir_end(arg0=ir) -> ret0=1 ok / 0 overflow
 shir_end:
-    mov w1, SH_OP_END
-    mov w2, 0
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
+    do portable
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        op_arg:32 = SH_OP_END
+        dst_arg:32 = 0
+        src0_arg:32 = 0
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_unop(x0=ir, w1=op(FNEG..F32_TO_S32 or FSIN..FFRACT), w2=dst, w3=src0) -> x0=1 ok / 0 fail
+// shir_unop(arg0=ir, arg1=op(FNEG..F32_TO_S32 or FSIN..FFRACT), arg2=dst, arg3=src0) -> ret0=1 ok / 0 fail
 shir_unop:
-    cmp w1, SH_OP_FNEG
-    b.lo .fail
-    cmp w1, SH_OP_F32_TO_S32
-    b.ls .op_ok
-    cmp w1, SH_OP_FSIN
-    b.lo .fail
-    cmp w1, SH_OP_FFRACT
-    b.hi .fail
-.op_ok:
-    cmp w2, VREG_MAX
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let op_v @ abi.arg1, dst_v @ abi.arg2, src0_v @ abi.arg3
+        let src1_arg @ abi.arg4, imm_arg @ abi.arg5, res @ abi.ret0
+        if op_v:32 <u SH_OP_FNEG then
+            res = 0
+            ret
+        end
+        if op_v:32 >u SH_OP_F32_TO_S32 then
+            if op_v:32 <u SH_OP_FSIN then
+                res = 0
+                ret
+            end
+            if op_v:32 >u SH_OP_FFRACT then
+                res = 0
+                ret
+            end
+        end
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src0_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_fma(x0=ir, w1=dst, w2=src0, w3=src1, w4=src2) -> x0=1 ok / 0 fail
+// shir_fma(arg0=ir, arg1=dst, arg2=src0, arg3=src1, arg4=src2) -> ret0=1 ok / 0 fail
 shir_fma:
-    cmp w1, VREG_MAX
-    b.hs .fail
-    cmp w2, VREG_MAX
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    cmp w4, VREG_MAX
-    b.hs .fail
-    mov w5, w4                  // imm32 = src2
-    mov w4, w3                  // src1
-    mov w3, w2                  // src0
-    mov w2, w1                  // dst
-    mov w1, SH_OP_FMA
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg1, src0_v @ abi.arg2, src1_v @ abi.arg3, src2_v @ abi.arg4
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src0_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src1_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src2_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        imm_arg:32 = src2_v:32
+        src1_arg:32 = src1_v:32
+        src0_arg:32 = src0_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_FMA
+        tail_invoke shir_emit
+    end
 
-// shir_if(x0=ir, w1=cmptype, w2=cmp, w3=src0, w4=src1) -> x0=1 ok / 0 fail
+// shir_if(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
 shir_if:
-    cmp w1, SH_CMPTYPE_COUNT
-    b.hs .fail
-    cmp w2, SH_CMP_COUNT
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    cmp w4, VREG_MAX
-    b.hs .fail
-    orr w5, w2, w1, lsl 8       // imm32 = cmp | (cmptype << 8)
-    mov w2, 0                   // dst = 0
-    mov w1, SH_OP_IF
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let cmptype_v @ abi.arg1, cmp_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, imm_arg @ abi.arg5, res @ abi.ret0
+        if cmptype_v:32 >=u SH_CMPTYPE_COUNT then
+            res = 0
+            ret
+        end
+        if cmp_v:32 >=u SH_CMP_COUNT then
+            res = 0
+            ret
+        end
+        if src0_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src1_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        imm_arg:32 = cmptype_v:32
+        imm_arg:32 <<= 8
+        imm_arg:32 |= cmp_v:32
+        dst_arg:32 = 0
+        op_arg:32 = SH_OP_IF
+        tail_invoke shir_emit
+    end
 
-// shir_else(x0=ir) -> x0=1 ok / 0 fail
+// shir_else(arg0=ir) -> ret0=1 ok / 0 fail
 shir_else:
-    mov w1, SH_OP_ELSE
-    mov w2, 0
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
+    do portable
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        op_arg:32 = SH_OP_ELSE
+        dst_arg:32 = 0
+        src0_arg:32 = 0
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_endif(x0=ir) -> x0=1 ok / 0 fail
+// shir_endif(arg0=ir) -> ret0=1 ok / 0 fail
 shir_endif:
-    mov w1, SH_OP_ENDIF
-    mov w2, 0
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
+    do portable
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        op_arg:32 = SH_OP_ENDIF
+        dst_arg:32 = 0
+        src0_arg:32 = 0
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_while_begin(x0=ir) -> x0=1 ok / 0 fail
+// shir_while_begin(arg0=ir) -> ret0=1 ok / 0 fail
 shir_while_begin:
-    mov w1, SH_OP_WHILE_BEGIN
-    mov w2, 0
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
+    do portable
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        op_arg:32 = SH_OP_WHILE_BEGIN
+        dst_arg:32 = 0
+        src0_arg:32 = 0
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_while_cond(x0=ir, w1=cmptype, w2=cmp, w3=src0, w4=src1) -> x0=1 ok / 0 fail
+// shir_while_cond(arg0=ir, arg1=cmptype, arg2=cmp, arg3=src0, arg4=src1) -> ret0=1 ok / 0 fail
 shir_while_cond:
-    cmp w1, SH_CMPTYPE_COUNT
-    b.hs .fail
-    cmp w2, SH_CMP_COUNT
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    cmp w4, VREG_MAX
-    b.hs .fail
-    orr w5, w2, w1, lsl 8       // imm32 = cmp | (cmptype << 8)
-    mov w2, 0                   // dst = 0
-    mov w1, SH_OP_WHILE_COND
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let cmptype_v @ abi.arg1, cmp_v @ abi.arg2, src0_v @ abi.arg3, src1_v @ abi.arg4
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, imm_arg @ abi.arg5, res @ abi.ret0
+        if cmptype_v:32 >=u SH_CMPTYPE_COUNT then
+            res = 0
+            ret
+        end
+        if cmp_v:32 >=u SH_CMP_COUNT then
+            res = 0
+            ret
+        end
+        if src0_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if src1_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        imm_arg:32 = cmptype_v:32
+        imm_arg:32 <<= 8
+        imm_arg:32 |= cmp_v:32
+        dst_arg:32 = 0
+        op_arg:32 = SH_OP_WHILE_COND
+        tail_invoke shir_emit
+    end
 
-// shir_while_end(x0=ir) -> x0=1 ok / 0 fail
+// shir_while_end(arg0=ir) -> ret0=1 ok / 0 fail
 shir_while_end:
-    mov w1, SH_OP_WHILE_END
-    mov w2, 0
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    b shir_emit
+    do portable
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        op_arg:32 = SH_OP_WHILE_END
+        dst_arg:32 = 0
+        src0_arg:32 = 0
+        src1_arg:32 = 0
+        imm_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_bary_f(x0=ir, w1=dst_vreg, w2=vpc_slot, w3=is_last) -> x0=1 ok / 0 fail
+// shir_bary_f(arg0=ir, arg1=dst_vreg, arg2=vpc_slot, arg3=is_last) -> ret0=1 ok / 0 fail
 shir_bary_f:
-    cmp w1, VREG_MAX
-    b.hs .fail
-    cmp w2, 64
-    b.hs .fail
-    and w5, w3, 1
-    mov w3, w2
-    mov w2, w1
-    mov w1, SH_OP_BARY_F
-    mov w4, 0
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg1, slot_v @ abi.arg2, is_last @ abi.arg3
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if slot_v:32 >=u 64 then
+            res = 0
+            ret
+        end
+        imm_arg:32 = is_last:32
+        imm_arg:32 &= 1
+        src0_arg:32 = slot_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_BARY_F
+        src1_arg:32 = 0
+        tail_invoke shir_emit
+    end
 
-// shir_set_stage(x0=ir, w1=stage(0..2)) -> x0=1 ok / 0 fail
+// shir_set_stage(arg0=ir, arg1=stage(0..2)) -> ret0=1 ok / 0 fail
 shir_set_stage:
-    cbz x0, .fail
-    cmp w1, SH_STAGE_COUNT
-    b.hs .fail
-    ldr w2, [x0, ShaderIr.num_bufs]
-    and w2, w2, 0xff
-    orr w2, w2, w1, lsl 8
-    str w2, [x0, ShaderIr.num_bufs]
-    mov x0, 1
-    ret
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let ir @ abi.arg0, stage_v @ abi.arg1, nb @ abi.arg2, tmp @ abi.t0, res @ abi.ret0
+        if ir == 0 then
+            res = 0
+            ret
+        end
+        if stage_v:32 >=u SH_STAGE_COUNT then
+            res = 0
+            ret
+        end
+        nb:32 = mem32[ir + ShaderIr.num_bufs]
+        nb:32 &= 0xff
+        tmp:32 = stage_v:32
+        tmp:32 <<= 8
+        nb:32 |= tmp:32
+        mem32[ir + ShaderIr.num_bufs] = nb:32
+        res = 1
+        ret
+    end
 
-// shir_sample_tex2d(x0=ir, w1=dst_base(0..28), w2=u_vreg, w3=v_vreg, w4=tex_idx(0..3)) -> x0=1 ok / 0 fail
+// shir_sample_tex2d(arg0=ir, arg1=dst_base(0..124), arg2=u_vreg, arg3=v_vreg, arg4=tex_idx(0..3)) -> ret0=1 ok / 0 fail
 shir_sample_tex2d:
-    cmp w1, VREG_MAX - 3
-    b.hs .fail
-    cmp w2, VREG_MAX
-    b.hs .fail
-    cmp w3, VREG_MAX
-    b.hs .fail
-    cmp w4, TEX_MAX
-    b.hs .fail
-    mov w5, w4
-    mov w4, w3
-    mov w3, w2
-    mov w2, w1
-    mov w1, SH_OP_SAMPLE_TEX2D
-    b shir_emit
-.fail:
-    mov x0, 0
-    ret
+    do portable
+        let dst_v @ abi.arg1, u_v @ abi.arg2, v_v @ abi.arg3, tex_v @ abi.arg4
+        let op_arg @ abi.arg1, dst_arg @ abi.arg2, src0_arg @ abi.arg3, src1_arg @ abi.arg4, imm_arg @ abi.arg5
+        let res @ abi.ret0
+        if dst_v:32 >=u VREG_MAX - 3 then
+            res = 0
+            ret
+        end
+        if u_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if v_v:32 >=u VREG_MAX then
+            res = 0
+            ret
+        end
+        if tex_v:32 >=u TEX_MAX then
+            res = 0
+            ret
+        end
+        imm_arg:32 = tex_v:32
+        src1_arg:32 = v_v:32
+        src0_arg:32 = u_v:32
+        dst_arg:32 = dst_v:32
+        op_arg:32 = SH_OP_SAMPLE_TEX2D
+        tail_invoke shir_emit
+    end
 
-// shir_prov_push(x0=ShaderProvSink*_or_0, w1=byte_off, w2=byte_len, w3=ir_op_idx, w4=flags)
+// shir_prov_push(arg0=ShaderProvSink*_or_0, arg1=byte_off, arg2=byte_len, arg3=ir_op_idx, arg4=flags)
 shir_prov_push:
-    cbz x0, .ret
-    ldr x5, [x0, ShaderProvSink.recs]
-    cbz x5, .ret
-    ldr x6, [x0, ShaderProvSink.rec_cnt]
-    ldr x7, [x0, ShaderProvSink.rec_cap]
-    cmp x6, x7
-    b.hs .ret
-    add x7, x5, x6, lsl 4
-    str w1, [x7, ShaderProvRec.byte_off]
-    str w2, [x7, ShaderProvRec.byte_len]
-    str w3, [x7, ShaderProvRec.ir_op_idx]
-    str w4, [x7, ShaderProvRec.flags]
-    add x6, x6, 1
-    str x6, [x0, ShaderProvSink.rec_cnt]
-.ret:
-    ret
+    do portable
+        let sink @ abi.arg0, byte_off @ abi.arg1, byte_len @ abi.arg2, ir_op_idx @ abi.arg3, flg_v @ abi.arg4
+        let rec_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
+        if sink == 0 then
+            ret
+        end
+        rec_ptr = mem64[sink + ShaderProvSink.recs]
+        if rec_ptr == 0 then
+            ret
+        end
+        cnt = mem64[sink + ShaderProvSink.rec_cnt]
+        tmp = mem64[sink + ShaderProvSink.rec_cap]
+        if cnt >=u tmp then
+            ret
+        end
+        tmp = cnt
+        tmp <<= 4
+        rec_ptr += tmp
+        mem32[rec_ptr + ShaderProvRec.byte_off] = byte_off:32
+        mem32[rec_ptr + ShaderProvRec.byte_len] = byte_len:32
+        mem32[rec_ptr + ShaderProvRec.ir_op_idx] = ir_op_idx:32
+        mem32[rec_ptr + ShaderProvRec.flags] = flg_v:32
+        cnt += 1
+        mem64[sink + ShaderProvSink.rec_cnt] = cnt
+        ret
+    end
 
-// shir_reg_push(x0=ShaderProvSink*_or_0, w1=start_off, w2=end_off, w3=vreg|(cls<<16)|(flg<<24), w4=hw_reg)
+// shir_reg_push(arg0=ShaderProvSink*_or_0, arg1=start_off, arg2=end_off, arg3=vreg|(cls<<16)|(flg<<24), arg4=hw_reg)
 shir_reg_push:
-    cbz x0, .ret
-    ldr x5, [x0, ShaderProvSink.regs]
-    cbz x5, .ret
-    ldr x6, [x0, ShaderProvSink.reg_cnt]
-    ldr x7, [x0, ShaderProvSink.reg_cap]
-    cmp x6, x7
-    b.hs .ret
-    add x7, x5, x6, lsl 4
-    str w1, [x7, ShaderRegRec.start_off]
-    str w2, [x7, ShaderRegRec.end_off]
-    str w3, [x7, ShaderRegRec.vreg]
-    str w4, [x7, ShaderRegRec.hw_reg]
-    add x6, x6, 1
-    str x6, [x0, ShaderProvSink.reg_cnt]
-.ret:
-    ret
+    do portable
+        let sink @ abi.arg0, start_off @ abi.arg1, end_off @ abi.arg2, packed_v @ abi.arg3, hw_reg @ abi.arg4
+        let reg_ptr @ abi.arg5, cnt @ abi.t0, tmp @ abi.t1
+        if sink == 0 then
+            ret
+        end
+        reg_ptr = mem64[sink + ShaderProvSink.regs]
+        if reg_ptr == 0 then
+            ret
+        end
+        cnt = mem64[sink + ShaderProvSink.reg_cnt]
+        tmp = mem64[sink + ShaderProvSink.reg_cap]
+        if cnt >=u tmp then
+            ret
+        end
+        tmp = cnt
+        tmp <<= 4
+        reg_ptr += tmp
+        mem32[reg_ptr + ShaderRegRec.start_off] = start_off:32
+        mem32[reg_ptr + ShaderRegRec.end_off] = end_off:32
+        mem32[reg_ptr + ShaderRegRec.vreg] = packed_v:32
+        mem32[reg_ptr + ShaderRegRec.hw_reg] = hw_reg:32
+        cnt += 1
+        mem64[sink + ShaderProvSink.reg_cnt] = cnt
+        ret
+    end
 
 end
 end

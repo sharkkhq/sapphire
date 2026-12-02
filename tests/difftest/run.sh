@@ -84,4 +84,7 @@ expect_selftest_fail "oob_write_guard_page" \
     "$SCRIPT_DIR/selftest/bad_oob_write.spec" \
     "FAIL \[01\] oob_past_guard: sysv_x64 crashed: SIGSEGV \(exit 139.*aapcs64 crashed: SIGSEGV \(exit 139"
 
+echo "=== 4. WP4 Cross-host GPU lowering identity (shader_ir + adreno/ir3) ==="
+bash "$SCRIPT_DIR/test_wp4_gpu_ir3.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
