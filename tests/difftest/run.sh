@@ -87,4 +87,7 @@ expect_selftest_fail "oob_write_guard_page" \
 echo "=== 4. WP4 Cross-host GPU lowering identity (shader_ir + adreno/ir3) ==="
 bash "$SCRIPT_DIR/test_wp4_gpu_ir3.sh"
 
+echo "=== 5. WP5 Cross-host GPU lowering identity (amd/rdna: RDNA2 + RDNA3) ==="
+bash "$SCRIPT_DIR/test_wp5_gpu_rdna.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
