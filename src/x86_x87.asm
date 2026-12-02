@@ -1,482 +1,568 @@
 // x86 x87 FPU Encoder & Disassembler (16-, 32-, 64-bit modes)
+// Portable assembly (aapcs64 + sysv_x64).
+
+// EmitMemX87Args layout (64 bytes): caller-owned parameter record for emit_mem_x87(args*)
+EMX_INSN = 0
+EMX_OP   = 8
+EMX_MODE = 16
+EMX_ES   = 24
+EMX_MEM  = 32
+EMX_BEST = 40
+EMX_OPW  = 48
+EMX_EXT  = 56
+EMX_SIZE = 64
+
+// ============================================================================
+// Portable Contracts (out_st, disasm_x87; encoder contracts deferred to WP16/17)
+// ============================================================================
+// Note: emit_fixed_x87, emit_mem_x87, try_encode call uncontracted native
+// routines x86_enc.es_init, x86_simd.apply_rm_op, x86_simd.finish_cand; their
+// strict contracts are verified standalone against contracted mocks in
+// tests/difftest/fixtures/wp15_contracts.asm and will be enabled here in WP16/17.
+
+contract out_st
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 96
+    stack_net 0
+end
+contract disasm_x87
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 384
+    stack_net 0
+end
 
 align 4
-// Helper: emit_fixed_x87(x0=es, x1=best, x2=packed_ops, x3=oplen) -> x0=1, x1=1
+// Helper: emit_fixed_x87(es*, best*, packed_ops, oplen) -> (handled=1, ok=1)
 emit_fixed_x87:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0                 // es
-    mov x20, x1                 // best
-    str x3, [x19, x86_enc.ES_OPLEN]
-    str x2, [x19, x86_enc.ES_OP0]
-    mov x0, x19
-    mov x1, x20
-    bl x86_simd.finish_cand
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let es_p @ abi.arg0, best @ abi.arg1, packed @ abi.arg2, oplen @ abi.arg3
+        mem64[es_p + x86_enc.ES_OPLEN] = oplen
+        mem64[es_p + x86_enc.ES_OP0] = packed
+        tail_invoke x86_simd.finish_cand
+    end
 
-// Helper: emit_mem_x87(x0=insn, x1=op*, x2=mode_bits, x3=es, x4=mem, x5=best, x6=op_and_wait, x7=ext)
-// op_and_wait: bits0..7 = op (D8..DF), bit8 = prepend 0x9B (fwait)
+// Helper: emit_mem_x87(args: EmitMemX87Args*) -> (handled, ok)
+// args.EMX_OPW: bits0..7 = op (D8..DF), bit8 = prepend 0x9B (fwait)
 emit_mem_x87:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // insn
-    mov x20, x1                 // op*
-    mov x21, x2                 // mode_bits
-    mov x22, x3                 // es
-    mov x23, x4                 // mem
-    mov x24, x5                 // best
-    stp x6, x7, [sp, -16]!
-    mov x0, x22
-    mov x1, x19
-    mov x2, x21
-    bl x86_enc.es_init
-    ldp x6, x7, [sp], 16
-    tbz x6, 8, .emx_nowait
-    mov x4, 2
-    str x4, [x22, x86_enc.ES_OPLEN]
-    and x5, x6, 255
-    lsl x5, x5, 8
-    mov x4, 0x9b
-    orr x5, x5, x4
-    str x5, [x22, x86_enc.ES_OP0]
-    b .emx_mrm
-.emx_nowait:
-    mov x4, 1
-    str x4, [x22, x86_enc.ES_OPLEN]
-    and x5, x6, 255
-    str x5, [x22, x86_enc.ES_OP0]
-.emx_mrm:
-    lsl x4, x7, 16
-    str x4, [x22, x86_enc.ES_MODRM]
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    mov x4, x23
-    mov x5, -3                  // MEM ONLY
-    mov x6, 0                   // size already validated by caller
-    bl x86_simd.apply_rm_op
-    cbz x0, .emx_unh
-    cmp x0, 2
-    b.eq .emx_err
-    mov x0, x22
-    mov x1, x24
-    bl x86_simd.finish_cand
-    b .emx_ret
-.emx_unh:
-    mov x0, 0
-    mov x1, 0
-    b .emx_ret
-.emx_err:
-    mov x0, 1
-    mov x1, 0
-.emx_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_args @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_args = a0
+            a0 = mem64[s_args + EMX_ES]
+            a1 = mem64[s_args + EMX_INSN]
+            a2 = mem64[s_args + EMX_MODE]
+            invoke x86_enc.es_init
+
+            a3 = mem64[s_args + EMX_ES]
+            t0 = mem64[s_args + EMX_OPW]
+            t1 = t0
+            t1 &= 256
+            if t1 ~= 0 then
+                t1 = 2
+                mem64[a3 + x86_enc.ES_OPLEN] = t1
+                t0 &= 255
+                t0 <<= 8
+                t1 = 0x9b
+                t0 |= t1
+                mem64[a3 + x86_enc.ES_OP0] = t0
+            else
+                t1 = 1
+                mem64[a3 + x86_enc.ES_OPLEN] = t1
+                t0 &= 255
+                mem64[a3 + x86_enc.ES_OP0] = t0
+            end
+            t0 = mem64[s_args + EMX_EXT]
+            t0 <<= 16
+            mem64[a3 + x86_enc.ES_MODRM] = t0
+
+            a0 = mem64[s_args + EMX_INSN]
+            a1 = mem64[s_args + EMX_OP]
+            a2 = mem64[s_args + EMX_MODE]
+            a3 = mem64[s_args + EMX_ES]
+            a4 = mem64[s_args + EMX_MEM]
+            a5 = -3                     // MEM ONLY
+            // Native arm: x86_simd.apply_rm_op takes 7th arg expect_msz=0 in x6 until WP17
+            if_arch aarch64
+                mov x6, 0
+            end
+            invoke x86_simd.apply_rm_op
+            if r0 == 0 then
+                r0 = 0
+                r1 = 0
+            elseif r0 == 2 then
+                r0 = 1
+                r1 = 0
+            else
+                a0 = mem64[s_args + EMX_ES]
+                a1 = mem64[s_args + EMX_BEST]
+                invoke x86_simd.finish_cand
+            end
+        end
+        ret
+    end
 
 // ---- Main x87 Encoder Entry ----
-// try_encode(x0=insn, x1=mode_bits, x2=best*, x3=es*, x4=mem*) -> x0=handled(1/0), x1=ok(1/0)
+// try_encode(insn*, mode_bits, best*, es*, mem*) -> (handled, ok)
 try_encode:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    stp x27, x4,  [sp, 80]      // [sp,88] = mem*
-    stp x2,  x3,  [sp, 96]      // [sp,96] = best*, [sp,104] = es*
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_insn @ abi.s0, s_mode @ abi.s1, s_mnem @ abi.s2, s_nops @ abi.s3, s_op0 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_best: u64, f_es: u64, f_mem: u64, f_tbl: u64, f_enc: u64, f_szh: u64, f_r0: u64, f_r1: u64, f_emx: u8[64]), align 16
+            s_insn = a0
+            s_mode = a1
+            mem64[stack + frame.f_best] = a2
+            mem64[stack + frame.f_es] = a3
+            mem64[stack + frame.f_mem] = a4
 
-    mov x19, x0                 // insn*
-    mov x20, x1                 // mode_bits
-    ldr x21, [x19, x86_enc.XI_MNEM]
-    ldr x22, [x19, x86_enc.XI_NOPS]
-    add x23, x19, x86_enc.XI_OPS
-    add x24, x23, x86_enc.XO_SIZE
+            s_mnem = mem64[s_insn + x86_enc.XI_MNEM]
+            s_nops = mem64[s_insn + x86_enc.XI_NOPS]
+            s_op0 = s_insn
+            s_op0 += x86_enc.XI_OPS
 
-    // Quick reject: x87 mnemonics start with 'f' or "wait"
-    ldrb w4, [x21]
-    cmp w4, 'f'
-    b.eq .is_x87
-    cmp w4, 'w'
-    b.ne .unhandled
-.is_x87:
+            // Quick reject: x87 mnemonics start with 'f' or "wait"
+            t0 = mem8[s_mnem]
+            if t0 ~= 'f' then
+                if t0 ~= 'w' then
+                    goto .unhandled
+                end
+            end
 
-    // ==== 0-operand x87 instructions ====
-    cbnz x22, .chk_1op
-    adr x9, x87_0op_tbl
-.z0_loop:
-    ldr x1, [x9]
-    cbz x1, .unhandled
-    mov x0, x21
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .z0_hit
-    add x9, x9, 16
-    b .z0_loop
-.z0_hit:
-    ldr x10, [x9, 8]            // op0|(op1<<8)|(op2<<16)|(len<<24)
-    str x10, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x10, [sp], 16
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    and x2, x10, 0xffffff
-    lsr x3, x10, 24
-    bl emit_fixed_x87
-    b .ret
+            // ==== 0-operand x87 instructions ====
+            if s_nops == 0 then
+                addr.near @t0, x87_0op_tbl
+                mem64[stack + frame.f_tbl] = t0
+                .loop_0op:
+                    t0 = mem64[stack + frame.f_tbl]
+                    a1 = mem64[t0]
+                    if a1 == 0 then
+                        goto .unhandled
+                    end
+                    a0 = s_mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.f_tbl]
+                        t1 = mem64[t0 + 8]          // op0|(op1<<8)|(op2<<16)|(len<<24)
+                        mem64[stack + frame.f_enc] = t1
+                        a0 = mem64[stack + frame.f_es]
+                        a1 = s_insn
+                        a2 = s_mode
+                        invoke x86_enc.es_init
+                        a0 = mem64[stack + frame.f_es]
+                        a1 = mem64[stack + frame.f_best]
+                        a2 = mem64[stack + frame.f_enc]
+                        a3 = a2
+                        a2 &= 0xffffff
+                        a3 >>= 24
+                        invoke emit_fixed_x87
+                        goto .done
+                    end
+                    t0 = mem64[stack + frame.f_tbl]
+                    t0 += 16
+                    mem64[stack + frame.f_tbl] = t0
+                    goto .loop_0op
+            end
 
-    // ==== 1-operand x87 instructions ====
-.chk_1op:
-    cmp x22, 1
-    b.ne .chk_2op
+            // ==== 1-operand x87 instructions ====
+            if s_nops == 1 then
+                t0 = mem64[s_op0 + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t1 = mem64[s_op0 + x86_enc.XO_RCLS]
+                    if t1 == x86_enc.XR_GP16 then
+                        // 1a. fnstsw ax (DF E0) / fstsw ax (9B DF E0)
+                        t0 = mem64[s_op0 + x86_enc.XO_RNUM]
+                        if t0 ~= 0 then
+                            goto .unhandled
+                        end
+                        a0 = s_mnem
+                        addr.near @a1, s_fnstsw
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            movi @t0, 0x0200e0df
+                            mem64[stack + frame.f_enc] = t0
+                        else
+                            a0 = s_mnem
+                            addr.near @a1, s_fstsw
+                            invoke sys.streq
+                            if r0 == 0 then
+                                goto .unhandled
+                            end
+                            movi @t0, 0x03e0df9b
+                            mem64[stack + frame.f_enc] = t0
+                        end
+                        a0 = mem64[stack + frame.f_es]
+                        a1 = s_insn
+                        a2 = s_mode
+                        invoke x86_enc.es_init
+                        a0 = mem64[stack + frame.f_es]
+                        a1 = mem64[stack + frame.f_best]
+                        a2 = mem64[stack + frame.f_enc]
+                        a3 = a2
+                        a2 &= 0xffffff
+                        a3 >>= 24
+                        invoke emit_fixed_x87
+                        goto .done
+                    end
 
-    // 1a. fnstsw ax (DF E0) / fstsw ax (9B DF E0)
-    ldr x4, [x23, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .chk_1op_mem
-    ldr x5, [x23, x86_enc.XO_RCLS]
-    cmp x5, x86_enc.XR_GP16
-    b.ne .chk_1op_st
-    ldr x6, [x23, x86_enc.XO_RNUM]
-    cbnz x6, .unhandled         // must be ax (rnum==0)
-    mov x0, x21
-    adr x1, s_fnstsw
-    bl sys.streq
-    movz x10, 0xe0df
-    movk x10, 0x0200, lsl 16
-    cbnz x0, .emit_1op_fix
-    mov x0, x21
-    adr x1, s_fstsw
-    bl sys.streq
-    movz x10, 0xdf9b
-    movk x10, 0x03e0, lsl 16
-    cbz x0, .unhandled
-.emit_1op_fix:
-    str x10, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x10, [sp], 16
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    and x2, x10, 0xffffff
-    lsr x3, x10, 24
-    bl emit_fixed_x87
-    b .ret
+                    // 1b. 1-operand st(i)
+                    if t1 ~= x86_enc.XR_ST then
+                        goto .unhandled
+                    end
+                    addr.near @t0, x87_1st_tbl
+                    mem64[stack + frame.f_tbl] = t0
+                    .loop_1st:
+                        t0 = mem64[stack + frame.f_tbl]
+                        a1 = mem64[t0]
+                        if a1 == 0 then
+                            goto .unhandled
+                        end
+                        a0 = s_mnem
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t0 = mem64[stack + frame.f_tbl]
+                            t1 = mem64[t0 + 8]      // op0 | (base_modrm << 8)
+                            a4 = mem64[s_op0 + x86_enc.XO_RNUM]
+                            a4 <<= 8
+                            t1 += a4
+                            mem64[stack + frame.f_enc] = t1
+                            a0 = mem64[stack + frame.f_es]
+                            a1 = s_insn
+                            a2 = s_mode
+                            invoke x86_enc.es_init
+                            a0 = mem64[stack + frame.f_es]
+                            a1 = mem64[stack + frame.f_best]
+                            a2 = mem64[stack + frame.f_enc]
+                            a3 = 2
+                            invoke emit_fixed_x87
+                            goto .done
+                        end
+                        t0 = mem64[stack + frame.f_tbl]
+                        t0 += 16
+                        mem64[stack + frame.f_tbl] = t0
+                        goto .loop_1st
+                end
 
-.chk_1op_st:
-    // 1b. 1-operand st(i): fld, fst, fstp, fxch, fcom, fcomp, fucom, fucomp, ffree, ffreep,
-    //     fcomi, fcomip, fucomi, fucomip, faddp, fmulp, fsubp, fsubrp, fdivp, fdivrp
-    cmp x5, x86_enc.XR_ST
-    b.ne .unhandled
-    adr x9, x87_1st_tbl
-.s1_loop:
-    ldr x1, [x9]
-    cbz x1, .unhandled
-    mov x0, x21
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .s1_hit
-    add x9, x9, 16
-    b .s1_loop
-.s1_hit:
-    ldr x10, [x9, 8]            // op0 | (base_modrm << 8)
-    ldr x6, [x23, x86_enc.XO_RNUM]
-    add x10, x10, x6, lsl 8
-    str x10, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x10, [sp], 16
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    mov x2, x10
-    mov x3, 2
-    bl emit_fixed_x87
-    b .ret
+                // 1c. Sized memory table
+                if t0 ~= x86_enc.XOP_MEM then
+                    goto .unhandled
+                end
+                t0 = mem64[s_op0 + x86_enc.XO_SZHINT]
+                mem64[stack + frame.f_szh] = t0
+                addr.near @t0, x87_mem_tbl
+                mem64[stack + frame.f_tbl] = t0
+                .loop_1mem:
+                    t0 = mem64[stack + frame.f_tbl]
+                    a1 = mem64[t0]
+                    if a1 == 0 then
+                        goto .unhandled
+                    end
+                    a0 = s_mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.f_tbl]
+                        a4 = mem64[t0 + 8]          // sz_req
+                        a5 = mem64[stack + frame.f_szh]
+                        if a4 == 0 then
+                            if a5 ~= 0 then
+                                goto .unhandled
+                            end
+                            goto .m1_go
+                        end
+                        if a5 == 0 then
+                            t1 = mem64[t0 + 16]
+                            t1 &= 0x1000000         // X87_UNAMB
+                            if t1 ~= 0 then
+                                goto .m1_go
+                            end
+                            goto .unhandled
+                        end
+                        if a5 == a4 then
+                            goto .m1_go
+                        end
+                    end
+                    t0 = mem64[stack + frame.f_tbl]
+                    t0 += 24
+                    mem64[stack + frame.f_tbl] = t0
+                    goto .loop_1mem
 
-.chk_1op_mem:
-    cmp x4, x86_enc.XOP_MEM
-    b.ne .unhandled
-    ldr x25, [x23, x86_enc.XO_SZHINT] // 0, 2, 4, 8, 10, ...
+                .m1_go:
+                    t0 = mem64[stack + frame.f_tbl]
+                    t1 = mem64[t0 + 16]
+                    a4 = t1
+                    a4 >>= 16
+                    a4 &= 7                         // ext
+                    t1 &= 0x1ff                     // op | wait_flag
+                    addr_stack @a0, frame.f_emx
+                    mem64[a0 + EMX_INSN] = s_insn
+                    mem64[a0 + EMX_OP] = s_op0
+                    mem64[a0 + EMX_MODE] = s_mode
+                    a1 = mem64[stack + frame.f_es]
+                    mem64[a0 + EMX_ES] = a1
+                    a1 = mem64[stack + frame.f_mem]
+                    mem64[a0 + EMX_MEM] = a1
+                    a1 = mem64[stack + frame.f_best]
+                    mem64[a0 + EMX_BEST] = a1
+                    mem64[a0 + EMX_OPW] = t1
+                    mem64[a0 + EMX_EXT] = a4
+                    invoke emit_mem_x87
+                    goto .done
+            end
 
-    // 1c. Sized memory table (fld, fst, fstp, fild, fist, fistp, fisttp, fbld, fbstp,
-    //     fadd..fdivr, fiadd..fidivr, fldcw, fnstcw, fstcw, fnstsw, fstsw, fldenv, fnstenv, fstenv, frstor, fnsave, fsave)
-    // Entry (24 bytes): [0]=name, [8]=sz_req (0=any/unsized, 2/4/8/10=exact), [16]=op_and_wait | (ext << 16)
-    adr x9, x87_mem_tbl
-.m1_loop:
-    ldr x1, [x9]
-    cbz x1, .unhandled
-    mov x0, x21
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .m1_name
-    add x9, x9, 24
-    b .m1_loop
-.m1_name:
-    ldr x5, [x9, 8]             // sz_req
-    // If sz_req == 0 (unsized env/state): accept szhint==0 only
-    cbnz x5, .m1_chk_sz
-    cbnz x25, .unhandled
-    b .m1_go
-.m1_chk_sz:
-    // If szhint == 0, check if this entry is a single-size instruction (bit 24 set in [x9,16])
-    cbnz x25, .m1_cmp_sz
-    ldr x6, [x9, 16]
-    tbnz x6, 24, .m1_go         // unambiguous single-size mem instruction (fldcw/fnstcw/fstcw/fnstsw/fstsw/fbld/fbstp)
-    b .unhandled                // ambiguous size (e.g., `fld [rdi]` without dword/qword/tword)
-.m1_cmp_sz:
-    cmp x25, x5
-    b.eq .m1_go
-    add x9, x9, 24
-    b .m1_loop
-.m1_go:
-    ldr x6, [x9, 16]
-    lsr x7, x6, 16
-    and x7, x7, 7               // ext
-    and x6, x6, 0x1ff           // op | wait_flag
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    ldr x3, [sp, 104]
-    ldr x4, [sp, 88]
-    ldr x5, [sp, 96]
-    bl emit_mem_x87
-    b .ret
+            // ==== 2-operand x87 instructions: st(0), st(i) or st(i), st(0) ====
+            if s_nops ~= 2 then
+                goto .unhandled
+            end
+            a4 = s_op0
+            a4 += x86_enc.XO_SIZE                   // op1
+            t0 = mem64[s_op0 + x86_enc.XO_KIND]
+            if t0 ~= x86_enc.XOP_REG then
+                goto .unhandled
+            end
+            t0 = mem64[a4 + x86_enc.XO_KIND]
+            if t0 ~= x86_enc.XOP_REG then
+                goto .unhandled
+            end
+            t0 = mem64[s_op0 + x86_enc.XO_RCLS]
+            if t0 ~= x86_enc.XR_ST then
+                goto .unhandled
+            end
+            t0 = mem64[a4 + x86_enc.XO_RCLS]
+            if t0 ~= x86_enc.XR_ST then
+                goto .unhandled
+            end
+            t0 = mem64[s_op0 + x86_enc.XO_RNUM]
+            mem64[stack + frame.f_r0] = t0
+            t1 = mem64[a4 + x86_enc.XO_RNUM]
+            mem64[stack + frame.f_r1] = t1
 
-    // ==== 2-operand x87 instructions: st(0), st(i) or st(i), st(0) ====
-.chk_2op:
-    cmp x22, 2
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_KIND]
-    ldr x5, [x24, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .unhandled
-    cmp x5, x86_enc.XOP_REG
-    b.ne .unhandled
-    ldr x4, [x23, x86_enc.XO_RCLS]
-    ldr x5, [x24, x86_enc.XO_RCLS]
-    cmp x4, x86_enc.XR_ST
-    b.ne .unhandled
-    cmp x5, x86_enc.XR_ST
-    b.ne .unhandled
-    ldr x25, [x23, x86_enc.XO_RNUM] // r0
-    ldr x26, [x24, x86_enc.XO_RNUM] // r1
+            addr.near @t0, x87_2st_tbl
+            mem64[stack + frame.f_tbl] = t0
+            .loop_2st:
+                t0 = mem64[stack + frame.f_tbl]
+                a1 = mem64[t0]
+                if a1 == 0 then
+                    goto .unhandled
+                end
+                a0 = s_mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[stack + frame.f_tbl]
+                    a4 = mem64[stack + frame.f_r0]
+                    a5 = mem64[stack + frame.f_r1]
+                    t1 = 0
+                    if a4 == 0 then
+                        t1 = mem64[t0 + 8]
+                        if t1 ~= 0 then
+                            a5 <<= 8
+                            t1 += a5
+                            goto .s2_emit
+                        end
+                    end
+                    if a5 ~= 0 then
+                        goto .unhandled
+                    end
+                    t1 = mem64[t0 + 16]
+                    if t1 == 0 then
+                        goto .unhandled
+                    end
+                    a4 <<= 8
+                    t1 += a4
+                .s2_emit:
+                    mem64[stack + frame.f_enc] = t1
+                    a0 = mem64[stack + frame.f_es]
+                    a1 = s_insn
+                    a2 = s_mode
+                    invoke x86_enc.es_init
+                    a0 = mem64[stack + frame.f_es]
+                    a1 = mem64[stack + frame.f_best]
+                    a2 = mem64[stack + frame.f_enc]
+                    a3 = 2
+                    invoke emit_fixed_x87
+                    goto .done
+                end
+                t0 = mem64[stack + frame.f_tbl]
+                t0 += 24
+                mem64[stack + frame.f_tbl] = t0
+                goto .loop_2st
 
-    // Table entry (24 bytes):
-    //   [0]=name, [8]=st0_sti_enc (0 if illegal), [16]=sti_st0_enc (0 if illegal)
-    //   enc = op0 | (base_modrm << 8)
-    adr x9, x87_2st_tbl
-.s2_loop:
-    ldr x1, [x9]
-    cbz x1, .unhandled
-    mov x0, x21
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .s2_hit
-    add x9, x9, 24
-    b .s2_loop
-.s2_hit:
-    // Prefer st(0), st(i) when r0==0 and st0_sti_enc != 0
-    cbnz x25, .s2_chk_rev
-    ldr x10, [x9, 8]
-    cbz x10, .s2_chk_rev
-    add x10, x10, x26, lsl 8
-    b .s2_emit
-.s2_chk_rev:
-    cbnz x26, .unhandled        // one operand must be st(0)
-    ldr x10, [x9, 16]
-    cbz x10, .unhandled
-    add x10, x10, x25, lsl 8
-.s2_emit:
-    str x10, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
-    mov x1, x19
-    mov x2, x20
-    bl x86_enc.es_init
-    ldr x10, [sp], 16
-    ldr x0, [sp, 104]
-    ldr x1, [sp, 96]
-    mov x2, x10
-    mov x3, 2
-    bl emit_fixed_x87
-    b .ret
-
-.unhandled:
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
+        .unhandled:
+            r0 = 0
+            r1 = 0
+        .done:
+        end
+        ret
+    end
 
 // ============================================================================
-// x87 FPU Disassembler: disasm_x87(x0=Dec*, x1=op [0x9B or 0xD8..0xDF]) -> x0=ok
+// x87 FPU Disassembler: disasm_x87(Dec*, op [0x9B or 0xD8..0xDF]) -> ok
 // ============================================================================
 out_st:
-    // x0=idx (0..7) -> outputs "st(N)"
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    adr x0, s_st_lp
-    bl sys.out_cstr
-    mov x0, x19
-    bl sys.out_dec
-    mov w0, ')'
-    bl sys.out_push_byte
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, s_idx @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_idx = a0
+            addr.near @a0, s_st_lp
+            invoke sys.out_cstr
+            a0 = s_idx
+            invoke sys.out_dec
+            a0 = ')'
+            invoke sys.out_push_byte
+        end
+        ret
+    end
 
 disasm_x87:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // Dec*
-    mov x20, x1                 // op
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let s_dc @ abi.s0, s_op @ abi.s1, s_mrm @ abi.s2, s_name @ abi.s3, s_aux @ abi.s4
+        assert_distinct r0, a2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(f_rmstr: u64), align 16
+            s_dc = a0
+            s_op = a1
 
-    cmp x20, 0x9b
-    b.ne .dx_esc
-    adr x0, s_wait
-    bl sys.out_cstr
-    mov x0, 1
-    b .dx_ret
+            if s_op == 0x9b then
+                addr.near @a0, s_wait
+                invoke sys.out_cstr
+                r0 = 1
+                goto .dx_ret
+            end
 
-.dx_esc:
-    // Peek modrm byte
-    ldr x4, [x19, x86_dis.DC_POS]
-    ldr x5, [x19, x86_dis.DC_LEN]
-    cmp x4, x5
-    b.ge .dx_fail
-    ldr x6, [x19, x86_dis.DC_CODE]
-    ldrb w21, [x6, x4]          // modrm
-    lsr w22, w21, 6             // mod
-    cmp w22, 3
-    b.eq .dx_reg
+            // Peek modrm byte
+            t0 = mem64[s_dc + x86_dis.DC_POS]
+            t1 = mem64[s_dc + x86_dis.DC_LEN]
+            if t0 >=s t1 then
+                goto .dx_fail
+            end
+            a2 = mem64[s_dc + x86_dis.DC_CODE]
+            s_mrm = mem8[a2 + t0]
+            a3 = s_mrm
+            a3 >>= 6
+            if a3 == 3 then
+                goto .dx_reg
+            end
 
-    // ---- Memory form (mod != 3): lookup in x87_dis_mem_tbl[(op-0xD8)*8 + ext] ----
-    lsr w23, w21, 3
-    and w23, w23, 7             // ext
-    sub x4, x20, 0xd8
-    lsl x4, x4, 3
-    add x4, x4, x23             // 0..63
-    lsl x4, x4, 4               // * 16 bytes per entry
-    adr x5, x87_dis_mem_tbl
-    ldr x22, [x5, x4]           // name (0 if invalid)
-    cbz x22, .dx_fail
-    add x4, x4, 8
-    ldr x23, [x5, x4]           // sz (0=unsized, 2/4/8/10)
-    mov x0, x19
-    mov x1, x23
-    cmp x23, 0
-    cset x2, ne                 // show_sz = (sz != 0)
-    mov x3, 0
-    bl x86_dis.decode_modrm_str
-    cbz x0, .dx_fail
-    str x2, [sp, -16]!
-    mov x0, x22
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [sp], 16
-    bl sys.out_cstr
-    mov x0, 1
-    b .dx_ret
+            // ---- Memory form (mod != 3): lookup in x87_dis_mem_tbl[(op-0xD8)*8 + ext] ----
+            a3 = s_mrm
+            a3 >>= 3
+            a3 &= 7                         // ext
+            t0 = s_op
+            t0 -= 0xd8
+            t0 <<= 3
+            t0 += a3                        // 0..63
+            t0 <<= 4                        // * 16 bytes per entry
+            addr.near @t1, x87_dis_mem_tbl
+            t1 += t0
+            s_name = mem64[t1]
+            if s_name == 0 then
+                goto .dx_fail
+            end
+            s_aux = mem64[t1 + 8]           // sz (0=unsized, 2/4/8/10)
+            a0 = s_dc
+            a1 = s_aux
+            a2 = 0
+            if s_aux ~= 0 then
+                a2 = 1                      // show_sz = (sz != 0)
+            end
+            a3 = 0
+            invoke x86_dis.decode_modrm_str
+            if r0 == 0 then
+                goto .dx_fail
+            end
+            mem64[stack + frame.f_rmstr] = a2
+            a0 = s_name
+            invoke sys.out_cstr
+            a0 = ' '
+            invoke sys.out_push_byte
+            a0 = mem64[stack + frame.f_rmstr]
+            invoke sys.out_cstr
+            r0 = 1
+            goto .dx_ret
 
-    // ---- Register form (mod == 3, modrm in C0..FF) ----
-.dx_reg:
-    // Consume modrm byte
-    add x4, x4, 1
-    str x4, [x19, x86_dis.DC_POS]
-    // First check exact 2-byte fixed opcodes (op | (modrm<<8)) in x87_dis_fix_tbl
-    orr x22, x20, x21, lsl 8
-    adr x9, x87_dis_fix_tbl
-.dxf_loop:
-    ldr x4, [x9]
-    cbz x4, .dx_reg_grp
-    cmp x4, x22
-    b.eq .dxf_hit
-    add x9, x9, 16
-    b .dxf_loop
-.dxf_hit:
-    ldr x0, [x9, 8]
-    bl sys.out_cstr
-    mov x0, 1
-    b .dx_ret
+            // ---- Register form (mod == 3, modrm in C0..FF) ----
+        .dx_reg:
+            t0 += 1
+            mem64[s_dc + x86_dis.DC_POS] = t0
+            // Check exact 2-byte fixed opcodes (op | (modrm<<8)) in x87_dis_fix_tbl
+            t0 = s_mrm
+            t0 <<= 8
+            t0 |= s_op
+            addr.near @t1, x87_dis_fix_tbl
+            .loop_fix:
+                a2 = mem64[t1]
+                if a2 == 0 then
+                    goto .dx_reg_grp
+                end
+                if a2 == t0 then
+                    a0 = mem64[t1 + 8]
+                    invoke sys.out_cstr
+                    r0 = 1
+                    goto .dx_ret
+                end
+                t1 += 16
+                goto .loop_fix
 
-.dx_reg_grp:
-    // Group lookup: idx = (op - 0xD8)*8 + ((modrm >> 3) & 7), rm = modrm & 7
-    lsr x23, x21, 3
-    and x23, x23, 7             // grp (0..7)
-    and x24, x21, 7             // sti (0..7)
-    sub x4, x20, 0xd8
-    lsl x4, x4, 3
-    add x4, x4, x23             // 0..63
-    lsl x4, x4, 4
-    adr x5, x87_dis_reg_tbl
-    ldr x22, [x5, x4]           // name (0 if invalid)
-    cbz x22, .dx_fail
-    add x4, x4, 8
-    ldr x23, [x5, x4]           // fmt: 1="st(i)", 2="st(0), st(i)", 3="st(i), st(0)"
-    mov x0, x22
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    cmp x23, 1
-    b.ne .dxr_2
-    mov x0, x24
-    bl out_st
-    mov x0, 1
-    b .dx_ret
-.dxr_2:
-    cmp x23, 2
-    b.ne .dxr_3
-    mov x0, 0
-    bl out_st
-    adr x0, s_xcm
-    bl sys.out_cstr
-    mov x0, x24
-    bl out_st
-    mov x0, 1
-    b .dx_ret
-.dxr_3:
-    mov x0, x24
-    bl out_st
-    adr x0, s_xcm
-    bl sys.out_cstr
-    mov x0, 0
-    bl out_st
-    mov x0, 1
-    b .dx_ret
+        .dx_reg_grp:
+            // Group lookup: idx = (op - 0xD8)*8 + ((modrm >> 3) & 7), sti = modrm & 7
+            a3 = s_mrm
+            a3 >>= 3
+            a3 &= 7
+            t0 = s_op
+            t0 -= 0xd8
+            t0 <<= 3
+            t0 += a3                        // 0..63
+            t0 <<= 4
+            addr.near @t1, x87_dis_reg_tbl
+            t1 += t0
+            s_name = mem64[t1]
+            if s_name == 0 then
+                goto .dx_fail
+            end
+            s_aux = mem64[t1 + 8]           // fmt: 1="st(i)", 2="st(0), st(i)", 3="st(i), st(0)"
+            s_mrm &= 7                      // sti (0..7)
+            a0 = s_name
+            invoke sys.out_cstr
+            a0 = ' '
+            invoke sys.out_push_byte
+            if s_aux == 1 then
+                a0 = s_mrm
+                invoke out_st
+                r0 = 1
+                goto .dx_ret
+            elseif s_aux == 2 then
+                a0 = 0
+                invoke out_st
+                addr.near @a0, s_xcm
+                invoke sys.out_cstr
+                a0 = s_mrm
+                invoke out_st
+                r0 = 1
+                goto .dx_ret
+            else
+                a0 = s_mrm
+                invoke out_st
+                addr.near @a0, s_xcm
+                invoke sys.out_cstr
+                a0 = 0
+                invoke out_st
+                r0 = 1
+                goto .dx_ret
+            end
 
-.dx_fail:
-    mov x0, 0
-.dx_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+        .dx_fail:
+            r0 = 0
+        .dx_ret:
+        end
+        ret
+    end
 
 // ============================================================================
 // x87 Tables & Strings
