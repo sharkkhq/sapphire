@@ -613,9 +613,7 @@ assemble_file:
             end
             mem64[stack + frame.d_lo] = r0
             mem64[stack + frame.d_hi] = a1
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a2 = mem64[stack + frame.d_width]
             a2 <<= 3                    // wbits = width * 8
             invoke sys.i128_fits_data_width
@@ -826,9 +824,7 @@ apply_exports:
                 invoke sys.diag_err
                 goto .ae_nx
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke core.sym_ptr
             sym = r0
             t0 = mem64[sym + kyogre.SM_KIND]
@@ -980,9 +976,7 @@ layout_and_emit_obj:
                 if r0 <s 0 then
                     goto .lo_cs_err
                 end
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke core.sym_ptr
                 p2 = r0
                 t0 = mem64[p2 + kyogre.SM_KIND]
@@ -1591,9 +1585,7 @@ layout_and_emit_obj:
         .lo_ed_lit:
             mem64[stack + frame.d_lo] = r0
             mem64[stack + frame.d_hi] = a1
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a2 = mem64[stack + frame.d_width]
             a2 <<= 3
             invoke sys.i128_fits_data_width
@@ -2404,9 +2396,7 @@ write_map_file:
                         a0 = mem64[state + kyogre.ST_ABI]
                         a1 = mem64[stack + frame.pin_reg]
                         invoke core_abi.abi_phys_reg_name
-                        if_abi sysv_x64
-                            mov @a0, @r0
-                        end
+                        a0 := r0
                         invoke sys.out_cstr
                         t0 = 1
                         mem64[stack + frame.any_pin] = t0
@@ -2567,9 +2557,7 @@ write_map_file:
             invoke sys.out_cstr
             a0 = mem64[p4 + kyogre.MOD_PATH]
             invoke debug_info.map_path
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, .wm_s_cln
             invoke sys.out_cstr
@@ -2675,9 +2663,7 @@ write_map_file:
                 if r0 <s 0 then
                     goto .wm_sym_nx
                 end
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke core.sym_ptr
                 p3 = r0
                 t0 = mem64[p3 + kyogre.SM_KIND]
@@ -2991,9 +2977,7 @@ out_src_line:
             invoke sys.out_cstr
             a0 = file_path
             invoke debug_info.map_path
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             a0:32 = ':'
             invoke sys.out_push_byte
@@ -3123,9 +3107,7 @@ we_emit_one_stmt:
                 addr.near @a0, .we_mem
             else
                 invoke debug_info.map_path
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
             end
             invoke sys.out_cstr
             a0:32 = ':'
@@ -3206,9 +3188,7 @@ write_expand_stdout:
             end
             a0 = p2
             invoke core.stmt_ptr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = mem64[stack + frame.bin_copy]
             a2 = mem64[stack + frame.bin_len]
             a3 = mem64[state + kyogre.ST_ORG]
@@ -3397,9 +3377,7 @@ write_list_file:
                     invoke core.mod_ptr
                     a0 = mem64[r0 + kyogre.MOD_PATH]
                     invoke debug_info.map_path
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     invoke sys.out_cstr
                     addr.near @a0, .wl_rend2
                     invoke sys.out_cstr
@@ -3680,9 +3658,7 @@ write_list_file:
                 addr.near @a0, .wl_s_mem
             else
                 invoke debug_info.map_path
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
             end
             invoke sys.out_cstr
             a0:32 = ':'

@@ -579,9 +579,7 @@ match_prefix_ci:
         repeat
             c1:32 = mem8[pfx]
             if c1:32 == 0 then
-                if_abi sysv_x64
-                    mov @r0, @s
-                end
+                r0 := s
                 ret
             end
             c2:32 = mem8[s]
@@ -631,9 +629,7 @@ parse_sysreg:
                 a0 = s
                 invoke match_prefix_ci
                 if r0 ~= 0 then
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a1 = 15
                     invoke parse_u_dec
                     if r0 >=s 0 then
@@ -660,9 +656,7 @@ parse_sysreg:
             addr.near @a1, .pfx_pmevcntr
             invoke match_prefix_ci
             if r0 ~= 0 then
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = 30
                 invoke parse_u_dec
                 if r0 >=s 0 then
@@ -684,9 +678,7 @@ parse_sysreg:
             addr.near @a1, .pfx_pmevtyper
             invoke match_prefix_ci
             if r0 ~= 0 then
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = 30
                 invoke parse_u_dec
                 if r0 >=s 0 then
@@ -2635,9 +2627,7 @@ op_ptr:
         a1 *= t0
         a0 += AI_OPS
         a0 += a1
-        if_abi sysv_x64
-            mov @r0, @a0
-        end
+        r0 := a0
         ret
     end
 
@@ -2702,9 +2692,7 @@ mod_to_shift:
             ret
         end
         a0 -= AMOD_LSL
-        if_abi sysv_x64
-            mov @r0, @a0
-        end
+        r0 := a0
         ret
     end
 
@@ -2721,9 +2709,7 @@ mod_to_ext:
             ret
         end
         a0 -= AMOD_UXTB
-        if_abi sysv_x64
-            mov @r0, @a0
-        end
+        r0 := a0
         ret
     end
 
@@ -3755,9 +3741,7 @@ enc_sys_misc:
                         goto .done
                     end
                     mem64[stack + frame.aux] = r0
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a2 = 16
                     invoke sys.i128_fits_unsigned
                     if r0 == 0 then
@@ -3785,9 +3769,7 @@ enc_sys_misc:
                             goto .done
                         end
                         mem64[stack + frame.aux] = r0
-                        if_abi sysv_x64
-                            mov @a0, @r0
-                        end
+                        a0 := r0
                         a2 = 16
                         invoke sys.i128_fits_unsigned
                         if r0 == 0 then
@@ -4472,9 +4454,7 @@ enc_branch_adr:
                     if r1 == 0 then
                         goto .done
                     end
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a0 &= 0x3fff
                     a0 <<= 5
                     t1 = mem64[stack + frame.aux2]
@@ -4860,9 +4840,7 @@ enc_mov:
                         end
                     end
                 end
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 if t0 == 0 then
                     a1 = 32
                 else
@@ -5740,9 +5718,7 @@ enc_addsub_logic:
             if t1 ~= 0 then
                 r0 = ~r0
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if t0 == 0 then
                 a1 = 32
             else
@@ -8181,9 +8157,7 @@ enc_ldst_pair_excl:
                     a1 |= a0
                     a0 = mem64[o1 + AO_B]
                     a1 |= a0
-                    if_abi sysv_x64
-                        mov @r1, @a1
-                    end
+                    r1 := a1
                     r0 = 1
                     goto .ret
                 end
@@ -8214,9 +8188,7 @@ enc_ldst_pair_excl:
                 a1 |= a0
                 a0 = mem64[o1 + AO_B]
                 a1 |= a0
-                if_abi sysv_x64
-                    mov @r1, @a1
-                end
+                r1 := a1
                 r0 = 1
                 goto .ret
             end
@@ -8869,9 +8841,7 @@ enc_ldst_single:
                 a0 = mem64[o1 + AO_B]
                 a0 <<= 5
                 a1 |= a0
-                if_abi sysv_x64
-                    mov @r1, @a1
-                end
+                r1 := a1
                 r0 = 1
                 goto .ret
             end
