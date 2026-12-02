@@ -979,3 +979,70 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (`module a64_enc`)** | | **12 `if_arch` + 15 `if_abi`** | **34,119** | **41,543** | **+7,424** | **23/35 in `src/`, 35/35 both ABIs** | **135 (+189)** |
 
 *\*Includes local trailing string/lookup tables (`a64_sys_tbl` = 2,312 B, `a64_sysop_tbl` = 2,228 B, and `_k_*`/`_*_tbl` = 4,300 B, all unchanged). †Net delta for `encode_stmt` + its 8 split helpers (excluding unchanged 4,300 B trailing string/lookup tables) is `+5,900 B`.*
+
+---
+
+## WP16 Results (`src/x86_enc.asm`)
+
+**Baseline (commit `debddfb`, pre-WP16):**
+- `./kyogre` (`--abi aapcs64`): **473,640 bytes**
+- `module x86_enc` (code + tables): **40,976 bytes**
+
+**Post-WP16:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **483,360 bytes** (**+9,720 B / +2.05%**; 40.9 KiB headroom below the 512 KiB ceiling; matches `module x86_enc` delta `40,976 B → 50,696 B` to the exact byte, 0 B external caller delta)
+- **Fixed-input 5-run interleaved timing (pre-WP16 vs post-WP16 `./kyogre`, emulated under `qemu-aarch64` on x86-64 host, identical inputs & byte-identical outputs):**
+  - `tools/kdb/main.asm` (`--abi sysv_x64`, 794,680 B): `2.5997 s → 2.2964 s` (`-11.7%`, within/better than concurrent-load noise)
+  - `examples/gpu/aquarium.asm` (`--abi sysv_x64 --gpu amd_rdna2 --gc`, 4,509,696 B): `1.6197 s → 1.6050 s` (`-0.9%`)
+  - `src/kyogre.asm` (`--abi aapcs64`, 483,416 B): `0.7631 s → 0.7888 s` (`+3.4%`)
+- **Interface & structural decisions (0 external caller edits across `src/core.asm`, `src/core_abi.asm`, `src/core_emit.asm`, `src/core_gc.asm`, `src/x86_x87.asm`, `src/x86_simd.asm`, `src/advise_rules.asm`):**
+  - Preserved all 20 public routine signatures and all exported constants/tables unchanged.
+  - Mapped 3-register return `encode_stmt(stmt*, emit_mode) -> (size, ok, needs_widen)` to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` on `aapcs64`, `rax, rsi, rdx` on `sysv_x64`) with `assert_distinct`, matching `src/core_emit.asm`'s existing portable call sites with 0 caller edits.
+  - Split monolithic 7,000-line `encode_stmt` into 9 cohesive category helpers (`enc_zero_op`, `enc_branches`, `enc_mov`, `enc_alu_grp1`, `enc_test_lea_shift`, `enc_3op_1op_gp`, `enc_ext2_gp`, `enc_io_imul_bt_avx512`, `enc_sys_1op`) sharing a 336-byte stack-allocated `XEncCtx` (`XEC_*`) and uniform `XRES_*` status convention, dispatched in exact original order around `x86_simd.try_encode`. Keeps every routine well below the C17 seed's 8192-step contract-analysis budget and eliminates all dynamic `str/stp [sp, -16]!` pushes in favor of static `frame locals(...)` (`abi.s0..s4` only, reserving `abi.s5`/`r15` for `pin state`).
+  - Promoted `encode_stmt`'s trailing mnemonic string/lookup tables (7,168 B, unchanged) to module-level labels (`_k_*`, `_m_*`, `_*_tbl`) addressed via `addr.near`.
+- **Native arms:** **0 `if_arch` arms and 0 `if_abi` arms** across all 29 routines in `src/x86_enc.asm` (100% pure `do portable`). Used `:=` (static-binding-elided copy) instead of `if_abi sysv_x64` moves, rewrote all 69 `csel`/`cset`/`cinc` sites as structured `if … else … end`, and replaced the sole variable shift (`cmpxchg8b`/`16b` size `8 << is_16b`) with a portable `if`.
+- **Contracts:**
+  - **19/29** self-contained routines contracted unconditionally in `src/x86_enc.asm` (`parse_reg`, `is_reg`, `reg_size`, `is_gp_sz`, `check_mem_sz`, `is_gp`, `parse_cc`, `parse_x86_mem`, `parse_insn`, `cand_consider`, `build_cand`, `es_init`, `es_apply_osize`, `es_apply_rm_reg`, `es_apply_reg_fld`, `es_apply_rm_mem`, `imm_fits_sz`, `imm_fits_s8_for_sz`, `enc_zero_op`), bringing `src/kyogre.asm` from **312 → 331/331 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical C17 seed vs selfhost; `tests/test_selfhost.sh` updated to 331).
+  - **10/29** deferred in `src/x86_enc.asm` (`resolve_mem`, `enc_branches`, `enc_mov`, `enc_alu_grp1`, `enc_test_lea_shift`, `enc_3op_1op_gp`, `enc_ext2_gp`, `enc_io_imul_bt_avx512`, `enc_sys_1op`, `encode_stmt`) due to uncontracted callees (`expr.eval`, `core.symbol_needs_reloc`, `core.emit_obj_reloc`, `x86_simd.try_encode`). All **29/29** routines verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp16_x86_enc.sh`.
+  - Deferred WP15 contracts in `src/x86_x87.asm` (`emit_fixed_x87`, `emit_mem_x87`, `try_encode`) and `src/x86_dis.asm` (`disasm_vex`, `disasm_0f`, `disasm_one`, `disasm_buffer`) all still call uncontracted `x86_simd.*` routines (`finish_cand`, `apply_rm_op`, `disasm_simd_op`) and therefore remain deferred until WP17.
+- **Differential execution:** 10 `.spec` files (`tests/difftest/specs/x86_enc_*.spec`, **104 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/x86_enc_a64.asm`) modes, plus `tests/difftest/test_wp16_x86_enc.sh` verifying **209 x86-64 instructions (815 B)** and **23 x86-16 instructions (49 B)** lexed, parsed (`parse_insn`), and encoded (`encode_stmt`) byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
+- **Byte-identity sweep & full ISA audits:**
+  - Pre-WP16 vs post-WP16 `./kyogre` sweep: **58/58** x86 `.asm` entry points across the repo (incl. `tools/kdb/main.asm`, `examples/gpu/aquarium.asm`, `tests/fixtures/boot.asm`, `tests/spine/kyogre.asm`, `examples/`, `tests/fixtures/`, `tests/std/`) are **100% byte-identical**, and **159/159** negative x86 fixtures produce **100% byte-identical** diagnostics.
+  - `bash tests/test_isa_x86_gp.sh --full`: **0 failures** (4,077/4,077 valid, 148/148 invalid, 61,039 decode sweep probes, 73,688 differential acceptance perturbations).
+  - `bash tests/test_isa_x86_simd.sh --full`: **0 failures** (8,264/8,264 positive, 92/92 negative, 20,638 decode sweep probes, 180,104 differential acceptance cases).
+
+### Per-Routine AArch64 Byte Deltas (20 Original → 29 Routines: +9,720 B total)
+
+| Routine | Class | Native Arms | Base (B) | WP16 (B) | Delta (B) | Contract | Vectors |
+|---|---|---|---:|---:|---:|---|---:|
+| `x86_enc.parse_reg` | (b) | none | 372 | 440 | +68 | PROVEN (`src/`) | 30 |
+| `x86_enc.is_reg` | (a) | none | 24 | 32 | +8 | PROVEN (`src/`) | 6 |
+| `x86_enc.reg_size` | (a) | none | 80 | 88 | +8 | PROVEN (`src/`) | 9 |
+| `x86_enc.is_gp_sz` | (a) | none | 48 | 72 | +24 | PROVEN (`src/`) | 8 |
+| `x86_enc.check_mem_sz` | (a) | none | 28 | 40 | +12 | PROVEN (`src/`) | 4 |
+| `x86_enc.is_gp` | (a) | none | 28 | 32 | +4 | PROVEN (`src/`) | 5 |
+| `x86_enc.parse_cc` | (b) | none | 656* | 656* | 0 | PROVEN (`src/`) | 16 |
+| `x86_enc.parse_x86_mem` | (c) | none | 1,100* | 1,284* | +184 | PROVEN (`src/`) | via corpus |
+| `x86_enc.parse_insn` | (c) | none | 1,768* | 2,000* | +232 | PROVEN (`src/`) | 232 corpus |
+| `x86_enc.cand_consider` | (b) | none | 112 | 156 | +44 | PROVEN (`src/`) | 6 |
+| `x86_enc.build_cand` | (b) | none | 1,280* | 1,636* | +356 | PROVEN (`src/`) | via corpus |
+| `x86_enc.es_init` | (b) | none | 76 | 84 | +8 | PROVEN (`src/`) | via corpus |
+| `x86_enc.es_apply_osize` | (b) | none | 96 | 96 | 0 | PROVEN (`src/`) | via corpus |
+| `x86_enc.es_apply_rm_reg` | (b) | none | 104 | 112 | +8 | PROVEN (`src/`) | via corpus |
+| `x86_enc.es_apply_reg_fld` | (b) | none | 96 | 104 | +8 | PROVEN (`src/`) | via corpus |
+| `x86_enc.es_apply_rm_mem` | (b) | none | 184 | 240 | +56 | PROVEN (`src/`) | via corpus |
+| `x86_enc.resolve_mem` | (c) | none | 1,984* | 2,348* | +364 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.imm_fits_sz` | (b) | none | 120 | 144 | +24 | PROVEN (`src/`) | 10 |
+| `x86_enc.imm_fits_s8_for_sz` | (b) | none | 68 | 92 | +24 | PROVEN (`src/`) | 10 |
+| `x86_enc.enc_zero_op` | (b) | none | — | 524 | +524 | PROVEN (`src/`) | via corpus |
+| `x86_enc.enc_branches` | (c) | none | — | 3,224 | +3,224 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.enc_mov` | (c) | none | — | 3,176 | +3,176 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.enc_alu_grp1` | (c) | none | — | 1,628 | +1,628 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.enc_test_lea_shift` | (c) | none | — | 3,140 | +3,140 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.enc_3op_1op_gp` | (c) | none | — | 4,528 | +4,528 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.enc_ext2_gp` | (c) | none | — | 5,416 | +5,416 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.enc_io_imul_bt_avx512` | (c) | none | — | 5,080 | +5,080 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.enc_sys_1op` | (c) | none | — | 4,100 | +4,100 | deferred (stub PROVEN) | via corpus |
+| `x86_enc.encode_stmt` | (c) | none | 30,316† | 616 | -29,700 (+8,284 net†) | deferred (stub PROVEN) | 232 corpus |
+| **Total (`module x86_enc`)** | | **0 `if_arch` + 0 `if_abi`** | **40,976** | **50,696** | **+9,720** | **19/29 in `src/`, 29/29 both ABIs** | **104 (+232)** |
+
+*\*Includes local trailing string/lookup tables (`reg_tbl` = 2,436 B, `.cc_tbl`, `.m_*`, and `_k_*`/`_*_tbl` = 7,168 B, all unchanged). †Net delta for `encode_stmt` + its 9 split category helpers (excluding unchanged 7,168 B trailing mnemonic/lookup tables) is `23,148 B → 31,432 B` (`+8,284 B`).*
