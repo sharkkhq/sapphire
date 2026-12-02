@@ -1206,3 +1206,79 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (`module x86_enc`)** | | **0 `if_arch` + 0 `if_abi`** | **40,976** | **50,696** | **+9,720** | **19/29 in `src/`, 29/29 both ABIs** | **104 (+232)** |
 
 *\*Includes local trailing string/lookup tables (`reg_tbl` = 2,436 B, `.cc_tbl`, `.m_*`, and `_k_*`/`_*_tbl` = 7,168 B, all unchanged). †Net delta for `encode_stmt` + its 9 split category helpers (excluding unchanged 7,168 B trailing mnemonic/lookup tables) is `23,148 B → 31,432 B` (`+8,284 B`).*
+
+## WP20b Results (`src/advise_contracts.asm`)
+
+**Baseline (commit `3b01322`, pre-WP20b):**
+- `./kyogre` (`--abi aapcs64`): **512,720 bytes** (`module advise_contracts`: **18,519 B**)
+
+**Post-WP20b:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **515,784 bytes** (**+3,064 B / +0.60%**; matches `module advise_contracts` delta `18,519 B → 21,583 B` to the exact byte, 0 B external caller delta).
+- **Fixed-input 3-run interleaved timing (pre-WP20b vs post-WP20b `./kyogre`, emulated under `qemu-aarch64` on x86-64 host, byte-identical outputs):**
+  - `advise --abi aapcs64 --contracts --strict` on pre-WP20b `src/kyogre.asm` (388 contracts): `4.9162 s → 3.2957 s` (**−33.0% faster**)
+  - `advise --arch x86 --abi sysv_x64 --contracts --strict` on `tools/kdb/main.asm` (1,367 contracts): `19.1440 s → 12.1283 s` (**−36.6% faster**)
+  - `as --abi aapcs64` on pre-WP20b `src/kyogre.asm` (5-run median): `0.6746 s → 0.6616 s` (**−1.9%**)
+  - *Speedup source:* 4× unrolling (32 B/iter, since `CS_SIZE = 864 = 27 × 32`) of the per-contract `states[]` zeroing loop and `cstate_copy`.
+- **Interface & structural decisions (0 external caller edits across `src/core_decl.asm` and `src/advise.asm`):**
+  - Preserved both external entry points (`maybe_record_cb_field`, `check_contracts`) and the externally referenced string label `xm_ptest` (`src/advise.asm:2535`) unchanged.
+  - Converted module-private 7-arg `print_contract_line` (8 internal callers) to a 56-byte caller-owned parameter record (`PrintContractLineArgs`, `PCLA_*`).
+  - Isolated all 5 calls to legacy 9-arg `advise.push_finding` behind a single module-private adapter `cc_push_finding(PushFindingArgs*)` (1 temporary `if_arch` arm to be reconciled when WP20a lands).
+  - Converted recursive `find_cb_field_for_expr` to iterative DFS with a static 32-entry stack in `frame locals(...)` so `stack_max` is statically bounded and strictly proven on both ABIs.
+  - Split monolithic 3,200-line `check_contracts` into 12 cohesive helpers (`cc_enqueue_merge`, `cc_apply_call_effects`, `cc_do_ret`, `cc_propagate`, `cc_step_a64_ctrl`, `cc_step_a64_mem`, `cc_step_a64_gen`, `cc_step_x86_ctrl`, `cc_step_x86_mem`, `cc_step_x86_gen`, `cc_try_jumptable`, `cc_eval_and_report`) sharing a 1,184-byte stack-allocated `ContractCheckCtx` (`CCC_*`), using only `abi.s0..s4` (leaving `abi.s5`/`r15` free for `pin state`) and eliminating all dynamic `str/stp [sp, -16]!` pushes.
+- **Native arms (23 `if_arch` sites total, 0 `if_abi` sites):**
+  - 22 single-instruction `1 << reg_num` variable-shift arms (`lsl @t0, @t0, @cnt` vs `shl @t0, cl` using `cnt @ abi.arg3`, zero stack traffic) across 7 routines (`cstate_save_slot`:2, `cstate_try_restore`:2, `check_unsp_a64_reads`:1, `cc_step_a64_mem`:9, `cc_step_a64_gen`:5, `cc_step_x86_mem`:2, `cc_step_x86_gen`:1).
+  - 1 temporary `if_arch` adapter arm in `cc_push_finding` for legacy `advise.push_finding`.
+  - All other 31 routines have **0 native arms**.
+- **Contracts:**
+  - **26/39** self-contained routines contracted unconditionally in `src/advise_contracts.asm`, bringing `src/kyogre.asm` from **388 → 414/414 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical C17 seed vs selfhost; `tests/test_selfhost.sh` updated to 414).
+  - **13/39** deferred in `src/advise_contracts.asm` (calling uncontracted `advise.*`, ported concurrently in WP20a): **39/39** verified **PROVEN (0 violated, 0 unproven, 0 findings, seed==selfhost byte-identical)** on both `aapcs64` and `sysv_x64` in `tests/difftest/test_wp20b_advise_contracts.sh` (using `gen_env.py`).
+- **Differential execution (`tests/difftest/specs/wp20b_*.spec`, 12 specs, 47 vectors):** All 47 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP20b native AArch64 in `tests/difftest/ref/advise_contracts_a64.asm`) modes.
+- **Byte-identity verification (old vs new `./kyogre`, `--contracts --strict`):**
+  - `src/kyogre.asm` (pre-WP20b 388/388 and post-WP20b 414/414, plus seed == selfhost), `tools/kdb/main.asm` (1,367/1,367), all 37 KDB entry points (`tests/kdb/test_advise_gate.sh`), `std/simd/` (x86-64 + AArch64), `std/gpu/` (4 modules × 2 ABIs), `tests/std/`, `tests/fixtures/` (45/45 checked, 0 mismatches), `tests/test_advise_callbacks.sh` (29/29), and `tests/test_seed_advise_callbacks.sh` (15/15).
+
+### Per-Routine AArch64 Byte Deltas (26 Original → 39 Routines: +3,064 B module total)
+
+| Routine | Class | Native Arms | Base (B) | WP20b (B) | Delta (B) | Contract | Vectors |
+|---|---|---|---:|---:|---:|---|---:|
+| `find_contract_for_sym` | (b) | 0 | 124 | 140 | +16 | PROVEN (`src/`) | via advise |
+| `find_adv_annot_at` | (c) | 0 | 272 | 328 | +56 | PROVEN (`src/`) | via advise |
+| `parse_mod_sym_from_text` | (b) | 0 | 332 | 436 | +104 | PROVEN (`src/`) | 7 |
+| `find_call_contract_at` | (c) | 0 | 84 | 80 | -4 | PROVEN (`src/`) | via advise |
+| `maybe_record_cb_field` | (c) | 0 | 176 | 200 | +24 | PROVEN (`src/`) | via advise |
+| `contract_satisfies_callback` | (b) | 0 | 232 | 344 | +112 | PROVEN (`src/`) | 11 |
+| `lookup_cb_field` | (b) | 0 | 124 | 140 | +16 | PROVEN (`src/`) | via advise |
+| `find_cb_field_for_expr` | (c) | 0 | 200 | 272 | +72 | PROVEN (`src/`) | via advise |
+| `resolve_cb_field_contract` | (c) | 0 | 72 | 64 | -8 | PROVEN (`src/`) | via advise |
+| `cstate_clear_reg_sym` | (b) | 0 | 44 | 64 | +20 | PROVEN (`src/`) | 3 |
+| `cstate_invalidate_slot` | (b) | 0 | 80 | 100 | +20 | PROVEN (`src/`) | 3 |
+| `cstate_save_slot` | (d) | 2 (var shift) | 156 | 192 | +36 | PROVEN (`src/`) | 6 |
+| `cstate_try_restore` | (d) | 2 (var shift) | 200 | 232 | +32 | PROVEN (`src/`) | 4 |
+| `cstate_copy` | (b) | 0 | 28 | 60 | +32 | PROVEN (`src/`) | 1 |
+| `cstate_define` | (a) | 0 | 76 | 92 | +16 | PROVEN (`src/`) | 2 |
+| `cstate_clobber` | (a) | 0 | 76 | 92 | +16 | PROVEN (`src/`) | 2 |
+| `check_unsp_a64_reads` | (d) | 1 (var shift) | 144 | 160 | +16 | PROVEN (`src/`) | 2 |
+| `check_unsp_x86_reads` | (b) | 0 | 360 | 344 | -16 | deferred (stub PROVEN) | via advise |
+| `apply_callee_state` | (c) | 0 | 132 | 152 | +20 | PROVEN (`src/`) | 2 |
+| `cstate_merge` | (b) | 0 | 504 | 668 | +164 | PROVEN (`src/`) | 4 |
+| `print_contract_line` | (c) | 0 | 264 | 240 | -24 | PROVEN (`src/`) | via advise |
+| `verify_cb_store` | (b) | 0 | 128 | 156 | +28 | PROVEN (`src/`) | via advise |
+| `verify_data_item_against_cb` | (b) | 0 | 144 | 168 | +24 | deferred (stub PROVEN) | via advise |
+| `find_cb_field_at_off` | (c) | 0 | 148 | 168 | +20 | PROVEN (`src/`) | via advise |
+| `cc_push_finding` | (d) | 1 (temp adapter) | — | 68 | +68 | deferred (stub PROVEN) | via advise |
+| `check_callback_vtables` | (c) | 0 | 960 | 1,028 | +68 | deferred (stub PROVEN) | via advise |
+| `cc_enqueue_merge` | (b) | 0 | — | 132 | +132 | PROVEN (`src/`) | via advise |
+| `cc_apply_call_effects` | (b) | 0 | — | 308 | +308 | PROVEN (`src/`) | via advise |
+| `cc_do_ret` | (a) | 0 | — | 192 | +192 | PROVEN (`src/`) | via advise |
+| `cc_propagate` | (b) | 0 | — | 188 | +188 | PROVEN (`src/`) | via advise |
+| `cc_step_a64_ctrl` | (c) | 0 | — | 1,024 | +1,024 | deferred (stub PROVEN) | via advise |
+| `cc_step_a64_mem` | (d) | 9 (var shift) | — | 2,952 | +2,952 | deferred (stub PROVEN) | via advise |
+| `cc_step_a64_gen` | (d) | 5 (var shift) | — | 940 | +940 | deferred (stub PROVEN) | via advise |
+| `cc_step_x86_ctrl` | (c) | 0 | — | 900 | +900 | deferred (stub PROVEN) | via advise |
+| `cc_step_x86_mem` | (d) | 2 (var shift) | — | 1,904 | +1,904 | deferred (stub PROVEN) | via advise |
+| `cc_step_x86_gen` | (d) | 1 (var shift) | — | 1,072 | +1,072 | deferred (stub PROVEN) | via advise |
+| `cc_try_jumptable` | (c) | 0 | — | 816 | +816 | deferred (stub PROVEN) | via advise |
+| `cc_eval_and_report` | (c) | 0 | — | 1,564 | +1,564 | deferred (stub PROVEN) | via advise |
+| `check_contracts` | (c) | 0 | 11,360† | 1,504 | -9,856 (+2,128 net†) | deferred (stub PROVEN) | via advise |
+| **Total (`module advise_contracts` incl. 2,099 B tables)** | | **23 `if_arch` (22 shift + 1 temp), 0 `if_abi`** | **18,519** | **21,583** | **+3,064** | **26/39 in `src/`, 39/39 both ABIs** | **47** |
+
+*†Net delta for `check_contracts` + its 12 split helpers is `11,360 B → 13,488 B` (`+2,128 B`).*
