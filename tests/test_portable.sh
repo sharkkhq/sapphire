@@ -633,4 +633,81 @@ done
 expect_fail "fwdref mem disp OOB (aapcs64)" "unknown or unsupported AArch64" \
     "$KY" as --abi aapcs64 "$FIX/neg_fwdref_mem_disp.asm"
 
-echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A, WP0-B & fwdref tests succeeded!"
+echo "=== 16. Static-binding-elided copy (:= and :32 :=) ==="
+"$KY" as --abi aapcs64 --expand "$FIX/copy_elide.asm" -o "$TMP/ce_a64.bin" > "$TMP/ce_a64.exp"
+"$SEED" as --arch aarch64 "$FIX/copy_elide_golden_a64.asm" -o "$TMP/ce_gold_a64.bin"
+cmp "$TMP/ce_a64.bin" "$TMP/ce_gold_a64.bin"
+for pat in \
+    "// := elided: x0≡x0.*copy_elide\.asm:32" \
+    "// := elided: x0≡x0.*copy_elide\.asm:33" \
+    "mov x1, x0.*copy_elide\.asm:34" \
+    "// := elided: x28≡x28.*copy_elide\.asm:35" \
+    "mov x1, x28.*copy_elide\.asm:36" \
+    "mov w1, w0.*copy_elide\.asm:43" \
+    "mov w0, w0.*copy_elide\.asm:44" \
+    "mov w0, w0.*copy_elide\.asm:45" \
+    "// := elided: x0≡x0.*copy_elide\.asm:54"; do
+    grep -qE "$pat" "$TMP/ce_a64.exp" || {
+        echo "FAIL: AArch64 copy_elide --expand missing /$pat/:" >&2
+        cat "$TMP/ce_a64.exp" >&2
+        exit 1
+    }
+done
+echo "  PASS: AArch64 copy_elide = $(wc -c < "$TMP/ce_a64.bin") bytes, matches golden & --expand notes"
+
+"$KY" as --abi sysv_x64 --expand "$FIX/copy_elide.asm" -o "$TMP/ce_x64.bin" > "$TMP/ce_x64.exp"
+"$SEED" as --arch x86 "$FIX/copy_elide_golden_x64.asm" -o "$TMP/ce_gold_x64.bin"
+cmp "$TMP/ce_x64.bin" "$TMP/ce_gold_x64.bin"
+for pat in \
+    "mov rax, rdi.*copy_elide\.asm:32" \
+    "mov rdi, rax.*copy_elide\.asm:33" \
+    "mov rsi, rdi.*copy_elide\.asm:34" \
+    "// := elided: r15≡r15.*copy_elide\.asm:35" \
+    "mov rsi, r15.*copy_elide\.asm:36" \
+    "mov esi, edi.*copy_elide\.asm:43" \
+    "mov eax, edi.*copy_elide\.asm:44" \
+    "mov eax, eax.*copy_elide\.asm:45" \
+    "mov rdi, rax.*copy_elide\.asm:54"; do
+    grep -qE "$pat" "$TMP/ce_x64.exp" || {
+        echo "FAIL: x86-64 copy_elide --expand missing /$pat/:" >&2
+        cat "$TMP/ce_x64.exp" >&2
+        exit 1
+    }
+done
+echo "  PASS: x86-64 copy_elide = $(wc -c < "$TMP/ce_x64.bin") bytes, matches golden & --expand notes"
+
+for prof in aapcs64 sysv_x64; do
+    out="$("$KY" advise --abi "$prof" --contracts --strict "$FIX/copy_elide.asm")"
+    echo "$out" | grep -q "3 proven, 0 violated, 0 unproven, 0 findings" || {
+        echo "FAIL: advise copy_elide ($prof) unexpected output:" >&2
+        echo "$out" >&2
+        exit 1
+    }
+    echo "  PASS: advise --abi $prof --contracts --strict copy_elide.asm -> 3 proven, 0 findings"
+done
+
+# Contrast: `d = s` self-copy still emits `mov` and triggers [redundant-move]
+out_eq="$("$KY" advise --abi aapcs64 "$FIX/copy_elide_self_eq.asm" || true)"
+echo "$out_eq" | grep -q "\[redundant-move\]" || {
+    echo "FAIL: advise did not report [redundant-move] for d = s self-copy:" >&2
+    echo "$out_eq" >&2
+    exit 1
+}
+echo "  PASS: d = s self-copy still reports [redundant-move] on aapcs64"
+
+for prof in aapcs64 sysv_x64; do
+    expect_fail ":= phys dst ($prof)" "physical register not allowed in portable block outside native arm" \
+        "$KY" as --abi "$prof" "$FIX/neg_copy_elide_phys_dst.asm"
+    expect_fail ":= phys rhs ($prof)" "physical register not allowed in portable block outside native arm" \
+        "$KY" as --abi "$prof" "$FIX/neg_copy_elide_phys_rhs.asm"
+    expect_fail ":= outside portable ($prof)" "':=' is only allowed inside 'do portable' blocks" \
+        "$KY" as --abi "$prof" "$FIX/neg_copy_elide_nonport.asm"
+    expect_fail ":32 := outside portable ($prof)" "':=' is only allowed inside 'do portable' blocks" \
+        "$KY" as --abi "$prof" "$FIX/neg_copy_elide_nonport_w32.asm"
+    expect_fail ":= imm rhs ($prof)" "malformed assignment right-hand side" \
+        "$KY" as --abi "$prof" "$FIX/neg_copy_elide_imm.asm"
+    expect_fail ":= width mismatch ($prof)" "malformed assignment right-hand side" \
+        "$KY" as --abi "$prof" "$FIX/neg_copy_elide_width.asm"
+done
+
+echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A, WP0-B, fwdref & copy-elide tests succeeded!"

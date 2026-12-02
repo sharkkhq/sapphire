@@ -431,9 +431,7 @@ decode_modrm_str:
             a2 >>= 5
             a2 &= 1                     // has_rex
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .ok
 
@@ -489,9 +487,7 @@ decode_modrm_str:
                         if r1 == 0 then
                             goto .fail
                         end
-                        if_abi sysv_x64
-                            mov @a0, @r0
-                        end
+                        a0 := r0
                         invoke sys.out_hex
                         goto .m_close
                     end
@@ -557,9 +553,7 @@ decode_modrm_str:
             a1 = t1
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             t0 = mem64[stack + frame.f_mod]
             if t0 == 1 then
@@ -631,9 +625,7 @@ decode_modrm_str:
                 a1 = s_tmp
                 a2 = 1
                 invoke gp_name
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_cstr
                 t1 = 1
                 mem64[stack + frame.f_nplus] = t1
@@ -651,9 +643,7 @@ decode_modrm_str:
                 a1 = mem64[stack + frame.f_idx]
                 a2 = 1
                 invoke gp_name
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_cstr
                 t0 = mem64[stack + frame.f_scale]
                 if t0 >s 1 then
@@ -678,9 +668,7 @@ decode_modrm_str:
                     a0 = sext32(r0)
                     invoke out_disp_s
                 else
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     invoke sys.out_hex
                 end
                 goto .m_close
@@ -834,10 +822,8 @@ disasm_evex:
             s_pfx = mem64[s_dc + DC_PFX]
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -1008,9 +994,7 @@ disasm_evex:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             t0 = mem64[stack + frame.f_stk0]
             mem64[stack + frame.f_x7] = t0
             if a0 == 0 then
@@ -1135,9 +1119,7 @@ disasm_vex:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -1236,10 +1218,8 @@ disasm_vex:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -1297,9 +1277,7 @@ disasm_vex:
             a1 = t0
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -1350,9 +1328,7 @@ disasm_vex:
             a1 = mem64[stack + frame.f_stk0]
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .vex_bmi:
@@ -1460,9 +1436,7 @@ disasm_vex:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -1493,9 +1467,7 @@ disasm_vex:
             a1 &= 15
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -1510,9 +1482,7 @@ disasm_vex:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             t0 = mem64[stack + frame.f_stk0]
             mem64[stack + frame.f_x6] = t0
             if a0 == 0 then
@@ -1529,9 +1499,7 @@ disasm_vex:
             a0 = s_v26
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -1541,9 +1509,7 @@ disasm_vex:
             a1 &= 15
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -1558,9 +1524,7 @@ disasm_vex:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             t0 = mem64[stack + frame.f_stk0]
             mem64[stack + frame.f_x6] = t0
             if a0 == 0 then
@@ -1577,9 +1541,7 @@ disasm_vex:
             a0 = s_v26
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -1593,9 +1555,7 @@ disasm_vex:
             a1 &= 15
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .vbmi_map3:
@@ -1610,9 +1570,7 @@ disasm_vex:
             a2 = 1
             a3 = 1
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -1620,10 +1578,8 @@ disasm_vex:
             mem64[stack + frame.f_stk1] = a2
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             a4 = mem64[stack + frame.f_stk0]
             a5 = mem64[stack + frame.f_stk1]
             if a1 == 0 then
@@ -1638,9 +1594,7 @@ disasm_vex:
             a0 = s_v26
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -1665,9 +1619,7 @@ disasm_vex:
             a3 = s_op
             a4 = 1
             invoke x86_simd.disasm_simd_op
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 ~= 0 then
                 goto .sec_ok
             end
@@ -1695,10 +1647,8 @@ disasm_0f:
             s_pfx = mem64[s_dc + DC_PFX]
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -1743,9 +1693,7 @@ disasm_0f:
             a0 = s_dc
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -1801,9 +1749,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -1918,9 +1864,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -1945,9 +1889,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -1963,9 +1905,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2034,9 +1974,7 @@ disasm_0f:
             a0 = s_dc
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2054,9 +1992,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -2136,10 +2072,8 @@ disasm_0f:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -2231,9 +2165,7 @@ disasm_0f:
             a1 = t0
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -2271,9 +2203,7 @@ disasm_0f:
             a1 = t0
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .e_30:
@@ -2368,9 +2298,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2440,9 +2368,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2466,9 +2392,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .e_vmw_out:
@@ -2482,9 +2406,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -2529,10 +2451,8 @@ disasm_0f:
             mem64[s_dc + DC_POS] = a4
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -2569,9 +2489,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2663,9 +2581,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2697,9 +2613,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -2769,9 +2683,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2793,9 +2705,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .e38_dir64:
@@ -2850,9 +2760,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2863,9 +2771,7 @@ disasm_0f:
             invoke sys.out_cstr
             a0 = s_dc
             invoke dec_asize
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a0 >>= 3
             a1 = mem64[stack + frame.f_stk0]
             a2 = mem64[stack + frame.f_stk1]
@@ -2874,9 +2780,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -2936,9 +2840,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -2955,9 +2857,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3006,9 +2906,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3028,9 +2926,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3049,9 +2945,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .do_crc32:
@@ -3069,9 +2963,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3093,9 +2985,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3183,9 +3073,7 @@ disasm_0f:
             a1 = s_v26
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .e3_ae_fence:
@@ -3311,9 +3199,7 @@ disasm_0f:
             mem64[stack + frame.f_v27] = t0
             a0 = s_dc
             invoke dec_asize
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = a0
             a1 >>= 3
             goto .eae_m3_go
@@ -3342,9 +3228,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3368,9 +3252,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3408,9 +3290,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3457,9 +3337,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3480,9 +3358,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3511,10 +3387,8 @@ disasm_0f:
         .ej32:
             a0 = s_dc
             invoke dec_u32
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -3523,10 +3397,8 @@ disasm_0f:
         .ej16:
             a0 = s_dc
             invoke dec_u16
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -3563,9 +3435,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3602,9 +3472,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3631,9 +3499,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .e_af:
@@ -3730,9 +3596,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3749,9 +3613,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3780,9 +3642,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3807,9 +3667,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3820,10 +3678,8 @@ disasm_0f:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -3845,9 +3701,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3874,9 +3728,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .e_af_real:
@@ -3888,9 +3740,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3904,9 +3754,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3929,9 +3777,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3945,9 +3791,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -3964,9 +3808,7 @@ disasm_0f:
             a2 = 1
             a3 = 1
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -3978,10 +3820,8 @@ disasm_0f:
             mem64[stack + frame.f_stk1] = a2
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             a4 = mem64[stack + frame.f_stk0]
             a5 = mem64[stack + frame.f_stk1]
             if a1 == 0 then
@@ -4031,9 +3871,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4051,9 +3889,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -4080,9 +3916,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4114,9 +3948,7 @@ disasm_0f:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -4216,9 +4048,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4235,9 +4065,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4267,9 +4095,7 @@ disasm_0f:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4322,9 +4148,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4344,9 +4168,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4371,9 +4193,7 @@ disasm_0f:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4411,9 +4231,7 @@ disasm_0f:
         .eb_nb:
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .e_simd:
@@ -4451,9 +4269,7 @@ disasm_0f:
             a3 = s_op
             a4 = 0
             invoke x86_simd.disasm_simd_op
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 ~= 0 then
                 goto .sec_ok
             end
@@ -4461,10 +4277,8 @@ disasm_0f:
         .es_m23:
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -4478,9 +4292,7 @@ disasm_0f:
             a2 = s_v26
             a4 = 0
             invoke x86_simd.disasm_simd_op
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 ~= 0 then
                 goto .sec_ok
             end
@@ -4536,9 +4348,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a4 = mem64[stack + frame.f_stk0]
             if a0 == 0 then
                 goto .sec_unk
@@ -4571,9 +4381,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .al_r_rm:
@@ -4582,9 +4390,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -4612,10 +4418,8 @@ disasm_1byte_lo:
             a1 = a5
             mem64[stack + frame.f_stk0] = a4
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             a4 = mem64[stack + frame.f_stk0]
             if a1 == 0 then
                 goto .sec_unk
@@ -4631,9 +4435,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -4676,9 +4478,7 @@ disasm_1byte_lo:
             a1 &= 7
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .not_40:
@@ -4716,9 +4516,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .not_50:
@@ -4743,9 +4541,7 @@ disasm_1byte_lo:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4759,9 +4555,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -4838,9 +4632,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4854,9 +4646,7 @@ disasm_1byte_lo:
             a0 = s_osz
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -4869,9 +4659,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4890,9 +4678,7 @@ disasm_1byte_lo:
             a0 = 2
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .not_63:
@@ -4918,9 +4704,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = s_v26
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -4929,10 +4713,8 @@ disasm_1byte_lo:
             a0 = s_dc
             a1 = s_v26
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             a4 = mem64[stack + frame.f_stk0]
             if a1 == 0 then
                 goto .sec_unk
@@ -4948,9 +4730,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -5020,10 +4800,8 @@ disasm_1byte_lo:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -5099,9 +4877,7 @@ disasm_1byte_lo:
             t0 = mem64[stack + frame.f_v27]
             a3 = t0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5111,10 +4887,8 @@ disasm_1byte_lo:
             t0 = mem64[stack + frame.f_v27]
             a1 = t0
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             a4 = mem64[stack + frame.f_stk0]
             a5 = mem64[stack + frame.f_stk1]
             if a1 == 0 then
@@ -5191,9 +4965,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5214,9 +4986,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .do_88:
@@ -5231,9 +5001,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5259,9 +5027,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .m8a:
@@ -5270,9 +5036,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -5305,9 +5069,7 @@ disasm_1byte_lo:
             a0 = s_dc
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5359,9 +5121,7 @@ disasm_1byte_lo:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5405,9 +5165,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5423,9 +5181,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -5519,10 +5275,8 @@ disasm_1byte_lo:
             end
             a0 = s_dc
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -5535,10 +5289,8 @@ disasm_1byte_lo:
         .do_6a:
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -5565,9 +5317,7 @@ disasm_1byte_lo:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5590,9 +5340,7 @@ disasm_1byte_lo:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .chk_8f:
@@ -5605,9 +5353,7 @@ disasm_1byte_lo:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -5677,9 +5423,7 @@ disasm_1byte_hi:
             a1 = 0
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -5695,9 +5439,7 @@ disasm_1byte_hi:
         .x90_nb:
             a2 = 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .n90:
@@ -5802,17 +5544,13 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_asize
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = a0
             a1 >>= 3
             a0 = s_dc
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -5839,9 +5577,7 @@ disasm_1byte_hi:
             a1 = 0
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -5859,9 +5595,7 @@ disasm_1byte_hi:
             a1 = 0
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .na4_chk:
@@ -5937,10 +5671,8 @@ disasm_1byte_hi:
             t0 = mem64[stack + frame.f_v27]
             a1 = t0
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -5951,9 +5683,7 @@ disasm_1byte_hi:
             a1 = 0
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -6041,10 +5771,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u16
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6113,9 +5841,7 @@ disasm_1byte_hi:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -6130,9 +5856,7 @@ disasm_1byte_hi:
             a0 = s_osz
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -6153,10 +5877,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6190,20 +5912,16 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u16
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
             s_v26 = a0
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6231,10 +5949,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u16
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6383,9 +6099,7 @@ disasm_1byte_hi:
             t0 = mem64[stack + frame.f_v27]
             a3 = t0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -6398,10 +6112,8 @@ disasm_1byte_hi:
             t0 = mem64[stack + frame.f_v27]
             a1 = t0
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             a4 = mem64[stack + frame.f_stk0]
             if a1 == 0 then
                 goto .sec_unk
@@ -6506,10 +6218,8 @@ disasm_1byte_hi:
             a0 = s_dc
             a1 = s_v26
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6532,9 +6242,7 @@ disasm_1byte_hi:
             a2 >>= 5
             a2 &= 1
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -6576,9 +6284,7 @@ disasm_1byte_hi:
             a1 = s_v26
             a2 = 1
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -6613,10 +6319,8 @@ disasm_1byte_hi:
         .dsh_ib:
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6636,9 +6340,7 @@ disasm_1byte_hi:
             a0 = s_dc
             a1 = s_op
             invoke x86_x87.disasm_x87
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 ~= 0 then
                 goto .sec_ok
             end
@@ -6670,10 +6372,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6689,10 +6389,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u32
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6701,10 +6399,8 @@ disasm_1byte_hi:
         .dxb_16:
             a0 = s_dc
             invoke dec_u16
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6743,9 +6439,7 @@ disasm_1byte_hi:
             t0 = mem64[stack + frame.f_v27]
             a3 = t0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -6758,10 +6452,8 @@ disasm_1byte_hi:
             t0 = mem64[stack + frame.f_v27]
             a1 = t0
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             a4 = mem64[stack + frame.f_stk0]
             if a1 == 0 then
                 goto .sec_unk
@@ -6793,10 +6485,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6851,9 +6541,7 @@ disasm_1byte_hi:
             a1 = 0
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm_dx
             invoke sys.out_cstr
@@ -6861,10 +6549,8 @@ disasm_1byte_hi:
         .do_in_imm:
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6884,9 +6570,7 @@ disasm_1byte_hi:
             a1 = 0
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             addr.near @a0, t_s_cm
             invoke sys.out_cstr
@@ -6896,10 +6580,8 @@ disasm_1byte_hi:
         .do_out_imm:
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6926,9 +6608,7 @@ disasm_1byte_hi:
             a1 = 0
             a2 = 0
             invoke gp_name
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sys.out_cstr
             goto .sec_ok
         .not_inout:
@@ -6940,10 +6620,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -6964,9 +6642,7 @@ disasm_1byte_hi:
         .dis_jcxz:
             a0 = s_dc
             invoke dec_asize
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a4, t_s_jcxz_sp
             if a0 == 16 then
                 goto .dis_jcxz_s
@@ -7005,20 +6681,16 @@ disasm_1byte_hi:
             a0 = s_dc
             a1 = s_osz
             invoke dec_imm_n
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
             s_v26 = a0
             a0 = s_dc
             invoke dec_u16
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -7062,10 +6734,8 @@ disasm_1byte_hi:
             end
             a0 = s_dc
             invoke dec_u8
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -7103,10 +6773,8 @@ disasm_1byte_hi:
         .de8_32:
             a0 = s_dc
             invoke dec_u32
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -7115,10 +6783,8 @@ disasm_1byte_hi:
         .de8_16:
             a0 = s_dc
             invoke dec_u16
-            if_abi sysv_x64
-                mov @a0, @r0
-                mov @a1, @r1
-            end
+            a0 := r0
+            a1 := r1
             if a1 == 0 then
                 goto .sec_unk
             end
@@ -7152,9 +6818,7 @@ disasm_1byte_hi:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -7214,9 +6878,7 @@ disasm_1byte_hi:
             a2 = 1
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end
@@ -7270,9 +6932,7 @@ disasm_1byte_hi:
             a2 = 0
             a3 = 0
             invoke decode_modrm_str
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             if a0 == 0 then
                 goto .sec_unk
             end

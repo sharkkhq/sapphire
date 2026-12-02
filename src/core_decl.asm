@@ -662,9 +662,7 @@ make_gpu_abi_combo_path:
             buf = r0
             a0 = abi_s
             invoke sys.strlen
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a0 += buf
             a0 += 6
             invoke sys.alloc
@@ -1295,9 +1293,7 @@ eval_const_cond:
             if r0 == 0 then
                 goto .ecc_fail
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = mem64[stack + frame.mod_idx]
             a2 = mem64[stack + frame.scope]
             invoke core.eval_layout_int
@@ -1333,9 +1329,7 @@ eval_const_cond:
             if r0 == 0 then
                 goto .ecc_fail
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = mem64[stack + frame.mod_idx]
             a2 = mem64[stack + frame.scope]
             invoke core.eval_layout_int
@@ -1515,9 +1509,7 @@ add_const_int:
             a4 = mem64[args + ACIA_FILE]
             a5 = mem64[args + ACIA_LINE]
             invoke core.add_sym
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke core.sym_ptr
             mem64[r0 + kyogre.SM_ADDR] = ex
             t0 = -1
@@ -1836,9 +1828,7 @@ parse_struct_decl:
             if r0 == 0 then
                 goto .st_skip
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = mem64[args + DBA_MOD]
             a2 = mem64[args + DBA_SCOPE]
             invoke core.eval_layout_int
@@ -1885,9 +1875,7 @@ parse_struct_decl:
             if r0 == 0 then
                 goto .st_skip
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = mem64[args + DBA_MOD]
             a2 = mem64[args + DBA_SCOPE]
             invoke core.eval_layout_int
@@ -1981,9 +1969,7 @@ parse_struct_decl:
             if r0 <s 0 then
                 goto .psd_err_type
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke core.sym_ptr
             t0 = mem64[r0 + kyogre.SM_KIND]
             if t0 ~= kyogre.SYM_CONST then
@@ -2010,9 +1996,7 @@ parse_struct_decl:
             a0 = mem64[stack + frame.tmod]
             invoke core.find_ordinary_sym
             if r0 >=s 0 then
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke core.sym_ptr
                 t0 = mem64[r0 + kyogre.SM_KIND]
                 if t0 == kyogre.SYM_CONST then
@@ -2052,9 +2036,7 @@ parse_struct_decl:
                     if r0 == 0 then
                         goto .st_skip
                     end
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a1 = mem64[args + DBA_MOD]
                     a2 = mem64[args + DBA_SCOPE]
                     invoke core.eval_layout_int
@@ -2371,9 +2353,7 @@ parse_enum_decl:
                     if r0 == 0 then
                         goto .en_skip
                     end
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a1 = mem64[args + DBA_MOD]
                     a2 = mem64[args + DBA_SCOPE]
                     invoke core.eval_layout_int
@@ -3253,9 +3233,7 @@ parse_reserve_type:
             if r0 <s 0 then
                 goto .prt_fail
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke core.sym_ptr
             t0 = mem64[r0 + kyogre.SM_KIND]
             if t0 ~= kyogre.SYM_CONST then
@@ -3289,9 +3267,7 @@ parse_reserve_type:
                     if r0 == 0 then
                         goto .prt_fail
                     end
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a1 = mem64[stack + frame.mod_idx]
                     a2 = 0
                     invoke core.eval_layout_int
@@ -4002,9 +3978,7 @@ parse_region_attrs:
             if r0 == 0 then
                 goto .pra_fail
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = mem64[stack + frame.mod_idx]
             a2 = mem64[stack + frame.scope]
             invoke core.eval_layout_int

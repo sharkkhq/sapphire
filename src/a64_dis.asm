@@ -795,9 +795,7 @@ disasm_sys_br:
                 r0 <<= 2
                 tmp = mem64[stack + frame.pc_slot]
                 r0 += tmp
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_hex
                 r0 = 1
                 goto .ret
@@ -824,9 +822,7 @@ disasm_sys_br:
                 r0 <<= 2
                 tmp = mem64[stack + frame.pc_slot]
                 r0 += tmp
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_hex
                 r0 = 1
                 goto .ret
@@ -859,9 +855,7 @@ disasm_sys_br:
                 r0 <<= 2
                 tmp = mem64[stack + frame.pc_slot]
                 r0 += tmp
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_hex
                 r0 = 1
                 goto .ret
@@ -900,9 +894,7 @@ disasm_sys_br:
                 r0 <<= 2
                 tmp = mem64[stack + frame.pc_slot]
                 r0 += tmp
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_hex
                 r0 = 1
                 goto .ret
@@ -943,9 +935,7 @@ disasm_sys_br:
                     r0 <<= 12
                     r0 += tmp
                 end
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_hex
                 r0 = 1
                 goto .ret
@@ -2532,9 +2522,7 @@ disasm_ldst:
                 r0 <<= 2
                 t0 = mem64[stack + frame.pc_slot]
                 r0 += t0
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.out_hex
                 r0 = 1
                 goto .ret
