@@ -3,6 +3,9 @@
 # ABI profile of the self-hosted toolchain image (src/kyogre.asm).
 HOST_ABI ?= aapcs64
 
+# Defined early: check-full lists it as a prerequisite before tools/kdb/build.mk is included.
+KDB_BIN ?= kdb
+
 all: kyogre
 
 bootstrap/kyogre: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/*.h)
