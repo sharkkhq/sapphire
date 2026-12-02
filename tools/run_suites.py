@@ -47,7 +47,7 @@ def _kdb_suites(kyogre: str, kdb_bin: str, skip_qemu_rr: bool = False) -> List[S
         Suite("kdb/test_shaderprov", "nice -n 10 bash tests/kdb/test_shaderprov.sh", 12.0, env_ky),
         Suite("kdb/test_a64dec", "nice -n 10 bash tests/kdb/test_a64dec.sh", 8.0, env_ky),
         Suite("kdb/test_tui", "nice -n 10 bash tests/kdb/test_tui.sh", 8.0, env_ky),
-        Suite("kdb/test_bare", "nice -n 10 bash tests/kdb/test_bare.sh", 7.5, env_ky),
+        Suite("kdb/test_bare", "nice -n 10 bash tests/kdb/test_bare.sh", 7.5, env_ky, quiet_tail=True),  # QEMU SMP stop-all timing; flaky under full parallel load
         Suite("kdb/test_perf", "nice -n 10 bash tests/kdb/test_perf.sh", 6.2, env_ky),
         Suite("kdb/test_gpucap", "nice -n 10 bash tests/kdb/test_gpucap.sh", 4.8, env_both),
         Suite("kdb/test_ktr", "nice -n 10 bash tests/kdb/test_ktr.sh", 4.3, env_ky),
