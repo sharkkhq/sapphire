@@ -614,3 +614,58 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (33 routines, code)** | | **11 `if_arch` + 7 `if_abi`** | **12,468** | **14,000** | **+1,532** | **86 (+29)** |
 
 *\*Excludes trailing module-level string literals `_ipm_pfx` (20 B) and `_mp_dot` (4 B); total module delta including data tables (`sha256_k`, `sha256_iv`, `_ipm_pfx`, `_mp_dot`) is `12,756 B` → `14,312 B` (`+1,556 B`).*
+
+---
+
+## WP15 Results (`src/x86_x87.asm` + `src/x86_dis.asm`)
+
+**Baseline (commit `f07e0ee`, pre-WP15):**
+- `./kyogre` (`--abi aapcs64`): **448,936 bytes**
+- Module sizes: `x86_x87` = **8,016 B** (1,536 B code), `x86_dis` = **22,848 B** (18,232 B code)
+- 5-run median self-compile wall time (`./kyogre as --abi aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4410 s** (`[0.4422, 0.4394, 0.4414, 0.4359, 0.4410]`)
+
+**Post-WP15:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **456,288 bytes** (**+7,352 B / +1.64%**; 68.0 KiB headroom under the 512 KiB ceiling)
+- Module sizes: `x86_x87` = **8,208 B** (**+192 B**), `x86_dis` = **30,008 B** (**+7,160 B**)
+- 5-run median self-compile wall time: **0.4510 s** (`[0.4473, 0.4534, 0.4510, 0.4568, 0.4375]`, **+10.0 ms / +2.3%**, emulated under `qemu-aarch64`)
+- **Interface decisions (0 external caller edits across all files):**
+  - `x86_x87.emit_mem_x87(EmitMemX87Args*)`: replaced the 8-argument (`x0..x7`) internal helper with a 64-byte caller-owned parameter record (`EMX_INSN..EMX_EXT`), reducing its preserved registers from 6 (`x19..x24`) + dynamic push down to 1 (`abi.s0`) and shrinking it from `224 B → 192 B` (`-32 B`). Sole caller is `x86_x87.try_encode`.
+  - `x86_dis.decode_modrm_str(Dec*, rm_sz, show_sz, trail_imm)`: actual return registers are `(ok, reg_idx, cstr_ptr)` in `(x0, x1, x2)` (not `x0, x1, x4` as estimated in the static census). Mapped to `(abi.ret0, abi.arg1, abi.arg2)` with `assert_distinct` — resolves to `(x0, x1, x2)` on `aapcs64` and `(rax, rsi, rdx)` on `sysv_x64`, preserving 100% ABI compatibility with all 30+ unported callers in `src/x86_simd.asm` (0 caller edits).
+  - `x86_dis.disasm_one`: decomposed into 5 cohesive module-private sub-decoders (`disasm_evex`, `disasm_vex`, `disasm_0f`, `disasm_1byte_lo`, `disasm_1byte_hi`) + 3 extracted helpers (`fmt_pfx`, `dec_imm_n`, `emit_moffs_mem`), eliminating all 242 dynamic `str/stp [sp, -16]!` pushes in favor of static `frame locals(...)` and keeping every routine well under the 8192-step contract-analysis budget.
+  - `dec_u16`/`dec_u32`/`dec_u64`: replaced byte-at-a-time shifts and `dec_u32` double-calls with bounds-checked unaligned little-endian `mem16`/`mem32`/`mem64` loads (`dec_u64` is now a 0-stack leaf; `-60 B` total across the three).
+- **Native arms & `csel` decision:**
+  - **0 `csel` native arms** across all 85 `csel`/`cset` sites (all rewritten as structured `if … end`; 2-way `dst = A; if cond then dst = B end` matches AArch64 `csel` byte-for-byte in code size).
+  - **1 `if_arch` arm total** across both files: `x86_x87.emit_mem_x87` sets `x6 = 0` (`if_arch aarch64`) for unported 7-arg `x86_simd.apply_rm_op` (will be removed in WP17 when `apply_rm_op` moves to a parameter record).
+  - `x86_dis.asm` has **0 `if_arch` arms** (the 1 SIB `lsl x11, x11, x10` for `scale ∈ {1,2,4,8}` was rewritten portably without a variable shift; all 21 `lsl`+`asr` pairs became 1-instruction `sext8`/`sext16`/`sext32`). 170 zero-cost `if_abi sysv_x64` `mov @a0/@a1, @r0/@r1` return-register moves avoid `[redundant-move]` on AArch64.
+- **Contracts:**
+  - **17/24** self-contained routines are unconditionally contracted and **PROVEN** directly in `src/` (`src/x86_x87.asm`: `out_st`, `disasm_x87`; `src/x86_dis.asm`: `gp_name`, `dec_u8`, `dec_u16`, `dec_u32`, `dec_u64`, `dec_osize`, `dec_asize`, `out_disp_s`, `decode_modrm_str`, `fmt_pfx`, `dec_imm_n`, `emit_moffs_mem`, `disasm_evex`, `disasm_1byte_lo`, `disasm_1byte_hi`). Self-host `src/kyogre.asm` reaches **226/226 PROVEN** (0 findings, C17 seed == selfhost byte-for-byte; `tests/test_selfhost.sh` updated `209 → 226`).
+  - **7/24** deferred contracts (`x86_x87.emit_fixed_x87`, `emit_mem_x87`, `try_encode` calling uncontracted `x86_enc.es_init`/`x86_simd.*`; `x86_dis.disasm_vex`, `disasm_0f`, `disasm_one`, `disasm_buffer` calling uncontracted `x86_simd.disasm_simd_op`) are verified standalone against contracted mocks in `tests/difftest/test_wp15_contracts.sh`: **24/24 WP15 routines PROVEN** (0 violated, 0 unproven, 0 findings; seed == selfhost) on both `aapcs64` and `sysv_x64`.
+- **Differential execution (`tests/difftest/specs/x86_x87_*.spec` + `x86_dis_*.spec`, 15 specs, 107 vectors):** All 107 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/x86_x87_a64.asm` and `x86_dis_a64.asm`) modes.
+- **Observable disassembler byte-identity (pre-WP15 vs post-WP15 `./kyogre`):**
+  - 6 MiB random byte streams (2 MiB each for 16-, 32-, and 64-bit modes, both listing and `--source` modes = **107.3 MiB** of disassembled text): **100% byte-identical**.
+  - Real x86 binaries (`boot.bin` 16-bit, `bitscan.bin` 64-bit, `bootstrap/kyogre` `.text` 543.3 KiB = **3.43 MiB** of disassembled text): **100% byte-identical**.
+  - Full x86 ISA audits: `test_isa_x86_gp.sh --full` (4,077/4,077 valid, 148/148 invalid, 61,039 decode sweep probes, 73,688 diff-accept, 0 failures) and `test_isa_x86_simd.sh --full` (8,264/8,264 positive, 92/92 negative, 20,638 decode sweep probes, 180,104 diff-accept, 0 failures).
+- **Disassembler throughput (5-run median, `aapcs64` emulated under `qemu-aarch64`):**
+  - `bootstrap/kyogre .text` (543.3 KiB real x86-64 code): `0.0876 s` (`6.06 MiB/s`) → `0.0847 s` (`6.27 MiB/s`, **-3.3% faster**).
+  - 2 MiB random streams: 16-bit `3.86 → 3.73 MiB/s` (+3.6% time), 32-bit `4.54 → 4.35 MiB/s` (+4.4% time), 64-bit `4.56 → 4.40 MiB/s` (+3.7% time).
+
+### Per-Routine AArch64 Byte Deltas (15 Original Routines → 24 Modular Routines)
+
+| Routine | Class | Native Arms | Base (B) | WP15 (B) | Delta (B) | Vectors | Contract |
+|---|---|---|---:|---:|---:|---:|---|
+| `x86_x87.emit_fixed_x87` | (a) | none | 48 | 12 | -36 | 3 | deferred (WP17) |
+| `x86_x87.emit_mem_x87` | (c) | 1 `if_arch` (`x6=0` for `apply_rm_op`) | 224 | 192 | -32 | 4 | deferred (WP16/17) |
+| `x86_x87.try_encode` | (c) | none | 784 | 984 | +200 | 14 | deferred (WP16/17) |
+| `x86_x87.out_st` | (b) | none | 48 | 40 | -8 | 4 | PROVEN (`src/`) |
+| `x86_x87.disasm_x87` | (c) | none | 432 | 496 | +64 | 10 | PROVEN (`src/`) |
+| `x86_dis.gp_name` | (b) | none | 96 | 96 | 0 | 10 | PROVEN (`src/`) |
+| `x86_dis.dec_u8` | (a) | none | 56 | 56 | 0 | 3 | PROVEN (`src/`) |
+| `x86_dis.dec_u16` | (b) | none | 68 | 56 | -12 | 3 | PROVEN (`src/`) |
+| `x86_dis.dec_u32` | (b) | none | 92 | 56 | -36 | 3 | PROVEN (`src/`) |
+| `x86_dis.dec_u64` | (b) | none | 68 | 56 | -12 | 3 | PROVEN (`src/`) |
+| `x86_dis.dec_osize` | (b) | none | 108 | 116 | +8 | 8 | PROVEN (`src/`) |
+| `x86_dis.dec_asize` | (b) | none | 56 | 48 | -8 | 6 | PROVEN (`src/`) |
+| `x86_dis.decode_modrm_str` (+`out_disp_s`) | (c) | 6 `if_abi` (`a0=r0`) | 1,248 | 1,448 | +200 | 13 | PROVEN (`src/`) |
+| `x86_dis.disasm_one` (+5 sub-decoders +3 helpers) | (c) | 164 `if_abi` (`a0/a1=r0/r1`) | 16,236 | 23,240 | +7,004 | 19 | 6 PROVEN (`src/`), 3 deferred (WP17) |
+| `x86_dis.disasm_buffer` | (c) | none | 204 | 224 | +20 | 4 | deferred (WP17) |
+| **Total (code)** | | **1 `if_arch` + 170 `if_abi`** | **19,768** | **27,120** | **+7,352** | **107** | **17 `src/` + 7 mock = 24/24** |
