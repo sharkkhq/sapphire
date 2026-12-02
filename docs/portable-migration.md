@@ -424,3 +424,60 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | `ieee.encode_fp_imm8` | (b) | none | 96 | 164 | +68 | 9 |
 | `ieee.out_fp_imm8` | (d) | 2 (var shift + `udiv`/`div`) | 228 | 288 | +60 | 5 |
 | **Total (18 routines)** | | **10 sites** | **7,416** | **8,372** | **+956** | **138** |
+
+---
+
+## WP7 Results (`src/elf64_obj.asm` + `src/core_gc.asm`)
+
+**Baseline (commit `08743ce`, pre-WP7):**
+- `./kyogre` (`--abi aapcs64`): **438,136 bytes**
+- 5-run median self-compile wall time (`./kyogre as --abi aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4368 s** (`[0.4385, 0.4437, 0.4368, 0.4349, 0.4340]`)
+
+**Post-WP7:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **439,872 bytes** (**+1,736 B / +0.40%**; 84.4 KiB headroom under the 512 KiB ceiling)
+- 5-run median self-compile wall time: **0.4588 s** (`[0.4588, 0.4623, 0.4512, 0.4581, 0.4733]`, **+0.0220 s / +5.0%**)
+- **Native arms:** **0** across all 27 routines (100% pure `do portable`).
+- **Parameter records (`>6`-arg routines):**
+  - `elf64_obj.push_sym(bb*, PushSymArgs*)` — 48 B caller-owned struct (`PSA_NAME..PSA_SIZE`); all 8 callers internal to `write_object`.
+  - `core_gc.open_chunk(ctx*, OpenChunkArgs*)` — 56 B caller-owned struct (`OCA_STMTS..OCA_HAS_LBL`); all 5 callers internal to `partition_stream`.
+  - `debug_info.record_elf_layout(ElfLayoutArgs*)` — 56 B caller-owned struct (`ELA_SECS..ELA_TOTLEN`); sole caller is `elf64_obj.write_object` (updated in `src/debug_info.asm` with 0 B delta).
+- **Implicit `x27` removal (`core_gc.asm`):** replaced module-global `x27` (`GcCtx*`) with an explicit `ctx` (`abi.arg0`) parameter across all 10 internal helpers; public `core_gc.run_gc()` signature unchanged.
+- **Non-SP pair replacement (`core_gc.asm`, 24 sites):** replaced the 8× `ldp`/`stp` 64-byte struct copies in `remap_mcases`, `remap_asserts`, and `remap_marms` with explicit ascending single 64-bit `mem64` loads/stores (`off = 0..56 step 8`). Compaction strictly shifts elements toward lower indices (`dst < idx`), so `[dst, dst+64)` and `[src, src+64)` are disjoint and offset-0 fault ordering is preserved.
+- **Contracts:** **27/27** converted routines (`11` in `src/elf64_obj.asm` + `16` in `src/core_gc.asm`) pass `kyogre advise --abi <profile> --contracts --strict` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`. Self-host `src/kyogre.asm` reaches **143/143 PROVEN** (+27 WP7 + 3 callee contracts in `src/core.asm` + 1 in `src/debug_info.asm`).
+- **Differential execution:** all 27 routines have `.spec` files in `tests/difftest/specs/` (`elf64_obj_*.spec`, `core_gc_*.spec`) passing in both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs verbatim original AArch64 in `tests/difftest/ref/elf64_obj_a64.asm` and `tests/difftest/ref/core_gc_a64.asm`) modes.
+- **ELF64 object byte-identity:** 25/25 `--format elf64-obj` outputs (and 3 `--kdbg` sidecars) across `test_obj.sh`, `test_abi.sh` (incl. `--gc` on `sysv_x64` + `aapcs64`), `kdb/test_provenance.sh`, `kdb/test_shaderprov.sh`, `addr_near_obj.asm`, and `tools/kdb/adapters/qemu/plugin.asm` are 100% byte-identical between pre-WP7 and post-WP7 `./kyogre`.
+
+### Per-Routine AArch64 Byte Deltas (27 Routines: +1,736 B incl. data table)
+
+| Routine | Class | Base (B) | WP7 (B) | Delta (B) |
+|---|---|---:|---:|---:|
+| `elf64_obj.bb_init` | (a) | 48 | 52 | +4 |
+| `elf64_obj.bb_push_u8` | (a) | 24 | 24 | 0 |
+| `elf64_obj.bb_push_u16` | (b) | 36 | 36 | 0 |
+| `elf64_obj.bb_push_u32` | (b) | 52 | 40 | -12 |
+| `elf64_obj.bb_push_u64` | (b) | 52 | 40 | -12 |
+| `elf64_obj.strtab_add` | (b) | 60 | 72 | +12 |
+| `elf64_obj.strtab_add_dot` | (b) | 60 | 72 | +12 |
+| `elf64_obj.push_sym` | (c) | 116 | 100 | -16 |
+| `elf64_obj.out_align` | (b) | 48 | 68 | +20 |
+| `elf64_obj.meta_to_info` | (b) | 60 | 80 | +20 |
+| `elf64_obj.write_object` | (c) | 2,396 | 2,772 | +376 |
+| `core_gc.run_gc` | (c) | 864 | 1,032 | +168 |
+| `core_gc.open_chunk` | (c) | 60 | 100 | +40 |
+| `core_gc.close_chunk` | (b) | 24 | 32 | +8 |
+| `core_gc.partition_stream` | (c) | 888 | 1,328 | +440 |
+| `core_gc.chunk_falls_through` | (b) | 132 | 192 | +60 |
+| `core_gc.is_uncond_terminator` | (b) | 100* | 100 | 0 |
+| `core_gc.mark_chunk` | (b) | 72 | 84 | +12 |
+| `core_gc.mark_sym` | (b) | 216 | 284 | +68 |
+| `core_gc.walk_expr` | (c) | 492 | 680 | +188 |
+| `core_gc.scan_stmt_refs` | (c) | 508 | 580 | +72 |
+| `core_gc.seed_root_asserts` | (b) | 104 | 128 | +24 |
+| `core_gc.scan_chunk_asserts` | (c) | 192 | 232 | +40 |
+| `core_gc.compact_stream` | (c) | 564 | 632 | +68 |
+| `core_gc.remap_mcases` | (b) | 112 | 148 | +36 |
+| `core_gc.remap_asserts` | (b) | 124 | 168 | +44 |
+| `core_gc.remap_marms` | (b) | 228 | 276 | +48 |
+| **Total (27 routines, code)** | | **7,632** | **9,352** | **+1,720** |
+
+*\*`is_uncond_terminator` baseline map range (284 B) included its 184 B trailing local terminator table, now emitted at module-level `gc_x86_terms`/`gc_a64_terms` (+16 B alignment/table delta, total image delta +1,736 B).*

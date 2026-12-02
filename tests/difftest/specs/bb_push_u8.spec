@@ -3,7 +3,7 @@
 
 routine bb_push_u8
 source tests/fixtures/portable/bb_push_u8.asm
-ref_aapcs64 src/elf64_obj.asm:bb_push_u8
+ref_aapcs64 tests/difftest/ref/elf64_obj_a64.asm:bb_push_u8
 ref_const BB_PTR = 0
 ref_const BB_LEN = 8
 

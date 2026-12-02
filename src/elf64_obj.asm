@@ -1,4 +1,4 @@
-// Isolated ELF64 Relocatable Object (ET_REL) Serializer (written in AArch64 assembly)
+// Isolated ELF64 Relocatable Object (ET_REL) Serializer (portable assembly)
 // Matches src/elf64_obj.c byte-for-byte.
 
 // Standard ELF64 AArch64 relocation types
@@ -87,900 +87,1093 @@ BB_LEN  = 8
 BB_CAP  = 16
 BB_SIZE = 24
 
+// PushSymArgs layout (48 bytes): caller-owned parameter record for push_sym(bb*, args*)
+PSA_NAME  = 0
+PSA_INFO  = 8
+PSA_OTHER = 16
+PSA_SHNDX = 24
+PSA_VALUE = 32
+PSA_SIZE  = 40
+PSA_STRUCT_SIZE = 48
+
+contract bb_init
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 144
+    stack_net 0
+end
+contract bb_push_u8
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+contract bb_push_u16
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+contract bb_push_u32
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+contract bb_push_u64
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+contract strtab_add
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+    stack_max 0
+    stack_net 0
+end
+contract strtab_add_dot
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract push_sym
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 32
+    stack_net 0
+end
+contract out_align
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+contract meta_to_info
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+if_arch aarch64
+    contract write_object
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x6..x8, x11..x15, flags
+        stack_max 640
+        stack_net 0
+    end
+elseif_arch x86
+    contract write_object
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 640
+        stack_net 0
+    end
+end
+
 align 4
-// bb_init(x0=bb*, x1=cap)
+// bb_init(bb*, cap)
 bb_init:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, x1
-    mov x0, x1
-    bl sys.alloc
-    str x0,  [x19, BB_PTR]
-    str xzr, [x19, BB_LEN]
-    str x20, [x19, BB_CAP]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let bb_in @ abi.arg0, cap_in @ abi.arg1
+        let bb @ abi.s0, cap @ abi.s1
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        let zero @ abi.arg2
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            bb = bb_in
+            cap = cap_in
+            a0 = cap
+            invoke sys.alloc
+            mem64[bb + BB_PTR] = r0
+            zero = 0
+            mem64[bb + BB_LEN] = zero
+            mem64[bb + BB_CAP] = cap
+        end
+        ret
+    end
 
-// bb_push_u8(x0=bb*, x1=val)
+// bb_push_u8(bb*, val)
 bb_push_u8:
-    ldr x2, [x0, BB_PTR]
-    ldr x3, [x0, BB_LEN]
-    strb w1, [x2, x3]
-    add x3, x3, 1
-    str x3, [x0, BB_LEN]
-    ret
+    do portable
+        let bb @ abi.arg0, val @ abi.arg1
+        let ptr @ abi.arg2, len @ abi.arg3
+        ptr = mem64[bb + BB_PTR]
+        len = mem64[bb + BB_LEN]
+        mem8[ptr + len] = val:32
+        len += 1
+        mem64[bb + BB_LEN] = len
+        ret
+    end
 
-// bb_push_u16(x0=bb*, x1=val)
+// bb_push_u16(bb*, val)
 bb_push_u16:
-    ldr x2, [x0, BB_PTR]
-    ldr x3, [x0, BB_LEN]
-    strb w1, [x2, x3]
-    lsr x4, x1, 8
-    add x5, x3, 1
-    strb w4, [x2, x5]
-    add x3, x3, 2
-    str x3, [x0, BB_LEN]
-    ret
+    do portable
+        let bb @ abi.arg0, val @ abi.arg1
+        let ptr @ abi.arg2, len @ abi.arg3
+        ptr = mem64[bb + BB_PTR]
+        len = mem64[bb + BB_LEN]
+        mem8[ptr + len] = val:32
+        val >>= 8
+        len += 1
+        mem8[ptr + len] = val:32
+        len += 1
+        mem64[bb + BB_LEN] = len
+        ret
+    end
 
-// bb_push_u32(x0=bb*, x1=val)
+// bb_push_u32(bb*, val)
 bb_push_u32:
-    ldr x2, [x0, BB_PTR]
-    ldr x3, [x0, BB_LEN]
-    mov x4, 0
-.b32_l:
-    cmp x4, 4
-    b.ge .b32_d
-    add x5, x3, x4
-    strb w1, [x2, x5]
-    lsr x1, x1, 8
-    add x4, x4, 1
-    b .b32_l
-.b32_d:
-    add x3, x3, 4
-    str x3, [x0, BB_LEN]
-    ret
+    do portable
+        let bb @ abi.arg0, val @ abi.arg1
+        let ptr @ abi.arg2, len @ abi.arg3, cnt @ abi.arg4
+        ptr = mem64[bb + BB_PTR]
+        len = mem64[bb + BB_LEN]
+        cnt = 4
+        repeat
+            mem8[ptr + len] = val:32
+            val >>= 8
+            len += 1
+            cnt -= 1
+        until cnt == 0
+        mem64[bb + BB_LEN] = len
+        ret
+    end
 
-// bb_push_u64(x0=bb*, x1=val)
+// bb_push_u64(bb*, val)
 bb_push_u64:
-    ldr x2, [x0, BB_PTR]
-    ldr x3, [x0, BB_LEN]
-    mov x4, 0
-.b64_l:
-    cmp x4, 8
-    b.ge .b64_d
-    add x5, x3, x4
-    strb w1, [x2, x5]
-    lsr x1, x1, 8
-    add x4, x4, 1
-    b .b64_l
-.b64_d:
-    add x3, x3, 8
-    str x3, [x0, BB_LEN]
-    ret
+    do portable
+        let bb @ abi.arg0, val @ abi.arg1
+        let ptr @ abi.arg2, len @ abi.arg3, cnt @ abi.arg4
+        ptr = mem64[bb + BB_PTR]
+        len = mem64[bb + BB_LEN]
+        cnt = 8
+        repeat
+            mem8[ptr + len] = val:32
+            val >>= 8
+            len += 1
+            cnt -= 1
+        until cnt == 0
+        mem64[bb + BB_LEN] = len
+        ret
+    end
 
-// strtab_add(x0=bb*, x1=cstr) -> x0=offset
+// strtab_add(bb*, cstr) -> offset
 strtab_add:
-    cbz x1, .sa_z
-    ldrb w2, [x1]
-    cbz w2, .sa_z
-    ldr x3, [x0, BB_PTR]
-    ldr x4, [x0, BB_LEN]
-    mov x5, x4                  // start off
-.sa_l:
-    ldrb w2, [x1], 1
-    strb w2, [x3, x4]
-    add x4, x4, 1
-    cbnz w2, .sa_l
-    str x4, [x0, BB_LEN]
-    mov x0, x5
-    ret
-.sa_z:
-    mov x0, 0
-    ret
+    do portable
+        let bb @ abi.arg0, str_p @ abi.arg1
+        let bv @ abi.arg2, ptr @ abi.arg3, len @ abi.arg4, start @ abi.arg5
+        let res @ abi.ret0
+        assert_distinct res, start
+        if str_p == 0 then
+            res = 0
+            ret
+        end
+        bv:32 = mem8[str_p]
+        if bv:32 == 0 then
+            res = 0
+            ret
+        end
+        ptr = mem64[bb + BB_PTR]
+        len = mem64[bb + BB_LEN]
+        start = len
+        repeat
+            bv:32 = mem8[str_p]
+            str_p += 1
+            mem8[ptr + len] = bv:32
+            len += 1
+        until bv:32 == 0
+        mem64[bb + BB_LEN] = len
+        res = start
+        ret
+    end
 
-// strtab_add_dot(x0=bb*, x1=prefix_cstr, x2=name_cstr) -> x0=offset
-// Appends prefix_cstr (if name doesn't already start with '.') followed by name_cstr + NUL
+// strtab_add_dot(bb*, prefix_cstr, name_cstr) -> offset
 strtab_add_dot:
-    ldr x3, [x0, BB_PTR]
-    ldr x4, [x0, BB_LEN]
-    mov x5, x4                  // start off
-    // Copy prefix_cstr
-.sad_p:
-    ldrb w6, [x1], 1
-    cbz w6, .sad_n
-    strb w6, [x3, x4]
-    add x4, x4, 1
-    b .sad_p
-.sad_n:
-    ldrb w6, [x2], 1
-    strb w6, [x3, x4]
-    add x4, x4, 1
-    cbnz w6, .sad_n
-    str x4, [x0, BB_LEN]
-    mov x0, x5
-    ret
+    do portable
+        let bb @ abi.arg0, pfx @ abi.arg1, name @ abi.arg2
+        let ptr @ abi.arg3, len @ abi.arg4, start @ abi.arg5
+        let bv @ abi.t0
+        let res @ abi.ret0
+        assert_distinct res, start
+        ptr = mem64[bb + BB_PTR]
+        len = mem64[bb + BB_LEN]
+        start = len
+        bv:32 = mem8[pfx]
+        while bv:32 ~= 0 do
+            mem8[ptr + len] = bv:32
+            len += 1
+            pfx += 1
+            bv:32 = mem8[pfx]
+        end
+        repeat
+            bv:32 = mem8[name]
+            name += 1
+            mem8[ptr + len] = bv:32
+            len += 1
+        until bv:32 == 0
+        mem64[bb + BB_LEN] = len
+        res = start
+        ret
+    end
 
-// push_sym(x0=bb*, x1=st_name, x2=st_info, x3=st_other, x4=st_shndx, x5=st_value, x6=st_size)
+// push_sym(bb*, PushSymArgs*)
 push_sym:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    mov x20, x3
-    mov x21, x4
-    mov x22, x5
-    str x6, [sp, -16]!
-    str x2, [sp, 8]
-    bl bb_push_u32              // st_name
-    mov x0, x19
-    ldr x1, [sp, 8]
-    bl bb_push_u8               // st_info
-    mov x0, x19
-    mov x1, x20
-    bl bb_push_u8               // st_other
-    mov x0, x19
-    mov x1, x21
-    bl bb_push_u16              // st_shndx
-    mov x0, x19
-    mov x1, x22
-    bl bb_push_u64              // st_value
-    mov x0, x19
-    ldr x1, [sp], 16
-    bl bb_push_u64              // st_size
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let bb_in @ abi.arg0, args_in @ abi.arg1
+        let bb @ abi.s0, args @ abi.s1
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            bb = bb_in
+            args = args_in
+            a0 = bb
+            a1 = mem64[args + PSA_NAME]
+            invoke bb_push_u32
+            a0 = bb
+            a1 = mem64[args + PSA_INFO]
+            invoke bb_push_u8
+            a0 = bb
+            a1 = mem64[args + PSA_OTHER]
+            invoke bb_push_u8
+            a0 = bb
+            a1 = mem64[args + PSA_SHNDX]
+            invoke bb_push_u16
+            a0 = bb
+            a1 = mem64[args + PSA_VALUE]
+            invoke bb_push_u64
+            a0 = bb
+            a1 = mem64[args + PSA_SIZE]
+            invoke bb_push_u64
+        end
+        ret
+    end
 
-// out_align(x0=align)
+// out_align(align)
 out_align:
-    stp x29, x30, [sp, -16]!
-    cmp x0, 1
-    b.le .oa_d
-    ldr x1, [x28, kyogre.ST_OUT_LEN]
-    sub x2, x0, 1
-    and x3, x1, x2
-    cbz x3, .oa_d
-    sub x1, x0, x3
-    mov x0, 0
-    bl sys.out_fill
-.oa_d:
-    ldp x29, x30, [sp], 16
-    ret
+    do portable
+        let aln @ abi.arg0
+        let out_len @ abi.arg1, mask @ abi.arg2, rem @ abi.arg3
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        frame save abi.lr, align 16
+            if aln >s 1 then
+                out_len = mem64[state + kyogre.ST_OUT_LEN]
+                mask = aln
+                mask -= 1
+                rem = out_len
+                rem &= mask
+                if rem ~= 0 then
+                    a1 = aln
+                    a1 -= rem
+                    a0 = 0
+                    invoke sys.out_fill
+                end
+            end
+        end
+        ret
+    end
 
-// meta_to_info(x0=obj_meta, x1=force_local) -> x0=st_info, x1=st_other
+// meta_to_info(obj_meta, force_local) -> (st_info, st_other)
 meta_to_info:
-    // obj_meta: bit0=exported, bits1..2=bind, bit3=vis, bits4..5=sym_type
-    lsr x2, x0, 4
-    and x2, x2, 3               // sym_type (0=NOTYPE,1=OBJECT,2=FUNC matches ELF STT_*!)
-    mov x3, STB_LOCAL
-    cbnz x1, .mti_v
-    lsr x3, x0, 1
-    and x3, x3, 3               // bind (0=LOCAL,1=GLOBAL,2=WEAK matches ELF STB_*!)
-.mti_v:
-    lsl x4, x3, 4
-    orr x4, x4, x2              // st_info
-    mov x5, STV_DEFAULT
-    cbnz x1, .mti_ret
-    tbz x0, 3, .mti_ret
-    mov x5, STV_HIDDEN
-.mti_ret:
-    mov x0, x4
-    mov x1, x5
-    ret
+    do portable
+        let meta @ abi.arg0, force_local @ abi.arg1
+        let sym_type @ abi.arg2, bind @ abi.arg3
+        let info @ abi.t0, other @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        assert_distinct r0, other
+        assert_distinct r0, r1
+        // obj_meta: bit0=exported, bits1..2=bind, bit3=vis, bits4..5=sym_type
+        sym_type = meta
+        sym_type >>= 4
+        sym_type &= 3
+        bind = STB_LOCAL
+        if force_local == 0 then
+            bind = meta
+            bind >>= 1
+            bind &= 3
+        end
+        info = bind
+        info <<= 4
+        info |= sym_type
+        other = STV_DEFAULT
+        if force_local == 0 then
+            bind = meta
+            bind &= 8
+            if bind ~= 0 then
+                other = STV_HIDDEN
+            end
+        end
+        r0 = info
+        r1 = other
+        ret
+    end
 
-// ---- Main Serializer: write_object() -> x0=ok(1/0) (writes ELF64 ET_REL into ST_OUT_BUF) ----
+// ---- Main Serializer: write_object() -> ok(1/0) (writes ELF64 ET_REL into ST_OUT_BUF) ----
 write_object:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    // Local frame (144 bytes):
-    //   +0..23   : shstrtab (BB)
-    //   +24..47  : strtab   (BB)
-    //   +48..71  : symtab   (BB)
-    //   +72      : secs_ptr (up to 512 sections * 96 = 49152)
-    //   +80      : sec_len
-    //   +88      : reg_to_shndx (u64[REG_MAX])
-    //   +96      : reg_sec_sym  (u64[REG_MAX])
-    //   +104     : sym_to_elf   (u64[sym_len+1])
-    //   +112     : symtab_shndx
-    //   +120     : sym_count
-    //   +128     : first_nonlocal
-    sub sp, sp, 144
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let t3 @ abi.arg3, t4 @ abi.arg4, t5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let sv0 @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(shstr_ptr: u64, shstr_len: u64, shstr_cap: u64, str_ptr: u64, str_len: u64, str_cap: u64, sym_ptr: u64, sym_len: u64, sym_cap: u64, secs_ptr: u64, sec_len: u64, reg_to_shndx: u64, reg_sec_sym: u64, sym_to_elf: u64, symtab_shndx: u64, sym_count: u64, first_nonlocal: u64, reg_len: u64, total_syms: u64, ok: u64, cur_ri: u64, cur_shndx: u64, cur_val: u64, cur_sz: u64, cur_rbuf: u64, cur_roff: u64, cur_rlen: u64, cur_rel: u64, psa_name: u64, psa_info: u64, psa_other: u64, psa_shndx: u64, psa_value: u64, psa_size: u64, ela_secs: u64, ela_sec_len: u64, ela_r2s: u64, ela_reg_len: u64, ela_shstr: u64, ela_shoff: u64, ela_totlen: u64), align 16
+            t0 = 1
+            mem64[stack + frame.ok] = t0
 
-    add x0, sp, 0
-    mov x1, 65536
-    bl bb_init
-    add x0, sp, 24
-    mov x1, 262144
-    bl bb_init
-    add x0, sp, 48
-    mov x1, 524288
-    bl bb_init
-    // Leading NUL byte in shstrtab and strtab
-    add x0, sp, 0
-    mov x1, 0
-    bl bb_push_u8
-    add x0, sp, 24
-    mov x1, 0
-    bl bb_push_u8
+            addr_stack @a0, frame.shstr_ptr
+            movi @a1, 65536
+            invoke bb_init
+            addr_stack @a0, frame.str_ptr
+            movi @a1, 262144
+            invoke bb_init
+            addr_stack @a0, frame.sym_ptr
+            movi @a1, 524288
+            invoke bb_init
 
-    // Allocate secs array (512 * 96)
-    mov x0, 512 * ES_STRUCT_SIZE
-    bl sys.alloc
-    str x0, [sp, 72]
-    mov x1, 1                   // sec 0 = SHT_NULL (already zeroed by sys.alloc)
-    str x1, [sp, 80]
+            // Leading NUL byte in shstrtab and strtab
+            addr_stack @a0, frame.shstr_ptr
+            a1 = 0
+            invoke bb_push_u8
+            addr_stack @a0, frame.str_ptr
+            a1 = 0
+            invoke bb_push_u8
 
-    // Allocate index maps
-    ldr x19, [x28, kyogre.ST_REG_LEN]
-    add x0, x19, 1
-    lsl x0, x0, 3
-    bl sys.alloc
-    str x0, [sp, 88]            // reg_to_shndx
-    mov x1, 0
-    mov x2, -1
-.init_r2s:
-    cmp x1, x19
-    b.ge .init_r2s_d
-    str x2, [x0, x1, lsl 3]
-    add x1, x1, 1
-    b .init_r2s
-.init_r2s_d:
-    add x0, x19, 1
-    lsl x0, x0, 3
-    bl sys.alloc
-    str x0, [sp, 96]            // reg_sec_sym
+            // Allocate secs array (512 * 96)
+            movi @a0, 512 * ES_STRUCT_SIZE
+            invoke sys.alloc
+            mem64[stack + frame.secs_ptr] = r0
+            t0 = 1                      // sec 0 = SHT_NULL (already zeroed by sys.alloc)
+            mem64[stack + frame.sec_len] = t0
 
-    ldr x20, [x28, kyogre.ST_SYM_LEN]
-    add x0, x20, 1
-    lsl x0, x0, 3
-    bl sys.alloc
-    str x0, [sp, 104]           // sym_to_elf
+            // Allocate index maps
+            sv0 = mem64[state + kyogre.ST_REG_LEN]
+            mem64[stack + frame.reg_len] = sv0
+            a0 = sv0
+            a0 += 1
+            a0 <<= 3
+            invoke sys.alloc
+            mem64[stack + frame.reg_to_shndx] = r0
+            t0 = 0
+            t1 = -1
+            while t0 <s sv0 do
+                mem64[r0 + t0 * 8] = t1
+                t0 += 1
+            end
 
-    // ==== 1. User emitted regions -> ELF sections ====
-    mov x21, 0                  // ri
-.rsec_loop:
-    cmp x21, x19
-    b.ge .rsec_done
-    mov x0, x21
-    bl core.reg_ptr
-    mov x22, x0                 // RegRec*
-    ldr x4, [x22, kyogre.RG_EMITTED]
-    cbz x4, .rsec_nx
+            a0 = sv0
+            a0 += 1
+            a0 <<= 3
+            invoke sys.alloc
+            mem64[stack + frame.reg_sec_sym] = r0
 
-    // Section name: r->name if starts with '.', else "." + r->name
-    ldr x2, [x22, kyogre.RG_NAME]
-    ldrb w5, [x2]
-    cmp w5, '.'
-    b.eq .rsec_raw_nm
-    add x0, sp, 0
-    adr x1, s_dot
-    bl strtab_add_dot
-    b .rsec_got_nm
-.rsec_raw_nm:
-    add x0, sp, 0
-    mov x1, x2
-    bl strtab_add
-.rsec_got_nm:
-    mov x23, x0                 // sh_name
+            sv1 = mem64[state + kyogre.ST_SYM_LEN]
+            mem64[stack + frame.total_syms] = sv1
+            a0 = sv1
+            a0 += 1
+            a0 <<= 3
+            invoke sys.alloc
+            mem64[stack + frame.sym_to_elf] = r0
 
-    // Map explicit region attributes -> sh_flags (never infer from names!)
-    ldr x5, [x22, kyogre.RG_ATTRS]
-    mov x24, 0
-    tbz x5, 1, .rf_a            // REG_ATTR_WRITE = 2 (bit 1)
-    orr x24, x24, SHF_WRITE
-.rf_a:
-    tbz x5, 0, .rf_x            // REG_ATTR_ALLOC = 1 (bit 0)
-    orr x24, x24, SHF_ALLOC
-.rf_x:
-    tbz x5, 2, .rf_nb           // REG_ATTR_EXEC  = 4 (bit 2)
-    orr x24, x24, SHF_EXECINSTR
-.rf_nb:
-    mov x25, SHT_PROGBITS
-    mov x6, SHT_NOBITS
-    tst x5, kyogre.REG_ATTR_NOBITS
-    csel x25, x6, x25, ne
+            // ==== 1. User emitted regions -> ELF sections ====
+            sv2 = 0                      // ri
+            while sv2 <s sv0 do
+                a0 = sv2
+                invoke core.reg_ptr
+                sv3 = r0                 // RegRec*
+                t0 = mem64[sv3 + kyogre.RG_EMITTED]
+                if t0 ~= 0 then
+                    // Section name: r->name if starts with '.', else "." + r->name
+                    a2 = mem64[sv3 + kyogre.RG_NAME]
+                    t0:32 = mem8[a2]
+                    if t0:32 == '.' then
+                        addr_stack @a0, frame.shstr_ptr
+                        a1 = a2
+                        invoke strtab_add
+                    else
+                        addr_stack @a0, frame.shstr_ptr
+                        addr.near @a1, s_dot
+                        invoke strtab_add_dot
+                    end
+                    sv4 = r0             // sh_name
 
-    // Append ElfSec
-    ldr x26, [sp, 80]           // shndx = sec_len
-    add x7, x26, 1
-    str x7, [sp, 80]
-    ldr x7, [sp, 88]
-    str x26, [x7, x21, lsl 3]   // reg_to_shndx[ri] = shndx
+                    // Map explicit region attributes -> sh_flags (never infer from names!)
+                    t0 = mem64[sv3 + kyogre.RG_ATTRS]
+                    t1 = 0              // sh_flags
+                    t3 = t0
+                    t3 &= 2             // REG_ATTR_WRITE = 2
+                    if t3 ~= 0 then
+                        t1 |= SHF_WRITE
+                    end
+                    t3 = t0
+                    t3 &= 1             // REG_ATTR_ALLOC = 1
+                    if t3 ~= 0 then
+                        t1 |= SHF_ALLOC
+                    end
+                    t3 = t0
+                    t3 &= 4             // REG_ATTR_EXEC = 4
+                    if t3 ~= 0 then
+                        t1 |= SHF_EXECINSTR
+                    end
+                    t4 = SHT_PROGBITS
+                    t3 = t0
+                    t3 &= kyogre.REG_ATTR_NOBITS
+                    if t3 ~= 0 then
+                        t4 = SHT_NOBITS
+                    end
 
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x7, x26, x8, x7        // &secs[shndx]
-    str x23, [x7, ES_NAME]
-    str x25, [x7, ES_TYPE]
-    str x24, [x7, ES_FLAGS]
-    ldr x8, [x22, kyogre.RG_DATA_LEN]
-    str x8,  [x7, ES_SIZE_B]
-    ldr x8, [x22, kyogre.RG_ALIGN]
-    mov x9, 1
-    cmp x8, 0
-    csel x8, x9, x8, eq
-    str x8,  [x7, ES_ALIGN]
-    ldr x8, [x22, kyogre.RG_DATA_BUF]
-    str x8,  [x7, ES_DATA]
-    ldr x8, [x22, kyogre.RG_DATA_LEN]
-    str x8,  [x7, ES_DLEN]
-.rsec_nx:
-    add x21, x21, 1
-    b .rsec_loop
+                    // Append ElfSec
+                    t5 = mem64[stack + frame.sec_len]
+                    t3 = t5
+                    t3 += 1
+                    mem64[stack + frame.sec_len] = t3
+                    t3 = mem64[stack + frame.reg_to_shndx]
+                    mem64[t3 + sv2 * 8] = t5
 
-.rsec_done:
-    // ==== 2. .note.GNU-stack ====
-    add x0, sp, 0
-    adr x1, s_gnu_stack
-    bl strtab_add
-    ldr x26, [sp, 80]
-    add x7, x26, 1
-    str x7, [sp, 80]
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x7, x26, x8, x7
-    str x0,  [x7, ES_NAME]
-    mov x8, SHT_PROGBITS
-    str x8,  [x7, ES_TYPE]
-    mov x8, 1
-    str x8,  [x7, ES_ALIGN]
+                    t3 = t5
+                    t0 = ES_STRUCT_SIZE
+                    t3 *= t0
+                    t0 = mem64[stack + frame.secs_ptr]
+                    t3 += t0            // &secs[shndx]
+                    mem64[t3 + ES_NAME] = sv4
+                    mem64[t3 + ES_TYPE] = t4
+                    mem64[t3 + ES_FLAGS] = t1
+                    t0 = mem64[sv3 + kyogre.RG_DATA_LEN]
+                    mem64[t3 + ES_SIZE_B] = t0
+                    mem64[t3 + ES_DLEN] = t0
+                    t0 = mem64[sv3 + kyogre.RG_ALIGN]
+                    if t0 == 0 then
+                        t0 = 1
+                    end
+                    mem64[t3 + ES_ALIGN] = t0
+                    t0 = mem64[sv3 + kyogre.RG_DATA_BUF]
+                    mem64[t3 + ES_DATA] = t0
+                end
+                sv2 += 1
+            end
 
-    // ==== 3. Build .symtab ====
-    // Symbol 0: STN_UNDEF
-    add x0, sp, 48
-    mov x1, 0
-    mov x2, 0
-    mov x3, 0
-    mov x4, 0
-    mov x5, 0
-    mov x6, 0
-    bl push_sym
-    mov x26, 1                  // sym_count = 1
+            // ==== 2. .note.GNU-stack ====
+            addr_stack @a0, frame.shstr_ptr
+            addr.near @a1, s_gnu_stack
+            invoke strtab_add
+            t5 = mem64[stack + frame.sec_len]
+            t3 = t5
+            t3 += 1
+            mem64[stack + frame.sec_len] = t3
+            t3 = t5
+            t0 = ES_STRUCT_SIZE
+            t3 *= t0
+            t0 = mem64[stack + frame.secs_ptr]
+            t3 += t0
+            mem64[t3 + ES_NAME] = r0
+            t0 = SHT_PROGBITS
+            mem64[t3 + ES_TYPE] = t0
+            t0 = 1
+            mem64[t3 + ES_ALIGN] = t0
 
-    // Local STT_SECTION symbols for each emitted region
-    mov x21, 0
-.ssec_loop:
-    cmp x21, x19
-    b.ge .ssec_done
-    ldr x7, [sp, 88]
-    ldr x22, [x7, x21, lsl 3]   // shndx
-    cmp x22, 0
-    b.lt .ssec_nx
-    ldr x7, [sp, 96]
-    str x26, [x7, x21, lsl 3]   // reg_sec_sym[ri] = sym_count
-    add x26, x26, 1
-    add x0, sp, 48
-    mov x1, 0
-    mov x2, (STB_LOCAL << 4) | STT_SECTION
-    mov x3, STV_DEFAULT
-    mov x4, x22
-    mov x5, 0
-    mov x6, 0
-    bl push_sym
-.ssec_nx:
-    add x21, x21, 1
-    b .ssec_loop
+            // ==== 3. Build .symtab ====
+            // Symbol 0: STN_UNDEF
+            t0 = 0
+            mem64[stack + frame.psa_name] = t0
+            mem64[stack + frame.psa_info] = t0
+            mem64[stack + frame.psa_other] = t0
+            mem64[stack + frame.psa_shndx] = t0
+            mem64[stack + frame.psa_value] = t0
+            mem64[stack + frame.psa_size] = t0
+            addr_stack @a0, frame.sym_ptr
+            addr_stack @a1, frame.psa_name
+            invoke push_sym
+            sv4 = 1                      // sym_count = 1
 
-.ssec_done:
-    // Local defined ordinary labels (non-exported SYM_LABEL in emitted regions)
-    mov x21, 0                  // si
-.sloc_loop:
-    cmp x21, x20
-    b.ge .sloc_done
-    mov x0, x21
-    bl core.sym_ptr
-    mov x22, x0
-    ldr x4, [x22, kyogre.SM_KIND]
-    cbnz x4, .sloc_nx           // SYM_LABEL == 0
-    ldr x4, [x22, kyogre.SM_OBJ_META]
-    tbnz x4, 0, .sloc_nx        // exported -> later
-    ldr x5, [x22, kyogre.SM_REG_IDX]
-    cmp x5, 0
-    b.lt .sloc_nx
-    ldr x7, [sp, 88]
-    ldr x23, [x7, x5, lsl 3]    // shndx
-    cmp x23, 0
-    b.lt .sloc_nx
-    add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
-    bl strtab_add
-    mov x24, x0                 // st_name
-    ldr x0, [x22, kyogre.SM_OBJ_META]
-    mov x1, 1                   // force_local
-    bl meta_to_info
-    mov x2, x0
-    mov x3, x1
-    add x0, sp, 48
-    mov x1, x24
-    mov x4, x23
-    ldr x5, [x22, kyogre.SM_ADDR]
-    ldr x6, [x22, kyogre.SM_SYM_SIZE]
-    bl push_sym
-    ldr x7, [sp, 104]
-    str x26, [x7, x21, lsl 3]
-    add x26, x26, 1
-.sloc_nx:
-    add x21, x21, 1
-    b .sloc_loop
+            // Local STT_SECTION symbols for each emitted region
+            sv2 = 0
+            while sv2 <s sv0 do
+                t3 = mem64[stack + frame.reg_to_shndx]
+                t4 = mem64[t3 + sv2 * 8] // shndx
+                if t4 >=s 0 then
+                    t3 = mem64[stack + frame.reg_sec_sym]
+                    mem64[t3 + sv2 * 8] = sv4
+                    sv4 += 1
+                    t0 = 0
+                    mem64[stack + frame.psa_name] = t0
+                    t1 = (STB_LOCAL << 4) | STT_SECTION
+                    mem64[stack + frame.psa_info] = t1
+                    t1 = STV_DEFAULT
+                    mem64[stack + frame.psa_other] = t1
+                    mem64[stack + frame.psa_shndx] = t4
+                    mem64[stack + frame.psa_value] = t0
+                    mem64[stack + frame.psa_size] = t0
+                    addr_stack @a0, frame.sym_ptr
+                    addr_stack @a1, frame.psa_name
+                    invoke push_sym
+                end
+                sv2 += 1
+            end
 
-.sloc_done:
-    str x26, [sp, 128]          // first_nonlocal
+            // Local defined ordinary labels (non-exported SYM_LABEL in emitted regions)
+            sv2 = 0                      // si
+            while sv2 <s sv1 do
+                a0 = sv2
+                invoke core.sym_ptr
+                sv3 = r0                 // Symbol*
+                t0 = mem64[sv3 + kyogre.SM_KIND]
+                if t0 == 0 then         // SYM_LABEL == 0
+                    t0 = mem64[sv3 + kyogre.SM_OBJ_META]
+                    t0 &= 1
+                    if t0 == 0 then     // non-exported
+                        t0 = mem64[sv3 + kyogre.SM_REG_IDX]
+                        if t0 >=s 0 then
+                            t3 = mem64[stack + frame.reg_to_shndx]
+                            t4 = mem64[t3 + t0 * 8]
+                            if t4 >=s 0 then
+                                mem64[stack + frame.cur_shndx] = t4
+                                addr_stack @a0, frame.str_ptr
+                                a1 = mem64[sv3 + kyogre.SM_NAME]
+                                invoke strtab_add
+                                mem64[stack + frame.psa_name] = r0
+                                a0 = mem64[sv3 + kyogre.SM_OBJ_META]
+                                a1 = 1  // force_local
+                                invoke meta_to_info
+                                mem64[stack + frame.psa_info] = r0
+                                mem64[stack + frame.psa_other] = r1
+                                t4 = mem64[stack + frame.cur_shndx]
+                                mem64[stack + frame.psa_shndx] = t4
+                                t0 = mem64[sv3 + kyogre.SM_ADDR]
+                                mem64[stack + frame.psa_value] = t0
+                                t0 = mem64[sv3 + kyogre.SM_SYM_SIZE]
+                                mem64[stack + frame.psa_size] = t0
+                                addr_stack @a0, frame.sym_ptr
+                                addr_stack @a1, frame.psa_name
+                                invoke push_sym
+                                t3 = mem64[stack + frame.sym_to_elf]
+                                mem64[t3 + sv2 * 8] = sv4
+                                sv4 += 1
+                            end
+                        end
+                    end
+                end
+                sv2 += 1
+            end
 
-    // Exported defined symbols (SYM_LABEL, SYM_CONST, or SYM_ALIAS)
-    mov x21, 0
-.sexp_loop:
-    cmp x21, x20
-    b.ge .sexp_done
-    mov x0, x21
-    bl core.sym_ptr
-    mov x22, x0
-    ldr x4, [x22, kyogre.SM_OBJ_META]
-    tbz x4, 0, .sexp_nx
-    ldr x5, [x22, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_ALIAS
-    b.eq .sexp_alias
-    cbz x5, .sexp_lbl           // SYM_LABEL == 0
-    cmp x5, kyogre.SYM_CONST
-    b.ne .sexp_nx
-    // Exported SYM_CONST -> SHN_ABS
-    add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
-    bl strtab_add
-    mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
-    mov x1, 0
-    bl meta_to_info
-    mov x2, x0
-    mov x3, x1
-    add x0, sp, 48
-    mov x1, x24
-    mov x4, SHN_ABS
-    ldr x5, [x22, kyogre.SM_CACHE_LO]
-    mov x6, 0
-    bl push_sym
-    ldr x7, [sp, 104]
-    str x26, [x7, x21, lsl 3]
-    add x26, x26, 1
-    b .sexp_nx
-.sexp_alias:
-    // Exported SYM_ALIAS -> emit section-relative symbol using alias name/meta and canonical target's section/offset/size
-    mov x0, x21
-    bl core.resolve_alias_sym
-    cmp x0, 0
-    b.lt .sexp_nx
-    bl core.sym_ptr
-    mov x25, x0                 // target Symbol*
-    ldr x5, [x25, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_CONST
-    b.eq .sexp_alias_const
-    cbnz x5, .sexp_nx           // must resolve to SYM_LABEL
-    ldr x5, [x25, kyogre.SM_REG_IDX]
-    cmp x5, 0
-    b.lt .sexp_nx
-    ldr x7, [sp, 88]
-    ldr x23, [x7, x5, lsl 3]
-    cmp x23, 0
-    b.lt .sexp_nx
-    add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
-    bl strtab_add
-    mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
-    mov x1, 0
-    bl meta_to_info
-    mov x2, x0
-    mov x3, x1
-    add x0, sp, 48
-    mov x1, x24
-    mov x4, x23
-    ldr x5, [x25, kyogre.SM_ADDR]
-    ldr x6, [x25, kyogre.SM_SYM_SIZE]
-    bl push_sym
-    ldr x7, [sp, 104]
-    str x26, [x7, x21, lsl 3]
-    add x26, x26, 1
-    b .sexp_nx
-.sexp_alias_const:
-    add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
-    bl strtab_add
-    mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
-    mov x1, 0
-    bl meta_to_info
-    mov x2, x0
-    mov x3, x1
-    add x0, sp, 48
-    mov x1, x24
-    mov x4, SHN_ABS
-    ldr x5, [x25, kyogre.SM_CACHE_LO]
-    mov x6, 0
-    bl push_sym
-    ldr x7, [sp, 104]
-    str x26, [x7, x21, lsl 3]
-    add x26, x26, 1
-    b .sexp_nx
-.sexp_lbl:
-    ldr x5, [x22, kyogre.SM_REG_IDX]
-    cmp x5, 0
-    b.lt .sexp_nx
-    ldr x7, [sp, 88]
-    ldr x23, [x7, x5, lsl 3]
-    cmp x23, 0
-    b.lt .sexp_nx
-    add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
-    bl strtab_add
-    mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
-    mov x1, 0
-    bl meta_to_info
-    mov x2, x0
-    mov x3, x1
-    add x0, sp, 48
-    mov x1, x24
-    mov x4, x23
-    ldr x5, [x22, kyogre.SM_ADDR]
-    ldr x6, [x22, kyogre.SM_SYM_SIZE]
-    bl push_sym
-    ldr x7, [sp, 104]
-    str x26, [x7, x21, lsl 3]
-    add x26, x26, 1
-.sexp_nx:
-    add x21, x21, 1
-    b .sexp_loop
+            mem64[stack + frame.first_nonlocal] = sv4
 
-.sexp_done:
-    // External undefined symbols (SYM_EXTERN)
-    mov x21, 0
-.sext_loop:
-    cmp x21, x20
-    b.ge .sext_done
-    mov x0, x21
-    bl core.sym_ptr
-    mov x22, x0
-    ldr x4, [x22, kyogre.SM_KIND]
-    cmp x4, kyogre.SYM_EXTERN
-    b.ne .sext_nx
-    add x0, sp, 24
-    ldr x1, [x22, kyogre.SM_NAME]
-    bl strtab_add
-    mov x24, x0
-    ldr x0, [x22, kyogre.SM_OBJ_META]
-    mov x1, 0
-    bl meta_to_info
-    mov x2, x0
-    add x0, sp, 48
-    mov x1, x24
-    mov x3, STV_DEFAULT
-    mov x4, SHN_UNDEF
-    mov x5, 0
-    mov x6, 0
-    bl push_sym
-    ldr x7, [sp, 104]
-    str x26, [x7, x21, lsl 3]
-    add x26, x26, 1
-.sext_nx:
-    add x21, x21, 1
-    b .sext_loop
+            // Exported defined symbols (SYM_LABEL, SYM_CONST, or SYM_ALIAS)
+            sv2 = 0
+            while sv2 <s sv1 do
+                a0 = sv2
+                invoke core.sym_ptr
+                sv3 = r0                 // Symbol*
+                t0 = mem64[sv3 + kyogre.SM_OBJ_META]
+                t0 &= 1
+                if t0 ~= 0 then
+                    t1 = 0              // do_emit = 0
+                    t0 = mem64[sv3 + kyogre.SM_KIND]
+                    if t0 == kyogre.SYM_CONST then
+                        t4 = SHN_ABS
+                        mem64[stack + frame.cur_shndx] = t4
+                        t4 = mem64[sv3 + kyogre.SM_CACHE_LO]
+                        mem64[stack + frame.cur_val] = t4
+                        t4 = 0
+                        mem64[stack + frame.cur_sz] = t4
+                        t1 = 1
+                    else
+                        if t0 == 0 then // SYM_LABEL == 0
+                            t4 = mem64[sv3 + kyogre.SM_REG_IDX]
+                            if t4 >=s 0 then
+                                t3 = mem64[stack + frame.reg_to_shndx]
+                                t5 = mem64[t3 + t4 * 8]
+                                if t5 >=s 0 then
+                                    mem64[stack + frame.cur_shndx] = t5
+                                    t4 = mem64[sv3 + kyogre.SM_ADDR]
+                                    mem64[stack + frame.cur_val] = t4
+                                    t4 = mem64[sv3 + kyogre.SM_SYM_SIZE]
+                                    mem64[stack + frame.cur_sz] = t4
+                                    t1 = 1
+                                end
+                            end
+                        else
+                            if t0 == kyogre.SYM_ALIAS then
+                                a0 = sv2
+                                invoke core.resolve_alias_sym
+                                t0 = r0
+                                t1 = 0
+                                if t0 >=s 0 then
+                                    a0 = t0
+                                    invoke core.sym_ptr
+                                    t3 = r0 // target Symbol*
+                                    t1 = 0
+                                    t0 = mem64[t3 + kyogre.SM_KIND]
+                                    if t0 == kyogre.SYM_CONST then
+                                        t4 = SHN_ABS
+                                        mem64[stack + frame.cur_shndx] = t4
+                                        t4 = mem64[t3 + kyogre.SM_CACHE_LO]
+                                        mem64[stack + frame.cur_val] = t4
+                                        t4 = 0
+                                        mem64[stack + frame.cur_sz] = t4
+                                        t1 = 1
+                                    else
+                                        if t0 == 0 then
+                                            t4 = mem64[t3 + kyogre.SM_REG_IDX]
+                                            if t4 >=s 0 then
+                                                t5 = mem64[stack + frame.reg_to_shndx]
+                                                t5 = mem64[t5 + t4 * 8]
+                                                if t5 >=s 0 then
+                                                    mem64[stack + frame.cur_shndx] = t5
+                                                    t4 = mem64[t3 + kyogre.SM_ADDR]
+                                                    mem64[stack + frame.cur_val] = t4
+                                                    t4 = mem64[t3 + kyogre.SM_SYM_SIZE]
+                                                    mem64[stack + frame.cur_sz] = t4
+                                                    t1 = 1
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
 
-.sext_done:
-    // Reserve .symtab and .strtab section headers
-    ldr x25, [sp, 80]           // symtab_shndx
-    str x25, [sp, 112]
-    add x26, x25, 1             // strtab_shndx
-    add x7, x25, 2
-    str x7, [sp, 80]
+                    if t1 ~= 0 then
+                        addr_stack @a0, frame.str_ptr
+                        a1 = mem64[sv3 + kyogre.SM_NAME]
+                        invoke strtab_add
+                        mem64[stack + frame.psa_name] = r0
+                        a0 = mem64[sv3 + kyogre.SM_OBJ_META]
+                        a1 = 0
+                        invoke meta_to_info
+                        mem64[stack + frame.psa_info] = r0
+                        mem64[stack + frame.psa_other] = r1
+                        t0 = mem64[stack + frame.cur_shndx]
+                        mem64[stack + frame.psa_shndx] = t0
+                        t0 = mem64[stack + frame.cur_val]
+                        mem64[stack + frame.psa_value] = t0
+                        t0 = mem64[stack + frame.cur_sz]
+                        mem64[stack + frame.psa_size] = t0
+                        addr_stack @a0, frame.sym_ptr
+                        addr_stack @a1, frame.psa_name
+                        invoke push_sym
+                        t3 = mem64[stack + frame.sym_to_elf]
+                        mem64[t3 + sv2 * 8] = sv4
+                        sv4 += 1
+                    end
+                end
+                sv2 += 1
+            end
 
-    add x0, sp, 0
-    adr x1, s_symtab
-    bl strtab_add
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x7, x25, x8, x7
-    str x0,  [x7, ES_NAME]
-    mov x8, SHT_SYMTAB
-    str x8,  [x7, ES_TYPE]
-    ldr x8, [sp, 48 + BB_LEN]
-    str x8,  [x7, ES_SIZE_B]
-    str x8,  [x7, ES_DLEN]
-    ldr x8, [sp, 48 + BB_PTR]
-    str x8,  [x7, ES_DATA]
-    str x26, [x7, ES_LINK]
-    ldr x8, [sp, 128]           // first_nonlocal
-    str x8,  [x7, ES_INFO]
-    mov x8, 8
-    str x8,  [x7, ES_ALIGN]
-    mov x8, 24
-    str x8,  [x7, ES_ENTSIZE]
+            // External undefined symbols (SYM_EXTERN)
+            sv2 = 0
+            while sv2 <s sv1 do
+                a0 = sv2
+                invoke core.sym_ptr
+                sv3 = r0
+                t0 = mem64[sv3 + kyogre.SM_KIND]
+                if t0 == kyogre.SYM_EXTERN then
+                    addr_stack @a0, frame.str_ptr
+                    a1 = mem64[sv3 + kyogre.SM_NAME]
+                    invoke strtab_add
+                    mem64[stack + frame.psa_name] = r0
+                    a0 = mem64[sv3 + kyogre.SM_OBJ_META]
+                    a1 = 0
+                    invoke meta_to_info
+                    mem64[stack + frame.psa_info] = r0
+                    t0 = STV_DEFAULT
+                    mem64[stack + frame.psa_other] = t0
+                    t0 = SHN_UNDEF
+                    mem64[stack + frame.psa_shndx] = t0
+                    t0 = 0
+                    mem64[stack + frame.psa_value] = t0
+                    mem64[stack + frame.psa_size] = t0
+                    addr_stack @a0, frame.sym_ptr
+                    addr_stack @a1, frame.psa_name
+                    invoke push_sym
+                    t3 = mem64[stack + frame.sym_to_elf]
+                    mem64[t3 + sv2 * 8] = sv4
+                    sv4 += 1
+                end
+                sv2 += 1
+            end
 
-    add x0, sp, 0
-    adr x1, s_strtab
-    bl strtab_add
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x7, x26, x8, x7
-    str x0,  [x7, ES_NAME]
-    mov x8, SHT_STRTAB
-    str x8,  [x7, ES_TYPE]
-    ldr x8, [sp, 24 + BB_LEN]
-    str x8,  [x7, ES_SIZE_B]
-    str x8,  [x7, ES_DLEN]
-    ldr x8, [sp, 24 + BB_PTR]
-    str x8,  [x7, ES_DATA]
-    mov x8, 1
-    str x8,  [x7, ES_ALIGN]
+            // Reserve .symtab and .strtab section headers
+            sv2 = mem64[stack + frame.sec_len] // symtab_shndx
+            mem64[stack + frame.symtab_shndx] = sv2
+            sv3 = sv2
+            sv3 += 1                     // strtab_shndx
+            t0 = sv2
+            t0 += 2
+            mem64[stack + frame.sec_len] = t0
 
-    // ==== 4. .rela.<sec> sections ====
-    mov x21, 0                  // ri
-.rel_rloop:
-    cmp x21, x19
-    b.ge .rel_done
-    mov x0, x21
-    bl core.reg_ptr
-    mov x22, x0
-    ldr x4, [x22, kyogre.RG_EMITTED]
-    cbz x4, .rel_rnx
-    ldr x23, [x22, kyogre.RG_RELOC_LEN]
-    cbz x23, .rel_rnx
+            addr_stack @a0, frame.shstr_ptr
+            addr.near @a1, s_symtab
+            invoke strtab_add
+            t3 = sv2
+            t0 = ES_STRUCT_SIZE
+            t3 *= t0
+            t0 = mem64[stack + frame.secs_ptr]
+            t3 += t0
+            mem64[t3 + ES_NAME] = r0
+            t0 = SHT_SYMTAB
+            mem64[t3 + ES_TYPE] = t0
+            t0 = mem64[stack + frame.sym_len]
+            mem64[t3 + ES_SIZE_B] = t0
+            mem64[t3 + ES_DLEN] = t0
+            t0 = mem64[stack + frame.sym_ptr]
+            mem64[t3 + ES_DATA] = t0
+            mem64[t3 + ES_LINK] = sv3
+            t0 = mem64[stack + frame.first_nonlocal]
+            mem64[t3 + ES_INFO] = t0
+            t0 = 8
+            mem64[t3 + ES_ALIGN] = t0
+            t0 = 24
+            mem64[t3 + ES_ENTSIZE] = t0
 
-    // Allocate RELA buffer (reloc_len * 24 bytes)
-    mov x4, 24
-    mul x0, x23, x4
-    bl sys.alloc
-    mov x24, x0                 // rbuf_ptr
-    mov x25, 0                  // rbuf_off
-    mov x26, 0                  // k
-.rel_kloop:
-    cmp x26, x23
-    b.ge .rel_kdone
-    ldr x4, [x22, kyogre.RG_RELOCS]
-    mov x5, kyogre.OR_SIZE
-    madd x27, x26, x5, x4       // ObjReloc*
-    ldr x0, [x27, kyogre.OR_SYM]
-    bl core.sym_ptr
-    mov x6, x0                  // Symbol*
-    ldr x7, [x6, kyogre.SM_KIND]
-    ldr x8, [x6, kyogre.SM_OBJ_META]
-    ldr x9, [x27, kyogre.OR_ADDEND]
-    cmp x7, kyogre.SYM_EXTERN
-    b.eq .rel_direct
-    tbnz x8, 0, .rel_direct     // exported
-    cmp x7, kyogre.SYM_ALIAS
-    b.ne .rel_local
-    ldr x0, [x27, kyogre.OR_SYM]
-    bl core.resolve_alias_sym
-    cmp x0, 0
-    b.lt .rel_err_unpl
-    bl core.sym_ptr
-    mov x6, x0
-.rel_local:
-    // Local symbol -> STT_SECTION + (sym.addr + rel.addend)
-    ldr x10, [x6, kyogre.SM_REG_IDX]
-    cmp x10, 0
-    b.lt .rel_err_unpl
-    ldr x11, [sp, 96]
-    ldr x12, [x11, x10, lsl 3]  // elf_sym = region_sec_sym[ts->region_idx]
-    cbz x12, .rel_err_unpl
-    ldr x13, [x6, kyogre.SM_ADDR]
-    add x9, x9, x13             // adj_addend
-    b .rel_emit
-.rel_direct:
-    ldr x10, [x27, kyogre.OR_SYM]
-    ldr x11, [sp, 104]
-    ldr x12, [x11, x10, lsl 3]  // sym_to_elf[rel->sym_idx]
-.rel_emit:
-    // Write 24-byte Elf64_Rela: r_offset, r_info=(elf_sym<<32)|r_type, r_addend
-    ldr x10, [x27, kyogre.OR_OFFSET]
-    ldr x11, [x27, kyogre.OR_TYPE]
-    orr x11, x11, x12, lsl 32
-    add x13, x24, x25
-    str x10, [x13, 0]
-    str x11, [x13, 8]
-    str x9,  [x13, 16]
-    add x25, x25, 24
-    add x26, x26, 1
-    b .rel_kloop
+            addr_stack @a0, frame.shstr_ptr
+            addr.near @a1, s_strtab
+            invoke strtab_add
+            t3 = sv3
+            t0 = ES_STRUCT_SIZE
+            t3 *= t0
+            t0 = mem64[stack + frame.secs_ptr]
+            t3 += t0
+            mem64[t3 + ES_NAME] = r0
+            t0 = SHT_STRTAB
+            mem64[t3 + ES_TYPE] = t0
+            t0 = mem64[stack + frame.str_len]
+            mem64[t3 + ES_SIZE_B] = t0
+            mem64[t3 + ES_DLEN] = t0
+            t0 = mem64[stack + frame.str_ptr]
+            mem64[t3 + ES_DATA] = t0
+            t0 = 1
+            mem64[t3 + ES_ALIGN] = t0
 
-.rel_err_unpl:
-    ldr x0, [x6, kyogre.SM_FILE]
-    ldr x1, [x6, kyogre.SM_LINE]
-    adr x2, m_unpl_rel
-    bl sys.diag_err
-    mov x0, 0
-    b .ret
+            // ==== 4. .rela.<sec> sections ====
+            sv1 = 0                      // ri
+            while sv1 <s sv0 do
+                t0 = mem64[stack + frame.ok]
+                if t0 == 0 then
+                    sv1 = sv0             // break outer loop on error
+                else
+                    a0 = sv1
+                    invoke core.reg_ptr
+                    sv2 = r0             // RegRec*
+                    t0 = mem64[sv2 + kyogre.RG_EMITTED]
+                    if t0 ~= 0 then
+                        t1 = mem64[sv2 + kyogre.RG_RELOC_LEN]
+                        if t1 ~= 0 then
+                            mem64[stack + frame.cur_rlen] = t1
+                            a0 = t1
+                            t0 = 24
+                            a0 *= t0
+                            invoke sys.alloc
+                            mem64[stack + frame.cur_rbuf] = r0
+                            t0 = 0
+                            mem64[stack + frame.cur_roff] = t0
+                            sv3 = 0      // k
+                            sv4 = mem64[stack + frame.cur_rlen]
+                            while sv3 <s sv4 do
+                                t0 = mem64[sv2 + kyogre.RG_RELOCS]
+                                t1 = kyogre.OR_SIZE
+                                t3 = sv3
+                                t3 *= t1
+                                t3 += t0
+                                mem64[stack + frame.cur_rel] = t3 // ObjReloc*
+                                a0 = mem64[t3 + kyogre.OR_SYM]
+                                invoke core.sym_ptr
+                                t5 = r0 // Symbol*
+                                t3 = mem64[stack + frame.cur_rel]
+                                t0 = mem64[t5 + kyogre.SM_KIND]
+                                t1 = mem64[t5 + kyogre.SM_OBJ_META]
+                                t4 = mem64[t3 + kyogre.OR_ADDEND] // adj_addend
+                                a2 = 0  // is_direct = 0
+                                if t0 == kyogre.SYM_EXTERN then
+                                    a2 = 1
+                                else
+                                    t1 &= 1
+                                    if t1 ~= 0 then
+                                        a2 = 1
+                                    end
+                                end
+                                if a2 ~= 0 then
+                                    t0 = mem64[t3 + kyogre.OR_SYM]
+                                    t1 = mem64[stack + frame.sym_to_elf]
+                                    t1 = mem64[t1 + t0 * 8] // elf_sym
+                                    // Emit 24-byte Elf64_Rela
+                                    t0 = mem64[t3 + kyogre.OR_OFFSET]
+                                    t5 = mem64[t3 + kyogre.OR_TYPE]
+                                    t1 <<= 32
+                                    t5 |= t1
+                                    a0 = mem64[stack + frame.cur_rbuf]
+                                    a1 = mem64[stack + frame.cur_roff]
+                                    a0 += a1
+                                    mem64[a0] = t0
+                                    mem64[a0 + 8] = t5
+                                    mem64[a0 + 16] = t4
+                                    a1 += 24
+                                    mem64[stack + frame.cur_roff] = a1
+                                    sv3 += 1
+                                else
+                                    a2 = 0 // err = 0
+                                    mem64[stack + frame.cur_val] = t4 // save addend across calls
+                                    if t0 == kyogre.SYM_ALIAS then
+                                        mem64[stack + frame.cur_sz] = t5  // save sym* for diag
+                                        a0 = mem64[t3 + kyogre.OR_SYM]
+                                        invoke core.resolve_alias_sym
+                                        t0 = r0
+                                        if t0 <s 0 then
+                                            t5 = mem64[stack + frame.cur_sz]
+                                            a2 = 1
+                                        else
+                                            a0 = t0
+                                            invoke core.sym_ptr
+                                            t5 = r0
+                                            a2 = 0
+                                        end
+                                    end
+                                    if a2 == 0 then
+                                        t0 = mem64[t5 + kyogre.SM_REG_IDX]
+                                        if t0 <s 0 then
+                                            a2 = 1
+                                        else
+                                            t1 = mem64[stack + frame.reg_sec_sym]
+                                            t1 = mem64[t1 + t0 * 8] // elf_sym
+                                            if t1 == 0 then
+                                                a2 = 1
+                                            else
+                                                t4 = mem64[stack + frame.cur_val]
+                                                t0 = mem64[t5 + kyogre.SM_ADDR]
+                                                t4 += t0
+                                                t3 = mem64[stack + frame.cur_rel]
+                                                t0 = mem64[t3 + kyogre.OR_OFFSET]
+                                                t5 = mem64[t3 + kyogre.OR_TYPE]
+                                                t1 <<= 32
+                                                t5 |= t1
+                                                a0 = mem64[stack + frame.cur_rbuf]
+                                                a1 = mem64[stack + frame.cur_roff]
+                                                a0 += a1
+                                                mem64[a0] = t0
+                                                mem64[a0 + 8] = t5
+                                                mem64[a0 + 16] = t4
+                                                a1 += 24
+                                                mem64[stack + frame.cur_roff] = a1
+                                                sv3 += 1
+                                            end
+                                        end
+                                    end
+                                    if a2 ~= 0 then
+                                        a0 = mem64[t5 + kyogre.SM_FILE]
+                                        a1 = mem64[t5 + kyogre.SM_LINE]
+                                        addr.near @a2, m_unpl_rel
+                                        invoke sys.diag_err
+                                        t0 = 0
+                                        mem64[stack + frame.ok] = t0
+                                        sv3 = sv4 // break inner loop
+                                    end
+                                end
+                            end
 
-.rel_kdone:
-    // Section name: ".rela" + name if name[0]=='.', else ".rela." + name
-    ldr x2, [x22, kyogre.RG_NAME]
-    ldrb w5, [x2]
-    adr x1, s_rela_dot
-    adr x4, s_rela
-    cmp w5, '.'
-    csel x1, x4, x1, eq
-    add x0, sp, 0
-    bl strtab_add_dot
-    ldr x26, [sp, 80]
-    add x7, x26, 1
-    str x7, [sp, 80]
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x7, x26, x8, x7
-    str x0,  [x7, ES_NAME]
-    mov x8, SHT_RELA
-    str x8,  [x7, ES_TYPE]
-    mov x8, SHF_INFO_LINK
-    str x8,  [x7, ES_FLAGS]
-    str x25, [x7, ES_SIZE_B]
-    str x25, [x7, ES_DLEN]
-    str x24, [x7, ES_DATA]
-    ldr x8, [sp, 112]           // symtab_shndx
-    str x8,  [x7, ES_LINK]
-    ldr x8, [sp, 88]
-    ldr x8, [x8, x21, lsl 3]    // target region shndx
-    str x8,  [x7, ES_INFO]
-    mov x8, 8
-    str x8,  [x7, ES_ALIGN]
-    mov x8, 24
-    str x8,  [x7, ES_ENTSIZE]
-.rel_rnx:
-    add x21, x21, 1
-    b .rel_rloop
+                            t0 = mem64[stack + frame.ok]
+                            if t0 ~= 0 then
+                                // Section name: ".rela" + name if name[0]=='.', else ".rela." + name
+                                a2 = mem64[sv2 + kyogre.RG_NAME]
+                                t0:32 = mem8[a2]
+                                if t0:32 == '.' then
+                                    addr.near @a1, s_rela
+                                else
+                                    addr.near @a1, s_rela_dot
+                                end
+                                addr_stack @a0, frame.shstr_ptr
+                                invoke strtab_add_dot
+                                t5 = mem64[stack + frame.sec_len]
+                                t3 = t5
+                                t3 += 1
+                                mem64[stack + frame.sec_len] = t3
+                                t3 = t5
+                                t0 = ES_STRUCT_SIZE
+                                t3 *= t0
+                                t0 = mem64[stack + frame.secs_ptr]
+                                t3 += t0
+                                mem64[t3 + ES_NAME] = r0
+                                t0 = SHT_RELA
+                                mem64[t3 + ES_TYPE] = t0
+                                t0 = SHF_INFO_LINK
+                                mem64[t3 + ES_FLAGS] = t0
+                                t0 = mem64[stack + frame.cur_roff]
+                                mem64[t3 + ES_SIZE_B] = t0
+                                mem64[t3 + ES_DLEN] = t0
+                                t0 = mem64[stack + frame.cur_rbuf]
+                                mem64[t3 + ES_DATA] = t0
+                                t0 = mem64[stack + frame.symtab_shndx]
+                                mem64[t3 + ES_LINK] = t0
+                                t0 = mem64[stack + frame.reg_to_shndx]
+                                t0 = mem64[t0 + sv1 * 8]
+                                mem64[t3 + ES_INFO] = t0
+                                t0 = 8
+                                mem64[t3 + ES_ALIGN] = t0
+                                t0 = 24
+                                mem64[t3 + ES_ENTSIZE] = t0
+                            end
+                        end
+                    end
+                    sv1 += 1
+                end
+            end
 
-.rel_done:
-    // ==== 5. .shstrtab ====
-    ldr x25, [sp, 80]           // shstrtab_shndx
-    add x7, x25, 1
-    str x7, [sp, 80]
-    add x0, sp, 0
-    adr x1, s_shstrtab
-    bl strtab_add
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x7, x25, x8, x7
-    str x0,  [x7, ES_NAME]
-    mov x8, SHT_STRTAB
-    str x8,  [x7, ES_TYPE]
-    ldr x8, [sp, 0 + BB_LEN]
-    str x8,  [x7, ES_SIZE_B]
-    str x8,  [x7, ES_DLEN]
-    ldr x8, [sp, 0 + BB_PTR]
-    str x8,  [x7, ES_DATA]
-    mov x8, 1
-    str x8,  [x7, ES_ALIGN]
+            t0 = mem64[stack + frame.ok]
+            if t0 ~= 0 then
+                // ==== 5. .shstrtab ====
+                sv4 = mem64[stack + frame.sec_len] // shstrtab_shndx
+                t0 = sv4
+                t0 += 1
+                mem64[stack + frame.sec_len] = t0
+                addr_stack @a0, frame.shstr_ptr
+                addr.near @a1, s_shstrtab
+                invoke strtab_add
+                t3 = sv4
+                t0 = ES_STRUCT_SIZE
+                t3 *= t0
+                t0 = mem64[stack + frame.secs_ptr]
+                t3 += t0
+                mem64[t3 + ES_NAME] = r0
+                t0 = SHT_STRTAB
+                mem64[t3 + ES_TYPE] = t0
+                t0 = mem64[stack + frame.shstr_len]
+                mem64[t3 + ES_SIZE_B] = t0
+                mem64[t3 + ES_DLEN] = t0
+                t0 = mem64[stack + frame.shstr_ptr]
+                mem64[t3 + ES_DATA] = t0
+                t0 = 1
+                mem64[t3 + ES_ALIGN] = t0
 
-    // ==== 6. Emit ELF64 Header (64 bytes) into ST_OUT_BUF ====
-    str xzr, [x28, kyogre.ST_OUT_LEN]
-    adr x0, elf_ident
-    mov x1, 16
-    bl sys.out_bytes
-    mov x0, ET_REL
-    bl sys.out_push_u16
-    ldr x4, [x28, kyogre.ST_ARCH]
-    mov x0, EM_X86_64
-    mov x1, EM_AARCH64
-    cmp x4, kyogre.ARCH_AARCH64
-    csel x0, x1, x0, eq
-    bl sys.out_push_u16
-    mov x0, 1                   // e_version
-    bl sys.out_push_u32
-    mov x0, 0                   // e_entry
-    bl sys.out_push_u64
-    mov x0, 0                   // e_phoff
-    bl sys.out_push_u64
-    mov x0, 0                   // e_shoff (patched below)
-    bl sys.out_push_u64
-    mov x0, 0                   // e_flags
-    bl sys.out_push_u32
-    mov x0, 64                  // e_ehsize
-    bl sys.out_push_u16
-    mov x0, 0                   // e_phentsize
-    bl sys.out_push_u16
-    mov x0, 0                   // e_phnum
-    bl sys.out_push_u16
-    mov x0, 64                  // e_shentsize
-    bl sys.out_push_u16
-    ldr x0, [sp, 80]            // e_shnum
-    bl sys.out_push_u16
-    mov x0, x25                 // e_shstrndx
-    bl sys.out_push_u16
+                // ==== 6. Emit ELF64 Header (64 bytes) into ST_OUT_BUF ====
+                t0 = 0
+                mem64[state + kyogre.ST_OUT_LEN] = t0
+                addr.near @a0, elf_ident
+                a1 = 16
+                invoke sys.out_bytes
+                a0 = ET_REL
+                invoke sys.out_push_u16
+                t0 = mem64[state + kyogre.ST_ARCH]
+                if t0 == kyogre.ARCH_AARCH64 then
+                    a0 = EM_AARCH64
+                else
+                    a0 = EM_X86_64
+                end
+                invoke sys.out_push_u16
+                a0 = 1                  // e_version
+                invoke sys.out_push_u32
+                a0 = 0                  // e_entry
+                invoke sys.out_push_u64
+                a0 = 0                  // e_phoff
+                invoke sys.out_push_u64
+                a0 = 0                  // e_shoff (patched below)
+                invoke sys.out_push_u64
+                a0 = 0                  // e_flags
+                invoke sys.out_push_u32
+                a0 = 64                 // e_ehsize
+                invoke sys.out_push_u16
+                a0 = 0                  // e_phentsize
+                invoke sys.out_push_u16
+                a0 = 0                  // e_phnum
+                invoke sys.out_push_u16
+                a0 = 64                 // e_shentsize
+                invoke sys.out_push_u16
+                a0 = mem64[stack + frame.sec_len] // e_shnum
+                invoke sys.out_push_u16
+                a0 = sv4                 // e_shstrndx
+                invoke sys.out_push_u16
 
-    // ==== 7. Emit Section Payloads ====
-    ldr x20, [sp, 80]           // sec_len
-    mov x21, 1
-.pay_loop:
-    cmp x21, x20
-    b.ge .pay_done
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x22, x21, x8, x7       // ElfSec*
-    ldr x4, [x22, ES_TYPE]
-    cmp x4, SHT_NOBITS
-    b.ne .pay_prog
-    ldr x5, [x28, kyogre.ST_OUT_LEN]
-    str x5, [x22, ES_OFFSET]
-    b .pay_nx
-.pay_prog:
-    ldr x0, [x22, ES_ALIGN]
-    bl out_align
-    ldr x5, [x28, kyogre.ST_OUT_LEN]
-    str x5, [x22, ES_OFFSET]
-    ldr x1, [x22, ES_DLEN]
-    cbz x1, .pay_nx
-    ldr x0, [x22, ES_DATA]
-    bl sys.out_bytes
-.pay_nx:
-    add x21, x21, 1
-    b .pay_loop
+                // ==== 7. Emit Section Payloads ====
+                sv0 = mem64[stack + frame.sec_len]
+                sv1 = 1
+                while sv1 <s sv0 do
+                    sv2 = sv1
+                    t0 = ES_STRUCT_SIZE
+                    sv2 *= t0
+                    t0 = mem64[stack + frame.secs_ptr]
+                    sv2 += t0            // ElfSec*
+                    t0 = mem64[sv2 + ES_TYPE]
+                    if t0 == SHT_NOBITS then
+                        t1 = mem64[state + kyogre.ST_OUT_LEN]
+                        mem64[sv2 + ES_OFFSET] = t1
+                    else
+                        a0 = mem64[sv2 + ES_ALIGN]
+                        invoke out_align
+                        t1 = mem64[state + kyogre.ST_OUT_LEN]
+                        mem64[sv2 + ES_OFFSET] = t1
+                        a1 = mem64[sv2 + ES_DLEN]
+                        if a1 ~= 0 then
+                            a0 = mem64[sv2 + ES_DATA]
+                            invoke sys.out_bytes
+                        end
+                    end
+                    sv1 += 1
+                end
 
-.pay_done:
-    // ==== 8. Align & Patch e_shoff, then write Section Header Table ====
-    mov x0, 8
-    bl out_align
-    ldr x5, [x28, kyogre.ST_OUT_LEN] // shoff
-    ldr x6, [x28, kyogre.ST_OUT_BUF]
-    str x5, [x6, 40]            // little-endian u64 patch at e_shoff
+                // ==== 8. Align & Patch e_shoff, then write Section Header Table ====
+                a0 = 8
+                invoke out_align
+                t0 = mem64[state + kyogre.ST_OUT_LEN] // shoff
+                t1 = mem64[state + kyogre.ST_OUT_BUF]
+                mem64[t1 + 40] = t0     // little-endian u64 patch at e_shoff
 
-    mov x21, 0
-.shdr_loop:
-    cmp x21, x20
-    b.ge .shdr_done
-    ldr x7, [sp, 72]
-    mov x8, ES_STRUCT_SIZE
-    madd x22, x21, x8, x7
-    ldr x0, [x22, ES_NAME]
-    bl sys.out_push_u32
-    ldr x0, [x22, ES_TYPE]
-    bl sys.out_push_u32
-    ldr x0, [x22, ES_FLAGS]
-    bl sys.out_push_u64
-    ldr x0, [x22, ES_ADDR]
-    bl sys.out_push_u64
-    ldr x0, [x22, ES_OFFSET]
-    bl sys.out_push_u64
-    ldr x0, [x22, ES_SIZE_B]
-    bl sys.out_push_u64
-    ldr x0, [x22, ES_LINK]
-    bl sys.out_push_u32
-    ldr x0, [x22, ES_INFO]
-    bl sys.out_push_u32
-    ldr x0, [x22, ES_ALIGN]
-    bl sys.out_push_u64
-    ldr x0, [x22, ES_ENTSIZE]
-    bl sys.out_push_u64
-    add x21, x21, 1
-    b .shdr_loop
+                sv1 = 0
+                while sv1 <s sv0 do
+                    sv2 = sv1
+                    t0 = ES_STRUCT_SIZE
+                    sv2 *= t0
+                    t0 = mem64[stack + frame.secs_ptr]
+                    sv2 += t0
+                    a0 = mem64[sv2 + ES_NAME]
+                    invoke sys.out_push_u32
+                    a0 = mem64[sv2 + ES_TYPE]
+                    invoke sys.out_push_u32
+                    a0 = mem64[sv2 + ES_FLAGS]
+                    invoke sys.out_push_u64
+                    a0 = mem64[sv2 + ES_ADDR]
+                    invoke sys.out_push_u64
+                    a0 = mem64[sv2 + ES_OFFSET]
+                    invoke sys.out_push_u64
+                    a0 = mem64[sv2 + ES_SIZE_B]
+                    invoke sys.out_push_u64
+                    a0 = mem64[sv2 + ES_LINK]
+                    invoke sys.out_push_u32
+                    a0 = mem64[sv2 + ES_INFO]
+                    invoke sys.out_push_u32
+                    a0 = mem64[sv2 + ES_ALIGN]
+                    invoke sys.out_push_u64
+                    a0 = mem64[sv2 + ES_ENTSIZE]
+                    invoke sys.out_push_u64
+                    sv1 += 1
+                end
 
-.shdr_done:
-    ldr x0, [x28, kyogre.ST_KDBG_PATH]
-    cbz x0, .shdr_ok
-    ldr x0, [sp, 72]            // secs_ptr
-    ldr x1, [sp, 80]            // sec_len
-    ldr x2, [sp, 88]            // reg_to_shndx
-    ldr x3, [x28, kyogre.ST_REG_LEN]
-    ldr x4, [sp, 0]             // shstrtab.ptr
-    ldr x5, [x28, kyogre.ST_OUT_BUF]
-    ldr x5, [x5, 40]            // e_shoff
-    ldr x6, [x28, kyogre.ST_OUT_LEN]
-    bl debug_info.record_elf_layout
-.shdr_ok:
-    mov x0, 1
-.ret:
-    add sp, sp, 144
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
+                t0 = mem64[state + kyogre.ST_KDBG_PATH]
+                if t0 ~= 0 then
+                    t0 = mem64[stack + frame.secs_ptr]
+                    mem64[stack + frame.ela_secs] = t0
+                    t0 = mem64[stack + frame.sec_len]
+                    mem64[stack + frame.ela_sec_len] = t0
+                    t0 = mem64[stack + frame.reg_to_shndx]
+                    mem64[stack + frame.ela_r2s] = t0
+                    t0 = mem64[state + kyogre.ST_REG_LEN]
+                    mem64[stack + frame.ela_reg_len] = t0
+                    t0 = mem64[stack + frame.shstr_ptr]
+                    mem64[stack + frame.ela_shstr] = t0
+                    t0 = mem64[state + kyogre.ST_OUT_BUF]
+                    t0 = mem64[t0 + 40] // e_shoff
+                    mem64[stack + frame.ela_shoff] = t0
+                    t0 = mem64[state + kyogre.ST_OUT_LEN]
+                    mem64[stack + frame.ela_totlen] = t0
+                    addr_stack @a0, frame.ela_secs
+                    invoke debug_info.record_elf_layout
+                end
+            end
+
+            r0 = mem64[stack + frame.ok]
+        end
+        ret
+    end
 
 elf_ident:
     byte 0x7f, 'E', 'L', 'F', 2, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0

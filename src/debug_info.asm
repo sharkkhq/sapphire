@@ -1070,7 +1070,24 @@ record_obj_stmt:
 .ros_noop:
     ret
 
-// record_elf_layout(x0=secs_ptr, x1=sec_len, x2=r2s_ptr, x3=reg_len, x4=shstr_ptr, x5=shoff, x6=total_len)
+// ElfLayoutArgs layout (56 bytes): caller-owned parameter record for record_elf_layout(args*)
+ELA_SECS    = 0
+ELA_SEC_LEN = 8
+ELA_R2S     = 16
+ELA_REG_LEN = 24
+ELA_SHSTR   = 32
+ELA_SHOFF   = 40
+ELA_TOTLEN  = 48
+ELA_SIZE    = 56
+
+contract record_elf_layout
+    inputs    x0, x28
+    clobbers  x0..x9, flags
+    stack_max 192
+    stack_net 0
+end
+
+// record_elf_layout(x0=ElfLayoutArgs*)
 record_elf_layout:
     ldr x9, [x28, kyogre.ST_KDBG_PATH]
     cbz x9, .rel_noop
@@ -1079,13 +1096,13 @@ record_elf_layout:
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
     stp x25, x26, [sp, 64]
-    mov x19, x0                 // secs_ptr
-    mov x20, x1                 // sec_len
-    mov x21, x2                 // r2s_ptr
-    mov x22, x3                 // reg_len
-    mov x23, x4                 // shstr_ptr
-    mov x24, x5                 // shoff
-    mov x25, x6                 // total_len
+    ldr x19, [x0, ELA_SECS]     // secs_ptr
+    ldr x20, [x0, ELA_SEC_LEN]  // sec_len
+    ldr x21, [x0, ELA_R2S]      // r2s_ptr
+    ldr x22, [x0, ELA_REG_LEN]  // reg_len
+    ldr x23, [x0, ELA_SHSTR]    // shstr_ptr
+    ldr x24, [x0, ELA_SHOFF]    // shoff
+    ldr x25, [x0, ELA_TOTLEN]   // total_len
 
     mov x0, ELFS_SIZE
     bl sys.alloc
