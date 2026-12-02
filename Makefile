@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct fuzz aquarium aquarium-browser
+.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi fuzz aquarium aquarium-browser
 
 all: kyogre
 
@@ -68,6 +68,9 @@ test-abi: kyogre
 
 test-assert-distinct: kyogre
 	bash tests/test_assert_distinct.sh
+
+test-seed-abi: kyogre bootstrap/kyogre
+	bash tests/test_seed_abi.sh
 
 test-asan:
 	$(MAKE) -C bootstrap test-asan
