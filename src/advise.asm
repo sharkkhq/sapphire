@@ -253,24 +253,6 @@ contract push_finding_rec
     stack_net 0
 end
 
-if_arch aarch64
-contract push_finding
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6, x7
-    outputs   none
-    clobbers  abi.t0, abi.t1, x8, flags
-    stack_max 0
-    stack_net 0
-end
-elseif_arch x86
-contract push_finding
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-    outputs   none
-    clobbers  abi.ret0, abi.t0, abi.t1, flags
-    stack_max 0
-    stack_net 0
-end
-end
-
 contract x86_reg_bit
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
@@ -405,6 +387,46 @@ contract sort_findings
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_max 256
     stack_net 0
+end
+
+if_arch aarch64
+    contract eval_pure_i64
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract eval_pure_u32
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract run_advise
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+elseif_arch x86
+    contract eval_pure_i64
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract eval_pure_u32
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract run_advise
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
 end
 
 // ============================================================================
@@ -1386,50 +1408,6 @@ push_finding_rec:
             mem64[dst + FD_EVS] = val
             val = mem64[rec + FD_CS]
             mem64[dst + FD_CS] = val
-            len += 1
-            mem64[ac + AC_FIND_LEN] = len
-        end
-        ret
-    end
-
-// push_finding(arg0=ctx, arg1=rule_id, arg2=file, arg3=line, arg4=msg, arg5=act, x6=can, x7=evs, [sp]=cs)
-// Compatibility wrapper retained for unmigrated callers in src/advise_contracts.asm (WP20b).
-push_finding:
-    do portable
-        let ac @ abi.arg0, rule @ abi.arg1, file @ abi.arg2, line @ abi.arg3
-        let msg @ abi.arg4, act @ abi.arg5
-        let len @ abi.t0, dst @ abi.t1
-        len = mem64[ac + AC_FIND_LEN]
-        if len <s 1024 then
-            dst = len
-            dst <<= 6
-            if_arch aarch64
-                ldr x8, [@ac, AC_FINDINGS]
-                add @dst, @dst, x8
-                str @rule, [@dst, FD_RULE]
-                str @file, [@dst, FD_FILE]
-                str @line, [@dst, FD_LINE]
-                str @msg,  [@dst, FD_MSG]
-                str @act,  [@dst, FD_ACT]
-                str x6,    [@dst, FD_CAN]
-                str x7,    [@dst, FD_EVS]
-                ldr x8,    [sp]
-                str x8,    [@dst, FD_CS]
-            elseif_arch x86
-                mov rax, qword [@ac + AC_FINDINGS]
-                add @dst, rax
-                mov qword [@dst + FD_RULE], @rule
-                mov qword [@dst + FD_FILE], @file
-                mov qword [@dst + FD_LINE], @line
-                mov qword [@dst + FD_MSG],  @msg
-                mov qword [@dst + FD_ACT],  @act
-                mov rax, qword [rsp + 8]
-                mov qword [@dst + FD_CAN],  rax
-                mov rax, qword [rsp + 16]
-                mov qword [@dst + FD_EVS],  rax
-                mov rax, qword [rsp + 24]
-                mov qword [@dst + FD_CS],   rax
-            end
             len += 1
             mem64[ac + AC_FIND_LEN] = len
         end

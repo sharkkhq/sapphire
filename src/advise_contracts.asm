@@ -282,6 +282,145 @@ contract cc_propagate
     stack_net 0
 end
 
+contract check_unsp_x86_reads
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract cc_push_finding
+    inputs    abi.arg0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cc_step_a64_ctrl
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract cc_step_x86_ctrl
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract cc_try_jumptable
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 768
+    stack_net 0
+end
+
+contract cc_eval_and_report
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 640
+    stack_net 0
+end
+
+if_arch aarch64
+    contract verify_data_item_against_cb
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract check_callback_vtables
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 1536
+        stack_net 0
+    end
+    contract cc_step_a64_mem
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract cc_step_a64_gen
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract cc_step_x86_mem
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract cc_step_x86_gen
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract check_contracts
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 3584
+        stack_net 0
+    end
+elseif_arch x86
+    contract verify_data_item_against_cb
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract check_callback_vtables
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 1536
+        stack_net 0
+    end
+    contract cc_step_a64_mem
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract cc_step_a64_gen
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract cc_step_x86_mem
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 1024
+        stack_net 0
+    end
+    contract cc_step_x86_gen
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 384
+        stack_net 0
+    end
+    contract check_contracts
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 3584
+        stack_net 0
+    end
+end
+
 // ============================================================================
 // Machine-Checkable Contract Verifier (1: u8[1] with src/advise.c)
 // ============================================================================
@@ -1806,42 +1945,14 @@ find_cb_field_at_off:
 
 align 4
 // cc_push_finding(arg0=PushFindingArgs*)
-// Temporary single adapter for advise.push_finding (9-arg legacy interface in src/advise.asm).
-// Deferred contract in src/ (calls uncontracted advise.push_finding).
+// Tail-calls advise.push_finding_rec(pfa->ctx, &pfa->rule).
 cc_push_finding:
     do portable
-        let pfa @ abi.arg0, s_pfa @ abi.s0, t0 @ abi.t0
-        frame save abi.lr, abi.s0, outargs 32, align 16
-            s_pfa = pfa
-            if_arch aarch64
-                ldr x9, [@s_pfa, PFA_CS]
-                str x9, [sp]
-                ldr x0, [@s_pfa, PFA_CTX]
-                ldr x1, [@s_pfa, PFA_RULE]
-                ldr x2, [@s_pfa, PFA_FILE]
-                ldr x3, [@s_pfa, PFA_LINE]
-                ldr x4, [@s_pfa, PFA_MSG]
-                ldr x5, [@s_pfa, PFA_ACT]
-                ldr x6, [@s_pfa, PFA_CAN]
-                ldr x7, [@s_pfa, PFA_EVS]
-                bl advise.push_finding
-            elseif_arch x86
-                mov r10, qword [@s_pfa + PFA_CAN]
-                mov qword [rsp], r10
-                mov r10, qword [@s_pfa + PFA_EVS]
-                mov qword [rsp + 8], r10
-                mov r10, qword [@s_pfa + PFA_CS]
-                mov qword [rsp + 16], r10
-                mov rdi, qword [@s_pfa + PFA_CTX]
-                mov rsi, qword [@s_pfa + PFA_RULE]
-                mov rdx, qword [@s_pfa + PFA_FILE]
-                mov rcx, qword [@s_pfa + PFA_LINE]
-                mov r8,  qword [@s_pfa + PFA_MSG]
-                mov r9,  qword [@s_pfa + PFA_ACT]
-                call advise.push_finding
-            end
-        end
-        ret
+        let pfa @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1
+        a1 = pfa
+        a1 += 8
+        a0 = mem64[pfa + PFA_CTX]
+        tail_invoke advise.push_finding_rec
     end
 
 align 4
