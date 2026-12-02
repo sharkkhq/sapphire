@@ -23,11 +23,26 @@ fi
 
 wait_for_sock() {
     local sock="$1"
-    for _ in $(seq 1 80); do
+    for _ in $(seq 1 160); do
         [ -S "$sock" ] && return 0
         sleep 0.05
     done
     echo "ERROR: timed out waiting for socket $sock" >&2
+    return 1
+}
+
+wait_for_file_gt() {
+    local path="$1"
+    local min_bytes="$2"
+    local max_iters="${3:-160}"
+    for _ in $(seq 1 "$max_iters"); do
+        if [ -f "$path" ]; then
+            local sz
+            sz="$(wc -c < "$path" 2>/dev/null || echo 0)"
+            [ "$sz" -gt "$min_bytes" ] && return 0
+        fi
+        sleep 0.05
+    done
     return 1
 }
 
@@ -286,14 +301,14 @@ nice -n 10 "$KYOGRE" as --arch aarch64 --raw --map "$SCRATCH/a64_bare.map" \
     "$ROOT/tests/kdb/fixtures/bare/a64_bare.asm" -o "$SCRATCH/a64_bare.bin"
 
 # 8a. x86-64 bare-metal guest with TCG plugin
-nice -n 10 timeout 5 qemu-system-x86_64 \
+nice -n 10 timeout 12 qemu-system-x86_64 \
     -machine pc -accel tcg,thread=single -smp 1 -display none -net none -nodefaults \
     -drive format=raw,file="$SCRATCH/x86_boot.bin",if=ide \
     -plugin "$SCRATCH/libkdb_tcg.so,out=$SCRATCH/x86_tcg.bin,max=512" \
     </dev/null >/dev/null 2>&1 &
 QPID=$!
 QEMU_PIDS+=("$QPID")
-sleep 0.8
+wait_for_file_gt "$SCRATCH/x86_tcg.bin" 128 160 || true
 kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
@@ -307,7 +322,7 @@ X86_MEM="$(echo "$ING_X86" | sed -n 's/.*mem=\([0-9]*\).*/\1/p')"
 [ "$X86_MEM" -gt 0 ] || { echo "ERROR: x86 TCG captured 0 mem events" >&2; exit 1; }
 
 # 8b. AArch64 bare-metal guest with TCG plugin
-nice -n 10 timeout 5 qemu-system-aarch64 \
+nice -n 10 timeout 12 qemu-system-aarch64 \
     -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
     -display none -net none -nodefaults \
     -device loader,file="$SCRATCH/a64_bare.bin",addr=0x40200000,cpu-num=0 \
@@ -315,7 +330,7 @@ nice -n 10 timeout 5 qemu-system-aarch64 \
     </dev/null >/dev/null 2>&1 &
 QPID=$!
 QEMU_PIDS+=("$QPID")
-sleep 0.5
+wait_for_file_gt "$SCRATCH/a64_tcg.bin" 128 160 || true
 kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
@@ -329,12 +344,15 @@ A64_MEM="$(echo "$ING_A64" | sed -n 's/.*mem=\([0-9]*\).*/\1/p')"
 [ "$A64_MEM" -gt 0 ] || { echo "ERROR: a64 TCG captured 0 mem events" >&2; exit 1; }
 echo "[PASS] QEMU TCG plugin captured insn + mem events for both x86-64 and AArch64 into KTR"
 
+if [ "${KDB_SKIP_QEMU_RR:-0}" = "1" ]; then
+    echo "[SKIP] 9. QEMU icount rr=record/replay skipped (KDB_SKIP_QEMU_RR=1; load/QEMU-icount sensitive — run in check-full)"
+else
 echo "==> 9. QEMU icount rr=record + replay TWICE => identical event hashes + RSP bs/bc reverse..."
 make_empty_qcow2 "$SCRATCH/rr_snap.qcow2"
 RR_FILE="$SCRATCH/a64_rr.bin"
 
 # 9a. Record deterministic icount execution with rrsnapshot=init
-nice -n 10 timeout 6 qemu-system-aarch64 \
+nice -n 10 timeout 12 qemu-system-aarch64 \
     -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
     -display none -net none -nodefaults \
     -icount shift=auto,rr=record,rrfile="$RR_FILE",rrsnapshot=init \
@@ -343,14 +361,15 @@ nice -n 10 timeout 6 qemu-system-aarch64 \
     </dev/null >/dev/null 2>&1 &
 QPID=$!
 QEMU_PIDS+=("$QPID")
-sleep 0.6
+wait_for_file_gt "$RR_FILE" 0 160 || true
+sleep 0.5
 kill -INT "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
 [ -s "$RR_FILE" ] || { echo "ERROR: rrfile not created" >&2; exit 1; }
 
 # 9b. Replay #1 with TCG plugin
-nice -n 10 timeout 6 qemu-system-aarch64 \
+nice -n 10 timeout 12 qemu-system-aarch64 \
     -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
     -display none -net none -nodefaults \
     -icount shift=auto,rr=replay,rrfile="$RR_FILE",rrsnapshot=init \
@@ -360,13 +379,13 @@ nice -n 10 timeout 6 qemu-system-aarch64 \
     </dev/null >/dev/null 2>&1 &
 QPID=$!
 QEMU_PIDS+=("$QPID")
-sleep 0.6
+wait_for_file_gt "$SCRATCH/rep1.bin" 128 160 || true
 kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
 
 # 9c. Replay #2 with TCG plugin
-nice -n 10 timeout 6 qemu-system-aarch64 \
+nice -n 10 timeout 12 qemu-system-aarch64 \
     -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
     -display none -net none -nodefaults \
     -icount shift=auto,rr=replay,rrfile="$RR_FILE",rrsnapshot=init \
@@ -376,7 +395,7 @@ nice -n 10 timeout 6 qemu-system-aarch64 \
     </dev/null >/dev/null 2>&1 &
 QPID=$!
 QEMU_PIDS+=("$QPID")
-sleep 0.6
+wait_for_file_gt "$SCRATCH/rep2.bin" 128 160 || true
 kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 QEMU_PIDS=()
@@ -437,6 +456,7 @@ REGS_X0=($(echo "$QOUT" | awk '/^REG 0=/ { print $2 }'))
 # After bc to bp_here, PC (reg 32) == A64_BP_HERE
 kdb_assert_grep "$QOUT" "^REG 32=0x$A64_BP_HERE" "^REG 32=0x$A64_BP_HERE" -i
 echo "[PASS] QEMU rr=replay RSP reverse debugging (bs + bc) verified on AArch64"
+fi
 
 echo "==> 10. Tier A streaming (>65,536 steps, no 8 MiB/65536 cap) & delta compression (<64 B/insn)..."
 nice -n 10 "$KYOGRE" as --arch x86 --abi sysv_x64 -I . \

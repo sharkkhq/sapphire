@@ -26,35 +26,7 @@ advise-kdb:
 
 test-kdb: $(KDB_BIN)
 	@$(KYOGRE) as --help 2>&1 | grep -q -- --kdbg || { echo "test-kdb: $(KYOGRE) lacks --kdbg; build this branch's assembler first (make kyogre)"; exit 1; }
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_advise_gate.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_ptrace.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_cli.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_integrate.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_unify.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_ktr.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_khd.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_provenance.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_shaderprov.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_x86dec.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_a64dec.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gpuisa.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_rsp.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_bare.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_kscript.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_rr.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_perf.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_diff.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_record.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_contract.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_tui.sh
-	KYOGRE=$(KYOGRE) nice -n 10 bash tests/kdb/test_gui.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpucap.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpureplay.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpugfx.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_kfd.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpuunify.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpuperf.sh
-	KYOGRE=$(KYOGRE) KDB=$(PWD)/$(KDB_BIN) nice -n 10 bash tests/kdb/test_gpubreak.sh
+	python3 tools/run_suites.py --tier kdb --kyogre $(KYOGRE) --kdb $(CURDIR)/$(KDB_BIN) $(if $(CHECK_JOBS),-j $(CHECK_JOBS))
 
 clean-kdb:
 	rm -f $(KDB_BIN) $(KDB_DEP)

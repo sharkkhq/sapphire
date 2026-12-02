@@ -1,0 +1,219 @@
+#!/usr/bin/env python3
+"""Parallel tiered test runner for Kyogre.
+
+Runs independent test suites concurrently with Longest-Processing-Time-first
+ordering, captures per-suite logs under .cache/test_logs/<tier>_<ts>/, and
+prints a compact summary table with per-suite wall times and log paths.
+"""
+
+from __future__ import annotations
+
+import argparse
+import concurrent.futures
+import os
+import subprocess
+import sys
+import time
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Dict, List, Optional
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+@dataclass(frozen=True)
+class Suite:
+    name: str
+    cmd: str
+    est_s: float  # Rough serial duration for LPT scheduling (longest first)
+    env: Optional[Dict[str, str]] = None
+    quiet_tail: bool = False  # Latency/timing-sensitive; run after main parallel wave
+
+
+def _kdb_suites(kyogre: str, kdb_bin: str, skip_qemu_rr: bool = False) -> List[Suite]:
+    env_ky = {"KYOGRE": kyogre}
+    env_both = {"KYOGRE": kyogre, "KDB": kdb_bin}
+    env_rec = {"KYOGRE": kyogre, **({"KDB_SKIP_QEMU_RR": "1"} if skip_qemu_rr else {})}
+    # Ordered longest-first by measured wall time
+    return [
+        Suite("kdb/test_x86dec", "nice -n 10 bash tests/kdb/test_x86dec.sh", 50.0, env_ky),
+        Suite("kdb/test_gui", "bash tests/kdb/test_gui.sh", 38.0, env_ky, quiet_tail=True),
+        Suite("kdb/test_advise_gate", "nice -n 10 bash tests/kdb/test_advise_gate.sh", 31.0, env_ky),
+        Suite("kdb/test_rr", "nice -n 10 bash tests/kdb/test_rr.sh", 17.0, env_ky),
+        Suite("kdb/test_record", "bash tests/kdb/test_record.sh", 15.0, env_rec, quiet_tail=not skip_qemu_rr),
+        Suite("kdb/test_unify", "nice -n 10 bash tests/kdb/test_unify.sh", 14.0, env_both),
+        Suite("kdb/test_ptrace", "nice -n 10 bash tests/kdb/test_ptrace.sh", 13.0, env_both),
+        Suite("kdb/test_contract", "nice -n 10 bash tests/kdb/test_contract.sh", 13.0, env_ky),
+        Suite("kdb/test_shaderprov", "nice -n 10 bash tests/kdb/test_shaderprov.sh", 12.0, env_ky),
+        Suite("kdb/test_a64dec", "nice -n 10 bash tests/kdb/test_a64dec.sh", 8.0, env_ky),
+        Suite("kdb/test_tui", "nice -n 10 bash tests/kdb/test_tui.sh", 8.0, env_ky),
+        Suite("kdb/test_bare", "nice -n 10 bash tests/kdb/test_bare.sh", 7.5, env_ky),
+        Suite("kdb/test_perf", "nice -n 10 bash tests/kdb/test_perf.sh", 6.2, env_ky),
+        Suite("kdb/test_gpucap", "nice -n 10 bash tests/kdb/test_gpucap.sh", 4.8, env_both),
+        Suite("kdb/test_ktr", "nice -n 10 bash tests/kdb/test_ktr.sh", 4.3, env_ky),
+        Suite("kdb/test_gpugfx", "nice -n 10 bash tests/kdb/test_gpugfx.sh", 4.0, env_both),
+        Suite("kdb/test_diff", "nice -n 10 bash tests/kdb/test_diff.sh", 3.7, env_ky),
+        Suite("kdb/test_gpuunify", "nice -n 10 bash tests/kdb/test_gpuunify.sh", 3.3, env_both),
+        Suite("kdb/test_provenance", "nice -n 10 bash tests/kdb/test_provenance.sh", 2.8, env_ky),
+        Suite("kdb/test_gpuisa", "nice -n 10 bash tests/kdb/test_gpuisa.sh", 2.2, env_ky),
+        Suite("kdb/test_khd", "nice -n 10 bash tests/kdb/test_khd.sh", 1.9, env_ky),
+        Suite("kdb/test_rsp", "nice -n 10 bash tests/kdb/test_rsp.sh", 1.8, env_ky),
+        Suite("kdb/test_gpuperf", "nice -n 10 bash tests/kdb/test_gpuperf.sh", 1.5, env_both),
+        Suite("kdb/test_integrate", "nice -n 10 bash tests/kdb/test_integrate.sh", 1.3, env_both),
+        Suite("kdb/test_kfd", "nice -n 10 bash tests/kdb/test_kfd.sh", 0.8, env_both),
+        Suite("kdb/test_kscript", "nice -n 10 bash tests/kdb/test_kscript.sh", 0.6, env_ky),
+        Suite("kdb/test_gpureplay", "nice -n 10 bash tests/kdb/test_gpureplay.sh", 0.6, env_both),
+        Suite("kdb/test_gpubreak", "nice -n 10 bash tests/kdb/test_gpubreak.sh", 0.4, env_both),
+        Suite("kdb/test_cli", "nice -n 10 bash tests/kdb/test_cli.sh", 0.2, env_both),
+    ]
+
+
+def _check_suites(difftest_jobs: int) -> List[Suite]:
+    return [
+        Suite("test-isa-x86-gp", "bash tests/test_isa_x86_gp.sh", 39.0),
+        Suite("test-selfhost", "bash tests/test_selfhost.sh", 30.5),
+        Suite(
+            "test-difftest",
+            f"bash tests/difftest/run.sh --mode both --jobs {difftest_jobs}",
+            17.0,
+        ),
+        Suite("test-isa-x86-simd", "bash tests/test_isa_x86_simd.sh", 10.0),
+        Suite("test-bootstrap-oracle", "make -C bootstrap test && bash tests/verify_oracle.sh", 7.5),
+        Suite("test-isa-a64-base", "bash tests/test_isa_a64_base.sh", 6.0),
+        Suite("test-portable", "bash tests/test_portable.sh", 4.1),
+        Suite("test-simd", "bash tests/test_simd.sh && bash tests/test_std_simd.sh && bash tests/test_std_simd_x64.sh", 3.6),
+        Suite("test-seed-portable", "bash tests/test_seed_portable.sh", 2.8),
+        Suite("test-isa-a64-fpsimd", "bash tests/test_isa_a64_fpsimd.sh", 2.6),
+        Suite("test-abi", "bash tests/test_abi.sh", 2.4),
+        Suite("test-std", "bash tests/test_std.sh", 2.2),
+        Suite("test-crypto-net", "bash tests/test_crypto_net.sh", 2.0),
+        Suite("test-obj", "bash tests/test_obj.sh", 1.5),
+        Suite("test-seed-abi", "bash tests/test_seed_abi.sh", 0.9),
+        Suite("test-spine", "bash tests/spine/run.sh", 0.7),
+        Suite("test-privisa", "bash tests/test_privisa.sh", 0.4),
+        Suite("test-seed-advise-callbacks", "bash tests/test_seed_advise_callbacks.sh", 0.4),
+        Suite("test-assert-distinct", "bash tests/test_assert_distinct.sh", 0.4),
+        Suite("test-imports", "bash tests/test_imports.sh", 0.2),
+        Suite("test-advise-callbacks", "bash tests/test_advise_callbacks.sh", 0.1),
+    ]
+
+
+def _full_suites(kyogre: str, kdb_bin: str, difftest_jobs: int) -> List[Suite]:
+    # Start from check suites, upgrading the 4 ISA audits to --full
+    base = [
+        s for s in _check_suites(difftest_jobs)
+        if not s.name.startswith("test-isa-")
+    ]
+    extra = [
+        Suite("test-isa-x86-simd-full", "bash tests/test_isa_x86_simd.sh --full", 108.0),
+        Suite("test-isa-x86-gp-full", "bash tests/test_isa_x86_gp.sh --full", 80.5),
+        Suite("test-gpu", "bash tests/test_gpu.sh", 37.0),
+        Suite("test-asan", "make -C bootstrap test-asan", 24.5),
+        Suite("test-isa-a64-base-full", "bash tests/test_isa_a64_base.sh --full", 13.5),
+        Suite("advise-kdb", f"nice -n 10 {kyogre} advise --abi sysv_x64 --contracts --strict -I . tools/kdb/main.asm", 12.3),
+        Suite("test-isa-a64-fpsimd-full", "bash tests/test_isa_a64_fpsimd.sh --full", 5.7),
+        Suite(
+            "fuzz",
+            'h1=$(./kyogre_fuzz --target json --seed 12345 --ops 200); '
+            'h2=$(./kyogre_fuzz --target json --seed 12345 --ops 200); '
+            'test "$h1" = "$h2" || { echo "FAIL: fuzz determinism mismatch"; exit 1; }; '
+            './kyogre_fuzz --target all --seed 42',
+            4.1,
+        ),
+        Suite("test-gfx", "bash tests/test_gfx.sh", 2.1),
+    ]
+    return base + extra + _kdb_suites(kyogre, kdb_bin)
+
+
+def _run_suite(suite: Suite, log_dir: Path) -> tuple[Suite, int, float, Path]:
+    safe = suite.name.replace("/", "_")
+    log_path = log_dir / f"{safe}.log"
+    env = os.environ.copy()
+    if suite.env:
+        env.update(suite.env)
+    t0 = time.monotonic()
+    with log_path.open("wb") as f:
+        p = subprocess.run(
+            ["bash", "-c", suite.cmd],
+            cwd=ROOT,
+            env=env,
+            stdout=f,
+            stderr=subprocess.STDOUT,
+        )
+    dt = time.monotonic() - t0
+    return suite, p.returncode, dt, log_path
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Kyogre parallel tiered test suite runner")
+    ap.add_argument("--tier", choices=["check", "full", "kdb"], required=True)
+    ap.add_argument("-j", "--jobs", type=int, default=0, help="Concurrent suite workers (default: min(cpu/2, 16))")
+    ap.add_argument("--kyogre", type=str, default="./kyogre")
+    ap.add_argument("--kdb", type=str, default=str(ROOT / "kdb"))
+    args = ap.parse_args()
+
+    cpus = os.cpu_count() or 4
+    jobs = args.jobs if args.jobs > 0 else max(2, min(cpus // 2, 16))
+    difftest_jobs = max(2, min(cpus // 4, 8))
+
+    if args.tier == "check":
+        suites = _check_suites(difftest_jobs)
+    elif args.tier == "kdb":
+        suites = _kdb_suites(args.kyogre, args.kdb, skip_qemu_rr=True)
+    else:
+        suites = _full_suites(args.kyogre, args.kdb, difftest_jobs)
+
+    main_suites = sorted([s for s in suites if not s.quiet_tail], key=lambda s: s.est_s, reverse=True)
+    tail_suites = sorted([s for s in suites if s.quiet_tail], key=lambda s: s.est_s, reverse=True)
+
+    ts = time.strftime("%Y%m%d_%H%M%S")
+    log_dir = ROOT / ".cache" / "test_logs" / f"{args.tier}_{ts}"
+    log_dir.mkdir(parents=True, exist_ok=True)
+
+    print(
+        f"=== Kyogre {args.tier} ({len(suites)} suites, jobs={jobs}, logs={log_dir.relative_to(ROOT)}) ===",
+        flush=True,
+    )
+    t_all = time.monotonic()
+    results: List[tuple[Suite, int, float, Path]] = []
+
+    def _run_batch(batch: List[Suite], max_workers: int) -> None:
+        if not batch:
+            return
+        with concurrent.futures.ThreadPoolExecutor(max_workers=max_workers) as ex:
+            futs = [ex.submit(_run_suite, s, log_dir) for s in batch]
+            for fut in concurrent.futures.as_completed(futs):
+                suite, rc, dt, log_path = fut.result()
+                results.append((suite, rc, dt, log_path))
+                tag = "PASS" if rc == 0 else f"FAIL(rc={rc})"
+                rel_log = log_path.relative_to(ROOT)
+                print(f"  {tag:12s} {dt:6.2f}s  {suite.name:28s}  {rel_log}", flush=True)
+
+    _run_batch(main_suites, jobs)
+    if tail_suites:
+        print(f"--- quiet tail ({len(tail_suites)} latency/timing-sensitive suites, jobs=2) ---", flush=True)
+        _run_batch(tail_suites, min(2, len(tail_suites)))
+
+    wall = time.monotonic() - t_all
+    failed = [r for r in results if r[1] != 0]
+    passed = len(results) - len(failed)
+    sum_cpu = sum(r[2] for r in results)
+
+    print(
+        f"=== {args.tier} summary: {passed}/{len(results)} passed, {len(failed)} failed, "
+        f"wall={wall:.2f}s (serial_sum={sum_cpu:.1f}s, speedup={sum_cpu / max(wall, 0.01):.1f}x) ===",
+        flush=True,
+    )
+
+    if failed:
+        for suite, rc, dt, log_path in sorted(failed, key=lambda r: r[0].name):
+            print(f"\n--- FAIL {suite.name} (rc={rc}, {dt:.2f}s) [{log_path.relative_to(ROOT)}] ---", flush=True)
+            lines = log_path.read_text(encoding="utf-8", errors="replace").splitlines()
+            for line in lines[-25:]:
+                print(f"  {line}", flush=True)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
