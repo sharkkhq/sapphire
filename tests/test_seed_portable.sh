@@ -26,6 +26,7 @@ AD_POS=0; AD_EXP=0; AD_NEG_EXACT=0
 M2_POS=0; M2_EXP=0; M2_NEG_EXACT=0; M2_ADV=0
 PIN_POS=0; PIN_EXP=0; PIN_NEG_EXACT=0; PIN_MAP=0
 WP0A_POS=0; WP0A_EXP=0; WP0A_NEG_EXACT=0; WP0A_NEG_ENC=0; WP0A_OBJ=0
+FWD_POS=0; FWD_EXP=0; FWD_NEG_EXACT=0; FWD_NEG_ENC=0
 
 # Extract first diagnostic message text after "error: "
 first_err_msg() {
@@ -93,6 +94,7 @@ check_pos() {
         m2) M2_POS=$((M2_POS + 1)); M2_EXP=$((M2_EXP + 1)) ;;
         pin) PIN_POS=$((PIN_POS + 1)); PIN_EXP=$((PIN_EXP + 1)) ;;
         wp0a) WP0A_POS=$((WP0A_POS + 1)); WP0A_EXP=$((WP0A_EXP + 1)) ;;
+        fwd) FWD_POS=$((FWD_POS + 1)); FWD_EXP=$((FWD_EXP + 1)) ;;
     esac
     echo "  PASS (pos+expand): $label ($(wc -c < "$seed_bin") bytes, $(wc -l < "$TMP/seed.sig") insns)"
 }
@@ -126,6 +128,7 @@ check_neg_exact() {
         m2) M2_NEG_EXACT=$((M2_NEG_EXACT + 1)) ;;
         pin) PIN_NEG_EXACT=$((PIN_NEG_EXACT + 1)) ;;
         wp0a) WP0A_NEG_EXACT=$((WP0A_NEG_EXACT + 1)) ;;
+        fwd) FWD_NEG_EXACT=$((FWD_NEG_EXACT + 1)) ;;
     esac
     echo "  PASS (neg exact): $label -> $m_seed"
 }
@@ -572,18 +575,63 @@ for abi in aapcs64 sysv_x64; do
     echo "  PASS (elf64-obj): addr_near_obj.asm ($abi) ($(wc -c < "$TMP/wp0a_seed_${abi}.o") bytes, byte-identical)"
 done
 
+echo "=== 7. Forward-Referenced Portable Operands Parity ==="
+FWD_NEG_EXACT_FIXTURES=(
+    neg_fwdref_alu_oob.asm
+    neg_fwdref_cmp_oob.asm
+    neg_fwdref_mov_oob.asm
+    neg_fwdref_log_a64.asm
+    neg_fwdref_log_x64.asm
+    neg_fwdref_shift_zero.asm
+    neg_fwdref_shift_w32.asm
+    neg_fwdref_stack_oob.asm
+    neg_fwdref_addr_stack_oob.asm
+)
+for abi in aapcs64 sysv_x64; do
+    check_pos "$SELF" fwd "fwdref_pos.asm ($abi)" --abi "$abi" "$FIX/fwdref_pos.asm"
+    check_pos "$SELF" fwd "fwdref_bwd.asm ($abi)" --abi "$abi" "$FIX/fwdref_bwd.asm"
+    "$SEED" as --abi "$abi" "$FIX/fwdref_pos.asm" -o "$TMP/fwd_p_${abi}.bin"
+    "$SEED" as --abi "$abi" "$FIX/fwdref_bwd.asm" -o "$TMP/fwd_b_${abi}.bin"
+    cmp "$TMP/fwd_p_${abi}.bin" "$TMP/fwd_b_${abi}.bin"
+done
+for fix in "${FWD_NEG_EXACT_FIXTURES[@]}"; do
+    for abi in aapcs64 sysv_x64; do
+        check_neg_exact "$SELF" fwd "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+    done
+done
+for abi in aapcs64 sysv_x64; do
+    if "$SEED" as --abi "$abi" "$FIX/neg_fwdref_undef.asm" -o "$TMP/neg_seed.bin" 2>"$TMP/seed.err"; then
+        echo "FAIL (neg_fwdref_undef.asm $abi): seed unexpectedly accepted" >&2; exit 1
+    fi
+    if "$SELF" as --abi "$abi" "$FIX/neg_fwdref_undef.asm" -o "$TMP/neg_self.bin" 2>"$TMP/self.err"; then
+        echo "FAIL (neg_fwdref_undef.asm $abi): self-host unexpectedly accepted" >&2; exit 1
+    fi
+    FWD_NEG_ENC=$((FWD_NEG_ENC + 1))
+    echo "  PASS (neg enc):   neg_fwdref_undef.asm ($abi) -> seed='$(first_err_msg "$TMP/seed.err")' | self='$(first_err_msg "$TMP/self.err")'"
+done
+if "$SEED" as --abi aapcs64 "$FIX/neg_fwdref_mem_disp.asm" -o "$TMP/neg_seed.bin" 2>"$TMP/seed.err"; then
+    echo "FAIL (neg_fwdref_mem_disp.asm): seed unexpectedly accepted" >&2; exit 1
+fi
+if "$SELF" as --abi aapcs64 "$FIX/neg_fwdref_mem_disp.asm" -o "$TMP/neg_self.bin" 2>"$TMP/self.err"; then
+    echo "FAIL (neg_fwdref_mem_disp.asm): self-host unexpectedly accepted" >&2; exit 1
+fi
+FWD_NEG_ENC=$((FWD_NEG_ENC + 1))
+echo "  PASS (neg enc):   neg_fwdref_mem_disp.asm (aapcs64) -> seed='$(first_err_msg "$TMP/seed.err")' | self='$(first_err_msg "$TMP/self.err")'"
+
 M1_TOT=$((M1_POS + M1_NEG_EXACT + M1_NEG_ENC))
 AD_TOT=$((AD_POS + AD_NEG_EXACT))
 M2_TOT=$((M2_POS + M2_NEG_EXACT + M2_ADV))
 PIN_TOT=$((PIN_POS + PIN_NEG_EXACT + PIN_MAP))
 WP0A_TOT=$((WP0A_POS + WP0A_NEG_EXACT + WP0A_NEG_ENC + WP0A_OBJ))
-GRAND=$((M1_TOT + AD_TOT + M2_TOT + PIN_TOT + WP0A_TOT))
+FWD_TOT=$((FWD_POS + FWD_NEG_EXACT + FWD_NEG_ENC))
+GRAND=$((M1_TOT + AD_TOT + M2_TOT + PIN_TOT + WP0A_TOT + FWD_TOT))
 echo "================================================================"
-echo "PASS: Cross-seed portable (M1 + M2 + pin + WP0-A) & assert_distinct parity verified!"
+echo "PASS: Cross-seed portable (M1 + M2 + pin + WP0-A + fwdref) & assert_distinct parity verified!"
 echo "  Milestone 1:     pos=$M1_POS (expand=$M1_EXP), neg_exact=$M1_NEG_EXACT, neg_enc=$M1_NEG_ENC (subtotal=$M1_TOT)"
 echo "  assert_distinct: pos=$AD_POS (expand=$AD_EXP), neg_exact=$AD_NEG_EXACT (subtotal=$AD_TOT)"
 echo "  Milestone 2:     pos=$M2_POS (expand=$M2_EXP), neg_exact=$M2_NEG_EXACT, advise=$M2_ADV (subtotal=$M2_TOT)"
 echo "  pin:             pos=$PIN_POS (expand=$PIN_EXP), neg_exact=$PIN_NEG_EXACT, map=$PIN_MAP (subtotal=$PIN_TOT)"
 echo "  WP0-A:           pos=$WP0A_POS (expand=$WP0A_EXP), neg_exact=$WP0A_NEG_EXACT, neg_enc=$WP0A_NEG_ENC, obj=$WP0A_OBJ (subtotal=$WP0A_TOT)"
+echo "  fwdref:          pos=$FWD_POS (expand=$FWD_EXP), neg_exact=$FWD_NEG_EXACT, neg_enc=$FWD_NEG_ENC (subtotal=$FWD_TOT)"
 echo "  Grand total parity checks: $GRAND"
 echo "================================================================"
