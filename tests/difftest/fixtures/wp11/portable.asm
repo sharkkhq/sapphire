@@ -47,7 +47,7 @@ skip_eol               = core.skip_eol
 expect_eol             = core.expect_eol
 layout_address_regions = core.layout_address_regions
 
-// Helper: mmap 2 MiB scratch arena + allocate core tables inside state
+// Helper: mmap scratch arena (2 MiB + both symbol hash tables) + allocate core tables inside state
 align 4
 _wp11_init_tables:
     do portable
@@ -55,7 +55,7 @@ _wp11_init_tables:
         frame save abi.lr, align 16
             if_arch aarch64
                 mov x0, 0
-                movi x1, 2097152
+                movi x1, 2097152 + 8 * core.SYM_HT_CAP
                 mov x2, 3
                 mov x3, 0x22
                 mov x4, -1
@@ -66,7 +66,7 @@ _wp11_init_tables:
             elseif_arch x86
                 mov eax, 9
                 xor edi, edi
-                mov esi, 2097152
+                mov esi, 2097152 + 8 * core.SYM_HT_CAP
                 mov edx, 3
                 mov r10d, 0x22
                 mov r8, -1
@@ -75,7 +75,7 @@ _wp11_init_tables:
                 mov @t0, rax
             end
             mem64[state + kyogre.ST_ARENA_CUR] = t0
-            movi @t1, 2097152
+            movi @t1, 2097152 + 8 * core.SYM_HT_CAP
             t0 += t1
             mem64[state + kyogre.ST_ARENA_END] = t0
             movi @a0, 32 * kyogre.MOD_SIZE
@@ -403,7 +403,7 @@ _wp11_alloc_hts:
         let t0 @ abi.t0, t1 @ abi.t1
         if_arch aarch64
             mov x0, 0
-            movi x1, 524288
+            movi x1, 8 * core.SYM_HT_CAP
             mov x2, 3
             mov x3, 0x22
             mov x4, -1
@@ -414,7 +414,7 @@ _wp11_alloc_hts:
         elseif_arch x86
             mov eax, 9
             xor edi, edi
-            mov esi, 524288
+            mov esi, 8 * core.SYM_HT_CAP
             mov edx, 3
             mov r10d, 0x22
             mov r8, -1
@@ -423,7 +423,7 @@ _wp11_alloc_hts:
             mov @t0, rax
         end
         mem64[state + kyogre.ST_SYM_HT] = t0
-        movi @t1, 262144
+        movi @t1, 4 * core.SYM_HT_CAP
         t0 += t1
         mem64[state + kyogre.ST_LOC_HT] = t0
         ret

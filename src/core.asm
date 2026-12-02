@@ -1,11 +1,11 @@
 // Module manager, symbol table, directive/statement parser, layout & relaxation engine
 
 MOD_MAX     = 256
-SYM_MAX     = 32768
+SYM_MAX     = 131072
 STMT_MAX    = 262144
 REG_MAX     = 512
-SYM_HT_CAP  = 65536
-SYM_HT_MASK = 65535
+SYM_HT_CAP  = 262144
+SYM_HT_MASK = 262143
 
 // ============================================================================
 // Parameter Records (>6-arg routines) & Parser Context

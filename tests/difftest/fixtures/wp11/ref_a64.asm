@@ -63,7 +63,7 @@ align 4
 _wp11_init_tables:
     stp x29, x30, [sp, -16]!
     mov x0, 0
-    movi x1, 2097152
+    movi x1, 2097152 + 8 * core.SYM_HT_CAP
     mov x2, 3
     mov x3, 0x22
     mov x4, -1
@@ -72,7 +72,7 @@ _wp11_init_tables:
     svc 0
     mov x9, x0
     str x9, [x28, kyogre.ST_ARENA_CUR]
-    movi x10, 2097152
+    movi x10, 2097152 + 8 * core.SYM_HT_CAP
     add x9, x9, x10
     str x9, [x28, kyogre.ST_ARENA_END]
     movi x0, 32 * kyogre.MOD_SIZE
@@ -366,7 +366,7 @@ w_parse_include_ex:
 align 4
 _wp11_alloc_hts:
     mov x0, 0
-    movi x1, 524288
+    movi x1, 8 * core.SYM_HT_CAP
     mov x2, 3
     mov x3, 0x22
     mov x4, -1
@@ -374,7 +374,7 @@ _wp11_alloc_hts:
     mov x8, 222
     svc 0
     str x0, [x28, kyogre.ST_SYM_HT]
-    movi x9, 262144
+    movi x9, 4 * core.SYM_HT_CAP
     add x0, x0, x9
     str x0, [x28, kyogre.ST_LOC_HT]
     ret

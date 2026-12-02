@@ -1,11 +1,11 @@
 // Module manager, symbol table, directive/statement parser, layout & relaxation engine
 
 MOD_MAX     = 256
-SYM_MAX     = 32768
+SYM_MAX     = 131072   // kept in sync with src/core.asm capacity (configuration, not behaviour)
 STMT_MAX    = 262144
 REG_MAX     = 512
-SYM_HT_CAP  = 65536
-SYM_HT_MASK = 65535
+SYM_HT_CAP  = 262144
+SYM_HT_MASK = 262143
 
 align 4
 // fatal_limit(x0=msg_cstr) — abort with diagnostic on fixed-table overflow
