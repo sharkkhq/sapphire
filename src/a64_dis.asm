@@ -230,6 +230,24 @@ disasm_one:
     bl sys.out_cstr
     b .ret
 .pa_fx_done:
+    // WFET / WFIT: (w & 0xffffffc0) == 0xd5031000
+    mov x4, 0xffffffc0
+    and x5, x19, x4
+    movz x6, 0x1000
+    movk x6, 0xd503, lsl 16
+    cmp x5, x6
+    b.ne .not_wfxt
+    adr x0, t_s_wfet_op
+    adr x1, t_s_wfit_op
+    tst x19, 1 << 5
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x21
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    b .ret
+.not_wfxt:
     // UDF #imm16: (w & 0xffff0000) == 0x00000000
     lsr x4, x19, 16
     cbnz x4, .not_udf
@@ -1717,6 +1735,48 @@ disasm_one:
     b .ret
 
 .not_ccmp:
+    // RMIF: (w & 0xffe07c10) == 0xba000400
+    movz x4, 0x7c10
+    movk x4, 0xffe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0400
+    movk x6, 0xba00, lsl 16
+    cmp x5, x6
+    b.ne .not_rmif
+    adr x0, t_s_rmif_op
+    bl sys.out_cstr
+    mov x0, x22
+    mov x1, 1
+    mov x2, 0
+    bl out_reg
+    bl out_comma
+    lsr x0, x19, 15
+    and x0, x0, 0x3f
+    bl sys.out_dec
+    bl out_comma
+    and x0, x19, 15
+    bl sys.out_hex
+    b .ret
+.not_rmif:
+    // SETF8 / SETF16: (w & 0xffffbc1f) == 0x3a00080d
+    movz x4, 0xbc1f
+    movk x4, 0xffff, lsl 16
+    and x5, x19, x4
+    movz x6, 0x080d
+    movk x6, 0x3a00, lsl 16
+    cmp x5, x6
+    b.ne .not_setf
+    adr x0, t_s_setf8_op
+    adr x1, t_s_setf16_op
+    tst x19, 1 << 14
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov x0, x22
+    mov x1, 0
+    mov x2, 0
+    bl out_reg
+    b .ret
+.not_setf:
     // Data proc 2-source (udiv/sdiv/lsl/lsr/asr/ror)
     movz x4, 0x7fe0, lsl 16
     and x5, x19, x4
@@ -2406,12 +2466,43 @@ disasm_one:
     b.eq .ls_mn
     cmp x26, 2
     b.ne .unknown
-    // PRFM (size=3, opc=2): unsigned offset or register offset
+    // PRFM / PRFUM (size=3, opc=2)
     tst x19, 1 << 24
     b.ne .ls_prfm_uoff
+    // PRFUM: bit21==0 && bits[11:10]==00
     movz x4, 0x0c00
     movk x4, 0x0020, lsl 16
     and x5, x19, x4
+    cbnz x5, .ls_prfm_chk_roff
+    adr x0, t_s_prfum_op
+    bl sys.out_cstr
+    cmp x21, 24
+    b.eq .prfum_hex
+    mov x0, x21
+    bl out_prfop
+    b .prfum_mem
+.prfum_hex:
+    mov x0, x21
+    bl sys.out_hex
+.prfum_mem:
+    bl out_comma
+    mov w0, '['
+    bl sys.out_push_byte
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_reg
+    lsr x0, x19, 12
+    and x0, x0, 0x1ff
+    mov x1, 9
+    bl sign_ext
+    cbz x0, .ls_uend
+    str x0, [sp, -16]!
+    bl out_comma
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ls_uend
+.ls_prfm_chk_roff:
     movz x6, 0x0800
     movk x6, 0x0020, lsl 16
     cmp x5, x6
@@ -2502,14 +2593,29 @@ disasm_one:
     movk x6, 0x0020, lsl 16
     cmp x5, x6
     b.eq .ls_roff
-    // Unscaled / pre / post
+    // Unscaled (0) / post (1) / unprivileged ldtr/sttr (2) / pre (3)
     tst x19, 1 << 21
     b.ne .unknown
     lsr x26, x19, 10
     and x26, x26, 3
+    cbz x26, .ls_mn_ur
     cmp x26, 2
-    b.eq .unknown
-    cbnz x26, .ls_mn_go
+    b.ne .ls_mn_go
+    // Unprivileged (mode == 2): emit m[0], m[1], "tr", m[3..] (e.g. "ldrh " -> "ldtrh ")
+    str x0, [sp, -16]!
+    ldrb w0, [x0, 0]
+    bl sys.out_push_byte
+    ldr x1, [sp]
+    ldrb w0, [x1, 1]
+    bl sys.out_push_byte
+    mov w0, 't'
+    bl sys.out_push_byte
+    mov w0, 'r'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    add x0, x0, 3
+    b .ls_mn_go
+.ls_mn_ur:
     // Unscaled (mode == 0): emit m[0], m[1], "ur", m[3..] (e.g. "ldrh " -> "ldurh ")
     str x0, [sp, -16]!
     ldrb w0, [x0, 0]
@@ -3413,6 +3519,12 @@ t_s_uxth_op:   byte "uxth ", 0
 t_s_ccmn_op:   byte "ccmn ", 0
 t_s_ccmp_op:   byte "ccmp ", 0
 t_s_prfm_op:   byte "prfm ", 0
+t_s_prfum_op:  byte "prfum ", 0
+t_s_wfet_op:   byte "wfet ", 0
+t_s_wfit_op:   byte "wfit ", 0
+t_s_rmif_op:   byte "rmif ", 0
+t_s_setf8_op:  byte "setf8 ", 0
+t_s_setf16_op: byte "setf16 ", 0
 t_s_ldxr_base:  byte "ldxr", 0
 t_s_ldaxr_base: byte "ldaxr", 0
 t_s_stxr_base:  byte "stxr", 0
@@ -3569,6 +3681,19 @@ t_pf_retaa:     byte "retaa", 0
 t_pf_retab:     byte "retab", 0
 t_pf_eretaa:    byte "eretaa", 0
 t_pf_eretab:    byte "eretab", 0
+t_pf_bti_r:     byte "bti r", 0
+t_pf_bti_c:     byte "bti c", 0
+t_pf_bti_j:     byte "bti j", 0
+t_pf_bti_jc:    byte "bti jc", 0
+t_pf_sb:        byte "sb", 0
+t_pf_csdb:      byte "csdb", 0
+t_pf_esb:       byte "esb", 0
+t_pf_psb:       byte "psb csync", 0
+t_pf_tsb:       byte "tsb csync", 0
+t_pf_dgh:       byte "dgh", 0
+t_pf_cfinv:     byte "cfinv", 0
+t_pf_axflag:    byte "axflag", 0
+t_pf_xaflag:    byte "xaflag", 0
 align 8
 t_pauth_fixed_tbl:
     qword 0xd50320ff, t_pf_xpaclri
@@ -3588,4 +3713,17 @@ t_pauth_fixed_tbl:
     qword 0xd65f0fff, t_pf_retab
     qword 0xd69f0bff, t_pf_eretaa
     qword 0xd69f0fff, t_pf_eretab
+    qword 0xd503241f, t_pf_bti_r
+    qword 0xd503245f, t_pf_bti_c
+    qword 0xd503249f, t_pf_bti_j
+    qword 0xd50324df, t_pf_bti_jc
+    qword 0xd50330ff, t_pf_sb
+    qword 0xd503229f, t_pf_csdb
+    qword 0xd503221f, t_pf_esb
+    qword 0xd503223f, t_pf_psb
+    qword 0xd503225f, t_pf_tsb
+    qword 0xd50320df, t_pf_dgh
+    qword 0xd500401f, t_pf_cfinv
+    qword 0xd500405f, t_pf_axflag
+    qword 0xd500403f, t_pf_xaflag
     qword 0, 0

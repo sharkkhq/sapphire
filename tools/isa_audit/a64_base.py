@@ -402,12 +402,16 @@ def generate_valid_cases(full: bool = False) -> List[ValidCase]:
         if sh > 0:
             add("ldst_single", mnem, f"{rt}_reg_sxtxS", f"{mnem} {rt}, [x1, x2, sxtx #{sh}]")
 
-    # Unscaled LDUR / STUR family
+    # Unscaled LDUR / STUR and Unprivileged LDTR / STTR family
     ldur_specs = [
         ("ldur", "x0"), ("stur", "x0"), ("ldur", "w0"), ("stur", "w0"),
         ("ldurb", "w0"), ("sturb", "w0"), ("ldurh", "w0"), ("sturh", "w0"),
         ("ldursb", "w0"), ("ldursb", "x0"), ("ldursh", "w0"), ("ldursh", "x0"),
         ("ldursw", "x0"),
+        ("ldtr", "x0"), ("sttr", "x0"), ("ldtr", "w0"), ("sttr", "w0"),
+        ("ldtrb", "w0"), ("sttrb", "w0"), ("ldtrh", "w0"), ("sttrh", "w0"),
+        ("ldtrsb", "w0"), ("ldtrsb", "x0"), ("ldtrsh", "w0"), ("ldtrsh", "x0"),
+        ("ldtrsw", "x0"),
     ]
     for mnem, rt in ldur_specs:
         for off in [-256, -1, 0, 1, 255]:
@@ -564,6 +568,31 @@ def generate_valid_cases(full: bool = False) -> List[ValidCase]:
     add("system", "prfm", "reg_x", "prfm pldl1keep, [x1, x2, lsl #3]")
     add("system", "prfm", "reg_uxtw", "prfm pldl1keep, [x1, w2, uxtw #3]")
     add("system", "prfm", "lit", "prfm pldl1keep, .L_tgt", need_label=True)
+    for op in ["pldl1keep", "pldl1strm", "pstl2strm"]:
+        add("system", "prfum", f"off0_{op}", f"prfum {op}, [x1]")
+        add("system", "prfum", f"offmin_{op}", f"prfum {op}, [x1, #-256]")
+        add("system", "prfum", f"offmax_{op}", f"prfum {op}, [x1, #255]")
+    add("system", "prfum", "imm0", "prfum #0, [x1, #8]")
+    add("system", "prfum", "imm24", "prfum #24, [x1, #8]")
+    add("system", "prfum", "imm31", "prfum #31, [sp, #-8]")
+
+    # BTI / Hint / Barrier / FlagM / FlagM2 / WFxT
+    for asm in ["bti", "bti r", "bti c", "bti j", "bti jc",
+                "sb", "csdb", "esb", "psb csync", "tsb csync", "dgh",
+                "cfinv", "axflag", "xaflag"]:
+        mnem = asm.split()[0]
+        add("system", mnem, asm.replace(" ", "_"), asm)
+    add("system", "wfet", "X", "wfet x0")
+    add("system", "wfet", "XZR", "wfet xzr")
+    add("system", "wfit", "X", "wfit x1")
+    add("system", "wfit", "XZR", "wfit xzr")
+    add("cond", "rmif", "X_min", "rmif x0, #0, #0")
+    add("cond", "rmif", "X_max", "rmif x1, #63, #15")
+    add("cond", "rmif", "XZR", "rmif xzr, #7, #5")
+    add("cond", "setf8", "W", "setf8 w0")
+    add("cond", "setf8", "WZR", "setf8 wzr")
+    add("cond", "setf16", "W", "setf16 w1")
+    add("cond", "setf16", "WZR", "setf16 wzr")
 
     # =======================================================================
     # 15. BFC (ARMv8.2), CRC32/CRC32C, LDAPR (ARMv8.3), LSE Atomics (ARMv8.1), PAuth (ARMv8.3)
@@ -790,6 +819,26 @@ def generate_invalid_cases() -> List[InvalidCase]:
     inv("pauth", "ldraa off < -4096", "ldraa x0, [x1, #-4104]")
     inv("pauth", "ldraa wb Rt==Rn unpredictable", "ldraa x0, [x0, #8]!")
 
+    # LDTR / STTR / PRFUM / BTI / FlagM / WFxT invalid
+    inv("ldst_single", "ldtr off > 255", "ldtr x0, [x1, #256]")
+    inv("ldst_single", "ldtr off < -256", "ldtr x0, [x1, #-257]")
+    inv("ldst_single", "ldtr pre-index invalid", "ldtr x0, [x1, #8]!")
+    inv("ldst_single", "ldtr post-index invalid", "ldtr x0, [x1], #8")
+    inv("ldst_single", "ldtrb X invalid", "ldtrb x0, [x1]")
+    inv("ldst_single", "ldtrsw W invalid", "ldtrsw w0, [x1]")
+    inv("system", "prfum off > 255", "prfum pldl1keep, [x1, #256]")
+    inv("system", "prfum off < -256", "prfum pldl1keep, [x1, #-257]")
+    inv("system", "prfum pre-index invalid", "prfum pldl1keep, [x1, #8]!")
+    inv("system", "bti bad target", "bti x")
+    inv("system", "psb bad op", "psb foo")
+    inv("cond", "rmif W invalid", "rmif w0, #0, #0")
+    inv("cond", "rmif shift > 63", "rmif x0, #64, #0")
+    inv("cond", "rmif mask > 15", "rmif x0, #0, #16")
+    inv("cond", "setf8 X invalid", "setf8 x0")
+    inv("cond", "setf16 X invalid", "setf16 x0")
+    inv("system", "wfet W invalid", "wfet w0")
+    inv("system", "wfit W invalid", "wfit w0")
+
     return cases
 
 
@@ -806,7 +855,7 @@ def assemble_llvm_mc(lines: List[str], add_label: bool = False) -> Tuple[Optiona
         obj = os.path.join(d, "t.o")
         raw = os.path.join(d, "t.bin")
         r = subprocess.run(
-            ["llvm-mc", "-triple=aarch64", "-mattr=+v8.3a,+lse,+crc,+pauth", "-filetype=obj", "-o", obj],
+            ["llvm-mc", "-triple=aarch64", "-mattr=+v8.7a,+spe", "-filetype=obj", "-o", obj],
             input=src, capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -841,7 +890,7 @@ def assemble_gas(lines: List[str], add_label: bool = False) -> Tuple[Optional[by
         with open(sfile, "w") as f:
             f.write(src)
         r = subprocess.run(
-            ["aarch64-linux-gnu-as", "-march=armv8.3-a+lse+crc+pauth", sfile, "-o", obj],
+            ["aarch64-linux-gnu-as", "-march=armv8.7-a+profile", sfile, "-o", obj],
             capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -1279,15 +1328,13 @@ DEFERRED_SWEEP_CATEGORIES: List[Tuple[str, Tuple[str, ...]]] = [
         "ldnp", "stnp",
     )),
     ("ARMv8.4+ / MTE / SVE / Optional", (
-        "ldtr", "sttr", "ldtrb", "sttrb", "ldtrh", "sttrh", "ldtrsb", "ldtrsh", "ldtrsw",
-        "prfum", "ldapur", "stapur", "ldapurb", "ldapursb", "ldapurh", "ldapursh", "ldapursw",
+        "ldapur", "stapur", "ldapurb", "ldapursb", "ldapurh", "ldapursh", "ldapursw",
         "stlur", "stlurb", "stlurh", "ldlar", "ldlarb", "ldlarh", "stllr", "stllrb", "stllrh",
         "ld64b", "st64b", "st64bv", "st64bv0",
         "addg", "subg", "subp", "subps", "irg", "gmi", "ldg", "stg", "stzg", "st2g", "stz2g", "stgp", "cmpp",
         "ldgm", "stgm", "stzgm",
-        "rmif", "setf8", "setf16", "cfinv", "axflag", "xaflag",
-        "bti", "sb", "csdb", "esb", "psb", "tsb", "dgh", "chkfeat", "gcsb",
-        "wfit", "wfet", "bc.", "blra", "bra", "reta", "ereta",
+        "chkfeat", "gcsb",
+        "bc.", "blra", "bra", "reta", "ereta",
         "sysp", "mrrs", "msrr", "rcw",
         "cpy", "set", "mops", "swpp", "ldiapp", "stilp",
         "autiasppc", "autibsppc", "paciasppc", "pacibsppc", "pacnbi",

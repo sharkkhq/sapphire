@@ -1,13 +1,13 @@
 # AArch64 Base (General-Purpose A64) ISA Coverage Ledger
 
-Audited against dual oracles: `llvm-mc -triple=aarch64 -mattr=+v8.3a,+lse,+crc,+pauth` and `aarch64-linux-gnu-as -march=armv8.3-a+lse+crc+pauth` / `aarch64-linux-gnu-objdump` (Arm ARM DDI 0487).
+Audited against dual oracles: `llvm-mc -triple=aarch64 -mattr=+v8.7a,+spe` and `aarch64-linux-gnu-as -march=armv8.7-a+profile` / `aarch64-linux-gnu-objdump` (Arm ARM DDI 0487).
 
 Generator & verifier: `tools/isa_audit/a64_base.py`
 Test runner: `tests/test_isa_a64_base.sh` (`make test-isa-a64-base`, pass `--full` for exhaustive bitmask & 200,000-word decode sweep).
 
 ## Tier / Extension Gating Policy
 
-Kyogre's `requires=` CPU-feature tracking (`src/kyogre.asm`) currently defines only `CPU_FEAT_ASIMD` for AArch64 (and x86 SIMD tiers). Accordingly, all ARMv8.0 base forms plus **BFC (v8.2)**, **CRC32/CRC32C (v8.0/v8.1)**, **LSE Atomics (v8.1)**, **LDAPR* (v8.3)**, and **Pointer Authentication (v8.3)** are accepted unconditionally by the AArch64 encoder and disassembler.
+Kyogre's `requires=` CPU-feature tracking (`src/kyogre.asm`) currently defines only `CPU_FEAT_ASIMD` for AArch64 (and x86 SIMD tiers). Accordingly, all ARMv8.0 base forms (including unprivileged `ldtr*`/`sttr*` and `prfum`) plus **BFC (v8.2)**, **CRC32/CRC32C (v8.0/v8.1)**, **LSE Atomics (v8.1)**, **LDAPR* (v8.3)**, **Pointer Authentication (v8.3)**, **BTI / SB / CSDB / ESB / PSB / TSB / DGH**, **FlagM / FlagM2**, and **WFxT** are accepted unconditionally by the AArch64 encoder and disassembler.
 
 ## Disassembly Normalization Contract
 
@@ -23,12 +23,12 @@ No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm 
 
 | Phase | Default (`make test-isa-a64-base`, ~2.1s) | Exhaustive (`--full`, ~7.3s) |
 |---|---|---|
-| Valid forms (encode vs dual oracles) | 2,300 / 2,300 | 2,672 / 2,672 |
-| Valid forms (decode round-trip + 0 text diffs) | 2,256 / 2,256 (0 diffs) | 2,628 / 2,628 (0 diffs) |
+| Valid forms (encode vs dual oracles) | 2,428 / 2,428 | 2,800 / 2,800 |
+| Valid forms (decode round-trip + 0 text diffs) | 2,384 / 2,384 (0 diffs) | 2,756 / 2,756 (0 diffs) |
 | Bitmask immediates (encodable) | 1,097 / 1,097 | 6,636 / 6,636 (all 5,334 64-bit + 1,302 32-bit) |
 | Non-encodable bitmask rejections | 48 / 48 | 128 / 128 |
-| Invalid combinations rejected | 115 / 115 | 115 / 115 |
-| Random 32-bit decode sweep (4 base classes) | 20,000 words (9,116 decoded, 0 missing, 0 bogus, 0 text diffs, 0/3,920 RT fails) | 200,000 words (91,048 decoded, 0 missing, 0 bogus, 0 text diffs, 0/39,433 RT fails) |
+| Invalid combinations rejected | 133 / 133 | 133 / 133 |
+| Random 32-bit decode sweep (4 base classes) | 20,000 words (9,150 decoded, 0 missing, 0 bogus, 0 text diffs, 0/3,954 RT fails) | 200,000 words (91,416 decoded, 0 missing, 0 bogus, 0 text diffs, 0/39,801 RT fails) |
 
 ## Per-Mnemonic Form Coverage
 
@@ -56,11 +56,11 @@ No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm 
 ### 8. Bit Manipulation (`bitmanip`)
 - `clz`, `cls`, `rbit`, `rev`, `rev16` (W & X), `rev32` (X only). **Status: Pass (fixed DP1 mask for `clz`/`cls`, rejected `rev32` W).**
 
-### 9. Conditional Select & Compare (`cond`)
-- `csel`, `csinc`, `csinv`, `csneg` (all 16 conds + `hs`/`lo`), `cset`, `csetm`, `cinc`, `cinv`, `cneg` (14 invertible conds; `al`/`nv` rejected), `ccmp`, `ccmn` (reg & imm5, nzcv 0..15, all conds). **Status: Pass (fixed `ccmp`/`ccmn` S-bit, added preferred aliases & decoder, `csel` `S=1` unallocated rejection).**
+### 9. Conditional Select, Compare & FlagM/FlagM2 (`cond`)
+- `csel`, `csinc`, `csinv`, `csneg` (all 16 conds + `hs`/`lo`), `cset`, `csetm`, `cinc`, `cinv`, `cneg` (14 invertible conds; `al`/`nv` rejected), `ccmp`, `ccmn` (reg & imm5, nzcv 0..15, all conds), `rmif` (`Xn, #0..63, #0..15`), `setf8`/`setf16` (`Wn`), `cfinv`, `axflag`, `xaflag`. **Status: Pass.**
 
 ### 10. Single-Register Loads & Stores (`ldst_single`)
-- `ldr`, `str`, `ldrb`, `strb`, `ldrh`, `strh`, `ldrsb`, `ldrsh`, `ldrsw`, `ldur`, `stur`, `ldurb`, `sturb`, `ldurh`, `sturh`, `ldursb`, `ldursh`, `ldursw`: unsigned scaled offset (0..max, SP), auto-`ldur`/`stur` (-256..255), pre-index (`[Xn, #0]!`..), post-index, register offset (`Xm`, `lsl #0/#S`, `uxtw`, `sxtw`, `sxtx`), literal (`ldr`/`ldrsw`). **Status: Pass (fixed byte reg-offset `S=1`, pre-index `#0` formatting, width/shift/extend/writeback-overlap validation).**
+- `ldr`, `str`, `ldrb`, `strb`, `ldrh`, `strh`, `ldrsb`, `ldrsh`, `ldrsw`, `ldur`, `stur`, `ldurb`, `sturb`, `ldurh`, `sturh`, `ldursb`, `ldursh`, `ldursw`, and unprivileged **`ldtr`, `sttr`, `ldtrb`, `sttrb`, `ldtrh`, `sttrh`, `ldtrsb`, `ldtrsh`, `ldtrsw`** (ARMv8.0): unsigned scaled offset (0..max, SP), auto-`ldur`/`stur` (-256..255), pre-index (`[Xn, #0]!`..), post-index, register offset (`Xm`, `lsl #0/#S`, `uxtw`, `sxtw`, `sxtx`), literal (`ldr`/`ldrsw`), unprivileged `simm9` (-256..255, AMEM_OFF only). **Status: Pass.**
 
 ### 11. Load / Store Pair (`ldst_pair`)
 - `ldp`, `stp`, `ldpsw`, `ldnp`, `stnp` (W & X, offset/pre/post, SP base). **Status: Pass (fixed range/alignment/width/mode/unpredictable validation, pre-index `#0`, disasm unpredictable `Rt==Rt2` and writeback `Rt/Rt2==Rn`).**
@@ -89,7 +89,8 @@ No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm 
 
 ### 16. Branches, PC-Relative & System (`branch_pcrel`, `system`)
 - `b`, `bl`, `b.cond` (all 16 conds + `hs`/`lo`), `cbz`, `cbnz`, `tbz`, `tbnz`, `br`, `blr`, `ret`, `adr`, `adrp`.
-- `nop`, `yield`, `wfe`, `wfi`, `sev`, `sevl`, `eret`, `drps`, `isb`, `clrex` (bare & `#imm4`), `ssbb`, `pssbb`, `hint #imm7`, `dmb`/`dsb` (12 named options + `#imm4`), `svc`/`hvc`/`smc`/`brk`/`hlt`/`udf`/`dcps1..3`, `mrs`/`msr` (named, generic `s<op0>_<op1>_c<n>_c<m>_<op2>`, pstate `spsel`/`daifset`/`daifclr`), `ic`/`dc`/`tlbi`/`at`, `sys`/`sysl`, `prfm` (all named ops incl. `*slc*` & `ir`, `#imm5`, unsigned offset, reg offset, literal).
+- `nop`, `yield`, `wfe`, `wfi`, `sev`, `sevl`, `eret`, `drps`, `isb`, `clrex` (bare & `#imm4`), `ssbb`, `pssbb`, `hint #imm7`, `dmb`/`dsb` (12 named options + `#imm4`), `svc`/`hvc`/`smc`/`brk`/`hlt`/`udf`/`dcps1..3`, `mrs`/`msr` (named, generic `s<op0>_<op1>_c<n>_c<m>_<op2>`, pstate `spsel`/`daifset`/`daifclr`), `ic`/`dc`/`tlbi`/`at`, `sys`/`sysl`, `prfm` (all named ops incl. `*slc*` & `ir`, `#imm5`, unsigned offset, reg offset, literal), **`prfum`** (unscaled `simm9` -256..255).
+- **BTI / Hint-Barriers / WFxT**: `bti`, `bti r|c|j|jc`, `sb`, `csdb`, `esb`, `psb csync`, `tsb csync`, `dgh`, `wfet Xd`, `wfit Xd` (all hint-space forms decode to oracle preferred names).
 - **Status: Pass.**
 
 ## Oracle Disagreements Adjudicated
@@ -104,5 +105,13 @@ No semantic or alias relaxation is applied: Kyogre's disassembler emits the Arm 
 
 Explicitly classified in the 200,000-word decode sweep (never silently mis-decoded):
 - **FP / NEON / SVE / SME**: owned by lane 4 (`src/a64_simd.asm`).
-- **ARMv8.0 unprivileged memory**: `ldtr*`/`sttr*`, `prfum` (rare kernel-only unprivileged access variants).
-- **ARMv8.4+ / ARMv9+ optional extensions**: MTE (`addg`/`subg`/`ldg`/`stg*`/`irg`/`gmi`/`cmpp`), `FEAT_LRCPC2/3` (`ldapur*`/`stapur*`/`ldapp`/`stlp`/post-index `ldapr`), `FEAT_LSE128` (`ldclrp*`/`ldsetp*`/`swpp*`), `FEAT_LSUI` (`ldtp`/`sttp`/`cast*`/`ldt*`/`stt*`), `FEAT_CMPBR` (`cbgt`/`cbb*`/`cbh*`), `FEAT_MOPS` (`cpy*`/`set*`), `FEAT_CPA` (`addpt`/`maddpt`/`msubpt`), `FEAT_GCS` (`gcs*`), `FEAT_TME` (`tstart`/`tcommit`/`tcancel`/`ttest`), `FEAT_FlagM`/`BTI`/`SB`/`WFxT`/`HBC` (`rmif`/`setf*`/`cfinv`/`axflag`/`xaflag`/`bti`/`sb`/`csdb`/`wfet`/`wfit`/`bc.*`).
+- **MTE (`FEAT_MTE`)**: `addg`, `subg`, `subp`, `subps`, `irg`, `gmi`, `ldg`, `stg`, `stzg`, `st2g`, `stz2g`, `stgp`, `cmpp`, `ldgm`, `stgm`, `stzgm`.
+- **LRCPC2 / LRCPC3 (`FEAT_LRCPC2`/`FEAT_LRCPC3`)**: `ldapur*`, `stapur*`, `stlur*`, `ldapp`, `stlp`, `ldap`, post-index `ldapr`.
+- **LSE128 (`FEAT_LSE128`)**: `ldclrp*`, `ldsetp*`, `swpp*`.
+- **LSUI (`FEAT_LSUI`)**: `ldtp`, `sttp`, `ldtnp`, `sttnp`, `cast*`, `caspt*`, `ldt*`, `stt*`, `swpt*`.
+- **CMPBR (`FEAT_CMPBR`)**: `cbgt`/`cbge`/`cblt`/`cble`/`cbhi`/`cbhs`/`cblo`/`cbls`/`cbeq`/`cbne`, `cbb*`, `cbh*`.
+- **MOPS (`FEAT_MOPS`)**: `cpy*`, `setp*`, `setm*`, `sete*`, `setg*`.
+- **CPA (`FEAT_CPA`)**: `addpt`, `subpt`, `maddpt`, `msubpt`.
+- **GCS (`FEAT_GCS`)**: `gcspushm`, `gcspopm`, `gcsss1`, `gcsss2`, `gcsstr`, `gcssttr`, `gcsb`.
+- **TME (`FEAT_TME`)**: `tstart`, `tcommit`, `tcancel`, `ttest`.
+- **HBC (`FEAT_HBC`)**: `bc.<cond>`.

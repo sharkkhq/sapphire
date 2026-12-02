@@ -1771,6 +1771,30 @@ parse_insn:
     bl sys.streq
     ldr x9, [sp], 16
     cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_prfum
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_bti
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_psb
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
+    ldr x0, [x23, AI_MNEM]
+    adr x1, .s_tsb
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .is_bar
     b .chk_sys
 .chk_sys_creg:
     cmp x27, 1
@@ -2022,6 +2046,10 @@ parse_insn:
 .s_tlbi:    byte "tlbi", 0
 .s_at:      byte "at", 0
 .s_prfm:    byte "prfm", 0
+.s_prfum:   byte "prfum", 0
+.s_bti:     byte "bti", 0
+.s_psb:     byte "psb", 0
+.s_tsb:     byte "tsb", 0
 .s_sys:     byte "sys", 0
 .s_sysl:    byte "sysl", 0
 .s_mrs:     byte "mrs", 0
@@ -2727,10 +2755,74 @@ encode_stmt:
     b .emit_w
 
 .not_bar:
-    // ==== 3. Exceptions & 1-imm system ops: svc/hvc/smc/brk/hlt/udf/hint/clrex #imm ====
+    // ==== 2b. 1-op hint/sync aliases: bti c|j|jc|r, psb csync, tsb csync ====
     cmp x21, 1
     b.ne .not_exc
     ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_BARRIER
+    b.ne .chk_1imm
+    mov x0, x20
+    adr x1, .k_bti
+    bl sys.streq
+    cbnz x0, .do_bti1
+    mov x0, x20
+    adr x1, .k_psb
+    bl sys.streq
+    cbnz x0, .do_psb1
+    mov x0, x20
+    adr x1, .k_tsb
+    bl sys.streq
+    cbz x0, .not_exc
+    ldr x0, [x22, AO_B]
+    adr x1, .k_csync
+    bl sys.strcaseeq
+    cbz x0, .unsup
+    movz x0, 0x225f
+    movk x0, 0xd503, lsl 16
+    b .emit_w
+.do_psb1:
+    ldr x0, [x22, AO_B]
+    adr x1, .k_csync
+    bl sys.strcaseeq
+    cbz x0, .unsup
+    movz x0, 0x223f
+    movk x0, 0xd503, lsl 16
+    b .emit_w
+.do_bti1:
+    ldr x0, [x22, AO_B]
+    adr x1, .k_bti_r
+    bl sys.strcaseeq
+    cbnz x0, .bti_r
+    ldr x0, [x22, AO_B]
+    adr x1, .k_bti_c
+    bl sys.strcaseeq
+    cbnz x0, .bti_c
+    ldr x0, [x22, AO_B]
+    adr x1, .k_bti_j
+    bl sys.strcaseeq
+    cbnz x0, .bti_j
+    ldr x0, [x22, AO_B]
+    adr x1, .k_bti_jc
+    bl sys.strcaseeq
+    cbz x0, .unsup
+    movz x0, 0x24df
+    movk x0, 0xd503, lsl 16
+    b .emit_w
+.bti_r:
+    movz x0, 0x241f
+    movk x0, 0xd503, lsl 16
+    b .emit_w
+.bti_c:
+    movz x0, 0x245f
+    movk x0, 0xd503, lsl 16
+    b .emit_w
+.bti_j:
+    movz x0, 0x249f
+    movk x0, 0xd503, lsl 16
+    b .emit_w
+
+.chk_1imm:
+    // ==== 3. Exceptions & 1-imm system ops: svc/hvc/smc/brk/hlt/udf/hint/clrex #imm ====
     cmp x4, AOP_IMM
     b.ne .not_exc
     // hint #imm7 (0..127)
@@ -3137,9 +3229,34 @@ encode_stmt:
     ldr x4, [x22, AO_KIND]
     cmp x4, AOP_REG
     b.ne .not_br1
+    // setf8 / setf16 Wn (RCLS_W)
+    mov x0, x20
+    adr x1, .k_setf8
+    bl sys.streq
+    cbnz x0, .do_setf8
+    mov x0, x20
+    adr x1, .k_setf16
+    bl sys.streq
+    cbnz x0, .do_setf16
     ldr x4, [x22, AO_A]
     cmp x4, RCLS_X
     b.ne .not_br1
+    b .chk_reg_br_x
+.do_setf8:
+    movz x0, 0x080d
+    movk x0, 0x3a00, lsl 16
+    b .setf_go
+.do_setf16:
+    movz x0, 0x480d
+    movk x0, 0x3a00, lsl 16
+.setf_go:
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_W
+    b.ne .unsup
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2, lsl 5
+    b .emit_w
+.chk_reg_br_x:
     mov x0, x20
     adr x1, .k_br
     bl sys.streq
@@ -4258,6 +4375,11 @@ encode_stmt:
     adr x1, .k_bfc
     bl sys.streq
     cbnz x0, .do_bfc
+    // rmif Xn, #shift, #mask (3 ops: REG(X), IMM(0..63), IMM(0..15))
+    mov x0, x20
+    adr x1, .k_rmif
+    bl sys.streq
+    cbnz x0, .do_rmif
     // pacga Xd, Xn, Xm|sp (3 ops: REG, REG, REG)
     mov x0, x20
     adr x1, .k_pacga
@@ -4393,6 +4515,44 @@ encode_stmt:
     orr x0, x0, 31 << 5
     ldr x2, [x22, AO_B]
     orr x0, x0, x2
+    b .emit_w
+.do_rmif:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_IMM
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_IMM
+    b.ne .unsup
+    ldr x0, [x23, AO_E]
+    bl expr.eval
+    cbz x3, .done
+    mov x9, x0                  // shift 0..63
+    cmp x9, 0
+    b.lt .unsup
+    cmp x9, 63
+    b.gt .unsup
+    str x9, [sp, -16]!
+    ldr x0, [x24, AO_E]
+    bl expr.eval
+    ldr x9, [sp], 16
+    cbz x3, .done
+    mov x10, x0                 // mask 0..15
+    cmp x10, 0
+    b.lt .unsup
+    cmp x10, 15
+    b.gt .unsup
+    movz x0, 0x0400
+    movk x0, 0xba00, lsl 16
+    orr x0, x0, x9, lsl 15
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2, lsl 5
+    orr x0, x0, x10
     b .emit_w
 .dm_smull:  mov x26, 0
     mov x27, 0
@@ -5633,13 +5793,20 @@ encode_stmt:
     b .emit_w
 
 .not_stxr:
-    // PRFM (2 ops: prfop|#imm5, label | [Xn, #uimm] | [Xn, Rm{, ext}])
+    // PRFM / PRFUM (2 ops)
     cmp x21, 2
     b.ne .unsup
+    mov x26, 0                  // 0=prfm, 1=prfum
     mov x0, x20
     adr x1, .k_prfm
     bl sys.streq
+    cbnz x0, .prfm_parse_op0
+    mov x0, x20
+    adr x1, .k_prfum
+    bl sys.streq
     cbz x0, .not_prfm
+    mov x26, 1
+.prfm_parse_op0:
     // Parse prfop into x15 (0..31)
     ldr x4, [x22, AO_KIND]
     cmp x4, AOP_BARRIER
@@ -5662,6 +5829,7 @@ encode_stmt:
     b.lt .unsup
     mov x15, x0
 .prfm_op2:
+    cbnz x26, .prfum_go
     ldr x4, [x23, AO_KIND]
     cmp x4, AOP_IMM
     b.eq .prfm_lit
@@ -5692,6 +5860,32 @@ encode_stmt:
 .prfm_uoff_em:
     movz x0, 0xf980, lsl 16
     orr x0, x0, x16, lsl 10
+    orr x0, x0, x14, lsl 5
+    orr x0, x0, x15
+    b .emit_w
+.prfum_go:
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_MEM
+    b.ne .unsup
+    ldr x13, [x23, AO_A]
+    cbnz x13, .unsup            // prfum allows AMEM_OFF only
+    ldr x14, [x23, AO_B]
+    mov x16, 0
+    ldr x0, [x23, AO_E]
+    cbz x0, .prfum_em
+    stp x14, x15, [sp, -16]!
+    bl expr.eval
+    ldp x14, x15, [sp], 16
+    cbz x3, .done
+    mov x16, x0
+    cmn x16, 256
+    b.lt .unsup
+    cmp x16, 255
+    b.gt .unsup
+.prfum_em:
+    and x16, x16, 0x1ff
+    movz x0, 0xf880, lsl 16
+    orr x0, x0, x16, lsl 12
     orr x0, x0, x14, lsl 5
     orr x0, x0, x15
     b .emit_w
@@ -6105,6 +6299,9 @@ encode_stmt:
     ldr x13, [x23, AO_A]        // mem_mode
     ldr x14, [x23, AO_B]        // rn
     ldr x15, [x22, AO_B]        // rt
+    cbz x12, .ls_mode_ok
+    cbnz x13, .unsup            // ldur*/stur* and ldtr*/sttr* allow AMEM_OFF only
+.ls_mode_ok:
     cmp x13, AMEM_REG
     b.eq .ls_reg
 
@@ -6197,7 +6394,10 @@ encode_stmt:
     orr x0, x0, x15
     b .emit_w
 .ls_unsc:
-    mov x17, 0                  // mode = 0
+    mov x17, 0                  // mode = 0 (unscaled)
+    cmp x12, 2
+    b.ne .ls_9bit
+    mov x17, 2                  // mode = 2 (unprivileged ldtr*/sttr*)
     b .ls_9bit
 .ls_prepost:
     // Constrained unpredictable: writeback with Rt == Rn (when Rn != 31)
@@ -6460,6 +6660,36 @@ encode_stmt:
 .k_sys:     byte "sys", 0
 .k_sysl:    byte "sysl", 0
 .k_prfm:    byte "prfm", 0
+.k_prfum:   byte "prfum", 0
+.k_bti:     byte "bti", 0
+.k_psb:     byte "psb", 0
+.k_tsb:     byte "tsb", 0
+.k_csync:   byte "csync", 0
+.k_bti_r:   byte "r", 0
+.k_bti_c:   byte "c", 0
+.k_bti_j:   byte "j", 0
+.k_bti_jc:  byte "jc", 0
+.k_sb:      byte "sb", 0
+.k_csdb:    byte "csdb", 0
+.k_esb:     byte "esb", 0
+.k_dgh:     byte "dgh", 0
+.k_cfinv:   byte "cfinv", 0
+.k_axflag:  byte "axflag", 0
+.k_xaflag:  byte "xaflag", 0
+.k_rmif:    byte "rmif", 0
+.k_setf8:   byte "setf8", 0
+.k_setf16:  byte "setf16", 0
+.k_wfet:    byte "wfet", 0
+.k_wfit:    byte "wfit", 0
+.k_sttrb:   byte "sttrb", 0
+.k_ldtrb:   byte "ldtrb", 0
+.k_ldtrsb:  byte "ldtrsb", 0
+.k_sttrh:   byte "sttrh", 0
+.k_ldtrh:   byte "ldtrh", 0
+.k_ldtrsh:  byte "ldtrsh", 0
+.k_sttr:    byte "sttr", 0
+.k_ldtr:    byte "ldtr", 0
+.k_ldtrsw:  byte "ldtrsw", 0
 .k_ngc:     byte "ngc", 0
 .k_ngcs:    byte "ngcs", 0
 .k_lslv:    byte "lslv", 0
@@ -6586,6 +6816,14 @@ align 8
     qword .k_retab,     0xd65f0fff
     qword .k_eretaa,    0xd69f0bff
     qword .k_eretab,    0xd69f0fff
+    qword .k_bti,       0xd503241f
+    qword .k_sb,        0xd50330ff
+    qword .k_csdb,      0xd503229f
+    qword .k_esb,       0xd503221f
+    qword .k_dgh,       0xd50320df
+    qword .k_cfinv,     0xd500401f
+    qword .k_axflag,    0xd500405f
+    qword .k_xaflag,    0xd500403f
     qword 0, 0
 
 .pauth1_tbl:
@@ -6603,6 +6841,8 @@ align 8
     qword .k_autdzb, 0xdac13fe0, 0
     qword .k_xpaci,  0xdac143e0, 0
     qword .k_xpacd,  0xdac147e0, 0
+    qword .k_wfet,   0xd5031000, 0
+    qword .k_wfit,   0xd5031020, 0
     qword 0, 0, 0
 
 .pauth2_tbl:
@@ -6673,6 +6913,15 @@ align 8
     qword .k_stur,  9, 0x100
     qword .k_ldur,  9, 0x101
     qword .k_ldursw, 2, 0x102
+    qword .k_sttrb, 0, 0x200
+    qword .k_ldtrb, 0, 0x201
+    qword .k_ldtrsb, 0, 0x209
+    qword .k_sttrh, 1, 0x200
+    qword .k_ldtrh, 1, 0x201
+    qword .k_ldtrsh, 1, 0x209
+    qword .k_sttr,  9, 0x200
+    qword .k_ldtr,  9, 0x201
+    qword .k_ldtrsw, 2, 0x202
     qword 0, 0, 0
 
 .bf_tbl:
