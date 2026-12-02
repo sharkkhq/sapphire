@@ -93,4 +93,7 @@ bash "$SCRIPT_DIR/test_wp5_gpu_rdna.sh"
 echo "=== 6. WP6 Cross-host GPU lowering identity (std/gpu/spirv.asm) ==="
 bash "$SCRIPT_DIR/test_wp6_gpu_spirv.sh"
 
+echo "=== 7. WP8 Cross-ABI contracts & SHA-256 oracle (NIST + random vs sha256sum) ==="
+bash "$SCRIPT_DIR/test_wp8_sha256.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"

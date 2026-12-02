@@ -1,0 +1,36 @@
+// ShaderDecl / ShAlias / ShaderMeta constants (from src/shader.asm) for WP8 difftest
+SD_MOD       = 0
+SD_NAME      = 8
+SD_LOCAL_X   = 16
+SD_LOCAL_Y   = 24
+SD_LOCAL_Z   = 32
+SD_NUM_BUFS  = 40
+SD_STAGE     = 44
+SD_OPS       = 48
+SD_OP_LEN    = 56
+SD_FILE      = 64
+SD_LINE      = 72
+SD_EXP_ID    = 80
+SD_OP_LINES  = 88
+SD_ALIASES   = 96
+SD_ALIAS_LEN = 104
+SD_SIZE      = 128
+
+SA_NAME      = 0
+SA_KIND      = 8
+SA_INDEX     = 16
+SA_SIZE      = 24
+
+SMETA_SIZE       = 0
+SMETA_INSTRLEN   = 8
+SMETA_FULLREGS   = 16
+SMETA_CONSTVEC4S = 24
+SMETA_BUF_CBASE  = 32
+SMETA_USER_CBASE = 40
+SMETA_OP_COUNT   = 48
+SMETA_NUM_BUFS   = 56
+SMETA_LOCAL_X    = 64
+SMETA_LOCAL_Y    = 72
+SMETA_LOCAL_Z    = 80
+SMETA_BSTACK     = 88
+SMETA_TOTAL      = 96
