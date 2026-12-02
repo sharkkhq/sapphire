@@ -17,8 +17,11 @@ struct ExtCtx
     mark_len:  u64
     loops:     u64              // array of {break_sym(0), cont_sym(8)}, stride 16, max 128
     loop_len:  u64
+    portable:  u64              // 1 inside `do portable ... end`
+    in_native: u64              // 1 inside active native arm
+    cur_w32:   u64              // 1 when current statement uses `:32` view
 end
-assert ExtCtx.SIZE == 104
+assert ExtCtx.SIZE == 128
 
 EC_TOKS      = ExtCtx.toks
 EC_NTOKS     = ExtCtx.ntoks
@@ -33,6 +36,9 @@ EC_MARKS     = ExtCtx.marks
 EC_MARK_LEN  = ExtCtx.mark_len
 EC_LOOPS     = ExtCtx.loops
 EC_LOOP_LEN  = ExtCtx.loop_len
+EC_PORTABLE  = ExtCtx.portable
+EC_NATIVE    = ExtCtx.in_native
+EC_W32       = ExtCtx.cur_w32
 EC_SIZE      = ExtCtx.SIZE
 
 EXT_MAX_ALIASES = 256
@@ -323,18 +329,24 @@ ext_find_alias:
     ldp x29, x30, [sp], 48
     ret
 
-// resolve_reg(x0=ctx, x1=name) -> x0=reg_num or -1 (active alias OR eligible physical reg)
+// resolve_reg(x0=ctx, x1=name) -> x0=reg_num or -1 (active alias OR eligible physical reg; portable: alias only)
 ext_resolve_reg:
     stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
+    stp x19, x20, [sp, 16]
+    mov x20, x0
     mov x19, x1
     bl ext_find_alias
     cmp x0, 0
     b.ge .ret
+    ldr x4, [x20, EC_PORTABLE]
+    cbnz x4, .port_miss
     mov x0, x19
     bl ext_parse_elig_reg
+    b .ret
+.port_miss:
+    mov x0, -1
 .ret:
-    ldr x19, [sp, 16]
+    ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 32
     ret
 
@@ -419,6 +431,12 @@ ext_bind_alias:
     mov x0, x20
     bl core.is_reserved
     cbnz x0, .err_name
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .chk_dup
+    mov x0, x20
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_name
+.chk_dup:
 
     mov x0, x19
     mov x1, x20
@@ -704,6 +722,10 @@ ext_emit_mov_imm:
     mov x5, x0
     add x0, x5, x86_enc.XI_OPS
     mov x1, x86_enc.XR_GP64
+    mov x6, x86_enc.XR_GP32
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x20
     mov x3, x22
     bl ext_xop_reg
@@ -724,6 +746,10 @@ ext_emit_mov_imm:
     mov x5, x0
     add x0, x5, a64_enc.AI_OPS
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x20
     mov x3, x22
     bl ext_aop_reg
@@ -760,11 +786,19 @@ ext_emit_copy:
     mov x5, x0
     add x0, x5, x86_enc.XI_OPS
     mov x1, x86_enc.XR_GP64
+    mov x6, x86_enc.XR_GP32
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x20
     mov x3, x22
     bl ext_xop_reg
     add x0, x5, x86_enc.XI_OPS + x86_enc.XO_SIZE
     mov x1, x86_enc.XR_GP64
+    mov x6, x86_enc.XR_GP32
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x22
     bl ext_xop_reg
@@ -781,11 +815,19 @@ ext_emit_copy:
     mov x5, x0
     add x0, x5, a64_enc.AI_OPS
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x20
     mov x3, x22
     bl ext_aop_reg
     add x0, x5, a64_enc.AI_OPS + a64_enc.AO_SIZE
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x22
     bl ext_aop_reg
@@ -838,11 +880,19 @@ ext_emit_alu_rr:
     mov x5, x0
     add x0, x5, x86_enc.XI_OPS
     mov x1, x86_enc.XR_GP64
+    mov x6, x86_enc.XR_GP32
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x23
     bl ext_xop_reg
     add x0, x5, x86_enc.XI_OPS + x86_enc.XO_SIZE
     mov x1, x86_enc.XR_GP64
+    mov x6, x86_enc.XR_GP32
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x22
     mov x3, x23
     bl ext_xop_reg
@@ -874,16 +924,28 @@ ext_emit_alu_rr:
     mov x5, x0
     add x0, x5, a64_enc.AI_OPS
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x23
     bl ext_aop_reg
     add x0, x5, a64_enc.AI_OPS + a64_enc.AO_SIZE
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x23
     bl ext_aop_reg
     add x0, x5, a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x22
     mov x3, x23
     bl ext_aop_reg
@@ -957,6 +1019,10 @@ ext_emit_alu_ri_have_expr:
     mov x5, x0
     add x0, x5, x86_enc.XI_OPS
     mov x1, x86_enc.XR_GP64
+    mov x6, x86_enc.XR_GP32
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x23
     bl ext_xop_reg
@@ -989,11 +1055,19 @@ ext_emit_alu_ri_have_expr:
     mov x5, x0
     add x0, x5, a64_enc.AI_OPS
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x23
     bl ext_aop_reg
     add x0, x5, a64_enc.AI_OPS + a64_enc.AO_SIZE
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    ldr x7, [x19, EC_W32]
+    cmp x7, 0
+    csel x1, x6, x1, ne
     mov x2, x21
     mov x3, x23
     bl ext_aop_reg
@@ -1347,13 +1421,21 @@ ext_emit_false_branch:
     bl ext_alloc_x86
     mov x5, x0
     add x0, x5, x86_enc.XI_OPS
+    ldr x7, [x20, EG_REG]
     mov x1, x86_enc.XR_GP64
-    ldr x2, [x20, EG_REG]
+    mov x6, x86_enc.XR_GP32
+    tst x7, 0x100
+    csel x1, x6, x1, ne
+    and x2, x7, 0xFF
     mov x3, x22
     bl ext_xop_reg
     add x0, x5, x86_enc.XI_OPS + x86_enc.XO_SIZE
+    ldr x7, [x20, EG_REG]
     mov x1, x86_enc.XR_GP64
-    ldr x2, [x20, EG_REG]
+    mov x6, x86_enc.XR_GP32
+    tst x7, 0x100
+    csel x1, x6, x1, ne
+    and x2, x7, 0xFF
     mov x3, x22
     bl ext_xop_reg
     mov x0, x19
@@ -1370,14 +1452,22 @@ ext_emit_false_branch:
     bl ext_alloc_x86
     mov x5, x0
     add x0, x5, x86_enc.XI_OPS
+    ldr x7, [x20, EG_REG]
     mov x1, x86_enc.XR_GP64
-    ldr x2, [x20, EG_REG]
+    mov x6, x86_enc.XR_GP32
+    tst x7, 0x100
+    csel x1, x6, x1, ne
+    and x2, x7, 0xFF
     mov x3, x22
     bl ext_xop_reg
     add x0, x5, x86_enc.XI_OPS + x86_enc.XO_SIZE
     ldr x6, [x20, EG_RHS_REG]
     cbz x6, .x_cmp_imm
+    ldr x7, [x20, EG_REG]
     mov x1, x86_enc.XR_GP64
+    mov x6, x86_enc.XR_GP32
+    tst x7, 0x100
+    csel x1, x6, x1, ne
     ldr x2, [x20, EG_RHS_VAL]
     mov x3, x22
     bl ext_xop_reg
@@ -1426,14 +1516,22 @@ ext_emit_false_branch:
     bl ext_alloc_a64
     mov x5, x0
     add x0, x5, a64_enc.AI_OPS
+    ldr x7, [x20, EG_REG]
     mov x1, a64_enc.RCLS_X
-    ldr x2, [x20, EG_REG]
+    mov x6, a64_enc.RCLS_W
+    tst x7, 0x100
+    csel x1, x6, x1, ne
+    and x2, x7, 0xFF
     mov x3, x22
     bl ext_aop_reg
     add x0, x5, a64_enc.AI_OPS + a64_enc.AO_SIZE
     ldr x6, [x20, EG_RHS_REG]
     cbz x6, .a_cmp_imm
+    ldr x7, [x20, EG_REG]
     mov x1, a64_enc.RCLS_X
+    mov x6, a64_enc.RCLS_W
+    tst x7, 0x100
+    csel x1, x6, x1, ne
     ldr x2, [x20, EG_RHS_VAL]
     mov x3, x22
     bl ext_aop_reg
@@ -1479,8 +1577,12 @@ ext_emit_false_branch:
     bl ext_alloc_a64
     mov x5, x0
     add x0, x5, a64_enc.AI_OPS
+    ldr x7, [x20, EG_REG]
     mov x1, a64_enc.RCLS_X
-    ldr x2, [x20, EG_REG]
+    mov x6, a64_enc.RCLS_W
+    tst x7, 0x100
+    csel x1, x6, x1, ne
+    and x2, x7, 0xFF
     mov x3, x22
     bl ext_aop_reg
     add x0, x5, a64_enc.AI_OPS + a64_enc.AO_SIZE
@@ -1686,6 +1788,8 @@ ext_parse_guard:
     // Negated flag guard: ~flags.{z,c,n,v}
     cmp x4, kyogre.TOK_TILDE
     b.ne .not_nflag
+    ldr x5, [x19, EC_PORTABLE]
+    cbnz x5, .err_port_flag
     mov x0, x19
     mov x1, 1
     bl ext_peek_tok
@@ -1728,6 +1832,8 @@ ext_parse_guard:
     adr x1, ext_kw_flags
     bl sys.streq
     cbz x0, .try_reg_cmp
+    ldr x5, [x19, EC_PORTABLE]
+    cbnz x5, .err_port_flag
 
     mov x0, x19
     mov x1, 1
@@ -1788,13 +1894,27 @@ ext_parse_guard:
     mov x1, x23
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .err_alias
-    str x0, [x20, EG_REG]
-
+    b.lt .try_reg_miss
+    mov x24, x0                 // lhs reg
+    mov x0, x19
+    mov x1, 1
+    bl ext_check_w32
+    cmp x0, 0
+    b.lt .err_guard
+    cbz x0, .lhs_w64
+    orr x24, x24, 0x100
+    str x24, [x20, EG_REG]
+    mov x0, x19
+    mov x1, 3
+    bl ext_adv
+    b .lhs_done
+.lhs_w64:
+    str x24, [x20, EG_REG]
     // Consume LHS reg
     mov x0, x19
     mov x1, 1
     bl ext_adv
+.lhs_done:
 
     mov x0, x19
     bl ext_cur_tok
@@ -1911,19 +2031,44 @@ ext_parse_guard:
     mov x1, x25
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .rhs_expr
+    b.lt .rhs_ident_miss
     mov x25, x0                 // rhs reg
     mov x0, x19
     mov x1, 1
-    bl ext_is_guard_term
-    cbz x0, .rhs_expr
-    mov x0, x19
+    bl ext_check_w32
+    cmp x0, 0
+    b.lt .err_guard
+    mov x24, x0                 // rhs_w32 (0 or 1)
     mov x1, 1
-    bl ext_adv
+    mov x6, 3
+    cmp x24, 0
+    csel x1, x6, x1, ne         // adv_n = rhs_w32 ? 3 : 1
+    stp x1, x24, [sp, -16]!
+    mov x0, x19
+    bl ext_is_guard_term
+    ldp x1, x24, [sp], 16
+    cbz x0, .rhs_not_term
+    // Check width match with LHS
+    ldr x6, [x20, EG_REG]
+    lsr x6, x6, 8
+    and x6, x6, 1
+    cmp x6, x24
+    b.ne .err_guard
+    mov x0, x19
+    bl ext_adv                  // x1 = adv_n
     mov x4, 1
     str x4, [x20, EG_RHS_REG]
     str x25, [x20, EG_RHS_VAL]
     b .chk_stop
+.rhs_not_term:
+    cbnz x24, .err_guard
+    b .rhs_expr
+.rhs_ident_miss:
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .rhs_expr
+    mov x0, x25
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_port_phys
 
 .rhs_expr:
     ldr x0, [x19, EC_TOKS]
@@ -1932,8 +2077,18 @@ ext_parse_guard:
     ldr x3, [x19, EC_FILE]
     bl expr.parse
     cbz x0, .fail
+    mov x25, x0
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .rhs_expr_ok
+    mov x0, x19
+    mov x1, x25
+    mov x2, 0                   // ALU/cmp immediate: 0..4095
+    mov x3, x22
+    bl ext_check_port_imm
+    cbz x0, .fail
+.rhs_expr_ok:
     str xzr, [x20, EG_RHS_REG]
-    str x0, [x20, EG_RHS_VAL]
+    str x25, [x20, EG_RHS_VAL]
 
 .chk_stop:
     cbz x21, .need_eol
@@ -1956,6 +2111,25 @@ ext_parse_guard:
     mov x0, 1
     b .ret
 
+.try_reg_miss:
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .err_alias
+    mov x0, x23
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_port_phys
+    b .err_alias
+.err_port_flag:
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_port_flag
+    bl ext_err
+    b .fail
+.err_port_phys:
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .fail
 .err_flag:
     mov x0, x19
     mov x1, x22
@@ -2058,14 +2232,26 @@ ext_parse_let:
     mov x0, x19
     mov x1, 5
     bl ext_adv
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .let_abi_res
+    mov x0, x22
+    bl ext_is_portable_role
+    cbz x0, .err_port_role
+.let_abi_res:
     mov x0, x22
     bl core_abi.abi_resolve_role
     cmp x0, 1                   // must resolve to a single GP register
-    b.ne .err_reg
+    b.ne .let_abi_bad
     mov x2, x1
     b .let_do_bind
+.let_abi_bad:
+    ldr x4, [x19, EC_PORTABLE]
+    cbnz x4, .err_port_role
+    b .err_reg
 
 .let_phys:
+    ldr x4, [x19, EC_PORTABLE]
+    cbnz x4, .err_port_phys
     mov x0, x19
     mov x1, 3
     bl ext_adv
@@ -2097,6 +2283,22 @@ ext_parse_let:
     bl ext_expect_eol
     b .ret
 
+.err_port_role:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_role
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+.err_port_phys:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_phys
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
 .err_reg:
     mov x0, x19
     mov x1, x20
@@ -2161,10 +2363,11 @@ ext_parse_mem_access:
     cmp x4, kyogre.TOK_IDENT
     b.ne .fail
     ldr x1, [x0, kyogre.TK_TEXT]
+    mov x25, x1
     mov x0, x19
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .fail_alias
+    b.lt .fail_base_reg
     mov x22, x0                 // ptr_reg
     mov x0, x19
     mov x1, 1
@@ -2242,10 +2445,13 @@ ext_parse_mem_access:
     bl ext_adv                  // consume scale literal
     ldr x4, [sp], 16
 .idx_chk_scale:
-    // On AArch64, single-instruction scaled register offset supports scale == 1 or scale == width
+    // On AArch64 (and in portable blocks on all targets), single-instruction scaled register offset supports scale == 1 or scale == width
+    ldr x5, [x19, EC_PORTABLE]
+    cbnz x5, .idx_chk_w
     ldr x5, [x28, kyogre.ST_ARCH]
     cmp x5, kyogre.ARCH_AARCH64
     b.ne .idx_store_sc
+.idx_chk_w:
     cmp x4, 1
     b.eq .idx_store_sc
     cmp x4, x21
@@ -2296,6 +2502,17 @@ ext_parse_mem_access:
     mov x5, x27
     b .ret
 
+.fail_base_reg:
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .fail_alias
+    mov x0, x25
+    bl ext_is_any_arch_reg
+    cbz x0, .fail_alias
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .fail_nodup
 .fail_alias:
     mov x0, x19
     mov x1, x20
@@ -2361,15 +2578,30 @@ ext_parse_store:
     cmp x4, kyogre.TOK_IDENT
     b.ne .err_syn
     ldr x1, [x0, kyogre.TK_TEXT]
+    str x1, [sp, -16]!          // save ident name
     mov x0, x19
     bl ext_resolve_reg
+    ldr x1, [sp], 16
     cmp x0, 0
-    b.lt .err_alias
+    b.lt .err_src_miss
     str x0, [sp, -16]!          // save src reg
-
+    mov x0, x19
+    mov x1, 1
+    bl ext_check_w32
+    cmp x0, 0
+    b.lt .err_src_pop
+    cbz x0, .st_src_w64
+    cmp x21, 8                  // cannot store :32 view into mem64
+    b.eq .err_src_pop
+    mov x0, x19
+    mov x1, 3
+    bl ext_adv                  // consume src ':32'
+    b .st_src_eol
+.st_src_w64:
     mov x0, x19
     mov x1, 1
     bl ext_adv                  // consume src
+.st_src_eol:
     mov x0, x19
     bl ext_expect_eol
 
@@ -2384,6 +2616,20 @@ ext_parse_store:
     bl ext_emit_store
     b .ret
 
+.err_src_pop:
+    add sp, sp, 16
+    b .err_syn
+.err_src_miss:
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .err_alias
+    mov x0, x1
+    bl ext_is_any_arch_reg
+    cbz x0, .err_alias
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .skip_ret
 .err_alias:
     mov x0, x19
     mov x1, x20
@@ -2412,11 +2658,12 @@ ext_parse_binop_rhs:
     stp x29, x30, [sp, -64]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
+    stp x23, x24, [sp, 48]
     mov x19, x0                 // ctx
     mov x20, x1                 // dst_reg
     mov x21, x2                 // op_tok
     mov x22, x3                 // line
+    mov x24, 0                  // rhs_w32 = 0
 
     mov x0, x19
     bl ext_cur_tok
@@ -2439,6 +2686,13 @@ ext_parse_binop_rhs:
     b.ne .adv_single
     mov x0, x19
     mov x1, 1
+    bl ext_check_w32
+    cmp x0, 1
+    b.eq .adv_single            // alias:32 -> single reg operand
+    cmp x0, 0
+    b.lt .err_rhs
+    mov x0, x19
+    mov x1, 1
     bl ext_peek_tok
     bl ext_is_eol
     cbz x0, .addsub_const_expr
@@ -2447,6 +2701,11 @@ ext_parse_binop_rhs:
     bl ext_resolve_reg
     cmp x0, 0
     b.ge .adv_single
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .addsub_const_expr
+    ldr x0, [x23, kyogre.TK_TEXT]
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_phys_skip
 .addsub_const_expr:
     ldr x0, [x19, EC_TOKS]
     ldr x1, [x19, EC_NTOKS]
@@ -2455,6 +2714,17 @@ ext_parse_binop_rhs:
     bl expr.parse
     cbz x0, .skip_ret
     str x0, [sp, -16]!
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .ace_ok
+    mov x1, x0
+    mov x0, x19
+    mov x2, 0                   // ALU imm: 0..4095
+    mov x3, x22
+    bl ext_check_port_imm
+    cbnz x0, .ace_ok
+    add sp, sp, 16
+    b .skip_ret
+.ace_ok:
     mov x0, x19
     bl ext_expect_eol
     ldr x3, [sp], 16
@@ -2471,9 +2741,25 @@ ext_parse_binop_rhs:
     b .ret
 
 .adv_single:
+    ldr x4, [x23, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .adv_one
+    mov x0, x19
+    mov x1, 1
+    bl ext_check_w32
+    cmp x0, 0
+    b.lt .err_rhs
+    mov x24, x0                 // rhs_w32
+    cbz x24, .adv_one
+    mov x0, x19
+    mov x1, 3
+    bl ext_adv
+    b .adv_eol
+.adv_one:
     mov x0, x19
     mov x1, 1
     bl ext_adv
+.adv_eol:
     mov x0, x19
     bl ext_expect_eol
 
@@ -2498,6 +2784,12 @@ ext_parse_binop_rhs:
     ldr x5, [x23, kyogre.TK_HI]
     cbnz x5, .err_imm_rng
     ldr x6, [x23, kyogre.TK_LO]
+    ldr x7, [x19, EC_PORTABLE]
+    cbz x7, .chk_ord_imm
+    cmp x6, 4095
+    b.hi .err_imm_rng
+    b .em_ri
+.chk_ord_imm:
     ldr x7, [x28, kyogre.ST_ARCH]
     cmp x7, kyogre.ARCH_AARCH64
     b.eq .chk_a64_imm
@@ -2531,7 +2823,13 @@ ext_parse_binop_rhs:
     ldr x1, [x23, kyogre.TK_TEXT]
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .err_unk_alias
+    b.lt .op_reg_miss
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .op_reg_go
+    ldr x6, [x19, EC_W32]
+    cmp x6, x24
+    b.ne .err_rhs_noskip
+.op_reg_go:
     mov x3, x0
     mov x0, x19
     mov x1, x21
@@ -2539,6 +2837,13 @@ ext_parse_binop_rhs:
     mov x4, x22
     bl ext_emit_alu_rr
     b .ret
+.op_reg_miss:
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .err_unk_alias
+    ldr x0, [x23, kyogre.TK_TEXT]
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_phys_noskip
+    b .err_unk_alias
 
 .op_shift:
     ldr x4, [x23, kyogre.TK_KIND]
@@ -2547,8 +2852,21 @@ ext_parse_binop_rhs:
     ldr x5, [x23, kyogre.TK_HI]
     cbnz x5, .err_sh
     ldr x6, [x23, kyogre.TK_LO]
+    ldr x7, [x19, EC_PORTABLE]
+    cbz x7, .sh_ord
+    cbz x6, .err_sh             // portable: count 1..width-1
+    mov x8, 63
+    mov x9, 31
+    ldr x10, [x19, EC_W32]
+    cmp x10, 0
+    csel x8, x9, x8, ne
+    cmp x6, x8
+    b.hi .err_sh
+    b .sh_emit
+.sh_ord:
     cmp x6, 63
     b.hi .err_sh
+.sh_emit:
     mov x0, x19
     mov x1, x21
     mov x2, x20
@@ -2557,6 +2875,18 @@ ext_parse_binop_rhs:
     bl ext_emit_alu_ri
     b .ret
 
+.err_phys_skip:
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .skip_ret
+.err_phys_noskip:
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .ret
 .err_unk_alias:
     mov x0, x19
     mov x1, x22
@@ -2579,6 +2909,10 @@ ext_parse_binop_rhs:
     mov x0, x19
     mov x1, x22
     adr x2, ext_m_bad_sh
+    adr x3, ext_m_port_sh
+    ldr x4, [x19, EC_PORTABLE]
+    cmp x4, 0
+    csel x2, x3, x2, ne
     bl ext_err
     b .ret
 .err_rhs_noskip:
@@ -2595,14 +2929,14 @@ ext_parse_binop_rhs:
     mov x0, x19
     bl ext_skip_eol
 .ret:
-    ldr x23, [sp, 48]
+    ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 64
     ret
 
 // parse_compound(x0=ctx, x1=dst_name, x2=binop_tok, x3=line)
-// Already checked: tok[0]=IDENT(dst_name), tok[1]=compound_op
+// Already checked: tok[0]=IDENT(dst_name), [':', 32], compound_op
 ext_parse_compound:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
@@ -2613,13 +2947,17 @@ ext_parse_compound:
     mov x22, x3                 // line
 
     mov x1, 2
-    bl ext_adv                  // consume dst + compound op
+    mov x4, 4
+    ldr x5, [x19, EC_W32]
+    cmp x5, 0
+    csel x1, x4, x1, ne
+    bl ext_adv                  // consume dst [':32'] + compound op
 
     mov x0, x19
     mov x1, x20
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .err_dst
+    b.lt .cmp_dst_miss
 
     mov x1, x0                  // dst_reg
     mov x0, x19
@@ -2628,6 +2966,19 @@ ext_parse_compound:
     bl ext_parse_binop_rhs
     b .ret
 
+.cmp_dst_miss:
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .err_dst
+    mov x0, x20
+    bl ext_is_any_arch_reg
+    cbz x0, .err_dst
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_port_phys
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
 .err_dst:
     mov x0, x19
     mov x1, x22
@@ -2636,32 +2987,37 @@ ext_parse_compound:
     mov x0, x19
     bl ext_skip_eol
 .ret:
+    str xzr, [x19, EC_W32]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
     ret
 
 // parse_assign(x0=ctx, x1=dst_name, x2=line)
-// Already checked: tok[0]=IDENT(dst_name), tok[1]=TOK_EQ
+// Already checked: tok[0]=IDENT(dst_name), [':', 32], TOK_EQ
 ext_parse_assign:
     stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
-    str x25, [sp, 64]
+    stp x25, x26, [sp, 64]
     mov x19, x0                 // ctx
     mov x20, x1                 // dst_name
     mov x21, x2                 // line
 
     mov x0, x19
     mov x1, 2
-    bl ext_adv                  // consume dst '='
+    mov x4, 4
+    ldr x5, [x19, EC_W32]
+    cmp x5, 0
+    csel x1, x4, x1, ne
+    bl ext_adv                  // consume dst [':32'] '='
 
     mov x0, x19
     mov x1, x20
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .err_dst
+    b.lt .asg_dst_miss
     mov x22, x0                 // dst_reg
 
     mov x0, x19
@@ -2680,6 +3036,13 @@ ext_parse_assign:
     mov x0, x23
     bl ext_mem_width
     cbz x0, .not_load
+    // If dst is `:32`, reject mem64 and smemW (sign-extension writes 64 bits)
+    ldr x4, [x19, EC_W32]
+    cbz x4, .ld_ok_w
+    cmp x0, 8
+    b.eq .err_rhs
+    cbnz x1, .err_rhs
+.ld_ok_w:
     mov x0, x19
     mov x1, x21
     bl ext_parse_mem_access
@@ -2715,12 +3078,27 @@ ext_parse_assign:
     mov x1, x23
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .rhs_imm               // not a reg/alias -> named constant expression
+    b.lt .try_reg_miss          // not a reg/alias -> check phys reg or named const
     mov x24, x0                 // lhs_reg
 
-    // Peek next token: EOL -> copy `d = s`, else binary op
     mov x0, x19
     mov x1, 1
+    bl ext_check_w32
+    cmp x0, 0
+    b.lt .err_rhs
+    mov x26, x0                 // rhs_w32 (0 or 1)
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .rhs_w_ok
+    ldr x5, [x19, EC_W32]
+    cmp x5, x26
+    b.ne .err_rhs
+.rhs_w_ok:
+    mov x1, 1
+    mov x4, 3
+    cmp x26, 0
+    csel x1, x4, x1, ne         // next_delta = rhs_w32 ? 3 : 1
+    // Peek next token: EOL -> copy `d = s`, else binary op
+    mov x0, x19
     bl ext_peek_tok
     mov x25, x0
     bl ext_is_eol
@@ -2729,6 +3107,9 @@ ext_parse_assign:
     // Case 2: Copy `d = s` (emits move even if d == s)
     mov x0, x19
     mov x1, 1
+    mov x4, 3
+    cmp x26, 0
+    csel x1, x4, x1, ne
     bl ext_adv
     mov x0, x19
     bl ext_expect_eol
@@ -2738,6 +3119,14 @@ ext_parse_assign:
     mov x3, x21
     bl ext_emit_copy
     b .ret
+
+.try_reg_miss:
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .rhs_imm
+    mov x0, x23
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_phys
+    b .rhs_imm
 
 .try_binop:
     // Two-address constraint: lhs reg must match dst reg
@@ -2762,7 +3151,10 @@ ext_parse_assign:
 .op_valid:
     mov x0, x19
     mov x1, 2
-    bl ext_adv                  // consume lhs + op
+    mov x4, 4
+    cmp x26, 0
+    csel x1, x4, x1, ne
+    bl ext_adv                  // consume lhs [':32'] + op
     mov x0, x19
     mov x1, x22                 // dst_reg
     mov x2, x25                 // op_tok
@@ -2779,6 +3171,15 @@ ext_parse_assign:
     bl expr.parse
     cbz x0, .skip_ret
     mov x23, x0                 // imm Expr*
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .imm_ok
+    mov x0, x19
+    mov x1, x23
+    mov x2, 1                   // d = k: -65536..65535
+    mov x3, x21
+    bl ext_check_port_imm
+    cbz x0, .skip_ret
+.imm_ok:
     mov x0, x19
     bl ext_expect_eol
     mov x0, x19
@@ -2788,6 +3189,19 @@ ext_parse_assign:
     bl ext_emit_mov_imm
     b .ret
 
+.asg_dst_miss:
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .err_dst
+    mov x0, x20
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_phys
+    b .err_dst
+.err_phys:
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .skip_ret
 .err_dst:
     mov x0, x19
     mov x1, x21
@@ -2809,7 +3223,8 @@ ext_parse_assign:
     mov x0, x19
     bl ext_skip_eol
 .ret:
-    ldr x25, [sp, 64]
+    str xzr, [x19, EC_W32]
+    ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
@@ -4362,6 +4777,28 @@ ext_parse_block:
     ldr x5, [x0, kyogre.TK_KIND]
     cmp x5, kyogre.TOK_COLON
     b.ne .after_labels
+    // In portable blocks, `alias:32 = ...` / `alias:32 += ...` is a 32-bit view statement, not a label
+    ldr x4, [x21, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .lbl_is_lbl
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .lbl_is_lbl
+    mov x0, x19
+    mov x1, 1
+    bl ext_check_w32
+    cmp x0, 1
+    b.ne .lbl_is_lbl
+    mov x0, x19
+    mov x1, 3
+    bl ext_peek_tok
+    cbz x0, .lbl_is_lbl
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_EQ
+    b.eq .after_labels
+    mov x0, x5
+    bl ext_compound_to_binop
+    cbnz x0, .after_labels
+.lbl_is_lbl:
 
     // Consume label + ':' and define user label (preserves normal scoping!)
     mov x0, x19
@@ -4492,6 +4929,27 @@ ext_parse_block:
     bl sys.streq
     cbnz x0, .st_assert_distinct
 
+    // Portable-only statement keywords: `if_arch`, `if_abi`, `ret`, `movi @...`
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .not_port_kw
+    mov x0, x22
+    adr x1, ext_kw_if_arch
+    bl sys.strcaseeq
+    cbnz x0, .st_if_arch
+    mov x0, x22
+    adr x1, ext_kw_if_abi
+    bl sys.strcaseeq
+    cbnz x0, .st_if_abi
+    mov x0, x22
+    adr x1, ext_kw_ret
+    bl sys.streq
+    cbnz x0, .st_port_ret
+    mov x0, x22
+    adr x1, ext_kw_movi
+    bl sys.streq
+    cbnz x0, .st_port_movi_chk
+.not_port_kw:
+
     // Memory store `memW[p] = s` (reject smemW on store)
     mov x0, x22
     bl ext_mem_width
@@ -4499,7 +4957,7 @@ ext_parse_block:
     cbz x1, .st_store
 .not_st_store:
 
-    // Assignment `d = ...` or compound update `d += ...`?
+    // Assignment `d = ...` / `d:32 = ...` or compound update `d += ...` / `d:32 += ...`?
     mov x0, x19
     mov x1, 1
     bl ext_peek_tok
@@ -4510,12 +4968,36 @@ ext_parse_block:
     mov x0, x5
     bl ext_compound_to_binop
     cbnz x0, .st_compound
+    // Check `d:32 = ...` / `d:32 <op>= ...` in portable blocks
+    ldr x6, [x19, EC_PORTABLE]
+    cbz x6, .try_raw
+    cmp x5, kyogre.TOK_COLON
+    b.ne .try_raw
+    mov x0, x19
+    mov x1, 1
+    bl ext_check_w32
+    cmp x0, 1
+    b.ne .try_raw
+    mov x0, x19
+    mov x1, 3
+    bl ext_peek_tok
+    cbz x0, .try_raw
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_EQ
+    b.eq .st_assign_w32
+    mov x0, x5
+    bl ext_compound_to_binop
+    cbnz x0, .st_compound_w32
 
 .try_raw:
     // Reject directives inside do ... end
     mov x0, x22
     bl core.is_directive
     cbnz x0, .err_dir
+
+    // In portable blocks outside native arms, raw instructions are rejected
+    ldr x5, [x19, EC_PORTABLE]
+    cbnz x5, .err_port_raw
 
     // Mechanical instruction expansions (addr, ldsym, movi) inside do ... end
     ldr x0, [x19, EC_TOKS]
@@ -4758,6 +5240,8 @@ ext_parse_block:
     b .stmt_loop
 
 .st_invoke:
+    ldr x5, [x19, EC_PORTABLE]
+    cbnz x5, .err_port_inv
     mov x0, x19
     mov x1, x23
     bl ext_parse_invoke
@@ -4769,6 +5253,44 @@ ext_parse_block:
     bl ext_parse_assert_distinct
     b .stmt_loop
 
+.st_if_arch:
+    mov x0, x19
+    mov x1, 0                   // is_abi = 0
+    mov x2, x23
+    bl ext_parse_native_arm
+    b .stmt_loop
+
+.st_if_abi:
+    mov x0, x19
+    mov x1, 1                   // is_abi = 1
+    mov x2, x23
+    bl ext_parse_native_arm
+    b .stmt_loop
+
+.st_port_ret:
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv
+    mov x0, x19
+    bl ext_expect_eol
+    mov x0, x19
+    mov x1, x23
+    bl ext_emit_ret
+    b .stmt_loop
+
+.st_port_movi_chk:
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .err_port_raw
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_AT
+    b.ne .err_port_raw
+    mov x0, x19
+    mov x1, x23
+    bl ext_parse_port_movi
+    b .stmt_loop
+
 .st_store:
     mov x1, x0                  // width
     mov x0, x19
@@ -4776,6 +5298,9 @@ ext_parse_block:
     bl ext_parse_store
     b .stmt_loop
 
+.st_assign_w32:
+    mov x5, 1
+    str x5, [x19, EC_W32]
 .st_assign:
     mov x0, x19
     mov x1, x22
@@ -4783,6 +5308,9 @@ ext_parse_block:
     bl ext_parse_assign
     b .stmt_loop
 
+.st_compound_w32:
+    mov x5, 1
+    str x5, [x19, EC_W32]
 .st_compound:
     mov x2, x0                  // binop_tok
     mov x0, x19
@@ -4790,6 +5318,19 @@ ext_parse_block:
     mov x3, x23                 // line
     bl ext_parse_compound
     b .stmt_loop
+
+.err_port_inv:
+    mov x0, x19
+    mov x1, x23
+    adr x2, ext_m_port_inv
+    bl ext_err
+    b .skip_next
+.err_port_raw:
+    mov x0, x19
+    mov x1, x23
+    adr x2, ext_m_port_raw
+    bl ext_err
+    b .skip_next
 
 .err_brk:
     mov x0, x19
@@ -4879,14 +5420,51 @@ parse_do_block:
     ldr x7, [x21]
     add x7, x7, 1
     str x7, [x21]
+
+    // Check optional `portable` profile keyword after `do`
+    mov x8, 0                   // is_portable = 0
+    cmp x7, x20
+    b.ge .do_hdr_eol
+    mov x0, x19
+    mov x1, x7
+    bl lexer.tok_ptr
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .do_hdr_eol
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, ext_kw_portable
+    bl sys.streq
+    cbz x0, .do_hdr_eol
+    ldr x7, [x21]
+    add x7, x7, 1
+    str x7, [x21]
+    mov x8, 1                   // is_portable = 1
+    ldr x4, [x28, kyogre.ST_ABI]
+    cmp x4, kyogre.ABI_AAPCS64
+    b.eq .do_hdr_eol
+    cmp x4, kyogre.ABI_SYSV_X64
+    b.eq .do_hdr_eol
+    mov x0, x25
+    mov x1, x26
+    adr x2, ext_m_port_abi
+    bl sys.diag_err
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl core.skip_eol
+    b .ret
+
+.do_hdr_eol:
+    str x8, [sp, -16]!          // save is_portable
     mov x0, x19
     mov x1, x20
     mov x2, x21
     mov x3, x25
     bl core.expect_eol
+    ldr x8, [sp], 16            // restore is_portable
 
     // Allocate ExtCtx and stacks
-    str x26, [sp, -16]!         // save do_line
+    stp x26, x8, [sp, -16]!     // save do_line, is_portable
     mov x0, EC_SIZE
     bl sys.alloc
     mov x26, x0                 // ctx*
@@ -4897,6 +5475,8 @@ parse_do_block:
     str x23, [x26, EC_SCOPE_PTR]
     str x24, [x26, EC_BITS]
     str x25, [x26, EC_FILE]
+    ldr x8, [sp, 8]             // is_portable
+    str x8,  [x26, EC_PORTABLE]
 
     mov x0, EXT_MAX_ALIASES * 16
     bl sys.alloc
@@ -4910,7 +5490,8 @@ parse_do_block:
 
     mov x0, debug_info.EXP_SCOPED_DO
     mov x1, x25
-    ldr x2, [sp], 16            // do_line
+    ldr x2, [sp]                // do_line
+    add sp, sp, 16
     adr x3, ext_kw_do
     mov x4, 0
     bl debug_info.push_exp
@@ -4931,6 +5512,879 @@ parse_do_block:
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 80
+    ret
+
+// ---- Portable Profile Helpers & Native Arms ----
+
+align 4
+// ext_is_any_arch_reg(x0=name) -> x0=1 if register on ANY supported target (x86-64 or AArch64)
+ext_is_any_arch_reg:
+    stp x29, x30, [sp, -32]!
+    str x19, [sp, 16]
+    mov x19, x0
+    bl x86_enc.is_reg
+    cbnz x0, .yes
+    mov x0, x19
+    bl a64_enc.is_reg
+    cbnz x0, .yes
+    mov x0, 0
+    b .ret
+.yes:
+    mov x0, 1
+.ret:
+    ldr x19, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// ext_is_portable_role(x0=role_name) -> x0=1 if arg0..5, ret0..1, t0..1, s0..5 else 0
+ext_is_portable_role:
+    ldrb w1, [x0, 0]
+    orr w1, w1, 32
+    cmp w1, 'a'
+    b.eq .pr_arg
+    cmp w1, 'r'
+    b.eq .pr_ret
+    cmp w1, 't'
+    b.eq .pr_t
+    cmp w1, 's'
+    b.eq .pr_s
+    mov x0, 0
+    ret
+.pr_arg:
+    ldrb w1, [x0, 1]
+    orr w1, w1, 32
+    cmp w1, 'r'
+    b.ne .pr_no
+    ldrb w1, [x0, 2]
+    orr w1, w1, 32
+    cmp w1, 'g'
+    b.ne .pr_no
+    ldrb w1, [x0, 3]
+    sub w1, w1, '0'
+    cmp w1, 5
+    b.hi .pr_no
+    ldrb w1, [x0, 4]
+    cbnz w1, .pr_no
+    mov x0, 1
+    ret
+.pr_ret:
+    ldrb w1, [x0, 1]
+    orr w1, w1, 32
+    cmp w1, 'e'
+    b.ne .pr_no
+    ldrb w1, [x0, 2]
+    orr w1, w1, 32
+    cmp w1, 't'
+    b.ne .pr_no
+    ldrb w1, [x0, 3]
+    sub w1, w1, '0'
+    cmp w1, 1
+    b.hi .pr_no
+    ldrb w1, [x0, 4]
+    cbnz w1, .pr_no
+    mov x0, 1
+    ret
+.pr_t:
+    ldrb w1, [x0, 1]
+    sub w1, w1, '0'
+    cmp w1, 1
+    b.hi .pr_no
+    ldrb w1, [x0, 2]
+    cbnz w1, .pr_no
+    mov x0, 1
+    ret
+.pr_s:
+    ldrb w1, [x0, 1]
+    sub w1, w1, '0'
+    cmp w1, 5
+    b.hi .pr_no
+    ldrb w1, [x0, 2]
+    cbnz w1, .pr_no
+    mov x0, 1
+    ret
+.pr_no:
+    mov x0, 0
+    ret
+
+// ext_check_w32(x0=ctx, x1=delta) -> x0=0(none), 1(:32), -1(invalid :N)
+ext_check_w32:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0
+    mov x20, x1
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .cw_none
+    bl ext_peek_tok
+    cbz x0, .cw_none
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COLON
+    b.ne .cw_none
+    mov x0, x19
+    add x1, x20, 1
+    bl ext_peek_tok
+    cbz x0, .cw_bad
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_INT
+    b.ne .cw_bad
+    ldr x4, [x0, kyogre.TK_HI]
+    cbnz x4, .cw_bad
+    ldr x4, [x0, kyogre.TK_LO]
+    cmp x4, 32
+    b.ne .cw_bad
+    mov x0, 1
+    b .cw_ret
+.cw_bad:
+    mov x0, -1
+    b .cw_ret
+.cw_none:
+    mov x0, 0
+.cw_ret:
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// ext_check_port_imm(x0=ctx, x1=Expr*, x2=is_mov(0=alu/cmp 0..4095, 1=mov -65536..65535), x3=line) -> x0=ok(1/0)
+ext_check_port_imm:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // ctx
+    mov x20, x2                 // is_mov
+    mov x21, x3                 // line
+    mov x0, x1                  // Expr*
+    ldr x1, [x19, EC_MOD]
+    ldr x2, [x19, EC_SCOPE_PTR]
+    ldr x2, [x2]
+    bl core.eval_layout_int
+    cbz x2, .cpi_fail           // diagnostic already emitted
+    cbnz x20, .cpi_mov
+    // ALU / compare: 0..4095
+    cbnz x1, .cpi_rng
+    cmp x0, 4095
+    b.hi .cpi_rng
+    mov x0, 1
+    b .cpi_ret
+.cpi_mov:
+    // d = k: -65536..65535
+    cbz x1, .cpi_mpos
+    cmn x1, 1                   // hi == -1?
+    b.ne .cpi_rng
+    mov x4, -65536
+    cmp x0, x4
+    b.lo .cpi_rng
+    mov x0, 1
+    b .cpi_ret
+.cpi_mpos:
+    mov x4, 65535
+    cmp x0, x4
+    b.hi .cpi_rng
+    mov x0, 1
+    b .cpi_ret
+.cpi_rng:
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_imm_rng
+    bl ext_err
+.cpi_fail:
+    mov x0, 0
+.cpi_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// ext_phys_reg_name(x0=reg_num, x1=is_32) -> x0=cstr
+ext_phys_reg_name:
+    ldr x2, [x28, kyogre.ST_ARCH]
+    cmp x2, kyogre.ARCH_AARCH64
+    b.eq .prn_a64
+    adr x3, ext_x64_r64_tbl
+    adr x4, ext_x64_r32_tbl
+    cmp x1, 0
+    csel x3, x4, x3, ne
+    and x0, x0, 15
+    ldr x0, [x3, x0, lsl 3]
+    ret
+.prn_a64:
+    adr x3, ext_a64_x_tbl
+    adr x4, ext_a64_w_tbl
+    cmp x1, 0
+    csel x3, x4, x3, ne
+    cmp x0, 30
+    b.ls .prn_a64_ok
+    mov x0, 0
+.prn_a64_ok:
+    ldr x0, [x3, x0, lsl 3]
+    ret
+
+// ext_resolve_at_line(x0=ctx, x1=out_buf, x2=max_toks, x3=line) -> x0=out_ntoks or -1 on error
+// Token-level resolution of `@name` / `@name:32` into native register operand tokens with source line provenance.
+ext_resolve_at_line:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    mov x19, x0                 // ctx
+    mov x20, x1                 // out_buf
+    sub x21, x2, 1              // max_toks - 1 (reserve trailing NEWLINE)
+    mov x22, x3                 // line
+    mov x23, 0                  // out_cnt = 0
+
+.ral_lp:
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .ral_done
+    mov x24, x0                 // cur Tok*
+    ldr x4, [x24, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_EOF
+    b.eq .ral_done
+    cmp x4, kyogre.TOK_NEWLINE
+    b.eq .ral_consume_nl
+
+    cmp x23, x21
+    b.ge .ral_err_long
+
+    cmp x4, kyogre.TOK_AT
+    b.eq .ral_at
+
+    // Copy Token verbatim (5 u64s = 40 bytes)
+    mov x5, kyogre.TK_SIZE
+    madd x6, x23, x5, x20
+    ldr x7, [x24, kyogre.TK_KIND]
+    str x7, [x6, kyogre.TK_KIND]
+    ldr x7, [x24, kyogre.TK_LINE]
+    str x7, [x6, kyogre.TK_LINE]
+    ldr x7, [x24, kyogre.TK_TEXT]
+    str x7, [x6, kyogre.TK_TEXT]
+    ldr x7, [x24, kyogre.TK_LO]
+    str x7, [x6, kyogre.TK_LO]
+    ldr x7, [x24, kyogre.TK_HI]
+    str x7, [x6, kyogre.TK_HI]
+    add x23, x23, 1
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv
+    b .ral_lp
+
+.ral_at:
+    // `@name` is only valid as a register operand, not in mnemonic position
+    cbz x23, .ral_err_at_pos
+    ldr x25, [x24, kyogre.TK_LINE] // provenance line of '@'
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume '@'
+
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .ral_err_at
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .ral_err_at
+    ldr x1, [x0, kyogre.TK_TEXT]
+    mov x0, x19
+    bl ext_find_alias
+    cmp x0, 0
+    b.lt .ral_err_unk
+    mov x26, x0                 // phys reg_num
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume alias ident
+
+    // Optional `:32`
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .ral_emit_reg64
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COLON
+    b.ne .ral_emit_reg64
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume ':'
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .ral_err_at
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_INT
+    b.ne .ral_err_at
+    ldr x4, [x0, kyogre.TK_HI]
+    cbnz x4, .ral_err_at
+    ldr x4, [x0, kyogre.TK_LO]
+    cmp x4, 32
+    b.ne .ral_err_at
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume '32'
+    mov x1, 1                   // is_32 = 1
+    b .ral_emit_reg
+.ral_emit_reg64:
+    mov x1, 0                   // is_32 = 0
+.ral_emit_reg:
+    mov x0, x26
+    bl ext_phys_reg_name
+    mov x5, kyogre.TK_SIZE
+    madd x6, x23, x5, x20
+    mov x7, kyogre.TOK_IDENT
+    str x7,  [x6, kyogre.TK_KIND]
+    str x25, [x6, kyogre.TK_LINE]  // exact source provenance line
+    str x0,  [x6, kyogre.TK_TEXT]
+    str xzr, [x6, kyogre.TK_LO]
+    str xzr, [x6, kyogre.TK_HI]
+    add x23, x23, 1
+    b .ral_lp
+
+.ral_consume_nl:
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv
+.ral_done:
+    // Append trailing TOK_NEWLINE
+    mov x5, kyogre.TK_SIZE
+    madd x6, x23, x5, x20
+    mov x7, kyogre.TOK_NEWLINE
+    str x7,  [x6, kyogre.TK_KIND]
+    str x22, [x6, kyogre.TK_LINE]
+    str xzr, [x6, kyogre.TK_TEXT]
+    str xzr, [x6, kyogre.TK_LO]
+    str xzr, [x6, kyogre.TK_HI]
+    add x0, x23, 1
+    b .ral_ret
+
+.ral_err_at_pos:
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_at_op
+    bl ext_err
+    b .ral_fail
+.ral_err_unk:
+    mov x0, x19
+    mov x1, x25
+    adr x2, ext_m_unk_alias
+    bl ext_err
+    b .ral_fail
+.ral_err_long:
+.ral_err_at:
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_bad_at
+    bl ext_err
+.ral_fail:
+    mov x0, x19
+    bl ext_skip_eol
+    mov x0, -1
+.ral_ret:
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
+    ret
+
+// ext_emit_ret(x0=ctx, x1=line)
+// Emits native `ret` keeping SN_SUGAR = 1 so --expand prints it.
+ext_emit_ret:
+    stp x29, x30, [sp, -32]!
+    stp x19, x20, [sp, 16]
+    mov x19, x0
+    mov x20, x1
+    ldr x4, [x28, kyogre.ST_ARCH]
+    cmp x4, kyogre.ARCH_AARCH64
+    b.eq .er_a64
+    adr x1, ext_kw_ret
+    mov x2, 0
+    mov x3, x20
+    bl ext_alloc_x86
+    b .er_emit
+.er_a64:
+    adr x1, ext_kw_ret
+    mov x2, 0
+    mov x3, x20
+    bl ext_alloc_a64
+.er_emit:
+    mov x1, x0
+    mov x0, x19
+    mov x2, x20
+    bl ext_emit_stmt
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 32
+    ret
+
+// ext_parse_port_movi(x0=ctx, x1=line)
+// Handles `movi @alias, expr` inside a portable block.
+ext_parse_port_movi:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    mov x0, 64 * kyogre.TK_SIZE
+    bl sys.alloc
+    mov x21, x0                 // line_buf
+    mov x0, x19
+    mov x1, x21
+    mov x2, 64
+    mov x3, x20
+    bl ext_resolve_at_line
+    cmp x0, 0
+    b.lt .pm_ret
+    mov x22, x0                 // line_ntoks
+    str xzr, [sp, -16]!         // line_pos = 0
+    mov x0, x21
+    mov x1, x22
+    mov x2, sp
+    ldr x3, [x19, EC_FILE]
+    ldr x4, [x19, EC_MOD]
+    ldr x5, [x19, EC_SCOPE_PTR]
+    ldr x5, [x5]
+    ldr x6, [x19, EC_BITS]
+    bl frames.try_expand_mech_insn
+    add sp, sp, 16
+    cbnz x0, .pm_ret
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_raw
+    bl ext_err
+.pm_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// ext_parse_native_arm(x0=ctx, x1=is_abi, x2=line)
+// Parses `if_arch`/`if_abi` ... `elseif_arch`/`elseif_abi` ... `else` ... `end` inside `do portable`.
+ext_parse_native_arm:
+    stp x29, x30, [sp, -96]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    mov x19, x0                 // ctx
+    mov x20, x2                 // line
+    mov x22, 0                  // taken = 0
+    mov x23, 0                  // seen_else = 0
+
+    // Consume `if_arch` / `if_abi` and evaluate initial condition
+    mov x21, x1                 // is_abi
+    mov x1, 1
+    bl ext_adv
+    cbnz x21, .na_ev_abi
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    ldr x4, [x19, EC_BITS]
+    mov x5, x20
+    bl core_decl.eval_arch_cond
+    b .na_ev_done
+.na_ev_abi:
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    mov x4, x20
+    bl core_decl.eval_abi_cond
+.na_ev_done:
+    mov x24, x0                 // cur_active
+    cbz x24, .na_init_eol
+    mov x22, 1                  // taken = 1
+.na_init_eol:
+    mov x0, x19
+    bl ext_expect_eol
+
+.na_arm_loop:
+    cbz x24, .na_skip_arm
+
+    // ---- Active native arm ----
+    ldr x4, [x19, EC_NATIVE]
+    str x4, [sp, -16]!          // save prev in_native
+    mov x4, 1
+    str x4, [x19, EC_NATIVE]
+
+.na_act_lp:
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .na_act_eof
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_EOF
+    b.eq .na_act_eof
+    cmp x4, kyogre.TOK_NEWLINE
+    b.ne .na_act_lbls
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv
+    b .na_act_lp
+
+.na_act_lbls:
+    mov x0, x19
+    bl ext_cur_tok
+    mov x25, x0
+    ldr x4, [x25, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.eq .na_lbl_pk
+    cmp x4, kyogre.TOK_DOT_IDENT
+    b.ne .na_act_stmt
+.na_lbl_pk:
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .na_act_stmt
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_COLON
+    b.ne .na_act_stmt
+    mov x0, x19
+    mov x1, 2
+    bl ext_adv
+    ldr x4, [x25, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_DOT_IDENT
+    cset x0, eq
+    ldr x1, [x25, kyogre.TK_TEXT]
+    ldr x2, [x19, EC_MOD]
+    ldr x3, [x19, EC_SCOPE_PTR]
+    ldr x4, [x19, EC_BITS]
+    ldr x5, [x19, EC_FILE]
+    ldr x6, [x25, kyogre.TK_LINE]
+    bl core.define_user_label
+    b .na_act_lbls
+
+.na_act_stmt:
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .na_act_eof
+    mov x25, x0
+    ldr x4, [x25, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_EOF
+    b.eq .na_act_eof
+    cmp x4, kyogre.TOK_NEWLINE
+    b.ne .na_act_id
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv
+    b .na_act_lp
+
+.na_act_id:
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .na_act_bad
+    ldr x26, [x25, kyogre.TK_TEXT]
+    ldr x27, [x25, kyogre.TK_LINE]
+
+    // Check arm terminators: end, else, elseif_arch, elseif_abi
+    mov x0, x26
+    adr x1, ext_kw_end
+    bl sys.streq
+    cbnz x0, .na_act_hit_end
+    mov x0, x26
+    adr x1, ext_kw_else
+    bl sys.streq
+    cbnz x0, .na_act_hit_else
+    mov x0, x26
+    adr x1, ext_kw_eif_arch
+    bl sys.strcaseeq
+    cbnz x0, .na_act_hit_eif_arch
+    mov x0, x26
+    adr x1, ext_kw_eif_abi
+    bl sys.strcaseeq
+    cbnz x0, .na_act_hit_eif_abi
+
+    // Nested if_arch / if_abi inside native arm
+    mov x0, x26
+    adr x1, ext_kw_if_arch
+    bl sys.strcaseeq
+    cbnz x0, .na_act_nested_arch
+    mov x0, x26
+    adr x1, ext_kw_if_abi
+    bl sys.strcaseeq
+    cbnz x0, .na_act_nested_abi
+
+    // Reject directives inside native arm
+    mov x0, x26
+    bl core.is_directive
+    cbnz x0, .na_act_dir
+
+    // Native instruction line with token-level @name / @name:32 resolution
+    mov x0, 64 * kyogre.TK_SIZE
+    bl sys.alloc
+    mov x21, x0                 // line_buf
+    mov x0, x19
+    mov x1, x21
+    mov x2, 64
+    mov x3, x27
+    bl ext_resolve_at_line
+    cmp x0, 0
+    b.lt .na_act_lp
+    mov x26, x0                 // line_ntoks
+
+    // Try mechanical expansions (movi/addr/ldsym) first
+    str xzr, [sp, -16]!         // line_pos = 0
+    mov x0, x21
+    mov x1, x26
+    mov x2, sp
+    ldr x3, [x19, EC_FILE]
+    ldr x4, [x19, EC_MOD]
+    ldr x5, [x19, EC_SCOPE_PTR]
+    ldr x5, [x5]
+    ldr x6, [x19, EC_BITS]
+    bl frames.try_expand_mech_insn
+    cbnz x0, .na_act_mech_done
+
+    // Parse native x86-64 or AArch64 instruction
+    ldr x4, [x28, kyogre.ST_ARCH]
+    cmp x4, kyogre.ARCH_AARCH64
+    b.eq .na_act_a64
+    mov x0, x21
+    mov x1, x26
+    mov x2, sp
+    ldr x3, [x19, EC_FILE]
+    ldr x4, [x19, EC_BITS]
+    bl x86_enc.parse_insn
+    b .na_act_parsed
+.na_act_a64:
+    mov x0, x21
+    mov x1, x26
+    mov x2, sp
+    ldr x3, [x19, EC_FILE]
+    bl a64_enc.parse_insn
+.na_act_parsed:
+    cbz x0, .na_act_mech_done
+    mov x25, x0                 // insn*
+    mov x0, x21
+    mov x1, x26
+    mov x2, sp
+    ldr x3, [x19, EC_FILE]
+    bl core.expect_eol
+    // Emit keeping SN_SUGAR = 1 so --expand shows native-arm instructions with resolved regs & spans
+    mov x0, x19
+    mov x1, x25
+    mov x2, x27
+    bl ext_emit_stmt
+.na_act_mech_done:
+    add sp, sp, 16
+    b .na_act_lp
+
+.na_act_nested_arch:
+    mov x0, x19
+    mov x1, 0
+    mov x2, x27
+    bl ext_parse_native_arm
+    b .na_act_lp
+.na_act_nested_abi:
+    mov x0, x19
+    mov x1, 1
+    mov x2, x27
+    bl ext_parse_native_arm
+    b .na_act_lp
+.na_act_dir:
+    mov x0, x19
+    mov x1, x27
+    adr x2, ext_m_dir
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .na_act_lp
+.na_act_bad:
+    mov x0, x19
+    ldr x1, [x25, kyogre.TK_LINE]
+    adr x2, ext_m_bad_st
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .na_act_lp
+
+.na_act_eof:
+    ldr x4, [sp], 16
+    str x4, [x19, EC_NATIVE]
+    b .na_eof
+.na_act_hit_end:
+    ldr x4, [sp], 16
+    str x4, [x19, EC_NATIVE]
+    b .na_on_end
+.na_act_hit_else:
+    ldr x4, [sp], 16
+    str x4, [x19, EC_NATIVE]
+    b .na_on_else
+.na_act_hit_eif_arch:
+    ldr x4, [sp], 16
+    str x4, [x19, EC_NATIVE]
+    mov x21, 0
+    b .na_on_eif
+.na_act_hit_eif_abi:
+    ldr x4, [sp], 16
+    str x4, [x19, EC_NATIVE]
+    mov x21, 1
+    b .na_on_eif
+
+    // ---- Inactive native arm (skip without emitting or validating instructions) ----
+.na_skip_arm:
+    mov x25, 0                  // depth = 0
+.na_sk_lp:
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .na_eof
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_EOF
+    b.eq .na_eof
+    cmp x4, kyogre.TOK_NEWLINE
+    b.ne .na_sk_tok
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv
+    b .na_sk_lp
+.na_sk_tok:
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .na_sk_line
+    ldr x26, [x0, kyogre.TK_TEXT]
+    ldr x27, [x0, kyogre.TK_LINE]
+
+    // Check if followed by EOL (for `end` / `else` / `do`)
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    bl ext_is_eol
+    mov x21, x0                 // next_is_eol
+
+    cbnz x25, .na_sk_nested
+    // depth == 0: check terminators
+    cbz x21, .na_sk_d0_eif
+    mov x0, x26
+    adr x1, ext_kw_end
+    bl sys.streq
+    cbnz x0, .na_on_end
+    mov x0, x26
+    adr x1, ext_kw_else
+    bl sys.streq
+    cbnz x0, .na_on_else
+.na_sk_d0_eif:
+    mov x0, x26
+    adr x1, ext_kw_eif_arch
+    bl sys.strcaseeq
+    cbnz x0, .na_sk_hit_eif_arch
+    mov x0, x26
+    adr x1, ext_kw_eif_abi
+    bl sys.strcaseeq
+    cbnz x0, .na_sk_hit_eif_abi
+    b .na_sk_chk_open
+
+.na_sk_nested:
+    cbz x21, .na_sk_chk_open
+    mov x0, x26
+    adr x1, ext_kw_end
+    bl sys.streq
+    cbz x0, .na_sk_chk_open
+    sub x25, x25, 1
+    b .na_sk_line
+
+.na_sk_chk_open:
+    mov x0, x26
+    adr x1, ext_kw_if_arch
+    bl sys.strcaseeq
+    cbnz x0, .na_sk_inc
+    mov x0, x26
+    adr x1, ext_kw_if_abi
+    bl sys.strcaseeq
+    cbnz x0, .na_sk_inc
+    mov x0, x26
+    mov x1, x21
+    bl core_decl.is_end_closed_opener
+    cbz x0, .na_sk_line
+.na_sk_inc:
+    add x25, x25, 1
+.na_sk_line:
+    mov x0, x19
+    bl ext_skip_eol
+    b .na_sk_lp
+
+.na_sk_hit_eif_arch:
+    mov x21, 0
+    b .na_on_eif
+.na_sk_hit_eif_abi:
+    mov x21, 1
+
+    // ---- Arm transitions ----
+.na_on_eif:
+    cbnz x23, .na_err_eif
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume elseif_arch / elseif_abi
+    cbnz x22, .na_eif_skip      // already taken
+    cbnz x21, .na_eif_abi
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    ldr x4, [x19, EC_BITS]
+    mov x5, x27
+    bl core_decl.eval_arch_cond
+    b .na_eif_ev
+.na_eif_abi:
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    mov x4, x27
+    bl core_decl.eval_abi_cond
+.na_eif_ev:
+    mov x24, x0
+    cbz x24, .na_eif_eol
+    mov x22, 1
+.na_eif_eol:
+    mov x0, x19
+    bl ext_expect_eol
+    b .na_arm_loop
+.na_eif_skip:
+    mov x24, 0
+    mov x0, x19
+    bl ext_skip_eol
+    b .na_arm_loop
+
+.na_on_else:
+    cbnz x23, .na_err_else
+    mov x23, 1
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume 'else'
+    mov x0, x19
+    bl ext_expect_eol
+    cmp x22, 0
+    cset x24, eq                // cur_active = !taken
+    mov x22, 1
+    b .na_arm_loop
+
+.na_on_end:
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume 'end'
+    mov x0, x19
+    bl ext_expect_eol
+    b .na_ret
+
+.na_err_eif:
+    mov x0, x19
+    mov x1, x27
+    adr x2, ext_m_na_eif
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .na_arm_loop
+.na_err_else:
+    mov x0, x19
+    mov x1, x27
+    adr x2, ext_m_na_else
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .na_arm_loop
+.na_eof:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_eof
+    bl ext_err
+.na_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 96
     ret
 
 // ---- String Constants & Tables ----
@@ -4960,6 +6414,13 @@ ext_kw_smem8:    byte "smem8", 0
 ext_kw_smem16:   byte "smem16", 0
 ext_kw_smem32:   byte "smem32", 0
 ext_kw_abi:      byte "abi", 0
+ext_kw_portable: byte "portable", 0
+ext_kw_ret:      byte "ret", 0
+ext_kw_movi:     byte "movi", 0
+ext_kw_if_arch:  byte "if_arch", 0
+ext_kw_eif_arch: byte "elseif_arch", 0
+ext_kw_if_abi:   byte "if_abi", 0
+ext_kw_eif_abi:  byte "elseif_abi", 0
 ext_kw_fz:       byte "z", 0
 ext_kw_fc:       byte "c", 0
 ext_kw_fn:       byte "n", 0
@@ -5106,5 +6567,133 @@ align 4
 ext_x64_reg_tbl:
     byte "rax",0, "rcx",0, "rdx",0, "rbx",0, "rsp",0, "rbp",0, "rsi",0, "rdi",0
     byte "r8",0,0, "r9",0,0, "r10",0, "r11",0, "r12",0, "r13",0, "r14",0, "r15",0
+ext_m_port_abi:   byte "'do portable' requires --abi aapcs64 or --abi sysv_x64", 0
+ext_m_port_role:  byte "unavailable or unsupported ABI role in portable block", 0
+ext_m_port_phys:  byte "physical register not allowed in portable block outside native arm", 0
+ext_m_port_flag:  byte "flag guards ('flags.*') are not allowed in portable blocks", 0
+ext_m_port_raw:   byte "raw instruction not allowed in portable block outside native arm", 0
+ext_m_port_inv:   byte "'invoke' is not supported in portable milestone 1", 0
+ext_m_port_sh:    byte "shift count in portable block must be an integer literal in 1..width-1", 0
+ext_m_at_op:      byte "'@alias' is only valid as a register operand inside a native arm", 0
+ext_m_bad_at:     byte "malformed '@alias' operand (expected '@name' or '@name:32')", 0
+ext_m_na_eif:     byte "elseif_arch/elseif_abi after else in native arm", 0
+ext_m_na_else:    byte "duplicate else in native arm", 0
+
+// Physical register name tables for token-level @name / @name:32 resolution
+ext_r_rax: byte "rax", 0
+ext_r_rcx: byte "rcx", 0
+ext_r_rdx: byte "rdx", 0
+ext_r_rbx: byte "rbx", 0
+ext_r_rsp: byte "rsp", 0
+ext_r_rbp: byte "rbp", 0
+ext_r_rsi: byte "rsi", 0
+ext_r_rdi: byte "rdi", 0
+ext_r_r8:  byte "r8", 0
+ext_r_r9:  byte "r9", 0
+ext_r_r10: byte "r10", 0
+ext_r_r11: byte "r11", 0
+ext_r_r12: byte "r12", 0
+ext_r_r13: byte "r13", 0
+ext_r_r14: byte "r14", 0
+ext_r_r15: byte "r15", 0
+
+ext_r_eax:  byte "eax", 0
+ext_r_ecx:  byte "ecx", 0
+ext_r_edx:  byte "edx", 0
+ext_r_ebx:  byte "ebx", 0
+ext_r_esp:  byte "esp", 0
+ext_r_ebp:  byte "ebp", 0
+ext_r_esi:  byte "esi", 0
+ext_r_edi:  byte "edi", 0
+ext_r_r8d:  byte "r8d", 0
+ext_r_r9d:  byte "r9d", 0
+ext_r_r10d: byte "r10d", 0
+ext_r_r11d: byte "r11d", 0
+ext_r_r12d: byte "r12d", 0
+ext_r_r13d: byte "r13d", 0
+ext_r_r14d: byte "r14d", 0
+ext_r_r15d: byte "r15d", 0
+
+ext_r_x0:  byte "x0", 0
+ext_r_x1:  byte "x1", 0
+ext_r_x2:  byte "x2", 0
+ext_r_x3:  byte "x3", 0
+ext_r_x4:  byte "x4", 0
+ext_r_x5:  byte "x5", 0
+ext_r_x6:  byte "x6", 0
+ext_r_x7:  byte "x7", 0
+ext_r_x8:  byte "x8", 0
+ext_r_x9:  byte "x9", 0
+ext_r_x10: byte "x10", 0
+ext_r_x11: byte "x11", 0
+ext_r_x12: byte "x12", 0
+ext_r_x13: byte "x13", 0
+ext_r_x14: byte "x14", 0
+ext_r_x15: byte "x15", 0
+ext_r_x16: byte "x16", 0
+ext_r_x17: byte "x17", 0
+ext_r_x18: byte "x18", 0
+ext_r_x19: byte "x19", 0
+ext_r_x20: byte "x20", 0
+ext_r_x21: byte "x21", 0
+ext_r_x22: byte "x22", 0
+ext_r_x23: byte "x23", 0
+ext_r_x24: byte "x24", 0
+ext_r_x25: byte "x25", 0
+ext_r_x26: byte "x26", 0
+ext_r_x27: byte "x27", 0
+ext_r_x28: byte "x28", 0
+ext_r_x29: byte "x29", 0
+ext_r_x30: byte "x30", 0
+
+ext_r_w0:  byte "w0", 0
+ext_r_w1:  byte "w1", 0
+ext_r_w2:  byte "w2", 0
+ext_r_w3:  byte "w3", 0
+ext_r_w4:  byte "w4", 0
+ext_r_w5:  byte "w5", 0
+ext_r_w6:  byte "w6", 0
+ext_r_w7:  byte "w7", 0
+ext_r_w8:  byte "w8", 0
+ext_r_w9:  byte "w9", 0
+ext_r_w10: byte "w10", 0
+ext_r_w11: byte "w11", 0
+ext_r_w12: byte "w12", 0
+ext_r_w13: byte "w13", 0
+ext_r_w14: byte "w14", 0
+ext_r_w15: byte "w15", 0
+ext_r_w16: byte "w16", 0
+ext_r_w17: byte "w17", 0
+ext_r_w18: byte "w18", 0
+ext_r_w19: byte "w19", 0
+ext_r_w20: byte "w20", 0
+ext_r_w21: byte "w21", 0
+ext_r_w22: byte "w22", 0
+ext_r_w23: byte "w23", 0
+ext_r_w24: byte "w24", 0
+ext_r_w25: byte "w25", 0
+ext_r_w26: byte "w26", 0
+ext_r_w27: byte "w27", 0
+ext_r_w28: byte "w28", 0
+ext_r_w29: byte "w29", 0
+ext_r_w30: byte "w30", 0
+
+align 8
+ext_x64_r64_tbl:
+    qword ext_r_rax, ext_r_rcx, ext_r_rdx, ext_r_rbx, ext_r_rsp, ext_r_rbp, ext_r_rsi, ext_r_rdi
+    qword ext_r_r8,  ext_r_r9,  ext_r_r10, ext_r_r11, ext_r_r12, ext_r_r13, ext_r_r14, ext_r_r15
+ext_x64_r32_tbl:
+    qword ext_r_eax,  ext_r_ecx,  ext_r_edx,  ext_r_ebx,  ext_r_esp,  ext_r_ebp,  ext_r_esi,  ext_r_edi
+    qword ext_r_r8d,  ext_r_r9d,  ext_r_r10d, ext_r_r11d, ext_r_r12d, ext_r_r13d, ext_r_r14d, ext_r_r15d
+ext_a64_x_tbl:
+    qword ext_r_x0,  ext_r_x1,  ext_r_x2,  ext_r_x3,  ext_r_x4,  ext_r_x5,  ext_r_x6,  ext_r_x7
+    qword ext_r_x8,  ext_r_x9,  ext_r_x10, ext_r_x11, ext_r_x12, ext_r_x13, ext_r_x14, ext_r_x15
+    qword ext_r_x16, ext_r_x17, ext_r_x18, ext_r_x19, ext_r_x20, ext_r_x21, ext_r_x22, ext_r_x23
+    qword ext_r_x24, ext_r_x25, ext_r_x26, ext_r_x27, ext_r_x28, ext_r_x29, ext_r_x30
+ext_a64_w_tbl:
+    qword ext_r_w0,  ext_r_w1,  ext_r_w2,  ext_r_w3,  ext_r_w4,  ext_r_w5,  ext_r_w6,  ext_r_w7
+    qword ext_r_w8,  ext_r_w9,  ext_r_w10, ext_r_w11, ext_r_w12, ext_r_w13, ext_r_w14, ext_r_w15
+    qword ext_r_w16, ext_r_w17, ext_r_w18, ext_r_w19, ext_r_w20, ext_r_w21, ext_r_w22, ext_r_w23
+    qword ext_r_w24, ext_r_w25, ext_r_w26, ext_r_w27, ext_r_w28, ext_r_w29, ext_r_w30
 
 align 4

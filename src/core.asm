@@ -2046,6 +2046,26 @@ parse_file_tokens:
     b.eq .skip_line
     cmp x11, kyogre.TOK_COLON
     b.eq .skip_line
+    cmp x11, kyogre.TOK_IDENT
+    b.ne .inact_not_eol
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, .kw_portable
+    bl sys.streq
+    cbz x0, .inact_not_eol
+    mov x9, 1
+    add x10, x25, 2
+    cmp x10, x22
+    b.ge .inact_got_eol
+    mov x0, x21
+    mov x1, x10
+    bl lexer.tok_ptr
+    mov x9, 1
+    ldr x11, [x0, kyogre.TK_KIND]
+    cmp x11, kyogre.TOK_NEWLINE
+    b.eq .inact_got_eol
+    cmp x11, kyogre.TOK_EOF
+    b.eq .inact_got_eol
+.inact_not_eol:
     mov x9, 0
 .inact_got_eol:
     ldr x10, [sp, 136]          // skip_end_depth
@@ -2766,12 +2786,29 @@ parse_file_tokens:
 .chk_directive:
     ldr x27, [x26, kyogre.TK_TEXT]
 
-    // Scoped extension block: exact lowercase "do" followed by EOL/EOF
+    // Scoped extension block: exact lowercase "do" [portable] followed by EOL/EOF
     mov x0, x27
     adr x1, .kw_do
     bl sys.streq
     cbz x0, .not_do
     add x6, x25, 1
+    cmp x6, x22
+    b.ge .enter_do
+    mov x0, x21
+    mov x1, x6
+    bl lexer.tok_ptr
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_NEWLINE
+    b.eq .enter_do
+    cmp x5, kyogre.TOK_EOF
+    b.eq .enter_do
+    cmp x5, kyogre.TOK_IDENT
+    b.ne .not_do
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, .kw_portable
+    bl sys.streq
+    cbz x0, .not_do
+    add x6, x25, 2
     cmp x6, x22
     b.ge .enter_do
     mov x0, x21
@@ -4650,6 +4687,7 @@ align 4
     ret
 
 .kw_do:        byte "do", 0
+.kw_portable:  byte "portable", 0
 .kw_bits:      byte "bits", 0
 .kw_org:       byte "org", 0
 .kw_byte:      byte "byte", 0
