@@ -2134,6 +2134,7 @@ align 4
 include once "x86_enc.asm"
 align 4
 include once "x86_simd.asm"
+include once "x86_x87.asm"
 align 4
 include once "x86_dis.asm"
 align 4

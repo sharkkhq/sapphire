@@ -15,6 +15,8 @@ XR_RIP  = 10
 XR_YMM  = 11
 XR_ZMM  = 12
 XR_K    = 13
+XR_MM   = 14
+XR_ST   = 15
 
 // Operand kinds
 XOP_NONE    = 0
@@ -145,11 +147,15 @@ parse_reg:
     .ret:
     end
     cbnz x0, .done
-    // Dynamic check for zmm0..zmm31 and k0..k7
+    // Dynamic check for zmm0..zmm31, k0..k7, mm0..mm7, st0..st7
     ldrb w2, [x19]
     orr w2, w2, 0x20
     cmp w2, 'k'
     b.eq .pr_k
+    cmp w2, 'm'
+    b.eq .pr_mm
+    cmp w2, 's'
+    b.eq .pr_st
     cmp w2, 'z'
     b.ne .done
     ldrb w2, [x19, 1]
@@ -188,6 +194,34 @@ parse_reg:
     ldrb w4, [x19, 2]
     cbnz w4, .done
     mov x0, XR_K
+    mov x1, x3
+    b .done
+.pr_mm:
+    ldrb w2, [x19, 1]
+    orr w2, w2, 0x20
+    cmp w2, 'm'
+    b.ne .done
+    ldrb w2, [x19, 2]
+    sub w3, w2, '0'
+    cmp w3, 7
+    b.hi .done
+    ldrb w4, [x19, 3]
+    cbnz w4, .done
+    mov x0, XR_MM
+    mov x1, x3
+    b .done
+.pr_st:
+    ldrb w2, [x19, 1]
+    orr w2, w2, 0x20
+    cmp w2, 't'
+    b.ne .done
+    ldrb w2, [x19, 2]
+    sub w3, w2, '0'
+    cmp w3, 7
+    b.hi .done
+    ldrb w4, [x19, 3]
+    cbnz w4, .done
+    mov x0, XR_ST
     mov x1, x3
 .done:
     ldp x19, x20, [sp, 16]
@@ -1089,6 +1123,67 @@ parse_insn:
     cmp x7, kyogre.TOK_DOT
     b.eq .do_imm
 .try_reg:
+    // Check x87 st(0..7) or bare st
+    ldr x5, [x0, kyogre.TK_TEXT]
+    ldrb w6, [x5]
+    orr w6, w6, 0x20
+    cmp w6, 's'
+    b.ne .try_reg_std
+    ldrb w6, [x5, 1]
+    orr w6, w6, 0x20
+    cmp w6, 't'
+    b.ne .try_reg_std
+    ldrb w6, [x5, 2]
+    cbnz w6, .try_reg_std
+    // Matched "st"; check for "(N)"
+    add x6, x24, 3
+    cmp x6, x20
+    b.ge .st_bare
+    str x0, [sp, -16]!
+    mov x0, x19
+    add x1, x24, 1
+    bl lexer.tok_ptr
+    ldr x7, [x0, kyogre.TK_KIND]
+    cmp x7, kyogre.TOK_LPAREN
+    b.ne .st_pop_bare
+    mov x0, x19
+    add x1, x24, 2
+    bl lexer.tok_ptr
+    ldr x7, [x0, kyogre.TK_KIND]
+    cmp x7, kyogre.TOK_INT
+    b.ne .st_pop_bare
+    ldr x8, [x0, kyogre.TK_LO]
+    cmp x8, 7
+    b.hi .st_pop_bare
+    str x8, [sp, 8]
+    mov x0, x19
+    add x1, x24, 3
+    bl lexer.tok_ptr
+    ldr x7, [x0, kyogre.TK_KIND]
+    cmp x7, kyogre.TOK_RPAREN
+    b.ne .st_pop_bare
+    ldr x1, [sp, 8]
+    add sp, sp, 16
+    mov x5, XOP_REG
+    str x5, [x26, XO_KIND]
+    mov x5, XR_ST
+    str x5, [x26, XO_RCLS]
+    str x1, [x26, XO_RNUM]
+    add x24, x24, 4
+    str x24, [x21]
+    b .op_nx
+.st_pop_bare:
+    ldr x0, [sp], 16
+.st_bare:
+    mov x5, XOP_REG
+    str x5, [x26, XO_KIND]
+    mov x5, XR_ST
+    str x5, [x26, XO_RCLS]
+    str xzr, [x26, XO_RNUM]
+    add x24, x24, 1
+    str x24, [x21]
+    b .op_nx
+.try_reg_std:
     ldr x0, [x0, kyogre.TK_TEXT]
     bl parse_reg
     cbz x0, .do_imm
@@ -1439,10 +1534,15 @@ build_cand:
 .chk_seg:
     lsr x7, x6, 16
     and x7, x7, 255
-    cbz x7, .chk_66
+    cbz x7, .chk_67
     sub x7, x7, 1
     adr x8, .seg_bytes
     ldrb w8, [x8, x7]
+    strb w8, [x21, x9]
+    add x9, x9, 1
+.chk_67:
+    tbz x6, 4, .chk_66
+    mov w8, 0x67
     strb w8, [x21, x9]
     add x9, x9, 1
 .chk_66:
@@ -1453,13 +1553,8 @@ build_cand:
 .chk_mpfx:
     lsr x7, x6, 8
     and x7, x7, 255
-    cbz x7, .chk_67
+    cbz x7, .chk_rex
     strb w7, [x21, x9]
-    add x9, x9, 1
-.chk_67:
-    tbz x6, 4, .chk_rex
-    mov w8, 0x67
-    strb w8, [x21, x9]
     add x9, x9, 1
 .chk_rex:
     cbz x5, .emit_op
@@ -2411,7 +2506,7 @@ encode_stmt:
     adr x26, .z_tbl
 .zloop:
     ldr x1, [x26]
-    cbz x1, .not_zero
+    cbz x1, .try_simd
     mov x0, x20
     bl sys.streq
     cbnz x0, .zfound
@@ -7473,6 +7568,11 @@ encode_stmt:
     cmp x5, XOP_MEM
     b.ne .unsup
     // Load: zmm, [mem]
+    ldr x6, [x24, XO_SZHINT]
+    cbz x6, .emv_ld_sz_ok
+    cmp x6, 64
+    b.ne .unsup
+.emv_ld_sz_ok:
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -7490,6 +7590,11 @@ encode_stmt:
     ldr x6, [x24, XO_RCLS]
     cmp x6, XR_ZMM
     b.ne .unsup
+    ldr x6, [x23, XO_SZHINT]
+    cbz x6, .emv_st_sz_ok
+    cmp x6, 64
+    b.ne .unsup
+.emv_st_sz_ok:
     mov x0, x19
     mov x1, x23
     mov x2, x21
