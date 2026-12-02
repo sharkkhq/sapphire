@@ -12,20 +12,13 @@ TMP="$(mktemp -d "$TMP_BASE/ky_wp18a_a64_dis.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 # 1. Cross-ABI strict contract verification for all 14 routines in src/a64_dis.asm
-#    (11 contracted directly in src/a64_dis.asm + 3 deferred contracts verified against stubs)
+#    (12 contracted directly in src/a64_dis.asm + 2 deferred contracts verified against stubs)
 cat > "$TMP/wp18a_contracts.asm" <<'EOF'
 pin state @ sysv_x64:r15, aapcs64:x28
 import "tests/difftest/fixtures/wp18a_kyogre_env.asm" as kyogre
 include once "src/sys.asm" as sys
 include once "tests/difftest/fixtures/wp18a_a64_enc_stub.asm" as a64_enc
 include once "tests/difftest/fixtures/wp18a_a64_simd_stub.asm" as a64_simd
-contract disasm_dp_imm
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
-    stack_max 352
-    stack_net 0
-end
 contract disasm_one
     inputs    abi.arg0, abi.arg1, state
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags

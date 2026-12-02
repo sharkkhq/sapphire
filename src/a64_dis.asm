@@ -38,6 +38,13 @@ contract disasm_sys_br
     stack_max 352
     stack_net 0
 end
+contract disasm_dp_imm
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 352
+    stack_net 0
+end
 contract disasm_dp_reg
     inputs    abi.arg0, state
     outputs   abi.ret0
@@ -72,9 +79,9 @@ contract out_prfop
     stack_net 0
 end
 
-// Note: contracts for disasm_dp_imm, disasm_one, and disasm_buffer are deferred
-// until WP18b/WP19 contract a64_enc.decode_bitmask and a64_simd.disasm_fp_simd;
-// they are verified standalone on both ABIs in tests/difftest/fixtures/a64_dis_contracts_mock.asm.
+// Note: contracts for disasm_one and disasm_buffer are deferred until WP19
+// contracts a64_simd.disasm_fp_simd; they are verified standalone on both ABIs
+// in tests/difftest/test_wp18a_a64_dis.sh. (disasm_dp_imm enabled in WP18b.)
 
 align 4
 // out_reg(arg0=rnum, arg1=is64, arg2=sp_mode)

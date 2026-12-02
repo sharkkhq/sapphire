@@ -1,0 +1,22 @@
+// AArch64 ELF64 relocation type constants for WP18b standalone testing
+R_AARCH64_NONE                    = 0
+R_AARCH64_ABS64                   = 257
+R_AARCH64_ABS32                   = 258
+R_AARCH64_PREL32                  = 261
+R_AARCH64_LD_PREL_LO19            = 273
+R_AARCH64_ADR_PREL_LO21           = 274
+R_AARCH64_ADR_PREL_PG_HI21        = 275
+R_AARCH64_ADD_ABS_LO12_NC         = 277
+R_AARCH64_LDST8_ABS_LO12_NC       = 278
+R_AARCH64_TSTBR14                 = 279
+R_AARCH64_CONDBR19                = 280
+R_AARCH64_JUMP26                  = 282
+R_AARCH64_CALL26                  = 283
+R_AARCH64_LDST16_ABS_LO12_NC      = 284
+R_AARCH64_LDST32_ABS_LO12_NC      = 285
+R_AARCH64_LDST64_ABS_LO12_NC      = 286
+R_AARCH64_LDST128_ABS_LO12_NC     = 299
+R_AARCH64_ADR_GOT_PAGE            = 311
+R_AARCH64_LD64_GOT_LO12_NC        = 312
+R_AARCH64_TLSLE_ADD_TPREL_HI12    = 549
+R_AARCH64_TLSLE_ADD_TPREL_LO12_NC = 551
