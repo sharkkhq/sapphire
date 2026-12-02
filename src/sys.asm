@@ -1061,9 +1061,7 @@ tolower_char:
                 c:32 += 32
             end
         end
-        if_abi sysv_x64
-            mov @res, @c
-        end
+        res := c
         ret
     end
 

@@ -1628,16 +1628,12 @@ map_path:
         let done_f @ abi.arg5, buf @ abi.t0, j @ abi.t1
 
         if path_in == 0 then
-            if_abi sysv_x64
-                mov @res, @path_in
-            end
+            res := path_in
             ret
         end
         tmp = mem64[state + kyogre.ST_PMAP_LEN]
         if tmp == 0 then
-            if_abi sysv_x64
-                mov @res, @path_in
-            end
+            res := path_in
             ret
         end
         frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp_old_arr: u64, sp_new_arr: u64, sp_nlen: u64, sp_tlen: u64, sp_res: u64), align 16
@@ -2233,9 +2229,7 @@ emit_range_row:
                 mem64[stack + frame.sp_fid] = r0
                 a1 = mem64[stmt + kyogre.SN_LINE]
                 mem64[stack + frame.sp_line] = a1
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a2 = 1
                 invoke find_line_cols
                 mem64[stack + frame.sp_col] = r0
@@ -2515,9 +2509,7 @@ build_gpu_tables:
                     mem64[stack + frame.sp_src_line] = t0
                     t1 = mem64[state + kyogre.ST_MOD_LEN]
                     if r0 <u t1 then
-                        if_abi sysv_x64
-                            mov @a0, @r0
-                        end
+                        a0 := r0
                         invoke core.mod_ptr
                         t0 = mem64[r0 + kyogre.MOD_SRC]
                         mem64[stack + frame.sp_src_ptr] = t0
@@ -3156,9 +3148,7 @@ write_kdbg_file:
 
                 a0 = mem64[sv2 + kyogre.MOD_NORM]
                 invoke map_path
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke sys.path_normalize
                 a1 = r0
                 addr_stack @a0, frame.sbuf
@@ -3303,9 +3293,7 @@ write_kdbg_file:
                 mem64[stack + frame.sp_a] = r0
                 a1 = mem64[sv3 + RE_LINE]
                 mem64[stack + frame.sp_b] = a1
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a2 = 0
                 invoke find_line_cols
                 mem64[stack + frame.sp_c] = r0
@@ -4153,9 +4141,7 @@ write_kdbg_file:
                 mem64[stack + frame.sp_b] = r0
                 a1 = mem64[sv4 + kyogre.SN_LINE]
                 mem64[stack + frame.sp_c] = a1
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a2 = 1
                 invoke find_line_cols
                 mem64[stack + frame.sp_d] = r0

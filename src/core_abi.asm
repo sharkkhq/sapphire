@@ -186,9 +186,7 @@ parse_contract_reg_num:
             if arch == kyogre.ARCH_AARCH64 then
                 invoke a64_enc.parse_reg
                 rcls = ok
-                if_abi sysv_x64
-                    mov @out_num, @rnum_in
-                end
+                out_num := rnum_in
                 if rcls == a64_enc.RCLS_X then
                     if out_num <s 31 then
                         ok = 1
@@ -219,9 +217,7 @@ parse_contract_reg_num:
 
             invoke x86_enc.parse_reg
             rcls = ok
-            if_abi sysv_x64
-                mov @out_num, @rnum_in
-            end
+            out_num := rnum_in
             if rcls == x86_enc.XR_GP8 then
                 goto .pcr_x_gp
             end
@@ -428,9 +424,7 @@ parse_contract_reg_list:
             a0 = tok_txt
             invoke pin_find
             if r0 ~= 0 then
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 invoke pin_active_reg
                 if r0 <s 0 then
                     a0 = mem64[args + CRLA_FILE]
@@ -791,9 +785,7 @@ parse_contract_decl:
                 a3 = mem64[args + CDA_FILE]
                 invoke expr.parse
                 if r0 ~= 0 then
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a1 = mem64[args + CDA_MOD]
                     a2 = mem64[args + CDA_SCOPE]
                     invoke core.eval_layout_int
@@ -817,9 +809,7 @@ parse_contract_decl:
                 a3 = mem64[args + CDA_FILE]
                 invoke expr.parse
                 if r0 ~= 0 then
-                    if_abi sysv_x64
-                        mov @a0, @r0
-                    end
+                    a0 := r0
                     a1 = mem64[args + CDA_MOD]
                     a2 = mem64[args + CDA_SCOPE]
                     invoke core.eval_layout_int
@@ -1826,24 +1816,16 @@ parse_dll_import:
             a0 = cur
             addr.near @a1, .pdi_reg_iat
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_iat_hdr
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_iat_st
             invoke frames.buf_cstr
             cur = r0
@@ -1855,26 +1837,18 @@ parse_dll_import:
                 a0 = cur
                 addr.near @a1, .pdi_iat_pfx
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = mem64[fn_names + idx * 8]
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 addr.near @a1, .pdi_iat_mid
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = prefix
                 invoke frames.buf_cstr
                 t0:32 = '_'
                 mem8[r0] = t0:32
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a0 += 1
                 a1 = mem64[fn_names + idx * 8]
                 invoke frames.buf_cstr
@@ -1890,76 +1864,48 @@ parse_dll_import:
             invoke frames.buf_cstr
 
             // region <pfx>_idt, align=4\n dword __ilt_<pfx>, 0, 0, __dll_<pfx>, <pfx>_iat_start\nend\n
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_reg_idt
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_idt_hdr
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_idt_mid
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_cm_sp
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_idt_end
             invoke frames.buf_cstr
 
             // region <pfx>_rdata, align=8\n__ilt_<pfx>:\n
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_reg_rd
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_rd_hdr
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_col_nl
             invoke frames.buf_cstr
             cur = r0
@@ -1971,16 +1917,12 @@ parse_dll_import:
                 a0 = cur
                 addr.near @a1, .pdi_qw_hn
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = prefix
                 invoke frames.buf_cstr
                 t0:32 = '_'
                 mem8[r0] = t0:32
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a0 += 1
                 a1 = mem64[fn_names + idx * 8]
                 invoke frames.buf_cstr
@@ -1994,24 +1936,16 @@ parse_dll_import:
             a0 = cur
             addr.near @a1, .pdi_q0_dll
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = prefix
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_cstr_q
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a1 = mem64[stack + frame.dll_name]
             invoke frames.buf_cstr
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr.near @a1, .pdi_q_nl
             invoke frames.buf_cstr
             cur = r0
@@ -2023,32 +1957,22 @@ parse_dll_import:
                 a0 = cur
                 addr.near @a1, .pdi_hn_pfx
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = prefix
                 invoke frames.buf_cstr
                 t0:32 = '_'
                 mem8[r0] = t0:32
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a0 += 1
                 a1 = mem64[fn_names + idx * 8]
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 addr.near @a1, .pdi_hn_mid
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = mem64[fn_names + idx * 8]
                 invoke frames.buf_cstr
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 addr.near @a1, .pdi_q_nl
                 invoke frames.buf_cstr
                 cur = r0
@@ -2287,9 +2211,7 @@ pin_buf_app:
     .pba_done:
         chr:32 = 0
         mem8[cur] = chr:32
-        if_abi sysv_x64
-            mov @res, @cur
-        end
+        res := cur
         ret
     end
 
@@ -2435,15 +2357,11 @@ err_pin_unmapped:
             addr_stack @a1, frame.msg + 188
             addr.near @a2, .epu_1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 188
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 188
             addr.near @a2, .epu_2
             invoke pin_buf_app
@@ -2454,9 +2372,7 @@ err_pin_unmapped:
             a0 = pname
             addr_stack @a1, frame.msg + 188
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 188
             addr.near @a2, .epu_3
             invoke pin_buf_app
@@ -2507,21 +2423,15 @@ err_pin_reserved:
             invoke pin_buf_app
             mem64[stack + frame.cur_p] = r0
             if role ~= 0 then
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 addr_stack @a1, frame.msg + 188
                 addr.near @a2, .epr_role1
                 invoke pin_buf_app
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 addr_stack @a1, frame.msg + 188
                 a2 = role
                 invoke pin_buf_app
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 addr_stack @a1, frame.msg + 188
                 addr.near @a2, .epr_role2
                 invoke pin_buf_app
@@ -2531,15 +2441,11 @@ err_pin_reserved:
             addr_stack @a1, frame.msg + 188
             addr.near @a2, .epr_2
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 188
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 188
             addr.near @a2, .epr_3
             invoke pin_buf_app
@@ -2583,15 +2489,11 @@ err_pin_alias_conflict:
             addr_stack @a1, frame.msg + 188
             addr.near @a2, .epac_1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 188
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 188
             addr.near @a2, .epac_2
             invoke pin_buf_app
@@ -2940,15 +2842,11 @@ parse_pin_decl:
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_badn1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_q
             invoke pin_buf_app
@@ -2962,15 +2860,11 @@ parse_pin_decl:
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_dupn1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_q
             invoke pin_buf_app
@@ -2984,15 +2878,11 @@ parse_pin_decl:
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_at1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_q
             invoke pin_buf_app
@@ -3012,15 +2902,11 @@ parse_pin_decl:
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_prof1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = mem64[stack + frame.prof_s]
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_prof2
             invoke pin_buf_app
@@ -3041,21 +2927,15 @@ parse_pin_decl:
             a0 = mem64[stack + frame.cur_p]
             addr_stack @a1, frame.msg + 184
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_dupp2
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_q
             invoke pin_buf_app
@@ -3069,15 +2949,11 @@ parse_pin_decl:
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_col1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = mem64[stack + frame.prof_s]
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_prof2
             invoke pin_buf_app
@@ -3091,15 +2967,11 @@ parse_pin_decl:
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_rmis1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = mem64[stack + frame.prof_s]
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_rmis2
             invoke pin_buf_app
@@ -3113,15 +2985,11 @@ parse_pin_decl:
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_np1
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = mem64[stack + frame.reg_s]
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_np2
             invoke pin_buf_app
@@ -3132,9 +3000,7 @@ parse_pin_decl:
             a0 = mem64[stack + frame.cur_p]
             addr_stack @a1, frame.msg + 184
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_q
             invoke pin_buf_app
@@ -3158,9 +3024,7 @@ parse_pin_decl:
             a0 = mem64[stack + frame.cur_p]
             addr_stack @a1, frame.msg + 184
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_dupr2
             invoke pin_buf_app
@@ -3171,21 +3035,15 @@ parse_pin_decl:
             a0 = mem64[stack + frame.cur_p]
             addr_stack @a1, frame.msg + 184
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_dupr3
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             a2 = pname
             invoke pin_buf_app
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             addr_stack @a1, frame.msg + 184
             addr.near @a2, .m_ppd_q
             invoke pin_buf_app

@@ -47,6 +47,11 @@ pin state @ sysv_x64:r15, aapcs64:x28
 ### Core operations (one native instruction per target unless stated)
 
 - Moves and destructive two-operand ALU: `d = s`, `d = k`, `d += s|k`, `d -= s|k`, `d *= s` (low-half multiply, same width), `d &= s|k`, `d |= s|k`, `d ~= s|k` (XOR). No three-address forms: write `d = a` then `d += b`.
+- Static-binding-elided copy (`d := s`, `d:32 := s:32`): restricted to `do portable … end` blocks (rejected in ordinary `do … end`). Both `d` and `s` must be active portable aliases or `pin` names of matching width (physical registers, immediates, memory operands, and mixed widths are errors). Expansion is decided solely by the static physical register bindings of `d` and `s` on the active target:
+  - **64-bit `d := s`:** emits one native 64-bit `mov` (`mov Xd, Xs` on `aapcs64`, `mov d, s` on `sysv_x64`, identical to `d = s`) when `phys(d) ≠ phys(s)`; emits **zero instructions (0 bytes)** when `phys(d) == phys(s)`, because a full-width 64-bit self-copy leaves the physical register and all flags unchanged on both profiles.
+  - **32-bit `d:32 := s:32`:** elides **only** when a 32-bit self-write is architecturally a no-op. On both `aapcs64` and `sysv_x64`, a 32-bit `mov` (`mov Wd, Ws` / `mov d32, s32`) zero-extends bits `[31:0]` into bits `[63:32]` and is **not** a no-op even when `phys(d) == phys(s)` (`mov w0, w0` / `mov eax, eax` clears the upper 32 bits). Consequently, on both initial profiles `d:32 := s:32` always emits one native 32-bit `mov`.
+  - **Flags:** unchanged in both emitted and elided cases (x86-64 `mov` and AArch64 `mov`/`orr` preserve all flags).
+  - **Visibility & `advise`:** `--expand` prints an explicit note line (`// := elided: <reg>≡<reg>`) with source span at the statement's position whenever `:=` elides, so nothing is hidden. Because an elided `:=` emits no instruction, `advise` does not report `[redundant-move]`; `d = s` semantics are unchanged (always emits `mov` and still triggers `[redundant-move]` for 64-bit self-copies).
 - Unary in-place operations: `d = -d` (two's-complement negate) and `d = ~d` (bitwise NOT), plus `:32` views (`d:32 = -d:32`, `d:32 = ~d:32`). Only the in-place spelling is core; `d = -s` or `d = ~s` with `s ≠ d` is an error (write `d = s` then `d = -d`).
 - Immediates:
   - Add/sub/compare literals are limited to `0..4095` in this profile.
@@ -66,6 +71,8 @@ Per-target expansions and flag effects for the extended core ALU/shift/unary/ext
 
 | Portable form | AArch64 (`--abi aapcs64`) | x86-64 (`--abi sysv_x64`) | Flag effects (A64 / x86-64) |
 |---|---|---|---|
+| `d := s` | `mov Xd, Xs` if `Xd ≠ Xs`; 0 insns if `Xd == Xs` | `mov d, s` if `d ≠ s`; 0 insns if `d == s` | A64 preserves NZCV; x86 preserves all flags |
+| `d:32 := s:32` | `mov Wd, Ws` (never elided: zero-extends `[63:32]`) | `mov d32, s32` (never elided: zero-extends `[63:32]`) | A64 preserves NZCV; x86 preserves all flags |
 | `d &= k` / `d:32 &= k` | `and Xd, Xd, #k` / `and Wd, Wd, #k` | `and d, k` / `and d32, k` | A64 preserves NZCV; x86 writes SF/ZF/PF, clears CF/OF, AF undef |
 | `d \|= k` / `d:32 \|= k` | `orr Xd, Xd, #k` / `orr Wd, Wd, #k` | `or d, k` / `or d32, k` | A64 preserves NZCV; x86 writes SF/ZF/PF, clears CF/OF, AF undef |
 | `d ~= k` / `d:32 ~= k` | `eor Xd, Xd, #k` / `eor Wd, Wd, #k` | `xor d, k` / `xor d32, k` | A64 preserves NZCV; x86 writes SF/ZF/PF, clears CF/OF, AF undef |
