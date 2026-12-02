@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd bench-simd test-gfx test-gpu test-abi fuzz aquarium aquarium-browser
+.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa-x86-gp bench-simd test-gfx test-gpu test-abi fuzz aquarium aquarium-browser
 
 all: kyogre
 
@@ -39,6 +39,9 @@ test-simd: kyogre
 	bash tests/test_simd.sh
 	bash tests/test_std_simd.sh
 	bash tests/test_std_simd_x64.sh
+
+test-isa-x86-gp: kyogre
+	bash tests/test_isa_x86_gp.sh
 
 bench-simd: kyogre
 	bash tests/test_std_simd.sh --bench
