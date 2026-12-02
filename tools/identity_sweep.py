@@ -111,7 +111,7 @@ def _run_entry(binary: Path, root: Path, entry: dict, tmp_dir: Path) -> dict:
     """Execute one corpus entry and return normalized (rc, stdout, stderr, artifacts)."""
     kind = entry["kind"]
     flags = list(entry.get("flags", []))
-    inp = entry["input"]
+    inp = entry.get("input", "")
     expect_fail = bool(entry.get("expect_fail", False))
 
     artifacts_spec: Dict[str, Path] = {}
@@ -168,6 +168,12 @@ def _run_entry(binary: Path, root: Path, entry: dict, tmp_dir: Path) -> dict:
         cmd = [str(binary), "dis"] + flags + [str(as_bin), "-o", str(dis_out)]
         artifacts_spec["dis.asm"] = dis_out
         p = subprocess.run(cmd, cwd=root, capture_output=True)
+    elif kind == "cli":
+        cli_args = [a.replace("<TMP>", str(tmp_dir)) for a in entry.get("args", [])]
+        cmd = [str(binary)] + cli_args
+        for extra in entry.get("artifacts", []):
+            artifacts_spec[extra] = tmp_dir / extra
+        p = subprocess.run(cmd, cwd=root, capture_output=True)
     else:
         raise ValueError(f"Unknown corpus kind: {kind}")
 
@@ -202,7 +208,8 @@ def _cache_key(old_sha: str, input_sha: str, entry: dict) -> str:
             "input_sha": input_sha,
             "id": entry["id"],
             "kind": entry["kind"],
-            "input": entry["input"],
+            "input": entry.get("input", ""),
+            "args": entry.get("args", []),
             "flags": entry.get("flags", []),
             "as_flags": entry.get("as_flags", []),
             "artifacts": entry.get("artifacts", []),
@@ -322,8 +329,12 @@ def main() -> int:
     hasher = DepHasher(ROOT)
     input_shas: Dict[str, str] = {}
     for e in entries:
-        inc_dirs = _extract_include_dirs(ROOT, list(e.get("flags", [])) + list(e.get("as_flags", [])))
-        input_shas[e["id"]] = hasher.hash_tree(ROOT / e["input"], inc_dirs)
+        inp = e.get("input", "")
+        if inp:
+            inc_dirs = _extract_include_dirs(ROOT, list(e.get("flags", [])) + list(e.get("as_flags", [])))
+            input_shas[e["id"]] = hasher.hash_tree(ROOT / inp, inc_dirs)
+        else:
+            input_shas[e["id"]] = ""
 
     tmp_base = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else Path(tempfile.gettempdir())
     hits = 0

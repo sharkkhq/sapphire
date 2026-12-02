@@ -199,7 +199,7 @@
   },
   {
     "id": "wp20a",
-    "label": "WP20a advise + advise_rules + advise_intent (63/63)",
+    "label": "WP20a advise + advise_rules + advise_intent (62/62)",
     "env_overlay": null,
     "preamble": [
       "pin state @ sysv_x64:r15, aapcs64:x28",
@@ -215,18 +215,15 @@
     "modules": [
       {
         "as": "advise",
-        "src": "src/advise.asm",
-        "prepend": "tests/difftest/fixtures/wp_contracts/wp20a_advise_deferred.asm"
+        "src": "src/advise.asm"
       },
       {
         "as": "advise_rules",
-        "src": "src/advise_rules.asm",
-        "prepend": "tests/difftest/fixtures/wp_contracts/wp20a_advise_rules_deferred.asm"
+        "src": "src/advise_rules.asm"
       },
       {
         "as": "advise_intent",
-        "src": "src/advise_intent.asm",
-        "prepend": "tests/difftest/fixtures/wp_contracts/wp20a_advise_intent_deferred.asm"
+        "src": "src/advise_intent.asm"
       }
     ],
     "expected": {},
@@ -248,7 +245,6 @@
       "include once \"tests/difftest/fixtures/wp20b_advise_stub.asm\" as advise"
     ],
     "inline_target": {
-      "prepend": "tests/difftest/fixtures/wp_contracts/wp20b_advise_contracts_deferred.asm",
       "src": "src/advise_contracts.asm"
     },
     "expected": {
@@ -256,5 +252,20 @@
     },
     "require_zero_findings": true,
     "seed_mode": "diff_exact_strict_hide_imm"
+  },
+  {
+    "id": "wp20c",
+    "label": "WP20c kyogre CLI option helpers (5/5)",
+    "env_overlay": null,
+    "driver_name": "wp20c_contracts.asm",
+    "preamble": [],
+    "inline_target": {
+      "src": "tests/difftest/fixtures/kyogre_opts.asm"
+    },
+    "expected": {
+      "wp20c_contracts.": 5
+    },
+    "require_zero_findings": true,
+    "seed_mode": "counts"
   }
 ]
