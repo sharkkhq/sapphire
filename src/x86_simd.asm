@@ -85,8 +85,58 @@ finish_cand:
     ldp x29, x30, [sp], 48
     ret
 
-// Helper: apply_rm_op(x0=insn, x1=op*, x2=mode_bits, x3=es, x4=mem, x5=expect_rcls) -> x0=status (0=unmatched, 1=ok, 2=err)
-// expect_rcls: >0 exact reg class, -1 any GP reg, -2 XMM or YMM
+// Helper: check_imm8(x0=val) -> x0=u8, x1=ok(1/0)
+check_imm8:
+    cmn x0, 128
+    b.lt .ci8_bad
+    cmp x0, 255
+    b.gt .ci8_bad
+    and x0, x0, 255
+    mov x1, 1
+    ret
+.ci8_bad:
+    mov x1, 0
+    ret
+
+// Helper: tbl_expect_msz(x0=packed, x1=is256) -> x0=expect_msz
+// Uses SF_MSZ (bits 33..35: 0=default, 1=1B, 2=2B, 3=4B, 4=8B, 5=16B, 6=8B/32B) and SF_HSRC.
+tbl_expect_msz:
+    lsr x2, x0, 33
+    and x2, x2, 7
+    cbz x2, .tem_def
+    cmp x2, 6
+    b.ne .tem_tbl
+    mov x3, 8
+    mov x4, 32
+    cmp x1, 0
+    csel x0, x4, x3, ne
+    ret
+.tem_tbl:
+    adr x3, t_msz_bytes
+    ldrb w2, [x3, x2]
+    tbz x0, 29, .tem_ret        // if SF_HSRC && is256 -> double size
+    cbz x1, .tem_ret
+    lsl x2, x2, 1
+.tem_ret:
+    mov x0, x2
+    ret
+.tem_def:
+    tbz x0, 29, .tem_nhsrc      // SF_HSRC
+    mov x3, 8
+    mov x4, 16
+    cmp x1, 0
+    csel x0, x4, x3, ne
+    ret
+.tem_nhsrc:
+    mov x3, 16
+    mov x4, 32
+    cmp x1, 0
+    csel x0, x4, x3, ne
+    ret
+
+// Helper: apply_rm_op(x0=insn, x1=op*, x2=mode_bits, x3=es, x4=mem, x5=expect_rcls, x6=expect_msz) -> x0=status (0=unmatched, 1=ok, 2=err)
+// expect_rcls: >0 exact reg class, -1 any GP reg, -2 XMM or YMM, -3 MEM ONLY, -4 GP32 or GP64 (64-bit)
+// expect_msz : >0 require XO_SZHINT==0 or ==expect_msz, 0 any mem size, -1 REG ONLY
 apply_rm_op:
     stp x29, x30, [sp, -48]!
     stp x19, x20, [sp, 16]
@@ -94,15 +144,28 @@ apply_rm_op:
     mov x19, x1                 // op*
     mov x20, x3                 // es*
     mov x21, x4                 // mem*
+    mov x22, x6                 // expect_msz
     ldr x6, [x19, x86_enc.XO_KIND]
     cmp x6, x86_enc.XOP_REG
     b.ne .aro_mem
+    cmn x5, 3
+    b.eq .aro_unm               // -3 = MEM ONLY
     ldr x7, [x19, x86_enc.XO_RCLS]
     cmn x5, 1
     b.eq .aro_gp
     cmn x5, 2
     b.eq .aro_xy
+    cmn x5, 4
+    b.eq .aro_gp3264
     cmp x7, x5
+    b.ne .aro_unm
+    b .aro_reg_ok
+.aro_gp3264:
+    cmp x7, x86_enc.XR_GP32
+    b.eq .aro_reg_ok
+    cmp x7, x86_enc.XR_GP64
+    b.ne .aro_unm
+    cmp x2, 64
     b.ne .aro_unm
     b .aro_reg_ok
 .aro_gp:
@@ -125,6 +188,14 @@ apply_rm_op:
 .aro_mem:
     cmp x6, x86_enc.XOP_MEM
     b.ne .aro_unm
+    cmn x22, 1
+    b.eq .aro_unm               // -1 = REG ONLY
+    cbz x22, .aro_mem_go
+    ldr x6, [x19, x86_enc.XO_SZHINT]
+    cbz x6, .aro_mem_go
+    cmp x6, x22
+    b.ne .aro_unm
+.aro_mem_go:
     // resolve_mem(insn, op, mode_bits, mem)
     mov x3, x21
     bl x86_enc.resolve_mem
@@ -173,6 +244,97 @@ try_encode:
     add x5, x21, x27            // base_mn
     // Save base_mn in a local slot? Better: recompute add x?, x21, x27 whenever needed!
 
+    // ==== 0. 1-op memory-only: ldmxcsr, stmxcsr, vldmxcsr, vstmxcsr, prefetch* ====
+    cmp x22, 1
+    b.ne .try_vex_specials
+    mov x11, 0xae               // op
+    mov x12, 2                  // ext
+    mov x13, 4                  // expect_msz (4 for mxcsr, 1 for prefetch)
+    add x0, x21, x27
+    adr x1, s_ldmxcsr
+    bl sys.streq
+    cbnz x0, .do_1op_mem
+    mov x12, 3
+    add x0, x21, x27
+    adr x1, s_stmxcsr
+    bl sys.streq
+    cbnz x0, .do_1op_mem
+    cbnz x27, .unhandled        // prefetch* has no VEX form
+    mov x11, 0x18
+    mov x13, 1
+    mov x12, 0
+    mov x0, x21
+    adr x1, s_prefetchnta
+    bl sys.streq
+    cbnz x0, .do_1op_mem
+    mov x12, 1
+    mov x0, x21
+    adr x1, s_prefetcht0
+    bl sys.streq
+    cbnz x0, .do_1op_mem
+    mov x12, 2
+    mov x0, x21
+    adr x1, s_prefetcht1
+    bl sys.streq
+    cbnz x0, .do_1op_mem
+    mov x12, 3
+    mov x0, x21
+    adr x1, s_prefetcht2
+    bl sys.streq
+    cbz x0, .unhandled
+.do_1op_mem:
+    ldr x4, [x23, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_MEM
+    b.ne .unhandled
+    stp x11, x12, [sp, -32]!
+    str x13, [sp, 16]
+    ldr x0, [sp, 32 + 104]
+    mov x1, x19
+    mov x2, x20
+    bl x86_enc.es_init
+    ldp x11, x12, [sp]
+    ldr x0, [sp, 32 + 104]
+    cbz x27, .m1_leg
+    mov x1, 1
+    mov x2, 0
+    mov x3, 0
+    mov x4, 0
+    mov x5, 0
+    bl set_vex
+    ldp x11, x12, [sp]
+    ldr x0, [sp, 32 + 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_OPLEN]
+    str x11, [x0, x86_enc.ES_OP0]
+    b .m1_modrm
+.m1_leg:
+    mov x1, 1
+    mov x2, x11
+    bl set_legacy_op
+.m1_modrm:
+    ldp x11, x12, [sp]
+    ldr x13, [sp, 16]
+    add sp, sp, 32
+    ldr x0, [sp, 104]
+    lsl x4, x12, 16
+    str x4, [x0, x86_enc.ES_MODRM]
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    ldr x3, [sp, 104]
+    ldr x4, [sp, 88]
+    mov x5, -3                  // MEM ONLY
+    mov x6, x13
+    bl apply_rm_op
+    cbz x0, .unhandled
+    cmp x0, 2
+    b.eq .err_ret
+    ldr x0, [sp, 104]
+    ldr x1, [sp, 96]
+    bl finish_cand
+    b .ret
+
+.try_vex_specials:
     // ==== 1. VEX-only specials: FMA3, broadcasts, permutes, insert/extract128 ====
     cbz x27, .general_tbl
 
@@ -195,17 +357,31 @@ try_encode:
     mov x8, 1
     add x9, x21, 4
 .fma_as:
-    // Match "add" or "sub"
+    // Match "add", "sub", "addsub" (is_n==0), or "subadd" (is_n==0)
+    // x10: 0=add, 1=sub, 2=addsub, 3=subadd
     ldrb w4, [x9]
     ldrb w5, [x9, 1]
     ldrb w6, [x9, 2]
-    mov x10, 0                  // is_sub
+    mov x10, 0
     cmp w4, 'a'
     b.ne .fma_sub
     cmp w5, 'd'
     b.ne .vex_bcast
     cmp w6, 'd'
     b.ne .vex_bcast
+    add x9, x9, 3
+    cbnz x8, .fma_ord           // no vfnmaddsub
+    ldrb w4, [x9]
+    cmp w4, 's'
+    b.ne .fma_ord
+    ldrb w5, [x9, 1]
+    ldrb w6, [x9, 2]
+    cmp w5, 'u'
+    b.ne .vex_bcast
+    cmp w6, 'b'
+    b.ne .vex_bcast
+    mov x10, 2                  // addsub
+    add x9, x9, 3
     b .fma_ord
 .fma_sub:
     cmp w4, 's'
@@ -215,8 +391,20 @@ try_encode:
     cmp w6, 'b'
     b.ne .vex_bcast
     mov x10, 1
-.fma_ord:
     add x9, x9, 3
+    cbnz x8, .fma_ord           // no vfnmsubadd
+    ldrb w4, [x9]
+    cmp w4, 'a'
+    b.ne .fma_ord
+    ldrb w5, [x9, 1]
+    ldrb w6, [x9, 2]
+    cmp w5, 'd'
+    b.ne .vex_bcast
+    cmp w6, 'd'
+    b.ne .vex_bcast
+    mov x10, 3                  // subadd
+    add x9, x9, 3
+.fma_ord:
     // Match "132" (0x98), "213" (0xA8), "231" (0xB8)
     ldrb w4, [x9]
     ldrb w5, [x9, 1]
@@ -282,18 +470,29 @@ try_encode:
     b.ne .vex_bcast
     cbnz x13, .vex_bcast        // scalar cannot use YMM
 .fma_go:
+    // For addsub(x10=2) / subadd(x10=3): packed only (is_sc must be 0), op = ord - 2 + (x10 - 2)
+    cmp x10, 2
+    b.lt .fma_std_op
+    cbnz x13, .vex_bcast
+    sub x11, x11, 2             // 0x96, 0xA6, 0xB6
+    sub x4, x10, 2
+    add x11, x11, x4            // +1 for subadd (0x97, 0xA7, 0xB7)
+    b .fma_enc
+.fma_std_op:
     // fop = ord + (is_n?4:0) + (is_sub?2:0) + (is_sc?1:0)
     add x11, x11, x8, lsl 2
     add x11, x11, x10, lsl 1
     add x11, x11, x13
+.fma_enc:
     // Encode FMA3: map=2, pp=1, W=is_d, L=(rcls==YMM), vvvv=o1.rnum, op=fop
-    stp x11, x12, [sp, -16]!
-    ldr x0, [sp, 16 + 104]      // es*
+    stp x11, x12, [sp, -32]!
+    str x13, [sp, 16]           // is_sc
+    ldr x0, [sp, 32 + 104]      // es*
     mov x1, x19
     mov x2, x20
     bl x86_enc.es_init
-    ldp x11, x12, [sp], 16
-    ldr x0, [sp, 104]
+    ldp x11, x12, [sp]
+    ldr x0, [sp, 32 + 104]
     mov x1, 2
     mov x2, 1
     ldr x4, [x23, x86_enc.XO_RCLS]
@@ -301,22 +500,36 @@ try_encode:
     cset x3, eq                 // L
     mov x4, x12                 // W
     ldr x5, [x24, x86_enc.XO_RNUM]
-    str x11, [sp, -16]!
     bl set_vex
-    ldr x11, [sp], 16
+    ldp x11, x12, [sp]
+    ldr x13, [sp, 16]
+    add sp, sp, 32
     ldr x0, [sp, 104]
     mov x4, 1
     str x4, [x0, x86_enc.ES_OPLEN]
     str x11, [x0, x86_enc.ES_OP0]
+    stp x12, x13, [sp, -16]!
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x12, x13, [sp], 16
+    // expect_msz = is_sc ? (is_d ? 8 : 4) : (rcls==YMM ? 32 : 16)
+    ldr x5, [x23, x86_enc.XO_RCLS]
+    mov x6, 16
+    mov x7, 32
+    cmp x5, x86_enc.XR_YMM
+    csel x6, x7, x6, eq
+    cbz x13, .fma_rm
+    mov x6, 4
+    mov x7, 8
+    cmp x12, 0
+    csel x6, x7, x6, ne
+.fma_rm:
     mov x0, x19
     mov x1, x25
     mov x2, x20
     ldr x3, [sp, 104]
     ldr x4, [sp, 88]
-    ldr x5, [x23, x86_enc.XO_RCLS]
     bl apply_rm_op
     cbz x0, .unhandled
     cmp x0, 2
@@ -363,29 +576,66 @@ try_encode:
     adr x1, s_vpbroadcastq
     bl sys.streq
     cbnz x0, .bc_59
+    mov x0, x21
+    adr x1, s_vbroadcastf128
+    bl sys.streq
+    cbnz x0, .bc_1a
+    mov x0, x21
+    adr x1, s_vbroadcasti128
+    bl sys.streq
+    cbnz x0, .bc_5a
     b .vex_perm
 .bc_18: mov x11, 0x18
+    mov x12, 4
+    mov x13, x86_enc.XR_XMM
     b .bc_go
 .bc_19:
     ldr x4, [x23, x86_enc.XO_RCLS]
     cmp x4, x86_enc.XR_YMM
     b.ne .unhandled
     mov x11, 0x19
+    mov x12, 8
+    mov x13, x86_enc.XR_XMM
+    b .bc_go
+.bc_1a:
+    ldr x4, [x23, x86_enc.XO_RCLS]
+    cmp x4, x86_enc.XR_YMM
+    b.ne .unhandled
+    mov x11, 0x1a
+    mov x12, 16
+    mov x13, -3                 // MEM ONLY (m128)
+    b .bc_go
+.bc_5a:
+    ldr x4, [x23, x86_enc.XO_RCLS]
+    cmp x4, x86_enc.XR_YMM
+    b.ne .unhandled
+    mov x11, 0x5a
+    mov x12, 16
+    mov x13, -3                 // MEM ONLY (m128)
     b .bc_go
 .bc_78: mov x11, 0x78
+    mov x12, 1
+    mov x13, x86_enc.XR_XMM
     b .bc_go
 .bc_79: mov x11, 0x79
+    mov x12, 2
+    mov x13, x86_enc.XR_XMM
     b .bc_go
 .bc_58: mov x11, 0x58
+    mov x12, 4
+    mov x13, x86_enc.XR_XMM
     b .bc_go
 .bc_59: mov x11, 0x59
+    mov x12, 8
+    mov x13, x86_enc.XR_XMM
 .bc_go:
-    str x11, [sp, -16]!
-    ldr x0, [sp, 16 + 104]
+    stp x11, x12, [sp, -32]!
+    str x13, [sp, 16]
+    ldr x0, [sp, 32 + 104]
     mov x1, x19
     mov x2, x20
     bl x86_enc.es_init
-    ldr x0, [sp, 16 + 104]
+    ldr x0, [sp, 32 + 104]
     mov x1, 2
     mov x2, 1
     ldr x4, [x23, x86_enc.XO_RCLS]
@@ -394,20 +644,23 @@ try_encode:
     mov x4, 0
     mov x5, 0
     bl set_vex
-    ldr x11, [sp], 16
-    ldr x0, [sp, 104]
+    ldp x11, x12, [sp]
+    ldr x0, [sp, 32 + 104]
     mov x4, 1
     str x4, [x0, x86_enc.ES_OPLEN]
     str x11, [x0, x86_enc.ES_OP0]
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x11, x12, [sp]
+    ldr x5, [sp, 16]
+    add sp, sp, 32
     mov x0, x19
     mov x1, x24
     mov x2, x20
     ldr x3, [sp, 104]
     ldr x4, [sp, 88]
-    mov x5, x86_enc.XR_XMM
+    mov x6, x12
     bl apply_rm_op
     cbz x0, .unhandled
     cmp x0, 2
@@ -418,13 +671,20 @@ try_encode:
     b .ret
 
 .vex_perm:
-    // 1c. vpermq ymm, ymm/m, imm8
+    // 1c. vpermq (0x00) / vpermpd (0x01) ymm, ymm/m, imm8
     cmp x22, 3
     b.ne .vex_p4
+    mov x11, 0x00
     mov x0, x21
     adr x1, s_vpermq
     bl sys.streq
+    cbnz x0, .vex_pq_go
+    mov x11, 0x01
+    mov x0, x21
+    adr x1, s_vpermpd
+    bl sys.streq
     cbz x0, .vex_permd
+.vex_pq_go:
     ldr x4, [x23, x86_enc.XO_KIND]
     cmp x4, x86_enc.XOP_REG
     b.ne .unhandled
@@ -434,11 +694,13 @@ try_encode:
     ldr x4, [x25, x86_enc.XO_KIND]
     cmp x4, x86_enc.XOP_IMM
     b.ne .unhandled
+    str x11, [sp, -16]!
     ldr x0, [x25, x86_enc.XO_BASE_CLS]
     bl expr.eval
-    cbz x3, .err_ret
-    and x0, x0, 255
-    str x0, [sp, -16]!
+    cbz x3, .vpq_err
+    bl check_imm8
+    cbz x1, .vpq_unh
+    str x0, [sp, 8]
     ldr x0, [sp, 16 + 104]
     mov x1, x19
     mov x2, x20
@@ -450,10 +712,11 @@ try_encode:
     mov x4, 1
     mov x5, 0
     bl set_vex
+    ldr x11, [sp]
     ldr x0, [sp, 16 + 104]
     mov x4, 1
     str x4, [x0, x86_enc.ES_OPLEN]
-    str xzr, [x0, x86_enc.ES_OP0]
+    str x11, [x0, x86_enc.ES_OP0]
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
@@ -463,8 +726,10 @@ try_encode:
     ldr x3, [sp, 16 + 104]
     ldr x4, [sp, 16 + 88]
     mov x5, x86_enc.XR_YMM
+    mov x6, 32
     bl apply_rm_op
-    ldr x6, [sp], 16
+    ldr x6, [sp, 8]
+    add sp, sp, 16
     cbz x0, .unhandled
     cmp x0, 2
     b.eq .err_ret
@@ -475,12 +740,26 @@ try_encode:
     ldr x1, [sp, 96]
     bl finish_cand
     b .ret
+.vpq_unh:
+    add sp, sp, 16
+    b .unhandled
+.vpq_err:
+    add sp, sp, 16
+    b .err_ret
 
 .vex_permd:
+    // vpermd (0x36) / vpermps (0x16) ymm, ymm, ymm/m256
+    mov x11, 0x36
     mov x0, x21
     adr x1, s_vpermd
     bl sys.streq
-    cbz x0, .vex_extr
+    cbnz x0, .vex_pd_go
+    mov x11, 0x16
+    mov x0, x21
+    adr x1, s_vpermps
+    bl sys.streq
+    cbz x0, .vex_permil
+.vex_pd_go:
     ldr x4, [x23, x86_enc.XO_KIND]
     ldr x5, [x24, x86_enc.XO_KIND]
     cmp x4, x86_enc.XOP_REG
@@ -493,22 +772,23 @@ try_encode:
     b.ne .unhandled
     cmp x5, x86_enc.XR_YMM
     b.ne .unhandled
-    ldr x0, [sp, 104]
+    str x11, [sp, -16]!
+    ldr x0, [sp, 16 + 104]
     mov x1, x19
     mov x2, x20
     bl x86_enc.es_init
-    ldr x0, [sp, 104]
+    ldr x0, [sp, 16 + 104]
     mov x1, 2
     mov x2, 1
     mov x3, 1
     mov x4, 0
     ldr x5, [x24, x86_enc.XO_RNUM]
     bl set_vex
+    ldr x11, [sp], 16
     ldr x0, [sp, 104]
     mov x4, 1
     str x4, [x0, x86_enc.ES_OPLEN]
-    mov x4, 0x36
-    str x4, [x0, x86_enc.ES_OP0]
+    str x11, [x0, x86_enc.ES_OP0]
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
@@ -518,6 +798,7 @@ try_encode:
     ldr x3, [sp, 104]
     ldr x4, [sp, 88]
     mov x5, x86_enc.XR_YMM
+    mov x6, 32
     bl apply_rm_op
     cbz x0, .unhandled
     cmp x0, 2
@@ -526,6 +807,424 @@ try_encode:
     ldr x1, [sp, 96]
     bl finish_cand
     b .ret
+
+.vex_permil:
+    // vpermilps / vpermilpd:
+    //   imm form: map=3, pp=1, op=0x04(ps)/0x05(pd), L=0|1, W=0, vvvv=0
+    //   reg form: map=2, pp=1, op=0x0c(ps)/0x0d(pd), L=0|1, W=0, vvvv=o1
+    mov x11, 0                  // 0=ps, 1=pd
+    mov x0, x21
+    adr x1, s_vpermilps
+    bl sys.streq
+    cbnz x0, .vpil_go
+    mov x11, 1
+    mov x0, x21
+    adr x1, s_vpermilpd
+    bl sys.streq
+    cbz x0, .vex_gather
+.vpil_go:
+    ldr x4, [x23, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .unhandled
+    ldr x4, [x23, x86_enc.XO_RCLS]
+    cmp x4, x86_enc.XR_XMM
+    b.eq .vpil_rok
+    cmp x4, x86_enc.XR_YMM
+    b.ne .unhandled
+.vpil_rok:
+    ldr x5, [x25, x86_enc.XO_KIND]
+    cmp x5, x86_enc.XOP_IMM
+    b.ne .vpil_reg
+    // imm form: o0=reg, o1=rm, o2=imm8
+    str x11, [sp, -16]!
+    ldr x0, [x25, x86_enc.XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .vpil_err
+    bl check_imm8
+    cbz x1, .vpil_unh
+    str x0, [sp, 8]
+    ldr x0, [sp, 16 + 104]
+    mov x1, x19
+    mov x2, x20
+    bl x86_enc.es_init
+    ldr x0, [sp, 16 + 104]
+    mov x1, 3
+    mov x2, 1
+    ldr x4, [x23, x86_enc.XO_RCLS]
+    cmp x4, x86_enc.XR_YMM
+    cset x3, eq
+    mov x4, 0
+    mov x5, 0
+    bl set_vex
+    ldr x11, [sp]
+    add x11, x11, 0x04
+    ldr x0, [sp, 16 + 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_OPLEN]
+    str x11, [x0, x86_enc.ES_OP0]
+    ldr x1, [x23, x86_enc.XO_RCLS]
+    ldr x2, [x23, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_reg_fld
+    ldr x5, [x23, x86_enc.XO_RCLS]
+    mov x6, 16
+    mov x7, 32
+    cmp x5, x86_enc.XR_YMM
+    csel x6, x7, x6, eq
+    mov x0, x19
+    mov x1, x24
+    mov x2, x20
+    ldr x3, [sp, 16 + 104]
+    ldr x4, [sp, 16 + 88]
+    bl apply_rm_op
+    ldr x6, [sp, 8]
+    add sp, sp, 16
+    cbz x0, .unhandled
+    cmp x0, 2
+    b.eq .err_ret
+    ldr x0, [sp, 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_IBYTES]
+    str x6, [x0, x86_enc.ES_IVAL]
+    ldr x1, [sp, 96]
+    bl finish_cand
+    b .ret
+.vpil_unh:
+    add sp, sp, 16
+    b .unhandled
+.vpil_err:
+    add sp, sp, 16
+    b .err_ret
+.vpil_reg:
+    // reg form: o0=reg, o1=reg(same), o2=rm
+    ldr x5, [x24, x86_enc.XO_KIND]
+    cmp x5, x86_enc.XOP_REG
+    b.ne .unhandled
+    ldr x5, [x24, x86_enc.XO_RCLS]
+    cmp x4, x5
+    b.ne .unhandled
+    str x11, [sp, -16]!
+    ldr x0, [sp, 16 + 104]
+    mov x1, x19
+    mov x2, x20
+    bl x86_enc.es_init
+    ldr x0, [sp, 16 + 104]
+    mov x1, 2
+    mov x2, 1
+    ldr x4, [x23, x86_enc.XO_RCLS]
+    cmp x4, x86_enc.XR_YMM
+    cset x3, eq
+    mov x4, 0
+    ldr x5, [x24, x86_enc.XO_RNUM]
+    bl set_vex
+    ldr x11, [sp], 16
+    add x11, x11, 0x0c
+    ldr x0, [sp, 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_OPLEN]
+    str x11, [x0, x86_enc.ES_OP0]
+    ldr x1, [x23, x86_enc.XO_RCLS]
+    ldr x2, [x23, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_reg_fld
+    ldr x5, [x23, x86_enc.XO_RCLS]
+    mov x6, 16
+    mov x7, 32
+    cmp x5, x86_enc.XR_YMM
+    csel x6, x7, x6, eq
+    mov x0, x19
+    mov x1, x25
+    mov x2, x20
+    ldr x3, [sp, 104]
+    ldr x4, [sp, 88]
+    bl apply_rm_op
+    cbz x0, .unhandled
+    cmp x0, 2
+    b.eq .err_ret
+    ldr x0, [sp, 104]
+    ldr x1, [sp, 96]
+    bl finish_cand
+    b .ret
+
+.vex_gather:
+    // AVX2 VSIB gathers: vpgatherdd(90,W0), vpgatherdq(90,W1), vpgatherqd(91,W0), vpgatherqq(91,W1),
+    //                    vgatherdps(92,W0), vgatherdpd(92,W1), vgatherqps(93,W0), vgatherqpd(93,W1)
+    // Syntax: v[p]gather* dst, [base + vidx*scale + disp], mask  (nops == 3)
+    adr x9, gather_tbl
+.vg_loop:
+    ldr x1, [x9]
+    cbz x1, .vex_extr
+    mov x0, x21
+    str x9, [sp, -16]!
+    bl sys.streq
+    ldr x9, [sp], 16
+    cbnz x0, .vg_found
+    add x9, x9, 16
+    b .vg_loop
+.vg_found:
+    // x10 = op(0..7) | (W<<8)
+    ldr x10, [x9, 8]
+    and x11, x10, 255           // op (0x90..0x93)
+    lsr x12, x10, 8             // W (0 or 1)
+    // Check operand kinds: o0=REG, o1=MEM, o2=REG
+    ldr x4, [x23, x86_enc.XO_KIND]
+    ldr x5, [x24, x86_enc.XO_KIND]
+    ldr x6, [x25, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .unhandled
+    cmp x5, x86_enc.XOP_MEM
+    b.ne .unhandled
+    cmp x6, x86_enc.XOP_REG
+    b.ne .unhandled
+    // Validate dst & mask reg classes (must match each other, XMM or YMM)
+    ldr x4, [x23, x86_enc.XO_RCLS]
+    ldr x5, [x25, x86_enc.XO_RCLS]
+    cmp x4, x5
+    b.ne .unhandled
+    cmp x4, x86_enc.XR_XMM
+    b.eq .vg_dm_ok
+    cmp x4, x86_enc.XR_YMM
+    b.ne .unhandled
+.vg_dm_ok:
+    // Extract base & index from o1 (handle [vidx] or [vidx + base] too)
+    ldr x6, [x24, x86_enc.XO_BASE_CLS]
+    ldr x7, [x24, x86_enc.XO_BASE_NUM]
+    ldr x8, [x24, x86_enc.XO_IDX_CLS]
+    ldr x9, [x24, x86_enc.XO_IDX_NUM]
+    ldr x13, [x24, x86_enc.XO_SCALE]
+    cbnz x8, .vg_chk_swap
+    // No idx: if base is XMM/YMM, move base -> idx with scale=1
+    cmp x6, x86_enc.XR_XMM
+    b.eq .vg_mv_bi
+    cmp x6, x86_enc.XR_YMM
+    b.ne .unhandled             // VSIB requires vector index!
+.vg_mv_bi:
+    mov x8, x6
+    mov x9, x7
+    mov x6, 0
+    mov x7, 0
+    mov x13, 1
+    b .vg_chk_idx
+.vg_chk_swap:
+    // If base is XMM/YMM and idx is GP with scale==1, swap
+    cmp x6, x86_enc.XR_XMM
+    b.eq .vg_do_swap
+    cmp x6, x86_enc.XR_YMM
+    b.ne .vg_chk_idx
+.vg_do_swap:
+    cmp x13, 1
+    b.ne .unhandled
+    mov x14, x6
+    mov x15, x7
+    mov x6, x8
+    mov x7, x9
+    mov x8, x14
+    mov x9, x15
+.vg_chk_idx:
+    // Validate idx class and determine L (x14)
+    // Case A (op&1)==0 && W==0 (dd/dps): idx_cls == dst_cls, L = (dst==YMM)
+    // Case B (op&1)==0 && W==1 (dq/dpd): idx_cls == XMM,     L = (dst==YMM)
+    // Case C (op&1)==1 && W==0 (qd/qps): dst_cls == XMM, idx_cls in {XMM,YMM}, L = (idx==YMM)
+    // Case D (op&1)==1 && W==1 (qq/qpd): idx_cls == dst_cls, L = (dst==YMM)
+    tst x11, 1
+    b.ne .vg_qidx
+    cbnz x12, .vg_d_w1
+    cmp x8, x4                  // dd/dps: idx == dst
+    b.ne .unhandled
+    cmp x4, x86_enc.XR_YMM
+    cset x14, eq
+    b .vg_chk_ovl
+.vg_d_w1:
+    cmp x8, x86_enc.XR_XMM      // dq/dpd: idx == XMM
+    b.ne .unhandled
+    cmp x4, x86_enc.XR_YMM
+    cset x14, eq
+    b .vg_chk_ovl
+.vg_qidx:
+    cbnz x12, .vg_q_w1
+    cmp x4, x86_enc.XR_XMM      // qd/qps: dst == XMM
+    b.ne .unhandled
+    cmp x8, x86_enc.XR_XMM
+    b.eq .vg_q0_l
+    cmp x8, x86_enc.XR_YMM
+    b.ne .unhandled
+.vg_q0_l:
+    cmp x8, x86_enc.XR_YMM
+    cset x14, eq
+    b .vg_chk_ovl
+.vg_q_w1:
+    cmp x8, x4                  // qq/qpd: idx == dst
+    b.ne .unhandled
+    cmp x4, x86_enc.XR_YMM
+    cset x14, eq
+.vg_chk_ovl:
+    // Architectural overlap check: dst, mask, idx must all be distinct!
+    ldr x4, [x23, x86_enc.XO_RNUM] // dst_num
+    ldr x5, [x25, x86_enc.XO_RNUM] // mask_num
+    cmp x4, x5
+    b.eq .unhandled
+    cmp x4, x9
+    b.eq .unhandled
+    cmp x5, x9
+    b.eq .unhandled
+    // Check memory size hint (if given): 4 for W==0, 8 for W==1
+    ldr x4, [x24, x86_enc.XO_SZHINT]
+    cbz x4, .vg_chk_base
+    mov x5, 4
+    mov x15, 8
+    cmp x12, 0
+    csel x5, x15, x5, ne
+    cmp x4, x5
+    b.ne .unhandled
+.vg_chk_base:
+    // Base must be 0, GP64 (in 64-bit), or GP32 (in 64-bit -> 0x67, or 32-bit)
+    mov x15, 0                  // need_67
+    cbz x6, .vg_base_ok
+    cmp x6, x86_enc.XR_GP64
+    b.ne .vg_b32
+    cmp x20, 64
+    b.ne .unhandled
+    b .vg_base_ok
+.vg_b32:
+    cmp x6, x86_enc.XR_GP32
+    b.ne .unhandled
+    cmp x20, 16
+    b.eq .unhandled
+    cmp x20, 64
+    cset x15, eq                // 67 prefix if 32-bit base in 64-bit mode
+.vg_base_ok:
+    // Save state on stack: [sp+0]=op, +8=W, +16=L, +24=need_67, +32=base_cls, +40=base_num, +48=idx_num, +56=scale
+    stp x11, x12, [sp, -80]!
+    stp x14, x15, [sp, 16]
+    stp x6,  x7,  [sp, 32]
+    stp x9,  x13, [sp, 48]
+    // Evaluate disp if present -> [sp, 64]
+    str xzr, [sp, 64]
+    ldr x0, [x24, x86_enc.XO_DISP]
+    cbz x0, .vg_es
+    bl expr.eval
+    cbz x3, .vg_err
+    str x0, [sp, 64]
+.vg_es:
+    ldr x0, [sp, 80 + 104]
+    mov x1, x19
+    mov x2, x20
+    bl x86_enc.es_init
+    ldp x11, x12, [sp]          // op, W
+    ldp x14, x15, [sp, 16]      // L, need_67
+    ldr x0, [sp, 80 + 104]
+    mov x1, 2                   // map=0F38
+    mov x2, 1                   // pp=66
+    mov x3, x14                 // L
+    mov x4, x12                 // W
+    ldr x5, [x25, x86_enc.XO_RNUM] // vvvv = mask
+    bl set_vex
+    // Apply segment override & 0x67
+    ldr x0, [sp, 80 + 104]
+    ldr x4, [x0, x86_enc.ES_PFX]
+    ldr x15, [sp, 24]
+    cbz x15, .vg_n67
+    orr x4, x4, 16              // bit4 = 0x67
+.vg_n67:
+    ldr x5, [x24, x86_enc.XO_RCLS] // seg_override (-1 or 0..5)
+    cmn x5, 1
+    b.eq .vg_nseg
+    add x5, x5, 1
+    orr x4, x4, x5, lsl 16
+.vg_nseg:
+    str x4, [x0, x86_enc.ES_PFX]
+    // Opcode
+    ldr x11, [sp]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_OPLEN]
+    str x11, [x0, x86_enc.ES_OP0]
+    // reg = dst
+    ldr x1, [x23, x86_enc.XO_RCLS]
+    ldr x2, [x23, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_reg_fld
+    // Build VSIB ModRM + SIB + disp + REX.X + REX.B
+    ldr x0, [sp, 80 + 104]
+    ldp x6, x7, [sp, 32]        // base_cls, base_num
+    ldp x9, x13, [sp, 48]       // idx_num, scale
+    ldr x10, [sp, 64]           // disp
+    // Scale bits: 1->0, 2->1, 4->2, 8->3
+    mov x11, 0
+    cmp x13, 2
+    b.ne .vg_s4
+    mov x11, 1
+    b .vg_sdone
+.vg_s4:
+    cmp x13, 4
+    b.ne .vg_s8
+    mov x11, 2
+    b .vg_sdone
+.vg_s8:
+    cmp x13, 8
+    b.ne .vg_sdone
+    mov x11, 3
+.vg_sdone:
+    // REX.X = idx_num >> 3, REX.B = (base_cls ? base_num >> 3 : 0)
+    ldr x4, [x0, x86_enc.ES_REX]
+    tst x9, 8
+    b.eq .vg_nx
+    orr x4, x4, 2               // X
+.vg_nx:
+    cbz x6, .vg_nb
+    tst x7, 8
+    b.eq .vg_nb
+    orr x4, x4, 1               // B
+.vg_nb:
+    str x4, [x0, x86_enc.ES_REX]
+    // SIB byte = (ss<<6) | ((idx&7)<<3) | (base_cls ? (base&7) : 5)
+    mov x12, 5
+    cbz x6, .vg_sib_b
+    and x12, x7, 7
+.vg_sib_b:
+    and x14, x9, 7
+    lsl x11, x11, 6
+    orr x11, x11, x14, lsl 3
+    orr x11, x11, x12           // sib byte
+    // Mod & disp bytes
+    cbz x6, .vg_nobase
+    cbnz x10, .vg_hasdisp
+    and x14, x7, 7
+    cmp x14, 5                  // rbp/r13 needs disp8=0
+    b.eq .vg_d8
+    mov x14, 0                  // mod=0
+    mov x15, 0                  // dbytes=0
+    b .vg_set_mrm
+.vg_hasdisp:
+    cmn x10, 128
+    b.lt .vg_d32
+    cmp x10, 127
+    b.gt .vg_d32
+.vg_d8:
+    mov x14, 1                  // mod=1
+    mov x15, 1                  // dbytes=1
+    b .vg_set_mrm
+.vg_d32:
+    mov x14, 2                  // mod=2
+    mov x15, 4                  // dbytes=4
+    b .vg_set_mrm
+.vg_nobase:
+    mov x14, 0                  // mod=0
+    mov x15, 4                  // dbytes=4
+.vg_set_mrm:
+    ldr x4, [x0, x86_enc.ES_MODRM]
+    orr x4, x4, 1               // has_modrm
+    orr x4, x4, x14, lsl 8      // mod
+    orr x4, x4, 4 << 24         // rm = 4 (SIB)
+    orr x4, x4, 1 << 32         // has_sib
+    orr x4, x4, x11, lsl 40     // sib
+    str x4, [x0, x86_enc.ES_MODRM]
+    str x15, [x0, x86_enc.ES_DBYTES]
+    str x10, [x0, x86_enc.ES_DISPU32]
+    add sp, sp, 80
+    ldr x0, [sp, 104]
+    ldr x1, [sp, 96]
+    bl finish_cand
+    b .ret
+.vg_err:
+    add sp, sp, 80
+    b .err_ret
 
 .vex_extr:
     // vextracti128 (0x39) / vextractf128 (0x19) xmm/m, ymm, imm8
@@ -553,7 +1252,8 @@ try_encode:
     ldr x0, [x25, x86_enc.XO_BASE_CLS]
     bl expr.eval
     cbz x3, .extr_err
-    and x0, x0, 255
+    bl check_imm8
+    cbz x1, .extr_unh
     ldr x11, [sp]
     str x0, [sp, 8]
     ldr x0, [sp, 16 + 104]
@@ -581,6 +1281,7 @@ try_encode:
     ldr x3, [sp, 16 + 104]
     ldr x4, [sp, 16 + 88]
     mov x5, x86_enc.XR_XMM
+    mov x6, 16
     bl apply_rm_op
     ldr x6, [sp, 8]
     add sp, sp, 16
@@ -594,6 +1295,9 @@ try_encode:
     ldr x1, [sp, 96]
     bl finish_cand
     b .ret
+.extr_unh:
+    add sp, sp, 16
+    b .unhandled
 .extr_err:
     add sp, sp, 16
     b .err_ret
@@ -618,6 +1322,12 @@ try_encode:
     mov x0, x21
     adr x1, s_vinserti128
     bl sys.streq
+    cbnz x0, .vp4_go
+    mov x11, 0x18
+    mov x12, x86_enc.XR_XMM
+    mov x0, x21
+    adr x1, s_vinsertf128
+    bl sys.streq
     cbz x0, .general_tbl
 .vp4_go:
     ldr x4, [x23, x86_enc.XO_KIND]
@@ -639,7 +1349,8 @@ try_encode:
     ldr x0, [x26, x86_enc.XO_BASE_CLS]
     bl expr.eval
     cbz x3, .vp4_err
-    and x0, x0, 255
+    bl check_imm8
+    cbz x1, .vp4_unh
     str x0, [sp, 16]
     ldr x0, [sp, 32 + 104]
     mov x1, x19
@@ -666,6 +1377,10 @@ try_encode:
     ldr x3, [sp, 32 + 104]
     ldr x4, [sp, 32 + 88]
     ldr x5, [sp, 8]
+    mov x6, 16
+    mov x7, 32
+    cmp x5, x86_enc.XR_YMM
+    csel x6, x7, x6, eq
     bl apply_rm_op
     ldr x6, [sp, 16]
     add sp, sp, 32
@@ -679,6 +1394,9 @@ try_encode:
     ldr x1, [sp, 96]
     bl finish_cand
     b .ret
+.vp4_unh:
+    add sp, sp, 32
+    b .unhandled
 .vp4_err:
     add sp, sp, 32
     b .err_ret
@@ -704,11 +1422,28 @@ try_encode:
     cbnz x27, .gt_vex
 
     // ---- 2a. Legacy SSE ----
+    tbnz x10, 36, .unhandled    // SF_VEXONLY
     lsr x4, x10, 24
     and x4, x4, 1               // has_imm8
     add x5, x4, 2               // expect_n = has_imm8 ? 3 : 2
     cmp x22, x5
+    b.eq .sse_nops_ok
+    // Allow 3-op sha256rnds2 xmm, xmm/m, xmm0 (op=0xcb, map=2, pp=0)
+    cmp x22, 3
     b.ne .unhandled
+    and x6, x10, 255
+    cmp x6, 0xcb
+    b.ne .unhandled
+    tbz x10, 30, .unhandled
+    ldr x6, [x25, x86_enc.XO_KIND]
+    cmp x6, x86_enc.XOP_REG
+    b.ne .unhandled
+    ldr x6, [x25, x86_enc.XO_RCLS]
+    cmp x6, x86_enc.XR_XMM
+    b.ne .unhandled
+    ldr x6, [x25, x86_enc.XO_RNUM]
+    cbnz x6, .unhandled
+.sse_nops_ok:
     mov x11, 0                  // imm8
     cbz x4, .sse_noimm
     ldr x5, [x25, x86_enc.XO_KIND]
@@ -719,11 +1454,14 @@ try_encode:
     bl expr.eval
     ldr x10, [sp], 16
     cbz x3, .err_ret
-    and x11, x0, 255
+    bl check_imm8
+    cbz x1, .unhandled
+    mov x11, x0
 .sse_noimm:
     ldr x4, [x23, x86_enc.XO_KIND]
     cmp x4, x86_enc.XOP_REG
     b.ne .sse_store
+    tbnz x10, 37, .unhandled    // SF_STONLY (movntps/pd/dq)
     ldr x4, [x23, x86_enc.XO_RCLS]
     cmp x4, x86_enc.XR_XMM
     b.ne .unhandled
@@ -747,12 +1485,23 @@ try_encode:
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x10, x11, [sp]
+    mov x0, x10
+    mov x1, 0
+    bl tbl_expect_msz
+    mov x6, x0                  // expect_msz
+    mov x5, x86_enc.XR_XMM
+    tbz x10, 31, .sse_nmo
+    mov x5, -3                  // SF_MEMONLY
+.sse_nmo:
+    tbz x10, 32, .sse_nro
+    mov x6, -1                  // SF_REGONLY
+.sse_nro:
     mov x0, x19
     mov x1, x24
     mov x2, x20
     ldr x3, [sp, 16 + 104]
     ldr x4, [sp, 16 + 88]
-    mov x5, x86_enc.XR_XMM
     bl apply_rm_op
     ldp x10, x11, [sp], 16
     cbz x0, .unhandled
@@ -800,12 +1549,17 @@ try_encode:
     ldr x1, [x24, x86_enc.XO_RCLS]
     ldr x2, [x24, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x10, x12, [sp]
+    mov x0, x10
+    mov x1, 0
+    bl tbl_expect_msz
+    mov x6, x0
     mov x0, x19
     mov x1, x23
     mov x2, x20
     ldr x3, [sp, 16 + 104]
     ldr x4, [sp, 16 + 88]
-    mov x5, 0
+    mov x5, -3
     bl apply_rm_op
     add sp, sp, 16
     cbz x0, .unhandled
@@ -894,11 +1648,14 @@ try_encode:
     bl expr.eval
     ldr x10, [sp], 16
     cbz x3, .err_ret
-    and x11, x0, 255
+    bl check_imm8
+    cbz x1, .unhandled
+    mov x11, x0
 .v2_noimm:
     ldr x4, [x23, x86_enc.XO_KIND]
     cmp x4, x86_enc.XOP_REG
     b.ne .v2_store
+    tbnz x10, 37, .unhandled    // SF_STONLY (vmovntps/pd/dq)
     ldr x5, [x23, x86_enc.XO_RCLS]
     cmp x5, x86_enc.XR_XMM
     b.eq .v2_r_ok
@@ -907,13 +1664,21 @@ try_encode:
 .v2_r_ok:
     cmp x5, x86_enc.XR_YMM
     cset x12, eq                // is256
-    // half_dst: if o1 is YMM and bit28 set -> is256 = 1
+    // half_dst: if o1 is YMM (or ymmword [mem]) and bit28 set -> is256 = 1
     tbz x10, 28, .v2_chk256
     ldr x6, [x24, x86_enc.XO_KIND]
     cmp x6, x86_enc.XOP_REG
-    b.ne .v2_chk256
+    b.ne .v2_hd_mem
     ldr x6, [x24, x86_enc.XO_RCLS]
     cmp x6, x86_enc.XR_YMM
+    b.ne .v2_chk256
+    mov x12, 1
+    b .v2_chk256
+.v2_hd_mem:
+    cmp x6, x86_enc.XOP_MEM
+    b.ne .v2_chk256
+    ldr x6, [x24, x86_enc.XO_SZHINT]
+    cmp x6, 32
     b.ne .v2_chk256
     mov x12, 1
 .v2_chk256:
@@ -921,12 +1686,29 @@ try_encode:
     tbz x10, 26, .unhandled     // allow_256
 .v2_emit:
     // expect_src = half_src ? XMM : (is256 ? YMM : XMM)
+    // Special: 2-op vmovss/vmovsd (op=0x10, pp>=2, map=1) only allows MEM src!
     mov x13, x86_enc.XR_XMM
     mov x14, x86_enc.XR_YMM
     cbz x12, .v2_esrc
     tbnz x10, 29, .v2_esrc      // half_src -> XMM
     mov x13, x14
 .v2_esrc:
+    and x6, x10, 255
+    cmp x6, 0x10
+    b.ne .v2_esrc_mo
+    lsr x6, x10, 16
+    and x6, x6, 7
+    cmp x6, 1
+    b.ne .v2_esrc_mo
+    lsr x6, x10, 20
+    and x6, x6, 3
+    cmp x6, 2
+    b.lt .v2_esrc_mo
+    mov x13, -3                 // vmovss/vmovsd 2-op load is MEM ONLY
+.v2_esrc_mo:
+    tbz x10, 31, .v2_save
+    mov x13, -3                 // SF_MEMONLY
+.v2_save:
     stp x10, x11, [sp, -32]!
     stp x12, x13, [sp, 16]
     ldr x0, [sp, 32 + 104]
@@ -954,6 +1736,14 @@ try_encode:
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x10, x11, [sp]
+    ldr x1, [sp, 16]            // is256
+    mov x0, x10
+    bl tbl_expect_msz
+    mov x6, x0
+    tbz x10, 32, .v2_nro
+    mov x6, -1                  // SF_REGONLY
+.v2_nro:
     mov x0, x19
     mov x1, x24
     mov x2, x20
@@ -1019,12 +1809,17 @@ try_encode:
     ldr x1, [x24, x86_enc.XO_RCLS]
     ldr x2, [x24, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x10, x12, [sp]
+    ldr x1, [sp, 16]
+    mov x0, x10
+    bl tbl_expect_msz
+    mov x6, x0
     mov x0, x19
     mov x1, x23
     mov x2, x20
     ldr x3, [sp, 32 + 104]
     ldr x4, [sp, 32 + 88]
-    mov x5, 0
+    mov x5, -3
     bl apply_rm_op
     add sp, sp, 32
     cbz x0, .unhandled
@@ -1036,6 +1831,14 @@ try_encode:
     b .ret
 
 .gt_v3:
+    // 2-op store for 3-op VEX instructions with store_op (vmovlps/vmovlpd/vmovhps/vmovhpd)
+    cmp x22, 2
+    b.ne .v3_chk_n
+    ldr x4, [x23, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_MEM
+    b.eq .v2_store
+    b .unhandled
+.v3_chk_n:
     // 3-op VEX (or 4-op with imm8)
     lsr x4, x10, 24
     and x4, x4, 1
@@ -1068,7 +1871,9 @@ try_encode:
     bl expr.eval
     ldr x10, [sp], 16
     cbz x3, .err_ret
-    and x11, x0, 255
+    bl check_imm8
+    cbz x1, .unhandled
+    mov x11, x0
 .v3_emit:
     stp x10, x11, [sp, -16]!
     ldr x0, [sp, 16 + 104]
@@ -1097,12 +1902,25 @@ try_encode:
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x10, x11, [sp]
+    ldr x5, [x23, x86_enc.XO_RCLS]
+    cmp x5, x86_enc.XR_YMM
+    cset x1, eq
+    mov x0, x10
+    bl tbl_expect_msz
+    mov x6, x0
+    ldr x5, [x23, x86_enc.XO_RCLS]
+    tbz x10, 31, .v3_nmo
+    mov x5, -3                  // SF_MEMONLY
+.v3_nmo:
+    tbz x10, 32, .v3_nro
+    mov x6, -1                  // SF_REGONLY
+.v3_nro:
     mov x0, x19
     mov x1, x25
     mov x2, x20
     ldr x3, [sp, 16 + 104]
     ldr x4, [sp, 16 + 88]
-    ldr x5, [x23, x86_enc.XO_RCLS]
     bl apply_rm_op
     ldp x10, x11, [sp], 16
     cbz x0, .unhandled
@@ -1153,7 +1971,9 @@ try_encode:
     bl expr.eval
     ldr x10, [sp], 16
     cbz x3, .err_ret
-    and x11, x0, 255
+    bl check_imm8
+    cbz x1, .unhandled
+    mov x11, x0
     stp x10, x11, [sp, -16]!
     ldr x0, [sp, 16 + 104]
     mov x1, x19
@@ -1212,6 +2032,7 @@ try_encode:
     ldr x3, [sp, 104]
     ldr x4, [sp, 88]
     mov x5, x86_enc.XR_XMM
+    mov x6, 16
     bl apply_rm_op
     cbz x0, .unhandled
     cmp x0, 2
@@ -1247,7 +2068,9 @@ try_encode:
     bl expr.eval
     ldr x10, [sp], 16
     cbz x3, .err_ret
-    and x11, x0, 255
+    bl check_imm8
+    cbz x1, .unhandled
+    mov x11, x0
     stp x10, x11, [sp, -16]!
     ldr x0, [sp, 16 + 104]
     mov x1, x19
@@ -1317,6 +2140,7 @@ try_encode:
     ldr x3, [sp, 104]
     ldr x4, [sp, 88]
     mov x5, x86_enc.XR_XMM
+    mov x6, 16
     bl apply_rm_op
     cbz x0, .unhandled
     cmp x0, 2
@@ -1438,7 +2262,8 @@ try_encode:
     mov x2, x20
     ldr x3, [sp, 32 + 104]
     ldr x4, [sp, 32 + 88]
-    mov x5, -1                  // any GP
+    mov x5, -1                  // any GP (size already checked in x13)
+    ldr x6, [sp, 16]            // expect_msz = 4 or 8
     bl apply_rm_op
     add sp, sp, 32
     cbz x0, .unhandled
@@ -1536,6 +2361,11 @@ try_encode:
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x11, x12, [sp]
+    mov x6, 4
+    mov x7, 8
+    cmp x11, 3
+    csel x6, x7, x6, eq         // expect_msz: 4 for ss, 8 for sd
     mov x0, x19
     mov x1, x24
     mov x2, x20
@@ -1662,20 +2492,24 @@ try_encode:
     bl sys.streq
     cbz x0, .try_pextr
 .do_movdq:
-    // Case 1: movq xmm, xmm -> F3 0F 7E / VEX.128.F3.0F 7E
+    // Case 1a: movq xmm, xmm/m64 -> F3 0F 7E / VEX.128.F3.0F.W0 7E
+    // Case 1b: movq m64, xmm     -> 66 0F D6 / VEX.128.66.0F.W0 D6
     ldr x4, [x23, x86_enc.XO_KIND]
     ldr x5, [x24, x86_enc.XO_KIND]
     cbz x11, .mdq_c2
     cmp x4, x86_enc.XOP_REG
-    b.ne .mdq_c2
-    cmp x5, x86_enc.XOP_REG
-    b.ne .mdq_c2
+    b.ne .mdq_1b
     ldr x6, [x23, x86_enc.XO_RCLS]
-    ldr x7, [x24, x86_enc.XO_RCLS]
     cmp x6, x86_enc.XR_XMM
     b.ne .mdq_c2
+    cmp x5, x86_enc.XOP_MEM
+    b.eq .mdq_1a_go
+    cmp x5, x86_enc.XOP_REG
+    b.ne .mdq_c2
+    ldr x7, [x24, x86_enc.XO_RCLS]
     cmp x7, x86_enc.XR_XMM
     b.ne .mdq_c2
+.mdq_1a_go:
     ldr x0, [sp, 104]
     mov x1, x19
     mov x2, x20
@@ -1706,17 +2540,83 @@ try_encode:
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    mov x0, x19
+    mov x1, x24
+    mov x2, x20
+    ldr x3, [sp, 104]
+    ldr x4, [sp, 88]
+    mov x5, x86_enc.XR_XMM
+    mov x6, 8
+    bl apply_rm_op
+    cbz x0, .unhandled
+    cmp x0, 2
+    b.eq .err_ret
+    ldr x0, [sp, 104]
+    ldr x1, [sp, 96]
+    bl finish_cand
+    b .ret
+
+.mdq_1b:
+    cmp x4, x86_enc.XOP_MEM
+    b.ne .mdq_c2
+    cmp x5, x86_enc.XOP_REG
+    b.ne .unhandled
+    ldr x7, [x24, x86_enc.XO_RCLS]
+    cmp x7, x86_enc.XR_XMM
+    b.ne .unhandled
+    ldr x0, [sp, 104]
+    mov x1, x19
+    mov x2, x20
+    bl x86_enc.es_init
+    ldr x0, [sp, 104]
+    cbz x27, .mdq1b_leg
+    mov x1, 1
+    mov x2, 1
+    mov x3, 0
+    mov x4, 0
+    mov x5, 0
+    bl set_vex
+    ldr x0, [sp, 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_OPLEN]
+    mov x4, 0xd6
+    str x4, [x0, x86_enc.ES_OP0]
+    b .mdq1b_op
+.mdq1b_leg:
+    mov x1, 1
+    bl set_mand_pp
+    ldr x0, [sp, 104]
+    mov x1, 1
+    mov x2, 0xd6
+    bl set_legacy_op
+.mdq1b_op:
     ldr x0, [sp, 104]
     ldr x1, [x24, x86_enc.XO_RCLS]
     ldr x2, [x24, x86_enc.XO_RNUM]
-    bl x86_enc.es_apply_rm_reg
+    bl x86_enc.es_apply_reg_fld
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    ldr x3, [sp, 104]
+    ldr x4, [sp, 88]
+    mov x5, -3
+    mov x6, 8
+    bl apply_rm_op
+    cbz x0, .unhandled
+    cmp x0, 2
+    b.eq .err_ret
     ldr x0, [sp, 104]
     ldr x1, [sp, 96]
     bl finish_cand
     b .ret
 
 .mdq_c2:
-    // Case 2: movd/q xmm, r/m32|64 (op=0x6E), Case 3: movd/q r/m32|64, xmm (op=0x7E)
+    // Case 2: movd xmm, r/m32 (0x6E) or movq xmm, r64 (0x6E, W=1)
+    // Case 3: movd r/m32, xmm (0x7E) or movq r64, xmm (0x7E, W=1)
+    cbz x11, .mdq_c2_go
+    cmp x20, 64
+    b.ne .unhandled
+.mdq_c2_go:
     mov x12, 0x6e               // op
     mov x13, x23                // xmm_op
     mov x14, x24                // rm_op
@@ -1735,11 +2635,6 @@ try_encode:
     mov x13, x24
     mov x14, x23
 .mdq_chk_rm:
-    mov x15, x86_enc.XR_GP32
-    mov x6, x86_enc.XR_GP64
-    cbz x11, .mdq_es
-    mov x15, x6
-.mdq_es:
     stp x11, x12, [sp, -32]!
     stp x13, x14, [sp, 16]
     ldr x0, [sp, 32 + 104]
@@ -1786,6 +2681,10 @@ try_encode:
     mov x6, x86_enc.XR_GP64
     cmp x11, 0
     csel x5, x6, x5, ne
+    mov x6, 4
+    mov x7, -1                  // movq here is GP64 reg only (mem handled above)
+    cmp x11, 0
+    csel x6, x7, x6, ne
     mov x0, x19
     mov x1, x14
     mov x2, x20
@@ -1802,7 +2701,7 @@ try_encode:
     b .ret
 
 .try_pextr:
-    // 4e. pextrb(0x14)/pextrw(0x15)/pextrd(0x16,w=0)/pextrq(0x16,w=1) (3 ops)
+    // 4e. pextrb(0x14)/pextrw(0x15 or 0xC5 reg)/pextrd(0x16,w=0)/pextrq(0x16,w=1) (3 ops)
     cmp x22, 3
     b.ne .try_pinsr
     add x0, x21, x27
@@ -1828,8 +2727,18 @@ try_encode:
     bl sys.streq
     mov x11, 0x16
     mov x12, 1
+    cbnz x0, .do_pextr
+    add x0, x21, x27
+    adr x1, s_extractps
+    bl sys.streq
+    mov x11, 0x17
+    mov x12, 0
     cbz x0, .try_pinsr
 .do_pextr:
+    cbz x12, .px_m_ok
+    cmp x20, 64
+    b.ne .unhandled
+.px_m_ok:
     ldr x4, [x24, x86_enc.XO_KIND]
     ldr x5, [x25, x86_enc.XO_KIND]
     cmp x4, x86_enc.XOP_REG
@@ -1843,8 +2752,68 @@ try_encode:
     ldr x0, [x25, x86_enc.XO_BASE_CLS]
     bl expr.eval
     cbz x3, .px_err
-    and x0, x0, 255
+    bl check_imm8
+    cbz x1, .px_unh
     str x0, [sp, 16]
+    ldp x11, x12, [sp]
+    // Canonical SSE2/AVX pextrw r32/64, xmm, imm8 -> 66 0F C5 /r ib (reg=gpr, rm=xmm)
+    cmp x11, 0x15
+    b.ne .px_3a
+    ldr x4, [x23, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .px_3a
+    ldr x5, [x23, x86_enc.XO_RCLS]
+    cmp x5, x86_enc.XR_GP32
+    b.eq .px_c5
+    cmp x5, x86_enc.XR_GP64
+    b.ne .px_unh
+    cmp x20, 64
+    b.ne .px_unh
+.px_c5:
+    ldr x0, [sp, 32 + 104]
+    mov x1, x19
+    mov x2, x20
+    bl x86_enc.es_init
+    ldr x0, [sp, 32 + 104]
+    cbz x27, .px_c5_leg
+    mov x1, 1
+    mov x2, 1
+    mov x3, 0
+    mov x4, 0
+    mov x5, 0
+    bl set_vex
+    ldr x0, [sp, 32 + 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_OPLEN]
+    mov x4, 0xc5
+    str x4, [x0, x86_enc.ES_OP0]
+    b .px_c5_app
+.px_c5_leg:
+    mov x1, 1
+    bl set_mand_pp
+    ldr x0, [sp, 32 + 104]
+    mov x1, 1
+    mov x2, 0xc5
+    bl set_legacy_op
+.px_c5_app:
+    ldr x0, [sp, 32 + 104]
+    ldr x1, [x23, x86_enc.XO_RCLS]
+    ldr x2, [x23, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_reg_fld
+    ldr x0, [sp, 32 + 104]
+    ldr x1, [x24, x86_enc.XO_RCLS]
+    ldr x2, [x24, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_rm_reg
+    ldr x6, [sp, 16]
+    add sp, sp, 32
+    ldr x0, [sp, 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_IBYTES]
+    str x6, [x0, x86_enc.ES_IVAL]
+    ldr x1, [sp, 96]
+    bl finish_cand
+    b .ret
+.px_3a:
     ldr x0, [sp, 32 + 104]
     mov x1, x19
     mov x2, x20
@@ -1882,12 +2851,27 @@ try_encode:
     ldr x1, [x24, x86_enc.XO_RCLS]
     ldr x2, [x24, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x11, x12, [sp]
+    // expect_rcls & expect_msz by op/w
+    mov x5, -4                  // pextrb: GP32/GP64
+    mov x6, 1
+    cmp x11, 0x14
+    b.eq .px_rm
+    mov x5, -3                  // pextrw (mem): MEM ONLY
+    mov x6, 2
+    cmp x11, 0x15
+    b.eq .px_rm
+    mov x5, x86_enc.XR_GP32     // pextrd
+    mov x6, 4
+    cbz x12, .px_rm
+    mov x5, x86_enc.XR_GP64     // pextrq
+    mov x6, 8
+.px_rm:
     mov x0, x19
     mov x1, x23
     mov x2, x20
     ldr x3, [sp, 32 + 104]
     ldr x4, [sp, 32 + 88]
-    mov x5, -1
     bl apply_rm_op
     ldr x6, [sp, 16]
     add sp, sp, 32
@@ -1901,6 +2885,9 @@ try_encode:
     ldr x1, [sp, 96]
     bl finish_cand
     b .ret
+.px_unh:
+    add sp, sp, 32
+    b .unhandled
 .px_err:
     add sp, sp, 32
     b .err_ret
@@ -1935,6 +2922,10 @@ try_encode:
     mov x12, 0x103
     cbz x0, .unhandled
 .do_pinsr:
+    tbz x12, 8, .pi_m_ok
+    cmp x20, 64
+    b.ne .unhandled
+.pi_m_ok:
     ldr x4, [x23, x86_enc.XO_KIND]
     cmp x4, x86_enc.XOP_REG
     b.ne .unhandled
@@ -1961,7 +2952,8 @@ try_encode:
     ldr x0, [x14, x86_enc.XO_BASE_CLS]
     bl expr.eval
     cbz x3, .pi_err
-    and x0, x0, 255
+    bl check_imm8
+    cbz x1, .pi_unh
     str x0, [sp, 24]            // reuse iop slot for imm8
     ldr x0, [sp, 32 + 104]
     mov x1, x19
@@ -2000,12 +2992,25 @@ try_encode:
     ldr x1, [x23, x86_enc.XO_RCLS]
     ldr x2, [x23, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_reg_fld
+    ldp x11, x12, [sp]
+    mov x5, -4                  // pinsrb/pinsrw: GP32/GP64
+    mov x6, 1
+    cmp x11, 0x20
+    b.eq .pi_rm
+    mov x6, 2
+    cmp x11, 0xc4
+    b.eq .pi_rm
+    mov x5, x86_enc.XR_GP32     // pinsrd
+    mov x6, 4
+    tbz x12, 8, .pi_rm
+    mov x5, x86_enc.XR_GP64     // pinsrq
+    mov x6, 8
+.pi_rm:
     mov x0, x19
     ldr x1, [sp, 16]            // src
     mov x2, x20
     ldr x3, [sp, 32 + 104]
     ldr x4, [sp, 32 + 88]
-    mov x5, -1
     bl apply_rm_op
     ldr x6, [sp, 24]            // imm8
     add sp, sp, 32
@@ -2019,6 +3024,9 @@ try_encode:
     ldr x1, [sp, 96]
     bl finish_cand
     b .ret
+.pi_unh:
+    add sp, sp, 32
+    b .unhandled
 .pi_err:
     add sp, sp, 32
     b .err_ret
@@ -2089,6 +3097,98 @@ disasm_simd_op:
     lsr x27, x24, 40
     and x27, x27, 15            // vvvv
 
+    // ---- 1-op memory specials: [v]ldmxcsr/[v]stmxcsr (map=1, pp=0, op=0xAE /2,/3) & prefetch* (legacy map=1, pp=0, op=0x18 /0..3) ----
+    cmp x20, 1
+    b.ne .d_vex_sp
+    cbnz x21, .d_vex_sp
+    cmp x22, 0xae
+    b.eq .d_mxcsr
+    cbnz x23, .d_vex_sp
+    cmp x22, 0x18
+    b.ne .d_vex_sp
+    // prefetch* (mod != 3, ext 0..3)
+    ldr x4, [x19, x86_dis.DC_POS]
+    ldr x5, [x19, x86_dis.DC_LEN]
+    cmp x4, x5
+    b.ge .d_fail
+    ldr x6, [x19, x86_dis.DC_CODE]
+    ldrb w6, [x6, x4]
+    and w7, w6, 0xc0
+    cmp w7, 0xc0
+    b.eq .d_fail
+    lsr w7, w6, 3
+    and w7, w7, 7
+    cmp w7, 3
+    b.gt .d_fail
+    mov x0, x19
+    mov x1, 1
+    mov x2, 0
+    mov x3, 0
+    bl x86_dis.decode_modrm_str
+    cbz x0, .d_fail
+    and x1, x1, 7
+    str x2, [sp, -16]!
+    adr x4, s_prefetchnta
+    cmp x1, 0
+    b.eq .d_pf_nm
+    adr x4, s_prefetcht0
+    cmp x1, 1
+    b.eq .d_pf_nm
+    adr x4, s_prefetcht1
+    cmp x1, 2
+    b.eq .d_pf_nm
+    adr x4, s_prefetcht2
+.d_pf_nm:
+    mov x0, x4
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .d_ok
+.d_mxcsr:
+    ldr x4, [x19, x86_dis.DC_POS]
+    ldr x5, [x19, x86_dis.DC_LEN]
+    cmp x4, x5
+    b.ge .d_fail
+    ldr x6, [x19, x86_dis.DC_CODE]
+    ldrb w6, [x6, x4]
+    and w7, w6, 0xc0
+    cmp w7, 0xc0
+    b.eq .d_fail
+    lsr w7, w6, 3
+    and w7, w7, 7
+    cmp w7, 2
+    b.eq .d_mx_go
+    cmp w7, 3
+    b.ne .d_fail
+.d_mx_go:
+    mov x0, x19
+    mov x1, 4
+    mov x2, 0
+    mov x3, 0
+    bl x86_dis.decode_modrm_str
+    cbz x0, .d_fail
+    and x1, x1, 7
+    stp x1, x2, [sp, -16]!
+    cbz x23, .d_mx_nv
+    mov w0, 'v'
+    bl sys.out_push_byte
+.d_mx_nv:
+    adr x0, s_ldmxcsr
+    adr x1, s_stmxcsr
+    ldr x4, [sp]
+    cmp x4, 3
+    csel x0, x1, x0, eq
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    ldr x0, [sp, 8]
+    bl sys.out_cstr
+    add sp, sp, 16
+    b .d_ok
+
+.d_vex_sp:
     // ---- VEX-only specials ----
     cbz x23, .d_shifts
     // vzeroupper / vzeroall: map=1, pp=0, op=0x77
@@ -2105,11 +3205,27 @@ disasm_simd_op:
     b .d_ok
 
 .d_fma:
-    // FMA3: map=2, pp=1, op in 98..9F / A8..AF / B8..BF
+    // FMA3: map=2, pp=1, op in 96..9F / A6..AF / B6..BF; Gathers: op in 90..93
     cmp x20, 2
     b.ne .d_vpermq
     cmp x21, 1
     b.ne .d_vpermq
+    cmp x22, 0x90
+    b.lt .d_bcast
+    cmp x22, 0x93
+    b.le .d_gather
+    cmp x22, 0x96
+    b.eq .d_fma_as
+    cmp x22, 0x97
+    b.eq .d_fma_as
+    cmp x22, 0xa6
+    b.eq .d_fma_as
+    cmp x22, 0xa7
+    b.eq .d_fma_as
+    cmp x22, 0xb6
+    b.eq .d_fma_as
+    cmp x22, 0xb7
+    b.eq .d_fma_as
     and x4, x22, 0xf8
     cmp x4, 0x98
     b.eq .d_fma_go
@@ -2117,6 +3233,225 @@ disasm_simd_op:
     b.eq .d_fma_go
     cmp x4, 0xb8
     b.ne .d_bcast
+    b .d_fma_go
+.d_fma_as:
+    // vfmaddsub(even) / vfmsubadd(odd) 132(9x)/213(Ax)/231(Bx) ps(W=0)/pd(W=1)
+    mov x0, x19
+    mov x1, x26
+    mov x2, 2
+    mov x3, 0
+    bl x86_dis.decode_modrm_str
+    cbz x0, .d_fail
+    stp x1, x2, [sp, -16]!
+    adr x0, s_vfmaddsub
+    adr x1, s_vfmsubadd
+    tst x22, 1
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    adr x0, s_132
+    cmp x22, 0xa0
+    b.lt .dfas_o
+    adr x0, s_213
+    cmp x22, 0xb0
+    b.lt .dfas_o
+    adr x0, s_231
+.dfas_o:
+    bl sys.out_cstr
+    mov w0, 'p'
+    bl sys.out_push_byte
+    lsr x4, x24, 37
+    and x4, x4, 1
+    mov w0, 's'
+    mov w1, 'd'
+    cmp x4, 0
+    csel w0, w1, w0, ne
+    bl sys.out_push_byte
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x25
+    ldr x1, [sp]
+    bl out_vreg
+    adr x0, s_cm
+    bl sys.out_cstr
+    mov x0, x25
+    mov x1, x27
+    bl out_vreg
+    adr x0, s_cm
+    bl sys.out_cstr
+    ldp x1, x2, [sp], 16
+    mov x0, x2
+    bl sys.out_cstr
+    b .d_ok
+
+.d_gather:
+    // AVX2 VSIB gathers: map=2, pp=1, op=0x90..0x93
+    // Decode ModRM (must have mod != 3 and rm == 4) + SIB + disp
+    mov x0, x19
+    bl x86_dis.dec_u8
+    cbz x1, .d_fail
+    mov x4, x0                  // modrm
+    lsr x5, x4, 6               // mod (0..2)
+    cmp x5, 3
+    b.eq .d_fail
+    and x6, x4, 7               // rm (must be 4 = SIB)
+    cmp x6, 4
+    b.ne .d_fail
+    lsr x7, x4, 3
+    and x7, x7, 7               // dst_reg
+    lsr x8, x24, 8              // rex
+    tst x8, 4
+    b.eq .dg_nr
+    orr x7, x7, 8
+.dg_nr:
+    stp x5, x7, [sp, -48]!      // [sp]=mod, [sp+8]=dst_reg
+    mov x0, x19
+    bl x86_dis.dec_u8
+    cbz x1, .dg_fail
+    mov x9, x0                  // sib
+    str x9, [sp, 16]            // [sp+16]=sib
+    // Determine disp bytes: mod==0 && (base==5) -> 4; mod==1 -> 1; mod==2 -> 4; else 0
+    ldr x5, [sp]                // mod
+    and x6, x9, 7               // base_low
+    mov x10, 0                  // has_disp (0=no, 1=yes)
+    mov x11, 0                  // disp_val (signed)
+    cbnz x5, .dg_dm12
+    cmp x6, 5
+    b.ne .dg_ddone
+    mov x0, x19
+    bl x86_dis.dec_u32
+    cbz x1, .dg_fail
+    sxtw x11, w0
+    mov x10, 1
+    b .dg_ddone
+.dg_dm12:
+    cmp x5, 1
+    b.ne .dg_dm2
+    mov x0, x19
+    bl x86_dis.dec_u8
+    cbz x1, .dg_fail
+    sxtb x11, w0
+    mov x10, 1
+    b .dg_ddone
+.dg_dm2:
+    mov x0, x19
+    bl x86_dis.dec_u32
+    cbz x1, .dg_fail
+    sxtw x11, w0
+    mov x10, 1
+.dg_ddone:
+    stp x10, x11, [sp, 24]      // [sp+24]=has_disp, [sp+32]=disp_val
+    // Compute name, dst_is_ymm, idx_is_ymm from op(0x90..0x93), W, L(x25)
+    lsr x12, x24, 37
+    and x12, x12, 1             // W
+    // Index into gather_tbl: ((op - 0x90)*2 + W) * 16
+    sub x4, x22, 0x90
+    lsl x4, x4, 1
+    add x4, x4, x12
+    lsl x4, x4, 4
+    adr x5, gather_tbl
+    ldr x0, [x5, x4]
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    // dst_is_ymm: 0 if (op&1)==1 && W==0 (qd/qps), else x25
+    // idx_is_ymm: 0 if (op&1)==0 && W==1 (dq/dpd), else x25
+    lsr x12, x24, 37
+    and x12, x12, 1             // W
+    mov x13, x25                // dst_is_ymm
+    tst x22, 1
+    b.eq .dg_di
+    cbnz x12, .dg_di
+    mov x13, 0
+.dg_di:
+    mov x14, x25                // idx_is_ymm
+    tst x22, 1
+    b.ne .dg_out
+    cbz x12, .dg_out
+    mov x14, 0
+.dg_out:
+    stp x13, x14, [sp, -16]!    // [sp]=dst_is_ymm, [sp+8]=idx_is_ymm (all prior slots +16)
+    mov x0, x13
+    ldr x1, [sp, 16 + 8]        // dst_reg
+    bl out_vreg
+    adr x0, s_cm
+    bl sys.out_cstr
+    mov w0, '['
+    bl sys.out_push_byte
+    // Optional base GP reg (unless mod==0 && base_low==5)
+    ldr x5, [sp, 16 + 0]        // mod
+    ldr x9, [sp, 16 + 16]       // sib
+    and x6, x9, 7               // base_low
+    cbnz x5, .dg_has_b
+    cmp x6, 5
+    b.eq .dg_no_b
+.dg_has_b:
+    lsr x8, x24, 8              // rex
+    tst x8, 1
+    b.eq .dg_nb
+    orr x6, x6, 8
+.dg_nb:
+    str x6, [sp, -16]!
+    mov x0, x19
+    bl x86_dis.dec_asize        // 32 or 64
+    lsr x0, x0, 3               // 4 or 8
+    ldr x1, [sp], 16
+    mov x2, 1
+    bl x86_dis.gp_name
+    bl sys.out_cstr
+    adr x0, s_plus
+    bl sys.out_cstr
+.dg_no_b:
+    // Vector index reg
+    ldr x9, [sp, 16 + 16]       // sib
+    lsr x1, x9, 3
+    and x1, x1, 7
+    lsr x8, x24, 8              // rex
+    tst x8, 2
+    b.eq .dg_nx
+    orr x1, x1, 8
+.dg_nx:
+    ldr x0, [sp, 8]             // idx_is_ymm
+    bl out_vreg
+    // Scale (*2, *4, *8)
+    ldr x9, [sp, 16 + 16]       // sib
+    lsr x4, x9, 6
+    cbz x4, .dg_disp_out
+    mov w0, '*'
+    bl sys.out_push_byte
+    mov x5, 1
+    lsl x0, x5, x4
+    bl sys.out_dec
+.dg_disp_out:
+    ldr x10, [sp, 16 + 24]      // has_disp
+    ldr x11, [sp, 16 + 32]      // disp_val
+    cbz x10, .dg_close_m
+    cbz x11, .dg_close_m
+    cmp x11, 0
+    b.lt .dg_dneg
+    adr x0, s_plus
+    bl sys.out_cstr
+    ldr x0, [sp, 16 + 32]
+    bl sys.out_hex
+    b .dg_close_m
+.dg_dneg:
+    adr x0, s_minus
+    bl sys.out_cstr
+    ldr x11, [sp, 16 + 32]
+    neg x0, x11
+    bl sys.out_hex
+.dg_close_m:
+    mov w0, ']'
+    bl sys.out_push_byte
+    adr x0, s_cm
+    bl sys.out_cstr
+    ldr x0, [sp]                // dst_is_ymm (same as mask_is_ymm)
+    mov x1, x27                 // vvvv = mask
+    bl out_vreg
+    add sp, sp, 64
+    b .d_ok
+.dg_fail:
+    add sp, sp, 48
+    b .d_fail
 .d_fma_go:
     and x5, x22, 1              // is_sc
     mov x1, x26
@@ -2189,12 +3524,18 @@ disasm_simd_op:
     b .d_ok
 
 .d_bcast:
-    // Broadcasts: map=2, pp=1, op=18/19/78/79/58/59
+    // Broadcasts: map=2, pp=1, op=18/19/1A/5A/78/79/58/59
     adr x4, s_vbroadcastss
     cmp x22, 0x18
     b.eq .dbc_go
     adr x4, s_vbroadcastsd
     cmp x22, 0x19
+    b.eq .dbc_go
+    adr x4, s_vbroadcastf128
+    cmp x22, 0x1a
+    b.eq .dbc_go
+    adr x4, s_vbroadcasti128
+    cmp x22, 0x5a
     b.eq .dbc_go
     adr x4, s_vpbroadcastb
     cmp x22, 0x78
@@ -2208,18 +3549,26 @@ disasm_simd_op:
     adr x4, s_vpbroadcastq
     cmp x22, 0x59
     b.eq .dbc_go
-    // vpermd: map=2, pp=1, op=0x36, L=1
+    // vpermd(0x36) / vpermps(0x16): map=2, pp=1, L=1
+    adr x4, s_vpermd
     cmp x22, 0x36
-    b.ne .d_shifts
+    b.eq .d_vpd_chk
+    adr x4, s_vpermps
+    cmp x22, 0x16
+    b.ne .d_vpil_r
+.d_vpd_chk:
     cbz x25, .d_shifts
+    str x4, [sp, -16]!
     mov x0, x19
     mov x1, 32
     mov x2, 2
     mov x3, 0
     bl x86_dis.decode_modrm_str
+    ldr x4, [sp], 16
     cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
-    adr x0, s_vpermd
+    stp x1, x2, [sp, -32]!
+    str x4, [sp, 16]
+    ldr x0, [sp, 16]
     bl sys.out_cstr
     mov w0, ' '
     bl sys.out_push_byte
@@ -2233,7 +3582,46 @@ disasm_simd_op:
     bl out_vreg
     adr x0, s_cm
     bl sys.out_cstr
-    ldp x1, x2, [sp], 16
+    ldp x1, x2, [sp]
+    add sp, sp, 32
+    mov x0, x2
+    bl sys.out_cstr
+    b .d_ok
+.d_vpil_r:
+    // vpermilps(0x0C) / vpermilpd(0x0D): map=2, pp=1, L=0|1
+    adr x4, s_vpermilps
+    cmp x22, 0x0c
+    b.eq .dvpil_r_go
+    adr x4, s_vpermilpd
+    cmp x22, 0x0d
+    b.ne .d_shifts
+.dvpil_r_go:
+    str x4, [sp, -16]!
+    mov x0, x19
+    mov x1, x26
+    mov x2, 2
+    mov x3, 0
+    bl x86_dis.decode_modrm_str
+    ldr x4, [sp], 16
+    cbz x0, .d_fail
+    stp x1, x2, [sp, -32]!
+    str x4, [sp, 16]
+    ldr x0, [sp, 16]
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x25
+    ldr x1, [sp]
+    bl out_vreg
+    adr x0, s_cm
+    bl sys.out_cstr
+    mov x0, x25
+    mov x1, x27
+    bl out_vreg
+    adr x0, s_cm
+    bl sys.out_cstr
+    ldp x1, x2, [sp]
+    add sp, sp, 32
     mov x0, x2
     bl sys.out_cstr
     b .d_ok
@@ -2266,40 +3654,88 @@ disasm_simd_op:
     b.ne .d_shifts
     cmp x21, 1
     b.ne .d_shifts
+    // vpermilps(0x04) / vpermilpd(0x05) imm8 (L=0|1)
+    adr x4, s_vpermilps
+    cmp x22, 0x04
+    b.eq .d_vpil_i
+    adr x4, s_vpermilpd
+    cmp x22, 0x05
+    b.ne .d_vpq_256
+.d_vpil_i:
+    str x4, [sp, -16]!
+    mov x0, x19
+    mov x1, x26
+    mov x2, 2
+    mov x3, 1
+    bl x86_dis.decode_modrm_str
+    ldr x4, [sp], 16
+    cbz x0, .d_fail
+    stp x1, x2, [sp, -32]!
+    str x4, [sp, 16]
+    mov x0, x19
+    bl x86_dis.dec_u8
+    cbz x1, .d_pop4_fail
+    str x0, [sp, 24]
+    ldr x0, [sp, 16]
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x25
+    ldr x1, [sp]
+    bl out_vreg
+    adr x0, s_cm
+    bl sys.out_cstr
+    ldr x0, [sp, 8]
+    bl sys.out_cstr
+    adr x0, s_cm
+    bl sys.out_cstr
+    ldr x0, [sp, 24]
+    bl sys.out_hex
+    add sp, sp, 32
+    b .d_ok
+.d_vpq_256:
     cbz x25, .d_shifts
-    // vpermq: op=0x00, W=1
-    cbnz x22, .d_vp2
+    // vpermq (0x00) / vpermpd (0x01): W=1
+    adr x4, s_vpermq
+    cbz x22, .d_vpq_go
+    adr x4, s_vpermpd
+    cmp x22, 0x01
+    b.ne .d_vp2
+.d_vpq_go:
     tbz x24, 37, .d_shifts
+    str x4, [sp, -16]!
     mov x0, x19
     mov x1, 32
     mov x2, 2
     mov x3, 1
     bl x86_dis.decode_modrm_str
+    ldr x4, [sp], 16
     cbz x0, .d_fail
-    stp x1, x2, [sp, -16]!
+    stp x1, x2, [sp, -32]!
+    str x4, [sp, 16]
     mov x0, x19
     bl x86_dis.dec_u8
-    cbz x1, .d_pop2_fail
-    str x0, [sp, -16]!
-    adr x0, s_vpermq
+    cbz x1, .d_pop4_fail
+    str x0, [sp, 24]
+    ldr x0, [sp, 16]
     bl sys.out_cstr
     mov w0, ' '
     bl sys.out_push_byte
     mov x0, 1
-    ldr x1, [sp, 16]
+    ldr x1, [sp]
     bl out_vreg
     adr x0, s_cm
     bl sys.out_cstr
-    ldr x0, [sp, 24]
+    ldr x0, [sp, 8]
     bl sys.out_cstr
     adr x0, s_cm
     bl sys.out_cstr
-    ldr x0, [sp], 16
+    ldr x0, [sp, 24]
     bl sys.out_hex
-    add sp, sp, 16
+    add sp, sp, 32
     b .d_ok
 .d_vp2:
-    // vperm2f128(06), vperm2i128(46), vinserti128(38)
+    // vperm2f128(06), vperm2i128(46), vinserti128(38), vinsertf128(18)
     adr x4, s_vperm2f128
     mov x5, 32
     cmp x22, 0x06
@@ -2310,6 +3746,9 @@ disasm_simd_op:
     adr x4, s_vinserti128
     mov x5, 16
     cmp x22, 0x38
+    b.eq .dvp2_go
+    adr x4, s_vinsertf128
+    cmp x22, 0x18
     b.eq .dvp2_go
     // vextractf128(19), vextracti128(39)
     adr x4, s_vextractf128
@@ -2735,9 +4174,75 @@ disasm_simd_op:
     b.eq .d_mdq_go
     cmp x22, 0x7e
     b.eq .d_mdq_go
+    cmp x22, 0xd6
+    b.eq .d_movq_d6
+    cmp x22, 0xc5
+    b.eq .d_pextrw_c5
     cmp x22, 0xc4
     b.eq .d_pinsr_go
     b .d_tbl
+.d_movq_d6:
+    // 66 0F D6 / VEX.128.66.0F D6: [v]movq xmm/m64, xmm
+    mov x0, x19
+    mov x1, 8
+    mov x2, 2                   // is_xmm_rm=1
+    mov x3, 0
+    bl x86_dis.decode_modrm_str
+    cbz x0, .d_fail
+    stp x1, x2, [sp, -16]!
+    cbz x23, .dmqd_nv
+    mov w0, 'v'
+    bl sys.out_push_byte
+.dmqd_nv:
+    adr x0, s_movq
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    ldr x0, [sp, 8]
+    bl sys.out_cstr
+    adr x0, s_cm
+    bl sys.out_cstr
+    mov x0, 0
+    ldr x1, [sp]
+    bl out_vreg
+    add sp, sp, 16
+    b .d_ok
+.d_pextrw_c5:
+    // 66 0F C5 / VEX.128.66.0F C5: [v]pextrw r32, xmm, imm8
+    mov x0, x19
+    mov x1, 16
+    mov x2, 2                   // is_xmm_rm=1
+    mov x3, 1
+    bl x86_dis.decode_modrm_str
+    cbz x0, .d_fail
+    stp x1, x2, [sp, -16]!
+    mov x0, x19
+    bl x86_dis.dec_u8
+    cbz x1, .d_pop2_fail
+    str x0, [sp, -16]!
+    cbz x23, .dpwc_nv
+    mov w0, 'v'
+    bl sys.out_push_byte
+.dpwc_nv:
+    adr x0, s_pextrw
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, 4
+    ldr x1, [sp, 16]            // reg
+    mov x2, 1
+    bl x86_dis.gp_name
+    bl sys.out_cstr
+    adr x0, s_cm
+    bl sys.out_cstr
+    ldr x0, [sp, 24]            // rm (xmm)
+    bl sys.out_cstr
+    adr x0, s_cm
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_hex
+    add sp, sp, 16
+    b .d_ok
 .d_mdq_go:
     mov x4, 0
     cbz x23, .dmd_rw
@@ -2804,7 +4309,7 @@ disasm_simd_op:
     b.ne .d_tbl
     cmp x22, 0x14
     b.lt .d_pinsr_chk
-    cmp x22, 0x16
+    cmp x22, 0x17
     b.gt .d_pinsr_chk
     mov x4, 0
     cmp x22, 0x16
@@ -2844,6 +4349,9 @@ disasm_simd_op:
     b.eq .dpx_nm
     adr x0, s_pextrw
     cmp x22, 0x15
+    b.eq .dpx_nm
+    adr x0, s_extractps
+    cmp x22, 0x17
     b.eq .dpx_nm
     adr x0, s_pextrd
     adr x1, s_pextrq
@@ -2959,6 +4467,31 @@ disasm_simd_op:
     and x4, x4, 3
     cmp x4, x21
     b.ne .dt_nx
+    // Skip VEX-only entries when legacy, and NOVEX entries when VEX
+    cbnz x23, .dt_chk_nv
+    tbnz x10, 36, .dt_nx
+    b .dt_chk_w
+.dt_chk_nv:
+    tbnz x10, 30, .dt_nx
+.dt_chk_w:
+    // Disambiguate W=0 vs W=1 for AVX2 variable shifts (map=2, pp=1, op=0x45/0x47)
+    cbz x23, .dt_chk_dup
+    cmp x20, 2
+    b.ne .dt_chk_dup
+    cmp x21, 1
+    b.ne .dt_chk_dup
+    cmp x22, 0x45
+    b.eq .dt_w_cmp
+    cmp x22, 0x47
+    b.ne .dt_chk_dup
+.dt_w_cmp:
+    lsr x4, x24, 37
+    and x4, x4, 1               // vex_w
+    lsr x5, x10, 27
+    and x5, x5, 1               // SF_W
+    cmp x4, x5
+    b.ne .dt_nx
+.dt_chk_dup:
     // Skip movhlps / movlhps duplicates during scan (disambiguated via mod==3 on movlps/movhps)
     adr x5, s_movhlps
     cmp x1, x5
@@ -2967,10 +4500,12 @@ disasm_simd_op:
     cmp x1, x5
     b.eq .dt_nx
     // Check load op or store_op
-    and x4, x10, 255
     mov x11, 0                  // is_store
+    tbnz x10, 37, .dt_chk_st    // SF_STONLY
+    and x4, x10, 255
     cmp x4, x22
     b.eq .dt_hit
+.dt_chk_st:
     lsr x4, x10, 8
     and x4, x4, 255
     cbz x4, .dt_nx
@@ -3005,11 +4540,17 @@ disasm_simd_op:
     // trail = has_imm8 ? 1 : 0
     lsr x3, x10, 24
     and x3, x3, 1
+    // show_sz=1 for VEX SF_HDST memory operands so xmmword/ymmword round-trips
+    mov x2, 2                   // is_xmm_rm=1
+    cbz x23, .dt_m2
+    tbz x10, 28, .dt_m2
+    cbnz x12, .dt_m2
+    mov x2, 3                   // is_xmm_rm=1 | show_sz=1
+.dt_m2:
     stp x1, x10, [sp, -48]!
     stp x11, x12, [sp, 16]
     mov x0, x19
     mov x1, x4
-    mov x2, 2                   // is_xmm_rm=1
     bl x86_dis.decode_modrm_str
     cbz x0, .dt_fail
     stp x1, x2, [sp, 32]        // reg, rm_str
@@ -3127,9 +4668,20 @@ disasm_simd_op:
 // ============================================================================
 // Tables & Strings
 // ============================================================================
-t_pp_pfx: byte 0x00, 0x66, 0xf3, 0xf2
+t_pp_pfx:    byte 0x00, 0x66, 0xf3, 0xf2
+t_msz_bytes: byte 0, 1, 2, 4, 8, 16, 32, 0
 
 s_cm:           byte ", ",0
+s_plus:         byte " + ",0
+s_minus:        byte " - ",0
+s_vpgatherdd:   byte "vpgatherdd",0
+s_vpgatherdq:   byte "vpgatherdq",0
+s_vpgatherqd:   byte "vpgatherqd",0
+s_vpgatherqq:   byte "vpgatherqq",0
+s_vgatherdps:   byte "vgatherdps",0
+s_vgatherdpd:   byte "vgatherdpd",0
+s_vgatherqps:   byte "vgatherqps",0
+s_vgatherqpd:   byte "vgatherqpd",0
 s_mm:           byte "mm",0
 s_vf:           byte "vf",0
 s_add:          byte "add",0
@@ -3152,6 +4704,22 @@ s_vperm2f128:   byte "vperm2f128",0
 s_vinserti128:  byte "vinserti128",0
 s_vextracti128: byte "vextracti128",0
 s_vextractf128: byte "vextractf128",0
+s_vinsertf128:  byte "vinsertf128",0
+s_vbroadcastf128: byte "vbroadcastf128",0
+s_vbroadcasti128: byte "vbroadcasti128",0
+s_vpermpd:      byte "vpermpd",0
+s_vpermps:      byte "vpermps",0
+s_vpermilps:    byte "vpermilps",0
+s_vpermilpd:    byte "vpermilpd",0
+s_vfmaddsub:    byte "vfmaddsub",0
+s_vfmsubadd:    byte "vfmsubadd",0
+s_ldmxcsr:      byte "ldmxcsr",0
+s_stmxcsr:      byte "stmxcsr",0
+s_prefetchnta:  byte "prefetchnta",0
+s_prefetcht0:   byte "prefetcht0",0
+s_prefetcht1:   byte "prefetcht1",0
+s_prefetcht2:   byte "prefetcht2",0
+s_extractps:    byte "extractps",0
 s_cvtsi2ss:     byte "cvtsi2ss",0
 s_cvtsi2sd:     byte "cvtsi2sd",0
 s_cvttss2si:    byte "cvttss2si",0
@@ -3345,17 +4913,86 @@ s_psadbw:    byte "psadbw",0
 s_sha256rnds2: byte "sha256rnds2",0
 s_sha256msg1:  byte "sha256msg1",0
 s_sha256msg2:  byte "sha256msg2",0
+s_movntps:     byte "movntps",0
+s_movntpd:     byte "movntpd",0
+s_movntdq:     byte "movntdq",0
+s_movntdqa:    byte "movntdqa",0
+s_movddup:     byte "movddup",0
+s_movsldup:    byte "movsldup",0
+s_movshdup:    byte "movshdup",0
+s_addsubps:    byte "addsubps",0
+s_addsubpd:    byte "addsubpd",0
+s_pavgb:       byte "pavgb",0
+s_pavgw:       byte "pavgw",0
+s_pmuldq:      byte "pmuldq",0
+s_pmulhrsw:    byte "pmulhrsw",0
+s_pmaddubsw:   byte "pmaddubsw",0
+s_phaddw:      byte "phaddw",0
+s_phaddd:      byte "phaddd",0
+s_phaddsw:     byte "phaddsw",0
+s_phsubw:      byte "phsubw",0
+s_phsubd:      byte "phsubd",0
+s_phsubsw:     byte "phsubsw",0
+s_psignb:      byte "psignb",0
+s_psignw:      byte "psignw",0
+s_psignd:      byte "psignd",0
+s_phminposuw:  byte "phminposuw",0
+s_mpsadbw:     byte "mpsadbw",0
+s_insertps:    byte "insertps",0
+s_pmovsxbw:    byte "pmovsxbw",0
+s_pmovsxbd:    byte "pmovsxbd",0
+s_pmovsxbq:    byte "pmovsxbq",0
+s_pmovsxwd:    byte "pmovsxwd",0
+s_pmovsxwq:    byte "pmovsxwq",0
+s_pmovsxdq:    byte "pmovsxdq",0
+s_pmovzxbw:    byte "pmovzxbw",0
+s_pmovzxbd:    byte "pmovzxbd",0
+s_pmovzxbq:    byte "pmovzxbq",0
+s_pmovzxwd:    byte "pmovzxwd",0
+s_pmovzxwq:    byte "pmovzxwq",0
+s_pmovzxdq:    byte "pmovzxdq",0
+s_pcmpestrm:   byte "pcmpestrm",0
+s_pcmpestri:   byte "pcmpestri",0
+s_pcmpistrm:   byte "pcmpistrm",0
+s_pcmpistri:   byte "pcmpistri",0
+s_pblendd:     byte "pblendd",0
+s_psrlvd:      byte "psrlvd",0
+s_psrlvq:      byte "psrlvq",0
+s_psravd:      byte "psravd",0
+s_psllvd:      byte "psllvd",0
+s_psllvq:      byte "psllvq",0
 
 // Flags helper constants for simd_tbl
-SF_IMM8  = 1 << 24
-SF_2OP   = 1 << 25
-SF_256   = 1 << 26
-SF_W     = 1 << 27
-SF_HDST  = 1 << 28
-SF_HSRC  = 1 << 29
-SF_NOVEX = 1 << 30
+SF_IMM8     = 1 << 24
+SF_2OP      = 1 << 25
+SF_256      = 1 << 26
+SF_W        = 1 << 27
+SF_HDST     = 1 << 28
+SF_HSRC     = 1 << 29
+SF_NOVEX    = 1 << 30
+SF_MEMONLY  = 1 << 31
+SF_REGONLY  = 1 << 32
+SF_MSZ_1    = 1 << 33
+SF_MSZ_2    = 2 << 33
+SF_MSZ_4    = 3 << 33
+SF_MSZ_8    = 4 << 33
+SF_MSZ_16   = 5 << 33
+SF_MSZ_8_32 = 6 << 33
+SF_VEXONLY  = 1 << 36
+SF_STONLY   = 1 << 37
 
 align 8
+gather_tbl:
+    qword s_vpgatherdd, 0x90 | (0<<8)
+    qword s_vpgatherdq, 0x90 | (1<<8)
+    qword s_vpgatherqd, 0x91 | (0<<8)
+    qword s_vpgatherqq, 0x91 | (1<<8)
+    qword s_vgatherdps, 0x92 | (0<<8)
+    qword s_vgatherdpd, 0x92 | (1<<8)
+    qword s_vgatherqps, 0x93 | (0<<8)
+    qword s_vgatherqpd, 0x93 | (1<<8)
+    qword 0, 0
+
 shift_tbl:
     qword s_psllw,  0xf1 | (0x71<<8) | (6<<16)
     qword s_pslld,  0xf2 | (0x72<<8) | (6<<16)
@@ -3377,47 +5014,47 @@ simd_tbl:
     qword s_movupd,    0x10 | (0x11<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
     qword s_movdqa,    0x6f | (0x7f<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256
     qword s_movdqu,    0x6f | (0x7f<<8) | (1<<16) | (2<<20) | SF_2OP | SF_256
-    qword s_movss,     0x10 | (0x11<<8) | (1<<16) | (2<<20) | SF_2OP
-    qword s_movsd,     0x10 | (0x11<<8) | (1<<16) | (3<<20) | SF_2OP
-    qword s_movhlps,   0x12 | (1<<16) | (0<<20)
-    qword s_movlhps,   0x16 | (1<<16) | (0<<20)
-    qword s_movlps,    0x12 | (0x13<<8) | (1<<16) | (0<<20)
-    qword s_movlpd,    0x12 | (0x13<<8) | (1<<16) | (1<<20)
-    qword s_movhps,    0x16 | (0x17<<8) | (1<<16) | (0<<20)
-    qword s_movhpd,    0x16 | (0x17<<8) | (1<<16) | (1<<20)
+    qword s_movss,     0x10 | (0x11<<8) | (1<<16) | (2<<20) | SF_2OP | SF_MSZ_4
+    qword s_movsd,     0x10 | (0x11<<8) | (1<<16) | (3<<20) | SF_2OP | SF_MSZ_8
+    qword s_movhlps,   0x12 | (1<<16) | (0<<20) | SF_REGONLY
+    qword s_movlhps,   0x16 | (1<<16) | (0<<20) | SF_REGONLY
+    qword s_movlps,    0x12 | (0x13<<8) | (1<<16) | (0<<20) | SF_MEMONLY | SF_MSZ_8
+    qword s_movlpd,    0x12 | (0x13<<8) | (1<<16) | (1<<20) | SF_MEMONLY | SF_MSZ_8
+    qword s_movhps,    0x16 | (0x17<<8) | (1<<16) | (0<<20) | SF_MEMONLY | SF_MSZ_8
+    qword s_movhpd,    0x16 | (0x17<<8) | (1<<16) | (1<<20) | SF_MEMONLY | SF_MSZ_8
     // Packed & Scalar FP ALU
     qword s_addps,     0x58 | (1<<16) | (0<<20) | SF_256
     qword s_addpd,     0x58 | (1<<16) | (1<<20) | SF_256
-    qword s_addss,     0x58 | (1<<16) | (2<<20)
-    qword s_addsd,     0x58 | (1<<16) | (3<<20)
+    qword s_addss,     0x58 | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_addsd,     0x58 | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_subps,     0x5c | (1<<16) | (0<<20) | SF_256
     qword s_subpd,     0x5c | (1<<16) | (1<<20) | SF_256
-    qword s_subss,     0x5c | (1<<16) | (2<<20)
-    qword s_subsd,     0x5c | (1<<16) | (3<<20)
+    qword s_subss,     0x5c | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_subsd,     0x5c | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_mulps,     0x59 | (1<<16) | (0<<20) | SF_256
     qword s_mulpd,     0x59 | (1<<16) | (1<<20) | SF_256
-    qword s_mulss,     0x59 | (1<<16) | (2<<20)
-    qword s_mulsd,     0x59 | (1<<16) | (3<<20)
+    qword s_mulss,     0x59 | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_mulsd,     0x59 | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_divps,     0x5e | (1<<16) | (0<<20) | SF_256
     qword s_divpd,     0x5e | (1<<16) | (1<<20) | SF_256
-    qword s_divss,     0x5e | (1<<16) | (2<<20)
-    qword s_divsd,     0x5e | (1<<16) | (3<<20)
+    qword s_divss,     0x5e | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_divsd,     0x5e | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_minps,     0x5d | (1<<16) | (0<<20) | SF_256
     qword s_minpd,     0x5d | (1<<16) | (1<<20) | SF_256
-    qword s_minss,     0x5d | (1<<16) | (2<<20)
-    qword s_minsd,     0x5d | (1<<16) | (3<<20)
+    qword s_minss,     0x5d | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_minsd,     0x5d | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_maxps,     0x5f | (1<<16) | (0<<20) | SF_256
     qword s_maxpd,     0x5f | (1<<16) | (1<<20) | SF_256
-    qword s_maxss,     0x5f | (1<<16) | (2<<20)
-    qword s_maxsd,     0x5f | (1<<16) | (3<<20)
+    qword s_maxss,     0x5f | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_maxsd,     0x5f | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_sqrtps,    0x51 | (1<<16) | (0<<20) | SF_2OP | SF_256
     qword s_sqrtpd,    0x51 | (1<<16) | (1<<20) | SF_2OP | SF_256
-    qword s_sqrtss,    0x51 | (1<<16) | (2<<20)
-    qword s_sqrtsd,    0x51 | (1<<16) | (3<<20)
+    qword s_sqrtss,    0x51 | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_sqrtsd,    0x51 | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_rsqrtps,   0x52 | (1<<16) | (0<<20) | SF_2OP | SF_256
-    qword s_rsqrtss,   0x52 | (1<<16) | (2<<20)
+    qword s_rsqrtss,   0x52 | (1<<16) | (2<<20) | SF_MSZ_4
     qword s_rcpps,     0x53 | (1<<16) | (0<<20) | SF_2OP | SF_256
-    qword s_rcpss,     0x53 | (1<<16) | (2<<20)
+    qword s_rcpss,     0x53 | (1<<16) | (2<<20) | SF_MSZ_4
     qword s_andps,     0x54 | (1<<16) | (0<<20) | SF_256
     qword s_andpd,     0x54 | (1<<16) | (1<<20) | SF_256
     qword s_andnps,    0x55 | (1<<16) | (0<<20) | SF_256
@@ -3426,14 +5063,14 @@ simd_tbl:
     qword s_orpd,      0x56 | (1<<16) | (1<<20) | SF_256
     qword s_xorps,     0x57 | (1<<16) | (0<<20) | SF_256
     qword s_xorpd,     0x57 | (1<<16) | (1<<20) | SF_256
-    qword s_ucomiss,   0x2e | (1<<16) | (0<<20) | SF_2OP
-    qword s_ucomisd,   0x2e | (1<<16) | (1<<20) | SF_2OP
-    qword s_comiss,    0x2f | (1<<16) | (0<<20) | SF_2OP
-    qword s_comisd,    0x2f | (1<<16) | (1<<20) | SF_2OP
+    qword s_ucomiss,   0x2e | (1<<16) | (0<<20) | SF_2OP | SF_MSZ_4
+    qword s_ucomisd,   0x2e | (1<<16) | (1<<20) | SF_2OP | SF_MSZ_8
+    qword s_comiss,    0x2f | (1<<16) | (0<<20) | SF_2OP | SF_MSZ_4
+    qword s_comisd,    0x2f | (1<<16) | (1<<20) | SF_2OP | SF_MSZ_8
     qword s_cmpps,     0xc2 | (1<<16) | (0<<20) | SF_IMM8 | SF_256
     qword s_cmppd,     0xc2 | (1<<16) | (1<<20) | SF_IMM8 | SF_256
-    qword s_cmpss,     0xc2 | (1<<16) | (2<<20) | SF_IMM8
-    qword s_cmpsd,     0xc2 | (1<<16) | (3<<20) | SF_IMM8
+    qword s_cmpss,     0xc2 | (1<<16) | (2<<20) | SF_IMM8 | SF_MSZ_4
+    qword s_cmpsd,     0xc2 | (1<<16) | (3<<20) | SF_IMM8 | SF_MSZ_8
     qword s_shufps,    0xc6 | (1<<16) | (0<<20) | SF_IMM8 | SF_256
     qword s_shufpd,    0xc6 | (1<<16) | (1<<20) | SF_IMM8 | SF_256
     qword s_unpcklps,  0x14 | (1<<16) | (0<<20) | SF_256
@@ -3446,15 +5083,15 @@ simd_tbl:
     qword s_hsubpd,    0x7d | (1<<16) | (1<<20) | SF_256
     qword s_roundps,   0x08 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
     qword s_roundpd,   0x09 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP | SF_256
-    qword s_roundss,   0x0a | (3<<16) | (1<<20) | SF_IMM8
-    qword s_roundsd,   0x0b | (3<<16) | (1<<20) | SF_IMM8
+    qword s_roundss,   0x0a | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_4
+    qword s_roundsd,   0x0b | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_8
     qword s_blendps,   0x0c | (3<<16) | (1<<20) | SF_IMM8 | SF_256
     qword s_blendpd,   0x0d | (3<<16) | (1<<20) | SF_IMM8 | SF_256
     qword s_dpps,      0x40 | (3<<16) | (1<<20) | SF_IMM8 | SF_256
     qword s_dppd,      0x41 | (3<<16) | (1<<20) | SF_IMM8
     // Conversions
-    qword s_cvtss2sd,  0x5a | (1<<16) | (2<<20)
-    qword s_cvtsd2ss,  0x5a | (1<<16) | (3<<20)
+    qword s_cvtss2sd,  0x5a | (1<<16) | (2<<20) | SF_MSZ_4
+    qword s_cvtsd2ss,  0x5a | (1<<16) | (3<<20) | SF_MSZ_8
     qword s_cvtps2pd,  0x5a | (1<<16) | (0<<20) | SF_2OP | SF_256 | SF_HSRC
     qword s_cvtpd2ps,  0x5a | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_HDST
     qword s_cvtdq2ps,  0x5b | (1<<16) | (0<<20) | SF_2OP | SF_256
@@ -3536,4 +5173,56 @@ simd_tbl:
     qword s_sha256rnds2, 0xcb | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
     qword s_sha256msg1,  0xcc | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
     qword s_sha256msg2,  0xcd | (2<<16) | (0<<20) | SF_2OP | SF_NOVEX
+    // Non-temporal stores & loads
+    qword s_movntps,    (0x2b<<8) | (1<<16) | (0<<20) | SF_2OP | SF_256 | SF_STONLY
+    qword s_movntpd,    (0x2b<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_STONLY
+    qword s_movntdq,    (0xe7<<8) | (1<<16) | (1<<20) | SF_2OP | SF_256 | SF_STONLY
+    qword s_movntdqa,   0x2a | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_MEMONLY
+    // SSE3 FP
+    qword s_movddup,    0x12 | (1<<16) | (3<<20) | SF_2OP | SF_256 | SF_MSZ_8_32
+    qword s_movsldup,   0x12 | (1<<16) | (2<<20) | SF_2OP | SF_256
+    qword s_movshdup,   0x16 | (1<<16) | (2<<20) | SF_2OP | SF_256
+    qword s_addsubps,   0xd0 | (1<<16) | (3<<20) | SF_256
+    qword s_addsubpd,   0xd0 | (1<<16) | (1<<20) | SF_256
+    // SSE2 / SSSE3 / SSE4.1 / SSE4.2 integer & misc
+    qword s_pavgb,      0xe0 | (1<<16) | (1<<20) | SF_256
+    qword s_pavgw,      0xe3 | (1<<16) | (1<<20) | SF_256
+    qword s_pmuldq,     0x28 | (2<<16) | (1<<20) | SF_256
+    qword s_pmulhrsw,   0x0b | (2<<16) | (1<<20) | SF_256
+    qword s_pmaddubsw,  0x04 | (2<<16) | (1<<20) | SF_256
+    qword s_phaddw,     0x01 | (2<<16) | (1<<20) | SF_256
+    qword s_phaddd,     0x02 | (2<<16) | (1<<20) | SF_256
+    qword s_phaddsw,    0x03 | (2<<16) | (1<<20) | SF_256
+    qword s_phsubw,     0x05 | (2<<16) | (1<<20) | SF_256
+    qword s_phsubd,     0x06 | (2<<16) | (1<<20) | SF_256
+    qword s_phsubsw,    0x07 | (2<<16) | (1<<20) | SF_256
+    qword s_psignb,     0x08 | (2<<16) | (1<<20) | SF_256
+    qword s_psignw,     0x09 | (2<<16) | (1<<20) | SF_256
+    qword s_psignd,     0x0a | (2<<16) | (1<<20) | SF_256
+    qword s_phminposuw, 0x41 | (2<<16) | (1<<20) | SF_2OP
+    qword s_mpsadbw,    0x42 | (3<<16) | (1<<20) | SF_IMM8 | SF_256
+    qword s_insertps,   0x21 | (3<<16) | (1<<20) | SF_IMM8 | SF_MSZ_4
+    qword s_pmovsxbw,   0x20 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+    qword s_pmovsxbd,   0x21 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+    qword s_pmovsxbq,   0x22 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_2
+    qword s_pmovsxwd,   0x23 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+    qword s_pmovsxwq,   0x24 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+    qword s_pmovsxdq,   0x25 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+    qword s_pmovzxbw,   0x30 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+    qword s_pmovzxbd,   0x31 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+    qword s_pmovzxbq,   0x32 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_2
+    qword s_pmovzxwd,   0x33 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+    qword s_pmovzxwq,   0x34 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC | SF_MSZ_4
+    qword s_pmovzxdq,   0x35 | (2<<16) | (1<<20) | SF_2OP | SF_256 | SF_HSRC
+    qword s_pcmpestrm,  0x60 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+    qword s_pcmpestri,  0x61 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+    qword s_pcmpistrm,  0x62 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+    qword s_pcmpistri,  0x63 | (3<<16) | (1<<20) | SF_IMM8 | SF_2OP
+    // AVX2 VEX-only
+    qword s_pblendd,    0x02 | (3<<16) | (1<<20) | SF_IMM8 | SF_256 | SF_VEXONLY
+    qword s_psrlvd,     0x45 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
+    qword s_psrlvq,     0x45 | (2<<16) | (1<<20) | SF_256 | SF_W | SF_VEXONLY
+    qword s_psravd,     0x46 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
+    qword s_psllvd,     0x47 | (2<<16) | (1<<20) | SF_256 | SF_VEXONLY
+    qword s_psllvq,     0x47 | (2<<16) | (1<<20) | SF_256 | SF_W | SF_VEXONLY
     qword 0, 0

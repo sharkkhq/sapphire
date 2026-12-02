@@ -1439,10 +1439,15 @@ build_cand:
 .chk_seg:
     lsr x7, x6, 16
     and x7, x7, 255
-    cbz x7, .chk_66
+    cbz x7, .chk_67
     sub x7, x7, 1
     adr x8, .seg_bytes
     ldrb w8, [x8, x7]
+    strb w8, [x21, x9]
+    add x9, x9, 1
+.chk_67:
+    tbz x6, 4, .chk_66
+    mov w8, 0x67
     strb w8, [x21, x9]
     add x9, x9, 1
 .chk_66:
@@ -1453,13 +1458,8 @@ build_cand:
 .chk_mpfx:
     lsr x7, x6, 8
     and x7, x7, 255
-    cbz x7, .chk_67
+    cbz x7, .chk_rex
     strb w7, [x21, x9]
-    add x9, x9, 1
-.chk_67:
-    tbz x6, 4, .chk_rex
-    mov w8, 0x67
-    strb w8, [x21, x9]
     add x9, x9, 1
 .chk_rex:
     cbz x5, .emit_op
