@@ -126,4 +126,7 @@ bash "$SCRIPT_DIR/test_wp16_x86_enc.sh"
 echo "=== 17. WP12 Strict contract verification (31/31 frames on aapcs64 & sysv_x64) ==="
 bash "$SCRIPT_DIR/test_wp12_contracts.sh"
 
+echo "=== 18. WP20b Strict contract verification (39/39 advise_contracts on aapcs64 & sysv_x64) ==="
+bash "$SCRIPT_DIR/test_wp20b_advise_contracts.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
