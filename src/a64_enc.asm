@@ -812,23 +812,31 @@ parse_prfop:
 .pf_3:  byte "pldl2strm", 0
 .pf_4:  byte "pldl3keep", 0
 .pf_5:  byte "pldl3strm", 0
+.pf_6:  byte "pldslckeep", 0
+.pf_7:  byte "pldslcstrm", 0
 .pf_8:  byte "plil1keep", 0
 .pf_9:  byte "plil1strm", 0
 .pf_10: byte "plil2keep", 0
 .pf_11: byte "plil2strm", 0
 .pf_12: byte "plil3keep", 0
 .pf_13: byte "plil3strm", 0
+.pf_14: byte "plislckeep", 0
+.pf_15: byte "plislcstrm", 0
 .pf_16: byte "pstl1keep", 0
 .pf_17: byte "pstl1strm", 0
 .pf_18: byte "pstl2keep", 0
 .pf_19: byte "pstl2strm", 0
 .pf_20: byte "pstl3keep", 0
 .pf_21: byte "pstl3strm", 0
+.pf_22: byte "pstslckeep", 0
+.pf_23: byte "pstslcstrm", 0
+.pf_24: byte "ir", 0
 align 8
 .prf_tbl:
-    qword .pf_0, 0, .pf_1, 1, .pf_2, 2, .pf_3, 3, .pf_4, 4, .pf_5, 5
-    qword .pf_8, 8, .pf_9, 9, .pf_10, 10, .pf_11, 11, .pf_12, 12, .pf_13, 13
-    qword .pf_16, 16, .pf_17, 17, .pf_18, 18, .pf_19, 19, .pf_20, 20, .pf_21, 21
+    qword .pf_0, 0, .pf_1, 1, .pf_2, 2, .pf_3, 3, .pf_4, 4, .pf_5, 5, .pf_6, 6, .pf_7, 7
+    qword .pf_8, 8, .pf_9, 9, .pf_10, 10, .pf_11, 11, .pf_12, 12, .pf_13, 13, .pf_14, 14, .pf_15, 15
+    qword .pf_16, 16, .pf_17, 17, .pf_18, 18, .pf_19, 19, .pf_20, 20, .pf_21, 21, .pf_22, 22, .pf_23, 23
+    qword .pf_24, 24
     qword 0, 0
 
 align 4
@@ -855,6 +863,124 @@ parse_creg:
     ldr x19, [sp, 16]
     ldp x29, x30, [sp], 32
     ret
+
+align 4
+// parse_lse_mnem(x0=mnem) -> x0=kind(0=none,1=cas,2=casp,3=ldop,4=stop,5=swp),
+//                            x1=opc(0..7), x2=A(0/1), x3=R(0/1), x4=sz(0=b,1=h,9=reg)
+parse_lse_mnem:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // mnem
+    adr x20, .lse_pfx_tbl
+.lp:
+    ldr x1, [x20]
+    cbz x1, .none
+    // Check prefix match (exact lowercase)
+    mov x0, x19
+    mov x2, x1
+.cmp_lp:
+    ldrb w3, [x2]
+    cbz w3, .pfx_hit
+    ldrb w4, [x0]
+    cmp w3, w4
+    b.ne .next
+    add x0, x0, 1
+    add x2, x2, 1
+    b .cmp_lp
+.next:
+    add x20, x20, 24
+    b .lp
+.pfx_hit:
+    // x0 = suffix ptr, [x20+8] = kind, [x20+16] = opc
+    ldr x21, [x20, 8]           // kind
+    ldr x22, [x20, 16]          // opc
+    mov x2, 0                   // A
+    mov x3, 0                   // R
+    mov x4, 9                   // sz
+    // Optional 'a' (not allowed on st<op> kind==4)
+    cmp x21, 4
+    b.eq .chk_l
+    ldrb w5, [x0]
+    cmp w5, 'a'
+    b.ne .chk_l
+    mov x2, 1
+    add x0, x0, 1
+.chk_l:
+    ldrb w5, [x0]
+    cmp w5, 'l'
+    b.ne .chk_bh
+    mov x3, 1
+    add x0, x0, 1
+.chk_bh:
+    cmp x21, 2                  // casp has no b/h suffix
+    b.eq .chk_end
+    ldrb w5, [x0]
+    cmp w5, 'b'
+    b.ne .chk_h
+    mov x4, 0
+    add x0, x0, 1
+    b .chk_end
+.chk_h:
+    cmp w5, 'h'
+    b.ne .chk_end
+    mov x4, 1
+    add x0, x0, 1
+.chk_end:
+    ldrb w5, [x0]
+    cbnz w5, .none
+    mov x0, x21
+    mov x1, x22
+    b .ret
+.none:
+    mov x0, 0
+.ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+.lp_casp:   byte "casp", 0
+.lp_cas:    byte "cas", 0
+.lp_swp:    byte "swp", 0
+.lp_ldadd:  byte "ldadd", 0
+.lp_ldclr:  byte "ldclr", 0
+.lp_ldeor:  byte "ldeor", 0
+.lp_ldset:  byte "ldset", 0
+.lp_ldsmax: byte "ldsmax", 0
+.lp_ldsmin: byte "ldsmin", 0
+.lp_ldumax: byte "ldumax", 0
+.lp_ldumin: byte "ldumin", 0
+.lp_stadd:  byte "stadd", 0
+.lp_stclr:  byte "stclr", 0
+.lp_steor:  byte "steor", 0
+.lp_stset:  byte "stset", 0
+.lp_stsmax: byte "stsmax", 0
+.lp_stsmin: byte "stsmin", 0
+.lp_stumax: byte "stumax", 0
+.lp_stumin: byte "stumin", 0
+align 8
+.lse_pfx_tbl:
+    qword .lp_casp,   2, 0
+    qword .lp_cas,    1, 0
+    qword .lp_swp,    5, 0
+    qword .lp_ldadd,  3, 0
+    qword .lp_ldclr,  3, 1
+    qword .lp_ldeor,  3, 2
+    qword .lp_ldset,  3, 3
+    qword .lp_ldsmax, 3, 4
+    qword .lp_ldsmin, 3, 5
+    qword .lp_ldumax, 3, 6
+    qword .lp_ldumin, 3, 7
+    qword .lp_stadd,  4, 0
+    qword .lp_stclr,  4, 1
+    qword .lp_steor,  4, 2
+    qword .lp_stset,  4, 3
+    qword .lp_stsmax, 4, 4
+    qword .lp_stsmin, 4, 5
+    qword .lp_stumax, 4, 6
+    qword .lp_stumin, 4, 7
+    qword 0, 0, 0
 
 align 4
 // ---- Bitmask Immediate Encoder & Decoder ----
@@ -3025,7 +3151,25 @@ encode_stmt:
     mov x0, x20
     adr x1, .k_ret
     bl sys.streq
-    cbz x0, .not_br1
+    cbnz x0, .do_ret_r
+    // 1-op PAuth: braaz/brabz/blraaz/blrabz/paciza..autdzb/xpaci/xpacd
+    adr x26, .pauth1_tbl
+.pa1_lp:
+    ldr x1, [x26]
+    cbz x1, .not_br1
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .pa1_hit
+    add x26, x26, 24
+    b .pa1_lp
+.pa1_hit:
+    ldr x0, [x26, 8]            // base_word
+    ldr x1, [x26, 16]           // reg_shift (0 or 5)
+    ldr x2, [x22, AO_B]
+    lsl x2, x2, x1
+    orr x0, x0, x2
+    b .emit_w
+.do_ret_r:
     movz x0, 0xd65f, lsl 16
     b .em_rbr
 .do_br:  movz x0, 0xd61f, lsl 16
@@ -3261,7 +3405,33 @@ encode_stmt:
     b.ne .unsup
     ldr x0, [x22, AO_A]
     bl is_zr_gp
+    cbnz x0, .mov_imm_zr
+    ldr x0, [x22, AO_A]
+    bl is_sp_gp
     cbz x0, .unsup
+    // mov sp/wsp, #bitmask -> orr sp/wsp, xzr/wzr, #bitmask
+    ldr x0, [x22, AO_A]
+    bl is_r64
+    mov x26, x0                 // sf
+    ldr x0, [x23, AO_E]
+    bl expr.eval
+    cbz x3, .done
+    mov x1, 32
+    mov x2, 64
+    cmp x26, 0
+    csel x1, x1, x2, eq
+    bl encode_bitmask
+    cbz x0, .unsup
+    lsl x0, x26, 31
+    movz x4, 0x3200, lsl 16     // opc=1 (orr)
+    orr x0, x0, x4
+    orr x0, x0, x1, lsl 22      // N
+    orr x0, x0, x2, lsl 16      // immr
+    orr x0, x0, x3, lsl 10      // imms
+    orr x0, x0, 31 << 5         // Rn = xzr/wzr
+    orr x0, x0, 31              // Rd = sp/wsp
+    b .emit_w
+.mov_imm_zr:
     ldr x0, [x22, AO_A]
     bl is_r64
     mov x26, x0                 // sf
@@ -4083,7 +4253,147 @@ encode_stmt:
     adr x1, .k_umnegl
     bl sys.streq
     cbnz x0, .dm_umnegl
-    b .not_3op
+    // bfc Rd, #lsb, #width (3 ops: REG, IMM, IMM)
+    mov x0, x20
+    adr x1, .k_bfc
+    bl sys.streq
+    cbnz x0, .do_bfc
+    // pacga Xd, Xn, Xm|sp (3 ops: REG, REG, REG)
+    mov x0, x20
+    adr x1, .k_pacga
+    bl sys.streq
+    cbnz x0, .do_pacga
+    // crc32[c]{b,h,w,x} (3 ops: REG, REG, REG)
+    adr x26, .crc_tbl
+.crc_lp:
+    ldr x1, [x26]
+    cbz x1, .not_3op
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .crc_hit
+    add x26, x26, 16
+    b .crc_lp
+.crc_hit:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_W
+    b.ne .unsup
+    ldr x4, [x23, AO_A]
+    cmp x4, RCLS_W
+    b.ne .unsup
+    ldr x27, [x26, 8]           // base_word (includes sf<<31, C<<12, sz<<10)
+    tst x27, 1 << 31
+    b.ne .crc_rm_x
+    ldr x4, [x24, AO_A]
+    cmp x4, RCLS_W
+    b.ne .unsup
+    b .crc_em
+.crc_rm_x:
+    ldr x4, [x24, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+.crc_em:
+    mov x0, x27
+    ldr x2, [x24, AO_B]
+    orr x0, x0, x2, lsl 16
+    ldr x2, [x23, AO_B]
+    orr x0, x0, x2, lsl 5
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2
+    b .emit_w
+.do_pacga:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x4, [x23, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x4, [x24, AO_A]
+    cmp x4, RCLS_X
+    b.eq .pacga_ok
+    cmp x4, RCLS_SP
+    b.ne .unsup
+.pacga_ok:
+    movz x0, 0x3000
+    movk x0, 0x9ac0, lsl 16
+    ldr x2, [x24, AO_B]
+    orr x0, x0, x2, lsl 16
+    ldr x2, [x23, AO_B]
+    orr x0, x0, x2, lsl 5
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2
+    b .emit_w
+.do_bfc:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_IMM
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_IMM
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.eq .bfc_w_ok
+    cmp x4, RCLS_W
+    b.ne .unsup
+.bfc_w_ok:
+    mov x0, x4
+    bl is_r64
+    mov x27, x0                 // sf
+    ldr x0, [x23, AO_E]
+    bl expr.eval
+    cbz x3, .done
+    mov x9, x0                  // lsb
+    str x9, [sp, -16]!
+    ldr x0, [x24, AO_E]
+    bl expr.eval
+    ldr x9, [sp], 16
+    cbz x3, .done
+    mov x10, x0                 // width
+    mov x11, 32
+    cbz x27, .bfc_chk
+    mov x11, 64
+.bfc_chk:
+    cmp x9, 0
+    b.lt .unsup
+    cmp x10, 1
+    b.lt .unsup
+    add x12, x9, x10
+    cmp x12, x11
+    b.gt .unsup
+    sub x13, x11, x9
+    udiv x14, x13, x11
+    msub x9, x14, x11, x13      // immr = (w - lsb) % w
+    sub x10, x10, 1             // imms = width - 1
+    lsl x0, x27, 31
+    movz x1, 0x3300, lsl 16     // opc=1 (bfm)
+    orr x0, x0, x1
+    orr x0, x0, x27, lsl 22
+    orr x0, x0, x9, lsl 16
+    orr x0, x0, x10, lsl 10
+    orr x0, x0, 31 << 5
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2
+    b .emit_w
 .dm_smull:  mov x26, 0
     mov x27, 0
     b .mull_em
@@ -4366,7 +4676,38 @@ encode_stmt:
     adr x1, .k_uxth
     bl sys.streq
     cbnz x0, .ext_uh
-    b .not_1src
+    // 2-op PAuth: pacia..autdb (Xd, Xn|sp) & braa/brab/blraa/blrab (Xn, Xm|sp)
+    adr x26, .pauth2_tbl
+.pa2_lp:
+    ldr x1, [x26]
+    cbz x1, .not_1src
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .pa2_hit
+    add x26, x26, 24
+    b .pa2_lp
+.pa2_hit:
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x4, [x23, AO_A]
+    cmp x4, RCLS_X
+    b.eq .pa2_ok
+    cmp x4, RCLS_SP
+    b.ne .unsup
+.pa2_ok:
+    ldr x0, [x26, 8]            // base_word
+    ldr x4, [x26, 16]           // flags: 0=op0->Rd(0),op1->Rn(5); 1=op0->Rn(5),op1->Rm(0)
+    ldr x1, [x22, AO_B]
+    ldr x2, [x23, AO_B]
+    cbnz x4, .pa2_br
+    orr x0, x0, x2, lsl 5
+    orr x0, x0, x1
+    b .emit_w
+.pa2_br:
+    orr x0, x0, x1, lsl 5
+    orr x0, x0, x2
+    b .emit_w
 .o1_0: mov x26, 0
     b .o1_go
 .o1_1: mov x26, 1
@@ -4895,6 +5236,91 @@ encode_stmt:
     b .emit_w
 
 .not_pair:
+    // LSE CASP (5 ops: Rs, Rs+1, Rt, Rt+1, [Rn])
+    cmp x21, 5
+    b.ne .not_casp
+    mov x0, x19
+    mov x1, 4
+    bl op_ptr
+    mov x15, x0                 // mem op4
+    ldr x4, [x15, AO_KIND]
+    cmp x4, AOP_MEM
+    b.ne .unsup
+    ldr x4, [x15, AO_A]
+    cbnz x4, .unsup
+    ldr x4, [x15, AO_E]
+    cbnz x4, .unsup
+    mov x0, x20
+    str x15, [sp, -16]!
+    bl parse_lse_mnem
+    ldr x15, [sp], 16
+    cmp x0, 2                   // kind==2 (casp)
+    b.ne .unsup
+    // x2=L(acq), x3=o0(rel)
+    mov x26, x2
+    mov x27, x3
+    // Validate 4 regs: all X or all W; Rs even & Rs2==Rs+1; Rt even & Rt2==Rt+1
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x25, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    ldr x5, [x24, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    ldr x5, [x25, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    cmp x4, RCLS_X
+    b.eq .casp_cls_ok
+    cmp x4, RCLS_W
+    b.ne .unsup
+.casp_cls_ok:
+    ldr x6, [x22, AO_B]         // Rs
+    ldr x7, [x23, AO_B]         // Rs+1
+    tst x6, 1
+    b.ne .unsup
+    add x8, x6, 1
+    cmp x7, x8
+    b.ne .unsup
+    ldr x8, [x24, AO_B]         // Rt
+    ldr x9, [x25, AO_B]         // Rt+1
+    tst x8, 1
+    b.ne .unsup
+    add x10, x8, 1
+    cmp x9, x10
+    b.ne .unsup
+    mov x0, x4
+    stp x6, x8, [sp, -32]!
+    str x15, [sp, 16]
+    bl is_r64
+    mov x9, x0                  // sz = 0(W) or 1(X)
+    ldr x15, [sp, 16]
+    ldp x6, x8, [sp], 32
+    lsl x0, x9, 30
+    movz x1, 0x7c00
+    movk x1, 0x0820, lsl 16
+    orr x0, x0, x1
+    orr x0, x0, x26, lsl 22
+    orr x0, x0, x6, lsl 16
+    orr x0, x0, x27, lsl 15
+    ldr x2, [x15, AO_B]
+    orr x0, x0, x2, lsl 5
+    orr x0, x0, x8
+    b .emit_w
+
+.not_casp:
     // Exclusive store pair: stxp / stlxp Ws, Rt, Rt2, [Rn] (4 ops)
     cmp x21, 4
     b.ne .not_stxp
@@ -5010,7 +5436,88 @@ encode_stmt:
     adr x1, .k_stlxrh
     bl sys.streq
     cbnz x0, .ex_stlxrh
-    b .not_stxr
+    // LSE 3-op: cas* / ld<op>* / swp* Rs, Rt, [Rn]
+    mov x0, x20
+    bl parse_lse_mnem
+    cbz x0, .not_stxr
+    cmp x0, 1
+    b.eq .lse3_go
+    cmp x0, 3
+    b.eq .lse3_go
+    cmp x0, 5
+    b.ne .not_stxr
+.lse3_go:
+    // x0=kind(1=cas,3=ldop,5=swp), x1=opc, x2=A, x3=R, x4=fixed_sz(0,1,9)
+    mov x9, x0
+    mov x10, x1
+    mov x26, x2
+    mov x27, x3
+    mov x11, x4
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x24, AO_A]
+    cbnz x4, .unsup
+    ldr x4, [x24, AO_E]
+    cbnz x4, .unsup
+    ldr x4, [x22, AO_A]
+    ldr x5, [x23, AO_A]
+    cmp x4, x5
+    b.ne .unsup
+    cmp x11, 9
+    b.ne .lse3_bh
+    cmp x4, RCLS_X
+    b.eq .lse3_szx
+    cmp x4, RCLS_W
+    b.ne .unsup
+    mov x11, 2
+    b .lse3_enc
+.lse3_szx:
+    mov x11, 3
+    b .lse3_enc
+.lse3_bh:
+    cmp x4, RCLS_W
+    b.ne .unsup
+.lse3_enc:
+    cmp x9, 1
+    b.eq .lse3_cas
+    // ld<op> (kind==3) or swp (kind==5)
+    lsl x0, x11, 30
+    movz x1, 0x3820, lsl 16
+    orr x0, x0, x1
+    orr x0, x0, x26, lsl 23
+    orr x0, x0, x27, lsl 22
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2, lsl 16
+    cmp x9, 5
+    b.eq .lse3_swp
+    orr x0, x0, x10, lsl 12
+    b .lse3_tail
+.lse3_swp:
+    orr x0, x0, 1 << 15
+.lse3_tail:
+    ldr x2, [x24, AO_B]
+    orr x0, x0, x2, lsl 5
+    ldr x2, [x23, AO_B]
+    orr x0, x0, x2
+    b .emit_w
+.lse3_cas:
+    lsl x0, x11, 30
+    movz x1, 0x7c00
+    movk x1, 0x08a0, lsl 16
+    orr x0, x0, x1
+    orr x0, x0, x26, lsl 22
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2, lsl 16
+    orr x0, x0, x27, lsl 15
+    ldr x2, [x24, AO_B]
+    orr x0, x0, x2, lsl 5
+    ldr x2, [x23, AO_B]
+    orr x0, x0, x2
+    b .emit_w
 .ex_ldxp:  mov x26, 0
     b .ldxp_go
 .ex_ldaxp: mov x26, 1
@@ -5293,7 +5800,162 @@ encode_stmt:
     adr x1, .k_stlrh
     bl sys.streq
     cbnz x0, .ex_stlrh
+    // LDAPR / LDAPRB / LDAPRH (FEAT_LRCPC)
+    mov x0, x20
+    adr x1, .k_ldapr
+    bl sys.streq
+    cbnz x0, .do_ldapr
+    mov x0, x20
+    adr x1, .k_ldaprb
+    bl sys.streq
+    cbnz x0, .do_ldaprb
+    mov x0, x20
+    adr x1, .k_ldaprh
+    bl sys.streq
+    cbnz x0, .do_ldaprh
+    // LDRAA / LDRAB (FEAT_PAuth)
+    mov x0, x20
+    adr x1, .k_ldraa
+    bl sys.streq
+    cbnz x0, .do_ldraa
+    mov x0, x20
+    adr x1, .k_ldrab
+    bl sys.streq
+    cbnz x0, .do_ldrab
+    // LSE 2-op: st<op>[l][b|h] Rs, [Rn]
+    mov x0, x20
+    bl parse_lse_mnem
+    cmp x0, 4
+    b.eq .lse2_stop
     b .chk_single_ls
+.do_ldapr:  mov x10, 9
+    b .ldapr_go
+.do_ldaprb: mov x10, 0
+    b .ldapr_go
+.do_ldaprh: mov x10, 1
+.ldapr_go:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_A]
+    cbnz x4, .unsup
+    ldr x4, [x23, AO_E]
+    cbnz x4, .unsup
+    ldr x4, [x22, AO_A]
+    cmp x10, 9
+    b.ne .ldapr_bh
+    cmp x4, RCLS_X
+    b.eq .ldapr_szx
+    cmp x4, RCLS_W
+    b.ne .unsup
+    mov x10, 2
+    b .ldapr_em
+.ldapr_szx:
+    mov x10, 3
+    b .ldapr_em
+.ldapr_bh:
+    cmp x4, RCLS_W
+    b.ne .unsup
+.ldapr_em:
+    lsl x0, x10, 30
+    movz x1, 0xc000
+    movk x1, 0x38bf, lsl 16
+    orr x0, x0, x1
+    ldr x2, [x23, AO_B]
+    orr x0, x0, x2, lsl 5
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2
+    b .emit_w
+.do_ldraa: mov x26, 0
+    b .ldra_go
+.do_ldrab: mov x26, 1
+.ldra_go:
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x22, AO_A]
+    cmp x4, RCLS_X
+    b.ne .unsup
+    ldr x13, [x23, AO_A]        // mem_mode: AMEM_OFF(0) or AMEM_PRE(1)
+    cmp x13, AMEM_PRE
+    b.hi .unsup
+    mov x16, 0
+    ldr x0, [x23, AO_E]
+    cbz x0, .ldra_got_off
+    str x13, [sp, -16]!
+    bl expr.eval
+    ldr x13, [sp], 16
+    cbz x3, .done
+    mov x16, x0
+.ldra_got_off:
+    tst x16, 7
+    b.ne .unsup                 // must be 8-byte aligned
+    asr x16, x16, 3             // simm10: -512..511
+    cmn x16, 512
+    b.lt .unsup
+    cmp x16, 511
+    b.gt .unsup
+    // Unpredictable check: writeback (AMEM_PRE) with Rt == Rn && Rn != 31
+    ldr x14, [x23, AO_B]
+    ldr x15, [x22, AO_B]
+    cbz x13, .ldra_em
+    cmp x14, 31
+    b.eq .ldra_em
+    cmp x15, x14
+    b.eq .unsup
+.ldra_em:
+    // 0xf8200400 | (M<<23) | (S<<22) | (imm9<<12) | (W<<11) | (Rn<<5) | Rt
+    movz x0, 0x0400
+    movk x0, 0xf820, lsl 16
+    orr x0, x0, x26, lsl 23
+    lsr x4, x16, 9
+    and x4, x4, 1               // S bit
+    orr x0, x0, x4, lsl 22
+    and x5, x16, 0x1ff          // imm9
+    orr x0, x0, x5, lsl 12
+    orr x0, x0, x13, lsl 11     // W bit (AMEM_PRE == 1)
+    orr x0, x0, x14, lsl 5
+    orr x0, x0, x15
+    b .emit_w
+.lse2_stop:
+    // x1=opc, x3=R, x4=fixed_sz(0,1,9)
+    mov x10, x1
+    mov x27, x3
+    mov x11, x4
+    ldr x4, [x22, AO_KIND]
+    cmp x4, AOP_REG
+    b.ne .unsup
+    ldr x4, [x23, AO_A]
+    cbnz x4, .unsup
+    ldr x4, [x23, AO_E]
+    cbnz x4, .unsup
+    ldr x4, [x22, AO_A]
+    cmp x11, 9
+    b.ne .lse2_bh
+    cmp x4, RCLS_X
+    b.eq .lse2_szx
+    cmp x4, RCLS_W
+    b.ne .unsup
+    mov x11, 2
+    b .lse2_em
+.lse2_szx:
+    mov x11, 3
+    b .lse2_em
+.lse2_bh:
+    cmp x4, RCLS_W
+    b.ne .unsup
+.lse2_em:
+    lsl x0, x11, 30
+    movz x1, 0x3820, lsl 16
+    orr x0, x0, x1
+    orr x0, x0, x27, lsl 22
+    ldr x2, [x22, AO_B]
+    orr x0, x0, x2, lsl 16
+    orr x0, x0, x10, lsl 12
+    ldr x2, [x23, AO_B]
+    orr x0, x0, x2, lsl 5
+    orr x0, x0, 31              // Rt = xzr/wzr
+    b .emit_w
 .ex_ldxr:   mov x26, 0
     mov x27, 1
     mov x9, 0
@@ -5667,6 +6329,8 @@ encode_stmt:
 .k_eret:    byte "eret", 0
 .k_isb:     byte "isb", 0
 .k_clrex:   byte "clrex", 0
+.k_ssbb:    byte "ssbb", 0
+.k_pssbb:   byte "pssbb", 0
 .k_dmb:     byte "dmb", 0
 .k_dsb:     byte "dsb", 0
 .k_svc:     byte "svc", 0
@@ -5827,6 +6491,64 @@ encode_stmt:
 .k_ldaxp:   byte "ldaxp", 0
 .k_stxp:    byte "stxp", 0
 .k_stlxp:   byte "stlxp", 0
+.k_bfc:     byte "bfc", 0
+.k_pacga:   byte "pacga", 0
+.k_ldapr:   byte "ldapr", 0
+.k_ldaprb:  byte "ldaprb", 0
+.k_ldaprh:  byte "ldaprh", 0
+.k_ldraa:   byte "ldraa", 0
+.k_ldrab:   byte "ldrab", 0
+.k_crc32b:  byte "crc32b", 0
+.k_crc32h:  byte "crc32h", 0
+.k_crc32w:  byte "crc32w", 0
+.k_crc32x:  byte "crc32x", 0
+.k_crc32cb: byte "crc32cb", 0
+.k_crc32ch: byte "crc32ch", 0
+.k_crc32cw: byte "crc32cw", 0
+.k_crc32cx: byte "crc32cx", 0
+.k_xpaclri:   byte "xpaclri", 0
+.k_pacia1716: byte "pacia1716", 0
+.k_pacib1716: byte "pacib1716", 0
+.k_autia1716: byte "autia1716", 0
+.k_autib1716: byte "autib1716", 0
+.k_paciaz:    byte "paciaz", 0
+.k_paciasp:   byte "paciasp", 0
+.k_pacibz:    byte "pacibz", 0
+.k_pacibsp:   byte "pacibsp", 0
+.k_autiaz:    byte "autiaz", 0
+.k_autiasp:   byte "autiasp", 0
+.k_autibz:    byte "autibz", 0
+.k_autibsp:   byte "autibsp", 0
+.k_retaa:     byte "retaa", 0
+.k_retab:     byte "retab", 0
+.k_eretaa:    byte "eretaa", 0
+.k_eretab:    byte "eretab", 0
+.k_braaz:     byte "braaz", 0
+.k_brabz:     byte "brabz", 0
+.k_blraaz:    byte "blraaz", 0
+.k_blrabz:    byte "blrabz", 0
+.k_braa:      byte "braa", 0
+.k_brab:      byte "brab", 0
+.k_blraa:     byte "blraa", 0
+.k_blrab:     byte "blrab", 0
+.k_pacia:     byte "pacia", 0
+.k_pacib:     byte "pacib", 0
+.k_pacda:     byte "pacda", 0
+.k_pacdb:     byte "pacdb", 0
+.k_autia:     byte "autia", 0
+.k_autib:     byte "autib", 0
+.k_autda:     byte "autda", 0
+.k_autdb:     byte "autdb", 0
+.k_paciza:    byte "paciza", 0
+.k_pacizb:    byte "pacizb", 0
+.k_pacdza:    byte "pacdza", 0
+.k_pacdzb:    byte "pacdzb", 0
+.k_autiza:    byte "autiza", 0
+.k_autizb:    byte "autizb", 0
+.k_autdza:    byte "autdza", 0
+.k_autdzb:    byte "autdzb", 0
+.k_xpaci:     byte "xpaci", 0
+.k_xpacd:     byte "xpacd", 0
 .m_unsup:   byte "unknown or unsupported AArch64 instruction/operand form", 0
 
 align 8
@@ -5845,6 +6567,68 @@ align 8
     qword .k_dcps3, 0xd4a00003
     qword .k_isb,   0xd5033fdf
     qword .k_clrex, 0xd5033f5f
+    qword .k_ssbb,  0xd503309f
+    qword .k_pssbb, 0xd503349f
+    qword .k_xpaclri,   0xd50320ff
+    qword .k_pacia1716, 0xd503211f
+    qword .k_pacib1716, 0xd503215f
+    qword .k_autia1716, 0xd503219f
+    qword .k_autib1716, 0xd50321df
+    qword .k_paciaz,    0xd503231f
+    qword .k_paciasp,   0xd503233f
+    qword .k_pacibz,    0xd503235f
+    qword .k_pacibsp,   0xd503237f
+    qword .k_autiaz,    0xd503239f
+    qword .k_autiasp,   0xd50323bf
+    qword .k_autibz,    0xd50323df
+    qword .k_autibsp,   0xd50323ff
+    qword .k_retaa,     0xd65f0bff
+    qword .k_retab,     0xd65f0fff
+    qword .k_eretaa,    0xd69f0bff
+    qword .k_eretab,    0xd69f0fff
+    qword 0, 0
+
+.pauth1_tbl:
+    qword .k_braaz,  0xd61f081f, 5
+    qword .k_brabz,  0xd61f0c1f, 5
+    qword .k_blraaz, 0xd63f081f, 5
+    qword .k_blrabz, 0xd63f0c1f, 5
+    qword .k_paciza, 0xdac123e0, 0
+    qword .k_pacizb, 0xdac127e0, 0
+    qword .k_pacdza, 0xdac12be0, 0
+    qword .k_pacdzb, 0xdac12fe0, 0
+    qword .k_autiza, 0xdac133e0, 0
+    qword .k_autizb, 0xdac137e0, 0
+    qword .k_autdza, 0xdac13be0, 0
+    qword .k_autdzb, 0xdac13fe0, 0
+    qword .k_xpaci,  0xdac143e0, 0
+    qword .k_xpacd,  0xdac147e0, 0
+    qword 0, 0, 0
+
+.pauth2_tbl:
+    qword .k_pacia, 0xdac10000, 0
+    qword .k_pacib, 0xdac10400, 0
+    qword .k_pacda, 0xdac10800, 0
+    qword .k_pacdb, 0xdac10c00, 0
+    qword .k_autia, 0xdac11000, 0
+    qword .k_autib, 0xdac11400, 0
+    qword .k_autda, 0xdac11800, 0
+    qword .k_autdb, 0xdac11c00, 0
+    qword .k_braa,  0xd71f0800, 1
+    qword .k_brab,  0xd71f0c00, 1
+    qword .k_blraa, 0xd73f0800, 1
+    qword .k_blrab, 0xd73f0c00, 1
+    qword 0, 0, 0
+
+.crc_tbl:
+    qword .k_crc32b,  0x1ac04000
+    qword .k_crc32h,  0x1ac04400
+    qword .k_crc32w,  0x1ac04800
+    qword .k_crc32x,  0x9ac04c00
+    qword .k_crc32cb, 0x1ac05000
+    qword .k_crc32ch, 0x1ac05400
+    qword .k_crc32cw, 0x1ac05800
+    qword .k_crc32cx, 0x9ac05c00
     qword 0, 0
 
 .exc_tbl:

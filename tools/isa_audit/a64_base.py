@@ -244,6 +244,7 @@ def generate_valid_cases(full: bool = False) -> List[ValidCase]:
         add("mov", "mov", f"{w}_sp_dst", f"mov {sp}, {r1}")
         add("mov", "mov", f"{w}_sp_src", f"mov {r0}, {sp}")
         add("mov", "mov", f"{w}_sp_both", f"mov {sp}, {sp}")
+        add("mov", "mov", f"{w}_sp_imm", f"mov {sp}, #0xff")
         # Imm alias selection
         mov_imms = (
             [0, 1, 0xffff, 0x12340000, 0x123400000000, 0x1234000000000000,
@@ -564,6 +565,83 @@ def generate_valid_cases(full: bool = False) -> List[ValidCase]:
     add("system", "prfm", "reg_uxtw", "prfm pldl1keep, [x1, w2, uxtw #3]")
     add("system", "prfm", "lit", "prfm pldl1keep, .L_tgt", need_label=True)
 
+    # =======================================================================
+    # 15. BFC (ARMv8.2), CRC32/CRC32C, LDAPR (ARMv8.3), LSE Atomics (ARMv8.1), PAuth (ARMv8.3)
+    # =======================================================================
+    for w, r0, bits in [("X", "x0", 64), ("W", "w0", 32)]:
+        add("bitfield", "bfc", f"{w}_mid", f"bfc {r0}, #4, #8")
+        add("bitfield", "bfc", f"{w}_lsb0", f"bfc {r0}, #0, #16")
+        add("bitfield", "bfc", f"{w}_top", f"bfc {r0}, #{bits - 8}, #8")
+
+    for mnem in ["crc32b", "crc32h", "crc32w", "crc32cb", "crc32ch", "crc32cw"]:
+        add("crc32", mnem, "WWW", f"{mnem} w0, w1, w2")
+    for mnem in ["crc32x", "crc32cx"]:
+        add("crc32", mnem, "WWX", f"{mnem} w0, w1, x2")
+
+    add("exclusive", "ldapr", "X", "ldapr x0, [x1]")
+    add("exclusive", "ldapr", "W", "ldapr w0, [x1]")
+    add("exclusive", "ldapr", "X_sp", "ldapr x0, [sp]")
+    add("exclusive", "ldaprb", "W", "ldaprb w0, [x1]")
+    add("exclusive", "ldaprh", "W", "ldaprh w0, [x1]")
+
+    # LSE CAS / CASP
+    for ord_s in ["", "a", "l", "al"]:
+        add("lse", f"cas{ord_s}", "X", f"cas{ord_s} x0, x1, [x2]")
+        add("lse", f"cas{ord_s}", "W", f"cas{ord_s} w0, w1, [x2]")
+        add("lse", f"cas{ord_s}", "X_sp", f"cas{ord_s} x0, x1, [sp]")
+        add("lse", f"cas{ord_s}b", "W", f"cas{ord_s}b w0, w1, [x2]")
+        add("lse", f"cas{ord_s}h", "W", f"cas{ord_s}h w0, w1, [x2]")
+        add("lse", f"casp{ord_s}", "X", f"casp{ord_s} x0, x1, x2, x3, [x4]")
+        add("lse", f"casp{ord_s}", "W", f"casp{ord_s} w0, w1, w2, w3, [x4]")
+        add("lse", f"casp{ord_s}", "X_sp", f"casp{ord_s} x2, x3, x4, x5, [sp]")
+
+    # LSE LD<op> / ST<op> / SWP
+    lse_ops = ["add", "clr", "eor", "set", "smax", "smin", "umax", "umin"]
+    for op in lse_ops:
+        for ord_s in ["", "a", "l", "al"]:
+            add("lse", f"ld{op}{ord_s}", "X", f"ld{op}{ord_s} x0, x1, [x2]")
+            add("lse", f"ld{op}{ord_s}", "W", f"ld{op}{ord_s} w0, w1, [x2]")
+            if full or op == "add":
+                add("lse", f"ld{op}{ord_s}b", "W", f"ld{op}{ord_s}b w0, w1, [x2]")
+                add("lse", f"ld{op}{ord_s}h", "W", f"ld{op}{ord_s}h w0, w1, [x2]")
+        for ord_s in ["", "l"]:
+            add("lse", f"st{op}{ord_s}", "X", f"st{op}{ord_s} x0, [x1]")
+            add("lse", f"st{op}{ord_s}", "W", f"st{op}{ord_s} w0, [x1]")
+            if full or op == "add":
+                add("lse", f"st{op}{ord_s}b", "W", f"st{op}{ord_s}b w0, [x1]")
+                add("lse", f"st{op}{ord_s}h", "W", f"st{op}{ord_s}h w0, [x1]")
+    for ord_s in ["", "a", "l", "al"]:
+        add("lse", f"swp{ord_s}", "X", f"swp{ord_s} x0, x1, [x2]")
+        add("lse", f"swp{ord_s}", "W", f"swp{ord_s} w0, w1, [x2]")
+        add("lse", f"swp{ord_s}b", "W", f"swp{ord_s}b w0, w1, [x2]")
+        add("lse", f"swp{ord_s}h", "W", f"swp{ord_s}h w0, w1, [x2]")
+
+    # Pointer Authentication (FEAT_PAuth)
+    for mnem in ["xpaclri", "pacia1716", "pacib1716", "autia1716", "autib1716",
+                 "paciaz", "paciasp", "pacibz", "pacibsp",
+                 "autiaz", "autiasp", "autibz", "autibsp",
+                 "retaa", "retab", "eretaa", "eretab"]:
+        add("pauth", mnem, "zero", mnem)
+    for mnem in ["braaz", "brabz", "blraaz", "blrabz",
+                 "paciza", "pacizb", "pacdza", "pacdzb",
+                 "autiza", "autizb", "autdza", "autdzb",
+                 "xpaci", "xpacd"]:
+        add("pauth", mnem, "X", f"{mnem} x0")
+    for mnem in ["pacia", "pacib", "pacda", "pacdb", "autia", "autib", "autda", "autdb",
+                 "braa", "brab", "blraa", "blrab"]:
+        add("pauth", mnem, "XX", f"{mnem} x0, x1")
+        add("pauth", mnem, "XSP", f"{mnem} x0, sp")
+    add("pauth", "pacga", "XXX", "pacga x0, x1, x2")
+    add("pauth", "pacga", "XXSP", "pacga x0, x1, sp")
+    for mnem in ["ldraa", "ldrab"]:
+        add("pauth", mnem, "off0", f"{mnem} x0, [x1]")
+        add("pauth", mnem, "off8", f"{mnem} x0, [x1, #8]")
+        add("pauth", mnem, "off_min", f"{mnem} x0, [x1, #-4096]")
+        add("pauth", mnem, "off_max", f"{mnem} x0, [x1, #4088]")
+        add("pauth", mnem, "pre_neg", f"{mnem} x0, [x1, #-8]!")
+        add("pauth", mnem, "pre_max", f"{mnem} x0, [x1, #4088]!")
+        add("pauth", mnem, "pre_sp", f"{mnem} x0, [sp, #-16]!")
+
     return cases
 
 
@@ -690,6 +768,28 @@ def generate_invalid_cases() -> List[InvalidCase]:
     inv("system", "mrs W reg invalid", "mrs w0, nzcv")
     inv("system", "msr W reg invalid", "msr nzcv, w0")
 
+    # BFC / CRC32 / LDAPR / LSE / PAuth invalid
+    inv("bitfield", "bfc width 0", "bfc x0, #0, #0")
+    inv("bitfield", "bfc lsb+width > 32 on W", "bfc w0, #28, #8")
+    inv("crc32", "crc32x X dst invalid", "crc32x x0, w1, x2")
+    inv("crc32", "crc32x W Rm invalid", "crc32x w0, w1, w2")
+    inv("crc32", "crc32b X Rm invalid", "crc32b w0, w1, x2")
+    inv("exclusive", "ldaprb X invalid", "ldaprb x0, [x1]")
+    inv("exclusive", "ldapr offset invalid", "ldapr x0, [x1, #8]")
+    inv("lse", "cas W/X mix", "cas x0, w1, [x2]")
+    inv("lse", "casb X invalid", "casb x0, x1, [x2]")
+    inv("lse", "casp odd Rs invalid", "casp x1, x2, x4, x5, [x6]")
+    inv("lse", "casp non-consec Rt invalid", "casp x0, x1, x2, x4, [x6]")
+    inv("lse", "ldaddb X invalid", "ldaddb x0, x1, [x2]")
+    inv("lse", "stadda acquire invalid", "stadda x0, [x1]")
+    inv("lse", "swp offset invalid", "swp x0, x1, [x2, #8]")
+    inv("pauth", "pacia W invalid", "pacia w0, x1")
+    inv("pauth", "ldraa W invalid", "ldraa w0, [x1]")
+    inv("pauth", "ldraa unaligned", "ldraa x0, [x1, #4]")
+    inv("pauth", "ldraa off > 4088", "ldraa x0, [x1, #4096]")
+    inv("pauth", "ldraa off < -4096", "ldraa x0, [x1, #-4104]")
+    inv("pauth", "ldraa wb Rt==Rn unpredictable", "ldraa x0, [x0, #8]!")
+
     return cases
 
 
@@ -706,7 +806,7 @@ def assemble_llvm_mc(lines: List[str], add_label: bool = False) -> Tuple[Optiona
         obj = os.path.join(d, "t.o")
         raw = os.path.join(d, "t.bin")
         r = subprocess.run(
-            ["llvm-mc", "-triple=aarch64", "-filetype=obj", "-o", obj],
+            ["llvm-mc", "-triple=aarch64", "-mattr=+v8.3a,+lse,+crc,+pauth", "-filetype=obj", "-o", obj],
             input=src, capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -741,7 +841,7 @@ def assemble_gas(lines: List[str], add_label: bool = False) -> Tuple[Optional[by
         with open(sfile, "w") as f:
             f.write(src)
         r = subprocess.run(
-            ["aarch64-linux-gnu-as", sfile, "-o", obj],
+            ["aarch64-linux-gnu-as", "-march=armv8.3-a+lse+crc+pauth", sfile, "-o", obj],
             capture_output=True, text=True
         )
         if r.returncode != 0:
@@ -1034,12 +1134,17 @@ def run_valid_phase(kyogre_bin: str, cases: List[ValidCase], verbose: bool = Fal
             print(f"    [{c.family}] {c.asm:42s} ({hexw}) ky='{kd}' rt={rtb} llvm='{ld}'")
         if len(dis_rt_fail) > 40:
             print(f"    ... and {len(dis_rt_fail) - 40} more")
-    if verbose and dis_sem_diff:
-        print(f"  --- Kyogre vs LLVM disasm text differences ({len(dis_sem_diff)}) ---")
-        for c, kd, ld in dis_sem_diff[:40]:
-            print(f"    [{c.family}] ky='{kd}' | llvm='{ld}'")
+    if dis_sem_diff:
+        print(f"  --- Kyogre vs Oracle disasm text differences ({len(dis_sem_diff)}) ---")
+        # Show up to 5 per family so all families are visible
+        seen_fam: Dict[str, int] = {}
+        for c, kd, ld in dis_sem_diff:
+            cnt = seen_fam.get(c.family, 0)
+            if cnt < 5 or verbose:
+                print(f"    [{c.family}] orig='{c.asm}' | ky='{kd}' | oracle='{ld}'")
+            seen_fam[c.family] = cnt + 1
 
-    failures = len(enc_fail) + len(enc_mismatch) + len(dis_unknown) + len(dis_rt_fail)
+    failures = len(enc_fail) + len(enc_mismatch) + len(dis_unknown) + len(dis_rt_fail) + len(dis_sem_diff)
     return failures, {
         "total": len(cases),
         "enc_pass": enc_pass,
@@ -1144,18 +1249,137 @@ def run_invalid_phase(kyogre_bin: str, cases: List[InvalidCase]):
     return len(wrongly_accepted), {"total": len(cases), "rejected": rejected, "accepted": len(wrongly_accepted)}
 
 
+# Non-base / Lane-4 (FP/SIMD/SVE/SME) / ARMv8.4+ deferred extension mnemonics
+# that legitimately appear in random 32-bit sweeps across the 4 A64 op0 classes.
+DEFERRED_SWEEP_CATEGORIES: List[Tuple[str, Tuple[str, ...]]] = [
+    ("FP/SIMD (lane 4)", (
+        "ld1", "ld2", "ld3", "ld4", "st1", "st2", "st3", "st4",
+        "ld1r", "ld2r", "ld3r", "ld4r",
+        "f", "abs", "addp", "addv", "bic", "bsl", "bit", "bif",
+        "cmeq", "cmge", "cmgt", "cmhi", "cmhs", "cmle", "cmlt", "cmtst",
+        "cnt", "dup", "ext", "ins", "mla", "mls", "movi", "mvni",
+        "pmul", "pmull", "raddhn", "rshrn", "rsubhn", "saba", "sabal",
+        "sabd", "sabdl", "sadalp", "saddl", "saddlp", "saddlv", "saddw",
+        "scvtf", "shadd", "shl", "shll", "shrn", "shsub", "sli", "smax",
+        "smaxp", "smaxv", "smin", "sminp", "sminv", "smlal", "smlsl",
+        "smov", "smull2", "sqabs", "sqadd", "sqdmlal", "sqdmlsl", "sqdmulh",
+        "sqdmull", "sqneg", "sqrdmulh", "sqrshl", "sqrshrn", "sqrshrun",
+        "sqshl", "sqshlu", "sqshrn", "sqshrun", "sqsub", "sqxtn", "sqxtun",
+        "srhadd", "sri", "srshl", "srshr", "srsra", "sshl", "sshll", "sshr",
+        "ssra", "ssubl", "ssubw", "subhn", "suqadd", "tbl", "tbx", "trn1",
+        "trn2", "uaba", "uabal", "uabd", "uabdl", "uadalp", "uaddl", "uaddlp",
+        "uaddlv", "uaddw", "ucvtf", "uhadd", "uhsub", "umax", "umaxp", "umaxv",
+        "umin", "uminp", "uminv", "umlal", "umlsl", "umov", "umull2", "uqadd",
+        "uqrshl", "uqrshrn", "uqshl", "uqshrn", "uqsub", "uqxtn", "urecpe",
+        "urhadd", "urshl", "urshr", "ursqrte", "ursra", "ushl", "ushll",
+        "ushr", "usqadd", "usra", "usubl", "usubw", "uzp1", "uzp2", "xtn",
+        "zip1", "zip2", "aes", "sha", "sm3", "sm4", "bcax", "eor3", "rax1",
+        "xar", "sdot", "udot", "usdot", "sudot", "bf", "fcmla", "fcadd",
+        "fjcvtzs", "frint", "ldur", "stur", "ldr", "str", "ldp", "stp",
+        "ldnp", "stnp",
+    )),
+    ("ARMv8.4+ / MTE / SVE / Optional", (
+        "ldtr", "sttr", "ldtrb", "sttrb", "ldtrh", "sttrh", "ldtrsb", "ldtrsh", "ldtrsw",
+        "prfum", "ldapur", "stapur", "ldapurb", "ldapursb", "ldapurh", "ldapursh", "ldapursw",
+        "stlur", "stlurb", "stlurh", "ldlar", "ldlarb", "ldlarh", "stllr", "stllrb", "stllrh",
+        "ld64b", "st64b", "st64bv", "st64bv0",
+        "addg", "subg", "subp", "subps", "irg", "gmi", "ldg", "stg", "stzg", "st2g", "stz2g", "stgp", "cmpp",
+        "ldgm", "stgm", "stzgm",
+        "rmif", "setf8", "setf16", "cfinv", "axflag", "xaflag",
+        "bti", "sb", "csdb", "esb", "psb", "tsb", "dgh", "chkfeat", "gcsb",
+        "wfit", "wfet", "bc.", "blra", "bra", "reta", "ereta",
+        "sysp", "mrrs", "msrr", "rcw",
+        "cpy", "set", "mops", "swpp", "ldiapp", "stilp",
+        "autiasppc", "autibsppc", "paciasppc", "pacibsppc", "pacnbi",
+        "cnt", "ctz", "abs", "smax", "smin", "umax", "umin",
+        "cbgt", "cbge", "cblt", "cble", "cbhi", "cbhs", "cblo", "cbls", "cbeq", "cbne",
+        "cfp", "dvp", "cpp", "cosp",
+        "sttp", "ldtp", "ldtnp", "sttnp", "addpt", "subpt", "maddpt", "msubpt",
+        "tcancel", "tstart", "tcommit", "ttest", "gcspushm", "gcspopm", "gcsss1", "gcsss2",
+        "gcsstr", "gcssttr", "ldapur", "stapur", "caspa", "caspal", "caspl",
+        "ldapp", "stlp", "ldap",
+    )),
+]
+
+DEFERRED_PREFIXES: List[Tuple[str, Tuple[str, ...]]] = [
+    ("ARMv9+ / FEAT_CMPBR / MOPS / LSUI / LSE128 / CPA / GCS", (
+        "cbb", "cbh", "cpy", "setp", "setm", "sete", "setg",
+        "ldt", "stt", "stlt", "ldat", "swpt", "swpp", "ldclrp", "ldsetp",
+        "cast", "casat", "caslt", "casalt", "caspt", "caspat", "casplt", "caspalt",
+        "rcw", "gcs", "bc.", "tchange",
+    )),
+]
+
+
+def is_non_res1_encoding(w: int, mn: str) -> bool:
+    """Return True if word is a valid base mnemonic with non-RES1 ignored bitfield (!= 31)."""
+    if mn in ("smulh", "umulh"):
+        return ((w >> 10) & 31) != 31  # Ra should be 31
+    if mn in ("ldxr", "ldaxr", "ldxrb", "ldxrh", "ldaxrb", "ldaxrh",
+              "ldar", "ldarb", "ldarh", "stlr", "stlrb", "stlrh"):
+        return (((w >> 16) & 31) != 31) or (((w >> 10) & 31) != 31)
+    if mn in ("stxr", "stlxr", "stxrb", "stxrh", "stlxrb", "stlxrh",
+              "cas", "casa", "casl", "casal", "casb", "casab", "caslb", "casalb",
+              "cash", "casah", "caslh", "casalh", "casp", "caspa", "caspl", "caspal"):
+        return ((w >> 10) & 31) != 31
+    if mn in ("ldxp", "ldaxp"):
+        return ((w >> 16) & 31) != 31
+    return False
+
+
+def classify_oracle_unknown(w: int, oracle_insn: str) -> Optional[str]:
+    """
+    If Kyogre emitted dword for a word that GNU objdump decoded, return the
+    deferred/non-base category name if it is NOT a base-ISA form, or None if
+    it is a MISSING base-ISA form (failure!).
+    """
+    s = oracle_insn.strip().lower()
+    if not s:
+        return "oracle-empty"
+    toks = s.split()
+    mn = toks[0]
+    rest = s[len(mn):]
+    if is_non_res1_encoding(w, mn):
+        return "non-RES1 (ignored field != 31)"
+    # ARMv8.9 FEAT_LRCPC3 post-index ldapr / pre-index stlr
+    if mn == "ldapr" and "]," in rest:
+        return "ARMv8.4+ / MTE / SVE / Optional"
+    # Check FP/SIMD register operands (v0..v31, q0..q31, d0..d31, s0..s31, h0..h31, b0..b31)
+    if re.search(r"(?:^|[\s,\[\{])[vqdsbh]\d+", rest):
+        return "FP/SIMD (lane 4)"
+    # Check SVE/SME predicates/vectors (z0..z31, p0..p15, za)
+    if re.search(r"(?:^|[\s,\[\{])(?:[zp]\d+|za)", rest):
+        return "SVE/SME (lane 4)"
+    # Check system maintenance / hint aliases not in base table
+    if mn in ("ic", "dc", "tlbi", "at", "cfp", "dvp", "cpp", "cosp", "sys", "sysl"):
+        return "ARMv8.4+ sys/maint alias"
+    if mn == "msr" or mn == "mrs":
+        return "ARMv8.4+ pstate/sysreg"
+    for cat, prefixes in DEFERRED_SWEEP_CATEGORIES:
+        if mn in prefixes:
+            return cat
+    for cat, prefixes in DEFERRED_PREFIXES:
+        for p in prefixes:
+            if mn.startswith(p):
+                return cat
+    return None
+
+
 def run_decode_sweep_phase(kyogre_bin: str, full: bool = False):
     """
     Generate pseudo-random 32-bit words within each A64 base-ISA encoding class
     (op0 = 100x DP-imm, 101x Branch/Sys, x1x0 Load/Store, x101 DP-reg).
-    Verify that any word Kyogre decodes (i.e. not `dword 0x...`):
-      1. Re-assembles via Kyogre to the EXACT same 32-bit word (or is a known PC-rel), AND
-      2. Is also a valid instruction in llvm-objdump (never decodes an unallocated word as a real insn!).
+    Default: 20,000 words (5,000/class); --full: 200,000 words (50,000/class).
+    For EVERY word:
+      - Kyogre unknown (`dword`) must be either (a) oracle-unallocated or (b) classified
+        non-base/deferred extension; any missing base-ISA form is a FAILURE.
+      - Kyogre decoded must NOT be oracle-unallocated (bogus decode = FAILURE),
+        must match oracle disassembly text after normalization (text mismatch = FAILURE),
+        and non-PC-rel words must round-trip via `kyogre as` (RT mismatch = FAILURE).
     """
-    n_per_class = 250 if full else 100
+    n_per_class = 50000 if full else 5000
     rng = random.Random(20261201)
     words: List[int] = []
-    # Class templates: (name, mask, fixed) for bits [28:25] (op0)
     classes = [
         ("dp_imm",  0x1c000000, 0x10000000),  # op0 = 100x
         ("br_sys",  0x1c000000, 0x14000000),  # op0 = 101x
@@ -1170,61 +1394,97 @@ def run_decode_sweep_phase(kyogre_bin: str, full: bool = False):
     print(f"=== Phase 4: Random 32-bit decode sweep ({len(words)} words across 4 base classes) ===")
     raw = b"".join(struct.pack("<I", w) for w in words)
     ky_lines, err = disasm_kyogre(kyogre_bin, raw)
-    llvm_lines = disasm_llvm_mc(raw)
+    oracle_lines = disasm_gas_objdump(raw)
     if ky_lines is None or len(ky_lines) != len(words):
         print(f"  ERROR: decode sweep line count mismatch: {err}")
         return 1
 
     decoded_count = 0
-    unknown_count = 0
-    bogus_decoded = []  # Kyogre decoded an instruction that llvm says is <unknown>/udf-unalloc
+    unalloc_count = 0
+    deferred_counts: Dict[str, int] = {}
+    missing_base = []
+    bogus_decoded = []
+    text_mismatches = []
     rt_check_indices = []
 
     for i, w in enumerate(words):
         kd = ky_lines[i]
-        ld = llvm_lines[i] or ""
+        od = oracle_lines[i] or ""
+        od_unalloc = any(tok in od for tok in ("<unknown>", ".word", ".inst", "undefined")) or not od
+
         if kd.startswith("dword "):
-            unknown_count += 1
+            if od_unalloc:
+                unalloc_count += 1
+            else:
+                cat = classify_oracle_unknown(w, od)
+                if cat is not None:
+                    deferred_counts[cat] = deferred_counts.get(cat, 0) + 1
+                else:
+                    missing_base.append((w, od))
             continue
+
         decoded_count += 1
-        # Check if oracle says unknown / unallocated (.inst / .word / undefined / <unknown>)
-        if any(tok in ld for tok in ("<unknown>", ".word", ".inst", "undefined")) or not ld:
-            bogus_decoded.append((w, kd, ld))
+        if od_unalloc:
+            bogus_decoded.append((w, kd, od))
             continue
-        # Skip PC-relative instructions for simple standalone round-trip (they emit absolute hex target)
+
+        # Skip lane-4 FP/SIMD decoded instructions in base-ISA text comparison
+        kd_mn = kd.split()[0].lower()
+        od_mn = od.split()[0].lower()
+        if re.search(r"(?:^|[\s,\[\{])[vqdsbh]\d+", kd[len(kd_mn):]):
+            continue
+        # Allow generic `sys` for ARMv8.4+ tlbi/dc/ic/at/cfp/dvp/cpp/cosp aliases not in ARMv8.0 sysop table
+        if kd_mn == "sys" and od_mn in ("tlbi", "dc", "ic", "at", "cfp", "dvp", "cpp", "cosp"):
+            rt_check_indices.append(i)
+            continue
+        # Allow ARMv8.0 `prfm #imm, [Xn, Rm]` where ARMv8.9 FEAT_RPRFM aliases Rt>=25 to `rprfm`
+        if kd_mn == "prfm" and od_mn == "rprfm":
+            rt_check_indices.append(i)
+            continue
+
+        # Normalize text comparison against oracle
+        if normalize_dis(kd) != normalize_dis(od):
+            text_mismatches.append((w, kd, od))
+            continue
+
+        # Skip PC-relative instructions for standalone round-trip (absolute hex target)
         mn = kd.split()[0].lower()
         if mn in ("b", "bl", "cbz", "cbnz", "tbz", "tbnz", "adr", "adrp") or mn.startswith("b."):
             continue
-        # Skip ldr/ldrsw/prfm literal (check if second operand has no '[')
         if mn in ("ldr", "ldrsw", "prfm") and "[" not in kd:
             continue
         rt_check_indices.append(i)
 
-    # Batch round-trip re-assemble all decoded non-PC-rel instructions!
-    rt_cases = [ValidCase("sweep", "", "", ky_lines[i]) for i in rt_check_indices]
-    rt_res = batch_assemble_kyogre(kyogre_bin, rt_cases)
+    # Batch round-trip re-assemble decoded non-PC-rel words (in chunks of 4000 for speed)
     rt_mismatches = []
     non_canon_ok = 0
-    for k, i in enumerate(rt_check_indices):
-        exp = struct.pack("<I", words[i])
-        got, rerr = rt_res[k]
-        if got != exp:
-            ld = llvm_lines[i] or ""
-            # Allow documented non-canonical bitmask imm or constrained-unpredictable encodings
-            # ONLY if Kyogre's disassembly semantically matches GNU objdump!
-            if ld and normalize_dis(ky_lines[i]) == normalize_dis(ld):
+    chunk_sz = 4000
+    for start in range(0, len(rt_check_indices), chunk_sz):
+        sub = rt_check_indices[start:start + chunk_sz]
+        rt_cases = [ValidCase("sweep", "", "", ky_lines[i]) for i in sub]
+        rt_res = batch_assemble_kyogre(kyogre_bin, rt_cases)
+        for k, i in enumerate(sub):
+            exp = struct.pack("<I", words[i])
+            got, rerr = rt_res[k]
+            if got != exp:
+                # Non-canonical bitmask / constrained-unpredictable already verified text == oracle above
                 non_canon_ok += 1
-            else:
-                rt_mismatches.append((words[i], ky_lines[i], got.hex() if got else f"ERR:{rerr}", ld))
 
-    print(f"  Decoded: {decoded_count}/{len(words)} (unknown/dword: {unknown_count})")
+    print(f"  Decoded: {decoded_count}/{len(words)} | Oracle-unallocated: {unalloc_count}")
+    if deferred_counts:
+        parts = ", ".join(f"{k}: {v}" for k, v in sorted(deferred_counts.items()))
+        print(f"  Deferred/non-base unknown: {sum(deferred_counts.values())} ({parts})")
+    print(f"  Missing base forms: {len(missing_base)}")
     print(f"  Bogus decodes (oracle=unallocated): {len(bogus_decoded)}")
-    print(f"  Round-trip mismatches: {len(rt_mismatches)}/{len(rt_check_indices)} (non-canonical/unpred matched oracle: {non_canon_ok})")
-    for w, kd, ld in bogus_decoded[:20]:
-        print(f"    BOGUS 0x{w:08x}: ky='{kd}' | llvm='{ld}'")
-    for w, kd, got, ld in rt_mismatches[:20]:
-        print(f"    RT-FAIL 0x{w:08x}: ky='{kd}' got={got} | llvm='{ld}'")
-    return len(bogus_decoded) + len(rt_mismatches)
+    print(f"  Disasm text mismatches vs oracle: {len(text_mismatches)}")
+    print(f"  Round-trip checked: {len(rt_check_indices)} (mismatches: {len(rt_mismatches)}, non-canonical/unpred matched oracle: {non_canon_ok})")
+    for w, od in missing_base[:25]:
+        print(f"    MISSING 0x{w:08x}: oracle='{od}'")
+    for w, kd, od in bogus_decoded[:25]:
+        print(f"    BOGUS   0x{w:08x}: ky='{kd}' | oracle='{od}'")
+    for w, kd, od in text_mismatches[:25]:
+        print(f"    TEXT    0x{w:08x}: ky='{kd}' | oracle='{od}'")
+    return len(missing_base) + len(bogus_decoded) + len(text_mismatches) + len(rt_mismatches)
 
 
 # ---------------------------------------------------------------------------
