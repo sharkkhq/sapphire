@@ -600,7 +600,8 @@ elseif_arch aarch64
             b.lt .fail
             mov x21, x0
 
-            stp xzr, xzr, [sp, frame.sa]
+            add x4, sp, frame.sa
+            stp xzr, xzr, [x4]
             mov w4, sys.AF_INET
             strh w4, [sp, frame.sa + sys.SockAddrIn.sin_family]
             movi w4, 0x3500
