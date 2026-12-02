@@ -603,4 +603,34 @@ done
 
 python3 tests/test_portable_log_imm.py
 
-echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A & WP0-B tests succeeded!"
+echo "=== 16. Forward-referenced constants in portable operands (two-module, both profiles) ==="
+for prof in aapcs64 sysv_x64; do
+    "$KY" as --abi "$prof" "$FIX/fwdref_pos.asm" -o "$TMP/fwdref_pos_${prof}.bin"
+    "$KY" as --abi "$prof" "$FIX/fwdref_bwd.asm" -o "$TMP/fwdref_bwd_${prof}.bin"
+    cmp "$TMP/fwdref_pos_${prof}.bin" "$TMP/fwdref_bwd_${prof}.bin"
+    echo "  PASS: fwdref_pos == fwdref_bwd ($prof, $(wc -c < "$TMP/fwdref_pos_${prof}.bin") bytes)"
+    expect_fail "fwdref ALU >4095 ($prof)" "immediate operand out of single-instruction range" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_alu_oob.asm"
+    expect_fail "fwdref cmp >4095 ($prof)" "immediate operand out of single-instruction range" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_cmp_oob.asm"
+    expect_fail "fwdref mov >65535 ($prof)" "immediate operand out of single-instruction range" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_mov_oob.asm"
+    expect_fail "fwdref log imm A64 ($prof)" "cannot be encoded on AArch64" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_log_a64.asm"
+    expect_fail "fwdref log imm x64 ($prof)" "cannot be encoded on x86-64" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_log_x64.asm"
+    expect_fail "fwdref shift 0 ($prof)" "shift count in portable block must be an integer literal in 1..width-1" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_shift_zero.asm"
+    expect_fail "fwdref :32 shift 32 ($prof)" "shift count in portable block must be an integer literal in 1..width-1" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_shift_w32.asm"
+    expect_fail "fwdref stack spill OOB ($prof)" "spill offset outside active frame locals" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_stack_oob.asm"
+    expect_fail "fwdref addr_stack OOB ($prof)" "stack address offset outside active frame locals" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_addr_stack_oob.asm"
+    expect_fail "fwdref undef symbol ($prof)" "error:" \
+        "$KY" as --abi "$prof" "$FIX/neg_fwdref_undef.asm"
+done
+expect_fail "fwdref mem disp OOB (aapcs64)" "unknown or unsupported AArch64" \
+    "$KY" as --abi aapcs64 "$FIX/neg_fwdref_mem_disp.asm"
+
+echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A, WP0-B & fwdref tests succeeded!"
