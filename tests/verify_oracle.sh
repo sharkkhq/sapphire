@@ -351,5 +351,5 @@ grep -q "\[flag-source\]" "$TMP/adv_a64_int.txt"
 grep -q "until n == 0" "$TMP/adv_a64_int.txt"
 
 # Run kyogre advise on our entire self-hosted src/kyogre.asm!
-./kyogre advise --arch aarch64 src/kyogre.asm > "$TMP/adv_sh.txt"
+./kyogre advise --abi aapcs64 src/kyogre.asm > "$TMP/adv_sh.txt"
 echo "PASS: kyogre advise CLI (default, --intent, --explain, --hide, error handling, selfhost scan)!"

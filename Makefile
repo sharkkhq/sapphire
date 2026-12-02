@@ -1,5 +1,8 @@
 .PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-assert-distinct test-seed-abi test-seed-portable test-portable fuzz aquarium aquarium-browser
 
+# ABI profile of the self-hosted toolchain image (src/kyogre.asm).
+HOST_ABI ?= aapcs64
+
 all: kyogre
 
 bootstrap/kyogre: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/*.h)
@@ -8,15 +11,15 @@ bootstrap/kyogre: bootstrap/Makefile $(wildcard bootstrap/src/*.c bootstrap/src/
 bootstrap: bootstrap/kyogre
 
 kyogre: bootstrap/kyogre src/*.asm std/abi/*.asm std/gpu/shader_ir.asm std/gpu/adreno/ir3.asm std/gpu/amd/rdna.asm std/gpu/spirv.asm std/gfx/spirv.asm
-	./bootstrap/kyogre as --arch aarch64 src/kyogre.asm -o kyogre.s1
+	./bootstrap/kyogre as --abi $(HOST_ABI) src/kyogre.asm -o kyogre.s1
 	chmod +x kyogre.s1
-	./kyogre.s1 as --arch aarch64 src/kyogre.asm -o $@
+	./kyogre.s1 as --abi $(HOST_ABI) src/kyogre.asm -o $@
 	chmod +x $@
 	cmp kyogre.s1 $@
 	rm -f kyogre.s1
 
 rebuild: kyogre
-	./kyogre as --arch aarch64 src/kyogre.asm -o kyogre.next
+	./kyogre as --abi $(HOST_ABI) src/kyogre.asm -o kyogre.next
 	chmod +x kyogre.next
 	mv kyogre.next kyogre
 

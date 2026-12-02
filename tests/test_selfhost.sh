@@ -6,11 +6,11 @@ TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
 
 echo "=== 1. Self-Hosting Bootstrap Fixed Point (Stage 0 -> 1 -> 2 -> 3) ==="
-./bootstrap/kyogre as --arch aarch64 src/kyogre.asm -o "$TMP/kyogre_s1"
+./bootstrap/kyogre as --abi aapcs64 src/kyogre.asm -o "$TMP/kyogre_s1"
 chmod +x "$TMP/kyogre_s1"
-"$TMP/kyogre_s1" as --arch aarch64 src/kyogre.asm -o "$TMP/kyogre_s2"
+"$TMP/kyogre_s1" as --abi aapcs64 src/kyogre.asm -o "$TMP/kyogre_s2"
 chmod +x "$TMP/kyogre_s2"
-"$TMP/kyogre_s2" as --arch aarch64 src/kyogre.asm -o "$TMP/kyogre_s3"
+"$TMP/kyogre_s2" as --abi aapcs64 src/kyogre.asm -o "$TMP/kyogre_s3"
 
 cmp "$TMP/kyogre_s1" "$TMP/kyogre_s2"
 cmp "$TMP/kyogre_s2" "$TMP/kyogre_s3"
@@ -779,12 +779,12 @@ if "$SH" asm --arch aarch64 "$TMP/bad_elf_raw.asm" -o "$TMP/bad.bin" 2>"$TMP/err
 fi
 
 # Verify src/kyogre.asm itself has 0 default advise findings and 82/82 contracts PROVEN
-sh_adv=$(./bootstrap/kyogre advise --arch aarch64 src/kyogre.asm)
+sh_adv=$(./bootstrap/kyogre advise --abi aapcs64 src/kyogre.asm)
 if [ -n "$sh_adv" ]; then
     echo "FAIL: kyogre advise reported findings on src/kyogre.asm:"
     echo "$sh_adv"; exit 1
 fi
-sh_ct=$(./bootstrap/kyogre advise --arch aarch64 --contracts src/kyogre.asm)
+sh_ct=$(./bootstrap/kyogre advise --abi aapcs64 --contracts src/kyogre.asm)
 sh_p=$(printf '%s\n' "$sh_ct" | grep -c '^\[PROVEN' || true)
 if [ "$sh_p" -ne 82 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
     echo "FAIL: expected 82/82 selfhost contracts PROVEN (got $sh_p):"
@@ -1021,8 +1021,8 @@ echo "PASS: Self-hosted --format elf64-obj matches C17 .o BYTE-FOR-BYTE on AArch
 echo "=== 14. Stage 5: Self-Hosted advise Subcommand (Contracts, CPU Features, Proven Rules) ==="
 
 # 14a. Selfhost toolchain itself: character-for-character parity with C17 (21/21 PROVEN, 0 default findings)
-./bootstrap/kyogre advise --contracts --arch aarch64 src/kyogre.asm > "$TMP/adv_sh_c17.txt"
-"$SH" advise --contracts --arch aarch64 src/kyogre.asm > "$TMP/adv_sh_sh.txt"
+./bootstrap/kyogre advise --contracts --abi aapcs64 src/kyogre.asm > "$TMP/adv_sh_c17.txt"
+"$SH" advise --contracts --abi aapcs64 src/kyogre.asm > "$TMP/adv_sh_sh.txt"
 diff -u "$TMP/adv_sh_c17.txt" "$TMP/adv_sh_sh.txt"
 SH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh_sh.txt")
 if [ "$SH_PROV" -ne 82 ]; then
@@ -1555,7 +1555,7 @@ EOF
 for r in address-arithmetic constant-materialization tail-call leaf-frame loop-backedge accumulator-chain vectorization; do
     grep -q "\[$r\]" "$TMP/adv_fx64.out" || { echo "FAIL: missing [$r] on x86-64"; cat "$TMP/adv_fx64.out"; exit 1; }
 done
-test -z "$("$SH" advise --arch aarch64 src/kyogre.asm)"
+test -z "$("$SH" advise --abi aapcs64 src/kyogre.asm)"
 echo "PASS: All 22/22 advise rules verified on selfhost (AArch64 + x86-64) with 0 findings on src/kyogre.asm!"
 
 echo "=== 19. Regression: --expand elf64-obj, region-scoped repeat/match, SN_SUGAR==2, range checks ==="
