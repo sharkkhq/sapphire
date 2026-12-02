@@ -2828,7 +2828,7 @@ emit_region_into_current:
         let idx @ abi.s3
         let src @ abi.s4
 
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, outargs 8, locals(rid: u64, al_val: u64, cnt_len: u64, dst_st: u64, new_idx: u64, sym_idx: u64, raa: u64[8]), align 16
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rid: u64, al_val: u64, cnt_len: u64, dst_st: u64, new_idx: u64, sym_idx: u64, raa: u64[8]), align 16
             mem64[stack + frame.rid] = a0
             invoke core.reg_ptr
             reg = r0
@@ -3027,18 +3027,7 @@ emit_region_into_current:
             src = idx
             src <<= 6
             src += arr
-            a0 = mem64[src + kyogre.MC_MID]
-            a1 = mem64[src + kyogre.MC_MOD]
-            a2 = mem64[src + kyogre.MC_SCOPE]
-            a3 = mem64[src + kyogre.MC_IS_ZERO]
-            a4 = mem64[src + kyogre.MC_EXPR]
-            a5 = mem64[src + kyogre.MC_LINE]
-            t0 = mem64[src + kyogre.MC_FILE]
-            if_arch aarch64
-                mov x6, @t0
-            elseif_arch x86
-                mov qword [rsp], @t0
-            end
+            a0 = src
             invoke core_emit.record_match_case
 
             t0 = mem64[src + kyogre.MC_STMT_IDX]

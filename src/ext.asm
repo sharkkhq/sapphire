@@ -4851,7 +4851,14 @@ ext_parse_match:
     ldr x2, [x2]
     mov x5, x20                 // line
     ldr x6, [x19, EC_FILE]
+    sub sp, sp, 64
+    stp x0, x1, [sp, core_emit.RMC_MID]
+    stp x2, x3, [sp, core_emit.RMC_SCOPE]
+    stp x4, x5, [sp, core_emit.RMC_EXPR]
+    str x6, [sp, core_emit.RMC_FILE]
+    mov x0, sp
     bl core_emit.record_match_case
+    add sp, sp, 64
     add x5, x26, x25, lsl 4
     ldr x2, [x5]                // is_zero
     ldr x3, [x5, 8]             // expr
@@ -4950,7 +4957,14 @@ ext_parse_match:
     ldr x2, [x2]
     mov x5, x20
     ldr x6, [x19, EC_FILE]
+    sub sp, sp, 64
+    stp x0, x1, [sp, core_emit.RMC_MID]
+    stp x2, x3, [sp, core_emit.RMC_SCOPE]
+    stp x4, x5, [sp, core_emit.RMC_EXPR]
+    str x6, [sp, core_emit.RMC_FILE]
+    mov x0, sp
     bl core_emit.record_match_case
+    add sp, sp, 64
 
     add x5, x26, x25, lsl 4
     ldr x6, [x5]                // is_zero
