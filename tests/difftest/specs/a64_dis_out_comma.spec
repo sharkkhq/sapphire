@@ -1,0 +1,22 @@
+# Differential test spec for src/a64_dis.asm:out_comma
+routine out_comma
+source src/a64_dis.asm
+preamble pin state @ sysv_x64:r15, aapcs64:x28
+preamble import "tests/difftest/fixtures/wp18a_kyogre_env.asm" as kyogre
+preamble include once "tests/difftest/fixtures/wp18a_sys_stub.asm" as sys
+preamble include once "tests/difftest/fixtures/wp18a_a64_enc_stub.asm" as a64_enc
+preamble include once "tests/difftest/fixtures/wp18a_a64_simd_stub.asm" as a64_simd
+ref_aapcs64 tests/difftest/ref/a64_dis_a64.asm
+ref_const pin state @ sysv_x64:r15, aapcs64:x28
+ref_const import "tests/difftest/fixtures/wp18a_kyogre_env.asm" as kyogre
+ref_const include once "tests/difftest/fixtures/wp18a_sys_stub.asm" as sys
+ref_const include once "tests/difftest/fixtures/wp18a_a64_enc_stub.asm" as a64_enc
+ref_const include once "tests/difftest/fixtures/wp18a_a64_simd_stub.asm" as a64_simd
+
+aux st struct
+aux out outbuf
+pin_state st
+compare mem st[32:40]
+compare mem out[0:8]
+
+case comma st=zero(24),u64(@ptr:out),u64(0),u64(64),zero(56) out=zero(64) expect mem:st[32:40]=hex(0200000000000000)
