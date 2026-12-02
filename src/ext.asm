@@ -3949,6 +3949,377 @@ ext_parse_match:
     ldp x29, x30, [sp], 192
     ret
 
+// ---- assert_distinct Statement ----
+
+// ext_buf_app(x0=cur, x1=end, x2=cstr) -> x0=new_cur (writes NUL at new_cur)
+ext_buf_app:
+.lp:
+    cmp x0, x1
+    b.hs .done
+    ldrb w3, [x2], 1
+    cbz w3, .done
+    strb w3, [x0], 1
+    b .lp
+.done:
+    strb wzr, [x0]
+    ret
+
+// ext_parse_any_gp_reg(x0=name) -> x0=reg_num (0..15 / 0..30) or -1
+// Accepts 64-bit and narrower views (w0..w30; eax..r15d, ax..r15w, al..r15b, ah..bh).
+ext_parse_any_gp_reg:
+    stp x29, x30, [sp, -16]!
+    ldr x2, [x28, kyogre.ST_ARCH]
+    cmp x2, kyogre.ARCH_AARCH64
+    b.eq .a64
+    bl x86_enc.parse_reg
+    cmp x0, x86_enc.XR_GP64
+    b.eq .x_ok
+    cmp x0, x86_enc.XR_GP32
+    b.eq .x_ok
+    cmp x0, x86_enc.XR_GP16
+    b.eq .x_ok
+    cmp x0, x86_enc.XR_GP8
+    b.eq .x_ok
+    cmp x0, x86_enc.XR_GP8H
+    b.ne .bad
+    sub x1, x1, 4               // ah/ch/dh/bh (4..7) -> rax/rcx/rdx/rbx (0..3)
+.x_ok:
+    mov x0, x1
+    b .ret
+.a64:
+    bl a64_enc.parse_reg
+    cmp x0, a64_enc.RCLS_X
+    b.eq .a_chk
+    cmp x0, a64_enc.RCLS_W
+    b.ne .bad
+.a_chk:
+    cmp x1, 31                  // exclude xzr/wzr
+    b.ge .bad
+    mov x0, x1
+    b .ret
+.bad:
+    mov x0, -1
+.ret:
+    ldp x29, x30, [sp], 16
+    ret
+
+// ext_fmt_phys_reg(x0=reg_num, x1=buf8) -> x0=cstr
+ext_fmt_phys_reg:
+    ldr x2, [x28, kyogre.ST_ARCH]
+    cmp x2, kyogre.ARCH_AARCH64
+    b.eq .a64
+    adr x2, ext_x64_reg_tbl
+    add x0, x2, x0, lsl 2
+    ret
+.a64:
+    mov w2, 'x'
+    strb w2, [x1, 0]
+    cmp x0, 10
+    b.lt .a64_1d
+    mov x3, 10
+    udiv x4, x0, x3
+    msub x5, x4, x3, x0
+    add w4, w4, '0'
+    add w5, w5, '0'
+    strb w4, [x1, 1]
+    strb w5, [x1, 2]
+    strb wzr, [x1, 3]
+    mov x0, x1
+    ret
+.a64_1d:
+    add w4, w0, '0'
+    strb w4, [x1, 1]
+    strb wzr, [x1, 2]
+    mov x0, x1
+    ret
+
+// parse_assert_distinct(x0=ctx, x1=line)   // assert_distinct a, b[, c ...] (0 bytes)
+ext_parse_assert_distinct:
+    stp x29, x30, [sp, -96]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    mov x19, x0                 // ctx
+    mov x20, x1                 // line
+    mov x1, 1
+    bl ext_adv                  // consume 'assert_distinct'
+
+    mov x0, 64 * 16
+    bl sys.alloc
+    mov x21, x0                 // entries: {disp_name(0), reg_num(8)}
+    mov x22, 0                  // count = 0
+
+.ad_op:
+    cmp x22, 64
+    b.ge .err_syn
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .err_syn
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .err_syn
+    ldr x23, [x0, kyogre.TK_TEXT] // name0
+
+    // Check abi.<role>
+    mov x0, x23
+    adr x1, ext_kw_abi
+    bl sys.streq
+    cbz x0, .ad_ident
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .ad_ident
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_DOT
+    b.ne .ad_ident
+
+    mov x0, x19
+    mov x1, 2
+    bl ext_peek_tok
+    cbz x0, .err_syn
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .err_syn
+    ldr x23, [x0, kyogre.TK_TEXT] // role
+    mov x0, x19
+    mov x1, 3
+    bl ext_adv
+
+    mov x0, 64
+    bl sys.alloc
+    mov x24, x0                 // disp_name = "abi." + role
+    add x26, x0, 63
+    mov x1, x26
+    adr x2, ext_s_ad_abidot
+    bl ext_buf_app
+    mov x1, x26
+    mov x2, x23
+    bl ext_buf_app
+    mov x27, x0
+
+    // Optional :32 suffix
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .ad_abi_res
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COLON
+    b.ne .ad_abi_res
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .err_syn
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_INT
+    b.ne .err_syn
+    ldr x4, [x0, kyogre.TK_HI]
+    cbnz x4, .err_syn
+    ldr x4, [x0, kyogre.TK_LO]
+    cmp x4, 32
+    b.ne .err_syn
+    mov x0, x19
+    mov x1, 2
+    bl ext_adv
+    mov x0, x27
+    mov x1, x26
+    adr x2, ext_s_ad_col32
+    bl ext_buf_app
+
+.ad_abi_res:
+    mov x0, x23
+    bl core_abi.abi_resolve_role
+    cmp x0, 1                   // must resolve to a single GP register
+    b.ne .err_unk
+    mov x25, x1                 // reg_num
+    b .ad_store
+
+.ad_ident:
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume ident
+    mov x24, x23                // disp_name = name0
+
+    // Optional :32 suffix
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .ad_ident_res
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COLON
+    b.ne .ad_ident_res
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .err_syn
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_INT
+    b.ne .err_syn
+    ldr x4, [x0, kyogre.TK_HI]
+    cbnz x4, .err_syn
+    ldr x4, [x0, kyogre.TK_LO]
+    cmp x4, 32
+    b.ne .err_syn
+    mov x0, x19
+    mov x1, 2
+    bl ext_adv
+    mov x0, 64
+    bl sys.alloc
+    mov x24, x0
+    add x26, x0, 63
+    mov x1, x26
+    mov x2, x23
+    bl ext_buf_app
+    mov x1, x26
+    adr x2, ext_s_ad_col32
+    bl ext_buf_app
+
+.ad_ident_res:
+    mov x0, x19
+    mov x1, x23
+    bl ext_find_alias
+    cmp x0, 0
+    b.ge .ad_got_reg
+    mov x0, x23
+    bl ext_parse_any_gp_reg
+    cmp x0, 0
+    b.lt .err_unk
+.ad_got_reg:
+    mov x25, x0                 // reg_num
+
+.ad_store:
+    add x4, x21, x22, lsl 4
+    str x24, [x4, 0]
+    str x25, [x4, 8]
+    add x22, x22, 1
+
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .ad_end_list
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .ad_end_list
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume ','
+    b .ad_op
+
+.ad_end_list:
+    cmp x22, 2
+    b.lt .err_syn
+    mov x0, x19
+    bl ext_expect_eol
+
+    // Pairwise distinctness check
+    mov x23, 0                  // i = 0
+.ad_chk_i:
+    cmp x23, x22
+    b.ge .ret
+    add x24, x23, 1             // j = i + 1
+.ad_chk_j:
+    cmp x24, x22
+    b.ge .ad_next_i
+    add x4, x21, x23, lsl 4
+    add x5, x21, x24, lsl 4
+    ldr x6, [x4, 8]
+    ldr x7, [x5, 8]
+    cmp x6, x7
+    b.eq .err_collide
+    add x24, x24, 1
+    b .ad_chk_j
+.ad_next_i:
+    add x23, x23, 1
+    b .ad_chk_i
+
+.err_collide:
+    mov x25, x6                 // shared reg_num
+    mov x0, 512
+    bl sys.alloc
+    mov x26, x0                 // msg_start
+    add x27, x0, 511            // msg_end
+    mov x1, x27
+    adr x2, ext_s_ad_p1
+    bl ext_buf_app
+    add x4, x21, x23, lsl 4
+    ldr x2, [x4, 0]
+    mov x1, x27
+    bl ext_buf_app
+    mov x1, x27
+    adr x2, ext_s_ad_p2
+    bl ext_buf_app
+    add x4, x21, x24, lsl 4
+    ldr x2, [x4, 0]
+    mov x1, x27
+    bl ext_buf_app
+    mov x1, x27
+    adr x2, ext_s_ad_p3
+    bl ext_buf_app
+    sub sp, sp, 16
+    str x0, [sp, 0]
+    mov x0, x25
+    add x1, sp, 8
+    bl ext_fmt_phys_reg
+    mov x2, x0
+    ldr x0, [sp, 0]
+    mov x1, x27
+    bl ext_buf_app
+    add sp, sp, 16
+    mov x1, x27
+    adr x2, ext_s_ad_p4
+    bl ext_buf_app
+    ldr x2, [x28, kyogre.ST_ABI_NAME]
+    cbnz x2, .ad_have_prof
+    ldr x4, [x28, kyogre.ST_ARCH]
+    adr x2, ext_s_ad_a64
+    adr x5, ext_s_ad_x64
+    cmp x4, kyogre.ARCH_AARCH64
+    csel x2, x2, x5, eq
+.ad_have_prof:
+    mov x1, x27
+    bl ext_buf_app
+    mov x0, x19
+    mov x1, x20
+    mov x2, x26
+    bl ext_err
+    b .ret
+
+.err_unk:
+    mov x0, 256
+    bl sys.alloc
+    mov x26, x0
+    add x27, x0, 255
+    mov x1, x27
+    adr x2, ext_s_ad_unk1
+    bl ext_buf_app
+    mov x1, x27
+    mov x2, x24
+    bl ext_buf_app
+    mov x1, x27
+    adr x2, ext_s_ad_unk2
+    bl ext_buf_app
+    mov x0, x19
+    mov x1, x20
+    mov x2, x26
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+
+.err_syn:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_bad_ad
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+.ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 96
+    ret
+
 // ---- Block Statement Loop ----
 // parse_block(x0=ctx, x1=stop_mask) -> x0=stop_reason (0 on EOF/error)
 ext_parse_block:
@@ -4114,6 +4485,12 @@ ext_parse_block:
     adr x1, ext_kw_invoke
     bl sys.streq
     cbnz x0, .st_invoke
+
+    // `assert_distinct` (0-byte distinct-register assertion)
+    mov x0, x22
+    adr x1, ext_kw_assert_distinct
+    bl sys.streq
+    cbnz x0, .st_assert_distinct
 
     // Memory store `memW[p] = s` (reject smemW on store)
     mov x0, x22
@@ -4386,6 +4763,12 @@ ext_parse_block:
     bl ext_parse_invoke
     b .stmt_loop
 
+.st_assert_distinct:
+    mov x0, x19
+    mov x1, x23
+    bl ext_parse_assert_distinct
+    b .stmt_loop
+
 .st_store:
     mov x1, x0                  // width
     mov x0, x19
@@ -4567,6 +4950,7 @@ ext_kw_break:    byte "break", 0
 ext_kw_continue: byte "continue", 0
 ext_kw_goto:     byte "goto", 0
 ext_kw_invoke:   byte "invoke", 0
+ext_kw_assert_distinct: byte "assert_distinct", 0
 ext_kw_flags:    byte "flags", 0
 ext_kw_mem8:     byte "mem8", 0
 ext_kw_mem16:    byte "mem16", 0
@@ -4587,7 +4971,7 @@ align 8
 ext_sw_tbl:
     qword ext_kw_do, ext_kw_end, ext_kw_let, ext_kw_if, ext_kw_then
     qword ext_kw_elseif, ext_kw_else, ext_kw_repeat, ext_kw_until
-    qword ext_kw_while, ext_kw_match, ext_kw_when, ext_kw_break, ext_kw_continue, ext_kw_goto, ext_kw_invoke
+    qword ext_kw_while, ext_kw_match, ext_kw_when, ext_kw_break, ext_kw_continue, ext_kw_goto, ext_kw_invoke, ext_kw_assert_distinct
     qword ext_kw_flags, ext_kw_mem8, ext_kw_mem16, ext_kw_mem32, ext_kw_mem64
     qword ext_kw_smem8, ext_kw_smem16, ext_kw_smem32, 0
 
@@ -4707,5 +5091,20 @@ ext_m_dir:        byte "directives are not allowed inside scoped 'do ... end' bl
 ext_m_unexp_kw:   byte "unexpected scoped block keyword", 0
 ext_m_bad_st:     byte "unexpected token inside scoped 'do ... end' block", 0
 ext_m_eof:        byte "unterminated scoped 'do ... end' block before EOF", 0
+ext_m_bad_ad:     byte "malformed 'assert_distinct' (expected at least two comma-separated register names)", 0
+ext_s_ad_abidot:  byte "abi.", 0
+ext_s_ad_col32:   byte ":32", 0
+ext_s_ad_p1:      byte "assert_distinct failed: '", 0
+ext_s_ad_p2:      byte "' and '", 0
+ext_s_ad_p3:      byte "' both resolve to ", 0
+ext_s_ad_p4:      byte " on ", 0
+ext_s_ad_a64:     byte "aarch64", 0
+ext_s_ad_x64:     byte "x86_64", 0
+ext_s_ad_unk1:    byte "assert_distinct: unknown register or alias '", 0
+ext_s_ad_unk2:    byte "'", 0
+align 4
+ext_x64_reg_tbl:
+    byte "rax",0, "rcx",0, "rdx",0, "rbx",0, "rsp",0, "rbp",0, "rsi",0, "rdi",0
+    byte "r8",0,0, "r9",0,0, "r10",0, "r11",0, "r12",0, "r13",0, "r14",0, "r15",0
 
 align 4
