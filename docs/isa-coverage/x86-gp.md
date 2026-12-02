@@ -1,8 +1,8 @@
 # x86 General-Purpose (16/32/64-bit) ISA Coverage Ledger
 
-- **Audit harness:** `tools/isa_audit/x86_gp.py`
-  - `--quick` (default `make test-isa-x86-gp`, ~14 s): **3,511 valid forms** (encode + disasm text-parity + round-trip), **148 invalid forms** (all rejected), **5,108 decode-sweep probes** across 16/32/64-bit modes.
-  - `--full` (~28 s): **4,077 valid forms**, **148 invalid forms**, **61,039 decode-sweep probes** across 16/32/64-bit modes.
+- **Audit harness:** `tools/isa_audit/x86_gp.py` + `tools/isa_audit/x86_accept.py`
+  - `--quick` (default `make test-isa-x86-gp`, ~31 s): **3,511 valid forms** (encode + disasm text-parity + round-trip), **148 invalid forms** (all rejected), **5,108 decode-sweep probes**, and **24,508 differential operand-acceptance perturbations** across 16/32/64-bit modes.
+  - `--full` (~65 s): **4,077 valid forms**, **148 invalid forms**, **61,039 decode-sweep probes**, and **73,688 differential operand-acceptance perturbations** across 16/32/64-bit modes.
 - **Runner / Makefile target:** `tests/test_isa_x86_gp.sh` / `make test-isa-x86-gp`
 - **Oracles:** `llvm-mc` (LLVM 23.1.3; `-triple=x86_64`, `-triple=i386`, `-triple=i386-unknown-unknown-code16`, `-x86-asm-syntax=intel -output-asm-variant=1`) and GNU `as` + `objdump -D -b binary -M intel`, adjudicated against Intel SDM Vol. 2 / AMD APM where oracles disagree.
 - **Branch:** `audit-x86-gp` (base `52ee4ca`; commits `a27108a`, `f24c38b`, `161e8a6`, plus round-3 kernel/hypervisor updates in working tree).
@@ -73,6 +73,27 @@
 
 ---
 
+## Differential Operand-Acceptance Audit (`tools/isa_audit/x86_accept.py`)
+
+Perturbs every valid form across 5 systematic classes (`imm_boundary`, `reg_swap`, `mem_size_swap`, `mem_addr_perturb`, `op_kind_swap`) in 16/32/64-bit modes and requires Kyogre to accept iff `llvm-mc` (cross-checked with GNU `as --fatal-warnings` and adjudicated per Intel SDM / documented Kyogre rules) accepts, with byte-identical output when both accept.
+
+- **`--quick` (24,508 perturbations, 0 failed):**
+  - `imm_boundary`: 13,734 total (`accepted_both=5,655`, `rejected_both=4,460`, `adjudicated=3,619`, `failed=0`)
+  - `reg_swap`: 5,764 total (`accepted_both=1,178`, `rejected_both=4,564`, `adjudicated=22`, `failed=0`)
+  - `mem_size_swap`: 2,433 total (`accepted_both=480`, `rejected_both=1,830`, `adjudicated=123`, `failed=0`)
+  - `op_kind_swap`: 2,241 total (`accepted_both=474`, `rejected_both=1,737`, `adjudicated=30`, `failed=0`)
+  - `mem_addr_perturb`: 336 total (`accepted_both=165`, `rejected_both=92`, `adjudicated=79`, `failed=0`)
+  - Adjudication tags (3,873 total; zero parity-masking rules — every `kb != lb` where `lb == gb` fails): `imm_no_truncation=3603`, `llvm_mem_sz_quirk=77`, `disp_no_truncation_or_rip_idx=59`, `matches_gas_sdm=33`, `matches_gas_encoding=30`, `disp_no_truncation=12`, `explicit_mem_size_required=12`, `far_ind_sdm_encoding=10`, `mov_moffs64_requires_movabs=8`, `deferred_evex=7`, `direct_imm_target=6`, `deferred_tbm_bextr=4`, `jmp_call_64_size_sdm=4`, `waitpkg_r32_sdm=4`, `mov_cs_ud=3`, `untyped_mem_m_sdm=1`
+- **`--full` (73,688 perturbations, 0 failed):**
+  - `imm_boundary`: 15,306 total (`accepted_both=6,062`, `rejected_both=5,028`, `adjudicated=4,216`, `failed=0`)
+  - `reg_swap`: 40,277 total (`accepted_both=3,619`, `rejected_both=36,533`, `adjudicated=125`, `failed=0`)
+  - `mem_size_swap`: 9,332 total (`accepted_both=1,300`, `rejected_both=7,825`, `adjudicated=207`, `failed=0`)
+  - `op_kind_swap`: 8,437 total (`accepted_both=1,973`, `rejected_both=6,294`, `adjudicated=170`, `failed=0`)
+  - `mem_addr_perturb`: 336 total (`accepted_both=165`, `rejected_both=92`, `adjudicated=79`, `failed=0`)
+  - Adjudication tags (4,797 total): `imm_no_truncation=4229`, `matches_gas_sdm=105`, `lock_reg_dst_ud=81`, `deferred_evex=80`, `llvm_mem_sz_quirk=78`, `matches_gas_encoding=74`, `disp_no_truncation_or_rip_idx=59`, `mov_cs_ud=24`, `disp_no_truncation=12`, `explicit_mem_size_required=12`, `far_ind_sdm_encoding=10`, `mov_moffs64_requires_movabs=8`, `deferred_tbm_bextr=7`, `direct_imm_target=6`, `jmp_call_64_size_sdm=4`, `untyped_mem_m_sdm=4`, `waitpkg_r32_sdm=4`
+
+---
+
 ## Remaining Deferred Items
 
 - **APX REX2 / EVEX-promoted GP forms (`0xD5` REX2 prefix in 64-bit, registers `r16`–`r31`, NDD/NF):** Next-gen Intel APX extension; outside baseline x86-64 GP ISA.
@@ -89,3 +110,10 @@
 3. **`ljmp fword [rsi]` / `lcall fword [rsi]` in 64-bit (`FF 2E` vs `48 FF 2E`):** Intel SDM Vol. 2A specifies `FF /5` for `m16:32` (`fword`, 6 bytes) and `REX.W FF /5` for `m16:64` (`tword`, 10 bytes); Kyogre matches Intel SDM and GNU `as`.
 4. **`push fs` / `push es` in 32-bit (`0F A0`/`06` vs `66 0F A0`/`66 06`):** Intel SDM Vol. 2B specifies default 32-bit operand size in 32-bit mode; Kyogre matches Intel SDM and GNU `as`.
 5. **`ud0` (`0F FF /r`):** Accepted by GNU `as` and Intel SDM; LLVM 23 rejects mnemonic `ud0` (implemented in Kyogre encoder and disassembler; verified against GNU `as`/`objdump`).
+6. **No silent immediate or displacement truncation:** `llvm-mc` silently truncates out-of-range immediates (e.g., `mov al, 0x100` -> `b0 00`, `add cl, -0x80000001` -> `80 c1 ff`, `ret 0x10000` -> `c2 00 00`) and out-of-range bare displacements (e.g., `add qword [-0x80000001], 1`), and accepts negative unsigned counts (`shl dl, -0x80`, `bt`, `int`, `rorx`, `hreset`). Kyogre rejects all out-of-range immediates and displacements via `imm_fits_sz` (matching GNU `as --fatal-warnings` on positive overflows and Intel SDM sign-extension semantics).
+7. **Illegal `[rip + reg]`:** `llvm-mc` silently drops `rip` in `[rip + rax]` (encoding `[rax*1 + 0]`); Kyogre, GNU `as`, and Intel SDM reject it.
+8. **64-bit `mov rax, [imm64]` -> `movabs`:** `llvm-mc`/GNU `as` auto-promote 64-bit absolute moffs on `mov`; Kyogre requires explicit `movabs` (NASM convention).
+9. **Intel SDM `#UD` forms accepted by `llvm-mc`:** `LOCK` on register destinations (`lock add rcx, rcx`), `mov cs, r/m`, `tpause`/`umwait` with `r64` (Intel SDM & GNU `as` require `r32`), and 16-bit near indirect `jmp`/`call word [rsi]` in 64-bit mode are rejected by Kyogre.
+10. **Memory size keywords where `llvm-mc` disagrees with Intel SDM / GNU `as`:** `rstorssp`/`clrssbsy` take `m64` (`qword`, matching Intel SDM & GNU `as`; `llvm-mc` expects `dword ptr`); `bound r16, m16&16` takes `dword` (matching Intel SDM & GNU `as`; `llvm-mc` expects `word ptr`); `invlpg`/`clflush*`/`clwb` take untyped `m`; `movsxd ecx, ecx` is accepted per Intel SDM & GNU `as`; `push`/`pop`/`movzx`/`movsx` require explicit memory size keywords in Kyogre rather than guessing.
+11. **Deferred EVEX & TBM forms:** `llvm-mc` encodes APX NDD (`imul cx, dx, [rsi]`, `shl dl, [rsi]`) with `0x62` EVEX and AMD TBM `bextr r, r/m, imm`; both are deferred extensions.
+12. **Oracle encoding disagreements (`matches_gas_encoding`):** Commutative `xchg r, r` (`86 d4` vs `86 e2`, Kyogre matches GNU `as`), 16-bit `ret imm16` / `retf imm16` (`c2`/`ca` without LLVM's spurious `66` prefix, matching GNU `as` & Intel SDM), and 32-bit `push`/`pop` sreg (`1e`/`1f`, matching GNU `as` & Intel SDM). Any case where `llvm-mc` and GNU `as` agree (`lb == gb`) is never adjudicated and must match byte-for-byte (canonical MR form for reg-reg `mov`/ALU, `66 f0` prefix order for 16-bit `lock`).

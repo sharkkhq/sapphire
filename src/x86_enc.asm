@@ -392,7 +392,7 @@ reg_tbl:
 
 align 4
 reg_size:
-    // x0=cls -> x0=bytes (0,1,2,4,8,16,32)
+    // x0=cls -> x0=GP register bytes (1,2,4,8), or 0 for non-GP registers
     cmp x0, XR_GP8
     b.eq .r1
     cmp x0, XR_GP8H
@@ -402,16 +402,6 @@ reg_size:
     cmp x0, XR_GP32
     b.eq .r4
     cmp x0, XR_GP64
-    b.eq .r8
-    cmp x0, XR_SEG
-    b.eq .r2
-    cmp x0, XR_XMM
-    b.eq .r16
-    cmp x0, XR_YMM
-    b.eq .r32
-    cmp x0, XR_ZMM
-    b.eq .r64
-    cmp x0, XR_K
     b.eq .r8
     mov x0, 0
     ret
@@ -423,11 +413,32 @@ reg_size:
     ret
 .r8: mov x0, 8
     ret
-.r16: mov x0, 16
+
+// Helper: is_gp_sz(x0=sz) -> x0 (1 if sz in {1,2,4,8}, else 0)
+is_gp_sz:
+    cmp x0, 1
+    b.eq .igsz_ok
+    cmp x0, 2
+    b.eq .igsz_ok
+    cmp x0, 4
+    b.eq .igsz_ok
+    cmp x0, 8
+    b.eq .igsz_ok
+    mov x0, 0
     ret
-.r32: mov x0, 32
+.igsz_ok:
+    mov x0, 1
     ret
-.r64: mov x0, 64
+
+// Helper: check_mem_sz(x0=op*, x1=expected_sz) -> x0 (1 if SZHINT==0 or SZHINT==expected_sz, else 0)
+check_mem_sz:
+    ldr x2, [x0, XO_SZHINT]
+    cbz x2, .cms_ok
+    cmp x2, x1
+    cset x0, eq
+    ret
+.cms_ok:
+    mov x0, 1
     ret
 
 is_gp:
@@ -1511,12 +1522,6 @@ build_cand:
     tst x4, 0x20                // forbid_rex (ah/ch/dh/bh)
     b.ne .fail
 .rex_ok:
-    // lock
-    tbz x6, 0, .no_lock
-    mov w7, 0xf0
-    strb w7, [x21, x9]
-    add x9, x9, 1
-.no_lock:
     lsr x7, x6, 1
     and x7, x7, 3
     cmp x7, 1
@@ -1546,9 +1551,14 @@ build_cand:
     strb w8, [x21, x9]
     add x9, x9, 1
 .chk_66:
-    tbz x6, 3, .chk_mpfx
+    tbz x6, 3, .chk_lock
     mov w8, 0x66
     strb w8, [x21, x9]
+    add x9, x9, 1
+.chk_lock:
+    tbz x6, 0, .chk_mpfx
+    mov w7, 0xf0
+    strb w7, [x21, x9]
     add x9, x9, 1
 .chk_mpfx:
     lsr x7, x6, 8
@@ -1780,6 +1790,13 @@ es_apply_rm_reg:
     b.lt .nh
     orr x5, x5, 0x10            // force REX for spl..r15b
 .nh:
+    cmp x1, XR_GP64
+    b.ne .nh2
+    ldr x3, [x0, ES_MBITS]
+    cmp x3, 64
+    b.eq .nh2
+    orr x5, x5, 0x10            // XR_GP64 illegal outside 64-bit mode (rejected by build_cand)
+.nh2:
     cmp x1, XR_GP8H
     b.ne .st
     orr x5, x5, 0x20            // forbid REX
@@ -1799,15 +1816,22 @@ es_apply_reg_fld:
     orr x5, x5, 4               // REX.R
 .nr:
     cmp x1, XR_GP8
-    b.ne .nh
+    b.ne .nh_rf
     cmp x2, 4
-    b.lt .nh
+    b.lt .nh_rf
     orr x5, x5, 0x10
-.nh:
+.nh_rf:
+    cmp x1, XR_GP64
+    b.ne .nh_rf2
+    ldr x3, [x0, ES_MBITS]
+    cmp x3, 64
+    b.eq .nh_rf2
+    orr x5, x5, 0x10
+.nh_rf2:
     cmp x1, XR_GP8H
-    b.ne .st
+    b.ne .st_rf
     orr x5, x5, 0x20
-.st:
+.st_rf:
     str x5, [x0, ES_REX]
     ret
 
@@ -1901,38 +1925,66 @@ resolve_mem:
 .got_asz0:
     ldr x24, [x20, XO_BASE_CLS]
     ldr x25, [x20, XO_IDX_CLS]
+    // Validate base register class (0, GP16, GP32, GP64, or RIP)
     mov x5, 0
+    cbz x24, .chk_idx_cls
     cmp x24, XR_GP16
     b.ne .rb32
     mov x5, 16
-    b .rbi
+    b .chk_idx_cls
 .rb32: cmp x24, XR_GP32
     b.ne .rb64
     mov x5, 32
-    b .rbi
+    b .chk_idx_cls
 .rb64: cmp x24, XR_GP64
     b.ne .rbr
     mov x5, 64
-    b .rbi
+    b .chk_idx_cls
 .rbr:  cmp x24, XR_RIP
-    b.ne .rbi
+    b.ne .fail                  // non-addressing base register class
     mov x5, 64
-.rbi:
-    cbnz x5, .set_asz
+.chk_idx_cls:
+    // Validate index register class (0, GP16, GP32, or GP64; must match base if both present)
+    cbz x25, .rbi_done
+    mov x6, 0
     cmp x25, XR_GP16
     b.ne .ri32
-    mov x5, 16
-    b .set_asz
+    mov x6, 16
+    b .ri_chk_m
 .ri32: cmp x25, XR_GP32
     b.ne .ri64
-    mov x5, 32
-    b .set_asz
+    mov x6, 32
+    b .ri_chk_m
 .ri64: cmp x25, XR_GP64
-    b.ne .got_asz
-    mov x5, 64
-.set_asz:
+    b.ne .fail                  // non-GP index register (e.g. XMM/YMM in non-VSIB mem, RIP)
+    mov x6, 64
+.ri_chk_m:
+    cbz x5, .ri_use
+    cmp x5, x6
+    b.ne .fail                  // mixed base/index widths (e.g. [rax + ecx])
+    b .rbi_done
+.ri_use:
+    mov x5, x6
+.rbi_done:
+    cbz x5, .got_asz
     mov x23, x5
 .got_asz:
+    // Validate address size against CPU mode
+    cmp x23, 64
+    b.ne .ga_n64
+    cmp x21, 64
+    b.ne .fail                  // 64-bit addressing illegal in 16/32-bit mode
+    b .ga_ok
+.ga_n64:
+    cmp x23, 16
+    b.ne .ga_ok
+    cmp x21, 64
+    b.eq .fail                  // 16-bit addressing illegal in 64-bit mode
+    cbz x25, .ga_ok
+    ldr x4, [x20, XO_SCALE]
+    cmp x4, 1
+    b.ne .fail                  // scaled index illegal in 16-bit addressing
+.ga_ok:
     str x23, [x22, EM_ASZ]
 
     // Evaluate disp if present
@@ -2007,6 +2059,13 @@ resolve_mem:
     tst x27, kyogre.EVF_ADDR
     b.ne .is_rip
     // Constant RIP-relative displacement: mod=0, rm=5, disp32 (no subtraction of next_ip)
+    mov x0, x26
+    mov x1, x9
+    mov x2, x27
+    mov x3, 4
+    mov x4, 2
+    bl imm_fits_sz
+    cbz x0, .fail
     movz x5, 0x0500
     movk x5, 0x4000, lsl 16     // mod=0, rm=5, dbytes=4
     str x5, [x22, EM_PACK]
@@ -2061,6 +2120,26 @@ resolve_mem:
     b .ret
 
 .not_rip64:
+    // Validate displacement range against addressing width (16-bit: i16/u16, 32-bit: i32/u32, 64-bit: signed i32)
+    ldr x4, [x20, XO_DISP]
+    cbz x4, .disp_rng_ok
+    mov x0, x26
+    mov x1, x9
+    mov x2, x27
+    mov x3, 4
+    mov x4, 0
+    cmp x23, 16
+    b.ne .drng_32_64
+    mov x3, 2
+    b .drng_chk
+.drng_32_64:
+    cmp x23, 64
+    b.ne .drng_chk
+    mov x4, 2                   // 64-bit addressing: ModRM/SIB disp32 is sign-extended [-2^31, 2^31-1]
+.drng_chk:
+    bl imm_fits_sz
+    cbz x0, .fail
+.disp_rng_ok:
     // 16-bit addressing
     cmp x23, 16
     b.ne .addr_32_64
@@ -2302,6 +2381,11 @@ resolve_mem:
     b.ne .use_d32
     ldr x10, [x20, XO_DISP]
     cbz x10, .use_d0
+    // In 32-bit addressing, wrap disp mod 2^32 (sign-extend w26) so e.g. 0xffffffff -> disp8 -1
+    cmp x23, 32
+    b.ne .dd32_n32
+    sxtw x26, w26
+.dd32_n32:
     cbz x26, .use_d0
     cmn x26, 128
     b.lt .use_d32
@@ -2384,6 +2468,30 @@ imm_fits_sz:
     ret
 .ifs_ok:
     mov x0, 1
+    ret
+
+// Helper: imm_fits_s8_for_sz(x0=lo, x1=flags, x2=op_sz) -> x0 (1=fits signed imm8 after op_sz wrap, else 0)
+// Caller MUST have already validated imm_fits_sz for op_sz.
+imm_fits_s8_for_sz:
+    tst x1, kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
+    b.ne .ifs8_no
+    cmp x2, 2
+    b.ne .ifs8_4
+    sxth x0, w0
+    b .ifs8_chk
+.ifs8_4:
+    cmp x2, 4
+    b.ne .ifs8_chk
+    sxtw x0, w0
+.ifs8_chk:
+    cmn x0, 128
+    b.lt .ifs8_no
+    cmp x0, 127
+    b.gt .ifs8_no
+    mov x0, 1
+    ret
+.ifs8_no:
+    mov x0, 0
     ret
 
 // ---- Main x86 Statement Encoder ----
@@ -2653,7 +2761,32 @@ encode_stmt:
     cmp x4, XOP_REG
     b.ne .jc_ind_mem
     cbnz x27, .unsup            // far indirect cannot be register
-    bl .init_es
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cbz x0, .unsup
+    mov x9, x0                  // reg size
+    cmp x21, 64
+    b.ne .jcr_16_32
+    cmp x9, 8
+    b.ne .unsup                 // 64-bit indirect jmp/call reg requires r64
+    b .jcr_emit
+.jcr_16_32:
+    cmp x9, 2
+    b.eq .jcr_emit
+    cmp x9, 4
+    b.ne .unsup
+.jcr_emit:
+    str x9, [sp, -16]!
+    add x0, sp, 64
+    bl .init_es_at
+    ldr x9, [sp], 16
+    cmp x21, 64
+    b.eq .jcr_nos
+    add x0, sp, 48
+    mov x1, x9
+    mov x2, 0
+    bl es_apply_osize
+.jcr_nos:
     mov x5, 1
     str x5, [sp, 48 + ES_OPLEN]
     mov x5, 0xff
@@ -2670,6 +2803,38 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .jc_ind_mem:
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    ldr x6, [x23, XO_SZHINT]
+    cbnz x27, .jc_im_far_chk
+    // Near indirect memory: validate size hint per CPU mode
+    cbz x6, .jc_im_res
+    cmp x21, 64
+    b.ne .jc_im_n64
+    cmp x6, 8
+    b.ne .unsup
+    b .jc_im_res
+.jc_im_n64:
+    cmp x6, 2
+    b.eq .jc_im_res
+    cmp x6, 4
+    b.ne .unsup
+    b .jc_im_res
+.jc_im_far_chk:
+    // Far indirect memory: none(0), dword(4)=m16:16, fword(6)=m16:32, qword(8)/tword(10)=m16:64 (64-bit only)
+    cbz x6, .jc_im_res
+    cmp x6, 4
+    b.eq .jc_im_res
+    cmp x6, 6
+    b.eq .jc_im_res
+    cmp x6, 8
+    b.eq .jc_im_far_64
+    cmp x6, 10
+    b.ne .unsup
+.jc_im_far_64:
+    cmp x21, 64
+    b.ne .unsup
+.jc_im_res:
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -2677,12 +2842,21 @@ encode_stmt:
     bl resolve_mem
     cbz x0, .fail
     bl .init_es
-    cbz x27, .jc_im_op
+    cbnz x27, .jc_im_far_os
+    // Near indirect mem: apply 66 prefix in 16/32-bit mode if SZHINT overrides default width
+    cmp x21, 64
+    b.eq .jc_im_op
+    ldr x6, [x23, XO_SZHINT]
+    cbz x6, .jc_im_op
+    add x0, sp, 48
+    mov x1, x6
+    mov x2, 0
+    bl es_apply_osize
+    b .jc_im_op
+.jc_im_far_os:
     // Far indirect memory operand size: dword=m16:16 (osize 2), fword=m16:32 (osize 4), tword=m16:64 (osize 8)
     ldr x6, [x23, XO_SZHINT]
     mov x1, 0
-    cmp x6, 2
-    b.eq .jfi_2
     cmp x6, 4
     b.eq .jfi_2
     cmp x6, 6
@@ -3211,6 +3385,10 @@ encode_stmt:
     ldr x0, [x27, XO_RCLS]
     bl reg_size
     mov x11, x0                 // op size 1/2/4/8
+    mov x0, x9
+    mov x1, x11
+    bl check_mem_sz
+    cbz x0, .unsup
     stp x9, x10, [sp, -32]!
     str x11, [sp, 16]
     bl .init_es_off32
@@ -3270,6 +3448,10 @@ encode_stmt:
     b.eq .mov_sr_r
     cmp x5, XOP_MEM
     b.ne .unsup
+    mov x0, x24
+    mov x1, 2
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -3289,6 +3471,10 @@ encode_stmt:
     bl es_apply_rm_mem
     b .build_and_finish
 .mov_sr_r:
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
     bl .init_es
     mov x6, 1
     str x6, [sp, 48 + ES_OPLEN]
@@ -3313,6 +3499,10 @@ encode_stmt:
     b.eq .mov_r_sr
     cmp x4, XOP_MEM
     b.ne .unsup
+    mov x0, x23
+    mov x1, 2
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -3332,10 +3522,13 @@ encode_stmt:
     bl es_apply_rm_mem
     b .build_and_finish
 .mov_r_sr:
-    bl .init_es
     ldr x0, [x23, XO_RCLS]
     bl reg_size
-    mov x1, x0
+    cmp x0, 2
+    b.lt .unsup
+    mov x26, x0
+    bl .init_es
+    mov x1, x26
     add x0, sp, 48
     mov x2, 0
     bl es_apply_osize
@@ -3422,7 +3615,7 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .mov_rr_gp:
-    // mov reg, reg
+    // mov reg, reg — canonical MR form 88/89 (r/m=o0, reg=o1) matching llvm-mc & GNU as
     ldr x0, [x23, XO_RCLS]
     bl reg_size
     mov x26, x0
@@ -3430,7 +3623,6 @@ encode_stmt:
     bl reg_size
     cmp x0, x26
     b.ne .unsup
-    // Candidate 1: 88/89 (r/m=o0, reg=o1)
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -3451,33 +3643,6 @@ encode_stmt:
     ldr x1, [x24, XO_RCLS]
     ldr x2, [x24, XO_RNUM]
     bl es_apply_reg_fld
-    add x0, sp, 48
-    add x1, sp, 24
-    bl build_cand
-    mov x0, sp
-    add x1, sp, 24
-    bl cand_consider
-    // Candidate 2: 8A/8B (reg=o0, r/m=o1)
-    bl .init_es
-    add x0, sp, 48
-    mov x1, x26
-    mov x2, 0
-    bl es_apply_osize
-    mov x6, 1
-    str x6, [sp, 48 + ES_OPLEN]
-    mov x6, 0x8b
-    mov x7, 0x8a
-    cmp x26, 1
-    csel x6, x7, x6, eq
-    str x6, [sp, 48 + ES_OP0]
-    add x0, sp, 48
-    ldr x1, [x23, XO_RCLS]
-    ldr x2, [x23, XO_RNUM]
-    bl es_apply_reg_fld
-    add x0, sp, 48
-    ldr x1, [x24, XO_RCLS]
-    ldr x2, [x24, XO_RNUM]
-    bl es_apply_rm_reg
     b .build_and_finish
 
 .mov_chk_ri:
@@ -3486,6 +3651,7 @@ encode_stmt:
     // mov reg, imm
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cbz x0, .unsup
     mov x26, x0 // sz
     ldr x0, [x24, XO_BASE_CLS]
     bl expr.eval
@@ -3638,17 +3804,22 @@ encode_stmt:
     mov x27, x24                // rop
     mov x9, x23                 // mop
 .mov_rm_go:
-    str x9, [sp, -16]!
+    ldr x0, [x27, XO_RCLS]
+    bl reg_size
+    cbz x0, .unsup
+    mov x10, x0
+    mov x0, x9
+    mov x1, x10
+    bl check_mem_sz
+    cbz x0, .unsup
+    stp x9, x10, [sp, -16]!
     mov x0, x19
     mov x1, x9
     mov x2, x21
     add x3, sp, 192
     bl resolve_mem
-    ldr x9, [sp], 16
+    ldp x9, x10, [sp], 16
     cbz x0, .fail
-    ldr x0, [x27, XO_RCLS]
-    bl reg_size
-    mov x10, x0
     // In 16/32-bit mode, consider shorter moffs A0..A3 when acc (AL/AX/EAX) and abs-only mem
     cmp x21, 64
     b.eq .mrm_modrm
@@ -3742,6 +3913,9 @@ encode_stmt:
     b.ne .unsup
     ldr x26, [x23, XO_SZHINT]
     cbz x26, .err_ambig
+    mov x0, x26
+    bl is_gp_sz
+    cbz x0, .unsup
     ldr x0, [x24, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
@@ -3813,7 +3987,7 @@ encode_stmt:
     b.ne .alu_mr
     cmp x5, XOP_REG
     b.ne .alu_chk_ri
-    // reg, reg: validate both are GP and same size, then try both (base+0/1) and (base+2/3)
+    // reg, reg: validate both are GP and same size; emit canonical MR form (base+0/1) matching llvm-mc & GNU as
     ldr x0, [x23, XO_RCLS]
     bl is_gp
     cbz x0, .unsup
@@ -3846,32 +4020,6 @@ encode_stmt:
     ldr x1, [x24, XO_RCLS]
     ldr x2, [x24, XO_RNUM]
     bl es_apply_reg_fld
-    add x0, sp, 48
-    add x1, sp, 24
-    bl build_cand
-    mov x0, sp
-    add x1, sp, 24
-    bl cand_consider
-    bl .init_es
-    add x0, sp, 48
-    mov x1, x26
-    mov x2, 0
-    bl es_apply_osize
-    mov x6, 1
-    str x6, [sp, 48 + ES_OPLEN]
-    lsl x6, x27, 3
-    add x6, x6, 2
-    cmp x26, 1
-    cinc x6, x6, ne
-    str x6, [sp, 48 + ES_OP0]
-    add x0, sp, 48
-    ldr x1, [x23, XO_RCLS]
-    ldr x2, [x23, XO_RNUM]
-    bl es_apply_reg_fld
-    add x0, sp, 48
-    ldr x1, [x24, XO_RCLS]
-    ldr x2, [x24, XO_RNUM]
-    bl es_apply_rm_reg
     b .build_and_finish
 
 .alu_chk_ri:
@@ -3880,15 +4028,20 @@ encode_stmt:
     cmp x5, XOP_MEM
     b.ne .unsup
     // reg, mem (base + 2/3)
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cbz x0, .unsup
+    mov x26, x0
+    mov x0, x24
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
-    ldr x0, [x23, XO_RCLS]
-    bl reg_size
-    mov x26, x0
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -3917,6 +4070,14 @@ encode_stmt:
     b.eq .alu_imm
     cmp x5, XOP_REG
     b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cbz x0, .unsup
+    mov x26, x0
+    mov x0, x23
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -3928,9 +4089,6 @@ encode_stmt:
     mov x4, 1
     str x4, [sp, 280]           // lock_ok = 1
 .alu_mr_nl:
-    ldr x0, [x24, XO_RCLS]
-    bl reg_size
-    mov x26, x0
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -3958,11 +4116,15 @@ encode_stmt:
     b.ne .ai_mem
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cbz x0, .unsup
     mov x26, x0
     b .ai_eval
 .ai_mem:
     ldr x26, [x23, XO_SZHINT]
     cbz x26, .err_ambig
+    mov x0, x26
+    bl is_gp_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -3995,13 +4157,12 @@ encode_stmt:
 .ai_rng_ok:
     ldp x0, x1, [sp, 0]
     ldr x2, [sp, 16]
-    // Candidate A: 83 /alu ib if sz>=2 && !label_dep && !unres && fits_signed(8)
+    // Candidate A: 83 /alu ib if sz>=2 && !label_dep && !unres && fits_signed(8) (mod op_sz for 16/32)
     cmp x26, 2
     b.lt .ai_acc
-    tst x2, kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
-    b.ne .ai_acc
-    mov x2, 8
-    bl sys.i128_fits_signed
+    mov x1, x2
+    mov x2, x26
+    bl imm_fits_s8_for_sz
     cbz x0, .ai_acc
     add sp, sp, 32
     sub sp, sp, 32
@@ -4186,6 +4347,10 @@ encode_stmt:
 .tst_m:
     cmp x4, XOP_MEM
     b.ne .unsup
+    mov x0, x23
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -4207,6 +4372,10 @@ encode_stmt:
     ldr x0, [x23, XO_RCLS]
     bl reg_size
     mov x26, x0
+    mov x0, x24
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -4239,6 +4408,7 @@ encode_stmt:
     b.ne .tsti_m
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cbz x0, .unsup
     mov x26, x0
     b .tsti_ev
 .tsti_m:
@@ -4246,6 +4416,9 @@ encode_stmt:
     b.ne .unsup
     ldr x26, [x23, XO_SZHINT]
     cbz x26, .err_ambig
+    mov x0, x26
+    bl is_gp_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -4257,6 +4430,15 @@ encode_stmt:
     bl expr.eval
     cbz x3, .fail
     mov x27, x0                 // imm
+    mov x3, x26
+    mov x4, 0
+    cmp x26, 8
+    b.ne .tsti_rng
+    mov x3, 4
+    mov x4, 2                   // 64-bit test imm is sign-extended imm32
+.tsti_rng:
+    bl imm_fits_sz
+    cbz x0, .unsup
     // Candidate 1: short accumulator form A8/A9 when o0 is al/ax/eax/rax
     ldr x4, [x23, XO_KIND]
     cmp x4, XOP_REG
@@ -4410,6 +4592,8 @@ encode_stmt:
     cmp x0, 2
     b.ne .unsup
 .mzx_ssz:
+    cmp x0, x26
+    b.ge .unsup                 // src width must be strictly narrower than dst width
     cmp x0, 2
     cinc x27, x27, eq
     bl .init_es
@@ -4447,9 +4631,38 @@ encode_stmt:
     b .build_and_finish
 
 .do_msxd:
+    cmp x21, 64
+    b.ne .unsup
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    mov x26, x0                 // dst size (2, 4, or 8)
+    mov x27, 4                  // expected src size: 4 for r64/r32, 2 for r16
+    cmp x26, 2
+    csel x27, x26, x27, eq
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.eq .msxd_r
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    mov x0, x24
+    mov x1, x27
+    bl check_mem_sz
+    cbz x0, .unsup
+    b .msxd_em
+.msxd_r:
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x27
+    b.ne .unsup
+.msxd_em:
     bl .init_es
     add x0, sp, 48
-    mov x1, 8
+    mov x1, x26
     mov x2, 0
     bl es_apply_osize
     mov x6, 1
@@ -4514,6 +4727,10 @@ encode_stmt:
     b.eq .op0f_chk_r2
     cmp x4, XOP_MEM
     b.ne .unsup
+    mov x0, x24
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     b .op0f_ok
 .op0f_chk_r2:
     ldr x0, [x24, XO_RCLS]
@@ -4623,8 +4840,9 @@ encode_stmt:
 .sh_mem:
     ldr x26, [x23, XO_SZHINT]
     cbz x26, .err_ambig
-    cmp x26, 8
-    b.gt .unsup
+    mov x0, x26
+    bl is_gp_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -5037,7 +5255,22 @@ encode_stmt:
     ldr x0, [x25, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
-    mov x27, x0
+    stp x0, x2, [sp, -16]!      // save lo, flags
+    mov x3, x26
+    mov x4, 0
+    cmp x26, 8
+    b.ne .im3_rng
+    mov x3, 4
+    mov x4, 2                   // 64-bit imul imm is sign-extended imm32
+.im3_rng:
+    bl imm_fits_sz
+    ldp x27, x9, [sp], 16       // x27=lo, x9=flags
+    cbz x0, .unsup
+    mov x0, x27
+    mov x1, x9
+    mov x2, x26
+    bl imm_fits_s8_for_sz
+    mov x25, x0                 // x25 = fits_s8
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -5045,10 +5278,7 @@ encode_stmt:
     bl es_apply_osize
     mov x6, 1
     str x6, [sp, 48 + ES_OPLEN]
-    cmn x27, 128
-    b.lt .im32
-    cmp x27, 127
-    b.gt .im32
+    cbz x25, .im32
     mov x6, 0x6b
     str x6, [sp, 48 + ES_OP0]
     mov x6, 1
@@ -5248,8 +5478,9 @@ encode_stmt:
 .g3_mem:
     ldr x26, [x23, XO_SZHINT]
     cbz x26, .err_ambig
-    cmp x26, 8
-    b.gt .unsup
+    mov x0, x26
+    bl is_gp_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -5377,12 +5608,13 @@ encode_stmt:
     cbz x27, .err_ambig
     cmp x27, 2
     b.lt .unsup
+    mov x0, x27
+    bl is_gp_sz
+    cbz x0, .unsup
     cmp x21, 64
     b.ne .ppm_not64
     cmp x27, 4
     b.eq .unsup
-    cmp x27, 8
-    b.gt .unsup
     b .ppm_ok
 .ppm_not64:
     cmp x27, 4
@@ -5426,26 +5658,7 @@ encode_stmt:
     cbz x3, .fail
     stp x0, x1, [sp, -32]!
     str x2, [sp, 16]
-    // Check signed 8-bit first (6A ib) if not label-dep/unres
-    tst x2, kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
-    b.ne .ppi_wide
-    mov x2, 8
-    bl sys.i128_fits_signed
-    cbz x0, .ppi_wide
-    ldp x27, x9, [sp, 0]
-    add sp, sp, 32
-    bl .init_es
-    mov x6, 1
-    str x6, [sp, 48 + ES_OPLEN]
-    mov x6, 0x6a
-    str x6, [sp, 48 + ES_OP0]
-    mov x6, 1
-    str x6, [sp, 48 + ES_IBYTES]
-    str x27, [sp, 48 + ES_IVAL]
-    b .build_and_finish
-.ppi_wide:
-    ldp x0, x1, [sp, 0]
-    ldr x2, [sp, 16]
+    // Validate against operand-width immediate range first
     mov x3, 4
     mov x4, 0
     cmp x21, 16
@@ -5459,10 +5672,34 @@ encode_stmt:
 .ppi_chk:
     str x3, [sp, 24]
     bl imm_fits_sz
+    cbnz x0, .ppi_rng_ok
+    add sp, sp, 32
+    b .unsup
+.ppi_rng_ok:
+    ldr x0, [sp, 0]
+    ldr x1, [sp, 16]
+    ldr x2, [sp, 24]
+    cmp x21, 64
+    b.ne .ppi_s8_chk
+    mov x2, 8
+.ppi_s8_chk:
+    bl imm_fits_s8_for_sz
+    cbz x0, .ppi_wide
+    ldp x27, x9, [sp, 0]
+    add sp, sp, 32
+    bl .init_es
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    mov x6, 0x6a
+    str x6, [sp, 48 + ES_OP0]
+    mov x6, 1
+    str x6, [sp, 48 + ES_IBYTES]
+    str x27, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+.ppi_wide:
     ldr x26, [sp, 24]
     ldp x27, x9, [sp, 0]
     add sp, sp, 32
-    cbz x0, .unsup
     bl .init_es
     mov x6, 1
     str x6, [sp, 48 + ES_OPLEN]
@@ -5526,8 +5763,9 @@ encode_stmt:
 .id_mem:
     ldr x27, [x23, XO_SZHINT]
     cbz x27, .err_ambig
-    cmp x27, 8
-    b.gt .unsup
+    mov x0, x27
+    bl is_gp_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -5737,6 +5975,10 @@ encode_stmt:
     ldr x0, [x27, XO_RCLS]
     bl reg_size
     mov x26, x0
+    mov x0, x9
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x9
     mov x2, x21
@@ -5822,6 +6064,10 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .cx_mem:
+    mov x0, x23
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -5884,6 +6130,10 @@ encode_stmt:
     cmp x0, 2
     b.lt .unsup
     mov x26, x0
+    mov x0, x9
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     stp x9, x10, [sp, -16]!
     mov x0, x19
     mov x1, x9
@@ -6108,6 +6358,10 @@ encode_stmt:
     cmp x0, 8
     b.ne .unsup
 .ip_ok:
+    mov x0, x24
+    mov x1, 16
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -6195,6 +6449,10 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .vmrw_m:
+    mov x0, x10
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     stp x9, x10, [sp, -16]!
     mov x0, x19
     mov x1, x10
@@ -6259,12 +6517,21 @@ encode_stmt:
     cmp x26, 8
     b.ne .unsup
 .de_ok:
+    mov x0, x24
+    mov x1, 64
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    // dst reg width must match resolved memory address size
+    ldr x4, [sp, 176 + EM_ASZ]
+    lsl x5, x26, 3
+    cmp x4, x5
+    b.ne .unsup
     bl .init_es
     ldr x4, [sp, 48 + ES_PFX]
     orr x4, x4, x27, lsl 8
@@ -6334,6 +6601,10 @@ encode_stmt:
     cmp x21, 64
     b.ne .unsup
 .wrss_mres:
+    mov x0, x23
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -6392,6 +6663,8 @@ encode_stmt:
     b.ne .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cmp x0, 2
+    b.lt .unsup
     lsl x26, x0, 3              // 16, 32, or 64
     cmp x21, 64
     b.ne .ilp_n64
@@ -6451,6 +6724,10 @@ encode_stmt:
     b.ne .unsup
     b .ud_em
 .ud_m:
+    mov x0, x24
+    mov x1, x26
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -6503,6 +6780,10 @@ encode_stmt:
     b.ne .unsup
 .bnd_ok:
     mov x26, x0
+    mov x0, x24
+    lsl x1, x26, 1              // m16&16 = dword (4) for r16, m32&32 = qword (8) for r32
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -6566,6 +6847,10 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .arpl_m:
+    mov x0, x23
+    mov x1, 2
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -6685,6 +6970,8 @@ encode_stmt:
     ldr x5, [x23, XO_RNUM]
     cbnz x5, .unsup             // must be al/ax/eax (num 0)
     ldr x0, [x23, XO_RCLS]
+    cmp x0, XR_GP8H
+    b.eq .unsup
     bl reg_size
     mov x26, x0                 // 1, 2, or 4
     cmp x26, 1
@@ -6726,6 +7013,10 @@ encode_stmt:
     bl expr.eval
     cbz x3, .fail
     mov x27, x0
+    mov x3, 1
+    mov x4, 1                   // unsigned 8-bit port [0, 255]
+    bl imm_fits_sz
+    cbz x0, .unsup
     bl .init_es
     cmp x26, 1
     b.eq .in_im_b
@@ -6757,6 +7048,8 @@ encode_stmt:
     ldr x5, [x24, XO_RNUM]
     cbnz x5, .unsup
     ldr x0, [x24, XO_RCLS]
+    cmp x0, XR_GP8H
+    b.eq .unsup
     bl reg_size
     mov x26, x0
     cmp x26, 1
@@ -6798,6 +7091,10 @@ encode_stmt:
     bl expr.eval
     cbz x3, .fail
     mov x27, x0
+    mov x3, 1
+    mov x4, 1                   // unsigned 8-bit port [0, 255]
+    bl imm_fits_sz
+    cbz x0, .unsup
     bl .init_es
     cmp x26, 1
     b.eq .out_im_b
@@ -6860,6 +7157,10 @@ encode_stmt:
     b.eq .ll_reg
     cmp x4, XOP_MEM
     b.ne .unsup
+    mov x0, x24
+    mov x1, 2
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -6961,7 +7262,22 @@ encode_stmt:
     ldr x0, [x24, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
-    mov x27, x0
+    stp x0, x2, [sp, -16]!
+    mov x3, x26
+    mov x4, 0
+    cmp x26, 8
+    b.ne .im2_rng
+    mov x3, 4
+    mov x4, 2
+.im2_rng:
+    bl imm_fits_sz
+    ldp x27, x9, [sp], 16
+    cbz x0, .unsup
+    mov x0, x27
+    mov x1, x9
+    mov x2, x26
+    bl imm_fits_s8_for_sz
+    mov x25, x0
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -6969,10 +7285,7 @@ encode_stmt:
     bl es_apply_osize
     mov x6, 1
     str x6, [sp, 48 + ES_OPLEN]
-    cmn x27, 128
-    b.lt .im2_i32
-    cmp x27, 127
-    b.gt .im2_i32
+    cbz x25, .im2_i32
     mov x6, 0x6b
     str x6, [sp, 48 + ES_OP0]
     mov x6, 1
@@ -7104,6 +7417,10 @@ encode_stmt:
     bl expr.eval
     cbz x3, .fail
     mov x25, x0                 // imm8 in x25
+    mov x3, 1
+    mov x4, 1                   // unsigned 8-bit bit index [0, 255]
+    bl imm_fits_sz
+    cbz x0, .unsup
     bl .init_es
     add x0, sp, 48
     mov x1, x27
@@ -7129,8 +7446,9 @@ encode_stmt:
     cbz x27, .err_ambig
     cmp x27, 2
     b.lt .unsup
-    cmp x27, 8
-    b.gt .unsup
+    mov x0, x27
+    bl is_gp_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -7452,6 +7770,13 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .km_km:
+    mov x0, x24
+    mov x1, 2
+    mov x2, 8
+    cmp x26, 0
+    csel x1, x2, x1, ne
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x24
     mov x2, x21
@@ -7482,6 +7807,13 @@ encode_stmt:
     ldr x7, [x24, XO_RCLS]
     cmp x7, XR_K
     b.ne .unsup
+    mov x0, x23
+    mov x1, 2
+    mov x2, 8
+    cmp x26, 0
+    csel x1, x2, x1, ne
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -7806,6 +8138,10 @@ encode_stmt:
     ldr x4, [x23, XO_KIND]
     cmp x4, XOP_MEM
     b.ne .unsup
+    mov x0, x23
+    mov x1, 8
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -7963,6 +8299,8 @@ encode_stmt:
     cbnz x5, .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
+    cmp x0, 2
+    b.lt .unsup
     lsl x26, x0, 3
     cmp x27, 0xde
     b.ne .svm1_asz
@@ -8207,6 +8545,11 @@ encode_stmt:
     ldr x4, [x23, XO_KIND]
     cmp x4, XOP_MEM
     b.ne .unsup
+    mov x0, x23
+    mov x1, 8
+    lsl x1, x1, x27             // 8 for cmpxchg8b, 16 for cmpxchg16b
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -8296,8 +8639,9 @@ encode_stmt:
     cbz x26, .err_ambig
     cmp x26, 2
     b.lt .unsup
-    cmp x26, 8
-    b.gt .unsup
+    mov x0, x26
+    bl is_gp_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -8402,6 +8746,10 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .s00_mem:
+    mov x0, x23
+    mov x1, 2
+    bl check_mem_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21

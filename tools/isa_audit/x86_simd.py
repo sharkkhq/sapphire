@@ -21,6 +21,12 @@ import tempfile
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from x86_accept import (
+    AcceptStats,
+    BaseForm,
+    default_adjudicator,
+    run_differential_acceptance,
+)
 from x86_simd_norm import normalize_disasm, run_decode_sweep, run_llvm_mc_disasm_batch
 
 KYOGRE = "./kyogre"
@@ -1292,14 +1298,12 @@ def main() -> int:
     ap.add_argument("--full", action="store_true", help="Exhaustive addressing-mode matrix")
     ap.add_argument("--verbose", "-v", action="store_true", help="Print all failures")
     ap.add_argument("--max-show", type=int, default=60, help="Max failures to print")
+    ap.add_argument("--no-accept", action="store_true", help="Skip differential operand acceptance phase")
+    ap.add_argument("--accept-only", action="store_true", help="Run differential operand acceptance phase only")
     args = ap.parse_args()
 
     cases = generate_positive_cases(full=args.full)
     negs = generate_negative_cases()
-
-    by_bits: Dict[int, List[Tuple[int, FormCase]]] = {16: [], 32: [], 64: []}
-    for i, c in enumerate(cases):
-        by_bits[c.bits].append((i, c))
 
     enc_pass = enc_fail = dis_pass = dis_fail = txt_pass = txt_fail = rt_pass = rt_fail = oracle_disagree = 0
     enc_failures: List[str] = []
@@ -1307,127 +1311,170 @@ def main() -> int:
     txt_failures: List[str] = []
     rt_failures: List[str] = []
     oracle_diffs: List[str] = []
+    rip_pass = x87w_pass = neg_pass = neg_fail = 0
+    neg_failures: List[Tuple[NegCase, str]] = []
+    sweep_counts: Dict[str, int] = {
+        "probes": 0, "matched": 0, "oracle_invalid": 0, "gp_lane1": 0,
+        "deferred": 0, "redundant_pfx": 0, "mismatch": 0, "missing": 0,
+    }
+    sweep_failures: List[str] = []
+    sweep_fail = 0
 
-    for bits in (64, 32, 16):
-        group = by_bits[bits]
-        if not group:
-            continue
-        ky_insns = [c.ky_asm for _, c in group]
-        or_insns = [c.oracle_asm for _, c in group]
+    if not args.accept_only:
+        by_bits: Dict[int, List[Tuple[int, FormCase]]] = {16: [], 32: [], 64: []}
+        for i, c in enumerate(cases):
+            by_bits[c.bits].append((i, c))
 
-        llvm_bytes = run_llvm_mc_encode(bits, or_insns)
-        gas_bytes = run_gas_encode(bits, or_insns)
-        ky_bytes, ky_errs = run_kyogre_encode_bisect(bits, ky_insns)
-
-        dis_chunks: List[Tuple[int, bytes]] = []
-        for local_i, (_, c) in enumerate(group):
-            lb = llvm_bytes.get(local_i)
-            gb = gas_bytes.get(local_i)
-            if lb is None:
-                enc_fail += 1
-                enc_failures.append(f"[bits={bits}] ORACLE(llvm-mc) rejected `{c.oracle_asm}`")
+        for bits in (64, 32, 16):
+            group = by_bits[bits]
+            if not group:
                 continue
-            if gb is not None and gb != lb:
-                oracle_disagree += 1
-                oracle_diffs.append(
-                    f"[bits={bits}] {c.mnemonic} ({c.tag}): `{c.oracle_asm}` llvm={lb.hex(' ')} gas={gb.hex(' ')}"
-                )
-            dis_chunks.append((local_i, lb))
+            ky_insns = [c.ky_asm for _, c in group]
+            or_insns = [c.oracle_asm for _, c in group]
 
-            kb = ky_bytes.get(local_i)
-            if kb is None:
-                enc_fail += 1
-                enc_failures.append(
-                    f"[bits={bits}] ENC-ERR {c.mnemonic} ({c.tag}): `{c.ky_asm}` -> {ky_errs.get(local_i, '?')} (oracle={lb.hex(' ')})"
-                )
-            elif kb != lb:
-                enc_fail += 1
-                enc_failures.append(
-                    f"[bits={bits}] ENC-DIFF {c.mnemonic} ({c.tag}): `{c.ky_asm}` ky={kb.hex(' ')} vs llvm={lb.hex(' ')}"
-                )
-            else:
-                enc_pass += 1
+            llvm_bytes = run_llvm_mc_encode(bits, or_insns)
+            gas_bytes = run_gas_encode(bits, or_insns)
+            ky_bytes, ky_errs = run_kyogre_encode_bisect(bits, ky_insns)
 
-        dis_map, rt_bytes, rt_errs = run_kyogre_dis_and_rt(bits, dis_chunks)
-        oracle_dis_list = run_llvm_mc_disasm_batch(bits, [b for _, b in dis_chunks])
-        for chunk_k, (local_i, lb) in enumerate(dis_chunks):
-            _, c = group[local_i]
-            d = dis_map.get(local_i, "")
-            od = oracle_dis_list[chunk_k] or ""
-            if not d or d.startswith("byte ") or d.startswith("db "):
-                dis_fail += 1
-                dis_failures.append(
-                    f"[bits={bits}] DIS-FAIL {c.mnemonic} ({c.tag}): bytes={lb.hex(' ')} (for `{c.ky_asm}`) -> `{d}`"
-                )
-            else:
-                dis_pass += 1
-                nd = normalize_disasm(d, bits=bits)
-                nod = normalize_disasm(od, bits=bits)
-                if nd != nod:
-                    txt_fail += 1
-                    txt_failures.append(
-                        f"[bits={bits}] TXT-DIFF {c.mnemonic} ({c.tag}): ky=`{d}` (norm=`{nd}`) vs oracle=`{od}` (norm=`{nod}`)"
+            dis_chunks: List[Tuple[int, bytes]] = []
+            for local_i, (_, c) in enumerate(group):
+                lb = llvm_bytes.get(local_i)
+                gb = gas_bytes.get(local_i)
+                if lb is None:
+                    enc_fail += 1
+                    enc_failures.append(f"[bits={bits}] ORACLE(llvm-mc) rejected `{c.oracle_asm}`")
+                    continue
+                if gb is not None and gb != lb:
+                    oracle_disagree += 1
+                    oracle_diffs.append(
+                        f"[bits={bits}] {c.mnemonic} ({c.tag}): `{c.oracle_asm}` llvm={lb.hex(' ')} gas={gb.hex(' ')}"
+                    )
+                dis_chunks.append((local_i, lb))
+
+                kb = ky_bytes.get(local_i)
+                if kb is None:
+                    enc_fail += 1
+                    enc_failures.append(
+                        f"[bits={bits}] ENC-ERR {c.mnemonic} ({c.tag}): `{c.ky_asm}` -> {ky_errs.get(local_i, '?')} (oracle={lb.hex(' ')})"
+                    )
+                elif kb != lb:
+                    enc_fail += 1
+                    enc_failures.append(
+                        f"[bits={bits}] ENC-DIFF {c.mnemonic} ({c.tag}): `{c.ky_asm}` ky={kb.hex(' ')} vs llvm={lb.hex(' ')}"
                     )
                 else:
-                    txt_pass += 1
-            rb = rt_bytes.get(local_i)
-            if rb is None:
-                rt_fail += 1
-                rt_failures.append(
-                    f"[bits={bits}] RT-ERR {c.mnemonic} ({c.tag}): `{c.ky_asm}` dis=`{d}` -> {rt_errs.get(local_i, '?')}"
-                )
-            elif rb != lb:
-                rt_fail += 1
-                rt_failures.append(
-                    f"[bits={bits}] RT-DIFF {c.mnemonic} ({c.tag}): `{c.ky_asm}` dis=`{d}` rt={rb.hex(' ')} vs oracle={lb.hex(' ')}"
-                )
-            else:
-                rt_pass += 1
+                    enc_pass += 1
 
-    rip_pass, rip_errs = test_riprel_cases()
-    if rip_errs:
-        enc_fail += len(rip_errs)
-        enc_failures.extend(rip_errs)
-    else:
-        enc_pass += rip_pass
-        dis_pass += rip_pass
-        txt_pass += rip_pass
-        rt_pass += rip_pass
+            dis_map, rt_bytes, rt_errs = run_kyogre_dis_and_rt(bits, dis_chunks)
+            oracle_dis_list = run_llvm_mc_disasm_batch(bits, [b for _, b in dis_chunks])
+            for chunk_k, (local_i, lb) in enumerate(dis_chunks):
+                _, c = group[local_i]
+                d = dis_map.get(local_i, "")
+                od = oracle_dis_list[chunk_k] or ""
+                if not d or d.startswith("byte ") or d.startswith("db "):
+                    dis_fail += 1
+                    dis_failures.append(
+                        f"[bits={bits}] DIS-FAIL {c.mnemonic} ({c.tag}): bytes={lb.hex(' ')} (for `{c.ky_asm}`) -> `{d}`"
+                    )
+                else:
+                    dis_pass += 1
+                    nd = normalize_disasm(d, bits=bits)
+                    nod = normalize_disasm(od, bits=bits)
+                    if nd != nod:
+                        txt_fail += 1
+                        txt_failures.append(
+                            f"[bits={bits}] TXT-DIFF {c.mnemonic} ({c.tag}): ky=`{d}` (norm=`{nd}`) vs oracle=`{od}` (norm=`{nod}`)"
+                        )
+                    else:
+                        txt_pass += 1
+                rb = rt_bytes.get(local_i)
+                if rb is None:
+                    rt_fail += 1
+                    rt_failures.append(
+                        f"[bits={bits}] RT-ERR {c.mnemonic} ({c.tag}): `{c.ky_asm}` dis=`{d}` -> {rt_errs.get(local_i, '?')}"
+                    )
+                elif rb != lb:
+                    rt_fail += 1
+                    rt_failures.append(
+                        f"[bits={bits}] RT-DIFF {c.mnemonic} ({c.tag}): `{c.ky_asm}` dis=`{d}` rt={rb.hex(' ')} vs oracle={lb.hex(' ')}"
+                    )
+                else:
+                    rt_pass += 1
 
-    x87w_pass, x87w_errs = test_x87_wait_prefixed()
-    if x87w_errs:
-        enc_fail += len(x87w_errs)
-        enc_failures.extend(x87w_errs)
-    else:
-        enc_pass += x87w_pass
-        dis_pass += x87w_pass
-        txt_pass += x87w_pass
-        rt_pass += x87w_pass
+        rip_pass, rip_errs = test_riprel_cases()
+        if rip_errs:
+            enc_fail += len(rip_errs)
+            enc_failures.extend(rip_errs)
+        else:
+            enc_pass += rip_pass
+            dis_pass += rip_pass
+            txt_pass += rip_pass
+            rt_pass += rip_pass
 
-    neg_pass, neg_failures = check_negative_cases(negs)
-    neg_fail = len(neg_failures)
+        x87w_pass, x87w_errs = test_x87_wait_prefixed()
+        if x87w_errs:
+            enc_fail += len(x87w_errs)
+            enc_failures.extend(x87w_errs)
+        else:
+            enc_pass += x87w_pass
+            dis_pass += x87w_pass
+            txt_pass += x87w_pass
+            rt_pass += x87w_pass
 
-    sweep_counts, sweep_failures = run_decode_sweep(full=args.full)
-    sweep_fail = sweep_counts["mismatch"] + sweep_counts["missing"]
+        neg_pass, neg_failures = check_negative_cases(negs)
+        neg_fail = len(neg_failures)
 
-    total_pos = len(cases) + rip_pass + x87w_pass
+        sweep_counts, sweep_failures = run_decode_sweep(full=args.full)
+        sweep_fail = sweep_counts["mismatch"] + sweep_counts["missing"]
+
+    accept_stats: Optional[AcceptStats] = None
+    accept_failures: List[str] = []
+    accept_fail = 0
+    if not args.no_accept:
+        acc_forms = [BaseForm(c.family, c.mnemonic, c.bits, c.ky_asm, c.oracle_asm) for c in cases]
+        accept_stats, acc_fails = run_differential_acceptance(
+            acc_forms, suite="simd", full=args.full, adjudicator=default_adjudicator
+        )
+        accept_fail = len(acc_fails)
+        accept_failures = [
+            f"[bits={af.bits}] {af.kind.upper()} {af.pclass} {af.mnemonic}: `{af.ky_asm}` -> {af.detail}"
+            for af in acc_fails
+        ]
+
+    total_pos = 0 if args.accept_only else (len(cases) + rip_pass + x87w_pass)
     print(f"=== Kyogre x86 FP/SIMD ISA Audit ({'FULL' if args.full else 'DEFAULT'}) ===")
-    print(f"Positive forms tested : {total_pos}")
-    print(f"  Encoding parity     : {enc_pass} pass, {enc_fail} fail")
-    print(f"  Disassembly decode  : {dis_pass} pass, {dis_fail} fail")
-    print(f"  Disasm text parity  : {txt_pass} pass, {txt_fail} fail")
-    print(f"  Round-trip parity   : {rt_pass} pass, {rt_fail} fail")
-    print(f"  Oracle disagreements: {oracle_disagree}")
-    print(f"Negative forms tested : {len(negs)}")
-    print(f"  Rejected correctly  : {neg_pass} pass, {neg_fail} fail")
-    print(f"Decode sweep probes   : {sweep_counts['probes']}")
-    print(f"  Matched oracle      : {sweep_counts['matched']}")
-    print(f"  Oracle-invalid      : {sweep_counts['oracle_invalid']}")
-    print(f"  GP (lane 1)         : {sweep_counts['gp_lane1']}")
-    print(f"  Deferred extensions : {sweep_counts['deferred']}")
-    print(f"  Redundant legacy pfx: {sweep_counts['redundant_pfx']}")
-    print(f"  Mismatch/Overdecode : {sweep_counts['mismatch']}")
-    print(f"  MISSING (in scope)  : {sweep_counts['missing']}")
+    if not args.accept_only:
+        print(f"Positive forms tested : {total_pos}")
+        print(f"  Encoding parity     : {enc_pass} pass, {enc_fail} fail")
+        print(f"  Disassembly decode  : {dis_pass} pass, {dis_fail} fail")
+        print(f"  Disasm text parity  : {txt_pass} pass, {txt_fail} fail")
+        print(f"  Round-trip parity   : {rt_pass} pass, {rt_fail} fail")
+        print(f"  Oracle disagreements: {oracle_disagree}")
+        print(f"Negative forms tested : {len(negs)}")
+        print(f"  Rejected correctly  : {neg_pass} pass, {neg_fail} fail")
+        print(f"Decode sweep probes   : {sweep_counts['probes']}")
+        print(f"  Matched oracle      : {sweep_counts['matched']}")
+        print(f"  Oracle-invalid      : {sweep_counts['oracle_invalid']}")
+        print(f"  GP (lane 1)         : {sweep_counts['gp_lane1']}")
+        print(f"  Deferred extensions : {sweep_counts['deferred']}")
+        print(f"  Redundant legacy pfx: {sweep_counts['redundant_pfx']}")
+        print(f"  Mismatch/Overdecode : {sweep_counts['mismatch']}")
+        print(f"  MISSING (in scope)  : {sweep_counts['missing']}")
+    if accept_stats is not None:
+        print(f"Diff acceptance cases : {accept_stats.total}")
+        print(f"  Accepted both       : {accept_stats.accepted_both}")
+        print(f"  Rejected both       : {accept_stats.rejected_both}")
+        print(f"  Adjudicated         : {accept_stats.adjudicated}")
+        print(f"  Failed              : {accept_stats.failed}")
+        for pcls, d in sorted(accept_stats.per_class.items()):
+            print(
+                f"    {pcls:18s}: total={d['total']:6d}, "
+                f"acc={d['accepted_both']:5d}, rej={d['rejected_both']:6d}, "
+                f"adj={d['adjudicated']:4d}, fail={d['failed']}"
+            )
+        if accept_stats.by_tag:
+            tags_str = ", ".join(f"{t}={c}" for t, c in sorted(accept_stats.by_tag.items(), key=lambda kv: (-kv[1], kv[0])))
+            print(f"  Adjudication tags   : {tags_str}")
 
     limit = None if args.verbose else args.max_show
     def show(title: str, items: List[str]) -> None:
@@ -1449,8 +1496,9 @@ def main() -> int:
         for nc, msg in neg_failures
     ])
     show("Decode Sweep Failures", sweep_failures)
+    show("Differential Acceptance Failures", accept_failures)
 
-    total_fail = enc_fail + dis_fail + txt_fail + rt_fail + neg_fail + sweep_fail
+    total_fail = enc_fail + dis_fail + txt_fail + rt_fail + neg_fail + sweep_fail + accept_fail
     return 0 if total_fail == 0 else 1
 
 

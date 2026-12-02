@@ -1142,6 +1142,17 @@ try_encode:
     bl expr.eval
     cbz x3, .vg_err
     str x0, [sp, 64]
+    // Validate disp32 range (signed i32 in 64-bit addressing, i32/u32 in 32-bit addressing)
+    mov x3, 4
+    mov x4, 0
+    cmp x20, 64
+    b.ne .vg_drng
+    ldr x5, [sp, 24]            // need_67 (1 => 32-bit addressing in 64-bit mode)
+    cbnz x5, .vg_drng
+    mov x4, 2
+.vg_drng:
+    bl x86_enc.imm_fits_sz
+    cbz x0, .vg_err
 .vg_es:
     ldr x0, [sp, 80 + 104]
     mov x1, x19
@@ -2087,6 +2098,24 @@ try_encode:
     ldr x0, [sp, 104]
     mov x4, 1
     str x4, [x0, x86_enc.ES_OPLEN]
+    // Canonical 2-byte VEX for 3-op vmovss/vmovsd when dst<8 && src2>=8 (use store_op 0x11)
+    ldr x5, [x23, x86_enc.XO_RNUM]
+    cmp x5, 8
+    b.ge .vss3_load
+    ldr x5, [x25, x86_enc.XO_RNUM]
+    cmp x5, 8
+    b.lt .vss3_load
+    mov x4, 0x11
+    str x4, [x0, x86_enc.ES_OP0]
+    ldr x1, [x25, x86_enc.XO_RCLS]
+    ldr x2, [x25, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_reg_fld
+    ldr x0, [sp, 104]
+    ldr x1, [x23, x86_enc.XO_RCLS]
+    ldr x2, [x23, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_rm_reg
+    b .vss3_fin
+.vss3_load:
     mov x4, 0x10
     str x4, [x0, x86_enc.ES_OP0]
     ldr x1, [x23, x86_enc.XO_RCLS]
@@ -2096,6 +2125,7 @@ try_encode:
     ldr x1, [x25, x86_enc.XO_RCLS]
     ldr x2, [x25, x86_enc.XO_RNUM]
     bl x86_enc.es_apply_rm_reg
+.vss3_fin:
     ldr x0, [sp, 104]
     ldr x1, [sp, 96]
     bl finish_cand
@@ -2135,8 +2165,9 @@ try_encode:
 .v2_r_ok:
     cmp x5, x86_enc.XR_YMM
     cset x12, eq                // is256
-    // half_dst: if o1 is YMM (or ymmword [mem]) and bit28 set -> is256 = 1
+    // half_dst: dst MUST be XMM; if o1 is YMM (or ymmword [mem]) -> is256 = 1; unsized mem is ambiguous
     tbz x10, 28, .v2_chk256
+    cbnz x12, .unhandled        // SF_HDST destination cannot be YMM
     ldr x6, [x24, x86_enc.XO_KIND]
     cmp x6, x86_enc.XOP_REG
     b.ne .v2_hd_mem
@@ -2149,6 +2180,7 @@ try_encode:
     cmp x6, x86_enc.XOP_MEM
     b.ne .v2_chk256
     ldr x6, [x24, x86_enc.XO_SZHINT]
+    cbz x6, .unhandled          // ambiguous m128 vs m256
     cmp x6, 32
     b.ne .v2_chk256
     mov x12, 1
@@ -2202,6 +2234,37 @@ try_encode:
     ldr x0, [sp, 32 + 104]
     mov x4, 1
     str x4, [x0, x86_enc.ES_OPLEN]
+    // Canonical 2-byte VEX for reg-reg moves with store_op when dst<8 && src>=8
+    ldr x5, [x24, x86_enc.XO_KIND]
+    cmp x5, x86_enc.XOP_REG
+    b.ne .v2_load_op
+    lsr x5, x10, 8
+    and x5, x5, 255             // store_op
+    cbz x5, .v2_load_op
+    ldr x6, [x23, x86_enc.XO_RNUM]
+    cmp x6, 8
+    b.ge .v2_load_op
+    ldr x6, [x24, x86_enc.XO_RNUM]
+    cmp x6, 8
+    b.lt .v2_load_op
+    // Verify src reg class matches expect_src before emitting store_op (reg=o1, rm=o0)
+    ldr x6, [x24, x86_enc.XO_RCLS]
+    ldr x7, [sp, 24]            // expect_src
+    cmp x6, x7
+    b.ne .v2_load_op
+    str x5, [x0, x86_enc.ES_OP0]
+    ldr x1, [x24, x86_enc.XO_RCLS]
+    ldr x2, [x24, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_reg_fld
+    ldr x0, [sp, 32 + 104]
+    ldr x1, [x23, x86_enc.XO_RCLS]
+    ldr x2, [x23, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_rm_reg
+    ldp x10, x11, [sp]
+    add sp, sp, 32
+    ldr x0, [sp, 104]
+    b .v2_fin
+.v2_load_op:
     and x4, x10, 255
     str x4, [x0, x86_enc.ES_OP0]
     ldr x1, [x23, x86_enc.XO_RCLS]
@@ -2690,9 +2753,10 @@ try_encode:
     cmp x4, x86_enc.XOP_MEM
     b.ne .unhandled
     ldr x13, [x12, x86_enc.XO_SZHINT]
-    mov x4, 4
-    cmp x13, 0
-    csel x13, x4, x13, eq
+    cbnz x13, .cvtsi_sz
+    cmp x20, 64
+    b.eq .unhandled             // ambiguous m32 vs m64 in 64-bit mode
+    mov x13, 4
 .cvtsi_sz:
     cmp x13, 4
     b.eq .cvtsi_emit
@@ -3179,6 +3243,39 @@ try_encode:
     bl x86_enc.es_init
     ldr x0, [sp, 104]
     cbz x27, .mdq1_leg
+    // Canonical 2-byte VEX for vmovq xmm_lo, xmm_hi -> VEX.128.66.0F.W0 D6 /r (reg=o1, rm=o0)
+    ldr x4, [x24, x86_enc.XO_KIND]
+    cmp x4, x86_enc.XOP_REG
+    b.ne .mdq1_vload
+    ldr x4, [x23, x86_enc.XO_RNUM]
+    cmp x4, 8
+    b.ge .mdq1_vload
+    ldr x4, [x24, x86_enc.XO_RNUM]
+    cmp x4, 8
+    b.lt .mdq1_vload
+    mov x1, 1
+    mov x2, 1                   // pp=66
+    mov x3, 0
+    mov x4, 0
+    mov x5, 0
+    bl set_vex
+    ldr x0, [sp, 104]
+    mov x4, 1
+    str x4, [x0, x86_enc.ES_OPLEN]
+    mov x4, 0xd6
+    str x4, [x0, x86_enc.ES_OP0]
+    ldr x1, [x24, x86_enc.XO_RCLS]
+    ldr x2, [x24, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_reg_fld
+    ldr x0, [sp, 104]
+    ldr x1, [x23, x86_enc.XO_RCLS]
+    ldr x2, [x23, x86_enc.XO_RNUM]
+    bl x86_enc.es_apply_rm_reg
+    ldr x0, [sp, 104]
+    ldr x1, [sp, 96]
+    bl finish_cand
+    b .ret
+.mdq1_vload:
     mov x1, 1
     mov x2, 2
     mov x3, 0
@@ -3536,6 +3633,10 @@ try_encode:
     mov x5, -3                  // pextrw (mem): MEM ONLY
     mov x6, 2
     cmp x11, 0x15
+    b.eq .px_rm
+    mov x5, -4                  // extractps: GP32/GP64, m32
+    mov x6, 4
+    cmp x11, 0x17
     b.eq .px_rm
     mov x5, x86_enc.XR_GP32     // pextrd
     mov x6, 4

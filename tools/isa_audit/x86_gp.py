@@ -23,6 +23,14 @@ import tempfile
 from dataclasses import dataclass, field
 from typing import Dict, List, Optional, Sequence, Set, Tuple
 
+from x86_accept import (
+    AcceptStats,
+    BaseForm,
+    default_adjudicator,
+    ky_to_oracle_intel,
+    run_differential_acceptance,
+)
+
 
 KYOGRE_BIN = "./kyogre"
 
@@ -2168,6 +2176,8 @@ def main() -> int:
     ap.add_argument("--summary-only", action="store_true", help="Print counts per category only")
     ap.add_argument("--no-sweep", action="store_true", help="Skip decode sweep")
     ap.add_argument("--sweep-only", action="store_true", help="Run decode sweep only")
+    ap.add_argument("--no-accept", action="store_true", help="Skip differential operand acceptance phase")
+    ap.add_argument("--accept-only", action="store_true", help="Run differential operand acceptance phase only")
     args = ap.parse_args()
 
     cases, invalids = gen_cases(full=args.full)
@@ -2184,9 +2194,10 @@ def main() -> int:
         "unk_simd_x87": 0, "unk_deferred": 0, "unk_missing_gp": 0,
         "mismatch_len_or_text": 0,
     }
+    accept_stats: Optional[AcceptStats] = None
     inv_pass = 0
     with tempfile.TemporaryDirectory(prefix="ky_isa_x86_gp_") as tmpdir:
-        if not args.sweep_only:
+        if not args.sweep_only and not args.accept_only:
             # Group single-line no-label cases by bits for batching
             for bits in (16, 32, 64):
                 batchable = [c for c in cases if c.bits == bits and not c.has_label and not c.skip_dis]
@@ -2213,7 +2224,7 @@ def main() -> int:
                     inv_pass += 1
 
         # Systematic decode sweep (unless filtered to a specific form category or --no-sweep)
-        if not args.no_sweep and not args.category:
+        if not args.no_sweep and not args.accept_only and not args.category:
             sweep_modes = [args.bits] if args.bits else [16, 32, 64]
             for bits in sweep_modes:
                 sc, sf = run_decode_sweep(bits, args.full, tmpdir)
@@ -2221,19 +2232,38 @@ def main() -> int:
                     sweep_totals[k] = sweep_totals.get(k, 0) + v
                 failures.extend(sf)
 
+    # Differential operand acceptance phase
+    if not args.no_accept and not args.sweep_only:
+        acc_forms = [
+            BaseForm(c.category, c.mnemonic, c.bits, c.ky_asm,
+                     c.llvm_asm if c.llvm_asm is not None else ky_to_oracle_intel(c.ky_asm))
+            for c in cases if not c.has_label
+        ]
+        accept_stats, acc_fails = run_differential_acceptance(
+            acc_forms, suite="gp", full=args.full, adjudicator=default_adjudicator
+        )
+        for af in acc_fails:
+            failures.append(Failure(
+                f"accept_{af.kind}", f"{af.pclass}:{af.category}", af.bits, af.ky_asm, af.detail
+            ))
+
     # Summary
-    total_valid = 0 if args.sweep_only else len(cases)
-    total_inv = 0 if args.sweep_only else len(invalids)
+    total_valid = 0 if (args.sweep_only or args.accept_only) else len(cases)
+    total_inv = 0 if (args.sweep_only or args.accept_only) else len(invalids)
     by_kind: Dict[str, int] = {}
     by_cat: Dict[str, int] = {}
     for f in failures:
         by_kind[f.kind] = by_kind.get(f.kind, 0) + 1
         by_cat[f.category] = by_cat.get(f.category, 0) + 1
 
-    valid_failed = sum(1 for f in failures if f.kind not in ("invalid_accepted", "sweep_missing_gp", "sweep_mismatch", "sweep_err"))
+    valid_failed = sum(
+        1 for f in failures
+        if f.kind not in ("invalid_accepted", "sweep_missing_gp", "sweep_mismatch", "sweep_err")
+        and not f.kind.startswith("accept_")
+    )
     valid_passed = total_valid - valid_failed
     print(f"=== x86 GP ISA Audit ({'FULL' if args.full else 'QUICK'}) ===")
-    if not args.sweep_only:
+    if not args.sweep_only and not args.accept_only:
         print(f"Valid forms:   {valid_passed}/{total_valid} passed ({valid_failed} failed)")
         print(f"Invalid forms: {inv_pass}/{total_inv} rejected ({total_inv - inv_pass} wrongly accepted)")
     if sweep_totals["total"] > 0:
@@ -2246,6 +2276,25 @@ def main() -> int:
             f"unk_missing_gp={sweep_totals['unk_missing_gp']}, "
             f"mismatch={sweep_totals['mismatch_len_or_text']}"
         )
+    if accept_stats is not None:
+        print(
+            f"Diff accept:   {accept_stats.total} perturbations -> "
+            f"accepted_both={accept_stats.accepted_both}, "
+            f"rejected_both={accept_stats.rejected_both}, "
+            f"adjudicated={accept_stats.adjudicated}, "
+            f"failed={accept_stats.failed}"
+        )
+        for pcls, d in sorted(accept_stats.per_class.items()):
+            print(
+                f"  {pcls:18s}: total={d['total']:5d}, "
+                f"accepted_both={d['accepted_both']:5d}, "
+                f"rejected_both={d['rejected_both']:5d}, "
+                f"adjudicated={d['adjudicated']:4d}, "
+                f"failed={d['failed']}"
+            )
+        if accept_stats.by_tag:
+            tags_str = ", ".join(f"{t}={c}" for t, c in sorted(accept_stats.by_tag.items(), key=lambda kv: (-kv[1], kv[0])))
+            print(f"  Adjudication tags : {tags_str}")
     if by_kind:
         print("Failures by kind:", ", ".join(f"{k}={v}" for k, v in sorted(by_kind.items())))
         print("Failures by category:", ", ".join(f"{k}={v}" for k, v in sorted(by_cat.items())))
