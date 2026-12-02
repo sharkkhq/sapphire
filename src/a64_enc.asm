@@ -24,6 +24,8 @@ ARR_2S   = 5
 ARR_4S   = 6
 ARR_1D   = 7
 ARR_2D   = 8
+ARR_2H   = 9
+ARR_1Q   = 10
 
 // Operand kinds
 AOP_NONE    = 0

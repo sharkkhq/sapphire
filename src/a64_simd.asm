@@ -10,6 +10,9 @@ s_2s:   byte "2s", 0
 s_4s:   byte "4s", 0
 s_1d:   byte "1d", 0
 s_2d:   byte "2d", 0
+s_2h:   byte "2h", 0
+s_1q:   byte "1q", 0
+s_4b:   byte "4b", 0
 s_b:    byte "b", 0
 s_h:    byte "h", 0
 s_s:    byte "s", 0
@@ -65,6 +68,55 @@ m_frintz: byte "frintz", 0
 m_frinta: byte "frinta", 0
 m_frintx: byte "frintx", 0
 m_frinti: byte "frinti", 0
+m_frint32z: byte "frint32z", 0
+m_frint32x: byte "frint32x", 0
+m_frint64z: byte "frint64z", 0
+m_frint64x: byte "frint64x", 0
+m_fjcvtzs:  byte "fjcvtzs", 0
+m_sqrdmlah: byte "sqrdmlah", 0
+m_sqrdmlsh: byte "sqrdmlsh", 0
+m_sdot:     byte "sdot", 0
+m_udot:     byte "udot", 0
+m_usdot:    byte "usdot", 0
+m_sudot:    byte "sudot", 0
+m_smmla:    byte "smmla", 0
+m_ummla:    byte "ummla", 0
+m_usmmla:   byte "usmmla", 0
+m_aese:     byte "aese", 0
+m_aesd:     byte "aesd", 0
+m_aesmc:    byte "aesmc", 0
+m_aesimc:   byte "aesimc", 0
+m_sha1c:    byte "sha1c", 0
+m_sha1p:    byte "sha1p", 0
+m_sha1m:    byte "sha1m", 0
+m_sha1h:    byte "sha1h", 0
+m_sha1su0:  byte "sha1su0", 0
+m_sha1su1:  byte "sha1su1", 0
+m_sha256h:  byte "sha256h", 0
+m_sha256h2: byte "sha256h2", 0
+m_sha256su0: byte "sha256su0", 0
+m_sha256su1: byte "sha256su1", 0
+m_eor3:     byte "eor3", 0
+m_bcax:     byte "bcax", 0
+m_rax1:     byte "rax1", 0
+m_xar:      byte "xar", 0
+m_sha512h:  byte "sha512h", 0
+m_sha512h2: byte "sha512h2", 0
+m_sha512su0: byte "sha512su0", 0
+m_sha512su1: byte "sha512su1", 0
+m_fcadd:    byte "fcadd", 0
+m_fcmla:    byte "fcmla", 0
+m_fmlal:    byte "fmlal", 0
+m_fmlal2:   byte "fmlal2", 0
+m_fmlsl:    byte "fmlsl", 0
+m_fmlsl2:   byte "fmlsl2", 0
+m_bfdot:    byte "bfdot", 0
+m_bfmmla:   byte "bfmmla", 0
+m_bfmlalb:  byte "bfmlalb", 0
+m_bfmlalt:  byte "bfmlalt", 0
+m_bfcvt:    byte "bfcvt", 0
+m_bfcvtn:   byte "bfcvtn", 0
+m_bfcvtn2:  byte "bfcvtn2", 0
 m_fcvt:   byte "fcvt", 0
 m_fcmp:   byte "fcmp", 0
 m_fcmpe:  byte "fcmpe", 0
@@ -193,6 +245,7 @@ m_sqxtun2: byte "sqxtun2", 0
 m_shll:   byte "shll", 0
 m_shll2:  byte "shll2", 0
 m_frecpe: byte "frecpe", 0
+m_frecpx: byte "frecpx", 0
 m_frsqrte: byte "frsqrte", 0
 m_urecpe: byte "urecpe", 0
 m_ursqrte: byte "ursqrte", 0
@@ -410,7 +463,8 @@ t_sf2:
 t_sf1:
     qword m_fmov, 0, m_fabs, 1, m_fneg, 2, m_fsqrt, 3
     qword m_frintn, 8, m_frintp, 9, m_frintm, 10, m_frintz, 11
-    qword m_frinta, 12, m_frintx, 14, m_frinti, 15, 0, 0
+    qword m_frinta, 12, m_frintx, 14, m_frinti, 15
+    qword m_frint32z, 16, m_frint32x, 17, m_frint64z, 18, m_frint64x, 19, 0, 0
 
 // Scalar FP->GP int conversion table: {name, (rmode<<3) | opc}
 t_f2i:
@@ -420,20 +474,62 @@ t_f2i:
     qword m_fcvtzs, (3<<3)|0, m_fcvtzu, (3<<3)|1
     qword m_fcvtas, (0<<3)|4, m_fcvtau, (0<<3)|5, 0, 0
 
-// Scalar SIMD-register FP<->Int conversion table: {name, (u<<16) | (sz_hi<<8) | op5}
+// Scalar SIMD-register FP 2-reg misc table: {name, (u<<16) | (sz_hi<<8) | op5}
 t_scvt:
-    qword m_scvtf,  (0<<16)|(0<<8)|0x1d
-    qword m_ucvtf,  (1<<16)|(0<<8)|0x1d
-    qword m_fcvtns, (0<<16)|(0<<8)|0x1a
-    qword m_fcvtnu, (1<<16)|(0<<8)|0x1a
-    qword m_fcvtps, (0<<16)|(1<<8)|0x1a
-    qword m_fcvtpu, (1<<16)|(1<<8)|0x1a
-    qword m_fcvtms, (0<<16)|(0<<8)|0x1b
-    qword m_fcvtmu, (1<<16)|(0<<8)|0x1b
-    qword m_fcvtzs, (0<<16)|(1<<8)|0x1b
-    qword m_fcvtzu, (1<<16)|(1<<8)|0x1b
-    qword m_fcvtas, (0<<16)|(0<<8)|0x1c
-    qword m_fcvtau, (1<<16)|(0<<8)|0x1c
+    qword m_scvtf,   (0<<16)|(0<<8)|0x1d
+    qword m_ucvtf,   (1<<16)|(0<<8)|0x1d
+    qword m_fcvtns,  (0<<16)|(0<<8)|0x1a
+    qword m_fcvtnu,  (1<<16)|(0<<8)|0x1a
+    qword m_fcvtps,  (0<<16)|(1<<8)|0x1a
+    qword m_fcvtpu,  (1<<16)|(1<<8)|0x1a
+    qword m_fcvtms,  (0<<16)|(0<<8)|0x1b
+    qword m_fcvtmu,  (1<<16)|(0<<8)|0x1b
+    qword m_fcvtzs,  (0<<16)|(1<<8)|0x1b
+    qword m_fcvtzu,  (1<<16)|(1<<8)|0x1b
+    qword m_fcvtas,  (0<<16)|(0<<8)|0x1c
+    qword m_fcvtau,  (1<<16)|(0<<8)|0x1c
+    qword m_frecpe,  (0<<16)|(1<<8)|0x1d
+    qword m_frsqrte, (1<<16)|(1<<8)|0x1d
+    qword m_frecpx,  (0<<16)|(1<<8)|0x1f
+    qword 0, 0
+
+// Scalar AdvSIMD 3-same integer table: {name, (sz_mask<<16) | (u<<8) | op5}
+t_si3:
+    qword m_sqadd,   (0xf<<16)|(0<<8)|0x01
+    qword m_uqadd,   (0xf<<16)|(1<<8)|0x01
+    qword m_sqsub,   (0xf<<16)|(0<<8)|0x05
+    qword m_uqsub,   (0xf<<16)|(1<<8)|0x05
+    qword m_cmgt,    (0x8<<16)|(0<<8)|0x06
+    qword m_cmhi,    (0x8<<16)|(1<<8)|0x06
+    qword m_cmge,    (0x8<<16)|(0<<8)|0x07
+    qword m_cmhs,    (0x8<<16)|(1<<8)|0x07
+    qword m_sshl,    (0x8<<16)|(0<<8)|0x08
+    qword m_ushl,    (0x8<<16)|(1<<8)|0x08
+    qword m_sqshl,   (0xf<<16)|(0<<8)|0x09
+    qword m_uqshl,   (0xf<<16)|(1<<8)|0x09
+    qword m_srshl,   (0x8<<16)|(0<<8)|0x0a
+    qword m_urshl,   (0x8<<16)|(1<<8)|0x0a
+    qword m_sqrshl,  (0xf<<16)|(0<<8)|0x0b
+    qword m_uqrshl,  (0xf<<16)|(1<<8)|0x0b
+    qword m_add,     (0x8<<16)|(0<<8)|0x10
+    qword m_sub,     (0x8<<16)|(1<<8)|0x10
+    qword m_cmtst,   (0x8<<16)|(0<<8)|0x11
+    qword m_cmeq,    (0x8<<16)|(1<<8)|0x11
+    qword m_sqdmulh, (0x6<<16)|(0<<8)|0x16
+    qword m_sqrdmulh,(0x6<<16)|(1<<8)|0x16
+    qword 0, 0
+
+// Scalar AdvSIMD 3-same FP table: {name, (u<<16) | (sz_hi<<8) | op5}
+t_sf3:
+    qword m_fabd,    (1<<16)|(1<<8)|0x1a
+    qword m_fmulx,   (0<<16)|(0<<8)|0x1b
+    qword m_fcmeq,   (0<<16)|(0<<8)|0x1c
+    qword m_fcmge,   (1<<16)|(0<<8)|0x1c
+    qword m_fcmgt,   (1<<16)|(1<<8)|0x1c
+    qword m_facge,   (1<<16)|(0<<8)|0x1d
+    qword m_facgt,   (1<<16)|(1<<8)|0x1d
+    qword m_frecps,  (0<<16)|(0<<8)|0x1f
+    qword m_frsqrts, (0<<16)|(1<<8)|0x1f
     qword 0, 0
 
 // Vector Int 2-reg misc table (same arr): {name, (sz_mask<<16) | (u<<8) | op5}
@@ -446,7 +542,7 @@ t_vi2:
     qword m_cls,    (0x7<<16)|(0<<8)|0x04
     qword m_clz,    (0x7<<16)|(1<<8)|0x04
     qword m_cnt,    (0x1<<16)|(0<<8)|0x05
-    qword m_not,    (0x1<<16)|(1<<8)|0x05
+    qword m_mvn,    (0x1<<16)|(1<<8)|0x05
     qword m_sqabs,  (0xf<<16)|(0<<8)|0x07
     qword m_sqneg,  (0xf<<16)|(1<<8)|0x07
     qword m_abs,    (0xf<<16)|(0<<8)|0x0b
@@ -480,6 +576,10 @@ t_vf2:
     qword m_ucvtf,   (1<<16)|(0<<8)|0x1d
     qword m_frecpe,  (0<<16)|(1<<8)|0x1d
     qword m_frsqrte, (1<<16)|(1<<8)|0x1d
+    qword m_frint32z,(0<<16)|(0<<8)|0x1e
+    qword m_frint32x,(1<<16)|(0<<8)|0x1e
+    qword m_frint64z,(0<<16)|(0<<8)|0x1f
+    qword m_frint64x,(1<<16)|(0<<8)|0x1f
     qword m_fsqrt,   (1<<16)|(1<<8)|0x1f
     qword 0, 0
 
@@ -620,7 +720,8 @@ align 8
     qword s_8b, a64_enc.ARR_8B, s_16b, a64_enc.ARR_16B
     qword s_4h, a64_enc.ARR_4H, s_8h, a64_enc.ARR_8H
     qword s_2s, a64_enc.ARR_2S, s_4s, a64_enc.ARR_4S
-    qword s_1d, a64_enc.ARR_1D, s_2d, a64_enc.ARR_2D, 0, 0
+    qword s_1d, a64_enc.ARR_1D, s_2d, a64_enc.ARR_2D
+    qword s_2h, a64_enc.ARR_2H, s_1q, a64_enc.ARR_1Q, 0, 0
 
 align 4
 // parse_vec_lane_sz(x0=s) -> x0=0..3 or -1
@@ -694,18 +795,45 @@ parse_vreg_suffix:
     mov x0, x26
     bl parse_vec_arr
     cbz x0, .pvs_try_lane
+    // Special case: "2h" followed by '[' is lane specifier .2h[0..3] (lane_sz=5), not ARR_2H
+    cmp x0, a64_enc.ARR_2H
+    b.ne .pvs_set_arr
+    add x5, x24, 2
+    cmp x5, x20
+    b.ge .pvs_set_arr
+    str x0, [sp, -16]!
+    mov x0, x19
+    mov x1, x5
+    bl lexer.tok_ptr
+    ldr x6, [x0, kyogre.TK_KIND]
+    ldr x0, [sp], 16
+    cmp x6, kyogre.TOK_LBRACKET
+    b.eq .pvs_lane_2h
+.pvs_set_arr:
     str x0, [x23, a64_enc.AO_C] // arr
     add x24, x24, 2
     str x24, [x21]
     mov x0, 1
     b .pvs_ret
 
+.pvs_lane_2h:
+    mov x26, 5                  // lane_sz = 5 (.2h[0..3])
+    b .pvs_parse_idx
+
 .pvs_try_lane:
     mov x0, x26
     bl parse_vec_lane_sz
     cmp x0, 0
-    b.lt .pvs_err
-    mov x26, x0                 // lsz (0..3)
+    b.ge .pvs_lsz_ok
+    // Check ".4b[0..3]" (lane_sz = 4)
+    mov x0, x26
+    adr x1, s_4b
+    bl sys.strcaseeq
+    cbz x0, .pvs_err
+    mov x0, 4
+.pvs_lsz_ok:
+    mov x26, x0                 // lsz (0..5)
+.pvs_parse_idx:
     add x24, x24, 2
     str x24, [x21]
     cmp x24, x20
@@ -729,8 +857,12 @@ parse_vreg_suffix:
     ldr x7, [x0, kyogre.TK_HI]
     cbnz x7, .pvs_err
     ldr x8, [x0, kyogre.TK_LO]  // lidx
+    mov x9, 4
+    cmp x26, 4
+    b.ge .pvs_chk_idx
     mov x9, 16
     lsr x9, x9, x26             // max_lanes = 16 >> lsz
+.pvs_chk_idx:
     cmp x8, x9
     b.hs .pvs_err
     add x24, x24, 1
@@ -1100,6 +1232,23 @@ is_sd:
     ret
 .isd_y:
     mov x0, 1
+    ret
+
+// fp_ftype(x0=rcls) -> x0 = 0(S), 1(D), 3(H), or -1
+fp_ftype:
+    cmp x0, a64_enc.RCLS_S
+    b.eq .ft_s
+    cmp x0, a64_enc.RCLS_D
+    b.eq .ft_d
+    cmp x0, a64_enc.RCLS_H
+    b.eq .ft_h
+    mov x0, -1
+    ret
+.ft_s: mov x0, 0
+    ret
+.ft_d: mov x0, 1
+    ret
+.ft_h: mov x0, 3
     ret
 
 // vec_arr_info(x0=ARR_*) -> x0=ok(1/0), x1=Q(0|1), x2=sz(0..3)
@@ -1822,24 +1971,23 @@ align 4
     ldr x5, [x22, a64_enc.AO_A]
     ldr x6, [x23, a64_enc.AO_A]
     cmp x5, x6
-    b.ne .chk_b2
+    b.ne .chk_b1_3diff
     ldr x6, [x24, a64_enc.AO_A]
     cmp x5, x6
     b.ne .chk_b2
     mov x0, x5
-    bl is_sd
-    cbz x0, .chk_b1_simd
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .chk_b1_simd
+    mov x26, x0                 // ftype (0=s, 1=d, 3=h)
     mov x0, x20
     adr x1, t_sf2
     bl lookup_tbl
     cbz x0, .chk_b1_simd
     // x1 = op4
-    ldr x5, [x22, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    cset x6, eq                 // ftype
     movz x2, 0x0800
     movk x2, 0x1e20, lsl 16
-    orr x2, x2, x6, lsl 22
+    orr x2, x2, x26, lsl 22
     ldr x7, [x24, a64_enc.AO_B]
     orr x2, x2, x7, lsl 16
     orr x2, x2, x1, lsl 12
@@ -1849,7 +1997,7 @@ align 4
     orr x2, x2, x7
     b .te_ok
 .chk_b1_simd:
-    // Scalar AdvSIMD 3-same: sqadd/uqadd/sqsub/uqsub (b/h/s/d), add/sub/cm*/sshl/ushl (d)
+    // Scalar AdvSIMD 3-same (integer t_si3 & FP t_sf3)
     ldr x5, [x22, a64_enc.AO_A]
     cmp x5, a64_enc.RCLS_B
     b.lt .chk_b2
@@ -1857,29 +2005,71 @@ align 4
     b.gt .chk_b2
     sub x27, x5, a64_enc.RCLS_B // sz (0..3)
     mov x0, x20
-    adr x1, t_i3
+    adr x1, t_si3
     bl lookup_tbl
-    cbz x0, .chk_b2
+    cbz x0, .chk_b1_sf3
+    ubfx x4, x1, 16, 4          // sz_mask
+    lsr x4, x4, x27
+    tbz x4, 0, .chk_b2
     ubfx x4, x1, 8, 1           // U
     and x5, x1, 0x1f            // op5
-    // Only sqadd/uqadd (0x01) and sqsub/uqsub (0x05) allow b/h/s/d
-    cmp x5, 0x01
-    b.eq .b1s_emit
-    cmp x5, 0x05
-    b.eq .b1s_emit
-    // Others (add/sub/cmeq/cmgt/cmge/cmhi/cmhs/cmtst/sshl/ushl) require d (sz == 3)
-    cmp x27, 3
-    b.ne .chk_b2
-    cmp x5, 0x10                // add/sub
-    b.eq .b1s_emit
-    cmp x5, 0x11                // cmtst/cmeq
-    b.eq .b1s_emit
-    cmp x5, 0x06                // cmgt/cmhi
-    b.eq .b1s_emit
-    cmp x5, 0x07                // cmge/cmhs
-    b.eq .b1s_emit
-    cmp x5, 0x08                // sshl/ushl
-    b.ne .chk_b2
+    b .b1s_emit
+.chk_b1_sf3:
+    // Check RDM scalar sqrdmlah/sqrdmlsh (h/s -> sz in 1..2, bit 21 = 0)
+    cmp x27, 1
+    b.lt .chk_b2
+    cmp x27, 2
+    b.gt .chk_b1_sf3_go
+    mov x4, 0x10
+    mov x0, x20
+    adr x1, m_sqrdmlah
+    bl sys.streq
+    cbnz x0, .b1_rdm_emit
+    mov x4, 0x11
+    mov x0, x20
+    adr x1, m_sqrdmlsh
+    bl sys.streq
+    cbz x0, .chk_b1_sf3_go
+.b1_rdm_emit:
+    movz x2, 0x0400
+    movk x2, 0x7e00, lsl 16
+    orr x2, x2, x27, lsl 22
+    ldr x6, [x24, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 16
+    orr x2, x2, x4, lsl 11
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
+.chk_b1_sf3_go:
+    mov x0, x20
+    adr x1, t_sf3
+    bl lookup_tbl
+    cbz x0, .chk_b2
+    ubfx x4, x1, 16, 1          // U
+    ubfx x6, x1, 8, 1           // sz_hi
+    and x5, x1, 0x1f            // op5
+    cmp x27, 1
+    b.eq .b1_sf3_h
+    sub x7, x27, 2              // sz_lo (0=s, 1=d)
+    orr x27, x7, x6, lsl 1      // fsz
+    b .b1s_emit
+.b1_sf3_h:
+    // Scalar FP16 3-same: 0x5e400400 | (U<<29) | (sz_hi<<23) | (rm<<16) | ((op5&7)<<11)
+    and x5, x5, 7
+    movz x2, 0x0400
+    movk x2, 0x5e40, lsl 16
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x6, lsl 23
+    ldr x6, [x24, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 16
+    orr x2, x2, x5, lsl 11
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
 .b1s_emit:
     movz x2, 0x0400
     movk x2, 0x5e20, lsl 16
@@ -1888,6 +2078,45 @@ align 4
     ldr x6, [x24, a64_enc.AO_B]
     orr x2, x2, x6, lsl 16
     orr x2, x2, x5, lsl 11
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
+.chk_b1_3diff:
+    // Scalar 3-different: sqdmlal/sqdmlsl/sqdmull s, h, h (sz=1) or d, s, s (sz=2)
+    ldr x7, [x24, a64_enc.AO_A]
+    cmp x6, x7
+    b.ne .chk_b2
+    cmp x6, a64_enc.RCLS_H
+    b.lt .chk_b2
+    cmp x6, a64_enc.RCLS_S
+    b.gt .chk_b2
+    add x4, x6, 1
+    cmp x5, x4
+    b.ne .chk_b2
+    sub x27, x6, a64_enc.RCLS_B // sz = 1 or 2
+    mov x4, 0x9
+    mov x0, x20
+    adr x1, m_sqdmlal
+    bl sys.streq
+    cbnz x0, .b1_3d_emit
+    mov x4, 0xb
+    mov x0, x20
+    adr x1, m_sqdmlsl
+    bl sys.streq
+    cbnz x0, .b1_3d_emit
+    mov x4, 0xd
+    mov x0, x20
+    adr x1, m_sqdmull
+    bl sys.streq
+    cbz x0, .chk_b2
+.b1_3d_emit:
+    movz x2, 0x5e20, lsl 16
+    orr x2, x2, x27, lsl 22
+    ldr x6, [x24, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 16
+    orr x2, x2, x4, lsl 12
     ldr x6, [x23, a64_enc.AO_B]
     orr x2, x2, x6, lsl 5
     ldr x6, [x22, a64_enc.AO_B]
@@ -1914,8 +2143,9 @@ align 4
     b.ne .chk_b6
     ldr x5, [x22, a64_enc.AO_A]
     mov x0, x5
-    bl is_sd
-    cbz x0, .chk_b3
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .chk_b3
     ldr x6, [x23, a64_enc.AO_A]
     cmp x5, x6
     b.ne .chk_b3
@@ -1946,9 +2176,9 @@ align 4
     bl sys.streq
     cbz x0, .chk_b3
 .b2_go:
-    ldr x5, [x22, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    cset x6, eq
+    ldr x0, [x22, a64_enc.AO_A]
+    bl fp_ftype
+    mov x6, x0                  // ftype (0=s, 1=d, 3=h)
     lsr x7, x26, 1              // o1b
     and x8, x26, 1              // o0b
     movz x2, 0x1f00, lsl 16
@@ -1975,16 +2205,16 @@ align 4
     cbz x0, .chk_b3
     ldr x5, [x22, a64_enc.AO_A]
     mov x0, x5
-    bl is_sd
-    cbz x0, .chk_b3
-    ldr x6, [x23, a64_enc.AO_A]
-    cmp x5, x6
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .chk_b3
+    mov x6, x0                  // ftype
+    ldr x7, [x23, a64_enc.AO_A]
+    cmp x5, x7
     b.ne .chk_b3
-    ldr x6, [x24, a64_enc.AO_A]
-    cmp x5, x6
+    ldr x7, [x24, a64_enc.AO_A]
+    cmp x5, x7
     b.ne .chk_b3
-    cmp x5, a64_enc.RCLS_D
-    cset x6, eq
     movz x2, 0x0c00
     movk x2, 0x1e20, lsl 16
     orr x2, x2, x6, lsl 22
@@ -1998,7 +2228,7 @@ align 4
     orr x2, x2, x7
     b .te_ok
 
-    // ==== B6b. fccmp / fccmpe s/d, s/d, #nzcv, cond ====
+    // ==== B6b. fccmp / fccmpe h/s/d, h/s/d, #nzcv, cond ====
 .chk_b6_ccmp:
     ldr x4, [x25, a64_enc.AO_KIND]
     cmp x4, a64_enc.AOP_COND
@@ -2016,8 +2246,9 @@ align 4
 .b6c_go:
     ldr x5, [x22, a64_enc.AO_A]
     mov x0, x5
-    bl is_sd
-    cbz x0, .te_unsup
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .te_unsup
     ldr x6, [x23, a64_enc.AO_A]
     cmp x5, x6
     b.ne .te_unsup
@@ -2027,9 +2258,11 @@ align 4
     cbnz x1, .te_unsup
     cmp x0, 15
     b.hi .te_unsup
-    ldr x5, [x22, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    cset x6, eq                 // ftype
+    str x0, [sp, -16]!
+    ldr x0, [x22, a64_enc.AO_A]
+    bl fp_ftype
+    mov x6, x0                  // ftype
+    ldr x0, [sp], 16
     movz x2, 0x0400
     movk x2, 0x1e20, lsl 16
     orr x2, x2, x6, lsl 22
@@ -2056,24 +2289,158 @@ align 4
     // B3: 1-src scalar FP (same S/D class)
     cmp x6, a64_enc.AOP_REG
     b.ne .chk_b5_imm
-    // Check fcvt first (supports all 6 h/s/d pairs)
+    // Check fcvt / bfcvt / sha1h first
     mov x0, x20
     adr x1, m_fcvt
     bl sys.streq
     cbnz x0, .chk_b4
-    mov x0, x5
-    bl is_sd
-    cbz x0, .chk_b7_gp
+    mov x0, x20
+    adr x1, m_bfcvt
+    bl sys.streq
+    cbz x0, .b3_chk_sha1h
+    ldr x5, [x22, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_H
+    b.ne .te_unsup
     ldr x7, [x23, a64_enc.AO_A]
+    cmp x7, a64_enc.RCLS_S
+    b.ne .te_unsup
+    movz x2, 0x4000
+    movk x2, 0x1e63, lsl 16
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+.b3_chk_sha1h:
+    mov x0, x20
+    adr x1, m_sha1h
+    bl sys.streq
+    cbz x0, .b3_not_sha1h
+    ldr x5, [x22, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_S
+    b.ne .te_unsup
+    ldr x7, [x23, a64_enc.AO_A]
+    cmp x7, a64_enc.RCLS_S
+    b.ne .te_unsup
+    movz x2, 0x0800
+    movk x2, 0x5e28, lsl 16
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+.b3_not_sha1h:
+    // Check scalar 2-reg misc for B/H/S/D (same-size sqabs/sqneg/suqadd/usqadd + narrowing sqxtn/uqxtn/sqxtun/fcvtxn)
+    ldr x5, [x22, a64_enc.AO_A]
+    ldr x7, [x23, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_B
+    b.lt .chk_b7_gp
+    cmp x5, a64_enc.RCLS_D
+    b.gt .chk_b7_gp
+    cmp x7, a64_enc.RCLS_B
+    b.lt .chk_b7_gp
+    cmp x7, a64_enc.RCLS_D
+    b.gt .chk_b7_gp
     cmp x5, x7
+    b.ne .chk_b3_snar
+    // Same-size B/H/S/D: check sqabs/sqneg/suqadd/usqadd
+    mov x4, (0<<8)|0x07
+    mov x0, x20
+    adr x1, m_sqabs
+    bl sys.streq
+    cbnz x0, .b3_s2i_go
+    mov x4, (1<<8)|0x07
+    mov x0, x20
+    adr x1, m_sqneg
+    bl sys.streq
+    cbnz x0, .b3_s2i_go
+    mov x4, (0<<8)|0x03
+    mov x0, x20
+    adr x1, m_suqadd
+    bl sys.streq
+    cbnz x0, .b3_s2i_go
+    mov x4, (1<<8)|0x03
+    mov x0, x20
+    adr x1, m_usqadd
+    bl sys.streq
+    cbnz x0, .b3_s2i_go
+    ldr x5, [x22, a64_enc.AO_A]
+    mov x0, x5
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .chk_b7_gp
+    b .b3_sd_same
+.b3_s2i_go:
+    ldr x5, [x22, a64_enc.AO_A]
+    sub x27, x5, a64_enc.RCLS_B // sz (0..3)
+    ubfx x6, x4, 8, 1           // U
+    and x7, x4, 0x1f            // op5
+    movz x2, 0x0800
+    movk x2, 0x5e20, lsl 16
+    orr x2, x2, x6, lsl 29
+    orr x2, x2, x27, lsl 22
+    orr x2, x2, x7, lsl 12
+    ldr x9, [x23, a64_enc.AO_B]
+    orr x2, x2, x9, lsl 5
+    ldr x9, [x22, a64_enc.AO_B]
+    orr x2, x2, x9
+    b .te_ok
+.chk_b3_snar:
+    // Narrowing scalar: dst = src - 1 (b<-h, h<-s, s<-d)
+    add x4, x5, 1
+    cmp x7, x4
     b.ne .chk_b7_gp
+    sub x27, x5, a64_enc.RCLS_B // sz (0..2)
+    mov x4, (1<<8)|0x12
+    mov x0, x20
+    adr x1, m_sqxtun
+    bl sys.streq
+    cbnz x0, .b3_snar_emit
+    mov x4, (0<<8)|0x14
+    mov x0, x20
+    adr x1, m_sqxtn
+    bl sys.streq
+    cbnz x0, .b3_snar_emit
+    mov x4, (1<<8)|0x14
+    mov x0, x20
+    adr x1, m_uqxtn
+    bl sys.streq
+    cbnz x0, .b3_snar_emit
+    cmp x27, 2                  // fcvtxn s, d (sz=1 in encoding!)
+    b.ne .chk_b7_gp
+    mov x0, x20
+    adr x1, m_fcvtxn
+    bl sys.streq
+    cbz x0, .chk_b7_gp
+    mov x27, 1
+    mov x4, (1<<8)|0x16
+.b3_snar_emit:
+    ubfx x6, x4, 8, 1
+    and x7, x4, 0x1f
+    movz x2, 0x0800
+    movk x2, 0x5e20, lsl 16
+    orr x2, x2, x6, lsl 29
+    orr x2, x2, x27, lsl 22
+    orr x2, x2, x7, lsl 12
+    ldr x9, [x23, a64_enc.AO_B]
+    orr x2, x2, x9, lsl 5
+    ldr x9, [x22, a64_enc.AO_B]
+    orr x2, x2, x9
+    b .te_ok
+.b3_sd_same:
     mov x0, x20
     adr x1, t_sf1
     bl lookup_tbl
     cbz x0, .chk_b5_reg
-    ldr x5, [x22, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    cset x8, eq
+    ldr x0, [x22, a64_enc.AO_A]
+    bl fp_ftype
+    mov x8, x0                  // ftype (0=s, 1=d, 3=h)
+    // frint32*/frint64* (opc >= 16) are S/D only, not H
+    cmp x1, 16
+    b.lt .b3_sf1_ok
+    cmp x8, 3
+    b.eq .te_unsup
+.b3_sf1_ok:
     movz x2, 0x4000
     movk x2, 0x1e20, lsl 16
     orr x2, x2, x8, lsl 22
@@ -2085,7 +2452,7 @@ align 4
     b .te_ok
 
 .chk_b5_reg:
-    // fcmp / fcmpe s/d, s/d
+    // fcmp / fcmpe h/s/d, h/s/d
     mov x26, 0
     mov x0, x20
     adr x1, m_fcmp
@@ -2096,7 +2463,7 @@ align 4
     adr x1, m_fcmpe
     bl sys.streq
     cbnz x0, .b5_reg_go
-    // Scalar SIMD-register conversions: scvtf/ucvtf/fcvt{n,p,m,z,a}{s,u} s/d, s/d
+    // Scalar SIMD-register FP 2-reg misc: t_scvt (h/s/d)
     mov x0, x20
     adr x1, t_scvt
     bl lookup_tbl
@@ -2126,12 +2493,14 @@ align 4
     b .te_ok
 .b5_scvt_go:
     ldr x5, [x22, a64_enc.AO_A]
+    ubfx x4, x1, 16, 1          // u
+    ubfx x6, x1, 8, 1           // sz_hi
+    and x8, x1, 0x1f            // op5
+    cmp x5, a64_enc.RCLS_H
+    b.eq .b5_scvt_h
     cmp x5, a64_enc.RCLS_D
     cset x7, eq                 // sz_lo
-    ubfx x4, x1, 16, 1          // u
-    ubfx x5, x1, 8, 1           // sz_hi
-    and x8, x1, 0x1f            // op5
-    orr x5, x7, x5, lsl 1       // fsz
+    orr x5, x7, x6, lsl 1       // fsz
     movz x2, 0x0800
     movk x2, 0x5e20, lsl 16
     orr x2, x2, x4, lsl 29
@@ -2142,10 +2511,22 @@ align 4
     ldr x9, [x22, a64_enc.AO_B]
     orr x2, x2, x9
     b .te_ok
+.b5_scvt_h:
+    // Scalar FP16 2-reg misc: 0x5e780800 | (u<<29) | (sz_hi<<23) | (op5<<12)
+    movz x2, 0x0800
+    movk x2, 0x5e78, lsl 16
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x6, lsl 23
+    orr x2, x2, x8, lsl 12
+    ldr x9, [x23, a64_enc.AO_B]
+    orr x2, x2, x9, lsl 5
+    ldr x9, [x22, a64_enc.AO_B]
+    orr x2, x2, x9
+    b .te_ok
 .b5_reg_go:
-    ldr x5, [x22, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    cset x8, eq
+    ldr x0, [x22, a64_enc.AO_A]
+    bl fp_ftype
+    mov x8, x0                  // ftype (0=s, 1=d, 3=h)
     movz x2, 0x2000
     movk x2, 0x1e20, lsl 16
     orr x2, x2, x8, lsl 22
@@ -2213,21 +2594,40 @@ align 4
     cmp x5, a64_enc.RCLS_W
     b.ne .b7_dx
     cmp x7, a64_enc.RCLS_S
+    b.eq .b7_ws_go
+    cmp x7, a64_enc.RCLS_H
     b.ne .chk_c1
+    movz x2, 0x1ee6, lsl 16     // fmov wD, hN
+    b .b7_pack
+.b7_ws_go:
     movz x2, 0x1e26, lsl 16
     b .b7_pack
 .b7_dx:
     cmp x5, a64_enc.RCLS_D
-    b.ne .b7_xd
+    b.ne .b7_hgp
     cmp x7, a64_enc.RCLS_X
     b.ne .chk_c1
     movz x2, 0x9e67, lsl 16
+    b .b7_pack
+.b7_hgp:
+    cmp x5, a64_enc.RCLS_H
+    b.ne .b7_xd
+    cmp x7, a64_enc.RCLS_W
+    b.eq .b7_hw
+    cmp x7, a64_enc.RCLS_X
+    b.ne .chk_c1
+    movz x2, 0x9ee7, lsl 16     // fmov hD, xN
+    b .b7_pack
+.b7_hw:
+    movz x2, 0x1ee7, lsl 16     // fmov hD, wN
     b .b7_pack
 .b7_xd:
     cmp x5, a64_enc.RCLS_X
     b.ne .b7_vd1x
     cmp x7, a64_enc.RCLS_D
     b.eq .b7_xd_go
+    cmp x7, a64_enc.RCLS_H
+    b.eq .b7_xh_go
     // fmov xD, vN.d[1]
     cmp x7, a64_enc.RCLS_V
     b.ne .chk_c1
@@ -2240,6 +2640,9 @@ align 4
     cmp x4, 1                   // [1]
     b.ne .te_unsup
     movz x2, 0x9eae, lsl 16
+    b .b7_pack
+.b7_xh_go:
+    movz x2, 0x9ee6, lsl 16     // fmov xD, hN
     b .b7_pack
 .b7_xd_go:
     movz x2, 0x9e66, lsl 16
@@ -2267,7 +2670,25 @@ align 4
     b .te_ok
 
 .chk_b8:
-    // scvtf / ucvtf s/d, w/x
+    // fjcvtzs wD, dN
+    mov x0, x20
+    adr x1, m_fjcvtzs
+    bl sys.streq
+    cbz x0, .b8_not_js
+    ldr x5, [x22, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_W
+    b.ne .te_unsup
+    ldr x7, [x23, a64_enc.AO_A]
+    cmp x7, a64_enc.RCLS_D
+    b.ne .te_unsup
+    movz x2, 0x1e7e, lsl 16
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+.b8_not_js:
+    // scvtf / ucvtf h/s/d, w/x
     mov x26, 2
     mov x0, x20
     adr x1, m_scvtf
@@ -2278,7 +2699,7 @@ align 4
     adr x1, m_ucvtf
     bl sys.streq
     cbnz x0, .b8_i2f
-    // fcvt{n,p,m,z,a}{s,u} w/x, s/d
+    // fcvt{n,p,m,z,a}{s,u} w/x, h/s/d
     mov x0, x20
     adr x1, t_f2i
     bl lookup_tbl
@@ -2289,14 +2710,13 @@ align 4
     bl a64_enc.is_zr_gp
     cbz x0, .chk_c1
     ldr x0, [x23, a64_enc.AO_A]
-    bl is_sd
-    cbz x0, .chk_c1
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .chk_c1
+    mov x9, x0                  // ftype (0=s, 1=d, 3=h)
     ldr x5, [x22, a64_enc.AO_A]
     cmp x5, a64_enc.RCLS_X
     cset x8, eq                 // sf
-    ldr x7, [x23, a64_enc.AO_A]
-    cmp x7, a64_enc.RCLS_D
-    cset x9, eq                 // ftype
     movz x2, 0x1e20, lsl 16
     orr x2, x2, x8, lsl 31
     orr x2, x2, x9, lsl 22
@@ -2308,17 +2728,16 @@ align 4
     b .te_ok
 .b8_i2f:
     ldr x0, [x22, a64_enc.AO_A]
-    bl is_sd
-    cbz x0, .chk_c1
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .chk_c1
+    mov x9, x0                  // ftype
     ldr x0, [x23, a64_enc.AO_A]
     bl a64_enc.is_zr_gp
     cbz x0, .chk_c1
     ldr x5, [x23, a64_enc.AO_A]
     cmp x5, a64_enc.RCLS_X
     cset x8, eq                 // sf
-    ldr x7, [x22, a64_enc.AO_A]
-    cmp x7, a64_enc.RCLS_D
-    cset x9, eq                 // ftype
     movz x2, 0x1e20, lsl 16
     orr x2, x2, x8, lsl 31
     orr x2, x2, x9, lsl 22
@@ -2330,10 +2749,11 @@ align 4
     b .te_ok
 
 .chk_b5_imm:
-    // fcmp/fcmpe s/d, #0.0/#0  OR  fmov s/d, #fimm8
+    // fcmp/fcmpe h/s/d, #0.0/#0  OR  fmov h/s/d, #fimm8
     mov x0, x5
-    bl is_sd
-    cbz x0, .chk_c1
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .chk_c1
     mov x26, 0
     mov x0, x20
     adr x1, m_fcmp
@@ -2349,7 +2769,7 @@ align 4
     bl sys.streq
     cbz x0, .chk_c1
 
-    // B7b: fmov s/d, #imm8
+    // B7b: fmov h/s/d, #imm8
     ldr x6, [x23, a64_enc.AO_KIND]
     cmp x6, a64_enc.AOP_FIMM
     b.eq .b7_fimm
@@ -2373,9 +2793,11 @@ align 4
 .b7_enc8:
     bl ieee.encode_fp_imm8
     cbz x0, .te_unsup
-    ldr x5, [x22, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    cset x8, eq
+    str x1, [sp, -16]!
+    ldr x0, [x22, a64_enc.AO_A]
+    bl fp_ftype
+    mov x8, x0                  // ftype
+    ldr x1, [sp], 16
     movz x2, 0x1000
     movk x2, 0x1e20, lsl 16
     orr x2, x2, x8, lsl 22
@@ -2400,9 +2822,9 @@ align 4
     orr x0, x0, x1
     cbnz x0, .te_unsup
 .b5_z_emit:
-    ldr x5, [x22, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    cset x8, eq
+    ldr x0, [x22, a64_enc.AO_A]
+    bl fp_ftype
+    mov x8, x0                  // ftype
     movz x2, 0x2008
     movk x2, 0x1e20, lsl 16
     orr x2, x2, x8, lsl 22
@@ -2550,7 +2972,40 @@ align 4
     b .te_ok
 
 .c2_fp:
+    // Check RDM vector sqrdmlah/sqrdmlsh (4h/8h/2s/4s -> sz in 1..2, bit 21 = 0)
+    cmp x27, 1
+    b.lt .c2_perm
+    cmp x27, 2
+    b.gt .c2_fp_s
+    mov x4, 0x10
+    mov x0, x20
+    adr x1, m_sqrdmlah
+    bl sys.streq
+    cbnz x0, .c2_rdm_emit
+    mov x4, 0x11
+    mov x0, x20
+    adr x1, m_sqrdmlsh
+    bl sys.streq
+    cbz x0, .c2_fp_s
+.c2_rdm_emit:
+    movz x2, 0x0400
+    movk x2, 0x2e00, lsl 16
+    orr x2, x2, x26, lsl 30
+    orr x2, x2, x27, lsl 22
+    ldr x6, [x24, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 16
+    orr x2, x2, x4, lsl 11
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
+.c2_fp_s:
     ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c2_fp_chk
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c2_fp_chk
     cmp x6, a64_enc.ARR_2S
     b.eq .c2_fp_chk
     cmp x6, a64_enc.ARR_4S
@@ -2562,12 +3017,16 @@ align 4
     adr x1, t_f3
     bl lookup_tbl
     cbz x0, .c2_perm
-    ldr x6, [x22, a64_enc.AO_C]
-    cmp x6, a64_enc.ARR_2D
-    cset x7, eq                 // sz_lo
     ubfx x4, x1, 16, 1          // u
     ubfx x5, x1, 8, 1           // sz_hi
     and x8, x1, 0x1f            // op5
+    ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c2_fp_h
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c2_fp_h
+    cmp x6, a64_enc.ARR_2D
+    cset x7, eq                 // sz_lo
     orr x5, x7, x5, lsl 1       // fsz
     lsl x2, x26, 30
     orr x2, x2, x4, lsl 29
@@ -2583,12 +3042,28 @@ align 4
     ldr x6, [x22, a64_enc.AO_B]
     orr x2, x2, x6
     b .te_ok
+.c2_fp_h:
+    // Vector FP16 3-same: 0x0e400400 | (Q<<30) | (U<<29) | (sz_hi<<23) | (rm<<16) | ((op5&7)<<11)
+    and x8, x8, 7
+    movz x2, 0x0400
+    movk x2, 0x0e40, lsl 16
+    orr x2, x2, x26, lsl 30
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x5, lsl 23
+    ldr x6, [x24, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 16
+    orr x2, x2, x8, lsl 11
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
 
 .c2_perm:
     mov x0, x20
     adr x1, t_perm
     bl lookup_tbl
-    cbz x0, .te_unsup
+    cbz x0, .c2_ext_same
     cmp x27, 3
     b.ne .c2_p_ok
     cbz x26, .te_unsup
@@ -2605,9 +3080,211 @@ align 4
     ldr x6, [x22, a64_enc.AO_B]
     orr x2, x2, x6
     b .te_ok
+.c2_ext_same:
+    // Crypto/SHA3 same-arrangement 3-op: sha1su0(4s), sha256su1(4s), rax1(2d), sha512su1(2d)
+    ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4S
+    b.eq .c2_es_4s
+    cmp x6, a64_enc.ARR_2D
+    b.ne .te_unsup
+    mov x0, x20
+    adr x1, m_rax1
+    bl sys.streq
+    movz x2, 0x8c00
+    movk x2, 0xce60, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_sha512su1
+    bl sys.streq
+    movz x2, 0x8800
+    movk x2, 0xce60, lsl 16
+    cbnz x0, .c2_es_pack
+    b .te_unsup
+.c2_es_4s:
+    mov x0, x20
+    adr x1, m_sha1su0
+    bl sys.streq
+    movz x2, 0x3000
+    movk x2, 0x5e00, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_sha256su1
+    bl sys.streq
+    movz x2, 0x6000
+    movk x2, 0x5e00, lsl 16
+    cbz x0, .te_unsup
+.c2_es_pack:
+    ldr x6, [x24, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 16
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
 
-    // C2d. Three-different (long / wide / narrow + *2)
+    // C2d. Three-different (long / wide / narrow + *2, plus pmull64/DotProd/I8MM/BF16/FHM)
 .chk_c2_diff:
+    // Check special-arrangement extensions first (1q, 2h, DotProd, I8MM, BF16, FHM)
+    ldr x10, [x22, a64_enc.AO_C] // d_arr
+    ldr x11, [x23, a64_enc.AO_C] // n_arr
+    ldr x12, [x24, a64_enc.AO_C] // m_arr
+    cmp x11, x12
+    b.ne .c2d_std
+    // PMULL/PMULL2 64x64->128: v.1q, v.1d/2d, v.1d/2d
+    cmp x10, a64_enc.ARR_1Q
+    b.ne .c2d_not_pmull64
+    cmp x11, a64_enc.ARR_1D
+    b.eq .c2d_pm64_1
+    cmp x11, a64_enc.ARR_2D
+    b.ne .te_unsup
+    mov x0, x20
+    adr x1, m_pmull2
+    bl sys.streq
+    cbz x0, .te_unsup
+    movz x2, 0xe000
+    movk x2, 0x4ee0, lsl 16
+    b .c2_es_pack
+.c2d_pm64_1:
+    mov x0, x20
+    adr x1, m_pmull
+    bl sys.streq
+    cbz x0, .te_unsup
+    movz x2, 0xe000
+    movk x2, 0x0ee0, lsl 16
+    b .c2_es_pack
+.c2d_not_pmull64:
+    // FHM: fmlal/fmlal2/fmlsl/fmlsl2 (2s,2h,2h -> Q=0; 4s,4h,4h -> Q=1)
+    cmp x10, a64_enc.ARR_2S
+    b.eq .c2d_chk_2s
+    cmp x10, a64_enc.ARR_4S
+    b.ne .c2d_std
+    // dst == 4s
+    cmp x11, a64_enc.ARR_4H
+    b.eq .c2d_fhm_q1
+    cmp x11, a64_enc.ARR_16B
+    b.eq .c2d_dot_q1
+    cmp x11, a64_enc.ARR_8H
+    b.eq .c2d_bf_q1
+    b .c2d_std
+.c2d_chk_2s:
+    cmp x11, a64_enc.ARR_2H
+    b.eq .c2d_fhm_q0
+    cmp x11, a64_enc.ARR_8B
+    b.eq .c2d_dot_q0
+    cmp x11, a64_enc.ARR_4H
+    b.eq .c2d_bf_q0
+    b .c2d_std
+.c2d_fhm_q0:
+    mov x26, 0
+    b .c2d_fhm
+.c2d_fhm_q1:
+    mov x26, 1
+.c2d_fhm:
+    mov x0, x20
+    adr x1, m_fmlal
+    bl sys.streq
+    movz x2, 0xec00
+    movk x2, 0x0e20, lsl 16
+    cbnz x0, .c2d_q_pack
+    mov x0, x20
+    adr x1, m_fmlal2
+    bl sys.streq
+    movz x2, 0xcc00
+    movk x2, 0x2e20, lsl 16
+    cbnz x0, .c2d_q_pack
+    mov x0, x20
+    adr x1, m_fmlsl
+    bl sys.streq
+    movz x2, 0xec00
+    movk x2, 0x0ea0, lsl 16
+    cbnz x0, .c2d_q_pack
+    mov x0, x20
+    adr x1, m_fmlsl2
+    bl sys.streq
+    movz x2, 0xcc00
+    movk x2, 0x2ea0, lsl 16
+    cbnz x0, .c2d_q_pack
+    b .c2d_std
+.c2d_dot_q0:
+    mov x26, 0
+    b .c2d_dot
+.c2d_dot_q1:
+    mov x26, 1
+    // smmla/ummla/usmmla (4s, 16b, 16b only)
+    mov x0, x20
+    adr x1, m_smmla
+    bl sys.streq
+    movz x2, 0xa400
+    movk x2, 0x4e80, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_ummla
+    bl sys.streq
+    movz x2, 0xa400
+    movk x2, 0x6e80, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_usmmla
+    bl sys.streq
+    movz x2, 0xac00
+    movk x2, 0x4e80, lsl 16
+    cbnz x0, .c2_es_pack
+.c2d_dot:
+    mov x0, x20
+    adr x1, m_sdot
+    bl sys.streq
+    movz x2, 0x9400
+    movk x2, 0x0e80, lsl 16
+    cbnz x0, .c2d_q_pack
+    mov x0, x20
+    adr x1, m_udot
+    bl sys.streq
+    movz x2, 0x9400
+    movk x2, 0x2e80, lsl 16
+    cbnz x0, .c2d_q_pack
+    mov x0, x20
+    adr x1, m_usdot
+    bl sys.streq
+    movz x2, 0x9c00
+    movk x2, 0x0e80, lsl 16
+    cbnz x0, .c2d_q_pack
+    b .c2d_std
+.c2d_bf_q0:
+    mov x26, 0
+    b .c2d_bfdot
+.c2d_bf_q1:
+    mov x26, 1
+    mov x0, x20
+    adr x1, m_bfmmla
+    bl sys.streq
+    movz x2, 0xec00
+    movk x2, 0x6e40, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_bfmlalb
+    bl sys.streq
+    movz x2, 0xfc00
+    movk x2, 0x2ec0, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_bfmlalt
+    bl sys.streq
+    movz x2, 0xfc00
+    movk x2, 0x6ec0, lsl 16
+    cbnz x0, .c2_es_pack
+.c2d_bfdot:
+    mov x0, x20
+    adr x1, m_bfdot
+    bl sys.streq
+    movz x2, 0xfc00
+    movk x2, 0x2e40, lsl 16
+    cbnz x0, .c2d_q_pack
+    b .c2d_std
+.c2d_q_pack:
+    orr x2, x2, x26, lsl 30
+    b .c2_es_pack
+
+.c2d_std:
     ldr x0, [x22, a64_enc.AO_C]
     bl vec_arr_info
     cbz x0, .te_unsup
@@ -2715,44 +3392,184 @@ align 4
     orr x2, x2, x4
     b .te_ok
 
-    // C3s. Scalar FP by element: fmul/fmla/fmls/fmulx s/d, s/d, vM.s/d[idx]
+    // C3s. Scalar by element & Crypto 3-op (sha1c/p/m, sha256h/h2, sha512h/h2)
 .chk_c3_sc:
     ldr x6, [x24, a64_enc.AO_A]
     cmp x6, a64_enc.RCLS_V
     b.ne .te_unsup
     ldr x6, [x24, a64_enc.AO_D]
-    cbz x6, .te_unsup
-    mov x0, x5
-    bl is_sd
-    cbz x0, .te_unsup
+    cbnz x6, .c3s_el_go
+    // Crypto 3-op: o0=Q, o1=S or Q, o2=v.4s or v.2d
+    cmp x5, a64_enc.RCLS_Q
+    b.ne .te_unsup
+    ldr x6, [x23, a64_enc.AO_A]
+    ldr x7, [x24, a64_enc.AO_C]
+    cmp x7, a64_enc.ARR_4S
+    b.eq .c3s_sha1256
+    cmp x7, a64_enc.ARR_2D
+    b.ne .te_unsup
+    cmp x6, a64_enc.RCLS_Q
+    b.ne .te_unsup
+    mov x0, x20
+    adr x1, m_sha512h
+    bl sys.streq
+    movz x2, 0x8000
+    movk x2, 0xce60, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_sha512h2
+    bl sys.streq
+    movz x2, 0x8400
+    movk x2, 0xce60, lsl 16
+    cbnz x0, .c2_es_pack
+    b .te_unsup
+.c3s_sha1256:
+    cmp x6, a64_enc.RCLS_S
+    b.eq .c3s_sha1
+    cmp x6, a64_enc.RCLS_Q
+    b.ne .te_unsup
+    mov x0, x20
+    adr x1, m_sha256h
+    bl sys.streq
+    movz x2, 0x4000
+    movk x2, 0x5e00, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_sha256h2
+    bl sys.streq
+    movz x2, 0x5000
+    movk x2, 0x5e00, lsl 16
+    cbnz x0, .c2_es_pack
+    b .te_unsup
+.c3s_sha1:
+    mov x0, x20
+    adr x1, m_sha1c
+    bl sys.streq
+    movz x2, 0x5e00, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_sha1p
+    bl sys.streq
+    movz x2, 0x1000
+    movk x2, 0x5e00, lsl 16
+    cbnz x0, .c2_es_pack
+    mov x0, x20
+    adr x1, m_sha1m
+    bl sys.streq
+    movz x2, 0x2000
+    movk x2, 0x5e00, lsl 16
+    cbnz x0, .c2_es_pack
+    b .te_unsup
+.c3s_el_go:
     ldr x6, [x23, a64_enc.AO_A]
     cmp x5, x6
-    b.ne .te_unsup
+    b.ne .c3s_long
+    // Same-size scalar by element: check FP (h/s/d) then Int (h/s)
+    mov x0, x5
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .c3s_int
     mov x26, (0<<8)|1           // (U<<8)|op4: fmla=1, fmls=5, fmul=9, fmulx=(1<<8)|9
     mov x0, x20
     adr x1, m_fmla
     bl sys.streq
-    cbnz x0, .c3s_go
+    cbnz x0, .c3s_fp_go
     mov x26, (0<<8)|5
     mov x0, x20
     adr x1, m_fmls
     bl sys.streq
-    cbnz x0, .c3s_go
+    cbnz x0, .c3s_fp_go
     mov x26, (0<<8)|9
     mov x0, x20
     adr x1, m_fmul
     bl sys.streq
-    cbnz x0, .c3s_go
+    cbnz x0, .c3s_fp_go
     mov x26, (1<<8)|9
     mov x0, x20
     adr x1, m_fmulx
     bl sys.streq
+    cbnz x0, .c3s_fp_go
+.c3s_int:
+    ldr x5, [x22, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_H
+    b.lt .te_unsup
+    cmp x5, a64_enc.RCLS_S
+    b.gt .te_unsup
+    mov x26, (0<<8)|0xc
+    mov x0, x20
+    adr x1, m_sqdmulh
+    bl sys.streq
+    cbnz x0, .c3s_hs_go
+    mov x26, (0<<8)|0xd
+    mov x0, x20
+    adr x1, m_sqrdmulh
+    bl sys.streq
+    cbnz x0, .c3s_hs_go
+    mov x26, (1<<8)|0xd
+    mov x0, x20
+    adr x1, m_sqrdmlah
+    bl sys.streq
+    cbnz x0, .c3s_hs_go
+    mov x26, (1<<8)|0xf
+    mov x0, x20
+    adr x1, m_sqrdmlsh
+    bl sys.streq
     cbz x0, .te_unsup
-.c3s_go:
+.c3s_hs_go:
+    ldr x5, [x23, a64_enc.AO_A]
+    sub x11, x5, a64_enc.RCLS_B // sz = 1 (.h) or 2 (.s)
+    ldr x7, [x24, a64_enc.AO_E]
+    cmp x7, x11
+    b.ne .te_unsup
+    ldr x8, [x24, a64_enc.AO_F]
+    ldr x9, [x24, a64_enc.AO_B]
+    cmp x11, 1
+    b.eq .c3s_h_idx
+    and x12, x8, 1
+    ubfx x13, x8, 1, 1
+    ubfx x14, x9, 4, 1
+    and x15, x9, 15
+    b .c3s_emit
+.c3s_h_idx:
+    cmp x9, 16
+    b.ge .te_unsup              // .h[idx] requires v0..v15
+    and x14, x8, 1              // M = idx[0]
+    ubfx x12, x8, 1, 1          // L = idx[1]
+    ubfx x13, x8, 2, 1          // H = idx[2]
+    and x15, x9, 15
+    b .c3s_emit
+.c3s_long:
+    // Scalar long by element: sqdmlal/sqdmlsl/sqdmull s, h, vM.h[i] or d, s, vM.s[i]
+    cmp x6, a64_enc.RCLS_H
+    b.lt .te_unsup
+    cmp x6, a64_enc.RCLS_S
+    b.gt .te_unsup
+    add x4, x6, 1
+    cmp x5, x4
+    b.ne .te_unsup
+    mov x26, (0<<8)|0x3
+    mov x0, x20
+    adr x1, m_sqdmlal
+    bl sys.streq
+    cbnz x0, .c3s_hs_go
+    mov x26, (0<<8)|0x7
+    mov x0, x20
+    adr x1, m_sqdmlsl
+    bl sys.streq
+    cbnz x0, .c3s_hs_go
+    mov x26, (0<<8)|0xb
+    mov x0, x20
+    adr x1, m_sqdmull
+    bl sys.streq
+    cbnz x0, .c3s_hs_go
+    b .te_unsup
+.c3s_fp_go:
     ldr x5, [x22, a64_enc.AO_A]
     ldr x7, [x24, a64_enc.AO_E] // lane_sz
     ldr x8, [x24, a64_enc.AO_F] // lane_idx
     ldr x9, [x24, a64_enc.AO_B] // rm
+    cmp x5, a64_enc.RCLS_H
+    b.eq .c3s_fp_h
     cmp x5, a64_enc.RCLS_D
     b.eq .c3s_d
     cmp x7, 2
@@ -2760,6 +3577,19 @@ align 4
     mov x11, 2                  // sz
     and x12, x8, 1              // L
     ubfx x13, x8, 1, 1          // H
+    ubfx x14, x9, 4, 1          // M
+    and x15, x9, 15             // rm4
+    b .c3s_emit
+.c3s_fp_h:
+    cmp x7, 1
+    b.ne .te_unsup
+    cmp x9, 16
+    b.ge .te_unsup              // .h[idx] requires v0..v15
+    mov x11, 0                  // sz = 00 for FP16 by-element
+    and x14, x8, 1              // M = idx[0]
+    ubfx x12, x8, 1, 1          // L = idx[1]
+    ubfx x13, x8, 2, 1          // H = idx[2]
+    and x15, x9, 15
     b .c3s_emit
 .c3s_d:
     cmp x7, 3
@@ -2767,9 +3597,9 @@ align 4
     mov x11, 3                  // sz
     mov x12, 0                  // L
     and x13, x8, 1              // H
-.c3s_emit:
     ubfx x14, x9, 4, 1          // M
     and x15, x9, 15             // rm4
+.c3s_emit:
     ubfx x4, x26, 8, 1          // U
     and x5, x26, 15             // op4
     movz x2, 0x5f00, lsl 16
@@ -2838,6 +3668,16 @@ align 4
     mov x0, x20
     adr x1, m_sqrdmulh
     bl sys.streq
+    cbnz x0, .c3_int
+    mov x26, (1<<8)|0xd
+    mov x0, x20
+    adr x1, m_sqrdmlah
+    bl sys.streq
+    cbnz x0, .c3_int
+    mov x26, (1<<8)|0xf
+    mov x0, x20
+    adr x1, m_sqrdmlsh
+    bl sys.streq
     cbz x0, .te_unsup
 .c3_int:
     ldr x0, [x22, a64_enc.AO_C]
@@ -2872,6 +3712,10 @@ align 4
     ldr x7, [x24, a64_enc.AO_E] // lane_sz
     ldr x8, [x24, a64_enc.AO_F] // lane_idx
     ldr x9, [x24, a64_enc.AO_B] // rm
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c3_fp_h
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c3_fp_h
     cmp x6, a64_enc.ARR_2D
     b.eq .c3_d
     cmp x7, 2
@@ -2888,6 +3732,19 @@ align 4
     ubfx x13, x8, 1, 1          // H
     ubfx x14, x9, 4, 1          // M
     and x15, x9, 15             // rm4
+    b .c3_emit_all
+.c3_fp_h:
+    cmp x7, 1
+    b.ne .te_unsup
+    cmp x9, 16
+    b.ge .te_unsup              // .h[idx] requires v0..v15
+    cmp x6, a64_enc.ARR_8H
+    cset x10, eq                // Q
+    mov x11, 0                  // sz = 00 for FP16 by-element
+    and x14, x8, 1              // M = idx[0]
+    ubfx x12, x8, 1, 1          // L = idx[1]
+    ubfx x13, x8, 2, 1          // H = idx[2]
+    and x15, x9, 15
     b .c3_emit_all
 .c3_d:
     cmp x7, 3
@@ -2917,6 +3774,164 @@ align 4
     b .te_ok
 
 .do_c3_long:
+    // Check DotProd/I8MM (.4b[0..3]), BF16 (.2h[0..3] and bfmlalb/t .h[0..7]), and FHM (fmlal/fmlsl* .h[0..7])
+    ldr x7, [x24, a64_enc.AO_E] // lane_sz
+    cmp x7, 4                   // .4b[0..3]
+    b.eq .c3l_dot4b
+    cmp x7, 5                   // .2h[0..3]
+    b.eq .c3l_bf2h
+    cmp x7, 1                   // .h[0..7] -> could be bfmlalb/t, fmlal*, or standard long int
+    b.ne .c3l_std
+    // Check bfmlalb/bfmlalt (4s, 8h, v0..v15.h[0..7])
+    ldr x4, [x22, a64_enc.AO_C]
+    ldr x5, [x23, a64_enc.AO_C]
+    cmp x4, a64_enc.ARR_4S
+    b.ne .c3l_chk_fhm
+    cmp x5, a64_enc.ARR_8H
+    b.ne .c3l_chk_fhm
+    mov x10, 0
+    mov x0, x20
+    adr x1, m_bfmlalb
+    bl sys.streq
+    cbnz x0, .c3l_bfmla_go
+    mov x10, 1
+    mov x0, x20
+    adr x1, m_bfmlalt
+    bl sys.streq
+    cbz x0, .c3l_std
+.c3l_bfmla_go:
+    ldr x8, [x24, a64_enc.AO_F]
+    ldr x9, [x24, a64_enc.AO_B]
+    cmp x9, 16
+    b.ge .te_unsup
+    mov x11, 3                  // sz = 11
+    mov x26, (0<<8)|0xf
+    and x14, x8, 1
+    ubfx x12, x8, 1, 1
+    ubfx x13, x8, 2, 1
+    and x15, x9, 15
+    b .c3_emit_all
+.c3l_chk_fhm:
+    // FHM indexed: (2s, 2h, v.h[0..7] -> Q=0) or (4s, 4h, v.h[0..7] -> Q=1)
+    cmp x4, a64_enc.ARR_2S
+    b.eq .c3l_fhm_q0
+    cmp x4, a64_enc.ARR_4S
+    b.ne .c3l_std
+    cmp x5, a64_enc.ARR_4H
+    b.ne .c3l_std
+    mov x10, 1
+    b .c3l_fhm_m
+.c3l_fhm_q0:
+    cmp x5, a64_enc.ARR_2H
+    b.ne .c3l_std
+    mov x10, 0
+.c3l_fhm_m:
+    mov x26, (0<<8)|0x0
+    mov x0, x20
+    adr x1, m_fmlal
+    bl sys.streq
+    cbnz x0, .c3l_fhm_go
+    mov x26, (0<<8)|0x4
+    mov x0, x20
+    adr x1, m_fmlsl
+    bl sys.streq
+    cbnz x0, .c3l_fhm_go
+    mov x26, (1<<8)|0x8
+    mov x0, x20
+    adr x1, m_fmlal2
+    bl sys.streq
+    cbnz x0, .c3l_fhm_go
+    mov x26, (1<<8)|0xc
+    mov x0, x20
+    adr x1, m_fmlsl2
+    bl sys.streq
+    cbz x0, .c3l_std
+.c3l_fhm_go:
+    ldr x8, [x24, a64_enc.AO_F]
+    ldr x9, [x24, a64_enc.AO_B]
+    cmp x9, 16
+    b.ge .te_unsup
+    mov x11, 2                  // sz = 10
+    and x14, x8, 1
+    ubfx x12, x8, 1, 1
+    ubfx x13, x8, 2, 1
+    and x15, x9, 15
+    b .c3_emit_all
+
+.c3l_dot4b:
+    // sdot/udot/usdot/sudot v.2s/4s, v.8b/16b, v0..v31.4b[0..3]
+    ldr x4, [x22, a64_enc.AO_C]
+    ldr x5, [x23, a64_enc.AO_C]
+    cmp x4, a64_enc.ARR_2S
+    b.eq .c3l_d4_q0
+    cmp x4, a64_enc.ARR_4S
+    b.ne .te_unsup
+    cmp x5, a64_enc.ARR_16B
+    b.ne .te_unsup
+    mov x10, 1
+    b .c3l_d4_m
+.c3l_d4_q0:
+    cmp x5, a64_enc.ARR_8B
+    b.ne .te_unsup
+    mov x10, 0
+.c3l_d4_m:
+    mov x11, 2                  // sz = 2 (except sudot = 0)
+    mov x26, (0<<8)|0xe
+    mov x0, x20
+    adr x1, m_sdot
+    bl sys.streq
+    cbnz x0, .c3l_d4_go
+    mov x26, (1<<8)|0xe
+    mov x0, x20
+    adr x1, m_udot
+    bl sys.streq
+    cbnz x0, .c3l_d4_go
+    mov x26, (0<<8)|0xf
+    mov x0, x20
+    adr x1, m_usdot
+    bl sys.streq
+    cbnz x0, .c3l_d4_go
+    mov x11, 0                  // sudot has sz = 0
+    mov x26, (0<<8)|0xf
+    mov x0, x20
+    adr x1, m_sudot
+    bl sys.streq
+    cbz x0, .te_unsup
+.c3l_d4_go:
+    ldr x8, [x24, a64_enc.AO_F]
+    ldr x9, [x24, a64_enc.AO_B]
+    and x12, x8, 1              // L = idx[0]
+    ubfx x13, x8, 1, 1          // H = idx[1]
+    ubfx x14, x9, 4, 1          // M = rm[4]
+    and x15, x9, 15
+    b .c3_emit_all
+
+.c3l_bf2h:
+    // bfdot v.2s/4s, v.4h/8h, v0..v31.2h[0..3]
+    mov x0, x20
+    adr x1, m_bfdot
+    bl sys.streq
+    cbz x0, .te_unsup
+    ldr x4, [x22, a64_enc.AO_C]
+    ldr x5, [x23, a64_enc.AO_C]
+    cmp x4, a64_enc.ARR_2S
+    b.eq .c3l_bf_q0
+    cmp x4, a64_enc.ARR_4S
+    b.ne .te_unsup
+    cmp x5, a64_enc.ARR_8H
+    b.ne .te_unsup
+    mov x10, 1
+    b .c3l_bf_go
+.c3l_bf_q0:
+    cmp x5, a64_enc.ARR_4H
+    b.ne .te_unsup
+    mov x10, 0
+.c3l_bf_go:
+    mov x11, 1                  // sz = 01
+    mov x26, (0<<8)|0xf
+    b .c3l_d4_go
+
+.c3l_std:
     // Indexed long int: smull/umull/smlal/umlal/smlsl/umlsl/sqdmull/sqdmlal/sqdmlsl (+ *2)
     adr x27, t_el_long
 .c3l_lp:
@@ -3024,7 +4039,7 @@ align 4
 .chk_c5_fp0:
     ldr x5, [x22, a64_enc.AO_A]
     cmp x5, a64_enc.RCLS_V
-    b.ne .te_unsup
+    b.ne .chk_b8_sfp0
     ldr x5, [x23, a64_enc.AO_A]
     cmp x5, a64_enc.RCLS_V
     b.ne .te_unsup
@@ -3069,6 +4084,10 @@ align 4
     b .te_unsup
 .c5_fp0_go:
     ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c5_fp0_chk
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c5_fp0_chk
     cmp x6, a64_enc.ARR_2S
     b.eq .c5_fp0_chk
     cmp x6, a64_enc.ARR_4S
@@ -3091,12 +4110,16 @@ align 4
     orr x0, x0, x1
     cbnz x0, .te_unsup
 .c5_fp0_emit:
+    ubfx x4, x8, 8, 1           // u
+    and x5, x8, 0x1f            // op5
     ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c5_fp0_h
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c5_fp0_h
     cmp x6, a64_enc.ARR_2D
     cset x7, eq
     orr x7, x7, 2               // sz_hi=1, sz_lo=(arr==2D)
-    ubfx x4, x8, 8, 1           // u
-    and x5, x8, 0x1f            // op5
     lsl x2, x26, 30
     orr x2, x2, x4, lsl 29
     orr x2, x2, 0x0e << 24
@@ -3104,6 +4127,18 @@ align 4
     orr x2, x2, 0x10 << 17
     orr x2, x2, x5, lsl 12
     orr x2, x2, 2 << 10
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
+.c5_fp0_h:
+    // Vector FP16 compare-zero: 0x0ef80800 | (Q<<30) | (U<<29) | (op5<<12)
+    movz x2, 0x0800
+    movk x2, 0x0ef8, lsl 16
+    orr x2, x2, x26, lsl 30
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x5, lsl 12
     ldr x6, [x23, a64_enc.AO_B]
     orr x2, x2, x6, lsl 5
     ldr x6, [x22, a64_enc.AO_B]
@@ -3296,6 +4331,10 @@ align 4
     b .c6_go
 .chk_c6_fix:
     ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c6_fix_ok
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c6_fix_ok
     cmp x6, a64_enc.ARR_2S
     b.eq .c6_fix_ok
     cmp x6, a64_enc.ARR_4S
@@ -3364,16 +4403,121 @@ align 4
     orr x2, x2, x6
     b .te_ok
 
-    // B8b: Scalar fixed-point GP & SIMD-reg conversions: scvtf/ucvtf/fcvtzs/fcvtzu r0, r1, #fbits
-.chk_b8_fix:
-    // Also handle scalar AdvSIMD cm* d, d, #0 and scalar shift d, d, #sh
+    // B8b: Scalar FP compare-zero, scalar shifts (same & narrowing), and fixed-point conversions
+.chk_b8_sfp0:
+    // Scalar FP compare-zero: fcmeq/fcmge/fcmgt/fcmle/fcmlt h/s/d, h/s/d, #0.0
     ldr x5, [x22, a64_enc.AO_A]
     ldr x6, [x23, a64_enc.AO_A]
-    cmp x5, a64_enc.RCLS_D
-    b.ne .b8f_try
+    cmp x5, x6
+    b.ne .te_unsup
+    mov x0, x5
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .te_unsup
+    mov x0, x20
+    adr x1, m_fcmgt
+    bl sys.streq
+    mov x8, (0<<8)|0x0c
+    cbnz x0, .b8_sfp0_go
+    mov x0, x20
+    adr x1, m_fcmge
+    bl sys.streq
+    mov x8, (1<<8)|0x0c
+    cbnz x0, .b8_sfp0_go
+    mov x0, x20
+    adr x1, m_fcmeq
+    bl sys.streq
+    mov x8, (0<<8)|0x0d
+    cbnz x0, .b8_sfp0_go
+    mov x0, x20
+    adr x1, m_fcmle
+    bl sys.streq
+    mov x8, (1<<8)|0x0d
+    cbnz x0, .b8_sfp0_go
+    mov x0, x20
+    adr x1, m_fcmlt
+    bl sys.streq
+    mov x8, (0<<8)|0x0e
+    cbz x0, .te_unsup
+.b8_sfp0_go:
+    ldr x4, [x24, a64_enc.AO_KIND]
+    cmp x4, a64_enc.AOP_FIMM
+    b.ne .b8_sfp0_int
+    ldr x7, [x24, a64_enc.AO_A]
+    cbnz x7, .te_unsup
+    b .b8_sfp0_emit
+.b8_sfp0_int:
+    str x8, [sp, -16]!
+    ldr x0, [x24, a64_enc.AO_E]
+    bl expr.eval
+    ldr x8, [sp], 16
+    cbz x3, .te_fail
+    orr x0, x0, x1
+    cbnz x0, .te_unsup
+.b8_sfp0_emit:
+    ubfx x4, x8, 8, 1
+    and x5, x8, 0x1f
+    ldr x6, [x22, a64_enc.AO_A]
+    cmp x6, a64_enc.RCLS_H
+    b.eq .b8_sfp0_h
     cmp x6, a64_enc.RCLS_D
-    b.ne .b8f_try
-    // Scalar cm* #0
+    cset x7, eq
+    orr x7, x7, 2               // sz_hi=1, sz_lo=(d)
+    movz x2, 0x0800
+    movk x2, 0x5e20, lsl 16
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x7, lsl 22
+    orr x2, x2, x5, lsl 12
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
+.b8_sfp0_h:
+    movz x2, 0x0800
+    movk x2, 0x5ef8, lsl 16
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x5, lsl 12
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
+
+.chk_b8_fix:
+    // Also handle scalar AdvSIMD cm* d, d, #0, scalar shifts (b/h/s/d & narrowing), and scalar fcm* #0
+    ldr x5, [x22, a64_enc.AO_A]
+    ldr x6, [x23, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_B
+    b.lt .b8f_try
+    cmp x5, a64_enc.RCLS_D
+    b.gt .b8f_try
+    cmp x6, a64_enc.RCLS_B
+    b.lt .b8f_try
+    cmp x6, a64_enc.RCLS_D
+    b.gt .b8f_try
+    cmp x5, x6
+    b.ne .b8f_snar
+    // Same-size B/H/S/D: check sqshl/uqshl/sqshlu first (all 4 sizes)
+    sub x27, x5, a64_enc.RCLS_B // sz (0..3)
+    mov x0, x20
+    adr x1, m_sqshl
+    bl sys.streq
+    mov x8, (1<<12)|(0<<8)|0x0e
+    cbnz x0, .b8f_ssh_sz
+    mov x0, x20
+    adr x1, m_uqshl
+    bl sys.streq
+    mov x8, (1<<12)|(1<<8)|0x0e
+    cbnz x0, .b8f_ssh_sz
+    mov x0, x20
+    adr x1, m_sqshlu
+    bl sys.streq
+    mov x8, (1<<12)|(1<<8)|0x0c
+    cbnz x0, .b8f_ssh_sz
+    // If D (sz==3): check cm* #0 and all t_vsh shifts
+    cmp x27, 3
+    b.ne .b8f_try_sfp0
     mov x0, x20
     adr x1, m_cmgt
     bl sys.streq
@@ -3399,32 +4543,104 @@ align 4
     bl sys.streq
     mov x8, 0x0a
     cbnz x0, .b8f_scm0
-    // Scalar shift d, d, #sh: shl/sli/sshr/ushr/sri
     mov x0, x20
-    adr x1, m_shl
-    bl sys.streq
-    mov x8, (1<<12)|(0<<8)|0x0a
-    cbnz x0, .b8f_ssh
+    adr x1, t_vsh
+    bl lookup_tbl
+    cbz x0, .b8f_try_sfp0
+    mov x8, x1
+.b8f_ssh_sz:
+    str x8, [sp, -16]!
+    ldr x0, [x24, a64_enc.AO_E]
+    bl expr.eval
+    ldr x8, [sp], 16
+    cbz x3, .te_fail
+    cbnz x1, .te_unsup
+    mov x10, 8
+    lsl x10, x10, x27           // ebits = 8 << sz
+    tbz x8, 12, .b8f_sshr
+    cmp x0, x10
+    b.hs .te_unsup
+    add x9, x0, x10             // imm7 = ebits + sh
+    b .b8f_ssh_e
+.b8f_sshr:
+    cmp x0, 1
+    b.lt .te_unsup
+    cmp x0, x10
+    b.gt .te_unsup
+    lsl x9, x10, 1
+    sub x9, x9, x0              // imm7 = 2*ebits - sh
+.b8f_ssh_e:
+    ubfx x4, x8, 8, 1
+    and x5, x8, 0x1f
+    movz x2, 0x0400
+    movk x2, 0x5f00, lsl 16
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x9, lsl 16
+    orr x2, x2, x5, lsl 11
+    ldr x6, [x23, a64_enc.AO_B]
+    orr x2, x2, x6, lsl 5
+    ldr x6, [x22, a64_enc.AO_B]
+    orr x2, x2, x6
+    b .te_ok
+.b8f_snar:
+    // Scalar narrowing shifts: dst = b/h/s (sz=0..2), src = dst + 1
+    add x4, x5, 1
+    cmp x6, x4
+    b.ne .b8f_try
+    sub x27, x5, a64_enc.RCLS_B // sz (0..2)
     mov x0, x20
-    adr x1, m_sli
+    adr x1, m_sqshrun
     bl sys.streq
-    mov x8, (1<<12)|(1<<8)|0x0a
-    cbnz x0, .b8f_ssh
+    mov x8, (1<<8)|0x10
+    cbnz x0, .b8f_ssh_sz
     mov x0, x20
-    adr x1, m_sshr
+    adr x1, m_sqrshrun
     bl sys.streq
-    mov x8, (0<<12)|(0<<8)|0x00
-    cbnz x0, .b8f_ssh
+    mov x8, (1<<8)|0x11
+    cbnz x0, .b8f_ssh_sz
     mov x0, x20
-    adr x1, m_ushr
+    adr x1, m_sqshrn
     bl sys.streq
-    mov x8, (0<<12)|(1<<8)|0x00
-    cbnz x0, .b8f_ssh
+    mov x8, (0<<8)|0x12
+    cbnz x0, .b8f_ssh_sz
     mov x0, x20
-    adr x1, m_sri
+    adr x1, m_sqrshrn
     bl sys.streq
-    mov x8, (0<<12)|(1<<8)|0x08
-    cbnz x0, .b8f_ssh
+    mov x8, (0<<8)|0x13
+    cbnz x0, .b8f_ssh_sz
+    mov x0, x20
+    adr x1, m_uqshrn
+    bl sys.streq
+    mov x8, (1<<8)|0x12
+    cbnz x0, .b8f_ssh_sz
+    mov x0, x20
+    adr x1, m_uqrshrn
+    bl sys.streq
+    mov x8, (1<<8)|0x13
+    cbnz x0, .b8f_ssh_sz
+    b .b8f_try
+.b8f_try_sfp0:
+    // Also allow scalar fcm* s/d, s/d, #0 (integer 0)
+    mov x0, x20
+    adr x1, m_fcmeq
+    bl sys.streq
+    cbnz x0, .chk_b8_sfp0
+    mov x0, x20
+    adr x1, m_fcmge
+    bl sys.streq
+    cbnz x0, .chk_b8_sfp0
+    mov x0, x20
+    adr x1, m_fcmgt
+    bl sys.streq
+    cbnz x0, .chk_b8_sfp0
+    mov x0, x20
+    adr x1, m_fcmle
+    bl sys.streq
+    cbnz x0, .chk_b8_sfp0
+    mov x0, x20
+    adr x1, m_fcmlt
+    bl sys.streq
+    cbnz x0, .chk_b8_sfp0
     b .b8f_try
 .b8f_scm0:
     str x8, [sp, -16]!
@@ -3440,38 +4656,6 @@ align 4
     movk x2, 0x5ee0, lsl 16
     orr x2, x2, x4, lsl 29
     orr x2, x2, x5, lsl 12
-    ldr x6, [x23, a64_enc.AO_B]
-    orr x2, x2, x6, lsl 5
-    ldr x6, [x22, a64_enc.AO_B]
-    orr x2, x2, x6
-    b .te_ok
-.b8f_ssh:
-    str x8, [sp, -16]!
-    ldr x0, [x24, a64_enc.AO_E]
-    bl expr.eval
-    ldr x8, [sp], 16
-    cbz x3, .te_fail
-    cbnz x1, .te_unsup
-    tbz x8, 12, .b8f_sshr
-    cmp x0, 63
-    b.hi .te_unsup
-    add x9, x0, 64              // imm7 = 64 + sh
-    b .b8f_ssh_e
-.b8f_sshr:
-    cmp x0, 1
-    b.lt .te_unsup
-    cmp x0, 64
-    b.gt .te_unsup
-    mov x9, 128
-    sub x9, x9, x0              // imm7 = 128 - sh
-.b8f_ssh_e:
-    ubfx x4, x8, 8, 1
-    and x5, x8, 0x1f
-    movz x2, 0x0400
-    movk x2, 0x5f00, lsl 16
-    orr x2, x2, x4, lsl 29
-    orr x2, x2, x9, lsl 16
-    orr x2, x2, x5, lsl 11
     ldr x6, [x23, a64_enc.AO_B]
     orr x2, x2, x6, lsl 5
     ldr x6, [x22, a64_enc.AO_B]
@@ -3506,18 +4690,21 @@ align 4
     mov x27, x0                 // fbits
     ldr x5, [x22, a64_enc.AO_A] // o0.cls
     ldr x6, [x23, a64_enc.AO_A] // o1.cls
-    // Check if scalar SIMD-reg form (both S or both D)
+    // Check if scalar SIMD-reg form (both H, both S, or both D)
     cmp x5, x6
     b.ne .b8f_gp
     mov x0, x5
-    bl is_sd
-    cbz x0, .te_unsup
-    cmp x5, a64_enc.RCLS_D
-    cset x7, eq                 // is_d
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .te_unsup
+    mov x8, 16
+    cmp x5, a64_enc.RCLS_H
+    b.eq .b8f_simd_go
     mov x8, 32
-    mov x9, 64
-    cmp x7, 0
-    csel x8, x9, x8, ne         // maxb = 32 or 64
+    cmp x5, a64_enc.RCLS_S
+    b.eq .b8f_simd_go
+    mov x8, 64
+.b8f_simd_go:
     cmp x27, 1
     b.lt .te_unsup
     cmp x27, x8
@@ -3542,31 +4729,31 @@ align 4
 .b8f_gp:
     cmp x26, 2
     b.ge .b8f_gp_f2i
-    // scvtf/ucvtf s/d, w/x, #fbits
+    // scvtf/ucvtf h/s/d, w/x, #fbits
     mov x0, x5
-    bl is_sd
-    cbz x0, .te_unsup
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .te_unsup
+    mov x9, x0                  // ftype
     mov x0, x6
     bl a64_enc.is_zr_gp
     cbz x0, .te_unsup
     cmp x6, a64_enc.RCLS_X
     cset x8, eq                 // sf
-    cmp x5, a64_enc.RCLS_D
-    cset x9, eq                 // ftype
     add x10, x26, 2             // (rmode=0, opc=2|3)
     b .b8f_gp_emit
 .b8f_gp_f2i:
-    // fcvtzs/fcvtzu w/x, s/d, #fbits
+    // fcvtzs/fcvtzu w/x, h/s/d, #fbits
     mov x0, x5
     bl a64_enc.is_zr_gp
     cbz x0, .te_unsup
     mov x0, x6
-    bl is_sd
-    cbz x0, .te_unsup
+    bl fp_ftype
+    cmp x0, 0
+    b.lt .te_unsup
+    mov x9, x0                  // ftype
     cmp x5, a64_enc.RCLS_X
     cset x8, eq                 // sf
-    cmp x6, a64_enc.RCLS_D
-    cset x9, eq                 // ftype
     and x10, x26, 1
     orr x10, x10, 0x18          // rmode=3, opc=0|1
 .b8f_gp_emit:
@@ -3647,14 +4834,10 @@ align 4
     orr x2, x2, x4
     b .te_ok
 
-    // C8. ext vD.8b/16b, vN, vM, #imm
+    // C8. 4-operand vector: ext, eor3, bcax, xar, fcadd, fcmla (vector & indexed)
 .chk_c8:
     cmp x21, 4
     b.ne .te_unsup
-    mov x0, x20
-    adr x1, m_ext
-    bl sys.streq
-    cbz x0, .te_unsup
     ldr x4, [x22, a64_enc.AO_KIND]
     cmp x4, a64_enc.AOP_REG
     b.ne .te_unsup
@@ -3663,9 +4846,6 @@ align 4
     b.ne .te_unsup
     ldr x4, [x24, a64_enc.AO_KIND]
     cmp x4, a64_enc.AOP_REG
-    b.ne .te_unsup
-    ldr x4, [x25, a64_enc.AO_KIND]
-    cmp x4, a64_enc.AOP_IMM
     b.ne .te_unsup
     ldr x5, [x22, a64_enc.AO_A]
     cmp x5, a64_enc.RCLS_V
@@ -3676,6 +4856,14 @@ align 4
     ldr x5, [x24, a64_enc.AO_A]
     cmp x5, a64_enc.RCLS_V
     b.ne .te_unsup
+    ldr x4, [x25, a64_enc.AO_KIND]
+    cmp x4, a64_enc.AOP_REG
+    b.eq .c8_eor3_bcax
+    cmp x4, a64_enc.AOP_IMM
+    b.ne .te_unsup
+    // Check fcmla indexed (o2 has lane)
+    ldr x6, [x24, a64_enc.AO_D]
+    cbnz x6, .c8_fcmla_el
     ldr x6, [x22, a64_enc.AO_C]
     ldr x7, [x23, a64_enc.AO_C]
     cmp x6, x7
@@ -3683,6 +4871,229 @@ align 4
     ldr x7, [x24, a64_enc.AO_C]
     cmp x6, x7
     b.ne .te_unsup
+    // xar vD.2d, vN.2d, vM.2d, #imm6
+    mov x0, x20
+    adr x1, m_xar
+    bl sys.streq
+    cbz x0, .c8_chk_fc
+    ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_2D
+    b.ne .te_unsup
+    ldr x0, [x25, a64_enc.AO_E]
+    bl expr.eval
+    cbz x3, .te_fail
+    cbnz x1, .te_unsup
+    cmp x0, 63
+    b.hi .te_unsup
+    movz x2, 0xce80, lsl 16
+    ldr x4, [x24, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 16
+    orr x2, x2, x0, lsl 10
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+.c8_chk_fc:
+    // fcadd (#90/#270) / fcmla (#0/#90/#180/#270) on 4h/8h/2s/4s/2d
+    mov x26, 0                  // 0=fcadd, 1=fcmla
+    mov x0, x20
+    adr x1, m_fcadd
+    bl sys.streq
+    cbnz x0, .c8_fc_go
+    mov x26, 1
+    mov x0, x20
+    adr x1, m_fcmla
+    bl sys.streq
+    cbz x0, .c8_chk_ext
+.c8_fc_go:
+    ldr x0, [x22, a64_enc.AO_C]
+    bl vec_arr_info
+    cbz x0, .te_unsup
+    cbz x2, .te_unsup           // .8b/.16b illegal
+    cmp x2, 3
+    b.ne .c8_fc_ok
+    cbz x1, .te_unsup           // .1d illegal
+.c8_fc_ok:
+    stp x1, x2, [sp, -16]!      // Q, sz
+    ldr x0, [x25, a64_enc.AO_E]
+    bl expr.eval
+    ldp x8, x9, [sp], 16        // Q, sz
+    cbz x3, .te_fail
+    cbnz x1, .te_unsup
+    cbnz x26, .c8_fcmla_v
+    // fcadd: 90->0, 270->1
+    mov x10, 0
+    cmp x0, 90
+    b.eq .c8_fcadd_e
+    mov x10, 1
+    cmp x0, 270
+    b.ne .te_unsup
+.c8_fcadd_e:
+    movz x2, 0xe400
+    movk x2, 0x2e00, lsl 16
+    orr x2, x2, x8, lsl 30
+    orr x2, x2, x9, lsl 22
+    ldr x4, [x24, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 16
+    orr x2, x2, x10, lsl 12
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+.c8_fcmla_v:
+    // fcmla: 0->0, 90->1, 180->2, 270->3
+    mov x10, 0
+    cmp x0, 0
+    b.eq .c8_fcmla_ve
+    mov x10, 1
+    cmp x0, 90
+    b.eq .c8_fcmla_ve
+    mov x10, 2
+    cmp x0, 180
+    b.eq .c8_fcmla_ve
+    mov x10, 3
+    cmp x0, 270
+    b.ne .te_unsup
+.c8_fcmla_ve:
+    movz x2, 0xc400
+    movk x2, 0x2e00, lsl 16
+    orr x2, x2, x8, lsl 30
+    orr x2, x2, x9, lsl 22
+    ldr x4, [x24, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 16
+    orr x2, x2, x10, lsl 11
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+
+.c8_fcmla_el:
+    // fcmla vD.4h/8h/4s, vN.arr, vM.h/s[idx], #0/#90/#180/#270
+    mov x0, x20
+    adr x1, m_fcmla
+    bl sys.streq
+    cbz x0, .te_unsup
+    ldr x6, [x22, a64_enc.AO_C]
+    ldr x7, [x23, a64_enc.AO_C]
+    cmp x6, x7
+    b.ne .te_unsup
+    ldr x0, [x25, a64_enc.AO_E]
+    bl expr.eval
+    cbz x3, .te_fail
+    cbnz x1, .te_unsup
+    mov x10, 0
+    cbz x0, .c8_fcel_r
+    mov x10, 1
+    cmp x0, 90
+    b.eq .c8_fcel_r
+    mov x10, 2
+    cmp x0, 180
+    b.eq .c8_fcel_r
+    mov x10, 3
+    cmp x0, 270
+    b.ne .te_unsup
+.c8_fcel_r:
+    ldr x6, [x22, a64_enc.AO_C]
+    ldr x7, [x24, a64_enc.AO_E] // lane_sz
+    ldr x8, [x24, a64_enc.AO_F] // idx
+    ldr x9, [x24, a64_enc.AO_B] // rm
+    cmp x6, a64_enc.ARR_4S
+    b.eq .c8_fcel_s
+    cmp x7, 1
+    b.ne .te_unsup
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c8_fcel_4h
+    cmp x6, a64_enc.ARR_8H
+    b.ne .te_unsup
+    cmp x8, 3
+    b.hi .te_unsup              // idx in 0..3 for .8h
+    mov x11, 1                  // Q = 1
+    b .c8_fcel_h
+.c8_fcel_4h:
+    cmp x8, 1
+    b.hi .te_unsup              // idx in 0..1 for .4h
+    mov x11, 0                  // Q = 0
+.c8_fcel_h:
+    mov x12, 1                  // sz = 1
+    and x13, x8, 1              // L = idx[0]
+    ubfx x14, x9, 4, 1          // M = rm[4] (v0..v31)
+    ubfx x15, x8, 1, 1          // H = idx[1]
+    and x9, x9, 15
+    b .c8_fcel_emit
+.c8_fcel_s:
+    cmp x7, 2
+    b.ne .te_unsup
+    cmp x8, 1
+    b.hi .te_unsup              // idx in 0..1 for .s
+    mov x11, 1                  // Q = 1
+    mov x12, 2                  // sz = 2
+    mov x13, 0                  // L = 0
+    ubfx x14, x9, 4, 1          // M = rm[4]
+    and x15, x8, 1              // H = idx[0]
+    and x9, x9, 15
+.c8_fcel_emit:
+    movz x2, 0x1000
+    movk x2, 0x2f00, lsl 16
+    orr x2, x2, x11, lsl 30
+    orr x2, x2, x12, lsl 22
+    orr x2, x2, x13, lsl 21
+    orr x2, x2, x14, lsl 20
+    orr x2, x2, x9, lsl 16
+    orr x2, x2, x10, lsl 13
+    orr x2, x2, x15, lsl 11
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+
+.c8_eor3_bcax:
+    // eor3 / bcax vD.16b, vN.16b, vM.16b, vA.16b
+    ldr x5, [x25, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_V
+    b.ne .te_unsup
+    ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_16B
+    b.ne .te_unsup
+    ldr x7, [x23, a64_enc.AO_C]
+    cmp x6, x7
+    b.ne .te_unsup
+    ldr x7, [x24, a64_enc.AO_C]
+    cmp x6, x7
+    b.ne .te_unsup
+    ldr x7, [x25, a64_enc.AO_C]
+    cmp x6, x7
+    b.ne .te_unsup
+    mov x0, x20
+    adr x1, m_eor3
+    bl sys.streq
+    movz x2, 0xce00, lsl 16
+    cbnz x0, .c8_eb_emit
+    mov x0, x20
+    adr x1, m_bcax
+    bl sys.streq
+    movz x2, 0xce20, lsl 16
+    cbz x0, .te_unsup
+.c8_eb_emit:
+    ldr x4, [x24, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 16
+    ldr x4, [x25, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 10
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+
+.c8_chk_ext:
+    mov x0, x20
+    adr x1, m_ext
+    bl sys.streq
+    cbz x0, .te_unsup
+    ldr x6, [x22, a64_enc.AO_C]
     cmp x6, a64_enc.ARR_8B
     b.eq .c8_go
     cmp x6, a64_enc.ARR_16B
@@ -3755,7 +5166,7 @@ align 4
     b .c4_pack
 .c4_mvn:
     mov x0, x20
-    adr x1, m_mvn
+    adr x1, m_not
     bl sys.streq
     cbz x0, .c4_tbl
     movz x2, 0x5800
@@ -3896,11 +5307,30 @@ align 4
     cmp x26, 0
     csel x1, x4, x1, ne
     bl sys.streq
-    cbz x0, .c4d_fcvtxn
+    cbz x0, .c4d_bfcvtn
     add sp, sp, 16
     sub x27, x27, 1             // sz = 0 (h<-s) or 1 (s<-d)
     mov x8, (0<<8)|0x16
     b .c4d_nar_emit
+.c4d_bfcvtn:
+    cmp x27, 1
+    b.ne .c4d_fcvtxn
+    mov x0, x20
+    adr x1, m_bfcvtn
+    adr x4, m_bfcvtn2
+    cmp x26, 0
+    csel x1, x4, x1, ne
+    bl sys.streq
+    cbz x0, .c4d_fcvtxn
+    add sp, sp, 16
+    movz x2, 0x6800
+    movk x2, 0x0ea1, lsl 16
+    orr x2, x2, x26, lsl 30
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
 .c4d_fcvtxn:
     cmp x27, 2
     b.ne .c4d_fcvtl
@@ -3990,25 +5420,91 @@ align 4
     orr x2, x2, x4
     b .te_ok
 
+    // AES (16b) & SHA1/256/512 2-op (4s / 2d)
 .c4_fp:
     ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_16B
+    b.ne .c4_chk_sha2op
+    mov x0, x20
+    adr x1, m_aese
+    bl sys.streq
+    movz x2, 0x4800
+    movk x2, 0x4e28, lsl 16
+    cbnz x0, .c4_cr_emit
+    mov x0, x20
+    adr x1, m_aesd
+    bl sys.streq
+    movz x2, 0x5800
+    movk x2, 0x4e28, lsl 16
+    cbnz x0, .c4_cr_emit
+    mov x0, x20
+    adr x1, m_aesmc
+    bl sys.streq
+    movz x2, 0x6800
+    movk x2, 0x4e28, lsl 16
+    cbnz x0, .c4_cr_emit
+    mov x0, x20
+    adr x1, m_aesimc
+    bl sys.streq
+    movz x2, 0x7800
+    movk x2, 0x4e28, lsl 16
+    cbnz x0, .c4_cr_emit
+    b .te_unsup
+.c4_chk_sha2op:
+    cmp x6, a64_enc.ARR_4S
+    b.ne .c4_chk_sha512
+    mov x0, x20
+    adr x1, m_sha1su1
+    bl sys.streq
+    movz x2, 0x1800
+    movk x2, 0x5e28, lsl 16
+    cbnz x0, .c4_cr_emit
+    mov x0, x20
+    adr x1, m_sha256su0
+    bl sys.streq
+    movz x2, 0x2800
+    movk x2, 0x5e28, lsl 16
+    cbnz x0, .c4_cr_emit
+    b .c4_fp_ok
+.c4_chk_sha512:
+    cmp x6, a64_enc.ARR_2D
+    b.ne .c4_fp_arr
+    mov x0, x20
+    adr x1, m_sha512su0
+    bl sys.streq
+    movz x2, 0x8000
+    movk x2, 0xcec0, lsl 16
+    cbnz x0, .c4_cr_emit
+    b .c4_fp_ok
+.c4_cr_emit:
+    ldr x4, [x23, a64_enc.AO_B]
+    orr x2, x2, x4, lsl 5
+    ldr x4, [x22, a64_enc.AO_B]
+    orr x2, x2, x4
+    b .te_ok
+.c4_fp_arr:
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c4_fp_ok
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c4_fp_ok
     cmp x6, a64_enc.ARR_2S
     b.eq .c4_fp_ok
-    cmp x6, a64_enc.ARR_4S
-    b.eq .c4_fp_ok
-    cmp x6, a64_enc.ARR_2D
-    b.ne .te_unsup
+    b .te_unsup
 .c4_fp_ok:
     mov x0, x20
     adr x1, t_vf2
     bl lookup_tbl
     cbz x0, .te_unsup
-    ldr x6, [x22, a64_enc.AO_C]
-    cmp x6, a64_enc.ARR_2D
-    cset x7, eq                 // sz_lo
     ubfx x4, x1, 16, 1          // u
     ubfx x5, x1, 8, 1           // sz_hi
     and x8, x1, 0x1f            // op5
+    ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c4_fp_h
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c4_fp_h
+    cmp x6, a64_enc.ARR_2D
+    cset x7, eq                 // sz_lo
     orr x5, x7, x5, lsl 1       // fsz
     lsl x2, x26, 30
     orr x2, x2, x4, lsl 29
@@ -4017,6 +5513,23 @@ align 4
     orr x2, x2, 0x10 << 17
     orr x2, x2, x8, lsl 12
     orr x2, x2, 2 << 10
+    ldr x9, [x23, a64_enc.AO_B]
+    orr x2, x2, x9, lsl 5
+    ldr x9, [x22, a64_enc.AO_B]
+    orr x2, x2, x9
+    b .te_ok
+.c4_fp_h:
+    // Reject frint32*/frint64* (sz_hi==0 && op5>=0x1e) for FP16
+    cbnz x5, .c4_fp_h_ok
+    cmp x8, 0x1e
+    b.ge .te_unsup
+.c4_fp_h_ok:
+    movz x2, 0x0800
+    movk x2, 0x0e78, lsl 16
+    orr x2, x2, x26, lsl 30
+    orr x2, x2, x4, lsl 29
+    orr x2, x2, x5, lsl 23
+    orr x2, x2, x8, lsl 12
     ldr x9, [x23, a64_enc.AO_B]
     orr x2, x2, x9, lsl 5
     ldr x9, [x22, a64_enc.AO_B]
@@ -4066,7 +5579,9 @@ align 4
 .c7_not_dup:
     ldr x8, [x23, a64_enc.AO_C]
     cbz x8, .te_unsup
-    // Check scalar pairwise: addp d, v.2d; faddp/fmaxp/fminp/fmaxnmp/fminnmp s/d, v.2s/2d
+    // Check scalar pairwise: addp d, v.2d; faddp/fmaxp/fminp/fmaxnmp/fminnmp h/s/d, v.2h/2s/2d
+    cmp x8, a64_enc.ARR_2H
+    b.eq .c7_chk_sp_h
     cmp x8, a64_enc.ARR_2D
     b.eq .c7_chk_sp
     cmp x8, a64_enc.ARR_2S
@@ -4078,6 +5593,14 @@ align 4
     cmp x5, a64_enc.RCLS_S
     b.ne .c7_acr
     mov x9, 0                   // sz_lo = 0 (s)
+    mov x11, 1                  // U = 1 (FP32/64)
+    b .c7_sp_fp
+.c7_chk_sp_h:
+    ldr x5, [x22, a64_enc.AO_A]
+    cmp x5, a64_enc.RCLS_H
+    b.ne .te_unsup
+    mov x9, 0                   // sz_lo = 0
+    mov x11, 0                  // U = 0 (FP16)
     b .c7_sp_fp
 .c7_sp_d:
     cmp x5, a64_enc.RCLS_D
@@ -4095,7 +5618,9 @@ align 4
     b .te_ok
 .c7_sp_d_fp:
     mov x9, 1                   // sz_lo = 1 (d)
+    mov x11, 1                  // U = 1
 .c7_sp_fp:
+    stp x9, x11, [sp, -16]!
     mov x0, x20
     adr x1, m_faddp
     bl sys.streq
@@ -4120,13 +5645,17 @@ align 4
     adr x1, m_fminnmp
     bl sys.streq
     mov x10, (1<<8)|0x0c
-    cbz x0, .c7_acr
+    cbnz x0, .c7_sp_emit
+    add sp, sp, 16
+    b .c7_acr
 .c7_sp_emit:
+    ldp x9, x11, [sp], 16
     ubfx x4, x10, 8, 1          // sz_hi
     and x5, x10, 0x1f           // op5
     orr x4, x9, x4, lsl 1       // sz
     movz x2, 0x0800
-    movk x2, 0x7e30, lsl 16
+    movk x2, 0x5e30, lsl 16
+    orr x2, x2, x11, lsl 29     // U (0=FP16, 1=FP32/64)
     orr x2, x2, x4, lsl 22
     orr x2, x2, x5, lsl 12
     ldr x6, [x23, a64_enc.AO_B]
@@ -4166,31 +5695,35 @@ align 4
     add x4, x27, a64_enc.RCLS_B
     cmp x6, x4
     b.ne .te_unsup
-    // Check FP across-lanes (only s <- 4s: Q=1, sz=2)
+    // Check FP across-lanes (s <- 4s: sz=2, U=1; or h <- 4h/8h: sz=1, U=0)
+    cmp x27, 1
+    b.lt .c7_int
     cmp x27, 2
-    b.ne .c7_int
+    b.gt .c7_int
+    cmp x27, 2
+    cset x10, eq                // U = (sz==2 ? 1 : 0)
     mov x0, x20
     adr x1, m_fmaxnmv
     bl sys.streq
-    mov x8, (1<<8)|0x0c
+    mov x8, 0x0c
     mov x9, 0                   // sz_hi=0
     cbnz x0, .c7_fp_go
     mov x0, x20
     adr x1, m_fmaxv
     bl sys.streq
-    mov x8, (1<<8)|0x0f
+    mov x8, 0x0f
     mov x9, 0
     cbnz x0, .c7_fp_go
     mov x0, x20
     adr x1, m_fminnmv
     bl sys.streq
-    mov x8, (1<<8)|0x0c
+    mov x8, 0x0c
     mov x9, 1                   // sz_hi=1
     cbnz x0, .c7_fp_go
     mov x0, x20
     adr x1, m_fminv
     bl sys.streq
-    mov x8, (1<<8)|0x0f
+    mov x8, 0x0f
     mov x9, 1
     cbnz x0, .c7_fp_go
 .c7_int:
@@ -4236,6 +5769,7 @@ align 4
     orr x2, x2, x9
     b .te_ok
 .c7_fp_go:
+    orr x8, x8, x10, lsl 8      // U in bit 8
     lsl x27, x9, 1              // sz = sz_hi << 1
     b .c7_go
 
@@ -4452,7 +5986,7 @@ align 4
     b .c11_entry
 
 .chk_c11_fmov:
-    // fmov vD.2s/4s/2d, #fimm8
+    // fmov vD.4h/8h/2s/4s/2d, #fimm8
     mov x0, x20
     adr x1, m_fmov
     bl sys.streq
@@ -4461,6 +5995,10 @@ align 4
     cmp x5, a64_enc.RCLS_V
     b.ne .te_unsup
     ldr x6, [x22, a64_enc.AO_C]
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c11_fm_ok
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c11_fm_ok
     cmp x6, a64_enc.ARR_2S
     b.eq .c11_fm_ok
     cmp x6, a64_enc.ARR_4S
@@ -4472,16 +6010,31 @@ align 4
     bl ieee.encode_fp_imm8
     cbz x0, .te_unsup
     ldr x6, [x22, a64_enc.AO_C]
+    ubfx x4, x1, 5, 3           // abc
+    and x5, x1, 31              // defgh
+    cmp x6, a64_enc.ARR_4H
+    b.eq .c11_fm_h
+    cmp x6, a64_enc.ARR_8H
+    b.eq .c11_fm_h
     cmp x6, a64_enc.ARR_2S
     cset x26, ne                // Q = (arr != 2S)
     cmp x6, a64_enc.ARR_2D
     cset x8, eq                 // op = (arr == 2D)
-    ubfx x4, x1, 5, 3           // abc
-    and x5, x1, 31              // defgh
     movz x2, 0xf400
     movk x2, 0x0f00, lsl 16
     orr x2, x2, x26, lsl 30
     orr x2, x2, x8, lsl 29
+    orr x2, x2, x4, lsl 16
+    orr x2, x2, x5, lsl 5
+    ldr x7, [x22, a64_enc.AO_B]
+    orr x2, x2, x7
+    b .te_ok
+.c11_fm_h:
+    cmp x6, a64_enc.ARR_8H
+    cset x26, eq
+    movz x2, 0xfc00
+    movk x2, 0x0f00, lsl 16
+    orr x2, x2, x26, lsl 30
     orr x2, x2, x4, lsl 16
     orr x2, x2, x5, lsl 5
     ldr x7, [x22, a64_enc.AO_B]
@@ -5384,8 +6937,8 @@ disasm_fp_simd:
     b.ne .d6
     ubfx x25, x19, 22, 2
     cmp x25, 2
-    b.ge .d6
-    adr x4, .sdq_ch
+    b.eq .d6                    // ftype == 2 unallocated
+    adr x4, .sdh_ch
     ldrb w26, [x4, x25]
     ubfx x5, x19, 21, 1
     ubfx x6, x19, 15, 1
@@ -5419,11 +6972,11 @@ disasm_fp_simd:
     movz x6, 0x1e00, lsl 16
     cmp x5, x6
     b.ne .d6_top
-    ubfx x25, x19, 22, 2        // ftype
+    ubfx x25, x19, 22, 2        // ftype (0=s, 1=d, 3=h)
     cmp x25, 2
-    b.ge .d7
-    adr x4, .sdq_ch
-    ldrb w26, [x4, x25]         // 's' or 'd'
+    b.eq .d7
+    adr x4, .sdh_ch
+    ldrb w26, [x4, x25]         // 's', 'd', or 'h'
     lsr x27, x19, 31            // sf
     ubfx x7, x19, 10, 6         // scale (0..63; 0 means fbits=64 when sf=1)
     cbnz x27, .d6f_sc_ok
@@ -5526,44 +7079,12 @@ disasm_fp_simd:
     movz x6, 0x1e20, lsl 16
     cmp x5, x6
     b.ne .d7
-    ubfx x25, x19, 22, 2        // ftype
+    ubfx x25, x19, 22, 2        // ftype (0=s, 1=d, 3=h)
     lsr x27, x19, 31            // sf
-    // Handle fcvt from H (ftype == 3, sf == 0, bits [14:10] == 10000, opc == 4|5)
-    cmp x25, 3
-    b.ne .d6_chk_ft
-    cbnz x27, .d7
-    movz x4, 0x7c00
-    movk x4, 0x0020, lsl 16
-    and x5, x19, x4
-    movz x6, 0x4000
-    movk x6, 0x0020, lsl 16
-    cmp x5, x6
-    b.ne .d7
-    ubfx x7, x19, 15, 6
-    mov w26, 's'
-    cmp x7, 4
-    b.eq .d6_cvt_fh
-    mov w26, 'd'
-    cmp x7, 5
-    b.ne .d7
-.d6_cvt_fh:
-    adr x0, m_fcvt
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov w0, w26
-    mov x1, x21
-    bl out_freg
-    bl a64_dis.out_comma
-    mov w0, 'h'
-    mov x1, x22
-    bl out_freg
-    b .d_yes
-.d6_chk_ft:
     cmp x25, 2
-    b.ge .d7
-    adr x4, .sdq_ch
-    ldrb w26, [x4, x25]         // 's' or 'd'
+    b.eq .d7
+    adr x4, .sdh_ch
+    ldrb w26, [x4, x25]         // 's', 'd', or 'h'
 
     cbnz x27, .d6_gp
     // 2-src arithmetic: (w & 0x00200C00) == 0x00200800
@@ -5672,7 +7193,6 @@ disasm_fp_simd:
     bl out_freg
     b .d_yes
 .d6_cmpz:
-    cbnz x23, .d_no
     adr x0, m_fcmp
     adr x1, m_fcmpe
     tst x19, 0x10
@@ -5716,10 +7236,12 @@ disasm_fp_simd:
     cmp x5, x6
     b.ne .d6_gp
     ubfx x7, x19, 15, 6         // opc
-    cmp x7, 7
-    b.ne .d6_cvt_sd0
-    // fcvt h, s/d
-    adr x0, m_fcvt
+    // bfcvt hD, sN: ftype == 1 (01), opc == 6
+    cmp x25, 1
+    b.ne .d6_chk_fcvt
+    cmp x7, 6
+    b.ne .d6_chk_fcvt
+    adr x0, m_bfcvt
     bl sys.out_cstr
     mov w0, ' '
     bl sys.out_push_byte
@@ -5727,44 +7249,45 @@ disasm_fp_simd:
     mov x1, x21
     bl out_freg
     bl a64_dis.out_comma
+    mov w0, 's'
+    mov x1, x22
+    bl out_freg
+    b .d_yes
+.d6_chk_fcvt:
+    // fcvt: opc in {4, 5, 7} where dst_type = opc & 3 != src_type (x25)
+    cmp x7, 4
+    b.eq .d6_fcvt
+    cmp x7, 5
+    b.eq .d6_fcvt
+    cmp x7, 7
+    b.ne .d6_1m
+.d6_fcvt:
+    and x8, x7, 3               // dst_type (0=s, 1=d, 3=h)
+    cmp x8, x25
+    b.eq .d6_gp                 // src == dst is unallocated
+    adr x4, .sdh_ch
+    ldrb w27, [x4, x8]          // dst char
+    adr x0, m_fcvt
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, w27
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
     mov w0, w26
     mov x1, x22
     bl out_freg
     b .d_yes
-.d6_cvt_sd0:
-    cbnz x25, .d6_cvt_sd
-    cmp x7, 5
-    b.ne .d6_1m
-    adr x0, m_fcvt
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov w0, 'd'
-    mov x1, x21
-    bl out_freg
-    bl a64_dis.out_comma
-    mov w0, 's'
-    mov x1, x22
-    bl out_freg
-    b .d_yes
-.d6_cvt_sd:
-    cmp x7, 4
-    b.ne .d6_1m
-    adr x0, m_fcvt
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov w0, 's'
-    mov x1, x21
-    bl out_freg
-    bl a64_dis.out_comma
-    mov w0, 'd'
-    mov x1, x22
-    bl out_freg
-    b .d_yes
 .d6_1m:
-    cmp x7, 15
+    cmp x7, 19
     b.hi .d6_gp
+    // frint32*/frint64* (opc >= 16) are S/D only, not H
+    cmp x7, 16
+    b.lt .d6_1m_ok
+    cmp x25, 3
+    b.eq .d6_gp
+.d6_1m_ok:
     adr x4, .sf1_names
     ldr x0, [x4, x7, lsl 3]
     cbz x0, .d6_gp
@@ -5800,8 +7323,12 @@ disasm_fp_simd:
     b.eq .d6_fm_chk
     b .d6_f2i
 .d6_fm_chk:
+    // fmov GP<->FP: ftype==3 (H) allows both W and X; ftype==0 (S) requires W; ftype==1 (D) requires X
+    cmp x25, 3
+    b.eq .d6_fm_ok
     cmp x27, x25
     b.ne .d7
+.d6_fm_ok:
     cmp x8, 6
     b.eq .d6_fm_gf
     adr x0, m_fmov
@@ -5826,6 +7353,15 @@ disasm_fp_simd:
     b .d_yes
 .d6_f2i:
     ubfx x9, x19, 16, 5         // (rmode<<3) | opc
+    // Check fjcvtzs wD, dN: sf==0, ftype==1, (rmode<<3)|opc == 0x1e
+    cmp x9, 0x1e
+    b.ne .d6_f2i_tbl
+    cbnz x27, .d7
+    cmp x25, 1
+    b.ne .d7
+    adr x0, m_fjcvtzs
+    b .d6_gf_emit
+.d6_f2i_tbl:
     adr x4, t_f2i
 .d6_f2i_lp:
     ldr x0, [x4]
@@ -5851,9 +7387,215 @@ disasm_fp_simd:
     bl out_freg
     b .d_yes
 
-    // ==== 7. Scalar SIMD & NEON Vector Instructions ====
+    // ==== 7. Crypto/SHA3, Scalar SIMD & NEON Vector Instructions ====
 .d7:
+    // 7c0. SHA3 & SHA512 (0xCE......)
+    lsr x4, x19, 24
+    cmp x4, 0xce
+    b.ne .d7_crypto
+    // eor3 / bcax: (w & 0xFFC08000) == 0xCE000000 (bit21: 0=eor3, 1=bcax)
+    movz x4, 0x8000
+    movk x4, 0xffc0, lsl 16
+    and x5, x19, x4
+    movz x6, 0xce00, lsl 16
+    cmp x5, x6
+    b.ne .d7_ce_xar
+    adr x0, m_eor3
+    adr x1, m_bcax
+    tst x19, 1 << 21
+    csel x0, x1, x0, ne
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, 1
+    mov x5, 0                   // 16b
+    bl out_v3
+    bl a64_dis.out_comma
+    mov x0, x24                 // ra
+    mov x1, 1
+    mov x2, 0
+    bl out_vreg
+    b .d_yes
+.d7_ce_xar:
+    // xar: (w & 0xFFE00000) == 0xCE800000
+    movz x4, 0xffe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0xce80, lsl 16
+    cmp x5, x6
+    b.ne .d7_ce_su0
+    adr x0, m_xar
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, 1
+    mov x5, 3                   // 2d
+    bl out_v3
+    bl a64_dis.out_comma
+    ubfx x0, x19, 10, 6
+    bl sys.out_dec
+    b .d_yes
+.d7_ce_su0:
+    // sha512su0: (w & 0xFFFFFC00) == 0xCEC08000
+    mov x4, 0xfffffc00
+    and x5, x19, x4
+    movz x6, 0x8000
+    movk x6, 0xcec0, lsl 16
+    cmp x5, x6
+    b.ne .d7_ce_60
+    adr x0, m_sha512su0
+    mov x1, x21
+    mov x2, x22
+    mov x3, 1
+    mov x4, 3                   // 2d
+    bl out_v2
+    b .d_yes
+.d7_ce_60:
+    // sha512h/h2/su1 & rax1: (w & 0xFFE0F000) == 0xCE608000
+    movz x4, 0xf000
+    movk x4, 0xffe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x8000
+    movk x6, 0xce60, lsl 16
+    cmp x5, x6
+    b.ne .d_no
+    ubfx x7, x19, 10, 2         // 0=sha512h, 1=sha512h2, 2=sha512su1, 3=rax1
+    cmp x7, 2
+    b.ge .d7_ce_v2d
+    adr x0, m_sha512h
+    adr x1, m_sha512h2
+    cmp x7, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, 'q'
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, 'q'
+    mov x1, x22
+    bl out_freg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, 1
+    mov x2, 3
+    bl out_vreg
+    b .d_yes
+.d7_ce_v2d:
+    adr x0, m_sha512su1
+    adr x1, m_rax1
+    cmp x7, 2
+    csel x0, x1, x0, ne
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, 1
+    mov x5, 3
+    bl out_v3
+    b .d_yes
+
+    // 7c1. Crypto AES (0x4E284800..7800), SHA1/256 2-op (0x5E280800..2800), SHA1/256 3-op (0x5E000000..6000)
+.d7_crypto:
+    movz x4, 0xcc00
+    movk x4, 0xffff, lsl 16
+    and x5, x19, x4
+    movz x6, 0x4800
+    movk x6, 0x4e28, lsl 16
+    cmp x5, x6
+    b.ne .d7_cr_sha2
+    ubfx x7, x19, 12, 2
+    adr x4, .d7_aes_names
+    ldr x0, [x4, x7, lsl 3]
+    mov x1, x21
+    mov x2, x22
+    mov x3, 1
+    mov x4, 0                   // 16b
+    bl out_v2
+    b .d_yes
+.d7_cr_sha2:
+    movz x6, 0x0800
+    movk x6, 0x5e28, lsl 16
+    cmp x5, x6
+    b.ne .d7_cr_sha3
+    ubfx x7, x19, 12, 2
+    cbnz x7, .d7_cr_su
+    adr x0, m_sha1h
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, 's'
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, 's'
+    mov x1, x22
+    bl out_freg
+    b .d_yes
+.d7_cr_su:
+    cmp x7, 3
+    b.eq .d7_sc_copy
+    adr x0, m_sha1su1
+    adr x1, m_sha256su0
+    cmp x7, 1
+    csel x0, x1, x0, ne
+    mov x1, x21
+    mov x2, x22
+    mov x3, 1
+    mov x4, 2                   // 4s
+    bl out_v2
+    b .d_yes
+.d7_cr_sha3:
+    movz x4, 0x8c00
+    movk x4, 0xffe0, lsl 16
+    and x5, x19, x4
+    movz x6, 0x5e00, lsl 16
+    cmp x5, x6
+    b.ne .d7_sc_copy
+    ubfx x7, x19, 12, 3         // 0..6
+    cmp x7, 7
+    b.eq .d7_sc_copy
+    cmp x7, 3
+    b.eq .d7_cr_v4s
+    cmp x7, 6
+    b.eq .d7_cr_v4s
+    adr x4, .d7_sha3_names
+    ldr x0, [x4, x7, lsl 3]
+    str x7, [sp, -16]!
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, 'q'
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    ldr x7, [sp], 16
+    mov w0, 's'
+    mov w1, 'q'
+    cmp x7, 4
+    csel w0, w1, w0, ge
+    mov x1, x22
+    bl out_freg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, 1
+    mov x2, 2                   // 4s
+    bl out_vreg
+    b .d_yes
+.d7_cr_v4s:
+    adr x0, m_sha1su0
+    adr x1, m_sha256su1
+    cmp x7, 3
+    csel x0, x1, x0, ne
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, 1
+    mov x5, 2                   // 4s
+    bl out_v3
+    b .d_yes
+
     // 7s0. Scalar copy/dup: (w & 0xFFE0FC00) == 0x5E000400
+.d7_sc_copy:
     movz x4, 0xfc00
     movk x4, 0xffe0, lsl 16
     and x5, x19, x4
@@ -5890,53 +7632,119 @@ disasm_fp_simd:
     bl out_vlane
     b .d_yes
 
-    // 7s0b. Scalar 3-same: (w & 0xDF200400) == 0x5E200400
+    // 7s0b. Scalar 3-same (int t_si3, FP t_sf3, FP16 3-same, RDM):
 .d7_s3:
+    // Scalar RDM sqrdmlah/sqrdmlsh: (w & 0xFF20F400) == 0x7E008400
+    movz x4, 0xf400
+    movk x4, 0xff20, lsl 16
+    and x5, x19, x4
+    movz x6, 0x8400
+    movk x6, 0x7e00, lsl 16
+    cmp x5, x6
+    b.ne .d7_s3_fp16
+    ubfx x9, x19, 22, 2         // sz (1=h or 2=s)
+    cmp x9, 1
+    b.lt .d7_s3_fp16
+    cmp x9, 2
+    b.gt .d7_s3_fp16
+    adr x0, m_sqrdmlah
+    adr x1, m_sqrdmlsh
+    tst x19, 1 << 11
+    csel x0, x1, x0, ne
+    adr x4, .bhsdq_ch
+    ldrb w26, [x4, x9]
+    b .d7_s3_emit
+
+.d7_s3_fp16:
+    // Scalar FP16 3-same: (w & 0xDF60C400) == 0x5E400400
+    movz x4, 0xc400
+    movk x4, 0xdf60, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0400
+    movk x6, 0x5e40, lsl 16
+    cmp x5, x6
+    b.ne .d7_s3_main
+    ubfx x7, x19, 11, 3         // op3 -> op5 = 0x18 | op3
+    orr x7, x7, 0x18
+    ubfx x8, x19, 29, 1         // U
+    ubfx x12, x19, 23, 1        // sz_hi
+    adr x4, t_sf3
+.d7_s3h_lp:
+    ldr x0, [x4]
+    cbz x0, .d7_s3_main
+    ldr x10, [x4, 8]
+    and x11, x10, 0x1f
+    cmp x11, x7
+    b.ne .d7_s3h_nx
+    ubfx x11, x10, 16, 1
+    cmp x11, x8
+    b.ne .d7_s3h_nx
+    ubfx x11, x10, 8, 1
+    cmp x11, x12
+    b.eq .d7_s3h_hit
+.d7_s3h_nx:
+    add x4, x4, 16
+    b .d7_s3h_lp
+.d7_s3h_hit:
+    mov w26, 'h'
+    b .d7_s3_emit
+
+.d7_s3_main:
     movz x4, 0x0400
     movk x4, 0xdf20, lsl 16
     and x5, x19, x4
     movz x6, 0x0400
     movk x6, 0x5e20, lsl 16
     cmp x5, x6
-    b.ne .d7_sp
+    b.ne .d7_s3d
     ubfx x7, x19, 11, 5         // op5
     ubfx x8, x19, 29, 1         // U
     ubfx x9, x19, 22, 2         // sz
-    // sqadd/uqadd (0x01), sqsub/uqsub (0x05) allow sz 0..3; add/sub/cm*/sshl/ushl require sz == 3
-    cmp x7, 0x01
-    b.eq .d7_s3_scan
-    cmp x7, 0x05
-    b.eq .d7_s3_scan
-    cmp x9, 3
-    b.ne .d7_sp
-    cmp x7, 0x10
-    b.eq .d7_s3_scan
-    cmp x7, 0x11
-    b.eq .d7_s3_scan
-    cmp x7, 0x06
-    b.eq .d7_s3_scan
-    cmp x7, 0x07
-    b.eq .d7_s3_scan
-    cmp x7, 0x08
-    b.ne .d7_sp
-.d7_s3_scan:
-    adr x4, t_i3
+    adr x4, t_si3
 .d7_s3_lp:
     ldr x0, [x4]
-    cbz x0, .d7_sp
+    cbz x0, .d7_s3_fp
     ldr x10, [x4, 8]
     and x11, x10, 0x1f
     cmp x11, x7
     b.ne .d7_s3_nx
     ubfx x11, x10, 8, 1
     cmp x11, x8
-    b.eq .d7_s3_hit
+    b.eq .d7_s3_ihit
 .d7_s3_nx:
     add x4, x4, 16
     b .d7_s3_lp
-.d7_s3_hit:
+.d7_s3_ihit:
+    ubfx x11, x10, 16, 4        // sz_mask
+    lsr x11, x11, x9
+    tbz x11, 0, .d7_s3_fp
     adr x4, .bhsdq_ch
     ldrb w26, [x4, x9]
+    b .d7_s3_emit
+.d7_s3_fp:
+    ubfx x12, x9, 1, 1          // sz_hi
+    and x13, x9, 1              // sz_lo (0=s, 1=d)
+    adr x4, t_sf3
+.d7_s3_flp:
+    ldr x0, [x4]
+    cbz x0, .d7_s3d
+    ldr x10, [x4, 8]
+    and x11, x10, 0x1f
+    cmp x11, x7
+    b.ne .d7_s3_fnx
+    ubfx x11, x10, 16, 1
+    cmp x11, x8
+    b.ne .d7_s3_fnx
+    ubfx x11, x10, 8, 1
+    cmp x11, x12
+    b.eq .d7_s3_fhit
+.d7_s3_fnx:
+    add x4, x4, 16
+    b .d7_s3_flp
+.d7_s3_fhit:
+    adr x4, .sdq_ch
+    ldrb w26, [x4, x13]
+.d7_s3_emit:
     bl sys.out_cstr
     mov w0, ' '
     bl sys.out_push_byte
@@ -5949,6 +7757,51 @@ disasm_fp_simd:
     bl out_freg
     bl a64_dis.out_comma
     mov w0, w26
+    mov x1, x23
+    bl out_freg
+    b .d_yes
+
+    // 7s0b2. Scalar 3-different: (w & 0xDF200C00) == 0x5E200000 (sqdmlal/sqdmlsl/sqdmull)
+.d7_s3d:
+    movz x4, 0x0c00
+    movk x4, 0xdf20, lsl 16
+    and x5, x19, x4
+    movz x6, 0x5e20, lsl 16
+    cmp x5, x6
+    b.ne .d7_sp
+    tbnz x19, 29, .d7_sp        // U must be 0
+    ubfx x9, x19, 22, 2         // sz (1 or 2)
+    cmp x9, 1
+    b.lt .d7_sp
+    cmp x9, 2
+    b.gt .d7_sp
+    ubfx x7, x19, 12, 4         // op4
+    adr x0, m_sqdmlal
+    cmp x7, 0x9
+    b.eq .d7_s3d_e
+    adr x0, m_sqdmlsl
+    cmp x7, 0xb
+    b.eq .d7_s3d_e
+    adr x0, m_sqdmull
+    cmp x7, 0xd
+    b.ne .d7_sp
+.d7_s3d_e:
+    adr x4, .bhsdq_ch
+    add x5, x9, 1
+    ldrb w26, [x4, x5]          // dst char ('s' or 'd')
+    ldrb w27, [x4, x9]          // src char ('h' or 's')
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, w26
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, w27
+    mov x1, x22
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, w27
     mov x1, x23
     bl out_freg
     b .d_yes
@@ -5966,8 +7819,9 @@ disasm_fp_simd:
     ubfx x8, x19, 22, 2         // sz
     ubfx x9, x19, 12, 5         // op5
     cbnz x7, .d7_sp_fp
+    // U == 0: either addp d, v.2d (sz==3, op5==0x1b) OR scalar FP16 pairwise h, v.2h (sz_lo==0, op5 in {0x0c,0x0d,0x0f})
     cmp x8, 3
-    b.ne .d7_s2
+    b.ne .d7_sp_fp16
     cmp x9, 0x1b
     b.ne .d7_s2
     adr x0, m_addp
@@ -5982,6 +7836,46 @@ disasm_fp_simd:
     mov x1, 1
     mov x2, 3
     bl out_vreg
+    b .d_yes
+.d7_sp_fp16:
+    tbnz x8, 0, .d7_s2          // sz_lo must be 0
+    ubfx x10, x8, 1, 1          // sz_hi
+    cmp x9, 0x0d
+    b.eq .d7_sph_add
+    cmp x9, 0x0f
+    b.eq .d7_sph_mm
+    cmp x9, 0x0c
+    b.ne .d7_s2
+    adr x0, m_fmaxnmp
+    adr x1, m_fminnmp
+    cmp x10, 0
+    csel x0, x1, x0, ne
+    b .d7_sph_emit
+.d7_sph_add:
+    cbnz x10, .d7_s2
+    adr x0, m_faddp
+    b .d7_sph_emit
+.d7_sph_mm:
+    adr x0, m_fmaxp
+    adr x1, m_fminp
+    cmp x10, 0
+    csel x0, x1, x0, ne
+.d7_sph_emit:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, 'h'
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, 'v'
+    bl sys.out_push_byte
+    mov x0, x22
+    bl sys.out_dec
+    mov w0, '.'
+    bl sys.out_push_byte
+    adr x0, s_2h
+    bl sys.out_cstr
     b .d_yes
 .d7_sp_fp:
     ubfx x10, x8, 1, 1          // sz_hi
@@ -6024,8 +7918,79 @@ disasm_fp_simd:
     bl out_vreg
     b .d_yes
 
-    // 7s1. Scalar SIMD-reg 2-reg misc (FP<->Int, abs/neg, cm* #0): (w & 0xDF3E0C00) == 0x5E200800
+    // 7s1. Scalar SIMD-reg 2-reg misc (incl. scalar FP16 0x5E780800):
 .d7_s2:
+    // Scalar FP16 2-reg misc: (w & 0xDF7E0C00) == 0x5E780800
+    movz x4, 0x0c00
+    movk x4, 0xdf7e, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0800
+    movk x6, 0x5e78, lsl 16
+    cmp x5, x6
+    b.ne .d7_s2_main
+    ubfx x7, x19, 29, 1         // U
+    ubfx x8, x19, 23, 1         // sz_hi
+    ubfx x10, x19, 12, 5        // op5
+    // Scalar FP16 compare-zero (sz_hi==1, op5 in 0x0c..0x0e)
+    cbz x8, .d7_s2h_tbl
+    cmp x10, 0x0c
+    b.eq .d7_s2h_fc
+    cmp x10, 0x0d
+    b.eq .d7_s2h_fd
+    cmp x10, 0x0e
+    b.ne .d7_s2h_tbl
+    cbnz x7, .d7_s2h_tbl
+    adr x0, m_fcmlt
+    b .d7_s2h_fcz
+.d7_s2h_fc:
+    adr x0, m_fcmgt
+    adr x1, m_fcmge
+    cmp x7, 0
+    csel x0, x1, x0, ne
+    b .d7_s2h_fcz
+.d7_s2h_fd:
+    adr x0, m_fcmeq
+    adr x1, m_fcmle
+    cmp x7, 0
+    csel x0, x1, x0, ne
+.d7_s2h_fcz:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, 'h'
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, 'h'
+    mov x1, x22
+    bl out_freg
+    adr x0, .s_cm_z
+    bl sys.out_cstr
+    b .d_yes
+.d7_s2h_tbl:
+    adr x4, t_scvt
+.d7_s2h_lp:
+    ldr x0, [x4]
+    cbz x0, .d7_s2_main
+    ldr x11, [x4, 8]
+    and x12, x11, 0x1f
+    cmp x12, x10
+    b.ne .d7_s2h_nx
+    ubfx x12, x11, 16, 1
+    cmp x12, x7
+    b.ne .d7_s2h_nx
+    ubfx x12, x11, 8, 1
+    cmp x12, x8
+    b.eq .d7_s2h_hit
+.d7_s2h_nx:
+    add x4, x4, 16
+    b .d7_s2h_lp
+.d7_s2h_hit:
+    mov w26, 'h'
+    mov w27, 'h'
+    b .d7_s2_pair
+
+.d7_s2_main:
     movz x4, 0x0c00
     movk x4, 0xdf3e, lsl 16
     and x5, x19, x4
@@ -6037,8 +8002,85 @@ disasm_fp_simd:
     ubfx x8, x19, 23, 1         // sz_hi
     ubfx x9, x19, 22, 1         // sz_lo (0=s, 1=d)
     ubfx x10, x19, 12, 5        // op5
-    // Check scalar abs/neg/cm* #0 (sz == 3, i.e. sz_hi==1 && sz_lo==1)
+    ubfx x11, x19, 22, 2        // full sz (0..3)
+
+    // Same-size B/H/S/D: sqabs/sqneg (0x07), suqadd/usqadd (0x03)
+    cmp x10, 0x07
+    b.eq .d7_s2_sqan
+    cmp x10, 0x03
+    b.eq .d7_s2_suqa
+    // Narrowing B<-H / H<-S / S<-D (sz in 0..2): sqxtun(U=1,0x12), sqxtn(U=0,0x14), uqxtn(U=1,0x14)
+    cmp x11, 3
+    b.ge .d7_s2_d
+    cmp x10, 0x12
+    b.eq .d7_s2_sqxtun
+    cmp x10, 0x14
+    b.eq .d7_s2_sqxtn
+    // fcvtxn s, d (U=1, sz=1, op5=0x16)
+    cmp x10, 0x16
+    b.ne .d7_s2_d
+    cbz x7, .d7_s2_d
+    cmp x11, 1
+    b.ne .d7_s2_d
+    adr x0, m_fcvtxn
+    mov w26, 's'
+    mov w27, 'd'
+    b .d7_s2_pair
+.d7_s2_sqan:
+    adr x0, m_sqabs
+    adr x1, m_sqneg
+    cmp x7, 0
+    csel x0, x1, x0, ne
+    adr x4, .bhsdq_ch
+    ldrb w26, [x4, x11]
+    mov w27, w26
+    b .d7_s2_pair
+.d7_s2_suqa:
+    adr x0, m_suqadd
+    adr x1, m_usqadd
+    cmp x7, 0
+    csel x0, x1, x0, ne
+    adr x4, .bhsdq_ch
+    ldrb w26, [x4, x11]
+    mov w27, w26
+    b .d7_s2_pair
+.d7_s2_sqxtun:
+    cbz x7, .d7_s2_d
+    adr x0, m_sqxtun
+    b .d7_s2_nar
+.d7_s2_sqxtn:
+    adr x0, m_sqxtn
+    adr x1, m_uqxtn
+    cmp x7, 0
+    csel x0, x1, x0, ne
+.d7_s2_nar:
+    adr x4, .bhsdq_ch
+    ldrb w26, [x4, x11]
+    add x5, x11, 1
+    ldrb w27, [x4, x5]
+.d7_s2_pair:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, w26
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, w27
+    mov x1, x22
+    bl out_freg
+    b .d_yes
+
+.d7_s2_d:
+    // Scalar FP compare-zero (sz_hi==1, op5 in 0x0c..0x0e)
     cbz x8, .d7_scvt_go
+    cmp x10, 0x0c
+    b.eq .d7_s2_fc0c
+    cmp x10, 0x0d
+    b.eq .d7_s2_fc0d
+    cmp x10, 0x0e
+    b.eq .d7_s2_fc0e
+    // Scalar abs/neg/cm* #0 (sz == 3, i.e. sz_hi==1 && sz_lo==1)
     cbz x9, .d7_scvt_go
     cmp x10, 0x0b
     b.ne .d7_s2_cm0
@@ -6046,7 +8088,40 @@ disasm_fp_simd:
     adr x1, m_neg
     cmp x7, 0
     csel x0, x1, x0, ne
-    b .d7_s2_dd
+    mov w26, 'd'
+    mov w27, 'd'
+    b .d7_s2_pair
+.d7_s2_fc0c:
+    adr x0, m_fcmgt
+    adr x1, m_fcmge
+    cmp x7, 0
+    csel x0, x1, x0, ne
+    b .d7_s2_fc0e2
+.d7_s2_fc0d:
+    adr x0, m_fcmeq
+    adr x1, m_fcmle
+    cmp x7, 0
+    csel x0, x1, x0, ne
+    b .d7_s2_fc0e2
+.d7_s2_fc0e:
+    cbnz x7, .d7_scvt_go
+    adr x0, m_fcmlt
+.d7_s2_fc0e2:
+    adr x4, .sdq_ch
+    ldrb w26, [x4, x9]
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, w26
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov w0, w26
+    mov x1, x22
+    bl out_freg
+    adr x0, .s_cm_z
+    bl sys.out_cstr
+    b .d_yes
 .d7_s2_cm0:
     cmp x10, 0x08
     b.eq .d7_s2_c8
@@ -6082,18 +8157,6 @@ disasm_fp_simd:
     adr x0, .s_cm_0
     bl sys.out_cstr
     b .d_yes
-.d7_s2_dd:
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov w0, 'd'
-    mov x1, x21
-    bl out_freg
-    bl a64_dis.out_comma
-    mov w0, 'd'
-    mov x1, x22
-    bl out_freg
-    b .d_yes
 .d7_scvt_go:
     adr x4, t_scvt
 .d7_scvt_lp:
@@ -6127,7 +8190,7 @@ disasm_fp_simd:
     bl out_freg
     b .d_yes
 
-    // 7s2. Scalar SIMD-reg fixed-point shift: (w & 0xDF800400) == 0x5F000400
+    // 7s2. Scalar SIMD-reg shift-by-imm & fixed-point: (w & 0xDF800400) == 0x5F000400
 .d7_sfix:
     movz x4, 0x0400
     movk x4, 0xdf80, lsl 16
@@ -6137,63 +8200,137 @@ disasm_fp_simd:
     cmp x5, x6
     b.ne .d7_sel
     ubfx x7, x19, 19, 4         // immh
-    cmp x7, 4
-    b.lt .d7_sel
+    cbz x7, .d7_sel
     ubfx x8, x19, 16, 7         // imm7
     ubfx x9, x19, 11, 5         // op5
     ubfx x10, x19, 29, 1        // U
+    // Determine sz (0..3) and ebits (8<<sz) from immh
+    mov x12, 3
+    cmp x7, 8
+    b.ge .d7_sf_sz
+    mov x12, 2
+    cmp x7, 4
+    b.ge .d7_sf_sz
+    mov x12, 1
+    cmp x7, 2
+    b.ge .d7_sf_sz
+    mov x12, 0
+.d7_sf_sz:
+    mov x13, 8
+    lsl x13, x13, x12           // ebits
+
+    // Fixed-point scvtf/ucvtf (0x1c) & fcvtzs/fcvtzu (0x1f): requires sz >= 2
     cmp x9, 0x1c
     b.eq .d7_sf_i2f
     cmp x9, 0x1f
     b.eq .d7_sf_f2i
-    // Scalar shift d, d, #sh (requires immh >= 8)
-    cmp x7, 8
-    b.lt .d7_sel
-    mov w26, 'd'
-    cmp x9, 0x0a
-    b.eq .d7_sf_shl
-    cbz x9, .d7_sf_shr
+
+    // Narrowing scalar shifts (sz in 0..2): sqshrun(U=1,0x10), sqrshrun(U=1,0x11), sqshrn(U=0,0x12), sqrshrn(U=0,0x13), uqshrn(U=1,0x12), uqrshrn(U=1,0x13)
+    cmp x9, 0x10
+    b.lt .d7_sf_same
+    cmp x9, 0x13
+    b.gt .d7_sel
+    cmp x12, 3
+    b.ge .d7_sel
+    cmp x9, 0x12
+    b.ge .d7_sf_n12
     cbz x10, .d7_sel
-    cmp x9, 0x08
+    adr x0, m_sqshrun
+    adr x1, m_sqrshrun
+    cmp x9, 0x10
+    csel x0, x1, x0, ne
+    b .d7_sf_nar_e
+.d7_sf_n12:
+    cbnz x10, .d7_sf_nuq
+    adr x0, m_sqshrn
+    adr x1, m_sqrshrn
+    cmp x9, 0x12
+    csel x0, x1, x0, ne
+    b .d7_sf_nar_e
+.d7_sf_nuq:
+    adr x0, m_uqshrn
+    adr x1, m_uqrshrn
+    cmp x9, 0x12
+    csel x0, x1, x0, ne
+.d7_sf_nar_e:
+    adr x4, .bhsdq_ch
+    ldrb w26, [x4, x12]
+    add x5, x12, 1
+    ldrb w27, [x4, x5]
+    lsl x11, x13, 1
+    sub x11, x11, x8            // sh = 2*ebits - imm7
+    b .d7_sf_emit_pair
+
+.d7_sf_same:
+    // sqshl(U=0,0x0e), uqshl(U=1,0x0e), sqshlu(U=1,0x0c) allow all sz 0..3; other t_vsh require sz == 3 (d)
+    cmp x9, 0x0e
+    b.eq .d7_sf_sqshl
+    cmp x9, 0x0c
+    b.eq .d7_sf_sqshlu
+    cmp x12, 3
     b.ne .d7_sel
-    adr x0, m_sri
-    mov x11, 128
-    b .d7_sf_emit
-.d7_sf_shl:
-    adr x0, m_shl
-    adr x1, m_sli
+    adr x4, t_vsh
+.d7_sf_vlp:
+    ldr x0, [x4]
+    cbz x0, .d7_sel
+    ldr x5, [x4, 8]
+    and x6, x5, 0x1f
+    cmp x6, x9
+    b.ne .d7_sf_vnx
+    ubfx x6, x5, 8, 1
+    cmp x6, x10
+    b.eq .d7_sf_vhit
+.d7_sf_vnx:
+    add x4, x4, 16
+    b .d7_sf_vlp
+.d7_sf_vhit:
+    mov w26, 'd'
+    mov w27, 'd'
+    tbz x5, 12, .d7_sf_rsh
+    sub x11, x8, x13            // left shift
+    b .d7_sf_emit_pair
+.d7_sf_rsh:
+    lsl x11, x13, 1
+    sub x11, x11, x8
+    b .d7_sf_emit_pair
+.d7_sf_sqshlu:
+    cbz x10, .d7_sel
+    adr x0, m_sqshlu
+    b .d7_sf_sqe
+.d7_sf_sqshl:
+    adr x0, m_sqshl
+    adr x1, m_uqshl
     cmp x10, 0
     csel x0, x1, x0, ne
-    sub x11, x8, 64
-    b .d7_sf_emit_raw
-.d7_sf_shr:
-    adr x0, m_sshr
-    adr x1, m_ushr
-    cmp x10, 0
-    csel x0, x1, x0, ne
-    mov x11, 128
-    b .d7_sf_emit
+.d7_sf_sqe:
+    adr x4, .bhsdq_ch
+    ldrb w26, [x4, x12]
+    mov w27, w26
+    sub x11, x8, x13
+    b .d7_sf_emit_pair
+
 .d7_sf_f2i:
+    cmp x12, 1
+    b.lt .d7_sel
     adr x0, m_fcvtzs
     adr x1, m_fcvtzu
     cmp x10, 0
     csel x0, x1, x0, ne
     b .d7_sf_go
 .d7_sf_i2f:
+    cmp x12, 1
+    b.lt .d7_sel
     adr x0, m_scvtf
     adr x1, m_ucvtf
     cmp x10, 0
     csel x0, x1, x0, ne
 .d7_sf_go:
-    mov w26, 's'
-    mov x11, 64
-    cmp x7, 8
-    b.lt .d7_sf_emit
-    mov w26, 'd'
-    mov x11, 128
-.d7_sf_emit:
-    sub x11, x11, x8            // fbits / right shift
-.d7_sf_emit_raw:
+    adr x4, .bhsdq_ch
+    ldrb w26, [x4, x12]
+    mov w27, w26
+    lsl x11, x13, 1
+    sub x11, x11, x8            // fbits = 2*ebits - imm7
+.d7_sf_emit_pair:
     str x11, [sp, -16]!
     bl sys.out_cstr
     mov w0, ' '
@@ -6202,7 +8339,7 @@ disasm_fp_simd:
     mov x1, x21
     bl out_freg
     bl a64_dis.out_comma
-    mov w0, w26
+    mov w0, w27
     mov x1, x22
     bl out_freg
     bl a64_dis.out_comma
@@ -6210,38 +8347,84 @@ disasm_fp_simd:
     bl sys.out_dec
     b .d_yes
 
-    // 7s3. Scalar FP by element: (w & 0xDF800400) == 0x5F800000
+    // 7s3. Scalar by element (FP & Int, same-size & long): (w & 0xDF000400) == 0x5F000000
 .d7_sel:
     movz x4, 0x0400
-    movk x4, 0xdf80, lsl 16
+    movk x4, 0xdf00, lsl 16
     and x5, x19, x4
-    movz x6, 0x5f80, lsl 16
+    movz x6, 0x5f00, lsl 16
     cmp x5, x6
     b.ne .d7_vec
+    ubfx x9, x19, 22, 2         // sz (0=FP16, 1=h int, 2=s, 3=d)
     ubfx x7, x19, 12, 4         // op4
     ubfx x8, x19, 29, 1         // U
+    // Check FP (sz in {0, 2, 3})
+    cmp x9, 1
+    b.eq .d7_sel_int
     cbnz x8, .d7_sel_u1
     adr x0, m_fmla
     cmp x7, 1
-    b.eq .d7_sel_go
+    b.eq .d7_sel_fp
     adr x0, m_fmls
     cmp x7, 5
-    b.eq .d7_sel_go
+    b.eq .d7_sel_fp
     adr x0, m_fmul
     cmp x7, 9
-    b.ne .d7_vec
-    b .d7_sel_go
+    b.eq .d7_sel_fp
+    b .d7_sel_int
 .d7_sel_u1:
     cmp x7, 9
-    b.ne .d7_vec
+    b.ne .d7_sel_int
     adr x0, m_fmulx
-.d7_sel_go:
-    ubfx x9, x19, 22, 1         // esz (0=s, 1=d)
-    cbz x9, .d7_sel_ok
-    tbnz x19, 21, .d7_vec       // esz=1 with L=1 unallocated
-.d7_sel_ok:
-    adr x4, .sdq_ch
+.d7_sel_fp:
+    cbz x9, .d7_sel_fp16
+    cmp x9, 3
+    b.ne .d7_sel_same
+    tbnz x19, 21, .d7_vec       // sz=3 with L=1 unallocated
+    b .d7_sel_same
+.d7_sel_fp16:
+    mov x9, 1                   // lane_sz = 1 (.h), reg = 'h'
+    b .d7_sel_same
+.d7_sel_int:
+    cbz x9, .d7_vec             // sz == 0 not valid for int indexed
+    cmp x9, 3
+    b.ge .d7_vec                // only sz=1(.h) or sz=2(.s)
+    cbnz x8, .d7_sel_rdm
+    adr x0, m_sqdmulh
+    cmp x7, 0xc
+    b.eq .d7_sel_same
+    adr x0, m_sqrdmulh
+    cmp x7, 0xd
+    b.eq .d7_sel_same
+    adr x0, m_sqdmlal
+    cmp x7, 0x3
+    b.eq .d7_sel_long
+    adr x0, m_sqdmlsl
+    cmp x7, 0x7
+    b.eq .d7_sel_long
+    adr x0, m_sqdmull
+    cmp x7, 0xb
+    b.ne .d7_vec
+    b .d7_sel_long
+.d7_sel_rdm:
+    adr x0, m_sqrdmlah
+    cmp x7, 0xd
+    b.eq .d7_sel_same
+    adr x0, m_sqrdmlsh
+    cmp x7, 0xf
+    b.eq .d7_sel_same
+    b .d7_vec
+.d7_sel_long:
+    adr x4, .bhsdq_ch
+    add x5, x9, 1
+    ldrb w26, [x4, x5]          // dst char ('s' or 'd')
+    ldrb w27, [x4, x9]          // src char ('h' or 's')
+    b .d7_sel_emit
+.d7_sel_same:
+    adr x4, .bhsdq_ch
     ldrb w26, [x4, x9]
+    mov w27, w26
+.d7_sel_emit:
     str x9, [sp, -16]!
     bl sys.out_cstr
     mov w0, ' '
@@ -6250,20 +8433,29 @@ disasm_fp_simd:
     mov x1, x21
     bl out_freg
     bl a64_dis.out_comma
-    mov w0, w26
+    mov w0, w27
     mov x1, x22
     bl out_freg
     bl a64_dis.out_comma
     ldr x9, [sp], 16
     ubfx x4, x19, 20, 1         // M
     ubfx x5, x19, 16, 4         // rm4
-    orr x0, x5, x4, lsl 4       // vrm
     ubfx x6, x19, 21, 1         // L
     ubfx x7, x19, 11, 1         // H
+    cmp x9, 1
+    b.eq .d7_sel_lh
+    orr x0, x5, x4, lsl 4       // vrm
     orr x2, x6, x7, lsl 1       // (H<<1)|L
-    cmp x9, 0
-    csel x2, x7, x2, ne
-    add x1, x9, 2               // lane_sz (2 or 3)
+    cmp x9, 3
+    csel x2, x7, x2, eq
+    mov x1, x9
+    bl out_vlane
+    b .d_yes
+.d7_sel_lh:
+    mov x0, x5                  // v0..v15
+    orr x2, x4, x6, lsl 1
+    orr x2, x2, x7, lsl 2       // (H<<2)|(L<<1)|M
+    mov x1, 1
     bl out_vlane
     b .d_yes
 
@@ -6400,12 +8592,16 @@ disasm_fp_simd:
     b .d7d_mv
 .d7d_umov:
     // umov: Q=1 requires lsz=3 (d); Q=0 requires lsz<3 (b/h/s)
+    // Preferred alias: mov for .s and .d (lsz >= 2)
     cmp x8, 3
     cset x4, eq
     cmp x4, x25
     b.ne .d7e
     stp x8, x9, [sp, -16]!
     adr x0, m_umov
+    adr x1, m_mov
+    cmp x8, 2
+    csel x0, x1, x0, ge
 .d7d_mv:
     bl sys.out_cstr
     mov w0, ' '
@@ -6463,7 +8659,7 @@ disasm_fp_simd:
 .d7d_insgp:
     cbz x25, .d7e
     stp x8, x9, [sp, -16]!
-    adr x0, m_ins
+    adr x0, m_mov
     bl sys.out_cstr
     mov w0, ' '
     bl sys.out_push_byte
@@ -6485,7 +8681,7 @@ disasm_fp_simd:
     cmp x5, 0x0400
     b.ne .d7e
     stp x8, x9, [sp, -16]!
-    adr x0, m_ins
+    adr x0, m_mov
     bl sys.out_cstr
     mov w0, ' '
     bl sys.out_push_byte
@@ -6500,8 +8696,23 @@ disasm_fp_simd:
     bl out_vlane
     b .d_yes
 
-    // 7e. Modified immediate (movi/mvni/orr/bic/fmov): (w & 0x9FF80C00) == 0x0F000400
+    // 7e. Modified immediate (movi/mvni/orr/bic/fmov, incl. FP16 fmov 0x0F00FC00):
 .d7e:
+    // Check vector FP16 fmov: (w & 0xBFF8FC00) == 0x0F00FC00
+    movz x4, 0xfc00
+    movk x4, 0xbff8, lsl 16
+    and x5, x19, x4
+    movz x6, 0xfc00
+    movk x6, 0x0f00, lsl 16
+    cmp x5, x6
+    b.ne .d7e_main
+    ubfx x8, x19, 16, 3
+    ubfx x9, x19, 5, 5
+    orr x8, x9, x8, lsl 5       // imm8
+    mov x9, 1                   // 4h/8h
+    b .d7e_fm_e
+
+.d7e_main:
     movz x4, 0x0c00
     movk x4, 0x9ff8, lsl 16
     and x5, x19, x4
@@ -6797,8 +9008,8 @@ disasm_fp_simd:
     b .d_yes
 
 .d7f_vfix:
-    // Vector fixed-point conversions: op5 == 0x1c or 0x1f, sz in {2, 3}, reject .1d
-    cmp x10, 2
+    // Vector fixed-point conversions: op5 == 0x1c or 0x1f, sz in {1, 2, 3}, reject .1d
+    cmp x10, 1
     b.lt .d7g
     cmp x10, 3
     b.ne .d7f_vf_ok
@@ -6858,7 +9069,7 @@ disasm_fp_simd:
     bl sys.out_dec
     b .d_yes
 
-    // 7g. Vector by element (FP & Int, same-size & long): (w & 0x9F000400) == 0x0F000000
+    // 7g. Vector by element (FP, Int, FP16, RDM, DotProd, I8MM, BF16, FHM, FCMA): (w & 0x9F000400) == 0x0F000000
 .d7g:
     movz x4, 0x0400
     movk x4, 0x9f00, lsl 16
@@ -6866,11 +9077,207 @@ disasm_fp_simd:
     movz x6, 0x0f00, lsl 16
     cmp x5, x6
     b.ne .d7h
-    cbz x27, .d7h               // sz == 0 is unallocated
     ubfx x7, x19, 12, 4         // op4
-    // Check same-size FP: sz in {2, 3}, (U=0, op4 in {1,5,9}) or (U=1, op4=9)
+    // Check FCMA indexed: U=1, (op4 & 1)==1 && op4 < 8, sz in {1, 2}
+    cbz x26, .d7g_chk_dot
+    tbz x7, 0, .d7g_chk_dot
+    cmp x7, 8
+    b.ge .d7g_chk_dot
+    cmp x27, 1
+    b.eq .d7g_fcmla_h
     cmp x27, 2
-    b.lt .d7g_int
+    b.ne .d7h
+    // sz == 2 (4s): requires Q==1, L==0
+    cbz x25, .d7h
+    tbnz x19, 21, .d7h
+    b .d7g_fcmla_emit
+.d7g_fcmla_h:
+    // sz == 1 (4h/8h): for 4h (Q==0), H (bit 11) must be 0
+    cbnz x25, .d7g_fcmla_emit
+    tbnz x19, 11, .d7h
+.d7g_fcmla_emit:
+    lsr x8, x7, 1               // rot (0..3)
+    str x8, [sp, -16]!
+    adr x0, m_fcmla
+    mov x1, x21
+    mov x2, x22
+    mov x3, x25
+    mov x4, x27
+    bl out_v2
+    bl a64_dis.out_comma
+    ubfx x4, x19, 20, 1         // M
+    ubfx x5, x19, 16, 4         // rm4
+    ubfx x6, x19, 21, 1         // L
+    ubfx x7, x19, 11, 1         // H
+    orr x0, x5, x4, lsl 4       // v0..v31
+    cmp x27, 1
+    b.eq .d7g_fcm_lh
+    mov x1, 2                   // .s
+    mov x2, x7                  // idx = H
+    b .d7g_fcm_ln
+.d7g_fcm_lh:
+    mov x1, 1                   // .h
+    orr x2, x6, x7, lsl 1       // idx = (H<<1)|L
+.d7g_fcm_ln:
+    bl out_vlane
+    bl a64_dis.out_comma
+    ldr x8, [sp], 16
+    mov x4, 90
+    mul x0, x8, x4
+    bl sys.out_dec
+    b .d_yes
+
+.d7g_chk_dot:
+    // DotProd/I8MM/BF16 indexed: op4 == 0xe or 0xf
+    cmp x7, 0xe
+    b.eq .d7g_sdot
+    cmp x7, 0xf
+    b.ne .d7g_chk_fhm
+    cbnz x26, .d7g_chk_fhm      // U=1, op4=0xf is RDM sqrdmlsh!
+    // U=0, op4=0xf: sz=0->sudot(.4b), sz=1->bfdot(.2h), sz=2->usdot(.4b), sz=3->bfmlalb/t(.h)
+    cmp x27, 3
+    b.eq .d7g_bfmlal
+    cmp x27, 1
+    b.eq .d7g_bfdot
+    adr x0, m_sudot
+    adr x1, m_usdot
+    cmp x27, 0
+    csel x0, x1, x0, ne
+    b .d7g_dot4b_emit
+.d7g_sdot:
+    cmp x27, 2
+    b.ne .d7h
+    adr x0, m_sdot
+    adr x1, m_udot
+    cmp x26, 0
+    csel x0, x1, x0, ne
+.d7g_dot4b_emit:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, x25
+    mov x2, 2                   // 2s/4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, x25
+    mov x2, 0                   // 8b/16b
+    bl out_vreg
+    bl a64_dis.out_comma
+    adr x0, s_4b
+    b .d7g_mlane_emit
+.d7g_bfdot:
+    adr x0, m_bfdot
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, x25
+    mov x2, 2                   // 2s/4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, x25
+    mov x2, 1                   // 4h/8h
+    bl out_vreg
+    bl a64_dis.out_comma
+    adr x0, s_2h
+.d7g_mlane_emit:
+    // Emit vM.<s_4b|s_2h>[(H<<1)|L] with v0..v31
+    str x0, [sp, -16]!
+    mov w0, 'v'
+    bl sys.out_push_byte
+    ubfx x4, x19, 20, 1
+    ubfx x5, x19, 16, 4
+    orr x0, x5, x4, lsl 4
+    bl sys.out_dec
+    mov w0, '.'
+    bl sys.out_push_byte
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    mov w0, '['
+    bl sys.out_push_byte
+    ubfx x6, x19, 21, 1         // L
+    ubfx x7, x19, 11, 1         // H
+    orr x0, x6, x7, lsl 1
+    bl sys.out_dec
+    mov w0, ']'
+    bl sys.out_push_byte
+    b .d_yes
+.d7g_bfmlal:
+    adr x0, m_bfmlalb
+    adr x1, m_bfmlalt
+    cmp x25, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, 1
+    mov x2, 2                   // 4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1                   // 8h
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x27, 1                  // .h[0..7] v0..v15
+    b .d7g_lane
+
+.d7g_chk_fhm:
+    // FHM indexed: sz == 2, (U=0, op4 in {0,4}) or (U=1, op4 in {8, 0xc})
+    cmp x27, 2
+    b.ne .d7g_chk_fp
+    cbnz x26, .d7g_fhm_u1
+    adr x0, m_fmlal
+    cmp x7, 0
+    b.eq .d7g_fhm_emit
+    adr x0, m_fmlsl
+    cmp x7, 4
+    b.eq .d7g_fhm_emit
+    b .d7g_chk_fp
+.d7g_fhm_u1:
+    adr x0, m_fmlal2
+    cmp x7, 8
+    b.eq .d7g_fhm_emit
+    adr x0, m_fmlsl2
+    cmp x7, 0xc
+    b.ne .d7g_chk_fp
+.d7g_fhm_emit:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, x25
+    mov x2, 2                   // 2s/4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    cbnz x25, .d7g_fhm_4h
+    mov w0, 'v'
+    bl sys.out_push_byte
+    mov x0, x22
+    bl sys.out_dec
+    mov w0, '.'
+    bl sys.out_push_byte
+    adr x0, s_2h
+    bl sys.out_cstr
+    b .d7g_fhm_ln
+.d7g_fhm_4h:
+    mov x0, x22
+    mov x1, 0
+    mov x2, 1                   // 4h
+    bl out_vreg
+.d7g_fhm_ln:
+    bl a64_dis.out_comma
+    mov x27, 1                  // .h[0..7] v0..v15
+    b .d7g_lane
+
+.d7g_chk_fp:
+    // Check same-size FP: sz in {0(FP16), 2(s), 3(d)}
+    cmp x27, 1
+    b.eq .d7g_int
     cbnz x26, .d7g_fpu1
     adr x0, m_fmla
     cmp x7, 1
@@ -6887,16 +9294,21 @@ disasm_fp_simd:
     b.ne .d7g_int
     adr x0, m_fmulx
 .d7g_fp_go:
+    cbz x27, .d7g_fp16
     cmp x27, 3
     b.ne .d7g_same_emit
     cbz x25, .d7h               // .1d unallocated
     tbnz x19, 21, .d7h          // sz=3 with L=1 unallocated
     b .d7g_same_emit
+.d7g_fp16:
+    mov x27, 1                  // .4h/.8h, lane_sz=1
+    b .d7g_same_emit
 
 .d7g_int:
+    cbz x27, .d7h               // sz == 0 not valid for int indexed
     cmp x27, 3
     b.ge .d7h                   // int indexed only sz=1(.h) or sz=2(.s)
-    // Same-size int: mla(U=1,0), mls(U=1,4), mul(U=0,8), sqdmulh(U=0,0xc), sqrdmulh(U=0,0xd)
+    // Same-size int: mla(U=1,0), mls(U=1,4), mul(U=0,8), sqdmulh(U=0,0xc), sqrdmulh(U=0,0xd), sqrdmlah(U=1,0xd), sqrdmlsh(U=1,0xf)
     cbnz x26, .d7g_iu1
     adr x0, m_mul
     cmp x7, 8
@@ -6914,6 +9326,12 @@ disasm_fp_simd:
     b.eq .d7g_same_emit
     adr x0, m_mls
     cmp x7, 4
+    b.eq .d7g_same_emit
+    adr x0, m_sqrdmlah
+    cmp x7, 0xd
+    b.eq .d7g_same_emit
+    adr x0, m_sqrdmlsh
+    cmp x7, 0xf
     b.eq .d7g_same_emit
 
 .d7g_long:
@@ -6991,9 +9409,9 @@ disasm_fp_simd:
     cmp x5, x6
     b.ne .d7i
     ubfx x7, x19, 12, 5
-    // Check FP across-lanes: U=1, Q=1, sz in {0, 2} (sz_lo == 0), op5 in {0x0c, 0x0f}
-    cbz x26, .d7h_int
-    cbz x25, .d7h_int
+    // Check FP across-lanes:
+    //   FP32: U=1, Q=1, sz_lo=0, op5 in {0x0c, 0x0f} -> s, v.4s
+    //   FP16: U=0, any Q, sz_lo=0, op5 in {0x0c, 0x0f} -> h, v.4h/8h
     tbnz x27, 0, .d7h_int       // sz_lo must be 0
     cmp x7, 0x0c
     b.eq .d7h_fmnm
@@ -7002,14 +9420,16 @@ disasm_fp_simd:
     adr x0, m_fmaxv
     adr x1, m_fminv
     tbnz x27, 1, .d7h_fmin
-    b .d7h_fp_emit
+    b .d7h_fp_chkq
 .d7h_fmnm:
     adr x0, m_fmaxnmv
     adr x1, m_fminnmv
-    tbz x27, 1, .d7h_fp_emit
+    tbz x27, 1, .d7h_fp_chkq
 .d7h_fmin:
     mov x0, x1
-.d7h_fp_emit:
+.d7h_fp_chkq:
+    cbz x26, .d7h_fp16_emit
+    cbz x25, .d7h_int           // FP32 requires Q=1 (.4s)
     bl sys.out_cstr
     mov w0, ' '
     bl sys.out_push_byte
@@ -7020,6 +9440,19 @@ disasm_fp_simd:
     mov x0, x22
     mov x1, 1
     mov x2, 2
+    bl out_vreg
+    b .d_yes
+.d7h_fp16_emit:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, 'h'
+    mov x1, x21
+    bl out_freg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, x25
+    mov x2, 1                   // 4h/8h
     bl out_vreg
     b .d_yes
 .d7h_int:
@@ -7085,8 +9518,84 @@ disasm_fp_simd:
     bl out_vreg
     b .d_yes
 
-    // 7i. Vector 2-reg misc: (w & 0x9F3E0C00) == 0x0E200800
+    // 7i. Vector 2-reg misc (incl. vector FP16 0x0E780800):
 .d7i:
+    // Vector FP16 2-reg misc: (w & 0x9F7E0C00) == 0x0E780800
+    movz x4, 0x0c00
+    movk x4, 0x9f7e, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0800
+    movk x6, 0x0e78, lsl 16
+    cmp x5, x6
+    b.ne .d7i_main
+    ubfx x7, x19, 12, 5         // op5
+    ubfx x8, x19, 23, 1         // sz_hi
+    // FP16 compare-zero (sz_hi==1, op5 in 0x0c..0x0e)
+    cbz x8, .d7i_fph_tbl
+    cmp x7, 0x0c
+    b.eq .d7i_fph_c
+    cmp x7, 0x0d
+    b.eq .d7i_fph_d
+    cmp x7, 0x0e
+    b.ne .d7i_fph_tbl
+    cbnz x26, .d7i_fph_tbl
+    adr x0, m_fcmlt
+    b .d7i_fph_z
+.d7i_fph_c:
+    adr x0, m_fcmgt
+    adr x1, m_fcmge
+    cmp x26, 0
+    csel x0, x1, x0, ne
+    b .d7i_fph_z
+.d7i_fph_d:
+    adr x0, m_fcmeq
+    adr x1, m_fcmle
+    cmp x26, 0
+    csel x0, x1, x0, ne
+.d7i_fph_z:
+    mov x1, x21
+    mov x2, x22
+    mov x3, x25
+    mov x4, 1                   // 4h/8h
+    bl out_v2
+    adr x0, .s_cm_z
+    bl sys.out_cstr
+    b .d_yes
+.d7i_fph_tbl:
+    // Reject frint32*/frint64* (sz_hi==0 && op5>=0x1e) for FP16
+    cbnz x8, .d7i_fph_sc
+    cmp x7, 0x1e
+    b.ge .d7i_main
+.d7i_fph_sc:
+    adr x10, t_vf2
+.d7i_fph_lp:
+    ldr x0, [x10]
+    cbz x0, .d7i_main
+    ldr x11, [x10, 8]
+    and x12, x11, 0x1f
+    cmp x12, x7
+    b.ne .d7i_fph_nx
+    ubfx x12, x11, 16, 1
+    cmp x12, x26
+    b.ne .d7i_fph_nx
+    ubfx x12, x11, 8, 1
+    cmp x12, x8
+    b.eq .d7i_fph_hit
+.d7i_fph_nx:
+    add x10, x10, 16
+    b .d7i_fph_lp
+.d7i_fph_hit:
+    mov x1, x21
+    mov x2, x22
+    mov x3, x25
+    mov x4, 1                   // 4h/8h
+    bl out_v2
+    b .d_yes
+
+.d7i_main:
+    movz x4, 0x0c00
+    movk x4, 0x9f3e, lsl 16
+    and x5, x19, x4
     movz x6, 0x0800
     movk x6, 0x0e20, lsl 16
     cmp x5, x6
@@ -7206,13 +9715,33 @@ disasm_fp_simd:
     bl sys.out_dec
     b .d_yes
 .d7i_fcvtn:
-    // fcvtn/fcvtn2 (U=0, sz in 0..1), fcvtxn/fcvtxn2 (U=1, sz=1)
-    cmp x27, 2
-    b.ge .d7i_tbl
+    // fcvtn/fcvtn2 (U=0, sz in 0..1), bfcvtn/bfcvtn2 (U=0, sz=2), fcvtxn/fcvtxn2 (U=1, sz=1)
     cbnz x26, .d7i_fcvtxn
+    cmp x27, 2
+    b.eq .d7i_bfcvtn
+    cmp x27, 2
+    b.gt .d7i_tbl
     adr x0, m_fcvtn
     adr x1, m_fcvtn2
     b .d7i_fn_emit
+.d7i_bfcvtn:
+    adr x0, m_bfcvtn
+    adr x1, m_bfcvtn2
+    cmp x25, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, x25
+    mov x2, 1                   // 4h/8h
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, 1
+    mov x2, 2                   // 4s
+    bl out_vreg
+    b .d_yes
 .d7i_fcvtxn:
     cmp x27, 1
     b.ne .d7i_tbl
@@ -7393,8 +9922,274 @@ disasm_fp_simd:
     bl out_v2
     b .d_yes
 
-    // 7j. Vector 3-same (bitwise, integer, FP): (w & 0x9F200400) == 0x0E200400
+    // 7j. Vector 3-same (incl. 3-same-extra: RDM, DotProd, I8MM, BF16, FCMA; FP16; FHM):
 .d7j:
+    // Vector 3-same-extra: (w & 0x9F200400) == 0x0E000400 (bit 21 == 0, bit 10 == 1)
+    movz x4, 0x0400
+    movk x4, 0x9f20, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0400
+    movk x6, 0x0e00, lsl 16
+    cmp x5, x6
+    b.ne .d7j_main
+    ubfx x7, x19, 11, 5         // op5
+    // RDM sqrdmlah/sqrdmlsh: U=1, sz in 1..2, op5 in 0x10..0x11
+    cbz x26, .d7j_ex_u0
+    cmp x7, 0x10
+    b.eq .d7j_rdm
+    cmp x7, 0x11
+    b.eq .d7j_rdm
+    // FCMA fcadd: U=1, sz in 1..3, op5 in {0x1c, 0x1e}
+    cmp x7, 0x1c
+    b.eq .d7j_fcadd
+    cmp x7, 0x1e
+    b.eq .d7j_fcadd
+    // FCMA fcmla: U=1, sz in 1..3, op5 in 0x18..0x1b
+    cmp x7, 0x18
+    b.lt .d7j_ex_u1_dot
+    cmp x7, 0x1b
+    b.le .d7j_fcmla
+.d7j_ex_u1_dot:
+    // udot (sz=2, op5=0x12), ummla (Q=1, sz=2, op5=0x14), bfdot (sz=1, op5=0x1f), bfmmla (Q=1, sz=1, op5=0x1d), bfmlalb/t (sz=3, op5=0x1f)
+    cmp x27, 2
+    b.ne .d7j_ex_u1_bf
+    cmp x7, 0x12
+    b.eq .d7j_udot
+    cmp x7, 0x14
+    b.ne .d7j_fp16
+    cbz x25, .d7j_fp16
+    adr x0, m_ummla
+    b .d7j_mmla_e
+.d7j_udot:
+    adr x0, m_udot
+    b .d7j_dot_e
+.d7j_ex_u1_bf:
+    cmp x27, 1
+    b.ne .d7j_ex_u1_bfm
+    cmp x7, 0x1f
+    b.eq .d7j_bfdot
+    cmp x7, 0x1d
+    b.ne .d7j_fp16
+    cbz x25, .d7j_fp16
+    adr x0, m_bfmmla
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, 1
+    mov x2, 2                   // 4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1                   // 8h
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, 1
+    mov x2, 1                   // 8h
+    bl out_vreg
+    b .d_yes
+.d7j_bfdot:
+    adr x0, m_bfdot
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, x25
+    mov x2, 2                   // 2s/4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, x25
+    mov x2, 1                   // 4h/8h
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, x25
+    mov x2, 1                   // 4h/8h
+    bl out_vreg
+    b .d_yes
+.d7j_ex_u1_bfm:
+    cmp x27, 3
+    b.ne .d7j_fp16
+    cmp x7, 0x1f
+    b.ne .d7j_fp16
+    adr x0, m_bfmlalb
+    adr x1, m_bfmlalt
+    cmp x25, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, 1
+    mov x2, 2
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, 1
+    mov x2, 1
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, 1
+    mov x2, 1
+    bl out_vreg
+    b .d_yes
+.d7j_rdm:
+    cmp x27, 1
+    b.lt .d7j_fp16
+    cmp x27, 2
+    b.gt .d7j_fp16
+    adr x0, m_sqrdmlah
+    adr x1, m_sqrdmlsh
+    tst x19, 1 << 11
+    csel x0, x1, x0, ne
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x25
+    mov x5, x27
+    bl out_v3
+    b .d_yes
+.d7j_fcadd:
+    cbz x27, .d7j_fp16
+    cmp x27, 3
+    b.ne .d7j_fca_ok
+    cbz x25, .d7j_fp16
+.d7j_fca_ok:
+    adr x0, m_fcadd
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x25
+    mov x5, x27
+    bl out_v3
+    bl a64_dis.out_comma
+    mov x0, 90
+    mov x1, 270
+    tst x19, 1 << 12
+    csel x0, x1, x0, ne
+    bl sys.out_dec
+    b .d_yes
+.d7j_fcmla:
+    cbz x27, .d7j_fp16
+    cmp x27, 3
+    b.ne .d7j_fcm_ok
+    cbz x25, .d7j_fp16
+.d7j_fcm_ok:
+    adr x0, m_fcmla
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x25
+    mov x5, x27
+    bl out_v3
+    bl a64_dis.out_comma
+    ubfx x0, x19, 11, 2
+    mov x4, 90
+    mul x0, x0, x4
+    bl sys.out_dec
+    b .d_yes
+.d7j_ex_u0:
+    // U=0: sdot(sz=2,0x12), usdot(sz=2,0x13), smmla(Q=1,sz=2,0x14), usmmla(Q=1,sz=2,0x15)
+    cmp x27, 2
+    b.ne .d7j_fp16
+    cmp x7, 0x12
+    b.eq .d7j_sdot
+    cmp x7, 0x13
+    b.eq .d7j_usdot
+    cbz x25, .d7j_fp16
+    adr x0, m_smmla
+    cmp x7, 0x14
+    b.eq .d7j_mmla_e
+    adr x0, m_usmmla
+    cmp x7, 0x15
+    b.ne .d7j_fp16
+.d7j_mmla_e:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, 1
+    mov x2, 2                   // 4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, 1
+    mov x2, 0                   // 16b
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, 1
+    mov x2, 0                   // 16b
+    bl out_vreg
+    b .d_yes
+.d7j_sdot:
+    adr x0, m_sdot
+    b .d7j_dot_e
+.d7j_usdot:
+    adr x0, m_usdot
+.d7j_dot_e:
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, x25
+    mov x2, 2                   // 2s/4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, x25
+    mov x2, 0                   // 8b/16b
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, x25
+    mov x2, 0                   // 8b/16b
+    bl out_vreg
+    b .d_yes
+
+.d7j_fp16:
+    // Vector FP16 3-same: (w & 0x9F60C400) == 0x0E400400
+    movz x4, 0xc400
+    movk x4, 0x9f60, lsl 16
+    and x5, x19, x4
+    movz x6, 0x0400
+    movk x6, 0x0e40, lsl 16
+    cmp x5, x6
+    b.ne .d7j_main
+    ubfx x7, x19, 11, 3
+    orr x7, x7, 0x18
+    ubfx x12, x19, 23, 1        // sz_hi
+    adr x8, t_f3
+.d7j_fph_lp:
+    ldr x0, [x8]
+    cbz x0, .d7j_main
+    ldr x9, [x8, 8]
+    and x10, x9, 0x1f
+    cmp x10, x7
+    b.ne .d7j_fph_nx
+    ubfx x11, x9, 16, 1
+    cmp x11, x26
+    b.ne .d7j_fph_nx
+    ubfx x11, x9, 8, 1
+    cmp x11, x12
+    b.eq .d7j_fph_hit
+.d7j_fph_nx:
+    add x8, x8, 16
+    b .d7j_fph_lp
+.d7j_fph_hit:
+    mov x1, x21
+    mov x2, x22
+    mov x3, x23
+    mov x4, x25
+    mov x5, 1                   // 4h/8h
+    bl out_v3
+    b .d_yes
+
+.d7j_main:
     movz x4, 0x0400
     movk x4, 0x9f20, lsl 16
     and x5, x19, x4
@@ -7470,7 +10265,7 @@ disasm_fp_simd:
     adr x8, t_f3
 .d7j_flp:
     ldr x0, [x8]
-    cbz x0, .d_no
+    cbz x0, .d7j_fhm
     ldr x9, [x8, 8]
     and x10, x9, 0x1f
     cmp x10, x7
@@ -7484,6 +10279,61 @@ disasm_fp_simd:
 .d7j_fnx:
     add x8, x8, 16
     b .d7j_flp
+.d7j_fhm:
+    // FHM vector: (U=0, op5=0x1d) -> fmlal/fmlsl; (U=1, op5=0x19) -> fmlal2/fmlsl2; sz in {0, 2}
+    tbnz x27, 0, .d_no          // sz_lo must be 0
+    cbnz x26, .d7j_fhm2
+    cmp x7, 0x1d
+    b.ne .d_no
+    adr x0, m_fmlal
+    adr x1, m_fmlsl
+    b .d7j_fhm_e
+.d7j_fhm2:
+    cmp x7, 0x19
+    b.ne .d_no
+    adr x0, m_fmlal2
+    adr x1, m_fmlsl2
+.d7j_fhm_e:
+    cmp x27, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov x0, x21
+    mov x1, x25
+    mov x2, 2                   // 2s/4s
+    bl out_vreg
+    bl a64_dis.out_comma
+    cbnz x25, .d7j_fhm_4h
+    mov w0, 'v'
+    bl sys.out_push_byte
+    mov x0, x22
+    bl sys.out_dec
+    mov w0, '.'
+    bl sys.out_push_byte
+    adr x0, s_2h
+    bl sys.out_cstr
+    bl a64_dis.out_comma
+    mov w0, 'v'
+    bl sys.out_push_byte
+    mov x0, x23
+    bl sys.out_dec
+    mov w0, '.'
+    bl sys.out_push_byte
+    adr x0, s_2h
+    bl sys.out_cstr
+    b .d_yes
+.d7j_fhm_4h:
+    mov x0, x22
+    mov x1, 0
+    mov x2, 1                   // 4h
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, 0
+    mov x2, 1                   // 4h
+    bl out_vreg
+    b .d_yes
 .d7j_fhit:
     cmp x13, 3
     b.ne .d7j_fok
@@ -7506,6 +10356,39 @@ disasm_fp_simd:
     cmp x5, x6
     b.ne .d_no
     ubfx x7, x19, 12, 4         // op4
+    // PMULL/PMULL2 64x64->128: U=0, sz=3, op4=0xe
+    cbnz x26, .d7k_scan
+    cmp x27, 3
+    b.ne .d7k_scan
+    cmp x7, 0xe
+    b.ne .d7k_scan
+    adr x0, m_pmull
+    adr x1, m_pmull2
+    cmp x25, 0
+    csel x0, x1, x0, ne
+    bl sys.out_cstr
+    mov w0, ' '
+    bl sys.out_push_byte
+    mov w0, 'v'
+    bl sys.out_push_byte
+    mov x0, x21
+    bl sys.out_dec
+    mov w0, '.'
+    bl sys.out_push_byte
+    adr x0, s_1q
+    bl sys.out_cstr
+    bl a64_dis.out_comma
+    mov x0, x22
+    mov x1, x25
+    mov x2, 3                   // 1d/2d
+    bl out_vreg
+    bl a64_dis.out_comma
+    mov x0, x23
+    mov x1, x25
+    mov x2, 3                   // 1d/2d
+    bl out_vreg
+    b .d_yes
+.d7k_scan:
     adr x8, t_3diff
 .d7k_lp:
     ldr x0, [x8]
@@ -7601,6 +10484,7 @@ disasm_fp_simd:
     ret
 
 .sdq_ch:   byte "sdq"
+.sdh_ch:   byte "sd?h"
 .bhsdq_ch: byte "bhsdq"
 .s_cm_z:   byte ", 0.0", 0
 .s_cm_0:   byte ", 0", 0
@@ -7609,6 +10493,9 @@ align 8
 .d4_ld_names:  qword m_ld1, m_ld2, m_ld3, m_ld4
 .d4_st_names:  qword m_st1, m_st2, m_st3, m_st4
 .d4_ldr_names: qword m_ld1r, m_ld2r, m_ld3r, m_ld4r
+.d7_aes_names: qword m_aese, m_aesd, m_aesmc, m_aesimc
+.d7_sha3_names: qword m_sha1c, m_sha1p, m_sha1m, 0, m_sha256h, m_sha256h2
 .sf1_names:
     qword m_fmov, m_fabs, m_fneg, m_fsqrt, 0, 0, 0, 0
     qword m_frintn, m_frintp, m_frintm, m_frintz, m_frinta, 0, m_frintx, m_frinti
+    qword m_frint32z, m_frint32x, m_frint64z, m_frint64x
