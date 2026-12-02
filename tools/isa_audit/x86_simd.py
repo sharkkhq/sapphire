@@ -21,6 +21,8 @@ import tempfile
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
 
+from x86_simd_norm import normalize_disasm, run_decode_sweep, run_llvm_mc_disasm_batch
+
 KYOGRE = "./kyogre"
 
 # ---------------------------------------------------------------------------
@@ -302,6 +304,19 @@ GENERAL_SIMD_SPECS: List[Tuple[str, str, set]] = [
     ("psravd", "AVX2", {"256", "vexonly"}),
     ("psllvd", "AVX2", {"256", "vexonly"}),
     ("psllvq", "AVX2", {"256", "vexonly"}),
+    # F16C, AES-NI, PCLMULQDQ, misc SSE/AVX
+    ("cvtph2ps", "F16C", {"2op", "256", "hsrc", "vexonly"}),
+    ("aesimc", "AES", {"2op"}),
+    ("aesenc", "AES", set()),
+    ("aesenclast", "AES", set()),
+    ("aesdec", "AES", set()),
+    ("aesdeclast", "AES", set()),
+    ("aeskeygenassist", "AES", {"imm", "2op"}),
+    ("pclmulqdq", "PCLMUL", {"imm"}),
+    ("lddqu", "SSE3", {"2op", "256", "mem_only_src"}),
+    ("maskmovdqu", "SSE2", {"2op", "reg_only_src"}),
+    ("testps", "AVX", {"2op", "256", "vexonly"}),
+    ("testpd", "AVX", {"2op", "256", "vexonly"}),
     # SHA-NI
     ("sha256msg1", "SHA", {"2op", "novex"}),
     ("sha256msg2", "SHA", {"2op", "novex"}),
@@ -340,7 +355,7 @@ def generate_positive_cases(full: bool = False) -> List[FormCase]:
         mem_only_src = "mem_only_src" in flags
         reg_only_src = "reg_only_src" in flags
         scalar_mov = "scalar_mov" in flags
-        imm_suf = ", 0x03" if has_imm else ""
+        imm_suf = ", 0x01" if (has_imm and mn == "pclmulqdq") else (", 0x03" if has_imm else "")
         mem_sz_128 = _get_mem_sz(flags, 8 if hsrc else 16)
 
         # --- Legacy SSE (64-bit) ---
@@ -455,10 +470,170 @@ def generate_positive_cases(full: bool = False) -> List[FormCase]:
                     cases.append(FormCase(vmn, vfam, 32, f"{vmn} ymm0, ymm1, ymm2{imm_suf}", f"{vmn} ymm0, ymm1, ymm2{imm_suf}", "vex32_256_rrr"))
                     cases.append(FormCase(vmn, vfam, 32, f"{vmn} ymm2, ymm3, [eax + ecx*4 + 0x20]{imm_suf}", f"{vmn} ymm2, ymm3, [eax + ecx*4 + 0x20]{imm_suf}", "vex32_256_rrm"))
 
-    # SHA256RNDS2 (both 2-op and 3-op with implicit xmm0)
-    cases.append(FormCase("sha256rnds2", "SHA", 64, "sha256rnds2 xmm1, xmm2", "sha256rnds2 xmm1, xmm2, xmm0", "rr_2op"))
-    cases.append(FormCase("sha256rnds2", "SHA", 64, "sha256rnds2 xmm1, xmm2, xmm0", "sha256rnds2 xmm1, xmm2, xmm0", "rr_3op"))
-    cases.append(FormCase("sha256rnds2", "SHA", 64, "sha256rnds2 xmm8, [rdi + 0x10], xmm0", "sha256rnds2 xmm8, [rdi + 0x10], xmm0", "rm_3op"))
+    # SHA256RNDS2 & SSE4.1/AVX variable blends & PCLMUL pseudo-mnemonics & F16C vcvtps2ph & vmaskmov*
+    cases.extend([
+        FormCase("sha256rnds2", "SHA", 64, "sha256rnds2 xmm1, xmm2", "sha256rnds2 xmm1, xmm2, xmm0", "rr_2op"),
+        FormCase("sha256rnds2", "SHA", 64, "sha256rnds2 xmm1, xmm2, xmm0", "sha256rnds2 xmm1, xmm2, xmm0", "rr_3op"),
+        FormCase("sha256rnds2", "SHA", 64, "sha256rnds2 xmm8, [rdi + 0x10], xmm0", "sha256rnds2 xmm8, [rdi + 0x10], xmm0", "rm_3op"),
+        # SSE4.1 legacy variable blends (2-op and 3-op implicit xmm0)
+        FormCase("pblendvb", "SSE4.1", 64, "pblendvb xmm1, xmm2, xmm0", "pblendvb xmm1, xmm2, xmm0", "rr_3op"),
+        FormCase("pblendvb", "SSE4.1", 64, "pblendvb xmm1, [rdi + 0x10], xmm0", "pblendvb xmm1, xmmword ptr [rdi + 0x10], xmm0", "rm_3op"),
+        FormCase("blendvps", "SSE4.1", 64, "blendvps xmm1, xmm2, xmm0", "blendvps xmm1, xmm2, xmm0", "rr_3op"),
+        FormCase("blendvps", "SSE4.1", 64, "blendvps xmm8, [r8 + 0x10], xmm0", "blendvps xmm8, xmmword ptr [r8 + 0x10], xmm0", "rm_3op"),
+        FormCase("blendvpd", "SSE4.1", 64, "blendvpd xmm1, xmm2, xmm0", "blendvpd xmm1, xmm2, xmm0", "rr_3op"),
+        FormCase("blendvpd", "SSE4.1", 64, "blendvpd xmm9, [rdi], xmm0", "blendvpd xmm9, xmmword ptr [rdi], xmm0", "rm_3op"),
+        # VEX 4-op variable blends
+        FormCase("vblendvps", "AVX", 64, "vblendvps xmm1, xmm2, xmm3, xmm4", "vblendvps xmm1, xmm2, xmm3, xmm4", "x_rrrr"),
+        FormCase("vblendvps", "AVX", 64, "vblendvps ymm1, ymm2, [rdi + 0x20], ymm15", "vblendvps ymm1, ymm2, ymmword ptr [rdi + 0x20], ymm15", "y_rrmr"),
+        FormCase("vblendvpd", "AVX", 64, "vblendvpd xmm8, xmm9, xmm10, xmm11", "vblendvpd xmm8, xmm9, xmm10, xmm11", "x_rrrr_hi"),
+        FormCase("vblendvpd", "AVX", 64, "vblendvpd ymm1, ymm2, ymm3, ymm4", "vblendvpd ymm1, ymm2, ymm3, ymm4", "y_rrrr"),
+        FormCase("vpblendvb", "AVX", 64, "vpblendvb xmm1, xmm2, xmm3, xmm4", "vpblendvb xmm1, xmm2, xmm3, xmm4", "x_rrrr"),
+        FormCase("vpblendvb", "AVX2", 64, "vpblendvb ymm1, ymm2, [r12 + 0x20], ymm12", "vpblendvb ymm1, ymm2, ymmword ptr [r12 + 0x20], ymm12", "y_rrmr"),
+        FormCase("vblendvps", "AVX", 32, "vblendvps ymm1, ymm2, ymm3, ymm4", "vblendvps ymm1, ymm2, ymm3, ymm4", "m32_y"),
+        # F16C vcvtps2ph
+        FormCase("vcvtps2ph", "F16C", 64, "vcvtps2ph xmm0, xmm1, 3", "vcvtps2ph xmm0, xmm1, 3", "xx"),
+        FormCase("vcvtps2ph", "F16C", 64, "vcvtps2ph xmm0, ymm1, 3", "vcvtps2ph xmm0, ymm1, 3", "xy"),
+        FormCase("vcvtps2ph", "F16C", 64, "vcvtps2ph qword [rdi + 8], xmm2, 0", "vcvtps2ph qword ptr [rdi + 8], xmm2, 0", "m64x"),
+        FormCase("vcvtps2ph", "F16C", 64, "vcvtps2ph xmmword [r8 + 0x10], ymm9, 4", "vcvtps2ph xmmword ptr [r8 + 0x10], ymm9, 4", "m128y"),
+        # PCLMULQDQ pseudo-mnemonics
+        FormCase("pclmullqlqdq", "PCLMUL", 64, "pclmullqlqdq xmm0, xmm1", "pclmullqlqdq xmm0, xmm1", "sse_rr"),
+        FormCase("pclmulhqlqdq", "PCLMUL", 64, "pclmulhqlqdq xmm0, [rdi]", "pclmulhqlqdq xmm0, xmmword ptr [rdi]", "sse_rm"),
+        FormCase("pclmullqhqdq", "PCLMUL", 64, "pclmullqhqdq xmm8, xmm9", "pclmullqhqdq xmm8, xmm9", "sse_rr_hi"),
+        FormCase("pclmulhqhqdq", "PCLMUL", 64, "pclmulhqhqdq xmm0, xmm1", "pclmulhqhqdq xmm0, xmm1", "sse_rr"),
+        FormCase("vpclmullqlqdq", "PCLMUL", 64, "vpclmullqlqdq xmm0, xmm1, xmm2", "vpclmullqlqdq xmm0, xmm1, xmm2", "vex_rrr"),
+        FormCase("vpclmulhqhqdq", "PCLMUL", 64, "vpclmulhqhqdq xmm8, xmm9, [rdi]", "vpclmulhqhqdq xmm8, xmm9, xmmword ptr [rdi]", "vex_rrm"),
+        # AVX/AVX2 masked moves
+        FormCase("vmaskmovps", "AVX", 64, "vmaskmovps xmm0, xmm1, [rdi + 0x10]", "vmaskmovps xmm0, xmm1, xmmword ptr [rdi + 0x10]", "ld128"),
+        FormCase("vmaskmovps", "AVX", 64, "vmaskmovps [rdi + 0x20], ymm1, ymm2", "vmaskmovps ymmword ptr [rdi + 0x20], ymm1, ymm2", "st256"),
+        FormCase("vmaskmovpd", "AVX", 64, "vmaskmovpd ymm8, ymm9, [r8 + 0x20]", "vmaskmovpd ymm8, ymm9, ymmword ptr [r8 + 0x20]", "ld256_hi"),
+        FormCase("vmaskmovpd", "AVX", 64, "vmaskmovpd [rdi], xmm1, xmm2", "vmaskmovpd xmmword ptr [rdi], xmm1, xmm2", "st128"),
+        FormCase("vpmaskmovd", "AVX2", 64, "vpmaskmovd ymm0, ymm1, [rdi]", "vpmaskmovd ymm0, ymm1, ymmword ptr [rdi]", "ld256"),
+        FormCase("vpmaskmovd", "AVX2", 64, "vpmaskmovd [rdi], xmm1, xmm2", "vpmaskmovd xmmword ptr [rdi], xmm1, xmm2", "st128"),
+        FormCase("vpmaskmovq", "AVX2", 64, "vpmaskmovq xmm0, xmm1, [rdi]", "vpmaskmovq xmm0, xmm1, xmmword ptr [rdi]", "ld128"),
+        FormCase("vpmaskmovq", "AVX2", 64, "vpmaskmovq [r12 + 0x20], ymm9, ymm10", "vpmaskmovq ymmword ptr [r12 + 0x20], ymm9, ymm10", "st256_hi"),
+        # clflush & movnti
+        FormCase("clflush", "SSE2", 64, "clflush [rdi + 0x40]", "clflush byte ptr [rdi + 0x40]", "m64"),
+        FormCase("clflush", "SSE2", 32, "clflush [eax + 0x40]", "clflush byte ptr [eax + 0x40]", "m32"),
+        FormCase("movnti", "SSE2", 64, "movnti [rdi + 4], eax", "movnti dword ptr [rdi + 4], eax", "m32_r32"),
+        FormCase("movnti", "SSE2", 64, "movnti [r12 + 8], r15", "movnti qword ptr [r12 + 8], r15", "m64_r64"),
+        FormCase("movnti", "SSE2", 32, "movnti [eax + 4], ecx", "movnti dword ptr [eax + 4], ecx", "m32_r32_32"),
+    ])
+
+    # MMX comprehensive suite (64/32/16-bit)
+    mmx_alu = [
+        "paddb", "paddw", "paddd", "paddq", "psubb", "psubw", "psubd", "psubq",
+        "paddsb", "paddsw", "paddusb", "paddusw", "psubsb", "psubsw", "psubusb", "psubusw",
+        "pavgb", "pavgw", "pmullw", "pmulhw", "pmulhuw", "pmuludq", "pmaddwd",
+        "pmulhrsw", "pmaddubsw", "phaddw", "phaddd", "phaddsw", "phsubw", "phsubd", "phsubsw",
+        "psignb", "psignw", "psignd", "pabsb", "pabsw", "pabsd", "pshufb",
+        "pand", "pandn", "por", "pxor", "pcmpeqb", "pcmpeqw", "pcmpeqd",
+        "pcmpgtb", "pcmpgtw", "pcmpgtd", "pminub", "pmaxub", "pminsw", "pmaxsw",
+        "punpcklbw", "punpcklwd", "punpckldq", "punpckhbw", "punpckhwd", "punpckhdq",
+        "packsswb", "packuswb", "packssdw", "psadbw",
+    ]
+    for mn in mmx_alu:
+        cases.append(FormCase(mn, "MMX", 64, f"{mn} mm0, mm1", f"{mn} mm0, mm1", "mm_rr"))
+        if mn in ("punpcklbw", "punpcklwd", "punpckldq"):
+            cases.append(FormCase(mn, "MMX", 64, f"{mn} mm2, dword [rdi + 8]", f"{mn} mm2, dword ptr [rdi + 8]", "mm_rm"))
+        else:
+            cases.append(FormCase(mn, "MMX", 64, f"{mn} mm2, qword [rdi + 8]", f"{mn} mm2, qword ptr [rdi + 8]", "mm_rm"))
+    cases.extend([
+        FormCase("emms", "MMX", 64, "emms", "emms", "m64"),
+        FormCase("emms", "MMX", 32, "emms", "emms", "m32"),
+        FormCase("emms", "MMX", 16, "emms", "emms", "m16"),
+        FormCase("palignr", "MMX", 64, "palignr mm0, mm1, 4", "palignr mm0, mm1, 4", "mm_rri"),
+        FormCase("palignr", "MMX", 64, "palignr mm2, qword [rdi + 8], 2", "palignr mm2, qword ptr [rdi + 8], 2", "mm_rmi"),
+        FormCase("pshufw", "MMX", 64, "pshufw mm0, mm1, 0x1b", "pshufw mm0, mm1, 0x1b", "mm_rri"),
+        FormCase("pshufw", "MMX", 64, "pshufw mm2, qword [rdi + 8], 0xe4", "pshufw mm2, qword ptr [rdi + 8], 0xe4", "mm_rmi"),
+        FormCase("movntq", "MMX", 64, "movntq qword [rdi + 8], mm3", "movntq qword ptr [rdi + 8], mm3", "m64_mm"),
+        FormCase("maskmovq", "MMX", 64, "maskmovq mm0, mm1", "maskmovq mm0, mm1", "mm_mm"),
+        FormCase("movd", "MMX", 64, "movd mm0, eax", "movd mm0, eax", "mm_r32"),
+        FormCase("movd", "MMX", 64, "movd eax, mm0", "movd eax, mm0", "r32_mm"),
+        FormCase("movd", "MMX", 64, "movd mm1, dword [rdi + 4]", "movd mm1, dword ptr [rdi + 4]", "mm_m32"),
+        FormCase("movd", "MMX", 64, "movd dword [rdi + 4], mm1", "movd dword ptr [rdi + 4], mm1", "m32_mm"),
+        FormCase("movq", "MMX", 64, "movq mm0, mm1", "movq mm0, mm1", "mm_mm"),
+        FormCase("movq", "MMX", 64, "movq mm0, rax", "movq mm0, rax", "mm_r64"),
+        FormCase("movq", "MMX", 64, "movq rax, mm0", "movq rax, mm0", "r64_mm"),
+        FormCase("movq", "MMX", 64, "movq mm2, qword [rdi + 8]", "movq mm2, qword ptr [rdi + 8]", "mm_m64"),
+        FormCase("movq", "MMX", 64, "movq qword [rdi + 8], mm2", "movq qword ptr [rdi + 8], mm2", "m64_mm"),
+        FormCase("movq", "MMX", 32, "movq mm0, qword [eax + 8]", "movq mm0, qword ptr [eax + 8]", "m32_mm_m64"),
+        FormCase("movq2dq", "MMX", 64, "movq2dq xmm0, mm1", "movq2dq xmm0, mm1", "x_mm"),
+        FormCase("movdq2q", "MMX", 64, "movdq2q mm0, xmm1", "movdq2q mm0, xmm1", "mm_x"),
+        FormCase("pmovmskb", "MMX", 64, "pmovmskb eax, mm0", "pmovmskb eax, mm0", "r32_mm"),
+        FormCase("pextrw", "MMX", 64, "pextrw eax, mm1, 2", "pextrw eax, mm1, 2", "r32_mm_i"),
+        FormCase("pinsrw", "MMX", 64, "pinsrw mm0, eax, 3", "pinsrw mm0, eax, 3", "mm_r32_i"),
+        FormCase("pinsrw", "MMX", 64, "pinsrw mm0, word [rdi + 2], 1", "pinsrw mm0, word ptr [rdi + 2], 1", "mm_m16_i"),
+        FormCase("cvtpi2ps", "MMX", 64, "cvtpi2ps xmm0, mm1", "cvtpi2ps xmm0, mm1", "x_mm"),
+        FormCase("cvtpi2ps", "MMX", 64, "cvtpi2ps xmm0, qword [rdi]", "cvtpi2ps xmm0, qword ptr [rdi]", "x_m64"),
+        FormCase("cvtpi2pd", "MMX", 64, "cvtpi2pd xmm0, mm1", "cvtpi2pd xmm0, mm1", "x_mm"),
+        FormCase("cvttps2pi", "MMX", 64, "cvttps2pi mm0, xmm1", "cvttps2pi mm0, xmm1", "mm_x"),
+        FormCase("cvtps2pi", "MMX", 64, "cvtps2pi mm0, qword [rdi]", "cvtps2pi mm0, qword ptr [rdi]", "mm_m64"),
+        FormCase("cvttpd2pi", "MMX", 64, "cvttpd2pi mm0, xmm1", "cvttpd2pi mm0, xmm1", "mm_x"),
+        FormCase("cvtpd2pi", "MMX", 64, "cvtpd2pi mm0, xmmword [rdi]", "cvtpd2pi mm0, xmmword ptr [rdi]", "mm_m128"),
+    ])
+    for mn in ("psllw", "pslld", "psllq", "psrlw", "psrld", "psrlq", "psraw", "psrad"):
+        cases.append(FormCase(mn, "MMX", 64, f"{mn} mm0, 5", f"{mn} mm0, 5", "mm_imm"))
+        cases.append(FormCase(mn, "MMX", 64, f"{mn} mm0, mm1", f"{mn} mm0, mm1", "mm_mm"))
+        cases.append(FormCase(mn, "MMX", 64, f"{mn} mm2, qword [rdi]", f"{mn} mm2, qword ptr [rdi]", "mm_m64"))
+
+    # x87 FPU comprehensive suite (64-, 32-, and 16-bit modes)
+    x87_0op = [
+        "fnop", "fchs", "fabs", "ftst", "fxam",
+        "fld1", "fldl2t", "fldl2e", "fldpi", "fldlg2", "fldln2", "fldz",
+        "f2xm1", "fyl2x", "fptan", "fpatan", "fxtract", "fprem1", "fdecstp", "fincstp",
+        "fprem", "fyl2xp1", "fsqrt", "fsincos", "frndint", "fscale", "fsin", "fcos",
+        "fcompp", "fucompp", "fnclex", "fninit",
+    ]
+    for mn in x87_0op:
+        cases.append(FormCase(mn, "x87", 64, mn, mn, "x87_64"))
+        cases.append(FormCase(mn, "x87", 32, mn, mn, "x87_32"))
+        cases.append(FormCase(mn, "x87", 16, mn, mn, "x87_16"))
+    # Wait-prefixed (finit/fclex/fstcw/fstsw/fstenv/fsave) - note llvm-mc emits 2 lines (`wait` + `fn*`),
+    # so test their encodings in all 3 modes (separate from 1-to-1 disasm stream or tested with fn* + wait).
+    for bits, mem_ky, mem_or in [
+        (64, "[rdi + 0x10]", "[rdi + 0x10]"),
+        (32, "[eax + 0x10]", "[eax + 0x10]"),
+        (16, "[bx + si + 0x10]", "[bx + si + 0x10]"),
+    ]:
+        # Memory load/store/arith/integer/BCD/control
+        for mn, sz in [
+            ("fld", 4), ("fld", 8), ("fld", 10),
+            ("fst", 4), ("fst", 8),
+            ("fstp", 4), ("fstp", 8), ("fstp", 10),
+            ("fbld", 10), ("fbstp", 10),
+            ("fild", 2), ("fild", 4), ("fild", 8),
+            ("fist", 2), ("fist", 4),
+            ("fistp", 2), ("fistp", 4), ("fistp", 8),
+            ("fisttp", 2), ("fisttp", 4), ("fisttp", 8),
+            ("fadd", 4), ("fadd", 8), ("fmul", 4), ("fmul", 8),
+            ("fcom", 4), ("fcom", 8), ("fcomp", 4), ("fcomp", 8),
+            ("fsub", 4), ("fsub", 8), ("fsubr", 4), ("fsubr", 8),
+            ("fdiv", 4), ("fdiv", 8), ("fdivr", 4), ("fdivr", 8),
+            ("fiadd", 2), ("fiadd", 4), ("fimul", 2), ("fimul", 4),
+            ("ficom", 2), ("ficom", 4), ("ficomp", 2), ("ficomp", 4),
+            ("fisub", 2), ("fisub", 4), ("fisubr", 2), ("fisubr", 4),
+            ("fidiv", 2), ("fidiv", 4), ("fidivr", 2), ("fidivr", 4),
+            ("fldcw", 2), ("fnstcw", 2), ("fnstsw", 2),
+        ]:
+            k_kw = {2: "word", 4: "dword", 8: "qword", 10: "tword"}[sz]
+            o_kw = {2: "word ptr", 4: "dword ptr", 8: "qword ptr", 10: "tbyte ptr"}[sz]
+            cases.append(FormCase(mn, "x87", bits, f"{mn} {k_kw} {mem_ky}", f"{mn} {o_kw} {mem_or}", f"m{bits}_sz{sz}"))
+        for mn in ("fldenv", "fnstenv", "frstor", "fnsave"):
+            cases.append(FormCase(mn, "x87", bits, f"{mn} {mem_ky}", f"{mn} {mem_or}", f"m{bits}_env"))
+        cases.append(FormCase("fnstsw", "x87", bits, "fnstsw ax", "fnstsw ax", f"m{bits}_ax"))
+        # Register st(i) forms (1-op, 2-op both orders, reversed, pop, fcmovcc, fcomi*)
+        for mn in ("fld", "fst", "fstp", "fxch", "fcom", "fcomp", "fucom", "fucomp", "ffree", "ffreep"):
+            cases.append(FormCase(mn, "x87", bits, f"{mn} st(3)", f"{mn} st(3)", f"m{bits}_st3"))
+        for mn in ("fadd", "fmul", "fsub", "fsubr", "fdiv", "fdivr"):
+            cases.append(FormCase(mn, "x87", bits, f"{mn} st(0), st(2)", f"{mn} st(0), st(2)", f"m{bits}_st0_2"))
+            cases.append(FormCase(mn, "x87", bits, f"{mn} st(2), st(0)", f"{mn} st(2), st(0)", f"m{bits}_st2_0"))
+        for mn in ("faddp", "fmulp", "fsubp", "fsubrp", "fdivp", "fdivrp"):
+            cases.append(FormCase(mn, "x87", bits, f"{mn} st(2), st(0)", f"{mn} st(2), st(0)", f"m{bits}_pop2"))
+        for mn in ("fcomi", "fcomip", "fucomi", "fucomip",
+                   "fcmovb", "fcmove", "fcmovbe", "fcmovu",
+                   "fcmovnb", "fcmovne", "fcmovnbe", "fcmovnu"):
+            cases.append(FormCase(mn, "x87", bits, f"{mn} st(0), st(5)", f"{mn} st(0), st(5)", f"m{bits}_st0_5"))
+        cases.append(FormCase("wait", "x87", bits, "wait", "wait", f"m{bits}_wait"))
 
     # 2. Packed integer shifts
     for mn, imm_only in SHIFT_SPECS:
@@ -781,6 +956,31 @@ def generate_negative_cases() -> List[NegCase]:
         NegCase("vsha256msg1", 64, "vsha256msg1 xmm0, xmm1", "VEX on SHA-NI"),
         NegCase("psllvd", 64, "psllvd xmm0, xmm1", "non-VEX on AVX2-only vpsllvd"),
         NegCase("pblendd", 64, "pblendd xmm0, xmm1, 1", "non-VEX on AVX2-only vpblendd"),
+        # x87 invalid forms
+        NegCase("fld", 64, "fld [rdi]", "ambiguous size on x87 fld"),
+        NegCase("fld", 64, "fld word [rdi]", "word size illegal on x87 fld"),
+        NegCase("fst", 64, "fst tword [rdi]", "tword illegal on x87 fst (only fstp)"),
+        NegCase("fadd", 64, "fadd st(1), st(2)", "neither operand st(0) on x87 fadd"),
+        NegCase("faddp", 64, "faddp st(0), st(2)", "wrong operand order on x87 faddp"),
+        NegCase("fnstsw", 64, "fnstsw bx", "only ax allowed on fnstsw reg"),
+        NegCase("fcmovb", 64, "fcmovb st(2), st(0)", "dst must be st(0) on fcmovb"),
+        # MMX invalid forms
+        NegCase("pslldq", 64, "pslldq mm0, 1", "pslldq has no MMX form"),
+        NegCase("vaddps", 64, "vaddps mm0, mm1, mm2", "MMX with VEX"),
+        NegCase("pshufw", 64, "pshufw xmm0, xmm1, 1", "xmm on MMX-only pshufw"),
+        NegCase("movq2dq", 64, "movq2dq mm0, xmm1", "wrong reg order on movq2dq"),
+        NegCase("movdq2q", 64, "movdq2q xmm0, mm1", "wrong reg order on movdq2q"),
+        # Variable blends / F16C invalid forms
+        NegCase("blendvps", 64, "blendvps xmm1, xmm2, xmm3", "legacy blendvps 3rd op must be xmm0"),
+        NegCase("vblendvps", 64, "vblendvps ymm0, ymm1, ymm2, xmm3", "mismatched mask size on vblendvps"),
+        NegCase("vblendvps", 32, "vblendvps xmm0, xmm1, xmm2, xmm8", "xmm8 mask in 32-bit mode"),
+        NegCase("cvtph2ps", 64, "cvtph2ps xmm0, xmm1", "non-VEX on F16C vcvtph2ps"),
+        # Invalid EVEX / AVX-512 subset forms
+        NegCase("vmovups", 64, "vmovups zmm0, dword [rdi]", "dword size on 512-bit zmm load"),
+        NegCase("vmovdqu64", 64, "vmovdqu64 xmmword [rdi], zmm0", "xmmword size on 512-bit zmm store"),
+        NegCase("vmovups", 32, "vmovups zmm0, zmm1", "EVEX zmm in 32-bit mode"),
+        NegCase("kmovw", 64, "kmovw k1, rax", "r64 on kmovw"),
+        NegCase("kmovq", 32, "kmovq k1, rax", "kmovq in 32-bit mode"),
     ]
 
 
@@ -1005,6 +1205,61 @@ def test_riprel_cases() -> Tuple[int, List[str]]:
         return (len(insns) if not errs else 0), errs
 
 
+def test_x87_wait_prefixed() -> Tuple[int, List[str]]:
+    """Test wait-prefixed x87 instructions (finit/fclex/fstcw/fstsw/fstenv/fsave/fwait) in 16/32/64-bit."""
+    errs: List[str] = []
+    total = 0
+    base_dir = "/tmp/opencode" if os.path.isdir("/tmp/opencode") else None
+    for bits, mem_ky, mem_gas, as_hdr, as_flag in [
+        (64, "[rdi + 0x10]", "[rdi + 0x10]", ".intel_syntax noprefix\n.text\n", "--64"),
+        (32, "[eax + 0x10]", "[eax + 0x10]", ".intel_syntax noprefix\n.code32\n.text\n", "--32"),
+        (16, "[bx + si + 0x10]", "[bx + si + 0x10]", ".intel_syntax noprefix\n.code16\n.text\n", "--32"),
+    ]:
+        ky_insns = [
+            "fwait", "finit", "fclex",
+            f"fstcw word {mem_ky}", f"fstsw word {mem_ky}", "fstsw ax",
+            f"fstenv {mem_ky}", f"fsave {mem_ky}",
+        ]
+        gas_insns = [
+            "fwait", "finit", "fclex",
+            f"fstcw word ptr {mem_gas}", f"fstsw word ptr {mem_gas}", "fstsw ax",
+            f"fstenv {mem_gas}", f"fsave {mem_gas}",
+        ]
+        with tempfile.TemporaryDirectory(dir=base_dir) as d:
+            k_asm = os.path.join(d, "x87w.asm")
+            k_bin = os.path.join(d, "x87w.bin")
+            k_dis = os.path.join(d, "x87w_dis.asm")
+            k_rt = os.path.join(d, "x87w_rt.bin")
+            with open(k_asm, "w") as f:
+                f.write(f"bits {bits}\n" + "\n".join(ky_insns) + "\n")
+            p = subprocess.run([KYOGRE, "as", "--arch", "x86", k_asm, "-o", k_bin], text=True, capture_output=True)
+            if p.returncode != 0:
+                errs.append(f"[bits={bits}] x87 wait-prefixed kyogre asm failed: {p.stderr.strip()}")
+                continue
+            g_s = os.path.join(d, "x87w.s")
+            g_o = os.path.join(d, "x87w.o")
+            g_bin = os.path.join(d, "x87w_gas.bin")
+            with open(g_s, "w") as f:
+                f.write(as_hdr + "\n".join(gas_insns) + "\n")
+            p2 = subprocess.run(["as", as_flag, g_s, "-o", g_o], text=True, capture_output=True)
+            if p2.returncode != 0:
+                errs.append(f"[bits={bits}] x87 wait-prefixed gas failed: {p2.stderr.strip()}")
+                continue
+            subprocess.run(["objcopy", "-O", "binary", "-j", ".text", g_o, g_bin], check=True)
+            kb = open(k_bin, "rb").read()
+            gb = open(g_bin, "rb").read()
+            if kb != gb:
+                errs.append(f"[bits={bits}] x87 wait-prefixed mismatch: ky={kb.hex(' ')} vs gas={gb.hex(' ')}")
+                continue
+            subprocess.run([KYOGRE, "dis", "--arch", "x86", "--bits", str(bits), "--source", k_bin, "-o", k_dis], check=True)
+            p3 = subprocess.run([KYOGRE, "as", "--arch", "x86", k_dis, "-o", k_rt], text=True, capture_output=True)
+            if p3.returncode != 0 or open(k_rt, "rb").read() != kb:
+                errs.append(f"[bits={bits}] x87 wait-prefixed round-trip mismatch: {p3.stderr.strip()}")
+                continue
+            total += len(ky_insns)
+    return total, errs
+
+
 def check_negative_cases(negs: List[NegCase]) -> Tuple[int, List[Tuple[NegCase, str]]]:
     base_dir = "/tmp/opencode" if os.path.isdir("/tmp/opencode") else None
     passed = 0
@@ -1046,9 +1301,10 @@ def main() -> int:
     for i, c in enumerate(cases):
         by_bits[c.bits].append((i, c))
 
-    enc_pass = enc_fail = dis_pass = dis_fail = rt_pass = rt_fail = oracle_disagree = 0
+    enc_pass = enc_fail = dis_pass = dis_fail = txt_pass = txt_fail = rt_pass = rt_fail = oracle_disagree = 0
     enc_failures: List[str] = []
     dis_failures: List[str] = []
+    txt_failures: List[str] = []
     rt_failures: List[str] = []
     oracle_diffs: List[str] = []
 
@@ -1093,9 +1349,11 @@ def main() -> int:
                 enc_pass += 1
 
         dis_map, rt_bytes, rt_errs = run_kyogre_dis_and_rt(bits, dis_chunks)
-        for local_i, lb in dis_chunks:
+        oracle_dis_list = run_llvm_mc_disasm_batch(bits, [b for _, b in dis_chunks])
+        for chunk_k, (local_i, lb) in enumerate(dis_chunks):
             _, c = group[local_i]
             d = dis_map.get(local_i, "")
+            od = oracle_dis_list[chunk_k] or ""
             if not d or d.startswith("byte ") or d.startswith("db "):
                 dis_fail += 1
                 dis_failures.append(
@@ -1103,6 +1361,15 @@ def main() -> int:
                 )
             else:
                 dis_pass += 1
+                nd = normalize_disasm(d, bits=bits)
+                nod = normalize_disasm(od, bits=bits)
+                if nd != nod:
+                    txt_fail += 1
+                    txt_failures.append(
+                        f"[bits={bits}] TXT-DIFF {c.mnemonic} ({c.tag}): ky=`{d}` (norm=`{nd}`) vs oracle=`{od}` (norm=`{nod}`)"
+                    )
+                else:
+                    txt_pass += 1
             rb = rt_bytes.get(local_i)
             if rb is None:
                 rt_fail += 1
@@ -1124,20 +1391,43 @@ def main() -> int:
     else:
         enc_pass += rip_pass
         dis_pass += rip_pass
+        txt_pass += rip_pass
         rt_pass += rip_pass
+
+    x87w_pass, x87w_errs = test_x87_wait_prefixed()
+    if x87w_errs:
+        enc_fail += len(x87w_errs)
+        enc_failures.extend(x87w_errs)
+    else:
+        enc_pass += x87w_pass
+        dis_pass += x87w_pass
+        txt_pass += x87w_pass
+        rt_pass += x87w_pass
 
     neg_pass, neg_failures = check_negative_cases(negs)
     neg_fail = len(neg_failures)
 
-    total_pos = len(cases) + rip_pass
+    sweep_counts, sweep_failures = run_decode_sweep(full=args.full)
+    sweep_fail = sweep_counts["mismatch"] + sweep_counts["missing"]
+
+    total_pos = len(cases) + rip_pass + x87w_pass
     print(f"=== Kyogre x86 FP/SIMD ISA Audit ({'FULL' if args.full else 'DEFAULT'}) ===")
     print(f"Positive forms tested : {total_pos}")
     print(f"  Encoding parity     : {enc_pass} pass, {enc_fail} fail")
     print(f"  Disassembly decode  : {dis_pass} pass, {dis_fail} fail")
+    print(f"  Disasm text parity  : {txt_pass} pass, {txt_fail} fail")
     print(f"  Round-trip parity   : {rt_pass} pass, {rt_fail} fail")
     print(f"  Oracle disagreements: {oracle_disagree}")
     print(f"Negative forms tested : {len(negs)}")
     print(f"  Rejected correctly  : {neg_pass} pass, {neg_fail} fail")
+    print(f"Decode sweep probes   : {sweep_counts['probes']}")
+    print(f"  Matched oracle      : {sweep_counts['matched']}")
+    print(f"  Oracle-invalid      : {sweep_counts['oracle_invalid']}")
+    print(f"  GP (lane 1)         : {sweep_counts['gp_lane1']}")
+    print(f"  Deferred extensions : {sweep_counts['deferred']}")
+    print(f"  Redundant legacy pfx: {sweep_counts['redundant_pfx']}")
+    print(f"  Mismatch/Overdecode : {sweep_counts['mismatch']}")
+    print(f"  MISSING (in scope)  : {sweep_counts['missing']}")
 
     limit = None if args.verbose else args.max_show
     def show(title: str, items: List[str]) -> None:
@@ -1152,13 +1442,15 @@ def main() -> int:
     show("Oracle Disagreements", oracle_diffs)
     show("Encoding Failures", enc_failures)
     show("Disassembly Failures", dis_failures)
+    show("Disassembly Text Parity Failures", txt_failures)
     show("Round-Trip Failures", rt_failures)
     show("Negative Rejection Failures", [
         f"[bits={nc.bits}] NEG-ACCEPTED {nc.mnemonic} ({nc.reason}): `{nc.ky_asm}` -> {msg}"
         for nc, msg in neg_failures
     ])
+    show("Decode Sweep Failures", sweep_failures)
 
-    total_fail = enc_fail + dis_fail + rt_fail + neg_fail
+    total_fail = enc_fail + dis_fail + txt_fail + rt_fail + neg_fail + sweep_fail
     return 0 if total_fail == 0 else 1
 
 

@@ -226,6 +226,16 @@ decode_modrm_str:
 .nb:
     cmp x4, 3
     b.ne .is_mem
+    tbz x21, 2, .chk_xmm_rm
+    // MMX reg mm0..mm7 (ignore REX.B)
+    and x6, x6, 7
+    str x6, [sp, -16]!
+    adr x0, t_s_mm
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_dec
+    b .ok
+.chk_xmm_rm:
     tbz x21, 1, .reg_gp
     mov w0, 'x'
     mov w1, 'y'
@@ -263,6 +273,9 @@ decode_modrm_str:
     b.eq .emit_szp
     adr x0, t_sz_y
     cmp x20, 32
+    b.eq .emit_szp
+    adr x0, t_sz_t
+    cmp x20, 10
     b.eq .emit_szp
     adr x0, t_sz_q
 .emit_szp:
@@ -931,13 +944,18 @@ disasm_one:
 
     // ---- VEX instructions ----
     tbz x24, 24, .not_vex_op
-    // Check VEX kmovw/kmovq: map=1, L=0, op in 0x90..0x93
+    cmp x20, 16
+    b.eq .unk                   // VEX is #UD in 16-bit mode
+    // Check VEX kmovw/kmovq: map=1, L=0, vvvv=0, op in 0x90..0x93
     lsr x4, x24, 28
     and x4, x4, 31              // map
     cmp x4, 1
     b.ne .vex_simd
     tst x24, 1 << 36            // L must be 0
     b.ne .vex_simd
+    lsr x4, x24, 40
+    and x4, x4, 15
+    cbnz x4, .vex_simd          // vvvv must be 0
     cmp x21, 0x90
     b.lt .vex_simd
     cmp x21, 0x93
@@ -2708,6 +2726,20 @@ disasm_one:
     bl sys.out_hex
     b .ok
 .not_sh:
+    // x87 FPU: 9B (fwait / wait-prefixed x87) and D8..DF
+    cmp x21, 0x9b
+    b.eq .do_x87
+    cmp x21, 0xd8
+    b.lt .not_x87
+    cmp x21, 0xdf
+    b.gt .not_x87
+.do_x87:
+    mov x0, sp
+    mov x1, x21
+    bl x86_x87.disasm_x87
+    cbnz x0, .ok
+    b .unk
+.not_x87:
     // mov r/m, imm C6/C7
     cmp x21, 0xc6
     b.eq .do_c6
@@ -3343,6 +3375,7 @@ t_sz_d:        byte "dword ",0
 t_sz_q:        byte "qword ",0
 t_sz_o:        byte "oword ",0
 t_sz_y:        byte "yword ",0
+t_sz_t:        byte "tword ",0
 
 t_r_al: byte "al",0
 t_r_cl: byte "cl",0

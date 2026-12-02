@@ -1,47 +1,78 @@
 # x86 Floating-Point & SIMD ISA Coverage Ledger
-Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLVM 23) and GNU `as`/`objdump` (Binutils 2.47).
+Generated from `tools/isa_audit/x86_simd.py` + `tools/isa_audit/x86_simd_norm.py` and verified against `llvm-mc`/`llvm-objdump` (LLVM 23) and GNU `as`/`objdump` (Binutils 2.47).
 
 ## Summary
-- **Positive forms (default `make test-isa-x86-simd`)**: 3,237 pass / 0 fail (~0.9s)
-- **Positive forms (`--full`)**: 7,409 pass / 0 fail (~2.9s)
-- **Negative rejection forms**: 71 rejected correctly / 0 silent mis-encodings
-- **Unique mnemonics audited**: 595 across SSE, SSE2, SSE3, SSSE3, SSE4.1, SSE4.2, AVX, AVX2, FMA3, SHA-NI, XSAVE, and AVX-512 subset
+- **Positive forms (default `make test-isa-x86-simd`)**: 3,976 pass / 0 fail (~1.6s)
+  - Encoding parity: 3,976 / 3,976
+  - Disassembly decode: 3,976 / 3,976
+  - Disassembly text parity (normalized vs oracle): 3,976 / 3,976
+  - Byte-identical round-trip: 3,976 / 3,976
+- **Positive forms (`--full`)**: 8,264 pass / 0 fail (~4.1s)
+- **Negative rejection forms**: 92 rejected correctly / 0 silent mis-encodings
+- **Opcode-space decode sweep (default)**: 9,132 probes across 16/32/64-bit modes — 3,384 matched oracle, 4,910 oracle-invalid, 437 GP (lane 1), 79 deferred extensions, 322 redundant legacy prefixes, **0 mismatch/overdecode, 0 missing**
+- **Opcode-space decode sweep (`--full`)**: 20,638 probes across 16/32/64-bit modes — 5,757 matched oracle, 12,266 oracle-invalid, 1,621 GP (lane 1), 339 deferred extensions, 655 redundant legacy prefixes, **0 mismatch/overdecode, 0 missing**
+- **Unique mnemonics audited**: 735 across x87, MMX, SSE, SSE2, SSE3, SSSE3, SSE4.1, SSE4.2, AVX, AVX2, FMA3, F16C, AES-NI, PCLMULQDQ, SHA-NI, XSAVE, and AVX-512 subset
 - **Oracle disagreements (`llvm-mc` vs GNU `as`)**: 0
 
+## Disassembly Text Normalization Rules (`tools/isa_audit/x86_simd_norm.py:normalize_disasm`)
+Only syntactic formatting differences are normalized; every unnormalized difference fails the suite:
+1. Lowercase and single-space collapsing; strip `#` / `;` comments.
+2. Strip `ptr` and memory size keywords (`byte`/`word`/`dword`/`qword`/`tbyte`/`tword`/`oword`/`xmmword`/`yword`/`ymmword`/`zword`/`zmmword`) — required size keywords are independently enforced by byte-identical round-trip assembly.
+3. Normalize hex vs decimal immediates/displacements (`0x10` == `16`), bare negative absolute addresses modulo `2^bits`, and GNU `objdump` 16-bit `ds:0xXXXX` == `[0xXXXX]`.
+4. Normalize SIB scale order (`4*rax` == `rax*4`), elide `*1`, `+0`, and GNU/LLVM no-index pseudo-register `eiz`/`riz`.
+5. Normalize RIP-relative `[rip +/- disp] # 0xTARGET` (LLVM) to `[rel TARGET]` (Kyogre NASM-style effective target).
+6. Normalize `fwait` == `wait`, LLVM aliases `fcompi`/`fucompi` == Intel SDM `fcomip`/`fucomip`, x87 `st` == `st(0)` == `st0`, and implicit 0/1-op x87 `st(1)`/`st(0)` forms.
+7. Canonicalize oracle pseudo-mnemonics `[v]cmp<pred>{ps,pd,ss,sd}` -> `[v]cmp* ..., imm8` and `[v]pclmul{l,h}q{l,h}qdq` -> `[v]pclmulqdq ..., imm8`.
+8. Normalize implicit `xmm0` on legacy SSE4.1 `blendvps`/`blendvpd`/`pblendvb` and SHA-NI `sha256rnds2`.
+
 ## Oracle & Architectural Adjudications
-- **`0x67` address-size override vs mandatory SSE prefix (`66`/`F2`/`F3`)**: Both `llvm-mc` and GNU `as` emit `0x67` *before* `66`/`F2`/`F3` (e.g. `67 66 0f fe 57 10` for `paddd xmm2, [edi+0x10]`). Fixed `build_cand` in `src/x86_enc.asm` to match.
-- **`movq` / `vmovq` memory forms**: Canonical encoding per Intel SDM, `llvm-mc`, and GNU `as` is `F3 0F 7E` / `C5 FA 7E` (load) and `66 0F D6` / `C5 F9 D6` (store), which also works in 32-bit mode without REX.W. Fixed encoder & disassembler.
-- **`pextrw` / `vpextrw` register destination**: Canonical SSE2/AVX encoding is `66 0F C5 /r ib` / `C5 F9 C5 /r ib` (5 bytes) rather than SSE4.1 `66 0F 3A 15 /r ib` (6 bytes, used for memory destination). Fixed encoder & disassembler.
-- **RIP-relative addressing**: Kyogre uses NASM-style `[rel target]` (tested against GNU `as` `[rip + target]`). Raw `[rip + disp]` is a shared GP/SIMD addressing issue in `src/x86_enc.asm:resolve_mem` noted for lane 1.
+- **`0x67` before `0x66`/`F2`/`F3`**: Both `llvm-mc` and GNU `as` emit `0x67` before mandatory SSE prefixes; `src/x86_enc.asm:build_cand` matches.
+- **16-bit `66 0F` SSE2 disassembly**: `llvm-objdump` with `elf32-i386` + `--triple=i386-unknown-unknown-code16` mis-decodes `66 0F FE C1` as MMX `paddd mm0, mm1` instead of SSE2 `paddd xmm0, xmm1`. Per Intel SDM Vol. 2 and GNU `objdump -m i8086`, `66` selects XMM SSE2 in 16-bit mode too; GNU `objdump -m i8086` is used as the 16-bit disassembly oracle.
+- **LLVM `fcompi`/`fucompi` vs Intel SDM `fcomip`/`fucomip`**: Kyogre emits Intel SDM canonical `fcomip`/`fucomip`.
+- **Redundant legacy `66`/`F2`/`F3` prefixes**: On legacy opcodes that do not take a mandatory prefix, Kyogre strictly emits `byte 0x66/f2/f3` rather than silently discarding redundant prefixes.
 
 ## Deferred Extensions (Not Advertised by Kyogre)
-| Extension | Mnemonics / Scope | Status | Reason |
+| Extension | Scope | Status | Reason |
 | --- | --- | --- | --- |
-| x87 FPU | `fld`/`fst`/`fadd`/`fmul`/env/state (`st(0..7)`, `m16int`..`m80bcd`) | deferred | Not advertised in README and no x87 register/encoder infrastructure exists |
-| MMX | `mm0..mm7`, `emms`, legacy 64-bit packed integer ops | deferred | Not advertised in README; legacy MMX registers not implemented |
-| F16C | `vcvtph2ps`, `vcvtps2ph` | deferred | Not advertised in README |
-| AES-NI | `aesenc`, `aesenclast`, `aesdec`, `aesdeclast`, `aesimc`, `aeskeygenassist` | deferred | Not advertised in README |
-| PCLMULQDQ | `pclmulqdq`, `vpclmulqdq` | deferred | Not advertised in README |
-| AVX-512 (full) | Arithmetic/masked/embedded-broadcast EVEX ops | deferred | Only 6 EVEX 512-bit ZMM moves + `kmovw`/`kmovq` are present and audited here |
-| SSE4.1/AVX variable blends | `blendvps`, `blendvpd`, `pblendvb`, `vblendvps`, `vblendvpd`, `vpblendvb` | deferred | Uses imm8[7:4] 4th-register encoding; not yet implemented |
+| AVX-512 (full) | EVEX arithmetic/masked/broadcast/opmask ops beyond existing 6 EVEX ZMM moves + `kmovw`/`kmovq` | deferred | Not advertised; existing EVEX subset + invalid-EVEX rejection is audited and passing |
+| AMD FMA4 / XOP / 3DNow! / SSE4a | `vfmaddps`, `vpermil2ps`, `prefetch` (0F 0D), `extrq`/`insertq` | deferred | Vendor-specific / legacy AMD extensions not advertised |
+| AVX-VNNI / AVX-IFMA / GFNI / AMX / SHA-1 / SM3 / SM4 | `vpdpbusd`, `vpmadd52*`, `gf2p8*`, `tdp*`, `sha1*`, `vsm3*`/`vsm4*` | deferred | Newer / specialized extensions not advertised |
 
 ## Per-Mnemonic Coverage Matrix
 
-### AVX (146 mnemonics)
+### AES (6 mnemonics)
+| Mnemonic | Forms (`--full`) | Modes | Status |
+| --- | ---: | --- | --- |
+| `aesdec` | 19 | 16/32/64 | pass |
+| `aesdeclast` | 19 | 16/32/64 | pass |
+| `aesenc` | 19 | 16/32/64 | pass |
+| `aesenclast` | 19 | 16/32/64 | pass |
+| `aesimc` | 19 | 16/32/64 | pass |
+| `aeskeygenassist` | 19 | 16/32/64 | pass |
+
+### AVX (163 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
 | `vaddpd` | 20 | 32/64 | pass |
 | `vaddps` | 20 | 32/64 | pass |
 | `vaddsd` | 4 | 64 | pass |
 | `vaddss` | 4 | 64 | pass |
-| `vaddsubpd` | 20 | 32/64 | implemented |
-| `vaddsubps` | 20 | 32/64 | implemented |
+| `vaddsubpd` | 20 | 32/64 | pass |
+| `vaddsubps` | 20 | 32/64 | pass |
+| `vaesdec` | 4 | 64 | pass |
+| `vaesdeclast` | 4 | 64 | pass |
+| `vaesenc` | 4 | 64 | pass |
+| `vaesenclast` | 4 | 64 | pass |
+| `vaesimc` | 4 | 64 | pass |
+| `vaeskeygenassist` | 4 | 64 | pass |
 | `vandnpd` | 20 | 32/64 | pass |
 | `vandnps` | 20 | 32/64 | pass |
 | `vandpd` | 20 | 32/64 | pass |
 | `vandps` | 20 | 32/64 | pass |
 | `vblendpd` | 20 | 32/64 | pass |
 | `vblendps` | 20 | 32/64 | pass |
+| `vblendvpd` | 2 | 64 | pass |
+| `vblendvps` | 3 | 32/64 | pass |
 | `vcmppd` | 20 | 32/64 | pass |
 | `vcmpps` | 20 | 32/64 | pass |
 | `vcmpsd` | 4 | 64 | pass |
@@ -50,8 +81,9 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vcomiss` | 4 | 64 | pass |
 | `vcvtdq2pd` | 7 | 64 | pass |
 | `vcvtdq2ps` | 10 | 32/64 | pass |
-| `vcvtpd2dq` | 7 | 64 | fixed |
-| `vcvtpd2ps` | 7 | 64 | fixed |
+| `vcvtpd2dq` | 7 | 64 | pass |
+| `vcvtpd2ps` | 7 | 64 | pass |
+| `vcvtph2ps` | 7 | 64 | pass |
 | `vcvtps2dq` | 10 | 32/64 | pass |
 | `vcvtps2pd` | 7 | 64 | pass |
 | `vcvtsd2si` | 3 | 64 | pass |
@@ -60,7 +92,7 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vcvtsi2ss` | 4 | 64 | pass |
 | `vcvtss2sd` | 4 | 64 | pass |
 | `vcvtss2si` | 3 | 64 | pass |
-| `vcvttpd2dq` | 7 | 64 | fixed |
+| `vcvttpd2dq` | 7 | 64 | pass |
 | `vcvttps2dq` | 10 | 32/64 | pass |
 | `vcvttsd2si` | 3 | 64 | pass |
 | `vcvttss2si` | 3 | 64 | pass |
@@ -72,15 +104,19 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vdpps` | 20 | 32/64 | pass |
 | `vextractf128` | 2 | 64 | pass |
 | `vextracti128` | 2 | 64 | pass |
-| `vextractps` | 2 | 64 | implemented |
+| `vextractps` | 2 | 64 | pass |
 | `vhaddpd` | 20 | 32/64 | pass |
 | `vhaddps` | 20 | 32/64 | pass |
 | `vhsubpd` | 20 | 32/64 | pass |
 | `vhsubps` | 20 | 32/64 | pass |
-| `vinsertf128` | 2 | 64 | implemented |
+| `vinsertf128` | 2 | 64 | pass |
 | `vinserti128` | 2 | 64 | pass |
-| `vinsertps` | 4 | 64 | implemented |
-| `vldmxcsr` | 3 | 32/64 | implemented |
+| `vinsertps` | 4 | 64 | pass |
+| `vlddqu` | 4 | 64 | pass |
+| `vldmxcsr` | 3 | 32/64 | pass |
+| `vmaskmovdqu` | 2 | 64 | pass |
+| `vmaskmovpd` | 2 | 64 | pass |
+| `vmaskmovps` | 2 | 64 | pass |
 | `vmaxpd` | 20 | 32/64 | pass |
 | `vmaxps` | 20 | 32/64 | pass |
 | `vmaxsd` | 4 | 64 | pass |
@@ -92,50 +128,52 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vmovapd` | 14 | 32/64 | pass |
 | `vmovaps` | 19 | 32/64 | pass |
 | `vmovd` | 6 | 32/64 | pass |
-| `vmovddup` | 10 | 32/64 | implemented |
+| `vmovddup` | 10 | 32/64 | pass |
 | `vmovdqa` | 14 | 32/64 | pass |
 | `vmovdqu` | 14 | 32/64 | pass |
 | `vmovhlps` | 2 | 64 | pass |
-| `vmovhpd` | 4 | 64 | fixed |
-| `vmovhps` | 4 | 64 | fixed |
+| `vmovhpd` | 4 | 64 | pass |
+| `vmovhps` | 4 | 64 | pass |
 | `vmovlhps` | 2 | 64 | pass |
-| `vmovlpd` | 4 | 64 | fixed |
-| `vmovlps` | 4 | 64 | fixed |
+| `vmovlpd` | 4 | 64 | pass |
+| `vmovlps` | 4 | 64 | pass |
 | `vmovmskpd` | 2 | 64 | pass |
 | `vmovmskps` | 2 | 64 | pass |
-| `vmovntdq` | 5 | 32/64 | implemented |
-| `vmovntdqa` | 4 | 64 | implemented |
-| `vmovntpd` | 5 | 32/64 | implemented |
-| `vmovntps` | 5 | 32/64 | implemented |
-| `vmovq` | 9 | 32/64 | fixed |
-| `vmovsd` | 6 | 64 | fixed |
-| `vmovshdup` | 10 | 32/64 | implemented |
-| `vmovsldup` | 10 | 32/64 | implemented |
-| `vmovss` | 6 | 64 | fixed |
+| `vmovntdq` | 5 | 32/64 | pass |
+| `vmovntdqa` | 4 | 64 | pass |
+| `vmovntpd` | 5 | 32/64 | pass |
+| `vmovntps` | 5 | 32/64 | pass |
+| `vmovq` | 9 | 32/64 | pass |
+| `vmovsd` | 6 | 64 | pass |
+| `vmovshdup` | 10 | 32/64 | pass |
+| `vmovsldup` | 10 | 32/64 | pass |
+| `vmovss` | 6 | 64 | pass |
 | `vmovupd` | 14 | 32/64 | pass |
 | `vmovups` | 19 | 32/64 | pass |
-| `vmpsadbw` | 20 | 32/64 | implemented |
+| `vmpsadbw` | 20 | 32/64 | pass |
 | `vmulpd` | 20 | 32/64 | pass |
 | `vmulps` | 20 | 32/64 | pass |
 | `vmulsd` | 4 | 64 | pass |
 | `vmulss` | 4 | 64 | pass |
 | `vorpd` | 20 | 32/64 | pass |
 | `vorps` | 20 | 32/64 | pass |
-| `vpcmpestri` | 4 | 64 | implemented |
-| `vpcmpestrm` | 4 | 64 | implemented |
-| `vpcmpistri` | 4 | 64 | implemented |
-| `vpcmpistrm` | 4 | 64 | implemented |
-| `vpermilpd` | 4 | 64 | implemented |
-| `vpermilps` | 4 | 64 | implemented |
-| `vpextrb` | 2 | 64 | fixed |
-| `vpextrd` | 2 | 64 | fixed |
-| `vpextrq` | 2 | 64 | fixed |
-| `vpextrw` | 2 | 64 | fixed |
-| `vphminposuw` | 4 | 64 | implemented |
-| `vpinsrb` | 2 | 64 | fixed |
-| `vpinsrd` | 2 | 64 | fixed |
-| `vpinsrq` | 2 | 64 | fixed |
-| `vpinsrw` | 2 | 64 | fixed |
+| `vpblendvb` | 2 | 64 | pass |
+| `vpclmulqdq` | 4 | 64 | pass |
+| `vpcmpestri` | 4 | 64 | pass |
+| `vpcmpestrm` | 4 | 64 | pass |
+| `vpcmpistri` | 4 | 64 | pass |
+| `vpcmpistrm` | 4 | 64 | pass |
+| `vpermilpd` | 4 | 64 | pass |
+| `vpermilps` | 4 | 64 | pass |
+| `vpextrb` | 2 | 64 | pass |
+| `vpextrd` | 2 | 64 | pass |
+| `vpextrq` | 2 | 64 | pass |
+| `vpextrw` | 2 | 64 | pass |
+| `vphminposuw` | 4 | 64 | pass |
+| `vpinsrb` | 2 | 64 | pass |
+| `vpinsrd` | 2 | 64 | pass |
+| `vpinsrq` | 2 | 64 | pass |
+| `vpinsrw` | 2 | 64 | pass |
 | `vpmovmskb` | 2 | 64 | pass |
 | `vpslld` | 8 | 64 | pass |
 | `vpslldq` | 4 | 64 | pass |
@@ -161,11 +199,13 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vsqrtps` | 10 | 32/64 | pass |
 | `vsqrtsd` | 4 | 64 | pass |
 | `vsqrtss` | 4 | 64 | pass |
-| `vstmxcsr` | 3 | 32/64 | implemented |
+| `vstmxcsr` | 3 | 32/64 | pass |
 | `vsubpd` | 20 | 32/64 | pass |
 | `vsubps` | 20 | 32/64 | pass |
 | `vsubsd` | 4 | 64 | pass |
 | `vsubss` | 4 | 64 | pass |
+| `vtestpd` | 10 | 32/64 | pass |
+| `vtestps` | 10 | 32/64 | pass |
 | `vucomisd` | 4 | 64 | pass |
 | `vucomiss` | 4 | 64 | pass |
 | `vunpckhpd` | 20 | 32/64 | pass |
@@ -177,17 +217,17 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vzeroall` | 2 | 32/64 | pass |
 | `vzeroupper` | 2 | 32/64 | pass |
 
-### AVX2 (123 mnemonics)
+### AVX2 (125 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
-| `vbroadcastf128` | 2 | 64 | implemented |
-| `vbroadcasti128` | 2 | 64 | implemented |
+| `vbroadcastf128` | 2 | 64 | pass |
+| `vbroadcasti128` | 2 | 64 | pass |
 | `vbroadcastsd` | 3 | 64 | pass |
 | `vbroadcastss` | 5 | 64 | pass |
-| `vgatherdpd` | 1 | 64 | implemented |
-| `vgatherdps` | 3 | 32/64 | implemented |
-| `vgatherqpd` | 1 | 64 | implemented |
-| `vgatherqps` | 1 | 64 | implemented |
+| `vgatherdpd` | 1 | 64 | pass |
+| `vgatherdps` | 3 | 32/64 | pass |
+| `vgatherqpd` | 1 | 64 | pass |
+| `vgatherqps` | 1 | 64 | pass |
 | `vpabsb` | 10 | 32/64 | pass |
 | `vpabsd` | 10 | 32/64 | pass |
 | `vpabsw` | 10 | 32/64 | pass |
@@ -206,9 +246,9 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vpalignr` | 20 | 32/64 | pass |
 | `vpand` | 20 | 32/64 | pass |
 | `vpandn` | 20 | 32/64 | pass |
-| `vpavgb` | 20 | 32/64 | implemented |
-| `vpavgw` | 20 | 32/64 | implemented |
-| `vpblendd` | 20 | 32/64 | implemented |
+| `vpavgb` | 20 | 32/64 | pass |
+| `vpavgw` | 20 | 32/64 | pass |
+| `vpblendd` | 20 | 32/64 | pass |
 | `vpblendw` | 20 | 32/64 | pass |
 | `vpbroadcastb` | 5 | 64 | pass |
 | `vpbroadcastd` | 5 | 64 | pass |
@@ -225,21 +265,23 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vperm2f128` | 2 | 64 | pass |
 | `vperm2i128` | 2 | 64 | pass |
 | `vpermd` | 2 | 64 | pass |
-| `vpermpd` | 2 | 64 | implemented |
-| `vpermps` | 2 | 64 | implemented |
+| `vpermpd` | 2 | 64 | pass |
+| `vpermps` | 2 | 64 | pass |
 | `vpermq` | 2 | 64 | pass |
-| `vpgatherdd` | 3 | 64 | implemented |
-| `vpgatherdq` | 2 | 64 | implemented |
-| `vpgatherqd` | 2 | 64 | implemented |
-| `vpgatherqq` | 1 | 64 | implemented |
-| `vphaddd` | 20 | 32/64 | implemented |
-| `vphaddsw` | 20 | 32/64 | implemented |
-| `vphaddw` | 20 | 32/64 | implemented |
-| `vphsubd` | 20 | 32/64 | implemented |
-| `vphsubsw` | 20 | 32/64 | implemented |
-| `vphsubw` | 20 | 32/64 | implemented |
-| `vpmaddubsw` | 20 | 32/64 | implemented |
+| `vpgatherdd` | 3 | 64 | pass |
+| `vpgatherdq` | 2 | 64 | pass |
+| `vpgatherqd` | 2 | 64 | pass |
+| `vpgatherqq` | 1 | 64 | pass |
+| `vphaddd` | 20 | 32/64 | pass |
+| `vphaddsw` | 20 | 32/64 | pass |
+| `vphaddw` | 20 | 32/64 | pass |
+| `vphsubd` | 20 | 32/64 | pass |
+| `vphsubsw` | 20 | 32/64 | pass |
+| `vphsubw` | 20 | 32/64 | pass |
+| `vpmaddubsw` | 20 | 32/64 | pass |
 | `vpmaddwd` | 20 | 32/64 | pass |
+| `vpmaskmovd` | 2 | 64 | pass |
+| `vpmaskmovq` | 2 | 64 | pass |
 | `vpmaxsb` | 20 | 32/64 | pass |
 | `vpmaxsd` | 20 | 32/64 | pass |
 | `vpmaxsw` | 20 | 32/64 | pass |
@@ -252,20 +294,20 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vpminub` | 20 | 32/64 | pass |
 | `vpminud` | 20 | 32/64 | pass |
 | `vpminuw` | 20 | 32/64 | pass |
-| `vpmovsxbd` | 7 | 64 | implemented |
-| `vpmovsxbq` | 7 | 64 | implemented |
-| `vpmovsxbw` | 7 | 64 | implemented |
-| `vpmovsxdq` | 7 | 64 | implemented |
-| `vpmovsxwd` | 7 | 64 | implemented |
-| `vpmovsxwq` | 7 | 64 | implemented |
-| `vpmovzxbd` | 7 | 64 | implemented |
-| `vpmovzxbq` | 7 | 64 | implemented |
-| `vpmovzxbw` | 7 | 64 | implemented |
-| `vpmovzxdq` | 7 | 64 | implemented |
-| `vpmovzxwd` | 7 | 64 | implemented |
-| `vpmovzxwq` | 7 | 64 | implemented |
-| `vpmuldq` | 20 | 32/64 | implemented |
-| `vpmulhrsw` | 20 | 32/64 | implemented |
+| `vpmovsxbd` | 7 | 64 | pass |
+| `vpmovsxbq` | 7 | 64 | pass |
+| `vpmovsxbw` | 7 | 64 | pass |
+| `vpmovsxdq` | 7 | 64 | pass |
+| `vpmovsxwd` | 7 | 64 | pass |
+| `vpmovsxwq` | 7 | 64 | pass |
+| `vpmovzxbd` | 7 | 64 | pass |
+| `vpmovzxbq` | 7 | 64 | pass |
+| `vpmovzxbw` | 7 | 64 | pass |
+| `vpmovzxdq` | 7 | 64 | pass |
+| `vpmovzxwd` | 7 | 64 | pass |
+| `vpmovzxwq` | 7 | 64 | pass |
+| `vpmuldq` | 20 | 32/64 | pass |
+| `vpmulhrsw` | 20 | 32/64 | pass |
 | `vpmulhuw` | 20 | 32/64 | pass |
 | `vpmulhw` | 20 | 32/64 | pass |
 | `vpmulld` | 20 | 32/64 | pass |
@@ -277,14 +319,14 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vpshufd` | 10 | 32/64 | pass |
 | `vpshufhw` | 10 | 32/64 | pass |
 | `vpshuflw` | 10 | 32/64 | pass |
-| `vpsignb` | 20 | 32/64 | implemented |
-| `vpsignd` | 20 | 32/64 | implemented |
-| `vpsignw` | 20 | 32/64 | implemented |
-| `vpsllvd` | 20 | 32/64 | implemented |
-| `vpsllvq` | 20 | 32/64 | implemented |
-| `vpsravd` | 20 | 32/64 | implemented |
-| `vpsrlvd` | 20 | 32/64 | implemented |
-| `vpsrlvq` | 20 | 32/64 | implemented |
+| `vpsignb` | 20 | 32/64 | pass |
+| `vpsignd` | 20 | 32/64 | pass |
+| `vpsignw` | 20 | 32/64 | pass |
+| `vpsllvd` | 20 | 32/64 | pass |
+| `vpsllvq` | 20 | 32/64 | pass |
+| `vpsravd` | 20 | 32/64 | pass |
+| `vpsrlvd` | 20 | 32/64 | pass |
+| `vpsrlvq` | 20 | 32/64 | pass |
 | `vpsubb` | 20 | 32/64 | pass |
 | `vpsubd` | 20 | 32/64 | pass |
 | `vpsubq` | 20 | 32/64 | pass |
@@ -314,6 +356,11 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vmovdqu32` | 5 | 64 | pass |
 | `vmovdqu64` | 5 | 64 | pass |
 
+### F16C (1 mnemonics)
+| Mnemonic | Forms (`--full`) | Modes | Status |
+| --- | ---: | --- | --- |
+| `vcvtps2ph` | 4 | 64 | pass |
+
 ### FMA3 (60 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
@@ -329,12 +376,12 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vfmadd231ps` | 4 | 64 | pass |
 | `vfmadd231sd` | 2 | 64 | pass |
 | `vfmadd231ss` | 2 | 64 | pass |
-| `vfmaddsub132pd` | 2 | 64 | implemented |
-| `vfmaddsub132ps` | 2 | 64 | implemented |
-| `vfmaddsub213pd` | 2 | 64 | implemented |
-| `vfmaddsub213ps` | 2 | 64 | implemented |
-| `vfmaddsub231pd` | 2 | 64 | implemented |
-| `vfmaddsub231ps` | 2 | 64 | implemented |
+| `vfmaddsub132pd` | 2 | 64 | pass |
+| `vfmaddsub132ps` | 2 | 64 | pass |
+| `vfmaddsub213pd` | 2 | 64 | pass |
+| `vfmaddsub213ps` | 2 | 64 | pass |
+| `vfmaddsub231pd` | 2 | 64 | pass |
+| `vfmaddsub231ps` | 2 | 64 | pass |
 | `vfmsub132pd` | 4 | 64 | pass |
 | `vfmsub132ps` | 4 | 64 | pass |
 | `vfmsub132sd` | 2 | 64 | pass |
@@ -347,12 +394,12 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vfmsub231ps` | 4 | 64 | pass |
 | `vfmsub231sd` | 2 | 64 | pass |
 | `vfmsub231ss` | 2 | 64 | pass |
-| `vfmsubadd132pd` | 2 | 64 | implemented |
-| `vfmsubadd132ps` | 2 | 64 | implemented |
-| `vfmsubadd213pd` | 2 | 64 | implemented |
-| `vfmsubadd213ps` | 2 | 64 | implemented |
-| `vfmsubadd231pd` | 2 | 64 | implemented |
-| `vfmsubadd231ps` | 2 | 64 | implemented |
+| `vfmsubadd132pd` | 2 | 64 | pass |
+| `vfmsubadd132ps` | 2 | 64 | pass |
+| `vfmsubadd213pd` | 2 | 64 | pass |
+| `vfmsubadd213ps` | 2 | 64 | pass |
+| `vfmsubadd231pd` | 2 | 64 | pass |
+| `vfmsubadd231ps` | 2 | 64 | pass |
 | `vfnmadd132pd` | 4 | 64 | pass |
 | `vfnmadd132ps` | 4 | 64 | pass |
 | `vfnmadd132sd` | 2 | 64 | pass |
@@ -378,12 +425,52 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `vfnmsub231sd` | 2 | 64 | pass |
 | `vfnmsub231ss` | 2 | 64 | pass |
 
+### MMX (25 mnemonics)
+| Mnemonic | Forms (`--full`) | Modes | Status |
+| --- | ---: | --- | --- |
+| `cvtpd2pi` | 1 | 64 | pass |
+| `cvtpi2pd` | 1 | 64 | pass |
+| `cvtpi2ps` | 2 | 64 | pass |
+| `cvtps2pi` | 1 | 64 | pass |
+| `cvttpd2pi` | 1 | 64 | pass |
+| `cvttps2pi` | 1 | 64 | pass |
+| `emms` | 3 | 16/32/64 | pass |
+| `maskmovq` | 1 | 64 | pass |
+| `movd` | 10 | 32/64 | pass |
+| `movdq2q` | 1 | 64 | pass |
+| `movntq` | 1 | 64 | pass |
+| `movq` | 15 | 32/64 | pass |
+| `movq2dq` | 1 | 64 | pass |
+| `pextrw` | 3 | 64 | pass |
+| `pinsrw` | 4 | 64 | pass |
+| `pmovmskb` | 4 | 32/64 | pass |
+| `pshufw` | 2 | 64 | pass |
+| `pslld` | 8 | 32/64 | pass |
+| `psllq` | 8 | 32/64 | pass |
+| `psllw` | 8 | 32/64 | pass |
+| `psrad` | 8 | 32/64 | pass |
+| `psraw` | 8 | 32/64 | pass |
+| `psrld` | 8 | 32/64 | pass |
+| `psrlq` | 8 | 32/64 | pass |
+| `psrlw` | 8 | 32/64 | pass |
+
+### PCLMUL (7 mnemonics)
+| Mnemonic | Forms (`--full`) | Modes | Status |
+| --- | ---: | --- | --- |
+| `pclmulhqhqdq` | 1 | 64 | pass |
+| `pclmulhqlqdq` | 1 | 64 | pass |
+| `pclmullqhqdq` | 1 | 64 | pass |
+| `pclmullqlqdq` | 1 | 64 | pass |
+| `pclmulqdq` | 19 | 16/32/64 | pass |
+| `vpclmulhqhqdq` | 1 | 64 | pass |
+| `vpclmullqlqdq` | 1 | 64 | pass |
+
 ### SHA (3 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
 | `sha256msg1` | 19 | 16/32/64 | pass |
 | `sha256msg2` | 19 | 16/32/64 | pass |
-| `sha256rnds2` | 3 | 64 | fixed |
+| `sha256rnds2` | 3 | 64 | pass |
 
 ### SSE (48 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
@@ -400,27 +487,27 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `cvttss2si` | 6 | 32/64 | pass |
 | `divps` | 19 | 16/32/64 | pass |
 | `divss` | 19 | 16/32/64 | pass |
-| `ldmxcsr` | 3 | 32/64 | implemented |
+| `ldmxcsr` | 3 | 32/64 | pass |
 | `maxps` | 19 | 16/32/64 | pass |
 | `maxss` | 19 | 16/32/64 | pass |
 | `minps` | 19 | 16/32/64 | pass |
 | `minss` | 19 | 16/32/64 | pass |
 | `movaps` | 23 | 16/32/64 | pass |
-| `movhlps` | 4 | 16/32/64 | fixed |
-| `movhps` | 19 | 16/32/64 | fixed |
-| `movlhps` | 4 | 16/32/64 | fixed |
-| `movlps` | 19 | 16/32/64 | fixed |
+| `movhlps` | 4 | 16/32/64 | pass |
+| `movhps` | 19 | 16/32/64 | pass |
+| `movlhps` | 4 | 16/32/64 | pass |
+| `movlps` | 19 | 16/32/64 | pass |
 | `movmskps` | 3 | 32/64 | pass |
-| `movntps` | 4 | 32/64 | implemented |
+| `movntps` | 4 | 32/64 | pass |
 | `movss` | 23 | 16/32/64 | pass |
 | `movups` | 23 | 16/32/64 | pass |
 | `mulps` | 19 | 16/32/64 | pass |
 | `mulss` | 19 | 16/32/64 | pass |
 | `orps` | 19 | 16/32/64 | pass |
-| `prefetchnta` | 3 | 32/64 | implemented |
-| `prefetcht0` | 3 | 32/64 | implemented |
-| `prefetcht1` | 3 | 32/64 | implemented |
-| `prefetcht2` | 3 | 32/64 | implemented |
+| `prefetchnta` | 3 | 32/64 | pass |
+| `prefetcht0` | 3 | 32/64 | pass |
+| `prefetcht1` | 3 | 32/64 | pass |
+| `prefetcht2` | 3 | 32/64 | pass |
 | `rcpps` | 19 | 16/32/64 | pass |
 | `rcpss` | 19 | 16/32/64 | pass |
 | `rsqrtps` | 19 | 16/32/64 | pass |
@@ -429,7 +516,7 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `shufps` | 19 | 16/32/64 | pass |
 | `sqrtps` | 19 | 16/32/64 | pass |
 | `sqrtss` | 19 | 16/32/64 | pass |
-| `stmxcsr` | 3 | 32/64 | implemented |
+| `stmxcsr` | 3 | 32/64 | pass |
 | `subps` | 19 | 16/32/64 | pass |
 | `subss` | 19 | 16/32/64 | pass |
 | `ucomiss` | 19 | 16/32/64 | pass |
@@ -437,13 +524,14 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `unpcklps` | 19 | 16/32/64 | pass |
 | `xorps` | 19 | 16/32/64 | pass |
 
-### SSE2 (115 mnemonics)
+### SSE2 (107 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
 | `addpd` | 19 | 16/32/64 | pass |
 | `addsd` | 19 | 16/32/64 | pass |
 | `andnpd` | 19 | 16/32/64 | pass |
 | `andpd` | 19 | 16/32/64 | pass |
+| `clflush` | 2 | 32/64 | pass |
 | `cmppd` | 19 | 16/32/64 | pass |
 | `cmpsd` | 19 | 16/32/64 | pass |
 | `comisd` | 19 | 16/32/64 | pass |
@@ -463,89 +551,80 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `divpd` | 19 | 16/32/64 | pass |
 | `divsd` | 19 | 16/32/64 | pass |
 | `lfence` | 2 | 32/64 | pass |
+| `maskmovdqu` | 4 | 16/32/64 | pass |
 | `maxpd` | 19 | 16/32/64 | pass |
 | `maxsd` | 19 | 16/32/64 | pass |
 | `mfence` | 2 | 32/64 | pass |
 | `minpd` | 19 | 16/32/64 | pass |
 | `minsd` | 19 | 16/32/64 | pass |
 | `movapd` | 23 | 16/32/64 | pass |
-| `movd` | 6 | 32/64 | pass |
 | `movdqa` | 23 | 16/32/64 | pass |
-| `movdqu` | 23 | 16/32/64 | fixed |
-| `movhpd` | 19 | 16/32/64 | fixed |
-| `movlpd` | 19 | 16/32/64 | fixed |
+| `movdqu` | 23 | 16/32/64 | pass |
+| `movhpd` | 19 | 16/32/64 | pass |
+| `movlpd` | 19 | 16/32/64 | pass |
 | `movmskpd` | 3 | 32/64 | pass |
-| `movntdq` | 4 | 32/64 | implemented |
-| `movntpd` | 4 | 32/64 | implemented |
-| `movq` | 9 | 32/64 | fixed |
+| `movntdq` | 4 | 32/64 | pass |
+| `movnti` | 3 | 32/64 | pass |
+| `movntpd` | 4 | 32/64 | pass |
 | `movsd` | 23 | 16/32/64 | pass |
 | `movupd` | 23 | 16/32/64 | pass |
 | `mulpd` | 19 | 16/32/64 | pass |
 | `mulsd` | 19 | 16/32/64 | pass |
 | `orpd` | 19 | 16/32/64 | pass |
-| `packssdw` | 19 | 16/32/64 | pass |
-| `packsswb` | 19 | 16/32/64 | pass |
-| `packuswb` | 19 | 16/32/64 | pass |
-| `paddb` | 19 | 16/32/64 | pass |
-| `paddd` | 19 | 16/32/64 | fixed |
-| `paddq` | 19 | 16/32/64 | pass |
-| `paddsb` | 19 | 16/32/64 | pass |
-| `paddsw` | 19 | 16/32/64 | pass |
-| `paddusb` | 19 | 16/32/64 | pass |
-| `paddusw` | 19 | 16/32/64 | pass |
-| `paddw` | 19 | 16/32/64 | pass |
-| `pand` | 19 | 16/32/64 | pass |
-| `pandn` | 19 | 16/32/64 | pass |
-| `pavgb` | 19 | 16/32/64 | implemented |
-| `pavgw` | 19 | 16/32/64 | implemented |
-| `pcmpeqb` | 19 | 16/32/64 | pass |
-| `pcmpeqd` | 19 | 16/32/64 | pass |
-| `pcmpeqw` | 19 | 16/32/64 | pass |
-| `pcmpgtb` | 19 | 16/32/64 | pass |
-| `pcmpgtd` | 19 | 16/32/64 | pass |
-| `pcmpgtw` | 19 | 16/32/64 | pass |
-| `pmaddwd` | 19 | 16/32/64 | pass |
-| `pmaxsw` | 19 | 16/32/64 | pass |
-| `pmaxub` | 19 | 16/32/64 | pass |
-| `pminsw` | 19 | 16/32/64 | pass |
-| `pminub` | 19 | 16/32/64 | pass |
-| `pmovmskb` | 3 | 32/64 | pass |
-| `pmulhuw` | 19 | 16/32/64 | pass |
-| `pmulhw` | 19 | 16/32/64 | pass |
-| `pmullw` | 19 | 16/32/64 | pass |
-| `pmuludq` | 19 | 16/32/64 | pass |
-| `por` | 19 | 16/32/64 | pass |
-| `psadbw` | 19 | 16/32/64 | pass |
+| `packssdw` | 21 | 16/32/64 | pass |
+| `packsswb` | 21 | 16/32/64 | pass |
+| `packuswb` | 21 | 16/32/64 | pass |
+| `paddb` | 21 | 16/32/64 | pass |
+| `paddd` | 21 | 16/32/64 | pass |
+| `paddq` | 21 | 16/32/64 | pass |
+| `paddsb` | 21 | 16/32/64 | pass |
+| `paddsw` | 21 | 16/32/64 | pass |
+| `paddusb` | 21 | 16/32/64 | pass |
+| `paddusw` | 21 | 16/32/64 | pass |
+| `paddw` | 21 | 16/32/64 | pass |
+| `pand` | 21 | 16/32/64 | pass |
+| `pandn` | 21 | 16/32/64 | pass |
+| `pavgb` | 21 | 16/32/64 | pass |
+| `pavgw` | 21 | 16/32/64 | pass |
+| `pcmpeqb` | 21 | 16/32/64 | pass |
+| `pcmpeqd` | 21 | 16/32/64 | pass |
+| `pcmpeqw` | 21 | 16/32/64 | pass |
+| `pcmpgtb` | 21 | 16/32/64 | pass |
+| `pcmpgtd` | 21 | 16/32/64 | pass |
+| `pcmpgtw` | 21 | 16/32/64 | pass |
+| `pmaddwd` | 21 | 16/32/64 | pass |
+| `pmaxsw` | 21 | 16/32/64 | pass |
+| `pmaxub` | 21 | 16/32/64 | pass |
+| `pminsw` | 21 | 16/32/64 | pass |
+| `pminub` | 21 | 16/32/64 | pass |
+| `pmulhuw` | 21 | 16/32/64 | pass |
+| `pmulhw` | 21 | 16/32/64 | pass |
+| `pmullw` | 21 | 16/32/64 | pass |
+| `pmuludq` | 21 | 16/32/64 | pass |
+| `por` | 21 | 16/32/64 | pass |
+| `psadbw` | 21 | 16/32/64 | pass |
 | `pshufd` | 19 | 16/32/64 | pass |
 | `pshufhw` | 19 | 16/32/64 | pass |
 | `pshuflw` | 19 | 16/32/64 | pass |
-| `pslld` | 5 | 32/64 | pass |
 | `pslldq` | 3 | 32/64 | pass |
-| `psllq` | 5 | 32/64 | pass |
-| `psllw` | 5 | 32/64 | pass |
-| `psrad` | 5 | 32/64 | pass |
-| `psraw` | 5 | 32/64 | pass |
-| `psrld` | 5 | 32/64 | pass |
 | `psrldq` | 3 | 32/64 | pass |
-| `psrlq` | 5 | 32/64 | pass |
-| `psrlw` | 5 | 32/64 | pass |
-| `psubb` | 19 | 16/32/64 | pass |
-| `psubd` | 19 | 16/32/64 | pass |
-| `psubq` | 19 | 16/32/64 | pass |
-| `psubsb` | 19 | 16/32/64 | pass |
-| `psubsw` | 19 | 16/32/64 | pass |
-| `psubusb` | 19 | 16/32/64 | pass |
-| `psubusw` | 19 | 16/32/64 | pass |
-| `psubw` | 19 | 16/32/64 | pass |
-| `punpckhbw` | 19 | 16/32/64 | pass |
-| `punpckhdq` | 19 | 16/32/64 | pass |
+| `psubb` | 21 | 16/32/64 | pass |
+| `psubd` | 21 | 16/32/64 | pass |
+| `psubq` | 21 | 16/32/64 | pass |
+| `psubsb` | 21 | 16/32/64 | pass |
+| `psubsw` | 21 | 16/32/64 | pass |
+| `psubusb` | 21 | 16/32/64 | pass |
+| `psubusw` | 21 | 16/32/64 | pass |
+| `psubw` | 21 | 16/32/64 | pass |
+| `punpckhbw` | 21 | 16/32/64 | pass |
+| `punpckhdq` | 21 | 16/32/64 | pass |
 | `punpckhqdq` | 19 | 16/32/64 | pass |
-| `punpckhwd` | 19 | 16/32/64 | pass |
-| `punpcklbw` | 19 | 16/32/64 | pass |
-| `punpckldq` | 19 | 16/32/64 | pass |
+| `punpckhwd` | 21 | 16/32/64 | pass |
+| `punpcklbw` | 21 | 16/32/64 | pass |
+| `punpckldq` | 21 | 16/32/64 | pass |
 | `punpcklqdq` | 19 | 16/32/64 | pass |
-| `punpcklwd` | 19 | 16/32/64 | pass |
-| `pxor` | 19 | 16/32/64 | pass |
+| `punpcklwd` | 21 | 16/32/64 | pass |
+| `pxor` | 21 | 16/32/64 | pass |
 | `shufpd` | 19 | 16/32/64 | pass |
 | `sqrtpd` | 19 | 16/32/64 | pass |
 | `sqrtsd` | 19 | 16/32/64 | pass |
@@ -556,42 +635,44 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `unpcklpd` | 19 | 16/32/64 | pass |
 | `xorpd` | 19 | 16/32/64 | pass |
 
-### SSE3 (9 mnemonics)
+### SSE3 (10 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
-| `addsubpd` | 19 | 16/32/64 | implemented |
-| `addsubps` | 19 | 16/32/64 | implemented |
+| `addsubpd` | 19 | 16/32/64 | pass |
+| `addsubps` | 19 | 16/32/64 | pass |
 | `haddpd` | 19 | 16/32/64 | pass |
 | `haddps` | 19 | 16/32/64 | pass |
 | `hsubpd` | 19 | 16/32/64 | pass |
 | `hsubps` | 19 | 16/32/64 | pass |
-| `movddup` | 19 | 16/32/64 | implemented |
-| `movshdup` | 19 | 16/32/64 | implemented |
-| `movsldup` | 19 | 16/32/64 | implemented |
+| `lddqu` | 15 | 16/32/64 | pass |
+| `movddup` | 19 | 16/32/64 | pass |
+| `movshdup` | 19 | 16/32/64 | pass |
+| `movsldup` | 19 | 16/32/64 | pass |
 
-### SSE4.1 (47 mnemonics)
+### SSE4.1 (48 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
 | `blendpd` | 19 | 16/32/64 | pass |
 | `blendps` | 19 | 16/32/64 | pass |
+| `blendvpd` | 2 | 64 | pass |
+| `blendvps` | 2 | 64 | pass |
 | `dppd` | 19 | 16/32/64 | pass |
 | `dpps` | 19 | 16/32/64 | pass |
-| `extractps` | 2 | 64 | implemented |
-| `insertps` | 19 | 16/32/64 | implemented |
-| `movntdqa` | 15 | 16/32/64 | implemented |
-| `mpsadbw` | 19 | 16/32/64 | implemented |
+| `extractps` | 2 | 64 | pass |
+| `insertps` | 19 | 16/32/64 | pass |
+| `movntdqa` | 15 | 16/32/64 | pass |
+| `mpsadbw` | 19 | 16/32/64 | pass |
 | `packusdw` | 19 | 16/32/64 | pass |
+| `pblendvb` | 2 | 64 | pass |
 | `pblendw` | 19 | 16/32/64 | pass |
 | `pcmpeqq` | 19 | 16/32/64 | pass |
-| `pextrb` | 2 | 64 | fixed |
-| `pextrd` | 2 | 64 | fixed |
-| `pextrq` | 2 | 64 | fixed |
-| `pextrw` | 2 | 64 | fixed |
-| `phminposuw` | 19 | 16/32/64 | implemented |
-| `pinsrb` | 2 | 64 | fixed |
-| `pinsrd` | 2 | 64 | fixed |
-| `pinsrq` | 2 | 64 | fixed |
-| `pinsrw` | 2 | 64 | fixed |
+| `pextrb` | 2 | 64 | pass |
+| `pextrd` | 2 | 64 | pass |
+| `pextrq` | 2 | 64 | pass |
+| `phminposuw` | 19 | 16/32/64 | pass |
+| `pinsrb` | 2 | 64 | pass |
+| `pinsrd` | 2 | 64 | pass |
+| `pinsrq` | 2 | 64 | pass |
 | `pmaxsb` | 19 | 16/32/64 | pass |
 | `pmaxsd` | 19 | 16/32/64 | pass |
 | `pmaxud` | 19 | 16/32/64 | pass |
@@ -600,19 +681,19 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `pminsd` | 19 | 16/32/64 | pass |
 | `pminud` | 19 | 16/32/64 | pass |
 | `pminuw` | 19 | 16/32/64 | pass |
-| `pmovsxbd` | 19 | 16/32/64 | implemented |
-| `pmovsxbq` | 19 | 16/32/64 | implemented |
-| `pmovsxbw` | 19 | 16/32/64 | implemented |
-| `pmovsxdq` | 19 | 16/32/64 | implemented |
-| `pmovsxwd` | 19 | 16/32/64 | implemented |
-| `pmovsxwq` | 19 | 16/32/64 | implemented |
-| `pmovzxbd` | 19 | 16/32/64 | implemented |
-| `pmovzxbq` | 19 | 16/32/64 | implemented |
-| `pmovzxbw` | 19 | 16/32/64 | implemented |
-| `pmovzxdq` | 19 | 16/32/64 | implemented |
-| `pmovzxwd` | 19 | 16/32/64 | implemented |
-| `pmovzxwq` | 19 | 16/32/64 | implemented |
-| `pmuldq` | 19 | 16/32/64 | implemented |
+| `pmovsxbd` | 19 | 16/32/64 | pass |
+| `pmovsxbq` | 19 | 16/32/64 | pass |
+| `pmovsxbw` | 19 | 16/32/64 | pass |
+| `pmovsxdq` | 19 | 16/32/64 | pass |
+| `pmovsxwd` | 19 | 16/32/64 | pass |
+| `pmovsxwq` | 19 | 16/32/64 | pass |
+| `pmovzxbd` | 19 | 16/32/64 | pass |
+| `pmovzxbq` | 19 | 16/32/64 | pass |
+| `pmovzxbw` | 19 | 16/32/64 | pass |
+| `pmovzxdq` | 19 | 16/32/64 | pass |
+| `pmovzxwd` | 19 | 16/32/64 | pass |
+| `pmovzxwq` | 19 | 16/32/64 | pass |
+| `pmuldq` | 19 | 16/32/64 | pass |
 | `pmulld` | 19 | 16/32/64 | pass |
 | `ptest` | 19 | 16/32/64 | pass |
 | `roundpd` | 19 | 16/32/64 | pass |
@@ -624,31 +705,31 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
 | `crc32` | 11 | 32/64 | pass |
-| `pcmpestri` | 19 | 16/32/64 | implemented |
-| `pcmpestrm` | 19 | 16/32/64 | implemented |
+| `pcmpestri` | 19 | 16/32/64 | pass |
+| `pcmpestrm` | 19 | 16/32/64 | pass |
 | `pcmpgtq` | 19 | 16/32/64 | pass |
-| `pcmpistri` | 19 | 16/32/64 | implemented |
-| `pcmpistrm` | 19 | 16/32/64 | implemented |
+| `pcmpistri` | 19 | 16/32/64 | pass |
+| `pcmpistrm` | 19 | 16/32/64 | pass |
 
 ### SSSE3 (16 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
 | --- | ---: | --- | --- |
-| `pabsb` | 19 | 16/32/64 | pass |
-| `pabsd` | 19 | 16/32/64 | pass |
-| `pabsw` | 19 | 16/32/64 | pass |
-| `palignr` | 19 | 16/32/64 | pass |
-| `phaddd` | 19 | 16/32/64 | implemented |
-| `phaddsw` | 19 | 16/32/64 | implemented |
-| `phaddw` | 19 | 16/32/64 | implemented |
-| `phsubd` | 19 | 16/32/64 | implemented |
-| `phsubsw` | 19 | 16/32/64 | implemented |
-| `phsubw` | 19 | 16/32/64 | implemented |
-| `pmaddubsw` | 19 | 16/32/64 | implemented |
-| `pmulhrsw` | 19 | 16/32/64 | implemented |
-| `pshufb` | 19 | 16/32/64 | pass |
-| `psignb` | 19 | 16/32/64 | implemented |
-| `psignd` | 19 | 16/32/64 | implemented |
-| `psignw` | 19 | 16/32/64 | implemented |
+| `pabsb` | 21 | 16/32/64 | pass |
+| `pabsd` | 21 | 16/32/64 | pass |
+| `pabsw` | 21 | 16/32/64 | pass |
+| `palignr` | 21 | 16/32/64 | pass |
+| `phaddd` | 21 | 16/32/64 | pass |
+| `phaddsw` | 21 | 16/32/64 | pass |
+| `phaddw` | 21 | 16/32/64 | pass |
+| `phsubd` | 21 | 16/32/64 | pass |
+| `phsubsw` | 21 | 16/32/64 | pass |
+| `phsubw` | 21 | 16/32/64 | pass |
+| `pmaddubsw` | 21 | 16/32/64 | pass |
+| `pmulhrsw` | 21 | 16/32/64 | pass |
+| `pshufb` | 21 | 16/32/64 | pass |
+| `psignb` | 21 | 16/32/64 | pass |
+| `psignd` | 21 | 16/32/64 | pass |
+| `psignw` | 21 | 16/32/64 | pass |
 
 ### XSAVE (16 mnemonics)
 | Mnemonic | Forms (`--full`) | Modes | Status |
@@ -670,7 +751,99 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | `xsaves` | 3 | 32/64 | pass |
 | `xsaves64` | 1 | 64 | pass |
 
-## Negative Rejection Cases (71 / 71 Rejected Correctly)
+### x87 (88 mnemonics)
+| Mnemonic | Forms (`--full`) | Modes | Status |
+| --- | ---: | --- | --- |
+| `f2xm1` | 3 | 16/32/64 | pass |
+| `fabs` | 3 | 16/32/64 | pass |
+| `fadd` | 12 | 16/32/64 | pass |
+| `faddp` | 3 | 16/32/64 | pass |
+| `fbld` | 3 | 16/32/64 | pass |
+| `fbstp` | 3 | 16/32/64 | pass |
+| `fchs` | 3 | 16/32/64 | pass |
+| `fcmovb` | 3 | 16/32/64 | pass |
+| `fcmovbe` | 3 | 16/32/64 | pass |
+| `fcmove` | 3 | 16/32/64 | pass |
+| `fcmovnb` | 3 | 16/32/64 | pass |
+| `fcmovnbe` | 3 | 16/32/64 | pass |
+| `fcmovne` | 3 | 16/32/64 | pass |
+| `fcmovnu` | 3 | 16/32/64 | pass |
+| `fcmovu` | 3 | 16/32/64 | pass |
+| `fcom` | 9 | 16/32/64 | pass |
+| `fcomi` | 3 | 16/32/64 | pass |
+| `fcomip` | 3 | 16/32/64 | pass |
+| `fcomp` | 9 | 16/32/64 | pass |
+| `fcompp` | 3 | 16/32/64 | pass |
+| `fcos` | 3 | 16/32/64 | pass |
+| `fdecstp` | 3 | 16/32/64 | pass |
+| `fdiv` | 12 | 16/32/64 | pass |
+| `fdivp` | 3 | 16/32/64 | pass |
+| `fdivr` | 12 | 16/32/64 | pass |
+| `fdivrp` | 3 | 16/32/64 | pass |
+| `ffree` | 3 | 16/32/64 | pass |
+| `ffreep` | 3 | 16/32/64 | pass |
+| `fiadd` | 6 | 16/32/64 | pass |
+| `ficom` | 6 | 16/32/64 | pass |
+| `ficomp` | 6 | 16/32/64 | pass |
+| `fidiv` | 6 | 16/32/64 | pass |
+| `fidivr` | 6 | 16/32/64 | pass |
+| `fild` | 9 | 16/32/64 | pass |
+| `fimul` | 6 | 16/32/64 | pass |
+| `fincstp` | 3 | 16/32/64 | pass |
+| `fist` | 6 | 16/32/64 | pass |
+| `fistp` | 9 | 16/32/64 | pass |
+| `fisttp` | 9 | 16/32/64 | pass |
+| `fisub` | 6 | 16/32/64 | pass |
+| `fisubr` | 6 | 16/32/64 | pass |
+| `fld` | 12 | 16/32/64 | pass |
+| `fld1` | 3 | 16/32/64 | pass |
+| `fldcw` | 3 | 16/32/64 | pass |
+| `fldenv` | 3 | 16/32/64 | pass |
+| `fldl2e` | 3 | 16/32/64 | pass |
+| `fldl2t` | 3 | 16/32/64 | pass |
+| `fldlg2` | 3 | 16/32/64 | pass |
+| `fldln2` | 3 | 16/32/64 | pass |
+| `fldpi` | 3 | 16/32/64 | pass |
+| `fldz` | 3 | 16/32/64 | pass |
+| `fmul` | 12 | 16/32/64 | pass |
+| `fmulp` | 3 | 16/32/64 | pass |
+| `fnclex` | 3 | 16/32/64 | pass |
+| `fninit` | 3 | 16/32/64 | pass |
+| `fnop` | 3 | 16/32/64 | pass |
+| `fnsave` | 3 | 16/32/64 | pass |
+| `fnstcw` | 3 | 16/32/64 | pass |
+| `fnstenv` | 3 | 16/32/64 | pass |
+| `fnstsw` | 6 | 16/32/64 | pass |
+| `fpatan` | 3 | 16/32/64 | pass |
+| `fprem` | 3 | 16/32/64 | pass |
+| `fprem1` | 3 | 16/32/64 | pass |
+| `fptan` | 3 | 16/32/64 | pass |
+| `frndint` | 3 | 16/32/64 | pass |
+| `frstor` | 3 | 16/32/64 | pass |
+| `fscale` | 3 | 16/32/64 | pass |
+| `fsin` | 3 | 16/32/64 | pass |
+| `fsincos` | 3 | 16/32/64 | pass |
+| `fsqrt` | 3 | 16/32/64 | pass |
+| `fst` | 9 | 16/32/64 | pass |
+| `fstp` | 12 | 16/32/64 | pass |
+| `fsub` | 12 | 16/32/64 | pass |
+| `fsubp` | 3 | 16/32/64 | pass |
+| `fsubr` | 12 | 16/32/64 | pass |
+| `fsubrp` | 3 | 16/32/64 | pass |
+| `ftst` | 3 | 16/32/64 | pass |
+| `fucom` | 3 | 16/32/64 | pass |
+| `fucomi` | 3 | 16/32/64 | pass |
+| `fucomip` | 3 | 16/32/64 | pass |
+| `fucomp` | 3 | 16/32/64 | pass |
+| `fucompp` | 3 | 16/32/64 | pass |
+| `fxam` | 3 | 16/32/64 | pass |
+| `fxch` | 3 | 16/32/64 | pass |
+| `fxtract` | 3 | 16/32/64 | pass |
+| `fyl2x` | 3 | 16/32/64 | pass |
+| `fyl2xp1` | 3 | 16/32/64 | pass |
+| `wait` | 3 | 16/32/64 | pass |
+
+## Negative Rejection Cases (92 / 92 Rejected Correctly)
 | Bits | Input | Reason | Status |
 | ---: | --- | --- | --- |
 | 64 | `addps ymm0, ymm1` | ymm with SSE mnemonic | rejected-as-invalid |
@@ -744,3 +917,24 @@ Generated from `tools/isa_audit/x86_simd.py` and verified against `llvm-mc` (LLV
 | 64 | `vsha256msg1 xmm0, xmm1` | VEX on SHA-NI | rejected-as-invalid |
 | 64 | `psllvd xmm0, xmm1` | non-VEX on AVX2-only vpsllvd | rejected-as-invalid |
 | 64 | `pblendd xmm0, xmm1, 1` | non-VEX on AVX2-only vpblendd | rejected-as-invalid |
+| 64 | `fld [rdi]` | ambiguous size on x87 fld | rejected-as-invalid |
+| 64 | `fld word [rdi]` | word size illegal on x87 fld | rejected-as-invalid |
+| 64 | `fst tword [rdi]` | tword illegal on x87 fst (only fstp) | rejected-as-invalid |
+| 64 | `fadd st(1), st(2)` | neither operand st(0) on x87 fadd | rejected-as-invalid |
+| 64 | `faddp st(0), st(2)` | wrong operand order on x87 faddp | rejected-as-invalid |
+| 64 | `fnstsw bx` | only ax allowed on fnstsw reg | rejected-as-invalid |
+| 64 | `fcmovb st(2), st(0)` | dst must be st(0) on fcmovb | rejected-as-invalid |
+| 64 | `pslldq mm0, 1` | pslldq has no MMX form | rejected-as-invalid |
+| 64 | `vaddps mm0, mm1, mm2` | MMX with VEX | rejected-as-invalid |
+| 64 | `pshufw xmm0, xmm1, 1` | xmm on MMX-only pshufw | rejected-as-invalid |
+| 64 | `movq2dq mm0, xmm1` | wrong reg order on movq2dq | rejected-as-invalid |
+| 64 | `movdq2q xmm0, mm1` | wrong reg order on movdq2q | rejected-as-invalid |
+| 64 | `blendvps xmm1, xmm2, xmm3` | legacy blendvps 3rd op must be xmm0 | rejected-as-invalid |
+| 64 | `vblendvps ymm0, ymm1, ymm2, xmm3` | mismatched mask size on vblendvps | rejected-as-invalid |
+| 32 | `vblendvps xmm0, xmm1, xmm2, xmm8` | xmm8 mask in 32-bit mode | rejected-as-invalid |
+| 64 | `cvtph2ps xmm0, xmm1` | non-VEX on F16C vcvtph2ps | rejected-as-invalid |
+| 64 | `vmovups zmm0, dword [rdi]` | dword size on 512-bit zmm load | rejected-as-invalid |
+| 64 | `vmovdqu64 xmmword [rdi], zmm0` | xmmword size on 512-bit zmm store | rejected-as-invalid |
+| 32 | `vmovups zmm0, zmm1` | EVEX zmm in 32-bit mode | rejected-as-invalid |
+| 64 | `kmovw k1, rax` | r64 on kmovw | rejected-as-invalid |
+| 32 | `kmovq k1, rax` | kmovq in 32-bit mode | rejected-as-invalid |
