@@ -1,4 +1,4 @@
-// AArch64 (ARMv8-A A64) Assembler Backend (written in AArch64 assembly)
+// AArch64 (ARMv8-A A64) Assembler Backend (portable assembly)
 
 // Register classes
 RCLS_NONE = 0
@@ -81,148 +81,337 @@ AI_NOPS = 24
 AI_OPS  = 32
 AI_SIZE = 392
 
+// ---- Contracts (23 self-contained routines; parse_insn, enc_branch_rel,
+//      enc_add_sub, and encode_stmt/helpers calling expr.eval/core.*/a64_simd.*
+//      are verified standalone on both ABIs in tests/difftest/test_wp18b_a64_enc.sh) ----
+
+contract parse_reg
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+contract is_reg
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 80
+    stack_net 0
+end
+contract parse_cond
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 80
+    stack_net 0
+end
+contract parse_mod
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 80
+    stack_net 0
+end
+contract parse_u_dec
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+contract match_prefix_ci
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+contract parse_sysreg
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+contract parse_barrier
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 80
+    stack_net 0
+end
+contract parse_prfop
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 80
+    stack_net 0
+end
+contract parse_creg
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+contract parse_lse_mnem
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+    clobbers  abi.arg0, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 32
+    stack_net 0
+end
+contract rotr_n
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+contract encode_bitmask
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
+    clobbers  abi.arg0, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+contract decode_bitmask
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+contract is_cond_mnem
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 80
+    stack_net 0
+end
+if_arch aarch64
+    contract parse_mem
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 512
+        stack_net 0
+    end
+elseif_arch x86
+    contract parse_mem
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 512
+        stack_net 0
+    end
+end
+contract op_ptr
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract is_r64
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+contract is_zr_gp
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+contract is_sp_gp
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  flags
+    stack_max 0
+    stack_net 0
+end
+contract mod_to_shift
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, flags
+    stack_max 0
+    stack_net 0
+end
+contract mod_to_ext
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, flags
+    stack_max 0
+    stack_net 0
+end
+if_arch aarch64
+    contract enc_mov_imm
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 256
+        stack_net 0
+    end
+elseif_arch x86
+    contract enc_mov_imm
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 256
+        stack_net 0
+    end
+end
+
 align 4
 // ---- Register & Keyword Helpers ----
 
-// parse_reg(x0=name) -> x0=cls (0 if not reg), x1=num
+// parse_reg(arg0=name) -> ret0=cls (0 if not reg), ret1=num
 parse_reg:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let chr @ abi.arg2, dg @ abi.arg3, ptr @ abi.arg4, max_n @ abi.arg5
+        let cls @ abi.t0, val @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let name @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            name = a0
 
-    adr x1, .r_sp
-    bl sys.strcaseeq
-    cbnz x0, .ret_sp
-    mov x0, x19
-    adr x1, .r_wsp
-    bl sys.strcaseeq
-    cbnz x0, .ret_wsp
-    mov x0, x19
-    adr x1, .r_xzr
-    bl sys.strcaseeq
-    cbnz x0, .ret_xzr
-    mov x0, x19
-    adr x1, .r_wzr
-    bl sys.strcaseeq
-    cbnz x0, .ret_wzr
-    mov x0, x19
-    adr x1, .r_lr
-    bl sys.strcaseeq
-    cbnz x0, .ret_lr
-    mov x0, x19
-    adr x1, .r_fp
-    bl sys.strcaseeq
-    cbnz x0, .ret_fp
+            addr.near @a1, .r_sp
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                r0 = RCLS_SP
+                r1 = 31
+                goto .ret
+            end
+            a0 = name
+            addr.near @a1, .r_wsp
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                r0 = RCLS_WSP
+                r1 = 31
+                goto .ret
+            end
+            a0 = name
+            addr.near @a1, .r_xzr
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                r0 = RCLS_X
+                r1 = 31
+                goto .ret
+            end
+            a0 = name
+            addr.near @a1, .r_wzr
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                r0 = RCLS_W
+                r1 = 31
+                goto .ret
+            end
+            a0 = name
+            addr.near @a1, .r_lr
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                r0 = RCLS_X
+                r1 = 30
+                goto .ret
+            end
+            a0 = name
+            addr.near @a1, .r_fp
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                r0 = RCLS_X
+                r1 = 29
+                goto .ret
+            end
 
-    ldrb w2, [x19]
-    orr w2, w2, 32
-    cmp w2, 'x'
-    b.eq .is_xw
-    cmp w2, 'w'
-    b.eq .is_xw
-    // Check FP/NEON register prefix: b/h/s/d/q/v (0..31)
-    mov x7, RCLS_B
-    cmp w2, 'b'
-    b.eq .is_fpv
-    mov x7, RCLS_H
-    cmp w2, 'h'
-    b.eq .is_fpv
-    mov x7, RCLS_S
-    cmp w2, 's'
-    b.eq .is_fpv
-    mov x7, RCLS_D
-    cmp w2, 'd'
-    b.eq .is_fpv
-    mov x7, RCLS_Q
-    cmp w2, 'q'
-    b.eq .is_fpv
-    mov x7, RCLS_V
-    cmp w2, 'v'
-    b.ne .none
-.is_fpv:
-    ldrb w3, [x19, 1]
-    cmp w3, '0'
-    b.lt .none
-    cmp w3, '9'
-    b.gt .none
-    cmp w3, '0'
-    b.ne .fpv_num
-    ldrb w4, [x19, 2]
-    cbnz w4, .none
-.fpv_num:
-    mov x4, 0
-    add x5, x19, 1
-.fpv_lp:
-    ldrb w3, [x5], 1
-    cbz w3, .fpv_done
-    sub w3, w3, '0'
-    cmp w3, 9
-    b.hi .none
-    mov x6, 10
-    madd x4, x4, x6, x3
-    cmp x4, 31
-    b.gt .none
-    b .fpv_lp
-.fpv_done:
-    mov x0, x7
-    mov x1, x4
-    b .ret
-.is_xw:
-    ldrb w3, [x19, 1]
-    cmp w3, '0'
-    b.lt .none
-    cmp w3, '9'
-    b.gt .none
-    cmp w3, '0'
-    b.ne .parse_num
-    ldrb w4, [x19, 2]
-    cbnz w4, .none
-.parse_num:
-    mov x4, 0                   // val
-    add x5, x19, 1
-.nloop:
-    ldrb w3, [x5], 1
-    cbz w3, .ndone
-    sub w3, w3, '0'
-    cmp w3, 9
-    b.hi .none
-    mov x6, 10
-    madd x4, x4, x6, x3
-    cmp x4, 30
-    b.gt .none
-    b .nloop
-.ndone:
-    cmp w2, 'x'
-    mov x0, RCLS_X
-    mov x6, RCLS_W
-    csel x0, x0, x6, eq
-    mov x1, x4
-    b .ret
+            chr:32 = mem8[name]
+            chr:32 |= 32
+            max_n = 30
+            if chr:32 == 'x' then
+                cls = RCLS_X
+                goto .parse_digits
+            end
+            if chr:32 == 'w' then
+                cls = RCLS_W
+                goto .parse_digits
+            end
+            max_n = 31
+            if chr:32 == 'b' then
+                cls = RCLS_B
+                goto .parse_digits
+            end
+            if chr:32 == 'h' then
+                cls = RCLS_H
+                goto .parse_digits
+            end
+            if chr:32 == 's' then
+                cls = RCLS_S
+                goto .parse_digits
+            end
+            if chr:32 == 'd' then
+                cls = RCLS_D
+                goto .parse_digits
+            end
+            if chr:32 == 'q' then
+                cls = RCLS_Q
+                goto .parse_digits
+            end
+            if chr:32 == 'v' then
+                cls = RCLS_V
+                goto .parse_digits
+            end
+            goto .none
 
-.ret_sp:  mov x0, RCLS_SP
-    mov x1, 31
-    b .ret
-.ret_wsp: mov x0, RCLS_WSP
-    mov x1, 31
-    b .ret
-.ret_xzr: mov x0, RCLS_X
-    mov x1, 31
-    b .ret
-.ret_wzr: mov x0, RCLS_W
-    mov x1, 31
-    b .ret
-.ret_lr:  mov x0, RCLS_X
-    mov x1, 30
-    b .ret
-.ret_fp:  mov x0, RCLS_X
-    mov x1, 29
-    b .ret
-.none:    mov x0, 0
-    mov x1, 0
-.ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+        .parse_digits:
+            dg:32 = mem8[name + 1]
+            if dg:32 <s '0' then
+                goto .none
+            end
+            if dg:32 >s '9' then
+                goto .none
+            end
+            if dg:32 == '0' then
+                val:32 = mem8[name + 2]
+                if val:32 ~= 0 then
+                    goto .none
+                end
+            end
+            val = 0
+            ptr = name
+            ptr += 1
+            while ptr ~= 0 do
+                dg:32 = mem8[ptr]
+                if dg:32 == 0 then
+                    break
+                end
+                ptr += 1
+                dg:32 -= '0'
+                if dg:32 >u 9 then
+                    goto .none
+                end
+                chr = 10
+                val *= chr
+                val += dg
+                if val >s max_n then
+                    goto .none
+                end
+            end
+            r0 = cls
+            r1 = val
+            goto .ret
+
+        .none:
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
 
 .r_sp:  byte "sp", 0
 .r_wsp: byte "wsp", 0
@@ -232,42 +421,45 @@ parse_reg:
 .r_fp:  byte "fp", 0
 
 align 4
-// is_reg(x0=name) -> x0=1/0
+// is_reg(arg0=name) -> ret0=1/0
 is_reg:
-    stp x29, x30, [sp, -16]!
-    bl parse_reg
-    cmp x0, 0
-    cset x0, ne
-    ldp x29, x30, [sp], 16
-    ret
+    do portable
+        let r0 @ abi.ret0
+        frame save abi.lr, align 16
+            invoke parse_reg
+            if r0 ~= 0 then
+                r0 = 1
+            else
+                r0 = 0
+            end
+        end
+        ret
+    end
 
-// parse_cond(x0=s) -> x0=0..15 or -1
+// parse_cond(arg0=s) -> ret0=0..15 or -1
 parse_cond:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    do
-        let name @ x19, tbl @ x20, entry @ x1, res @ x0
-        name = res
-        adr x20, .cond_tbl
-        entry = mem64[tbl]
-        if entry ~= 0 then
-            repeat
-                res = name
-                bl sys.strcaseeq
-                if res ~= 0 then
-                    ldr x0, [x20, 8]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let name @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            name = a0
+            addr.near @tbl, .cond_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                a0 = name
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = mem64[tbl + 8]
                     goto .ret
                 end
-                tbl = tbl + 16
-                entry = mem64[tbl]
-            until entry == 0
+                tbl += 16
+                a1 = mem64[tbl]
+            end
+            r0 = -1
+        .ret:
         end
-        mov x0, -1
-    .ret:
+        ret
     end
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
 
 .c_eq: byte "eq", 0
 .c_ne: byte "ne", 0
@@ -294,33 +486,30 @@ align 8
     qword .c_ge, 10, .c_lt, 11, .c_gt, 12, .c_le, 13, .c_al, 14, .c_nv, 15, 0, 0
 
 align 4
-// parse_mod(x0=s) -> x0=AMOD_*
+// parse_mod(arg0=s) -> ret0=AMOD_*
 parse_mod:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    do
-        let name @ x19, tbl @ x20, entry @ x1, res @ x0
-        name = res
-        adr x20, .mod_tbl
-        entry = mem64[tbl]
-        if entry ~= 0 then
-            repeat
-                res = name
-                bl sys.strcaseeq
-                if res ~= 0 then
-                    ldr x0, [x20, 8]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let name @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            name = a0
+            addr.near @tbl, .mod_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                a0 = name
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = mem64[tbl + 8]
                     goto .ret
                 end
-                tbl = tbl + 16
-                entry = mem64[tbl]
-            until entry == 0
+                tbl += 16
+                a1 = mem64[tbl]
+            end
+            r0 = 0
+        .ret:
         end
-        mov x0, 0
-    .ret:
+        ret
     end
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
 
 .m_lsl:  byte "lsl", 0
 .m_lsr:  byte "lsr", 0
@@ -343,212 +532,268 @@ align 8
     qword .m_msl, AMOD_MSL, 0, 0
 
 align 4
-// parse_u_dec(x0=p, x1=max_val) -> x0=val or -1, x1=end_ptr (parses 1-2 decimal digits, no leading zero if >0)
+// parse_u_dec(arg0=p, arg1=max_val) -> ret0=val or -1, ret1=end_ptr (1-2 decimal digits, no leading zero if >0)
 parse_u_dec:
-    ldrb w2, [x0]
-    sub w3, w2, '0'
-    cmp w3, 9
-    b.hi .bad
-    mov x4, x3
-    add x5, x0, 1
-    ldrb w6, [x5]
-    sub w7, w6, '0'
-    cmp w7, 9
-    b.hi .one
-    // Reject leading zero like "01"
-    cbz x4, .bad
-    mov x8, 10
-    madd x4, x4, x8, x7
-    add x5, x5, 1
-.one:
-    cmp x4, x1
-    b.hi .bad
-    mov x0, x4
-    mov x1, x5
-    ret
-.bad:
-    mov x0, -1
-    mov x1, x0
-    ret
+    do portable
+        let p @ abi.arg0, max_v @ abi.arg1
+        let dg0 @ abi.arg2, dg1 @ abi.arg3, mul10 @ abi.arg4
+        let val @ abi.t0, ptr @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        dg0:32 = mem8[p]
+        dg0:32 -= '0'
+        if dg0:32 >u 9 then
+            goto .bad
+        end
+        val = dg0
+        ptr = p
+        ptr += 1
+        dg1:32 = mem8[ptr]
+        dg1:32 -= '0'
+        if dg1:32 <=u 9 then
+            if val == 0 then
+                goto .bad
+            end
+            mul10 = 10
+            val *= mul10
+            val += dg1
+            ptr += 1
+        end
+        if val >u max_v then
+            goto .bad
+        end
+        r0 = val
+        r1 = ptr
+        ret
+    .bad:
+        r0 = -1
+        r1 = -1
+        ret
+    end
 
 align 4
-// match_prefix_ci(x0=s, x1=prefix_lower) -> x0=ptr_after_prefix or 0
+// match_prefix_ci(arg0=s, arg1=prefix_lower) -> ret0=ptr_after_prefix or 0
 match_prefix_ci:
-    ldrb w2, [x1]
-    cbz w2, .ok
-    ldrb w3, [x0]
-    cmp w3, 'A'
-    b.lt .cmp
-    cmp w3, 'Z'
-    b.gt .cmp
-    add w3, w3, 32
-.cmp:
-    cmp w3, w2
-    b.ne .no
-    add x0, x0, 1
-    add x1, x1, 1
-    b match_prefix_ci
-.ok:
-    ret
-.no:
-    mov x0, 0
-    ret
+    do portable
+        let s @ abi.arg0, pfx @ abi.arg1, c1 @ abi.arg2, c2 @ abi.arg3
+        let r0 @ abi.ret0
+        repeat
+            c1:32 = mem8[pfx]
+            if c1:32 == 0 then
+                if_abi sysv_x64
+                    mov @r0, @s
+                end
+                ret
+            end
+            c2:32 = mem8[s]
+            if c2:32 >=s 'A' then
+                if c2:32 <=s 'Z' then
+                    c2:32 += 32
+                end
+            end
+            if c2:32 ~= c1:32 then
+                r0 = 0
+                ret
+            end
+            s += 1
+            pfx += 1
+        until c1:32 == 0
+        r0 = 0
+        ret
+    end
 
 align 4
-// parse_sysreg(x0=s) -> x0=ok(1/0), x1=enc15
+// parse_sysreg(arg0=s) -> ret0=ok(1/0), ret1=enc15
 parse_sysreg:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    adr x20, a64_sys_tbl
-.loop:
-    ldr x1, [x20]
-    cbz x1, .try_indexed
-    mov x0, x19
-    bl sys.strcaseeq
-    cbnz x0, .found
-    add x20, x20, 16
-    b .loop
-.found:
-    mov x0, 1
-    ldr x1, [x20, 8]
-    b .ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2, tmp2 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let s @ abi.s0, tbl @ abi.s1, acc @ abi.s2, ptr @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s = a0
+            addr.near @tbl, a64_sys_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                a0 = s
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 1
+                    r1 = mem64[tbl + 8]
+                    goto .ret
+                end
+                tbl += 16
+                a1 = mem64[tbl]
+            end
 
-.try_indexed:
-    // Indexed debug regs: dbgbvr<n>_el1, dbgbcr<n>_el1, dbgwvr<n>_el1, dbgwcr<n>_el1 (n=0..15)
-    adr x20, .dbg_pfx_tbl
-.dbg_loop:
-    ldr x1, [x20]
-    cbz x1, .try_pmu
-    mov x0, x19
-    bl match_prefix_ci
-    cbz x0, .dbg_next
-    mov x1, 15
-    bl parse_u_dec
-    cmp x0, 0
-    b.lt .dbg_next
-    mov x21, x0                 // n (0..15)
-    mov x0, x1
-    adr x1, .sfx_el1
-    bl sys.strcaseeq
-    cbz x0, .dbg_next
-    ldr x2, [x20, 8]            // op2 (4..7)
-    orr x1, x2, x21, lsl 3      // op0=2, op1=0, crn=0, crm=n, op2
-    mov x0, 1
-    b .ret
-.dbg_next:
-    add x20, x20, 16
-    b .dbg_loop
+            // Indexed debug regs: dbgbvr<n>_el1, dbgbcr<n>_el1, dbgwvr<n>_el1, dbgwcr<n>_el1 (n=0..15)
+            addr.near @tbl, .dbg_pfx_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                a0 = s
+                invoke match_prefix_ci
+                if r0 ~= 0 then
+                    if_abi sysv_x64
+                        mov @a0, @r0
+                    end
+                    a1 = 15
+                    invoke parse_u_dec
+                    if r0 >=s 0 then
+                        acc = r0
+                        a0 = r1
+                        addr.near @a1, .sfx_el1
+                        invoke sys.strcaseeq
+                        if r0 ~= 0 then
+                            acc <<= 3
+                            tmp = mem64[tbl + 8]
+                            acc |= tmp
+                            r0 = 1
+                            r1 = acc
+                            goto .ret
+                        end
+                    end
+                end
+                tbl += 16
+                a1 = mem64[tbl]
+            end
 
-.try_pmu:
-    // Indexed PMU regs: pmevcntr<n>_el0 (0..30), pmevtyper<n>_el0 (0..30)
-    mov x0, x19
-    adr x1, .pfx_pmevcntr
-    bl match_prefix_ci
-    cbz x0, .try_pmtyper
-    mov x1, 30
-    bl parse_u_dec
-    cmp x0, 0
-    b.lt .try_generic
-    mov x21, x0
-    mov x0, x1
-    adr x1, .sfx_el0
-    bl sys.strcaseeq
-    cbz x0, .try_generic
-    movz x1, 0x5f40
-    add x1, x1, x21
-    mov x0, 1
-    b .ret
-.try_pmtyper:
-    mov x0, x19
-    adr x1, .pfx_pmevtyper
-    bl match_prefix_ci
-    cbz x0, .try_generic
-    mov x1, 30
-    bl parse_u_dec
-    cmp x0, 0
-    b.lt .try_generic
-    mov x21, x0
-    mov x0, x1
-    adr x1, .sfx_el0
-    bl sys.strcaseeq
-    cbz x0, .try_generic
-    movz x1, 0x5f60
-    add x1, x1, x21
-    mov x0, 1
-    b .ret
+            // Indexed PMU regs: pmevcntr<n>_el0 (0..30), pmevtyper<n>_el0 (0..30)
+            a0 = s
+            addr.near @a1, .pfx_pmevcntr
+            invoke match_prefix_ci
+            if r0 ~= 0 then
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                a1 = 30
+                invoke parse_u_dec
+                if r0 >=s 0 then
+                    acc = r0
+                    a0 = r1
+                    addr.near @a1, .sfx_el0
+                    invoke sys.strcaseeq
+                    if r0 ~= 0 then
+                        r1 = 0x5f40
+                        r1 += acc
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+                goto .try_generic
+            end
 
-.try_generic:
-    // Generic S<op0>_<op1>_C<n>_C<m>_<op2> (op0 in 2..3, op1 in 0..7, crn/crm in 0..15, op2 in 0..7)
-    ldrb w2, [x19]
-    orr w2, w2, 0x20
-    cmp w2, 's'
-    b.ne .none
-    ldrb w2, [x19, 1]
-    sub w2, w2, '2'
-    cmp w2, 1
-    b.hi .none
-    mov x20, x2                 // op0 - 2 (0..1)
-    ldrb w2, [x19, 2]
-    cmp w2, '_'
-    b.ne .none
-    ldrb w2, [x19, 3]
-    sub w2, w2, '0'
-    cmp w2, 7
-    b.hi .none
-    mov x21, x2                 // op1 (0..7)
-    ldrb w2, [x19, 4]
-    cmp w2, '_'
-    b.ne .none
-    ldrb w2, [x19, 5]
-    orr w2, w2, 0x20
-    cmp w2, 'c'
-    b.ne .none
-    add x0, x19, 6
-    mov x1, 15
-    bl parse_u_dec
-    cmp x0, 0
-    b.lt .none
-    lsl x20, x20, 14
-    orr x20, x20, x21, lsl 11
-    orr x20, x20, x0, lsl 7     // crn
-    mov x22, x1                 // ptr after crn
-    ldrb w2, [x22]
-    cmp w2, '_'
-    b.ne .none
-    ldrb w2, [x22, 1]
-    orr w2, w2, 0x20
-    cmp w2, 'c'
-    b.ne .none
-    add x0, x22, 2
-    mov x1, 15
-    bl parse_u_dec
-    cmp x0, 0
-    b.lt .none
-    orr x20, x20, x0, lsl 3     // crm
-    mov x22, x1                 // ptr after crm
-    ldrb w2, [x22]
-    cmp w2, '_'
-    b.ne .none
-    ldrb w2, [x22, 1]
-    sub w2, w2, '0'
-    cmp w2, 7
-    b.hi .none
-    ldrb w3, [x22, 2]
-    cbnz w3, .none
-    orr x1, x20, x2             // op2
-    mov x0, 1
-    b .ret
+            a0 = s
+            addr.near @a1, .pfx_pmevtyper
+            invoke match_prefix_ci
+            if r0 ~= 0 then
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                a1 = 30
+                invoke parse_u_dec
+                if r0 >=s 0 then
+                    acc = r0
+                    a0 = r1
+                    addr.near @a1, .sfx_el0
+                    invoke sys.strcaseeq
+                    if r0 ~= 0 then
+                        r1 = 0x5f60
+                        r1 += acc
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+            end
 
-.none:
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+        .try_generic:
+            // Generic S<op0>_<op1>_C<n>_C<m>_<op2> (op0 in 2..3, op1 in 0..7, crn/crm in 0..15, op2 in 0..7)
+            tmp:32 = mem8[s]
+            tmp:32 |= 0x20
+            if tmp:32 ~= 's' then
+                goto .none
+            end
+            tmp:32 = mem8[s + 1]
+            tmp:32 -= '2'
+            if tmp:32 >u 1 then
+                goto .none
+            end
+            tbl = tmp                   // op0 - 2 (0..1)
+            tmp:32 = mem8[s + 2]
+            if tmp:32 ~= '_' then
+                goto .none
+            end
+            tmp:32 = mem8[s + 3]
+            tmp:32 -= '0'
+            if tmp:32 >u 7 then
+                goto .none
+            end
+            acc = tmp                   // op1 (0..7)
+            tmp:32 = mem8[s + 4]
+            if tmp:32 ~= '_' then
+                goto .none
+            end
+            tmp:32 = mem8[s + 5]
+            tmp:32 |= 0x20
+            if tmp:32 ~= 'c' then
+                goto .none
+            end
+            a0 = s
+            a0 += 6
+            a1 = 15
+            invoke parse_u_dec
+            if r0 <s 0 then
+                goto .none
+            end
+            ptr = r1                    // ptr after crn (save before touching tmp/arg2 == rdx on x64)
+            tbl <<= 14
+            acc <<= 11
+            tbl |= acc
+            tmp = r0
+            tmp <<= 7
+            tbl |= tmp                  // crn
+            tmp:32 = mem8[ptr]
+            if tmp:32 ~= '_' then
+                goto .none
+            end
+            tmp:32 = mem8[ptr + 1]
+            tmp:32 |= 0x20
+            if tmp:32 ~= 'c' then
+                goto .none
+            end
+            a0 = ptr
+            a0 += 2
+            a1 = 15
+            invoke parse_u_dec
+            if r0 <s 0 then
+                goto .none
+            end
+            ptr = r1                    // ptr after crm (save before touching tmp/arg2 == rdx on x64)
+            tmp = r0
+            tmp <<= 3
+            tbl |= tmp                  // crm
+            tmp:32 = mem8[ptr]
+            if tmp:32 ~= '_' then
+                goto .none
+            end
+            tmp:32 = mem8[ptr + 1]
+            tmp:32 -= '0'
+            if tmp:32 >u 7 then
+                goto .none
+            end
+            tmp2:32 = mem8[ptr + 2]
+            if tmp2:32 ~= 0 then
+                goto .none
+            end
+            tbl |= tmp                  // op2
+            r0 = 1
+            r1 = tbl
+            goto .ret
+
+        .none:
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
 
 .pfx_dbgbvr:    byte "dbgbvr", 0
 .pfx_dbgbcr:    byte "dbgbcr", 0
@@ -743,29 +988,30 @@ a64_sys_tbl:
 .sr_pmovsset0:     byte "pmovsset_el0", 0
 
 align 4
-// parse_barrier(x0=s) -> x0=0..15 or -1
+// parse_barrier(arg0=s) -> ret0=0..15 or -1
 parse_barrier:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    adr x20, .bar_tbl
-.loop:
-    ldr x1, [x20]
-    cbz x1, .none
-    mov x0, x19
-    bl sys.strcaseeq
-    cbnz x0, .found
-    add x20, x20, 16
-    b .loop
-.found:
-    ldr x0, [x20, 8]
-    b .ret
-.none:
-    mov x0, -1
-.ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let name @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            name = a0
+            addr.near @tbl, .bar_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                a0 = name
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = mem64[tbl + 8]
+                    goto .ret
+                end
+                tbl += 16
+                a1 = mem64[tbl]
+            end
+            r0 = -1
+        .ret:
+        end
+        ret
+    end
 
 .b_oshld: byte "oshld", 0
 .b_oshst: byte "oshst", 0
@@ -787,29 +1033,30 @@ align 8
     qword .b_ld, 13, .b_st, 14, .b_sy, 15, 0, 0
 
 align 4
-// parse_prfop(x0=name) -> x0=0..31 or -1
+// parse_prfop(arg0=name) -> ret0=0..31 or -1
 parse_prfop:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    adr x20, .prf_tbl
-.loop:
-    ldr x1, [x20]
-    cbz x1, .none
-    mov x0, x19
-    bl sys.strcaseeq
-    cbnz x0, .found
-    add x20, x20, 16
-    b .loop
-.found:
-    ldr x0, [x20, 8]
-    b .ret
-.none:
-    mov x0, -1
-.ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let name @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            name = a0
+            addr.near @tbl, .prf_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                a0 = name
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = mem64[tbl + 8]
+                    goto .ret
+                end
+                tbl += 16
+                a1 = mem64[tbl]
+            end
+            r0 = -1
+        .ret:
+        end
+        ret
+    end
 
 .pf_0:  byte "pldl1keep", 0
 .pf_1:  byte "pldl1strm", 0
@@ -845,105 +1092,137 @@ align 8
     qword 0, 0
 
 align 4
-// parse_creg(x0=name) -> x0=0..15 (for c0..c15 / C0..C15) or -1
+// parse_creg(arg0=name) -> ret0=0..15 (for c0..c15 / C0..C15) or -1
 parse_creg:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    ldrb w1, [x19]
-    orr w1, w1, 32
-    cmp w1, 'c'
-    b.ne .bad
-    add x0, x19, 1
-    bl parse_u_dec
-    cbz x1, .bad
-    ldrb w2, [x1]
-    cbnz w2, .bad
-    cmp x0, 15
-    b.hi .bad
-    b .ret
-.bad:
-    mov x0, -1
-.ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, chr @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let name @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            name = a0
+            chr:32 = mem8[name]
+            chr:32 |= 32
+            if chr:32 ~= 'c' then
+                goto .bad
+            end
+            a0 = name
+            a0 += 1
+            a1 = 15
+            invoke parse_u_dec
+            if r0 <s 0 then
+                goto .bad
+            end
+            if r1 == 0 then
+                goto .bad
+            end
+            chr:32 = mem8[r1]
+            if chr:32 ~= 0 then
+                goto .bad
+            end
+            if r0 >u 15 then
+                goto .bad
+            end
+            goto .ret
+        .bad:
+            r0 = -1
+        .ret:
+        end
+        ret
+    end
 
 align 4
-// parse_lse_mnem(x0=mnem) -> x0=kind(0=none,1=cas,2=casp,3=ldop,4=stop,5=swp),
-//                            x1=opc(0..7), x2=A(0/1), x3=R(0/1), x4=sz(0=b,1=h,9=reg)
+// parse_lse_mnem(arg0=mnem) -> ret0=kind(0=none,1=cas,2=casp,3=ldop,4=stop,5=swp),
+//                              arg1=opc(0..7), arg2=A(0/1), arg3=R(0/1), arg4=sz(0=b,1=h,9=reg)
 parse_lse_mnem:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // mnem
-    adr x20, .lse_pfx_tbl
-.lp:
-    ldr x1, [x20]
-    cbz x1, .none
-    // Check prefix match (exact lowercase)
-    mov x0, x19
-    mov x2, x1
-.cmp_lp:
-    ldrb w3, [x2]
-    cbz w3, .pfx_hit
-    ldrb w4, [x0]
-    cmp w3, w4
-    b.ne .next
-    add x0, x0, 1
-    add x2, x2, 1
-    b .cmp_lp
-.next:
-    add x20, x20, 24
-    b .lp
-.pfx_hit:
-    // x0 = suffix ptr, [x20+8] = kind, [x20+16] = opc
-    ldr x21, [x20, 8]           // kind
-    ldr x22, [x20, 16]          // opc
-    mov x2, 0                   // A
-    mov x3, 0                   // R
-    mov x4, 9                   // sz
-    // Optional 'a' (not allowed on st<op> kind==4)
-    cmp x21, 4
-    b.eq .chk_l
-    ldrb w5, [x0]
-    cmp w5, 'a'
-    b.ne .chk_l
-    mov x2, 1
-    add x0, x0, 1
-.chk_l:
-    ldrb w5, [x0]
-    cmp w5, 'l'
-    b.ne .chk_bh
-    mov x3, 1
-    add x0, x0, 1
-.chk_bh:
-    cmp x21, 2                  // casp has no b/h suffix
-    b.eq .chk_end
-    ldrb w5, [x0]
-    cmp w5, 'b'
-    b.ne .chk_h
-    mov x4, 0
-    add x0, x0, 1
-    b .chk_end
-.chk_h:
-    cmp w5, 'h'
-    b.ne .chk_end
-    mov x4, 1
-    add x0, x0, 1
-.chk_end:
-    ldrb w5, [x0]
-    cbnz w5, .none
-    mov x0, x21
-    mov x1, x22
-    b .ret
-.none:
-    mov x0, 0
-.ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0
+        let out_opc @ abi.arg1, out_a @ abi.arg2, out_r @ abi.arg3, out_sz @ abi.arg4
+        let c1 @ abi.arg5, c2 @ abi.t0, ptr @ abi.t1
+        let r0 @ abi.ret0
+        let mnem @ abi.s0, tbl @ abi.s1
+        assert_distinct r0, out_opc
+        assert_distinct r0, out_a
+        assert_distinct r0, out_r
+        assert_distinct r0, out_sz
+        assert_distinct out_opc, out_a
+        assert_distinct out_opc, out_r
+        assert_distinct out_opc, out_sz
+        assert_distinct out_a, out_r
+        assert_distinct out_a, out_sz
+        assert_distinct out_r, out_sz
+
+        frame save abi.s0, abi.s1
+            mnem = a0
+            addr.near @tbl, .lse_pfx_tbl
+            ptr = mem64[tbl]
+            while ptr ~= 0 do
+                a0 = mnem
+                repeat
+                    c1:32 = mem8[ptr]
+                    if c1:32 == 0 then
+                        goto .pfx_hit
+                    end
+                    c2:32 = mem8[a0]
+                    if c1:32 ~= c2:32 then
+                        break
+                    end
+                    a0 += 1
+                    ptr += 1
+                until c1:32 == 0
+                tbl += 24
+                ptr = mem64[tbl]
+            end
+            goto .none
+
+        .pfx_hit:
+            // a0 = suffix ptr, [tbl+8] = kind, [tbl+16] = opc
+            ptr = a0                    // save suffix ptr before writing r0 (aliases a0 on A64)
+            r0 = mem64[tbl + 8]         // kind
+            out_opc = mem64[tbl + 16]   // opc
+            out_a = 0                   // A
+            out_r = 0                   // R
+            out_sz = 9                  // sz
+            // Optional 'a' (not allowed on st<op> kind==4)
+            if r0 ~= 4 then
+                c1:32 = mem8[ptr]
+                if c1:32 == 'a' then
+                    out_a = 1
+                    ptr += 1
+                end
+            end
+            c1:32 = mem8[ptr]
+            if c1:32 == 'l' then
+                out_r = 1
+                ptr += 1
+            end
+            if r0 ~= 2 then             // casp has no b/h suffix
+                c1:32 = mem8[ptr]
+                if c1:32 == 'b' then
+                    out_sz = 0
+                    ptr += 1
+                else
+                    if c1:32 == 'h' then
+                        out_sz = 1
+                        ptr += 1
+                    end
+                end
+            end
+            c1:32 = mem8[ptr]
+            if c1:32 ~= 0 then
+                goto .none
+            end
+            goto .ret
+
+        .none:
+            r0 = 0
+            out_opc = 0
+            out_a = 0
+            out_r = 0
+            out_sz = 0
+        .ret:
+        end
+        ret
+    end
 
 .lp_casp:   byte "casp", 0
 .lp_cas:    byte "cas", 0
@@ -989,236 +1268,358 @@ align 8
 
 align 4
 // ---- Bitmask Immediate Encoder & Decoder ----
-// rotr_n(x0=val, x1=r, x2=width) -> x0
+// rotr_n(arg0=val, arg1=r, arg2=width) -> ret0
 rotr_n:
-    udiv x3, x1, x2
-    msub x1, x3, x2, x1         // r %= width
-    cbz x1, .ret
-    cmp x2, 64
-    b.eq .w64
-    mov x4, 1
-    lsl x4, x4, x2
-    sub x4, x4, 1               // mask
-    and x0, x0, x4
-    lsr x5, x0, x1
-    sub x6, x2, x1
-    lsl x6, x0, x6
-    orr x0, x5, x6
-    and x0, x0, x4
-    ret
-.w64:
-    ror x0, x0, x1
-.ret:
-    ret
+    do portable
+        let val @ abi.arg0, r @ abi.arg1, w @ abi.arg2
+        let c @ abi.arg3, m @ abi.arg4, v @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        v = val
+        t1 = r
+        t0 = w
+        // t1 = r % w
+        if_arch aarch64
+            udiv @c, @t1, @t0
+            msub @t1, @c, @t0, @t1
+        elseif_arch x86
+            mov rax, @t1
+            xor edx, edx
+            div @t0
+            mov @t1, rdx
+        end
+        if t1 == 0 then
+            r0 = v
+            ret
+        end
+        if t0 == 64 then
+            if_arch aarch64
+                ror @r0, @v, @t1
+            elseif_arch x86
+                mov rcx, @t1
+                mov rax, @v
+                ror rax, cl
+            end
+            ret
+        end
+        m = 1
+        if_arch aarch64
+            lsl @m, @m, @t0
+        elseif_arch x86
+            mov rcx, @t0
+            shl @m, cl
+        end
+        m -= 1
+        v &= m
+        c = t0
+        c -= t1
+        if_arch aarch64
+            lsr @r0, @v, @t1
+            lsl @c, @v, @c
+            orr @r0, @r0, @c
+        elseif_arch x86
+            mov rax, @v
+            mov rcx, @t1
+            shr rax, cl
+            mov rcx, @t0
+            sub rcx, @t1
+            shl @v, cl
+            or rax, @v
+        end
+        r0 &= m
+        ret
+    end
 
-// encode_bitmask(x0=val, x1=reg_bits[32|64]) -> x0=ok(1/0), x1=N, x2=immr, x3=imms
+// encode_bitmask(arg0=val, arg1=reg_bits[32|64]) -> ret0=ok(1/0), arg1=N, arg2=immr, arg3=imms
 encode_bitmask:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let out_n @ abi.arg1, out_r @ abi.arg2, out_s @ abi.arg3
+        let tmp @ abi.arg4, tmp2 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0
+        let rbits @ abi.s0, fmask @ abi.s1, val @ abi.s2, sz @ abi.s3, elem @ abi.s4
+        assert_distinct r0, out_n
+        assert_distinct r0, out_r
+        assert_distinct r0, out_s
+        assert_distinct out_n, out_r
+        assert_distinct out_n, out_s
+        assert_distinct out_r, out_s
 
-    mov x19, x1                 // reg_bits
-    mov x20, -1
-    cmp x19, 64
-    b.eq .m64
-    mov x20, 0xffffffff
-.m64:
-    and x21, x0, x20            // val &= full_mask
-    cbz x21, .fail
-    cmp x21, x20
-    b.eq .fail
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ones: u64, canon: u64, rot: u64), align 16
+            rbits = a1
+            if rbits == 64 then
+                fmask = -1
+            else
+                movi @fmask, 0xffffffff
+            end
+            val = a0
+            val &= fmask
+            if val == 0 then
+                goto .fail
+            end
+            if val == fmask then
+                goto .fail
+            end
 
-    // Find smallest repeating element size e in {2,4,8,16,32,64} <= reg_bits
-    mov x22, 2                  // size
-.sz_loop:
-    cmp x22, x19
-    b.gt .sz_done
-    mov x4, -1
-    cmp x22, 64
-    b.eq .em64
-    mov x4, 1
-    lsl x4, x4, x22
-    sub x4, x4, 1
-.em64:
-    and x5, x21, x4             // pat
-    mov x6, 0                   // rep
-    mov x7, 0                   // sh
-.rep_loop:
-    cmp x7, x19
-    b.ge .rep_chk
-    lsl x8, x5, x7
-    orr x6, x6, x8
-    add x7, x7, x22
-    b .rep_loop
-.rep_chk:
-    and x6, x6, x20
-    cmp x6, x21
-    b.eq .sz_found
-    lsl x22, x22, 1
-    b .sz_loop
-.sz_done:
-    mov x22, x19
-.sz_found:
-    // elem = val & emask
-    mov x4, -1
-    cmp x22, 64
-    b.eq .ef64
-    mov x4, 1
-    lsl x4, x4, x22
-    sub x4, x4, 1
-.ef64:
-    and x23, x21, x4            // elem
-    // Count 1-bits in elem
-    mov x24, 0                  // ones
-    mov x5, 0
-.cnt_loop:
-    cmp x5, x22
-    b.ge .cnt_done
-    lsr x6, x23, x5
-    and x6, x6, 1
-    add x24, x24, x6
-    add x5, x5, 1
-    b .cnt_loop
-.cnt_done:
-    cbz x24, .fail
-    cmp x24, x22
-    b.eq .fail
-    // canon = (1 << ones) - 1
-    mov x5, 1
-    lsl x5, x5, x24
-    sub x5, x5, 1
-    mov x20, x5                 // canon
-    mov x21, 0                  // r = 0..e-1
-.rot_loop:
-    cmp x21, x22
-    b.ge .fail
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl rotr_n
-    cmp x0, x23
-    b.eq .rot_ok
-    add x21, x21, 1
-    b .rot_loop
-.rot_ok:
-    cmp x22, 64
-    b.eq .enc64
-    mov x1, 0                   // N = 0
-    mov x2, x21                 // immr = r
-    lsl x3, x22, 1
-    sub x3, x3, 1
-    mvn x3, x3
-    and x3, x3, 0x3f
-    sub x4, x24, 1
-    orr x3, x3, x4              // imms
-    mov x0, 1
-    b .ret
-.enc64:
-    mov x1, 1                   // N = 1
-    mov x2, x21                 // immr = r
-    sub x3, x24, 1              // imms = ones - 1
-    mov x0, 1
-    b .ret
-.fail:
-    mov x0, 0
-    mov x1, 0
-    mov x2, 0
-    mov x3, 0
-.ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+            // Find smallest repeating element size e in {2,4,8,16,32,64} <= reg_bits
+            sz = 2
+            while sz <=s rbits do
+                if sz == 64 then
+                    tmp = -1
+                else
+                    tmp = 1
+                    if_arch aarch64
+                        lsl @tmp, @tmp, @sz
+                    elseif_arch x86
+                        mov rcx, @sz
+                        shl @tmp, cl
+                    end
+                    tmp -= 1
+                end
+                t0 = val
+                t0 &= tmp               // pat
+                t1 = 0                  // rep
+                a3 = 0                  // sh
+                while a3 <s rbits do
+                    tmp2 = t0
+                    if_arch aarch64
+                        lsl @tmp2, @tmp2, @a3
+                    elseif_arch x86
+                        shl @tmp2, cl
+                    end
+                    t1 |= tmp2
+                    a3 += sz
+                end
+                t1 &= fmask
+                if t1 == val then
+                    goto .sz_found
+                end
+                sz <<= 1
+            end
+            sz = rbits
+        .sz_found:
+            // elem = val & emask
+            if sz == 64 then
+                tmp = -1
+            else
+                tmp = 1
+                if_arch aarch64
+                    lsl @tmp, @tmp, @sz
+                elseif_arch x86
+                    mov rcx, @sz
+                    shl @tmp, cl
+                end
+                tmp -= 1
+            end
+            elem = val
+            elem &= tmp
 
-// decode_bitmask(x0=N, x1=immr, x2=imms, x3=reg_bits) -> x0=ok(1/0), x1=val
+            // Count 1-bits in elem
+            t0 = 0                      // ones
+            t1 = elem
+            tmp = 0
+            while tmp <s sz do
+                tmp2 = t1
+                tmp2 &= 1
+                t0 += tmp2
+                t1 >>= 1
+                tmp += 1
+            end
+            if t0 == 0 then
+                goto .fail
+            end
+            if t0 == sz then
+                goto .fail
+            end
+            mem64[stack + frame.ones] = t0
+
+            // canon = (1 << ones) - 1
+            tmp = 1
+            if_arch aarch64
+                lsl @tmp, @tmp, @t0
+            elseif_arch x86
+                mov rcx, @t0
+                shl @tmp, cl
+            end
+            tmp -= 1
+            mem64[stack + frame.canon] = tmp
+
+            t1 = 0                      // r = 0..sz-1
+            mem64[stack + frame.rot] = t1
+            while t1 <s sz do
+                a0 = mem64[stack + frame.canon]
+                a1 = t1
+                a2 = sz
+                invoke rotr_n
+                if r0 == elem then
+                    goto .rot_ok
+                end
+                t1 = mem64[stack + frame.rot]
+                t1 += 1
+                mem64[stack + frame.rot] = t1
+            end
+            goto .fail
+
+        .rot_ok:
+            t0 = mem64[stack + frame.ones]
+            t1 = mem64[stack + frame.rot]
+            if sz == 64 then
+                out_n = 1               // N = 1
+                out_r = t1              // immr = r
+                out_s = t0
+                out_s -= 1              // imms = ones - 1
+                r0 = 1
+                goto .ret
+            end
+            out_n = 0                   // N = 0
+            out_r = t1                  // immr = r
+            out_s = sz
+            out_s <<= 1
+            out_s -= 1
+            out_s = ~out_s
+            out_s &= 0x3f
+            t0 -= 1
+            out_s |= t0                 // imms
+            r0 = 1
+            goto .ret
+
+        .fail:
+            r0 = 0
+            out_n = 0
+            out_r = 0
+            out_s = 0
+        .ret:
+        end
+        ret
+    end
+
+// decode_bitmask(arg0=N, arg1=immr, arg2=imms, arg3=reg_bits) -> ret0=ok(1/0), ret1=val
 decode_bitmask:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    cmp x3, 32
-    b.ne .ok32
-    cbnz x0, .fail
-.ok32:
-    mov x19, x1                 // immr
-    mov x20, x2                 // imms
-    mov x21, x3                 // reg_bits
-    and x0, x0, 1
-    lsl x0, x0, 6
-    mvn x4, x20
-    and x4, x4, 0x3f
-    orr x4, x0, x4              // combined
-    mov x5, 6
-.find_len:
-    cmp x5, 0
-    b.lt .fail
-    lsr x6, x4, x5
-    tbnz x6, 0, .got_len
-    sub x5, x5, 1
-    b .find_len
-.got_len:
-    cmp x5, 1
-    b.lt .fail
-    mov x22, 1
-    lsl x22, x22, x5            // esize
-    cmp x22, x21
-    b.gt .fail
-    sub x6, x22, 1              // levels
-    and x7, x20, x6             // s
-    and x8, x19, x6             // r
-    cmp x7, x6
-    b.eq .fail
-    add x7, x7, 1
-    mov x0, 1
-    lsl x0, x0, x7
-    sub x0, x0, 1               // welem
-    mov x1, x8
-    mov x2, x22
-    bl rotr_n                   // x0 = elem
-    mov x1, 0                   // res
-    mov x4, 0                   // sh
-.repl:
-    cmp x4, x21
-    b.ge .done
-    lsl x5, x0, x4
-    orr x1, x1, x5
-    add x4, x4, x22
-    b .repl
-.done:
-    mov x0, 1
-    b .ret
-.fail:
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let tmp @ abi.arg4, tmp2 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let immr @ abi.s0, imms @ abi.s1, rbits @ abi.s2, esize @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            if a3 == 32 then
+                if a0 ~= 0 then
+                    goto .fail
+                end
+            end
+            immr = a1
+            imms = a2
+            rbits = a3
+            t0 = a0
+            t0 &= 1
+            t0 <<= 6
+            t1 = imms
+            t1 = ~t1
+            t1 &= 0x3f
+            t0 |= t1                    // combined
+
+            // Find highest set bit in combined[6:0]
+            a3 = 6
+            while a3 >=s 0 do
+                tmp = t0
+                if_arch aarch64
+                    lsr @tmp, @tmp, @a3
+                elseif_arch x86
+                    shr @tmp, cl
+                end
+                tmp &= 1
+                if tmp ~= 0 then
+                    goto .got_len
+                end
+                a3 -= 1
+            end
+            goto .fail
+
+        .got_len:
+            if a3 <s 1 then
+                goto .fail
+            end
+            esize = 1
+            if_arch aarch64
+                lsl @esize, @esize, @a3
+            elseif_arch x86
+                shl @esize, cl
+            end
+            if esize >s rbits then
+                goto .fail
+            end
+            tmp = esize
+            tmp -= 1                    // levels
+            t0 = imms
+            t0 &= tmp                   // s
+            t1 = immr
+            t1 &= tmp                   // r
+            if t0 == tmp then
+                goto .fail
+            end
+            t0 += 1
+            a0 = 1
+            if_arch aarch64
+                lsl @a0, @a0, @t0
+            elseif_arch x86
+                mov rcx, @t0
+                shl @a0, cl
+            end
+            a0 -= 1                     // welem
+            a1 = t1                     // r
+            a2 = esize                  // esize
+            invoke rotr_n               // r0 = elem
+            t0 = r0                     // elem
+            t1 = 0                      // res
+            a3 = 0                      // sh
+            while a3 <s rbits do
+                tmp = t0
+                if_arch aarch64
+                    lsl @tmp, @tmp, @a3
+                elseif_arch x86
+                    shl @tmp, cl
+                end
+                t1 |= tmp
+                a3 += esize
+            end
+            r0 = 1
+            r1 = t1
+            goto .ret
+
+        .fail:
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
 
 // ---- AArch64 Instruction Parser ----
 
-// is_cond_mnem(x0=mnem) -> x0=1/0
+// is_cond_mnem(arg0=mnem) -> ret0=1/0
 is_cond_mnem:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    adr x20, .cm_tbl
-.loop:
-    ldr x1, [x20], 8
-    cbz x1, .no
-    mov x0, x19
-    bl sys.streq
-    cbnz x0, .yes
-    b .loop
-.yes: mov x0, 1
-    b .ret
-.no:  mov x0, 0
-.ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let mnem @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            mnem = a0
+            addr.near @tbl, .cm_tbl
+            a1 = mem64[tbl]
+            while a1 ~= 0 do
+                tbl += 8
+                a0 = mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    r0 = 1
+                    goto .ret
+                end
+                a1 = mem64[tbl]
+            end
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
 .cm_csel:  byte "csel", 0
 .cm_csinc: byte "csinc", 0
 .cm_csinv: byte "csinv", 0
@@ -1240,811 +1641,968 @@ align 8
     qword .cm_fccmp, .cm_fccmpe, 0
 
 align 4
-// parse_mem(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=A64Op*) -> x0=ok(1/0)
+// parse_mem(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file, arg4=A64Op*) -> ret0=ok(1/0)
 parse_mem:
-    stp x29, x30, [sp, -80]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    str x25, [sp, 64]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let toks @ abi.s0, ntoks @ abi.s1, pos_ptr @ abi.s2, file @ abi.s3, op @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, line: u64, tok: u64), align 16
+            toks = a0
+            ntoks = a1
+            pos_ptr = a2
+            file = a3
+            op = a4
 
-    mov x19, x0                 // toks
-    mov x20, x1                 // ntoks
-    mov x21, x2                 // pos_ptr
-    mov x22, x3                 // file
-    mov x23, x4                 // op*
+            t0 = AOP_MEM
+            mem64[op + AO_KIND] = t0
+            t0 = 0
+            mem64[op + AO_A] = t0       // AMEM_OFF
 
-    mov x5, AOP_MEM
-    str x5, [x23, AO_KIND]
-    str xzr, [x23, AO_A]        // AMEM_OFF
+            // Consume '['
+            t0 = mem64[pos_ptr]
+            mem64[stack + frame.pos] = t0
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_LINE]
+            mem64[stack + frame.line] = t1
+            mem64[op + AO_LINE] = t1
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
 
-    // Consume '['
-    ldr x24, [x21]
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x25, [x0, kyogre.TK_LINE]
-    str x25, [x23, AO_LINE]
-    add x24, x24, 1
-    str x24, [x21]
+            // Expect base register (X0..X30 or SP)
+            if t0 >=s ntoks then
+                goto .err_base
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_IDENT then
+                goto .err_base
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            invoke parse_reg
+            if r0 ~= RCLS_SP then
+                if r0 ~= RCLS_X then
+                    goto .err_base
+                end
+                if r1 == 31 then
+                    goto .err_base      // xzr cannot be base
+                end
+            end
+            mem64[op + AO_B] = r1       // base num
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
 
-    // Expect base register (X0..X30 or SP)
-    cmp x24, x20
-    b.ge .err_base
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_IDENT
-    b.ne .err_base
-    ldr x0, [x0, kyogre.TK_TEXT]
-    bl parse_reg
-    cmp x0, RCLS_SP
-    b.eq .base_ok
-    cmp x0, RCLS_X
-    b.ne .err_base
-    cmp x1, 31
-    b.eq .err_base              // xzr cannot be base
-.base_ok:
-    str x1, [x23, AO_B]         // base num
-    add x24, x24, 1
-    str x24, [x21]
+            // Optional ', offset' or ', idx {, mod amt}'
+            if t0 >=s ntoks then
+                goto .err_rbr
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_COMMA then
+                goto .expect_rbr
+            end
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
 
-    // Optional ', offset' or ', idx {, mod amt}'
-    cmp x24, x20
-    b.ge .err_rbr
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_COMMA
-    b.ne .expect_rbr
-    add x24, x24, 1
-    str x24, [x21]
+            // Check if index register
+            if t0 >=s ntoks then
+                goto .err_rbr
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            mem64[stack + frame.tok] = r0
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_IDENT then
+                goto .mem_imm
+            end
+            // Make sure not qualified mod.sym
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            if t0 <s ntoks then
+                a0 = toks
+                a1 = t0
+                invoke lexer.tok_ptr
+                t1 = mem64[r0 + kyogre.TK_KIND]
+                if t1 == kyogre.TOK_DOT then
+                    goto .mem_imm
+                end
+            end
+            t0 = mem64[stack + frame.tok]
+            a0 = mem64[t0 + kyogre.TK_TEXT]
+            invoke parse_reg
+            if r0 ~= RCLS_X then
+                if r0 ~= RCLS_W then
+                    goto .mem_imm
+                end
+            end
+            t0 = AMEM_REG
+            mem64[op + AO_A] = t0
+            mem64[op + AO_C] = r0       // idx cls
+            mem64[op + AO_D] = r1       // idx num
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
 
-    // Check if index register
-    cmp x24, x20
-    b.ge .err_rbr
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_IDENT
-    b.ne .mem_imm
-    // Make sure not qualified mod.sym
-    add x6, x24, 1
-    cmp x6, x20
-    b.ge .chk_idx_reg
-    str x0, [sp, -16]!
-    mov x0, x19
-    mov x1, x6
-    bl lexer.tok_ptr
-    ldr x7, [x0, kyogre.TK_KIND]
-    ldr x0, [sp], 16
-    cmp x7, kyogre.TOK_DOT
-    b.eq .mem_imm
-.chk_idx_reg:
-    ldr x0, [x0, kyogre.TK_TEXT]
-    bl parse_reg
-    cmp x0, RCLS_X
-    b.eq .is_reg_off
-    cmp x0, RCLS_W
-    b.ne .mem_imm
-.is_reg_off:
-    mov x5, AMEM_REG
-    str x5, [x23, AO_A]
-    str x0, [x23, AO_C]         // idx cls
-    str x1, [x23, AO_D]         // idx num
-    add x24, x24, 1
-    str x24, [x21]
-    // Optional ', mod {#amt}'
-    cmp x24, x20
-    b.ge .expect_rbr
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_COMMA
-    b.ne .expect_rbr
-    add x24, x24, 1
-    str x24, [x21]
-    cmp x24, x20
-    b.ge .err_rbr
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_IDENT
-    b.ne .err_rbr
-    ldr x0, [x0, kyogre.TK_TEXT]
-    bl parse_mod
-    cbz x0, .err_rbr
-    str x0, [x23, AO_F]         // mem_mod_kind
-    add x24, x24, 1
-    str x24, [x21]
-    cmp x24, x20
-    b.ge .expect_rbr
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_RBRACKET
-    b.eq .expect_rbr
-    cmp x5, kyogre.TOK_HASH
-    b.ne .parse_mamt
-    add x24, x24, 1
-    str x24, [x21]
-.parse_mamt:
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    bl expr.parse
-    cbz x0, .fail
-    str x0, [x23, AO_G]         // mem_mod_amt
-    b .expect_rbr
+            // Optional ', mod {#amt}'
+            if t0 >=s ntoks then
+                goto .expect_rbr
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_COMMA then
+                goto .expect_rbr
+            end
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
+            if t0 >=s ntoks then
+                goto .err_rbr
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_IDENT then
+                goto .err_rbr
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            invoke parse_mod
+            if r0 == 0 then
+                goto .err_rbr
+            end
+            mem64[op + AO_F] = r0       // mem_mod_kind
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
+            if t0 >=s ntoks then
+                goto .expect_rbr
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 == kyogre.TOK_RBRACKET then
+                goto .expect_rbr
+            end
+            if t1 == kyogre.TOK_HASH then
+                t0 = mem64[stack + frame.pos]
+                t0 += 1
+                mem64[stack + frame.pos] = t0
+                mem64[pos_ptr] = t0
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_ptr
+            a3 = file
+            invoke expr.parse
+            if r0 == 0 then
+                goto .fail
+            end
+            mem64[op + AO_G] = r0       // mem_mod_amt
+            goto .expect_rbr
 
-.mem_imm:
-    ldr x24, [x21]
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_HASH
-    b.ne .mem_imm_ex
-    add x24, x24, 1
-    str x24, [x21]
-.mem_imm_ex:
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    bl expr.parse
-    cbz x0, .fail
-    str x0, [x23, AO_E]         // offset Expr*
+        .mem_imm:
+            t0 = mem64[pos_ptr]
+            mem64[stack + frame.pos] = t0
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 == kyogre.TOK_HASH then
+                t0 = mem64[stack + frame.pos]
+                t0 += 1
+                mem64[stack + frame.pos] = t0
+                mem64[pos_ptr] = t0
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_ptr
+            a3 = file
+            invoke expr.parse
+            if r0 == 0 then
+                goto .fail
+            end
+            mem64[op + AO_E] = r0       // offset Expr*
 
-.expect_rbr:
-    ldr x24, [x21]
-    cmp x24, x20
-    b.ge .err_rbr
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_RBRACKET
-    b.ne .err_rbr
-    add x24, x24, 1
-    str x24, [x21]
+        .expect_rbr:
+            t0 = mem64[pos_ptr]
+            mem64[stack + frame.pos] = t0
+            if t0 >=s ntoks then
+                goto .err_rbr
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_RBRACKET then
+                goto .err_rbr
+            end
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
 
-    // Check '!' (pre-index) or ', imm' (post-index if offset==0 and mode==OFF)
-    cmp x24, x20
-    b.ge .ok
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_BANG
-    b.eq .is_pre
-    cmp x5, kyogre.TOK_COMMA
-    b.ne .ok
-    ldr x6, [x23, AO_A]
-    cbnz x6, .ok
-    ldr x6, [x23, AO_E]
-    cbnz x6, .ok
-    // Post-index: [Xn], #imm or [Xn], Xm (for ld1/st1)
-    add x24, x24, 1
-    str x24, [x21]
-    cmp x24, x20
-    b.ge .err_rbr
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_IDENT
-    b.ne .post_chk_hash
-    // Check if X0..X30 register (and not followed by '.')
-    add x6, x24, 1
-    cmp x6, x20
-    b.ge .post_try_reg
-    str x0, [sp, -16]!
-    mov x0, x19
-    mov x1, x6
-    bl lexer.tok_ptr
-    ldr x7, [x0, kyogre.TK_KIND]
-    ldr x0, [sp], 16
-    cmp x7, kyogre.TOK_DOT
-    b.eq .post_ex
-.post_try_reg:
-    ldr x0, [x0, kyogre.TK_TEXT]
-    bl parse_reg
-    cmp x0, RCLS_X
-    b.ne .post_ex
-    cmp x1, 31
-    b.ge .post_ex
-    mov x5, AMEM_POST_REG
-    str x5, [x23, AO_A]
-    str x0, [x23, AO_D]
-    str x1, [x23, AO_E]
-    add x24, x24, 1
-    str x24, [x21]
-    b .ok
-.post_chk_hash:
-    cmp x5, kyogre.TOK_HASH
-    b.ne .post_ex
-    add x24, x24, 1
-    str x24, [x21]
-.post_ex:
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    bl expr.parse
-    cbz x0, .fail
-    str x0, [x23, AO_E]
-    mov x5, AMEM_POST
-    str x5, [x23, AO_A]
-    b .ok
+            // Check '!' (pre-index) or ', imm' (post-index if offset==0 and mode==OFF)
+            if t0 >=s ntoks then
+                goto .ok
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 == kyogre.TOK_BANG then
+                goto .is_pre
+            end
+            if t1 ~= kyogre.TOK_COMMA then
+                goto .ok
+            end
+            tmp = mem64[op + AO_A]
+            if tmp ~= 0 then
+                goto .ok
+            end
+            tmp = mem64[op + AO_E]
+            if tmp ~= 0 then
+                goto .ok
+            end
+            // Post-index: [Xn], #imm or [Xn], Xm (for ld1/st1)
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
+            if t0 >=s ntoks then
+                goto .err_rbr
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            mem64[stack + frame.tok] = r0
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 == kyogre.TOK_IDENT then
+                // Check if X0..X30 register (and not followed by '.')
+                t0 = mem64[stack + frame.pos]
+                t0 += 1
+                if t0 <s ntoks then
+                    a0 = toks
+                    a1 = t0
+                    invoke lexer.tok_ptr
+                    t1 = mem64[r0 + kyogre.TK_KIND]
+                    if t1 == kyogre.TOK_DOT then
+                        goto .post_ex
+                    end
+                end
+                t0 = mem64[stack + frame.tok]
+                a0 = mem64[t0 + kyogre.TK_TEXT]
+                invoke parse_reg
+                if r0 == RCLS_X then
+                    if r1 <s 31 then
+                        t0 = AMEM_POST_REG
+                        mem64[op + AO_A] = t0
+                        mem64[op + AO_D] = r0
+                        mem64[op + AO_E] = r1
+                        t0 = mem64[stack + frame.pos]
+                        t0 += 1
+                        mem64[stack + frame.pos] = t0
+                        mem64[pos_ptr] = t0
+                        goto .ok
+                    end
+                end
+                goto .post_ex
+            end
+            if t1 == kyogre.TOK_HASH then
+                t0 = mem64[stack + frame.pos]
+                t0 += 1
+                mem64[stack + frame.pos] = t0
+                mem64[pos_ptr] = t0
+            end
+        .post_ex:
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_ptr
+            a3 = file
+            invoke expr.parse
+            if r0 == 0 then
+                goto .fail
+            end
+            mem64[op + AO_E] = r0
+            t0 = AMEM_POST
+            mem64[op + AO_A] = t0
+            goto .ok
 
-.is_pre:
-    ldr x6, [x23, AO_A]
-    cbnz x6, .err_rbr
-    mov x5, AMEM_PRE
-    str x5, [x23, AO_A]
-    add x24, x24, 1
-    str x24, [x21]
-.ok:
-    mov x0, 1
-    b .ret
-.err_base:
-    mov x0, x22
-    mov x1, x25
-    adr x2, .m_base
-    bl sys.diag_err
-    b .fail
-.err_rbr:
-    mov x0, x22
-    mov x1, x25
-    adr x2, .m_rbr
-    bl sys.diag_err
-.fail:
-    mov x0, 0
-.ret:
-    ldr x25, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
-    ret
+        .is_pre:
+            tmp = mem64[op + AO_A]
+            if tmp ~= 0 then
+                goto .err_rbr
+            end
+            t0 = AMEM_PRE
+            mem64[op + AO_A] = t0
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
+
+        .ok:
+            r0 = 1
+            goto .ret
+
+        .err_base:
+            a0 = file
+            a1 = mem64[stack + frame.line]
+            addr.near @a2, .m_base
+            invoke sys.diag_err
+            goto .fail
+        .err_rbr:
+            a0 = file
+            a1 = mem64[stack + frame.line]
+            addr.near @a2, .m_rbr
+            invoke sys.diag_err
+        .fail:
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
 .m_base: byte "expected 64-bit base register after '['", 0
 .m_rbr:  byte "malformed AArch64 memory operand", 0
 
 align 4
-// parse_insn(x0=toks, x1=ntoks, x2=pos_ptr, x3=file) -> x0=A64Insn* (0 on err)
+// parse_insn(arg0=toks, arg1=ntoks, arg2=pos_ptr, arg3=file) -> ret0=A64Insn* (0 on err)
 parse_insn:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let toks @ abi.s0, ntoks @ abi.s1, pos_ptr @ abi.s2, file @ abi.s3, insn @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pos: u64, cur_tok: u64, op_ptr: u64, op_idx: u64, mnem: u64, sfx: u64, len1: u64, len2: u64, txt: u64, tkind: u64), align 16
+            toks = a0
+            ntoks = a1
+            pos_ptr = a2
+            file = a3
 
-    mov x19, x0                 // toks
-    mov x20, x1                 // ntoks
-    mov x21, x2                 // pos_ptr
-    mov x22, x3                 // file
+            a0 = AI_SIZE
+            invoke sys.alloc
+            insn = r0
+            mem64[insn + AI_FILE] = file
 
-    mov x0, AI_SIZE
-    bl sys.alloc
-    mov x23, x0                 // insn*
-    str x22, [x23, AI_FILE]
+            t0 = mem64[pos_ptr]
+            mem64[stack + frame.pos] = t0
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            mem64[stack + frame.cur_tok] = r0
+            t1 = mem64[r0 + kyogre.TK_LINE]
+            mem64[insn + AI_LINE] = t1
 
-    ldr x24, [x21]
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    mov x25, x0                 // mnem tok
-    ldr x5, [x25, kyogre.TK_LINE]
-    str x5, [x23, AI_LINE]
+            // Copy lowercased mnemonic; check optional '.cond' (e.g. b.eq)
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            invoke sys.strdup_lower
+            mem64[stack + frame.mnem] = r0
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
 
-    // Copy lowercased mnemonic; check optional '.cond' (e.g. b.eq)
-    ldr x0, [x25, kyogre.TK_TEXT]
-    bl sys.strdup_lower
-    mov x26, x0
-    add x24, x24, 1
-    str x24, [x21]
+            t1 = t0
+            t1 += 1
+            if t1 <s ntoks then
+                a0 = toks
+                a1 = t0
+                invoke lexer.tok_ptr
+                t1 = mem64[r0 + kyogre.TK_KIND]
+                if t1 == kyogre.TOK_DOT then
+                    a0 = toks
+                    a1 = mem64[stack + frame.pos]
+                    a1 += 1
+                    invoke lexer.tok_ptr
+                    t1 = mem64[r0 + kyogre.TK_KIND]
+                    if t1 == kyogre.TOK_IDENT then
+                        a0 = mem64[r0 + kyogre.TK_TEXT]
+                        invoke sys.strdup_lower
+                        mem64[stack + frame.sfx] = r0
+                        t0 = mem64[stack + frame.pos]
+                        t0 += 2
+                        mem64[stack + frame.pos] = t0
+                        mem64[pos_ptr] = t0
+                        // Concat mnem + "." + sfx
+                        a0 = mem64[stack + frame.mnem]
+                        invoke sys.strlen
+                        mem64[stack + frame.len1] = r0
+                        a0 = mem64[stack + frame.sfx]
+                        invoke sys.strlen
+                        mem64[stack + frame.len2] = r0
+                        a0 = mem64[stack + frame.len1]
+                        t0 = mem64[stack + frame.len2]
+                        a0 += t0
+                        a0 += 2
+                        invoke sys.alloc
+                        // Copy mnem
+                        a1 = mem64[stack + frame.mnem]
+                        a2 = mem64[stack + frame.len1]
+                        t0 = 0
+                        while t0 <s a2 do
+                            t1:32 = mem8[a1 + t0]
+                            mem8[r0 + t0] = t1:32
+                            t0 += 1
+                        end
+                        t1:32 = '.'
+                        mem8[r0 + a2] = t1:32
+                        a3 = a2
+                        a3 += 1
+                        a1 = mem64[stack + frame.sfx]
+                        a2 = mem64[stack + frame.len2]
+                        t0 = 0
+                        while t0 <s a2 do
+                            t1:32 = mem8[a1 + t0]
+                            a4 = a3
+                            a4 += t0
+                            mem8[r0 + a4] = t1:32
+                            t0 += 1
+                        end
+                        a4 = a3
+                        a4 += a2
+                        t1:32 = 0
+                        mem8[r0 + a4] = t1:32
+                        mem64[stack + frame.mnem] = r0
+                    end
+                end
+            end
 
-    add x6, x24, 1
-    cmp x6, x20
-    b.ge .mnem_set
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x7, [x0, kyogre.TK_KIND]
-    cmp x7, kyogre.TOK_DOT
-    b.ne .mnem_set
-    mov x0, x19
-    add x1, x24, 1
-    bl lexer.tok_ptr
-    ldr x7, [x0, kyogre.TK_KIND]
-    cmp x7, kyogre.TOK_IDENT
-    b.ne .mnem_set
-    ldr x0, [x0, kyogre.TK_TEXT]
-    bl sys.strdup_lower
-    mov x27, x0                 // suffix
-    add x24, x24, 2
-    str x24, [x21]
-    // Concat x26 + "." + x27
-    mov x0, x26
-    bl sys.strlen
-    mov x8, x0
-    mov x0, x27
-    str x8, [sp, -16]!
-    bl sys.strlen
-    ldr x8, [sp], 16
-    mov x9, x0
-    add x0, x8, x9
-    add x0, x0, 2
-    stp x8, x9, [sp, -16]!
-    bl sys.alloc
-    ldp x8, x9, [sp], 16
-    mov x10, 0
-.mc1:
-    cmp x10, x8
-    b.ge .mcd
-    ldrb w11, [x26, x10]
-    strb w11, [x0, x10]
-    add x10, x10, 1
-    b .mc1
-.mcd:
-    mov w11, '.'
-    strb w11, [x0, x8]
-    add x12, x8, 1
-    mov x10, 0
-.mc2:
-    cmp x10, x9
-    b.ge .mcn
-    ldrb w11, [x27, x10]
-    add x13, x12, x10
-    strb w11, [x0, x13]
-    add x10, x10, 1
-    b .mc2
-.mcn:
-    add x13, x12, x9
-    strb wzr, [x0, x13]
-    mov x26, x0
+            t0 = mem64[stack + frame.mnem]
+            mem64[insn + AI_MNEM] = t0
 
-.mnem_set:
-    str x26, [x23, AI_MNEM]
+            // Parse comma-separated operands
+            t0 = 0
+            mem64[stack + frame.op_idx] = t0
+        .op_loop:
+            t0 = mem64[pos_ptr]
+            mem64[stack + frame.pos] = t0
+            if t0 >=s ntoks then
+                goto .ops_eof_chk
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            mem64[stack + frame.cur_tok] = r0
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            mem64[stack + frame.tkind] = t1
+            if t1 == kyogre.TOK_NEWLINE then
+                goto .ops_eof_chk
+            end
+            if t1 == kyogre.TOK_EOF then
+            .ops_eof_chk:
+                t0 = mem64[stack + frame.op_idx]
+                if t0 ~= 0 then
+                    goto .err_too_many  // trailing comma without following operand!
+                end
+                goto .ops_done
+            end
 
-    // Parse comma-separated operands
-    mov x27, 0                  // op_idx
-.op_loop:
-    ldr x24, [x21]
-    cmp x24, x20
-    cmp x24, x20
-    b.ge .ops_eof_chk
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    mov x25, x0                 // cur tok
-    ldr x4, [x25, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_NEWLINE
-    b.eq .ops_eof_chk
-    cmp x4, kyogre.TOK_EOF
-    b.ne .ops_have_tok
-.ops_eof_chk:
-    cbnz x27, .err_too_many     // trailing comma without following operand!
-    b .ops_done
-.ops_have_tok:
+            t0 = mem64[stack + frame.op_idx]
+            if t0 >=s 5 then
+                goto .err_too_many
+            end
+            tmp = AO_SIZE
+            t0 *= tmp
+            t0 += AI_OPS
+            t0 += insn
+            mem64[stack + frame.op_ptr] = t0
+            tmp = mem64[r0 + kyogre.TK_LINE]
+            mem64[t0 + AO_LINE] = tmp
 
-    cmp x27, 5
-    b.ge .err_too_many
-    mov x5, AO_SIZE
-    mul x5, x27, x5
-    add x5, x5, AI_OPS
-    add x26, x23, x5            // &insn->ops[op_idx]
-    ldr x6, [x25, kyogre.TK_LINE]
-    str x6, [x26, AO_LINE]
+            // '[' -> memory operand
+            if t1 == kyogre.TOK_LBRACKET then
+                goto .op_mem
+            end
+            // '{' -> vector register list
+            if t1 == kyogre.TOK_LBRACE then
+                goto .op_vlist
+            end
+            // '#' -> immediate or float immediate
+            if t1 == kyogre.TOK_HASH then
+                goto .op_hash_imm
+            end
+            // Direct float immediate or [+-]float
+            if t1 == kyogre.TOK_FLOAT then
+                goto .op_fimm
+            end
+            if t1 == kyogre.TOK_MINUS then
+                goto .op_chk_sfimm
+            end
+            if t1 == kyogre.TOK_PLUS then
+                goto .op_chk_sfimm
+            end
 
-    // '[' -> memory operand
-    cmp x4, kyogre.TOK_LBRACKET
-    b.eq .op_mem
+            // Identifier (check vN.<arr|lane> if followed by '.')
+            if t1 ~= kyogre.TOK_IDENT then
+                goto .op_imm
+            end
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            if t0 <s ntoks then
+                a0 = toks
+                a1 = t0
+                invoke lexer.tok_ptr
+                t1 = mem64[r0 + kyogre.TK_KIND]
+                if t1 == kyogre.TOK_DOT then
+                    t0 = mem64[stack + frame.cur_tok]
+                    a0 = mem64[t0 + kyogre.TK_TEXT]
+                    invoke parse_reg
+                    if r0 ~= RCLS_V then
+                        goto .op_imm
+                    end
+                    t0 = mem64[stack + frame.op_ptr]
+                    t1 = AOP_REG
+                    mem64[t0 + AO_KIND] = t1
+                    mem64[t0 + AO_A] = r0
+                    mem64[t0 + AO_B] = r1
+                    t1 = mem64[stack + frame.pos]
+                    t1 += 1
+                    mem64[stack + frame.pos] = t1
+                    mem64[pos_ptr] = t1
+                    a0 = toks
+                    a1 = ntoks
+                    a2 = pos_ptr
+                    a3 = file
+                    a4 = t0
+                    invoke a64_simd.parse_vreg_suffix
+                    if r0 == 0 then
+                        goto .fail
+                    end
+                    goto .op_next
+                end
+            end
 
-    // '{' -> vector register list
-    cmp x4, kyogre.TOK_LBRACE
-    b.eq .op_vlist
+        .op_ident:
+            t0 = mem64[stack + frame.cur_tok]
+            t1 = mem64[t0 + kyogre.TK_TEXT]
+            mem64[stack + frame.txt] = t1
+            // 1. Shift/extend modifier?
+            a0 = t1
+            invoke parse_mod
+            if r0 ~= 0 then
+                goto .is_mod
+            end
 
-    // '#' -> immediate or float immediate
-    cmp x4, kyogre.TOK_HASH
-    b.eq .op_hash_imm
+            // 2. Condition code on cond mnemonic (op_idx >= 1)?
+            t0 = mem64[stack + frame.op_idx]
+            if t0 ~= 0 then
+                a0 = mem64[insn + AI_MNEM]
+                invoke is_cond_mnem
+                if r0 ~= 0 then
+                    a0 = mem64[stack + frame.txt]
+                    invoke parse_cond
+                    if r0 >=s 0 then
+                        t0 = mem64[stack + frame.op_ptr]
+                        t1 = AOP_COND
+                        mem64[t0 + AO_KIND] = t1
+                        mem64[t0 + AO_A] = r0
+                        t1 = mem64[stack + frame.pos]
+                        t1 += 1
+                        mem64[stack + frame.pos] = t1
+                        mem64[pos_ptr] = t1
+                        goto .op_next
+                    end
+                end
+            end
 
-    // Direct float immediate or [+-]float
-    cmp x4, kyogre.TOK_FLOAT
-    b.eq .op_fimm
-    cmp x4, kyogre.TOK_MINUS
-    b.eq .op_chk_sfimm
-    cmp x4, kyogre.TOK_PLUS
-    b.eq .op_chk_sfimm
+        .chk_bar:
+            // 3. Barrier option on dmb/dsb/isb, sysop name on ic/dc/tlbi/at/prfm (op_idx == 0),
+            //    or cN/cM register names on sys (op_idx 1,2) / sysl (op_idx 2,3)?
+            t0 = mem64[stack + frame.op_idx]
+            if t0 == 0 then
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_dmb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_dsb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_isb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_ic
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_dc
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_tlbi
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_at
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_prfm
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_prfum
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_bti
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_psb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_tsb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                goto .chk_sys
+            end
+            if t0 == 1 then
+                goto .chk_sys_op
+            end
+            if t0 == 2 then
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_sysl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+            .chk_sys_op:
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_sys
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+                goto .chk_sys
+            end
+            if t0 == 3 then
+                a0 = mem64[insn + AI_MNEM]
+                addr.near @a1, .s_sysl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .is_bar
+                end
+            end
+            goto .chk_sys
 
-    // Identifier (check vN.<arr|lane> if followed by '.')
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .op_imm
-    add x6, x24, 1
-    cmp x6, x20
-    b.ge .op_ident
-    mov x0, x19
-    mov x1, x6
-    bl lexer.tok_ptr
-    ldr x7, [x0, kyogre.TK_KIND]
-    cmp x7, kyogre.TOK_DOT
-    b.ne .op_ident
-    // Check if v0..v31 followed by '.'
-    ldr x0, [x25, kyogre.TK_TEXT]
-    bl parse_reg
-    cmp x0, RCLS_V
-    b.ne .op_imm
-    mov x5, AOP_REG
-    str x5, [x26, AO_KIND]
-    str x0, [x26, AO_A]
-    str x1, [x26, AO_B]
-    add x24, x24, 1
-    str x24, [x21]
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    mov x4, x26
-    bl a64_simd.parse_vreg_suffix
-    cbz x0, .fail
-    b .op_next
+        .is_bar:
+            t0 = mem64[stack + frame.op_ptr]
+            t1 = AOP_BARRIER
+            mem64[t0 + AO_KIND] = t1
+            t1 = mem64[stack + frame.txt]
+            mem64[t0 + AO_B] = t1
+            t1 = mem64[stack + frame.pos]
+            t1 += 1
+            mem64[stack + frame.pos] = t1
+            mem64[pos_ptr] = t1
+            goto .op_next
 
-.op_ident:
-    ldr x9, [x25, kyogre.TK_TEXT]
-    // 1. Shift/extend modifier?
-    mov x0, x9
-    str x9, [sp, -16]!
-    bl parse_mod
-    ldr x9, [sp], 16
-    cbnz x0, .is_mod
+        .chk_sys:
+            // 4. System reg or pstate on mrs/msr?
+            a0 = mem64[insn + AI_MNEM]
+            addr.near @a1, .s_mrs
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.op_idx]
+                if t0 ~= 1 then
+                    goto .chk_gpr
+                end
+                goto .try_sys
+            end
+            a0 = mem64[insn + AI_MNEM]
+            addr.near @a1, .s_msr
+            invoke sys.streq
+            if r0 == 0 then
+                goto .chk_gpr
+            end
+            t0 = mem64[stack + frame.op_idx]
+            if t0 ~= 0 then
+                goto .chk_gpr
+            end
+            // daifset / daifclr -> barrier/pstate ident
+            a0 = mem64[stack + frame.txt]
+            addr.near @a1, .s_daifset
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .is_bar
+            end
+            a0 = mem64[stack + frame.txt]
+            addr.near @a1, .s_daifclr
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .is_bar
+            end
+        .try_sys:
+            a0 = mem64[stack + frame.txt]
+            invoke parse_sysreg
+            if r0 == 0 then
+                goto .chk_gpr
+            end
+            t0 = mem64[stack + frame.op_ptr]
+            t1 = AOP_REG
+            mem64[t0 + AO_KIND] = t1
+            t1 = RCLS_SYS
+            mem64[t0 + AO_A] = t1
+            mem64[t0 + AO_B] = r1
+            t1 = mem64[stack + frame.txt]
+            mem64[t0 + AO_C] = t1
+            t1 = mem64[stack + frame.pos]
+            t1 += 1
+            mem64[stack + frame.pos] = t1
+            mem64[pos_ptr] = t1
+            goto .op_next
 
-    // 2. Condition code on cond mnemonic (op_idx >= 1)?
-    cbz x27, .chk_bar
-    ldr x0, [x23, AI_MNEM]
-    str x9, [sp, -16]!
-    bl is_cond_mnem
-    ldr x9, [sp], 16
-    cbz x0, .chk_bar
-    mov x0, x9
-    str x9, [sp, -16]!
-    bl parse_cond
-    ldr x9, [sp], 16
-    cmp x0, 0
-    b.lt .chk_bar
-    mov x5, AOP_COND
-    str x5, [x26, AO_KIND]
-    str x0, [x26, AO_A]
-    add x24, x24, 1
-    str x24, [x21]
-    b .op_next
+        .chk_gpr:
+            a0 = mem64[stack + frame.txt]
+            invoke parse_reg
+            if r0 == 0 then
+                goto .op_imm
+            end
+            t0 = mem64[stack + frame.op_ptr]
+            t1 = AOP_REG
+            mem64[t0 + AO_KIND] = t1
+            mem64[t0 + AO_A] = r0
+            mem64[t0 + AO_B] = r1
+            t1 = mem64[stack + frame.pos]
+            t1 += 1
+            mem64[stack + frame.pos] = t1
+            mem64[pos_ptr] = t1
+            goto .op_next
 
-.chk_bar:
-    // 3. Barrier option on dmb/dsb/isb, sysop name on ic/dc/tlbi/at/prfm (op_idx == 0),
-    //    or cN/cM register names on sys (op_idx 1,2) / sysl (op_idx 2,3)?
-    cbnz x27, .chk_sys_creg
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_dmb
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_dsb
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_isb
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_ic
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_dc
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_tlbi
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_at
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_prfm
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_prfum
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_bti
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_psb
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_tsb
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    b .chk_sys
-.chk_sys_creg:
-    cmp x27, 1
-    b.eq .chk_sys_op
-    cmp x27, 2
-    b.eq .chk_sys_or_sysl
-    cmp x27, 3
-    b.ne .chk_sys
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_sysl
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    b .chk_sys
-.chk_sys_or_sysl:
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_sysl
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-.chk_sys_op:
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_sys
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    b .chk_sys
-.is_bar:
-    mov x5, AOP_BARRIER
-    str x5, [x26, AO_KIND]
-    str x9, [x26, AO_B]
-    add x24, x24, 1
-    str x24, [x21]
-    b .op_next
+        .is_mod:
+            t0 = mem64[stack + frame.op_ptr]
+            t1 = AOP_MOD
+            mem64[t0 + AO_KIND] = t1
+            mem64[t0 + AO_A] = r0
+            t1 = mem64[stack + frame.pos]
+            t1 += 1
+            mem64[stack + frame.pos] = t1
+            mem64[pos_ptr] = t1
+            if t1 >=s ntoks then
+                goto .op_next
+            end
+            a0 = toks
+            a1 = t1
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 == kyogre.TOK_COMMA then
+                goto .op_next
+            end
+            if t1 == kyogre.TOK_NEWLINE then
+                goto .op_next
+            end
+            if t1 == 0 then
+                goto .op_next
+            end   // TOK_EOF == 0
+            if t1 == kyogre.TOK_HASH then
+                t1 = mem64[stack + frame.pos]
+                t1 += 1
+                mem64[stack + frame.pos] = t1
+                mem64[pos_ptr] = t1
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_ptr
+            a3 = file
+            invoke expr.parse
+            if r0 == 0 then
+                goto .fail
+            end
+            t0 = mem64[stack + frame.op_ptr]
+            mem64[t0 + AO_B] = r0
+            goto .op_next
 
-.chk_sys:
-    // 4. System reg or pstate on mrs/msr?
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_mrs
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbz x0, .chk_msr
-    cmp x27, 1
-    b.ne .chk_gpr
-    b .try_sys
-.chk_msr:
-    ldr x0, [x23, AI_MNEM]
-    adr x1, .s_msr
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbz x0, .chk_gpr
-    cbnz x27, .chk_gpr
-    // daifset / daifclr -> barrier/pstate ident
-    mov x0, x9
-    adr x1, .s_daifset
-    str x9, [sp, -16]!
-    bl sys.strcaseeq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-    mov x0, x9
-    adr x1, .s_daifclr
-    str x9, [sp, -16]!
-    bl sys.strcaseeq
-    ldr x9, [sp], 16
-    cbnz x0, .is_bar
-.try_sys:
-    mov x0, x9
-    str x9, [sp, -16]!
-    bl parse_sysreg
-    ldr x9, [sp], 16
-    cbz x0, .chk_gpr
-    mov x5, AOP_REG
-    str x5, [x26, AO_KIND]
-    mov x5, RCLS_SYS
-    str x5, [x26, AO_A]
-    str x1, [x26, AO_B]
-    str x9, [x26, AO_C]
-    add x24, x24, 1
-    str x24, [x21]
-    b .op_next
+        .op_mem:
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_ptr
+            a3 = file
+            a4 = mem64[stack + frame.op_ptr]
+            invoke parse_mem
+            if r0 == 0 then
+                goto .fail
+            end
+            goto .op_next
 
-.chk_gpr:
-    mov x0, x9
-    bl parse_reg
-    cbz x0, .op_imm
-    mov x5, AOP_REG
-    str x5, [x26, AO_KIND]
-    str x0, [x26, AO_A]
-    str x1, [x26, AO_B]
-    add x24, x24, 1
-    str x24, [x21]
-    b .op_next
+        .op_vlist:
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_ptr
+            a3 = file
+            a4 = mem64[stack + frame.op_ptr]
+            invoke a64_simd.parse_vlist
+            if r0 == 0 then
+                goto .fail
+            end
+            goto .op_next
 
-.is_mod:
-    mov x5, AOP_MOD
-    str x5, [x26, AO_KIND]
-    str x0, [x26, AO_A]
-    add x24, x24, 1
-    str x24, [x21]
-    cmp x24, x20
-    b.ge .op_next
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_COMMA
-    b.eq .op_next
-    cmp x5, kyogre.TOK_NEWLINE
-    b.eq .op_next
-    cbz x5, .op_next            // TOK_EOF == 0
-    cmp x5, kyogre.TOK_HASH
-    b.ne .mod_ex
-    add x24, x24, 1
-    str x24, [x21]
-.mod_ex:
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    bl expr.parse
-    cbz x0, .fail
-    str x0, [x26, AO_B]
-    b .op_next
+        .op_fimm:
+            t0 = mem64[stack + frame.op_ptr]
+            t1 = AOP_FIMM
+            mem64[t0 + AO_KIND] = t1
+            tmp = mem64[stack + frame.cur_tok]
+            t1 = mem64[tmp + kyogre.TK_LO]
+            mem64[t0 + AO_A] = t1
+            t1 = mem64[stack + frame.pos]
+            t1 += 1
+            mem64[stack + frame.pos] = t1
+            mem64[pos_ptr] = t1
+            goto .op_next
 
-.op_mem:
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    mov x4, x26
-    bl parse_mem
-    cbz x0, .fail
-    b .op_next
+        .op_chk_sfimm:
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            if t0 >=s ntoks then
+                goto .op_imm
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_FLOAT then
+                goto .op_imm
+            end
+            t0 = mem64[r0 + kyogre.TK_LO]
+            t1 = mem64[stack + frame.tkind]
+            if t1 == kyogre.TOK_MINUS then
+                tmp = 1
+                tmp <<= 63
+                t0 ~= tmp
+            end
+            t1 = mem64[stack + frame.op_ptr]
+            tmp = AOP_FIMM
+            mem64[t1 + AO_KIND] = tmp
+            mem64[t1 + AO_A] = t0
+            t0 = mem64[stack + frame.pos]
+            t0 += 2
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
+            goto .op_next
 
-.op_vlist:
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    mov x4, x26
-    bl a64_simd.parse_vlist
-    cbz x0, .fail
-    b .op_next
+        .op_hash_imm:
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
+            if t0 >=s ntoks then
+                goto .op_imm
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            mem64[stack + frame.cur_tok] = r0
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            mem64[stack + frame.tkind] = t1
+            if t1 == kyogre.TOK_FLOAT then
+                goto .op_fimm
+            end
+            if t1 == kyogre.TOK_MINUS then
+                goto .op_chk_sfimm
+            end
+            if t1 == kyogre.TOK_PLUS then
+                goto .op_chk_sfimm
+            end
+        .op_imm:
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_ptr
+            a3 = file
+            invoke expr.parse
+            if r0 == 0 then
+                goto .fail
+            end
+            t0 = mem64[stack + frame.op_ptr]
+            t1 = AOP_IMM
+            mem64[t0 + AO_KIND] = t1
+            mem64[t0 + AO_E] = r0
 
-.op_fimm:
-    mov x5, AOP_FIMM
-    str x5, [x26, AO_KIND]
-    ldr x6, [x25, kyogre.TK_LO]
-    str x6, [x26, AO_A]
-    add x24, x24, 1
-    str x24, [x21]
-    b .op_next
+        .op_next:
+            t0 = mem64[stack + frame.op_idx]
+            t0 += 1
+            mem64[stack + frame.op_idx] = t0
+            t0 = mem64[pos_ptr]
+            mem64[stack + frame.pos] = t0
+            if t0 >=s ntoks then
+                goto .ops_done
+            end
+            a0 = toks
+            a1 = t0
+            invoke lexer.tok_ptr
+            t1 = mem64[r0 + kyogre.TK_KIND]
+            if t1 ~= kyogre.TOK_COMMA then
+                goto .ops_done
+            end
+            t0 = mem64[stack + frame.pos]
+            t0 += 1
+            mem64[stack + frame.pos] = t0
+            mem64[pos_ptr] = t0
+            goto .op_loop
 
-.op_chk_sfimm:
-    add x6, x24, 1
-    cmp x6, x20
-    b.ge .op_imm
-    mov x0, x19
-    mov x1, x6
-    bl lexer.tok_ptr
-    ldr x7, [x0, kyogre.TK_KIND]
-    cmp x7, kyogre.TOK_FLOAT
-    b.ne .op_imm
-    ldr x8, [x0, kyogre.TK_LO]
-    cmp x4, kyogre.TOK_MINUS
-    b.ne .op_sf_pos
-    eor x8, x8, 1 << 63
-.op_sf_pos:
-    mov x5, AOP_FIMM
-    str x5, [x26, AO_KIND]
-    str x8, [x26, AO_A]
-    add x24, x24, 2
-    str x24, [x21]
-    b .op_next
+        .ops_done:
+            t0 = mem64[stack + frame.op_idx]
+            mem64[insn + AI_NOPS] = t0
+            r0 = insn
+            goto .ret
 
-.op_hash_imm:
-    add x24, x24, 1
-    str x24, [x21]
-    cmp x24, x20
-    b.ge .op_imm
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    mov x25, x0
-    ldr x4, [x25, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_FLOAT
-    b.eq .op_fimm
-    cmp x4, kyogre.TOK_MINUS
-    b.eq .op_chk_sfimm
-    cmp x4, kyogre.TOK_PLUS
-    b.eq .op_chk_sfimm
-.op_imm:
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, x22
-    bl expr.parse
-    cbz x0, .fail
-    mov x5, AOP_IMM
-    str x5, [x26, AO_KIND]
-    str x0, [x26, AO_E]
-
-.op_next:
-    add x27, x27, 1
-    ldr x24, [x21]
-    cmp x24, x20
-    b.ge .ops_done
-    mov x0, x19
-    mov x1, x24
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_COMMA
-    b.ne .ops_done
-    add x24, x24, 1
-    str x24, [x21]
-    b .op_loop
-
-.ops_done:
-    str x27, [x23, AI_NOPS]
-    mov x0, x23
-    b .ret
-
-.err_too_many:
-    mov x0, x22
-    ldr x1, [x23, AI_LINE]
-    adr x2, .m_many
-    bl sys.diag_err
-.fail:
-    mov x0, 0
-.ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+        .err_too_many:
+            a0 = file
+            a1 = mem64[insn + AI_LINE]
+            addr.near @a2, .m_many
+            invoke sys.diag_err
+        .fail:
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
 
 .s_dmb:     byte "dmb", 0
 .s_dsb:     byte "dsb", 0
@@ -2069,5263 +2627,7171 @@ parse_insn:
 align 4
 // ---- Encoding Helpers ----
 
-// op_ptr(x0=insn, x1=idx) -> x0=&insn->ops[idx]
+// op_ptr(arg0=insn, arg1=idx) -> ret0=&insn->ops[idx]
 op_ptr:
-    mov x2, AO_SIZE
-    mul x1, x1, x2
-    add x0, x0, AI_OPS
-    add x0, x0, x1
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, t0 @ abi.t0, r0 @ abi.ret0
+        t0 = AO_SIZE
+        a1 *= t0
+        a0 += AI_OPS
+        a0 += a1
+        if_abi sysv_x64
+            mov @r0, @a0
+        end
+        ret
+    end
 
-// is_r64(x0=cls) -> x0=1/0
+// is_r64(arg0=cls) -> ret0=1/0
 is_r64:
-    cmp x0, RCLS_X
-    b.eq .y
-    cmp x0, RCLS_SP
-    cset x0, eq
-    ret
-.y: mov x0, 1
-    ret
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        if a0 == RCLS_X then
+            r0 = 1
+            ret
+        end
+        if a0 == RCLS_SP then
+            r0 = 1
+            ret
+        end
+        r0 = 0
+        ret
+    end
 
-// is_zr_gp(x0=cls) -> x0=1/0
+// is_zr_gp(arg0=cls) -> ret0=1/0
 is_zr_gp:
-    cmp x0, RCLS_X
-    b.eq .y
-    cmp x0, RCLS_W
-    cset x0, eq
-    ret
-.y: mov x0, 1
-    ret
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        if a0 == RCLS_X then
+            r0 = 1
+            ret
+        end
+        if a0 == RCLS_W then
+            r0 = 1
+            ret
+        end
+        r0 = 0
+        ret
+    end
 
-// is_sp_gp(x0=cls) -> x0=1/0
+// is_sp_gp(arg0=cls) -> ret0=1/0
 is_sp_gp:
-    cmp x0, RCLS_SP
-    b.eq .y
-    cmp x0, RCLS_WSP
-    cset x0, eq
-    ret
-.y: mov x0, 1
-    ret
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        if a0 == RCLS_SP then
+            r0 = 1
+            ret
+        end
+        if a0 == RCLS_WSP then
+            r0 = 1
+            ret
+        end
+        r0 = 0
+        ret
+    end
 
-// mod_to_shift(x0=AMOD_*) -> x0=0..3 or -1
+// mod_to_shift(arg0=AMOD_*) -> ret0=0..3 or -1
 mod_to_shift:
-    cmp x0, AMOD_LSL
-    b.lt .bad
-    cmp x0, AMOD_ROR
-    b.gt .bad
-    sub x0, x0, AMOD_LSL
-    ret
-.bad:
-    mov x0, -1
-    ret
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        if a0 <s AMOD_LSL then
+            r0 = -1
+            ret
+        end
+        if a0 >s AMOD_ROR then
+            r0 = -1
+            ret
+        end
+        a0 -= AMOD_LSL
+        if_abi sysv_x64
+            mov @r0, @a0
+        end
+        ret
+    end
 
-// mod_to_ext(x0=AMOD_*) -> x0=0..7 or -1
+// mod_to_ext(arg0=AMOD_*) -> ret0=0..7 or -1
 mod_to_ext:
-    cmp x0, AMOD_UXTB
-    b.lt .bad
-    cmp x0, AMOD_SXTX
-    b.gt .bad
-    sub x0, x0, AMOD_UXTB
-    ret
-.bad:
-    mov x0, -1
-    ret
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0
+        if a0 <s AMOD_UXTB then
+            r0 = -1
+            ret
+        end
+        if a0 >s AMOD_SXTX then
+            r0 = -1
+            ret
+        end
+        a0 -= AMOD_UXTB
+        if_abi sysv_x64
+            mov @r0, @a0
+        end
+        ret
+    end
 
-// enc_branch_rel(x0=Expr*, x1=imm_bits, x2=file, x3=line, x4=r_type) -> x0=scaled_i64, x1=ok(1/0)
+// enc_branch_rel(arg0=Expr*, arg1=imm_bits, arg2=file, arg3=line, arg4=r_type) -> ret0=scaled_i64, ret1=ok(1/0)
 enc_branch_rel:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x1                 // imm_bits
-    mov x20, x2                 // file
-    mov x21, x3                 // line
-    mov x22, x4                 // r_type
-    bl expr.eval
-    cbz x3, .fail
-    // Reject explicit reloc ops on branch targets
-    ldr x5, [x28, kyogre.ST_EV_ROP]
-    cbnz x5, .err_rng
-    // Check if ELF64 object relocation is needed
-    ldr x5, [x28, kyogre.ST_EV_RSYM]
-    stp x0, x1, [sp, -16]!
-    mov x0, x5
-    mov x1, 1                   // is_pc_rel = true
-    bl core.symbol_needs_reloc
-    mov x6, x0
-    ldp x0, x1, [sp], 16
-    cbz x6, .br_local
-    ldr x0, [x28, kyogre.ST_CUR_STMT_OFF]
-    mov x1, x22
-    ldr x2, [x28, kyogre.ST_EV_RSYM]
-    ldr x3, [x28, kyogre.ST_EV_RADD]
-    bl core.emit_obj_reloc
-    mov x0, 0
-    mov x1, 1
-    b .ret
-.br_local:
-    // delta = tgt - pc (128-bit)
-    ldr x4, [x28, kyogre.ST_CUR_DOLLAR]
-    subs x0, x0, x4
-    sbc x1, x1, xzr
-    tst x0, 3
-    b.ne .err_align
-    // arithmetic shift right by 2 (128-bit)
-    lsr x0, x0, 2
-    lsl x5, x1, 62
-    orr x0, x0, x5
-    asr x1, x1, 2
-    mov x2, x19
-    stp x0, x1, [sp, -16]!
-    bl sys.i128_fits_signed
-    mov x4, x0
-    ldp x0, x1, [sp], 16
-    cbz x4, .err_rng
-    mov x1, 1
-    b .ret
-.err_align:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_align
-    bl sys.diag_err
-    b .fail
-.err_rng:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_rng
-    bl sys.diag_err
-.fail:
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let imm_bits @ abi.s0, file @ abi.s1, line @ abi.s2, rtype @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(lo: u64, hi: u64), align 16
+            imm_bits = a1
+            file = a2
+            line = a3
+            rtype = a4
+            invoke expr.eval
+            if a3 == 0 then
+                goto .fail
+            end
+            mem64[stack + frame.lo] = r0
+            mem64[stack + frame.hi] = a1
+            // Reject explicit reloc ops on branch targets
+            t0 = mem64[state + kyogre.ST_EV_ROP]
+            if t0 ~= 0 then
+                goto .err_rng
+            end
+            // Check if ELF64 object relocation is needed
+            a0 = mem64[state + kyogre.ST_EV_RSYM]
+            a1 = 1                      // is_pc_rel = true
+            invoke core.symbol_needs_reloc
+            if r0 ~= 0 then
+                a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+                a1 = rtype
+                a2 = mem64[state + kyogre.ST_EV_RSYM]
+                a3 = mem64[state + kyogre.ST_EV_RADD]
+                invoke core.emit_obj_reloc
+                r0 = 0
+                r1 = 1
+                goto .ret
+            end
+            // delta = tgt - pc (128-bit)
+            t0 = mem64[stack + frame.lo]
+            t1 = mem64[stack + frame.hi]
+            a4 = mem64[state + kyogre.ST_CUR_DOLLAR]
+            if t0 <u a4 then
+                t1 -= 1
+            end
+            t0 -= a4
+            a2 = t0
+            a2 &= 3
+            if a2 ~= 0 then
+                goto .err_align
+            end
+            // arithmetic shift right by 2 (128-bit)
+            t0 >>= 2
+            a2 = t1
+            a2 <<= 62
+            t0 |= a2
+            t1 >>>= 2
+            mem64[stack + frame.lo] = t0
+            mem64[stack + frame.hi] = t1
+            a0 = t0
+            a1 = t1
+            a2 = imm_bits
+            invoke sys.i128_fits_signed
+            if r0 == 0 then
+                goto .err_rng
+            end
+            r0 = mem64[stack + frame.lo]
+            r1 = 1
+            goto .ret
+
+        .err_align:
+            a0 = file
+            a1 = line
+            addr.near @a2, .m_align
+            invoke sys.diag_err
+            goto .fail
+        .err_rng:
+            a0 = file
+            a1 = line
+            addr.near @a2, .m_rng
+            invoke sys.diag_err
+        .fail:
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
 .m_align: byte "branch target is not 4-byte aligned", 0
 .m_rng:   byte "branch target out of range", 0
 
 align 4
-// enc_mov_imm(x0=sf, x1=rd, x2=val, x3=file, x4=line) -> x0=word, x1=ok(1/0)
+// enc_mov_imm(arg0=sf, arg1=rd, arg2=val, arg3=file, arg4=line) -> ret0=word, ret1=ok(1/0)
 enc_mov_imm:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // sf
-    mov x20, x1                 // rd
-    mov x21, x2                 // val
-    mov x22, x3                 // file
-    mov x23, x4                 // line
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let sf @ abi.s0, rd @ abi.s1, val @ abi.s2, file @ abi.s3, line @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            sf = a0
+            rd = a1
+            val = a2
+            file = a3
+            line = a4
 
-    mov x5, -1
-    cbnz x19, .m64
-    mov x5, 0xffffffff
-.m64:
-    and x21, x21, x5            // val masked
-    mvn x24, x21
-    and x24, x24, x5            // inv masked
+            if sf ~= 0 then
+                t0 = -1
+            else
+                movi @t0, 0xffffffff
+            end
+            val &= t0                   // val masked
 
-    mov x6, 2
-    mov x7, 4
-    cmp x19, 0
-    csel x6, x6, x7, eq         // max_hw
+            if sf == 0 then
+                a4 = 2                  // max_hw
+            else
+                a4 = 4
+            end
 
-    // 1. Try MOVZ
-    mov x7, 0                   // hw
-.mz_loop:
-    cmp x7, x6
-    b.ge .try_movn
-    lsl x8, x7, 4
-    mov x9, 0xffff
-    lsl x9, x9, x8
-    bic x10, x21, x9
-    cbnz x10, .mz_nx
-    lsr x11, x21, x8
-    and x11, x11, 0xffff
-    lsl x0, x19, 31
-    movz x12, 0x5280, lsl 16
-    orr x0, x0, x12
-    orr x0, x0, x7, lsl 21
-    orr x0, x0, x11, lsl 5
-    orr x0, x0, x20
-    mov x1, 1
-    b .ret
-.mz_nx:
-    add x7, x7, 1
-    b .mz_loop
+            // 1. Try MOVZ
+            a2 = 0                      // hw
+            a3 = 0xffff                 // lane mask
+            tmp = val                   // shifted val
+            while a2 <s a4 do
+                t1 = a3
+                t1 = ~t1
+                t1 &= val
+                if t1 == 0 then
+                    tmp &= 0xffff
+                    t0 = sf
+                    t0 <<= 31
+                    movi @t1, 0x52800000
+                    t0 |= t1
+                    a2 <<= 21
+                    t0 |= a2
+                    tmp <<= 5
+                    t0 |= tmp
+                    t0 |= rd
+                    r0 = t0
+                    r1 = 1
+                    goto .ret
+                end
+                a3 <<= 16
+                tmp >>= 16
+                a2 += 1
+            end
 
-.try_movn:
-    mov x7, 0
-.mn_loop:
-    cmp x7, x6
-    b.ge .try_bm
-    lsl x8, x7, 4
-    mov x9, 0xffff
-    lsl x9, x9, x8
-    bic x10, x24, x9
-    cbnz x10, .mn_nx
-    lsr x11, x24, x8
-    and x11, x11, 0xffff
-    lsl x0, x19, 31
-    movz x12, 0x1280, lsl 16
-    orr x0, x0, x12
-    orr x0, x0, x7, lsl 21
-    orr x0, x0, x11, lsl 5
-    orr x0, x0, x20
-    mov x1, 1
-    b .ret
-.mn_nx:
-    add x7, x7, 1
-    b .mn_loop
+            // 2. Try MOVN
+            t1 = val
+            t1 = ~t1
+            t1 &= t0                    // inv masked
+            a2 = 0                      // hw
+            a3 = 0xffff                 // lane mask
+            tmp = t1                    // shifted inv
+            while a2 <s a4 do
+                a0 = a3
+                a0 = ~a0
+                a0 &= t1
+                if a0 == 0 then
+                    tmp &= 0xffff
+                    t0 = sf
+                    t0 <<= 31
+                    movi @a0, 0x12800000
+                    t0 |= a0
+                    a2 <<= 21
+                    t0 |= a2
+                    tmp <<= 5
+                    t0 |= tmp
+                    t0 |= rd
+                    r0 = t0
+                    r1 = 1
+                    goto .ret
+                end
+                a3 <<= 16
+                tmp >>= 16
+                a2 += 1
+            end
 
-.try_bm:
-    // ORR (immediate) encodes Rd=31 as SP/WSP, never XZR/WZR!
-    cmp x20, 31
-    b.eq .err
-    mov x0, x21
-    mov x1, 32
-    mov x2, 64
-    cmp x19, 0
-    csel x1, x1, x2, eq
-    bl encode_bitmask
-    cbz x0, .err
-    // ORR Rd, ZR, #bitmask: (sf<<31) | 0x32000000 | (N<<22) | (immr<<16) | (imms<<10) | (31<<5) | rd
-    lsl x0, x19, 31
-    movz x4, 0x3200, lsl 16
-    orr x0, x0, x4
-    orr x0, x0, x1, lsl 22
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x3, lsl 10
-    orr x0, x0, 31 << 5
-    orr x0, x0, x20
-    mov x1, 1
-    b .ret
+            // 3. Try ORR (immediate) bitmask — Rd=31 encodes SP/WSP, never XZR/WZR!
+            if rd == 31 then
+                goto .err
+            end
+            a0 = val
+            if sf == 0 then
+                a1 = 32
+            else
+                a1 = 64
+            end
+            invoke encode_bitmask
+            if r0 == 0 then
+                goto .err
+            end
+            // ORR Rd, ZR, #bitmask: (sf<<31) | 0x32000000 | (N<<22) | (immr<<16) | (imms<<10) | (31<<5) | rd
+            t0 = sf
+            t0 <<= 31
+            movi @t1, 0x320003e0        // 0x32000000 | (31 << 5)
+            t0 |= t1
+            a1 <<= 22
+            t0 |= a1
+            a2 <<= 16
+            t0 |= a2
+            a3 <<= 10
+            t0 |= a3
+            t0 |= rd
+            r0 = t0
+            r1 = 1
+            goto .ret
 
-.err:
-    mov x0, x22
-    mov x1, x23
-    adr x2, .m_movimm
-    bl sys.diag_err
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+        .err:
+            a0 = file
+            a1 = line
+            addr.near @a2, .m_movimm
+            invoke sys.diag_err
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
 .m_movimm: byte "immediate cannot be encoded in a single 'mov' instruction", 0
 
 align 4
-// enc_add_sub(x0=insn, x1=is_sub, x2=set_flags, x3=is_cmp) -> x0=word, x1=ok
+// enc_add_sub(arg0=insn, arg1=is_sub, arg2=set_flags, arg3=is_cmp) -> ret0=word, ret1=ok
 enc_add_sub:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, is_sub @ abi.s1, set_flags @ abi.s2, is_cmp @ abi.s3, src2_op @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rn_cls: u64, rn_num: u64, rd_cls: u64, rd_num: u64, sf: u64, mod_op: u64, rm_cls: u64, rm_num: u64, opt_sh: u64, imm_lo: u64, imm_hi: u64), align 16
+            insn = a0
+            is_sub = a1
+            set_flags = a2
+            is_cmp = a3
 
-    mov x19, x0                 // insn
-    mov x20, x1                 // is_sub
-    mov x21, x2                 // set_flags
-    mov x22, x3                 // is_cmp
+            t0 = 1
+            t0 -= is_cmp                // base_i = is_cmp ? 0 : 1
+            t1 = mem64[insn + AI_NOPS]
+            a4 = t0
+            a4 += 2
+            if t1 <s a4 then
+                goto .fail
+            end
+            a4 = t0
+            a4 += 3
+            if t1 >s a4 then
+                goto .fail
+            end
 
-    mov x4, 1
-    sub x4, x4, x22             // base_i = is_cmp ? 0 : 1
-    ldr x5, [x19, AI_NOPS]
-    add x6, x4, 2
-    cmp x5, x6
-    b.lt .fail
-    add x6, x4, 3
-    cmp x5, x6
-    b.gt .fail
+            // rn = ops[base_i], rd = is_cmp ? ZR : ops[0]
+            a0 = insn
+            a1 = t0
+            invoke op_ptr
+            t1 = mem64[r0 + AO_KIND]
+            if t1 ~= AOP_REG then
+                goto .fail
+            end
+            t0 = mem64[r0 + AO_A]
+            mem64[stack + frame.rn_cls] = t0
+            t1 = mem64[r0 + AO_B]
+            mem64[stack + frame.rn_num] = t1
 
-    // rn = ops[base_i], rd = is_cmp ? ZR : ops[0]
-    mov x0, x19
-    mov x1, x4
-    bl op_ptr
-    mov x23, x0                 // rn_op
-    ldr x7, [x23, AO_KIND]
-    cmp x7, AOP_REG
-    b.ne .fail
-    ldr x24, [x23, AO_A]        // rn_cls
-    ldr x25, [x23, AO_B]        // rn_num
+            if is_cmp ~= 0 then
+                a0 = t0
+                invoke is_r64
+                if r0 == 0 then
+                    t0 = RCLS_W
+                else
+                    t0 = RCLS_X
+                end
+                mem64[stack + frame.rd_cls] = t0
+                t1 = 31
+                mem64[stack + frame.rd_num] = t1
+            else
+                a0 = insn
+                a1 = 0
+                invoke op_ptr
+                t1 = mem64[r0 + AO_KIND]
+                if t1 ~= AOP_REG then
+                    goto .fail
+                end
+                t0 = mem64[r0 + AO_A]
+                mem64[stack + frame.rd_cls] = t0
+                t1 = mem64[r0 + AO_B]
+                mem64[stack + frame.rd_num] = t1
+            end
 
-    cbnz x22, .cmp_rd
-    mov x0, x19
-    mov x1, 0
-    bl op_ptr
-    ldr x7, [x0, AO_KIND]
-    cmp x7, AOP_REG
-    b.ne .fail
-    ldr x26, [x0, AO_A]         // rd_cls
-    ldr x27, [x0, AO_B]         // rd_num
-    b .chk_w
-.cmp_rd:
-    mov x0, x24
-    bl is_r64
-    mov x26, RCLS_X
-    mov x8, RCLS_W
-    cmp x0, 0
-    csel x26, x8, x26, eq
-    mov x27, 31
+            // If set_flags (adds/subs) and not cmp/cmn, Rd cannot be SP/WSP
+            if set_flags ~= 0 then
+                if is_cmp == 0 then
+                    t0 = mem64[stack + frame.rd_cls]
+                    if t0 == RCLS_SP then
+                        goto .fail
+                    end
+                    if t0 == RCLS_WSP then
+                        goto .fail
+                    end
+                end
+            end
 
-.chk_w:
-    // If set_flags (adds/subs) and not cmp/cmn, Rd cannot be SP/WSP
-    cbz x21, .chk_w_sp_ok
-    cbnz x22, .chk_w_sp_ok
-    cmp x26, RCLS_SP
-    b.eq .fail
-    cmp x26, RCLS_WSP
-    b.eq .fail
-.chk_w_sp_ok:
-    mov x0, x26
-    bl is_r64
-    mov x8, x0
-    mov x0, x24
-    bl is_r64
-    cmp x0, x8
-    b.ne .fail
-    // sf in x8! Save sf on stack alongside src2 and mod
-    mov x0, x19
-    mov x1, 1
-    sub x1, x1, x22
-    add x1, x1, 1               // base_i + 1
-    str x8, [sp, -16]!
-    bl op_ptr
-    mov x23, x0                 // src2_op
-    ldr x5, [x19, AI_NOPS]
-    mov x6, 4
-    sub x6, x6, x22             // base_i + 3
-    mov x9, 0                   // mod_op = 0
-    cmp x5, x6
-    b.ne .no_mod
-    mov x0, x19
-    sub x1, x6, 1
-    bl op_ptr
-    mov x9, x0
-.no_mod:
-    ldr x8, [sp], 16            // sf
-    // Now x8=sf, x9=mod_op, x23=src2_op, x24=rn_cls, x25=rn_num, x26=rd_cls, x27=rd_num
-    ldr x10, [x23, AO_KIND]
-    cmp x10, AOP_IMM
-    b.eq .as_imm
-    cmp x10, AOP_REG
-    b.ne .fail
+            a0 = mem64[stack + frame.rd_cls]
+            invoke is_r64
+            mem64[stack + frame.sf] = r0
+            a0 = mem64[stack + frame.rn_cls]
+            invoke is_r64
+            t0 = mem64[stack + frame.sf]
+            if r0 ~= t0 then
+                goto .fail
+            end
 
-    // Register form (shifted or extended)
-    ldr x11, [x23, AO_A]        // rm_cls
-    ldr x12, [x23, AO_B]        // rm_num
-    stp x8, x9, [sp, -32]!
-    stp x11, x12, [sp, 16]
-    mov x0, x11
-    bl is_zr_gp
-    mov x13, x0
-    ldp x11, x12, [sp, 16]
-    ldp x8, x9, [sp], 32
-    cbz x13, .fail
+            // src2_op = ops[base_i + 1]
+            a0 = insn
+            a1 = 2
+            a1 -= is_cmp
+            invoke op_ptr
+            src2_op = r0
 
-    // Use extended form if rd or rn is SP/WSP, or mod is extend
-    mov x14, 0                  // use_ext
-    cmp x26, RCLS_SP
-    b.eq .set_ext
-    cmp x26, RCLS_WSP
-    b.eq .set_ext
-    cmp x24, RCLS_SP
-    b.eq .set_ext
-    cmp x24, RCLS_WSP
-    b.eq .set_ext
-    cbz x9, .do_sh_reg
-    ldr x15, [x9, AO_A]
-    cmp x15, AMOD_UXTB
-    b.lt .do_sh_reg
-.set_ext:
-    mov x14, 1
+            // Optional mod_op = ops[base_i + 2]
+            t0 = 0
+            mem64[stack + frame.mod_op] = t0
+            t1 = mem64[insn + AI_NOPS]
+            a4 = 4
+            a4 -= is_cmp                // base_i + 3
+            if t1 == a4 then
+                a0 = insn
+                a1 = a4
+                a1 -= 1
+                invoke op_ptr
+                mem64[stack + frame.mod_op] = r0
+            end
 
-.do_ext_reg:
-    // Rn=31 must be SP/WSP, never XZR/WZR
-    cmp x25, 31
-    b.ne .ext_rn_ok
-    cmp x24, RCLS_SP
-    b.eq .ext_rn_ok
-    cmp x24, RCLS_WSP
-    b.ne .fail
-.ext_rn_ok:
-    // If !set_flags, Rd=31 must be SP/WSP, never XZR/WZR
-    cbnz x21, .ext_rd_ok
-    cmp x27, 31
-    b.ne .ext_rd_ok
-    cmp x26, RCLS_SP
-    b.eq .ext_rd_ok
-    cmp x26, RCLS_WSP
-    b.ne .fail
-.ext_rd_ok:
-    // Compute rm64 = is_r64(rm_cls) into x13
-    mov x13, 0
-    cmp x11, RCLS_X
-    b.ne .ext_rm64_done
-    mov x13, 1
-.ext_rm64_done:
-    // opt default = sf ? 3 (uxtx) : 2 (uxtw)
-    mov x15, 2
-    add x15, x15, x8            // opt
-    mov x16, 0                  // imm3
-    cbz x9, .ext_nomod
-    ldr x0, [x9, AO_KIND]
-    cmp x0, AOP_MOD
-    b.ne .fail
-    ldr x0, [x9, AO_A]
-    cmp x0, AMOD_LSL
-    b.eq .ext_lsl
-    bl mod_to_ext
-    cmp x0, 0
-    b.lt .fail
-    mov x15, x0
-    // Validate Rm width against extend option:
-    // sf==0 (W): Rm must be W (rm64 == 0)
-    // sf==1 (X): uxtx(3)/sxtx(7) require X (rm64 == 1); others require W (rm64 == 0)
-    cbz x8, .ext_req_w
-    cmp x15, 3
-    b.eq .ext_req_x
-    cmp x15, 7
-    b.eq .ext_req_x
-.ext_req_w:
-    cbnz x13, .fail
-    b .ext_amt
-.ext_req_x:
-    cbz x13, .fail
-    b .ext_amt
-.ext_lsl:
-    // LSL requires explicit shift amount
-    ldr x0, [x9, AO_B]
-    cbz x0, .fail
-    // sf==0 requires W (opt=2); sf==1 uses opt=3 for X, opt=2 for W
-    cbnz x8, .ext_lsl_x
-    cbnz x13, .fail
-    mov x15, 2
-    b .ext_amt
-.ext_lsl_x:
-    cbz x13, .fail
-    mov x15, 3                  // 64-bit LSL requires Xm (uxtx)
-    b .ext_amt
-.ext_nomod:
-    // No modifier: Rm width must match sf
-    cmp x13, x8
-    b.ne .fail
-    b .emit_ext
-.ext_amt:
-    ldr x0, [x9, AO_B]
-    cbz x0, .emit_ext
-    stp x8, x9, [sp, -32]!
-    stp x11, x12, [sp, 16]
-    str x15, [sp, -16]!
-    bl expr.eval
-    ldr x15, [sp], 16
-    ldp x11, x12, [sp, 16]
-    ldp x8, x9, [sp], 32
-    cbz x3, .fail
-    cmp x0, 4
-    b.hi .fail
-    mov x16, x0
-.emit_ext:
-    lsl x0, x8, 31
-    orr x0, x0, x20, lsl 30
-    orr x0, x0, x21, lsl 29
-    movz x1, 0x0b20, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x12, lsl 16
-    orr x0, x0, x15, lsl 13
-    orr x0, x0, x16, lsl 10
-    orr x0, x0, x25, lsl 5
-    orr x0, x0, x27
-    mov x1, 1
-    b .ret
+            t0 = mem64[src2_op + AO_KIND]
+            if t0 == AOP_IMM then
+                goto .as_imm
+            end
+            if t0 ~= AOP_REG then
+                goto .fail
+            end
 
-.do_sh_reg:
-    // Shifted register: check rm width == sf
-    stp x8, x9, [sp, -32]!
-    stp x11, x12, [sp, 16]
-    mov x0, x11
-    bl is_r64
-    mov x13, x0
-    ldp x11, x12, [sp, 16]
-    ldp x8, x9, [sp], 32
-    cmp x13, x8
-    b.ne .fail
-    mov x15, 0                  // sh
-    mov x16, 0                  // amt
-    cbz x9, .emit_sh
-    ldr x0, [x9, AO_KIND]
-    cmp x0, AOP_MOD
-    b.ne .fail
-    ldr x0, [x9, AO_A]
-    bl mod_to_shift
-    cmp x0, 0
-    b.lt .fail
-    cmp x0, 3
-    b.eq .fail
-    mov x15, x0
-    ldr x0, [x9, AO_B]
-    cbz x0, .fail
-    stp x8, x12, [sp, -32]!
-    str x15, [sp, 16]
-    bl expr.eval
-    ldr x15, [sp, 16]
-    ldp x8, x12, [sp], 32
-    cbz x3, .fail
-    mov x16, x0
-    mov x17, 32
-    cbz x8, .sh_amt_chk
-    mov x17, 64
-.sh_amt_chk:
-    cmp x16, 0
-    b.lt .fail
-    cmp x16, x17
-    b.ge .fail
-.emit_sh:
-    lsl x0, x8, 31
-    orr x0, x0, x20, lsl 30
-    orr x0, x0, x21, lsl 29
-    movz x1, 0x0b00, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x15, lsl 22
-    orr x0, x0, x12, lsl 16
-    orr x0, x0, x16, lsl 10
-    orr x0, x0, x25, lsl 5
-    orr x0, x0, x27
-    mov x1, 1
-    b .ret
+            // Register form (shifted or extended)
+            t0 = mem64[src2_op + AO_A]  // rm_cls
+            t1 = mem64[src2_op + AO_B]  // rm_num
+            mem64[stack + frame.rm_cls] = t0
+            mem64[stack + frame.rm_num] = t1
+            a0 = t0
+            invoke is_zr_gp
+            if r0 == 0 then
+                goto .fail
+            end
 
-.as_imm:
-    // Rn=31 must be SP/WSP, never XZR/WZR
-    cmp x25, 31
-    b.ne .imm_rn_ok
-    cmp x24, RCLS_SP
-    b.eq .imm_rn_ok
-    cmp x24, RCLS_WSP
-    b.ne .fail
-.imm_rn_ok:
-    // If !set_flags, Rd=31 must be SP/WSP, never XZR/WZR
-    cbnz x21, .imm_rd_ok
-    cmp x27, 31
-    b.ne .imm_rd_ok
-    cmp x26, RCLS_SP
-    b.eq .imm_rd_ok
-    cmp x26, RCLS_WSP
-    b.ne .fail
-.imm_rd_ok:
-    stp x8, x9, [sp, -16]!
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    ldp x8, x9, [sp], 16
-    cbz x3, .fail
-    // Check explicit relocation operator: add Xd, Xn, lo12/tprel_hi12/tprel_lo12(sym)
-    ldr x14, [x28, kyogre.ST_EV_ROP]
-    cbz x14, .as_imm_lit
-    ldr x15, [x28, kyogre.ST_OUT_FMT]
-    cmp x15, kyogre.FMT_ELF64_OBJ
-    b.ne .err_imm
-    cbnz x20, .err_imm          // must be ADD (!is_sub)
-    cbnz x21, .err_imm          // must not set flags (!set_flags)
-    cbnz x9, .err_imm           // no explicit lsl modifier
-    ldr x2, [x28, kyogre.ST_EV_RSYM]
-    cmp x2, 0
-    b.lt .err_imm
-    mov x13, 0                  // sh
-    mov x1, elf64_obj.R_AARCH64_ADD_ABS_LO12_NC
-    cmp x14, kyogre.RELOC_OP_LO12
-    b.eq .as_rel_em
-    mov x13, 1
-    mov x1, elf64_obj.R_AARCH64_TLSLE_ADD_TPREL_HI12
-    cmp x14, kyogre.RELOC_OP_TPREL_HI12
-    b.eq .as_rel_em
-    mov x13, 0
-    mov x1, elf64_obj.R_AARCH64_TLSLE_ADD_TPREL_LO12_NC
-    cmp x14, kyogre.RELOC_OP_TPREL_LO12
-    b.ne .err_imm
-.as_rel_em:
-    stp x8, x13, [sp, -16]!
-    ldr x0, [x28, kyogre.ST_CUR_STMT_OFF]
-    ldr x3, [x28, kyogre.ST_EV_RADD]
-    bl core.emit_obj_reloc
-    ldp x8, x13, [sp], 16
-    mov x11, 0
-    b .emit_imm
-.as_imm_lit:
-    mov x11, x0                 // imm.lo
-    mov x12, x1                 // imm.hi
-    mov x13, 0                  // sh = 0
-    cbz x9, .imm_auto
-    // Explicit lsl #0 or lsl #12
-    ldr x0, [x9, AO_KIND]
-    cmp x0, AOP_MOD
-    b.ne .fail
-    ldr x0, [x9, AO_A]
-    cmp x0, AMOD_LSL
-    b.ne .fail
-    ldr x0, [x9, AO_B]
-    cbz x0, .fail
-    stp x8, x11, [sp, -32]!
-    str x12, [sp, 16]
-    bl expr.eval
-    ldr x12, [sp, 16]
-    ldp x8, x11, [sp], 32
-    cbz x3, .fail
-    cbz x0, .imm_chk12
-    cmp x0, 12
-    b.ne .fail
-    mov x13, 1
-.imm_chk12:
-    cbz x12, .imm_chk12_pos
-    cmn x12, 1
-    b.ne .err_imm
-    negs x11, x11
-    sbc x12, xzr, x12
-    cbnz x12, .err_imm
-    eor x20, x20, 1
-.imm_chk12_pos:
-    cmp x11, 4095
-    b.hi .err_imm
-    b .emit_imm
-.imm_auto:
-    cbz x12, .imm_pos
-    // Negative immediate -k flips add <-> sub (and adds <-> subs, cmp <-> cmn)
-    cmn x12, 1
-    b.ne .err_imm
-    negs x11, x11
-    sbc x12, xzr, x12
-    cbnz x12, .err_imm
-    eor x20, x20, 1
-.imm_pos:
-    cmp x11, 4095
-    b.ls .emit_imm
-    tst x11, 0xfff
-    b.ne .err_imm
-    lsr x14, x11, 12
-    cmp x14, 4095
-    b.hi .err_imm
-    mov x11, x14
-    mov x13, 1
-.emit_imm:
-    lsl x0, x8, 31
-    orr x0, x0, x20, lsl 30
-    orr x0, x0, x21, lsl 29
-    movz x1, 0x1100, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x13, lsl 22
-    orr x0, x0, x11, lsl 10
-    orr x0, x0, x25, lsl 5
-    orr x0, x0, x27
-    mov x1, 1
-    b .ret
+            // Use extended form if rd or rn is SP/WSP, or mod is extend
+            t0 = mem64[stack + frame.rd_cls]
+            if t0 == RCLS_SP then
+                goto .do_ext_reg
+            end
+            if t0 == RCLS_WSP then
+                goto .do_ext_reg
+            end
+            t0 = mem64[stack + frame.rn_cls]
+            if t0 == RCLS_SP then
+                goto .do_ext_reg
+            end
+            if t0 == RCLS_WSP then
+                goto .do_ext_reg
+            end
+            t1 = mem64[stack + frame.mod_op]
+            if t1 == 0 then
+                goto .do_sh_reg
+            end
+            t0 = mem64[t1 + AO_A]
+            if t0 <s AMOD_UXTB then
+                goto .do_sh_reg
+            end
 
-.err_imm:
-    ldr x0, [x19, AI_FILE]
-    ldr x1, [x23, AO_LINE]
-    adr x2, .m_imm
-    bl sys.diag_err
-.fail:
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+        .do_ext_reg:
+            // Rn=31 must be SP/WSP, never XZR/WZR
+            t0 = mem64[stack + frame.rn_num]
+            if t0 == 31 then
+                t1 = mem64[stack + frame.rn_cls]
+                if t1 ~= RCLS_SP then
+                    if t1 ~= RCLS_WSP then
+                        goto .fail
+                    end
+                end
+            end
+            // If !set_flags, Rd=31 must be SP/WSP, never XZR/WZR
+            if set_flags == 0 then
+                t0 = mem64[stack + frame.rd_num]
+                if t0 == 31 then
+                    t1 = mem64[stack + frame.rd_cls]
+                    if t1 ~= RCLS_SP then
+                        if t1 ~= RCLS_WSP then
+                            goto .fail
+                        end
+                    end
+                end
+            end
+            // Compute rm64 = (rm_cls == RCLS_X) into tmp
+            t0 = mem64[stack + frame.rm_cls]
+            if t0 == RCLS_X then
+                tmp = 1
+            else
+                tmp = 0
+            end
+            // opt default = sf ? 3 (uxtx) : 2 (uxtw)
+            t0 = mem64[stack + frame.sf]
+            a4 = 2
+            a4 += t0                    // opt
+            mem64[stack + frame.opt_sh] = a4
+            t1 = 0                      // imm3
+            a2 = mem64[stack + frame.mod_op]
+            if a2 == 0 then
+                // No modifier: Rm width must match sf
+                if tmp ~= t0 then
+                    goto .fail
+                end
+                goto .emit_ext
+            end
+            a0 = mem64[a2 + AO_KIND]
+            if a0 ~= AOP_MOD then
+                goto .fail
+            end
+            a0 = mem64[a2 + AO_A]
+            if a0 == AMOD_LSL then
+                // LSL requires explicit shift amount
+                a0 = mem64[a2 + AO_B]
+                if a0 == 0 then
+                    goto .fail
+                end
+                if t0 == 0 then
+                    if tmp ~= 0 then
+                        goto .fail
+                    end
+                    a4 = 2
+                else
+                    if tmp == 0 then
+                        goto .fail
+                    end
+                    a4 = 3              // 64-bit LSL requires Xm (uxtx)
+                end
+                mem64[stack + frame.opt_sh] = a4
+                goto .ext_amt
+            end
+            invoke mod_to_ext
+            if r0 <s 0 then
+                goto .fail
+            end
+            mem64[stack + frame.opt_sh] = r0
+            // Validate Rm width against extend option:
+            // sf==0 (W): Rm must be W (rm64 == 0)
+            // sf==1 (X): uxtx(3)/sxtx(7) require X (rm64 == 1); others require W (rm64 == 0)
+            t0 = mem64[stack + frame.sf]
+            t1 = mem64[stack + frame.rm_cls]
+            if t1 == RCLS_X then
+                tmp = 1
+            else
+                tmp = 0
+            end
+            if t0 ~= 0 then
+                if r0 == 3 then
+                    if tmp == 0 then
+                        goto .fail
+                    end
+                    goto .ext_amt
+                end
+                if r0 == 7 then
+                    if tmp == 0 then
+                        goto .fail
+                    end
+                    goto .ext_amt
+                end
+            end
+            if tmp ~= 0 then
+                goto .fail
+            end
+        .ext_amt:
+            a2 = mem64[stack + frame.mod_op]
+            a0 = mem64[a2 + AO_B]
+            t1 = 0                      // imm3
+            if a0 ~= 0 then
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .fail
+                end
+                if r0 >u 4 then
+                    goto .fail
+                end
+                t1 = r0
+            end
+        .emit_ext:
+            t0 = mem64[stack + frame.sf]
+            t0 <<= 31
+            a0 = is_sub
+            a0 <<= 30
+            t0 |= a0
+            a0 = set_flags
+            a0 <<= 29
+            t0 |= a0
+            movi @a0, 0x0b200000
+            t0 |= a0
+            a0 = mem64[stack + frame.rm_num]
+            a0 <<= 16
+            t0 |= a0
+            a0 = mem64[stack + frame.opt_sh]
+            a0 <<= 13
+            t0 |= a0
+            t1 <<= 10
+            t0 |= t1
+            a0 = mem64[stack + frame.rn_num]
+            a0 <<= 5
+            t0 |= a0
+            a0 = mem64[stack + frame.rd_num]
+            t0 |= a0
+            r0 = t0
+            r1 = 1
+            goto .ret
+
+        .do_sh_reg:
+            // Shifted register: check rm width == sf
+            a0 = mem64[stack + frame.rm_cls]
+            invoke is_r64
+            t0 = mem64[stack + frame.sf]
+            if r0 ~= t0 then
+                goto .fail
+            end
+            t0 = 0
+            mem64[stack + frame.opt_sh] = t0
+            t1 = 0                      // amt
+            a2 = mem64[stack + frame.mod_op]
+            if a2 ~= 0 then
+                a0 = mem64[a2 + AO_KIND]
+                if a0 ~= AOP_MOD then
+                    goto .fail
+                end
+                a0 = mem64[a2 + AO_A]
+                invoke mod_to_shift
+                if r0 <s 0 then
+                    goto .fail
+                end
+                if r0 == 3 then
+                    goto .fail
+                end
+                mem64[stack + frame.opt_sh] = r0
+                a2 = mem64[stack + frame.mod_op]
+                a0 = mem64[a2 + AO_B]
+                if a0 == 0 then
+                    goto .fail
+                end
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .fail
+                end
+                t1 = r0
+                a0 = mem64[stack + frame.sf]
+                if a0 == 0 then
+                    a4 = 32
+                else
+                    a4 = 64
+                end
+                if t1 <s 0 then
+                    goto .fail
+                end
+                if t1 >=s a4 then
+                    goto .fail
+                end
+            end
+            t0 = mem64[stack + frame.sf]
+            t0 <<= 31
+            a0 = is_sub
+            a0 <<= 30
+            t0 |= a0
+            a0 = set_flags
+            a0 <<= 29
+            t0 |= a0
+            movi @a0, 0x0b000000
+            t0 |= a0
+            a0 = mem64[stack + frame.opt_sh]
+            a0 <<= 22
+            t0 |= a0
+            a0 = mem64[stack + frame.rm_num]
+            a0 <<= 16
+            t0 |= a0
+            t1 <<= 10
+            t0 |= t1
+            a0 = mem64[stack + frame.rn_num]
+            a0 <<= 5
+            t0 |= a0
+            a0 = mem64[stack + frame.rd_num]
+            t0 |= a0
+            r0 = t0
+            r1 = 1
+            goto .ret
+
+        .as_imm:
+            // Rn=31 must be SP/WSP, never XZR/WZR
+            t0 = mem64[stack + frame.rn_num]
+            if t0 == 31 then
+                t1 = mem64[stack + frame.rn_cls]
+                if t1 ~= RCLS_SP then
+                    if t1 ~= RCLS_WSP then
+                        goto .fail
+                    end
+                end
+            end
+            // If !set_flags, Rd=31 must be SP/WSP, never XZR/WZR
+            if set_flags == 0 then
+                t0 = mem64[stack + frame.rd_num]
+                if t0 == 31 then
+                    t1 = mem64[stack + frame.rd_cls]
+                    if t1 ~= RCLS_SP then
+                        if t1 ~= RCLS_WSP then
+                            goto .fail
+                        end
+                    end
+                end
+            end
+            a0 = mem64[src2_op + AO_E]
+            invoke expr.eval
+            if a3 == 0 then
+                goto .fail
+            end
+            mem64[stack + frame.imm_lo] = r0
+            mem64[stack + frame.imm_hi] = a1
+
+            // Check explicit relocation operator: add Xd, Xn, lo12/tprel_hi12/tprel_lo12(sym)
+            t0 = mem64[state + kyogre.ST_EV_ROP]
+            if t0 ~= 0 then
+                t1 = mem64[state + kyogre.ST_OUT_FMT]
+                if t1 ~= kyogre.FMT_ELF64_OBJ then
+                    goto .err_imm
+                end
+                if is_sub ~= 0 then
+                    goto .err_imm
+                end
+                if set_flags ~= 0 then
+                    goto .err_imm
+                end
+                t1 = mem64[stack + frame.mod_op]
+                if t1 ~= 0 then
+                    goto .err_imm
+                end
+                a2 = mem64[state + kyogre.ST_EV_RSYM]
+                if a2 <s 0 then
+                    goto .err_imm
+                end
+                if t0 == kyogre.RELOC_OP_LO12 then
+                    t1 = 0
+                    a1 = elf64_obj.R_AARCH64_ADD_ABS_LO12_NC
+                else
+                    if t0 == kyogre.RELOC_OP_TPREL_HI12 then
+                        t1 = 1
+                        a1 = elf64_obj.R_AARCH64_TLSLE_ADD_TPREL_HI12
+                    else
+                        if t0 == kyogre.RELOC_OP_TPREL_LO12 then
+                            t1 = 0
+                            a1 = elf64_obj.R_AARCH64_TLSLE_ADD_TPREL_LO12_NC
+                        else
+                            goto .err_imm
+                        end
+                    end
+                end
+                mem64[stack + frame.opt_sh] = t1
+                a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+                a3 = mem64[state + kyogre.ST_EV_RADD]
+                invoke core.emit_obj_reloc
+                t0 = 0
+                mem64[stack + frame.imm_lo] = t0
+                goto .emit_imm
+            end
+
+            t0 = 0
+            mem64[stack + frame.opt_sh] = t0
+            a2 = mem64[stack + frame.mod_op]
+            if a2 ~= 0 then
+                // Explicit lsl #0 or lsl #12
+                a0 = mem64[a2 + AO_KIND]
+                if a0 ~= AOP_MOD then
+                    goto .fail
+                end
+                a0 = mem64[a2 + AO_A]
+                if a0 ~= AMOD_LSL then
+                    goto .fail
+                end
+                a0 = mem64[a2 + AO_B]
+                if a0 == 0 then
+                    goto .fail
+                end
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .fail
+                end
+                if r0 ~= 0 then
+                    if r0 ~= 12 then
+                        goto .fail
+                    end
+                    t0 = 1
+                    mem64[stack + frame.opt_sh] = t0
+                end
+                t0 = mem64[stack + frame.imm_lo]
+                t1 = mem64[stack + frame.imm_hi]
+                if t1 ~= 0 then
+                    t1 += 1
+                    if t1 ~= 0 then
+                        goto .err_imm
+                    end
+                    if t0 == 0 then
+                        goto .err_imm
+                    end
+                    t0 = -t0
+                    mem64[stack + frame.imm_lo] = t0
+                    is_sub ~= 1
+                end
+                if t0 >u 4095 then
+                    goto .err_imm
+                end
+                goto .emit_imm
+            end
+
+            // Auto shift (0 or 12)
+            t0 = mem64[stack + frame.imm_lo]
+            t1 = mem64[stack + frame.imm_hi]
+            if t1 ~= 0 then
+                // Negative immediate -k flips add <-> sub (and adds <-> subs, cmp <-> cmn)
+                t1 += 1
+                if t1 ~= 0 then
+                    goto .err_imm
+                end
+                if t0 == 0 then
+                    goto .err_imm
+                end
+                t0 = -t0
+                mem64[stack + frame.imm_lo] = t0
+                is_sub ~= 1
+            end
+            if t0 >u 4095 then
+                a0 = t0
+                a0 &= 0xfff
+                if a0 ~= 0 then
+                    goto .err_imm
+                end
+                t0 >>= 12
+                if t0 >u 4095 then
+                    goto .err_imm
+                end
+                mem64[stack + frame.imm_lo] = t0
+                t1 = 1
+                mem64[stack + frame.opt_sh] = t1
+            end
+
+        .emit_imm:
+            t0 = mem64[stack + frame.sf]
+            t0 <<= 31
+            a0 = is_sub
+            a0 <<= 30
+            t0 |= a0
+            a0 = set_flags
+            a0 <<= 29
+            t0 |= a0
+            movi @a0, 0x11000000
+            t0 |= a0
+            a0 = mem64[stack + frame.opt_sh]
+            a0 <<= 22
+            t0 |= a0
+            a0 = mem64[stack + frame.imm_lo]
+            a0 <<= 10
+            t0 |= a0
+            a0 = mem64[stack + frame.rn_num]
+            a0 <<= 5
+            t0 |= a0
+            a0 = mem64[stack + frame.rd_num]
+            t0 |= a0
+            r0 = t0
+            r1 = 1
+            goto .ret
+
+        .err_imm:
+            a0 = mem64[insn + AI_FILE]
+            a1 = mem64[src2_op + AO_LINE]
+            addr.near @a2, .m_imm
+            invoke sys.diag_err
+        .fail:
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
 .m_imm: byte "immediate out of range for add/sub/cmp (0..4095 or <<12)", 0
 
 align 4
+// ---- Main AArch64 Statement Encoder Helpers ----
+// Uniform helper convention:
+//   enc_*(arg0=A64Insn*) -> ret0=status (0=unmatched, 1=emit word in ret1, 2=done/err-reported, -1=unsup), ret1=word
+
+align 4
+// enc_sys_misc(arg0=insn) -> ret0=status, ret1=word
+// Handles: zero-op, barriers, bti/psb/tsb, hint/clrex/udf/exceptions, mrs/msr, sysop, sys/sysl
+enc_sys_misc:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tbl: u64, aux: u64, aux2: u64, p1: u64, p2: u64, p3: u64, p4: u64, cn: u64, cm: u64, op1: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+
+            // ==== 1. Zero-operand instructions ====
+            if nops == 0 then
+                addr.near @t0, _zero_tbl
+                mem64[stack + frame.tbl] = t0
+                a1 = mem64[t0]
+                while a1 ~= 0 do
+                    a0 = mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.tbl]
+                        r1 = mem64[t0 + 8]
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[stack + frame.tbl]
+                    t0 += 16
+                    mem64[stack + frame.tbl] = t0
+                    a1 = mem64[t0]
+                end
+            end
+
+            // ==== 2. Barriers (dmb/dsb/isb) ====
+            if nops == 1 then
+                a0 = mnem
+                addr.near @a1, _k_dmb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0xd50330bf
+                    goto .bar_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_dsb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0xd503309f
+                    goto .bar_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_isb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0xd50330df
+                .bar_go:
+                    mem64[stack + frame.aux] = t0
+                    t1 = mem64[o0 + AO_KIND]
+                    if t1 == AOP_BARRIER then
+                        a0 = mem64[o0 + AO_B]
+                        invoke parse_barrier
+                        if r0 <s 0 then
+                            goto .unsup
+                        end
+                        t1 = r0
+                        t1 <<= 8
+                        t0 = mem64[stack + frame.aux]
+                        t0 |= t1
+                        r1 = t0
+                        r0 = 1
+                        goto .ret
+                    end
+                    if t1 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 15 then
+                        goto .unsup
+                    end
+                    t1 = r0
+                    t1 <<= 8
+                    t0 = mem64[stack + frame.aux]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+
+                // ==== 2b. 1-op hint/sync aliases: bti c|j|jc|r, psb csync, tsb csync ====
+                t1 = mem64[o0 + AO_KIND]
+                if t1 == AOP_BARRIER then
+                    a0 = mnem
+                    addr.near @a1, _k_bti
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        a0 = mem64[o0 + AO_B]
+                        addr.near @a1, _k_bti_r
+                        invoke sys.strcaseeq
+                        if r0 ~= 0 then
+                            movi @r1, 0xd503241f
+                            r0 = 1
+                            goto .ret
+                        end
+                        a0 = mem64[o0 + AO_B]
+                        addr.near @a1, _k_bti_c
+                        invoke sys.strcaseeq
+                        if r0 ~= 0 then
+                            movi @r1, 0xd503245f
+                            r0 = 1
+                            goto .ret
+                        end
+                        a0 = mem64[o0 + AO_B]
+                        addr.near @a1, _k_bti_j
+                        invoke sys.strcaseeq
+                        if r0 ~= 0 then
+                            movi @r1, 0xd503249f
+                            r0 = 1
+                            goto .ret
+                        end
+                        a0 = mem64[o0 + AO_B]
+                        addr.near @a1, _k_bti_jc
+                        invoke sys.strcaseeq
+                        if r0 == 0 then
+                            goto .unsup
+                        end
+                        movi @r1, 0xd50324df
+                        r0 = 1
+                        goto .ret
+                    end
+                    a0 = mnem
+                    addr.near @a1, _k_psb
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        a0 = mem64[o0 + AO_B]
+                        addr.near @a1, _k_csync
+                        invoke sys.strcaseeq
+                        if r0 == 0 then
+                            goto .unsup
+                        end
+                        movi @r1, 0xd503223f
+                        r0 = 1
+                        goto .ret
+                    end
+                    a0 = mnem
+                    addr.near @a1, _k_tsb
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        a0 = mem64[o0 + AO_B]
+                        addr.near @a1, _k_csync
+                        invoke sys.strcaseeq
+                        if r0 == 0 then
+                            goto .unsup
+                        end
+                        movi @r1, 0xd503225f
+                        r0 = 1
+                        goto .ret
+                    end
+                    goto .not_exc
+                end
+
+                // ==== 3. Exceptions & 1-imm system ops: svc/hvc/smc/brk/hlt/udf/hint/clrex #imm ====
+                if t1 ~= AOP_IMM then
+                    goto .not_exc
+                end
+                a0 = mnem
+                addr.near @a1, _k_hint
+                invoke sys.streq
+                if r0 ~= 0 then
+                    a0 = mem64[o0 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 127 then
+                        goto .unsup
+                    end
+                    t1 = r0
+                    t1 <<= 5
+                    movi @t0, 0xd503201f
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_clrex
+                invoke sys.streq
+                if r0 ~= 0 then
+                    a0 = mem64[o0 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 15 then
+                        goto .unsup
+                    end
+                    t1 = r0
+                    t1 <<= 8
+                    movi @t0, 0xd503305f
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_udf
+                invoke sys.streq
+                if r0 ~= 0 then
+                    a0 = mem64[o0 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    mem64[stack + frame.aux] = r0
+                    if_abi sysv_x64
+                        mov @a0, @r0
+                    end
+                    a2 = 16
+                    invoke sys.i128_fits_unsigned
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    t0 = mem64[stack + frame.aux]
+                    t0 &= 0xffff
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                addr.near @t0, _exc_tbl
+                mem64[stack + frame.tbl] = t0
+                a1 = mem64[t0]
+                while a1 ~= 0 do
+                    a0 = mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.tbl]
+                        t1 = mem64[t0 + 8]
+                        mem64[stack + frame.aux2] = t1
+                        a0 = mem64[o0 + AO_E]
+                        invoke expr.eval
+                        if a3 == 0 then
+                            goto .done
+                        end
+                        mem64[stack + frame.aux] = r0
+                        if_abi sysv_x64
+                            mov @a0, @r0
+                        end
+                        a2 = 16
+                        invoke sys.i128_fits_unsigned
+                        if r0 == 0 then
+                            goto .unsup
+                        end
+                        t0 = mem64[stack + frame.aux]
+                        t0 <<= 5
+                        t1 = mem64[stack + frame.aux2]
+                        t1 |= t0
+                        r1 = t1
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[stack + frame.tbl]
+                    t0 += 16
+                    mem64[stack + frame.tbl] = t0
+                    a1 = mem64[t0]
+                end
+            end
+
+        .not_exc:
+            // ==== 4. MRS / MSR ====
+            if nops == 2 then
+                a0 = mnem
+                addr.near @a1, _k_mrs
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    if t0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_A]
+                    if t0 ~= RCLS_SYS then
+                        goto .unsup
+                    end
+                    movi @t0, 0xd5300000
+                    t1 = mem64[o1 + AO_B]
+                    t1 <<= 5
+                    t0 |= t1
+                    t1 = mem64[o0 + AO_B]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_msr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[o0 + AO_KIND]
+                    t1 = mem64[o1 + AO_KIND]
+                    if t0 == AOP_REG then
+                        if t1 == AOP_REG then
+                            t0 = mem64[o0 + AO_A]
+                            if t0 ~= RCLS_SYS then
+                                goto .unsup
+                            end
+                            t0 = mem64[o1 + AO_A]
+                            if t0 ~= RCLS_X then
+                                goto .unsup
+                            end
+                            movi @t0, 0xd5100000
+                            t1 = mem64[o0 + AO_B]
+                            t1 <<= 5
+                            t0 |= t1
+                            t1 = mem64[o1 + AO_B]
+                            t0 |= t1
+                            r1 = t0
+                            r0 = 1
+                            goto .ret
+                        end
+                    end
+                    if t1 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    if t0 == AOP_BARRIER then
+                        t1 = mem64[o0 + AO_B]
+                    else
+                        t1 = mem64[o0 + AO_C]
+                    end
+                    mem64[stack + frame.tbl] = t1
+                    a0 = t1
+                    addr.near @a1, _k_spsel
+                    invoke sys.strcaseeq
+                    if r0 ~= 0 then
+                        t0 = 0
+                        t1 = 5
+                        goto .mp_em
+                    end
+                    a0 = mem64[stack + frame.tbl]
+                    addr.near @a1, _k_daifset
+                    invoke sys.strcaseeq
+                    if r0 ~= 0 then
+                        t0 = 3
+                        t1 = 6
+                        goto .mp_em
+                    end
+                    a0 = mem64[stack + frame.tbl]
+                    addr.near @a1, _k_daifclr
+                    invoke sys.strcaseeq
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    t0 = 3
+                    t1 = 7
+                .mp_em:
+                    mem64[stack + frame.aux] = t0
+                    mem64[stack + frame.aux2] = t1
+                    a0 = mem64[o1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 15 then
+                        goto .unsup
+                    end
+                    movi @t0, 0xd500401f
+                    t1 = mem64[stack + frame.aux]
+                    t1 <<= 16
+                    t0 |= t1
+                    t1 = r0
+                    t1 <<= 8
+                    t0 |= t1
+                    t1 = mem64[stack + frame.aux2]
+                    t1 <<= 5
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            // ==== 4b. System maintenance ops: ic / dc / tlbi / at ====
+            if nops == 1 then
+                goto .try_sysop
+            end
+            if nops == 2 then
+            .try_sysop:
+                t0 = mem64[o0 + AO_KIND]
+                if t0 == AOP_BARRIER then
+                    addr.near @t0, a64_sysop_tbl
+                    mem64[stack + frame.tbl] = t0
+                    a1 = mem64[t0]
+                    while a1 ~= 0 do
+                        a0 = mnem
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            t0 = mem64[stack + frame.tbl]
+                            a0 = mem64[o0 + AO_B]
+                            a1 = mem64[t0 + 8]
+                            invoke sys.strcaseeq
+                            if r0 ~= 0 then
+                                t0 = mem64[stack + frame.tbl]
+                                t1 = mem64[t0 + 24]     // has_rt
+                                if t1 == 0 then
+                                    if nops ~= 1 then
+                                        goto .unsup
+                                    end
+                                    r1 = mem64[t0 + 16]
+                                    r0 = 1
+                                    goto .ret
+                                end
+                                if nops ~= 2 then
+                                    goto .unsup
+                                end
+                                t1 = mem64[o1 + AO_KIND]
+                                if t1 ~= AOP_REG then
+                                    goto .unsup
+                                end
+                                t1 = mem64[o1 + AO_A]
+                                if t1 ~= RCLS_X then
+                                    goto .unsup
+                                end
+                                t1 = mem64[t0 + 16]
+                                a0 = mem64[o1 + AO_B]
+                                t1 |= a0
+                                r1 = t1
+                                r0 = 1
+                                goto .ret
+                            end
+                        end
+                        t0 = mem64[stack + frame.tbl]
+                        t0 += 32
+                        mem64[stack + frame.tbl] = t0
+                        a1 = mem64[t0]
+                    end
+                end
+            end
+
+            // ==== 4c. Generic SYS / SYSL ====
+            a0 = mnem
+            addr.near @a1, _k_sys
+            invoke sys.streq
+            if r0 ~= 0 then
+                if nops == 4 then
+                    t0 = 31
+                else
+                    if nops ~= 5 then
+                        goto .unsup
+                    end
+                    a0 = insn
+                    a1 = 4
+                    invoke op_ptr
+                    t1 = mem64[r0 + AO_KIND]
+                    if t1 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[r0 + AO_A]
+                    if t1 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    t0 = mem64[r0 + AO_B]
+                end
+                mem64[stack + frame.aux2] = t0          // Rt
+                t0 = 0
+                mem64[stack + frame.aux] = t0           // L=0
+                mem64[stack + frame.p1] = o0
+                mem64[stack + frame.p2] = o1
+                t0 = o1
+                t0 += AO_SIZE
+                mem64[stack + frame.p3] = t0
+                t0 += AO_SIZE
+                mem64[stack + frame.p4] = t0
+                goto .sys_enc_go
+            end
+            a0 = mnem
+            addr.near @a1, _k_sysl
+            invoke sys.streq
+            if r0 == 0 then
+                goto .unmatched
+            end
+            if nops ~= 5 then
+                goto .unsup
+            end
+            t0 = mem64[o0 + AO_KIND]
+            if t0 ~= AOP_REG then
+                goto .unsup
+            end
+            t0 = mem64[o0 + AO_A]
+            if t0 ~= RCLS_X then
+                goto .unsup
+            end
+            t0 = mem64[o0 + AO_B]
+            mem64[stack + frame.aux2] = t0              // Rt
+            t0 = 1
+            mem64[stack + frame.aux] = t0               // L=1
+            mem64[stack + frame.p1] = o1
+            t0 = o1
+            t0 += AO_SIZE
+            mem64[stack + frame.p2] = t0
+            t0 += AO_SIZE
+            mem64[stack + frame.p3] = t0
+            a0 = insn
+            a1 = 4
+            invoke op_ptr
+            mem64[stack + frame.p4] = r0
+
+        .sys_enc_go:
+            t0 = mem64[stack + frame.p1]
+            t1 = mem64[t0 + AO_KIND]
+            if t1 ~= AOP_IMM then
+                goto .unsup
+            end
+            t0 = mem64[stack + frame.p2]
+            t1 = mem64[t0 + AO_KIND]
+            if t1 ~= AOP_BARRIER then
+                goto .unsup
+            end
+            t0 = mem64[stack + frame.p3]
+            t1 = mem64[t0 + AO_KIND]
+            if t1 ~= AOP_BARRIER then
+                goto .unsup
+            end
+            t0 = mem64[stack + frame.p4]
+            t1 = mem64[t0 + AO_KIND]
+            if t1 ~= AOP_IMM then
+                goto .unsup
+            end
+
+            t0 = mem64[stack + frame.p2]
+            a0 = mem64[t0 + AO_B]
+            invoke parse_creg
+            if r0 <s 0 then
+                goto .unsup
+            end
+            mem64[stack + frame.cn] = r0
+
+            t0 = mem64[stack + frame.p3]
+            a0 = mem64[t0 + AO_B]
+            invoke parse_creg
+            if r0 <s 0 then
+                goto .unsup
+            end
+            mem64[stack + frame.cm] = r0
+
+            t0 = mem64[stack + frame.p1]
+            a0 = mem64[t0 + AO_E]
+            invoke expr.eval
+            if a3 == 0 then
+                goto .done
+            end
+            if r0 <s 0 then
+                goto .unsup
+            end
+            if r0 >s 7 then
+                goto .unsup
+            end
+            mem64[stack + frame.op1] = r0
+
+            t0 = mem64[stack + frame.p4]
+            a0 = mem64[t0 + AO_E]
+            invoke expr.eval
+            if a3 == 0 then
+                goto .done
+            end
+            if r0 <s 0 then
+                goto .unsup
+            end
+            if r0 >s 7 then
+                goto .unsup
+            end
+            // 0xd5080000 | (L<<21) | (op1<<16) | (cN<<12) | (cM<<8) | (op2<<5) | Rt
+            movi @t0, 0xd5080000
+            t1 = mem64[stack + frame.aux]
+            t1 <<= 21
+            t0 |= t1
+            t1 = mem64[stack + frame.op1]
+            t1 <<= 16
+            t0 |= t1
+            t1 = mem64[stack + frame.cn]
+            t1 <<= 12
+            t0 |= t1
+            t1 = mem64[stack + frame.cm]
+            t1 <<= 8
+            t0 |= t1
+            t1 = r0
+            t1 <<= 5
+            t0 |= t1
+            t1 = mem64[stack + frame.aux2]
+            t0 |= t1
+            r1 = t0
+            r0 = 1
+            goto .ret
+
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+            goto .ret
+        .unmatched:
+            r0 = 0
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// enc_branch_adr(arg0=insn) -> ret0=status, ret1=word
+// Handles: b, bl, b.cond, setf8/16, br/blr/ret, 1-op PAuth, cbz/cbnz, tbz/tbnz, adr/adrp
+enc_branch_adr:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(aux: u64, aux2: u64, o2: u64, lo: u64, hi: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+            t0 = o1
+            t0 += AO_SIZE
+            mem64[stack + frame.o2] = t0
+
+            // ==== 5. Branches ====
+            if nops == 1 then
+                a0 = mnem
+                addr.near @a1, _k_b
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0x14000000
+                    t1 = elf64_obj.R_AARCH64_JUMP26
+                    goto .do_b_bl
+                end
+                a0 = mnem
+                addr.near @a1, _k_bl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0x94000000
+                    t1 = elf64_obj.R_AARCH64_CALL26
+                .do_b_bl:
+                    mem64[stack + frame.aux] = t0
+                    mem64[stack + frame.aux2] = t1
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_E]
+                    a1 = 26
+                    a2 = mem64[insn + AI_FILE]
+                    a3 = mem64[o0 + AO_LINE]
+                    a4 = mem64[stack + frame.aux2]
+                    invoke enc_branch_rel
+                    if r1 == 0 then
+                        goto .done
+                    end
+                    t0 = r0
+                    t0 &= 0x3ffffff
+                    t1 = mem64[stack + frame.aux]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                // b.cond
+                t0:32 = mem8[mnem]
+                if t0:32 == 'b' then
+                    t0:32 = mem8[mnem + 1]
+                    if t0:32 == '.' then
+                        a0 = mnem
+                        a0 += 2
+                        invoke parse_cond
+                        if r0 <s 0 then
+                            goto .unsup
+                        end
+                        mem64[stack + frame.aux] = r0
+                        t0 = mem64[o0 + AO_KIND]
+                        if t0 ~= AOP_IMM then
+                            goto .unsup
+                        end
+                        a0 = mem64[o0 + AO_E]
+                        a1 = 19
+                        a2 = mem64[insn + AI_FILE]
+                        a3 = mem64[o0 + AO_LINE]
+                        a4 = elf64_obj.R_AARCH64_CONDBR19
+                        invoke enc_branch_rel
+                        if r1 == 0 then
+                            goto .done
+                        end
+                        t0 = r0
+                        t0 &= 0x7ffff
+                        t0 <<= 5
+                        movi @t1, 0x54000000
+                        t0 |= t1
+                        t1 = mem64[stack + frame.aux]
+                        t0 |= t1
+                        r1 = t0
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .not_br1
+                end
+                // setf8 / setf16 Wn (RCLS_W)
+                a0 = mnem
+                addr.near @a1, _k_setf8
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0x3a00080d
+                    goto .setf_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_setf16
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0x3a00480d
+                .setf_go:
+                    t1 = mem64[o0 + AO_A]
+                    if t1 ~= RCLS_W then
+                        goto .unsup
+                    end
+                    t1 = mem64[o0 + AO_B]
+                    t1 <<= 5
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+
+                t0 = mem64[o0 + AO_A]
+                if t0 ~= RCLS_X then
+                    goto .not_br1
+                end
+                a0 = mnem
+                addr.near @a1, _k_br
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0xd61f0000
+                    goto .em_rbr
+                end
+                a0 = mnem
+                addr.near @a1, _k_blr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0xd63f0000
+                    goto .em_rbr
+                end
+                a0 = mnem
+                addr.near @a1, _k_ret
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0xd65f0000
+                .em_rbr:
+                    t1 = mem64[o0 + AO_B]
+                    t1 <<= 5
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                // 1-op PAuth: braaz/brabz/blraaz/blrabz/paciza..autdzb/xpaci/xpacd
+                addr.near @t0, _pauth1_tbl
+                mem64[stack + frame.aux] = t0
+                a1 = mem64[t0]
+                while a1 ~= 0 do
+                    a0 = mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.aux]
+                        a0 = mem64[t0 + 8]      // base_word
+                        a1 = mem64[t0 + 16]     // reg_shift (0 or 5)
+                        t1 = mem64[o0 + AO_B]
+                        if a1 ~= 0 then
+                            t1 <<= 5
+                        end
+                        a0 |= t1
+                        r1 = a0
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[stack + frame.aux]
+                    t0 += 24
+                    mem64[stack + frame.aux] = t0
+                    a1 = mem64[t0]
+                end
+            end
+
+        .not_br1:
+            // cbz / cbnz
+            if nops == 2 then
+                a0 = mnem
+                addr.near @a1, _k_cbz
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    goto .cbz_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_cbnz
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                .cbz_go:
+                    mem64[stack + frame.aux] = t0
+                    t1 = mem64[o0 + AO_KIND]
+                    if t1 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[o1 + AO_KIND]
+                    if t1 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_E]
+                    a1 = 19
+                    a2 = mem64[insn + AI_FILE]
+                    a3 = mem64[o1 + AO_LINE]
+                    a4 = elf64_obj.R_AARCH64_CONDBR19
+                    invoke enc_branch_rel
+                    if r1 == 0 then
+                        goto .done
+                    end
+                    mem64[stack + frame.aux2] = r0
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    t0 = r0
+                    t0 <<= 31
+                    movi @t1, 0x34000000
+                    t0 |= t1
+                    t1 = mem64[stack + frame.aux]
+                    t1 <<= 24
+                    t0 |= t1
+                    t1 = mem64[stack + frame.aux2]
+                    t1 &= 0x7ffff
+                    t1 <<= 5
+                    t0 |= t1
+                    t1 = mem64[o0 + AO_B]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            // tbz / tbnz
+            if nops == 3 then
+                a0 = mnem
+                addr.near @a1, _k_tbz
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    goto .tbz_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_tbnz
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                .tbz_go:
+                    mem64[stack + frame.aux] = t0
+                    t1 = mem64[o0 + AO_KIND]
+                    if t1 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    t1 = mem64[o1 + AO_KIND]
+                    if t1 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    t0 = mem64[stack + frame.o2]
+                    t1 = mem64[t0 + AO_KIND]
+                    if t1 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    mem64[stack + frame.aux2] = r0      // bitnum
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    if r0 == 0 then
+                        t1 = 32
+                    else
+                        t1 = 64
+                    end
+                    t0 = mem64[stack + frame.aux2]
+                    if t0 <s 0 then
+                        goto .unsup
+                    end
+                    if t0 >=s t1 then
+                        goto .unsup
+                    end
+                    t0 = mem64[stack + frame.o2]
+                    a0 = mem64[t0 + AO_E]
+                    a1 = 14
+                    a2 = mem64[insn + AI_FILE]
+                    a3 = mem64[t0 + AO_LINE]
+                    a4 = elf64_obj.R_AARCH64_TSTBR14
+                    invoke enc_branch_rel
+                    if r1 == 0 then
+                        goto .done
+                    end
+                    if_abi sysv_x64
+                        mov @a0, @r0
+                    end
+                    a0 &= 0x3fff
+                    a0 <<= 5
+                    t1 = mem64[stack + frame.aux2]
+                    t0 = t1
+                    t0 >>= 5
+                    t0 &= 1
+                    t0 <<= 31
+                    movi @a1, 0x36000000
+                    t0 |= a1
+                    a1 = mem64[stack + frame.aux]
+                    a1 <<= 24
+                    t0 |= a1
+                    t1 &= 31
+                    t1 <<= 19
+                    t0 |= t1
+                    t0 |= a0
+                    t1 = mem64[o0 + AO_B]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            // ==== 6. ADR / ADRP ====
+            if nops == 2 then
+                a0 = mnem
+                addr.near @a1, _k_adr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    goto .adr_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_adrp
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                .adr_go:
+                    mem64[stack + frame.aux] = t0
+                    t1 = mem64[o0 + AO_KIND]
+                    if t1 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[o0 + AO_A]
+                    if t1 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    t1 = mem64[o1 + AO_KIND]
+                    if t1 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    mem64[stack + frame.lo] = r0
+                    mem64[stack + frame.hi] = a1
+
+                    // Check explicit got(sym) or relocatable symbol on adr/adrp
+                    t0 = mem64[state + kyogre.ST_EV_ROP]
+                    if t0 ~= 0 then
+                        t1 = mem64[state + kyogre.ST_OUT_FMT]
+                        if t1 ~= kyogre.FMT_ELF64_OBJ then
+                            goto .unsup
+                        end
+                        t1 = mem64[stack + frame.aux]
+                        if t1 == 0 then
+                            goto .unsup
+                        end // got() only valid with adrp
+                        if t0 ~= kyogre.RELOC_OP_GOT then
+                            goto .unsup
+                        end
+                        a2 = mem64[state + kyogre.ST_EV_RSYM]
+                        if a2 <s 0 then
+                            goto .unsup
+                        end
+                        a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+                        a1 = elf64_obj.R_AARCH64_ADR_GOT_PAGE
+                        a3 = mem64[state + kyogre.ST_EV_RADD]
+                        invoke core.emit_obj_reloc
+                        t0 = 0
+                        goto .adr_enc
+                    end
+                    a0 = mem64[state + kyogre.ST_EV_RSYM]
+                    a1 = mem64[stack + frame.aux]
+                    a1 ~= 1                             // is_pc_rel = !is_adrp
+                    invoke core.symbol_needs_reloc
+                    if r0 ~= 0 then
+                        a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+                        t0 = mem64[stack + frame.aux]
+                        if t0 ~= 0 then
+                            a1 = elf64_obj.R_AARCH64_ADR_PREL_PG_HI21
+                        else
+                            a1 = elf64_obj.R_AARCH64_ADR_PREL_LO21
+                        end
+                        a2 = mem64[state + kyogre.ST_EV_RSYM]
+                        a3 = mem64[state + kyogre.ST_EV_RADD]
+                        invoke core.emit_obj_reloc
+                        t0 = 0
+                        goto .adr_enc
+                    end
+                    t0 = mem64[stack + frame.lo]
+                    t1 = mem64[stack + frame.hi]
+                    a4 = mem64[state + kyogre.ST_CUR_DOLLAR]
+                    a0 = mem64[stack + frame.aux]
+                    if a0 == 0 then
+                        if t0 <u a4 then
+                            t1 -= 1
+                        end
+                        t0 -= a4
+                    else
+                        t0 &= ~0xfff
+                        a4 &= ~0xfff
+                        if t0 <u a4 then
+                            t1 -= 1
+                        end
+                        t0 -= a4
+                        t0 >>= 12
+                        a2 = t1
+                        a2 <<= 52
+                        t0 |= a2
+                        t1 >>>= 12
+                    end
+                    mem64[stack + frame.lo] = t0
+                    a0 = t0
+                    a1 = t1
+                    a2 = 21
+                    invoke sys.i128_fits_signed
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    t0 = mem64[stack + frame.lo]
+                .adr_enc:
+                    a0 = t0
+                    a0 &= 3                             // immlo
+                    t0 >>= 2
+                    t0 &= 0x7ffff                       // immhi
+                    t1 = mem64[stack + frame.aux]
+                    t1 <<= 31
+                    a0 <<= 29
+                    t1 |= a0
+                    movi @a1, 0x10000000
+                    t1 |= a1
+                    t0 <<= 5
+                    t1 |= t0
+                    t0 = mem64[o0 + AO_B]
+                    t1 |= t0
+                    r1 = t1
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            r0 = 0
+            r1 = 0
+            goto .ret
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// enc_mov(arg0=insn) -> ret0=status, ret1=word
+// Handles: mov, movz, movn, movk, mvn
+enc_mov:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sf: u64, aux: u64, o2: u64, imm: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+            t0 = o1
+            t0 += AO_SIZE
+            mem64[stack + frame.o2] = t0
+
+            // ==== 7. MOV / MOVZ / MOVN / MOVK / MVN ====
+            a0 = mnem
+            addr.near @a1, _k_mov
+            invoke sys.streq
+            if r0 ~= 0 then
+                if nops ~= 2 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t1 = mem64[o1 + AO_KIND]
+                if t1 == AOP_REG then
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    mem64[stack + frame.sf] = r0
+                    a0 = mem64[o1 + AO_A]
+                    invoke is_r64
+                    t0 = mem64[stack + frame.sf]
+                    if r0 ~= t0 then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    t1 = mem64[o1 + AO_A]
+                    if t0 == RCLS_SP then
+                        goto .mov_sp
+                    end
+                    if t0 == RCLS_WSP then
+                        goto .mov_sp
+                    end
+                    if t1 == RCLS_SP then
+                        goto .mov_sp
+                    end
+                    if t1 == RCLS_WSP then
+                        goto .mov_sp
+                    end
+                    // orr Rd, ZR, Rm
+                    t0 = mem64[stack + frame.sf]
+                    t0 <<= 31
+                    movi @t1, 0x2a0003e0                // 0x2a000000 | (31<<5)
+                    t0 |= t1
+                    t1 = mem64[o1 + AO_B]
+                    t1 <<= 16
+                    t0 |= t1
+                    t1 = mem64[o0 + AO_B]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                .mov_sp:
+                    // mov sp/wsp <-> xzr/wzr is invalid
+                    if t0 == RCLS_X then
+                        a0 = mem64[o0 + AO_B]
+                        if a0 == 31 then
+                            goto .unsup
+                        end
+                    else
+                        if t0 == RCLS_W then
+                            a0 = mem64[o0 + AO_B]
+                            if a0 == 31 then
+                                goto .unsup
+                            end
+                        end
+                    end
+                    if t1 == RCLS_X then
+                        a0 = mem64[o1 + AO_B]
+                        if a0 == 31 then
+                            goto .unsup
+                        end
+                    else
+                        if t1 == RCLS_W then
+                            a0 = mem64[o1 + AO_B]
+                            if a0 == 31 then
+                                goto .unsup
+                            end
+                        end
+                    end
+                    // add Rd, Rn, #0
+                    t0 = mem64[stack + frame.sf]
+                    t0 <<= 31
+                    movi @t1, 0x11000000
+                    t0 |= t1
+                    t1 = mem64[o1 + AO_B]
+                    t1 <<= 5
+                    t0 |= t1
+                    t1 = mem64[o0 + AO_B]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                if t1 ~= AOP_IMM then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_zr_gp
+                if r0 ~= 0 then
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    mem64[stack + frame.sf] = r0
+                    a0 = mem64[o1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t0 = mem64[stack + frame.sf]
+                    if t0 == 0 then
+                        if a1 == 0 then
+                            t1 = r0
+                            t1 >>= 32
+                            if t1 ~= 0 then
+                                goto .unsup
+                            end
+                        else
+                            t1 = a1
+                            t1 += 1
+                            if t1 ~= 0 then
+                                goto .unsup
+                            end
+                            t1 = r0
+                            t1 >>>= 31
+                            t1 += 1
+                            if t1 ~= 0 then
+                                goto .unsup
+                            end
+                        end
+                    else
+                        if a1 ~= 0 then
+                            t1 = a1
+                            t1 += 1
+                            if t1 ~= 0 then
+                                goto .unsup
+                            end
+                        end
+                    end
+                    a2 = r0                             // val
+                    a0 = mem64[stack + frame.sf]
+                    a1 = mem64[o0 + AO_B]
+                    a3 = mem64[insn + AI_FILE]
+                    a4 = mem64[o1 + AO_LINE]
+                    invoke enc_mov_imm
+                    if r1 == 0 then
+                        goto .done
+                    end
+                    r1 = r0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_sp_gp
+                if r0 == 0 then
+                    goto .unsup
+                end
+                // mov sp/wsp, #bitmask -> orr sp/wsp, xzr/wzr, #bitmask
+                a0 = mem64[o0 + AO_A]
+                invoke is_r64
+                mem64[stack + frame.sf] = r0
+                a0 = mem64[o1 + AO_E]
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                t0 = mem64[stack + frame.sf]
+                if t0 == 0 then
+                    if a1 == 0 then
+                        t1 = r0
+                        t1 >>= 32
+                        if t1 ~= 0 then
+                            goto .unsup
+                        end
+                    else
+                        t1 = a1
+                        t1 += 1
+                        if t1 ~= 0 then
+                            goto .unsup
+                        end
+                        t1 = r0
+                        t1 >>>= 31
+                        t1 += 1
+                        if t1 ~= 0 then
+                            goto .unsup
+                        end
+                    end
+                else
+                    if a1 ~= 0 then
+                        t1 = a1
+                        t1 += 1
+                        if t1 ~= 0 then
+                            goto .unsup
+                        end
+                    end
+                end
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                if t0 == 0 then
+                    a1 = 32
+                else
+                    a1 = 64
+                end
+                invoke encode_bitmask
+                if r0 == 0 then
+                    goto .unsup
+                end
+                t0 = mem64[stack + frame.sf]
+                t0 <<= 31
+                movi @t1, 0x320003ff                    // 0x32000000 | (31<<5) | 31
+                t0 |= t1
+                a1 <<= 22
+                t0 |= a1
+                a2 <<= 16
+                t0 |= a2
+                a3 <<= 10
+                t0 |= a3
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // movz / movn / movk
+            a0 = mnem
+            addr.near @a1, _k_movn
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                goto .mw_go
+            end
+            a0 = mnem
+            addr.near @a1, _k_movz
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 2
+                goto .mw_go
+            end
+            a0 = mnem
+            addr.near @a1, _k_movk
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 3
+            .mw_go:
+                mem64[stack + frame.aux] = t0
+                if nops <s 2 then
+                    goto .unsup
+                end
+                if nops >s 3 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_zr_gp
+                if r0 == 0 then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_IMM then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_r64
+                mem64[stack + frame.sf] = r0
+                a0 = mem64[o1 + AO_E]
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                if r0 <s 0 then
+                    goto .unsup
+                end
+                t1 = 0xffff
+                if r0 >s t1 then
+                    goto .unsup
+                end
+                mem64[stack + frame.imm] = r0
+                t1 = 0                                  // hw = 0
+                if nops == 3 then
+                    t0 = mem64[stack + frame.o2]
+                    a0 = mem64[t0 + AO_KIND]
+                    if a0 ~= AOP_MOD then
+                        goto .unsup
+                    end
+                    a0 = mem64[t0 + AO_A]
+                    if a0 ~= AMOD_LSL then
+                        goto .unsup
+                    end
+                    a0 = mem64[t0 + AO_B]
+                    if a0 == 0 then
+                        goto .unsup
+                    end
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t0 = r0
+                    t0 &= 15
+                    if t0 ~= 0 then
+                        goto .unsup
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    t0 = mem64[stack + frame.sf]
+                    if t0 == 0 then
+                        a1 = 16
+                    else
+                        a1 = 48
+                    end
+                    if r0 >s a1 then
+                        goto .unsup
+                    end
+                    t1 = r0
+                    t1 >>= 4
+                end
+                t0 = mem64[stack + frame.sf]
+                t0 <<= 31
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 29
+                t0 |= a0
+                movi @a0, 0x12800000
+                t0 |= a0
+                t1 <<= 21
+                t0 |= t1
+                a0 = mem64[stack + frame.imm]
+                a0 &= 0xffff
+                a0 <<= 5
+                t0 |= a0
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // mvn Rd, Rm {, shift}
+            a0 = mnem
+            addr.near @a1, _k_mvn
+            invoke sys.streq
+            if r0 ~= 0 then
+                if nops <s 2 then
+                    goto .unsup
+                end
+                if nops >s 3 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                t1 = mem64[o1 + AO_A]
+                if t0 ~= t1 then
+                    goto .unsup
+                end
+                a0 = t0
+                invoke is_zr_gp
+                if r0 == 0 then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_r64
+                mem64[stack + frame.sf] = r0
+                t0 = 0
+                mem64[stack + frame.aux] = t0           // sh = 0
+                t1 = 0                                  // amt = 0
+                if nops == 3 then
+                    t0 = mem64[stack + frame.o2]
+                    a0 = mem64[t0 + AO_KIND]
+                    if a0 ~= AOP_MOD then
+                        goto .unsup
+                    end
+                    a0 = mem64[t0 + AO_A]
+                    invoke mod_to_shift
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    mem64[stack + frame.aux] = r0
+                    t0 = mem64[stack + frame.o2]
+                    a0 = mem64[t0 + AO_B]
+                    if a0 == 0 then
+                        goto .unsup
+                    end
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t1 = r0
+                    a0 = mem64[stack + frame.sf]
+                    if a0 == 0 then
+                        a1 = 32
+                    else
+                        a1 = 64
+                    end
+                    if t1 <s 0 then
+                        goto .unsup
+                    end
+                    if t1 >=s a1 then
+                        goto .unsup
+                    end
+                end
+                t0 = mem64[stack + frame.sf]
+                t0 <<= 31
+                movi @a0, 0x2a2003e0                    // 0x2a200000 | (31<<5)
+                t0 |= a0
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 22
+                t0 |= a0
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 16
+                t0 |= a0
+                t1 <<= 10
+                t0 |= t1
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            r0 = 0
+            r1 = 0
+            goto .ret
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// enc_addsub_logic(arg0=insn) -> ret0=status, ret1=word
+// Handles: add/adds/sub/subs/cmp/cmn/neg/negs/ngc/ngcs/adc/adcs/sbc/sbcs, logical (and/bic/orr/orn/eor/eon/ands/bics/tst)
+enc_addsub_logic:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2: u64, o3: u64, sf: u64, aux: u64, aux2: u64, sh: u64, rd_op: u64, rn_op: u64, src2_op: u64, mod_op: u64, rd_num: u64, rn_num: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+            t0 = o1
+            t0 += AO_SIZE
+            mem64[stack + frame.o2] = t0
+            t0 += AO_SIZE
+            mem64[stack + frame.o3] = t0
+
+            // ==== 8. ADD/ADDS/SUB/SUBS/CMP/CMN ====
+            a0 = mnem
+            addr.near @a1, _k_add
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 0
+                a3 = 0
+                goto .do_as_call
+            end
+            a0 = mnem
+            addr.near @a1, _k_adds
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 0
+                goto .do_as_call
+            end
+            a0 = mnem
+            addr.near @a1, _k_sub
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 0
+                a3 = 0
+                goto .do_as_call
+            end
+            a0 = mnem
+            addr.near @a1, _k_subs
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 1
+                a3 = 0
+                goto .do_as_call
+            end
+            a0 = mnem
+            addr.near @a1, _k_cmp
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 1
+                a3 = 1
+                goto .do_as_call
+            end
+            a0 = mnem
+            addr.near @a1, _k_cmn
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 1
+            .do_as_call:
+                t0 = mem64[state + kyogre.ST_ERR_COUNT]
+                mem64[stack + frame.aux] = t0
+                a0 = insn
+                invoke enc_add_sub
+                if r1 ~= 0 then
+                    r1 = r0
+                    r0 = 1
+                    goto .ret
+                end
+                t0 = mem64[state + kyogre.ST_ERR_COUNT]
+                t1 = mem64[stack + frame.aux]
+                if t0 == t1 then
+                    goto .unsup         // never silently drop malformed add/sub/cmp!
+                end
+                goto .done
+            end
+
+            // neg / negs
+            a0 = mnem
+            addr.near @a1, _k_neg
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                goto .neg_go
+            end
+            a0 = mnem
+            addr.near @a1, _k_negs
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+            .neg_go:
+                mem64[stack + frame.aux] = t0
+                if nops <s 2 then
+                    goto .unsup
+                end
+                if nops >s 3 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                t1 = mem64[o1 + AO_A]
+                if t0 ~= t1 then
+                    goto .unsup
+                end
+                a0 = t0
+                invoke is_zr_gp
+                if r0 == 0 then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_r64
+                mem64[stack + frame.sf] = r0
+                t0 = 0
+                mem64[stack + frame.sh] = t0
+                t1 = 0                  // shift amt
+                if nops == 3 then
+                    t0 = mem64[stack + frame.o2]
+                    a0 = mem64[t0 + AO_KIND]
+                    if a0 ~= AOP_MOD then
+                        goto .unsup
+                    end
+                    a0 = mem64[t0 + AO_A]
+                    invoke mod_to_shift
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 2 then
+                        goto .unsup
+                    end // ror not valid on neg/negs
+                    mem64[stack + frame.sh] = r0
+                    t0 = mem64[stack + frame.o2]
+                    a0 = mem64[t0 + AO_B]
+                    if a0 == 0 then
+                        goto .unsup
+                    end
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t1 = r0
+                    a0 = mem64[stack + frame.sf]
+                    if a0 == 0 then
+                        a1 = 32
+                    else
+                        a1 = 64
+                    end
+                    if t1 <s 0 then
+                        goto .unsup
+                    end
+                    if t1 >=s a1 then
+                        goto .unsup
+                    end
+                end
+                t0 = mem64[stack + frame.sf]
+                t0 <<= 31
+                movi @a0, 0x4b0003e0    // 0x4b000000 | (31<<5)
+                t0 |= a0
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 29
+                t0 |= a0
+                a0 = mem64[stack + frame.sh]
+                a0 <<= 22
+                t0 |= a0
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 16
+                t0 |= a0
+                t1 <<= 10
+                t0 |= t1
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // ngc / ngcs (2-op alias of sbc/sbcs with Rn=xzr/wzr)
+            if nops == 2 then
+                a0 = mnem
+                addr.near @a1, _k_ngc
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    goto .ngc_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_ngcs
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                .ngc_go:
+                    mem64[stack + frame.aux] = t0
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    t1 = mem64[o1 + AO_A]
+                    if t0 ~= t1 then
+                        goto .unsup
+                    end
+                    if t0 ~= RCLS_X then
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                    end
+                    a0 = t0
+                    invoke is_r64
+                    t0 = r0
+                    t0 <<= 31
+                    movi @a0, 0x5a0003e0    // 0x5a000000 | (31<<5)
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 29
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            // adc/adcs/sbc/sbcs
+            if nops == 3 then
+                a0 = mnem
+                addr.near @a1, _k_adc
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 0
+                    goto .adc_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_adcs
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 1
+                    goto .adc_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_sbc
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 0
+                    goto .adc_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_sbcs
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 1
+                .adc_go:
+                    mem64[stack + frame.aux] = t0
+                    mem64[stack + frame.aux2] = t1
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    a0 = mem64[o1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = t0
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    t0 = r0
+                    t0 <<= 31
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 30
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux2]
+                    a0 <<= 29
+                    t0 |= a0
+                    movi @a0, 0x1a000000
+                    t0 |= a0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            // ==== 9. Logical: and/bic/orr/orn/eor/eon/ands/bics/tst ====
+            addr.near @t0, _log_tbl
+            mem64[stack + frame.aux] = t0
+            a1 = mem64[t0]
+            while a1 ~= 0 do
+                a0 = mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .lfound
+                end
+                t0 = mem64[stack + frame.aux]
+                t0 += 24
+                mem64[stack + frame.aux] = t0
+                a1 = mem64[t0]
+            end
+            r0 = 0
+            r1 = 0
+            goto .ret
+
+        .lfound:
+            // [tbl+8]=opc (0..3), [tbl+16]=flags (bit0=inv, bit1=tst)
+            t0 = mem64[stack + frame.aux]
+            t1 = mem64[t0 + 8]          // opc
+            a0 = mem64[t0 + 16]         // lflags
+            mem64[stack + frame.aux2] = t1
+            mem64[stack + frame.aux] = a0
+            a1 = a0
+            a1 &= 2
+            if a1 ~= 0 then
+                // tst
+                if nops <s 2 then
+                    goto .unsup
+                end
+                if nops >s 3 then
+                    goto .unsup
+                end
+                t0 = 0
+                mem64[stack + frame.rd_op] = t0
+                mem64[stack + frame.rn_op] = o0
+                mem64[stack + frame.src2_op] = o1
+                if nops == 3 then
+                    t0 = mem64[stack + frame.o2]
+                end
+                mem64[stack + frame.mod_op] = t0
+            else
+                if nops <s 3 then
+                    goto .unsup
+                end
+                if nops >s 4 then
+                    goto .unsup
+                end
+                mem64[stack + frame.rd_op] = o0
+                mem64[stack + frame.rn_op] = o1
+                t0 = mem64[stack + frame.o2]
+                mem64[stack + frame.src2_op] = t0
+                t0 = 0
+                if nops == 4 then
+                    t0 = mem64[stack + frame.o3]
+                end
+                mem64[stack + frame.mod_op] = t0
+            end
+
+            t0 = mem64[stack + frame.rn_op]
+            t1 = mem64[t0 + AO_KIND]
+            if t1 ~= AOP_REG then
+                goto .unsup
+            end
+            t0 = mem64[stack + frame.rd_op]
+            if t0 ~= 0 then
+                t1 = mem64[t0 + AO_KIND]
+                if t1 ~= AOP_REG then
+                    goto .unsup
+                end
+            end
+            t0 = mem64[stack + frame.mod_op]
+            if t0 ~= 0 then
+                t1 = mem64[t0 + AO_KIND]
+                if t1 ~= AOP_MOD then
+                    goto .unsup
+                end
+            end
+            // Rn must be X or W (never SP/WSP)
+            t0 = mem64[stack + frame.rn_op]
+            t1 = mem64[t0 + AO_A]
+            if t1 ~= RCLS_X then
+                if t1 ~= RCLS_W then
+                    goto .unsup
+                end
+            end
+            a0 = t1
+            invoke is_r64
+            mem64[stack + frame.sf] = r0
+            t1 = 31
+            mem64[stack + frame.rd_num] = t1
+            t0 = mem64[stack + frame.rd_op]
+            if t0 ~= 0 then
+                a0 = mem64[t0 + AO_A]
+                invoke is_r64
+                t1 = mem64[stack + frame.sf]
+                if r0 ~= t1 then
+                    goto .unsup
+                end
+                t0 = mem64[stack + frame.rd_op]
+                t1 = mem64[t0 + AO_B]
+                mem64[stack + frame.rd_num] = t1
+            end
+            t0 = mem64[stack + frame.rn_op]
+            t1 = mem64[t0 + AO_B]
+            mem64[stack + frame.rn_num] = t1
+
+            t0 = mem64[stack + frame.src2_op]
+            t1 = mem64[t0 + AO_KIND]
+            if t1 == AOP_IMM then
+                goto .log_imm_chk
+            end
+            if t1 ~= AOP_REG then
+                goto .unsup
+            end
+
+            // Shifted register: Rd (if present) and Rm must be X/W (never SP/WSP) and match sf
+            t0 = mem64[stack + frame.rd_op]
+            if t0 ~= 0 then
+                t1 = mem64[t0 + AO_A]
+                if t1 ~= RCLS_X then
+                    if t1 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+            end
+            t0 = mem64[stack + frame.src2_op]
+            t1 = mem64[t0 + AO_A]
+            if t1 ~= RCLS_X then
+                if t1 ~= RCLS_W then
+                    goto .unsup
+                end
+            end
+            a0 = t1
+            invoke is_r64
+            t1 = mem64[stack + frame.sf]
+            if r0 ~= t1 then
+                goto .unsup
+            end
+
+            t0 = 0
+            mem64[stack + frame.sh] = t0
+            t1 = 0                      // amt
+            a2 = mem64[stack + frame.mod_op]
+            if a2 ~= 0 then
+                a0 = mem64[a2 + AO_A]
+                invoke mod_to_shift
+                if r0 <s 0 then
+                    goto .unsup
+                end
+                mem64[stack + frame.sh] = r0
+                a2 = mem64[stack + frame.mod_op]
+                a0 = mem64[a2 + AO_B]
+                if a0 == 0 then
+                    goto .unsup
+                end
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                t1 = r0
+                a0 = mem64[stack + frame.sf]
+                if a0 == 0 then
+                    a1 = 32
+                else
+                    a1 = 64
+                end
+                if t1 <s 0 then
+                    goto .unsup
+                end
+                if t1 >=s a1 then
+                    goto .unsup
+                end
+            end
+            t0 = mem64[stack + frame.sf]
+            t0 <<= 31
+            a0 = mem64[stack + frame.aux2]
+            a0 <<= 29
+            t0 |= a0
+            movi @a0, 0x0a000000
+            t0 |= a0
+            a0 = mem64[stack + frame.sh]
+            a0 <<= 22
+            t0 |= a0
+            a0 = mem64[stack + frame.aux]
+            a0 &= 1
+            a0 <<= 21
+            t0 |= a0
+            a1 = mem64[stack + frame.src2_op]
+            a0 = mem64[a1 + AO_B]
+            a0 <<= 16
+            t0 |= a0
+            t1 <<= 10
+            t0 |= t1
+            a0 = mem64[stack + frame.rn_num]
+            a0 <<= 5
+            t0 |= a0
+            a0 = mem64[stack + frame.rd_num]
+            t0 |= a0
+            r1 = t0
+            r0 = 1
+            goto .ret
+
+        .log_imm_chk:
+            // No shift modifier allowed on logical immediate
+            t0 = mem64[stack + frame.mod_op]
+            if t0 ~= 0 then
+                goto .unsup
+            end
+            // Logical immediate: if ands (opc==3), Rd cannot be SP/WSP;
+            // if and/orr/eor (opc!=3), Rd=31 must be SP/WSP, never XZR/WZR!
+            t0 = mem64[stack + frame.rd_op]
+            if t0 ~= 0 then
+                t1 = mem64[stack + frame.aux2]
+                if t1 == 3 then
+                    a0 = mem64[t0 + AO_A]
+                    if a0 == RCLS_SP then
+                        goto .unsup
+                    end
+                    if a0 == RCLS_WSP then
+                        goto .unsup
+                    end
+                else
+                    a0 = mem64[stack + frame.rd_num]
+                    if a0 == 31 then
+                        a0 = mem64[t0 + AO_A]
+                        if a0 ~= RCLS_SP then
+                            if a0 ~= RCLS_WSP then
+                                goto .unsup
+                            end
+                        end
+                    end
+                end
+            end
+            t0 = mem64[stack + frame.aux]
+            t0 &= 1
+            if t0 ~= 0 then
+                // Allow bic (opc=0) and bics (opc=3) with inverted bitmask immediate
+                t1 = mem64[stack + frame.aux2]
+                if t1 ~= 0 then
+                    if t1 ~= 3 then
+                        goto .unsup
+                    end
+                end
+            end
+            t0 = mem64[stack + frame.src2_op]
+            a0 = mem64[t0 + AO_E]
+            invoke expr.eval
+            if a3 == 0 then
+                goto .done
+            end
+            // Check 32-bit / 64-bit immediate width fit
+            t0 = mem64[stack + frame.sf]
+            if t0 == 0 then
+                if a1 == 0 then
+                    t1 = r0
+                    t1 >>= 32
+                    if t1 ~= 0 then
+                        goto .unsup
+                    end
+                else
+                    t1 = a1
+                    t1 += 1
+                    if t1 ~= 0 then
+                        goto .unsup
+                    end
+                    t1 = r0
+                    t1 >>>= 31
+                    t1 += 1
+                    if t1 ~= 0 then
+                        goto .unsup
+                    end
+                end
+            else
+                if a1 ~= 0 then
+                    t1 = a1
+                    t1 += 1
+                    if t1 ~= 0 then
+                        goto .unsup
+                    end
+                end
+            end
+            t1 = mem64[stack + frame.aux]
+            t1 &= 1
+            if t1 ~= 0 then
+                r0 = ~r0
+            end
+            if_abi sysv_x64
+                mov @a0, @r0
+            end
+            if t0 == 0 then
+                a1 = 32
+            else
+                a1 = 64
+            end
+            invoke encode_bitmask
+            if r0 == 0 then
+                goto .unsup
+            end
+            t0 = mem64[stack + frame.sf]
+            t0 <<= 31
+            a0 = mem64[stack + frame.aux2]
+            a0 <<= 29
+            t0 |= a0
+            movi @a0, 0x12000000
+            t0 |= a0
+            a1 <<= 22
+            t0 |= a1
+            a2 <<= 16
+            t0 |= a2
+            a3 <<= 10
+            t0 |= a3
+            a0 = mem64[stack + frame.rn_num]
+            a0 <<= 5
+            t0 |= a0
+            a0 = mem64[stack + frame.rd_num]
+            t0 |= a0
+            r1 = t0
+            r0 = 1
+            goto .ret
+
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// enc_shift_dp(arg0=insn) -> ret0=status, ret1=word
+// Handles: shifts (lsl/lsr/asr/ror/lslv/lsrv/asrv/rorv), div/mul/mneg/mulh/mull/madd/msub/maddl,
+//          crc32, pacga, bfc, rmif, extr, 1-src (rbit/rev*/clz/cls/sxt*/uxt*/pauth2), bitfield
+enc_shift_dp:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2: u64, o3: u64, sf: u64, aux: u64, aux2: u64, val1: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+            t0 = o1
+            t0 += AO_SIZE
+            mem64[stack + frame.o2] = t0
+            t0 += AO_SIZE
+            mem64[stack + frame.o3] = t0
+
+            // ==== 10. 3-operand shifts & div/mul/crc/pacga/bfc/rmif ====
+            if nops == 3 then
+                a0 = mnem
+                addr.near @a1, _k_lsl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                        goto .sh_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_lsr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                        goto .sh_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_asr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 2
+                        goto .sh_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_ror
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 3
+                        goto .sh_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_lslv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                        goto .shv_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_lsrv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                        goto .shv_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_asrv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 2
+                        goto .shv_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_rorv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 3
+                .shv_go:
+                    mem64[stack + frame.aux] = t0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_KIND]
+                    if a0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    mem64[stack + frame.sf] = r0
+                    goto .sh_reg
+                end
+                goto .chk_divmul
+
+            .sh_go:
+                mem64[stack + frame.aux] = t0
+                t0 = mem64[o0 + AO_A]
+                t1 = mem64[o1 + AO_A]
+                if t0 ~= t1 then
+                    goto .unsup
+                end
+                if t0 ~= RCLS_X then
+                    if t0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                a0 = t0
+                invoke is_r64
+                mem64[stack + frame.sf] = r0
+                t0 = mem64[stack + frame.o2]
+                t1 = mem64[t0 + AO_KIND]
+                if t1 == AOP_REG then
+                    goto .sh_reg
+                end
+                if t1 ~= AOP_IMM then
+                    goto .unsup
+                end
+                a0 = mem64[t0 + AO_E]
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                t0 = r0                 // sh
+                a0 = mem64[stack + frame.sf]
+                if a0 == 0 then
+                    a1 = 32
+                else
+                    a1 = 64
+                end
+                if t0 <s 0 then
+                    goto .unsup
+                end
+                if t0 >=s a1 then
+                    goto .unsup
+                end
+                a2 = mem64[stack + frame.aux]
+                if a2 == 3 then
+                    // ror imm -> extr
+                    t1 = a0
+                    t1 <<= 31
+                    movi @a3, 0x13800000
+                    t1 |= a3
+                    a0 <<= 22
+                    t1 |= a0
+                    a3 = mem64[o1 + AO_B]
+                    a4 = a3
+                    a4 <<= 16
+                    t1 |= a4
+                    t0 <<= 10
+                    t1 |= t0
+                    a3 <<= 5
+                    t1 |= a3
+                    a3 = mem64[o0 + AO_B]
+                    t1 |= a3
+                    r1 = t1
+                    r0 = 1
+                    goto .ret
+                end
+                if a2 == 0 then
+                    // lsl imm: opc=2, imms=w-1-sh, immr=(w-sh)%w
+                    a3 = 2
+                    t1 = a1
+                    t1 -= 1
+                    t1 -= t0            // imms
+                    a4 = a1
+                    a4 -= t0
+                    if a4 == a1 then
+                        a4 = 0
+                    end
+                    t0 = a4             // immr
+                else
+                    // lsr (opc=2) / asr (opc=0): immr=sh, imms=w-1
+                    if a2 == 2 then
+                        a3 = 0
+                    else
+                        a3 = 2
+                    end
+                    t1 = a1
+                    t1 -= 1             // imms
+                end
+                a4 = a0
+                a4 <<= 31
+                a3 <<= 29
+                a4 |= a3
+                movi @a2, 0x13000000
+                a4 |= a2
+                a0 <<= 22
+                a4 |= a0
+                t0 <<= 16
+                a4 |= t0
+                t1 <<= 10
+                a4 |= t1
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 5
+                a4 |= a0
+                a0 = mem64[o0 + AO_B]
+                a4 |= a0
+                r1 = a4
+                r0 = 1
+                goto .ret
+
+            .sh_reg:
+                t0 = mem64[stack + frame.aux]
+                t0 += 8                 // 8=lslv, 9=lsrv, 10=asrv, 11=rorv
+                mem64[stack + frame.aux] = t0
+                goto .dp2_em
+
+            .chk_divmul:
+                a0 = mnem
+                addr.near @a1, _k_udiv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 2
+                    goto .dp2_prep
+                end
+                a0 = mnem
+                addr.near @a1, _k_sdiv
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 3
+                .dp2_prep:
+                    mem64[stack + frame.aux] = t0
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    mem64[stack + frame.sf] = r0
+                .dp2_em:
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    a0 = mem64[o1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = t0
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    t0 = mem64[stack + frame.sf]
+                    t0 <<= 31
+                    movi @a0, 0x1ac00000
+                    t0 |= a0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 10
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_mul
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    goto .mul_em
+                end
+                a0 = mnem
+                addr.near @a1, _k_mneg
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                .mul_em:
+                    mem64[stack + frame.aux] = t0
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    a0 = mem64[o1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = t0
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    t0 = r0
+                    t0 <<= 31
+                    movi @a0, 0x1b007c00    // 0x1b000000 | (31<<10)
+                    t0 |= a0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 15
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_umulh
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0x9bc07c00
+                    goto .mulh_em
+                end
+                a0 = mnem
+                addr.near @a1, _k_smulh
+                invoke sys.streq
+                if r0 ~= 0 then
+                    movi @t0, 0x9b407c00
+                .mulh_em:
+                    a0 = mem64[o0 + AO_KIND]
+                    if a0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_KIND]
+                    if a0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_KIND]
+                    if a0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    if a0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_A]
+                    if a0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_A]
+                    if a0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_smull
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 0
+                    goto .mull_em
+                end
+                a0 = mnem
+                addr.near @a1, _k_umull
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 0
+                    goto .mull_em
+                end
+                a0 = mnem
+                addr.near @a1, _k_smnegl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 1
+                    goto .mull_em
+                end
+                a0 = mnem
+                addr.near @a1, _k_umnegl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 1
+                .mull_em:
+                    a0 = mem64[o0 + AO_A]
+                    if a0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_A]
+                    if a0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                    a2 = mem64[stack + frame.o2]
+                    a0 = mem64[a2 + AO_A]
+                    if a0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                    movi @a0, 0x9b207c00    // 0x9b200000 | (31<<10)
+                    t0 <<= 23
+                    a0 |= t0
+                    t1 <<= 15
+                    a0 |= t1
+                    a1 = mem64[a2 + AO_B]
+                    a1 <<= 16
+                    a0 |= a1
+                    a1 = mem64[o1 + AO_B]
+                    a1 <<= 5
+                    a0 |= a1
+                    a1 = mem64[o0 + AO_B]
+                    a0 |= a1
+                    r1 = a0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_bfc
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    if t0 ~= RCLS_X then
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                    end
+                    a0 = t0
+                    invoke is_r64
+                    mem64[stack + frame.sf] = r0
+                    a0 = mem64[o1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    mem64[stack + frame.val1] = r0      // lsb
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t0 = mem64[stack + frame.val1]      // lsb
+                    t1 = r0                             // width
+                    a0 = mem64[stack + frame.sf]
+                    if a0 == 0 then
+                        a1 = 32
+                    else
+                        a1 = 64
+                    end
+                    if t0 <s 0 then
+                        goto .unsup
+                    end
+                    if t1 <s 1 then
+                        goto .unsup
+                    end
+                    a2 = t0
+                    a2 += t1
+                    if a2 >s a1 then
+                        goto .unsup
+                    end
+                    a2 = a1
+                    a2 -= t0
+                    if a2 == a1 then
+                        a2 = 0
+                    end
+                    t1 -= 1
+                    a3 = a0
+                    a3 <<= 31
+                    movi @a4, 0x330003e0                // 0x33000000 | (31<<5)
+                    a3 |= a4
+                    a0 <<= 22
+                    a3 |= a0
+                    a2 <<= 16
+                    a3 |= a2
+                    t1 <<= 10
+                    a3 |= t1
+                    a0 = mem64[o0 + AO_B]
+                    a3 |= a0
+                    r1 = a3
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_rmif
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    if t0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 63 then
+                        goto .unsup
+                    end
+                    mem64[stack + frame.val1] = r0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 15 then
+                        goto .unsup
+                    end
+                    movi @t0, 0xba000400
+                    t1 = mem64[stack + frame.val1]
+                    t1 <<= 15
+                    t0 |= t1
+                    t1 = mem64[o0 + AO_B]
+                    t1 <<= 5
+                    t0 |= t1
+                    t0 |= r0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_pacga
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    if t0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_A]
+                    if t0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    t0 = mem64[t1 + AO_A]
+                    if t0 ~= RCLS_SP then
+                        if t0 ~= RCLS_X then
+                            goto .unsup
+                        end
+                        t0 = mem64[t1 + AO_B]
+                        if t0 == 31 then
+                            goto .unsup
+                        end
+                    end
+                    movi @t0, 0x9ac03000
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                // crc32[c]{b,h,w,x}
+                addr.near @t0, _crc_tbl
+                mem64[stack + frame.aux] = t0
+                a1 = mem64[t0]
+                while a1 ~= 0 do
+                    a0 = mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[o0 + AO_KIND]
+                        if t0 ~= AOP_REG then
+                            goto .unsup
+                        end
+                        t0 = mem64[o1 + AO_KIND]
+                        if t0 ~= AOP_REG then
+                            goto .unsup
+                        end
+                        t1 = mem64[stack + frame.o2]
+                        t0 = mem64[t1 + AO_KIND]
+                        if t0 ~= AOP_REG then
+                            goto .unsup
+                        end
+                        t0 = mem64[o0 + AO_A]
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                        t0 = mem64[o1 + AO_A]
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                        a0 = mem64[stack + frame.aux]
+                        t0 = mem64[a0 + 8]      // base_word
+                        a1 = t0
+                        a1 >>= 31
+                        a1 &= 1
+                        a2 = mem64[t1 + AO_A]
+                        if a1 == 0 then
+                            if a2 ~= RCLS_W then
+                                goto .unsup
+                            end
+                        else
+                            if a2 ~= RCLS_X then
+                                goto .unsup
+                            end
+                        end
+                        a0 = mem64[t1 + AO_B]
+                        a0 <<= 16
+                        t0 |= a0
+                        a0 = mem64[o1 + AO_B]
+                        a0 <<= 5
+                        t0 |= a0
+                        a0 = mem64[o0 + AO_B]
+                        t0 |= a0
+                        r1 = t0
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[stack + frame.aux]
+                    t0 += 16
+                    mem64[stack + frame.aux] = t0
+                    a1 = mem64[t0]
+                end
+            end
+
+            // ==== 4-operand: madd/msub/smaddl/smsubl/umaddl/umsubl/extr ====
+            if nops == 4 then
+                a0 = mnem
+                addr.near @a1, _k_extr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    a2 = mem64[stack + frame.o3]
+                    t0 = mem64[a2 + AO_KIND]
+                    if t0 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    a0 = mem64[o1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    if t0 ~= RCLS_X then
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                    end
+                    a0 = t0
+                    invoke is_r64
+                    mem64[stack + frame.sf] = r0
+                    a2 = mem64[stack + frame.o3]
+                    a0 = mem64[a2 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t0 = mem64[stack + frame.sf]
+                    if t0 == 0 then
+                        a1 = 32
+                    else
+                        a1 = 64
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >=s a1 then
+                        goto .unsup
+                    end
+                    a3 = r0
+                    t1 = t0
+                    t1 <<= 31
+                    movi @a0, 0x13800000
+                    t1 |= a0
+                    t0 <<= 22
+                    t1 |= t0
+                    a2 = mem64[stack + frame.o2]
+                    a0 = mem64[a2 + AO_B]
+                    a0 <<= 16
+                    t1 |= a0
+                    a3 <<= 10
+                    t1 |= a3
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t1 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t1 |= a0
+                    r1 = t1
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_madd
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    goto .madd_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_msub
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                .madd_go:
+                    mem64[stack + frame.aux] = t0
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    a2 = mem64[stack + frame.o3]
+                    t0 = mem64[a2 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    a0 = mem64[o1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[a2 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    a0 = t0
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    t0 = r0
+                    t0 <<= 31
+                    movi @a0, 0x1b000000
+                    t0 |= a0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 15
+                    t0 |= a0
+                    a2 = mem64[stack + frame.o3]
+                    a0 = mem64[a2 + AO_B]
+                    a0 <<= 10
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                a0 = mnem
+                addr.near @a1, _k_smaddl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 0
+                    goto .maddl_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_smsubl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 1
+                    goto .maddl_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_umaddl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 0
+                    goto .maddl_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_umsubl
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 1
+                .maddl_go:
+                    a0 = mem64[o0 + AO_A]
+                    if a0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    a0 = mem64[o1 + AO_A]
+                    if a0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                    a2 = mem64[stack + frame.o2]
+                    a0 = mem64[a2 + AO_A]
+                    if a0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                    a3 = mem64[stack + frame.o3]
+                    a0 = mem64[a3 + AO_A]
+                    if a0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    movi @a0, 0x9b200000
+                    t0 <<= 23
+                    a0 |= t0
+                    a1 = mem64[a2 + AO_B]
+                    a1 <<= 16
+                    a0 |= a1
+                    t1 <<= 15
+                    a0 |= t1
+                    a1 = mem64[a3 + AO_B]
+                    a1 <<= 10
+                    a0 |= a1
+                    a1 = mem64[o1 + AO_B]
+                    a1 <<= 5
+                    a0 |= a1
+                    a1 = mem64[o0 + AO_B]
+                    a0 |= a1
+                    r1 = a0
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+            // ==== 1-source: rbit/rev16/rev32/rev/clz/cls & sxtb/sxth/sxtw/uxtb/uxth & 2-op PAuth ====
+            if nops == 2 then
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .not_1src
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .not_1src
+                end
+
+                a0 = mnem
+                addr.near @a1, _k_rbit
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                        goto .o1_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_rev16
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                        goto .o1_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_rev32
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[o0 + AO_A]
+                    if t0 ~= RCLS_X then
+                        goto .unsup
+                    end
+                    t0 = 2
+                    goto .o1_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_rev
+                invoke sys.streq
+                if r0 ~= 0 then
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    t0 = r0
+                    t0 += 2
+                    goto .o1_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_clz
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 4
+                        goto .o1_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_cls
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 5
+                .o1_go:
+                    mem64[stack + frame.aux] = t0
+                    t0 = mem64[o0 + AO_A]
+                    t1 = mem64[o1 + AO_A]
+                    if t0 ~= t1 then
+                        goto .unsup
+                    end
+                    a0 = t0
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    t0 = r0
+                    t0 <<= 31
+                    movi @a0, 0x5ac00000
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 10
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+
+                a0 = mnem
+                addr.near @a1, _k_sxtb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 7
+                        goto .ext_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_sxth
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 15
+                        goto .ext_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_sxtw
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 31
+                        goto .ext_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_uxtb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 2
+                    t1 = 7
+                        goto .ext_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_uxth
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 2
+                    t1 = 15
+                .ext_go:
+                    mem64[stack + frame.aux] = t0
+                    mem64[stack + frame.aux2] = t1
+                    a0 = mem64[o1 + AO_A]
+                    if a0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.aux2]
+                    if t1 == 31 then
+                        a0 = mem64[o0 + AO_A]
+                        if a0 ~= RCLS_X then
+                            goto .unsup
+                        end
+                    end
+                    t0 = mem64[stack + frame.aux]
+                    if t0 == 2 then
+                        a1 = 0
+                    else
+                        a0 = mem64[o0 + AO_A]
+                        invoke is_r64
+                        a1 = r0
+                    end
+                    t0 = a1
+                    t0 <<= 31
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 29
+                    t0 |= a0
+                    movi @a0, 0x13000000
+                    t0 |= a0
+                    a1 <<= 22
+                    t0 |= a1
+                    a0 = mem64[stack + frame.aux2]
+                    a0 <<= 10
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+
+                // 2-op PAuth: pacia..autdb & braa/brab/blraa/blrab
+                addr.near @t0, _pauth2_tbl
+                mem64[stack + frame.aux] = t0
+                a1 = mem64[t0]
+                while a1 ~= 0 do
+                    a0 = mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[o0 + AO_A]
+                        if t0 ~= RCLS_X then
+                            goto .unsup
+                        end
+                        t0 = mem64[o1 + AO_A]
+                        if t0 ~= RCLS_SP then
+                            if t0 ~= RCLS_X then
+                                goto .unsup
+                            end
+                            t0 = mem64[o1 + AO_B]
+                            if t0 == 31 then
+                                goto .unsup
+                            end
+                        end
+                        a0 = mem64[stack + frame.aux]
+                        t0 = mem64[a0 + 8]      // base_word
+                        t1 = mem64[a0 + 16]     // flags
+                        a1 = mem64[o0 + AO_B]
+                        a2 = mem64[o1 + AO_B]
+                        if t1 == 0 then
+                            a2 <<= 5
+                            t0 |= a2
+                            t0 |= a1
+                        else
+                            a1 <<= 5
+                            t0 |= a1
+                            t0 |= a2
+                        end
+                        r1 = t0
+                        r0 = 1
+                        goto .ret
+                    end
+                    t0 = mem64[stack + frame.aux]
+                    t0 += 24
+                    mem64[stack + frame.aux] = t0
+                    a1 = mem64[t0]
+                end
+            end
+
+        .not_1src:
+            // ==== 10b. Bitfield (sbfm/bfm/ubfm/sbfx/ubfx/sbfiz/ubfiz/bfi/bfxil) ====
+            if nops == 4 then
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unmatched
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unmatched
+                end
+                t1 = mem64[stack + frame.o2]
+                t0 = mem64[t1 + AO_KIND]
+                if t0 ~= AOP_IMM then
+                    goto .unmatched
+                end
+                a2 = mem64[stack + frame.o3]
+                t0 = mem64[a2 + AO_KIND]
+                if t0 ~= AOP_IMM then
+                    goto .unmatched
+                end
+
+                addr.near @t0, _bf_tbl
+                mem64[stack + frame.aux] = t0
+                a1 = mem64[t0]
+                while a1 ~= 0 do
+                    a0 = mnem
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        goto .bf_hit
+                    end
+                    t0 = mem64[stack + frame.aux]
+                    t0 += 16
+                    mem64[stack + frame.aux] = t0
+                    a1 = mem64[t0]
+                end
+                goto .unmatched
+
+            .bf_hit:
+                t0 = mem64[stack + frame.aux]
+                t1 = mem64[t0 + 8]              // (mode<<8)|opc
+                mem64[stack + frame.aux] = t1
+                t0 = mem64[o0 + AO_A]
+                a0 = mem64[o1 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                if t0 ~= RCLS_X then
+                    if t0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                a0 = t0
+                invoke is_r64
+                mem64[stack + frame.sf] = r0
+                t1 = mem64[stack + frame.o2]
+                a0 = mem64[t1 + AO_E]
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                mem64[stack + frame.val1] = r0  // a
+                a2 = mem64[stack + frame.o3]
+                a0 = mem64[a2 + AO_E]
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                t0 = mem64[stack + frame.val1]  // a
+                t1 = r0                         // b
+                a0 = mem64[stack + frame.sf]
+                if a0 == 0 then
+                    a1 = 32
+                else
+                    a1 = 64
+                end
+                a2 = mem64[stack + frame.aux]
+                a3 = a2
+                a3 >>= 8                        // mode
+                a2 &= 3                         // opc
+                if a3 == 1 then
+                    // extract: a >= 0, b >= 1, a + b <= w; immr = a, imms = a + b - 1
+                    if t0 <s 0 then
+                        goto .unsup
+                    end
+                    if t1 <s 1 then
+                        goto .unsup
+                    end
+                    t1 += t0
+                    if t1 >s a1 then
+                        goto .unsup
+                    end
+                    t1 -= 1
+                else
+                    if a3 == 2 then
+                        // insert: a >= 0, b >= 1, a + b <= w; immr = (w - a) % w, imms = b - 1
+                        if t0 <s 0 then
+                            goto .unsup
+                        end
+                        if t1 <s 1 then
+                            goto .unsup
+                        end
+                        a4 = t0
+                        a4 += t1
+                        if a4 >s a1 then
+                            goto .unsup
+                        end
+                        a4 = a1
+                        a4 -= t0
+                        if a4 == a1 then
+                            a4 = 0
+                        end
+                        t0 = a4
+                        t1 -= 1
+                    else
+                        // mode 0: raw immr=a, imms=b
+                        if t0 <s 0 then
+                            goto .unsup
+                        end
+                        if t1 <s 0 then
+                            goto .unsup
+                        end
+                    end
+                end
+                if t0 >=u a1 then
+                    goto .unsup
+                end
+                if t1 >=u a1 then
+                    goto .unsup
+                end
+                a4 = a0
+                a4 <<= 31
+                a2 <<= 29
+                a4 |= a2
+                movi @a3, 0x13000000
+                a4 |= a3
+                a0 <<= 22
+                a4 |= a0
+                t0 <<= 16
+                a4 |= t0
+                t1 <<= 10
+                a4 |= t1
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 5
+                a4 |= a0
+                a0 = mem64[o0 + AO_B]
+                a4 |= a0
+                r1 = a4
+                r0 = 1
+                goto .ret
+            end
+
+        .unmatched:
+            r0 = 0
+            r1 = 0
+            goto .ret
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// enc_cond_sel(arg0=insn) -> ret0=status, ret1=word
+// Handles: cset/csetm/cinc/cinv/cneg/csel/csinc/csinv/csneg/ccmp/ccmn
+enc_cond_sel:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2: u64, o3: u64, aux: u64, aux2: u64, sf: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+            t0 = o1
+            t0 += AO_SIZE
+            mem64[stack + frame.o2] = t0
+            t0 += AO_SIZE
+            mem64[stack + frame.o3] = t0
+
+            a0 = mnem
+            addr.near @a1, _k_cset
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                t1 = 1
+                    goto .cset_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_csetm
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+                t1 = 0
+            .cset_go:
+                mem64[stack + frame.aux] = t0
+                mem64[stack + frame.aux2] = t1
+                if nops ~= 2 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_zr_gp
+                if r0 == 0 then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_A]
+                if t0 >=s 14 then
+                    goto .unsup
+                end      // al (14) and nv (15) invalid
+                a0 = mem64[o0 + AO_A]
+                invoke is_r64
+                t0 = r0
+                t0 <<= 31
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 30
+                t0 |= a0
+                movi @a0, 0x1a9f03e0                    // 0x1a800000 | (31<<16) | (31<<5)
+                t0 |= a0
+                a0 = mem64[o1 + AO_A]
+                a0 ~= 1
+                a0 <<= 12
+                t0 |= a0
+                a0 = mem64[stack + frame.aux2]
+                a0 <<= 10
+                t0 |= a0
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            a0 = mnem
+            addr.near @a1, _k_cinc
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                t1 = 1
+                    goto .cinc_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_cinv
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+                t1 = 0
+                    goto .cinc_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_cneg
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+                t1 = 1
+            .cinc_go:
+                mem64[stack + frame.aux] = t0
+                mem64[stack + frame.aux2] = t1
+                if nops ~= 3 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t1 = mem64[stack + frame.o2]
+                t0 = mem64[t1 + AO_A]
+                if t0 >=s 14 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                a0 = mem64[o1 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                a0 = t0
+                invoke is_zr_gp
+                if r0 == 0 then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_r64
+                t0 = r0
+                t0 <<= 31
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 30
+                t0 |= a0
+                movi @a0, 0x1a800000
+                t0 |= a0
+                a0 = mem64[o1 + AO_B]
+                a1 = a0
+                a1 <<= 16
+                t0 |= a1
+                t1 = mem64[stack + frame.o2]
+                a1 = mem64[t1 + AO_A]
+                a1 ~= 1
+                a1 <<= 12
+                t0 |= a1
+                a1 = mem64[stack + frame.aux2]
+                a1 <<= 10
+                t0 |= a1
+                a0 <<= 5
+                t0 |= a0
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            a0 = mnem
+            addr.near @a1, _k_csel
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                t1 = 0
+                    goto .csel_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_csinc
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                t1 = 1
+                    goto .csel_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_csinv
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+                t1 = 0
+                    goto .csel_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_csneg
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+                t1 = 1
+            .csel_go:
+                mem64[stack + frame.aux] = t0
+                mem64[stack + frame.aux2] = t1
+                if nops ~= 4 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                a0 = mem64[o1 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                t1 = mem64[stack + frame.o2]
+                a0 = mem64[t1 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                if t0 ~= RCLS_X then
+                    if t0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                a0 = t0
+                invoke is_r64
+                t0 = r0
+                t0 <<= 31
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 30
+                t0 |= a0
+                movi @a0, 0x1a800000
+                t0 |= a0
+                t1 = mem64[stack + frame.o2]
+                a0 = mem64[t1 + AO_B]
+                a0 <<= 16
+                t0 |= a0
+                t1 = mem64[stack + frame.o3]
+                a0 = mem64[t1 + AO_A]
+                a0 <<= 12
+                t0 |= a0
+                a0 = mem64[stack + frame.aux2]
+                a0 <<= 10
+                t0 |= a0
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 5
+                t0 |= a0
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            a0 = mnem
+            addr.near @a1, _k_ccmp
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+                goto .ccmp_go
+            end
+            a0 = mnem
+            addr.near @a1, _k_ccmn
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+            .ccmp_go:
+                mem64[stack + frame.aux] = t0
+                if nops ~= 4 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                a0 = mem64[o0 + AO_A]
+                invoke is_zr_gp
+                if r0 == 0 then
+                    goto .unsup
+                end
+                t1 = mem64[stack + frame.o2]
+                a0 = mem64[t1 + AO_E]
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                if r0 <s 0 then
+                    goto .unsup
+                end
+                if r0 >s 15 then
+                    goto .unsup
+                end
+                mem64[stack + frame.aux2] = r0          // nzcv
+                a0 = mem64[o0 + AO_A]
+                invoke is_r64
+                mem64[stack + frame.sf] = r0
+                t0 = mem64[o1 + AO_KIND]
+                if t0 == AOP_IMM then
+                    a0 = mem64[o1 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 31 then
+                        goto .unsup
+                    end
+                    a1 = r0
+                    t0 = mem64[stack + frame.sf]
+                    t0 <<= 31
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 30
+                    t0 |= a0
+                    movi @a0, 0x3a400800                // 0x3a400000 | (1<<11)
+                    t0 |= a0
+                    a1 <<= 16
+                    t0 |= a1
+                    t1 = mem64[stack + frame.o3]
+                    a0 = mem64[t1 + AO_A]
+                    a0 <<= 12
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux2]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                t0 = mem64[o0 + AO_A]
+                t1 = mem64[o1 + AO_A]
+                if t0 ~= t1 then
+                    goto .unsup
+                end
+                t0 = mem64[stack + frame.sf]
+                t0 <<= 31
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 30
+                t0 |= a0
+                movi @a0, 0x3a400000
+                t0 |= a0
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 16
+                t0 |= a0
+                t1 = mem64[stack + frame.o3]
+                a0 = mem64[t1 + AO_A]
+                a0 <<= 12
+                t0 |= a0
+                a0 = mem64[o0 + AO_B]
+                a0 <<= 5
+                t0 |= a0
+                a0 = mem64[stack + frame.aux2]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            r0 = 0
+            r1 = 0
+            goto .ret
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// enc_ldst_pair_excl(arg0=insn) -> ret0=status, ret1=word
+// Handles: ldp/stp/ldpsw/ldnp/stnp, casp, stxp/stlxp, ldxp/ldaxp, stxr*/stlxr*, LSE 3-op (cas/ldop/swp)
+enc_ldst_pair_excl:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(o2: u64, o3: u64, o4: u64, aux: u64, aux2: u64, v0: u64, v1: u64, v2: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+            t0 = o1
+            t0 += AO_SIZE
+            mem64[stack + frame.o2] = t0
+            t0 += AO_SIZE
+            mem64[stack + frame.o3] = t0
+
+            // ==== Pair: ldp/stp/ldpsw/ldnp/stnp (3 ops, o2=MEM) ====
+            if nops == 3 then
+                t1 = mem64[stack + frame.o2]
+                t0 = mem64[t1 + AO_KIND]
+                if t0 == AOP_MEM then
+                    a0 = mnem
+                    addr.near @a1, _k_ldp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = 1
+                        t1 = 0
+                            goto .pr_go
+                        end
+                    a0 = mnem
+                    addr.near @a1, _k_stp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = 0
+                        t1 = 0
+                            goto .pr_go
+                        end
+                    a0 = mnem
+                    addr.near @a1, _k_ldpsw
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = 1
+                        t1 = 2
+                            goto .pr_go
+                        end
+                    a0 = mnem
+                    addr.near @a1, _k_ldnp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = 1
+                        t1 = 1
+                            goto .pr_go
+                        end
+                    a0 = mnem
+                    addr.near @a1, _k_stnp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = 0
+                        t1 = 1
+                    .pr_go:
+                        mem64[stack + frame.aux] = t0       // is_load
+                        mem64[stack + frame.aux2] = t1      // subkind (0=norm, 1=nt, 2=sw)
+                        // Validate Rt and Rt2 are both X or both W (and X for ldpsw)
+                        t0 = mem64[o0 + AO_A]
+                        a0 = mem64[o1 + AO_A]
+                        if t0 ~= a0 then
+                            goto .unsup
+                        end
+                        if t0 ~= RCLS_X then
+                            if t0 ~= RCLS_W then
+                                goto .unsup
+                            end
+                            if t1 == 2 then
+                                goto .unsup
+                            end
+                        end
+                        a0 = t0
+                        invoke is_r64
+                        t1 = mem64[stack + frame.aux2]
+                        if t1 == 2 then
+                            t0 = 1
+                        else
+                            t0 = r0
+                            t0 <<= 1
+                        end
+                        mem64[stack + frame.v0] = t0        // opc (0, 1, 2)
+                        if t0 == 2 then
+                            t1 = 8
+                        else
+                            t1 = 4
+                        end
+                        mem64[stack + frame.v1] = t1        // scale (4 or 8)
+                        t0 = 0                              // off = 0
+                        a2 = mem64[stack + frame.o2]
+                        a0 = mem64[a2 + AO_E]
+                        if a0 ~= 0 then
+                            invoke expr.eval
+                            if a3 == 0 then
+                                goto .done
+                            end
+                            t0 = r0
+                        end
+                        // Check alignment: off % scale == 0
+                        t1 = mem64[stack + frame.v1]
+                        a0 = t1
+                        a0 -= 1
+                        a1 = t0
+                        a1 &= a0
+                        if a1 ~= 0 then
+                            goto .unsup
+                        end
+                        if t1 == 8 then
+                            t0 >>>= 3
+                        else
+                            t0 >>>= 2
+                        end
+                        // Check signed 7-bit range: -64 .. 63
+                        a0 = -64
+                        if t0 <s a0 then
+                            goto .unsup
+                        end
+                        if t0 >s 63 then
+                            goto .unsup
+                        end
+                        t0 &= 0x7f                          // imm7
+                        a2 = mem64[stack + frame.o2]
+                        a0 = mem64[a2 + AO_A]               // mem_mode
+                        if a0 == AMEM_REG then
+                            goto .unsup
+                        end
+                        a1 = 2                              // signed offset
+                        t1 = mem64[stack + frame.aux2]
+                        if t1 == 1 then
+                            if a0 ~= 0 then
+                                goto .unsup
+                            end // ldnp/stnp allow offset mode only
+                            a1 = 0
+                        else
+                            if a0 == AMEM_POST then
+                                a1 = 1
+                            else
+                                if a0 == AMEM_PRE then
+                                    a1 = 3
+                                end
+                            end
+                        end
+                        // Constrained unpredictable checks
+                        a3 = mem64[o0 + AO_B]               // Rt
+                        a4 = mem64[o1 + AO_B]               // Rt2
+                        tmp = mem64[a2 + AO_B]              // Rn
+                        t1 = mem64[stack + frame.aux]
+                        if t1 ~= 0 then
+                            if a3 == a4 then
+                                goto .unsup
+                            end
+                        end
+                        if a1 == 1 then
+                            if tmp ~= 31 then
+                                if a3 == tmp then
+                                    goto .unsup
+                                end
+                                if a4 == tmp then
+                                    goto .unsup
+                                end
+                            end
+                        else
+                            if a1 == 3 then
+                                if tmp ~= 31 then
+                                    if a3 == tmp then
+                                        goto .unsup
+                                    end
+                                    if a4 == tmp then
+                                        goto .unsup
+                                    end
+                                end
+                            end
+                        end
+                        t1 = mem64[stack + frame.v0]
+                        t1 <<= 30
+                        movi @a0, 0x28000000
+                        t1 |= a0
+                        a1 <<= 23
+                        t1 |= a1
+                        a0 = mem64[stack + frame.aux]
+                        a0 <<= 22
+                        t1 |= a0
+                        t0 <<= 15
+                        t1 |= t0
+                        a4 <<= 10
+                        t1 |= a4
+                        tmp <<= 5
+                        t1 |= tmp
+                        t1 |= a3
+                        r1 = t1
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+            end
+
+            // ==== LSE CASP (5 ops: Rs, Rs+1, Rt, Rt+1, [Rn]) ====
+            if nops == 5 then
+                a0 = insn
+                a1 = 4
+                invoke op_ptr
+                mem64[stack + frame.o4] = r0
+                t0 = mem64[r0 + AO_KIND]
+                if t0 ~= AOP_MEM then
+                    goto .unsup
+                end
+                t0 = mem64[r0 + AO_A]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                t0 = mem64[r0 + AO_E]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                a0 = mnem
+                invoke parse_lse_mnem
+                if r0 ~= 2 then
+                    goto .unsup
+                end             // kind==2 (casp)
+                mem64[stack + frame.aux] = a2               // L(acq)
+                mem64[stack + frame.aux2] = a3              // o0(rel)
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t1 = mem64[stack + frame.o2]
+                t0 = mem64[t1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                a2 = mem64[stack + frame.o3]
+                t0 = mem64[a2 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                a0 = mem64[o1 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                a0 = mem64[t1 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                a0 = mem64[a2 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                if t0 ~= RCLS_X then
+                    if t0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                a0 = mem64[o0 + AO_B]                       // Rs
+                a1 = mem64[o1 + AO_B]                       // Rs+1
+                a3 = a0
+                a3 &= 1
+                if a3 ~= 0 then
+                    goto .unsup
+                end
+                a3 = a0
+                a3 += 1
+                if a1 ~= a3 then
+                    goto .unsup
+                end
+                mem64[stack + frame.v0] = a0                // Rs
+                a0 = mem64[t1 + AO_B]                       // Rt
+                a1 = mem64[a2 + AO_B]                       // Rt+1
+                a3 = a0
+                a3 &= 1
+                if a3 ~= 0 then
+                    goto .unsup
+                end
+                a3 = a0
+                a3 += 1
+                if a1 ~= a3 then
+                    goto .unsup
+                end
+                mem64[stack + frame.v1] = a0                // Rt
+                a0 = t0
+                invoke is_r64
+                t0 = r0
+                t0 <<= 30
+                movi @a0, 0x08207c00
+                t0 |= a0
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 22
+                t0 |= a0
+                a0 = mem64[stack + frame.v0]
+                a0 <<= 16
+                t0 |= a0
+                a0 = mem64[stack + frame.aux2]
+                a0 <<= 15
+                t0 |= a0
+                a1 = mem64[stack + frame.o4]
+                a0 = mem64[a1 + AO_B]
+                a0 <<= 5
+                t0 |= a0
+                a0 = mem64[stack + frame.v1]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // ==== Exclusive store pair: stxp / stlxp Ws, Rt, Rt2, [Rn] (4 ops) ====
+            if nops == 4 then
+                t1 = mem64[stack + frame.o3]
+                t0 = mem64[t1 + AO_KIND]
+                if t0 == AOP_MEM then
+                    a0 = mnem
+                    addr.near @a1, _k_stxp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = 0
+                        goto .stxp_go
+                    end
+                    a0 = mnem
+                    addr.near @a1, _k_stlxp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = 1
+                    .stxp_go:
+                        mem64[stack + frame.aux] = t0
+                        t0 = mem64[o0 + AO_KIND]
+                        if t0 ~= AOP_REG then
+                            goto .unsup
+                        end
+                        t0 = mem64[o0 + AO_A]
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                        t0 = mem64[o1 + AO_KIND]
+                        if t0 ~= AOP_REG then
+                            goto .unsup
+                        end
+                        t1 = mem64[stack + frame.o2]
+                        t0 = mem64[t1 + AO_KIND]
+                        if t0 ~= AOP_REG then
+                            goto .unsup
+                        end
+                        t0 = mem64[o1 + AO_A]
+                        a0 = mem64[t1 + AO_A]
+                        if t0 ~= a0 then
+                            goto .unsup
+                        end
+                        if t0 ~= RCLS_X then
+                            if t0 ~= RCLS_W then
+                                goto .unsup
+                            end
+                        end
+                        mem64[stack + frame.v0] = t0        // rt_cls
+                        a2 = mem64[stack + frame.o3]
+                        t0 = mem64[a2 + AO_A]
+                        if t0 ~= 0 then
+                            goto .unsup
+                        end
+                        a0 = mem64[a2 + AO_E]
+                        if a0 ~= 0 then
+                            invoke expr.eval
+                            if a3 == 0 then
+                                goto .done
+                            end
+                            r0 |= a1
+                            if r0 ~= 0 then
+                                goto .unsup
+                            end
+                        end
+                        a0 = mem64[o0 + AO_B]               // Ws
+                        a1 = mem64[o1 + AO_B]               // Rt
+                        t1 = mem64[stack + frame.o2]
+                        a2 = mem64[t1 + AO_B]               // Rt2
+                        t0 = mem64[stack + frame.o3]
+                        a3 = mem64[t0 + AO_B]               // Rn
+                        if a0 ~= 31 then
+                            if a0 == a1 then
+                                goto .unsup
+                            end
+                            if a0 == a2 then
+                                goto .unsup
+                            end
+                            if a0 == a3 then
+                                goto .unsup
+                            end
+                        end
+                        a0 = mem64[stack + frame.v0]
+                        invoke is_r64
+                        t0 = r0
+                        t0 += 2
+                        t0 <<= 30
+                        movi @a0, 0x08200000
+                        t0 |= a0
+                        a0 = mem64[o0 + AO_B]
+                        a0 <<= 16
+                        t0 |= a0
+                        a0 = mem64[stack + frame.aux]
+                        a0 <<= 15
+                        t0 |= a0
+                        t1 = mem64[stack + frame.o2]
+                        a0 = mem64[t1 + AO_B]
+                        a0 <<= 10
+                        t0 |= a0
+                        t1 = mem64[stack + frame.o3]
+                        a0 = mem64[t1 + AO_B]
+                        a0 <<= 5
+                        t0 |= a0
+                        a0 = mem64[o1 + AO_B]
+                        t0 |= a0
+                        r1 = t0
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+            end
+
+            // ==== 3-op exclusive / LSE: ldxp/ldaxp, stxr*/stlxr*, cas*/ld<op>*/swp* ====
+            if nops == 3 then
+                t1 = mem64[stack + frame.o2]
+                t0 = mem64[t1 + AO_KIND]
+                if t0 ~= AOP_MEM then
+                    goto .unmatched
+                end
+
+                a0 = mnem
+                addr.near @a1, _k_ldxp
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    goto .ldxp_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_ldaxp
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                .ldxp_go:
+                    mem64[stack + frame.aux] = t0
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    a0 = mem64[o1 + AO_A]
+                    if t0 ~= a0 then
+                        goto .unsup
+                    end
+                    if t0 ~= RCLS_X then
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                    end
+                    mem64[stack + frame.v0] = t0
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_A]
+                    if t0 ~= 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_E]
+                    if a0 ~= 0 then
+                        invoke expr.eval
+                        if a3 == 0 then
+                            goto .done
+                        end
+                        r0 |= a1
+                        if r0 ~= 0 then
+                            goto .unsup
+                        end
+                    end
+                    a0 = mem64[o0 + AO_B]
+                    a1 = mem64[o1 + AO_B]
+                    if a0 == a1 then
+                        goto .unsup
+                    end
+                    a0 = mem64[stack + frame.v0]
+                    invoke is_r64
+                    t0 = r0
+                    t0 += 2
+                    t0 <<= 30
+                    movi @a0, 0x087f0000
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 15
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a0 <<= 10
+                    t0 |= a0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+
+                a0 = mnem
+                addr.near @a1, _k_stxr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 9
+                        goto .stxr_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_stlxr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 9
+                        goto .stxr_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_stxrb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 0
+                        goto .stxr_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_stxrh
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 0
+                    t1 = 1
+                        goto .stxr_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_stlxrb
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 0
+                        goto .stxr_go
+                    end
+                a0 = mnem
+                addr.near @a1, _k_stlxrh
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    t1 = 1
+                .stxr_go:
+                    mem64[stack + frame.aux] = t0           // o0 (rel)
+                    mem64[stack + frame.v0] = t1            // sz (0,1,9)
+                    t0 = mem64[o0 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t0 = mem64[o0 + AO_A]
+                    if t0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                    t0 = mem64[o1 + AO_KIND]
+                    if t0 ~= AOP_REG then
+                        goto .unsup
+                    end
+                    t1 = mem64[stack + frame.o2]
+                    t0 = mem64[t1 + AO_A]
+                    if t0 ~= 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[t1 + AO_E]
+                    if a0 ~= 0 then
+                        invoke expr.eval
+                        if a3 == 0 then
+                            goto .done
+                        end
+                        r0 |= a1
+                        if r0 ~= 0 then
+                            goto .unsup
+                        end
+                    end
+                    a0 = mem64[o0 + AO_B]
+                    a1 = mem64[o1 + AO_B]
+                    t1 = mem64[stack + frame.o2]
+                    a2 = mem64[t1 + AO_B]
+                    if a0 ~= 31 then
+                        if a0 == a1 then
+                            goto .unsup
+                        end
+                        if a0 == a2 then
+                            goto .unsup
+                        end
+                    end
+                    t0 = mem64[stack + frame.v0]
+                    if t0 == 9 then
+                        a0 = mem64[o1 + AO_A]
+                        if a0 ~= RCLS_X then
+                            if a0 ~= RCLS_W then
+                                goto .unsup
+                            end
+                        end
+                        invoke is_r64
+                        t0 = r0
+                        t0 += 2
+                    else
+                        a0 = mem64[o1 + AO_A]
+                        if a0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                    end
+                    t0 <<= 30
+                    movi @a0, 0x08007c00                    // 0x08000000 | (31<<10)
+                    t0 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    a0 <<= 16
+                    t0 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 15
+                    t0 |= a0
+                    t1 = mem64[stack + frame.o2]
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+
+                // LSE 3-op: cas* / ld<op>* / swp* Rs, Rt, [Rn]
+                a0 = mnem
+                invoke parse_lse_mnem
+                if r0 == 1 then
+                    goto .lse3_go
+                end
+                if r0 == 3 then
+                    goto .lse3_go
+                end
+                if r0 ~= 5 then
+                    goto .unmatched
+                end
+            .lse3_go:
+                mem64[stack + frame.v0] = r0                // kind
+                mem64[stack + frame.v1] = a1                // opc
+                mem64[stack + frame.aux] = a2               // A
+                mem64[stack + frame.aux2] = a3              // R
+                mem64[stack + frame.v2] = a4                // fixed_sz
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t1 = mem64[stack + frame.o2]
+                t0 = mem64[t1 + AO_A]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                t0 = mem64[t1 + AO_E]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                a0 = mem64[o1 + AO_A]
+                if t0 ~= a0 then
+                    goto .unsup
+                end
+                a1 = mem64[stack + frame.v2]
+                if a1 == 9 then
+                    if t0 == RCLS_X then
+                        a1 = 3
+                    else
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                        a1 = 2
+                    end
+                else
+                    if t0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                t0 = mem64[stack + frame.v0]
+                if t0 == 1 then
+                    // cas
+                    a1 <<= 30
+                    movi @a0, 0x08a07c00
+                    a1 |= a0
+                    a0 = mem64[stack + frame.aux]
+                    a0 <<= 22
+                    a1 |= a0
+                    a0 = mem64[o0 + AO_B]
+                    a0 <<= 16
+                    a1 |= a0
+                    a0 = mem64[stack + frame.aux2]
+                    a0 <<= 15
+                    a1 |= a0
+                    a0 = mem64[t1 + AO_B]
+                    a0 <<= 5
+                    a1 |= a0
+                    a0 = mem64[o1 + AO_B]
+                    a1 |= a0
+                    if_abi sysv_x64
+                        mov @r1, @a1
+                    end
+                    r0 = 1
+                    goto .ret
+                end
+                // ld<op> (kind==3) or swp (kind==5)
+                a1 <<= 30
+                movi @a0, 0x38200000
+                a1 |= a0
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 23
+                a1 |= a0
+                a0 = mem64[stack + frame.aux2]
+                a0 <<= 22
+                a1 |= a0
+                a0 = mem64[o0 + AO_B]
+                a0 <<= 16
+                a1 |= a0
+                if t0 == 5 then
+                    a0 = 1
+                    a0 <<= 15
+                    a1 |= a0
+                else
+                    a0 = mem64[stack + frame.v1]
+                    a0 <<= 12
+                    a1 |= a0
+                end
+                a0 = mem64[t1 + AO_B]
+                a0 <<= 5
+                a1 |= a0
+                a0 = mem64[o1 + AO_B]
+                a1 |= a0
+                if_abi sysv_x64
+                    mov @r1, @a1
+                end
+                r0 = 1
+                goto .ret
+            end
+
+        .unmatched:
+            r0 = 0
+            r1 = 0
+            goto .ret
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// enc_ldst_single(arg0=insn) -> ret0=status, ret1=word
+// Handles: prfm/prfum, ldr/ldrsw literal, 2-op excl/acq/rel/ldapr/ldraa/ldrab/lse2-stop, single ldr/str
+enc_ldst_single:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, tmp @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, mnem @ abi.s1, nops @ abi.s2, o0 @ abi.s3, o1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(aux: u64, aux2: u64, sz: u64, opc: u64, unsc: u64, mode: u64, rn: u64, rt: u64, off: u64, idx64: u64, opt: u64), align 16
+            insn = a0
+            mnem = mem64[insn + AI_MNEM]
+            nops = mem64[insn + AI_NOPS]
+            o0 = insn
+            o0 += AI_OPS
+            o1 = o0
+            o1 += AO_SIZE
+
+            if nops ~= 2 then
+                goto .unmatched
+            end
+
+            // ==== PRFM / PRFUM ====
+            a0 = mnem
+            addr.near @a1, _k_prfm
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                goto .prfm_parse_op0
+            end
+            a0 = mnem
+            addr.near @a1, _k_prfum
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+            .prfm_parse_op0:
+                mem64[stack + frame.aux] = t0               // 0=prfm, 1=prfum
+                t1 = mem64[o0 + AO_KIND]
+                if t1 == AOP_BARRIER then
+                    a0 = mem64[o0 + AO_B]
+                    invoke parse_prfop
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    mem64[stack + frame.rt] = r0
+                else
+                    if t1 ~= AOP_IMM then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_E]
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    if r0 <s 0 then
+                        goto .unsup
+                    end
+                    if r0 >s 31 then
+                        goto .unsup
+                    end
+                    mem64[stack + frame.rt] = r0
+                end
+                t0 = mem64[stack + frame.aux]
+                if t0 ~= 0 then
+                    // prfum
+                    t1 = mem64[o1 + AO_KIND]
+                    if t1 ~= AOP_MEM then
+                        goto .unsup
+                    end
+                    t1 = mem64[o1 + AO_A]
+                    if t1 ~= 0 then
+                        goto .unsup
+                    end
+                    t1 = mem64[o1 + AO_B]
+                    mem64[stack + frame.rn] = t1
+                    t1 = 0
+                    a0 = mem64[o1 + AO_E]
+                    if a0 ~= 0 then
+                        invoke expr.eval
+                        if a3 == 0 then
+                            goto .done
+                        end
+                        t1 = r0
+                        a0 = -256
+                        if t1 <s a0 then
+                            goto .unsup
+                        end
+                        if t1 >s 255 then
+                            goto .unsup
+                        end
+                    end
+                .prfum_em:
+                    t1 &= 0x1ff
+                    t1 <<= 12
+                    movi @t0, 0xf8800000
+                    t0 |= t1
+                    t1 = mem64[stack + frame.rn]
+                    t1 <<= 5
+                    t0 |= t1
+                    t1 = mem64[stack + frame.rt]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                // prfm
+                t1 = mem64[o1 + AO_KIND]
+                if t1 == AOP_IMM then
+                    a0 = mem64[o1 + AO_E]
+                    a1 = 19
+                    a2 = mem64[insn + AI_FILE]
+                    a3 = mem64[o1 + AO_LINE]
+                    a4 = elf64_obj.R_AARCH64_LD_PREL_LO19
+                    invoke enc_branch_rel
+                    if r1 == 0 then
+                        goto .done
+                    end
+                    t0 = r0
+                    t0 &= 0x7ffff
+                    t0 <<= 5
+                    movi @t1, 0xd8000000
+                    t0 |= t1
+                    t1 = mem64[stack + frame.rt]
+                    t0 |= t1
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                if t1 ~= AOP_MEM then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_A]                       // mem_mode
+                t1 = mem64[o1 + AO_B]                       // rn
+                mem64[stack + frame.rn] = t1
+                a0 = 3
+                mem64[stack + frame.sz] = a0
+                a0 = 2
+                mem64[stack + frame.opc] = a0
+                if t0 == AMEM_REG then
+                    goto .ls_reg
+                end
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                t1 = 0
+                a0 = mem64[o1 + AO_E]
+                if a0 ~= 0 then
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t1 = r0
+                    if t1 <s 0 then
+                        a0 = -256
+                        if t1 <s a0 then
+                            goto .unsup
+                        end
+                        if t1 >s 255 then
+                            goto .unsup
+                        end
+                        goto .prfum_em
+                    end
+                    a0 = t1
+                    a0 &= 7
+                    if a0 ~= 0 then
+                        if t1 >s 255 then
+                            goto .unsup
+                        end
+                        goto .prfum_em
+                    end
+                    t1 >>= 3
+                    if t1 >u 4095 then
+                        goto .unsup
+                    end
+                end
+                movi @t0, 0xf9800000
+                t1 <<= 10
+                t0 |= t1
+                t1 = mem64[stack + frame.rn]
+                t1 <<= 5
+                t0 |= t1
+                t1 = mem64[stack + frame.rt]
+                t0 |= t1
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // ==== Load literal: ldr/ldrsw reg, label (o1=IMM) ====
+            t0 = mem64[o1 + AO_KIND]
+            if t0 == AOP_IMM then
+                a0 = mnem
+                addr.near @a1, _k_ldr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_zr_gp
+                    if r0 == 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[o0 + AO_A]
+                    invoke is_r64
+                    t0 = r0
+                    goto .lit_go
+                end
+                a0 = mnem
+                addr.near @a1, _k_ldrsw
+                invoke sys.streq
+                if r0 == 0 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                if t0 ~= RCLS_X then
+                    goto .unsup
+                end
+                t0 = 2
+            .lit_go:
+                mem64[stack + frame.aux] = t0
+                a0 = mem64[o1 + AO_E]
+                a1 = 19
+                a2 = mem64[insn + AI_FILE]
+                a3 = mem64[o1 + AO_LINE]
+                a4 = elf64_obj.R_AARCH64_LD_PREL_LO19
+                invoke enc_branch_rel
+                if r1 == 0 then
+                    goto .done
+                end
+                t0 = r0
+                t0 &= 0x7ffff
+                t0 <<= 5
+                t1 = mem64[stack + frame.aux]
+                t1 <<= 30
+                movi @a0, 0x18000000
+                t1 |= a0
+                t1 |= t0
+                a0 = mem64[o0 + AO_B]
+                t1 |= a0
+                r1 = t1
+                r0 = 1
+                goto .ret
+            end
+
+            if t0 ~= AOP_MEM then
+                goto .unmatched
+            end
+
+            // ==== 2-op exclusive / acquire / release ====
+            a0 = mnem
+            addr.near @a1, _k_ldxr
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 0
+                a4 = 9
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldaxr
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 1
+                a4 = 9
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldar
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 1
+                a3 = 1
+                a4 = 9
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_stlr
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 0
+                a3 = 1
+                a4 = 9
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldxrb
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 0
+                a4 = 0
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldxrh
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 0
+                a4 = 1
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldaxrb
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 1
+                a4 = 0
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldaxrh
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 0
+                a2 = 1
+                a3 = 1
+                a4 = 1
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldarb
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 1
+                a3 = 1
+                a4 = 0
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldarh
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 1
+                a3 = 1
+                a4 = 1
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_stlrb
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 0
+                a3 = 1
+                a4 = 0
+                    goto .ex2_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_stlrh
+            invoke sys.streq
+            if r0 ~= 0 then
+                a1 = 1
+                a2 = 0
+                a3 = 1
+                a4 = 1
+            .ex2_go:
+                mem64[stack + frame.aux] = a1               // o2
+                mem64[stack + frame.aux2] = a2              // L
+                mem64[stack + frame.opc] = a3               // o0
+                mem64[stack + frame.sz] = a4                // sz (0,1,9)
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_A]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                a0 = mem64[o1 + AO_E]
+                if a0 ~= 0 then
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    r0 |= a1
+                    if r0 ~= 0 then
+                        goto .unsup
+                    end
+                end
+                t0 = mem64[stack + frame.sz]
+                if t0 == 9 then
+                    a0 = mem64[o0 + AO_A]
+                    if a0 ~= RCLS_X then
+                        if a0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                    end
+                    invoke is_r64
+                    t0 = r0
+                    t0 += 2
+                else
+                    a0 = mem64[o0 + AO_A]
+                    if a0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                t0 <<= 30
+                movi @a0, 0x081f7c00                        // 0x08000000 | (31<<16) | (31<<10)
+                t0 |= a0
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 23
+                t0 |= a0
+                a0 = mem64[stack + frame.aux2]
+                a0 <<= 22
+                t0 |= a0
+                a0 = mem64[stack + frame.opc]
+                a0 <<= 15
+                t0 |= a0
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 5
+                t0 |= a0
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // LDAPR / LDAPRB / LDAPRH (FEAT_LRCPC)
+            a0 = mnem
+            addr.near @a1, _k_ldapr
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 9
+                    goto .ldapr_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldaprb
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                    goto .ldapr_go
+                end
+            a0 = mnem
+            addr.near @a1, _k_ldaprh
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+            .ldapr_go:
+                mem64[stack + frame.sz] = t0
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_A]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                a0 = mem64[o1 + AO_E]
+                if a0 ~= 0 then
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    r0 |= a1
+                    if r0 ~= 0 then
+                        goto .unsup
+                    end
+                end
+                t0 = mem64[stack + frame.sz]
+                a0 = mem64[o0 + AO_A]
+                if t0 == 9 then
+                    if a0 == RCLS_X then
+                        t0 = 3
+                    else
+                        if a0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                        t0 = 2
+                    end
+                else
+                    if a0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                t0 <<= 30
+                movi @a0, 0x38bfc000
+                t0 |= a0
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 5
+                t0 |= a0
+                a0 = mem64[o0 + AO_B]
+                t0 |= a0
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // LDRAA / LDRAB (FEAT_PAuth)
+            a0 = mnem
+            addr.near @a1, _k_ldraa
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                goto .ldra_go
+            end
+            a0 = mnem
+            addr.near @a1, _k_ldrab
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+            .ldra_go:
+                mem64[stack + frame.aux] = t0               // M
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                if t0 ~= RCLS_X then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_A]
+                if t0 >u AMEM_PRE then
+                    goto .unsup
+                end
+                mem64[stack + frame.mode] = t0
+                t1 = 0
+                a0 = mem64[o1 + AO_E]
+                if a0 ~= 0 then
+                    invoke expr.eval
+                    if a3 == 0 then
+                        goto .done
+                    end
+                    t1 = r0
+                end
+                a0 = t1
+                a0 &= 7
+                if a0 ~= 0 then
+                    goto .unsup
+                end
+                t1 >>>= 3                                   // simm10: -512..511
+                a0 = -512
+                if t1 <s a0 then
+                    goto .unsup
+                end
+                if t1 >s 511 then
+                    goto .unsup
+                end
+                a1 = mem64[o1 + AO_B]                       // Rn
+                a2 = mem64[o0 + AO_B]                       // Rt
+                a3 = mem64[stack + frame.mode]
+                if a3 ~= 0 then
+                    if a1 ~= 31 then
+                        if a2 == a1 then
+                            goto .unsup
+                        end
+                    end
+                end
+                movi @t0, 0xf8200400
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 23
+                t0 |= a0
+                a0 = t1
+                a0 >>= 9
+                a0 &= 1
+                a0 <<= 22
+                t0 |= a0
+                t1 &= 0x1ff
+                t1 <<= 12
+                t0 |= t1
+                a3 <<= 11
+                t0 |= a3
+                a1 <<= 5
+                t0 |= a1
+                t0 |= a2
+                r1 = t0
+                r0 = 1
+                goto .ret
+            end
+
+            // LSE 2-op: st<op>[l][b|h] Rs, [Rn]
+            a0 = mnem
+            invoke parse_lse_mnem
+            if r0 == 4 then
+                // a1=opc, a3=R, a4=fixed_sz
+                mem64[stack + frame.opc] = a1
+                mem64[stack + frame.aux] = a3
+                mem64[stack + frame.sz] = a4
+                t0 = mem64[o0 + AO_KIND]
+                if t0 ~= AOP_REG then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_A]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                t0 = mem64[o1 + AO_E]
+                if t0 ~= 0 then
+                    goto .unsup
+                end
+                t0 = mem64[o0 + AO_A]
+                a1 = mem64[stack + frame.sz]
+                if a1 == 9 then
+                    if t0 == RCLS_X then
+                        a1 = 3
+                    else
+                        if t0 ~= RCLS_W then
+                            goto .unsup
+                        end
+                        a1 = 2
+                    end
+                else
+                    if t0 ~= RCLS_W then
+                        goto .unsup
+                    end
+                end
+                a1 <<= 30
+                movi @a0, 0x3820001f                        // 0x38200000 | 31
+                a1 |= a0
+                a0 = mem64[stack + frame.aux]
+                a0 <<= 22
+                a1 |= a0
+                a0 = mem64[o0 + AO_B]
+                a0 <<= 16
+                a1 |= a0
+                a0 = mem64[stack + frame.opc]
+                a0 <<= 12
+                a1 |= a0
+                a0 = mem64[o1 + AO_B]
+                a0 <<= 5
+                a1 |= a0
+                if_abi sysv_x64
+                    mov @r1, @a1
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ==== Single Loads & Stores (_ls_tbl) ====
+            addr.near @t0, _ls_tbl
+            mem64[stack + frame.aux] = t0
+            a1 = mem64[t0]
+            while a1 ~= 0 do
+                a0 = mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .lsfound
+                end
+                t0 = mem64[stack + frame.aux]
+                t0 += 24
+                mem64[stack + frame.aux] = t0
+                a1 = mem64[t0]
+            end
+            goto .unmatched
+
+        .lsfound:
+            t0 = mem64[o0 + AO_A]
+            if t0 ~= RCLS_X then
+                if t0 ~= RCLS_W then
+                    goto .unsup
+                end
+            end
+            a0 = t0
+            invoke is_r64
+            t1 = r0                                         // r64
+            a0 = mem64[stack + frame.aux]
+            a1 = mem64[a0 + 8]                              // sz
+            a2 = mem64[a0 + 16]
+            a3 = a2
+            a3 >>= 8                                        // unscaled_only
+            a2 &= 255                                       // opc
+            if a1 == 9 then
+                a1 = t1
+                a1 += 2
+            else
+                if a2 == 9 then
+                    a2 = 3
+                    a2 -= t1                                // r64 ? 2 : 3
+                else
+                    if a2 == 2 then
+                        if t1 == 0 then
+                            goto .unsup
+                        end     // ldrsw/ldursw require X
+                    else
+                        if t1 ~= 0 then
+                            goto .unsup
+                        end     // ldrb/strb/ldrh/strh require W
+                    end
+                end
+            end
+            mem64[stack + frame.sz] = a1
+            mem64[stack + frame.opc] = a2
+            mem64[stack + frame.unsc] = a3
+            t0 = mem64[o1 + AO_A]                           // mem_mode
+            mem64[stack + frame.mode] = t0
+            t1 = mem64[o1 + AO_B]                           // rn
+            mem64[stack + frame.rn] = t1
+            t1 = mem64[o0 + AO_B]                           // rt
+            mem64[stack + frame.rt] = t1
+            if a3 ~= 0 then
+                if t0 ~= 0 then
+                    goto .unsup
+                end             // ldur*/stur*/ldtr*/sttr* allow AMEM_OFF only
+            end
+            if t0 == AMEM_REG then
+                goto .ls_reg
+            end
+
+            t1 = 0                                          // off
+            a0 = mem64[o1 + AO_E]
+            if a0 ~= 0 then
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                t1 = r0
+                mem64[stack + frame.off] = t1
+                // Check explicit lo12(sym) / got_lo12(sym) on scalar ldr/str unsigned offset
+                t0 = mem64[state + kyogre.ST_EV_ROP]
+                if t0 ~= 0 then
+                    a0 = mem64[state + kyogre.ST_OUT_FMT]
+                    if a0 ~= kyogre.FMT_ELF64_OBJ then
+                        goto .unsup
+                    end
+                    a0 = mem64[stack + frame.mode]
+                    if a0 ~= 0 then
+                        goto .unsup
+                    end
+                    a0 = mem64[stack + frame.unsc]
+                    if a0 ~= 0 then
+                        goto .unsup
+                    end
+                    a2 = mem64[state + kyogre.ST_EV_RSYM]
+                    if a2 <s 0 then
+                        goto .unsup
+                    end
+                    a4 = mem64[stack + frame.sz]
+                    if t0 == kyogre.RELOC_OP_LO12 then
+                        if a4 == 0 then
+                            a1 = elf64_obj.R_AARCH64_LDST8_ABS_LO12_NC
+                        else
+                            if a4 == 1 then
+                                a1 = elf64_obj.R_AARCH64_LDST16_ABS_LO12_NC
+                            else
+                                if a4 == 2 then
+                                    a1 = elf64_obj.R_AARCH64_LDST32_ABS_LO12_NC
+                                else
+                                    a1 = elf64_obj.R_AARCH64_LDST64_ABS_LO12_NC
+                                end
+                            end
+                        end
+                    else
+                        if t0 ~= kyogre.RELOC_OP_GOT_LO12 then
+                            goto .unsup
+                        end
+                        if a4 ~= 3 then
+                            goto .unsup
+                        end
+                        a0 = mem64[stack + frame.opc]
+                        if a0 ~= 1 then
+                            goto .unsup
+                        end
+                        a1 = elf64_obj.R_AARCH64_LD64_GOT_LO12_NC
+                    end
+                    a0 = mem64[state + kyogre.ST_CUR_STMT_OFF]
+                    a3 = mem64[state + kyogre.ST_EV_RADD]
+                    invoke core.emit_obj_reloc
+                    t0 = mem64[stack + frame.sz]
+                    t0 <<= 30
+                    movi @a0, 0x39000000
+                    t0 |= a0
+                    a0 = mem64[stack + frame.opc]
+                    a0 <<= 22
+                    t0 |= a0
+                    a0 = mem64[stack + frame.rn]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[stack + frame.rt]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+                t0 = mem64[state + kyogre.ST_EV_RSYM]
+                if t0 >=s 0 then
+                    goto .unsup
+                end
+                t1 = mem64[stack + frame.off]
+            end
+
+            t0 = mem64[stack + frame.mode]
+            if t0 == AMEM_PRE then
+                goto .ls_prepost
+            end
+            if t0 == AMEM_POST then
+                goto .ls_prepost
+            end
+            // Offset mode: try unsigned scaled if !unscaled_only
+            a0 = mem64[stack + frame.unsc]
+            if a0 == 0 then
+                if t1 >=s 0 then
+                    a1 = mem64[stack + frame.sz]
+                    if a1 == 0 then
+                        a2 = t1
+                    else
+                        if a1 == 1 then
+                            a3 = t1
+                            a3 &= 1
+                            if a3 ~= 0 then
+                                goto .ls_unsc
+                            end
+                            a2 = t1
+                            a2 >>= 1
+                        else
+                            if a1 == 2 then
+                                a3 = t1
+                                a3 &= 3
+                                if a3 ~= 0 then
+                                    goto .ls_unsc
+                                end
+                                a2 = t1
+                                a2 >>= 2
+                            else
+                                a3 = t1
+                                a3 &= 7
+                                if a3 ~= 0 then
+                                    goto .ls_unsc
+                                end
+                                a2 = t1
+                                a2 >>= 3
+                            end
+                        end
+                    end
+                    if a2 >u 4095 then
+                        goto .unsup
+                    end
+                    t0 = a1
+                    t0 <<= 30
+                    movi @a0, 0x39000000
+                    t0 |= a0
+                    a0 = mem64[stack + frame.opc]
+                    a0 <<= 22
+                    t0 |= a0
+                    a2 <<= 10
+                    t0 |= a2
+                    a0 = mem64[stack + frame.rn]
+                    a0 <<= 5
+                    t0 |= a0
+                    a0 = mem64[stack + frame.rt]
+                    t0 |= a0
+                    r1 = t0
+                    r0 = 1
+                    goto .ret
+                end
+            end
+
+        .ls_unsc:
+            a2 = 0                                          // mode = 0 (unscaled)
+            a0 = mem64[stack + frame.unsc]
+            if a0 == 2 then
+                a2 = 2                                      // mode = 2 (unprivileged ldtr*/sttr*)
+            end
+            goto .ls_9bit
+
+        .ls_prepost:
+            // Constrained unpredictable: writeback with Rt == Rn (when Rn != 31)
+            a0 = mem64[stack + frame.rn]
+            if a0 ~= 31 then
+                a1 = mem64[stack + frame.rt]
+                if a1 == a0 then
+                    goto .unsup
+                end
+            end
+            if t0 == AMEM_PRE then
+                a2 = 3
+            else
+                a2 = 1
+            end
+
+        .ls_9bit:
+            a0 = -256
+            if t1 <s a0 then
+                goto .unsup
+            end
+            if t1 >s 255 then
+                goto .unsup
+            end
+            t1 &= 0x1ff
+            t0 = mem64[stack + frame.sz]
+            t0 <<= 30
+            movi @a0, 0x38000000
+            t0 |= a0
+            a0 = mem64[stack + frame.opc]
+            a0 <<= 22
+            t0 |= a0
+            t1 <<= 12
+            t0 |= t1
+            a2 <<= 10
+            t0 |= a2
+            a0 = mem64[stack + frame.rn]
+            a0 <<= 5
+            t0 |= a0
+            a0 = mem64[stack + frame.rt]
+            t0 |= a0
+            r1 = t0
+            r0 = 1
+            goto .ret
+
+        .ls_reg:
+            a0 = mem64[o1 + AO_C]                           // idx cls
+            invoke is_r64
+            mem64[stack + frame.idx64] = r0
+            t0 = r0
+            t0 += 2                                         // opt = idx64 ? 3 : 2
+            mem64[stack + frame.opt] = t0
+            t1 = 0                                          // S = 0
+            a0 = mem64[o1 + AO_F]                           // mem_mod_kind
+            if a0 == 0 then
+                a1 = mem64[stack + frame.idx64]
+                if a1 == 0 then
+                    goto .unsup                             // [Xn, Wm] without extend is invalid
+                end
+                goto .ls_reg_em
+            end
+            if a0 == AMOD_LSL then
+                a1 = mem64[stack + frame.idx64]
+                if a1 == 0 then
+                    goto .unsup                             // lsl requires X index
+                end
+                a1 = mem64[o1 + AO_G]
+                if a1 == 0 then
+                    goto .unsup                             // lsl requires explicit shift amount
+                end
+            else
+                invoke mod_to_ext
+                if r0 <s 0 then
+                    goto .unsup
+                end
+                mem64[stack + frame.opt] = r0
+                a1 = mem64[stack + frame.idx64]
+                // Validate extend option: only uxtw(2)/sxtw(6) with W idx, or sxtx(7) with X idx
+                if r0 == 2 then
+                    if a1 ~= 0 then
+                        goto .unsup
+                    end
+                else
+                    if r0 == 6 then
+                        if a1 ~= 0 then
+                            goto .unsup
+                        end
+                    else
+                        if r0 ~= 7 then
+                            goto .unsup
+                        end
+                        if a1 == 0 then
+                            goto .unsup
+                        end
+                    end
+                end
+            end
+            a0 = mem64[o1 + AO_G]
+            t1 = 0
+            if a0 ~= 0 then
+                invoke expr.eval
+                if a3 == 0 then
+                    goto .done
+                end
+                a1 = mem64[stack + frame.sz]
+                if a1 == 0 then
+                    if r0 ~= 0 then
+                        goto .unsup
+                    end
+                    t1 = 1                                  // byte reg-offset: explicit #0 encodes S=1
+                else
+                    if r0 == 0 then
+                        t1 = 0
+                    else
+                        if r0 ~= a1 then
+                            goto .unsup
+                        end
+                        t1 = 1
+                    end
+                end
+            end
+        .ls_reg_em:
+            t0 = mem64[stack + frame.sz]
+            t0 <<= 30
+            movi @a0, 0x38200800                            // 0x38200000 | (2<<10)
+            t0 |= a0
+            a0 = mem64[stack + frame.opc]
+            a0 <<= 22
+            t0 |= a0
+            a0 = mem64[o1 + AO_D]                           // rm
+            a0 <<= 16
+            t0 |= a0
+            a0 = mem64[stack + frame.opt]
+            a0 <<= 13
+            t0 |= a0
+            t1 <<= 12
+            t0 |= t1
+            a0 = mem64[stack + frame.rn]
+            a0 <<= 5
+            t0 |= a0
+            a0 = mem64[stack + frame.rt]
+            t0 |= a0
+            r1 = t0
+            r0 = 1
+            goto .ret
+
+        .unmatched:
+            r0 = 0
+            r1 = 0
+            goto .ret
+        .unsup:
+            r0 = -1
+            r1 = 0
+            goto .ret
+        .done:
+            r0 = 2
+            r1 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
 // ---- Main AArch64 Statement Encoder ----
-// encode_stmt(x0=Stmt*)
+// encode_stmt(arg0=Stmt*)
 encode_stmt:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    stp x27, x0, [sp, 80]       // stmt at [sp, 88]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let t0 @ abi.t0, t1 @ abi.t1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let stmt @ abi.s0, insn @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            stmt = a0
 
-    // Set up evaluation environment from Stmt*
-    ldr x1, [x0, kyogre.SN_MOD]
-    str x1, [x28, kyogre.ST_CUR_MOD]
-    ldr x1, [x0, kyogre.SN_SCOPE]
-    str x1, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x1, [x28, kyogre.ST_ORG]
-    ldr x2, [x0, kyogre.SN_OFFSET]
-    add x1, x1, x2
-    str x1, [x28, kyogre.ST_CUR_DOLLAR]
+            // Set up evaluation environment from Stmt*
+            t0 = mem64[stmt + kyogre.SN_MOD]
+            mem64[state + kyogre.ST_CUR_MOD] = t0
+            t0 = mem64[stmt + kyogre.SN_SCOPE]
+            mem64[state + kyogre.ST_CUR_SCOPE] = t0
+            t0 = mem64[state + kyogre.ST_ORG]
+            t1 = mem64[stmt + kyogre.SN_OFFSET]
+            t0 += t1
+            mem64[state + kyogre.ST_CUR_DOLLAR] = t0
 
-    ldr x19, [x0, kyogre.SN_ARG1] // A64Insn*
-    ldr x20, [x19, AI_MNEM]      // mnem
-    ldr x21, [x19, AI_NOPS]      // nops
+            insn = mem64[stmt + kyogre.SN_ARG1]
 
-    // Convenience pointers to ops[0..3]
-    add x22, x19, AI_OPS         // o0
-    add x23, x22, AO_SIZE        // o1
-    add x24, x23, AO_SIZE        // o2
-    add x25, x24, AO_SIZE        // o3
+            // ==== 0. FP & NEON (AdvSIMD) ====
+            a0 = stmt
+            a1 = insn
+            invoke a64_simd.try_encode
+            if r0 ~= 0 then
+                if a1 == 0 then
+                    goto .done
+                end
+                a0 = a2
+                invoke sys.out_push_u32
+                goto .done
+            end
 
-    // ==== 0. FP & NEON (AdvSIMD) ====
-    ldr x0, [sp, 88]             // Stmt*
-    mov x1, x19                  // A64Insn*
-    bl a64_simd.try_encode
-    cbz x0, .not_fp_simd
-    cbz x1, .done
-    mov x0, x2
-    b .emit_w
-.not_fp_simd:
+            // ==== 1..4c. Zero-op, barriers, hint/sync, exceptions, mrs/msr, sysop, sys/sysl ====
+            a0 = insn
+            invoke enc_sys_misc
+            if r0 ~= 0 then
+                goto .dispatch_res
+            end
 
-    // ==== 1. Zero-operand instructions ====
-    cbnz x21, .not_zero
-    adr x26, .zero_tbl
-.zloop:
-    ldr x1, [x26]
-    cbz x1, .not_zero
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .zfound
-    add x26, x26, 16
-    b .zloop
-.zfound:
-    ldr x0, [x26, 8]
-    b .emit_w
+            // ==== 5..6. Branches, setf8/16, 1-op PAuth, adr/adrp ====
+            a0 = insn
+            invoke enc_branch_adr
+            if r0 ~= 0 then
+                goto .dispatch_res
+            end
 
-.not_zero:
-    // ==== 2. Barriers (dmb/dsb/isb) ====
-    cmp x21, 1
-    b.ne .not_bar
-    mov x0, x20
-    adr x1, .k_dmb
-    bl sys.streq
-    cbnz x0, .bar_dmb
-    mov x0, x20
-    adr x1, .k_dsb
-    bl sys.streq
-    cbnz x0, .bar_dsb
-    mov x0, x20
-    adr x1, .k_isb
-    bl sys.streq
-    cbz x0, .not_bar
-    movz x26, 0x30df
-    movk x26, 0xd503, lsl 16
-    b .bar_go
-.bar_dmb:
-    movz x26, 0x30bf
-    movk x26, 0xd503, lsl 16
-    b .bar_go
-.bar_dsb:
-    movz x26, 0x309f
-    movk x26, 0xd503, lsl 16
-.bar_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_BARRIER
-    b.ne .bar_imm
-    ldr x0, [x22, AO_B]
-    bl parse_barrier
-    cmp x0, 0
-    b.lt .unsup
-    orr x0, x26, x0, lsl 8
-    b .emit_w
-.bar_imm:
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x22, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 15
-    b.gt .unsup
-    orr x0, x26, x0, lsl 8
-    b .emit_w
+            // ==== 7. MOV / MOVZ / MOVN / MOVK / MVN ====
+            a0 = insn
+            invoke enc_mov
+            if r0 ~= 0 then
+                goto .dispatch_res
+            end
 
-.not_bar:
-    // ==== 2b. 1-op hint/sync aliases: bti c|j|jc|r, psb csync, tsb csync ====
-    cmp x21, 1
-    b.ne .not_exc
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_BARRIER
-    b.ne .chk_1imm
-    mov x0, x20
-    adr x1, .k_bti
-    bl sys.streq
-    cbnz x0, .do_bti1
-    mov x0, x20
-    adr x1, .k_psb
-    bl sys.streq
-    cbnz x0, .do_psb1
-    mov x0, x20
-    adr x1, .k_tsb
-    bl sys.streq
-    cbz x0, .not_exc
-    ldr x0, [x22, AO_B]
-    adr x1, .k_csync
-    bl sys.strcaseeq
-    cbz x0, .unsup
-    movz x0, 0x225f
-    movk x0, 0xd503, lsl 16
-    b .emit_w
-.do_psb1:
-    ldr x0, [x22, AO_B]
-    adr x1, .k_csync
-    bl sys.strcaseeq
-    cbz x0, .unsup
-    movz x0, 0x223f
-    movk x0, 0xd503, lsl 16
-    b .emit_w
-.do_bti1:
-    ldr x0, [x22, AO_B]
-    adr x1, .k_bti_r
-    bl sys.strcaseeq
-    cbnz x0, .bti_r
-    ldr x0, [x22, AO_B]
-    adr x1, .k_bti_c
-    bl sys.strcaseeq
-    cbnz x0, .bti_c
-    ldr x0, [x22, AO_B]
-    adr x1, .k_bti_j
-    bl sys.strcaseeq
-    cbnz x0, .bti_j
-    ldr x0, [x22, AO_B]
-    adr x1, .k_bti_jc
-    bl sys.strcaseeq
-    cbz x0, .unsup
-    movz x0, 0x24df
-    movk x0, 0xd503, lsl 16
-    b .emit_w
-.bti_r:
-    movz x0, 0x241f
-    movk x0, 0xd503, lsl 16
-    b .emit_w
-.bti_c:
-    movz x0, 0x245f
-    movk x0, 0xd503, lsl 16
-    b .emit_w
-.bti_j:
-    movz x0, 0x249f
-    movk x0, 0xd503, lsl 16
-    b .emit_w
+            // ==== 8..9. ADD/SUB/CMP/NEG/ADC/SBC & Logical ====
+            a0 = insn
+            invoke enc_addsub_logic
+            if r0 ~= 0 then
+                goto .dispatch_res
+            end
 
-.chk_1imm:
-    // ==== 3. Exceptions & 1-imm system ops: svc/hvc/smc/brk/hlt/udf/hint/clrex #imm ====
-    cmp x4, AOP_IMM
-    b.ne .not_exc
-    // hint #imm7 (0..127)
-    mov x0, x20
-    adr x1, .k_hint
-    bl sys.streq
-    cbz x0, .chk_clrex_imm
-    ldr x0, [x22, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 127
-    b.gt .unsup
-    movz x1, 0x201f
-    movk x1, 0xd503, lsl 16
-    orr x0, x1, x0, lsl 5
-    b .emit_w
-.chk_clrex_imm:
-    mov x0, x20
-    adr x1, .k_clrex
-    bl sys.streq
-    cbz x0, .chk_udf_imm
-    ldr x0, [x22, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 15
-    b.gt .unsup
-    movz x1, 0x305f
-    movk x1, 0xd503, lsl 16
-    orr x0, x1, x0, lsl 8
-    b .emit_w
-.chk_udf_imm:
-    mov x0, x20
-    adr x1, .k_udf
-    bl sys.streq
-    cbz x0, .chk_exc_tbl
-    ldr x0, [x22, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x2, 16
-    stp x0, x1, [sp, -16]!
-    bl sys.i128_fits_unsigned
-    mov x4, x0
-    ldp x0, x1, [sp], 16
-    cbz x4, .unsup
-    and x0, x0, 0xffff
-    b .emit_w
-.chk_exc_tbl:
-    adr x26, .exc_tbl
-.eloop:
-    ldr x1, [x26]
-    cbz x1, .not_exc
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .efound
-    add x26, x26, 16
-    b .eloop
-.efound:
-    ldr x27, [x26, 8]
-    ldr x0, [x22, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x2, 16
-    stp x0, x1, [sp, -16]!
-    bl sys.i128_fits_unsigned
-    mov x4, x0
-    ldp x0, x1, [sp], 16
-    cbz x4, .unsup
-    orr x0, x27, x0, lsl 5
-    b .emit_w
+            // ==== 10..10b. Shifts, div/mul/madd/crc/pacga/bfc/rmif/extr, 1-src, bitfield ====
+            a0 = insn
+            invoke enc_shift_dp
+            if r0 ~= 0 then
+                goto .dispatch_res
+            end
 
-.not_exc:
-    // ==== 4. MRS / MSR ====
-    cmp x21, 2
-    b.ne .not_mrs
-    mov x0, x20
-    adr x1, .k_mrs
-    bl sys.streq
-    cbz x0, .chk_msr_e
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_SYS
-    b.ne .unsup
-    movz x0, 0xd530, lsl 16
-    ldr x1, [x23, AO_B]
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x1, lsl 5
-    orr x0, x0, x2
-    b .emit_w
+            // ==== 11. Conditional select / cset / ccmp ====
+            a0 = insn
+            invoke enc_cond_sel
+            if r0 ~= 0 then
+                goto .dispatch_res
+            end
 
-.chk_msr_e:
-    mov x0, x20
-    adr x1, .k_msr
-    bl sys.streq
-    cbz x0, .not_mrs
-    ldr x4, [x22, AO_KIND]
-    ldr x5, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .msr_pstate
-    cmp x5, AOP_REG
-    b.ne .msr_pstate
-    ldr x6, [x22, AO_A]
-    cmp x6, RCLS_SYS
-    b.ne .unsup
-    ldr x6, [x23, AO_A]
-    cmp x6, RCLS_X
-    b.ne .unsup
-    movz x0, 0xd510, lsl 16
-    ldr x1, [x22, AO_B]
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x1, lsl 5
-    orr x0, x0, x2
-    b .emit_w
-.msr_pstate:
-    cmp x5, AOP_IMM
-    b.ne .unsup
-    ldr x26, [x22, AO_B]
-    cmp x4, AOP_BARRIER
-    b.eq .mp_go
-    ldr x26, [x22, AO_C]
-.mp_go:
-    mov x0, x26
-    adr x1, .k_spsel
-    bl sys.strcaseeq
-    cbnz x0, .mp_sp
-    mov x0, x26
-    adr x1, .k_daifset
-    bl sys.strcaseeq
-    cbnz x0, .mp_ds
-    mov x0, x26
-    adr x1, .k_daifclr
-    bl sys.strcaseeq
-    cbz x0, .unsup
-    mov x26, 3
-    mov x27, 7
-    b .mp_em
-.mp_ds:
-    mov x26, 3
-    mov x27, 6
-    b .mp_em
-.mp_sp:
-    mov x26, 0
-    mov x27, 5
-.mp_em:
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 15
-    b.gt .unsup
-    movz x1, 0x401f
-    movk x1, 0xd500, lsl 16
-    orr x1, x1, x26, lsl 16
-    orr x1, x1, x0, lsl 8
-    orr x0, x1, x27, lsl 5
-    b .emit_w
+            // ==== 12a. Pair / Exclusive / LSE 3-op & 5-op ====
+            a0 = insn
+            invoke enc_ldst_pair_excl
+            if r0 ~= 0 then
+                goto .dispatch_res
+            end
 
-.not_mrs:
-    // ==== 4b. System maintenance ops: ic / dc / tlbi / at ====
-    cmp x21, 1
-    b.eq .try_sysop
-    cmp x21, 2
-    b.ne .not_sysop
-.try_sysop:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_BARRIER
-    b.ne .not_sysop
-    adr x26, a64_sysop_tbl
-.so_loop:
-    ldr x1, [x26]
-    cbz x1, .not_sysop
-    mov x0, x20
-    bl sys.streq
-    cbz x0, .so_next
-    ldr x0, [x22, AO_B]
-    ldr x1, [x26, 8]
-    bl sys.strcaseeq
-    cbz x0, .so_next
-    ldr x4, [x26, 24]           // has_rt (0 or 1)
-    cbnz x4, .so_with_rt
-    cmp x21, 1
-    b.ne .unsup
-    ldr x0, [x26, 16]
-    b .emit_w
-.so_with_rt:
-    cmp x21, 2
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x0, [x26, 16]
-    ldr x1, [x23, AO_B]
-    orr x0, x0, x1
-    b .emit_w
-.so_next:
-    add x26, x26, 32
-    b .so_loop
+            // ==== 12b. PRFM / Literal / 2-op Excl+LSE / Single LDR/STR ====
+            a0 = insn
+            invoke enc_ldst_single
+            if r0 == 0 then
+                goto .unsup
+            end
 
-.not_sysop:
-    // ==== 4c. Generic SYS / SYSL ====
-    // sys #op1, cN, cM, #op2 {, Xt} (4 or 5 ops)
-    // sysl Xt, #op1, cN, cM, #op2   (5 ops)
-    mov x0, x20
-    adr x1, .k_sys
-    bl sys.streq
-    cbnz x0, .do_sys_gen
-    mov x0, x20
-    adr x1, .k_sysl
-    bl sys.streq
-    cbz x0, .not_sys_gen
-    // sysl Xt, #op1, cN, cM, #op2
-    cmp x21, 5
-    b.ne .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x27, [x22, AO_B]        // Rt
-    mov x26, 1                  // L=1
-    // Shift operand pointers: op1=op[1](x23), cN=op[2](x24), cM=op[3](x25), op2=op[4]
-    mov x0, x19
-    mov x1, 4
-    bl op_ptr
-    mov x15, x0                 // op2 ptr
-    mov x12, x23                // op1 ptr
-    mov x13, x24                // cN ptr
-    mov x14, x25                // cM ptr
-    b .sys_enc_go
-.do_sys_gen:
-    cmp x21, 4
-    b.eq .sys_no_xt
-    cmp x21, 5
-    b.ne .unsup
-    mov x0, x19
-    mov x1, 4
-    bl op_ptr
-    ldr x4, [x0, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x0, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x27, [x0, AO_B]         // Rt
-    b .sys_set_ptrs
-.sys_no_xt:
-    mov x27, 31                 // default Rt=xzr
-.sys_set_ptrs:
-    mov x26, 0                  // L=0
-    mov x12, x22                // op1 ptr
-    mov x13, x23                // cN ptr
-    mov x14, x24                // cM ptr
-    mov x15, x25                // op2 ptr
-.sys_enc_go:
-    ldr x4, [x12, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x4, [x13, AO_KIND]
-    cmp x4, AOP_BARRIER
-    b.ne .unsup
-    ldr x4, [x14, AO_KIND]
-    cmp x4, AOP_BARRIER
-    b.ne .unsup
-    ldr x4, [x15, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    // Parse cN and cM
-    stp x12, x14, [sp, -32]!
-    str x15, [sp, 16]
-    ldr x0, [x13, AO_B]
-    bl parse_creg
-    mov x9, x0                  // cN
-    ldp x12, x14, [sp]
-    cmp x9, 0
-    b.lt .sys_bad_pop
-    str x9, [sp, 24]
-    ldr x0, [x14, AO_B]
-    bl parse_creg
-    mov x10, x0                 // cM
-    ldr x9, [sp, 24]
-    ldp x12, x14, [sp]
-    ldr x15, [sp, 16]
-    add sp, sp, 32
-    cmp x10, 0
-    b.lt .unsup
-    // Eval op1 and op2
-    stp x9, x10, [sp, -32]!
-    str x15, [sp, 16]
-    ldr x0, [x12, AO_E]
-    bl expr.eval
-    mov x11, x0                 // op1
-    ldr x15, [sp, 16]
-    ldp x9, x10, [sp], 32
-    cbz x3, .done
-    cmp x11, 0
-    b.lt .unsup
-    cmp x11, 7
-    b.gt .unsup
-    stp x9, x10, [sp, -32]!
-    str x11, [sp, 16]
-    ldr x0, [x15, AO_E]
-    bl expr.eval
-    mov x12, x0                 // op2
-    ldr x11, [sp, 16]
-    ldp x9, x10, [sp], 32
-    cbz x3, .done
-    cmp x12, 0
-    b.lt .unsup
-    cmp x12, 7
-    b.gt .unsup
-    // 0xd5080000 | (L<<21) | (op1<<16) | (cN<<12) | (cM<<8) | (op2<<5) | Rt
-    movz x0, 0xd508, lsl 16
-    orr x0, x0, x26, lsl 21
-    orr x0, x0, x11, lsl 16
-    orr x0, x0, x9, lsl 12
-    orr x0, x0, x10, lsl 8
-    orr x0, x0, x12, lsl 5
-    orr x0, x0, x27
-    b .emit_w
-.sys_bad_pop:
-    add sp, sp, 32
-    b .unsup
+        .dispatch_res:
+            if r0 == 1 then
+                a0 = r1
+                invoke sys.out_push_u32
+                goto .done
+            end
+            if r0 == 2 then
+                goto .done
+            end
 
-.not_sys_gen:
-    // ==== 5. Branches (b, bl, b.cond, cbz, cbnz, tbz, tbnz, br, blr, ret Xn) ====
-    cmp x21, 1
-    b.ne .not_br1
-    // b / bl
-    mov x0, x20
-    adr x1, .k_b
-    bl sys.streq
-    cbnz x0, .do_b
-    mov x0, x20
-    adr x1, .k_bl
-    bl sys.streq
-    cbnz x0, .do_bl
-    // b.cond
-    ldrb w4, [x20]
-    cmp w4, 'b'
-    b.ne .chk_reg_br
-    ldrb w4, [x20, 1]
-    cmp w4, '.'
-    b.ne .chk_reg_br
-    add x0, x20, 2
-    bl parse_cond
-    cmp x0, 0
-    b.lt .unsup
-    mov x26, x0
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x22, AO_E]
-    mov x1, 19
-    ldr x2, [x19, AI_FILE]
-    ldr x3, [x22, AO_LINE]
-    mov x4, elf64_obj.R_AARCH64_CONDBR19
-    bl enc_branch_rel
-    cbz x1, .done
-    movz x4, 0x5400, lsl 16
-    and x0, x0, 0x7ffff
-    orr x0, x4, x0, lsl 5
-    orr x0, x0, x26
-    b .emit_w
-
-.do_b:
-    movz x26, 0x1400, lsl 16
-    mov x27, elf64_obj.R_AARCH64_JUMP26
-    b .do_b_bl
-.do_bl:
-    movz x26, 0x9400, lsl 16
-    mov x27, elf64_obj.R_AARCH64_CALL26
-.do_b_bl:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x22, AO_E]
-    mov x1, 26
-    ldr x2, [x19, AI_FILE]
-    ldr x3, [x22, AO_LINE]
-    mov x4, x27
-    bl enc_branch_rel
-    cbz x1, .done
-    and x0, x0, 0x3ffffff
-    orr x0, x26, x0
-    b .emit_w
-
-.chk_reg_br:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .not_br1
-    // setf8 / setf16 Wn (RCLS_W)
-    mov x0, x20
-    adr x1, .k_setf8
-    bl sys.streq
-    cbnz x0, .do_setf8
-    mov x0, x20
-    adr x1, .k_setf16
-    bl sys.streq
-    cbnz x0, .do_setf16
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .not_br1
-    b .chk_reg_br_x
-.do_setf8:
-    movz x0, 0x080d
-    movk x0, 0x3a00, lsl 16
-    b .setf_go
-.do_setf16:
-    movz x0, 0x480d
-    movk x0, 0x3a00, lsl 16
-.setf_go:
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 5
-    b .emit_w
-.chk_reg_br_x:
-    mov x0, x20
-    adr x1, .k_br
-    bl sys.streq
-    cbnz x0, .do_br
-    mov x0, x20
-    adr x1, .k_blr
-    bl sys.streq
-    cbnz x0, .do_blr
-    mov x0, x20
-    adr x1, .k_ret
-    bl sys.streq
-    cbnz x0, .do_ret_r
-    // 1-op PAuth: braaz/brabz/blraaz/blrabz/paciza..autdzb/xpaci/xpacd
-    adr x26, .pauth1_tbl
-.pa1_lp:
-    ldr x1, [x26]
-    cbz x1, .not_br1
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .pa1_hit
-    add x26, x26, 24
-    b .pa1_lp
-.pa1_hit:
-    ldr x0, [x26, 8]            // base_word
-    ldr x1, [x26, 16]           // reg_shift (0 or 5)
-    ldr x2, [x22, AO_B]
-    lsl x2, x2, x1
-    orr x0, x0, x2
-    b .emit_w
-.do_ret_r:
-    movz x0, 0xd65f, lsl 16
-    b .em_rbr
-.do_br:  movz x0, 0xd61f, lsl 16
-    b .em_rbr
-.do_blr: movz x0, 0xd63f, lsl 16
-.em_rbr:
-    ldr x1, [x22, AO_B]
-    orr x0, x0, x1, lsl 5
-    b .emit_w
-
-.not_br1:
-    // cbz / cbnz
-    cmp x21, 2
-    b.ne .not_cbz
-    mov x0, x20
-    adr x1, .k_cbz
-    bl sys.streq
-    cbnz x0, .do_cbz
-    mov x0, x20
-    adr x1, .k_cbnz
-    bl sys.streq
-    cbz x0, .not_cbz
-    mov x26, 1
-    b .cbz_go
-.do_cbz:
-    mov x26, 0
-.cbz_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x23, AO_E]
-    mov x1, 19
-    ldr x2, [x19, AI_FILE]
-    ldr x3, [x23, AO_LINE]
-    mov x4, elf64_obj.R_AARCH64_CONDBR19
-    bl enc_branch_rel
-    cbz x1, .done
-    mov x27, x0
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    movz x4, 0x3400, lsl 16
-    orr x0, x0, x4
-    orr x0, x0, x26, lsl 24
-    and x27, x27, 0x7ffff
-    orr x0, x0, x27, lsl 5
-    ldr x6, [x22, AO_B]
-    orr x0, x0, x6
-    b .emit_w
-
-.not_cbz:
-    // tbz / tbnz
-    cmp x21, 3
-    b.ne .not_tbz
-    mov x0, x20
-    adr x1, .k_tbz
-    bl sys.streq
-    cbnz x0, .do_tbz
-    mov x0, x20
-    adr x1, .k_tbnz
-    bl sys.streq
-    cbz x0, .not_tbz
-    mov x26, 1
-    b .tbz_go
-.do_tbz:
-    mov x26, 0
-.tbz_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x27, x0                 // bitnum
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x4, 32
-    cbz x0, .tbz_bchk
-    mov x4, 64
-.tbz_bchk:
-    cmp x27, 0
-    b.lt .unsup
-    cmp x27, x4
-    b.ge .unsup
-    ldr x0, [x24, AO_E]
-    mov x1, 14
-    ldr x2, [x19, AI_FILE]
-    ldr x3, [x24, AO_LINE]
-    mov x4, elf64_obj.R_AARCH64_TSTBR14
-    bl enc_branch_rel
-    cbz x1, .done
-    and x0, x0, 0x3fff
-    lsr x4, x27, 5
-    and x4, x4, 1               // b5
-    and x5, x27, 31             // b40
-    lsl x4, x4, 31
-    movz x6, 0x3600, lsl 16
-    orr x4, x4, x6
-    orr x4, x4, x26, lsl 24
-    orr x4, x4, x5, lsl 19
-    orr x4, x4, x0, lsl 5
-    ldr x7, [x22, AO_B]
-    orr x0, x4, x7
-    b .emit_w
-
-.not_tbz:
-    // ==== 6. ADR / ADRP ====
-    cmp x21, 2
-    b.ne .not_adr
-    mov x0, x20
-    adr x1, .k_adr
-    bl sys.streq
-    cbnz x0, .do_adr
-    mov x0, x20
-    adr x1, .k_adrp
-    bl sys.streq
-    cbz x0, .not_adr
-    mov x26, 1
-    b .adr_go
-.do_adr:
-    mov x26, 0
-.adr_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    // Check explicit got(sym) or relocatable symbol on adr/adrp
-    ldr x4, [x28, kyogre.ST_EV_ROP]
-    cbz x4, .adr_chk_sym
-    ldr x5, [x28, kyogre.ST_OUT_FMT]
-    cmp x5, kyogre.FMT_ELF64_OBJ
-    b.ne .unsup
-    cbz x26, .unsup             // got() only valid with adrp
-    cmp x4, kyogre.RELOC_OP_GOT
-    b.ne .unsup
-    ldr x2, [x28, kyogre.ST_EV_RSYM]
-    cmp x2, 0
-    b.lt .unsup
-    ldr x0, [x28, kyogre.ST_CUR_STMT_OFF]
-    mov x1, elf64_obj.R_AARCH64_ADR_GOT_PAGE
-    ldr x3, [x28, kyogre.ST_EV_RADD]
-    bl core.emit_obj_reloc
-    mov x0, 0
-    b .adr_enc
-.adr_chk_sym:
-    stp x0, x1, [sp, -16]!
-    ldr x0, [x28, kyogre.ST_EV_RSYM]
-    eor x1, x26, 1              // is_pc_rel = !is_adrp
-    bl core.symbol_needs_reloc
-    mov x4, x0
-    ldp x0, x1, [sp], 16
-    cbz x4, .adr_local
-    ldr x0, [x28, kyogre.ST_CUR_STMT_OFF]
-    mov x1, elf64_obj.R_AARCH64_ADR_PREL_LO21
-    mov x5, elf64_obj.R_AARCH64_ADR_PREL_PG_HI21
-    cmp x26, 0
-    csel x1, x5, x1, ne
-    ldr x2, [x28, kyogre.ST_EV_RSYM]
-    ldr x3, [x28, kyogre.ST_EV_RADD]
-    bl core.emit_obj_reloc
-    mov x0, 0
-    b .adr_enc
-.adr_local:
-    ldr x4, [x28, kyogre.ST_CUR_DOLLAR]
-    cbnz x26, .adrp_calc
-    subs x0, x0, x4
-    sbc x1, x1, xzr
-    b .adr_chk
-.adrp_calc:
-    and x0, x0, ~0xfff
-    and x4, x4, ~0xfff
-    subs x0, x0, x4
-    sbc x1, x1, xzr
-    lsr x0, x0, 12
-    lsl x5, x1, 52
-    orr x0, x0, x5
-    asr x1, x1, 12
-.adr_chk:
-    mov x2, 21
-    stp x0, x1, [sp, -16]!
-    bl sys.i128_fits_signed
-    mov x4, x0
-    ldp x0, x1, [sp], 16
-    cbz x4, .unsup
-.adr_enc:
-    and x5, x0, 3               // immlo
-    lsr x6, x0, 2
-    and x6, x6, 0x7ffff         // immhi
-    lsl x0, x26, 31
-    orr x0, x0, x5, lsl 29
-    movz x8, 0x1000, lsl 16
-    orr x0, x0, x8
-    orr x0, x0, x6, lsl 5
-    ldr x9, [x22, AO_B]
-    orr x0, x0, x9
-    b .emit_w
-
-.not_adr:
-    // ==== 7. MOV / MOVZ / MOVN / MOVK / MVN ====
-    mov x0, x20
-    adr x1, .k_mov
-    bl sys.streq
-    cbz x0, .not_mov
-    cmp x21, 2
-    b.ne .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x5, [x23, AO_KIND]
-    cmp x5, AOP_REG
-    b.eq .mov_reg
-    cmp x5, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbnz x0, .mov_imm_zr
-    ldr x0, [x22, AO_A]
-    bl is_sp_gp
-    cbz x0, .unsup
-    // mov sp/wsp, #bitmask -> orr sp/wsp, xzr/wzr, #bitmask
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x26, x0                 // sf
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cbnz x26, .mov_sp_imm64
-    // 32-bit W: must fit in signed or unsigned 32-bit
-    cbnz x1, .mov_sp_imm32_neg
-    lsr x4, x0, 32
-    cbnz x4, .unsup
-    b .mov_sp_imm_ok
-.mov_sp_imm32_neg:
-    cmn x1, 1
-    b.ne .unsup
-    asr x4, x0, 31
-    cmn x4, 1
-    b.ne .unsup
-    b .mov_sp_imm_ok
-.mov_sp_imm64:
-    cbz x1, .mov_sp_imm_ok
-    cmn x1, 1
-    b.ne .unsup
-.mov_sp_imm_ok:
-    mov x1, 32
-    mov x2, 64
-    cmp x26, 0
-    csel x1, x1, x2, eq
-    bl encode_bitmask
-    cbz x0, .unsup
-    lsl x0, x26, 31
-    movz x4, 0x3200, lsl 16     // opc=1 (orr)
-    orr x0, x0, x4
-    orr x0, x0, x1, lsl 22      // N
-    orr x0, x0, x2, lsl 16      // immr
-    orr x0, x0, x3, lsl 10      // imms
-    orr x0, x0, 31 << 5         // Rn = xzr/wzr
-    orr x0, x0, 31              // Rd = sp/wsp
-    b .emit_w
-.mov_imm_zr:
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x26, x0                 // sf
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cbnz x26, .mov_zr_imm64
-    // 32-bit W: must fit in signed or unsigned 32-bit
-    cbnz x1, .mov_zr_imm32_neg
-    lsr x4, x0, 32
-    cbnz x4, .unsup
-    b .mov_zr_imm_ok
-.mov_zr_imm32_neg:
-    cmn x1, 1
-    b.ne .unsup
-    asr x4, x0, 31
-    cmn x4, 1
-    b.ne .unsup
-    b .mov_zr_imm_ok
-.mov_zr_imm64:
-    cbz x1, .mov_zr_imm_ok
-    cmn x1, 1
-    b.ne .unsup
-.mov_zr_imm_ok:
-    mov x2, x0                  // val
-    mov x0, x26
-    ldr x1, [x22, AO_B]
-    ldr x3, [x19, AI_FILE]
-    ldr x4, [x23, AO_LINE]
-    bl enc_mov_imm
-    cbnz x1, .emit_w
-    b .done
-.mov_reg:
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x26, x0
-    ldr x0, [x23, AO_A]
-    bl is_r64
-    cmp x0, x26
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, RCLS_SP
-    b.eq .mov_sp
-    cmp x4, RCLS_WSP
-    b.eq .mov_sp
-    cmp x5, RCLS_SP
-    b.eq .mov_sp
-    cmp x5, RCLS_WSP
-    b.eq .mov_sp
-    // orr Rd, ZR, Rm
-    lsl x0, x26, 31
-    movz x1, 0x2a00, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, 31 << 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.mov_sp:
-    // mov sp/wsp <-> xzr/wzr is invalid (rd==31 with RCLS_X/W or rn==31 with RCLS_X/W)
-    cmp x4, RCLS_X
-    b.eq .mov_sp_chk_d
-    cmp x4, RCLS_W
-    b.ne .mov_sp_chk_s
-.mov_sp_chk_d:
-    ldr x2, [x22, AO_B]
-    cmp x2, 31
-    b.eq .unsup
-.mov_sp_chk_s:
-    cmp x5, RCLS_X
-    b.eq .mov_sp_chk_s2
-    cmp x5, RCLS_W
-    b.ne .mov_sp_em
-.mov_sp_chk_s2:
-    ldr x2, [x23, AO_B]
-    cmp x2, 31
-    b.eq .unsup
-.mov_sp_em:
-    // add Rd, Rn, #0
-    lsl x0, x26, 31
-    movz x1, 0x1100, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_mov:
-    // movz / movn / movk
-    mov x26, -1
-    mov x0, x20
-    adr x1, .k_movn
-    bl sys.streq
-    cbnz x0, .mw_n
-    mov x0, x20
-    adr x1, .k_movz
-    bl sys.streq
-    cbnz x0, .mw_z
-    mov x0, x20
-    adr x1, .k_movk
-    bl sys.streq
-    cbz x0, .not_mw
-    mov x26, 3
-    b .mw_go
-.mw_z: mov x26, 2
-    b .mw_go
-.mw_n: mov x26, 0
-.mw_go:
-    cmp x21, 2
-    b.lt .unsup
-    cmp x21, 3
-    b.gt .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x27, x0                 // sf
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x9, x0                  // imm16
-    cmp x9, 0
-    b.lt .unsup
-    movz x4, 0xffff
-    cmp x9, x4
-    b.gt .unsup
-    mov x10, 0                  // hw = 0
-    cmp x21, 3
-    b.ne .mw_em
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_MOD
-    b.ne .unsup
-    ldr x4, [x24, AO_A]
-    cmp x4, AMOD_LSL
-    b.ne .unsup
-    ldr x0, [x24, AO_B]
-    cbz x0, .unsup
-    str x9, [sp, -16]!
-    bl expr.eval
-    ldr x9, [sp], 16
-    cbz x3, .done
-    // Shift must be 0 or 16 (W) or 0, 16, 32, 48 (X)
-    tst x0, 15
-    b.ne .unsup
-    cmp x0, 0
-    b.lt .unsup
-    mov x4, 16
-    cbz x27, .mw_shchk
-    mov x4, 48
-.mw_shchk:
-    cmp x0, x4
-    b.gt .unsup
-    lsr x10, x0, 4
-.mw_em:
-    lsl x0, x27, 31
-    orr x0, x0, x26, lsl 29
-    movz x1, 0x1280, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x10, lsl 21
-    and x9, x9, 0xffff
-    orr x0, x0, x9, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_mw:
-    // mvn Rd, Rm {, shift}
-    mov x0, x20
-    adr x1, .k_mvn
-    bl sys.streq
-    cbz x0, .not_mvn
-    cmp x21, 2
-    b.lt .unsup
-    cmp x21, 3
-    b.gt .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x26, x0                 // sf
-    mov x27, 0                  // sh
-    mov x9, 0                   // amt
-    cmp x21, 3
-    b.ne .mvn_em
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_MOD
-    b.ne .unsup
-    ldr x0, [x24, AO_A]
-    bl mod_to_shift
-    cmp x0, 0
-    b.lt .unsup
-    mov x27, x0
-    ldr x0, [x24, AO_B]
-    cbz x0, .unsup
-    bl expr.eval
-    cbz x3, .done
-    mov x9, x0
-    mov x10, 32
-    cbz x26, .mvn_shchk
-    mov x10, 64
-.mvn_shchk:
-    cmp x9, 0
-    b.lt .unsup
-    cmp x9, x10
-    b.ge .unsup
-.mvn_em:
-    lsl x0, x26, 31
-    movz x1, 0x2a20, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 22
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x9, lsl 10
-    orr x0, x0, 31 << 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_mvn:
-    // ==== 8. ADD/ADDS/SUB/SUBS/CMP/CMN/NEG/NEGS/ADC/ADCS/SBC/SBCS ====
-    mov x0, x20
-    adr x1, .k_add
-    bl sys.streq
-    cbnz x0, .do_add
-    mov x0, x20
-    adr x1, .k_adds
-    bl sys.streq
-    cbnz x0, .do_adds
-    mov x0, x20
-    adr x1, .k_sub
-    bl sys.streq
-    cbnz x0, .do_sub
-    mov x0, x20
-    adr x1, .k_subs
-    bl sys.streq
-    cbnz x0, .do_subs
-    mov x0, x20
-    adr x1, .k_cmp
-    bl sys.streq
-    cbnz x0, .do_cmp
-    mov x0, x20
-    adr x1, .k_cmn
-    bl sys.streq
-    cbnz x0, .do_cmn
-    b .not_addsub
-.do_add:  mov x0, x19
-    mov x1, 0
-    mov x2, 0
-    mov x3, 0
-    b .do_as_call
-.do_adds: mov x0, x19
-    mov x1, 0
-    mov x2, 1
-    mov x3, 0
-    b .do_as_call
-.do_sub:  mov x0, x19
-    mov x1, 1
-    mov x2, 0
-    mov x3, 0
-    b .do_as_call
-.do_subs: mov x0, x19
-    mov x1, 1
-    mov x2, 1
-    mov x3, 0
-    b .do_as_call
-.do_cmp:  mov x0, x19
-    mov x1, 1
-    mov x2, 1
-    mov x3, 1
-    b .do_as_call
-.do_cmn:  mov x0, x19
-    mov x1, 0
-    mov x2, 1
-    mov x3, 1
-.do_as_call:
-    ldr x26, [x28, kyogre.ST_ERR_COUNT]
-    bl enc_add_sub
-    cbnz x1, .emit_w
-    ldr x4, [x28, kyogre.ST_ERR_COUNT]
-    cmp x4, x26
-    b.eq .unsup                 // never silently drop malformed add/sub/cmp!
-    b .done
-
-.not_addsub:
-    // neg / negs
-    mov x0, x20
-    adr x1, .k_neg
-    bl sys.streq
-    cbnz x0, .do_neg
-    mov x0, x20
-    adr x1, .k_negs
-    bl sys.streq
-    cbnz x0, .do_negs
-    b .not_neg
-.do_neg:  mov x26, 0
-    b .neg_go
-.do_negs: mov x26, 1
-.neg_go:
-    cmp x21, 2
-    b.lt .unsup
-    cmp x21, 3
-    b.gt .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x9, x0                  // sf
-    mov x10, 0                  // shift type
-    mov x11, 0                  // shift amt
-    cmp x21, 3
-    b.ne .neg_em
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_MOD
-    b.ne .unsup
-    ldr x0, [x24, AO_A]
-    str x9, [sp, -16]!
-    bl mod_to_shift
-    ldr x9, [sp], 16
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 2
-    b.gt .unsup                 // ror not valid on neg/negs
-    mov x10, x0
-    ldr x0, [x24, AO_B]
-    cbz x0, .unsup
-    stp x9, x10, [sp, -16]!
-    bl expr.eval
-    ldp x9, x10, [sp], 16
-    cbz x3, .done
-    mov x11, x0
-    mov x12, 32
-    cbz x9, .neg_shchk
-    mov x12, 64
-.neg_shchk:
-    cmp x11, 0
-    b.lt .unsup
-    cmp x11, x12
-    b.ge .unsup
-.neg_em:
-    lsl x0, x9, 31
-    movz x1, 0x4b00, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x26, lsl 29
-    orr x0, x0, x10, lsl 22
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x11, lsl 10
-    orr x0, x0, 31 << 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_neg:
-    // ngc / ngcs (2-op alias of sbc/sbcs with Rn=xzr/wzr)
-    cmp x21, 2
-    b.ne .not_ngc
-    mov x0, x20
-    adr x1, .k_ngc
-    bl sys.streq
-    cbnz x0, .a_ngc
-    mov x0, x20
-    adr x1, .k_ngcs
-    bl sys.streq
-    cbnz x0, .a_ngcs
-    b .not_ngc
-.a_ngc:  mov x27, 0
-    b .ngc_go
-.a_ngcs: mov x27, 1
-.ngc_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .ngc_w_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.ngc_w_ok:
-    mov x0, x4
-    bl is_r64
-    lsl x0, x0, 31
-    movz x1, 0x5a00, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 29
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, 31 << 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_ngc:
-    // adc/adcs/sbc/sbcs
-    cmp x21, 3
-    b.ne .not_adc
-    mov x0, x20
-    adr x1, .k_adc
-    bl sys.streq
-    cbnz x0, .a_adc
-    mov x0, x20
-    adr x1, .k_adcs
-    bl sys.streq
-    cbnz x0, .a_adcs
-    mov x0, x20
-    adr x1, .k_sbc
-    bl sys.streq
-    cbnz x0, .a_sbc
-    mov x0, x20
-    adr x1, .k_sbcs
-    bl sys.streq
-    cbnz x0, .a_sbcs
-    b .not_adc
-.a_adc:  mov x26, 0
-    mov x27, 0
-    b .adc_go
-.a_adcs: mov x26, 0
-    mov x27, 1
-    b .adc_go
-.a_sbc:  mov x26, 1
-    mov x27, 0
-    b .adc_go
-.a_sbcs: mov x26, 1
-    mov x27, 1
-.adc_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    orr x0, x0, x26, lsl 30
-    orr x0, x0, x27, lsl 29
-    movz x1, 0x1a00, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_adc:
-    // ==== 9. Logical: and/bic/orr/orn/eor/eon/ands/bics/tst ====
-    adr x26, .log_tbl
-.lloop:
-    ldr x1, [x26]
-    cbz x1, .not_log
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .lfound
-    add x26, x26, 24
-    b .lloop
-.lfound:
-    // [x26+8]=opc (0..3), [x26+16]=flags (bit0=inv, bit1=tst)
-    ldr x27, [x26, 8]           // opc
-    ldr x26, [x26, 16]          // lflags
-    tst x26, 2                  // is_tst?
-    b.ne .log_tst
-    cmp x21, 3
-    b.lt .unsup
-    cmp x21, 4
-    b.gt .unsup
-    mov x9, x22                 // rd_op = o0
-    mov x10, x23                // rn_op = o1
-    mov x11, x24                // src2_op = o2
-    mov x12, 0
-    cmp x21, 4
-    b.ne .log_go
-    mov x12, x25                // mod_op = o3
-    b .log_go
-.log_tst:
-    cmp x21, 2
-    b.lt .unsup
-    cmp x21, 3
-    b.gt .unsup
-    mov x9, 0                   // rd = ZR
-    mov x10, x22                // rn_op = o0
-    mov x11, x23                // src2_op = o1
-    mov x12, 0
-    cmp x21, 3
-    b.ne .log_go
-    mov x12, x24                // mod_op = o2
-.log_go:
-    ldr x4, [x10, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    cbz x9, .log_chk_mod
-    ldr x4, [x9, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-.log_chk_mod:
-    cbz x12, .log_regs_ok
-    ldr x4, [x12, AO_KIND]
-    cmp x4, AOP_MOD
-    b.ne .unsup
-.log_regs_ok:
-    // Rn must be X or W (never SP/WSP)
-    ldr x4, [x10, AO_A]
-    cmp x4, RCLS_X
-    b.eq .log_rn_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.log_rn_ok:
-    stp x9, x10, [sp, -32]!
-    stp x11, x12, [sp, 16]
-    ldr x0, [x10, AO_A]
-    bl is_r64
-    mov x8, x0                  // sf
-    ldp x11, x12, [sp, 16]
-    ldp x9, x10, [sp], 32
-    mov x13, 31                 // rd_num default ZR
-    cbz x9, .log_got_rd
-    // Check Rd width matches sf
-    stp x8, x9, [sp, -32]!
-    stp x10, x11, [sp, 16]
-    ldr x0, [x9, AO_A]
-    bl is_r64
-    mov x4, x0
-    ldp x10, x11, [sp, 16]
-    ldp x8, x9, [sp], 32
-    cmp x4, x8
-    b.ne .unsup
-    ldr x13, [x9, AO_B]
-.log_got_rd:
-    ldr x14, [x10, AO_B]        // rn_num
-    ldr x4, [x11, AO_KIND]
-    cmp x4, AOP_IMM
-    b.eq .log_imm_chk
-    cmp x4, AOP_REG
-    b.ne .unsup
-    // Shifted register: Rd (if present) and Rm must be X/W (never SP/WSP) and match sf
-    cbz x9, .log_sh_rdok
-    ldr x4, [x9, AO_A]
-    cmp x4, RCLS_X
-    b.eq .log_sh_rdok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.log_sh_rdok:
-    ldr x4, [x11, AO_A]
-    cmp x4, RCLS_X
-    b.eq .log_rm_clsok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.log_rm_clsok:
-    stp x8, x11, [sp, -32]!
-    stp x13, x14, [sp, 16]
-    mov x0, x4
-    bl is_r64
-    mov x5, x0
-    ldp x13, x14, [sp, 16]
-    ldp x8, x11, [sp], 32
-    cmp x5, x8
-    b.ne .unsup
-    // Shifted register
-    mov x15, 0                  // sh
-    mov x16, 0                  // amt
-    cbz x12, .log_sh_em
-    stp x8, x11, [sp, -48]!
-    stp x13, x14, [sp, 16]
-    str x12, [sp, 32]
-    ldr x0, [x12, AO_A]
-    bl mod_to_shift
-    mov x15, x0
-    ldr x12, [sp, 32]
-    cmp x15, 0
-    b.lt .log_sh_bad_pop
-    ldr x0, [x12, AO_B]
-    cbz x0, .log_sh_bad_pop
-    str x15, [sp, 32]
-    bl expr.eval
-    ldr x15, [sp, 32]
-    ldp x13, x14, [sp, 16]
-    ldp x8, x11, [sp], 48
-    cbz x3, .done
-    mov x16, x0
-    mov x17, 32
-    cbz x8, .log_sh_rng
-    mov x17, 64
-.log_sh_rng:
-    cmp x16, 0
-    b.lt .unsup
-    cmp x16, x17
-    b.ge .unsup
-.log_sh_em:
-    lsl x0, x8, 31
-    orr x0, x0, x27, lsl 29
-    movz x1, 0x0a00, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x15, lsl 22
-    and x2, x26, 1
-    orr x0, x0, x2, lsl 21
-    ldr x3, [x11, AO_B]
-    orr x0, x0, x3, lsl 16
-    orr x0, x0, x16, lsl 10
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x13
-    b .emit_w
-.log_sh_bad_pop:
-    add sp, sp, 48
-    b .unsup
-
-.log_imm_chk:
-    // No shift modifier allowed on logical immediate
-    cbnz x12, .unsup
-    // Logical immediate: if ands (opc==3), Rd cannot be SP/WSP;
-    // if and/orr/eor (opc!=3), Rd=31 must be SP/WSP, never XZR/WZR!
-    cmp x27, 3
-    b.ne .log_imm_nonflags
-    cbz x9, .log_imm
-    ldr x4, [x9, AO_A]
-    cmp x4, RCLS_SP
-    b.eq .unsup
-    cmp x4, RCLS_WSP
-    b.eq .unsup
-    b .log_imm
-.log_imm_nonflags:
-    cbz x9, .log_imm
-    cmp x13, 31
-    b.ne .log_imm
-    ldr x4, [x9, AO_A]
-    cmp x4, RCLS_SP
-    b.eq .log_imm
-    cmp x4, RCLS_WSP
-    b.ne .unsup
-.log_imm:
-    tst x26, 1
-    b.eq .log_imm_ok
-    // Allow bic (opc=0) and bics (opc=3) with inverted bitmask immediate
-    cbz x27, .log_imm_ok
-    cmp x27, 3
-    b.ne .unsup
-.log_imm_ok:
-    stp x8, x13, [sp, -32]!
-    str x14, [sp, 16]
-    ldr x0, [x11, AO_E]
-    bl expr.eval
-    ldr x14, [sp, 16]
-    ldp x8, x13, [sp], 32
-    cbz x3, .done
-    // Check 32-bit / 64-bit immediate width fit
-    cbnz x8, .log_imm_w64
-    cbnz x1, .log_imm_w32_neg
-    lsr x4, x0, 32
-    cbnz x4, .unsup
-    b .log_imm_wok
-.log_imm_w32_neg:
-    cmn x1, 1
-    b.ne .unsup
-    asr x4, x0, 31
-    cmn x4, 1
-    b.ne .unsup
-    b .log_imm_wok
-.log_imm_w64:
-    cbz x1, .log_imm_wok
-    cmn x1, 1
-    b.ne .unsup
-.log_imm_wok:
-    tst x26, 1
-    b.eq .log_imm_noinv
-    mvn x0, x0
-.log_imm_noinv:
-    mov x1, 32
-    mov x2, 64
-    cmp x8, 0
-    csel x1, x1, x2, eq
-    stp x8, x13, [sp, -32]!
-    str x14, [sp, 16]
-    bl encode_bitmask
-    ldr x14, [sp, 16]
-    ldp x8, x13, [sp], 32
-    cbz x0, .unsup
-    lsl x0, x8, 31
-    orr x0, x0, x27, lsl 29
-    movz x4, 0x1200, lsl 16
-    orr x0, x0, x4
-    orr x0, x0, x1, lsl 22
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x3, lsl 10
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x13
-    b .emit_w
-
-.not_log:
-    // ==== 10. Shifts (lsl/lsr/asr/ror imm or reg) & div/mul/madd/msub/1-src ====
-    cmp x21, 3
-    b.ne .not_3op
-    // lsl / lsr / asr / ror
-    mov x26, -1
-    mov x0, x20
-    adr x1, .k_lsl
-    bl sys.streq
-    cbnz x0, .sh_0
-    mov x0, x20
-    adr x1, .k_lsr
-    bl sys.streq
-    cbnz x0, .sh_1
-    mov x0, x20
-    adr x1, .k_asr
-    bl sys.streq
-    cbnz x0, .sh_2
-    mov x0, x20
-    adr x1, .k_ror
-    bl sys.streq
-    cbnz x0, .sh_3
-    mov x0, x20
-    adr x1, .k_lslv
-    bl sys.streq
-    cbnz x0, .shv_0
-    mov x0, x20
-    adr x1, .k_lsrv
-    bl sys.streq
-    cbnz x0, .shv_1
-    mov x0, x20
-    adr x1, .k_asrv
-    bl sys.streq
-    cbnz x0, .shv_2
-    mov x0, x20
-    adr x1, .k_rorv
-    bl sys.streq
-    cbnz x0, .shv_3
-    b .chk_divmul
-.shv_0: mov x26, 0
-    b .shv_go
-.shv_1: mov x26, 1
-    b .shv_go
-.shv_2: mov x26, 2
-    b .shv_go
-.shv_3: mov x26, 3
-.shv_go:
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x27, x0
-    b .sh_reg
-.sh_0: mov x26, 0
-    b .sh_go
-.sh_1: mov x26, 1
-    b .sh_go
-.sh_2: mov x26, 2
-    b .sh_go
-.sh_3: mov x26, 3
-.sh_go:
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .sh_w_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.sh_w_ok:
-    mov x0, x4
-    bl is_r64
-    mov x27, x0                 // sf
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.eq .sh_reg
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x24, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x9, x0                  // sh
-    mov x10, 32
-    mov x11, 64
-    cmp x27, 0
-    csel x10, x10, x11, eq      // w
-    cmp x9, 0
-    b.lt .unsup
-    cmp x9, x10
-    b.ge .unsup
-    cmp x26, 3
-    b.eq .sh_ror_imm
-    cmp x26, 0
-    b.eq .sh_lsl_imm
-    // lsr (opc=2) / asr (opc=0)
-    mov x11, 2
-    cmp x26, 2
-    csel x11, xzr, x11, eq
-    sub x12, x10, 1             // imms = w - 1
-    b .sh_bf_em
-.sh_lsl_imm:
-    mov x11, 2
-    sub x12, x10, 1
-    sub x12, x12, x9            // imms = w - 1 - sh
-    sub x13, x10, x9
-    udiv x14, x13, x10
-    msub x9, x14, x10, x13      // immr = (w - sh) % w
-.sh_bf_em:
-    lsl x0, x27, 31
-    orr x0, x0, x11, lsl 29
-    movz x1, 0x1300, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 22
-    orr x0, x0, x9, lsl 16
-    orr x0, x0, x12, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.sh_ror_imm:
-    lsl x0, x27, 31
-    movz x1, 0x1380, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 22
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x9, lsl 10
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.sh_reg:
-    add x26, x26, 8             // 8=lslv, 9=lsrv, 10=asrv, 11=rorv
-    b .dp2_em
-
-.chk_divmul:
-    mov x0, x20
-    adr x1, .k_udiv
-    bl sys.streq
-    cbnz x0, .dm_udiv
-    mov x0, x20
-    adr x1, .k_sdiv
-    bl sys.streq
-    cbnz x0, .dm_sdiv
-    mov x0, x20
-    adr x1, .k_mul
-    bl sys.streq
-    cbnz x0, .dm_mul
-    mov x0, x20
-    adr x1, .k_mneg
-    bl sys.streq
-    cbnz x0, .dm_mneg
-    mov x0, x20
-    adr x1, .k_umulh
-    bl sys.streq
-    cbnz x0, .dm_umulh
-    mov x0, x20
-    adr x1, .k_smulh
-    bl sys.streq
-    cbnz x0, .dm_smulh
-    mov x0, x20
-    adr x1, .k_smull
-    bl sys.streq
-    cbnz x0, .dm_smull
-    mov x0, x20
-    adr x1, .k_umull
-    bl sys.streq
-    cbnz x0, .dm_umull
-    mov x0, x20
-    adr x1, .k_smnegl
-    bl sys.streq
-    cbnz x0, .dm_smnegl
-    mov x0, x20
-    adr x1, .k_umnegl
-    bl sys.streq
-    cbnz x0, .dm_umnegl
-    // bfc Rd, #lsb, #width (3 ops: REG, IMM, IMM)
-    mov x0, x20
-    adr x1, .k_bfc
-    bl sys.streq
-    cbnz x0, .do_bfc
-    // rmif Xn, #shift, #mask (3 ops: REG(X), IMM(0..63), IMM(0..15))
-    mov x0, x20
-    adr x1, .k_rmif
-    bl sys.streq
-    cbnz x0, .do_rmif
-    // pacga Xd, Xn, Xm|sp (3 ops: REG, REG, REG)
-    mov x0, x20
-    adr x1, .k_pacga
-    bl sys.streq
-    cbnz x0, .do_pacga
-    // crc32[c]{b,h,w,x} (3 ops: REG, REG, REG)
-    adr x26, .crc_tbl
-.crc_lp:
-    ldr x1, [x26]
-    cbz x1, .not_3op
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .crc_hit
-    add x26, x26, 16
-    b .crc_lp
-.crc_hit:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    ldr x27, [x26, 8]           // base_word (includes sf<<31, C<<12, sz<<10)
-    tst x27, 1 << 31
-    b.ne .crc_rm_x
-    ldr x4, [x24, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    b .crc_em
-.crc_rm_x:
-    ldr x4, [x24, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-.crc_em:
-    mov x0, x27
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_pacga:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x24, AO_A]
-    cmp x4, RCLS_SP
-    b.eq .pacga_ok
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x24, AO_B]
-    cmp x4, 31
-    b.eq .unsup
-.pacga_ok:
-    movz x0, 0x3000
-    movk x0, 0x9ac0, lsl 16
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_bfc:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.eq .bfc_w_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.bfc_w_ok:
-    mov x0, x4
-    bl is_r64
-    mov x27, x0                 // sf
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x9, x0                  // lsb
-    str x9, [sp, -16]!
-    ldr x0, [x24, AO_E]
-    bl expr.eval
-    ldr x9, [sp], 16
-    cbz x3, .done
-    mov x10, x0                 // width
-    mov x11, 32
-    cbz x27, .bfc_chk
-    mov x11, 64
-.bfc_chk:
-    cmp x9, 0
-    b.lt .unsup
-    cmp x10, 1
-    b.lt .unsup
-    add x12, x9, x10
-    cmp x12, x11
-    b.gt .unsup
-    sub x13, x11, x9
-    udiv x14, x13, x11
-    msub x9, x14, x11, x13      // immr = (w - lsb) % w
-    sub x10, x10, 1             // imms = width - 1
-    lsl x0, x27, 31
-    movz x1, 0x3300, lsl 16     // opc=1 (bfm)
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 22
-    orr x0, x0, x9, lsl 16
-    orr x0, x0, x10, lsl 10
-    orr x0, x0, 31 << 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_rmif:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x9, x0                  // shift 0..63
-    cmp x9, 0
-    b.lt .unsup
-    cmp x9, 63
-    b.gt .unsup
-    str x9, [sp, -16]!
-    ldr x0, [x24, AO_E]
-    bl expr.eval
-    ldr x9, [sp], 16
-    cbz x3, .done
-    mov x10, x0                 // mask 0..15
-    cmp x10, 0
-    b.lt .unsup
-    cmp x10, 15
-    b.gt .unsup
-    movz x0, 0x0400
-    movk x0, 0xba00, lsl 16
-    orr x0, x0, x9, lsl 15
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 5
-    orr x0, x0, x10
-    b .emit_w
-.dm_smull:  mov x26, 0
-    mov x27, 0
-    b .mull_em
-.dm_smnegl: mov x26, 0
-    mov x27, 1
-    b .mull_em
-.dm_umull:  mov x26, 1
-    mov x27, 0
-    b .mull_em
-.dm_umnegl: mov x26, 1
-    mov x27, 1
-.mull_em:
-    // Xd, Wn, Wm
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    ldr x4, [x24, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    movz x0, 0x9b20, lsl 16
-    orr x0, x0, x26, lsl 23
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x27, lsl 15
-    orr x0, x0, 31 << 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.dm_udiv: mov x26, 2
-    b .dp2_prep
-.dm_sdiv: mov x26, 3
-.dp2_prep:
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x27, x0
-.dp2_em:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    lsl x0, x27, 31
-    movz x1, 0x1ac0, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x26, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.dm_mul:  mov x26, 0
-    b .mul_em
-.dm_mneg: mov x26, 1
-.mul_em:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    movz x1, 0x1b00, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x26, lsl 15
-    orr x0, x0, 31 << 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.dm_umulh: movz x0, 0x7c00
-    movk x0, 0x9bc0, lsl 16
-    b .mulh_em
-.dm_smulh: movz x0, 0x7c00
-    movk x0, 0x9b40, lsl 16
-.mulh_em:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x24, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_3op:
-    // madd / msub / smaddl / smsubl / umaddl / umsubl / extr (4 ops)
-    cmp x21, 4
-    b.ne .not_madd
-    mov x0, x20
-    adr x1, .k_extr
-    bl sys.streq
-    cbnz x0, .do_extr
-    mov x0, x20
-    adr x1, .k_madd
-    bl sys.streq
-    cbnz x0, .do_madd
-    mov x0, x20
-    adr x1, .k_msub
-    bl sys.streq
-    cbnz x0, .do_msub
-    mov x0, x20
-    adr x1, .k_smaddl
-    bl sys.streq
-    cbnz x0, .do_smaddl
-    mov x0, x20
-    adr x1, .k_smsubl
-    bl sys.streq
-    cbnz x0, .do_smsubl
-    mov x0, x20
-    adr x1, .k_umaddl
-    bl sys.streq
-    cbnz x0, .do_umaddl
-    mov x0, x20
-    adr x1, .k_umsubl
-    bl sys.streq
-    cbnz x0, .do_umsubl
-    b .not_madd
-.do_extr:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x25, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .extr_w_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.extr_w_ok:
-    mov x0, x4
-    bl is_r64
-    mov x27, x0
-    ldr x0, [x25, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x9, x0
-    mov x10, 32
-    cbz x27, .extr_rng
-    mov x10, 64
-.extr_rng:
-    cmp x9, 0
-    b.lt .unsup
-    cmp x9, x10
-    b.ge .unsup
-    lsl x0, x27, 31
-    movz x1, 0x1380, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 22
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x9, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_smaddl: mov x26, 0
-    mov x27, 0
-    b .maddl_go
-.do_smsubl: mov x26, 0
-    mov x27, 1
-    b .maddl_go
-.do_umaddl: mov x26, 1
-    mov x27, 0
-    b .maddl_go
-.do_umsubl: mov x26, 1
-    mov x27, 1
-.maddl_go:
-    // Xd, Wn, Wm, Xa
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    ldr x4, [x24, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    ldr x4, [x25, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    movz x0, 0x9b20, lsl 16
-    orr x0, x0, x26, lsl 23
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x27, lsl 15
-    ldr x2, [x25, AO_B]
-    orr x0, x0, x2, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_madd: mov x26, 0
-    b .madd_go
-.do_msub: mov x26, 1
-.madd_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x25, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x25, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    movz x1, 0x1b00, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x26, lsl 15
-    ldr x2, [x25, AO_B]
-    orr x0, x0, x2, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_madd:
-    // 1-source: rbit/rev16/rev32/rev/clz/cls & sxtb/sxth/sxtw/uxtb/uxth (2 ops)
-    cmp x21, 2
-    b.ne .not_1src
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .not_1src
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .not_1src
-    mov x0, x20
-    adr x1, .k_rbit
-    bl sys.streq
-    cbnz x0, .o1_0
-    mov x0, x20
-    adr x1, .k_rev16
-    bl sys.streq
-    cbnz x0, .o1_1
-    mov x0, x20
-    adr x1, .k_rev32
-    bl sys.streq
-    cbnz x0, .o1_2
-    mov x0, x20
-    adr x1, .k_rev
-    bl sys.streq
-    cbnz x0, .o1_rev
-    mov x0, x20
-    adr x1, .k_clz
-    bl sys.streq
-    cbnz x0, .o1_4
-    mov x0, x20
-    adr x1, .k_cls
-    bl sys.streq
-    cbnz x0, .o1_5
-    mov x0, x20
-    adr x1, .k_sxtb
-    bl sys.streq
-    cbnz x0, .ext_sb
-    mov x0, x20
-    adr x1, .k_sxth
-    bl sys.streq
-    cbnz x0, .ext_sh
-    mov x0, x20
-    adr x1, .k_sxtw
-    bl sys.streq
-    cbnz x0, .ext_sw
-    mov x0, x20
-    adr x1, .k_uxtb
-    bl sys.streq
-    cbnz x0, .ext_ub
-    mov x0, x20
-    adr x1, .k_uxth
-    bl sys.streq
-    cbnz x0, .ext_uh
-    // 2-op PAuth: pacia..autdb (Xd, Xn|sp) & braa/brab/blraa/blrab (Xn, Xm|sp)
-    adr x26, .pauth2_tbl
-.pa2_lp:
-    ldr x1, [x26]
-    cbz x1, .not_1src
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .pa2_hit
-    add x26, x26, 24
-    b .pa2_lp
-.pa2_hit:
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_SP
-    b.eq .pa2_ok
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x4, [x23, AO_B]
-    cmp x4, 31
-    b.eq .unsup
-.pa2_ok:
-    ldr x0, [x26, 8]            // base_word
-    ldr x4, [x26, 16]           // flags: 0=op0->Rd(0),op1->Rn(5); 1=op0->Rn(5),op1->Rm(0)
-    ldr x1, [x22, AO_B]
-    ldr x2, [x23, AO_B]
-    cbnz x4, .pa2_br
-    orr x0, x0, x2, lsl 5
-    orr x0, x0, x1
-    b .emit_w
-.pa2_br:
-    orr x0, x0, x1, lsl 5
-    orr x0, x0, x2
-    b .emit_w
-.o1_0: mov x26, 0
-    b .o1_go
-.o1_1: mov x26, 1
-    b .o1_go
-.o1_2:
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup                 // rev32 is 64-bit only
-    mov x26, 2
-    b .o1_go
-.o1_4: mov x26, 4
-    b .o1_go
-.o1_5: mov x26, 5
-    b .o1_go
-.o1_rev:
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    add x26, x0, 2
-.o1_go:
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    movz x1, 0x5ac0, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x26, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.ext_sb: mov x26, 0
-    mov x27, 7
-    b .ext_go
-.ext_sh: mov x26, 0
-    mov x27, 15
-    b .ext_go
-.ext_sw: mov x26, 0
-    mov x27, 31
-    b .ext_go
-.ext_ub: mov x26, 2
-    mov x27, 7
-    b .ext_go
-.ext_uh: mov x26, 2
-    mov x27, 15
-.ext_go:
-    // Source operand must be W (never X/SP/WSP)
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup
-    // Destination must be X or W (never SP/WSP)
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbz x0, .unsup
-    // sxtw requires X destination
-    cmp x27, 31
-    b.ne .ext_chk_u
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-.ext_chk_u:
-    // uxtb/uxth (x26 == 2) always encode as 32-bit ubfm (sf=0, N=0) even for Xd
-    mov x9, 0
-    cmp x26, 2
-    b.eq .ext_em
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x9, x0
-.ext_em:
-    lsl x0, x9, 31
-    orr x0, x0, x26, lsl 29
-    movz x1, 0x1300, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x9, lsl 22
-    orr x0, x0, x27, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_1src:
-    // ==== 10b. Bitfield (sbfm/bfm/ubfm/sbfx/ubfx/sbfiz/ubfiz/bfi/bfxil) ====
-    cmp x21, 4
-    b.ne .not_bf
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .not_bf
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .not_bf
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .not_bf
-    ldr x4, [x25, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .not_bf
-    // Lookup in .bf_tbl: {name, (mode<<8)|opc}, mode: 0=raw, 1=x(extract), 2=iz(insert)
-    adr x26, .bf_tbl
-.bf_lp:
-    ldr x1, [x26]
-    cbz x1, .not_bf
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .bf_hit
-    add x26, x26, 16
-    b .bf_lp
-.bf_hit:
-    ldr x26, [x26, 8]           // (mode<<8)|opc
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .bf_w_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.bf_w_ok:
-    mov x0, x4
-    bl is_r64
-    mov x27, x0                 // sf
-    ldr x0, [x24, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    mov x9, x0                  // a
-    str x9, [sp, -16]!
-    ldr x0, [x25, AO_E]
-    bl expr.eval
-    ldr x9, [sp], 16
-    cbz x3, .done
-    mov x10, x0                 // b
-    mov x11, 32
-    mov x12, 64
-    cmp x27, 0
-    csel x11, x11, x12, eq      // w
-    lsr x13, x26, 8             // mode
-    and x14, x26, 3             // opc
-    cmp x13, 1
-    b.eq .bf_m1
-    cmp x13, 2
-    b.eq .bf_m2
-    // mode 0: immr = a, imms = b
-    cmp x9, 0
-    b.lt .unsup
-    cmp x10, 0
-    b.lt .unsup
-    b .bf_chk
-.bf_m1:
-    // extract: a >= 0, b >= 1, a + b <= w; immr = a, imms = a + b - 1
-    cmp x9, 0
-    b.lt .unsup
-    cmp x10, 1
-    b.lt .unsup
-    add x10, x9, x10
-    cmp x10, x11
-    b.gt .unsup
-    sub x10, x10, 1
-    b .bf_chk
-.bf_m2:
-    // insert: a >= 0, b >= 1, a + b <= w; immr = (w - a) % w, imms = b - 1
-    cmp x9, 0
-    b.lt .unsup
-    cmp x10, 1
-    b.lt .unsup
-    add x15, x9, x10
-    cmp x15, x11
-    b.gt .unsup
-    sub x15, x11, x9
-    udiv x16, x15, x11
-    msub x9, x16, x11, x15
-    sub x10, x10, 1
-.bf_chk:
-    cmp x9, x11
-    b.hs .unsup
-    cmp x10, x11
-    b.hs .unsup
-    lsl x0, x27, 31
-    orr x0, x0, x14, lsl 29
-    movz x1, 0x1300, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 22
-    orr x0, x0, x9, lsl 16
-    orr x0, x0, x10, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_bf:
-    // ==== 11. Conditional select / cset / ccmp ====
-    mov x0, x20
-    adr x1, .k_cset
-    bl sys.streq
-    cbnz x0, .do_cset
-    mov x0, x20
-    adr x1, .k_csetm
-    bl sys.streq
-    cbnz x0, .do_csetm
-    mov x0, x20
-    adr x1, .k_cinc
-    bl sys.streq
-    cbnz x0, .do_cinc
-    mov x0, x20
-    adr x1, .k_cinv
-    bl sys.streq
-    cbnz x0, .do_cinv
-    mov x0, x20
-    adr x1, .k_cneg
-    bl sys.streq
-    cbnz x0, .do_cneg
-    mov x0, x20
-    adr x1, .k_csel
-    bl sys.streq
-    cbnz x0, .do_csel
-    mov x0, x20
-    adr x1, .k_csinc
-    bl sys.streq
-    cbnz x0, .do_csinc
-    mov x0, x20
-    adr x1, .k_csinv
-    bl sys.streq
-    cbnz x0, .do_csinv
-    mov x0, x20
-    adr x1, .k_csneg
-    bl sys.streq
-    cbnz x0, .do_csneg
-    mov x0, x20
-    adr x1, .k_ccmp
-    bl sys.streq
-    cbnz x0, .do_ccmp
-    mov x0, x20
-    adr x1, .k_ccmn
-    bl sys.streq
-    cbnz x0, .do_ccmn
-    b .not_csel
-.do_cset:  mov x26, 0
-    mov x27, 1
-    b .cset_go
-.do_csetm: mov x26, 1
-    mov x27, 0
-.cset_go:
-    cmp x21, 2
-    b.ne .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x2, [x23, AO_A]
-    cmp x2, 14
-    b.ge .unsup                 // al (14) and nv (15) invalid on cset/csetm
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    orr x0, x0, x26, lsl 30
-    movz x1, 0x1a80, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, 31 << 16
-    ldr x2, [x23, AO_A]
-    eor x2, x2, 1
-    orr x0, x0, x2, lsl 12
-    orr x0, x0, x27, lsl 10
-    orr x0, x0, 31 << 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_cinc:
-    mov x26, 0
-    mov x27, 1
-    b .cinc_go
-.do_cinv:
-    mov x26, 1
-    mov x27, 0
-    b .cinc_go
-.do_cneg:
-    mov x26, 1
-    mov x27, 1
-.cinc_go:
-    cmp x21, 3
-    b.ne .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x3, [x24, AO_A]
-    cmp x3, 14
-    b.ge .unsup                 // al (14) and nv (15) invalid on cinc/cinv/cneg
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    mov x0, x4
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    orr x0, x0, x26, lsl 30
-    movz x1, 0x1a80, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 16
-    ldr x3, [x24, AO_A]
-    eor x3, x3, 1
-    orr x0, x0, x3, lsl 12
-    orr x0, x0, x27, lsl 10
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_csel:  mov x26, 0
-    mov x27, 0
-    b .csel_go
-.do_csinc: mov x26, 0
-    mov x27, 1
-    b .csel_go
-.do_csinv: mov x26, 1
-    mov x27, 0
-    b .csel_go
-.do_csneg: mov x26, 1
-    mov x27, 1
-.csel_go:
-    cmp x21, 4
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .csel_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.csel_ok:
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    lsl x0, x0, 31
-    orr x0, x0, x26, lsl 30
-    movz x1, 0x1a80, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 16
-    ldr x2, [x25, AO_A]
-    orr x0, x0, x2, lsl 12
-    orr x0, x0, x27, lsl 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_ccmp: mov x26, 1
-    b .ccmp_go
-.do_ccmn: mov x26, 0
-.ccmp_go:
-    cmp x21, 4
-    b.ne .unsup
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x24, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 15
-    b.gt .unsup
-    mov x27, x0                 // nzcv
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x9, x0                  // sf
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.eq .ccmp_imm
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    lsl x0, x9, 31
-    orr x0, x0, x26, lsl 30
-    movz x1, 0x3a40, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 16
-    ldr x2, [x25, AO_A]
-    orr x0, x0, x2, lsl 12
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 5
-    orr x0, x0, x27
-    b .emit_w
-.ccmp_imm:
-    str x9, [sp, -16]!
-    ldr x0, [x23, AO_E]
-    bl expr.eval
-    ldr x9, [sp], 16
-    cbz x3, .done
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 31
-    b.gt .unsup
-    mov x4, x0
-    lsl x0, x9, 31
-    orr x0, x0, x26, lsl 30
-    movz x1, 0x3a40, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x4, lsl 16
-    ldr x2, [x25, AO_A]
-    orr x0, x0, x2, lsl 12
-    orr x0, x0, 1 << 11
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 5
-    orr x0, x0, x27
-    b .emit_w
-
-.not_csel:
-    // ==== 12. Loads & Stores ====
-    // Pair: ldp/stp/ldpsw/ldnp/stnp
-    cmp x21, 3
-    b.ne .not_pair
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_MEM
-    b.ne .not_pair
-    mov x0, x20
-    adr x1, .k_ldp
-    bl sys.streq
-    cbnz x0, .pr_ldp
-    mov x0, x20
-    adr x1, .k_stp
-    bl sys.streq
-    cbnz x0, .pr_stp
-    mov x0, x20
-    adr x1, .k_ldpsw
-    bl sys.streq
-    cbnz x0, .pr_sw
-    mov x0, x20
-    adr x1, .k_ldnp
-    bl sys.streq
-    cbnz x0, .pr_ldnp
-    mov x0, x20
-    adr x1, .k_stnp
-    bl sys.streq
-    cbnz x0, .pr_stnp
-    b .not_pair
-.pr_ldp:  mov x26, 1
-    mov x27, 0
-    b .pr_go
-.pr_stp:  mov x26, 0
-    mov x27, 0
-    b .pr_go
-.pr_sw:   mov x26, 1
-    mov x27, 2
-    b .pr_go
-.pr_ldnp: mov x26, 1
-    mov x27, 1
-    b .pr_go
-.pr_stnp: mov x26, 0
-    mov x27, 1
-.pr_go:
-    // Validate Rt and Rt2 are both X or both W (and X for ldpsw)
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .pr_cls_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-    cmp x27, 2                  // ldpsw requires X
-    b.eq .unsup
-.pr_cls_ok:
-    mov x0, x4
-    bl is_r64
-    mov x9, x0                  // r64
-    // opc: sw->1, r64->2, else 0
-    mov x10, 0
-    cmp x27, 2
-    b.eq .pr_opc1
-    lsl x10, x9, 1
-    b .pr_scale
-.pr_opc1:
-    mov x10, 1
-.pr_scale:
-    mov x11, 4
-    mov x12, 8
-    cmp x10, 2
-    csel x11, x12, x11, eq      // scale = 4 or 8
-    mov x12, 0                  // off = 0
-    ldr x0, [x24, AO_E]
-    cbz x0, .pr_got_off
-    stp x10, x11, [sp, -16]!
-    bl expr.eval
-    ldp x10, x11, [sp], 16
-    cbz x3, .done
-    mov x12, x0
-.pr_got_off:
-    // Check alignment: off % scale == 0
-    sub x4, x11, 1
-    tst x12, x4
-    b.ne .unsup
-    sdiv x13, x12, x11
-    // Check signed 7-bit range: -64 .. 63
-    cmn x13, 64
-    b.lt .unsup
-    cmp x13, 63
-    b.gt .unsup
-    and x13, x13, 0x7f          // imm7
-    ldr x14, [x24, AO_A]        // mem_mode
-    cmp x14, AMEM_REG
-    b.eq .unsup
-    mov x15, 2                  // signed offset
-    cmp x27, 1
-    b.eq .pr_nt
-    cmp x14, AMEM_POST
-    b.eq .pr_post
-    cmp x14, AMEM_PRE
-    b.eq .pr_pre
-    b .pr_chk_unpred
-.pr_nt:
-    cbnz x14, .unsup            // ldnp/stnp allow offset mode only
-    mov x15, 0
-    b .pr_chk_unpred
-.pr_post: mov x15, 1
-    b .pr_chk_unpred
-.pr_pre:  mov x15, 3
-.pr_chk_unpred:
-    // Constrained unpredictable checks:
-    // 1. Load pair (ldp/ldpsw/ldnp): Rt == Rt2
-    ldr x4, [x22, AO_B]         // Rt
-    ldr x5, [x23, AO_B]         // Rt2
-    ldr x6, [x24, AO_B]         // Rn
-    cbz x26, .pr_chk_wb
-    cmp x4, x5
-    b.eq .unsup
-.pr_chk_wb:
-    // 2. Writeback (pre/post): (Rt == Rn || Rt2 == Rn) && Rn != 31
-    cmp x15, 1
-    b.eq .pr_wb_reg
-    cmp x15, 3
-    b.ne .pr_em
-.pr_wb_reg:
-    cmp x6, 31
-    b.eq .pr_em
-    cmp x4, x6
-    b.eq .unsup
-    cmp x5, x6
-    b.eq .unsup
-.pr_em:
-    lsl x0, x10, 30
-    movz x1, 0x2800, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x15, lsl 23
-    orr x0, x0, x26, lsl 22
-    orr x0, x0, x13, lsl 15
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 10
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_pair:
-    // LSE CASP (5 ops: Rs, Rs+1, Rt, Rt+1, [Rn])
-    cmp x21, 5
-    b.ne .not_casp
-    mov x0, x19
-    mov x1, 4
-    bl op_ptr
-    mov x15, x0                 // mem op4
-    ldr x4, [x15, AO_KIND]
-    cmp x4, AOP_MEM
-    b.ne .unsup
-    ldr x4, [x15, AO_A]
-    cbnz x4, .unsup
-    ldr x4, [x15, AO_E]
-    cbnz x4, .unsup
-    mov x0, x20
-    str x15, [sp, -16]!
-    bl parse_lse_mnem
-    ldr x15, [sp], 16
-    cmp x0, 2                   // kind==2 (casp)
-    b.ne .unsup
-    // x2=L(acq), x3=o0(rel)
-    mov x26, x2
-    mov x27, x3
-    // Validate 4 regs: all X or all W; Rs even & Rs2==Rs+1; Rt even & Rt2==Rt+1
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x25, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    ldr x5, [x25, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .casp_cls_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.casp_cls_ok:
-    ldr x6, [x22, AO_B]         // Rs
-    ldr x7, [x23, AO_B]         // Rs+1
-    tst x6, 1
-    b.ne .unsup
-    add x8, x6, 1
-    cmp x7, x8
-    b.ne .unsup
-    ldr x8, [x24, AO_B]         // Rt
-    ldr x9, [x25, AO_B]         // Rt+1
-    tst x8, 1
-    b.ne .unsup
-    add x10, x8, 1
-    cmp x9, x10
-    b.ne .unsup
-    mov x0, x4
-    stp x6, x8, [sp, -32]!
-    str x15, [sp, 16]
-    bl is_r64
-    mov x9, x0                  // sz = 0(W) or 1(X)
-    ldr x15, [sp, 16]
-    ldp x6, x8, [sp], 32
-    lsl x0, x9, 30
-    movz x1, 0x7c00
-    movk x1, 0x0820, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x26, lsl 22
-    orr x0, x0, x6, lsl 16
-    orr x0, x0, x27, lsl 15
-    ldr x2, [x15, AO_B]
-    orr x0, x0, x2, lsl 5
-    orr x0, x0, x8
-    b .emit_w
-
-.not_casp:
-    // Exclusive store pair: stxp / stlxp Ws, Rt, Rt2, [Rn] (4 ops)
-    cmp x21, 4
-    b.ne .not_stxp
-    ldr x4, [x25, AO_KIND]
-    cmp x4, AOP_MEM
-    b.ne .not_stxp
-    mov x0, x20
-    adr x1, .k_stxp
-    bl sys.streq
-    cbnz x0, .ex_stxp
-    mov x0, x20
-    adr x1, .k_stlxp
-    bl sys.streq
-    cbnz x0, .ex_stlxp
-    b .not_stxp
-.ex_stxp:  mov x26, 0
-    b .stxp_go
-.ex_stlxp: mov x26, 1
-.stxp_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup                 // status reg must be W
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    ldr x5, [x24, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .stxp_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.stxp_ok:
-    ldr x6, [x25, AO_A]
-    cbnz x6, .unsup             // must be [Rn] or [Rn, #0] (no pre/post/reg)
-    ldr x0, [x25, AO_E]
-    cbz x0, .stxp_off_ok
-    str x4, [sp, -16]!
-    bl expr.eval
-    ldr x4, [sp], 16
-    cbz x3, .done
-    orr x0, x0, x1
-    cbnz x0, .unsup
-.stxp_off_ok:
-    // Unpredictable checks: Ws==Rt || Ws==Rt2 || (Ws==Rn && Rn!=31)
-    ldr x6, [x22, AO_B]         // Ws
-    ldr x7, [x23, AO_B]         // Rt
-    ldr x8, [x24, AO_B]         // Rt2
-    ldr x10, [x25, AO_B]        // Rn
-    cmp x6, 31
-    b.eq .stxp_enc
-    cmp x6, x7
-    b.eq .unsup
-    cmp x6, x8
-    b.eq .unsup
-    cmp x6, x10
-    b.eq .unsup
-.stxp_enc:
-    mov x0, x4
-    bl is_r64
-    add x9, x0, 2               // sz = 2 or 3
-    lsl x0, x9, 30
-    movz x1, 0x0820, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x26, lsl 15
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 10
-    ldr x2, [x25, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_stxp:
-    // Exclusive load pair: ldxp / ldaxp Rt, Rt2, [Rn] (3 ops)
-    // Exclusive store: stxr/stlxr/stxrb/stxrh/stlxrb/stlxrh (3 ops)
-    cmp x21, 3
-    b.ne .not_stxr
-    ldr x4, [x24, AO_KIND]
-    cmp x4, AOP_MEM
-    b.ne .not_stxr
-    mov x0, x20
-    adr x1, .k_ldxp
-    bl sys.streq
-    cbnz x0, .ex_ldxp
-    mov x0, x20
-    adr x1, .k_ldaxp
-    bl sys.streq
-    cbnz x0, .ex_ldaxp
-    mov x0, x20
-    adr x1, .k_stxr
-    bl sys.streq
-    cbnz x0, .ex_stxr
-    mov x0, x20
-    adr x1, .k_stlxr
-    bl sys.streq
-    cbnz x0, .ex_stlxr
-    mov x0, x20
-    adr x1, .k_stxrb
-    bl sys.streq
-    cbnz x0, .ex_stxrb
-    mov x0, x20
-    adr x1, .k_stxrh
-    bl sys.streq
-    cbnz x0, .ex_stxrh
-    mov x0, x20
-    adr x1, .k_stlxrb
-    bl sys.streq
-    cbnz x0, .ex_stlxrb
-    mov x0, x20
-    adr x1, .k_stlxrh
-    bl sys.streq
-    cbnz x0, .ex_stlxrh
-    // LSE 3-op: cas* / ld<op>* / swp* Rs, Rt, [Rn]
-    mov x0, x20
-    bl parse_lse_mnem
-    cbz x0, .not_stxr
-    cmp x0, 1
-    b.eq .lse3_go
-    cmp x0, 3
-    b.eq .lse3_go
-    cmp x0, 5
-    b.ne .not_stxr
-.lse3_go:
-    // x0=kind(1=cas,3=ldop,5=swp), x1=opc, x2=A, x3=R, x4=fixed_sz(0,1,9)
-    mov x9, x0
-    mov x10, x1
-    mov x26, x2
-    mov x27, x3
-    mov x11, x4
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x24, AO_A]
-    cbnz x4, .unsup
-    ldr x4, [x24, AO_E]
-    cbnz x4, .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x11, 9
-    b.ne .lse3_bh
-    cmp x4, RCLS_X
-    b.eq .lse3_szx
-    cmp x4, RCLS_W
-    b.ne .unsup
-    mov x11, 2
-    b .lse3_enc
-.lse3_szx:
-    mov x11, 3
-    b .lse3_enc
-.lse3_bh:
-    cmp x4, RCLS_W
-    b.ne .unsup
-.lse3_enc:
-    cmp x9, 1
-    b.eq .lse3_cas
-    // ld<op> (kind==3) or swp (kind==5)
-    lsl x0, x11, 30
-    movz x1, 0x3820, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x26, lsl 23
-    orr x0, x0, x27, lsl 22
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 16
-    cmp x9, 5
-    b.eq .lse3_swp
-    orr x0, x0, x10, lsl 12
-    b .lse3_tail
-.lse3_swp:
-    orr x0, x0, 1 << 15
-.lse3_tail:
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.lse3_cas:
-    lsl x0, x11, 30
-    movz x1, 0x7c00
-    movk x1, 0x08a0, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x26, lsl 22
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x27, lsl 15
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.ex_ldxp:  mov x26, 0
-    b .ldxp_go
-.ex_ldaxp: mov x26, 1
-.ldxp_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    ldr x5, [x23, AO_A]
-    cmp x4, x5
-    b.ne .unsup
-    cmp x4, RCLS_X
-    b.eq .ldxp_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.ldxp_ok:
-    ldr x6, [x24, AO_A]
-    cbnz x6, .unsup
-    ldr x0, [x24, AO_E]
-    cbz x0, .ldxp_off_ok
-    str x4, [sp, -16]!
-    bl expr.eval
-    ldr x4, [sp], 16
-    cbz x3, .done
-    orr x0, x0, x1
-    cbnz x0, .unsup
-.ldxp_off_ok:
-    // Unpredictable: Rt == Rt2
-    ldr x6, [x22, AO_B]
-    ldr x7, [x23, AO_B]
-    cmp x6, x7
-    b.eq .unsup
-    mov x0, x4
-    bl is_r64
-    add x9, x0, 2               // sz = 2 or 3
-    lsl x0, x9, 30
-    movz x1, 0x087f, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x26, lsl 15
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 10
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.ex_stxr:   mov x26, 0
-    mov x9, 9
-    b .stxr_go
-.ex_stlxr:  mov x26, 1
-    mov x9, 9
-    b .stxr_go
-.ex_stxrb:  mov x26, 0
-    mov x9, 0
-    b .stxr_go
-.ex_stxrh:  mov x26, 0
-    mov x9, 1
-    b .stxr_go
-.ex_stlxrb: mov x26, 1
-    mov x9, 0
-    b .stxr_go
-.ex_stlxrh: mov x26, 1
-    mov x9, 1
-.stxr_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup                 // status reg must be W
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x6, [x24, AO_A]
-    cbnz x6, .unsup
-    ldr x0, [x24, AO_E]
-    cbz x0, .stxr_off_ok
-    str x9, [sp, -16]!
-    bl expr.eval
-    ldr x9, [sp], 16
-    cbz x3, .done
-    orr x0, x0, x1
-    cbnz x0, .unsup
-.stxr_off_ok:
-    // Unpredictable checks: Ws==Rt || (Ws==Rn && Rn!=31)
-    ldr x6, [x22, AO_B]
-    ldr x7, [x23, AO_B]
-    ldr x8, [x24, AO_B]
-    cmp x6, 31
-    b.eq .stxr_sz
-    cmp x6, x7
-    b.eq .unsup
-    cmp x6, x8
-    b.eq .unsup
-.stxr_sz:
-    cmp x9, 9
-    b.ne .stxr_bh
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_X
-    b.eq .stxr_sz_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.stxr_sz_ok:
-    mov x0, x4
-    bl is_r64
-    add x9, x0, 2               // sz = 2 or 3
-    b .stxr_em
-.stxr_bh:
-    ldr x4, [x23, AO_A]
-    cmp x4, RCLS_W
-    b.ne .unsup                 // byte/half store value must be W
-.stxr_em:
-    lsl x0, x9, 30
-    movz x1, 0x0800, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x26, lsl 15
-    orr x0, x0, 31 << 10
-    ldr x2, [x24, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.not_stxr:
-    // PRFM / PRFUM (2 ops)
-    cmp x21, 2
-    b.ne .unsup
-    mov x26, 0                  // 0=prfm, 1=prfum
-    mov x0, x20
-    adr x1, .k_prfm
-    bl sys.streq
-    cbnz x0, .prfm_parse_op0
-    mov x0, x20
-    adr x1, .k_prfum
-    bl sys.streq
-    cbz x0, .not_prfm
-    mov x26, 1
-.prfm_parse_op0:
-    // Parse prfop into x15 (0..31)
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_BARRIER
-    b.eq .prfm_named
-    cmp x4, AOP_IMM
-    b.ne .unsup
-    ldr x0, [x22, AO_E]
-    bl expr.eval
-    cbz x3, .done
-    cmp x0, 0
-    b.lt .unsup
-    cmp x0, 31
-    b.gt .unsup
-    mov x15, x0
-    b .prfm_op2
-.prfm_named:
-    ldr x0, [x22, AO_B]
-    bl parse_prfop
-    cmp x0, 0
-    b.lt .unsup
-    mov x15, x0
-.prfm_op2:
-    cbnz x26, .prfum_go
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.eq .prfm_lit
-    cmp x4, AOP_MEM
-    b.ne .unsup
-    ldr x13, [x23, AO_A]        // mem_mode
-    ldr x14, [x23, AO_B]        // rn
-    mov x10, 3                  // size = 3
-    mov x11, 2                  // opc = 2
-    cmp x13, AMEM_REG
-    b.eq .ls_reg
-    cbnz x13, .unsup            // pre/post not valid on prfm
-    mov x16, 0
-    ldr x0, [x23, AO_E]
-    cbz x0, .prfm_uoff_em
-    stp x14, x15, [sp, -16]!
-    bl expr.eval
-    ldp x14, x15, [sp], 16
-    cbz x3, .done
-    mov x16, x0
-    cmp x16, 0
-    b.lt .prfm_auto_ur
-    tst x16, 7
-    b.ne .prfm_auto_ur
-    lsr x16, x16, 3
-    cmp x16, 4095
-    b.hi .unsup
-.prfm_uoff_em:
-    movz x0, 0xf980, lsl 16
-    orr x0, x0, x16, lsl 10
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x15
-    b .emit_w
-.prfm_auto_ur:
-    cmn x16, 256
-    b.lt .unsup
-    cmp x16, 255
-    b.gt .unsup
-    b .prfum_em
-.prfum_go:
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_MEM
-    b.ne .unsup
-    ldr x13, [x23, AO_A]
-    cbnz x13, .unsup            // prfum allows AMEM_OFF only
-    ldr x14, [x23, AO_B]
-    mov x16, 0
-    ldr x0, [x23, AO_E]
-    cbz x0, .prfum_em
-    stp x14, x15, [sp, -16]!
-    bl expr.eval
-    ldp x14, x15, [sp], 16
-    cbz x3, .done
-    mov x16, x0
-    cmn x16, 256
-    b.lt .unsup
-    cmp x16, 255
-    b.gt .unsup
-.prfum_em:
-    and x16, x16, 0x1ff
-    movz x0, 0xf880, lsl 16
-    orr x0, x0, x16, lsl 12
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x15
-    b .emit_w
-.prfm_lit:
-    str x15, [sp, -16]!
-    ldr x0, [x23, AO_E]
-    mov x1, 19
-    ldr x2, [x19, AI_FILE]
-    ldr x3, [x23, AO_LINE]
-    mov x4, elf64_obj.R_AARCH64_LD_PREL_LO19
-    bl enc_branch_rel
-    ldr x15, [sp], 16
-    cbz x1, .done
-    and x0, x0, 0x7ffff
-    movz x1, 0xd800, lsl 16
-    orr x1, x1, x0, lsl 5
-    orr x0, x1, x15
-    b .emit_w
-
-.not_prfm:
-    // Load literal: ldr/ldrsw reg, label (2 ops, o1=IMM)
-    ldr x4, [x23, AO_KIND]
-    cmp x4, AOP_IMM
-    b.ne .chk_ls_mem
-    mov x0, x20
-    adr x1, .k_ldr
-    bl sys.streq
-    cbnz x0, .lit_ldr
-    mov x0, x20
-    adr x1, .k_ldrsw
-    bl sys.streq
-    cbnz x0, .lit_sw
-    b .unsup
-.lit_ldr:
-    ldr x0, [x22, AO_A]
-    bl is_zr_gp
-    cbz x0, .unsup
-    ldr x0, [x22, AO_A]
-    bl is_r64
-    mov x26, x0
-    b .lit_go
-.lit_sw:
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    mov x26, 2
-.lit_go:
-    ldr x0, [x23, AO_E]
-    mov x1, 19
-    ldr x2, [x19, AI_FILE]
-    ldr x3, [x23, AO_LINE]
-    mov x4, elf64_obj.R_AARCH64_LD_PREL_LO19
-    bl enc_branch_rel
-    cbz x1, .done
-    and x0, x0, 0x7ffff
-    lsl x1, x26, 30
-    movz x2, 0x1800, lsl 16
-    orr x1, x1, x2
-    orr x1, x1, x0, lsl 5
-    ldr x3, [x22, AO_B]
-    orr x0, x1, x3
-    b .emit_w
-
-.chk_ls_mem:
-    cmp x4, AOP_MEM
-    b.ne .unsup
-    // Exclusive / acquire / release (2 ops: word/dword + byte/half)
-    mov x0, x20
-    adr x1, .k_ldxr
-    bl sys.streq
-    cbnz x0, .ex_ldxr
-    mov x0, x20
-    adr x1, .k_ldaxr
-    bl sys.streq
-    cbnz x0, .ex_ldaxr
-    mov x0, x20
-    adr x1, .k_ldar
-    bl sys.streq
-    cbnz x0, .ex_ldar
-    mov x0, x20
-    adr x1, .k_stlr
-    bl sys.streq
-    cbnz x0, .ex_stlr
-    mov x0, x20
-    adr x1, .k_ldxrb
-    bl sys.streq
-    cbnz x0, .ex_ldxrb
-    mov x0, x20
-    adr x1, .k_ldxrh
-    bl sys.streq
-    cbnz x0, .ex_ldxrh
-    mov x0, x20
-    adr x1, .k_ldaxrb
-    bl sys.streq
-    cbnz x0, .ex_ldaxrb
-    mov x0, x20
-    adr x1, .k_ldaxrh
-    bl sys.streq
-    cbnz x0, .ex_ldaxrh
-    mov x0, x20
-    adr x1, .k_ldarb
-    bl sys.streq
-    cbnz x0, .ex_ldarb
-    mov x0, x20
-    adr x1, .k_ldarh
-    bl sys.streq
-    cbnz x0, .ex_ldarh
-    mov x0, x20
-    adr x1, .k_stlrb
-    bl sys.streq
-    cbnz x0, .ex_stlrb
-    mov x0, x20
-    adr x1, .k_stlrh
-    bl sys.streq
-    cbnz x0, .ex_stlrh
-    // LDAPR / LDAPRB / LDAPRH (FEAT_LRCPC)
-    mov x0, x20
-    adr x1, .k_ldapr
-    bl sys.streq
-    cbnz x0, .do_ldapr
-    mov x0, x20
-    adr x1, .k_ldaprb
-    bl sys.streq
-    cbnz x0, .do_ldaprb
-    mov x0, x20
-    adr x1, .k_ldaprh
-    bl sys.streq
-    cbnz x0, .do_ldaprh
-    // LDRAA / LDRAB (FEAT_PAuth)
-    mov x0, x20
-    adr x1, .k_ldraa
-    bl sys.streq
-    cbnz x0, .do_ldraa
-    mov x0, x20
-    adr x1, .k_ldrab
-    bl sys.streq
-    cbnz x0, .do_ldrab
-    // LSE 2-op: st<op>[l][b|h] Rs, [Rn]
-    mov x0, x20
-    bl parse_lse_mnem
-    cmp x0, 4
-    b.eq .lse2_stop
-    b .chk_single_ls
-.do_ldapr:  mov x10, 9
-    b .ldapr_go
-.do_ldaprb: mov x10, 0
-    b .ldapr_go
-.do_ldaprh: mov x10, 1
-.ldapr_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cbnz x4, .unsup
-    ldr x0, [x23, AO_E]
-    cbz x0, .ldapr_off_ok
-    str x10, [sp, -16]!
-    bl expr.eval
-    ldr x10, [sp], 16
-    cbz x3, .done
-    orr x0, x0, x1
-    cbnz x0, .unsup
-.ldapr_off_ok:
-    ldr x4, [x22, AO_A]
-    cmp x10, 9
-    b.ne .ldapr_bh
-    cmp x4, RCLS_X
-    b.eq .ldapr_szx
-    cmp x4, RCLS_W
-    b.ne .unsup
-    mov x10, 2
-    b .ldapr_em
-.ldapr_szx:
-    mov x10, 3
-    b .ldapr_em
-.ldapr_bh:
-    cmp x4, RCLS_W
-    b.ne .unsup
-.ldapr_em:
-    lsl x0, x10, 30
-    movz x1, 0xc000
-    movk x1, 0x38bf, lsl 16
-    orr x0, x0, x1
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-.do_ldraa: mov x26, 0
-    b .ldra_go
-.do_ldrab: mov x26, 1
-.ldra_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.ne .unsup
-    ldr x13, [x23, AO_A]        // mem_mode: AMEM_OFF(0) or AMEM_PRE(1)
-    cmp x13, AMEM_PRE
-    b.hi .unsup
-    mov x16, 0
-    ldr x0, [x23, AO_E]
-    cbz x0, .ldra_got_off
-    str x13, [sp, -16]!
-    bl expr.eval
-    ldr x13, [sp], 16
-    cbz x3, .done
-    mov x16, x0
-.ldra_got_off:
-    tst x16, 7
-    b.ne .unsup                 // must be 8-byte aligned
-    asr x16, x16, 3             // simm10: -512..511
-    cmn x16, 512
-    b.lt .unsup
-    cmp x16, 511
-    b.gt .unsup
-    // Unpredictable check: writeback (AMEM_PRE) with Rt == Rn && Rn != 31
-    ldr x14, [x23, AO_B]
-    ldr x15, [x22, AO_B]
-    cbz x13, .ldra_em
-    cmp x14, 31
-    b.eq .ldra_em
-    cmp x15, x14
-    b.eq .unsup
-.ldra_em:
-    // 0xf8200400 | (M<<23) | (S<<22) | (imm9<<12) | (W<<11) | (Rn<<5) | Rt
-    movz x0, 0x0400
-    movk x0, 0xf820, lsl 16
-    orr x0, x0, x26, lsl 23
-    lsr x4, x16, 9
-    and x4, x4, 1               // S bit
-    orr x0, x0, x4, lsl 22
-    and x5, x16, 0x1ff          // imm9
-    orr x0, x0, x5, lsl 12
-    orr x0, x0, x13, lsl 11     // W bit (AMEM_PRE == 1)
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x15
-    b .emit_w
-.lse2_stop:
-    // x1=opc, x3=R, x4=fixed_sz(0,1,9)
-    mov x10, x1
-    mov x27, x3
-    mov x11, x4
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cbnz x4, .unsup
-    ldr x4, [x23, AO_E]
-    cbnz x4, .unsup
-    ldr x4, [x22, AO_A]
-    cmp x11, 9
-    b.ne .lse2_bh
-    cmp x4, RCLS_X
-    b.eq .lse2_szx
-    cmp x4, RCLS_W
-    b.ne .unsup
-    mov x11, 2
-    b .lse2_em
-.lse2_szx:
-    mov x11, 3
-    b .lse2_em
-.lse2_bh:
-    cmp x4, RCLS_W
-    b.ne .unsup
-.lse2_em:
-    lsl x0, x11, 30
-    movz x1, 0x3820, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x27, lsl 22
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x10, lsl 12
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    orr x0, x0, 31              // Rt = xzr/wzr
-    b .emit_w
-.ex_ldxr:   mov x26, 0
-    mov x27, 1
-    mov x9, 0
-    mov x10, 9
-    b .ex2_go
-.ex_ldaxr:  mov x26, 0
-    mov x27, 1
-    mov x9, 1
-    mov x10, 9
-    b .ex2_go
-.ex_ldar:   mov x26, 1
-    mov x27, 1
-    mov x9, 1
-    mov x10, 9
-    b .ex2_go
-.ex_stlr:   mov x26, 1
-    mov x27, 0
-    mov x9, 1
-    mov x10, 9
-    b .ex2_go
-.ex_ldxrb:  mov x26, 0
-    mov x27, 1
-    mov x9, 0
-    mov x10, 0
-    b .ex2_go
-.ex_ldxrh:  mov x26, 0
-    mov x27, 1
-    mov x9, 0
-    mov x10, 1
-    b .ex2_go
-.ex_ldaxrb: mov x26, 0
-    mov x27, 1
-    mov x9, 1
-    mov x10, 0
-    b .ex2_go
-.ex_ldaxrh: mov x26, 0
-    mov x27, 1
-    mov x9, 1
-    mov x10, 1
-    b .ex2_go
-.ex_ldarb:  mov x26, 1
-    mov x27, 1
-    mov x9, 1
-    mov x10, 0
-    b .ex2_go
-.ex_ldarh:  mov x26, 1
-    mov x27, 1
-    mov x9, 1
-    mov x10, 1
-    b .ex2_go
-.ex_stlrb:  mov x26, 1
-    mov x27, 0
-    mov x9, 1
-    mov x10, 0
-    b .ex2_go
-.ex_stlrh:  mov x26, 1
-    mov x27, 0
-    mov x9, 1
-    mov x10, 1
-.ex2_go:
-    ldr x4, [x22, AO_KIND]
-    cmp x4, AOP_REG
-    b.ne .unsup
-    ldr x4, [x23, AO_A]
-    cbnz x4, .unsup
-    ldr x0, [x23, AO_E]
-    cbz x0, .ex2_off_ok
-    stp x9, x10, [sp, -16]!
-    bl expr.eval
-    ldp x9, x10, [sp], 16
-    cbz x3, .done
-    orr x0, x0, x1
-    cbnz x0, .unsup
-.ex2_off_ok:
-    cmp x10, 9
-    b.ne .ex2_bh
-    ldr x0, [x22, AO_A]
-    cmp x0, RCLS_X
-    b.eq .ex2_sz_ok
-    cmp x0, RCLS_W
-    b.ne .unsup
-.ex2_sz_ok:
-    str x9, [sp, -16]!
-    bl is_r64
-    ldr x9, [sp], 16
-    add x10, x0, 2
-    b .ex2_em
-.ex2_bh:
-    ldr x0, [x22, AO_A]
-    cmp x0, RCLS_W
-    b.ne .unsup
-.ex2_em:
-    lsl x0, x10, 30
-    movz x1, 0x0800, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x26, lsl 23
-    orr x0, x0, x27, lsl 22
-    orr x0, x0, 31 << 16
-    orr x0, x0, x9, lsl 15
-    orr x0, x0, 31 << 10
-    ldr x2, [x23, AO_B]
-    orr x0, x0, x2, lsl 5
-    ldr x2, [x22, AO_B]
-    orr x0, x0, x2
-    b .emit_w
-
-.chk_single_ls:
-    adr x26, .ls_tbl
-.lsloop:
-    ldr x1, [x26]
-    cbz x1, .unsup
-    mov x0, x20
-    bl sys.streq
-    cbnz x0, .lsfound
-    add x26, x26, 24
-    b .lsloop
-.lsfound:
-    // [x26+8]=size (9=from Rt), [x26+16]=opc|(unscaled<<8) (opc=9 signed from Rt)
-    ldr x4, [x22, AO_A]
-    cmp x4, RCLS_X
-    b.eq .ls_rt_cls_ok
-    cmp x4, RCLS_W
-    b.ne .unsup
-.ls_rt_cls_ok:
-    mov x0, x4
-    bl is_r64
-    mov x9, x0                  // r64
-    ldr x10, [x26, 8]           // sz
-    ldr x11, [x26, 16]
-    lsr x12, x11, 8             // unscaled_only
-    and x11, x11, 255           // opc
-    cmp x10, 9
-    b.eq .ls_sz_from_rt
-    // Fixed size (0=byte, 1=half, 2=ldrsw):
-    // opc==9 (ldrsb/ldrsh): both W and X legal.
-    // opc==2 (ldrsw/ldursw): X only!
-    // opc==0 or 1 (strb/ldrb/strh/ldrh): W only!
-    cmp x11, 9
-    b.eq .ls_opc_signed
-    cmp x11, 2
-    b.eq .ls_chk_sw
-    cbnz x9, .unsup             // ldrb/strb/ldrh/strh require W
-    b .ls_got_opc
-.ls_chk_sw:
-    cbz x9, .unsup              // ldrsw/ldursw require X
-    b .ls_got_opc
-.ls_sz_from_rt:
-    add x10, x9, 2
-    b .ls_got_opc
-.ls_opc_signed:
-    mov x11, 3
-    sub x11, x11, x9            // r64 ? 2 : 3
-.ls_got_opc:
-    ldr x13, [x23, AO_A]        // mem_mode
-    ldr x14, [x23, AO_B]        // rn
-    ldr x15, [x22, AO_B]        // rt
-    cbz x12, .ls_mode_ok
-    cbnz x13, .unsup            // ldur*/stur* and ldtr*/sttr* allow AMEM_OFF only
-.ls_mode_ok:
-    cmp x13, AMEM_REG
-    b.eq .ls_reg
-
-    mov x16, 0                  // off
-    ldr x0, [x23, AO_E]
-    cbz x0, .ls_got_off
-    stp x10, x11, [sp, -48]!
-    stp x12, x13, [sp, 16]
-    stp x14, x15, [sp, 32]
-    bl expr.eval
-    ldp x14, x15, [sp, 32]
-    ldp x12, x13, [sp, 16]
-    ldp x10, x11, [sp], 48
-    cbz x3, .done
-    mov x16, x0
-    // Check explicit lo12(sym) / got_lo12(sym) on scalar ldr/str unsigned offset
-    ldr x4, [x28, kyogre.ST_EV_ROP]
-    cbz x4, .ls_chk_bare_rel
-    ldr x5, [x28, kyogre.ST_OUT_FMT]
-    cmp x5, kyogre.FMT_ELF64_OBJ
-    b.ne .unsup
-    cbnz x13, .unsup            // must be AMEM_OFF (0)
-    cbnz x12, .unsup            // must not be unscaled_only
-    ldr x2, [x28, kyogre.ST_EV_RSYM]
-    cmp x2, 0
-    b.lt .unsup
-    cmp x4, kyogre.RELOC_OP_LO12
-    b.eq .ls_rel_lo12
-    cmp x4, kyogre.RELOC_OP_GOT_LO12
-    b.ne .unsup
-    cmp x10, 3
-    b.ne .unsup
-    cmp x11, 1
-    b.ne .unsup
-    mov x1, elf64_obj.R_AARCH64_LD64_GOT_LO12_NC
-    b .ls_rel_em
-.ls_rel_lo12:
-    mov x1, elf64_obj.R_AARCH64_LDST8_ABS_LO12_NC
-    cbz x10, .ls_rel_em
-    mov x1, elf64_obj.R_AARCH64_LDST16_ABS_LO12_NC
-    cmp x10, 1
-    b.eq .ls_rel_em
-    mov x1, elf64_obj.R_AARCH64_LDST32_ABS_LO12_NC
-    cmp x10, 2
-    b.eq .ls_rel_em
-    mov x1, elf64_obj.R_AARCH64_LDST64_ABS_LO12_NC
-.ls_rel_em:
-    stp x10, x11, [sp, -32]!
-    stp x14, x15, [sp, 16]
-    ldr x0, [x28, kyogre.ST_CUR_STMT_OFF]
-    ldr x3, [x28, kyogre.ST_EV_RADD]
-    bl core.emit_obj_reloc
-    ldp x14, x15, [sp, 16]
-    ldp x10, x11, [sp], 32
-    mov x8, 0
-    lsl x0, x10, 30
-    movz x1, 0x3900, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x11, lsl 22
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x15
-    b .emit_w
-.ls_chk_bare_rel:
-    ldr x4, [x28, kyogre.ST_EV_RSYM]
-    cmp x4, 0
-    b.ge .unsup
-.ls_got_off:
-    cmp x13, AMEM_PRE
-    b.eq .ls_prepost
-    cmp x13, AMEM_POST
-    b.eq .ls_prepost
-    // Offset mode: try unsigned scaled if !unscaled_only
-    cbnz x12, .ls_unsc
-    cmp x16, 0
-    b.lt .ls_unsc
-    mov x17, 1
-    lsl x17, x17, x10           // scale
-    sub x8, x17, 1
-    tst x16, x8
-    b.ne .ls_unsc
-    lsr x8, x16, x10            // imm12
-    cmp x8, 4095
-    b.hi .unsup
-    lsl x0, x10, 30
-    movz x1, 0x3900, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x11, lsl 22
-    orr x0, x0, x8, lsl 10
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x15
-    b .emit_w
-.ls_unsc:
-    mov x17, 0                  // mode = 0 (unscaled)
-    cmp x12, 2
-    b.ne .ls_9bit
-    mov x17, 2                  // mode = 2 (unprivileged ldtr*/sttr*)
-    b .ls_9bit
-.ls_prepost:
-    // Constrained unpredictable: writeback with Rt == Rn (when Rn != 31)
-    cmp x14, 31
-    b.eq .ls_pp_ok
-    cmp x15, x14
-    b.eq .unsup
-.ls_pp_ok:
-    mov x17, 1
-    mov x8, 3
-    cmp x13, AMEM_PRE
-    csel x17, x8, x17, eq
-.ls_9bit:
-    cmn x16, 256
-    b.lt .unsup
-    cmp x16, 255
-    b.gt .unsup
-    and x16, x16, 0x1ff
-    lsl x0, x10, 30
-    movz x1, 0x3800, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x11, lsl 22
-    orr x0, x0, x16, lsl 12
-    orr x0, x0, x17, lsl 10
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x15
-    b .emit_w
-
-.ls_reg:
-    ldr x0, [x23, AO_C]         // idx cls
-    stp x10, x11, [sp, -32]!
-    stp x14, x15, [sp, 16]
-    bl is_r64
-    mov x16, x0                 // idx64
-    ldp x14, x15, [sp, 16]
-    ldp x10, x11, [sp], 32
-    add x17, x16, 2             // opt = idx64 ? 3 : 2
-    mov x8, 0                   // S = 0
-    ldr x0, [x23, AO_F]         // mem_mod_kind
-    cbnz x0, .ls_reg_hasmod
-    cbz x16, .unsup             // [Xn, Wm] without extend is invalid
-    b .ls_reg_em
-.ls_reg_hasmod:
-    cmp x0, AMOD_LSL
-    b.eq .ls_rm_lsl
-    stp x10, x11, [sp, -32]!
-    stp x14, x15, [sp, 16]
-    bl mod_to_ext
-    mov x17, x0
-    ldp x14, x15, [sp, 16]
-    ldp x10, x11, [sp], 32
-    cmp x17, 0
-    b.lt .unsup
-    // Validate extend option: only uxtw(2)/sxtw(6) with W idx, or sxtx(7) with X idx
-    cmp x17, 2
-    b.eq .ls_ext_w
-    cmp x17, 6
-    b.eq .ls_ext_w
-    cmp x17, 7
-    b.ne .unsup
-    cbz x16, .unsup             // sxtx requires X index
-    b .ls_rm_amt
-.ls_ext_w:
-    cbnz x16, .unsup            // uxtw/sxtw require W index
-    b .ls_rm_amt
-.ls_rm_lsl:
-    cbz x16, .unsup             // lsl requires X index
-    ldr x0, [x23, AO_G]
-    cbz x0, .unsup              // lsl requires explicit shift amount
-.ls_rm_amt:
-    ldr x0, [x23, AO_G]
-    cbz x0, .ls_reg_em
-    stp x10, x11, [sp, -48]!
-    stp x14, x15, [sp, 16]
-    str x17, [sp, 32]
-    bl expr.eval
-    ldr x17, [sp, 32]
-    ldp x14, x15, [sp, 16]
-    ldp x10, x11, [sp], 48
-    cbz x3, .done
-    cbz x10, .ls_rm_byte
-    cmp x0, 0
-    b.eq .ls_rm_s0
-    cmp x0, x10
-    b.ne .unsup
-    mov x8, 1
-    b .ls_reg_em
-.ls_rm_s0:
-    mov x8, 0
-    b .ls_reg_em
-.ls_rm_byte:
-    cbnz x0, .unsup
-    mov x8, 1                   // byte reg-offset: explicit #0 encodes S=1
-.ls_reg_em:
-    lsl x0, x10, 30
-    movz x1, 0x3820, lsl 16
-    orr x0, x0, x1
-    orr x0, x0, x11, lsl 22
-    ldr x2, [x23, AO_D]         // rm
-    orr x0, x0, x2, lsl 16
-    orr x0, x0, x17, lsl 13
-    orr x0, x0, x8, lsl 12
-    orr x0, x0, 2 << 10
-    orr x0, x0, x14, lsl 5
-    orr x0, x0, x15
-    b .emit_w
-
-.unsup:
-    ldr x0, [x19, AI_FILE]
-    ldr x1, [x19, AI_LINE]
-    adr x2, .m_unsup
-    bl sys.diag_err
-    b .done
-
-.emit_w:
-    bl sys.out_push_u32
-.done:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
+        .unsup:
+            a0 = mem64[insn + AI_FILE]
+            a1 = mem64[insn + AI_LINE]
+            addr.near @a2, _m_unsup
+            invoke sys.diag_err
+        .done:
+        end
+        ret
+    end
 
 // ---- Tables & String Constants ----
-.k_nop:     byte "nop", 0
-.k_yield:   byte "yield", 0
-.k_wfe:     byte "wfe", 0
-.k_wfi:     byte "wfi", 0
-.k_sev:     byte "sev", 0
-.k_sevl:    byte "sevl", 0
-.k_ret:     byte "ret", 0
-.k_eret:    byte "eret", 0
-.k_isb:     byte "isb", 0
-.k_clrex:   byte "clrex", 0
-.k_ssbb:    byte "ssbb", 0
-.k_pssbb:   byte "pssbb", 0
-.k_dmb:     byte "dmb", 0
-.k_dsb:     byte "dsb", 0
-.k_svc:     byte "svc", 0
-.k_hvc:     byte "hvc", 0
-.k_smc:     byte "smc", 0
-.k_brk:     byte "brk", 0
-.k_hlt:     byte "hlt", 0
-.k_mrs:     byte "mrs", 0
-.k_msr:     byte "msr", 0
-.k_spsel:   byte "spsel", 0
-.k_daifset: byte "daifset", 0
-.k_daifclr: byte "daifclr", 0
-.k_b:       byte "b", 0
-.k_bl:      byte "bl", 0
-.k_br:      byte "br", 0
-.k_blr:     byte "blr", 0
-.k_cbz:     byte "cbz", 0
-.k_cbnz:    byte "cbnz", 0
-.k_tbz:     byte "tbz", 0
-.k_tbnz:    byte "tbnz", 0
-.k_adr:     byte "adr", 0
-.k_adrp:    byte "adrp", 0
-.k_mov:     byte "mov", 0
-.k_movn:    byte "movn", 0
-.k_movz:    byte "movz", 0
-.k_movk:    byte "movk", 0
-.k_mvn:     byte "mvn", 0
-.k_add:     byte "add", 0
-.k_adds:    byte "adds", 0
-.k_sub:     byte "sub", 0
-.k_subs:    byte "subs", 0
-.k_cmp:     byte "cmp", 0
-.k_cmn:     byte "cmn", 0
-.k_neg:     byte "neg", 0
-.k_negs:    byte "negs", 0
-.k_adc:     byte "adc", 0
-.k_adcs:    byte "adcs", 0
-.k_sbc:     byte "sbc", 0
-.k_sbcs:    byte "sbcs", 0
-.k_and:     byte "and", 0
-.k_bic:     byte "bic", 0
-.k_orr:     byte "orr", 0
-.k_orn:     byte "orn", 0
-.k_eor:     byte "eor", 0
-.k_eon:     byte "eon", 0
-.k_ands:    byte "ands", 0
-.k_bics:    byte "bics", 0
-.k_tst:     byte "tst", 0
-.k_lsl:     byte "lsl", 0
-.k_lsr:     byte "lsr", 0
-.k_asr:     byte "asr", 0
-.k_ror:     byte "ror", 0
-.k_udiv:    byte "udiv", 0
-.k_sdiv:    byte "sdiv", 0
-.k_mul:     byte "mul", 0
-.k_mneg:    byte "mneg", 0
-.k_madd:    byte "madd", 0
-.k_msub:    byte "msub", 0
-.k_umulh:   byte "umulh", 0
-.k_smulh:   byte "smulh", 0
-.k_rbit:    byte "rbit", 0
-.k_rev16:   byte "rev16", 0
-.k_rev32:   byte "rev32", 0
-.k_rev:     byte "rev", 0
-.k_clz:     byte "clz", 0
-.k_cls:     byte "cls", 0
-.k_sxtb:    byte "sxtb", 0
-.k_sxth:    byte "sxth", 0
-.k_sxtw:    byte "sxtw", 0
-.k_uxtb:    byte "uxtb", 0
-.k_uxth:    byte "uxth", 0
-.k_sbfm:    byte "sbfm", 0
-.k_bfm:     byte "bfm", 0
-.k_ubfm:    byte "ubfm", 0
-.k_sbfx:    byte "sbfx", 0
-.k_ubfx:    byte "ubfx", 0
-.k_sbfiz:   byte "sbfiz", 0
-.k_ubfiz:   byte "ubfiz", 0
-.k_bfi:     byte "bfi", 0
-.k_bfxil:   byte "bfxil", 0
-.k_csel:    byte "csel", 0
-.k_csinc:   byte "csinc", 0
-.k_csinv:   byte "csinv", 0
-.k_csneg:   byte "csneg", 0
-.k_cset:    byte "cset", 0
-.k_csetm:   byte "csetm", 0
-.k_cinc:    byte "cinc", 0
-.k_cinv:    byte "cinv", 0
-.k_cneg:    byte "cneg", 0
-.k_ccmp:    byte "ccmp", 0
-.k_ccmn:    byte "ccmn", 0
-.k_ldp:     byte "ldp", 0
-.k_stp:     byte "stp", 0
-.k_ldpsw:   byte "ldpsw", 0
-.k_ldnp:    byte "ldnp", 0
-.k_stnp:    byte "stnp", 0
-.k_ldr:     byte "ldr", 0
-.k_str:     byte "str", 0
-.k_ldrb:    byte "ldrb", 0
-.k_strb:    byte "strb", 0
-.k_ldrh:    byte "ldrh", 0
-.k_strh:    byte "strh", 0
-.k_ldrsb:   byte "ldrsb", 0
-.k_ldrsh:   byte "ldrsh", 0
-.k_ldrsw:   byte "ldrsw", 0
-.k_ldur:    byte "ldur", 0
-.k_stur:    byte "stur", 0
-.k_ldurb:   byte "ldurb", 0
-.k_sturb:   byte "sturb", 0
-.k_ldurh:   byte "ldurh", 0
-.k_sturh:   byte "sturh", 0
-.k_ldursb:  byte "ldursb", 0
-.k_ldursh:  byte "ldursh", 0
-.k_ldursw:  byte "ldursw", 0
-.k_ldxr:    byte "ldxr", 0
-.k_stxr:    byte "stxr", 0
-.k_ldaxr:   byte "ldaxr", 0
-.k_stlxr:   byte "stlxr", 0
-.k_ldar:    byte "ldar", 0
-.k_stlr:    byte "stlr", 0
-.k_drps:    byte "drps", 0
-.k_dcps1:   byte "dcps1", 0
-.k_dcps2:   byte "dcps2", 0
-.k_dcps3:   byte "dcps3", 0
-.k_hint:    byte "hint", 0
-.k_udf:     byte "udf", 0
-.k_sys:     byte "sys", 0
-.k_sysl:    byte "sysl", 0
-.k_prfm:    byte "prfm", 0
-.k_prfum:   byte "prfum", 0
-.k_bti:     byte "bti", 0
-.k_psb:     byte "psb", 0
-.k_tsb:     byte "tsb", 0
-.k_csync:   byte "csync", 0
-.k_bti_r:   byte "r", 0
-.k_bti_c:   byte "c", 0
-.k_bti_j:   byte "j", 0
-.k_bti_jc:  byte "jc", 0
-.k_sb:      byte "sb", 0
-.k_csdb:    byte "csdb", 0
-.k_esb:     byte "esb", 0
-.k_dgh:     byte "dgh", 0
-.k_cfinv:   byte "cfinv", 0
-.k_axflag:  byte "axflag", 0
-.k_xaflag:  byte "xaflag", 0
-.k_rmif:    byte "rmif", 0
-.k_setf8:   byte "setf8", 0
-.k_setf16:  byte "setf16", 0
-.k_wfet:    byte "wfet", 0
-.k_wfit:    byte "wfit", 0
-.k_sttrb:   byte "sttrb", 0
-.k_ldtrb:   byte "ldtrb", 0
-.k_ldtrsb:  byte "ldtrsb", 0
-.k_sttrh:   byte "sttrh", 0
-.k_ldtrh:   byte "ldtrh", 0
-.k_ldtrsh:  byte "ldtrsh", 0
-.k_sttr:    byte "sttr", 0
-.k_ldtr:    byte "ldtr", 0
-.k_ldtrsw:  byte "ldtrsw", 0
-.k_ngc:     byte "ngc", 0
-.k_ngcs:    byte "ngcs", 0
-.k_lslv:    byte "lslv", 0
-.k_lsrv:    byte "lsrv", 0
-.k_asrv:    byte "asrv", 0
-.k_rorv:    byte "rorv", 0
-.k_extr:    byte "extr", 0
-.k_smull:   byte "smull", 0
-.k_umull:   byte "umull", 0
-.k_smnegl:  byte "smnegl", 0
-.k_umnegl:  byte "umnegl", 0
-.k_smaddl:  byte "smaddl", 0
-.k_umaddl:  byte "umaddl", 0
-.k_smsubl:  byte "smsubl", 0
-.k_umsubl:  byte "umsubl", 0
-.k_ldxrb:   byte "ldxrb", 0
-.k_ldxrh:   byte "ldxrh", 0
-.k_stxrb:   byte "stxrb", 0
-.k_stxrh:   byte "stxrh", 0
-.k_ldaxrb:  byte "ldaxrb", 0
-.k_ldaxrh:  byte "ldaxrh", 0
-.k_stlxrb:  byte "stlxrb", 0
-.k_stlxrh:  byte "stlxrh", 0
-.k_ldarb:   byte "ldarb", 0
-.k_ldarh:   byte "ldarh", 0
-.k_stlrb:   byte "stlrb", 0
-.k_stlrh:   byte "stlrh", 0
-.k_ldxp:    byte "ldxp", 0
-.k_ldaxp:   byte "ldaxp", 0
-.k_stxp:    byte "stxp", 0
-.k_stlxp:   byte "stlxp", 0
-.k_bfc:     byte "bfc", 0
-.k_pacga:   byte "pacga", 0
-.k_ldapr:   byte "ldapr", 0
-.k_ldaprb:  byte "ldaprb", 0
-.k_ldaprh:  byte "ldaprh", 0
-.k_ldraa:   byte "ldraa", 0
-.k_ldrab:   byte "ldrab", 0
-.k_crc32b:  byte "crc32b", 0
-.k_crc32h:  byte "crc32h", 0
-.k_crc32w:  byte "crc32w", 0
-.k_crc32x:  byte "crc32x", 0
-.k_crc32cb: byte "crc32cb", 0
-.k_crc32ch: byte "crc32ch", 0
-.k_crc32cw: byte "crc32cw", 0
-.k_crc32cx: byte "crc32cx", 0
-.k_xpaclri:   byte "xpaclri", 0
-.k_pacia1716: byte "pacia1716", 0
-.k_pacib1716: byte "pacib1716", 0
-.k_autia1716: byte "autia1716", 0
-.k_autib1716: byte "autib1716", 0
-.k_paciaz:    byte "paciaz", 0
-.k_paciasp:   byte "paciasp", 0
-.k_pacibz:    byte "pacibz", 0
-.k_pacibsp:   byte "pacibsp", 0
-.k_autiaz:    byte "autiaz", 0
-.k_autiasp:   byte "autiasp", 0
-.k_autibz:    byte "autibz", 0
-.k_autibsp:   byte "autibsp", 0
-.k_retaa:     byte "retaa", 0
-.k_retab:     byte "retab", 0
-.k_eretaa:    byte "eretaa", 0
-.k_eretab:    byte "eretab", 0
-.k_braaz:     byte "braaz", 0
-.k_brabz:     byte "brabz", 0
-.k_blraaz:    byte "blraaz", 0
-.k_blrabz:    byte "blrabz", 0
-.k_braa:      byte "braa", 0
-.k_brab:      byte "brab", 0
-.k_blraa:     byte "blraa", 0
-.k_blrab:     byte "blrab", 0
-.k_pacia:     byte "pacia", 0
-.k_pacib:     byte "pacib", 0
-.k_pacda:     byte "pacda", 0
-.k_pacdb:     byte "pacdb", 0
-.k_autia:     byte "autia", 0
-.k_autib:     byte "autib", 0
-.k_autda:     byte "autda", 0
-.k_autdb:     byte "autdb", 0
-.k_paciza:    byte "paciza", 0
-.k_pacizb:    byte "pacizb", 0
-.k_pacdza:    byte "pacdza", 0
-.k_pacdzb:    byte "pacdzb", 0
-.k_autiza:    byte "autiza", 0
-.k_autizb:    byte "autizb", 0
-.k_autdza:    byte "autdza", 0
-.k_autdzb:    byte "autdzb", 0
-.k_xpaci:     byte "xpaci", 0
-.k_xpacd:     byte "xpacd", 0
-.m_unsup:   byte "unknown or unsupported AArch64 instruction/operand form", 0
+_k_nop:     byte "nop", 0
+_k_yield:   byte "yield", 0
+_k_wfe:     byte "wfe", 0
+_k_wfi:     byte "wfi", 0
+_k_sev:     byte "sev", 0
+_k_sevl:    byte "sevl", 0
+_k_ret:     byte "ret", 0
+_k_eret:    byte "eret", 0
+_k_isb:     byte "isb", 0
+_k_clrex:   byte "clrex", 0
+_k_ssbb:    byte "ssbb", 0
+_k_pssbb:   byte "pssbb", 0
+_k_dmb:     byte "dmb", 0
+_k_dsb:     byte "dsb", 0
+_k_svc:     byte "svc", 0
+_k_hvc:     byte "hvc", 0
+_k_smc:     byte "smc", 0
+_k_brk:     byte "brk", 0
+_k_hlt:     byte "hlt", 0
+_k_mrs:     byte "mrs", 0
+_k_msr:     byte "msr", 0
+_k_spsel:   byte "spsel", 0
+_k_daifset: byte "daifset", 0
+_k_daifclr: byte "daifclr", 0
+_k_b:       byte "b", 0
+_k_bl:      byte "bl", 0
+_k_br:      byte "br", 0
+_k_blr:     byte "blr", 0
+_k_cbz:     byte "cbz", 0
+_k_cbnz:    byte "cbnz", 0
+_k_tbz:     byte "tbz", 0
+_k_tbnz:    byte "tbnz", 0
+_k_adr:     byte "adr", 0
+_k_adrp:    byte "adrp", 0
+_k_mov:     byte "mov", 0
+_k_movn:    byte "movn", 0
+_k_movz:    byte "movz", 0
+_k_movk:    byte "movk", 0
+_k_mvn:     byte "mvn", 0
+_k_add:     byte "add", 0
+_k_adds:    byte "adds", 0
+_k_sub:     byte "sub", 0
+_k_subs:    byte "subs", 0
+_k_cmp:     byte "cmp", 0
+_k_cmn:     byte "cmn", 0
+_k_neg:     byte "neg", 0
+_k_negs:    byte "negs", 0
+_k_adc:     byte "adc", 0
+_k_adcs:    byte "adcs", 0
+_k_sbc:     byte "sbc", 0
+_k_sbcs:    byte "sbcs", 0
+_k_and:     byte "and", 0
+_k_bic:     byte "bic", 0
+_k_orr:     byte "orr", 0
+_k_orn:     byte "orn", 0
+_k_eor:     byte "eor", 0
+_k_eon:     byte "eon", 0
+_k_ands:    byte "ands", 0
+_k_bics:    byte "bics", 0
+_k_tst:     byte "tst", 0
+_k_lsl:     byte "lsl", 0
+_k_lsr:     byte "lsr", 0
+_k_asr:     byte "asr", 0
+_k_ror:     byte "ror", 0
+_k_udiv:    byte "udiv", 0
+_k_sdiv:    byte "sdiv", 0
+_k_mul:     byte "mul", 0
+_k_mneg:    byte "mneg", 0
+_k_madd:    byte "madd", 0
+_k_msub:    byte "msub", 0
+_k_umulh:   byte "umulh", 0
+_k_smulh:   byte "smulh", 0
+_k_rbit:    byte "rbit", 0
+_k_rev16:   byte "rev16", 0
+_k_rev32:   byte "rev32", 0
+_k_rev:     byte "rev", 0
+_k_clz:     byte "clz", 0
+_k_cls:     byte "cls", 0
+_k_sxtb:    byte "sxtb", 0
+_k_sxth:    byte "sxth", 0
+_k_sxtw:    byte "sxtw", 0
+_k_uxtb:    byte "uxtb", 0
+_k_uxth:    byte "uxth", 0
+_k_sbfm:    byte "sbfm", 0
+_k_bfm:     byte "bfm", 0
+_k_ubfm:    byte "ubfm", 0
+_k_sbfx:    byte "sbfx", 0
+_k_ubfx:    byte "ubfx", 0
+_k_sbfiz:   byte "sbfiz", 0
+_k_ubfiz:   byte "ubfiz", 0
+_k_bfi:     byte "bfi", 0
+_k_bfxil:   byte "bfxil", 0
+_k_csel:    byte "csel", 0
+_k_csinc:   byte "csinc", 0
+_k_csinv:   byte "csinv", 0
+_k_csneg:   byte "csneg", 0
+_k_cset:    byte "cset", 0
+_k_csetm:   byte "csetm", 0
+_k_cinc:    byte "cinc", 0
+_k_cinv:    byte "cinv", 0
+_k_cneg:    byte "cneg", 0
+_k_ccmp:    byte "ccmp", 0
+_k_ccmn:    byte "ccmn", 0
+_k_ldp:     byte "ldp", 0
+_k_stp:     byte "stp", 0
+_k_ldpsw:   byte "ldpsw", 0
+_k_ldnp:    byte "ldnp", 0
+_k_stnp:    byte "stnp", 0
+_k_ldr:     byte "ldr", 0
+_k_str:     byte "str", 0
+_k_ldrb:    byte "ldrb", 0
+_k_strb:    byte "strb", 0
+_k_ldrh:    byte "ldrh", 0
+_k_strh:    byte "strh", 0
+_k_ldrsb:   byte "ldrsb", 0
+_k_ldrsh:   byte "ldrsh", 0
+_k_ldrsw:   byte "ldrsw", 0
+_k_ldur:    byte "ldur", 0
+_k_stur:    byte "stur", 0
+_k_ldurb:   byte "ldurb", 0
+_k_sturb:   byte "sturb", 0
+_k_ldurh:   byte "ldurh", 0
+_k_sturh:   byte "sturh", 0
+_k_ldursb:  byte "ldursb", 0
+_k_ldursh:  byte "ldursh", 0
+_k_ldursw:  byte "ldursw", 0
+_k_ldxr:    byte "ldxr", 0
+_k_stxr:    byte "stxr", 0
+_k_ldaxr:   byte "ldaxr", 0
+_k_stlxr:   byte "stlxr", 0
+_k_ldar:    byte "ldar", 0
+_k_stlr:    byte "stlr", 0
+_k_drps:    byte "drps", 0
+_k_dcps1:   byte "dcps1", 0
+_k_dcps2:   byte "dcps2", 0
+_k_dcps3:   byte "dcps3", 0
+_k_hint:    byte "hint", 0
+_k_udf:     byte "udf", 0
+_k_sys:     byte "sys", 0
+_k_sysl:    byte "sysl", 0
+_k_prfm:    byte "prfm", 0
+_k_prfum:   byte "prfum", 0
+_k_bti:     byte "bti", 0
+_k_psb:     byte "psb", 0
+_k_tsb:     byte "tsb", 0
+_k_csync:   byte "csync", 0
+_k_bti_r:   byte "r", 0
+_k_bti_c:   byte "c", 0
+_k_bti_j:   byte "j", 0
+_k_bti_jc:  byte "jc", 0
+_k_sb:      byte "sb", 0
+_k_csdb:    byte "csdb", 0
+_k_esb:     byte "esb", 0
+_k_dgh:     byte "dgh", 0
+_k_cfinv:   byte "cfinv", 0
+_k_axflag:  byte "axflag", 0
+_k_xaflag:  byte "xaflag", 0
+_k_rmif:    byte "rmif", 0
+_k_setf8:   byte "setf8", 0
+_k_setf16:  byte "setf16", 0
+_k_wfet:    byte "wfet", 0
+_k_wfit:    byte "wfit", 0
+_k_sttrb:   byte "sttrb", 0
+_k_ldtrb:   byte "ldtrb", 0
+_k_ldtrsb:  byte "ldtrsb", 0
+_k_sttrh:   byte "sttrh", 0
+_k_ldtrh:   byte "ldtrh", 0
+_k_ldtrsh:  byte "ldtrsh", 0
+_k_sttr:    byte "sttr", 0
+_k_ldtr:    byte "ldtr", 0
+_k_ldtrsw:  byte "ldtrsw", 0
+_k_ngc:     byte "ngc", 0
+_k_ngcs:    byte "ngcs", 0
+_k_lslv:    byte "lslv", 0
+_k_lsrv:    byte "lsrv", 0
+_k_asrv:    byte "asrv", 0
+_k_rorv:    byte "rorv", 0
+_k_extr:    byte "extr", 0
+_k_smull:   byte "smull", 0
+_k_umull:   byte "umull", 0
+_k_smnegl:  byte "smnegl", 0
+_k_umnegl:  byte "umnegl", 0
+_k_smaddl:  byte "smaddl", 0
+_k_umaddl:  byte "umaddl", 0
+_k_smsubl:  byte "smsubl", 0
+_k_umsubl:  byte "umsubl", 0
+_k_ldxrb:   byte "ldxrb", 0
+_k_ldxrh:   byte "ldxrh", 0
+_k_stxrb:   byte "stxrb", 0
+_k_stxrh:   byte "stxrh", 0
+_k_ldaxrb:  byte "ldaxrb", 0
+_k_ldaxrh:  byte "ldaxrh", 0
+_k_stlxrb:  byte "stlxrb", 0
+_k_stlxrh:  byte "stlxrh", 0
+_k_ldarb:   byte "ldarb", 0
+_k_ldarh:   byte "ldarh", 0
+_k_stlrb:   byte "stlrb", 0
+_k_stlrh:   byte "stlrh", 0
+_k_ldxp:    byte "ldxp", 0
+_k_ldaxp:   byte "ldaxp", 0
+_k_stxp:    byte "stxp", 0
+_k_stlxp:   byte "stlxp", 0
+_k_bfc:     byte "bfc", 0
+_k_pacga:   byte "pacga", 0
+_k_ldapr:   byte "ldapr", 0
+_k_ldaprb:  byte "ldaprb", 0
+_k_ldaprh:  byte "ldaprh", 0
+_k_ldraa:   byte "ldraa", 0
+_k_ldrab:   byte "ldrab", 0
+_k_crc32b:  byte "crc32b", 0
+_k_crc32h:  byte "crc32h", 0
+_k_crc32w:  byte "crc32w", 0
+_k_crc32x:  byte "crc32x", 0
+_k_crc32cb: byte "crc32cb", 0
+_k_crc32ch: byte "crc32ch", 0
+_k_crc32cw: byte "crc32cw", 0
+_k_crc32cx: byte "crc32cx", 0
+_k_xpaclri:   byte "xpaclri", 0
+_k_pacia1716: byte "pacia1716", 0
+_k_pacib1716: byte "pacib1716", 0
+_k_autia1716: byte "autia1716", 0
+_k_autib1716: byte "autib1716", 0
+_k_paciaz:    byte "paciaz", 0
+_k_paciasp:   byte "paciasp", 0
+_k_pacibz:    byte "pacibz", 0
+_k_pacibsp:   byte "pacibsp", 0
+_k_autiaz:    byte "autiaz", 0
+_k_autiasp:   byte "autiasp", 0
+_k_autibz:    byte "autibz", 0
+_k_autibsp:   byte "autibsp", 0
+_k_retaa:     byte "retaa", 0
+_k_retab:     byte "retab", 0
+_k_eretaa:    byte "eretaa", 0
+_k_eretab:    byte "eretab", 0
+_k_braaz:     byte "braaz", 0
+_k_brabz:     byte "brabz", 0
+_k_blraaz:    byte "blraaz", 0
+_k_blrabz:    byte "blrabz", 0
+_k_braa:      byte "braa", 0
+_k_brab:      byte "brab", 0
+_k_blraa:     byte "blraa", 0
+_k_blrab:     byte "blrab", 0
+_k_pacia:     byte "pacia", 0
+_k_pacib:     byte "pacib", 0
+_k_pacda:     byte "pacda", 0
+_k_pacdb:     byte "pacdb", 0
+_k_autia:     byte "autia", 0
+_k_autib:     byte "autib", 0
+_k_autda:     byte "autda", 0
+_k_autdb:     byte "autdb", 0
+_k_paciza:    byte "paciza", 0
+_k_pacizb:    byte "pacizb", 0
+_k_pacdza:    byte "pacdza", 0
+_k_pacdzb:    byte "pacdzb", 0
+_k_autiza:    byte "autiza", 0
+_k_autizb:    byte "autizb", 0
+_k_autdza:    byte "autdza", 0
+_k_autdzb:    byte "autdzb", 0
+_k_xpaci:     byte "xpaci", 0
+_k_xpacd:     byte "xpacd", 0
+_m_unsup:   byte "unknown or unsupported AArch64 instruction/operand form", 0
 
 align 8
-.zero_tbl:
-    qword .k_nop,   0xd503201f
-    qword .k_yield, 0xd503203f
-    qword .k_wfe,   0xd503205f
-    qword .k_wfi,   0xd503207f
-    qword .k_sev,   0xd503209f
-    qword .k_sevl,  0xd50320bf
-    qword .k_ret,   0xd65f03c0
-    qword .k_eret,  0xd69f03e0
-    qword .k_drps,  0xd6bf03e0
-    qword .k_dcps1, 0xd4a00001
-    qword .k_dcps2, 0xd4a00002
-    qword .k_dcps3, 0xd4a00003
-    qword .k_isb,   0xd5033fdf
-    qword .k_clrex, 0xd5033f5f
-    qword .k_ssbb,  0xd503309f
-    qword .k_pssbb, 0xd503349f
-    qword .k_xpaclri,   0xd50320ff
-    qword .k_pacia1716, 0xd503211f
-    qword .k_pacib1716, 0xd503215f
-    qword .k_autia1716, 0xd503219f
-    qword .k_autib1716, 0xd50321df
-    qword .k_paciaz,    0xd503231f
-    qword .k_paciasp,   0xd503233f
-    qword .k_pacibz,    0xd503235f
-    qword .k_pacibsp,   0xd503237f
-    qword .k_autiaz,    0xd503239f
-    qword .k_autiasp,   0xd50323bf
-    qword .k_autibz,    0xd50323df
-    qword .k_autibsp,   0xd50323ff
-    qword .k_retaa,     0xd65f0bff
-    qword .k_retab,     0xd65f0fff
-    qword .k_eretaa,    0xd69f0bff
-    qword .k_eretab,    0xd69f0fff
-    qword .k_bti,       0xd503241f
-    qword .k_sb,        0xd50330ff
-    qword .k_csdb,      0xd503229f
-    qword .k_esb,       0xd503221f
-    qword .k_dgh,       0xd50320df
-    qword .k_cfinv,     0xd500401f
-    qword .k_axflag,    0xd500405f
-    qword .k_xaflag,    0xd500403f
+_zero_tbl:
+    qword _k_nop,   0xd503201f
+    qword _k_yield, 0xd503203f
+    qword _k_wfe,   0xd503205f
+    qword _k_wfi,   0xd503207f
+    qword _k_sev,   0xd503209f
+    qword _k_sevl,  0xd50320bf
+    qword _k_ret,   0xd65f03c0
+    qword _k_eret,  0xd69f03e0
+    qword _k_drps,  0xd6bf03e0
+    qword _k_dcps1, 0xd4a00001
+    qword _k_dcps2, 0xd4a00002
+    qword _k_dcps3, 0xd4a00003
+    qword _k_isb,   0xd5033fdf
+    qword _k_clrex, 0xd5033f5f
+    qword _k_ssbb,  0xd503309f
+    qword _k_pssbb, 0xd503349f
+    qword _k_xpaclri,   0xd50320ff
+    qword _k_pacia1716, 0xd503211f
+    qword _k_pacib1716, 0xd503215f
+    qword _k_autia1716, 0xd503219f
+    qword _k_autib1716, 0xd50321df
+    qword _k_paciaz,    0xd503231f
+    qword _k_paciasp,   0xd503233f
+    qword _k_pacibz,    0xd503235f
+    qword _k_pacibsp,   0xd503237f
+    qword _k_autiaz,    0xd503239f
+    qword _k_autiasp,   0xd50323bf
+    qword _k_autibz,    0xd50323df
+    qword _k_autibsp,   0xd50323ff
+    qword _k_retaa,     0xd65f0bff
+    qword _k_retab,     0xd65f0fff
+    qword _k_eretaa,    0xd69f0bff
+    qword _k_eretab,    0xd69f0fff
+    qword _k_bti,       0xd503241f
+    qword _k_sb,        0xd50330ff
+    qword _k_csdb,      0xd503229f
+    qword _k_esb,       0xd503221f
+    qword _k_dgh,       0xd50320df
+    qword _k_cfinv,     0xd500401f
+    qword _k_axflag,    0xd500405f
+    qword _k_xaflag,    0xd500403f
     qword 0, 0
 
-.pauth1_tbl:
-    qword .k_braaz,  0xd61f081f, 5
-    qword .k_brabz,  0xd61f0c1f, 5
-    qword .k_blraaz, 0xd63f081f, 5
-    qword .k_blrabz, 0xd63f0c1f, 5
-    qword .k_paciza, 0xdac123e0, 0
-    qword .k_pacizb, 0xdac127e0, 0
-    qword .k_pacdza, 0xdac12be0, 0
-    qword .k_pacdzb, 0xdac12fe0, 0
-    qword .k_autiza, 0xdac133e0, 0
-    qword .k_autizb, 0xdac137e0, 0
-    qword .k_autdza, 0xdac13be0, 0
-    qword .k_autdzb, 0xdac13fe0, 0
-    qword .k_xpaci,  0xdac143e0, 0
-    qword .k_xpacd,  0xdac147e0, 0
-    qword .k_wfet,   0xd5031000, 0
-    qword .k_wfit,   0xd5031020, 0
+_pauth1_tbl:
+    qword _k_braaz,  0xd61f081f, 5
+    qword _k_brabz,  0xd61f0c1f, 5
+    qword _k_blraaz, 0xd63f081f, 5
+    qword _k_blrabz, 0xd63f0c1f, 5
+    qword _k_paciza, 0xdac123e0, 0
+    qword _k_pacizb, 0xdac127e0, 0
+    qword _k_pacdza, 0xdac12be0, 0
+    qword _k_pacdzb, 0xdac12fe0, 0
+    qword _k_autiza, 0xdac133e0, 0
+    qword _k_autizb, 0xdac137e0, 0
+    qword _k_autdza, 0xdac13be0, 0
+    qword _k_autdzb, 0xdac13fe0, 0
+    qword _k_xpaci,  0xdac143e0, 0
+    qword _k_xpacd,  0xdac147e0, 0
+    qword _k_wfet,   0xd5031000, 0
+    qword _k_wfit,   0xd5031020, 0
     qword 0, 0, 0
 
-.pauth2_tbl:
-    qword .k_pacia, 0xdac10000, 0
-    qword .k_pacib, 0xdac10400, 0
-    qword .k_pacda, 0xdac10800, 0
-    qword .k_pacdb, 0xdac10c00, 0
-    qword .k_autia, 0xdac11000, 0
-    qword .k_autib, 0xdac11400, 0
-    qword .k_autda, 0xdac11800, 0
-    qword .k_autdb, 0xdac11c00, 0
-    qword .k_braa,  0xd71f0800, 1
-    qword .k_brab,  0xd71f0c00, 1
-    qword .k_blraa, 0xd73f0800, 1
-    qword .k_blrab, 0xd73f0c00, 1
+_pauth2_tbl:
+    qword _k_pacia, 0xdac10000, 0
+    qword _k_pacib, 0xdac10400, 0
+    qword _k_pacda, 0xdac10800, 0
+    qword _k_pacdb, 0xdac10c00, 0
+    qword _k_autia, 0xdac11000, 0
+    qword _k_autib, 0xdac11400, 0
+    qword _k_autda, 0xdac11800, 0
+    qword _k_autdb, 0xdac11c00, 0
+    qword _k_braa,  0xd71f0800, 1
+    qword _k_brab,  0xd71f0c00, 1
+    qword _k_blraa, 0xd73f0800, 1
+    qword _k_blrab, 0xd73f0c00, 1
     qword 0, 0, 0
 
-.crc_tbl:
-    qword .k_crc32b,  0x1ac04000
-    qword .k_crc32h,  0x1ac04400
-    qword .k_crc32w,  0x1ac04800
-    qword .k_crc32x,  0x9ac04c00
-    qword .k_crc32cb, 0x1ac05000
-    qword .k_crc32ch, 0x1ac05400
-    qword .k_crc32cw, 0x1ac05800
-    qword .k_crc32cx, 0x9ac05c00
+_crc_tbl:
+    qword _k_crc32b,  0x1ac04000
+    qword _k_crc32h,  0x1ac04400
+    qword _k_crc32w,  0x1ac04800
+    qword _k_crc32x,  0x9ac04c00
+    qword _k_crc32cb, 0x1ac05000
+    qword _k_crc32ch, 0x1ac05400
+    qword _k_crc32cw, 0x1ac05800
+    qword _k_crc32cx, 0x9ac05c00
     qword 0, 0
 
-.exc_tbl:
-    qword .k_svc,   0xd4000001
-    qword .k_hvc,   0xd4000002
-    qword .k_smc,   0xd4000003
-    qword .k_brk,   0xd4200000
-    qword .k_hlt,   0xd4400000
-    qword .k_dcps1, 0xd4a00001
-    qword .k_dcps2, 0xd4a00002
-    qword .k_dcps3, 0xd4a00003
+_exc_tbl:
+    qword _k_svc,   0xd4000001
+    qword _k_hvc,   0xd4000002
+    qword _k_smc,   0xd4000003
+    qword _k_brk,   0xd4200000
+    qword _k_hlt,   0xd4400000
+    qword _k_dcps1, 0xd4a00001
+    qword _k_dcps2, 0xd4a00002
+    qword _k_dcps3, 0xd4a00003
     qword 0, 0
 
-.log_tbl:
-    qword .k_and,  0, 0
-    qword .k_bic,  0, 1
-    qword .k_orr,  1, 0
-    qword .k_orn,  1, 1
-    qword .k_eor,  2, 0
-    qword .k_eon,  2, 1
-    qword .k_ands, 3, 0
-    qword .k_bics, 3, 1
-    qword .k_tst,  3, 2
+_log_tbl:
+    qword _k_and,  0, 0
+    qword _k_bic,  0, 1
+    qword _k_orr,  1, 0
+    qword _k_orn,  1, 1
+    qword _k_eor,  2, 0
+    qword _k_eon,  2, 1
+    qword _k_ands, 3, 0
+    qword _k_bics, 3, 1
+    qword _k_tst,  3, 2
     qword 0, 0, 0
 
-.ls_tbl:
-    qword .k_strb,  0, 0
-    qword .k_ldrb,  0, 1
-    qword .k_ldrsb, 0, 9
-    qword .k_strh,  1, 0
-    qword .k_ldrh,  1, 1
-    qword .k_ldrsh, 1, 9
-    qword .k_str,   9, 0
-    qword .k_ldr,   9, 1
-    qword .k_ldrsw, 2, 2
-    qword .k_sturb, 0, 0x100
-    qword .k_ldurb, 0, 0x101
-    qword .k_ldursb, 0, 0x109
-    qword .k_sturh, 1, 0x100
-    qword .k_ldurh, 1, 0x101
-    qword .k_ldursh, 1, 0x109
-    qword .k_stur,  9, 0x100
-    qword .k_ldur,  9, 0x101
-    qword .k_ldursw, 2, 0x102
-    qword .k_sttrb, 0, 0x200
-    qword .k_ldtrb, 0, 0x201
-    qword .k_ldtrsb, 0, 0x209
-    qword .k_sttrh, 1, 0x200
-    qword .k_ldtrh, 1, 0x201
-    qword .k_ldtrsh, 1, 0x209
-    qword .k_sttr,  9, 0x200
-    qword .k_ldtr,  9, 0x201
-    qword .k_ldtrsw, 2, 0x202
+_ls_tbl:
+    qword _k_strb,  0, 0
+    qword _k_ldrb,  0, 1
+    qword _k_ldrsb, 0, 9
+    qword _k_strh,  1, 0
+    qword _k_ldrh,  1, 1
+    qword _k_ldrsh, 1, 9
+    qword _k_str,   9, 0
+    qword _k_ldr,   9, 1
+    qword _k_ldrsw, 2, 2
+    qword _k_sturb, 0, 0x100
+    qword _k_ldurb, 0, 0x101
+    qword _k_ldursb, 0, 0x109
+    qword _k_sturh, 1, 0x100
+    qword _k_ldurh, 1, 0x101
+    qword _k_ldursh, 1, 0x109
+    qword _k_stur,  9, 0x100
+    qword _k_ldur,  9, 0x101
+    qword _k_ldursw, 2, 0x102
+    qword _k_sttrb, 0, 0x200
+    qword _k_ldtrb, 0, 0x201
+    qword _k_ldtrsb, 0, 0x209
+    qword _k_sttrh, 1, 0x200
+    qword _k_ldtrh, 1, 0x201
+    qword _k_ldtrsh, 1, 0x209
+    qword _k_sttr,  9, 0x200
+    qword _k_ldtr,  9, 0x201
+    qword _k_ldtrsw, 2, 0x202
     qword 0, 0, 0
 
-.bf_tbl:
-    qword .k_sbfm,  (0<<8)|0
-    qword .k_bfm,   (0<<8)|1
-    qword .k_ubfm,  (0<<8)|2
-    qword .k_sbfx,  (1<<8)|0
-    qword .k_bfxil, (1<<8)|1
-    qword .k_ubfx,  (1<<8)|2
-    qword .k_sbfiz, (2<<8)|0
-    qword .k_bfi,   (2<<8)|1
-    qword .k_ubfiz, (2<<8)|2
+_bf_tbl:
+    qword _k_sbfm,  (0<<8)|0
+    qword _k_bfm,   (0<<8)|1
+    qword _k_ubfm,  (0<<8)|2
+    qword _k_sbfx,  (1<<8)|0
+    qword _k_bfxil, (1<<8)|1
+    qword _k_ubfx,  (1<<8)|2
+    qword _k_sbfiz, (2<<8)|0
+    qword _k_bfi,   (2<<8)|1
+    qword _k_ubfiz, (2<<8)|2
     qword 0, 0
 
 align 8
