@@ -24,6 +24,7 @@ SELF_M2="$SELF"
 M1_POS=0; M1_EXP=0; M1_NEG_EXACT=0; M1_NEG_ENC=0
 AD_POS=0; AD_EXP=0; AD_NEG_EXACT=0
 M2_POS=0; M2_EXP=0; M2_NEG_EXACT=0; M2_ADV=0
+WP0A_POS=0; WP0A_EXP=0; WP0A_NEG_EXACT=0; WP0A_NEG_ENC=0; WP0A_OBJ=0
 
 # Extract first diagnostic message text after "error: "
 first_err_msg() {
@@ -89,6 +90,7 @@ check_pos() {
         m1) M1_POS=$((M1_POS + 1)); M1_EXP=$((M1_EXP + 1)) ;;
         ad) AD_POS=$((AD_POS + 1)); AD_EXP=$((AD_EXP + 1)) ;;
         m2) M2_POS=$((M2_POS + 1)); M2_EXP=$((M2_EXP + 1)) ;;
+        wp0a) WP0A_POS=$((WP0A_POS + 1)); WP0A_EXP=$((WP0A_EXP + 1)) ;;
     esac
     echo "  PASS (pos+expand): $label ($(wc -c < "$seed_bin") bytes, $(wc -l < "$TMP/seed.sig") insns)"
 }
@@ -120,6 +122,7 @@ check_neg_exact() {
         m1) M1_NEG_EXACT=$((M1_NEG_EXACT + 1)) ;;
         ad) AD_NEG_EXACT=$((AD_NEG_EXACT + 1)) ;;
         m2) M2_NEG_EXACT=$((M2_NEG_EXACT + 1)) ;;
+        wp0a) WP0A_NEG_EXACT=$((WP0A_NEG_EXACT + 1)) ;;
     esac
     echo "  PASS (neg exact): $label -> $m_seed"
 }
@@ -188,6 +191,28 @@ M2_NEG_EXACT_FIXTURES=(
     neg_spill_neg.asm
     neg_spill_oob.asm
     neg_stack_outside_frame.asm
+)
+
+WP0A_POS_FIXTURES=(
+    addr_near.asm
+    addr_stack.asm
+    tail_invoke.asm
+    invoke_ind.asm
+)
+
+WP0A_NEG_EXACT_FIXTURES=(
+    neg_addr_near_phys.asm
+    neg_addr_near_w32.asm
+    neg_addr_stack_outside_frame.asm
+    neg_addr_stack_oob.asm
+    neg_addr_stack_neg.asm
+    neg_addr_stack_phys.asm
+    neg_tail_invoke_in_frame.asm
+    neg_tail_invoke_phys.asm
+    neg_invoke_ind_no_align.asm
+    neg_invoke_ind_phys.asm
+    neg_tail_invoke_ind_in_frame.asm
+    neg_tail_invoke_ind_phys.asm
 )
 
 echo "=== 1. Milestone 1 Positive Fixtures (Byte-Identical + --expand Parity) ==="
@@ -453,14 +478,48 @@ else
     done
 fi
 
+echo "=== 5. WP0-A Parity (addr.near, addr_stack, tail_invoke, invoke_ind, tail_invoke_ind) ==="
+for fix in "${WP0A_POS_FIXTURES[@]}"; do
+    for abi in aapcs64 sysv_x64; do
+        check_pos "$SELF" wp0a "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+    done
+done
+for abi in aapcs64 sysv_x64; do
+    check_pos "$SELF" wp0a "dispatch_ind.asm ($abi)" --abi "$abi" "tests/difftest/fixtures/dispatch_ind.asm"
+done
+for fix in "${WP0A_NEG_EXACT_FIXTURES[@]}"; do
+    for abi in aapcs64 sysv_x64; do
+        check_neg_exact "$SELF" wp0a "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+    done
+done
+if "$SEED" as --abi aapcs64 "$FIX/neg_addr_near_oob.asm" -o "$TMP/neg_seed.bin" 2>"$TMP/seed.err"; then
+    echo "FAIL (neg_addr_near_oob.asm): seed unexpectedly accepted" >&2
+    exit 1
+fi
+if "$SELF" as --abi aapcs64 "$FIX/neg_addr_near_oob.asm" -o "$TMP/neg_self.bin" 2>"$TMP/self.err"; then
+    echo "FAIL (neg_addr_near_oob.asm): self-host unexpectedly accepted" >&2
+    exit 1
+fi
+WP0A_NEG_ENC=$((WP0A_NEG_ENC + 1))
+echo "  PASS (neg enc):   neg_addr_near_oob.asm (aapcs64) -> seed='$(first_err_msg "$TMP/seed.err")' | self='$(first_err_msg "$TMP/self.err")'"
+for abi in aapcs64 sysv_x64; do
+    "$SEED" as --abi "$abi" --format elf64-obj "$FIX/addr_near_obj.asm" -o "$TMP/wp0a_seed_${abi}.o"
+    "$SELF" as --abi "$abi" --format elf64-obj "$FIX/addr_near_obj.asm" -o "$TMP/wp0a_self_${abi}.o"
+    cmp "$TMP/wp0a_seed_${abi}.o" "$TMP/wp0a_self_${abi}.o"
+    WP0A_OBJ=$((WP0A_OBJ + 1))
+    echo "  PASS (elf64-obj): addr_near_obj.asm ($abi) ($(wc -c < "$TMP/wp0a_seed_${abi}.o") bytes, byte-identical)"
+done
+
 M1_TOT=$((M1_POS + M1_NEG_EXACT + M1_NEG_ENC))
 AD_TOT=$((AD_POS + AD_NEG_EXACT))
 M2_TOT=$((M2_POS + M2_NEG_EXACT + M2_ADV))
-GRAND=$((M1_TOT + AD_TOT + M2_TOT))
+WP0A_TOT=$((WP0A_POS + WP0A_NEG_EXACT + WP0A_NEG_ENC + WP0A_OBJ))
+GRAND=$((M1_TOT + AD_TOT + M2_TOT + WP0A_TOT))
 echo "================================================================"
-echo "PASS: Cross-seed portable (M1 + M2) & assert_distinct parity verified!"
+echo "PASS: Cross-seed portable (M1 + M2 + WP0-A) & assert_distinct parity verified!"
 echo "  Milestone 1:     pos=$M1_POS (expand=$M1_EXP), neg_exact=$M1_NEG_EXACT, neg_enc=$M1_NEG_ENC (subtotal=$M1_TOT)"
 echo "  assert_distinct: pos=$AD_POS (expand=$AD_EXP), neg_exact=$AD_NEG_EXACT (subtotal=$AD_TOT)"
 echo "  Milestone 2:     pos=$M2_POS (expand=$M2_EXP), neg_exact=$M2_NEG_EXACT, advise=$M2_ADV (subtotal=$M2_TOT)"
+echo "  WP0-A:           pos=$WP0A_POS (expand=$WP0A_EXP), neg_exact=$WP0A_NEG_EXACT, neg_enc=$WP0A_NEG_ENC, obj=$WP0A_OBJ (subtotal=$WP0A_TOT)"
 echo "  Grand total parity checks: $GRAND"
 echo "================================================================"

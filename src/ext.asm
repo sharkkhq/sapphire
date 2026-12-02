@@ -5094,6 +5094,26 @@ ext_parse_block:
     adr x1, ext_kw_frame
     bl sys.streq
     cbnz x0, .st_port_frame
+    mov x0, x22
+    adr x1, ext_kw_addr
+    bl sys.streq
+    cbnz x0, .st_port_addr_chk
+    mov x0, x22
+    adr x1, ext_kw_addr_stack
+    bl sys.streq
+    cbnz x0, .st_port_addr_stack
+    mov x0, x22
+    adr x1, ext_kw_tail_invoke
+    bl sys.streq
+    cbnz x0, .st_port_tail_invoke
+    mov x0, x22
+    adr x1, ext_kw_invoke_ind
+    bl sys.streq
+    cbnz x0, .st_port_invoke_ind
+    mov x0, x22
+    adr x1, ext_kw_tail_invoke_ind
+    bl sys.streq
+    cbnz x0, .st_port_tail_invoke_ind
 .not_port_kw:
 
     // Memory store `memW[p] = s` (reject smemW on store)
@@ -5440,6 +5460,56 @@ ext_parse_block:
     mov x0, x19
     mov x1, x23
     bl ext_parse_port_movi
+    b .stmt_loop
+
+.st_port_addr_chk:
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .err_port_raw
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_DOT
+    b.ne .err_port_raw
+    mov x0, x19
+    mov x1, 2
+    bl ext_peek_tok
+    cbz x0, .err_port_raw
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_IDENT
+    b.ne .err_port_raw
+    ldr x0, [x0, kyogre.TK_TEXT]
+    adr x1, ext_kw_near
+    bl sys.streq
+    cbz x0, .err_port_raw
+    mov x0, x19
+    mov x1, x23
+    bl ext_parse_port_addr_near
+    b .stmt_loop
+
+.st_port_addr_stack:
+    mov x0, x19
+    mov x1, x23
+    bl ext_parse_port_addr_stack
+    b .stmt_loop
+
+.st_port_tail_invoke:
+    mov x0, x19
+    mov x1, x23
+    bl ext_parse_port_tail_invoke
+    b .stmt_loop
+
+.st_port_invoke_ind:
+    mov x0, x19
+    mov x1, 0                   // is_tail = 0
+    mov x2, x23
+    bl ext_parse_port_invoke_ind
+    b .stmt_loop
+
+.st_port_tail_invoke_ind:
+    mov x0, x19
+    mov x1, 1                   // is_tail = 1
+    mov x2, x23
+    bl ext_parse_port_invoke_ind
     b .stmt_loop
 
 .st_store:
@@ -6616,6 +6686,497 @@ ext_parse_port_frame:
     ldp x29, x30, [sp], 64
     ret
 
+// ext_parse_port_at_reg(x0=ctx, x1=line) -> x0=rnum (0..30) or -1 on error
+// Parses a 64-bit portable `@alias` operand (rejects physical registers and `:32`).
+ext_parse_port_at_reg:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    bl ext_cur_tok
+    mov x21, x0
+    cbz x21, .par_err_exp_line
+    ldr x4, [x21, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_AT
+    b.eq .par_at
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .par_err_exp_tok
+    ldr x0, [x21, kyogre.TK_TEXT]
+    bl ext_is_any_arch_reg
+    cbnz x0, .par_err_phys_tok
+.par_err_exp_tok:
+    mov x0, x19
+    ldr x1, [x21, kyogre.TK_LINE]
+    adr x2, ext_m_exp_at_reg
+    bl ext_err
+    b .par_fail
+.par_err_exp_line:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_exp_at_reg
+    bl ext_err
+    b .par_fail
+.par_at:
+    ldr x22, [x21, kyogre.TK_LINE]  // at_line
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                      // consume '@'
+    mov x0, x19
+    bl ext_cur_tok
+    mov x21, x0
+    cbz x21, .par_err_bad_at
+    ldr x4, [x21, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .par_err_bad_at
+    mov x0, x19
+    ldr x1, [x21, kyogre.TK_TEXT]
+    bl ext_find_alias
+    cmp x0, 0
+    b.ge .par_found
+    ldr x0, [x21, kyogre.TK_TEXT]
+    bl ext_is_any_arch_reg
+    cbnz x0, .par_err_phys_tok
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_unk_alias
+    bl ext_err
+    b .par_fail
+.par_found:
+    mov x22, x0                     // rnum
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                      // consume alias ident
+    mov x0, x19
+    bl ext_cur_tok
+    mov x21, x0
+    cbz x21, .par_ok
+    ldr x4, [x21, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COLON
+    b.ne .par_ok
+    mov x0, x19
+    ldr x1, [x21, kyogre.TK_LINE]
+    adr x2, ext_m_at_64
+    bl ext_err
+    b .par_fail
+.par_ok:
+    mov x0, x22
+    b .par_ret
+.par_err_phys_tok:
+    mov x0, x19
+    ldr x1, [x21, kyogre.TK_LINE]
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .par_fail
+.par_err_bad_at:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_bad_at
+    bl ext_err
+.par_fail:
+    mov x0, -1
+.par_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// ext_parse_port_addr_near(x0=ctx, x1=line)
+// `addr.near @d, sym` -> A64 `adr Xd, sym` | x86-64 `lea d, [rel sym]`
+ext_parse_port_addr_near:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
+    mov x19, x0
+    mov x20, x1
+    mov x1, 3
+    bl ext_adv                      // consume 'addr', '.', 'near'
+    mov x0, x19
+    mov x1, x20
+    bl ext_parse_port_at_reg
+    cmp x0, 0
+    b.lt .an_fail
+    mov x21, x0                     // dst_rnum
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .an_err_comma
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .an_err_comma
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                      // consume ','
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .an_err_sym
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_NEWLINE
+    b.eq .an_err_sym
+    cmp x4, kyogre.TOK_EOF
+    b.eq .an_err_sym
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .an_parse_sym
+    mov x23, x0
+    ldr x0, [x23, kyogre.TK_TEXT]
+    bl ext_is_any_arch_reg
+    cbz x0, .an_parse_sym
+    mov x0, x19
+    ldr x1, [x23, kyogre.TK_LINE]
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .an_fail
+.an_parse_sym:
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    bl expr.parse
+    cbz x0, .an_fail
+    mov x22, x0                     // sym Expr*
+    mov x0, x19
+    bl ext_expect_eol
+    ldr x4, [x28, kyogre.ST_ARCH]
+    cmp x4, kyogre.ARCH_AARCH64
+    b.eq .an_a64
+    // x86-64: lea d, [rel sym]
+    mov x0, x19
+    adr x1, ext_mn_lea
+    mov x2, 2
+    mov x3, x20
+    bl ext_alloc_x86
+    mov x23, x0
+    add x0, x23, x86_enc.XI_OPS
+    mov x1, x86_enc.XR_GP64
+    mov x2, x21
+    mov x3, x20
+    bl ext_xop_reg
+    add x0, x23, x86_enc.XI_OPS + x86_enc.XO_SIZE
+    mov x4, x86_enc.XOP_MEM
+    str x4, [x0, x86_enc.XO_KIND]
+    str x20, [x0, x86_enc.XO_LINE]
+    mov x4, -1
+    str x4, [x0, x86_enc.XO_RCLS]
+    mov x4, x86_enc.XAM_REL
+    str x4, [x0, x86_enc.XO_RNUM]
+    mov x4, 1
+    str x4, [x0, x86_enc.XO_SCALE]
+    str x22, [x0, x86_enc.XO_DISP]
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    bl ext_emit_stmt
+    b .an_ret
+.an_a64:
+    // AArch64: adr Xd, sym
+    mov x0, x19
+    adr x1, ext_mn_adr
+    mov x2, 2
+    mov x3, x20
+    bl ext_alloc_a64
+    mov x23, x0
+    add x0, x23, a64_enc.AI_OPS
+    mov x1, a64_enc.RCLS_X
+    mov x2, x21
+    mov x3, x20
+    bl ext_aop_reg
+    add x0, x23, a64_enc.AI_OPS + a64_enc.AO_SIZE
+    mov x1, x22
+    mov x2, x20
+    bl ext_aop_imm
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    bl ext_emit_stmt
+    b .an_ret
+.an_err_comma:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_an_comma
+    bl ext_err
+    b .an_fail
+.an_err_sym:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_an_sym
+    bl ext_err
+.an_fail:
+    mov x0, x19
+    bl ext_skip_eol
+.an_ret:
+    ldr x23, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// ext_parse_port_addr_stack(x0=ctx, x1=line)
+// `addr_stack @d, frame.<slot>[+const]` -> A64 `add Xd, sp, off` | x86-64 `lea d, [rsp + off]`
+ext_parse_port_addr_stack:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
+    mov x19, x0
+    mov x20, x1
+    mov x1, 1
+    bl ext_adv                      // consume 'addr_stack'
+    ldr x4, [x19, EC_FRAME]
+    cbz x4, .as_err_frame
+    mov x0, x19
+    mov x1, x20
+    bl ext_parse_port_at_reg
+    cmp x0, 0
+    b.lt .as_fail
+    mov x21, x0                     // dst_rnum
+    mov x0, x19
+    bl ext_cur_tok
+    cbz x0, .as_err_comma
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_COMMA
+    b.ne .as_err_comma
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                      // consume ','
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    bl expr.parse
+    cbz x0, .as_fail
+    mov x22, x0                     // off Expr*
+    mov x0, x19
+    bl ext_expect_eol
+    mov x0, x22
+    ldr x1, [x19, EC_MOD]
+    ldr x2, [x19, EC_SCOPE_PTR]
+    ldr x2, [x2]
+    bl core.eval_layout_int
+    cbz x2, .as_ret
+    cbnz x1, .as_err_oob
+    tbnz x0, 63, .as_err_oob
+    ldr x4, [x19, EC_FRAME]
+    ldr x5, [x4, frames.FR_OUTARGS_SZ]
+    ldr x6, [x4, frames.FR_LOCALS_SZ]
+    add x5, x5, x6
+    cmp x0, x5
+    b.hs .as_err_oob
+    ldr x4, [x28, kyogre.ST_ARCH]
+    cmp x4, kyogre.ARCH_AARCH64
+    b.eq .as_a64
+    // x86-64: lea d, [rsp + off]
+    mov x0, x19
+    adr x1, ext_mn_lea
+    mov x2, 2
+    mov x3, x20
+    bl ext_alloc_x86
+    mov x23, x0
+    add x0, x23, x86_enc.XI_OPS
+    mov x1, x86_enc.XR_GP64
+    mov x2, x21
+    mov x3, x20
+    bl ext_xop_reg
+    add x0, x23, x86_enc.XI_OPS + x86_enc.XO_SIZE
+    mov x1, 0                       // sz_hint = 0
+    mov x2, 4                       // rsp
+    mov x3, x20
+    mov x4, x22                     // disp Expr*
+    mov x5, -1                      // no idx
+    mov x6, 1
+    bl ext_xop_mem
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    bl ext_emit_stmt
+    b .as_ret
+.as_a64:
+    // AArch64: add Xd, sp, off
+    mov x0, x19
+    adr x1, ext_mn_add
+    mov x2, 3
+    mov x3, x20
+    bl ext_alloc_a64
+    mov x23, x0
+    add x0, x23, a64_enc.AI_OPS
+    mov x1, a64_enc.RCLS_X
+    mov x2, x21
+    mov x3, x20
+    bl ext_aop_reg
+    add x0, x23, a64_enc.AI_OPS + a64_enc.AO_SIZE
+    mov x1, a64_enc.RCLS_SP
+    mov x2, 31
+    mov x3, x20
+    bl ext_aop_reg
+    add x0, x23, a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
+    mov x1, x22
+    mov x2, x20
+    bl ext_aop_imm
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    bl ext_emit_stmt
+    b .as_ret
+.as_err_frame:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_as_frame
+    bl ext_err
+    b .as_fail
+.as_err_comma:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_as_comma
+    bl ext_err
+    b .as_fail
+.as_err_oob:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_as_oob
+    bl ext_err
+    b .as_ret
+.as_fail:
+    mov x0, x19
+    bl ext_skip_eol
+.as_ret:
+    ldr x23, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// ext_parse_port_tail_invoke(x0=ctx, x1=line)
+// `tail_invoke label` -> A64 `b label` | x86-64 `jmp label` (only outside `frame`)
+ext_parse_port_tail_invoke:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    ldr x4, [x19, EC_FRAME]
+    cbnz x4, .ti_err_frame
+    mov x1, 1
+    bl ext_adv                      // consume 'tail_invoke'
+    mov x0, x19
+    mov x1, x20
+    bl ext_parse_label_target
+    cbz x0, .ti_fail
+    mov x21, x0
+    mov x0, x19
+    bl ext_expect_eol
+    mov x0, x19
+    mov x1, x21
+    mov x2, x20
+    bl ext_emit_jump_expr
+    b .ti_ret
+.ti_err_frame:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_tinv_fr
+    bl ext_err
+.ti_fail:
+    mov x0, x19
+    bl ext_skip_eol
+.ti_ret:
+    ldr x21, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// ext_parse_port_invoke_ind(x0=ctx, x1=is_tail, x2=line)
+// `invoke_ind @r` -> A64 `blr Xr` | x86-64 `call r`
+// `tail_invoke_ind @r` -> A64 `br Xr` | x86-64 `jmp r` (only outside `frame`)
+ext_parse_port_invoke_ind:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
+    mov x19, x0
+    mov x20, x1                     // is_tail
+    mov x21, x2                     // line
+    cbnz x20, .ii_chk_tail
+    ldr x4, [x19, EC_FRAME]
+    cbz x4, .ii_adv
+    ldr x5, [x4, frames.FR_CALL_ALIGN]
+    cbnz x5, .ii_adv
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_port_ind_al
+    bl ext_err
+    b .ii_fail
+.ii_chk_tail:
+    ldr x4, [x19, EC_FRAME]
+    cbz x4, .ii_adv
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_port_tind_fr
+    bl ext_err
+    b .ii_fail
+.ii_adv:
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                      // consume keyword
+    mov x0, x19
+    mov x1, x21
+    bl ext_parse_port_at_reg
+    cmp x0, 0
+    b.lt .ii_fail
+    mov x22, x0                     // rnum
+    mov x0, x19
+    bl ext_expect_eol
+    ldr x4, [x28, kyogre.ST_ARCH]
+    cmp x4, kyogre.ARCH_AARCH64
+    b.eq .ii_a64
+    // x86-64: call r / jmp r
+    adr x1, ext_mn_call
+    adr x4, ext_mn_jmp
+    cmp x20, 0
+    csel x1, x4, x1, ne
+    mov x0, x19
+    mov x2, 1
+    mov x3, x21
+    bl ext_alloc_x86
+    mov x23, x0
+    add x0, x23, x86_enc.XI_OPS
+    mov x1, x86_enc.XR_GP64
+    mov x2, x22
+    mov x3, x21
+    bl ext_xop_reg
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    bl ext_emit_stmt
+    b .ii_ret
+.ii_a64:
+    // AArch64: blr Xr / br Xr
+    adr x1, ext_mn_blr
+    adr x4, ext_mn_br
+    cmp x20, 0
+    csel x1, x4, x1, ne
+    mov x0, x19
+    mov x2, 1
+    mov x3, x21
+    bl ext_alloc_a64
+    mov x23, x0
+    add x0, x23, a64_enc.AI_OPS
+    mov x1, a64_enc.RCLS_X
+    mov x2, x22
+    mov x3, x21
+    bl ext_aop_reg
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    bl ext_emit_stmt
+    b .ii_ret
+.ii_fail:
+    mov x0, x19
+    bl ext_skip_eol
+.ii_ret:
+    ldr x23, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
 // ---- String Constants & Tables ----
 ext_kw_do:       byte "do", 0
 ext_kw_end:      byte "end", 0
@@ -6652,6 +7213,12 @@ ext_kw_if_arch:  byte "if_arch", 0
 ext_kw_eif_arch: byte "elseif_arch", 0
 ext_kw_if_abi:   byte "if_abi", 0
 ext_kw_eif_abi:  byte "elseif_abi", 0
+ext_kw_addr:     byte "addr", 0
+ext_kw_near:     byte "near", 0
+ext_kw_addr_stack:      byte "addr_stack", 0
+ext_kw_tail_invoke:     byte "tail_invoke", 0
+ext_kw_invoke_ind:      byte "invoke_ind", 0
+ext_kw_tail_invoke_ind: byte "tail_invoke_ind", 0
 ext_kw_fz:       byte "z", 0
 ext_kw_fc:       byte "c", 0
 ext_kw_fn:       byte "n", 0
@@ -6732,6 +7299,10 @@ ext_mn_bge:   byte "b.ge", 0
 ext_mn_bgt:   byte "b.gt", 0
 ext_mn_ble:   byte "b.le", 0
 ext_mn_blt:   byte "b.lt", 0
+ext_mn_lea:   byte "lea", 0
+ext_mn_adr:   byte "adr", 0
+ext_mn_blr:   byte "blr", 0
+ext_mn_br:    byte "br", 0
 
 align 8
 // Indexed by GuardKind 0..19 (x86-64 false-branch mnemonic)
@@ -6813,6 +7384,16 @@ ext_m_at_op:      byte "'@alias' is only valid as a register operand inside a na
 ext_m_bad_at:     byte "malformed '@alias' operand (expected '@name' or '@name:32')", 0
 ext_m_na_eif:     byte "elseif_arch/elseif_abi after else in native arm", 0
 ext_m_na_else:    byte "duplicate else in native arm", 0
+ext_m_exp_at_reg: byte "expected '@alias' register operand", 0
+ext_m_at_64:      byte "64-bit '@alias' operand required (':32' not allowed here)", 0
+ext_m_an_comma:   byte "expected ',' after destination in 'addr.near'", 0
+ext_m_an_sym:     byte "expected symbol after ',' in 'addr.near'", 0
+ext_m_as_frame:   byte "'addr_stack' is only valid inside a 'frame' block", 0
+ext_m_as_comma:   byte "expected ',' after destination in 'addr_stack'", 0
+ext_m_as_oob:     byte "stack address offset outside active frame locals", 0
+ext_m_port_tinv_fr: byte "portable 'tail_invoke' is not allowed inside a 'frame' block", 0
+ext_m_port_tind_fr: byte "portable 'tail_invoke_ind' is not allowed inside a 'frame' block", 0
+ext_m_port_ind_al:  byte "portable 'invoke_ind' inside 'frame' requires 'align 16'", 0
 
 // Physical register name tables for token-level @name / @name:32 resolution
 ext_r_rax: byte "rax", 0
