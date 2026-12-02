@@ -1426,12 +1426,33 @@ disasm_one:
     bl sys.out_cstr
     b .ok
 .e_38_crc:
+    // 0F 1F /0: multi-byte nop r/m16/32/64
+    cmp x21, 0x1f
+    b.ne .e_38_chk
+    ldr x4, [sp, DC_POS]
+    ldr x5, [sp, DC_LEN]
+    cmp x4, x5
+    b.ge .unk
+    ldrb w6, [x19, x4]
+    lsr w7, w6, 3
+    and w7, w7, 7
+    cbnz w7, .unk
+    mov x0, sp
+    mov x1, x22
+    mov x2, 1
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    str x2, [sp, -16]!
+    adr x0, t_s_nop_sp
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.e_38_chk:
     // F2 [66] [REX] 0F 38 F0/F1: crc32 r32/64, r/m8/16/32/64
+    // [66] [REX] 0F 38 F0/F1 (no F2/F3): movbe r, m / movbe m, r
     cmp x21, 0x38
-    b.ne .e3
-    lsr x4, x24, 1
-    and x4, x4, 3
-    cmp x4, 2                   // F2 prefix?
     b.ne .e3
     ldr x4, [sp, DC_POS]
     ldr x5, [sp, DC_LEN]
@@ -1439,9 +1460,55 @@ disasm_one:
     b.ge .e3
     ldrb w6, [x19, x4]
     cmp w6, 0xf0
-    b.eq .do_crc32
+    b.eq .e38_f01
     cmp w6, 0xf1
     b.ne .e3
+.e38_f01:
+    lsr x7, x24, 1
+    and x7, x7, 3
+    cmp x7, 2                   // F2 prefix -> crc32
+    b.eq .do_crc32
+    cbnz x7, .e3                // F3 -> not movbe
+    // movbe r, m (F0) or movbe m, r (F1)
+    add x4, x4, 1
+    str x4, [sp, DC_POS]
+    mov x27, x6
+    mov x0, sp
+    mov x1, x22
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    stp x1, x2, [sp, -16]!
+    adr x0, t_s_movbe_sp
+    bl sys.out_cstr
+    ldp x1, x2, [sp], 16
+    cmp x27, 0xf1
+    b.eq .mbe_d_st
+    str x2, [sp, -16]!
+    mov x0, x22
+    lsr x2, x24, 5
+    and x2, x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.mbe_d_st:
+    str x1, [sp, -16]!
+    mov x0, x2
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    ldr x1, [sp], 16
+    mov x0, x22
+    lsr x2, x24, 5
+    and x2, x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    b .ok
 .do_crc32:
     add x4, x4, 1
     str x4, [sp, DC_POS]
@@ -1709,6 +1776,115 @@ disasm_one:
     b .ok
 
 .e_af:
+    // 0F A0/A1/A8/A9: push/pop fs/gs
+    cmp x21, 0xa0
+    b.eq .e_push_fs
+    cmp x21, 0xa1
+    b.eq .e_pop_fs
+    cmp x21, 0xa8
+    b.eq .e_push_gs
+    cmp x21, 0xa9
+    b.eq .e_pop_gs
+    // 0F A4/A5/AC/AD: shld/shrd r/m, r, imm8/cl
+    cmp x21, 0xa4
+    b.eq .e_shd
+    cmp x21, 0xa5
+    b.eq .e_shd
+    cmp x21, 0xac
+    b.eq .e_shd
+    cmp x21, 0xad
+    b.eq .e_shd
+    // 0F B0/B1 (cmpxchg) and 0F C0/C1 (xadd)
+    cmp x21, 0xb0
+    b.eq .e_cx_xadd
+    cmp x21, 0xb1
+    b.eq .e_cx_xadd
+    cmp x21, 0xc0
+    b.eq .e_cx_xadd
+    cmp x21, 0xc1
+    b.eq .e_cx_xadd
+    b .e_af_real
+.e_push_fs: adr x0, t_s_push_fs
+    bl sys.out_cstr
+    b .ok
+.e_pop_fs:  adr x0, t_s_pop_fs
+    bl sys.out_cstr
+    b .ok
+.e_push_gs: adr x0, t_s_push_gs
+    bl sys.out_cstr
+    b .ok
+.e_pop_gs:  adr x0, t_s_pop_gs
+    bl sys.out_cstr
+    b .ok
+.e_shd:
+    mov x0, sp
+    mov x1, x22
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    stp x1, x2, [sp, -16]!
+    adr x0, t_s_shld_sp
+    adr x4, t_s_shrd_sp
+    cmp x21, 0xac
+    csel x0, x4, x0, ge
+    bl sys.out_cstr
+    ldp x1, x2, [sp], 16
+    str x1, [sp, -16]!
+    mov x0, x2
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    ldr x1, [sp], 16
+    mov x0, x22
+    lsr x2, x24, 5
+    and x2, x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    tst x21, 1
+    b.ne .e_shd_cl
+    mov x0, sp
+    bl dec_u8
+    cbz x1, .unk
+    bl sys.out_hex
+    b .ok
+.e_shd_cl:
+    adr x0, t_r_cl
+    bl sys.out_cstr
+    b .ok
+.e_cx_xadd:
+    mov x26, 1
+    tst x21, 1
+    csel x26, x22, x26, ne
+    mov x0, sp
+    mov x1, x26
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    stp x1, x2, [sp, -16]!
+    bl .fmt_pfx
+    adr x0, t_s_cmpxchg_sp
+    adr x4, t_s_xadd_sp
+    cmp x21, 0xc0
+    csel x0, x4, x0, ge
+    bl sys.out_cstr
+    ldp x1, x2, [sp], 16
+    str x1, [sp, -16]!
+    mov x0, x2
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    ldr x1, [sp], 16
+    mov x0, x26
+    lsr x2, x24, 5
+    and x2, x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    b .ok
+.e_af_real:
     // 0F AF: imul r, r/m
     cmp x21, 0xaf
     b.ne .e_b8
@@ -1878,11 +2054,9 @@ disasm_one:
     bl sys.out_cstr
     b .ok
 .e_bswap:
-    // 0F C7 /3,4,5 (mod != 3, no 66/F2/F3): xrstors/xsavec/xsaves (+64 if REX.W)
+    // 0F C7: /1 (mod!=3)=cmpxchg8b/16b, /3..5 (mod!=3)=xrstors/xsavec/xsaves, /6..7 (mod==3)=rdrand/rdseed
     cmp x21, 0xc7
     b.ne .e_bswap_chk
-    tst x24, 0x0e
-    b.ne .e_simd
     ldr x4, [sp, DC_POS]
     ldr x5, [sp, DC_LEN]
     cmp x4, x5
@@ -1890,9 +2064,14 @@ disasm_one:
     ldrb w6, [x19, x4]
     and w7, w6, 0xc0
     cmp w7, 0xc0
-    b.eq .e_simd
+    b.eq .e_c7_reg
+    // mod != 3
+    tst x24, 0x0e
+    b.ne .e_simd
     lsr w7, w6, 3
     and w7, w7, 7
+    cmp w7, 1
+    b.eq .e_c7_cx8
     cmp w7, 3
     b.lt .e_simd
     cmp w7, 5
@@ -1910,6 +2089,50 @@ disasm_one:
     tst x24, 0x800
     csel x4, x5, x4, ne
     ldr x0, [x4, x1, lsl 3]
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.e_c7_cx8:
+    mov x0, sp
+    mov x1, 8
+    mov x4, 16
+    tst x24, 0x800
+    csel x1, x4, x1, ne
+    mov x2, 1
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    str x2, [sp, -16]!
+    bl .fmt_pfx
+    adr x0, t_s_cx8b_sp
+    adr x4, t_s_cx16b_sp
+    tst x24, 0x800
+    csel x0, x4, x0, ne
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.e_c7_reg:
+    // mod == 3: /6 = rdrand, /7 = rdseed (no F2/F3)
+    tst x24, 0x06
+    b.ne .e_simd
+    lsr w7, w6, 3
+    and w7, w7, 7
+    cmp w7, 6
+    b.lt .e_simd
+    mov x0, sp
+    mov x1, x22
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    and x1, x1, 7
+    str x2, [sp, -16]!
+    adr x0, t_s_rdrand_sp
+    adr x4, t_s_rdseed_sp
+    cmp x1, 7
+    csel x0, x4, x0, eq
     bl sys.out_cstr
     ldr x0, [sp], 16
     bl sys.out_cstr
@@ -2483,11 +2706,119 @@ disasm_one:
     b .ok
 
 .not_88:
-    // String & fixed 1-byte (0x90 is nop ONLY when REX.B == 0; F3 90 is pause)
+    // Segment push/pop: 06/07(es), 0E(cs), 16/17(ss), 1E/1F(ds) (16/32-bit only)
+    cmp x21, 0x1f
+    b.gt .chk_68_6a
+    and x4, x21, 7
+    cmp x4, 6
+    b.lt .chk_68_6a
+    cmp x20, 64
+    b.eq .unk
+    cmp x21, 0x0f
+    b.eq .unk
+    lsr x5, x21, 3              // 0=es, 1=cs, 2=ss, 3=ds
+    adr x0, t_s_push_sp
+    adr x6, t_s_pop_sp
+    tst x21, 1
+    csel x0, x6, x0, ne
+    str x5, [sp, -16]!
+    bl sys.out_cstr
+    ldr x5, [sp], 16
+    adr x6, t_sreg_names
+    ldr x0, [x6, x5, lsl 3]
+    bl sys.out_cstr
+    b .ok
+.chk_68_6a:
+    // push imm16/32 (68) / push imm8 (6A)
+    cmp x21, 0x6a
+    b.eq .do_6a
+    cmp x21, 0x68
+    b.ne .chk_86_8f
+    mov x1, 4
+    mov x4, 2
+    cmp x22, 2
+    csel x1, x4, x1, eq
+    mov x0, sp
+    bl .dec_imm_n
+    cbz x1, .unk
+    mov x26, x0
+    adr x0, t_s_push_sp
+    bl sys.out_cstr
+    mov x0, x26
+    bl sys.out_hex
+    b .ok
+.do_6a:
+    mov x0, sp
+    bl dec_u8
+    cbz x1, .unk
+    lsl x0, x0, 56
+    asr x26, x0, 56
+    adr x0, t_s_push_sp
+    bl sys.out_cstr
+    mov x0, x26
+    bl sys.out_shex
+    b .ok
+.chk_86_8f:
+    // xchg r/m, r (86/87)
+    cmp x21, 0x86
+    b.eq .do_86
+    cmp x21, 0x87
+    b.ne .chk_8f
+.do_86:
+    mov x26, 1
+    cmp x21, 0x87
+    csel x26, x22, x26, eq
+    mov x0, sp
+    mov x1, x26
+    mov x2, 0
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    stp x1, x2, [sp, -16]!
+    bl .fmt_pfx
+    adr x0, t_s_xchg_sp
+    bl sys.out_cstr
+    ldp x1, x2, [sp], 16
+    str x1, [sp, -16]!
+    mov x0, x2
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    ldr x1, [sp], 16
+    mov x0, x26
+    lsr x2, x24, 5
+    and x2, x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    b .ok
+.chk_8f:
+    // pop r/m16/32/64 (8F /0)
+    cmp x21, 0x8f
+    b.ne .chk_90_97
+    mov x0, sp
+    mov x1, x23
+    mov x2, 1
+    mov x3, 0
+    bl decode_modrm_str
+    cbz x0, .unk
+    and x1, x1, 7
+    cbnz x1, .unk
+    str x2, [sp, -16]!
+    adr x0, t_s_pop_sp
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.chk_90_97:
+    // 90 is nop/pause when REX.B == 0; 90+r (or 90 with REX.B==1) is xchg ax/eax/rax, r
     cmp x21, 0x90
-    b.ne .n90
+    b.lt .n90
+    cmp x21, 0x97
+    b.gt .n90
+    cmp x21, 0x90
+    b.ne .do_xchg_90
     tst x24, 0x100
-    b.ne .unk
+    b.ne .do_xchg_90
     lsr x4, x24, 1
     and x4, x4, 3
     adr x0, t_s_nop
@@ -2496,7 +2827,89 @@ disasm_one:
     csel x0, x1, x0, eq
     bl sys.out_cstr
     b .ok
-.n90: cmp x21, 0x9a
+.do_xchg_90:
+    adr x0, t_s_xchg_sp
+    bl sys.out_cstr
+    mov x0, x22
+    mov x1, 0
+    mov x2, 0
+    bl gp_name
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov x0, x22
+    and x1, x21, 7
+    tst x24, 0x100
+    b.eq .x90_nb
+    orr x1, x1, 8
+.x90_nb:
+    mov x2, 1
+    bl gp_name
+    bl sys.out_cstr
+    b .ok
+.n90:
+    // 98 (cbw/cwde/cdqe), 99 (cwd/cdq/cqo), 9C (pushf*), 9D (popf*), 9E (sahf), 9F (lahf)
+    cmp x21, 0x98
+    b.ne .n98
+    adr x0, t_s_cbw
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_cwde
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_cdqe
+    b .out_cstr_ok
+.n98: cmp x21, 0x99
+    b.ne .n99
+    adr x0, t_s_cwd
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_cdq
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_cqo
+    b .out_cstr_ok
+.n99: cmp x21, 0x9c
+    b.ne .n9c
+    cmp x20, 16
+    b.eq .n9c_16
+    adr x0, t_s_pushfw
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_pushf
+    b .out_cstr_ok
+.n9c_16:
+    adr x0, t_s_pushfd
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_pushf
+    b .out_cstr_ok
+.n9c: cmp x21, 0x9d
+    b.ne .n9d
+    cmp x20, 16
+    b.eq .n9d_16
+    adr x0, t_s_popfw
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_popf
+    b .out_cstr_ok
+.n9d_16:
+    adr x0, t_s_popfd
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_popf
+    b .out_cstr_ok
+.n9d: cmp x21, 0x9e
+    b.ne .n9e
+    adr x0, t_s_sahf
+    b .out_cstr_ok
+.n9e: cmp x21, 0x9f
+    b.ne .n9f
+    adr x0, t_s_lahf
+.out_cstr_ok:
+    bl sys.out_cstr
+    b .ok
+.n9f: cmp x21, 0x9a
     b.ne .n9a
     cmp x20, 64
     b.eq .unk
@@ -2507,7 +2920,63 @@ disasm_one:
     adr x0, t_s_movsb
     bl sys.out_cstr
     b .ok
-.na4: cmp x21, 0xaa
+.na4: cmp x21, 0xa5
+    b.ne .na5
+    bl .fmt_pfx
+    adr x0, t_s_movsw
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_movsd
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_movsq
+    b .out_cstr_ok
+.na5: cmp x21, 0xa6
+    b.ne .na6
+    bl .fmt_pfx
+    adr x0, t_s_cmpsb
+    b .out_cstr_ok
+.na6: cmp x21, 0xa7
+    b.ne .na7
+    bl .fmt_pfx
+    adr x0, t_s_cmpsw
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_cmpsd
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_cmpsq
+    b .out_cstr_ok
+.na7: cmp x21, 0xa8
+    b.eq .do_a8
+    cmp x21, 0xa9
+    b.ne .na9
+.do_a8:
+    // test al/ax/eax/rax, imm
+    mov x26, 1
+    cmp x21, 0xa9
+    csel x26, x22, x26, eq
+    mov x27, 4
+    cmp x26, 8
+    csel x27, x27, x26, eq
+    mov x0, sp
+    mov x1, x27
+    bl .dec_imm_n
+    cbz x1, .unk
+    mov x25, x0
+    adr x0, t_s_test_sp
+    bl sys.out_cstr
+    mov x0, x26
+    mov x1, 0
+    mov x2, 0
+    bl gp_name
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov x0, x25
+    bl sys.out_hex
+    b .ok
+.na9: cmp x21, 0xaa
     b.ne .naa
     bl .fmt_pfx
     adr x0, t_s_stosb
@@ -2517,23 +2986,82 @@ disasm_one:
     b.ne .nab
     bl .fmt_pfx
     adr x0, t_s_stosw
-    adr x1, t_s_stosd
     cmp x22, 2
-    csel x0, x0, x1, eq
-    bl sys.out_cstr
-    b .ok
+    b.eq .out_cstr_ok
+    adr x0, t_s_stosd
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_stosq
+    b .out_cstr_ok
 .nab: cmp x21, 0xac
     b.ne .nac
     bl .fmt_pfx
     adr x0, t_s_lodsb
     bl sys.out_cstr
     b .ok
-.nac: cmp x21, 0xc3
+.nac: cmp x21, 0xad
+    b.ne .nad
+    bl .fmt_pfx
+    adr x0, t_s_lodsw
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_lodsd
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_lodsq
+    b .out_cstr_ok
+.nad: cmp x21, 0xae
+    b.ne .nae
+    bl .fmt_pfx
+    adr x0, t_s_scasb
+    b .out_cstr_ok
+.nae: cmp x21, 0xaf
+    b.ne .naf
+    bl .fmt_pfx
+    adr x0, t_s_scasw
+    cmp x22, 2
+    b.eq .out_cstr_ok
+    adr x0, t_s_scasd
+    cmp x22, 4
+    b.eq .out_cstr_ok
+    adr x0, t_s_scasq
+    b .out_cstr_ok
+.naf: cmp x21, 0xc2
+    b.ne .nc2
+    mov x0, sp
+    bl dec_u16
+    cbz x1, .unk
+    mov x26, x0
+    adr x0, t_s_ret_sp
+    bl sys.out_cstr
+    mov x0, x26
+    bl sys.out_hex
+    b .ok
+.nc2: cmp x21, 0xc3
     b.ne .nc3
     adr x0, t_s_ret
     bl sys.out_cstr
     b .ok
-.nc3: cmp x21, 0xc9
+.nc3: cmp x21, 0xc8
+    b.ne .nc8
+    mov x0, sp
+    bl dec_u16
+    cbz x1, .unk
+    mov x26, x0
+    mov x0, sp
+    bl dec_u8
+    cbz x1, .unk
+    mov x27, x0
+    adr x0, t_s_enter_sp
+    bl sys.out_cstr
+    mov x0, x26
+    bl sys.out_hex
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov x0, x27
+    bl sys.out_hex
+    b .ok
+.nc8: cmp x21, 0xc9
     b.ne .nc9
     adr x0, t_s_leave
     bl sys.out_cstr
@@ -2604,7 +3132,87 @@ disasm_one:
     adr x0, t_s_hlt
     bl sys.out_cstr
     b .ok
-.nf4: cmp x21, 0xfa
+.nf4: cmp x21, 0xf5
+    b.ne .nf5
+    adr x0, t_s_cmc
+    bl sys.out_cstr
+    b .ok
+.nf5: cmp x21, 0xf6
+    b.eq .do_f6
+    cmp x21, 0xf7
+    b.ne .nf7
+.do_f6:
+    // Group 3: F6 (8-bit) / F7 (16/32/64-bit)
+    mov x26, 1
+    cmp x21, 0xf7
+    csel x26, x22, x26, eq
+    // Peek modrm reg field to know if /0 (test with imm)
+    ldr x4, [sp, DC_POS]
+    ldr x5, [sp, DC_LEN]
+    cmp x4, x5
+    b.ge .unk
+    ldrb w6, [x19, x4]
+    lsr w7, w6, 3
+    and w7, w7, 7
+    mov x27, 0
+    cmp w7, 1
+    b.gt .f6_ni
+    mov x27, 4
+    cmp x26, 8
+    csel x27, x27, x26, eq
+.f6_ni:
+    mov x0, sp
+    mov x1, x26
+    mov x2, 1
+    mov x3, x27
+    bl decode_modrm_str
+    cbz x0, .unk
+    and x1, x1, 7
+    cmp x1, 1
+    b.gt .f6_unary
+    // /0 or /1: test r/m, imm
+    str x2, [sp, -16]!
+    add x0, sp, 16
+    mov x1, x27
+    bl .dec_imm_n
+    ldr x4, [sp], 16
+    cbz x1, .unk
+    mov x25, x0
+    str x4, [sp, -16]!
+    adr x0, t_s_test_sp
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    adr x0, t_s_cm
+    bl sys.out_cstr
+    mov x0, x25
+    bl sys.out_hex
+    b .ok
+.f6_unary:
+    stp x1, x2, [sp, -16]!
+    cmp x1, 3
+    b.gt .f6_nl
+    bl .fmt_pfx                 // lock on not/neg
+.f6_nl:
+    ldp x1, x2, [sp], 16
+    str x2, [sp, -16]!
+    adr x4, t_g3_names
+    ldr x0, [x4, x1, lsl 3]
+    bl sys.out_cstr
+    ldr x0, [sp], 16
+    bl sys.out_cstr
+    b .ok
+.nf7: cmp x21, 0xf8
+    b.ne .nf8
+    adr x0, t_s_clc
+    bl sys.out_cstr
+    b .ok
+.nf8: cmp x21, 0xf9
+    b.ne .nf9
+    adr x0, t_s_stc
+    bl sys.out_cstr
+    b .ok
+.nf9: cmp x21, 0xfa
     b.ne .nfa
     adr x0, t_s_cli
     bl sys.out_cstr
@@ -2856,6 +3464,51 @@ disasm_one:
     bl sys.out_cstr
     b .ok
 .not_inout:
+    // loopne E0 / loope E1 / loop E2 / j*cxz E3
+    cmp x21, 0xe0
+    b.lt .not_lp_dis
+    cmp x21, 0xe3
+    b.gt .not_lp_dis
+    mov x0, sp
+    bl dec_u8
+    cbz x1, .unk
+    lsl x0, x0, 56
+    asr x26, x0, 56
+    cmp x21, 0xe3
+    b.eq .dis_jcxz
+    adr x0, t_s_loopne_sp
+    cmp x21, 0xe0
+    b.eq .dis_lp_out
+    adr x0, t_s_loope_sp
+    cmp x21, 0xe1
+    b.eq .dis_lp_out
+    adr x0, t_s_loop_sp
+    b .dis_lp_out
+.dis_jcxz:
+    mov x0, sp
+    bl dec_asize
+    adr x4, t_s_jcxz_sp
+    cmp x0, 16
+    b.eq .dis_jcxz_s
+    adr x4, t_s_jecxz_sp
+    cmp x0, 32
+    b.eq .dis_jcxz_s
+    adr x4, t_s_jrcxz_sp
+.dis_jcxz_s:
+    mov x0, x4
+.dis_lp_out:
+    bl sys.out_cstr
+    ldr x4, [sp, DC_PC]
+    ldr x5, [sp, DC_POS]
+    add x0, x4, x5
+    add x0, x0, x26
+    cmp x20, 16
+    b.ne .dis_lp_h
+    and x0, x0, 0xffff
+.dis_lp_h:
+    bl sys.out_hex
+    b .ok
+.not_lp_dis:
     // call E8 / jmp E9 / jmp far EA / jmp short EB
     cmp x21, 0xea
     b.ne .chk_e8_e9
@@ -3328,7 +3981,68 @@ t_s_vmovdqa64: byte "vmovdqa64 ",0
 t_s_vmovdqa32: byte "vmovdqa32 ",0
 t_s_vmovups:   byte "vmovups ",0
 t_s_vmovaps:   byte "vmovaps ",0
+t_s_nop_sp:    byte "nop ",0
+t_s_movbe_sp:  byte "movbe ",0
+t_s_push_fs:   byte "push fs",0
+t_s_pop_fs:    byte "pop fs",0
+t_s_push_gs:   byte "push gs",0
+t_s_pop_gs:    byte "pop gs",0
+t_s_shld_sp:   byte "shld ",0
+t_s_shrd_sp:   byte "shrd ",0
+t_s_cmpxchg_sp: byte "cmpxchg ",0
+t_s_xadd_sp:   byte "xadd ",0
+t_s_cx8b_sp:   byte "cmpxchg8b ",0
+t_s_cx16b_sp:  byte "cmpxchg16b ",0
+t_s_rdrand_sp: byte "rdrand ",0
+t_s_rdseed_sp: byte "rdseed ",0
+t_s_xchg_sp:   byte "xchg ",0
+t_s_cbw:       byte "cbw",0
+t_s_cwde:      byte "cwde",0
+t_s_cdqe:      byte "cdqe",0
+t_s_cwd:       byte "cwd",0
+t_s_cdq:       byte "cdq",0
+t_s_cqo:       byte "cqo",0
+t_s_pushf:     byte "pushf",0
+t_s_popf:      byte "popf",0
+t_s_pushfw:    byte "pushfw",0
+t_s_popfw:     byte "popfw",0
+t_s_pushfd:    byte "pushfd",0
+t_s_popfd:     byte "popfd",0
+t_s_sahf:      byte "sahf",0
+t_s_lahf:      byte "lahf",0
+t_s_movsw:     byte "movsw",0
+t_s_movsd:     byte "movsd",0
+t_s_movsq:     byte "movsq",0
+t_s_cmpsb:     byte "cmpsb",0
+t_s_cmpsw:     byte "cmpsw",0
+t_s_cmpsd:     byte "cmpsd",0
+t_s_cmpsq:     byte "cmpsq",0
+t_s_stosq:     byte "stosq",0
+t_s_lodsw:     byte "lodsw",0
+t_s_lodsd:     byte "lodsd",0
+t_s_lodsq:     byte "lodsq",0
+t_s_scasb:     byte "scasb",0
+t_s_scasw:     byte "scasw",0
+t_s_scasd:     byte "scasd",0
+t_s_scasq:     byte "scasq",0
+t_s_ret_sp:    byte "ret ",0
+t_s_enter_sp:  byte "enter ",0
+t_s_cmc:       byte "cmc",0
+t_s_clc:       byte "clc",0
+t_s_stc:       byte "stc",0
+t_s_not_sp:    byte "not ",0
+t_s_neg_sp:    byte "neg ",0
+t_s_mul_sp:    byte "mul ",0
+t_s_div_sp:    byte "div ",0
+t_s_idiv_sp:   byte "idiv ",0
+t_s_loopne_sp: byte "loopne ",0
+t_s_loope_sp:  byte "loope ",0
+t_s_loop_sp:   byte "loop ",0
+t_s_jcxz_sp:   byte "jcxz ",0
+t_s_jecxz_sp:  byte "jecxz ",0
+t_s_jrcxz_sp:  byte "jrcxz ",0
 align 8
+t_g3_names:    qword 0,0,t_s_not_sp,t_s_neg_sp,t_s_mul_sp,t_s_imul_sp,t_s_div_sp,t_s_idiv_sp
 t_bt_names:    qword t_bt_0,t_bt_1,t_bt_2,t_bt_3
 t_0f00_names:  qword t_0f00_0,t_0f00_1,t_0f00_2,t_0f00_3,t_0f00_4,t_0f00_5
 t_0f01_names:  qword t_0f01_0,t_0f01_1,t_0f01_2,t_0f01_3,0,0,0,t_0f01_7
