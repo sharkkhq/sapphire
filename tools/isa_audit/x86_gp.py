@@ -346,7 +346,7 @@ def _norm_operand(op: str, strip_mem_size: bool = False) -> str:
     # Normalize xmmword -> oword
     s = re.sub(r"\bxmmword\b", "oword", s)
     if strip_mem_size:
-        s = re.sub(r"\b(byte|word|dword|fword|qword|tword|oword)\b", "", s)
+        s = re.sub(r"\b(byte|word|dword|fword|qword|tword|oword|yword|ymmword|zword|zmmword)\b", "", s)
     # Collapse whitespace
     s = re.sub(r"\s+", " ", s).strip()
     # Normalize seg:[expr] -> [seg:expr]
@@ -479,8 +479,11 @@ def normalize_dis_line(line: str, bits: int = 64, insn_len: int = 0) -> str:
         )
         strip_sz = has_reg and mnem not in ("movzx", "movsx", "movsxd", "crc32")
         if mnem in ("sgdt", "sidt", "lgdt", "lidt", "invlpg", "clflush", "clflushopt", "clwb",
-                    "cmpxchg8b", "cmpxchg16b", "invpcid", "bound", "lds", "les", "lfs", "lgs", "lss",
-                    "ljmp", "lcall", "lea", "fxsave", "fxrstor", "xsave", "xrstor", "xsaveopt",
+                    "cmpxchg8b", "cmpxchg16b", "invpcid", "invept", "invvpid", "bound",
+                    "lds", "les", "lfs", "lgs", "lss", "ljmp", "lcall", "lea",
+                    "vmxon", "vmclear", "vmptrld", "vmptrst", "rstorssp", "clrssbsy",
+                    "movdir64b", "enqcmd", "enqcmds",
+                    "fxsave", "fxrstor", "xsave", "xrstor", "xsaveopt",
                     "xsavec", "xsaves", "xrstors"):
             strip_sz = True
         norm_ops = [_norm_operand(o, strip_mem_size=strip_sz) for o in raw_ops]
@@ -536,6 +539,12 @@ def dis_text_matches(ky_line: str, llvm_line: str, bits: int, insn_len: int = 0)
     # Documented LLVM 23 quirks vs Intel SDM:
     # 1. 16-bit 98/99: LLVM i386-code16 prints cwde/cdq; Intel SDM & objdump -m i8086 confirm cbw/cwd
     if bits == 16 and ((nk == "cbw" and nl == "cwde") or (nk == "cwd" and nl == "cdq")):
+        return True
+    # 1b. mcommit (F3 0F 01 FA): LLVM 23 lacks mcommit and prints monitorx; AMD APM & GNU objdump confirm mcommit
+    if nk == "mcommit" and nl == "monitorx":
+        return True
+    # 1c. 16-bit vmclear (66 0F C7 /6): LLVM 23 i386-code16 prints vmptrld; Intel SDM & GNU objdump confirm vmclear
+    if bits == 16 and nk.startswith("vmclear ") and nl == "vmptrld " + nk[8:]:
         return True
     # 2. Far indirect FF /5 and FF /3: LLVM/objdump omit `far` (`jmp [esi]` / `jmp fword [rsi]` vs Kyogre `jmp far [esi]`)
     if (nk.startswith("ljmp [") and (nl == nk[1:] or re.sub(r"\b(dword|fword|tword) ", "", nl) == nk[1:])) or \
@@ -1265,6 +1274,83 @@ def gen_cases(full: bool = False) -> Tuple[List[Case], List[InvalidCase]]:
         llvm="movabs rax, qword ptr gs:[0x1122334455667788]")
 
     # -----------------------------------------------------------------------
+    # 15d. Kernel / Hypervisor System Extensions (VMX, SVM, TSX, CET, PKU, UINTR, etc.)
+    # -----------------------------------------------------------------------
+    for bits in (16, 32, 64):
+        m = mem_for(bits)
+        # Zero-op system extensions legal in all modes
+        for mn in (
+            "vmxoff", "vmlaunch", "vmresume", "vmcall", "vmfunc",
+            "vmrun", "vmload", "vmsave", "vmmcall", "stgi", "clgi", "skinit", "invlpga",
+            "xend", "xtest", "saveprevssp", "setssbsy",
+            "rdpkru", "wrpkru", "wbnoinvd", "rsm", "serialize",
+            "getsec", "invlpgb", "tlbsync", "rdpru", "mcommit", "clzero",
+            "monitorx", "mwaitx",
+        ):
+            add("sys_hv", mn, bits, mn)
+        # TSX xbegin / xabort / hreset
+        add("sys_hv", "xbegin", bits, "xbegin L0\nnop\nL0:", llvm="xbegin L0\nnop\nL0:",
+            has_label=True, skip_dis=True)
+        add("sys_hv", "xabort", bits, "xabort 0x42")
+        add("sys_hv", "hreset", bits, "hreset 0")
+        # VMX 1-op mem
+        for mn in ("vmxon", "vmclear", "vmptrld", "vmptrst"):
+            add("sys_hv", mn, bits, f"{mn} qword {m}")
+        # CET 1-op mem
+        add("sys_hv", "rstorssp", bits, f"rstorssp {m}")
+        add("sys_hv", "clrssbsy", bits, f"clrssbsy {m}")
+        # CET 32-bit reg/mem & waitpkg
+        add("sys_hv", "incsspd", bits, "incsspd eax")
+        add("sys_hv", "rdsspd", bits, "rdsspd eax")
+        add("sys_hv", "wrssd", bits, f"wrssd dword {m}, eax")
+        add("sys_hv", "wrussd", bits, f"wrussd dword {m}, eax")
+        add("sys_hv", "umwait", bits, "umwait eax")
+        add("sys_hv", "tpause", bits, "tpause eax")
+        add("sys_hv", "movdiri", bits, f"movdiri dword {m}, eax")
+        if bits == 32:
+            add("sys_hv", "vmread", 32, "vmread eax, ecx")
+            add("sys_hv", "vmread", 32, f"vmread dword {m}, ecx")
+            add("sys_hv", "vmwrite", 32, "vmwrite eax, ecx")
+            add("sys_hv", "vmwrite", 32, f"vmwrite eax, dword {m}")
+            add("sys_hv", "invept", 32, f"invept eax, oword {m}", llvm=f"invept eax, xmmword ptr {m}")
+            add("sys_hv", "invvpid", 32, f"invvpid eax, oword {m}", llvm=f"invvpid eax, xmmword ptr {m}")
+            add("sys_hv", "movdir64b", 32, f"movdir64b eax, {m}")
+            add("sys_hv", "enqcmd", 32, f"enqcmd eax, {m}")
+            add("sys_hv", "enqcmds", 32, f"enqcmds eax, {m}")
+            add("sys_hv", "umonitor", 32, "umonitor eax")
+            add("sys_hv", "vmrun", 32, "vmrun eax")
+            add("sys_hv", "vmload", 32, "vmload eax")
+            add("sys_hv", "vmsave", 32, "vmsave eax")
+            add("sys_hv", "skinit", 32, "skinit eax")
+            add("sys_hv", "invlpga", 32, "invlpga eax, ecx")
+        elif bits == 64:
+            add("sys_hv", "vmread", 64, "vmread rax, rcx")
+            add("sys_hv", "vmread", 64, f"vmread qword {m}, rcx")
+            add("sys_hv", "vmwrite", 64, "vmwrite rax, rcx")
+            add("sys_hv", "vmwrite", 64, f"vmwrite rax, qword {m}")
+            add("sys_hv", "invept", 64, f"invept rax, oword {m}", llvm=f"invept rax, xmmword ptr {m}")
+            add("sys_hv", "invvpid", 64, f"invvpid rax, oword {m}", llvm=f"invvpid rax, xmmword ptr {m}")
+            add("sys_hv", "incsspq", 64, "incsspq rax")
+            add("sys_hv", "rdsspq", 64, "rdsspq rax")
+            add("sys_hv", "wrssq", 64, f"wrssq qword {m}, rax")
+            add("sys_hv", "wrussq", 64, f"wrussq qword {m}, rax")
+            add("sys_hv", "movdiri", 64, f"movdiri qword {m}, rax")
+            add("sys_hv", "movdir64b", 64, f"movdir64b rax, {m}")
+            add("sys_hv", "enqcmd", 64, f"enqcmd rax, {m}")
+            add("sys_hv", "enqcmds", 64, f"enqcmds rax, {m}")
+            add("sys_hv", "umonitor", 64, "umonitor rax")
+            add("sys_hv", "vmrun", 64, "vmrun rax")
+            add("sys_hv", "vmload", 64, "vmload rax")
+            add("sys_hv", "vmsave", 64, "vmsave rax")
+            add("sys_hv", "skinit", 64, "skinit eax")
+            add("sys_hv", "invlpga", 64, "invlpga rax, ecx")
+            # UINTR (64-bit only)
+            for mn in ("uiret", "testui", "clui", "stui"):
+                add("sys_hv", mn, 64, mn)
+            add("sys_hv", "senduipi", 64, "senduipi rax")
+            add("sys_hv", "senduipi", 64, "senduipi r11")
+
+    # -----------------------------------------------------------------------
     # 16. Memory addressing modes (per CPU mode)
     # -----------------------------------------------------------------------
     # 64-bit addressing modes
@@ -1390,6 +1476,8 @@ def gen_cases(full: bool = False) -> Tuple[List[Case], List[InvalidCase]]:
     add_inv("inv_imm", 64, "int 0x100", "int imm8 overflow")
     add_inv("inv_imm", 64, "ret 0x10000", "ret imm16 overflow")
     add_inv("inv_imm", 64, "shl rax, 0x100", "shift imm8 overflow")
+    add_inv("inv_imm", 64, "xabort 0x100", "xabort imm8 overflow")
+    add_inv("inv_imm", 64, "hreset 0x100", "hreset imm8 overflow")
 
     # 64-bit-only forms in 16/32-bit mode
     for b in (16, 32):
@@ -1407,6 +1495,15 @@ def gen_cases(full: bool = False) -> Tuple[List[Case], List[InvalidCase]]:
         add_inv("inv_mode64_in_32", b, "stosq", f"stosq in {b}-bit mode")
         add_inv("inv_mode64_in_32", b, "lodsq", f"lodsq in {b}-bit mode")
         add_inv("inv_mode64_in_32", b, "rdfsbase rax", f"rdfsbase in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "uiret", f"uiret in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "testui", f"testui in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "clui", f"clui in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "stui", f"stui in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "senduipi eax", f"senduipi in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "incsspq rax", f"incsspq in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "rdsspq rax", f"rdsspq in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "wrssq [esi], eax", f"wrssq in {b}-bit mode")
+        add_inv("inv_mode64_in_32", b, "wrussq [esi], eax", f"wrussq in {b}-bit mode")
 
     # Forms invalid in 64-bit mode
     for s in (
@@ -1664,6 +1761,18 @@ _CORE_GP_MNEMS = {
     "lds", "les", "lfs", "lgs", "lss", "xlat", "xlatb",
     "andn", "bextr", "blsi", "blsmsk", "blsr", "bzhi", "mulx", "pdep", "pext",
     "rorx", "sarx", "shlx", "shrx", "adcx", "adox",
+    # Round-3 kernel/hypervisor extensions (VMX, SVM, TSX, CET, PKU, UINTR, etc.)
+    "vmxon", "vmxoff", "vmclear", "vmptrld", "vmptrst", "vmread", "vmwrite",
+    "vmlaunch", "vmresume", "vmcall", "vmfunc", "invept", "invvpid",
+    "vmrun", "vmload", "vmsave", "vmmcall", "stgi", "clgi", "skinit", "invlpga",
+    "xbegin", "xend", "xabort", "xtest",
+    "incsspd", "incsspq", "rdsspd", "rdsspq", "saveprevssp", "rstorssp",
+    "wrssd", "wrssq", "wrussd", "wrussq", "setssbsy", "clrssbsy",
+    "rdpkru", "wrpkru", "wbnoinvd", "rsm", "serialize",
+    "movdiri", "movdir64b", "enqcmd", "enqcmds", "umonitor", "umwait", "tpause",
+    "getsec", "invlpgb", "tlbsync", "rdpru", "mcommit", "clzero",
+    "monitorx", "mwaitx", "hreset",
+    "uiret", "testui", "clui", "stui", "senduipi",
 }
 for _cc in CC_ALL_ALIASES:
     _CORE_GP_MNEMS.add("j" + _cc)
@@ -1787,13 +1896,14 @@ def generate_sweep_probes(bits: int, full: bool) -> List[bytes]:
             add_p(bytes([0xF3, 0x0F, op2]) + modrm_tails[0] + imm_pad[:4])
             add_p(bytes([0xF2, 0x0F, op2]) + modrm_tails[0] + imm_pad[:4])
 
-    # 3. GP 0F 38 / 0F 3A opcodes (movbe, crc32, adcx, adox, invpcid)
+    # 3. GP/system 0F 38 / 0F 3A opcodes (movbe, crc32, adcx, adox, invept, invvpid, invpcid, wrss, wruss, movdir*, enqcmd*, hreset)
     for pfx in (b"", b"\x66", b"\xF2", b"\xF3"):
-        for op3 in (0x82, 0xF0, 0xF1, 0xF6):
+        for op3 in (0x80, 0x81, 0x82, 0xF0, 0xF1, 0xF5, 0xF6, 0xF8, 0xF9):
             add_p(pfx + bytes([0x0F, 0x38, op3]) + modrm_tails[1])
             add_p(pfx + bytes([0x0F, 0x38, op3]) + modrm_tails[0])
             if bits == 64:
                 add_p(pfx + bytes([0x48, 0x0F, 0x38, op3]) + modrm_tails[0])
+    add_p(b"\xF3\x0F\x3A\xF0\xC0\x00")
 
     # 4. Deterministic seeded random byte sequences
     rng = random.Random(0x5836_0000 + bits)
@@ -1866,7 +1976,7 @@ def _strip_redundant_objdump_pfx(txt: str) -> str:
     s = re.sub(r"\+\s*[re]iz(?:\*[1248])?\b", "", s)
     s = re.sub(r"\b[re]iz(?:\*[1248])?\s*\+\s*", "", s)
     # Normalize `enterd`/`enterw` -> `enter`, `leaved`/`leavew` -> `leave`, `calld`/`callw` -> `call`, `jmpd`/`jmpw` -> `jmp`, `j<cc>d`/`j<cc>w` -> `j<cc>`, `sysretd`/`sysexitd` -> `sysret`/`sysexit`
-    s = re.sub(r"^(enter|leave|call|jmp|sysret|sysexit)[dw]\b", r"\1", s)
+    s = re.sub(r"^(enter|leave|call|jmp|sysret|sysexit|xbegin)[dw]\b", r"\1", s)
     s = re.sub(r"^(j(?:no|nb|nc|ne|na|ns|np|nl|ng|ae|be|pe|po|ge|le|[obceasplg]))[dw]\b", r"\1", s)
     # Normalize GNU objdump historical quirk `arpl ecx, eax` (66 63) -> `arpl cx, ax` (Intel SDM: ARPL is 16-bit only)
     if s.startswith("arpl "):

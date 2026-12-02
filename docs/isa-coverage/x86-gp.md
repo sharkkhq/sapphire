@@ -1,11 +1,11 @@
 # x86 General-Purpose (16/32/64-bit) ISA Coverage Ledger
 
 - **Audit harness:** `tools/isa_audit/x86_gp.py`
-  - `--quick` (default `make test-isa-x86-gp`, ~14 s): **3,332 valid forms** (encode + disasm text-parity + round-trip), **128 invalid forms** (all rejected), **4,965 decode-sweep probes** across 16/32/64-bit modes.
-  - `--full` (~28 s): **3,898 valid forms**, **128 invalid forms**, **60,896 decode-sweep probes** across 16/32/64-bit modes.
+  - `--quick` (default `make test-isa-x86-gp`, ~14 s): **3,511 valid forms** (encode + disasm text-parity + round-trip), **148 invalid forms** (all rejected), **5,108 decode-sweep probes** across 16/32/64-bit modes.
+  - `--full` (~28 s): **4,077 valid forms**, **148 invalid forms**, **61,039 decode-sweep probes** across 16/32/64-bit modes.
 - **Runner / Makefile target:** `tests/test_isa_x86_gp.sh` / `make test-isa-x86-gp`
-- **Oracles:** `llvm-mc` (LLVM 23.1.3; `-triple=x86_64`, `-triple=i386`, `-triple=i386-unknown-unknown-code16`, `-x86-asm-syntax=intel -output-asm-variant=1`) and GNU `as` + `objdump -D -b binary -M intel`, adjudicated against Intel SDM Vol. 2 where oracles disagree.
-- **Branch:** `audit-x86-gp` (base `52ee4ca`; round-1 commits `a27108a` and `f24c38b`, plus round-2 updates in working tree).
+- **Oracles:** `llvm-mc` (LLVM 23.1.3; `-triple=x86_64`, `-triple=i386`, `-triple=i386-unknown-unknown-code16`, `-x86-asm-syntax=intel -output-asm-variant=1`) and GNU `as` + `objdump -D -b binary -M intel`, adjudicated against Intel SDM Vol. 2 / AMD APM where oracles disagree.
+- **Branch:** `audit-x86-gp` (base `52ee4ca`; commits `a27108a`, `f24c38b`, `161e8a6`, plus round-3 kernel/hypervisor updates in working tree).
 
 ---
 
@@ -36,10 +36,12 @@
 | String Ops | `movs*`, `stos*`, `lods*`, `cmps*`, `scas*`, `ins*`, `outs*` + `rep`/`repe`/`repne` | all widths `b`/`w`/`d`/`q` (64-bit for `q`) | 8/16/32/64 | 16/32/64 | **fixed** (`a27108a`) |
 | I/O | `in`, `out` | `al/ax/eax, imm8|dx` and `imm8|dx, al/ax/eax` | 8/16/32 | 16/32/64 | **pass** |
 | Sign-Extend | `cbw`, `cwde`, `cdqe`, `cwd`, `cdq`, `cqo` | zero-op | 16/32/64 | 16/32/64 | **fixed** (`a27108a`) |
-| System / Misc | `nop` (`90` & `0F 1F /0`), `pause`, `hlt`, `cli`, `sti`, `cld`, `std`, `clc`, `stc`, `cmc`, `cpuid`, `rdtsc`, `rdtscp`, `rdmsr`, `wrmsr`, `rdpmc`, `wbinvd`, `invd`, `clts`, `swapgs`, `syscall`, `sysret`/`q`, `sysenter`, `sysexit`/`q`, `xgetbv`, `xsetbv`, `ud2`, `ud1`, `ud0`, `lfence`, `mfence`, `sfence`, `sgdt`, `sidt`, `lgdt`, `lidt`, `invlpg`, `sldt`, `str`, `lldt`, `ltr`, `verr`, `verw`, `lar`, `lsl`, `smsw`, `lmsw`, `rdfsbase`, `rdgsbase`, `wrfsbase`, `wrgsbase`, `rdrand`, `rdseed`, `rdpid`, `movbe`, `crc32`, `clflush`, `clflushopt`, `clwb`, `monitor`, `mwait`, `clac`, `stac`, `endbr64`, `endbr32`, `invpcid` | zero-op, 1-op reg/mem, 2-op reg/mem; `mod!=3` enforced on `movbe`/`invpcid` in dis; `66/F2/F3 0F 09` rejected as non-`wbinvd` | 8/16/32/64 | 16/32/64 | **fixed** (`a27108a` + round-2 additions & dis fixes) |
+| System / Misc | `nop` (`90` & `0F 1F /0`), `pause`, `hlt`, `cli`, `sti`, `cld`, `std`, `clc`, `stc`, `cmc`, `cpuid`, `rdtsc`, `rdtscp`, `rdmsr`, `wrmsr`, `rdpmc`, `wbinvd`, `wbnoinvd`, `invd`, `clts`, `swapgs`, `syscall`, `sysret`/`q`, `sysenter`, `sysexit`/`q`, `xgetbv`, `xsetbv`, `ud2`, `ud1`, `ud0`, `lfence`, `mfence`, `sfence`, `sgdt`, `sidt`, `lgdt`, `lidt`, `invlpg`, `sldt`, `str`, `lldt`, `ltr`, `verr`, `verw`, `lar`, `lsl`, `smsw`, `lmsw`, `rdfsbase`, `rdgsbase`, `wrfsbase`, `wrgsbase`, `rdrand`, `rdseed`, `rdpid`, `movbe`, `crc32`, `clflush`, `clflushopt`, `clwb`, `monitor`, `mwait`, `clac`, `stac`, `endbr64`, `endbr32`, `invpcid`, `rdpkru`, `wrpkru`, `rsm`, `serialize`, `movdiri`, `movdir64b`, `enqcmd`, `enqcmds`, `umonitor`, `umwait`, `tpause`, `getsec`, `invlpgb`, `tlbsync`, `rdpru`, `mcommit`, `clzero`, `monitorx`, `mwaitx`, `hreset` | zero-op, 1-op reg/mem/imm8, 2-op reg/mem; `mod!=3` enforced on mem-only ops | 8/16/32/64 | 16/32/64 | **fixed** (`a27108a` + `161e8a6` + round-3 additions) |
+| Hypervisor (VMX & SVM) | `vmxon`, `vmxoff`, `vmclear`, `vmptrld`, `vmptrst`, `vmread`, `vmwrite`, `vmlaunch`, `vmresume`, `vmcall`, `vmfunc`, `invept`, `invvpid`, `vmrun`, `vmload`, `vmsave`, `vmmcall`, `stgi`, `clgi`, `skinit`, `invlpga` | zero-op, 1-op reg/mem, 2-op reg/mem (incl. SVM optional operand forms) | 16/32/64 | 16/32/64 | **fixed** (round-3 encoder + disassembler) |
+| TSX & CET & UINTR | `xbegin`, `xend`, `xabort`, `xtest`; `incsspd`/`q`, `rdsspd`/`q`, `saveprevssp`, `rstorssp`, `wrssd`/`q`, `wrussd`/`q`, `setssbsy`, `clrssbsy`; `uiret`, `testui`, `clui`, `stui`, `senduipi` | rel16/rel32, imm8, 0/1/2-op reg/mem; 64-bit-only enforcement for CET `q` & UINTR | 16/32/64 | 16/32/64 | **fixed** (round-3 encoder + disassembler + mode validation) |
 | Addressing Modes | `[base]`, `[base+disp8/32]`, `[base+idx*s+disp]`, `[idx*s+disp32]`, `rsp`/`r12` SIB, `rbp`/`r13` disp, `[rip+disp]`, `[abs disp32]`, `0x67` overrides, 16-bit ModRM table, `[seg:...]` | 33 modes in 64-bit, 21 in 32-bit, 18 in 16-bit | 16/32/64 | 16/32/64 | **fixed** (`a27108a`) |
-| Prefixes | `lock`, `rep`/`repe`/`repne`, `es:`..`gs:`, `0x66`, `0x67` | legal lockable mem-dest ops + rejection of illegal `lock` | 16/32/64 | 16/32/64 | **fixed** (`a27108a` + round-2 dis `LOCK` checks) |
-| Negative / Invalid | 128 invalid forms across 10 categories | explicit non-zero exit + diagnostic | all | 16/32/64 | **rejected-as-invalid** (128/128) |
+| Prefixes | `lock`, `rep`/`repe`/`repne`, `es:`..`gs:`, `0x66`, `0x67` | legal lockable mem-dest ops + rejection of illegal `lock` | 16/32/64 | 16/32/64 | **fixed** (`a27108a` + `161e8a6`) |
+| Negative / Invalid | 148 invalid forms across 10 categories | explicit non-zero exit + diagnostic | all | 16/32/64 | **rejected-as-invalid** (148/148) |
 
 ---
 
@@ -66,15 +68,16 @@
 
 ## Decode Sweep Summary
 
-- **`--quick` (4,965 probes across 16/32/64-bit):** `decoded_match=3,590`, `unk_invalid=621`, `unk_simd_x87=727`, `unk_deferred=27`, **`unk_missing_gp=0`**, **`mismatch=0`** (~14 s total including form audit).
-- **`--full` (60,896 probes across 16/32/64-bit):** `decoded_match=52,868`, `unk_invalid=5,304`, `unk_simd_x87=2,524`, `unk_deferred=200`, **`unk_missing_gp=0`**, **`mismatch=0`** (~28 s total including form audit).
+- **`--quick` (5,108 probes across 16/32/64-bit):** `decoded_match=3,649`, `unk_invalid=733`, `unk_simd_x87=712`, `unk_deferred=14`, **`unk_missing_gp=0`**, **`mismatch=0`** (~14 s total including form audit).
+- **`--full` (61,039 probes across 16/32/64-bit):** `decoded_match=52,979`, `unk_invalid=5,406`, `unk_simd_x87=2,503`, `unk_deferred=151`, **`unk_missing_gp=0`**, **`mismatch=0`** (~28 s total including form audit).
 
 ---
 
 ## Remaining Deferred Items
 
-- **APX REX2 (`0xD5` prefix in 64-bit mode, registers `r16`–`r31`):** Next-gen Intel APX extension; not part of baseline x86-64 GP ISA.
-- **Virtualization / Security / Specialized ISA extensions:** VMX (`vmcall`/`vmlaunch`/`vmread`/`vmwrite`/`invept`/`invvpid`), SVM (`vmrun`/`vmload`/`vmsave`), SGX (`encls`/`enclu`), TSX (`xbegin`/`xend`/`xabort`/`xtest`), MPX (`bnd*`), full CET shadow-stack (`rdssp`/`incssp`/`wrss*`), PKU (`rdpkru`/`wrpkru`), `wbnoinvd`, `getsec`, `rsm`, `enqcmd*`, `movdiri`/`movdir64b`, `serialize`, `tpause`/`umonitor`/`umwait`.
+- **APX REX2 / EVEX-promoted GP forms (`0xD5` REX2 prefix in 64-bit, registers `r16`–`r31`, NDD/NF):** Next-gen Intel APX extension; outside baseline x86-64 GP ISA.
+- **SGX (`encls`/`enclu`/`enclv`):** Intel enclave-only extension; deferred.
+- **MPX (`bndmk`/`bndcl`/`bndcu`/`bndcn`/`bndmov`/`bndldx`/`bndstx`):** Hardware-deprecated Intel extension; deferred.
 - **x87 / MMX / SSE / AVX / AVX-512 / FMA / AMX / `wait`/`fwait` (`9B`):** Belong to Lane 2 (x86 SIMD/FP).
 
 ---
