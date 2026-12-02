@@ -62,6 +62,27 @@ contract find_local_sym
     stack_max 0
     stack_net 0
 end
+contract find_mod_alias
+    inputs    x0, x1, x28
+    outputs   x0
+    clobbers  x1, x2, x3, flags
+    stack_max 32
+    stack_net 0
+end
+contract find_mod_in_scope
+    inputs    x0, x1, x28
+    outputs   x0
+    clobbers  x1, x2, x3, flags
+    stack_max 80
+    stack_net 0
+end
+contract resolve_alias_sym
+    inputs    x0, x28
+    outputs   x0
+    clobbers  x1..x6, x8..x15, flags
+    stack_max 128
+    stack_net 0
+end
 
 align 4
 // ---- Array pointer helpers ----

@@ -238,8 +238,8 @@ echo "=== 9. Milestone 2: indexed-store leaf (bb_push_u8, indexed_mem) vs golden
 "$KY" as --abi aapcs64 --expand "$FIX/bb_push_u8.asm" -o "$TMP/bb_a64.bin" > "$TMP/bb_a64.exp"
 "$SEED" as --arch aarch64 "$FIX/bb_push_u8_golden_a64.asm" -o "$TMP/bb_golden_a64.bin"
 cmp "$TMP/bb_a64.bin" "$TMP/bb_golden_a64.bin"
-{ echo "BB_PTR = 0"; echo "BB_LEN = 8"; awk '/^bb_push_u8:/{f=1} f{print} f && /ret$/{exit}' src/elf64_obj.asm; } > "$TMP/orig_bb.asm"
-"$SEED" as --arch aarch64 "$TMP/orig_bb.asm" -o "$TMP/orig_bb.bin"
+{ echo "BB_PTR = 0"; echo "BB_LEN = 8"; awk '/^bb_push_u8:/{f=1} f{print} f && /^    end$/{exit}' src/elf64_obj.asm; } > "$TMP/orig_bb.asm"
+"$SEED" as --abi aapcs64 "$TMP/orig_bb.asm" -o "$TMP/orig_bb.bin"
 cmp "$TMP/bb_a64.bin" "$TMP/orig_bb.bin"
 [ "$(wc -c < "$TMP/bb_a64.bin")" -eq 24 ] || { echo "FAIL: expected 24 bytes for AArch64 bb_push_u8" >&2; exit 1; }
 echo "  PASS: AArch64 bb_push_u8 = 24 bytes ($(hex_of "$TMP/bb_a64.bin")), matches seed golden & src/elf64_obj.asm"
