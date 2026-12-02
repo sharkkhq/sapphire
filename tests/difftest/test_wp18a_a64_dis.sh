@@ -19,18 +19,6 @@ import "tests/difftest/fixtures/wp18a_kyogre_env.asm" as kyogre
 include once "src/sys.asm" as sys
 include once "tests/difftest/fixtures/wp18a_a64_enc_stub.asm" as a64_enc
 include once "tests/difftest/fixtures/wp18a_a64_simd_stub.asm" as a64_simd
-contract disasm_one
-    inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_max 416
-    stack_net 0
-end
-contract disasm_buffer
-    inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_max 512
-    stack_net 0
-end
 EOF
 cat src/a64_dis.asm >> "$TMP/wp18a_contracts.asm"
 
