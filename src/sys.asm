@@ -229,11 +229,68 @@ write_dec:
     ldp x29, x30, [sp], 64
     ret
 
-// read_file(x0=path) -> x0=buf (NUL terminated, 0 on error), x1=len
-read_file:
-    stp x29, x30, [sp, -48]!
+// dep_record(x0=path) — records a read input file path (normalized + deduplicated) for --depfile
+dep_record:
+    stp x29, x30, [sp, -64]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
+
+    bl path_normalize
+    mov x19, x0                 // normalized path (arena-allocated)
+    ldr x20, [x28, kyogre.ST_DEP_LIST]
+    ldr x21, [x28, kyogre.ST_DEP_LEN]
+    mov x22, 0
+.dr_chk:
+    cmp x22, x21
+    b.ge .dr_add
+    mov x0, x19
+    ldr x1, [x20, x22, lsl 3]
+    bl streq
+    cbnz x0, .dr_ret
+    add x22, x22, 1
+    b .dr_chk
+.dr_add:
+    ldr x23, [x28, kyogre.ST_DEP_CAP]
+    cmp x21, x23
+    b.lt .dr_have
+    lsl x9, x23, 1
+    mov x10, 256
+    cmp x23, 0
+    csel x23, x10, x9, eq
+    lsl x0, x23, 3
+    bl alloc
+    mov x11, x0
+    mov x12, 0
+.dr_cpy:
+    cmp x12, x21
+    b.ge .dr_cpy_done
+    ldr x13, [x20, x12, lsl 3]
+    str x13, [x11, x12, lsl 3]
+    add x12, x12, 1
+    b .dr_cpy
+.dr_cpy_done:
+    mov x20, x11
+    str x20, [x28, kyogre.ST_DEP_LIST]
+    str x23, [x28, kyogre.ST_DEP_CAP]
+.dr_have:
+    str x19, [x20, x21, lsl 3]
+    add x21, x21, 1
+    str x21, [x28, kyogre.ST_DEP_LEN]
+.dr_ret:
+    ldr x23, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
+// read_file(x0=path) -> x0=buf (NUL terminated, 0 on error), x1=len
+read_file:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    str x23, [sp, 48]
+    mov x23, x0                 // save path for --depfile
     mov x1, x0
     mov x0, kyogre.AT_FDCWD
     mov x2, kyogre.O_RDONLY
@@ -275,6 +332,11 @@ read_file:
     mov x8, kyogre.SYS_CLOSE
     svc 0
 
+    ldr x0, [x28, kyogre.ST_DEP_PATH]
+    cbz x0, .rf_nodep
+    mov x0, x23
+    bl dep_record
+.rf_nodep:
     mov x0, x21
     mov x1, x22
     b .ret
@@ -286,9 +348,10 @@ read_file:
     mov x0, 0
     mov x1, 0
 .ret:
+    ldr x23, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
+    ldp x29, x30, [sp], 64
     ret
 
 // write_file(x0=path, x1=buf, x2=len) -> x0=0 on success, -1 on error

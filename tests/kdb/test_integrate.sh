@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
@@ -203,14 +203,13 @@ chmod +x "${SCRATCH}/user_x64" "${SCRATCH}/user_a64"
 X64_USER_BP="$(sym_addr "${SCRATCH}/user_x64.map" "user_x64.bp_here")"
 A64_USER_BP="$(sym_addr "${SCRATCH}/user_a64.map" "user_a64.bp_here")"
 
-# Pick deterministic high loopback ports based on PID
-PORT_X64=$(( 24000 + ($$ % 1000) ))
-PORT_A64=$(( 25000 + ($$ % 1000) ))
+# Allocate collision-free loopback ports below Linux ephemeral range
+read -r PORT_X64 PORT_A64 <<< "$(kdb_alloc_ports 2)"
 
 nice -n 10 timeout 20 qemu-x86_64 -g "${PORT_X64}" "${SCRATCH}/user_x64" </dev/null >/dev/null 2>&1 &
 QPID_RX=$!
 QEMU_PIDS+=("${QPID_RX}")
-wait_for_listen "${PORT_X64}"
+kdb_wait_for_listen "${PORT_X64}" "${QPID_RX}"
 
 cat > "${SCRATCH}/rsp_x64.kdb" <<EOF
 target remote 127.0.0.1:${PORT_X64}
@@ -242,7 +241,7 @@ assert_contains "${OUT_RSP_X64}" "detached" "RSP x86-64 detach"
 nice -n 10 timeout 20 qemu-aarch64 -g "${PORT_A64}" "${SCRATCH}/user_a64" </dev/null >/dev/null 2>&1 &
 QPID_RA=$!
 QEMU_PIDS+=("${QPID_RA}")
-wait_for_listen "${PORT_A64}"
+kdb_wait_for_listen "${PORT_A64}" "${QPID_RA}"
 
 cat > "${SCRATCH}/rsp_a64.kdb" <<EOF
 target remote 127.0.0.1:${PORT_A64}
@@ -293,7 +292,7 @@ nice -n 10 timeout 20 qemu-system-x86_64 \
     -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
     -display none -net none -nodefaults \
     -drive "file=${X64_IMG},format=raw,if=ide" \
-    -chardev "socket,id=ser0,path=${KDP_X64_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${KDP_X64_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     </dev/null >/dev/null 2>&1 &
 QPID_KX=$!
@@ -335,7 +334,7 @@ nice -n 10 timeout 20 qemu-system-aarch64 \
     -machine virt -accel tcg -cpu cortex-a76 -m 64M -smp 1 \
     -display none -net none -nodefaults \
     -kernel "${A64_IMG}" \
-    -chardev "socket,id=ser0,path=${KDP_A64_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${KDP_A64_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     </dev/null >/dev/null 2>&1 &
 QPID_KA=$!

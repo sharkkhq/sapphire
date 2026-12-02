@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -129,17 +129,17 @@ OUT="$(nice -n 10 timeout 15 "$RSPCLI" --unix "$X86_SOCK" \
     -ex "wmem 0x510 cafebabe" \
     -ex "mem 0x510 4" \
     -ex "detach")"
-echo "$OUT" | grep -q "arch=i386:x86-64"
-echo "$OUT" | grep -q "threads:1"
-echo "$OUT" | grep -q "rip=0x7c18"
-echo "$OUT" | grep -q "rax=0x1234"
-echo "$OUT" | grep -q "rbx=0x5678"
-echo "$OUT" | grep -q "rcx=0x9abc"
-echo "$OUT" | grep -q "rdx=0xdef0"
-echo "$OUT" | grep -q "stop kind=watch sig=5 watch=0x500"
-echo "$OUT" | grep -q "mem 0x500: 3412"
-echo "$OUT" | grep -q "mem 0x510: cafebabe"
-echo "$OUT" | grep -q "detached"
+kdb_assert_grep "$OUT" "arch=i386:x86-64"
+kdb_assert_grep "$OUT" "threads:1"
+kdb_assert_grep "$OUT" "rip=0x7c18"
+kdb_assert_grep "$OUT" "rax=0x1234"
+kdb_assert_grep "$OUT" "rbx=0x5678"
+kdb_assert_grep "$OUT" "rcx=0x9abc"
+kdb_assert_grep "$OUT" "rdx=0xdef0"
+kdb_assert_grep "$OUT" "stop kind=watch sig=5 watch=0x500"
+kdb_assert_grep "$OUT" "mem 0x500: 3412"
+kdb_assert_grep "$OUT" "mem 0x510: cafebabe"
+kdb_assert_grep "$OUT" "detached"
 kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 echo "[PASS] qemu-system-x86_64 (xml, hbreak, regs, step, watchpoint, mem r/w, detach)"
@@ -175,27 +175,27 @@ OUT="$(nice -n 10 timeout 15 "$RSPCLI" --unix "$A64_SOCK" \
     -ex "wmem 0x40300008 deadbeef" \
     -ex "mem 0x40300008 4" \
     -ex "detach")"
-echo "$OUT" | grep -q "arch=aarch64"
-echo "$OUT" | grep -q "threads:1"
-echo "$OUT" | grep -q "pc=0x40200014"
-echo "$OUT" | grep -q "x0=0x56781234"
-echo "$OUT" | grep -q "x1=0xdeadbeef"
-echo "$OUT" | grep -q "x2=0x40300000"
-echo "$OUT" | grep -q "stop kind=watch sig=5 watch=0x40300000"
-echo "$OUT" | grep -q "mem 0x40300000: 3412785600000000"
-echo "$OUT" | grep -q "mem 0x40300008: deadbeef"
-echo "$OUT" | grep -q "detached"
+kdb_assert_grep "$OUT" "arch=aarch64"
+kdb_assert_grep "$OUT" "threads:1"
+kdb_assert_grep "$OUT" "pc=0x40200014"
+kdb_assert_grep "$OUT" "x0=0x56781234"
+kdb_assert_grep "$OUT" "x1=0xdeadbeef"
+kdb_assert_grep "$OUT" "x2=0x40300000"
+kdb_assert_grep "$OUT" "stop kind=watch sig=5 watch=0x40300000"
+kdb_assert_grep "$OUT" "mem 0x40300000: 3412785600000000"
+kdb_assert_grep "$OUT" "mem 0x40300008: deadbeef"
+kdb_assert_grep "$OUT" "detached"
 kill "$QPID" 2>/dev/null || true
 wait "$QPID" 2>/dev/null || true
 echo "[PASS] qemu-system-aarch64 (xml, swbreak, regs, step, watchpoint, mem r/w, detach)"
 
 echo "==> 7. Headless qemu-x86_64 user-mode (-g TCP loopback)..."
-PORT_X64=$((24000 + ($$ % 10000)))
+read -r PORT_X64 PORT_A64 <<< "$(kdb_alloc_ports 2)"
 UX64_BP="$(sym_addr "$SCRATCH/user_x64.map" user_x64.bp_here)"
 nice -n 10 timeout 15 qemu-x86_64 -g "$PORT_X64" "$SCRATCH/user_x64" &
 QPID=$!
 QEMU_PIDS+=("$QPID")
-wait_for_listen "$PORT_X64"
+kdb_wait_for_listen "$PORT_X64" "$QPID"
 
 OUT="$(nice -n 10 timeout 10 "$RSPCLI" --tcp "$PORT_X64" \
     -ex "describe" \
@@ -207,21 +207,20 @@ OUT="$(nice -n 10 timeout 10 "$RSPCLI" --tcp "$PORT_X64" \
     -ex "unbreak $UX64_BP 1" \
     -ex "step" \
     -ex "detach")"
-echo "$OUT" | grep -q "arch=i386:x86-64"
-echo "$OUT" | grep -q "rax=0x1122334455667788"
-echo "$OUT" | grep -q "rbx=0xdeadbeefcafebabe"
-echo "$OUT" | grep -q "rcx=0x42"
-echo "$OUT" | grep -q "detached"
+kdb_assert_grep "$OUT" "arch=i386:x86-64"
+kdb_assert_grep "$OUT" "rax=0x1122334455667788"
+kdb_assert_grep "$OUT" "rbx=0xdeadbeefcafebabe"
+kdb_assert_grep "$OUT" "rcx=0x42"
+kdb_assert_grep "$OUT" "detached"
 wait "$QPID"
 echo "[PASS] qemu-x86_64 user-mode (TCP, xml, break, regs, step, detach, clean exit)"
 
 echo "==> 8. Headless qemu-aarch64 user-mode (-g TCP loopback)..."
-PORT_A64=$((34000 + ($$ % 10000)))
 UA64_BP="$(sym_addr "$SCRATCH/user_a64.map" user_a64.bp_here)"
 nice -n 10 timeout 15 qemu-aarch64 -g "$PORT_A64" "$SCRATCH/user_a64" &
 QPID=$!
 QEMU_PIDS+=("$QPID")
-wait_for_listen "$PORT_A64"
+kdb_wait_for_listen "$PORT_A64" "$QPID"
 
 OUT="$(nice -n 10 timeout 10 "$RSPCLI" --tcp "$PORT_A64" \
     -ex "describe" \
@@ -233,11 +232,11 @@ OUT="$(nice -n 10 timeout 10 "$RSPCLI" --tcp "$PORT_A64" \
     -ex "unbreak $UA64_BP 4" \
     -ex "step" \
     -ex "detach")"
-echo "$OUT" | grep -q "arch=aarch64"
-echo "$OUT" | grep -q "x0=0x1122334455667788"
-echo "$OUT" | grep -q "x1=0xdeadbeefcafebabe"
-echo "$OUT" | grep -q "x2=0x42"
-echo "$OUT" | grep -q "detached"
+kdb_assert_grep "$OUT" "arch=aarch64"
+kdb_assert_grep "$OUT" "x0=0x1122334455667788"
+kdb_assert_grep "$OUT" "x1=0xdeadbeefcafebabe"
+kdb_assert_grep "$OUT" "x2=0x42"
+kdb_assert_grep "$OUT" "detached"
 wait "$QPID"
 echo "[PASS] qemu-aarch64 user-mode (TCP, xml, break, regs, step, detach, clean exit)"
 

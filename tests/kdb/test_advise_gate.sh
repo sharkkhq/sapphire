@@ -2,7 +2,7 @@
 # tests/kdb/test_advise_gate.sh — Hard static contract & guidance gate for every kdb entry point
 # Runs `kyogre advise --strict --contracts` on every standalone driver, test driver, plugin, and stub image.
 # Fails if ANY entry reports a VIOLATED contract, an UNPROVEN contract, or any advise finding.
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"

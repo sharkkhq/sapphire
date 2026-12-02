@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-${ROOT}/kyogre}"
@@ -107,7 +107,7 @@ nice -n 10 timeout 20 qemu-system-x86_64 \
     -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
     -display none -net none -nodefaults \
     -drive "file=${X64_IMG},format=raw,if=ide" \
-    -chardev "socket,id=ser0,path=${X64_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${X64_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 X64_PID=$!
@@ -131,7 +131,7 @@ nice -n 10 timeout 20 qemu-system-aarch64 \
     -M virt -accel tcg -cpu max -m 128M -smp 1 \
     -display none -net none -nodefaults \
     -kernel "${A64_IMG}" \
-    -chardev "socket,id=ser0,path=${A64_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${A64_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 A64_PID=$!
@@ -149,7 +149,7 @@ nice -n 10 timeout 20 qemu-system-aarch64 \
     -M virt,virtualization=on -accel tcg -cpu max -m 128M -smp 1 \
     -display none -net none -nodefaults \
     -kernel "${A64_IMG}" \
-    -chardev "socket,id=ser0,path=${A64_EL2_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${A64_EL2_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 A64_EL2_PID=$!
@@ -175,7 +175,7 @@ nice -n 10 timeout 25 qemu-system-x86_64 \
     -machine pc -accel tcg -cpu max -m 64M -smp 2 \
     -display none -net none -nodefaults \
     -drive "file=${X64_W3_IMG},format=raw,if=ide" \
-    -chardev "socket,id=ser0,path=${X64_W3_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${X64_W3_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 X64_W3_PID=$!
@@ -202,7 +202,7 @@ nice -n 10 timeout 25 qemu-system-aarch64 \
     -M virt,gic-version=3 -accel tcg -cpu max,sve-max-vq=1 -m 128M -smp 2 \
     -display none -net none -nodefaults \
     -kernel "${A64_W3_IMG}" \
-    -chardev "socket,id=ser0,path=${A64_W3_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${A64_W3_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 A64_W3_PID=$!
@@ -227,7 +227,7 @@ nice -n 10 timeout 20 qemu-system-x86_64 \
     -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
     -display none -net none -nodefaults \
     -drive "file=${X16_IMG},format=raw,if=ide" \
-    -chardev "socket,id=ser0,path=${X16_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${X16_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 X16_PID=$!
@@ -251,7 +251,7 @@ nice -n 10 timeout 20 qemu-system-x86_64 \
     -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
     -display none -net none -nodefaults \
     -drive "file=${X32_IMG},format=raw,if=ide" \
-    -chardev "socket,id=ser0,path=${X32_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${X32_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 X32_PID=$!
@@ -275,7 +275,7 @@ for VL_CFG in "128:1:1" "256:2:1" "512:4:1" "2048:16:1"; do
         -M virt -accel tcg -cpu "max,sve-max-vq=${VQ},sme=on" -m 128M -smp 1 \
         -display none -net none -nodefaults \
         -kernel "${A64_W4_IMG}" \
-        -chardev "socket,id=ser0,path=${A64_W4_SOCK},server=on,wait=off" \
+        -chardev "socket,id=ser0,path=${A64_W4_SOCK},server=on,wait=on" \
         -serial chardev:ser0 \
         >/dev/null 2>&1 &
     A64_W4_PID=$!
@@ -298,7 +298,7 @@ nice -n 10 timeout 20 qemu-system-x86_64 \
     -machine pc -accel tcg -cpu qemu64 -m 64M -smp 1 \
     -display none -net none -nodefaults \
     -drive "file=${X16_HW_IMG},format=raw,if=ide" \
-    -chardev "socket,id=ser0,path=${X16_HW_SOCK},server=on,wait=off" \
+    -chardev "socket,id=ser0,path=${X16_HW_SOCK},server=on,wait=on" \
     -serial chardev:ser0 \
     >/dev/null 2>&1 &
 X16_HW_PID=$!

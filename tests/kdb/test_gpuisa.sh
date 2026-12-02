@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/kdb/test_gpuisa.sh — Comprehensive 100% offline GPU ISA decoder, formatter, oracle & benchmark suite
 # Covers: AMD RDNA2 (gfx1030/1032/1036), AMD RDNA3 (gfx1100), Adreno A7xx ir3, SPIR-V 1.x.
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
 REPO_ROOT="$(cd "$(dirname "$0")/../.." && pwd)"

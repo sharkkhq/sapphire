@@ -10,7 +10,7 @@
 #   6. Live gfx1036 (node 2, renderD129) under `flock -w 600 /tmp/kdb-gpu.lock` + fail-closed D-state guard
 #      with `kfd_spin`: attach, suspend, `info threads`, `thread w0`, `regs`, `where` (auto kfd_spin.asm),
 #      `disas`, resume, detach, clean completion (NEVER SIGKILL).
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -246,8 +246,8 @@ nice -n 10 "$SCRATCH/kdbgui" --bench --no-ttf \
     --ktr "$SCRATCH/gpu_tl.ktr" --kidx "$SCRATCH/gpu_tl.kidx" \
     --kdbg "$SCRATCH/kfd_spin.kdbg" --src "$ROOT/tests/kdb/fixtures/kfd/kfd_spin.asm" \
     --khd "$SCRATCH/amd_pm4.khd" --gpu-shader "$SCRATCH/kfd_spin_shader.bin" > "$SCRATCH/gui_gpu_bench.txt"
-grep -q "view=timeline" "$SCRATCH/gui_gpu_bench.txt"
-grep -q "view=packets" "$SCRATCH/gui_gpu_bench.txt"
+kdb_assert_grep_file "$SCRATCH/gui_gpu_bench.txt" "view=timeline"
+kdb_assert_grep_file "$SCRATCH/gui_gpu_bench.txt" "view=packets"
 echo "[PASS] offline unified CPU+GPU timeline + shader source + KHD packets in kdbtui and kdbgui"
 pass=$((pass + 1))
 

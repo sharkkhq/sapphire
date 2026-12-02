@@ -360,8 +360,9 @@ if_arch x86_64
         push rbx
         sub rsp, 32
         mov rbx, rdi
-        // Wait briefly (500 ms) for stub's optional 0x00 COBS readiness delimiter
-        // (avoids overflowing 16B UART FIFO during BIOS boot; if stub already booted, proceed directly)
+        // Wait (up to 5000 ms) for stub's 0x00 COBS readiness delimiter
+        // (avoids overflowing 16B UART FIFO during BIOS boot even under heavy host CPU load;
+        //  returns immediately once the stub emits 0x00)
         mov edi, dword [rbx + KdpClient.fd]
         mov dword [rsp + 16], edi
         mov word  [rsp + 20], 1         // POLLIN
@@ -369,7 +370,7 @@ if_arch x86_64
         mov eax, 7                      // SYS_POLL
         lea rdi, [rsp + 16]
         mov esi, 1
-        mov edx, 500
+        mov edx, 5000
         syscall
         test rax, rax
         jle .send_hello

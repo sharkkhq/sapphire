@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/kdb/test_gpucap.sh — Offline + GPU-gated live amdgpu ptrace capture test suite
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -69,20 +69,20 @@ python3 "$ROOT/tests/kdb/fixtures/gpucap/gen_transcript.py" "$SCRATCH/offline.kg
 cmp "$SCRATCH/offline1.ktr" "$SCRATCH/offline2.ktr"
 
 # Assert expected outputs
-grep -q "submits=2 bos=3 vas=3 ctxs=1" "$SCRATCH/offline1.out"
-grep -q "#0 ctx=1 queue=COMPUTE:0 seq=1 ibs=1" "$SCRATCH/offline1.out"
-grep -q "fence=signaled" "$SCRATCH/offline1.out"
-grep -q "WRITE_DATA" "$SCRATCH/offline1.out"
-grep -q "RELEASE_MEM" "$SCRATCH/offline1.out"
-grep -q "INDIRECT_BUFFER" "$SCRATCH/offline1.out"
-grep -q "ib_followed=1" "$SCRATCH/offline1.out"
-grep -q "err=0" "$SCRATCH/offline1.out"
-grep -q "c0033702" "$SCRATCH/offline1.out"
-grep -q "\[unavailable: BO not CPU-visible or unmapped\]" "$SCRATCH/offline1.out"
-grep -q "calibration: samples=4 freq_khz=100000 best_half_err_ns=1500" "$SCRATCH/offline1.out"
-grep -q "cal_cpu_ns=" "$SCRATCH/offline1.out"
-grep -q "bo: handle=1 size=65536" "$SCRATCH/offline1.out"
-grep -q "cpu_va=unavailable" "$SCRATCH/offline1.out"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "submits=2 bos=3 vas=3 ctxs=1"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "#0 ctx=1 queue=COMPUTE:0 seq=1 ibs=1"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "fence=signaled"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "WRITE_DATA"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "RELEASE_MEM"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "INDIRECT_BUFFER"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "ib_followed=1"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "err=0"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "c0033702"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "calibration: samples=4 freq_khz=100000 best_half_err_ns=1500"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "cal_cpu_ns="
+kdb_assert_grep_file "$SCRATCH/offline1.out" "bo: handle=1 size=65536"
+kdb_assert_grep_file "$SCRATCH/offline1.out" "cpu_va=unavailable"
 
 # Verify KTR header magic ("KTR1") & non-empty size
 python3 - "$SCRATCH/offline1.ktr" << 'PY'
@@ -100,8 +100,8 @@ PY
 
 # Verify standalone kdbgpu driver matches
 "$SCRATCH/kdbgpu" capture replay "$SCRATCH/offline.kgpu" --khd "$SCRATCH/amd_pm4.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/drv.out"
-grep -q "submits=2 bos=3 vas=3 ctxs=1" "$SCRATCH/drv.out"
-grep -q "ib_followed=1" "$SCRATCH/drv.out"
+kdb_assert_grep_file "$SCRATCH/drv.out" "submits=2 bos=3 vas=3 ctxs=1"
+kdb_assert_grep_file "$SCRATCH/drv.out" "ib_followed=1"
 echo "    OK: offline amdgpu transcript replay, KHD PM4 decode, nested IB, BO unavailable & determinism passed"
 
 echo "==> 2b. Offline MSM (Adreno) & WSL2 DXG raw-ioctl replay (Kyogre Adreno PM4 emitter + edge cases)"
@@ -134,21 +134,21 @@ python3 "$ROOT/tests/kdb/fixtures/gpucap/gen_vendor_transcripts.py" "$SCRATCH/ad
 
 cmp "$SCRATCH/msm1.out" "$SCRATCH/msm2.out"
 cmp "$SCRATCH/msm1.ktr" "$SCRATCH/msm2.ktr"
-grep -q "submits=2 bos=3 vas=3 ctxs=1 ioctls=27 cals=4" "$SCRATCH/msm1.out"
-grep -q "#0 ctx=1 queue=GFX:1 seq=1 ibs=1 bytes=112 fence=signaled eop_ts=19203072" "$SCRATCH/msm1.out"
-grep -q "#1 ctx=1 queue=GFX:1 seq=2 ibs=1 bytes=64 fence=pending eop_ts=none" "$SCRATCH/msm1.out"
-grep -q "ADRENO_PM4_TYPE4 REG_WRITE (reg=0xa9c0, count=1 dw)" "$SCRATCH/msm1.out"
-grep -q "ADRENO_PM4_TYPE7 CP_MEM_WRITE" "$SCRATCH/msm1.out"
-grep -q "ADRENO_PM4_TYPE7 CP_EVENT_WRITE7" "$SCRATCH/msm1.out"
-grep -q "ADRENO_PM4_TYPE7 CP_INDIRECT_BUFFER" "$SCRATCH/msm1.out"
-grep -q "IB 0x20040000 {" "$SCRATCH/msm1.out"
-grep -q "ADRENO_PM4_TYPE7 CP_WAIT_FOR_IDLE" "$SCRATCH/msm1.out"
-grep -q "\[decoded: ok=10 err=0 ib_followed=1\]" "$SCRATCH/msm1.out"
-grep -q "\[unavailable: BO not CPU-visible or unmapped\]" "$SCRATCH/msm1.out"
-grep -q "calibration: samples=4 freq_khz=19200 best_half_err_ns=1500 method=tracee" "$SCRATCH/msm1.out"
-grep -q "cal_cpu_ns=2000160041" "$SCRATCH/msm1.out"
-grep -q "bo: handle=1 size=65536 domains=0x0 flags=0x20002 gpu_va=0x20000000 cpu_va=0x7f1000100000" "$SCRATCH/msm1.out"
-grep -q "bo: handle=2 size=4096 domains=0x0 flags=0x20000 gpu_va=0x20020000 cpu_va=unavailable" "$SCRATCH/msm1.out"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "submits=2 bos=3 vas=3 ctxs=1 ioctls=27 cals=4"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "#0 ctx=1 queue=GFX:1 seq=1 ibs=1 bytes=112 fence=signaled eop_ts=19203072"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "#1 ctx=1 queue=GFX:1 seq=2 ibs=1 bytes=64 fence=pending eop_ts=none"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "ADRENO_PM4_TYPE4 REG_WRITE (reg=0xa9c0, count=1 dw)"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "ADRENO_PM4_TYPE7 CP_MEM_WRITE"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "ADRENO_PM4_TYPE7 CP_EVENT_WRITE7"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "ADRENO_PM4_TYPE7 CP_INDIRECT_BUFFER"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "IB 0x20040000 {"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "ADRENO_PM4_TYPE7 CP_WAIT_FOR_IDLE"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "\[decoded: ok=10 err=0 ib_followed=1\]"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "calibration: samples=4 freq_khz=19200 best_half_err_ns=1500 method=tracee"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "cal_cpu_ns=2000160041"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "bo: handle=1 size=65536 domains=0x0 flags=0x20002 gpu_va=0x20000000 cpu_va=0x7f1000100000"
+kdb_assert_grep_file "$SCRATCH/msm1.out" "bo: handle=2 size=4096 domains=0x0 flags=0x20000 gpu_va=0x20020000 cpu_va=unavailable"
 
 # --- DXG (WSL2 /dev/dxg D3DKMT) replay + determinism ---
 "$KDB" \
@@ -173,18 +173,18 @@ grep -q "bo: handle=2 size=4096 domains=0x0 flags=0x20000 gpu_va=0x20020000 cpu_
 
 cmp "$SCRATCH/dxg1.out" "$SCRATCH/dxg2.out"
 cmp "$SCRATCH/dxg1.ktr" "$SCRATCH/dxg2.ktr"
-grep -q "submits=2 bos=3 vas=3 ctxs=2 ioctls=31 cals=4" "$SCRATCH/dxg1.out"
-grep -q "#0 ctx=512 queue=COMPUTE:0 seq=1 ibs=1 bytes=112 fence=signaled eop_ts=28803360" "$SCRATCH/dxg1.out"
-grep -q "#1 ctx=768 queue=COMPUTE:0 seq=2 ibs=1 bytes=64 fence=pending eop_ts=none" "$SCRATCH/dxg1.out"
-grep -q "ADRENO_PM4_TYPE4 REG_WRITE (reg=0xa9c0, count=1 dw)" "$SCRATCH/dxg1.out"
-grep -q "ADRENO_PM4_TYPE7 CP_INDIRECT_BUFFER" "$SCRATCH/dxg1.out"
-grep -q "IB 0x20040000 {" "$SCRATCH/dxg1.out"
-grep -q "\[decoded: ok=10 err=0 ib_followed=1\]" "$SCRATCH/dxg1.out"
-grep -q "\[unavailable: BO not CPU-visible or unmapped\]" "$SCRATCH/dxg1.out"
-grep -q "calibration: samples=4 freq_khz=19200 best_half_err_ns=1500 method=tracee" "$SCRATCH/dxg1.out"
-grep -q "cal_cpu_ns=3000175041" "$SCRATCH/dxg1.out"
-grep -q "bo: handle=1 size=65536 domains=0x0 flags=0x0 gpu_va=0x20000000 cpu_va=0x7f2000100000" "$SCRATCH/dxg1.out"
-grep -q "bo: handle=2 size=4096 domains=0x0 flags=0x0 gpu_va=0x20020000 cpu_va=unavailable" "$SCRATCH/dxg1.out"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "submits=2 bos=3 vas=3 ctxs=2 ioctls=31 cals=4"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "#0 ctx=512 queue=COMPUTE:0 seq=1 ibs=1 bytes=112 fence=signaled eop_ts=28803360"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "#1 ctx=768 queue=COMPUTE:0 seq=2 ibs=1 bytes=64 fence=pending eop_ts=none"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "ADRENO_PM4_TYPE4 REG_WRITE (reg=0xa9c0, count=1 dw)"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "ADRENO_PM4_TYPE7 CP_INDIRECT_BUFFER"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "IB 0x20040000 {"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "\[decoded: ok=10 err=0 ib_followed=1\]"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "calibration: samples=4 freq_khz=19200 best_half_err_ns=1500 method=tracee"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "cal_cpu_ns=3000175041"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "bo: handle=1 size=65536 domains=0x0 flags=0x0 gpu_va=0x20000000 cpu_va=0x7f2000100000"
+kdb_assert_grep_file "$SCRATCH/dxg1.out" "bo: handle=2 size=4096 domains=0x0 flags=0x0 gpu_va=0x20020000 cpu_va=unavailable"
 
 # Verify MSM & DXG KTR headers & chunk counts
 python3 - "$SCRATCH/msm1.ktr" "$SCRATCH/dxg1.ktr" << 'PY'
@@ -212,8 +212,8 @@ PY
     -ex "quit" > "$SCRATCH/msme2.out"
 cmp "$SCRATCH/msme1.out" "$SCRATCH/msme2.out"
 cmp "$SCRATCH/msme1.ktr" "$SCRATCH/msme2.ktr"
-grep -q "submits=2 bos=0 vas=1 ctxs=0 ioctls=5 cals=0" "$SCRATCH/msme1.out"
-grep -q "\[unavailable: BO not CPU-visible or unmapped\]" "$SCRATCH/msme1.out"
+kdb_assert_grep_file "$SCRATCH/msme1.out" "submits=2 bos=0 vas=1 ctxs=0 ioctls=5 cals=0"
+kdb_assert_grep_file "$SCRATCH/msme1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
 
 "$KDB" \
     -ex "gpu capture replay $SCRATCH/dxg_edge.kgpu --out $SCRATCH/dxge1.ktr --khd $SCRATCH/adreno_a7xx.khd" \
@@ -227,17 +227,17 @@ grep -q "\[unavailable: BO not CPU-visible or unmapped\]" "$SCRATCH/msme1.out"
     -ex "quit" > "$SCRATCH/dxge2.out"
 cmp "$SCRATCH/dxge1.out" "$SCRATCH/dxge2.out"
 cmp "$SCRATCH/dxge1.ktr" "$SCRATCH/dxge2.ktr"
-grep -q "submits=2 bos=1 vas=0 ctxs=0 ioctls=6 cals=0" "$SCRATCH/dxge1.out"
-grep -q "va=0xdead0000" "$SCRATCH/dxge1.out"
-grep -q "\[unavailable: BO not CPU-visible or unmapped\]" "$SCRATCH/dxge1.out"
+kdb_assert_grep_file "$SCRATCH/dxge1.out" "submits=2 bos=1 vas=0 ctxs=0 ioctls=6 cals=0"
+kdb_assert_grep_file "$SCRATCH/dxge1.out" "va=0xdead0000"
+kdb_assert_grep_file "$SCRATCH/dxge1.out" "\[unavailable: BO not CPU-visible or unmapped\]"
 
 # Verify standalone kdbgpu driver parity on MSM & DXG
 "$SCRATCH/kdbgpu" capture replay "$SCRATCH/msm_adreno.kgpu" --khd "$SCRATCH/adreno_a7xx.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/msm_drv.out"
-grep -q "submits=2 bos=3 vas=3 ctxs=1" "$SCRATCH/msm_drv.out"
-grep -q "ib_followed=1" "$SCRATCH/msm_drv.out"
+kdb_assert_grep_file "$SCRATCH/msm_drv.out" "submits=2 bos=3 vas=3 ctxs=1"
+kdb_assert_grep_file "$SCRATCH/msm_drv.out" "ib_followed=1"
 "$SCRATCH/kdbgpu" capture replay "$SCRATCH/dxg_adreno.kgpu" --khd "$SCRATCH/adreno_a7xx.khd" ";" submits ";" ib 0 symbolic > "$SCRATCH/dxg_drv.out"
-grep -q "submits=2 bos=3 vas=3 ctxs=2" "$SCRATCH/dxg_drv.out"
-grep -q "ib_followed=1" "$SCRATCH/dxg_drv.out"
+kdb_assert_grep_file "$SCRATCH/dxg_drv.out" "submits=2 bos=3 vas=3 ctxs=2"
+kdb_assert_grep_file "$SCRATCH/dxg_drv.out" "ib_followed=1"
 echo "    OK: offline MSM & DXG raw-ioctl replay, Adreno KHD PM4 Type-4/7 + CP_INDIRECT_BUFFER, edge cases & determinism passed"
 
 echo "==> 3. GPU-gated live amdgpu ptrace capture test"
@@ -299,19 +299,19 @@ timeout 15s nice -n 10 "$KDB" \
     -ex "quit" > "$SCRATCH/live.out"
 
 # Verify live capture assertions
-grep -q "gpu capture: complete" "$SCRATCH/live.out"
-grep -q "submits=1 " "$SCRATCH/live.out"
-grep -q "#0 ctx=1 queue=COMPUTE:0 seq=1 ibs=1 bytes=128 fence=signaled" "$SCRATCH/live.out"
+kdb_assert_grep_file "$SCRATCH/live.out" "gpu capture: complete"
+kdb_assert_grep_file "$SCRATCH/live.out" "submits=1 "
+kdb_assert_grep_file "$SCRATCH/live.out" "#0 ctx=1 queue=COMPUTE:0 seq=1 ibs=1 bytes=128 fence=signaled"
 # Golden PM4 dwords from examples/gpu/amd_phase1.asm (WRITE_DATA x2, RELEASE_MEM x2, NOP)
-grep -q "WRITE_DATA" "$SCRATCH/live.out"
-grep -q "RELEASE_MEM" "$SCRATCH/live.out"
-grep -q "c0033702" "$SCRATCH/live.out"
-grep -q "c0043702" "$SCRATCH/live.out"
-grep -q "c0064900" "$SCRATCH/live.out"
-grep -q "err=0" "$SCRATCH/live.out"
-grep -q "calibration: samples=" "$SCRATCH/live.out"
-grep -q "freq_khz=100000" "$SCRATCH/live.out"
-grep -q "cal_cpu_ns=" "$SCRATCH/live.out"
+kdb_assert_grep_file "$SCRATCH/live.out" "WRITE_DATA"
+kdb_assert_grep_file "$SCRATCH/live.out" "RELEASE_MEM"
+kdb_assert_grep_file "$SCRATCH/live.out" "c0033702"
+kdb_assert_grep_file "$SCRATCH/live.out" "c0043702"
+kdb_assert_grep_file "$SCRATCH/live.out" "c0064900"
+kdb_assert_grep_file "$SCRATCH/live.out" "err=0"
+kdb_assert_grep_file "$SCRATCH/live.out" "calibration: samples="
+kdb_assert_grep_file "$SCRATCH/live.out" "freq_khz=100000"
+kdb_assert_grep_file "$SCRATCH/live.out" "cal_cpu_ns="
 
 # Check calibration error is bounded (< 500_000 ns = 500 us) & live KTR is valid
 python3 - "$SCRATCH/live.out" "$SCRATCH/live.ktr" << 'PY'

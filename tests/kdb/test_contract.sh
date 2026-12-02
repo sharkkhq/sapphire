@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # tests/kdb/test_contract.sh — Runtime Contract Validation Test Suite (live ptrace + offline KTR)
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -17,19 +17,6 @@ cleanup() {
 trap cleanup EXIT
 mkdir -p "$SCRATCH"
 
-wait_for_listen() {
-    local port_hex
-    port_hex="$(printf '%04X' "$1")"
-    for _ in $(seq 1 80); do
-        if grep -q ":${port_hex} 00000000:0000 0A" /proc/net/tcp 2>/dev/null; then
-            return 0
-        fi
-        sleep 0.05
-    done
-    echo "ERROR: timed out waiting for TCP listener on port $1" >&2
-    return 1
-}
-
 run_expect_a64_rsp() {
     local desc="$1"
     local expect_rc="$2"
@@ -40,7 +27,7 @@ run_expect_a64_rsp() {
     nice -n 10 timeout 20 qemu-aarch64 -g "$port" "$@" </dev/null >/dev/null 2>&1 &
     local qpid=$!
     QEMU_PIDS+=("$qpid")
-    wait_for_listen "$port"
+    kdb_wait_for_listen "$port" "$qpid"
     set +e
     local out
     out="$(nice -n 10 timeout 15 "$SCRATCH/kdbcheck" live-rsp "$kdbg" "127.0.0.1:$port" 2>&1)"
@@ -74,7 +61,7 @@ run_expect_a64_kdp() {
         -M virt -accel tcg -cpu max,sve-max-vq=1 -m 128M -smp 1 \
         -display none -net none -nodefaults \
         -kernel "$img" \
-        -chardev "socket,id=ser0,path=$sock,server=on,wait=off" \
+        -chardev "socket,id=ser0,path=$sock,server=on,wait=on" \
         -serial chardev:ser0 \
         </dev/null >/dev/null 2>&1 &
     local qpid=$!
@@ -110,8 +97,12 @@ record_a64_ktr() {
     nice -n 10 timeout 20 qemu-aarch64 -g "$port" "$@" </dev/null >/dev/null 2>&1 &
     local qpid=$!
     QEMU_PIDS+=("$qpid")
-    wait_for_listen "$port"
-    nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "$port" "$out_ktr" 500 >/dev/null
+    kdb_wait_for_listen "$port" "$qpid"
+    local rec_out
+    if ! rec_out="$(nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "$port" "$out_ktr" 500 2>&1)"; then
+        echo "FAIL: kdbdiff record-a64 on port $port failed: $rec_out" >&2
+        exit 1
+    fi
     kill "$qpid" 2>/dev/null || true
     wait "$qpid" 2>/dev/null || true
 }
@@ -221,34 +212,34 @@ run_expect "live multithread worker GP clobber (rbx)" 1 "worker_bad gp-clobber r
     "$SCRATCH/kdbcheck" live "$SCRATCH/mt_contracts.kdbg" "$SCRATCH/mt_contracts" v
 
 echo "==> [7/9] Live AArch64 contract checks via target/common (RSP / qemu-aarch64)..."
-BASE_PORT=$((26000 + ($$ % 10000)))
+read -r -a PORTS <<< "$(kdb_alloc_ports 27)"
 run_expect_a64_rsp "live AArch64 clean (recursion + tail + v20 clobber allowed + d8 low64 + fpcr saved)" 0 \
     "violations=0 inconclusive=0 tail_calls=1 max_recursion=3" \
-    $((BASE_PORT + 0)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts"
+    "${PORTS[0]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts"
 run_expect_a64_rsp "live AArch64 GP clobber (x19)" 1 "a64_viol_gp gp-clobber reg=x19" \
-    $((BASE_PORT + 1)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" g
+    "${PORTS[1]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" g
 run_expect_a64_rsp "live AArch64 NZCV flags clobber" 1 "a64_viol_flags flags-clobber" \
-    $((BASE_PORT + 2)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" f
+    "${PORTS[2]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" f
 run_expect_a64_rsp "live AArch64 stack_net mismatch" 1 "a64_viol_snet stack_net-mismatch" \
-    $((BASE_PORT + 3)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" n
+    "${PORTS[3]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" n
 run_expect_a64_rsp "live AArch64 stack_max exceeded (poison lower-bound)" 1 "a64_viol_smax stack_max-exceeded expected=16 actual=96.*poison-lower-bound" \
-    $((BASE_PORT + 4)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" m
+    "${PORTS[4]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" m
 run_expect_a64_rsp "live AArch64 SIMD/FP v8/d8 clobber" 1 "a64_viol_v8 vec-clobber reg=v8" \
-    $((BASE_PORT + 5)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" v
+    "${PORTS[5]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" v
 run_expect_a64_rsp "live AArch64 undeclared v20 clobber" 1 "a64_viol_v20 vec-clobber reg=v20" \
-    $((BASE_PORT + 6)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" w
+    "${PORTS[6]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" w
 run_expect_a64_rsp "live AArch64 FPCR change" 1 "a64_viol_fpcr fpcr-clobber" \
-    $((BASE_PORT + 7)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" c
+    "${PORTS[7]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" c
 run_expect_a64_rsp "live AArch64 FPSR change" 1 "a64_viol_fpsr fpsr-clobber" \
-    $((BASE_PORT + 16)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" r
+    "${PORTS[16]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" r
 run_expect_a64_rsp "live AArch64 SVE in non-SVE (requires=asimd) tier region" 1 "a64_viol_sve_tier cpu-tier-violation" \
-    $((BASE_PORT + 8)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" s
+    "${PORTS[8]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" s
 run_expect_a64_rsp "live AArch64 SVE predicate p4 clobber" 1 "a64_viol_sve_p4 vec-clobber reg=p4" \
-    $((BASE_PORT + 9)) "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" p
+    "${PORTS[9]}" "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_contracts" p
 run_expect_a64_rsp "live AArch64 non-SVE CPU (cortex-a53) clean" 0 "violations=0 inconclusive=0" \
-    $((BASE_PORT + 10)) "$SCRATCH/a64_contracts.kdbg" -cpu cortex-a53 "$SCRATCH/a64_contracts"
+    "${PORTS[10]}" "$SCRATCH/a64_contracts.kdbg" -cpu cortex-a53 "$SCRATCH/a64_contracts"
 run_expect_a64_rsp "live AArch64 non-SVE CPU (cortex-a53) v8 clobber" 1 "a64_viol_v8 vec-clobber reg=v8" \
-    $((BASE_PORT + 11)) "$SCRATCH/a64_contracts.kdbg" -cpu cortex-a53 "$SCRATCH/a64_contracts" v
+    "${PORTS[11]}" "$SCRATCH/a64_contracts.kdbg" -cpu cortex-a53 "$SCRATCH/a64_contracts" v
 
 echo "==> [8/9] Live AArch64 bare-metal contract checks via target/common (KDP / qemu-system-aarch64)..."
 run_expect_a64_kdp "live AArch64 KDP bare-metal clean (v20 clobber allowed)" 0 "violations=0 inconclusive=0" \
@@ -259,19 +250,19 @@ run_expect_a64_kdp "live AArch64 KDP bare-metal FPCR change" 1 "bare_viol_fpcr f
     "$SCRATCH/kdp_fpcr.sock" "$SCRATCH/a64_bare_contracts.kdbg" "$SCRATCH/a64_bare_contracts.bin" --sym bare_viol_fpcr
 
 echo "==> [9/9] Offline AArch64 KTR trace contract checks (full parity with live A64: SIMD/FP/SVE/FPCR/FPSR/tier/dataflow)..."
-record_a64_ktr $((BASE_PORT + 12)) "$SCRATCH/a64_clean.ktr" -cpu max "$SCRATCH/a64_contracts"
-record_a64_ktr $((BASE_PORT + 13)) "$SCRATCH/a64_viol_gp.ktr" "$SCRATCH/a64_contracts" g
-record_a64_ktr $((BASE_PORT + 14)) "$SCRATCH/a64_viol_undef.ktr" "$SCRATCH/a64_contracts" u
-record_a64_ktr $((BASE_PORT + 15)) "$SCRATCH/a64_viol_tier.ktr" -cpu max "$SCRATCH/a64_contracts" s
-record_a64_ktr $((BASE_PORT + 17)) "$SCRATCH/a64_viol_v8.ktr" -cpu max "$SCRATCH/a64_contracts" v
-record_a64_ktr $((BASE_PORT + 18)) "$SCRATCH/a64_viol_v20.ktr" -cpu max "$SCRATCH/a64_contracts" w
-record_a64_ktr $((BASE_PORT + 19)) "$SCRATCH/a64_viol_fpcr.ktr" -cpu max "$SCRATCH/a64_contracts" c
-record_a64_ktr $((BASE_PORT + 20)) "$SCRATCH/a64_viol_fpsr.ktr" -cpu max "$SCRATCH/a64_contracts" r
-record_a64_ktr $((BASE_PORT + 21)) "$SCRATCH/a64_viol_sve_p4.ktr" -cpu max "$SCRATCH/a64_contracts" p
-record_a64_ktr $((BASE_PORT + 22)) "$SCRATCH/a64_a53_clean.ktr" -cpu cortex-a53 "$SCRATCH/a64_contracts"
-record_a64_ktr $((BASE_PORT + 23)) "$SCRATCH/a64_a53_v8.ktr" -cpu cortex-a53 "$SCRATCH/a64_contracts" v
-record_a64_ktr $((BASE_PORT + 24)) "$SCRATCH/a64_sve_z20_max.ktr" -cpu max "$SCRATCH/a64_contracts" z
-record_a64_ktr $((BASE_PORT + 25)) "$SCRATCH/a64_sve_z20_vl32.ktr" -cpu max,sve-max-vq=2 "$SCRATCH/a64_contracts" z
+record_a64_ktr "${PORTS[12]}" "$SCRATCH/a64_clean.ktr" -cpu max "$SCRATCH/a64_contracts"
+record_a64_ktr "${PORTS[13]}" "$SCRATCH/a64_viol_gp.ktr" "$SCRATCH/a64_contracts" g
+record_a64_ktr "${PORTS[14]}" "$SCRATCH/a64_viol_undef.ktr" "$SCRATCH/a64_contracts" u
+record_a64_ktr "${PORTS[15]}" "$SCRATCH/a64_viol_tier.ktr" -cpu max "$SCRATCH/a64_contracts" s
+record_a64_ktr "${PORTS[17]}" "$SCRATCH/a64_viol_v8.ktr" -cpu max "$SCRATCH/a64_contracts" v
+record_a64_ktr "${PORTS[18]}" "$SCRATCH/a64_viol_v20.ktr" -cpu max "$SCRATCH/a64_contracts" w
+record_a64_ktr "${PORTS[19]}" "$SCRATCH/a64_viol_fpcr.ktr" -cpu max "$SCRATCH/a64_contracts" c
+record_a64_ktr "${PORTS[20]}" "$SCRATCH/a64_viol_fpsr.ktr" -cpu max "$SCRATCH/a64_contracts" r
+record_a64_ktr "${PORTS[21]}" "$SCRATCH/a64_viol_sve_p4.ktr" -cpu max "$SCRATCH/a64_contracts" p
+record_a64_ktr "${PORTS[22]}" "$SCRATCH/a64_a53_clean.ktr" -cpu cortex-a53 "$SCRATCH/a64_contracts"
+record_a64_ktr "${PORTS[23]}" "$SCRATCH/a64_a53_v8.ktr" -cpu cortex-a53 "$SCRATCH/a64_contracts" v
+record_a64_ktr "${PORTS[24]}" "$SCRATCH/a64_sve_z20_max.ktr" -cpu max "$SCRATCH/a64_contracts" z
+record_a64_ktr "${PORTS[25]}" "$SCRATCH/a64_sve_z20_vl32.ktr" -cpu max,sve-max-vq=2 "$SCRATCH/a64_contracts" z
 
 run_expect "offline AArch64 -cpu max clean (exact trace + d8 low64 + v20 clobber + fpcr saved)" 0 "violations=0 inconclusive=0 tail_calls=1 max_recursion=3" \
     "$SCRATCH/kdbcheck" offline "$SCRATCH/a64_contracts.kdbg" "$SCRATCH/a64_clean.ktr" "$SCRATCH/a64_contracts"
@@ -403,11 +394,14 @@ nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" \
     --kdbg "$SCRATCH/a64_long_loop.kdbg" \
     "$SCRATCH/a64_long_loop.asm" -o "$SCRATCH/a64_long_loop"
 chmod +x "$SCRATCH/a64_long_loop"
-nice -n 10 timeout 20 qemu-aarch64 -g $((BASE_PORT + 26)) -cpu max "$SCRATCH/a64_long_loop" </dev/null >/dev/null 2>&1 &
+nice -n 10 timeout 20 qemu-aarch64 -g "${PORTS[26]}" -cpu max "$SCRATCH/a64_long_loop" </dev/null >/dev/null 2>&1 &
 QPID_LONG=$!
 QEMU_PIDS+=("$QPID_LONG")
-wait_for_listen $((BASE_PORT + 26))
-nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 $((BASE_PORT + 26)) "$SCRATCH/a64_long_loop.ktr" 25000 >/dev/null
+kdb_wait_for_listen "${PORTS[26]}" "$QPID_LONG"
+if ! LONG_REC_OUT="$(nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "${PORTS[26]}" "$SCRATCH/a64_long_loop.ktr" 25000 2>&1)"; then
+    echo "FAIL: kdbdiff record-a64 on a64_long_loop (port ${PORTS[26]}) failed: $LONG_REC_OUT" >&2
+    exit 1
+fi
 kill "$QPID_LONG" 2>/dev/null || true
 wait "$QPID_LONG" 2>/dev/null || true
 run_expect "offline AArch64 streaming >256 KDRD chunks (~18K steps, >6 MiB) catches late v8 clobber" 1 \

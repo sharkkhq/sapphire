@@ -105,17 +105,39 @@ def cobs_decode(data: bytes) -> bytes:
 
 class KdpClient:
     def __init__(self, sock_path: str, timeout: float = 15.0):
-        for _ in range(100):
+        deadline = time.monotonic() + timeout
+        self.sock = None
+        while time.monotonic() < deadline:
             if os.path.exists(sock_path):
-                break
-            time.sleep(0.05)
-        self.sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        self.sock.settimeout(timeout)
-        self.sock.connect(sock_path)
+                s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                s.settimeout(timeout)
+                try:
+                    s.connect(sock_path)
+                    self.sock = s
+                    break
+                except (ConnectionRefusedError, FileNotFoundError):
+                    s.close()
+            time.sleep(0.02)
+        if self.sock is None:
+            raise TimeoutError(f"timed out connecting to KDP socket {sock_path}")
         self.buf = bytearray()
         self.req_id = 1
         self.seq = 1
         self.stop_gen = 0
+
+    def wait_ready(self):
+        """Wait for stub's initial 0x00 COBS readiness delimiter from kdp_server.enter_stop.
+
+        Prevents transmitting HELLO into the 16-byte COM1 UART FIFO before BIOS/stub
+        initialization completes (which otherwise overflows the FIFO and yields KDP_ERR_BAD_LEN).
+        """
+        while 0 not in self.buf:
+            chunk = self.sock.recv(256)
+            if not chunk:
+                raise EOFError("EOF waiting for KDP stub 0x00 readiness delimiter")
+            self.buf.extend(chunk)
+        idx = self.buf.index(0)
+        del self.buf[: idx + 1]
 
     def close(self):
         self.sock.close()
@@ -160,6 +182,7 @@ class KdpClient:
         return self.recv_frame()
 
     def hello(self):
+        self.wait_ready()
         hdr, pay = self.rpc(KDP_MSG_HELLO, struct.pack("<BBHI", 1, 0, 0, 3072))
         assert not (hdr[5] & KDP_FLAG_ERROR), f"HELLO error: {pay}"
         self.stop_gen = struct.unpack("<Q", pay[16:24])[0]

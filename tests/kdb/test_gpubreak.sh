@@ -8,7 +8,7 @@
 #   - NEVER SIGKILL any process holding /dev/kfd or DBG_TRAP.
 #   - Targets both gfx1032 (node 1, renderD128) and gfx1036 (node 2, renderD129) by default
 #     (override via KDB_GPU_LIVE_NODES="1 2"); fixture acquires VMs on all KFD nodes.
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"

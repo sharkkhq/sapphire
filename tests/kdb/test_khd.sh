@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/kdb/test_khd.sh — Offline KHD v1 + PM4 Decoder Test Suite
 # 100% offline: never touches /dev/dri, GPU debugfs, or display.
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$ROOT"

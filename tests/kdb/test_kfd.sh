@@ -6,7 +6,7 @@
 #     KDB_KFD_LIVE_QUEUE=1 for Step 2 compute queue dispatch). Default: SKIP.
 #   - NEVER SIGKILL any process that may hold KFD DBG_TRAP_ENABLE. Graceful SIGTERM/SIGINT
 #     wait only; if a process still does not exit, report PID + wchan for investigation.
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
