@@ -38,57 +38,6 @@ OCA_REG_IDX = 40
 OCA_HAS_LBL = 48
 OCA_SIZE    = 56
 
-// Forward-referenced encoder operand layout constants (core_gc.asm is included before
-// a64_enc.asm / x86_enc.asm in src/kyogre.asm; pass-2 asserts enforce exact equality)
-GC_AI_NOPS      = 24
-GC_AI_OPS       = 32
-GC_AO_KIND      = 0
-GC_AO_A         = 16
-GC_AO_B         = 24
-GC_AO_E         = 48
-GC_AO_G         = 64
-GC_AO_SIZE      = 72
-GC_AOP_IMM      = 2
-GC_AOP_MEM      = 3
-GC_AOP_MOD      = 4
-GC_AMEM_POST    = 2
-GC_AMEM_REG     = 3
-
-GC_XI_NOPS      = 56
-GC_XI_OPS       = 64
-GC_XO_KIND      = 0
-GC_XO_BASE_CLS  = 48
-GC_XO_BASE_NUM  = 56
-GC_XO_DISP      = 88
-GC_XO_SIZE      = 96
-GC_XOP_MEM      = 2
-GC_XOP_IMM      = 3
-GC_XOP_FAR_PTR  = 4
-
-assert GC_AI_NOPS     == a64_enc.AI_NOPS
-assert GC_AI_OPS      == a64_enc.AI_OPS
-assert GC_AO_KIND     == a64_enc.AO_KIND
-assert GC_AO_A        == a64_enc.AO_A
-assert GC_AO_B        == a64_enc.AO_B
-assert GC_AO_E        == a64_enc.AO_E
-assert GC_AO_G        == a64_enc.AO_G
-assert GC_AO_SIZE     == a64_enc.AO_SIZE
-assert GC_AOP_IMM     == a64_enc.AOP_IMM
-assert GC_AOP_MEM     == a64_enc.AOP_MEM
-assert GC_AOP_MOD     == a64_enc.AOP_MOD
-assert GC_AMEM_POST   == a64_enc.AMEM_POST
-assert GC_AMEM_REG    == a64_enc.AMEM_REG
-assert GC_XI_NOPS     == x86_enc.XI_NOPS
-assert GC_XI_OPS      == x86_enc.XI_OPS
-assert GC_XO_KIND     == x86_enc.XO_KIND
-assert GC_XO_BASE_CLS == x86_enc.XO_BASE_CLS
-assert GC_XO_BASE_NUM == x86_enc.XO_BASE_NUM
-assert GC_XO_DISP     == x86_enc.XO_DISP
-assert GC_XO_SIZE     == x86_enc.XO_SIZE
-assert GC_XOP_MEM     == x86_enc.XOP_MEM
-assert GC_XOP_IMM     == x86_enc.XOP_IMM
-assert GC_XOP_FAR_PTR == x86_enc.XOP_FAR_PTR
-
 contract open_chunk
     inputs    abi.arg0, abi.arg1
     outputs   abi.ret0
@@ -1390,25 +1339,25 @@ scan_stmt_refs:
                     if t0 == kyogre.ARCH_AARCH64 then
                         // AArch64 instruction operands
                         base = mem64[stmt_in + kyogre.SN_ARG1] // A64Insn*
-                        nops = mem64[base + GC_AI_NOPS]
+                        nops = mem64[base + a64_enc.AI_NOPS]
                         idx = 0
                         while idx <s nops do
-                            t0 = GC_AO_SIZE
+                            t0 = a64_enc.AO_SIZE
                             op_p = idx
                             op_p *= t0
                             op_p += base
-                            op_p += GC_AI_OPS // A64Op*
-                            t0 = mem64[op_p + GC_AO_KIND]
-                            if t0 == GC_AOP_IMM then
+                            op_p += a64_enc.AI_OPS // A64Op*
+                            t0 = mem64[op_p + a64_enc.AO_KIND]
+                            if t0 == a64_enc.AOP_IMM then
                                 a0 = ctx
-                                a1 = mem64[op_p + GC_AO_E]
+                                a1 = mem64[op_p + a64_enc.AO_E]
                                 a2 = mem64[stack + frame.mod_id]
                                 a3 = mem64[stack + frame.scope]
                                 a4 = mem64[stack + frame.src_reg]
                                 invoke walk_expr
                             else
-                                if t0 == GC_AOP_MOD then
-                                    a1 = mem64[op_p + GC_AO_B]
+                                if t0 == a64_enc.AOP_MOD then
+                                    a1 = mem64[op_p + a64_enc.AO_B]
                                     if a1 ~= 0 then
                                         a0 = ctx
                                         a2 = mem64[stack + frame.mod_id]
@@ -1417,10 +1366,10 @@ scan_stmt_refs:
                                         invoke walk_expr
                                     end
                                 else
-                                    if t0 == GC_AOP_MEM then
-                                        t1 = mem64[op_p + GC_AO_A] // mem mode
-                                        if t1 <=s GC_AMEM_POST then
-                                            a1 = mem64[op_p + GC_AO_E]
+                                    if t0 == a64_enc.AOP_MEM then
+                                        t1 = mem64[op_p + a64_enc.AO_A] // mem mode
+                                        if t1 <=s a64_enc.AMEM_POST then
+                                            a1 = mem64[op_p + a64_enc.AO_E]
                                             if a1 ~= 0 then
                                                 a0 = ctx
                                                 a2 = mem64[stack + frame.mod_id]
@@ -1429,8 +1378,8 @@ scan_stmt_refs:
                                                 invoke walk_expr
                                             end
                                         else
-                                            if t1 == GC_AMEM_REG then
-                                                a1 = mem64[op_p + GC_AO_G]
+                                            if t1 == a64_enc.AMEM_REG then
+                                                a1 = mem64[op_p + a64_enc.AO_G]
                                                 if a1 ~= 0 then
                                                     a0 = ctx
                                                     a2 = mem64[stack + frame.mod_id]
@@ -1448,25 +1397,25 @@ scan_stmt_refs:
                     else
                         // x86 instruction operands
                         base = mem64[stmt_in + kyogre.SN_ARG1] // X86Insn*
-                        nops = mem64[base + GC_XI_NOPS]
+                        nops = mem64[base + x86_enc.XI_NOPS]
                         idx = 0
                         while idx <s nops do
-                            t0 = GC_XO_SIZE
+                            t0 = x86_enc.XO_SIZE
                             op_p = idx
                             op_p *= t0
                             op_p += base
-                            op_p += GC_XI_OPS // X86Op*
-                            t0 = mem64[op_p + GC_XO_KIND]
-                            if t0 == GC_XOP_IMM then
+                            op_p += x86_enc.XI_OPS // X86Op*
+                            t0 = mem64[op_p + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_IMM then
                                 a0 = ctx
-                                a1 = mem64[op_p + GC_XO_BASE_CLS]
+                                a1 = mem64[op_p + x86_enc.XO_BASE_CLS]
                                 a2 = mem64[stack + frame.mod_id]
                                 a3 = mem64[stack + frame.scope]
                                 a4 = mem64[stack + frame.src_reg]
                                 invoke walk_expr
                             else
-                                if t0 == GC_XOP_MEM then
-                                    a1 = mem64[op_p + GC_XO_DISP]
+                                if t0 == x86_enc.XOP_MEM then
+                                    a1 = mem64[op_p + x86_enc.XO_DISP]
                                     if a1 ~= 0 then
                                         a0 = ctx
                                         a2 = mem64[stack + frame.mod_id]
@@ -1475,15 +1424,15 @@ scan_stmt_refs:
                                         invoke walk_expr
                                     end
                                 else
-                                    if t0 == GC_XOP_FAR_PTR then
+                                    if t0 == x86_enc.XOP_FAR_PTR then
                                         a0 = ctx
-                                        a1 = mem64[op_p + GC_XO_BASE_CLS]
+                                        a1 = mem64[op_p + x86_enc.XO_BASE_CLS]
                                         a2 = mem64[stack + frame.mod_id]
                                         a3 = mem64[stack + frame.scope]
                                         a4 = mem64[stack + frame.src_reg]
                                         invoke walk_expr
                                         a0 = ctx
-                                        a1 = mem64[op_p + GC_XO_BASE_NUM]
+                                        a1 = mem64[op_p + x86_enc.XO_BASE_NUM]
                                         a2 = mem64[stack + frame.mod_id]
                                         a3 = mem64[stack + frame.scope]
                                         a4 = mem64[stack + frame.src_reg]

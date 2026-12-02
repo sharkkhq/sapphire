@@ -48,6 +48,26 @@ EC_SIZE      = ExtCtx.SIZE
 EXT_MAX_ALIASES = 256
 EXT_MAX_DEPTH   = 128
 
+// PortCheck record (80 bytes): deferred portable operand check
+PCHK_KIND   = 0
+PCHK_MOD    = 8
+PCHK_SCOPE  = 16
+PCHK_FID    = 24
+PCHK_EXPR   = 32
+PCHK_SLOT   = 40
+PCHK_AUX1   = 48
+PCHK_AUX2   = 56
+PCHK_LINE   = 64
+PCHK_FILE   = 72
+PCHK_SIZE   = 80
+
+PCHK_K_ALU   = 0
+PCHK_K_MOV   = 1
+PCHK_K_LOG   = 2
+PCHK_K_SHIFT = 3
+PCHK_K_SMEM  = 4
+PCHK_K_ASTK  = 5
+
 // Guard struct layout
 struct ExtGuard
     kind:    u64
@@ -1164,10 +1184,12 @@ ext_emit_alu_ri_have_expr:
     mov x1, x24
     mov x2, x23
     bl ext_xop_imm
+    add x22, x5, x86_enc.XI_OPS + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS
     mov x0, x19
     mov x1, x5
     mov x2, x23
     bl ext_emit_stmt
+    mov x0, x22
     b .ret
 
 .a64:
@@ -1221,10 +1243,12 @@ ext_emit_alu_ri_have_expr:
     mov x1, x24
     mov x2, x23
     bl ext_aop_imm
+    add x22, x5, a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE + a64_enc.AO_E
     mov x0, x19
     mov x1, x5
     mov x2, x23
     bl ext_emit_stmt
+    mov x0, x22
 .ret:
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
@@ -2421,11 +2445,13 @@ ext_parse_guard:
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .rhs_expr_ok
     mov x0, x19
-    mov x1, x25
-    mov x2, 0                   // ALU/cmp immediate: 0..4095
-    mov x3, x22
-    bl ext_check_port_imm
-    cbz x0, .fail
+    mov x1, PCHK_K_ALU          // ALU/cmp immediate: 0..4095
+    mov x2, x25
+    mov x3, 0
+    mov x4, 0
+    mov x5, 0
+    mov x6, x22
+    bl ext_record_port_check
 .rhs_expr_ok:
     str xzr, [x20, EG_RHS_REG]
     str x25, [x20, EG_RHS_VAL]
@@ -2919,25 +2945,22 @@ ext_parse_mem_access:
     tst x27, 0x10000
     b.eq .mem_ok
     bic x27, x27, 0x10000
-    mov x0, 0
-    mov x1, 0
-    cbz x23, .chk_stk_bounds
-    mov x0, x23
-    ldr x1, [x19, EC_MOD]
-    ldr x2, [x19, EC_SCOPE_PTR]
-    ldr x2, [x2]
-    bl core.eval_layout_int
-    cbz x2, .fail_nodup
-.chk_stk_bounds:
-    cbnz x1, .fail_stack_oob
-    tbnz x0, 63, .fail_stack_oob
     ldr x4, [x19, EC_FRAME]
     ldr x5, [x4, frames.FR_OUTARGS_SZ]
     ldr x6, [x4, frames.FR_LOCALS_SZ]
     add x5, x5, x6              // limit = outargs + locals
-    add x4, x0, x21             // off + width
-    cmp x4, x5
+    cbnz x23, .rec_stk_mem
+    cmp x21, x5                 // offset == 0: check width <= limit
     b.hi .fail_stack_oob
+    b .mem_ok
+.rec_stk_mem:
+    mov x0, x19
+    mov x1, PCHK_K_SMEM
+    mov x2, x23                 // off Expr*
+    mov x3, 0
+    mov x4, x21                 // access_bytes
+    mov x6, x20                 // line
+    bl ext_record_port_check
 .mem_ok:
     mov x0, 1
     mov x1, x21
@@ -3161,7 +3184,76 @@ ext_parse_binop_rhs:
     cmp x21, kyogre.TOK_PIPE
     b.eq .chk_log_const
     cmp x21, kyogre.TOK_TILDE
+    b.eq .chk_log_const
+    cmp x21, kyogre.TOK_SHL
+    b.eq .chk_shift_const
+    cmp x21, kyogre.TOK_SHR
+    b.eq .chk_shift_const
+    cmp x21, kyogre.TOK_ASHREQ
     b.ne .adv_single
+.chk_shift_const:
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .adv_single
+    cmp x4, kyogre.TOK_INT
+    b.ne .sh_chk_reg
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    bl ext_is_eol
+    cbnz x0, .adv_single
+    b .sh_const_expr
+.sh_chk_reg:
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .sh_const_expr
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    bl ext_is_eol
+    cbz x0, .sh_const_expr
+    mov x0, x19
+    ldr x1, [x23, kyogre.TK_TEXT]
+    bl ext_resolve_reg
+    cmp x0, 0
+    b.ge .err_sh_skip
+    mov x0, x19
+    ldr x1, [x23, kyogre.TK_TEXT]
+    mov x2, x22
+    bl ext_check_unmapped_pin
+    cbnz x0, .skip_ret
+    ldr x0, [x23, kyogre.TK_TEXT]
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_sh_skip
+.sh_const_expr:
+    ldr x0, [x19, EC_TOKS]
+    ldr x1, [x19, EC_NTOKS]
+    ldr x2, [x19, EC_POS_PTR]
+    ldr x3, [x19, EC_FILE]
+    bl expr.parse
+    cbz x0, .skip_ret
+    str x0, [sp, -16]!
+    mov x0, x19
+    bl ext_expect_eol
+    ldr x3, [sp]
+    mov x0, x19
+    mov x1, x21
+    mov x2, x20
+    mov x4, x22
+    bl ext_emit_alu_re
+    ldr x2, [sp], 16
+    mov x0, x19
+    mov x1, PCHK_K_SHIFT
+    mov x3, 0
+    ldr x4, [x19, EC_W32]
+    mov x5, 0
+    mov x6, x22
+    bl ext_record_port_check
+    b .ret
+.err_sh_skip:
+    mov x0, x19
+    mov x1, x22
+    adr x2, ext_m_port_sh
+    bl ext_err
+    b .skip_ret
 .chk_log_const:
     cmp x4, kyogre.TOK_IDENT
     b.ne .log_const_expr
@@ -3195,31 +3287,24 @@ ext_parse_binop_rhs:
     bl expr.parse
     cbz x0, .skip_ret
     str x0, [sp, -16]!
-    ldr x5, [x19, EC_PORTABLE]
-    cbz x5, .lce_ok
-    mov x1, x0
-    mov x0, x19
-    mov x2, x22
-    bl ext_check_port_log_imm
-    cbnz x0, .lce_norm
-    add sp, sp, 16
-    b .skip_ret
-.lce_norm:
-    mov x0, x1                  // norm_lo
-    mov x1, x2                  // norm_hi
-    mov x2, x22                 // line
-    ldr x3, [x19, EC_FILE]
-    bl expr.make_int
-    str x0, [sp]
-.lce_ok:
     mov x0, x19
     bl ext_expect_eol
-    ldr x3, [sp], 16
+    ldr x3, [sp]
     mov x0, x19
     mov x1, x21
     mov x2, x20
     mov x4, x22
-    bl ext_emit_alu_re
+    bl ext_emit_alu_re          // x0 = expr_slot
+    ldr x2, [sp], 16            // expr
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .ret
+    mov x3, x0                  // slot
+    mov x0, x19
+    mov x1, PCHK_K_LOG
+    ldr x4, [x19, EC_W32]       // aux1 = w32
+    mov x5, 0
+    mov x6, x22
+    bl ext_record_port_check
     b .ret
 
 .chk_addsub_const:
@@ -3260,25 +3345,24 @@ ext_parse_binop_rhs:
     bl expr.parse
     cbz x0, .skip_ret
     str x0, [sp, -16]!
-    ldr x5, [x19, EC_PORTABLE]
-    cbz x5, .ace_ok
-    mov x1, x0
-    mov x0, x19
-    mov x2, 0                   // ALU imm: 0..4095
-    mov x3, x22
-    bl ext_check_port_imm
-    cbnz x0, .ace_ok
-    add sp, sp, 16
-    b .skip_ret
-.ace_ok:
     mov x0, x19
     bl ext_expect_eol
-    ldr x3, [sp], 16
+    ldr x3, [sp]
     mov x0, x19
     mov x1, x21
     mov x2, x20
     mov x4, x22
     bl ext_emit_alu_re
+    ldr x2, [sp], 16
+    ldr x5, [x19, EC_PORTABLE]
+    cbz x5, .ret
+    mov x0, x19
+    mov x1, PCHK_K_ALU          // ALU imm: 0..4095
+    mov x3, 0
+    mov x4, 0
+    mov x5, 0
+    mov x6, x22
+    bl ext_record_port_check
     b .ret
 
 .skip_ret:
@@ -3877,11 +3961,13 @@ ext_parse_assign:
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .imm_ok
     mov x0, x19
-    mov x1, x23
-    mov x2, 1                   // d = k: -65536..65535
-    mov x3, x21
-    bl ext_check_port_imm
-    cbz x0, .skip_ret
+    mov x1, PCHK_K_MOV          // d = k: -65536..65535
+    mov x2, x23
+    mov x3, 0
+    mov x4, 0
+    mov x5, 0
+    mov x6, x21
+    bl ext_record_port_check
 .imm_ok:
     mov x0, x19
     bl ext_expect_eol
@@ -6509,144 +6595,282 @@ ext_check_w32:
     ldp x29, x30, [sp], 32
     ret
 
-// ext_check_port_imm(x0=ctx, x1=Expr*, x2=is_mov(0=alu/cmp 0..4095, 1=mov -65536..65535), x3=line) -> x0=ok(1/0)
-ext_check_port_imm:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // ctx
-    mov x20, x2                 // is_mov
-    mov x21, x3                 // line
-    mov x0, x1                  // Expr*
-    ldr x1, [x19, EC_MOD]
-    ldr x2, [x19, EC_SCOPE_PTR]
-    ldr x2, [x2]
-    bl core.eval_layout_int
-    cbz x2, .cpi_fail           // diagnostic already emitted
-    cbnz x20, .cpi_mov
-    // ALU / compare: 0..4095
-    cbnz x1, .cpi_rng
-    cmp x0, 4095
-    b.hi .cpi_rng
-    mov x0, 1
-    b .cpi_ret
-.cpi_mov:
-    // d = k: -65536..65535
-    cbz x1, .cpi_mpos
-    cmn x1, 1                   // hi == -1?
-    b.ne .cpi_rng
-    mov x4, -65536
-    cmp x0, x4
-    b.lo .cpi_rng
-    mov x0, 1
-    b .cpi_ret
-.cpi_mpos:
-    mov x4, 65535
-    cmp x0, x4
-    b.hi .cpi_rng
-    mov x0, 1
-    b .cpi_ret
-.cpi_rng:
-    mov x0, x19
-    mov x1, x21
-    adr x2, ext_m_imm_rng
-    bl ext_err
-.cpi_fail:
-    mov x0, 0
-.cpi_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// ext_check_port_log_imm(x0=ctx, x1=Expr*, x2=line) -> x0=ok(1/0), x1=norm_lo, x2=norm_hi
-ext_check_port_log_imm:
-    stp x29, x30, [sp, -64]!
+// ext_record_port_check(x0=ctx, x1=kind, x2=expr, x3=slot, x4=aux1, x5=aux2, x6=line)
+ext_record_port_check:
+    stp x29, x30, [sp, -80]!
     stp x19, x20, [sp, 16]
     stp x21, x22, [sp, 32]
     stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
     mov x19, x0                 // ctx
-    mov x21, x2                 // line
-    mov x0, x1                  // Expr*
-    ldr x1, [x19, EC_MOD]
-    ldr x2, [x19, EC_SCOPE_PTR]
-    ldr x2, [x2]
-    bl core.eval_layout_int
-    cbz x2, .cpli_fail          // diagnostic already emitted
-    mov x20, x0                 // lo
-    mov x22, x1                 // hi
-    mov x23, 0                  // x86_ok
-    mov x24, 0                  // a64_ok
+    mov x20, x1                 // kind
+    mov x21, x2                 // expr
+    mov x22, x3                 // slot
+    mov x23, x4                 // aux1
+    mov x24, x5                 // aux2
+    mov x25, x6                 // line
 
-    ldr x4, [x19, EC_W32]
-    cbnz x4, .cpli_w32
+    ldr x8, [x28, kyogre.ST_PCHK_LEN]
+    ldr x9, [x28, kyogre.ST_PCHK_CAP]
+    cmp x8, x9
+    b.lt .rpc_store
+    mov x10, 64
+    cbz x9, .rpc_alloc
+    lsl x10, x9, 1
+.rpc_alloc:
+    mov x11, PCHK_SIZE
+    mul x0, x10, x11
+    str x10, [sp, -16]!
+    bl sys.alloc
+    ldr x10, [sp], 16
+    mov x26, x0                 // new_buf
+    ldr x8, [x28, kyogre.ST_PCHK_LEN]
+    cbz x8, .rpc_setbuf
+    ldr x1, [x28, kyogre.ST_PCHKS]
+    mov x11, PCHK_SIZE
+    mul x2, x8, x11             // bytes to copy (multiple of 8)
+    mov x3, 0
+.rpc_cp:
+    cmp x3, x2
+    b.ge .rpc_setbuf
+    ldr x4, [x1, x3]
+    str x4, [x26, x3]
+    add x3, x3, 8
+    b .rpc_cp
+.rpc_setbuf:
+    str x26, [x28, kyogre.ST_PCHKS]
+    str x10, [x28, kyogre.ST_PCHK_CAP]
+.rpc_store:
+    ldr x8, [x28, kyogre.ST_PCHK_LEN]
+    ldr x9, [x28, kyogre.ST_PCHKS]
+    mov x10, PCHK_SIZE
+    madd x7, x8, x10, x9
+    add x8, x8, 1
+    str x8, [x28, kyogre.ST_PCHK_LEN]
+    str x20, [x7, PCHK_KIND]
+    ldr x4, [x19, EC_MOD]
+    str x4, [x7, PCHK_MOD]
+    ldr x4, [x19, EC_SCOPE_PTR]
+    ldr x4, [x4]
+    str x4, [x7, PCHK_SCOPE]
+    mov x4, 0
+    ldr x5, [x19, EC_FRAME]
+    cbz x5, .rpc_fid
+    ldr x4, [x5, frames.FR_ID]
+.rpc_fid:
+    str x4, [x7, PCHK_FID]
+    str x21, [x7, PCHK_EXPR]
+    str x22, [x7, PCHK_SLOT]
+    str x23, [x7, PCHK_AUX1]
+    str x24, [x7, PCHK_AUX2]
+    str x25, [x7, PCHK_LINE]
+    ldr x4, [x19, EC_FILE]
+    str x4, [x7, PCHK_FILE]
 
-    // 64-bit: fits_data_width(64) iff hi == 0 || (hi == -1 && (int64)lo < 0)
-    cbz x22, .cpli_64_fit
-    cmn x22, 1
-    b.ne .cpli_chk
-    tbnz x20, 63, .cpli_64_fit
-    b .cpli_chk
-.cpli_64_fit:
-    // x86_ok: sign-extended imm32 reproduces exact 64-bit lo
-    sxtw x4, w20
-    cmp x4, x20
-    cset x23, eq
-    // a64_ok: encode_bitmask(lo, 64)
-    mov x0, x20
-    mov x1, 64
-    bl a64_enc.encode_bitmask
-    mov x24, x0
-    b .cpli_chk
-
-.cpli_w32:
-    // 32-bit: fits_data_width(32) iff (hi == 0 && lo <= 0xffffffff) || (hi == -1 && (int64)lo >= -0x80000000)
-    cbz x22, .cpli_32_pos
-    cmn x22, 1
-    b.ne .cpli_chk
-    asr x4, x20, 31
-    cmn x4, 1
-    b.ne .cpli_chk
-    b .cpli_32_fit
-.cpli_32_pos:
-    lsr x4, x20, 32
-    cbnz x4, .cpli_chk
-.cpli_32_fit:
-    mov x23, 1                  // x86_ok = 1
-    and x0, x20, 0xffffffff
-    mov x1, 32
-    bl a64_enc.encode_bitmask
-    mov x24, x0
-
-.cpli_chk:
-    cbz x23, .cpli_err
-    cbz x24, .cpli_err
-    sxtw x1, w20                // norm_lo = (int64_t)(int32_t)lo
-    asr x2, x1, 63              // norm_hi = sign extension
-    mov x0, 1
-    b .cpli_ret
-
-.cpli_err:
-    adr x2, ext_m_log_imm_both
-    cbz x23, .cpli_err_x
-    adr x2, ext_m_log_imm_a64
-    b .cpli_err_emit
-.cpli_err_x:
-    cbz x24, .cpli_err_emit
-    adr x2, ext_m_log_imm_x64
-.cpli_err_emit:
-    mov x0, x19
-    mov x1, x21
-    bl ext_err
-.cpli_fail:
-    mov x0, 0
-    mov x1, 0
-    mov x2, 0
-.cpli_ret:
+    ldp x25, x26, [sp, 64]
     ldp x23, x24, [sp, 48]
     ldp x21, x22, [sp, 32]
     ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
+    ldp x29, x30, [sp], 80
+    ret
+
+// validate_port_checks(): validate all deferred portable operand checks after parsing
+validate_port_checks:
+    stp x29, x30, [sp, -80]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+
+    ldr x20, [x28, kyogre.ST_PCHK_LEN]
+    cbz x20, .vpc_ret
+    bl core.reset_const_caches
+
+    mov x19, 0                  // i = 0
+.vpc_loop:
+    cmp x19, x20
+    b.ge .vpc_ret
+    ldr x4, [x28, kyogre.ST_PCHKS]
+    mov x5, PCHK_SIZE
+    madd x21, x19, x5, x4       // PortCheck*
+
+    ldr x4, [x21, PCHK_MOD]
+    str x4, [x28, kyogre.ST_CUR_MOD]
+    ldr x4, [x21, PCHK_SCOPE]
+    str x4, [x28, kyogre.ST_CUR_SCOPE]
+    ldr x4, [x21, PCHK_FID]
+    str x4, [x28, kyogre.ST_EVAL_FRAME]
+    mov x4, -1
+    str x4, [x28, kyogre.ST_EVAL_REGION]
+    str xzr, [x28, kyogre.ST_LAYOUT_ONLY]
+    str xzr, [x28, kyogre.ST_ALLOW_UNRES]
+    mov x4, 1
+    str x4, [x28, kyogre.ST_DOLLAR_INV]
+    mvn x4, xzr
+    lsr x4, x4, 1
+    str x4, [x28, kyogre.ST_MAX_ORD]
+
+    ldr x0, [x21, PCHK_EXPR]
+    bl expr.eval
+    str xzr, [x28, kyogre.ST_EVAL_FRAME]
+    str xzr, [x28, kyogre.ST_DOLLAR_INV]
+    cbz x3, .vpc_next           // diagnostic already emitted
+    tst x2, kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+    b.ne .vpc_err_int
+
+    mov x22, x0                 // lo
+    mov x23, x1                 // hi
+    ldr x4, [x21, PCHK_KIND]
+    cmp x4, PCHK_K_ALU
+    b.eq .vpc_alu
+    cmp x4, PCHK_K_MOV
+    b.eq .vpc_mov
+    cmp x4, PCHK_K_LOG
+    b.eq .vpc_log
+    cmp x4, PCHK_K_SHIFT
+    b.eq .vpc_shift
+    cmp x4, PCHK_K_SMEM
+    b.eq .vpc_smem
+    b .vpc_astk
+
+.vpc_alu:
+    cbnz x23, .vpc_err_rng
+    cmp x22, 4095
+    b.hi .vpc_err_rng
+    b .vpc_next
+
+.vpc_mov:
+    cbz x23, .vpc_mpos
+    cmn x23, 1
+    b.ne .vpc_err_rng
+    mov x4, -65536
+    cmp x22, x4
+    b.lo .vpc_err_rng
+    b .vpc_next
+.vpc_mpos:
+    mov x4, 65535
+    cmp x22, x4
+    b.hi .vpc_err_rng
+    b .vpc_next
+
+.vpc_log:
+    mov x24, 0                  // x86_ok
+    mov x25, 0                  // a64_ok
+    ldr x4, [x21, PCHK_AUX1]    // w32
+    cbnz x4, .vpc_log_w32
+    cbz x23, .vpc_log_64_fit
+    cmn x23, 1
+    b.ne .vpc_log_chk
+    tbnz x22, 63, .vpc_log_64_fit
+    b .vpc_log_chk
+.vpc_log_64_fit:
+    sxtw x4, w22
+    cmp x4, x22
+    cset x24, eq
+    mov x0, x22
+    mov x1, 64
+    bl a64_enc.encode_bitmask
+    mov x25, x0
+    b .vpc_log_chk
+.vpc_log_w32:
+    cbz x23, .vpc_log_32_pos
+    cmn x23, 1
+    b.ne .vpc_log_chk
+    asr x4, x22, 31
+    cmn x4, 1
+    b.ne .vpc_log_chk
+    b .vpc_log_32_fit
+.vpc_log_32_pos:
+    lsr x4, x22, 32
+    cbnz x4, .vpc_log_chk
+.vpc_log_32_fit:
+    mov x24, 1
+    and x0, x22, 0xffffffff
+    mov x1, 32
+    bl a64_enc.encode_bitmask
+    mov x25, x0
+.vpc_log_chk:
+    cbz x24, .vpc_log_err
+    cbz x25, .vpc_log_err
+    ldr x26, [x21, PCHK_SLOT]
+    cbz x26, .vpc_next
+    sxtw x0, w22                // norm_lo
+    asr x1, x0, 63              // norm_hi
+    ldr x2, [x21, PCHK_LINE]
+    ldr x3, [x21, PCHK_FILE]
+    bl expr.make_int
+    str x0, [x26]
+    b .vpc_next
+.vpc_log_err:
+    adr x2, ext_m_log_imm_both
+    cbz x24, .vpc_log_err_x
+    adr x2, ext_m_log_imm_a64
+    b .vpc_emit_err
+.vpc_log_err_x:
+    cbz x25, .vpc_emit_err
+    adr x2, ext_m_log_imm_x64
+    b .vpc_emit_err
+
+.vpc_shift:
+    cbnz x23, .vpc_err_sh
+    cbz x22, .vpc_err_sh
+    mov x4, 63
+    mov x5, 31
+    ldr x6, [x21, PCHK_AUX1]    // w32
+    cmp x6, 0
+    csel x4, x5, x4, ne
+    cmp x22, x4
+    b.hi .vpc_err_sh
+    b .vpc_next
+
+.vpc_smem:
+    cbnz x23, .vpc_err_spill
+    tbnz x22, 63, .vpc_err_spill
+    ldr x4, [x21, PCHK_AUX1]    // access_bytes
+    ldr x5, [x21, PCHK_AUX2]    // frame_limit
+    cmp x22, x5
+    b.hi .vpc_err_spill
+    add x6, x22, x4
+    cmp x6, x5
+    b.hi .vpc_err_spill
+    b .vpc_next
+
+.vpc_astk:
+    cbnz x23, .vpc_err_astk
+    tbnz x22, 63, .vpc_err_astk
+    ldr x5, [x21, PCHK_AUX2]    // frame_limit
+    cmp x22, x5
+    b.hs .vpc_err_astk
+    b .vpc_next
+
+.vpc_err_int:
+    adr x2, ext_m_port_int
+    b .vpc_emit_err
+.vpc_err_rng:
+    adr x2, ext_m_imm_rng
+    b .vpc_emit_err
+.vpc_err_sh:
+    adr x2, ext_m_port_sh
+    b .vpc_emit_err
+.vpc_err_spill:
+    adr x2, ext_m_port_spill
+    b .vpc_emit_err
+.vpc_err_astk:
+    adr x2, ext_m_as_oob
+.vpc_emit_err:
+    ldr x0, [x21, PCHK_FILE]
+    ldr x1, [x21, PCHK_LINE]
+    bl sys.diag_err
+.vpc_next:
+    add x19, x19, 1
+    b .vpc_loop
+
+.vpc_ret:
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 80
     ret
 
 // ext_phys_reg_name(x0=reg_num, x1=is_32) -> x0=cstr
@@ -7688,20 +7912,17 @@ ext_parse_port_addr_stack:
     mov x22, x0                     // off Expr*
     mov x0, x19
     bl ext_expect_eol
-    mov x0, x22
-    ldr x1, [x19, EC_MOD]
-    ldr x2, [x19, EC_SCOPE_PTR]
-    ldr x2, [x2]
-    bl core.eval_layout_int
-    cbz x2, .as_ret
-    cbnz x1, .as_err_oob
-    tbnz x0, 63, .as_err_oob
     ldr x4, [x19, EC_FRAME]
     ldr x5, [x4, frames.FR_OUTARGS_SZ]
     ldr x6, [x4, frames.FR_LOCALS_SZ]
-    add x5, x5, x6
-    cmp x0, x5
-    b.hs .as_err_oob
+    add x5, x5, x6              // limit = outargs + locals
+    mov x0, x19
+    mov x1, PCHK_K_ASTK
+    mov x2, x22
+    mov x3, 0
+    mov x4, 0
+    mov x6, x20
+    bl ext_record_port_check
     ldr x4, [x28, kyogre.ST_ARCH]
     cmp x4, kyogre.ARCH_AARCH64
     b.eq .as_a64
@@ -8155,6 +8376,7 @@ ext_m_an_sym:     byte "expected symbol after ',' in 'addr.near'", 0
 ext_m_as_frame:   byte "'addr_stack' is only valid inside a 'frame' block", 0
 ext_m_as_comma:   byte "expected ',' after destination in 'addr_stack'", 0
 ext_m_as_oob:     byte "stack address offset outside active frame locals", 0
+ext_m_port_int:   byte "portable immediate requires a label-independent integer constant", 0
 ext_m_port_tinv_fr: byte "portable 'tail_invoke' is not allowed inside a 'frame' block", 0
 ext_m_port_tind_fr: byte "portable 'tail_invoke_ind' is not allowed inside a 'frame' block", 0
 ext_m_port_ind_al:  byte "portable 'invoke_ind' inside 'frame' requires 'align 16'", 0

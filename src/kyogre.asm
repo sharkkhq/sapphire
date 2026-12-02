@@ -218,8 +218,11 @@ struct State
     dep_cap:         u64
     pins:            u64
     pin_len:         u64
+    port_chks:       u64
+    port_chk_len:    u64
+    port_chk_cap:    u64
 end
-assert State.SIZE == 952
+assert State.SIZE == 976
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -340,6 +343,9 @@ ST_KDBG_SHADERS    = State.kdbg_shaders
 ST_KDBG_SHLEN      = State.kdbg_shader_len
 ST_KDBG_SHCAP      = State.kdbg_shader_cap
 ST_KDBG_FLC        = State.kdbg_flc
+ST_PCHKS           = State.port_chks
+ST_PCHK_LEN        = State.port_chk_len
+ST_PCHK_CAP        = State.port_chk_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)

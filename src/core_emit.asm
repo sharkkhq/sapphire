@@ -58,6 +58,9 @@ assemble_file:
     cbz x0, .fail
     ldr x0, [x28, kyogre.ST_ERR_COUNT]
     cbnz x0, .fail
+    bl ext.validate_port_checks
+    ldr x0, [x28, kyogre.ST_ERR_COUNT]
+    cbnz x0, .fail
 
     ldr x0, [x28, kyogre.ST_OUT_FMT]
     cmp x0, kyogre.FMT_ELF64_OBJ
