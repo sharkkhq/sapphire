@@ -111,6 +111,8 @@ class Spec:
     routine: str = ""
     source: str = ""
     ref_aapcs64: str = ""  # "src/sys.asm:strlen" or file path
+    ref_entry: str = ""    # optional alternate entry label in reference mode
+    ref_wrap: str = ""     # optional adapter file appended in reference mode
     ref_consts: List[str] = field(default_factory=list)
     preambles: List[str] = field(default_factory=list)
     pin_state: str = ""
@@ -420,6 +422,10 @@ def parse_spec(path: Path) -> Spec:
                 spec.source = tokens[1]
             elif cmd == "ref_aapcs64":
                 spec.ref_aapcs64 = tokens[1]
+            elif cmd == "ref_entry":
+                spec.ref_entry = tokens[1]
+            elif cmd == "ref_wrap":
+                spec.ref_wrap = tokens[1]
             elif cmd == "ref_const":
                 spec.ref_consts.append(" ".join(tokens[1:]))
             elif cmd == "preamble":
@@ -520,12 +526,13 @@ def parse_spec(path: Path) -> Spec:
 # Reference AArch64 routine extractor
 # ---------------------------------------------------------------------------
 
-def extract_ref_aapcs64(root: Path, ref_spec: str, ref_consts: List[str]) -> str:
+def extract_ref_aapcs64(root: Path, ref_spec: str, ref_consts: List[str], ref_wrap: str = "") -> str:
     """Extract a routine from src/*.asm (path:label) or read a standalone file."""
+    wrap = ("\n" + (root / ref_wrap).read_text(encoding="utf-8") + "\n") if ref_wrap else ""
     if ":" not in ref_spec:
         body = (root / ref_spec).read_text(encoding="utf-8")
         prefix = "\n".join(ref_consts) + ("\n" if ref_consts else "")
-        return prefix + body
+        return prefix + body + wrap
 
     rel_path, label = ref_spec.rsplit(":", 1)
     lines = (root / rel_path).read_text(encoding="utf-8").splitlines()
@@ -891,7 +898,7 @@ def a64_add_imm(L: List[str], dst: str, src: str, delta: int, tmp: str = "x11") 
         L.append(f"    sub {dst}, {src}, {tmp}")
 
 
-def gen_driver_a64(spec: Spec) -> str:
+def gen_driver_a64(spec: Spec, entry_label: str = "") -> str:
     buf_slots = spec.all_buf_slots()
     n_regions = len(buf_slots)
     mem_compares = [c for c in spec.compares if c.kind in ("mem", "ret0_cstr")]
@@ -1042,7 +1049,7 @@ def gen_driver_a64(spec: Spec) -> str:
     a("    mov x9, sp")
     a("    adr x10, saved_sp")
     a("    str x9, [x10]")
-    a(f"    bl target_impl.{spec.routine}")
+    a(f"    bl target_impl.{entry_label or spec.routine}")
     a("    adr x9, res_ret0")
     a("    str x0, [x9]")
     a("    adr x9, res_ret1")
@@ -1271,11 +1278,12 @@ def build_and_run(
     abi: str,
     impl_text: str,
     stage_dir: Path,
+    entry_label: str = "",
 ) -> TargetRun:
     runner, mode_label = resolve_runner(abi)
     stage_dir.mkdir(parents=True, exist_ok=True)
     (stage_dir / "target_impl.asm").write_text(impl_text, encoding="utf-8")
-    driver_src = gen_driver_x64(spec) if abi == "sysv_x64" else gen_driver_a64(spec)
+    driver_src = gen_driver_x64(spec) if abi == "sysv_x64" else gen_driver_a64(spec, entry_label)
     driver_path = stage_dir / f"driver_{abi}.asm"
     driver_path.write_text(driver_src, encoding="utf-8")
     bin_path = stage_dir / f"driver_{abi}"
@@ -1334,11 +1342,13 @@ def run_diff_mode(
     portable_body = (root / spec.source).read_text(encoding="utf-8")
     prefix = "\n".join(spec.preambles) + ("\n" if spec.preambles else "")
     portable_text = prefix + portable_body
+    a64_entry = ""
     if mode == "reference":
         if not spec.ref_aapcs64:
             raise ValueError(f"{spec.path}: --mode reference requires 'ref_aapcs64' in spec")
-        a64_text = extract_ref_aapcs64(root, spec.ref_aapcs64, spec.ref_consts)
+        a64_text = extract_ref_aapcs64(root, spec.ref_aapcs64, spec.ref_consts, spec.ref_wrap)
         a64_desc = f"ref={spec.ref_aapcs64}"
+        a64_entry = spec.ref_entry
     else:
         a64_text = portable_text
         a64_desc = f"portable={spec.source}"
@@ -1347,7 +1357,7 @@ def run_diff_mode(
     with tempfile.TemporaryDirectory(prefix="ky_difftest_", dir=tmp_base) as td:
         stage = Path(td)
         x64_run = build_and_run(root, kyogre_bin, spec, "sysv_x64", portable_text, stage / "x64")
-        a64_run = build_and_run(root, kyogre_bin, spec, "aapcs64", a64_text, stage / "a64")
+        a64_run = build_and_run(root, kyogre_bin, spec, "aapcs64", a64_text, stage / "a64", a64_entry)
 
     print(
         f"=== difftest [{spec.routine}] mode={mode} "
