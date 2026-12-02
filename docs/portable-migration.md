@@ -700,3 +700,58 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | `core_decl.parse_region_params` | (c) | none | 508 | 608 | +100 | 4 |
 | `core_decl.parse_region_attrs` | (c) | none | 1,606 | 1,734 | +128 | 6 |
 | **Total (44 routines)** | | **7 ISA sites** | **21,989** | **24,465** | **+2,476** | **251** |
+
+---
+
+## WP18a Results (`src/a64_dis.asm`)
+
+**Baseline (commit `f07e0ee`, pre-WP18a):**
+- `./kyogre` (`--abi aapcs64`): **448,936 bytes**
+- `module a64_dis` (code + tables): **15,504 bytes**
+- 5-run median self-compile wall time (`./kyogre as --abi aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4403 s** (`[0.4288, 0.4446, 0.4377, 0.4403, 0.4410]`)
+- Disassembler throughput (emulated under `qemu-aarch64`, 5-run median):
+  - `./kyogre` (448,936 B): **0.0804 s** (`[0.0796, 0.0810, 0.0804, 0.0801, 0.0809]`, **5.33 MiB/s**)
+  - 2 MiB random 32-bit word stream: **0.3686 s** (`[0.3753, 0.3686, 0.3697, 0.3666, 0.3675]`, **5.43 MiB/s**)
+
+**Post-WP18a:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **451,320 bytes** (**+2,384 B / +0.53%**; 72.97 KiB headroom under the 512 KiB ceiling; matches `module a64_dis` delta `15,504 B → 17,888 B` to the exact byte)
+- 5-run median self-compile wall time: **0.4530 s** (`[0.4530, 0.4588, 0.4578, 0.4453, 0.4494]`, **+0.0127 s / +2.9%**, emulated under `qemu-aarch64`)
+- Disassembler throughput (emulated under `qemu-aarch64`, 5-run median):
+  - `./kyogre` (448,936 B): **0.0858 s** (`[0.0851, 0.0863, 0.0858, 0.0850, 0.0862]`, **4.99 MiB/s**, **+6.7%**)
+  - 2 MiB random 32-bit word stream: **0.4176 s** (`[0.4176, 0.4180, 0.4128, 0.4282, 0.4157]`, **4.79 MiB/s**, **+13.3%**)
+- **Interface & structural decisions (0 caller edits across `src/kyogre.asm`, `src/core_emit.asm`, `src/a64_simd.asm`):**
+  - Preserved all 9 public routine signatures and all exported data tables (`t_sh_names`, `t_ext_names`, `t_s_lsl_sp`, etc.) unchanged.
+  - Split monolithic 2,940-line `disasm_one` into 5 clean internal helpers (`out_unknown`, `disasm_sys_br`, `disasm_dp_imm`, `disasm_dp_reg`, `disasm_ldst`) called in exact original dispatch order by `disasm_one`. This keeps every routine well under the C17 seed's 8192-step contract-analysis budget, isolates the two uncontracted external callees (`a64_enc.decode_bitmask` in `disasm_dp_imm`; `a64_simd.disasm_fp_simd` in `disasm_one`) so `out_unknown`, `disasm_sys_br`, `disasm_dp_reg`, and `disasm_ldst` are unconditionally contracted in `src/a64_dis.asm` immediately, and eliminates dynamic `str/ldr [sp, -16]!` pushes in favor of static `frame locals(...)` spill slots (`abi.s0..s4` only, leaving `abi.s5`/`r15` free for `pin state`).
+  - Converted `out_comma`, `out_cond`, and `out_prfop` to `tail_invoke` leaves (`-12 B`, `-12 B`, `-20 B` on AArch64).
+  - Rewrote `is_movwide` without `bic`/large masks using exact 16-bit lane shift/zero checks; rewrote all 53 `csel`/`cset` sites with structured `if … else … end` control flow and the 3 bounded `0..3` variable shifts (move-wide `hw*16`, unsigned-offset `size`) with portable constant shifts.
+- **Native arms (1 `if_arch` site + 6 zero-cost `if_abi sysv_x64` ret-move guards across 14 routines):**
+  - `sign_ext`: 1 `if_arch` arm (`lsl`/`asr` on AArch64 vs `shl`/`sar cl` on x86-64; **0 B** AArch64 delta).
+  - `disasm_sys_br` (5 sites) and `disasm_ldst` (1 site): `if_abi sysv_x64` `mov @a0, @r0` after `sign_ext` arithmetic to avoid `[redundant-move]` on AArch64.
+- **Contracts:** **11/14** routines in `src/a64_dis.asm` are unconditionally contracted and **PROVEN** (`src/kyogre.asm` total: **220/220 PROVEN**, 0 violated, 0 unproven, 0 findings, exact C17 seed == selfhost parity; `tests/test_selfhost.sh` updated `209` → `220`). All **14/14** routines — including the 3 deferred contracts (`disasm_dp_imm`, `disasm_one`, `disasm_buffer`, awaiting WP18b/WP19 contracting `a64_enc.decode_bitmask` and `a64_simd.disasm_fp_simd`) — pass `kyogre advise --abi <profile> --contracts --strict` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp18a_a64_dis.sh`.
+- **Differential execution:** 9 `.spec` files (`tests/difftest/specs/a64_dis_*.spec`, **115 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP18a native AArch64 in `tests/difftest/ref/a64_dis_a64.asm`) modes, plus `tests/difftest/test_wp18a_a64_dis.sh` verifying byte-identical 165,264 B output across 4,096 random AArch64 words on `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
+- **Disassembly byte-identity & full ISA audits:**
+  - `kyogre dis --arch aarch64` (old vs new `./kyogre`) is **100% byte-identical** in both default and `--source --org 0x400000` modes across `./kyogre` (451,320 B → 4.13 MB / 1.80 MB), pre-WP18a `./kyogre` (448,936 B → 4.11 MB / 1.79 MB), a 4 MiB + 3 B random 32-bit word stream (1,048,576 words + 3 tail bytes → 42.62 MB / 20.57 MB), `spine_a64.bin`, `make_node_a64.bin`, and `indexed_mem_a64.bin`.
+  - `bash tests/test_isa_a64_base.sh --full`: **0 failures** (2,800 valid forms, 200,000 random decode sweep with 0 disasm text mismatches, 39,801 round-trips, 31,545 differential operand perturbations).
+  - `bash tests/test_isa_a64_fpsimd.sh --full`: **0 failures** (4,575 FP/SIMD forms, 200,000 sweep, 63,481 differential acceptance cases).
+
+### Per-Routine AArch64 Byte Deltas (9 Original → 14 Routines: +2,384 B total)
+
+| Routine | Class | Native Arms | Base (B) | WP18a (B) | Delta (B) | Contract | Vectors |
+|---|---|---|---:|---:|---:|---|---:|
+| `a64_dis.out_reg` | (b) | none | 132 | 132 | 0 | PROVEN (`src/`) | 9 |
+| `a64_dis.out_comma` | (b) | none | 24 | 12 | -12 | PROVEN (`src/`) | 1 |
+| `a64_dis.sign_ext` | (d) | 1 (`lsl`/`asr` vs `shl`/`sar cl`) | 20 | 20 | 0 | PROVEN (`src/`) | 10 |
+| `a64_dis.out_cond` | (b) | none | 208* | 196* | -12 | PROVEN (`src/`) | 7 |
+| `a64_dis.out_unknown` | (b) | none | — | 36 | +36 | PROVEN (`src/`) | via `disasm_one` |
+| `a64_dis.disasm_sys_br` | (c) | 5 `if_abi` ret moves | — | 2,816 | +2,816 | PROVEN (`src/`) | via `disasm_one` |
+| `a64_dis.disasm_dp_imm` | (c) | none | — | 2,096 | +2,096 | deferred (stub PROVEN) | via `disasm_one` |
+| `a64_dis.disasm_dp_reg` | (c) | none | — | 3,524 | +3,524 | PROVEN (`src/`) | via `disasm_one` |
+| `a64_dis.disasm_ldst` | (c) | 1 `if_abi` ret move | — | 4,084 | +4,084 | PROVEN (`src/`) | via `disasm_one` |
+| `a64_dis.disasm_one` | (c) | none | 10,400 | 108 | -10,292 (+2,264 net†) | deferred (stub PROVEN) | 60 (+4,096 stream) |
+| `a64_dis.out_sysreg` | (b) | none | 496* | 552* | +56 | PROVEN (`src/`) | 9 |
+| `a64_dis.is_movwide` | (b) | none | 140 | 220 | +80 | PROVEN (`src/`) | 11 |
+| `a64_dis.out_prfop` | (b) | none | 48 | 28 | -20 | PROVEN (`src/`) | 4 |
+| `a64_dis.disasm_buffer` | (c) | none | 304 | 332 | +28 | deferred (stub PROVEN) | 4 (+4,096 stream) |
+| **Total (code + local tables)** | | **1 `if_arch` + 6 `if_abi`** | **11,772** | **14,156** | **+2,384** | **11/14 in `src/`, 14/14 both ABIs** | **115 (+4,096)** |
+
+*\*`out_cond` includes its trailing `.cond_names` table and `out_sysreg` includes its trailing `.dbg_names` table. †Net delta for `disasm_one` + its 5 split helpers (`out_unknown`, `disasm_sys_br`, `disasm_dp_imm`, `disasm_dp_reg`, `disasm_ldst`) is `10,400 B → 12,664 B` (`+2,264 B`). Total module size including all trailing string/pointer tables is `15,504 B → 17,888 B` (`+2,384 B`).*

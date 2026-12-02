@@ -1,40 +1,119 @@
-// AArch64 (ARMv8-A A64) Disassembler (written in AArch64 assembly)
+// AArch64 (ARMv8-A A64) Disassembler (portable assembly)
+
+contract out_reg
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 112
+    stack_net 0
+end
+contract out_comma
+    inputs    state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, flags
+    stack_max 48
+    stack_net 0
+end
+contract sign_ext
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_cond
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, flags
+    stack_max 48
+    stack_net 0
+end
+contract out_unknown
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, flags
+    stack_max 80
+    stack_net 0
+end
+contract disasm_sys_br
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 352
+    stack_net 0
+end
+contract disasm_dp_reg
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 320
+    stack_net 0
+end
+contract disasm_ldst
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 352
+    stack_net 0
+end
+contract out_sysreg
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+contract is_movwide
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_prfop
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
+    stack_max 80
+    stack_net 0
+end
+
+// Note: contracts for disasm_dp_imm, disasm_one, and disasm_buffer are deferred
+// until WP18b/WP19 contract a64_enc.decode_bitmask and a64_simd.disasm_fp_simd;
+// they are verified standalone on both ABIs in tests/difftest/fixtures/a64_dis_contracts_mock.asm.
 
 align 4
-// out_reg(x0=rnum, x1=is64, x2=sp_mode)
+// out_reg(arg0=rnum, arg1=is64, arg2=sp_mode)
 out_reg:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    and x19, x0, 31
-    mov x20, x1
-    cmp x19, 31
-    b.eq .r31
-    mov w0, 'w'
-    mov w3, 'x'
-    cmp x20, 0
-    csel w0, w3, w0, ne
-    bl sys.out_push_byte
-    mov x0, x19
-    bl sys.out_dec
-    b .ret
-.r31:
-    cbnz x20, .r31_64
-    adr x0, .s_wzr
-    adr x1, .s_wsp
-    cmp x2, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    b .ret
-.r31_64:
-    adr x0, .s_xzr
-    adr x1, .s_sp
-    cmp x2, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-.ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let rnum @ abi.s0, is64 @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            rnum = a0
+            rnum &= 31
+            is64 = a1
+            if rnum == 31 then
+                if is64 == 0 then
+                    if a2 ~= 0 then
+                        addr.near @a0, .s_wsp
+                    else
+                        addr.near @a0, .s_wzr
+                    end
+                else
+                    if a2 ~= 0 then
+                        addr.near @a0, .s_sp
+                    else
+                        addr.near @a0, .s_xzr
+                    end
+                end
+                invoke sys.out_cstr
+            else
+                if is64 ~= 0 then
+                    a0:32 = 'x'
+                else
+                    a0:32 = 'w'
+                end
+                invoke sys.out_push_byte
+                a0 = rnum
+                invoke sys.out_dec
+            end
+        end
+        ret
+    end
 .s_xzr: byte "xzr", 0
 .s_sp:  byte "sp", 0
 .s_wzr: byte "wzr", 0
@@ -43,31 +122,41 @@ out_reg:
 align 4
 // out_comma()
 out_comma:
-    stp x29, x30, [sp, -16]!
-    adr x0, .s_cm
-    bl sys.out_cstr
-    ldp x29, x30, [sp], 16
-    ret
+    do portable
+        let a0 @ abi.arg0
+        addr.near @a0, .s_cm
+        tail_invoke sys.out_cstr
+    end
 .s_cm: byte ", ", 0
 
 align 4
-// sign_ext(x0=val, x1=bits) -> x0
+// sign_ext(arg0=val, arg1=bits) -> ret0
 sign_ext:
-    mov x2, 64
-    sub x2, x2, x1
-    lsl x0, x0, x2
-    asr x0, x0, x2
-    ret
+    do portable
+        let val @ abi.arg0, nbits @ abi.arg1, sh @ abi.arg3, res @ abi.ret0
+        sh = 64
+        sh -= nbits
+        if_arch aarch64
+            lsl @val, @val, @sh
+            asr @val, @val, @sh
+        elseif_arch x86
+            shl @val, cl
+            sar @val, cl
+            mov @res, @val
+        end
+        ret
+    end
 
-// out_cond(x0=cond 0..15)
+align 4
+// out_cond(arg0=cond 0..15)
 out_cond:
-    stp x29, x30, [sp, -16]!
-    and x0, x0, 15
-    adr x1, .cond_names
-    ldr x0, [x1, x0, lsl 3]
-    bl sys.out_cstr
-    ldp x29, x30, [sp], 16
-    ret
+    do portable
+        let a0 @ abi.arg0, tbl @ abi.arg1
+        a0 &= 15
+        addr.near @tbl, .cond_names
+        a0 = mem64[tbl + a0 * 8]
+        tail_invoke sys.out_cstr
+    end
 
 .cn0:  byte "eq", 0
 .cn1:  byte "ne", 0
@@ -111,3060 +200,3533 @@ t_ext_names:
     qword t_ex0, t_ex1, t_ex2, t_ex3, t_ex4, t_ex5, t_ex6, t_ex7
 
 align 4
-// disasm_one(w0=word, x1=pc) — appends decoded instruction text to ST_OUT_BUF
+// out_unknown(arg0=word) — emits "dword 0xXXXXXXXX"
+out_unknown:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, insn @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            insn = a0
+            addr.near @a0, t_s_dword_sp
+            invoke sys.out_cstr
+            a0 = insn
+            a1 = 8
+            invoke sys.out_hex_pad
+        end
+        ret
+    end
+
+align 4
+// disasm_sys_br(arg0=word, arg1=pc) -> ret0=handled(1/0)
+// Decodes fixed encodings, hints, barriers, MSR/MRS, SYS, exceptions, branches, ADR/ADRP.
+disasm_sys_br:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let tmp @ abi.arg3, tmp2 @ abi.arg4, mask @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let insn @ abi.s0, rd @ abi.s1, rn @ abi.s2, sf @ abi.s3, aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pc_slot: u64), align 16
+            insn:32 = a0:32
+            mem64[stack + frame.pc_slot] = a1
+            rd = insn
+            rd &= 31
+            rn = insn
+            rn >>= 5
+            rn &= 31
+            sf = insn
+            sf >>= 31
+
+            // ---- 1. Exact fixed encodings ----
+            movi @tmp, 0xd503201f
+            if insn == tmp then
+                addr.near @a0, t_s_nop
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd503203f
+            if insn == tmp then
+                addr.near @a0, t_s_yield
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd503205f
+            if insn == tmp then
+                addr.near @a0, t_s_wfe
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd503207f
+            if insn == tmp then
+                addr.near @a0, t_s_wfi
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd503209f
+            if insn == tmp then
+                addr.near @a0, t_s_sev
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd50320bf
+            if insn == tmp then
+                addr.near @a0, t_s_sevl
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd69f03e0
+            if insn == tmp then
+                addr.near @a0, t_s_eret
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd5033fdf
+            if insn == tmp then
+                addr.near @a0, t_s_isb
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd5033f5f
+            if insn == tmp then
+                addr.near @a0, t_s_clrex
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd6bf03e0
+            if insn == tmp then
+                addr.near @a0, t_s_drps
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd503309f
+            if insn == tmp then
+                addr.near @a0, t_s_ssbb
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp, 0xd503349f
+            if insn == tmp then
+                addr.near @a0, t_s_pssbb
+                invoke sys.out_cstr
+                r0 = 1
+                goto .ret
+            end
+
+            // Fixed PAuth encodings (13 hints + retaa/retab/eretaa/eretab)
+            addr.near @aux, t_pauth_fixed_tbl
+            tmp = mem64[aux]
+            while tmp ~= 0 do
+                if insn == tmp then
+                    a0 = mem64[aux + 8]
+                    invoke sys.out_cstr
+                    r0 = 1
+                    goto .ret
+                end
+                aux += 16
+                tmp = mem64[aux]
+            end
+
+            // WFET / WFIT: (w & 0xffffffc0) == 0xd5031000
+            movi @mask, 0xffffffc0
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd5031000
+            if tmp == tmp2 then
+                tmp = insn
+                tmp &= 32
+                if tmp ~= 0 then
+                    addr.near @a0, t_s_wfit_op
+                else
+                    addr.near @a0, t_s_wfet_op
+                end
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // UDF #imm16: (w & 0xffff0000) == 0x00000000
+            tmp = insn
+            tmp >>= 16
+            if tmp == 0 then
+                addr.near @a0, t_s_udf_sp
+                invoke sys.out_cstr
+                a0 = insn
+                a0 &= 0xffff
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // HINT #imm7: (w & 0xfffff01f) == 0xd503201f
+            movi @mask, 0xfffff01f
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd503201f
+            if tmp == tmp2 then
+                addr.near @a0, t_s_hint_sp
+                invoke sys.out_cstr
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x7f
+                invoke sys.out_dec
+                r0 = 1
+                goto .ret
+            end
+
+            // CLREX #imm4: (w & 0xfffff0ff) == 0xd503305f
+            movi @mask, 0xfffff0ff
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd503305f
+            if tmp == tmp2 then
+                addr.near @a0, t_s_clrex_sp
+                invoke sys.out_cstr
+                a0 = insn
+                a0 >>= 8
+                a0 &= 15
+                invoke sys.out_dec
+                r0 = 1
+                goto .ret
+            end
+
+            // Barriers: dsb/dmb/isb (reuses tmp = word & 0xfffff0ff)
+            movi @tmp2, 0xd503309f
+            if tmp == tmp2 then
+                addr.near @a0, t_s_dsb_sp
+                goto .d_bar_go
+            end
+            movi @tmp2, 0xd50330bf
+            if tmp == tmp2 then
+                addr.near @a0, t_s_dmb_sp
+                goto .d_bar_go
+            end
+            movi @tmp2, 0xd50330df
+            if tmp == tmp2 then
+                addr.near @a0, t_s_isb_sp
+            .d_bar_go:
+                invoke sys.out_cstr
+                a0 = insn
+                a0 >>= 8
+                a0 &= 15
+                addr.near @a1, t_bar_names
+                a2 = mem64[a1 + a0 * 8]
+                if a2 ~= 0 then
+                    a0 = a2
+                    invoke sys.out_cstr
+                else
+                    invoke sys.out_hex
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // MSR PSTATE immediate: 0xd500401f | (op1<<16) | (crm<<8) | (op2<<5)
+            movi @mask, 0xfff8f01f
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd500401f
+            if tmp == tmp2 then
+                tmp = insn
+                tmp >>= 16
+                tmp &= 7
+                tmp2 = insn
+                tmp2 >>= 5
+                tmp2 &= 7
+                if tmp == 0 then
+                    if tmp2 == 5 then
+                        addr.near @a0, t_s_msr_spsel
+                        goto .ps_go
+                    end
+                elseif tmp == 3 then
+                    if tmp2 == 6 then
+                        addr.near @a0, t_s_msr_dset
+                        goto .ps_go
+                    elseif tmp2 == 7 then
+                        addr.near @a0, t_s_msr_dclr
+                    .ps_go:
+                        invoke sys.out_cstr
+                        a0 = insn
+                        a0 >>= 8
+                        a0 &= 15
+                        invoke sys.out_hex
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+            end
+
+            // SYS aliases: ic / dc / tlbi / at (0xd5080000..0xd50fffff)
+            movi @mask, 0xfff80000
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd5080000
+            if tmp == tmp2 then
+                addr.near @aux, a64_enc.a64_sysop_tbl
+                tmp = mem64[aux]
+                while tmp ~= 0 do
+                    tmp2 = mem64[aux + 16]
+                    t0 = mem64[aux + 24]
+                    if t0 == 0 then
+                        if insn == tmp2 then
+                            a0 = tmp
+                            invoke sys.out_cstr
+                            a0:32 = ' '
+                            invoke sys.out_push_byte
+                            a0 = mem64[aux + 8]
+                            invoke sys.out_cstr
+                            r0 = 1
+                            goto .ret
+                        end
+                    else
+                        t1 = insn
+                        t1 &= ~31
+                        if t1 == tmp2 then
+                            a0 = tmp
+                            invoke sys.out_cstr
+                            a0:32 = ' '
+                            invoke sys.out_push_byte
+                            a0 = mem64[aux + 8]
+                            invoke sys.out_cstr
+                            invoke out_comma
+                            a0 = rd
+                            a1 = 1
+                            a2 = 0
+                            invoke out_reg
+                            r0 = 1
+                            goto .ret
+                        end
+                    end
+                    aux += 32
+                    tmp = mem64[aux]
+                end
+            end
+
+            // Generic SYS / SYSL: (w & 0xffd80000) == 0xd5080000
+            movi @mask, 0xffd80000
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd5080000
+            if tmp == tmp2 then
+                tmp = insn
+                tmp &= 1 << 21
+                if tmp == 0 then
+                    addr.near @a0, t_s_sys_sp
+                    invoke sys.out_cstr
+                    a0 = insn
+                    a0 >>= 16
+                    a0 &= 7
+                    invoke sys.out_dec
+                    invoke out_comma
+                    a0:32 = 'c'
+                    invoke sys.out_push_byte
+                    a0 = insn
+                    a0 >>= 12
+                    a0 &= 15
+                    invoke sys.out_dec
+                    invoke out_comma
+                    a0:32 = 'c'
+                    invoke sys.out_push_byte
+                    a0 = insn
+                    a0 >>= 8
+                    a0 &= 15
+                    invoke sys.out_dec
+                    invoke out_comma
+                    a0 = insn
+                    a0 >>= 5
+                    a0 &= 7
+                    invoke sys.out_dec
+                    if rd ~= 31 then
+                        invoke out_comma
+                        a0 = rd
+                        a1 = 1
+                        a2 = 0
+                        invoke out_reg
+                    end
+                else
+                    addr.near @a0, t_s_sysl_sp
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = 1
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = insn
+                    a0 >>= 16
+                    a0 &= 7
+                    invoke sys.out_dec
+                    invoke out_comma
+                    a0:32 = 'c'
+                    invoke sys.out_push_byte
+                    a0 = insn
+                    a0 >>= 12
+                    a0 &= 15
+                    invoke sys.out_dec
+                    invoke out_comma
+                    a0:32 = 'c'
+                    invoke sys.out_push_byte
+                    a0 = insn
+                    a0 >>= 8
+                    a0 &= 15
+                    invoke sys.out_dec
+                    invoke out_comma
+                    a0 = insn
+                    a0 >>= 5
+                    a0 &= 7
+                    invoke sys.out_dec
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // MRS / MSR
+            movi @mask, 0xfff00000
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd5300000
+            if tmp == tmp2 then
+                addr.near @a0, t_s_mrs_sp
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x7fff
+                a1 = 0
+                invoke out_sysreg
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp2, 0xd5100000
+            if tmp == tmp2 then
+                addr.near @a0, t_s_msr_sp
+                invoke sys.out_cstr
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x7fff
+                a1 = 1
+                invoke out_sysreg
+                invoke out_comma
+                a0 = rd
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // Exceptions: svc/hvc/smc/brk/hlt/dcps1-3
+            movi @mask, 0xffe0001f
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd4000001
+            if tmp == tmp2 then
+                addr.near @a0, t_s_svc_sp
+                goto .d_exc_go
+            end
+            movi @tmp2, 0xd4000002
+            if tmp == tmp2 then
+                addr.near @a0, t_s_hvc_sp
+                goto .d_exc_go
+            end
+            movi @tmp2, 0xd4000003
+            if tmp == tmp2 then
+                addr.near @a0, t_s_smc_sp
+                goto .d_exc_go
+            end
+            movi @tmp2, 0xd4200000
+            if tmp == tmp2 then
+                addr.near @a0, t_s_brk_sp
+                goto .d_exc_go
+            end
+            movi @tmp2, 0xd4400000
+            if tmp == tmp2 then
+                addr.near @a0, t_s_hlt_sp
+            .d_exc_go:
+                invoke sys.out_cstr
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0xffff
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+            movi @tmp2, 0xd4a00001
+            if tmp == tmp2 then
+                addr.near @a0, t_s_dcps1
+                goto .d_dcps_go
+            end
+            movi @tmp2, 0xd4a00002
+            if tmp == tmp2 then
+                addr.near @a0, t_s_dcps2
+                goto .d_dcps_go
+            end
+            movi @tmp2, 0xd4a00003
+            if tmp == tmp2 then
+                addr.near @a0, t_s_dcps3
+            .d_dcps_go:
+                invoke sys.out_cstr
+                tmp = insn
+                tmp >>= 5
+                tmp &= 0xffff
+                if tmp ~= 0 then
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = insn
+                    a0 >>= 5
+                    a0 &= 0xffff
+                    invoke sys.out_hex
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // br / blr / ret
+            movi @mask, 0xfffffc1f
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd61f0000
+            if tmp == tmp2 then
+                addr.near @a0, t_s_br_sp
+                goto .d_rbr_go
+            end
+            movi @tmp2, 0xd63f0000
+            if tmp == tmp2 then
+                addr.near @a0, t_s_blr_sp
+                goto .d_rbr_go
+            end
+            movi @tmp2, 0xd65f0000
+            if tmp == tmp2 then
+                if rn == 30 then
+                    addr.near @a0, t_s_ret
+                    invoke sys.out_cstr
+                    r0 = 1
+                    goto .ret
+                end
+                addr.near @a0, t_s_ret_sp
+            .d_rbr_go:
+                invoke sys.out_cstr
+                a0 = rn
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // PAuth indirect branches: braaz/brabz/blraaz/blrabz & braa/brab/blraa/blrab
+            movi @mask, 0xffdffbff
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd61f081f
+            if tmp == tmp2 then
+                tmp = insn
+                tmp >>= 21
+                tmp &= 1
+                tmp <<= 1
+                tmp2 = insn
+                tmp2 >>= 10
+                tmp2 &= 1
+                tmp |= tmp2
+                addr.near @mask, t_brz_names
+                a0 = mem64[mask + tmp * 8]
+                goto .d_rbr_go
+            end
+            movi @mask, 0xffdffbe0
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0xd71f0800
+            if tmp == tmp2 then
+                tmp = insn
+                tmp >>= 21
+                tmp &= 1
+                tmp <<= 1
+                tmp2 = insn
+                tmp2 >>= 10
+                tmp2 &= 1
+                tmp |= tmp2
+                addr.near @mask, t_bra_names
+                a0 = mem64[mask + tmp * 8]
+                invoke sys.out_cstr
+                a0 = rn
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rd
+                a1 = 1
+                a2 = 1
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // B / BL
+            movi @mask, 0x7c000000
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0x14000000
+            if tmp == tmp2 then
+                if sf ~= 0 then
+                    addr.near @a0, t_s_bl_sp
+                else
+                    addr.near @a0, t_s_b_sp
+                end
+                invoke sys.out_cstr
+                a0 = insn
+                a0 &= 0x3ffffff
+                a1 = 26
+                invoke sign_ext
+                r0 <<= 2
+                tmp = mem64[stack + frame.pc_slot]
+                r0 += tmp
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // B.cond
+            movi @mask, 0xff000010
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0x54000000
+            if tmp == tmp2 then
+                addr.near @a0, t_s_bdot
+                invoke sys.out_cstr
+                a0 = insn
+                a0 &= 15
+                invoke out_cond
+                a0:32 = ' '
+                invoke sys.out_push_byte
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x7ffff
+                a1 = 19
+                invoke sign_ext
+                r0 <<= 2
+                tmp = mem64[stack + frame.pc_slot]
+                r0 += tmp
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // CBZ / CBNZ
+            movi @mask, 0x7e000000
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0x34000000
+            if tmp == tmp2 then
+                tmp2 = insn
+                tmp2 &= 1 << 24
+                if tmp2 ~= 0 then
+                    addr.near @a0, t_s_cbnz_sp
+                else
+                    addr.near @a0, t_s_cbz_sp
+                end
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x7ffff
+                a1 = 19
+                invoke sign_ext
+                r0 <<= 2
+                tmp = mem64[stack + frame.pc_slot]
+                r0 += tmp
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // TBZ / TBNZ (reuses tmp = word & 0x7e000000)
+            movi @tmp2, 0x36000000
+            if tmp == tmp2 then
+                tmp2 = insn
+                tmp2 &= 1 << 24
+                if tmp2 ~= 0 then
+                    addr.near @a0, t_s_tbnz_sp
+                else
+                    addr.near @a0, t_s_tbz_sp
+                end
+                invoke sys.out_cstr
+                aux = sf
+                aux <<= 5
+                tmp2 = insn
+                tmp2 >>= 19
+                tmp2 &= 31
+                aux |= tmp2
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = aux
+                invoke sys.out_dec
+                invoke out_comma
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x3fff
+                a1 = 14
+                invoke sign_ext
+                r0 <<= 2
+                tmp = mem64[stack + frame.pc_slot]
+                r0 += tmp
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // ADR / ADRP
+            movi @mask, 0x1f000000
+            tmp = insn
+            tmp &= mask
+            movi @tmp2, 0x10000000
+            if tmp == tmp2 then
+                if sf ~= 0 then
+                    addr.near @a0, t_s_adrp_sp
+                else
+                    addr.near @a0, t_s_adr_sp
+                end
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x7ffff
+                a0 <<= 2
+                tmp2 = insn
+                tmp2 >>= 29
+                tmp2 &= 3
+                a0 |= tmp2
+                a1 = 21
+                invoke sign_ext
+                tmp = mem64[stack + frame.pc_slot]
+                if sf == 0 then
+                    r0 += tmp
+                else
+                    tmp &= ~0xfff
+                    r0 <<= 12
+                    r0 += tmp
+                end
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            r0 = 0
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// disasm_dp_imm(arg0=word) -> ret0=handled(1/0)
+// Decodes Add/Sub imm, Logical imm, Move wide, Bitfield, Extract.
+disasm_dp_imm:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let tmp @ abi.arg4, mask @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0, r1 @ abi.ret1
+        let insn @ abi.s0, rd @ abi.s1, rn @ abi.s2, sf @ abi.s3, aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sp0: u64, sp1: u64), align 16
+            insn:32 = a0:32
+            rd = insn
+            rd &= 31
+            rn = insn
+            rn >>= 5
+            rn &= 31
+            sf = insn
+            sf >>= 31
+
+            // Common mask 0x1f800000 for Add/Sub imm, Logical imm, Move wide, Bitfield
+            movi @mask, 0x1f800000
+            tmp = insn
+            tmp &= mask
+
+            // ---- Add/Sub imm ----
+            movi @t0, 0x11000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 29
+                aux &= 3                // (op<<1)|S
+                t0 = insn
+                t0 >>= 10
+                t0 &= 0xfff             // unshifted imm12
+                mem64[stack + frame.sp0] = t0
+                t1 = insn
+                t1 &= 1 << 22           // sh (lsl #12)
+                // mov sp alias: add rd, rn, #0 (sh==0) with rd==31 or rn==31
+                if aux == 0 then
+                    if t0 == 0 then
+                        if t1 == 0 then
+                            if rd == 31 then
+                                goto .asi_movsp
+                            end
+                            if rn == 31 then
+                            .asi_movsp:
+                                addr.near @a0, t_s_mov_sp
+                                invoke sys.out_cstr
+                                a0 = rd
+                                a1 = sf
+                                a2 = 1
+                                invoke out_reg
+                                invoke out_comma
+                                a0 = rn
+                                a1 = sf
+                                a2 = 1
+                                invoke out_reg
+                                r0 = 1
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+                // cmp/cmn if S==1 and rd==31
+                t0 = aux
+                t0 &= 1
+                if t0 ~= 0 then
+                    if rd == 31 then
+                        t0 = aux
+                        t0 &= 2
+                        if t0 ~= 0 then
+                            addr.near @a0, t_s_cmp_sp
+                        else
+                            addr.near @a0, t_s_cmn_sp
+                        end
+                        invoke sys.out_cstr
+                        a0 = rn
+                        a1 = sf
+                        a2 = 1
+                        invoke out_reg
+                        invoke out_comma
+                        a0 = mem64[stack + frame.sp0]
+                        invoke sys.out_hex
+                        t0 = insn
+                        t0 &= 1 << 22
+                        if t0 ~= 0 then
+                            addr.near @a0, t_s_lsl_sp
+                            invoke sys.out_cstr
+                            a0 = 12
+                            invoke sys.out_dec
+                        end
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+                // 3-op add/adds/sub/subs
+                addr.near @t0, t_as_names
+                a0 = mem64[t0 + aux * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = aux
+                a2 ~= 1
+                a2 &= 1
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 1
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.sp0]
+                invoke sys.out_hex
+                t0 = insn
+                t0 &= 1 << 22
+                if t0 ~= 0 then
+                    addr.near @a0, t_s_lsl_sp
+                    invoke sys.out_cstr
+                    a0 = 12
+                    invoke sys.out_dec
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Logical immediate ----
+            movi @t0, 0x12000000
+            if tmp == t0 then
+                a0 = insn
+                a0 >>= 22
+                a0 &= 1
+                a1 = insn
+                a1 >>= 16
+                a1 &= 0x3f
+                a2 = insn
+                a2 >>= 10
+                a2 &= 0x3f
+                if sf == 0 then
+                    a3 = 32
+                else
+                    a3 = 64
+                end
+                invoke a64_enc.decode_bitmask
+                if r0 == 0 then
+                    goto .unk
+                end
+                mem64[stack + frame.sp0] = r1   // val
+                aux = insn
+                aux >>= 29
+                aux &= 3
+                if aux == 1 then
+                    if rn == 31 then
+                        // Only alias ORR (imm) to MOV if Rd==31 (SP/WSP) OR value is NOT encodable as MOVZ/MOVN
+                        if rd == 31 then
+                            goto .li_mov_alias
+                        end
+                        a0 = mem64[stack + frame.sp0]
+                        a1 = sf
+                        invoke is_movwide
+                        if r0 == 0 then
+                        .li_mov_alias:
+                            addr.near @a0, t_s_mov_sp
+                            invoke sys.out_cstr
+                            a0 = rd
+                            a1 = sf
+                            a2 = 1
+                            invoke out_reg
+                            invoke out_comma
+                            a0 = mem64[stack + frame.sp0]
+                            invoke sys.out_hex
+                            r0 = 1
+                            goto .ret
+                        end
+                    end
+                elseif aux == 3 then
+                    // tst alias: ands xzr/wzr, rn, #imm
+                    if rd == 31 then
+                        addr.near @a0, t_s_tst_sp
+                        invoke sys.out_cstr
+                        a0 = rn
+                        a1 = sf
+                        a2 = 0
+                        invoke out_reg
+                        invoke out_comma
+                        a0 = mem64[stack + frame.sp0]
+                        invoke sys.out_hex
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+                addr.near @t0, t_li_names
+                a0 = mem64[t0 + aux * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                if aux ~= 3 then
+                    a2 = 1
+                else
+                    a2 = 0
+                end
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.sp0]
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Move wide (movn/movz/movk) ----
+            movi @t0, 0x12800000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 29
+                aux &= 3                // opc
+                if aux == 1 then
+                    goto .unk
+                end
+                t0 = insn
+                t0 >>= 21
+                t0 &= 3                 // hw
+                if sf == 0 then
+                    if t0 >=u 2 then
+                        goto .unk       // 32-bit movn/movz/movk with hw>=2 is unallocated
+                    end
+                end
+                mem64[stack + frame.sp1] = t0
+                t1 = insn
+                t1 >>= 5
+                t1 &= 0xffff            // imm16
+                // Preferred MOV alias for MOVZ (opc==2) and MOVN (opc==0)
+                if aux == 2 then
+                    if t1 == 0 then
+                        if t0 ~= 0 then
+                            goto .mw_raw
+                        end
+                    end
+                    if t0 == 1 then
+                        t1 <<= 16
+                    elseif t0 == 2 then
+                        t1 <<= 32
+                    elseif t0 == 3 then
+                        t1 <<= 48
+                    end
+                    goto .mw_emit_mov
+                end
+                if aux == 0 then
+                    if t1 == 0 then
+                        if t0 ~= 0 then
+                            goto .mw_raw
+                        end
+                    end
+                    if sf == 0 then
+                        a3 = 0xffff
+                        if t1 == a3 then
+                            goto .mw_raw
+                        end
+                    end
+                    if t0 == 1 then
+                        t1 <<= 16
+                    elseif t0 == 2 then
+                        t1 <<= 32
+                    elseif t0 == 3 then
+                        t1 <<= 48
+                    end
+                    t1 = ~t1
+                    if sf == 0 then
+                        t1:32 = t1:32
+                    end
+                .mw_emit_mov:
+                    mem64[stack + frame.sp0] = t1
+                    addr.near @a0, t_s_mov_sp
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = mem64[stack + frame.sp0]
+                    invoke sys.out_hex
+                    r0 = 1
+                    goto .ret
+                end
+            .mw_raw:
+                addr.near @t0, t_mw_names
+                a0 = mem64[t0 + aux * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0xffff
+                invoke sys.out_hex
+                t0 = mem64[stack + frame.sp1]
+                if t0 ~= 0 then
+                    addr.near @a0, t_s_lsl_sp
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.sp1]
+                    a0 <<= 4
+                    invoke sys.out_dec
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Bitfield (sbfm/bfm/ubfm + preferred aliases) ----
+            movi @t0, 0x13000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 29
+                aux &= 3                // opc: 0=sbfm, 1=bfm, 2=ubfm
+                if aux == 3 then
+                    goto .unk
+                end
+                // Architectural N == sf check
+                t0 = insn
+                t0 >>= 22
+                t0 &= 1
+                if t0 ~= sf then
+                    goto .unk
+                end
+                t0 = insn
+                t0 >>= 16
+                t0 &= 0x3f              // immr
+                t1 = insn
+                t1 >>= 10
+                t1 &= 0x3f              // imms
+                if sf == 0 then
+                    a2 = 32
+                else
+                    a2 = 64
+                end
+                a3 = a2
+                a3 -= 1                 // max = 31 or 63
+                if t0 >=s a2 then
+                    goto .unk
+                end
+                if t1 >=s a2 then
+                    goto .unk
+                end
+                if aux == 0 then
+                    // sbfm
+                    if t1 == a3 then
+                        addr.near @a0, t_s_asr_op
+                        goto .bf_emit_sh
+                    end
+                    if t0 == 0 then
+                        if t1 == 7 then
+                            addr.near @a0, t_s_sxtb_op
+                            goto .bf_emit_extw
+                        elseif t1 == 15 then
+                            addr.near @a0, t_s_sxth_op
+                            goto .bf_emit_extw
+                        elseif t1 == 31 then
+                            if sf ~= 0 then
+                                addr.near @a0, t_s_sxtw_op
+                                goto .bf_emit_extw
+                            end
+                        end
+                    end
+                    if t1 <s t0 then
+                        addr.near @a0, t_s_sbfiz_op
+                        goto .bf_emit_iz
+                    end
+                    addr.near @a0, t_s_sbfx_op
+                    goto .bf_emit_x
+                elseif aux == 2 then
+                    // ubfm
+                    if t1 == a3 then
+                        addr.near @a0, t_s_lsr_op
+                        goto .bf_emit_sh
+                    end
+                    tmp = t1
+                    tmp += 1
+                    if tmp == t0 then
+                        addr.near @a0, t_s_lsl_op
+                        t0 = a3
+                        t0 -= t1        // shift = max - imms
+                        goto .bf_emit_sh
+                    end
+                    if sf == 0 then
+                        if t0 == 0 then
+                            if t1 == 7 then
+                                addr.near @a0, t_s_uxtb_op
+                                goto .bf_emit_extw
+                            elseif t1 == 15 then
+                                addr.near @a0, t_s_uxth_op
+                                goto .bf_emit_extw
+                            end
+                        end
+                    end
+                    if t1 <s t0 then
+                        addr.near @a0, t_s_ubfiz_op
+                        goto .bf_emit_iz
+                    end
+                    addr.near @a0, t_s_ubfx_op
+                    goto .bf_emit_x
+                end
+                // opc == 1 (bfm): bfi if imms < immr, else bfxil
+                if t1 >=s t0 then
+                    addr.near @a0, t_s_bfxil_op
+                    goto .bf_emit_x
+                end
+                if rn == 31 then
+                    // bfc Rd, lsb, width (no Rn)
+                    tmp = a2
+                    tmp -= t0
+                    tmp &= a3           // lsb
+                    t1 += 1             // width
+                    mem64[stack + frame.sp0] = tmp
+                    mem64[stack + frame.sp1] = t1
+                    addr.near @a0, t_s_bfc_op
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = mem64[stack + frame.sp0]
+                    invoke sys.out_dec
+                    invoke out_comma
+                    a0 = mem64[stack + frame.sp1]
+                    invoke sys.out_dec
+                    r0 = 1
+                    goto .ret
+                end
+                addr.near @a0, t_s_bfi_op
+                goto .bf_emit_iz
+
+            .bf_emit_extw:
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = 0                  // source is always Wn
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+
+            .bf_emit_sh:
+                mem64[stack + frame.sp0] = t0
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.sp0]
+                invoke sys.out_dec
+                r0 = 1
+                goto .ret
+
+            .bf_emit_x:
+                // lsb = immr (t0), width = imms - immr + 1
+                t1 -= t0
+                t1 += 1
+                goto .bf_emit_2imm
+            .bf_emit_iz:
+                // lsb = (width - immr) % width, width = imms + 1
+                tmp = a2
+                tmp -= t0
+                t0 = tmp
+                t0 &= a3                // lsb
+                t1 += 1                 // width
+            .bf_emit_2imm:
+                mem64[stack + frame.sp0] = t0
+                mem64[stack + frame.sp1] = t1
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.sp0]
+                invoke sys.out_dec
+                invoke out_comma
+                a0 = mem64[stack + frame.sp1]
+                invoke sys.out_dec
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Extract (extr / ror imm) ----
+            movi @mask, 0x7fa00000
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x13800000
+            if tmp == t0 then
+                // Architectural N == sf and o0 == 0 check
+                t0 = insn
+                t0 >>= 22
+                t0 &= 1
+                if t0 ~= sf then
+                    goto .unk
+                end
+                aux = insn
+                aux >>= 10
+                aux &= 0x3f             // imms
+                if sf == 0 then
+                    if aux >=s 32 then
+                        goto .unk
+                    end
+                end
+                t0 = insn
+                t0 >>= 16
+                t0 &= 31                // rm
+                mem64[stack + frame.sp0] = t0
+                if rn == t0 then
+                    addr.near @a0, t_s_ror_op
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rn
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = aux
+                    invoke sys.out_dec
+                else
+                    addr.near @a0, t_s_extr_op
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rn
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = mem64[stack + frame.sp0]
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = aux
+                    invoke sys.out_dec
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            r0 = 0
+            goto .ret
+        .unk:
+            a0 = insn
+            invoke out_unknown
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// disasm_dp_reg(arg0=word) -> ret0=handled(1/0)
+// Decodes Logical shifted, Add/Sub shifted/extended, ADC/SBC, CSEL/aliases,
+// CCMP/CCMN, RMIF, SETF, DP 2-source (incl. CRC32/PACGA), DP 1-source (incl. PAuth),
+// Multiply 3-source, Widening multiply, UMULH/SMULH.
+disasm_dp_reg:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let tmp @ abi.arg4, mask @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let insn @ abi.s0, rd @ abi.s1, rn @ abi.s2, sf @ abi.s3, aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rm_slot: u64, sp0: u64, sp1: u64), align 16
+            insn:32 = a0:32
+            rd = insn
+            rd &= 31
+            rn = insn
+            rn >>= 5
+            rn &= 31
+            t0 = insn
+            t0 >>= 16
+            t0 &= 31
+            mem64[stack + frame.rm_slot] = t0
+            sf = insn
+            sf >>= 31
+
+            // Common mask 0x1f000000 for Logical shifted & Add/Sub shifted/extended
+            movi @mask, 0x1f000000
+            tmp = insn
+            tmp &= mask
+
+            // ---- Logical shifted register ----
+            movi @t0, 0x0a000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 29
+                aux &= 3
+                aux <<= 1
+                t0 = insn
+                t0 >>= 21
+                t0 &= 1
+                aux |= t0
+                t1 = insn
+                t1 >>= 10
+                t1 &= 0x3f              // amt
+                if sf == 0 then
+                    if t1 >=u 32 then
+                        goto .unk
+                    end
+                end
+                mem64[stack + frame.sp1] = t1
+                t0 = insn
+                t0 >>= 22
+                t0 &= 3                 // sh
+                // mov reg alias: orr (idx=2), rn=31, sh=0, amt=0
+                if aux == 2 then
+                    if rn == 31 then
+                        if t0 == 0 then
+                            if t1 == 0 then
+                                addr.near @a0, t_s_mov_sp
+                                invoke sys.out_cstr
+                                a0 = rd
+                                a1 = sf
+                                a2 = 0
+                                invoke out_reg
+                                invoke out_comma
+                                a0 = mem64[stack + frame.rm_slot]
+                                a1 = sf
+                                a2 = 0
+                                invoke out_reg
+                                r0 = 1
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+                mem64[stack + frame.sp0] = t0
+                // tst alias: ands (idx==6) with Rd==31
+                if aux == 6 then
+                    if rd == 31 then
+                        addr.near @a0, t_s_tst_sp
+                        invoke sys.out_cstr
+                        a0 = rn
+                        a1 = sf
+                        a2 = 0
+                        invoke out_reg
+                        invoke out_comma
+                        a0 = mem64[stack + frame.rm_slot]
+                        a1 = sf
+                        a2 = 0
+                        invoke out_reg
+                        goto .lr_sh_tail
+                    end
+                elseif aux == 3 then
+                    // mvn alias: orn (idx==3) with Rn==31
+                    if rn == 31 then
+                        addr.near @a0, t_s_mvn_sp
+                        invoke sys.out_cstr
+                        a0 = rd
+                        a1 = sf
+                        a2 = 0
+                        invoke out_reg
+                        invoke out_comma
+                        a0 = mem64[stack + frame.rm_slot]
+                        a1 = sf
+                        a2 = 0
+                        invoke out_reg
+                        goto .lr_sh_tail
+                    end
+                end
+                addr.near @t0, t_lr_names
+                a0 = mem64[t0 + aux * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+            .lr_sh_tail:
+                t0 = mem64[stack + frame.sp0]
+                t1 = mem64[stack + frame.sp1]
+                tmp = t0
+                tmp |= t1
+                if tmp ~= 0 then
+                    invoke out_comma
+                    t0 = mem64[stack + frame.sp0]
+                    addr.near @t1, t_sh_names
+                    a0 = mem64[t1 + t0 * 8]
+                    invoke sys.out_cstr
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.sp1]
+                    invoke sys.out_dec
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Add/Sub shifted or extended register ----
+            movi @t0, 0x0b000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 29
+                aux &= 3
+                t0 = insn
+                t0 &= 1 << 21
+                if t0 == 0 then
+                    // Shifted register
+                    t1 = insn
+                    t1 >>= 10
+                    t1 &= 0x3f          // amt
+                    t0 = insn
+                    t0 >>= 22
+                    t0 &= 3             // sh
+                    if t0 == 3 then
+                        goto .unk
+                    end
+                    if sf == 0 then
+                        if t1 >=u 32 then
+                            goto .unk
+                        end
+                    end
+                    mem64[stack + frame.sp0] = t0
+                    mem64[stack + frame.sp1] = t1
+                    // cmp/cmn alias: S==1 (aux & 1) and Rd==31
+                    t0 = aux
+                    t0 &= 1
+                    if t0 ~= 0 then
+                        if rd == 31 then
+                            t0 = aux
+                            t0 &= 2
+                            if t0 ~= 0 then
+                                addr.near @a0, t_s_cmp_sp
+                            else
+                                addr.near @a0, t_s_cmn_sp
+                            end
+                            invoke sys.out_cstr
+                            a0 = rn
+                            a1 = sf
+                            a2 = 0
+                            invoke out_reg
+                            invoke out_comma
+                            a0 = mem64[stack + frame.rm_slot]
+                            a1 = sf
+                            a2 = 0
+                            invoke out_reg
+                            goto .lr_sh_tail
+                        end
+                    end
+                    // neg/negs alias: op==1 (aux & 2) and Rn==31
+                    t0 = aux
+                    t0 &= 2
+                    if t0 ~= 0 then
+                        if rn == 31 then
+                            t0 = aux
+                            t0 &= 1
+                            if t0 ~= 0 then
+                                addr.near @a0, t_s_negs_sp
+                            else
+                                addr.near @a0, t_s_neg_sp
+                            end
+                            invoke sys.out_cstr
+                            a0 = rd
+                            a1 = sf
+                            a2 = 0
+                            invoke out_reg
+                            invoke out_comma
+                            a0 = mem64[stack + frame.rm_slot]
+                            a1 = sf
+                            a2 = 0
+                            invoke out_reg
+                            goto .lr_sh_tail
+                        end
+                    end
+                    addr.near @t0, t_as_names
+                    a0 = mem64[t0 + aux * 8]
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rn
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    goto .lr_sh_tail
+                end
+
+                // Extended register
+                t0 = insn
+                t0 >>= 22
+                t0 &= 3
+                if t0 ~= 0 then
+                    goto .unk
+                end
+                t1 = insn
+                t1 >>= 13
+                t1 &= 7                 // option
+                t0 = insn
+                t0 >>= 10
+                t0 &= 7                 // imm3
+                if t0 >u 4 then
+                    goto .unk
+                end
+                mem64[stack + frame.sp0] = t0
+                mem64[stack + frame.sp1] = t1
+                // cmp/cmn alias: S==1 (aux & 1) and Rd==31
+                t0 = aux
+                t0 &= 1
+                if t0 ~= 0 then
+                    if rd == 31 then
+                        t0 = aux
+                        t0 &= 2
+                        if t0 ~= 0 then
+                            addr.near @a0, t_s_cmp_sp
+                        else
+                            addr.near @a0, t_s_cmn_sp
+                        end
+                        invoke sys.out_cstr
+                        a0 = rn
+                        a1 = sf
+                        a2 = 1
+                        invoke out_reg
+                        goto .ae_rm_part
+                    end
+                end
+                addr.near @t0, t_as_names
+                a0 = mem64[t0 + aux * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = aux
+                a2 ~= 1
+                a2 &= 1
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 1
+                invoke out_reg
+            .ae_rm_part:
+                invoke out_comma
+                t1 = mem64[stack + frame.sp1]
+                a1 = 0
+                if t1 == 3 then
+                    a1 = sf
+                elseif t1 == 7 then
+                    a1 = sf
+                end
+                a0 = mem64[stack + frame.rm_slot]
+                a2 = 0
+                invoke out_reg
+                // Preferred LSL / omitted extend when SP/WSP is involved and option == (sf ? 3 : 2)
+                t1 = mem64[stack + frame.sp1]
+                t0 = sf
+                t0 += 2
+                if t1 == t0 then
+                    // Is SP/WSP involved? Rn==31, or (S==0 && Rd==31)
+                    if rn == 31 then
+                        goto .ae_is_sp
+                    end
+                    t0 = aux
+                    t0 &= 1
+                    if t0 == 0 then
+                        if rd == 31 then
+                        .ae_is_sp:
+                            t0 = mem64[stack + frame.sp0]
+                            if t0 ~= 0 then
+                                addr.near @a0, t_s_lsl_sp
+                                invoke sys.out_cstr
+                                a0 = mem64[stack + frame.sp0]
+                                invoke sys.out_dec
+                            end
+                            r0 = 1
+                            goto .ret
+                        end
+                    end
+                end
+                invoke out_comma
+                t1 = mem64[stack + frame.sp1]
+                addr.near @t0, t_ext_names
+                a0 = mem64[t0 + t1 * 8]
+                invoke sys.out_cstr
+                t0 = mem64[stack + frame.sp0]
+                if t0 ~= 0 then
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.sp0]
+                    invoke sys.out_dec
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- ADC / SBC / NGC / NGCS ----
+            movi @mask, 0x1fe0fc00
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x1a000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 29
+                aux &= 3
+                // ngc/ngcs alias: op==1 (aux & 2) and Rn==31
+                t0 = aux
+                t0 &= 2
+                if t0 ~= 0 then
+                    if rn == 31 then
+                        t0 = aux
+                        t0 &= 1
+                        if t0 ~= 0 then
+                            addr.near @a0, t_s_ngcs_sp
+                        else
+                            addr.near @a0, t_s_ngc_sp
+                        end
+                        invoke sys.out_cstr
+                        a0 = rd
+                        a1 = sf
+                        a2 = 0
+                        invoke out_reg
+                        invoke out_comma
+                        a0 = mem64[stack + frame.rm_slot]
+                        a1 = sf
+                        a2 = 0
+                        invoke out_reg
+                        r0 = 1
+                        goto .ret
+                    end
+                end
+                addr.near @t0, t_adc_names
+                a0 = mem64[t0 + aux * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- CSEL / CSINC / CSINV / CSNEG + aliases ----
+            movi @mask, 0x3fe00800
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x1a800000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 30
+                aux &= 1
+                aux <<= 1
+                t0 = insn
+                t0 >>= 10
+                t0 &= 1
+                aux |= t0               // 0=csel, 1=csinc, 2=csinv, 3=csneg
+                t0 = insn
+                t0 >>= 12
+                t0 &= 15                // cond
+                // Preferred aliases require aux != 0, cond < 14, and Rn == Rm
+                if aux ~= 0 then
+                    if t0 <u 14 then
+                        t1 = mem64[stack + frame.rm_slot]
+                        if rn == t1 then
+                            if rn == 31 then
+                                if aux ~= 3 then
+                                    mem64[stack + frame.sp0] = t0
+                                    if aux == 2 then
+                                        addr.near @a0, t_s_csetm_sp
+                                    else
+                                        addr.near @a0, t_s_cset_sp
+                                    end
+                                    invoke sys.out_cstr
+                                    a0 = rd
+                                    a1 = sf
+                                    a2 = 0
+                                    invoke out_reg
+                                    invoke out_comma
+                                    a0 = mem64[stack + frame.sp0]
+                                    a0 ~= 1
+                                    invoke out_cond
+                                    r0 = 1
+                                    goto .ret
+                                end
+                            else
+                                mem64[stack + frame.sp0] = t0
+                                if aux == 1 then
+                                    addr.near @a0, t_s_cinc_sp
+                                elseif aux == 2 then
+                                    addr.near @a0, t_s_cinv_sp
+                                else
+                                    addr.near @a0, t_s_cneg_sp
+                                end
+                                invoke sys.out_cstr
+                                a0 = rd
+                                a1 = sf
+                                a2 = 0
+                                invoke out_reg
+                                invoke out_comma
+                                a0 = rn
+                                a1 = sf
+                                a2 = 0
+                                invoke out_reg
+                                invoke out_comma
+                                a0 = mem64[stack + frame.sp0]
+                                a0 ~= 1
+                                invoke out_cond
+                                r0 = 1
+                                goto .ret
+                            end
+                        end
+                    end
+                end
+                addr.near @t0, t_csel_names
+                a0 = mem64[t0 + aux * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = insn
+                a0 >>= 12
+                a0 &= 15
+                invoke out_cond
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Conditional compare (ccmn / ccmp, reg & imm) ----
+            movi @mask, 0x3fe00410
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x3a400000
+            if tmp == t0 then
+                t0 = insn
+                t0 &= 1 << 30
+                if t0 ~= 0 then
+                    addr.near @a0, t_s_ccmp_op
+                else
+                    addr.near @a0, t_s_ccmn_op
+                end
+                invoke sys.out_cstr
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                t0 = insn
+                t0 &= 1 << 11
+                if t0 == 0 then
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                else
+                    a0 = mem64[stack + frame.rm_slot]
+                    invoke sys.out_hex
+                end
+                invoke out_comma
+                a0 = insn
+                a0 &= 15
+                invoke sys.out_hex
+                invoke out_comma
+                a0 = insn
+                a0 >>= 12
+                a0 &= 15
+                invoke out_cond
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- RMIF: (w & 0xffe07c10) == 0xba000400 ----
+            movi @mask, 0xffe07c10
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0xba000400
+            if tmp == t0 then
+                addr.near @a0, t_s_rmif_op
+                invoke sys.out_cstr
+                a0 = rn
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = insn
+                a0 >>= 15
+                a0 &= 0x3f
+                invoke sys.out_dec
+                invoke out_comma
+                a0 = insn
+                a0 &= 15
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- SETF8 / SETF16: (w & 0xffffbc1f) == 0x3a00080d ----
+            movi @mask, 0xffffbc1f
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x3a00080d
+            if tmp == t0 then
+                t0 = insn
+                t0 &= 1 << 14
+                if t0 ~= 0 then
+                    addr.near @a0, t_s_setf16_op
+                else
+                    addr.near @a0, t_s_setf8_op
+                end
+                invoke sys.out_cstr
+                a0 = rn
+                a1 = 0
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Data proc 2-source (udiv/sdiv/lsl/lsr/asr/ror/pacga/crc32) ----
+            movi @mask, 0x7fe00000
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x1ac00000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 10
+                aux &= 0x3f
+                if aux == 2 then
+                    addr.near @a0, t_s_udiv_op
+                    goto .dp2_go
+                elseif aux == 3 then
+                    addr.near @a0, t_s_sdiv_op
+                    goto .dp2_go
+                elseif aux == 8 then
+                    addr.near @a0, t_s_lsl_op
+                    goto .dp2_go
+                elseif aux == 9 then
+                    addr.near @a0, t_s_lsr_op
+                    goto .dp2_go
+                elseif aux == 10 then
+                    addr.near @a0, t_s_asr_op
+                    goto .dp2_go
+                elseif aux == 11 then
+                    addr.near @a0, t_s_ror_op
+                .dp2_go:
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rn
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                    r0 = 1
+                    goto .ret
+                elseif aux == 12 then
+                    // pacga (opcode==12, sf==1)
+                    if sf == 0 then
+                        goto .unk
+                    end
+                    addr.near @a0, t_s_pacga_op
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = 1
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rn
+                    a1 = 1
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    r0 = 1
+                    goto .ret
+                end
+                // crc32[c]{b,h,w,x}: opcode 16..23
+                if aux <s 16 then
+                    goto .unk
+                end
+                if aux >s 23 then
+                    goto .unk
+                end
+                t0 = aux
+                t0 &= 3                 // sz
+                if t0 == 3 then
+                    t1 = 1
+                else
+                    t1 = 0
+                end
+                if t1 ~= sf then
+                    goto .unk
+                end
+                t0 = aux
+                t0 -= 16
+                addr.near @t1, t_crc_names
+                a0 = mem64[t1 + t0 * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = 0                  // Rd always W
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = 0                  // Rn always W
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = sf                 // Rm is X for crc32[c]x, W otherwise
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Data proc 1-source: PAuth (0xdac1xxxx) ----
+            t0 = insn
+            t0 >>= 16
+            t1 = 0xdac1
+            if t0 == t1 then
+                aux = insn
+                aux >>= 10
+                aux &= 0x3f             // opcode
+                if aux <s 8 then
+                    // 2-op PAuth (pacia..autdb): Xd, Xn|sp
+                    addr.near @t0, t_pa2_names
+                    a0 = mem64[t0 + aux * 8]
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = 1
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1              // Rn allows SP
+                    invoke out_reg
+                    r0 = 1
+                    goto .ret
+                end
+                if aux >=s 18 then
+                    goto .unk
+                end
+                // 1-op PAuth (paciza..autdzb, xpaci, xpacd): require Rn == 31
+                if rn ~= 31 then
+                    goto .unk
+                end
+                t0 = aux
+                t0 -= 8
+                addr.near @t1, t_pa1_names
+                a0 = mem64[t1 + t0 * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Data proc 1-source (rbit/rev16/rev/rev32/clz/cls) ----
+            movi @mask, 0x7fff0000
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x5ac00000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 10
+                aux &= 0x3f
+                if aux == 0 then
+                    addr.near @a0, t_s_rbit_op
+                elseif aux == 1 then
+                    addr.near @a0, t_s_rev16_op
+                elseif aux == 4 then
+                    addr.near @a0, t_s_clz_op
+                elseif aux == 5 then
+                    addr.near @a0, t_s_cls_op
+                elseif aux == 3 then
+                    if sf == 0 then
+                        goto .unk
+                    end
+                    addr.near @a0, t_s_rev_op
+                elseif aux == 2 then
+                    if sf ~= 0 then
+                        addr.near @a0, t_s_rev32_op
+                    else
+                        addr.near @a0, t_s_rev_op
+                    end
+                else
+                    goto .unk
+                end
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Multiply 3-source (mul/mneg/madd/msub) ----
+            movi @mask, 0x7fe00000
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x1b000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 10
+                aux &= 31               // ra
+                t0 = insn
+                t0 &= 1 << 15
+                if t0 == 0 then
+                    if aux == 31 then
+                        addr.near @a0, t_s_mul_op
+                    else
+                        addr.near @a0, t_s_madd_op
+                    end
+                else
+                    if aux == 31 then
+                        addr.near @a0, t_s_mneg_op
+                    else
+                        addr.near @a0, t_s_msub_op
+                    end
+                end
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = sf
+                a2 = 0
+                invoke out_reg
+                if aux ~= 31 then
+                    invoke out_comma
+                    a0 = aux
+                    a1 = sf
+                    a2 = 0
+                    invoke out_reg
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Widening multiply: smull/umull/smnegl/umnegl/smaddl/umaddl/smsubl/umsubl ----
+            movi @mask, 0xff600000
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x9b200000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 10
+                aux &= 31               // ra
+                t0 = insn
+                t0 >>= 23
+                t0 &= 1
+                t0 <<= 1
+                t1 = insn
+                t1 >>= 15
+                t1 &= 1
+                t0 |= t1                // idx 0..3
+                if aux == 31 then
+                    addr.near @t1, t_mull_names
+                else
+                    addr.near @t1, t_maddl_names
+                end
+                a0 = mem64[t1 + t0 * 8]
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = 0
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = 0
+                a2 = 0
+                invoke out_reg
+                if aux ~= 31 then
+                    invoke out_comma
+                    a0 = aux
+                    a1 = 1
+                    a2 = 0
+                    invoke out_reg
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- UMULH / SMULH ----
+            movi @mask, 0xff60fc00
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x9b407c00
+            if tmp == t0 then
+                t0 = insn
+                t0 &= 1 << 23
+                if t0 ~= 0 then
+                    addr.near @a0, t_s_umulh_op
+                else
+                    addr.near @a0, t_s_smulh_op
+                end
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rn
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = 1
+                a2 = 0
+                invoke out_reg
+                r0 = 1
+                goto .ret
+            end
+
+            r0 = 0
+            goto .ret
+        .unk:
+            a0 = insn
+            invoke out_unknown
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// disasm_ldst(arg0=word, arg1=pc) -> ret0=handled(1/0)
+// Decodes Literal LDR/PRFM, Load/Store Pair, LDAPR, Single-register Load/Store
+// (incl. LDRAA/LDRAB, LSE LD<op>/ST<op>/SWP, PRFM/PRFUM), and Exclusive/Acquire/Release/CAS/CASP.
+disasm_ldst:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let tmp @ abi.arg4, mask @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1, r0 @ abi.ret0
+        let insn @ abi.s0, rd @ abi.s1, rn @ abi.s2, r64 @ abi.s3, aux @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pc_slot: u64, rm_slot: u64, sp0: u64, sp1: u64), align 16
+            insn:32 = a0:32
+            mem64[stack + frame.pc_slot] = a1
+            rd = insn
+            rd &= 31
+            rn = insn
+            rn >>= 5
+            rn &= 31
+            t0 = insn
+            t0 >>= 16
+            t0 &= 31
+            mem64[stack + frame.rm_slot] = t0
+
+            // ---- Literal LDR / LDRSW / PRFM ----
+            movi @mask, 0x3f000000
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x18000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 30
+                if aux == 3 then
+                    addr.near @a0, t_s_prfm_op
+                    invoke sys.out_cstr
+                    a0 = rd
+                    if rd == 24 then
+                        // 'ir' (24) is only named on prfm (immediate), not literal
+                        invoke sys.out_hex
+                    else
+                        invoke out_prfop
+                    end
+                else
+                    if aux == 2 then
+                        addr.near @a0, t_s_ldrsw_op
+                    else
+                        addr.near @a0, t_s_ldr_op
+                    end
+                    invoke sys.out_cstr
+                    a0 = rd
+                    if aux ~= 0 then
+                        a1 = 1
+                    else
+                        a1 = 0
+                    end
+                    a2 = 0
+                    invoke out_reg
+                end
+                invoke out_comma
+                a0 = insn
+                a0 >>= 5
+                a0 &= 0x7ffff
+                a1 = 19
+                invoke sign_ext
+                r0 <<= 2
+                t0 = mem64[stack + frame.pc_slot]
+                r0 += t0
+                if_abi sysv_x64
+                    mov @a0, @r0
+                end
+                invoke sys.out_hex
+                r0 = 1
+                goto .ret
+            end
+
+            // Common mask 0x3e000000 for Load/Store Pair & Single-register Load/Store
+            movi @mask, 0x3e000000
+            tmp = insn
+            tmp &= mask
+
+            // ---- Load/Store Pair ----
+            movi @t0, 0x28000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 30              // opc
+                t1 = insn
+                t1 >>= 23
+                t1 &= 3                 // mode
+                mem64[stack + frame.sp1] = t1
+                t0 = insn
+                t0 &= 1 << 22           // is_load (nonzero if load)
+                if aux == 3 then
+                    goto .unk
+                end
+                if aux == 1 then
+                    if t0 == 0 then
+                        goto .unk
+                    end
+                    if t1 == 0 then
+                        goto .unk
+                    end
+                    addr.near @a0, t_s_ldpsw_op
+                elseif t1 == 0 then
+                    if t0 ~= 0 then
+                        addr.near @a0, t_s_ldnp_op
+                    else
+                        addr.near @a0, t_s_stnp_op
+                    end
+                else
+                    if t0 ~= 0 then
+                        addr.near @a0, t_s_ldp_op
+                    else
+                        addr.near @a0, t_s_stp_op
+                    end
+                end
+                // Reject architecturally unpredictable load-pair (Rt == Rt2) and writeback (Rt/Rt2 == Rn && Rn != 31)
+                a3 = insn
+                a3 >>= 10
+                a3 &= 31                // Rt2
+                if t0 ~= 0 then
+                    if a3 == rd then
+                        goto .unk
+                    end
+                end
+                if t1 == 1 then
+                    goto .pr_wb_rn
+                end
+                if t1 == 3 then
+                .pr_wb_rn:
+                    if rn ~= 31 then
+                        if rd == rn then
+                            goto .unk
+                        end
+                        if a3 == rn then
+                            goto .unk
+                        end
+                    end
+                end
+                invoke sys.out_cstr
+                if aux ~= 0 then
+                    r64 = 1
+                else
+                    r64 = 0
+                end
+                a0 = rd
+                a1 = r64
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = insn
+                a0 >>= 10
+                a0 &= 31
+                a1 = r64
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0:32 = '['
+                invoke sys.out_push_byte
+                a0 = rn
+                a1 = 1
+                a2 = 1
+                invoke out_reg
+                a0 = insn
+                a0 >>= 15
+                a0 &= 0x7f
+                a1 = 7
+                invoke sign_ext
+                if aux == 2 then
+                    r0 <<= 3
+                else
+                    r0 <<= 2
+                end
+                aux = r0                // signed offset
+                t1 = mem64[stack + frame.sp1]
+                if t1 == 1 then
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    invoke out_comma
+                    a0 = aux
+                    invoke sys.out_dec
+                else
+                    if aux ~= 0 then
+                        invoke out_comma
+                        a0 = aux
+                        invoke sys.out_dec
+                    elseif t1 == 3 then
+                        // pre-index always prints ", 0"
+                        invoke out_comma
+                        a0 = aux
+                        invoke sys.out_dec
+                    end
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    t1 = mem64[stack + frame.sp1]
+                    if t1 == 3 then
+                        a0:32 = '!'
+                        invoke sys.out_push_byte
+                    end
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- LDAPR / LDAPRB / LDAPRH: (w & 0x3ffffc00) == 0x38bfc000 ----
+            movi @mask, 0x3ffffc00
+            t0 = insn
+            t0 &= mask
+            movi @t1, 0x38bfc000
+            if t0 == t1 then
+                aux = insn
+                aux >>= 30
+                if aux == 3 then
+                    r64 = 1
+                else
+                    r64 = 0
+                end
+                addr.near @a0, t_s_ldapr_base
+                invoke sys.out_cstr
+                if aux == 0 then
+                    a0:32 = 'b'
+                    invoke sys.out_push_byte
+                elseif aux == 1 then
+                    a0:32 = 'h'
+                    invoke sys.out_push_byte
+                end
+                a0:32 = ' '
+                invoke sys.out_push_byte
+                a0 = rd
+                a1 = r64
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0:32 = '['
+                invoke sys.out_push_byte
+                a0 = rn
+                a1 = 1
+                a2 = 1
+                invoke out_reg
+                a0:32 = ']'
+                invoke sys.out_push_byte
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Single-register Load/Store (+ LDRAA/LDRAB + LSE LD<op>/ST<op>/SWP) ----
+            movi @t0, 0x38000000
+            if tmp == t0 then
+                // Check LDRAA / LDRAB: (w & 0xff200400) == 0xf8200400
+                movi @mask, 0xff200400
+                t0 = insn
+                t0 &= mask
+                movi @t1, 0xf8200400
+                if t0 == t1 then
+                    t0 = insn
+                    t0 &= 1 << 23
+                    if t0 ~= 0 then
+                        addr.near @a0, t_s_ldrab_op
+                    else
+                        addr.near @a0, t_s_ldraa_op
+                    end
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = 1
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    // simm10 = SignExtend(S:imm9, 10) * 8
+                    a0 = insn
+                    a0 >>= 22
+                    a0 &= 1
+                    a0 <<= 9
+                    t0 = insn
+                    t0 >>= 12
+                    t0 &= 0x1ff
+                    a0 |= t0
+                    a1 = 10
+                    invoke sign_ext
+                    r0 <<= 3
+                    aux = r0
+                    if aux ~= 0 then
+                        invoke out_comma
+                        a0 = aux
+                        invoke sys.out_dec
+                    else
+                        t0 = insn
+                        t0 &= 1 << 11
+                        if t0 ~= 0 then
+                            invoke out_comma
+                            a0 = aux
+                            invoke sys.out_dec
+                        end
+                    end
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    t0 = insn
+                    t0 &= 1 << 11
+                    if t0 ~= 0 then
+                        a0:32 = '!'
+                        invoke sys.out_push_byte
+                    end
+                    r0 = 1
+                    goto .ret
+                end
+
+                // LSE LD<op> / ST<op> / SWP: (w & 0x3b200c00) == 0x38200000
+                movi @mask, 0x3b200c00
+                t0 = insn
+                t0 &= mask
+                movi @t1, 0x38200000
+                if t0 == t1 then
+                    aux = insn
+                    aux >>= 30          // size 0..3
+                    if aux == 3 then
+                        r64 = 1
+                    else
+                        r64 = 0
+                    end
+                    t0 = insn
+                    t0 &= 1 << 23       // A
+                    mem64[stack + frame.sp0] = t0
+                    t1 = insn
+                    t1 &= 1 << 22       // R
+                    mem64[stack + frame.sp1] = t1
+                    a3 = insn
+                    a3 >>= 12
+                    a3 &= 7             // opc
+                    tmp = insn
+                    tmp &= 1 << 15
+                    if tmp ~= 0 then
+                        // SWP
+                        if a3 ~= 0 then
+                            goto .unk   // swp requires bits 14:12 == 0
+                        end
+                        addr.near @a0, t_s_swp_base
+                        invoke sys.out_cstr
+                        goto .d_lse_ld_suf
+                    end
+                    // Preferred ST<op> alias: A==0 && Rt==31
+                    if t0 == 0 then
+                        if rd == 31 then
+                            addr.near @t1, t_stop_names
+                            a0 = mem64[t1 + a3 * 8]
+                            invoke sys.out_cstr
+                            t1 = mem64[stack + frame.sp1]
+                            if t1 ~= 0 then
+                                a0:32 = 'l'
+                                invoke sys.out_push_byte
+                            end
+                            if aux == 0 then
+                                a0:32 = 'b'
+                                invoke sys.out_push_byte
+                            elseif aux == 1 then
+                                a0:32 = 'h'
+                                invoke sys.out_push_byte
+                            end
+                            a0:32 = ' '
+                            invoke sys.out_push_byte
+                            a0 = mem64[stack + frame.rm_slot]
+                            a1 = r64
+                            a2 = 0
+                            invoke out_reg
+                            invoke out_comma
+                            a0:32 = '['
+                            invoke sys.out_push_byte
+                            a0 = rn
+                            a1 = 1
+                            a2 = 1
+                            invoke out_reg
+                            a0:32 = ']'
+                            invoke sys.out_push_byte
+                            r0 = 1
+                            goto .ret
+                        end
+                    end
+                    addr.near @t1, t_ldop_names
+                    a0 = mem64[t1 + a3 * 8]
+                    invoke sys.out_cstr
+                .d_lse_ld_suf:
+                    t0 = mem64[stack + frame.sp0]
+                    if t0 ~= 0 then
+                        a0:32 = 'a'
+                        invoke sys.out_push_byte
+                    end
+                    t1 = mem64[stack + frame.sp1]
+                    if t1 ~= 0 then
+                        a0:32 = 'l'
+                        invoke sys.out_push_byte
+                    end
+                    if aux == 0 then
+                        a0:32 = 'b'
+                        invoke sys.out_push_byte
+                    elseif aux == 1 then
+                        a0:32 = 'h'
+                        invoke sys.out_push_byte
+                    end
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rd
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    r0 = 1
+                    goto .ret
+                end
+
+                // Standard single-register Load/Store (+ PRFM / PRFUM)
+                aux = insn
+                aux >>= 30              // sz
+                t1 = insn
+                t1 >>= 22
+                t1 &= 3                 // opc
+                r64 = 0
+                if aux == 0 then
+                    if t1 == 0 then
+                        addr.near @a0, t_s_strb_op
+                    elseif t1 == 1 then
+                        addr.near @a0, t_s_ldrb_op
+                    else
+                        addr.near @a0, t_s_ldrsb_op
+                        if t1 == 2 then
+                            r64 = 1
+                        end
+                    end
+                elseif aux == 1 then
+                    if t1 == 0 then
+                        addr.near @a0, t_s_strh_op
+                    elseif t1 == 1 then
+                        addr.near @a0, t_s_ldrh_op
+                    else
+                        addr.near @a0, t_s_ldrsh_op
+                        if t1 == 2 then
+                            r64 = 1
+                        end
+                    end
+                elseif aux == 2 then
+                    if t1 == 0 then
+                        addr.near @a0, t_s_str_op
+                    elseif t1 == 1 then
+                        addr.near @a0, t_s_ldr_op
+                    elseif t1 == 2 then
+                        r64 = 1
+                        addr.near @a0, t_s_ldrsw_op
+                    else
+                        goto .unk
+                    end
+                else
+                    // aux == 3
+                    r64 = 1
+                    if t1 == 0 then
+                        addr.near @a0, t_s_str_op
+                    elseif t1 == 1 then
+                        addr.near @a0, t_s_ldr_op
+                    elseif t1 == 2 then
+                        // PRFM / PRFUM (size=3, opc=2)
+                        t0 = insn
+                        t0 &= 1 << 24
+                        if t0 ~= 0 then
+                            // PRFM unsigned offset
+                            addr.near @a0, t_s_prfm_op
+                            invoke sys.out_cstr
+                            a0 = rd
+                            invoke out_prfop
+                            invoke out_comma
+                            a0:32 = '['
+                            invoke sys.out_push_byte
+                            a0 = rn
+                            a1 = 1
+                            a2 = 1
+                            invoke out_reg
+                            t0 = insn
+                            t0 >>= 10
+                            t0 &= 0xfff
+                            t0 <<= 3
+                            if t0 ~= 0 then
+                                mem64[stack + frame.sp0] = t0
+                                invoke out_comma
+                                a0 = mem64[stack + frame.sp0]
+                                invoke sys.out_hex
+                            end
+                            a0:32 = ']'
+                            invoke sys.out_push_byte
+                            r0 = 1
+                            goto .ret
+                        end
+                        // PRFUM: bit21==0 && bits[11:10]==00
+                        movi @mask, 0x00200c00
+                        t0 = insn
+                        t0 &= mask
+                        if t0 == 0 then
+                            addr.near @a0, t_s_prfum_op
+                            invoke sys.out_cstr
+                            a0 = rd
+                            if rd == 24 then
+                                invoke sys.out_hex
+                            else
+                                invoke out_prfop
+                            end
+                            invoke out_comma
+                            a0:32 = '['
+                            invoke sys.out_push_byte
+                            a0 = rn
+                            a1 = 1
+                            a2 = 1
+                            invoke out_reg
+                            a0 = insn
+                            a0 >>= 12
+                            a0 &= 0x1ff
+                            a1 = 9
+                            invoke sign_ext
+                            if r0 ~= 0 then
+                                mem64[stack + frame.sp0] = r0
+                                invoke out_comma
+                                a0 = mem64[stack + frame.sp0]
+                                invoke sys.out_dec
+                            end
+                            a0:32 = ']'
+                            invoke sys.out_push_byte
+                            r0 = 1
+                            goto .ret
+                        end
+                        // PRFM reg offset
+                        movi @t1, 0x00200800
+                        if t0 ~= t1 then
+                            goto .unk
+                        end
+                        t1 = insn
+                        t1 >>= 13
+                        t1 &= 7         // option
+                        t0 = t1
+                        t0 &= 3
+                        if t0 <u 2 then
+                            goto .unk
+                        end
+                        mem64[stack + frame.sp1] = t1
+                        addr.near @a0, t_s_prfm_op
+                        invoke sys.out_cstr
+                        a0 = rd
+                        invoke out_prfop
+                        invoke out_comma
+                        a0:32 = '['
+                        invoke sys.out_push_byte
+                        a0 = rn
+                        a1 = 1
+                        a2 = 1
+                        invoke out_reg
+                        invoke out_comma
+                        goto .lr_reg_idx
+                    else
+                        goto .unk
+                    end
+                end
+
+                // Mnemonic ptr is in a0; check addressing mode
+                t0 = insn
+                t0 &= 1 << 24
+                if t0 ~= 0 then
+                    // Unsigned offset
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    t0 = insn
+                    t0 >>= 10
+                    t0 &= 0xfff
+                    if aux == 1 then
+                        t0 <<= 1
+                    elseif aux == 2 then
+                        t0 <<= 2
+                    elseif aux == 3 then
+                        t0 <<= 3
+                    end
+                    if t0 ~= 0 then
+                        mem64[stack + frame.sp0] = t0
+                        invoke out_comma
+                        a0 = mem64[stack + frame.sp0]
+                        invoke sys.out_hex
+                    end
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    r0 = 1
+                    goto .ret
+                end
+
+                // Reg offset?
+                movi @mask, 0x00200c00
+                t0 = insn
+                t0 &= mask
+                movi @t1, 0x00200800
+                if t0 == t1 then
+                    // ARMv8 register-offset option ([15:13]) must be 010(uxtw), 011(lsl), 110(sxtw), or 111(sxtx)
+                    t1 = insn
+                    t1 >>= 13
+                    t1 &= 7
+                    t0 = t1
+                    t0 &= 3
+                    if t0 <u 2 then
+                        goto .unk
+                    end
+                    mem64[stack + frame.sp1] = t1
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    invoke out_comma
+                .lr_reg_idx:
+                    t1 = mem64[stack + frame.sp1]
+                    a1 = 0
+                    if t1 == 3 then
+                        a1 = 1
+                    elseif t1 == 7 then
+                        a1 = 1
+                    end
+                    a0 = mem64[stack + frame.rm_slot]
+                    a2 = 0
+                    invoke out_reg
+                    t0 = insn
+                    t0 &= 1 << 12       // S
+                    t1 = mem64[stack + frame.sp1]
+                    if t1 == 3 then
+                        if t0 ~= 0 then
+                            addr.near @a0, t_s_lsl_sp
+                            invoke sys.out_cstr
+                            a0 = aux
+                            invoke sys.out_dec
+                        end
+                    else
+                        mem64[stack + frame.sp0] = t0
+                        invoke out_comma
+                        t1 = mem64[stack + frame.sp1]
+                        addr.near @t0, t_ext_names
+                        a0 = mem64[t0 + t1 * 8]
+                        invoke sys.out_cstr
+                        t0 = mem64[stack + frame.sp0]
+                        if t0 ~= 0 then
+                            a0:32 = ' '
+                            invoke sys.out_push_byte
+                            a0 = aux
+                            invoke sys.out_dec
+                        end
+                    end
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    r0 = 1
+                    goto .ret
+                end
+
+                // Unscaled (0) / post (1) / unprivileged ldtr/sttr (2) / pre (3)
+                t0 = insn
+                t0 &= 1 << 21
+                if t0 ~= 0 then
+                    goto .unk
+                end
+                t1 = insn
+                t1 >>= 10
+                t1 &= 3                 // mode
+                mem64[stack + frame.sp1] = t1
+                if t1 == 0 then
+                    // Unscaled: emit m[0], m[1], "ur", m[3..]
+                    mem64[stack + frame.sp0] = a0
+                    a0 = mem8[a0]
+                    invoke sys.out_push_byte
+                    t0 = mem64[stack + frame.sp0]
+                    a0 = mem8[t0 + 1]
+                    invoke sys.out_push_byte
+                    a0:32 = 'u'
+                    invoke sys.out_push_byte
+                    a0:32 = 'r'
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.sp0]
+                    a0 += 3
+                elseif t1 == 2 then
+                    // Unprivileged: emit m[0], m[1], "tr", m[3..]
+                    mem64[stack + frame.sp0] = a0
+                    a0 = mem8[a0]
+                    invoke sys.out_push_byte
+                    t0 = mem64[stack + frame.sp0]
+                    a0 = mem8[t0 + 1]
+                    invoke sys.out_push_byte
+                    a0:32 = 't'
+                    invoke sys.out_push_byte
+                    a0:32 = 'r'
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.sp0]
+                    a0 += 3
+                end
+                invoke sys.out_cstr
+                a0 = rd
+                a1 = r64
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0:32 = '['
+                invoke sys.out_push_byte
+                a0 = rn
+                a1 = 1
+                a2 = 1
+                invoke out_reg
+                a0 = insn
+                a0 >>= 12
+                a0 &= 0x1ff
+                a1 = 9
+                invoke sign_ext
+                aux = r0
+                t1 = mem64[stack + frame.sp1]
+                if t1 == 1 then
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    invoke out_comma
+                    a0 = aux
+                    invoke sys.out_dec
+                else
+                    if aux ~= 0 then
+                        invoke out_comma
+                        a0 = aux
+                        invoke sys.out_dec
+                    elseif t1 == 3 then
+                        invoke out_comma
+                        a0 = aux
+                        invoke sys.out_dec
+                    end
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    t1 = mem64[stack + frame.sp1]
+                    if t1 == 3 then
+                        a0:32 = '!'
+                        invoke sys.out_push_byte
+                    end
+                end
+                r0 = 1
+                goto .ret
+            end
+
+            // ---- Exclusive / Load-Acquire / Store-Release / CAS / CASP / LDXP / STXP ----
+            movi @mask, 0x3f000000
+            tmp = insn
+            tmp &= mask
+            movi @t0, 0x08000000
+            if tmp == t0 then
+                aux = insn
+                aux >>= 30              // size: 0=b, 1=h, 2=w, 3=x
+                if aux == 3 then
+                    r64 = 1
+                else
+                    r64 = 0
+                end
+                a3 = insn
+                a3 &= 1 << 23           // o2
+                t0 = insn
+                t0 &= 1 << 22           // L
+                mem64[stack + frame.sp0] = t0
+                t1 = insn
+                t1 &= 1 << 15           // o0
+                mem64[stack + frame.sp1] = t1
+                tmp = insn
+                tmp &= 1 << 21          // o1
+                if tmp == 0 then
+                    // Single-register exclusive/acquire/release requires Rt2 ([14:10]) == 31
+                    mask = insn
+                    mask >>= 10
+                    mask &= 31
+                    if mask ~= 31 then
+                        goto .unk
+                    end
+                    if a3 ~= 0 then
+                        // ldar/stlr require o0 == 1 and Rs == 31
+                        if t1 == 0 then
+                            goto .unk
+                        end
+                        mask = mem64[stack + frame.rm_slot]
+                        if mask ~= 31 then
+                            goto .unk
+                        end
+                        if t0 ~= 0 then
+                            addr.near @a0, t_s_ldar_base
+                        else
+                            addr.near @a0, t_s_stlr_base
+                        end
+                        invoke sys.out_cstr
+                        goto .ex_suf_1r
+                    end
+                    if t0 ~= 0 then
+                        // ldxr/ldaxr require Rs == 31
+                        mask = mem64[stack + frame.rm_slot]
+                        if mask ~= 31 then
+                            goto .unk
+                        end
+                        if t1 ~= 0 then
+                            addr.near @a0, t_s_ldaxr_base
+                        else
+                            addr.near @a0, t_s_ldxr_base
+                        end
+                        invoke sys.out_cstr
+                    .ex_suf_1r:
+                        if aux == 0 then
+                            a0:32 = 'b'
+                            invoke sys.out_push_byte
+                        elseif aux == 1 then
+                            a0:32 = 'h'
+                            invoke sys.out_push_byte
+                        end
+                        a0:32 = ' '
+                        invoke sys.out_push_byte
+                        a0 = rd
+                        a1 = r64
+                        a2 = 0
+                        invoke out_reg
+                        invoke out_comma
+                        a0:32 = '['
+                        invoke sys.out_push_byte
+                        a0 = rn
+                        a1 = 1
+                        a2 = 1
+                        invoke out_reg
+                        a0:32 = ']'
+                        invoke sys.out_push_byte
+                        r0 = 1
+                        goto .ret
+                    end
+                    // stxr / stlxr
+                    if t1 ~= 0 then
+                        addr.near @a0, t_s_stlxr_base
+                    else
+                        addr.near @a0, t_s_stxr_base
+                    end
+                    invoke sys.out_cstr
+                    if aux == 0 then
+                        a0:32 = 'b'
+                        invoke sys.out_push_byte
+                    elseif aux == 1 then
+                        a0:32 = 'h'
+                        invoke sys.out_push_byte
+                    end
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = 0
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rd
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    r0 = 1
+                    goto .ret
+                end
+
+                // o1 == 1: CAS (o2!=0), CASP (o2==0 && size<2), or LDXP/STXP (o2==0 && size>=2)
+                if a3 ~= 0 then
+                    // CAS[A][L][B|H] Rs, Rt, [Rn]: Rt2([14:10]) must be 31
+                    mask = insn
+                    mask >>= 10
+                    mask &= 31
+                    if mask ~= 31 then
+                        goto .unk
+                    end
+                    addr.near @a0, t_s_cas_base
+                    invoke sys.out_cstr
+                    t0 = mem64[stack + frame.sp0]
+                    if t0 ~= 0 then
+                        a0:32 = 'a'
+                        invoke sys.out_push_byte
+                    end
+                    t1 = mem64[stack + frame.sp1]
+                    if t1 ~= 0 then
+                        a0:32 = 'l'
+                        invoke sys.out_push_byte
+                    end
+                    if aux == 0 then
+                        a0:32 = 'b'
+                        invoke sys.out_push_byte
+                    elseif aux == 1 then
+                        a0:32 = 'h'
+                        invoke sys.out_push_byte
+                    end
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rd
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    r0 = 1
+                    goto .ret
+                end
+
+                if aux <s 2 then
+                    // CASP[A][L] Rs, Rs+1, Rt, Rt+1, [Rn]: Rt2==31, Rs even, Rt even
+                    mask = insn
+                    mask >>= 10
+                    mask &= 31
+                    if mask ~= 31 then
+                        goto .unk
+                    end
+                    mask = mem64[stack + frame.rm_slot]
+                    mask &= 1
+                    if mask ~= 0 then
+                        goto .unk
+                    end
+                    mask = rd
+                    mask &= 1
+                    if mask ~= 0 then
+                        goto .unk
+                    end
+                    if aux == 1 then
+                        r64 = 1
+                    else
+                        r64 = 0
+                    end
+                    addr.near @a0, t_s_casp_base
+                    invoke sys.out_cstr
+                    t0 = mem64[stack + frame.sp0]
+                    if t0 ~= 0 then
+                        a0:32 = 'a'
+                        invoke sys.out_push_byte
+                    end
+                    t1 = mem64[stack + frame.sp1]
+                    if t1 ~= 0 then
+                        a0:32 = 'l'
+                        invoke sys.out_push_byte
+                    end
+                    a0:32 = ' '
+                    invoke sys.out_push_byte
+                    a0 = mem64[stack + frame.rm_slot]
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = mem64[stack + frame.rm_slot]
+                    a0 += 1
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rd
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = rd
+                    a0 += 1
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    r0 = 1
+                    goto .ret
+                end
+
+                // LDXP / STXP
+                aux = insn
+                aux >>= 10
+                aux &= 31               // Rt2
+                if t0 ~= 0 then
+                    // ldxp / ldaxp require Rs == 31
+                    mask = mem64[stack + frame.rm_slot]
+                    if mask ~= 31 then
+                        goto .unk
+                    end
+                    if t1 ~= 0 then
+                        addr.near @a0, t_s_ldaxp_op
+                    else
+                        addr.near @a0, t_s_ldxp_op
+                    end
+                    invoke sys.out_cstr
+                    a0 = rd
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0 = aux
+                    a1 = r64
+                    a2 = 0
+                    invoke out_reg
+                    invoke out_comma
+                    a0:32 = '['
+                    invoke sys.out_push_byte
+                    a0 = rn
+                    a1 = 1
+                    a2 = 1
+                    invoke out_reg
+                    a0:32 = ']'
+                    invoke sys.out_push_byte
+                    r0 = 1
+                    goto .ret
+                end
+                // stxp / stlxp
+                if t1 ~= 0 then
+                    addr.near @a0, t_s_stlxp_op
+                else
+                    addr.near @a0, t_s_stxp_op
+                end
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.rm_slot]
+                a1 = 0
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = rd
+                a1 = r64
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0 = aux
+                a1 = r64
+                a2 = 0
+                invoke out_reg
+                invoke out_comma
+                a0:32 = '['
+                invoke sys.out_push_byte
+                a0 = rn
+                a1 = 1
+                a2 = 1
+                invoke out_reg
+                a0:32 = ']'
+                invoke sys.out_push_byte
+                r0 = 1
+                goto .ret
+            end
+
+            r0 = 0
+            goto .ret
+        .unk:
+            a0 = insn
+            invoke out_unknown
+            r0 = 1
+        .ret:
+        end
+        ret
+    end
+
+align 4
+// disasm_one(arg0=word, arg1=pc) — appends decoded instruction text to ST_OUT_BUF
 disasm_one:
-    stp x29, x30, [sp, -80]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let insn @ abi.s0, pc_val @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            insn:32 = a0:32
+            pc_val = a1
+            a0 = insn
+            a1 = pc_val
+            invoke disasm_sys_br
+            if r0 == 0 then
+                a0 = insn
+                invoke disasm_dp_imm
+                if r0 == 0 then
+                    a0 = insn
+                    invoke disasm_dp_reg
+                    if r0 == 0 then
+                        a0:32 = insn:32
+                        a1 = pc_val
+                        invoke a64_simd.disasm_fp_simd
+                        if r0 == 0 then
+                            a0 = insn
+                            a1 = pc_val
+                            invoke disasm_ldst
+                            if r0 == 0 then
+                                a0 = insn
+                                invoke out_unknown
+                            end
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 
-    mov w19, w0                 // word (zero-extended in x19)
-    mov x20, x1                 // pc
-    and x21, x19, 31            // rd
-    lsr x22, x19, 5
-    and x22, x22, 31            // rn
-    lsr x23, x19, 16
-    and x23, x23, 31            // rm
-    lsr x24, x19, 31            // sf
-
-    // ---- 1. Exact fixed encodings ----
-    movz x4, 0x201f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f1
-    adr x0, t_s_nop
-    bl sys.out_cstr
-    b .ret
-.f1: movz x4, 0x203f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f2
-    adr x0, t_s_yield
-    bl sys.out_cstr
-    b .ret
-.f2: movz x4, 0x205f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f3
-    adr x0, t_s_wfe
-    bl sys.out_cstr
-    b .ret
-.f3: movz x4, 0x207f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f4
-    adr x0, t_s_wfi
-    bl sys.out_cstr
-    b .ret
-.f4: movz x4, 0x209f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f5
-    adr x0, t_s_sev
-    bl sys.out_cstr
-    b .ret
-.f5: movz x4, 0x20bf
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f6
-    adr x0, t_s_sevl
-    bl sys.out_cstr
-    b .ret
-.f6: movz x4, 0x03e0
-    movk x4, 0xd69f, lsl 16
-    cmp x19, x4
-    b.ne .f7
-    adr x0, t_s_eret
-    bl sys.out_cstr
-    b .ret
-.f7: movz x4, 0x3fdf
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f8
-    adr x0, t_s_isb
-    bl sys.out_cstr
-    b .ret
-.f8: movz x4, 0x3f5f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f9
-    adr x0, t_s_clrex
-    bl sys.out_cstr
-    b .ret
-.f9: movz x4, 0x03e0
-    movk x4, 0xd6bf, lsl 16
-    cmp x19, x4
-    b.ne .f10
-    adr x0, t_s_drps
-    bl sys.out_cstr
-    b .ret
-.f10:
-    movz x4, 0x309f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f11
-    adr x0, t_s_ssbb
-    bl sys.out_cstr
-    b .ret
-.f11:
-    movz x4, 0x349f
-    movk x4, 0xd503, lsl 16
-    cmp x19, x4
-    b.ne .f12
-    adr x0, t_s_pssbb
-    bl sys.out_cstr
-    b .ret
-.f12:
-    // Fixed PAuth encodings (13 hints + retaa/retab/eretaa/eretab)
-    adr x25, t_pauth_fixed_tbl
-.pa_fx_lp:
-    ldr x4, [x25]
-    cbz x4, .pa_fx_done
-    cmp x19, x4
-    b.eq .pa_fx_hit
-    add x25, x25, 16
-    b .pa_fx_lp
-.pa_fx_hit:
-    ldr x0, [x25, 8]
-    bl sys.out_cstr
-    b .ret
-.pa_fx_done:
-    // WFET / WFIT: (w & 0xffffffc0) == 0xd5031000
-    mov x4, 0xffffffc0
-    and x5, x19, x4
-    movz x6, 0x1000
-    movk x6, 0xd503, lsl 16
-    cmp x5, x6
-    b.ne .not_wfxt
-    adr x0, t_s_wfet_op
-    adr x1, t_s_wfit_op
-    tst x19, 1 << 5
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-.not_wfxt:
-    // UDF #imm16: (w & 0xffff0000) == 0x00000000
-    lsr x4, x19, 16
-    cbnz x4, .not_udf
-    adr x0, t_s_udf_sp
-    bl sys.out_cstr
-    and x0, x19, 0xffff
-    bl sys.out_hex
-    b .ret
-.not_udf:
-    // HINT #imm7: (w & 0xfffff01f) == 0xd503201f
-    movz x4, 0xf01f
-    movk x4, 0xffff, lsl 16
-    and x5, x19, x4
-    movz x6, 0x201f
-    movk x6, 0xd503, lsl 16
-    cmp x5, x6
-    b.ne .not_hint
-    adr x0, t_s_hint_sp
-    bl sys.out_cstr
-    lsr x0, x19, 5
-    and x0, x0, 0x7f
-    bl sys.out_dec
-    b .ret
-.not_hint:
-    // CLREX #imm4: (w & 0xfffff0ff) == 0xd503305f
-    movz x4, 0xf0ff
-    movk x4, 0xffff, lsl 16
-    and x5, x19, x4
-    movz x6, 0x305f
-    movk x6, 0xd503, lsl 16
-    cmp x5, x6
-    b.ne .not_clrex_imm
-    adr x0, t_s_clrex_sp
-    bl sys.out_cstr
-    lsr x0, x19, 8
-    and x0, x0, 15
-    bl sys.out_dec
-    b .ret
-.not_clrex_imm:
-
-    // Barriers: dsb/dmb/isb
-    movz x4, 0xf0ff
-    movk x4, 0xffff, lsl 16
-    and x5, x19, x4
-    movz x6, 0x309f
-    movk x6, 0xd503, lsl 16
-    cmp x5, x6
-    b.eq .d_dsb
-    movz x6, 0x30bf
-    movk x6, 0xd503, lsl 16
-    cmp x5, x6
-    b.eq .d_dmb
-    movz x6, 0x30df
-    movk x6, 0xd503, lsl 16
-    cmp x5, x6
-    b.ne .not_bar
-    adr x0, t_s_isb_sp
-    b .d_bar_go
-.d_dmb:
-    adr x0, t_s_dmb_sp
-    b .d_bar_go
-.d_dsb:
-    adr x0, t_s_dsb_sp
-.d_bar_go:
-    bl sys.out_cstr
-    lsr x0, x19, 8
-    and x0, x0, 15
-    adr x1, t_bar_names
-    ldr x2, [x1, x0, lsl 3]
-    cbz x2, .d_bar_hex
-    mov x0, x2
-    bl sys.out_cstr
-    b .ret
-.d_bar_hex:
-    bl sys.out_hex
-    b .ret
-
-.not_bar:
-    // MSR PSTATE immediate: 0xd500401f | (op1<<16) | (crm<<8) | (op2<<5)
-    movz x4, 0xf01f
-    movk x4, 0xfff8, lsl 16
-    and x5, x19, x4
-    movz x6, 0x401f
-    movk x6, 0xd500, lsl 16
-    cmp x5, x6
-    b.ne .not_pstate
-    lsr x4, x19, 16
-    and x4, x4, 7               // op1
-    lsr x5, x19, 5
-    and x5, x5, 7               // op2
-    cbnz x4, .ps_chk3
-    cmp x5, 5
-    b.ne .not_pstate
-    adr x0, t_s_msr_spsel
-    b .ps_go
-.ps_chk3:
-    cmp x4, 3
-    b.ne .not_pstate
-    cmp x5, 6
-    b.eq .ps_dset
-    cmp x5, 7
-    b.ne .not_pstate
-    adr x0, t_s_msr_dclr
-    b .ps_go
-.ps_dset:
-    adr x0, t_s_msr_dset
-.ps_go:
-    bl sys.out_cstr
-    lsr x0, x19, 8
-    and x0, x0, 15
-    bl sys.out_hex
-    b .ret
-
-.not_pstate:
-    // SYS aliases: ic / dc / tlbi / at (0xd5080000..0xd50fffff)
-    movz x4, 0xfff8, lsl 16
-    and x5, x19, x4
-    movz x6, 0xd508, lsl 16
-    cmp x5, x6
-    b.ne .not_sysop
-    adr x25, a64_enc.a64_sysop_tbl
-.d_so_loop:
-    ldr x4, [x25]
-    cbz x4, .not_sysop
-    ldr x5, [x25, 16]           // base_word
-    ldr x6, [x25, 24]           // has_rt
-    cbnz x6, .d_so_rt
-    cmp x19, x5
-    b.ne .d_so_next
-    mov x0, x4
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [x25, 8]
-    bl sys.out_cstr
-    b .ret
-.d_so_rt:
-    bic x7, x19, 31
-    cmp x7, x5
-    b.ne .d_so_next
-    mov x0, x4
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    ldr x0, [x25, 8]
-    bl sys.out_cstr
-    bl out_comma
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-.d_so_next:
-    add x25, x25, 32
-    b .d_so_loop
-
-.not_sysop:
-    // Generic SYS / SYSL: (w & 0xffd80000) == 0xd5080000
-    movz x4, 0xffd8, lsl 16
-    and x5, x19, x4
-    movz x6, 0xd508, lsl 16
-    cmp x5, x6
-    b.ne .not_sys_gen
-    tst x19, 1 << 21
-    b.ne .d_sysl
-    adr x0, t_s_sys_sp
-    bl sys.out_cstr
-    lsr x0, x19, 16
-    and x0, x0, 7
-    bl sys.out_dec
-    bl out_comma
-    mov w0, 'c'
-    bl sys.out_push_byte
-    lsr x0, x19, 12
-    and x0, x0, 15
-    bl sys.out_dec
-    bl out_comma
-    mov w0, 'c'
-    bl sys.out_push_byte
-    lsr x0, x19, 8
-    and x0, x0, 15
-    bl sys.out_dec
-    bl out_comma
-    lsr x0, x19, 5
-    and x0, x0, 7
-    bl sys.out_dec
-    cmp x21, 31
-    b.eq .ret
-    bl out_comma
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-.d_sysl:
-    adr x0, t_s_sysl_sp
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x0, x19, 16
-    and x0, x0, 7
-    bl sys.out_dec
-    bl out_comma
-    mov w0, 'c'
-    bl sys.out_push_byte
-    lsr x0, x19, 12
-    and x0, x0, 15
-    bl sys.out_dec
-    bl out_comma
-    mov w0, 'c'
-    bl sys.out_push_byte
-    lsr x0, x19, 8
-    and x0, x0, 15
-    bl sys.out_dec
-    bl out_comma
-    lsr x0, x19, 5
-    and x0, x0, 7
-    bl sys.out_dec
-    b .ret
-
-.not_sys_gen:
-    // MRS / MSR
-    movz x4, 0xfff0, lsl 16
-    and x5, x19, x4
-    movz x6, 0xd530, lsl 16
-    cmp x5, x6
-    b.eq .d_mrs
-    movz x6, 0xd510, lsl 16
-    cmp x5, x6
-    b.eq .d_msr
-    b .not_sysr
-.d_mrs:
-    adr x0, t_s_mrs_sp
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x0, x19, 5
-    and x0, x0, 0x7fff
-    mov x1, 0
-    bl out_sysreg
-    b .ret
-.d_msr:
-    adr x0, t_s_msr_sp
-    bl sys.out_cstr
-    lsr x0, x19, 5
-    and x0, x0, 0x7fff
-    mov x1, 1
-    bl out_sysreg
-    bl out_comma
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_sysr:
-    // Exceptions: svc/hvc/smc/brk/hlt/dcps1-3
-    movz x4, 0x001f
-    movk x4, 0xffe0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x0001
-    movk x6, 0xd400, lsl 16
-    cmp x5, x6
-    b.eq .d_svc
-    movz x6, 0x0002
-    movk x6, 0xd400, lsl 16
-    cmp x5, x6
-    b.eq .d_hvc
-    movz x6, 0x0003
-    movk x6, 0xd400, lsl 16
-    cmp x5, x6
-    b.eq .d_smc
-    movz x6, 0xd420, lsl 16
-    cmp x5, x6
-    b.eq .d_brk
-    movz x6, 0xd440, lsl 16
-    cmp x5, x6
-    b.eq .d_hlt
-    movz x6, 0x0001
-    movk x6, 0xd4a0, lsl 16
-    cmp x5, x6
-    b.eq .d_dcps1
-    movz x6, 0x0002
-    movk x6, 0xd4a0, lsl 16
-    cmp x5, x6
-    b.eq .d_dcps2
-    movz x6, 0x0003
-    movk x6, 0xd4a0, lsl 16
-    cmp x5, x6
-    b.eq .d_dcps3
-    b .not_exc
-.d_svc: adr x0, t_s_svc_sp
-    b .d_exc_go
-.d_hvc: adr x0, t_s_hvc_sp
-    b .d_exc_go
-.d_smc: adr x0, t_s_smc_sp
-    b .d_exc_go
-.d_brk: adr x0, t_s_brk_sp
-    b .d_exc_go
-.d_hlt: adr x0, t_s_hlt_sp
-    b .d_exc_go
-.d_dcps1: adr x0, t_s_dcps1
-    b .d_dcps_go
-.d_dcps2: adr x0, t_s_dcps2
-    b .d_dcps_go
-.d_dcps3: adr x0, t_s_dcps3
-.d_dcps_go:
-    bl sys.out_cstr
-    lsr x0, x19, 5
-    and x0, x0, 0xffff
-    cbz x0, .ret
-    mov w0, ' '
-    bl sys.out_push_byte
-    lsr x0, x19, 5
-    and x0, x0, 0xffff
-    bl sys.out_hex
-    b .ret
-.d_exc_go:
-    bl sys.out_cstr
-    lsr x0, x19, 5
-    and x0, x0, 0xffff
-    bl sys.out_hex
-    b .ret
-
-.not_exc:
-    // br / blr / ret
-    movz x4, 0xfc1f
-    movk x4, 0xffff, lsl 16
-    and x5, x19, x4
-    movz x6, 0xd61f, lsl 16
-    cmp x5, x6
-    b.eq .d_br
-    movz x6, 0xd63f, lsl 16
-    cmp x5, x6
-    b.eq .d_blr
-    movz x6, 0xd65f, lsl 16
-    cmp x5, x6
-    b.ne .not_rbr
-    cmp x22, 30
-    b.ne .d_ret_r
-    adr x0, t_s_ret
-    bl sys.out_cstr
-    b .ret
-.d_ret_r: adr x0, t_s_ret_sp
-    b .d_rbr_go
-.d_br:    adr x0, t_s_br_sp
-    b .d_rbr_go
-.d_blr:   adr x0, t_s_blr_sp
-.d_rbr_go:
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_rbr:
-    // PAuth indirect branches: braaz/brabz/blraaz/blrabz (0xd61f081f..) & braa/brab/blraa/blrab (0xd71f0800..)
-    movz x4, 0xfbff
-    movk x4, 0xffdf, lsl 16
-    and x5, x19, x4
-    movz x6, 0x081f
-    movk x6, 0xd61f, lsl 16
-    cmp x5, x6
-    b.ne .chk_braa
-    lsr x4, x19, 21
-    and x4, x4, 1               // bl
-    lsr x5, x19, 10
-    and x5, x5, 1               // b
-    orr x4, x5, x4, lsl 1
-    adr x6, t_brz_names
-    ldr x0, [x6, x4, lsl 3]
-    b .d_rbr_go
-.chk_braa:
-    movz x4, 0xfbe0
-    movk x4, 0xffdf, lsl 16
-    and x5, x19, x4
-    movz x6, 0x0800
-    movk x6, 0xd71f, lsl 16
-    cmp x5, x6
-    b.ne .not_pabr
-    lsr x4, x19, 21
-    and x4, x4, 1
-    lsr x5, x19, 10
-    and x5, x5, 1
-    orr x4, x5, x4, lsl 1
-    adr x6, t_bra_names
-    ldr x0, [x6, x4, lsl 3]
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x21
-    mov x1, 1
-    mov x2, 1                   // Rm allows SP
-    bl out_reg
-    b .ret
-
-.not_pabr:
-    // B / BL
-    movz x4, 0x7c00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1400, lsl 16
-    cmp x5, x6
-    b.ne .not_b
-    adr x0, t_s_b_sp
-    adr x1, t_s_bl_sp
-    cmp x24, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    and x0, x19, 0x3ffffff
-    mov x1, 26
-    bl sign_ext
-    add x0, x20, x0, lsl 2
-    bl sys.out_hex
-    b .ret
-
-.not_b:
-    // B.cond
-    movz x4, 0x0010
-    movk x4, 0xff00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x5400, lsl 16
-    cmp x5, x6
-    b.ne .not_bcond
-    adr x0, t_s_bdot
-    bl sys.out_cstr
-    and x0, x19, 15
-    bl out_cond
-    mov w0, ' '
-    bl sys.out_push_byte
-    lsr x0, x19, 5
-    and x0, x0, 0x7ffff
-    mov x1, 19
-    bl sign_ext
-    add x0, x20, x0, lsl 2
-    bl sys.out_hex
-    b .ret
-
-.not_bcond:
-    // CBZ / CBNZ
-    movz x4, 0x7e00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x3400, lsl 16
-    cmp x5, x6
-    b.ne .not_cbz
-    adr x0, t_s_cbz_sp
-    adr x1, t_s_cbnz_sp
-    tst x19, 1 << 24
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x0, x19, 5
-    and x0, x0, 0x7ffff
-    mov x1, 19
-    bl sign_ext
-    add x0, x20, x0, lsl 2
-    bl sys.out_hex
-    b .ret
-
-.not_cbz:
-    // TBZ / TBNZ
-    movz x6, 0x3600, lsl 16
-    cmp x5, x6
-    b.ne .not_tbz
-    adr x0, t_s_tbz_sp
-    adr x1, t_s_tbnz_sp
-    tst x19, 1 << 24
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    lsr x25, x19, 19
-    and x25, x25, 31
-    orr x25, x25, x24, lsl 5
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-    bl out_comma
-    lsr x0, x19, 5
-    and x0, x0, 0x3fff
-    mov x1, 14
-    bl sign_ext
-    add x0, x20, x0, lsl 2
-    bl sys.out_hex
-    b .ret
-
-.not_tbz:
-    // ADR / ADRP
-    movz x4, 0x1f00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1000, lsl 16
-    cmp x5, x6
-    b.ne .not_adr
-    adr x0, t_s_adr_sp
-    adr x1, t_s_adrp_sp
-    cmp x24, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x5, x19, 29
-    and x5, x5, 3
-    lsr x6, x19, 5
-    and x6, x6, 0x7ffff
-    orr x0, x5, x6, lsl 2
-    mov x1, 21
-    bl sign_ext
-    cbnz x24, .d_adrp
-    add x0, x20, x0
-    bl sys.out_hex
-    b .ret
-.d_adrp:
-    and x4, x20, ~0xfff
-    add x0, x4, x0, lsl 12
-    bl sys.out_hex
-    b .ret
-
-.not_adr:
-    // Add/Sub imm
-    movz x4, 0x1f80, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1100, lsl 16
-    cmp x5, x6
-    b.ne .not_asi
-    lsr x25, x19, 29
-    and x25, x25, 3             // (op<<1)|S
-    lsr x26, x19, 10
-    and x26, x26, 0xfff         // unshifted imm12
-    tst x19, 1 << 22
-    cset x4, ne                 // sh (lsl #12)
-    // mov sp alias: add rd, rn, #0 (sh==0) with rd==31 or rn==31
-    cbnz x25, .asi_nc
-    cbnz x26, .asi_nc
-    cbnz x4, .asi_nc
-    cmp x21, 31
-    b.eq .asi_movsp
-    cmp x22, 31
-    b.ne .asi_nc
-.asi_movsp:
-    adr x0, t_s_mov_sp
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 1
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 1
-    bl out_reg
-    b .ret
-.asi_nc:
-    // cmp/cmn if S==1 and rd==31
-    tst x25, 1
-    b.eq .asi_3op
-    cmp x21, 31
-    b.ne .asi_3op
-    adr x0, t_s_cmn_sp
-    adr x1, t_s_cmp_sp
-    tst x25, 2
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, x24
-    mov x2, 1
-    bl out_reg
-    bl out_comma
-    mov x0, x26
-    bl sys.out_hex
-    tst x19, 1 << 22
-    b.eq .ret
-    adr x0, t_s_lsl_sp
-    bl sys.out_cstr
-    mov x0, 12
-    bl sys.out_dec
-    b .ret
-.asi_3op:
-    adr x4, t_as_names
-    ldr x0, [x4, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    eor x2, x25, 1
-    and x2, x2, 1
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 1
-    bl out_reg
-    bl out_comma
-    mov x0, x26
-    bl sys.out_hex
-    tst x19, 1 << 22
-    b.eq .ret
-    adr x0, t_s_lsl_sp
-    bl sys.out_cstr
-    mov x0, 12
-    bl sys.out_dec
-    b .ret
-
-.not_asi:
-    // Logical immediate
-    movz x6, 0x1200, lsl 16
-    cmp x5, x6
-    b.ne .not_logi
-    lsr x0, x19, 22
-    and x0, x0, 1
-    lsr x1, x19, 16
-    and x1, x1, 0x3f
-    lsr x2, x19, 10
-    and x2, x2, 0x3f
-    mov x3, 32
-    mov x4, 64
-    cmp x24, 0
-    csel x3, x3, x4, eq
-    bl a64_enc.decode_bitmask
-    cbz x0, .unknown
-    mov x26, x1                 // val
-    lsr x25, x19, 29
-    and x25, x25, 3
-    cmp x25, 1
-    b.ne .li_chk_tst
-    cmp x22, 31
-    b.ne .li_nt
-    // Only alias ORR (imm) to MOV if Rd==31 (SP/WSP) OR value is NOT encodable as MOVZ/MOVN
-    cmp x21, 31
-    b.eq .li_mov_alias
-    mov x0, x26
-    mov x1, x24
-    bl is_movwide
-    cbnz x0, .li_nt
-.li_mov_alias:
-    adr x0, t_s_mov_sp
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 1
-    bl out_reg
-    bl out_comma
-    mov x0, x26
-    bl sys.out_hex
-    b .ret
-.li_chk_tst:
-    // tst alias: ands xzr/wzr, rn, #imm
-    cmp x25, 3
-    b.ne .li_nt
-    cmp x21, 31
-    b.ne .li_nt
-    adr x0, t_s_tst_sp
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x26
-    bl sys.out_hex
-    b .ret
-.li_nt:
-    adr x4, t_li_names
-    ldr x0, [x4, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    cmp x25, 3
-    cset x2, ne
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x26
-    bl sys.out_hex
-    b .ret
-
-.not_logi:
-    // Move wide (movn/movz/movk)
-    movz x6, 0x1280, lsl 16
-    cmp x5, x6
-    b.ne .not_mw
-    lsr x25, x19, 29
-    and x25, x25, 3
-    cmp x25, 1
-    b.eq .unknown
-    lsr x26, x19, 21
-    and x26, x26, 3
-    cbnz x24, .mw_hw_ok
-    cmp x26, 2
-    b.hs .unknown               // 32-bit movn/movz/movk with hw>=2 is unallocated
-.mw_hw_ok:
-    lsr x4, x19, 5
-    and x4, x4, 0xffff          // imm16
-    // Preferred MOV alias for MOVZ (opc==2) and MOVN (opc==0)
-    cmp x25, 2
-    b.eq .mw_try_movz
-    cbnz x25, .mw_raw
-    // MOVN: alias to MOV if !(imm16==0 && hw!=0) && !(sf==0 && imm16==0xffff)
-    cbnz x4, .mw_mn_nz
-    cbnz x26, .mw_raw
-.mw_mn_nz:
-    cbnz x24, .mw_mn_alias
-    movz x5, 0xffff
-    cmp x4, x5
-    b.eq .mw_raw
-.mw_mn_alias:
-    lsl x5, x26, 4
-    lsl x4, x4, x5
-    mvn x4, x4
-    cbnz x24, .mw_emit_mov
-    and x4, x4, 0xffffffff
-    b .mw_emit_mov
-.mw_try_movz:
-    // MOVZ: alias to MOV if !(imm16==0 && hw!=0)
-    cbnz x4, .mw_mz_alias
-    cbnz x26, .mw_raw
-.mw_mz_alias:
-    lsl x5, x26, 4
-    lsl x4, x4, x5
-.mw_emit_mov:
-    str x4, [sp, -16]!
-    adr x0, t_s_mov_sp
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    ldr x0, [sp], 16
-    bl sys.out_hex
-    b .ret
-.mw_raw:
-    adr x4, t_mw_names
-    ldr x0, [x4, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x0, x19, 5
-    and x0, x0, 0xffff
-    bl sys.out_hex
-    cbz x26, .ret
-    adr x0, t_s_lsl_sp
-    bl sys.out_cstr
-    lsl x0, x26, 4
-    bl sys.out_dec
-    b .ret
-
-.not_mw:
-    // Bitfield (sbfm/bfm/ubfm + preferred aliases)
-    movz x6, 0x1300, lsl 16
-    cmp x5, x6
-    b.ne .not_bf
-    lsr x25, x19, 29
-    and x25, x25, 3             // opc: 0=sbfm, 1=bfm, 2=ubfm
-    cmp x25, 3
-    b.eq .unknown
-    // Architectural N == sf check
-    lsr x4, x19, 22
-    and x4, x4, 1
-    cmp x4, x24
-    b.ne .unknown
-    lsr x4, x19, 16
-    and x4, x4, 0x3f            // immr
-    lsr x5, x19, 10
-    and x5, x5, 0x3f            // imms
-    mov x6, 32
-    mov x7, 64
-    cmp x24, 0
-    csel x6, x6, x7, eq         // width = 32 or 64
-    sub x7, x6, 1               // max = 31 or 63
-    cmp x4, x6
-    b.ge .unknown
-    cmp x5, x6
-    b.ge .unknown
-    // Check preferred aliases
-    cbz x25, .bf_sbfm
-    cmp x25, 2
-    b.eq .bf_ubfm
-    // opc == 1 (bfm): bfi if imms < immr, else bfxil
-    cmp x5, x4
-    b.lt .bf_bfi
-    adr x0, t_s_bfxil_op
-    b .bf_emit_x
-.bf_bfi:
-    cmp x22, 31
-    b.eq .bf_bfc
-    adr x0, t_s_bfi_op
-    b .bf_emit_iz
-.bf_bfc:
-    // bfc Rd, lsb, width (no Rn)
-    sub x8, x6, x4
-    and x4, x8, x7              // lsb
-    add x5, x5, 1               // width
-    stp x4, x5, [sp, -16]!
-    adr x0, t_s_bfc_op
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    ldp x4, x5, [sp], 16
-    str x5, [sp, -16]!
-    mov x0, x4
-    bl sys.out_dec
-    bl out_comma
-    ldr x0, [sp], 16
-    bl sys.out_dec
-    b .ret
-
-.bf_sbfm:
-    cmp x5, x7
-    b.eq .bf_emit_asr
-    cbnz x4, .bf_sbfm_gen
-    cmp x5, 7
-    b.eq .bf_emit_sxtb
-    cmp x5, 15
-    b.eq .bf_emit_sxth
-    cmp x5, 31
-    b.ne .bf_sbfm_gen
-    cbz x24, .bf_sbfm_gen
-    adr x0, t_s_sxtw_op
-    b .bf_emit_extw
-.bf_emit_sxtb:
-    adr x0, t_s_sxtb_op
-    b .bf_emit_extw
-.bf_emit_sxth:
-    adr x0, t_s_sxth_op
-.bf_emit_extw:
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, 0                   // source is always Wn
-    mov x2, 0
-    bl out_reg
-    b .ret
-.bf_sbfm_gen:
-    cmp x5, x4
-    b.lt .bf_sbfiz
-    adr x0, t_s_sbfx_op
-    b .bf_emit_x
-.bf_sbfiz:
-    adr x0, t_s_sbfiz_op
-    b .bf_emit_iz
-
-.bf_ubfm:
-    cmp x5, x7
-    b.eq .bf_emit_lsr
-    add x8, x5, 1
-    cmp x8, x4
-    b.eq .bf_emit_lsl
-    cbnz x24, .bf_ubfm_gen      // uxtb/uxth aliases are 32-bit only
-    cbnz x4, .bf_ubfm_gen
-    cmp x5, 7
-    b.eq .bf_emit_uxtb
-    cmp x5, 15
-    b.eq .bf_emit_uxth
-.bf_ubfm_gen:
-    cmp x5, x4
-    b.lt .bf_ubfiz
-    adr x0, t_s_ubfx_op
-    b .bf_emit_x
-.bf_ubfiz:
-    adr x0, t_s_ubfiz_op
-    b .bf_emit_iz
-.bf_emit_uxtb:
-    adr x0, t_s_uxtb_op
-    b .bf_emit_extw
-.bf_emit_uxth:
-    adr x0, t_s_uxth_op
-    b .bf_emit_extw
-
-.bf_emit_lsl:
-    adr x0, t_s_lsl_op
-    sub x4, x7, x5              // shift = max - imms
-    b .bf_emit_sh
-.bf_emit_asr:
-    adr x0, t_s_asr_op
-    b .bf_emit_sh
-.bf_emit_lsr:
-    adr x0, t_s_lsr_op
-.bf_emit_sh:
-    str x4, [sp, -16]!
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    ldr x0, [sp], 16
-    bl sys.out_dec
-    b .ret
-
-.bf_emit_x:
-    // lsb = immr (x4), width = imms - immr + 1 (x5 - x4 + 1)
-    sub x5, x5, x4
-    add x5, x5, 1
-    b .bf_emit_2imm
-.bf_emit_iz:
-    // lsb = (width - immr) % width, width = imms + 1
-    sub x8, x6, x4
-    and x4, x8, x7              // lsb
-    add x5, x5, 1               // width
-.bf_emit_2imm:
-    stp x4, x5, [sp, -16]!
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    ldp x4, x5, [sp], 16
-    str x5, [sp, -16]!
-    mov x0, x4
-    bl sys.out_dec
-    bl out_comma
-    ldr x0, [sp], 16
-    bl sys.out_dec
-    b .ret
-
-.not_bf:
-    // Extract (extr / ror imm)
-    movz x4, 0x7fa0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1380, lsl 16
-    cmp x5, x6
-    b.ne .not_ext
-    // Architectural N == sf and o0 == 0 check
-    lsr x4, x19, 22
-    and x4, x4, 1
-    cmp x4, x24
-    b.ne .unknown
-    lsr x25, x19, 10
-    and x25, x25, 0x3f          // imms
-    cbnz x24, .ext_ok
-    cmp x25, 32
-    b.ge .unknown
-.ext_ok:
-    cmp x22, x23
-    b.ne .ext_full
-    adr x0, t_s_ror_op
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-    b .ret
-.ext_full:
-    adr x0, t_s_extr_op
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-    b .ret
-
-.not_ext:
-    // Logical shifted register
-    movz x4, 0x1f00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x0a00, lsl 16
-    cmp x5, x6
-    b.ne .not_logr
-    lsr x25, x19, 29
-    and x25, x25, 3
-    lsr x4, x19, 21
-    and x4, x4, 1
-    orr x25, x4, x25, lsl 1
-    lsr x26, x19, 10
-    and x26, x26, 0x3f // amt
-    cbnz x24, .lr_amt_ok
-    cmp x26, 32
-    b.hs .unknown               // 32-bit logical shifted reg with imm6>=32 is unallocated
-.lr_amt_ok:
-    lsr x4, x19, 22
-    and x4, x4, 3       // sh
-    // mov reg alias: orr (idx=2), rn=31, sh=0, amt=0
-    cmp x25, 2
-    b.ne .lr_nm
-    cmp x22, 31
-    b.ne .lr_nm
-    cbnz x4, .lr_nm
-    cbnz x26, .lr_nm
-    adr x0, t_s_mov_sp
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .ret
-.lr_nm:
-    // tst alias: ands (idx==6) with Rd==31
-    cmp x25, 6
-    b.ne .lr_chk_mvn
-    cmp x21, 31
-    b.ne .lr_3op
-    str x4, [sp, -16]!
-    adr x0, t_s_tst_sp
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .lr_sh_tail
-.lr_chk_mvn:
-    // mvn alias: orn (idx==3) with Rn==31
-    cmp x25, 3
-    b.ne .lr_3op
-    cmp x22, 31
-    b.ne .lr_3op
-    str x4, [sp, -16]!
-    adr x0, t_s_mvn_sp
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .lr_sh_tail
-.lr_3op:
-    str x4, [sp, -16]!
-    adr x5, t_lr_names
-    ldr x0, [x5, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-.lr_sh_tail:
-    ldr x4, [sp], 16
-    orr x5, x4, x26
-    cbz x5, .ret
-    str x4, [sp, -16]!
-    bl out_comma
-    ldr x4, [sp], 16
-    adr x5, t_sh_names
-    ldr x0, [x5, x4, lsl 3]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x26
-    bl sys.out_dec
-    b .ret
-
-.not_logr:
-    // Add/Sub shifted or extended register
-    movz x6, 0x0b00, lsl 16
-    cmp x5, x6
-    b.ne .not_asr
-    lsr x25, x19, 29
-    and x25, x25, 3
-    tst x19, 1 << 21
-    b.ne .d_as_ext
-    lsr x26, x19, 10
-    and x26, x26, 0x3f
-    lsr x4, x19, 22
-    and x4, x4, 3
-    cmp x4, 3
-    b.eq .unknown
-    cbnz x24, .as_sh_ok
-    cmp x26, 32
-    b.hs .unknown
-.as_sh_ok:
-    str x4, [sp, -16]!
-    // cmp/cmn alias: S==1 (x25 & 1) and Rd==31
-    tst x25, 1
-    b.eq .as_sh_chk_neg
-    cmp x21, 31
-    b.ne .as_sh_chk_neg
-    adr x0, t_s_cmn_sp
-    adr x1, t_s_cmp_sp
-    tst x25, 2
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .as_sh_tail
-.as_sh_chk_neg:
-    // neg/negs alias: op==1 (x25 & 2) and Rn==31
-    tst x25, 2
-    b.eq .as_sh_3op
-    cmp x22, 31
-    b.ne .as_sh_3op
-    adr x0, t_s_neg_sp
-    adr x1, t_s_negs_sp
-    tst x25, 1
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .as_sh_tail
-.as_sh_3op:
-    adr x5, t_as_names
-    ldr x0, [x5, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-.as_sh_tail:
-    ldr x4, [sp], 16
-    orr x5, x4, x26
-    cbz x5, .ret
-    str x4, [sp, -16]!
-    bl out_comma
-    ldr x4, [sp], 16
-    adr x5, t_sh_names
-    ldr x0, [x5, x4, lsl 3]
-    bl sys.out_cstr
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x26
-    bl sys.out_dec
-    b .ret
-.d_as_ext:
-    lsr x4, x19, 22
-    and x4, x4, 3
-    cbnz x4, .unknown
-    lsr x26, x19, 13
-    and x26, x26, 7
-    lsr x4, x19, 10
-    and x4, x4, 7
-    cmp x4, 4
-    b.hi .unknown
-    str x4, [sp, -16]!
-    // cmp/cmn alias: S==1 (x25 & 1) and Rd==31
-    tst x25, 1
-    b.eq .ae_3op
-    cmp x21, 31
-    b.ne .ae_3op
-    adr x0, t_s_cmn_sp
-    adr x1, t_s_cmp_sp
-    tst x25, 2
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, x24
-    mov x2, 1
-    bl out_reg
-    b .ae_rm_part
-.ae_3op:
-    adr x5, t_as_names
-    ldr x0, [x5, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    eor x2, x25, 1
-    and x2, x2, 1
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 1
-    bl out_reg
-.ae_rm_part:
-    bl out_comma
-    mov x1, 0
-    cmp x26, 3
-    b.eq .ae_rm64
-    cmp x26, 7
-    b.ne .ae_rmw
-.ae_rm64: mov x1, x24
-.ae_rmw:
-    mov x0, x23
-    mov x2, 0
-    bl out_reg
-    // Preferred LSL / omitted extend when SP/WSP is involved and option == (sf ? 3 : 2)
-    add x5, x24, 2              // uxtx(3) if sf==1 else uxtw(2)
-    cmp x26, x5
-    b.ne .ae_emit_ext
-    // Is SP/WSP involved? Rn==31, or (S==0 && Rd==31)
-    cmp x22, 31
-    b.eq .ae_is_sp
-    tst x25, 1
-    b.ne .ae_emit_ext
-    cmp x21, 31
-    b.ne .ae_emit_ext
-.ae_is_sp:
-    ldr x4, [sp], 16
-    cbz x4, .ret                // omit uxtx/uxtw when imm3==0
-    str x4, [sp, -16]!
-    adr x0, t_s_lsl_sp
-    bl sys.out_cstr
-    ldr x0, [sp], 16
-    bl sys.out_dec
-    b .ret
-.ae_emit_ext:
-    bl out_comma
-    adr x5, t_ext_names
-    ldr x0, [x5, x26, lsl 3]
-    bl sys.out_cstr
-    ldr x4, [sp], 16
-    cbz x4, .ret
-    mov w0, ' '
-    str x4, [sp, -16]!
-    bl sys.out_push_byte
-    ldr x0, [sp], 16
-    bl sys.out_dec
-    b .ret
-
-.not_asr:
-    // ADC / SBC / NGC / NGCS
-    movz x4, 0xfc00
-    movk x4, 0x1fe0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1a00, lsl 16
-    cmp x5, x6
-    b.ne .not_adc
-    lsr x25, x19, 29
-    and x25, x25, 3
-    // ngc/ngcs alias: op==1 (x25 & 2) and Rn==31
-    tst x25, 2
-    b.eq .adc_3op
-    cmp x22, 31
-    b.ne .adc_3op
-    adr x0, t_s_ngc_sp
-    adr x1, t_s_ngcs_sp
-    tst x25, 1
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .ret
-.adc_3op:
-    adr x4, t_adc_names
-    ldr x0, [x4, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_adc:
-    // CSEL / CSINC / CSINV / CSNEG + CSET / CSETM / CINC / CINV / CNEG aliases
-    movz x4, 0x0800
-    movk x4, 0x3fe0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1a80, lsl 16
-    cmp x5, x6
-    b.ne .not_csel
-    lsr x25, x19, 30
-    and x25, x25, 1
-    lsr x26, x19, 10
-    and x26, x26, 1
-    orr x25, x26, x25, lsl 1    // 0=csel, 1=csinc, 2=csinv, 3=csneg
-    lsr x4, x19, 12
-    and x4, x4, 15              // cond
-    // Preferred aliases require x25 != 0, cond < 14, and Rn == Rm
-    cbz x25, .csel_raw
-    cmp x4, 14
-    b.hs .csel_raw
-    cmp x22, x23
-    b.ne .csel_raw
-    cmp x22, 31
-    b.ne .csel_cinc
-    // Rn == Rm == 31: cset (1) or csetm (2)
-    cmp x25, 3
-    b.eq .csel_raw
-    adr x0, t_s_cset_sp
-    adr x1, t_s_csetm_sp
-    cmp x25, 2
-    csel x0, x1, x0, eq
-    str x4, [sp, -16]!
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    ldr x0, [sp], 16
-    eor x0, x0, 1
-    bl out_cond
-    b .ret
-.csel_cinc:
-    // Rn == Rm != 31: cinc (1), cinv (2), cneg (3)
-    adr x0, t_s_cinc_sp
-    cmp x25, 1
-    b.eq .csel_cinc_go
-    adr x0, t_s_cinv_sp
-    cmp x25, 2
-    b.eq .csel_cinc_go
-    adr x0, t_s_cneg_sp
-.csel_cinc_go:
-    str x4, [sp, -16]!
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    ldr x0, [sp], 16
-    eor x0, x0, 1
-    bl out_cond
-    b .ret
-.csel_raw:
-    adr x4, t_csel_names
-    ldr x0, [x4, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x0, x19, 12
-    and x0, x0, 15
-    bl out_cond
-    b .ret
-
-.not_csel:
-    // Conditional compare (ccmn / ccmp, reg & imm)
-    // Mask: 0x3fe00410 == 0x3a400000
-    movz x4, 0x0410
-    movk x4, 0x3fe0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x3a40, lsl 16
-    cmp x5, x6
-    b.ne .not_ccmp
-    adr x0, t_s_ccmn_op
-    adr x1, t_s_ccmp_op
-    tst x19, 1 << 30
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    tst x19, 1 << 11
-    b.ne .ccmp_dimm
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .ccmp_tail
-.ccmp_dimm:
-    mov x0, x23
-    bl sys.out_hex
-.ccmp_tail:
-    bl out_comma
-    and x0, x19, 15
-    bl sys.out_hex
-    bl out_comma
-    lsr x0, x19, 12
-    and x0, x0, 15
-    bl out_cond
-    b .ret
-
-.not_ccmp:
-    // RMIF: (w & 0xffe07c10) == 0xba000400
-    movz x4, 0x7c10
-    movk x4, 0xffe0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x0400
-    movk x6, 0xba00, lsl 16
-    cmp x5, x6
-    b.ne .not_rmif
-    adr x0, t_s_rmif_op
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x0, x19, 15
-    and x0, x0, 0x3f
-    bl sys.out_dec
-    bl out_comma
-    and x0, x19, 15
-    bl sys.out_hex
-    b .ret
-.not_rmif:
-    // SETF8 / SETF16: (w & 0xffffbc1f) == 0x3a00080d
-    movz x4, 0xbc1f
-    movk x4, 0xffff, lsl 16
-    and x5, x19, x4
-    movz x6, 0x080d
-    movk x6, 0x3a00, lsl 16
-    cmp x5, x6
-    b.ne .not_setf
-    adr x0, t_s_setf8_op
-    adr x1, t_s_setf16_op
-    tst x19, 1 << 14
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x22
-    mov x1, 0
-    mov x2, 0
-    bl out_reg
-    b .ret
-.not_setf:
-    // Data proc 2-source (udiv/sdiv/lsl/lsr/asr/ror)
-    movz x4, 0x7fe0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1ac0, lsl 16
-    cmp x5, x6
-    b.ne .not_dp2
-    lsr x25, x19, 10
-    and x25, x25, 0x3f
-    adr x0, t_s_udiv_op
-    cmp x25, 2
-    b.eq .dp2_go
-    adr x0, t_s_sdiv_op
-    cmp x25, 3
-    b.eq .dp2_go
-    adr x0, t_s_lsl_op
-    cmp x25, 8
-    b.eq .dp2_go
-    adr x0, t_s_lsr_op
-    cmp x25, 9
-    b.eq .dp2_go
-    adr x0, t_s_asr_op
-    cmp x25, 10
-    b.eq .dp2_go
-    adr x0, t_s_ror_op
-    cmp x25, 11
-    b.eq .dp2_go
-    // pacga (opcode==12, sf==1)
-    cmp x25, 12
-    b.ne .dp2_chk_crc
-    cbz x24, .unknown
-    adr x0, t_s_pacga_op
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, 1
-    mov x2, 1                   // Rm allows SP
-    bl out_reg
-    b .ret
-.dp2_chk_crc:
-    // crc32[c]{b,h,w,x}: opcode 16..23
-    cmp x25, 16
-    b.lt .unknown
-    cmp x25, 23
-    b.gt .unknown
-    and x4, x25, 3              // sz
-    cmp x4, 3
-    cset x5, eq
-    cmp x5, x24                 // sf must be 1 iff sz==3
-    b.ne .unknown
-    sub x4, x25, 16
-    adr x5, t_crc_names
-    ldr x0, [x5, x4, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 0                   // Rd always W
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, 0                   // Rn always W
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24                 // Rm is X for crc32[c]x, W otherwise
-    mov x2, 0
-    bl out_reg
-    b .ret
-.dp2_go:
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_dp2:
-    // Data proc 1-source: PAuth (0xdac1xxxx)
-    lsr x4, x19, 16
-    movz x5, 0xdac1
-    cmp x4, x5
-    b.ne .chk_dp1_std
-    lsr x25, x19, 10
-    and x25, x25, 0x3f          // opcode
-    cmp x25, 8
-    b.lt .dp1_pa2
-    cmp x25, 18
-    b.ge .unknown
-    // 1-op PAuth (paciza..autdzb, xpaci, xpacd): require Rn == 31
-    cmp x22, 31
-    b.ne .unknown
-    sub x4, x25, 8
-    adr x5, t_pa1_names
-    ldr x0, [x5, x4, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-.dp1_pa2:
-    // 2-op PAuth (pacia..autdb): Xd, Xn|sp
-    adr x5, t_pa2_names
-    ldr x0, [x5, x25, lsl 3]
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1                   // Rn allows SP
-    bl out_reg
-    b .ret
-.chk_dp1_std:
-    // Data proc 1-source
-    and x5, x19, 0x7fff0000
-    movz x6, 0x5ac0, lsl 16
-    cmp x5, x6
-    b.ne .not_dp1
-    lsr x25, x19, 10
-    and x25, x25, 0x3f
-    adr x0, t_s_rbit_op
-    cmp x25, 0
-    b.eq .dp1_go
-    adr x0, t_s_rev16_op
-    cmp x25, 1
-    b.eq .dp1_go
-    adr x0, t_s_clz_op
-    cmp x25, 4
-    b.eq .dp1_go
-    adr x0, t_s_cls_op
-    cmp x25, 5
-    b.eq .dp1_go
-    cmp x25, 3
-    b.eq .dp1_rev
-    cmp x25, 2
-    b.ne .unknown
-    adr x0, t_s_rev_op
-    adr x1, t_s_rev32_op
-    cmp x24, 0
-    csel x0, x1, x0, ne
-    b .dp1_go
-.dp1_rev:
-    cbz x24, .unknown
-    adr x0, t_s_rev_op
-.dp1_go:
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_dp1:
-    // Multiply 3-source (mul/mneg/madd/msub)
-    movz x4, 0x7fe0, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1b00, lsl 16
-    cmp x5, x6
-    b.ne .not_mul
-    lsr x25, x19, 10
-    and x25, x25, 31  // ra
-    tst x19, 1 << 15
-    b.ne .d_msub
-    adr x0, t_s_madd_op
-    adr x1, t_s_mul_op
-    cmp x25, 31
-    csel x0, x1, x0, eq
-    b .mul_go
-.d_msub:
-    adr x0, t_s_msub_op
-    adr x1, t_s_mneg_op
-    cmp x25, 31
-    csel x0, x1, x0, eq
-.mul_go:
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    cmp x25, 31
-    b.eq .ret
-    bl out_comma
-    mov x0, x25
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_mul:
-    // Widening multiply: smull/umull/smnegl/umnegl/smaddl/umaddl/smsubl/umsubl
-    // sf=1(31), op54=00(30:29), 11011(28:24), U(23), 01(22:21)
-    movz x4, 0xff60, lsl 16
-    and x5, x19, x4
-    movz x6, 0x9b20, lsl 16
-    cmp x5, x6
-    b.ne .not_mull
-    lsr x25, x19, 10
-    and x25, x25, 31            // ra
-    tst x19, 1 << 23
-    cset x4, ne                 // U (0=signed, 1=unsigned)
-    tst x19, 1 << 15
-    cset x5, ne                 // o0 (0=add, 1=sub)
-    orr x6, x5, x4, lsl 1       // idx 0..3: smaddl, smsubl, umaddl, umsubl
-    cmp x25, 31
-    b.eq .mull_short
-    adr x7, t_maddl_names
-    ldr x0, [x7, x6, lsl 3]
-    b .mull_go
-.mull_short:
-    adr x7, t_mull_names
-    ldr x0, [x7, x6, lsl 3]
-.mull_go:
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, 0
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, 0
-    mov x2, 0
-    bl out_reg
-    cmp x25, 31
-    b.eq .ret
-    bl out_comma
-    mov x0, x25
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_mull:
-    // UMULH / SMULH
-    movz x4, 0xfc00
-    movk x4, 0xff60, lsl 16
-    and x5, x19, x4
-    movz x6, 0x7c00
-    movk x6, 0x9b40, lsl 16
-    cmp x5, x6
-    b.ne .not_mulh
-    adr x0, t_s_smulh_op
-    adr x1, t_s_umulh_op
-    tst x19, 1 << 23
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x22
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x23
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    b .ret
-
-.not_mulh:
-    // Try FP & NEON (AdvSIMD) before integer loads/stores
-    mov w0, w19
-    mov x1, x20
-    bl a64_simd.disasm_fp_simd
-    cbnz x0, .ret
-
-    // ---- 5. Loads & Stores ----
-    // Literal LDR
-    movz x4, 0x3f00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x1800, lsl 16
-    cmp x5, x6
-    b.ne .not_lit
-    lsr x25, x19, 30
-    cmp x25, 3
-    b.eq .lit_prfm
-    adr x0, t_s_ldr_op
-    adr x1, t_s_ldrsw_op
-    cmp x25, 2
-    csel x0, x1, x0, eq
-    bl sys.out_cstr
-    mov x0, x21
-    cmp x25, 0
-    cset x1, ne
-    mov x2, 0
-    bl out_reg
-    b .lit_off
-.lit_prfm:
-    adr x0, t_s_prfm_op
-    bl sys.out_cstr
-    cmp x21, 24
-    b.eq .lit_prfm_hex          // 'ir' (24) is only named on prfm (immediate), not literal
-    mov x0, x21
-    bl out_prfop
-    b .lit_off
-.lit_prfm_hex:
-    mov x0, x21
-    bl sys.out_hex
-.lit_off:
-    bl out_comma
-    lsr x0, x19, 5
-    and x0, x0, 0x7ffff
-    mov x1, 19
-    bl sign_ext
-    add x0, x20, x0, lsl 2
-    bl sys.out_hex
-    b .ret
-
-.not_lit:
-    // Load/Store Pair
-    movz x4, 0x3e00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x2800, lsl 16
-    cmp x5, x6
-    b.ne .not_pair
-    lsr x25, x19, 30            // opc
-    lsr x26, x19, 23
-    and x26, x26, 3 // mode
-    tst x19, 1 << 22
-    cset x4, ne                 // is_load
-    cmp x25, 3
-    b.eq .unknown
-    cmp x25, 1
-    b.ne .pr_mn
-    cbz x4, .unknown
-    cbz x26, .unknown
-    adr x0, t_s_ldpsw_op
-    b .pr_out_mn
-.pr_mn:
-    cbnz x26, .pr_norm
-    adr x0, t_s_stnp_op
-    adr x1, t_s_ldnp_op
-    cmp x4, 0
-    csel x0, x1, x0, ne
-    b .pr_out_mn
-.pr_norm:
-    adr x0, t_s_stp_op
-    adr x1, t_s_ldp_op
-    cmp x4, 0
-    csel x0, x1, x0, ne
-.pr_out_mn:
-    // Reject architecturally unpredictable load-pair (Rt == Rt2) and writeback (Rt/Rt2 == Rn && Rn != 31)
-    lsr x5, x19, 10
-    and x5, x5, 31              // Rt2
-    cbz x4, .pr_chk_wb
-    cmp x5, x21
-    b.eq .unknown
-.pr_chk_wb:
-    cmp x26, 1
-    b.eq .pr_wb_rn
-    cmp x26, 3
-    b.ne .pr_out_go
-.pr_wb_rn:
-    cmp x22, 31
-    b.eq .pr_out_go
-    cmp x21, x22
-    b.eq .unknown
-    cmp x5, x22
-    b.eq .unknown
-.pr_out_go:
-    bl sys.out_cstr
-    cmp x25, 0
-    cset x24, ne                // r64
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    lsr x0, x19, 10
-    and x0, x0, 31
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    lsr x0, x19, 15
-    and x0, x0, 0x7f
-    mov x1, 7
-    bl sign_ext
-    mov x4, 4
-    mov x5, 8
-    cmp x25, 2
-    csel x4, x5, x4, eq
-    mul x25, x0, x4             // signed offset
-    cmp x26, 1
-    b.eq .pr_post
-    cbnz x25, .pr_emit_off
-    cmp x26, 3
-    b.ne .pr_nooff              // pre-index always prints ", 0"
-.pr_emit_off:
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-.pr_nooff:
-    mov w0, ']'
-    bl sys.out_push_byte
-    cmp x26, 3
-    b.ne .ret
-    mov w0, '!'
-    bl sys.out_push_byte
-    b .ret
-.pr_post:
-    mov w0, ']'
-    bl sys.out_push_byte
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-    b .ret
-
-.not_pair:
-    // LDAPR / LDAPRB / LDAPRH: (w & 0x3ffffc00) == 0x38bfc000
-    mov x4, 0x3ffffc00
-    and x6, x19, x4
-    movz x7, 0xc000
-    movk x7, 0x38bf, lsl 16
-    cmp x6, x7
-    b.ne .not_ldapr
-    lsr x25, x19, 30
-    cmp x25, 3
-    cset x24, eq
-    adr x0, t_s_ldapr_base
-    bl sys.out_cstr
-    cbnz x25, .ldapr_chk_h
-    mov w0, 'b'
-    bl sys.out_push_byte
-    b .ldapr_sp
-.ldapr_chk_h:
-    cmp x25, 1
-    b.ne .ldapr_sp
-    mov w0, 'h'
-    bl sys.out_push_byte
-.ldapr_sp:
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-
-.not_ldapr:
-    // Single-register Load/Store (+ LDRAA/LDRAB + LSE LD<op>/ST<op>/SWP)
-    movz x6, 0x3800, lsl 16
-    cmp x5, x6
-    b.ne .not_ls
-    // Check LDRAA / LDRAB: (w & 0xff200400) == 0xf8200400
-    movz x4, 0x0400
-    movk x4, 0xff20, lsl 16
-    and x6, x19, x4
-    movz x7, 0x0400
-    movk x7, 0xf820, lsl 16
-    cmp x6, x7
-    b.ne .chk_lse_mem
-    // Check unpredictable writeback Rt == Rn && Rn != 31? (GNU objdump decodes it, let's decode!)
-    adr x0, t_s_ldraa_op
-    adr x1, t_s_ldrab_op
-    tst x19, 1 << 23
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, 1
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    // simm10 = SignExtend(S:imm9, 10) * 8
-    lsr x4, x19, 12
-    and x4, x4, 0x1ff
-    lsr x5, x19, 22
-    and x5, x5, 1
-    orr x0, x4, x5, lsl 9
-    mov x1, 10
-    bl sign_ext
-    lsl x25, x0, 3
-    cbnz x25, .ldra_emit_off
-    tst x19, 1 << 11
-    b.eq .ldra_nooff            // pre-index always prints ", 0"
-.ldra_emit_off:
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-.ldra_nooff:
-    mov w0, ']'
-    bl sys.out_push_byte
-    tst x19, 1 << 11
-    b.eq .ret
-    mov w0, '!'
-    bl sys.out_push_byte
-    b .ret
-
-.chk_lse_mem:
-    // LSE LD<op> / ST<op> / SWP: (w & 0x3b200c00) == 0x38200000
-    movz x4, 0x0c00
-    movk x4, 0x3b20, lsl 16
-    and x6, x19, x4
-    movz x7, 0x3820, lsl 16
-    cmp x6, x7
-    b.ne .chk_ls_std
-    lsr x25, x19, 30            // size 0..3
-    cmp x25, 3
-    cset x24, eq                // r64
-    tst x19, 1 << 23
-    cset x4, ne                 // A
-    tst x19, 1 << 22
-    cset x5, ne                 // R
-    tst x19, 1 << 15
-    b.ne .d_lse_swp
-    // LD<op> / ST<op>: opc = bits 14:12
-    lsr x6, x19, 12
-    and x6, x6, 7
-    // Preferred ST<op> alias: A==0 && Rt==31
-    cbnz x4, .d_lse_ldop
-    cmp x21, 31
-    b.ne .d_lse_ldop
-    // ST<op>[l][b|h] Rs, [Rn]
-    stp x4, x5, [sp, -16]!
-    adr x7, t_stop_names
-    ldr x0, [x7, x6, lsl 3]
-    bl sys.out_cstr
-    ldp x4, x5, [sp], 16
-    cbz x5, .d_lse_st_sz
-    mov w0, 'l'
-    bl sys.out_push_byte
-.d_lse_st_sz:
-    cbnz x25, .d_lse_st_h
-    mov w0, 'b'
-    bl sys.out_push_byte
-    b .d_lse_st_ops
-.d_lse_st_h:
-    cmp x25, 1
-    b.ne .d_lse_st_ops
-    mov w0, 'h'
-    bl sys.out_push_byte
-.d_lse_st_ops:
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-.d_lse_swp:
-    lsr x6, x19, 12
-    and x6, x6, 7
-    cbnz x6, .unknown           // swp requires bits 14:12 == 0
-    stp x4, x5, [sp, -16]!
-    adr x0, t_s_swp_base
-    bl sys.out_cstr
-    b .d_lse_ld_suf
-.d_lse_ldop:
-    stp x4, x5, [sp, -16]!
-    adr x7, t_ldop_names
-    ldr x0, [x7, x6, lsl 3]
-    bl sys.out_cstr
-.d_lse_ld_suf:
-    ldp x4, x5, [sp], 16
-    cbz x4, .d_lse_ld_l
-    str x5, [sp, -16]!
-    mov w0, 'a'
-    bl sys.out_push_byte
-    ldr x5, [sp], 16
-.d_lse_ld_l:
-    cbz x5, .d_lse_ld_sz
-    mov w0, 'l'
-    bl sys.out_push_byte
-.d_lse_ld_sz:
-    cbnz x25, .d_lse_ld_h
-    mov w0, 'b'
-    bl sys.out_push_byte
-    b .d_lse_ld_ops
-.d_lse_ld_h:
-    cmp x25, 1
-    b.ne .d_lse_ld_ops
-    mov w0, 'h'
-    bl sys.out_push_byte
-.d_lse_ld_ops:
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-
-.chk_ls_std:
-    lsr x25, x19, 30            // sz
-    lsr x26, x19, 22
-    and x26, x26, 3 // opc
-    // Select mnemonic + rt64
-    mov x24, 0                  // rt64
-    cbz x25, .ls0
-    cmp x25, 1
-    b.eq .ls1
-    cmp x25, 2
-    b.eq .ls2
-    mov x24, 1
-    adr x0, t_s_str_op
-    cbz x26, .ls_mn
-    adr x0, t_s_ldr_op
-    cmp x26, 1
-    b.eq .ls_mn
-    cmp x26, 2
-    b.ne .unknown
-    // PRFM / PRFUM (size=3, opc=2)
-    tst x19, 1 << 24
-    b.ne .ls_prfm_uoff
-    // PRFUM: bit21==0 && bits[11:10]==00
-    movz x4, 0x0c00
-    movk x4, 0x0020, lsl 16
-    and x5, x19, x4
-    cbnz x5, .ls_prfm_chk_roff
-    adr x0, t_s_prfum_op
-    bl sys.out_cstr
-    cmp x21, 24
-    b.eq .prfum_hex
-    mov x0, x21
-    bl out_prfop
-    b .prfum_mem
-.prfum_hex:
-    mov x0, x21
-    bl sys.out_hex
-.prfum_mem:
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    lsr x0, x19, 12
-    and x0, x0, 0x1ff
-    mov x1, 9
-    bl sign_ext
-    cbz x0, .ls_uend
-    str x0, [sp, -16]!
-    bl out_comma
-    ldr x0, [sp], 16
-    bl sys.out_dec
-    b .ls_uend
-.ls_prfm_chk_roff:
-    movz x6, 0x0800
-    movk x6, 0x0020, lsl 16
-    cmp x5, x6
-    b.ne .unknown
-    // PRFM reg offset
-    lsr x26, x19, 13
-    and x26, x26, 7
-    and x4, x26, 3
-    cmp x4, 2
-    b.lo .unknown
-    adr x0, t_s_prfm_op
-    bl sys.out_cstr
-    mov x0, x21
-    bl out_prfop
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    bl out_comma
-    mov x1, 0
-    cmp x26, 3
-    b.eq .lr_64
-    cmp x26, 7
-    b.ne .lr_w
-    b .lr_64
-.ls_prfm_uoff:
-    adr x0, t_s_prfm_op
-    bl sys.out_cstr
-    mov x0, x21
-    bl out_prfop
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    lsr x4, x19, 10
-    and x4, x4, 0xfff
-    lsl x4, x4, 3
-    cbz x4, .ls_uend
-    str x4, [sp, -16]!
-    bl out_comma
-    ldr x0, [sp], 16
-    bl sys.out_hex
-    b .ls_uend
-.ls0:
-    adr x0, t_s_strb_op
-    cbz x26, .ls_mn
-    adr x0, t_s_ldrb_op
-    cmp x26, 1
-    b.eq .ls_mn
-    adr x0, t_s_ldrsb_op
-    cmp x26, 2
-    cset x24, eq
-    b .ls_mn
-.ls1:
-    adr x0, t_s_strh_op
-    cbz x26, .ls_mn
-    adr x0, t_s_ldrh_op
-    cmp x26, 1
-    b.eq .ls_mn
-    adr x0, t_s_ldrsh_op
-    cmp x26, 2
-    cset x24, eq
-    b .ls_mn
-.ls2:
-    adr x0, t_s_str_op
-    cbz x26, .ls_mn
-    adr x0, t_s_ldr_op
-    cmp x26, 1
-    b.eq .ls_mn
-    cmp x26, 2
-    b.ne .unknown
-    mov x24, 1
-    adr x0, t_s_ldrsw_op
-.ls_mn:
-    tst x19, 1 << 24
-    b.ne .ls_uoff
-    // Reg offset?
-    movz x4, 0x0c00
-    movk x4, 0x0020, lsl 16
-    and x5, x19, x4
-    movz x6, 0x0800
-    movk x6, 0x0020, lsl 16
-    cmp x5, x6
-    b.eq .ls_roff
-    // Unscaled (0) / post (1) / unprivileged ldtr/sttr (2) / pre (3)
-    tst x19, 1 << 21
-    b.ne .unknown
-    lsr x26, x19, 10
-    and x26, x26, 3
-    cbz x26, .ls_mn_ur
-    cmp x26, 2
-    b.ne .ls_mn_go
-    // Unprivileged (mode == 2): emit m[0], m[1], "tr", m[3..] (e.g. "ldrh " -> "ldtrh ")
-    str x0, [sp, -16]!
-    ldrb w0, [x0, 0]
-    bl sys.out_push_byte
-    ldr x1, [sp]
-    ldrb w0, [x1, 1]
-    bl sys.out_push_byte
-    mov w0, 't'
-    bl sys.out_push_byte
-    mov w0, 'r'
-    bl sys.out_push_byte
-    ldr x0, [sp], 16
-    add x0, x0, 3
-    b .ls_mn_go
-.ls_mn_ur:
-    // Unscaled (mode == 0): emit m[0], m[1], "ur", m[3..] (e.g. "ldrh " -> "ldurh ")
-    str x0, [sp, -16]!
-    ldrb w0, [x0, 0]
-    bl sys.out_push_byte
-    ldr x1, [sp]
-    ldrb w0, [x1, 1]
-    bl sys.out_push_byte
-    mov w0, 'u'
-    bl sys.out_push_byte
-    mov w0, 'r'
-    bl sys.out_push_byte
-    ldr x0, [sp], 16
-    add x0, x0, 3
-.ls_mn_go:
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    lsr x0, x19, 12
-    and x0, x0, 0x1ff
-    mov x1, 9
-    bl sign_ext
-    mov x25, x0
-    cmp x26, 1
-    b.eq .ls_post
-    cbnz x25, .ls_emit_off
-    cmp x26, 3
-    b.ne .ls_cl                 // pre-index always prints ", 0"
-.ls_emit_off:
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-.ls_cl:
-    mov w0, ']'
-    bl sys.out_push_byte
-    cmp x26, 3
-    b.ne .ret
-    mov w0, '!'
-    bl sys.out_push_byte
-    b .ret
-.ls_post:
-    mov w0, ']'
-    bl sys.out_push_byte
-    bl out_comma
-    mov x0, x25
-    bl sys.out_dec
-    b .ret
-
-.ls_uoff:
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    lsr x4, x19, 10
-    and x4, x4, 0xfff
-    lsl x4, x4, x25
-    cbz x4, .ls_uend
-    str x4, [sp, -16]!
-    bl out_comma
-    ldr x0, [sp], 16
-    bl sys.out_hex
-.ls_uend:
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-
-.ls_roff:
-    // ARMv8 register-offset option ([15:13]) must be 010(uxtw), 011(lsl), 110(sxtw), or 111(sxtx)
-    lsr x26, x19, 13
-    and x26, x26, 7
-    and x4, x26, 3
-    cmp x4, 2
-    b.lo .unknown
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    bl out_comma
-    mov x1, 0
-    cmp x26, 3
-    b.eq .lr_64
-    cmp x26, 7
-    b.ne .lr_w
-.lr_64: mov x1, 1
-.lr_w:
-    mov x0, x23
-    mov x2, 0
-    bl out_reg
-    tst x19, 1 << 12
-    cset x4, ne                 // S
-    cmp x26, 3
-    b.ne .lr_ext
-    cbz x4, .lr_end
-    adr x0, t_s_lsl_sp
-    bl sys.out_cstr
-    mov x0, x25
-    bl sys.out_dec
-    b .lr_end
-.lr_ext:
-    str x4, [sp, -16]!
-    bl out_comma
-    adr x5, t_ext_names
-    ldr x0, [x5, x26, lsl 3]
-    bl sys.out_cstr
-    ldr x4, [sp], 16
-    cbz x4, .lr_end
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x25
-    bl sys.out_dec
-.lr_end:
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-
-.not_ls:
-    // Exclusive / Load-Acquire / Store-Release (byte/half/word/dword + pair)
-    movz x4, 0x3f00, lsl 16
-    and x5, x19, x4
-    movz x6, 0x0800, lsl 16
-    cmp x5, x6
-    b.ne .unknown
-    lsr x25, x19, 30            // size: 0=b, 1=h, 2=w, 3=x
-    cmp x25, 3
-    cset x24, eq                // rt64
-    tst x19, 1 << 23
-    cset x4, ne                 // o2
-    tst x19, 1 << 22
-    cset x5, ne                 // L
-    tst x19, 1 << 15
-    cset x6, ne                 // o0
-    tst x19, 1 << 21
-    b.ne .ex_pair
-    // Single-register exclusive/acquire/release requires Rt2 ([14:10]) == 31
-    lsr x7, x19, 10
-    and x7, x7, 31
-    cmp x7, 31
-    b.ne .unknown
-    cbz x4, .ex_xr
-    // ldar/stlr require o0 == 1 and Rs ([20:16] == x23) == 31
-    cbz x6, .unknown
-    cmp x23, 31
-    b.ne .unknown
-    adr x0, t_s_stlr_base
-    adr x1, t_s_ldar_base
-    cmp x5, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    b .ex_suf_1r
-.ex_xr:
-    cbz x5, .ex_st
-    // ldxr/ldaxr require Rs ([20:16] == x23) == 31
-    cmp x23, 31
-    b.ne .unknown
-    adr x0, t_s_ldxr_base
-    adr x1, t_s_ldaxr_base
-    cmp x6, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-.ex_suf_1r:
-    cmp x25, 0
-    b.ne .ex_s1_chk_h
-    mov w0, 'b'
-    bl sys.out_push_byte
-    b .ex_s1_sp
-.ex_s1_chk_h:
-    cmp x25, 1
-    b.ne .ex_s1_sp
-    mov w0, 'h'
-    bl sys.out_push_byte
-.ex_s1_sp:
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-.ex_st:
-    adr x0, t_s_stxr_base
-    adr x1, t_s_stlxr_base
-    cmp x6, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    cmp x25, 0
-    b.ne .ex_st_chk_h
-    mov w0, 'b'
-    bl sys.out_push_byte
-    b .ex_st_sp
-.ex_st_chk_h:
-    cmp x25, 1
-    b.ne .ex_st_sp
-    mov w0, 'h'
-    bl sys.out_push_byte
-.ex_st_sp:
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x23
-    mov x1, 0
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-
-.ex_pair:
-    // o1 == 1: CAS (o2==1), CASP (o2==0 && size<2), or LDXP/STXP (o2==0 && size>=2)
-    cbnz x4, .d_cas
-    cmp x25, 2
-    b.lt .d_casp
-    lsr x26, x19, 10
-    and x26, x26, 31            // Rt2
-    cbz x5, .ex_stxp
-    // ldxp / ldaxp require Rs == 31
-    cmp x23, 31
-    b.ne .unknown
-    adr x0, t_s_ldxp_op
-    adr x1, t_s_ldaxp_op
-    cmp x6, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x26
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-.d_cas:
-    // CAS[A][L][B|H] Rs, Rt, [Rn]: Rt2([14:10]) must be 31
-    lsr x7, x19, 10
-    and x7, x7, 31
-    cmp x7, 31
-    b.ne .unknown
-    stp x5, x6, [sp, -16]!
-    adr x0, t_s_cas_base
-    bl sys.out_cstr
-    ldp x5, x6, [sp], 16
-    cbz x5, .d_cas_l
-    str x6, [sp, -16]!
-    mov w0, 'a'
-    bl sys.out_push_byte
-    ldr x6, [sp], 16
-.d_cas_l:
-    cbz x6, .d_cas_sz
-    mov w0, 'l'
-    bl sys.out_push_byte
-.d_cas_sz:
-    cbnz x25, .d_cas_h
-    mov w0, 'b'
-    bl sys.out_push_byte
-    b .d_cas_ops
-.d_cas_h:
-    cmp x25, 1
-    b.ne .d_cas_ops
-    mov w0, 'h'
-    bl sys.out_push_byte
-.d_cas_ops:
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-.d_casp:
-    // CASP[A][L] Rs, Rs+1, Rt, Rt+1, [Rn]: Rt2==31, Rs even, Rt even
-    lsr x7, x19, 10
-    and x7, x7, 31
-    cmp x7, 31
-    b.ne .unknown
-    tst x23, 1
-    b.ne .unknown
-    tst x21, 1
-    b.ne .unknown
-    cmp x25, 1
-    cset x24, eq                // r64 = (size == 1)
-    stp x5, x6, [sp, -16]!
-    adr x0, t_s_casp_base
-    bl sys.out_cstr
-    ldp x5, x6, [sp], 16
-    cbz x5, .d_casp_l
-    str x6, [sp, -16]!
-    mov w0, 'a'
-    bl sys.out_push_byte
-    ldr x6, [sp], 16
-.d_casp_l:
-    cbz x6, .d_casp_ops
-    mov w0, 'l'
-    bl sys.out_push_byte
-.d_casp_ops:
-    mov w0, ' '
-    bl sys.out_push_byte
-    mov x0, x23
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    add x0, x23, 1
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    add x0, x21, 1
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-.ex_stxp:
-    adr x0, t_s_stxp_op
-    adr x1, t_s_stlxp_op
-    cmp x6, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    mov x0, x23
-    mov x1, 0
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x21
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov x0, x26
-    mov x1, x24
-    mov x2, 0
-    bl out_reg
-    bl out_comma
-    mov w0, '['
-    bl sys.out_push_byte
-    mov x0, x22
-    mov x1, 1
-    mov x2, 1
-    bl out_reg
-    mov w0, ']'
-    bl sys.out_push_byte
-    b .ret
-
-.unknown:
-    adr x0, t_s_dword_sp
-    bl sys.out_cstr
-    mov x0, x19
-    mov x1, 8
-    bl sys.out_hex_pad
-.ret:
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
-    ret
-
-// out_sysreg(x0=enc15, x1=is_msr)
+align 4
+// out_sysreg(arg0=enc15, arg1=is_msr)
 out_sysreg:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    and x19, x0, 0x7fff
-    mov x20, x1
-    // Special case: 0x1828 is dbgdtrrx_el0 (mrs) / dbgdtrtx_el0 (msr)
-    movz x4, 0x1828
-    cmp x19, x4
-    b.ne .tbl_search
-    adr x0, .s_dtrrx
-    adr x1, .s_dtrtx
-    cmp x20, 0
-    csel x0, x1, x0, ne
-    bl sys.out_cstr
-    b .ret
-.tbl_search:
-    adr x20, a64_enc.a64_sys_tbl
-.loop:
-    ldr x1, [x20]
-    cbz x1, .chk_dbg
-    ldr x2, [x20, 8]
-    cmp x2, x19
-    b.eq .found
-    add x20, x20, 16
-    b .loop
-.found:
-    mov x0, x1
-    bl sys.out_cstr
-    b .ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let tmp @ abi.arg3, tmp2 @ abi.arg4
+        let enc @ abi.s0, aux @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            enc = a0
+            enc &= 0x7fff
+            aux = a1
+            // Special case: 0x1828 is dbgdtrrx_el0 (mrs) / dbgdtrtx_el0 (msr)
+            tmp = 0x1828
+            if enc == tmp then
+                if aux ~= 0 then
+                    addr.near @a0, .s_dtrtx
+                else
+                    addr.near @a0, .s_dtrrx
+                end
+                invoke sys.out_cstr
+                goto .ret
+            end
 
-.chk_dbg:
-    // Indexed debug regs: op0=2, op1=0, crn=0, op2 in 4..7 -> enc15 in 0x0004..0x007f with bit2=1
-    tst x19, 0x7f80
-    b.ne .chk_pmu
-    tst x19, 4
-    b.eq .raw
-    and x4, x19, 3
-    adr x5, .dbg_names
-    ldr x0, [x5, x4, lsl 3]
-    bl sys.out_cstr
-    lsr x0, x19, 3
-    and x0, x0, 15
-    bl sys.out_dec
-    adr x0, .s_el1
-    bl sys.out_cstr
-    b .ret
+            addr.near @aux, a64_enc.a64_sys_tbl
+            a1 = mem64[aux]
+            while a1 ~= 0 do
+                a2 = mem64[aux + 8]
+                if a2 == enc then
+                    a0 = a1
+                    invoke sys.out_cstr
+                    goto .ret
+                end
+                aux += 16
+                a1 = mem64[aux]
+            end
 
-.chk_pmu:
-    // Indexed PMU regs: pmevcntr0..30 (0x5f40..0x5f5e), pmevtyper0..30 (0x5f60..0x5f7e)
-    movz x4, 0x5f40
-    cmp x19, x4
-    b.lt .raw
-    movz x5, 0x5f5e
-    cmp x19, x5
-    b.gt .chk_pmt
-    sub x20, x19, x4
-    adr x0, .s_pmevcntr
-    bl sys.out_cstr
-    mov x0, x20
-    bl sys.out_dec
-    adr x0, .s_el0
-    bl sys.out_cstr
-    b .ret
-.chk_pmt:
-    movz x4, 0x5f60
-    cmp x19, x4
-    b.lt .raw
-    movz x5, 0x5f7e
-    cmp x19, x5
-    b.gt .raw
-    sub x20, x19, x4
-    adr x0, .s_pmevtyper
-    bl sys.out_cstr
-    mov x0, x20
-    bl sys.out_dec
-    adr x0, .s_el0
-    bl sys.out_cstr
-    b .ret
+            // Indexed debug regs: op0=2, op1=0, crn=0, op2 in 4..7 -> enc15 in 0x0004..0x007f with bit2=1
+            tmp = enc
+            tmp &= 0x7f80
+            if tmp == 0 then
+                tmp = enc
+                tmp &= 4
+                if tmp ~= 0 then
+                    tmp = enc
+                    tmp &= 3
+                    addr.near @tmp2, .dbg_names
+                    a0 = mem64[tmp2 + tmp * 8]
+                    invoke sys.out_cstr
+                    a0 = enc
+                    a0 >>= 3
+                    a0 &= 15
+                    invoke sys.out_dec
+                    addr.near @a0, .s_el1
+                    invoke sys.out_cstr
+                    goto .ret
+                end
+                goto .raw
+            end
 
-.raw:
-    // Generic s<op0>_<op1>_c<crn>_c<crm>_<op2>
-    mov w0, 's'
-    bl sys.out_push_byte
-    lsr x0, x19, 14
-    and x0, x0, 1
-    add x0, x0, 2
-    bl sys.out_dec
-    mov w0, '_'
-    bl sys.out_push_byte
-    lsr x0, x19, 11
-    and x0, x0, 7
-    bl sys.out_dec
-    adr x0, .s_uc
-    bl sys.out_cstr
-    lsr x0, x19, 7
-    and x0, x0, 15
-    bl sys.out_dec
-    adr x0, .s_uc
-    bl sys.out_cstr
-    lsr x0, x19, 3
-    and x0, x0, 15
-    bl sys.out_dec
-    mov w0, '_'
-    bl sys.out_push_byte
-    and x0, x19, 7
-    bl sys.out_dec
-.ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+            // Indexed PMU regs: pmevcntr0..30 (0x5f40..0x5f5e), pmevtyper0..30 (0x5f60..0x5f7e)
+            tmp = 0x5f40
+            if enc >=s tmp then
+                tmp2 = 0x5f5e
+                if enc <=s tmp2 then
+                    aux = enc
+                    aux -= tmp
+                    addr.near @a0, .s_pmevcntr
+                    invoke sys.out_cstr
+                    a0 = aux
+                    invoke sys.out_dec
+                    addr.near @a0, .s_el0
+                    invoke sys.out_cstr
+                    goto .ret
+                end
+                tmp = 0x5f60
+                if enc >=s tmp then
+                    tmp2 = 0x5f7e
+                    if enc <=s tmp2 then
+                        aux = enc
+                        aux -= tmp
+                        addr.near @a0, .s_pmevtyper
+                        invoke sys.out_cstr
+                        a0 = aux
+                        invoke sys.out_dec
+                        addr.near @a0, .s_el0
+                        invoke sys.out_cstr
+                        goto .ret
+                    end
+                end
+            end
+
+        .raw:
+            // Generic s<op0>_<op1>_c<crn>_c<crm>_<op2>
+            a0:32 = 's'
+            invoke sys.out_push_byte
+            a0 = enc
+            a0 >>= 14
+            a0 &= 1
+            a0 += 2
+            invoke sys.out_dec
+            a0:32 = '_'
+            invoke sys.out_push_byte
+            a0 = enc
+            a0 >>= 11
+            a0 &= 7
+            invoke sys.out_dec
+            addr.near @a0, .s_uc
+            invoke sys.out_cstr
+            a0 = enc
+            a0 >>= 7
+            a0 &= 15
+            invoke sys.out_dec
+            addr.near @a0, .s_uc
+            invoke sys.out_cstr
+            a0 = enc
+            a0 >>= 3
+            a0 &= 15
+            invoke sys.out_dec
+            a0:32 = '_'
+            invoke sys.out_push_byte
+            a0 = enc
+            a0 &= 7
+            invoke sys.out_dec
+        .ret:
+        end
+        ret
+    end
 
 .s_dtrrx:     byte "dbgdtrrx_el0", 0
 .s_dtrtx:     byte "dbgdtrtx_el0", 0
@@ -3182,157 +3744,185 @@ align 8
     qword .s_dbgbvr, .s_dbgbcr, .s_dbgwvr, .s_dbgwcr
 
 align 4
-// is_movwide(x0=val, x1=sf) -> x0=1 if val is encodable as a single MOVZ or MOVN
+// is_movwide(arg0=val, arg1=sf) -> ret0=1 if val is encodable as a single MOVZ or MOVN
 is_movwide:
-    mov x2, 0xffff
-    cbnz x1, .mw64
-    // 32-bit: check val and (~val & 0xffffffff)
-    and x0, x0, 0xffffffff
-    bic x3, x0, x2
-    cbz x3, .yes
-    bic x3, x0, x2, lsl 16
-    cbz x3, .yes
-    mvn w4, w0
-    bic x3, x4, x2
-    cbz x3, .yes
-    bic x3, x4, x2, lsl 16
-    cbz x3, .yes
-    mov x0, 0
-    ret
-.mw64:
-    bic x3, x0, x2
-    cbz x3, .yes
-    bic x3, x0, x2, lsl 16
-    cbz x3, .yes
-    bic x3, x0, x2, lsl 32
-    cbz x3, .yes
-    bic x3, x0, x2, lsl 48
-    cbz x3, .yes
-    mvn x4, x0
-    bic x3, x4, x2
-    cbz x3, .yes
-    bic x3, x4, x2, lsl 16
-    cbz x3, .yes
-    bic x3, x4, x2, lsl 32
-    cbz x3, .yes
-    bic x3, x4, x2, lsl 48
-    cbz x3, .yes
-    mov x0, 0
-    ret
-.yes:
-    mov x0, 1
-    ret
+    do portable
+        let val @ abi.arg0, sf @ abi.arg1, tmp @ abi.arg2, tmp2 @ abi.arg3
+        let res @ abi.ret0
+        if sf == 0 then
+            val:32 = val:32
+            tmp = val
+            tmp >>= 16
+            if tmp == 0 then
+                res = 1
+                ret
+            end
+            tmp = val
+            tmp &= 0xffff
+            if tmp == 0 then
+                res = 1
+                ret
+            end
+            val:32 = ~val:32
+            tmp = val
+            tmp >>= 16
+            if tmp == 0 then
+                res = 1
+                ret
+            end
+            tmp = val
+            tmp &= 0xffff
+            if tmp == 0 then
+                res = 1
+                ret
+            end
+            res = 0
+            ret
+        end
+        // 64-bit: check val (pass 0) and ~val (pass 1) across 4 16-bit lanes
+        tmp2 = 2
+        repeat
+            tmp = val
+            tmp >>= 16
+            if tmp == 0 then
+                res = 1
+                ret
+            end
+            tmp = val
+            tmp &= 0xffff
+            if tmp == 0 then
+                tmp = val
+                tmp >>= 32
+                if tmp == 0 then
+                    res = 1
+                    ret
+                end
+            end
+            if val:32 == 0 then
+                tmp = val
+                tmp >>= 48
+                if tmp == 0 then
+                    res = 1
+                    ret
+                end
+            end
+            tmp = val
+            tmp <<= 16
+            if tmp == 0 then
+                res = 1
+                ret
+            end
+            val = ~val
+            tmp2 -= 1
+        until tmp2 == 0
+        res = 0
+        ret
+    end
 
 align 4
-// out_prfop(x0=op 0..31)
+// out_prfop(arg0=op 0..31)
 out_prfop:
-    stp x29, x30, [sp, -16]!
-    and x0, x0, 31
-    adr x1, t_prfop_names
-    ldr x2, [x1, x0, lsl 3]
-    cbz x2, .prf_hex
-    mov x0, x2
-    bl sys.out_cstr
-    ldp x29, x30, [sp], 16
-    ret
-.prf_hex:
-    bl sys.out_hex
-    ldp x29, x30, [sp], 16
-    ret
+    do portable
+        let a0 @ abi.arg0, tbl @ abi.arg1, name @ abi.arg2
+        a0 &= 31
+        addr.near @tbl, t_prfop_names
+        name = mem64[tbl + a0 * 8]
+        if name ~= 0 then
+            a0 = name
+            tail_invoke sys.out_cstr
+        end
+        tail_invoke sys.out_hex
+    end
 
 align 4
-// disasm_buffer(x0=code, x1=len)
+// disasm_buffer(arg0=code, arg1=len)
 disasm_buffer:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2
+        let code @ abi.s0, len @ abi.s1, org_val @ abi.s2, dis_src @ abi.s3, off @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur: u64), align 16
+            code = a0
+            len = a1
+            org_val = mem64[state + kyogre.ST_ORG]
+            dis_src = mem64[state + kyogre.ST_DIS_SRC]
 
-    mov x19, x0                 // code
-    mov x20, x1                 // len
-    ldr x21, [x28, kyogre.ST_ORG]
-    ldr x22, [x28, kyogre.ST_DIS_SRC]
+            if dis_src ~= 0 then
+                addr.near @a0, t_s_hdr64
+                invoke sys.out_cstr
+                if org_val ~= 0 then
+                    addr.near @a0, t_s_org_sp
+                    invoke sys.out_cstr
+                    a0 = org_val
+                    invoke sys.out_hex
+                    a0:32 = 10
+                    invoke sys.out_push_byte
+                end
+                a0:32 = 10
+                invoke sys.out_push_byte
+            end
 
-    cbz x22, .loop_start
-    adr x0, t_s_hdr64
-    bl sys.out_cstr
-    cbz x21, .hdr_nl
-    adr x0, t_s_org_sp
-    bl sys.out_cstr
-    mov x0, x21
-    bl sys.out_hex
-    mov w0, 10
-    bl sys.out_push_byte
-.hdr_nl:
-    mov w0, 10
-    bl sys.out_push_byte
+            off = 0
+            tmp = 4
+            while tmp <=s len do
+                a0:32 = mem32[code + off]
+                mem64[stack + frame.cur] = a0
+                if dis_src == 0 then
+                    a0 = org_val
+                    a0 += off
+                    a1 = 8
+                    invoke sys.out_hex_pad
+                    addr.near @a0, t_s_col2
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.cur]
+                    a1 = 8
+                    invoke sys.out_hex_pad
+                    addr.near @a0, t_s_sp3
+                    invoke sys.out_cstr
+                else
+                    a0:32 = 9
+                    invoke sys.out_push_byte
+                end
+                a0 = mem64[stack + frame.cur]
+                a1 = org_val
+                a1 += off
+                invoke disasm_one
+                a0:32 = 10
+                invoke sys.out_push_byte
+                off += 4
+                tmp = off
+                tmp += 4
+            end
 
-.loop_start:
-    mov x23, 0                  // off
-.loop:
-    add x4, x23, 4
-    cmp x4, x20
-    b.gt .tail
-    ldr w24, [x19, x23]
-    cbnz x22, .src_line
-    add x0, x21, x23
-    mov x1, 8
-    bl sys.out_hex_pad
-    adr x0, t_s_col2
-    bl sys.out_cstr
-    mov x0, x24
-    mov x1, 8
-    bl sys.out_hex_pad
-    adr x0, t_s_sp3
-    bl sys.out_cstr
-    b .dec_one
-.src_line:
-    mov w0, 9
-    bl sys.out_push_byte
-.dec_one:
-    mov w0, w24
-    add x1, x21, x23
-    bl disasm_one
-    mov w0, 10
-    bl sys.out_push_byte
-    add x23, x23, 4
-    b .loop
-
-.tail:
-    cmp x23, x20
-    b.ge .done
-    ldrb w24, [x19, x23]
-    cbnz x22, .tsrc
-    add x0, x21, x23
-    mov x1, 8
-    bl sys.out_hex_pad
-    adr x0, t_s_col2
-    bl sys.out_cstr
-    mov x0, x24
-    mov x1, 2
-    bl sys.out_hex_pad
-    adr x0, t_s_sp9
-    bl sys.out_cstr
-    b .tbyte
-.tsrc:
-    mov w0, 9
-    bl sys.out_push_byte
-.tbyte:
-    adr x0, t_s_byte_sp
-    bl sys.out_cstr
-    mov x0, x24
-    bl sys.out_hex
-    mov w0, 10
-    bl sys.out_push_byte
-    add x23, x23, 1
-    b .tail
-
-.done:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+            while off <s len do
+                a0 = mem8[code + off]
+                mem64[stack + frame.cur] = a0
+                if dis_src == 0 then
+                    a0 = org_val
+                    a0 += off
+                    a1 = 8
+                    invoke sys.out_hex_pad
+                    addr.near @a0, t_s_col2
+                    invoke sys.out_cstr
+                    a0 = mem64[stack + frame.cur]
+                    a1 = 2
+                    invoke sys.out_hex_pad
+                    addr.near @a0, t_s_sp9
+                    invoke sys.out_cstr
+                else
+                    a0:32 = 9
+                    invoke sys.out_push_byte
+                end
+                addr.near @a0, t_s_byte_sp
+                invoke sys.out_cstr
+                a0 = mem64[stack + frame.cur]
+                invoke sys.out_hex
+                a0:32 = 10
+                invoke sys.out_push_byte
+                off += 1
+            end
+        end
+        ret
+    end
 
 t_s_hdr64:   byte "bits 64\n", 0
 t_s_org_sp:  byte "org ", 0

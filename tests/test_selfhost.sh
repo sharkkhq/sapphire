@@ -778,7 +778,7 @@ if "$SH" asm --arch aarch64 "$TMP/bad_elf_raw.asm" -o "$TMP/bad.bin" 2>"$TMP/err
     echo "FAIL: selfhost should reject alloc/exec attributes in flat-binary mode"; exit 1
 fi
 
-# Verify src/kyogre.asm itself has 0 default advise findings and 238/238 contracts PROVEN
+# Verify src/kyogre.asm itself has 0 default advise findings and 249/249 contracts PROVEN
 sh_adv=$(./bootstrap/kyogre advise --abi aapcs64 src/kyogre.asm)
 if [ -n "$sh_adv" ]; then
     echo "FAIL: kyogre advise reported findings on src/kyogre.asm:"
@@ -786,11 +786,11 @@ if [ -n "$sh_adv" ]; then
 fi
 sh_ct=$(./bootstrap/kyogre advise --abi aapcs64 --contracts src/kyogre.asm)
 sh_p=$(printf '%s\n' "$sh_ct" | grep -c '^\[PROVEN' || true)
-if [ "$sh_p" -ne 238 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
-    echo "FAIL: expected 238/238 selfhost contracts PROVEN (got $sh_p):"
+if [ "$sh_p" -ne 249 ] || printf '%s\n' "$sh_ct" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
+    echo "FAIL: expected 249/249 selfhost contracts PROVEN (got $sh_p):"
     echo "$sh_ct"; exit 1
 fi
-echo "PASS: asm alias, region requires=/align=, --map parity, negative checks, and 238/238 selfhost contracts PROVEN!"
+echo "PASS: asm alias, region requires=/align=, --map parity, negative checks, and 249/249 selfhost contracts PROVEN!"
 
 echo "=== 10. Stage 1: --list and structured frame blocks (AArch64 + x86-64 parity) ==="
 cat > "$TMP/frame_a64.asm" <<'EOF'
@@ -1025,15 +1025,15 @@ echo "=== 14. Stage 5: Self-Hosted advise Subcommand (Contracts, CPU Features, P
 "$SH" advise --contracts --abi aapcs64 src/kyogre.asm > "$TMP/adv_sh_sh.txt"
 diff -u "$TMP/adv_sh_c17.txt" "$TMP/adv_sh_sh.txt"
 SH_PROV=$(grep -c '^\[PROVEN  \]' "$TMP/adv_sh_sh.txt")
-if [ "$SH_PROV" -ne 238 ]; then
-    echo "FAIL: expected 238 PROVEN contracts on src/kyogre.asm, got $SH_PROV"
+if [ "$SH_PROV" -ne 249 ]; then
+    echo "FAIL: expected 249 PROVEN contracts on src/kyogre.asm, got $SH_PROV"
     exit 1
 fi
 if grep '^\[' "$TMP/adv_sh_sh.txt" | grep -qv '^\[PROVEN'; then
     echo "FAIL: unexpected non-PROVEN contract on src/kyogre.asm"
     exit 1
 fi
-echo "PASS: src/kyogre.asm advise matches C17 byte-for-byte ($SH_PROV/238 PROVEN, 0 findings)"
+echo "PASS: src/kyogre.asm advise matches C17 byte-for-byte ($SH_PROV/249 PROVEN, 0 findings)"
 
 # 14b. std/simd/ AArch64 (34/34 PROVEN) & x86-64 (55/55 PROVEN) character-for-character parity with C17
 cat > "$TMP/adv_simd_a64.asm" << 'EOF'

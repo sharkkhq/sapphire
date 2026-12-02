@@ -99,4 +99,7 @@ bash "$SCRIPT_DIR/test_wp8_sha256.sh"
 echo "=== 8. WP9 Strict contract verification (44/44 core_abi + core_decl on aapcs64 & sysv_x64) ==="
 bash "$SCRIPT_DIR/test_wp9_contracts.sh"
 
+echo "=== 9. WP18a Cross-ABI contracts & A64 disassembler stream identity ==="
+bash "$SCRIPT_DIR/test_wp18a_a64_dis.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
