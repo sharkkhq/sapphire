@@ -1,0 +1,306 @@
+# Portable Assembly Migration Plan (`src/*.asm` + `std/gpu/*.asm`)
+
+Measured migration plan for converting Kyogre's self-hosted AArch64 toolchain to single-source portable assembly (`do portable … end`, [portable-assembly.md](portable-assembly.md)) so it builds and self-hosts natively on both x86-64 (`--abi sysv_x64`) and AArch64 (`--abi aapcs64`).
+
+**Baseline commit:** `6cbdf7ec1ba7ffe84a1e97fd3f7ceecc9275f794`  
+**Prebuilt AArch64 image:** `./kyogre` = **427,488 bytes** (ceiling `assert file_end - ehdr <= 448 * 1024` = 458,752 B at `src/kyogre.asm:2155`; **31.3 KiB** headroom).  
+**Reproducibility:** All counts below are produced by the read-only scripts in `tools/migration/` (outputs go to the gitignored `.cache/migration/`):
+
+```bash
+python3 tools/migration/census.py --json .cache/migration/census.json --summary
+python3 tools/migration/report_details.py
+python3 tools/migration/export_tables.py   # writes .cache/migration/routines.tsv (620 rows)
+```
+
+---
+
+## 1. Measured Inventory
+
+### 1.1 Headline Totals
+
+| Scope | Files | LOC | Named Routines | Instruction Sites | Contracted | Leaf Routines (Insns) |
+|---|---:|---:|---:|---:|---:|---:|
+| `src/*.asm` | 26 | 98,044 | 535 | 76,890 | 21 (3.9%) | 149 (2,904) |
+| `std/gpu/*.asm` (4 imported) | 4 | 11,167 | 85 | 8,475 | 85 (100%) | 46 (605) |
+| **Total** | **30** | **109,211** | **620** | **85,365** | **106 (17.1%)** | **195 (3,509)** |
+
+*Notes:* Named code ranges run from a non-local label to the next non-local label containing `>=1` instruction site (comments/strings/structs/enums/contracts excluded). `std/gpu/shader_ir.asm` is imported for types/constants only (its `region text` is not emitted by `src/kyogre.asm:2119–2121`), while `ir3.asm`, `spirv.asm`, and `rdna.asm` are emitted directly into the `kyogre` image.
+
+### 1.2 Per-File Inventory & Classification
+
+Full per-routine inventory (all 620 routines, one row per routine with exact register sets, construct counts, and call degrees) is in `.cache/migration/routines.tsv`.
+
+| File | LOC | Rtns | Insns | Ctr | (a) | (b) | (c) | (d) | (e) | `x28` | `s>5` | `adr` | `csel` | `pNS` | `svc` |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| `src/a64_dis.asm` | 3,729 | 9 | 2,863 | 0 | 0 | 6 | 1 | 2 | 0 | 1 | 2 | 205 | 53 | 0 | 0 |
+| `src/a64_enc.asm` | 7,449 | 27 | 5,599 | 0 | 4 | 14 | 2 | 7 | 0 | 3 | 6 | 195 | 16 | 0 | 0 |
+| `src/a64_simd.asm` | 10,510 | 18 | 8,602 | 0 | 4 | 9 | 1 | 4 | 0 | 2 | 4 | 567 | 122 | 0 | 0 |
+| `src/advise.asm` | 3,320 | 41 | 2,404 | 0 | 4 | 21 | 9 | 7 | 0 | 14 | 8 | 163 | 5 | 0 | 0 |
+| `src/advise_contracts.asm` | 4,858 | 26 | 4,104 | 0 | 3 | 9 | 10 | 4 | 0 | 9 | 8 | 174 | 10 | 10 | 0 |
+| `src/advise_intent.asm` | 2,025 | 10 | 1,728 | 0 | 0 | 1 | 6 | 3 | 0 | 7 | 8 | 109 | 5 | 0 | 0 |
+| `src/advise_rules.asm` | 2,599 | 12 | 2,199 | 0 | 1 | 0 | 8 | 3 | 0 | 11 | 10 | 182 | 9 | 0 | 0 |
+| `src/core.asm` | 5,246 | 40 | 4,270 | 6 | 7 | 21 | 11 | 1 | 0 | 25 | 9 | 155 | 7 | 0 | 0 |
+| `src/core_abi.asm` | 1,611 | 7 | 1,256 | 0 | 1 | 2 | 3 | 1 | 0 | 5 | 3 | 61 | 4 | 0 | 0 |
+| `src/core_decl.asm` | 3,141 | 27 | 2,599 | 0 | 3 | 5 | 16 | 3 | 0 | 16 | 14 | 77 | 24 | 0 | 0 |
+| `src/core_emit.asm` | 2,972 | 16 | 2,368 | 0 | 3 | 4 | 9 | 0 | 0 | 13 | 8 | 95 | 11 | 6 | 0 |
+| `src/core_gc.asm` | 1,522 | 16 | 1,166 | 0 | 0 | 9 | 7 | 0 | 0 | 6 | 5 | 2 | 1 | 24 | 0 |
+| `src/debug_info.asm` | 4,009 | 32 | 3,109 | 0 | 5 | 14 | 8 | 5 | 0 | 19 | 9 | 6 | 6 | 0 | 0 |
+| `src/elf64_obj.asm` | 994 | 11 | 738 | 0 | 2 | 7 | 2 | 0 | 0 | 2 | 1 | 9 | 4 | 0 | 0 |
+| `src/expr.asm` | 941 | 17 | 760 | 0 | 5 | 7 | 3 | 2 | 0 | 2 | 4 | 26 | 0 | 0 | 0 |
+| `src/ext.asm` | 6,934 | 74 | 5,397 | 0 | 22 | 27 | 24 | 1 | 0 | 24 | 20 | 220 | 47 | 0 | 0 |
+| `src/frames.asm` | 3,476 | 24 | 2,783 | 0 | 4 | 5 | 11 | 4 | 0 | 10 | 8 | 176 | 17 | 0 | 0 |
+| `src/ieee.asm` | 863 | 14 | 661 | 0 | 2 | 4 | 1 | 7 | 0 | 0 | 2 | 0 | 4 | 0 | 0 |
+| `src/kyogre.asm` | 2,155 | 6 | 785 | 0 | 0 | 5 | 0 | 0 | 1 | 3 | 1 | 72 | 4 | 5 | 1 |
+| `src/lexer.asm` | 1,291 | 4 | 1,080 | 0 | 0 | 2 | 1 | 1 | 0 | 1 | 2 | 13 | 0 | 0 | 0 |
+| `src/shader.asm` | 4,161 | 15 | 3,365 | 0 | 5 | 4 | 6 | 0 | 0 | 4 | 4 | 56 | 2 | 2 | 0 |
+| `src/sys.asm` | 1,387 | 43 | 952 | 15 | 10 | 20 | 2 | 6 | 5 | 10 | 1 | 13 | 7 | 7 | 9 |
+| `src/x86_dis.asm` | 5,586 | 10 | 4,558 | 0 | 1 | 6 | 1 | 2 | 0 | 3 | 3 | 401 | 84 | 0 | 0 |
+| `src/x86_enc.asm` | 9,487 | 20 | 7,594 | 0 | 2 | 14 | 3 | 1 | 0 | 5 | 4 | 162 | 69 | 0 | 0 |
+| `src/x86_simd.asm` | 6,927 | 11 | 5,566 | 0 | 0 | 7 | 3 | 1 | 0 | 0 | 2 | 242 | 72 | 0 | 0 |
+| `src/x86_x87.asm` | 851 | 5 | 384 | 0 | 1 | 1 | 3 | 0 | 0 | 0 | 3 | 13 | 1 | 0 | 0 |
+| **`src/` subtotal** | **98,044** | **535** | **76,890** | **21** | **89** | **224** | **151** | **65** | **6** | **195** | **149** | **3,394** | **584** | **54** | **10** |
+| `std/gpu/shader_ir.asm` | 815 | 24 | 290 | 24 | 14 | 9 | 1 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| `std/gpu/adreno/ir3.asm` | 2,787 | 28 | 2,084 | 28 | 1 | 25 | 2 | 0 | 0 | 1* | 2 | 0 | 11 | 1 | 0 |
+| `std/gpu/amd/rdna.asm` | 2,524 | 16 | 1,907 | 16 | 4 | 11 | 1 | 0 | 0 | 1* | 1 | 0 | 61 | 4 | 0 |
+| `std/gpu/spirv.asm` | 5,041 | 17 | 4,194 | 17 | 8 | 4 | 3 | 2 | 0 | 0 | 4 | 3 | 39 | 1 | 0 |
+| **`std/gpu/` subtotal** | **11,167** | **85** | **8,475** | **85** | **27** | **49** | **7** | **2** | **0** | **2*** | **7** | **3** | **111** | **6** | **0** |
+
+*Legend:* `Ctr` = routines with `contract` block; `x28` = routines referencing `x28` (`*` in `ir3.asm:686` and `rdna.asm:692` `x28` is a callee-saved GP, not `State*`); `s>5` = routines using `>5` of `x19..x27`; `pNS` = non-SP `ldp`/`stp`.
+
+### 1.3 Physical Register Usage (`src/*.asm`, 535 Routines)
+
+| Role Group | Physical Regs | Portable Mapping | Routines Using Each Reg |
+|---|---|---|---|
+| Volatile args/rets | `x0..x5` | `abi.arg0..arg5` / `abi.ret0..ret1` | `x0`:520, `x1`:479, `x2`:410, `x3`:350, `x4`:317, `x5`:260 |
+| Volatile scratch | `x9..x10` | `abi.t0..t1` | `x9`:115, `x10`:87 |
+| Preserved (available w/ pin) | `x19..x23` | `abi.s0..s4` | `x19`:347, `x20`:309, `x21`:248, `x22`:219, `x23`:165 |
+| Preserved (pin conflict) | `x24` | `abi.s5` (**unavailable on `sysv_x64` when `r15` is pinned**) | `x24`:149 |
+| Pinned global state | `x28` | `pin state @ sysv_x64:r15, aapcs64:x28` | `x28`:195 direct (342 transitive) |
+| Leftover volatile | `x6..x8` | none (remap or spill) | `x6`:212, `x7`:159, `x8`:122 |
+| Leftover volatile | `x11..x18` | none (remap or spill) | `x11`:68, `x12`:44, `x13`:31, `x14`:24, `x15`:20, `x16`:5, `x17`:5, **`x18`:0** |
+| Leftover preserved | `x25..x27` | none (explicit `frame locals(...)` spills) | `x25`:111, `x26`:98, `x27`:81 |
+| Frame/Link | `x29`, `x30` | `abi.lr` (`frame save`) | `x29`:366, `x30`:366 (**0 non-prologue uses** of either) |
+| Stack pointer tricks | `sp` | `frame locals(...)` + `addr_stack` | **1,781 sites in 128 routines**: 426 dynamic push (`str [sp,-16]!`), 392 dynamic pop (`ldr [sp],16`), **817** `add xN, sp, K`, **146** `mov xN, sp` |
+
+### 1.4 Native-Only & Non-Core Construct Counts
+
+| Construct | `src/` | `std/gpu/` | Total | Notes / Examples |
+|---|---:|---:|---:|---|
+| `adr` / `adrp` | 3,394 | 3 | 3,397 | `src/`: 2,431 global data/str, 957 local data, 6 fn ptrs (`src/expr.asm:506–536`) |
+| `ldp` / `stp` (SP frame) | 3,011 | 30 | 3,041 | Replaced by `frame save ... align 16` |
+| `ldp` / `stp` (non-SP) | 54 | 6 | 60 | Struct field pairs (`src/sys.asm:408`, `src/core_gc.asm`, `src/advise_contracts.asm`) |
+| 32-bit `wN` ops | 2,459 | 4,039 | 6,498 | Covered by `name:32` |
+| 3-op ALU (`dst != src1`) | 2,052 | 338 | 2,390 | 65 of these have `dst == src2` (cannot naively emit `d = a; d op= b`) |
+| Flags consumers (total) | 1,369 | 144 | 1,513 | `csel/cset`, `tst`, `cmn`, `adds/subs/adc/sbc/negs`, multi-branch `b.<cc>`, `do` `flags.*` |
+| Logical immediates (`and/orr/eor #k`) | 1,080 | 140 | 1,220 | Not in current portable core (`docs/portable-assembly.md:38–39`) |
+| Shifted ALU (`add d,a,b,lsl k`) | 803 | 120 | 923 | 0 shifted-mem mismatches (all indexed mem scales match access width) |
+| Large immediates (`movz/k/n/i`, `>4095`) | 757 | 173 | 930 | Handled by explicit `movi @d, val` |
+| `csel` / `cset` / `cinc` | 584 | 111 | 695 | Conditional select/set |
+| Bitfield / misc ALU | 552 | 1 | 553 | `ubfx`:228, `madd`:189, `bic`:64, `neg`:23, `mvn`:16, `msub`:12, `ror`:11, `sxtw`:7, `sxtb`:2, `sxth`:1 |
+| `xzr` / `wzr` operand | 311 | 45 | 356 | Zero stores / compares |
+| `tbz` / `tbnz` | 216 | 0 | 216 | Bit-test branches |
+| Variable shifts (`lsl/lsr/asr reg`) | 151 | 6 | 157 | x86-64 requires count in `rcx`/`cl` |
+| Pre/post-indexed non-SP mem | 119 | 0 | 119 | `ldr x6, [x0], 8` (`src/sys.asm:461`), `strb w7, [x2, -1]!` (`src/sys.asm:215`) |
+| `asr` (arithmetic right shift) | 38 | 0 | 38 | Constant or register; no portable spelling yet |
+| Carry-chain ALU (`adds/subs/adc/sbc/negs`) | 30 | 0 | 30 | `adds`:4, `subs`:11, `adc`:4, `sbc`:9, `negs`:2 (`ieee.asm`, `expr.asm`, `a64_enc.asm`, `lexer.asm`, `core_decl.asm`, `advise.asm`) |
+| `udiv` / `sdiv` / `umulh` / `clz` | 21 | 0 | 21 | `udiv`:14, `sdiv`:2, `umulh`:3, `clz`:2 (`rbit`/`rev`: 0) |
+| `svc` (Linux syscalls) | 10 | 0 | 10 | 6 routines total (table below) |
+| Indirect calls (`blr`) | 2 | 0 | 2 | **Only** `src/expr.asm:453,478` (`parse_bin`); **0** `br` jump tables, **0** vtables |
+| NEON / FP | 0 | 0 | **0** | None anywhere in `src/` or `std/gpu/` |
+
+### 1.5 All Syscall Sites (10 Sites, 6 Routines)
+
+| Site | Routine | Syscall | `std/abi/linux.asm` (A64 / x64) |
+|---|---|---|---|
+| `src/kyogre.asm:942` | `_start` | `SYS_MMAP` | 222 / 9 |
+| `src/sys.asm:103` | `exit` | `SYS_EXIT` | 93 / 60 |
+| `src/sys.asm:145` | `write_fd` | `SYS_WRITE` | 64 / 1 |
+| `src/sys.asm:299`, `:318`, `:333`, `:346` | `read_file` | `SYS_OPENAT`, `SYS_READ`, `SYS_CLOSE` (×2) | 56/257, 63/0, 57/3 |
+| `src/sys.asm:370`, `:382` | `write_file` | `SYS_OPENAT`, `SYS_CLOSE` | 56/257, 57/3 |
+| `src/sys.asm:400` | `out_overflow_fatal` | `SYS_WRITE` | 64 / 1 |
+
+### 1.6 Call Graph Structure
+
+- **Cross-file edges:** 5,184 call edges across 145 file pairs.
+- **File-level SCCs (bottom-up):**
+  - **Tier 0 (pure leaves):** `src/sys.asm`, `std/gpu/shader_ir.asm`, `std/gpu/adreno/ir3.asm`, `std/gpu/amd/rdna.asm`, `std/gpu/spirv.asm`.
+  - **Tier 1:** `{src/ieee.asm, src/lexer.asm}` (mutual 2-file cycle, calls only `sys.asm`).
+  - **Tier 2 (23-file SCC):** `src/core*.asm`, `src/expr.asm`, `src/ext.asm`, `src/frames.asm`, `src/shader.asm`, `src/debug_info.asm`, `src/elf64_obj.asm`, `src/a64_*.asm`, `src/x86_*.asm`, `src/advise*.asm`, `src/kyogre.asm`. Note `src/kyogre.asm` is pulled into this SCC solely by two lookup calls from `src/core_decl.asm:677,732` (`kyogre.lookup_abi_tag`, `kyogre.lookup_gpu_tag`); moving or porting those two tiny helpers first decouples `kyogre.asm` cleanly.
+- **Entry points into `std/gpu/`:** `src/shader.asm:3536` (`ir3_lower_shader_ir_prov`), `:3590` (`spirv_lower_shader_ir_prov`), `:3648` (`rdna_lower_shader_ir_prov`).
+
+---
+
+## 2. Interface Inventory (Internal Calling Conventions)
+
+| Convention Deviation | Count | Impact on Portable Roles | Required Change |
+|---|---:|---|---|
+| **>6 GP arguments** (`x6`/`x7`) | **32** (`31 src/`, `1 gpu/`) | Portable roles stop at `abi.arg5` (6 GP args) | Caller-owned parameter record struct in `frame locals(...)`, pass pointer in `abi.arg0..arg5` |
+| **Non-ABI input register** (`x10`) | **1** (`src/frames.asm:1013–1016`) | `parse_open_portable` sets `x10 = 1` and falls through into `parse_open_impl` (which also takes `x0..x7`) | Replace fall-through with explicit parameter-record field `is_portable` |
+| **2-register return** (`x0, x1`) | **44** | Expressible via `abi.ret0, abi.ret1` | Mind `ret1`/`arg1` (A64) vs `ret1`/`arg2` (x64) overlap; use `assert_distinct` where needed |
+| **>2-register or non-`x0/x1` return** | **24** | No `abi.ret2..ret5` roles exist | Caller-owned out-struct pointer passed as an argument (`mem64[out + Field] = ...`) |
+| **Flags as return value** | **0** | None | None |
+| **Implicit `State*` in `x28`** | **195 direct / 342 transitive** | `pin state @ sysv_x64:r15, aapcs64:x28` | Reserve `state` globally; `ir3.asm:686` & `rdna.asm:692` must stop using `x28`/`r15` as a general callee-saved GP |
+
+### 2.1 Complete List of `>6`-Argument Routines (32 + 1 Fall-Through)
+
+| Routine (`file:line`) | In Regs | Callers | Routine (`file:line`) | In Regs | Callers |
+|---|---|---:|---|---|---:|
+| `src/advise.asm:944` `push_finding` | `x0..x7` | 27 | `src/debug_info.asm:1845` `record_shader_emit` | `x0..x7` | 1 |
+| `src/advise_contracts.asm:1050` `print_contract_line` | `x0..x6` | 8 | `src/elf64_obj.asm:206` `push_sym` | `x0..x6` | 8 |
+| `src/core.asm:1449` `define_user_label` | `x0..x6` | 2 | `src/expr.asm:439` `parse_bin` | `x0..x6` | 6 |
+| `src/core.asm:1686` `parse_include_ex` | `x0..x7` | 2 | `src/ext.asm:1102` `ext_emit_load` | `x0..x7` | 1 |
+| `src/core.asm:4779` `parse_data_stmt` | `x0..x7` | 1 | `src/ext.asm:1230` `ext_emit_store` | `x0..x7` | 1 |
+| `src/core.asm:4935` `parse_float_data_stmt` | `x0..x7` | 1 | `src/ext.asm:3866` `ext_record_match_arm` | `x0..x6` | 3 |
+| `src/core_abi.asm:73` `parse_contract_reg_list` | `x0..x7` | 3 | `src/ext.asm:5535` `parse_do_block` | `x0..x6` | 1 |
+| `src/core_abi.asm:300` `parse_contract_decl` | `x0..x6` | 1 | `src/frames.asm:316` `emit_a64_pair` | `x0..x6` | 8 |
+| `src/core_abi.asm:1289` `parse_dll_import` | `x0..x7` | 1 | `src/frames.asm:1016` `parse_open_impl` | `x0..x7, x10` | 1 |
+| `src/core_decl.asm:914` `add_const_int` | `x0..x7` | 6 | `src/frames.asm:2157` `try_expand_mech_insn` | `x0..x6` | 4 |
+| `src/core_decl.asm:1038` `parse_struct_decl` | `x0..x7` | 1 | `src/shader.asm:501` `sh_eval_const` | `x0..x7` | 11 |
+| `src/core_decl.asm:1597` `parse_enum_decl` | `x0..x7` | 1 | `src/shader.asm:536` `sh_push_op` | `x0..x6` | 25 |
+| `src/core_decl.asm:1786` `record_assert` | `x0..x7` | 2 | `src/shader.asm:3692` `emit_as` | `x0..x7` | 1 |
+| `src/core_decl.asm:2499` `bind_region_params` | `x0..x6` | 1 | `src/x86_simd.asm:140` `apply_rm_op` | `x0..x6` | 34 |
+| `src/core_emit.asm:1445` `record_match_case` | `x0..x6` | 3 | `src/x86_x87.asm:21` `emit_mem_x87` | `x0..x7` | 1 |
+| `src/core_gc.asm:328` `open_chunk` | `x0..x6` | 5 | `std/gpu/shader_ir.asm:433` `shir_init` | `x0..x6` | 0 |
+| `src/debug_info.asm:1074` `record_elf_layout` | `x0..x6` | 1 | | | |
+
+### 2.2 Complete List of `>2`-Register / Non-`x0,x1` Return Routines (24)
+
+| Return Shape | Count | Routines (`file:line`) |
+|---|---:|---|
+| `x0..x5` (6 regs) | 1 | `src/ext.asm:2337` `ext_parse_mem_access` |
+| `x0..x4` (5 regs) | 3 | `src/a64_enc.asm:875` `parse_lse_mnem`, `src/core.asm:1681` `parse_include`, `src/core_decl.asm:2774` `parse_region_attrs` |
+| `x0..x3` (4 regs) | 4 | `src/a64_enc.asm:1015` `encode_bitmask`, `src/core.asm:806` `resolve_sym`, `src/core_abi.asm:850` `abi_resolve_role`, `src/expr.asm:543` `eval` |
+| `x0..x2` (3 regs) | 14 | `a64_simd.asm:908,1255,1272`, `advise_intent.asm:265`, `core.asm:1571`, `core_abi.asm:9`, `core_decl.asm:135,2357`, `debug_info.asm:1944`, `frames.asm:1867,2116`, `shader.asm:501,3416`, `x86_enc.asm:2499` |
+| `x0, x4` / `x0, x1, x4` | 2 | `src/core.asm:667` `try_eval_region_param`, `src/x86_dis.asm:183` `decode_modrm_str` |
+
+---
+
+## 3. Classification Per Routine
+
+Mutually exclusive primary classes (highest-friction class wins; secondary overlap noted):
+
+- **(a) Mechanical:** Uses only mapped portable roles (`x0..x5`, `x9..x10`, `x19..x23`, `x28`, SP prologue/epilogue), `<=6` args, no native-only constructs, no 3-op/shifted/bitfield/adr/csel/non-SP-pair rewrites. **Expected AArch64 delta: 0 B** (byte-identical on leaves; `0..+8 B` if `frame save` changes an odd save count).
+- **(b) Register remap / local rewrite:** Fits `<=5` preserved regs and `<=6` args with no hard native ops, but remaps leftover volatiles (`x6..x8`, `x11..x17`, `x24`) or rewrites `adr`, `csel`, 3-op ALU, shifted ALU, `tbz`, bitfields, non-SP pairs, or large/logical immediates.
+- **(c) Explicit spills / parameter records:** Uses `>5` preserved regs (`x19..x27` count `>5`), `>6` args, or SP tricks (`dyn_push/pop`, stack-buffer address), with no hard native ops.
+- **(d) Needs native arms:** Contains `>=1` ISA-specific construct (`udiv`/`sdiv`/`umulh`/`clz`, carry chains `adds`/`subs`/`adc`/`sbc`/`negs`, `blr`, `var_shift`, `asr`). **Crucial density measurement:** across the 65 class-(d) routines in `src/` (36,656 total insns), only **242 instruction sites (0.66% of class-(d) insns; 0.31% of all `src/`)** are actual native-arm instructions (`var_shift`:151, `asr`:38, `carry_flags`:30, `div_mulh_clz`:21, `blr`:2); 38 of the 65 routines also need spills/param records.
+- **(e) Host spine:** `_start` / ELF64 header / Linux `svc` wrappers.
+
+### 3.1 Totals by Class
+
+| Class | `src/` Routines | `src/` Insns (%) | `std/gpu/` Routines | `std/gpu/` Insns (%) | Expected AArch64 Byte Delta |
+|---|---:|---:|---:|---:|---|
+| **(a) Mechanical** | 89 | 1,602 (2.1%) | 27 | 326 (3.8%) | **0 B** (leaves byte-identical) |
+| **(b) Register remap** | 224 | 7,238 (9.4%) | 49 | 761 (9.0%) | `+2%..+6%` (+0.6–1.8 KiB) |
+| **(c) Spills / paramrec** | 151 | 30,637 (39.8%) | 7 | 5,842 (68.9%) | `+5%..+10%` (+6–12 KiB) |
+| **(d) Native arms** | 65 | 36,656 (47.7%) | 2 | 1,546 (18.2%) | `+5%..+10%` (+7–14 KiB; 242 native sites) |
+| **(e) Host spine** | 6 | 757 (1.0%) | 0 | 0 (0.0%) | `~0 B` (x64 in inactive `if_arch` arm) |
+| **Total** | **535** | **76,890 (100%)** | **85** | **8,475 (100%)** | **~+24 KiB (+7.8% of code) w/ `addr.near`** |
+
+### 3.2 AArch64 Byte-Delta Budget Components (`src/` baseline ≈ 300.4 KiB code / 427.5 KiB ELF)
+
+| Growth Driver | Measured Sites | Est. AArch64 Delta | Mitigation |
+|---|---:|---:|---|
+| `adr` → 2-insn `addr` | 3,394 | `+13.3 KiB` | **0 B** if `addr.near` recipe lands before WP1 |
+| Excess callee-saved spills (`>5` of `x19..x27`) | 435 regs across 149 rtns | `~+10.2 KiB` | Static `frame locals(...)` (also reclaims ~818 `dyn_push/pop` insns) |
+| 3-op ALU (`dst != src1` → `d=a; d op= b`) | 2,052 | `+8.0 KiB` | Exact 2-op; keep hot loops tight |
+| Shifted ALU (`add d,a,b,lsl k`) | 803 | `+3.1 KiB` | Explicit shift + op |
+| `tbz/tbnz` + `pre/post-idx` + `non-SP pairs` | 216 + 119 + 54 | `+1.5 KiB` | Explicit bit-test / increment / pair split |
+| **Projected total (with `addr.near`)** | | **~+23–28 KiB (+5.5–6.5% ELF)** | **Fits 448 KiB ceiling tightly; raise assert to `512 * 1024`** |
+
+---
+
+## 4. Dependency-Respecting Work Packages
+
+Each package is sized for one agent (~1–4k LOC or one call-connected slice), ordered bottom-up from leaves and the host spine.
+
+### Per-Package Acceptance Gate (Mandatory for Every WP)
+1. **AArch64 fixed point:** `make kyogre && make test-selfhost` (`s1 == s2 == s3`) + full `make test` green.
+2. **Recorded AArch64 deltas:** exact image byte delta (`wc -c kyogre`), routine byte delta (0 B required for class-(a) leaves), and median self-compile wall time (`hyperfine` or 5-run median) recorded in the PR.
+3. **Differential execution (`tests/difftest/`):** every ported routine in the WP has a vector driver run on both `--abi aapcs64` and `--abi sysv_x64` (diffing return values, output buffers, and preserved registers), plus **reference mode** diffing the original AArch64 routine against its portable conversion.
+4. **Strict contracts:** `kyogre advise --abi aapcs64 --contracts --strict` and `--abi sysv_x64 --contracts --strict` report `PROVEN` (0 findings) for all ported routines.
+5. **Seed parity:** any new portable syntax/recipe used by a WP must pass `make test-seed-portable` (C17 seed == self-hosted assembler on both ABIs) **before** `src/` adopts it.
+
+### Sequence (20 Work Packages)
+
+| WP | Scope (Files / Slice) | LOC | Rtns | Insns | Dependencies | Key Friction |
+|---|---|---:|---:|---:|---|---|
+| **WP0** | **Prereqs:** Seed parity (M1+M2+`pin`), `addr.near`, `addr_stack`, `tail_invoke`, `invoke_ind`; raise `src/kyogre.asm:2155` assert to `512*1024` | — | — | — | None | Blocks all `src/` edits |
+| **WP1** | **Host spine + `src/sys.asm`** (`kyogre.asm` ELF header/`_start`/`pin state` + all 43 `sys.asm` routines + `lookup_abi/gpu_tag`) | 2,150 | 49 | 1,737 | WP0 | 10 `svc` sites, 6 `udiv`/pre-idx, `write_dec` stack buf |
+| **WP2** | **`src/ieee.asm` + `src/lexer.asm`** (Tier-1 SCC) | 2,154 | 18 | 1,741 | WP1 | `clz`(2), `umulh`(2), carry chains(5) in native arms |
+| **WP3** | **`src/expr.asm`** (expression parser + evaluator) | 941 | 17 | 760 | WP1, WP2 | Only 2 `blr` sites (`:453,:478`), 6 `adr` fn ptrs, `parse_bin` 7 args, `eval` 4 rets + carry chain |
+| **WP4** | **`std/gpu/shader_ir.asm` + `std/gpu/adreno/ir3.asm`** | 3,602 | 52 | 2,374 | WP0 | Lift `if_arch aarch64`; remove `x28` GP use in `ir3.asm:686`; already 100% contracted |
+| **WP5** | **`std/gpu/amd/rdna.asm`** | 2,524 | 16 | 1,907 | WP4 | Remove `x28` GP use in `rdna.asm:692`; 61 `csel` |
+| **WP6** | **`std/gpu/spirv.asm`** | 5,041 | 17 | 4,194 | WP4 | 4 `s>5` routines, 2 `var_shift` sites |
+| **WP7** | **`src/elf64_obj.asm` + `src/core_gc.asm`** | 2,516 | 27 | 1,904 | WP1 | 24 non-SP pairs (`core_gc`), 2 `>6`-arg routines (`push_sym`, `open_chunk`) |
+| **WP8** | **`src/debug_info.asm`** | 4,009 | 32 | 3,109 | WP1, WP7 | `sha256_compute` (`ror`/`mov x0,sp`), 2 `>6`-arg, 1 3-ret |
+| **WP9** | **`src/core_abi.asm` + `src/core_decl.asm`** | 4,752 | 34 | 3,855 | WP1–WP3 | 8 `>6`-arg, 5 `>2`-ret, 17 `s>5` routines |
+| **WP10** | **`src/core_emit.asm`** | 2,972 | 16 | 2,368 | WP7–WP9 | 0 native arms; 9 `s>5`, 6 non-SP pairs, `record_match_case` 7 args |
+| **WP11** | **`src/core.asm`** | 5,246 | 40 | 4,270 | WP9, WP10 | 4 `>6`-arg, 4 `>2`-ret, 1 `udiv` (`fmt_mod_disambig`) |
+| **WP12** | **`src/frames.asm`** | 3,476 | 24 | 2,783 | WP9, WP11 | `parse_open_impl` (`x10` fall-through + 8 args), `try_expand_mech_insn` (1,071 insns) |
+| **WP13** | **`src/ext.asm`** (split in 2 sub-batches: helpers/emit + parser/portable) | 6,934 | 74 | 5,397 | WP11, WP12 | 4 `>6`-arg, `ext_parse_mem_access` 6-reg return, 20 `s>5` |
+| **WP14** | **`src/shader.asm`** | 4,161 | 15 | 3,365 | WP4–WP6, WP11 | 0 native arms; 3 `>6`-arg, 2 3-ret, calls `gpu_ir3`/`gpu_spv`/`gpu_rdna` |
+| **WP15** | **`src/x86_x87.asm` + `src/x86_dis.asm`** | 6,437 | 15 | 4,942 | WP1, WP11 | 414 `adr`, 85 `csel`, `decode_modrm_str` (`x0,x1,x4` ret) |
+| **WP16** | **`src/x86_enc.asm`** | 9,487 | 20 | 7,594 | WP3, WP11 | 1 `d_native_arms` (`encode_stmt` 3-ret), 162 `adr`, 69 `csel` |
+| **WP17** | **`src/x86_simd.asm`** | 6,927 | 11 | 5,566 | WP15, WP16 | `apply_rm_op` (7 args, 34 callers), 242 `adr`, 72 `csel` |
+| **WP18** | **`src/a64_dis.asm` + `src/a64_enc.asm`** (split by file) | 11,178 | 36 | 8,462 | WP3, WP11 | 400 `adr`, 9 `d_native_arms` (`udiv`/`sdiv`/`asr`/`sbc`/`negs`), `parse_lse_mnem` 5-ret |
+| **WP19** | **`src/a64_simd.asm`** | 10,510 | 18 | 8,602 | WP18 | 567 `adr`, 122 `csel`, 4 `d_native_arms`, 3 3-ret |
+| **WP20** | **`src/advise*.asm`** (`advise`+`rules`+`intent` [7.9k] then `advise_contracts` [4.9k]) + **x86-64 self-host flip** | 12,802 | 89 | 10,435 | WP1–WP19 | `push_finding` (8 args, 27 callers), `print_contract_line` (7 args), 34 `s>5`, `addr_stack` heavy |
+
+*Note:* WP13, WP16, WP18, WP19, WP20 can each be split cleanly along routine boundaries into 2–3 ~3k-LOC PRs without breaking dependencies.
+
+---
+
+## 5. End-State Build & Verification
+
+### 5.1 Host Selection in `Makefile`
+Replace `HOST_ABI ?= aapcs64` (`Makefile:4`) with automatic host detection (still overridable via `make HOST_ABI=...`):
+
+```makefile
+UNAME_M := $(shell uname -m)
+ifeq ($(UNAME_M),x86_64)
+  HOST_ABI ?= sysv_x64
+else ifeq ($(UNAME_M),aarch64)
+  HOST_ABI ?= aapcs64
+else
+  $(error Unsupported host architecture: $(UNAME_M))
+endif
+```
+
+### 5.2 x86-64 Host Spine (`src/kyogre.asm` + `src/sys.asm`)
+1. **Arch gate (`src/kyogre.asm:4–7`):** allow `if_arch aarch64` and `elseif_arch x86` (`bits 64`).
+2. **Global pin:** `pin state @ sysv_x64:r15, aapcs64:x28` declared at top of `src/kyogre.asm`.
+3. **ELF64 header (`src/kyogre.asm:25`):** `if_arch aarch64` → `word elf.EM_AARCH64`, `elseif_arch x86` → `word elf.EM_X86_64`. Same `org 0x400000`, single `PT_LOAD` (`PF_R | PF_X`).
+4. **`_start` (`src/kyogre.asm:929–965`):**
+   - Linux x86-64 entry stack matches AArch64: `[rsp]` = `argc`, `rsp + 8` = `argv`.
+   - `mmap(0, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)`: `rax=9`, `rdi=0`, `rsi=ARENA_SIZE`, `rdx=3`, `r10=0x22` (note `r10`, not `rcx`!), `r8=-1`, `r9=0`, `syscall`; check `rax > -4096` (unsigned `cmp rax, -4096; ja .oom`); `mov r15, rax` (initializes `pin state`).
+   - Align `rsp` to 16 bytes before first `call` (`and rsp, -16`).
+5. **Syscall wrappers (`src/sys.asm`):** `std/abi/linux.asm:247–281` already defines all 6 x86-64 syscall numbers (`SYS_READ=0`, `SYS_WRITE=1`, `SYS_CLOSE=3`, `SYS_MMAP=9`, `SYS_EXIT=60`, `SYS_OPENAT=257`). Wrap the 5 syscall routines (`exit`, `write_fd`, `read_file`, `write_file`, `out_overflow_fatal`) with thin `if_arch` syscall arms accounting for x86-64 `r10` (arg3) and `rcx`/`r11` clobber.
+
+### 5.3 End-State Verification Matrix
+1. **Native x86-64 fixed point (`HOST_ABI=sysv_x64`):** `bootstrap/kyogre` (stage 0) → `s1` → `s2` → `s3`; assert `cmp s1 s2 && cmp s2 s3`, `readelf -h s2` shows `Machine: Advanced Micro Devices X86-64`, executed natively with zero emulation.
+2. **AArch64 fixed point (`HOST_ABI=aapcs64`):** `bootstrap/kyogre` → `s1` → `s2` → `s3`; assert `cmp s1 s2 && cmp s2 s3`, `readelf -h s2` shows `Machine: AArch64` (native on AArch64 host, or explicitly recorded as `EMULATED` under `qemu-aarch64` on x86-64 CI).
+3. **Cross-host output identity:** run both `kyogre_x64` and `kyogre_a64` on identical inputs and `cmp` byte-for-byte:
+   - `src/kyogre.asm` under `--abi sysv_x64` and `--abi aapcs64` (cross-compiled self-host identity!)
+   - `tests/test_isa_x86_gp.sh`, `test_isa_x86_simd.sh`, `test_isa_a64_base.sh`, `test_isa_a64_fpsimd.sh`
+   - `--format elf64-obj` (`test_obj.sh`), GPU lowerers (`test_gpu.sh`: ir3, RDNA2/3, SPIR-V), `dis` outputs, and `advise --contracts --strict` outputs.
+
+---
+
+## 6. Risks & Open Language Gaps
+
+Measured constructs absent from [portable-assembly.md](portable-assembly.md) that recur often enough to justify a bounded, explicit recipe (no compiler-like selection or hidden temps):
+
+| Priority | Gap | Measured Count | Examples (`file:line`) | Bounded Recipe (No Compiler Drift) |
+|---|---|---:|---|---|
+| **P0** | **`addr.near @d, sym`** | **3,397** (`3,394 src/`, `3 gpu/`) | `src/kyogre.asm:971`, `src/x86_dis.asm` (401), `src/a64_simd.asm` (567) | 1 insn on both: `adr Xd, sym` (A64, ±1 MiB range check) vs `lea d, [rel sym]` (x64). Saves **+13.3 KiB** on A64. |
+| **P0** | **`addr_stack @d, frame.<slot>`** | **963** (`817 add` + `146 mov`) | `src/advise.asm:129`, `src/advise_contracts.asm:245–246`, `src/debug_info.asm:541` | 1 insn on both: `add Xd, sp, off` (A64) vs `lea d, [rsp + off]` (x64), checked within `[0, outargs+locals)`. Eliminates 963 `if_arch` arms. |
+| **P1** | **Logical immediates (`&= k`, `\|= k`, `~= k`)** | **1,220** (`1,080 src/`, `140 gpu/`) | `src/sys.asm:108` (`and x0,x0,~7`), `src/sys.asm:483` (`and x0,x0,0xff`) | Accept literal `k` iff directly encodable on **both** targets (x64 signed `imm32` AND A64 `encode_bitmask`); else hard error (`movi` + reg op). |
+| **P1** | **Low-half `*=`, unary `-`/`~`, `>>>=` (ASR), `sxt*`** | **~150+** (`asr`:38, `neg`:23, `mvn`:16, `sxt*`:10, `mul`) | `src/sys.asm:207` (`neg`), `src/a64_dis.asm:55` (`asr`) | 1:1 Tier-A forms (`d *= s`, `d = -d`, `d = ~d`, `d >>>= k` for `1..width-1`). Cuts 10+ `d_native_arms` routines. |
+| **P2** | **`tail_invoke label` & `invoke_ind @r`** | tail `b` + **2** `blr` | `src/sys.asm:125` (`b exit`), `src/expr.asm:453,478` (`blr x23`) | 1:1: `b L`/`jmp L` and `blr Xr`/`call r` (only outside `frame`, or with explicit frame contract). |
+| **Defer** | `csel/cset` (695), `ubfx` (228), `tbz/tbnz` (216), `madd` (189), `var_shift` (157) | 1,485 | `src/a64_simd.asm`, `src/x86_enc.asm` | **Do not add to core.** Rewrite with explicit `if`/shifts or keep in targeted `if_arch` arms if profiling shows a regression. |
+
+### Key Project Risks
+1. **448 KiB binary assert (`src/kyogre.asm:2155`):** Current image is 427.5 KiB (31.3 KiB headroom). Even with `addr.near`, projected AArch64 growth is ~23–28 KiB. Raise the assert to `512 * 1024` in WP0 and track cumulative byte delta every WP.
+2. **Register pressure in 149 `s>5` routines (81%+ of `src/` insns):** With `pin state @ r15`, `sysv_x64` has only 5 callee-saved GP roles (`s0..s4`, using `rbp` as general GP without a frame pointer). Spilling 1–4 cold values to `frame locals(...)` is straightforward, but any routine that accidentally aliases `abi.ret0/arg0` or `abi.ret1/arg1..arg2` must be caught by `assert_distinct` + `tests/difftest/`.
+3. **Seed parity lag:** `bootstrap/` (C17) assembles stage 0. Every new recipe (`pin`, `addr.near`, `addr_stack`, logical immediates) must land in both `src/` and `bootstrap/` with `test-seed-portable` green before `src/` uses it.
+4. **GPU lowerer `x28` collision (`ir3.asm:686`, `rdna.asm:692`):** Both currently save/use `x28` as a normal callee-saved GP. Porting them in WP4–WP5 to `abi.s0..s4` + `frame locals(...)` eliminates any risk of clobbering pinned `state` (`r15`) on x86-64.
