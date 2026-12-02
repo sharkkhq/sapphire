@@ -7,1961 +7,74 @@ REG_MAX     = 512
 SYM_HT_CAP  = 65536
 SYM_HT_MASK = 65535
 
-align 4
-// fatal_limit(x0=msg_cstr) — abort with diagnostic on fixed-table overflow
-fatal_limit:
-    mov x1, x0
-    mov x0, 2
-    bl sys.write_cstr
-    mov x0, 2
-    b sys.exit
-s_lim_mod_max:  byte "fatal: module table capacity exceeded\n", 0
-s_lim_sym_max:  byte "fatal: symbol table capacity exceeded\n", 0
-s_lim_stmt_max: byte "fatal: statement table capacity exceeded\n", 0
-s_lim_reg_max:  byte "fatal: region table capacity exceeded\n", 0
+// ============================================================================
+// Parameter Records (>6-arg routines) & Parser Context
+// ============================================================================
 
-contract mod_ptr
-    inputs    x0, x28
-    outputs   x0
-    clobbers  x1, x2
-    stack_max 0
-    stack_net 0
+// define_user_label(args: DefineUserLabelArgs*)
+struct DefineUserLabelArgs
+    is_local:  u64
+    name:      u64
+    mod:       u64
+    scope_ptr: u64
+    bits:      u64
+    file:      u64
+    line:      u64
 end
-contract sym_ptr
-    inputs    x0, x28
-    outputs   x0
-    clobbers  x1, x2
-    stack_max 0
-    stack_net 0
+assert DefineUserLabelArgs.SIZE == 56
+DULA_IS_LOCAL  = DefineUserLabelArgs.is_local
+DULA_NAME      = DefineUserLabelArgs.name
+DULA_MOD       = DefineUserLabelArgs.mod
+DULA_SCOPE_PTR = DefineUserLabelArgs.scope_ptr
+DULA_BITS      = DefineUserLabelArgs.bits
+DULA_FILE      = DefineUserLabelArgs.file
+DULA_LINE      = DefineUserLabelArgs.line
+DULA_SIZE      = DefineUserLabelArgs.SIZE
+
+// parse_include_ex(args: ParseIncludeArgs*) -> ok(1/0)
+struct ParseIncludeArgs
+    path:           u64
+    inc_file:       u64
+    inc_line:       u64
+    inherited_bits: u64
+    is_root:        u64
+    alias:          u64
+    is_once:        u64
+    is_import:      u64
 end
-contract stmt_ptr
-    inputs    x0, x28
-    outputs   x0
-    clobbers  x1, x2
-    stack_max 0
-    stack_net 0
+assert ParseIncludeArgs.SIZE == 64
+PIA_PATH     = ParseIncludeArgs.path
+PIA_INC_FILE = ParseIncludeArgs.inc_file
+PIA_INC_LINE = ParseIncludeArgs.inc_line
+PIA_BITS     = ParseIncludeArgs.inherited_bits
+PIA_IS_ROOT  = ParseIncludeArgs.is_root
+PIA_ALIAS    = ParseIncludeArgs.alias
+PIA_IS_ONCE  = ParseIncludeArgs.is_once
+PIA_IS_IMP   = ParseIncludeArgs.is_import
+PIA_SIZE     = ParseIncludeArgs.SIZE
+
+// parse_data_stmt / parse_float_data_stmt(args: ParseDataArgs*)
+struct ParseDataArgs
+    width:   u64
+    toks:    u64
+    ntoks:   u64
+    pos_ptr: u64
+    file:    u64
+    line:    u64
+    mid:     u64
+    scope:   u64
 end
-contract reg_ptr
-    inputs    x0, x28
-    outputs   x0
-    clobbers  x1, x2
-    stack_max 0
-    stack_net 0
-end
-contract find_ordinary_sym
-    inputs    x0, x1, x28
-    outputs   x0
-    clobbers  x2..x6, x8..x15, flags
-    stack_max 0
-    stack_net 0
-end
-contract find_local_sym
-    inputs    x0, x1, x28
-    outputs   x0
-    clobbers  x2..x6, x8..x15, flags
-    stack_max 0
-    stack_net 0
-end
-contract find_mod_alias
-    inputs    x0, x1, x28
-    outputs   x0
-    clobbers  x1, x2, x3, flags
-    stack_max 32
-    stack_net 0
-end
-contract find_mod_in_scope
-    inputs    x0, x1, x28
-    outputs   x0
-    clobbers  x1, x2, x3, flags
-    stack_max 80
-    stack_net 0
-end
-contract resolve_alias_sym
-    inputs    x0, x28
-    outputs   x0
-    clobbers  x1..x6, x8..x15, flags
-    stack_max 128
-    stack_net 0
-end
+assert ParseDataArgs.SIZE == 64
+PDA_WIDTH   = ParseDataArgs.width
+PDA_TOKS    = ParseDataArgs.toks
+PDA_NTOKS   = ParseDataArgs.ntoks
+PDA_POS_PTR = ParseDataArgs.pos_ptr
+PDA_FILE    = ParseDataArgs.file
+PDA_LINE    = ParseDataArgs.line
+PDA_MID     = ParseDataArgs.mid
+PDA_SCOPE   = ParseDataArgs.scope
+PDA_SIZE    = ParseDataArgs.SIZE
 
-align 4
-// ---- Array pointer helpers ----
-mod_ptr:
-    ldr x1, [x28, kyogre.ST_MODS]
-    mov x2, kyogre.MOD_SIZE
-    madd x0, x0, x2, x1
-    ret
-
-sym_ptr:
-    ldr x1, [x28, kyogre.ST_SYMS]
-    mov x2, kyogre.SM_SIZE
-    madd x0, x0, x2, x1
-    ret
-
-stmt_ptr:
-    ldr x1, [x28, kyogre.ST_STMTS]
-    mov x2, kyogre.SN_SIZE
-    madd x0, x0, x2, x1
-    ret
-
-reg_ptr:
-    ldr x1, [x28, kyogre.ST_REGIONS]
-    mov x2, kyogre.RG_SIZE
-    madd x0, x0, x2, x1
-    ret
-
-cur_stmt_count:
-    ldr x1, [x28, kyogre.ST_ACT_REG]
-    cmp x1, 0
-    b.lt .csc_main
-    mov x0, x1
-    ldr x2, [x28, kyogre.ST_REGIONS]
-    mov x3, kyogre.RG_SIZE
-    madd x0, x0, x3, x2
-    ldr x0, [x0, kyogre.RG_STMT_LEN]
-    ret
-.csc_main:
-    ldr x0, [x28, kyogre.ST_STMT_LEN]
-    ret
-
-// cur_stmt_ptr(x0=idx) -> x0=Stmt* in active region or main ST_STMTS
-cur_stmt_ptr:
-    ldr x1, [x28, kyogre.ST_ACT_REG]
-    cmp x1, 0
-    b.lt stmt_ptr
-    ldr x2, [x28, kyogre.ST_REGIONS]
-    mov x3, kyogre.RG_SIZE
-    madd x2, x1, x3, x2
-    ldr x1, [x2, kyogre.RG_STMTS]
-    mov x2, kyogre.SN_SIZE
-    madd x0, x0, x2, x1
-    ret
-
-mark_org_blocked:
-    ldr x6, [x28, kyogre.ST_ACT_REG]
-    cmp x6, 0
-    b.ge .mob_skip
-    mov x6, 1
-    str x6, [x28, kyogre.ST_ORG_BLOCKED]
-.mob_skip:
-    ret
-
-// emit_obj_reloc(x0=offset, x1=r_type, x2=sym_idx, x3=addend)
-emit_obj_reloc:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
-    b.ne .eor_ret
-    ldr x5, [x28, kyogre.ST_EMIT_REG]
-    cmp x5, 0
-    b.lt .eor_ret
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    mov x22, x3
-    mov x0, x5
-    bl reg_ptr
-    mov x6, x0                  // RegRec*
-    ldr x7, [x6, kyogre.RG_RELOCS]
-    cbnz x7, .eor_have
-    str x6, [sp, -16]!
-    mov x0, 16384 * kyogre.OR_SIZE
-    bl sys.alloc
-    mov x7, x0
-    ldr x6, [sp], 16
-    str x7, [x6, kyogre.RG_RELOCS]
-.eor_have:
-    ldr x8, [x6, kyogre.RG_RELOC_LEN]
-    add x9, x8, 1
-    str x9, [x6, kyogre.RG_RELOC_LEN]
-    mov x9, kyogre.OR_SIZE
-    madd x7, x8, x9, x7
-    str x19, [x7, kyogre.OR_OFFSET]
-    str x20, [x7, kyogre.OR_TYPE]
-    str x21, [x7, kyogre.OR_SYM]
-    str x22, [x7, kyogre.OR_ADDEND]
-.eor_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// symbol_needs_reloc(x0=sym_idx, x1=is_pc_rel) -> x0=1/0
-symbol_needs_reloc:
-    ldr x2, [x28, kyogre.ST_OUT_FMT]
-    cmp x2, kyogre.FMT_ELF64_OBJ
-    b.ne .snr_no
-    cmp x0, 0
-    b.lt .snr_no
-    ldr x2, [x28, kyogre.ST_SYM_LEN]
-    cmp x0, x2
-    b.ge .snr_no
-    ldr x2, [x28, kyogre.ST_SYMS]
-    mov x3, kyogre.SM_SIZE
-    madd x2, x0, x3, x2         // Symbol*
-    ldr x3, [x2, kyogre.SM_KIND]
-    cmp x3, kyogre.SYM_EXTERN
-    b.eq .snr_yes
-    cbz x1, .snr_yes            // !is_pc_rel -> always needs reloc
-    ldr x3, [x2, kyogre.SM_REG_IDX]
-    ldr x4, [x28, kyogre.ST_EMIT_REG]
-    cmp x3, x4
-    b.ne .snr_yes
-    ldr x3, [x2, kyogre.SM_OBJ_META]
-    tbz x3, 0, .snr_no          // not exported
-    tbnz x3, 3, .snr_no         // hidden visibility -> no interposition
-.snr_yes:
-    mov x0, 1
-    ret
-.snr_no:
-    mov x0, 0
-    ret
-
-// ---- Reserved name checks ----
-// is_directive(x0=name) -> x0=1/0
-is_directive:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    do
-        let name @ x19, tbl @ x20, entry @ x1, res @ x0
-        name = res
-        adr x20, .dir_tbl
-        entry = mem64[tbl]
-        if entry ~= 0 then
-            repeat
-                res = name
-                bl sys.strcaseeq
-                if res ~= 0 then
-                    mov x0, 1
-                    goto .ret
-                end
-                tbl = tbl + 8
-                entry = mem64[tbl]
-            until entry == 0
-        end
-        mov x0, 0
-    .ret:
-    end
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-.d_bits:    byte "bits", 0
-.d_org:     byte "org", 0
-.d_byte:    byte "byte", 0
-.d_cstr:    byte "cstr", 0
-.d_word:    byte "word", 0
-.d_dword:   byte "dword", 0
-.d_qword:   byte "qword", 0
-.d_f32:     byte "f32", 0
-.d_f64:     byte "f64", 0
-.d_fill:       byte "fill", 0
-.d_align:      byte "align", 0
-.d_padto:      byte "padto", 0
-.d_reserve:    byte "reserve", 0
-.d_include:    byte "include", 0
-.d_import:     byte "import", 0
-.d_region:     byte "region", 0
-.d_emit:       byte "emit", 0
-.d_struct:     byte "struct", 0
-.d_enum:       byte "enum", 0
-.d_assert:     byte "assert", 0
-.d_contract:   byte "contract", 0
-.d_frame:      byte "frame", 0
-.d_shader:     byte "shader", 0
-.d_if_arch:    byte "if_arch", 0
-.d_eif_arch:   byte "elseif_arch", 0
-.d_if_abi:     byte "if_abi", 0
-.d_eif_abi:    byte "elseif_abi", 0
-.d_if_gpu:     byte "if_gpu", 0
-.d_eif_gpu:    byte "elseif_gpu", 0
-.d_if_const:   byte "if_const", 0
-.d_eif_const:  byte "elseif_const", 0
-.d_export:     byte "export", 0
-.d_extern:     byte "extern", 0
-.d_alias:      byte "alias", 0
-.d_dll_imp:    byte "dll_import", 0
-.d_pin:        byte "pin", 0
-align 8
-.dir_tbl:
-    qword .d_bits, .d_org, .d_byte, .d_cstr, .d_word, .d_dword
-    qword .d_qword, .d_f32, .d_f64, .d_fill, .d_align, .d_padto, .d_reserve, .d_include
-    qword .d_import, .d_region, .d_emit
-    qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame, .d_shader
-    qword .d_if_arch, .d_eif_arch, .d_if_abi, .d_eif_abi, .d_if_gpu, .d_eif_gpu, .d_if_const, .d_eif_const
-    qword .d_export, .d_extern, .d_alias, .d_dll_imp, .d_pin, 0
-
-align 4
-// is_reserved(x0=name) -> x0=1/0
-is_reserved:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    bl is_directive
-    cbnz x0, .ret
-    mov x0, x19
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
-    b.eq .a64
-    bl x86_enc.is_reg
-    b .ret
-.a64:
-    bl a64_enc.is_reg
-.ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// ---- Lookup helpers ----
-// find_mod_alias(x0=mod_idx, x1=name) -> x0=target_mid or -1 (clobbers x0..x3)
-find_mod_alias:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    cmp x0, 0
-    b.lt .fma_none
-    ldr x2, [x28, kyogre.ST_MOD_LEN]
-    cmp x0, x2
-    b.ge .fma_none
-    mov x19, x1
-    bl mod_ptr
-    ldr x20, [x0, kyogre.MOD_ALIASES]
-.fma_lp:
-    cbz x20, .fma_none
-    ldr x0, [x20, kyogre.MA_NAME]
-    mov x1, x19
-    bl sys.streq
-    cbnz x0, .fma_hit
-    ldr x20, [x20, kyogre.MA_NEXT]
-    b .fma_lp
-.fma_hit:
-    ldr x0, [x20, kyogre.MA_TARGET]
-    b .fma_ret
-.fma_none:
-    mov x0, -1
-.fma_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// bind_mod_alias(x0=caller_mid, x1=name, x2=target_mid) -> x0=1(ok) or 0(conflict)
-bind_mod_alias:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    bl find_mod_alias
-    cmp x0, 0
-    b.lt .bma_add
-    cmp x0, x21
-    cset x0, eq
-    b .bma_ret
-.bma_add:
-    mov x0, kyogre.MA_SIZE
-    bl sys.alloc
-    str x20, [x0, kyogre.MA_NAME]
-    str x21, [x0, kyogre.MA_TARGET]
-    mov x21, x0
-    mov x0, x19
-    bl mod_ptr
-    ldr x1, [x0, kyogre.MOD_ALIASES]
-    str x1, [x21, kyogre.MA_NEXT]
-    str x21, [x0, kyogre.MOD_ALIASES]
-    mov x0, 1
-.bma_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// find_mod_by_canon_name(x0=name) -> x0=idx or -1 (clobbers x0..x3)
-find_mod_by_canon_name:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0
-    mov x20, 0
-    ldr x21, [x28, kyogre.ST_MOD_LEN]
-.fmcn_lp:
-    cmp x20, x21
-    b.ge .fmcn_none
-    mov x0, x20
-    bl mod_ptr
-    ldr x1, [x0, kyogre.MOD_NAME]
-    mov x0, x19
-    bl sys.streq
-    cbnz x0, .fmcn_hit
-    add x20, x20, 1
-    b .fmcn_lp
-.fmcn_hit:
-    mov x0, x20
-    b .fmcn_ret
-.fmcn_none:
-    mov x0, -1
-.fmcn_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// fmt_mod_disambig(x0=base_cstr, x1=num) -> x0=arena_cstr ("<base>#<num>")
-fmt_mod_disambig:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // base
-    mov x20, x1                 // num
-    bl sys.strlen
-    mov x21, x0                 // base_len
-    add x0, x21, 24
-    bl sys.alloc
-    mov x22, x0                 // dst
-    mov x2, 0
-.fmd_cp:
-    cmp x2, x21
-    b.ge .fmd_hash
-    ldrb w3, [x19, x2]
-    strb w3, [x22, x2]
-    add x2, x2, 1
-    b .fmd_cp
-.fmd_hash:
-    mov w3, '#'
-    strb w3, [x22, x2]
-    add x2, x2, 1
-    // Format decimal digits into stack scratch [sp, 48..63]
-    add x4, sp, 48
-    mov x5, 0
-    mov x6, x20
-    mov x7, 10
-.fmd_dig:
-    udiv x8, x6, x7
-    msub x9, x8, x7, x6
-    add w9, w9, '0'
-    strb w9, [x4, x5]
-    add x5, x5, 1
-    mov x6, x8
-    cbnz x6, .fmd_dig
-.fmd_rev:
-    sub x5, x5, 1
-    ldrb w3, [x4, x5]
-    strb w3, [x22, x2]
-    add x2, x2, 1
-    cbnz x5, .fmd_rev
-    strb wzr, [x22, x2]
-    mov x0, x22
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
-
-// alloc_unique_mod_name(x0=preferred_name, x1=path) -> x0=unique_canon_name
-alloc_unique_mod_name:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0                 // preferred
-    mov x20, x1                 // path
-    bl find_mod_by_canon_name
-    cmp x0, 0
-    b.lt .aumn_pref
-    // Try path stem if valid, non-reserved, and unused
-    mov x0, x20
-    bl sys.path_module_name
-    mov x21, x0
-    bl sys.is_valid_ident
-    cbz x0, .aumn_num
-    mov x0, x21
-    bl is_reserved
-    cbnz x0, .aumn_num
-    mov x0, x21
-    bl find_mod_by_canon_name
-    cmp x0, 0
-    b.ge .aumn_num
-    mov x0, x21
-    b .aumn_ret
-.aumn_num:
-    mov x21, 2
-.aumn_lp:
-    mov x0, x19
-    mov x1, x21
-    bl fmt_mod_disambig
-    mov x20, x0
-    bl find_mod_by_canon_name
-    cmp x0, 0
-    b.lt .aumn_got
-    add x21, x21, 1
-    b .aumn_lp
-.aumn_got:
-    mov x0, x20
-    b .aumn_ret
-.aumn_pref:
-    mov x0, x19
-.aumn_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// find_mod_in_scope(x0=cur_mod, x1=name) -> x0=idx or -1 (clobbers x0..x3)
-find_mod_in_scope:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // cur_mod
-    mov x20, x1                 // name
-    cmp x19, 0
-    b.lt .fms_unit
-    ldr x22, [x28, kyogre.ST_MOD_LEN]
-    cmp x19, x22
-    b.ge .fms_unit
-    // 1. Lexical alias table of cur_mod
-    mov x0, x19
-    mov x1, x20
-    bl find_mod_alias
-    cmp x0, 0
-    b.ge .fms_ret
-    // 2. Self-name of cur_mod
-    mov x0, x19
-    bl mod_ptr
-    mov x21, x0
-    ldr x0, [x21, kyogre.MOD_NAME]
-    mov x1, x20
-    bl sys.streq
-    cbz x0, .fms_chk_unit
-    mov x0, x19
-    b .fms_ret
-.fms_chk_unit:
-    // Imported modules resolve strictly lexically; include-unit modules also see unit bindings
-    ldr x0, [x21, kyogre.MOD_FLAGS]
-    tst x0, kyogre.MODF_UNIT
-    b.eq .fms_none
-.fms_unit:
-    ldr x22, [x28, kyogre.ST_MOD_LEN]
-    cbz x22, .fms_none
-    // 3a. Root module (mod 0) lexical aliases (shared across include-unit files)
-    mov x0, 0
-    mov x1, x20
-    bl find_mod_alias
-    cmp x0, 0
-    b.ge .fms_ret
-    // 3b. Canonical names of include-unit modules (root + included siblings)
-    mov x21, 0
-.fms_ulp:
-    cmp x21, x22
-    b.ge .fms_none
-    mov x0, x21
-    bl mod_ptr
-    ldr x1, [x0, kyogre.MOD_FLAGS]
-    tst x1, kyogre.MODF_UNIT
-    b.eq .fms_unx
-    ldr x0, [x0, kyogre.MOD_NAME]
-    mov x1, x20
-    bl sys.streq
-    cbnz x0, .fms_uhit
-.fms_unx:
-    add x21, x21, 1
-    b .fms_ulp
-.fms_uhit:
-    mov x0, x21
-    b .fms_ret
-.fms_none:
-    mov x0, -1
-.fms_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// find_mod_by_name(x0=name) -> x0=idx or -1 (legacy 1-arg wrapper for advise; clobbers x0..x3)
-find_mod_by_name:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    ldr x0, [x28, kyogre.ST_CUR_MOD]
-    mov x1, x19
-    bl find_mod_in_scope
-    cmp x0, 0
-    b.ge .fmbn_ret
-    mov x0, x19
-    bl find_mod_by_canon_name
-.fmbn_ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// find_ordinary_sym(x0=mod_idx, x1=name) -> x0=sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
-find_ordinary_sym:
-    ldr x10, [x28, kyogre.ST_SYM_HT]
-    ldr x11, [x28, kyogre.ST_SYMS]
-    movz w13, 0x0193
-    movk w13, 0x0100, lsl 16
-    movz w12, 0x9dc5
-    movk w12, 0x811c, lsl 16
-    eor w12, w12, w0
-    mul w12, w12, w13
-    mov x14, x1
-.h_lp:
-    ldrb w15, [x14], 1
-    cbz w15, .h_go
-    eor w12, w12, w15
-    mul w12, w12, w13
-    b .h_lp
-.h_go:
-    and w12, w12, SYM_HT_MASK
-    mov x9, kyogre.SM_SIZE
-.probe:
-    ldr w15, [x10, x12, lsl 2]
-    cbz w15, .none
-    sub x14, x15, 1
-    madd x8, x14, x9, x11
-    ldr x2, [x8, kyogre.SM_MOD]
-    cmp x2, x0
-    b.ne .nx
-    ldr x3, [x8, kyogre.SM_NAME]
-    mov x4, x1
-.eq_lp:
-    ldrb w5, [x3], 1
-    ldrb w6, [x4], 1
-    cmp w5, w6
-    b.ne .nx
-    cbnz w5, .eq_lp
-    mov x0, x14
-    ret
-.nx:
-    add w12, w12, 1
-    and w12, w12, SYM_HT_MASK
-    b .probe
-.none:
-    mov x0, -1
-    ret
-
-// find_local_sym(x0=parent_sym, x1=name) -> x0=sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
-find_local_sym:
-    ldr x10, [x28, kyogre.ST_LOC_HT]
-    ldr x11, [x28, kyogre.ST_SYMS]
-    movz w13, 0x0193
-    movk w13, 0x0100, lsl 16
-    movz w12, 0x9dc5
-    movk w12, 0x811c, lsl 16
-    eor w12, w12, w0
-    mul w12, w12, w13
-    mov x14, x1
-.h_lp:
-    ldrb w15, [x14], 1
-    cbz w15, .h_go
-    eor w12, w12, w15
-    mul w12, w12, w13
-    b .h_lp
-.h_go:
-    and w12, w12, SYM_HT_MASK
-    mov x9, kyogre.SM_SIZE
-.probe:
-    ldr w15, [x10, x12, lsl 2]
-    cbz w15, .none
-    sub x14, x15, 1
-    madd x8, x14, x9, x11
-    ldr x2, [x8, kyogre.SM_PARENT]
-    cmp x2, x0
-    b.ne .nx
-    ldr x3, [x8, kyogre.SM_NAME]
-    mov x4, x1
-.eq_lp:
-    ldrb w5, [x3], 1
-    ldrb w6, [x4], 1
-    cmp w5, w6
-    b.ne .nx
-    cbnz w5, .eq_lp
-    mov x0, x14
-    ret
-.nx:
-    add w12, w12, 1
-    and w12, w12, SYM_HT_MASK
-    b .probe
-.none:
-    mov x0, -1
-    ret
-
-// try_eval_region_param(x0=Expr*) -> normal eval result in x0..x3, x4=1 if found else 0
-align 4
-try_eval_region_param:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    mov x19, x0
-    ldr x20, [x19, kyogre.EX_KIND]
-    cmp x20, kyogre.EXPR_SYM
-    b.ne .tep_none
-    ldr x20, [x28, kyogre.ST_EVAL_REGION]
-    cmp x20, 0
-    b.lt .tep_none
-    mov x0, x20
-    bl reg_ptr
-    mov x21, x0
-    ldr x22, [x21, kyogre.RG_PARAMS]
-    ldr x23, [x21, kyogre.RG_PARAM_LEN]
-    mov x24, 0
-.tep_find:
-    cmp x24, x23
-    b.ge .tep_none
-    mov x0, kyogre.RP_SIZE
-    madd x25, x24, x0, x22
-    ldr x0, [x25, kyogre.RP_NAME]
-    ldr x1, [x19, kyogre.EX_B]
-    bl sys.streq
-    cbnz x0, .tep_found
-    add x24, x24, 1
-    b .tep_find
-.tep_found:
-    ldr x26, [x25, kyogre.RP_EVAL]
-    cbnz x26, .tep_cycle
-    mov x26, 1
-    str x26, [x25, kyogre.RP_EVAL]
-    ldr x26, [x25, kyogre.RP_ARG]
-    cbnz x26, .tep_arg
-    ldr x26, [x25, kyogre.RP_DEFAULT]
-    cbz x26, .tep_none
-    ldr x1, [x21, kyogre.RG_MOD]
-    mov x2, x20
-    b .tep_eval
-.tep_arg:
-    ldr x1, [x25, kyogre.RP_ARG_MOD]
-    ldr x2, [x25, kyogre.RP_ARG_REGION]
-.tep_eval:
-    ldr x3, [x25, kyogre.RP_ARG_SCOPE]
-    ldr x4, [x28, kyogre.ST_CUR_MOD]
-    ldr x5, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x6, [x28, kyogre.ST_EVAL_REGION]
-    stp x4, x5, [sp, -32]!
-    stp x6, x3, [sp, 16]
-    str x1, [x28, kyogre.ST_CUR_MOD]
-    ldr x3, [x25, kyogre.RP_ARG_SCOPE]
-    str x3, [x28, kyogre.ST_CUR_SCOPE]
-    str x2, [x28, kyogre.ST_EVAL_REGION]
-    mov x0, x26
-    bl expr.eval
-    str xzr, [x25, kyogre.RP_EVAL]
-    ldp x4, x5, [sp]
-    ldp x6, x3, [sp, 16]
-    add sp, sp, 32
-    str x4, [x28, kyogre.ST_CUR_MOD]
-    str x5, [x28, kyogre.ST_CUR_SCOPE]
-    str x6, [x28, kyogre.ST_EVAL_REGION]
-    mov x4, 1
-    b .tep_ret
-.tep_cycle:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_param_cycle
-    bl sys.diag_err
-    mov x3, 0
-    mov x4, 1
-    b .tep_ret
-.tep_none:
-    mov x4, 0
-.tep_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
-.m_param_cycle: byte "cyclic region parameter evaluation", 0
-align 4
-
-// ---- Symbol Resolution Callback for expr.eval ----
-// resolve_alias_sym(x0=sym_idx) -> x0=canonical_sym_idx or -1 (unresolved/cycle)
-resolve_alias_sym:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // cur_sid
-    mov x20, 0                  // depth
-.ras_lp:
-    cmp x19, 0
-    b.lt .ras_fail
-    mov x0, x19
-    bl sym_ptr
-    mov x21, x0
-    ldr x1, [x21, kyogre.SM_KIND]
-    cmp x1, kyogre.SYM_ALIAS
-    b.ne .ras_ok
-    cmp x20, 32
-    b.ge .ras_fail
-    add x20, x20, 1
-    // Target mod: SM_ADDR is target mod_name cstr or 0 (same mod as alias)
-    ldr x0, [x21, kyogre.SM_ADDR]
-    cbnz x0, .ras_find_mod
-    ldr x22, [x21, kyogre.SM_MOD]
-    b .ras_find_sym
-.ras_find_mod:
-    mov x1, x0
-    ldr x0, [x21, kyogre.SM_MOD]
-    bl find_mod_in_scope
-    mov x22, x0
-    cmp x22, 0
-    b.lt .ras_fail
-.ras_find_sym:
-    mov x0, x22
-    ldr x1, [x21, kyogre.SM_CACHE_LO]
-    bl find_ordinary_sym
-    mov x19, x0
-    b .ras_lp
-.ras_ok:
-    mov x0, x19
-    b .ras_ret
-.ras_fail:
-    mov x0, -1
-.ras_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// resolve_sym(x0=Expr*) -> x0=lo, x1=hi, x2=flags, x3=ok(1/0)
-resolve_sym:
-    stp x29, x30, [sp, -80]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-
-    mov x19, x0                 // Expr*
-    ldr x4, [x19, kyogre.EX_KIND]
-    cmp x4, kyogre.EXPR_PRIV_SYM
-    b.eq .res_priv
-    cmp x4, kyogre.EXPR_LOCAL
-    b.eq .res_local
-    cmp x4, kyogre.EXPR_QUAL
-    b.eq .res_qual
-    // EXPR_SYM: parameterized region bindings have precedence over module symbols.
-    mov x0, x19
-    bl try_eval_region_param
-    cbnz x4, .ret
-    ldr x0, [x28, kyogre.ST_CUR_MOD]
-    ldr x1, [x19, kyogre.EX_B]
-    bl find_ordinary_sym
-    cmp x0, 0
-    b.ge .got_sid
-    // Fallback: check CLI -D defines
-    ldr x0, [x19, kyogre.EX_B]
-    bl core_decl.find_cli_define
-    cbz x2, .err_unres
-    // x0=lo, x1=hi, x2=1(found)
-    mov x2, 0                   // VAL_INT, label_dep=0
-    mov x3, 1
-    b .ret
-
-.res_priv:
-    ldr x0, [x19, kyogre.EX_LO]
-    b .got_sid
-
-.res_local:
-    ldr x0, [x28, kyogre.ST_CUR_SCOPE]
-    cmp x0, 0
-    b.lt .err_no_scope
-    ldr x1, [x19, kyogre.EX_B]
-    bl find_local_sym
-    b .got_sid
-
-.res_qual:
-    // Check frame.<member> inside an active or evaluated frame
-    ldr x0, [x19, kyogre.EX_A]
-    adr x1, .s_frame_ns
-    bl sys.streq
-    cbz x0, .res_qual_abi
-    ldr x0, [x28, kyogre.ST_EVAL_FRAME]
-    cbnz x0, .res_frame_lu
-    ldr x0, [x28, kyogre.ST_ACT_FRAME]
-    cbz x0, .res_qual_mod
-.res_frame_lu:
-    ldr x1, [x19, kyogre.EX_B]
-    bl frames.lookup_const
-    cbz x1, .err_bad_frame
-    mov x4, -1
-    str x4,  [x28, kyogre.ST_EV_RSYM]
-    str x4,  [x28, kyogre.ST_EV_RREG]
-    str xzr, [x28, kyogre.ST_EV_RADD]
-    str xzr, [x28, kyogre.ST_EV_ROP]
-    mov x1, 0
-    mov x2, 0
-    mov x3, 1
-    b .ret
-.res_qual_abi:
-    ldr x0, [x28, kyogre.ST_ABI]
-    cbz x0, .res_qual_gpu
-    ldr x0, [x19, kyogre.EX_A]
-    adr x1, .s_abi_ns
-    bl sys.streq
-    cbz x0, .res_qual_gpu
-    ldr x0, [x19, kyogre.EX_B]
-    bl core_abi.abi_lookup_const
-    cbz x1, .res_qual_mod
-    mov x4, -1
-    str x4,  [x28, kyogre.ST_EV_RSYM]
-    str x4,  [x28, kyogre.ST_EV_RREG]
-    str xzr, [x28, kyogre.ST_EV_RADD]
-    str xzr, [x28, kyogre.ST_EV_ROP]
-    mov x1, 0
-    mov x2, 0
-    mov x3, 1
-    b .ret
-.res_qual_gpu:
-    ldr x0, [x28, kyogre.ST_GPU]
-    cbz x0, .res_qual_mod
-    ldr x0, [x19, kyogre.EX_A]
-    adr x1, .s_gpu_ns
-    bl sys.streq
-    cbz x0, .res_qual_mod
-    ldr x0, [x19, kyogre.EX_B]
-    bl core_abi.gpu_lookup_const
-    cbz x1, .res_qual_mod
-    mov x4, -1
-    str x4,  [x28, kyogre.ST_EV_RSYM]
-    str x4,  [x28, kyogre.ST_EV_RREG]
-    str xzr, [x28, kyogre.ST_EV_RADD]
-    str xzr, [x28, kyogre.ST_EV_ROP]
-    mov x1, 0
-    mov x2, 0
-    mov x3, 1
-    b .ret
-.res_qual_mod:
-    ldr x0, [x28, kyogre.ST_CUR_MOD]
-    ldr x1, [x19, kyogre.EX_A]
-    bl find_mod_in_scope
-    cmp x0, 0
-    b.lt .res_qual_local
-    ldr x1, [x19, kyogre.EX_B]
-    bl find_ordinary_sym
-    b .got_sid
-
-.res_qual_local:
-    // If EX_B has no '.', try local "EX_A.EX_B" in ST_CUR_MOD (struct/enum member)
-    ldr x0, [x19, kyogre.EX_B]
-    mov x1, '.'
-    bl sys.str_has_char
-    cbnz x0, .err_bad_mod
-    ldr x0, [x19, kyogre.EX_A]
-    ldr x1, [x19, kyogre.EX_B]
-    bl sys.str_join_dot
-    mov x1, x0
-    ldr x0, [x28, kyogre.ST_CUR_MOD]
-    bl find_ordinary_sym
-    cmp x0, 0
-    b.lt .err_bad_mod
-
-.got_sid:
-    cmp x0, 0
-    b.lt .err_unres
-    mov x26, x0                 // save sid in x26
-    bl sym_ptr
-    mov x20, x0                 // Symbol*
-    // Clear reloc output by default
-    mov x4, -1
-    str x4,  [x28, kyogre.ST_EV_RSYM]
-    str x4,  [x28, kyogre.ST_EV_RREG]
-    str xzr, [x28, kyogre.ST_EV_RADD]
-    str xzr, [x28, kyogre.ST_EV_ROP]
-
-    // Follow canonical SYM_ALIAS chain if present
-    ldr x6, [x20, kyogre.SM_KIND]
-    cmp x6, kyogre.SYM_ALIAS
-    b.ne .alias_done
-    mov x0, x26
-    bl resolve_alias_sym
-    cmp x0, 0
-    b.lt .err_alias_unres
-    // Preserve exported alias sid for ELF reloc if alias itself is exported, else canonical sid
-    ldr x4, [x20, kyogre.SM_OBJ_META]
-    tst x4, 1
-    csel x26, x26, x0, ne
-    bl sym_ptr
-    mov x20, x0
-.alias_done:
-
-    ldr x5, [x28, kyogre.ST_LAYOUT_ONLY]
-    cbz x5, .chk_kind
-    // Layout expression: must be earlier SYM_CONST
-    ldr x6, [x20, kyogre.SM_KIND]
-    cmp x6, kyogre.SYM_CONST
-    b.ne .err_layout_lbl
-    ldr x6, [x20, kyogre.SM_ORDER]
-    ldr x7, [x28, kyogre.ST_MAX_ORD]
-    cmp x6, x7
-    b.ge .err_layout_ord
-
-.chk_kind:
-    ldr x6, [x20, kyogre.SM_KIND]
-    cmp x6, kyogre.SYM_CONST
-    b.eq .res_const
-    cmp x6, kyogre.SYM_EXTERN
-    b.eq .res_extern
-
-    // Label / Local Label
-    ldr x7, [x20, kyogre.SM_ADDR_DEF]
-    cbnz x7, .lbl_def
-    ldr x8, [x28, kyogre.ST_ALLOW_UNRES]
-    cbnz x8, .lbl_allow_unres
-    ldr x9, [x20, kyogre.SM_REG_IDX]
-    cmp x9, 0
-    b.lt .err_unres
-    mov x0, x9
-    bl reg_ptr
-    ldr x10, [x0, kyogre.RG_EMITTED]
-    cbz x10, .err_unemit_reg
-    b .err_unres
-.res_extern:
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
-    b.ne .err_ext_raw
-    str x26, [x28, kyogre.ST_EV_RSYM]
-    mov x4, -1
-    str x4,  [x28, kyogre.ST_EV_RREG]
-    str xzr, [x28, kyogre.ST_EV_RADD]
-    str xzr, [x28, kyogre.ST_EV_ROP]
-    mov x0, 0
-    mov x1, 0
-    mov x2, kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
-    mov x3, 1
-    b .ret
-.err_ext_raw:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_ext_raw
-    bl sys.diag_err
-    b .fail
-.lbl_allow_unres:
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
-    b.ne .lbl_au_ret
-    str x26, [x28, kyogre.ST_EV_RSYM]
-    ldr x5, [x20, kyogre.SM_REG_IDX]
-    str x5,  [x28, kyogre.ST_EV_RREG]
-.lbl_au_ret:
-    mov x0, 0
-    mov x1, 0
-    mov x2, kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
-    mov x3, 1
-    b .ret
-.lbl_def:
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
-    b.ne .lbl_def_ret
-    str x26, [x28, kyogre.ST_EV_RSYM]
-    ldr x5, [x20, kyogre.SM_REG_IDX]
-    str x5,  [x28, kyogre.ST_EV_RREG]
-.lbl_def_ret:
-    ldr x0, [x20, kyogre.SM_ADDR]
-    mov x1, 0
-    mov x2, kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
-    mov x3, 1
-    b .ret
-
-.res_const:
-    ldr x7, [x20, kyogre.SM_EVAL_ST]
-    cmp x7, 2
-    b.eq .const_cached
-    cmp x7, 1
-    b.eq .err_cycle
-
-    // Mark visiting, save eval env, evaluate const_expr
-    mov x7, 1
-    str x7, [x20, kyogre.SM_EVAL_ST]
-
-    ldr x21, [x28, kyogre.ST_CUR_MOD]
-    ldr x22, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x23, [x28, kyogre.ST_CUR_DOLLAR]
-    ldr x24, [x28, kyogre.ST_MAX_ORD]
-    ldr x25, [x28, kyogre.ST_DOLLAR_INV]
-
-    ldr x0, [x20, kyogre.SM_MOD]
-    str x0, [x28, kyogre.ST_CUR_MOD]
-    ldr x0, [x20, kyogre.SM_PARENT]
-    str x0, [x28, kyogre.ST_CUR_SCOPE]
-    ldr x0, [x28, kyogre.ST_LAYOUT_ONLY]
-    cbz x0, .const_dollar
-    ldr x0, [x20, kyogre.SM_ORDER]
-    str x0, [x28, kyogre.ST_MAX_ORD]
-    b .const_eval
-.const_dollar:
-    ldr x0, [x20, kyogre.SM_ADDR_DEF]  // const_stmt_idx (-1 if unplaced)
-    cmp x0, 0
-    b.lt .const_no_dol
-    str xzr, [x28, kyogre.ST_DOLLAR_INV]
-    ldr x3, [x28, kyogre.ST_OUT_FMT]
-    cmp x3, kyogre.FMT_ELF64_OBJ
-    b.ne .const_dol_raw
-    ldr x4, [x20, kyogre.SM_REG_IDX]
-    cmp x4, 0
-    b.lt .const_no_dol
-    str x0, [sp, -16]!
-    mov x0, x4
-    bl reg_ptr
-    ldr x4, [x0, kyogre.RG_STMTS]
-    ldr x5, [sp], 16
-    mov x6, kyogre.SN_SIZE
-    madd x4, x5, x6, x4
-    ldr x1, [x4, kyogre.SN_OFFSET]
-    str x1, [x28, kyogre.ST_CUR_DOLLAR]
-    b .const_eval
-.const_dol_raw:
-    bl stmt_ptr
-    ldr x1, [x0, kyogre.SN_OFFSET]
-    ldr x2, [x28, kyogre.ST_ORG]
-    add x1, x1, x2
-    str x1, [x28, kyogre.ST_CUR_DOLLAR]
-    b .const_eval
-.const_no_dol:
-    mov x1, 1
-    str x1, [x28, kyogre.ST_DOLLAR_INV]
-.const_eval:
-    ldr x0, [x20, kyogre.SM_ADDR]      // const_expr
-    bl expr.eval
-
-    // Restore eval env
-    str x21, [x28, kyogre.ST_CUR_MOD]
-    str x22, [x28, kyogre.ST_CUR_SCOPE]
-    str x23, [x28, kyogre.ST_CUR_DOLLAR]
-    str x24, [x28, kyogre.ST_MAX_ORD]
-    str x25, [x28, kyogre.ST_DOLLAR_INV]
-
-    cbz x3, .const_fail
-    tst x2, kyogre.EVF_UNRES
-    b.ne .const_unres
-    str x0, [x20, kyogre.SM_CACHE_LO]
-    str x1, [x20, kyogre.SM_CACHE_HI]
-    str x2, [x20, kyogre.SM_CACHE_FLG]
-    mov x7, 2
-    str x7, [x20, kyogre.SM_EVAL_ST]
-    b .const_chk_layout
-.const_unres:
-    str xzr, [x20, kyogre.SM_EVAL_ST]
-    b .const_chk_layout
-.const_fail:
-    str xzr, [x20, kyogre.SM_EVAL_ST]
-    b .fail
-
-.const_cached:
-    ldr x0, [x20, kyogre.SM_CACHE_LO]
-    ldr x1, [x20, kyogre.SM_CACHE_HI]
-    ldr x2, [x20, kyogre.SM_CACHE_FLG]
-.const_chk_layout:
-    ldr x5, [x28, kyogre.ST_LAYOUT_ONLY]
-    cbz x5, .const_ok
-    tst x2, kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
-    b.ne .err_layout_lbl
-.const_ok:
-    mov x3, 1
-    b .ret
-
-.err_no_scope:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_noscope
-    bl sys.diag_err
-    b .fail
-.err_bad_mod:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_badmod
-    bl sys.diag_err
-    b .fail
-.err_bad_frame:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_bad_frame
-    bl sys.diag_err
-    b .fail
-.s_frame_ns:  byte "frame", 0
-.s_abi_ns:     byte "abi", 0
-.s_gpu_ns:     byte "gpu", 0
-.m_bad_frame: byte "unknown frame member", 0
-.m_ext_raw:   byte "'extern' symbol cannot be resolved in flat-binary ('raw') output", 0
-align 4
-.err_unres:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_unres
-    bl sys.diag_err
-    b .fail
-.err_alias_unres:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_alias_unres
-    bl sys.diag_err
-    b .fail
-.err_unemit_reg:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_unemit_reg
-    bl sys.diag_err
-    b .fail
-.err_layout_lbl:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_lay_lbl
-    bl sys.diag_err
-    b .fail
-.err_layout_ord:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_lay_ord
-    bl sys.diag_err
-    b .fail
-.err_cycle:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_cycle
-    bl sys.diag_err
-.fail:
-    mov x0, 0
-    mov x1, 0
-    mov x2, 0
-    mov x3, 0
-.ret:
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
-    ret
-
-.m_noscope: byte "local label referenced before any ordinary label", 0
-.m_badmod:  byte "unknown module name", 0
-.m_unres:      byte "unresolved symbol name", 0
-.m_alias_unres: byte "unresolved or cyclic symbol alias target", 0
-.m_unemit_reg: byte "symbol belongs to an unemitted region", 0
-.m_lay_lbl:    byte "layout expression cannot depend on labels", 0
-.m_lay_ord:    byte "layout expression must use earlier numeric constants", 0
-.m_cycle:      byte "cyclic constant definition", 0
-
-align 4
-// ---- Add helpers ----
-// add_sym(x0=kind, x1=name, x2=mod, x3=parent, x4=file, x5=line) -> x0=sym_idx
-add_sym:
-    ldr x6, [x28, kyogre.ST_SYM_LEN]
-    cmp x6, SYM_MAX
-    b.ge .as_sym_ovf
-    add x7, x6, 1
-    str x7, [x28, kyogre.ST_SYM_LEN]
-    ldr x8, [x28, kyogre.ST_SYMS]
-    mov x9, kyogre.SM_SIZE
-    madd x8, x6, x9, x8
-    str x0, [x8, kyogre.SM_KIND]
-    str x1, [x8, kyogre.SM_NAME]
-    str x2, [x8, kyogre.SM_MOD]
-    str x3, [x8, kyogre.SM_PARENT]
-    str x4, [x8, kyogre.SM_FILE]
-    str x5, [x8, kyogre.SM_LINE]
-    ldr x9, [x28, kyogre.ST_ACT_REG]
-    str x9, [x8, kyogre.SM_REG_IDX]
-    ldr x9, [x28, kyogre.ST_PARSE_ORD]
-    str x9, [x8, kyogre.SM_ORDER]
-    add x9, x9, 1
-    str x9, [x28, kyogre.ST_PARSE_ORD]
-    // Insert into O(1) hash table (ordinary or local; skip private labels)
-    cmp x0, kyogre.SYM_PRIVATE_LABEL
-    b.eq .as_ret
-    cbz x1, .as_ret
-    cmp x0, kyogre.SYM_LOCAL_LABEL
-    b.eq .as_loc
-    ldr x10, [x28, kyogre.ST_SYM_HT]
-    mov x11, x2
-    b .as_hash
-.as_loc:
-    ldr x10, [x28, kyogre.ST_LOC_HT]
-    mov x11, x3
-.as_hash:
-    movz w13, 0x0193
-    movk w13, 0x0100, lsl 16
-    movz w12, 0x9dc5
-    movk w12, 0x811c, lsl 16
-    eor w12, w12, w11
-    mul w12, w12, w13
-    mov x14, x1
-.as_hlp:
-    ldrb w15, [x14], 1
-    cbz w15, .as_hgo
-    eor w12, w12, w15
-    mul w12, w12, w13
-    b .as_hlp
-.as_hgo:
-    and w12, w12, SYM_HT_MASK
-.as_probe:
-    ldr w15, [x10, x12, lsl 2]
-    cbz w15, .as_store
-    add w12, w12, 1
-    and w12, w12, SYM_HT_MASK
-    b .as_probe
-.as_store:
-    add w15, w6, 1
-    str w15, [x10, x12, lsl 2]
-.as_ret:
-    mov x0, x6
-    ret
-.as_sym_ovf:
-    adr x0, s_lim_sym_max
-    b fatal_limit
-
-// add_stmt(x0=kind, x1=file, x2=line, x3=mod, x4=scope, x5=bits) -> x0=Stmt*, x1=stmt_idx
-add_stmt:
-    ldr x10, [x28, kyogre.ST_ACT_REG]
-    cmp x10, 0
-    b.ge .as_region
-    ldr x6, [x28, kyogre.ST_STMT_LEN]
-    cmp x6, STMT_MAX
-    b.ge .as_stmt_ovf
-    add x7, x6, 1
-    str x7, [x28, kyogre.ST_STMT_LEN]
-    ldr x8, [x28, kyogre.ST_STMTS]
-    mov x9, kyogre.SN_SIZE
-    madd x8, x6, x9, x8
-    str x0, [x8, kyogre.SN_KIND]
-    str x1, [x8, kyogre.SN_FILE]
-    str x2, [x8, kyogre.SN_LINE]
-    str x3, [x8, kyogre.SN_MOD]
-    str x4, [x8, kyogre.SN_SCOPE]
-    str x5, [x8, kyogre.SN_BITS]
-    str x10, [x8, kyogre.SN_SRC_REG]
-    ldr x9, [x28, kyogre.ST_ACT_FRAME]
-    str x9, [x8, kyogre.SN_FRAME_ID]
-    str xzr, [x8, kyogre.SN_SUGAR]
-    ldr x9, [x28, kyogre.ST_CUR_EXP]
-    str x9, [x8, kyogre.SN_EXP_ID]
-    mov x0, x8
-    mov x1, x6
-    ret
-.as_stmt_ovf:
-    adr x0, s_lim_stmt_max
-    b fatal_limit
-.as_region:
-    stp x29, x30, [sp, -80]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    str x25, [sp, 64]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    mov x22, x3
-    mov x23, x4
-    mov x24, x5
-    mov x0, x10
-    bl reg_ptr
-    mov x25, x0                 // Region*
-    ldr x6, [x25, kyogre.RG_STMT_LEN]
-    ldr x7, [x25, kyogre.RG_STMT_CAP]
-    cmp x6, x7
-    b.lt .asr_have
-    lsl x8, x7, 1
-    mov x9, 64
-    cmp x7, 0
-    csel x8, x9, x8, eq         // new_cap
-    mov x9, kyogre.SN_SIZE
-    mul x0, x8, x9
-    str x8, [sp, -16]!
-    bl sys.alloc
-    ldr x8, [sp], 16
-    mov x11, x0                 // new_buf
-    ldr x1, [x25, kyogre.RG_STMTS]
-    ldr x2, [x25, kyogre.RG_STMT_LEN]
-    mov x9, kyogre.SN_SIZE
-    mul x2, x2, x9
-    cbz x2, .asr_nocopy
-    mov x3, x11
-.asr_cpy:
-    ldr x4, [x1], 8
-    str x4, [x3], 8
-    sub x2, x2, 8
-    cbnz x2, .asr_cpy
-.asr_nocopy:
-    str x11, [x25, kyogre.RG_STMTS]
-    str x8,  [x25, kyogre.RG_STMT_CAP]
-.asr_have:
-    ldr x6, [x25, kyogre.RG_STMT_LEN]
-    add x7, x6, 1
-    str x7, [x25, kyogre.RG_STMT_LEN]
-    ldr x8, [x25, kyogre.RG_STMTS]
-    mov x9, kyogre.SN_SIZE
-    madd x8, x6, x9, x8
-    str x19, [x8, kyogre.SN_KIND]
-    str x20, [x8, kyogre.SN_FILE]
-    str x21, [x8, kyogre.SN_LINE]
-    str x22, [x8, kyogre.SN_MOD]
-    str x23, [x8, kyogre.SN_SCOPE]
-    str x24, [x8, kyogre.SN_BITS]
-    ldr x9, [x28, kyogre.ST_ACT_REG]
-    str x9, [x8, kyogre.SN_SRC_REG]
-    ldr x9, [x28, kyogre.ST_ACT_FRAME]
-    str x9, [x8, kyogre.SN_FRAME_ID]
-    str xzr, [x8, kyogre.SN_SUGAR]
-    ldr x9, [x28, kyogre.ST_CUR_EXP]
-    str x9, [x8, kyogre.SN_EXP_ID]
-    mov x0, x8
-    mov x1, x6
-    ldr x25, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
-    ret
-
-// ---- Scoped Extension Core Hooks ----
-// create_priv_label(x0=mod, x1=file, x2=line) -> x0=sym_idx
-create_priv_label:
-    mov x5, x2
-    mov x4, x1
-    mov x2, x0
-    mov x0, kyogre.SYM_PRIVATE_LABEL
-    adr x1, .priv_empty
-    mov x3, -1
-    b add_sym
-.priv_empty: byte 0
-
-align 4
-// place_priv_label(x0=sym_idx, x1=mod, x2=scope, x3=bits, x4=file, x5=line)
-place_priv_label:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_LABEL
-    mov x7, x1
-    mov x1, x4                  // file
-    mov x4, x2                  // scope
-    mov x2, x5                  // line
-    mov x5, x3                  // bits
-    mov x3, x7                  // mod
-    bl add_stmt
-    str x19, [x0, kyogre.SN_ARG1]
-    mov x1, 1
-    str x1, [x0, kyogre.SN_SUGAR]
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// emit_insn_stmt(x0=insn_ptr, x1=mod, x2=scope, x3=bits, x4=file, x5=line)
-emit_insn_stmt:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_INSN
-    mov x7, x1
-    mov x1, x4                  // file
-    mov x4, x2                  // scope
-    mov x2, x5                  // line
-    mov x5, x3                  // bits
-    mov x3, x7                  // mod
-    bl add_stmt
-    str x19, [x0, kyogre.SN_ARG1]
-    mov x1, 1
-    str x1, [x0, kyogre.SN_SUGAR]
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// define_user_label(x0=is_local, x1=name, x2=mod, x3=scope_ptr, x4=bits, x5=file, x6=line)
-define_user_label:
-    stp x29, x30, [sp, -80]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    str x25, [sp, 64]
-    mov x19, x0                 // is_local
-    mov x20, x1                 // name
-    mov x21, x2                 // mod
-    mov x22, x3                 // scope_ptr
-    mov x23, x4                 // bits
-    mov x24, x5                 // file
-    mov x25, x6                 // line
-
-    cbnz x19, .dl_local
-    mov x0, x20
-    bl is_reserved
-    cbnz x0, .dl_res
-    mov x0, x21
-    mov x1, x20
-    bl find_ordinary_sym
-    cmp x0, 0
-    b.ge .dl_dup
-    mov x0, kyogre.SYM_LABEL
-    mov x1, x20
-    mov x2, x21
-    mov x3, -1
-    mov x4, x24
-    mov x5, x25
-    bl add_sym
-    str x0, [x22]               // *scope_ptr = sid
-    mov x19, x0
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_LABEL
-    mov x1, x24
-    mov x2, x25
-    mov x3, x21
-    mov x4, x19
-    mov x5, x23
-    bl add_stmt
-    str x19, [x0, kyogre.SN_ARG1]
-    b .dl_ret
-
-.dl_local:
-    ldr x9, [x22]
-    cmp x9, 0
-    b.lt .dl_early
-    mov x0, x9
-    mov x1, x20
-    bl find_local_sym
-    cmp x0, 0
-    b.ge .dl_dup
-    mov x0, kyogre.SYM_LOCAL_LABEL
-    mov x1, x20
-    mov x2, x21
-    ldr x3, [x22]
-    mov x4, x24
-    mov x5, x25
-    bl add_sym
-    mov x19, x0
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_LABEL
-    mov x1, x24
-    mov x2, x25
-    mov x3, x21
-    ldr x4, [x22]
-    mov x5, x23
-    bl add_stmt
-    str x19, [x0, kyogre.SN_ARG1]
-    b .dl_ret
-
-.dl_res:
-    mov x0, x24
-    mov x1, x25
-    adr x2, .dl_m_res
-    bl sys.diag_err
-    b .dl_ret
-.dl_dup:
-    mov x0, x24
-    mov x1, x25
-    adr x2, .dl_m_dup
-    bl sys.diag_err
-    b .dl_ret
-.dl_early:
-    mov x0, x24
-    mov x1, x25
-    adr x2, .dl_m_early
-    bl sys.diag_err
-.dl_ret:
-    ldr x25, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
-    ret
-.dl_m_res:   byte "reserved register or directive name cannot be defined", 0
-.dl_m_dup:   byte "duplicate label or constant definition", 0
-.dl_m_early: byte "local label before first ordinary label", 0
-
-align 4
-
-// reset_const_caches()
-reset_const_caches:
-    ldr x0, [x28, kyogre.ST_SYMS]
-    ldr x1, [x28, kyogre.ST_SYM_LEN]
-    mov x2, 0
-    mov x3, kyogre.SM_SIZE
-.loop:
-    cmp x2, x1
-    b.ge .done
-    madd x4, x2, x3, x0
-    ldr x5, [x4, kyogre.SM_KIND]
-    cmp x5, kyogre.SYM_CONST
-    b.ne .nx
-    str xzr, [x4, kyogre.SM_EVAL_ST]
-.nx:
-    add x2, x2, 1
-    b .loop
-.done:
-    ret
-
-// eval_layout_int(x0=Expr*, x1=mod_idx, x2=scope_idx) -> x0=lo, x1=hi, x2=ok(1/0)
-eval_layout_int:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    str x1, [x28, kyogre.ST_CUR_MOD]
-    str x2, [x28, kyogre.ST_CUR_SCOPE]
-    mov x3, 1
-    str x3, [x28, kyogre.ST_LAYOUT_ONLY]
-    str xzr, [x28, kyogre.ST_ALLOW_UNRES]
-    ldr x3, [x28, kyogre.ST_PARSE_ORD]
-    str x3, [x28, kyogre.ST_MAX_ORD]
-    bl reset_const_caches
-    mov x0, x19
-    bl expr.eval
-    str xzr, [x28, kyogre.ST_LAYOUT_ONLY]
-    cbz x3, .fail
-    tst x2, kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
-    b.ne .bad
-    mov x2, 1
-    b .ret
-.bad:
-    ldr x0, [x19, kyogre.EX_FILE]
-    ldr x1, [x19, kyogre.EX_LINE]
-    adr x2, .m_lay_int
-    bl sys.diag_err
-.fail:
-    mov x0, 0
-    mov x1, 0
-    mov x2, 0
-.ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-.m_lay_int: byte "layout directive requires a label-independent integer", 0
-
-align 4
-// ---- Skip / Expect EOL ----
-skip_eol:
-    // x0=toks, x1=ntoks, x2=pos_ptr
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, x1
-.loop:
-    ldr x3, [x2]
-    cmp x3, x20
-    b.ge .done
-    mov x0, x19
-    mov x1, x3
-    str x2, [sp, -16]!
-    bl lexer.tok_ptr
-    ldr x2, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EOF
-    b.eq .done
-    ldr x3, [x2]
-    add x3, x3, 1
-    str x3, [x2]
-    cmp x4, kyogre.TOK_NEWLINE
-    b.eq .done
-    b .loop
-.done:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-expect_eol:
-    // x0=toks, x1=ntoks, x2=pos_ptr, x3=file
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    mov x22, x3
-    ldr x4, [x21]
-    cmp x4, x20
-    b.ge .done
-    mov x0, x19
-    mov x1, x4
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_EOF
-    b.eq .done
-    cmp x5, kyogre.TOK_NEWLINE
-    b.ne .err
-    ldr x4, [x21]
-    add x4, x4, 1
-    str x4, [x21]
-    b .done
-.err:
-    ldr x1, [x0, kyogre.TK_LINE]
-    mov x0, x22
-    adr x2, .m_eol
-    bl sys.diag_err
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    bl skip_eol
-.done:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-.m_eol: byte "unexpected trailing tokens at end of statement", 0
-
-align 4
-// ---- File Include & Recursive Parser ----
-// parse_include(x0=path, x1=inc_file, x2=inc_line, x3=inherited_bits, x4=is_root) -> x0=ok(1/0)
-// parse_include(x0=path, x1=inc_file, x2=inc_line, x3=inherited_bits, x4=is_root)
-parse_include:
-    mov x5, 0                   // alias = 0
-    mov x6, 0                   // is_once = 0
-    mov x7, 0                   // is_import = 0
-// parse_include_ex(x0=path, x1=inc_file, x2=inc_line, x3=inherited_bits, x4=is_root, x5=alias_or_0, x6=is_once, x7=is_import)
-parse_include_ex:
-    stp x29, x30, [sp, -128]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    stp x5, x6, [sp, 96]        // [sp,96]=alias, [sp,104]=is_once
-    str x7, [sp, 112]           // [sp,112]=is_import
-    ldr x8, [x28, kyogre.ST_CUR_MOD]
-    str x8, [sp, 88]            // [sp,88]=caller_mid
-
-    mov x19, x0                 // path
-    mov x20, x1                 // inc_file
-    mov x21, x2                 // inc_line
-    mov x22, x3                 // inherited_bits
-    mov x23, x4                 // is_root
-
-    mov x0, x19
-    bl sys.path_normalize
-    mov x24, x0                 // norm_path
-
-    ldr x25, [sp, 96]           // alias_or_0
-    ldr x0, [x28, kyogre.ST_INC_LOGICAL]
-    str xzr, [x28, kyogre.ST_INC_LOGICAL]
-    cbnz x25, .have_mname
-    cbnz x0, .mname_from_log
-    mov x0, x19
-.mname_from_log:
-    bl sys.path_module_name
-    mov x25, x0                 // bind_name
-.have_mname:
-
-    // Validate module alias / name
-    mov x0, x25
-    bl sys.is_valid_ident
-    cbz x0, .bad_modname
-    mov x0, x25
-    bl is_reserved
-    cbnz x0, .bad_modname
-
-    // Check caller-local alias collision (same alias bound to a distinct file in this file)
-    cbnz x23, .chk_mods_start
-    ldr x0, [sp, 88]            // caller_mid
-    mov x1, x25                 // bind_name
-    bl find_mod_alias
-    cmp x0, 0
-    b.lt .chk_mods_start
-    bl mod_ptr
-    ldr x1, [x0, kyogre.MOD_NORM]
-    mov x0, x24                 // norm_path
-    bl sys.streq
-    cbz x0, .dup_modname
-
-.chk_mods_start:
-    // Check duplicates and cycles by canonical normalized path
-    mov x26, 0
-    ldr x27, [x28, kyogre.ST_MOD_LEN]
-.chk_mod:
-    cmp x26, x27
-    b.ge .mod_ok
-    mov x0, x26
-    bl mod_ptr
-    mov x9, x0
-    ldr x1, [x9, kyogre.MOD_NORM]
-    mov x0, x24
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .same_path
-    add x26, x26, 1
-    b .chk_mod
-
-.same_path:
-    ldr x1, [x9, kyogre.MOD_IN_STACK]
-    cbnz x1, .err_cycle
-    ldr x2, [sp, 104]           // is_once
-    ldr x3, [sp, 112]           // is_import
-    orr x2, x2, x3
-    cbz x2, .err_dup_inc
-    cbnz x3, .same_bind
-    // Re-included via include once: promote to include-unit visibility
-    ldr x1, [x9, kyogre.MOD_FLAGS]
-    orr x1, x1, kyogre.MODF_UNIT
-    str x1, [x9, kyogre.MOD_FLAGS]
-.same_bind:
-    cbnz x23, .once_ok
-    ldr x0, [sp, 88]            // caller_mid
-    mov x1, x25                 // bind_name
-    mov x2, x26                 // existing target_mid
-    bl bind_mod_alias
-    cbz x0, .dup_modname
-.once_ok:
-    mov x0, 1
-    b .ret
-.err_dup_inc:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_dup_inc
-    bl sys.diag_err
-    mov x0, 0
-    b .ret
-.err_cycle:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_inc_cyc
-    bl sys.diag_err
-    mov x0, 0
-    b .ret
-.dup_modname:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_dup_mod
-    bl sys.diag_err
-    mov x0, 0
-    b .ret
-.bad_modname:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_bad_mod
-    bl sys.diag_err
-    mov x0, 0
-    b .ret
-
-.mod_ok:
-    mov x0, x19
-    bl sys.read_file
-    cbz x0, .err_read
-    mov x26, x0                 // src
-    mov x27, x1                 // src_len
-
-    // Register module
-    ldr x5, [x28, kyogre.ST_MOD_LEN]
-    cmp x5, MOD_MAX
-    b.lt .mod_cap_ok
-    adr x0, s_lim_mod_max
-    b fatal_limit
-.mod_cap_ok:
-    // Allocate deterministic unique canonical display name for --map/--list/--kdbg
-    mov x0, x25                 // bind_name
-    mov x1, x19                 // path
-    bl alloc_unique_mod_name
-    mov x9, x0                  // canon_name
-    ldr x5, [x28, kyogre.ST_MOD_LEN]
-    add x6, x5, 1
-    str x6, [x28, kyogre.ST_MOD_LEN]
-    mov x0, x5
-    bl mod_ptr
-    str x19, [x0, kyogre.MOD_PATH]
-    str x24, [x0, kyogre.MOD_NORM]
-    str x9,  [x0, kyogre.MOD_NAME]
-    str x26, [x0, kyogre.MOD_SRC]
-    mov x6, 1
-    str x6,  [x0, kyogre.MOD_IN_STACK]
-    str xzr, [x0, kyogre.MOD_ALIASES]
-    ldr x7,  [sp, 112]          // is_import
-    mov x6, 0
-    cbnz x23, .mod_set_unit
-    cbnz x7, .mod_store_fl
-.mod_set_unit:
-    mov x6, kyogre.MODF_UNIT
-.mod_store_fl:
-    str x6,  [x0, kyogre.MOD_FLAGS]
-    mov x24, x5                 // mid
-
-    // Bind alias in caller's lexical scope
-    cbnz x23, .mod_lex
-    ldr x0, [sp, 88]            // caller_mid
-    mov x1, x25                 // bind_name
-    mov x2, x24                 // new mid
-    bl bind_mod_alias
-
-.mod_lex:
-    // Lex source
-    ldr x25, [x28, kyogre.ST_ERR_COUNT]
-    mov x0, x19
-    mov x1, x26
-    mov x2, x27
-    bl lexer.lex_source
-    // x0 = toks, x1 = ntoks
-    ldr x6, [x28, kyogre.ST_ERR_COUNT]
-    cmp x6, x25
-    b.ne .pop_fail
-
-    // Parse tokens
-    ldr x5, [sp, 112]           // is_import
-    ldr x6, [x28, kyogre.ST_ACT_REG]
-    str x6, [sp, 120]
-    cbz x5, .pft_keep_reg
-    mov x6, -1
-    str x6, [x28, kyogre.ST_ACT_REG]
-.pft_keep_reg:
-    stp x0, x1, [sp, -32]!
-    mov x0, debug_info.EXP_INCLUDE
-    mov x1, x20                 // inc_file
-    mov x2, x21                 // inc_line
-    mov x3, x19                 // included path
-    mov x4, x24                 // mid
-    cbnz x23, .pft_root_noexp
-    bl debug_info.push_exp
-    b .pft_exp_sv
-.pft_root_noexp:
-    ldr x0, [x28, kyogre.ST_CUR_EXP]
-.pft_exp_sv:
-    str x0, [sp, 16]
-    str x24, [x28, kyogre.ST_CUR_MOD]
-    ldp x2, x3, [sp]            // toks, ntoks
-    mov x0, x24                 // mid
-    mov x1, x22                 // inherited_bits
-    mov x4, x23                 // is_root
-    bl parse_file_tokens
-    ldr x0, [sp, 16]
-    add sp, sp, 32
-    bl debug_info.pop_exp
-    ldr x6, [sp, 120]
-    str x6, [x28, kyogre.ST_ACT_REG]
-    ldr x6, [sp, 88]
-    str x6, [x28, kyogre.ST_CUR_MOD]
-
-    mov x0, x24
-    bl mod_ptr
-    str xzr, [x0, kyogre.MOD_IN_STACK]
-
-    ldr x6, [x28, kyogre.ST_ERR_COUNT]
-    cmp x6, x25
-    cset x0, eq
-    b .ret
-
-.pop_fail:
-    mov x0, x24
-    bl mod_ptr
-    str xzr, [x0, kyogre.MOD_IN_STACK]
-    mov x0, 0
-    b .ret
-
-.err_read:
-    mov x0, x20
-    mov x1, x21
-    adr x2, .m_read
-    bl sys.diag_err
-    mov x0, 0
-.ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 128
-    ret
-
-.m_dup_inc: byte "duplicate placement of included file", 0
-.m_inc_cyc: byte "include cycle detected", 0
-.m_dup_mod: byte "duplicate module alias in current file", 0
-.m_bad_mod: byte "invalid or reserved module name", 0
-.m_read:    byte "cannot read source file", 0
-
-align 4
 struct CondFrame
     p_act:    u64
     taken:    u64
@@ -1970,7 +83,6 @@ struct CondFrame
     line:     u64
 end
 assert CondFrame.SIZE == 40
-
 CF_PACT  = CondFrame.p_act
 CF_TAKEN = CondFrame.taken
 CF_CACT  = CondFrame.c_act
@@ -1978,3344 +90,6226 @@ CF_ELSE  = CondFrame.has_else
 CF_LINE  = CondFrame.line
 CF_SIZE  = CondFrame.SIZE
 
-// parse_file_tokens(x0=mid, x1=cur_bits, x2=toks, x3=ntoks, x4=is_root, x5=is_import)
+struct PftCtx
+    mid:           u64
+    cur_bits:      u64
+    toks:          u64
+    ntoks:         u64
+    cur_scope:     u64
+    pos:           u64
+    file_path:     u64
+    is_root:       u64
+    conds_ptr:     u64
+    cond_len:      u64
+    skip_depth:    u64
+    is_import:     u64
+    cur_region:    u64
+    reg_cdepth:    u64
+    reg_line:      u64
+    cur_frame:     u64
+    prev_nl_lbl:   u64
+    stmt_prev_lbl: u64
+    kw_tok:        u64
+    kw_text:       u64
+end
+assert PftCtx.SIZE == 160
+PC_MID        = PftCtx.mid
+PC_BITS       = PftCtx.cur_bits
+PC_TOKS       = PftCtx.toks
+PC_NTOKS      = PftCtx.ntoks
+PC_SCOPE      = PftCtx.cur_scope
+PC_POS        = PftCtx.pos
+PC_FILE       = PftCtx.file_path
+PC_IS_ROOT    = PftCtx.is_root
+PC_CONDS      = PftCtx.conds_ptr
+PC_COND_LEN   = PftCtx.cond_len
+PC_SKIP_D     = PftCtx.skip_depth
+PC_IS_IMP     = PftCtx.is_import
+PC_CUR_REG    = PftCtx.cur_region
+PC_REG_CDEPTH = PftCtx.reg_cdepth
+PC_REG_LINE   = PftCtx.reg_line
+PC_CUR_FRAME  = PftCtx.cur_frame
+PC_PREV_LBL   = PftCtx.prev_nl_lbl
+PC_STMT_LBL   = PftCtx.stmt_prev_lbl
+PC_KW_TOK     = PftCtx.kw_tok
+PC_KW_TEXT    = PftCtx.kw_text
+PC_SIZE       = PftCtx.SIZE
+
+// ============================================================================
+// Portable Contracts (self-contained routines; full set proven in test_wp11_contracts.sh)
+// Deferred in src/core.asm until WP12/WP13/WP16/WP19/WP20:
+//   is_reserved, alloc_unique_mod_name, define_user_label (x86_enc.is_reg)
+//   resolve_sym, try_eval_region_param, eval_layout_int, layout_address_regions (frames.lookup_const)
+//   parse_include, parse_include_ex, parse_file_tokens, and pft_* calling uncontracted callees
+// ============================================================================
+
+contract mod_ptr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract sym_ptr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract stmt_ptr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract reg_ptr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cur_stmt_count
+    inputs    state
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cur_stmt_ptr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract mark_org_blocked
+    inputs    state
+    clobbers  abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract emit_obj_reloc
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract symbol_needs_reloc
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract is_directive
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract find_mod_alias
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract bind_mod_alias
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract find_mod_by_canon_name
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract fmt_mod_disambig
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 224
+    stack_net 0
+end
+
+contract find_mod_in_scope
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract find_mod_by_name
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract find_ordinary_sym
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract find_local_sym
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract resolve_alias_sym
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract reset_const_caches
+    inputs    state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract skip_eol
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, flags
+    stack_max 64
+    stack_net 0
+end
+
+if_arch aarch64
+    contract fatal_limit
+        inputs    abi.arg0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, abi.lr, x8, flags
+        noreturn
+    end
+    contract add_sym
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x8, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract add_stmt_region
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 224
+        stack_net 0
+    end
+    contract add_stmt
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 240
+        stack_net 0
+    end
+    contract create_priv_label
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x8, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract place_priv_label
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 272
+        stack_net 0
+    end
+    contract emit_insn_stmt
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 272
+        stack_net 0
+    end
+    contract expect_eol
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x8, flags
+        stack_max 256
+        stack_net 0
+    end
+    contract parse_data_stmt
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract parse_float_data_stmt
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_incbin
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_assert
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+elseif_arch x86
+    contract fatal_limit
+        inputs    abi.arg0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
+        noreturn
+    end
+    contract add_sym
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract add_stmt_region
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 224
+        stack_net 0
+    end
+    contract add_stmt
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 240
+        stack_net 0
+    end
+    contract create_priv_label
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract place_priv_label
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 272
+        stack_net 0
+    end
+    contract emit_insn_stmt
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 272
+        stack_net 0
+    end
+    contract expect_eol
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+        stack_max 256
+        stack_net 0
+    end
+    contract parse_data_stmt
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract parse_float_data_stmt
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_incbin
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_assert
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+end
+
+// ============================================================================
+// Fatal Limit & Array Pointer Helpers
+// ============================================================================
+
+align 4
+// fatal_limit(msg) — abort with diagnostic on fixed-table overflow
+fatal_limit:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        frame save abi.lr, align 16
+            a1 = a0
+            a0 = 2
+            invoke sys.write_cstr
+        end
+        a0 = 2
+        tail_invoke sys.exit
+    end
+
+s_lim_mod_max:  byte "fatal: module table capacity exceeded\n", 0
+s_lim_sym_max:  byte "fatal: symbol table capacity exceeded\n", 0
+s_lim_stmt_max: byte "fatal: statement table capacity exceeded\n", 0
+s_lim_reg_max:  byte "fatal: region table capacity exceeded\n", 0
+
+align 4
+mod_ptr:
+    do portable
+        let idx @ abi.arg0, res @ abi.ret0
+        let base @ abi.arg1, stride @ abi.arg2
+        base = mem64[state + kyogre.ST_MODS]
+        stride = kyogre.MOD_SIZE
+        res := idx
+        res *= stride
+        res += base
+        ret
+    end
+
+sym_ptr:
+    do portable
+        let idx @ abi.arg0, res @ abi.ret0
+        let base @ abi.arg1, stride @ abi.arg2
+        base = mem64[state + kyogre.ST_SYMS]
+        stride = kyogre.SM_SIZE
+        res := idx
+        res *= stride
+        res += base
+        ret
+    end
+
+stmt_ptr:
+    do portable
+        let idx @ abi.arg0, res @ abi.ret0
+        let base @ abi.arg1, stride @ abi.arg2
+        base = mem64[state + kyogre.ST_STMTS]
+        stride = kyogre.SN_SIZE
+        res := idx
+        res *= stride
+        res += base
+        ret
+    end
+
+reg_ptr:
+    do portable
+        let idx @ abi.arg0, res @ abi.ret0
+        let base @ abi.arg1, stride @ abi.arg2
+        base = mem64[state + kyogre.ST_REGIONS]
+        stride = kyogre.RG_SIZE
+        res := idx
+        res *= stride
+        res += base
+        ret
+    end
+
+cur_stmt_count:
+    do portable
+        let res @ abi.ret0, act @ abi.arg1, base @ abi.arg2, stride @ abi.arg3
+        act = mem64[state + kyogre.ST_ACT_REG]
+        if act <s 0 then
+            res = mem64[state + kyogre.ST_STMT_LEN]
+            ret
+        end
+        base = mem64[state + kyogre.ST_REGIONS]
+        stride = kyogre.RG_SIZE
+        res = act
+        res *= stride
+        res += base
+        res = mem64[res + kyogre.RG_STMT_LEN]
+        ret
+    end
+
+// cur_stmt_ptr(idx) -> Stmt* in active region or main ST_STMTS
+cur_stmt_ptr:
+    do portable
+        let idx @ abi.arg0, res @ abi.ret0
+        let act @ abi.arg1, base @ abi.arg2, stride @ abi.arg3
+        act = mem64[state + kyogre.ST_ACT_REG]
+        if act <s 0 then
+            tail_invoke stmt_ptr
+        end
+        base = mem64[state + kyogre.ST_REGIONS]
+        stride = kyogre.RG_SIZE
+        act *= stride
+        act += base
+        base = mem64[act + kyogre.RG_STMTS]
+        stride = kyogre.SN_SIZE
+        res := idx
+        res *= stride
+        res += base
+        ret
+    end
+
+mark_org_blocked:
+    do portable
+        let act @ abi.t0
+        act = mem64[state + kyogre.ST_ACT_REG]
+        if act <s 0 then
+            act = 1
+            mem64[state + kyogre.ST_ORG_BLOCKED] = act
+        end
+        ret
+    end
+
+// emit_obj_reloc(offset, r_type, sym_idx, addend)
+emit_obj_reloc:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_off @ abi.s0, s_type @ abi.s1, s_sym @ abi.s2, s_add @ abi.s3, s_reg @ abi.s4
+        t0 = mem64[state + kyogre.ST_OUT_FMT]
+        if t0 ~= kyogre.FMT_ELF64_OBJ then
+            ret
+        end
+        t1 = mem64[state + kyogre.ST_EMIT_REG]
+        if t1 <s 0 then
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_off = a0
+            s_type = a1
+            s_sym = a2
+            s_add = a3
+            a0 = t1
+            invoke reg_ptr
+            s_reg = r0
+            t0 = mem64[s_reg + kyogre.RG_RELOCS]
+            if t0 == 0 then
+                movi @a0, 16384 * kyogre.OR_SIZE
+                invoke sys.alloc
+                t0 = r0
+                mem64[s_reg + kyogre.RG_RELOCS] = t0
+            end
+            t1 = mem64[s_reg + kyogre.RG_RELOC_LEN]
+            a0 = t1
+            a0 += 1
+            mem64[s_reg + kyogre.RG_RELOC_LEN] = a0
+            a1 = kyogre.OR_SIZE
+            t1 *= a1
+            t0 += t1
+            mem64[t0 + kyogre.OR_OFFSET] = s_off
+            mem64[t0 + kyogre.OR_TYPE] = s_type
+            mem64[t0 + kyogre.OR_SYM] = s_sym
+            mem64[t0 + kyogre.OR_ADDEND] = s_add
+        end
+        ret
+    end
+
+// symbol_needs_reloc(sym_idx, is_pc_rel) -> 1/0
+symbol_needs_reloc:
+    do portable
+        let sid @ abi.arg0, is_pc @ abi.arg1, res @ abi.ret0
+        let tmp @ abi.arg2, sym @ abi.arg3, v @ abi.arg4
+        tmp = mem64[state + kyogre.ST_OUT_FMT]
+        if tmp ~= kyogre.FMT_ELF64_OBJ then
+            res = 0
+            ret
+        end
+        if sid <s 0 then
+            res = 0
+            ret
+        end
+        tmp = mem64[state + kyogre.ST_SYM_LEN]
+        if sid >=s tmp then
+            res = 0
+            ret
+        end
+        sym = mem64[state + kyogre.ST_SYMS]
+        tmp = kyogre.SM_SIZE
+        tmp *= sid
+        sym += tmp
+        v = mem64[sym + kyogre.SM_KIND]
+        if v == kyogre.SYM_EXTERN then
+            res = 1
+            ret
+        end
+        if is_pc == 0 then
+            res = 1
+            ret
+        end
+        v = mem64[sym + kyogre.SM_REG_IDX]
+        tmp = mem64[state + kyogre.ST_EMIT_REG]
+        if v ~= tmp then
+            res = 1
+            ret
+        end
+        v = mem64[sym + kyogre.SM_OBJ_META]
+        tmp = v
+        tmp &= 1
+        if tmp == 0 then
+            res = 0
+            ret
+        end
+        v &= 8
+        if v ~= 0 then
+            res = 0
+            ret
+        end
+        res = 1
+        ret
+    end
+
+// ============================================================================
+// Reserved Name Checks
+// ============================================================================
+
+// is_directive(name) -> 1/0
+is_directive:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_name @ abi.s0, s_tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_name = a0
+            addr.near @s_tbl, _core_dir_tbl
+            a1 = mem64[s_tbl]
+            while a1 ~= 0 do
+                a0 = s_name
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    r0 = 1
+                    goto .id_ret
+                end
+                s_tbl += 8
+                a1 = mem64[s_tbl]
+            end
+            r0 = 0
+        .id_ret:
+        end
+        ret
+    end
+
+_d_bits:     byte "bits", 0
+_d_org:      byte "org", 0
+_d_byte:     byte "byte", 0
+_d_cstr:     byte "cstr", 0
+_d_word:     byte "word", 0
+_d_dword:    byte "dword", 0
+_d_qword:    byte "qword", 0
+_d_f32:      byte "f32", 0
+_d_f64:      byte "f64", 0
+_d_fill:     byte "fill", 0
+_d_align:    byte "align", 0
+_d_padto:    byte "padto", 0
+_d_reserve:  byte "reserve", 0
+_d_include:  byte "include", 0
+_d_import:   byte "import", 0
+_d_region:   byte "region", 0
+_d_emit:     byte "emit", 0
+_d_struct:   byte "struct", 0
+_d_enum:     byte "enum", 0
+_d_assert:   byte "assert", 0
+_d_contract: byte "contract", 0
+_d_frame:    byte "frame", 0
+_d_shader:   byte "shader", 0
+_d_if_arch:  byte "if_arch", 0
+_d_eif_arch: byte "elseif_arch", 0
+_d_if_abi:   byte "if_abi", 0
+_d_eif_abi:  byte "elseif_abi", 0
+_d_if_gpu:   byte "if_gpu", 0
+_d_eif_gpu:  byte "elseif_gpu", 0
+_d_if_const: byte "if_const", 0
+_d_eif_const: byte "elseif_const", 0
+_d_export:   byte "export", 0
+_d_extern:   byte "extern", 0
+_d_alias:    byte "alias", 0
+_d_dll_imp:  byte "dll_import", 0
+_d_pin:      byte "pin", 0
+align 8
+_core_dir_tbl:
+    qword _d_bits, _d_org, _d_byte, _d_cstr, _d_word, _d_dword
+    qword _d_qword, _d_f32, _d_f64, _d_fill, _d_align, _d_padto, _d_reserve, _d_include
+    qword _d_import, _d_region, _d_emit
+    qword _d_struct, _d_enum, _d_assert, _d_contract, _d_frame, _d_shader
+    qword _d_if_arch, _d_eif_arch, _d_if_abi, _d_eif_abi, _d_if_gpu, _d_eif_gpu, _d_if_const, _d_eif_const
+    qword _d_export, _d_extern, _d_alias, _d_dll_imp, _d_pin, 0
+
+align 4
+// is_reserved(name) -> 1/0
+is_reserved:
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0, t0 @ abi.t0
+        let s_name @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_name = a0
+            invoke is_directive
+            if r0 == 0 then
+                a0 = s_name
+                t0 = mem64[state + kyogre.ST_ARCH]
+                if t0 == kyogre.ARCH_AARCH64 then
+                    invoke a64_enc.is_reg
+                else
+                    invoke x86_enc.is_reg
+                end
+            end
+        end
+        ret
+    end
+
+// ============================================================================
+// Module & Symbol Lookup Helpers
+// ============================================================================
+
+// find_mod_alias(mod_idx, name) -> target_mid or -1
+find_mod_alias:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let s_name @ abi.s0, s_cur @ abi.s1
+        if a0 <s 0 then
+            r0 = -1
+            ret
+        end
+        a2 = mem64[state + kyogre.ST_MOD_LEN]
+        if a0 >=s a2 then
+            r0 = -1
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            s_name = a1
+            invoke mod_ptr
+            s_cur = mem64[r0 + kyogre.MOD_ALIASES]
+            while s_cur ~= 0 do
+                a0 = mem64[s_cur + kyogre.MA_NAME]
+                a1 = s_name
+                invoke sys.streq
+                if r0 ~= 0 then
+                    r0 = mem64[s_cur + kyogre.MA_TARGET]
+                    goto .fma_ret
+                end
+                s_cur = mem64[s_cur + kyogre.MA_NEXT]
+            end
+            r0 = -1
+        .fma_ret:
+        end
+        ret
+    end
+
+// bind_mod_alias(caller_mid, name, target_mid) -> 1(ok) or 0(conflict)
+bind_mod_alias:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, t0 @ abi.t0
+        let s_cid @ abi.s0, s_name @ abi.s1, s_tid @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_cid = a0
+            s_name = a1
+            s_tid = a2
+            invoke find_mod_alias
+            if r0 >=s 0 then
+                if r0 == s_tid then
+                    r0 = 1
+                else
+                    r0 = 0
+                end
+                goto .bma_ret
+            end
+            a0 = kyogre.MA_SIZE
+            invoke sys.alloc
+            mem64[r0 + kyogre.MA_NAME] = s_name
+            mem64[r0 + kyogre.MA_TARGET] = s_tid
+            s_tid = r0
+            a0 = s_cid
+            invoke mod_ptr
+            t0 = mem64[r0 + kyogre.MOD_ALIASES]
+            mem64[s_tid + kyogre.MA_NEXT] = t0
+            mem64[r0 + kyogre.MOD_ALIASES] = s_tid
+            r0 = 1
+        .bma_ret:
+        end
+        ret
+    end
+
+// find_mod_by_canon_name(name) -> idx or -1
+find_mod_by_canon_name:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_name @ abi.s0, s_i @ abi.s1, s_len @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_name = a0
+            s_i = 0
+            s_len = mem64[state + kyogre.ST_MOD_LEN]
+            while s_i <s s_len do
+                a0 = s_i
+                invoke mod_ptr
+                a1 = mem64[r0 + kyogre.MOD_NAME]
+                a0 = s_name
+                invoke sys.streq
+                if r0 ~= 0 then
+                    r0 = s_i
+                    goto .fmcn_ret
+                end
+                s_i += 1
+            end
+            r0 = -1
+        .fmcn_ret:
+        end
+        ret
+    end
+
+// fmt_mod_disambig(base_cstr, num) -> arena_cstr ("<base>#<num>")
+fmt_mod_disambig:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let n @ abi.ret0, rem @ abi.ret1, ten @ abi.t0, q @ abi.t1
+        let s_base @ abi.s0, s_num @ abi.s1, s_pos @ abi.s2, s_dst @ abi.s3
+        assert_distinct n, rem
+        assert_distinct n, ten
+        assert_distinct n, q
+        assert_distinct rem, ten
+        assert_distinct rem, q
+        assert_distinct ten, q
+        assert_distinct rem, a4
+        assert_distinct rem, a5
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(dig_buf: u8[24]), align 16
+            s_base = a0
+            s_num = a1
+            invoke sys.strlen
+            s_pos = n
+            a0 = s_pos
+            a0 += 24
+            invoke sys.alloc
+            s_dst = n
+            a4 = 0
+            while a4 <s s_pos do
+                a3:32 = mem8[s_base + a4]
+                mem8[s_dst + a4] = a3:32
+                a4 += 1
+            end
+            a3 = '#'
+            mem8[s_dst + s_pos] = a3:32
+            s_pos += 1
+            addr_stack @a4, frame.dig_buf
+            a5 = 0
+            n = s_num
+            ten = 10
+            repeat
+                if_arch aarch64
+                    udiv @q, @n, @ten
+                    msub @rem, @q, @ten, @n
+                    mov @n, @q
+                elseif_arch x86
+                    xor @rem:32, @rem:32
+                    div @ten
+                end
+                rem:32 += '0'
+                mem8[a4 + a5] = rem:32
+                a5 += 1
+            until n == 0
+            repeat
+                a5 -= 1
+                a3:32 = mem8[a4 + a5]
+                mem8[s_dst + s_pos] = a3:32
+                s_pos += 1
+            until a5 == 0
+            a3 = 0
+            mem8[s_dst + s_pos] = a3:32
+            n = s_dst
+        end
+        ret
+    end
+
+// alloc_unique_mod_name(preferred_name, path) -> unique_canon_name
+alloc_unique_mod_name:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_pref @ abi.s0, s_path @ abi.s1, s_cand @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_pref = a0
+            s_path = a1
+            invoke find_mod_by_canon_name
+            if r0 <s 0 then
+                r0 = s_pref
+                goto .aumn_ret
+            end
+            a0 = s_path
+            invoke sys.path_module_name
+            s_cand = r0
+            a0 := r0
+            invoke sys.is_valid_ident
+            if r0 ~= 0 then
+                a0 = s_cand
+                invoke is_reserved
+                if r0 == 0 then
+                    a0 = s_cand
+                    invoke find_mod_by_canon_name
+                    if r0 <s 0 then
+                        r0 = s_cand
+                        goto .aumn_ret
+                    end
+                end
+            end
+            s_cand = 2
+            while s_cand >=s 2 do
+                a0 = s_pref
+                a1 = s_cand
+                invoke fmt_mod_disambig
+                s_path = r0
+                a0 := r0
+                invoke find_mod_by_canon_name
+                if r0 <s 0 then
+                    r0 = s_path
+                    goto .aumn_ret
+                end
+                s_cand += 1
+            end
+        .aumn_ret:
+        end
+        ret
+    end
+
+// find_mod_in_scope(cur_mod, name) -> idx or -1
+find_mod_in_scope:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_cmod @ abi.s0, s_name @ abi.s1, s_i @ abi.s2, s_len @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_cmod = a0
+            s_name = a1
+            if s_cmod <s 0 then
+                goto .fms_unit
+            end
+            s_len = mem64[state + kyogre.ST_MOD_LEN]
+            if s_cmod >=s s_len then
+                goto .fms_unit
+            end
+            // 1. Lexical alias table of cur_mod
+            a0 = s_cmod
+            a1 = s_name
+            invoke find_mod_alias
+            if r0 >=s 0 then
+                goto .fms_ret
+            end
+            // 2. Self-name of cur_mod
+            a0 = s_cmod
+            invoke mod_ptr
+            s_i = r0
+            a0 = mem64[s_i + kyogre.MOD_NAME]
+            a1 = s_name
+            invoke sys.streq
+            if r0 ~= 0 then
+                r0 = s_cmod
+                goto .fms_ret
+            end
+            // Imported modules resolve strictly lexically; include-unit modules also see unit bindings
+            a0 = mem64[s_i + kyogre.MOD_FLAGS]
+            a0 &= kyogre.MODF_UNIT
+            if a0 == 0 then
+                r0 = -1
+                goto .fms_ret
+            end
+        .fms_unit:
+            s_len = mem64[state + kyogre.ST_MOD_LEN]
+            if s_len == 0 then
+                r0 = -1
+                goto .fms_ret
+            end
+            // 3a. Root module (mod 0) lexical aliases
+            a0 = 0
+            a1 = s_name
+            invoke find_mod_alias
+            if r0 >=s 0 then
+                goto .fms_ret
+            end
+            // 3b. Canonical names of include-unit modules
+            s_i = 0
+            while s_i <s s_len do
+                a0 = s_i
+                invoke mod_ptr
+                a1 = mem64[r0 + kyogre.MOD_FLAGS]
+                a1 &= kyogre.MODF_UNIT
+                if a1 ~= 0 then
+                    a0 = mem64[r0 + kyogre.MOD_NAME]
+                    a1 = s_name
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        r0 = s_i
+                        goto .fms_ret
+                    end
+                end
+                s_i += 1
+            end
+            r0 = -1
+        .fms_ret:
+        end
+        ret
+    end
+
+// find_mod_by_name(name) -> idx or -1
+find_mod_by_name:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let s_name @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_name = a0
+            a0 = mem64[state + kyogre.ST_CUR_MOD]
+            a1 = s_name
+            invoke find_mod_in_scope
+            if r0 <s 0 then
+                a0 = s_name
+                invoke find_mod_by_canon_name
+            end
+        end
+        ret
+    end
+
+// find_ordinary_sym(mod_idx, name) -> sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
+find_ordinary_sym:
+    do portable
+        let mod @ abi.arg0, name @ abi.arg1, res @ abi.ret0
+        let hash @ abi.arg2, ht @ abi.arg3, syms @ abi.arg4, cur @ abi.arg5
+        let sid @ abi.t0, tmp @ abi.t1
+        assert_distinct mod, hash
+        assert_distinct name, hash
+        movi @hash, 0x811c9dc5
+        movi @ht, 0x01000193
+        hash:32 ~= mod:32
+        hash:32 *= ht:32
+        syms = name
+        sid:32 = mem8[syms]
+        while sid ~= 0 do
+            hash:32 ~= sid:32
+            hash:32 *= ht:32
+            syms += 1
+            sid:32 = mem8[syms]
+        end
+        hash:32 &= SYM_HT_MASK
+        ht = mem64[state + kyogre.ST_SYM_HT]
+        syms = mem64[state + kyogre.ST_SYMS]
+    .fos_probe:
+        sid:32 = mem32[ht + hash * 4]
+        if sid == 0 then
+            res = -1
+            ret
+        end
+        sid -= 1
+        cur = kyogre.SM_SIZE
+        cur *= sid
+        cur += syms
+        tmp = mem64[cur + kyogre.SM_MOD]
+        if tmp == mod then
+            cur = mem64[cur + kyogre.SM_NAME]
+            syms = name
+        .fos_eq:
+            ht:32 = mem8[cur]
+            tmp:32 = mem8[syms]
+            if ht:32 ~= tmp:32 then
+                ht = mem64[state + kyogre.ST_SYM_HT]
+                syms = mem64[state + kyogre.ST_SYMS]
+                goto .fos_nx
+            end
+            if ht:32 == 0 then
+                res = sid
+                ret
+            end
+            cur += 1
+            syms += 1
+            goto .fos_eq
+        end
+    .fos_nx:
+        hash:32 += 1
+        hash:32 &= SYM_HT_MASK
+        goto .fos_probe
+    end
+
+// find_local_sym(parent_sym, name) -> sym_idx or -1 (O(1) FNV-1a open-addressed leaf)
+find_local_sym:
+    do portable
+        let par @ abi.arg0, name @ abi.arg1, res @ abi.ret0
+        let hash @ abi.arg2, ht @ abi.arg3, syms @ abi.arg4, cur @ abi.arg5
+        let sid @ abi.t0, tmp @ abi.t1
+        assert_distinct par, hash
+        assert_distinct name, hash
+        movi @hash, 0x811c9dc5
+        movi @ht, 0x01000193
+        hash:32 ~= par:32
+        hash:32 *= ht:32
+        syms = name
+        sid:32 = mem8[syms]
+        while sid ~= 0 do
+            hash:32 ~= sid:32
+            hash:32 *= ht:32
+            syms += 1
+            sid:32 = mem8[syms]
+        end
+        hash:32 &= SYM_HT_MASK
+        ht = mem64[state + kyogre.ST_LOC_HT]
+        syms = mem64[state + kyogre.ST_SYMS]
+    .fls_probe:
+        sid:32 = mem32[ht + hash * 4]
+        if sid == 0 then
+            res = -1
+            ret
+        end
+        sid -= 1
+        cur = kyogre.SM_SIZE
+        cur *= sid
+        cur += syms
+        tmp = mem64[cur + kyogre.SM_PARENT]
+        if tmp == par then
+            cur = mem64[cur + kyogre.SM_NAME]
+            syms = name
+        .fls_eq:
+            ht:32 = mem8[cur]
+            tmp:32 = mem8[syms]
+            if ht:32 ~= tmp:32 then
+                ht = mem64[state + kyogre.ST_LOC_HT]
+                syms = mem64[state + kyogre.ST_SYMS]
+                goto .fls_nx
+            end
+            if ht:32 == 0 then
+                res = sid
+                ret
+            end
+            cur += 1
+            syms += 1
+            goto .fls_eq
+        end
+    .fls_nx:
+        hash:32 += 1
+        hash:32 &= SYM_HT_MASK
+        goto .fls_probe
+    end
+
+// try_eval_region_param(Expr*) -> (lo @ ret0, hi @ arg1, flags @ arg2, ok @ arg3, found @ arg4)
+try_eval_region_param:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ex @ abi.s0, s_reg @ abi.s1, s_params @ abi.s2, s_i @ abi.s3, s_rp @ abi.s4
+        assert_distinct r0, a1
+        assert_distinct r0, a2
+        assert_distinct r0, a3
+        assert_distinct r0, a4
+        assert_distinct a1, a2
+        assert_distinct a1, a3
+        assert_distinct a1, a4
+        assert_distinct a2, a3
+        assert_distinct a2, a4
+        assert_distinct a3, a4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ev_rid: u64, plen: u64, sv_mod: u64, sv_scope: u64, sv_reg: u64), align 16
+            s_ex = a0
+            t0 = mem64[s_ex + kyogre.EX_KIND]
+            if t0 ~= kyogre.EXPR_SYM then
+                goto .tep_none
+            end
+            t0 = mem64[state + kyogre.ST_EVAL_REGION]
+            if t0 <s 0 then
+                goto .tep_none
+            end
+            mem64[stack + frame.ev_rid] = t0
+            a0 = t0
+            invoke reg_ptr
+            s_reg = r0
+            s_params = mem64[s_reg + kyogre.RG_PARAMS]
+            t0 = mem64[s_reg + kyogre.RG_PARAM_LEN]
+            mem64[stack + frame.plen] = t0
+            s_i = 0
+        .tep_lp:
+            t0 = mem64[stack + frame.plen]
+            if s_i <s t0 then
+                s_rp = kyogre.RP_SIZE
+                s_rp *= s_i
+                s_rp += s_params
+                a0 = mem64[s_rp + kyogre.RP_NAME]
+                a1 = mem64[s_ex + kyogre.EX_B]
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .tep_found
+                end
+                s_i += 1
+                goto .tep_lp
+            end
+            goto .tep_none
+        .tep_found:
+            t0 = mem64[s_rp + kyogre.RP_EVAL]
+            if t0 ~= 0 then
+                a0 = mem64[s_ex + kyogre.EX_FILE]
+                a1 = mem64[s_ex + kyogre.EX_LINE]
+                addr.near @a2, _m_param_cycle
+                invoke sys.diag_err
+                r0 = 0
+                a1 = 0
+                a2 = 0
+                a3 = 0
+                a4 = 1
+                goto .tep_ret
+            end
+            t0 = 1
+            mem64[s_rp + kyogre.RP_EVAL] = t0
+            t0 = mem64[s_rp + kyogre.RP_ARG]
+            if t0 ~= 0 then
+                a1 = mem64[s_rp + kyogre.RP_ARG_MOD]
+                a2 = mem64[s_rp + kyogre.RP_ARG_REGION]
+            else
+                t0 = mem64[s_rp + kyogre.RP_DEFAULT]
+                if t0 == 0 then
+                    goto .tep_none
+                end
+                a1 = mem64[s_reg + kyogre.RG_MOD]
+                a2 = mem64[stack + frame.ev_rid]
+            end
+            t1 = mem64[state + kyogre.ST_CUR_MOD]
+            mem64[stack + frame.sv_mod] = t1
+            t1 = mem64[state + kyogre.ST_CUR_SCOPE]
+            mem64[stack + frame.sv_scope] = t1
+            t1 = mem64[state + kyogre.ST_EVAL_REGION]
+            mem64[stack + frame.sv_reg] = t1
+            mem64[state + kyogre.ST_CUR_MOD] = a1
+            t1 = mem64[s_rp + kyogre.RP_ARG_SCOPE]
+            mem64[state + kyogre.ST_CUR_SCOPE] = t1
+            mem64[state + kyogre.ST_EVAL_REGION] = a2
+            a0 = t0
+            invoke expr.eval
+            t0 = 0
+            mem64[s_rp + kyogre.RP_EVAL] = t0
+            t0 = mem64[stack + frame.sv_mod]
+            mem64[state + kyogre.ST_CUR_MOD] = t0
+            t0 = mem64[stack + frame.sv_scope]
+            mem64[state + kyogre.ST_CUR_SCOPE] = t0
+            t0 = mem64[stack + frame.sv_reg]
+            mem64[state + kyogre.ST_EVAL_REGION] = t0
+            a4 = 1
+            goto .tep_ret
+        .tep_none:
+            r0 = 0
+            a1 = 0
+            a2 = 0
+            a3 = 0
+            a4 = 0
+        .tep_ret:
+        end
+        ret
+    end
+_m_param_cycle: byte "cyclic region parameter evaluation", 0
+align 4
+
+// ============================================================================
+// Symbol Resolution Callback for expr.eval
+// ============================================================================
+
+// resolve_alias_sym(sym_idx) -> canonical_sym_idx or -1
+resolve_alias_sym:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, t0 @ abi.t0
+        let s_sid @ abi.s0, s_depth @ abi.s1, s_sym @ abi.s2, s_tmod @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_sid = a0
+            s_depth = 0
+            while s_sid >=s 0 do
+                a0 = s_sid
+                invoke sym_ptr
+                s_sym = r0
+                t0 = mem64[s_sym + kyogre.SM_KIND]
+                if t0 ~= kyogre.SYM_ALIAS then
+                    r0 = s_sid
+                    goto .ras_ret
+                end
+                if s_depth >=s 32 then
+                    r0 = -1
+                    goto .ras_ret
+                end
+                s_depth += 1
+                a1 = mem64[s_sym + kyogre.SM_ADDR]
+                if a1 ~= 0 then
+                    a0 = mem64[s_sym + kyogre.SM_MOD]
+                    invoke find_mod_in_scope
+                    s_tmod = r0
+                    if s_tmod <s 0 then
+                        r0 = -1
+                        goto .ras_ret
+                    end
+                else
+                    s_tmod = mem64[s_sym + kyogre.SM_MOD]
+                end
+                a0 = s_tmod
+                a1 = mem64[s_sym + kyogre.SM_CACHE_LO]
+                invoke find_ordinary_sym
+                s_sid = r0
+            end
+            r0 = -1
+        .ras_ret:
+        end
+        ret
+    end
+
+// resolve_sym(Expr*) -> (lo @ ret0, hi @ arg1, flags @ arg2, ok @ arg3)
+resolve_sym:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_ex @ abi.s0, s_sym @ abi.s1, s_sid @ abi.s2, s_tmp @ abi.s3
+        assert_distinct r0, a1
+        assert_distinct r0, a2
+        assert_distinct r0, a3
+        assert_distinct a1, a2
+        assert_distinct a1, a3
+        assert_distinct a2, a3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(sv_mod: u64, sv_scope: u64, sv_dol: u64, sv_mord: u64, sv_dinv: u64), align 16
+            s_ex = a0
+            t0 = mem64[s_ex + kyogre.EX_KIND]
+            if t0 == kyogre.EXPR_PRIV_SYM then
+                r0 = mem64[s_ex + kyogre.EX_LO]
+                goto .rs_got_sid
+            end
+            if t0 == kyogre.EXPR_LOCAL then
+                a0 = mem64[state + kyogre.ST_CUR_SCOPE]
+                if a0 <s 0 then
+                    addr.near @a2, _rs_m_noscope
+                    goto .rs_diag_fail
+                end
+                a1 = mem64[s_ex + kyogre.EX_B]
+                invoke find_local_sym
+                goto .rs_got_sid
+            end
+            if t0 == kyogre.EXPR_QUAL then
+                // Check frame.<member>
+                a0 = mem64[s_ex + kyogre.EX_A]
+                addr.near @a1, _rs_s_frame
+                invoke sys.streq
+                if r0 ~= 0 then
+                    a0 = mem64[state + kyogre.ST_EVAL_FRAME]
+                    if a0 == 0 then
+                        a0 = mem64[state + kyogre.ST_ACT_FRAME]
+                    end
+                    if a0 ~= 0 then
+                        a1 = mem64[s_ex + kyogre.EX_B]
+                        invoke frames.lookup_const
+                        if r1 == 0 then
+                            addr.near @a2, _rs_m_bad_frame
+                            goto .rs_diag_fail
+                        end
+                        t0 = -1
+                        mem64[state + kyogre.ST_EV_RSYM] = t0
+                        mem64[state + kyogre.ST_EV_RREG] = t0
+                        t0 = 0
+                        mem64[state + kyogre.ST_EV_RADD] = t0
+                        mem64[state + kyogre.ST_EV_ROP] = t0
+                        a1 = 0
+                        a2 = 0
+                        a3 = 1
+                        goto .rs_ret
+                    end
+                    goto .rs_qual_mod
+                end
+                // Check abi.<const>
+                t0 = mem64[state + kyogre.ST_ABI]
+                if t0 ~= 0 then
+                    a0 = mem64[s_ex + kyogre.EX_A]
+                    addr.near @a1, _rs_s_abi
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        a0 = mem64[s_ex + kyogre.EX_B]
+                        invoke core_abi.abi_lookup_const
+                        if r1 ~= 0 then
+                            t0 = -1
+                            mem64[state + kyogre.ST_EV_RSYM] = t0
+                            mem64[state + kyogre.ST_EV_RREG] = t0
+                            t0 = 0
+                            mem64[state + kyogre.ST_EV_RADD] = t0
+                            mem64[state + kyogre.ST_EV_ROP] = t0
+                            a1 = 0
+                            a2 = 0
+                            a3 = 1
+                            goto .rs_ret
+                        end
+                        goto .rs_qual_mod
+                    end
+                end
+                // Check gpu.<const>
+                t0 = mem64[state + kyogre.ST_GPU]
+                if t0 ~= 0 then
+                    a0 = mem64[s_ex + kyogre.EX_A]
+                    addr.near @a1, _rs_s_gpu
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        a0 = mem64[s_ex + kyogre.EX_B]
+                        invoke core_abi.gpu_lookup_const
+                        if r1 ~= 0 then
+                            t0 = -1
+                            mem64[state + kyogre.ST_EV_RSYM] = t0
+                            mem64[state + kyogre.ST_EV_RREG] = t0
+                            t0 = 0
+                            mem64[state + kyogre.ST_EV_RADD] = t0
+                            mem64[state + kyogre.ST_EV_ROP] = t0
+                            a1 = 0
+                            a2 = 0
+                            a3 = 1
+                            goto .rs_ret
+                        end
+                    end
+                end
+            .rs_qual_mod:
+                a0 = mem64[state + kyogre.ST_CUR_MOD]
+                a1 = mem64[s_ex + kyogre.EX_A]
+                invoke find_mod_in_scope
+                if r0 >=s 0 then
+                    a0 := r0
+                    a1 = mem64[s_ex + kyogre.EX_B]
+                    invoke find_ordinary_sym
+                    goto .rs_got_sid
+                end
+                // Try local "EX_A.EX_B" (struct/enum member)
+                a0 = mem64[s_ex + kyogre.EX_B]
+                a1 = '.'
+                invoke sys.str_has_char
+                if r0 ~= 0 then
+                    addr.near @a2, _rs_m_badmod
+                    goto .rs_diag_fail
+                end
+                a0 = mem64[s_ex + kyogre.EX_A]
+                a1 = mem64[s_ex + kyogre.EX_B]
+                invoke sys.str_join_dot
+                a1 = r0
+                a0 = mem64[state + kyogre.ST_CUR_MOD]
+                invoke find_ordinary_sym
+                if r0 <s 0 then
+                    addr.near @a2, _rs_m_badmod
+                    goto .rs_diag_fail
+                end
+                goto .rs_got_sid
+            end
+
+            // EXPR_SYM: region params have precedence over module symbols
+            a0 = s_ex
+            invoke try_eval_region_param
+            if a4 ~= 0 then
+                goto .rs_ret
+            end
+            a0 = mem64[state + kyogre.ST_CUR_MOD]
+            a1 = mem64[s_ex + kyogre.EX_B]
+            invoke find_ordinary_sym
+            if r0 >=s 0 then
+                goto .rs_got_sid
+            end
+            // Fallback: CLI -D defines
+            a0 = mem64[s_ex + kyogre.EX_B]
+            invoke core_decl.find_cli_define
+            if a2 == 0 then
+                addr.near @a2, _rs_m_unres
+                goto .rs_diag_fail
+            end
+            a2 = 0
+            a3 = 1
+            goto .rs_ret
+
+        .rs_got_sid:
+            if r0 <s 0 then
+                addr.near @a2, _rs_m_unres
+                goto .rs_diag_fail
+            end
+            s_sid = r0
+            a0 := r0
+            invoke sym_ptr
+            s_sym = r0
+            t0 = -1
+            mem64[state + kyogre.ST_EV_RSYM] = t0
+            mem64[state + kyogre.ST_EV_RREG] = t0
+            t0 = 0
+            mem64[state + kyogre.ST_EV_RADD] = t0
+            mem64[state + kyogre.ST_EV_ROP] = t0
+
+            // Follow SYM_ALIAS chain
+            t0 = mem64[s_sym + kyogre.SM_KIND]
+            if t0 == kyogre.SYM_ALIAS then
+                a0 = s_sid
+                invoke resolve_alias_sym
+                if r0 <s 0 then
+                    addr.near @a2, _rs_m_alias_unres
+                    goto .rs_diag_fail
+                end
+                t0 = mem64[s_sym + kyogre.SM_OBJ_META]
+                t0 &= 1
+                if t0 == 0 then
+                    s_sid = r0
+                end
+                a0 := r0
+                invoke sym_ptr
+                s_sym = r0
+            end
+
+            t0 = mem64[state + kyogre.ST_LAYOUT_ONLY]
+            if t0 ~= 0 then
+                t0 = mem64[s_sym + kyogre.SM_KIND]
+                if t0 ~= kyogre.SYM_CONST then
+                    addr.near @a2, _rs_m_lay_lbl
+                    goto .rs_diag_fail
+                end
+                t0 = mem64[s_sym + kyogre.SM_ORDER]
+                t1 = mem64[state + kyogre.ST_MAX_ORD]
+                if t0 >=s t1 then
+                    addr.near @a2, _rs_m_lay_ord
+                    goto .rs_diag_fail
+                end
+            end
+
+            t0 = mem64[s_sym + kyogre.SM_KIND]
+            if t0 == kyogre.SYM_CONST then
+                goto .rs_const
+            end
+            if t0 == kyogre.SYM_EXTERN then
+                t0 = mem64[state + kyogre.ST_OUT_FMT]
+                if t0 ~= kyogre.FMT_ELF64_OBJ then
+                    addr.near @a2, _rs_m_ext_raw
+                    goto .rs_diag_fail
+                end
+                mem64[state + kyogre.ST_EV_RSYM] = s_sid
+                t0 = -1
+                mem64[state + kyogre.ST_EV_RREG] = t0
+                t0 = 0
+                mem64[state + kyogre.ST_EV_RADD] = t0
+                mem64[state + kyogre.ST_EV_ROP] = t0
+                r0 = 0
+                a1 = 0
+                a2 = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+                a3 = 1
+                goto .rs_ret
+            end
+
+            // Label / Local Label
+            t0 = mem64[s_sym + kyogre.SM_ADDR_DEF]
+            if t0 ~= 0 then
+                t0 = mem64[state + kyogre.ST_OUT_FMT]
+                if t0 == kyogre.FMT_ELF64_OBJ then
+                    mem64[state + kyogre.ST_EV_RSYM] = s_sid
+                    t0 = mem64[s_sym + kyogre.SM_REG_IDX]
+                    mem64[state + kyogre.ST_EV_RREG] = t0
+                end
+                r0 = mem64[s_sym + kyogre.SM_ADDR]
+                a1 = 0
+                a2 = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+                a3 = 1
+                goto .rs_ret
+            end
+            t0 = mem64[state + kyogre.ST_ALLOW_UNRES]
+            if t0 ~= 0 then
+                t0 = mem64[state + kyogre.ST_OUT_FMT]
+                if t0 == kyogre.FMT_ELF64_OBJ then
+                    mem64[state + kyogre.ST_EV_RSYM] = s_sid
+                    t0 = mem64[s_sym + kyogre.SM_REG_IDX]
+                    mem64[state + kyogre.ST_EV_RREG] = t0
+                end
+                r0 = 0
+                a1 = 0
+                a2 = kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
+                a3 = 1
+                goto .rs_ret
+            end
+            t0 = mem64[s_sym + kyogre.SM_REG_IDX]
+            if t0 >=s 0 then
+                a0 = t0
+                invoke reg_ptr
+                t0 = mem64[r0 + kyogre.RG_EMITTED]
+                if t0 == 0 then
+                    addr.near @a2, _rs_m_unemit_reg
+                    goto .rs_diag_fail
+                end
+            end
+            addr.near @a2, _rs_m_unres
+            goto .rs_diag_fail
+
+        .rs_const:
+            t0 = mem64[s_sym + kyogre.SM_EVAL_ST]
+            if t0 == 2 then
+                r0 = mem64[s_sym + kyogre.SM_CACHE_LO]
+                a1 = mem64[s_sym + kyogre.SM_CACHE_HI]
+                a2 = mem64[s_sym + kyogre.SM_CACHE_FLG]
+                goto .rs_const_chk_layout
+            end
+            if t0 == 1 then
+                addr.near @a2, _rs_m_cycle
+                goto .rs_diag_fail
+            end
+
+            t0 = 1
+            mem64[s_sym + kyogre.SM_EVAL_ST] = t0
+
+            t0 = mem64[state + kyogre.ST_CUR_MOD]
+            mem64[stack + frame.sv_mod] = t0
+            t0 = mem64[state + kyogre.ST_CUR_SCOPE]
+            mem64[stack + frame.sv_scope] = t0
+            t0 = mem64[state + kyogre.ST_CUR_DOLLAR]
+            mem64[stack + frame.sv_dol] = t0
+            t0 = mem64[state + kyogre.ST_MAX_ORD]
+            mem64[stack + frame.sv_mord] = t0
+            t0 = mem64[state + kyogre.ST_DOLLAR_INV]
+            mem64[stack + frame.sv_dinv] = t0
+
+            t0 = mem64[s_sym + kyogre.SM_MOD]
+            mem64[state + kyogre.ST_CUR_MOD] = t0
+            t0 = mem64[s_sym + kyogre.SM_PARENT]
+            mem64[state + kyogre.ST_CUR_SCOPE] = t0
+            t0 = mem64[state + kyogre.ST_LAYOUT_ONLY]
+            if t0 ~= 0 then
+                t0 = mem64[s_sym + kyogre.SM_ORDER]
+                mem64[state + kyogre.ST_MAX_ORD] = t0
+            else
+                s_tmp = mem64[s_sym + kyogre.SM_ADDR_DEF]
+                if s_tmp <s 0 then
+                    t0 = 1
+                    mem64[state + kyogre.ST_DOLLAR_INV] = t0
+                else
+                    t0 = 0
+                    mem64[state + kyogre.ST_DOLLAR_INV] = t0
+                    t0 = mem64[state + kyogre.ST_OUT_FMT]
+                    if t0 == kyogre.FMT_ELF64_OBJ then
+                        t0 = mem64[s_sym + kyogre.SM_REG_IDX]
+                        if t0 <s 0 then
+                            t0 = 1
+                            mem64[state + kyogre.ST_DOLLAR_INV] = t0
+                        else
+                            a0 = t0
+                            invoke reg_ptr
+                            t0 = mem64[r0 + kyogre.RG_STMTS]
+                            t1 = kyogre.SN_SIZE
+                            t1 *= s_tmp
+                            t0 += t1
+                            t0 = mem64[t0 + kyogre.SN_OFFSET]
+                            mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+                        end
+                    else
+                        a0 = s_tmp
+                        invoke stmt_ptr
+                        t0 = mem64[r0 + kyogre.SN_OFFSET]
+                        t1 = mem64[state + kyogre.ST_ORG]
+                        t0 += t1
+                        mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+                    end
+                end
+            end
+
+            a0 = mem64[s_sym + kyogre.SM_ADDR]
+            invoke expr.eval
+
+            t0 = mem64[stack + frame.sv_mod]
+            mem64[state + kyogre.ST_CUR_MOD] = t0
+            t0 = mem64[stack + frame.sv_scope]
+            mem64[state + kyogre.ST_CUR_SCOPE] = t0
+            t0 = mem64[stack + frame.sv_dol]
+            mem64[state + kyogre.ST_CUR_DOLLAR] = t0
+            t0 = mem64[stack + frame.sv_mord]
+            mem64[state + kyogre.ST_MAX_ORD] = t0
+            t0 = mem64[stack + frame.sv_dinv]
+            mem64[state + kyogre.ST_DOLLAR_INV] = t0
+
+            if a3 == 0 then
+                t0 = 0
+                mem64[s_sym + kyogre.SM_EVAL_ST] = t0
+                goto .rs_fail
+            end
+            t0 = a2
+            t0 &= kyogre.EVF_UNRES
+            if t0 ~= 0 then
+                t0 = 0
+                mem64[s_sym + kyogre.SM_EVAL_ST] = t0
+            else
+                mem64[s_sym + kyogre.SM_CACHE_LO] = r0
+                mem64[s_sym + kyogre.SM_CACHE_HI] = a1
+                mem64[s_sym + kyogre.SM_CACHE_FLG] = a2
+                t0 = 2
+                mem64[s_sym + kyogre.SM_EVAL_ST] = t0
+            end
+
+        .rs_const_chk_layout:
+            t0 = mem64[state + kyogre.ST_LAYOUT_ONLY]
+            if t0 ~= 0 then
+                t0 = a2
+                t0 &= kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+                if t0 ~= 0 then
+                    addr.near @a2, _rs_m_lay_lbl
+                    goto .rs_diag_fail
+                end
+            end
+            a3 = 1
+            goto .rs_ret
+
+        .rs_diag_fail:
+            a0 = mem64[s_ex + kyogre.EX_FILE]
+            a1 = mem64[s_ex + kyogre.EX_LINE]
+            invoke sys.diag_err
+        .rs_fail:
+            r0 = 0
+            a1 = 0
+            a2 = 0
+            a3 = 0
+        .rs_ret:
+        end
+        ret
+    end
+
+_rs_s_frame:     byte "frame", 0
+_rs_s_abi:       byte "abi", 0
+_rs_s_gpu:       byte "gpu", 0
+_rs_m_bad_frame: byte "unknown frame member", 0
+_rs_m_ext_raw:   byte "'extern' symbol cannot be resolved in flat-binary ('raw') output", 0
+_rs_m_noscope:   byte "local label referenced before any ordinary label", 0
+_rs_m_badmod:    byte "unknown module name", 0
+_rs_m_unres:     byte "unresolved symbol name", 0
+_rs_m_alias_unres: byte "unresolved or cyclic symbol alias target", 0
+_rs_m_unemit_reg: byte "symbol belongs to an unemitted region", 0
+_rs_m_lay_lbl:   byte "layout expression cannot depend on labels", 0
+_rs_m_lay_ord:   byte "layout expression must use earlier numeric constants", 0
+_rs_m_cycle:     byte "cyclic constant definition", 0
+align 4
+
+// ============================================================================
+// Symbol & Statement Insertion Helpers
+// ============================================================================
+
+// add_sym(kind, name, mod, parent, file, line) -> sym_idx
+add_sym:
+    do portable
+        let kind @ abi.arg0, name @ abi.arg1, mod @ abi.arg2
+        let parent @ abi.arg3, file @ abi.arg4, line @ abi.arg5
+        let res @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_sid @ abi.s0
+        t0 = mem64[state + kyogre.ST_SYM_LEN]
+        movi @t1, SYM_MAX
+        if t0 >=s t1 then
+            addr.near @kind, s_lim_sym_max
+            tail_invoke fatal_limit
+        end
+        frame save abi.s0
+            s_sid = t0
+            t1 = s_sid
+            t1 += 1
+            mem64[state + kyogre.ST_SYM_LEN] = t1
+            t0 = kyogre.SM_SIZE
+            t0 *= s_sid
+            t1 = mem64[state + kyogre.ST_SYMS]
+            t0 += t1
+            mem64[t0 + kyogre.SM_KIND] = kind
+            mem64[t0 + kyogre.SM_NAME] = name
+            mem64[t0 + kyogre.SM_MOD] = mod
+            mem64[t0 + kyogre.SM_PARENT] = parent
+            mem64[t0 + kyogre.SM_FILE] = file
+            mem64[t0 + kyogre.SM_LINE] = line
+            t1 = mem64[state + kyogre.ST_ACT_REG]
+            mem64[t0 + kyogre.SM_REG_IDX] = t1
+            t1 = mem64[state + kyogre.ST_PARSE_ORD]
+            mem64[t0 + kyogre.SM_ORDER] = t1
+            t1 += 1
+            mem64[state + kyogre.ST_PARSE_ORD] = t1
+            if kind ~= kyogre.SYM_PRIVATE_LABEL then
+                if name ~= 0 then
+                    if kind == kyogre.SYM_LOCAL_LABEL then
+                        file = mem64[state + kyogre.ST_LOC_HT]
+                        line = parent
+                    else
+                        file = mem64[state + kyogre.ST_SYM_HT]
+                        line = mod
+                    end
+                    // Hash FNV-1a(line, name) using t0=hash, t1=prime, mod=ptr, parent=ch
+                    movi @t0, 0x811c9dc5
+                    movi @t1, 0x01000193
+                    t0:32 ~= line:32
+                    t0:32 *= t1:32
+                    mod = name
+                    parent:32 = mem8[mod]
+                    while parent ~= 0 do
+                        t0:32 ~= parent:32
+                        t0:32 *= t1:32
+                        mod += 1
+                        parent:32 = mem8[mod]
+                    end
+                    t0:32 &= SYM_HT_MASK
+                .as_probe:
+                    parent:32 = mem32[file + t0 * 4]
+                    if parent ~= 0 then
+                        t0:32 += 1
+                        t0:32 &= SYM_HT_MASK
+                        goto .as_probe
+                    end
+                    parent = s_sid
+                    parent += 1
+                    mem32[file + t0 * 4] = parent:32
+                end
+            end
+            res = s_sid
+        end
+        ret
+    end
+
+// add_stmt_region(kind, file, line, mod, scope, bits) -> (Stmt*, stmt_idx)
+add_stmt_region:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_kind @ abi.s0, s_file @ abi.s1, s_line @ abi.s2, s_mod @ abi.s3, s_reg @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sc_sp: u64, bits_sp: u64, ncap_sp: u64), align 16
+            s_kind = a0
+            s_file = a1
+            s_line = a2
+            s_mod = a3
+            mem64[stack + frame.sc_sp] = a4
+            mem64[stack + frame.bits_sp] = a5
+            a0 = mem64[state + kyogre.ST_ACT_REG]
+            invoke reg_ptr
+            s_reg = r0
+            t0 = mem64[s_reg + kyogre.RG_STMT_LEN]
+            t1 = mem64[s_reg + kyogre.RG_STMT_CAP]
+            if t0 >=s t1 then
+                if t1 == 0 then
+                    a0 = 64
+                else
+                    a0 = t1
+                    a0 <<= 1
+                end
+                mem64[stack + frame.ncap_sp] = a0
+                t1 = kyogre.SN_SIZE
+                a0 *= t1
+                invoke sys.alloc
+                a1 = mem64[s_reg + kyogre.RG_STMTS]
+                a2 = mem64[s_reg + kyogre.RG_STMT_LEN]
+                t1 = kyogre.SN_SIZE
+                a2 *= t1
+                a3 = r0
+                while a2 ~= 0 do
+                    t0 = mem64[a1]
+                    mem64[a3] = t0
+                    a1 += 8
+                    a3 += 8
+                    a2 -= 8
+                end
+                mem64[s_reg + kyogre.RG_STMTS] = r0
+                t0 = mem64[stack + frame.ncap_sp]
+                mem64[s_reg + kyogre.RG_STMT_CAP] = t0
+            end
+            t0 = mem64[s_reg + kyogre.RG_STMT_LEN]
+            t1 = t0
+            t1 += 1
+            mem64[s_reg + kyogre.RG_STMT_LEN] = t1
+            a0 = kyogre.SN_SIZE
+            a0 *= t0
+            t1 = mem64[s_reg + kyogre.RG_STMTS]
+            a0 += t1
+            mem64[a0 + kyogre.SN_KIND] = s_kind
+            mem64[a0 + kyogre.SN_FILE] = s_file
+            mem64[a0 + kyogre.SN_LINE] = s_line
+            mem64[a0 + kyogre.SN_MOD] = s_mod
+            t1 = mem64[stack + frame.sc_sp]
+            mem64[a0 + kyogre.SN_SCOPE] = t1
+            t1 = mem64[stack + frame.bits_sp]
+            mem64[a0 + kyogre.SN_BITS] = t1
+            t1 = mem64[state + kyogre.ST_ACT_REG]
+            mem64[a0 + kyogre.SN_SRC_REG] = t1
+            t1 = mem64[state + kyogre.ST_ACT_FRAME]
+            mem64[a0 + kyogre.SN_FRAME_ID] = t1
+            t1 = 0
+            mem64[a0 + kyogre.SN_SUGAR] = t1
+            t1 = mem64[state + kyogre.ST_CUR_EXP]
+            mem64[a0 + kyogre.SN_EXP_ID] = t1
+            r0 := a0
+            r1 = t0
+        end
+        ret
+    end
+
+// add_stmt(kind, file, line, mod, scope, bits) -> (Stmt*, stmt_idx)
+add_stmt:
+    do portable
+        let kind @ abi.arg0, file @ abi.arg1, line @ abi.arg2
+        let mod @ abi.arg3, scope @ abi.arg4, nbits @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_idx @ abi.s0
+        t0 = mem64[state + kyogre.ST_ACT_REG]
+        if t0 >=s 0 then
+            tail_invoke add_stmt_region
+        end
+        t0 = mem64[state + kyogre.ST_STMT_LEN]
+        movi @t1, STMT_MAX
+        if t0 >=s t1 then
+            addr.near @kind, s_lim_stmt_max
+            tail_invoke fatal_limit
+        end
+        frame save abi.s0
+            s_idx = t0
+            t1 = s_idx
+            t1 += 1
+            mem64[state + kyogre.ST_STMT_LEN] = t1
+            t0 = kyogre.SN_SIZE
+            t0 *= s_idx
+            t1 = mem64[state + kyogre.ST_STMTS]
+            t0 += t1
+            mem64[t0 + kyogre.SN_KIND] = kind
+            mem64[t0 + kyogre.SN_FILE] = file
+            mem64[t0 + kyogre.SN_LINE] = line
+            mem64[t0 + kyogre.SN_MOD] = mod
+            mem64[t0 + kyogre.SN_SCOPE] = scope
+            mem64[t0 + kyogre.SN_BITS] = nbits
+            t1 = mem64[state + kyogre.ST_ACT_REG]
+            mem64[t0 + kyogre.SN_SRC_REG] = t1
+            t1 = mem64[state + kyogre.ST_ACT_FRAME]
+            mem64[t0 + kyogre.SN_FRAME_ID] = t1
+            t1 = 0
+            mem64[t0 + kyogre.SN_SUGAR] = t1
+            t1 = mem64[state + kyogre.ST_CUR_EXP]
+            mem64[t0 + kyogre.SN_EXP_ID] = t1
+            r0 = t0
+            r1 = s_idx
+        end
+        ret
+    end
+
+// ============================================================================
+// Scoped Extension Core Hooks
+// ============================================================================
+
+// create_priv_label(mod, file, line) -> sym_idx
+create_priv_label:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        a5 = a2
+        a4 = a1
+        a2 = a0
+        a0 = kyogre.SYM_PRIVATE_LABEL
+        addr.near @a1, _priv_empty
+        a3 = -1
+        tail_invoke add_sym
+    end
+_priv_empty: byte 0
+align 4
+
+// place_priv_label(sym_idx, mod, scope, bits, file, line)
+place_priv_label:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, s_sid @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_sid = a0
+            invoke mark_org_blocked
+            t0 = a1
+            t1 = a2
+            a1 = a4
+            a2 = a5
+            a5 = a3
+            a3 = t0
+            a4 = t1
+            a0 = kyogre.STMT_LABEL
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_sid
+            t0 = 1
+            mem64[r0 + kyogre.SN_SUGAR] = t0
+        end
+        ret
+    end
+
+// emit_insn_stmt(insn_ptr, mod, scope, bits, file, line)
+emit_insn_stmt:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1, s_ins @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            s_ins = a0
+            invoke mark_org_blocked
+            t0 = a1
+            t1 = a2
+            a1 = a4
+            a2 = a5
+            a5 = a3
+            a3 = t0
+            a4 = t1
+            a0 = kyogre.STMT_INSN
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_ins
+            t0 = 1
+            mem64[r0 + kyogre.SN_SUGAR] = t0
+        end
+        ret
+    end
+
+// define_user_label(args: DefineUserLabelArgs*)
+define_user_label:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_args @ abi.s0, s_name @ abi.s1, s_mod @ abi.s2, s_scp @ abi.s3, s_sid @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_args = a0
+            s_name = mem64[s_args + DULA_NAME]
+            s_mod = mem64[s_args + DULA_MOD]
+            s_scp = mem64[s_args + DULA_SCOPE_PTR]
+            t0 = mem64[s_args + DULA_IS_LOCAL]
+            if t0 == 0 then
+                a0 = s_name
+                invoke is_reserved
+                if r0 ~= 0 then
+                    addr.near @a2, _dl_m_res
+                    goto .dl_err
+                end
+                a0 = s_mod
+                a1 = s_name
+                invoke find_ordinary_sym
+                if r0 >=s 0 then
+                    addr.near @a2, _dl_m_dup
+                    goto .dl_err
+                end
+                a0 = kyogre.SYM_LABEL
+                a1 = s_name
+                a2 = s_mod
+                a3 = -1
+                a4 = mem64[s_args + DULA_FILE]
+                a5 = mem64[s_args + DULA_LINE]
+                invoke add_sym
+                mem64[s_scp] = r0
+                s_sid = r0
+                invoke mark_org_blocked
+                a0 = kyogre.STMT_LABEL
+                a1 = mem64[s_args + DULA_FILE]
+                a2 = mem64[s_args + DULA_LINE]
+                a3 = s_mod
+                a4 = s_sid
+                a5 = mem64[s_args + DULA_BITS]
+                invoke add_stmt
+                mem64[r0 + kyogre.SN_ARG1] = s_sid
+                goto .dl_ret
+            end
+            t0 = mem64[s_scp]
+            if t0 <s 0 then
+                addr.near @a2, _dl_m_early
+                goto .dl_err
+            end
+            a0 = t0
+            a1 = s_name
+            invoke find_local_sym
+            if r0 >=s 0 then
+                addr.near @a2, _dl_m_dup
+                goto .dl_err
+            end
+            a0 = kyogre.SYM_LOCAL_LABEL
+            a1 = s_name
+            a2 = s_mod
+            a3 = mem64[s_scp]
+            a4 = mem64[s_args + DULA_FILE]
+            a5 = mem64[s_args + DULA_LINE]
+            invoke add_sym
+            s_sid = r0
+            invoke mark_org_blocked
+            a0 = kyogre.STMT_LABEL
+            a1 = mem64[s_args + DULA_FILE]
+            a2 = mem64[s_args + DULA_LINE]
+            a3 = s_mod
+            a4 = mem64[s_scp]
+            a5 = mem64[s_args + DULA_BITS]
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_sid
+            goto .dl_ret
+        .dl_err:
+            a0 = mem64[s_args + DULA_FILE]
+            a1 = mem64[s_args + DULA_LINE]
+            invoke sys.diag_err
+        .dl_ret:
+        end
+        ret
+    end
+_dl_m_res:   byte "reserved register or directive name cannot be defined", 0
+_dl_m_dup:   byte "duplicate label or constant definition", 0
+_dl_m_early: byte "local label before first ordinary label", 0
+align 4
+
+// ============================================================================
+// Constant Caches, Layout Evaluation & EOL Helpers
+// ============================================================================
+
+reset_const_caches:
+    do portable
+        let syms @ abi.arg0, len @ abi.arg1, i @ abi.arg2
+        let stride @ abi.arg3, cur @ abi.arg4, k @ abi.t0
+        syms = mem64[state + kyogre.ST_SYMS]
+        len = mem64[state + kyogre.ST_SYM_LEN]
+        i = 0
+        stride = kyogre.SM_SIZE
+        while i <s len do
+            cur = i
+            cur *= stride
+            cur += syms
+            k = mem64[cur + kyogre.SM_KIND]
+            if k == kyogre.SYM_CONST then
+                k = 0
+                mem64[cur + kyogre.SM_EVAL_ST] = k
+            end
+            i += 1
+        end
+        ret
+    end
+
+// eval_layout_int(Expr*, mod_idx, scope_idx) -> (lo @ ret0, hi @ arg1, ok @ arg2)
+eval_layout_int:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, s_ex @ abi.s0
+        assert_distinct r0, a1
+        assert_distinct r0, a2
+        assert_distinct a1, a2
+        frame save abi.lr, abi.s0, align 16
+            s_ex = a0
+            mem64[state + kyogre.ST_CUR_MOD] = a1
+            mem64[state + kyogre.ST_CUR_SCOPE] = a2
+            t0 = 1
+            mem64[state + kyogre.ST_LAYOUT_ONLY] = t0
+            t0 = 0
+            mem64[state + kyogre.ST_ALLOW_UNRES] = t0
+            t0 = mem64[state + kyogre.ST_PARSE_ORD]
+            mem64[state + kyogre.ST_MAX_ORD] = t0
+            invoke reset_const_caches
+            a0 = s_ex
+            invoke expr.eval
+            t0 = 0
+            mem64[state + kyogre.ST_LAYOUT_ONLY] = t0
+            if a3 == 0 then
+                goto .eli_fail
+            end
+            t0 = a2
+            t0 &= kyogre.EVF_ADDR | kyogre.EVF_LABEL_DEP
+            if t0 ~= 0 then
+                a0 = mem64[s_ex + kyogre.EX_FILE]
+                a1 = mem64[s_ex + kyogre.EX_LINE]
+                addr.near @a2, _m_lay_int
+                invoke sys.diag_err
+                goto .eli_fail
+            end
+            a2 = 1
+            goto .eli_ret
+        .eli_fail:
+            r0 = 0
+            a1 = 0
+            a2 = 0
+        .eli_ret:
+        end
+        ret
+    end
+_m_lay_int: byte "layout directive requires a label-independent integer", 0
+align 4
+
+// skip_eol(toks, ntoks, pos_ptr)
+skip_eol:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_toks @ abi.s0, s_ntoks @ abi.s1, s_posp @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            s_toks = a0
+            s_ntoks = a1
+            s_posp = a2
+            t0 = mem64[s_posp]
+            while t0 <s s_ntoks do
+                a0 = s_toks
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_EOF then
+                    goto .se_done
+                end
+                a0 = mem64[s_posp]
+                a0 += 1
+                mem64[s_posp] = a0
+                if t0 == kyogre.TOK_NEWLINE then
+                    goto .se_done
+                end
+                t0 = a0
+            end
+        .se_done:
+        end
+        ret
+    end
+
+// expect_eol(toks, ntoks, pos_ptr, file)
+expect_eol:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0
+        let s_toks @ abi.s0, s_ntoks @ abi.s1, s_posp @ abi.s2, s_file @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_toks = a0
+            s_ntoks = a1
+            s_posp = a2
+            s_file = a3
+            t0 = mem64[s_posp]
+            if t0 <s s_ntoks then
+                a0 = s_toks
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_EOF then
+                    goto .ee_done
+                end
+                if t0 == kyogre.TOK_NEWLINE then
+                    t0 = mem64[s_posp]
+                    t0 += 1
+                    mem64[s_posp] = t0
+                    goto .ee_done
+                end
+                a1 = mem64[r0 + kyogre.TK_LINE]
+                a0 = s_file
+                addr.near @a2, _m_eol
+                invoke sys.diag_err
+                a0 = s_toks
+                a1 = s_ntoks
+                a2 = s_posp
+                invoke skip_eol
+            end
+        .ee_done:
+        end
+        ret
+    end
+_m_eol: byte "unexpected trailing tokens at end of statement", 0
+align 4
+
+// ============================================================================
+// File Include & Recursive Parser
+// ============================================================================
+
+// parse_include(path, inc_file, inc_line, inherited_bits, is_root) -> ok(1/0)
+parse_include:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4
+        let t0 @ abi.t0
+        frame save abi.lr, locals(pia: u8[PIA_SIZE]), align 16
+            mem64[stack + frame.pia + PIA_PATH] = a0
+            mem64[stack + frame.pia + PIA_INC_FILE] = a1
+            mem64[stack + frame.pia + PIA_INC_LINE] = a2
+            mem64[stack + frame.pia + PIA_BITS] = a3
+            mem64[stack + frame.pia + PIA_IS_ROOT] = a4
+            t0 = 0
+            mem64[stack + frame.pia + PIA_ALIAS] = t0
+            mem64[stack + frame.pia + PIA_IS_ONCE] = t0
+            mem64[stack + frame.pia + PIA_IS_IMP] = t0
+            addr_stack @a0, frame.pia
+            invoke parse_include_ex
+        end
+        ret
+    end
+
+// parse_include_ex(args: ParseIncludeArgs*) -> ok(1/0)
+parse_include_ex:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_args @ abi.s0, s_norm @ abi.s1, s_bname @ abi.s2, s_mid @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(caller_mid: u64, src_ptr: u64, src_len: u64, err0: u64, sv_reg: u64, sv_exp: u64, toks: u64, ntoks: u64), align 16
+            s_args = a0
+            t0 = mem64[state + kyogre.ST_CUR_MOD]
+            mem64[stack + frame.caller_mid] = t0
+
+            a0 = mem64[s_args + PIA_PATH]
+            invoke sys.path_normalize
+            s_norm = r0
+
+            s_bname = mem64[s_args + PIA_ALIAS]
+            t0 = mem64[state + kyogre.ST_INC_LOGICAL]
+            t1 = 0
+            mem64[state + kyogre.ST_INC_LOGICAL] = t1
+            if s_bname == 0 then
+                if t0 ~= 0 then
+                    a0 = t0
+                else
+                    a0 = mem64[s_args + PIA_PATH]
+                end
+                invoke sys.path_module_name
+                s_bname = r0
+            end
+
+            // Validate module alias / name
+            a0 = s_bname
+            invoke sys.is_valid_ident
+            if r0 == 0 then
+                addr.near @a2, _pi_m_bad_mod
+                goto .pi_diag_fail
+            end
+            a0 = s_bname
+            invoke is_reserved
+            if r0 ~= 0 then
+                addr.near @a2, _pi_m_bad_mod
+                goto .pi_diag_fail
+            end
+
+            // Check caller-local alias collision
+            t0 = mem64[s_args + PIA_IS_ROOT]
+            if t0 == 0 then
+                a0 = mem64[stack + frame.caller_mid]
+                a1 = s_bname
+                invoke find_mod_alias
+                if r0 >=s 0 then
+                    a0 := r0
+                    invoke mod_ptr
+                    a1 = mem64[r0 + kyogre.MOD_NORM]
+                    a0 = s_norm
+                    invoke sys.streq
+                    if r0 == 0 then
+                        addr.near @a2, _pi_m_dup_mod
+                        goto .pi_diag_fail
+                    end
+                end
+            end
+
+            // Check duplicates and cycles by canonical normalized path
+            s_mid = 0
+        .pi_mod_lp:
+            t0 = mem64[state + kyogre.ST_MOD_LEN]
+            if s_mid <s t0 then
+                a0 = s_mid
+                invoke mod_ptr
+                s_tmp = r0
+                a1 = mem64[s_tmp + kyogre.MOD_NORM]
+                a0 = s_norm
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[s_tmp + kyogre.MOD_IN_STACK]
+                    if t0 ~= 0 then
+                        addr.near @a2, _pi_m_inc_cyc
+                        goto .pi_diag_fail
+                    end
+                    t0 = mem64[s_args + PIA_IS_ONCE]
+                    t1 = mem64[s_args + PIA_IS_IMP]
+                    t0 |= t1
+                    if t0 == 0 then
+                        addr.near @a2, _pi_m_dup_inc
+                        goto .pi_diag_fail
+                    end
+                    if t1 == 0 then
+                        t0 = mem64[s_tmp + kyogre.MOD_FLAGS]
+                        t0 |= kyogre.MODF_UNIT
+                        mem64[s_tmp + kyogre.MOD_FLAGS] = t0
+                    end
+                    t0 = mem64[s_args + PIA_IS_ROOT]
+                    if t0 == 0 then
+                        a0 = mem64[stack + frame.caller_mid]
+                        a1 = s_bname
+                        a2 = s_mid
+                        invoke bind_mod_alias
+                        if r0 == 0 then
+                            addr.near @a2, _pi_m_dup_mod
+                            goto .pi_diag_fail
+                        end
+                    end
+                    r0 = 1
+                    goto .pi_ret
+                end
+                s_mid += 1
+                goto .pi_mod_lp
+            end
+
+            // Read source file
+            a0 = mem64[s_args + PIA_PATH]
+            invoke sys.read_file
+            if r0 == 0 then
+                addr.near @a2, _pi_m_read
+                goto .pi_diag_fail
+            end
+            mem64[stack + frame.src_ptr] = r0
+            mem64[stack + frame.src_len] = r1
+
+            // Register module
+            t0 = mem64[state + kyogre.ST_MOD_LEN]
+            if t0 >=s MOD_MAX then
+                addr.near @a0, s_lim_mod_max
+                invoke fatal_limit
+            end
+            a0 = s_bname
+            a1 = mem64[s_args + PIA_PATH]
+            invoke alloc_unique_mod_name
+            s_tmp = r0
+            s_mid = mem64[state + kyogre.ST_MOD_LEN]
+            t0 = s_mid
+            t0 += 1
+            mem64[state + kyogre.ST_MOD_LEN] = t0
+            a0 = s_mid
+            invoke mod_ptr
+            t0 = mem64[s_args + PIA_PATH]
+            mem64[r0 + kyogre.MOD_PATH] = t0
+            mem64[r0 + kyogre.MOD_NORM] = s_norm
+            mem64[r0 + kyogre.MOD_NAME] = s_tmp
+            t0 = mem64[stack + frame.src_ptr]
+            mem64[r0 + kyogre.MOD_SRC] = t0
+            t0 = 1
+            mem64[r0 + kyogre.MOD_IN_STACK] = t0
+            t0 = 0
+            mem64[r0 + kyogre.MOD_ALIASES] = t0
+            t1 = mem64[s_args + PIA_IS_ROOT]
+            if t1 ~= 0 then
+                t0 = kyogre.MODF_UNIT
+            else
+                t1 = mem64[s_args + PIA_IS_IMP]
+                if t1 == 0 then
+                    t0 = kyogre.MODF_UNIT
+                end
+            end
+            mem64[r0 + kyogre.MOD_FLAGS] = t0
+
+            // Bind alias in caller's lexical scope
+            t0 = mem64[s_args + PIA_IS_ROOT]
+            if t0 == 0 then
+                a0 = mem64[stack + frame.caller_mid]
+                a1 = s_bname
+                a2 = s_mid
+                invoke bind_mod_alias
+            end
+
+            // Lex source
+            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            mem64[stack + frame.err0] = t0
+            a0 = mem64[s_args + PIA_PATH]
+            a1 = mem64[stack + frame.src_ptr]
+            a2 = mem64[stack + frame.src_len]
+            invoke lexer.lex_source
+            mem64[stack + frame.toks] = r0
+            mem64[stack + frame.ntoks] = r1
+            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t1 = mem64[stack + frame.err0]
+            if t0 ~= t1 then
+                a0 = s_mid
+                invoke mod_ptr
+                t0 = 0
+                mem64[r0 + kyogre.MOD_IN_STACK] = t0
+                r0 = 0
+                goto .pi_ret
+            end
+
+            // Parse tokens
+            t0 = mem64[state + kyogre.ST_ACT_REG]
+            mem64[stack + frame.sv_reg] = t0
+            t1 = mem64[s_args + PIA_IS_IMP]
+            if t1 ~= 0 then
+                t0 = -1
+                mem64[state + kyogre.ST_ACT_REG] = t0
+            end
+            t0 = mem64[s_args + PIA_IS_ROOT]
+            if t0 == 0 then
+                a0 = debug_info.EXP_INCLUDE
+                a1 = mem64[s_args + PIA_INC_FILE]
+                a2 = mem64[s_args + PIA_INC_LINE]
+                a3 = mem64[s_args + PIA_PATH]
+                a4 = s_mid
+                invoke debug_info.push_exp
+                mem64[stack + frame.sv_exp] = r0
+            else
+                t0 = mem64[state + kyogre.ST_CUR_EXP]
+                mem64[stack + frame.sv_exp] = t0
+            end
+            mem64[state + kyogre.ST_CUR_MOD] = s_mid
+            a0 = s_mid
+            a1 = mem64[s_args + PIA_BITS]
+            a2 = mem64[stack + frame.toks]
+            a3 = mem64[stack + frame.ntoks]
+            a4 = mem64[s_args + PIA_IS_ROOT]
+            a5 = mem64[s_args + PIA_IS_IMP]
+            invoke parse_file_tokens
+            a0 = mem64[stack + frame.sv_exp]
+            invoke debug_info.pop_exp
+            t0 = mem64[stack + frame.sv_reg]
+            mem64[state + kyogre.ST_ACT_REG] = t0
+            t0 = mem64[stack + frame.caller_mid]
+            mem64[state + kyogre.ST_CUR_MOD] = t0
+
+            a0 = s_mid
+            invoke mod_ptr
+            t0 = 0
+            mem64[r0 + kyogre.MOD_IN_STACK] = t0
+
+            t0 = mem64[state + kyogre.ST_ERR_COUNT]
+            t1 = mem64[stack + frame.err0]
+            if t0 == t1 then
+                r0 = 1
+            else
+                r0 = 0
+            end
+            goto .pi_ret
+
+        .pi_diag_fail:
+            a0 = mem64[s_args + PIA_INC_FILE]
+            a1 = mem64[s_args + PIA_INC_LINE]
+            invoke sys.diag_err
+            r0 = 0
+        .pi_ret:
+        end
+        ret
+    end
+
+_pi_m_dup_inc: byte "duplicate placement of included file", 0
+_pi_m_inc_cyc: byte "include cycle detected", 0
+_pi_m_dup_mod: byte "duplicate module alias in current file", 0
+_pi_m_bad_mod: byte "invalid or reserved module name", 0
+_pi_m_read:    byte "cannot read source file", 0
+align 4
+
+// ============================================================================
+// parse_file_tokens Helpers (PftCtx* in abi.arg0)
+// ============================================================================
+
+// pft_handle_inactive(ctx)
+pft_handle_inactive:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_eol @ abi.s3, s_top @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_tok = mem64[s_ctx + PC_KW_TOK]
+            t0 = mem64[s_tok + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .phi_skip
+            end
+            s_txt = mem64[s_tok + kyogre.TK_TEXT]
+            // Compute sw_next_eol in s_eol
+            s_eol = 1
+            a1 = mem64[s_ctx + PC_POS]
+            a1 += 1
+            t0 = mem64[s_ctx + PC_NTOKS]
+            if a1 <s t0 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_NEWLINE then
+                    goto .phi_got_eol
+                end
+                if t0 == kyogre.TOK_EOF then
+                    goto .phi_got_eol
+                end
+                if t0 == kyogre.TOK_EQ then
+                    goto .phi_skip
+                end
+                if t0 == kyogre.TOK_COLON then
+                    goto .phi_skip
+                end
+                if t0 == kyogre.TOK_IDENT then
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, _kw_portable
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        a1 = mem64[s_ctx + PC_POS]
+                        a1 += 2
+                        t0 = mem64[s_ctx + PC_NTOKS]
+                        if a1 >=s t0 then
+                            goto .phi_got_eol
+                        end
+                        a0 = mem64[s_ctx + PC_TOKS]
+                        invoke lexer.tok_ptr
+                        t0 = mem64[r0 + kyogre.TK_KIND]
+                        if t0 == kyogre.TOK_NEWLINE then
+                            goto .phi_got_eol
+                        end
+                        if t0 == kyogre.TOK_EOF then
+                            goto .phi_got_eol
+                        end
+                    end
+                end
+                s_eol = 0
+            end
+        .phi_got_eol:
+            t0 = mem64[s_ctx + PC_SKIP_D]
+            if t0 ~= 0 then
+                a0 = s_txt
+                addr.near @a1, _kw_if_arch
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    goto .phi_inc_d
+                end
+                a0 = s_txt
+                addr.near @a1, _kw_if_abi
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    goto .phi_inc_d
+                end
+                a0 = s_txt
+                addr.near @a1, _kw_if_gpu
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    goto .phi_inc_d
+                end
+                a0 = s_txt
+                addr.near @a1, _kw_if_const
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    goto .phi_inc_d
+                end
+                a0 = s_txt
+                a1 = s_eol
+                invoke core_decl.is_end_closed_opener
+                if r0 ~= 0 then
+                    goto .phi_inc_d
+                end
+                if s_eol ~= 0 then
+                    a0 = s_txt
+                    addr.near @a1, _kw_end
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[s_ctx + PC_SKIP_D]
+                        t0 -= 1
+                        mem64[s_ctx + PC_SKIP_D] = t0
+                    end
+                end
+                goto .phi_skip
+            .phi_inc_d:
+                t0 = mem64[s_ctx + PC_SKIP_D]
+                t0 += 1
+                mem64[s_ctx + PC_SKIP_D] = t0
+                goto .phi_skip
+            end
+
+            // skip_depth == 0
+            a0 = s_txt
+            addr.near @a1, _kw_if_arch
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phi_push_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_if_abi
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phi_push_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_if_gpu
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phi_push_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_if_const
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phi_push_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_arch
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_eol = 1
+                goto .phi_eif
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_abi
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_eol = 2
+                goto .phi_eif
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_gpu
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_eol = 3
+                goto .phi_eif
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_const
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_eol = 0
+                goto .phi_eif
+            end
+            if s_eol ~= 0 then
+                a0 = s_txt
+                addr.near @a1, _kw_else
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = mem64[s_ctx + PC_COND_LEN]
+                    t0 -= 1
+                    s_top = CF_SIZE
+                    s_top *= t0
+                    t1 = mem64[s_ctx + PC_CONDS]
+                    s_top += t1
+                    t0 = mem64[s_top + CF_ELSE]
+                    if t0 ~= 0 then
+                        a0 = mem64[s_ctx + PC_FILE]
+                        a1 = mem64[s_tok + kyogre.TK_LINE]
+                        addr.near @a2, _m_cond_else
+                        invoke sys.diag_err
+                        goto .phi_skip
+                    end
+                    t0 = 1
+                    mem64[s_top + CF_ELSE] = t0
+                    t1 = mem64[s_top + CF_PACT]
+                    a0 = mem64[s_top + CF_TAKEN]
+                    if t1 ~= 0 then
+                        if a0 == 0 then
+                            mem64[s_top + CF_CACT] = t0
+                            mem64[s_top + CF_TAKEN] = t0
+                            goto .phi_skip
+                        end
+                    end
+                    t1 = 0
+                    mem64[s_top + CF_CACT] = t1
+                    mem64[s_top + CF_TAKEN] = t0
+                    goto .phi_skip
+                end
+                a0 = s_txt
+                addr.near @a1, _kw_end
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = -1
+                    mem64[s_ctx + PC_PREV_LBL] = t0
+                    t0 = mem64[s_ctx + PC_COND_LEN]
+                    t0 -= 1
+                    mem64[s_ctx + PC_COND_LEN] = t0
+                    goto .phi_skip
+                end
+            end
+            a0 = s_txt
+            a1 = s_eol
+            invoke core_decl.is_end_closed_opener
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_SKIP_D]
+                t0 += 1
+                mem64[s_ctx + PC_SKIP_D] = t0
+            end
+            goto .phi_skip
+
+        .phi_push_if:
+            t0 = mem64[s_ctx + PC_COND_LEN]
+            if t0 <s 64 then
+                s_top = CF_SIZE
+                s_top *= t0
+                t1 = mem64[s_ctx + PC_CONDS]
+                s_top += t1
+                t1 = 0
+                mem64[s_top + CF_PACT] = t1
+                mem64[s_top + CF_CACT] = t1
+                mem64[s_top + CF_ELSE] = t1
+                t1 = 1
+                mem64[s_top + CF_TAKEN] = t1
+                t1 = mem64[s_tok + kyogre.TK_LINE]
+                mem64[s_top + CF_LINE] = t1
+                t0 += 1
+                mem64[s_ctx + PC_COND_LEN] = t0
+            end
+            goto .phi_skip
+
+        .phi_eif:
+            t0 = mem64[s_ctx + PC_COND_LEN]
+            t0 -= 1
+            s_top = CF_SIZE
+            s_top *= t0
+            t1 = mem64[s_ctx + PC_CONDS]
+            s_top += t1
+            t0 = mem64[s_top + CF_ELSE]
+            if t0 ~= 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_cond_eif
+                invoke sys.diag_err
+                goto .phi_skip
+            end
+            t0 = mem64[s_top + CF_PACT]
+            if t0 == 0 then
+                goto .phi_skip
+            end
+            t0 = mem64[s_top + CF_TAKEN]
+            if t0 ~= 0 then
+                goto .phi_skip
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            if s_eol == 0 then
+                a4 = mem64[s_ctx + PC_MID]
+                a5 = mem64[s_ctx + PC_SCOPE]
+                invoke core_decl.eval_const_cond
+            elseif s_eol == 2 then
+                a4 = mem64[s_tok + kyogre.TK_LINE]
+                invoke core_decl.eval_abi_cond
+            elseif s_eol == 3 then
+                a4 = mem64[s_tok + kyogre.TK_LINE]
+                invoke core_decl.eval_gpu_cond
+            else
+                a4 = mem64[s_ctx + PC_BITS]
+                a5 = mem64[s_tok + kyogre.TK_LINE]
+                invoke core_decl.eval_arch_cond
+            end
+            mem64[s_top + CF_CACT] = r0
+            if r0 ~= 0 then
+                t0 = 1
+                mem64[s_top + CF_TAKEN] = t0
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+            goto .phi_ret
+
+        .phi_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .phi_ret:
+        end
+        ret
+    end
+
+// pft_handle_cond(ctx) -> handled(1/0)
+pft_handle_cond:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_kind @ abi.s3, s_res @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_tok = mem64[s_ctx + PC_KW_TOK]
+            s_txt = mem64[s_tok + kyogre.TK_TEXT]
+            a0 = s_txt
+            addr.near @a1, _kw_if_arch
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_kind = 1
+                goto .phc_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_if_abi
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_kind = 2
+                goto .phc_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_if_gpu
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_kind = 3
+                goto .phc_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_if_const
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_kind = 0
+                goto .phc_if
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_arch
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phc_eif
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_abi
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phc_eif
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_gpu
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phc_eif
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_eif_const
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                goto .phc_eif
+            end
+
+            // Check bare `else` or `end` (only when followed by EOL/EOF)
+            a1 = mem64[s_ctx + PC_POS]
+            a1 += 1
+            t0 = mem64[s_ctx + PC_NTOKS]
+            if a1 <s t0 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_NEWLINE then
+                    if t0 ~= kyogre.TOK_EOF then
+                        r0 = 0
+                        goto .phc_ret
+                    end
+                end
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_else
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = -1
+                mem64[s_ctx + PC_PREV_LBL] = t0
+                t0 = mem64[s_ctx + PC_COND_LEN]
+                if t0 == 0 then
+                    goto .phc_dup_else
+                end
+                t1 = mem64[s_ctx + PC_CUR_REG]
+                if t1 >=s 0 then
+                    t1 = mem64[s_ctx + PC_REG_CDEPTH]
+                    if t0 == t1 then
+                        goto .phc_dup_else
+                    end
+                end
+                t0 -= 1
+                s_res = CF_SIZE
+                s_res *= t0
+                t1 = mem64[s_ctx + PC_CONDS]
+                s_res += t1
+                t0 = mem64[s_res + CF_ELSE]
+                if t0 ~= 0 then
+                    goto .phc_dup_else
+                end
+                t0 = 1
+                mem64[s_res + CF_ELSE] = t0
+                t0 = 0
+                mem64[s_res + CF_CACT] = t0
+                goto .phc_skip_1
+            .phc_dup_else:
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_cond_else
+                invoke sys.diag_err
+                goto .phc_skip_1
+            end
+
+            a0 = s_txt
+            addr.near @a1, _kw_end
+            invoke sys.streq
+            if r0 == 0 then
+                r0 = 0
+                goto .phc_ret
+            end
+            // Active `end`
+            t0 = -1
+            mem64[s_ctx + PC_PREV_LBL] = t0
+            t0 = mem64[s_ctx + PC_COND_LEN]
+            s_res = mem64[s_ctx + PC_CUR_FRAME]
+            t1 = mem64[s_res + frames.FR_ACTIVE]
+            if t1 ~= 0 then
+                t1 = mem64[s_res + frames.FR_CDEPTH]
+                if t0 == t1 then
+                    a0 = mem64[s_ctx + PC_MID]
+                    a1 = mem64[s_ctx + PC_SCOPE]
+                    a2 = mem64[s_ctx + PC_BITS]
+                    a3 = s_res
+                    a4 = mem64[s_ctx + PC_FILE]
+                    a5 = mem64[s_tok + kyogre.TK_LINE]
+                    invoke frames.emit_epilogue
+                    invoke debug_info.pop_frame_exp
+                    t0 = 0
+                    mem64[s_res + frames.FR_ACTIVE] = t0
+                    mem64[state + kyogre.ST_ACT_FRAME] = t0
+                    goto .phc_skip_1
+                end
+            end
+            t1 = mem64[s_ctx + PC_CUR_REG]
+            if t1 >=s 0 then
+                t1 = mem64[s_ctx + PC_REG_CDEPTH]
+                if t0 == t1 then
+                    t0 = -1
+                    mem64[s_ctx + PC_CUR_REG] = t0
+                    mem64[state + kyogre.ST_ACT_REG] = t0
+                    mem64[s_ctx + PC_SCOPE] = t0
+                    goto .phc_skip_1
+                end
+            end
+            if t0 == 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_cond_end
+                invoke sys.diag_err
+                goto .phc_skip_1
+            end
+            t0 -= 1
+            mem64[s_ctx + PC_COND_LEN] = t0
+            goto .phc_skip_1
+
+        .phc_if:
+            t0 = -1
+            mem64[s_ctx + PC_PREV_LBL] = t0
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            if s_kind == 0 then
+                a4 = mem64[s_ctx + PC_MID]
+                a5 = mem64[s_ctx + PC_SCOPE]
+                invoke core_decl.eval_const_cond
+            elseif s_kind == 2 then
+                a4 = mem64[s_tok + kyogre.TK_LINE]
+                invoke core_decl.eval_abi_cond
+            elseif s_kind == 3 then
+                a4 = mem64[s_tok + kyogre.TK_LINE]
+                invoke core_decl.eval_gpu_cond
+            else
+                a4 = mem64[s_ctx + PC_BITS]
+                a5 = mem64[s_tok + kyogre.TK_LINE]
+                invoke core_decl.eval_arch_cond
+            end
+            s_res = r0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+            t0 = mem64[s_ctx + PC_COND_LEN]
+            if t0 <s 64 then
+                a0 = CF_SIZE
+                a0 *= t0
+                t1 = mem64[s_ctx + PC_CONDS]
+                a0 += t1
+                t1 = 1
+                mem64[a0 + CF_PACT] = t1
+                mem64[a0 + CF_TAKEN] = s_res
+                mem64[a0 + CF_CACT] = s_res
+                t1 = 0
+                mem64[a0 + CF_ELSE] = t1
+                t1 = mem64[s_tok + kyogre.TK_LINE]
+                mem64[a0 + CF_LINE] = t1
+                t0 += 1
+                mem64[s_ctx + PC_COND_LEN] = t0
+            end
+            r0 = 1
+            goto .phc_ret
+
+        .phc_eif:
+            t0 = -1
+            mem64[s_ctx + PC_PREV_LBL] = t0
+            t0 = mem64[s_ctx + PC_COND_LEN]
+            if t0 == 0 then
+                goto .phc_bad_eif
+            end
+            t1 = mem64[s_ctx + PC_CUR_REG]
+            if t1 >=s 0 then
+                t1 = mem64[s_ctx + PC_REG_CDEPTH]
+                if t0 == t1 then
+                    goto .phc_bad_eif
+                end
+            end
+            t0 -= 1
+            s_res = CF_SIZE
+            s_res *= t0
+            t1 = mem64[s_ctx + PC_CONDS]
+            s_res += t1
+            t0 = mem64[s_res + CF_ELSE]
+            if t0 ~= 0 then
+                goto .phc_bad_eif
+            end
+            t0 = 0
+            mem64[s_res + CF_CACT] = t0
+            goto .phc_skip_1
+        .phc_bad_eif:
+            a0 = mem64[s_ctx + PC_FILE]
+            a1 = mem64[s_tok + kyogre.TK_LINE]
+            addr.near @a2, _m_cond_eif
+            invoke sys.diag_err
+        .phc_skip_1:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+            r0 = 1
+        .phc_ret:
+        end
+        ret
+    end
+
+// pft_parse_labels(ctx)
+pft_parse_labels:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_sid @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_ctx = a0
+        .ppl_lp:
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = t0
+            t1 += 1
+            a0 = mem64[s_ctx + PC_NTOKS]
+            if t1 >=s a0 then
+                goto .ppl_ret
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            s_tok = r0
+            t0 = mem64[s_tok + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                if t0 ~= kyogre.TOK_DOT_IDENT then
+                    goto .ppl_ret
+                end
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_POS]
+            a1 += 1
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COLON then
+                goto .ppl_ret
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 2
+            mem64[s_ctx + PC_POS] = t0
+
+            t0 = mem64[s_ctx + PC_IS_IMP]
+            t1 = mem64[state + kyogre.ST_OUT_FMT]
+            t0 |= t1
+            if t0 ~= 0 then
+                t1 = mem64[s_ctx + PC_CUR_REG]
+                if t1 <s 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _m_imp_placed
+                    invoke sys.diag_err
+                    goto .ppl_lp
+                end
+            end
+
+            s_txt = mem64[s_tok + kyogre.TK_TEXT]
+            t0 = mem64[s_tok + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_DOT_IDENT then
+                t1 = mem64[s_ctx + PC_SCOPE]
+                if t1 <s 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _m_loc_early
+                    invoke sys.diag_err
+                    goto .ppl_lp
+                end
+                a0 = t1
+                a1 = s_txt
+                invoke find_local_sym
+                if r0 >=s 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _m_dup_name
+                    invoke sys.diag_err
+                    goto .ppl_lp
+                end
+                a0 = kyogre.SYM_LOCAL_LABEL
+                a1 = s_txt
+                a2 = mem64[s_ctx + PC_MID]
+                a3 = mem64[s_ctx + PC_SCOPE]
+                a4 = mem64[s_ctx + PC_FILE]
+                a5 = mem64[s_tok + kyogre.TK_LINE]
+                invoke add_sym
+                s_sid = r0
+                invoke mark_org_blocked
+                a0 = kyogre.STMT_LABEL
+                a1 = mem64[s_ctx + PC_FILE]
+                a2 = mem64[s_tok + kyogre.TK_LINE]
+                a3 = mem64[s_ctx + PC_MID]
+                a4 = mem64[s_ctx + PC_SCOPE]
+                a5 = mem64[s_ctx + PC_BITS]
+                invoke add_stmt
+                mem64[r0 + kyogre.SN_ARG1] = s_sid
+                goto .ppl_lp
+            end
+
+            // Ordinary label
+            a0 = s_txt
+            invoke is_reserved
+            if r0 ~= 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_res_name
+                invoke sys.diag_err
+                goto .ppl_lp
+            end
+            a0 = mem64[s_ctx + PC_MID]
+            a1 = s_txt
+            invoke find_ordinary_sym
+            if r0 >=s 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_dup_name
+                invoke sys.diag_err
+                goto .ppl_lp
+            end
+            a0 = kyogre.SYM_LABEL
+            a1 = s_txt
+            a2 = mem64[s_ctx + PC_MID]
+            a3 = -1
+            a4 = mem64[s_ctx + PC_FILE]
+            a5 = mem64[s_tok + kyogre.TK_LINE]
+            invoke add_sym
+            s_sid = r0
+            mem64[s_ctx + PC_SCOPE] = s_sid
+            mem64[s_ctx + PC_PREV_LBL] = s_sid
+            invoke mark_org_blocked
+            a0 = kyogre.STMT_LABEL
+            a1 = mem64[s_ctx + PC_FILE]
+            a2 = mem64[s_tok + kyogre.TK_LINE]
+            a3 = mem64[s_ctx + PC_MID]
+            a4 = s_sid
+            a5 = mem64[s_ctx + PC_BITS]
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_sid
+            goto .ppl_lp
+        .ppl_ret:
+        end
+        ret
+    end
+
+// pft_dir_incbin(ctx)
+pft_dir_incbin:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_tok @ abi.s1, s_rel @ abi.s2, s_buf @ abi.s3, s_len @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_tok = mem64[s_ctx + PC_KW_TOK]
+            t0 = mem64[s_ctx + PC_IS_IMP]
+            t1 = mem64[state + kyogre.ST_OUT_FMT]
+            t0 |= t1
+            if t0 ~= 0 then
+                a0 = mem64[s_ctx + PC_CUR_REG]
+                if a0 <s 0 then
+                    addr.near @a2, _m_imp_placed
+                    goto .pib_err_skip
+                end
+                invoke reg_ptr
+                t0 = mem64[r0 + kyogre.RG_ATTRS]
+                t0 &= 8
+                if t0 ~= 0 then
+                    addr.near @a2, _m_in_nobits
+                    goto .pib_err_skip
+                end
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                addr.near @a2, _m_ib_str
+                goto .pib_err_skip
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_STRING then
+                addr.near @a2, _m_ib_str
+                goto .pib_err_skip
+            end
+            s_rel = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+            a0 = mem64[s_ctx + PC_FILE]
+            a1 = s_rel
+            invoke core_decl.resolve_inc_path
+            if r0 == 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_ib_open
+                invoke sys.diag_err
+                goto .pib_ret
+            end
+            a0 := r0
+            invoke sys.read_file
+            if r0 == 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_ib_open
+                invoke sys.diag_err
+                goto .pib_ret
+            end
+            s_buf = r0
+            s_len = r1
+            a0 = kyogre.DI_SIZE
+            invoke sys.alloc
+            s_rel = r0
+            t0 = 1
+            mem64[s_rel + kyogre.DI_KIND] = t0
+            t0 = mem64[s_tok + kyogre.TK_LINE]
+            mem64[s_rel + kyogre.DI_LINE] = t0
+            mem64[s_rel + kyogre.DI_PTR] = s_buf
+            mem64[s_rel + kyogre.DI_LEN] = s_len
+            invoke mark_org_blocked
+            a0 = kyogre.STMT_DATA
+            a1 = mem64[s_ctx + PC_FILE]
+            a2 = mem64[s_tok + kyogre.TK_LINE]
+            a3 = mem64[s_ctx + PC_MID]
+            a4 = mem64[s_ctx + PC_SCOPE]
+            a5 = 64
+            invoke add_stmt
+            t0 = 1
+            mem64[r0 + kyogre.SN_ARG1] = t0
+            mem64[r0 + kyogre.SN_ARG2] = s_rel
+            mem64[r0 + kyogre.SN_ARG3] = t0
+            goto .pib_ret
+        .pib_err_skip:
+            a0 = mem64[s_ctx + PC_FILE]
+            a1 = mem64[s_tok + kyogre.TK_LINE]
+            invoke sys.diag_err
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .pib_ret:
+        end
+        ret
+    end
+
+// pft_dir_reserve(ctx)
+pft_dir_reserve:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_tok @ abi.s1, s_sz @ abi.s2, s_al @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            s_ctx = a0
+            s_tok = mem64[s_ctx + PC_KW_TOK]
+            a0 = mem64[s_ctx + PC_CUR_REG]
+            if a0 <s 0 then
+                addr.near @a2, _m_res_region
+                goto .prs_err_skip
+            end
+            invoke reg_ptr
+            t0 = mem64[r0 + kyogre.RG_ATTRS]
+            t1 = kyogre.REG_ATTR_ADDRESS | kyogre.REG_ATTR_NOBITS
+            t0 &= t1
+            if t0 == 0 then
+                addr.near @a2, _m_res_region
+                goto .prs_err_skip
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            a4 = mem64[s_ctx + PC_MID]
+            invoke core_decl.parse_reserve_type
+            if a2 == 0 then
+                goto .prs_skip
+            end
+            s_sz = r0
+            s_al = a1
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_NEWLINE then
+                    goto .prs_eol
+                end
+                if t0 == kyogre.TOK_EOF then
+                    goto .prs_eol
+                end
+                if t0 ~= kyogre.TOK_COMMA then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                a0 = mem64[r0 + kyogre.TK_TEXT]
+                addr.near @a1, _kw_align
+                invoke sys.strcaseeq
+                if r0 == 0 then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_EQ then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                a3 = mem64[s_ctx + PC_FILE]
+                invoke expr.parse
+                if r0 == 0 then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                a0 := r0
+                a1 = mem64[s_ctx + PC_MID]
+                a2 = mem64[s_ctx + PC_SCOPE]
+                invoke eval_layout_int
+                if a2 == 0 then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                if a1 ~= 0 then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                if r0 == 0 then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                t0 = r0
+                t0 -= 1
+                t0 &= r0
+                if t0 ~= 0 then
+                    addr.near @a2, _m_res_bad
+                    goto .prs_err_skip
+                end
+                s_al = r0
+            end
+        .prs_eol:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+            invoke mark_org_blocked
+            a0 = kyogre.STMT_RESERVE
+            a1 = mem64[s_ctx + PC_FILE]
+            a2 = mem64[s_tok + kyogre.TK_LINE]
+            a3 = mem64[s_ctx + PC_MID]
+            a4 = mem64[s_ctx + PC_SCOPE]
+            a5 = mem64[s_ctx + PC_BITS]
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_sz
+            mem64[r0 + kyogre.SN_ARG2] = s_al
+            goto .prs_ret
+        .prs_err_skip:
+            a0 = mem64[s_ctx + PC_FILE]
+            a1 = mem64[s_tok + kyogre.TK_LINE]
+            invoke sys.diag_err
+        .prs_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .prs_ret:
+        end
+        ret
+    end
+
+// pft_dir_layout(ctx, stmt_kind)
+pft_dir_layout:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_kind @ abi.s1, s_e1 @ abi.s2, s_e2 @ abi.s3, s_fill @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            s_kind = a1
+            t0 = mem64[s_ctx + PC_IS_IMP]
+            t1 = mem64[state + kyogre.ST_OUT_FMT]
+            t0 |= t1
+            if t0 ~= 0 then
+                t1 = mem64[s_ctx + PC_CUR_REG]
+                if t1 <s 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    t0 = mem64[s_ctx + PC_KW_TOK]
+                    a1 = mem64[t0 + kyogre.TK_LINE]
+                    addr.near @a2, _m_imp_placed
+                    invoke sys.diag_err
+                    goto .pdl_skip
+                end
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expr.parse
+            if r0 == 0 then
+                goto .pdl_skip
+            end
+            s_e1 = r0
+            s_e2 = 0
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_COMMA then
+                    t0 = mem64[s_ctx + PC_POS]
+                    t0 += 1
+                    mem64[s_ctx + PC_POS] = t0
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    a1 = mem64[s_ctx + PC_NTOKS]
+                    a2 = s_ctx
+                    a2 += PC_POS
+                    a3 = mem64[s_ctx + PC_FILE]
+                    invoke expr.parse
+                    s_e2 = r0
+                end
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+
+            a0 = s_e1
+            a1 = mem64[s_ctx + PC_MID]
+            a2 = mem64[s_ctx + PC_SCOPE]
+            invoke eval_layout_int
+            if a2 == 0 then
+                goto .pdl_ret
+            end
+            if a1 ~= 0 then
+                addr.near @a2, _m_lay_neg
+                goto .pdl_diag
+            end
+            s_e1 = r0
+            if s_kind == kyogre.STMT_ALIGN then
+                if s_e1 == 0 then
+                    addr.near @a2, _m_pow2
+                    goto .pdl_diag
+                end
+                t0 = s_e1
+                t0 -= 1
+                t0 &= s_e1
+                if t0 ~= 0 then
+                    addr.near @a2, _m_pow2
+                    goto .pdl_diag
+                end
+            end
+            s_fill = 0
+            if s_e2 ~= 0 then
+                a0 = s_e2
+                a1 = mem64[s_ctx + PC_MID]
+                a2 = mem64[s_ctx + PC_SCOPE]
+                invoke eval_layout_int
+                if a2 == 0 then
+                    goto .pdl_ret
+                end
+                s_fill = r0
+                a0 := r0
+                a2 = 8
+                invoke sys.i128_fits_data_width
+                if r0 == 0 then
+                    addr.near @a2, _m_fill_rng
+                    goto .pdl_diag
+                end
+                s_fill &= 0xff
+                if s_fill ~= 0 then
+                    a0 = mem64[s_ctx + PC_CUR_REG]
+                    if a0 >=s 0 then
+                        invoke reg_ptr
+                        t0 = mem64[r0 + kyogre.RG_ATTRS]
+                        t0 &= 8
+                        if t0 ~= 0 then
+                            addr.near @a2, _m_nobits_fill
+                            goto .pdl_diag
+                        end
+                    end
+                end
+            end
+            invoke mark_org_blocked
+            a0 = s_kind
+            a1 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a2 = mem64[t0 + kyogre.TK_LINE]
+            a3 = mem64[s_ctx + PC_MID]
+            a4 = mem64[s_ctx + PC_SCOPE]
+            a5 = mem64[s_ctx + PC_BITS]
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_e1
+            mem64[r0 + kyogre.SN_ARG2] = s_fill
+            goto .pdl_ret
+        .pdl_diag:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            invoke sys.diag_err
+            goto .pdl_ret
+        .pdl_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .pdl_ret:
+        end
+        ret
+    end
+
+// pft_dir_inc_imp(ctx, is_import)
+pft_dir_inc_imp:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_imp @ abi.s1, s_once @ abi.s2, s_rel @ abi.s3, s_alias @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pia: u8[PIA_SIZE]), align 16
+            s_ctx = a0
+            s_imp = a1
+            s_once = 0
+            s_alias = 0
+            if s_imp ~= 0 then
+                s_once = 1
+                t0 = mem64[s_ctx + PC_CUR_REG]
+                if t0 >=s 0 then
+                    addr.near @a2, _m_imp_in_reg
+                    goto .pii_err_skip
+                end
+            else
+                t0 = mem64[s_ctx + PC_IS_IMP]
+                if t0 ~= 0 then
+                    t1 = mem64[s_ctx + PC_CUR_REG]
+                    if t1 <s 0 then
+                        addr.near @a2, _m_imp_placed
+                        goto .pii_err_skip
+                    end
+                end
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pii_bad
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if s_imp == 0 then
+                if t0 == kyogre.TOK_IDENT then
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, _kw_once
+                    invoke sys.strcaseeq
+                    if r0 == 0 then
+                        goto .pii_bad
+                    end
+                    s_once = 1
+                    t0 = mem64[s_ctx + PC_POS]
+                    t0 += 1
+                    mem64[s_ctx + PC_POS] = t0
+                    t1 = mem64[s_ctx + PC_NTOKS]
+                    if t0 >=s t1 then
+                        goto .pii_bad
+                    end
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    a1 = t0
+                    invoke lexer.tok_ptr
+                    t0 = mem64[r0 + kyogre.TK_KIND]
+                end
+            end
+            if t0 ~= kyogre.TOK_STRING then
+                goto .pii_bad
+            end
+            s_rel = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+
+            // Optional `as <alias>`
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_IDENT then
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, _kw_as
+                    invoke sys.strcaseeq
+                    if r0 ~= 0 then
+                        t0 = mem64[s_ctx + PC_POS]
+                        t0 += 1
+                        t1 = mem64[s_ctx + PC_NTOKS]
+                        if t0 >=s t1 then
+                            goto .pii_bad
+                        end
+                        a0 = mem64[s_ctx + PC_TOKS]
+                        a1 = t0
+                        invoke lexer.tok_ptr
+                        t0 = mem64[r0 + kyogre.TK_KIND]
+                        if t0 ~= kyogre.TOK_IDENT then
+                            goto .pii_bad
+                        end
+                        s_alias = mem64[r0 + kyogre.TK_TEXT]
+                        t0 = mem64[s_ctx + PC_POS]
+                        t0 += 2
+                        mem64[s_ctx + PC_POS] = t0
+                    end
+                end
+            end
+
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+
+            if s_imp == 0 then
+                invoke mark_org_blocked
+            end
+            a0 = mem64[s_ctx + PC_FILE]
+            a1 = s_rel
+            invoke core_decl.resolve_inc_path
+            mem64[state + kyogre.ST_INC_LOGICAL] = r1
+            mem64[stack + frame.pia + PIA_PATH] = r0
+            t0 = mem64[s_ctx + PC_FILE]
+            mem64[stack + frame.pia + PIA_INC_FILE] = t0
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            t0 = mem64[t0 + kyogre.TK_LINE]
+            mem64[stack + frame.pia + PIA_INC_LINE] = t0
+            t0 = mem64[s_ctx + PC_BITS]
+            mem64[stack + frame.pia + PIA_BITS] = t0
+            t0 = 0
+            mem64[stack + frame.pia + PIA_IS_ROOT] = t0
+            mem64[stack + frame.pia + PIA_ALIAS] = s_alias
+            mem64[stack + frame.pia + PIA_IS_ONCE] = s_once
+            mem64[stack + frame.pia + PIA_IS_IMP] = s_imp
+            t0 = mem64[s_ctx + PC_MID]
+            mem64[state + kyogre.ST_CUR_MOD] = t0
+            addr_stack @a0, frame.pia
+            invoke parse_include_ex
+            goto .pii_ret
+
+        .pii_bad:
+            if s_imp ~= 0 then
+                addr.near @a2, _m_imp_str
+            else
+                addr.near @a2, _m_inc_str
+            end
+        .pii_err_skip:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            invoke sys.diag_err
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .pii_ret:
+        end
+        ret
+    end
+
+// pft_dir_region(ctx)
+pft_dir_region:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_rname @ abi.s1, s_rid @ abi.s2, s_reg @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(p_ptr: u64, p_len: u64, reqs: u64, al: u64, has_a: u64, e_a: u64, a_ex: u64), align 16
+            s_ctx = a0
+            t0 = mem64[s_ctx + PC_CUR_REG]
+            if t0 >=s 0 then
+                addr.near @a2, _m_reg_nest
+                goto .prg_err_skip
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                addr.near @a2, _m_reg_name
+                goto .prg_err_skip
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                addr.near @a2, _m_reg_name
+                goto .prg_err_skip
+            end
+            s_rname = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            a0 = s_rname
+            invoke is_reserved
+            if r0 ~= 0 then
+                addr.near @a2, _m_reg_name
+                goto .prg_err_skip
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke core_decl.parse_region_params
+            mem64[stack + frame.p_ptr] = r0
+            mem64[stack + frame.p_len] = r1
+
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            a4 = mem64[s_ctx + PC_MID]
+            a5 = mem64[s_ctx + PC_SCOPE]
+            invoke core_decl.parse_region_attrs
+            if r0 == 0 then
+                goto .prg_skip
+            end
+            mem64[stack + frame.reqs] = a1
+            mem64[stack + frame.al] = a2
+            mem64[stack + frame.has_a] = a3
+            mem64[stack + frame.e_a] = a4
+            mem64[stack + frame.a_ex] = a5
+
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+
+            a0 = mem64[s_ctx + PC_MID]
+            a1 = s_rname
+            invoke core_decl.find_or_create_region
+            s_rid = r0
+            a0 := r0
+            invoke reg_ptr
+            s_reg = r0
+            t0 = mem64[stack + frame.a_ex]
+            mem64[s_reg + kyogre.RG_ADDR_EXPR] = t0
+            t0 = mem64[s_ctx + PC_MID]
+            mem64[s_reg + kyogre.RG_ADDR_MOD] = t0
+            t0 = mem64[s_ctx + PC_SCOPE]
+            mem64[s_reg + kyogre.RG_ADDR_SCOPE] = t0
+            t0 = mem64[stack + frame.p_ptr]
+            mem64[s_reg + kyogre.RG_PARAMS] = t0
+            t0 = mem64[stack + frame.p_len]
+            mem64[s_reg + kyogre.RG_PARAM_LEN] = t0
+
+            t0 = mem64[s_ctx + PC_IS_IMP]
+            if t0 ~= 0 then
+                mem64[s_reg + kyogre.RG_FROM_IMP] = t0
+            end
+            t0 = mem64[s_reg + kyogre.RG_EMITTED]
+            if t0 ~= 0 then
+                addr.near @a2, _m_reg_reopen
+                goto .prg_diag
+            end
+            t0 = mem64[stack + frame.has_a]
+            if t0 ~= 0 then
+                t0 = mem64[s_reg + kyogre.RG_HAS_ATTRS]
+                if t0 ~= 0 then
+                    t0 = mem64[s_reg + kyogre.RG_REQS]
+                    t1 = mem64[stack + frame.reqs]
+                    if t0 ~= t1 then
+                        addr.near @a2, _m_reg_conf
+                        goto .prg_diag
+                    end
+                    t0 = mem64[s_reg + kyogre.RG_ALIGN]
+                    t1 = mem64[stack + frame.al]
+                    if t0 ~= t1 then
+                        addr.near @a2, _m_reg_conf
+                        goto .prg_diag
+                    end
+                    t0 = mem64[s_reg + kyogre.RG_ATTRS]
+                    t1 = mem64[stack + frame.e_a]
+                    if t0 ~= t1 then
+                        addr.near @a2, _m_reg_conf
+                        goto .prg_diag
+                    end
+                else
+                    t0 = mem64[stack + frame.reqs]
+                    mem64[s_reg + kyogre.RG_REQS] = t0
+                    t0 = mem64[stack + frame.al]
+                    mem64[s_reg + kyogre.RG_ALIGN] = t0
+                    t0 = mem64[stack + frame.e_a]
+                    mem64[s_reg + kyogre.RG_ATTRS] = t0
+                    t0 = 1
+                    mem64[s_reg + kyogre.RG_HAS_ATTRS] = t0
+                end
+            end
+            mem64[s_ctx + PC_CUR_REG] = s_rid
+            mem64[state + kyogre.ST_ACT_REG] = s_rid
+            t0 = mem64[s_ctx + PC_COND_LEN]
+            mem64[s_ctx + PC_REG_CDEPTH] = t0
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            t0 = mem64[t0 + kyogre.TK_LINE]
+            mem64[s_ctx + PC_REG_LINE] = t0
+            t0 = -1
+            mem64[s_ctx + PC_SCOPE] = t0
+            goto .prg_ret
+
+        .prg_diag:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            invoke sys.diag_err
+            goto .prg_ret
+        .prg_err_skip:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            invoke sys.diag_err
+        .prg_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .prg_ret:
+        end
+        ret
+    end
+
+// pft_dir_emit(ctx)
+pft_dir_emit:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_name @ abi.s1, s_tmod @ abi.s2, s_rid @ abi.s3, s_sv @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(eaa: u8[96], brpa: u8[56]), align 16
+            s_ctx = a0
+            t0 = mem64[s_ctx + PC_IS_IMP]
+            t1 = mem64[state + kyogre.ST_OUT_FMT]
+            t0 |= t1
+            if t0 ~= 0 then
+                t1 = mem64[s_ctx + PC_CUR_REG]
+                if t1 <s 0 then
+                    addr.near @a2, _m_imp_placed
+                    goto .pem_err_skip
+                end
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                addr.near @a2, _m_emit_syn
+                goto .pem_err_skip
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                addr.near @a2, _m_emit_syn
+                goto .pem_err_skip
+            end
+            s_name = mem64[r0 + kyogre.TK_TEXT]
+            s_tmod = mem64[s_ctx + PC_MID]
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+
+            // Optional `.region`
+            t1 = t0
+            t1 += 1
+            a0 = mem64[s_ctx + PC_NTOKS]
+            if t1 <s a0 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_DOT then
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    a1 = mem64[s_ctx + PC_POS]
+                    a1 += 1
+                    invoke lexer.tok_ptr
+                    t0 = mem64[r0 + kyogre.TK_KIND]
+                    if t0 ~= kyogre.TOK_IDENT then
+                        addr.near @a2, _m_emit_syn
+                        goto .pem_err_skip
+                    end
+                    s_sv = mem64[r0 + kyogre.TK_TEXT]
+                    t0 = mem64[s_ctx + PC_POS]
+                    t0 += 2
+                    mem64[s_ctx + PC_POS] = t0
+                    a0 = mem64[s_ctx + PC_MID]
+                    a1 = s_name
+                    invoke find_mod_in_scope
+                    s_name = s_sv
+                    s_tmod = r0
+                    if s_tmod <s 0 then
+                        addr.near @a2, _m_emit_mod
+                        goto .pem_err_skip
+                    end
+                end
+            end
+
+            // Check if followed by `as` -> shader emission
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_IDENT then
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, _kw_as
+                    invoke sys.strcaseeq
+                    if r0 ~= 0 then
+                        t0 = mem64[s_ctx + PC_MID]
+                        mem64[stack + frame.eaa + shdr.EAA_MID] = t0
+                        t0 = mem64[s_ctx + PC_SCOPE]
+                        mem64[stack + frame.eaa + shdr.EAA_SCOPE] = t0
+                        t0 = mem64[s_ctx + PC_BITS]
+                        mem64[stack + frame.eaa + shdr.EAA_BITS] = t0
+                        mem64[stack + frame.eaa + shdr.EAA_TARGET_MOD] = s_tmod
+                        mem64[stack + frame.eaa + shdr.EAA_SH_NAME] = s_name
+                        t0 = mem64[s_ctx + PC_TOKS]
+                        mem64[stack + frame.eaa + shdr.EAA_TOKS] = t0
+                        t0 = mem64[s_ctx + PC_NTOKS]
+                        mem64[stack + frame.eaa + shdr.EAA_NTOKS] = t0
+                        t0 = s_ctx
+                        t0 += PC_POS
+                        mem64[stack + frame.eaa + shdr.EAA_POS_PTR] = t0
+                        t0 = mem64[s_ctx + PC_FILE]
+                        mem64[stack + frame.eaa + shdr.EAA_FILE] = t0
+                        t0 = mem64[s_ctx + PC_KW_TOK]
+                        t0 = mem64[t0 + kyogre.TK_LINE]
+                        mem64[stack + frame.eaa + shdr.EAA_LINE] = t0
+                        t0 = mem64[s_ctx + PC_STMT_LBL]
+                        mem64[stack + frame.eaa + shdr.EAA_PREV_LBL] = t0
+                        t0 = mem64[s_ctx + PC_CUR_REG]
+                        mem64[stack + frame.eaa + shdr.EAA_CUR_REGION] = t0
+                        addr_stack @a0, frame.eaa
+                        invoke shdr.emit_as
+                        goto .pem_ret
+                    end
+                end
+            end
+
+            // Region emission
+            a0 = s_tmod
+            a1 = s_name
+            invoke core_decl.find_region
+            if r0 <s 0 then
+                addr.near @a2, _m_emit_reg
+                goto .pem_diag
+            end
+            s_rid = r0
+            t0 = mem64[s_ctx + PC_TOKS]
+            mem64[stack + frame.brpa + core_decl.BRPA_TOKS] = t0
+            t0 = mem64[s_ctx + PC_NTOKS]
+            mem64[stack + frame.brpa + core_decl.BRPA_NTOKS] = t0
+            t0 = s_ctx
+            t0 += PC_POS
+            mem64[stack + frame.brpa + core_decl.BRPA_POS_PTR] = t0
+            t0 = mem64[s_ctx + PC_FILE]
+            mem64[stack + frame.brpa + core_decl.BRPA_FILE] = t0
+            mem64[stack + frame.brpa + core_decl.BRPA_RID] = s_rid
+            t0 = mem64[s_ctx + PC_MID]
+            mem64[stack + frame.brpa + core_decl.BRPA_MOD] = t0
+            t0 = mem64[s_ctx + PC_SCOPE]
+            mem64[stack + frame.brpa + core_decl.BRPA_SCOPE] = t0
+            addr_stack @a0, frame.brpa
+            invoke core_decl.bind_region_params
+            if r0 == 0 then
+                goto .pem_skip
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+
+            t0 = mem64[s_ctx + PC_CUR_REG]
+            if s_rid == t0 then
+                addr.near @a2, _m_emit_self
+                goto .pem_diag
+            end
+            a0 = s_rid
+            invoke reg_ptr
+            t0 = mem64[r0 + kyogre.RG_EMITTED]
+            if t0 ~= 0 then
+                addr.near @a2, _m_emit_dup
+                goto .pem_diag
+            end
+            t0 = mem64[r0 + kyogre.RG_ATTRS]
+            t0 &= kyogre.REG_ATTR_ADDRESS
+            if t0 ~= 0 then
+                addr.near @a2, _m_emit_addr
+                goto .pem_diag
+            end
+            t0 = mem64[r0 + kyogre.RG_PARAM_LEN]
+            a3 = mem64[r0 + kyogre.RG_NAME]
+            if t0 ~= 0 then
+                a0 = debug_info.EXP_REGION_PARAM
+            else
+                a0 = debug_info.EXP_REGION_EMIT
+            end
+            a1 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a2 = mem64[t0 + kyogre.TK_LINE]
+            a4 = s_rid
+            invoke debug_info.push_exp
+            s_sv = r0
+            a0 = s_rid
+            invoke core_decl.emit_region_into_current
+            a0 = s_sv
+            invoke debug_info.pop_exp
+            goto .pem_ret
+
+        .pem_diag:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            invoke sys.diag_err
+            goto .pem_ret
+        .pem_err_skip:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            invoke sys.diag_err
+        .pem_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .pem_ret:
+        end
+        ret
+    end
+
+// pft_dir_assert(ctx)
+pft_dir_assert:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_lhs @ abi.s1, s_op @ abi.s2, s_rhs @ abi.s3, s_tmp @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(raa: u8[64]), align 16
+            s_ctx = a0
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expr.parse
+            if r0 == 0 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                invoke skip_eol
+                goto .pas_ret
+            end
+            s_lhs = r0
+            s_op = 0
+            s_rhs = 0
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                s_tmp = mem64[r0 + kyogre.TK_KIND]
+                a0 = s_tmp
+                invoke core_decl.is_cmp_op
+                if r0 ~= 0 then
+                    s_op = s_tmp
+                    t0 = mem64[s_ctx + PC_POS]
+                    t0 += 1
+                    mem64[s_ctx + PC_POS] = t0
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    a1 = mem64[s_ctx + PC_NTOKS]
+                    a2 = s_ctx
+                    a2 += PC_POS
+                    a3 = mem64[s_ctx + PC_FILE]
+                    invoke expr.parse
+                    if r0 == 0 then
+                        a0 = mem64[s_ctx + PC_TOKS]
+                        a1 = mem64[s_ctx + PC_NTOKS]
+                        a2 = s_ctx
+                        a2 += PC_POS
+                        invoke skip_eol
+                        goto .pas_ret
+                    end
+                    s_rhs = r0
+                end
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+            t0 = 0
+            t1 = mem64[s_ctx + PC_IS_IMP]
+            if t1 ~= 0 then
+                t1 = mem64[s_ctx + PC_CUR_REG]
+                if t1 <s 0 then
+                    t0 = 1
+                end
+            end
+            mem64[stack + frame.raa + core_decl.RAA_NO_DOLLAR] = t0
+            t0 = mem64[s_ctx + PC_MID]
+            mem64[stack + frame.raa + core_decl.RAA_MOD] = t0
+            t0 = mem64[s_ctx + PC_SCOPE]
+            mem64[stack + frame.raa + core_decl.RAA_SCOPE] = t0
+            mem64[stack + frame.raa + core_decl.RAA_LHS] = s_lhs
+            mem64[stack + frame.raa + core_decl.RAA_OP] = s_op
+            mem64[stack + frame.raa + core_decl.RAA_RHS] = s_rhs
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            t0 = mem64[t0 + kyogre.TK_LINE]
+            mem64[stack + frame.raa + core_decl.RAA_LINE] = t0
+            t0 = mem64[s_ctx + PC_FILE]
+            mem64[stack + frame.raa + core_decl.RAA_FILE] = t0
+            addr_stack @a0, frame.raa
+            invoke core_decl.record_assert
+        .pas_ret:
+        end
+        ret
+    end
+
+// pft_dir_alias(ctx)
+pft_dir_alias:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_name @ abi.s1, s_line @ abi.s2, s_tsym @ abi.s3, s_tmod @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            s_ctx = a0
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pal_bad_syn
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pal_bad_syn
+            end
+            s_name = mem64[r0 + kyogre.TK_TEXT]
+            s_line = mem64[r0 + kyogre.TK_LINE]
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+
+            a0 = s_name
+            invoke is_reserved
+            if r0 ~= 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = s_line
+                addr.near @a2, _m_res_name
+                invoke sys.diag_err
+                goto .pal_skip
+            end
+            a0 = mem64[s_ctx + PC_MID]
+            a1 = s_name
+            invoke find_ordinary_sym
+            if r0 >=s 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = s_line
+                addr.near @a2, _m_dup_name
+                invoke sys.diag_err
+                goto .pal_skip
+            end
+
+            // Expect '='
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pal_bad_syn
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_EQ then
+                goto .pal_bad_syn
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pal_bad_syn
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pal_bad_syn
+            end
+            s_tsym = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            s_tmod = 0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_DOT then
+                    t0 = mem64[s_ctx + PC_POS]
+                    t0 += 1
+                    mem64[s_ctx + PC_POS] = t0
+                    t1 = mem64[s_ctx + PC_NTOKS]
+                    if t0 >=s t1 then
+                        goto .pal_bad_syn
+                    end
+                    s_tmod = s_tsym
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    a1 = t0
+                    invoke lexer.tok_ptr
+                    t0 = mem64[r0 + kyogre.TK_KIND]
+                    if t0 ~= kyogre.TOK_IDENT then
+                        goto .pal_bad_syn
+                    end
+                    s_tsym = mem64[r0 + kyogre.TK_TEXT]
+                    t0 = mem64[s_ctx + PC_POS]
+                    t0 += 1
+                    mem64[s_ctx + PC_POS] = t0
+                end
+            end
+
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+
+            a0 = kyogre.SYM_ALIAS
+            a1 = s_name
+            a2 = mem64[s_ctx + PC_MID]
+            a3 = mem64[s_ctx + PC_SCOPE]
+            a4 = mem64[s_ctx + PC_FILE]
+            a5 = s_line
+            invoke add_sym
+            a0 := r0
+            invoke sym_ptr
+            mem64[r0 + kyogre.SM_ADDR] = s_tmod
+            mem64[r0 + kyogre.SM_CACHE_LO] = s_tsym
+            goto .pal_ret
+
+        .pal_bad_syn:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            addr.near @a2, _m_alias_syn
+            invoke sys.diag_err
+        .pal_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .pal_ret:
+        end
+        ret
+    end
+
+// pft_dir_export_extern(ctx, is_extern)
+pft_dir_export_extern:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_ext @ abi.s1, s_name @ abi.s2, s_meta @ abi.s3, s_attr @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(sline: u64, sv_reg: u64), align 16
+            s_ctx = a0
+            s_ext = a1
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pee_bad_syn
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pee_bad_syn
+            end
+            s_name = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem64[r0 + kyogre.TK_LINE]
+            mem64[stack + frame.sline] = t0
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+
+            if s_ext ~= 0 then
+                a0 = s_name
+                invoke is_reserved
+                if r0 ~= 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[stack + frame.sline]
+                    addr.near @a2, _m_res_name
+                    invoke sys.diag_err
+                    goto .pee_skip
+                end
+            end
+
+            s_meta = kyogre.SYM_BIND_GLOBAL << 1
+        .pee_attr_lp:
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pee_attr_done
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pee_attr_done
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pee_bad_syn
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pee_bad_syn
+            end
+            s_attr = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+
+            a0 = s_attr
+            addr.near @a1, _ka_function
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = s_meta
+                t0 &= 64
+                if t0 ~= 0 then
+                    t0 = s_meta
+                    t0 >>= 4
+                    t0 &= 3
+                    if t0 ~= kyogre.SYM_TYPE_FUNC then
+                        goto .pee_bad_syn
+                    end
+                end
+                s_meta &= ~(3 << 4)
+                s_meta |= (kyogre.SYM_TYPE_FUNC << 4) | 64
+                goto .pee_attr_lp
+            end
+            a0 = s_attr
+            addr.near @a1, _ka_object
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = s_meta
+                t0 &= 64
+                if t0 ~= 0 then
+                    t0 = s_meta
+                    t0 >>= 4
+                    t0 &= 3
+                    if t0 ~= kyogre.SYM_TYPE_OBJECT then
+                        goto .pee_bad_syn
+                    end
+                end
+                s_meta &= ~(3 << 4)
+                s_meta |= 1 << 4
+                s_meta |= 64
+                goto .pee_attr_lp
+            end
+            a0 = s_attr
+            addr.near @a1, _ka_weak
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_meta &= ~6
+                s_meta |= kyogre.SYM_BIND_WEAK << 1
+                goto .pee_attr_lp
+            end
+            if s_ext == 0 then
+                a0 = s_attr
+                addr.near @a1, _ka_hidden
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    s_meta |= 8
+                    goto .pee_attr_lp
+                end
+            end
+            goto .pee_bad_syn
+
+        .pee_attr_done:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+            t0 = mem64[state + kyogre.ST_OUT_FMT]
+            if t0 ~= kyogre.FMT_ELF64_OBJ then
+                a0 = mem64[s_ctx + PC_FILE]
+                t0 = mem64[s_ctx + PC_KW_TOK]
+                a1 = mem64[t0 + kyogre.TK_LINE]
+                addr.near @a2, _m_obj_only
+                invoke sys.diag_err
+                goto .pee_ret
+            end
+
+            if s_ext == 0 then
+                // Record export
+                t0 = mem64[state + kyogre.ST_EXPORT_LEN]
+                t1 = t0
+                t1 += 1
+                mem64[state + kyogre.ST_EXPORT_LEN] = t1
+                a0 = kyogre.ED_SIZE
+                t0 *= a0
+                t1 = mem64[state + kyogre.ST_EXPORTS]
+                t0 += t1
+                a0 = mem64[s_ctx + PC_MID]
+                mem64[t0 + kyogre.ED_MOD] = a0
+                mem64[t0 + kyogre.ED_NAME] = s_name
+                mem64[t0 + kyogre.ED_META] = s_meta
+                a0 = mem64[s_ctx + PC_FILE]
+                mem64[t0 + kyogre.ED_FILE] = a0
+                a0 = mem64[stack + frame.sline]
+                mem64[t0 + kyogre.ED_LINE] = a0
+                goto .pee_ret
+            end
+
+            // Extern declaration
+            a0 = mem64[s_ctx + PC_MID]
+            a1 = s_name
+            invoke find_ordinary_sym
+            if r0 >=s 0 then
+                a0 := r0
+                invoke sym_ptr
+                t0 = mem64[r0 + kyogre.SM_KIND]
+                if t0 ~= kyogre.SYM_EXTERN then
+                    goto .pee_ext_conf
+                end
+                a1 = mem64[r0 + kyogre.SM_OBJ_META]
+                t0 = a1
+                t0 &= 6
+                t1 = s_meta
+                t1 &= 6
+                if t0 ~= t1 then
+                    goto .pee_ext_conf
+                end
+                t0 = s_meta
+                t0 &= 64
+                if t0 ~= 0 then
+                    t1 = a1
+                    t1 &= 64
+                    if t1 ~= 0 then
+                        t0 = a1
+                        t0 &= 0x30
+                        t1 = s_meta
+                        t1 &= 0x30
+                        if t0 ~= t1 then
+                            goto .pee_ext_conf
+                        end
+                    else
+                        t0 = s_meta
+                        t0 &= 0x70
+                        a1 |= t0
+                        mem64[r0 + kyogre.SM_OBJ_META] = a1
+                    end
+                end
+                goto .pee_ret
+            .pee_ext_conf:
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[stack + frame.sline]
+                addr.near @a2, _m_ext_conf
+                invoke sys.diag_err
+                goto .pee_ret
+            end
+
+            t0 = mem64[state + kyogre.ST_ACT_REG]
+            mem64[stack + frame.sv_reg] = t0
+            t0 = -1
+            mem64[state + kyogre.ST_ACT_REG] = t0
+            a0 = kyogre.SYM_EXTERN
+            a1 = s_name
+            a2 = mem64[s_ctx + PC_MID]
+            a3 = -1
+            a4 = mem64[s_ctx + PC_FILE]
+            a5 = mem64[stack + frame.sline]
+            invoke add_sym
+            a0 := r0
+            invoke sym_ptr
+            t0 = mem64[stack + frame.sv_reg]
+            mem64[state + kyogre.ST_ACT_REG] = t0
+            mem64[r0 + kyogre.SM_OBJ_META] = s_meta
+            goto .pee_ret
+
+        .pee_bad_syn:
+            a0 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a1 = mem64[t0 + kyogre.TK_LINE]
+            addr.near @a2, _m_exp_syn
+            invoke sys.diag_err
+        .pee_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .pee_ret:
+        end
+        ret
+    end
+
+// pft_parse_insn(ctx)
+pft_parse_insn:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_ins @ abi.s1
+        // outargs 8: temporary 7th-arg pass to WP12's unported frames.try_expand_mech_insn
+        frame save abi.lr, abi.s0, abi.s1, outargs 8, align 16
+            s_ctx = a0
+            t0 = mem64[s_ctx + PC_IS_IMP]
+            t1 = mem64[state + kyogre.ST_OUT_FMT]
+            t0 |= t1
+            if t0 ~= 0 then
+                a0 = mem64[s_ctx + PC_CUR_REG]
+                if a0 <s 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    t0 = mem64[s_ctx + PC_KW_TOK]
+                    a1 = mem64[t0 + kyogre.TK_LINE]
+                    addr.near @a2, _m_imp_placed
+                    invoke sys.diag_err
+                    goto .ppi_skip
+                end
+                invoke reg_ptr
+                t0 = mem64[r0 + kyogre.RG_ATTRS]
+                t0 &= 8
+                if t0 ~= 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    t0 = mem64[s_ctx + PC_KW_TOK]
+                    a1 = mem64[t0 + kyogre.TK_LINE]
+                    addr.near @a2, _m_in_nobits
+                    invoke sys.diag_err
+                    goto .ppi_skip
+                end
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            a4 = mem64[s_ctx + PC_MID]
+            a5 = mem64[s_ctx + PC_SCOPE]
+            t0 = mem64[s_ctx + PC_BITS]
+            if_arch aarch64
+                mov x6, @t0
+            elseif_arch x86
+                mov qword [rsp], @t0
+            end
+            invoke frames.try_expand_mech_insn
+            if r0 ~= 0 then
+                goto .ppi_ret
+            end
+
+            t0 = mem64[state + kyogre.ST_ARCH]
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            if t0 == kyogre.ARCH_AARCH64 then
+                invoke a64_enc.parse_insn
+            else
+                a4 = mem64[s_ctx + PC_BITS]
+                invoke x86_enc.parse_insn
+            end
+            if r0 == 0 then
+                goto .ppi_skip
+            end
+            s_ins = r0
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            a3 = mem64[s_ctx + PC_FILE]
+            invoke expect_eol
+            invoke mark_org_blocked
+            a0 = kyogre.STMT_INSN
+            a1 = mem64[s_ctx + PC_FILE]
+            t0 = mem64[s_ctx + PC_KW_TOK]
+            a2 = mem64[t0 + kyogre.TK_LINE]
+            a3 = mem64[s_ctx + PC_MID]
+            a4 = mem64[s_ctx + PC_SCOPE]
+            a5 = mem64[s_ctx + PC_BITS]
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_ins
+            goto .ppi_ret
+        .ppi_skip:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+        .ppi_ret:
+        end
+        ret
+    end
+
+// ============================================================================
+// parse_file_tokens(mid, cur_bits, toks, ntoks, is_root, is_import)
+// ============================================================================
+
 parse_file_tokens:
-    stp x29, x30, [sp, -208]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    // Local stack slots:
-    // [sp, 88]=pos, [sp, 96]=file_path, [sp, 104]=is_root, [sp, 112]=scope_tmp
-    // [sp, 120]=conds_ptr, [sp, 128]=cond_len, [sp, 136]=skip_end_depth
-    // [sp, 144]=is_import, [sp, 152]=cur_region, [sp, 160]=region_cond_depth, [sp, 168]=region_line
-    // [sp, 176]=cur_frame* (ActiveFrame*), [sp, 184]=prev_nonlocal_lbl, [sp, 192]=stmt_prev_lbl
-
-    mov x19, x0                 // mid
-    mov x20, x1                 // cur_bits
-    mov x21, x2                 // toks
-    mov x22, x3                 // ntoks
-    mov x23, -1                 // cur_scope = -1
-    str xzr, [sp, 88]           // pos = 0
-    str x4, [sp, 104]           // is_root
-    str xzr, [sp, 128]          // cond_len = 0
-    str xzr, [sp, 136]          // skip_end_depth = 0
-    str x5, [sp, 144]           // is_import
-    mov x6, -1
-    str x6, [sp, 152]           // cur_region = -1
-    str x6, [sp, 184]           // prev_nonlocal_lbl = -1
-    str x6, [sp, 192]           // stmt_prev_lbl = -1
-    str xzr, [sp, 160]          // region_cond_depth = 0
-    str xzr, [sp, 168]          // region_line = 0
-    mov x0, 64 * CF_SIZE
-    bl sys.alloc
-    str x0, [sp, 120]           // conds_ptr
-    mov x0, frames.FR_SIZE
-    bl sys.alloc
-    str x0, [sp, 176]           // cur_frame* (zero-initialized)
-
-    mov x0, x19
-    bl mod_ptr
-    ldr x24, [x0, kyogre.MOD_PATH] // file_path
-    str x24, [sp, 96]
-
-.stmt_loop:
-    ldr x25, [sp, 88]
-    cmp x25, x22
-    b.ge .done
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    mov x26, x0
-    ldr x4, [x26, kyogre.TK_KIND]
-    cbz x4, .done
-    cmp x4, kyogre.TOK_NEWLINE
-    b.ne .chk_cond_state
-    add x25, x25, 1
-    str x25, [sp, 88]
-    b .stmt_loop
-
-.chk_cond_state:
-    // Check if inside inactive conditional branch
-    ldr x5, [sp, 128]           // cond_len
-    cbz x5, .chk_active_cond
-    ldr x6, [sp, 120]           // conds_ptr
-    sub x7, x5, 1
-    mov x8, CF_SIZE
-    madd x6, x7, x8, x6         // top CondFrame*
-    ldr x9, [x6, CF_CACT]
-    cbnz x9, .chk_active_cond
-
-    // ---- Inactive conditional branch skipping ----
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .skip_line
-    ldr x27, [x26, kyogre.TK_TEXT]
-    // Compute sw_next_eol in x9
-    add x10, x25, 1
-    mov x9, 1
-    cmp x10, x22
-    b.ge .inact_got_eol
-    mov x0, x21
-    mov x1, x10
-    bl lexer.tok_ptr
-    ldr x11, [x0, kyogre.TK_KIND]
-    cmp x11, kyogre.TOK_NEWLINE
-    b.eq .inact_got_eol
-    cmp x11, kyogre.TOK_EOF
-    b.eq .inact_got_eol
-    cmp x11, kyogre.TOK_EQ
-    b.eq .skip_line
-    cmp x11, kyogre.TOK_COLON
-    b.eq .skip_line
-    cmp x11, kyogre.TOK_IDENT
-    b.ne .inact_not_eol
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .kw_portable
-    bl sys.streq
-    cbz x0, .inact_not_eol
-    mov x9, 1
-    add x10, x25, 2
-    cmp x10, x22
-    b.ge .inact_got_eol
-    mov x0, x21
-    mov x1, x10
-    bl lexer.tok_ptr
-    mov x9, 1
-    ldr x11, [x0, kyogre.TK_KIND]
-    cmp x11, kyogre.TOK_NEWLINE
-    b.eq .inact_got_eol
-    cmp x11, kyogre.TOK_EOF
-    b.eq .inact_got_eol
-.inact_not_eol:
-    mov x9, 0
-.inact_got_eol:
-    ldr x10, [sp, 136]          // skip_end_depth
-    cbz x10, .inact_d0
-    // skip_end_depth > 0
-    mov x0, x27
-    adr x1, .kw_if_arch
-    str x9, [sp, -16]!
-    bl sys.strcaseeq
-    ldr x9, [sp], 16
-    cbnz x0, .inact_inc_d
-    mov x0, x27
-    adr x1, .kw_if_abi
-    str x9, [sp, -16]!
-    bl sys.strcaseeq
-    ldr x9, [sp], 16
-    cbnz x0, .inact_inc_d
-    mov x0, x27
-    adr x1, .kw_if_gpu
-    str x9, [sp, -16]!
-    bl sys.strcaseeq
-    ldr x9, [sp], 16
-    cbnz x0, .inact_inc_d
-    mov x0, x27
-    adr x1, .kw_if_const
-    str x9, [sp, -16]!
-    bl sys.strcaseeq
-    ldr x9, [sp], 16
-    cbnz x0, .inact_inc_d
-    mov x0, x27
-    mov x1, x9
-    str x9, [sp, -16]!
-    bl core_decl.is_end_closed_opener
-    ldr x9, [sp], 16
-    cbnz x0, .inact_inc_d
-    cbz x9, .skip_line
-    mov x0, x27
-    adr x1, .kw_end
-    bl sys.streq
-    cbz x0, .skip_line
-    ldr x10, [sp, 136]
-    sub x10, x10, 1
-    str x10, [sp, 136]
-    b .skip_line
-.inact_inc_d:
-    ldr x10, [sp, 136]
-    add x10, x10, 1
-    str x10, [sp, 136]
-    b .skip_line
-
-.inact_d0:
-    // skip_end_depth == 0: check if_arch / if_abi / if_const / elseif_* / else / end / nested opener
-    str x9, [sp, -16]!
-    mov x0, x27
-    adr x1, .kw_if_arch
-    bl sys.strcaseeq
-    cbnz x0, .inact_push_if
-    mov x0, x27
-    adr x1, .kw_if_abi
-    bl sys.strcaseeq
-    cbnz x0, .inact_push_if
-    mov x0, x27
-    adr x1, .kw_if_gpu
-    bl sys.strcaseeq
-    cbnz x0, .inact_push_if
-    mov x0, x27
-    adr x1, .kw_if_const
-    bl sys.strcaseeq
-    cbnz x0, .inact_push_if
-    mov x0, x27
-    adr x1, .kw_eif_arch
-    bl sys.strcaseeq
-    cbnz x0, .inact_eif_arch
-    mov x0, x27
-    adr x1, .kw_eif_abi
-    bl sys.strcaseeq
-    cbnz x0, .inact_eif_abi
-    mov x0, x27
-    adr x1, .kw_eif_gpu
-    bl sys.strcaseeq
-    cbnz x0, .inact_eif_gpu
-    mov x0, x27
-    adr x1, .kw_eif_const
-    bl sys.strcaseeq
-    cbnz x0, .inact_eif_const
-    ldr x9, [sp]
-    cbz x9, .inact_chk_open
-    mov x0, x27
-    adr x1, .kw_else
-    bl sys.streq
-    cbnz x0, .inact_else
-    mov x0, x27
-    adr x1, .kw_end
-    bl sys.streq
-    cbnz x0, .inact_end
-.inact_chk_open:
-    ldr x9, [sp], 16
-    mov x0, x27
-    mov x1, x9
-    bl core_decl.is_end_closed_opener
-    cbz x0, .skip_line
-    ldr x10, [sp, 136]
-    add x10, x10, 1
-    str x10, [sp, 136]
-    b .skip_line
-
-.inact_push_if:
-    add sp, sp, 16
-    ldr x5, [sp, 128]
-    cmp x5, 64
-    b.ge .skip_line
-    ldr x6, [sp, 120]
-    mov x8, CF_SIZE
-    madd x6, x5, x8, x6
-    str xzr, [x6, CF_PACT]
-    mov x7, 1
-    str x7,  [x6, CF_TAKEN]
-    str xzr, [x6, CF_CACT]
-    str xzr, [x6, CF_ELSE]
-    ldr x7, [x26, kyogre.TK_LINE]
-    str x7, [x6, CF_LINE]
-    add x5, x5, 1
-    str x5, [sp, 128]
-    b .skip_line
-
-.inact_eif_arch:
-    add sp, sp, 16
-    mov x0, 1                   // kind = arch
-    b .inact_eif_common
-.inact_eif_abi:
-    add sp, sp, 16
-    mov x0, 2                   // kind = abi
-    b .inact_eif_common
-.inact_eif_gpu:
-    add sp, sp, 16
-    mov x0, 3                   // kind = gpu
-    b .inact_eif_common
-.inact_eif_const:
-    add sp, sp, 16
-    mov x0, 0                   // kind = const
-.inact_eif_common:
-    ldr x5, [sp, 128]
-    sub x5, x5, 1
-    ldr x6, [sp, 120]
-    mov x8, CF_SIZE
-    madd x6, x5, x8, x6         // top CondFrame*
-    ldr x7, [x6, CF_ELSE]
-    cbnz x7, .err_eif_after_else
-    ldr x7, [x6, CF_PACT]
-    cbz x7, .skip_line
-    ldr x7, [x6, CF_TAKEN]
-    cbnz x7, .skip_line
-    // Advance past elseif_* keyword and evaluate
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    str x6, [sp, -16]!
-    cbz x0, .inact_ev_const
-    cmp x0, 2
-    b.eq .inact_ev_abi
-    cmp x0, 3
-    b.eq .inact_ev_gpu
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 104             // 88 + 16
-    mov x3, x24
-    mov x4, x20                 // cur_bits
-    ldr x5, [x26, kyogre.TK_LINE]
-    bl core_decl.eval_arch_cond
-    b .inact_ev_done
-.inact_ev_abi:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 104             // 88 + 16
-    mov x3, x24
-    ldr x4, [x26, kyogre.TK_LINE]
-    bl core_decl.eval_abi_cond
-    b .inact_ev_done
-.inact_ev_gpu:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 104             // 88 + 16
-    mov x3, x24
-    ldr x4, [x26, kyogre.TK_LINE]
-    bl core_decl.eval_gpu_cond
-    b .inact_ev_done
-.inact_ev_const:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 104             // 88 + 16
-    mov x3, x24
-    mov x4, x19                 // mod_idx
-    mov x5, x23                 // cur_scope
-    bl core_decl.eval_const_cond
-.inact_ev_done:
-    ldr x6, [sp], 16
-    str x0, [x6, CF_CACT]
-    cbz x0, .inact_eif_eol
-    mov x7, 1
-    str x7, [x6, CF_TAKEN]
-.inact_eif_eol:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expect_eol
-    b .stmt_loop
-
-.inact_else:
-    add sp, sp, 16
-    ldr x5, [sp, 128]
-    sub x5, x5, 1
-    ldr x6, [sp, 120]
-    mov x8, CF_SIZE
-    madd x6, x5, x8, x6
-    ldr x7, [x6, CF_ELSE]
-    cbnz x7, .err_dup_else
-    mov x7, 1
-    str x7, [x6, CF_ELSE]
-    ldr x8, [x6, CF_PACT]
-    ldr x9, [x6, CF_TAKEN]
-    cbz x8, .inact_else_off
-    cbnz x9, .inact_else_off
-    str x7, [x6, CF_CACT]
-    str x7, [x6, CF_TAKEN]
-    b .skip_line
-.inact_else_off:
-    str xzr, [x6, CF_CACT]
-    str x7, [x6, CF_TAKEN]
-    b .skip_line
-
-.inact_end:
-    add sp, sp, 16
-    mov x5, -1
-    str x5, [sp, 184]
-    ldr x5, [sp, 128]
-    sub x5, x5, 1
-    str x5, [sp, 128]
-    b .skip_line
-
-.err_eif_after_else:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_cond_eif
-    bl sys.diag_err
-    b .skip_line
-.err_dup_else:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_cond_else
-    bl sys.diag_err
-    b .skip_line
-
-.chk_active_cond:
-    // Active branch: check top-level if_arch / if_abi / if_const / elseif_* / else / end
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .chk_labels
-    ldr x27, [x26, kyogre.TK_TEXT]
-    mov x0, x27
-    adr x1, .kw_if_arch
-    bl sys.strcaseeq
-    cbnz x0, .act_if_arch
-    mov x0, x27
-    adr x1, .kw_if_abi
-    bl sys.strcaseeq
-    cbnz x0, .act_if_abi
-    mov x0, x27
-    adr x1, .kw_if_gpu
-    bl sys.strcaseeq
-    cbnz x0, .act_if_gpu
-    mov x0, x27
-    adr x1, .kw_if_const
-    bl sys.strcaseeq
-    cbnz x0, .act_if_const
-    mov x0, x27
-    adr x1, .kw_eif_arch
-    bl sys.strcaseeq
-    cbnz x0, .act_eif
-    mov x0, x27
-    adr x1, .kw_eif_abi
-    bl sys.strcaseeq
-    cbnz x0, .act_eif
-    mov x0, x27
-    adr x1, .kw_eif_gpu
-    bl sys.strcaseeq
-    cbnz x0, .act_eif
-    mov x0, x27
-    adr x1, .kw_eif_const
-    bl sys.strcaseeq
-    cbnz x0, .act_eif
-
-    // Check bare `else` or `end` (only when followed by EOL/EOF)
-    add x10, x25, 1
-    cmp x10, x22
-    b.ge .act_is_eol
-    mov x0, x21
-    mov x1, x10
-    bl lexer.tok_ptr
-    ldr x11, [x0, kyogre.TK_KIND]
-    cmp x11, kyogre.TOK_NEWLINE
-    b.eq .act_is_eol
-    cmp x11, kyogre.TOK_EOF
-    b.ne .chk_labels
-.act_is_eol:
-    mov x0, x27
-    adr x1, .kw_else
-    bl sys.streq
-    cbnz x0, .act_else
-    mov x0, x27
-    adr x1, .kw_end
-    bl sys.streq
-    cbz x0, .chk_labels
-    // Active `end`
-    mov x5, -1
-    str x5, [sp, 184]
-    ldr x5, [sp, 128]           // cond_len
-    // First check active `frame` block
-    ldr x6, [sp, 176]           // cur_frame*
-    ldr x7, [x6, frames.FR_ACTIVE]
-    cbz x7, .act_end_reg
-    ldr x8, [x6, frames.FR_CDEPTH]
-    cmp x5, x8
-    b.ne .act_end_reg
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    mov x3, x6
-    mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    bl frames.emit_epilogue
-    bl debug_info.pop_frame_exp
-    ldr x6, [sp, 176]
-    str xzr, [x6, frames.FR_ACTIVE]
-    str xzr, [x28, kyogre.ST_ACT_FRAME]
-    b .skip_line
-.act_end_reg:
-    ldr x6, [sp, 152]           // cur_region
-    cmp x6, 0
-    b.lt .act_end_cond
-    ldr x7, [sp, 160]           // region_cond_depth
-    cmp x5, x7
-    b.ne .act_end_cond
-    // Close active region
-    mov x6, -1
-    str x6, [sp, 152]
-    str x6, [x28, kyogre.ST_ACT_REG]
-    mov x23, -1                 // reset local label scope
-    b .skip_line
-.act_end_cond:
-    cbz x5, .err_unmatched_end
-    sub x5, x5, 1
-    str x5, [sp, 128]
-    b .skip_line
-.err_unmatched_end:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_cond_end
-    bl sys.diag_err
-    b .skip_line
-
-.act_if_arch:
-    mov x0, 1
-    b .act_if_common
-.act_if_abi:
-    mov x0, 2
-    b .act_if_common
-.act_if_gpu:
-    mov x0, 3
-    b .act_if_common
-.act_if_const:
-    mov x0, 0
-.act_if_common:
-    mov x5, -1
-    str x5, [sp, 184]
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    cbz x0, .act_ev_const
-    cmp x0, 2
-    b.eq .act_ev_abi
-    cmp x0, 3
-    b.eq .act_ev_gpu
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    mov x4, x20
-    ldr x5, [x26, kyogre.TK_LINE]
-    bl core_decl.eval_arch_cond
-    b .act_ev_done
-.act_ev_abi:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    ldr x4, [x26, kyogre.TK_LINE]
-    bl core_decl.eval_abi_cond
-    b .act_ev_done
-.act_ev_gpu:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    ldr x4, [x26, kyogre.TK_LINE]
-    bl core_decl.eval_gpu_cond
-    b .act_ev_done
-.act_ev_const:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    mov x4, x19
-    mov x5, x23
-    bl core_decl.eval_const_cond
-.act_ev_done:
-    str x0, [sp, -16]!
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 104
-    mov x3, x24
-    bl expect_eol
-    ldr x0, [sp], 16
-    ldr x5, [sp, 128]
-    cmp x5, 64
-    b.ge .stmt_loop
-    ldr x6, [sp, 120]
-    mov x8, CF_SIZE
-    madd x6, x5, x8, x6
-    mov x7, 1
-    str x7,  [x6, CF_PACT]
-    str x0,  [x6, CF_TAKEN]
-    str x0,  [x6, CF_CACT]
-    str xzr, [x6, CF_ELSE]
-    ldr x7,  [x26, kyogre.TK_LINE]
-    str x7,  [x6, CF_LINE]
-    add x5, x5, 1
-    str x5, [sp, 128]
-    b .stmt_loop
-
-.act_eif:
-    mov x5, -1
-    str x5, [sp, 184]
-    ldr x5, [sp, 128]
-    cbz x5, .err_eif_after_else
-    ldr x6, [sp, 152]
-    cmp x6, 0
-    b.lt .act_eif_ok
-    ldr x7, [sp, 160]
-    cmp x5, x7
-    b.eq .err_eif_after_else
-.act_eif_ok:
-    sub x5, x5, 1
-    ldr x6, [sp, 120]
-    mov x8, CF_SIZE
-    madd x6, x5, x8, x6
-    ldr x7, [x6, CF_ELSE]
-    cbnz x7, .err_eif_after_else
-    str xzr, [x6, CF_CACT]
-    b .skip_line
-
-.act_else:
-    mov x5, -1
-    str x5, [sp, 184]
-    ldr x5, [sp, 128]
-    cbz x5, .err_dup_else
-    ldr x6, [sp, 152]
-    cmp x6, 0
-    b.lt .act_else_ok
-    ldr x7, [sp, 160]
-    cmp x5, x7
-    b.eq .err_dup_else
-.act_else_ok:
-    sub x5, x5, 1
-    ldr x6, [sp, 120]
-    mov x8, CF_SIZE
-    madd x6, x5, x8, x6
-    ldr x7, [x6, CF_ELSE]
-    cbnz x7, .err_dup_else
-    mov x7, 1
-    str x7,  [x6, CF_ELSE]
-    str xzr, [x6, CF_CACT]
-    b .skip_line
-
-// Leading labels: zero or more `name:` or `.local:`
-.chk_labels:
-    ldr x25, [sp, 88]
-    add x6, x25, 1
-    cmp x6, x22
-    b.ge .after_labels
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    mov x26, x0                 // t0
-    ldr x4, [x26, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.eq .lbl_chk_col
-    cmp x4, kyogre.TOK_DOT_IDENT
-    b.ne .after_labels
-.lbl_chk_col:
-    mov x0, x21
-    add x1, x25, 1
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_COLON
-    b.ne .after_labels
-
-    // Consume label + ':'
-    add x25, x25, 2
-    str x25, [sp, 88]
-
-    ldr x6, [sp, 144]           // is_import
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8              // forbid outside region if is_import or FMT_ELF64_OBJ
-    cbz x6, .lbl_allowed
-    ldr x7, [sp, 152]           // cur_region
-    cmp x7, 0
-    b.lt .err_imp_placed_lbl
-.lbl_allowed:
-    ldr x4, [x26, kyogre.TK_KIND]
-    ldr x27, [x26, kyogre.TK_TEXT]
-    ldr x5, [x26, kyogre.TK_LINE]
-    cmp x4, kyogre.TOK_DOT_IDENT
-    b.eq .def_local
-
-    // Ordinary label
-    mov x0, x27
-    bl is_reserved
-    cbnz x0, .err_res_lbl
-    mov x0, x19
-    mov x1, x27
-    bl find_ordinary_sym
-    cmp x0, 0
-    b.ge .err_dup_lbl
-    mov x0, kyogre.SYM_LABEL
-    mov x1, x27
-    mov x2, x19
-    mov x3, -1
-    mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    bl add_sym
-    mov x23, x0                 // cur_scope = sid
-    str x0, [sp, 184]           // prev_nonlocal_lbl = sid
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_LABEL
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x19
-    mov x4, x23
-    mov x5, x20
-    bl add_stmt
-    str x23, [x0, kyogre.SN_ARG1]
-    b .chk_labels
-
-.def_local:
-    cmp x23, 0
-    b.lt .err_loc_early
-    mov x0, x23
-    mov x1, x27
-    bl find_local_sym
-    cmp x0, 0
-    b.ge .err_dup_lbl
-    mov x0, kyogre.SYM_LOCAL_LABEL
-    mov x1, x27
-    mov x2, x19
-    mov x3, x23
-    mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    bl add_sym
-    mov x9, x0
-    bl mark_org_blocked
-    str x9, [sp, -16]!
-    mov x0, kyogre.STMT_LABEL
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x19
-    mov x4, x23
-    mov x5, x20
-    bl add_stmt
-    ldr x9, [sp], 16
-    str x9, [x0, kyogre.SN_ARG1]
-    b .chk_labels
-
-.err_imp_placed_lbl:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_imp_placed
-    bl sys.diag_err
-    b .chk_labels
-
-.err_res_lbl:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_res_name
-    bl sys.diag_err
-    b .chk_labels
-.err_dup_lbl:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_dup_name
-    bl sys.diag_err
-    b .chk_labels
-.err_loc_early:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_loc_early
-    bl sys.diag_err
-    b .chk_labels
-
-.after_labels:
-    ldr x25, [sp, 88]
-    cmp x25, x22
-    b.ge .done
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    mov x26, x0
-    ldr x4, [x26, kyogre.TK_KIND]
-    cbz x4, .done
-    cmp x4, kyogre.TOK_NEWLINE
-    b.ne .clr_prev_lbl
-    add x25, x25, 1
-    str x25, [sp, 88]
-    b .stmt_loop
-.clr_prev_lbl:
-    ldr x5, [sp, 184]
-    str x5, [sp, 192]           // stmt_prev_lbl = prev_nonlocal_lbl
-    mov x5, -1
-    str x5, [sp, 184]           // prev_nonlocal_lbl = -1
-
-// Constant definition: NAME = expr
-.chk_const:
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .err_bad_start
-    add x6, x25, 1
-    cmp x6, x22
-    b.ge .chk_directive
-    mov x0, x21
-    mov x1, x6
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_EQ
-    b.ne .chk_directive
-
-    add x25, x25, 2
-    str x25, [sp, 88]
-    ldr x27, [x26, kyogre.TK_TEXT]
-    mov x0, x27
-    bl is_reserved
-    cbnz x0, .const_res_err
-    mov x0, x19
-    mov x1, x27
-    bl find_ordinary_sym
-    cmp x0, 0
-    b.ge .const_dup_err
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expr.parse
-    cbz x0, .skip_line
-    mov x25, x0                 // Expr*
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expect_eol
-
-    // Add anchor statement for '$' (unless unplaced top-level of imported module)
-    mov x9, -1                  // anchor_idx = -1
-    mov x10, 0                  // anchor Stmt* = 0
-    ldr x6, [sp, 144]           // is_import
-    cbz x6, .const_mk_anch
-    ldr x7, [sp, 152]           // cur_region
-    cmp x7, 0
-    b.lt .const_no_anch
-.const_mk_anch:
-    mov x0, kyogre.STMT_ANCHOR
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x19
-    mov x4, x23
-    mov x5, x20
-    bl add_stmt
-    mov x10, x0                 // anchor Stmt*
-    mov x9, x1                  // anchor_idx
-.const_no_anch:
-    stp x9, x10, [sp, -16]!
-    mov x0, kyogre.SYM_CONST
-    mov x1, x27
-    mov x2, x19
-    mov x3, x23
-    mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    bl add_sym
-    mov x11, x0                 // sid
-    ldp x9, x10, [sp], 16
-    bl sym_ptr
-    str x25, [x0, kyogre.SM_ADDR]     // const_expr
-    str x9,  [x0, kyogre.SM_ADDR_DEF] // anchor stmt_idx (-1 if unplaced)
-    cbz x10, .stmt_loop
-    str x11, [x10, kyogre.SN_ARG1]    // anchor->sym_idx = sid
-    b .stmt_loop
-
-.const_res_err:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_res_name
-    bl sys.diag_err
-    b .skip_line
-.const_dup_err:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_dup_name
-    bl sys.diag_err
-    b .skip_line
-
-// Directives & scoped do ... end
-.chk_directive:
-    ldr x27, [x26, kyogre.TK_TEXT]
-
-    // Scoped extension block: exact lowercase "do" [portable] followed by EOL/EOF
-    mov x0, x27
-    adr x1, .kw_do
-    bl sys.streq
-    cbz x0, .not_do
-    add x6, x25, 1
-    cmp x6, x22
-    b.ge .enter_do
-    mov x0, x21
-    mov x1, x6
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_NEWLINE
-    b.eq .enter_do
-    cmp x5, kyogre.TOK_EOF
-    b.eq .enter_do
-    cmp x5, kyogre.TOK_IDENT
-    b.ne .not_do
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .kw_portable
-    bl sys.streq
-    cbz x0, .not_do
-    add x6, x25, 2
-    cmp x6, x22
-    b.ge .enter_do
-    mov x0, x21
-    mov x1, x6
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_NEWLINE
-    b.eq .enter_do
-    cmp x5, kyogre.TOK_EOF
-    b.ne .not_do
-.enter_do:
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .do_ok
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-.do_ok:
-    str x23, [sp, 112]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x19
-    add x4, sp, 112
-    mov x5, x20
-    mov x6, x24
-    bl ext.parse_do_block
-    ldr x23, [sp, 112]
-    b .stmt_loop
-
-.not_do:
-    // bits
-    mov x0, x27
-    adr x1, .kw_bits
-    bl sys.strcaseeq
-    cbnz x0, .dir_bits
-
-    // org
-    mov x0, x27
-    adr x1, .kw_org
-    bl sys.strcaseeq
-    cbnz x0, .dir_org
-
-    // byte / cstr / word / dword / qword
-    mov x0, x27
-    adr x1, .kw_byte
-    bl sys.strcaseeq
-    cbnz x0, .dir_byte
-    mov x0, x27
-    adr x1, .kw_cstr
-    bl sys.strcaseeq
-    cbnz x0, .dir_cstr
-    mov x0, x27
-    adr x1, .kw_incbin
-    bl sys.strcaseeq
-    cbnz x0, .dir_incbin
-    mov x0, x27
-    adr x1, .kw_word
-    bl sys.strcaseeq
-    cbnz x0, .dir_word
-    mov x0, x27
-    adr x1, .kw_dword
-    bl sys.strcaseeq
-    cbnz x0, .dir_dword
-    mov x0, x27
-    adr x1, .kw_qword
-    bl sys.strcaseeq
-    cbnz x0, .dir_qword
-    mov x0, x27
-    adr x1, .kw_f32
-    bl sys.strcaseeq
-    cbnz x0, .dir_f32
-    mov x0, x27
-    adr x1, .kw_f64
-    bl sys.strcaseeq
-    cbnz x0, .dir_f64
-
-    // fill / align / padto
-    mov x0, x27
-    adr x1, .kw_fill
-    bl sys.strcaseeq
-    cbnz x0, .dir_fill
-    mov x0, x27
-    adr x1, .kw_align
-    bl sys.strcaseeq
-    cbnz x0, .dir_align
-    mov x0, x27
-    adr x1, .kw_padto
-    bl sys.strcaseeq
-    cbnz x0, .dir_padto
-    mov x0, x27
-    adr x1, .kw_reserve
-    bl sys.strcaseeq
-    cbnz x0, .dir_reserve
-
-    // include / import / region / emit / struct / enum / assert
-    mov x0, x27
-    adr x1, .kw_include
-    bl sys.strcaseeq
-    cbnz x0, .dir_include
-
-    mov x0, x27
-    adr x1, .kw_import
-    bl sys.strcaseeq
-    cbnz x0, .dir_import
-
-    mov x0, x27
-    adr x1, .kw_region
-    bl sys.strcaseeq
-    cbnz x0, .dir_region
-
-    mov x0, x27
-    adr x1, .kw_emit
-    bl sys.strcaseeq
-    cbnz x0, .dir_emit
-
-    mov x0, x27
-    adr x1, .kw_struct
-    bl sys.strcaseeq
-    cbnz x0, .dir_struct
-
-    mov x0, x27
-    adr x1, .kw_enum
-    bl sys.strcaseeq
-    cbnz x0, .dir_enum
-
-    mov x0, x27
-    adr x1, .kw_assert
-    bl sys.strcaseeq
-    cbnz x0, .dir_assert
-
-    mov x0, x27
-    adr x1, .kw_contract
-    bl sys.strcaseeq
-    cbnz x0, .dir_contract
-
-    mov x0, x27
-    adr x1, .kw_pin
-    bl sys.strcaseeq
-    cbnz x0, .dir_pin
-
-    mov x0, x27
-    adr x1, .kw_frame
-    bl sys.strcaseeq
-    cbnz x0, .dir_frame
-
-    mov x0, x27
-    adr x1, .kw_shader
-    bl sys.strcaseeq
-    cbnz x0, .dir_shader
-
-    mov x0, x27
-    adr x1, .kw_export
-    bl sys.strcaseeq
-    cbnz x0, .dir_export
-
-    mov x0, x27
-    adr x1, .kw_alias
-    bl sys.strcaseeq
-    cbnz x0, .dir_alias
-
-    mov x0, x27
-    adr x1, .kw_dll_imp
-    bl sys.strcaseeq
-    cbnz x0, .dir_dll_imp
-
-    mov x0, x27
-    adr x1, .kw_extern
-    bl sys.strcaseeq
-    cbnz x0, .dir_extern
-
-    // Instruction statement!
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .insn_allowed
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-    mov x0, x7
-    bl reg_ptr
-    ldr x8, [x0, kyogre.RG_ATTRS]
-    tbnz x8, 3, .err_in_nobits
-.insn_allowed:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    mov x4, x19
-    mov x5, x23
-    mov x6, x20
-    bl frames.try_expand_mech_insn
-    cbnz x0, .stmt_loop
-
-    ldr x0, [x28, kyogre.ST_ARCH]
-    cmp x0, kyogre.ARCH_AARCH64
-    b.eq .insn_a64
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    mov x4, x20
-    bl x86_enc.parse_insn
-    b .insn_done
-.insn_a64:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl a64_enc.parse_insn
-.insn_done:
-    cbz x0, .skip_line
-    mov x25, x0
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expect_eol
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_INSN
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x19
-    mov x4, x23
-    mov x5, x20
-    bl add_stmt
-    str x25, [x0, kyogre.SN_ARG1]
-    b .stmt_loop
-
-.dir_bits:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expr.parse
-    cbz x0, .skip_line
-    mov x1, x19
-    mov x2, x23
-    bl eval_layout_int
-    cbz x2, .bits_eol
-    cbnz x1, .bits_bad
-    ldr x3, [x28, kyogre.ST_ARCH]
-    cmp x3, kyogre.ARCH_AARCH64
-    b.ne .bits_x86
-    cmp x0, 64
-    b.ne .bits_bad_a64
-    mov x20, 64
-    b .bits_eol
-.bits_x86:
-    cmp x0, 16
-    b.eq .bits_set
-    cmp x0, 32
-    b.eq .bits_set
-    cmp x0, 64
-    b.ne .bits_bad
-.bits_set:
-    mov x20, x0
-    b .bits_eol
-.bits_bad_a64:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_bits_a64
-    bl sys.diag_err
-    b .bits_eol
-.bits_bad:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_bits_bad
-    bl sys.diag_err
-.bits_eol:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expect_eol
-    b .stmt_loop
-
-.dir_org:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expr.parse
-    mov x25, x0
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
-    b.eq .org_in_obj
-    ldr x4, [sp, 104]           // is_root
-    cbz x4, .org_not_root
-    ldr x4, [x28, kyogre.ST_HAS_ORG]
-    cbnz x4, .org_dup
-    ldr x4, [x28, kyogre.ST_ORG_BLOCKED]
-    cbnz x4, .org_late
-    cbz x25, .org_eol
-    mov x0, x25
-    mov x1, x19
-    mov x2, x23
-    bl eval_layout_int
-    cbz x2, .org_eol
-    cbnz x1, .org_range
-    str x0, [x28, kyogre.ST_ORG]
-    mov x4, 1
-    str x4, [x28, kyogre.ST_HAS_ORG]
-    b .org_eol
-.org_not_root:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_org_root
-    bl sys.diag_err
-    b .org_eol
-.org_in_obj:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_org_obj
-    bl sys.diag_err
-    b .org_eol
-.org_dup:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_org_dup
-    bl sys.diag_err
-    b .org_eol
-.org_late:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_org_late
-    bl sys.diag_err
-    b .org_eol
-.org_range:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_org_rng
-    bl sys.diag_err
-.org_eol:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expect_eol
-    b .stmt_loop
-
-.dir_byte:  mov x0, 1
-    b .do_data
-.dir_cstr:  mov x0, 0
-    b .do_data
-.dir_word:  mov x0, 2
-    b .do_data
-.dir_dword: mov x0, 4
-    b .do_data
-.dir_qword: mov x0, 8
-.do_data:
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .data_ok
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-    str x0, [sp, -16]!
-    mov x0, x7
-    bl reg_ptr
-    ldr x8, [x0, kyogre.RG_ATTRS]
-    ldr x0, [sp], 16
-    tbnz x8, 3, .err_in_nobits
-.data_ok:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    // parse_data(x0=width, x1=toks, x2=ntoks, x3=pos_ptr, x4=file, x5=line, x6=mid, x7=scope)
-    str x20, [sp, -16]!
-    mov x1, x21
-    mov x2, x22
-    add x3, sp, 104             // 88 + 16
-    mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    mov x6, x19
-    mov x7, x23
-    bl parse_data_stmt
-    ldr x20, [sp], 16
-    b .stmt_loop
-
-.dir_incbin:
-    // Enforce placed/nobits region checks identical to .do_data
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .ib_ok
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-    mov x0, x7
-    bl reg_ptr
-    ldr x8, [x0, kyogre.RG_ATTRS]
-    tbnz x8, 3, .err_in_nobits
-.ib_ok:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    cmp x25, x22
-    b.ge .err_ib_str
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_STRING
-    b.ne .err_ib_str
-    ldr x27, [x0, kyogre.TK_TEXT]       // rel_path
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expect_eol
-    // Resolve path relative to current file & -I search dirs, then read raw bytes into arena
-    mov x0, x24
-    mov x1, x27
-    bl core_decl.resolve_inc_path
-    cbz x0, .err_ib_open
-    bl sys.read_file
-    cbz x0, .err_ib_open
-    stp x0, x1, [sp, -16]!              // [sp,0]=buf, [sp,8]=len
-    mov x0, kyogre.DI_SIZE
-    bl sys.alloc
-    ldp x1, x2, [sp], 16                // x1=buf, x2=len
-    mov x4, 1
-    str x4, [x0, kyogre.DI_KIND]
-    ldr x5, [x26, kyogre.TK_LINE]
-    str x5, [x0, kyogre.DI_LINE]
-    str x1, [x0, kyogre.DI_PTR]
-    str x2, [x0, kyogre.DI_LEN]
-    str x0, [sp, -16]!
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_DATA
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x19
-    mov x4, x23
-    mov x5, 64
-    bl add_stmt
-    ldr x1, [sp], 16                    // item ptr
-    mov x2, 1
-    str x2, [x0, kyogre.SN_ARG1]        // width = 1 byte
-    str x1, [x0, kyogre.SN_ARG2]        // items = &item
-    str x2, [x0, kyogre.SN_ARG3]        // nitems = 1
-    b .stmt_loop
-.err_ib_str:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_ib_str
-    bl sys.diag_err
-    b .skip_line
-.err_ib_open:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_ib_open
-    bl sys.diag_err
-    b .stmt_loop
-.m_ib_str:  byte "incbin expects a string file path", 0
-.m_ib_open: byte "incbin cannot open file", 0
-align 4
-
-.dir_f32:   mov x0, 4
-    b .do_fdata
-.dir_f64:   mov x0, 8
-.do_fdata:
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .fdata_ok
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-    str x0, [sp, -16]!
-    mov x0, x7
-    bl reg_ptr
-    ldr x8, [x0, kyogre.RG_ATTRS]
-    ldr x0, [sp], 16
-    tbnz x8, 3, .err_in_nobits
-.fdata_ok:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    str x20, [sp, -16]!
-    mov x1, x21
-    mov x2, x22
-    add x3, sp, 104
-    mov x4, x24
-    ldr x5, [x26, kyogre.TK_LINE]
-    mov x6, x19
-    mov x7, x23
-    bl parse_float_data_stmt
-    ldr x20, [sp], 16
-    b .stmt_loop
-
-.dir_reserve:
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_res_region
-    mov x0, x7
-    bl reg_ptr
-    ldr x8, [x0, kyogre.RG_ATTRS]
-    mov x9, kyogre.REG_ATTR_ADDRESS | kyogre.REG_ATTR_NOBITS
-    and x8, x8, x9
-    cbz x8, .err_res_region
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    mov x4, x19
-    bl core_decl.parse_reserve_type
-    cbz x2, .skip_line
-    stp x0, x1, [sp, -32]!      // size, alignment
-    str xzr, [sp, 16]
-    ldr x4, [sp, 88 + 32]
-    cmp x4, x22
-    b.ge .res_eol
-    mov x0, x21
-    mov x1, x4
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_NEWLINE
-    b.eq .res_eol
-    cmp x5, kyogre.TOK_EOF
-    b.eq .res_eol
-    cmp x5, kyogre.TOK_COMMA
-    b.ne .res_bad_pop
-    add x4, x4, 1
-    str x4, [sp, 88 + 32]
-    mov x0, x21
-    mov x1, x4
-    bl lexer.tok_ptr
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .kw_align
-    bl sys.strcaseeq
-    cbz x0, .res_bad_pop
-    add x4, x4, 1
-    str x4, [sp, 88 + 32]
-    mov x0, x21
-    mov x1, x4
-    bl lexer.tok_ptr
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_EQ
-    b.ne .res_bad_pop
-    add x4, x4, 1
-    str x4, [sp, 88 + 32]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 32
-    mov x3, x24
-    bl expr.parse
-    cbz x0, .res_bad_pop
-    mov x1, x19
-    mov x2, x23
-    bl eval_layout_int
-    cbz x2, .res_bad_pop
-    cbnz x1, .res_bad_pop
-    cbz x0, .res_bad_pop
-    sub x3, x0, 1
-    tst x0, x3
-    b.ne .res_bad_pop
-    str x0, [sp, 8]
-.res_eol:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 32
-    mov x3, x24
-    bl expect_eol
-    ldp x25, x27, [sp]          // size, alignment
-    add sp, sp, 32
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_RESERVE
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x19
-    mov x4, x23
-    mov x5, x20
-    bl add_stmt
-    str x25, [x0, kyogre.SN_ARG1]
-    str x27, [x0, kyogre.SN_ARG2]
-    b .stmt_loop
-.res_bad_pop:
-    add sp, sp, 32
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_res_bad
-    bl sys.diag_err
-    b .skip_line
-.err_res_region:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_res_region
-    bl sys.diag_err
-    b .skip_line
-.m_res_bad: byte "invalid reserve declaration (expected type[, align=N])", 0
-.m_res_region: byte "'reserve' requires an address or nobits region", 0
-align 4
-.dir_fill:  mov x0, kyogre.STMT_FILL
-    b .do_layout
-.dir_align: mov x0, kyogre.STMT_ALIGN
-    b .do_layout
-.dir_padto: mov x0, kyogre.STMT_PADTO
-.do_layout:
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .lay_ok
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-.lay_ok:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x27, x0                 // stmt_kind
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expr.parse
-    cbz x0, .skip_line
-    mov x25, x0                 // e1
-    mov x9, 0                   // e2 = NULL
-    ldr x4, [sp, 88]
-    cmp x4, x22
-    b.ge .lay_eol
-    mov x0, x21
-    mov x1, x4
-    str x9, [sp, -16]!
-    bl lexer.tok_ptr
-    ldr x9, [sp], 16
-    ldr x5, [x0, kyogre.TK_KIND]
-    cmp x5, kyogre.TOK_COMMA
-    b.ne .lay_eol
-    ldr x4, [sp, 88]
-    add x4, x4, 1
-    str x4, [sp, 88]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expr.parse
-    mov x9, x0
-.lay_eol:
-    str x9, [sp, -16]!
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expect_eol
-    ldr x9, [sp], 16
-
-    str x9, [sp, -16]!
-    mov x0, x25
-    mov x1, x19
-    mov x2, x23
-    bl eval_layout_int
-    ldr x9, [sp], 16
-    cbz x2, .stmt_loop
-    cbnz x1, .lay_neg
-    mov x25, x0                 // arg1 = u64
-
-    cmp x27, kyogre.STMT_ALIGN
-    b.ne .lay_val2
-    cbz x25, .lay_pow2
-    sub x3, x25, 1
-    tst x25, x3
-    b.ne .lay_pow2
-.lay_val2:
-    mov x10, 0                  // fill_byte default 0
-    cbz x9, .lay_emit
-    mov x0, x9
-    mov x1, x19
-    mov x2, x23
-    bl eval_layout_int
-    cbz x2, .stmt_loop
-    mov x2, 8
-    stp x0, x1, [sp, -16]!
-    bl sys.i128_fits_data_width
-    mov x3, x0
-    ldp x0, x1, [sp], 16
-    cbz x3, .lay_byte_rng
-    and x10, x0, 0xff
-    cbz x10, .lay_emit
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .lay_emit
-    mov x0, x7
-    bl reg_ptr
-    ldr x8, [x0, kyogre.RG_ATTRS]
-    tbnz x8, 3, .err_nobits_fill
-.lay_emit:
-    bl mark_org_blocked
-    str x10, [sp, -16]!
-    mov x0, x27
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x19
-    mov x4, x23
-    mov x5, x20
-    bl add_stmt
-    ldr x10, [sp], 16
-    str x25, [x0, kyogre.SN_ARG1]
-    str x10, [x0, kyogre.SN_ARG2]
-    b .stmt_loop
-
-.lay_neg:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_lay_neg
-    bl sys.diag_err
-    b .stmt_loop
-.lay_pow2:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_pow2
-    bl sys.diag_err
-    b .stmt_loop
-.lay_byte_rng:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_fill_rng
-    bl sys.diag_err
-    b .stmt_loop
-
-.dir_include:
-    // include [once] "<path>" [as <alias>]
-    ldr x6, [sp, 144]
-    cbz x6, .inc_allowed
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-.inc_allowed:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, 0                   // is_once = 0
-    str x0, [sp, -16]!          // [sp]=is_once, [sp+8]=alias
-    str xzr, [sp, 8]
-    cmp x25, x22
-    b.ge .inc_bad_pop
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .inc_chk_str
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .kw_once
-    bl sys.strcaseeq
-    cbz x0, .inc_bad_pop
-    mov x4, 1
-    str x4, [sp]                // is_once = 1
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .inc_bad_pop
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-.inc_chk_str:
-    cmp x4, kyogre.TOK_STRING
-    b.ne .inc_bad_pop
-    ldr x27, [x0, kyogre.TK_TEXT] // rel path
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-
-    // Optional `as <alias>`
-    cmp x25, x22
-    b.ge .inc_eol
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .inc_eol
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .kw_as
-    bl sys.strcaseeq
-    cbz x0, .inc_eol
-    add x25, x25, 1
-    cmp x25, x22
-    b.ge .inc_bad_pop
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .inc_bad_pop
-    ldr x5, [x0, kyogre.TK_TEXT]
-    str x5, [sp, 8]             // alias
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-
-.inc_eol:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expect_eol
-
-    bl mark_org_blocked
-    mov x0, x24                 // cur_file
-    mov x1, x27                 // rel
-    bl core_decl.resolve_inc_path
-    str x1, [x28, kyogre.ST_INC_LOGICAL]
-    ldr x6, [sp]                // is_once
-    ldr x5, [sp, 8]             // alias
-    add sp, sp, 16
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x20                 // inherited bits
-    mov x4, 0                   // is_root = 0
-    mov x7, 0                   // is_import = 0
-    str x19, [x28, kyogre.ST_CUR_MOD]
-    bl parse_include_ex
-    b .stmt_loop
-
-.dir_import:
-    // import "<path>" [as <alias>]
-    ldr x7, [sp, 152]           // cur_region
-    cmp x7, 0
-    b.ge .err_imp_in_reg
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    str xzr, [sp, -16]!         // [sp]=alias
-    cmp x25, x22
-    b.ge .imp_bad_pop
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_STRING
-    b.ne .imp_bad_pop
-    ldr x27, [x0, kyogre.TK_TEXT]
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-
-    // Optional `as <alias>`
-    cmp x25, x22
-    b.ge .imp_eol
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .imp_eol
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .kw_as
-    bl sys.strcaseeq
-    cbz x0, .imp_eol
-    add x25, x25, 1
-    cmp x25, x22
-    b.ge .imp_bad_pop
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .imp_bad_pop
-    ldr x5, [x0, kyogre.TK_TEXT]
-    str x5, [sp]                // alias
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-.imp_eol:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expect_eol
-    mov x0, x24                 // cur_file
-    mov x1, x27                 // rel
-    bl core_decl.resolve_inc_path
-    str x1, [x28, kyogre.ST_INC_LOGICAL]
-    ldr x5, [sp]                // alias
-    add sp, sp, 16
-    mov x1, x24
-    ldr x2, [x26, kyogre.TK_LINE]
-    mov x3, x20                 // inherited bits
-    mov x4, 0                   // is_root = 0
-    mov x6, 1                   // is_once = 1
-    mov x7, 1                   // is_import = 1
-    str x19, [x28, kyogre.ST_CUR_MOD]
-    bl parse_include_ex
-    b .stmt_loop
-.imp_bad_pop:
-    add sp, sp, 16
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_imp_str
-    bl sys.diag_err
-    b .skip_line
-.err_imp_in_reg:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_imp_in_reg
-    bl sys.diag_err
-    b .skip_line
-
-.dir_shader:
-    mov x0, x19
-    mov x1, x23
-    mov x2, x21
-    mov x3, x22
-    add x4, sp, 88
-    mov x5, x24
-    bl shdr.parse_decl
-    b .stmt_loop
-
-.dir_region:
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.ge .err_reg_nest
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    cmp x25, x22
-    b.ge .err_reg_name
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .err_reg_name
-    ldr x27, [x0, kyogre.TK_TEXT] // rname
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, x27
-    bl is_reserved
-    cbnz x0, .err_reg_name
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl core_decl.parse_region_params
-    stp x0, x1, [sp, -16]!
-    // Parse optional comma-separated attributes: align=N, requires=feat1+feat2, alloc/write/exec/nobits
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    mov x4, x19                 // mod_idx
-    mov x5, x23                 // cur_scope
-    bl core_decl.parse_region_attrs
-    // Returns: x0=ok, x1=reqs, x2=align, x3=has_attrs, x4=elf_attrs, x5=address_expr
-    cbz x0, .skip_line_params
-    stp x1, x2, [sp, -48]!
-    stp x3, x4, [sp, 16]
-    str x5, [sp, 32]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 64
-    mov x3, x24
-    bl expect_eol
-    mov x0, x19                 // mod_idx
-    mov x1, x27                 // rname
-    bl core_decl.find_or_create_region
-    mov x25, x0                 // rid
-    bl reg_ptr
-    ldp x1, x2, [sp]
-    ldp x3, x6, [sp, 16]        // x3=has_attrs, x6=elf_attrs
-    ldr x7, [sp, 32]             // x7=address_expr
-    str x7, [x0, kyogre.RG_ADDR_EXPR]
-    str x19, [x0, kyogre.RG_ADDR_MOD]
-    str x23, [x0, kyogre.RG_ADDR_SCOPE]
-    ldp x7, x8, [sp, 48]
-    str x7, [x0, kyogre.RG_PARAMS]
-    str x8, [x0, kyogre.RG_PARAM_LEN]
-    add sp, sp, 64
-    ldr x4, [sp, 144]           // is_import
-    cbz x4, .reg_ni
-    str x4, [x0, kyogre.RG_FROM_IMP]
-.reg_ni:
-    ldr x4, [x0, kyogre.RG_EMITTED]
-    cbnz x4, .err_reg_reopen
-    cbz x3, .reg_attrs_ok
-    ldr x4, [x0, kyogre.RG_HAS_ATTRS]
-    cbz x4, .reg_set_attrs
-    ldr x5, [x0, kyogre.RG_REQS]
-    cmp x5, x1
-    b.ne .err_reg_attr_conf
-    ldr x5, [x0, kyogre.RG_ALIGN]
-    cmp x5, x2
-    b.ne .err_reg_attr_conf
-    ldr x5, [x0, kyogre.RG_ATTRS]
-    cmp x5, x6
-    b.ne .err_reg_attr_conf
-    b .reg_attrs_ok
-.reg_set_attrs:
-    str x1, [x0, kyogre.RG_REQS]
-    str x2, [x0, kyogre.RG_ALIGN]
-    str x6, [x0, kyogre.RG_ATTRS]
-    mov x4, 1
-    str x4, [x0, kyogre.RG_HAS_ATTRS]
-.reg_attrs_ok:
-    str x25, [sp, 152]          // cur_region = rid
-    str x25, [x28, kyogre.ST_ACT_REG]
-    ldr x5, [sp, 128]           // cond_len
-    str x5, [sp, 160]           // region_cond_depth
-    ldr x5, [x26, kyogre.TK_LINE]
-    str x5, [sp, 168]           // region_line
-    mov x23, -1                 // reset local label scope
-    b .stmt_loop
-.skip_line_params:
-    add sp, sp, 16
-    b .skip_line
-.err_reg_attr_conf:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_reg_conf
-    bl sys.diag_err
-    b .stmt_loop
-.m_reg_conf: byte "conflicting attributes when reopening region", 0
-align 4
-.err_reg_nest:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_reg_nest
-    bl sys.diag_err
-    b .skip_line
-.err_reg_name:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_reg_name
-    bl sys.diag_err
-    b .skip_line
-.err_reg_reopen:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_reg_reopen
-    bl sys.diag_err
-    b .stmt_loop
-
-.dir_emit:
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .emit_allowed
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-.emit_allowed:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    cmp x25, x22
-    b.ge .err_emit_syn
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .err_emit_syn
-    ldr x27, [x0, kyogre.TK_TEXT] // first ident
-    mov x9, x19                 // target_mod = cur mod
-    add x25, x25, 1
-    str x25, [sp, 88]
-    // Check optional `.region`
-    add x10, x25, 1
-    cmp x10, x22
-    b.ge .emit_eol
-    str x9, [sp, -16]!
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x9, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_DOT
-    b.ne .emit_eol
-    str x9, [sp, -16]!
-    mov x0, x21
-    add x1, x25, 1
-    bl lexer.tok_ptr
-    ldr x9, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .err_emit_syn
-    ldr x10, [x0, kyogre.TK_TEXT] // rname
-    add x25, x25, 2
-    str x25, [sp, 88]
-    str x10, [sp, -16]!
-    mov x0, x19
-    mov x1, x27
-    bl find_mod_in_scope
-    ldr x27, [sp], 16           // rname
-    mov x9, x0                  // target_mod
-    cmp x9, 0
-    b.lt .err_emit_mod
-.emit_eol:
-    // Check if followed by `as` -> shader emission: emit [mod.]<shader> as <target> [, meta=<pfx>]
-    ldr x25, [sp, 88]
-    cmp x25, x22
-    b.ge .emit_reg_cont
-    str x9, [sp, -16]!
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .emit_not_as
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .kw_as
-    bl sys.strcaseeq
-    cbz x0, .emit_not_as
-    ldr x9, [sp], 16
-    // Call shdr.emit_as(&EmitAsArgs)
-    ldr x10, [x26, kyogre.TK_LINE]
-    ldr x11, [sp, 192]          // stmt_prev_lbl
-    ldr x12, [sp, 152]          // cur_region
-    add x8, sp, 88              // pos_ptr (compute before sub sp)
-    sub sp, sp, shdr.EAA_SIZE
-    str x19, [sp, shdr.EAA_MID]
-    str x23, [sp, shdr.EAA_SCOPE]
-    str x20, [sp, shdr.EAA_BITS]
-    str x9,  [sp, shdr.EAA_TARGET_MOD]
-    str x27, [sp, shdr.EAA_SH_NAME]
-    str x21, [sp, shdr.EAA_TOKS]
-    str x22, [sp, shdr.EAA_NTOKS]
-    str x8,  [sp, shdr.EAA_POS_PTR]
-    str x24, [sp, shdr.EAA_FILE]
-    str x10, [sp, shdr.EAA_LINE]
-    str x11, [sp, shdr.EAA_PREV_LBL]
-    str x12, [sp, shdr.EAA_CUR_REGION]
-    mov x0, sp
-    bl shdr.emit_as
-    add sp, sp, shdr.EAA_SIZE
-    b .stmt_loop
-.emit_not_as:
-    ldr x9, [sp], 16
-.emit_reg_cont:
-    mov x0, x9                  // target_mod
-    mov x1, x27                 // rname
-    bl core_decl.find_region
-    cmp x0, 0
-    b.lt .err_emit_reg
-    mov x25, x0                 // rid
-    add x8, sp, 88              // pos_ptr (compute before sub sp)
-    sub sp, sp, 64
-    str x21, [sp, core_decl.BRPA_TOKS]
-    str x22, [sp, core_decl.BRPA_NTOKS]
-    str x8,  [sp, core_decl.BRPA_POS_PTR]
-    str x24, [sp, core_decl.BRPA_FILE]
-    str x25, [sp, core_decl.BRPA_RID]
-    str x19, [sp, core_decl.BRPA_MOD]
-    str x23, [sp, core_decl.BRPA_SCOPE]
-    mov x0, sp
-    bl core_decl.bind_region_params
-    add sp, sp, 64
-    cbz x0, .skip_line
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expect_eol
-    ldr x7, [sp, 152]           // cur_region
-    cmp x25, x7
-    b.eq .err_emit_self
-    mov x0, x25
-    bl reg_ptr
-    ldr x4, [x0, kyogre.RG_EMITTED]
-    cbnz x4, .err_emit_dup
-    ldr x4, [x0, kyogre.RG_ATTRS]
-    tst x4, kyogre.REG_ATTR_ADDRESS
-    b.ne .err_emit_addr
-    ldr x5, [x0, kyogre.RG_PARAM_LEN]
-    ldr x3, [x0, kyogre.RG_NAME]
-    mov x0, debug_info.EXP_REGION_EMIT
-    mov x6, debug_info.EXP_REGION_PARAM
-    cmp x5, 0
-    csel x0, x6, x0, ne
-    mov x1, x24                 // emit file
-    ldr x2, [x26, kyogre.TK_LINE] // emit line
-    mov x4, x25                 // rid
-    bl debug_info.push_exp
-    str x0, [sp, -16]!
-    mov x0, x25
-    bl core_decl.emit_region_into_current
-    ldr x0, [sp], 16
-    bl debug_info.pop_exp
-    b .stmt_loop
-.err_emit_syn:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_emit_syn
-    bl sys.diag_err
-    b .skip_line
-.err_emit_mod:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_emit_mod
-    bl sys.diag_err
-    b .skip_line
-.err_emit_reg:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_emit_reg
-    bl sys.diag_err
-    b .stmt_loop
-.err_emit_self:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_emit_self
-    bl sys.diag_err
-    b .stmt_loop
-.err_emit_addr:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_emit_addr
-    bl sys.diag_err
-    b .stmt_loop
-.m_emit_addr: byte "address region is non-emitting; reference its labels directly", 0
-align 4
-.err_emit_dup:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_emit_dup
-    bl sys.diag_err
-    b .stmt_loop
-
-.err_imp_placed:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_imp_placed
-    bl sys.diag_err
-    b .skip_line
-
-.inc_bad_pop:
-    add sp, sp, 16
-.inc_bad:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_inc_str
-    bl sys.diag_err
-    b .skip_line
-
-.dir_struct:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    add x8, sp, 88              // pos_ptr (compute before sub sp)
-    ldr x9, [x26, kyogre.TK_LINE]
-    sub sp, sp, 64
-    str x19, [sp, core_decl.DBA_MOD]
-    str x23, [sp, core_decl.DBA_SCOPE]
-    str x20, [sp, core_decl.DBA_BITS]
-    str x21, [sp, core_decl.DBA_TOKS]
-    str x22, [sp, core_decl.DBA_NTOKS]
-    str x8,  [sp, core_decl.DBA_POS_PTR]
-    str x24, [sp, core_decl.DBA_FILE]
-    str x9,  [sp, core_decl.DBA_KW_LINE]
-    mov x0, sp
-    bl core_decl.parse_struct_decl
-    add sp, sp, 64
-    b .stmt_loop
-
-.dir_enum:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    add x8, sp, 88              // pos_ptr (compute before sub sp)
-    ldr x9, [x26, kyogre.TK_LINE]
-    sub sp, sp, 64
-    str x19, [sp, core_decl.DBA_MOD]
-    str x23, [sp, core_decl.DBA_SCOPE]
-    str x20, [sp, core_decl.DBA_BITS]
-    str x21, [sp, core_decl.DBA_TOKS]
-    str x22, [sp, core_decl.DBA_NTOKS]
-    str x8,  [sp, core_decl.DBA_POS_PTR]
-    str x24, [sp, core_decl.DBA_FILE]
-    str x9,  [sp, core_decl.DBA_KW_LINE]
-    mov x0, sp
-    bl core_decl.parse_enum_decl
-    add sp, sp, 64
-    b .stmt_loop
-
-.dir_contract:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    add x8, sp, 88              // pos_ptr (compute before sub sp)
-    ldr x9, [x26, kyogre.TK_LINE]
-    sub sp, sp, 64
-    str x19, [sp, core_abi.CDA_MOD]
-    str x23, [sp, core_abi.CDA_SCOPE]
-    str x21, [sp, core_abi.CDA_TOKS]
-    str x22, [sp, core_abi.CDA_NTOKS]
-    str x8,  [sp, core_abi.CDA_POS_PTR]
-    str x24, [sp, core_abi.CDA_FILE]
-    str x9,  [sp, core_abi.CDA_LINE]
-    mov x0, sp
-    bl core_abi.parse_contract_decl
-    add sp, sp, 64
-    b .stmt_loop
-
-.dir_pin:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, x21                 // toks
-    mov x1, x22                 // ntoks
-    add x2, sp, 88              // pos_ptr
-    mov x3, x24                 // file
-    ldr x4, [x26, kyogre.TK_LINE]
-    bl core_abi.parse_pin_decl
-    b .stmt_loop
-
-.dir_assert:
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    mov x3, x24
-    bl expr.parse
-    cbz x0, .skip_line
-    mov x27, x0                 // lhs
-    mov x9, 0                   // op = 0 (truthy)
-    mov x10, 0                  // rhs = 0
-    ldr x25, [sp, 88]
-    cmp x25, x22
-    b.ge .asrt_eol
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    mov x0, x4
-    str x4, [sp, -16]!
-    bl core_decl.is_cmp_op
-    ldr x4, [sp], 16
-    cbz x0, .asrt_eol
-    mov x9, x4                  // op
-    add x25, x25, 1
-    str x25, [sp, 88]
-    str x9, [sp, -16]!
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expr.parse
-    ldr x9, [sp], 16
-    cbz x0, .skip_line
-    mov x10, x0                 // rhs
-.asrt_eol:
-    stp x9, x10, [sp, -16]!
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expect_eol
-    ldp x3, x4, [sp], 16        // x3=op, x4=rhs
-    ldr x5, [x26, kyogre.TK_LINE]
-    mov x7, 0                   // no_dollar = 0
-    ldr x8, [sp, 144]           // is_import
-    cbz x8, .asrt_rec
-    ldr x9, [sp, 152]           // cur_region
-    cmp x9, 0
-    b.ge .asrt_rec
-    mov x7, 1                   // unplaced module top-level: no_dollar = 1
-.asrt_rec:
-    sub sp, sp, 64
-    str x19, [sp, core_decl.RAA_MOD]
-    str x23, [sp, core_decl.RAA_SCOPE]
-    str x27, [sp, core_decl.RAA_LHS]
-    str x3,  [sp, core_decl.RAA_OP]
-    str x4,  [sp, core_decl.RAA_RHS]
-    str x5,  [sp, core_decl.RAA_LINE]
-    str x24, [sp, core_decl.RAA_FILE]
-    str x7,  [sp, core_decl.RAA_NO_DOLLAR]
-    mov x0, sp
-    bl core_decl.record_assert
-    add sp, sp, 64
-    b .stmt_loop
-
-.dir_frame:
-    ldr x6, [sp, 144]
-    ldr x8, [x28, kyogre.ST_OUT_FMT]
-    orr x6, x6, x8
-    cbz x6, .fr_placed_ok
-    ldr x7, [sp, 152]
-    cmp x7, 0
-    b.lt .err_imp_placed
-    mov x0, x7
-    bl reg_ptr
-    ldr x8, [x0, kyogre.RG_ATTRS]
-    tbnz x8, 3, .err_in_nobits
-.fr_placed_ok:
-    ldr x6, [sp, 176]
-    ldr x7, [x6, frames.FR_ACTIVE]
-    cbnz x7, .err_fr_nest
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    ldr x8, [sp, 128]           // cond_depth
-    stp x8, x6, [sp, -16]!      // [sp]=cond_depth, [sp+8]=cur_frame*
-    mov x0, x19                 // mod
-    mov x1, x23                 // scope
-    mov x2, x20                 // bits
-    mov x3, x21                 // toks
-    mov x4, x22                 // ntoks
-    add x5, sp, 88 + 16         // pos_ptr
-    mov x6, x24                 // file
-    ldr x7, [x26, kyogre.TK_LINE]
-    bl frames.parse_open
-    add sp, sp, 16
-    b .stmt_loop
-.err_fr_nest:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_fr_nest
-    bl sys.diag_err
-    b .skip_line
-
-.err_in_nobits:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_in_nobits
-    bl sys.diag_err
-    b .skip_line
-.err_nobits_fill:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_nobits_fill
-    bl sys.diag_err
-    b .stmt_loop
-
-.dir_alias:
-    // alias <name> = [<mod>.]<target>   (0 bytes emitted; canonical zero-cost symbol alias)
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    cmp x25, x22
-    b.ge .err_alias_syn
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .err_alias_syn
-    ldr x27, [x0, kyogre.TK_TEXT]   // alias name
-    ldr x5, [x0, kyogre.TK_LINE]    // line
-    add x25, x25, 1
-    str x25, [sp, 88]
-    str x5, [sp, -16]!
-    mov x0, x27
-    bl is_reserved
-    cbnz x0, .alias_bad_res
-    mov x0, x19
-    mov x1, x27
-    bl find_ordinary_sym
-    cmp x0, 0
-    b.ge .alias_dup
-    // Expect '='
-    ldr x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .alias_bad_syn_pop
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EQ
-    b.ne .alias_bad_syn_pop
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .alias_bad_syn_pop
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .alias_bad_syn_pop
-    ldr x6, [x0, kyogre.TK_TEXT]    // first ident (target_sym or target_mod)
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    mov x7, 0                       // target_mod = 0
-    cmp x25, x22
-    b.ge .alias_have_tgt
-    stp x6, x7, [sp, -16]!
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldp x6, x7, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_DOT
-    b.ne .alias_have_tgt
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .alias_bad_syn_pop
-    mov x7, x6                      // target_mod = first ident
-    str x7, [sp, -16]!
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x7, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .alias_bad_syn_pop
-    ldr x6, [x0, kyogre.TK_TEXT]    // target_sym
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-.alias_have_tgt:
-    stp x6, x7, [sp, -16]!
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 32
-    mov x3, x24
-    bl expect_eol
-    ldp x6, x7, [sp], 16            // x6=target_sym, x7=target_mod_or_0
-    ldr x5, [sp], 16                // x5=line
-    stp x6, x7, [sp, -16]!
-    mov x0, kyogre.SYM_ALIAS
-    mov x1, x27
-    mov x2, x19                     // declaring mod_idx
-    mov x3, x23                     // scope
-    mov x4, x24                     // file
-    bl add_sym
-    bl sym_ptr
-    ldp x6, x7, [sp], 16
-    str x7, [x0, kyogre.SM_ADDR]    // target mod_name cstr or 0
-    str x6, [x0, kyogre.SM_CACHE_LO]// target sym_name cstr
-    b .stmt_loop
-.alias_bad_res:
-    ldr x1, [sp], 16
-    mov x0, x24
-    adr x2, .m_res_name
-    bl sys.diag_err
-    b .skip_line
-.alias_dup:
-    ldr x1, [sp], 16
-    mov x0, x24
-    adr x2, .m_dup_name
-    bl sys.diag_err
-    b .skip_line
-.alias_bad_syn_pop:
-    add sp, sp, 16
-.err_alias_syn:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_alias_syn
-    bl sys.diag_err
-    b .skip_line
-
-.dir_dll_imp:
-    ldr x7, [sp, 152]           // cur_region must be < 0
-    cmp x7, 0
-    b.ge .err_imp_in_reg
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    add x8, sp, 88              // pos_ptr (compute before sub sp)
-    ldr x9, [x26, kyogre.TK_LINE]
-    sub sp, sp, 64
-    str x19, [sp, core_abi.DIA_MOD]
-    str x23, [sp, core_abi.DIA_SCOPE]
-    str x20, [sp, core_abi.DIA_BITS]
-    str x21, [sp, core_abi.DIA_TOKS]
-    str x22, [sp, core_abi.DIA_NTOKS]
-    str x8,  [sp, core_abi.DIA_POS_PTR]
-    str x24, [sp, core_abi.DIA_FILE]
-    str x9,  [sp, core_abi.DIA_KW_LINE]
-    mov x0, sp
-    bl core_abi.parse_dll_import
-    add sp, sp, 64
-    b .stmt_loop
-
-.dir_export:
-    // export <sym>[, function|object|weak|hidden]...
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    cmp x25, x22
-    b.ge .err_exp_syn
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .err_exp_syn
-    ldr x27, [x0, kyogre.TK_TEXT] // sname
-    ldr x5, [x0, kyogre.TK_LINE]  // sline
-    add x25, x25, 1
-    str x25, [sp, 88]
-    // meta in x6: bind=GLOBAL(1<<1), vis=DEFAULT(0), type=0, has_type=0
-    mov x6, kyogre.SYM_BIND_GLOBAL << 1
-    stp x5, x6, [sp, -16]!      // [sp]=sline, [sp+8]=meta
-.exp_attr_lp:
-    ldr x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .exp_attr_done
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .exp_attr_done
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .exp_attr_err
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .exp_attr_err
-    ldr x9, [x0, kyogre.TK_TEXT]
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    mov x0, x9
-    adr x1, .ka_function
-    str x9, [sp, -16]!
-    bl sys.strcaseeq
-    cbnz x0, .ea_func
-    ldr x0, [sp]
-    adr x1, .ka_object
-    bl sys.strcaseeq
-    cbnz x0, .ea_obj
-    ldr x0, [sp]
-    adr x1, .ka_weak
-    bl sys.strcaseeq
-    cbnz x0, .ea_weak
-    ldr x0, [sp]
-    adr x1, .ka_hidden
-    bl sys.strcaseeq
-    add sp, sp, 16
-    cbz x0, .exp_attr_err
-    ldr x6, [sp, 8]
-    orr x6, x6, 8               // vis = HIDDEN
-    str x6, [sp, 8]
-    b .exp_attr_lp
-.ea_weak:
-    add sp, sp, 16
-    ldr x6, [sp, 8]
-    and x6, x6, ~6
-    orr x6, x6, kyogre.SYM_BIND_WEAK << 1
-    str x6, [sp, 8]
-    b .exp_attr_lp
-.ea_func:
-    add sp, sp, 16
-    ldr x6, [sp, 8]
-    tbz x6, 6, .ea_set_f
-    lsr x7, x6, 4
-    and x7, x7, 3
-    cmp x7, kyogre.SYM_TYPE_FUNC
-    b.ne .exp_attr_err
-.ea_set_f:
-    and x6, x6, ~(3 << 4)
-    orr x6, x6, (kyogre.SYM_TYPE_FUNC << 4) | 64
-    str x6, [sp, 8]
-    b .exp_attr_lp
-.ea_obj:
-    add sp, sp, 16
-    ldr x6, [sp, 8]
-    tbz x6, 6, .ea_set_o
-    lsr x7, x6, 4
-    and x7, x7, 3
-    cmp x7, kyogre.SYM_TYPE_OBJECT
-    b.ne .exp_attr_err
-.ea_set_o:
-    and x6, x6, ~(3 << 4)
-    orr x6, x6, 1 << 4
-    orr x6, x6, 64
-    str x6, [sp, 8]
-    b .exp_attr_lp
-.exp_attr_err:
-    add sp, sp, 16
-    b .err_exp_syn
-.exp_attr_done:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expect_eol
-    ldp x5, x6, [sp], 16        // sline, meta
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
-    b.ne .err_obj_only
-    ldr x7, [x28, kyogre.ST_EXPORTS]
-    ldr x8, [x28, kyogre.ST_EXPORT_LEN]
-    add x9, x8, 1
-    str x9, [x28, kyogre.ST_EXPORT_LEN]
-    mov x9, kyogre.ED_SIZE
-    madd x7, x8, x9, x7
-    str x19, [x7, kyogre.ED_MOD]
-    str x27, [x7, kyogre.ED_NAME]
-    str x6,  [x7, kyogre.ED_META]
-    str x24, [x7, kyogre.ED_FILE]
-    str x5,  [x7, kyogre.ED_LINE]
-    b .stmt_loop
-
-.dir_extern:
-    // extern <sym>[, function|object|weak]...
-    ldr x25, [sp, 88]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    cmp x25, x22
-    b.ge .err_exp_syn
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .err_exp_syn
-    ldr x27, [x0, kyogre.TK_TEXT]
-    ldr x5, [x0, kyogre.TK_LINE]
-    add x25, x25, 1
-    str x25, [sp, 88]
-    str x5, [sp, -16]!
-    mov x0, x27
-    bl is_reserved
-    ldr x5, [sp], 16
-    cbnz x0, .err_ext_res
-    mov x6, kyogre.SYM_BIND_GLOBAL << 1
-    stp x5, x6, [sp, -16]!
-.ext_attr_lp:
-    ldr x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .ext_attr_done
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .ext_attr_done
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    cmp x25, x22
-    b.ge .exp_attr_err
-    mov x0, x21
-    mov x1, x25
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .exp_attr_err
-    ldr x9, [x0, kyogre.TK_TEXT]
-    add x25, x25, 1
-    str x25, [sp, 88 + 16]
-    str x9, [sp, -16]!
-    mov x0, x9
-    adr x1, .ka_function
-    bl sys.strcaseeq
-    cbnz x0, .exa_func
-    ldr x0, [sp]
-    adr x1, .ka_object
-    bl sys.strcaseeq
-    cbnz x0, .exa_obj
-    ldr x0, [sp]
-    adr x1, .ka_weak
-    bl sys.strcaseeq
-    add sp, sp, 16
-    cbz x0, .exp_attr_err
-    ldr x6, [sp, 8]
-    and x6, x6, ~6
-    orr x6, x6, kyogre.SYM_BIND_WEAK << 1
-    str x6, [sp, 8]
-    b .ext_attr_lp
-.exa_func:
-    add sp, sp, 16
-    ldr x6, [sp, 8]
-    tbz x6, 6, .exa_set_f
-    lsr x7, x6, 4
-    and x7, x7, 3
-    cmp x7, kyogre.SYM_TYPE_FUNC
-    b.ne .exp_attr_err
-.exa_set_f:
-    and x6, x6, ~(3 << 4)
-    orr x6, x6, (kyogre.SYM_TYPE_FUNC << 4) | 64
-    str x6, [sp, 8]
-    b .ext_attr_lp
-.exa_obj:
-    add sp, sp, 16
-    ldr x6, [sp, 8]
-    tbz x6, 6, .exa_set_o
-    lsr x7, x6, 4
-    and x7, x7, 3
-    cmp x7, kyogre.SYM_TYPE_OBJECT
-    b.ne .exp_attr_err
-.exa_set_o:
-    and x6, x6, ~(3 << 4)
-    orr x6, x6, 1 << 4
-    orr x6, x6, 64
-    str x6, [sp, 8]
-    b .ext_attr_lp
-.ext_attr_done:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88 + 16
-    mov x3, x24
-    bl expect_eol
-    ldp x5, x6, [sp], 16
-    ldr x4, [x28, kyogre.ST_OUT_FMT]
-    cmp x4, kyogre.FMT_ELF64_OBJ
-    b.ne .err_obj_only
-    stp x5, x6, [sp, -16]!
-    mov x0, x19
-    mov x1, x27
-    bl find_ordinary_sym
-    ldp x5, x6, [sp], 16
-    cmp x0, 0
-    b.lt .ext_add_new
-    bl sym_ptr
-    ldr x7, [x0, kyogre.SM_KIND]
-    cmp x7, kyogre.SYM_EXTERN
-    b.ne .err_ext_conf
-    ldr x8, [x0, kyogre.SM_OBJ_META]
-    and x9, x8, 6
-    and x10, x6, 6
-    cmp x9, x10
-    b.ne .err_ext_conf
-    tbz x6, 6, .stmt_loop
-    tbz x8, 6, .ext_set_t
-    and x9, x8, 0x30
-    and x10, x6, 0x30
-    cmp x9, x10
-    b.ne .err_ext_conf
-    b .stmt_loop
-.ext_set_t:
-    and x9, x6, 0x70
-    orr x8, x8, x9
-    str x8, [x0, kyogre.SM_OBJ_META]
-    b .stmt_loop
-.ext_add_new:
-    ldr x9, [x28, kyogre.ST_ACT_REG]
-    stp x6, x9, [sp, -16]!
-    mov x10, -1
-    str x10, [x28, kyogre.ST_ACT_REG]
-    mov x0, kyogre.SYM_EXTERN
-    mov x1, x27
-    mov x2, x19
-    mov x3, -1
-    mov x4, x24
-    // x5 = sline
-    bl add_sym
-    bl sym_ptr
-    ldp x6, x9, [sp], 16
-    str x9, [x28, kyogre.ST_ACT_REG]
-    str x6, [x0, kyogre.SM_OBJ_META]
-    b .stmt_loop
-.err_exp_syn:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_exp_syn
-    bl sys.diag_err
-    b .skip_line
-.err_obj_only:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_obj_only
-    bl sys.diag_err
-    b .stmt_loop
-.err_ext_res:
-    mov x0, x24
-    mov x1, x5
-    adr x2, .m_res_name
-    bl sys.diag_err
-    b .skip_line
-.err_ext_conf:
-    mov x0, x24
-    mov x1, x5
-    adr x2, .m_ext_conf
-    bl sys.diag_err
-    b .stmt_loop
-
-.err_bad_start:
-    mov x0, x24
-    ldr x1, [x26, kyogre.TK_LINE]
-    adr x2, .m_bad_st
-    bl sys.diag_err
-.skip_line:
-    mov x0, x21
-    mov x1, x22
-    add x2, sp, 88
-    bl skip_eol
-    b .stmt_loop
-
-.done:
-    ldr x6, [sp, 176]
-    ldr x7, [x6, frames.FR_ACTIVE]
-    cbz x7, .done_chk_reg
-    mov x0, x24
-    ldr x1, [x6, frames.FR_LINE]
-    adr x2, .m_fr_eof
-    bl sys.diag_err
-    str xzr, [x28, kyogre.ST_ACT_FRAME]
-.done_chk_reg:
-    ldr x6, [sp, 152]
-    cmp x6, 0
-    b.lt .done_chk_cond
-    mov x0, x24
-    ldr x1, [sp, 168]
-    adr x2, .m_reg_eof
-    bl sys.diag_err
-    mov x6, -1
-    str x6, [x28, kyogre.ST_ACT_REG]
-.done_chk_cond:
-    ldr x5, [sp, 128]
-    cbz x5, .done_ok
-    sub x5, x5, 1
-    ldr x6, [sp, 120]
-    mov x8, CF_SIZE
-    madd x6, x5, x8, x6
-    mov x0, x24
-    ldr x1, [x6, CF_LINE]
-    adr x2, .m_cond_eof
-    bl sys.diag_err
-.done_ok:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 208
-    ret
-
-.kw_do:        byte "do", 0
-.kw_portable:  byte "portable", 0
-.kw_bits:      byte "bits", 0
-.kw_org:       byte "org", 0
-.kw_byte:      byte "byte", 0
-.kw_cstr:      byte "cstr", 0
-.kw_incbin:    byte "incbin", 0
-.kw_word:      byte "word", 0
-.kw_dword:     byte "dword", 0
-.kw_qword:     byte "qword", 0
-.kw_f32:       byte "f32", 0
-.kw_f64:       byte "f64", 0
-.kw_fill:      byte "fill", 0
-.kw_align:     byte "align", 0
-.kw_padto:     byte "padto", 0
-.kw_reserve:   byte "reserve", 0
-.kw_include:   byte "include", 0
-.kw_import:    byte "import", 0
-.kw_region:    byte "region", 0
-.kw_emit:      byte "emit", 0
-.kw_once:      byte "once", 0
-.kw_as:        byte "as", 0
-.kw_struct:    byte "struct", 0
-.kw_enum:      byte "enum", 0
-.kw_assert:    byte "assert", 0
-.kw_contract:  byte "contract", 0
-.kw_pin:       byte "pin", 0
-.kw_frame:     byte "frame", 0
-.kw_shader:    byte "shader", 0
-.kw_export:    byte "export", 0
-.kw_extern:    byte "extern", 0
-.kw_alias:     byte "alias", 0
-.kw_dll_imp:   byte "dll_import", 0
-.m_alias_syn:  byte "malformed 'alias' directive (expected: alias <name> = [<mod>.]<target>)", 0
-.ka_function:  byte "function", 0
-.ka_object:    byte "object", 0
-.ka_weak:      byte "weak", 0
-.ka_hidden:    byte "hidden", 0
-.m_org_obj:    byte "'org' is not allowed in '--format elf64-obj' output", 0
-.m_in_nobits:  byte "initialized data or instructions are not allowed inside a 'nobits' region", 0
-.m_nobits_fill: byte "non-zero fill byte is not allowed inside a 'nobits' region", 0
-.m_exp_syn:    byte "malformed 'export' or 'extern' directive", 0
-.m_obj_only:   byte "'export'/'extern' requires '--format elf64-obj'", 0
-.m_ext_conf:   byte "conflicting 'extern' declaration", 0
-.kw_if_arch:   byte "if_arch", 0
-.kw_eif_arch:  byte "elseif_arch", 0
-.kw_if_abi:    byte "if_abi", 0
-.kw_eif_abi:   byte "elseif_abi", 0
-.kw_if_gpu:    byte "if_gpu", 0
-.kw_eif_gpu:   byte "elseif_gpu", 0
-.kw_if_const:  byte "if_const", 0
-.kw_eif_const: byte "elseif_const", 0
-.kw_else:      byte "else", 0
-.kw_end:       byte "end", 0
-.m_cond_eif:   byte "elseif_arch/elseif_const without matching open conditional", 0
-.m_cond_else:  byte "else without matching open conditional", 0
-.m_cond_end:   byte "end without matching open conditional or region", 0
-.m_cond_eof:   byte "unterminated conditional block before EOF", 0
-.m_imp_placed: byte "placed statement or label is not allowed outside a 'region' in an imported module", 0
-.m_imp_str:    byte "'import' expects a quoted file path", 0
-.m_imp_in_reg: byte "'import' is not allowed inside a 'region' block", 0
-.m_reg_nest:   byte "nested 'region' blocks are not allowed", 0
-.m_reg_name:   byte "expected valid region name after 'region'", 0
-.m_reg_reopen: byte "cannot reopen region after it has already been emitted", 0
-.m_reg_eof:    byte "unterminated 'region' block before EOF", 0
-.m_emit_syn:   byte "'emit' expects a region name (e.g. 'emit mod.text' or 'emit text')", 0
-.m_emit_mod:   byte "unknown module in 'emit'", 0
-.m_emit_reg:   byte "unknown region in 'emit'", 0
-.m_emit_self:  byte "cannot emit a region inside itself", 0
-.m_emit_dup:   byte "region has already been emitted", 0
-.m_ct_eof:     byte "unterminated 'contract' block before EOF", 0
-.m_fr_nest:    byte "nested 'frame' blocks are not allowed", 0
-.m_fr_eof:     byte "unterminated 'frame' block before EOF", 0
-
-.m_res_name:  byte "reserved register or directive name cannot be defined", 0
-.m_dup_name:  byte "duplicate label or constant definition", 0
-.m_loc_early: byte "local label before first ordinary label", 0
-.m_bits_a64:  byte "aarch64 only supports 'bits 64'", 0
-.m_bits_bad:  byte "invalid bits mode (expected 16, 32, or 64)", 0
-.m_org_root:  byte "'org' is only allowed in the root file", 0
-.m_org_dup:   byte "'org' is allowed only once", 0
-.m_org_late:  byte "'org' must appear before the first label, included file, or emitted byte", 0
-.m_org_rng:   byte "'org' address out of 64-bit unsigned range", 0
-.m_lay_neg:   byte "layout directive argument must be nonnegative", 0
-.m_pow2:      byte "'align' boundary must be a positive power of two", 0
-.m_fill_rng:  byte "fill value out of byte range [-128, 255]", 0
-.m_inc_str:   byte "'include' expects a quoted file path", 0
-.m_bad_st:    byte "unexpected token at start of statement", 0
-
-align 4
-// parse_data_stmt(x0=width, x1=toks, x2=ntoks, x3=pos_ptr, x4=file, x5=line, x6=mid, x7=scope)
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_tmp @ abi.s3, s_tmp2 @ abi.s4
+        // outargs 32: temporary stack args for WP12 frames.parse_open / WP13 ext.parse_do_block
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[64]), outargs 32, align 16
+            addr_stack @s_ctx, frame.ctx
+            mem64[s_ctx + PC_MID] = a0
+            mem64[s_ctx + PC_BITS] = a1
+            mem64[s_ctx + PC_TOKS] = a2
+            mem64[s_ctx + PC_NTOKS] = a3
+            mem64[s_ctx + PC_IS_ROOT] = a4
+            mem64[s_ctx + PC_IS_IMP] = a5
+            t0 = -1
+            mem64[s_ctx + PC_SCOPE] = t0
+            mem64[s_ctx + PC_CUR_REG] = t0
+            mem64[s_ctx + PC_PREV_LBL] = t0
+            mem64[s_ctx + PC_STMT_LBL] = t0
+            t0 = 0
+            mem64[s_ctx + PC_POS] = t0
+            mem64[s_ctx + PC_COND_LEN] = t0
+            mem64[s_ctx + PC_SKIP_D] = t0
+            mem64[s_ctx + PC_REG_CDEPTH] = t0
+            mem64[s_ctx + PC_REG_LINE] = t0
+
+            a0 = 64 * CF_SIZE
+            invoke sys.alloc
+            mem64[s_ctx + PC_CONDS] = r0
+            a0 = frames.FR_SIZE
+            invoke sys.alloc
+            mem64[s_ctx + PC_CUR_FRAME] = r0
+            a0 = mem64[s_ctx + PC_MID]
+            invoke mod_ptr
+            t0 = mem64[r0 + kyogre.MOD_PATH]
+            mem64[s_ctx + PC_FILE] = t0
+
+        .pft_loop:
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pft_done
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            s_tok = r0
+            mem64[s_ctx + PC_KW_TOK] = s_tok
+            t0 = mem64[s_tok + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_EOF then
+                goto .pft_done
+            end
+            if t0 == kyogre.TOK_NEWLINE then
+                t1 = mem64[s_ctx + PC_POS]
+                t1 += 1
+                mem64[s_ctx + PC_POS] = t1
+                goto .pft_loop
+            end
+
+            // Check inactive conditional branch
+            t1 = mem64[s_ctx + PC_COND_LEN]
+            if t1 ~= 0 then
+                t1 -= 1
+                a0 = CF_SIZE
+                a0 *= t1
+                a1 = mem64[s_ctx + PC_CONDS]
+                a0 += a1
+                a0 = mem64[a0 + CF_CACT]
+                if a0 == 0 then
+                    a0 = s_ctx
+                    invoke pft_handle_inactive
+                    goto .pft_loop
+                end
+            end
+
+            // Active conditional / end check
+            if t0 == kyogre.TOK_IDENT then
+                a0 = s_ctx
+                invoke pft_handle_cond
+                if r0 ~= 0 then
+                    goto .pft_loop
+                end
+            end
+
+            // Leading labels: zero or more `name:` or `.local:`
+            a0 = s_ctx
+            invoke pft_parse_labels
+
+            t0 = mem64[s_ctx + PC_POS]
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 >=s t1 then
+                goto .pft_done
+            end
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            s_tok = r0
+            mem64[s_ctx + PC_KW_TOK] = s_tok
+            t0 = mem64[s_tok + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_EOF then
+                goto .pft_done
+            end
+            if t0 == kyogre.TOK_NEWLINE then
+                t1 = mem64[s_ctx + PC_POS]
+                t1 += 1
+                mem64[s_ctx + PC_POS] = t1
+                goto .pft_loop
+            end
+
+            t1 = mem64[s_ctx + PC_PREV_LBL]
+            mem64[s_ctx + PC_STMT_LBL] = t1
+            t1 = -1
+            mem64[s_ctx + PC_PREV_LBL] = t1
+
+            if t0 ~= kyogre.TOK_IDENT then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                addr.near @a2, _m_bad_st
+                invoke sys.diag_err
+                goto .pft_skip_line
+            end
+
+            s_txt = mem64[s_tok + kyogre.TK_TEXT]
+            mem64[s_ctx + PC_KW_TEXT] = s_txt
+
+            // Constant definition: NAME = expr
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            t1 = mem64[s_ctx + PC_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_EQ then
+                    t0 = mem64[s_ctx + PC_POS]
+                    t0 += 2
+                    mem64[s_ctx + PC_POS] = t0
+                    a0 = s_txt
+                    invoke is_reserved
+                    if r0 ~= 0 then
+                        a0 = mem64[s_ctx + PC_FILE]
+                        a1 = mem64[s_tok + kyogre.TK_LINE]
+                        addr.near @a2, _m_res_name
+                        invoke sys.diag_err
+                        goto .pft_skip_line
+                    end
+                    a0 = mem64[s_ctx + PC_MID]
+                    a1 = s_txt
+                    invoke find_ordinary_sym
+                    if r0 >=s 0 then
+                        a0 = mem64[s_ctx + PC_FILE]
+                        a1 = mem64[s_tok + kyogre.TK_LINE]
+                        addr.near @a2, _m_dup_name
+                        invoke sys.diag_err
+                        goto .pft_skip_line
+                    end
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    a1 = mem64[s_ctx + PC_NTOKS]
+                    a2 = s_ctx
+                    a2 += PC_POS
+                    a3 = mem64[s_ctx + PC_FILE]
+                    invoke expr.parse
+                    if r0 == 0 then
+                        goto .pft_skip_line
+                    end
+                    s_tmp = r0
+                    a0 = mem64[s_ctx + PC_TOKS]
+                    a1 = mem64[s_ctx + PC_NTOKS]
+                    a2 = s_ctx
+                    a2 += PC_POS
+                    a3 = mem64[s_ctx + PC_FILE]
+                    invoke expect_eol
+
+                    // Anchor statement for '$' (unless unplaced top-level of imported module)
+                    s_tmp2 = 0
+                    t0 = -1
+                    mem64[stack + frame.args] = t0
+                    t0 = mem64[s_ctx + PC_IS_IMP]
+                    if t0 == 0 then
+                        goto .pft_const_anch
+                    end
+                    t0 = mem64[s_ctx + PC_CUR_REG]
+                    if t0 >=s 0 then
+                    .pft_const_anch:
+                        a0 = kyogre.STMT_ANCHOR
+                        a1 = mem64[s_ctx + PC_FILE]
+                        a2 = mem64[s_tok + kyogre.TK_LINE]
+                        a3 = mem64[s_ctx + PC_MID]
+                        a4 = mem64[s_ctx + PC_SCOPE]
+                        a5 = mem64[s_ctx + PC_BITS]
+                        invoke add_stmt
+                        s_tmp2 = r0
+                        mem64[stack + frame.args] = r1
+                    end
+                    a0 = kyogre.SYM_CONST
+                    a1 = s_txt
+                    a2 = mem64[s_ctx + PC_MID]
+                    a3 = mem64[s_ctx + PC_SCOPE]
+                    a4 = mem64[s_ctx + PC_FILE]
+                    a5 = mem64[s_tok + kyogre.TK_LINE]
+                    invoke add_sym
+                    mem64[stack + frame.args + 8] = r0
+                    a0 := r0
+                    invoke sym_ptr
+                    mem64[r0 + kyogre.SM_ADDR] = s_tmp
+                    t0 = mem64[stack + frame.args]
+                    mem64[r0 + kyogre.SM_ADDR_DEF] = t0
+                    if s_tmp2 ~= 0 then
+                        t0 = mem64[stack + frame.args + 8]
+                        mem64[s_tmp2 + kyogre.SN_ARG1] = t0
+                    end
+                    goto .pft_loop
+                end
+            end
+
+            // Scoped extension block: exact lowercase "do" [portable] followed by EOL/EOF
+            a0 = s_txt
+            addr.near @a1, _kw_do
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                t1 = mem64[s_ctx + PC_NTOKS]
+                if t0 >=s t1 then
+                    goto .pft_enter_do
+                end
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_NEWLINE then
+                    goto .pft_enter_do
+                end
+                if t0 == kyogre.TOK_EOF then
+                    goto .pft_enter_do
+                end
+                if t0 == kyogre.TOK_IDENT then
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, _kw_portable
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[s_ctx + PC_POS]
+                        t0 += 2
+                        t1 = mem64[s_ctx + PC_NTOKS]
+                        if t0 >=s t1 then
+                            goto .pft_enter_do
+                        end
+                        a0 = mem64[s_ctx + PC_TOKS]
+                        a1 = t0
+                        invoke lexer.tok_ptr
+                        t0 = mem64[r0 + kyogre.TK_KIND]
+                        if t0 == kyogre.TOK_NEWLINE then
+                            goto .pft_enter_do
+                        end
+                        if t0 == kyogre.TOK_EOF then
+                            goto .pft_enter_do
+                        end
+                    end
+                end
+                goto .pft_not_do
+            .pft_enter_do:
+                t0 = mem64[s_ctx + PC_IS_IMP]
+                t1 = mem64[state + kyogre.ST_OUT_FMT]
+                t0 |= t1
+                if t0 ~= 0 then
+                    t1 = mem64[s_ctx + PC_CUR_REG]
+                    if t1 <s 0 then
+                        a0 = mem64[s_ctx + PC_FILE]
+                        a1 = mem64[s_tok + kyogre.TK_LINE]
+                        addr.near @a2, _m_imp_placed
+                        invoke sys.diag_err
+                        goto .pft_skip_line
+                    end
+                end
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                a3 = mem64[s_ctx + PC_MID]
+                a4 = s_ctx
+                a4 += PC_SCOPE
+                a5 = mem64[s_ctx + PC_BITS]
+                t0 = mem64[s_ctx + PC_FILE]
+                if_arch aarch64
+                    mov x6, @t0
+                elseif_arch x86
+                    mov qword [rsp], @t0
+                end
+                invoke ext.parse_do_block
+                goto .pft_loop
+            end
+
+        .pft_not_do:
+            // bits
+            a0 = s_txt
+            addr.near @a1, _kw_bits
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                a3 = mem64[s_ctx + PC_FILE]
+                invoke expr.parse
+                if r0 == 0 then
+                    goto .pft_skip_line
+                end
+                a0 := r0
+                a1 = mem64[s_ctx + PC_MID]
+                a2 = mem64[s_ctx + PC_SCOPE]
+                invoke eval_layout_int
+                if a2 ~= 0 then
+                    if a1 ~= 0 then
+                        a0 = mem64[s_ctx + PC_FILE]
+                        a1 = mem64[s_tok + kyogre.TK_LINE]
+                        addr.near @a2, _m_bits_bad
+                        invoke sys.diag_err
+                    else
+                        t0 = mem64[state + kyogre.ST_ARCH]
+                        if t0 == kyogre.ARCH_AARCH64 then
+                            if r0 == 64 then
+                                mem64[s_ctx + PC_BITS] = r0
+                            else
+                                a0 = mem64[s_ctx + PC_FILE]
+                                a1 = mem64[s_tok + kyogre.TK_LINE]
+                                addr.near @a2, _m_bits_a64
+                                invoke sys.diag_err
+                            end
+                        else
+                            if r0 == 16 then
+                                mem64[s_ctx + PC_BITS] = r0
+                            elseif r0 == 32 then
+                                mem64[s_ctx + PC_BITS] = r0
+                            elseif r0 == 64 then
+                                mem64[s_ctx + PC_BITS] = r0
+                            else
+                                a0 = mem64[s_ctx + PC_FILE]
+                                a1 = mem64[s_tok + kyogre.TK_LINE]
+                                addr.near @a2, _m_bits_bad
+                                invoke sys.diag_err
+                            end
+                        end
+                    end
+                end
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                a3 = mem64[s_ctx + PC_FILE]
+                invoke expect_eol
+                goto .pft_loop
+            end
+
+            // org
+            a0 = s_txt
+            addr.near @a1, _kw_org
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                a3 = mem64[s_ctx + PC_FILE]
+                invoke expr.parse
+                s_tmp = r0
+                t0 = mem64[state + kyogre.ST_OUT_FMT]
+                if t0 == kyogre.FMT_ELF64_OBJ then
+                    addr.near @a2, _m_org_obj
+                    goto .pft_org_err
+                end
+                t0 = mem64[s_ctx + PC_IS_ROOT]
+                if t0 == 0 then
+                    addr.near @a2, _m_org_root
+                    goto .pft_org_err
+                end
+                t0 = mem64[state + kyogre.ST_HAS_ORG]
+                if t0 ~= 0 then
+                    addr.near @a2, _m_org_dup
+                    goto .pft_org_err
+                end
+                t0 = mem64[state + kyogre.ST_ORG_BLOCKED]
+                if t0 ~= 0 then
+                    addr.near @a2, _m_org_late
+                    goto .pft_org_err
+                end
+                if s_tmp ~= 0 then
+                    a0 = s_tmp
+                    a1 = mem64[s_ctx + PC_MID]
+                    a2 = mem64[s_ctx + PC_SCOPE]
+                    invoke eval_layout_int
+                    if a2 ~= 0 then
+                        if a1 ~= 0 then
+                            addr.near @a2, _m_org_rng
+                            goto .pft_org_err
+                        end
+                        mem64[state + kyogre.ST_ORG] = r0
+                        t0 = 1
+                        mem64[state + kyogre.ST_HAS_ORG] = t0
+                    end
+                end
+                goto .pft_org_eol
+            .pft_org_err:
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tok + kyogre.TK_LINE]
+                invoke sys.diag_err
+            .pft_org_eol:
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                a3 = mem64[s_ctx + PC_FILE]
+                invoke expect_eol
+                goto .pft_loop
+            end
+
+            // byte / cstr / incbin / word / dword / qword / f32 / f64
+            a0 = s_txt
+            addr.near @a1, _kw_byte
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 1
+                goto .pft_do_data
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_cstr
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 0
+                goto .pft_do_data
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_incbin
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                invoke pft_dir_incbin
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_word
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 2
+                goto .pft_do_data
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_dword
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 4
+                goto .pft_do_data
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_qword
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 8
+                goto .pft_do_data
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_f32
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 4
+                goto .pft_do_fdata
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_f64
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 8
+                goto .pft_do_fdata
+            end
+
+            // fill / align / padto / reserve
+            a0 = s_txt
+            addr.near @a1, _kw_fill
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                a1 = kyogre.STMT_FILL
+                invoke pft_dir_layout
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_align
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                a1 = kyogre.STMT_ALIGN
+                invoke pft_dir_layout
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_padto
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                a1 = kyogre.STMT_PADTO
+                invoke pft_dir_layout
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_reserve
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                invoke pft_dir_reserve
+                goto .pft_loop
+            end
+
+            // include / import / region / emit / struct / enum / assert / contract / pin / frame / shader / export / alias / dll_import / extern
+            a0 = s_txt
+            addr.near @a1, _kw_include
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                a1 = 0
+                invoke pft_dir_inc_imp
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_import
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                a1 = 1
+                invoke pft_dir_inc_imp
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_region
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                invoke pft_dir_region
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_emit
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                invoke pft_dir_emit
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_struct
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 0
+                goto .pft_dir_dba
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_enum
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                s_tmp = 1
+                goto .pft_dir_dba
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_assert
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                invoke pft_dir_assert
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_contract
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                t0 = mem64[s_ctx + PC_MID]
+                mem64[stack + frame.args + core_abi.CDA_MOD] = t0
+                t0 = mem64[s_ctx + PC_SCOPE]
+                mem64[stack + frame.args + core_abi.CDA_SCOPE] = t0
+                t0 = mem64[s_ctx + PC_TOKS]
+                mem64[stack + frame.args + core_abi.CDA_TOKS] = t0
+                t0 = mem64[s_ctx + PC_NTOKS]
+                mem64[stack + frame.args + core_abi.CDA_NTOKS] = t0
+                t0 = s_ctx
+                t0 += PC_POS
+                mem64[stack + frame.args + core_abi.CDA_POS_PTR] = t0
+                t0 = mem64[s_ctx + PC_FILE]
+                mem64[stack + frame.args + core_abi.CDA_FILE] = t0
+                t0 = mem64[s_tok + kyogre.TK_LINE]
+                mem64[stack + frame.args + core_abi.CDA_LINE] = t0
+                addr_stack @a0, frame.args
+                invoke core_abi.parse_contract_decl
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_pin
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                a0 = mem64[s_ctx + PC_TOKS]
+                a1 = mem64[s_ctx + PC_NTOKS]
+                a2 = s_ctx
+                a2 += PC_POS
+                a3 = mem64[s_ctx + PC_FILE]
+                a4 = mem64[s_tok + kyogre.TK_LINE]
+                invoke core_abi.parse_pin_decl
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_frame
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_IS_IMP]
+                t1 = mem64[state + kyogre.ST_OUT_FMT]
+                t0 |= t1
+                if t0 ~= 0 then
+                    a0 = mem64[s_ctx + PC_CUR_REG]
+                    if a0 <s 0 then
+                        a0 = mem64[s_ctx + PC_FILE]
+                        a1 = mem64[s_tok + kyogre.TK_LINE]
+                        addr.near @a2, _m_imp_placed
+                        invoke sys.diag_err
+                        goto .pft_skip_line
+                    end
+                    invoke reg_ptr
+                    t0 = mem64[r0 + kyogre.RG_ATTRS]
+                    t0 &= 8
+                    if t0 ~= 0 then
+                        a0 = mem64[s_ctx + PC_FILE]
+                        a1 = mem64[s_tok + kyogre.TK_LINE]
+                        addr.near @a2, _m_in_nobits
+                        invoke sys.diag_err
+                        goto .pft_skip_line
+                    end
+                end
+                s_tmp = mem64[s_ctx + PC_CUR_FRAME]
+                t0 = mem64[s_tmp + frames.FR_ACTIVE]
+                if t0 ~= 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _m_fr_nest
+                    invoke sys.diag_err
+                    goto .pft_skip_line
+                end
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                a0 = mem64[s_ctx + PC_MID]
+                a1 = mem64[s_ctx + PC_SCOPE]
+                a2 = mem64[s_ctx + PC_BITS]
+                a3 = mem64[s_ctx + PC_TOKS]
+                a4 = mem64[s_ctx + PC_NTOKS]
+                a5 = s_ctx
+                a5 += PC_POS
+                t0 = mem64[s_ctx + PC_FILE]
+                t1 = mem64[s_tok + kyogre.TK_LINE]
+                s_tmp2 = mem64[s_ctx + PC_COND_LEN]
+                if_arch aarch64
+                    mov x6, @t0
+                    mov x7, @t1
+                    str @s_tmp2, [sp]
+                    str @s_tmp, [sp, 8]
+                elseif_arch x86
+                    mov qword [rsp], @t0
+                    mov qword [rsp + 8], @t1
+                    mov qword [rsp + 16], @s_tmp2
+                    mov qword [rsp + 24], @s_tmp
+                end
+                invoke frames.parse_open
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_shader
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = mem64[s_ctx + PC_MID]
+                a1 = mem64[s_ctx + PC_SCOPE]
+                a2 = mem64[s_ctx + PC_TOKS]
+                a3 = mem64[s_ctx + PC_NTOKS]
+                a4 = s_ctx
+                a4 += PC_POS
+                a5 = mem64[s_ctx + PC_FILE]
+                invoke shdr.parse_decl
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_export
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                a1 = 0
+                invoke pft_dir_export_extern
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_alias
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                invoke pft_dir_alias
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_dll_imp
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[s_ctx + PC_CUR_REG]
+                if t0 >=s 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _m_imp_in_reg
+                    invoke sys.diag_err
+                    goto .pft_skip_line
+                end
+                t0 = mem64[s_ctx + PC_POS]
+                t0 += 1
+                mem64[s_ctx + PC_POS] = t0
+                t0 = mem64[s_ctx + PC_MID]
+                mem64[stack + frame.args + core_abi.DIA_MOD] = t0
+                t0 = mem64[s_ctx + PC_SCOPE]
+                mem64[stack + frame.args + core_abi.DIA_SCOPE] = t0
+                t0 = mem64[s_ctx + PC_BITS]
+                mem64[stack + frame.args + core_abi.DIA_BITS] = t0
+                t0 = mem64[s_ctx + PC_TOKS]
+                mem64[stack + frame.args + core_abi.DIA_TOKS] = t0
+                t0 = mem64[s_ctx + PC_NTOKS]
+                mem64[stack + frame.args + core_abi.DIA_NTOKS] = t0
+                t0 = s_ctx
+                t0 += PC_POS
+                mem64[stack + frame.args + core_abi.DIA_POS_PTR] = t0
+                t0 = mem64[s_ctx + PC_FILE]
+                mem64[stack + frame.args + core_abi.DIA_FILE] = t0
+                t0 = mem64[s_tok + kyogre.TK_LINE]
+                mem64[stack + frame.args + core_abi.DIA_KW_LINE] = t0
+                addr_stack @a0, frame.args
+                invoke core_abi.parse_dll_import
+                goto .pft_loop
+            end
+            a0 = s_txt
+            addr.near @a1, _kw_extern
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a0 = s_ctx
+                a1 = 1
+                invoke pft_dir_export_extern
+                goto .pft_loop
+            end
+
+            // Instruction statement
+            a0 = s_ctx
+            invoke pft_parse_insn
+            goto .pft_loop
+
+        .pft_do_data:
+            s_tmp2 = 0
+            goto .pft_data_common
+        .pft_do_fdata:
+            s_tmp2 = 1
+        .pft_data_common:
+            t0 = mem64[s_ctx + PC_IS_IMP]
+            t1 = mem64[state + kyogre.ST_OUT_FMT]
+            t0 |= t1
+            if t0 ~= 0 then
+                a0 = mem64[s_ctx + PC_CUR_REG]
+                if a0 <s 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _m_imp_placed
+                    invoke sys.diag_err
+                    goto .pft_skip_line
+                end
+                invoke reg_ptr
+                t0 = mem64[r0 + kyogre.RG_ATTRS]
+                t0 &= 8
+                if t0 ~= 0 then
+                    a0 = mem64[s_ctx + PC_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _m_in_nobits
+                    invoke sys.diag_err
+                    goto .pft_skip_line
+                end
+            end
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            mem64[stack + frame.args + PDA_WIDTH] = s_tmp
+            t0 = mem64[s_ctx + PC_TOKS]
+            mem64[stack + frame.args + PDA_TOKS] = t0
+            t0 = mem64[s_ctx + PC_NTOKS]
+            mem64[stack + frame.args + PDA_NTOKS] = t0
+            t0 = s_ctx
+            t0 += PC_POS
+            mem64[stack + frame.args + PDA_POS_PTR] = t0
+            t0 = mem64[s_ctx + PC_FILE]
+            mem64[stack + frame.args + PDA_FILE] = t0
+            t0 = mem64[s_tok + kyogre.TK_LINE]
+            mem64[stack + frame.args + PDA_LINE] = t0
+            t0 = mem64[s_ctx + PC_MID]
+            mem64[stack + frame.args + PDA_MID] = t0
+            t0 = mem64[s_ctx + PC_SCOPE]
+            mem64[stack + frame.args + PDA_SCOPE] = t0
+            addr_stack @a0, frame.args
+            if s_tmp2 == 0 then
+                invoke parse_data_stmt
+            else
+                invoke parse_float_data_stmt
+            end
+            goto .pft_loop
+
+        .pft_dir_dba:
+            t0 = mem64[s_ctx + PC_POS]
+            t0 += 1
+            mem64[s_ctx + PC_POS] = t0
+            t0 = mem64[s_ctx + PC_MID]
+            mem64[stack + frame.args + core_decl.DBA_MOD] = t0
+            t0 = mem64[s_ctx + PC_SCOPE]
+            mem64[stack + frame.args + core_decl.DBA_SCOPE] = t0
+            t0 = mem64[s_ctx + PC_BITS]
+            mem64[stack + frame.args + core_decl.DBA_BITS] = t0
+            t0 = mem64[s_ctx + PC_TOKS]
+            mem64[stack + frame.args + core_decl.DBA_TOKS] = t0
+            t0 = mem64[s_ctx + PC_NTOKS]
+            mem64[stack + frame.args + core_decl.DBA_NTOKS] = t0
+            t0 = s_ctx
+            t0 += PC_POS
+            mem64[stack + frame.args + core_decl.DBA_POS_PTR] = t0
+            t0 = mem64[s_ctx + PC_FILE]
+            mem64[stack + frame.args + core_decl.DBA_FILE] = t0
+            t0 = mem64[s_tok + kyogre.TK_LINE]
+            mem64[stack + frame.args + core_decl.DBA_KW_LINE] = t0
+            addr_stack @a0, frame.args
+            if s_tmp == 0 then
+                invoke core_decl.parse_struct_decl
+            else
+                invoke core_decl.parse_enum_decl
+            end
+            goto .pft_loop
+
+        .pft_skip_line:
+            a0 = mem64[s_ctx + PC_TOKS]
+            a1 = mem64[s_ctx + PC_NTOKS]
+            a2 = s_ctx
+            a2 += PC_POS
+            invoke skip_eol
+            goto .pft_loop
+
+        .pft_done:
+            s_tmp = mem64[s_ctx + PC_CUR_FRAME]
+            t0 = mem64[s_tmp + frames.FR_ACTIVE]
+            if t0 ~= 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_tmp + frames.FR_LINE]
+                addr.near @a2, _m_fr_eof
+                invoke sys.diag_err
+                t0 = 0
+                mem64[state + kyogre.ST_ACT_FRAME] = t0
+            end
+            t0 = mem64[s_ctx + PC_CUR_REG]
+            if t0 >=s 0 then
+                a0 = mem64[s_ctx + PC_FILE]
+                a1 = mem64[s_ctx + PC_REG_LINE]
+                addr.near @a2, _m_reg_eof
+                invoke sys.diag_err
+                t0 = -1
+                mem64[state + kyogre.ST_ACT_REG] = t0
+            end
+            t0 = mem64[s_ctx + PC_COND_LEN]
+            if t0 ~= 0 then
+                t0 -= 1
+                a0 = CF_SIZE
+                a0 *= t0
+                a1 = mem64[s_ctx + PC_CONDS]
+                a0 += a1
+                a1 = mem64[a0 + CF_LINE]
+                a0 = mem64[s_ctx + PC_FILE]
+                addr.near @a2, _m_cond_eof
+                invoke sys.diag_err
+            end
+        end
+        ret
+    end
+
+// ============================================================================
+// Data & Float Data Statement Parsers (ParseDataArgs*)
+// ============================================================================
+
+// parse_data_stmt(args: ParseDataArgs*)
 parse_data_stmt:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    stp x27, x6, [sp, 80]       // x27 saved, x6=mid at [sp,88]
-    mov x19, x0                 // width
-    mov x20, x1                 // toks
-    mov x21, x2                 // ntoks
-    mov x22, x3                 // pos_ptr
-    mov x23, x4                 // file
-    mov x24, x5                 // line
-    str x7, [sp, -16]!          // scope at [sp]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_args @ abi.s0, s_items @ abi.s1, s_cnt @ abi.s2, s_w @ abi.s3, s_tok @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(item_p: u64), align 16
+            s_args = a0
+            s_w = mem64[s_args + PDA_WIDTH]
+            movi @a0, 256 * kyogre.DI_SIZE
+            invoke sys.alloc
+            s_items = r0
+            s_cnt = 0
 
-    // Allocate up to 256 DataItems per directive
-    mov x0, 256 * kyogre.DI_SIZE
-    bl sys.alloc
-    mov x25, x0                 // items[]
-    mov x26, 0                  // count
+            t0 = mem64[s_args + PDA_POS_PTR]
+            t0 = mem64[t0]
+            t1 = mem64[s_args + PDA_NTOKS]
+            if t0 >=s t1 then
+                goto .pds_empty
+            end
+            a0 = mem64[s_args + PDA_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_NEWLINE then
+                goto .pds_empty
+            end
+            if t0 == kyogre.TOK_EOF then
+                goto .pds_empty
+            end
 
-    ldr x8, [x22]
-    cmp x8, x21
-    b.ge .err_empty
-    mov x0, x20
-    mov x1, x8
-    bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_NEWLINE
-    b.eq .err_empty
-    cmp x9, kyogre.TOK_EOF
-    b.eq .err_empty
+        .pds_item_lp:
+            t0 = mem64[s_args + PDA_POS_PTR]
+            a1 = mem64[t0]
+            a0 = mem64[s_args + PDA_TOKS]
+            invoke lexer.tok_ptr
+            s_tok = r0
+            t0 = kyogre.DI_SIZE
+            t0 *= s_cnt
+            t0 += s_items
+            mem64[stack + frame.item_p] = t0
+            t1 = mem64[s_tok + kyogre.TK_KIND]
+            if t1 == kyogre.TOK_STRING then
+                if s_w >u 1 then
+                    a0 = mem64[s_args + PDA_FILE]
+                    a1 = mem64[s_tok + kyogre.TK_LINE]
+                    addr.near @a2, _pds_m_str_w
+                    invoke sys.diag_err
+                    goto .pds_fail_skip
+                end
+                t1 = 1
+                mem64[t0 + kyogre.DI_KIND] = t1
+                t1 = mem64[s_tok + kyogre.TK_LINE]
+                mem64[t0 + kyogre.DI_LINE] = t1
+                t1 = mem64[s_tok + kyogre.TK_TEXT]
+                mem64[t0 + kyogre.DI_PTR] = t1
+                t1 = mem64[s_tok + kyogre.TK_LO]
+                mem64[t0 + kyogre.DI_LEN] = t1
+                s_cnt += 1
+                t0 = mem64[s_args + PDA_POS_PTR]
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+            else
+                a0 = mem64[s_args + PDA_TOKS]
+                a1 = mem64[s_args + PDA_NTOKS]
+                a2 = mem64[s_args + PDA_POS_PTR]
+                a3 = mem64[s_args + PDA_FILE]
+                invoke expr.parse
+                if r0 == 0 then
+                    goto .pds_fail_skip
+                end
+                t0 = mem64[stack + frame.item_p]
+                t1 = 0
+                mem64[t0 + kyogre.DI_KIND] = t1
+                t1 = mem64[s_tok + kyogre.TK_LINE]
+                mem64[t0 + kyogre.DI_LINE] = t1
+                mem64[t0 + kyogre.DI_PTR] = r0
+                s_cnt += 1
+            end
 
-.item_loop:
-    ldr x8, [x22]
-    mov x0, x20
-    mov x1, x8
-    bl lexer.tok_ptr
-    mov x27, x0                 // tok*
-    ldr x9, [x27, kyogre.TK_KIND]
-    mov x10, kyogre.DI_SIZE
-    madd x10, x26, x10, x25     // &items[count]
-    cmp x9, kyogre.TOK_STRING
-    b.eq .is_str
+            t0 = mem64[s_args + PDA_POS_PTR]
+            t0 = mem64[t0]
+            t1 = mem64[s_args + PDA_NTOKS]
+            if t0 <s t1 then
+                a0 = mem64[s_args + PDA_TOKS]
+                a1 = t0
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_COMMA then
+                    t0 = mem64[s_args + PDA_POS_PTR]
+                    t1 = mem64[t0]
+                    t1 += 1
+                    mem64[t0] = t1
+                    goto .pds_item_lp
+                end
+            end
 
-    // Expression item
-    str x10, [sp, -16]!
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    bl expr.parse
-    ldr x10, [sp], 16
-    cbz x0, .fail_skip
-    str xzr, [x10, kyogre.DI_KIND]
-    ldr x11, [x27, kyogre.TK_LINE]
-    str x11, [x10, kyogre.DI_LINE]
-    str x0,  [x10, kyogre.DI_PTR]
-    add x26, x26, 1
-    b .chk_comma
+            // If width == 0 (cstr), append trailing NUL byte and set width = 1
+            if s_w == 0 then
+                t0 = kyogre.DI_SIZE
+                t0 *= s_cnt
+                t0 += s_items
+                t1 = 1
+                mem64[t0 + kyogre.DI_KIND] = t1
+                mem64[t0 + kyogre.DI_LEN] = t1
+                t1 = mem64[s_args + PDA_LINE]
+                mem64[t0 + kyogre.DI_LINE] = t1
+                addr.near @t1, _pds_cstr_nul
+                mem64[t0 + kyogre.DI_PTR] = t1
+                s_cnt += 1
+                s_w = 1
+            end
+            a0 = mem64[s_args + PDA_TOKS]
+            a1 = mem64[s_args + PDA_NTOKS]
+            a2 = mem64[s_args + PDA_POS_PTR]
+            a3 = mem64[s_args + PDA_FILE]
+            invoke expect_eol
+            invoke mark_org_blocked
+            a0 = kyogre.STMT_DATA
+            a1 = mem64[s_args + PDA_FILE]
+            a2 = mem64[s_args + PDA_LINE]
+            a3 = mem64[s_args + PDA_MID]
+            a4 = mem64[s_args + PDA_SCOPE]
+            a5 = 64
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_w
+            mem64[r0 + kyogre.SN_ARG2] = s_items
+            mem64[r0 + kyogre.SN_ARG3] = s_cnt
+            goto .pds_ret
 
-.is_str:
-    cmp x19, 1
-    b.hi .err_str_w
-    mov x11, 1
-    str x11, [x10, kyogre.DI_KIND]
-    ldr x11, [x27, kyogre.TK_LINE]
-    str x11, [x10, kyogre.DI_LINE]
-    ldr x11, [x27, kyogre.TK_TEXT]
-    str x11, [x10, kyogre.DI_PTR]
-    ldr x11, [x27, kyogre.TK_LO]
-    str x11, [x10, kyogre.DI_LEN]
-    add x26, x26, 1
-    ldr x8, [x22]
-    add x8, x8, 1
-    str x8, [x22]
-
-.chk_comma:
-    ldr x8, [x22]
-    cmp x8, x21
-    b.ge .finish
-    mov x0, x20
-    mov x1, x8
-    bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_COMMA
-    b.ne .finish
-    ldr x8, [x22]
-    add x8, x8, 1
-    str x8, [x22]
-    b .item_loop
-
-.finish:
-    // If x19 == 0 (cstr), append trailing NUL byte and set width = 1
-    cbnz x19, .fin_w_ok
-    mov x10, kyogre.DI_SIZE
-    madd x10, x26, x10, x25
-    mov x11, 1
-    str x11, [x10, kyogre.DI_KIND]
-    str x24, [x10, kyogre.DI_LINE]
-    adr x11, .cstr_nul
-    str x11, [x10, kyogre.DI_PTR]
-    mov x11, 1
-    str x11, [x10, kyogre.DI_LEN]
-    add x26, x26, 1
-    mov x19, 1
-.fin_w_ok:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    bl expect_eol
-    bl mark_org_blocked
-    ldr x4, [sp]                // scope
-    ldr x3, [sp, 104]           // mid (88 + 16)
-    mov x0, kyogre.STMT_DATA
-    mov x1, x23
-    mov x2, x24
-    mov x5, 64
-    bl add_stmt
-    str x19, [x0, kyogre.SN_ARG1]
-    str x25, [x0, kyogre.SN_ARG2]
-    str x26, [x0, kyogre.SN_ARG3]
-    b .ret
-
-.err_empty:
-    mov x0, x23
-    mov x1, x24
-    adr x2, .m_empty
-    bl sys.diag_err
-    b .fail_skip
-.err_str_w:
-    mov x0, x23
-    ldr x1, [x27, kyogre.TK_LINE]
-    adr x2, .m_str_w
-    bl sys.diag_err
-.fail_skip:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl skip_eol
-.ret:
-    add sp, sp, 16
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
-.m_empty: byte "data directive requires at least one value", 0
-.cstr_nul: byte 0
-.m_str_w: byte "string literals are only allowed in 'byte' directives", 0
-
+        .pds_empty:
+            a0 = mem64[s_args + PDA_FILE]
+            a1 = mem64[s_args + PDA_LINE]
+            addr.near @a2, _pds_m_empty
+            invoke sys.diag_err
+        .pds_fail_skip:
+            a0 = mem64[s_args + PDA_TOKS]
+            a1 = mem64[s_args + PDA_NTOKS]
+            a2 = mem64[s_args + PDA_POS_PTR]
+            invoke skip_eol
+        .pds_ret:
+        end
+        ret
+    end
+_pds_m_empty:  byte "data directive requires at least one value", 0
+_pds_cstr_nul: byte 0
+_pds_m_str_w:  byte "string literals are only allowed in 'byte' directives", 0
 align 4
-// parse_float_data_stmt(x0=width(4|8), x1=toks, x2=ntoks, x3=pos_ptr, x4=file, x5=line, x6=mid, x7=scope)
+
+// parse_float_data_stmt(args: ParseDataArgs*)
 parse_float_data_stmt:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    stp x27, x6, [sp, 80]       // mid at [sp, 88]
-    str x7, [sp, 96]            // scope at [sp, 96]
-    mov x19, x0                 // width (4 or 8)
-    mov x20, x1                 // toks
-    mov x21, x2                 // ntoks
-    mov x22, x3                 // pos_ptr
-    mov x23, x4                 // file
-    mov x24, x5                 // line
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
+        let s_args @ abi.s0, s_items @ abi.s1, s_cnt @ abi.s2, s_w @ abi.s3, s_neg @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(tok_p: u64, bits_v: u64), align 16
+            s_args = a0
+            s_w = mem64[s_args + PDA_WIDTH]
+            movi @a0, 256 * kyogre.DI_SIZE
+            invoke sys.alloc
+            s_items = r0
+            s_cnt = 0
 
-    mov x0, 256 * kyogre.DI_SIZE
-    bl sys.alloc
-    mov x25, x0                 // items[]
-    mov x26, 0                  // count
+            t0 = mem64[s_args + PDA_POS_PTR]
+            t0 = mem64[t0]
+            t1 = mem64[s_args + PDA_NTOKS]
+            if t0 >=s t1 then
+                goto .pf_empty
+            end
+            a0 = mem64[s_args + PDA_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_NEWLINE then
+                goto .pf_empty
+            end
+            if t0 == kyogre.TOK_EOF then
+                goto .pf_empty
+            end
 
-    ldr x8, [x22]
-    cmp x8, x21
-    b.ge .pf_empty
-    mov x0, x20
-    mov x1, x8
-    bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_NEWLINE
-    b.eq .pf_empty
-    cbz x9, .pf_empty
+        .pf_lp:
+            s_neg = 0
+            t0 = mem64[s_args + PDA_POS_PTR]
+            t0 = mem64[t0]
+            t1 = mem64[s_args + PDA_NTOKS]
+            if t0 >=s t1 then
+                goto .pf_bad
+            end
+            a0 = mem64[s_args + PDA_TOKS]
+            a1 = t0
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_MINUS then
+                s_neg = 1
+                goto .pf_sgn_adv
+            end
+            if t0 == kyogre.TOK_PLUS then
+            .pf_sgn_adv:
+                t0 = mem64[s_args + PDA_POS_PTR]
+                t1 = mem64[t0]
+                t1 += 1
+                mem64[t0] = t1
+                t0 = mem64[s_args + PDA_NTOKS]
+                if t1 >=s t0 then
+                    goto .pf_bad
+                end
+                a0 = mem64[s_args + PDA_TOKS]
+                a1 = t1
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+            end
 
-.pf_lp:
-    mov x27, 0                  // neg = 0
-    ldr x8, [x22]
-    cmp x8, x21
-    b.ge .pf_bad
-    mov x0, x20
-    mov x1, x8
-    bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_MINUS
-    b.eq .pf_neg
-    cmp x9, kyogre.TOK_PLUS
-    b.ne .pf_val
-    b .pf_sgn_adv
-.pf_neg:
-    mov x27, 1
-.pf_sgn_adv:
-    add x8, x8, 1
-    str x8, [x22]
-    cmp x8, x21
-    b.ge .pf_bad
-    mov x0, x20
-    mov x1, x8
-    bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
+            mem64[stack + frame.tok_p] = r0
+            if t0 == kyogre.TOK_FLOAT then
+                a0 = mem64[r0 + kyogre.TK_TEXT]
+                if s_w == 4 then
+                    a1 = 1
+                else
+                    a1 = 0
+                end
+                invoke ieee.parse_float_bits
+                if r1 == 0 then
+                    goto .pf_bad
+                end
+                goto .pf_sgn
+            end
+            if t0 == kyogre.TOK_INT then
+                a0 = mem64[r0 + kyogre.TK_LO]
+                if s_w == 4 then
+                    a1 = 1
+                else
+                    a1 = 0
+                end
+                a2 = 0
+                invoke ieee.u64_to_fp_bits
+                goto .pf_sgn
+            end
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pf_bad
+            end
 
-.pf_val:
-    str x0, [sp, 104]           // save tok*
-    cmp x9, kyogre.TOK_FLOAT
-    b.eq .pf_float
-    cmp x9, kyogre.TOK_INT
-    b.eq .pf_int
-    cmp x9, kyogre.TOK_IDENT
-    b.ne .pf_bad
+            // inf / nan
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            addr.near @a1, _pf_s_inf
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                if s_w == 4 then
+                    movi @r0, 0x7f800000
+                else
+                    movi @r0, 0x7ff0000000000000
+                end
+                goto .pf_sgn
+            end
+            t0 = mem64[stack + frame.tok_p]
+            a0 = mem64[t0 + kyogre.TK_TEXT]
+            addr.near @a1, _pf_s_nan
+            invoke sys.strcaseeq
+            if r0 == 0 then
+                goto .pf_bad
+            end
+            if s_w == 4 then
+                movi @r0, 0x7fc00000
+            else
+                movi @r0, 0x7ff8000000000000
+            end
 
-    // inf / nan
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .s_inf
-    bl sys.strcaseeq
-    cbnz x0, .pf_inf
-    ldr x0, [sp, 104]
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, .s_nan
-    bl sys.strcaseeq
-    cbz x0, .pf_bad
-    cmp x19, 4
-    b.eq .pf_nan32
-    movz x0, 0x7ff8, lsl 48
-    b .pf_sgn
-.pf_nan32:
-    movz x0, 0x7fc0, lsl 16
-    b .pf_sgn
-.pf_inf:
-    cmp x19, 4
-    b.eq .pf_inf32
-    movz x0, 0x7ff0, lsl 48
-    b .pf_sgn
-.pf_inf32:
-    movz x0, 0x7f80, lsl 16
-    b .pf_sgn
+        .pf_sgn:
+            if s_neg ~= 0 then
+                if s_w == 4 then
+                    movi @t0, 0x80000000
+                else
+                    movi @t0, 0x8000000000000000
+                end
+                r0 ~= t0
+            end
+            mem64[stack + frame.bits_v] = r0
+            a0 = kyogre.EX_SIZE
+            invoke sys.alloc
+            t0 = kyogre.EXPR_INT
+            mem64[r0 + kyogre.EX_KIND] = t0
+            t0 = mem64[stack + frame.tok_p]
+            t1 = mem64[t0 + kyogre.TK_LINE]
+            mem64[r0 + kyogre.EX_LINE] = t1
+            t0 = mem64[stack + frame.bits_v]
+            mem64[r0 + kyogre.EX_LO] = t0
+            t0 = 0
+            mem64[r0 + kyogre.EX_HI] = t0
+            t0 = mem64[s_args + PDA_FILE]
+            mem64[r0 + kyogre.EX_FILE] = t0
 
-.pf_float:
-    ldr x0, [x0, kyogre.TK_TEXT]
-    cmp x19, 4
-    cset x1, eq                 // is_f32
-    bl ieee.parse_float_bits
-    cbz x1, .pf_bad
-    b .pf_sgn
+            a1 = kyogre.DI_SIZE
+            a1 *= s_cnt
+            a1 += s_items
+            t0 = 0
+            mem64[a1 + kyogre.DI_KIND] = t0
+            mem64[a1 + kyogre.DI_LINE] = t1
+            mem64[a1 + kyogre.DI_PTR] = r0
+            s_cnt += 1
 
-.pf_int:
-    ldr x0, [x0, kyogre.TK_LO]
-    cmp x19, 4
-    cset x1, eq
-    mov x2, 0
-    bl ieee.u64_to_fp_bits
+            t0 = mem64[s_args + PDA_POS_PTR]
+            t1 = mem64[t0]
+            t1 += 1
+            mem64[t0] = t1
+            t0 = mem64[s_args + PDA_NTOKS]
+            if t1 <s t0 then
+                a0 = mem64[s_args + PDA_TOKS]
+                a1 = t1
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_COMMA then
+                    t0 = mem64[s_args + PDA_POS_PTR]
+                    t1 = mem64[t0]
+                    t1 += 1
+                    mem64[t0] = t1
+                    goto .pf_lp
+                end
+            end
 
-.pf_sgn:
-    cbz x27, .pf_emit_item
-    cmp x19, 4
-    b.eq .pf_s32
-    eor x0, x0, 1 << 63
-    b .pf_emit_item
-.pf_s32:
-    eor x0, x0, 1 << 31
+            a0 = mem64[s_args + PDA_TOKS]
+            a1 = mem64[s_args + PDA_NTOKS]
+            a2 = mem64[s_args + PDA_POS_PTR]
+            a3 = mem64[s_args + PDA_FILE]
+            invoke expect_eol
+            invoke mark_org_blocked
+            a0 = kyogre.STMT_DATA
+            a1 = mem64[s_args + PDA_FILE]
+            a2 = mem64[s_args + PDA_LINE]
+            a3 = mem64[s_args + PDA_MID]
+            a4 = mem64[s_args + PDA_SCOPE]
+            a5 = 64
+            invoke add_stmt
+            mem64[r0 + kyogre.SN_ARG1] = s_w
+            mem64[r0 + kyogre.SN_ARG2] = s_items
+            mem64[r0 + kyogre.SN_ARG3] = s_cnt
+            goto .pf_ret
 
-.pf_emit_item:
-    // Wrap raw IEEE-754 bits in EXPR_INT
-    str x0, [sp, -16]!
-    mov x0, kyogre.EX_SIZE
-    bl sys.alloc
-    ldr x4, [sp], 16
-    mov x5, kyogre.EXPR_INT
-    str x5, [x0, kyogre.EX_KIND]
-    ldr x6, [sp, 104]
-    ldr x6, [x6, kyogre.TK_LINE]
-    str x6, [x0, kyogre.EX_LINE]
-    str x4, [x0, kyogre.EX_LO]
-    str xzr, [x0, kyogre.EX_HI]
-    str x23, [x0, kyogre.EX_FILE]
-
-    mov x10, kyogre.DI_SIZE
-    madd x10, x26, x10, x25
-    str xzr, [x10, kyogre.DI_KIND]
-    str x6,  [x10, kyogre.DI_LINE]
-    str x0,  [x10, kyogre.DI_PTR]
-    add x26, x26, 1
-
-    ldr x8, [x22]
-    add x8, x8, 1
-    str x8, [x22]
-    cmp x8, x21
-    b.ge .pf_done
-    mov x0, x20
-    mov x1, x8
-    bl lexer.tok_ptr
-    ldr x9, [x0, kyogre.TK_KIND]
-    cmp x9, kyogre.TOK_COMMA
-    b.ne .pf_done
-    ldr x8, [x22]
-    add x8, x8, 1
-    str x8, [x22]
-    b .pf_lp
-
-.pf_done:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    bl expect_eol
-    bl mark_org_blocked
-    mov x0, kyogre.STMT_DATA
-    mov x1, x23
-    mov x2, x24
-    ldr x3, [sp, 88]            // mid
-    ldr x4, [sp, 96]            // scope
-    mov x5, 64
-    bl add_stmt
-    str x19, [x0, kyogre.SN_ARG1]
-    str x25, [x0, kyogre.SN_ARG2]
-    str x26, [x0, kyogre.SN_ARG3]
-    b .pf_ret
-
-.pf_empty:
-    mov x0, x23
-    mov x1, x24
-    adr x2, .m_fempty
-    bl sys.diag_err
-    b .pf_skip
-.pf_bad:
-    mov x0, x23
-    mov x1, x24
-    adr x2, .m_fbad
-    bl sys.diag_err
-.pf_skip:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl skip_eol
-.pf_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
-.s_inf:    byte "inf", 0
-.s_nan:    byte "nan", 0
-.m_fempty: byte "f32/f64 directive requires at least one value", 0
-.m_fbad:   byte "expected floating-point literal, integer, 'inf', or 'nan' in f32/f64", 0
-
+        .pf_empty:
+            a0 = mem64[s_args + PDA_FILE]
+            a1 = mem64[s_args + PDA_LINE]
+            addr.near @a2, _pf_m_empty
+            invoke sys.diag_err
+            goto .pf_skip
+        .pf_bad:
+            a0 = mem64[s_args + PDA_FILE]
+            a1 = mem64[s_args + PDA_LINE]
+            addr.near @a2, _pf_m_bad
+            invoke sys.diag_err
+        .pf_skip:
+            a0 = mem64[s_args + PDA_TOKS]
+            a1 = mem64[s_args + PDA_NTOKS]
+            a2 = mem64[s_args + PDA_POS_PTR]
+            invoke skip_eol
+        .pf_ret:
+        end
+        ret
+    end
+_pf_s_inf:   byte "inf", 0
+_pf_s_nan:   byte "nan", 0
+_pf_m_empty: byte "f32/f64 directive requires at least one value", 0
+_pf_m_bad:   byte "expected floating-point literal, integer, 'inf', or 'nan' in f32/f64", 0
 align 4
-// layout_address_regions() -> x0=ok
-layout_address_regions:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    ldr x19, [x28, kyogre.ST_REG_LEN]
-    mov x20, 0
-.lar_loop:
-    cmp x20, x19
-    b.ge .lar_ok
-    mov x0, x20
-    bl reg_ptr
-    mov x21, x0
-    ldr x0, [x21, kyogre.RG_ATTRS]
-    tst x0, kyogre.REG_ATTR_ADDRESS
-    b.eq .lar_next
-    ldr x0, [x21, kyogre.RG_FROM_IMP]
-    cbnz x0, .lar_next
-    ldr x0, [x21, kyogre.RG_ADDR_EXPR]
-    cbz x0, .lar_fail
-    ldr x22, [x28, kyogre.ST_CUR_MOD]
-    ldr x23, [x28, kyogre.ST_CUR_SCOPE]
-    str x20, [x28, kyogre.ST_EVAL_REGION]
-    ldr x1, [x21, kyogre.RG_ADDR_MOD]
-    str x1, [x28, kyogre.ST_CUR_MOD]
-    ldr x1, [x21, kyogre.RG_ADDR_SCOPE]
-    str x1, [x28, kyogre.ST_CUR_SCOPE]
-    bl expr.eval
-    str x22, [x28, kyogre.ST_CUR_MOD]
-    str x23, [x28, kyogre.ST_CUR_SCOPE]
-    cbz x3, .lar_fail
-    tst x2, kyogre.EVF_UNRES
-    b.ne .lar_fail
-    mov x24, x0                 // address cursor
-    mov x25, x24                // base
-    ldr x22, [x21, kyogre.RG_STMTS]
-    ldr x23, [x21, kyogre.RG_STMT_LEN]
-    mov x26, 0
-.lar_stmt:
-    cmp x26, x23
-    b.ge .lar_reg_done
-    mov x1, kyogre.SN_SIZE
-    madd x27, x26, x1, x22
-    ldr x0, [x27, kyogre.SN_KIND]
-    cbnz x0, .lar_chk_res
-    add x1, x26, 1
-    cmp x1, x23
-    b.ge .lar_set_label
-    mov x2, kyogre.SN_SIZE
-    madd x2, x1, x2, x22
-    ldr x3, [x2, kyogre.SN_KIND]
-    cmp x3, kyogre.STMT_RESERVE
-    b.ne .lar_set_label
-    ldr x3, [x2, kyogre.SN_ARG2]
-    sub x4, x3, 1
-    and x5, x24, x4
-    cbz x5, .lar_set_label
-    sub x24, x24, x5
-    add x24, x24, x3
-.lar_set_label:
-    ldr x0, [x27, kyogre.SN_ARG1]
-    bl sym_ptr
-    str x24, [x0, kyogre.SM_ADDR]
-    mov x1, 1
-    str x1, [x0, kyogre.SM_ADDR_DEF]
-    str x24, [x27, kyogre.SN_OFFSET]
-    b .lar_stmt_next
-.lar_chk_res:
-    cmp x0, kyogre.STMT_RESERVE
-    b.ne .lar_fail
-    ldr x0, [x27, kyogre.SN_ARG2]
-    sub x1, x0, 1
-    and x2, x24, x1
-    cbz x2, .lar_res_size
-    sub x24, x24, x2
-    add x24, x24, x0
-.lar_res_size:
-    ldr x0, [x27, kyogre.SN_ARG1]
-    str x24, [x27, kyogre.SN_OFFSET]
-    str x0, [x27, kyogre.SN_SIZE_B]
-    add x24, x24, x0
-.lar_stmt_next:
-    add x26, x26, 1
-    b .lar_stmt
-.lar_reg_done:
-    sub x0, x24, x25
-    str x0, [x21, kyogre.RG_DATA_LEN]
-.lar_next:
-    add x20, x20, 1
-    b .lar_loop
-.lar_ok:
-    mov x0, 1
-    b .lar_ret
-.lar_fail:
-    mov x0, 0
-.lar_ret:
-    mov x1, -1
-    str x1, [x28, kyogre.ST_EVAL_REGION]
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
 
+// ============================================================================
+// Address Region Layout
+// ============================================================================
+
+// layout_address_regions() -> ok(1/0)
+layout_address_regions:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        let s_i @ abi.s0, s_reg @ abi.s1, s_cur @ abi.s2, s_stmts @ abi.s3, s_j @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rlen: u64, sv_mod: u64, sv_scope: u64, base_a: u64, slen: u64, st_p: u64), align 16
+            t0 = mem64[state + kyogre.ST_REG_LEN]
+            mem64[stack + frame.rlen] = t0
+            s_i = 0
+        .lar_outer:
+            t0 = mem64[stack + frame.rlen]
+            if s_i <s t0 then
+                a0 = s_i
+                invoke reg_ptr
+                s_reg = r0
+                t0 = mem64[s_reg + kyogre.RG_ATTRS]
+                t0 &= kyogre.REG_ATTR_ADDRESS
+                if t0 == 0 then
+                    goto .lar_next
+                end
+                t0 = mem64[s_reg + kyogre.RG_FROM_IMP]
+                if t0 ~= 0 then
+                    goto .lar_next
+                end
+                a0 = mem64[s_reg + kyogre.RG_ADDR_EXPR]
+                if a0 == 0 then
+                    r0 = 0
+                    goto .lar_ret
+                end
+                t0 = mem64[state + kyogre.ST_CUR_MOD]
+                mem64[stack + frame.sv_mod] = t0
+                t0 = mem64[state + kyogre.ST_CUR_SCOPE]
+                mem64[stack + frame.sv_scope] = t0
+                mem64[state + kyogre.ST_EVAL_REGION] = s_i
+                t0 = mem64[s_reg + kyogre.RG_ADDR_MOD]
+                mem64[state + kyogre.ST_CUR_MOD] = t0
+                t0 = mem64[s_reg + kyogre.RG_ADDR_SCOPE]
+                mem64[state + kyogre.ST_CUR_SCOPE] = t0
+                invoke expr.eval
+                t0 = mem64[stack + frame.sv_mod]
+                mem64[state + kyogre.ST_CUR_MOD] = t0
+                t0 = mem64[stack + frame.sv_scope]
+                mem64[state + kyogre.ST_CUR_SCOPE] = t0
+                if a3 == 0 then
+                    r0 = 0
+                    goto .lar_ret
+                end
+                t0 = a2
+                t0 &= kyogre.EVF_UNRES
+                if t0 ~= 0 then
+                    r0 = 0
+                    goto .lar_ret
+                end
+                s_cur = r0
+                mem64[stack + frame.base_a] = s_cur
+                s_stmts = mem64[s_reg + kyogre.RG_STMTS]
+                t0 = mem64[s_reg + kyogre.RG_STMT_LEN]
+                mem64[stack + frame.slen] = t0
+                s_j = 0
+            .lar_inner:
+                t0 = mem64[stack + frame.slen]
+                if s_j <s t0 then
+                    a0 = kyogre.SN_SIZE
+                    a0 *= s_j
+                    a0 += s_stmts
+                    mem64[stack + frame.st_p] = a0
+                    t0 = mem64[a0 + kyogre.SN_KIND]
+                    if t0 == 0 then
+                        t1 = s_j
+                        t1 += 1
+                        a1 = mem64[stack + frame.slen]
+                        if t1 <s a1 then
+                            a1 = kyogre.SN_SIZE
+                            a1 *= t1
+                            a1 += s_stmts
+                            t0 = mem64[a1 + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_RESERVE then
+                                t0 = mem64[a1 + kyogre.SN_ARG2]
+                                t1 = t0
+                                t1 -= 1
+                                t1 &= s_cur
+                                if t1 ~= 0 then
+                                    s_cur -= t1
+                                    s_cur += t0
+                                end
+                            end
+                        end
+                        a0 = mem64[a0 + kyogre.SN_ARG1]
+                        invoke sym_ptr
+                        mem64[r0 + kyogre.SM_ADDR] = s_cur
+                        t0 = 1
+                        mem64[r0 + kyogre.SM_ADDR_DEF] = t0
+                        a0 = mem64[stack + frame.st_p]
+                        mem64[a0 + kyogre.SN_OFFSET] = s_cur
+                    elseif t0 == kyogre.STMT_RESERVE then
+                        t0 = mem64[a0 + kyogre.SN_ARG2]
+                        t1 = t0
+                        t1 -= 1
+                        t1 &= s_cur
+                        if t1 ~= 0 then
+                            s_cur -= t1
+                            s_cur += t0
+                        end
+                        t0 = mem64[a0 + kyogre.SN_ARG1]
+                        mem64[a0 + kyogre.SN_OFFSET] = s_cur
+                        mem64[a0 + kyogre.SN_SIZE_B] = t0
+                        s_cur += t0
+                    else
+                        r0 = 0
+                        goto .lar_ret
+                    end
+                    s_j += 1
+                    goto .lar_inner
+                end
+                t0 = s_cur
+                t1 = mem64[stack + frame.base_a]
+                t0 -= t1
+                mem64[s_reg + kyogre.RG_DATA_LEN] = t0
+            .lar_next:
+                s_i += 1
+                goto .lar_outer
+            end
+            r0 = 1
+        .lar_ret:
+            t0 = -1
+            mem64[state + kyogre.ST_EVAL_REGION] = t0
+        end
+        ret
+    end
+
+// ============================================================================
+// Shared Keyword & Diagnostic String Tables
+// ============================================================================
+
+_kw_do:         byte "do", 0
+_kw_portable:   byte "portable", 0
+_kw_bits:       byte "bits", 0
+_kw_org:        byte "org", 0
+_kw_byte:       byte "byte", 0
+_kw_cstr:       byte "cstr", 0
+_kw_incbin:     byte "incbin", 0
+_kw_word:       byte "word", 0
+_kw_dword:      byte "dword", 0
+_kw_qword:      byte "qword", 0
+_kw_f32:        byte "f32", 0
+_kw_f64:        byte "f64", 0
+_kw_fill:       byte "fill", 0
+_kw_align:      byte "align", 0
+_kw_padto:      byte "padto", 0
+_kw_reserve:    byte "reserve", 0
+_kw_include:    byte "include", 0
+_kw_import:     byte "import", 0
+_kw_region:     byte "region", 0
+_kw_emit:       byte "emit", 0
+_kw_once:       byte "once", 0
+_kw_as:         byte "as", 0
+_kw_struct:     byte "struct", 0
+_kw_enum:       byte "enum", 0
+_kw_assert:     byte "assert", 0
+_kw_contract:   byte "contract", 0
+_kw_pin:        byte "pin", 0
+_kw_frame:      byte "frame", 0
+_kw_shader:     byte "shader", 0
+_kw_export:     byte "export", 0
+_kw_extern:     byte "extern", 0
+_kw_alias:      byte "alias", 0
+_kw_dll_imp:    byte "dll_import", 0
+_ka_function:   byte "function", 0
+_ka_object:     byte "object", 0
+_ka_weak:       byte "weak", 0
+_ka_hidden:     byte "hidden", 0
+_kw_if_arch:    byte "if_arch", 0
+_kw_eif_arch:   byte "elseif_arch", 0
+_kw_if_abi:     byte "if_abi", 0
+_kw_eif_abi:    byte "elseif_abi", 0
+_kw_if_gpu:     byte "if_gpu", 0
+_kw_eif_gpu:    byte "elseif_gpu", 0
+_kw_if_const:   byte "if_const", 0
+_kw_eif_const:  byte "elseif_const", 0
+_kw_else:       byte "else", 0
+_kw_end:        byte "end", 0
+
+_m_ib_str:      byte "incbin expects a string file path", 0
+_m_ib_open:     byte "incbin cannot open file", 0
+_m_res_bad:     byte "invalid reserve declaration (expected type[, align=N])", 0
+_m_res_region:  byte "'reserve' requires an address or nobits region", 0
+_m_reg_conf:    byte "conflicting attributes when reopening region", 0
+_m_emit_addr:   byte "address region is non-emitting; reference its labels directly", 0
+_m_alias_syn:   byte "malformed 'alias' directive (expected: alias <name> = [<mod>.]<target>)", 0
+_m_org_obj:     byte "'org' is not allowed in '--format elf64-obj' output", 0
+_m_in_nobits:   byte "initialized data or instructions are not allowed inside a 'nobits' region", 0
+_m_nobits_fill: byte "non-zero fill byte is not allowed inside a 'nobits' region", 0
+_m_exp_syn:     byte "malformed 'export' or 'extern' directive", 0
+_m_obj_only:    byte "'export'/'extern' requires '--format elf64-obj'", 0
+_m_ext_conf:    byte "conflicting 'extern' declaration", 0
+_m_cond_eif:    byte "elseif_arch/elseif_const without matching open conditional", 0
+_m_cond_else:   byte "else without matching open conditional", 0
+_m_cond_end:    byte "end without matching open conditional or region", 0
+_m_cond_eof:    byte "unterminated conditional block before EOF", 0
+_m_imp_placed:  byte "placed statement or label is not allowed outside a 'region' in an imported module", 0
+_m_imp_str:     byte "'import' expects a quoted file path", 0
+_m_imp_in_reg:  byte "'import' is not allowed inside a 'region' block", 0
+_m_reg_nest:    byte "nested 'region' blocks are not allowed", 0
+_m_reg_name:    byte "expected valid region name after 'region'", 0
+_m_reg_reopen:  byte "cannot reopen region after it has already been emitted", 0
+_m_reg_eof:     byte "unterminated 'region' block before EOF", 0
+_m_emit_syn:    byte "'emit' expects a region name (e.g. 'emit mod.text' or 'emit text')", 0
+_m_emit_mod:    byte "unknown module in 'emit'", 0
+_m_emit_reg:    byte "unknown region in 'emit'", 0
+_m_emit_self:   byte "cannot emit a region inside itself", 0
+_m_emit_dup:    byte "region has already been emitted", 0
+_m_fr_nest:     byte "nested 'frame' blocks are not allowed", 0
+_m_fr_eof:      byte "unterminated 'frame' block before EOF", 0
+_m_res_name:    byte "reserved register or directive name cannot be defined", 0
+_m_dup_name:    byte "duplicate label or constant definition", 0
+_m_loc_early:   byte "local label before first ordinary label", 0
+_m_bits_a64:    byte "aarch64 only supports 'bits 64'", 0
+_m_bits_bad:    byte "invalid bits mode (expected 16, 32, or 64)", 0
+_m_org_root:    byte "'org' is only allowed in the root file", 0
+_m_org_dup:     byte "'org' is allowed only once", 0
+_m_org_late:    byte "'org' must appear before the first label, included file, or emitted byte", 0
+_m_org_rng:     byte "'org' address out of 64-bit unsigned range", 0
+_m_lay_neg:     byte "layout directive argument must be nonnegative", 0
+_m_pow2:        byte "'align' boundary must be a positive power of two", 0
+_m_fill_rng:    byte "fill value out of byte range [-128, 255]", 0
+_m_inc_str:     byte "'include' expects a quoted file path", 0
+_m_bad_st:      byte "unexpected token at start of statement", 0
+align 4
