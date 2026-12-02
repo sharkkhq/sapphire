@@ -123,4 +123,7 @@ bash "$SCRIPT_DIR/test_wp11_contracts.sh"
 echo "=== 16. WP16 Cross-ABI contracts & x86 encoder cross-host identity ==="
 bash "$SCRIPT_DIR/test_wp16_x86_enc.sh"
 
+echo "=== 17. WP20a Cross-ABI strict contracts (63/63 advise + advise_rules + advise_intent on aapcs64 & sysv_x64) ==="
+bash "$SCRIPT_DIR/test_wp20a_advise.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
