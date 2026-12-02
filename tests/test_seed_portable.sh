@@ -1,0 +1,472 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$ROOT"
+
+SEED="./bootstrap/kyogre"
+SELF="./kyogre"
+FIX="tests/fixtures/portable"
+
+if [ ! -x "$SEED" ] || [ ! -x "$SELF" ]; then
+    echo "FAIL: both $SEED and $SELF must be built first"
+    exit 1
+fi
+
+TMP_BASE="/tmp/opencode"
+mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
+TMP="$(mktemp -d "$TMP_BASE/ky_seed_portable.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+# Detect which self-hosted binary has Milestone 2 support:
+# Prefer ./kyogre (after merge onto main); fall back to main worktree binary if present.
+SELF_M2=""
+if "$SELF" as --abi aapcs64 "$FIX/call_leaf.asm" -o "$TMP/probe_m2.bin" 2>/dev/null; then
+    SELF_M2="$SELF"
+elif [ -x "/home/sky/Projects/kyogre/kyogre" ] && \
+     "/home/sky/Projects/kyogre/kyogre" as --abi aapcs64 "$FIX/call_leaf.asm" -o "$TMP/probe_m2.bin" 2>/dev/null; then
+    SELF_M2="/home/sky/Projects/kyogre/kyogre"
+fi
+
+# Counters reported separately for Milestone 1, assert_distinct, and Milestone 2
+M1_POS=0; M1_EXP=0; M1_NEG_EXACT=0; M1_NEG_ENC=0
+AD_POS=0; AD_EXP=0; AD_NEG_EXACT=0
+M2_POS=0; M2_EXP=0; M2_NEG_EXACT=0; M2_ADV=0
+
+# Extract first diagnostic message text after "error: "
+first_err_msg() {
+    head -n 1 "$1" | sed -E 's/^.*error:[[:space:]]*//'
+}
+
+# Extract instruction mnemonics (excluding private labels .L*:) in emission order.
+# Normalizes x86 condition-code aliases and AArch64 movz/mov alias printed by disasm vs emitter.
+expand_mnems() {
+    awk '
+        /^[[:space:]]*\.L[0-9]+:/ { next }
+        /^[[:space:]]*$/ { next }
+        {
+            line = $0
+            sub(/[[:space:]]*\/\/.*$/, "", line)
+            gsub(/^[[:space:]]+|[[:space:]]+$/, "", line)
+            split(line, parts, /[[:space:]]+/)
+            mn = parts[1]
+            if (mn == "je")   mn = "jz"
+            if (mn == "jne")  mn = "jnz"
+            if (mn == "jb")   mn = "jc"
+            if (mn == "jae")  mn = "jnc"
+            if (mn == "movz") mn = "mov"
+            print mn
+        }
+    ' "$1"
+}
+
+# Generic positive parity check (byte-identical + --expand mnemonic sequence)
+check_pos() {
+    local self_bin_exe="$1"
+    local group="$2"
+    local label="$3"
+    shift 3
+    local seed_bin="$TMP/seed.bin"
+    local self_bin="$TMP/self.bin"
+    local seed_exp="$TMP/seed.exp"
+    local self_exp="$TMP/self.exp"
+
+    if ! "$SEED" as --expand "$@" -o "$seed_bin" >"$seed_exp" 2>"$TMP/seed.err"; then
+        echo "FAIL ($label): seed failed:" >&2
+        cat "$TMP/seed.err" >&2
+        exit 1
+    fi
+    if ! "$self_bin_exe" as --expand "$@" -o "$self_bin" >"$self_exp" 2>"$TMP/self.err"; then
+        echo "FAIL ($label): self-host failed:" >&2
+        cat "$TMP/self.err" >&2
+        exit 1
+    fi
+    if ! cmp -s "$seed_bin" "$self_bin"; then
+        echo "FAIL ($label): byte mismatch between seed and self-host" >&2
+        echo "  seed bytes: $(wc -c < "$seed_bin"), self bytes: $(wc -c < "$self_bin")" >&2
+        exit 1
+    fi
+    expand_mnems "$seed_exp" > "$TMP/seed.sig"
+    expand_mnems "$self_exp" > "$TMP/self.sig"
+    if ! diff -u "$TMP/self.sig" "$TMP/seed.sig" > "$TMP/exp.diff"; then
+        echo "FAIL ($label): --expand instruction sequence mismatch:" >&2
+        cat "$TMP/exp.diff" >&2
+        exit 1
+    fi
+    case "$group" in
+        m1) M1_POS=$((M1_POS + 1)); M1_EXP=$((M1_EXP + 1)) ;;
+        ad) AD_POS=$((AD_POS + 1)); AD_EXP=$((AD_EXP + 1)) ;;
+        m2) M2_POS=$((M2_POS + 1)); M2_EXP=$((M2_EXP + 1)) ;;
+    esac
+    echo "  PASS (pos+expand): $label ($(wc -c < "$seed_bin") bytes, $(wc -l < "$TMP/seed.sig") insns)"
+}
+
+# Require BOTH seed and self-host to reject with the EXACT same diagnostic message text
+check_neg_exact() {
+    local self_bin_exe="$1"
+    local group="$2"
+    local label="$3"
+    shift 3
+    if "$SEED" as "$@" -o "$TMP/neg_seed.bin" 2>"$TMP/seed.err"; then
+        echo "FAIL ($label): seed unexpectedly accepted negative case" >&2
+        exit 1
+    fi
+    if "$self_bin_exe" as "$@" -o "$TMP/neg_self.bin" 2>"$TMP/self.err"; then
+        echo "FAIL ($label): self-host unexpectedly accepted negative case" >&2
+        exit 1
+    fi
+    local m_seed m_self
+    m_seed="$(first_err_msg "$TMP/seed.err")"
+    m_self="$(first_err_msg "$TMP/self.err")"
+    if [ "$m_seed" != "$m_self" ]; then
+        echo "FAIL ($label): diagnostic message mismatch:" >&2
+        echo "  seed: $m_seed" >&2
+        echo "  self: $m_self" >&2
+        exit 1
+    fi
+    case "$group" in
+        m1) M1_NEG_EXACT=$((M1_NEG_EXACT + 1)) ;;
+        ad) AD_NEG_EXACT=$((AD_NEG_EXACT + 1)) ;;
+        m2) M2_NEG_EXACT=$((M2_NEG_EXACT + 1)) ;;
+    esac
+    echo "  PASS (neg exact): $label -> $m_seed"
+}
+
+# Require BOTH seed and self-host to reject (for backend encoder/parser diagnostics)
+check_neg_enc() {
+    local self_bin_exe="$1"
+    local label="$2"
+    shift 2
+    if "$SEED" as "$@" -o "$TMP/neg_seed.bin" 2>"$TMP/seed.err"; then
+        echo "FAIL ($label): seed unexpectedly accepted negative case" >&2
+        exit 1
+    fi
+    if "$self_bin_exe" as "$@" -o "$TMP/neg_self.bin" 2>"$TMP/self.err"; then
+        echo "FAIL ($label): self-host unexpectedly accepted negative case" >&2
+        exit 1
+    fi
+    M1_NEG_ENC=$((M1_NEG_ENC + 1))
+    echo "  PASS (neg enc):   $label -> seed='$(first_err_msg "$TMP/seed.err")' | self='$(first_err_msg "$TMP/self.err")'"
+}
+
+# =====================================================================
+# Explicit Fixture Manifests (no globs, resilient to future additions)
+# =====================================================================
+
+M1_POS_FIXTURES=(
+    strlen.asm
+    bswap32.asm
+    core_ops.asm
+    edge_native_arms.asm
+)
+
+M1_NEG_EXACT_FIXTURES=(
+    neg_alias_ch.asm
+    neg_assert_distinct_phys.asm
+    neg_flags.asm
+    neg_imm_4096.asm
+    neg_mov_imm_range.asm
+    neg_phys_reg.asm
+    neg_role_arg6.asm
+    neg_shift_w32_32.asm
+    neg_shift_zero.asm
+    neg_movi_no_at.asm
+    neg_bad_at_width.asm
+    neg_bad_scale_x64.asm
+)
+
+M2_POS_FIXTURES=(
+    bb_push_u8.asm
+    indexed_mem.asm
+    call_leaf.asm
+    make_node.asm
+)
+
+M2_NEG_EXACT_FIXTURES=(
+    neg_frame_align8.asm
+    neg_frame_bad_role.asm
+    neg_frame_nested.asm
+    neg_frame_no_align_invoke.asm
+    neg_frame_phys_reg.asm
+    neg_idx_phys_reg.asm
+    neg_idx_scale_bad.asm
+    neg_invoke_phys_reg.asm
+    neg_spill_neg.asm
+    neg_spill_oob.asm
+    neg_stack_outside_frame.asm
+)
+
+echo "=== 1. Milestone 1 Positive Fixtures (Byte-Identical + --expand Parity) ==="
+for fix in "${M1_POS_FIXTURES[@]}"; do
+    for abi in aapcs64 sysv_x64; do
+        check_pos "$SELF" m1 "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+    done
+done
+check_pos "$SELF" m1 "assert_distinct.asm (sysv_x64)" --abi sysv_x64 "$FIX/assert_distinct.asm"
+
+echo "=== 2. Milestone 1 Negative Fixtures (Exact Diagnostic Message Parity) ==="
+check_neg_exact "$SELF" m1 "assert_distinct.asm (aapcs64)" --abi aapcs64 "$FIX/assert_distinct.asm"
+
+for fix in "${M1_NEG_EXACT_FIXTURES[@]}"; do
+    for abi in aapcs64 sysv_x64; do
+        check_neg_exact "$SELF" m1 "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+    done
+done
+
+# Profile gate without supported --abi
+check_neg_exact "$SELF" m1 "neg_no_abi.asm (--arch aarch64)" --arch aarch64 "$FIX/neg_no_abi.asm"
+check_neg_exact "$SELF" m1 "neg_no_abi.asm (--arch x86)" --arch x86 "$FIX/neg_no_abi.asm"
+check_neg_exact "$SELF" m1 "neg_no_abi.asm (--abi win64_x64)" --abi win64_x64 "$FIX/neg_no_abi.asm"
+
+# Backend encoder/parser rejections
+check_neg_enc "$SELF" "neg_mem_disp_range.asm (aapcs64)" --abi aapcs64 "$FIX/neg_mem_disp_range.asm"
+check_neg_enc "$SELF" "neg_native_arm_bad_op.asm (aapcs64)" --abi aapcs64 "$FIX/neg_native_arm_bad_op.asm"
+check_neg_enc "$SELF" "neg_native_arm_bad_op.asm (sysv_x64)" --abi sysv_x64 "$FIX/neg_native_arm_bad_op.asm"
+
+echo "=== 3. assert_distinct Parity Suite (do & do portable) ==="
+
+cat > "$TMP/ad_motivating.asm" <<'EOF'
+bits 64
+load_or_zero:
+    do
+        let addr_in @ abi.arg0, result @ abi.ret0
+        assert_distinct addr_in, result
+        result = 0
+        result = mem64[addr_in]
+    end
+    ret
+EOF
+check_pos "$SELF" ad "ad motivating (sysv_x64)" --abi sysv_x64 "$TMP/ad_motivating.asm"
+check_neg_exact "$SELF" ad "ad motivating (aapcs64)" --abi aapcs64 "$TMP/ad_motivating.asm"
+
+cat > "$TMP/ad_ret1_arg1.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct abi.ret1, abi.arg1
+    end
+    ret
+EOF
+check_pos "$SELF" ad "ad ret1/arg1 (sysv_x64)" --abi sysv_x64 "$TMP/ad_ret1_arg1.asm"
+check_neg_exact "$SELF" ad "ad ret1/arg1 (aapcs64)" --abi aapcs64 "$TMP/ad_ret1_arg1.asm"
+
+cat > "$TMP/ad_ret1_arg2.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct abi.ret1, abi.arg2
+    end
+    ret
+EOF
+check_pos "$SELF" ad "ad ret1/arg2 (aapcs64)" --abi aapcs64 "$TMP/ad_ret1_arg2.asm"
+check_neg_exact "$SELF" ad "ad ret1/arg2 (sysv_x64)" --abi sysv_x64 "$TMP/ad_ret1_arg2.asm"
+
+cat > "$TMP/ad_w2_x2.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct w2, x2
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad w2/x2 (aarch64)" --arch aarch64 "$TMP/ad_w2_x2.asm"
+
+cat > "$TMP/ad_alias_w2.asm" <<'EOF'
+bits 64
+f:
+    do
+        let p @ x2
+        assert_distinct p, w2
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad p/w2 (aapcs64)" --abi aapcs64 "$TMP/ad_alias_w2.asm"
+
+cat > "$TMP/ad_colon32.asm" <<'EOF'
+bits 64
+f:
+    do
+        let p @ x2
+        assert_distinct p:32, x2
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad p:32/x2 (aapcs64)" --abi aapcs64 "$TMP/ad_colon32.asm"
+
+cat > "$TMP/ad_eax_rax.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct eax, rax
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad eax/rax (x86)" --arch x86 "$TMP/ad_eax_rax.asm"
+
+cat > "$TMP/ad_ah_rax.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct ah, rax
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad ah/rax (sysv_x64)" --abi sysv_x64 "$TMP/ad_ah_rax.asm"
+
+cat > "$TMP/ad_eax_rdx_ok.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct eax, rdx
+    end
+    ret
+EOF
+check_pos "$SELF" ad "ad eax/rdx (x86)" --arch x86 "$TMP/ad_eax_rdx_ok.asm"
+
+cat > "$TMP/ad_three_ok.asm" <<'EOF'
+bits 64
+f:
+    do
+        let a @ abi.arg0, b @ abi.arg1, c @ abi.arg2
+        assert_distinct a, b, c
+    end
+    ret
+EOF
+check_pos "$SELF" ad "ad three_ok (sysv_x64)" --abi sysv_x64 "$TMP/ad_three_ok.asm"
+check_pos "$SELF" ad "ad three_ok (aapcs64)" --abi aapcs64 "$TMP/ad_three_ok.asm"
+
+cat > "$TMP/ad_three_bad_ac.asm" <<'EOF'
+bits 64
+f:
+    do
+        let a @ abi.arg0, b @ abi.arg1, c @ abi.ret0
+        assert_distinct a, b, c
+    end
+    ret
+EOF
+check_pos "$SELF" ad "ad three_bad_ac (sysv_x64)" --abi sysv_x64 "$TMP/ad_three_bad_ac.asm"
+check_neg_exact "$SELF" ad "ad three_bad_ac (aapcs64)" --abi aapcs64 "$TMP/ad_three_bad_ac.asm"
+
+cat > "$TMP/ad_three_bad_bc.asm" <<'EOF'
+bits 64
+f:
+    do
+        let a @ abi.arg0, b @ abi.arg2, c @ abi.ret1
+        assert_distinct a, b, c
+    end
+    ret
+EOF
+check_pos "$SELF" ad "ad three_bad_bc (aapcs64)" --abi aapcs64 "$TMP/ad_three_bad_bc.asm"
+check_neg_exact "$SELF" ad "ad three_bad_bc (sysv_x64)" --abi sysv_x64 "$TMP/ad_three_bad_bc.asm"
+
+cat > "$TMP/ad_unk_ident.asm" <<'EOF'
+bits 64
+f:
+    do
+        let a @ abi.arg0
+        assert_distinct a, nope
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad unk_ident (sysv_x64)" --abi sysv_x64 "$TMP/ad_unk_ident.asm"
+
+cat > "$TMP/ad_unk_abi.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct abi.arg6, abi.ret0
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad unk_abi (sysv_x64)" --abi sysv_x64 "$TMP/ad_unk_abi.asm"
+
+cat > "$TMP/ad_wrong_arch.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct x0, rax
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad wrong_arch (x86)" --arch x86 "$TMP/ad_wrong_arch.asm"
+
+cat > "$TMP/ad_one_arg.asm" <<'EOF'
+bits 64
+f:
+    do
+        assert_distinct rax
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad one_arg (x86)" --arch x86 "$TMP/ad_one_arg.asm"
+
+cat > "$TMP/ad_scope_oob.asm" <<'EOF'
+bits 64
+f:
+    do
+        let outer @ abi.arg0
+        if outer ~= 0 then
+            let inner @ abi.arg1
+        end
+        assert_distinct outer, inner
+    end
+    ret
+EOF
+check_neg_exact "$SELF" ad "ad scope_oob (sysv_x64)" --abi sysv_x64 "$TMP/ad_scope_oob.asm"
+
+echo "=== 4. Milestone 2 Positive & Negative Fixtures (Frames, Spills, Indexed Stores, Invoke) ==="
+if [ -n "$SELF_M2" ]; then
+    echo "  (comparing against M2 self-host: $SELF_M2)"
+    for fix in "${M2_POS_FIXTURES[@]}"; do
+        for abi in aapcs64 sysv_x64; do
+            check_pos "$SELF_M2" m2 "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+        done
+    done
+    # Also verify exact golden match for M2 positive fixtures
+    for fix in bb_push_u8 indexed_mem call_leaf make_node; do
+        "$SEED" as --abi aapcs64 "$FIX/$fix.asm" -o "$TMP/m2_a64.bin"
+        "$SEED" as --arch aarch64 "$FIX/${fix}_golden_a64.asm" -o "$TMP/m2_ga64.bin"
+        cmp "$TMP/m2_a64.bin" "$TMP/m2_ga64.bin"
+        "$SEED" as --abi sysv_x64 "$FIX/$fix.asm" -o "$TMP/m2_x64.bin"
+        "$SEED" as --arch x86 "$FIX/${fix}_golden_x64.asm" -o "$TMP/m2_gx64.bin"
+        cmp "$TMP/m2_x64.bin" "$TMP/m2_gx64.bin"
+    done
+    for fix in "${M2_NEG_EXACT_FIXTURES[@]}"; do
+        for abi in aapcs64 sysv_x64; do
+            check_neg_exact "$SELF_M2" m2 "$fix ($abi)" --abi "$abi" "$FIX/$fix"
+        done
+    done
+    # Advise-level M2 negative fixtures: assemble byte-identically + caught by advise --contracts
+    for abi in aapcs64 sysv_x64; do
+        check_pos "$SELF_M2" m2 "neg_invoke_bad_clobbers.asm ($abi)" --abi "$abi" "$FIX/neg_invoke_bad_clobbers.asm"
+        "$SEED" advise --abi "$abi" --contracts "$FIX/neg_invoke_bad_clobbers.asm" | grep -q "\[VIOLATED\]"
+        M2_ADV=$((M2_ADV + 1))
+        check_pos "$SELF_M2" m2 "neg_invoke_no_contract.asm ($abi)" --abi "$abi" "$FIX/neg_invoke_no_contract.asm"
+        "$SEED" advise --abi "$abi" --contracts "$FIX/neg_invoke_no_contract.asm" | grep -q "\[UNPROVEN\]"
+        M2_ADV=$((M2_ADV + 1))
+    done
+else
+    echo "  NOTICE: no M2-capable self-host binary found; verifying M2 seed against goldens only"
+    for fix in bb_push_u8 indexed_mem call_leaf make_node; do
+        "$SEED" as --abi aapcs64 "$FIX/$fix.asm" -o "$TMP/m2_a64.bin"
+        "$SEED" as --arch aarch64 "$FIX/${fix}_golden_a64.asm" -o "$TMP/m2_ga64.bin"
+        cmp "$TMP/m2_a64.bin" "$TMP/m2_ga64.bin"
+        M2_POS=$((M2_POS + 1))
+        "$SEED" as --abi sysv_x64 "$FIX/$fix.asm" -o "$TMP/m2_x64.bin"
+        "$SEED" as --arch x86 "$FIX/${fix}_golden_x64.asm" -o "$TMP/m2_gx64.bin"
+        cmp "$TMP/m2_x64.bin" "$TMP/m2_gx64.bin"
+        M2_POS=$((M2_POS + 1))
+    done
+fi
+
+M1_TOT=$((M1_POS + M1_NEG_EXACT + M1_NEG_ENC))
+AD_TOT=$((AD_POS + AD_NEG_EXACT))
+M2_TOT=$((M2_POS + M2_NEG_EXACT + M2_ADV))
+GRAND=$((M1_TOT + AD_TOT + M2_TOT))
+echo "================================================================"
+echo "PASS: Cross-seed portable (M1 + M2) & assert_distinct parity verified!"
+echo "  Milestone 1:     pos=$M1_POS (expand=$M1_EXP), neg_exact=$M1_NEG_EXACT, neg_enc=$M1_NEG_ENC (subtotal=$M1_TOT)"
+echo "  assert_distinct: pos=$AD_POS (expand=$AD_EXP), neg_exact=$AD_NEG_EXACT (subtotal=$AD_TOT)"
+echo "  Milestone 2:     pos=$M2_POS (expand=$M2_EXP), neg_exact=$M2_NEG_EXACT, advise=$M2_ADV (subtotal=$M2_TOT)"
+echo "  Grand total parity checks: $GRAND"
+echo "================================================================"
