@@ -1900,6 +1900,28 @@ resolve_mem:
     str x8, [x7, XR_EM_OFF]
     b .is_rip_raw
 .disp_done:
+    // Reject RIP as index register
+    cmp x25, XR_RIP
+    b.eq .fail
+    // Handle explicit [rip + disp] in 64-bit mode
+    cmp x24, XR_RIP
+    b.ne .chk_xam_rel
+    cmp x21, 64
+    b.ne .fail
+    cbnz x25, .fail
+    tst x27, kyogre.EVF_ADDR
+    b.ne .is_rip
+    // Constant RIP-relative displacement: mod=0, rm=5, disp32 (no subtraction of next_ip)
+    movz x5, 0x0500
+    movk x5, 0x4000, lsl 16     // mod=0, rm=5, dbytes=4
+    str x5, [x22, EM_PACK]
+    and x26, x26, 0xffffffff
+    str x26, [x22, EM_DISPU32]
+    mov x5, 1
+    str x5, [x22, EM_VALID]
+    mov x0, 1
+    b .ret
+.chk_xam_rel:
     // Check explicit [rel ...]
     ldr x4, [x20, XO_RNUM]      // addr_mode
     cmp x4, XAM_REL
@@ -2232,6 +2254,43 @@ resolve_mem:
 .m_rsp_idx: byte "ESP/RSP cannot be used as a scaled index register", 0
 
 align 4
+// Helper: imm_fits_sz(x0=lo, x1=hi, x2=flags, x3=nbytes, x4=mode) -> x0 (1=fits, 0=overflow)
+// mode: 0 = signed or unsigned, 1 = unsigned only, 2 = signed only
+imm_fits_sz:
+    tst x2, kyogre.EVF_UNRES
+    b.ne .ifs_ok
+    cmp x3, 8
+    b.eq .ifs_ok
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    lsl x21, x3, 3
+    mov x22, x4
+    cmp x22, 1
+    b.eq .ifs_u
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl sys.i128_fits_signed
+    cbnz x0, .ifs_ret
+    cmp x22, 2
+    b.eq .ifs_ret
+.ifs_u:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl sys.i128_fits_unsigned
+.ifs_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+.ifs_ok:
+    mov x0, 1
+    ret
+
 // ---- Main x86 Statement Encoder ----
 // encode_stmt(x0=Stmt*, x1=emit_mode[0|1]) -> x0=size, x1=ok(1/0), x2=needs_widen(1/0)
 encode_stmt:
@@ -2267,8 +2326,9 @@ encode_stmt:
     add x24, x23, XO_SIZE        // o1
     add x25, x24, XO_SIZE        // o2
 
-    // Init best = invalid
+    // Init best = invalid, lock_ok = 0
     str xzr, [sp, 0]
+    str xzr, [sp, 280]
 
     // Helper: init_es initializes [sp, 48] with base fields
     // ==== 1. Zero-operand fixed instructions ====
@@ -2277,7 +2337,7 @@ encode_stmt:
     mov x0, x20
     adr x1, .k_into
     bl sys.streq
-    cbz x0, .z_chk_tbl
+    cbz x0, .z_chk_swapgs
     cmp x21, 64
     b.eq .unsup
     bl .init_es
@@ -2286,6 +2346,67 @@ encode_stmt:
     mov x4, 0xce
     str x4, [sp, 48 + ES_OP0]
     b .build_and_finish
+.z_chk_swapgs:
+    // swapgs (0F 01 F8), pushfq (9C), popfq (9D) are valid only in 64-bit mode
+    mov x0, x20
+    adr x1, .k_swapgs
+    bl sys.streq
+    cbnz x0, .z_need64
+    mov x0, x20
+    adr x1, .k_pushfq
+    bl sys.streq
+    cbnz x0, .z_need64
+    mov x0, x20
+    adr x1, .k_popfq
+    bl sys.streq
+    cbz x0, .z_chk_no64
+.z_need64:
+    cmp x21, 64
+    b.ne .unsup
+    b .z_chk_tbl
+.z_chk_no64:
+    // F3-prefixed zero-operand instructions (endbr64/32, wbnoinvd, setssbsy, saveprevssp, mcommit, UINTR)
+    adr x26, .z_f3_tbl
+.z_f3_l:
+    ldr x1, [x26]
+    cbz x1, .z_chk_no64_tbl
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .z_f3_hit
+    add x26, x26, 24
+    b .z_f3_l
+.z_f3_hit:
+    // [x26+8] = op0|(op1<<8)|(op2<<16)|(oplen<<24), [x26+16] = flags (bit0 = 64-bit only)
+    ldr x5, [x26, 16]
+    tbz x5, 0, .z_f3_ok
+    cmp x21, 64
+    b.ne .unsup
+.z_f3_ok:
+    bl .init_es
+    ldr x4, [sp, 48 + ES_PFX]
+    mov x5, 0xf3
+    orr x4, x4, x5, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+    ldr x4, [x26, 8]
+    lsr x5, x4, 24
+    and x5, x5, 7
+    str x5, [sp, 48 + ES_OPLEN]
+    str x4, [sp, 48 + ES_OP0]
+    b .build_and_finish
+.z_chk_no64_tbl:
+    // Legacy 16/32-bit-only zero-op instructions (invalid in 64-bit mode)
+    adr x26, .z_no64_tbl
+.z_n64_l:
+    ldr x1, [x26]
+    cbz x1, .z_chk_tbl
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .z_forbid64
+    add x26, x26, 8
+    b .z_n64_l
+.z_forbid64:
+    cmp x21, 64
+    b.eq .unsup
 .z_chk_tbl:
     adr x26, .z_tbl
 .zloop:
@@ -2335,6 +2456,10 @@ encode_stmt:
     bl expr.eval
     cbz x3, .fail
     mov x26, x0
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
     bl .init_es
     mov x4, 1
     str x4, [sp, 48 + ES_OPLEN]
@@ -2369,6 +2494,10 @@ encode_stmt:
     bl expr.eval
     cbz x3, .fail
     mov x27, x0
+    mov x3, 2
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
     bl .init_es
     mov x4, 1
     str x4, [sp, 48 + ES_OPLEN]
@@ -2454,13 +2583,13 @@ encode_stmt:
     cbz x0, .fail
     bl .init_es
     cbz x27, .jc_im_op
-    // Far indirect memory operand size
+    // Far indirect memory operand size: dword=m16:16 (osize 2), fword=m16:32 (osize 4), tword=m16:64 (osize 8)
     ldr x6, [x23, XO_SZHINT]
     mov x1, 0
     cmp x6, 2
     b.eq .jfi_2
     cmp x6, 4
-    b.eq .jfi_4
+    b.eq .jfi_2
     cmp x6, 6
     b.eq .jfi_4
     cmp x6, 8
@@ -2670,7 +2799,7 @@ encode_stmt:
     add x0, x20, 1
     bl parse_cc
     cmp x0, 0
-    b.lt .not_1op_ctrl
+    b.lt .chk_loop
     mov x26, x0                 // cc (0..15)
     ldr x0, [x23, XO_BASE_CLS]
     bl expr.eval
@@ -2774,10 +2903,99 @@ encode_stmt:
     b .build_and_finish
 
 .chk_loop:
+    // loop(E2), loope/loopz(E1), loopne/loopnz(E0), jcxz/jecxz/jrcxz(E3 + optional 67)
+    mov x26, 0                  // opcode
+    mov x27, 0                  // need_67
     mov x0, x20
     adr x1, .k_loop
     bl sys.streq
+    cbnz x0, .lp_e2
+    mov x0, x20
+    adr x1, .k_loope
+    bl sys.streq
+    cbnz x0, .lp_e1
+    mov x0, x20
+    adr x1, .k_loopz
+    bl sys.streq
+    cbnz x0, .lp_e1
+    mov x0, x20
+    adr x1, .k_loopne
+    bl sys.streq
+    cbnz x0, .lp_e0
+    mov x0, x20
+    adr x1, .k_loopnz
+    bl sys.streq
+    cbnz x0, .lp_e0
+    mov x0, x20
+    adr x1, .k_jcxz
+    bl sys.streq
+    cbnz x0, .lp_jcxz
+    mov x0, x20
+    adr x1, .k_jecxz
+    bl sys.streq
+    cbnz x0, .lp_jecxz
+    mov x0, x20
+    adr x1, .k_jrcxz
+    bl sys.streq
+    cbnz x0, .lp_jrcxz
+    // xbegin rel16/rel32 (C7 F8 rel16/32)
+    mov x0, x20
+    adr x1, .k_xbegin
+    bl sys.streq
     cbz x0, .not_1op_ctrl
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x0, [x23, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    mov x27, x0
+    mov x11, 4
+    mov x12, 2
+    cmp x21, 16
+    csel x11, x12, x11, eq
+    mov x10, 0
+    tst x2, kyogre.EVF_UNRES
+    b.ne .xb_em
+    ldr x12, [sp, 264]
+    add x12, x12, 2
+    add x12, x12, x11
+    sub x10, x27, x12
+.xb_em:
+    bl .init_es
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0xf8c7
+    str x4, [sp, 48 + ES_OP0]
+    str x11, [sp, 48 + ES_IBYTES]
+    str x10, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+.lp_jrcxz:
+    cmp x21, 64
+    b.ne .unsup
+    mov x26, 0xe3
+    b .lp_go
+.lp_jcxz:
+    cmp x21, 64
+    b.eq .unsup
+    mov x26, 0xe3
+    cmp x21, 32
+    cset x27, eq
+    b .lp_go
+.lp_jecxz:
+    mov x26, 0xe3
+    cmp x21, 32
+    cset x27, ne
+    b .lp_go
+.lp_e2: mov x26, 0xe2
+    b .lp_go
+.lp_e1: mov x26, 0xe1
+    b .lp_go
+.lp_e0: mov x26, 0xe0
+.lp_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
     ldr x0, [x23, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
@@ -2786,6 +3004,7 @@ encode_stmt:
     b.ne .lp_em
     ldr x11, [sp, 264]
     add x11, x11, 2
+    add x11, x11, x27           // +1 if 0x67 prefix
     sub x10, x0, x11
     cmn x10, 128
     b.lt .err_br_rng
@@ -2793,10 +3012,14 @@ encode_stmt:
     b.gt .err_br_rng
 .lp_em:
     bl .init_es
+    cbz x27, .lp_no67
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, 0x10            // ES_PFX bit4 = has_67
+    str x4, [sp, 48 + ES_PFX]
+.lp_no67:
     mov x4, 1
     str x4, [sp, 48 + ES_OPLEN]
-    mov x4, 0xe2
-    str x4, [sp, 48 + ES_OP0]
+    str x26, [sp, 48 + ES_OP0]
     mov x4, 1
     str x4, [sp, 48 + ES_IBYTES]
     str x10, [sp, 48 + ES_IVAL]
@@ -2810,9 +3033,127 @@ encode_stmt:
     b .fail
 
 .not_1op_ctrl:
-    // ==== 3. MOV (2 ops) ====
+    // ==== 3. MOV / MOVABS (2 ops) ====
     cmp x22, 2
     b.ne .not_mov
+    mov x0, x20
+    adr x1, .k_movabs
+    bl sys.streq
+    cbz x0, .chk_mov_mnem
+    // movabs r64, imm64  OR  movabs al/ax/eax/rax, [moffs64]  OR  movabs [moffs64], al/ax/eax/rax
+    cmp x21, 64
+    b.ne .unsup
+    ldr x4, [x23, XO_KIND]
+    ldr x5, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .mabs_st
+    cmp x5, XOP_MEM
+    b.eq .mabs_ld
+    cmp x5, XOP_IMM
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    cmp x0, XR_GP64
+    b.ne .unsup
+    ldr x0, [x24, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    mov x27, x0
+    bl .init_es
+    add x0, sp, 48
+    mov x1, 8
+    mov x2, 0
+    bl es_apply_osize
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    ldr x7, [x23, XO_RNUM]
+    and x8, x7, 7
+    add x6, x8, 0xb8
+    str x6, [sp, 48 + ES_OP0]
+    cmp x7, 8
+    b.lt .mabs_nb
+    ldr x8, [sp, 48 + ES_REX]
+    orr x8, x8, 1
+    str x8, [sp, 48 + ES_REX]
+.mabs_nb:
+    mov x6, 8
+    str x6, [sp, 48 + ES_IBYTES]
+    str x27, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+.mabs_ld:
+    mov x26, 0xa0               // load: A0/A1
+    mov x27, x23                // rop
+    mov x9, x24                 // mop
+    b .mabs_moffs
+.mabs_st:
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    cmp x5, XOP_REG
+    b.ne .unsup
+    mov x26, 0xa2               // store: A2/A3
+    mov x27, x24                // rop
+    mov x9, x23                 // mop
+.mabs_moffs:
+    // Must be AL/AX/EAX/RAX and memory must have no base/index
+    ldr x4, [x27, XO_RNUM]
+    cbnz x4, .unsup
+    ldr x4, [x27, XO_RCLS]
+    cmp x4, XR_GP8H
+    b.eq .unsup
+    mov x0, x4
+    bl is_gp
+    cbz x0, .unsup
+    ldr x4, [x9, XO_BASE_CLS]
+    cbnz x4, .unsup
+    ldr x4, [x9, XO_IDX_CLS]
+    cbnz x4, .unsup
+    ldr x0, [x9, XO_DISP]
+    cbz x0, .unsup
+    str x9, [sp, -16]!
+    bl expr.eval
+    ldr x9, [sp], 16
+    cbz x3, .fail
+    mov x10, x0                 // moffs value
+    ldr x0, [x27, XO_RCLS]
+    bl reg_size
+    mov x11, x0                 // op size 1/2/4/8
+    stp x9, x10, [sp, -32]!
+    str x11, [sp, 16]
+    bl .init_es_off32
+    add x0, sp, 80
+    ldr x1, [sp, 16]
+    mov x2, 0
+    bl es_apply_osize
+    ldp x9, x10, [sp, 0]
+    ldr x11, [sp, 16]
+    add sp, sp, 32
+    // Segment override if present
+    ldr x4, [x9, XO_RCLS]
+    cmp x4, 0
+    b.lt .mabs_nseg
+    add x4, x4, 1
+    ldr x5, [sp, 48 + ES_PFX]
+    orr x5, x5, x4, lsl 16
+    str x5, [sp, 48 + ES_PFX]
+.mabs_nseg:
+    // Address size: 8 by default, 4 if a32 prefix
+    mov x4, 8
+    ldr x5, [x19, XI_ASZ]
+    cmp x5, 32
+    b.ne .mabs_a8
+    mov x4, 4
+    ldr x5, [sp, 48 + ES_PFX]
+    orr x5, x5, 0x10
+    str x5, [sp, 48 + ES_PFX]
+.mabs_a8:
+    mov x5, 1
+    str x5, [sp, 48 + ES_OPLEN]
+    cmp x11, 1
+    cinc x26, x26, ne           // A0/A2 for 8-bit, A1/A3 for 16/32/64-bit
+    str x26, [sp, 48 + ES_OP0]
+    str x4, [sp, 48 + ES_IBYTES]
+    str x10, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+.chk_mov_mnem:
     mov x0, x20
     adr x1, .k_mov
     bl sys.streq
@@ -2821,12 +3162,15 @@ encode_stmt:
     ldr x4, [x23, XO_KIND]
     ldr x5, [x24, XO_KIND]
 
-    // mov sreg, r16/32/64 or m16
+    // mov sreg, r16/32/64 or m16 (CS cannot be destination)
     cmp x4, XOP_REG
     b.ne .mov_ns0
     ldr x6, [x23, XO_RCLS]
     cmp x6, XR_SEG
     b.ne .mov_ns0
+    ldr x6, [x23, XO_RNUM]
+    cmp x6, 1
+    b.eq .unsup                 // mov cs, r/m is invalid
     cmp x5, XOP_REG
     b.eq .mov_sr_r
     cmp x5, XOP_MEM
@@ -3098,6 +3442,19 @@ encode_stmt:
     str x8, [x7, XR_IREL_OFF]
     b .build_and_finish
 .mri_no_rel:
+    // Validate immediate width for 8/16/32-bit destinations
+    cmp x26, 8
+    b.eq .mri_range_ok
+    stp x9, x10, [sp, -16]!
+    mov x0, x27
+    mov x1, x9
+    mov x2, x10
+    mov x3, x26
+    mov x4, 0
+    bl imm_fits_sz
+    ldp x9, x10, [sp], 16
+    cbz x0, .unsup
+.mri_range_ok:
     // Candidate 1: B0+rb / B8+rd imm (full width)
     stp x9, x10, [sp, -16]!
     add x0, sp, 64
@@ -3197,6 +3554,65 @@ encode_stmt:
     ldr x0, [x27, XO_RCLS]
     bl reg_size
     mov x10, x0
+    // In 16/32-bit mode, consider shorter moffs A0..A3 when acc (AL/AX/EAX) and abs-only mem
+    cmp x21, 64
+    b.eq .mrm_modrm
+    ldr x4, [sp, 176 + EM_ABS_ONLY]
+    cbz x4, .mrm_modrm
+    ldr x4, [x27, XO_RNUM]
+    cbnz x4, .mrm_modrm
+    ldr x4, [x27, XO_RCLS]
+    cmp x4, XR_GP8H
+    b.eq .mrm_modrm
+    str x10, [sp, -16]!
+    add x0, sp, 64
+    bl .init_es_at
+    add x0, sp, 64
+    ldr x1, [sp, 0]
+    mov x2, 0
+    bl es_apply_osize
+    ldr x10, [sp], 16
+    // Apply segment override & 0x67 from resolved EncMem
+    ldr x4, [sp, 176 + EM_SEG]
+    cmp x4, 0
+    b.lt .mrm_mf_ns
+    add x4, x4, 1
+    ldr x5, [sp, 48 + ES_PFX]
+    orr x5, x5, x4, lsl 16
+    str x5, [sp, 48 + ES_PFX]
+.mrm_mf_ns:
+    ldr x4, [sp, 176 + EM_ASZ]
+    cmp x4, x21
+    b.eq .mrm_mf_na
+    ldr x5, [sp, 48 + ES_PFX]
+    orr x5, x5, 0x10
+    str x5, [sp, 48 + ES_PFX]
+.mrm_mf_na:
+    mov x5, 1
+    str x5, [sp, 48 + ES_OPLEN]
+    mov x6, 0xa2                // store: A2/A3
+    mov x7, 0xa0                // load: A0/A1
+    cbnz x26, .mrm_mf_ld
+    b .mrm_mf_op
+.mrm_mf_ld:
+    mov x6, x7
+.mrm_mf_op:
+    cmp x10, 1
+    cinc x6, x6, ne
+    str x6, [sp, 48 + ES_OP0]
+    lsr x4, x4, 3               // 2 or 4 bytes
+    str x4, [sp, 48 + ES_IBYTES]
+    ldr x5, [sp, 176 + EM_RAW_LO]
+    str x5, [sp, 48 + ES_IVAL]
+    str x10, [sp, -16]!
+    add x0, sp, 64
+    add x1, sp, 40
+    bl build_cand
+    add x0, sp, 16
+    add x1, sp, 40
+    bl cand_consider
+    ldr x10, [sp], 16
+.mrm_modrm:
     bl .init_es
     add x0, sp, 48
     mov x1, x10
@@ -3235,6 +3651,15 @@ encode_stmt:
     bl expr.eval
     cbz x3, .fail
     mov x27, x0
+    mov x3, x26
+    mov x4, 0
+    cmp x26, 8
+    b.ne .mmi_chk
+    mov x3, 4
+    mov x4, 2
+.mmi_chk:
+    bl imm_fits_sz
+    cbz x0, .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
@@ -3293,10 +3718,20 @@ encode_stmt:
     b.ne .alu_mr
     cmp x5, XOP_REG
     b.ne .alu_chk_ri
-    // reg, reg: try both (base+0/1) and (base+2/3)
+    // reg, reg: validate both are GP and same size, then try both (base+0/1) and (base+2/3)
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
     mov x26, x0
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -3393,6 +3828,11 @@ encode_stmt:
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    cmp x27, 7                  // cmp is NOT lockable
+    b.eq .alu_mr_nl
+    mov x4, 1
+    str x4, [sp, 280]           // lock_ok = 1
+.alu_mr_nl:
     ldr x0, [x24, XO_RCLS]
     bl reg_size
     mov x26, x0
@@ -3434,6 +3874,10 @@ encode_stmt:
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    cmp x27, 7                  // cmp is NOT lockable
+    b.eq .ai_eval
+    mov x4, 1
+    str x4, [sp, 280]           // lock_ok = 1
 .ai_eval:
     ldr x0, [x24, XO_BASE_CLS]
     bl expr.eval
@@ -3441,6 +3885,21 @@ encode_stmt:
     // Save imm.lo(x0), imm.hi(x1), flags(x2) on stack
     stp x0, x1, [sp, -32]!
     str x2, [sp, 16]
+    // Validate immediate width
+    mov x3, x26
+    mov x4, 0
+    cmp x26, 8
+    b.ne .ai_rng_chk
+    mov x3, 4
+    mov x4, 2
+.ai_rng_chk:
+    bl imm_fits_sz
+    cbnz x0, .ai_rng_ok
+    add sp, sp, 32
+    b .unsup
+.ai_rng_ok:
+    ldp x0, x1, [sp, 0]
+    ldr x2, [sp, 16]
     // Candidate A: 83 /alu ib if sz>=2 && !label_dep && !unres && fits_signed(8)
     cmp x26, 2
     b.lt .ai_acc
@@ -3488,6 +3947,12 @@ encode_stmt:
 
 .ai_acc:
     // Candidate B: short acc (base+4/5) if o0 is AL/AX/EAX/RAX
+    // For 16-bit AX with imm8, prefer 83 /alu ib (Candidate A) if already valid to match llvm-mc/gas
+    cmp x26, 2
+    b.ne .ai_acc_go
+    ldrb w4, [sp, 32 + XC_VALID]
+    cbnz w4, .ai_gen
+.ai_acc_go:
     ldr x4, [x23, XO_KIND]
     cmp x4, XOP_REG
     b.ne .ai_gen
@@ -3570,7 +4035,7 @@ encode_stmt:
     cmp x22, 2
     b.ne .chk_1op_ops
 
-    // test r/m, r  OR  test r/m, imm
+    // test r/m, r  OR  test r, m  OR  test r/m, imm
     mov x0, x20
     adr x1, .k_test
     bl sys.streq
@@ -3578,11 +4043,27 @@ encode_stmt:
     ldr x4, [x24, XO_KIND]
     cmp x4, XOP_IMM
     b.eq .tst_imm
+    cmp x4, XOP_MEM
+    b.eq .tst_rm_rev
     cmp x4, XOP_REG
     b.ne .unsup
     ldr x0, [x24, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x24, XO_RCLS]
     bl reg_size
     mov x26, x0
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .tst_mr_go
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+.tst_mr_go:
     bl .init_es
     add x0, sp, 48
     mov x1, x26
@@ -3608,12 +4089,51 @@ encode_stmt:
     bl es_apply_rm_reg
     b .build_and_finish
 .tst_m:
+    cmp x4, XOP_MEM
+    b.ne .unsup
     mov x0, x19
     mov x1, x23
     mov x2, x21
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.tst_rm_rev:
+    // test r, m (commutative alias for test m, r)
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    mov x26, x0
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    mov x6, 0x85
+    mov x7, 0x84
+    cmp x26, 1
+    csel x6, x7, x6, eq
+    str x6, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
     add x0, sp, 48
     add x1, sp, 176
     bl es_apply_rm_mem
@@ -3941,6 +4461,14 @@ encode_stmt:
     bl sys.streq
     cbnz x0, .sh1
     mov x0, x20
+    adr x1, .k_rcl
+    bl sys.streq
+    cbnz x0, .sh2
+    mov x0, x20
+    adr x1, .k_rcr
+    bl sys.streq
+    cbnz x0, .sh3
+    mov x0, x20
     adr x1, .k_shl
     bl sys.streq
     cbnz x0, .sh4
@@ -3961,6 +4489,10 @@ encode_stmt:
     b .sh_go
 .sh1: mov x27, 1
     b .sh_go
+.sh2: mov x27, 2
+    b .sh_go
+.sh3: mov x27, 3
+    b .sh_go
 .sh4: mov x27, 4
     b .sh_go
 .sh5: mov x27, 5
@@ -3968,8 +4500,13 @@ encode_stmt:
 .sh7: mov x27, 7
 .sh_go:
     ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .sh_mem
     cmp x4, XOP_REG
     b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
     cbz x0, .unsup
@@ -3987,6 +4524,31 @@ encode_stmt:
     ldr x1, [x23, XO_RCLS]
     ldr x2, [x23, XO_RNUM]
     bl es_apply_rm_reg
+    b .sh_cnt
+.sh_mem:
+    ldr x26, [x23, XO_SZHINT]
+    cbz x26, .err_ambig
+    cmp x26, 8
+    b.gt .unsup
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    lsl x6, x27, 16
+    str x6, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+.sh_cnt:
     ldr x4, [x24, XO_KIND]
     cmp x4, XOP_REG
     b.eq .sh_cl
@@ -3995,6 +4557,13 @@ encode_stmt:
     ldr x0, [x24, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
+    str x0, [sp, -16]!
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    ldr x4, [sp], 16
+    cbz x0, .unsup
+    mov x0, x4
     cmp x0, 1
     b.ne .sh_ib
     mov x6, 0xd1
@@ -4029,13 +4598,308 @@ encode_stmt:
     b .build_and_finish
 
 .chk_1op_ops:
-    // 3-op IMUL r, r/m, imm
+    // 3-op IMUL r, r/m, imm  AND  SHLD/SHRD r/m, r, imm8/cl
     cmp x22, 3
     b.ne .chk_1op_only
     mov x0, x20
+    adr x1, .k_shld
+    bl sys.streq
+    cbnz x0, .do_shld
+    mov x0, x20
+    adr x1, .k_shrd
+    bl sys.streq
+    cbnz x0, .do_shrd
+    mov x0, x20
     adr x1, .k_imul
     bl sys.streq
-    cbz x0, .try_simd
+    cbnz x0, .do_imul3
+    // BMI1/BMI2 3-op: andn, mulx, pdep, pext, bextr, bzhi, shlx, sarx, shrx, rorx
+    adr x26, .bmi3_tbl
+.bmi3_l:
+    ldr x1, [x26]
+    cbz x1, .try_simd
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .bmi3_hit
+    add x26, x26, 16
+    b .bmi3_l
+.bmi3_hit:
+    ldr x27, [x26, 8]
+    lsr x9, x27, 12
+    and x9, x9, 3               // pat: 0=(r,v,rm), 1=(r,rm,v), 2=(r,rm,imm8)
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 4
+    b.eq .bmi3_sz_ok
+    cmp x0, 8
+    b.ne .unsup
+    cmp x21, 64
+    b.ne .unsup
+.bmi3_sz_ok:
+    mov x26, x0
+    cmp x9, 2
+    b.eq .bmi3_rorx
+    cmp x9, 1
+    b.eq .bmi3_p1
+    mov x10, x24                // vvvv_op
+    mov x11, x25                // rm_op
+    b .bmi3_chk_vr
+.bmi3_p1:
+    mov x10, x25                // vvvv_op
+    mov x11, x24                // rm_op
+.bmi3_chk_vr:
+    ldr x4, [x10, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x10, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    ldr x4, [x11, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .bmi3_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x11, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    b .bmi3_emit
+.bmi3_m:
+    ldr x4, [x11, XO_SZHINT]
+    cbz x4, .bmi3_mres
+    cmp x4, x26
+    b.ne .unsup
+.bmi3_mres:
+    stp x10, x11, [sp, -16]!
+    mov x0, x19
+    mov x1, x11
+    mov x2, x21
+    add x3, sp, 192
+    bl resolve_mem
+    ldp x10, x11, [sp], 16
+    cbz x0, .fail
+.bmi3_emit:
+    stp x10, x11, [sp, -16]!
+    add x0, sp, 64
+    bl .init_es_at
+    ldp x10, x11, [sp], 16
+    mov x4, 0x100
+    lsr x5, x27, 10
+    and x5, x5, 3
+    orr x4, x4, x5, lsl 12      // map
+    lsr x5, x27, 8
+    and x5, x5, 3
+    orr x4, x4, x5, lsl 18      // pp
+    cmp x26, 8
+    b.ne .bmi3_nw
+    orr x4, x4, 1 << 21         // W=1
+.bmi3_nw:
+    ldr x5, [x10, XO_RNUM]
+    orr x4, x4, x5, lsl 24      // vvvv
+    str x4, [sp, 48 + ES_REX]
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    and x4, x27, 0xff
+    str x4, [sp, 48 + ES_OP0]
+    str x11, [sp, -16]!
+    add x0, sp, 64
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    ldr x11, [sp], 16
+    ldr x4, [x11, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .bmi3_rm_m
+    add x0, sp, 48
+    ldr x1, [x11, XO_RCLS]
+    ldr x2, [x11, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.bmi3_rm_m:
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.bmi3_rorx:
+    ldr x4, [x25, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .rorx_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    b .rorx_ev
+.rorx_m:
+    ldr x4, [x24, XO_SZHINT]
+    cbz x4, .rorx_mres
+    cmp x4, x26
+    b.ne .unsup
+.rorx_mres:
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+.rorx_ev:
+    ldr x0, [x25, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    str x0, [sp, -16]!
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    ldr x9, [sp], 16
+    cbz x0, .unsup
+    str x9, [sp, -16]!
+    add x0, sp, 64
+    bl .init_es_at
+    ldr x9, [sp], 16
+    movz x4, 0x3100
+    movk x4, 0x000c, lsl 16
+    cmp x26, 8
+    b.ne .rorx_nw
+    orr x4, x4, 1 << 21
+.rorx_nw:
+    str x4, [sp, 48 + ES_REX]
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0xf0
+    str x4, [sp, 48 + ES_OP0]
+    mov x4, 1
+    str x4, [sp, 48 + ES_IBYTES]
+    str x9, [sp, 48 + ES_IVAL]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .bmi3_rm_m
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.do_shld: mov x27, 0xa4
+    b .shd_go
+.do_shrd: mov x27, 0xac
+.shd_go:
+    // o0 = r/m16/32/64, o1 = r16/32/64, o2 = imm8 or cl
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    cmp x0, 8
+    b.gt .unsup
+    mov x26, x0                 // sz
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .shd_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    b .shd_c
+.shd_m:
+    ldr x0, [x23, XO_SZHINT]
+    cbz x0, .shd_mres
+    cmp x0, x26
+    b.ne .unsup
+.shd_mres:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+.shd_c:
+    ldr x4, [x25, XO_KIND]
+    cmp x4, XOP_REG
+    b.eq .shd_cl
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x0, [x25, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    str x0, [sp, -16]!
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    ldr x9, [sp], 16
+    cbz x0, .unsup
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x6, 2
+    str x6, [sp, 48 + ES_OPLEN]
+    lsl x6, x27, 8
+    orr x6, x6, 0x0f
+    str x6, [sp, 48 + ES_OP0]
+    mov x6, 1
+    str x6, [sp, 48 + ES_IBYTES]
+    str x9, [sp, 48 + ES_IVAL]
+    b .shd_rm
+.shd_cl:
+    ldr x0, [x25, XO_RCLS]
+    bl reg_size
+    cmp x0, 1
+    b.ne .unsup
+    ldr x0, [x25, XO_RNUM]
+    cmp x0, 1
+    b.ne .unsup
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x6, 2
+    str x6, [sp, 48 + ES_OPLEN]
+    add x6, x27, 1
+    lsl x6, x6, 8
+    orr x6, x6, 0x0f
+    str x6, [sp, 48 + ES_OP0]
+.shd_rm:
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_reg_fld
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .shd_rm_m
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.shd_rm_m:
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.do_imul3:
     ldr x4, [x23, XO_KIND]
     cmp x4, XOP_REG
     b.ne .unsup
@@ -4164,6 +5028,8 @@ encode_stmt:
     b.lt .chk_g3
     mov x27, x0
     ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .setcc_mem
     cmp x4, XOP_REG
     b.ne .unsup
     ldr x0, [x23, XO_RCLS]
@@ -4181,6 +5047,29 @@ encode_stmt:
     ldr x1, [x23, XO_RCLS]
     ldr x2, [x23, XO_RNUM]
     bl es_apply_rm_reg
+    b .build_and_finish
+.setcc_mem:
+    ldr x5, [x23, XO_SZHINT]
+    cbz x5, .setcc_mres
+    cmp x5, 1
+    b.ne .unsup
+.setcc_mres:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    mov x6, 2
+    str x6, [sp, 48 + ES_OPLEN]
+    add x6, x27, 0x90
+    lsl x6, x6, 8
+    orr x6, x6, 0x0f
+    str x6, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
     b .build_and_finish
 
 .chk_g3:
@@ -4231,8 +5120,13 @@ encode_stmt:
 .g3_7: mov x27, 7
 .g3_go:
     ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .g3_mem
     cmp x4, XOP_REG
     b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
     cbz x0, .unsup
@@ -4256,17 +5150,76 @@ encode_stmt:
     ldr x2, [x23, XO_RNUM]
     bl es_apply_rm_reg
     b .build_and_finish
+.g3_mem:
+    ldr x26, [x23, XO_SZHINT]
+    cbz x26, .err_ambig
+    cmp x26, 8
+    b.gt .unsup
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    // not(/2) and neg(/3) on memory are lockable
+    cmp x27, 2
+    b.eq .g3_mlock
+    cmp x27, 3
+    b.ne .g3_mnl
+.g3_mlock:
+    mov x4, 1
+    str x4, [sp, 280]
+.g3_mnl:
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    mov x6, 0xf7
+    mov x7, 0xf6
+    cmp x26, 1
+    csel x6, x7, x6, eq
+    str x6, [sp, 48 + ES_OP0]
+    lsl x6, x27, 16
+    str x6, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
 
 .do_push: mov x26, 0x50
     b .pp_go
 .do_pop:  mov x26, 0x58
 .pp_go:
     ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .pp_mem
+    cmp x4, XOP_IMM
+    b.eq .pp_imm
     cmp x4, XOP_REG
     b.ne .unsup
+    ldr x5, [x23, XO_RCLS]
+    cmp x5, XR_SEG
+    b.eq .pp_seg
+    mov x0, x5
+    bl is_gp
+    cbz x0, .unsup
     ldr x0, [x23, XO_RCLS]
     bl reg_size
     mov x27, x0
+    cmp x27, 2
+    b.lt .unsup                 // 8-bit push/pop illegal
+    cmp x21, 64
+    b.ne .pp_not64
+    cmp x27, 4
+    b.eq .unsup                 // 32-bit push/pop illegal in 64-bit mode
+    b .pp_reg_ok
+.pp_not64:
+    cmp x27, 8
+    b.eq .unsup                 // 64-bit push/pop illegal in 16/32-bit mode
+.pp_reg_ok:
     bl .init_es
     add x0, sp, 48
     mov x1, x27
@@ -4283,6 +5236,145 @@ encode_stmt:
     ldr x8, [sp, 48 + ES_REX]
     orr x8, x8, 1
     str x8, [sp, 48 + ES_REX]
+    b .build_and_finish
+.pp_seg:
+    // Segment register push/pop: es(0), cs(1), ss(2), ds(3), fs(4), gs(5)
+    ldr x7, [x23, XO_RNUM]
+    cmp x7, 4
+    b.ge .pp_fsgs
+    // es/cs/ss/ds: illegal in 64-bit mode
+    cmp x21, 64
+    b.eq .unsup
+    // pop cs is always illegal
+    cmp x26, 0x58
+    b.ne .pp_seg_p
+    cmp x7, 1
+    b.eq .unsup
+.pp_seg_p:
+    bl .init_es
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    // push: 06, 0E, 16, 1E = (rnum<<3) | 6; pop: +1
+    lsl x6, x7, 3
+    orr x6, x6, 6
+    cmp x26, 0x58
+    cinc x6, x6, eq
+    str x6, [sp, 48 + ES_OP0]
+    b .build_and_finish
+.pp_fsgs:
+    // fs(4): 0F A0 / 0F A1; gs(5): 0F A8 / 0F A9
+    bl .init_es
+    mov x6, 2
+    str x6, [sp, 48 + ES_OPLEN]
+    mov x6, 0xa0
+    cmp x7, 5
+    b.ne .pp_fg2
+    mov x6, 0xa8
+.pp_fg2:
+    cmp x26, 0x58
+    cinc x6, x6, eq
+    lsl x6, x6, 8
+    orr x6, x6, 0x0f
+    str x6, [sp, 48 + ES_OP0]
+    b .build_and_finish
+.pp_mem:
+    ldr x27, [x23, XO_SZHINT]
+    cbz x27, .err_ambig
+    cmp x27, 2
+    b.lt .unsup
+    cmp x21, 64
+    b.ne .ppm_not64
+    cmp x27, 4
+    b.eq .unsup
+    cmp x27, 8
+    b.gt .unsup
+    b .ppm_ok
+.ppm_not64:
+    cmp x27, 4
+    b.gt .unsup
+.ppm_ok:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x27
+    mov x2, 1
+    bl es_apply_osize
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    cmp x26, 0x58
+    b.eq .ppm_pop
+    mov x6, 0xff
+    str x6, [sp, 48 + ES_OP0]
+    mov x6, 6 << 16
+    str x6, [sp, 48 + ES_MODRM]
+    b .ppm_rm
+.ppm_pop:
+    mov x6, 0x8f
+    str x6, [sp, 48 + ES_OP0]
+    str xzr, [sp, 48 + ES_MODRM]
+.ppm_rm:
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.pp_imm:
+    // push imm8 (6A) or imm16/32 (68); pop imm is illegal
+    cmp x26, 0x58
+    b.eq .unsup
+    ldr x0, [x23, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    stp x0, x1, [sp, -32]!
+    str x2, [sp, 16]
+    // Check signed 8-bit first (6A ib) if not label-dep/unres
+    tst x2, kyogre.EVF_LABEL_DEP | kyogre.EVF_UNRES
+    b.ne .ppi_wide
+    mov x2, 8
+    bl sys.i128_fits_signed
+    cbz x0, .ppi_wide
+    ldp x27, x9, [sp, 0]
+    add sp, sp, 32
+    bl .init_es
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    mov x6, 0x6a
+    str x6, [sp, 48 + ES_OP0]
+    mov x6, 1
+    str x6, [sp, 48 + ES_IBYTES]
+    str x27, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+.ppi_wide:
+    ldp x0, x1, [sp, 0]
+    ldr x2, [sp, 16]
+    mov x3, 4
+    mov x4, 0
+    cmp x21, 16
+    b.ne .ppi_chk64
+    mov x3, 2
+    b .ppi_chk
+.ppi_chk64:
+    cmp x21, 64
+    b.ne .ppi_chk
+    mov x4, 2                   // signed 32-bit in 64-bit mode
+.ppi_chk:
+    str x3, [sp, 24]
+    bl imm_fits_sz
+    ldr x26, [sp, 24]
+    ldp x27, x9, [sp, 0]
+    add sp, sp, 32
+    cbz x0, .unsup
+    bl .init_es
+    mov x6, 1
+    str x6, [sp, 48 + ES_OPLEN]
+    mov x6, 0x68
+    str x6, [sp, 48 + ES_OP0]
+    str x26, [sp, 48 + ES_IBYTES]
+    str x27, [sp, 48 + ES_IVAL]
     b .build_and_finish
 
 .do_inc: mov x26, 0
@@ -4347,6 +5439,8 @@ encode_stmt:
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    mov x4, 1
+    str x4, [sp, 280]           // lock_ok = 1 for inc/dec mem
     bl .init_es
     cmp x27, 1
     b.eq .idm_op
@@ -4402,12 +5496,1089 @@ encode_stmt:
     b .build_and_finish
 
 .chk_sys_priv:
-    // ==== 12. Privileged / System 1-op & 2-op instructions ====
+    // ==== 12. Privileged / System & Extended GP 1-op & 2-op instructions ====
     cmp x22, 1
     b.eq .sys_1op
     cmp x22, 2
     b.ne .unsup
 
+    // -- enter imm16, imm8 (C8 iw ib) --
+    mov x0, x20
+    adr x1, .k_enter
+    bl sys.streq
+    cbz x0, .chk_xchg
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x0, [x23, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    mov x26, x0
+    mov x3, 2
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
+    ldr x0, [x24, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    mov x27, x0
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
+    bl .init_es
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0xc8
+    str x4, [sp, 48 + ES_OP0]
+    mov x4, 2
+    str x4, [sp, 48 + ES_IBYTES]
+    str x26, [sp, 48 + ES_IVAL]
+    mov x4, 1
+    str x4, [sp, 48 + ES_I2BYTES]
+    str x27, [sp, 48 + ES_I2VAL]
+    b .build_and_finish
+
+.chk_xchg:
+    // -- xchg r/m, r  OR  xchg r, m --
+    mov x0, x20
+    adr x1, .k_xchg
+    bl sys.streq
+    cbz x0, .chk_cmpxchg
+    ldr x4, [x23, XO_KIND]
+    ldr x5, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .xchg_mr
+    cmp x5, XOP_MEM
+    b.eq .xchg_rm
+    cmp x5, XOP_REG
+    b.ne .unsup
+    // xchg r, r
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    mov x26, x0
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    // Short form 90+r if sz >= 2 and one operand is reg 0 (and not 64-bit xchg eax, eax)
+    cmp x26, 2
+    b.lt .xchg_rr_86
+    ldr x6, [x23, XO_RNUM]
+    ldr x7, [x24, XO_RNUM]
+    cbz x6, .xchg_acc0
+    cbnz x7, .xchg_rr_86
+    mov x7, x6                  // other reg in x7
+.xchg_acc0:
+    // Avoid encoding 64-bit `xchg eax, eax` as 0x90 (which is NOP, doesn't zero upper 32)
+    cmp x21, 64
+    b.ne .xchg_90
+    cmp x26, 4
+    b.ne .xchg_90
+    cbz x7, .xchg_rr_86
+.xchg_90:
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    and x8, x7, 7
+    add x8, x8, 0x90
+    str x8, [sp, 48 + ES_OP0]
+    cmp x7, 8
+    b.lt .build_and_finish
+    ldr x8, [sp, 48 + ES_REX]
+    orr x8, x8, 1
+    str x8, [sp, 48 + ES_REX]
+    b .build_and_finish
+.xchg_rr_86:
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0x87
+    mov x5, 0x86
+    cmp x26, 1
+    csel x4, x5, x4, eq
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.xchg_rm:
+    mov x27, x23                // rop
+    mov x9, x24                 // mop
+    b .xchg_m_go
+.xchg_mr:
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    cmp x5, XOP_REG
+    b.ne .unsup
+    mov x27, x24                // rop
+    mov x9, x23                 // mop
+.xchg_m_go:
+    ldr x0, [x27, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x27, XO_RCLS]
+    bl reg_size
+    mov x26, x0
+    mov x0, x19
+    mov x1, x9
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    mov x4, 1
+    str x4, [sp, 280]           // lock_ok = 1
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0x87
+    mov x5, 0x86
+    cmp x26, 1
+    csel x4, x5, x4, eq
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x27, XO_RCLS]
+    ldr x2, [x27, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_cmpxchg:
+    // -- cmpxchg r/m, r (0F B0/B1) and xadd r/m, r (0F C0/C1) --
+    mov x27, 0xb0
+    mov x0, x20
+    adr x1, .k_cmpxchg
+    bl sys.streq
+    cbnz x0, .cx_go
+    mov x27, 0xc0
+    mov x0, x20
+    adr x1, .k_xadd
+    bl sys.streq
+    cbz x0, .chk_movbe
+.cx_go:
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    mov x26, x0
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .cx_mem
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    cmp x26, 1
+    cinc x27, x27, ne
+    lsl x4, x27, 8
+    orr x4, x4, 0x0f
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.cx_mem:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    mov x4, 1
+    str x4, [sp, 280]           // lock_ok = 1
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    cmp x26, 1
+    cinc x27, x27, ne
+    lsl x4, x27, 8
+    orr x4, x4, 0x0f
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_movbe:
+    // -- movbe r, m (0F 38 F0) / movbe m, r (0F 38 F1) --
+    mov x0, x20
+    adr x1, .k_movbe
+    bl sys.streq
+    cbz x0, .chk_in_io
+    ldr x4, [x23, XO_KIND]
+    ldr x5, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .mbe_st
+    cmp x5, XOP_MEM
+    b.ne .unsup
+    mov x27, 0xf0
+    mov x9, x24                 // mop
+    mov x10, x23                // rop
+    b .mbe_go
+.mbe_st:
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    cmp x5, XOP_REG
+    b.ne .unsup
+    mov x27, 0xf1
+    mov x9, x23                 // mop
+    mov x10, x24                // rop
+.mbe_go:
+    ldr x0, [x10, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x10, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    mov x26, x0
+    stp x9, x10, [sp, -16]!
+    mov x0, x19
+    mov x1, x9
+    mov x2, x21
+    add x3, sp, 192
+    bl resolve_mem
+    ldp x9, x10, [sp], 16
+    cbz x0, .fail
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x380f
+    orr x4, x4, x27, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x10, XO_RCLS]
+    ldr x2, [x10, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_in_io:
+    // -- BMI1 2-op: blsr(1), blsmsk(2), blsi(3): VEX.NDD.LZ.0F38.W0/W1 F3 /1..3 --
+    adr x26, .bmi2_tbl
+.bmi2_l:
+    ldr x1, [x26]
+    cbz x1, .chk_adx
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .bmi2_hit
+    add x26, x26, 16
+    b .bmi2_l
+.bmi2_hit:
+    ldr x27, [x26, 8]           // /1, /2, /3
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 4
+    b.eq .bmi2_sz_ok
+    cmp x0, 8
+    b.ne .unsup
+    cmp x21, 64
+    b.ne .unsup
+.bmi2_sz_ok:
+    mov x26, x0
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .bmi2_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    b .bmi2_emit
+.bmi2_m:
+    ldr x4, [x24, XO_SZHINT]
+    cbz x4, .bmi2_mres
+    cmp x4, x26
+    b.ne .unsup
+.bmi2_mres:
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+.bmi2_emit:
+    bl .init_es
+    mov x4, 0x100 | (2 << 12)   // map=0F38(2), pp=0
+    cmp x26, 8
+    b.ne .bmi2_nw
+    orr x4, x4, 1 << 21         // W=1
+.bmi2_nw:
+    ldr x5, [x23, XO_RNUM]
+    orr x4, x4, x5, lsl 24      // vvvv = dst
+    str x4, [sp, 48 + ES_REX]
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0xf3
+    str x4, [sp, 48 + ES_OP0]
+    lsl x4, x27, 16
+    str x4, [sp, 48 + ES_MODRM]
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .bmi2_rm_m
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.bmi2_rm_m:
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_adx:
+    // -- adcx (66 0F 38 F6 /r) & adox (F3 0F 38 F6 /r): r32/64, r/m32/64 --
+    mov x27, 0x66
+    mov x0, x20
+    adr x1, .k_adcx
+    bl sys.streq
+    cbnz x0, .adx_go
+    mov x27, 0xf3
+    mov x0, x20
+    adr x1, .k_adox
+    bl sys.streq
+    cbz x0, .chk_invpcid
+.adx_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 4
+    b.eq .adx_sz_ok
+    cmp x0, 8
+    b.ne .unsup
+    cmp x21, 64
+    b.ne .unsup
+.adx_sz_ok:
+    mov x26, x0
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .adx_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    b .adx_em
+.adx_m:
+    ldr x4, [x24, XO_SZHINT]
+    cbz x4, .adx_mres
+    cmp x4, x26
+    b.ne .unsup
+.adx_mres:
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+.adx_em:
+    bl .init_es
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, x27, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+    cmp x26, 8
+    b.ne .adx_nw
+    add x0, sp, 48
+    mov x1, 8
+    mov x2, 0
+    bl es_apply_osize
+.adx_nw:
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x380f
+    movk x4, 0x00f6, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .bmi2_rm_m
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+
+.chk_invpcid:
+    // -- invept(80), invvpid(81), invpcid(82): 66 0F 38 80..82 /r (r32/64, m128) --
+    mov x27, 0x80
+    mov x0, x20
+    adr x1, .k_invept
+    bl sys.streq
+    cbnz x0, .ip_go
+    mov x27, 0x81
+    mov x0, x20
+    adr x1, .k_invvpid
+    bl sys.streq
+    cbnz x0, .ip_go
+    mov x27, 0x82
+    mov x0, x20
+    adr x1, .k_invpcid
+    bl sys.streq
+    cbz x0, .chk_vmrw
+.ip_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x21, 64
+    b.eq .ip_64
+    cmp x0, 4
+    b.ne .unsup
+    b .ip_ok
+.ip_64:
+    cmp x0, 8
+    b.ne .unsup
+.ip_ok:
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    ldr x4, [sp, 48 + ES_PFX]
+    mov x5, 0x66
+    orr x4, x4, x5, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x380f
+    orr x4, x4, x27, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_vmrw:
+    // -- vmread r/m, r (0F 78 /r) & vmwrite r, r/m (0F 79 /r) --
+    mov x0, x20
+    adr x1, .k_vmread
+    bl sys.streq
+    cbnz x0, .do_vmread
+    mov x0, x20
+    adr x1, .k_vmwrite
+    bl sys.streq
+    cbz x0, .chk_dir_enq
+    // vmwrite r, r/m (0F 79 /r): o0=reg, o1=r/m
+    mov x27, 0x79
+    mov x9, x23                 // reg_op
+    mov x10, x24                // rm_op
+    b .vmrw_go
+.do_vmread:
+    // vmread r/m, r (0F 78 /r): o0=r/m, o1=reg
+    mov x27, 0x78
+    mov x9, x24                 // reg_op
+    mov x10, x23                // rm_op
+.vmrw_go:
+    ldr x4, [x9, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x9, XO_RCLS]
+    bl reg_size
+    mov x26, 4
+    mov x5, 8
+    cmp x21, 64
+    csel x26, x5, x26, eq
+    cmp x0, x26
+    b.ne .unsup
+    ldr x4, [x10, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .vmrw_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x10, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    stp x9, x10, [sp, -16]!
+    add x0, sp, 64
+    bl .init_es_at
+    ldp x9, x10, [sp], 16
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    lsl x4, x27, 8
+    orr x4, x4, 0x0f
+    str x4, [sp, 48 + ES_OP0]
+    stp x9, x10, [sp, -16]!
+    add x0, sp, 64
+    ldr x1, [x9, XO_RCLS]
+    ldr x2, [x9, XO_RNUM]
+    bl es_apply_reg_fld
+    ldp x9, x10, [sp], 16
+    add x0, sp, 48
+    ldr x1, [x10, XO_RCLS]
+    ldr x2, [x10, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.vmrw_m:
+    stp x9, x10, [sp, -16]!
+    mov x0, x19
+    mov x1, x10
+    mov x2, x21
+    add x3, sp, 192
+    bl resolve_mem
+    ldp x9, x10, [sp], 16
+    cbz x0, .fail
+    str x9, [sp, -16]!
+    add x0, sp, 64
+    bl .init_es_at
+    ldr x9, [sp], 16
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    lsl x4, x27, 8
+    orr x4, x4, 0x0f
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x9, XO_RCLS]
+    ldr x2, [x9, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_dir_enq:
+    // -- movdir64b(66), enqcmd(F2), enqcmds(F3): <pfx> 0F 38 F8 /r (r_addr, m512) --
+    mov x27, 0x66
+    mov x0, x20
+    adr x1, .k_movdir64b
+    bl sys.streq
+    cbnz x0, .de_go
+    mov x27, 0xf2
+    mov x0, x20
+    adr x1, .k_enqcmd
+    bl sys.streq
+    cbnz x0, .de_go
+    mov x27, 0xf3
+    mov x0, x20
+    adr x1, .k_enqcmds
+    bl sys.streq
+    cbz x0, .chk_wrss_diri
+.de_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    mov x26, x0                 // 2/4/8 addr size
+    cmp x21, 64
+    b.eq .de_64
+    cmp x26, 4
+    b.ne .unsup
+    b .de_ok
+.de_64:
+    cmp x26, 4
+    b.eq .de_ok
+    cmp x26, 8
+    b.ne .unsup
+.de_ok:
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, x27, lsl 8
+    // Add 0x67 if 32-bit reg in 64-bit mode
+    cmp x21, 64
+    b.ne .de_n67
+    cmp x26, 4
+    b.ne .de_n67
+    orr x4, x4, 0x10
+.de_n67:
+    str x4, [sp, 48 + ES_PFX]
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x380f
+    movk x4, 0x00f8, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_wrss_diri:
+    // -- movdiri (0F 38 F9), wrssd (0F 38 F6), wrssq (REX.W 0F 38 F6), wrussd (66 0F 38 F5), wrussq (66 REX.W 0F 38 F5) --
+    // All are m32/64, r32/64
+    adr x26, .wrss_tbl
+.wrss_l:
+    ldr x1, [x26]
+    cbz x1, .chk_invlpga2
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .wrss_hit
+    add x26, x26, 16
+    b .wrss_l
+.wrss_hit:
+    // [x26+8]: op(0..7) | pfx(8..15) | req_sz(16..19: 0=4/8, 4=4only, 8=8only)
+    ldr x27, [x26, 8]
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    mov x26, x0
+    lsr x5, x27, 16
+    and x5, x5, 15
+    cbz x5, .wrss_any48
+    cmp x26, x5
+    b.ne .unsup
+    b .wrss_szok
+.wrss_any48:
+    cmp x26, 4
+    b.eq .wrss_szok
+    cmp x26, 8
+    b.ne .unsup
+.wrss_szok:
+    cmp x26, 8
+    b.ne .wrss_mres
+    cmp x21, 64
+    b.ne .unsup
+.wrss_mres:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    lsr x5, x27, 8
+    and x5, x5, 0xff
+    cbz x5, .wrss_np
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, x5, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+.wrss_np:
+    cmp x26, 8
+    b.ne .wrss_nw
+    add x0, sp, 48
+    mov x1, 8
+    mov x2, 0
+    bl es_apply_osize
+.wrss_nw:
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x380f
+    and x5, x27, 0xff
+    orr x4, x4, x5, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_invlpga2:
+    // -- invlpga ax/eax/rax, ecx (0F 01 DF + optional 0x67) --
+    mov x0, x20
+    adr x1, .k_invlpga
+    bl sys.streq
+    cbz x0, .chk_ud01
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x5, [x23, XO_RNUM]
+    cbnz x5, .unsup
+    ldr x5, [x24, XO_RCLS]
+    cmp x5, XR_GP32
+    b.ne .unsup
+    ldr x5, [x24, XO_RNUM]
+    cmp x5, 1                   // ecx
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    lsl x26, x0, 3              // 16, 32, or 64
+    cmp x21, 64
+    b.ne .ilp_n64
+    cmp x26, 16
+    b.eq .unsup
+    b .ilp_em
+.ilp_n64:
+    cmp x26, 64
+    b.eq .unsup
+.ilp_em:
+    bl .init_es
+    cmp x26, x21
+    b.eq .ilp_n67
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, 0x10
+    str x4, [sp, 48 + ES_PFX]
+.ilp_n67:
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x010f
+    movk x4, 0x00df, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    b .build_and_finish
+
+.chk_ud01:
+    // -- ud0 r, r/m (0F FF /r) & ud1 r, r/m (0F B9 /r) --
+    mov x27, 0xff
+    mov x0, x20
+    adr x1, .k_ud0
+    bl sys.streq
+    cbnz x0, .ud01_go
+    mov x27, 0xb9
+    mov x0, x20
+    adr x1, .k_ud1
+    bl sys.streq
+    cbz x0, .chk_leg2
+.ud01_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    mov x26, x0
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .ud_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, x26
+    b.ne .unsup
+    b .ud_em
+.ud_m:
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+.ud_em:
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    lsl x4, x27, 8
+    orr x4, x4, 0x0f
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .bmi2_rm_m
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+
+.chk_leg2:
+    // -- bound r16/32, m (62 /r, 16/32-bit only) --
+    mov x0, x20
+    adr x1, .k_bound
+    bl sys.streq
+    cbz x0, .chk_arpl
+    cmp x21, 64
+    b.eq .unsup
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.eq .bnd_ok
+    cmp x0, 4
+    b.ne .unsup
+.bnd_ok:
+    mov x26, x0
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0x62
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_arpl:
+    // -- arpl r/m16, r16 (63 /r, 16/32-bit only) --
+    mov x0, x20
+    adr x1, .k_arpl
+    bl sys.streq
+    cbz x0, .chk_lseg
+    cmp x21, 64
+    b.eq .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x24, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.ne .unsup
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .arpl_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.ne .unsup
+    bl .init_es
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0x63
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.arpl_m:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    mov x4, 0x63
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x24, XO_RCLS]
+    ldr x2, [x24, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_lseg:
+    // -- lds(C5), les(C4) (16/32-bit only); lss(0F B2), lfs(0F B4), lgs(0F B5) (all modes) --
+    mov x27, 0
+    mov x0, x20
+    adr x1, .k_lds
+    bl sys.streq
+    cbnz x0, .lseg_c5
+    mov x0, x20
+    adr x1, .k_les
+    bl sys.streq
+    cbnz x0, .lseg_c4
+    mov x0, x20
+    adr x1, .k_lss
+    bl sys.streq
+    cbnz x0, .lseg_b2
+    mov x0, x20
+    adr x1, .k_lfs
+    bl sys.streq
+    cbnz x0, .lseg_b4
+    mov x0, x20
+    adr x1, .k_lgs
+    bl sys.streq
+    cbz x0, .chk_in_real
+    mov x27, 0x1b5              // bit8=2-byte 0F
+    b .lseg_go
+.lseg_b4: mov x27, 0x1b4
+    b .lseg_go
+.lseg_b2: mov x27, 0x1b2
+    b .lseg_go
+.lseg_c4:
+    cmp x21, 64
+    b.eq .unsup
+    mov x27, 0xc4
+    b .lseg_go
+.lseg_c5:
+    cmp x21, 64
+    b.eq .unsup
+    mov x27, 0xc5
+.lseg_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x4, [x24, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    mov x26, x0
+    mov x0, x19
+    mov x1, x24
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    tst x27, 0x100
+    b.ne .lseg_2b
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    str x27, [sp, 48 + ES_OP0]
+    b .lseg_rm
+.lseg_2b:
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    and x4, x27, 0xff
+    lsl x4, x4, 8
+    orr x4, x4, 0x0f
+    str x4, [sp, 48 + ES_OP0]
+.lseg_rm:
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_reg_fld
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+
+.chk_in_real:
     // -- in al/ax/eax, imm8|dx --
     mov x0, x20
     adr x1, .k_in
@@ -4798,6 +6969,10 @@ encode_stmt:
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    cbz x26, .bt_mr_nl          // bt is NOT lockable; bts/btr/btc are
+    mov x4, 1
+    str x4, [sp, 280]
+.bt_mr_nl:
     bl .init_es
     add x0, sp, 48
     mov x1, x27
@@ -4867,10 +7042,18 @@ encode_stmt:
     add x3, sp, 176
     bl resolve_mem
     cbz x0, .fail
+    cbz x26, .bt_mi_nl          // bt is NOT lockable; bts/btr/btc are
+    mov x4, 1
+    str x4, [sp, 280]
+.bt_mi_nl:
     ldr x0, [x24, XO_BASE_CLS]
     bl expr.eval
     cbz x3, .fail
     mov x25, x0
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
     bl .init_es
     add x0, sp, 48
     mov x1, x27
@@ -5434,6 +7617,602 @@ encode_stmt:
     b .build_and_finish
 
 .sys_1op:
+    // cmpxchg8b m64 (0F C7 /1), cmpxchg16b m128 (REX.W 0F C7 /1)
+    mov x0, x20
+    adr x1, .k_cmpxchg8b
+    bl sys.streq
+    cbnz x0, .do_cx8b
+    mov x0, x20
+    adr x1, .k_cmpxchg16b
+    bl sys.streq
+    cbnz x0, .do_cx16b
+    // rdrand r16/32/64 (0F C7 /6), rdseed r16/32/64 (0F C7 /7)
+    mov x0, x20
+    adr x1, .k_rdrand
+    bl sys.streq
+    cbnz x0, .do_rdrand
+    mov x0, x20
+    adr x1, .k_rdseed
+    bl sys.streq
+    cbnz x0, .do_rdseed
+    // multi-byte nop r/m16/32/64 (0F 1F /0)
+    mov x0, x20
+    adr x1, .k_nop
+    bl sys.streq
+    cbnz x0, .do_nop_rm
+    // aam imm8 (D4 ib) / aad imm8 (D5 ib) (16/32-bit only)
+    mov x0, x20
+    adr x1, .k_aam
+    bl sys.streq
+    cbnz x0, .do_aam1
+    mov x0, x20
+    adr x1, .k_aad
+    bl sys.streq
+    cbnz x0, .do_aad1
+    // smsw r/m16/32/64 (0F 01 /4) / lmsw r/m16 (0F 01 /6)
+    mov x0, x20
+    adr x1, .k_smsw
+    bl sys.streq
+    cbnz x0, .do_smsw
+    mov x0, x20
+    adr x1, .k_lmsw
+    bl sys.streq
+    cbnz x0, .do_lmsw
+    // clflush (0F AE /7), clflushopt (66 0F AE /7), clwb (66 0F AE /6)
+    mov x0, x20
+    adr x1, .k_clflush
+    bl sys.streq
+    cbnz x0, .do_clf
+    mov x0, x20
+    adr x1, .k_clflushopt
+    bl sys.streq
+    cbnz x0, .do_clfo
+    mov x0, x20
+    adr x1, .k_clwb
+    bl sys.streq
+    cbnz x0, .do_clwb
+    // rdpid r32/64 (F3 0F C7 /7)
+    mov x0, x20
+    adr x1, .k_rdpid
+    bl sys.streq
+    cbnz x0, .do_rdpid
+    // xabort imm8 (C6 F8 ib) / hreset imm8 (F3 0F 3A F0 C0 ib)
+    mov x0, x20
+    adr x1, .k_xabort
+    bl sys.streq
+    cbnz x0, .do_xabort
+    mov x0, x20
+    adr x1, .k_hreset
+    bl sys.streq
+    cbnz x0, .do_hreset
+    // 1-op mem table: vmptrld, vmptrst, vmclear, vmxon, rstorssp, clrssbsy
+    adr x26, .sys_1m_tbl
+.s1m_l:
+    ldr x1, [x26]
+    cbz x1, .s1r_chk
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .s1m_hit
+    add x26, x26, 16
+    b .s1m_l
+.s1m_hit:
+    // [x26+8]: op2(0..7) | reg_ext(8..10) | pfx(16..23)
+    ldr x27, [x26, 8]
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    lsr x5, x27, 16
+    and x5, x5, 0xff
+    cbz x5, .s1m_np
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, x5, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+.s1m_np:
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    and x5, x27, 0xff
+    lsl x5, x5, 8
+    orr x5, x5, 0x0f
+    str x5, [sp, 48 + ES_OP0]
+    lsr x5, x27, 8
+    and x5, x5, 7
+    lsl x5, x5, 16
+    str x5, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.s1r_chk:
+    // 1-op reg table: incsspd, incsspq, rdsspd, rdsspq, umonitor, umwait, tpause, senduipi
+    adr x26, .sys_1r_tbl
+.s1r_l:
+    ldr x1, [x26]
+    cbz x1, .s1svm_chk
+    mov x0, x20
+    bl sys.streq
+    cbnz x0, .s1r_hit
+    add x26, x26, 16
+    b .s1r_l
+.s1r_hit:
+    // [x26+8]: op2(0..7) | reg_ext(8..10) | pfx(16..23) | kind(24..27):
+    //   0=r32, 1=r64(64only+REX.W), 2=addr_reg(umonitor), 3=r64(64only,no REX.W: senduipi)
+    ldr x27, [x26, 8]
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    mov x26, x0
+    lsr x5, x27, 24
+    and x5, x5, 15
+    cbz x5, .s1r_k0
+    cmp x5, 1
+    b.eq .s1r_k1
+    cmp x5, 2
+    b.eq .s1r_k2
+    // kind 3: r64, 64-bit only, no REX.W (senduipi)
+    cmp x21, 64
+    b.ne .unsup
+    cmp x26, 8
+    b.ne .unsup
+    b .s1r_em
+.s1r_k0:
+    cmp x26, 4
+    b.ne .unsup
+    b .s1r_em
+.s1r_k1:
+    cmp x21, 64
+    b.ne .unsup
+    cmp x26, 8
+    b.ne .unsup
+    b .s1r_em
+.s1r_k2:
+    // umonitor: addr-size reg (r32 in 32-bit, r32/r64 in 64-bit, r16/r32 in 16-bit)
+    cmp x21, 64
+    b.eq .s1r_k2_64
+    cmp x26, 8
+    b.eq .unsup
+    cmp x26, 2
+    b.lt .unsup
+    b .s1r_em
+.s1r_k2_64:
+    cmp x26, 4
+    b.eq .s1r_em
+    cmp x26, 8
+    b.ne .unsup
+.s1r_em:
+    bl .init_es
+    ldr x4, [sp, 48 + ES_PFX]
+    lsr x5, x27, 16
+    and x5, x5, 0xff
+    orr x4, x4, x5, lsl 8
+    lsr x5, x27, 24
+    and x5, x5, 15
+    cmp x5, 2
+    b.ne .s1r_n67
+    lsl x6, x26, 3
+    cmp x6, x21
+    b.eq .s1r_n67
+    orr x4, x4, 0x10
+.s1r_n67:
+    str x4, [sp, 48 + ES_PFX]
+    cmp x5, 1
+    b.ne .s1r_nw
+    add x0, sp, 48
+    mov x1, 8
+    mov x2, 0
+    bl es_apply_osize
+.s1r_nw:
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    and x5, x27, 0xff
+    lsl x5, x5, 8
+    orr x5, x5, 0x0f
+    str x5, [sp, 48 + ES_OP0]
+    lsr x5, x27, 8
+    and x5, x5, 7
+    lsl x5, x5, 16
+    str x5, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.s1svm_chk:
+    // SVM 1-op reg forms: vmrun(D8)/vmload(DA)/vmsave(DB) ax/eax/rax, skinit(DE) eax
+    mov x27, 0xd8
+    mov x0, x20
+    adr x1, .k_vmrun
+    bl sys.streq
+    cbnz x0, .svm1_go
+    mov x27, 0xda
+    mov x0, x20
+    adr x1, .k_vmload
+    bl sys.streq
+    cbnz x0, .svm1_go
+    mov x27, 0xdb
+    mov x0, x20
+    adr x1, .k_vmsave
+    bl sys.streq
+    cbnz x0, .svm1_go
+    mov x27, 0xde
+    mov x0, x20
+    adr x1, .k_skinit
+    bl sys.streq
+    cbz x0, .sys_0f01_chk
+.svm1_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x5, [x23, XO_RNUM]
+    cbnz x5, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    lsl x26, x0, 3
+    cmp x27, 0xde
+    b.ne .svm1_asz
+    cmp x26, 32
+    b.ne .unsup
+    mov x26, x21                // skinit eax never emits 0x67
+    b .svm1_em
+.svm1_asz:
+    cmp x21, 64
+    b.ne .svm1_n64
+    cmp x26, 16
+    b.eq .unsup
+    b .svm1_em
+.svm1_n64:
+    cmp x26, 64
+    b.eq .unsup
+.svm1_em:
+    bl .init_es
+    cmp x26, x21
+    b.eq .svm1_n67
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, 0x10
+    str x4, [sp, 48 + ES_PFX]
+.svm1_n67:
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x010f
+    orr x4, x4, x27, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    b .build_and_finish
+.do_xabort:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x0, [x23, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    mov x27, x0
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
+    bl .init_es
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0xf8c6
+    str x4, [sp, 48 + ES_OP0]
+    mov x4, 1
+    str x4, [sp, 48 + ES_IBYTES]
+    str x27, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+.do_hreset:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x0, [x23, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    mov x27, x0
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
+    bl .init_es
+    ldr x4, [sp, 48 + ES_PFX]
+    mov x5, 0xf3
+    orr x4, x4, x5, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+    mov x4, 3
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x3a0f
+    movk x4, 0x00f0, lsl 16
+    str x4, [sp, 48 + ES_OP0]
+    mov x4, 1 | (3 << 8)
+    str x4, [sp, 48 + ES_MODRM]
+    mov x4, 1
+    str x4, [sp, 48 + ES_IBYTES]
+    str x27, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+    b .sys_0f01_chk
+.do_aam1: mov x26, 0xd4
+    b .aa_imm_go
+.do_aad1: mov x26, 0xd5
+.aa_imm_go:
+    cmp x21, 64
+    b.eq .unsup
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_IMM
+    b.ne .unsup
+    ldr x0, [x23, XO_BASE_CLS]
+    bl expr.eval
+    cbz x3, .fail
+    mov x27, x0
+    mov x3, 1
+    mov x4, 1
+    bl imm_fits_sz
+    cbz x0, .unsup
+    bl .init_es
+    mov x4, 1
+    str x4, [sp, 48 + ES_OPLEN]
+    str x26, [sp, 48 + ES_OP0]
+    mov x4, 1
+    str x4, [sp, 48 + ES_IBYTES]
+    str x27, [sp, 48 + ES_IVAL]
+    b .build_and_finish
+.do_smsw: mov x27, 4
+    b .msw_go
+.do_lmsw: mov x27, 6
+.msw_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .msw_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    cmp x27, 6
+    b.ne .msw_r_ok
+    cmp x0, 2
+    b.ne .unsup                 // lmsw only accepts r16
+.msw_r_ok:
+    mov x26, x0
+    bl .init_es
+    cmp x27, 6
+    b.eq .msw_r_noos
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+.msw_r_noos:
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x010f
+    str x4, [sp, 48 + ES_OP0]
+    lsl x4, x27, 16
+    str x4, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.msw_m:
+    ldr x4, [x23, XO_SZHINT]
+    cbz x4, .msw_mres
+    cmp x4, 2
+    b.ne .unsup
+.msw_mres:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x010f
+    str x4, [sp, 48 + ES_OP0]
+    lsl x4, x27, 16
+    str x4, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.do_clf:  mov x26, 0
+    mov x27, 7
+    b .clf_go
+.do_clfo: mov x26, 0x66
+    mov x27, 7
+    b .clf_go
+.do_clwb: mov x26, 0x66
+    mov x27, 6
+.clf_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    cbz x26, .clf_np
+    ldr x4, [sp, 48 + ES_PFX]
+    orr x4, x4, x26, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+.clf_np:
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0xae0f
+    str x4, [sp, 48 + ES_OP0]
+    lsl x4, x27, 16
+    str x4, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.do_rdpid:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x21, 64
+    b.eq .rdp_64
+    cmp x0, 4
+    b.ne .unsup
+    b .rdp_ok
+.rdp_64:
+    cmp x0, 8
+    b.ne .unsup
+.rdp_ok:
+    bl .init_es
+    ldr x4, [sp, 48 + ES_PFX]
+    mov x5, 0xf3
+    orr x4, x4, x5, lsl 8
+    str x4, [sp, 48 + ES_PFX]
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0xc70f
+    str x4, [sp, 48 + ES_OP0]
+    mov x4, 7 << 16
+    str x4, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.do_cx8b: mov x27, 0
+    b .cx8_go
+.do_cx16b:
+    cmp x21, 64
+    b.ne .unsup
+    mov x27, 1
+.cx8_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.ne .unsup
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    mov x4, 1
+    str x4, [sp, 280]           // lock_ok = 1
+    bl .init_es
+    cbz x27, .cx8_nw
+    add x0, sp, 48
+    mov x1, 8
+    mov x2, 0
+    bl es_apply_osize
+.cx8_nw:
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0xc70f
+    str x4, [sp, 48 + ES_OP0]
+    mov x4, 1 << 16
+    str x4, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.do_rdrand: mov x27, 6
+    b .rdr_go
+.do_rdseed: mov x27, 7
+.rdr_go:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    mov x26, x0
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0xc70f
+    str x4, [sp, 48 + ES_OP0]
+    lsl x4, x27, 16
+    str x4, [sp, 48 + ES_MODRM]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.do_nop_rm:
+    ldr x4, [x23, XO_KIND]
+    cmp x4, XOP_MEM
+    b.eq .nop_m
+    cmp x4, XOP_REG
+    b.ne .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl is_gp
+    cbz x0, .unsup
+    ldr x0, [x23, XO_RCLS]
+    bl reg_size
+    cmp x0, 2
+    b.lt .unsup
+    mov x26, x0
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x1f0f
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    ldr x1, [x23, XO_RCLS]
+    ldr x2, [x23, XO_RNUM]
+    bl es_apply_rm_reg
+    b .build_and_finish
+.nop_m:
+    ldr x26, [x23, XO_SZHINT]
+    cbz x26, .err_ambig
+    cmp x26, 2
+    b.lt .unsup
+    cmp x26, 8
+    b.gt .unsup
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    add x3, sp, 176
+    bl resolve_mem
+    cbz x0, .fail
+    bl .init_es
+    add x0, sp, 48
+    mov x1, x26
+    mov x2, 0
+    bl es_apply_osize
+    mov x4, 2
+    str x4, [sp, 48 + ES_OPLEN]
+    movz x4, 0x1f0f
+    str x4, [sp, 48 + ES_OP0]
+    add x0, sp, 48
+    add x1, sp, 176
+    bl es_apply_rm_mem
+    b .build_and_finish
+.sys_0f01_chk:
     // Memory-only 0F 01 /r: sgdt(0), sidt(1), lgdt(2), lidt(3), invlpg(7)
     adr x26, .sys_0f01_tbl
 .s01_l:
@@ -5654,6 +8433,11 @@ encode_stmt:
     bl cand_consider
 
 .finish:
+    ldr x4, [x19, XI_LOCK]
+    cbz x4, .fin_lock_ok
+    ldr x5, [sp, 280]
+    cbz x5, .unsup
+.fin_lock_ok:
     ldrb w4, [sp, XC_VALID]
     cbz w4, .unsup
     ldrb w26, [sp, XC_LEN]
@@ -5749,7 +8533,162 @@ encode_stmt:
 .k_lodsd: byte "lodsd",0
 .k_lodsq: byte "lodsq",0
 .k_cmpsb: byte "cmpsb",0
+.k_cmpsw: byte "cmpsw",0
+.k_cmpsd: byte "cmpsd",0
+.k_cmpsq: byte "cmpsq",0
 .k_scasb: byte "scasb",0
+.k_scasw: byte "scasw",0
+.k_scasd: byte "scasd",0
+.k_scasq: byte "scasq",0
+.k_pushf:  byte "pushf",0
+.k_popf:   byte "popf",0
+.k_pushfw: byte "pushfw",0
+.k_popfw:  byte "popfw",0
+.k_pushfd: byte "pushfd",0
+.k_popfd:  byte "popfd",0
+.k_pushfq: byte "pushfq",0
+.k_popfq:  byte "popfq",0
+.k_lahf:   byte "lahf",0
+.k_sahf:   byte "sahf",0
+.k_cbw:    byte "cbw",0
+.k_cwde:   byte "cwde",0
+.k_cdqe:   byte "cdqe",0
+.k_cwd:    byte "cwd",0
+.k_cdq:    byte "cdq",0
+.k_cqo:    byte "cqo",0
+.k_loope:  byte "loope",0
+.k_loopz:  byte "loopz",0
+.k_loopne: byte "loopne",0
+.k_loopnz: byte "loopnz",0
+.k_jcxz:   byte "jcxz",0
+.k_jecxz:  byte "jecxz",0
+.k_jrcxz:  byte "jrcxz",0
+.k_enter:  byte "enter",0
+.k_shld:   byte "shld",0
+.k_shrd:   byte "shrd",0
+.k_xchg:   byte "xchg",0
+.k_cmpxchg: byte "cmpxchg",0
+.k_cmpxchg8b: byte "cmpxchg8b",0
+.k_cmpxchg16b: byte "cmpxchg16b",0
+.k_xadd:   byte "xadd",0
+.k_rdrand: byte "rdrand",0
+.k_rdseed: byte "rdseed",0
+.k_movbe:  byte "movbe",0
+.k_aaa:    byte "aaa",0
+.k_aas:    byte "aas",0
+.k_daa:    byte "daa",0
+.k_das:    byte "das",0
+.k_salc:   byte "salc",0
+.k_aam:    byte "aam",0
+.k_aad:    byte "aad",0
+.k_pusha:  byte "pusha",0
+.k_popa:   byte "popa",0
+.k_pushaw: byte "pushaw",0
+.k_popaw:  byte "popaw",0
+.k_pushad: byte "pushad",0
+.k_popad:  byte "popad",0
+.k_xlat:   byte "xlat",0
+.k_xlatb:  byte "xlatb",0
+.k_bound:  byte "bound",0
+.k_arpl:   byte "arpl",0
+.k_lds:    byte "lds",0
+.k_les:    byte "les",0
+.k_lfs:    byte "lfs",0
+.k_lgs:    byte "lgs",0
+.k_lss:    byte "lss",0
+.k_smsw:   byte "smsw",0
+.k_lmsw:   byte "lmsw",0
+.k_clflush:    byte "clflush",0
+.k_clflushopt: byte "clflushopt",0
+.k_clwb:       byte "clwb",0
+.k_monitor:    byte "monitor",0
+.k_mwait:      byte "mwait",0
+.k_clac:       byte "clac",0
+.k_stac:       byte "stac",0
+.k_endbr64:    byte "endbr64",0
+.k_endbr32:    byte "endbr32",0
+.k_invpcid:    byte "invpcid",0
+.k_rdpid:      byte "rdpid",0
+.k_ud0:        byte "ud0",0
+.k_ud1:        byte "ud1",0
+.k_andn:   byte "andn",0
+.k_bextr:  byte "bextr",0
+.k_blsi:   byte "blsi",0
+.k_blsmsk: byte "blsmsk",0
+.k_blsr:   byte "blsr",0
+.k_bzhi:   byte "bzhi",0
+.k_mulx:   byte "mulx",0
+.k_pdep:   byte "pdep",0
+.k_pext:   byte "pext",0
+.k_rorx:   byte "rorx",0
+.k_sarx:   byte "sarx",0
+.k_shlx:   byte "shlx",0
+.k_shrx:   byte "shrx",0
+.k_adcx:   byte "adcx",0
+.k_adox:   byte "adox",0
+.k_vmxon:     byte "vmxon",0
+.k_vmxoff:    byte "vmxoff",0
+.k_vmclear:   byte "vmclear",0
+.k_vmptrld:   byte "vmptrld",0
+.k_vmptrst:   byte "vmptrst",0
+.k_vmread:    byte "vmread",0
+.k_vmwrite:   byte "vmwrite",0
+.k_vmlaunch:  byte "vmlaunch",0
+.k_vmresume:  byte "vmresume",0
+.k_vmcall:    byte "vmcall",0
+.k_vmfunc:    byte "vmfunc",0
+.k_invept:    byte "invept",0
+.k_invvpid:   byte "invvpid",0
+.k_vmrun:     byte "vmrun",0
+.k_vmload:    byte "vmload",0
+.k_vmsave:    byte "vmsave",0
+.k_vmmcall:   byte "vmmcall",0
+.k_stgi:      byte "stgi",0
+.k_clgi:      byte "clgi",0
+.k_skinit:    byte "skinit",0
+.k_invlpga:   byte "invlpga",0
+.k_xbegin:    byte "xbegin",0
+.k_xend:      byte "xend",0
+.k_xabort:    byte "xabort",0
+.k_xtest:     byte "xtest",0
+.k_incsspd:   byte "incsspd",0
+.k_incsspq:   byte "incsspq",0
+.k_rdsspd:    byte "rdsspd",0
+.k_rdsspq:    byte "rdsspq",0
+.k_saveprevssp: byte "saveprevssp",0
+.k_rstorssp:  byte "rstorssp",0
+.k_wrssd:     byte "wrssd",0
+.k_wrssq:     byte "wrssq",0
+.k_wrussd:    byte "wrussd",0
+.k_wrussq:    byte "wrussq",0
+.k_setssbsy:  byte "setssbsy",0
+.k_clrssbsy:  byte "clrssbsy",0
+.k_rdpkru:    byte "rdpkru",0
+.k_wrpkru:    byte "wrpkru",0
+.k_wbnoinvd:  byte "wbnoinvd",0
+.k_rsm:       byte "rsm",0
+.k_serialize: byte "serialize",0
+.k_movdiri:   byte "movdiri",0
+.k_movdir64b: byte "movdir64b",0
+.k_enqcmd:    byte "enqcmd",0
+.k_enqcmds:   byte "enqcmds",0
+.k_umonitor:  byte "umonitor",0
+.k_umwait:    byte "umwait",0
+.k_tpause:    byte "tpause",0
+.k_getsec:    byte "getsec",0
+.k_invlpgb:   byte "invlpgb",0
+.k_tlbsync:   byte "tlbsync",0
+.k_rdpru:     byte "rdpru",0
+.k_mcommit:   byte "mcommit",0
+.k_clzero:    byte "clzero",0
+.k_monitorx:  byte "monitorx",0
+.k_mwaitx:    byte "mwaitx",0
+.k_hreset:    byte "hreset",0
+.k_uiret:     byte "uiret",0
+.k_testui:    byte "testui",0
+.k_clui:      byte "clui",0
+.k_stui:      byte "stui",0
+.k_senduipi:  byte "senduipi",0
 .k_cpuid: byte "cpuid",0
 .k_rdtsc: byte "rdtsc",0
 .k_ud2:        byte "ud2",0
@@ -5827,6 +8766,7 @@ encode_stmt:
 .k_call:  byte "call",0
 .k_loop:  byte "loop",0
 .k_mov:   byte "mov",0
+.k_movabs: byte "movabs",0
 .k_add:   byte "add",0
 .k_or:    byte "or",0
 .k_adc:   byte "adc",0
@@ -5844,6 +8784,8 @@ encode_stmt:
 .k_bsr:   byte "bsr",0
 .k_rol:   byte "rol",0
 .k_ror:   byte "ror",0
+.k_rcl:   byte "rcl",0
+.k_rcr:   byte "rcr",0
 .k_shl:   byte "shl",0
 .k_sal:   byte "sal",0
 .k_shr:   byte "shr",0
@@ -5907,7 +8849,74 @@ align 8
     qword .k_lodsd,   (1<<24)|0xad, 4
     qword .k_lodsq,   (1<<24)|0xad, 8
     qword .k_cmpsb,   (1<<24)|0xa6, 0
+    qword .k_cmpsw,   (1<<24)|0xa7, 2
+    qword .k_cmpsd,   (1<<24)|0xa7, 4
+    qword .k_cmpsq,   (1<<24)|0xa7, 8
     qword .k_scasb,   (1<<24)|0xae, 0
+    qword .k_scasw,   (1<<24)|0xaf, 2
+    qword .k_scasd,   (1<<24)|0xaf, 4
+    qword .k_scasq,   (1<<24)|0xaf, 8
+    qword .k_pushf,   (1<<24)|0x9c, 0
+    qword .k_popf,    (1<<24)|0x9d, 0
+    qword .k_pushfw,  (1<<24)|0x9c, 2
+    qword .k_popfw,   (1<<24)|0x9d, 2
+    qword .k_pushfd,  (1<<24)|0x9c, 4
+    qword .k_popfd,   (1<<24)|0x9d, 4
+    qword .k_pushfq,  (1<<24)|0x9c, 0
+    qword .k_popfq,   (1<<24)|0x9d, 0
+    qword .k_lahf,    (1<<24)|0x9f, 0
+    qword .k_sahf,    (1<<24)|0x9e, 0
+    qword .k_cbw,     (1<<24)|0x98, 2
+    qword .k_cwde,    (1<<24)|0x98, 4
+    qword .k_cdqe,    (1<<24)|0x98, 8
+    qword .k_cwd,     (1<<24)|0x99, 2
+    qword .k_cdq,     (1<<24)|0x99, 4
+    qword .k_cqo,     (1<<24)|0x99, 8
+    qword .k_aaa,     (1<<24)|0x37, 0
+    qword .k_aas,     (1<<24)|0x3f, 0
+    qword .k_daa,     (1<<24)|0x27, 0
+    qword .k_das,     (1<<24)|0x2f, 0
+    qword .k_salc,    (1<<24)|0xd6, 0
+    qword .k_aam,     (2<<24)|(0x0a<<8)|0xd4, 0
+    qword .k_aad,     (2<<24)|(0x0a<<8)|0xd5, 0
+    qword .k_pusha,   (1<<24)|0x60, 0
+    qword .k_popa,    (1<<24)|0x61, 0
+    qword .k_pushaw,  (1<<24)|0x60, 2
+    qword .k_popaw,   (1<<24)|0x61, 2
+    qword .k_pushad,  (1<<24)|0x60, 4
+    qword .k_popad,   (1<<24)|0x61, 4
+    qword .k_xlat,    (1<<24)|0xd7, 0
+    qword .k_xlatb,   (1<<24)|0xd7, 0
+    qword .k_monitor, (3<<24)|(0xc8<<16)|(0x01<<8)|0x0f, 0
+    qword .k_mwait,   (3<<24)|(0xc9<<16)|(0x01<<8)|0x0f, 0
+    qword .k_clac,    (3<<24)|(0xca<<16)|(0x01<<8)|0x0f, 0
+    qword .k_stac,    (3<<24)|(0xcb<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmcall,  (3<<24)|(0xc1<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmlaunch,(3<<24)|(0xc2<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmresume,(3<<24)|(0xc3<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmxoff,  (3<<24)|(0xc4<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmfunc,  (3<<24)|(0xd4<<16)|(0x01<<8)|0x0f, 0
+    qword .k_xend,    (3<<24)|(0xd5<<16)|(0x01<<8)|0x0f, 0
+    qword .k_xtest,   (3<<24)|(0xd6<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmrun,   (3<<24)|(0xd8<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmmcall, (3<<24)|(0xd9<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmload,  (3<<24)|(0xda<<16)|(0x01<<8)|0x0f, 0
+    qword .k_vmsave,  (3<<24)|(0xdb<<16)|(0x01<<8)|0x0f, 0
+    qword .k_stgi,    (3<<24)|(0xdc<<16)|(0x01<<8)|0x0f, 0
+    qword .k_clgi,    (3<<24)|(0xdd<<16)|(0x01<<8)|0x0f, 0
+    qword .k_skinit,  (3<<24)|(0xde<<16)|(0x01<<8)|0x0f, 0
+    qword .k_invlpga, (3<<24)|(0xdf<<16)|(0x01<<8)|0x0f, 0
+    qword .k_serialize,(3<<24)|(0xe8<<16)|(0x01<<8)|0x0f, 0
+    qword .k_rdpkru,  (3<<24)|(0xee<<16)|(0x01<<8)|0x0f, 0
+    qword .k_wrpkru,  (3<<24)|(0xef<<16)|(0x01<<8)|0x0f, 0
+    qword .k_monitorx,(3<<24)|(0xfa<<16)|(0x01<<8)|0x0f, 0
+    qword .k_mwaitx,  (3<<24)|(0xfb<<16)|(0x01<<8)|0x0f, 0
+    qword .k_clzero,  (3<<24)|(0xfc<<16)|(0x01<<8)|0x0f, 0
+    qword .k_rdpru,   (3<<24)|(0xfd<<16)|(0x01<<8)|0x0f, 0
+    qword .k_invlpgb, (3<<24)|(0xfe<<16)|(0x01<<8)|0x0f, 0
+    qword .k_tlbsync, (3<<24)|(0xff<<16)|(0x01<<8)|0x0f, 0
+    qword .k_getsec,  (2<<24)|(0x37<<8)|0x0f, 0
+    qword .k_rsm,     (2<<24)|(0xaa<<8)|0x0f, 0
     qword .k_cpuid,   (2<<24)|(0xa2<<8)|0x0f, 0
     qword .k_rdtsc,   (2<<24)|(0x31<<8)|0x0f, 0
     qword .k_wrmsr,   (2<<24)|(0x30<<8)|0x0f, 0
@@ -5965,3 +8974,61 @@ align 8
 
 .alu_tbl:
     qword .k_add, .k_or, .k_adc, .k_sbb, .k_and, .k_sub, .k_xor, .k_cmp
+.z_no64_tbl:
+    qword .k_pushfd, .k_popfd, .k_aaa, .k_aas, .k_daa, .k_das, .k_salc
+    qword .k_aam, .k_aad, .k_pusha, .k_popa, .k_pushaw, .k_popaw, .k_pushad, .k_popad, 0
+.bmi2_tbl:
+    qword .k_blsr, 1, .k_blsmsk, 2, .k_blsi, 3, 0, 0
+.bmi3_tbl:
+    // op | (pp<<8) | (map<<10) | (pat<<12)
+    qword .k_andn,  0xf2 | (0<<8) | (2<<10) | (0<<12)
+    qword .k_mulx,  0xf6 | (3<<8) | (2<<10) | (0<<12)
+    qword .k_pdep,  0xf5 | (3<<8) | (2<<10) | (0<<12)
+    qword .k_pext,  0xf5 | (2<<8) | (2<<10) | (0<<12)
+    qword .k_bextr, 0xf7 | (0<<8) | (2<<10) | (1<<12)
+    qword .k_bzhi,  0xf5 | (0<<8) | (2<<10) | (1<<12)
+    qword .k_shlx,  0xf7 | (1<<8) | (2<<10) | (1<<12)
+    qword .k_sarx,  0xf7 | (2<<8) | (2<<10) | (1<<12)
+    qword .k_shrx,  0xf7 | (3<<8) | (2<<10) | (1<<12)
+    qword .k_rorx,  0xf0 | (3<<8) | (3<<10) | (2<<12)
+    qword 0, 0
+.z_f3_tbl:
+    qword .k_endbr64,    (3<<24)|(0xfa<<16)|(0x1e<<8)|0x0f, 0
+    qword .k_endbr32,    (3<<24)|(0xfb<<16)|(0x1e<<8)|0x0f, 0
+    qword .k_wbnoinvd,   (2<<24)|(0x09<<8)|0x0f, 0
+    qword .k_setssbsy,   (3<<24)|(0xe8<<16)|(0x01<<8)|0x0f, 0
+    qword .k_saveprevssp,(3<<24)|(0xea<<16)|(0x01<<8)|0x0f, 0
+    qword .k_mcommit,    (3<<24)|(0xfa<<16)|(0x01<<8)|0x0f, 0
+    qword .k_uiret,      (3<<24)|(0xec<<16)|(0x01<<8)|0x0f, 1
+    qword .k_testui,     (3<<24)|(0xed<<16)|(0x01<<8)|0x0f, 1
+    qword .k_clui,       (3<<24)|(0xee<<16)|(0x01<<8)|0x0f, 1
+    qword .k_stui,       (3<<24)|(0xef<<16)|(0x01<<8)|0x0f, 1
+    qword 0, 0, 0
+.sys_1m_tbl:
+    // op2 | (reg_ext<<8) | (pfx<<16)
+    qword .k_vmptrld,  0xc7 | (6<<8) | (0<<16)
+    qword .k_vmptrst,  0xc7 | (7<<8) | (0<<16)
+    qword .k_vmclear,  0xc7 | (6<<8) | (0x66<<16)
+    qword .k_vmxon,    0xc7 | (6<<8) | (0xf3<<16)
+    qword .k_rstorssp, 0x01 | (5<<8) | (0xf3<<16)
+    qword .k_clrssbsy, 0xae | (6<<8) | (0xf3<<16)
+    qword 0, 0
+.sys_1r_tbl:
+    // op2 | (reg_ext<<8) | (pfx<<16) | (kind<<24)
+    qword .k_incsspd,  0xae | (5<<8) | (0xf3<<16) | (0<<24)
+    qword .k_incsspq,  0xae | (5<<8) | (0xf3<<16) | (1<<24)
+    qword .k_rdsspd,   0x1e | (1<<8) | (0xf3<<16) | (0<<24)
+    qword .k_rdsspq,   0x1e | (1<<8) | (0xf3<<16) | (1<<24)
+    qword .k_umonitor, 0xae | (6<<8) | (0xf3<<16) | (2<<24)
+    qword .k_umwait,   0xae | (6<<8) | (0xf2<<16) | (0<<24)
+    qword .k_tpause,   0xae | (6<<8) | (0x66<<16) | (0<<24)
+    qword .k_senduipi, 0xc7 | (6<<8) | (0xf3<<16) | (3<<24)
+    qword 0, 0
+.wrss_tbl:
+    // op3 | (pfx<<8) | (req_sz<<16)
+    qword .k_movdiri, 0xf9 | (0<<8) | (0<<16)
+    qword .k_wrssd,   0xf6 | (0<<8) | (4<<16)
+    qword .k_wrssq,   0xf6 | (0<<8) | (8<<16)
+    qword .k_wrussd,  0xf5 | (0x66<<8) | (4<<16)
+    qword .k_wrussq,  0xf5 | (0x66<<8) | (8<<16)
+    qword 0, 0

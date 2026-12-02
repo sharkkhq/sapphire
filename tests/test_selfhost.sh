@@ -1675,11 +1675,11 @@ for bad_x86 in "bswap ra" "bswap al" "shl rqx, 3" "shl rax, rbx" "sete rax" "inc
     fi
 done
 
-# 20c. x86_dis: 05 xx xx xx xx is 'add eax, imm32' (not rax), and 4d 90 (REX.B=1) is NOT a 2-byte nop
+# 20c. x86_dis: 05 xx xx xx xx is 'add eax, imm32' (not rax), and 4d 90 (REX.B=1) is 'xchg rax, r8' (NOT a 2-byte nop)
 printf '\x05\x2c\x4a\x64\x98\x4d\x90' > "$TMP/x86_dis_reg.bin"
 "$SH" dis --arch x86 "$TMP/x86_dis_reg.bin" > "$TMP/x86_dis_reg.out"
 grep -q 'add eax, 0x98644a2c' "$TMP/x86_dis_reg.out" || { echo "FAIL: x86_dis 05 misdecoded"; cat "$TMP/x86_dis_reg.out"; exit 1; }
-grep -q '00000005:  byte 0x4d' "$TMP/x86_dis_reg.out" || { echo "FAIL: x86_dis misdecoded 4d 90 (REX.B=1) as 2-byte nop"; cat "$TMP/x86_dis_reg.out"; exit 1; }
+grep -q '00000005:  xchg rax, r8' "$TMP/x86_dis_reg.out" || { echo "FAIL: x86_dis misdecoded 4d 90 (REX.B=1) as nop instead of xchg rax, r8"; cat "$TMP/x86_dis_reg.out"; exit 1; }
 
 # 20d. a64_enc: logical/neg/adc/add with invalid operands or trailing commas must be rejected
 for bad_a64 in "and x5, 0x0, 0xff" "neg x0, 0x1" "adc x0, 0x1, x2" "add x0, x0" "add x0, x0,"; do
