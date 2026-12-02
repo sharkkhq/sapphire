@@ -262,6 +262,7 @@ is_directive:
 .d_extern:     byte "extern", 0
 .d_alias:      byte "alias", 0
 .d_dll_imp:    byte "dll_import", 0
+.d_pin:        byte "pin", 0
 align 8
 .dir_tbl:
     qword .d_bits, .d_org, .d_byte, .d_cstr, .d_word, .d_dword
@@ -269,7 +270,7 @@ align 8
     qword .d_import, .d_region, .d_emit
     qword .d_struct, .d_enum, .d_assert, .d_contract, .d_frame, .d_shader
     qword .d_if_arch, .d_eif_arch, .d_if_abi, .d_eif_abi, .d_if_gpu, .d_eif_gpu, .d_if_const, .d_eif_const
-    qword .d_export, .d_extern, .d_alias, .d_dll_imp, 0
+    qword .d_export, .d_extern, .d_alias, .d_dll_imp, .d_pin, 0
 
 align 4
 // is_reserved(x0=name) -> x0=1/0
@@ -2947,6 +2948,11 @@ parse_file_tokens:
     cbnz x0, .dir_contract
 
     mov x0, x27
+    adr x1, .kw_pin
+    bl sys.strcaseeq
+    cbnz x0, .dir_pin
+
+    mov x0, x27
     adr x1, .kw_frame
     bl sys.strcaseeq
     cbnz x0, .dir_frame
@@ -4088,6 +4094,18 @@ align 4
     bl core_abi.parse_contract_decl
     b .stmt_loop
 
+.dir_pin:
+    ldr x25, [sp, 88]
+    add x25, x25, 1
+    str x25, [sp, 88]
+    mov x0, x21                 // toks
+    mov x1, x22                 // ntoks
+    add x2, sp, 88              // pos_ptr
+    mov x3, x24                 // file
+    ldr x4, [x26, kyogre.TK_LINE]
+    bl core_abi.parse_pin_decl
+    b .stmt_loop
+
 .dir_assert:
     ldr x25, [sp, 88]
     add x25, x25, 1
@@ -4712,6 +4730,7 @@ align 4
 .kw_enum:      byte "enum", 0
 .kw_assert:    byte "assert", 0
 .kw_contract:  byte "contract", 0
+.kw_pin:       byte "pin", 0
 .kw_frame:     byte "frame", 0
 .kw_shader:    byte "shader", 0
 .kw_export:    byte "export", 0

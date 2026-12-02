@@ -1191,6 +1191,23 @@ parse_open_impl:
     mov x9, x26
     b .sv_add_range
 .sv_abi_gp:
+    ldr x10, [sp, 168]          // is_portable
+    cbz x10, .sv_abi_gp_ok
+    // x26 = role name, x1 = resolved GP reg_num
+    mov x27, x1
+    ldr x0, [x28, kyogre.ST_ABI]
+    bl core_abi.pin_find_by_reg
+    cbz x0, .sv_abi_gp_unpinned
+    ldr x4, [x0, core_abi.PIN_NAME]
+    mov x0, x22
+    ldr x1, [sp, 112]
+    mov x2, x27
+    mov x3, x26
+    bl core_abi.err_pin_reserved
+    b .fail_skip
+.sv_abi_gp_unpinned:
+    mov x1, x27
+.sv_abi_gp_ok:
     mov x26, x1
     mov x27, 0
     mov x9, x26
@@ -1198,7 +1215,27 @@ parse_open_impl:
 
 .sv_phys:
     ldr x10, [sp, 168]
-    cbnz x10, .err_port_phys
+    cbz x10, .sv_phys_native
+    mov x0, x25
+    bl core_abi.pin_find
+    cbz x0, .err_port_phys
+    bl core_abi.pin_active_reg
+    cmp x0, 0
+    b.lt .sv_phys_pin_unmap
+    mov x2, x0
+    mov x0, x22
+    ldr x1, [sp, 112]
+    mov x3, 0
+    mov x4, x25
+    bl core_abi.err_pin_reserved
+    b .fail_skip
+.sv_phys_pin_unmap:
+    mov x0, x22
+    ldr x1, [sp, 112]
+    mov x2, x25
+    bl core_abi.err_pin_unmapped
+    b .fail_skip
+.sv_phys_native:
     mov x0, x25
     bl parse_save_reg
     cmp x0, 0

@@ -325,10 +325,49 @@ ext_find_alias:
                 end
             until idx == 0
         end
+        ldr x4, [x19, EC_PORTABLE]
+        cbz x4, .not_found
+        mov x0, x20
+        bl core_abi.pin_find
+        cbz x0, .not_found
+        bl core_abi.pin_active_reg
+        cmp x0, 0
+        b.ge .ret
+    .not_found:
         mov x0, -1
     .ret:
     end
     ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+
+// ext_check_unmapped_pin(x0=ctx, x1=name, x2=line) -> x0=1 if unmapped pin (error emitted), else 0
+ext_check_unmapped_pin:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    str x21, [sp, 32]
+    mov x19, x0
+    mov x20, x1
+    mov x21, x2
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .ecup_no
+    mov x0, x20
+    bl core_abi.pin_find
+    cbz x0, .ecup_no
+    bl core_abi.pin_active_reg
+    cmp x0, 0
+    b.ge .ecup_no
+    ldr x0, [x19, EC_FILE]
+    mov x1, x21
+    mov x2, x20
+    bl core_abi.err_pin_unmapped
+    mov x0, 1
+    b .ecup_ret
+.ecup_no:
+    mov x0, 0
+.ecup_ret:
+    ldr x21, [sp, 32]
     ldp x19, x20, [sp, 16]
     ldp x29, x30, [sp], 48
     ret
@@ -449,7 +488,18 @@ ext_bind_alias:
     bl sys.streq
     cbnz x0, .err_name
 .chk_dup:
-
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .chk_dup_alias
+    mov x0, x20
+    bl core_abi.pin_find
+    cbz x0, .chk_dup_alias
+    ldr x0, [x19, EC_FILE]
+    mov x1, x22
+    mov x2, x20
+    bl core_abi.err_pin_alias_conflict
+    mov x0, 0
+    b .ret
+.chk_dup_alias:
     mov x0, x19
     mov x1, x20
     bl ext_find_alias
@@ -2076,6 +2126,11 @@ ext_parse_guard:
     cbnz x24, .err_guard
     b .rhs_expr
 .rhs_ident_miss:
+    mov x0, x19
+    mov x1, x25
+    mov x2, x22
+    bl ext_check_unmapped_pin
+    cbnz x0, .fail
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .rhs_expr
     mov x0, x25
@@ -2124,6 +2179,11 @@ ext_parse_guard:
     b .ret
 
 .try_reg_miss:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x22
+    bl ext_check_unmapped_pin
+    cbnz x0, .fail
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .err_alias
     mov x0, x23
@@ -2254,6 +2314,23 @@ ext_parse_let:
     bl core_abi.abi_resolve_role
     cmp x0, 1                   // must resolve to a single GP register
     b.ne .let_abi_bad
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .let_abi_ok
+    stp x1, xzr, [sp, -16]!
+    ldr x0, [x28, kyogre.ST_ABI]
+    bl core_abi.pin_find_by_reg
+    ldp x1, xzr, [sp], 16
+    cbz x0, .let_abi_ok
+    ldr x4, [x0, core_abi.PIN_NAME]
+    mov x2, x1
+    ldr x0, [x19, EC_FILE]
+    mov x1, x20
+    mov x3, x22
+    bl core_abi.err_pin_reserved
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+.let_abi_ok:
     mov x2, x1
     b .let_do_bind
 .let_abi_bad:
@@ -2263,7 +2340,31 @@ ext_parse_let:
 
 .let_phys:
     ldr x4, [x19, EC_PORTABLE]
-    cbnz x4, .err_port_phys
+    cbz x4, .let_phys_native
+    mov x0, x22
+    bl core_abi.pin_find
+    cbz x0, .err_port_phys
+    bl core_abi.pin_active_reg
+    cmp x0, 0
+    b.lt .let_phys_pin_unmap
+    mov x2, x0
+    ldr x0, [x19, EC_FILE]
+    mov x1, x20
+    mov x3, 0
+    mov x4, x22
+    bl core_abi.err_pin_reserved
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+.let_phys_pin_unmap:
+    ldr x0, [x19, EC_FILE]
+    mov x1, x20
+    mov x2, x22
+    bl core_abi.err_pin_unmapped
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+.let_phys_native:
     mov x0, x19
     mov x1, 3
     bl ext_adv
@@ -2441,6 +2542,11 @@ ext_parse_mem_access:
     b.ge .idx_reg_ok
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .off_plus
+    mov x0, x19
+    mov x1, x25
+    mov x2, x20
+    bl ext_check_unmapped_pin
+    cbnz x0, .fail_nodup
     mov x0, x25
     bl ext_is_any_arch_reg
     cbnz x0, .fail_idx_phys
@@ -2588,6 +2694,11 @@ ext_parse_mem_access:
     b .fail_nodup
 
 .fail_base_reg:
+    mov x0, x19
+    mov x1, x25
+    mov x2, x20
+    bl ext_check_unmapped_pin
+    cbnz x0, .fail_nodup
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .fail_alias
     mov x0, x25
@@ -2705,6 +2816,12 @@ ext_parse_store:
     add sp, sp, 16
     b .err_syn
 .err_src_miss:
+    str x1, [sp, -16]!
+    mov x0, x19
+    mov x2, x20
+    bl ext_check_unmapped_pin
+    ldr x1, [sp], 16
+    cbnz x0, .skip_ret
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .err_alias
     mov x0, x1
@@ -2788,6 +2905,11 @@ ext_parse_binop_rhs:
     b.ge .adv_single
     ldr x5, [x19, EC_PORTABLE]
     cbz x5, .addsub_const_expr
+    mov x0, x19
+    ldr x1, [x23, kyogre.TK_TEXT]
+    mov x2, x22
+    bl ext_check_unmapped_pin
+    cbnz x0, .skip_ret
     ldr x0, [x23, kyogre.TK_TEXT]
     bl ext_is_any_arch_reg
     cbnz x0, .err_phys_skip
@@ -2923,6 +3045,11 @@ ext_parse_binop_rhs:
     bl ext_emit_alu_rr
     b .ret
 .op_reg_miss:
+    mov x0, x19
+    ldr x1, [x23, kyogre.TK_TEXT]
+    mov x2, x22
+    bl ext_check_unmapped_pin
+    cbnz x0, .ret
     ldr x5, [x19, EC_PORTABLE]
     cbz x5, .err_unk_alias
     ldr x0, [x23, kyogre.TK_TEXT]
@@ -3052,6 +3179,11 @@ ext_parse_compound:
     b .ret
 
 .cmp_dst_miss:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x22
+    bl ext_check_unmapped_pin
+    cbnz x0, .cmp_dst_skip
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .err_dst
     mov x0, x20
@@ -3061,6 +3193,7 @@ ext_parse_compound:
     mov x1, x22
     adr x2, ext_m_port_phys
     bl ext_err
+.cmp_dst_skip:
     mov x0, x19
     bl ext_skip_eol
     b .ret
@@ -3206,6 +3339,11 @@ ext_parse_assign:
     b .ret
 
 .try_reg_miss:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    bl ext_check_unmapped_pin
+    cbnz x0, .skip_ret
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .rhs_imm
     mov x0, x23
@@ -3275,6 +3413,11 @@ ext_parse_assign:
     b .ret
 
 .asg_dst_miss:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl ext_check_unmapped_pin
+    cbnz x0, .skip_ret
     ldr x4, [x19, EC_PORTABLE]
     cbz x4, .err_dst
     mov x0, x20
@@ -3959,10 +4102,20 @@ ext_parse_match:
     cmp x4, kyogre.TOK_IDENT
     b.ne .err_match
     ldr x1, [x0, kyogre.TK_TEXT]
+    str x1, [sp, -16]!
     mov x0, x19
     bl ext_resolve_reg
+    ldr x1, [sp], 16
     cmp x0, 0
-    b.lt .err_alias
+    b.ge .match_reg_ok
+    mov x0, x19
+    mov x2, x20
+    bl ext_check_unmapped_pin
+    cbz x0, .err_alias
+    mov x0, x19
+    bl ext_skip_eol
+    b .ret
+.match_reg_ok:
     mov x21, x0                 // match_reg
     mov x0, x19
     mov x1, 1
@@ -4711,6 +4864,11 @@ ext_parse_assert_distinct:
     bl ext_find_alias
     cmp x0, 0
     b.ge .ad_got_reg
+    mov x0, x19
+    mov x1, x23
+    mov x2, x20
+    bl ext_check_unmapped_pin
+    cbnz x0, .ad_fail
     ldr x5, [x19, EC_PORTABLE]
     cbz x5, .ad_ident_phys
     mov x0, x23
@@ -4866,6 +5024,7 @@ ext_parse_assert_distinct:
     mov x1, x20
     adr x2, ext_m_bad_ad
     bl ext_err
+.ad_fail:
     mov x0, x19
     bl ext_skip_eol
 .ret:
@@ -5933,6 +6092,7 @@ ext_resolve_at_line:
     cmp x4, kyogre.TOK_IDENT
     b.ne .ral_err_at
     ldr x1, [x0, kyogre.TK_TEXT]
+    mov x26, x1                 // save ident name for unmapped pin check
     mov x0, x19
     bl ext_find_alias
     cmp x0, 0
@@ -6008,6 +6168,11 @@ ext_resolve_at_line:
     bl ext_err
     b .ral_fail
 .ral_err_unk:
+    mov x0, x19
+    mov x1, x26
+    mov x2, x25
+    bl ext_check_unmapped_pin
+    cbnz x0, .ral_fail
     mov x0, x19
     mov x1, x25
     adr x2, ext_m_unk_alias
@@ -6634,6 +6799,7 @@ ext_kw_continue: byte "continue", 0
 ext_kw_goto:     byte "goto", 0
 ext_kw_invoke:   byte "invoke", 0
 ext_kw_assert_distinct: byte "assert_distinct", 0
+ext_kw_pin:    byte "pin", 0
 ext_kw_flags:    byte "flags", 0
 ext_kw_mem8:     byte "mem8", 0
 ext_kw_mem16:    byte "mem16", 0
@@ -6663,7 +6829,7 @@ align 8
 ext_sw_tbl:
     qword ext_kw_do, ext_kw_end, ext_kw_let, ext_kw_if, ext_kw_then
     qword ext_kw_elseif, ext_kw_else, ext_kw_repeat, ext_kw_until
-    qword ext_kw_while, ext_kw_match, ext_kw_when, ext_kw_break, ext_kw_continue, ext_kw_goto, ext_kw_invoke, ext_kw_assert_distinct
+    qword ext_kw_while, ext_kw_match, ext_kw_when, ext_kw_break, ext_kw_continue, ext_kw_goto, ext_kw_invoke, ext_kw_assert_distinct, ext_kw_pin
     qword ext_kw_flags, ext_kw_mem8, ext_kw_mem16, ext_kw_mem32, ext_kw_mem64
     qword ext_kw_smem8, ext_kw_smem16, ext_kw_smem32, 0
 
