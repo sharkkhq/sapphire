@@ -199,3820 +199,4336 @@ IR3_CF_IF_ELSE    = 2
 IR3_CF_WHILE_HDR  = 3
 IR3_CF_WHILE_COND = 4
 
+// ShEvalConstArgs (64 bytes, caller-owned parameter record for sh_eval_const)
+SECA_TOKS      = 0
+SECA_NTOKS     = 8
+SECA_POS_PTR   = 16
+SECA_FILE      = 24
+SECA_MID       = 32
+SECA_SCOPE     = 40
+SECA_ALIASES   = 48
+SECA_ALIAS_LEN = 56
+SECA_SIZE      = 64
+
+// ShOpBuf (40 bytes, embedded in parse_decl frame for sh_push_op)
+SOB_OPS      = 0
+SOB_LEN      = 8
+SOB_CAP      = 16
+SOB_LINES    = 24
+SOB_CUR_LINE = 32
+SOB_SIZE     = 40
+
+// ShAliasBuf (24 bytes, embedded in parse_decl frame for sh_push_alias)
+SAB_BUF  = 0
+SAB_LEN  = 8
+SAB_CAP  = 16
+SAB_SIZE = 24
+
+// EmitAsArgs (96 bytes, caller-owned parameter record for emit_as)
+EAA_MID        = 0
+EAA_SCOPE      = 8
+EAA_BITS       = 16
+EAA_TARGET_MOD = 24
+EAA_SH_NAME    = 32
+EAA_TOKS       = 40
+EAA_NTOKS      = 48
+EAA_POS_PTR    = 56
+EAA_FILE       = 64
+EAA_LINE       = 72
+EAA_PREV_LBL   = 80
+EAA_CUR_REGION = 88
+EAA_SIZE       = 96
+
+// ---- Contracts for self-contained portable routines ----
+// Deferred (uncontracted callees in core/core_decl; proven standalone in tests/difftest/test_wp14_contracts.sh):
+//   sh_eval_const, parse_decl, emit_as
+
+contract sh_ptr
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.ret0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract find_decl
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract parse_raw_vreg
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract is_sh_reserved
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
+    stack_max 48
+    stack_net 0
+end
+
+contract find_alias
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract resolve_vreg
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract at_eol
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, flags
+    stack_max 32
+    stack_net 0
+end
+
+contract sh_skip_line
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, abi.t0, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract sh_expr_uses_binding
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, flags
+    stack_net 0
+end
+
+contract sh_push_op
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 208
+    stack_net 0
+end
+
+contract sh_push_alias
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract lower_target
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 3072
+    stack_net 0
+end
+
 align 4
-// sh_ptr(x0=idx) -> x0=ShaderDecl*
+// sh_ptr(abi.arg0=idx) -> abi.ret0=ShaderDecl*
 sh_ptr:
-    ldr x1, [x28, kyogre.ST_SHADERS]
-    lsl x2, x0, 7               // * 128 (SD_SIZE)
-    add x0, x1, x2
-    ret
+    do portable
+        let idx @ abi.arg0, base @ abi.arg1, res @ abi.ret0
+        base = mem64[state + kyogre.ST_SHADERS]
+        idx <<= 7               // * 128 (SD_SIZE)
+        idx += base
+        if_abi sysv_x64
+            mov @res, @idx
+        end
+        ret
+    end
 
-// find_decl(x0=mod_idx, x1=name) -> x0=idx or -1
+// find_decl(abi.arg0=mod_idx, abi.arg1=name) -> abi.ret0=idx or -1
 find_decl:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    ldr x21, [x28, kyogre.ST_SHADER_LEN]
-    mov x22, 0
-.fd_lp:
-    cmp x22, x21
-    b.ge .fd_none
-    mov x0, x22
-    bl sh_ptr
-    ldr x1, [x0, SD_MOD]
-    cmp x1, x19
-    b.ne .fd_nx
-    ldr x0, [x0, SD_NAME]
-    mov x1, x20
-    bl sys.streq
-    cbnz x0, .fd_hit
-.fd_nx:
-    add x22, x22, 1
-    b .fd_lp
-.fd_hit:
-    mov x0, x22
-    b .fd_ret
-.fd_none:
-    mov x0, -1
-.fd_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0, tmp @ abi.t0
+        let mod_idx @ abi.s0, name @ abi.s1, slen @ abi.s2, idx @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            mod_idx = a0
+            name = a1
+            slen = mem64[state + kyogre.ST_SHADER_LEN]
+            idx = 0
+            while idx <s slen do
+                a0 = idx
+                invoke sh_ptr
+                tmp = mem64[r0 + SD_MOD]
+                if tmp == mod_idx then
+                    a0 = mem64[r0 + SD_NAME]
+                    a1 = name
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        r0 = idx
+                        goto .fd_ret
+                    end
+                end
+                idx += 1
+            end
+            r0 = -1
+        .fd_ret:
+        end
+        ret
+    end
 
-// parse_raw_vreg(x0=cstr) -> x0=0..15 or -1
+// parse_raw_vreg(abi.arg0=cstr) -> abi.ret0=0..127 or -1
 parse_raw_vreg:
-    cbz x0, .prv_no
-    ldrb w1, [x0]
-    cmp w1, 'v'
-    b.eq .prv_d
-    cmp w1, 'V'
-    b.ne .prv_no
-.prv_d:
-    ldrb w1, [x0, 1]
-    cmp w1, '0'
-    b.lt .prv_no
-    cmp w1, '9'
-    b.gt .prv_no
-    sub w2, w1, '0'
-    ldrb w3, [x0, 2]
-    cbz w3, .prv_ok
-    cbz w2, .prv_no             // reject leading zero like v01
-    cmp w3, '0'
-    b.lt .prv_no
-    cmp w3, '9'
-    b.gt .prv_no
-    ldrb w4, [x0, 3]
-    mov w5, 10
-    mul w2, w2, w5
-    sub w3, w3, '0'
-    add w2, w2, w3
-    cbz w4, .prv_chk
-    cmp w4, '0'
-    b.lt .prv_no
-    cmp w4, '9'
-    b.gt .prv_no
-    ldrb w6, [x0, 4]
-    cbnz w6, .prv_no
-    mul w2, w2, w5
-    sub w4, w4, '0'
-    add w2, w2, w4
-.prv_chk:
-    cmp w2, SH_VREG_MAX
-    b.hs .prv_no
-.prv_ok:
-    mov x0, x2
-    ret
-.prv_no:
-    mov x0, -1
-    ret
+    do portable
+        let s @ abi.arg0, c1 @ abi.arg1, val @ abi.arg2, c2 @ abi.arg3
+        let c3 @ abi.arg4, ten @ abi.arg5, c4 @ abi.t0, res @ abi.ret0
+        assert_distinct s, c1, val, c2, c3, ten, c4
+        if s == 0 then
+            goto .prv_no
+        end
+        c1 = mem8[s]
+        if c1 ~= 'v' then
+            if c1 ~= 'V' then
+                goto .prv_no
+            end
+        end
+        c1 = mem8[s + 1]
+        if c1 <s '0' then
+            goto .prv_no
+        end
+        if c1 >s '9' then
+            goto .prv_no
+        end
+        val = c1
+        val -= '0'
+        c2 = mem8[s + 2]
+        if c2 == 0 then
+            goto .prv_ok
+        end
+        if val == 0 then
+            goto .prv_no        // reject leading zero like v01
+        end
+        if c2 <s '0' then
+            goto .prv_no
+        end
+        if c2 >s '9' then
+            goto .prv_no
+        end
+        c3 = mem8[s + 3]
+        ten = 10
+        val:32 *= ten:32
+        c2 -= '0'
+        val:32 += c2:32
+        if c3 ~= 0 then
+            if c3 <s '0' then
+                goto .prv_no
+            end
+            if c3 >s '9' then
+                goto .prv_no
+            end
+            c4 = mem8[s + 4]
+            if c4 ~= 0 then
+                goto .prv_no
+            end
+            val:32 *= ten:32
+            c3 -= '0'
+            val:32 += c3:32
+        end
+        if val:32 >=u SH_VREG_MAX then
+            goto .prv_no
+        end
+    .prv_ok:
+        res = val
+        ret
+    .prv_no:
+        res = -1
+        ret
+    end
 
-// is_sh_reserved(x0=cstr) -> x0=1/0
+// is_sh_reserved(abi.arg0=cstr) -> abi.ret0=1/0
 is_sh_reserved:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    bl parse_raw_vreg
-    cmp x0, 0
-    b.ge .isr_yes
-    adr x20, sh_res_tbl
-.isr_lp:
-    ldr x1, [x20], 8
-    cbz x1, .isr_no
-    mov x0, x19
-    bl sys.strcaseeq
-    cbnz x0, .isr_yes
-    b .isr_lp
-.isr_yes:
-    mov x0, 1
-    b .isr_ret
-.isr_no:
-    mov x0, 0
-.isr_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let sptr @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            sptr = a0
+            invoke parse_raw_vreg
+            if r0 >=s 0 then
+                r0 = 1
+                goto .isr_ret
+            end
+            addr.near @tbl, sh_res_tbl
+        .isr_lp:
+            a1 = mem64[tbl]
+            if a1 == 0 then
+                r0 = 0
+                goto .isr_ret
+            end
+            tbl += 8
+            a0 = sptr
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                r0 = 1
+                goto .isr_ret
+            end
+            goto .isr_lp
+        .isr_ret:
+        end
+        ret
+    end
 
-// find_alias(x0=arr, x1=n, x2=name, x3=kind_or_neg1) -> x0=index or -1
+// find_alias(abi.arg0=arr, abi.arg1=n, abi.arg2=name, abi.arg3=kind_or_neg1) -> abi.ret0=index or -1
 find_alias:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // arr
-    mov x20, x1                 // n
-    mov x21, x2                 // name
-    mov x22, x3                 // kind (-1 = any)
-    mov x23, 0
-.fa_lp:
-    cmp x23, x20
-    b.ge .fa_no
-    mov x4, SA_SIZE
-    madd x24, x23, x4, x19
-    cmp x22, 0
-    b.lt .fa_cmp
-    ldr x5, [x24, SA_KIND]
-    cmp x5, x22
-    b.ne .fa_nx
-.fa_cmp:
-    ldr x0, [x24, SA_NAME]
-    mov x1, x21
-    bl sys.streq
-    cbnz x0, .fa_hit
-.fa_nx:
-    add x23, x23, 1
-    b .fa_lp
-.fa_hit:
-    ldr x0, [x24, SA_INDEX]
-    b .fa_ret
-.fa_no:
-    mov x0, -1
-.fa_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, tmp @ abi.t0
+        let cur @ abi.s0, rem @ abi.s1, name @ abi.s2, kind @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            cur = a0
+            rem = a1
+            name = a2
+            kind = a3
+            while rem >s 0 do
+                if kind >=s 0 then
+                    tmp = mem64[cur + SA_KIND]
+                    if tmp ~= kind then
+                        goto .fa_nx
+                    end
+                end
+                a0 = mem64[cur + SA_NAME]
+                a1 = name
+                invoke sys.streq
+                if r0 ~= 0 then
+                    r0 = mem64[cur + SA_INDEX]
+                    goto .fa_ret
+                end
+            .fa_nx:
+                cur += SA_SIZE
+                rem -= 1
+            end
+            r0 = -1
+        .fa_ret:
+        end
+        ret
+    end
 
-// resolve_vreg(x0=arr, x1=n, x2=name) -> x0=0..15 or -1
+// resolve_vreg(abi.arg0=arr, abi.arg1=n, abi.arg2=name) -> abi.ret0=0..127 or -1
 resolve_vreg:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    mov x0, x21
-    bl parse_raw_vreg
-    cmp x0, 0
-    b.ge .rv_ret
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    mov x3, SH_ALIAS_VREG
-    bl find_alias
-.rv_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, r0 @ abi.ret0
+        let arr @ abi.s0, cnt @ abi.s1, name @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            arr = a0
+            cnt = a1
+            name = a2
+            a0 = name
+            invoke parse_raw_vreg
+            if r0 <s 0 then
+                a0 = arr
+                a1 = cnt
+                a2 = name
+                a3 = SH_ALIAS_VREG
+                invoke find_alias
+            end
+        end
+        ret
+    end
 
-// at_eol(x0=toks, x1=ntoks, x2=pos) -> x0=1/0
+// at_eol(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos) -> abi.ret0=1/0
 at_eol:
-    stp x29, x30, [sp, -16]!
-    cmp x2, x1
-    b.ge .ae_yes
-    mov x1, x2
-    bl lexer.tok_ptr
-    ldr x3, [x0, kyogre.TK_KIND]
-    cbz x3, .ae_yes
-    cmp x3, kyogre.TOK_NEWLINE
-    b.eq .ae_yes
-    mov x0, 0
-    b .ae_ret
-.ae_yes:
-    mov x0, 1
-.ae_ret:
-    ldp x29, x30, [sp], 16
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tk @ abi.t0
+        frame save abi.lr, align 16
+            if a2 >=s a1 then
+                r0 = 1
+                goto .ae_ret
+            end
+            a1 = a2
+            invoke lexer.tok_ptr
+            tk = mem64[r0 + kyogre.TK_KIND]
+            if tk == 0 then
+                r0 = 1
+                goto .ae_ret
+            end
+            if tk == kyogre.TOK_NEWLINE then
+                r0 = 1
+                goto .ae_ret
+            end
+            r0 = 0
+        .ae_ret:
+        end
+        ret
+    end
 
-// sh_skip_line(x0=toks, x1=ntoks, x2=pos_ptr)
+// sh_skip_line(abi.arg0=toks, abi.arg1=ntoks, abi.arg2=pos_ptr)
 sh_skip_line:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-.sl_lp:
-    ldr x2, [x21]
-    cmp x2, x20
-    b.ge .sl_done
-    mov x0, x19
-    mov x1, x2
-    bl lexer.tok_ptr
-    ldr x3, [x0, kyogre.TK_KIND]
-    cbz x3, .sl_done
-    cmp x3, kyogre.TOK_NEWLINE
-    b.eq .sl_nl
-    ldr x2, [x21]
-    add x2, x2, 1
-    str x2, [x21]
-    b .sl_lp
-.sl_nl:
-    ldr x2, [x21]
-    add x2, x2, 1
-    str x2, [x21]
-.sl_done:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, tk @ abi.t0
+        let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            toks = a0
+            ntoks = a1
+            pos_p = a2
+        .sl_lp:
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .sl_done
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            tk = mem64[r0 + kyogre.TK_KIND]
+            if tk == 0 then
+                goto .sl_done
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if tk == kyogre.TOK_NEWLINE then
+                goto .sl_done
+            end
+            goto .sl_lp
+        .sl_done:
+        end
+        ret
+    end
 
-// sh_expr_uses_binding(x0=expr, x1=aliases_buf, x2=alias_len) -> x0=1 if uses shader binding/vreg else 0
+// sh_expr_uses_binding(abi.arg0=expr, abi.arg1=aliases_buf, abi.arg2=alias_len) -> abi.ret0=1/0
 sh_expr_uses_binding:
-    cbz x0, .seb_no
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    ldr x3, [x19, kyogre.EX_KIND]
-    cmp x3, kyogre.EXPR_SYM
-    b.eq .seb_sym
-    cmp x3, kyogre.EXPR_UNARY
-    b.eq .seb_un
-    cmp x3, kyogre.EXPR_BINARY
-    b.eq .seb_bin
-    mov x0, 0
-    b .seb_ret
-.seb_sym:
-    ldr x3, [x19, kyogre.EX_B]
-    cbz x3, .seb_ret0
-    mov x0, x3
-    bl parse_raw_vreg
-    cmp x0, 0
-    b.ge .seb_ret1
-    cbz x20, .seb_ret0
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x19, kyogre.EX_B]
-    mov x3, -1
-    bl find_alias
-    cmp x0, 0
-    b.ge .seb_ret1
-    b .seb_ret0
-.seb_un:
-    ldr x0, [x19, kyogre.EX_A]
-    mov x1, x20
-    mov x2, x21
-    bl sh_expr_uses_binding
-    b .seb_ret
-.seb_bin:
-    ldr x0, [x19, kyogre.EX_A]
-    mov x1, x20
-    mov x2, x21
-    bl sh_expr_uses_binding
-    cbnz x0, .seb_ret1
-    ldr x0, [x19, kyogre.EX_B]
-    mov x1, x20
-    mov x2, x21
-    bl sh_expr_uses_binding
-    b .seb_ret
-.seb_ret1:
-    mov x0, 1
-    b .seb_ret
-.seb_ret0:
-    mov x0, 0
-.seb_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-.seb_no:
-    mov x0, 0
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, tmp @ abi.t0
+        let ex @ abi.s0, abuf @ abi.s1, alen @ abi.s2
+        if a0 == 0 then
+            r0 = 0
+            ret
+        end
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            ex = a0
+            abuf = a1
+            alen = a2
+            tmp = mem64[ex + kyogre.EX_KIND]
+            if tmp == kyogre.EXPR_SYM then
+                a0 = mem64[ex + kyogre.EX_B]
+                if a0 == 0 then
+                    r0 = 0
+                    goto .seb_ret
+                end
+                invoke parse_raw_vreg
+                if r0 >=s 0 then
+                    r0 = 1
+                    goto .seb_ret
+                end
+                if abuf == 0 then
+                    r0 = 0
+                    goto .seb_ret
+                end
+                a0 = abuf
+                a1 = alen
+                a2 = mem64[ex + kyogre.EX_B]
+                a3 = -1
+                invoke find_alias
+                if r0 >=s 0 then
+                    r0 = 1
+                else
+                    r0 = 0
+                end
+                goto .seb_ret
+            end
+            if tmp == kyogre.EXPR_UNARY then
+                a0 = mem64[ex + kyogre.EX_A]
+                a1 = abuf
+                a2 = alen
+                invoke sh_expr_uses_binding
+                goto .seb_ret
+            end
+            if tmp == kyogre.EXPR_BINARY then
+                a0 = mem64[ex + kyogre.EX_A]
+                a1 = abuf
+                a2 = alen
+                invoke sh_expr_uses_binding
+                if r0 ~= 0 then
+                    r0 = 1
+                    goto .seb_ret
+                end
+                a0 = mem64[ex + kyogre.EX_B]
+                a1 = abuf
+                a2 = alen
+                invoke sh_expr_uses_binding
+                goto .seb_ret
+            end
+            r0 = 0
+        .seb_ret:
+        end
+        ret
+    end
 
-// sh_eval_const(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=mid, x5=scope, x6=aliases_buf, x7=alias_len)
-// -> x0=lo, x1=hi, x2=ok(1/0)
+// sh_eval_const(abi.arg0=ShEvalConstArgs*) -> (abi.ret0=lo, abi.arg1=hi, abi.arg2=ok)
 sh_eval_const:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
-    mov x19, x4                 // mid
-    mov x20, x5                 // scope
-    mov x21, x6                 // aliases_buf
-    mov x22, x7                 // alias_len
-    bl expr.parse
-    cbz x0, .sec_fail
-    mov x23, x0                 // expr*
-    mov x1, x21
-    mov x2, x22
-    bl sh_expr_uses_binding
-    cbnz x0, .sec_fail
-    mov x0, x23
-    mov x1, x19
-    mov x2, x20
-    bl core.eval_layout_int
-    b .sec_ret
-.sec_fail:
-    mov x0, 0
-    mov x1, 0
-    mov x2, 0
-.sec_ret:
-    ldr x23, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0
+        let seca @ abi.s0, ex @ abi.s1
+        assert_distinct r0, a1, a2
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            seca = a0
+            a0 = mem64[seca + SECA_TOKS]
+            a1 = mem64[seca + SECA_NTOKS]
+            a2 = mem64[seca + SECA_POS_PTR]
+            a3 = mem64[seca + SECA_FILE]
+            invoke expr.parse
+            if r0 == 0 then
+                goto .sec_fail
+            end
+            ex = r0
+            a0 = ex
+            a1 = mem64[seca + SECA_ALIASES]
+            a2 = mem64[seca + SECA_ALIAS_LEN]
+            invoke sh_expr_uses_binding
+            if r0 ~= 0 then
+                goto .sec_fail
+            end
+            a0 = ex
+            a1 = mem64[seca + SECA_MID]
+            a2 = mem64[seca + SECA_SCOPE]
+            invoke core.eval_layout_int
+            goto .sec_ret
+        .sec_fail:
+            r0 = 0
+            a1 = 0
+            a2 = 0
+        .sec_ret:
+        end
+        ret
+    end
 
-// sh_push_op(x0=ops_buf, x1=op_len_ptr, w2=op, w3=dst, w4=src0, w5=src1, w6=imm32) -> x0=1
-// Dynamically grows ops_buf and parallel op_lines via [x1,-8]=ops_buf, [x1,0]=op_len,
-// [x1,56]=op_cap, [x1,128]=op_lines_buf, [x1,136]=cur_line (parse_decl frame).
+// sh_push_op(abi.arg0=ShOpBuf*, abi.arg1=op, abi.arg2=dst, abi.arg3=src0, abi.arg4=src1, abi.arg5=imm32) -> abi.ret0=1
 sh_push_op:
-    ldr x7, [x1]
-    ldr x8, [x1, 56]
-    cmp x7, x8
-    b.lt .spo_write
-    // Grow ops_buf & op_lines_buf: new_cap = cap * 2
-    stp x29, x30, [sp, -64]!
-    stp x1, x2, [sp, 16]
-    stp x3, x4, [sp, 32]
-    stp x5, x6, [sp, 48]
-    lsl x8, x8, 1
-    str x8, [x1, 56]
-    lsl x0, x8, 3
-    bl sys.alloc                // x0 = new_ops_buf
-    ldp x1, x2, [sp, 16]
-    ldr x9, [x1, -8]            // old_ops_buf
-    ldr x7, [x1]                // op_len
-    mov x10, 0
-.spo_cp:
-    cmp x10, x7
-    b.ge .spo_cp_done
-    ldr x11, [x9, x10, lsl 3]
-    str x11, [x0, x10, lsl 3]
-    add x10, x10, 1
-    b .spo_cp
-.spo_cp_done:
-    str x0, [x1, -8]
-    // Grow parallel op_lines_buf (u32[new_cap])
-    ldr x8, [x1, 56]
-    lsl x0, x8, 2
-    bl sys.alloc                // x0 = new_lines_buf
-    ldp x1, x2, [sp, 16]
-    ldr x9, [x1, 128]           // old_lines_buf
-    ldr x7, [x1]                // op_len
-    mov x10, 0
-.spo_lcp:
-    cmp x10, x7
-    b.ge .spo_lcp_done
-    ldr w11, [x9, x10, lsl 2]
-    str w11, [x0, x10, lsl 2]
-    add x10, x10, 1
-    b .spo_lcp
-.spo_lcp_done:
-    str x0, [x1, 128]
-    ldr x0, [x1, -8]            // restore x0 = new_ops_buf
-    ldp x3, x4, [sp, 32]
-    ldp x5, x6, [sp, 48]
-    ldp x29, x30, [sp], 64
-.spo_write:
-    add x9, x0, x7, lsl 3
-    strb w2, [x9, 0]
-    strb w3, [x9, 1]
-    strb w4, [x9, 2]
-    strb w5, [x9, 3]
-    str  w6, [x9, 4]
-    ldr x9, [x1, 128]           // op_lines_buf
-    ldr x10, [x1, 136]          // cur_line
-    str w10, [x9, x7, lsl 2]
-    add x7, x7, 1
-    str x7, [x1]
-    mov x0, 1
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let sob @ abi.s0, nlen @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(sp_op: u64, sp_dst: u64, sp_s0: u64, sp_s1: u64, sp_imm: u64), align 16
+            sob = a0
+            t0 = mem64[sob + SOB_LEN]
+            t1 = mem64[sob + SOB_CAP]
+            if t0 >=s t1 then
+                mem64[stack + frame.sp_op] = a1
+                mem64[stack + frame.sp_dst] = a2
+                mem64[stack + frame.sp_s0] = a3
+                mem64[stack + frame.sp_s1] = a4
+                mem64[stack + frame.sp_imm] = a5
+                // Grow ops_buf: new_cap = cap * 2
+                t1 <<= 1
+                mem64[sob + SOB_CAP] = t1
+                a0 = t1
+                a0 <<= 3
+                invoke sys.alloc
+                a1 = mem64[sob + SOB_OPS]
+                nlen = mem64[sob + SOB_LEN]
+                t0 = 0
+                while t0 <s nlen do
+                    t1 = mem64[a1 + t0 * 8]
+                    mem64[r0 + t0 * 8] = t1
+                    t0 += 1
+                end
+                mem64[sob + SOB_OPS] = r0
+                // Grow parallel op_lines_buf (u32[new_cap])
+                a0 = mem64[sob + SOB_CAP]
+                a0 <<= 2
+                invoke sys.alloc
+                a1 = mem64[sob + SOB_LINES]
+                t0 = 0
+                while t0 <s nlen do
+                    t1 = mem32[a1 + t0 * 4]
+                    mem32[r0 + t0 * 4] = t1
+                    t0 += 1
+                end
+                mem64[sob + SOB_LINES] = r0
+                a1 = mem64[stack + frame.sp_op]
+                a2 = mem64[stack + frame.sp_dst]
+                a3 = mem64[stack + frame.sp_s0]
+                a4 = mem64[stack + frame.sp_s1]
+                a5 = mem64[stack + frame.sp_imm]
+                t0 = nlen
+            end
+            t1 = t0
+            t1 <<= 3
+            a0 = mem64[sob + SOB_OPS]
+            a0 += t1
+            mem8[a0 + 0] = a1
+            mem8[a0 + 1] = a2
+            mem8[a0 + 2] = a3
+            mem8[a0 + 3] = a4
+            mem32[a0 + 4] = a5
+            a0 = mem64[sob + SOB_LINES]
+            t1 = mem64[sob + SOB_CUR_LINE]
+            mem32[a0 + t0 * 4] = t1
+            t0 += 1
+            mem64[sob + SOB_LEN] = t0
+            r0 = 1
+        end
+        ret
+    end
 
-// sh_push_alias(x0=alias_buf_ptr(&[sp,160]), x1=name, x2=kind, x3=index)
-// Expects [x0,0]=aliases_buf, [x0,8]=alias_len, [x0,96]=alias_cap (at [sp,256] in parse_decl).
+// sh_push_alias(abi.arg0=ShAliasBuf*, abi.arg1=name, abi.arg2=kind, abi.arg3=index)
 sh_push_alias:
-    ldr x5, [x0, 8]             // alias_len
-    ldr x6, [x0, 96]            // alias_cap
-    cmp x5, x6
-    b.lt .spa_write
-    // Grow aliases_buf: new_cap = cap * 2
-    stp x29, x30, [sp, -48]!
-    stp x0, x1, [sp, 16]
-    stp x2, x3, [sp, 32]
-    lsl x6, x6, 1
-    str x6, [x0, 96]
-    mov x7, SA_SIZE
-    mul x0, x6, x7
-    bl sys.alloc                // x0 = new_buf
-    ldp x4, x1, [sp, 16]        // x4 = alias_buf_ptr
-    ldr x8, [x4, 0]             // old_buf
-    ldr x5, [x4, 8]             // alias_len
-    mov x9, 0
-    mov x10, SA_SIZE
-.spa_cp:
-    cmp x9, x5
-    b.ge .spa_cp_done
-    madd x11, x9, x10, x8
-    madd x12, x9, x10, x0
-    ldp x13, x14, [x11, 0]
-    ldr x15, [x11, 16]
-    stp x13, x14, [x12, 0]
-    str x15, [x12, 16]
-    add x9, x9, 1
-    b .spa_cp
-.spa_cp_done:
-    str x0, [x4, 0]
-    mov x0, x4
-    ldp x2, x3, [sp, 32]
-    ldp x29, x30, [sp], 48
-.spa_write:
-    ldr x7, [x0, 0]             // aliases_buf
-    ldr x5, [x0, 8]             // alias_len
-    mov x8, SA_SIZE
-    madd x7, x5, x8, x7
-    str x1, [x7, SA_NAME]
-    str x2, [x7, SA_KIND]
-    str x3, [x7, SA_INDEX]
-    add x5, x5, 1
-    str x5, [x0, 8]
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let sab @ abi.s0, nlen @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(sp_name: u64, sp_kind: u64, sp_idx: u64), align 16
+            sab = a0
+            t0 = mem64[sab + SAB_LEN]
+            t1 = mem64[sab + SAB_CAP]
+            if t0 >=s t1 then
+                mem64[stack + frame.sp_name] = a1
+                mem64[stack + frame.sp_kind] = a2
+                mem64[stack + frame.sp_idx] = a3
+                t1 <<= 1
+                mem64[sab + SAB_CAP] = t1
+                a0 = t1
+                a1 = SA_SIZE
+                a0 *= a1
+                invoke sys.alloc
+                a1 = mem64[sab + SAB_BUF]
+                nlen = mem64[sab + SAB_LEN]
+                a2 = r0
+                t0 = 0
+                while t0 <s nlen do
+                    t1 = mem64[a1 + 0]
+                    mem64[a2 + 0] = t1
+                    t1 = mem64[a1 + 8]
+                    mem64[a2 + 8] = t1
+                    t1 = mem64[a1 + 16]
+                    mem64[a2 + 16] = t1
+                    a1 += SA_SIZE
+                    a2 += SA_SIZE
+                    t0 += 1
+                end
+                mem64[sab + SAB_BUF] = r0
+                a1 = mem64[stack + frame.sp_name]
+                a2 = mem64[stack + frame.sp_kind]
+                a3 = mem64[stack + frame.sp_idx]
+                t0 = nlen
+            end
+            a4 = mem64[sab + SAB_BUF]
+            a5 = SA_SIZE
+            t1 = t0
+            t1 *= a5
+            a4 += t1
+            mem64[a4 + SA_NAME] = a1
+            mem64[a4 + SA_KIND] = a2
+            mem64[a4 + SA_INDEX] = a3
+            t0 += 1
+            mem64[sab + SAB_LEN] = t0
+        end
+        ret
+    end
 
 // ============================================================================
-// parse_decl(x0=mid, x1=scope, x2=toks, x3=ntoks, x4=pos_ptr, x5=file)
-// Parses `shader compute <name>, local=(lx, ly, lz) ... end` and stores ShaderDecl.
+// parse_decl(abi.arg0=mid, abi.arg1=scope, abi.arg2=toks, abi.arg3=ntoks, abi.arg4=pos_ptr, abi.arg5=file)
+// Parses `shader <compute|vertex|fragment> <name> ... end` and stores ShaderDecl.
 // ============================================================================
 parse_decl:
-    stp x29, x30, [sp, -320]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    // Locals:
-    // [sp,  88] = scope
-    // [sp,  96] = sh_name
-    // [sp, 104] = kw_line
-    // [sp, 112] = local_x, [sp, 120] = local_y, [sp, 128] = local_z
-    // [sp, 136] = num_bufs
-    // [sp, 144] = ops_buf
-    // [sp, 152] = op_len
-    // [sp, 160] = aliases_buf
-    // [sp, 168] = alias_len
-    // [sp, 176] = had_err
-    // [sp, 184] = closed
-    // [sp, 192] = tmp0, [sp, 200] = tmp1
-    // [sp, 208] = op_cap (must stay at [sp+152 + 56] for sh_push_op)
-    // [sp, 216] = cf_depth, [sp, 224..239] = cf_stack[16], [sp, 240] = tmp2, [sp, 248] = tmp3
-    // [sp, 256] = alias_cap (must stay at [sp+160 + 96] for sh_push_alias)
-    // [sp, 264] = shared_bytes, [sp, 272] = stage (0=compute, 1=vertex, 2=fragment)
-    // [sp, 280] = op_lines_buf (must stay at [sp+152 + 128] for sh_push_op)
-    // [sp, 288] = cur_line (must stay at [sp+152 + 136] for sh_push_op)
-    // [sp, 296] = decl_exp_id
-    mov x19, x0                 // mid
-    str x1, [sp, 88]            // scope
-    mov x20, x2                 // toks
-    mov x21, x3                 // ntoks
-    mov x22, x4                 // pos_ptr
-    mov x23, x5                 // file
-    ldr x6, [x28, kyogre.ST_CUR_EXP]
-    str x6, [sp, 296]           // decl_exp_id
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let toks @ abi.s0, ntoks @ abi.s1, pos_p @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(mid: u64, scope: u64, file: u64, sh_name: u64, kw_line: u64, decl_exp: u64, local_dim: u64[3], num_bufs: u64, shared_b: u64, stage: u64, had_err: u64, closed: u64, cf_depth: u64, cf_stack: u8[32], sob: u64[5], sab: u64[3], seca: u64[8], tmp0: u64, tmp1: u64, tmp2: u64, tmp3: u64, lline: u64, sign_m: u64, probe: u64, imm_v: u64, lo_v: u64, hi_v: u64), align 16
+            mem64[stack + frame.mid] = a0
+            mem64[stack + frame.scope] = a1
+            toks = a2
+            ntoks = a3
+            pos_p = a4
+            mem64[stack + frame.file] = a5
+            t0 = mem64[state + kyogre.ST_CUR_EXP]
+            mem64[stack + frame.decl_exp] = t0
 
-    // Capture kw_line & consume 'shader'
-    ldr x1, [x22]
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x6, [x0, kyogre.TK_LINE]
-    str x6, [sp, 104]
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
+            // Initialize invariant fields of ShEvalConstArgs
+            mem64[stack + frame.seca + SECA_TOKS] = toks
+            mem64[stack + frame.seca + SECA_NTOKS] = ntoks
+            mem64[stack + frame.seca + SECA_POS_PTR] = pos_p
+            mem64[stack + frame.seca + SECA_FILE] = a5
+            mem64[stack + frame.seca + SECA_MID] = a0
+            mem64[stack + frame.seca + SECA_SCOPE] = a1
+            t0 = 0
+            mem64[stack + frame.seca + SECA_ALIASES] = t0
+            mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
 
-    // Expect 'compute', 'vertex', or 'fragment'
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_hdr_err
-    ldr x25, [x0, kyogre.TK_TEXT]
-    mov x24, 0                  // stage: 0=compute, 1=vertex, 2=fragment
-    mov x0, x25
-    adr x1, sh_s_compute
-    bl sys.strcaseeq
-    cbnz x0, .pd_stage_ok
-    mov x24, 1
-    mov x0, x25
-    adr x1, sh_s_vertex
-    bl sys.strcaseeq
-    cbnz x0, .pd_stage_ok
-    mov x24, 2
-    mov x0, x25
-    adr x1, sh_s_fragment
-    bl sys.strcaseeq
-    cbz x0, .pd_hdr_err
-.pd_stage_ok:
-    str x24, [sp, 272]          // persist stage across body parsing
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
+            // Capture kw_line & consume 'shader'
+            a1 = mem64[pos_p]
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_LINE]
+            mem64[stack + frame.kw_line] = t0
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
 
-    // Expect shader <name>
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_hdr_err
-    ldr x5, [x0, kyogre.TK_TEXT]
-    str x5, [sp, 96]
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
+            // Expect 'compute', 'vertex', or 'fragment'
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_hdr_err
+            end
+            sv3 = mem64[r0 + kyogre.TK_TEXT]
+            sv4 = 0                  // stage: 0=compute, 1=vertex, 2=fragment
+            a0 = sv3
+            addr.near @a1, sh_s_compute
+            invoke sys.strcaseeq
+            if r0 == 0 then
+                sv4 = 1
+                a0 = sv3
+                addr.near @a1, sh_s_vertex
+                invoke sys.strcaseeq
+                if r0 == 0 then
+                    sv4 = 2
+                    a0 = sv3
+                    addr.near @a1, sh_s_fragment
+                    invoke sys.strcaseeq
+                    if r0 == 0 then
+                        goto .pd_hdr_err
+                    end
+                end
+            end
+            mem64[stack + frame.stage] = sv4
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
 
-    // For vertex/fragment stages: local=(1,1,1), shared=0, expect EOL directly
-    cbz x24, .pd_hdr_compute
-    mov x4, 1
-    str x4, [sp, 112]
-    str x4, [sp, 120]
-    str x4, [sp, 128]
-    str xzr, [sp, 264]
-    b .pd_hdr_eol
-.pd_hdr_compute:
+            // Expect shader <name>
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_hdr_err
+            end
+            t0 = mem64[r0 + kyogre.TK_TEXT]
+            mem64[stack + frame.sh_name] = t0
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
 
-    // Expect ',' 'local' '=' '('
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
+            // For vertex/fragment stages: local=(1,1,1), shared=0, expect EOL directly
+            if sv4 ~= 0 then
+                t0 = 1
+                mem64[stack + frame.local_dim + 0] = t0
+                mem64[stack + frame.local_dim + 8] = t0
+                mem64[stack + frame.local_dim + 16] = t0
+                t0 = 0
+                mem64[stack + frame.shared_b] = t0
+                goto .pd_hdr_eol
+            end
 
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_hdr_err
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, sh_s_local
-    bl sys.strcaseeq
-    cbz x0, .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
+            // Expect ',' 'local' '=' '('
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_hdr_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
 
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EQ
-    b.ne .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_hdr_err
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            addr.near @a1, sh_s_local
+            invoke sys.strcaseeq
+            if r0 == 0 then
+                goto .pd_hdr_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
 
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LPAREN
-    b.ne .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_EQ then
+                goto .pd_hdr_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
 
-    // Parse 3 local dimensions: lx, ly, lz
-    mov x24, 0                  // d = 0..2
-.pd_dim_lp:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    mov x6, 0
-    mov x7, 0
-    bl sh_eval_const
-    cbz x2, .pd_hdr_err
-    cbnz x1, .pd_hdr_err
-    cbz x0, .pd_hdr_err
-    cmp x0, 1024
-    b.hi .pd_hdr_err
-    add x6, sp, 112
-    str x0, [x6, x24, lsl 3]
-    cmp x24, 2
-    b.ge .pd_dim_end
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    add x24, x24, 1
-    b .pd_dim_lp
-.pd_dim_end:
-    // Validate local_x * local_y * local_z <= 1024
-    ldr x0, [sp, 112]
-    ldr x1, [sp, 120]
-    ldr x2, [sp, 128]
-    mul x0, x0, x1
-    mul x0, x0, x2
-    cmp x0, 1024
-    b.hi .pd_hdr_err
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_LPAREN then
+                goto .pd_hdr_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
 
-    // Expect ')', optional `, shared=<bytes>`, and EOL
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RPAREN
-    b.ne .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    str xzr, [sp, 264]          // shared_bytes = 0 (default)
+            // Parse 3 local dimensions: lx, ly, lz
+            sv3 = 0                  // d = 0..2
+        .pd_dim_lp:
+            addr_stack @a0, frame.seca
+            invoke sh_eval_const
+            if a2 == 0 then
+                goto .pd_hdr_err
+            end
+            if a1 ~= 0 then
+                goto .pd_hdr_err
+            end
+            if r0 == 0 then
+                goto .pd_hdr_err
+            end
+            if r0 >u 1024 then
+                goto .pd_hdr_err
+            end
+            addr_stack @t0, frame.local_dim
+            mem64[t0 + sv3 * 8] = r0
+            if sv3 >=s 2 then
+                goto .pd_dim_end
+            end
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_hdr_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            sv3 += 1
+            goto .pd_dim_lp
+        .pd_dim_end:
 
-    // Optional `, shared=<expr>`
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbnz x0, .pd_hdr_eol
-    ldr x1, [x22]
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_hdr_err
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, sh_s_shared
-    bl sys.strcaseeq
-    cbz x0, .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_hdr_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EQ
-    b.ne .pd_hdr_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, 64
-    mov x4, x19
-    ldr x5, [sp, 88]
-    mov x6, 0
-    mov x7, 0
-    bl sh_eval_const
-    cbz x2, .pd_hdr_err
-    cbnz x1, .pd_hdr_err
-    tst x0, 3
-    b.ne .pd_hdr_err
-    movi x4, SH_MAX_SHARED_BYTES
-    cmp x0, x4
-    b.hi .pd_hdr_err
-    str x0, [sp, 264]           // shared_bytes
+            // Validate local_x * local_y * local_z <= 1024
+            t0 = mem64[stack + frame.local_dim + 0]
+            t1 = mem64[stack + frame.local_dim + 8]
+            t0 *= t1
+            t1 = mem64[stack + frame.local_dim + 16]
+            t0 *= t1
+            if t0 >u 1024 then
+                goto .pd_hdr_err
+            end
 
-.pd_hdr_eol:
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_hdr_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
+            // Expect ')', optional `, shared=<bytes>`, and EOL
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_RPAREN then
+                goto .pd_hdr_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            t0 = 0
+            mem64[stack + frame.shared_b] = t0
 
-    // Allocate ops_buf, parallel op_lines_buf (dynamically grown by sh_push_op), and aliases_buf
-    mov x0, SH_OPS_INIT * 8
-    bl sys.alloc
-    str x0, [sp, 144]
-    str xzr, [sp, 152]
-    mov x0, SH_OPS_INIT * 4
-    bl sys.alloc
-    str x0, [sp, 280]
-    ldr x0, [sp, 104]           // kw_line as initial cur_line
-    str x0, [sp, 288]
-    mov x0, SH_OPS_INIT
-    str x0, [sp, 208]
-    str xzr, [sp, 136]
-    mov x0, SH_ALIAS_INIT * SA_SIZE
-    bl sys.alloc
-    str x0, [sp, 160]
-    str xzr, [sp, 168]
-    mov x0, SH_ALIAS_INIT
-    str x0, [sp, 256]
-    str xzr, [sp, 176]
-    str xzr, [sp, 184]
-    str xzr, [sp, 216]          // cf_depth = 0
+            // Optional `, shared=<expr>`
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                a1 = mem64[pos_p]
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_COMMA then
+                    goto .pd_hdr_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_hdr_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_hdr_err
+                end
+                a0 = mem64[r0 + kyogre.TK_TEXT]
+                addr.near @a1, sh_s_shared
+                invoke sys.strcaseeq
+                if r0 == 0 then
+                    goto .pd_hdr_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_hdr_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_EQ then
+                    goto .pd_hdr_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                addr_stack @a0, frame.seca
+                invoke sh_eval_const
+                if a2 == 0 then
+                    goto .pd_hdr_err
+                end
+                if a1 ~= 0 then
+                    goto .pd_hdr_err
+                end
+                t0 = r0
+                t0 &= 3
+                if t0 ~= 0 then
+                    goto .pd_hdr_err
+                end
+                movi @t1, SH_MAX_SHARED_BYTES
+                if r0 >u t1 then
+                    goto .pd_hdr_err
+                end
+                mem64[stack + frame.shared_b] = r0
+            end
 
-    // If shared_bytes > 0, emit SH_OP_SHARED_BYTES as op 0
-    ldr x6, [sp, 264]
-    cbz x6, .pd_body
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_SHARED_BYTES
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    bl sh_push_op
+        .pd_hdr_eol:
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_hdr_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
 
-    // ---- Body statement loop ----
-.pd_body:
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_body_done
-    mov x0, x20
-    bl lexer.tok_ptr
-    mov x24, x0                 // t0
-    ldr x4, [x24, kyogre.TK_KIND]
-    cbz x4, .pd_body_done       // TOK_EOF
-    cmp x4, kyogre.TOK_NEWLINE
-    b.ne .pd_line
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    b .pd_body
+            // Allocate ops_buf, parallel op_lines_buf, and aliases_buf
+            a0 = SH_OPS_INIT * 8
+            invoke sys.alloc
+            mem64[stack + frame.sob + SOB_OPS] = r0
+            t0 = 0
+            mem64[stack + frame.sob + SOB_LEN] = t0
+            t0 = SH_OPS_INIT
+            mem64[stack + frame.sob + SOB_CAP] = t0
+            a0 = SH_OPS_INIT * 4
+            invoke sys.alloc
+            mem64[stack + frame.sob + SOB_LINES] = r0
+            t0 = mem64[stack + frame.kw_line]
+            mem64[stack + frame.sob + SOB_CUR_LINE] = t0
 
-.pd_line:
-    ldr x26, [x24, kyogre.TK_LINE]  // lline (load before checking TOK_IDENT!)
-    str x26, [sp, 288]              // cur_line for sh_push_op
-    cmp x4, kyogre.TOK_LPAREN
-    b.eq .pd_tuple_sample
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x25, [x24, kyogre.TK_TEXT]  // kw
+            a0 = SH_ALIAS_INIT * SA_SIZE
+            invoke sys.alloc
+            mem64[stack + frame.sab + SAB_BUF] = r0
+            t0 = 0
+            mem64[stack + frame.sab + SAB_LEN] = t0
+            t0 = SH_ALIAS_INIT
+            mem64[stack + frame.sab + SAB_CAP] = t0
 
-    // Check `end` (at EOL): closes innermost if/while when cf_depth > 0, else closes shader
-    mov x0, x25
-    adr x1, sh_s_end
-    bl sys.streq
-    cbz x0, .pd_not_end
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    add x2, x2, 1
-    bl at_eol
-    cbz x0, .pd_not_end
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x5, [sp, 216]           // cf_depth
-    cbz x5, .pd_close_shader
-    sub x5, x5, 1
-    str x5, [sp, 216]
-    add x6, sp, 224
-    ldrb w7, [x6, x5]           // top kind (1=if, 2=if_else, 3=while)
-    mov w2, SH_OP_ENDIF
-    cmp w7, 3
-    b.ne .pd_end_emit
-    mov w2, SH_OP_WHILE_END
-.pd_end_emit:
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
-.pd_close_shader:
-    mov x0, 1
-    str x0, [sp, 184]           // closed = 1
-    b .pd_body_done
-.pd_not_end:
+            t0 = 0
+            mem64[stack + frame.num_bufs] = t0
+            mem64[stack + frame.had_err] = t0
+            mem64[stack + frame.closed] = t0
+            mem64[stack + frame.cf_depth] = t0
 
-    // Check `else` (at EOL)
-    mov x0, x25
-    adr x1, sh_s_else
-    bl sys.streq
-    cbz x0, .pd_not_else
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    add x2, x2, 1
-    bl at_eol
-    cbz x0, .pd_not_else
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x5, [sp, 216]
-    cbz x5, .pd_line_err_noskip
-    sub x5, x5, 1
-    add x6, sp, 224
-    ldrb w7, [x6, x5]
-    cmp w7, 1
-    b.ne .pd_line_err_noskip
-    mov w7, 2
-    strb w7, [x6, x5]
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_ELSE
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
-.pd_not_else:
+            // If shared_bytes > 0, emit SH_OP_SHARED_BYTES as op 0
+            a5 = mem64[stack + frame.shared_b]
+            if a5 ~= 0 then
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_SHARED_BYTES
+                a2 = 0
+                a3 = 0
+                a4 = 0
+                invoke sh_push_op
+            end
 
-    // Check `if` or `while`: <if|while> <u32|f32|s32> <a> <cmp> <b> <then|do>
-    mov x0, x25
-    adr x1, sh_s_if
-    bl sys.streq
-    cbnz x0, .pd_cf_if
-    mov x0, x25
-    adr x1, sh_s_while
-    bl sys.streq
-    cbz x0, .pd_not_cf
-    mov x0, 1                   // is_while = 1
-    b .pd_cf_common
-.pd_cf_if:
-    mov x0, 0                   // is_while = 0
-.pd_cf_common:
-    str x0, [sp, 192]           // [sp, 192] = is_while (0=if, 1=while, 0x10000|dst=cmp expr)
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x0, 2
-    b.hs .pd_cf_no_depth
-    ldr x5, [sp, 216]
-    cmp x5, SH_CF_MAX_DEPTH
-    b.hs .pd_line_err
-.pd_cf_no_depth:
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x27, [x0, kyogre.TK_TEXT]
-    mov x0, x27
-    adr x1, sh_s_u32
-    bl sys.strcaseeq
-    cbnz x0, .pd_ct_u32
-    mov x0, x27
-    adr x1, sh_s_f32
-    bl sys.strcaseeq
-    cbnz x0, .pd_ct_f32
-    mov x0, x27
-    adr x1, sh_s_s32
-    bl sys.strcaseeq
-    cbz x0, .pd_line_err
-    mov x0, SH_CMPTYPE_S32
-    b .pd_ct_ok
-.pd_ct_u32:
-    mov x0, SH_CMPTYPE_U32
-    b .pd_ct_ok
-.pd_ct_f32:
-    mov x0, SH_CMPTYPE_F32
-.pd_ct_ok:
-    str x0, [sp, 200]           // cmptype
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 240]           // lhs_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    mov x5, -1
-    cmp x4, kyogre.TOK_LT
-    b.ne .cf_le
-    mov x5, SH_CMP_LT
-    b .cf_cmp1
-.cf_le:
-    cmp x4, kyogre.TOK_LE
-    b.ne .cf_gt
-    mov x5, SH_CMP_LE
-    b .cf_cmp1
-.cf_gt:
-    cmp x4, kyogre.TOK_GT
-    b.ne .cf_ge
-    mov x5, SH_CMP_GT
-    b .cf_cmp1
-.cf_ge:
-    cmp x4, kyogre.TOK_GE
-    b.ne .cf_eq
-    mov x5, SH_CMP_GE
-    b .cf_cmp1
-.cf_eq:
-    cmp x4, kyogre.TOK_EQEQ
-    b.ne .cf_neq
-    mov x5, SH_CMP_EQ
-    b .cf_cmp1
-.cf_neq:
-    cmp x4, kyogre.TOK_NEQ
-    b.ne .cf_bang
-    mov x5, SH_CMP_NE
-    b .cf_cmp1
-.cf_bang:
-    cmp x4, kyogre.TOK_BANG
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EQ
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 2
-    str x1, [x22]
-    mov x5, SH_CMP_NE
-    b .cf_cmp_ok
-.cf_cmp1:
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-.cf_cmp_ok:
-    ldr x6, [sp, 200]           // cmptype
-    orr x5, x5, x6, lsl 8       // imm32 = cmp | (cmptype << 8)
-    str x5, [sp, 200]           // store imm32
-    // Parse rhs_v
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 248]           // rhs_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    // Check if this is `vD = cmp <type> <vA> <op> <vB>` (encoded as 0x10000 | dst_v in [sp, 192])
-    ldr x5, [sp, 192]
-    cmp x5, 2
-    b.lo .cf_expect_kw
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_CMP
-    ldr x3, [sp, 192]
-    and w3, w3, 0xff            // dst_v
-    ldr x4, [sp, 240]           // lhs_v
-    ldr x5, [sp, 248]           // rhs_v
-    ldr x6, [sp, 200]           // imm32 = cmp | (cmptype << 8)
-    bl sh_push_op
-    b .pd_body
-.cf_expect_kw:
-    // Expect 'then' (if) or 'do' (while) + EOL
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x0, [x0, kyogre.TK_TEXT]
-    ldr x5, [sp, 192]
-    adr x1, sh_s_then
-    cbz x5, .cf_chk_kw
-    adr x1, sh_s_do
-.cf_chk_kw:
-    bl sys.streq
-    cbz x0, .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    // Push CF frame and emit IR ops
-    ldr x5, [sp, 216]
-    add x6, sp, 224
-    ldr x7, [sp, 192]           // is_while
-    cbnz x7, .cf_emit_while
-    mov w8, 1
-    strb w8, [x6, x5]
-    add x5, x5, 1
-    str x5, [sp, 216]
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_IF
-    mov w3, 0
-    ldr x4, [sp, 240]
-    ldr x5, [sp, 248]
-    ldr x6, [sp, 200]
-    bl sh_push_op
-    b .pd_body
-.cf_emit_while:
-    mov w8, 3
-    strb w8, [x6, x5]
-    add x5, x5, 1
-    str x5, [sp, 216]
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_WHILE_BEGIN
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_WHILE_COND
-    mov w3, 0
-    ldr x4, [sp, 240]
-    ldr x5, [sp, 248]
-    ldr x6, [sp, 200]
-    bl sh_push_op
-    b .pd_body
-.pd_not_cf:
+            // ---- Body statement loop ----
+        .pd_body:
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_body_done
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == 0 then
+                goto .pd_body_done
+            end
+            if t0 == kyogre.TOK_NEWLINE then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                goto .pd_body
+            end
 
-    // Check `end_shader`
-    mov x0, x25
-    adr x1, sh_s_end_shader
-    bl sys.strcaseeq
-    cbz x0, .pd_not_es
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    ldr x5, [sp, 216]
-    cbnz x5, .pd_line_err       // reject end_shader inside open if/while!
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_END
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
-.pd_not_es:
+            t1 = mem64[r0 + kyogre.TK_LINE]
+            mem64[stack + frame.lline] = t1
+            mem64[stack + frame.sob + SOB_CUR_LINE] = t1
+            if t0 == kyogre.TOK_LPAREN then
+                goto .pd_tuple_sample
+            end
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            sv3 = mem64[r0 + kyogre.TK_TEXT]     // kw
 
-    // Check `buffer <alias> @ <id>`
-    mov x0, x25
-    adr x1, sh_s_buffer
-    bl sys.strcaseeq
-    cbz x0, .pd_not_buf
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x27, [x0, kyogre.TK_TEXT]   // alias name
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x27
-    bl is_sh_reserved
-    cbnz x0, .pd_line_err
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x2, x27
-    mov x3, -1
-    bl find_alias
-    cmp x0, 0
-    b.ge .pd_line_err
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_AT
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    cbnz x1, .pd_line_err
-    cmp x0, SH_BUF_MAX
-    b.hs .pd_line_err
-    str x0, [sp, 192]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    add x0, sp, 160
-    mov x1, x27
-    mov x2, SH_ALIAS_BUF
-    ldr x3, [sp, 192]
-    bl sh_push_alias
-    ldr x0, [sp, 192]
-    add x0, x0, 1
-    ldr x1, [sp, 136]
-    cmp x0, x1
-    b.ls .pd_body
-    str x0, [sp, 136]           // num_bufs = max(num_bufs, bid + 1)
-    b .pd_body
-.pd_not_buf:
+            // Check `end` (at EOL): closes innermost if/while when cf_depth > 0, else closes shader
+            a0 = sv3
+            addr.near @a1, sh_s_end
+            invoke sys.streq
+            if r0 ~= 0 then
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                a2 += 1
+                invoke at_eol
+                if r0 ~= 0 then
+                    a0 = toks
+                    a1 = ntoks
+                    a2 = pos_p
+                    invoke sh_skip_line
+                    t0 = mem64[stack + frame.cf_depth]
+                    if t0 == 0 then
+                        t0 = 1
+                        mem64[stack + frame.closed] = t0
+                        goto .pd_body_done
+                    end
+                    t0 -= 1
+                    mem64[stack + frame.cf_depth] = t0
+                    addr_stack @t1, frame.cf_stack
+                    a1 = mem8[t1 + t0]
+                    if a1 == 3 then
+                        a1 = SH_OP_WHILE_END
+                    else
+                        a1 = SH_OP_ENDIF
+                    end
+                    addr_stack @a0, frame.sob
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke sh_push_op
+                    goto .pd_body
+                end
+            end
 
-    // Check `uniform <alias> @ <slot>`
-    mov x0, x25
-    adr x1, sh_s_uniform
-    bl sys.strcaseeq
-    cbz x0, .pd_not_unif
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x27, [x0, kyogre.TK_TEXT]
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x27
-    bl is_sh_reserved
-    cbnz x0, .pd_line_err
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x2, x27
-    mov x3, -1
-    bl find_alias
-    cmp x0, 0
-    b.ge .pd_line_err
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_AT
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    cbnz x1, .pd_line_err
-    cmp x0, SH_UNIF_MAX
-    b.hs .pd_line_err
-    str x0, [sp, 192]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    add x0, sp, 160
-    mov x1, x27
-    mov x2, SH_ALIAS_UNIF
-    ldr x3, [sp, 192]
-    bl sh_push_alias
-    b .pd_body
-.pd_not_unif:
+            // Check `else` (at EOL)
+            a0 = sv3
+            addr.near @a1, sh_s_else
+            invoke sys.streq
+            if r0 ~= 0 then
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                a2 += 1
+                invoke at_eol
+                if r0 ~= 0 then
+                    a0 = toks
+                    a1 = ntoks
+                    a2 = pos_p
+                    invoke sh_skip_line
+                    t0 = mem64[stack + frame.cf_depth]
+                    if t0 == 0 then
+                        goto .pd_line_err_noskip
+                    end
+                    t0 -= 1
+                    addr_stack @t1, frame.cf_stack
+                    a1 = mem8[t1 + t0]
+                    if a1 ~= 1 then
+                        goto .pd_line_err_noskip
+                    end
+                    a1 = 2
+                    mem8[t1 + t0] = a1
+                    addr_stack @a0, frame.sob
+                    a1 = SH_OP_ELSE
+                    a2 = 0
+                    a3 = 0
+                    a4 = 0
+                    a5 = 0
+                    invoke sh_push_op
+                    goto .pd_body
+                end
+            end
 
-    // Check `texture <alias> @ <slot>` (vertex or fragment stage, slot 0..3)
-    mov x0, x25
-    adr x1, sh_s_texture
-    bl sys.strcaseeq
-    cbz x0, .pd_not_tex
-    ldr x0, [sp, 272]
-    cbz x0, .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x27, [x0, kyogre.TK_TEXT]
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x27
-    bl is_sh_reserved
-    cbnz x0, .pd_line_err
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x2, x27
-    mov x3, -1
-    bl find_alias
-    cmp x0, 0
-    b.ge .pd_line_err
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_AT
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    cbnz x1, .pd_line_err
-    cmp x0, SH_TEX_MAX
-    b.hs .pd_line_err
-    str x0, [sp, 192]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    add x0, sp, 160
-    mov x1, x27
-    mov x2, SH_ALIAS_TEX
-    ldr x3, [sp, 192]
-    bl sh_push_alias
-    b .pd_body
-.pd_not_tex:
+            // Check `if` or `while`: <if|while> <u32|f32|s32> <a> <cmp> <b> <then|do>
+            a0 = sv3
+            addr.near @a1, sh_s_if
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                goto .pd_cf_common
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_while
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 1
+                goto .pd_cf_common
+            end
+            goto .pd_not_cf
 
-    // Check `let <alias> @ vN [, ...]`
-    mov x0, x25
-    adr x1, sh_s_let
-    bl sys.strcaseeq
-    cbz x0, .pd_not_let
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-.pd_let_lp:
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x27, [x0, kyogre.TK_TEXT]
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x27
-    bl is_sh_reserved
-    cbnz x0, .pd_line_err
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x2, x27
-    mov x3, -1
-    bl find_alias
-    cmp x0, 0
-    b.ge .pd_line_err
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_AT
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x0, [x0, kyogre.TK_TEXT]
-    bl parse_raw_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x3, x0
-    add x0, sp, 160
-    mov x1, x27
-    mov x2, SH_ALIAS_VREG
-    bl sh_push_alias
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_let_done
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_let_done
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    b .pd_let_lp
-.pd_let_done:
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    b .pd_body
-.pd_not_let:
+        .pd_cf_common:
+            mem64[stack + frame.tmp0] = t0      // 0=if, 1=while, 0x10000|dst=cmp expr
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if t0 <u 2 then
+                t1 = mem64[stack + frame.cf_depth]
+                if t1 >=u SH_CF_MAX_DEPTH then
+                    goto .pd_line_err
+                end
+            end
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            sv4 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = sv4
+            addr.near @a1, sh_s_u32
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = SH_CMPTYPE_U32
+            else
+                a0 = sv4
+                addr.near @a1, sh_s_f32
+                invoke sys.strcaseeq
+                if r0 ~= 0 then
+                    t0 = SH_CMPTYPE_F32
+                else
+                    a0 = sv4
+                    addr.near @a1, sh_s_s32
+                    invoke sys.strcaseeq
+                    if r0 == 0 then
+                        goto .pd_line_err
+                    end
+                    t0 = SH_CMPTYPE_S32
+                end
+            end
+            mem64[stack + frame.tmp1] = t0      // cmptype
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp2] = r0      // lhs_v
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_LT then
+                t1 = SH_CMP_LT
+                goto .cf_cmp1
+            end
+            if t0 == kyogre.TOK_LE then
+                t1 = SH_CMP_LE
+                goto .cf_cmp1
+            end
+            if t0 == kyogre.TOK_GT then
+                t1 = SH_CMP_GT
+                goto .cf_cmp1
+            end
+            if t0 == kyogre.TOK_GE then
+                t1 = SH_CMP_GE
+                goto .cf_cmp1
+            end
+            if t0 == kyogre.TOK_EQEQ then
+                t1 = SH_CMP_EQ
+                goto .cf_cmp1
+            end
+            if t0 == kyogre.TOK_NEQ then
+                t1 = SH_CMP_NE
+                goto .cf_cmp1
+            end
+            if t0 ~= kyogre.TOK_BANG then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_EQ then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 2
+            mem64[pos_p] = a1
+            t1 = SH_CMP_NE
+            goto .cf_cmp_ok
+        .cf_cmp1:
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+        .cf_cmp_ok:
+            t0 = mem64[stack + frame.tmp1]      // cmptype
+            t0 <<= 8
+            t1 |= t0
+            mem64[stack + frame.tmp1] = t1      // imm32 = cmp | (cmptype << 8)
+            // Parse rhs_v
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp3] = r0      // rhs_v
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            // Check if this is `vD = cmp <type> <vA> <op> <vB>` (0x10000 | dst_v)
+            t0 = mem64[stack + frame.tmp0]
+            if t0 >=u 2 then
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_CMP
+                a2 = mem64[stack + frame.tmp0]
+                a2 &= 0xff
+                a3 = mem64[stack + frame.tmp2]
+                a4 = mem64[stack + frame.tmp3]
+                a5 = mem64[stack + frame.tmp1]
+                invoke sh_push_op
+                goto .pd_body
+            end
+            // Expect 'then' (if) or 'do' (while) + EOL
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem64[stack + frame.tmp0]
+            if t0 == 0 then
+                addr.near @a1, sh_s_then
+            else
+                addr.near @a1, sh_s_do
+            end
+            invoke sys.streq
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            // Push CF frame and emit IR ops
+            t0 = mem64[stack + frame.cf_depth]
+            addr_stack @t1, frame.cf_stack
+            a2 = mem64[stack + frame.tmp0]
+            if a2 == 0 then
+                a3 = 1
+                mem8[t1 + t0] = a3
+                t0 += 1
+                mem64[stack + frame.cf_depth] = t0
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_IF
+                a2 = 0
+                a3 = mem64[stack + frame.tmp2]
+                a4 = mem64[stack + frame.tmp3]
+                a5 = mem64[stack + frame.tmp1]
+                invoke sh_push_op
+                goto .pd_body
+            end
+            a3 = 3
+            mem8[t1 + t0] = a3
+            t0 += 1
+            mem64[stack + frame.cf_depth] = t0
+            addr_stack @a0, frame.sob
+            a1 = SH_OP_WHILE_BEGIN
+            a2 = 0
+            a3 = 0
+            a4 = 0
+            a5 = 0
+            invoke sh_push_op
+            addr_stack @a0, frame.sob
+            a1 = SH_OP_WHILE_COND
+            a2 = 0
+            a3 = mem64[stack + frame.tmp2]
+            a4 = mem64[stack + frame.tmp3]
+            a5 = mem64[stack + frame.tmp1]
+            invoke sh_push_op
+            goto .pd_body
+        .pd_not_cf:
 
-    // Check `store32 <buf>[<off>], <val>`
-    mov x0, x25
-    adr x1, sh_s_store32
-    bl sys.strcaseeq
-    cbz x0, .pd_not_store
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x3, SH_ALIAS_BUF
-    bl find_alias
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 192]           // bid
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 200]           // off_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    mov x27, x0                 // val_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_STORE_U32
-    ldr x3, [sp, 192]
-    ldr x4, [sp, 200]
-    mov w5, w27
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
-.pd_not_store:
+            // Check `end_shader`
+            a0 = sv3
+            addr.near @a1, sh_s_end_shader
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                t0 = mem64[stack + frame.cf_depth]
+                if t0 ~= 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_END
+                a2 = 0
+                a3 = 0
+                a4 = 0
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
 
-    // Check `store_shared32 [<off>], <val>`
-    mov x0, x25
-    adr x1, sh_s_st_sh32
-    bl sys.strcaseeq
-    cbz x0, .pd_not_st_sh
-    ldr x0, [sp, 264]
-    cbz x0, .pd_line_err        // requires shared=<bytes> > 0
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 200]           // off_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    mov x27, x0                 // val_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_STORE_SHARED_U32
-    mov w3, 0
-    ldr x4, [sp, 200]
-    mov w5, w27
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
-.pd_not_st_sh:
+            // Check `buffer <alias> @ <id>`
+            a0 = sv3
+            addr.near @a1, sh_s_buffer
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                sv4 = mem64[r0 + kyogre.TK_TEXT]
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = sv4
+                invoke is_sh_reserved
+                if r0 ~= 0 then
+                    goto .pd_line_err
+                end
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a2 = sv4
+                a3 = -1
+                invoke find_alias
+                if r0 >=s 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_AT then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                t0 = mem64[stack + frame.sab + SAB_BUF]
+                mem64[stack + frame.seca + SECA_ALIASES] = t0
+                t0 = mem64[stack + frame.sab + SAB_LEN]
+                mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+                addr_stack @a0, frame.seca
+                invoke sh_eval_const
+                if a2 == 0 then
+                    goto .pd_line_err
+                end
+                if a1 ~= 0 then
+                    goto .pd_line_err
+                end
+                if r0 >=u SH_BUF_MAX then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp0] = r0
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sab
+                a1 = sv4
+                a2 = SH_ALIAS_BUF
+                a3 = mem64[stack + frame.tmp0]
+                invoke sh_push_alias
+                t0 = mem64[stack + frame.tmp0]
+                t0 += 1
+                t1 = mem64[stack + frame.num_bufs]
+                if t0 >u t1 then
+                    mem64[stack + frame.num_bufs] = t0
+                end
+                goto .pd_body
+            end
 
-    // Check `barrier` (compute stage only)
-    mov x0, x25
-    adr x1, sh_s_barrier
-    bl sys.strcaseeq
-    cbz x0, .pd_not_bar
-    ldr x0, [sp, 272]
-    cbnz x0, .pd_line_err       // barrier is valid only in shader compute
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_BARRIER
-    mov w3, 0
-    mov w4, 0
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
-.pd_not_bar:
+            // Check `uniform <alias> @ <slot>`
+            a0 = sv3
+            addr.near @a1, sh_s_uniform
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                sv4 = mem64[r0 + kyogre.TK_TEXT]
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = sv4
+                invoke is_sh_reserved
+                if r0 ~= 0 then
+                    goto .pd_line_err
+                end
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a2 = sv4
+                a3 = -1
+                invoke find_alias
+                if r0 >=s 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_AT then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                t0 = mem64[stack + frame.sab + SAB_BUF]
+                mem64[stack + frame.seca + SECA_ALIASES] = t0
+                t0 = mem64[stack + frame.sab + SAB_LEN]
+                mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+                addr_stack @a0, frame.seca
+                invoke sh_eval_const
+                if a2 == 0 then
+                    goto .pd_line_err
+                end
+                if a1 ~= 0 then
+                    goto .pd_line_err
+                end
+                if r0 >=u SH_UNIF_MAX then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp0] = r0
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sab
+                a1 = sv4
+                a2 = SH_ALIAS_UNIF
+                a3 = mem64[stack + frame.tmp0]
+                invoke sh_push_alias
+                goto .pd_body
+            end
 
-    // Assignment: <dst_vreg> = <rhs>
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x2, x25
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 192]           // dst_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EQ
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbnz x0, .pd_line_err
+            // Check `texture <alias> @ <slot>` (vertex or fragment stage, slot 0..3)
+            a0 = sv3
+            addr.near @a1, sh_s_texture
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.stage]
+                if t0 == 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                sv4 = mem64[r0 + kyogre.TK_TEXT]
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = sv4
+                invoke is_sh_reserved
+                if r0 ~= 0 then
+                    goto .pd_line_err
+                end
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a2 = sv4
+                a3 = -1
+                invoke find_alias
+                if r0 >=s 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_AT then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                t0 = mem64[stack + frame.sab + SAB_BUF]
+                mem64[stack + frame.seca + SECA_ALIASES] = t0
+                t0 = mem64[stack + frame.sab + SAB_LEN]
+                mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+                addr_stack @a0, frame.seca
+                invoke sh_eval_const
+                if a2 == 0 then
+                    goto .pd_line_err
+                end
+                if a1 ~= 0 then
+                    goto .pd_line_err
+                end
+                if r0 >=u SH_TEX_MAX then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp0] = r0
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sab
+                a1 = sv4
+                a2 = SH_ALIAS_TEX
+                a3 = mem64[stack + frame.tmp0]
+                invoke sh_push_alias
+                goto .pd_body
+            end
 
-    // Inspect first RHS token
-    mov x0, x20
-    ldr x1, [x22]
-    bl lexer.tok_ptr
-    mov x24, x0
-    ldr x4, [x24, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_rhs_const
-    ldr x25, [x24, kyogre.TK_TEXT]
+            // Check `let <alias> @ vN [, ...]`
+            a0 = sv3
+            addr.near @a1, sh_s_let
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+            .pd_let_lp:
+                a1 = mem64[pos_p]
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                sv4 = mem64[r0 + kyogre.TK_TEXT]
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = sv4
+                invoke is_sh_reserved
+                if r0 ~= 0 then
+                    goto .pd_line_err
+                end
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a2 = sv4
+                a3 = -1
+                invoke find_alias
+                if r0 >=s 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_AT then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a0 = mem64[r0 + kyogre.TK_TEXT]
+                invoke parse_raw_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a3 = r0
+                addr_stack @a0, frame.sab
+                a1 = sv4
+                a2 = SH_ALIAS_VREG
+                invoke sh_push_alias
+                a1 = mem64[pos_p]
+                if a1 >=s ntoks then
+                    goto .pd_let_done
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_COMMA then
+                    goto .pd_let_done
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                goto .pd_let_lp
+            .pd_let_done:
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                goto .pd_body
+            end
 
-    // RHS Form 1: load32 <buf>[<off_vreg>]
-    mov x0, x25
-    adr x1, sh_s_load32
-    bl sys.strcaseeq
-    cbz x0, .pd_rhs_ld_sh
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x3, SH_ALIAS_BUF
-    bl find_alias
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 200]           // bid
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    mov x27, x0                 // off_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_LOAD_U32
-    ldr x3, [sp, 192]
-    ldr x4, [sp, 200]
-    mov w5, w27
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
+            // Check `store32 <buf>[<off>], <val>`
+            a0 = sv3
+            addr.near @a1, sh_s_store32
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a3 = SH_ALIAS_BUF
+                invoke find_alias
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp0] = r0      // bid
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_LBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp1] = r0      // off_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_RBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_COMMA then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                sv4 = r0                             // val_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_STORE_U32
+                a2 = mem64[stack + frame.tmp0]
+                a3 = mem64[stack + frame.tmp1]
+                a4 = sv4
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
 
-    // RHS Form 1a: load_shared32 [<off_vreg>]
-.pd_rhs_ld_sh:
-    mov x0, x25
-    adr x1, sh_s_ld_sh32
-    bl sys.strcaseeq
-    cbz x0, .pd_rhs_atom
-    ldr x0, [sp, 264]
-    cbz x0, .pd_line_err        // requires shared=<bytes> > 0
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    mov x27, x0                 // off_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_LOAD_SHARED_U32
-    ldr x3, [sp, 192]
-    mov w4, w27
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
+            // Check `store_shared32 [<off>], <val>`
+            a0 = sv3
+            addr.near @a1, sh_s_st_sh32
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.shared_b]
+                if t0 == 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_LBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp1] = r0      // off_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_RBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_COMMA then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                sv4 = r0                             // val_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_STORE_SHARED_U32
+                a2 = 0
+                a3 = mem64[stack + frame.tmp1]
+                a4 = sv4
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
 
-    // RHS Form 1a2: atomic_add32 <buf>[<off_vreg>], <val_vreg>
-.pd_rhs_atom:
-    mov x0, x25
-    adr x1, sh_s_atom_add
-    bl sys.strcaseeq
-    cbz x0, .pd_rhs_cmp
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x3, SH_ALIAS_BUF
-    bl find_alias
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 200]           // bid
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 240]           // off_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RBRACKET
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    mov x27, x0                 // val_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_ATOMIC_ADD_U32
-    ldr x3, [sp, 192]           // dst_v
-    ldr x4, [sp, 240]           // off_v
-    mov w5, w27                 // val_v
-    ldr x6, [sp, 200]           // imm32 = bid
-    bl sh_push_op
-    b .pd_body
+            // Check `barrier` (compute stage only)
+            a0 = sv3
+            addr.near @a1, sh_s_barrier
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.stage]
+                if t0 ~= 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_BARRIER
+                a2 = 0
+                a3 = 0
+                a4 = 0
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
 
-    // RHS Form 1a: Hardware branchless comparison: `vD = cmp <u32|f32|s32> <vA> <op> <vB>`
-.pd_rhs_cmp:
-    mov x0, x25
-    adr x1, sh_s_cmp
-    bl sys.strcaseeq
-    cbz x0, .pd_rhs_builtin
-    ldr x0, [sp, 192]           // dst_v
-    orr x0, x0, 0x10000         // tag as SH_OP_CMP for .pd_cf_common
-    b .pd_cf_common
+            // Assignment: <dst_vreg> = <rhs>
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            a2 = sv3
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp0] = r0          // dst_v
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_EQ then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 ~= 0 then
+                goto .pd_line_err
+            end
 
-    // RHS Form 1b: Math / Conversion builtins: fn(a), fn(a, b), fma(a, b, c),
-    // and fragment barycentric interpolation: bary(slot) / bary_last(slot)
-.pd_rhs_builtin:
-    ldr x1, [x22]
-    add x1, x1, 1
-    cmp x1, x21
-    b.ge .pd_rhs_sys
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LPAREN
-    b.ne .pd_rhs_sys
-    // Check bary(slot) / bary_last(slot) first
-    mov x0, x25
-    adr x1, sh_s_bary
-    bl sys.strcaseeq
-    cbnz x0, .pd_bary_0
-    mov x0, x25
-    adr x1, sh_s_bary_last
-    bl sys.strcaseeq
-    cbz x0, .pd_not_bary
-    mov x27, 1                  // ei = 1
-    b .pd_bary_parse
-.pd_bary_0:
-    mov x27, 0                  // ei = 0
-.pd_bary_parse:
-    ldr x0, [sp, 272]
-    cmp x0, 2
-    b.ne .pd_line_err           // bary()/bary_last() valid only in shader fragment
-    ldr x1, [x22]
-    add x1, x1, 2               // consume fn and '('
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    cbnz x1, .pd_line_err
-    cmp x0, 64
-    b.hs .pd_line_err
-    str x0, [sp, 200]           // vpc_slot
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RPAREN
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_BARY_F
-    ldr x3, [sp, 192]           // dst_v
-    ldr x4, [sp, 200]           // src0 = vpc_slot
-    mov w5, 0
-    mov w6, w27                 // imm32 = ei (0 or 1)
-    bl sh_push_op
-    b .pd_body
-.pd_not_bary:
-    // Lookup builtin name in sh_builtin_tbl (entries of {cstr*, op_id, arity})
-    adr x24, sh_builtin_tbl
-.bi_lp:
-    ldr x1, [x24, 0]
-    cbz x1, .pd_line_err
-    mov x0, x25
-    bl sys.strcaseeq
-    cbnz x0, .bi_hit
-    add x24, x24, 24
-    b .bi_lp
-.bi_hit:
-    ldr x5, [x24, 8]            // op_id
-    ldr x6, [x24, 16]           // arity (1, 2, or 3)
-    str x5, [sp, 200]
-    str x6, [sp, 240]
-    // Consume fn and '('
-    ldr x1, [x22]
-    add x1, x1, 2
-    str x1, [x22]
-    // Parse arg0 (for fsub(imm, vA), arg0 may be an immediate literal -> SH_OP_FRSUB_IMM!)
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .bi_arg0_imm
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .bi_arg0_imm
-    mov x27, x0                 // arg0 = vreg
-    str xzr, [sp, 248]          // arg1 = 0
-    mov x25, 0                  // arg2 = 0
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    b .bi_after_arg0
-.bi_arg0_imm:
-    // Only fsub(imm, vA) -> SH_OP_FRSUB_IMM accepts an immediate as arg0
-    ldr x5, [sp, 200]
-    cmp x5, SH_OP_FSUB
-    b.ne .pd_line_err
-    mov x5, SH_OP_FRSUB_IMM
-    str x5, [sp, 200]
-    ldr x1, [x22]
-    mov x10, 0
-    mov x11, x1
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_MINUS
-    b.ne .bi0_chk_plus
-    movi w10, 0x80000000
-    add x11, x11, 1
-    b .bi0_chk_fl
-.bi0_chk_plus:
-    cmp x4, kyogre.TOK_PLUS
-    b.ne .bi0_chk_fl
-    add x11, x11, 1
-.bi0_chk_fl:
-    cmp x11, x21
-    b.ge .bi0_int
-    mov x0, x20
-    mov x1, x11
-    stp x10, x11, [sp, -16]!
-    bl lexer.tok_ptr
-    ldp x10, x11, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_FLOAT
-    b.ne .bi0_int
-    ldr x0, [x0, kyogre.TK_TEXT]
-    mov x1, 1
-    stp x10, x11, [sp, -16]!
-    bl ieee.parse_float_bits
-    ldp x10, x11, [sp], 16
-    cbz x1, .pd_line_err
-    eor w0, w0, w10
-    mov w25, w0
-    add x11, x11, 1
-    str x11, [x22]
-    b .bi0_comma
-.bi0_int:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    mov x25, x0                 // imm32
-.bi0_comma:
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    mov x27, x0                 // src0 = vA
-    str xzr, [sp, 248]          // arg1 = 0
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    b .bi_rparen
-.bi_after_arg0:
-    ldr x6, [sp, 240]
-    cmp x6, 1
-    b.eq .bi_rparen
-    // Expect ',' + arg1 (for fadd/fsub/fmul/fmin/fmax, arg1 may be a vreg OR an immediate float/hex literal!)
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .bi_arg1_imm
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .bi_arg1_imm
-    str x0, [sp, 248]           // arg1 = vreg
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    ldr x6, [sp, 240]
-    cmp x6, 2
-    b.eq .bi_rparen
-    b .bi_arg2_parse
-.bi_arg1_imm:
-    // Immediate 2nd operand supported for fadd..fmax (18..22 -> 59..63) AND fma(vA, imm, vC) -> SH_OP_FMAMK (65)!
-    ldr x5, [sp, 200]
-    cmp x5, SH_OP_FMA
-    b.eq .bi_arg1_fmamk
-    cmp x5, SH_OP_FADD
-    b.lo .pd_line_err
-    cmp x5, SH_OP_FMAX
-    b.hi .pd_line_err
-    add x5, x5, (SH_OP_FADD_IMM - SH_OP_FADD)
-    str x5, [sp, 200]
-    b .bi_arg1_parse_imm
-.bi_arg1_fmamk:
-    mov x5, SH_OP_FMAMK
-    str x5, [sp, 200]
-.bi_arg1_parse_imm:
-    // Check optional [+-] TOK_FLOAT literal first, else integer/hex expression via sh_eval_const
-    ldr x1, [x22]
-    mov x10, 0                  // sign bit (0 or 0x80000000)
-    mov x11, x1                 // probe idx
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_MINUS
-    b.ne .bi_imm_chk_plus
-    movi w10, 0x80000000
-    add x11, x11, 1
-    b .bi_imm_chk_fl
-.bi_imm_chk_plus:
-    cmp x4, kyogre.TOK_PLUS
-    b.ne .bi_imm_chk_fl
-    add x11, x11, 1
-.bi_imm_chk_fl:
-    cmp x11, x21
-    b.ge .bi_imm_int
-    mov x0, x20
-    mov x1, x11
-    stp x10, x11, [sp, -16]!
-    bl lexer.tok_ptr
-    ldp x10, x11, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_FLOAT
-    b.ne .bi_imm_int
-    ldr x0, [x0, kyogre.TK_TEXT]
-    mov x1, 1
-    stp x10, x11, [sp, -16]!
-    bl ieee.parse_float_bits
-    ldp x10, x11, [sp], 16
-    cbz x1, .pd_line_err
-    eor w0, w0, w10
-    mov w25, w0
-    add x11, x11, 1
-    str x11, [x22]
-    b .bi_arg1_imm_done
-.bi_imm_int:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    mov x25, x0                 // imm32 (u32 or f32 bits)
-.bi_arg1_imm_done:
-    ldr x5, [sp, 200]
-    cmp x5, SH_OP_FMAMK
-    b.eq .bi_fmamk_arg2
-    str xzr, [sp, 248]          // arg1 = 0
-    b .bi_rparen
-.bi_fmamk_arg2:
-    // Expect ',' + vC (stored in src1=[sp,248]; imm32 stays in x25!)
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 248]           // src1 = vC
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    b .bi_rparen
-.bi_arg2_parse:
-    // Expect ',' + arg2 (fma: vreg OR immediate -> SH_OP_FMAAK!)
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .bi_arg2_imm
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .bi_arg2_imm
-    mov x25, x0                 // arg2 = vreg
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    b .bi_rparen
-.bi_arg2_imm:
-    // Immediate 3rd arg only for fma(vA, vB, imm) -> SH_OP_FMAAK (66)!
-    ldr x5, [sp, 200]
-    cmp x5, SH_OP_FMA
-    b.ne .pd_line_err
-    mov x5, SH_OP_FMAAK
-    str x5, [sp, 200]
-    ldr x1, [x22]
-    mov x10, 0
-    mov x11, x1
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_MINUS
-    b.ne .bi2_chk_plus
-    movi w10, 0x80000000
-    add x11, x11, 1
-    b .bi2_chk_fl
-.bi2_chk_plus:
-    cmp x4, kyogre.TOK_PLUS
-    b.ne .bi2_chk_fl
-    add x11, x11, 1
-.bi2_chk_fl:
-    cmp x11, x21
-    b.ge .bi2_int
-    mov x0, x20
-    mov x1, x11
-    stp x10, x11, [sp, -16]!
-    bl lexer.tok_ptr
-    ldp x10, x11, [sp], 16
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_FLOAT
-    b.ne .bi2_int
-    ldr x0, [x0, kyogre.TK_TEXT]
-    mov x1, 1
-    stp x10, x11, [sp, -16]!
-    bl ieee.parse_float_bits
-    ldp x10, x11, [sp], 16
-    cbz x1, .pd_line_err
-    eor w0, w0, w10
-    mov w25, w0
-    add x11, x11, 1
-    str x11, [x22]
-    b .bi_rparen
-.bi2_int:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    mov x25, x0                 // imm32
-.bi_rparen:
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RPAREN
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    ldr x2, [sp, 200]           // op_id
-    ldr x3, [sp, 192]           // dst_v
-    mov w4, w27                 // arg0
-    ldr x5, [sp, 248]           // arg1
-    mov w6, w25                 // arg2 (imm32 for fma, 0 otherwise)
-    bl sh_push_op
-    b .pd_body
+            // Inspect first RHS token
+            a0 = toks
+            a1 = mem64[pos_p]
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_rhs_const
+            end
+            sv3 = mem64[r0 + kyogre.TK_TEXT]
 
-    // RHS Form 2: instance_id | local_id.{x,y,z} | wg_id.{x,y,z} | global_id.{x,y,z} | in_pos/col/uv.{x,y,z,w}
-.pd_rhs_sys:
-    mov x0, x25
-    adr x1, sh_s_instance_id
-    bl sys.strcaseeq
-    cbz x0, .pd_rhs_sys_dot
-    ldr x0, [sp, 272]
-    cmp x0, 1
-    b.ne .pd_line_err           // instance_id valid only in shader vertex
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_MOV_SYS
-    ldr x3, [sp, 192]
-    mov w4, SH_SYS_INSTANCE_ID
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
+            // RHS Form 1: load32 <buf>[<off_vreg>]
+            a0 = sv3
+            addr.near @a1, sh_s_load32
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a3 = SH_ALIAS_BUF
+                invoke find_alias
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp1] = r0      // bid
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_LBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                sv4 = r0                             // off_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_RBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_LOAD_U32
+                a2 = mem64[stack + frame.tmp0]
+                a3 = mem64[stack + frame.tmp1]
+                a4 = sv4
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
 
-.pd_rhs_sys_dot:
-    ldr x1, [x22]
-    add x2, x1, 2
-    cmp x2, x21
-    b.ge .pd_rhs_unif
-    mov x0, x20
-    add x1, x1, 1
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_DOT
-    b.ne .pd_rhs_unif
-    mov x27, -1
-    mov x0, x25
-    adr x1, sh_s_local_id
-    bl sys.strcaseeq
-    cbz x0, .pd_sys_wg
-    mov x27, SH_SYS_LOCAL_ID_X
-    b .pd_sys_ax3
-.pd_sys_wg:
-    mov x0, x25
-    adr x1, sh_s_wg_id
-    bl sys.strcaseeq
-    cbz x0, .pd_sys_gl
-    mov x27, SH_SYS_WG_ID_X
-    b .pd_sys_ax3
-.pd_sys_gl:
-    mov x0, x25
-    adr x1, sh_s_global_id
-    bl sys.strcaseeq
-    cbz x0, .pd_sys_ipos
-    mov x27, SH_SYS_GLOBAL_ID_X
-    b .pd_sys_ax3
-.pd_sys_ipos:
-    mov x0, x25
-    adr x1, sh_s_in_pos
-    bl sys.strcaseeq
-    cbz x0, .pd_sys_icol
-    mov x27, SH_SYS_IN_POS_X
-    b .pd_sys_ax4
-.pd_sys_icol:
-    mov x0, x25
-    adr x1, sh_s_in_col
-    bl sys.strcaseeq
-    cbz x0, .pd_sys_iuv
-    mov x27, SH_SYS_IN_COL_X
-    b .pd_sys_ax4
-.pd_sys_iuv:
-    mov x0, x25
-    adr x1, sh_s_in_uv
-    bl sys.strcaseeq
-    cbz x0, .pd_rhs_unif
-    mov x27, SH_SYS_IN_UV_X
-    b .pd_sys_ax4
-.pd_sys_ax3:
-    ldr x0, [sp, 272]
-    cbnz x0, .pd_line_err       // local_id/wg_id/global_id valid only in shader compute
-    mov x4, 0                   // allow_w = 0
-    b .pd_sys_ax
-.pd_sys_ax4:
-    ldr x0, [sp, 272]
-    cmp x0, 1
-    b.ne .pd_line_err           // in_pos/in_col valid only in shader vertex
-    mov x4, 1                   // allow_w = 1
-.pd_sys_ax:
-    str x4, [sp, 200]
-    mov x0, x20
-    ldr x1, [x22]
-    add x1, x1, 2
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x5, [x0, kyogre.TK_TEXT]
-    ldrb w6, [x5]
-    ldrb w7, [x5, 1]
-    cbnz w7, .pd_line_err
-    cmp w6, 'x'
-    b.eq .pd_ax_ok
-    add x27, x27, 1
-    cmp w6, 'y'
-    b.eq .pd_ax_ok
-    add x27, x27, 1
-    cmp w6, 'z'
-    b.eq .pd_ax_ok
-    ldr x4, [sp, 200]
-    cbz x4, .pd_line_err
-    add x27, x27, 1
-    cmp w6, 'w'
-    b.ne .pd_line_err
-.pd_ax_ok:
-    ldr x1, [x22]
-    add x1, x1, 3
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_MOV_SYS
-    ldr x3, [sp, 192]
-    mov w4, w27
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
+            // RHS Form 1a: load_shared32 [<off_vreg>]
+            a0 = sv3
+            addr.near @a1, sh_s_ld_sh32
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.shared_b]
+                if t0 == 0 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_LBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                sv4 = r0                             // off_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_RBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_LOAD_SHARED_U32
+                a2 = mem64[stack + frame.tmp0]
+                a3 = sv4
+                a4 = 0
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
 
-    // RHS Form 3: <uniform_alias> alone
-.pd_rhs_unif:
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    add x2, x2, 1
-    bl at_eol
-    cbz x0, .pd_rhs_vreg
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x2, x25
-    mov x3, SH_ALIAS_UNIF
-    bl find_alias
-    cmp x0, 0
-    b.lt .pd_rhs_vreg
-    mov x27, x0
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_MOV_UNIFORM
-    ldr x3, [sp, 192]
-    mov w4, w27
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
+            // RHS Form 1a2: atomic_add32 <buf>[<off_vreg>], <val_vreg>
+            a0 = sv3
+            addr.near @a1, sh_s_atom_add
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a3 = SH_ALIAS_BUF
+                invoke find_alias
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp1] = r0      // bid
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_LBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp2] = r0      // off_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_RBRACKET then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_COMMA then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                if a1 >=s ntoks then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 ~= kyogre.TOK_IDENT then
+                    goto .pd_line_err
+                end
+                a2 = mem64[r0 + kyogre.TK_TEXT]
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                invoke resolve_vreg
+                if r0 <s 0 then
+                    goto .pd_line_err
+                end
+                sv4 = r0                             // val_v
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_ATOMIC_ADD_U32
+                a2 = mem64[stack + frame.tmp0]
+                a3 = mem64[stack + frame.tmp2]
+                a4 = sv4
+                a5 = mem64[stack + frame.tmp1]
+                invoke sh_push_op
+                goto .pd_body
+            end
 
-    // RHS Form 4: starts with <vreg>
-.pd_rhs_vreg:
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x2, x25
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_rhs_const
-    str x0, [sp, 200]           // lhs_v
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_rhs_op
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_MOV_REG
-    ldr x3, [sp, 192]
-    ldr x4, [sp, 200]
-    mov w5, 0
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
+            // RHS Form 1a: `vD = cmp <u32|f32|s32> <vA> <op> <vB>`
+            a0 = sv3
+            addr.near @a1, sh_s_cmp
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.tmp0]
+                t0 |= 0x10000
+                goto .pd_cf_common
+            end
 
-.pd_rhs_op:
-    mov x0, x20
-    ldr x1, [x22]
-    bl lexer.tok_ptr
-    ldr x27, [x0, kyogre.TK_KIND]   // op_kind
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbnz x0, .pd_line_err
+            // RHS Form 1b: Builtins fn(...) and bary(slot)/bary_last(slot)
+            a1 = mem64[pos_p]
+            a1 += 1
+            if a1 >=s ntoks then
+                goto .pd_rhs_sys
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_LPAREN then
+                goto .pd_rhs_sys
+            end
 
-    // Check if RHS operand is a single <vreg> before EOL
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    add x2, x2, 1
-    bl at_eol
-    cbz x0, .pd_rhs_imm
-    mov x0, x20
-    ldr x1, [x22]
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_rhs_imm
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_rhs_imm
-    mov x25, x0                 // rhs_v
-    mov w2, 0xff
-    cmp x27, kyogre.TOK_PLUS
-    b.ne .bo_sub
-    mov w2, SH_OP_ADD_U32
-    b .bo_chk
-.bo_sub:
-    cmp x27, kyogre.TOK_MINUS
-    b.ne .bo_mul
-    mov w2, SH_OP_SUB_U32
-    b .bo_chk
-.bo_mul:
-    cmp x27, kyogre.TOK_STAR
-    b.ne .bo_and
-    mov w2, SH_OP_MUL_U32
-    b .bo_chk
-.bo_and:
-    cmp x27, kyogre.TOK_AMP
-    b.ne .bo_or
-    mov w2, SH_OP_AND_U32
-    b .bo_chk
-.bo_or:
-    cmp x27, kyogre.TOK_PIPE
-    b.ne .bo_xor
-    mov w2, SH_OP_OR_U32
-    b .bo_chk
-.bo_xor:
-    cmp x27, kyogre.TOK_CARET
-    b.ne .pd_line_err
-    mov w2, SH_OP_XOR_U32
-.bo_chk:
-    cmp w2, 0xff
-    b.eq .pd_line_err
-    str x2, [sp, -16]!
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x2, [sp], 16
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    ldr x3, [sp, 192]
-    ldr x4, [sp, 200]
-    mov w5, w25
-    mov w6, 0
-    bl sh_push_op
-    b .pd_body
+            // Check bary(slot) / bary_last(slot)
+            a0 = sv3
+            addr.near @a1, sh_s_bary
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = 0                              // ei = 0
+                goto .pd_bary_parse
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_bary_last
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = 1                              // ei = 1
+                goto .pd_bary_parse
+            end
+            goto .pd_not_bary
 
-    // Right operand is compile-time constant expression
-.pd_rhs_imm:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    stp x0, x1, [sp, -16]!
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_imm_bad_pop
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldp x0, x1, [sp], 16
+        .pd_bary_parse:
+            t0 = mem64[stack + frame.stage]
+            if t0 ~= 2 then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 2
+            mem64[pos_p] = a1
+            t0 = mem64[stack + frame.sab + SAB_BUF]
+            mem64[stack + frame.seca + SECA_ALIASES] = t0
+            t0 = mem64[stack + frame.sab + SAB_LEN]
+            mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+            addr_stack @a0, frame.seca
+            invoke sh_eval_const
+            if a2 == 0 then
+                goto .pd_line_err
+            end
+            if a1 ~= 0 then
+                goto .pd_line_err
+            end
+            if r0 >=u 64 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp1] = r0          // vpc_slot
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_RPAREN then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            addr_stack @a0, frame.sob
+            a1 = SH_OP_BARY_F
+            a2 = mem64[stack + frame.tmp0]
+            a3 = mem64[stack + frame.tmp1]
+            a4 = 0
+            a5 = sv4
+            invoke sh_push_op
+            goto .pd_body
 
-    cmp x27, kyogre.TOK_SHL
-    b.eq .io_shift
-    cmp x27, kyogre.TOK_SHR
-    b.eq .io_shift
-    // Check 32-bit fit
-    stp x0, x1, [sp, -16]!
-    mov x2, 32
-    bl sys.i128_fits_data_width
-    mov x3, x0
-    ldp x0, x1, [sp], 16
-    cbz x3, .pd_line_err_noskip
-    mov w6, w0                  // imm32
-    mov w2, 0xff
-    cmp x27, kyogre.TOK_PLUS
-    b.ne .io_sub
-    mov w2, SH_OP_ADD_U32_IMM
-    b .io_emit
-.io_sub:
-    cmp x27, kyogre.TOK_MINUS
-    b.ne .io_and
-    neg w6, w6
-    mov w2, SH_OP_ADD_U32_IMM
-    b .io_emit
-.io_and:
-    cmp x27, kyogre.TOK_AMP
-    b.ne .io_or
-    mov w2, SH_OP_AND_U32_IMM
-    b .io_emit
-.io_or:
-    cmp x27, kyogre.TOK_PIPE
-    b.ne .pd_line_err_noskip
-    mov w2, SH_OP_OR_U32_IMM
-    b .io_emit
-.io_shift:
-    cbnz x1, .pd_line_err_noskip
-    cmp x0, 32
-    b.hs .pd_line_err_noskip
-    mov w6, w0
-    mov w2, SH_OP_SHL_U32_IMM
-    cmp x27, kyogre.TOK_SHL
-    b.eq .io_emit
-    mov w2, SH_OP_SHR_U32_IMM
-.io_emit:
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    ldr x3, [sp, 192]
-    ldr x4, [sp, 200]
-    mov w5, 0
-    bl sh_push_op
-    b .pd_body
-.pd_imm_bad_pop:
-    add sp, sp, 16
-    b .pd_line_err
+        .pd_not_bary:
+            // Lookup builtin in sh_builtin_tbl ({cstr*, op_id, arity})
+            addr.near @sv4, sh_builtin_tbl
+        .bi_lp:
+            a1 = mem64[sv4 + 0]
+            if a1 == 0 then
+                goto .pd_line_err
+            end
+            a0 = sv3
+            invoke sys.strcaseeq
+            if r0 == 0 then
+                sv4 += 24
+                goto .bi_lp
+            end
+            t0 = mem64[sv4 + 8]                      // op_id
+            t1 = mem64[sv4 + 16]                     // arity (1, 2, or 3)
+            mem64[stack + frame.tmp1] = t0
+            mem64[stack + frame.tmp2] = t1
+            // Consume fn and '('
+            a1 = mem64[pos_p]
+            a1 += 2
+            mem64[pos_p] = a1
+            // Parse arg0 (for fsub(imm, vA), arg0 may be an immediate -> SH_OP_FRSUB_IMM)
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .bi_arg0_imm
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .bi_arg0_imm
+            end
+            sv4 = r0                                 // arg0 = vreg
+            t0 = 0
+            mem64[stack + frame.tmp3] = t0          // arg1 = 0
+            mem64[stack + frame.imm_v] = t0         // arg2/imm = 0
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            goto .bi_after_arg0
 
-    // RHS Form 4b: IEEE-754 f32 literal: [+-] TOK_FLOAT -> SH_OP_MOV_IMM
-.pd_rhs_const:
-    ldr x1, [x22]               // fpos
-    mov x27, 0                  // fneg = 0
-    cmp x1, x21
-    b.ge .pd_rhs_int
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_MINUS
-    b.eq .pd_flt_neg
-    cmp x4, kyogre.TOK_PLUS
-    b.ne .pd_flt_chk
-    ldr x1, [x22]
-    add x1, x1, 1
-    b .pd_flt_chk_pos
-.pd_flt_neg:
-    mov x27, 1
-    ldr x1, [x22]
-    add x1, x1, 1
-.pd_flt_chk_pos:
-    cmp x1, x21
-    b.ge .pd_rhs_int
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-.pd_flt_chk:
-    cmp x4, kyogre.TOK_FLOAT
-    b.ne .pd_rhs_int
-    // Parse exact IEEE-754 f32 bit pattern via ieee.parse_float_bits(text, is_f32=1)
-    str x1, [sp, 200]           // save fpos
-    ldr x0, [x0, kyogre.TK_TEXT]
-    mov x1, 1
-    bl ieee.parse_float_bits
-    cbz x27, .pd_flt_pos
-    movi w2, 0x80000000
-    eor w0, w0, w2
-.pd_flt_pos:
-    mov w27, w0                 // fbits
-    ldr x1, [sp, 200]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_MOV_IMM
-    ldr x3, [sp, 192]
-    mov w4, 0
-    mov w5, 0
-    mov w6, w27
-    bl sh_push_op
-    b .pd_body
+        .bi_arg0_imm:
+            t0 = mem64[stack + frame.tmp1]
+            if t0 ~= SH_OP_FSUB then
+                goto .pd_line_err
+            end
+            t0 = SH_OP_FRSUB_IMM
+            mem64[stack + frame.tmp1] = t0
+            a1 = mem64[pos_p]
+            t0 = 0
+            mem64[stack + frame.sign_m] = t0
+            mem64[stack + frame.probe] = a1
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_MINUS then
+                movi @t1, 0x80000000
+                mem64[stack + frame.sign_m] = t1
+                t1 = mem64[stack + frame.probe]
+                t1 += 1
+                mem64[stack + frame.probe] = t1
+            elseif t0 == kyogre.TOK_PLUS then
+                t1 = mem64[stack + frame.probe]
+                t1 += 1
+                mem64[stack + frame.probe] = t1
+            end
+            a1 = mem64[stack + frame.probe]
+            if a1 >=s ntoks then
+                goto .bi0_int
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_FLOAT then
+                goto .bi0_int
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            a1 = 1
+            invoke ieee.parse_float_bits
+            if r1 == 0 then
+                goto .pd_line_err
+            end
+            t0 = mem64[stack + frame.sign_m]
+            r0:32 ~= t0:32
+            mem64[stack + frame.imm_v] = r0
+            t1 = mem64[stack + frame.probe]
+            t1 += 1
+            mem64[pos_p] = t1
+            goto .bi0_comma
+        .bi0_int:
+            t0 = mem64[stack + frame.sab + SAB_BUF]
+            mem64[stack + frame.seca + SECA_ALIASES] = t0
+            t0 = mem64[stack + frame.sab + SAB_LEN]
+            mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+            addr_stack @a0, frame.seca
+            invoke sh_eval_const
+            if a2 == 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.imm_v] = r0
+        .bi0_comma:
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            sv4 = r0                                 // src0 = vA
+            t0 = 0
+            mem64[stack + frame.tmp3] = t0          // arg1 = 0
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            goto .bi_rparen
 
-    // RHS Form 5: compile-time constant expression -> SH_OP_MOV_IMM
-.pd_rhs_int:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    mov x3, x23
-    mov x4, x19
-    ldr x5, [sp, 88]
-    ldr x6, [sp, 160]
-    ldr x7, [sp, 168]
-    bl sh_eval_const
-    cbz x2, .pd_line_err
-    stp x0, x1, [sp, -16]!
-    mov x2, 32
-    bl sys.i128_fits_data_width
-    mov x3, x0
-    ldp x0, x1, [sp], 16
-    cbz x3, .pd_line_err
-    mov w27, w0                 // imm32
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_MOV_IMM
-    ldr x3, [sp, 192]
-    mov w4, 0
-    mov w5, 0
-    mov w6, w27
-    bl sh_push_op
-    b .pd_body
+        .bi_after_arg0:
+            t0 = mem64[stack + frame.tmp2]
+            if t0 == 1 then
+                goto .bi_rparen
+            end
+            // Expect ',' + arg1
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .bi_arg1_imm
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .bi_arg1_imm
+            end
+            mem64[stack + frame.tmp3] = r0          // arg1 = vreg
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            t0 = mem64[stack + frame.tmp2]
+            if t0 == 2 then
+                goto .bi_rparen
+            end
+            goto .bi_arg2_parse
 
-    // ---- Tuple Texture Sample: (r, g, b, a) = sample2d(tex_alias, u, v) ----
-    // Vertex or fragment stage; requires 4 strictly consecutive vregs.
-.pd_tuple_sample:
-    ldr x0, [sp, 272]
-    cbz x0, .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1               // skip '('
-    str x1, [x22]
-    mov x27, 0                  // idx 0..3
-.ts_rlp:
-    ldr x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    cbnz x27, .ts_chk_seq
-    cmp x0, SH_VREG_MAX - 3
-    b.hs .pd_line_err
-    str x0, [sp, 192]           // dst_base = r0
-    b .ts_sep
-.ts_chk_seq:
-    ldr x4, [sp, 192]
-    add x4, x4, x27
-    cmp x0, x4
-    b.ne .pd_line_err           // must be strictly consecutive vregs!
-.ts_sep:
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x27, 3
-    b.eq .ts_rparen
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    add x27, x27, 1
-    b .ts_rlp
-.ts_rparen:
-    cmp x4, kyogre.TOK_RPAREN
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EQ
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, sh_s_sample2d
-    bl sys.strcaseeq
-    cbz x0, .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_LPAREN
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    mov x3, SH_ALIAS_TEX
-    bl find_alias
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 200]           // tex_idx
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 240]           // u_vreg
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .pd_line_err
-    ldr x2, [x0, kyogre.TK_TEXT]
-    ldr x0, [sp, 160]
-    ldr x1, [sp, 168]
-    bl resolve_vreg
-    cmp x0, 0
-    b.lt .pd_line_err
-    str x0, [sp, 248]           // v_vreg
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    cmp x1, x21
-    b.ge .pd_line_err
-    mov x0, x20
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_RPAREN
-    b.ne .pd_line_err
-    ldr x1, [x22]
-    add x1, x1, 1
-    str x1, [x22]
-    mov x0, x20
-    mov x1, x21
-    ldr x2, [x22]
-    bl at_eol
-    cbz x0, .pd_line_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    ldr x0, [sp, 144]
-    add x1, sp, 152
-    mov w2, SH_OP_SAMPLE_TEX2D
-    ldr x3, [sp, 192]           // dst_base
-    ldr x4, [sp, 240]           // u_vreg
-    ldr x5, [sp, 248]           // v_vreg
-    ldr x6, [sp, 200]           // tex_idx
-    bl sh_push_op
-    b .pd_body
+        .bi_arg1_imm:
+            t0 = mem64[stack + frame.tmp1]
+            if t0 == SH_OP_FMA then
+                t0 = SH_OP_FMAMK
+                mem64[stack + frame.tmp1] = t0
+            else
+                if t0 <u SH_OP_FADD then
+                    goto .pd_line_err
+                end
+                if t0 >u SH_OP_FMAX then
+                    goto .pd_line_err
+                end
+                t0 += SH_OP_FADD_IMM - SH_OP_FADD
+                mem64[stack + frame.tmp1] = t0
+            end
+            a1 = mem64[pos_p]
+            t0 = 0
+            mem64[stack + frame.sign_m] = t0
+            mem64[stack + frame.probe] = a1
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_MINUS then
+                movi @t1, 0x80000000
+                mem64[stack + frame.sign_m] = t1
+                t1 = mem64[stack + frame.probe]
+                t1 += 1
+                mem64[stack + frame.probe] = t1
+            elseif t0 == kyogre.TOK_PLUS then
+                t1 = mem64[stack + frame.probe]
+                t1 += 1
+                mem64[stack + frame.probe] = t1
+            end
+            a1 = mem64[stack + frame.probe]
+            if a1 >=s ntoks then
+                goto .bi_imm_int
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_FLOAT then
+                goto .bi_imm_int
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            a1 = 1
+            invoke ieee.parse_float_bits
+            if r1 == 0 then
+                goto .pd_line_err
+            end
+            t0 = mem64[stack + frame.sign_m]
+            r0:32 ~= t0:32
+            mem64[stack + frame.imm_v] = r0
+            t1 = mem64[stack + frame.probe]
+            t1 += 1
+            mem64[pos_p] = t1
+            goto .bi_arg1_imm_done
+        .bi_imm_int:
+            t0 = mem64[stack + frame.sab + SAB_BUF]
+            mem64[stack + frame.seca + SECA_ALIASES] = t0
+            t0 = mem64[stack + frame.sab + SAB_LEN]
+            mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+            addr_stack @a0, frame.seca
+            invoke sh_eval_const
+            if a2 == 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.imm_v] = r0
+        .bi_arg1_imm_done:
+            t0 = mem64[stack + frame.tmp1]
+            if t0 ~= SH_OP_FMAMK then
+                t1 = 0
+                mem64[stack + frame.tmp3] = t1
+                goto .bi_rparen
+            end
+            // Expect ',' + vC (stored in tmp3; imm32 stays in imm_v)
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp3] = r0          // src1 = vC
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            goto .bi_rparen
 
-.pd_line_err:
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-.pd_line_err_noskip:
-    mov x0, 1
-    str x0, [sp, 176]
-    mov x0, x23
-    mov x1, x26
-    adr x2, sh_m_sh_stmt
-    bl sys.diag_err
-    b .pd_body
+        .bi_arg2_parse:
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .bi_arg2_imm
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .bi_arg2_imm
+            end
+            mem64[stack + frame.imm_v] = r0         // arg2 = vreg
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            goto .bi_rparen
 
-.pd_hdr_err:
-    mov x0, x23
-    ldr x1, [sp, 104]
-    adr x2, sh_m_sh_hdr
-    bl sys.diag_err
-    mov x0, x20
-    mov x1, x21
-    mov x2, x22
-    bl sh_skip_line
-    b .pd_ret
+        .bi_arg2_imm:
+            t0 = mem64[stack + frame.tmp1]
+            if t0 ~= SH_OP_FMA then
+                goto .pd_line_err
+            end
+            t0 = SH_OP_FMAAK
+            mem64[stack + frame.tmp1] = t0
+            a1 = mem64[pos_p]
+            t0 = 0
+            mem64[stack + frame.sign_m] = t0
+            mem64[stack + frame.probe] = a1
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_MINUS then
+                movi @t1, 0x80000000
+                mem64[stack + frame.sign_m] = t1
+                t1 = mem64[stack + frame.probe]
+                t1 += 1
+                mem64[stack + frame.probe] = t1
+            elseif t0 == kyogre.TOK_PLUS then
+                t1 = mem64[stack + frame.probe]
+                t1 += 1
+                mem64[stack + frame.probe] = t1
+            end
+            a1 = mem64[stack + frame.probe]
+            if a1 >=s ntoks then
+                goto .bi2_int
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_FLOAT then
+                goto .bi2_int
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            a1 = 1
+            invoke ieee.parse_float_bits
+            if r1 == 0 then
+                goto .pd_line_err
+            end
+            t0 = mem64[stack + frame.sign_m]
+            r0:32 ~= t0:32
+            mem64[stack + frame.imm_v] = r0
+            t1 = mem64[stack + frame.probe]
+            t1 += 1
+            mem64[pos_p] = t1
+            goto .bi_rparen
+        .bi2_int:
+            t0 = mem64[stack + frame.sab + SAB_BUF]
+            mem64[stack + frame.seca + SECA_ALIASES] = t0
+            t0 = mem64[stack + frame.sab + SAB_LEN]
+            mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+            addr_stack @a0, frame.seca
+            invoke sh_eval_const
+            if a2 == 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.imm_v] = r0
 
-.pd_body_done:
-    ldr x0, [sp, 184]
-    cbnz x0, .pd_chk_err
-    mov x0, x23
-    ldr x1, [sp, 104]
-    adr x2, sh_m_sh_eof
-    bl sys.diag_err
-    b .pd_ret
-.pd_chk_err:
-    ldr x0, [sp, 176]
-    cbnz x0, .pd_ret
-    // Check duplicate shader name in module
-    mov x0, x19
-    ldr x1, [sp, 96]
-    bl find_decl
-    cmp x0, 0
-    b.lt .pd_store
-    mov x0, x23
-    ldr x1, [sp, 104]
-    adr x2, sh_m_sh_dup
-    bl sys.diag_err
-    b .pd_ret
-.pd_store:
-    ldr x5, [x28, kyogre.ST_SHADER_LEN]
-    ldr x6, [x28, kyogre.ST_SHADER_CAP]
-    cmp x5, x6
-    b.lt .pd_st_ok
-    // Dynamically grow ST_SHADERS: new_cap = cap * 2
-    lsl x6, x6, 1
-    str x6, [x28, kyogre.ST_SHADER_CAP]
-    lsl x0, x6, 7               // * 128 (SD_SIZE)
-    bl sys.alloc
-    ldr x7, [x28, kyogre.ST_SHADERS]
-    ldr x5, [x28, kyogre.ST_SHADER_LEN]
-    lsl x8, x5, 4               // qwords = len * 16 (128 bytes per ShaderDecl)
-    mov x9, 0
-.pd_st_cp:
-    cmp x9, x8
-    b.ge .pd_st_cp_done
-    ldr x10, [x7, x9, lsl 3]
-    str x10, [x0, x9, lsl 3]
-    add x9, x9, 1
-    b .pd_st_cp
-.pd_st_cp_done:
-    str x0, [x28, kyogre.ST_SHADERS]
-.pd_st_ok:
-    add x6, x5, 1
-    str x6, [x28, kyogre.ST_SHADER_LEN]
-    mov x0, x5
-    bl sh_ptr
-    str x19, [x0, SD_MOD]
-    ldr x1, [sp, 96]
-    str x1, [x0, SD_NAME]
-    ldr x1, [sp, 112]
-    str x1, [x0, SD_LOCAL_X]
-    ldr x1, [sp, 120]
-    str x1, [x0, SD_LOCAL_Y]
-    ldr x1, [sp, 128]
-    str x1, [x0, SD_LOCAL_Z]
-    ldr w1, [sp, 136]
-    str w1, [x0, SD_NUM_BUFS]
-    ldr w1, [sp, 272]
-    str w1, [x0, SD_STAGE]
-    ldr x1, [sp, 144]
-    str x1, [x0, SD_OPS]
-    ldr x1, [sp, 152]
-    str x1, [x0, SD_OP_LEN]
-    str x23, [x0, SD_FILE]
-    ldr x1, [sp, 104]
-    str x1, [x0, SD_LINE]
-    ldr x1, [sp, 296]
-    str x1, [x0, SD_EXP_ID]
-    ldr x1, [sp, 280]
-    str x1, [x0, SD_OP_LINES]
-    ldr x1, [sp, 160]
-    str x1, [x0, SD_ALIASES]
-    ldr x1, [sp, 168]
-    str x1, [x0, SD_ALIAS_LEN]
-.pd_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 320
-    ret
+        .bi_rparen:
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_RPAREN then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            addr_stack @a0, frame.sob
+            a1 = mem64[stack + frame.tmp1]
+            a2 = mem64[stack + frame.tmp0]
+            a3 = sv4
+            a4 = mem64[stack + frame.tmp3]
+            a5 = mem64[stack + frame.imm_v]
+            invoke sh_push_op
+            goto .pd_body
+
+            // RHS Form 2: instance_id | local_id/wg_id/global_id.{x,y,z} | in_pos/col/uv.{x,y,z,w}
+        .pd_rhs_sys:
+            a0 = sv3
+            addr.near @a1, sh_s_instance_id
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                t0 = mem64[stack + frame.stage]
+                if t0 ~= 1 then
+                    goto .pd_line_err
+                end
+                a1 = mem64[pos_p]
+                a1 += 1
+                mem64[pos_p] = a1
+                a0 = toks
+                a1 = ntoks
+                a2 = mem64[pos_p]
+                invoke at_eol
+                if r0 == 0 then
+                    goto .pd_line_err
+                end
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_MOV_SYS
+                a2 = mem64[stack + frame.tmp0]
+                a3 = SH_SYS_INSTANCE_ID
+                a4 = 0
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
+
+            t0 = mem64[pos_p]
+            t1 = t0
+            t1 += 2
+            if t1 >=s ntoks then
+                goto .pd_rhs_unif
+            end
+            a0 = toks
+            a1 = t0
+            a1 += 1
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_DOT then
+                goto .pd_rhs_unif
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_local_id
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = SH_SYS_LOCAL_ID_X
+                goto .pd_sys_ax3
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_wg_id
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = SH_SYS_WG_ID_X
+                goto .pd_sys_ax3
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_global_id
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = SH_SYS_GLOBAL_ID_X
+                goto .pd_sys_ax3
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_in_pos
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = SH_SYS_IN_POS_X
+                goto .pd_sys_ax4
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_in_col
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = SH_SYS_IN_COL_X
+                goto .pd_sys_ax4
+            end
+            a0 = sv3
+            addr.near @a1, sh_s_in_uv
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                sv4 = SH_SYS_IN_UV_X
+                goto .pd_sys_ax4
+            end
+            goto .pd_rhs_unif
+
+        .pd_sys_ax3:
+            t0 = mem64[stack + frame.stage]
+            if t0 ~= 0 then
+                goto .pd_line_err
+            end
+            t0 = 0
+            goto .pd_sys_ax
+        .pd_sys_ax4:
+            t0 = mem64[stack + frame.stage]
+            if t0 ~= 1 then
+                goto .pd_line_err
+            end
+            t0 = 1
+        .pd_sys_ax:
+            mem64[stack + frame.tmp1] = t0
+            a0 = toks
+            a1 = mem64[pos_p]
+            a1 += 2
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            t0 = mem8[a2 + 0]
+            t1 = mem8[a2 + 1]
+            if t1 ~= 0 then
+                goto .pd_line_err
+            end
+            if t0 == 'x' then
+                goto .pd_ax_ok
+            end
+            sv4 += 1
+            if t0 == 'y' then
+                goto .pd_ax_ok
+            end
+            sv4 += 1
+            if t0 == 'z' then
+                goto .pd_ax_ok
+            end
+            t1 = mem64[stack + frame.tmp1]
+            if t1 == 0 then
+                goto .pd_line_err
+            end
+            sv4 += 1
+            if t0 ~= 'w' then
+                goto .pd_line_err
+            end
+        .pd_ax_ok:
+            a1 = mem64[pos_p]
+            a1 += 3
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            addr_stack @a0, frame.sob
+            a1 = SH_OP_MOV_SYS
+            a2 = mem64[stack + frame.tmp0]
+            a3 = sv4
+            a4 = 0
+            a5 = 0
+            invoke sh_push_op
+            goto .pd_body
+
+            // RHS Form 3: <uniform_alias> alone
+        .pd_rhs_unif:
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            a2 += 1
+            invoke at_eol
+            if r0 ~= 0 then
+                a0 = mem64[stack + frame.sab + SAB_BUF]
+                a1 = mem64[stack + frame.sab + SAB_LEN]
+                a2 = sv3
+                a3 = SH_ALIAS_UNIF
+                invoke find_alias
+                if r0 >=s 0 then
+                    sv4 = r0
+                    a0 = toks
+                    a1 = ntoks
+                    a2 = pos_p
+                    invoke sh_skip_line
+                    addr_stack @a0, frame.sob
+                    a1 = SH_OP_MOV_UNIFORM
+                    a2 = mem64[stack + frame.tmp0]
+                    a3 = sv4
+                    a4 = 0
+                    a5 = 0
+                    invoke sh_push_op
+                    goto .pd_body
+                end
+            end
+
+            // RHS Form 4: starts with <vreg>
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            a2 = sv3
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_rhs_const
+            end
+            mem64[stack + frame.tmp1] = r0          // lhs_v
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 ~= 0 then
+                a0 = toks
+                a1 = ntoks
+                a2 = pos_p
+                invoke sh_skip_line
+                addr_stack @a0, frame.sob
+                a1 = SH_OP_MOV_REG
+                a2 = mem64[stack + frame.tmp0]
+                a3 = mem64[stack + frame.tmp1]
+                a4 = 0
+                a5 = 0
+                invoke sh_push_op
+                goto .pd_body
+            end
+
+            // Binary op: <lhs_v> <op> <rhs_v | const_expr>
+            a0 = toks
+            a1 = mem64[pos_p]
+            invoke lexer.tok_ptr
+            sv4 = mem64[r0 + kyogre.TK_KIND]         // op_kind
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 ~= 0 then
+                goto .pd_line_err
+            end
+
+            // Check if RHS operand is a single <vreg> before EOL
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            a2 += 1
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_rhs_imm
+            end
+            a0 = toks
+            a1 = mem64[pos_p]
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_rhs_imm
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_rhs_imm
+            end
+            sv3 = r0                                 // rhs_v
+            if sv4 == kyogre.TOK_PLUS then
+                t0 = SH_OP_ADD_U32
+            elseif sv4 == kyogre.TOK_MINUS then
+                t0 = SH_OP_SUB_U32
+            elseif sv4 == kyogre.TOK_STAR then
+                t0 = SH_OP_MUL_U32
+            elseif sv4 == kyogre.TOK_AMP then
+                t0 = SH_OP_AND_U32
+            elseif sv4 == kyogre.TOK_PIPE then
+                t0 = SH_OP_OR_U32
+            elseif sv4 == kyogre.TOK_CARET then
+                t0 = SH_OP_XOR_U32
+            else
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp2] = t0
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            addr_stack @a0, frame.sob
+            a1 = mem64[stack + frame.tmp2]
+            a2 = mem64[stack + frame.tmp0]
+            a3 = mem64[stack + frame.tmp1]
+            a4 = sv3
+            a5 = 0
+            invoke sh_push_op
+            goto .pd_body
+
+            // Right operand is compile-time constant expression
+        .pd_rhs_imm:
+            t0 = mem64[stack + frame.sab + SAB_BUF]
+            mem64[stack + frame.seca + SECA_ALIASES] = t0
+            t0 = mem64[stack + frame.sab + SAB_LEN]
+            mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+            addr_stack @a0, frame.seca
+            invoke sh_eval_const
+            if a2 == 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.lo_v] = r0
+            mem64[stack + frame.hi_v] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+
+            if sv4 == kyogre.TOK_SHL then
+                goto .io_shift
+            end
+            if sv4 == kyogre.TOK_SHR then
+                goto .io_shift
+            end
+            // Check 32-bit fit
+            a0 = mem64[stack + frame.lo_v]
+            a1 = mem64[stack + frame.hi_v]
+            a2 = 32
+            invoke sys.i128_fits_data_width
+            if r0 == 0 then
+                goto .pd_line_err_noskip
+            end
+            a5 = mem64[stack + frame.lo_v]
+            if sv4 == kyogre.TOK_PLUS then
+                a1 = SH_OP_ADD_U32_IMM
+            elseif sv4 == kyogre.TOK_MINUS then
+                a5:32 = -a5:32
+                a1 = SH_OP_ADD_U32_IMM
+            elseif sv4 == kyogre.TOK_AMP then
+                a1 = SH_OP_AND_U32_IMM
+            elseif sv4 == kyogre.TOK_PIPE then
+                a1 = SH_OP_OR_U32_IMM
+            else
+                goto .pd_line_err_noskip
+            end
+            goto .io_emit
+
+        .io_shift:
+            t0 = mem64[stack + frame.hi_v]
+            if t0 ~= 0 then
+                goto .pd_line_err_noskip
+            end
+            a5 = mem64[stack + frame.lo_v]
+            if a5 >=u 32 then
+                goto .pd_line_err_noskip
+            end
+            if sv4 == kyogre.TOK_SHL then
+                a1 = SH_OP_SHL_U32_IMM
+            else
+                a1 = SH_OP_SHR_U32_IMM
+            end
+        .io_emit:
+            addr_stack @a0, frame.sob
+            a2 = mem64[stack + frame.tmp0]
+            a3 = mem64[stack + frame.tmp1]
+            a4 = 0
+            invoke sh_push_op
+            goto .pd_body
+
+            // RHS Form 4b: IEEE-754 f32 literal: [+-] TOK_FLOAT -> SH_OP_MOV_IMM
+        .pd_rhs_const:
+            a1 = mem64[pos_p]
+            sv4 = 0                                  // fneg = 0
+            if a1 >=s ntoks then
+                goto .pd_rhs_int
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 == kyogre.TOK_MINUS then
+                sv4 = 1
+                a1 = mem64[pos_p]
+                a1 += 1
+                if a1 >=s ntoks then
+                    goto .pd_rhs_int
+                end
+                mem64[stack + frame.probe] = a1
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+            elseif t0 == kyogre.TOK_PLUS then
+                a1 = mem64[pos_p]
+                a1 += 1
+                if a1 >=s ntoks then
+                    goto .pd_rhs_int
+                end
+                mem64[stack + frame.probe] = a1
+                a0 = toks
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+            else
+                a1 = mem64[pos_p]
+                mem64[stack + frame.probe] = a1
+            end
+            if t0 ~= kyogre.TOK_FLOAT then
+                goto .pd_rhs_int
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            a1 = 1
+            invoke ieee.parse_float_bits
+            if sv4 ~= 0 then
+                movi @t0, 0x80000000
+                r0:32 ~= t0:32
+            end
+            sv4 = r0                                 // fbits
+            t0 = mem64[stack + frame.probe]
+            t0 += 1
+            mem64[pos_p] = t0
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            addr_stack @a0, frame.sob
+            a1 = SH_OP_MOV_IMM
+            a2 = mem64[stack + frame.tmp0]
+            a3 = 0
+            a4 = 0
+            a5 = sv4
+            invoke sh_push_op
+            goto .pd_body
+
+            // RHS Form 5: compile-time constant expression -> SH_OP_MOV_IMM
+        .pd_rhs_int:
+            t0 = mem64[stack + frame.sab + SAB_BUF]
+            mem64[stack + frame.seca + SECA_ALIASES] = t0
+            t0 = mem64[stack + frame.sab + SAB_LEN]
+            mem64[stack + frame.seca + SECA_ALIAS_LEN] = t0
+            addr_stack @a0, frame.seca
+            invoke sh_eval_const
+            if a2 == 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.lo_v] = r0
+            if_abi sysv_x64
+                mov @a0, @r0
+            end
+            a2 = 32
+            invoke sys.i128_fits_data_width
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            sv4 = mem64[stack + frame.lo_v]
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            addr_stack @a0, frame.sob
+            a1 = SH_OP_MOV_IMM
+            a2 = mem64[stack + frame.tmp0]
+            a3 = 0
+            a4 = 0
+            a5 = sv4
+            invoke sh_push_op
+            goto .pd_body
+
+            // ---- Tuple Texture Sample: (r, g, b, a) = sample2d(tex_alias, u, v) ----
+        .pd_tuple_sample:
+            t0 = mem64[stack + frame.stage]
+            if t0 == 0 then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            sv4 = 0                                  // idx 0..3
+        .ts_rlp:
+            a1 = mem64[pos_p]
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            if sv4 == 0 then
+                if r0 >=u SH_VREG_MAX - 3 then
+                    goto .pd_line_err
+                end
+                mem64[stack + frame.tmp0] = r0  // dst_base
+            else
+                t0 = mem64[stack + frame.tmp0]
+                t0 += sv4
+                if r0 ~= t0 then
+                    goto .pd_line_err
+                end
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if sv4 == 3 then
+                if t0 ~= kyogre.TOK_RPAREN then
+                    goto .pd_line_err
+                end
+                goto .ts_rparen
+            end
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            sv4 += 1
+            goto .ts_rlp
+        .ts_rparen:
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_EQ then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a0 = mem64[r0 + kyogre.TK_TEXT]
+            addr.near @a1, sh_s_sample2d
+            invoke sys.strcaseeq
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_LPAREN then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            a3 = SH_ALIAS_TEX
+            invoke find_alias
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp1] = r0          // tex_idx
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp2] = r0          // u_vreg
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_COMMA then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .pd_line_err
+            end
+            a2 = mem64[r0 + kyogre.TK_TEXT]
+            a0 = mem64[stack + frame.sab + SAB_BUF]
+            a1 = mem64[stack + frame.sab + SAB_LEN]
+            invoke resolve_vreg
+            if r0 <s 0 then
+                goto .pd_line_err
+            end
+            mem64[stack + frame.tmp3] = r0          // v_vreg
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            if a1 >=s ntoks then
+                goto .pd_line_err
+            end
+            a0 = toks
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_RPAREN then
+                goto .pd_line_err
+            end
+            a1 = mem64[pos_p]
+            a1 += 1
+            mem64[pos_p] = a1
+            a0 = toks
+            a1 = ntoks
+            a2 = mem64[pos_p]
+            invoke at_eol
+            if r0 == 0 then
+                goto .pd_line_err
+            end
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            addr_stack @a0, frame.sob
+            a1 = SH_OP_SAMPLE_TEX2D
+            a2 = mem64[stack + frame.tmp0]
+            a3 = mem64[stack + frame.tmp2]
+            a4 = mem64[stack + frame.tmp3]
+            a5 = mem64[stack + frame.tmp1]
+            invoke sh_push_op
+            goto .pd_body
+
+        .pd_line_err:
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+        .pd_line_err_noskip:
+            t0 = 1
+            mem64[stack + frame.had_err] = t0
+            a0 = mem64[stack + frame.file]
+            a1 = mem64[stack + frame.lline]
+            addr.near @a2, sh_m_sh_stmt
+            invoke sys.diag_err
+            goto .pd_body
+
+        .pd_hdr_err:
+            a0 = mem64[stack + frame.file]
+            a1 = mem64[stack + frame.kw_line]
+            addr.near @a2, sh_m_sh_hdr
+            invoke sys.diag_err
+            a0 = toks
+            a1 = ntoks
+            a2 = pos_p
+            invoke sh_skip_line
+            goto .pd_ret
+
+        .pd_body_done:
+            t0 = mem64[stack + frame.closed]
+            if t0 == 0 then
+                a0 = mem64[stack + frame.file]
+                a1 = mem64[stack + frame.kw_line]
+                addr.near @a2, sh_m_sh_eof
+                invoke sys.diag_err
+                goto .pd_ret
+            end
+            t0 = mem64[stack + frame.had_err]
+            if t0 ~= 0 then
+                goto .pd_ret
+            end
+            // Check duplicate shader name in module
+            a0 = mem64[stack + frame.mid]
+            a1 = mem64[stack + frame.sh_name]
+            invoke find_decl
+            if r0 >=s 0 then
+                a0 = mem64[stack + frame.file]
+                a1 = mem64[stack + frame.kw_line]
+                addr.near @a2, sh_m_sh_dup
+                invoke sys.diag_err
+                goto .pd_ret
+            end
+
+            // Store ShaderDecl (grow ST_SHADERS if needed)
+            sv3 = mem64[state + kyogre.ST_SHADER_LEN]
+            t1 = mem64[state + kyogre.ST_SHADER_CAP]
+            if sv3 >=s t1 then
+                t1 <<= 1
+                mem64[state + kyogre.ST_SHADER_CAP] = t1
+                a0 = t1
+                a0 <<= 7
+                invoke sys.alloc
+                a1 = mem64[state + kyogre.ST_SHADERS]
+                a2 = sv3
+                a2 <<= 4                            // qwords = len * 16
+                t0 = 0
+                while t0 <s a2 do
+                    t1 = mem64[a1 + t0 * 8]
+                    mem64[r0 + t0 * 8] = t1
+                    t0 += 1
+                end
+                mem64[state + kyogre.ST_SHADERS] = r0
+            end
+            t1 = sv3
+            t1 += 1
+            mem64[state + kyogre.ST_SHADER_LEN] = t1
+            a0 = sv3
+            invoke sh_ptr
+            t0 = mem64[stack + frame.mid]
+            mem64[r0 + SD_MOD] = t0
+            t0 = mem64[stack + frame.sh_name]
+            mem64[r0 + SD_NAME] = t0
+            t0 = mem64[stack + frame.local_dim + 0]
+            mem64[r0 + SD_LOCAL_X] = t0
+            t0 = mem64[stack + frame.local_dim + 8]
+            mem64[r0 + SD_LOCAL_Y] = t0
+            t0 = mem64[stack + frame.local_dim + 16]
+            mem64[r0 + SD_LOCAL_Z] = t0
+            t0 = mem64[stack + frame.num_bufs]
+            mem32[r0 + SD_NUM_BUFS] = t0
+            t0 = mem64[stack + frame.stage]
+            mem32[r0 + SD_STAGE] = t0
+            t0 = mem64[stack + frame.sob + SOB_OPS]
+            mem64[r0 + SD_OPS] = t0
+            t0 = mem64[stack + frame.sob + SOB_LEN]
+            mem64[r0 + SD_OP_LEN] = t0
+            t0 = mem64[stack + frame.file]
+            mem64[r0 + SD_FILE] = t0
+            t0 = mem64[stack + frame.kw_line]
+            mem64[r0 + SD_LINE] = t0
+            t0 = mem64[stack + frame.decl_exp]
+            mem64[r0 + SD_EXP_ID] = t0
+            t0 = mem64[stack + frame.sob + SOB_LINES]
+            mem64[r0 + SD_OP_LINES] = t0
+            t0 = mem64[stack + frame.sab + SAB_BUF]
+            mem64[r0 + SD_ALIASES] = t0
+            t0 = mem64[stack + frame.sab + SAB_LEN]
+            mem64[r0 + SD_ALIAS_LEN] = t0
+        .pd_ret:
+        end
+        ret
+    end
 
 // ============================================================================
-// Low-level Adreno A7xx ir3 Encoders (Bit-Exact Mirror of src/shader.c)
+// lower_target(abi.arg0=ShaderDecl*, abi.arg1=target, abi.arg2=ShaderMeta*, abi.arg3=ShaderProvSink*_or_0)
+//   -> (abi.ret0=bytes_ptr, abi.arg1=bytes_len, abi.arg2=gpu_target_id (1..5))
 // ============================================================================
-// lower_target(x0=ShaderDecl*, x1=target, x2=ShaderMeta*, x3=ShaderProvSink*_or_0)
-//   -> x0=bytes_ptr, x1=bytes_len, x2=gpu_target_id (1..5)
 lower_target:
-    stp x29, x30, [sp, -400]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    // [sp, 392] = prov_sink (ShaderProvSink* or 0)
-    mov x19, x0                 // ShaderDecl*
-    mov x20, x1                 // target
-    mov x21, x2                 // ShaderMeta*
-    str x3,  [sp, 392]          // prov_sink
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let sd @ abi.s0, tgt @ abi.s1, meta @ abi.s2, out_buf @ abi.s3, slen @ abi.s4
+        assert_distinct r0, a1, a2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(prov_sink: u64, cap_u: u64, is_r3: u64, sh_ir: u64[5], art: u64[4]), align 16
+            sd = a0
+            tgt = a1
+            meta = a2
+            mem64[stack + frame.prov_sink] = a3
 
-    // Populate common meta fields
-    ldr x3, [x19, SD_OP_LEN]
-    str x3, [x21, SMETA_OP_COUNT]
-    ldr w4, [x19, SD_NUM_BUFS]
-    str x4, [x21, SMETA_NUM_BUFS]
-    str xzr, [x21, SMETA_BUF_CBASE]
-    lsl x4, x4, 1
-    str x4, [x21, SMETA_USER_CBASE]
-    ldr x4, [x19, SD_LOCAL_X]
-    str x4, [x21, SMETA_LOCAL_X]
-    ldr x4, [x19, SD_LOCAL_Y]
-    str x4, [x21, SMETA_LOCAL_Y]
-    ldr x4, [x19, SD_LOCAL_Z]
-    str x4, [x21, SMETA_LOCAL_Z]
-    str xzr, [x21, SMETA_FULLREGS]
-    str xzr, [x21, SMETA_CONSTVEC4S]
-    str xzr, [x21, SMETA_BSTACK]
+            // Populate common meta fields
+            t0 = mem64[sd + SD_OP_LEN]
+            mem64[meta + SMETA_OP_COUNT] = t0
+            t0 = mem32[sd + SD_NUM_BUFS]
+            mem64[meta + SMETA_NUM_BUFS] = t0
+            t1 = 0
+            mem64[meta + SMETA_BUF_CBASE] = t1
+            t0 <<= 1
+            mem64[meta + SMETA_USER_CBASE] = t0
+            t0 = mem64[sd + SD_LOCAL_X]
+            mem64[meta + SMETA_LOCAL_X] = t0
+            t0 = mem64[sd + SD_LOCAL_Y]
+            mem64[meta + SMETA_LOCAL_Y] = t0
+            t0 = mem64[sd + SD_LOCAL_Z]
+            mem64[meta + SMETA_LOCAL_Z] = t0
+            mem64[meta + SMETA_FULLREGS] = t1
+            mem64[meta + SMETA_CONSTVEC4S] = t1
+            mem64[meta + SMETA_BSTACK] = t1
 
-    // Target 1: shader_ir
-    mov x0, x20
-    adr x1, sh_s_tgt_ir
-    bl sys.strcaseeq
-    cbz x0, .lt_adreno
-    ldr x22, [x19, SD_OP_LEN]
-    lsl x23, x22, 3             // bytes = op_len * 8
-    mov x0, x23
-    cbnz x0, .lt_ir_alloc
-    mov x0, 8
-.lt_ir_alloc:
-    bl sys.alloc
-    mov x24, x0                 // out_buf
-    ldr x25, [x19, SD_OPS]
-    mov x26, 0
-.lt_ir_cp:
-    cmp x26, x22
-    b.ge .lt_ir_prov
-    ldr x5, [x25, x26, lsl 3]
-    str x5, [x24, x26, lsl 3]
-    add x26, x26, 1
-    b .lt_ir_cp
-.lt_ir_prov:
-    ldr x27, [sp, 392]
-    cbz x27, .lt_ir_done
-    ldr x5, [x27, shir.ShaderProvSink.recs]
-    cbz x5, .lt_ir_done
-    ldr x6, [x27, shir.ShaderProvSink.rec_cap]
-    mov x26, 0
-.lt_ir_plp:
-    cmp x26, x22
-    b.ge .lt_ir_pdone
-    cmp x26, x6
-    b.hs .lt_ir_pdone
-    add x7, x5, x26, lsl 4
-    lsl w8, w26, 3
-    str w8, [x7, shir.ShaderProvRec.byte_off]
-    mov w8, 8
-    str w8, [x7, shir.ShaderProvRec.byte_len]
-    str w26, [x7, shir.ShaderProvRec.ir_op_idx]
-    str wzr, [x7, shir.ShaderProvRec.flags]
-    add x26, x26, 1
-    b .lt_ir_plp
-.lt_ir_pdone:
-    str x26, [x27, shir.ShaderProvSink.rec_cnt]
-.lt_ir_done:
-    str x23, [x21, SMETA_SIZE]
-    str x22, [x21, SMETA_INSTRLEN]
-    mov x0, x24
-    mov x1, x23
-    mov x2, GPU_TGT_SHADER_IR
-    b .lt_ret
+            // Target 1: shader_ir
+            a0 = tgt
+            addr.near @a1, sh_s_tgt_ir
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                slen = mem64[sd + SD_OP_LEN]
+                t0 = slen
+                t0 <<= 3            // bytes = op_len * 8
+                mem64[stack + frame.cap_u] = t0
+                a0 = t0
+                if a0 == 0 then
+                    a0 = 8
+                end
+                invoke sys.alloc
+                out_buf = r0
+                a1 = mem64[sd + SD_OPS]
+                t0 = 0
+                while t0 <s slen do
+                    t1 = mem64[a1 + t0 * 8]
+                    mem64[out_buf + t0 * 8] = t1
+                    t0 += 1
+                end
+                a1 = mem64[stack + frame.prov_sink]
+                if a1 ~= 0 then
+                    a2 = mem64[a1 + shir.ShaderProvSink.recs]
+                    if a2 ~= 0 then
+                        a3 = mem64[a1 + shir.ShaderProvSink.rec_cap]
+                        t0 = 0
+                        while t0 <s slen do
+                            if t0 >=u a3 then
+                                break
+                            end
+                            t1 = t0
+                            t1 <<= 4
+                            a4 = a2
+                            a4 += t1
+                            t1 = t0
+                            t1 <<= 3
+                            mem32[a4 + shir.ShaderProvRec.byte_off] = t1
+                            t1 = 8
+                            mem32[a4 + shir.ShaderProvRec.byte_len] = t1
+                            mem32[a4 + shir.ShaderProvRec.ir_op_idx] = t0
+                            t1 = 0
+                            mem32[a4 + shir.ShaderProvRec.flags] = t1
+                            t0 += 1
+                        end
+                        mem64[a1 + shir.ShaderProvSink.rec_cnt] = t0
+                    end
+                end
+                a1 = mem64[stack + frame.cap_u]
+                mem64[meta + SMETA_SIZE] = a1
+                mem64[meta + SMETA_INSTRLEN] = slen
+                r0 = out_buf
+                a2 = GPU_TGT_SHADER_IR
+                goto .lt_ret
+            end
 
-    // Target 2: adreno_a7xx (delegates directly to Layer 1 std/gpu/adreno/ir3.asm!)
-.lt_adreno:
-    mov x0, x20
-    adr x1, sh_s_tgt_a7
-    bl sys.strcaseeq
-    cbz x0, .lt_spirv
+            // Target 2: adreno_a7xx (delegates to std/gpu/adreno/ir3.asm)
+            a0 = tgt
+            addr.near @a1, sh_s_tgt_a7
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                slen = mem64[sd + SD_OP_LEN]
+                t0 = slen
+                t0 <<= 4
+                t0 += 32            // cap_insns
+                mem64[stack + frame.cap_u] = t0
+                a0 = t0
+                a0 <<= 3
+                invoke sys.alloc
+                out_buf = r0
 
-    // Allocate generous buffer: (op_len * 16 + 32) * 8 bytes
-    ldr x22, [x19, SD_OP_LEN]
-    lsl x23, x22, 4
-    add x23, x23, 32            // cap_insns
-    lsl x0, x23, 3
-    bl sys.alloc
-    mov x24, x0                 // out_buf (u64*)
+                t0 = mem64[sd + SD_OPS]
+                mem64[stack + frame.sh_ir + shir.ShaderIr.ops] = t0
+                mem64[stack + frame.sh_ir + shir.ShaderIr.count] = slen
+                mem64[stack + frame.sh_ir + shir.ShaderIr.cap] = slen
+                t0 = mem32[sd + SD_LOCAL_X]
+                mem32[stack + frame.sh_ir + shir.ShaderIr.local_x] = t0
+                t0 = mem32[sd + SD_LOCAL_Y]
+                mem32[stack + frame.sh_ir + shir.ShaderIr.local_y] = t0
+                t0 = mem32[sd + SD_LOCAL_Z]
+                mem32[stack + frame.sh_ir + shir.ShaderIr.local_z] = t0
+                t0 = mem32[sd + SD_NUM_BUFS]
+                t1 = mem32[sd + SD_STAGE]
+                t1:32 <<= 8
+                t0:32 |= t1:32
+                mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-    // Build shir.ShaderIr (40 B) at [sp, 88] and shir.ShaderArtifact (32 B) at [sp, 128]
-    ldr x4, [x19, SD_OPS]
-    str x4,  [sp, 88 + shir.ShaderIr.ops]
-    str x22, [sp, 88 + shir.ShaderIr.count]
-    str x22, [sp, 88 + shir.ShaderIr.cap]
-    ldr w4, [x19, SD_LOCAL_X]
-    str w4,  [sp, 88 + shir.ShaderIr.local_x]
-    ldr w4, [x19, SD_LOCAL_Y]
-    str w4,  [sp, 88 + shir.ShaderIr.local_y]
-    ldr w4, [x19, SD_LOCAL_Z]
-    str w4,  [sp, 88 + shir.ShaderIr.local_z]
-    ldr w4, [x19, SD_NUM_BUFS]
-    ldr w5, [x19, SD_STAGE]
-    orr w4, w4, w5, lsl 8
-    str w4,  [sp, 88 + shir.ShaderIr.num_bufs]
+                addr_stack @a0, frame.sh_ir
+                a1 = out_buf
+                a2 = mem64[stack + frame.cap_u]
+                addr_stack @a3, frame.art
+                a4 = mem64[stack + frame.prov_sink]
+                invoke gpu_ir3.ir3_lower_shader_ir_prov
+                if r0 == 0 then
+                    goto .lt_bad
+                end
 
-    add x0, sp, 88
-    mov x1, x24
-    mov x2, x23
-    add x3, sp, 128
-    ldr x4, [sp, 392]
-    bl gpu_ir3.ir3_lower_shader_ir_prov
-    cbz x0, .lt_bad
+                a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+                t0 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+                mem64[meta + SMETA_SIZE] = a1
+                mem64[meta + SMETA_INSTRLEN] = t0
+                t0 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+                mem64[meta + SMETA_FULLREGS] = t0
+                t0 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
+                mem64[meta + SMETA_CONSTVEC4S] = t0
+                t0 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+                mem64[meta + SMETA_BSTACK] = t0
+                r0 = out_buf
+                a2 = GPU_TGT_IR3
+                goto .lt_ret
+            end
 
-    ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
-    ldr w26, [sp, 128 + shir.ShaderArtifact.instr_units]
-    str x25, [x21, SMETA_SIZE]
-    str x26, [x21, SMETA_INSTRLEN]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.full_regs]
-    str x4,  [x21, SMETA_FULLREGS]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.const_vec4s]
-    str x4,  [x21, SMETA_CONSTVEC4S]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.flags]
-    str x4,  [x21, SMETA_BSTACK]
-    mov x0, x24
-    mov x1, x25
-    mov x2, GPU_TGT_IR3
-    b .lt_ret
+            // Target 3: spirv10 (delegates to std/gpu/spirv.asm)
+            a0 = tgt
+            addr.near @a1, sh_s_tgt_spv
+            invoke sys.strcaseeq
+            if r0 ~= 0 then
+                slen = mem64[sd + SD_OP_LEN]
+                t0 = slen
+                t0 <<= 7
+                t0 += 1024          // cap_words
+                mem64[stack + frame.cap_u] = t0
+                a0 = t0
+                a0 <<= 2
+                invoke sys.alloc
+                out_buf = r0
 
-    // Target 3: spirv10 (compute, vertex & fragment; delegates directly to Layer 1 std/gpu/spirv.asm!)
-.lt_spirv:
-    mov x0, x20
-    adr x1, sh_s_tgt_spv
-    bl sys.strcaseeq
-    cbz x0, .lt_rdna2
+                t0 = mem64[sd + SD_OPS]
+                mem64[stack + frame.sh_ir + shir.ShaderIr.ops] = t0
+                mem64[stack + frame.sh_ir + shir.ShaderIr.count] = slen
+                mem64[stack + frame.sh_ir + shir.ShaderIr.cap] = slen
+                t0 = mem32[sd + SD_LOCAL_X]
+                mem32[stack + frame.sh_ir + shir.ShaderIr.local_x] = t0
+                t0 = mem32[sd + SD_LOCAL_Y]
+                mem32[stack + frame.sh_ir + shir.ShaderIr.local_y] = t0
+                t0 = mem32[sd + SD_LOCAL_Z]
+                mem32[stack + frame.sh_ir + shir.ShaderIr.local_z] = t0
+                t0 = mem32[sd + SD_NUM_BUFS]
+                t1 = mem32[sd + SD_STAGE]
+                t1:32 <<= 8
+                t0:32 |= t1:32
+                mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-    // Allocate generous u32 buffer: (op_len * 128 + 1024) words (covers preamble + 32 vregs + 78-word sample2d ops)
-    ldr x22, [x19, SD_OP_LEN]
-    lsl x23, x22, 7
-    add x23, x23, 1024          // cap_words
-    lsl x0, x23, 2
-    bl sys.alloc
-    mov x24, x0                 // out_buf (u32*)
+                addr_stack @a0, frame.sh_ir
+                a1 = out_buf
+                a2 = mem64[stack + frame.cap_u]
+                addr_stack @a3, frame.art
+                a4 = mem64[stack + frame.prov_sink]
+                invoke gpu_spv.spirv_lower_shader_ir_prov
+                if r0 == 0 then
+                    goto .lt_bad
+                end
 
-    // Build shir.ShaderIr (40 B) at [sp, 88] and shir.ShaderArtifact (32 B) at [sp, 128]
-    ldr x4, [x19, SD_OPS]
-    str x4,  [sp, 88 + shir.ShaderIr.ops]
-    str x22, [sp, 88 + shir.ShaderIr.count]
-    str x22, [sp, 88 + shir.ShaderIr.cap]
-    ldr w4, [x19, SD_LOCAL_X]
-    str w4,  [sp, 88 + shir.ShaderIr.local_x]
-    ldr w4, [x19, SD_LOCAL_Y]
-    str w4,  [sp, 88 + shir.ShaderIr.local_y]
-    ldr w4, [x19, SD_LOCAL_Z]
-    str w4,  [sp, 88 + shir.ShaderIr.local_z]
-    ldr w4, [x19, SD_NUM_BUFS]
-    ldr w5, [x19, SD_STAGE]
-    orr w4, w4, w5, lsl 8
-    str w4,  [sp, 88 + shir.ShaderIr.num_bufs]
+                a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+                t0 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+                mem64[meta + SMETA_SIZE] = a1
+                mem64[meta + SMETA_INSTRLEN] = t0
+                r0 = out_buf
+                a2 = GPU_TGT_SPIRV10
+                goto .lt_ret
+            end
 
-    add x0, sp, 88
-    mov x1, x24
-    mov x2, x23
-    add x3, sp, 128
-    ldr x4, [sp, 392]
-    bl gpu_spv.spirv_lower_shader_ir_prov
-    cbz x0, .lt_bad
+            // Targets 4 & 5: amd_rdna2 & amd_rdna3 (delegates to std/gpu/amd/rdna.asm)
+            t0 = 0
+            mem64[stack + frame.is_r3] = t0
+            a0 = tgt
+            addr.near @a1, sh_s_tgt_r2
+            invoke sys.strcaseeq
+            if r0 == 0 then
+                a0 = tgt
+                addr.near @a1, sh_s_tgt_r3
+                invoke sys.strcaseeq
+                if r0 == 0 then
+                    goto .lt_bad
+                end
+                t0 = 1
+                mem64[stack + frame.is_r3] = t0
+            end
 
-    ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
-    ldr w26, [sp, 128 + shir.ShaderArtifact.instr_units]
-    str x25, [x21, SMETA_SIZE]
-    str x26, [x21, SMETA_INSTRLEN]
-    mov x0, x24
-    mov x1, x25
-    mov x2, GPU_TGT_SPIRV10
-    b .lt_ret
+            slen = mem64[sd + SD_OP_LEN]
+            t0 = slen
+            t0 <<= 4
+            t0 += 128               // cap_dwords
+            mem64[stack + frame.cap_u] = t0
+            a0 = t0
+            a0 <<= 2
+            invoke sys.alloc
+            out_buf = r0
 
-    // Targets 4 & 5: amd_rdna2 (GFX10.3 / gfx1030) & amd_rdna3 (GFX11 / gfx1100) Wave32
-.lt_rdna2:
-    mov w27, 0                  // 0 = rdna2, 1 = rdna3
-    mov x0, x20
-    adr x1, sh_s_tgt_r2
-    bl sys.strcaseeq
-    cbnz x0, .lt_rdna_go
-    mov x0, x20
-    adr x1, sh_s_tgt_r3
-    bl sys.strcaseeq
-    cbz x0, .lt_bad
-    mov w27, 1
-.lt_rdna_go:
+            t0 = mem64[sd + SD_OPS]
+            mem64[stack + frame.sh_ir + shir.ShaderIr.ops] = t0
+            mem64[stack + frame.sh_ir + shir.ShaderIr.count] = slen
+            mem64[stack + frame.sh_ir + shir.ShaderIr.cap] = slen
+            t0 = mem32[sd + SD_LOCAL_X]
+            mem32[stack + frame.sh_ir + shir.ShaderIr.local_x] = t0
+            t0 = mem32[sd + SD_LOCAL_Y]
+            mem32[stack + frame.sh_ir + shir.ShaderIr.local_y] = t0
+            t0 = mem32[sd + SD_LOCAL_Z]
+            mem32[stack + frame.sh_ir + shir.ShaderIr.local_z] = t0
+            t0 = mem32[sd + SD_NUM_BUFS]
+            t1 = mem32[sd + SD_STAGE]
+            t1:32 <<= 8
+            t0:32 |= t1:32
+            mem32[stack + frame.sh_ir + shir.ShaderIr.num_bufs] = t0
 
-    // Allocate generous u32 buffer: (op_len * 16 + 128) dwords
-    ldr x22, [x19, SD_OP_LEN]
-    lsl x23, x22, 4
-    add x23, x23, 128           // cap_dwords
-    lsl x0, x23, 2
-    bl sys.alloc
-    mov x24, x0                 // out_buf (u32*)
+            addr_stack @a0, frame.sh_ir
+            a1 = out_buf
+            a2 = mem64[stack + frame.cap_u]
+            addr_stack @a3, frame.art
+            t0 = mem64[stack + frame.is_r3]
+            if t0 ~= 0 then
+                a4 = gpu_rdna.RDNA_GEN_3
+            else
+                a4 = gpu_rdna.RDNA_GEN_2
+            end
+            a5 = mem64[stack + frame.prov_sink]
+            invoke gpu_rdna.rdna_lower_shader_ir_prov
+            if r0 == 0 then
+                goto .lt_bad
+            end
 
-    ldr x4, [x19, SD_OPS]
-    str x4,  [sp, 88 + shir.ShaderIr.ops]
-    str x22, [sp, 88 + shir.ShaderIr.count]
-    str x22, [sp, 88 + shir.ShaderIr.cap]
-    ldr w4, [x19, SD_LOCAL_X]
-    str w4,  [sp, 88 + shir.ShaderIr.local_x]
-    ldr w4, [x19, SD_LOCAL_Y]
-    str w4,  [sp, 88 + shir.ShaderIr.local_y]
-    ldr w4, [x19, SD_LOCAL_Z]
-    str w4,  [sp, 88 + shir.ShaderIr.local_z]
-    ldr w4, [x19, SD_NUM_BUFS]
-    ldr w5, [x19, SD_STAGE]
-    orr w4, w4, w5, lsl 8
-    str w4,  [sp, 88 + shir.ShaderIr.num_bufs]
+            a1 = mem64[stack + frame.art + shir.ShaderArtifact.code_bytes]
+            t0 = mem32[stack + frame.art + shir.ShaderArtifact.instr_units]
+            mem64[meta + SMETA_SIZE] = a1
+            mem64[meta + SMETA_INSTRLEN] = t0
+            t0 = mem32[stack + frame.art + shir.ShaderArtifact.full_regs]
+            mem64[meta + SMETA_FULLREGS] = t0
+            t0 = mem32[stack + frame.art + shir.ShaderArtifact.const_vec4s]
+            mem64[meta + SMETA_CONSTVEC4S] = t0
+            t0 = mem32[stack + frame.art + shir.ShaderArtifact.buf_cbase]
+            mem64[meta + SMETA_BUF_CBASE] = t0
+            t0 = mem32[stack + frame.art + shir.ShaderArtifact.user_cbase]
+            mem64[meta + SMETA_USER_CBASE] = t0
+            t0 = mem32[stack + frame.art + shir.ShaderArtifact.flags]
+            mem64[meta + SMETA_BSTACK] = t0
+            r0 = out_buf
+            t0 = mem64[stack + frame.is_r3]
+            if t0 ~= 0 then
+                a2 = GPU_TGT_RDNA3
+            else
+                a2 = GPU_TGT_RDNA2
+            end
+            goto .lt_ret
 
-    add x0, sp, 88
-    mov x1, x24
-    mov x2, x23
-    add x3, sp, 128
-    mov w4, gpu_rdna.RDNA_GEN_2
-    mov w5, gpu_rdna.RDNA_GEN_3
-    cmp w27, 0
-    csel w4, w5, w4, ne
-    ldr x5, [sp, 392]
-    bl gpu_rdna.rdna_lower_shader_ir_prov
-    cbz x0, .lt_bad
-
-    ldr x25, [sp, 128 + shir.ShaderArtifact.code_bytes]
-    ldr w26, [sp, 128 + shir.ShaderArtifact.instr_units]
-    str x25, [x21, SMETA_SIZE]
-    str x26, [x21, SMETA_INSTRLEN]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.full_regs]
-    str x4,  [x21, SMETA_FULLREGS]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.const_vec4s]
-    str x4,  [x21, SMETA_CONSTVEC4S]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.buf_cbase]
-    str x4,  [x21, SMETA_BUF_CBASE]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.user_cbase]
-    str x4,  [x21, SMETA_USER_CBASE]
-    ldr w4,  [sp, 128 + shir.ShaderArtifact.flags]
-    str x4,  [x21, SMETA_BSTACK]
-    mov x0, x24
-    mov x1, x25
-    mov x2, GPU_TGT_RDNA2
-    mov x3, GPU_TGT_RDNA3
-    cmp w27, 0
-    csel x2, x3, x2, ne
-    b .lt_ret
-
-.lt_bad:
-    mov x0, 0
-    mov x1, 0
-    mov x2, 0
-.lt_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 400
-    ret
+        .lt_bad:
+            r0 = 0
+            a1 = 0
+            a2 = 0
+        .lt_ret:
+        end
+        ret
+    end
 
 // ============================================================================
-// emit_as(x0=mid, x1=scope, x2=bits, x3=target_mod, x4=sh_name,
-//         x5=toks, x6=ntoks, x7=pos_ptr)
-// Caller passes 4 extra args on stack before bl:
-//   [sp_in+0]=file, [sp_in+8]=line, [sp_in+16]=prev_lbl_sid, [sp_in+24]=cur_region
+// emit_as(abi.arg0=EmitAsArgs*)
 // ============================================================================
 emit_as:
-    stp x29, x30, [sp, -224]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    // Caller extra args sit at [sp, 224 + 0..24]:
-    //   224=file, 232=line, 240=prev_lbl, 248=cur_region
-    // Locals: [sp, 88]=mid, [sp, 96]=scope, [sp, 104]=bits, [sp, 112]=meta_pfx, [sp, 120]=ShaderMeta(88B)
-    str x0, [sp, 88]
-    str x1, [sp, 96]
-    str x2, [sp, 104]
-    mov x19, x3                 // target_mod
-    mov x20, x4                 // sh_name
-    mov x21, x5                 // toks
-    mov x22, x6                 // ntoks
-    mov x23, x7                 // pos_ptr
-    str xzr, [sp, 112]          // meta_pfx = NULL
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let eaa @ abi.s0, sv1 @ abi.s1, sv2 @ abi.s2, sv3 @ abi.s3, sv4 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(meta_pfx: u64, prov_sink: u64, sd: u64, bptr: u64, blen: u64, gtgt: u64, smeta: u64[12], sea: u64[8], acia: u64[7]), align 16
+            eaa = a0
+            t0 = 0
+            mem64[stack + frame.meta_pfx] = t0
 
-    // Consume 'as'
-    ldr x1, [x23]
-    add x1, x1, 1
-    str x1, [x23]
+            // Consume 'as'
+            sv1 = mem64[eaa + EAA_POS_PTR]
+            t0 = mem64[sv1]
+            t0 += 1
+            mem64[sv1] = t0
 
-    // Reject inside nobits or address region
-    ldr x8, [sp, 248]           // cur_region
-    cmp x8, 0
-    b.lt .ea_reg_ok
-    mov x0, x8
-    bl core.reg_ptr
-    ldr x9, [x0, kyogre.RG_ATTRS]
-    mov x10, kyogre.REG_ATTR_NOBITS | kyogre.REG_ATTR_ADDRESS
-    tst x9, x10
-    b.ne .ea_err_nobits
-.ea_reg_ok:
+            // Reject inside nobits or address region
+            a0 = mem64[eaa + EAA_CUR_REGION]
+            if a0 >=s 0 then
+                invoke core.reg_ptr
+                t0 = mem64[r0 + kyogre.RG_ATTRS]
+                t1 = kyogre.REG_ATTR_NOBITS | kyogre.REG_ATTR_ADDRESS
+                t0 &= t1
+                if t0 ~= 0 then
+                    goto .ea_err_nobits
+                end
+            end
 
-    // Parse target name (or `gpu.target` when --gpu is active)
-    ldr x1, [x23]
-    cmp x1, x22
-    b.ge .ea_err_syn
-    mov x0, x21
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .ea_err_syn
-    ldr x24, [x0, kyogre.TK_TEXT]   // target_name
-    ldr x1, [x23]
-    add x1, x1, 1
-    str x1, [x23]
+            // Parse target name (or `gpu.target` when --gpu is active)
+            sv2 = mem64[eaa + EAA_TOKS]
+            sv3 = mem64[eaa + EAA_NTOKS]
+            a1 = mem64[sv1]
+            if a1 >=s sv3 then
+                goto .ea_err_syn
+            end
+            a0 = sv2
+            invoke lexer.tok_ptr
+            t0 = mem64[r0 + kyogre.TK_KIND]
+            if t0 ~= kyogre.TOK_IDENT then
+                goto .ea_err_syn
+            end
+            sv4 = mem64[r0 + kyogre.TK_TEXT]    // target_name
+            t0 = mem64[sv1]
+            t0 += 1
+            mem64[sv1] = t0
 
-    // Check `gpu.target`
-    mov x0, x24
-    adr x1, sh_s_gpu_ns
-    bl sys.streq
-    cbz x0, .ea_chk_meta
-    ldr x1, [x23]
-    add x2, x1, 1
-    cmp x2, x22
-    b.ge .ea_chk_meta
-    mov x0, x21
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_DOT
-    b.ne .ea_chk_meta
-    mov x0, x21
-    ldr x1, [x23]
-    add x1, x1, 1
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .ea_err_syn
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, sh_s_target
-    bl sys.strcaseeq
-    cbz x0, .ea_err_syn
-    ldr x1, [x23]
-    add x1, x1, 2
-    str x1, [x23]
-    ldr x24, [x28, kyogre.ST_GPU_NAME]
-    cbz x24, .ea_err_tgt
+            // Check `gpu.target`
+            a0 = sv4
+            addr.near @a1, sh_s_gpu_ns
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[sv1]
+                t1 = t0
+                t1 += 1
+                if t1 <s sv3 then
+                    a0 = sv2
+                    a1 = t0
+                    invoke lexer.tok_ptr
+                    t0 = mem64[r0 + kyogre.TK_KIND]
+                    if t0 == kyogre.TOK_DOT then
+                        a0 = sv2
+                        a1 = mem64[sv1]
+                        a1 += 1
+                        invoke lexer.tok_ptr
+                        t0 = mem64[r0 + kyogre.TK_KIND]
+                        if t0 ~= kyogre.TOK_IDENT then
+                            goto .ea_err_syn
+                        end
+                        a0 = mem64[r0 + kyogre.TK_TEXT]
+                        addr.near @a1, sh_s_target
+                        invoke sys.strcaseeq
+                        if r0 == 0 then
+                            goto .ea_err_syn
+                        end
+                        t0 = mem64[sv1]
+                        t0 += 2
+                        mem64[sv1] = t0
+                        sv4 = mem64[state + kyogre.ST_GPU_NAME]
+                        if sv4 == 0 then
+                            goto .ea_err_tgt
+                        end
+                    end
+                end
+            end
 
-.ea_chk_meta:
-    // Optional `, meta=<prefix>`
-    ldr x1, [x23]
-    cmp x1, x22
-    b.ge .ea_eol
-    mov x0, x21
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_COMMA
-    b.ne .ea_eol
-    ldr x1, [x23]
-    add x1, x1, 1
-    str x1, [x23]
-    add x2, x1, 2
-    cmp x2, x22
-    b.ge .ea_err_syn
-    mov x0, x21
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .ea_err_syn
-    ldr x0, [x0, kyogre.TK_TEXT]
-    adr x1, sh_s_meta
-    bl sys.strcaseeq
-    cbz x0, .ea_err_syn
-    mov x0, x21
-    ldr x1, [x23]
-    add x1, x1, 1
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_EQ
-    b.ne .ea_err_syn
-    mov x0, x21
-    ldr x1, [x23]
-    add x1, x1, 2
-    bl lexer.tok_ptr
-    ldr x4, [x0, kyogre.TK_KIND]
-    cmp x4, kyogre.TOK_IDENT
-    b.ne .ea_err_syn
-    ldr x25, [x0, kyogre.TK_TEXT]   // meta_pfx
-    ldr x1, [x23]
-    add x1, x1, 3
-    str x1, [x23]
-    mov x0, x25
-    bl core.is_reserved
-    cbnz x0, .ea_err_meta
-    ldr x0, [sp, 88]
-    mov x1, x25
-    bl core.find_mod_in_scope
-    cmp x0, 0
-    b.ge .ea_err_meta
-    str x25, [sp, 112]
+            // Optional `, meta=<prefix>`
+            a1 = mem64[sv1]
+            if a1 <s sv3 then
+                a0 = sv2
+                invoke lexer.tok_ptr
+                t0 = mem64[r0 + kyogre.TK_KIND]
+                if t0 == kyogre.TOK_COMMA then
+                    t0 = mem64[sv1]
+                    t0 += 1
+                    mem64[sv1] = t0
+                    t1 = t0
+                    t1 += 2
+                    if t1 >=s sv3 then
+                        goto .ea_err_syn
+                    end
+                    a0 = sv2
+                    a1 = t0
+                    invoke lexer.tok_ptr
+                    t0 = mem64[r0 + kyogre.TK_KIND]
+                    if t0 ~= kyogre.TOK_IDENT then
+                        goto .ea_err_syn
+                    end
+                    a0 = mem64[r0 + kyogre.TK_TEXT]
+                    addr.near @a1, sh_s_meta
+                    invoke sys.strcaseeq
+                    if r0 == 0 then
+                        goto .ea_err_syn
+                    end
+                    a0 = sv2
+                    a1 = mem64[sv1]
+                    a1 += 1
+                    invoke lexer.tok_ptr
+                    t0 = mem64[r0 + kyogre.TK_KIND]
+                    if t0 ~= kyogre.TOK_EQ then
+                        goto .ea_err_syn
+                    end
+                    a0 = sv2
+                    a1 = mem64[sv1]
+                    a1 += 2
+                    invoke lexer.tok_ptr
+                    t0 = mem64[r0 + kyogre.TK_KIND]
+                    if t0 ~= kyogre.TOK_IDENT then
+                        goto .ea_err_syn
+                    end
+                    t0 = mem64[r0 + kyogre.TK_TEXT]
+                    mem64[stack + frame.meta_pfx] = t0
+                    t1 = mem64[sv1]
+                    t1 += 3
+                    mem64[sv1] = t1
+                    a0 = t0
+                    invoke core.is_reserved
+                    if r0 ~= 0 then
+                        goto .ea_err_meta
+                    end
+                    a0 = mem64[eaa + EAA_MID]
+                    a1 = mem64[stack + frame.meta_pfx]
+                    invoke core.find_mod_in_scope
+                    if r0 >=s 0 then
+                        goto .ea_err_meta
+                    end
+                end
+            end
 
-.ea_eol:
-    mov x0, x21
-    mov x1, x22
-    ldr x2, [x23]
-    bl at_eol
-    cbz x0, .ea_err_syn
-    mov x0, x21
-    mov x1, x22
-    mov x2, x23
-    bl sh_skip_line
+            // Expect EOL and skip line
+            a0 = sv2
+            a1 = sv3
+            a2 = mem64[sv1]
+            invoke at_eol
+            if r0 == 0 then
+                goto .ea_err_syn
+            end
+            a0 = sv2
+            a1 = sv3
+            a2 = sv1
+            invoke sh_skip_line
 
-    // Lookup shader declaration
-    mov x0, x19
-    mov x1, x20
-    bl find_decl
-    cmp x0, 0
-    b.lt .ea_err_unk
-    bl sh_ptr
-    mov x19, x0                 // x19 = ShaderDecl* (target_mod no longer needed)
+            // Lookup shader declaration
+            a0 = mem64[eaa + EAA_TARGET_MOD]
+            a1 = mem64[eaa + EAA_SH_NAME]
+            invoke find_decl
+            if r0 <s 0 then
+                goto .ea_err_unk
+            end
+            if_abi sysv_x64
+                mov @a0, @r0
+            end
+            invoke sh_ptr
+            sv1 = r0                     // ShaderDecl*
+            mem64[stack + frame.sd] = sv1
 
-    // Allocate ShaderProvSink only when --kdbg is active (zero overhead otherwise)
-    str xzr, [sp, 216]          // prov_sink = 0
-    ldr x4, [x28, kyogre.ST_KDBG_PATH]
-    cbz x4, .ea_do_lower
-    mov x0, shir.ShaderProvSink.SIZE
-    bl sys.alloc
-    mov x20, x0                 // prov_sink*
-    str x20, [sp, 216]
-    ldr x5, [x19, SD_OP_LEN]
-    lsl x5, x5, 5               // op_len * 32
-    add x5, x5, 512             // rec_cap
-    str x5, [x20, shir.ShaderProvSink.rec_cap]
-    str xzr, [x20, shir.ShaderProvSink.rec_cnt]
-    lsl x0, x5, 4               // * 16 bytes
-    bl sys.alloc
-    str x0, [x20, shir.ShaderProvSink.recs]
-    mov x5, 256                 // reg_cap
-    str x5, [x20, shir.ShaderProvSink.reg_cap]
-    str xzr, [x20, shir.ShaderProvSink.reg_cnt]
-    lsl x0, x5, 4
-    bl sys.alloc
-    str x0, [x20, shir.ShaderProvSink.regs]
+            // Allocate ShaderProvSink only when --kdbg is active
+            t0 = 0
+            mem64[stack + frame.prov_sink] = t0
+            t0 = mem64[state + kyogre.ST_KDBG_PATH]
+            if t0 ~= 0 then
+                a0 = shir.ShaderProvSink.SIZE
+                invoke sys.alloc
+                sv2 = r0                 // prov_sink*
+                mem64[stack + frame.prov_sink] = sv2
+                t0 = mem64[sv1 + SD_OP_LEN]
+                t0 <<= 5                // op_len * 32
+                t0 += 512               // rec_cap
+                mem64[sv2 + shir.ShaderProvSink.rec_cap] = t0
+                t1 = 0
+                mem64[sv2 + shir.ShaderProvSink.rec_cnt] = t1
+                a0 = t0
+                a0 <<= 4                // * 16 bytes
+                invoke sys.alloc
+                mem64[sv2 + shir.ShaderProvSink.recs] = r0
+                t0 = 256                // reg_cap
+                mem64[sv2 + shir.ShaderProvSink.reg_cap] = t0
+                t1 = 0
+                mem64[sv2 + shir.ShaderProvSink.reg_cnt] = t1
+                a0 = t0
+                a0 <<= 4
+                invoke sys.alloc
+                mem64[sv2 + shir.ShaderProvSink.regs] = r0
+            end
 
-.ea_do_lower:
-    mov x0, x19                 // ShaderDecl*
-    mov x1, x24                 // target_name
-    add x2, sp, 120             // ShaderMeta*
-    ldr x3, [sp, 216]           // ShaderProvSink* or 0
-    bl lower_target
-    cbz x0, .ea_err_tgt
-    mov x25, x0                 // bytes_ptr
-    mov x26, x1                 // bytes_len
-    mov x24, x2                 // gpu_target_id
+            // Lower shader to target bytes
+            a0 = sv1                     // ShaderDecl*
+            a1 = sv4                     // target_name
+            addr_stack @a2, frame.smeta
+            a3 = mem64[stack + frame.prov_sink]
+            invoke lower_target
+            if r0 == 0 then
+                goto .ea_err_tgt
+            end
+            mem64[stack + frame.bptr] = r0
+            mem64[stack + frame.blen] = a1
+            mem64[stack + frame.gtgt] = a2
 
-    // Emit single STMT_DATA with single DI_KIND=1 raw byte buffer
-    bl core.mark_org_blocked
-    mov x0, kyogre.DI_SIZE
-    bl sys.alloc
-    mov x27, x0
-    mov x1, 1
-    str x1, [x27, kyogre.DI_KIND]
-    ldr x1, [sp, 232]
-    str x1, [x27, kyogre.DI_LINE]
-    str x25, [x27, kyogre.DI_PTR]
-    str x26, [x27, kyogre.DI_LEN]
+            // Emit single STMT_DATA with single DI_KIND=1 raw byte buffer
+            invoke core.mark_org_blocked
+            a0 = kyogre.DI_SIZE
+            invoke sys.alloc
+            sv2 = r0                     // DataItem*
+            t0 = 1
+            mem64[sv2 + kyogre.DI_KIND] = t0
+            t0 = mem64[eaa + EAA_LINE]
+            mem64[sv2 + kyogre.DI_LINE] = t0
+            t0 = mem64[stack + frame.bptr]
+            mem64[sv2 + kyogre.DI_PTR] = t0
+            t0 = mem64[stack + frame.blen]
+            mem64[sv2 + kyogre.DI_LEN] = t0
 
-    mov x0, kyogre.STMT_DATA
-    ldr x1, [sp, 224]           // file
-    ldr x2, [sp, 232]           // line
-    ldr x3, [sp, 88]            // mid
-    ldr x4, [sp, 96]            // scope
-    ldr x5, [sp, 104]           // bits
-    bl core.add_stmt
-    mov x1, 1
-    str x1,  [x0, kyogre.SN_ARG1]   // data_width = 1
-    str x27, [x0, kyogre.SN_ARG2]   // data_items = DataItem*
-    str x1,  [x0, kyogre.SN_ARG3]   // data_count = 1
+            a0 = kyogre.STMT_DATA
+            a1 = mem64[eaa + EAA_FILE]
+            a2 = mem64[eaa + EAA_LINE]
+            a3 = mem64[eaa + EAA_MID]
+            a4 = mem64[eaa + EAA_SCOPE]
+            a5 = mem64[eaa + EAA_BITS]
+            invoke core.add_stmt
+            t0 = 1
+            mem64[r0 + kyogre.SN_ARG1] = t0     // data_width = 1
+            mem64[r0 + kyogre.SN_ARG2] = sv2     // data_items = DataItem*
+            mem64[r0 + kyogre.SN_ARG3] = t0     // data_count = 1
 
-    // Record shader provenance for KDBG when --kdbg is active
-    ldr x4, [sp, 216]
-    cbz x4, .ea_no_prov
-    add x3, sp, 120             // ShaderMeta*
-    ldr x5, [sp, 224]           // emit_file
-    ldr x6, [sp, 232]           // emit_line
-    ldr x7, [x28, kyogre.ST_CUR_EXP]
-    sub sp, sp, debug_info.SEA_SIZE
-    str x27, [sp, debug_info.SEA_DATA_ITEM]
-    str x19, [sp, debug_info.SEA_DECL]
-    str x24, [sp, debug_info.SEA_TARGET]
-    str x3,  [sp, debug_info.SEA_META]
-    str x4,  [sp, debug_info.SEA_PROV]
-    str x5,  [sp, debug_info.SEA_EMIT_FILE]
-    str x6,  [sp, debug_info.SEA_EMIT_LINE]
-    str x7,  [sp, debug_info.SEA_EMIT_EXP]
-    mov x0, sp
-    bl debug_info.record_shader_emit
-    add sp, sp, debug_info.SEA_SIZE
-.ea_no_prov:
+            // Record shader provenance for KDBG when --kdbg is active
+            t0 = mem64[stack + frame.prov_sink]
+            if t0 ~= 0 then
+                mem64[stack + frame.sea + debug_info.SEA_DATA_ITEM] = sv2
+                t1 = mem64[stack + frame.sd]
+                mem64[stack + frame.sea + debug_info.SEA_DECL] = t1
+                t1 = mem64[stack + frame.gtgt]
+                mem64[stack + frame.sea + debug_info.SEA_TARGET] = t1
+                addr_stack @t1, frame.smeta
+                mem64[stack + frame.sea + debug_info.SEA_META] = t1
+                mem64[stack + frame.sea + debug_info.SEA_PROV] = t0
+                t1 = mem64[eaa + EAA_FILE]
+                mem64[stack + frame.sea + debug_info.SEA_EMIT_FILE] = t1
+                t1 = mem64[eaa + EAA_LINE]
+                mem64[stack + frame.sea + debug_info.SEA_EMIT_LINE] = t1
+                t1 = mem64[state + kyogre.ST_CUR_EXP]
+                mem64[stack + frame.sea + debug_info.SEA_EMIT_EXP] = t1
+                addr_stack @a0, frame.sea
+                invoke debug_info.record_shader_emit
+            end
 
-    // Determine metadata prefix: explicit meta= or immediately preceding non-local label
-    ldr x25, [sp, 112]
-    cbnz x25, .ea_def_meta
-    ldr x0, [sp, 240]           // prev_lbl_sid
-    cmp x0, 0
-    b.lt .ea_ret
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cmp x1, kyogre.SYM_LABEL
-    b.ne .ea_ret
-    ldr x25, [x0, kyogre.SM_NAME]
-    ldr x0, [sp, 88]
-    mov x1, x25
-    bl core.find_mod_in_scope
-    cmp x0, 0
-    b.ge .ea_ret
+            // Determine metadata prefix: explicit meta= or immediately preceding non-local label
+            sv3 = mem64[stack + frame.meta_pfx]
+            if sv3 == 0 then
+                a0 = mem64[eaa + EAA_PREV_LBL]
+                if a0 <s 0 then
+                    goto .ea_ret
+                end
+                invoke core.sym_ptr
+                t0 = mem64[r0 + kyogre.SM_KIND]
+                if t0 ~= kyogre.SYM_LABEL then
+                    goto .ea_ret
+                end
+                sv3 = mem64[r0 + kyogre.SM_NAME]
+                a0 = mem64[eaa + EAA_MID]
+                a1 = sv3
+                invoke core.find_mod_in_scope
+                if r0 >=s 0 then
+                    goto .ea_ret
+                end
+            end
 
-.ea_def_meta:
-    // Define all 12 metadata constants from ShaderMeta table
-    adr x26, sh_meta_fields
-    mov x27, 0
-.ea_m_lp:
-    cmp x27, 12
-    b.ge .ea_ret
-    ldr x1, [x26, x27, lsl 3]
-    mov x0, x25
-    bl sys.str_join_dot
-    mov x3, x0                  // full_name
-    add x9, sp, 120
-    ldr x4, [x9, x27, lsl 3]    // val lo
-    ldr x0, [sp, 88]            // mid
-    ldr x1, [sp, 96]            // scope
-    ldr x6, [sp, 224]           // file
-    ldr x7, [sp, 232]           // line
-    sub sp, sp, 64
-    str x0,  [sp, core_decl.ACIA_MOD]
-    str x1,  [sp, core_decl.ACIA_SCOPE]
-    str x3,  [sp, core_decl.ACIA_NAME]
-    str x4,  [sp, core_decl.ACIA_LO]
-    str xzr, [sp, core_decl.ACIA_HI]
-    str x6,  [sp, core_decl.ACIA_FILE]
-    str x7,  [sp, core_decl.ACIA_LINE]
-    mov x0, sp
-    bl core_decl.add_const_int
-    add sp, sp, 64
-    add x27, x27, 1
-    b .ea_m_lp
+            // Define all 12 metadata constants from ShaderMeta table
+            addr.near @sv2, sh_meta_fields
+            sv4 = 0
+            while sv4 <s 12 do
+                a1 = mem64[sv2 + sv4 * 8]
+                a0 = sv3
+                invoke sys.str_join_dot
+                t0 = mem64[eaa + EAA_MID]
+                mem64[stack + frame.acia + core_decl.ACIA_MOD] = t0
+                t0 = mem64[eaa + EAA_SCOPE]
+                mem64[stack + frame.acia + core_decl.ACIA_SCOPE] = t0
+                mem64[stack + frame.acia + core_decl.ACIA_NAME] = r0
+                addr_stack @t1, frame.smeta
+                t0 = mem64[t1 + sv4 * 8]
+                mem64[stack + frame.acia + core_decl.ACIA_LO] = t0
+                t0 = 0
+                mem64[stack + frame.acia + core_decl.ACIA_HI] = t0
+                t0 = mem64[eaa + EAA_FILE]
+                mem64[stack + frame.acia + core_decl.ACIA_FILE] = t0
+                t0 = mem64[eaa + EAA_LINE]
+                mem64[stack + frame.acia + core_decl.ACIA_LINE] = t0
+                addr_stack @a0, frame.acia
+                invoke core_decl.add_const_int
+                sv4 += 1
+            end
+            goto .ea_ret
 
-.ea_err_nobits:
-    ldr x0, [sp, 224]
-    ldr x1, [sp, 232]
-    adr x2, sh_m_ea_nobits
-    bl sys.diag_err
-    b .ea_skip_ret
-.ea_err_meta:
-    ldr x0, [sp, 224]
-    ldr x1, [sp, 232]
-    adr x2, sh_m_ea_meta
-    bl sys.diag_err
-    b .ea_skip_ret
-.ea_err_syn:
-    ldr x0, [sp, 224]
-    ldr x1, [sp, 232]
-    adr x2, sh_m_ea_syn
-    bl sys.diag_err
-.ea_skip_ret:
-    mov x0, x21
-    mov x1, x22
-    mov x2, x23
-    bl sh_skip_line
-    b .ea_ret
-.ea_err_unk:
-    ldr x0, [sp, 224]
-    ldr x1, [sp, 232]
-    adr x2, sh_m_ea_unk
-    bl sys.diag_err
-    b .ea_ret
-.ea_err_tgt:
-    ldr x0, [sp, 224]
-    ldr x1, [sp, 232]
-    adr x2, sh_m_ea_tgt
-    bl sys.diag_err
-.ea_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 224
-    ret
+        .ea_err_nobits:
+            a0 = mem64[eaa + EAA_FILE]
+            a1 = mem64[eaa + EAA_LINE]
+            addr.near @a2, sh_m_ea_nobits
+            invoke sys.diag_err
+            goto .ea_skip_ret
+        .ea_err_meta:
+            a0 = mem64[eaa + EAA_FILE]
+            a1 = mem64[eaa + EAA_LINE]
+            addr.near @a2, sh_m_ea_meta
+            invoke sys.diag_err
+            goto .ea_skip_ret
+        .ea_err_syn:
+            a0 = mem64[eaa + EAA_FILE]
+            a1 = mem64[eaa + EAA_LINE]
+            addr.near @a2, sh_m_ea_syn
+            invoke sys.diag_err
+        .ea_skip_ret:
+            a0 = mem64[eaa + EAA_TOKS]
+            a1 = mem64[eaa + EAA_NTOKS]
+            a2 = mem64[eaa + EAA_POS_PTR]
+            invoke sh_skip_line
+            goto .ea_ret
+        .ea_err_unk:
+            a0 = mem64[eaa + EAA_FILE]
+            a1 = mem64[eaa + EAA_LINE]
+            addr.near @a2, sh_m_ea_unk
+            invoke sys.diag_err
+            goto .ea_ret
+        .ea_err_tgt:
+            a0 = mem64[eaa + EAA_FILE]
+            a1 = mem64[eaa + EAA_LINE]
+            addr.near @a2, sh_m_ea_tgt
+            invoke sys.diag_err
+        .ea_ret:
+        end
+        ret
+    end
 
 // ---- String Tables ----
 sh_s_compute:    byte "compute", 0
