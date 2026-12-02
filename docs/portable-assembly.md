@@ -1,6 +1,6 @@
 # Portable CPU Assembly (`do portable … end`)
 
-Status: **milestone 1 implemented in the self-hosted assembler** (`make test-portable`). The seed does not yet accept portable syntax; that is the next step before `src/` can use it. This document is the working contract for the portable profile. It records the decisions agreed after two independent design reviews. Anything not listed here is out of scope until it is added here first.
+Status: **milestones 1 and 2 implemented in the self-hosted assembler** (`make test-portable`). The seed does not yet accept portable syntax; that is the next step before `src/` can use it. This document is the working contract for the portable profile. It records the decisions agreed after two independent design reviews. Anything not listed here is out of scope until it is added here first.
 
 ## Goal
 
@@ -41,7 +41,26 @@ Later milestones (not milestone 1): `pin state @ sysv_x64:r15, aapcs64:x28` rese
 - 32-bit views: `name:32` reads/writes the 32-bit view; a 32-bit write zero-extends on both initial profiles.
 - Memory: exactly one access per `mem8/16/32/64` zero-extending load or low-width store, `smem8/16/32` sign-extending load. Addressing: `[base]`, `[base + const]` when encodable on the target, `[base + idx]`, `[base + idx * access_bytes]`. Out-of-range displacements are errors, never silently re-encoded. On AArch64, when both the scaled unsigned-offset and unscaled forms fit, the scaled form is chosen.
 - Control flow: the existing structured forms (`if`, `while`, `repeat … until`) with value guards only: signed/unsigned comparisons and equality/zero tests through the existing `ext` comparators. Bare `flags.*` is rejected in portable notation. Equality with zero is `test`+`jz/jnz` on x86-64 and `cbz/cbnz` on AArch64.
-- `ret` is written explicitly. Calls (`invoke`), frames and returns through frames follow the existing `frame` recipes and are not part of milestone 1.
+- `ret` is written explicitly.
+
+### Frames and calls
+
+`frame [save …] [locals(…)] [outargs …] [align 16] … end` and `invoke label` are accepted inside `do portable … end` and reuse the existing `frame` recipes (`src/frames.asm`).
+
+- **Save list:** only portable ABI roles are accepted (`abi.lr`, `abi.s0..s5`, and portable volatile GP roles if explicitly saved). Physical registers and non-portable/vector roles (`abi.s6`, `abi.fs0`) are assembly errors. On AArch64, `abi.lr` saves/restores `x30`; on x86-64, `call` pushes the return address, so `abi.lr` is a zero-instruction no-op in the save list while `align 16` supplies the 8-byte call-alignment adjustment.
+- **No implicit epilogue:** `frame … end` emits its prologue at `frame` and its epilogue at `end`. The author moves return values, exits the `frame` block, and writes `ret` outside it.
+- **Explicit spill/reload (`stack`):** `stack` is a frame-scoped memory base denoting `sp` (AArch64) / `rsp` (x86-64). It is accepted only as the base operand of `memW[stack]` / `memW[stack + expr]` inside an active `frame … end` (never as a general register, alias name, or index register). The constant offset is checked at assembly time to lie within `[0, frame.OUTARGS + frame.LOCALS)` for the full access width (`offset >= 0` and `offset + width <= outargs + locals`); out-of-range or negative offsets and `stack` outside a `frame` are assembly errors.
+- **Direct calls (`invoke label`):** emits `bl label` (AArch64) or `call label` (x86-64) on pre-positioned arguments. Physical register names as targets are rejected. An `invoke` inside a portable `frame` requires `align 16` on that frame.
+- **Exact per-target expansions** (shown by `--expand` with resolved registers and source lines):
+
+| Portable form | AArch64 (`--abi aapcs64`) | x86-64 (`--abi sysv_x64`) |
+|---|---|---|
+| `frame save abi.lr, align 16` … `end` | `sub sp, sp, 16; str x30, [sp]` … `ldr x30, [sp]; add sp, sp, 16` | `sub rsp, 8` … `add rsp, 8` |
+| `frame save abi.lr, abi.s0, align 16` … `end` | `stp x30, x19, [sp, -16]!` … `ldp x30, x19, [sp], 16` | `push rbx` … `pop rbx` |
+| `frame save abi.lr, abi.s0, abi.s1, locals(spill: u64), align 16` … `end` | `sub sp, sp, 32; stp x30, x19, [sp, 8]; str x20, [sp, 24]` … `ldr x20, [sp, 24]; ldp x30, x19, [sp, 8]; add sp, sp, 32` | `push rbx; push rbp; sub rsp, 24` … `add rsp, 24; pop rbp; pop rbx` |
+| `mem64[stack + frame.spill] = v` | `str Xv, [sp, #off]` (`[sp]` when `off == 0`) | `mov qword [rsp + off], v` (`[rsp]` when `off == 0`) |
+| `v = mem64[stack + frame.spill]` | `ldr Xv, [sp, #off]` (`[sp]` when `off == 0`) | `mov v, qword [rsp + off]` (`[rsp]` when `off == 0`) |
+| `invoke label` | `bl label` | `call label` |
 
 Flag effects are reported per target, not unified: x86 `add` writes CF/PF/AF/ZF/SF/OF, AArch64 `add` preserves NZCV. Raw flag-dependent sequences belong in native arms.
 
@@ -104,6 +123,18 @@ Acceptance:
 3. Negative fixtures fail with a diagnostic: bare `flags.z`; unavailable role (`abi.arg6` on SysV); physical register outside a native arm; `+= 4096`; invalid operand in the selected native arm; register-named alias (`ch`); portable block without a supported `--abi`.
 4. Runtime: `strlen` returns exact lengths for `""`, `"Kyogre"`, bytes `0x80, 0xff`, a string whose NUL is the last byte before a `PROT_NONE` page, and a NUL as the only accessible byte, with no access across the guard. x86-64 runs natively on an x86-64 host; AArch64 runs natively on an AArch64 host, or under qemu-user (recorded as emulated).
 5. `make kyogre`, `make test-selfhost` (`s1 == s2 == s3`) and all existing suites stay green.
+
+## Milestone 2: indexed stores, explicit frames, spills and `invoke`
+
+Delivered in the self-hosted assembler (`make test-portable`):
+
+1. **Indexed-store leaf (`tests/fixtures/portable/bb_push_u8.asm`):** ported from `src/elf64_obj.asm:106–113` (`bb_push_u8`). AArch64 is 6 instructions / 24 bytes and is **byte-identical** to `src/elf64_obj.asm:107–113` assembled in isolation; x86-64 is 6 instructions / 20 bytes and matches the seed-assembled golden. An additional `indexed_mem.asm` fixture verifies `mem8/16/32/64` indexed stores and loads (`[base + idx]`, `[base + idx * access_bytes]`, `[base + const]`) on both targets (44B AArch64, 38B x86-64).
+2. **Minimal `abi.lr` frame + `invoke` (`tests/fixtures/portable/call_leaf.asm`):** verifies the exact `frame save abi.lr, align 16` + `invoke` sequence on both targets (`sub sp, sp, 16; str x30, [sp]; bl add_leaf; ldr x30, [sp]; add sp, sp, 16; ret` vs `sub rsp, 8; call add_leaf; add rsp, 8; ret`), with `advise --contracts --strict` reporting `PROVEN` (`stack peak=16, net=0` on both targets, including x86-64's 8-byte return-slot accounting).
+3. **Real non-leaf with saves, locals spill/reload, and `invoke` (`tests/fixtures/portable/make_node.asm`):** ported from `src/expr.asm:4–19` (`make_node`), using `frame save abi.lr, abi.s0, abi.s1, locals(file_spill: u64), align 16`, `mem64[stack + frame.file_spill]`, and `invoke alloc_node`.
+   - AArch64 delta vs `src/expr.asm:5–19` in isolation: `make_node` is 16 instructions / 64 bytes (`stack peak=32`) vs 14 instructions / 56 bytes (`stack peak=48`) in the hand-written original (+8 bytes / +2 instructions, −16 bytes stack peak). Reason: the original manually pairs `stp x29, x30, [sp, -32]!` (saving unused `x29`) and dynamically pushes `str x2, [sp, -16]!` / `ldr x2, [sp], 16`, whereas the explicit `frame` recipe allocates a single 32-byte static frame holding `file_spill` at `[sp]` and `{x30, x19, x20}` at `[sp, 8..24]`.
+   - x86-64 `make_node` is 16 instructions / 50 bytes (`push rbx; push rbp; sub rsp, 24; ...; add rsp, 24; pop rbp; pop rbx; ret`, `stack peak=48` including the 8-byte call return slot) and matches the seed-assembled golden.
+4. **Contracts & negative fixtures:** all positive fixtures pass `advise --abi <p> --contracts --strict` (`PROVEN`, 0 findings) on both targets. Negative fixtures verify diagnostics on both targets for: physical register in portable `frame save` / `invoke` / index; non-portable role (`abi.s6`) in `frame save`; `invoke` of an uncontracted callee (`[UNPROVEN]`) and clobber violation (`[VIOLATED]`) via `advise`; out-of-bounds and negative `stack` spill offsets; `stack` outside a `frame`; `align 8` and omitted `align 16` on a frame containing `invoke`; nested `frame`; invalid index scale.
+5. **Runtime (`tests/portable_runtime/run_m2.sh`):** additive drivers (`driver_m2_x64.asm`, `driver_m2_a64.asm`) execute `bb_push_u8`, `call_leaf`, and `make_node` on x86-64 (`NATIVE`) and AArch64 (`EMULATED` under qemu-user on an x86-64 host), checking buffer contents/length/sentinel, call return value, callee-saved register preservation, and spilled field reload.
 
 ## Bootstrap seed
 

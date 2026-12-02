@@ -20,8 +20,10 @@ struct ExtCtx
     portable:  u64              // 1 inside `do portable ... end`
     in_native: u64              // 1 inside active native arm
     cur_w32:   u64              // 1 when current statement uses `:32` view
+    cur_frame: u64              // ActiveFrame* inside portable `frame ... end`
+    end_line:  u64              // line number of last consumed `end`
 end
-assert ExtCtx.SIZE == 128
+assert ExtCtx.SIZE == 144
 
 EC_TOKS      = ExtCtx.toks
 EC_NTOKS     = ExtCtx.ntoks
@@ -39,6 +41,8 @@ EC_LOOP_LEN  = ExtCtx.loop_len
 EC_PORTABLE  = ExtCtx.portable
 EC_NATIVE    = ExtCtx.in_native
 EC_W32       = ExtCtx.cur_w32
+EC_FRAME     = ExtCtx.cur_frame
+EC_END_LINE  = ExtCtx.end_line
 EC_SIZE      = ExtCtx.SIZE
 
 EXT_MAX_ALIASES = 256
@@ -435,6 +439,14 @@ ext_bind_alias:
     cbz x4, .chk_dup
     mov x0, x20
     bl ext_is_any_arch_reg
+    cbnz x0, .err_name
+    mov x0, x20
+    adr x1, ext_kw_stack
+    bl sys.streq
+    cbnz x0, .err_name
+    mov x0, x20
+    adr x1, ext_kw_frame
+    bl sys.streq
     cbnz x0, .err_name
 .chk_dup:
 
@@ -2364,11 +2376,29 @@ ext_parse_mem_access:
     b.ne .fail
     ldr x1, [x0, kyogre.TK_TEXT]
     mov x25, x1
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .base_reg_res
+    mov x0, x25
+    adr x1, ext_kw_stack
+    bl sys.streq
+    cbz x0, .base_reg_res
+    ldr x4, [x19, EC_FRAME]
+    cbz x4, .fail_no_frame
+    mov x22, 4                  // x86-64 RSP
+    ldr x5, [x28, kyogre.ST_ARCH]
+    cmp x5, kyogre.ARCH_AARCH64
+    mov x6, 31                  // AArch64 SP
+    csel x22, x6, x22, eq
+    orr x27, x27, 0x10000       // is_stack_base = 1
+    b .base_adv
+.base_reg_res:
     mov x0, x19
+    mov x1, x25
     bl ext_resolve_reg
     cmp x0, 0
     b.lt .fail_base_reg
     mov x22, x0                 // ptr_reg
+.base_adv:
     mov x0, x19
     mov x1, 1
     bl ext_adv                  // consume ptr reg
@@ -2385,6 +2415,8 @@ ext_parse_mem_access:
     mov x24, 1                  // is_sub = 1
     b .parse_off
 .chk_idx_or_plus:
+    tst x27, 0x10000            // stack base only allows constant offset
+    b.ne .off_plus
     // Check if `+ idx_reg [* scale]` (where idx_reg is a reg/alias and NOT followed by '.')
     mov x0, x19
     mov x1, 1
@@ -2406,7 +2438,18 @@ ext_parse_mem_access:
     mov x1, x25
     bl ext_resolve_reg
     cmp x0, 0
-    b.lt .off_plus              // non-register ident -> constant displacement
+    b.ge .idx_reg_ok
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .off_plus
+    mov x0, x25
+    bl ext_is_any_arch_reg
+    cbnz x0, .fail_idx_phys
+    mov x0, x25
+    adr x1, ext_kw_stack
+    bl sys.streq
+    cbnz x0, .fail
+    b .off_plus                 // non-register ident -> constant displacement
+.idx_reg_ok:
     mov x26, x0                 // idx_reg
     mov x0, x19
     mov x1, 2
@@ -2494,6 +2537,29 @@ ext_parse_mem_access:
     mov x1, 1
     bl ext_adv                  // consume ']'
 
+    tst x27, 0x10000
+    b.eq .mem_ok
+    bic x27, x27, 0x10000
+    mov x0, 0
+    mov x1, 0
+    cbz x23, .chk_stk_bounds
+    mov x0, x23
+    ldr x1, [x19, EC_MOD]
+    ldr x2, [x19, EC_SCOPE_PTR]
+    ldr x2, [x2]
+    bl core.eval_layout_int
+    cbz x2, .fail_nodup
+.chk_stk_bounds:
+    cbnz x1, .fail_stack_oob
+    tbnz x0, 63, .fail_stack_oob
+    ldr x4, [x19, EC_FRAME]
+    ldr x5, [x4, frames.FR_OUTARGS_SZ]
+    ldr x6, [x4, frames.FR_LOCALS_SZ]
+    add x5, x5, x6              // limit = outargs + locals
+    add x4, x0, x21             // off + width
+    cmp x4, x5
+    b.hi .fail_stack_oob
+.mem_ok:
     mov x0, 1
     mov x1, x21
     mov x2, x22
@@ -2501,6 +2567,25 @@ ext_parse_mem_access:
     mov x4, x26
     mov x5, x27
     b .ret
+
+.fail_no_frame:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_stack
+    bl ext_err
+    b .fail_nodup
+.fail_stack_oob:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_spill
+    bl ext_err
+    b .fail_nodup
+.fail_idx_phys:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .fail_nodup
 
 .fail_base_reg:
     ldr x4, [x19, EC_PORTABLE]
@@ -3291,6 +3376,12 @@ ext_parse_label_target:
 
 .g_sym:
     ldr x22, [x21, kyogre.TK_TEXT]
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .g_sym_res
+    mov x0, x22
+    bl ext_is_any_arch_reg
+    cbnz x0, .err_tgt_phys
+.g_sym_res:
     mov x0, x22
     bl core.is_reserved
     cbnz x0, .err_tgt
@@ -3313,6 +3404,13 @@ ext_parse_label_target:
     str x22, [x0, kyogre.EX_B]
     b .ret
 
+.err_tgt_phys:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_phys
+    bl ext_err
+    mov x0, 0
+    b .ret
 .err_tgt:
     mov x0, x19
     mov x1, x20
@@ -3332,6 +3430,19 @@ ext_parse_invoke:
     str x21, [sp, 32]
     mov x19, x0
     mov x20, x1
+    ldr x4, [x19, EC_PORTABLE]
+    cbz x4, .inv_adv
+    ldr x4, [x19, EC_FRAME]
+    cbz x4, .inv_adv
+    ldr x5, [x4, frames.FR_CALL_ALIGN]
+    cbnz x5, .inv_adv
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_align
+    bl ext_err
+    b .inv_fail
+.inv_adv:
+    mov x0, x19
     mov x1, 1
     bl ext_adv                  // consume 'invoke'
     mov x0, x19
@@ -4940,7 +5051,7 @@ ext_parse_block:
     bl sys.streq
     cbnz x0, .st_assert_distinct
 
-    // Portable-only statement keywords: `if_arch`, `if_abi`, `ret`, `movi @...`
+    // Portable-only statement keywords: `if_arch`, `if_abi`, `ret`, `movi @...`, `frame`
     ldr x5, [x19, EC_PORTABLE]
     cbz x5, .not_port_kw
     mov x0, x22
@@ -4959,6 +5070,10 @@ ext_parse_block:
     adr x1, ext_kw_movi
     bl sys.streq
     cbnz x0, .st_port_movi_chk
+    mov x0, x22
+    adr x1, ext_kw_frame
+    bl sys.streq
+    cbnz x0, .st_port_frame
 .not_port_kw:
 
     // Memory store `memW[p] = s` (reject smemW on store)
@@ -5059,6 +5174,7 @@ ext_parse_block:
 .kw_is_end:
     tst x20, STOP_END
     b.eq .err_unexp_kw
+    str x23, [x19, EC_END_LINE]
     mov x0, x19
     mov x1, 1
     bl ext_adv
@@ -5251,11 +5367,15 @@ ext_parse_block:
     b .stmt_loop
 
 .st_invoke:
-    ldr x5, [x19, EC_PORTABLE]
-    cbnz x5, .err_port_inv
     mov x0, x19
     mov x1, x23
     bl ext_parse_invoke
+    b .stmt_loop
+
+.st_port_frame:
+    mov x0, x19
+    mov x1, x23
+    bl ext_parse_port_frame
     b .stmt_loop
 
 .st_assert_distinct:
@@ -6398,6 +6518,84 @@ ext_parse_native_arm:
     ldp x29, x30, [sp], 96
     ret
 
+// ext_parse_port_frame(x0=ctx, x1=line)
+// Parses `frame [save ...] [locals(...)] [outargs ...] [align 16] ... end` inside `do portable`.
+// Reuses existing `frames.parse_open_portable` / `frames.emit_epilogue` recipes.
+ext_parse_port_frame:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0                 // ctx
+    mov x20, x1                 // kw_line
+
+    ldr x4, [x19, EC_FRAME]
+    cbnz x4, .pf_nest
+    ldr x4, [x28, kyogre.ST_ACT_FRAME]
+    cbnz x4, .pf_nest
+
+    mov x0, x19
+    mov x1, 1
+    bl ext_adv                  // consume 'frame'
+
+    mov x0, frames.FR_SIZE
+    bl sys.alloc
+    mov x21, x0                 // ActiveFrame*
+
+    mov x8, 0                   // cond_depth = 0
+    stp x8, x21, [sp, -16]!
+    ldr x0, [x19, EC_MOD]
+    ldr x1, [x19, EC_SCOPE_PTR]
+    ldr x1, [x1]
+    ldr x2, [x19, EC_BITS]
+    ldr x3, [x19, EC_TOKS]
+    ldr x4, [x19, EC_NTOKS]
+    ldr x5, [x19, EC_POS_PTR]
+    ldr x6, [x19, EC_FILE]
+    mov x7, x20                 // kw_line
+    bl frames.parse_open_portable
+    add sp, sp, 16
+    cbz x0, .pf_ret
+
+    str x21, [x19, EC_FRAME]
+    mov x0, x19
+    bl ext_push_scope
+    mov x0, x19
+    mov x1, STOP_END
+    bl ext_parse_block
+    mov x22, x0                 // stop_reason
+    mov x0, x19
+    bl ext_pop_scope
+
+    cmp x22, STOP_END
+    b.ne .pf_cleanup
+    ldr x0, [x19, EC_MOD]
+    ldr x1, [x19, EC_SCOPE_PTR]
+    ldr x1, [x1]
+    ldr x2, [x19, EC_BITS]
+    mov x3, x21                 // fr*
+    ldr x4, [x19, EC_FILE]
+    ldr x5, [x19, EC_END_LINE]
+    bl frames.emit_epilogue
+.pf_cleanup:
+    bl debug_info.pop_frame_exp
+    str xzr, [x21, frames.FR_ACTIVE]
+    str xzr, [x28, kyogre.ST_ACT_FRAME]
+    str xzr, [x19, EC_FRAME]
+    b .pf_ret
+
+.pf_nest:
+    mov x0, x19
+    mov x1, x20
+    adr x2, ext_m_port_fnest
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+.pf_ret:
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+
 // ---- String Constants & Tables ----
 ext_kw_do:       byte "do", 0
 ext_kw_end:      byte "end", 0
@@ -6426,6 +6624,8 @@ ext_kw_smem16:   byte "smem16", 0
 ext_kw_smem32:   byte "smem32", 0
 ext_kw_abi:      byte "abi", 0
 ext_kw_portable: byte "portable", 0
+ext_kw_frame:    byte "frame", 0
+ext_kw_stack:    byte "stack", 0
 ext_kw_ret:      byte "ret", 0
 ext_kw_movi:     byte "movi", 0
 ext_kw_if_arch:  byte "if_arch", 0
@@ -6584,6 +6784,10 @@ ext_m_port_phys:  byte "physical register not allowed in portable block outside 
 ext_m_port_flag:  byte "flag guards ('flags.*') are not allowed in portable blocks", 0
 ext_m_port_raw:   byte "raw instruction not allowed in portable block outside native arm", 0
 ext_m_port_inv:   byte "'invoke' is not supported in portable milestone 1", 0
+ext_m_port_stack: byte "'stack' memory base is only valid inside a 'frame' block", 0
+ext_m_port_spill: byte "spill offset outside active frame locals", 0
+ext_m_port_align: byte "portable 'invoke' inside 'frame' requires 'align 16'", 0
+ext_m_port_fnest: byte "nested 'frame' block is not allowed", 0
 ext_m_port_sh:    byte "shift count in portable block must be an integer literal in 1..width-1", 0
 ext_m_at_op:      byte "'@alias' is only valid as a register operand inside a native arm", 0
 ext_m_bad_at:     byte "malformed '@alias' operand (expected '@name' or '@name:32')", 0

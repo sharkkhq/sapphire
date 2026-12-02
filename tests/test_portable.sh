@@ -225,4 +225,120 @@ else
     echo "  NOTICE: tests/portable_runtime/run.sh not present in this worktree; skipping runtime guard-page harness"
 fi
 
-echo "PASS: all portable assembly milestone-1 tests succeeded!"
+echo "=== 9. Milestone 2: indexed-store leaf (bb_push_u8, indexed_mem) vs goldens & src/elf64_obj.asm ==="
+
+"$KY" as --abi aapcs64 --expand "$FIX/bb_push_u8.asm" -o "$TMP/bb_a64.bin" > "$TMP/bb_a64.exp"
+"$SEED" as --arch aarch64 "$FIX/bb_push_u8_golden_a64.asm" -o "$TMP/bb_golden_a64.bin"
+cmp "$TMP/bb_a64.bin" "$TMP/bb_golden_a64.bin"
+{ echo "BB_PTR = 0"; echo "BB_LEN = 8"; awk '/^bb_push_u8:/{f=1} f{print} f && /ret$/{exit}' src/elf64_obj.asm; } > "$TMP/orig_bb.asm"
+"$SEED" as --arch aarch64 "$TMP/orig_bb.asm" -o "$TMP/orig_bb.bin"
+cmp "$TMP/bb_a64.bin" "$TMP/orig_bb.bin"
+[ "$(wc -c < "$TMP/bb_a64.bin")" -eq 24 ] || { echo "FAIL: expected 24 bytes for AArch64 bb_push_u8" >&2; exit 1; }
+echo "  PASS: AArch64 bb_push_u8 = 24 bytes ($(hex_of "$TMP/bb_a64.bin")), matches seed golden & src/elf64_obj.asm"
+
+"$KY" as --abi sysv_x64 --expand "$FIX/bb_push_u8.asm" -o "$TMP/bb_x64.bin" > "$TMP/bb_x64.exp"
+"$SEED" as --arch x86 "$FIX/bb_push_u8_golden_x64.asm" -o "$TMP/bb_golden_x64.bin"
+cmp "$TMP/bb_x64.bin" "$TMP/bb_golden_x64.bin"
+[ "$(wc -c < "$TMP/bb_x64.bin")" -eq 20 ] || { echo "FAIL: expected 20 bytes for x86-64 bb_push_u8" >&2; exit 1; }
+echo "  PASS: x86-64 bb_push_u8 = 20 bytes ($(hex_of "$TMP/bb_x64.bin")), matches seed golden"
+
+"$KY" as --abi aapcs64 "$FIX/indexed_mem.asm" -o "$TMP/im_a64.bin"
+"$SEED" as --arch aarch64 "$FIX/indexed_mem_golden_a64.asm" -o "$TMP/im_golden_a64.bin"
+cmp "$TMP/im_a64.bin" "$TMP/im_golden_a64.bin"
+"$KY" as --abi sysv_x64 "$FIX/indexed_mem.asm" -o "$TMP/im_x64.bin"
+"$SEED" as --arch x86 "$FIX/indexed_mem_golden_x64.asm" -o "$TMP/im_golden_x64.bin"
+cmp "$TMP/im_x64.bin" "$TMP/im_golden_x64.bin"
+echo "  PASS: indexed_mem matches seed goldens (AArch64=$(wc -c < "$TMP/im_a64.bin")B, x86-64=$(wc -c < "$TMP/im_x64.bin")B)"
+
+echo "=== 10. Milestone 2: portable frame + invoke + stack spills (call_leaf, make_node) ==="
+
+for name in call_leaf make_node; do
+    "$KY" as --abi aapcs64 --expand "$FIX/${name}.asm" -o "$TMP/${name}_a64.bin" > "$TMP/${name}_a64.exp"
+    "$SEED" as --arch aarch64 "$FIX/${name}_golden_a64.asm" -o "$TMP/${name}_ga64.bin"
+    cmp "$TMP/${name}_a64.bin" "$TMP/${name}_ga64.bin"
+    "$KY" as --abi sysv_x64 --expand "$FIX/${name}.asm" -o "$TMP/${name}_x64.bin" > "$TMP/${name}_x64.exp"
+    "$SEED" as --arch x86 "$FIX/${name}_golden_x64.asm" -o "$TMP/${name}_gx64.bin"
+    cmp "$TMP/${name}_x64.bin" "$TMP/${name}_gx64.bin"
+    echo "  PASS: $name matches seed goldens (AArch64=$(wc -c < "$TMP/${name}_a64.bin")B, x86-64=$(wc -c < "$TMP/${name}_x64.bin")B)"
+done
+
+# Verify exact --expand sequences for call_leaf (sol-v2 abi.lr recipe) and make_node (spill/reload)
+for pat in \
+    "sub sp, sp, 0x10.*call_leaf\.asm:32" \
+    "str x30, \[sp\].*call_leaf\.asm:32" \
+    "bl 0x0.*call_leaf\.asm:33" \
+    "ldr x30, \[sp\].*call_leaf\.asm:34" \
+    "add sp, sp, 0x10.*call_leaf\.asm:34" \
+    "ret.*call_leaf\.asm:35"; do
+    grep -qE "$pat" "$TMP/call_leaf_a64.exp" || { echo "FAIL: AArch64 call_leaf --expand missing /$pat/" >&2; cat "$TMP/call_leaf_a64.exp" >&2; exit 1; }
+done
+for pat in \
+    "sub rsp, 0x8.*call_leaf\.asm:32" \
+    "call 0x0.*call_leaf\.asm:33" \
+    "add rsp, 0x8.*call_leaf\.asm:34" \
+    "ret.*call_leaf\.asm:35"; do
+    grep -qE "$pat" "$TMP/call_leaf_x64.exp" || { echo "FAIL: x86-64 call_leaf --expand missing /$pat/" >&2; cat "$TMP/call_leaf_x64.exp" >&2; exit 1; }
+done
+grep -qE "str x2, \[sp\].*make_node\.asm:32" "$TMP/make_node_a64.exp"
+grep -qE "ldr x2, \[sp\].*make_node\.asm:35" "$TMP/make_node_a64.exp"
+grep -qE "mov \[rsp\], rdx.*make_node\.asm:32" "$TMP/make_node_x64.exp"
+grep -qE "mov rdx, \[rsp\].*make_node\.asm:35" "$TMP/make_node_x64.exp"
+echo "  PASS: Milestone 2 --expand sequences and source spans verified"
+
+for prof in aapcs64 sysv_x64; do
+    for fix in "$FIX/bb_push_u8.asm" "$FIX/indexed_mem.asm" "$FIX/call_leaf.asm" "$FIX/make_node.asm"; do
+        out="$("$KY" advise --abi "$prof" --contracts --strict "$fix")"
+        echo "$out" | grep -q "\[PROVEN  \]" || { echo "FAIL: advise did not PROVE $fix under $prof" >&2; echo "$out" >&2; exit 1; }
+        echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || { echo "FAIL: advise reported findings for $fix under $prof" >&2; echo "$out" >&2; exit 1; }
+        echo "  PASS: advise --abi $prof --contracts --strict $fix -> PROVEN (0 findings)"
+    done
+done
+
+echo "=== 11. Milestone 2 negative fixtures ==="
+
+for prof in aapcs64 sysv_x64; do
+    expect_fail "physical register in portable frame save ($prof)" "physical register" \
+        "$KY" as --abi "$prof" "$FIX/neg_frame_phys_reg.asm"
+    expect_fail "physical register in portable invoke ($prof)" "physical register" \
+        "$KY" as --abi "$prof" "$FIX/neg_invoke_phys_reg.asm"
+    expect_fail "spill offset outside active frame locals ($prof)" "spill offset outside" \
+        "$KY" as --abi "$prof" "$FIX/neg_spill_oob.asm"
+    expect_fail "negative spill offset on stack base ($prof)" "spill offset outside" \
+        "$KY" as --abi "$prof" "$FIX/neg_spill_neg.asm"
+    expect_fail "stack base used outside frame ($prof)" "only valid inside a 'frame'" \
+        "$KY" as --abi "$prof" "$FIX/neg_stack_outside_frame.asm"
+    expect_fail "misaligned frame align 8 ($prof)" "align 16" \
+        "$KY" as --abi "$prof" "$FIX/neg_frame_align8.asm"
+    expect_fail "invoke in portable frame without align 16 ($prof)" "requires 'align 16'" \
+        "$KY" as --abi "$prof" "$FIX/neg_frame_no_align_invoke.asm"
+    expect_fail "nested portable frame ($prof)" "nested 'frame'" \
+        "$KY" as --abi "$prof" "$FIX/neg_frame_nested.asm"
+    expect_fail "non-portable ABI role in portable frame save ($prof)" "unsupported ABI role" \
+        "$KY" as --abi "$prof" "$FIX/neg_frame_bad_role.asm"
+    expect_fail "invalid index scale ($prof)" "malformed memory" \
+        "$KY" as --abi "$prof" "$FIX/neg_idx_scale_bad.asm"
+    expect_fail "physical register as index ($prof)" "physical register" \
+        "$KY" as --abi "$prof" "$FIX/neg_idx_phys_reg.asm"
+
+    # Advisor-caught negative fixtures: uncontracted callee & clobber violation
+    if "$KY" advise --abi "$prof" --contracts --strict "$FIX/neg_invoke_no_contract.asm" >"$TMP/adv_neg.txt" 2>&1; then
+        echo "FAIL: advise unexpectedly passed neg_invoke_no_contract ($prof)" >&2; exit 1
+    fi
+    grep -q "\[UNPROVEN\]" "$TMP/adv_neg.txt" || { echo "FAIL: expected [UNPROVEN] for neg_invoke_no_contract ($prof)" >&2; cat "$TMP/adv_neg.txt" >&2; exit 1; }
+    echo "  PASS (neg advise): invoke of uncontracted callee ($prof) -> $(grep '\[UNPROVEN\]' "$TMP/adv_neg.txt" | head -n 1)"
+
+    if "$KY" advise --abi "$prof" --contracts --strict "$FIX/neg_invoke_bad_clobbers.asm" >"$TMP/adv_neg.txt" 2>&1; then
+        echo "FAIL: advise unexpectedly passed neg_invoke_bad_clobbers ($prof)" >&2; exit 1
+    fi
+    grep -q "\[VIOLATED\]" "$TMP/adv_neg.txt" || { echo "FAIL: expected [VIOLATED] for neg_invoke_bad_clobbers ($prof)" >&2; cat "$TMP/adv_neg.txt" >&2; exit 1; }
+    echo "  PASS (neg advise): invoke with clobber violation ($prof) -> $(grep '\[VIOLATED\]' "$TMP/adv_neg.txt" | head -n 1)"
+done
+
+echo "=== 12. Milestone 2 runtime verification ==="
+if [ -x tests/portable_runtime/run_m2.sh ]; then
+    bash tests/portable_runtime/run_m2.sh
+else
+    echo "  NOTICE: tests/portable_runtime/run_m2.sh not present; skipping"
+fi
+
+echo "PASS: all portable assembly milestone-1 & milestone-2 tests succeeded!"
