@@ -979,3 +979,77 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (`module a64_enc`)** | | **12 `if_arch` + 15 `if_abi`** | **34,119** | **41,543** | **+7,424** | **23/35 in `src/`, 35/35 both ABIs** | **135 (+189)** |
 
 *\*Includes local trailing string/lookup tables (`a64_sys_tbl` = 2,312 B, `a64_sysop_tbl` = 2,228 B, and `_k_*`/`_*_tbl` = 4,300 B, all unchanged). †Net delta for `encode_stmt` + its 8 split helpers (excluding unchanged 4,300 B trailing string/lookup tables) is `+5,900 B`.*
+
+---
+
+## WP19 Results (`src/a64_simd.asm`)
+
+**Baseline (commit `debddfb`, pre-WP19):**
+- `./kyogre` (`--abi aapcs64`): **473,640 bytes**
+- `module a64_simd` (code + tables): **42,604 bytes**
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP19 `./kyogre` assembling `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.5807 s** (`[0.5807, 0.5925, 0.5847, 0.5773, 0.5796]`)
+- Disassembler throughput on 4 MiB random 32-bit word stream (5-run interleaved median, emulated under `qemu-aarch64`): **0.7778 s** (`[0.7778, 0.7741, 0.7743, 0.7794, 0.7780]`, **5.14 MiB/s**)
+
+**Post-WP19:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **501,088 bytes** (**+27,448 B / +5.80%**; 23.2 KiB headroom under the 512 KiB ceiling; matches `module a64_simd` delta `42,604 B → 70,052 B` to the exact byte, 0 B external caller delta)
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP19 `./kyogre` assembling the **same** `src/kyogre.asm`; output **100% byte-identical**): **0.5799 s** (`[0.5855, 0.5779, 0.5799, 0.5789, 0.5838]`, **-0.0008 s / -0.14%**, within run-to-run noise)
+- Disassembler throughput on 4 MiB random 32-bit word stream (5-run interleaved median, emulated under `qemu-aarch64`): **0.9416 s** (`[0.9418, 0.9402, 0.9433, 0.9392, 0.9416]`, **4.25 MiB/s**, **+21.1%**)
+- **Interface & structural decisions (0 external caller edits across `src/a64_enc.asm` and `src/a64_dis.asm`):**
+  - Preserved all 18 original routine signatures and all exported data tables (`t_arr_names`, `m_*`, `t_*`) unchanged.
+  - Mapped all three 3-register return routines (`parse_vlist_suf`, `vec_arr_info`, `try_encode`) to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` on `aapcs64`, `rax, rsi, rdx` on `sysv_x64`) with `assert_distinct` (0 caller edits).
+  - Split monolithic 5,017-line `try_encode` into 9 cohesive category helpers (`enc_ldst_fp`, `enc_scalar_fp3`, `enc_scalar_fp2`, `enc_vec_3same`, `enc_vec_elem`, `enc_vec_shift_cmp`, `enc_vec_4op`, `enc_vec_2op`, `enc_vec_modimm`) with uniform `(status, word)` return in `(abi.ret0, abi.ret1)` dispatched in exact original order by `try_encode`, and split 4,062-line `disasm_fp_simd` into 7 category helpers (`disasm_ldst_fp`, `disasm_scalar_fp`, `disasm_crypto_scalar`, `disasm_vec_misc`, `disasm_vec_elem_red`, `disasm_vec_2reg`, `disasm_vec_3op`) returning `handled (1/0)`. Keeps every routine well under the C17 seed's 8192-step contract-analysis budget, eliminates all dynamic `str/stp [sp, -N]!` pushes in favor of static `frame locals(...)`, and uses only `abi.s0..s4` (leaving `abi.s5`/`r15` free for `pin state`).
+  - Used `:=` (copy-if-distinct) everywhere for return-to-arg copies: **0 `if_abi` copy arms** anywhere in `src/a64_simd.asm`.
+  - Rewrote all 122 `csel`/`cset` sites with structured `if … else … end` control flow, and replaced bounded `16 >> lsz` shifts in `parse_vreg_suffix` and `parse_vlist` with portable `if/elseif` chains (0 native arms in both).
+- **Native arms (45 `if_arch` variable-shift sites across 10 helpers; 0 `if_abi` arms):**
+  - All 45 `if_arch` arms are variable shifts (`lsl`/`lsr`/`asr` on AArch64 vs `push rcx; mov rcx, @t1; shl/shr/sar @t0, cl; pop rcx` on x86-64): `enc_ldst_fp` (6), `enc_scalar_fp3` (1), `enc_vec_3same` (2), `enc_vec_shift_cmp` (5), `enc_vec_2op` (12), `enc_vec_modimm` (1), `disasm_ldst_fp` (4), `disasm_crypto_scalar` (4), `disasm_vec_misc` (6), `disasm_vec_2reg` (2), `disasm_vec_3op` (2). All other 23 routines have **0 native arms**.
+- **Contracts:**
+  - **27/34** self-contained routines in `src/a64_simd.asm` contracted unconditionally in `src/` (all 10 parser/helper routines, 3 self-contained encoder helpers `enc_vec_3same`/`enc_vec_elem`/`enc_vec_2op`, all 6 `out_*` helpers, all 7 `disasm_*` helpers + `disasm_fp_simd`), PLUS enabled **3 deferred sibling contracts**: `a64_dis.disasm_one`, `a64_dis.disasm_buffer` (in `src/a64_dis.asm`) and `a64_enc.parse_insn` (in `src/a64_enc.asm`). Brings `src/kyogre.asm` from **312 → 342/342 PROVEN** (0 violated, 0 unproven, 0 findings, byte-identical C17 seed == selfhost parity; `tests/test_selfhost.sh` updated to 342).
+  - **34/34** routines in `src/a64_simd.asm` (27 in `src/` + 7 deferred calling `expr.eval`/`core.*`: `enc_ldst_fp`, `enc_scalar_fp3`, `enc_scalar_fp2`, `enc_vec_shift_cmp`, `enc_vec_4op`, `enc_vec_modimm`, `try_encode`) verified **PROVEN (0 violated, 0 unproven, 0 findings, seed parity)** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp19_a64_simd.sh`.
+- **Differential execution:** 14 `.spec` files (`tests/difftest/specs/a64_simd_*.spec`, **94 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP19 native AArch64 in `tests/difftest/ref/a64_simd_a64.asm`) modes, plus `tests/difftest/test_wp19_a64_simd.sh` verifying **211 FP/SIMD instructions (844 B)** lexed, parsed (`a64_enc.parse_insn` → `parse_vreg_suffix`/`parse_vlist`/`parse_vlist_suf`), and encoded (`try_encode` across all 9 helpers) AND **4,096 random 32-bit words (14,430 B)** disassembled via `disasm_fp_simd` byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
+- **Byte-identity sweep & full ISA audits:**
+  - Pre-WP19 vs post-WP19 `./kyogre` sweep: **252/252** AArch64 `.asm` entry points assemble 100% byte-identical, **469/469** error inputs match diagnostics byte-for-byte, **20/20** invalid FP/SIMD inputs produce byte-identical diagnostics.
+  - Multi-MB disassembly byte-identity (old vs new `./kyogre`): 4 MiB random word stream (`42,626,995 B` default, `20,579,587 B` `--source --org 0x400000`) and `./kyogre` (`4,575,195 B`) are 100% byte-identical.
+  - `bash tests/test_isa_a64_fpsimd.sh --full`: **0 failures** (4,575/4,575 encodings, 4,575/4,575 disasm & round-trips, 200,000 random decode sweep, 94/94 invalid rejections, 63,481 differential acceptance cases).
+  - `bash tests/test_isa_a64_base.sh --full`: **0 failures** (2,800/2,800 valid forms, 6,636/6,636 bitmask immediates, 133/133 invalid rejections, 200,000 sweep, 39,801 round-trips, 31,545 differential perturbations).
+
+### Per-Routine AArch64 Byte Deltas (18 Original → 34 Routines: +27,448 B module)
+
+| Routine | Class | Native Arms | Base (B) | WP19 (B) | Delta (B) | Contract | Vectors |
+|---|---|---|---:|---:|---:|---|---:|
+| `a64_simd.lookup_tbl` | (b) | 0 | 76 | 84 | +8 | PROVEN (`src/`) | 3 |
+| `a64_simd.parse_vec_arr` | (b) | 0 | 244* | 76* | +8* | PROVEN (`src/`) | 12 |
+| `a64_simd.parse_vec_lane_sz` | (b) | 0 | 120 | 112 | -8 | PROVEN (`src/`) | 6 |
+| `a64_simd.parse_vreg_suffix` | (c) | 0 | 544 | 656 | +112 | PROVEN (`src/`) | via 211 corpus |
+| `a64_simd.parse_vlist_suf` | (c) | 0 | 200 | 236 | +36 | PROVEN (`src/`) | via 211 corpus |
+| `a64_simd.parse_vlist` | (c) | 0 | 912 | 1,080 | +168 | PROVEN (`src/`) | via 211 corpus |
+| `a64_simd.is_fp_scalar` | (a) | 0 | 28 | 40 | +12 | PROVEN (`src/`) | 9 |
+| `a64_simd.is_sd` | (a) | 0 | 28 | 40 | +12 | PROVEN (`src/`) | 6 |
+| `a64_simd.fp_ftype` | (a) | 0 | 56 | 56 | 0 | PROVEN (`src/`) | 6 |
+| `a64_simd.vec_arr_info` | (b) | 0 | 52 | 80 | +28 | PROVEN (`src/`) | 11 |
+| `a64_simd.enc_ldst_fp` | (d) | 6 (var shift) | — | 4,728 | +4,728 | deferred (stub PROVEN) | via 211 corpus |
+| `a64_simd.enc_scalar_fp3` | (d) | 1 (var shift) | — | 2,372 | +2,372 | deferred (stub PROVEN) | via 211 corpus |
+| `a64_simd.enc_scalar_fp2` | (c) | 0 | — | 3,352 | +3,352 | deferred (stub PROVEN) | via 211 corpus |
+| `a64_simd.enc_vec_3same` | (d) | 2 (var shift) | — | 4,884 | +4,884 | PROVEN (`src/`) | via 211 corpus |
+| `a64_simd.enc_vec_elem` | (c) | 0 | — | 2,628 | +2,628 | PROVEN (`src/`) | via 211 corpus |
+| `a64_simd.enc_vec_shift_cmp` | (d) | 5 (var shift) | — | 5,348 | +5,348 | deferred (stub PROVEN) | via 211 corpus |
+| `a64_simd.enc_vec_4op` | (c) | 0 | — | 2,556 | +2,556 | deferred (stub PROVEN) | via 211 corpus |
+| `a64_simd.enc_vec_2op` | (d) | 12 (var shift) | — | 5,880 | +5,880 | PROVEN (`src/`) | via 211 corpus |
+| `a64_simd.enc_vec_modimm` | (d) | 1 (var shift) | — | 2,172 | +2,172 | deferred (stub PROVEN) | via 211 corpus |
+| `a64_simd.try_encode` | (c) | 0 | 18,144† | 500 | -17,644 (+16,276 net†) | deferred (stub PROVEN) | 211 corpus |
+| `a64_simd.out_freg` | (a) | 0 | 36 | 32 | -4 | PROVEN (`src/`) | 5 |
+| `a64_simd.out_vreg` | (b) | 0 | 80 | 92 | +12 | PROVEN (`src/`) | 4 |
+| `a64_simd.out_vlane` | (b) | 0 | 104 | 100 | -4 | PROVEN (`src/`) | 4 |
+| `a64_simd.out_vlist` | (b) | 0 | 116 | 112 | -4 | PROVEN (`src/`) | 3 |
+| `a64_simd.out_v3` | (b) | 0 | 124 | 116 | -8 | PROVEN (`src/`) | 2 |
+| `a64_simd.out_v2` | (b) | 0 | 92 | 92 | 0 | PROVEN (`src/`) | 2 |
+| `a64_simd.disasm_ldst_fp` | (d) | 4 (var shift) | — | 3,004 | +3,004 | PROVEN (`src/`) | via `disasm_fp_simd` |
+| `a64_simd.disasm_scalar_fp` | (c) | 0 | — | 2,724 | +2,724 | PROVEN (`src/`) | via `disasm_fp_simd` |
+| `a64_simd.disasm_crypto_scalar` | (d) | 4 (var shift) | — | 6,760 | +6,760 | PROVEN (`src/`) | via `disasm_fp_simd` |
+| `a64_simd.disasm_vec_misc` | (d) | 6 (var shift) | — | 3,752 | +3,752 | PROVEN (`src/`) | via `disasm_fp_simd` |
+| `a64_simd.disasm_vec_elem_red` | (c) | 0 | — | 2,628 | +2,628 | PROVEN (`src/`) | via `disasm_fp_simd` |
+| `a64_simd.disasm_vec_2reg` | (d) | 2 (var shift) | — | 2,352 | +2,352 | PROVEN (`src/`) | via `disasm_fp_simd` |
+| `a64_simd.disasm_vec_3op` | (d) | 2 (var shift) | — | 3,092 | +3,092 | PROVEN (`src/`) | via `disasm_fp_simd` |
+| `a64_simd.disasm_fp_simd` | (c) | 0 | 14,412† | 116 | -14,296 (+10,812 net†) | PROVEN (`src/`) | 21 (+4,096 stream) |
+| **Total (`module a64_simd`)** | | **45 `if_arch`, 0 `if_abi`** | **42,604** | **70,052** | **+27,448** | **27/34 in `src/`, 34/34 both ABIs (+3 sibling)** | **94 (+211/+4,096)** |
+
+*\*`parse_vec_arr` baseline map range (244 B) included its 176 B trailing `.va_tbl` table, now emitted at module-level `_va_tbl` (code delta +8 B). †Net deltas include all split category helpers and local tables (`try_encode` + 9 helpers = +16,276 B; `disasm_fp_simd` + 7 helpers = +10,812 B).*

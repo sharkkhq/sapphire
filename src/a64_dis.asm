@@ -79,9 +79,18 @@ contract out_prfop
     stack_net 0
 end
 
-// Note: contracts for disasm_one and disasm_buffer are deferred until WP19
-// contracts a64_simd.disasm_fp_simd; they are verified standalone on both ABIs
-// in tests/difftest/test_wp18a_a64_dis.sh. (disasm_dp_imm enabled in WP18b.)
+contract disasm_one
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 1024
+    stack_net 0
+end
+contract disasm_buffer
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 1152
+    stack_net 0
+end
 
 align 4
 // out_reg(arg0=rnum, arg1=is64, arg2=sp_mode)

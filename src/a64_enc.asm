@@ -81,9 +81,28 @@ AI_NOPS = 24
 AI_OPS  = 32
 AI_SIZE = 392
 
-// ---- Contracts (23 self-contained routines; parse_insn, enc_branch_rel,
-//      enc_add_sub, and encode_stmt/helpers calling expr.eval/core.*/a64_simd.*
-//      are verified standalone on both ABIs in tests/difftest/test_wp18b_a64_enc.sh) ----
+// ---- Contracts (24 self-contained routines; enc_branch_rel, enc_add_sub,
+//      and encode_stmt/helpers calling expr.eval/core.*/a64_simd.try_encode
+//      are verified standalone on both ABIs in tests/difftest/test_wp18b_a64_enc.sh;
+//      parse_insn enabled in WP19) ----
+
+if_arch aarch64
+    contract parse_insn
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 768
+        stack_net 0
+    end
+elseif_arch x86
+    contract parse_insn
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 768
+        stack_net 0
+    end
+end
 
 contract parse_reg
     inputs    abi.arg0
