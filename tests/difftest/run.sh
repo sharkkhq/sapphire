@@ -96,4 +96,7 @@ bash "$SCRIPT_DIR/test_wp6_gpu_spirv.sh"
 echo "=== 7. WP8 Cross-ABI contracts & SHA-256 oracle (NIST + random vs sha256sum) ==="
 bash "$SCRIPT_DIR/test_wp8_sha256.sh"
 
+echo "=== 8. WP15 Cross-ABI strict contracts (x86_x87 + x86_dis incl. deferred WP16/17) ==="
+bash "$SCRIPT_DIR/test_wp15_contracts.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
