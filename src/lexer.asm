@@ -437,6 +437,23 @@ align 4
     cmp x1, x21
     b.ge .emit_shr
     ldrb w2, [x20, x1]
+    cmp w2, '>'
+    b.ne .is_shr_eq
+    add x1, x24, 3
+    cmp x1, x21
+    b.ge .emit_shr
+    ldrb w2, [x20, x1]
+    cmp w2, '='
+    b.ne .emit_shr
+    mov x0, kyogre.TOK_ASHREQ
+    mov x1, 0
+    mov x2, 0
+    mov x3, 0
+    bl .push_tok
+    mov x27, 0
+    add x24, x24, 4
+    b .loop
+.is_shr_eq:
     cmp w2, '='
     b.ne .emit_shr
     mov x0, kyogre.TOK_SHREQ
@@ -513,6 +530,8 @@ align 4
     b.eq .is_peq
     cmp w0, '-'
     b.eq .is_meq
+    cmp w0, '*'
+    b.eq .is_seq
     cmp w0, '&'
     b.eq .is_aeq
     cmp w0, '|'
@@ -524,6 +543,9 @@ align 4
     b .emit_eq2
 .is_meq:
     mov x0, kyogre.TOK_MINUSEQ
+    b .emit_eq2
+.is_seq:
+    mov x0, kyogre.TOK_STAREQ
     b .emit_eq2
 .is_aeq:
     mov x0, kyogre.TOK_AMPEQ
