@@ -1120,7 +1120,7 @@ rgp_write_file:
 
     // GFX10.3 architectural constants (Mesa ac_gpu_info.c + ac_rgp.c:396-411)
     mov dword [rbx + rgpf.RgpChunkAsicInfo.vgprs_per_simd], 1024        // 512 wave64 * 2 (wave32)
-    mov dword [rbx + rgpf.RgpChunkAsicInfo.sgprs_per_simd], 2048        // 128 * 16
+    mov dword [rbx + rgpf.RgpChunkAsicInfo.sgprs_per_simd], 1728        // 108 * 16 (GFX10.3 RDNA2)
     mov eax, dword [r15 + rgpf.RgpAsicInfo.shader_engines]
     mov dword [rbx + rgpf.RgpChunkAsicInfo.shader_engines], eax
     mov eax, dword [r15 + rgpf.RgpAsicInfo.cu_per_se]

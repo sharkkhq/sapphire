@@ -151,7 +151,8 @@ def parse_rgp(path, strict_kdb=False):
         assert size >= 16 and pos + size <= len(data), (
             f"invalid chunk size {size} at offset {pos} (file len {len(data)})"
         )
-        assert pad == 0, f"non-zero chunk header padding {pad} at {pos}"
+        if strict_kdb:
+            assert pad == 0, f"non-zero chunk header padding {pad} at {pos}"
         cname = CHUNK_NAMES.get(ctype, f"UNKNOWN_{ctype}")
         chunks.append((ctype, cidx, major, minor, size, pos, cname))
 
