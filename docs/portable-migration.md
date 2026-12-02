@@ -755,3 +755,78 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (code + local tables)** | | **1 `if_arch` + 6 `if_abi`** | **11,772** | **14,156** | **+2,384** | **11/14 in `src/`, 14/14 both ABIs** | **115 (+4,096)** |
 
 *\*`out_cond` includes its trailing `.cond_names` table and `out_sysreg` includes its trailing `.dbg_names` table. †Net delta for `disasm_one` + its 5 split helpers (`out_unknown`, `disasm_sys_br`, `disasm_dp_imm`, `disasm_dp_reg`, `disasm_ldst`) is `10,400 B → 12,664 B` (`+2,264 B`). Total module size including all trailing string/pointer tables is `15,504 B → 17,888 B` (`+2,384 B`).*
+
+---
+
+## WP18b Results (`src/a64_enc.asm`)
+
+**Baseline (commit `03f65ce`, post-WP18a / pre-WP18b):**
+- `./kyogre` (`--abi aapcs64`): **453,952 bytes**
+- `module a64_enc` (code + tables): **34,119 bytes**
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP18b `./kyogre` assembling pre-WP18b `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4601 s** (`[0.4520, 0.4583, 0.4661, 0.4604, 0.4601]`)
+
+**Post-WP18b:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **461,376 bytes** (**+7,424 B / +1.64%**; 62.9 KiB headroom under the 512 KiB ceiling; matches `module a64_enc` delta `34,119 B → 41,543 B` to the exact byte, 0 B external caller delta)
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP18b `./kyogre` assembling the **same** pre-WP18b `src/kyogre.asm`; output **100% byte-identical** at `453,952 B`): **0.4732 s** (`[0.4724, 0.4722, 0.4769, 0.4751, 0.4732]`, **+0.0131 s / +2.86%**, emulated under `qemu-aarch64`)
+- **Interface & structural decisions (0 external caller edits across `src/frames.asm`, `src/ext.asm`, `src/core_emit.asm`, `src/core_abi.asm`, `src/core.asm`, `src/advise.asm`, `src/advise_rules.asm`, `src/a64_dis.asm`, `src/a64_simd.asm`):**
+  - Preserved all 27 public routine signatures and exported data tables (`a64_sys_tbl`, `a64_sysop_tbl`) unchanged.
+  - Mapped 4-register return `encode_bitmask(val, reg_bits) -> (ok, N, immr, imms)` to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2, abi.arg3)` (`x0..x3` / `rax, rsi, rdx, rcx`) and 5-register return `parse_lse_mnem(mnem) -> (kind, opc, A, R, sz)` to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4)` (`x0..x4` / `rax, rsi, rdx, rcx, r8`) with `assert_distinct` (0 caller edits, 0 out-struct memory traffic).
+  - Split monolithic 4,588-line `encode_stmt` into 8 clean category helpers (`enc_sys_misc`, `enc_branch_adr`, `enc_mov`, `enc_addsub_logic`, `enc_shift_dp`, `enc_cond_sel`, `enc_ldst_pair_excl`, `enc_ldst_single`) with uniform `(status, word)` return convention, dispatched in exact original order by `encode_stmt`. Keeps every routine well under the C17 seed's 8192-step contract-analysis budget and eliminates all dynamic `str/stp [sp, -16]!` pushes in favor of static `frame locals(...)` spill slots (`abi.s0..s4` only, reserving `abi.s5`/`r15` for `pin state`).
+  - Eliminated all `udiv`/`sdiv`/`subs`+`sbc`/`negs`+`sbc`/variable-shift sites outside the 3 bitmask routines (`rotr_n`, `encode_bitmask`, `decode_bitmask`): 128-bit `tgt - pc` uses portable `<u` borrow, `enc_add_sub` 128-bit negate when `hi == -1` uses `lo = -lo`, `(w - sh) % w` for `w ∈ {32, 64}` uses conditional wrap, `sdiv` by 4/8 uses `>>>= 2/3`, `sz ∈ {0..3}` scaling uses constant shifts, and `enc_mov_imm` shifts `mask <<= 16` / `tmp >>= 16` per lane.
+  - Fixed latent bug in `parse_creg` (now passes explicit `max_val = 15` to `parse_u_dec` and checks `r0 < 0` before dereferencing `end_ptr`).
+- **Native arms (3 routines with ISA-specific ops + zero-cost `if_abi sysv_x64` ret/arg moves):**
+  - `rotr_n`: 4 `if_arch` arms (`udiv`/`msub` vs `div`, `ror` vs `ror cl`, `lsl` vs `shl cl`, `lsr`/`lsl` vs `shr`/`shl cl`).
+  - `encode_bitmask`: 4 `if_arch` arms (`lsl` vs `shl cl` for element-mask and pattern replication; bit-counting rewritten as portable `>>= 1`).
+  - `decode_bitmask`: 4 `if_arch` arms (`lsr`/`lsl` vs `shr`/`shl cl` for bitmask decode & replication).
+  - All other 32 routines (including all 8 `encode_stmt` category helpers and `encode_stmt` itself) have **0 `if_arch` arms**; 14 zero-cost `if_abi sysv_x64` moves eliminate `[redundant-move]` on AArch64.
+- **Contracts:**
+  - **23/35** self-contained routines in `src/a64_enc.asm` contracted unconditionally in `src/`, plus enabled deferred `a64_dis.disasm_dp_imm` contract in `src/a64_dis.asm` (bringing `src/kyogre.asm` from **249 → 273/273 PROVEN**, 0 violated, 0 unproven, 0 findings, exact C17 seed == selfhost parity; `tests/test_selfhost.sh` updated to 273).
+  - **35/35** routines in `src/a64_enc.asm` (23 in `src/` + 12 deferred calling `expr.eval`/`core.*`/`a64_simd.*`) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `sysv_x64` and `aapcs64` in `tests/difftest/test_wp18b_a64_enc.sh`.
+- **Differential execution:** 19 `.spec` files (`tests/difftest/specs/a64_enc_*.spec`, **135 vectors**) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP18b native AArch64 in `tests/difftest/ref/a64_enc_a64.asm`) modes, plus `tests/difftest/test_wp18b_a64_enc.sh` verifying **189 AArch64 instructions (756 B)** lexed, parsed (`parse_insn`), and encoded (`encode_stmt`) byte-identically across `sysv_x64` NATIVE == `aapcs64` EMULATED == preserved reference.
+- **Byte-identity sweep & full ISA audits:**
+  - Pre-WP18b vs post-WP18b `./kyogre` sweep: **349/349** AArch64 `.asm` entry points across the repo (incl. `src/kyogre.asm`, `tools/kyogre_fuzz/main.asm`) are **100% byte-identical**, and **25/25** invalid AArch64 inputs produce byte-identical diagnostics.
+  - `bash tests/test_isa_a64_base.sh --full`: **0 failures** (2,800 valid forms, 6,636/6,636 bitmask immediates, 128/128 non-encodable rejections, 133/133 invalid rejections, 200,000 random decode sweep, 39,801 round-trips, 31,545 differential operand perturbations).
+  - `bash tests/test_isa_a64_fpsimd.sh --full`: **0 failures** (4,575 FP/SIMD forms, 200,000 sweep, 94/94 invalid rejections, 63,481 differential acceptance cases).
+
+### Per-Routine AArch64 Byte Deltas (27 Original → 35 Routines: +7,424 B total)
+
+| Routine | Class | Native Arms | Base (B) | WP18b (B) | Delta (B) | Contract | Vectors |
+|---|---|---|---:|---:|---:|---|---:|
+| `a64_enc.parse_reg` | (b) | none | 520 | 496 | -24 | PROVEN (`src/`) | 22 |
+| `a64_enc.is_reg` | (a) | none | 24 | 40 | +16 | PROVEN (`src/`) | 5 |
+| `a64_enc.parse_cond` | (b) | none | 436* | 436* | 0 | PROVEN (`src/`) | 9 |
+| `a64_enc.parse_mod` | (b) | none | 360* | 360* | 0 | PROVEN (`src/`) | 9 |
+| `a64_enc.parse_u_dec` | (b) | none | 88 | 108 | +20 | PROVEN (`src/`) | 7 |
+| `a64_enc.match_prefix_ci` | (a) | 1 `if_abi` | 64 | 72 | +8 | PROVEN (`src/`) | 3 |
+| `a64_enc.parse_sysreg` | (b) | 3 `if_abi` | 680* | 788* | +108 | PROVEN (`src/`) | 12 |
+| `a64_enc.parse_barrier` | (b) | none | 336* | 344* | +8 | PROVEN (`src/`) | 5 |
+| `a64_enc.parse_prfop` | (b) | none | 736* | 744* | +8 | PROVEN (`src/`) | 4 |
+| `a64_enc.parse_creg` | (b) | none | 76 | 104 | +28 | PROVEN (`src/`) | 6 |
+| `a64_enc.parse_lse_mnem` | (b) | none | 836* | 848* | +12 | PROVEN (`src/`) | via corpus |
+| `a64_enc.rotr_n` | (d) | 4 (`udiv`/`ror`/var-shift) | 68 | 92 | +24 | PROVEN (`src/`) | 7 |
+| `a64_enc.encode_bitmask` | (d) | 4 (var `lsl`/`shl cl`) | 388 | 484 | +96 | PROVEN (`src/`) | via `enc_mov_imm` |
+| `a64_enc.decode_bitmask` | (d) | 4 (var `lsr`/`lsl`) | 220 | 284 | +64 | PROVEN (`src/`) | 6 |
+| `a64_enc.is_cond_mnem` | (b) | none | 268* | 276* | +8 | PROVEN (`src/`) | 6 |
+| `a64_enc.parse_mem` | (c) | none | 1,028* | 1,276* | +248 | PROVEN (`src/`) | via corpus |
+| `a64_enc.parse_insn` | (c) | none | 1,924* | 2,220* | +296 | deferred (stub PROVEN) | 189 corpus |
+| `a64_enc.op_ptr` | (a) | 1 `if_abi` | 20 | 20 | 0 | PROVEN (`src/`) | via corpus |
+| `a64_enc.is_r64` | (a) | none | 28 | 40 | +12 | PROVEN (`src/`) | 5 |
+| `a64_enc.is_zr_gp` | (a) | none | 28 | 40 | +12 | PROVEN (`src/`) | 5 |
+| `a64_enc.is_sp_gp` | (a) | none | 28 | 40 | +12 | PROVEN (`src/`) | 5 |
+| `a64_enc.mod_to_shift` | (a) | 1 `if_abi` | 32 | 40 | +8 | PROVEN (`src/`) | 6 |
+| `a64_enc.mod_to_ext` | (a) | 1 `if_abi` | 32 | 40 | +8 | PROVEN (`src/`) | 5 |
+| `a64_enc.enc_branch_rel` | (b) | none | 300* | 348* | +48 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_mov_imm` | (b) | none | 416* | 492* | +76 | PROVEN (`src/`) | 8 |
+| `a64_enc.enc_add_sub` | (c) | none | 1,468* | 1,960* | +492 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_sys_misc` | (c) | 2 `if_abi` | — | 2,276 | +2,276 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_branch_adr` | (c) | none | — | 1,688 | +1,688 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_mov` | (c) | 2 `if_abi` | — | 1,616 | +1,616 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_addsub_logic` | (c) | 1 `if_abi` | — | 2,368 | +2,368 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_shift_dp` | (c) | none | — | 4,832 | +4,832 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_cond_sel` | (c) | none | — | 1,328 | +1,328 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_ldst_pair_excl` | (c) | 2 `if_abi` | — | 2,796 | +2,796 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.enc_ldst_single` | (c) | 1 `if_abi` | — | 3,600 | +3,600 | deferred (stub PROVEN) | via corpus |
+| `a64_enc.encode_stmt` | (c) | none | 19,176† | 272 | -18,904 (+5,900 net†) | deferred (stub PROVEN) | 189 corpus |
+| **Total (`module a64_enc`)** | | **12 `if_arch` + 15 `if_abi`** | **34,119** | **41,543** | **+7,424** | **23/35 in `src/`, 35/35 both ABIs** | **135 (+189)** |
+
+*\*Includes local trailing string/lookup tables (`a64_sys_tbl` = 2,312 B, `a64_sysop_tbl` = 2,228 B, and `_k_*`/`_*_tbl` = 4,300 B, all unchanged). †Net delta for `encode_stmt` + its 8 split helpers (excluding unchanged 4,300 B trailing string/lookup tables) is `+5,900 B`.*
