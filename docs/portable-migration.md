@@ -859,3 +859,50 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | `shdr.lower_target` | (c) | 0 | 908 | 996 | +88 | 6 | `src/` PROVEN |
 | `shdr.emit_as` | (c) | 0 (`1 if_abi` ret move) | 1,120 | 1,208 | +88 | 5 | deferred (standalone PROVEN) |
 | **Total (15 routines)** | | **0 `if_arch` (+3 `if_abi`)** | **13,524** | **14,980** | **+1,456** | **86** | **12 `src/` + 3 standalone = 15/15** |
+
+## WP10 Results (`src/core_emit.asm`)
+
+**Baseline (commit `7eb93e0`, pre-WP10):**
+- `./kyogre` (`--abi aapcs64`): **451,568 bytes** (`module core_emit`: 11,252 B)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP10 `./kyogre` assembling pre-WP10 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host):
+  - Default self-compile: **0.4513 s** (`[0.4502, 0.4501, 0.4663, 0.4532, 0.4513]`)
+  - With `--list` (17.8 MiB listing): **16.5510 s** (`[16.5510, 16.4535, 16.4330, 17.0159, 18.8952]`)
+
+**Post-WP10:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **453,160 bytes** (**+1,592 B / +0.35%**; 71.1 KiB headroom under the 512 KiB ceiling)
+  - `module core_emit` (16 routines): `11,252 B` → `12,820 B` (**+1,568 B**)
+  - Caller edits (`src/core_decl.asm`: `-32 B` from removing 7th-arg `if_arch` arm + `outargs 8` in `emit_region_into_current`; `src/ext.asm`: `+56 B` across 2 `record_match_case` call sites): **+24 B**
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP10 `./kyogre` assembling the **same** pre-WP10 `src/kyogre.asm`; outputs **byte-identical**):
+  - Default self-compile: **0.4567 s** (`[0.4567, 0.4549, 0.4616, 0.4581, 0.4561]`, **+5.4 ms / +1.19%**, within run-to-run noise)
+  - With `--list` (17.8 MiB listing): **1.1378 s** (`[1.4370, 1.1378, 1.1003, 1.7246, 1.0901]`, **−15.41 s / −93.13% / 14.5× faster**, via caller-owned 24 B `{src_base, line_num, byte_ptr}` forward-scan cache in `write_list_file` + `out_src_line` eliminating O(lines²) rescans)
+- **Interface decisions:**
+  - **`record_match_case` (7 args `x0..x6` → 1 arg `RmcArgs*`):** Parameter record offsets `RMC_MID..RMC_FILE` (56 B) match `kyogre.MatchCase` prefix (`MC_MID..MC_FILE`) verbatim. Removed WP9's temporary `if_arch` 7th-arg arm and `outargs 8` in `core_decl.emit_region_into_current` (now passes `src` directly as `RmcArgs*`, shrinking `emit_region_into_current` by 32 B and removing the last temporary native arm from `src/core_decl.asm`), and updated the 2 native callers in `src/ext.asm` (lines 4854, 4953).
+  - **Non-SP pairs (6 sites):** Replaced all 6 `ldp ..., [x28, kyogre.ST_OUT_BUF]` pairs (`write_map_file`, `write_depfile`, `write_expand_stdout` ×2, `write_list_file` ×2) with explicit `mem64[state + ST_OUT_BUF]` / `mem64[state + ST_OUT_LEN]` loads.
+- **Native arms:** **0 ISA `if_arch` arms** across all 16 routines (100% pure `do portable`; uses zero-cost `if_abi sysv_x64` `mov @a0, @r0` guards where a callee's return value feeds the next call's `arg0`, avoiding `[redundant-move]` on AArch64).
+- **Contracts:**
+  - **10/10** self-contained routines contracted directly in `src/core_emit.asm` (`apply_exports`, `next_match_id`, `record_match_case`, `out_cpu_features`, `write_map_file`, `out_dep_escaped`, `write_depfile`, `out_origin`, `out_src_line`, `out_pad_to`), bringing `src/kyogre.asm` from **238 → 248/248 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost `--strict` vs C17 seed; `tests/test_selfhost.sh` updated to 248).
+  - **16/16** routines (including the 6 routines deferred in `src/` due to uncontracted callees in WP11/WP13/WP15/WP16/WP18: `assemble_file`, `layout_and_emit_obj`, `validate_match_cases`, `we_emit_one_stmt`, `write_expand_stdout`, `write_list_file`) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--abi aapcs64` and `--abi sysv_x64` (selfhost `--strict` + C17 seed) via `tests/difftest/test_wp10_contracts.sh` (integrated into `tests/difftest/run.sh`).
+- **Differential execution (`tests/difftest/specs/wp10_*.spec`, 16 specs covering all 16 routines, 47 vectors):** All 47 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP10 native AArch64 in `tests/difftest/ref/core_emit_a64.asm`, with a `ref_wrap` unpack adapter for `record_match_case`) modes.
+- **Output byte-identity (pre-WP10 vs post-WP10 `./kyogre`):** **13/13** real-world targets (`src/kyogre.asm` pre-WP10 & post-WP10 [17.9 MB `.list`, 1.6 MB `--expand`], `tools/kdb/main.asm` [30.3 MB `.list`, 9.5 MB `.kdbg`], `examples/gpu/aquarium.asm` RDNA2 `--gc` [4.5 MB bin, 10.5 MB `.list`, 7.2 MB `.kdbg`], `tests/kdb/fixtures/provenance/main.asm` `--gc`, `obj_mod.asm` `elf64-obj` with/without `--gc`, `addr_near_obj.asm` x64 & a64, `tools/kdb/adapters/qemu/plugin.asm`, `amd_hw_3d_cube.asm`, `adreno_hw_3d_cube.asm`, `adreno_hw_tex_pbr.asm`) are **100% byte-identical** across raw/ELF64-obj binaries, `--list`, `--map`, `--expand`, `--kdbg`, and `--depfile`.
+
+### Per-Routine AArch64 Byte Deltas (16 Routines: +1,568 B total)
+
+| Routine | Class | Native Arms | Base (B) | WP10 (B) | Delta (B) | Vectors |
+|---|---|---|---:|---:|---:|---:|
+| `core_emit.assemble_file` | (c) | none | 1,996 | 2,304 | +308 | 2 |
+| `core_emit.apply_exports` | (b) | none | 392 | 472 | +80 | 4 |
+| `core_emit.layout_and_emit_obj` | (c) | none | 2,968 | 3,556 | +588 | 2 |
+| `core_emit.next_match_id` | (a) | none | 16 | 16 | 0 | 3 |
+| `core_emit.record_match_case` | (c) | none | 408 | 380 | -28 | 2 |
+| `core_emit.validate_match_cases` | (c) | none | 464 | 564 | +100 | 4 |
+| `core_emit.out_cpu_features` | (b) | none | 260 | 288 | +28 | 4 |
+| `core_emit.write_map_file` | (c) | none | 1,784 | 1,928 | +144 | 2 |
+| `core_emit.out_dep_escaped` | (b) | none | 108 | 136 | +28 | 4 |
+| `core_emit.write_depfile` | (b) | none | 172 | 176 | +4 | 2 |
+| `core_emit.out_origin` | (a) | none | 72 | 60 | -12 | 2 |
+| `core_emit.out_src_line` | (c) | none | 240 | 340 | +100 | 4 |
+| `core_emit.out_pad_to` | (a) | none | 40 | 48 | +8 | 3 |
+| `core_emit.we_emit_one_stmt` | (c) | none | 316 | 344 | +28 | 4 |
+| `core_emit.write_expand_stdout` | (c) | none | 364 | 440 | +76 | 2 |
+| `core_emit.write_list_file` | (c) | none | 1,652 | 1,768 | +116 | 3 |
+| **Total (16 routines)** | | **0 ISA sites** | **11,252** | **12,820** | **+1,568** | **47** |

@@ -11,7 +11,7 @@ include once "tests/difftest/fixtures/wp9_frames.asm" as frames
 include once "tests/difftest/fixtures/wp9_ext.asm" as ext
 include once "tests/difftest/fixtures/wp9_advise_contracts.asm" as advise_contracts
 include once "tests/difftest/fixtures/wp9_debug_info.asm" as debug_info
-include once "tests/difftest/fixtures/wp9_core_emit.asm" as core_emit
+include once "tests/difftest/fixtures/wp9_core_emit_ref.asm" as core_emit
 include once "src/expr.asm" as expr
 include once "tests/difftest/ref/core_decl_a64.asm" as core_decl
 include once "tests/difftest/ref/core_abi_a64.asm" as core_abi

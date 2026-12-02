@@ -1,28 +1,15 @@
-if_arch aarch64
-    contract record_match_case
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6, state
-        clobbers  abi.t0, abi.t1, flags
-        stack_max 0
-        stack_net 0
-    end
-elseif_arch x86
-    contract record_match_case
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.t0, abi.t1, flags
-        stack_max 0
-        stack_net 0
-    end
+contract record_match_case
+    inputs    abi.arg0, state
+    clobbers  abi.arg1, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
 end
 align 4
 record_match_case:
     do portable
-        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let a0 @ abi.arg0, a1 @ abi.arg1
         let t0 @ abi.t0, t1 @ abi.t1
-        if_arch aarch64
-            mov @t0, x6
-        elseif_arch x86
-            mov @t0, qword [rsp + 8]
-        end
+        t0 = mem64[a0 + kyogre.MC_FILE]
         mem64[state + kyogre.ST_RMC_LAST_FILE] = t0
         t1 = mem64[state + kyogre.ST_RMC_CALLS]
         t1 += 1
@@ -32,14 +19,20 @@ record_match_case:
         if t0 ~= 0 then
             t1 <<= 6
             t0 += t1
-            mem64[t0 + kyogre.MC_MID] = a0
+            a1 = mem64[a0 + kyogre.MC_MID]
+            mem64[t0 + kyogre.MC_MID] = a1
+            a1 = mem64[a0 + kyogre.MC_MOD]
             mem64[t0 + kyogre.MC_MOD] = a1
-            mem64[t0 + kyogre.MC_SCOPE] = a2
-            mem64[t0 + kyogre.MC_IS_ZERO] = a3
-            mem64[t0 + kyogre.MC_EXPR] = a4
-            mem64[t0 + kyogre.MC_LINE] = a5
-            t1 = mem64[state + kyogre.ST_RMC_LAST_FILE]
-            mem64[t0 + kyogre.MC_FILE] = t1
+            a1 = mem64[a0 + kyogre.MC_SCOPE]
+            mem64[t0 + kyogre.MC_SCOPE] = a1
+            a1 = mem64[a0 + kyogre.MC_IS_ZERO]
+            mem64[t0 + kyogre.MC_IS_ZERO] = a1
+            a1 = mem64[a0 + kyogre.MC_EXPR]
+            mem64[t0 + kyogre.MC_EXPR] = a1
+            a1 = mem64[a0 + kyogre.MC_LINE]
+            mem64[t0 + kyogre.MC_LINE] = a1
+            a1 = mem64[a0 + kyogre.MC_FILE]
+            mem64[t0 + kyogre.MC_FILE] = a1
             t1 = mem64[state + kyogre.ST_MCASE_LEN]
             t1 += 1
             mem64[state + kyogre.ST_MCASE_LEN] = t1
