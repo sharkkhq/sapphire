@@ -3949,23 +3949,27 @@ align 4
     bl sys.strcaseeq
     cbz x0, .emit_not_as
     ldr x9, [sp], 16
-    // Call shader.emit_as(mid, scope, bits, target_mod, sh_name, toks, ntoks, pos_ptr)
-    // Stack extra args: [sp+0]=file, [sp+8]=line, [sp+16]=stmt_prev_lbl, [sp+24]=cur_region
+    // Call shdr.emit_as(&EmitAsArgs)
     ldr x10, [x26, kyogre.TK_LINE]
     ldr x11, [sp, 192]          // stmt_prev_lbl
     ldr x12, [sp, 152]          // cur_region
-    stp x24, x10, [sp, -32]!
-    stp x11, x12, [sp, 16]
-    mov x0, x19
-    mov x1, x23
-    mov x2, x20
-    mov x3, x9
-    mov x4, x27
-    mov x5, x21
-    mov x6, x22
-    add x7, sp, 88 + 32
+    add x8, sp, 88              // pos_ptr (compute before sub sp)
+    sub sp, sp, shdr.EAA_SIZE
+    str x19, [sp, shdr.EAA_MID]
+    str x23, [sp, shdr.EAA_SCOPE]
+    str x20, [sp, shdr.EAA_BITS]
+    str x9,  [sp, shdr.EAA_TARGET_MOD]
+    str x27, [sp, shdr.EAA_SH_NAME]
+    str x21, [sp, shdr.EAA_TOKS]
+    str x22, [sp, shdr.EAA_NTOKS]
+    str x8,  [sp, shdr.EAA_POS_PTR]
+    str x24, [sp, shdr.EAA_FILE]
+    str x10, [sp, shdr.EAA_LINE]
+    str x11, [sp, shdr.EAA_PREV_LBL]
+    str x12, [sp, shdr.EAA_CUR_REGION]
+    mov x0, sp
     bl shdr.emit_as
-    add sp, sp, 32
+    add sp, sp, shdr.EAA_SIZE
     b .stmt_loop
 .emit_not_as:
     ldr x9, [sp], 16

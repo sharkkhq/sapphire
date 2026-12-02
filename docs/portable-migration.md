@@ -810,3 +810,52 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | `x86_dis.disasm_one` (+5 sub-decoders +3 helpers) | (c) | 164 `if_abi` (`a0/a1=r0/r1`) | 16,236 | 23,240 | +7,004 | 19 | 6 PROVEN (`src/`), 3 deferred (WP17) |
 | `x86_dis.disasm_buffer` | (c) | none | 204 | 224 | +20 | 4 | deferred (WP17) |
 | **Total (code)** | | **1 `if_arch` + 170 `if_abi`** | **19,768** | **27,120** | **+7,352** | **107** | **17 `src/` + 7 mock = 24/24** |
+
+## WP14 Results (`src/shader.asm`)
+
+**Baseline (commit `7eb93e0`, pre-WP14):**
+- `./kyogre` (`--abi aapcs64`): **451,568 bytes** (`shdr.*` 15 routines: **13,524 B**)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP14 `./kyogre` assembling pre-WP14 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4500 s** (`[0.4500, 0.4535, 0.4639, 0.4463, 0.4480]`)
+- Fixed-input 5-run interleaved median `aquarium` compile wall time (`examples/gpu/aquarium.asm --abi sysv_x64 --gpu amd_rdna2 --gc`, emulated under `qemu-aarch64`): **1.2247 s** (`[1.2353, 1.2247, 1.1905, 1.2006, 1.2411]`)
+
+**Post-WP14:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **453,048 bytes** (**+1,480 B / +0.33%**; 71.2 KiB headroom under the 512 KiB ceiling)
+  - `src/shader.asm` (15 routines): `13,524 B` → `14,980 B` (**+1,456 B**)
+  - Sole external caller edit (`src/core.asm:3952` `shdr.emit_as` parameter record): **+24 B**
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP14 `./kyogre` assembling the **same** pre-WP14 `src/kyogre.asm`; output **byte-identical** 451,568 B): **0.4512 s** (`[0.4514, 0.4512, 0.4581, 0.4484, 0.4507]`, **+1.2 ms / +0.27%**)
+- Fixed-input 5-run interleaved median `aquarium` compile wall time (post-WP14 `./kyogre` assembling the **same** `examples/gpu/aquarium.asm`; output **byte-identical** 4,509,696 B): **1.2381 s** (`[1.2286, 1.2371, 1.2491, 1.2381, 1.2399]`, **+13.5 ms / +1.10%**)
+- **Interface decisions (1 external caller edit total):**
+  - **`shdr.emit_as(EmitAsArgs*)`** (12 args: 8 regs + 4 stack → 1 pointer in `abi.arg0`, 96 B `EAA_*` record): sole external caller `src/core.asm:3952` updated (`+24 B`). Kept WP8's `debug_info.ShaderEmitArgs` (`SEA_*`) and WP9's `core_decl.AddConstIntArgs` (`ACIA_*`) parameter records as static `frame locals(...)` slots (zero dynamic `sub sp`).
+  - **`shdr.sh_eval_const(ShEvalConstArgs*) -> (lo @ abi.ret0, hi @ abi.arg1, ok @ abi.arg2)`** (8 args → 1 pointer in `abi.arg0`, 64 B `SECA_*` record; 3-reg return on pairwise-distinct roles via `assert_distinct`): all 11 callers internal to `parse_decl`. Also fixed a pre-existing bug in `parse_decl`'s `, shared=<expr>` header check that passed `64` instead of `file` to `sh_eval_const`.
+  - **`shdr.sh_push_op(ShOpBuf*, op, dst, src0, src1, imm32)`** (7 args + magic negative/positive frame offsets `[x1,-8]/[x1,56]/[x1,128]/[x1,136]` → 6 args in `abi.arg0..arg5` with explicit 40 B `SOB_*` buffer struct): all 25 callers internal to `parse_decl`.
+  - **`shdr.sh_push_alias(ShAliasBuf*, name, kind, index)`** (magic `[x0,96]` frame offset → explicit 24 B `SAB_*` buffer struct): all 4 callers internal to `parse_decl`.
+  - **`shdr.lower_target(sd, target, meta, prov_sink) -> (bytes_ptr @ abi.ret0, bytes_len @ abi.arg1, gpu_tgt @ abi.arg2)`**: 3-reg return on pairwise-distinct roles via `assert_distinct`; sole caller internal to `emit_as`.
+  - **`shdr.parse_decl`** (6 args): signature unchanged (0 caller edits in `src/core.asm`); eliminated all dynamic `stp/ldp [sp, -16]!` pushes in favor of static `frame locals(...)`, expanded `cf_stack` to `u8[32]` matching `SH_CF_MAX_DEPTH = 32`.
+- **Native arms:** **0 `if_arch` native arms** across all 15 routines (both `csel` sites in `lower_target` rewritten with structured `if … else … end`; both non-SP `ldp`/`stp` in `sh_push_alias` replaced with 3 `mem64` loads/stores). 3 zero-cost `if_abi sysv_x64` return-to-arg moves (`sh_ptr`, `parse_decl` `.pd_rhs_int`, `emit_as` `find_decl -> sh_ptr`) avoid `[redundant-move]` on AArch64.
+- **Contracts:**
+  - **12/15** self-contained routines contracted directly in `src/shader.asm`, bringing `src/kyogre.asm` from **238 → 250/250 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost vs C17 seed `advise`; `tests/test_selfhost.sh` updated to 250).
+  - **3/15** deferred in `src/shader.asm` (`sh_eval_const`, `parse_decl`, `emit_as`) due to uncontracted callees in `core` / `core_decl` (`core.eval_layout_int`, `core.is_reserved`, `core.mark_org_blocked`, `core.add_stmt`, `core_decl.add_const_int`).
+  - **15/15** routines verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--abi aapcs64` and `--abi sysv_x64` (selfhost `--strict` + C17 seed) via `tests/difftest/test_wp14_contracts.sh` (integrated into `tests/difftest/run.sh`).
+- **Differential execution (`tests/difftest/specs/wp14_*.spec`, 15 specs covering all 15 routines, 86 vectors):** All 86 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP14 native AArch64 in `tests/difftest/ref/shader_a64.asm`) modes.
+- **GPU shader output byte-identity (pre-WP14 vs post-WP14 `./kyogre`):** **26/26** repository GPU programs (all 10 Adreno examples, all 10 AMD RDNA2/3 examples, `aquarium` [4.51 MiB binary, 7.16 MiB `.kdbg`, 44 exhibits], and all 5 `kdb` GPU fixtures) plus **30/30** cross-ABI × 5-target × 3-stage matrix cases (`{aapcs64, sysv_x64} × {shader_ir, adreno_a7xx, amd_rdna2, amd_rdna3, spirv10} × {compute, vertex, fragment}`) are **100% byte-identical** across `.bin`, `.kdbg`, and `.map`; all 6 SPIR-V 1.0 matrix outputs pass `spirv-val`.
+
+### Per-Routine AArch64 Byte Deltas (15 Routines: +1,456 B code)
+
+| Routine | Class | Native Arms | Base (B) | WP14 (B) | Delta (B) | Vectors | Contract |
+|---|---|---|---:|---:|---:|---:|---|
+| `shdr.sh_ptr` | (a) | 0 (`1 if_abi` ret move) | 16 | 16 | 0 | 3 | `src/` PROVEN |
+| `shdr.find_decl` | (a) | 0 | 108 | 108 | 0 | 5 | `src/` PROVEN |
+| `shdr.parse_raw_vreg` | (b) | 0 | 160 | 212 | +52 | 13 | `src/` PROVEN |
+| `shdr.is_sh_reserved` | (b) | 0 | 76 | 92 | +16 | 10 | `src/` PROVEN |
+| `shdr.find_alias` | (b) | 0 | 128 | 116 | -12 | 6 | `src/` PROVEN |
+| `shdr.resolve_vreg` | (a) | 0 | 76 | 68 | -8 | 4 | `src/` PROVEN |
+| `shdr.at_eol` | (a) | 0 | 56 | 80 | +24 | 4 | `src/` PROVEN |
+| `shdr.sh_skip_line` | (a) | 0 | 108 | 96 | -12 | 4 | `src/` PROVEN |
+| `shdr.sh_expr_uses_binding` | (b) | 0 | 220 | 236 | +16 | 7 | `src/` PROVEN |
+| `shdr.sh_eval_const` | (c) | 0 | 112 | 112 | 0 | 5 | deferred (standalone PROVEN) |
+| `shdr.sh_push_op` | (c) | 0 | 216 | 260 | +44 | 3 | `src/` PROVEN |
+| `shdr.sh_push_alias` | (c) | 0 | 164 | 208 | +44 | 3 | `src/` PROVEN |
+| `shdr.parse_decl` | (c) | 0 (`1 if_abi` ret move) | 10,056 | 11,172 | +1,116 | 8 | deferred (standalone PROVEN) |
+| `shdr.lower_target` | (c) | 0 | 908 | 996 | +88 | 6 | `src/` PROVEN |
+| `shdr.emit_as` | (c) | 0 (`1 if_abi` ret move) | 1,120 | 1,208 | +88 | 5 | deferred (standalone PROVEN) |
+| **Total (15 routines)** | | **0 `if_arch` (+3 `if_abi`)** | **13,524** | **14,980** | **+1,456** | **86** | **12 `src/` + 3 standalone = 15/15** |

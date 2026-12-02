@@ -105,4 +105,7 @@ bash "$SCRIPT_DIR/test_wp18a_a64_dis.sh"
 echo "=== 10. WP15 Cross-ABI strict contracts (x86_x87 + x86_dis incl. deferred WP16/17) ==="
 bash "$SCRIPT_DIR/test_wp15_contracts.sh"
 
+echo "=== 11. WP14 Strict contract verification (15/15 shader on aapcs64 & sysv_x64) ==="
+bash "$SCRIPT_DIR/test_wp14_contracts.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
