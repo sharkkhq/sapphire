@@ -1,4766 +1,6099 @@
-// Kyogre Advisor — Machine-Checkable Routine Contract Verifier
+// Kyogre Advisor — Machine-Checkable Routine Contract Verifier (portable assembly)
 
 // ============================================================================
-// Machine-Checkable Contract Verifier (1:1 with src/advise.c)
+// Internal Parameter Records & Shared Context Layouts
+// ============================================================================
+
+// PrintContractLineArgs (56 bytes, module-private)
+PCLA_CTX    = 0
+PCLA_STATUS = 8
+PCLA_MOD    = 16
+PCLA_SYM    = 24
+PCLA_FILE   = 32
+PCLA_LINE   = 40
+PCLA_DETAIL = 48
+PCLA_SIZE   = 56
+
+// PushFindingArgs (72 bytes, module-private adapter for advise.push_finding)
+PFA_CTX  = 0
+PFA_RULE = 8
+PFA_FILE = 16
+PFA_LINE = 24
+PFA_MSG  = 32
+PFA_ACT  = 40
+PFA_CAN  = 48
+PFA_EVS  = 56
+PFA_CS   = 64
+PFA_SIZE = 72
+
+// ContractCheckCtx (1184 bytes, stack-allocated in check_contracts)
+CCC_CTX          = 0            // AdviseCtx*
+CCC_CONTRACTS    = 8            // ST_CONTRACTS
+CCC_CONTRACT_LEN = 16           // ST_CONTRACT_LEN
+CCC_STMT_LEN     = 24           // ST_STMT_LEN
+CCC_ARCH         = 32           // ST_ARCH
+CCC_SYM2STMT     = 40           // AC_SYM2STMT
+CCC_CI           = 48           // contract index
+CCC_CD           = 56           // ContractDecl*
+CCC_SYM_IDX      = 64           // resolved sym_idx
+CCC_ENTRY_IDX    = 72           // entry_idx
+CCC_STATES       = 80           // ContractState* array
+CCC_WL           = 88           // worklist array
+CCC_WL_HEAD      = 96
+CCC_WL_TAIL      = 104
+CCC_WL_CAP       = 112
+CCC_ACT_REGS     = 120          // actual_regs
+CCC_ACT_VECS     = 128          // actual_vecs
+CCC_ACT_FLAGS    = 136          // actual_flags
+CCC_PEAK_STACK   = 144          // peak_stack
+CCC_SAW_RET      = 152          // saw_ret
+CCC_NET_MISMATCH = 160          // net_mismatch
+CCC_ACT_NET      = 168          // actual_net
+CCC_ANY_UNPROV   = 176          // any_unproven
+CCC_UNPROV_RSN   = 184          // unproven_reason (cstr)
+CCC_RET_IN_NR    = 192          // ret_in_noreturn
+CCC_STEPS        = 200          // steps
+CCC_FALLS_THRU   = 208          // falls_through
+CCC_BR_TGT       = 216          // branch_target_idx
+CCC_EXP_NET      = 224          // expected_net
+CCC_CUR_IDX      = 232          // cur_stmt_idx
+CCC_UNPROV_STMT  = 240          // unproven_stmt
+CCC_VAL_ERR      = 248          // 0=none, 1=read_unspec, 2=call_input, 3=output_missing, 4=cb_viol
+CCC_ST           = 256          // current Stmt*
+CCC_INS          = 264          // current Insn*
+CCC_MNEM         = 272          // current mnem cstr
+CCC_NOPS         = 280          // current nops
+CCC_OPS          = 288          // current ops ptr
+CCC_PRIOR_MREGS  = 296          // prior modified GP mask
+CCC_PRIOR_MVECS  = 304          // prior modified vec mask
+CCC_TAIL_CALLEE  = 312          // callee ContractDecl* for tail call
+CCC_CUR          = 320          // cur ContractState (advise.CS_SIZE = 864 B)
+CCC_SIZE         = 1184
+
+// Step helper return codes
+CC_ACT_PROP = 0                 // propagate cur state
+CC_ACT_RET  = 1                 // do_ret then propagate
+CC_ACT_TAIL = 2                 // tail_call (CCC_TAIL_CALLEE) then maybe do_ret, propagate
+CC_ACT_JT   = 3                 // try_jumptable then next wl item
+CC_ACT_WL   = 4                 // next wl item without propagate
+CC_ACT_NEXT = 5                 // not handled by this helper, continue to next
+
+AO_SIZE_2   = 2 * a64_enc.AO_SIZE
+
+// ============================================================================
+// Portable Contracts (26 self-contained routines contracted unconditionally;
+// 13 routines calling uncontracted advise.* are deferred in src/ and proven
+// standalone against contracted stubs on both ABIs in test_wp20b_advise_contracts.sh)
+// ============================================================================
+
+contract find_contract_for_sym
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract find_adv_annot_at
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract parse_mod_sym_from_text
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 224
+    stack_net 0
+end
+
+contract find_call_contract_at
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 544
+    stack_net 0
+end
+
+contract maybe_record_cb_field
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 320
+    stack_net 0
+end
+
+contract contract_satisfies_callback
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract lookup_cb_field
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 112
+    stack_net 0
+end
+
+contract find_cb_field_for_expr
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 640
+    stack_net 0
+end
+
+contract resolve_cb_field_contract
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 544
+    stack_net 0
+end
+
+contract cstate_clear_reg_sym
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cstate_invalidate_slot
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cstate_save_slot
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract cstate_try_restore
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cstate_copy
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cstate_define
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cstate_clobber
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract check_unsp_a64_reads
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract apply_callee_state
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract cstate_merge
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 96
+    stack_net 0
+end
+
+contract print_contract_line
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract verify_cb_store
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 640
+    stack_net 0
+end
+
+contract find_cb_field_at_off
+    inputs    abi.arg0, abi.arg1, abi.arg2, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract cc_enqueue_merge
+    inputs    abi.arg0, abi.arg1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 160
+    stack_net 0
+end
+
+contract cc_apply_call_effects
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract cc_do_ret
+    inputs    abi.arg0
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.t0, abi.t1, flags
+    stack_max 0
+    stack_net 0
+end
+
+contract cc_propagate
+    inputs    abi.arg0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 224
+    stack_net 0
+end
+
+// ============================================================================
+// Machine-Checkable Contract Verifier (1: u8[1] with src/advise.c)
 // ============================================================================
 
 align 4
-// find_contract_for_sym(x0=mod_idx, x1=sym_name) -> x0=ContractDecl* or 0
+// find_contract_for_sym(arg0=mod_idx, arg1=sym_name) -> ret0=ContractDecl* or 0
 find_contract_for_sym:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // mod_idx
-    mov x20, x1                 // sym_name
-    ldr x21, [x28, kyogre.ST_CONTRACTS]
-    ldr x22, [x28, kyogre.ST_CONTRACT_LEN]
-    cbz x21, .fcf_no
-    mov x23, 0
-.fcf_lp:
-    cmp x23, x22
-    b.ge .fcf_no
-    mov x3, kyogre.CT_SIZE
-    madd x24, x23, x3, x21
-    ldr x4, [x24, kyogre.CT_MOD]
-    cmp x4, x19
-    b.ne .fcf_nx
-    ldr x0, [x24, kyogre.CT_NAME]
-    mov x1, x20
-    bl sys.streq
-    cbnz x0, .fcf_yes
-.fcf_nx:
-    add x23, x23, 1
-    b .fcf_lp
-.fcf_yes:
-    mov x0, x24
-    b .fcf_ret
-.fcf_no:
-    mov x0, 0
-.fcf_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let mod_idx @ abi.s0, sym_name @ abi.s1
+        let ct_arr @ abi.s2, ct_len @ abi.s3, idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cur_ct: u64), align 16
+            mod_idx = a0
+            sym_name = a1
+            ct_arr = mem64[state + kyogre.ST_CONTRACTS]
+            ct_len = mem64[state + kyogre.ST_CONTRACT_LEN]
+            r0 = 0
+            if ct_arr ~= 0 then
+                idx = 0
+                while idx <s ct_len do
+                    t0 = kyogre.CT_SIZE
+                    t1 = idx
+                    t1 *= t0
+                    t1 += ct_arr
+                    t0 = mem64[t1 + kyogre.CT_MOD]
+                    if t0 == mod_idx then
+                        mem64[stack + frame.cur_ct] = t1
+                        a0 = mem64[t1 + kyogre.CT_NAME]
+                        a1 = sym_name
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            r0 = mem64[stack + frame.cur_ct]
+                            goto .fcf_done
+                        end
+                    end
+                    idx += 1
+                end
+                r0 = 0
+            end
+        .fcf_done:
+        end
+        ret
+    end
 
 align 4
-// find_adv_annot_at(x0=file, x1=line, x2=kw_cstr, x3=kw_len) -> x0=arg_cstr or 0
+// find_adv_annot_at(arg0=file, arg1=line, arg2=kw_cstr, arg3=kw_len) -> ret0=arg_cstr or 0
 // Searches ST_ADV_IGNORES for `// <kw> <arg>` on (file, line) and returns pointer to <arg>.
 find_adv_annot_at:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0                 // file
-    mov x20, x1                 // line
-    mov x21, x2                 // kw_cstr
-    mov x22, x3                 // kw_len
-    cbz x19, .faa_no
-    ldr x23, [x28, kyogre.ST_ADV_IGNORES]
-    ldr x24, [x28, kyogre.ST_ADV_IGNORE_LEN]
-    cbz x23, .faa_no
-    mov x25, 0
-.faa_lp:
-    cmp x25, x24
-    b.ge .faa_no
-    mov x3, kyogre.AI_IGN_SIZE
-    madd x26, x25, x3, x23
-    ldr x5, [x26, kyogre.AI_IGN_LINE]
-    cmp x5, x20
-    b.ne .faa_nx
-    ldr x0, [x26, kyogre.AI_IGN_FILE]
-    mov x1, x19
-    bl sys.streq
-    cbz x0, .faa_nx
-
-    ldr x27, [x26, kyogre.AI_IGN_TEXT]
-.faa_ws1:
-    ldrb w1, [x27]
-    cmp w1, ' '
-    b.eq .faa_ws1_n
-    cmp w1, 9
-    b.ne .faa_chk_kw
-.faa_ws1_n:
-    add x27, x27, 1
-    b .faa_ws1
-.faa_chk_kw:
-    mov x9, 0
-.faa_kw_lp:
-    cmp x9, x22
-    b.ge .faa_kw_ok
-    ldrb w1, [x27, x9]
-    ldrb w2, [x21, x9]
-    cmp w1, w2
-    b.ne .faa_nx
-    add x9, x9, 1
-    b .faa_kw_lp
-.faa_kw_ok:
-    add x27, x27, x22
-    ldrb w1, [x27]
-    cmp w1, ' '
-    b.eq .faa_ws2
-    cmp w1, 9
-    b.ne .faa_nx
-.faa_ws2:
-    ldrb w1, [x27]
-    cmp w1, ' '
-    b.eq .faa_ws2_n
-    cmp w1, 9
-    b.ne .faa_yes
-.faa_ws2_n:
-    add x27, x27, 1
-    b .faa_ws2
-.faa_yes:
-    mov x0, x27
-    b .faa_ret
-.faa_nx:
-    add x25, x25, 1
-    b .faa_lp
-.faa_no:
-    mov x0, 0
-.faa_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ign_arr @ abi.s0, ign_len @ abi.s1, idx @ abi.s2
+        let rec @ abi.s3, txt @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(file: u64, line: u64, kw: u64, kw_len: u64), align 16
+            mem64[stack + frame.file] = a0
+            mem64[stack + frame.line] = a1
+            mem64[stack + frame.kw] = a2
+            mem64[stack + frame.kw_len] = a3
+            if a0 == 0 then
+                r0 = 0
+                goto .faa_done
+            end
+            ign_arr = mem64[state + kyogre.ST_ADV_IGNORES]
+            ign_len = mem64[state + kyogre.ST_ADV_IGNORE_LEN]
+            if ign_arr == 0 then
+                r0 = 0
+                goto .faa_done
+            end
+            idx = 0
+            while idx <s ign_len do
+                t0 = kyogre.AI_IGN_SIZE
+                rec = idx
+                rec *= t0
+                rec += ign_arr
+                t0 = mem64[rec + kyogre.AI_IGN_LINE]
+                t1 = mem64[stack + frame.line]
+                if t0 == t1 then
+                    a0 = mem64[rec + kyogre.AI_IGN_FILE]
+                    a1 = mem64[stack + frame.file]
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        txt = mem64[rec + kyogre.AI_IGN_TEXT]
+                        // Skip leading spaces/tabs
+                        .wlp_1:
+                            t0 = mem8[txt]
+                            if t0 == ' ' then
+                                txt += 1
+                            elseif t0 == 9 then
+                                txt += 1
+                            else
+                                goto .faa_chk_kw
+                            end
+                            goto .wlp_1
+                    .faa_chk_kw:
+                        a4 = mem64[stack + frame.kw]
+                        a5 = mem64[stack + frame.kw_len]
+                        t0 = 0
+                        while t0 <s a5 do
+                            a1 = mem8[txt + t0]
+                            a2 = mem8[a4 + t0]
+                            if a1 ~= a2 then
+                                goto .faa_nx
+                            end
+                            t0 += 1
+                        end
+                        txt += a5
+                        t0 = mem8[txt]
+                        if t0 ~= ' ' then
+                            if t0 ~= 9 then
+                                goto .faa_nx
+                            end
+                        end
+                        .wlp_2:
+                            t0 = mem8[txt]
+                            if t0 == ' ' then
+                                txt += 1
+                            elseif t0 == 9 then
+                                txt += 1
+                            else
+                                r0 = txt
+                                goto .faa_done
+                            end
+                            goto .wlp_2
+                    end
+                end
+            .faa_nx:
+                idx += 1
+            end
+            r0 = 0
+        .faa_done:
+        end
+        ret
+    end
 
 align 4
-// parse_mod_sym_from_text(x0=text, x1=default_mod, x2=buf1_128, x3=buf2_128) -> x0=mod_idx (-1 if bad), x1=sym_cstr (0 if bad)
+// parse_mod_sym_from_text(arg0=text, arg1=default_mod, arg2=buf1_128, arg3=buf2_128)
+//   -> ret0=mod_idx (-1 if bad), ret1=sym_cstr (0 if bad)
 parse_mod_sym_from_text:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // text
-    mov x20, x1                 // default_mod
-    mov x21, x2                 // buf1
-    mov x22, x3                 // buf2
-    cbz x19, .pms_bad
-.pms_ws:
-    ldrb w1, [x19]
-    cmp w1, ' '
-    b.eq .pms_ws_n
-    cmp w1, 9
-    b.ne .pms_id1_s
-.pms_ws_n:
-    add x19, x19, 1
-    b .pms_ws
-.pms_id1_s:
-    mov x9, 0
-.pms_id1:
-    cmp x9, 126
-    b.ge .pms_bad
-    ldrb w1, [x19]
-    cmp w1, '_'
-    b.eq .pms_id1_c
-    cmp w1, '0'
-    b.lt .pms_id1_end
-    cmp w1, '9'
-    b.le .pms_id1_c
-    cmp w1, 'A'
-    b.lt .pms_id1_end
-    cmp w1, 'Z'
-    b.le .pms_id1_c
-    cmp w1, 'a'
-    b.lt .pms_id1_end
-    cmp w1, 'z'
-    b.gt .pms_id1_end
-.pms_id1_c:
-    strb w1, [x21, x9]
-    add x9, x9, 1
-    add x19, x19, 1
-    b .pms_id1
-.pms_id1_end:
-    cbz x9, .pms_bad
-    strb wzr, [x21, x9]
-    ldrb w1, [x19]
-    cmp w1, '.'
-    b.ne .pms_unqual
-    add x19, x19, 1
-    mov x9, 0
-.pms_id2:
-    cmp x9, 126
-    b.ge .pms_bad
-    ldrb w1, [x19]
-    cmp w1, '_'
-    b.eq .pms_id2_c
-    cmp w1, '0'
-    b.lt .pms_id2_end
-    cmp w1, '9'
-    b.le .pms_id2_c
-    cmp w1, 'A'
-    b.lt .pms_id2_end
-    cmp w1, 'Z'
-    b.le .pms_id2_c
-    cmp w1, 'a'
-    b.lt .pms_id2_end
-    cmp w1, 'z'
-    b.gt .pms_id2_end
-.pms_id2_c:
-    strb w1, [x22, x9]
-    add x9, x9, 1
-    add x19, x19, 1
-    b .pms_id2
-.pms_id2_end:
-    cbz x9, .pms_bad
-    strb wzr, [x22, x9]
-    mov x0, x20
-    mov x1, x21
-    bl core.find_mod_in_scope
-    cmp x0, 0
-    b.lt .pms_bad
-    mov x1, x22
-    b .pms_ret
-.pms_unqual:
-    mov x0, x20
-    mov x1, x21
-    b .pms_ret
-.pms_bad:
-    mov x0, -1
-    mov x1, 0
-.pms_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let txt @ abi.s0, def_mod @ abi.s1, buf1 @ abi.s2, buf2 @ abi.s3
+        assert_distinct r0, r1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            txt = a0
+            def_mod = a1
+            buf1 = a2
+            buf2 = a3
+            if txt == 0 then
+                goto .pms_bad
+            end
+            .wlp_3:
+                t0 = mem8[txt]
+                if t0 == ' ' then
+                    txt += 1
+                elseif t0 == 9 then
+                    txt += 1
+                else
+                    goto .pms_id1_s
+                end
+                goto .wlp_3
+        .pms_id1_s:
+            t1 = 0
+        .pms_id1:
+            if t1 >=s 126 then
+                goto .pms_bad
+            end
+            t0 = mem8[txt]
+            if t0 == '_' then
+                goto .pms_id1_c
+            end
+            if t0 <s '0' then
+                goto .pms_id1_end
+            end
+            if t0 <=s '9' then
+                goto .pms_id1_c
+            end
+            if t0 <s 'A' then
+                goto .pms_id1_end
+            end
+            if t0 <=s 'Z' then
+                goto .pms_id1_c
+            end
+            if t0 <s 'a' then
+                goto .pms_id1_end
+            end
+            if t0 >s 'z' then
+                goto .pms_id1_end
+            end
+        .pms_id1_c:
+            mem8[buf1 + t1] = t0
+            t1 += 1
+            txt += 1
+            goto .pms_id1
+        .pms_id1_end:
+            if t1 == 0 then
+                goto .pms_bad
+            end
+            t0 = 0
+            mem8[buf1 + t1] = t0
+            t0 = mem8[txt]
+            if t0 ~= '.' then
+                r0 = def_mod
+                r1 = buf1
+                goto .pms_done
+            end
+            txt += 1
+            t1 = 0
+        .pms_id2:
+            if t1 >=s 126 then
+                goto .pms_bad
+            end
+            t0 = mem8[txt]
+            if t0 == '_' then
+                goto .pms_id2_c
+            end
+            if t0 <s '0' then
+                goto .pms_id2_end
+            end
+            if t0 <=s '9' then
+                goto .pms_id2_c
+            end
+            if t0 <s 'A' then
+                goto .pms_id2_end
+            end
+            if t0 <=s 'Z' then
+                goto .pms_id2_c
+            end
+            if t0 <s 'a' then
+                goto .pms_id2_end
+            end
+            if t0 >s 'z' then
+                goto .pms_id2_end
+            end
+        .pms_id2_c:
+            mem8[buf2 + t1] = t0
+            t1 += 1
+            txt += 1
+            goto .pms_id2
+        .pms_id2_end:
+            if t1 == 0 then
+                goto .pms_bad
+            end
+            t0 = 0
+            mem8[buf2 + t1] = t0
+            a0 = def_mod
+            a1 = buf1
+            invoke core.find_mod_in_scope
+            if r0 <s 0 then
+                goto .pms_bad
+            end
+            r1 = buf2
+            goto .pms_done
+        .pms_bad:
+            r0 = -1
+            r1 = 0
+        .pms_done:
+        end
+        ret
+    end
 
 align 4
-// find_call_contract_at(x0=file, x1=line, x2=mod_idx) -> x0=ContractDecl* or 0
+// find_call_contract_at(arg0=file, arg1=line, arg2=mod_idx) -> ret0=ContractDecl* or 0
 find_call_contract_at:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    sub sp, sp, 256
-    mov x19, x2
-    adr x2, d_s_adv_ct_kw
-    mov x3, 15
-    bl find_adv_annot_at
-    cbz x0, .fcc_no
-    mov x1, x19
-    mov x2, sp
-    add x3, sp, 128
-    bl parse_mod_sym_from_text
-    cmp x0, 0
-    b.lt .fcc_no
-    bl find_contract_for_sym
-    b .fcc_ret
-.fcc_no:
-    mov x0, 0
-.fcc_ret:
-    add sp, sp, 256
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let mod_idx @ abi.s0
+        frame save abi.lr, abi.s0, locals(buf1: u8[128], buf2: u8[128]), align 16
+            mod_idx = a2
+            addr.near @a2, d_s_adv_ct_kw
+            a3 = 15
+            invoke find_adv_annot_at
+            if r0 == 0 then
+                goto .fcc_done
+            end
+            a0 := r0
+            a1 = mod_idx
+            addr_stack @a2, frame.buf1
+            addr_stack @a3, frame.buf2
+            invoke parse_mod_sym_from_text
+            if r0 <s 0 then
+                r0 = 0
+                goto .fcc_done
+            end
+            a0 := r0
+            a1 := r1
+            invoke find_contract_for_sym
+        .fcc_done:
+        end
+        ret
+    end
+
 d_s_adv_ct_kw: byte "advise:contract", 0
 d_s_adv_cb_kw: byte "advise:callback", 0
 d_s_adv_vt_kw: byte "advise:vtable", 0
 d_s_adv_jt_kw: byte "advise:jumptable", 0
-align 4
 
-// maybe_record_cb_field(x0=mod_idx, x1=sname, x2=fname, x3=off, x4=file, x5=line)
+align 4
+// maybe_record_cb_field(arg0=mod_idx, arg1=sname, arg2=fname, arg3=off, arg4=file, arg5=line)
 maybe_record_cb_field:
-    stp x29, x30, [sp, -80]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0                 // mod_idx
-    mov x20, x1                 // sname
-    mov x21, x2                 // fname ("Struct.field")
-    mov x22, x3                 // off
-    mov x23, x4                 // file
-    mov x24, x5                 // line
-    mov x0, x23
-    mov x1, x24
-    adr x2, d_s_adv_cb_kw
-    mov x3, 15
-    bl find_adv_annot_at
-    cbz x0, .mrc_ret
-    mov x9, x0                  // cb_text
-    ldr x1, [x28, kyogre.ST_CB_FIELDS]
-    cbnz x1, .mrc_have
-    mov x0, 512 * kyogre.CBF_SIZE
-    str x9, [sp, 64]
-    bl sys.alloc
-    ldr x9, [sp, 64]
-    mov x1, x0
-    str x1, [x28, kyogre.ST_CB_FIELDS]
-.mrc_have:
-    ldr x2, [x28, kyogre.ST_CB_FIELD_LEN]
-    cmp x2, 512
-    b.ge .mrc_ret
-    mov x3, kyogre.CBF_SIZE
-    madd x4, x2, x3, x1
-    str x19, [x4, kyogre.CBF_MOD]
-    str x20, [x4, kyogre.CBF_SNAME]
-    str x21, [x4, kyogre.CBF_FNAME]
-    str x22, [x4, kyogre.CBF_OFF]
-    str x23, [x4, kyogre.CBF_FILE]
-    str x24, [x4, kyogre.CBF_LINE]
-    str x9,  [x4, kyogre.CBF_TEXT]
-    add x2, x2, 1
-    str x2, [x28, kyogre.ST_CB_FIELD_LEN]
-.mrc_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let cb_txt @ abi.s0, arr @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, locals(mod_idx: u64, sname: u64, fname: u64, off: u64, file: u64, line: u64), align 16
+            mem64[stack + frame.mod_idx] = a0
+            mem64[stack + frame.sname] = a1
+            mem64[stack + frame.fname] = a2
+            mem64[stack + frame.off] = a3
+            mem64[stack + frame.file] = a4
+            mem64[stack + frame.line] = a5
 
-// contract_satisfies_callback(x0=fn_ct, x1=cb_ct) -> x0=1 if sound, 0 if violated
-// Behavioral subtyping:
-//   1. fn.inputs <= cb.inputs  (caller provides >= what fn requires)
-//   2. cb.outputs <= fn.outputs (fn produces >= what caller expects)
-//   3. (fn.outputs | fn.clobbers) <= (cb.outputs | cb.clobbers); flags clobber <= cb
-//   4. cb.stack_max => fn.has_smax && fn.stack_max <= cb.stack_max
-//      cb.stack_net => fn.has_snet && fn.stack_net == cb.stack_net
-//   5. cb.noreturn => fn.noreturn
+            a0 = a4
+            a1 = a5
+            addr.near @a2, d_s_adv_cb_kw
+            a3 = 15
+            invoke find_adv_annot_at
+            if r0 == 0 then
+                goto .mrc_done
+            end
+            cb_txt = r0
+            arr = mem64[state + kyogre.ST_CB_FIELDS]
+            if arr == 0 then
+                movi @a0, 512 * kyogre.CBF_SIZE
+                invoke sys.alloc
+                arr = r0
+                mem64[state + kyogre.ST_CB_FIELDS] = arr
+            end
+            t0 = mem64[state + kyogre.ST_CB_FIELD_LEN]
+            if t0 >=s 512 then
+                goto .mrc_done
+            end
+            t1 = kyogre.CBF_SIZE
+            a4 = t0
+            a4 *= t1
+            a4 += arr
+            t1 = mem64[stack + frame.mod_idx]
+            mem64[a4 + kyogre.CBF_MOD] = t1
+            t1 = mem64[stack + frame.sname]
+            mem64[a4 + kyogre.CBF_SNAME] = t1
+            t1 = mem64[stack + frame.fname]
+            mem64[a4 + kyogre.CBF_FNAME] = t1
+            t1 = mem64[stack + frame.off]
+            mem64[a4 + kyogre.CBF_OFF] = t1
+            t1 = mem64[stack + frame.file]
+            mem64[a4 + kyogre.CBF_FILE] = t1
+            t1 = mem64[stack + frame.line]
+            mem64[a4 + kyogre.CBF_LINE] = t1
+            mem64[a4 + kyogre.CBF_TEXT] = cb_txt
+            t0 += 1
+            mem64[state + kyogre.ST_CB_FIELD_LEN] = t0
+        .mrc_done:
+        end
+        ret
+    end
+
+align 4
+// contract_satisfies_callback(arg0=fn_ct, arg1=cb_ct) -> ret0=1 if sound, 0 if violated
 contract_satisfies_callback:
-    // 1. Inputs: (fn.in & ~cb.in) == 0
-    ldr x2, [x0, kyogre.CT_IN_MASK]
-    ldr x3, [x1, kyogre.CT_IN_MASK]
-    bic x4, x2, x3
-    cbnz x4, .csc_no
-    ldr x2, [x0, kyogre.CT_IN_VEC]
-    ldr x3, [x1, kyogre.CT_IN_VEC]
-    bic x4, x2, x3
-    cbnz x4, .csc_no
-    // 2. Outputs: (cb.out & ~fn.out) == 0
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x1, kyogre.CT_OUT_MASK]
-    bic x4, x3, x2
-    cbnz x4, .csc_no
-    ldr x5, [x0, kyogre.CT_OUT_VEC]
-    ldr x6, [x1, kyogre.CT_OUT_VEC]
-    bic x4, x6, x5
-    cbnz x4, .csc_no
-    // 3. Clobbers+outputs: ((fn.out|fn.clob) & ~(cb.out|cb.clob)) == 0
-    ldr x7, [x0, kyogre.CT_CLOB_MASK]
-    orr x7, x7, x2
-    ldr x8, [x1, kyogre.CT_CLOB_MASK]
-    orr x8, x8, x3
-    bic x4, x7, x8
-    cbnz x4, .csc_no
-    ldr x7, [x0, kyogre.CT_CLOB_VEC]
-    orr x7, x7, x5
-    ldr x8, [x1, kyogre.CT_CLOB_VEC]
-    orr x8, x8, x6
-    bic x4, x7, x8
-    cbnz x4, .csc_no
-    ldr x9, [x0, kyogre.CT_FLAGS]
-    ldr x10, [x1, kyogre.CT_FLAGS]
-    tst x9, kyogre.CT_FLG_CLOB_FLAGS
-    b.eq .csc_smax
-    tst x10, kyogre.CT_FLG_CLOB_FLAGS
-    b.eq .csc_no
-.csc_smax:
-    tst x10, kyogre.CT_FLG_HAS_SMAX
-    b.eq .csc_snet
-    tst x9, kyogre.CT_FLG_HAS_SMAX
-    b.eq .csc_no
-    ldr x2, [x0, kyogre.CT_STACK_MAX]
-    ldr x3, [x1, kyogre.CT_STACK_MAX]
-    cmp x2, x3
-    b.hi .csc_no
-.csc_snet:
-    tst x10, kyogre.CT_FLG_HAS_SNET
-    b.eq .csc_noret
-    tst x9, kyogre.CT_FLG_HAS_SNET
-    b.eq .csc_no
-    ldr x2, [x0, kyogre.CT_STACK_NET]
-    ldr x3, [x1, kyogre.CT_STACK_NET]
-    cmp x2, x3
-    b.ne .csc_no
-.csc_noret:
-    tst x10, kyogre.CT_FLG_NORETURN
-    b.eq .csc_yes
-    tst x9, kyogre.CT_FLG_NORETURN
-    b.eq .csc_no
-.csc_yes:
-    mov x0, 1
-    ret
-.csc_no:
-    mov x0, 0
-    ret
+    do portable
+        let fn_ct @ abi.arg0, cb_ct @ abi.arg1, r0 @ abi.ret0
+        let a2 @ abi.arg2, a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        assert_distinct fn_ct, cb_ct
+        // 1. Inputs: (fn.in & ~cb.in) == 0
+        a2 = mem64[fn_ct + kyogre.CT_IN_MASK]
+        a3 = mem64[cb_ct + kyogre.CT_IN_MASK]
+        a3 = ~a3
+        a2 &= a3
+        if a2 ~= 0 then
+            goto .csc_no
+        end
+        a2 = mem64[fn_ct + kyogre.CT_IN_VEC]
+        a3 = mem64[cb_ct + kyogre.CT_IN_VEC]
+        a3 = ~a3
+        a2 &= a3
+        if a2 ~= 0 then
+            goto .csc_no
+        end
+        // 2. Outputs: (cb.out & ~fn.out) == 0
+        a2 = mem64[fn_ct + kyogre.CT_OUT_MASK]
+        a3 = mem64[cb_ct + kyogre.CT_OUT_MASK]
+        t0 = a2
+        t0 = ~t0
+        t0 &= a3
+        if t0 ~= 0 then
+            goto .csc_no
+        end
+        a4 = mem64[fn_ct + kyogre.CT_OUT_VEC]
+        a5 = mem64[cb_ct + kyogre.CT_OUT_VEC]
+        t0 = a4
+        t0 = ~t0
+        t0 &= a5
+        if t0 ~= 0 then
+            goto .csc_no
+        end
+        // 3. Clobbers+outputs: ((fn.out|fn.clob) & ~(cb.out|cb.clob)) == 0
+        t0 = mem64[fn_ct + kyogre.CT_CLOB_MASK]
+        t0 |= a2
+        t1 = mem64[cb_ct + kyogre.CT_CLOB_MASK]
+        t1 |= a3
+        t1 = ~t1
+        t0 &= t1
+        if t0 ~= 0 then
+            goto .csc_no
+        end
+        t0 = mem64[fn_ct + kyogre.CT_CLOB_VEC]
+        t0 |= a4
+        t1 = mem64[cb_ct + kyogre.CT_CLOB_VEC]
+        t1 |= a5
+        t1 = ~t1
+        t0 &= t1
+        if t0 ~= 0 then
+            goto .csc_no
+        end
+        t0 = mem64[fn_ct + kyogre.CT_FLAGS]
+        t1 = mem64[cb_ct + kyogre.CT_FLAGS]
+        a2 = t0
+        a2 &= kyogre.CT_FLG_CLOB_FLAGS
+        if a2 ~= 0 then
+            a3 = t1
+            a3 &= kyogre.CT_FLG_CLOB_FLAGS
+            if a3 == 0 then
+                goto .csc_no
+            end
+        end
+        // 4. stack_max & stack_net
+        a3 = t1
+        a3 &= kyogre.CT_FLG_HAS_SMAX
+        if a3 ~= 0 then
+            a2 = t0
+            a2 &= kyogre.CT_FLG_HAS_SMAX
+            if a2 == 0 then
+                goto .csc_no
+            end
+            a4 = mem64[fn_ct + kyogre.CT_STACK_MAX]
+            a5 = mem64[cb_ct + kyogre.CT_STACK_MAX]
+            if a4 >u a5 then
+                goto .csc_no
+            end
+        end
+        a3 = t1
+        a3 &= kyogre.CT_FLG_HAS_SNET
+        if a3 ~= 0 then
+            a2 = t0
+            a2 &= kyogre.CT_FLG_HAS_SNET
+            if a2 == 0 then
+                goto .csc_no
+            end
+            a4 = mem64[fn_ct + kyogre.CT_STACK_NET]
+            a5 = mem64[cb_ct + kyogre.CT_STACK_NET]
+            if a4 ~= a5 then
+                goto .csc_no
+            end
+        end
+        // 5. noreturn
+        a3 = t1
+        a3 &= kyogre.CT_FLG_NORETURN
+        if a3 ~= 0 then
+            a2 = t0
+            a2 &= kyogre.CT_FLG_NORETURN
+            if a2 == 0 then
+                goto .csc_no
+            end
+        end
+        r0 = 1
+        ret
+    .csc_no:
+        r0 = 0
+        ret
+    end
 
 align 4
-// lookup_cb_field(x0=mod_idx, x1=fname_cstr) -> x0=CbFieldRec* or 0
+// lookup_cb_field(arg0=mod_idx, arg1=fname_cstr) -> ret0=CbFieldRec* or 0
 lookup_cb_field:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0
-    mov x20, x1
-    ldr x21, [x28, kyogre.ST_CB_FIELDS]
-    ldr x22, [x28, kyogre.ST_CB_FIELD_LEN]
-    cbz x21, .lcf_no
-    mov x23, 0
-.lcf_lp:
-    cmp x23, x22
-    b.ge .lcf_no
-    mov x3, kyogre.CBF_SIZE
-    madd x24, x23, x3, x21
-    ldr x4, [x24, kyogre.CBF_MOD]
-    cmp x4, x19
-    b.ne .lcf_nx
-    ldr x0, [x24, kyogre.CBF_FNAME]
-    mov x1, x20
-    bl sys.streq
-    cbnz x0, .lcf_yes
-.lcf_nx:
-    add x23, x23, 1
-    b .lcf_lp
-.lcf_yes:
-    mov x0, x24
-    b .lcf_ret
-.lcf_no:
-    mov x0, 0
-.lcf_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let mod_idx @ abi.s0, fname @ abi.s1
+        let arr @ abi.s2, len @ abi.s3, idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(rec: u64), align 16
+            mod_idx = a0
+            fname = a1
+            arr = mem64[state + kyogre.ST_CB_FIELDS]
+            len = mem64[state + kyogre.ST_CB_FIELD_LEN]
+            r0 = 0
+            if arr ~= 0 then
+                idx = 0
+                while idx <s len do
+                    t0 = kyogre.CBF_SIZE
+                    t1 = idx
+                    t1 *= t0
+                    t1 += arr
+                    t0 = mem64[t1 + kyogre.CBF_MOD]
+                    if t0 == mod_idx then
+                        mem64[stack + frame.rec] = t1
+                        a0 = mem64[t1 + kyogre.CBF_FNAME]
+                        a1 = fname
+                        invoke sys.streq
+                        if r0 ~= 0 then
+                            r0 = mem64[stack + frame.rec]
+                            goto .lcf_done
+                        end
+                    end
+                    idx += 1
+                end
+                r0 = 0
+            end
+        .lcf_done:
+        end
+        ret
+    end
 
-// find_cb_field_for_expr(x0=stmt, x1=expr) -> x0=CbFieldRec* or 0
+align 4
+// find_cb_field_for_expr(arg0=stmt, arg1=expr) -> ret0=CbFieldRec* or 0
+// Iterative DFS over '+' binary expressions (EX_A before EX_B) so stack usage is statically bounded.
 find_cb_field_for_expr:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0                 // stmt
-    mov x20, x1                 // expr
-    cbz x20, .fcfe_no
-    ldr x2, [x28, kyogre.ST_CB_FIELD_LEN]
-    cbz x2, .fcfe_no
-    ldr x21, [x20, kyogre.EX_KIND]
-    cmp x21, kyogre.EXPR_QUAL
-    b.eq .fcfe_qual
-    cmp x21, kyogre.EXPR_SYM
-    b.eq .fcfe_sym
-    cmp x21, kyogre.EXPR_BINARY
-    b.ne .fcfe_no
-    ldr x2, [x20, kyogre.EX_OP]
-    cmp x2, '+'
-    b.ne .fcfe_no
-    mov x0, x19
-    ldr x1, [x20, kyogre.EX_A]
-    bl find_cb_field_for_expr
-    cbnz x0, .fcfe_ret
-    mov x0, x19
-    ldr x1, [x20, kyogre.EX_B]
-    bl find_cb_field_for_expr
-    b .fcfe_ret
-.fcfe_sym:
-    ldr x0, [x19, kyogre.SN_MOD]
-    ldr x1, [x20, kyogre.EX_B]
-    bl lookup_cb_field
-    b .fcfe_ret
-.fcfe_qual:
-    ldr x0, [x19, kyogre.SN_MOD]
-    ldr x1, [x20, kyogre.EX_A]
-    bl core.find_mod_in_scope
-    cmp x0, 0
-    b.lt .fcfe_q_local
-    ldr x1, [x20, kyogre.EX_B]
-    bl lookup_cb_field
-    b .fcfe_ret
-.fcfe_q_local:
-    ldr x0, [x20, kyogre.EX_A]
-    ldr x1, [x20, kyogre.EX_B]
-    bl sys.str_join_dot
-    mov x1, x0
-    ldr x0, [x19, kyogre.SN_MOD]
-    bl lookup_cb_field
-    b .fcfe_ret
-.fcfe_no:
-    mov x0, 0
-.fcfe_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let stmt @ abi.s0, cur @ abi.s1, top @ abi.s2, stk_base @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, locals(stk: u8[256]), align 16
+            stmt = a0
+            cur = a1
+            r0 = 0
+            if cur == 0 then
+                goto .fcfe_done
+            end
+            t0 = mem64[state + kyogre.ST_CB_FIELD_LEN]
+            if t0 == 0 then
+                goto .fcfe_done
+            end
+            addr_stack @stk_base, frame.stk
+            mem64[stk_base] = cur
+            top = 1
+            while top >s 0 do
+                top -= 1
+                cur = mem64[stk_base + top * 8]
+                if cur ~= 0 then
+                    t0 = mem64[cur + kyogre.EX_KIND]
+                    if t0 == kyogre.EXPR_QUAL then
+                        a0 = mem64[stmt + kyogre.SN_MOD]
+                        a1 = mem64[cur + kyogre.EX_A]
+                        invoke core.find_mod_in_scope
+                        if r0 >=s 0 then
+                            a0 := r0
+                            a1 = mem64[cur + kyogre.EX_B]
+                            invoke lookup_cb_field
+                        else
+                            a0 = mem64[cur + kyogre.EX_A]
+                            a1 = mem64[cur + kyogre.EX_B]
+                            invoke sys.str_join_dot
+                            a1 = r0
+                            a0 = mem64[stmt + kyogre.SN_MOD]
+                            invoke lookup_cb_field
+                        end
+                        if r0 ~= 0 then
+                            goto .fcfe_done
+                        end
+                    elseif t0 == kyogre.EXPR_SYM then
+                        a0 = mem64[stmt + kyogre.SN_MOD]
+                        a1 = mem64[cur + kyogre.EX_B]
+                        invoke lookup_cb_field
+                        if r0 ~= 0 then
+                            goto .fcfe_done
+                        end
+                    elseif t0 == kyogre.EXPR_BINARY then
+                        t1 = mem64[cur + kyogre.EX_OP]
+                        if t1 == '+' then
+                            // Push EX_B first so EX_A is popped and visited first
+                            if top <s 31 then
+                                t0 = mem64[cur + kyogre.EX_B]
+                                mem64[stk_base + top * 8] = t0
+                                top += 1
+                                t0 = mem64[cur + kyogre.EX_A]
+                                mem64[stk_base + top * 8] = t0
+                                top += 1
+                            end
+                        end
+                    end
+                end
+            end
+            r0 = 0
+        .fcfe_done:
+        end
+        ret
+    end
 
-// resolve_cb_field_contract(x0=CbFieldRec*) -> x0=ContractDecl* or 0
+align 4
+// resolve_cb_field_contract(arg0=CbFieldRec*) -> ret0=ContractDecl* or 0
 resolve_cb_field_contract:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    sub sp, sp, 256
-    mov x19, x0
-    ldr x0, [x19, kyogre.CBF_TEXT]
-    ldr x1, [x19, kyogre.CBF_MOD]
-    mov x2, sp
-    add x3, sp, 128
-    bl parse_mod_sym_from_text
-    cmp x0, 0
-    b.lt .rcfc_no
-    bl find_contract_for_sym
-    b .rcfc_ret
-.rcfc_no:
-    mov x0, 0
-.rcfc_ret:
-    add sp, sp, 256
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let cbf @ abi.s0
+        frame save abi.lr, abi.s0, locals(buf1: u8[128], buf2: u8[128]), align 16
+            cbf = a0
+            a0 = mem64[cbf + kyogre.CBF_TEXT]
+            a1 = mem64[cbf + kyogre.CBF_MOD]
+            addr_stack @a2, frame.buf1
+            addr_stack @a3, frame.buf2
+            invoke parse_mod_sym_from_text
+            if r0 <s 0 then
+                r0 = 0
+                goto .rcfc_done
+            end
+            a0 := r0
+            a1 := r1
+            invoke find_contract_for_sym
+        .rcfc_done:
+        end
+        ret
+    end
 
-// cstate_clear_reg_sym(x0=ContractState*, x1=gp_mask)
+align 4
+// cstate_clear_reg_sym(arg0=ContractState*, arg1=gp_mask)
 cstate_clear_reg_sym:
-    add x2, x0, advise.CS_REG_SYM
-    mov x3, 0
-.ccrs_lp:
-    cbz x1, .ccrs_ret
-    tst x1, 1
-    b.eq .ccrs_nx
-    str xzr, [x2, x3, lsl 3]
-.ccrs_nx:
-    lsr x1, x1, 1
-    add x3, x3, 1
-    cmp x3, 32
-    b.lt .ccrs_lp
-.ccrs_ret:
-    ret
+    do portable
+        let cst @ abi.arg0, mask @ abi.arg1
+        let base @ abi.arg2, idx @ abi.arg3, t0 @ abi.t0, z @ abi.t1
+        base = cst
+        base += advise.CS_REG_SYM
+        idx = 0
+        z = 0
+        while mask ~= 0 do
+            t0 = mask
+            t0 &= 1
+            if t0 ~= 0 then
+                mem64[base + idx * 8] = z
+            end
+            mask >>= 1
+            idx += 1
+            if idx >=s 32 then
+                goto .ccrs_done
+            end
+        end
+    .ccrs_done:
+        ret
+    end
 
-// cstate_invalidate_slot(x0=ContractState*, x1=frame_off)
+align 4
+// cstate_invalidate_slot(arg0=ContractState*, arg1=frame_off)
 cstate_invalidate_slot:
-    ldr x2, [x0, advise.CS_NSLOTS]
-    add x3, x0, advise.CS_SLOTS
-    mov x4, 0
-.cis_lp:
-    cmp x4, x2
-    b.ge .cis_ret
-    lsl x5, x4, 4
-    ldr x6, [x3, x5]
-    cmp x6, x1
-    b.ne .cis_nx
-    sub x2, x2, 1
-    str x2, [x0, advise.CS_NSLOTS]
-    lsl x7, x2, 4
-    add x8, x3, x7
-    ldp x9, x10, [x8]
-    add x8, x3, x5
-    stp x9, x10, [x8]
-    ret
-.cis_nx:
-    add x4, x4, 1
-    b .cis_lp
-.cis_ret:
-    ret
+    do portable
+        let cst @ abi.arg0, foff @ abi.arg1
+        let nslots @ abi.arg2, slots @ abi.arg3
+        let idx @ abi.arg4, off @ abi.arg5
+        let t0 @ abi.t0, t1 @ abi.t1
+        nslots = mem64[cst + advise.CS_NSLOTS]
+        slots = cst
+        slots += advise.CS_SLOTS
+        idx = 0
+        while idx <s nslots do
+            off = idx
+            off <<= 4
+            t0 = mem64[slots + off]
+            if t0 == foff then
+                nslots -= 1
+                mem64[cst + advise.CS_NSLOTS] = nslots
+                t0 = nslots
+                t0 <<= 4
+                t0 += slots
+                t1 = mem64[t0]
+                // Copy last slot (2 qwords) into removed position
+                off += slots
+                mem64[off] = t1
+                t1 = mem64[t0 + 8]
+                mem64[off + 8] = t1
+                ret
+            end
+            idx += 1
+        end
+        ret
+    end
 
-// cstate_save_slot(x0=ContractState*, x1=frame_off, x2=reg_num)
+align 4
+// cstate_save_slot(arg0=ContractState*, arg1=frame_off, arg2=reg_num)
 cstate_save_slot:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    bl cstate_invalidate_slot
-    cmp x21, 0
-    b.lt .css_ret
-    cmp x21, 100
-    b.ge .css_vec
-    cmp x21, 32
-    b.ge .css_ret
-    ldr x3, [x19, advise.CS_MREGS]
-    mov x4, 1
-    lsl x4, x4, x21
-    tst x3, x4
-    b.ne .css_ret
-    b .css_ins
-.css_vec:
-    sub x5, x21, 100
-    cmp x5, 32
-    b.ge .css_ret
-    ldr x3, [x19, advise.CS_MVECS]
-    mov x4, 1
-    lsl x4, x4, x5
-    tst x3, x4
-    b.ne .css_ret
-.css_ins:
-    ldr x6, [x19, advise.CS_NSLOTS]
-    cmp x6, 32
-    b.ge .css_ret
-    add x7, x19, advise.CS_SLOTS
-    add x7, x7, x6, lsl 4
-    stp x20, x21, [x7]
-    add x6, x6, 1
-    str x6, [x19, advise.CS_NSLOTS]
-.css_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let cnt @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1
+        let cst @ abi.s0, foff @ abi.s1, rnum @ abi.s2
+        assert_distinct cnt, t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            cst = a0
+            foff = a1
+            rnum = a2
+            invoke cstate_invalidate_slot
+            if rnum <s 0 then
+                goto .css_done
+            end
+            if rnum >=s 100 then
+                cnt = rnum
+                cnt -= 100
+                if cnt >=s 32 then
+                    goto .css_done
+                end
+                t0 = 1
+                if_arch aarch64
+                    lsl @t0, @t0, @cnt
+                elseif_arch x86
+                    shl @t0, cl
+                end
+                t1 = mem64[cst + advise.CS_MVECS]
+                t1 &= t0
+                if t1 ~= 0 then
+                    goto .css_done
+                end
+            else
+                if rnum >=s 32 then
+                    goto .css_done
+                end
+                cnt = rnum
+                t0 = 1
+                if_arch aarch64
+                    lsl @t0, @t0, @cnt
+                elseif_arch x86
+                    shl @t0, cl
+                end
+                t1 = mem64[cst + advise.CS_MREGS]
+                t1 &= t0
+                if t1 ~= 0 then
+                    goto .css_done
+                end
+            end
+            t0 = mem64[cst + advise.CS_NSLOTS]
+            if t0 >=s 32 then
+                goto .css_done
+            end
+            t1 = t0
+            t1 <<= 4
+            t1 += cst
+            t1 += advise.CS_SLOTS
+            mem64[t1] = foff
+            mem64[t1 + 8] = rnum
+            t0 += 1
+            mem64[cst + advise.CS_NSLOTS] = t0
+        .css_done:
+        end
+        ret
+    end
 
-// cstate_try_restore(x0=ContractState*, x1=frame_off, x2=reg_num) -> x0=1/0
+align 4
+// cstate_try_restore(arg0=ContractState*, arg1=frame_off, arg2=reg_num) -> ret0=1/0
 cstate_try_restore:
-    ldr x3, [x0, advise.CS_NSLOTS]
-    add x4, x0, advise.CS_SLOTS
-    mov x5, 0
-.ctr_lp:
-    cmp x5, x3
-    b.ge .ctr_no
-    add x6, x4, x5, lsl 4
-    ldp x7, x8, [x6]
-    cmp x7, x1
-    b.ne .ctr_nx
-    cmp x8, x2
-    b.ne .ctr_nx
-    cmp x2, 100
-    b.ge .ctr_vec
-    ldr x9, [x0, advise.CS_MREGS]
-    mov x10, 1
-    lsl x10, x10, x2
-    bic x9, x9, x10
-    str x9, [x0, advise.CS_MREGS]
-    ldr x9, [x0, advise.CS_VAL_GP]
-    orr x9, x9, x10
-    str x9, [x0, advise.CS_VAL_GP]
-    ldr x9, [x0, advise.CS_PRES_GP]
-    orr x9, x9, x10
-    str x9, [x0, advise.CS_PRES_GP]
-    ldr x9, [x0, advise.CS_UNSP_GP]
-    bic x9, x9, x10
-    str x9, [x0, advise.CS_UNSP_GP]
-    mov x0, 1
-    ret
-.ctr_vec:
-    sub x11, x2, 100
-    ldr x9, [x0, advise.CS_MVECS]
-    mov x10, 1
-    lsl x10, x10, x11
-    bic x9, x9, x10
-    str x9, [x0, advise.CS_MVECS]
-    ldr x9, [x0, advise.CS_VAL_VEC]
-    orr x9, x9, x10
-    str x9, [x0, advise.CS_VAL_VEC]
-    ldr x9, [x0, advise.CS_PRES_VEC]
-    orr x9, x9, x10
-    str x9, [x0, advise.CS_PRES_VEC]
-    ldr x9, [x0, advise.CS_UNSP_VEC]
-    bic x9, x9, x10
-    str x9, [x0, advise.CS_UNSP_VEC]
-    mov x0, 1
-    ret
-.ctr_nx:
-    add x5, x5, 1
-    b .ctr_lp
-.ctr_no:
-    mov x0, 0
-    ret
+    do portable
+        let cst @ abi.arg0, foff @ abi.arg1, rnum @ abi.arg2
+        let cnt @ abi.arg3, nslots @ abi.arg4, idx @ abi.arg5
+        let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
+        assert_distinct cnt, t0
+        assert_distinct cnt, t1
+        assert_distinct cst, cnt
+        nslots = mem64[cst + advise.CS_NSLOTS]
+        idx = 0
+        while idx <s nslots do
+            t0 = idx
+            t0 <<= 4
+            t0 += cst
+            t0 += advise.CS_SLOTS
+            t1 = mem64[t0]
+            if t1 == foff then
+                t1 = mem64[t0 + 8]
+                if t1 == rnum then
+                    if rnum >=s 100 then
+                        cnt = rnum
+                        cnt -= 100
+                        t0 = 1
+                        if_arch aarch64
+                            lsl @t0, @t0, @cnt
+                        elseif_arch x86
+                            shl @t0, cl
+                        end
+                        t1 = t0
+                        t1 = ~t1
+                        cnt = mem64[cst + advise.CS_MVECS]
+                        cnt &= t1
+                        mem64[cst + advise.CS_MVECS] = cnt
+                        cnt = mem64[cst + advise.CS_VAL_VEC]
+                        cnt |= t0
+                        mem64[cst + advise.CS_VAL_VEC] = cnt
+                        cnt = mem64[cst + advise.CS_PRES_VEC]
+                        cnt |= t0
+                        mem64[cst + advise.CS_PRES_VEC] = cnt
+                        cnt = mem64[cst + advise.CS_UNSP_VEC]
+                        cnt &= t1
+                        mem64[cst + advise.CS_UNSP_VEC] = cnt
+                    else
+                        cnt = rnum
+                        t0 = 1
+                        if_arch aarch64
+                            lsl @t0, @t0, @cnt
+                        elseif_arch x86
+                            shl @t0, cl
+                        end
+                        t1 = t0
+                        t1 = ~t1
+                        cnt = mem64[cst + advise.CS_MREGS]
+                        cnt &= t1
+                        mem64[cst + advise.CS_MREGS] = cnt
+                        cnt = mem64[cst + advise.CS_VAL_GP]
+                        cnt |= t0
+                        mem64[cst + advise.CS_VAL_GP] = cnt
+                        cnt = mem64[cst + advise.CS_PRES_GP]
+                        cnt |= t0
+                        mem64[cst + advise.CS_PRES_GP] = cnt
+                        cnt = mem64[cst + advise.CS_UNSP_GP]
+                        cnt &= t1
+                        mem64[cst + advise.CS_UNSP_GP] = cnt
+                    end
+                    r0 = 1
+                    ret
+                end
+            end
+            idx += 1
+        end
+        r0 = 0
+        ret
+    end
 
-// cstate_copy(x0=dst, x1=src) — copies CS_SIZE (560) bytes
+align 4
+// cstate_copy(arg0=dst, arg1=src) — copies advise.CS_SIZE (864 = 27 * 32) bytes
 cstate_copy:
-    mov x2, advise.CS_SIZE
-.csc_lp:
-    cbz x2, .csc_ret
-    ldp x3, x4, [x1], 16
-    stp x3, x4, [x0], 16
-    sub x2, x2, 16
-    b .csc_lp
-.csc_ret:
-    ret
+    do portable
+        let dst @ abi.arg0, src @ abi.arg1, rem @ abi.arg2, t0 @ abi.t0
+        rem = advise.CS_SIZE
+        while rem ~= 0 do
+            t0 = mem64[src]
+            mem64[dst] = t0
+            t0 = mem64[src + 8]
+            mem64[dst + 8] = t0
+            t0 = mem64[src + 16]
+            mem64[dst + 16] = t0
+            t0 = mem64[src + 24]
+            mem64[dst + 24] = t0
+            src += 32
+            dst += 32
+            rem -= 32
+        end
+        ret
+    end
 
-// cstate_define(x0=state, x1=gp_write_mask, x2=vec_write_mask)
+align 4
+// cstate_define(arg0=state, arg1=gp_write_mask, arg2=vec_write_mask)
 cstate_define:
-    ldr x3, [x0, advise.CS_VAL_GP]
-    orr x3, x3, x1
-    str x3, [x0, advise.CS_VAL_GP]
-    ldr x3, [x0, advise.CS_PRES_GP]
-    bic x3, x3, x1
-    str x3, [x0, advise.CS_PRES_GP]
-    ldr x3, [x0, advise.CS_UNSP_GP]
-    bic x3, x3, x1
-    str x3, [x0, advise.CS_UNSP_GP]
-    ldr x3, [x0, advise.CS_VAL_VEC]
-    orr x3, x3, x2
-    str x3, [x0, advise.CS_VAL_VEC]
-    ldr x3, [x0, advise.CS_PRES_VEC]
-    bic x3, x3, x2
-    str x3, [x0, advise.CS_PRES_VEC]
-    ldr x3, [x0, advise.CS_UNSP_VEC]
-    bic x3, x3, x2
-    str x3, [x0, advise.CS_UNSP_VEC]
-    ret
+    do portable
+        let cst @ abi.arg0, gpm @ abi.arg1, vecm @ abi.arg2
+        let inv @ abi.arg3, t0 @ abi.t0
+        t0 = mem64[cst + advise.CS_VAL_GP]
+        t0 |= gpm
+        mem64[cst + advise.CS_VAL_GP] = t0
+        inv = gpm
+        inv = ~inv
+        t0 = mem64[cst + advise.CS_PRES_GP]
+        t0 &= inv
+        mem64[cst + advise.CS_PRES_GP] = t0
+        t0 = mem64[cst + advise.CS_UNSP_GP]
+        t0 &= inv
+        mem64[cst + advise.CS_UNSP_GP] = t0
 
-// cstate_clobber(x0=state, x1=gp_mask, x2=vec_mask)
+        t0 = mem64[cst + advise.CS_VAL_VEC]
+        t0 |= vecm
+        mem64[cst + advise.CS_VAL_VEC] = t0
+        inv = vecm
+        inv = ~inv
+        t0 = mem64[cst + advise.CS_PRES_VEC]
+        t0 &= inv
+        mem64[cst + advise.CS_PRES_VEC] = t0
+        t0 = mem64[cst + advise.CS_UNSP_VEC]
+        t0 &= inv
+        mem64[cst + advise.CS_UNSP_VEC] = t0
+        ret
+    end
+
+align 4
+// cstate_clobber(arg0=state, arg1=gp_mask, arg2=vec_mask)
 cstate_clobber:
-    ldr x3, [x0, advise.CS_VAL_GP]
-    bic x3, x3, x1
-    str x3, [x0, advise.CS_VAL_GP]
-    ldr x3, [x0, advise.CS_PRES_GP]
-    bic x3, x3, x1
-    str x3, [x0, advise.CS_PRES_GP]
-    ldr x3, [x0, advise.CS_UNSP_GP]
-    orr x3, x3, x1
-    str x3, [x0, advise.CS_UNSP_GP]
-    ldr x3, [x0, advise.CS_VAL_VEC]
-    bic x3, x3, x2
-    str x3, [x0, advise.CS_VAL_VEC]
-    ldr x3, [x0, advise.CS_PRES_VEC]
-    bic x3, x3, x2
-    str x3, [x0, advise.CS_PRES_VEC]
-    ldr x3, [x0, advise.CS_UNSP_VEC]
-    orr x3, x3, x2
-    str x3, [x0, advise.CS_UNSP_VEC]
-    b cstate_clear_reg_sym
+    do portable
+        let cst @ abi.arg0, gpm @ abi.arg1, vecm @ abi.arg2
+        let inv @ abi.arg3, t0 @ abi.t0
+        inv = gpm
+        inv = ~inv
+        t0 = mem64[cst + advise.CS_VAL_GP]
+        t0 &= inv
+        mem64[cst + advise.CS_VAL_GP] = t0
+        t0 = mem64[cst + advise.CS_PRES_GP]
+        t0 &= inv
+        mem64[cst + advise.CS_PRES_GP] = t0
+        t0 = mem64[cst + advise.CS_UNSP_GP]
+        t0 |= gpm
+        mem64[cst + advise.CS_UNSP_GP] = t0
 
-// check_unsp_a64_reads(x0=state, x1=Insn*) -> x0=mask of unspecified registers meaningfully read
+        inv = vecm
+        inv = ~inv
+        t0 = mem64[cst + advise.CS_VAL_VEC]
+        t0 &= inv
+        mem64[cst + advise.CS_VAL_VEC] = t0
+        t0 = mem64[cst + advise.CS_PRES_VEC]
+        t0 &= inv
+        mem64[cst + advise.CS_PRES_VEC] = t0
+        t0 = mem64[cst + advise.CS_UNSP_VEC]
+        t0 |= vecm
+        mem64[cst + advise.CS_UNSP_VEC] = t0
+        tail_invoke cstate_clear_reg_sym
+    end
+
+align 4
+// check_unsp_a64_reads(arg0=state, arg1=Insn*) -> ret0=mask of unspecified registers meaningfully read
 check_unsp_a64_reads:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    ldr x21, [x20, a64_enc.AI_NOPS]
-    mov x22, 1                  // destination operand 0 is not read for ordinary forms
-    mov x0, 0
-.cur_lp:
-    cmp x22, x21
-    b.ge .cur_done
-    mov x1, a64_enc.AO_SIZE
-    madd x2, x22, x1, x20
-    add x2, x2, a64_enc.AI_OPS
-    ldr x3, [x2, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .cur_nx
-    ldr x3, [x2, a64_enc.AO_A]
-    cmp x3, a64_enc.RCLS_X
-    b.eq .cur_reg
-    cmp x3, a64_enc.RCLS_W
-    b.ne .cur_nx
-.cur_reg:
-    ldr x3, [x2, a64_enc.AO_B]
-    cmp x3, 31
-    b.ge .cur_nx
-    mov x4, 1
-    lsl x4, x4, x3
-    ldr x5, [x19, advise.CS_UNSP_GP]
-    tst x5, x4
-    b.eq .cur_nx
-    orr x0, x0, x4
-.cur_nx:
-    add x22, x22, 1
-    b .cur_lp
-.cur_done:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let cnt @ abi.arg3, t0 @ abi.t0, t1 @ abi.t1
+        let cst @ abi.s0, ins @ abi.s1, nops @ abi.s2, idx @ abi.s3, acc @ abi.s4
+        assert_distinct cnt, t0
+        frame save abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            cst = a0
+            ins = a1
+            nops = mem64[ins + a64_enc.AI_NOPS]
+            idx = 1             // destination operand 0 is not read for ordinary forms
+            acc = 0
+            while idx <s nops do
+                t0 = a64_enc.AO_SIZE
+                t1 = idx
+                t1 *= t0
+                t1 += ins
+                t1 += a64_enc.AI_OPS
+                t0 = mem64[t1 + a64_enc.AO_KIND]
+                if t0 == a64_enc.AOP_REG then
+                    t0 = mem64[t1 + a64_enc.AO_A]
+                    if t0 == a64_enc.RCLS_X then
+                        goto .cur_reg
+                    end
+                    if t0 == a64_enc.RCLS_W then
+                    .cur_reg:
+                        cnt = mem64[t1 + a64_enc.AO_B]
+                        if cnt <s 31 then
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @cnt
+                            elseif_arch x86
+                                shl @t0, cl
+                            end
+                            t1 = mem64[cst + advise.CS_UNSP_GP]
+                            t1 &= t0
+                            if t1 ~= 0 then
+                                acc |= t0
+                            end
+                        end
+                    end
+                end
+                idx += 1
+            end
+            r0 = acc
+        end
+        ret
+    end
 
-// check_unsp_x86_reads(x0=state, x1=Insn*) -> x0=unspecified GPRs read
+align 4
+// check_unsp_x86_reads(arg0=state, arg1=Insn*) -> ret0=unspecified GPRs read
+// Deferred contract in src/ (calls uncontracted advise.x86_reg_bit)
 check_unsp_x86_reads:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    ldr x21, [x20, x86_enc.XI_NOPS]
-    // xor r32/r64, same_r32/r64 is a zero-idiom (does not read prior register value)
-    cmp x21, 2
-    b.ne .cux_start
-    ldr x0, [x20, x86_enc.XI_MNEM]
-    adr x1, advise.d_xm_xor
-    bl sys.streq
-    cbz x0, .cux_start
-    add x2, x20, x86_enc.XI_OPS
-    add x3, x2, x86_enc.XO_SIZE
-    ldr x4, [x2, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .cux_start
-    ldr x4, [x3, x86_enc.XO_KIND]
-    cmp x4, x86_enc.XOP_REG
-    b.ne .cux_start
-    ldr x4, [x2, x86_enc.XO_RCLS]
-    ldr x5, [x3, x86_enc.XO_RCLS]
-    cmp x4, x5
-    b.ne .cux_start
-    ldr x5, [x2, x86_enc.XO_RNUM]
-    ldr x6, [x3, x86_enc.XO_RNUM]
-    cmp x5, x6
-    b.ne .cux_start
-    cmp x4, x86_enc.XR_GP32
-    b.eq .cux_zero_ret
-    cmp x4, x86_enc.XR_GP64
-    b.ne .cux_start
-.cux_zero_ret:
-    mov x0, 0
-    b .cux_done
-.cux_start:
-    mov x22, 1
-    mov x0, 0
-.cux_lp:
-    cmp x22, x21
-    b.ge .cux_done
-    mov x1, x86_enc.XO_SIZE
-    madd x2, x22, x1, x20
-    add x2, x2, x86_enc.XI_OPS
-    ldr x3, [x2, x86_enc.XO_KIND]
-    cmp x3, x86_enc.XOP_REG
-    b.ne .cux_mem
-    ldr x3, [x2, x86_enc.XO_RCLS]
-    ldr x4, [x2, x86_enc.XO_RNUM]
-    mov x5, x0
-    mov x0, x3
-    mov x1, x4
-    bl advise.x86_reg_bit
-    mov x4, x0
-    mov x0, x5
-    ldr x5, [x19, advise.CS_UNSP_GP]
-    tst x5, x4
-    b.eq .cux_nx
-    orr x0, x0, x4
-    b .cux_nx
-.cux_mem:
-    cmp x3, x86_enc.XOP_MEM
-    b.ne .cux_nx
-    ldr x3, [x2, x86_enc.XO_BASE_CLS]
-    ldr x4, [x2, x86_enc.XO_BASE_NUM]
-    mov x5, x0
-    mov x0, x3
-    mov x1, x4
-    bl advise.x86_reg_bit
-    mov x4, x0
-    mov x0, x5
-    ldr x5, [x19, advise.CS_UNSP_GP]
-    tst x5, x4
-    b.eq .cux_idx
-    orr x0, x0, x4
-.cux_idx:
-    ldr x3, [x2, x86_enc.XO_IDX_CLS]
-    ldr x4, [x2, x86_enc.XO_IDX_NUM]
-    cbz x3, .cux_nx
-    mov x5, x0
-    mov x0, x3
-    mov x1, x4
-    bl advise.x86_reg_bit
-    mov x4, x0
-    mov x0, x5
-    ldr x5, [x19, advise.CS_UNSP_GP]
-    tst x5, x4
-    b.eq .cux_nx
-    orr x0, x0, x4
-.cux_nx:
-    add x22, x22, 1
-    b .cux_lp
-.cux_done:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let cst @ abi.s0, ins @ abi.s1, nops @ abi.s2, idx @ abi.s3, acc @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(op_ptr: u64), align 16
+            cst = a0
+            ins = a1
+            nops = mem64[ins + x86_enc.XI_NOPS]
+            // xor r32/r64, same_r32/r64 is a zero-idiom (does not read prior register value)
+            if nops == 2 then
+                a0 = mem64[ins + x86_enc.XI_MNEM]
+                addr.near @a1, advise.d_xm_xor
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = ins
+                    t0 += x86_enc.XI_OPS
+                    t1 = t0
+                    t1 += x86_enc.XO_SIZE
+                    a0 = mem64[t0 + x86_enc.XO_KIND]
+                    a1 = mem64[t1 + x86_enc.XO_KIND]
+                    if a0 == x86_enc.XOP_REG then
+                        if a1 == x86_enc.XOP_REG then
+                            a0 = mem64[t0 + x86_enc.XO_RCLS]
+                            a1 = mem64[t1 + x86_enc.XO_RCLS]
+                            if a0 == a1 then
+                                t0 = mem64[t0 + x86_enc.XO_RNUM]
+                                t1 = mem64[t1 + x86_enc.XO_RNUM]
+                                if t0 == t1 then
+                                    if a0 == x86_enc.XR_GP32 then
+                                        r0 = 0
+                                        goto .cux_done
+                                    end
+                                    if a0 == x86_enc.XR_GP64 then
+                                        r0 = 0
+                                        goto .cux_done
+                                    end
+                                end
+                            end
+                        end
+                    end
+                end
+            end
+            idx = 1
+            acc = 0
+            while idx <s nops do
+                t0 = x86_enc.XO_SIZE
+                t1 = idx
+                t1 *= t0
+                t1 += ins
+                t1 += x86_enc.XI_OPS
+                t0 = mem64[t1 + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    a0 = mem64[t1 + x86_enc.XO_RCLS]
+                    a1 = mem64[t1 + x86_enc.XO_RNUM]
+                    invoke advise.x86_reg_bit
+                    t0 = mem64[cst + advise.CS_UNSP_GP]
+                    t0 &= r0
+                    if t0 ~= 0 then
+                        acc |= r0
+                    end
+                elseif t0 == x86_enc.XOP_MEM then
+                    mem64[stack + frame.op_ptr] = t1
+                    a0 = mem64[t1 + x86_enc.XO_BASE_CLS]
+                    a1 = mem64[t1 + x86_enc.XO_BASE_NUM]
+                    invoke advise.x86_reg_bit
+                    t0 = mem64[cst + advise.CS_UNSP_GP]
+                    t0 &= r0
+                    if t0 ~= 0 then
+                        acc |= r0
+                    end
+                    t1 = mem64[stack + frame.op_ptr]
+                    a0 = mem64[t1 + x86_enc.XO_IDX_CLS]
+                    if a0 ~= 0 then
+                        a1 = mem64[t1 + x86_enc.XO_IDX_NUM]
+                        invoke advise.x86_reg_bit
+                        t0 = mem64[cst + advise.CS_UNSP_GP]
+                        t0 &= r0
+                        if t0 ~= 0 then
+                            acc |= r0
+                        end
+                    end
+                end
+                idx += 1
+            end
+            r0 = acc
+        .cux_done:
+        end
+        ret
+    end
 
-// apply_callee_state(x0=state, x1=contract) -> x0=missing input GP, x1=missing input vectors
+align 4
+// apply_callee_state(arg0=state, arg1=contract) -> ret0=missing input GP, ret1=missing input vectors
 apply_callee_state:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    ldr x2, [x20, kyogre.CT_IN_MASK]
-    ldr x3, [x19, advise.CS_VAL_GP]
-    bic x21, x2, x3
-    ldr x2, [x20, kyogre.CT_IN_VEC]
-    ldr x3, [x19, advise.CS_VAL_VEC]
-    bic x4, x2, x3
-    str x4, [sp, -16]!
-    ldr x1, [x20, kyogre.CT_CLOB_MASK]
-    ldr x2, [x20, kyogre.CT_OUT_MASK]
-    bic x1, x1, x2
-    ldr x2, [x20, kyogre.CT_CLOB_VEC]
-    ldr x3, [x20, kyogre.CT_OUT_VEC]
-    bic x2, x2, x3
-    mov x0, x19
-    bl cstate_clobber
-    ldr x1, [x20, kyogre.CT_OUT_MASK]
-    ldr x2, [x20, kyogre.CT_OUT_VEC]
-    mov x0, x19
-    bl cstate_define
-    ldr x1, [x20, kyogre.CT_OUT_MASK]
-    mov x0, x19
-    bl cstate_clear_reg_sym
-    ldr x1, [sp], 16
-    mov x0, x21
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-align 4
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let cst @ abi.s0, ct @ abi.s1, miss_gp @ abi.s2, miss_vec @ abi.s3
+        assert_distinct r0, r1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            cst = a0
+            ct = a1
+            t0 = mem64[ct + kyogre.CT_IN_MASK]
+            t1 = mem64[cst + advise.CS_VAL_GP]
+            t1 = ~t1
+            miss_gp = t0
+            miss_gp &= t1
 
-// cstate_merge(x0=dst, x1=src) -> x0=changed(1/0), x1=stack_conflict(1/0)
+            t0 = mem64[ct + kyogre.CT_IN_VEC]
+            t1 = mem64[cst + advise.CS_VAL_VEC]
+            t1 = ~t1
+            miss_vec = t0
+            miss_vec &= t1
+
+            a1 = mem64[ct + kyogre.CT_CLOB_MASK]
+            t0 = mem64[ct + kyogre.CT_OUT_MASK]
+            t0 = ~t0
+            a1 &= t0
+            a2 = mem64[ct + kyogre.CT_CLOB_VEC]
+            t0 = mem64[ct + kyogre.CT_OUT_VEC]
+            t0 = ~t0
+            a2 &= t0
+            a0 = cst
+            invoke cstate_clobber
+
+            a0 = cst
+            a1 = mem64[ct + kyogre.CT_OUT_MASK]
+            a2 = mem64[ct + kyogre.CT_OUT_VEC]
+            invoke cstate_define
+
+            a0 = cst
+            a1 = mem64[ct + kyogre.CT_OUT_MASK]
+            invoke cstate_clear_reg_sym
+
+            r0 = miss_gp
+            r1 = miss_vec
+        end
+        ret
+    end
+
+align 4
+// cstate_merge(arg0=dst, arg1=src) -> ret0=changed(1/0), ret1=stack_conflict(1/0)
 cstate_merge:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0                 // dst
-    mov x20, x1                 // src
-    ldr x2, [x19, advise.CS_VISITED]
-    cbnz x2, .csm_have
-    bl cstate_copy
-    mov x2, 1
-    str x2, [x19, advise.CS_VISITED]
-    mov x0, 1
-    mov x1, 0
-    b .csm_ret
-.csm_have:
-    ldr x2, [x19, advise.CS_SDEPTH]
-    ldr x3, [x20, advise.CS_SDEPTH]
-    cmp x2, x3
-    b.eq .csm_union
-    mov x0, 0
-    mov x1, 1
-    b .csm_ret
-.csm_union:
-    mov x21, 0                  // changed
-    ldr x2, [x19, advise.CS_MREGS]
-    ldr x3, [x20, advise.CS_MREGS]
-    orr x4, x2, x3
-    cmp x4, x2
-    b.eq .csm_u2
-    str x4, [x19, advise.CS_MREGS]
-    mov x21, 1
-.csm_u2:
-    ldr x2, [x19, advise.CS_MVECS]
-    ldr x3, [x20, advise.CS_MVECS]
-    orr x4, x2, x3
-    cmp x4, x2
-    b.eq .csm_u3
-    str x4, [x19, advise.CS_MVECS]
-    mov x21, 1
-.csm_u3:
-    ldr x2, [x19, advise.CS_MFLAGS]
-    ldr x3, [x20, advise.CS_MFLAGS]
-    orr x4, x2, x3
-    cmp x4, x2
-    b.eq .csm_isect
-    str x4, [x19, advise.CS_MFLAGS]
-    mov x21, 1
-.csm_isect:
-    // Merge value provenance: defined/preserved must hold on every path;
-    // unspecified propagates if any path clobbers the value.
-    mov x10, 0
-.csm_val_lp:
-    cmp x10, 4
-    b.ge .csm_unsp
-    mov x11, advise.CS_VAL_GP
-    add x11, x11, x10, lsl 3
-    cmp x10, 2
-    b.lt .csm_val_off
-    mov x11, advise.CS_VAL_VEC
-    sub x12, x10, 2
-    add x11, x11, x12, lsl 3
-.csm_val_off:
-    ldr x2, [x19, x11]
-    ldr x3, [x20, x11]
-    and x4, x2, x3
-    cmp x4, x2
-    b.eq .csm_val_nx
-    str x4, [x19, x11]
-    mov x21, 1
-.csm_val_nx:
-    add x10, x10, 1
-    b .csm_val_lp
-.csm_unsp:
-    ldr x2, [x19, advise.CS_UNSP_GP]
-    ldr x3, [x20, advise.CS_UNSP_GP]
-    orr x4, x2, x3
-    cmp x4, x2
-    b.eq .csm_uv
-    str x4, [x19, advise.CS_UNSP_GP]
-    mov x21, 1
-.csm_uv:
-    ldr x2, [x19, advise.CS_UNSP_VEC]
-    ldr x3, [x20, advise.CS_UNSP_VEC]
-    orr x4, x2, x3
-    cmp x4, x2
-    b.eq .csm_slots
-    str x4, [x19, advise.CS_UNSP_VEC]
-    mov x21, 1
-.csm_slots:
-    // Intersect dst->slots with src->slots
-    ldr x22, [x19, advise.CS_NSLOTS]   // old_ns
-    ldr x5, [x20, advise.CS_NSLOTS]    // src_ns
-    add x6, x19, advise.CS_SLOTS
-    add x7, x20, advise.CS_SLOTS
-    mov x8, 0                   // out = 0
-    mov x9, 0                   // i = 0
-.csm_ilp:
-    cmp x9, x22
-    b.ge .csm_idn
-    add x10, x6, x9, lsl 4
-    ldp x11, x12, [x10]
-    mov x13, 0                  // j = 0
-.csm_jlp:
-    cmp x13, x5
-    b.ge .csm_inx
-    add x14, x7, x13, lsl 4
-    ldp x15, x4, [x14]
-    cmp x11, x15
-    b.ne .csm_jnx
-    cmp x12, x4
-    b.ne .csm_jnx
-    // keep
-    add x14, x6, x8, lsl 4
-    stp x11, x12, [x14]
-    add x8, x8, 1
-    b .csm_inx
-.csm_jnx:
-    add x13, x13, 1
-    b .csm_jlp
-.csm_inx:
-    add x9, x9, 1
-    b .csm_ilp
-.csm_idn:
-    str x8, [x19, advise.CS_NSLOTS]
-    cmp x8, x22
-    b.eq .csm_rsym
-    mov x21, 1
-.csm_rsym:
-    // Intersect CS_REG_SYM[0..31]: if dst[i] != 0 && dst[i] != src[i], clear to 0
-    add x6, x19, advise.CS_REG_SYM
-    add x7, x20, advise.CS_REG_SYM
-    mov x9, 0
-.csm_rlp:
-    cmp x9, 32
-    b.ge .csm_done
-    ldr x11, [x6, x9, lsl 3]
-    cbz x11, .csm_rnx
-    ldr x12, [x7, x9, lsl 3]
-    cmp x11, x12
-    b.eq .csm_rnx
-    str xzr, [x6, x9, lsl 3]
-    mov x21, 1
-.csm_rnx:
-    add x9, x9, 1
-    b .csm_rlp
-.csm_done:
-    mov x0, x21
-    mov x1, 0
-.csm_ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let a4 @ abi.arg4, a5 @ abi.arg5
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let dst @ abi.s0, src @ abi.s1, changed @ abi.s2
+        let old_ns @ abi.s3, out_ns @ abi.s4
+        assert_distinct r0, r1
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(src_ns: u64, d_slots: u64, s_slots: u64), align 16
+            dst = a0
+            src = a1
+            t0 = mem64[dst + advise.CS_VISITED]
+            if t0 == 0 then
+                invoke cstate_copy
+                t0 = 1
+                mem64[dst + advise.CS_VISITED] = t0
+                r0 = 1
+                r1 = 0
+                goto .csm_done
+            end
+            t0 = mem64[dst + advise.CS_SDEPTH]
+            t1 = mem64[src + advise.CS_SDEPTH]
+            if t0 ~= t1 then
+                r0 = 0
+                r1 = 1
+                goto .csm_done
+            end
+            changed = 0
+            // Union MREGS, MVECS, MFLAGS
+            t0 = mem64[dst + advise.CS_MREGS]
+            t1 = mem64[src + advise.CS_MREGS]
+            a2 = t0
+            a2 |= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_MREGS] = a2
+                changed = 1
+            end
+            t0 = mem64[dst + advise.CS_MVECS]
+            t1 = mem64[src + advise.CS_MVECS]
+            a2 = t0
+            a2 |= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_MVECS] = a2
+                changed = 1
+            end
+            t0 = mem64[dst + advise.CS_MFLAGS]
+            t1 = mem64[src + advise.CS_MFLAGS]
+            a2 = t0
+            a2 |= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_MFLAGS] = a2
+                changed = 1
+            end
+            // Intersect VAL_GP, PRES_GP, VAL_VEC, PRES_VEC
+            t0 = mem64[dst + advise.CS_VAL_GP]
+            t1 = mem64[src + advise.CS_VAL_GP]
+            a2 = t0
+            a2 &= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_VAL_GP] = a2
+                changed = 1
+            end
+            t0 = mem64[dst + advise.CS_PRES_GP]
+            t1 = mem64[src + advise.CS_PRES_GP]
+            a2 = t0
+            a2 &= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_PRES_GP] = a2
+                changed = 1
+            end
+            t0 = mem64[dst + advise.CS_VAL_VEC]
+            t1 = mem64[src + advise.CS_VAL_VEC]
+            a2 = t0
+            a2 &= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_VAL_VEC] = a2
+                changed = 1
+            end
+            t0 = mem64[dst + advise.CS_PRES_VEC]
+            t1 = mem64[src + advise.CS_PRES_VEC]
+            a2 = t0
+            a2 &= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_PRES_VEC] = a2
+                changed = 1
+            end
+            // Union UNSP_GP, UNSP_VEC
+            t0 = mem64[dst + advise.CS_UNSP_GP]
+            t1 = mem64[src + advise.CS_UNSP_GP]
+            a2 = t0
+            a2 |= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_UNSP_GP] = a2
+                changed = 1
+            end
+            t0 = mem64[dst + advise.CS_UNSP_VEC]
+            t1 = mem64[src + advise.CS_UNSP_VEC]
+            a2 = t0
+            a2 |= t1
+            if a2 ~= t0 then
+                mem64[dst + advise.CS_UNSP_VEC] = a2
+                changed = 1
+            end
+            // Intersect dst->slots with src->slots
+            old_ns = mem64[dst + advise.CS_NSLOTS]
+            t0 = mem64[src + advise.CS_NSLOTS]
+            mem64[stack + frame.src_ns] = t0
+            t0 = dst
+            t0 += advise.CS_SLOTS
+            mem64[stack + frame.d_slots] = t0
+            t0 = src
+            t0 += advise.CS_SLOTS
+            mem64[stack + frame.s_slots] = t0
+            out_ns = 0
+            a0 = 0              // i
+            while a0 <s old_ns do
+                t0 = a0
+                t0 <<= 4
+                t1 = mem64[stack + frame.d_slots]
+                t0 += t1
+                a2 = mem64[t0]          // off_i
+                a3 = mem64[t0 + 8]      // reg_i
+                a1 = 0                  // j
+                a4 = mem64[stack + frame.src_ns]
+                while a1 <s a4 do
+                    t0 = a1
+                    t0 <<= 4
+                    t1 = mem64[stack + frame.s_slots]
+                    t0 += t1
+                    a5 = mem64[t0]
+                    if a5 == a2 then
+                        a5 = mem64[t0 + 8]
+                        if a5 == a3 then
+                            t0 = out_ns
+                            t0 <<= 4
+                            t1 = mem64[stack + frame.d_slots]
+                            t0 += t1
+                            mem64[t0] = a2
+                            mem64[t0 + 8] = a3
+                            out_ns += 1
+                            goto .csm_inx
+                        end
+                    end
+                    a1 += 1
+                end
+            .csm_inx:
+                a0 += 1
+            end
+            mem64[dst + advise.CS_NSLOTS] = out_ns
+            if out_ns ~= old_ns then
+                changed = 1
+            end
+            // Intersect CS_REG_SYM[0..31]
+            a2 = dst
+            a2 += advise.CS_REG_SYM
+            a3 = src
+            a3 += advise.CS_REG_SYM
+            a0 = 0
+            while a0 <s 32 do
+                t0 = mem64[a2 + a0 * 8]
+                if t0 ~= 0 then
+                    t1 = mem64[a3 + a0 * 8]
+                    if t0 ~= t1 then
+                        t0 = 0
+                        mem64[a2 + a0 * 8] = t0
+                        changed = 1
+                    end
+                end
+                a0 += 1
+            end
+            r0 = changed
+            r1 = 0
+        .csm_done:
+        end
+        ret
+    end
 
 align 4
-// print_contract_line(x0=ctx, x1=status_str, x2=mod_name, x3=sym_name, x4=file, x5=line, x6=detail)
+// print_contract_line(arg0=PrintContractLineArgs*)
 print_contract_line:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    adr x9, s_st_prov
-    cmp x1, x9
-    b.ne .pcl_chk_viol
-    ldr x10, [x0, advise.AC_CT_PROVEN]
-    add x10, x10, 1
-    str x10, [x0, advise.AC_CT_PROVEN]
-    b .pcl_cnt_done
-.pcl_chk_viol:
-    adr x9, s_st_viol
-    cmp x1, x9
-    b.ne .pcl_chk_unpr
-    ldr x10, [x0, advise.AC_CT_VIOL]
-    add x10, x10, 1
-    str x10, [x0, advise.AC_CT_VIOL]
-    b .pcl_cnt_done
-.pcl_chk_unpr:
-    adr x9, s_st_unpr
-    cmp x1, x9
-    b.ne .pcl_cnt_done
-    ldr x10, [x0, advise.AC_CT_UNPROV]
-    add x10, x10, 1
-    str x10, [x0, advise.AC_CT_UNPROV]
-.pcl_cnt_done:
-    ldr x9, [x28, kyogre.ST_ADV_FLAGS]
-    tst x9, kyogre.ADVF_CONTRACTS
-    b.eq .pcl_ret
-    mov x19, x1
-    mov x20, x2
-    mov x21, x3
-    mov x22, x4
-    mov x23, x5
-    mov x24, x6
-    ldr x9, [x0, advise.AC_CT_HDR]
-    cbnz x9, .pcl_body
-    mov x9, 1
-    str x9, [x0, advise.AC_CT_HDR]
-    adr x0, d_s_ct_hdr
-    bl sys.out_cstr
-.pcl_body:
-    mov x0, x19
-    bl sys.out_cstr
-    mov x0, x20
-    bl sys.out_cstr
-    mov w0, '.'
-    bl sys.out_push_byte
-    mov x0, x21
-    bl sys.out_cstr
-    adr x0, d_s_lp
-    bl sys.out_cstr
-    mov x0, x22
-    bl sys.out_cstr
-    mov w0, ':'
-    bl sys.out_push_byte
-    mov x0, x23
-    bl sys.out_dec
-    adr x0, d_s_rp_em
-    bl sys.out_cstr
-    mov x0, x24
-    bl sys.out_cstr
-    mov w0, 10
-    bl sys.out_push_byte
-.pcl_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
-d_s_ct_hdr:  byte "# Kyogre Contract Verification\n", 0
-s_st_prov: byte "[PROVEN  ] ", 0
-s_st_viol: byte "[VIOLATED] ", 0
-s_st_unpr: byte "[UNPROVEN] ", 0
-d_s_lp:      byte " (", 0
-d_s_rp_em:   byte ") ", 0xe2, 0x80, 0x94, " ", 0
+    do portable
+        let a0 @ abi.arg0, t0 @ abi.t0, t1 @ abi.t1
+        let args @ abi.s0, ctx @ abi.s1, status @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            args = a0
+            ctx = mem64[args + PCLA_CTX]
+            status = mem64[args + PCLA_STATUS]
+            addr.near @t0, s_st_prov
+            if status == t0 then
+                t1 = mem64[ctx + advise.AC_CT_PROVEN]
+                t1 += 1
+                mem64[ctx + advise.AC_CT_PROVEN] = t1
+            else
+                addr.near @t0, s_st_viol
+                if status == t0 then
+                    t1 = mem64[ctx + advise.AC_CT_VIOL]
+                    t1 += 1
+                    mem64[ctx + advise.AC_CT_VIOL] = t1
+                else
+                    addr.near @t0, s_st_unpr
+                    if status == t0 then
+                        t1 = mem64[ctx + advise.AC_CT_UNPROV]
+                        t1 += 1
+                        mem64[ctx + advise.AC_CT_UNPROV] = t1
+                    end
+                end
+            end
+            t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+            t0 &= kyogre.ADVF_CONTRACTS
+            if t0 == 0 then
+                goto .pcl_done
+            end
+            t0 = mem64[ctx + advise.AC_CT_HDR]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ctx + advise.AC_CT_HDR] = t0
+                addr.near @a0, d_s_ct_hdr
+                invoke sys.out_cstr
+            end
+            a0 = status
+            invoke sys.out_cstr
+            a0 = mem64[args + PCLA_MOD]
+            invoke sys.out_cstr
+            a0 = '.'
+            invoke sys.out_push_byte
+            a0 = mem64[args + PCLA_SYM]
+            invoke sys.out_cstr
+            addr.near @a0, d_s_lp
+            invoke sys.out_cstr
+            a0 = mem64[args + PCLA_FILE]
+            invoke sys.out_cstr
+            a0 = ':'
+            invoke sys.out_push_byte
+            a0 = mem64[args + PCLA_LINE]
+            invoke sys.out_dec
+            addr.near @a0, d_s_rp_em
+            invoke sys.out_cstr
+            a0 = mem64[args + PCLA_DETAIL]
+            invoke sys.out_cstr
+            a0 = 10
+            invoke sys.out_push_byte
+        .pcl_done:
+        end
+        ret
+    end
+
+d_s_ct_hdr: byte "# Kyogre Contract Verification\n", 0
+s_st_prov:  byte "[PROVEN  ] ", 0
+s_st_viol:  byte "[VIOLATED] ", 0
+s_st_unpr:  byte "[UNPROVEN] ", 0
+d_s_lp:     byte " (", 0
+d_s_rp_em:  byte ") ", 0xe2, 0x80, 0x94, " ", 0
 
 align 4
-// verify_cb_store(x0=CbFieldRec*, x1=reg_sym_val) -> x0=0(ok) / 1(violated) / 2(unproven)
+// verify_cb_store(arg0=CbFieldRec*, arg1=reg_sym_val) -> ret0=0(ok) / 1(violated) / 2(unproven)
 verify_cb_store:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0                 // cbf
-    mov x20, x1                 // sym_val: 0=unknown, 1=null, >=2=(sym_idx+2)
-    cmp x20, 1
-    b.eq .vcs_ok                // literal NULL allowed
-    cbz x20, .vcs_unp           // untyped / unknown
-    mov x0, x19
-    bl resolve_cb_field_contract
-    cbz x0, .vcs_unp
-    mov x21, x0                 // cb_ct
-    sub x0, x20, 2
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cbnz x1, .vcs_unp           // not a label
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .vcs_unp            // uncontracted target
-    mov x1, x21
-    bl contract_satisfies_callback
-    cbz x0, .vcs_viol
-.vcs_ok:
-    mov x0, 0
-    b .vcs_ret
-.vcs_viol:
-    mov x0, 1
-    b .vcs_ret
-.vcs_unp:
-    mov x0, 2
-.vcs_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let t0 @ abi.t0
+        let cbf @ abi.s0, sval @ abi.s1, cb_ct @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            cbf = a0
+            sval = a1
+            if sval == 1 then
+                r0 = 0
+                goto .vcs_done
+            end
+            if sval == 0 then
+                r0 = 2
+                goto .vcs_done
+            end
+            a0 = cbf
+            invoke resolve_cb_field_contract
+            if r0 == 0 then
+                r0 = 2
+                goto .vcs_done
+            end
+            cb_ct = r0
+            a0 = sval
+            a0 -= 2
+            invoke core.sym_ptr
+            t0 = mem64[r0 + kyogre.SM_KIND]
+            if t0 ~= 0 then
+                r0 = 2
+                goto .vcs_done
+            end
+            a1 = mem64[r0 + kyogre.SM_NAME]
+            a0 = mem64[r0 + kyogre.SM_MOD]
+            invoke find_contract_for_sym
+            if r0 == 0 then
+                r0 = 2
+                goto .vcs_done
+            end
+            a0 := r0
+            a1 = cb_ct
+            invoke contract_satisfies_callback
+            if r0 == 0 then
+                r0 = 1
+            else
+                r0 = 0
+            end
+        .vcs_done:
+        end
+        ret
+    end
 
-// verify_data_item_against_cb(x0=stmt, x1=expr, x2=cb_ct) -> x0=0(ok)/1(viol)/2(unproven)
+align 4
+// verify_data_item_against_cb(arg0=stmt, arg1=expr, arg2=cb_ct) -> ret0=0(ok)/1(viol)/2(unproven)
+// Deferred contract in src/ (calls uncontracted advise.resolve_expr_to_label_sym, advise.eval_pure_i64)
 verify_data_item_against_cb:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x19, x0                 // stmt
-    mov x20, x1                 // expr
-    mov x21, x2                 // cb_ct
-    cbz x21, .vdi_unp
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .vdi_try_zero
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cbnz x1, .vdi_unp
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .vdi_unp
-    mov x1, x21
-    bl contract_satisfies_callback
-    cbz x0, .vdi_viol
-    mov x0, 0
-    b .vdi_ret
-.vdi_try_zero:
-    mov x0, x19
-    mov x1, x20
-    bl advise.eval_pure_i64
-    cbz x1, .vdi_unp
-    cbnz x0, .vdi_unp
-    mov x0, 0
-    b .vdi_ret
-.vdi_viol:
-    mov x0, 1
-    b .vdi_ret
-.vdi_unp:
-    mov x0, 2
-.vdi_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0
+        let stmt @ abi.s0, expr @ abi.s1, cb_ct @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            stmt = a0
+            expr = a1
+            cb_ct = a2
+            if cb_ct == 0 then
+                r0 = 2
+                goto .vdi_done
+            end
+            invoke advise.resolve_expr_to_label_sym
+            if r0 >=s 0 then
+                a0 := r0
+                invoke core.sym_ptr
+                t0 = mem64[r0 + kyogre.SM_KIND]
+                if t0 ~= 0 then
+                    r0 = 2
+                    goto .vdi_done
+                end
+                a1 = mem64[r0 + kyogre.SM_NAME]
+                a0 = mem64[r0 + kyogre.SM_MOD]
+                invoke find_contract_for_sym
+                if r0 == 0 then
+                    r0 = 2
+                    goto .vdi_done
+                end
+                a0 := r0
+                a1 = cb_ct
+                invoke contract_satisfies_callback
+                if r0 == 0 then
+                    r0 = 1
+                else
+                    r0 = 0
+                end
+                goto .vdi_done
+            end
+            a0 = stmt
+            a1 = expr
+            invoke advise.eval_pure_i64
+            if r1 == 0 then
+                r0 = 2
+            elseif r0 ~= 0 then
+                r0 = 2
+            else
+                r0 = 0
+            end
+        .vdi_done:
+        end
+        ret
+    end
 
-// find_cb_field_at_off(x0=mod_idx, x1=sname, x2=off) -> x0=CbFieldRec* or 0
+align 4
+// find_cb_field_at_off(arg0=mod_idx, arg1=sname, arg2=off) -> ret0=CbFieldRec* or 0
 find_cb_field_at_off:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0
-    mov x20, x1
-    mov x21, x2
-    ldr x22, [x28, kyogre.ST_CB_FIELDS]
-    ldr x23, [x28, kyogre.ST_CB_FIELD_LEN]
-    cbz x22, .fco_no
-    mov x24, 0
-.fco_lp:
-    cmp x24, x23
-    b.ge .fco_no
-    mov x3, kyogre.CBF_SIZE
-    madd x9, x24, x3, x22
-    ldr x4, [x9, kyogre.CBF_MOD]
-    cmp x4, x19
-    b.ne .fco_nx
-    ldr x4, [x9, kyogre.CBF_OFF]
-    cmp x4, x21
-    b.ne .fco_nx
-    ldr x0, [x9, kyogre.CBF_SNAME]
-    mov x1, x20
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbnz x0, .fco_yes
-.fco_nx:
-    add x24, x24, 1
-    b .fco_lp
-.fco_yes:
-    mov x0, x9
-    b .fco_ret
-.fco_no:
-    mov x0, 0
-.fco_ret:
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let mod_idx @ abi.s0, sname @ abi.s1, off @ abi.s2
+        let arr @ abi.s3, idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(len: u64, rec: u64), align 16
+            mod_idx = a0
+            sname = a1
+            off = a2
+            arr = mem64[state + kyogre.ST_CB_FIELDS]
+            t0 = mem64[state + kyogre.ST_CB_FIELD_LEN]
+            mem64[stack + frame.len] = t0
+            r0 = 0
+            if arr ~= 0 then
+                idx = 0
+                .wlp_4:
+                    t0 = mem64[stack + frame.len]
+                    if idx >=s t0 then
+                        r0 = 0
+                        goto .fco_done
+                    end
+                    t0 = kyogre.CBF_SIZE
+                    t1 = idx
+                    t1 *= t0
+                    t1 += arr
+                    t0 = mem64[t1 + kyogre.CBF_MOD]
+                    if t0 == mod_idx then
+                        t0 = mem64[t1 + kyogre.CBF_OFF]
+                        if t0 == off then
+                            mem64[stack + frame.rec] = t1
+                            a0 = mem64[t1 + kyogre.CBF_SNAME]
+                            a1 = sname
+                            invoke sys.streq
+                            if r0 ~= 0 then
+                                r0 = mem64[stack + frame.rec]
+                                goto .fco_done
+                            end
+                        end
+                    end
+                    idx += 1
+                    goto .wlp_4
+            end
+        .fco_done:
+        end
+        ret
+    end
 
-// check_callback_vtables(x0=AdviseCtx*)
+align 4
+// cc_push_finding(arg0=PushFindingArgs*)
+// Temporary single adapter for advise.push_finding (9-arg legacy interface in src/advise.asm).
+// Deferred contract in src/ (calls uncontracted advise.push_finding).
+cc_push_finding:
+    do portable
+        let pfa @ abi.arg0, s_pfa @ abi.s0, t0 @ abi.t0
+        frame save abi.lr, abi.s0, outargs 32, align 16
+            s_pfa = pfa
+            if_arch aarch64
+                ldr x9, [@s_pfa, PFA_CS]
+                str x9, [sp]
+                ldr x0, [@s_pfa, PFA_CTX]
+                ldr x1, [@s_pfa, PFA_RULE]
+                ldr x2, [@s_pfa, PFA_FILE]
+                ldr x3, [@s_pfa, PFA_LINE]
+                ldr x4, [@s_pfa, PFA_MSG]
+                ldr x5, [@s_pfa, PFA_ACT]
+                ldr x6, [@s_pfa, PFA_CAN]
+                ldr x7, [@s_pfa, PFA_EVS]
+                bl advise.push_finding
+            elseif_arch x86
+                mov r10, qword [@s_pfa + PFA_CAN]
+                mov qword [rsp], r10
+                mov r10, qword [@s_pfa + PFA_EVS]
+                mov qword [rsp + 8], r10
+                mov r10, qword [@s_pfa + PFA_CS]
+                mov qword [rsp + 16], r10
+                mov rdi, qword [@s_pfa + PFA_CTX]
+                mov rsi, qword [@s_pfa + PFA_RULE]
+                mov rdx, qword [@s_pfa + PFA_FILE]
+                mov rcx, qword [@s_pfa + PFA_LINE]
+                mov r8,  qword [@s_pfa + PFA_MSG]
+                mov r9,  qword [@s_pfa + PFA_ACT]
+                call advise.push_finding
+            end
+        end
+        ret
+    end
+
+align 4
+// check_callback_vtables(arg0=AdviseCtx*)
 // Verifies static vtable labels (`// advise:vtable [mod.]StructName`) and
 // callback-annotated data statements (`// advise:callback [mod.]cb_contract`).
+// Deferred contract in src/ (calls uncontracted advise.*).
 check_callback_vtables:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    sub sp, sp, 320             // [sp+0..127]=buf1, [sp+128..255]=buf2, [sp+256..319]=locals
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ctx @ abi.s0, sidx @ abi.s1, st @ abi.s2, status @ abi.s3, cur @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], pcla: u8[56], pfa: u8[72], stmt_len: u64, smod: u64, sname: u64, boff: u64, chk_cnt: u64, dst: u64, esz: u64, items: u64, icnt: u64, iidx: u64, cb_ct: u64, rep_mod: u64, rep_sym: u64), align 16
+            ctx = a0
+            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            mem64[stack + frame.stmt_len] = t0
+            sidx = 0
+            .wlp_5:
+                t0 = mem64[stack + frame.stmt_len]
+                if sidx >=s t0 then
+                    goto .ccv_done
+                end
+                a0 = sidx
+                invoke core.stmt_ptr
+                st = r0
+                t0 = mem64[st + kyogre.SN_KIND]
+                if t0 == kyogre.STMT_LABEL then
+                    a0 = mem64[st + kyogre.SN_FILE]
+                    a1 = mem64[st + kyogre.SN_LINE]
+                    addr.near @a2, d_s_adv_vt_kw
+                    a3 = 13
+                    invoke find_adv_annot_at
+                    if r0 == 0 then
+                        goto .ccv_nx
+                    end
+                    a0 := r0
+                    a1 = mem64[st + kyogre.SN_MOD]
+                    addr_stack @a2, frame.buf1
+                    addr_stack @a3, frame.buf2
+                    invoke parse_mod_sym_from_text
+                    if r0 <s 0 then
+                        goto .ccv_nx
+                    end
+                    mem64[stack + frame.smod] = r0
+                    mem64[stack + frame.sname] = r1
+                    cur = sidx
+                    cur += 1
+                    t0 = 0
+                    mem64[stack + frame.boff] = t0
+                    status = 0
+                    mem64[stack + frame.chk_cnt] = t0
+                    .wlp_6:
+                        t0 = mem64[stack + frame.stmt_len]
+                        if cur >=s t0 then
+                            goto .ccv_vt_rep
+                        end
+                        a0 = cur
+                        invoke core.stmt_ptr
+                        t0 = mem64[r0 + kyogre.SN_KIND]
+                        if t0 ~= kyogre.STMT_DATA then
+                            goto .ccv_vt_rep
+                        end
+                        mem64[stack + frame.dst] = r0
+                        t0 = mem64[r0 + kyogre.SN_ARG1]
+                        mem64[stack + frame.esz] = t0
+                        t0 = mem64[r0 + kyogre.SN_ARG2]
+                        mem64[stack + frame.items] = t0
+                        t0 = mem64[r0 + kyogre.SN_ARG3]
+                        mem64[stack + frame.icnt] = t0
+                        t0 = 0
+                        mem64[stack + frame.iidx] = t0
+                        .wlp_7:
+                            t0 = mem64[stack + frame.iidx]
+                            t1 = mem64[stack + frame.icnt]
+                            if t0 >=s t1 then
+                                goto .ccv_vt_dnx
+                            end
+                            a0 = mem64[stack + frame.smod]
+                            a1 = mem64[stack + frame.sname]
+                            a2 = mem64[stack + frame.boff]
+                            invoke find_cb_field_at_off
+                            if r0 ~= 0 then
+                                t0 = mem64[stack + frame.chk_cnt]
+                                t0 += 1
+                                mem64[stack + frame.chk_cnt] = t0
+                                a0 := r0
+                                invoke resolve_cb_field_contract
+                                a2 = r0
+                                t0 = mem64[stack + frame.iidx]
+                                t1 = kyogre.DI_SIZE
+                                t0 *= t1
+                                t1 = mem64[stack + frame.items]
+                                t0 += t1
+                                t1 = mem64[t0 + kyogre.DI_KIND]
+                                if t1 ~= 0 then
+                                    if status ~= 1 then
+                                        status = 2
+                                    end
+                                else
+                                    a0 = mem64[stack + frame.dst]
+                                    a1 = mem64[t0 + kyogre.DI_PTR]
+                                    invoke verify_data_item_against_cb
+                                    if r0 == 1 then
+                                        status = 1
+                                    elseif r0 ~= 0 then
+                                        if status ~= 1 then
+                                            status = 2
+                                        end
+                                    end
+                                end
+                            end
+                            t0 = mem64[stack + frame.boff]
+                            t1 = mem64[stack + frame.esz]
+                            t0 += t1
+                            mem64[stack + frame.boff] = t0
+                            t0 = mem64[stack + frame.iidx]
+                            t0 += 1
+                            mem64[stack + frame.iidx] = t0
+                            goto .wlp_7
+                    .ccv_vt_dnx:
+                        cur += 1
+                        goto .wlp_6
+                .ccv_vt_rep:
+                    t0 = mem64[stack + frame.chk_cnt]
+                    if t0 == 0 then
+                        status = 2
+                    end
+                    a0 = mem64[st + kyogre.SN_ARG1]
+                    invoke core.sym_ptr
+                    t0 = mem64[r0 + kyogre.SM_NAME]
+                    mem64[stack + frame.rep_sym] = t0
+                    a0 = mem64[st + kyogre.SN_MOD]
+                    invoke core.mod_ptr
+                    t0 = mem64[r0 + kyogre.MOD_NAME]
+                    mem64[stack + frame.rep_mod] = t0
+                    goto .ccv_emit
+                elseif t0 == kyogre.STMT_DATA then
+                    a0 = mem64[st + kyogre.SN_FILE]
+                    a1 = mem64[st + kyogre.SN_LINE]
+                    addr.near @a2, d_s_adv_cb_kw
+                    a3 = 15
+                    invoke find_adv_annot_at
+                    if r0 == 0 then
+                        goto .ccv_nx
+                    end
+                    a0 := r0
+                    a1 = mem64[st + kyogre.SN_MOD]
+                    addr_stack @a2, frame.buf1
+                    addr_stack @a3, frame.buf2
+                    invoke parse_mod_sym_from_text
+                    if r0 <s 0 then
+                        goto .ccv_nx
+                    end
+                    a0 := r0
+                    a1 := r1
+                    invoke find_contract_for_sym
+                    mem64[stack + frame.cb_ct] = r0
+                    t0 = mem64[st + kyogre.SN_ARG2]
+                    mem64[stack + frame.items] = t0
+                    t0 = mem64[st + kyogre.SN_ARG3]
+                    mem64[stack + frame.icnt] = t0
+                    status = 0
+                    cur = 0
+                    .wlp_8:
+                        t0 = mem64[stack + frame.icnt]
+                        if cur >=s t0 then
+                            goto .ccv_cd_rep
+                        end
+                        t0 = kyogre.DI_SIZE
+                        t1 = cur
+                        t1 *= t0
+                        t0 = mem64[stack + frame.items]
+                        t1 += t0
+                        t0 = mem64[t1 + kyogre.DI_KIND]
+                        if t0 ~= 0 then
+                            if status ~= 1 then
+                                status = 2
+                            end
+                        else
+                            a0 = st
+                            a1 = mem64[t1 + kyogre.DI_PTR]
+                            a2 = mem64[stack + frame.cb_ct]
+                            invoke verify_data_item_against_cb
+                            if r0 == 1 then
+                                status = 1
+                            elseif r0 ~= 0 then
+                                if status ~= 1 then
+                                    status = 2
+                                end
+                            end
+                        end
+                        cur += 1
+                        goto .wlp_8
+                .ccv_cd_rep:
+                    a0 = mem64[st + kyogre.SN_MOD]
+                    invoke core.mod_ptr
+                    t0 = mem64[r0 + kyogre.MOD_NAME]
+                    mem64[stack + frame.rep_mod] = t0
+                    addr.near @t0, d_s_cb_data_nm
+                    mem64[stack + frame.rep_sym] = t0
+                .ccv_emit:
+                    // Emit print_contract_line & finding according to status (0=ok, 1=viol, 2=unp)
+                    mem64[stack + frame.pcla + PCLA_CTX] = ctx
+                    t0 = mem64[stack + frame.rep_mod]
+                    mem64[stack + frame.pcla + PCLA_MOD] = t0
+                    t0 = mem64[stack + frame.rep_sym]
+                    mem64[stack + frame.pcla + PCLA_SYM] = t0
+                    t0 = mem64[st + kyogre.SN_FILE]
+                    mem64[stack + frame.pcla + PCLA_FILE] = t0
+                    t0 = mem64[st + kyogre.SN_LINE]
+                    mem64[stack + frame.pcla + PCLA_LINE] = t0
+                    if status == 0 then
+                        addr.near @t0, s_st_prov
+                        mem64[stack + frame.pcla + PCLA_STATUS] = t0
+                        addr.near @t0, d_s_cb_vt_ok
+                        mem64[stack + frame.pcla + PCLA_DETAIL] = t0
+                        addr_stack @a0, frame.pcla
+                        invoke print_contract_line
+                    elseif status == 1 then
+                        addr.near @t0, s_st_viol
+                        mem64[stack + frame.pcla + PCLA_STATUS] = t0
+                        addr.near @t0, d_s_cb_vt_viol
+                        mem64[stack + frame.pcla + PCLA_DETAIL] = t0
+                        addr_stack @a0, frame.pcla
+                        invoke print_contract_line
+                        addr.near @a0, d_r_cviol
+                        invoke advise.is_rule_hidden
+                        if r0 == 0 then
+                            mem64[stack + frame.pfa + PFA_CTX] = ctx
+                            addr.near @t0, d_r_cviol
+                            mem64[stack + frame.pfa + PFA_RULE] = t0
+                            t0 = mem64[st + kyogre.SN_FILE]
+                            mem64[stack + frame.pfa + PFA_FILE] = t0
+                            t0 = mem64[st + kyogre.SN_LINE]
+                            mem64[stack + frame.pfa + PFA_LINE] = t0
+                            addr.near @t0, d_s_cb_vt_viol
+                            mem64[stack + frame.pfa + PFA_MSG] = t0
+                            mem64[stack + frame.pfa + PFA_ACT] = t0
+                            mem64[stack + frame.pfa + PFA_CAN] = t0
+                            mem64[stack + frame.pfa + PFA_EVS] = t0
+                            addr.near @t0, d_s_cv_cs
+                            mem64[stack + frame.pfa + PFA_CS] = t0
+                            addr_stack @a0, frame.pfa
+                            invoke cc_push_finding
+                        end
+                    else
+                        addr.near @t0, s_st_unpr
+                        mem64[stack + frame.pcla + PCLA_STATUS] = t0
+                        addr.near @t0, d_s_cb_vt_unp
+                        mem64[stack + frame.pcla + PCLA_DETAIL] = t0
+                        addr_stack @a0, frame.pcla
+                        invoke print_contract_line
+                        addr.near @a0, d_r_cunpr
+                        invoke advise.is_rule_hidden
+                        if r0 == 0 then
+                            mem64[stack + frame.pfa + PFA_CTX] = ctx
+                            addr.near @t0, d_r_cunpr
+                            mem64[stack + frame.pfa + PFA_RULE] = t0
+                            t0 = mem64[st + kyogre.SN_FILE]
+                            mem64[stack + frame.pfa + PFA_FILE] = t0
+                            t0 = mem64[st + kyogre.SN_LINE]
+                            mem64[stack + frame.pfa + PFA_LINE] = t0
+                            addr.near @t0, d_s_cb_vt_unp
+                            mem64[stack + frame.pfa + PFA_MSG] = t0
+                            mem64[stack + frame.pfa + PFA_ACT] = t0
+                            addr.near @t0, d_s_cu_can
+                            mem64[stack + frame.pfa + PFA_CAN] = t0
+                            addr.near @t0, d_s_cb_vt_unp
+                            mem64[stack + frame.pfa + PFA_EVS] = t0
+                            addr.near @t0, d_s_cu_cs
+                            mem64[stack + frame.pfa + PFA_CS] = t0
+                            addr_stack @a0, frame.pfa
+                            invoke cc_push_finding
+                        end
+                    end
+                end
+            .ccv_nx:
+                sidx += 1
+                goto .wlp_5
+        .ccv_done:
+        end
+        ret
+    end
 
-    mov x19, x0                 // ctx
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    mov x21, 0                  // si = 0
-.ccv_lp:
-    cmp x21, x20
-    b.ge .ccv_done
-    mov x0, x21
-    bl core.stmt_ptr
-    mov x22, x0                 // st
-    ldr x1, [x22, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_LABEL
-    b.eq .ccv_chk_vt
-    cmp x1, kyogre.STMT_DATA
-    b.eq .ccv_chk_cbdata
-    b .ccv_nx
-
-.ccv_chk_vt:
-    ldr x0, [x22, kyogre.SN_FILE]
-    ldr x1, [x22, kyogre.SN_LINE]
-    adr x2, d_s_adv_vt_kw
-    mov x3, 13
-    bl find_adv_annot_at
-    cbz x0, .ccv_nx
-    ldr x1, [x22, kyogre.SN_MOD]
-    mov x2, sp
-    add x3, sp, 128
-    bl parse_mod_sym_from_text
-    cmp x0, 0
-    b.lt .ccv_nx
-    str x0, [sp, 256]           // struct_mod
-    str x1, [sp, 264]           // struct_name
-    // Walk consecutive STMT_DATA starting at si + 1
-    add x23, x21, 1             // cur_si
-    mov x24, 0                  // byte offset
-    mov x25, 0                  // status: 0=ok, 1=viol, 2=unp
-    mov x26, 0                  // checked_count
-.ccv_vt_dlp:
-    cmp x23, x20
-    b.ge .ccv_vt_rep
-    mov x0, x23
-    bl core.stmt_ptr
-    mov x27, x0                 // dst
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_DATA
-    b.ne .ccv_vt_rep
-    ldr x2, [x27, kyogre.SN_ARG1] // elem_size
-    ldr x3, [x27, kyogre.SN_ARG2] // DataItem*
-    ldr x4, [x27, kyogre.SN_ARG3] // count
-    str x2, [sp, 272]
-    str x3, [sp, 280]
-    str x4, [sp, 288]
-    str xzr, [sp, 296]          // item_idx = 0
-.ccv_vt_ilp:
-    ldr x5, [sp, 296]
-    ldr x4, [sp, 288]
-    cmp x5, x4
-    b.ge .ccv_vt_dnx
-    ldr x0, [sp, 256]           // struct_mod
-    ldr x1, [sp, 264]           // struct_name
-    mov x2, x24                 // off
-    bl find_cb_field_at_off
-    cbz x0, .ccv_vt_inxt
-    add x26, x26, 1
-    bl resolve_cb_field_contract
-    mov x2, x0                  // cb_ct
-    ldr x5, [sp, 296]
-    ldr x3, [sp, 280]
-    mov x6, kyogre.DI_SIZE
-    madd x7, x5, x6, x3
-    ldr x8, [x7, kyogre.DI_KIND]
-    cbnz x8, .ccv_vt_unp
-    mov x0, x27
-    ldr x1, [x7, kyogre.DI_PTR]
-    bl verify_data_item_against_cb
-    cbz x0, .ccv_vt_inxt
-    cmp x0, 1
-    b.ne .ccv_vt_unp
-    mov x25, 1
-    b .ccv_vt_inxt
-.ccv_vt_unp:
-    cmp x25, 1
-    b.eq .ccv_vt_inxt
-    mov x25, 2
-.ccv_vt_inxt:
-    ldr x2, [sp, 272]
-    add x24, x24, x2
-    ldr x5, [sp, 296]
-    add x5, x5, 1
-    str x5, [sp, 296]
-    b .ccv_vt_ilp
-.ccv_vt_dnx:
-    add x23, x23, 1
-    b .ccv_vt_dlp
-
-.ccv_vt_rep:
-    cbz x26, .ccv_vt_empty
-    b .ccv_vt_emit
-.ccv_vt_empty:
-    mov x25, 2                  // no callback fields matched -> UNPROVEN
-.ccv_vt_emit:
-    // Get label name from st.SN_ARG1 (sym_idx)
-    ldr x0, [x22, kyogre.SN_ARG1]
-    bl core.sym_ptr
-    ldr x23, [x0, kyogre.SM_NAME]
-    ldr x0, [x22, kyogre.SN_MOD]
-    bl core.mod_ptr
-    ldr x24, [x0, kyogre.MOD_NAME]
-    cmp x25, 0
-    b.eq .ccv_vt_ok
-    cmp x25, 1
-    b.eq .ccv_vt_viol
-    // UNPROVEN
-    mov x0, x19
-    adr x1, s_st_unpr
-    mov x2, x24
-    mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
-    adr x6, d_s_cb_vt_unp
-    bl print_contract_line
-    adr x0, d_r_cunpr
-    bl advise.is_rule_hidden
-    cbnz x0, .ccv_nx
-    adr x0, d_s_cu_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cunpr
-    ldr x2, [x22, kyogre.SN_FILE]
-    ldr x3, [x22, kyogre.SN_LINE]
-    adr x4, d_s_cb_vt_unp
-    adr x5, d_s_cb_vt_unp
-    adr x6, d_s_cu_can
-    adr x7, d_s_cb_vt_unp
-    bl advise.push_finding
-    add sp, sp, 16
-    b .ccv_nx
-.ccv_vt_viol:
-    mov x0, x19
-    adr x1, s_st_viol
-    mov x2, x24
-    mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
-    adr x6, d_s_cb_vt_viol
-    bl print_contract_line
-    adr x0, d_r_cviol
-    bl advise.is_rule_hidden
-    cbnz x0, .ccv_nx
-    adr x0, d_s_cv_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cviol
-    ldr x2, [x22, kyogre.SN_FILE]
-    ldr x3, [x22, kyogre.SN_LINE]
-    adr x4, d_s_cb_vt_viol
-    adr x5, d_s_cb_vt_viol
-    adr x6, d_s_cb_vt_viol
-    adr x7, d_s_cb_vt_viol
-    bl advise.push_finding
-    add sp, sp, 16
-    b .ccv_nx
-.ccv_vt_ok:
-    mov x0, x19
-    adr x1, s_st_prov
-    mov x2, x24
-    mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
-    adr x6, d_s_cb_vt_ok
-    bl print_contract_line
-    b .ccv_nx
-
-.ccv_chk_cbdata:
-    ldr x0, [x22, kyogre.SN_FILE]
-    ldr x1, [x22, kyogre.SN_LINE]
-    adr x2, d_s_adv_cb_kw
-    mov x3, 15
-    bl find_adv_annot_at
-    cbz x0, .ccv_nx
-    ldr x1, [x22, kyogre.SN_MOD]
-    mov x2, sp
-    add x3, sp, 128
-    bl parse_mod_sym_from_text
-    cmp x0, 0
-    b.lt .ccv_nx
-    bl find_contract_for_sym
-    mov x27, x0                 // cb_ct (0 -> unp)
-    ldr x23, [x22, kyogre.SN_ARG2] // DataItem*
-    ldr x24, [x22, kyogre.SN_ARG3] // count
-    mov x25, 0                  // status
-    mov x26, 0                  // i
-.ccv_cd_lp:
-    cmp x26, x24
-    b.ge .ccv_cd_rep
-    mov x6, kyogre.DI_SIZE
-    madd x7, x26, x6, x23
-    ldr x8, [x7, kyogre.DI_KIND]
-    cbnz x8, .ccv_cd_unp
-    mov x0, x22
-    ldr x1, [x7, kyogre.DI_PTR]
-    mov x2, x27
-    bl verify_data_item_against_cb
-    cbz x0, .ccv_cd_nx
-    cmp x0, 1
-    b.ne .ccv_cd_unp
-    mov x25, 1
-    b .ccv_cd_nx
-.ccv_cd_unp:
-    cmp x25, 1
-    b.eq .ccv_cd_nx
-    mov x25, 2
-.ccv_cd_nx:
-    add x26, x26, 1
-    b .ccv_cd_lp
-.ccv_cd_rep:
-    ldr x0, [x22, kyogre.SN_MOD]
-    bl core.mod_ptr
-    ldr x24, [x0, kyogre.MOD_NAME]
-    adr x23, d_s_cb_data_nm
-    cmp x25, 0
-    b.eq .ccv_vt_ok
-    cmp x25, 1
-    b.eq .ccv_vt_viol
-    mov x0, x19
-    adr x1, s_st_unpr
-    mov x2, x24
-    mov x3, x23
-    ldr x4, [x22, kyogre.SN_FILE]
-    ldr x5, [x22, kyogre.SN_LINE]
-    adr x6, d_s_cb_vt_unp
-    bl print_contract_line
-    adr x0, d_r_cunpr
-    bl advise.is_rule_hidden
-    cbnz x0, .ccv_nx
-    adr x0, d_s_cu_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cunpr
-    ldr x2, [x22, kyogre.SN_FILE]
-    ldr x3, [x22, kyogre.SN_LINE]
-    adr x4, d_s_cb_vt_unp
-    adr x5, d_s_cb_vt_unp
-    adr x6, d_s_cu_can
-    adr x7, d_s_cb_vt_unp
-    bl advise.push_finding
-    add sp, sp, 16
-.ccv_nx:
-    add x21, x21, 1
-    b .ccv_lp
-.ccv_done:
-    add sp, sp, 320
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
-
-// ---- check_contracts(x0=AdviseCtx*) ----
-// Local frame variables for a single contract verification:
-//   [sp+96]  = ci (contract index)
-//   [sp+104] = cd (ContractDecl*)
-//   [sp+112] = sym_idx
-//   [sp+120] = entry_idx
-//   [sp+128] = states array
-//   [sp+136] = wl array
-//   [sp+144] = wl_head
-//   [sp+152] = wl_tail
-//   [sp+160] = wl_cap
-//   [sp+168] = actual_regs
-//   [sp+176] = actual_vecs
-//   [sp+184] = actual_flags
-//   [sp+192] = peak_stack
-//   [sp+200] = saw_ret
-//   [sp+208] = net_mismatch
-//   [sp+216] = actual_net
-//   [sp+224] = any_unproven
-//   [sp+232] = unproven_reason (cstr)
-//   [sp+240] = ret_in_noreturn
-//   [sp+248] = steps
-//   [sp+256] = falls_through
-//   [sp+264] = branch_target_idx
-//   [sp+272] = expected_net
-//   [sp+280] = cur_stmt_idx
-//   [sp+288] = unproven_stmt
-//   [sp+296..903] = cur ContractState (608B)
+// ============================================================================
+// check_contracts Modular Helpers (operating on ContractCheckCtx* in arg0)
+// ============================================================================
 align 4
+// cc_enqueue_merge(arg0=ContractCheckCtx*, arg1=target_stmt_idx)
+cc_enqueue_merge:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, tgt @ abi.s1
+        assert_distinct t0, r1
+        assert_distinct t1, r1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            ccc = a0
+            tgt = a1
+            t0 = advise.CS_SIZE
+            a0 = tgt
+            a0 *= t0
+            t1 = mem64[ccc + CCC_STATES]
+            a0 += t1
+            a1 = ccc
+            a1 += CCC_CUR
+            invoke cstate_merge
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_WL]
+                t1 = mem64[ccc + CCC_WL_TAIL]
+                mem64[t0 + t1 * 8] = tgt
+                t1 += 1
+                t0 = mem64[ccc + CCC_WL_CAP]
+                if t1 == t0 then
+                    t1 = 0
+                end
+                mem64[ccc + CCC_WL_TAIL] = t1
+            end
+            if r1 ~= 0 then
+                t0 = mem64[ccc + CCC_ANY_UNPROV]
+                if t0 == 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_ANY_UNPROV] = t0
+                    mem64[ccc + CCC_UNPROV_STMT] = tgt
+                    addr.near @t0, d_s_ct_sconf
+                    mem64[ccc + CCC_UNPROV_RSN] = t0
+                end
+            end
+        end
+        ret
+    end
+
+align 4
+// cc_apply_call_effects(arg0=ContractCheckCtx*, arg1=callee_ct, arg2=mode)
+//   mode 0 = A64 bl / annotated blr
+//   mode 1 = x86 call / annotated indirect call (+8 smax)
+//   mode 2 = mech call/tail without +8 (skips CLOB_FLAGS & sdepth<0 check)
+//   mode 3 = x86 mech call (+8 smax, skips CLOB_FLAGS & sdepth<0 check)
+//   mode 4 = direct tail call (val_err=1, skips HAS_SNET, checks CLOB_FLAGS & sdepth<0)
+cc_apply_call_effects:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, ct @ abi.s1, mode @ abi.s2, flg @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            ccc = a0
+            ct = a1
+            mode = a2
+            a0 = ccc
+            a0 += CCC_CUR
+            a1 = ct
+            invoke apply_callee_state
+            r0 |= r1
+            if r0 ~= 0 then
+                if mode == 4 then
+                    t0 = 1
+                else
+                    t0 = 2
+                end
+                mem64[ccc + CCC_VAL_ERR] = t0
+            end
+            t0 = mem64[ct + kyogre.CT_OUT_MASK]
+            t1 = mem64[ct + kyogre.CT_CLOB_MASK]
+            t0 |= t1
+            t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+            t1 |= t0
+            mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+
+            t0 = mem64[ct + kyogre.CT_OUT_VEC]
+            t1 = mem64[ct + kyogre.CT_CLOB_VEC]
+            t0 |= t1
+            t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+            t1 |= t0
+            mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+
+            flg = mem64[ct + kyogre.CT_FLAGS]
+            // CLOB_FLAGS checked for modes 0, 1, 4 (not mech modes 2, 3)
+            if mode ~= 2 then
+                if mode ~= 3 then
+                    t0 = flg
+                    t0 &= kyogre.CT_FLG_CLOB_FLAGS
+                    if t0 ~= 0 then
+                        t1 = 1
+                        mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t1
+                    end
+                end
+            end
+            // HAS_SMAX
+            t0 = flg
+            t0 &= kyogre.CT_FLG_HAS_SMAX
+            if t0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                // Modes 0, 1, 4 skip smax if sdepth < 0; mech modes 2, 3 do not
+                if mode ~= 2 then
+                    if mode ~= 3 then
+                        if t0 <s 0 then
+                            goto .cace_snet
+                        end
+                    end
+                end
+                t1 = mem64[ct + kyogre.CT_STACK_MAX]
+                t0 += t1
+                if mode == 1 then
+                    t0 += 8
+                elseif mode == 3 then
+                    t0 += 8
+                end
+                t1 = mem64[ccc + CCC_PEAK_STACK]
+                if t0 >u t1 then
+                    mem64[ccc + CCC_PEAK_STACK] = t0
+                end
+            end
+        .cace_snet:
+            // HAS_SNET (all modes except tail mode 4)
+            if mode ~= 4 then
+                t0 = flg
+                t0 &= kyogre.CT_FLG_HAS_SNET
+                if t0 ~= 0 then
+                    t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                    t1 = mem64[ct + kyogre.CT_STACK_NET]
+                    t0 += t1
+                    mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+                end
+            end
+        end
+        ret
+    end
+
+align 4
+// cc_do_ret(arg0=ContractCheckCtx*)
+cc_do_ret:
+    do portable
+        let ccc @ abi.arg0, cd @ abi.arg1, t0 @ abi.t0, t1 @ abi.t1
+        let a2 @ abi.arg2, a3 @ abi.arg3
+        cd = mem64[ccc + CCC_CD]
+        t0 = mem64[cd + kyogre.CT_OUT_MASK]
+        t1 = mem64[ccc + CCC_CUR + advise.CS_VAL_GP]
+        t1 = ~t1
+        t0 &= t1
+        a2 = mem64[cd + kyogre.CT_OUT_VEC]
+        a3 = mem64[ccc + CCC_CUR + advise.CS_VAL_VEC]
+        a3 = ~a3
+        a2 &= a3
+        t0 |= a2
+        if t0 ~= 0 then
+            t1 = mem64[ccc + CCC_VAL_ERR]
+            if t1 == 0 then
+                t1 = 3
+                mem64[ccc + CCC_VAL_ERR] = t1
+            end
+        end
+        t0 = 1
+        mem64[ccc + CCC_SAW_RET] = t0
+        t0 = mem64[ccc + CCC_ACT_REGS]
+        t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+        t0 |= t1
+        mem64[ccc + CCC_ACT_REGS] = t0
+        t0 = mem64[ccc + CCC_ACT_VECS]
+        t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+        t0 |= t1
+        mem64[ccc + CCC_ACT_VECS] = t0
+        t0 = mem64[ccc + CCC_ACT_FLAGS]
+        t1 = mem64[ccc + CCC_CUR + advise.CS_MFLAGS]
+        t0 |= t1
+        mem64[ccc + CCC_ACT_FLAGS] = t0
+
+        t0 = mem64[cd + kyogre.CT_FLAGS]
+        t0 &= kyogre.CT_FLG_NORETURN
+        if t0 ~= 0 then
+            t1 = 1
+            mem64[ccc + CCC_RET_IN_NR] = t1
+        end
+        t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+        t1 = mem64[ccc + CCC_EXP_NET]
+        if t0 ~= t1 then
+            a2 = 1
+            mem64[ccc + CCC_NET_MISMATCH] = a2
+            mem64[ccc + CCC_ACT_NET] = t0
+        else
+            a2 = mem64[ccc + CCC_NET_MISMATCH]
+            if a2 == 0 then
+                mem64[ccc + CCC_ACT_NET] = t0
+            end
+        end
+        t0 = 0
+        mem64[ccc + CCC_FALLS_THRU] = t0
+        ret
+    end
+
+align 4
+// cc_propagate(arg0=ContractCheckCtx*)
+cc_propagate:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            ccc = a0
+            // Any newly modified register is defined unless a callee marked it unspecified.
+            a1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+            t0 = mem64[ccc + CCC_PRIOR_MREGS]
+            t0 = ~t0
+            a1 &= t0
+            t0 = mem64[ccc + CCC_CUR + advise.CS_UNSP_GP]
+            t0 = ~t0
+            a1 &= t0
+
+            a2 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+            t0 = mem64[ccc + CCC_PRIOR_MVECS]
+            t0 = ~t0
+            a2 &= t0
+            t0 = mem64[ccc + CCC_CUR + advise.CS_UNSP_VEC]
+            t0 = ~t0
+            a2 &= t0
+
+            a0 = ccc
+            a0 += CCC_CUR
+            invoke cstate_define
+
+            t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+            if t0 >=s 0 then
+                t1 = mem64[ccc + CCC_PEAK_STACK]
+                if t0 >u t1 then
+                    mem64[ccc + CCC_PEAK_STACK] = t0
+                end
+            end
+
+            t0 = mem64[ccc + CCC_BR_TGT]
+            if t0 >=s 0 then
+                t1 = mem64[ccc + CCC_STMT_LEN]
+                if t0 <s t1 then
+                    a0 = ccc
+                    a1 = t0
+                    invoke cc_enqueue_merge
+                end
+            end
+
+            t0 = mem64[ccc + CCC_FALLS_THRU]
+            if t0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                t0 += 1
+                t1 = mem64[ccc + CCC_STMT_LEN]
+                if t0 <s t1 then
+                    a0 = ccc
+                    a1 = t0
+                    invoke cc_enqueue_merge
+                end
+            end
+        end
+        ret
+    end
+
+align 4
+// cc_step_a64_ctrl(arg0=ContractCheckCtx*) -> ret0=CC_ACT_*
+// Handles AArch64 ret, svc, br, blr, bl, b, conditional branches.
+// Deferred contract in src/ (calls uncontracted advise.*).
+cc_step_a64_ctrl:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, mc @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            ccc = a0
+            st = mem64[ccc + CCC_ST]
+            mnem = mem64[ccc + CCC_MNEM]
+
+            // 1. ret
+            a0 = mnem
+            addr.near @a1, advise.m_ret
+            invoke sys.streq
+            if r0 ~= 0 then
+                r0 = CC_ACT_RET
+                goto .cac_done
+            end
+
+            // 2. svc
+            a0 = mnem
+            addr.near @a1, d_cm_svc
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t0 |= 1
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                t0 = mem64[ccc + CCC_CD]
+                t0 = mem64[t0 + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_NORETURN
+                if t0 ~= 0 then
+                    t1 = 0
+                    mem64[ccc + CCC_FALLS_THRU] = t1
+                end
+                r0 = CC_ACT_PROP
+                goto .cac_done
+            end
+
+            // 3. br
+            a0 = mnem
+            addr.near @a1, d_cm_br
+            invoke sys.streq
+            if r0 ~= 0 then
+                mc = mem64[st + kyogre.SN_MECH_CALL]
+                if mc ~= 0 then
+                    goto .cac_mech
+                end
+                r0 = CC_ACT_JT
+                goto .cac_done
+            end
+
+            // 4. blr
+            a0 = mnem
+            addr.near @a1, d_cm_blr
+            invoke sys.streq
+            if r0 ~= 0 then
+                mc = mem64[st + kyogre.SN_MECH_CALL]
+                if mc ~= 0 then
+                    goto .cac_mech
+                end
+                a0 = mem64[st + kyogre.SN_FILE]
+                a1 = mem64[st + kyogre.SN_LINE]
+                a2 = mem64[st + kyogre.SN_MOD]
+                invoke find_call_contract_at
+                if r0 == 0 then
+                    goto .cac_indir
+                end
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t0 |= 1 << 30
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                goto .cac_bl_have_ct
+            end
+
+            // 5. bl
+            a0 = mnem
+            addr.near @a1, advise.m_bl
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t0 |= 1 << 30
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 1 then
+                    goto .cac_uncon
+                end
+                t1 = mem64[ccc + CCC_OPS]
+                t0 = mem64[t1 + a64_enc.AO_KIND]
+                if t0 ~= a64_enc.AOP_IMM then
+                    goto .cac_uncon
+                end
+                a0 = st
+                a1 = mem64[t1 + a64_enc.AO_E]
+                invoke advise.resolve_expr_to_label_sym
+                if r0 <s 0 then
+                    goto .cac_uncon
+                end
+                a0 := r0
+                invoke core.sym_ptr
+                a1 = mem64[r0 + kyogre.SM_NAME]
+                a0 = mem64[r0 + kyogre.SM_MOD]
+                invoke find_contract_for_sym
+                if r0 == 0 then
+                    goto .cac_uncon
+                end
+            .cac_bl_have_ct:
+                mc = r0
+                a0 = ccc
+                a1 = mc
+                a2 = 0
+                invoke cc_apply_call_effects
+                t0 = mem64[mc + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_NORETURN
+                if t0 ~= 0 then
+                    t1 = 0
+                    mem64[ccc + CCC_FALLS_THRU] = t1
+                end
+                r0 = CC_ACT_PROP
+                goto .cac_done
+            end
+
+            // 6. b
+            a0 = mnem
+            addr.near @a1, advise.m_b
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = 0
+                mem64[ccc + CCC_FALLS_THRU] = t0
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 1 then
+                    goto .cac_unres
+                end
+                t1 = mem64[ccc + CCC_OPS]
+                t0 = mem64[t1 + a64_enc.AO_KIND]
+                if t0 ~= a64_enc.AOP_IMM then
+                    goto .cac_unres
+                end
+                a0 = st
+                a1 = mem64[t1 + a64_enc.AO_E]
+                invoke advise.resolve_expr_to_label_sym
+                if r0 <s 0 then
+                    goto .cac_unres
+                end
+                mc = r0         // tsid
+                t0 = mem64[ccc + CCC_SYM_IDX]
+                if mc ~= t0 then
+                    a0 = mc
+                    invoke core.sym_ptr
+                    t0 = mem64[r0 + kyogre.SM_KIND]
+                    if t0 == 0 then
+                        a1 = mem64[r0 + kyogre.SM_NAME]
+                        a0 = mem64[r0 + kyogre.SM_MOD]
+                        invoke find_contract_for_sym
+                        if r0 ~= 0 then
+                            mem64[ccc + CCC_TAIL_CALLEE] = r0
+                            r0 = CC_ACT_TAIL
+                            goto .cac_done
+                        end
+                    end
+                end
+                t0 = mem64[ccc + CCC_SYM2STMT]
+                t1 = mem64[t0 + mc * 8]
+                mem64[ccc + CCC_BR_TGT] = t1
+                r0 = CC_ACT_PROP
+                goto .cac_done
+            end
+
+            // 7. Conditional branches (b.*, cbz, cbnz, tbz, tbnz)
+            t0 = mem8[mnem]
+            if t0 == 'b' then
+                t1 = mem8[mnem + 1]
+                if t1 == '.' then
+                    goto .cac_cbr
+                end
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_cbz
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cac_cbr
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_cbnz
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cac_cbr
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_tbz
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cac_cbr
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_tbnz
+            invoke sys.streq
+            if r0 == 0 then
+                r0 = CC_ACT_NEXT
+                goto .cac_done
+            end
+        .cac_cbr:
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 == 0 then
+                goto .cac_unres
+            end
+            t0 -= 1
+            t1 = a64_enc.AO_SIZE
+            t0 *= t1
+            t1 = mem64[ccc + CCC_OPS]
+            t0 += t1
+            t1 = mem64[t0 + a64_enc.AO_KIND]
+            if t1 ~= a64_enc.AOP_IMM then
+                goto .cac_unres
+            end
+            a0 = st
+            a1 = mem64[t0 + a64_enc.AO_E]
+            invoke advise.resolve_expr_to_label_sym
+            if r0 <s 0 then
+                goto .cac_unres
+            end
+            t0 = mem64[ccc + CCC_SYM2STMT]
+            t1 = mem64[t0 + r0 * 8]
+            mem64[ccc + CCC_BR_TGT] = t1
+            r0 = CC_ACT_PROP
+            goto .cac_done
+
+        .cac_mech:
+            a0 = st
+            a1 = mem64[mc + 8]
+            invoke advise.resolve_expr_to_label_sym
+            if r0 <s 0 then
+                goto .cac_uncon
+            end
+            a0 := r0
+            invoke core.sym_ptr
+            a1 = mem64[r0 + kyogre.SM_NAME]
+            a0 = mem64[r0 + kyogre.SM_MOD]
+            invoke find_contract_for_sym
+            if r0 == 0 then
+                goto .cac_uncon
+            end
+            mnem = r0           // reuse mnem for callee ct
+            a0 = ccc
+            a1 = mnem
+            a2 = 2
+            invoke cc_apply_call_effects
+            t0 = mem64[mc]      // 1=call, 2=tail
+            if t0 == 1 then
+                t1 = 1
+                mem64[ccc + CCC_FALLS_THRU] = t1
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t1 |= 1 << 30
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                r0 = CC_ACT_PROP
+            else
+                t1 = 0
+                mem64[ccc + CCC_FALLS_THRU] = t1
+                t0 = mem64[mnem + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_NORETURN
+                if t0 ~= 0 then
+                    r0 = CC_ACT_PROP
+                else
+                    r0 = CC_ACT_RET
+                end
+            end
+            goto .cac_done
+
+        .cac_indir:
+            t0 = 0
+            mem64[ccc + CCC_FALLS_THRU] = t0
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_indir
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+            goto .cac_done
+
+        .cac_uncon:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_uncon
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+            goto .cac_done
+
+        .cac_unres:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_unres
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+        .cac_done:
+        end
+        ret
+    end
+
+align 4
+// cc_step_a64_mem(arg0=ContractCheckCtx*) -> ret0=CC_ACT_PROP or CC_ACT_NEXT
+// Handles AArch64 stp, ldp, str/strb/strh/stur, ldr/ldrb/ldrh/ldrsw/ldur, ld1/st1, add/sub sp.
+// Deferred contract in src/ (calls uncontracted advise.eval_pure_i64).
+cc_step_a64_mem:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, reg_k @ abi.s4
+        assert_distinct cnt, t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(off: u64, mmode: u64, s0_off: u64, s1_off: u64, r0v: u64, r1v: u64, step: u64, rcls: u64, rest: u64, tmp: u64), align 16
+            ccc = a0
+            st = mem64[ccc + CCC_ST]
+            mnem = mem64[ccc + CCC_MNEM]
+            ops = mem64[ccc + CCC_OPS]
+
+            // 1. stp
+            a0 = mnem
+            addr.near @a1, advise.m_stp
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 3 then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                t1 = ops
+                t1 += AO_SIZE_2
+                t0 = mem64[t1 + a64_enc.AO_KIND]
+                if t0 ~= a64_enc.AOP_MEM then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                t0 = mem64[t1 + a64_enc.AO_B]
+                if t0 ~= 31 then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                a1 = mem64[t1 + a64_enc.AO_E]
+                r0 = 0
+                if a1 ~= 0 then
+                    a0 = st
+                    invoke advise.eval_pure_i64
+                    if r1 == 0 then
+                        goto .cam_ncsp
+                    end
+                end
+                mem64[stack + frame.off] = r0
+                t1 = ops
+                t1 += AO_SIZE_2
+                t0 = mem64[t1 + a64_enc.AO_A]
+                mem64[stack + frame.mmode] = t0
+                t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                if t0 == a64_enc.AMEM_PRE then
+                    t1 -= r0
+                    mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                    r0 = 0
+                end
+                t1 -= r0        // slot0_off = eff_depth - off
+                mem64[stack + frame.s0_off] = t1
+                // Decode r0v, r1v, step (8 or 16)
+                t0 = -1
+                mem64[stack + frame.r0v] = t0
+                mem64[stack + frame.r1v] = t0
+                t0 = 8
+                mem64[stack + frame.step] = t0
+                t0 = mem64[ops + a64_enc.AO_KIND]
+                if t0 == a64_enc.AOP_REG then
+                    t0 = mem64[ops + a64_enc.AO_A]
+                    t1 = mem64[ops + a64_enc.AO_B]
+                    if t0 == a64_enc.RCLS_X then
+                        if t1 <s 31 then
+                            mem64[stack + frame.r0v] = t1
+                        end
+                    elseif t0 == a64_enc.RCLS_D then
+                        t1 += 100
+                        mem64[stack + frame.r0v] = t1
+                    elseif t0 == a64_enc.RCLS_Q then
+                        t1 += 100
+                        mem64[stack + frame.r0v] = t1
+                        t0 = 16
+                        mem64[stack + frame.step] = t0
+                    end
+                end
+                reg_k = ops
+                reg_k += a64_enc.AO_SIZE
+                t0 = mem64[reg_k + a64_enc.AO_KIND]
+                if t0 == a64_enc.AOP_REG then
+                    t0 = mem64[reg_k + a64_enc.AO_A]
+                    t1 = mem64[reg_k + a64_enc.AO_B]
+                    if t0 == a64_enc.RCLS_X then
+                        if t1 <s 31 then
+                            mem64[stack + frame.r1v] = t1
+                        end
+                    elseif t0 == a64_enc.RCLS_D then
+                        t1 += 100
+                        mem64[stack + frame.r1v] = t1
+                    elseif t0 == a64_enc.RCLS_Q then
+                        t1 += 100
+                        mem64[stack + frame.r1v] = t1
+                        t0 = 16
+                        mem64[stack + frame.step] = t0
+                    end
+                end
+                a0 = ccc
+                a0 += CCC_CUR
+                a1 = mem64[stack + frame.s0_off]
+                a2 = mem64[stack + frame.r0v]
+                invoke cstate_save_slot
+                a0 = ccc
+                a0 += CCC_CUR
+                a1 = mem64[stack + frame.s0_off]
+                t0 = mem64[stack + frame.step]
+                a1 -= t0
+                a2 = mem64[stack + frame.r1v]
+                invoke cstate_save_slot
+                t0 = mem64[stack + frame.mmode]
+                if t0 == a64_enc.AMEM_POST then
+                    t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                    t0 = mem64[stack + frame.off]
+                    t1 -= t0
+                    mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                end
+                r0 = CC_ACT_PROP
+                goto .cam_done
+            end
+
+            // 2. ldp
+            a0 = mnem
+            addr.near @a1, advise.m_ldp
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 3 then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                t1 = ops
+                t1 += AO_SIZE_2
+                t0 = mem64[t1 + a64_enc.AO_KIND]
+                if t0 ~= a64_enc.AOP_MEM then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                t0 = mem64[t1 + a64_enc.AO_B]
+                if t0 ~= 31 then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                a1 = mem64[t1 + a64_enc.AO_E]
+                r0 = 0
+                if a1 ~= 0 then
+                    a0 = st
+                    invoke advise.eval_pure_i64
+                    if r1 == 0 then
+                        goto .cam_ncsp
+                    end
+                end
+                mem64[stack + frame.off] = r0
+                t1 = ops
+                t1 += AO_SIZE_2
+                t0 = mem64[t1 + a64_enc.AO_A]
+                mem64[stack + frame.mmode] = t0
+                t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                if t0 == a64_enc.AMEM_PRE then
+                    t1 -= r0
+                    mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                    r0 = 0
+                elseif t0 == a64_enc.AMEM_POST then
+                    r0 = 0
+                end
+                t1 -= r0        // base_slot_off
+                mem64[stack + frame.s0_off] = t1
+                t0 = 8
+                t1 = mem64[ops + a64_enc.AO_KIND]
+                if t1 == a64_enc.AOP_REG then
+                    t1 = mem64[ops + a64_enc.AO_A]
+                    if t1 == a64_enc.RCLS_Q then
+                        t0 = 16
+                    end
+                end
+                mem64[stack + frame.step] = t0
+                reg_k = 0
+                while reg_k <s 2 do
+                    t0 = a64_enc.AO_SIZE
+                    t1 = reg_k
+                    t1 *= t0
+                    t1 += ops
+                    t0 = mem64[t1 + a64_enc.AO_KIND]
+                    if t0 == a64_enc.AOP_REG then
+                        t0 = mem64[t1 + a64_enc.AO_A]
+                        cnt = mem64[t1 + a64_enc.AO_B]
+                        mem64[stack + frame.rcls] = t0
+                        mem64[stack + frame.tmp] = cnt
+                        a1 = mem64[stack + frame.step]
+                        a1 *= reg_k
+                        t1 = mem64[stack + frame.s0_off]
+                        t1 -= a1
+                        mem64[stack + frame.s1_off] = t1
+                        if t0 == a64_enc.RCLS_X then
+                            if cnt <s 31 then
+                                a0 = ccc
+                                a0 += CCC_CUR
+                                a1 = t1
+                                a2 = cnt
+                                invoke cstate_try_restore
+                                if r0 == 0 then
+                                    cnt = mem64[stack + frame.tmp]
+                                    goto .cam_ldp_w
+                                end
+                            end
+                        elseif t0 == a64_enc.RCLS_W then
+                        .cam_ldp_w:
+                            if cnt <s 31 then
+                                t0 = 1
+                                if_arch aarch64
+                                    lsl @t0, @t0, @cnt
+                                elseif_arch x86
+                                    shl @t0, cl
+                                end
+                                t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                                t1 |= t0
+                                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                                a0 = ccc
+                                a0 += CCC_CUR
+                                a1 = t0
+                                a2 = 0
+                                invoke cstate_define
+                            end
+                        elseif t0 == a64_enc.RCLS_D then
+                            goto .cam_ldp_dq
+                        elseif t0 == a64_enc.RCLS_Q then
+                        .cam_ldp_dq:
+                            a0 = ccc
+                            a0 += CCC_CUR
+                            a1 = mem64[stack + frame.s1_off]
+                            a2 = cnt
+                            a2 += 100
+                            invoke cstate_try_restore
+                            if r0 == 0 then
+                                cnt = mem64[stack + frame.tmp]
+                                t0 = 1
+                                if_arch aarch64
+                                    lsl @t0, @t0, @cnt
+                                elseif_arch x86
+                                    shl @t0, cl
+                                end
+                                t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                                t1 |= t0
+                                mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                                a0 = ccc
+                                a0 += CCC_CUR
+                                a1 = 0
+                                a2 = t0
+                                invoke cstate_define
+                            end
+                        elseif t0 == a64_enc.RCLS_S then
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @cnt
+                            elseif_arch x86
+                                shl @t0, cl
+                            end
+                            t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                            t1 |= t0
+                            mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                        end
+                    end
+                    reg_k += 1
+                end
+                t0 = mem64[stack + frame.mmode]
+                if t0 == a64_enc.AMEM_POST then
+                    t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                    t0 = mem64[stack + frame.off]
+                    t1 -= t0
+                    mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                end
+                r0 = CC_ACT_PROP
+                goto .cam_done
+            end
+
+            // 3. str / strb / strh / stur
+            a0 = mnem
+            addr.near @a1, advise.m_str
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_is_str
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_strb
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_is_str
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_strh
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_is_str
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_stur
+            invoke sys.streq
+            if r0 ~= 0 then
+            .cam_is_str:
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 2 then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                reg_k = ops
+                reg_k += a64_enc.AO_SIZE
+                t0 = mem64[reg_k + a64_enc.AO_KIND]
+                if t0 ~= a64_enc.AOP_MEM then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                t0 = mem64[reg_k + a64_enc.AO_B]
+                if t0 == 31 then
+                    a1 = mem64[reg_k + a64_enc.AO_E]
+                    r0 = 0
+                    if a1 ~= 0 then
+                        a0 = st
+                        invoke advise.eval_pure_i64
+                        if r1 == 0 then
+                            goto .cam_ncsp
+                        end
+                    end
+                    mem64[stack + frame.off] = r0
+                    t0 = mem64[reg_k + a64_enc.AO_A]
+                    mem64[stack + frame.mmode] = t0
+                    t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                    if t0 == a64_enc.AMEM_PRE then
+                        t1 -= r0
+                        mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                        r0 = 0
+                    end
+                    t1 -= r0
+                    mem64[stack + frame.s0_off] = t1
+                    a0 = mnem
+                    addr.near @a1, advise.m_str
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[ops + a64_enc.AO_KIND]
+                        if t0 == a64_enc.AOP_REG then
+                            t0 = mem64[ops + a64_enc.AO_A]
+                            t1 = mem64[ops + a64_enc.AO_B]
+                            if t0 == a64_enc.RCLS_X then
+                                if t1 <s 31 then
+                                    a0 = ccc
+                                    a0 += CCC_CUR
+                                    a1 = mem64[stack + frame.s0_off]
+                                    a2 = t1
+                                    invoke cstate_save_slot
+                                    goto .cam_str_post
+                                end
+                            elseif t0 == a64_enc.RCLS_D then
+                                a0 = ccc
+                                a0 += CCC_CUR
+                                a1 = mem64[stack + frame.s0_off]
+                                a2 = t1
+                                a2 += 100
+                                invoke cstate_save_slot
+                                goto .cam_str_post
+                            elseif t0 == a64_enc.RCLS_Q then
+                                a0 = ccc
+                                a0 += CCC_CUR
+                                a1 = mem64[stack + frame.s0_off]
+                                a2 = t1
+                                a2 += 100
+                                invoke cstate_save_slot
+                                goto .cam_str_post
+                            end
+                        end
+                    end
+                    a0 = ccc
+                    a0 += CCC_CUR
+                    a1 = mem64[stack + frame.s0_off]
+                    invoke cstate_invalidate_slot
+                .cam_str_post:
+                    t0 = mem64[stack + frame.mmode]
+                    if t0 == a64_enc.AMEM_POST then
+                        t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                        t0 = mem64[stack + frame.off]
+                        t1 -= t0
+                        mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                    end
+                    r0 = CC_ACT_PROP
+                    goto .cam_done
+                end
+                // Non-SP store: check callback-typed struct field
+                a1 = mem64[reg_k + a64_enc.AO_E]
+                if a1 ~= 0 then
+                    a0 = st
+                    invoke find_cb_field_for_expr
+                    if r0 ~= 0 then
+                        a0 := r0
+                        a1 = 0
+                        t0 = mem64[ops + a64_enc.AO_KIND]
+                        if t0 == a64_enc.AOP_REG then
+                            t0 = mem64[ops + a64_enc.AO_A]
+                            if t0 == a64_enc.RCLS_X then
+                                t1 = mem64[ops + a64_enc.AO_B]
+                                if t1 == 31 then
+                                    a1 = 1
+                                else
+                                    t0 = ccc
+                                    t0 += CCC_CUR + advise.CS_REG_SYM
+                                    a1 = mem64[t0 + t1 * 8]
+                                end
+                            end
+                        end
+                        invoke verify_cb_store
+                        if r0 == 1 then
+                            t0 = 4
+                            mem64[ccc + CCC_VAL_ERR] = t0
+                        elseif r0 ~= 0 then
+                            t0 = mem64[ccc + CCC_ANY_UNPROV]
+                            if t0 == 0 then
+                                t0 = 1
+                                mem64[ccc + CCC_ANY_UNPROV] = t0
+                                t0 = mem64[ccc + CCC_CUR_IDX]
+                                mem64[ccc + CCC_UNPROV_STMT] = t0
+                                addr.near @t0, d_s_ct_cb_unp
+                                mem64[ccc + CCC_UNPROV_RSN] = t0
+                            end
+                        end
+                    end
+                end
+                t0 = mem64[reg_k + a64_enc.AO_A]
+                if t0 == a64_enc.AMEM_PRE then
+                    goto .cam_str_wb
+                end
+                if t0 == a64_enc.AMEM_POST then
+                .cam_str_wb:
+                    cnt = mem64[reg_k + a64_enc.AO_B]
+                    t0 = 1
+                    if_arch aarch64
+                        lsl @t0, @t0, @cnt
+                    elseif_arch x86
+                        shl @t0, cl
+                    end
+                    t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                    t1 |= t0
+                    mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                end
+                r0 = CC_ACT_PROP
+                goto .cam_done
+            end
+
+            // 4. ldr / ldrb / ldrh / ldrsw / ldur
+            a0 = mnem
+            addr.near @a1, advise.m_ldr
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_is_ldr
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_ldrb
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_is_ldr
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_ldrh
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_is_ldr
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_ldrsw
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_is_ldr
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_ldur
+            invoke sys.streq
+            if r0 ~= 0 then
+            .cam_is_ldr:
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 2 then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                reg_k = ops
+                reg_k += a64_enc.AO_SIZE
+                t0 = mem64[reg_k + a64_enc.AO_KIND]
+                if t0 ~= a64_enc.AOP_MEM then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                t0 = -1
+                mem64[stack + frame.r0v] = t0       // rn
+                mem64[stack + frame.r1v] = t0       // vn
+                t0 = 0
+                mem64[stack + frame.rcls] = t0
+                mem64[stack + frame.rest] = t0
+                t0 = mem64[ops + a64_enc.AO_KIND]
+                if t0 == a64_enc.AOP_REG then
+                    t0 = mem64[ops + a64_enc.AO_A]
+                    t1 = mem64[ops + a64_enc.AO_B]
+                    mem64[stack + frame.rcls] = t0
+                    if t0 == a64_enc.RCLS_X then
+                        if t1 <s 31 then
+                            mem64[stack + frame.r0v] = t1
+                        end
+                    elseif t0 == a64_enc.RCLS_W then
+                        if t1 <s 31 then
+                            mem64[stack + frame.r0v] = t1
+                        end
+                    elseif t0 >=s a64_enc.RCLS_B then
+                        if t0 <=s a64_enc.RCLS_Q then
+                            mem64[stack + frame.r1v] = t1
+                        end
+                    end
+                end
+                t0 = mem64[reg_k + a64_enc.AO_B]
+                if t0 == 31 then
+                    a1 = mem64[reg_k + a64_enc.AO_E]
+                    r0 = 0
+                    if a1 ~= 0 then
+                        a0 = st
+                        invoke advise.eval_pure_i64
+                        if r1 == 0 then
+                            goto .cam_ncsp
+                        end
+                    end
+                    mem64[stack + frame.off] = r0
+                    t0 = mem64[reg_k + a64_enc.AO_A]
+                    mem64[stack + frame.mmode] = t0
+                    t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                    if t0 == a64_enc.AMEM_PRE then
+                        t1 -= r0
+                        mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                        r0 = 0
+                    elseif t0 == a64_enc.AMEM_POST then
+                        r0 = 0
+                    end
+                    t1 -= r0
+                    mem64[stack + frame.s0_off] = t1
+                    a0 = mnem
+                    addr.near @a1, advise.m_ldr
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        t0 = mem64[stack + frame.r0v]
+                        t1 = mem64[stack + frame.rcls]
+                        if t0 >=s 0 then
+                            if t1 == a64_enc.RCLS_X then
+                                a0 = ccc
+                                a0 += CCC_CUR
+                                a1 = mem64[stack + frame.s0_off]
+                                a2 = t0
+                                invoke cstate_try_restore
+                                mem64[stack + frame.rest] = r0
+                            end
+                        else
+                            t0 = mem64[stack + frame.r1v]
+                            if t0 >=s 0 then
+                                if t1 == a64_enc.RCLS_D then
+                                    goto .cam_ldr_rv
+                                end
+                                if t1 == a64_enc.RCLS_Q then
+                                .cam_ldr_rv:
+                                    a0 = ccc
+                                    a0 += CCC_CUR
+                                    a1 = mem64[stack + frame.s0_off]
+                                    a2 = t0
+                                    a2 += 100
+                                    invoke cstate_try_restore
+                                    mem64[stack + frame.rest] = r0
+                                end
+                            end
+                        end
+                    end
+                    t0 = mem64[stack + frame.mmode]
+                    if t0 == a64_enc.AMEM_POST then
+                        t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                        t0 = mem64[stack + frame.off]
+                        t1 -= t0
+                        mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                    end
+                else
+                    t1 = mem64[reg_k + a64_enc.AO_A]
+                    if t1 == a64_enc.AMEM_PRE then
+                        goto .cam_ldr_wb
+                    end
+                    if t1 == a64_enc.AMEM_POST then
+                    .cam_ldr_wb:
+                        cnt = t0
+                        t0 = 1
+                        if_arch aarch64
+                            lsl @t0, @t0, @cnt
+                        elseif_arch x86
+                            shl @t0, cl
+                        end
+                        t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                        t1 |= t0
+                        mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                    end
+                end
+                t0 = mem64[stack + frame.rest]
+                if t0 == 0 then
+                    cnt = mem64[stack + frame.r0v]
+                    if cnt >=s 0 then
+                        t0 = 1
+                        if_arch aarch64
+                            lsl @t0, @t0, @cnt
+                        elseif_arch x86
+                            shl @t0, cl
+                        end
+                        t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                        t1 |= t0
+                        mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                        a0 = ccc
+                        a0 += CCC_CUR
+                        a1 = t0
+                        a2 = 0
+                        invoke cstate_define
+                    end
+                    cnt = mem64[stack + frame.r1v]
+                    if cnt >=s 0 then
+                        t0 = 1
+                        if_arch aarch64
+                            lsl @t0, @t0, @cnt
+                        elseif_arch x86
+                            shl @t0, cl
+                        end
+                        t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                        t1 |= t0
+                        mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                        a0 = ccc
+                        a0 += CCC_CUR
+                        a1 = 0
+                        a2 = t0
+                        invoke cstate_define
+                    end
+                end
+                r0 = CC_ACT_PROP
+                goto .cam_done
+            end
+
+            // 5. ld1 / st1
+            a0 = mnem
+            addr.near @a1, d_cm_ld1
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_ldst1
+            end
+            a0 = mnem
+            addr.near @a1, d_cm_st1
+            invoke sys.streq
+            if r0 ~= 0 then
+            .cam_ldst1:
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 2 then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                t0 = mem64[ops + a64_enc.AO_KIND]
+                if t0 ~= a64_enc.AOP_VLIST then
+                    r0 = CC_ACT_NEXT
+                    goto .cam_done
+                end
+                a0 = mnem
+                addr.near @a1, d_cm_ld1
+                invoke sys.streq
+                if r0 ~= 0 then
+                    a1 = mem64[ops + a64_enc.AO_A]      // first
+                    a2 = mem64[ops + a64_enc.AO_B]      // count
+                    reg_k = 0                           // acc mask
+                    while a2 ~= 0 do
+                        cnt = a1
+                        cnt &= 31
+                        t0 = 1
+                        if_arch aarch64
+                            lsl @t0, @t0, @cnt
+                        elseif_arch x86
+                            shl @t0, cl
+                        end
+                        reg_k |= t0
+                        a1 += 1
+                        a2 -= 1
+                    end
+                    t0 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                    t0 |= reg_k
+                    mem64[ccc + CCC_CUR + advise.CS_MVECS] = t0
+                    a0 = ccc
+                    a0 += CCC_CUR
+                    a1 = 0
+                    a2 = reg_k
+                    invoke cstate_define
+                end
+                reg_k = ops
+                reg_k += a64_enc.AO_SIZE
+                t0 = mem64[reg_k + a64_enc.AO_KIND]
+                if t0 == a64_enc.AOP_MEM then
+                    t0 = mem64[reg_k + a64_enc.AO_A]
+                    if t0 == a64_enc.AMEM_POST then
+                        goto .cam_ld1_wb
+                    end
+                    if t0 == a64_enc.AMEM_POST_REG then
+                    .cam_ld1_wb:
+                        cnt = mem64[reg_k + a64_enc.AO_B]
+                        if cnt <s 31 then
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @cnt
+                            elseif_arch x86
+                                shl @t0, cl
+                            end
+                            t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                            t1 |= t0
+                            mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                        end
+                    end
+                end
+                r0 = CC_ACT_PROP
+                goto .cam_done
+            end
+
+            // 6. add/sub sp, sp, #imm
+            a0 = mnem
+            addr.near @a1, advise.m_add
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cam_spadj
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_sub
+            invoke sys.streq
+            if r0 == 0 then
+                r0 = CC_ACT_NEXT
+                goto .cam_done
+            end
+        .cam_spadj:
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 ~= 3 then
+                r0 = CC_ACT_NEXT
+                goto .cam_done
+            end
+            t0 = mem64[ops + a64_enc.AO_KIND]
+            if t0 ~= a64_enc.AOP_REG then
+                r0 = CC_ACT_NEXT
+                goto .cam_done
+            end
+            t0 = mem64[ops + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_SP then
+                r0 = CC_ACT_NEXT
+                goto .cam_done
+            end
+            t1 = ops
+            t1 += a64_enc.AO_SIZE
+            t0 = mem64[t1 + a64_enc.AO_KIND]
+            if t0 ~= a64_enc.AOP_REG then
+                goto .cam_dynsp
+            end
+            t0 = mem64[t1 + a64_enc.AO_A]
+            if t0 ~= a64_enc.RCLS_SP then
+                goto .cam_dynsp
+            end
+            t1 = ops
+            t1 += AO_SIZE_2
+            t0 = mem64[t1 + a64_enc.AO_KIND]
+            if t0 ~= a64_enc.AOP_IMM then
+                goto .cam_dynsp
+            end
+            a0 = st
+            a1 = mem64[t1 + a64_enc.AO_E]
+            invoke advise.eval_pure_i64
+            if r1 == 0 then
+                goto .cam_dynsp
+            end
+            mem64[stack + frame.off] = r0
+            a0 = mnem
+            addr.near @a1, advise.m_sub
+            invoke sys.streq
+            t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+            t0 = mem64[stack + frame.off]
+            if r0 ~= 0 then
+                t1 += t0
+            else
+                t1 -= t0
+            end
+            mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+            r0 = CC_ACT_PROP
+            goto .cam_done
+
+        .cam_dynsp:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_dynsp
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+            goto .cam_done
+
+        .cam_ncsp:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_ncsp
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+        .cam_done:
+        end
+        ret
+    end
+
+align 4
+// cc_step_a64_gen(arg0=ContractCheckCtx*)
+// Handles general AArch64 flag/dst/adr/mov/pair_chk effects.
+// Deferred contract in src/ (calls uncontracted advise.*).
+cc_step_a64_gen:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, ptr @ abi.s4
+        assert_distinct cnt, t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(dst_reg: u64), align 16
+            ccc = a0
+            st = mem64[ccc + CCC_ST]
+            mnem = mem64[ccc + CCC_MNEM]
+            ops = mem64[ccc + CCC_OPS]
+
+            // Flag-setting AArch64 instructions
+            addr.near @ptr, d_ca_flg_tbl
+            .wlp_9:
+                a1 = mem64[ptr]
+                if a1 == 0 then
+                    goto .cag_nodst
+                end
+                ptr += 8
+                a0 = mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+                    goto .cag_nodst
+                end
+                goto .wlp_9
+
+        .cag_nodst:
+            addr.near @ptr, d_ca_nodst_tbl
+            .wlp_10:
+                a1 = mem64[ptr]
+                if a1 == 0 then
+                    goto .cag_do_dst
+                end
+                ptr += 8
+                a0 = mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .cag_pair
+                end
+                goto .wlp_10
+
+        .cag_do_dst:
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 == 0 then
+                goto .cag_pair
+            end
+            t0 = mem64[ops + a64_enc.AO_KIND]
+            if t0 ~= a64_enc.AOP_REG then
+                goto .cag_pair
+            end
+            t0 = mem64[ops + a64_enc.AO_A]
+            cnt = mem64[ops + a64_enc.AO_B]
+            if t0 == a64_enc.RCLS_SP then
+                goto .cag_dynsp
+            end
+            if t0 == a64_enc.RCLS_WSP then
+            .cag_dynsp:
+                t0 = mem64[ccc + CCC_ANY_UNPROV]
+                if t0 == 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_ANY_UNPROV] = t0
+                    t0 = mem64[ccc + CCC_CUR_IDX]
+                    mem64[ccc + CCC_UNPROV_STMT] = t0
+                    addr.near @t0, d_s_ct_dynsp
+                    mem64[ccc + CCC_UNPROV_RSN] = t0
+                end
+                goto .cag_done
+            end
+            if t0 == a64_enc.RCLS_X then
+                goto .cag_dst_gp
+            end
+            if t0 == a64_enc.RCLS_W then
+            .cag_dst_gp:
+                if cnt >=s 31 then
+                    goto .cag_pair
+                end
+                mem64[stack + frame.dst_reg] = cnt
+                t0 = 1
+                if_arch aarch64
+                    lsl @t0, @t0, @cnt
+                elseif_arch x86
+                    shl @t0, cl
+                end
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t1 |= t0
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                a0 = ccc
+                a0 += CCC_CUR
+                a1 = t0
+                a2 = 0
+                invoke cstate_define
+                // Update CS_REG_SYM[dst] for adr/mov, otherwise clear
+                t0 = mem64[stack + frame.dst_reg]
+                t1 = ccc
+                t1 += CCC_CUR + advise.CS_REG_SYM
+                a0 = 0
+                mem64[t1 + t0 * 8] = a0
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 2 then
+                    goto .cag_pair
+                end
+                a0 = mnem
+                addr.near @a1, d_cm_adr
+                invoke sys.streq
+                if r0 ~= 0 then
+                    ptr = ops
+                    ptr += a64_enc.AO_SIZE
+                    t0 = mem64[ptr + a64_enc.AO_KIND]
+                    if t0 == a64_enc.AOP_IMM then
+                        a0 = st
+                        a1 = mem64[ptr + a64_enc.AO_E]
+                        invoke advise.resolve_expr_to_label_sym
+                        if r0 >=s 0 then
+                            r0 += 2
+                            t0 = mem64[stack + frame.dst_reg]
+                            t1 = ccc
+                            t1 += CCC_CUR + advise.CS_REG_SYM
+                            mem64[t1 + t0 * 8] = r0
+                        end
+                    end
+                    goto .cag_pair
+                end
+                a0 = mnem
+                addr.near @a1, advise.m_mov
+                invoke sys.streq
+                if r0 ~= 0 then
+                    ptr = ops
+                    ptr += a64_enc.AO_SIZE
+                    t0 = mem64[ptr + a64_enc.AO_KIND]
+                    if t0 == a64_enc.AOP_REG then
+                        t0 = mem64[ptr + a64_enc.AO_A]
+                        if t0 == a64_enc.RCLS_X then
+                            t0 = mem64[ptr + a64_enc.AO_B]
+                            t1 = ccc
+                            t1 += CCC_CUR + advise.CS_REG_SYM
+                            if t0 == 31 then
+                                a0 = 1
+                            else
+                                a0 = mem64[t1 + t0 * 8]
+                            end
+                            t0 = mem64[stack + frame.dst_reg]
+                            mem64[t1 + t0 * 8] = a0
+                        end
+                    elseif t0 == a64_enc.AOP_IMM then
+                        a0 = st
+                        a1 = mem64[ptr + a64_enc.AO_E]
+                        invoke advise.eval_pure_i64
+                        if r1 ~= 0 then
+                            if r0 == 0 then
+                                t0 = mem64[stack + frame.dst_reg]
+                                t1 = ccc
+                                t1 += CCC_CUR + advise.CS_REG_SYM
+                                a0 = 1
+                                mem64[t1 + t0 * 8] = a0
+                            end
+                        end
+                    end
+                end
+                goto .cag_pair
+            end
+            if t0 >=s a64_enc.RCLS_B then
+                if t0 <=s a64_enc.RCLS_V then
+                    t0 = 1
+                    if_arch aarch64
+                        lsl @t0, @t0, @cnt
+                    elseif_arch x86
+                        shl @t0, cl
+                    end
+                    t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                    t1 |= t0
+                    mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                    a0 = ccc
+                    a0 += CCC_CUR
+                    a1 = 0
+                    a2 = t0
+                    invoke cstate_define
+                end
+            end
+
+        .cag_pair:
+            // Non-SP stp/ldp/ldnp pre/post base update & 2nd loaded reg
+            a0 = mnem
+            addr.near @a1, advise.m_stp
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cag_pc_wb
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_ldp
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cag_pc_ld
+            end
+            a0 = mnem
+            addr.near @a1, d_cm_ldnp
+            invoke sys.streq
+            if r0 == 0 then
+                goto .cag_done
+            end
+        .cag_pc_ld:
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 >=s 2 then
+                ptr = ops
+                ptr += a64_enc.AO_SIZE
+                t0 = mem64[ptr + a64_enc.AO_KIND]
+                if t0 == a64_enc.AOP_REG then
+                    t0 = mem64[ptr + a64_enc.AO_A]
+                    cnt = mem64[ptr + a64_enc.AO_B]
+                    if t0 == a64_enc.RCLS_X then
+                        goto .cag_pc_lgp
+                    end
+                    if t0 == a64_enc.RCLS_W then
+                    .cag_pc_lgp:
+                        if cnt <s 31 then
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @cnt
+                            elseif_arch x86
+                                shl @t0, cl
+                            end
+                            t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                            t1 |= t0
+                            mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                            a0 = ccc
+                            a0 += CCC_CUR
+                            a1 = t0
+                            a2 = 0
+                            invoke cstate_define
+                        end
+                    elseif t0 >=s a64_enc.RCLS_S then
+                        if t0 <=s a64_enc.RCLS_Q then
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @cnt
+                            elseif_arch x86
+                                shl @t0, cl
+                            end
+                            t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                            t1 |= t0
+                            mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                            a0 = ccc
+                            a0 += CCC_CUR
+                            a1 = 0
+                            a2 = t0
+                            invoke cstate_define
+                        end
+                    end
+                end
+            end
+        .cag_pc_wb:
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 == 3 then
+                ptr = ops
+                ptr += AO_SIZE_2
+                t0 = mem64[ptr + a64_enc.AO_KIND]
+                if t0 == a64_enc.AOP_MEM then
+                    t0 = mem64[ptr + a64_enc.AO_A]
+                    if t0 == a64_enc.AMEM_PRE then
+                        goto .cag_pc_wb2
+                    end
+                    if t0 == a64_enc.AMEM_POST then
+                    .cag_pc_wb2:
+                        cnt = mem64[ptr + a64_enc.AO_B]
+                        if cnt <s 31 then
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @cnt
+                            elseif_arch x86
+                                shl @t0, cl
+                            end
+                            t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                            t1 |= t0
+                            mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                        end
+                    end
+                end
+            end
+        .cag_done:
+        end
+        ret
+    end
+
+align 4
+// cc_step_x86_ctrl(arg0=ContractCheckCtx*) -> ret0=CC_ACT_*
+// Handles x86 ret, syscall, call, mech_call, jmp, jcc.
+// Deferred contract in src/ (calls uncontracted advise.*).
+cc_step_x86_ctrl:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, mc @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            ccc = a0
+            st = mem64[ccc + CCC_ST]
+            mnem = mem64[ccc + CCC_MNEM]
+
+            // 1. ret
+            a0 = mnem
+            addr.near @a1, advise.m_ret
+            invoke sys.streq
+            if r0 ~= 0 then
+                r0 = CC_ACT_RET
+                goto .cxc_done
+            end
+
+            // 2. syscall
+            a0 = mnem
+            addr.near @a1, d_xm_syscall
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = (1 << 0) | (1 << 1) | (1 << 11)
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t1 |= t0
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                t0 = 1
+                mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+                t0 = mem64[ccc + CCC_CD]
+                t0 = mem64[t0 + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_NORETURN
+                if t0 ~= 0 then
+                    t1 = 0
+                    mem64[ccc + CCC_FALLS_THRU] = t1
+                end
+                r0 = CC_ACT_PROP
+                goto .cxc_done
+            end
+
+            // 3. call
+            a0 = mnem
+            addr.near @a1, advise.xm_call
+            invoke sys.streq
+            if r0 ~= 0 then
+                mc = mem64[st + kyogre.SN_MECH_CALL]
+                if mc ~= 0 then
+                    goto .cxc_mech_call
+                end
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 1 then
+                    goto .cxc_call_indir
+                end
+                t1 = mem64[ccc + CCC_OPS]
+                t0 = mem64[t1 + x86_enc.XO_KIND]
+                if t0 ~= x86_enc.XOP_IMM then
+                    goto .cxc_call_indir
+                end
+                a0 = st
+                a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
+                invoke advise.resolve_expr_to_label_sym
+                if r0 <s 0 then
+                    goto .cxc_uncon
+                end
+                a0 := r0
+                invoke core.sym_ptr
+                a1 = mem64[r0 + kyogre.SM_NAME]
+                a0 = mem64[r0 + kyogre.SM_MOD]
+                invoke find_contract_for_sym
+                if r0 == 0 then
+                    goto .cxc_uncon
+                end
+                goto .cxc_call_have_ct
+            .cxc_call_indir:
+                a0 = mem64[st + kyogre.SN_FILE]
+                a1 = mem64[st + kyogre.SN_LINE]
+                a2 = mem64[st + kyogre.SN_MOD]
+                invoke find_call_contract_at
+                if r0 == 0 then
+                    goto .cxc_indir
+                end
+            .cxc_call_have_ct:
+                mc = r0
+                a0 = ccc
+                a1 = mc
+                a2 = 1          // x86 call (+8 smax)
+                invoke cc_apply_call_effects
+                t0 = mem64[mc + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_NORETURN
+                if t0 ~= 0 then
+                    t1 = 0
+                    mem64[ccc + CCC_FALLS_THRU] = t1
+                end
+                r0 = CC_ACT_PROP
+                goto .cxc_done
+            end
+
+            // 4. jmp
+            a0 = mnem
+            addr.near @a1, advise.xm_jmp
+            invoke sys.streq
+            if r0 ~= 0 then
+                mc = mem64[st + kyogre.SN_MECH_CALL]
+                if mc ~= 0 then
+                    goto .cxc_mech_call
+                end
+                t0 = 0
+                mem64[ccc + CCC_FALLS_THRU] = t0
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 1 then
+                    r0 = CC_ACT_JT
+                    goto .cxc_done
+                end
+                t1 = mem64[ccc + CCC_OPS]
+                t0 = mem64[t1 + x86_enc.XO_KIND]
+                if t0 ~= x86_enc.XOP_IMM then
+                    r0 = CC_ACT_JT
+                    goto .cxc_done
+                end
+                a0 = st
+                a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
+                invoke advise.resolve_expr_to_label_sym
+                if r0 <s 0 then
+                    goto .cxc_unres
+                end
+                mc = r0         // tsid
+                t0 = mem64[ccc + CCC_SYM_IDX]
+                if mc ~= t0 then
+                    a0 = mc
+                    invoke core.sym_ptr
+                    t0 = mem64[r0 + kyogre.SM_KIND]
+                    if t0 == 0 then
+                        a1 = mem64[r0 + kyogre.SM_NAME]
+                        a0 = mem64[r0 + kyogre.SM_MOD]
+                        invoke find_contract_for_sym
+                        if r0 ~= 0 then
+                            mem64[ccc + CCC_TAIL_CALLEE] = r0
+                            r0 = CC_ACT_TAIL
+                            goto .cxc_done
+                        end
+                    end
+                end
+                t0 = mem64[ccc + CCC_SYM2STMT]
+                t1 = mem64[t0 + mc * 8]
+                mem64[ccc + CCC_BR_TGT] = t1
+                r0 = CC_ACT_PROP
+                goto .cxc_done
+            end
+
+            // 5. j<cc>
+            t0 = mem8[mnem]
+            if t0 == 'j' then
+                a0 = mnem
+                a0 += 1
+                invoke advise.x86_cc_read_flags
+                if r0 ~= 0 then
+                    t0 = mem64[ccc + CCC_NOPS]
+                    if t0 ~= 1 then
+                        goto .cxc_unres
+                    end
+                    t1 = mem64[ccc + CCC_OPS]
+                    t0 = mem64[t1 + x86_enc.XO_KIND]
+                    if t0 ~= x86_enc.XOP_IMM then
+                        goto .cxc_unres
+                    end
+                    a0 = st
+                    a1 = mem64[t1 + x86_enc.XO_BASE_CLS]
+                    invoke advise.resolve_expr_to_label_sym
+                    if r0 <s 0 then
+                        goto .cxc_unres
+                    end
+                    t0 = mem64[ccc + CCC_SYM2STMT]
+                    t1 = mem64[t0 + r0 * 8]
+                    mem64[ccc + CCC_BR_TGT] = t1
+                    r0 = CC_ACT_PROP
+                    goto .cxc_done
+                end
+            end
+            r0 = CC_ACT_NEXT
+            goto .cxc_done
+
+        .cxc_mech_call:
+            a0 = st
+            a1 = mem64[mc + 8]
+            invoke advise.resolve_expr_to_label_sym
+            if r0 <s 0 then
+                goto .cxc_uncon
+            end
+            a0 := r0
+            invoke core.sym_ptr
+            a1 = mem64[r0 + kyogre.SM_NAME]
+            a0 = mem64[r0 + kyogre.SM_MOD]
+            invoke find_contract_for_sym
+            if r0 == 0 then
+                goto .cxc_uncon
+            end
+            mnem = r0           // callee ct
+            t0 = mem64[mc]      // 1=call, 2=tail
+            a0 = ccc
+            a1 = mnem
+            if t0 == 1 then
+                a2 = 3          // x86 mech call (+8 smax)
+            else
+                a2 = 2          // mech tail
+            end
+            invoke cc_apply_call_effects
+            t0 = mem64[mc]
+            if t0 == 1 then
+                t1 = 1
+                mem64[ccc + CCC_FALLS_THRU] = t1
+                r0 = CC_ACT_PROP
+            else
+                t1 = 0
+                mem64[ccc + CCC_FALLS_THRU] = t1
+                t0 = mem64[mnem + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_NORETURN
+                if t0 ~= 0 then
+                    r0 = CC_ACT_PROP
+                else
+                    r0 = CC_ACT_RET
+                end
+            end
+            goto .cxc_done
+
+        .cxc_indir:
+            t0 = 0
+            mem64[ccc + CCC_FALLS_THRU] = t0
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_indir
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+            goto .cxc_done
+
+        .cxc_uncon:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_uncon
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+            goto .cxc_done
+
+        .cxc_unres:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_unres
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+        .cxc_done:
+        end
+        ret
+    end
+
+align 4
+// cc_step_x86_mem(arg0=ContractCheckCtx*) -> ret0=CC_ACT_PROP or CC_ACT_NEXT
+// Handles x86 push, pop, sub/add rsp, movsb/stosb/cpuid/xgetbv/div/idiv/1-op mul/xchg,
+// and mov/movdqu/movdqa/movups/movaps (callback store check + rsp spill/restore).
+// Deferred contract in src/ (calls uncontracted advise.*).
+cc_step_x86_mem:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, op1 @ abi.s4
+        assert_distinct cnt, t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_xmm: u64, tmp: u64), align 16
+            ccc = a0
+            st = mem64[ccc + CCC_ST]
+            mnem = mem64[ccc + CCC_MNEM]
+            ops = mem64[ccc + CCC_OPS]
+
+            // 1. push
+            a0 = mnem
+            addr.near @a1, advise.xm_push
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 1 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                t0 += 8
+                mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+                t1 = mem64[ops + x86_enc.XO_KIND]
+                if t1 == x86_enc.XOP_REG then
+                    t1 = mem64[ops + x86_enc.XO_RCLS]
+                    if t1 == x86_enc.XR_GP64 then
+                        a2 = mem64[ops + x86_enc.XO_RNUM]
+                        if a2 ~= 4 then
+                            a0 = ccc
+                            a0 += CCC_CUR
+                            a1 = t0
+                            invoke cstate_save_slot
+                        end
+                    end
+                end
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+
+            // 2. pop
+            a0 = mnem
+            addr.near @a1, advise.xm_pop
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 1 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ops + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t0 = mem64[ops + x86_enc.XO_RCLS]
+                    if t0 == x86_enc.XR_GP64 then
+                        cnt = mem64[ops + x86_enc.XO_RNUM]
+                        if cnt == 4 then
+                            goto .cxm_dynsp
+                        end
+                        mem64[stack + frame.tmp] = cnt
+                        a0 = ccc
+                        a0 += CCC_CUR
+                        a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                        a2 = cnt
+                        invoke cstate_try_restore
+                        if r0 == 0 then
+                            cnt = mem64[stack + frame.tmp]
+                            t0 = 1
+                            if_arch aarch64
+                                lsl @t0, @t0, @cnt
+                            elseif_arch x86
+                                shl @t0, cl
+                            end
+                            t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                            t1 |= t0
+                            mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                            a0 = ccc
+                            a0 += CCC_CUR
+                            a1 = t0
+                            a2 = 0
+                            invoke cstate_define
+                        end
+                    end
+                end
+                t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                t0 -= 8
+                mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t0
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+
+            // 3. sub/add rsp, imm
+            a0 = mnem
+            addr.near @a1, advise.m_sub
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxm_is_ra
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_add
+            invoke sys.streq
+            if r0 ~= 0 then
+            .cxm_is_ra:
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 2 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ops + x86_enc.XO_KIND]
+                if t0 ~= x86_enc.XOP_REG then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ops + x86_enc.XO_RCLS]
+                if t0 ~= x86_enc.XR_GP64 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ops + x86_enc.XO_RNUM]
+                if t0 ~= 4 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = 1
+                mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+                op1 = ops
+                op1 += x86_enc.XO_SIZE
+                t0 = mem64[op1 + x86_enc.XO_KIND]
+                if t0 ~= x86_enc.XOP_IMM then
+                    goto .cxm_dynsp
+                end
+                a0 = st
+                a1 = mem64[op1 + x86_enc.XO_BASE_CLS]
+                invoke advise.eval_pure_i64
+                if r1 == 0 then
+                    goto .cxm_dynsp
+                end
+                mem64[stack + frame.tmp] = r0
+                a0 = mnem
+                addr.near @a1, advise.m_sub
+                invoke sys.streq
+                t1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                t0 = mem64[stack + frame.tmp]
+                if r0 ~= 0 then
+                    t1 += t0
+                else
+                    t1 -= t0
+                end
+                mem64[ccc + CCC_CUR + advise.CS_SDEPTH] = t1
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+
+            // 4. Special instructions: movsb, stosb, cpuid, xgetbv, div/idiv/1-op mul, xchg
+            a0 = mnem
+            addr.near @a1, d_xm_movsb
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t0 |= (1 << 6) | (1 << 7)
+                t1 = mem64[ccc + CCC_INS]
+                t1 = mem64[t1 + x86_enc.XI_REP]
+                if t1 ~= 0 then
+                    t0 |= 1 << 1
+                end
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_stosb
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t0 |= 1 << 7
+                t1 = mem64[ccc + CCC_INS]
+                t1 = mem64[t1 + x86_enc.XI_REP]
+                if t1 ~= 0 then
+                    t0 |= 1 << 1
+                end
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_cpuid
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t0 |= 15
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_xgetbv
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t0 |= 1
+                t0 |= 4
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_div
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxm_is_div
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_idiv
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxm_is_div
+            end
+            a0 = mnem
+            addr.near @a1, advise.m_mul
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 == 1 then
+                .cxm_is_div:
+                    t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                    t0 |= 1
+                    t0 |= 4
+                    mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                    t0 = 1
+                    mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+                    r0 = CC_ACT_PROP
+                    goto .cxm_done
+                end
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_xchg
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ccc + CCC_NOPS]
+                if t0 ~= 2 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ops + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    a0 = mem64[ops + x86_enc.XO_RCLS]
+                    a1 = mem64[ops + x86_enc.XO_RNUM]
+                    invoke advise.x86_reg_bit
+                    t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                    t0 |= r0
+                    mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                end
+                op1 = ops
+                op1 += x86_enc.XO_SIZE
+                t0 = mem64[op1 + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    a0 = mem64[op1 + x86_enc.XO_RCLS]
+                    a1 = mem64[op1 + x86_enc.XO_RNUM]
+                    invoke advise.x86_reg_bit
+                    t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                    t0 |= r0
+                    mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+                end
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+
+            // 5. mov / movdqu / movdqa / movups / movaps (callback store check + rsp spill/restore)
+            t0 = 0
+            mem64[stack + frame.is_xmm] = t0
+            a0 = mnem
+            addr.near @a1, advise.m_mov
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxm_mr_go
+            end
+            t0 = 1
+            mem64[stack + frame.is_xmm] = t0
+            a0 = mnem
+            addr.near @a1, d_xm_movdqu
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxm_mr_go
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_movdqa
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxm_mr_go
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_movups
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxm_mr_go
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_movaps
+            invoke sys.streq
+            if r0 == 0 then
+                r0 = CC_ACT_NEXT
+                goto .cxm_done
+            end
+        .cxm_mr_go:
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 ~= 2 then
+                r0 = CC_ACT_NEXT
+                goto .cxm_done
+            end
+            op1 = ops
+            op1 += x86_enc.XO_SIZE
+            t0 = mem64[ops + x86_enc.XO_KIND]
+            if t0 == x86_enc.XOP_MEM then
+                // Store to memory: check callback-typed struct field if GP mov
+                t1 = mem64[stack + frame.is_xmm]
+                if t1 == 0 then
+                    a1 = mem64[ops + x86_enc.XO_DISP]
+                    if a1 ~= 0 then
+                        a0 = st
+                        invoke find_cb_field_for_expr
+                        if r0 ~= 0 then
+                            mem64[stack + frame.tmp] = r0       // cbf
+                            a1 = 0                              // default unknown
+                            t0 = mem64[op1 + x86_enc.XO_KIND]
+                            if t0 == x86_enc.XOP_REG then
+                                t0 = mem64[op1 + x86_enc.XO_RCLS]
+                                if t0 == x86_enc.XR_GP64 then
+                                    t1 = mem64[op1 + x86_enc.XO_RNUM]
+                                    t0 = ccc
+                                    t0 += CCC_CUR + advise.CS_REG_SYM
+                                    a1 = mem64[t0 + t1 * 8]
+                                end
+                            elseif t0 == x86_enc.XOP_IMM then
+                                a0 = st
+                                a1 = mem64[op1 + x86_enc.XO_BASE_CLS]
+                                invoke advise.resolve_expr_to_label_sym
+                                if r0 >=s 0 then
+                                    a1 = r0
+                                    a1 += 2
+                                else
+                                    a0 = st
+                                    a1 = mem64[op1 + x86_enc.XO_BASE_CLS]
+                                    invoke advise.eval_pure_i64
+                                    if r1 ~= 0 then
+                                        if r0 == 0 then
+                                            a1 = 1
+                                        else
+                                            a1 = 0
+                                        end
+                                    else
+                                        a1 = 0
+                                    end
+                                end
+                            end
+                            a0 = mem64[stack + frame.tmp]
+                            invoke verify_cb_store
+                            if r0 == 1 then
+                                t0 = 4
+                                mem64[ccc + CCC_VAL_ERR] = t0
+                            elseif r0 ~= 0 then
+                                t0 = mem64[ccc + CCC_ANY_UNPROV]
+                                if t0 == 0 then
+                                    t0 = 1
+                                    mem64[ccc + CCC_ANY_UNPROV] = t0
+                                    t0 = mem64[ccc + CCC_CUR_IDX]
+                                    mem64[ccc + CCC_UNPROV_STMT] = t0
+                                    addr.near @t0, d_s_ct_cb_unp
+                                    mem64[ccc + CCC_UNPROV_RSN] = t0
+                                end
+                            end
+                        end
+                    end
+                end
+                // Check [rsp + disp] spill
+                t0 = mem64[ops + x86_enc.XO_BASE_CLS]
+                if t0 ~= x86_enc.XR_GP64 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ops + x86_enc.XO_BASE_NUM]
+                if t0 ~= 4 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                t0 = mem64[ops + x86_enc.XO_IDX_CLS]
+                if t0 ~= 0 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+                a1 = mem64[ops + x86_enc.XO_DISP]
+                r0 = 0
+                if a1 ~= 0 then
+                    a0 = st
+                    invoke advise.eval_pure_i64
+                    if r1 == 0 then
+                        r0 = CC_ACT_PROP
+                        goto .cxm_done
+                    end
+                end
+                a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                a1 -= r0
+                t0 = mem64[op1 + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t0 = mem64[stack + frame.is_xmm]
+                    t1 = mem64[op1 + x86_enc.XO_RCLS]
+                    if t0 == 0 then
+                        if t1 == x86_enc.XR_GP64 then
+                            a2 = mem64[op1 + x86_enc.XO_RNUM]
+                            a0 = ccc
+                            a0 += CCC_CUR
+                            invoke cstate_save_slot
+                            r0 = CC_ACT_PROP
+                            goto .cxm_done
+                        end
+                    else
+                        if t1 == x86_enc.XR_XMM then
+                            a2 = mem64[op1 + x86_enc.XO_RNUM]
+                            a2 += 100
+                            a0 = ccc
+                            a0 += CCC_CUR
+                            invoke cstate_save_slot
+                            r0 = CC_ACT_PROP
+                            goto .cxm_done
+                        end
+                    end
+                end
+                a0 = ccc
+                a0 += CCC_CUR
+                invoke cstate_invalidate_slot
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+            // Load from [rsp + disp]
+            if t0 ~= x86_enc.XOP_REG then
+                r0 = CC_ACT_NEXT
+                goto .cxm_done
+            end
+            t0 = mem64[stack + frame.is_xmm]
+            t1 = mem64[ops + x86_enc.XO_RCLS]
+            if t0 == 0 then
+                if t1 ~= x86_enc.XR_GP64 then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+            else
+                if t1 ~= x86_enc.XR_XMM then
+                    r0 = CC_ACT_NEXT
+                    goto .cxm_done
+                end
+            end
+            t0 = mem64[op1 + x86_enc.XO_KIND]
+            if t0 ~= x86_enc.XOP_MEM then
+                r0 = CC_ACT_NEXT
+                goto .cxm_done
+            end
+            t0 = mem64[op1 + x86_enc.XO_BASE_CLS]
+            if t0 ~= x86_enc.XR_GP64 then
+                r0 = CC_ACT_NEXT
+                goto .cxm_done
+            end
+            t0 = mem64[op1 + x86_enc.XO_BASE_NUM]
+            if t0 ~= 4 then
+                r0 = CC_ACT_NEXT
+                goto .cxm_done
+            end
+            t0 = mem64[op1 + x86_enc.XO_IDX_CLS]
+            if t0 ~= 0 then
+                r0 = CC_ACT_NEXT
+                goto .cxm_done
+            end
+            t0 = mem64[ops + x86_enc.XO_RNUM]
+            mem64[stack + frame.tmp] = t0
+            a1 = mem64[op1 + x86_enc.XO_DISP]
+            r0 = 0
+            if a1 ~= 0 then
+                a0 = st
+                invoke advise.eval_pure_i64
+                if r1 == 0 then
+                    goto .cxm_mrl_fail
+                end
+            end
+            a1 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+            a1 -= r0
+            a2 = mem64[stack + frame.tmp]
+            t0 = mem64[stack + frame.is_xmm]
+            if t0 ~= 0 then
+                a2 += 100
+            end
+            a0 = ccc
+            a0 += CCC_CUR
+            invoke cstate_try_restore
+            if r0 ~= 0 then
+                r0 = CC_ACT_PROP
+                goto .cxm_done
+            end
+        .cxm_mrl_fail:
+            cnt = mem64[stack + frame.tmp]
+            t0 = 1
+            if_arch aarch64
+                lsl @t0, @t0, @cnt
+            elseif_arch x86
+                shl @t0, cl
+            end
+            t1 = mem64[stack + frame.is_xmm]
+            if t1 == 0 then
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t1 |= t0
+                mem64[ccc + CCC_CUR + advise.CS_MREGS] = t1
+                a0 = ccc
+                a0 += CCC_CUR
+                a1 = t0
+                a2 = 0
+                invoke cstate_define
+            else
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                t1 |= t0
+                mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                a0 = ccc
+                a0 += CCC_CUR
+                a1 = 0
+                a2 = t0
+                invoke cstate_define
+            end
+            r0 = CC_ACT_PROP
+            goto .cxm_done
+
+        .cxm_dynsp:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_dynsp
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+            r0 = CC_ACT_PROP
+        .cxm_done:
+        end
+        ret
+    end
+
+align 4
+// cc_step_x86_gen(arg0=ContractCheckCtx*)
+// Handles general x86 SIMD and GP flags/dst/reg_sym effects.
+// Deferred contract in src/ (calls uncontracted advise.*).
+cc_step_x86_gen:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, cnt @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, st @ abi.s1, mnem @ abi.s2, ops @ abi.s3, ptr @ abi.s4
+        assert_distinct cnt, t0
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            ccc = a0
+            st = mem64[ccc + CCC_ST]
+            mnem = mem64[ccc + CCC_MNEM]
+            ops = mem64[ccc + CCC_OPS]
+
+            // Detect SIMD (mnem[0] == 'v' or any op is XMM/YMM)
+            t0 = mem8[mnem]
+            if t0 == 'v' then
+                goto .cxg_simd
+            end
+            a0 = mem64[ccc + CCC_NOPS]
+            a1 = 0
+            while a1 <s a0 do
+                t0 = x86_enc.XO_SIZE
+                t1 = a1
+                t1 *= t0
+                t1 += ops
+                t0 = mem64[t1 + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t0 = mem64[t1 + x86_enc.XO_RCLS]
+                    if t0 == x86_enc.XR_XMM then
+                        goto .cxg_simd
+                    end
+                    if t0 == x86_enc.XR_YMM then
+                        goto .cxg_simd
+                    end
+                end
+                a1 += 1
+            end
+            goto .cxg_gp
+
+        .cxg_simd:
+            ptr = mnem
+            t0 = mem8[mnem]
+            if t0 == 'v' then
+                ptr += 1
+            end
+            // Check simd_flags: ucomiss, ucomisd, comiss, comisd, ptest
+            a0 = ptr
+            addr.near @a1, d_xm_ucomiss
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxg_sflg
+            end
+            a0 = ptr
+            addr.near @a1, d_xm_ucomisd
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxg_sflg
+            end
+            a0 = ptr
+            addr.near @a1, d_xm_comiss
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxg_sflg
+            end
+            a0 = ptr
+            addr.near @a1, d_xm_comisd
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxg_sflg
+            end
+            a0 = ptr
+            addr.near @a1, xm_ptest
+            invoke sys.streq
+            if r0 ~= 0 then
+            .cxg_sflg:
+                t0 = 1
+                mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+                goto .cxg_done
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_vzeroall
+            invoke sys.streq
+            if r0 ~= 0 then
+                movi @t0, 0xFFFF
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                t1 |= t0
+                mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                goto .cxg_done
+            end
+            a0 = mnem
+            addr.near @a1, d_xm_vzeroupper
+            invoke sys.streq
+            if r0 ~= 0 then
+                goto .cxg_done
+            end
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 == 0 then
+                goto .cxg_done
+            end
+            t0 = mem64[ops + x86_enc.XO_KIND]
+            if t0 ~= x86_enc.XOP_REG then
+                goto .cxg_done
+            end
+            a0 = mem64[ops + x86_enc.XO_RCLS]
+            a1 = mem64[ops + x86_enc.XO_RNUM]
+            if a0 == x86_enc.XR_XMM then
+                goto .cxg_s_mv
+            end
+            if a0 == x86_enc.XR_YMM then
+            .cxg_s_mv:
+                cnt = a1
+                t0 = 1
+                if_arch aarch64
+                    lsl @t0, @t0, @cnt
+                elseif_arch x86
+                    shl @t0, cl
+                end
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                t1 |= t0
+                mem64[ccc + CCC_CUR + advise.CS_MVECS] = t1
+                a0 = ccc
+                a0 += CCC_CUR
+                a1 = 0
+                a2 = t0
+                invoke cstate_define
+                goto .cxg_done
+            end
+            invoke advise.x86_reg_bit
+            t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+            t0 |= r0
+            mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+            a1 = r0
+            a2 = 0
+            a0 = ccc
+            a0 += CCC_CUR
+            invoke cstate_define
+            goto .cxg_done
+
+        .cxg_gp:
+            // writes_flags unless mov/movzx/movsx/movsxd/lea/nop/bswap/cmov*/set*
+            a0 = mnem
+            addr.near @a1, advise.xm_cmov
+            invoke advise.str_has_prefix
+            if r0 ~= 0 then
+                goto .cxg_gp_dst
+            end
+            a0 = mnem
+            addr.near @a1, advise.xm_set
+            invoke advise.str_has_prefix
+            if r0 ~= 0 then
+                goto .cxg_gp_dst
+            end
+            addr.near @ptr, d_cx_noflg_tbl
+            .wlp_11:
+                a1 = mem64[ptr]
+                if a1 == 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_CUR + advise.CS_MFLAGS] = t0
+                    goto .cxg_gp_dst
+                end
+                ptr += 8
+                a0 = mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .cxg_gp_dst
+                end
+                goto .wlp_11
+
+        .cxg_gp_dst:
+            addr.near @ptr, d_cx_nodst_tbl
+            .wlp_12:
+                a1 = mem64[ptr]
+                if a1 == 0 then
+                    goto .cxg_do_dst
+                end
+                ptr += 8
+                a0 = mnem
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .cxg_done
+                end
+                goto .wlp_12
+
+        .cxg_do_dst:
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 == 0 then
+                goto .cxg_done
+            end
+            t0 = mem64[ops + x86_enc.XO_KIND]
+            if t0 ~= x86_enc.XOP_REG then
+                goto .cxg_done
+            end
+            a0 = mem64[ops + x86_enc.XO_RCLS]
+            a1 = mem64[ops + x86_enc.XO_RNUM]
+            invoke advise.x86_reg_bit
+            if r0 == 1 << 4 then
+                t0 = mem64[ccc + CCC_ANY_UNPROV]
+                if t0 == 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_ANY_UNPROV] = t0
+                    t0 = mem64[ccc + CCC_CUR_IDX]
+                    mem64[ccc + CCC_UNPROV_STMT] = t0
+                    addr.near @t0, d_s_ct_dynsp
+                    mem64[ccc + CCC_UNPROV_RSN] = t0
+                end
+                goto .cxg_done
+            end
+            t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+            t0 |= r0
+            mem64[ccc + CCC_CUR + advise.CS_MREGS] = t0
+            a1 = r0
+            a2 = 0
+            a0 = ccc
+            a0 += CCC_CUR
+            invoke cstate_define
+
+            // Update CS_REG_SYM[dst] for lea r,[sym], mov r,sym/0/r2, xor r,r; else clear
+            t0 = mem64[ops + x86_enc.XO_RNUM]
+            t1 = ccc
+            t1 += CCC_CUR + advise.CS_REG_SYM
+            a0 = 0
+            mem64[t1 + t0 * 8] = a0
+            t0 = mem64[ccc + CCC_NOPS]
+            if t0 ~= 2 then
+                goto .cxg_done
+            end
+            ptr = ops
+            ptr += x86_enc.XO_SIZE
+
+            a0 = mnem
+            addr.near @a1, advise.xm_lea
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ptr + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_MEM then
+                    t0 = mem64[ptr + x86_enc.XO_BASE_CLS]
+                    if t0 == 0 then
+                        t0 = mem64[ptr + x86_enc.XO_IDX_CLS]
+                        if t0 == 0 then
+                            a0 = st
+                            a1 = mem64[ptr + x86_enc.XO_DISP]
+                            invoke advise.resolve_expr_to_label_sym
+                            if r0 >=s 0 then
+                                r0 += 2
+                                t0 = mem64[ops + x86_enc.XO_RNUM]
+                                t1 = ccc
+                                t1 += CCC_CUR + advise.CS_REG_SYM
+                                mem64[t1 + t0 * 8] = r0
+                            end
+                        end
+                    end
+                end
+                goto .cxg_done
+            end
+
+            a0 = mnem
+            addr.near @a1, advise.m_mov
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ptr + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t0 = mem64[ptr + x86_enc.XO_RCLS]
+                    if t0 == x86_enc.XR_GP64 then
+                        t0 = mem64[ptr + x86_enc.XO_RNUM]
+                        t1 = ccc
+                        t1 += CCC_CUR + advise.CS_REG_SYM
+                        a0 = mem64[t1 + t0 * 8]
+                        t0 = mem64[ops + x86_enc.XO_RNUM]
+                        mem64[t1 + t0 * 8] = a0
+                    end
+                elseif t0 == x86_enc.XOP_IMM then
+                    a0 = st
+                    a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
+                    invoke advise.resolve_expr_to_label_sym
+                    if r0 >=s 0 then
+                        r0 += 2
+                        t0 = mem64[ops + x86_enc.XO_RNUM]
+                        t1 = ccc
+                        t1 += CCC_CUR + advise.CS_REG_SYM
+                        mem64[t1 + t0 * 8] = r0
+                    else
+                        a0 = st
+                        a1 = mem64[ptr + x86_enc.XO_BASE_CLS]
+                        invoke advise.eval_pure_i64
+                        if r1 ~= 0 then
+                            if r0 == 0 then
+                                t0 = mem64[ops + x86_enc.XO_RNUM]
+                                t1 = ccc
+                                t1 += CCC_CUR + advise.CS_REG_SYM
+                                a0 = 1
+                                mem64[t1 + t0 * 8] = a0
+                            end
+                        end
+                    end
+                end
+                goto .cxg_done
+            end
+
+            a0 = mnem
+            addr.near @a1, advise.d_xm_xor
+            invoke sys.streq
+            if r0 ~= 0 then
+                t0 = mem64[ptr + x86_enc.XO_KIND]
+                if t0 == x86_enc.XOP_REG then
+                    t0 = mem64[ops + x86_enc.XO_RNUM]
+                    t1 = mem64[ptr + x86_enc.XO_RNUM]
+                    if t0 == t1 then
+                        t1 = ccc
+                        t1 += CCC_CUR + advise.CS_REG_SYM
+                        a0 = 1
+                        mem64[t1 + t0 * 8] = a0
+                    end
+                end
+            end
+        .cxg_done:
+        end
+        ret
+    end
+
+align 4
+// cc_try_jumptable(arg0=ContractCheckCtx*)
+// Handles indirect jump-table annotation (`// advise:jumptable [mod.]tbl`).
+// Deferred contract in src/ (calls uncontracted advise.resolve_expr_to_label_sym).
+cc_try_jumptable:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, st @ abi.s1, cur_si @ abi.s2, items @ abi.s3, idx @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(buf1: u8[128], buf2: u8[128], tbl_si: u64, entry_reg: u64, total: u64, dst: u64, icnt: u64, regp: u64), align 16
+            ccc = a0
+            st = mem64[ccc + CCC_ST]
+            t0 = 0
+            mem64[ccc + CCC_FALLS_THRU] = t0
+            a0 = mem64[st + kyogre.SN_FILE]
+            a1 = mem64[st + kyogre.SN_LINE]
+            addr.near @a2, d_s_adv_jt_kw
+            a3 = 16
+            invoke find_adv_annot_at
+            if r0 == 0 then
+                // No jumptable annotation -> indirect control transfer unproven
+                t0 = mem64[ccc + CCC_ANY_UNPROV]
+                if t0 == 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_ANY_UNPROV] = t0
+                    t0 = mem64[ccc + CCC_CUR_IDX]
+                    mem64[ccc + CCC_UNPROV_STMT] = t0
+                    addr.near @t0, d_s_ct_indir
+                    mem64[ccc + CCC_UNPROV_RSN] = t0
+                end
+                goto .cjt_done
+            end
+            a0 := r0
+            a1 = mem64[st + kyogre.SN_MOD]
+            addr_stack @a2, frame.buf1
+            addr_stack @a3, frame.buf2
+            invoke parse_mod_sym_from_text
+            if r0 <s 0 then
+                goto .cjt_bad
+            end
+            a0 := r0
+            a1 := r1
+            invoke core.find_ordinary_sym
+            if r0 <s 0 then
+                goto .cjt_bad
+            end
+            a0 := r0
+            invoke core.resolve_alias_sym
+            if r0 <s 0 then
+                goto .cjt_bad
+            end
+            cur_si = r0         // tbl_sym
+            a0 := r0
+            invoke core.sym_ptr
+            t0 = mem64[r0 + kyogre.SM_KIND]
+            if t0 ~= 0 then
+                goto .cjt_bad
+            end
+            t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+            if t0 == 0 then
+                goto .cjt_bad
+            end
+            t0 = mem64[ccc + CCC_SYM2STMT]
+            t1 = mem64[t0 + cur_si * 8]         // tbl_stmt_idx
+            if t1 <s 0 then
+                goto .cjt_bad
+            end
+            mem64[stack + frame.tbl_si] = t1
+            // Verify table region is not writable
+            a0 = t1
+            invoke core.stmt_ptr
+            t0 = mem64[r0 + kyogre.SN_SRC_REG]
+            if t0 >=s 0 then
+                a0 = t0
+                invoke core.reg_ptr
+                mem64[stack + frame.regp] = r0
+                t0 = mem64[r0 + kyogre.RG_HAS_ATTRS]
+                if t0 ~= 0 then
+                    t1 = mem64[r0 + kyogre.RG_ATTRS]
+                    t1 &= kyogre.REG_ATTR_WRITE
+                    if t1 ~= 0 then
+                        goto .cjt_bad
+                    end
+                end
+                t0 = mem64[stack + frame.regp]
+                a0 = mem64[t0 + kyogre.RG_NAME]
+                addr.near @a1, d_s_reg_data
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .cjt_bad
+                end
+                t0 = mem64[stack + frame.regp]
+                a0 = mem64[t0 + kyogre.RG_NAME]
+                addr.near @a1, d_s_reg_bss
+                invoke sys.streq
+                if r0 ~= 0 then
+                    goto .cjt_bad
+                end
+            end
+            // Entry region
+            a0 = mem64[ccc + CCC_ENTRY_IDX]
+            invoke core.stmt_ptr
+            t0 = mem64[r0 + kyogre.SN_SRC_REG]
+            mem64[stack + frame.entry_reg] = t0
+
+            // Pass 1: validate every DataItem
+            cur_si = mem64[stack + frame.tbl_si]
+            cur_si += 1
+            t0 = 0
+            mem64[stack + frame.total] = t0
+            .wlp_13:
+                t0 = mem64[ccc + CCC_STMT_LEN]
+                if cur_si >=s t0 then
+                    goto .cjt_v_done
+                end
+                a0 = cur_si
+                invoke core.stmt_ptr
+                t0 = mem64[r0 + kyogre.SN_KIND]
+                if t0 ~= kyogre.STMT_DATA then
+                    goto .cjt_v_done
+                end
+                mem64[stack + frame.dst] = r0
+                items = mem64[r0 + kyogre.SN_ARG2]
+                t0 = mem64[r0 + kyogre.SN_ARG3]
+                mem64[stack + frame.icnt] = t0
+                idx = 0
+                .wlp_14:
+                    t0 = mem64[stack + frame.icnt]
+                    if idx >=s t0 then
+                        goto .cjt_v_dnx
+                    end
+                    t0 = kyogre.DI_SIZE
+                    t1 = idx
+                    t1 *= t0
+                    t1 += items
+                    t0 = mem64[t1 + kyogre.DI_KIND]
+                    if t0 ~= 0 then
+                        goto .cjt_bad
+                    end
+                    a0 = mem64[stack + frame.dst]
+                    a1 = mem64[t1 + kyogre.DI_PTR]
+                    invoke advise.resolve_expr_to_label_sym
+                    if r0 <s 0 then
+                        goto .cjt_bad
+                    end
+                    mem64[stack + frame.regp] = r0      // reuse regp for tgt_sym
+                    a0 := r0
+                    invoke core.sym_ptr
+                    t0 = mem64[r0 + kyogre.SM_KIND]
+                    if t0 ~= 0 then
+                        goto .cjt_bad
+                    end
+                    t0 = mem64[r0 + kyogre.SM_MOD]
+                    t1 = mem64[ccc + CCC_CD]
+                    t1 = mem64[t1 + kyogre.CT_MOD]
+                    if t0 ~= t1 then
+                        goto .cjt_bad
+                    end
+                    t0 = mem64[stack + frame.regp]
+                    t1 = mem64[ccc + CCC_SYM2STMT]
+                    a0 = mem64[t1 + t0 * 8]             // tgt_stmt_idx
+                    if a0 <s 0 then
+                        goto .cjt_bad
+                    end
+                    t1 = mem64[ccc + CCC_STMT_LEN]
+                    if a0 >=s t1 then
+                        goto .cjt_bad
+                    end
+                    invoke core.stmt_ptr
+                    t0 = mem64[r0 + kyogre.SN_SRC_REG]
+                    t1 = mem64[stack + frame.entry_reg]
+                    if t0 ~= t1 then
+                        goto .cjt_bad
+                    end
+                    t0 = mem64[stack + frame.total]
+                    t0 += 1
+                    mem64[stack + frame.total] = t0
+                    idx += 1
+                    goto .wlp_14
+            .cjt_v_dnx:
+                cur_si += 1
+                goto .wlp_13
+
+        .cjt_v_done:
+            t0 = mem64[stack + frame.total]
+            if t0 == 0 then
+                goto .cjt_bad
+            end
+            // Pass 2: propagate current state to every validated target and enqueue
+            cur_si = mem64[stack + frame.tbl_si]
+            cur_si += 1
+            .wlp_15:
+                t0 = mem64[ccc + CCC_STMT_LEN]
+                if cur_si >=s t0 then
+                    goto .cjt_done
+                end
+                a0 = cur_si
+                invoke core.stmt_ptr
+                t0 = mem64[r0 + kyogre.SN_KIND]
+                if t0 ~= kyogre.STMT_DATA then
+                    goto .cjt_done
+                end
+                mem64[stack + frame.dst] = r0
+                items = mem64[r0 + kyogre.SN_ARG2]
+                t0 = mem64[r0 + kyogre.SN_ARG3]
+                mem64[stack + frame.icnt] = t0
+                idx = 0
+                .wlp_16:
+                    t0 = mem64[stack + frame.icnt]
+                    if idx >=s t0 then
+                        goto .cjt_p_dnx
+                    end
+                    t0 = kyogre.DI_SIZE
+                    t1 = idx
+                    t1 *= t0
+                    t1 += items
+                    a0 = mem64[stack + frame.dst]
+                    a1 = mem64[t1 + kyogre.DI_PTR]
+                    invoke advise.resolve_expr_to_label_sym
+                    t0 = mem64[ccc + CCC_SYM2STMT]
+                    a1 = mem64[t0 + r0 * 8]
+                    a0 = ccc
+                    invoke cc_enqueue_merge
+                    idx += 1
+                    goto .wlp_16
+            .cjt_p_dnx:
+                cur_si += 1
+                goto .wlp_15
+
+        .cjt_bad:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 == 0 then
+                t0 = 1
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                t0 = mem64[ccc + CCC_CUR_IDX]
+                mem64[ccc + CCC_UNPROV_STMT] = t0
+                addr.near @t0, d_s_ct_jt_bad
+                mem64[ccc + CCC_UNPROV_RSN] = t0
+            end
+        .cjt_done:
+        end
+        ret
+    end
+
+align 4
+// cc_eval_and_report(arg0=ContractCheckCtx*)
+// Evaluates contract result after worklist completion and emits line + finding.
+// Deferred contract in src/ (calls uncontracted advise.*).
+cc_eval_and_report:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, cd @ abi.s1, sb @ abi.s2, det @ abi.s3, mod_nm @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pcla: u8[56], pfa: u8[72], perm_r: u64, perm_v: u64, bad_r: u64, bad_v: u64, bad_f: u64, bad_sm: u64, msg: u64, act: u64, can: u64), align 16
+            ccc = a0
+            cd = mem64[ccc + CCC_CD]
+
+            // Step limit check
+            t0 = mem64[ccc + CCC_STEPS]
+            movi @t1, 32768
+            if t0 >=s t1 then
+                t0 = mem64[ccc + CCC_ANY_UNPROV]
+                if t0 == 0 then
+                    t0 = 1
+                    mem64[ccc + CCC_ANY_UNPROV] = t0
+                    addr.near @t0, d_s_ct_steps
+                    mem64[ccc + CCC_UNPROV_RSN] = t0
+                end
+            end
+
+            // Accumulate visited states for noreturn routines that never hit ret
+            t0 = mem64[cd + kyogre.CT_FLAGS]
+            t0 &= kyogre.CT_FLG_NORETURN
+            if t0 ~= 0 then
+                t0 = mem64[ccc + CCC_SAW_RET]
+                if t0 == 0 then
+                    a0 = mem64[ccc + CCC_STATES]
+                    a1 = mem64[ccc + CCC_STMT_LEN]
+                    a2 = 0
+                    sb = mem64[ccc + CCC_ACT_REGS]
+                    det = mem64[ccc + CCC_ACT_VECS]
+                    mod_nm = mem64[ccc + CCC_ACT_FLAGS]
+                    while a2 <s a1 do
+                        t0 = advise.CS_SIZE
+                        t1 = a2
+                        t1 *= t0
+                        t1 += a0
+                        t0 = mem64[t1 + advise.CS_VISITED]
+                        if t0 ~= 0 then
+                            t0 = mem64[t1 + advise.CS_MREGS]
+                            sb |= t0
+                            t0 = mem64[t1 + advise.CS_MVECS]
+                            det |= t0
+                            t0 = mem64[t1 + advise.CS_MFLAGS]
+                            mod_nm |= t0
+                        end
+                        a2 += 1
+                    end
+                    mem64[ccc + CCC_ACT_REGS] = sb
+                    mem64[ccc + CCC_ACT_VECS] = det
+                    mem64[ccc + CCC_ACT_FLAGS] = mod_nm
+                end
+            end
+
+            // Compute permitted masks & violations
+            t0 = mem64[cd + kyogre.CT_OUT_MASK]
+            t1 = mem64[cd + kyogre.CT_CLOB_MASK]
+            t0 |= t1
+            mem64[stack + frame.perm_r] = t0
+            t0 = ~t0
+            t1 = mem64[ccc + CCC_ACT_REGS]
+            t1 &= t0
+            mem64[stack + frame.bad_r] = t1
+
+            t0 = mem64[cd + kyogre.CT_OUT_VEC]
+            t1 = mem64[cd + kyogre.CT_CLOB_VEC]
+            t0 |= t1
+            mem64[stack + frame.perm_v] = t0
+            t0 = ~t0
+            t1 = mem64[ccc + CCC_ACT_VECS]
+            t1 &= t0
+            mem64[stack + frame.bad_v] = t1
+
+            a0 = mem64[cd + kyogre.CT_FLAGS]
+            t0 = a0
+            t0 &= kyogre.CT_FLG_CLOB_FLAGS
+            if t0 ~= 0 then
+                t1 = 0
+            else
+                t1 = mem64[ccc + CCC_ACT_FLAGS]
+            end
+            mem64[stack + frame.bad_f] = t1
+
+            t1 = 0
+            t0 = a0
+            t0 &= kyogre.CT_FLG_HAS_SMAX
+            if t0 ~= 0 then
+                a1 = mem64[ccc + CCC_PEAK_STACK]
+                a2 = mem64[cd + kyogre.CT_STACK_MAX]
+                if a1 >u a2 then
+                    t1 = 1
+                end
+            end
+            mem64[stack + frame.bad_sm] = t1
+
+            t0 = mem64[stack + frame.bad_r]
+            t1 = mem64[stack + frame.bad_v]
+            t0 |= t1
+            t1 = mem64[stack + frame.bad_f]
+            t0 |= t1
+            t1 = mem64[stack + frame.bad_sm]
+            t0 |= t1
+            t1 = mem64[ccc + CCC_NET_MISMATCH]
+            t0 |= t1
+            t1 = mem64[ccc + CCC_RET_IN_NR]
+            t0 |= t1
+            t1 = mem64[ccc + CCC_ANY_UNPROV]
+            if t1 == 0 then
+                t1 = mem64[ccc + CCC_VAL_ERR]
+                t0 |= t1
+            end
+            if t0 ~= 0 then
+                goto .cer_violated
+            end
+
+            // Check UNPROVEN
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 ~= 0 then
+                goto .cer_unproven
+            end
+            t0 = mem64[cd + kyogre.CT_FLAGS]
+            t0 &= kyogre.CT_FLG_NORETURN
+            if t0 == 0 then
+                t0 = mem64[ccc + CCC_SAW_RET]
+                if t0 == 0 then
+                    goto .cer_unproven
+                end
+            end
+
+            // PROVEN
+            invoke advise.sb_begin
+            sb = r0
+            addr.near @a0, d_s_ct_p1
+            invoke advise.sb_cstr
+            a0 = mem64[ccc + CCC_ACT_REGS]
+            a1 = mem64[ccc + CCC_ACT_VECS]
+            a2 = mem64[ccc + CCC_ACT_FLAGS]
+            invoke advise.sb_reg_mask
+            addr.near @a0, d_s_ct_p2
+            invoke advise.sb_cstr
+            a0 = mem64[stack + frame.perm_r]
+            a1 = mem64[stack + frame.perm_v]
+            a2 = mem64[cd + kyogre.CT_FLAGS]
+            a2 &= kyogre.CT_FLG_CLOB_FLAGS
+            invoke advise.sb_reg_mask
+            addr.near @a0, d_s_ct_p3
+            invoke advise.sb_cstr
+            a0 = mem64[ccc + CCC_PEAK_STACK]
+            invoke advise.sb_u64
+            addr.near @a0, d_s_ct_p4
+            invoke advise.sb_cstr
+            a0 = mem64[ccc + CCC_ACT_NET]
+            invoke advise.sb_i64
+            a0 = sb
+            invoke advise.sb_end
+            det = r0
+            a0 = mem64[cd + kyogre.CT_MOD]
+            invoke core.mod_ptr
+            mod_nm = mem64[r0 + kyogre.MOD_NAME]
+            t0 = mem64[ccc + CCC_CTX]
+            mem64[stack + frame.pcla + PCLA_CTX] = t0
+            addr.near @t0, s_st_prov
+            mem64[stack + frame.pcla + PCLA_STATUS] = t0
+            mem64[stack + frame.pcla + PCLA_MOD] = mod_nm
+            t0 = mem64[cd + kyogre.CT_NAME]
+            mem64[stack + frame.pcla + PCLA_SYM] = t0
+            t0 = mem64[cd + kyogre.CT_FILE]
+            mem64[stack + frame.pcla + PCLA_FILE] = t0
+            t0 = mem64[cd + kyogre.CT_LINE]
+            mem64[stack + frame.pcla + PCLA_LINE] = t0
+            mem64[stack + frame.pcla + PCLA_DETAIL] = det
+            addr_stack @a0, frame.pcla
+            invoke print_contract_line
+            goto .cer_done
+
+        .cer_violated:
+            invoke advise.sb_begin
+            sb = r0
+            det = 0             // reuse det as has_part
+            t0 = mem64[stack + frame.bad_r]
+            t1 = mem64[stack + frame.bad_v]
+            t0 |= t1
+            if t0 ~= 0 then
+                addr.near @a0, d_s_ct_vreg1
+                invoke advise.sb_cstr
+                a0 = mem64[stack + frame.bad_r]
+                a1 = mem64[stack + frame.bad_v]
+                a2 = 0
+                invoke advise.sb_reg_mask
+                a0 = ')'
+                invoke advise.sb_ch
+                det = 1
+            end
+            t0 = mem64[stack + frame.bad_f]
+            if t0 ~= 0 then
+                if det ~= 0 then
+                    addr.near @a0, d_s_semi
+                    invoke advise.sb_cstr
+                end
+                addr.near @a0, d_s_ct_vflg
+                invoke advise.sb_cstr
+                det = 1
+            end
+            t0 = mem64[stack + frame.bad_sm]
+            if t0 ~= 0 then
+                if det ~= 0 then
+                    addr.near @a0, d_s_semi
+                    invoke advise.sb_cstr
+                end
+                addr.near @a0, d_s_ct_vsm1
+                invoke advise.sb_cstr
+                a0 = mem64[ccc + CCC_PEAK_STACK]
+                invoke advise.sb_u64
+                addr.near @a0, d_s_ct_vsm2
+                invoke advise.sb_cstr
+                a0 = mem64[cd + kyogre.CT_STACK_MAX]
+                invoke advise.sb_u64
+                det = 1
+            end
+            t0 = mem64[ccc + CCC_NET_MISMATCH]
+            if t0 ~= 0 then
+                if det ~= 0 then
+                    addr.near @a0, d_s_semi
+                    invoke advise.sb_cstr
+                end
+                addr.near @a0, d_s_ct_vsn1
+                invoke advise.sb_cstr
+                a0 = mem64[ccc + CCC_ACT_NET]
+                invoke advise.sb_i64
+                addr.near @a0, d_s_ct_vsn2
+                invoke advise.sb_cstr
+                a0 = mem64[ccc + CCC_EXP_NET]
+                invoke advise.sb_i64
+                det = 1
+            end
+            t0 = mem64[ccc + CCC_RET_IN_NR]
+            if t0 ~= 0 then
+                if det ~= 0 then
+                    addr.near @a0, d_s_semi
+                    invoke advise.sb_cstr
+                end
+                addr.near @a0, d_s_ct_vnr
+                invoke advise.sb_cstr
+            end
+            t0 = mem64[ccc + CCC_VAL_ERR]
+            if t0 ~= 0 then
+                if det ~= 0 then
+                    addr.near @a0, d_s_semi
+                    invoke advise.sb_cstr
+                end
+                t0 = mem64[ccc + CCC_VAL_ERR]
+                if t0 == 1 then
+                    addr.near @a0, d_s_ct_read_unspec
+                elseif t0 == 2 then
+                    addr.near @a0, d_s_ct_call_input
+                elseif t0 == 3 then
+                    addr.near @a0, d_s_ct_output_missing
+                else
+                    addr.near @a0, d_s_ct_cb_viol
+                end
+                invoke advise.sb_cstr
+            end
+            a0 = sb
+            invoke advise.sb_end
+            det = r0
+            a0 = mem64[cd + kyogre.CT_MOD]
+            invoke core.mod_ptr
+            mod_nm = mem64[r0 + kyogre.MOD_NAME]
+            t0 = mem64[ccc + CCC_CTX]
+            mem64[stack + frame.pcla + PCLA_CTX] = t0
+            addr.near @t0, s_st_viol
+            mem64[stack + frame.pcla + PCLA_STATUS] = t0
+            mem64[stack + frame.pcla + PCLA_MOD] = mod_nm
+            t0 = mem64[cd + kyogre.CT_NAME]
+            mem64[stack + frame.pcla + PCLA_SYM] = t0
+            t0 = mem64[cd + kyogre.CT_FILE]
+            mem64[stack + frame.pcla + PCLA_FILE] = t0
+            t0 = mem64[cd + kyogre.CT_LINE]
+            mem64[stack + frame.pcla + PCLA_LINE] = t0
+            mem64[stack + frame.pcla + PCLA_DETAIL] = det
+            addr_stack @a0, frame.pcla
+            invoke print_contract_line
+
+            addr.near @a0, d_r_cviol
+            invoke advise.is_rule_hidden
+            if r0 ~= 0 then
+                goto .cer_done
+            end
+            a0 = mem64[cd + kyogre.CT_FILE]
+            a1 = mem64[cd + kyogre.CT_LINE]
+            addr.near @a2, d_r_cviol
+            invoke advise.is_suppressed_at
+            if r0 ~= 0 then
+                goto .cer_done
+            end
+
+            invoke advise.sb_begin
+            sb = r0
+            addr.near @a0, d_s_cv_m1
+            invoke advise.sb_cstr
+            a0 = mod_nm
+            invoke advise.sb_cstr
+            a0 = '.'
+            invoke advise.sb_ch
+            a0 = mem64[cd + kyogre.CT_NAME]
+            invoke advise.sb_cstr
+            addr.near @a0, d_s_cv_m2
+            invoke advise.sb_cstr
+            a0 = det
+            invoke advise.sb_cstr
+            a0 = '.'
+            invoke advise.sb_ch
+            a0 = sb
+            invoke advise.sb_end
+            mem64[stack + frame.msg] = r0
+
+            invoke advise.sb_begin
+            sb = r0
+            a0 = mem64[ccc + CCC_ACT_REGS]
+            a1 = mem64[ccc + CCC_ACT_VECS]
+            a2 = mem64[ccc + CCC_ACT_FLAGS]
+            invoke advise.sb_reg_mask
+            a0 = sb
+            invoke advise.sb_end
+            mem64[stack + frame.act] = r0
+
+            invoke advise.sb_begin
+            sb = r0
+            a0 = mem64[stack + frame.perm_r]
+            a1 = mem64[stack + frame.perm_v]
+            a2 = mem64[cd + kyogre.CT_FLAGS]
+            a2 &= kyogre.CT_FLG_CLOB_FLAGS
+            invoke advise.sb_reg_mask
+            a0 = sb
+            invoke advise.sb_end
+            mem64[stack + frame.can] = r0
+
+            t0 = mem64[ccc + CCC_CTX]
+            mem64[stack + frame.pfa + PFA_CTX] = t0
+            addr.near @t0, d_r_cviol
+            mem64[stack + frame.pfa + PFA_RULE] = t0
+            t0 = mem64[cd + kyogre.CT_FILE]
+            mem64[stack + frame.pfa + PFA_FILE] = t0
+            t0 = mem64[cd + kyogre.CT_LINE]
+            mem64[stack + frame.pfa + PFA_LINE] = t0
+            t0 = mem64[stack + frame.msg]
+            mem64[stack + frame.pfa + PFA_MSG] = t0
+            t0 = mem64[stack + frame.act]
+            mem64[stack + frame.pfa + PFA_ACT] = t0
+            t0 = mem64[stack + frame.can]
+            mem64[stack + frame.pfa + PFA_CAN] = t0
+            mem64[stack + frame.pfa + PFA_EVS] = det
+            addr.near @t0, d_s_cv_cs
+            mem64[stack + frame.pfa + PFA_CS] = t0
+            addr_stack @a0, frame.pfa
+            invoke cc_push_finding
+            goto .cer_done
+
+        .cer_unproven:
+            t0 = mem64[ccc + CCC_ANY_UNPROV]
+            if t0 ~= 0 then
+                det = mem64[ccc + CCC_UNPROV_RSN]
+            else
+                addr.near @det, d_s_ct_noret
+            end
+            a0 = mem64[cd + kyogre.CT_MOD]
+            invoke core.mod_ptr
+            mod_nm = mem64[r0 + kyogre.MOD_NAME]
+            t0 = mem64[ccc + CCC_CTX]
+            mem64[stack + frame.pcla + PCLA_CTX] = t0
+            addr.near @t0, s_st_unpr
+            mem64[stack + frame.pcla + PCLA_STATUS] = t0
+            mem64[stack + frame.pcla + PCLA_MOD] = mod_nm
+            t0 = mem64[cd + kyogre.CT_NAME]
+            mem64[stack + frame.pcla + PCLA_SYM] = t0
+            t0 = mem64[cd + kyogre.CT_FILE]
+            mem64[stack + frame.pcla + PCLA_FILE] = t0
+            t0 = mem64[cd + kyogre.CT_LINE]
+            mem64[stack + frame.pcla + PCLA_LINE] = t0
+            mem64[stack + frame.pcla + PCLA_DETAIL] = det
+            addr_stack @a0, frame.pcla
+            invoke print_contract_line
+
+            addr.near @a0, d_r_cunpr
+            invoke advise.is_rule_hidden
+            if r0 ~= 0 then
+                goto .cer_done
+            end
+            a0 = mem64[cd + kyogre.CT_FILE]
+            a1 = mem64[cd + kyogre.CT_LINE]
+            addr.near @a2, d_r_cunpr
+            invoke advise.is_suppressed_at
+            if r0 ~= 0 then
+                goto .cer_done
+            end
+
+            invoke advise.sb_begin
+            sb = r0
+            addr.near @a0, d_s_cu_m1
+            invoke advise.sb_cstr
+            a0 = mod_nm
+            invoke advise.sb_cstr
+            a0 = '.'
+            invoke advise.sb_ch
+            a0 = mem64[cd + kyogre.CT_NAME]
+            invoke advise.sb_cstr
+            addr.near @a0, d_s_cv_m2
+            invoke advise.sb_cstr
+            a0 = det
+            invoke advise.sb_cstr
+            a0 = '.'
+            invoke advise.sb_ch
+            a0 = sb
+            invoke advise.sb_end
+            mem64[stack + frame.msg] = r0
+
+            t0 = mem64[ccc + CCC_CTX]
+            mem64[stack + frame.pfa + PFA_CTX] = t0
+            addr.near @t0, d_r_cunpr
+            mem64[stack + frame.pfa + PFA_RULE] = t0
+            t0 = mem64[cd + kyogre.CT_FILE]
+            mem64[stack + frame.pfa + PFA_FILE] = t0
+            t0 = mem64[cd + kyogre.CT_LINE]
+            mem64[stack + frame.pfa + PFA_LINE] = t0
+            t0 = mem64[stack + frame.msg]
+            mem64[stack + frame.pfa + PFA_MSG] = t0
+            mem64[stack + frame.pfa + PFA_ACT] = det
+            addr.near @t0, d_s_cu_can
+            mem64[stack + frame.pfa + PFA_CAN] = t0
+            mem64[stack + frame.pfa + PFA_EVS] = det
+            addr.near @t0, d_s_cu_cs
+            mem64[stack + frame.pfa + PFA_CS] = t0
+            addr_stack @a0, frame.pfa
+            invoke cc_push_finding
+        .cer_done:
+        end
+        ret
+    end
+
+align 4
+// check_contracts(arg0=AdviseCtx*)
+// Deferred contract in src/ (calls uncontracted advise.*).
 check_contracts:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-    sub sp, sp, 1168            // frame locals [sp+0 .. sp+1167]
-
-    mov x19, x0                 // ctx
-    ldr x20, [x28, kyogre.ST_CONTRACT_LEN]
-    cbz x20, .cc_done
-    ldr x21, [x28, kyogre.ST_CONTRACTS]
-    ldr x22, [x28, kyogre.ST_STMT_LEN]
-    ldr x23, [x28, kyogre.ST_ARCH]
-    ldr x24, [x19, advise.AC_SYM2STMT]
-
-    // Pre-allocate reusable states[stmt_len+1] and wl[stmt_len*4+16]
-    add x0, x22, 1
-    mov x1, advise.CS_SIZE
-    mul x0, x0, x1
-    bl sys.alloc
-    str x0, [sp, 128]           // states
-    lsl x0, x22, 2
-    add x0, x0, 16
-    str x0, [sp, 160]           // wl_cap
-    lsl x0, x0, 3
-    bl sys.alloc
-    str x0, [sp, 136]           // wl
-
-    str xzr, [sp, 96]           // ci = 0
-.cc_outer:
-    ldr x1, [sp, 96]
-    cmp x1, x20
-    b.ge .cc_done
-    mov x2, kyogre.CT_SIZE
-    madd x25, x1, x2, x21       // cd
-    str x25, [sp, 104]
-
-    // Abstract callback signature contracts have no body to verify
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    tst x2, kyogre.CT_FLG_CALLBACK
-    b.ne .cc_next
-
-    // Look up ordinary symbol (following canonical aliases)
-    ldr x0, [x25, kyogre.CT_MOD]
-    ldr x1, [x25, kyogre.CT_NAME]
-    bl core.find_ordinary_sym
-    cmp x0, 0
-    b.lt .cc_not_placed
-    bl core.resolve_alias_sym
-    str x0, [sp, 112]
-    cmp x0, 0
-    b.lt .cc_not_placed
-    bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
-    cbnz x2, .cc_not_placed     // SYM_LABEL == 0
-    ldr x2, [x0, kyogre.SM_ADDR_DEF]
-    cbnz x2, .cc_is_placed
-    // Under --gc, silently skip pruned imported library contracts
-    ldr x3, [x28, kyogre.ST_GC_ENABLED]
-    cbz x3, .cc_chk_unem
-    ldr x3, [x0, kyogre.SM_MOD]
-    cbnz x3, .cc_next
-.cc_chk_unem:
-    // If inside an unemitted region, skip silently
-    ldr x3, [x0, kyogre.SM_REG_IDX]
-    cmp x3, 0
-    b.lt .cc_not_placed
-    mov x0, x3
-    bl core.reg_ptr
-    ldr x4, [x0, kyogre.RG_EMITTED]
-    cbz x4, .cc_next
-.cc_not_placed:
-    bl advise.sb_begin
-    mov x26, x0
-    adr x0, d_s_ct_unpl1
-    bl advise.sb_cstr
-    ldr x0, [x25, kyogre.CT_NAME]
-    bl advise.sb_cstr
-    adr x0, d_s_ct_unpl2
-    bl advise.sb_cstr
-    mov x0, x26
-    bl advise.sb_end
-    mov x27, x0
-    ldr x0, [x25, kyogre.CT_MOD]
-    bl core.mod_ptr
-    ldr x2, [x0, kyogre.MOD_NAME]
-    mov x0, x19
-    adr x1, s_st_unpr
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
-    mov x6, x27
-    bl print_contract_line
-    b .cc_next
-
-.cc_is_placed:
-    ldr x0, [sp, 112]
-    ldr x26, [x24, x0, lsl 3]   // entry_idx
-    cmp x26, 0
-    b.lt .cc_next
-    str x26, [sp, 120]
-
-    // Zero states[0..stmt_len]
-    ldr x0, [sp, 128]
-    add x1, x22, 1
-    mov x2, advise.CS_SIZE
-    mul x1, x1, x2
-.cc_z_lp:
-    cbz x1, .cc_z_dn
-    stp xzr, xzr, [x0], 16
-    sub x1, x1, 16
-    b .cc_z_lp
-.cc_z_dn:
-    // Mark states[entry_idx].visited = 1; push entry_idx on wl
-    ldr x0, [sp, 128]
-    mov x1, advise.CS_SIZE
-    madd x0, x26, x1, x0
-    mov x2, 1
-    str x2, [x0, advise.CS_VISITED]
-    ldr x3, [x25, kyogre.CT_IN_MASK]
-    str x3, [x0, advise.CS_VAL_GP]
-    str x3, [x0, advise.CS_PRES_GP]
-    ldr x3, [x25, kyogre.CT_IN_VEC]
-    str x3, [x0, advise.CS_VAL_VEC]
-    str x3, [x0, advise.CS_PRES_VEC]
-    ldr x0, [sp, 136]
-    str x26, [x0]
-    str xzr, [sp, 144]          // wl_head = 0
-    mov x2, 1
-    str x2, [sp, 152]           // wl_tail = 1
-    str xzr, [sp, 168]          // actual_regs
-    str xzr, [sp, 176]          // actual_vecs
-    str xzr, [sp, 184]          // actual_flags
-    str xzr, [sp, 192]          // peak_stack
-    str xzr, [sp, 200]          // saw_ret
-    str xzr, [sp, 208]          // net_mismatch
-    str xzr, [sp, 216]          // actual_net
-    str xzr, [sp, 224]          // any_unproven
-    adr x2, d_s_empty
-    str x2, [sp, 232]           // unproven_reason
-    str xzr, [sp, 240]          // ret_in_noreturn
-    str xzr, [sp, 248]          // steps
-    str xzr, [sp, 1160]         // value-read / callback violation
-    str x26, [sp, 288]          // unproven_stmt = entry_idx
-    // expected_net
-    ldr x3, [x25, kyogre.CT_FLAGS]
-    tst x3, kyogre.CT_FLG_HAS_SNET
-    ldr x4, [x25, kyogre.CT_STACK_NET]
-    csel x4, x4, xzr, ne
-    str x4, [sp, 272]
-
-    // ---- Worklist Loop ----
-.cc_wl:
-    ldr x1, [sp, 144]           // wl_head
-    ldr x2, [sp, 152]           // wl_tail
-    cmp x1, x2
-    b.eq .cc_wl_done
-    ldr x3, [sp, 248]           // steps
-    cmp x3, 32768
-    b.ge .cc_wl_done
-    add x3, x3, 1
-    str x3, [sp, 248]
-
-    ldr x4, [sp, 136]
-    ldr x26, [x4, x1, lsl 3]    // idx
-    str x26, [sp, 280]
-    add x1, x1, 1
-    ldr x5, [sp, 160]
-    cmp x1, x5
-    csel x1, xzr, x1, eq
-    str x1, [sp, 144]
-
-    // cur = states[idx]
-    add x0, sp, 296
-    ldr x1, [sp, 128]
-    mov x2, advise.CS_SIZE
-    madd x1, x26, x2, x1
-    bl cstate_copy
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [sp, 296 + advise.CS_MVECS]
-    stp x1, x2, [sp]
-
-    // Update peak_stack
-    ldr x1, [sp, 296 + advise.CS_SDEPTH]
-    cmp x1, 0
-    b.lt .cc_get_st
-    ldr x2, [sp, 192]
-    cmp x1, x2
-    b.ls .cc_get_st
-    str x1, [sp, 192]
-
-.cc_get_st:
-    mov x0, x26
-    bl core.stmt_ptr
-    mov x27, x0                 // st
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.eq .cc_is_insn
-    // Non-insn
-    cmp x1, kyogre.STMT_DATA
-    b.eq .cc_fall_data
-    cmp x1, kyogre.STMT_FILL
-    b.eq .cc_fall_data
-    cmp x1, kyogre.STMT_PADTO
-    b.eq .cc_fall_data
-    // Label / anchor / align -> fall through to idx+1
-    mov x1, 1
-    str x1, [sp, 256]
-    mov x1, -1
-    str x1, [sp, 264]
-    b .cc_propagate
-
-.cc_fall_data:
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_wl
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_data
-    str x1, [sp, 232]
-    b .cc_wl
-
-.cc_is_insn:
-    mov x1, 1
-    str x1, [sp, 256]           // falls_through = 1
-    mov x1, -1
-    str x1, [sp, 264]           // branch_target_idx = -1
-
-    cmp x23, kyogre.ARCH_AARCH64
-    b.ne .cc_x86_step
-
-    // ======== AArch64 Contract Step ========
-    ldr x9, [x27, kyogre.SN_ARG1]
-    cbz x9, .cc_propagate
-    ldr x10, [x9, a64_enc.AI_MNEM]
-    cbz x10, .cc_propagate
-    // Save ins=x9, mnem=x10 in stack slots? Easier: push/pop around calls or keep in callee-saved?
-    // Let's keep ins in [sp+16], mnem in [sp+24], nops in [sp+32], ops in [sp+40]
-    str x9, [sp, 16]
-    str x10, [sp, 24]
-    ldr x11, [x9, a64_enc.AI_NOPS]
-    str x11, [sp, 32]
-    add x12, x9, a64_enc.AI_OPS
-    str x12, [sp, 40]
-
-    ldr x0, [sp, 24]
-    adr x1, advise.m_stp
-    bl sys.streq
-    cbnz x0, .ca_after_read
-    ldr x0, [sp, 24]
-    adr x1, advise.m_str
-    bl sys.streq
-    cbnz x0, .ca_after_read
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldp
-    bl sys.streq
-    cbnz x0, .ca_after_read
-    add x0, sp, 296
-    mov x1, x9
-    bl check_unsp_a64_reads
-    cbz x0, .ca_after_read
-    mov x1, 1
-    str x1, [sp, 1160]
-.ca_after_read:
-
-    // 1. ret
-    mov x0, x10
-    adr x1, advise.m_ret
-    bl sys.streq
-    cbz x0, .ca_svc
-    b .cc_do_ret
-
-.ca_svc:
-    ldr x0, [sp, 24]
-    adr x1, d_cm_svc
-    bl sys.streq
-    cbz x0, .ca_br
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, 1
-    str x1, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    tst x2, kyogre.CT_FLG_NORETURN
-    b.eq .cc_propagate
-    str xzr, [sp, 256]
-    b .cc_propagate
-
-.ca_br:
-    ldr x0, [sp, 24]
-    adr x1, d_cm_br
-    bl sys.streq
-    cbz x0, .ca_chk_blr
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    cbnz x4, .ca_mech
-    b .cc_try_jumptable
-.ca_chk_blr:
-    ldr x0, [sp, 24]
-    adr x1, d_cm_blr
-    bl sys.streq
-    cbz x0, .ca_bl
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    cbnz x4, .ca_mech
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
-    ldr x2, [x27, kyogre.SN_MOD]
-    bl find_call_contract_at
-    cbz x0, .ca_indir
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, 1 << 30         // LR clobbered
-    str x1, [sp, 296 + advise.CS_MREGS]
-    b .ca_bl_have_ct
-.ca_mech:
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    ldr x1, [x4, 8]            // target Expr*
-    mov x0, x27
-    str x4, [sp, 48]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_mech_unp
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .ca_mech_unp
-    str x0, [sp, 264]
-    mov x1, x0
-    add x0, sp, 296
-    bl apply_callee_state
-    orr x1, x0, x1
-    cbz x1, .ca_mech_effects
-    mov x1, 2
-    str x1, [sp, 1160]
-.ca_mech_effects:
-    ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MREGS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MVECS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_HAS_SMAX
-    b.eq .ca_mech_net
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
-    add x6, x6, x7
-    ldr x8, [sp, 192]
-    cmp x6, x8
-    csel x8, x6, x8, hi
-    str x8, [sp, 192]
-.ca_mech_net:
-    tst x5, kyogre.CT_FLG_HAS_SNET
-    b.eq .ca_mech_kind
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
-    add x6, x6, x7
-    str x6, [sp, 296 + advise.CS_SDEPTH]
-.ca_mech_kind:
-    ldr x4, [sp, 48]
-    ldr x5, [x4]                // 1=call, 2=tail
-    cmp x5, 1
-    b.ne .ca_mech_tail
-    mov x1, 1
-    str x1, [sp, 256]
-    ldr x6, [sp, 296 + advise.CS_MREGS]
-    orr x6, x6, 1 << 30
-    str x6, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-.ca_mech_tail:
-    str xzr, [sp, 256]
-    ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_NORETURN
-    b.ne .cc_propagate
-    b .cc_do_ret
-.ca_mech_unp:
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_propagate
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_uncon
-    str x1, [sp, 232]
-    b .cc_propagate
-.ca_indir:
-    str xzr, [sp, 256]
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_propagate
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_indir
-    str x1, [sp, 232]
-    b .cc_propagate
-
-.ca_bl:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_bl
-    bl sys.streq
-    cbz x0, .ca_b
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, 1 << 30         // LR clobbered
-    str x1, [sp, 296 + advise.CS_MREGS]
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .ca_bl_unp
-    ldr x12, [sp, 40]
-    ldr x3, [x12, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .ca_bl_unp
-    mov x0, x27
-    ldr x1, [x12, a64_enc.AO_E]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_bl_unp
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .ca_bl_unp
-.ca_bl_have_ct:
-    // Apply callee contract and distinguish defined outputs from unspecified clobbers.
-    str x0, [sp, 264]           // preserve callee ptr
-    mov x1, x0
-    add x0, sp, 296
-    bl apply_callee_state
-    orr x1, x0, x1
-    cbz x1, .ca_bl_effects
-    mov x1, 2
-    str x1, [sp, 1160]          // unavailable call input
-.ca_bl_effects:
-    ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MREGS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MVECS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_CLOB_FLAGS
-    b.eq .ca_bl_sm
-    mov x4, 1
-    str x4, [sp, 296 + advise.CS_MFLAGS]
-.ca_bl_sm:
-    tst x5, kyogre.CT_FLG_HAS_SMAX
-    b.eq .ca_bl_sn
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    cmp x6, 0
-    b.lt .ca_bl_sn
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
-    add x6, x6, x7
-    ldr x8, [sp, 192]
-    cmp x6, x8
-    b.ls .ca_bl_sn
-    str x6, [sp, 192]
-.ca_bl_sn:
-    tst x5, kyogre.CT_FLG_HAS_SNET
-    b.eq .ca_bl_nr
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
-    add x6, x6, x7
-    str x6, [sp, 296 + advise.CS_SDEPTH]
-.ca_bl_nr:
-    tst x5, kyogre.CT_FLG_NORETURN
-    b.eq .cc_propagate
-    str xzr, [sp, 256]
-    b .cc_propagate
-.ca_bl_unp:
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_propagate
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_uncon
-    str x1, [sp, 232]
-    b .cc_propagate
-
-.ca_b:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_b
-    bl sys.streq
-    cbz x0, .ca_cond_br
-    str xzr, [sp, 256]
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .ca_b_unp
-    ldr x12, [sp, 40]
-    ldr x3, [x12, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .ca_b_unp
-    mov x0, x27
-    ldr x1, [x12, a64_enc.AO_E]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_b_unp
-    mov x13, x0                 // tsid
-    ldr x14, [sp, 112]          // sym_idx
-    cmp x13, x14
-    b.eq .ca_b_int
-    str x13, [sp, 48]
-    bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
-    cbnz x2, .ca_b_int_r        // SYM_LABEL == 0
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .ca_b_int_r
-    // Tail-call to contracted routine
-    b .cc_tail_call
-.ca_b_int_r:
-    ldr x13, [sp, 48]
-.ca_b_int:
-    ldr x1, [x24, x13, lsl 3]
-    str x1, [sp, 264]
-    b .cc_propagate
-.ca_b_unp:
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_propagate
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_unres
-    str x1, [sp, 232]
-    b .cc_propagate
-
-.ca_cond_br:
-    ldr x10, [sp, 24]
-    ldrb w2, [x10]
-    cmp w2, 'b'
-    b.ne .ca_cb_chk
-    ldrb w2, [x10, 1]
-    cmp w2, '.'
-    b.eq .ca_is_cbr
-.ca_cb_chk:
-    mov x0, x10
-    adr x1, advise.m_cbz
-    bl sys.streq
-    cbnz x0, .ca_is_cbr
-    ldr x0, [sp, 24]
-    adr x1, advise.m_cbnz
-    bl sys.streq
-    cbnz x0, .ca_is_cbr
-    ldr x0, [sp, 24]
-    adr x1, advise.m_tbz
-    bl sys.streq
-    cbnz x0, .ca_is_cbr
-    ldr x0, [sp, 24]
-    adr x1, advise.m_tbnz
-    bl sys.streq
-    cbz x0, .ca_stp
-.ca_is_cbr:
-    ldr x11, [sp, 32]
-    cbz x11, .ca_b_unp
-    sub x11, x11, 1
-    mov x2, a64_enc.AO_SIZE
-    ldr x12, [sp, 40]
-    madd x12, x11, x2, x12
-    ldr x3, [x12, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .ca_b_unp
-    mov x0, x27
-    ldr x1, [x12, a64_enc.AO_E]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_b_unp
-    ldr x1, [x24, x0, lsl 3]
-    str x1, [sp, 264]
-    b .cc_propagate
-
-.ca_stp:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_stp
-    bl sys.streq
-    cbz x0, .ca_ldp
-    ldr x11, [sp, 32]
-    cmp x11, 3
-    b.ne .ca_gen
-    ldr x12, [sp, 40]
-    add x13, x12, 2 * a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_MEM
-    b.ne .ca_gen
-    ldr x2, [x13, a64_enc.AO_B]
-    cmp x2, 31                  // SP base?
-    b.ne .ca_gen
-    // stp r0, r1, [sp, ...]
-    ldr x1, [x13, a64_enc.AO_E]
-    mov x0, 0
-    cbz x1, .ca_stp_off_ok
-    mov x0, x27
-    bl advise.eval_pure_i64
-    cbz x1, .ca_nonconst_sp
-.ca_stp_off_ok:
-    mov x9, x0                  // off
-    ldr x12, [sp, 40]
-    add x13, x12, 2 * a64_enc.AO_SIZE
-    ldr x10, [x13, a64_enc.AO_A] // mem_mode
-    ldr x11, [sp, 296 + advise.CS_SDEPTH] // eff_depth
-    cmp x10, a64_enc.AMEM_PRE
-    b.ne .ca_stp_regs
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    mov x9, 0
-.ca_stp_regs:
-    // Determine r0, r1, step (8 or 16 for Q)
-    mov x14, -1                 // r0
-    mov x15, -1                 // r1
-    mov x5, 8                   // step
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_stp_r1
-    ldr x3, [x12, a64_enc.AO_A]
-    ldr x4, [x12, a64_enc.AO_B]
-    cmp x3, a64_enc.RCLS_X
-    b.ne .ca_stp_r0d
-    cmp x4, 31
-    b.ge .ca_stp_r1
-    mov x14, x4
-    b .ca_stp_r1
-.ca_stp_r0d:
-    cmp x3, a64_enc.RCLS_D
-    b.ne .ca_stp_r0q
-    add x14, x4, 100
-    b .ca_stp_r1
-.ca_stp_r0q:
-    cmp x3, a64_enc.RCLS_Q
-    b.ne .ca_stp_r1
-    add x14, x4, 100
-    mov x5, 16
-.ca_stp_r1:
-    add x6, x12, a64_enc.AO_SIZE
-    ldr x2, [x6, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_stp_save
-    ldr x3, [x6, a64_enc.AO_A]
-    ldr x4, [x6, a64_enc.AO_B]
-    cmp x3, a64_enc.RCLS_X
-    b.ne .ca_stp_r1d
-    cmp x4, 31
-    b.ge .ca_stp_save
-    mov x15, x4
-    b .ca_stp_save
-.ca_stp_r1d:
-    cmp x3, a64_enc.RCLS_D
-    b.ne .ca_stp_r1q
-    add x15, x4, 100
-    b .ca_stp_save
-.ca_stp_r1q:
-    cmp x3, a64_enc.RCLS_Q
-    b.ne .ca_stp_save
-    add x15, x4, 100
-    mov x5, 16
-.ca_stp_save:
-    // save slot (eff_depth - off, r0) and (eff_depth - off - step, r1)
-    sub x6, x11, x9             // slot0_off
-    sub x7, x6, x5              // slot1_off
-    stp x7, x15, [sp, 48]
-    stp x9, x10, [sp, 64]
-    add x0, sp, 296
-    mov x1, x6
-    mov x2, x14
-    bl cstate_save_slot
-    add x0, sp, 296
-    ldp x1, x2, [sp, 48]
-    bl cstate_save_slot
-    ldp x9, x10, [sp, 64]
-    cmp x10, a64_enc.AMEM_POST
-    b.ne .cc_propagate
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    b .cc_propagate
-
-.ca_ldp:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldp
-    bl sys.streq
-    cbz x0, .ca_str
-    ldr x11, [sp, 32]
-    cmp x11, 3
-    b.ne .ca_gen
-    ldr x12, [sp, 40]
-    add x13, x12, 2 * a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_MEM
-    b.ne .ca_gen
-    ldr x2, [x13, a64_enc.AO_B]
-    cmp x2, 31
-    b.ne .ca_gen
-    ldr x1, [x13, a64_enc.AO_E]
-    mov x0, 0
-    cbz x1, .ca_ldp_off_ok
-    mov x0, x27
-    bl advise.eval_pure_i64
-    cbz x1, .ca_nonconst_sp
-.ca_ldp_off_ok:
-    mov x9, x0                  // off
-    ldr x12, [sp, 40]
-    add x13, x12, 2 * a64_enc.AO_SIZE
-    ldr x10, [x13, a64_enc.AO_A] // mem_mode
-    ldr x11, [sp, 296 + advise.CS_SDEPTH] // access_depth
-    mov x14, x9                 // access_off
-    cmp x10, a64_enc.AMEM_PRE
-    b.ne .ca_ldp_post_chk
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    mov x14, 0
-    b .ca_ldp_step
-.ca_ldp_post_chk:
-    cmp x10, a64_enc.AMEM_POST
-    b.ne .ca_ldp_step
-    mov x14, 0
-.ca_ldp_step:
-    mov x5, 8
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_ldp_loop_init
-    ldr x3, [x12, a64_enc.AO_A]
-    cmp x3, a64_enc.RCLS_Q
-    b.ne .ca_ldp_loop_init
-    mov x5, 16
-.ca_ldp_loop_init:
-    sub x6, x11, x14            // base_slot_off = access_depth - access_off
-    stp x9, x10, [sp, 48]       // save off, mem_mode
-    stp x6, x5, [sp, 64]        // save base_slot_off, step
-    str xzr, [sp, 80]           // k = 0
-.ca_ldp_klp:
-    ldr x7, [sp, 80]
-    cmp x7, 2
-    b.ge .ca_ldp_post_upd
-    ldr x12, [sp, 40]
-    mov x2, a64_enc.AO_SIZE
-    madd x13, x7, x2, x12
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_ldp_knx
-    ldr x3, [x13, a64_enc.AO_A]
-    ldr x4, [x13, a64_enc.AO_B]
-    ldp x6, x5, [sp, 64]
-    mul x8, x7, x5
-    sub x1, x6, x8              // slot_off = base - k*step
-    cmp x3, a64_enc.RCLS_X
-    b.eq .ca_ldp_x
-    cmp x3, a64_enc.RCLS_W
-    b.eq .ca_ldp_w
-    cmp x3, a64_enc.RCLS_D
-    b.eq .ca_ldp_dq
-    cmp x3, a64_enc.RCLS_Q
-    b.eq .ca_ldp_dq
-    cmp x3, a64_enc.RCLS_S
-    b.ne .ca_ldp_knx
-    mov x8, 1
-    lsl x8, x8, x4
-    ldr x9, [sp, 296 + advise.CS_MVECS]
-    orr x9, x9, x8
-    str x9, [sp, 296 + advise.CS_MVECS]
-    b .ca_ldp_knx
-.ca_ldp_x:
-    cmp x4, 31
-    b.ge .ca_ldp_knx
-    add x0, sp, 296
-    mov x2, x4
-    str x4, [sp, 88]
-    bl cstate_try_restore
-    cbnz x0, .ca_ldp_knx
-    ldr x4, [sp, 88]
-.ca_ldp_w:
-    cmp x4, 31
-    b.ge .ca_ldp_knx
-    mov x8, 1
-    lsl x8, x8, x4
-    ldr x9, [sp, 296 + advise.CS_MREGS]
-    orr x9, x9, x8
-    str x9, [sp, 296 + advise.CS_MREGS]
-    mov x1, x8
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-    b .ca_ldp_knx
-.ca_ldp_dq:
-    add x0, sp, 296
-    add x2, x4, 100
-    str x4, [sp, 88]
-    bl cstate_try_restore
-    cbnz x0, .ca_ldp_knx
-    ldr x4, [sp, 88]
-    mov x8, 1
-    lsl x8, x8, x4
-    ldr x9, [sp, 296 + advise.CS_MVECS]
-    orr x9, x9, x8
-    str x9, [sp, 296 + advise.CS_MVECS]
-    mov x1, 0
-    mov x2, x8
-    add x0, sp, 296
-    bl cstate_define
-.ca_ldp_knx:
-    ldr x7, [sp, 80]
-    add x7, x7, 1
-    str x7, [sp, 80]
-    b .ca_ldp_klp
-.ca_ldp_post_upd:
-    ldp x9, x10, [sp, 48]
-    cmp x10, a64_enc.AMEM_POST
-    b.ne .cc_propagate
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    b .cc_propagate
-
-.ca_str:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_str
-    bl sys.streq
-    cbnz x0, .ca_is_str
-    ldr x0, [sp, 24]
-    adr x1, advise.m_strb
-    bl sys.streq
-    cbnz x0, .ca_is_str
-    ldr x0, [sp, 24]
-    adr x1, advise.m_strh
-    bl sys.streq
-    cbnz x0, .ca_is_str
-    ldr x0, [sp, 24]
-    adr x1, advise.m_stur
-    bl sys.streq
-    cbz x0, .ca_ldr
-.ca_is_str:
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .ca_gen
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_MEM
-    b.ne .ca_gen
-    ldr x2, [x13, a64_enc.AO_B]
-    cmp x2, 31
-    b.ne .ca_str_nonsp
-    ldr x1, [x13, a64_enc.AO_E]
-    mov x0, 0
-    cbz x1, .ca_str_off_ok
-    mov x0, x27
-    bl advise.eval_pure_i64
-    cbz x1, .ca_nonconst_sp
-.ca_str_off_ok:
-    mov x9, x0
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x10, [x13, a64_enc.AO_A]
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    mov x14, x9
-    cmp x10, a64_enc.AMEM_PRE
-    b.ne .ca_str_chk
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    mov x14, 0
-.ca_str_chk:
-    sub x15, x11, x14           // slot_off
-    stp x9, x10, [sp, 48]
-    str x15, [sp, 64]
-    ldr x0, [sp, 24]
-    adr x1, advise.m_str
-    bl sys.streq
-    cbz x0, .ca_str_inv
-    ldr x12, [sp, 40]
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_str_inv
-    ldr x3, [x12, a64_enc.AO_A]
-    ldr x4, [x12, a64_enc.AO_B]
-    cmp x3, a64_enc.RCLS_X
-    b.ne .ca_str_dq
-    cmp x4, 31
-    b.ge .ca_str_inv
-    add x0, sp, 296
-    ldr x1, [sp, 64]
-    mov x2, x4
-    bl cstate_save_slot
-    b .ca_str_post
-.ca_str_dq:
-    cmp x3, a64_enc.RCLS_D
-    b.eq .ca_str_isdq
-    cmp x3, a64_enc.RCLS_Q
-    b.ne .ca_str_inv
-.ca_str_isdq:
-    add x0, sp, 296
-    ldr x1, [sp, 64]
-    add x2, x4, 100
-    bl cstate_save_slot
-    b .ca_str_post
-.ca_str_inv:
-    add x0, sp, 296
-    ldr x1, [sp, 64]
-    bl cstate_invalidate_slot
-.ca_str_post:
-    ldp x9, x10, [sp, 48]
-    cmp x10, a64_enc.AMEM_POST
-    b.ne .cc_propagate
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    b .cc_propagate
-.ca_str_nonsp:
-    // Check if storing into a callback-typed struct field
-    ldr x1, [x13, a64_enc.AO_E]
-    cbz x1, .ca_str_nonsp_wb
-    mov x0, x27
-    bl find_cb_field_for_expr
-    cbz x0, .ca_str_nonsp_wb
-    mov x9, x0                  // cbf
-    ldr x12, [sp, 40]
-    mov x1, 0                   // default unknown
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_str_cb_v
-    ldr x3, [x12, a64_enc.AO_A]
-    cmp x3, a64_enc.RCLS_X
-    b.ne .ca_str_cb_v
-    ldr x4, [x12, a64_enc.AO_B]
-    cmp x4, 31
-    b.eq .ca_str_cb_null
-    add x5, sp, 296 + advise.CS_REG_SYM
-    ldr x1, [x5, x4, lsl 3]
-    b .ca_str_cb_v
-.ca_str_cb_null:
-    mov x1, 1
-.ca_str_cb_v:
-    mov x0, x9
-    bl verify_cb_store
-    cbz x0, .ca_str_nonsp_wb
-    cmp x0, 1
-    b.ne .ca_str_cb_unp
-    mov x1, 4
-    str x1, [sp, 1160]
-    b .ca_str_nonsp_wb
-.ca_str_cb_unp:
-    ldr x1, [sp, 224]
-    cbnz x1, .ca_str_nonsp_wb
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_cb_unp
-    str x1, [sp, 232]
-.ca_str_nonsp_wb:
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x3, [x13, a64_enc.AO_A]
-    cmp x3, a64_enc.AMEM_PRE
-    b.eq .ca_str_wb
-    cmp x3, a64_enc.AMEM_POST
-    b.ne .cc_propagate
-.ca_str_wb:
-    ldr x2, [x13, a64_enc.AO_B]
-    mov x4, 1
-    lsl x4, x4, x2
-    ldr x5, [sp, 296 + advise.CS_MREGS]
-    orr x5, x5, x4
-    str x5, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-
-.ca_ldr:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldr
-    bl sys.streq
-    cbnz x0, .ca_is_ldr
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldrb
-    bl sys.streq
-    cbnz x0, .ca_is_ldr
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldrh
-    bl sys.streq
-    cbnz x0, .ca_is_ldr
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldrsw
-    bl sys.streq
-    cbnz x0, .ca_is_ldr
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldur
-    bl sys.streq
-    cbz x0, .ca_ld1
-.ca_is_ldr:
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .ca_gen
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_MEM
-    b.ne .ca_gen
-    // Determine rn (-1), vn (-1), rcls
-    mov x14, -1
-    mov x15, -1
-    mov x3, 0
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_ldr_chksp
-    ldr x3, [x12, a64_enc.AO_A]
-    ldr x4, [x12, a64_enc.AO_B]
-    cmp x3, a64_enc.RCLS_X
-    b.eq .ca_ldr_rn
-    cmp x3, a64_enc.RCLS_W
-    b.eq .ca_ldr_rn
-    cmp x3, a64_enc.RCLS_B
-    b.lt .ca_ldr_chksp
-    cmp x3, a64_enc.RCLS_Q
-    b.gt .ca_ldr_chksp
-    mov x15, x4
-    b .ca_ldr_chksp
-.ca_ldr_rn:
-    cmp x4, 31
-    b.ge .ca_ldr_chksp
-    mov x14, x4
-.ca_ldr_chksp:
-    stp x14, x15, [sp, 48]      // rn, vn
-    str x3, [sp, 64]            // rcls
-    str xzr, [sp, 72]           // restored = 0
-    ldr x2, [x13, a64_enc.AO_B]
-    cmp x2, 31
-    b.ne .ca_ldr_nonsp
-    ldr x1, [x13, a64_enc.AO_E]
-    mov x0, 0
-    cbz x1, .ca_ldr_off_ok
-    mov x0, x27
-    bl advise.eval_pure_i64
-    cbz x1, .ca_nonconst_sp
-.ca_ldr_off_ok:
-    mov x9, x0
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x10, [x13, a64_enc.AO_A]
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    mov x5, x9
-    cmp x10, a64_enc.AMEM_PRE
-    b.ne .ca_ldr_pchk
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    mov x5, 0
-    b .ca_ldr_rest
-.ca_ldr_pchk:
-    cmp x10, a64_enc.AMEM_POST
-    b.ne .ca_ldr_rest
-    mov x5, 0
-.ca_ldr_rest:
-    sub x6, x11, x5             // slot_off
-    stp x9, x10, [sp, 80]       // off, mem_mode
-    str x6, [sp, 88]
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldr
-    bl sys.streq
-    cbz x0, .ca_ldr_post
-    ldp x14, x15, [sp, 48]
-    ldr x3, [sp, 64]
-    cmp x14, 0
-    b.lt .ca_ldr_rv
-    cmp x3, a64_enc.RCLS_X
-    b.ne .ca_ldr_post
-    add x0, sp, 296
-    ldr x1, [sp, 88]
-    mov x2, x14
-    bl cstate_try_restore
-    str x0, [sp, 72]
-    b .ca_ldr_post
-.ca_ldr_rv:
-    cmp x15, 0
-    b.lt .ca_ldr_post
-    cmp x3, a64_enc.RCLS_D
-    b.eq .ca_ldr_rv_go
-    cmp x3, a64_enc.RCLS_Q
-    b.ne .ca_ldr_post
-.ca_ldr_rv_go:
-    add x0, sp, 296
-    ldr x1, [sp, 88]
-    add x2, x15, 100
-    bl cstate_try_restore
-    str x0, [sp, 72]
-.ca_ldr_post:
-    ldp x9, x10, [sp, 80]
-    cmp x10, a64_enc.AMEM_POST
-    b.ne .ca_ldr_mark
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    sub x11, x11, x9
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    b .ca_ldr_mark
-.ca_ldr_nonsp:
-    ldr x3, [x13, a64_enc.AO_A]
-    cmp x3, a64_enc.AMEM_PRE
-    b.eq .ca_ldr_wb
-    cmp x3, a64_enc.AMEM_POST
-    b.ne .ca_ldr_mark
-.ca_ldr_wb:
-    mov x4, 1
-    lsl x4, x4, x2
-    ldr x5, [sp, 296 + advise.CS_MREGS]
-    orr x5, x5, x4
-    str x5, [sp, 296 + advise.CS_MREGS]
-.ca_ldr_mark:
-    ldr x0, [sp, 72]
-    cbnz x0, .cc_propagate
-    ldp x14, x15, [sp, 48]
-    cmp x14, 0
-    b.lt .ca_ldr_mv
-    mov x4, 1
-    lsl x4, x4, x14
-    ldr x5, [sp, 296 + advise.CS_MREGS]
-    orr x5, x5, x4
-    str x5, [sp, 296 + advise.CS_MREGS]
-    mov x1, x4
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-.ca_ldr_mv:
-    cmp x15, 0
-    b.lt .cc_propagate
-    mov x4, 1
-    lsl x4, x4, x15
-    ldr x5, [sp, 296 + advise.CS_MVECS]
-    orr x5, x5, x4
-    str x5, [sp, 296 + advise.CS_MVECS]
-    mov x1, 0
-    mov x2, x4
-    add x0, sp, 296
-    bl cstate_define
-    b .cc_propagate
-
-.ca_ld1:
-    ldr x0, [sp, 24]
-    adr x1, d_cm_ld1
-    bl sys.streq
-    cbnz x0, .ca_is_ldst1
-    ldr x0, [sp, 24]
-    adr x1, d_cm_st1
-    bl sys.streq
-    cbz x0, .ca_sp_adj
-.ca_is_ldst1:
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .ca_gen
-    ldr x12, [sp, 40]
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_VLIST
-    b.ne .ca_gen
-    ldr x0, [sp, 24]
-    adr x1, d_cm_ld1
-    bl sys.streq
-    cbz x0, .ca_ld1_wb
-    ldr x12, [sp, 40]
-    ldr x3, [x12, a64_enc.AO_A] // first
-    ldr x4, [x12, a64_enc.AO_B] // count
-    ldr x5, [sp, 296 + advise.CS_MVECS]
-    mov x8, 0
-.ca_ld1_lp:
-    cbz x4, .ca_ld1_st
-    and x6, x3, 31
-    mov x7, 1
-    lsl x7, x7, x6
-    orr x5, x5, x7
-    orr x8, x8, x7
-    add x3, x3, 1
-    sub x4, x4, 1
-    b .ca_ld1_lp
-.ca_ld1_st:
-    str x5, [sp, 296 + advise.CS_MVECS]
-    mov x1, 0
-    mov x2, x8
-    add x0, sp, 296
-    bl cstate_define
-.ca_ld1_wb:
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_MEM
-    b.ne .cc_propagate
-    ldr x3, [x13, a64_enc.AO_A]
-    cmp x3, a64_enc.AMEM_POST
-    b.eq .ca_ld1_wb_ok
-    cmp x3, a64_enc.AMEM_POST_REG
-    b.ne .cc_propagate
-.ca_ld1_wb_ok:
-    ldr x4, [x13, a64_enc.AO_B]
-    cmp x4, 31
-    b.ge .cc_propagate
-    mov x5, 1
-    lsl x5, x5, x4
-    ldr x6, [sp, 296 + advise.CS_MREGS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-
-.ca_sp_adj:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_add
-    bl sys.streq
-    cbnz x0, .ca_is_spadj
-    ldr x0, [sp, 24]
-    adr x1, advise.m_sub
-    bl sys.streq
-    cbz x0, .ca_gen
-.ca_is_spadj:
-    ldr x11, [sp, 32]
-    cmp x11, 3
-    b.ne .ca_gen
-    ldr x12, [sp, 40]
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_gen
-    ldr x3, [x12, a64_enc.AO_A]
-    cmp x3, a64_enc.RCLS_SP
-    b.ne .ca_gen
-    // add/sub sp, sp, #imm
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_dyn_sp
-    ldr x3, [x13, a64_enc.AO_A]
-    cmp x3, a64_enc.RCLS_SP
-    b.ne .ca_dyn_sp
-    add x14, x12, 2 * a64_enc.AO_SIZE
-    ldr x2, [x14, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_IMM
-    b.ne .ca_dyn_sp
-    mov x0, x27
-    ldr x1, [x14, a64_enc.AO_E]
-    bl advise.eval_pure_i64
-    cbz x1, .ca_dyn_sp
-    mov x9, x0
-    ldr x0, [sp, 24]
-    adr x1, advise.m_sub
-    bl sys.streq
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    cbz x0, .ca_sp_add
-    add x11, x11, x9
-    b .ca_sp_st
-.ca_sp_add:
-    sub x11, x11, x9
-.ca_sp_st:
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    b .cc_propagate
-
-.ca_dyn_sp:
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_propagate
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_dynsp
-    str x1, [sp, 232]
-    b .cc_propagate
-.ca_nonconst_sp:
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_propagate
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_ncsp
-    str x1, [sp, 232]
-    b .cc_propagate
-
-.ca_gen:
-    // Flag-setting AArch64 instructions
-    adr x9, d_ca_flg_tbl
-.ca_fl_lp:
-    ldr x1, [x9], 8
-    cbz x1, .ca_gen_dst
-    ldr x0, [sp, 24]
-    str x9, [sp, 48]
-    bl sys.streq
-    ldr x9, [sp, 48]
-    cbz x0, .ca_fl_lp
-    mov x2, 1
-    str x2, [sp, 296 + advise.CS_MFLAGS]
-
-.ca_gen_dst:
-    // Skip dst write for cmp/cmn/tst/ccmp/fcmp/fcmpe/nop/dmb/dsb/isb/stp/stnp
-    adr x9, d_ca_nodst_tbl
-.ca_nd_lp:
-    ldr x1, [x9], 8
-    cbz x1, .ca_do_dst
-    ldr x0, [sp, 24]
-    str x9, [sp, 48]
-    bl sys.streq
-    ldr x9, [sp, 48]
-    cbnz x0, .ca_pair_chk
-    b .ca_nd_lp
-.ca_do_dst:
-    ldr x11, [sp, 32]
-    cbz x11, .ca_pair_chk
-    ldr x12, [sp, 40]
-    ldr x2, [x12, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_pair_chk
-    ldr x3, [x12, a64_enc.AO_A]
-    ldr x4, [x12, a64_enc.AO_B]
-    cmp x3, a64_enc.RCLS_SP
-    b.eq .ca_dyn_sp
-    cmp x3, a64_enc.RCLS_WSP
-    b.eq .ca_dyn_sp
-    cmp x3, a64_enc.RCLS_X
-    b.eq .ca_dst_gp
-    cmp x3, a64_enc.RCLS_W
-    b.eq .ca_dst_gp
-    cmp x3, a64_enc.RCLS_B
-    b.lt .ca_pair_chk
-    cmp x3, a64_enc.RCLS_V
-    b.gt .ca_pair_chk
-    mov x5, 1
-    lsl x5, x5, x4
-    ldr x6, [sp, 296 + advise.CS_MVECS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MVECS]
-    mov x1, 0
-    mov x2, x5
-    add x0, sp, 296
-    bl cstate_define
-    b .ca_pair_chk
-.ca_dst_gp:
-    cmp x4, 31
-    b.ge .ca_pair_chk
-    str x4, [sp, 48]            // save dst reg
-    mov x5, 1
-    lsl x5, x5, x4
-    ldr x6, [sp, 296 + advise.CS_MREGS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MREGS]
-    mov x1, x5
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-    // Update CS_REG_SYM[dst] for adr/mov, otherwise clear
-    ldr x4, [sp, 48]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str xzr, [x5, x4, lsl 3]
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .ca_pair_chk
-    ldr x0, [sp, 24]
-    adr x1, d_cm_adr
-    bl sys.streq
-    cbz x0, .ca_dst_chk_mov
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_IMM
-    b.ne .ca_pair_chk
-    mov x0, x27
-    ldr x1, [x13, a64_enc.AO_E]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_pair_chk
-    add x0, x0, 2
-    ldr x4, [sp, 48]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str x0, [x5, x4, lsl 3]
-    b .ca_pair_chk
-.ca_dst_chk_mov:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_mov
-    bl sys.streq
-    cbz x0, .ca_pair_chk
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.eq .ca_dst_mov_reg
-    cmp x2, a64_enc.AOP_IMM
-    b.ne .ca_pair_chk
-    mov x0, x27
-    ldr x1, [x13, a64_enc.AO_E]
-    bl advise.eval_pure_i64
-    cbz x1, .ca_pair_chk
-    cbnz x0, .ca_pair_chk
-    mov x0, 1
-    ldr x4, [sp, 48]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str x0, [x5, x4, lsl 3]
-    b .ca_pair_chk
-.ca_dst_mov_reg:
-    ldr x3, [x13, a64_enc.AO_A]
-    cmp x3, a64_enc.RCLS_X
-    b.ne .ca_pair_chk
-    ldr x6, [x13, a64_enc.AO_B]
-    cmp x6, 31
-    b.eq .ca_dst_mov_zr
-    add x5, sp, 296 + advise.CS_REG_SYM
-    ldr x0, [x5, x6, lsl 3]
-    ldr x4, [sp, 48]
-    str x0, [x5, x4, lsl 3]
-    b .ca_pair_chk
-.ca_dst_mov_zr:
-    mov x0, 1
-    ldr x4, [sp, 48]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str x0, [x5, x4, lsl 3]
-
-.ca_pair_chk:
-    // Non-SP stp/ldp/ldnp pre/post base update & 2nd loaded reg
-    ldr x0, [sp, 24]
-    adr x1, advise.m_stp
-    bl sys.streq
-    cbnz x0, .ca_pc_wb
-    ldr x0, [sp, 24]
-    adr x1, advise.m_ldp
-    bl sys.streq
-    cbnz x0, .ca_pc_ld
-    ldr x0, [sp, 24]
-    adr x1, d_cm_ldnp
-    bl sys.streq
-    cbz x0, .cc_propagate
-.ca_pc_ld:
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.lt .ca_pc_wb
-    ldr x12, [sp, 40]
-    add x13, x12, a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .ca_pc_wb
-    ldr x3, [x13, a64_enc.AO_A]
-    ldr x4, [x13, a64_enc.AO_B]
-    cmp x3, a64_enc.RCLS_X
-    b.eq .ca_pc_lgp
-    cmp x3, a64_enc.RCLS_W
-    b.eq .ca_pc_lgp
-    cmp x3, a64_enc.RCLS_S
-    b.lt .ca_pc_wb
-    cmp x3, a64_enc.RCLS_Q
-    b.gt .ca_pc_wb
-    mov x5, 1
-    lsl x5, x5, x4
-    ldr x6, [sp, 296 + advise.CS_MVECS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MVECS]
-    mov x1, 0
-    mov x2, x5
-    add x0, sp, 296
-    bl cstate_define
-    b .ca_pc_wb
-.ca_pc_lgp:
-    cmp x4, 31
-    b.ge .ca_pc_wb
-    mov x5, 1
-    lsl x5, x5, x4
-    ldr x6, [sp, 296 + advise.CS_MREGS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MREGS]
-    mov x1, x5
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-.ca_pc_wb:
-    ldr x11, [sp, 32]
-    cmp x11, 3
-    b.ne .cc_propagate
-    ldr x12, [sp, 40]
-    add x13, x12, 2 * a64_enc.AO_SIZE
-    ldr x2, [x13, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_MEM
-    b.ne .cc_propagate
-    ldr x3, [x13, a64_enc.AO_A]
-    cmp x3, a64_enc.AMEM_PRE
-    b.eq .ca_pc_wb2
-    cmp x3, a64_enc.AMEM_POST
-    b.ne .cc_propagate
-.ca_pc_wb2:
-    ldr x4, [x13, a64_enc.AO_B]
-    cmp x4, 31
-    b.ge .cc_propagate
-    mov x5, 1
-    lsl x5, x5, x4
-    ldr x6, [sp, 296 + advise.CS_MREGS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-
-    // ======== x86-64 Contract Step ========
-.cc_x86_step:
-    ldr x9, [x27, kyogre.SN_ARG1]
-    cbz x9, .cc_propagate
-    ldr x10, [x9, x86_enc.XI_MNEM]
-    cbz x10, .cc_propagate
-    str x9, [sp, 16]
-    str x10, [sp, 24]
-    ldr x11, [x9, x86_enc.XI_NOPS]
-    str x11, [sp, 32]
-    add x12, x9, x86_enc.XI_OPS
-    str x12, [sp, 40]
-
-    add x0, sp, 296
-    mov x1, x9
-    bl check_unsp_x86_reads
-    cbz x0, .cx_after_read
-    mov x1, 1
-    str x1, [sp, 1160]
-.cx_after_read:
-
-    // 1. ret
-    mov x0, x10
-    adr x1, advise.m_ret
-    bl sys.streq
-    cbnz x0, .cc_do_ret
-
-    // 2. syscall
-    ldr x0, [sp, 24]
-    adr x1, d_xm_syscall
-    bl sys.streq
-    cbz x0, .cx_call
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    mov x2, (1 << 0) | (1 << 1) | (1 << 11)
-    orr x1, x1, x2
-    str x1, [sp, 296 + advise.CS_MREGS]
-    mov x1, 1
-    str x1, [sp, 296 + advise.CS_MFLAGS]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    tst x2, kyogre.CT_FLG_NORETURN
-    b.eq .cc_propagate
-    str xzr, [sp, 256]
-    b .cc_propagate
-
-.cx_call:
-    ldr x0, [sp, 24]
-    adr x1, advise.xm_call
-    bl sys.streq
-    cbz x0, .cx_jmp
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    cbnz x4, .cx_mech_call
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .cx_call_indir
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_IMM
-    b.ne .cx_call_indir
-    mov x0, x27
-    ldr x1, [x12, x86_enc.XO_BASE_CLS]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_bl_unp
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .ca_bl_unp
-    b .cx_call_have_ct
-.cx_call_indir:
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
-    ldr x2, [x27, kyogre.SN_MOD]
-    bl find_call_contract_at
-    cbz x0, .ca_indir
-.cx_call_have_ct:
-    str x0, [sp, 264]
-    mov x1, x0
-    add x0, sp, 296
-    bl apply_callee_state
-    orr x1, x0, x1
-    cbz x1, .cx_apply_effects
-    mov x1, 2
-    str x1, [sp, 1160]
-.cx_apply_effects:
-    ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MREGS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MVECS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_CLOB_FLAGS
-    b.eq .cx_c_sm
-    mov x4, 1
-    str x4, [sp, 296 + advise.CS_MFLAGS]
-.cx_c_sm:
-    tst x5, kyogre.CT_FLG_HAS_SMAX
-    b.eq .cx_c_sn
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    cmp x6, 0
-    b.lt .cx_c_sn
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
-    add x6, x6, 8               // return address pushed by x86 call
-    add x6, x6, x7
-    ldr x8, [sp, 192]
-    cmp x6, x8
-    b.ls .cx_c_sn
-    str x6, [sp, 192]
-.cx_c_sn:
-    tst x5, kyogre.CT_FLG_HAS_SNET
-    b.eq .cx_c_nr
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
-    add x6, x6, x7
-    str x6, [sp, 296 + advise.CS_SDEPTH]
-.cx_c_nr:
-    tst x5, kyogre.CT_FLG_NORETURN
-    b.eq .cc_propagate
-    str xzr, [sp, 256]
-    b .cc_propagate
-
-.cx_mech_call:
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    ldr x1, [x4, 8]
-    mov x0, x27
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_bl_unp
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .ca_bl_unp
-    str x0, [sp, 264]
-    mov x1, x0
-    add x0, sp, 296
-    bl apply_callee_state
-    orr x1, x0, x1
-    cbz x1, .cx_mc_fx
-    mov x1, 2
-    str x1, [sp, 1160]
-.cx_mc_fx:
-    ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MREGS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MVECS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_HAS_SMAX
-    b.eq .cx_mc_net
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
-    add x6, x6, x7
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    ldr x4, [x4]
-    cmp x4, 1
-    b.ne .cx_mc_peak
-    add x6, x6, 8
-.cx_mc_peak:
-    ldr x8, [sp, 192]
-    cmp x6, x8
-    csel x8, x6, x8, hi
-    str x8, [sp, 192]
-.cx_mc_net:
-    tst x5, kyogre.CT_FLG_HAS_SNET
-    b.eq .cx_mc_kind
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    ldr x7, [x0, kyogre.CT_STACK_NET]
-    add x6, x6, x7
-    str x6, [sp, 296 + advise.CS_SDEPTH]
-.cx_mc_kind:
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    ldr x4, [x4]
-    cmp x4, 1
-    b.eq .cx_mc_call_ret
-    str xzr, [sp, 256]
-    ldr x0, [sp, 264]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_NORETURN
-    b.ne .cc_propagate
-    b .cc_do_ret
-.cx_mc_call_ret:
-    mov x1, 1
-    str x1, [sp, 256]
-    b .cc_propagate
-
-.cx_jmp:
-    ldr x0, [sp, 24]
-    adr x1, advise.xm_jmp
-    bl sys.streq
-    cbz x0, .cx_jcc
-    ldr x4, [x27, kyogre.SN_MECH_CALL]
-    cbnz x4, .cx_mech_call
-    str xzr, [sp, 256]
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .cc_try_jumptable
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_IMM
-    b.ne .cc_try_jumptable
-    mov x0, x27
-    ldr x1, [x12, x86_enc.XO_BASE_CLS]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_b_unp
-    mov x13, x0
-    ldr x14, [sp, 112]
-    cmp x13, x14
-    b.eq .ca_b_int
-    str x13, [sp, 48]
-    bl core.sym_ptr
-    ldr x2, [x0, kyogre.SM_KIND]
-    cbnz x2, .ca_b_int_r
-    ldr x1, [x0, kyogre.SM_NAME]
-    ldr x0, [x0, kyogre.SM_MOD]
-    bl find_contract_for_sym
-    cbz x0, .ca_b_int_r
-    b .cc_tail_call
-
-.cx_jcc:
-    ldr x10, [sp, 24]
-    ldrb w2, [x10]
-    cmp w2, 'j'
-    b.ne .cx_push
-    add x0, x10, 1
-    bl advise.x86_cc_read_flags
-    cbz x0, .cx_push
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .ca_b_unp
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_IMM
-    b.ne .ca_b_unp
-    mov x0, x27
-    ldr x1, [x12, x86_enc.XO_BASE_CLS]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .ca_b_unp
-    ldr x1, [x24, x0, lsl 3]
-    str x1, [sp, 264]
-    b .cc_propagate
-
-.cx_push:
-    ldr x0, [sp, 24]
-    adr x1, advise.xm_push
-    bl sys.streq
-    cbz x0, .cx_pop
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .cx_gen
-    ldr x1, [sp, 296 + advise.CS_SDEPTH]
-    add x1, x1, 8
-    str x1, [sp, 296 + advise.CS_SDEPTH]
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cc_propagate
-    ldr x3, [x12, x86_enc.XO_RCLS]
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cc_propagate
-    ldr x2, [x12, x86_enc.XO_RNUM]
-    cmp x2, 4
-    b.eq .cc_propagate
-    add x0, sp, 296
-    bl cstate_save_slot
-    b .cc_propagate
-
-.cx_pop:
-    ldr x0, [sp, 24]
-    adr x1, advise.xm_pop
-    bl sys.streq
-    cbz x0, .cx_rsp_adj
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .cx_gen
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cx_pop_dec
-    ldr x3, [x12, x86_enc.XO_RCLS]
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cx_pop_dec
-    ldr x4, [x12, x86_enc.XO_RNUM]
-    cmp x4, 4
-    b.eq .ca_dyn_sp
-    str x4, [sp, 48]
-    add x0, sp, 296
-    ldr x1, [sp, 296 + advise.CS_SDEPTH]
-    mov x2, x4
-    bl cstate_try_restore
-    cbnz x0, .cx_pop_dec
-    ldr x4, [sp, 48]
-    mov x5, 1
-    lsl x5, x5, x4
-    ldr x6, [sp, 296 + advise.CS_MREGS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MREGS]
-    mov x1, x5
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-.cx_pop_dec:
-    ldr x1, [sp, 296 + advise.CS_SDEPTH]
-    sub x1, x1, 8
-    str x1, [sp, 296 + advise.CS_SDEPTH]
-    b .cc_propagate
-
-.cx_rsp_adj:
-    ldr x0, [sp, 24]
-    adr x1, advise.m_sub
-    bl sys.streq
-    cbnz x0, .cx_is_ra
-    ldr x0, [sp, 24]
-    adr x1, advise.m_add
-    bl sys.streq
-    cbz x0, .cx_spec
-.cx_is_ra:
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .cx_gen
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cx_gen
-    ldr x3, [x12, x86_enc.XO_RCLS]
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cx_gen
-    ldr x4, [x12, x86_enc.XO_RNUM]
-    cmp x4, 4
-    b.ne .cx_gen
-    mov x2, 1
-    str x2, [sp, 296 + advise.CS_MFLAGS]
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_IMM
-    b.ne .ca_dyn_sp
-    mov x0, x27
-    ldr x1, [x13, x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .ca_dyn_sp
-    mov x9, x0
-    ldr x0, [sp, 24]
-    adr x1, advise.m_sub
-    bl sys.streq
-    ldr x11, [sp, 296 + advise.CS_SDEPTH]
-    cbz x0, .cx_ra_add
-    add x11, x11, x9
-    b .cx_ra_st
-.cx_ra_add:
-    sub x11, x11, x9
-.cx_ra_st:
-    str x11, [sp, 296 + advise.CS_SDEPTH]
-    b .cc_propagate
-
-.cx_spec:
-    // movsb, stosb, cpuid, xgetbv, div/idiv/1-op mul, xchg, mov [rsp+off]/mov r64,[rsp+off]
-    ldr x0, [sp, 24]
-    adr x1, d_xm_movsb
-    bl sys.streq
-    cbz x0, .cx_stosb
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, (1 << 6) | (1 << 7)
-    ldr x9, [sp, 16]
-    ldr x2, [x9, x86_enc.XI_REP]
-    cbz x2, .cx_ms_st
-    orr x1, x1, 1 << 1
-.cx_ms_st:
-    str x1, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-.cx_stosb:
-    ldr x0, [sp, 24]
-    adr x1, d_xm_stosb
-    bl sys.streq
-    cbz x0, .cx_cpuid
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, 1 << 7
-    ldr x9, [sp, 16]
-    ldr x2, [x9, x86_enc.XI_REP]
-    cbz x2, .cx_sb_st
-    orr x1, x1, 1 << 1
-.cx_sb_st:
-    str x1, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-.cx_cpuid:
-    ldr x0, [sp, 24]
-    adr x1, d_xm_cpuid
-    bl sys.streq
-    cbz x0, .cx_xgetbv
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, 15              // rax,rcx,rdx,rbx
-    str x1, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-.cx_xgetbv:
-    ldr x0, [sp, 24]
-    adr x1, d_xm_xgetbv
-    bl sys.streq
-    cbz x0, .cx_div
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, 1
-    orr x1, x1, 4
-    str x1, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-.cx_div:
-    ldr x0, [sp, 24]
-    adr x1, d_xm_div
-    bl sys.streq
-    cbnz x0, .cx_is_div
-    ldr x0, [sp, 24]
-    adr x1, d_xm_idiv
-    bl sys.streq
-    cbnz x0, .cx_is_div
-    ldr x0, [sp, 24]
-    adr x1, advise.m_mul
-    bl sys.streq
-    cbz x0, .cx_xchg
-    ldr x11, [sp, 32]
-    cmp x11, 1
-    b.ne .cx_xchg
-.cx_is_div:
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    orr x1, x1, 1
-    orr x1, x1, 4
-    str x1, [sp, 296 + advise.CS_MREGS]
-    mov x1, 1
-    str x1, [sp, 296 + advise.CS_MFLAGS]
-    b .cc_propagate
-.cx_xchg:
-    ldr x0, [sp, 24]
-    adr x1, d_xm_xchg
-    bl sys.streq
-    cbz x0, .cx_mov_rsp
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .cx_gen
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cx_xc1
-    ldr x0, [x12, x86_enc.XO_RCLS]
-    ldr x1, [x12, x86_enc.XO_RNUM]
-    bl advise.x86_reg_bit
-    ldr x2, [sp, 296 + advise.CS_MREGS]
-    orr x2, x2, x0
-    str x2, [sp, 296 + advise.CS_MREGS]
-.cx_xc1:
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cc_propagate
-    ldr x0, [x13, x86_enc.XO_RCLS]
-    ldr x1, [x13, x86_enc.XO_RNUM]
-    bl advise.x86_reg_bit
-    ldr x2, [sp, 296 + advise.CS_MREGS]
-    orr x2, x2, x0
-    str x2, [sp, 296 + advise.CS_MREGS]
-    b .cc_propagate
-
-.cx_mov_rsp:
-    // Track GP spill/restore (`mov`) AND XMM spill/restore (`movdqu`/`movdqa`/`movups`/`movaps`)
-    mov x14, 0                  // is_xmm_mov = 0
-    ldr x0, [sp, 24]
-    adr x1, advise.m_mov
-    bl sys.streq
-    cbnz x0, .cx_mr_go
-    mov x14, 1
-    ldr x0, [sp, 24]
-    adr x1, d_xm_movdqu
-    bl sys.streq
-    cbnz x0, .cx_mr_go
-    ldr x0, [sp, 24]
-    adr x1, d_xm_movdqa
-    bl sys.streq
-    cbnz x0, .cx_mr_go
-    ldr x0, [sp, 24]
-    adr x1, d_xm_movups
-    bl sys.streq
-    cbnz x0, .cx_mr_go
-    ldr x0, [sp, 24]
-    adr x1, d_xm_movaps
-    bl sys.streq
-    cbz x0, .cx_gen
-.cx_mr_go:
-    str x14, [sp, 56]           // save is_xmm_mov
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .cx_gen
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    // mov/movdqu [rsp+off], r64/xmm?
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_MEM
-    b.ne .cx_mr_ld
-    // If GP mov to memory with callback-typed struct field disp, verify stored value
-    ldr x14, [sp, 56]
-    cbnz x14, .cx_mr_st_spchk
-    ldr x1, [x12, x86_enc.XO_DISP]
-    cbz x1, .cx_mr_st_spchk
-    mov x0, x27
-    bl find_cb_field_for_expr
-    cbz x0, .cx_mr_st_spchk
-    str x0, [sp, 48]            // cbf
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    mov x1, 0                   // default unknown
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.eq .cx_cb_st_reg
-    cmp x2, x86_enc.XOP_IMM
-    b.ne .cx_cb_st_ver
-    mov x0, x27
-    ldr x1, [x13, x86_enc.XO_BASE_CLS]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .cx_cb_st_imm0
-    add x1, x0, 2
-    b .cx_cb_st_ver
-.cx_cb_st_imm0:
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    mov x0, x27
-    ldr x1, [x13, x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .cx_cb_st_i0_unk
-    cbnz x0, .cx_cb_st_i0_unk
-    mov x1, 1
-    b .cx_cb_st_ver
-.cx_cb_st_i0_unk:
-    mov x1, 0
-    b .cx_cb_st_ver
-.cx_cb_st_reg:
-    ldr x3, [x13, x86_enc.XO_RCLS]
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cx_cb_st_ver
-    ldr x4, [x13, x86_enc.XO_RNUM]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    ldr x1, [x5, x4, lsl 3]
-.cx_cb_st_ver:
-    ldr x0, [sp, 48]
-    bl verify_cb_store
-    cbz x0, .cx_mr_st_spchk
-    cmp x0, 1
-    b.ne .cx_cb_st_unp
-    mov x1, 4
-    str x1, [sp, 1160]
-    b .cx_mr_st_spchk
-.cx_cb_st_unp:
-    ldr x1, [sp, 224]
-    cbnz x1, .cx_mr_st_spchk
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_cb_unp
-    str x1, [sp, 232]
-.cx_mr_st_spchk:
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x3, [x12, x86_enc.XO_BASE_CLS]
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cx_gen
-    ldr x4, [x12, x86_enc.XO_BASE_NUM]
-    cmp x4, 4
-    b.ne .cx_gen
-    ldr x5, [x12, x86_enc.XO_IDX_CLS]
-    cbnz x5, .cx_gen
-    ldr x1, [x12, x86_enc.XO_DISP]
-    mov x0, 0
-    cbz x1, .cx_mrs_ok
-    mov x0, x27
-    bl advise.eval_pure_i64
-    cbz x1, .cc_propagate
-.cx_mrs_ok:
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    sub x1, x6, x0
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cx_mrs_inv
-    ldr x14, [sp, 56]
-    ldr x3, [x13, x86_enc.XO_RCLS]
-    cbnz x14, .cx_mrs_xmm
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cx_mrs_inv
-    ldr x2, [x13, x86_enc.XO_RNUM]
-    b .cx_mrs_save
-.cx_mrs_xmm:
-    cmp x3, x86_enc.XR_XMM
-    b.ne .cx_mrs_inv
-    ldr x2, [x13, x86_enc.XO_RNUM]
-    add x2, x2, 100
-.cx_mrs_save:
-    add x0, sp, 296
-    bl cstate_save_slot
-    b .cc_propagate
-.cx_mrs_inv:
-    add x0, sp, 296
-    bl cstate_invalidate_slot
-    b .cc_propagate
-.cx_mr_ld:
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cx_gen
-    ldr x14, [sp, 56]
-    ldr x3, [x12, x86_enc.XO_RCLS]
-    cbnz x14, .cx_mrl_chkx
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cx_gen
-    b .cx_mrl_mem
-.cx_mrl_chkx:
-    cmp x3, x86_enc.XR_XMM
-    b.ne .cx_gen
-.cx_mrl_mem:
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_MEM
-    b.ne .cx_gen
-    ldr x3, [x13, x86_enc.XO_BASE_CLS]
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cx_gen
-    ldr x4, [x13, x86_enc.XO_BASE_NUM]
-    cmp x4, 4
-    b.ne .cx_gen
-    ldr x5, [x13, x86_enc.XO_IDX_CLS]
-    cbnz x5, .cx_gen
-    ldr x15, [x12, x86_enc.XO_RNUM]
-    str x15, [sp, 48]
-    ldr x1, [x13, x86_enc.XO_DISP]
-    mov x0, 0
-    cbz x1, .cx_mrl_ok
-    mov x0, x27
-    bl advise.eval_pure_i64
-    cbz x1, .cx_mrl_fail
-.cx_mrl_ok:
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    sub x1, x6, x0
-    add x0, sp, 296
-    ldr x2, [sp, 48]
-    ldr x14, [sp, 56]
-    cbz x14, .cx_mrl_rst
-    add x2, x2, 100
-.cx_mrl_rst:
-    bl cstate_try_restore
-    cbnz x0, .cc_propagate
-.cx_mrl_fail:
-    ldr x15, [sp, 48]
-    mov x5, 1
-    lsl x5, x5, x15
-    ldr x14, [sp, 56]
-    cbnz x14, .cx_mrl_fxmm
-    ldr x6, [sp, 296 + advise.CS_MREGS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MREGS]
-    mov x1, x5
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-    b .cc_propagate
-.cx_mrl_fxmm:
-    ldr x6, [sp, 296 + advise.CS_MVECS]
-    orr x6, x6, x5
-    str x6, [sp, 296 + advise.CS_MVECS]
-    mov x1, 0
-    mov x2, x5
-    add x0, sp, 296
-    bl cstate_define
-    b .cc_propagate
-
-.cx_gen:
-    // Detect SIMD (mnem[0] == 'v' or any op is XMM/YMM)
-    ldr x10, [sp, 24]
-    ldrb w2, [x10]
-    cmp w2, 'v'
-    b.eq .cx_simd
-    ldr x11, [sp, 32]
-    ldr x12, [sp, 40]
-    mov x3, 0
-.cx_sscan:
-    cmp x3, x11
-    b.ge .cx_gp_gen
-    mov x4, x86_enc.XO_SIZE
-    madd x5, x3, x4, x12
-    ldr x6, [x5, x86_enc.XO_KIND]
-    cmp x6, x86_enc.XOP_REG
-    b.ne .cx_ss_nx
-    ldr x7, [x5, x86_enc.XO_RCLS]
-    cmp x7, x86_enc.XR_XMM
-    b.eq .cx_simd
-    cmp x7, x86_enc.XR_YMM
-    b.eq .cx_simd
-.cx_ss_nx:
-    add x3, x3, 1
-    b .cx_sscan
-
-.cx_simd:
-    ldr x10, [sp, 24]
-    ldrb w2, [x10]
-    cmp w2, 'v'
-    add x9, x10, 1
-    csel x9, x9, x10, eq        // bm = mnem[0]=='v' ? mnem+1 : mnem
-    str x9, [sp, 48]
-    // Check simd_flags: ucomiss, ucomisd, comiss, comisd, ptest
-    mov x0, x9
-    adr x1, d_xm_ucomiss
-    bl sys.streq
-    cbnz x0, .cx_sflg
-    ldr x0, [sp, 48]
-    adr x1, d_xm_ucomisd
-    bl sys.streq
-    cbnz x0, .cx_sflg
-    ldr x0, [sp, 48]
-    adr x1, d_xm_comiss
-    bl sys.streq
-    cbnz x0, .cx_sflg
-    ldr x0, [sp, 48]
-    adr x1, d_xm_comisd
-    bl sys.streq
-    cbnz x0, .cx_sflg
-    ldr x0, [sp, 48]
-    adr x1, xm_ptest
-    bl sys.streq
-    cbz x0, .cx_s_vza
-.cx_sflg:
-    mov x1, 1
-    str x1, [sp, 296 + advise.CS_MFLAGS]
-    b .cc_propagate
-.cx_s_vza:
-    ldr x0, [sp, 24]
-    adr x1, d_xm_vzeroall
-    bl sys.streq
-    cbz x0, .cx_s_vzu
-    ldr x1, [sp, 296 + advise.CS_MVECS]
-    mov x2, 0xFFFF
-    orr x1, x1, x2
-    str x1, [sp, 296 + advise.CS_MVECS]
-    b .cc_propagate
-.cx_s_vzu:
-    ldr x0, [sp, 24]
-    adr x1, d_xm_vzeroupper
-    bl sys.streq
-    cbnz x0, .cc_propagate
-    ldr x11, [sp, 32]
-    cbz x11, .cc_propagate
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cc_propagate
-    ldr x0, [x12, x86_enc.XO_RCLS]
-    ldr x1, [x12, x86_enc.XO_RNUM]
-    cmp x0, x86_enc.XR_XMM
-    b.eq .cx_s_mv
-    cmp x0, x86_enc.XR_YMM
-    b.eq .cx_s_mv
-    bl advise.x86_reg_bit
-    ldr x2, [sp, 296 + advise.CS_MREGS]
-    orr x2, x2, x0
-    str x2, [sp, 296 + advise.CS_MREGS]
-    mov x1, x0
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-    b .cc_propagate
-.cx_s_mv:
-    mov x2, 1
-    lsl x2, x2, x1
-    ldr x3, [sp, 296 + advise.CS_MVECS]
-    orr x3, x3, x2
-    str x3, [sp, 296 + advise.CS_MVECS]
-    mov x1, 0
-    add x0, sp, 296
-    bl cstate_define
-    b .cc_propagate
-
-.cx_gp_gen:
-    // writes_flags unless mov/movzx/movsx/movsxd/lea/nop/bswap/cmov*/set*
-    ldr x10, [sp, 24]
-    mov x0, x10
-    adr x1, advise.xm_cmov
-    bl advise.str_has_prefix
-    cbnz x0, .cx_gp_dst
-    ldr x0, [sp, 24]
-    adr x1, advise.xm_set
-    bl advise.str_has_prefix
-    cbnz x0, .cx_gp_dst
-    adr x9, d_cx_noflg_tbl
-.cx_nf_lp:
-    ldr x1, [x9], 8
-    cbz x1, .cx_set_flg
-    ldr x0, [sp, 24]
-    str x9, [sp, 48]
-    bl sys.streq
-    ldr x9, [sp, 48]
-    cbnz x0, .cx_gp_dst
-    b .cx_nf_lp
-.cx_set_flg:
-    mov x1, 1
-    str x1, [sp, 296 + advise.CS_MFLAGS]
-.cx_gp_dst:
-    // writes_dst unless cmp/test/nop/cld/std
-    adr x9, d_cx_nodst_tbl
-.cx_nd_lp:
-    ldr x1, [x9], 8
-    cbz x1, .cx_do_dst
-    ldr x0, [sp, 24]
-    str x9, [sp, 48]
-    bl sys.streq
-    ldr x9, [sp, 48]
-    cbnz x0, .cc_propagate
-    b .cx_nd_lp
-.cx_do_dst:
-    ldr x11, [sp, 32]
-    cbz x11, .cc_propagate
-    ldr x12, [sp, 40]
-    ldr x2, [x12, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cc_propagate
-    ldr x0, [x12, x86_enc.XO_RCLS]
-    ldr x1, [x12, x86_enc.XO_RNUM]
-    bl advise.x86_reg_bit
-    cmp x0, 1 << 4
-    b.eq .ca_dyn_sp
-    str x0, [sp, 48]            // save dst reg bit
-    ldr x2, [sp, 296 + advise.CS_MREGS]
-    orr x2, x2, x0
-    str x2, [sp, 296 + advise.CS_MREGS]
-    mov x1, x0
-    mov x2, 0
-    add x0, sp, 296
-    bl cstate_define
-    // Update CS_REG_SYM[dst] for lea r,[sym], mov r,sym/0/r2, xor r,r; else clear
-    ldr x12, [sp, 40]
-    ldr x4, [x12, x86_enc.XO_RNUM]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str xzr, [x5, x4, lsl 3]
-    ldr x11, [sp, 32]
-    cmp x11, 2
-    b.ne .cc_propagate
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x0, [sp, 24]
-    adr x1, advise.xm_lea
-    bl sys.streq
-    cbnz x0, .cx_rsym_lea
-    ldr x0, [sp, 24]
-    adr x1, advise.m_mov
-    bl sys.streq
-    cbnz x0, .cx_rsym_mov
-    ldr x0, [sp, 24]
-    adr x1, advise.d_xm_xor
-    bl sys.streq
-    cbz x0, .cc_propagate
-    // xor r, same_r -> NULL (1)
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cc_propagate
-    ldr x3, [x12, x86_enc.XO_RNUM]
-    ldr x4, [x13, x86_enc.XO_RNUM]
-    cmp x3, x4
-    b.ne .cc_propagate
-    mov x0, 1
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str x0, [x5, x3, lsl 3]
-    b .cc_propagate
-.cx_rsym_lea:
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_MEM
-    b.ne .cc_propagate
-    ldr x3, [x13, x86_enc.XO_BASE_CLS]
-    cbnz x3, .cc_propagate
-    ldr x3, [x13, x86_enc.XO_IDX_CLS]
-    cbnz x3, .cc_propagate
-    mov x0, x27
-    ldr x1, [x13, x86_enc.XO_DISP]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .cc_propagate
-    add x0, x0, 2
-    ldr x12, [sp, 40]
-    ldr x4, [x12, x86_enc.XO_RNUM]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str x0, [x5, x4, lsl 3]
-    b .cc_propagate
-.cx_rsym_mov:
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    ldr x2, [x13, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.eq .cx_rsym_mov_r
-    cmp x2, x86_enc.XOP_IMM
-    b.ne .cc_propagate
-    mov x0, x27
-    ldr x1, [x13, x86_enc.XO_BASE_CLS]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .cx_rsym_mov_i0
-    add x0, x0, 2
-    b .cx_rsym_mov_st
-.cx_rsym_mov_i0:
-    ldr x12, [sp, 40]
-    add x13, x12, x86_enc.XO_SIZE
-    mov x0, x27
-    ldr x1, [x13, x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .cc_propagate
-    cbnz x0, .cc_propagate
-    mov x0, 1
-    b .cx_rsym_mov_st
-.cx_rsym_mov_r:
-    ldr x3, [x13, x86_enc.XO_RCLS]
-    cmp x3, x86_enc.XR_GP64
-    b.ne .cc_propagate
-    ldr x6, [x13, x86_enc.XO_RNUM]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    ldr x0, [x5, x6, lsl 3]
-.cx_rsym_mov_st:
-    ldr x12, [sp, 40]
-    ldr x4, [x12, x86_enc.XO_RNUM]
-    add x5, sp, 296 + advise.CS_REG_SYM
-    str x0, [x5, x4, lsl 3]
-    b .cc_propagate
-
-    // ---- Indirect jump-table handler (`// advise:jumptable [mod.]tbl`) ----
-.cc_try_jumptable:
-    str xzr, [sp, 256]
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
-    adr x2, d_s_adv_jt_kw
-    mov x3, 16
-    bl find_adv_annot_at
-    cbz x0, .ca_indir
-    sub sp, sp, 256
-    ldr x1, [x27, kyogre.SN_MOD]
-    mov x2, sp
-    add x3, sp, 128
-    bl parse_mod_sym_from_text
-    cmp x0, 0
-    b.lt .cc_jt_bad_pop
-    bl core.find_ordinary_sym
-    cmp x0, 0
-    b.lt .cc_jt_bad_pop
-    bl core.resolve_alias_sym
-    add sp, sp, 256
-    cmp x0, 0
-    b.lt .cc_jt_bad
-    mov x9, x0                  // tbl_sym
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cbnz x1, .cc_jt_bad
-    ldr x1, [x0, kyogre.SM_ADDR_DEF]
-    cbz x1, .cc_jt_bad
-    ldr x10, [x24, x9, lsl 3]   // tbl_stmt_idx
-    cmp x10, 0
-    b.lt .cc_jt_bad
-    // Verify table region is not writable (attr REG_ATTR_WRITE or region named "data"/"bss")
-    mov x0, x10
-    str x10, [sp, 48]
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SRC_REG]
-    cmp x1, 0
-    b.lt .cc_jt_reg_ok
-    mov x0, x1
-    bl core.reg_ptr
-    mov x9, x0
-    ldr x2, [x9, kyogre.RG_HAS_ATTRS]
-    cbz x2, .cc_jt_chk_rname
-    ldr x2, [x9, kyogre.RG_ATTRS]
-    tst x2, kyogre.REG_ATTR_WRITE
-    b.ne .cc_jt_bad
-.cc_jt_chk_rname:
-    ldr x0, [x9, kyogre.RG_NAME]
-    adr x1, d_s_reg_data
-    str x9, [sp, 56]
-    bl sys.streq
-    cbnz x0, .cc_jt_bad
-    ldr x9, [sp, 56]
-    ldr x0, [x9, kyogre.RG_NAME]
-    adr x1, d_s_reg_bss
-    bl sys.streq
-    cbnz x0, .cc_jt_bad
-.cc_jt_reg_ok:
-    // Fetch entry_stmt's region so all jump targets must stay in same region
-    ldr x0, [sp, 120]
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SRC_REG]
-    str x1, [sp, 56]            // entry_reg
-    // Pass 1: validate every DataItem in consecutive STMT_DATA after tbl_stmt_idx
-    ldr x10, [sp, 48]
-    add x10, x10, 1
-    str x10, [sp, 64]           // cur_si
-    str xzr, [sp, 72]           // total_entries = 0
-.cc_jt_v_dlp:
-    ldr x10, [sp, 64]
-    cmp x10, x22
-    b.ge .cc_jt_v_done
-    mov x0, x10
-    bl core.stmt_ptr
-    mov x11, x0                 // dst
-    ldr x1, [x11, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_DATA
-    b.ne .cc_jt_v_done
-    str x11, [sp, 80]           // dst
-    ldr x12, [x11, kyogre.SN_ARG2] // DataItem*
-    ldr x13, [x11, kyogre.SN_ARG3] // count
-    str x12, [sp, 88]
-    str x13, [sp, 16]
-    str xzr, [sp, 24]           // i = 0
-.cc_jt_v_ilp:
-    ldr x14, [sp, 24]
-    ldr x13, [sp, 16]
-    cmp x14, x13
-    b.ge .cc_jt_v_dnx
-    ldr x12, [sp, 88]
-    mov x2, kyogre.DI_SIZE
-    madd x3, x14, x2, x12
-    ldr x4, [x3, kyogre.DI_KIND]
-    cbnz x4, .cc_jt_bad         // string literal in jump table
-    ldr x0, [sp, 80]
-    ldr x1, [x3, kyogre.DI_PTR]
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .cc_jt_bad
-    mov x9, x0                  // tgt_sym
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_KIND]
-    cbnz x1, .cc_jt_bad
-    ldr x1, [x0, kyogre.SM_MOD]
-    ldr x2, [x25, kyogre.CT_MOD]
-    cmp x1, x2
-    b.ne .cc_jt_bad             // cross-module jump target
-    ldr x15, [x24, x9, lsl 3]   // tgt_stmt_idx
-    cmp x15, 0
-    b.lt .cc_jt_bad
-    cmp x15, x22
-    b.ge .cc_jt_bad
-    mov x0, x15
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SRC_REG]
-    ldr x2, [sp, 56]
-    cmp x1, x2
-    b.ne .cc_jt_bad             // cross-region jump target
-    ldr x3, [sp, 72]
-    add x3, x3, 1
-    str x3, [sp, 72]
-    ldr x14, [sp, 24]
-    add x14, x14, 1
-    str x14, [sp, 24]
-    b .cc_jt_v_ilp
-.cc_jt_v_dnx:
-    ldr x10, [sp, 64]
-    add x10, x10, 1
-    str x10, [sp, 64]
-    b .cc_jt_v_dlp
-.cc_jt_v_done:
-    ldr x3, [sp, 72]
-    cbz x3, .cc_jt_bad          // empty jump table
-    // Pass 2: propagate current state to every validated target and enqueue
-    ldr x10, [sp, 48]
-    add x10, x10, 1
-    str x10, [sp, 64]
-.cc_jt_p_dlp:
-    ldr x10, [sp, 64]
-    cmp x10, x22
-    b.ge .cc_wl
-    mov x0, x10
-    bl core.stmt_ptr
-    mov x11, x0
-    ldr x1, [x11, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_DATA
-    b.ne .cc_wl
-    str x11, [sp, 80]
-    ldr x12, [x11, kyogre.SN_ARG2]
-    ldr x13, [x11, kyogre.SN_ARG3]
-    str x12, [sp, 88]
-    str x13, [sp, 16]
-    str xzr, [sp, 24]
-.cc_jt_p_ilp:
-    ldr x14, [sp, 24]
-    ldr x13, [sp, 16]
-    cmp x14, x13
-    b.ge .cc_jt_p_dnx
-    ldr x12, [sp, 88]
-    mov x2, kyogre.DI_SIZE
-    madd x3, x14, x2, x12
-    ldr x0, [sp, 80]
-    ldr x1, [x3, kyogre.DI_PTR]
-    bl advise.resolve_expr_to_label_sym
-    ldr x9, [x24, x0, lsl 3]    // tgt_stmt_idx
-    str x9, [sp, 32]
-    ldr x0, [sp, 128]
-    mov x2, advise.CS_SIZE
-    madd x0, x9, x2, x0
-    add x1, sp, 296
-    bl cstate_merge
-    ldr x9, [sp, 32]
-    cbz x0, .cc_jt_p_conf
-    ldr x4, [sp, 136]
-    ldr x5, [sp, 152]
-    str x9, [x4, x5, lsl 3]
-    add x5, x5, 1
-    ldr x6, [sp, 160]
-    cmp x5, x6
-    csel x5, xzr, x5, eq
-    str x5, [sp, 152]
-.cc_jt_p_conf:
-    cbz x1, .cc_jt_p_inx
-    ldr x2, [sp, 224]
-    cbnz x2, .cc_jt_p_inx
-    mov x2, 1
-    str x2, [sp, 224]
-    str x9, [sp, 288]
-    adr x2, d_s_ct_sconf
-    str x2, [sp, 232]
-.cc_jt_p_inx:
-    ldr x14, [sp, 24]
-    add x14, x14, 1
-    str x14, [sp, 24]
-    b .cc_jt_p_ilp
-.cc_jt_p_dnx:
-    ldr x10, [sp, 64]
-    add x10, x10, 1
-    str x10, [sp, 64]
-    b .cc_jt_p_dlp
-.cc_jt_bad_pop:
-    add sp, sp, 256
-.cc_jt_bad:
-    ldr x1, [sp, 224]
-    cbnz x1, .cc_wl
-    mov x1, 1
-    str x1, [sp, 224]
-    str x26, [sp, 288]
-    adr x1, d_s_ct_jt_bad
-    str x1, [sp, 232]
-    b .cc_wl
-
-    // ---- Shared tail-call & ret handlers ----
-.cc_tail_call:
-    // x0 = callee ContractDecl*
-    str x0, [sp, 264]
-    mov x1, x0
-    add x0, sp, 296
-    bl apply_callee_state
-    orr x1, x0, x1
-    cbz x1, .cc_tc_fx
-    mov x1, 1
-    str x1, [sp, 1160]
-.cc_tc_fx:
-    ldr x0, [sp, 264]
-    ldr x2, [x0, kyogre.CT_OUT_MASK]
-    ldr x3, [x0, kyogre.CT_CLOB_MASK]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MREGS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MREGS]
-    ldr x2, [x0, kyogre.CT_OUT_VEC]
-    ldr x3, [x0, kyogre.CT_CLOB_VEC]
-    orr x2, x2, x3
-    ldr x4, [sp, 296 + advise.CS_MVECS]
-    orr x4, x4, x2
-    str x4, [sp, 296 + advise.CS_MVECS]
-    ldr x5, [x0, kyogre.CT_FLAGS]
-    tst x5, kyogre.CT_FLG_CLOB_FLAGS
-    b.eq .cc_tc_sm
-    mov x4, 1
-    str x4, [sp, 296 + advise.CS_MFLAGS]
-.cc_tc_sm:
-    tst x5, kyogre.CT_FLG_HAS_SMAX
-    b.eq .cc_tc_nr
-    ldr x6, [sp, 296 + advise.CS_SDEPTH]
-    cmp x6, 0
-    b.lt .cc_tc_nr
-    ldr x7, [x0, kyogre.CT_STACK_MAX]
-    add x6, x6, x7
-    ldr x8, [sp, 192]
-    cmp x6, x8
-    b.ls .cc_tc_nr
-    str x6, [sp, 192]
-.cc_tc_nr:
-    tst x5, kyogre.CT_FLG_NORETURN
-    b.ne .cc_propagate
-.cc_do_ret:
-    ldr x1, [x25, kyogre.CT_OUT_MASK]
-    ldr x2, [sp, 296 + advise.CS_VAL_GP]
-    bic x1, x1, x2
-    ldr x2, [x25, kyogre.CT_OUT_VEC]
-    ldr x3, [sp, 296 + advise.CS_VAL_VEC]
-    bic x2, x2, x3
-    orr x1, x1, x2
-    cbz x1, .cc_ret_values
-    ldr x2, [sp, 1160]
-    cbnz x2, .cc_ret_values
-    mov x1, 3
-    str x1, [sp, 1160]
-.cc_ret_values:
-    mov x1, 1
-    str x1, [sp, 200]           // saw_ret = 1
-    ldr x2, [sp, 168]
-    ldr x3, [sp, 296 + advise.CS_MREGS]
-    orr x2, x2, x3
-    str x2, [sp, 168]
-    ldr x2, [sp, 176]
-    ldr x3, [sp, 296 + advise.CS_MVECS]
-    orr x2, x2, x3
-    str x2, [sp, 176]
-    ldr x2, [sp, 184]
-    ldr x3, [sp, 296 + advise.CS_MFLAGS]
-    orr x2, x2, x3
-    str x2, [sp, 184]
-    ldr x4, [x25, kyogre.CT_FLAGS]
-    tst x4, kyogre.CT_FLG_NORETURN
-    b.eq .cc_ret_net
-    mov x1, 1
-    str x1, [sp, 240]
-.cc_ret_net:
-    ldr x2, [sp, 296 + advise.CS_SDEPTH]
-    ldr x3, [sp, 272]
-    cmp x2, x3
-    b.eq .cc_ret_net_ok
-    mov x1, 1
-    str x1, [sp, 208]
-    str x2, [sp, 216]
-    b .cc_ret_done
-.cc_ret_net_ok:
-    ldr x1, [sp, 208]
-    cbnz x1, .cc_ret_done
-    str x2, [sp, 216]
-.cc_ret_done:
-    str xzr, [sp, 256]
-
-    // ---- Propagate state to branch_target & fallthrough ----
-.cc_propagate:
-    // Any newly modified register is defined unless a callee marked it unspecified.
-    ldr x1, [sp, 296 + advise.CS_MREGS]
-    ldp x2, x3, [sp]           // prior modified GP/vector
-    bic x1, x1, x2
-    ldr x4, [sp, 296 + advise.CS_UNSP_GP]
-    bic x1, x1, x4
-    ldr x5, [sp, 296 + advise.CS_MVECS]
-    bic x2, x5, x3
-    ldr x4, [sp, 296 + advise.CS_UNSP_VEC]
-    bic x2, x2, x4
-    add x0, sp, 296
-    bl cstate_define
-    ldr x1, [sp, 296 + advise.CS_SDEPTH]
-    cmp x1, 0
-    b.lt .cc_prop_br
-    ldr x2, [sp, 192]
-    cmp x1, x2
-    b.ls .cc_prop_br
-    str x1, [sp, 192]
-
-.cc_prop_br:
-    ldr x9, [sp, 264]           // branch_target_idx
-    cmp x9, 0
-    b.lt .cc_prop_ft
-    cmp x9, x22
-    b.ge .cc_prop_ft
-    ldr x0, [sp, 128]
-    mov x2, advise.CS_SIZE
-    madd x0, x9, x2, x0
-    add x1, sp, 296
-    str x9, [sp, 48]
-    bl cstate_merge
-    ldr x9, [sp, 48]
-    cbz x0, .cc_pbr_conf
-    // Enqueue x9
-    ldr x4, [sp, 136]
-    ldr x5, [sp, 152]
-    str x9, [x4, x5, lsl 3]
-    add x5, x5, 1
-    ldr x6, [sp, 160]
-    cmp x5, x6
-    csel x5, xzr, x5, eq
-    str x5, [sp, 152]
-.cc_pbr_conf:
-    cbz x1, .cc_prop_ft
-    ldr x2, [sp, 224]
-    cbnz x2, .cc_prop_ft
-    mov x2, 1
-    str x2, [sp, 224]
-    str x9, [sp, 288]
-    adr x2, d_s_ct_sconf
-    str x2, [sp, 232]
-
-.cc_prop_ft:
-    ldr x1, [sp, 256]
-    cbz x1, .cc_wl
-    ldr x9, [sp, 280]
-    add x9, x9, 1
-    cmp x9, x22
-    b.ge .cc_wl
-    ldr x0, [sp, 128]
-    mov x2, advise.CS_SIZE
-    madd x0, x9, x2, x0
-    add x1, sp, 296
-    str x9, [sp, 48]
-    bl cstate_merge
-    ldr x9, [sp, 48]
-    cbz x0, .cc_pft_conf
-    ldr x4, [sp, 136]
-    ldr x5, [sp, 152]
-    str x9, [x4, x5, lsl 3]
-    add x5, x5, 1
-    ldr x6, [sp, 160]
-    cmp x5, x6
-    csel x5, xzr, x5, eq
-    str x5, [sp, 152]
-.cc_pft_conf:
-    cbz x1, .cc_wl
-    ldr x2, [sp, 224]
-    cbnz x2, .cc_wl
-    mov x2, 1
-    str x2, [sp, 224]
-    str x9, [sp, 288]
-    adr x2, d_s_ct_sconf
-    str x2, [sp, 232]
-    b .cc_wl
-
-    // ---- Evaluate Contract Result ----
-.cc_wl_done:
-    ldr x1, [sp, 248]
-    cmp x1, 32768
-    b.lt .cc_chk_nr
-    ldr x2, [sp, 224]
-    cbnz x2, .cc_chk_nr
-    mov x2, 1
-    str x2, [sp, 224]
-    adr x2, d_s_ct_steps
-    str x2, [sp, 232]
-
-.cc_chk_nr:
-    ldr x3, [x25, kyogre.CT_FLAGS]
-    tst x3, kyogre.CT_FLG_NORETURN
-    b.eq .cc_eval
-    ldr x4, [sp, 200]
-    cbnz x4, .cc_eval
-    // Accumulate visited states for noreturn
-    ldr x5, [sp, 128]
-    mov x6, 0
-    ldr x7, [sp, 168]
-    ldr x8, [sp, 176]
-    ldr x9, [sp, 184]
-.cc_nr_lp:
-    cmp x6, x22
-    b.ge .cc_nr_dn
-    mov x10, advise.CS_SIZE
-    madd x11, x6, x10, x5
-    ldr x12, [x11, advise.CS_VISITED]
-    cbz x12, .cc_nr_nx
-    ldr x13, [x11, advise.CS_MREGS]
-    orr x7, x7, x13
-    ldr x13, [x11, advise.CS_MVECS]
-    orr x8, x8, x13
-    ldr x13, [x11, advise.CS_MFLAGS]
-    orr x9, x9, x13
-.cc_nr_nx:
-    add x6, x6, 1
-    b .cc_nr_lp
-.cc_nr_dn:
-    str x7, [sp, 168]
-    str x8, [sp, 176]
-    str x9, [sp, 184]
-
-.cc_eval:
-    // Compute permitted masks & violations
-    ldr x1, [x25, kyogre.CT_OUT_MASK]
-    ldr x2, [x25, kyogre.CT_CLOB_MASK]
-    orr x9, x1, x2              // permitted_regs
-    ldr x1, [x25, kyogre.CT_OUT_VEC]
-    ldr x2, [x25, kyogre.CT_CLOB_VEC]
-    orr x10, x1, x2             // permitted_vecs
-    ldr x11, [x25, kyogre.CT_FLAGS]
-
-    ldr x12, [sp, 168]          // actual_regs
-    ldr x13, [sp, 176]          // actual_vecs
-    ldr x14, [sp, 184]          // actual_flags
-    bic x1, x12, x9             // bad_regs
-    bic x2, x13, x10            // bad_vecs
-    tst x11, kyogre.CT_FLG_CLOB_FLAGS
-    csel x3, xzr, x14, ne       // bad_flags
-    mov x4, 0                   // bad_stack_max
-    tst x11, kyogre.CT_FLG_HAS_SMAX
-    b.eq .cc_ev_v
-    ldr x5, [sp, 192]
-    ldr x6, [x25, kyogre.CT_STACK_MAX]
-    cmp x5, x6
-    cset x4, hi
-.cc_ev_v:
-    ldr x5, [sp, 208]           // net_mismatch
-    ldr x6, [sp, 240]           // ret_in_noreturn
-    stp x9, x10, [sp, 48]       // save permitted_regs, permitted_vecs
-    stp x1, x2, [sp, 64]        // save bad_regs, bad_vecs
-    stp x3, x4, [sp, 80]        // save bad_flags, bad_stack_max
-    orr x7, x1, x2
-    orr x7, x7, x3
-    orr x7, x7, x4
-    orr x7, x7, x5
-    orr x7, x7, x6
-    ldr x8, [sp, 224]           // value errors are secondary to unresolved proof
-    cbnz x8, .cc_unresolved_value
-    ldr x8, [sp, 1160]
-    orr x7, x7, x8
-.cc_unresolved_value:
-    cbnz x7, .cc_violated
-
-    // Check UNPROVEN
-    ldr x7, [sp, 224]
-    cbnz x7, .cc_unproven
-    tst x11, kyogre.CT_FLG_NORETURN
-    b.ne .cc_proven
-    ldr x7, [sp, 200]
-    cbz x7, .cc_unproven
-
-.cc_proven:
-    bl advise.sb_begin
-    mov x26, x0
-    adr x0, d_s_ct_p1
-    bl advise.sb_cstr
-    ldr x0, [sp, 168]
-    ldr x1, [sp, 176]
-    ldr x2, [sp, 184]
-    bl advise.sb_reg_mask
-    adr x0, d_s_ct_p2
-    bl advise.sb_cstr
-    ldp x0, x1, [sp, 48]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    and x2, x2, kyogre.CT_FLG_CLOB_FLAGS
-    bl advise.sb_reg_mask
-    adr x0, d_s_ct_p3
-    bl advise.sb_cstr
-    ldr x0, [sp, 192]
-    bl advise.sb_u64
-    adr x0, d_s_ct_p4
-    bl advise.sb_cstr
-    ldr x0, [sp, 216]
-    bl advise.sb_i64
-    mov x0, x26
-    bl advise.sb_end
-    mov x27, x0
-    ldr x0, [x25, kyogre.CT_MOD]
-    bl core.mod_ptr
-    ldr x2, [x0, kyogre.MOD_NAME]
-    mov x0, x19
-    adr x1, s_st_prov
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
-    mov x6, x27
-    bl print_contract_line
-    b .cc_next
-
-.cc_violated:
-    bl advise.sb_begin
-    mov x26, x0
-    mov x27, 0                  // has_part
-    ldp x1, x2, [sp, 64]        // bad_regs, bad_vecs
-    orr x3, x1, x2
-    cbz x3, .cc_v_flg
-    adr x0, d_s_ct_vreg1
-    bl advise.sb_cstr
-    ldp x0, x1, [sp, 64]
-    mov x2, 0
-    bl advise.sb_reg_mask
-    mov w0, ')'
-    bl advise.sb_ch
-    mov x27, 1
-.cc_v_flg:
-    ldp x3, x4, [sp, 80]
-    cbz x3, .cc_v_smax
-    cbz x27, .cc_vf_nc
-    adr x0, d_s_semi
-    bl advise.sb_cstr
-.cc_vf_nc:
-    adr x0, d_s_ct_vflg
-    bl advise.sb_cstr
-    mov x27, 1
-.cc_v_smax:
-    ldp x3, x4, [sp, 80]
-    cbz x4, .cc_v_snet
-    cbz x27, .cc_vs_nc
-    adr x0, d_s_semi
-    bl advise.sb_cstr
-.cc_vs_nc:
-    adr x0, d_s_ct_vsm1
-    bl advise.sb_cstr
-    ldr x0, [sp, 192]
-    bl advise.sb_u64
-    adr x0, d_s_ct_vsm2
-    bl advise.sb_cstr
-    ldr x0, [x25, kyogre.CT_STACK_MAX]
-    bl advise.sb_u64
-    mov x27, 1
-.cc_v_snet:
-    ldr x5, [sp, 208]
-    cbz x5, .cc_v_nr
-    cbz x27, .cc_vn_nc
-    adr x0, d_s_semi
-    bl advise.sb_cstr
-.cc_vn_nc:
-    adr x0, d_s_ct_vsn1
-    bl advise.sb_cstr
-    ldr x0, [sp, 216]
-    bl advise.sb_i64
-    adr x0, d_s_ct_vsn2
-    bl advise.sb_cstr
-    ldr x0, [sp, 272]
-    bl advise.sb_i64
-    mov x27, 1
-.cc_v_nr:
-    ldr x6, [sp, 240]
-    cbz x6, .cc_v_fin
-    cbz x27, .cc_vnr_nc
-    adr x0, d_s_semi
-    bl advise.sb_cstr
-.cc_vnr_nc:
-    adr x0, d_s_ct_vnr
-    bl advise.sb_cstr
-.cc_v_fin:
-    ldr x6, [sp, 1160]
-    cbz x6, .cc_v_real_fin
-    cbz x27, .cc_vv_nc
-    adr x0, d_s_semi
-    bl advise.sb_cstr
-.cc_vv_nc:
-    cmp x6, 1
-    b.ne .cc_vv_call
-    adr x0, d_s_ct_read_unspec
-    b .cc_vv_emit
-.cc_vv_call:
-    cmp x6, 2
-    b.ne .cc_vv_output
-    adr x0, d_s_ct_call_input
-    b .cc_vv_emit
-.cc_vv_output:
-    cmp x6, 3
-    b.ne .cc_vv_cb
-    adr x0, d_s_ct_output_missing
-    b .cc_vv_emit
-.cc_vv_cb:
-    adr x0, d_s_ct_cb_viol
-.cc_vv_emit:
-    bl advise.sb_cstr
-.cc_v_real_fin:
-    mov x0, x26
-    bl advise.sb_end
-    mov x27, x0                 // det
-    ldr x0, [x25, kyogre.CT_MOD]
-    bl core.mod_ptr
-    ldr x26, [x0, kyogre.MOD_NAME]
-    mov x0, x19
-    adr x1, s_st_viol
-    mov x2, x26
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
-    mov x6, x27
-    bl print_contract_line
-
-    // Emit contract-violation finding unless hidden/suppressed
-    adr x0, d_r_cviol
-    bl advise.is_rule_hidden
-    cbnz x0, .cc_next
-    ldr x0, [x25, kyogre.CT_FILE]
-    ldr x1, [x25, kyogre.CT_LINE]
-    adr x2, d_r_cviol
-    bl advise.is_suppressed_at
-    cbnz x0, .cc_next
-
-    bl advise.sb_begin
-    str x0, [sp, 16]
-    adr x0, d_s_cv_m1
-    bl advise.sb_cstr
-    mov x0, x26
-    bl advise.sb_cstr
-    mov w0, '.'
-    bl advise.sb_ch
-    ldr x0, [x25, kyogre.CT_NAME]
-    bl advise.sb_cstr
-    adr x0, d_s_cv_m2
-    bl advise.sb_cstr
-    mov x0, x27
-    bl advise.sb_cstr
-    mov w0, '.'
-    bl advise.sb_ch
-    ldr x0, [sp, 16]
-    bl advise.sb_end
-    str x0, [sp, 16]            // msg
-
-    bl advise.sb_begin
-    str x0, [sp, 24]
-    ldr x0, [sp, 168]
-    ldr x1, [sp, 176]
-    ldr x2, [sp, 184]
-    bl advise.sb_reg_mask
-    ldr x0, [sp, 24]
-    bl advise.sb_end
-    str x0, [sp, 24]            // act
-
-    bl advise.sb_begin
-    str x0, [sp, 32]
-    ldp x0, x1, [sp, 48]
-    ldr x2, [x25, kyogre.CT_FLAGS]
-    and x2, x2, kyogre.CT_FLG_CLOB_FLAGS
-    bl advise.sb_reg_mask
-    ldr x0, [sp, 32]
-    bl advise.sb_end
-    str x0, [sp, 32]            // can
-
-    adr x0, d_s_cv_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cviol
-    ldr x2, [x25, kyogre.CT_FILE]
-    ldr x3, [x25, kyogre.CT_LINE]
-    ldr x4, [sp, 16 + 16]
-    ldr x5, [sp, 24 + 16]
-    ldr x6, [sp, 32 + 16]
-    mov x7, x27
-    bl advise.push_finding
-    add sp, sp, 16
-    b .cc_next
-
-.cc_unproven:
-    ldr x7, [sp, 224]
-    ldr x27, [sp, 232]
-    adr x8, d_s_ct_noret
-    cbnz x7, .cc_unp_have
-    mov x27, x8
-.cc_unp_have:
-    ldr x0, [x25, kyogre.CT_MOD]
-    bl core.mod_ptr
-    ldr x26, [x0, kyogre.MOD_NAME]
-    mov x0, x19
-    adr x1, s_st_unpr
-    mov x2, x26
-    ldr x3, [x25, kyogre.CT_NAME]
-    ldr x4, [x25, kyogre.CT_FILE]
-    ldr x5, [x25, kyogre.CT_LINE]
-    mov x6, x27
-    bl print_contract_line
-
-    adr x0, d_r_cunpr
-    bl advise.is_rule_hidden
-    cbnz x0, .cc_next
-    ldr x0, [x25, kyogre.CT_FILE]
-    ldr x1, [x25, kyogre.CT_LINE]
-    adr x2, d_r_cunpr
-    bl advise.is_suppressed_at
-    cbnz x0, .cc_next
-
-    bl advise.sb_begin
-    str x0, [sp, 16]
-    adr x0, d_s_cu_m1
-    bl advise.sb_cstr
-    mov x0, x26
-    bl advise.sb_cstr
-    mov w0, '.'
-    bl advise.sb_ch
-    ldr x0, [x25, kyogre.CT_NAME]
-    bl advise.sb_cstr
-    adr x0, d_s_cv_m2
-    bl advise.sb_cstr
-    mov x0, x27
-    bl advise.sb_cstr
-    mov w0, '.'
-    bl advise.sb_ch
-    ldr x0, [sp, 16]
-    bl advise.sb_end
-    str x0, [sp, 16]
-
-    adr x0, d_s_cu_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cunpr
-    ldr x2, [x25, kyogre.CT_FILE]
-    ldr x3, [x25, kyogre.CT_LINE]
-    ldr x4, [sp, 16 + 16]
-    mov x5, x27
-    adr x6, d_s_cu_can
-    mov x7, x27
-    bl advise.push_finding
-    add sp, sp, 16
-
-.cc_next:
-    ldr x1, [sp, 96]
-    add x1, x1, 1
-    str x1, [sp, 96]
-    b .cc_outer
-
-.cc_done:
-    mov x0, x19
-    bl check_callback_vtables
-    add sp, sp, 1168
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        let r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ccc @ abi.s0, cd @ abi.s1, cur_idx @ abi.s2, st @ abi.s3, sb @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx_buf: u8[1184], pcla: u8[56]), align 16
+            addr_stack @ccc, frame.ctx_buf
+            mem64[ccc + CCC_CTX] = a0
+            t0 = mem64[a0 + advise.AC_SYM2STMT]
+            mem64[ccc + CCC_SYM2STMT] = t0
+            t0 = mem64[state + kyogre.ST_CONTRACT_LEN]
+            mem64[ccc + CCC_CONTRACT_LEN] = t0
+            if t0 == 0 then
+                goto .cc_done
+            end
+            t0 = mem64[state + kyogre.ST_CONTRACTS]
+            mem64[ccc + CCC_CONTRACTS] = t0
+            t0 = mem64[state + kyogre.ST_STMT_LEN]
+            mem64[ccc + CCC_STMT_LEN] = t0
+            t0 = mem64[state + kyogre.ST_ARCH]
+            mem64[ccc + CCC_ARCH] = t0
+
+            // Pre-allocate reusable states[stmt_len+1] and wl[stmt_len*4+16]
+            a0 = mem64[ccc + CCC_STMT_LEN]
+            a0 += 1
+            t0 = advise.CS_SIZE
+            a0 *= t0
+            invoke sys.alloc
+            mem64[ccc + CCC_STATES] = r0
+
+            t0 = mem64[ccc + CCC_STMT_LEN]
+            t0 <<= 2
+            t0 += 16
+            mem64[ccc + CCC_WL_CAP] = t0
+            a0 = t0
+            a0 <<= 3
+            invoke sys.alloc
+            mem64[ccc + CCC_WL] = r0
+
+            t0 = 0
+            mem64[ccc + CCC_CI] = t0
+            .wlp_17:
+                t0 = mem64[ccc + CCC_CI]
+                t1 = mem64[ccc + CCC_CONTRACT_LEN]
+                if t0 >=s t1 then
+                    goto .cc_done
+                end
+                t1 = kyogre.CT_SIZE
+                cd = t0
+                cd *= t1
+                t1 = mem64[ccc + CCC_CONTRACTS]
+                cd += t1
+                mem64[ccc + CCC_CD] = cd
+
+                // Abstract callback signature contracts have no body to verify
+                t0 = mem64[cd + kyogre.CT_FLAGS]
+                t0 &= kyogre.CT_FLG_CALLBACK
+                if t0 ~= 0 then
+                    goto .cc_next
+                end
+
+                // Look up ordinary symbol (following canonical aliases)
+                a0 = mem64[cd + kyogre.CT_MOD]
+                a1 = mem64[cd + kyogre.CT_NAME]
+                invoke core.find_ordinary_sym
+                if r0 <s 0 then
+                    goto .cc_not_placed
+                end
+                a0 := r0
+                invoke core.resolve_alias_sym
+                mem64[ccc + CCC_SYM_IDX] = r0
+                if r0 <s 0 then
+                    goto .cc_not_placed
+                end
+                a0 := r0
+                invoke core.sym_ptr
+                t0 = mem64[r0 + kyogre.SM_KIND]
+                if t0 ~= 0 then
+                    goto .cc_not_placed
+                end
+                t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+                if t0 == 0 then
+                    t1 = mem64[state + kyogre.ST_GC_ENABLED]
+                    if t1 ~= 0 then
+                        t1 = mem64[r0 + kyogre.SM_MOD]
+                        if t1 ~= 0 then
+                            goto .cc_next
+                        end
+                    end
+                    t1 = mem64[r0 + kyogre.SM_REG_IDX]
+                    if t1 <s 0 then
+                        goto .cc_not_placed
+                    end
+                    a0 = t1
+                    invoke core.reg_ptr
+                    t0 = mem64[r0 + kyogre.RG_EMITTED]
+                    if t0 == 0 then
+                        goto .cc_next
+                    end
+                .cc_not_placed:
+                    invoke advise.sb_begin
+                    sb = r0
+                    addr.near @a0, d_s_ct_unpl1
+                    invoke advise.sb_cstr
+                    a0 = mem64[cd + kyogre.CT_NAME]
+                    invoke advise.sb_cstr
+                    addr.near @a0, d_s_ct_unpl2
+                    invoke advise.sb_cstr
+                    a0 = sb
+                    invoke advise.sb_end
+                    sb = r0
+                    a0 = mem64[cd + kyogre.CT_MOD]
+                    invoke core.mod_ptr
+                    t0 = mem64[r0 + kyogre.MOD_NAME]
+                    mem64[stack + frame.pcla + PCLA_MOD] = t0
+                    t0 = mem64[ccc + CCC_CTX]
+                    mem64[stack + frame.pcla + PCLA_CTX] = t0
+                    addr.near @t0, s_st_unpr
+                    mem64[stack + frame.pcla + PCLA_STATUS] = t0
+                    t0 = mem64[cd + kyogre.CT_NAME]
+                    mem64[stack + frame.pcla + PCLA_SYM] = t0
+                    t0 = mem64[cd + kyogre.CT_FILE]
+                    mem64[stack + frame.pcla + PCLA_FILE] = t0
+                    t0 = mem64[cd + kyogre.CT_LINE]
+                    mem64[stack + frame.pcla + PCLA_LINE] = t0
+                    mem64[stack + frame.pcla + PCLA_DETAIL] = sb
+                    addr_stack @a0, frame.pcla
+                    invoke print_contract_line
+                    goto .cc_next
+                end
+
+                // Placed: fetch entry_idx
+                t0 = mem64[ccc + CCC_SYM_IDX]
+                t1 = mem64[ccc + CCC_SYM2STMT]
+                cur_idx = mem64[t1 + t0 * 8]
+                if cur_idx <s 0 then
+                    goto .cc_next
+                end
+                mem64[ccc + CCC_ENTRY_IDX] = cur_idx
+
+                // Zero states[0..stmt_len] (CS_SIZE = 864 = 27 * 32)
+                a0 = mem64[ccc + CCC_STATES]
+                a1 = mem64[ccc + CCC_STMT_LEN]
+                a1 += 1
+                t0 = advise.CS_SIZE
+                a1 *= t0
+                t0 = 0
+                while a1 ~= 0 do
+                    mem64[a0] = t0
+                    mem64[a0 + 8] = t0
+                    mem64[a0 + 16] = t0
+                    mem64[a0 + 24] = t0
+                    a0 += 32
+                    a1 -= 32
+                end
+
+                // Mark states[entry_idx].visited = 1; seed inputs; push on wl
+                t0 = advise.CS_SIZE
+                a0 = cur_idx
+                a0 *= t0
+                t1 = mem64[ccc + CCC_STATES]
+                a0 += t1
+                t0 = 1
+                mem64[a0 + advise.CS_VISITED] = t0
+                t1 = mem64[cd + kyogre.CT_IN_MASK]
+                mem64[a0 + advise.CS_VAL_GP] = t1
+                mem64[a0 + advise.CS_PRES_GP] = t1
+                t1 = mem64[cd + kyogre.CT_IN_VEC]
+                mem64[a0 + advise.CS_VAL_VEC] = t1
+                mem64[a0 + advise.CS_PRES_VEC] = t1
+
+                a0 = mem64[ccc + CCC_WL]
+                mem64[a0] = cur_idx
+                t0 = 0
+                mem64[ccc + CCC_WL_HEAD] = t0
+                t1 = 1
+                mem64[ccc + CCC_WL_TAIL] = t1
+                mem64[ccc + CCC_ACT_REGS] = t0
+                mem64[ccc + CCC_ACT_VECS] = t0
+                mem64[ccc + CCC_ACT_FLAGS] = t0
+                mem64[ccc + CCC_PEAK_STACK] = t0
+                mem64[ccc + CCC_SAW_RET] = t0
+                mem64[ccc + CCC_NET_MISMATCH] = t0
+                mem64[ccc + CCC_ACT_NET] = t0
+                mem64[ccc + CCC_ANY_UNPROV] = t0
+                addr.near @t1, d_s_empty
+                mem64[ccc + CCC_UNPROV_RSN] = t1
+                mem64[ccc + CCC_RET_IN_NR] = t0
+                mem64[ccc + CCC_STEPS] = t0
+                mem64[ccc + CCC_VAL_ERR] = t0
+                mem64[ccc + CCC_UNPROV_STMT] = cur_idx
+                t1 = mem64[cd + kyogre.CT_FLAGS]
+                t1 &= kyogre.CT_FLG_HAS_SNET
+                if t1 ~= 0 then
+                    t0 = mem64[cd + kyogre.CT_STACK_NET]
+                end
+                mem64[ccc + CCC_EXP_NET] = t0
+
+                // ---- Worklist Loop ----
+            .cc_wl:
+                t0 = mem64[ccc + CCC_WL_HEAD]
+                t1 = mem64[ccc + CCC_WL_TAIL]
+                if t0 == t1 then
+                    goto .cc_wl_done
+                end
+                t1 = mem64[ccc + CCC_STEPS]
+                movi @a0, 32768
+                if t1 >=s a0 then
+                    goto .cc_wl_done
+                end
+                t1 += 1
+                mem64[ccc + CCC_STEPS] = t1
+
+                a0 = mem64[ccc + CCC_WL]
+                cur_idx = mem64[a0 + t0 * 8]
+                mem64[ccc + CCC_CUR_IDX] = cur_idx
+                t0 += 1
+                t1 = mem64[ccc + CCC_WL_CAP]
+                if t0 == t1 then
+                    t0 = 0
+                end
+                mem64[ccc + CCC_WL_HEAD] = t0
+
+                // cur = states[cur_idx]
+                a0 = ccc
+                a0 += CCC_CUR
+                t0 = advise.CS_SIZE
+                a1 = cur_idx
+                a1 *= t0
+                t1 = mem64[ccc + CCC_STATES]
+                a1 += t1
+                invoke cstate_copy
+                t0 = mem64[ccc + CCC_CUR + advise.CS_MREGS]
+                t1 = mem64[ccc + CCC_CUR + advise.CS_MVECS]
+                mem64[ccc + CCC_PRIOR_MREGS] = t0
+                mem64[ccc + CCC_PRIOR_MVECS] = t1
+
+                // Update peak_stack
+                t0 = mem64[ccc + CCC_CUR + advise.CS_SDEPTH]
+                if t0 >=s 0 then
+                    t1 = mem64[ccc + CCC_PEAK_STACK]
+                    if t0 >u t1 then
+                        mem64[ccc + CCC_PEAK_STACK] = t0
+                    end
+                end
+
+                a0 = cur_idx
+                invoke core.stmt_ptr
+                st = r0
+                mem64[ccc + CCC_ST] = st
+                t0 = mem64[st + kyogre.SN_KIND]
+                if t0 ~= kyogre.STMT_INSN then
+                    if t0 == kyogre.STMT_DATA then
+                        goto .cc_fall_data
+                    end
+                    if t0 == kyogre.STMT_FILL then
+                        goto .cc_fall_data
+                    end
+                    if t0 == kyogre.STMT_PADTO then
+                    .cc_fall_data:
+                        t0 = mem64[ccc + CCC_ANY_UNPROV]
+                        if t0 == 0 then
+                            t0 = 1
+                            mem64[ccc + CCC_ANY_UNPROV] = t0
+                            mem64[ccc + CCC_UNPROV_STMT] = cur_idx
+                            addr.near @t0, d_s_ct_data
+                            mem64[ccc + CCC_UNPROV_RSN] = t0
+                        end
+                        goto .cc_wl
+                    end
+                    t0 = 1
+                    mem64[ccc + CCC_FALLS_THRU] = t0
+                    t0 = -1
+                    mem64[ccc + CCC_BR_TGT] = t0
+                    a0 = ccc
+                    invoke cc_propagate
+                    goto .cc_wl
+                end
+
+                t0 = 1
+                mem64[ccc + CCC_FALLS_THRU] = t0
+                t0 = -1
+                mem64[ccc + CCC_BR_TGT] = t0
+
+                t0 = mem64[ccc + CCC_ARCH]
+                if t0 == kyogre.ARCH_AARCH64 then
+                    // ======== AArch64 Step ========
+                    sb = mem64[st + kyogre.SN_ARG1]
+                    if sb == 0 then
+                        a0 = ccc
+                        invoke cc_propagate
+                        goto .cc_wl
+                    end
+                    t0 = mem64[sb + a64_enc.AI_MNEM]
+                    if t0 == 0 then
+                        a0 = ccc
+                        invoke cc_propagate
+                        goto .cc_wl
+                    end
+                    mem64[ccc + CCC_INS] = sb
+                    mem64[ccc + CCC_MNEM] = t0
+                    t1 = mem64[sb + a64_enc.AI_NOPS]
+                    mem64[ccc + CCC_NOPS] = t1
+                    t1 = sb
+                    t1 += a64_enc.AI_OPS
+                    mem64[ccc + CCC_OPS] = t1
+
+                    a0 = t0
+                    addr.near @a1, advise.m_stp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        goto .ca_after_rd
+                    end
+                    a0 = mem64[ccc + CCC_MNEM]
+                    addr.near @a1, advise.m_str
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        goto .ca_after_rd
+                    end
+                    a0 = mem64[ccc + CCC_MNEM]
+                    addr.near @a1, advise.m_ldp
+                    invoke sys.streq
+                    if r0 ~= 0 then
+                        goto .ca_after_rd
+                    end
+                    a0 = ccc
+                    a0 += CCC_CUR
+                    a1 = sb
+                    invoke check_unsp_a64_reads
+                    if r0 ~= 0 then
+                        t0 = 1
+                        mem64[ccc + CCC_VAL_ERR] = t0
+                    end
+                .ca_after_rd:
+                    a0 = ccc
+                    invoke cc_step_a64_ctrl
+                    if r0 == CC_ACT_NEXT then
+                        a0 = ccc
+                        invoke cc_step_a64_mem
+                        if r0 == CC_ACT_NEXT then
+                            a0 = ccc
+                            invoke cc_step_a64_gen
+                            r0 = CC_ACT_PROP
+                        end
+                    end
+                else
+                    // ======== x86-64 Step ========
+                    sb = mem64[st + kyogre.SN_ARG1]
+                    if sb == 0 then
+                        a0 = ccc
+                        invoke cc_propagate
+                        goto .cc_wl
+                    end
+                    t0 = mem64[sb + x86_enc.XI_MNEM]
+                    if t0 == 0 then
+                        a0 = ccc
+                        invoke cc_propagate
+                        goto .cc_wl
+                    end
+                    mem64[ccc + CCC_INS] = sb
+                    mem64[ccc + CCC_MNEM] = t0
+                    t1 = mem64[sb + x86_enc.XI_NOPS]
+                    mem64[ccc + CCC_NOPS] = t1
+                    t1 = sb
+                    t1 += x86_enc.XI_OPS
+                    mem64[ccc + CCC_OPS] = t1
+
+                    a0 = ccc
+                    a0 += CCC_CUR
+                    a1 = sb
+                    invoke check_unsp_x86_reads
+                    if r0 ~= 0 then
+                        t0 = 1
+                        mem64[ccc + CCC_VAL_ERR] = t0
+                    end
+                    a0 = ccc
+                    invoke cc_step_x86_ctrl
+                    if r0 == CC_ACT_NEXT then
+                        a0 = ccc
+                        invoke cc_step_x86_mem
+                        if r0 == CC_ACT_NEXT then
+                            a0 = ccc
+                            invoke cc_step_x86_gen
+                            r0 = CC_ACT_PROP
+                        end
+                    end
+                end
+
+                // Dispatch step action
+                if r0 == CC_ACT_RET then
+                    a0 = ccc
+                    invoke cc_do_ret
+                    a0 = ccc
+                    invoke cc_propagate
+                elseif r0 == CC_ACT_TAIL then
+                    a0 = ccc
+                    a1 = mem64[ccc + CCC_TAIL_CALLEE]
+                    a2 = 4
+                    invoke cc_apply_call_effects
+                    t0 = mem64[ccc + CCC_TAIL_CALLEE]
+                    t0 = mem64[t0 + kyogre.CT_FLAGS]
+                    t0 &= kyogre.CT_FLG_NORETURN
+                    if t0 == 0 then
+                        a0 = ccc
+                        invoke cc_do_ret
+                    end
+                    a0 = ccc
+                    invoke cc_propagate
+                elseif r0 == CC_ACT_JT then
+                    a0 = ccc
+                    invoke cc_try_jumptable
+                elseif r0 == CC_ACT_PROP then
+                    a0 = ccc
+                    invoke cc_propagate
+                end
+                goto .cc_wl
+
+            .cc_wl_done:
+                a0 = ccc
+                invoke cc_eval_and_report
+
+            .cc_next:
+                t0 = mem64[ccc + CCC_CI]
+                t0 += 1
+                mem64[ccc + CCC_CI] = t0
+                goto .wlp_17
+
+        .cc_done:
+            a0 = mem64[ccc + CCC_CTX]
+            invoke check_callback_vtables
+        end
+        ret
+    end
 
 align 8
 d_ca_flg_tbl:
@@ -4804,7 +6137,7 @@ d_xm_ucomiss:    byte "ucomiss",0
 d_xm_ucomisd:    byte "ucomisd",0
 d_xm_comiss:     byte "comiss",0
 d_xm_comisd:     byte "comisd",0
-xm_ptest:      byte "ptest",0
+xm_ptest:        byte "ptest",0
 d_xm_vzeroall:   byte "vzeroall",0
 d_xm_vzeroupper: byte "vzeroupper",0
 d_xm_bswap:      byte "bswap",0
@@ -4855,4 +6188,3 @@ d_s_cv_m2:    byte "`: ", 0
 d_s_cv_cs:    byte "contract verification: VIOLATED (0 bytes emitted)", 0
 d_s_cu_cs:    byte "contract verification: UNPROVEN (distinct from PROVEN and VIOLATED)", 0
 d_s_cu_can:   byte "add contracts to direct callees or simplify dynamic stack/indirect transfers", 0
-
