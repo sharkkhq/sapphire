@@ -1,0 +1,87 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
+cd "$ROOT"
+
+KY="./kyogre"
+DIFFTEST="python3 $SCRIPT_DIR/difftest.py"
+
+TMP_BASE="/tmp/opencode"
+mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
+TMP="$(mktemp -d "$TMP_BASE/ky_difftest_run.XXXXXX")"
+trap 'rm -rf "$TMP"' EXIT
+
+echo "=== 1. Differential execution specs (portable + reference vs src/) ==="
+for spec in "$SCRIPT_DIR"/specs/*.spec; do
+    $DIFFTEST "$spec" --kyogre "$KY" --root "$ROOT"
+done
+
+echo "=== 2. New fixture verification (tests/difftest/fixtures/streq.asm) ==="
+"$KY" as --abi aapcs64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_a64.bin"
+"$KY" as --abi sysv_x64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_x64.bin"
+awk '/^streq:/,/^    end$/' src/sys.asm > "$TMP/streq_orig_a64.asm"
+"$KY" as --abi aapcs64 "$TMP/streq_orig_a64.asm" -o "$TMP/streq_orig_a64.bin"
+
+sz_port_a64="$(wc -c < "$TMP/streq_port_a64.bin")"
+sz_orig_a64="$(wc -c < "$TMP/streq_orig_a64.bin")"
+sz_port_x64="$(wc -c < "$TMP/streq_port_x64.bin")"
+if ! cmp -s "$TMP/streq_port_a64.bin" "$TMP/streq_orig_a64.bin"; then
+    echo "FAIL: tests/difftest/fixtures/streq.asm AArch64 (${sz_port_a64}B) differs from src/sys.asm streq (${sz_orig_a64}B)"
+    exit 1
+fi
+echo "  PASS: streq AArch64 = ${sz_port_a64} bytes (byte-identical to src/sys.asm streq); x86-64 = ${sz_port_x64} bytes"
+
+for abi in aapcs64 sysv_x64; do
+    out="$("$KY" advise --abi "$abi" --contracts --strict tests/difftest/fixtures/streq.asm)"
+    if ! printf '%s\n' "$out" | grep -q '\[PROVEN  \]' || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
+        echo "FAIL: advise --abi $abi --contracts --strict tests/difftest/fixtures/streq.asm"
+        printf '%s\n' "$out"
+        exit 1
+    fi
+    echo "  PASS: advise --abi $abi --contracts --strict tests/difftest/fixtures/streq.asm -> PROVEN (0 findings)"
+done
+
+echo "=== 3. Harness self-test (proving failure detection) ==="
+expect_selftest_fail() {
+    local name="$1"
+    local spec="$2"
+    local pattern="$3"
+    local out rc
+    set +e
+    out="$($DIFFTEST "$spec" --kyogre "$KY" --root "$ROOT" 2>&1)"
+    rc=$?
+    set -e
+    if [ "$rc" -eq 0 ]; then
+        echo "  SELF-TEST FAIL [$name]: unexpectedly passed!"
+        printf '%s\n' "$out" | sed 's/^/    /'
+        exit 1
+    fi
+    if ! printf '%s\n' "$out" | grep -qE "$pattern"; then
+        echo "  SELF-TEST FAIL [$name]: exit=$rc but output did not match /$pattern/"
+        printf '%s\n' "$out" | sed 's/^/    /'
+        exit 1
+    fi
+    local matched
+    matched="$(printf '%s\n' "$out" | grep -E "$pattern" | head -n 1 | sed 's/^  //')"
+    echo "  SELF-TEST PASS [$name]: caught (rc=$rc) -> $matched"
+}
+
+expect_selftest_fail "wrong_ret_one_target" \
+    "$SCRIPT_DIR/selftest/bad_ret_x64.spec" \
+    "ret0 mismatch: sysv_x64=0x2b \(43\) vs aapcs64=0x2a \(42\)"
+
+expect_selftest_fail "clobbered_callee_saved" \
+    "$SCRIPT_DIR/selftest/bad_clobber.spec" \
+    "sysv_x64 clobbered callee-saved: rbx; aapcs64 clobbered callee-saved: x19"
+
+expect_selftest_fail "sp_imbalance" \
+    "$SCRIPT_DIR/selftest/bad_sp.spec" \
+    "sysv_x64 SP imbalance: delta=-16 bytes; aapcs64 SP imbalance: delta=-16 bytes"
+
+expect_selftest_fail "oob_write_guard_page" \
+    "$SCRIPT_DIR/selftest/bad_oob_write.spec" \
+    "FAIL \[01\] oob_past_guard: sysv_x64 crashed: SIGSEGV \(exit 139.*aapcs64 crashed: SIGSEGV \(exit 139"
+
+echo "PASS: all differential execution tests and self-tests succeeded!"
