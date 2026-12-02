@@ -1,6 +1,6 @@
 # Portable CPU Assembly (`do portable … end`)
 
-Status: **milestone 1 in progress.** This document is the working contract for the portable profile. It records the decisions agreed after two independent design reviews. Anything not listed here is out of scope until it is added here first.
+Status: **milestone 1 implemented in the self-hosted assembler** (`make test-portable`). The seed does not yet accept portable syntax; that is the next step before `src/` can use it. This document is the working contract for the portable profile. It records the decisions agreed after two independent design reviews. Anything not listed here is out of scope until it is added here first.
 
 ## Goal
 
@@ -37,7 +37,7 @@ Later milestones (not milestone 1): `pin state @ sysv_x64:r15, aapcs64:x28` rese
 
 - Moves and destructive two-operand ALU: `d = s`, `d = k`, `d += s|k`, `d -= s|k`, `d &= s`, `d |= s`, `d ~= s` (XOR). No three-address forms: write `d = a` then `d += b`.
 - Immediates: ALU/compare literals are limited to `0..4095` in this profile. `d = k` follows the existing width-specific move rule with the promised range `−65536..65535`. Anything else is an error; the author writes `movi @tmp, value` (existing fixed recipe) and a register operation, or a native arm.
-- Constant shifts (`<<=`, `>>=`, signed `>>>=` if the scoped spelling exists): count `1..width−1` only.
+- Constant shifts (`<<=`, `>>=`): count `1..width−1` only. There is no scoped signed-shift spelling yet; arithmetic right shifts stay in native arms.
 - 32-bit views: `name:32` reads/writes the 32-bit view; a 32-bit write zero-extends on both initial profiles.
 - Memory: exactly one access per `mem8/16/32/64` zero-extending load or low-width store, `smem8/16/32` sign-extending load. Addressing: `[base]`, `[base + const]` when encodable on the target, `[base + idx]`, `[base + idx * access_bytes]`. Out-of-range displacements are errors, never silently re-encoded. On AArch64, when both the scaled unsigned-offset and unscaled forms fit, the scaled form is chosen.
 - Control flow: the existing structured forms (`if`, `while`, `repeat … until`) with value guards only: signed/unsigned comparisons and equality/zero tests through the existing `ext` comparators. Bare `flags.*` is rejected in portable notation. Equality with zero is `test`+`jz/jnz` on x86-64 and `cbz/cbnz` on AArch64.
