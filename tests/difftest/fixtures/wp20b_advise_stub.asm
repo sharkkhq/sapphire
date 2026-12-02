@@ -52,6 +52,14 @@ contract is_suppressed_at
     stack_net 0
 end
 
+contract push_finding_rec
+    inputs    abi.arg0, abi.arg1
+    outputs   none
+    clobbers  abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+
 if_arch aarch64
     contract push_finding
         inputs    x0, x1, x2, x3, x4, x5, x6, x7
@@ -173,6 +181,12 @@ is_suppressed_at:
     do portable
         let r0 @ abi.ret0
         r0 = 0
+        ret
+    end
+
+align 4
+push_finding_rec:
+    do portable
         ret
     end
 
