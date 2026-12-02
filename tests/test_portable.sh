@@ -553,4 +553,53 @@ EOF
     echo "  PASS: elf64-obj addr.near linked with ld and executed natively on x86-64"
 fi
 
-echo "PASS: all portable assembly milestone-1, milestone-2, pin & WP0-A tests succeeded!"
+echo "=== 15. WP0-B extended core ops (logical imm, *=, -d/~d, >>>=, sext/zext) ==="
+for fix in core_ops_ext sext_all_roles; do
+    "$KY" as --abi aapcs64 "$FIX/$fix.asm" -o "$TMP/${fix}_a64.bin"
+    "$SEED" as --arch aarch64 "$FIX/${fix}_golden_a64.asm" -o "$TMP/${fix}_golden_a64.bin"
+    cmp "$TMP/${fix}_a64.bin" "$TMP/${fix}_golden_a64.bin"
+    "$KY" as --abi sysv_x64 "$FIX/$fix.asm" -o "$TMP/${fix}_x64.bin"
+    "$SEED" as --arch x86 "$FIX/${fix}_golden_x64.asm" -o "$TMP/${fix}_golden_x64.bin"
+    cmp "$TMP/${fix}_x64.bin" "$TMP/${fix}_golden_x64.bin"
+    echo "  PASS: $fix matches seed goldens (AArch64=$(wc -c < "$TMP/${fix}_a64.bin")B, x86-64=$(wc -c < "$TMP/${fix}_x64.bin")B)"
+done
+
+for prof in aapcs64 sysv_x64; do
+    out="$("$KY" advise --abi "$prof" --contracts --strict "$FIX/core_ops_ext.asm")"
+    echo "$out" | grep -q "\[PROVEN  \]" || { echo "FAIL: advise did not PROVE core_ops_ext under $prof" >&2; echo "$out" >&2; exit 1; }
+    echo "$out" | grep -q "0 violated, 0 unproven, 0 findings" || { echo "FAIL: advise reported findings for core_ops_ext under $prof" >&2; echo "$out" >&2; exit 1; }
+    echo "  PASS: advise --abi $prof --contracts --strict core_ops_ext.asm -> PROVEN (0 findings)"
+
+    expect_fail "logical imm 0 ($prof)" "cannot be encoded on AArch64" \
+        "$KY" as --abi "$prof" "$FIX/neg_log_imm_zero.asm"
+    expect_fail "logical imm -1 ($prof)" "cannot be encoded on AArch64" \
+        "$KY" as --abi "$prof" "$FIX/neg_log_imm_allones.asm"
+    expect_fail "logical imm A64-only 0x80000000 ($prof)" "cannot be encoded on x86-64" \
+        "$KY" as --abi "$prof" "$FIX/neg_log_imm_a64_only.asm"
+    expect_fail "logical imm x64-only 5 ($prof)" "cannot be encoded on AArch64" \
+        "$KY" as --abi "$prof" "$FIX/neg_log_imm_x64_only.asm"
+    expect_fail "logical imm neither 0x123456789 ($prof)" "cannot be encoded on x86-64 or AArch64" \
+        "$KY" as --abi "$prof" "$FIX/neg_log_imm_neither.asm"
+    expect_fail "logical imm :32 x64-only 5 ($prof)" "cannot be encoded on AArch64" \
+        "$KY" as --abi "$prof" "$FIX/neg_log_imm_w32_a64.asm"
+    expect_fail "logical imm :32 OOB ($prof)" "cannot be encoded on x86-64 or AArch64" \
+        "$KY" as --abi "$prof" "$FIX/neg_log_imm_w32_oob.asm"
+    expect_fail "unary negate not in-place ($prof)" "must be in-place" \
+        "$KY" as --abi "$prof" "$FIX/neg_unary_not_inplace.asm"
+    expect_fail "unary not not in-place ($prof)" "must be in-place" \
+        "$KY" as --abi "$prof" "$FIX/neg_not_not_inplace.asm"
+    expect_fail "asr shift count 0 ($prof)" "1..width-1" \
+        "$KY" as --abi "$prof" "$FIX/neg_asr_zero.asm"
+    expect_fail "asr :32 shift count 32 ($prof)" "1..width-1" \
+        "$KY" as --abi "$prof" "$FIX/neg_asr_w32_32.asm"
+    expect_fail "mul immediate rejected ($prof)" "malformed assignment" \
+        "$KY" as --abi "$prof" "$FIX/neg_mul_imm.asm"
+    expect_fail "d:32 = sext32(s) rejected ($prof)" "malformed assignment" \
+        "$KY" as --abi "$prof" "$FIX/neg_sext32_w32.asm"
+    expect_fail "sext8 physical register rejected ($prof)" "physical register" \
+        "$KY" as --abi "$prof" "$FIX/neg_sext_phys.asm"
+done
+
+python3 tests/test_portable_log_imm.py
+
+echo "PASS: all portable assembly milestone-1, milestone-2, pin, WP0-A & WP0-B tests succeeded!"

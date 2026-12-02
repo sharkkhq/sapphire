@@ -155,6 +155,8 @@ M1_POS_FIXTURES=(
     strlen.asm
     bswap32.asm
     core_ops.asm
+    core_ops_ext.asm
+    sext_all_roles.asm
     edge_native_arms.asm
 )
 
@@ -173,6 +175,20 @@ M1_NEG_EXACT_FIXTURES=(
     neg_movi_no_at.asm
     neg_bad_at_width.asm
     neg_bad_scale_x64.asm
+    neg_log_imm_zero.asm
+    neg_log_imm_allones.asm
+    neg_log_imm_a64_only.asm
+    neg_log_imm_x64_only.asm
+    neg_log_imm_neither.asm
+    neg_log_imm_w32_a64.asm
+    neg_log_imm_w32_oob.asm
+    neg_unary_not_inplace.asm
+    neg_not_not_inplace.asm
+    neg_asr_zero.asm
+    neg_asr_w32_32.asm
+    neg_mul_imm.asm
+    neg_sext32_w32.asm
+    neg_sext_phys.asm
 )
 
 M2_POS_FIXTURES=(

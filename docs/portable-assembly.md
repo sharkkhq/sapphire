@@ -46,14 +46,37 @@ pin state @ sysv_x64:r15, aapcs64:x28
 
 ### Core operations (one native instruction per target unless stated)
 
-- Moves and destructive two-operand ALU: `d = s`, `d = k`, `d += s|k`, `d -= s|k`, `d &= s`, `d |= s`, `d ~= s` (XOR). No three-address forms: write `d = a` then `d += b`.
-- Immediates: ALU/compare literals are limited to `0..4095` in this profile. `d = k` follows the existing width-specific move rule with the promised range `−65536..65535`. Anything else is an error; the author writes `movi @tmp, value` (existing fixed recipe) and a register operation, or a native arm.
-- Constant shifts (`<<=`, `>>=`): count `1..width−1` only. There is no scoped signed-shift spelling yet; arithmetic right shifts stay in native arms.
+- Moves and destructive two-operand ALU: `d = s`, `d = k`, `d += s|k`, `d -= s|k`, `d *= s` (low-half multiply, same width), `d &= s|k`, `d |= s|k`, `d ~= s|k` (XOR). No three-address forms: write `d = a` then `d += b`.
+- Unary in-place operations: `d = -d` (two's-complement negate) and `d = ~d` (bitwise NOT), plus `:32` views (`d:32 = -d:32`, `d:32 = ~d:32`). Only the in-place spelling is core; `d = -s` or `d = ~s` with `s ≠ d` is an error (write `d = s` then `d = -d`).
+- Immediates:
+  - Add/sub/compare literals are limited to `0..4095` in this profile.
+  - `d = k` follows the existing width-specific move rule with the promised range `−65536..65535`.
+  - Logical immediates (`d &= k`, `d |= k`, `d ~= k` and `:32` views) accept a constant `k` iff it is directly encodable on **both** targets for the operation width: an x86-64 immediate (sign-extended `imm32` reproducing exact 64-bit `k` for 64-bit ops; 32-bit `imm32` in `[-2³¹, 2³²−1]` for `:32` ops) **and** an AArch64 logical bitmask immediate (`encode_bitmask` for the width). Note that `k = 0` and all-ones (`-1` / `0xffffffff` / `0xffffffffffffffff`) are **not** AArch64 bitmask-encodable and are rejected. Any non-encodable literal is a hard error naming which target(s) cannot encode it.
+  - Anything outside these single-instruction immediate sets is an error; the author writes `movi @tmp, value` (existing fixed recipe) and a register operation, or a native arm.
+- Constant shifts (`<<=`, `>>=`, `>>>=`): logical left (`<<=`), logical right (`>>=`), and arithmetic right (`>>>=`), count `1..width−1` only (and `:32` views).
+- Register sign- and zero-extension: `d = sext8(s)`, `d = sext16(s)`, `d = sext32(s)` (and `:32` destination for `sext8`/`sext16`; `d:32 = sext32(s)` is rejected), plus 1:1 zero-extensions `d = zext8(s)` and `d = zext16(s)` (32-bit zero-extension is `d:32 = s:32`). All 14 portable roles have 8-bit/16-bit/32-bit views on x86-64 (using a REX prefix for `bpl`/`sil`/`dil`/`r8b..r15b`).
 - 32-bit views: `name:32` reads/writes the 32-bit view; a 32-bit write zero-extends on both initial profiles.
 - Memory: exactly one access per `mem8/16/32/64` zero-extending load or low-width store, `smem8/16/32` sign-extending load. Addressing: `[base]`, `[base + const]` when encodable on the target, `[base + idx]`, `[base + idx * access_bytes]`. Out-of-range displacements are errors, never silently re-encoded. On AArch64, when both the scaled unsigned-offset and unscaled forms fit, the scaled form is chosen.
 - Near PC-relative addressing (`addr.near @d, sym`): loads the 64-bit address of a data or code symbol (including function addresses for indirect calls) in one native instruction — `adr Xd, sym` on AArch64 (±1 MiB signed 21-bit range; out-of-range is an assembly error with no silent fallback to `adrp`+`add`) and `lea d, [rel sym]` on x86-64 (RIP-relative). In `--format elf64-obj`, emits `R_AARCH64_ADR_PREL_LO21` (AArch64) or `R_X86_64_PC32` (x86-64). Preserves flags on both targets. Destination must be a 64-bit `@alias` (physical registers and `:32` are rejected). The existing two-instruction `addr` mechanical recipe is unchanged.
 - Control flow: the existing structured forms (`if`, `while`, `repeat … until`) with value guards only: signed/unsigned comparisons and equality/zero tests through the existing `ext` comparators. Bare `flags.*` is rejected in portable notation. Equality with zero is `test`+`jz/jnz` on x86-64 and `cbz/cbnz` on AArch64.
 - `ret` is written explicitly.
+
+Per-target expansions and flag effects for the extended core ALU/shift/unary/extend forms:
+
+| Portable form | AArch64 (`--abi aapcs64`) | x86-64 (`--abi sysv_x64`) | Flag effects (A64 / x86-64) |
+|---|---|---|---|
+| `d &= k` / `d:32 &= k` | `and Xd, Xd, #k` / `and Wd, Wd, #k` | `and d, k` / `and d32, k` | A64 preserves NZCV; x86 writes SF/ZF/PF, clears CF/OF, AF undef |
+| `d \|= k` / `d:32 \|= k` | `orr Xd, Xd, #k` / `orr Wd, Wd, #k` | `or d, k` / `or d32, k` | A64 preserves NZCV; x86 writes SF/ZF/PF, clears CF/OF, AF undef |
+| `d ~= k` / `d:32 ~= k` | `eor Xd, Xd, #k` / `eor Wd, Wd, #k` | `xor d, k` / `xor d32, k` | A64 preserves NZCV; x86 writes SF/ZF/PF, clears CF/OF, AF undef |
+| `d *= s` / `d:32 *= s:32` | `mul Xd, Xd, Xs` / `mul Wd, Wd, Ws` | `imul d, s` / `imul d32, s32` | A64 preserves NZCV; x86 writes CF/OF, SF/ZF/AF/PF undef |
+| `d = -d` / `d:32 = -d:32` | `neg Xd, Xd` / `neg Wd, Wd` | `neg d` / `neg d32` | A64 preserves NZCV; x86 writes CF/OF/SF/ZF/AF/PF |
+| `d = ~d` / `d:32 = ~d:32` | `mvn Xd, Xd` / `mvn Wd, Wd` | `not d` / `not d32` | A64 preserves NZCV; x86 preserves all flags |
+| `d >>>= k` / `d:32 >>>= k` | `asr Xd, Xd, #k` / `asr Wd, Wd, #k` | `sar d, k` / `sar d32, k` | A64 preserves NZCV; x86 writes SF/ZF/PF/CF, OF=0 if `k==1` else undef, AF undef |
+| `d = sext8(s)` / `d:32 = sext8(s)` | `sxtb Xd, Ws` / `sxtb Wd, Ws` | `movsx d, s8` / `movsx d32, s8` | A64 preserves NZCV; x86 preserves all flags |
+| `d = sext16(s)` / `d:32 = sext16(s)` | `sxth Xd, Ws` / `sxth Wd, Ws` | `movsx d, s16` / `movsx d32, s16` | A64 preserves NZCV; x86 preserves all flags |
+| `d = sext32(s)` | `sxtw Xd, Ws` | `movsxd d, s32` | A64 preserves NZCV; x86 preserves all flags |
+| `d = zext8(s)` / `d:32 = zext8(s)` | `uxtb Wd, Ws` | `movzx d32, s8` | A64 preserves NZCV; x86 preserves all flags |
+| `d = zext16(s)` / `d:32 = zext16(s)` | `uxth Wd, Ws` | `movzx d32, s16` | A64 preserves NZCV; x86 preserves all flags |
 
 ### Frames and calls
 

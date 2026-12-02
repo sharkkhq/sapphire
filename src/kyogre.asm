@@ -649,8 +649,10 @@ enum Tok
     FLOAT
     LBRACE
     RBRACE
+    STAREQ
+    ASHREQ
 end
-assert Tok.COUNT == 42
+assert Tok.COUNT == 44
 
 TOK_EOF       = Tok.EOF
 TOK_NEWLINE   = Tok.NEWLINE
@@ -694,6 +696,8 @@ TOK_SHREQ     = Tok.SHREQ
 TOK_FLOAT     = Tok.FLOAT
 TOK_LBRACE    = Tok.LBRACE
 TOK_RBRACE    = Tok.RBRACE
+TOK_STAREQ    = Tok.STAREQ
+TOK_ASHREQ    = Tok.ASHREQ
 
 struct Token
     kind: u64
