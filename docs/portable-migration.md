@@ -424,3 +424,46 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | `ieee.encode_fp_imm8` | (b) | none | 96 | 164 | +68 | 9 |
 | `ieee.out_fp_imm8` | (d) | 2 (var shift + `udiv`/`div`) | 228 | 288 | +60 | 5 |
 | **Total (18 routines)** | | **10 sites** | **7,416** | **8,372** | **+956** | **138** |
+
+---
+
+## WP3 Results (`src/expr.asm`)
+
+**Baseline (commit `658afff`, post-WP2):**
+- `./kyogre` (`--abi aapcs64`): **440,888 bytes**
+- `module expr` (code + rodata): **3,544 bytes**
+- Reference post-WP2 5-run median self-compile wall time: **0.4378 s** (in-session baseline under concurrent load: `0.6605 s`)
+
+**Post-WP3:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **441,384 bytes** (**+496 B / +0.11%**; 82.9 KiB headroom under the 512 KiB ceiling)
+- 5-run median self-compile wall time (`./kyogre as --abi aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4334 s** (`[0.4383, 0.4713, 0.4300, 0.4326, 0.4334]`, **-1.0%** vs WP2 reference, within run-to-run noise)
+- `module expr` size: **4,036 B** on `aapcs64` (**+492 B**), **4,177 B** on `sysv_x64`.
+- **Interface decisions (0 caller edits across all 130 `expr.eval` call sites in 9 files):**
+  - **`parse_bin` (7 args + 2 `blr` + 6 `adr` fn ptrs → 5 args, 0 `blr`, 0 `adr` fn ptrs):** `parse_bin` is module-private (called only by `parse_mul..parse_or`). Replaced `(sub_fn, op1, op2)` with precedence level `prec ∈ 0..5` in `abi.arg4`, loading `(op1, op2)` from a 12-byte `.ops_tbl` table and recursing directly (`invoke parse_unary` for `prec==0`, else `invoke parse_bin` with `prec-1`). Eliminates both `blr` sites and all 6 function-pointer `adr`s, shrinks `parse_mul..parse_or` from 16 B → 8 B each (`-48 B`), and makes `parse_bin` statically `PROVEN` under both `./kyogre advise --contracts --strict` and `./bootstrap/kyogre advise --contracts` (the C17 seed lacks `// advise:contract` callback annotations).
+  - **`eval` (4-register return):** Mapped `(lo, hi, flags, ok)` to `(abi.ret0, abi.arg1, abi.arg2, abi.arg3)` — `x0..x3` on `aapcs64` and `rax, rsi, rdx, rcx` on `sysv_x64` (all 4 pairwise distinct via `assert_distinct`). Preserves exact AArch64 ABI compatibility with all 130 callers and `core.resolve_sym` (0 caller edits, 0 stack/memory traffic on recursive AST evaluation, saving ~1.5–2 KiB vs an out-struct across 130 call sites).
+- **Native arms (1 routine, 9 sites total, all in `eval`):** 128-bit unary negate (`subs/sbc` vs `neg/adc/neg`), 128-bit add (`adds/adc` vs `add/adc`), 128-bit sub (×2, `subs/sbc` vs `sub/sbb`), 128-bit mul (`mul/umulh/madd` vs `mul/imul/add`), variable 128-bit `<<` (×2, `<64` and `>=64`), variable 128-bit arithmetic `>>` (×2, `<64` and `>=64`). All other 16 routines have **0 native arms**.
+- **Contracts:** **16/16** self-contained routines in `src/expr.asm` are unconditionally contracted and **PROVEN** (`src/kyogre.asm` total: **146/146 PROVEN**, 0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated `130` → `146`). All **17/17** routines (including `eval` against a contracted mock `core.resolve_sym`) pass `kyogre advise --abi <profile> --contracts --strict` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64` (`eval` contract will be enabled directly in `src/expr.asm` in WP11 once `core.resolve_sym` is contracted).
+- **Differential execution (`tests/difftest/specs/expr_*.spec`, 8 specs, 221 vectors):** All 221 vectors (100 deterministic generated i128 expression trees verified against a Python 128-bit oracle, 54 operator/precedence/associativity/i128 edge cases, 41 symbol/`$`/relocation-op/error-diagnostic cases, 14 `parse_reloc_op`, 8 direct `eval` AST, 3 `clear_ev_reloc`, and `make_node`/`make_int`/`make_priv_sym`/`make_unary`) pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved `tests/difftest/ref/expr_a64.asm`) modes.
+
+### Per-Routine AArch64 Byte Deltas (17 Routines: +492 B total)
+
+| Routine | Class | Native Arms | Base (B) | WP3 (B) | Delta (B) | Vectors |
+|---|---|---|---:|---:|---:|---:|
+| `expr.make_node` | (a) | none | 56 | 52 | -4 | 1 |
+| `expr.make_int` | (a) | none | 52 | 52 | 0 | 1 |
+| `expr.make_priv_sym` | (a) | none | 36 | 28 | -8 | 1 |
+| `expr.make_unary` | (a) | none | 52 | 52 | 0 | 1 |
+| `expr.parse` | (a) | none | 4 | 4 | 0 | 195 |
+| `expr.parse_primary` | (c) | none | 852 | 956 | +104 | 195 |
+| `expr.parse_reloc_op` | (b) | none | 276 | 268 | -8 | 14 |
+| `expr.clear_ev_reloc` | (b) | none | 24 | 28 | +4 | 3 |
+| `expr.parse_unary` | (c) | none | 196 | 220 | +24 | 195 |
+| `expr.parse_bin` | (c) | none (`prec` 0..5, 0 `blr`) | 232 | 336 | +104 | 195 |
+| `expr.parse_mul` | (b) | none | 16 | 8 | -8 | 195 |
+| `expr.parse_add` | (b) | none | 16 | 8 | -8 | 195 |
+| `expr.parse_shift` | (b) | none | 16 | 8 | -8 | 195 |
+| `expr.parse_and` | (b) | none | 16 | 8 | -8 | 195 |
+| `expr.parse_xor` | (b) | none | 16 | 8 | -8 | 195 |
+| `expr.parse_or` | (b) | none | 16 | 8 | -8 | 195 |
+| `expr.eval` | (d) | 9 (i128 neg/add/sub/mul/shl/shr) | 1,668 | 1,992 | +324 | 203 |
+| **Total (17 routines)** | | **9 sites** | **3,544** | **4,036** | **+492** | **221** |
