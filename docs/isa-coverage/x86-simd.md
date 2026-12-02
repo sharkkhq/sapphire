@@ -10,7 +10,21 @@ Generated from `tools/isa_audit/x86_simd.py` + `tools/isa_audit/x86_simd_norm.py
 - **Positive forms (`--full`)**: 8,264 pass / 0 fail (~4.1s)
 - **Negative rejection forms**: 92 rejected correctly / 0 silent mis-encodings
 - **Opcode-space decode sweep (default)**: 9,132 probes across 16/32/64-bit modes — 3,384 matched oracle, 4,910 oracle-invalid, 437 GP (lane 1), 79 deferred extensions, 322 redundant legacy prefixes, **0 mismatch/overdecode, 0 missing**
-- **Opcode-space decode sweep (`--full`)**: 20,638 probes across 16/32/64-bit modes — 5,757 matched oracle, 12,266 oracle-invalid, 1,621 GP (lane 1), 339 deferred extensions, 655 redundant legacy prefixes, **0 mismatch/overdecode, 0 missing**
+- **Opcode-space decode sweep (`--full`)**: 20,638 probes across 16/32/64-bit modes — 6,210 matched oracle, 12,268 oracle-invalid, 1,166 GP (lane 1), 339 deferred extensions, 655 redundant legacy prefixes, **0 mismatch/overdecode, 0 missing**
+- **Differential operand-acceptance audit (default, ~8.4s)**: 15,188 perturbations (`accepted_both=3,527`, `rejected_both=11,579`, `adjudicated=82`, **0 failed**)
+  - `imm_boundary`: 8,295 (`acc=2,370`, `rej=5,925`, `adj=0`, `fail=0`)
+  - `reg_swap`: 3,517 (`acc=472`, `rej=3,022`, `adj=23`, `fail=0`)
+  - `mem_size_swap`: 1,602 (`acc=354`, `rej=1,240`, `adj=8`, `fail=0`)
+  - `op_kind_swap`: 1,552 (`acc=221`, `rej=1,325`, `adj=6`, `fail=0`)
+  - `mem_addr_perturb`: 222 (`acc=110`, `rej=67`, `adj=45`, `fail=0`)
+  - Adjudication tags (82 total): `disp_no_truncation_or_rip_idx=41`, `deferred_evex=17`, `matches_gas_sdm=9`, `llvm_movsd_string_alias=5`, `disp_no_truncation=4`, `matches_gas_encoding=4`, `movd_requires_r32=2`
+- **Differential operand-acceptance audit (`--full`, ~89s)**: 180,104 perturbations (`accepted_both=19,762`, `rejected_both=157,942`, `adjudicated=2,400`, **0 failed**)
+  - `imm_boundary`: 12,075 (`acc=3,150`, `rej=8,925`, `adj=0`, `fail=0`)
+  - `reg_swap`: 123,263 (`acc=10,622`, `rej=110,467`, `adj=2,174`, `fail=0`)
+  - `mem_size_swap`: 17,172 (`acc=2,314`, `rej=14,734`, `adj=124`, `fail=0`)
+  - `op_kind_swap`: 27,373 (`acc=3,567`, `rej=23,749`, `adj=57`, `fail=0`)
+  - `mem_addr_perturb`: 221 (`acc=109`, `rej=67`, `adj=45`, `fail=0`)
+  - Adjudication tags (2,400 total; zero parity-masking rules — every `kb != lb` where `lb == gb` fails): `deferred_evex=2038`, `matches_gas_encoding=152`, `x87_env_unsized_only=108`, `disp_no_truncation_or_rip_idx=41`, `matches_gas_sdm=18`, `movd_requires_r32=16`, `vgather_reg_overlap_ud=12`, `llvm_movsd_string_alias=11`, `disp_no_truncation=4`
 - **Unique mnemonics audited**: 735 across x87, MMX, SSE, SSE2, SSE3, SSSE3, SSE4.1, SSE4.2, AVX, AVX2, FMA3, F16C, AES-NI, PCLMULQDQ, SHA-NI, XSAVE, and AVX-512 subset
 - **Oracle disagreements (`llvm-mc` vs GNU `as`)**: 0
 
@@ -30,6 +44,15 @@ Only syntactic formatting differences are normalized; every unnormalized differe
 - **16-bit `66 0F` SSE2 disassembly**: `llvm-objdump` with `elf32-i386` + `--triple=i386-unknown-unknown-code16` mis-decodes `66 0F FE C1` as MMX `paddd mm0, mm1` instead of SSE2 `paddd xmm0, xmm1`. Per Intel SDM Vol. 2 and GNU `objdump -m i8086`, `66` selects XMM SSE2 in 16-bit mode too; GNU `objdump -m i8086` is used as the 16-bit disassembly oracle.
 - **LLVM `fcompi`/`fucompi` vs Intel SDM `fcomip`/`fucomip`**: Kyogre emits Intel SDM canonical `fcomip`/`fucomip`.
 - **Redundant legacy `66`/`F2`/`F3` prefixes**: On legacy opcodes that do not take a mandatory prefix, Kyogre strictly emits `byte 0x66/f2/f3` rather than silently discarding redundant prefixes.
+- **Differential acceptance adjudications (`tools/isa_audit/x86_accept.py`)**:
+  - **Deferred EVEX (`0x62`)**: `llvm-mc` accepts AVX-512F/VL (128/256/512-bit) and AVX10.2 (`vmovd xmm, xmm`) and 32-bit ZMM moves; Kyogre implements only the 6 documented 64-bit ZMM moves (`vmovdqu64`/`32`, `vmovdqa64`/`32`, `vmovups`, `vmovaps`).
+  - **No silent displacement truncation / `[rip + reg]`**: Kyogre rejects out-of-range displacements (`[-2^31, 2^31-1]` in 64-bit, 32-bit in 32-bit, 16-bit in 16-bit) and `[rip + reg]` (matching GNU `as --fatal-warnings` & Intel SDM).
+  - **VSIB gather register overlap (`#UD`)**: Kyogre rejects `dst==index`, `dst==mask`, `index==mask` per Intel SDM Vol. 2C (`llvm-mc` erroneously accepts them).
+  - **`[v]movd` vs `[v]movq`**: Intel SDM separates `movd` (`r32`) and `movq` (`r64`); Kyogre rejects `movd`/`vmovd` with `r64`.
+  - **`movsd [m], [m]`**: `llvm-mc` parses this as x86 string `movsd` (`a5`/`66 a5`) with ignored-address warnings; Kyogre rejects mem-to-mem `movsd`.
+  - **x87 environment/state structs (`fldenv`/`fnstenv`/`frstor`/`fnsave`)**: Kyogre requires unsized memory operands (not `byte`/`word`/etc.).
+  - **32-bit `cvtsi2ss`/`cvtsi2sd xmm, [esi]` & `clflush` untyped `m`**: Kyogre matches GNU `as` & Intel SDM.
+  - **Oracle encoding disagreements (`matches_gas_encoding`)**: Non-commuted 3-op `vpadd*` / commutative VEX ops where GNU `as` and Kyogre match (`c4 c1 71 fc c0`) while `llvm-mc` commutes operands for 2-byte VEX (`c5 b9 fc c1`). Any case where `llvm-mc` and GNU `as` agree (`lb == gb`) is never adjudicated and must match byte-for-byte (2-byte VEX `C5` store form for `vmovaps`/`pd`/`ups`/`upd`/`dqa`/`dqu`/`ss`/`sd`/`q` when `dst < 8 && src >= 8`).
 
 ## Deferred Extensions (Not Advertised by Kyogre)
 | Extension | Scope | Status | Reason |
