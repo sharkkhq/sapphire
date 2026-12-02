@@ -17,47 +17,8 @@ trap 'rm -rf "$TMP"' EXIT
 python3 "$ROOT/tests/difftest/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp11_env.asm >/dev/null
 
 cat > "$TMP/deferred_contracts.asm" <<'EOF'
-// Deferred contracts for the 21 core.asm routines awaiting WP12/WP13/WP16/WP19/WP20
-contract is_reserved
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-    stack_max 128
-    stack_net 0
-end
-
-contract alloc_unique_mod_name
-    inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_max 320
-    stack_net 0
-end
-
+// Deferred contracts for the 4 core.asm routines awaiting WP13/WP20
 if_arch aarch64
-    contract try_eval_region_param
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract resolve_sym
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract define_user_label
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract eval_layout_int
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
     contract parse_include
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
         outputs   abi.ret0
@@ -70,97 +31,17 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x6, x7, x8, flags
         stack_net 0
     end
-    contract pft_handle_inactive
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_handle_cond
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_parse_labels
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_dir_reserve
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_dir_layout
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
     contract pft_dir_inc_imp
         inputs    abi.arg0, abi.arg1, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x6, x7, x8, flags
         stack_net 0
     end
-    contract pft_dir_region
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_dir_emit
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_dir_alias
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_dir_export_extern
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-    contract pft_parse_insn
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x6, x8, flags
-        stack_net 0
-    end
     contract parse_file_tokens
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x6, x7, x8, flags
-        stack_net 0
-    end
-    contract layout_address_regions
-        inputs    state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
 elseif_arch x86
-    contract try_eval_region_param
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract resolve_sym
-        inputs    abi.arg0, state
-        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract define_user_label
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract eval_layout_int
-        inputs    abi.arg0, abi.arg1, abi.arg2, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
     contract parse_include
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
         outputs   abi.ret0
@@ -173,70 +54,13 @@ elseif_arch x86
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
-    contract pft_handle_inactive
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_handle_cond
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_parse_labels
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_dir_reserve
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_dir_layout
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
     contract pft_dir_inc_imp
         inputs    abi.arg0, abi.arg1, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
-    contract pft_dir_region
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_dir_emit
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_dir_alias
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_dir_export_extern
-        inputs    abi.arg0, abi.arg1, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract pft_parse_insn
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
     contract parse_file_tokens
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-    contract layout_address_regions
-        inputs    state
-        outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
@@ -249,7 +73,29 @@ cat > "$TMP/stub_frames.asm" <<'EOF'
 FR_ACTIVE = 0
 FR_CDEPTH = 8
 FR_LINE   = 16
-FR_SIZE   = 128
+FR_SIZE   = 184
+
+POA_MOD        = 0
+POA_SCOPE      = 8
+POA_BITS       = 16
+POA_TOKS       = 24
+POA_NTOKS      = 32
+POA_POS_PTR    = 40
+POA_FILE       = 48
+POA_KW_LINE    = 56
+POA_COND_DEPTH = 64
+POA_OUT_FR     = 72
+POA_PORTABLE   = 80
+POA_SIZE       = 88
+
+MA_TOKS    = 0
+MA_NTOKS   = 8
+MA_POS_PTR = 16
+MA_FILE    = 24
+MA_MOD     = 32
+MA_SCOPE   = 40
+MA_BITS    = 48
+MA_SIZE    = 56
 
 contract lookup_const
     inputs    abi.arg0, abi.arg1, state
@@ -265,14 +111,14 @@ contract emit_epilogue
     stack_net 0
 end
 contract try_expand_mech_insn
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_max 0
     stack_net 0
 end
 contract parse_open
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+    inputs    abi.arg0, state
     outputs   abi.ret0
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
     stack_max 0

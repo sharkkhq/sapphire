@@ -32,12 +32,6 @@ if_arch aarch64
         stack_max 1024
         stack_net 0
     end
-    contract validate_match_cases
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
     contract write_expand_stdout
         inputs    state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
@@ -64,12 +58,6 @@ elseif_arch x86
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 1024
-        stack_net 0
-    end
-    contract validate_match_cases
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
         stack_net 0
     end
     contract write_expand_stdout

@@ -13,32 +13,11 @@ mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/wp9_contracts.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
-# Copy real src/core_abi.asm and append contracts for its 5 external-callee routines
+# Copy real src/core_abi.asm and append contracts for its 2 remaining deferred routines
 cp src/core_abi.asm "$TMP/core_abi_all.asm"
 cat >> "$TMP/core_abi_all.asm" <<'EOF'
 
-contract parse_contract_reg_num
-    inputs    abi.arg0, state
-    outputs   abi.ret0, abi.arg1, abi.arg2
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_max 96
-    stack_net 0
-end
-
 if_arch aarch64
-    contract parse_contract_reg_list
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 640
-        stack_net 0
-    end
-    contract parse_contract_decl
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 1024
-        stack_net 0
-    end
     contract parse_dll_import
         inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
@@ -52,19 +31,6 @@ if_arch aarch64
         stack_net 0
     end
 elseif_arch x86
-    contract parse_contract_reg_list
-        inputs    abi.arg0, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 640
-        stack_net 0
-    end
-    contract parse_contract_decl
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 1024
-        stack_net 0
-    end
     contract parse_dll_import
         inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -80,96 +46,22 @@ elseif_arch x86
 end
 EOF
 
-# Copy real src/core_decl.asm and append contracts for its 10 external-callee routines
+# Copy real src/core_decl.asm and append contract for its 1 remaining deferred routine
 cp src/core_decl.asm "$TMP/core_decl_all.asm"
 cat >> "$TMP/core_decl_all.asm" <<'EOF'
 
-contract add_cli_define
-    inputs    abi.arg0, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_max 384
-    stack_net 0
-end
-
 if_arch aarch64
-    contract eval_const_cond
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
     contract parse_struct_decl
         inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_max 1024
-        stack_net 0
-    end
-    contract parse_enum_decl
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 1024
-        stack_net 0
-    end
-    contract validate_asserts
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
-    contract parse_reserve_type
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
-    contract parse_region_attrs
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
         stack_net 0
     end
 elseif_arch x86
-    contract eval_const_cond
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
     contract parse_struct_decl
         inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 1024
-        stack_net 0
-    end
-    contract parse_enum_decl
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 1024
-        stack_net 0
-    end
-    contract validate_asserts
-        inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
-    contract parse_reserve_type
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
-        outputs   abi.ret0, abi.arg1, abi.arg2
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
-    contract parse_region_attrs
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
         stack_net 0
     end
 end

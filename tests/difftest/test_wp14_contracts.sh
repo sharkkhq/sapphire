@@ -13,43 +13,6 @@ TMP="$(mktemp -d "$TMP_BASE/wp14_contracts.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
 
 cp src/shader.asm "$TMP/shader_all.asm"
-cat >> "$TMP/shader_all.asm" <<'EOF'
-
-contract sh_eval_const
-    inputs    abi.arg0, state
-    outputs   abi.ret0, abi.arg1, abi.arg2
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-    stack_net 0
-end
-
-if_arch aarch64
-    contract parse_decl
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_net 0
-    end
-
-    contract emit_as
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 3584
-        stack_net 0
-    end
-elseif_arch x86
-    contract parse_decl
-        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_net 0
-    end
-
-    contract emit_as
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 3584
-        stack_net 0
-    end
-end
-EOF
 
 cat > "$TMP/driver.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
