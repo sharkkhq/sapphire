@@ -1,5 +1,4 @@
 // Minimal kyogre constants environment for WP19 differential testing (src/a64_simd.asm)
-import "std/abi/linux.asm" as lsys
 
 SYS_OPENAT = lsys.SYS_OPENAT
 SYS_CLOSE  = lsys.SYS_CLOSE
@@ -44,41 +43,4 @@ ST_ORG            = 200
 ST_DIS_SRC        = 208
 ST_SIZE           = 216
 
-// Token layout (48 bytes)
-TK_KIND = 0
-TK_LINE = 8
-TK_TEXT = 16
-TK_LO   = 24
-TK_HI   = 32
-TK_SIZE = 48
 
-TOK_EOF      = 0
-TOK_NEWLINE  = 1
-TOK_IDENT    = 2
-TOK_INT      = 3
-TOK_STRING   = 4
-TOK_COMMA    = 5
-TOK_LBRACKET = 6
-TOK_RBRACKET = 7
-TOK_COLON    = 8
-TOK_PLUS     = 9
-TOK_MINUS    = 10
-TOK_STAR     = 11
-TOK_SLASH    = 12
-TOK_PERCENT  = 13
-TOK_AMP      = 14
-TOK_PIPE     = 15
-TOK_CARET    = 16
-TOK_TILDE    = 17
-TOK_LSHIFT   = 18
-TOK_RSHIFT   = 19
-TOK_LPAREN   = 20
-TOK_RPAREN   = 21
-TOK_DOT      = 22
-TOK_DOLLAR   = 23
-TOK_EQ       = 24
-TOK_BANG     = 25
-TOK_HASH     = 26
-TOK_FLOAT    = 27
-TOK_LBRACE   = 28
-TOK_RBRACE   = 29
