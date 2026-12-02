@@ -3,7 +3,7 @@
 
 routine strlen
 source tests/fixtures/portable/strlen.asm
-ref_aapcs64 src/sys.asm:strlen
+ref_aapcs64 tests/difftest/ref/sys_a64.asm:strlen
 
 arg s cstr
 compare ret0

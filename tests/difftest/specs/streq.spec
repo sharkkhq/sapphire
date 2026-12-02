@@ -3,7 +3,7 @@
 
 routine streq
 source tests/difftest/fixtures/streq.asm
-ref_aapcs64 src/sys.asm:streq
+ref_aapcs64 tests/difftest/ref/sys_a64.asm:streq
 
 arg a cstr
 arg b cstr
