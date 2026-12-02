@@ -102,4 +102,7 @@ bash "$SCRIPT_DIR/test_wp9_contracts.sh"
 echo "=== 9. WP18a Cross-ABI contracts & A64 disassembler stream identity ==="
 bash "$SCRIPT_DIR/test_wp18a_a64_dis.sh"
 
+echo "=== 10. WP18b Cross-ABI contracts & A64 encoder cross-host identity ==="
+bash "$SCRIPT_DIR/test_wp18b_a64_enc.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
