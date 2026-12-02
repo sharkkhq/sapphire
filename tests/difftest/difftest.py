@@ -18,6 +18,8 @@ routine while sysv_x64 runs the portable conversion).
 from __future__ import annotations
 
 import argparse
+import concurrent.futures
+import copy
 import os
 import platform
 import random
@@ -1335,13 +1337,42 @@ def sig_desc(rc: int) -> str:
     return f"exit {rc}"
 
 
+def _isolate_wf_tmp(spec: Spec, stage: Path) -> Spec:
+    """Replace shared /tmp/opencode/ky_difftest_wf.tmp with a per-run path in stage."""
+    needle = b"/tmp/opencode/ky_difftest_wf.tmp"
+    found = any(
+        needle in bi.data
+        for vec in spec.vectors
+        for bi in vec.buf_inits.values()
+    )
+    if not found:
+        return spec
+    repl = str(stage / "wf.tmp").encode("utf-8")
+    spec_copy = copy.copy(spec)
+    new_vecs: List[Vector] = []
+    for vec in spec.vectors:
+        v_copy = copy.copy(vec)
+        new_inits = {}
+        for k, bi in vec.buf_inits.items():
+            if needle in bi.data:
+                new_inits[k] = BufInit(data=bi.data.replace(needle, repl), patches=bi.patches)
+            else:
+                new_inits[k] = bi
+        v_copy.buf_inits = new_inits
+        new_vecs.append(v_copy)
+    spec_copy.vectors = new_vecs
+    return spec_copy
+
+
 def run_diff_mode(
     root: Path,
     kyogre_bin: Path,
     spec: Spec,
     mode: str,
     verbose: bool,
-) -> bool:
+    env_root: Optional[Path] = None,
+    quiet: bool = False,
+) -> Tuple[bool, str]:
     portable_body = (root / spec.source).read_text(encoding="utf-8")
     prefix = "\n".join(spec.preambles) + ("\n" if spec.preambles else "")
     portable_text = prefix + portable_body
@@ -1359,12 +1390,17 @@ def run_diff_mode(
     tmp_base = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else Path(tempfile.gettempdir())
     with tempfile.TemporaryDirectory(prefix="ky_difftest_", dir=tmp_base) as td:
         stage = Path(td)
-        env_root = stage / "env"
-        gen_env.materialize_all(root, env_root)
-        x64_run = build_and_run(root, kyogre_bin, spec, "sysv_x64", portable_text, stage / "x64", env_root)
-        a64_run = build_and_run(root, kyogre_bin, spec, "aapcs64", a64_text, stage / "a64", env_root, a64_entry)
+        if env_root is None:
+            local_env = stage / "env"
+            gen_env.materialize_all(root, local_env)
+        else:
+            local_env = env_root
+        run_spec = _isolate_wf_tmp(spec, stage)
+        x64_run = build_and_run(root, kyogre_bin, run_spec, "sysv_x64", portable_text, stage / "x64", local_env)
+        a64_run = build_and_run(root, kyogre_bin, run_spec, "aapcs64", a64_text, stage / "a64", local_env, a64_entry)
 
-    print(
+    out_lines: List[str] = []
+    out_lines.append(
         f"=== difftest [{spec.routine}] mode={mode} "
         f"(sysv_x64 {x64_run.mode_label}: {spec.source} vs aapcs64 {a64_run.mode_label}: {a64_desc}) ==="
     )
@@ -1461,61 +1497,120 @@ def run_diff_mode(
 
         if reasons:
             failed += 1
-            print(f"  FAIL [{i:02d}] {vec.name}: {'; '.join(reasons)}")
+            out_lines.append(f"  FAIL [{i:02d}] {vec.name}: {'; '.join(reasons)}")
             # If one target crashed, stop spamming missing-record lines for subsequent vectors
             if (xr is None and x64_run.rc != 0) or (ar is None and a64_run.rc != 0):
                 remaining = n_vecs - i - 1
                 if remaining > 0:
-                    print(f"  (aborted remaining {remaining} vector(s) after crash)")
+                    out_lines.append(f"  (aborted remaining {remaining} vector(s) after crash)")
                 break
         else:
             passed += 1
             if verbose:
-                print(f"  PASS [{i:02d}] {vec.name}")
+                out_lines.append(f"  PASS [{i:02d}] {vec.name}")
 
     if x64_run.decode_error:
         failed += 1
-        print(f"  FAIL sysv_x64 stream decode: {x64_run.decode_error}")
+        out_lines.append(f"  FAIL sysv_x64 stream decode: {x64_run.decode_error}")
     if a64_run.decode_error:
         failed += 1
-        print(f"  FAIL aapcs64 stream decode: {a64_run.decode_error}")
+        out_lines.append(f"  FAIL aapcs64 stream decode: {a64_run.decode_error}")
     if cmp_stderr and x64_run.stderr != a64_run.stderr:
         failed += 1
-        print(f"  FAIL stderr mismatch:\n    sysv_x64={x64_run.stderr!r}\n    aapcs64 ={a64_run.stderr!r}")
+        out_lines.append(f"  FAIL stderr mismatch:\n    sysv_x64={x64_run.stderr!r}\n    aapcs64 ={a64_run.stderr!r}")
     if failed == 0 and (x64_run.rc != 0 or a64_run.rc != 0):
         failed += 1
-        print(f"  FAIL non-zero driver exit: sysv_x64={x64_run.rc} aapcs64={a64_run.rc}")
+        out_lines.append(f"  FAIL non-zero driver exit: sysv_x64={x64_run.rc} aapcs64={a64_run.rc}")
 
     status = "PASS" if failed == 0 else "FAIL"
-    print(f"  {status}: {passed}/{n_vecs} vectors matched ({mode})")
-    return failed == 0
+    out_lines.append(f"  {status}: {passed}/{n_vecs} vectors matched ({mode})")
+    rendered = "\n".join(out_lines)
+    if not quiet or failed > 0:
+        print(rendered, flush=True)
+    return failed == 0, rendered
+
+
+def _run_spec_file(
+    spec_path: Path,
+    root: Path,
+    kyogre_bin: Path,
+    mode_arg: Optional[str],
+    verbose: bool,
+    env_root: Optional[Path],
+    quiet: bool,
+) -> Tuple[Path, bool, str]:
+    spec = parse_spec(spec_path)
+    if mode_arg is None:
+        modes = ["portable", "reference"] if spec.ref_aapcs64 else ["portable"]
+    elif mode_arg == "both":
+        modes = ["portable", "reference"] if spec.ref_aapcs64 else ["portable"]
+    else:
+        modes = [mode_arg]
+    ok = True
+    chunks: List[str] = []
+    for m in modes:
+        passed, text = run_diff_mode(root, kyogre_bin, spec, m, verbose, env_root=env_root, quiet=quiet)
+        if not passed:
+            ok = False
+            chunks.append(text)
+    return spec_path, ok, "\n".join(chunks)
 
 
 def main() -> int:
     ap = argparse.ArgumentParser(description="Kyogre portable assembly differential test runner")
-    ap.add_argument("spec", type=Path, help="Path to .spec file")
+    ap.add_argument("specs", nargs="+", type=Path, help="Path(s) to .spec file(s)")
     ap.add_argument("--mode", choices=["portable", "reference", "both"], default=None)
     ap.add_argument("--kyogre", type=Path, default=Path("./kyogre"))
     ap.add_argument("--root", type=Path, default=Path("."))
+    ap.add_argument("--env-root", type=Path, default=None, help="Pre-materialized gen_env directory")
+    ap.add_argument("-j", "--jobs", type=int, default=0, help="Parallel workers (default: 1 for 1 spec, else cpu_count)")
+    ap.add_argument("-q", "--quiet", action="store_true", help="Print only summary and failures")
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
     root = args.root.resolve()
     kyogre_bin = (root / args.kyogre) if not args.kyogre.is_absolute() else args.kyogre
-    spec = parse_spec(args.spec)
 
-    if args.mode is None:
-        modes = ["portable", "reference"] if spec.ref_aapcs64 else ["portable"]
-    elif args.mode == "both":
-        modes = ["portable", "reference"]
-    else:
-        modes = [args.mode]
+    if len(args.specs) == 1 and args.jobs <= 1:
+        _, ok, _ = _run_spec_file(
+            args.specs[0], root, kyogre_bin, args.mode, args.verbose, args.env_root, args.quiet
+        )
+        return 0 if ok else 1
 
-    ok = True
-    for m in modes:
-        if not run_diff_mode(root, kyogre_bin, spec, m, args.verbose):
-            ok = False
-    return 0 if ok else 1
+    jobs = args.jobs if args.jobs > 0 else min(os.cpu_count() or 4, 24)
+    tmp_base = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else Path(tempfile.gettempdir())
+    with tempfile.TemporaryDirectory(prefix="ky_difftest_env_", dir=tmp_base) as env_td:
+        env_root = args.env_root
+        if env_root is None:
+            env_root = Path(env_td) / "env"
+            gen_env.materialize_all(root, env_root)
+        passed = 0
+        failed_specs: List[Tuple[Path, str]] = []
+        with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as ex:
+            futs = [
+                ex.submit(
+                    _run_spec_file, sp, root, kyogre_bin, args.mode, args.verbose, env_root, args.quiet
+                )
+                for sp in args.specs
+            ]
+            for fut in concurrent.futures.as_completed(futs):
+                sp, ok, err_text = fut.result()
+                if ok:
+                    passed += 1
+                else:
+                    failed_specs.append((sp, err_text))
+        total = len(args.specs)
+        if args.quiet or failed_specs:
+            print(
+                f"  difftest specs ({args.mode or 'both'}, jobs={jobs}): "
+                f"{passed}/{total} passed, {len(failed_specs)} failed",
+                flush=True,
+            )
+        if failed_specs:
+            for sp, _ in sorted(failed_specs):
+                print(f"  FAILED SPEC: {sp}", flush=True)
+            return 1
+        return 0
 
 
 if __name__ == "__main__":

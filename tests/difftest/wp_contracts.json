@@ -1,0 +1,260 @@
+[
+  {
+    "id": "wp9",
+    "label": "WP9 core_abi + core_decl (44/44)",
+    "env_overlay": "tests/difftest/fixtures/wp9_env.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "include once \"tests/difftest/fixtures/wp9_env.asm\" as kyogre",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"src/lexer.asm\" as lexer",
+      "include once \"src/ieee.asm\" as ieee",
+      "include once \"tests/difftest/fixtures/wp9_a64_enc.asm\" as a64_enc",
+      "include once \"tests/difftest/fixtures/wp9_x86_enc.asm\" as x86_enc",
+      "include once \"tests/difftest/fixtures/wp9_core.asm\" as core",
+      "include once \"tests/difftest/fixtures/wp9_frames.asm\" as frames",
+      "include once \"tests/difftest/fixtures/wp9_ext.asm\" as ext",
+      "include once \"tests/difftest/fixtures/wp9_advise_contracts.asm\" as advise_contracts",
+      "include once \"tests/difftest/fixtures/wp9_debug_info.asm\" as debug_info",
+      "include once \"tests/difftest/fixtures/wp9_core_emit.asm\" as core_emit",
+      "include once \"tests/difftest/fixtures/wp9_expr_stub.asm\" as expr"
+    ],
+    "modules": [
+      {
+        "as": "core_decl",
+        "src": "src/core_decl.asm",
+        "append": "tests/difftest/fixtures/wp_contracts/wp9_core_decl_deferred.asm"
+      },
+      {
+        "as": "core_abi",
+        "src": "src/core_abi.asm",
+        "append": "tests/difftest/fixtures/wp_contracts/wp9_core_abi_deferred.asm"
+      }
+    ],
+    "expected": {
+      "core_abi.": 17,
+      "core_decl.": 27
+    },
+    "seed_mode": "counts"
+  },
+  {
+    "id": "wp10",
+    "label": "WP10 core_emit (16/16)",
+    "env_overlay": "tests/difftest/fixtures/wp10_env.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "include once \"tests/difftest/fixtures/wp10_env.asm\" as kyogre",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"tests/difftest/fixtures/wp10/shdr.asm\" as shdr",
+      "include once \"tests/difftest/fixtures/wp10/core.asm\" as core",
+      "include once \"tests/difftest/fixtures/wp10/core_abi.asm\" as core_abi",
+      "include once \"tests/difftest/fixtures/wp10/core_decl.asm\" as core_decl",
+      "include once \"tests/difftest/fixtures/wp10/core_gc.asm\" as core_gc",
+      "include once \"tests/difftest/fixtures/wp10/debug_info.asm\" as debug_info",
+      "include once \"tests/difftest/fixtures/wp10/elf64_obj.asm\" as elf64_obj",
+      "include once \"tests/difftest/fixtures/wp10/expr.asm\" as expr",
+      "include once \"tests/difftest/fixtures/wp10/ext.asm\" as ext",
+      "include once \"tests/difftest/fixtures/wp10/a64_enc.asm\" as a64_enc",
+      "include once \"tests/difftest/fixtures/wp10/x86_enc.asm\" as x86_enc",
+      "include once \"tests/difftest/fixtures/wp10/a64_dis.asm\" as a64_dis",
+      "include once \"tests/difftest/fixtures/wp10/x86_dis.asm\" as x86_dis"
+    ],
+    "modules": [
+      {
+        "as": "core_emit",
+        "src": "src/core_emit.asm",
+        "prepend": "tests/difftest/fixtures/wp_contracts/wp10_core_emit_deferred.asm"
+      }
+    ],
+    "expected": {
+      "core_emit.": 16
+    },
+    "seed_mode": "counts"
+  },
+  {
+    "id": "wp11",
+    "label": "WP11 core (54/54)",
+    "env_overlay": "tests/difftest/fixtures/wp11_env.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "include once \"tests/difftest/fixtures/wp11_env.asm\" as kyogre",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"src/ieee.asm\" as ieee",
+      "include once \"src/lexer.asm\" as lexer",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_expr.asm\" as expr",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_core_abi.asm\" as core_abi",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_core_decl.asm\" as core_decl",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_dbg.asm\" as debug_info",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_frames.asm\" as frames",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_ext.asm\" as ext",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_shdr.asm\" as shdr",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_enc.asm\" as a64_enc",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp11_stub_x86_enc.asm\" as x86_enc"
+    ],
+    "modules": [
+      {
+        "as": "core",
+        "src": "src/core.asm",
+        "prepend": "tests/difftest/fixtures/wp_contracts/wp11_core_deferred.asm"
+      }
+    ],
+    "expected": {
+      "core.": 54
+    },
+    "seed_mode": "counts"
+  },
+  {
+    "id": "wp12",
+    "label": "WP12 frames (31/31)",
+    "env_overlay": "tests/difftest/fixtures/wp12_env.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "include once \"tests/difftest/fixtures/wp12_env.asm\" as kyogre",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"src/ieee.asm\" as ieee",
+      "include once \"src/lexer.asm\" as lexer",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp12_stub_a64.asm\" as a64_enc",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp12_stub_x86.asm\" as x86_enc",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp12_stub_x86_dis.asm\" as x86_dis",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp12_stub_dbg.asm\" as debug_info",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp12_stub_cdecl.asm\" as core_decl",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp12_stub_cabi.asm\" as core_abi",
+      "include once \"tests/difftest/fixtures/wp_contracts/wp12_stub_core.asm\" as core",
+      "include once \"src/expr.asm\" as expr"
+    ],
+    "modules": [
+      {
+        "as": "frames",
+        "src": "src/frames.asm"
+      }
+    ],
+    "expected": {
+      "frames.": 31
+    },
+    "require_zero_findings": true,
+    "seed_mode": "counts"
+  },
+  {
+    "id": "wp14",
+    "label": "WP14 shader (15/15)",
+    "env_overlay": "tests/difftest/fixtures/wp14_env.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "include once \"tests/difftest/fixtures/wp14_env.asm\" as kyogre",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"src/lexer.asm\" as lexer",
+      "include once \"src/ieee.asm\" as ieee",
+      "include once \"tests/difftest/fixtures/wp9_expr_stub.asm\" as expr",
+      "include once \"tests/difftest/fixtures/wp14_core.asm\" as core",
+      "include once \"tests/difftest/fixtures/wp14_debug_info.asm\" as debug_info",
+      "include once \"tests/difftest/fixtures/wp14_core_decl.asm\" as core_decl",
+      "import \"std/gpu/shader_ir.asm\" as shir",
+      "import \"std/gpu/adreno/ir3.asm\" as gpu_ir3",
+      "import \"std/gpu/spirv.asm\" as gpu_spv",
+      "import \"std/gpu/amd/rdna.asm\" as gpu_rdna",
+      "emit gpu_ir3.text",
+      "emit gpu_spv.text",
+      "emit gpu_rdna.text"
+    ],
+    "modules": [
+      {
+        "as": "shdr",
+        "src": "src/shader.asm"
+      }
+    ],
+    "expected": {
+      "shdr.": 15
+    },
+    "seed_mode": "counts"
+  },
+  {
+    "id": "wp15",
+    "label": "WP15 x86_x87 + x86_dis (24/24)",
+    "env_overlay": "tests/difftest/fixtures/wp15_env.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "include once \"tests/difftest/fixtures/wp15_env.asm\" as kyogre",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"tests/difftest/fixtures/wp15_mock_x86_enc.asm\" as x86_enc",
+      "include once \"tests/difftest/fixtures/wp15_mock_x86_simd.asm\" as x86_simd"
+    ],
+    "modules": [
+      {
+        "as": "x86_x87",
+        "src": "src/x86_x87.asm",
+        "append": "tests/difftest/fixtures/wp_contracts/wp15_x86_x87_deferred.asm"
+      },
+      {
+        "as": "x86_dis",
+        "src": "src/x86_dis.asm",
+        "append": "tests/difftest/fixtures/wp_contracts/wp15_x86_dis_deferred.asm"
+      }
+    ],
+    "expected": {
+      "x86_x87.": 5,
+      "x86_dis.": 19
+    },
+    "require_zero_findings": true,
+    "seed_mode": "diff_brackets"
+  },
+  {
+    "id": "wp20a",
+    "label": "WP20a advise + advise_rules + advise_intent (63/63)",
+    "env_overlay": null,
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "import \"tests/difftest/fixtures/wp20a_kyogre_env.asm\" as kyogre",
+      "import \"tests/difftest/fixtures/wp20a_x86_consts.asm\" as x86_enc",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"tests/difftest/fixtures/wp20a_core_stub.asm\" as core",
+      "include once \"tests/difftest/fixtures/wp20a_core_decl_stub.asm\" as core_decl",
+      "include once \"tests/difftest/fixtures/wp20a_a64_enc_stub.asm\" as a64_enc",
+      "include once \"tests/difftest/fixtures/wp16_expr_stub.asm\" as expr",
+      "include once \"tests/difftest/fixtures/wp20a_advise_contracts_stub.asm\" as advise_contracts"
+    ],
+    "modules": [
+      {
+        "as": "advise",
+        "src": "src/advise.asm",
+        "prepend": "tests/difftest/fixtures/wp_contracts/wp20a_advise_deferred.asm"
+      },
+      {
+        "as": "advise_rules",
+        "src": "src/advise_rules.asm",
+        "prepend": "tests/difftest/fixtures/wp_contracts/wp20a_advise_rules_deferred.asm"
+      },
+      {
+        "as": "advise_intent",
+        "src": "src/advise_intent.asm",
+        "prepend": "tests/difftest/fixtures/wp_contracts/wp20a_advise_intent_deferred.asm"
+      }
+    ],
+    "expected": {},
+    "require_zero_findings": true,
+    "seed_mode": "none"
+  },
+  {
+    "id": "wp20b",
+    "label": "WP20b advise_contracts (39/39)",
+    "env_overlay": null,
+    "driver_name": "wp20b_contracts.asm",
+    "preamble": [
+      "pin state @ sysv_x64:r15, aapcs64:x28",
+      "import \"tests/difftest/fixtures/wp18b_kyogre_env.asm\" as kyogre",
+      "import \"tests/difftest/fixtures/wp20b_a64_enc_consts.asm\" as a64_enc",
+      "import \"tests/difftest/fixtures/wp20b_x86_enc_consts.asm\" as x86_enc",
+      "include once \"src/sys.asm\" as sys",
+      "include once \"tests/difftest/fixtures/wp20b_core_stub.asm\" as core",
+      "include once \"tests/difftest/fixtures/wp20b_advise_stub.asm\" as advise"
+    ],
+    "inline_target": {
+      "prepend": "tests/difftest/fixtures/wp_contracts/wp20b_advise_contracts_deferred.asm",
+      "src": "src/advise_contracts.asm"
+    },
+    "expected": {
+      "wp20b_contracts.": 39
+    },
+    "require_zero_findings": true,
+    "seed_mode": "diff_exact_strict_hide_imm"
+  }
+]

@@ -5,18 +5,29 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 cd "$ROOT"
 
-KY="./kyogre"
+KY="${KYOGRE:-./kyogre}"
 DIFFTEST="python3 $SCRIPT_DIR/difftest.py"
+MODE="both"
+JOBS="${DIFFTEST_JOBS:-0}"
+
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --mode) MODE="$2"; shift 2 ;;
+        --mode=*) MODE="${1#*=}"; shift ;;
+        --portable-only) MODE="portable"; shift ;;
+        -j|--jobs) JOBS="$2"; shift 2 ;;
+        --jobs=*) JOBS="${1#*=}"; shift ;;
+        *) echo "Unknown arg: $1" >&2; exit 2 ;;
+    esac
+done
 
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_difftest_run.XXXXXX")"
-trap 'rm -rf "$TMP" /tmp/opencode/ky_difftest_wf.tmp' EXIT
+trap 'rm -rf "$TMP"' EXIT
 
-echo "=== 1. Differential execution specs (portable + reference vs src/) ==="
-for spec in "$SCRIPT_DIR"/specs/*.spec; do
-    $DIFFTEST "$spec" --kyogre "$KY" --root "$ROOT"
-done
+echo "=== 1. Differential execution specs (mode=$MODE, parallel) ==="
+$DIFFTEST --quiet --mode "$MODE" --jobs "$JOBS" --kyogre "$KY" --root "$ROOT" "$SCRIPT_DIR"/specs/*.spec
 
 echo "=== 2. New fixture verification (tests/difftest/fixtures/streq.asm) ==="
 "$KY" as --abi aapcs64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_a64.bin"
@@ -84,52 +95,35 @@ expect_selftest_fail "oob_write_guard_page" \
     "$SCRIPT_DIR/selftest/bad_oob_write.spec" \
     "FAIL \[01\] oob_past_guard: sysv_x64 crashed: SIGSEGV \(exit 139.*aapcs64 crashed: SIGSEGV \(exit 139"
 
-echo "=== 4. WP4 Cross-host GPU lowering identity (shader_ir + adreno/ir3) ==="
-bash "$SCRIPT_DIR/test_wp4_gpu_ir3.sh"
+echo "=== 4. Consolidated WP strict contract proofs (data-driven, parallel) ==="
+python3 "$SCRIPT_DIR/run_wp_contracts.py" --kyogre "$KY" --root "$ROOT"
 
-echo "=== 5. WP5 Cross-host GPU lowering identity (amd/rdna: RDNA2 + RDNA3) ==="
-bash "$SCRIPT_DIR/test_wp5_gpu_rdna.sh"
+echo "=== 5. WP cross-host identity & oracle scripts (parallel) ==="
+pids=()
+names=()
+logs=()
+for wp_script in "$SCRIPT_DIR"/test_wp*.sh; do
+    [ -f "$wp_script" ] || continue
+    bname="$(basename "$wp_script")"
+    log="$TMP/${bname}.log"
+    bash "$wp_script" >"$log" 2>&1 &
+    pids+=($!)
+    names+=("$bname")
+    logs+=("$log")
+done
 
-echo "=== 6. WP6 Cross-host GPU lowering identity (std/gpu/spirv.asm) ==="
-bash "$SCRIPT_DIR/test_wp6_gpu_spirv.sh"
-
-echo "=== 7. WP8 Cross-ABI contracts & SHA-256 oracle (NIST + random vs sha256sum) ==="
-bash "$SCRIPT_DIR/test_wp8_sha256.sh"
-
-echo "=== 8. WP9 Strict contract verification (44/44 core_abi + core_decl on aapcs64 & sysv_x64) ==="
-bash "$SCRIPT_DIR/test_wp9_contracts.sh"
-
-echo "=== 9. WP18a Cross-ABI contracts & A64 disassembler stream identity ==="
-bash "$SCRIPT_DIR/test_wp18a_a64_dis.sh"
-
-echo "=== 10. WP15 Cross-ABI strict contracts (x86_x87 + x86_dis incl. deferred WP16/17) ==="
-bash "$SCRIPT_DIR/test_wp15_contracts.sh"
-
-echo "=== 11. WP14 Strict contract verification (15/15 shader on aapcs64 & sysv_x64) ==="
-bash "$SCRIPT_DIR/test_wp14_contracts.sh"
-
-echo "=== 12. WP10 Strict contract verification (16/16 core_emit on aapcs64 & sysv_x64) ==="
-bash "$SCRIPT_DIR/test_wp10_contracts.sh"
-
-echo "=== 13. WP18b Cross-ABI contracts & A64 encoder cross-host identity ==="
-bash "$SCRIPT_DIR/test_wp18b_a64_enc.sh"
-
-echo "=== 14. WP19 Cross-ABI contracts & A64 FP/SIMD encoder/disassembler cross-host identity ==="
-bash "$SCRIPT_DIR/test_wp19_a64_simd.sh"
-
-echo "=== 15. WP11 Strict contract verification (54/54 core on aapcs64 & sysv_x64) ==="
-bash "$SCRIPT_DIR/test_wp11_contracts.sh"
-
-echo "=== 16. WP16 Cross-ABI contracts & x86 encoder cross-host identity ==="
-bash "$SCRIPT_DIR/test_wp16_x86_enc.sh"
-
-echo "=== 17. WP12 Strict contract verification (31/31 frames on aapcs64 & sysv_x64) ==="
-bash "$SCRIPT_DIR/test_wp12_contracts.sh"
-
-echo "=== 18. WP20b Strict contract verification (39/39 advise_contracts on aapcs64 & sysv_x64) ==="
-bash "$SCRIPT_DIR/test_wp20b_advise_contracts.sh"
-
-echo "=== 19. WP20a Cross-ABI strict contracts (63/63 advise + advise_rules + advise_intent on aapcs64 & sysv_x64) ==="
-bash "$SCRIPT_DIR/test_wp20a_advise.sh"
+wp_fail=0
+for i in "${!pids[@]}"; do
+    if wait "${pids[$i]}"; then
+        echo "  PASS: ${names[$i]}"
+    else
+        echo "  FAIL: ${names[$i]}"
+        cat "${logs[$i]}" | sed 's/^/    /'
+        wp_fail=1
+    fi
+done
+if [ "$wp_fail" -ne 0 ]; then
+    exit 1
+fi
 
 echo "PASS: all differential execution tests and self-tests succeeded!"
