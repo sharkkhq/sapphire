@@ -14,13 +14,13 @@ SCRATCH="$ROOT/build/kdb/gpuperf_test_$$"
 mkdir -p "$SCRATCH"
 trap 'rm -rf "$SCRATCH"' EXIT
 
-echo "=== [1/8] Strict contract verification (kyogre advise --strict --contracts) ==="
+echo "=== [1/9] Strict contract verification (kyogre advise --strict --contracts) ==="
 nice -n 10 "$KYOGRE" advise --abi sysv_x64 --strict --contracts -I . \
     tools/kdb/capture/gpuperf_driver.asm > "$SCRATCH/advise.out"
 kdb_assert_grep_file "$SCRATCH/advise.out" '0 violated, 0 unproven, 0 findings' "gpuperf_driver advise"
 echo "PASS: gpuperf_driver.asm contracts verified ($(grep '^# advise summary:' "$SCRATCH/advise.out"))"
 
-echo "=== [2/8] KHD single-source perf/SQTT/SPM register table reproducibility ==="
+echo "=== [2/9] KHD single-source perf/SQTT/SPM register table reproducibility ==="
 if command -v go >/dev/null 2>&1; then
     nice -n 10 go -C tools/gpu-specgen run . -format khd-amd-asm -prefix amd_p_ \
         -in ../../tools/kdb/descriptions/amd_perf_regs.asm \
@@ -32,7 +32,7 @@ nice -n 10 "$KYOGRE" as --abi sysv_x64 --raw -I . \
 test -s "$SCRATCH/amd_perf_pm4.khd"
 echo "PASS: amd_perf_pm4.khd compiled ($(wc -c < "$SCRATCH/amd_perf_pm4.khd") B)"
 
-echo "=== [3/8] Build kdbgpuperf & run offline selftest ==="
+echo "=== [3/9] Build kdbgpuperf & run offline selftest ==="
 nice -n 10 "$KYOGRE" as --abi sysv_x64 -I . \
     tools/kdb/capture/gpuperf_driver.asm -o "$SCRATCH/kdbgpuperf"
 chmod +x "$SCRATCH/kdbgpuperf"
@@ -40,7 +40,7 @@ st_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" selftest)"
 echo "$st_out"
 kdb_assert_grep "$st_out" 'GPUPERF_SELFTEST_PASS' "kdbgpuperf selftest"
 
-echo "=== [4/8] Offline real-hardware SQTT decode + .kdbg GPU provenance attribution ==="
+echo "=== [4/9] Offline real-hardware SQTT decode + .kdbg GPU provenance attribution ==="
 nice -n 10 "$KYOGRE" as --arch x86 --raw -I . \
     --kdbg "$SCRATCH/bench_shaders.kdbg" \
     tests/kdb/fixtures/gpuperf/bench_shaders.asm -o "$SCRATCH/bench_shaders.bin"
@@ -66,14 +66,14 @@ mem_vmem="$(echo "$mem_sqtt" | sed -n 's/.*VMEM=\([0-9]*\).*/\1/p')"
 test "$mem_vmem" -gt $((alu_vmem * 50))
 echo "PASS: SQTT offline decode + .kdbg attribution (ALU VMEM=$alu_vmem vs MEM VMEM=$mem_vmem)"
 
-echo "=== [5/8] Offline real-hardware SPM ring decode ==="
+echo "=== [5/9] Offline real-hardware SPM ring decode ==="
 spm_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" decode-spm tests/kdb/fixtures/gpuperf/spm_gfx1032_alu.bin)"
 kdb_assert_grep "$spm_out" 'num_samples:    38' "spm num_samples"
 kdb_assert_grep "$spm_out" 'overflowed:     0' "spm overflowed"
 kdb_assert_grep "$spm_out" 'ts_span_ticks:  564' "spm ts_span_ticks"
 echo "PASS: SPM offline decode (38 samples, 0 overflow)"
 
-echo "=== [6/8] Integrated kdb CLI ('gpu perf') & deterministic Perfetto export ==="
+echo "=== [6/9] Integrated kdb CLI ('gpu perf') & deterministic Perfetto export ==="
 if [ -x "$KDB" ]; then
     # Verify kdb CLI recognizes `gpu perf` subcommand cleanly
     cli_out="$(printf 'gpu perf\nquit\n' | nice -n 10 "$KDB" 2>&1 || true)"
@@ -81,7 +81,7 @@ if [ -x "$KDB" ]; then
     echo "PASS: kdb CLI routes 'gpu perf' command"
 fi
 
-echo "=== [7/8] Offline KHD-decoded PM4 golden sequence & teardown ordering ==="
+echo "=== [7/9] Offline KHD-decoded PM4 golden sequence & teardown ordering ==="
 spm_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 spm "$SCRATCH/amd_perf_pm4.khd")"
 sqtt_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 sqtt "$SCRATCH/amd_perf_pm4.khd")"
 td_pm4="$(nice -n 10 "$SCRATCH/kdbgpuperf" dump-pm4 teardown "$SCRATCH/amd_perf_pm4.khd")"
@@ -125,7 +125,7 @@ kdb_assert_grep "$td_pm4" 'c0053c00 00000003 00002348 00000000 00000000 02000000
 kdb_assert_grep "$td_pm4" 'RLC_PERFMON_CLK_CNTL = 0x00000000' "teardown CLK_CNTL=0"
 echo "PASS: KHD-decoded SPM, SQTT & emergency teardown PM4 sequences match Mesa GFX10.3"
 
-echo "=== [8/8] Offline fail-closed guard unit tests (mocked sysfs + VMID + ACK) ==="
+echo "=== [8/9] Offline fail-closed guard unit tests (mocked sysfs + VMID + ACK) ==="
 MSYS="$SCRATCH/mock_sysfs"
 mkdir -p "$MSYS/renderD128" "$MSYS/renderD129" \
          "$MSYS/card1" "$MSYS/card1-DP-3" "$MSYS/card1-HDMI-A-1" \
@@ -174,6 +174,34 @@ out="$(env -u KDB_GPU_PROFILING_ACK "$SCRATCH/kdbgpuperf" bench --dev /dev/dri/r
 kdb_assert_grep "$out" 'KDB_GPU_PROFILING_ACK=issue-4-fixed' "guard 8b bench --sqtt"
 echo "PASS: all 8 fail-closed SPM/SQTT guard unit tests passed (mocked sysfs, VMID, ACK)"
 
+echo "=== [9/9] Offline deterministic RGP (.rgp) SQTT v1.6 export & structural validation ==="
+rgp_a_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" export-rgp \
+    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
+    --spm tests/kdb/fixtures/gpuperf/spm_gfx1032_alu.bin \
+    --asic gfx1032 -o "$SCRATCH/off_a.rgp" 2>&1)"
+kdb_assert_grep "$rgp_a_out" 'RGP_EXPORT_OK' "RGP export off_a"
+rgp_b_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" export-rgp \
+    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_alu.bin \
+    --spm tests/kdb/fixtures/gpuperf/spm_gfx1032_alu.bin \
+    --asic gfx1032 -o "$SCRATCH/off_b.rgp" 2>&1)"
+kdb_assert_grep "$rgp_b_out" 'RGP_EXPORT_OK' "RGP export off_b"
+cmp "$SCRATCH/off_a.rgp" "$SCRATCH/off_b.rgp"
+python3 tests/kdb/fixtures/gpuperf/validate_rgp.py "$SCRATCH/off_a.rgp" --expect-spm
+
+# Also validate SQTT-only (no SPM) export for gfx1036 preset and kdb CLI export-rgp
+rgp_mem_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" export-rgp \
+    tests/kdb/fixtures/gpuperf/sqtt_gfx1032_mem.bin \
+    --asic gfx1036 -o "$SCRATCH/off_mem.rgp" 2>&1)"
+kdb_assert_grep "$rgp_mem_out" 'RGP_EXPORT_OK' "RGP export off_mem"
+python3 tests/kdb/fixtures/gpuperf/validate_rgp.py "$SCRATCH/off_mem.rgp"
+if [ -x "$KDB" ]; then
+    rgp_cli_out="$(printf 'gpu perf export-rgp tests/kdb/fixtures/gpuperf/sqtt_gfx1032_alu.bin -o %s/cli.rgp\nquit\n' "$SCRATCH" \
+        | nice -n 10 "$KDB" 2>&1 || true)"
+    kdb_assert_grep "$rgp_cli_out" 'exported RGP trace' "kdb CLI gpu perf export-rgp"
+    test -s "$SCRATCH/cli.rgp"
+fi
+echo "PASS: RGP (.rgp) offline export deterministic & structurally valid (all 11 chunks + PAL ELF64 MsgPack)"
+
 if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
     echo "=== [LIVE] Fail-closed GPU guard + journal fault baseline ==="
     for s in 1 2; do
@@ -198,7 +226,7 @@ if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
         # Live SPM/SQTT runs ONLY on non-display iGPU (renderD129) with explicit ACK
         dev=/dev/dri/renderD129
         echo \"--- Live ALU vs MEM on \$dev (non-display iGPU) ---\"
-        alu_out=\"\$(KDB_GPU_PROFILING_ACK=issue-4-fixed \$B bench --dev \$dev --mode alu --sqtt --spm --pstate standard -o '$SCRATCH/live_alu.ktr')\"
+        alu_out=\"\$(KDB_GPU_PROFILING_ACK=issue-4-fixed \$B bench --dev \$dev --mode alu --sqtt --spm --pstate standard -o '$SCRATCH/live_alu.ktr' --export-rgp '$SCRATCH/live_alu.rgp')\"
         mem_out=\"\$(KDB_GPU_PROFILING_ACK=issue-4-fixed \$B bench --dev \$dev --mode mem --sqtt --spm --pstate standard -o '$SCRATCH/live_mem.ktr')\"
         echo \"\$alu_out\" | grep -q 'EXACT PER-DISPATCH'
         echo \"\$alu_out\" | grep -q 'attribution:    ALU-BOUND'
@@ -214,6 +242,7 @@ if [ "${KDB_GPU_LIVE:-0}" = "1" ]; then
         exit 1
     fi
     echo "PASS: LIVE GPU tests on iGPU gfx1036 passed with ZERO new kernel faults ($FAULTS_BEFORE -> $FAULTS_AFTER)"
+    python3 tests/kdb/fixtures/gpuperf/validate_rgp.py "$SCRATCH/live_alu.rgp" --expect-spm
 
     # Verify KTR report & deterministic Perfetto protobuf export on live-captured KTR
     rep_out="$(nice -n 10 "$SCRATCH/kdbgpuperf" report "$SCRATCH/live_alu.ktr")"

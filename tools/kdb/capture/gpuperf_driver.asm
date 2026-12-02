@@ -43,6 +43,8 @@ import "gpuperf/guard.asm" as gpguard
 import "gpuperf/live.asm" as gplive
 import "gpuperf/report.asm" as gprep
 import "gpuperf/commands.asm" as gpcmds
+import "gpuperf/rgp_fmt.asm" as rgpf
+import "gpuperf/rgp_writer.asm" as rgpw
 
 // ---- Kyogre Portable Compute Shaders (compiled directly to AMD RDNA2 + .kdbg provenance) ----
 // 1. ALU-bound kernel: u_iters (64) iterations of 8 dependent FMAs/adds per thread, 1 final store
@@ -388,6 +390,54 @@ _run_selftest:
     call gppm4.gpuperf_pm4_emergency_teardown
     test rax, rax
     js .st_fail
+
+    // 5. Test deterministic RGP (.rgp) writer (offline, synthetic SQTT + SPM + shader)
+    lea rdi, [g_rgp_asic]
+    mov esi, 1                      // gfx1036 preset
+    call rgpw.rgp_fill_asic_preset_gfx103
+    lea rdi, [g_rgp_desc]
+    xor eax, eax
+    mov ecx, rgpf.RgpCaptureDesc.SIZE >> 3
+    rep stosq
+    lea rax, [g_rgp_asic]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.asic_ptr], rax
+    lea rax, [g_rgp_se]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.se_traces_ptr], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.num_se_traces], 1
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.inst_trace_se_mask], 1
+    lea rax, [g_scratch]
+    mov qword [g_rgp_se + rgpf.RgpSeTrace.data_ptr], rax
+    mov dword [g_rgp_se + rgpf.RgpSeTrace.data_len], 32
+    mov dword [g_rgp_se + rgpf.RgpSeTrace.shader_engine_index], 0
+    mov dword [g_rgp_se + rgpf.RgpSeTrace.compute_unit_index], 0
+    lea rax, [rel shader_alu_rdna2]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_ptr], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_size], shader_alu_rdna2_end - shader_alu_rdna2
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_vgpr_count], 16
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_sgpr_count], 32
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_wave_size], 32
+    mov eax, 0x20005000
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_base_va], rax
+    mov rax, 0x1122334455667788
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.pipeline_hash_lo], rax
+    mov rax, 0x99aabbccddeeff00
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.pipeline_hash_hi], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.year_since_1900], 126
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.month_0_11], 11
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.day_in_month], 1
+
+    lea rdi, [g_rgp_desc]
+    lea rsi, [g_rgp_out]
+    mov edx, 262144
+    call rgpw.rgp_write_file
+    cmp rax, 1600
+    jb .st_fail
+    cmp dword [g_rgp_out + 0], rgpf.RGP_FILE_MAGIC_NUMBER
+    jne .st_fail
+    cmp dword [g_rgp_out + 4], rgpf.RGP_FILE_VERSION_MAJOR
+    jne .st_fail
+    cmp dword [g_rgp_out + 8], rgpf.RGP_FILE_VERSION_MINOR
+    jne .st_fail
 
     lea rdi, [rel s_st_pass]
     call io.write_cstr
@@ -745,7 +795,7 @@ _start:
     lea rsi, [rel s_cmd_dec_spm]
     call str.eq
     test eax, eax
-    jz .chk_bench
+    jz .chk_export_rgp
     cmp r12, 3
     jb .main_usage
     mov rdi, qword [r13 + 16]
@@ -766,6 +816,248 @@ _start:
     xor edi, edi
     jmp .main_exit
 
+.chk_export_rgp:
+    // Offline (or optional --dev AMDGPU_INFO) RGP exporter:
+    //   kdbgpuperf export-rgp <sqtt.bin> -o <out.rgp> [--spm <spm.bin>] [--shader <shader.bin>]
+    //              [--shader-base 0x...] [--asic gfx1032|gfx1036] [--dev /dev/dri/renderD*]
+    mov rdi, rbx
+    lea rsi, [rel s_cmd_exp_rgp]
+    call str.eq
+    test eax, eax
+    jz .chk_bench
+    cmp r12, 5
+    jb .main_usage
+
+    // Read SQTT binary into g_scratch (up to 64 KiB)
+    mov rdi, qword [r13 + 16]
+    lea rsi, [g_scratch]
+    mov edx, 65536
+    call io.read_file
+    test rdx, rdx
+    jz .main_err
+    mov qword [g_rgp_sqtt_len], rax
+
+    // Defaults
+    mov qword [g_rgp_out_path], 0
+    mov qword [g_rgp_spm_path], 0
+    mov qword [g_rgp_sh_path], 0
+    mov qword [g_rgp_dev_path], 0
+    mov eax, 0x20005000
+    mov qword [g_opt_shbase], rax
+    mov dword [g_rgp_is_1036], 0
+
+    mov ecx, 3
+.er_opt_lp:
+    cmp rcx, r12
+    jae .er_run
+    mov rbx, qword [r13 + rcx*8]
+    push rcx
+    mov rdi, rbx
+    lea rsi, [rel s_opt_b_o]
+    call str.eq
+    pop rcx
+    test eax, eax
+    jz .er_c2
+    inc rcx
+    cmp rcx, r12
+    jae .er_run
+    mov rax, qword [r13 + rcx*8]
+    mov qword [g_rgp_out_path], rax
+    inc rcx
+    jmp .er_opt_lp
+.er_c2:
+    push rcx
+    mov rdi, rbx
+    lea rsi, [rel s_opt_b_spm]
+    call str.eq
+    pop rcx
+    test eax, eax
+    jz .er_c3
+    inc rcx
+    cmp rcx, r12
+    jae .er_run
+    mov rax, qword [r13 + rcx*8]
+    mov qword [g_rgp_spm_path], rax
+    inc rcx
+    jmp .er_opt_lp
+.er_c3:
+    push rcx
+    mov rdi, rbx
+    lea rsi, [rel s_opt_rgp_sh]
+    call str.eq
+    pop rcx
+    test eax, eax
+    jz .er_c4
+    inc rcx
+    cmp rcx, r12
+    jae .er_run
+    mov rax, qword [r13 + rcx*8]
+    mov qword [g_rgp_sh_path], rax
+    inc rcx
+    jmp .er_opt_lp
+.er_c4:
+    push rcx
+    mov rdi, rbx
+    lea rsi, [rel s_opt_shbase]
+    call str.eq
+    pop rcx
+    test eax, eax
+    jz .er_c5
+    inc rcx
+    cmp rcx, r12
+    jae .er_run
+    push rcx
+    mov rdi, qword [r13 + rcx*8]
+    call _parse_hex_or_dec
+    pop rcx
+    mov qword [g_opt_shbase], rax
+    inc rcx
+    jmp .er_opt_lp
+.er_c5:
+    push rcx
+    mov rdi, rbx
+    lea rsi, [rel s_opt_rgp_asic]
+    call str.eq
+    pop rcx
+    test eax, eax
+    jz .er_c6
+    inc rcx
+    cmp rcx, r12
+    jae .er_run
+    push rcx
+    mov rdi, qword [r13 + rcx*8]
+    lea rsi, [rel s_asic_1036]
+    call str.eq
+    pop rcx
+    mov dword [g_rgp_is_1036], eax
+    inc rcx
+    jmp .er_opt_lp
+.er_c6:
+    push rcx
+    mov rdi, rbx
+    lea rsi, [rel s_opt_b_dev]
+    call str.eq
+    pop rcx
+    test eax, eax
+    jz .er_nxt
+    inc rcx
+    cmp rcx, r12
+    jae .er_run
+    mov rax, qword [r13 + rcx*8]
+    mov qword [g_rgp_dev_path], rax
+.er_nxt:
+    inc rcx
+    jmp .er_opt_lp
+
+.er_run:
+    cmp qword [g_rgp_out_path], 0
+    je .main_usage
+
+    // Populate ASIC info: offline preset or live AMDGPU_INFO if --dev provided
+    lea rdi, [g_rgp_asic]
+    mov esi, dword [g_rgp_is_1036]
+    call rgpw.rgp_fill_asic_preset_gfx103
+    mov rsi, qword [g_rgp_dev_path]
+    test rsi, rsi
+    jz .er_desc
+    mov eax, 257                    // openat(AT_FDCWD, dev, O_RDWR|O_CLOEXEC, 0)
+    mov edi, -100
+    mov edx, 0x80002
+    xor r10d, r10d
+    syscall
+    test rax, rax
+    js .er_desc
+    mov ebx, eax
+    mov edi, ebx
+    lea rsi, [g_rgp_asic]
+    call rgpw.rgp_query_asic_info
+    mov eax, 3                      // close
+    mov edi, ebx
+    syscall
+
+.er_desc:
+    lea rdi, [g_rgp_desc]
+    xor eax, eax
+    mov ecx, rgpf.RgpCaptureDesc.SIZE >> 3
+    rep stosq
+    lea rax, [g_rgp_asic]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.asic_ptr], rax
+    lea rax, [g_rgp_se]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.se_traces_ptr], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.num_se_traces], 1
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.inst_trace_se_mask], 1
+    lea rax, [g_scratch]
+    mov qword [g_rgp_se + rgpf.RgpSeTrace.data_ptr], rax
+    mov rax, qword [g_rgp_sqtt_len]
+    mov dword [g_rgp_se + rgpf.RgpSeTrace.data_len], eax
+    mov dword [g_rgp_se + rgpf.RgpSeTrace.shader_engine_index], 0
+    mov dword [g_rgp_se + rgpf.RgpSeTrace.compute_unit_index], 0
+    mov rax, qword [g_opt_shbase]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_base_va], rax
+    mov rax, 0x4b44425f52475031
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.pipeline_hash_lo], rax
+    mov eax, 1
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.pipeline_hash_hi], rax
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.api_pso_hash], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_vgpr_count], 16
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_sgpr_count], 32
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_wave_size], 32
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.year_since_1900], 126
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.month_0_11], 11
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.day_in_month], 1
+
+    // Optional shader binary (else use built-in ALU RDNA2 shader)
+    mov rdi, qword [g_rgp_sh_path]
+    test rdi, rdi
+    jz .er_def_sh
+    lea rsi, [g_rgp_sh_buf]
+    mov edx, 8192
+    call io.read_file
+    test rdx, rdx
+    jz .main_err
+    lea rcx, [g_rgp_sh_buf]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_ptr], rcx
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_size], eax
+    jmp .er_chk_spm
+.er_def_sh:
+    lea rcx, [rel shader_alu_rdna2]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_ptr], rcx
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_size], shader_alu_rdna2_end - shader_alu_rdna2
+
+.er_chk_spm:
+    mov rdi, qword [g_rgp_spm_path]
+    test rdi, rdi
+    jz .er_write
+    lea rsi, [g_rgp_spm_buf]
+    mov edx, 65536
+    call io.read_file
+    test rdx, rdx
+    jz .main_err
+    lea rcx, [g_rgp_spm_buf]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_ring_ptr], rcx
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_ring_len], eax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_sample_size], 32
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_sample_interval], 64
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_num_counters], 1
+
+.er_write:
+    lea rdi, [g_rgp_desc]
+    lea rsi, [g_rgp_out]
+    mov edx, 262144
+    call rgpw.rgp_write_file
+    test rax, rax
+    js .main_err
+    mov rdi, qword [g_rgp_out_path]
+    lea rsi, [g_rgp_out]
+    mov rdx, rax
+    call _write_file_all
+    test rax, rax
+    js .main_err
+    lea rdi, [rel s_rgp_ok]
+    call io.write_cstr
+    xor edi, edi
+    jmp .main_exit
+
 .chk_bench:
     mov rdi, rbx
     lea rsi, [rel s_cmd_bench]
@@ -781,6 +1073,7 @@ _start:
     mov qword [g_b_ktr], 0
     mov qword [g_b_dsqtt], 0
     mov qword [g_b_dspm], 0
+    mov qword [g_b_rgp], 0
     mov ecx, 2
 .bn_opt_lp:
     cmp rcx, r12
@@ -893,7 +1186,7 @@ _start:
     call str.eq
     pop rcx
     test eax, eax
-    jz .bn_nxt
+    jz .bn_c9
     inc rcx
     cmp rcx, r12
     jae .bn_run
@@ -905,6 +1198,21 @@ _start:
     test eax, eax
     jz .bn_nxt
     mov dword [g_b_pstate], gpabi.AMDGPU_CTX_STABLE_PSTATE_STANDARD
+    inc rcx
+    jmp .bn_opt_lp
+.bn_c9:
+    push rcx
+    mov rdi, rbx
+    lea rsi, [rel s_opt_b_rgp]
+    call str.eq
+    pop rcx
+    test eax, eax
+    jz .bn_nxt
+    inc rcx
+    cmp rcx, r12
+    jae .bn_run
+    mov rax, qword [r13 + rcx*8]
+    mov qword [g_b_rgp], rax
 .bn_nxt:
     inc rcx
     jmp .bn_opt_lp
@@ -1041,6 +1349,83 @@ _start:
     call gprep.gpuperf_format_spm
 
 .bn_chk_ktr:
+    // Optional live RGP (.rgp) export using real AMDGPU_INFO from g_live_dev.drm_fd
+    cmp qword [g_b_rgp], 0
+    je .bn_do_ktr
+    test dword [g_b_flags], 1
+    jz .bn_do_ktr
+    mov edi, dword [g_live_dev + gplive.GpuPerfLiveDev.drm_fd]
+    lea rsi, [g_rgp_asic]
+    call rgpw.rgp_query_asic_info
+    lea rdi, [g_rgp_desc]
+    xor eax, eax
+    mov ecx, rgpf.RgpCaptureDesc.SIZE >> 3
+    rep stosq
+    lea rax, [g_rgp_asic]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.asic_ptr], rax
+    lea rax, [g_rgp_se]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.se_traces_ptr], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.num_se_traces], 1
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.inst_trace_se_mask], 1
+    mov rax, qword [g_sqtt_state + gpabi.SqttDecodeState.buf_ptr]
+    mov qword [g_rgp_se + rgpf.RgpSeTrace.data_ptr], rax
+    mov rax, qword [g_sqtt_state + gpabi.SqttDecodeState.buf_len]
+    mov dword [g_rgp_se + rgpf.RgpSeTrace.data_len], eax
+    mov rax, qword [g_live_dev + gplive.GpuPerfLiveDev.bo_gpuva]
+    add rax, gplive.GP_OFF_SHADER
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_base_va], rax
+    lea rcx, [rel shader_alu_rdna2]
+    mov edx, shader_alu_rdna2_end - shader_alu_rdna2
+    cmp dword [g_b_mode], 0
+    je .bn_rgp_sh_ok
+    lea rcx, [rel shader_mem_rdna2]
+    mov edx, shader_mem_rdna2_end - shader_mem_rdna2
+.bn_rgp_sh_ok:
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_ptr], rcx
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_code_size], edx
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_vgpr_count], 16
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_sgpr_count], 32
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.shader_wave_size], 32
+    mov rax, 0x4b44425f4c495645
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.pipeline_hash_lo], rax
+    mov eax, 2
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.pipeline_hash_hi], rax
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.api_pso_hash], rax
+    mov rax, qword [g_st_cnt_buf + gpabi.GpuPerfCounterBuf.ts_begin]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.queue_gpu_ts_begin], rax
+    mov rax, qword [g_st_cnt_buf + gpabi.GpuPerfCounterBuf.ts_end]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.queue_gpu_ts_end], rax
+    mov rax, qword [g_rgp_asic + rgpf.RgpAsicInfo.cal_cpu_timestamp]
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.queue_cpu_ts], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.year_since_1900], 126
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.month_0_11], 11
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.day_in_month], 1
+    test dword [g_b_flags], 2
+    jz .bn_rgp_write
+    mov rax, qword [g_live_dev + gplive.GpuPerfLiveDev.bo_cpu]
+    add rax, gplive.GP_OFF_SPM_RING
+    mov qword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_ring_ptr], rax
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_ring_len], gplive.GP_SPM_RING_SIZE
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_sample_size], 32
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_sample_interval], 64
+    mov dword [g_rgp_desc + rgpf.RgpCaptureDesc.spm_num_counters], 1
+.bn_rgp_write:
+    lea rdi, [g_rgp_desc]
+    lea rsi, [g_rgp_out]
+    mov edx, 262144
+    call rgpw.rgp_write_file
+    test rax, rax
+    js .bn_close_err
+    mov rdi, qword [g_b_rgp]
+    lea rsi, [g_rgp_out]
+    mov rdx, rax
+    call _write_file_all
+    test rax, rax
+    js .bn_close_err
+    lea rdi, [rel s_rgp_ok]
+    call io.write_cstr
+
+.bn_do_ktr:
     mov rdi, qword [g_b_ktr]
     test rdi, rdi
     jz .bn_close_ok
@@ -1168,6 +1553,7 @@ emit gpguard.text
 emit gplive.text
 emit gprep.text
 emit gpcmds.text
+emit rgpw.text
 
 align 8
 s_cmd_selftest:    byte "selftest", 0
@@ -1181,10 +1567,16 @@ s_tg_err:          byte "GUARD_ERR: ", 0
 s_cmd_audit:       byte "audit", 0
 s_cmd_dec_sqtt: byte "decode-sqtt", 0
 s_cmd_dec_spm:  byte "decode-spm", 0
+s_cmd_exp_rgp:  byte "export-rgp", 0
 s_cmd_bench:    byte "bench", 0
 s_opt_kdbg:     byte "--kdbg", 0
 s_opt_shid:     byte "--shader-id", 0
 s_opt_shbase:   byte "--shader-base", 0
+s_opt_rgp_sh:   byte "--shader", 0
+s_opt_rgp_asic: byte "--asic", 0
+s_asic_1036:    byte "gfx1036", 0
+s_opt_b_rgp:    byte "--export-rgp", 0
+s_rgp_ok:       byte "RGP_EXPORT_OK", 10, 0
 s_opt_b_dev:    byte "--dev", 0
 s_opt_b_mode:   byte "--mode", 0
 s_opt_b_sqtt:   byte "--sqtt", 0
@@ -1200,7 +1592,7 @@ s_st_pass:      byte "GPUPERF_SELFTEST_PASS", 10, 0
 s_st_fail:      byte "GPUPERF_SELFTEST_FAIL", 10, 0
 s_aud_kfd1:     byte "kfd_profiler_pmc(gpu_id=57311) errno=", 0
 s_aud_kfd2:     byte "kfd_profiler_pmc(gpu_id=6471) errno=", 0
-s_drv_usage:    byte "usage: kdbgpuperf selftest | audit | bench | decode-sqtt | decode-spm | stat | record | report | export", 10, 0
+s_drv_usage:    byte "usage: kdbgpuperf selftest | audit | bench | decode-sqtt | decode-spm | export-rgp | stat | record | report | export", 10, 0
 
 // ---- Compiler-Emitted RDNA2 (GFX10.3) Wave32 Compute Shaders ----
 align 16
@@ -1223,6 +1615,7 @@ emit gpguard.rodata
 emit gplive.rodata
 emit gprep.rodata
 emit gpcmds.rodata
+emit rgpw.rodata
 text_end:
 
 align 4096
@@ -1261,8 +1654,21 @@ g_b_mode:      reserve u32, align=4
 g_b_flags:     reserve u32, align=4
 g_b_pstate:    reserve u32, align=4
 g_b_ktr:       reserve u64, align=8
-g_b_dsqtt:     reserve u64, align=8
-g_b_dspm:      reserve u64, align=8
+g_b_dsqtt:      reserve u64, align=8
+g_b_dspm:       reserve u64, align=8
+g_b_rgp:        reserve u64, align=8
+g_rgp_asic:     reserve rgpf.RgpAsicInfo, align=8
+g_rgp_desc:     reserve rgpf.RgpCaptureDesc, align=8
+g_rgp_se:       reserve rgpf.RgpSeTrace, align=8
+g_rgp_sqtt_len: reserve u64, align=8
+g_rgp_out_path: reserve u64, align=8
+g_rgp_spm_path: reserve u64, align=8
+g_rgp_sh_path:  reserve u64, align=8
+g_rgp_dev_path: reserve u64, align=8
+g_rgp_is_1036:  reserve u32, align=4
+g_rgp_sh_buf:   reserve u8[8192], align=16
+g_rgp_spm_buf:  reserve u8[65536], align=16
+g_rgp_out:      reserve u8[262144], align=16
 end
 emit bss
 bss_end:

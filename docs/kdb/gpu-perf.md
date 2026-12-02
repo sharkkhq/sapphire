@@ -42,7 +42,9 @@ Sources audited:
 | `tools/kdb/capture/gpuperf/ktr_emit.asm` | Layer 2 | Emits `EVT_GPU_COUNTER` (24), `EVT_GPU_WAVE` (11), `EVT_GPU_SQTT_INST` (25), `EVT_GPU_SPM_SAMPLE` (26) into KTR v1 |
 | `tools/kdb/capture/gpuperf/live.asm` | Layer 2 | Direct-syscall `amdgpu` render-node profiler (own submissions + ptrace tracee global & opt-in `--mutate-dispatch` CS-wrap recorded in `EffectLedger`) |
 | `tools/kdb/capture/gpuperf/report.asm` | Layer 2 | Text report formatters, KTR reader report, and deterministic Perfetto `.pftrace` Protobuf exporter |
-| `tools/kdb/capture/gpuperf/commands.asm` | Layer 2 | `gpu perf stat|record|report|export` command dispatcher wired into `tools/kdb/main.asm` |
+| `tools/kdb/capture/gpuperf/rgp_fmt.asm` | Layer 0 | RGP SQTT v1.6 file format ABI (`0x50303042`), all 11 chunk structs & `static_assert` sizes matching Mesa `ac_rgp.c` |
+| `tools/kdb/capture/gpuperf/rgp_writer.asm` | Layer 1/2 | Pure-asm deterministic `.rgp` exporter (AMDGPU PAL ELF64 + MsgPack metadata) & live `AMDGPU_INFO` ASIC query |
+| `tools/kdb/capture/gpuperf/commands.asm` | Layer 2 | `gpu perf stat|record|report|export|export-rgp` command dispatcher wired into `tools/kdb/main.asm` |
 | `tools/kdb/capture/gpuperf_driver.asm` | Driver | Standalone freestanding `kdbgpuperf` ELF64 driver (`selftest`, `audit`, `bench`, `decode-sqtt`, `decode-spm`, `stat`, `record`, `report`, `export`) |
 
 ---
@@ -69,7 +71,13 @@ kdb strictly separates GPU profiling evidence classes and never presents device-
   - `EVT_GPU_SQTT_INST` (`25`): per-instruction PC, stall cycles, category, duration, and `.kdbg` source line.
   - `EVT_GPU_SPM_SAMPLE` (`26`): periodic SPM timestamped counter samples.
 - **Perfetto export (`gpu perf export <in.ktr> -o <out.pftrace>`)**: deterministic hand-encoded Protobuf emitting `TrackDescriptor`s for all 13 GPU counter tracks (`3000..3012`), 4 SIMD wave timeline lanes (`3100..3103`), and SPM (`3200`), plus `TrackEvent` counter and slice-begin/end packets.
-- **RGP `.rgp` export (optional, not emitted)**: Raw SQTT streams captured by `kdbgpuperf --dump-sqtt` are directly compatible with GFX10.3 `SQTT_DATA` chunks; full `.rgp` container packaging (requiring `ASIC_INFO`, `API_INFO`, `CODE_OBJECT_DATABASE`, `PSO_CORRELATION`, and `QUEUE_EVENT_TIMINGS` chunks per Mesa `ac_rgp.c`) is deferred.
+- **RGP `.rgp` export (Wave 8, Lane B — implemented)**:
+  - Pure-assembly deterministic writer (`tools/kdb/capture/gpuperf/rgp_fmt.asm`, `rgp_writer.asm`) implementing **RGP SQTT File Format v1.6** (`SQTT_FILE_MAGIC_NUMBER = 0x50303042`) matching Mesa `src/amd/common/ac_rgp.c` (`lines 25-1075`), `ac_rgp.h` (`lines 24-156`), `ac_rgp_elf_object_pack.c` (`lines 22-375`), and `ac_msgpack.c` (`lines 22-163`) for GFX10.3:
+    - File header (56B, v1.6, `chunk_offset=56`), `CPU_INFO` (type 7, v0.0, 112B), `ASIC_INFO` (type 0, v0.5, 768B, queried live via `DRM_IOCTL_AMDGPU_INFO` `DEV_INFO`/`VRAM_GTT`/`SENSOR`/`TIMESTAMP` or deterministic offline GFX10.3 presets), `API_INFO` (type 3, v0.2, 560B), `CODE_OBJECT_DATABASE` (type 9, v0.0, embedded 64-bit `ELFOSABI_AMDGPU_PAL` `EM_AMDGPU` `EF_AMDGPU_MACH_AMDGCN_GFX1030` ELF with `.strtab`, `.text` shader bytes, `.symtab`, and `.note` `NT_AMDGPU_METADATA` MsgPack `amdpal.version=[2,1]`), `CODE_OBJECT_LOADER_EVENTS` (type 10, v1.0, 32B+40B), `PSO_CORRELATION` (type 11, v0.0, 32B+88B), `QUEUE_EVENT_TIMINGS` (type 5, v1.1, 32B+24B+56B), `CLOCK_CALIBRATION` (type 6, v0.0, 40B), per-SE `SQTT_DESC` (type 1, v0.2, 32B, `SQTT_VERSION_2_4`) + `SQTT_DATA` (type 2, v0.0, 24B + raw SQTT payload), and `SPM_DB` (type 8, v2.0, 40B + timestamps + counter info + 16-bit values) when SPM is captured.
+  - CLI usage:
+    - Offline: `kdbgpuperf export-rgp <sqtt.bin> -o <out.rgp> [--spm <spm.bin>] [--shader <shader.bin>] [--asic gfx1032|gfx1036] [--dev /dev/dri/renderD*]` (and `gpu perf export-rgp <sqtt.bin> -o <out.rgp>` in `kdb`)
+    - Live (iGPU only): `KDB_GPU_PROFILING_ACK=issue-4-fixed kdbgpuperf bench --dev /dev/dri/renderD129 --mode alu --sqtt --spm --pstate standard --export-rgp <out.rgp>`
+  - Validated offline with `tests/kdb/fixtures/gpuperf/validate_rgp.py` (byte-for-byte deterministic, all 11 chunks + PAL ELF64 MsgPack decoded), live on `gfx1036` (`renderD129`: 72,592B `.rgp`, 30,094 SQTT tokens, 392 SPM samples, 0 kernel faults), and chunk-by-chunk against live **Mesa RADV** (`MESA_VK_TRACE=rgp MESA_VK_DEVICE_SELECT=1002:164e!`): **10/10 common chunk types match version/layout and 10/10 ASIC identity fields match Mesa RADV** (which also caught and fixed `sgprs_per_simd`: `1728` = `108*16` on GFX10.3).
 
 ---
 
