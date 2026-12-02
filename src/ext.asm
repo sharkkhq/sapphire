@@ -6199,7 +6199,17 @@ ext_parse_block:
     ldr x4, [x19, EC_BITS]
     ldr x5, [x19, EC_FILE]
     ldr x6, [x21, kyogre.TK_LINE]
+    sub sp, sp, 64
+    str x0, [sp, core.DULA_IS_LOCAL]
+    str x1, [sp, core.DULA_NAME]
+    str x2, [sp, core.DULA_MOD]
+    str x3, [sp, core.DULA_SCOPE_PTR]
+    str x4, [sp, core.DULA_BITS]
+    str x5, [sp, core.DULA_FILE]
+    str x6, [sp, core.DULA_LINE]
+    mov x0, sp
     bl core.define_user_label
+    add sp, sp, 64
     b .chk_labels
 
 .after_labels:
@@ -7778,7 +7788,17 @@ ext_parse_native_arm:
     ldr x4, [x19, EC_BITS]
     ldr x5, [x19, EC_FILE]
     ldr x6, [x25, kyogre.TK_LINE]
+    sub sp, sp, 64
+    str x0, [sp, core.DULA_IS_LOCAL]
+    str x1, [sp, core.DULA_NAME]
+    str x2, [sp, core.DULA_MOD]
+    str x3, [sp, core.DULA_SCOPE_PTR]
+    str x4, [sp, core.DULA_BITS]
+    str x5, [sp, core.DULA_FILE]
+    str x6, [sp, core.DULA_LINE]
+    mov x0, sp
     bl core.define_user_label
+    add sp, sp, 64
     b .na_act_lbls
 
 .na_act_stmt:

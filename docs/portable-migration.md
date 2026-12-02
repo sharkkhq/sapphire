@@ -1053,3 +1053,91 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (`module a64_simd`)** | | **45 `if_arch`, 0 `if_abi`** | **42,604** | **70,052** | **+27,448** | **27/34 in `src/`, 34/34 both ABIs (+3 sibling)** | **94 (+211/+4,096)** |
 
 *\*`parse_vec_arr` baseline map range (244 B) included its 176 B trailing `.va_tbl` table, now emitted at module-level `_va_tbl` (code delta +8 B). †Net deltas include all split category helpers and local tables (`try_encode` + 9 helpers = +16,276 B; `disasm_fp_simd` + 7 helpers = +10,812 B).*
+
+## WP11 Results (`src/core.asm`)
+
+**Baseline (commit `debddfb`, pre-WP11):**
+- `./kyogre` (`--abi aapcs64`): **473,640 bytes** (`module core`: **21,452 B**)
+- Fixed-input 5-run interleaved median self-compile wall time (pre-WP11 `./kyogre` assembling pre-WP11 `src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host):
+  - Default self-compile: **0.5472 s** (`[1.0730, 0.8647, 0.5472, 0.5313, 0.5398]`)
+  - With `--list`: **2.4162 s** (`[2.2440, 2.2607, 2.5563, 2.5980, 2.4162]`)
+
+**Post-WP11:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **475,544 bytes** (**+1,904 B / +0.40%**; 48.7 KiB headroom under the 512 KiB ceiling)
+  - `module core` (40 original → 54 modular routines + tables): `21,452 B` → `23,288 B` (**+1,836 B**)
+  - Caller parameter-record edits (`src/ext.asm`: 2 `define_user_label` call sites): **+68 B**
+- Fixed-input 5-run interleaved median self-compile wall time (post-WP11 `./kyogre` assembling the **same** pre-WP11 `src/kyogre.asm`; output **100% byte-identical** at `473,640 B`):
+  - Default self-compile: **0.5396 s** (`[0.9772, 0.5787, 0.5396, 0.5333, 0.5364]`, **−7.6 ms / −1.39%**)
+  - With `--list`: **2.5137 s** (`[2.4324, 2.8388, 2.2884, 2.5137, 3.2043]`, **+97.5 ms / +4.03%**, within run-to-run noise)
+- **Interface & structural decisions (only 2 external caller edits total, both in `src/ext.asm`):**
+  - **4 `>6`-arg routines → caller-owned parameter records (`frame locals(...)`, pointer in `abi.arg0`):**
+    - `core.define_user_label(DefineUserLabelArgs*)` (`DULA_*`, 56 B): updated the 2 native callers in `src/ext.asm` (lines 6202, 7781).
+    - `core.parse_include_ex(ParseIncludeArgs*)` (`PIA_*`, 64 B): module-private (`parse_include` wrapper keeps its 5-arg signature unchanged, 0 external caller edits).
+    - `core.parse_data_stmt(ParseDataArgs*)` & `core.parse_float_data_stmt(ParseDataArgs*)` (`PDA_*`, 64 B, shared struct): module-private to `parse_file_tokens`.
+  - **3 `>2`-register returns → pairwise-distinct portable roles with `assert_distinct` (0 external caller edits):**
+    - `core.try_eval_region_param`: `(abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4)` (`x0..x4` / `rax, rsi, rdx, rcx, r8`).
+    - `core.resolve_sym`: `(abi.ret0, abi.arg1, abi.arg2, abi.arg3)` (`x0..x3` / `rax, rsi, rdx, rcx`), matching `expr.eval`.
+    - `core.eval_layout_int`: `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` / `rax, rsi, rdx`), matching all callers in `core_abi`, `core_decl`, `shader`, and `frames`.
+  - **Modularization:** Split monolithic 2,800-line `parse_file_tokens` into 13 cohesive `PftCtx*` helpers (`pft_handle_inactive`, `pft_handle_cond`, `pft_parse_labels`, `pft_dir_incbin`, `pft_dir_reserve`, `pft_dir_layout`, `pft_dir_inc_imp`, `pft_dir_region`, `pft_dir_emit`, `pft_dir_assert`, `pft_dir_alias`, `pft_dir_export_extern`, `pft_parse_insn`) and split `add_stmt`'s region slow-path into `add_stmt_region` (`tail_invoke` from `add_stmt` so the hot main-stream path stays minimal). Eliminated all dynamic `str/stp [sp, -16]!` pushes in favor of static `frame locals(...)` (`abi.s0..s4` only, leaving `abi.s5`/`r15` free for `pin state`), and used `:=` (copy-if-distinct) everywhere (**0 `if_abi` arms**).
+  - **Latent bugs fixed:**
+    - `parse_include_ex`: reloaded `is_import` (`a5`) *after* `debug_info.push_exp` (pre-WP11 `core.asm:1918` left `x5` clobbered by `push_exp` when `--kdbg` was active on files with `include`, corrupting `is_import` in `parse_file_tokens`).
+    - `try_eval_region_param`: restored `ST_CUR_MOD`/`ST_CUR_SCOPE`/`ST_EVAL_REGION` via `t0` without overwriting `a3` (`ok` from `expr.eval`; pre-WP11 `core.asm:750` had `ldp x6, x3, [sp, 16]`, clobbering `x3` with `RP_ARG_SCOPE`).
+- **Native arms (4 `if_arch` sites total, 0 `if_abi` sites):**
+  - `fmt_mod_disambig`: 1 permanent ISA arm (`udiv`/`msub` vs `xor edx,edx; div` by 10).
+  - 3 temporary argument-passing arms for unported WP12/WP13 `>6`-arg callees (`frames.try_expand_mech_insn` in `pft_parse_insn`, `ext.parse_do_block` and `frames.parse_open` in `parse_file_tokens`, using static `outargs 8` / `outargs 32` with zero dynamic stack pushes; to be removed in WP12/WP13).
+- **Contracts:**
+  - **33/54** self-contained routines contracted directly in `src/core.asm` (up from 9 AArch64-only contracts), PLUS enabled **3** newly-unlocked deferred contracts in `src/core_decl.asm` (`add_const_int`, `find_or_create_region`, `emit_region_into_current`, bringing `core_decl` to 20/27 in `src/`), bringing `src/kyogre.asm` from **312 → 339/339 PROVEN** (0 violated, 0 unproven, 0 findings; byte-identical selfhost `--strict` vs C17 seed; `tests/test_selfhost.sh` updated to 339).
+  - **21/54** remaining routines in `src/core.asm` deferred in `src/` due to uncontracted callees in WP12 (`frames.lookup_const`, blocking `resolve_sym`, `try_eval_region_param`, `eval_layout_int`, `layout_address_regions`, and transitively `expr.eval`, `shader.*`, `core_emit.validate_match_cases`, `a64_enc.enc_*`) and WP16 (`x86_enc.is_reg`, blocking `is_reserved`, `alloc_unique_mod_name`, `define_user_label`, and transitively `core_decl.add_cli_define`, `parse_enum_decl`, `shader.emit_as`), plus `parse_file_tokens`/`parse_include*` calling WP12/13/16/19/20.
+  - **54/54** routines in `src/core.asm` verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--abi aapcs64` and `--abi sysv_x64` (selfhost `--strict` + C17 seed) via `tests/difftest/test_wp11_contracts.sh` (integrated into `tests/difftest/run.sh`).
+- **Differential execution (`tests/difftest/specs/wp11_*.spec`, 39 specs covering all 39 returning routines, 89 vectors):** All 89 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP11 native AArch64 in `tests/difftest/ref/core_a64.asm`, with `ref_wrap` adapters for parameter-record routines) modes. (Difftest caught a real `sysv_x64` `rdx` collision between `a2` and `abi.ret1` in `fmt_mod_disambig`, fixed by using `abi.s2` + `assert_distinct`.)
+- **Repo-wide byte-identity & diagnostic sweep (pre-WP11 vs post-WP11 `./kyogre`):**
+  - **6/6** major multi-output targets (`pre-WP11 src/kyogre.asm` [`.bin`, `--list`, `--map`, `--expand`, `--depfile`], `tools/kdb/main.asm` [`.bin`, `--list`, `--map`, `--kdbg`], `examples/gpu/aquarium.asm` RDNA2 `--gc` [4.51 MiB `.bin`, `--list`, `--map`, `--kdbg`], `obj_mod.asm` `elf64-obj` + `--kdbg`, `addr_near_obj.asm` `elf64-obj` on `sysv_x64` & `aapcs64`): **100% byte-identical**.
+  - Full repo sweep across `examples/`, `tests/fixtures/`, `tools/` (`--abi aapcs64` & `--abi sysv_x64`): **481/481** positive assemblies byte-identical, **345/345** negative diagnostics byte-identical, **0 mismatches**.
+
+### Per-Routine AArch64 Byte Deltas (40 Original → 54 Modular Routines: +1,836 B module total)
+
+| Routine | Class | Native Arms | Base (B) | WP11 (B) | Delta (B) | Contract |
+|---|---|---|---:|---:|---:|---|
+| `core.fatal_limit` | (b) | none | 20 | 36 | +16 | PROVEN (`src/`) |
+| `core.mod_ptr` | (a) | none | 16 | 20 | +4 | PROVEN (`src/`) |
+| `core.sym_ptr` | (a) | none | 16 | 20 | +4 | PROVEN (`src/`) |
+| `core.stmt_ptr` | (a) | none | 16 | 20 | +4 | PROVEN (`src/`) |
+| `core.reg_ptr` | (a) | none | 16 | 20 | +4 | PROVEN (`src/`) |
+| `core.cur_stmt_count` | (b) | none | 44 | 48 | +4 | PROVEN (`src/`) |
+| `core.cur_stmt_ptr` | (b) | none | 40 | 52 | +12 | PROVEN (`src/`) |
+| `core.mark_org_blocked` | (a) | none | 24 | 24 | 0 | PROVEN (`src/`) |
+| `core.emit_obj_reloc` | (b) | none | 148 | 156 | +8 | PROVEN (`src/`) |
+| `core.symbol_needs_reloc` | (b) | none | 104 | 176 | +72 | PROVEN (`src/`) |
+| `core.is_directive` | (b) | none | 624* | 72* | -552 | PROVEN (`src/`) |
+| `core.is_reserved` | (a) | none | 60 | 52 | -8 | deferred (WP16) |
+| `core.find_mod_alias` | (b) | none | 92 | 108 | +16 | PROVEN (`src/`) |
+| `core.bind_mod_alias` | (b) | none | 108 | 112 | +4 | PROVEN (`src/`) |
+| `core.find_mod_by_canon_name` | (a) | none | 92 | 84 | -8 | PROVEN (`src/`) |
+| `core.fmt_mod_disambig` | (d) | 1 (`udiv`/`div` 10) | 168 | 184 | +16 | PROVEN (`src/`) |
+| `core.alloc_unique_mod_name` | (b) | none | 156 | 160 | +4 | deferred (WP16) |
+| `core.find_mod_in_scope` | (b) | none | 220 | 252 | +32 | PROVEN (`src/`) |
+| `core.find_mod_by_name` | (a) | none | 52 | 44 | -8 | PROVEN (`src/`) |
+| `core.find_ordinary_sym` | (b) | none | 148 | 184 | +36 | PROVEN (`src/`) |
+| `core.find_local_sym` | (b) | none | 148 | 184 | +36 | PROVEN (`src/`) |
+| `core.try_eval_region_param` | (c) | none | 348 | 364 | +16 | deferred (WP12) |
+| `core.resolve_alias_sym` | (b) | none | 152 | 164 | +12 | PROVEN (`src/`) |
+| `core.resolve_sym` | (c) | none | 1,720* | 1,360* | -360 | deferred (WP12) |
+| `core.add_sym` | (b) | none | 216 | 260 | +44 | PROVEN (`src/`) |
+| `core.add_stmt` (+`add_stmt_region`) | (c) | none | 380 | 440 | +60 | PROVEN (`src/`) |
+| `core.create_priv_label` | (b) | none | 32 | 28 | -4 | PROVEN (`src/`) |
+| `core.place_priv_label` | (b) | none | 72 | 68 | -4 | PROVEN (`src/`) |
+| `core.emit_insn_stmt` | (b) | none | 72 | 68 | -4 | PROVEN (`src/`) |
+| `core.define_user_label` | (c) | none | 480* | 308* | -172 | deferred (WP16) |
+| `core.reset_const_caches` | (a) | none | 56 | 68 | +12 | PROVEN (`src/`) |
+| `core.eval_layout_int` | (b) | none | 172* | 128* | -44 | deferred (WP12) |
+| `core.skip_eol` | (b) | none | 96 | 104 | +8 | PROVEN (`src/`) |
+| `core.expect_eol` | (b) | none | 184* | 140* | -44 | PROVEN (`src/`) |
+| `core.parse_include` | (c) | none | 12 | 64 | +52 | deferred (WP12/13/16) |
+| `core.parse_include_ex` | (c) | none | 956* | 800* | -156 | deferred (WP12/13/16) |
+| `core.parse_file_tokens` (+13 `pft_*`) | (c) | 3 temp (`if_arch` >6-arg) | 12,256* | 10,988* | -1,268 | 2 `src/` + 12 deferred |
+| `core.parse_data_stmt` | (c) | none | 616* | 528* | -88 | PROVEN (`src/`) |
+| `core.parse_float_data_stmt` | (c) | none | 780* | 740* | -40 | PROVEN (`src/`) |
+| `core.layout_address_regions` | (c) | none | 380 | 476 | +96 | deferred (WP12) |
+| **Total (`module core` incl. tables)** | | **1 perm + 3 temp `if_arch`, 0 `if_abi`** | **21,452** | **23,288** | **+1,836** | **33 `src/` + 21 mock = 54/54** |
+
+*\*Baseline sizes for `is_directive`, `resolve_sym`, `define_user_label`, `eval_layout_int`, `expect_eol`, `parse_include_ex`, `parse_file_tokens`, `parse_data_stmt`, and `parse_float_data_stmt` included their trailing local string tables, now placed under module-level `_d_*`/`_kw_*`/`_m_*` labels; total module size including all string/pointer tables is `21,452 B → 23,288 B` (`+1,836 B`).*

@@ -47,7 +47,7 @@ BRPA_SCOPE       = 48
 BRPA_SIZE        = 56
 
 // ============================================================================
-// Contracts (17 self-contained routines; full 27/27 proven in wp9_decl_portable.asm)
+// Contracts (20 self-contained routines; full 27/27 proven in test_wp9_contracts.sh)
 // ============================================================================
 
 contract add_inc_dir
@@ -182,6 +182,28 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
+
+    contract find_or_create_region
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+        stack_max 160
+        stack_net 0
+    end
+
+    contract add_const_int
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 512
+        stack_net 0
+    end
+
+    contract emit_region_into_current
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_max 512
+        stack_net 0
+    end
 elseif_arch x86
     contract probe_dir_variants
         inputs    abi.arg0, abi.arg1, state
@@ -234,6 +256,28 @@ elseif_arch x86
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
         outputs   abi.ret0, abi.ret1
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+
+    contract find_or_create_region
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
+        stack_max 160
+        stack_net 0
+    end
+
+    contract add_const_int
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 512
+        stack_net 0
+    end
+
+    contract emit_region_into_current
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_max 512
         stack_net 0
     end
 end
