@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # tests/kdb/test_diff.sh — Differential Debugging Test Suite (x86-64 vs AArch64 + RDNA2 vs RDNA3)
 # 100% offline / headless QEMU user-mode only; never touches /dev/dri or display.
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -23,19 +23,6 @@ if [ ! -x "$KYOGRE" ]; then
     exit 1
 fi
 
-wait_for_listen() {
-    local port_hex
-    port_hex="$(printf '%04X' "$1")"
-    for _ in $(seq 1 80); do
-        if grep -q ":${port_hex} 00000000:0000 0A" /proc/net/tcp 2>/dev/null; then
-            return 0
-        fi
-        sleep 0.05
-    done
-    echo "ERROR: timed out waiting for TCP listener on port $1" >&2
-    return 1
-}
-
 record_a64() {
     local bin="$1"
     local out_ktr="$2"
@@ -43,8 +30,12 @@ record_a64() {
     nice -n 10 timeout 20 qemu-aarch64 -g "$port" "$bin" </dev/null >/dev/null 2>&1 &
     local qpid=$!
     QEMU_PIDS+=("$qpid")
-    wait_for_listen "$port"
-    nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "$port" "$out_ktr" 5000 >/dev/null
+    kdb_wait_for_listen "$port" "$qpid"
+    local rec_out
+    if ! rec_out="$(nice -n 10 timeout 15 "$SCRATCH/kdbdiff" record-a64 "$port" "$out_ktr" 5000 2>&1)"; then
+        echo "FAIL: kdbdiff record-a64 on port $port failed: $rec_out" >&2
+        exit 1
+    fi
     wait "$qpid" 2>/dev/null || true
 }
 
@@ -75,21 +66,21 @@ done
 echo "[PASS] assembled x86-64 and AArch64 binaries + .kdbg sidecars"
 
 echo "==> [3/5] Recording x86-64 (ptrace) and AArch64 (qemu-aarch64 -g RSP) KTR traces..."
-BASE_PORT=$((24000 + ($$ % 10000)))
+read -r -a PORTS <<< "$(kdb_alloc_ports 6)"
 nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/portable_x64.ktr" "$SCRATCH/algo_portable_x64" >/dev/null
-record_a64 "$SCRATCH/algo_portable_a64" "$SCRATCH/portable_a64.ktr" $((BASE_PORT + 0))
+record_a64 "$SCRATCH/algo_portable_a64" "$SCRATCH/portable_a64.ktr" "${PORTS[0]}"
 
 nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/bug_x64.ktr" "$SCRATCH/algo_bug_x64" >/dev/null
-record_a64 "$SCRATCH/algo_bug_a64" "$SCRATCH/bug_a64.ktr" $((BASE_PORT + 1))
+record_a64 "$SCRATCH/algo_bug_a64" "$SCRATCH/bug_a64.ktr" "${PORTS[1]}"
 
 nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/trans_x64.ktr" "$SCRATCH/algo_transient_x64" >/dev/null
-record_a64 "$SCRATCH/algo_transient_a64" "$SCRATCH/trans_a64.ktr" $((BASE_PORT + 2))
+record_a64 "$SCRATCH/algo_transient_a64" "$SCRATCH/trans_a64.ktr" "${PORTS[2]}"
 
 nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/deep_x64.ktr" "$SCRATCH/algo_deep_bug_x64" >/dev/null
-record_a64 "$SCRATCH/algo_deep_bug_a64" "$SCRATCH/deep_a64.ktr" $((BASE_PORT + 3))
+record_a64 "$SCRATCH/algo_deep_bug_a64" "$SCRATCH/deep_a64.ktr" "${PORTS[3]}"
 
 nice -n 10 "$SCRATCH/kdbdiff" record-x64 "$SCRATCH/simd_x64.ktr" "$SCRATCH/algo_simd_bug_x64" >/dev/null
-record_a64 "$SCRATCH/algo_simd_bug_a64" "$SCRATCH/simd_a64.ktr" $((BASE_PORT + 4))
+record_a64 "$SCRATCH/algo_simd_bug_a64" "$SCRATCH/simd_a64.ktr" "${PORTS[4]}"
 echo "[PASS] recorded all 10 KTR traces (5 x86-64 + 5 AArch64)"
 
 run_expect() {
@@ -197,10 +188,10 @@ rw_start:
 ASM
     nice -n 10 "$KYOGRE" as --arch aarch64 --abi aapcs64 -I "$ROOT" "$SCRATCH/bench_1m.asm" -o "$SCRATCH/bench_1m"
     chmod +x "$SCRATCH/bench_1m"
-    nice -n 10 timeout 180 qemu-aarch64 -g $((BASE_PORT + 10)) -cpu max "$SCRATCH/bench_1m" </dev/null >/dev/null 2>&1 &
+    nice -n 10 timeout 180 qemu-aarch64 -g "${PORTS[5]}" -cpu max "$SCRATCH/bench_1m" </dev/null >/dev/null 2>&1 &
     QPID_1M=$!
     QEMU_PIDS+=("$QPID_1M")
-    wait_for_listen $((BASE_PORT + 10))
+    kdb_wait_for_listen "${PORTS[5]}" "$QPID_1M"
     python3 -c '
 import subprocess, time, sys, re
 t0 = time.monotonic()
@@ -209,7 +200,7 @@ dt = time.monotonic() - t0
 m = re.search(r"steps=(\d+)", out)
 steps = int(m.group(1)) if m else 0
 print(f"[BENCH] 1M-step A64 loop: steps={steps} time={dt:.2f}s rate={steps/dt:.1f} steps/s")
-' nice -n 10 timeout 180 "$SCRATCH/kdbdiff" record-a64 $((BASE_PORT + 10)) "$SCRATCH/bench_1m.ktr" 1100000
+' nice -n 10 timeout 180 "$SCRATCH/kdbdiff" record-a64 "${PORTS[5]}" "$SCRATCH/bench_1m.ktr" 1100000
     kill "$QPID_1M" 2>/dev/null || true
     wait "$QPID_1M" 2>/dev/null || true
 fi

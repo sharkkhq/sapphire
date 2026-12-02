@@ -9,7 +9,7 @@
 #   4. Verifies byte-identical output with and without --kdbg across examples/gpu/*
 #      and aquarium (all 36 shaders, 100k+ GPU instructions).
 #   5. Verifies deterministic .kdbg output and strict rejection of corrupt GPU tables.
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -101,7 +101,7 @@ echo "  multi_host: byte-identical binary & deterministic .kdbg"
 
 OUT="$("$HARNESS" "$SCRATCH/multi_kdbg.bin" "$SCRATCH/multi1.kdbg")"
 echo "  harness: $OUT"
-echo "$OUT" | grep -q "OK shaders=9 "
+kdb_assert_grep "$OUT" "OK shaders=9 "
 
 echo "=== [3/6] Spot-check known lines, expansion chains, regalloc aliases, & spirv-val ==="
 python3 - "$SCRATCH/multi_kdbg.bin" "$SCRATCH/multi1.kdbg" "$SCRATCH" <<'PYEOF'
@@ -238,7 +238,7 @@ nice -n 10 "$KYOGRE" as --arch x86 --format elf64-obj -I "$SCRATCH" --kdbg "$SCR
 cmp "$SCRATCH/obj_plain.o" "$SCRATCH/obj_kdbg.o"
 OUT="$("$HARNESS" "$SCRATCH/obj_kdbg.o" "$SCRATCH/obj.kdbg")"
 echo "  elf64-obj harness: $OUT"
-echo "$OUT" | grep -q "OK shaders=1 "
+kdb_assert_grep "$OUT" "OK shaders=1 "
 
 echo "=== [5/6] Byte-identity & full GPU decode verification across examples/gpu/* and aquarium ==="
 # AMD RDNA2/RDNA3 examples (x86-64)
@@ -317,7 +317,8 @@ open(os.path.join(scratch, "bad_rcnt.kdbg"), "wb").write(b4)
 PYEOF
 
 for bad in bad_sid.kdbg bad_len0.kdbg bad_overlap.kdbg bad_rcnt.kdbg; do
-    "$HARNESS" --check-reject "$SCRATCH/$bad" | grep -q "REJECTED_OK"
+    REJ_OUT="$("$HARNESS" --check-reject "$SCRATCH/$bad")"
+    kdb_assert_grep "$REJ_OUT" "REJECTED_OK" "check-reject $bad"
 done
 echo "  all 4 corrupt GPU table cases rejected cleanly"
 

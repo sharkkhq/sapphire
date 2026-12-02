@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # tests/kdb/test_perf.sh — End-to-end tests for kdbperf (stat, record, report, export, attribution, overhead)
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 KYOGRE="${KYOGRE:-./kyogre}"
-OUT_DIR="build/kdb/test_perf"
+OUT_DIR="build/kdb/test_perf_$$"
 rm -rf "$OUT_DIR"
 mkdir -p "$OUT_DIR"
 trap 'rm -rf "$OUT_DIR"' EXIT

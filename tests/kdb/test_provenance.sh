@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"
@@ -239,9 +239,9 @@ nice -n 10 "$KYOGRE" as --abi sysv_x64 --gc \
     --path-prefix-map "$SCRATCH/checkout_alpha/pr=badboundary" \
     --kdbg "$SCRATCH/pmap_multi.kdbg" --map "$SCRATCH/pmap_multi.map" --list "$SCRATCH/pmap_multi.list" \
     "$DIR_A/main.asm" -o "$SCRATCH/pmap_multi.bin"
-grep -q "src/main.asm" "$SCRATCH/pmap_multi.map"
-grep -q "src/lib.asm"  "$SCRATCH/pmap_multi.map"
-grep -q "src/main.asm" "$SCRATCH/pmap_multi.list"
+kdb_assert_grep_file "$SCRATCH/pmap_multi.map" "src/main.asm"
+kdb_assert_grep_file "$SCRATCH/pmap_multi.map" "src/lib.asm"
+kdb_assert_grep_file "$SCRATCH/pmap_multi.list" "src/main.asm"
 if grep -qE "wrong|badboundary|$SCRATCH" "$SCRATCH/pmap_multi.map" "$SCRATCH/pmap_multi.list" "$SCRATCH/pmap_multi.kdbg"; then
     echo "FAIL: repeatable --path-prefix-map precedence or boundary check failed"
     exit 1

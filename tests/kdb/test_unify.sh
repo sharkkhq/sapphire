@@ -9,7 +9,7 @@
 #      x86 16-bit real-mode auto-detect (CR0.PE=0 / CS linearization) + mode override
 #   5. Headless QEMU rr=replay RSP reverse debugging (bs / bc) through `kdb`
 #   6. Unified `rr` and `diff` commands through `kdb`
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
 KYOGRE="${KYOGRE:-$ROOT/kyogre}"

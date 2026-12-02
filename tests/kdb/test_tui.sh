@@ -2,11 +2,11 @@
 # tests/kdb/test_tui.sh — End-to-end TUI verification: contracts, headless PTY
 # golden snapshots, 256-color fallback, resize, mouse, paste, determinism, fuzz,
 # and 1e6 (default) / 1e8 (opt-in TUI_BENCH_1E8=1) latency benchmarks (<16 ms p99).
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 export LC_ALL=C.UTF-8
 
 KYOGRE="${KYOGRE:-./kyogre}"
-OUT_DIR="build/kdb/tui_test"
+OUT_DIR="build/kdb/tui_test_$$"
 GOLDEN_DIR="tests/kdb/fixtures/ui"
 mkdir -p "$OUT_DIR"
 

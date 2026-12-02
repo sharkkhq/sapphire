@@ -9,7 +9,7 @@
 #      - HiDPI scale=2 automatic compositor scale detection + 1600x1000 golden PNG
 #      - Deterministic rendering across two independent runs (bit-for-bit identical pixels)
 #   4. 1920x1080 CPU rasterization benchmark on 1e6 (default) / 1e8 (GUI_BENCH_1E8=1) events (<8 ms p99)
-set -euo pipefail
+source "$(cd "$(dirname "$0")" && pwd)/common.sh"
 export LC_ALL=C.UTF-8
 
 ROOT="$(cd "$(dirname "$0")/../.." && pwd)"
