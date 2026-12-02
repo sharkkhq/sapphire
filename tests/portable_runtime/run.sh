@@ -125,8 +125,8 @@ verify_goldens() {
 
     # Extract strlen from src/sys.asm directly and assemble with both assemblers
     awk '/^strlen:/,/^    end$/' "$ROOT/src/sys.asm" > "$TMP/sys_strlen.asm"
-    "$KY"   as --arch aarch64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_sh.bin"
-    "$SEED" as --arch aarch64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_c17.bin"
+    "$KY"   as --abi aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_sh.bin"
+    "$SEED" as --abi aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_a64_c17.bin"
     if ! cmp -s "$TMP/g_a64_sh.bin" "$TMP/sys_a64_sh.bin" || ! cmp -s "$TMP/g_a64_sh.bin" "$TMP/sys_a64_c17.bin"; then
         echo "FAIL: AArch64 golden differs from src/sys.asm strlen"
         return 1

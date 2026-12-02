@@ -304,3 +304,69 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 2. **Register pressure in 149 `s>5` routines (81%+ of `src/` insns):** With `pin state @ r15`, `sysv_x64` has only 5 callee-saved GP roles (`s0..s4`, using `rbp` as general GP without a frame pointer). Spilling 1–4 cold values to `frame locals(...)` is straightforward, but any routine that accidentally aliases `abi.ret0/arg0` or `abi.ret1/arg1..arg2` must be caught by `assert_distinct` + `tests/difftest/`.
 3. **Seed parity lag:** `bootstrap/` (C17) assembles stage 0. Every new recipe (`pin`, `addr.near`, `addr_stack`, logical immediates) must land in both `src/` and `bootstrap/` with `test-seed-portable` green before `src/` uses it.
 4. **GPU lowerer `x28` collision (`ir3.asm:686`, `rdna.asm:692`):** Both currently save/use `x28` as a normal callee-saved GP. Porting them in WP4–WP5 to `abi.s0..s4` + `frame locals(...)` eliminates any risk of clobbering pinned `state` (`r15`) on x86-64.
+
+---
+
+## WP1 Results (Host Spine + `src/sys.asm` + `lookup_abi/gpu_tag`)
+
+**Baseline (commit `61879e3`, pre-WP1):**
+- `./kyogre` (`--abi aapcs64`): **437,376 bytes**
+- 5-run median self-compile wall time (`./kyogre as --abi aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4196 s** (`[0.4196, 0.4246, 0.4171, 0.4239, 0.4183]`)
+
+**Post-WP1:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **438,136 bytes** (**+760 B / +0.17%**; 86.2 KiB headroom under the 512 KiB ceiling)
+- 5-run median self-compile wall time: **0.4349 s** (`[0.4349, 0.4468, 0.4359, 0.4332, 0.4285]`, **+0.0153 s / +3.6%**)
+- Host spine (`src/spine.asm`, included by `src/kyogre.asm` and `tests/spine/kyogre.asm`): `pin state @ sysv_x64:r15, aapcs64:x28`, arch gate (`aarch64` + `x86` `bits 64`), ELF `e_machine`, `_start` (argc/argv, `mmap` arena with `r10` for arg3 on x86-64, `and rsp, -16`, `state` init). Verified end-to-end by `make test-spine` (`sysv_x64` **NATIVE** 5,016 B + `aapcs64` **EMULATED** 5,296 B, both matching C17 seed byte-for-byte).
+- Contracts: **45/45** converted routines (`43` in `src/sys.asm` + `lookup_abi_tag`, `lookup_gpu_tag` in `src/kyogre.asm`) pass `kyogre advise --abi <profile> --contracts --strict` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`.
+- Differential execution: all 43 returning converted routines have `.spec` files in `tests/difftest/specs/` run in both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs original native AArch64 in `tests/difftest/ref/`) modes; the 2 `noreturn` routines (`exit`, `out_overflow_fatal`) are verified end-to-end on both targets in `tests/spine/run.sh`.
+
+### Per-Routine AArch64 Byte Deltas (45 Routines: +696 B total)
+
+| Routine | Class | Base (B) | WP1 (B) | Delta (B) |
+|---|---|---:|---:|---:|
+| `sys.exit` | (e) | 8 | 8 | 0 |
+| `sys.alloc` | (b) | 96 | 100 | +4 |
+| `sys.write_fd` | (e) | 100 | 80 | -20 |
+| `sys.strlen` | (a) | 36 | 36 | 0 |
+| `sys.write_cstr` | (a) | 52 | 52 | 0 |
+| `sys.write_dec` | (d) | 112 | 120 | +8 |
+| `sys.dep_record` | (b) | 180 | 188 | +8 |
+| `sys.read_file` | (e) | 224 | 304 | +80 |
+| `sys.write_file` | (e) | 112 | 104 | -8 |
+| `sys.out_overflow_fatal` | (e) | 68 | 68 | 0 |
+| `sys.out_push_byte` | (b) | 32 | 40 | +8 |
+| `sys.out_push_u16` | (b) | 32 | 44 | +12 |
+| `sys.out_push_u32` | (b) | 32 | 44 | +12 |
+| `sys.out_push_u64` | (b) | 32 | 44 | +12 |
+| `sys.out_bytes` | (b) | 76 | 104 | +28 |
+| `sys.out_fill` | (b) | 84 | 128 | +44 |
+| `sys.out_cstr` | (a) | 40 | 32 | -8 |
+| `sys.out_hex` | (a) | 48 | 40 | -8 |
+| `sys.out_hex_raw` | (c) | 72 | 76 | +4 |
+| `sys.out_hex_pad` | (d) | 72 | 68 | -4 |
+| `sys.out_dec` | (d) | 96 | 116 | +20 |
+| `sys.out_shex` | (b) | 52 | 44 | -8 |
+| `sys.streq` | (b) | 56 | 56 | 0 |
+| `sys.tolower_char` | (a) | 24 | 24 | 0 |
+| `sys.strcaseeq` | (a) | 88 | 84 | -4 |
+| `sys.strndup` | (b) | 88 | 112 | +24 |
+| `sys.strdup_lower` | (a) | 100 | 104 | +4 |
+| `sys.is_ident_start` | (a) | 56 | 72 | +16 |
+| `sys.is_ident_char` | (a) | 28 | 28 | 0 |
+| `sys.is_valid_ident` | (a) | 80 | 56 | -24 |
+| `sys.parse_u64` | (b) | 184 | 264 | +80 |
+| `sys.path_dirname` | (b) | 116 | 124 | +8 |
+| `sys.path_join` | (b) | 208 | 248 | +40 |
+| `sys.path_module_name` | (b) | 132 | 164 | +32 |
+| `sys.path_normalize` | (c) | 356 | 484 | +128 |
+| `sys.diag_err` | (b) | 164 | 156 | -8 |
+| `sys.i128_fits_signed` | (d) | 108 | 184 | +76 |
+| `sys.i128_fits_unsigned` | (d) | 52 | 68 | +16 |
+| `sys.i128_fits_data_width` | (d) | 104 | 164 | +60 |
+| `sys.str_join_dot` | (b) | 152 | 176 | +24 |
+| `sys.str_has_char` | (b) | 32 | 36 | +4 |
+| `sys.i128_cmp` | (b) | 48 | 72 | +24 |
+| `sys.parse_i64` | (b) | 80 | 84 | +4 |
+| `kyogre.lookup_abi_tag` | (b) | 68 | 72 | +4 |
+| `kyogre.lookup_gpu_tag` | (b) | 68 | 72 | +4 |
+| **Total (45 routines)** | | **4,048** | **4,744** | **+696** |

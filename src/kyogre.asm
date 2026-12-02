@@ -1,51 +1,14 @@
-// Kyogre Assembly Toolchain (Self-Hosting AArch64 Linux ELF64)
+// Kyogre Assembly Toolchain (Self-Hosting Linux ELF64)
 // Supports x86 (16/32/64-bit) and AArch64 following bare-metal-assembly.md
 
-if_arch aarch64
-else
-    assert 0
-end
+org 0x400000
+include once "spine.asm"
 
-import "../std/abi/elf64.asm" as elf
 import "../std/abi/linux.asm" as lsys
 import "../std/gpu/shader_ir.asm" as shir
 import "../std/gpu/adreno/ir3.asm" as gpu_ir3
 import "../std/gpu/spirv.asm" as gpu_spv
 import "../std/gpu/amd/rdna.asm" as gpu_rdna
-
-bits 64
-org 0x400000
-
-// ---- ELF64 Header ----
-ehdr:
-    byte elf.ELF_MAG0, elf.ELF_MAG1, elf.ELF_MAG2, elf.ELF_MAG3
-    byte elf.ELFCLASS64, elf.ELFDATA2LSB, elf.EV_CURRENT, elf.ELFOSABI_NONE
-    fill 8, 0
-    word elf.ET_EXEC            // ET_EXEC
-    word elf.EM_AARCH64         // EM_AARCH64
-    dword elf.EV_CURRENT        // EV_CURRENT
-    qword _start                // e_entry
-    qword phdr - ehdr           // e_phoff
-    qword 0                     // e_shoff
-    dword 0                     // e_flags
-    word elf.Elf64Ehdr.SIZE     // e_ehsize
-    word elf.Elf64Phdr.SIZE     // e_phentsize
-    word 1                      // e_phnum
-    word 0, 0, 0
-
-assert $ - ehdr == elf.Elf64Ehdr.SIZE
-
-phdr:
-    dword elf.PT_LOAD           // PT_LOAD
-    dword elf.PF_R | elf.PF_X   // PF_R | PF_X
-    qword 0                     // p_offset
-    qword ehdr                  // p_vaddr
-    qword ehdr                  // p_paddr
-    qword file_end - ehdr       // p_filesz
-    qword file_end - ehdr       // p_memsz
-    qword 0x1000                // p_align
-
-assert $ - phdr == elf.Elf64Phdr.SIZE
 
 // ---- Architecture & Mode Constants ----
 ARCH_X86     = 0
@@ -932,44 +895,11 @@ DI_PTR  = DataItem.ptr
 DI_LEN  = DataItem.len
 DI_SIZE = DataItem.SIZE
 
-// ---- Entry Point ----
+// ---- Host Entry (called from spine._start with x0=argc, x1=argv, x28=State*) ----
 align 4
-_start:
-    // Linux AArch64 ABI on entry: [sp] = argc, [sp+8] = argv[0], ...
-    ldr x19, [sp]               // x19 = argc
-    add x20, sp, 8              // x20 = argv
-
-    // Allocate the bump arena via mmap(NULL, ARENA_SIZE, PROT_RW=3, MAP_PRIV_ANON=0x22, -1, 0)
-    mov x0, 0
-    mov x1, ARENA_SIZE
-    mov x2, 3
-    mov x3, 0x22
-    mov x4, -1
-    mov x5, 0
-    mov x8, SYS_MMAP
-    svc 0
-    cmn x0, 4096
-    b.hi .oom
-
-    // Initialize State at base of mmap
-    mov x28, x0
-    add x1, x0, ST_SIZE
-    str x1, [x28, ST_ARENA_CUR]
-    mov x2, ARENA_SIZE
-    add x2, x0, x2
-    str x2, [x28, ST_ARENA_END]
-    mov x2, -1
-    str x2, [x28, ST_EVAL_REGION]
-
-    // Allocate output buffer (4 MiB) and tmp buffer (4 KiB)
-    mov x0, OUT_CAP
-    bl sys.alloc
-    str x0, [x28, ST_OUT_BUF]
-    mov x0, OUT_CAP
-    str x0, [x28, ST_OUT_CAP]
-    mov x0, 4096
-    bl sys.alloc
-    str x0, [x28, ST_TMP_BUF]
+host_main:
+    mov x19, x0                 // x19 = argc
+    mov x20, x1                 // x20 = argv
 
     // Need at least 2 args (prog + subcommand)
     cmp x19, 2
@@ -1813,29 +1743,39 @@ parse_arch_arg:
     ldp x29, x30, [sp], 32
     ret
 
-// lookup_abi_tag(x0=str) -> x0=tag (0=none, 1..6=exact ABI, 10=sysv/linux, 11=win64/windows, 12=darwin/macos, 13=lp64, 14=llp64, -1=unknown)
+contract lookup_abi_tag
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 48
+    stack_net 0
+end
+
+// lookup_abi_tag(arg0=str) -> ret0=tag (0=none, 1..6=exact ABI, 10=sysv/linux, 11=win64/windows, 12=darwin/macos, 13=lp64, 14=llp64, -1=unknown)
 lookup_abi_tag:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    adr x20, abi_name_tbl
-.lat_lp:
-    ldr x1, [x20, 0]
-    cbz x1, .lat_none
-    mov x0, x19
-    bl sys.strcaseeq
-    cbnz x0, .lat_hit
-    add x20, x20, 16
-    b .lat_lp
-.lat_hit:
-    ldr x0, [x20, 8]
-    b .lat_ret
-.lat_none:
-    mov x0, -1
-.lat_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+        let saved_s @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            saved_s = s_in
+            addr.near @tbl, abi_name_tbl
+            repeat
+                a1 = mem64[tbl]
+                if a1 == 0 then
+                    res = -1
+                    break
+                end
+                a0 = saved_s
+                invoke sys.strcaseeq
+                if res ~= 0 then
+                    res = mem64[tbl + 8]
+                    break
+                end
+                tbl += 16
+            until tbl == 0
+        end
+        ret
+    end
 
 // finalize_abi_opt() -> x0=1 (ok) / 0 (invalid or incompatible with --arch)
 finalize_abi_opt:
@@ -1902,29 +1842,39 @@ finalize_abi_opt:
     ldp x29, x30, [sp], 32
     ret
 
-// lookup_gpu_tag(x0=str) -> x0=tag (0=none, 1..5=exact GPU, 10=amd/rdna, -1=unknown)
+contract lookup_gpu_tag
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 48
+    stack_net 0
+end
+
+// lookup_gpu_tag(arg0=str) -> ret0=tag (0=none, 1..5=exact GPU, 10=amd/rdna, -1=unknown)
 lookup_gpu_tag:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    adr x20, gpu_name_tbl
-.lgt_lp:
-    ldr x1, [x20, 0]
-    cbz x1, .lgt_none
-    mov x0, x19
-    bl sys.strcaseeq
-    cbnz x0, .lgt_hit
-    add x20, x20, 16
-    b .lgt_lp
-.lgt_hit:
-    ldr x0, [x20, 8]
-    b .lgt_ret
-.lgt_none:
-    mov x0, -1
-.lgt_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let s_in @ abi.arg0, a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+        let saved_s @ abi.s0, tbl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            saved_s = s_in
+            addr.near @tbl, gpu_name_tbl
+            repeat
+                a1 = mem64[tbl]
+                if a1 == 0 then
+                    res = -1
+                    break
+                end
+                a0 = saved_s
+                invoke sys.strcaseeq
+                if res ~= 0 then
+                    res = mem64[tbl + 8]
+                    break
+                end
+                tbl += 16
+            until tbl == 0
+        end
+        ret
+    end
 
 // finalize_gpu_opt() -> x0=1 (ok) / 0 (invalid)
 finalize_gpu_opt:
@@ -2160,4 +2110,4 @@ include once "advise_intent.asm"
 
 align 8
 file_end:
-assert file_end - ehdr <= 512 * 1024
+assert file_end - spine.ehdr <= 512 * 1024

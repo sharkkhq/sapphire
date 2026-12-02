@@ -1,1193 +1,1631 @@
 // System runtime, bump allocator, I/O, formatting, strings, paths, diagnostics
 
-contract exit
-    inputs    x0
-    clobbers  x8
-    noreturn
+if_arch aarch64
+    contract exit
+        inputs    abi.arg0
+        clobbers  x8
+        noreturn
+    end
+    contract write_fd
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, x8, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract write_cstr
+        inputs    abi.arg0, abi.arg1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, x8, flags
+        stack_max 96
+        stack_net 0
+    end
+    contract write_dec
+        inputs    abi.arg0, abi.arg1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x8, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract diag_err
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, x8, flags
+        stack_max 176
+        stack_net 0
+    end
+    contract read_file
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_max 320
+        stack_net 0
+    end
+    contract write_file
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, x8, flags
+        stack_max 112
+        stack_net 0
+    end
+    contract out_overflow_fatal
+        inputs    state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.ret0, x8, flags
+        noreturn
+    end
+elseif_arch x86
+    contract exit
+        inputs    abi.arg0
+        clobbers  abi.ret0, abi.arg3, abi.t1
+        noreturn
+    end
+    contract write_fd
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
+        stack_max 64
+        stack_net 0
+    end
+    contract write_cstr
+        inputs    abi.arg0, abi.arg1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
+        stack_max 96
+        stack_net 0
+    end
+    contract write_dec
+        inputs    abi.arg0, abi.arg1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+        stack_max 128
+        stack_net 0
+    end
+    contract diag_err
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+        stack_max 176
+        stack_net 0
+    end
+    contract read_file
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_max 320
+        stack_net 0
+    end
+    contract write_file
+        inputs    abi.arg0, abi.arg1, abi.arg2
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.t0, abi.t1, flags
+        stack_max 112
+        stack_net 0
+    end
+    contract out_overflow_fatal
+        inputs    state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t1, flags
+        noreturn
+    end
+end
+
+contract alloc
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 112
+    stack_net 0
 end
 contract strlen
-    inputs    x0
-    outputs   x0
-    clobbers  x1, x2, flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg1, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
+contract dep_record
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 272
+    stack_net 0
+end
+contract out_push_byte
+    inputs    abi.arg0, state
+    clobbers  abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_push_u16
+    inputs    abi.arg0, state
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_push_u32
+    inputs    abi.arg0, state
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_push_u64
+    inputs    abi.arg0, state
+    clobbers  abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_bytes
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_fill
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 0
+    stack_net 0
+end
+contract out_cstr
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, flags
+    stack_max 48
+    stack_net 0
+end
+contract out_hex
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 80
+    stack_net 0
+end
+contract out_hex_raw
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 64
+    stack_net 0
+end
+contract out_hex_pad
+    inputs    abi.arg0, abi.arg1, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, flags
+    stack_max 48
+    stack_net 0
+end
+contract out_dec
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 64
+    stack_net 0
+end
+contract out_shex
+    inputs    abi.arg0, state
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, flags
+    stack_max 96
+    stack_net 0
+end
 contract streq
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x1..x3, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
 contract tolower_char
-    inputs    x0
-    outputs   x0
-    clobbers  flags
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, flags
     stack_max 0
     stack_net 0
 end
 contract strcaseeq
-    inputs    x0, x1
-    outputs   x0
-    clobbers  x1..x3, flags
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
     stack_max 0
     stack_net 0
 end
+contract strndup
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 144
+    stack_net 0
+end
+contract strdup_lower
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 144
+    stack_net 0
+end
 contract is_ident_start
-    inputs    x0
-    outputs   x0
+    inputs    abi.arg0
+    outputs   abi.ret0
     clobbers  flags
     stack_max 0
     stack_net 0
 end
 contract is_ident_char
-    inputs    x0
-    outputs   x0
+    inputs    abi.arg0
+    outputs   abi.ret0
     clobbers  flags
     stack_max 0
     stack_net 0
 end
+contract is_valid_ident
+    inputs    abi.arg0
+    outputs   abi.ret0
+    clobbers  abi.arg0, flags
+    stack_max 48
+    stack_net 0
+end
 contract parse_u64
-    inputs    x0
-    outputs   x0, x1
-    clobbers  x2..x5, flags
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
     stack_max 0
     stack_net 0
 end
-contract out_overflow_fatal
-    inputs    x28
-    clobbers  x0..x8, flags
-    noreturn
+contract path_dirname
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 176
+    stack_net 0
 end
-contract out_push_byte
-    inputs    x0, x28
-    clobbers  x1..x3, flags
+contract path_join
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+    stack_max 192
+    stack_net 0
+end
+contract path_module_name
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 176
+    stack_net 0
+end
+contract path_normalize
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+    stack_max 224
+    stack_net 0
+end
+contract i128_fits_signed
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg3, abi.arg4, abi.arg5, flags
     stack_max 0
     stack_net 0
 end
-contract out_push_u16
-    inputs    x0, x28
-    clobbers  x1..x4, flags
+contract i128_fits_unsigned
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg3, abi.arg4, flags
     stack_max 0
     stack_net 0
 end
-contract out_push_u32
-    inputs    x0, x28
-    clobbers  x1..x4, flags
+contract i128_fits_data_width
+    inputs    abi.arg0, abi.arg1, abi.arg2
+    outputs   abi.ret0
+    clobbers  abi.arg3, abi.arg4, abi.arg5, flags
     stack_max 0
     stack_net 0
 end
-contract out_push_u64
-    inputs    x0, x28
-    clobbers  x1..x4, flags
+contract str_join_dot
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
+    stack_max 160
+    stack_net 0
+end
+contract str_has_char
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg2, flags
     stack_max 0
     stack_net 0
 end
-contract out_bytes
-    inputs    x0, x1, x28
-    clobbers  x0..x6, flags
+contract i128_cmp
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
+    outputs   abi.ret0
+    clobbers  flags
     stack_max 0
     stack_net 0
 end
-contract out_fill
-    inputs    x0, x1, x28
-    clobbers  x0..x6, flags
-    stack_max 0
+contract parse_i64
+    inputs    abi.arg0
+    outputs   abi.ret0, abi.ret1
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, flags
+    stack_max 48
     stack_net 0
 end
 
 align 4
-// exit(x0=code)
+// exit(arg0=code)
 exit:
-    mov x8, kyogre.SYS_EXIT
-    svc 0
+    do portable
+        let code @ abi.arg0
+        if_arch aarch64
+            mov x8, kyogre.SYS_EXIT
+            svc 0
+        elseif_arch x86
+            mov eax, kyogre.SYS_EXIT
+            syscall
+        end
+    end
 
-// alloc(x0=size) -> x0=zeroed 8-byte aligned pointer
+// alloc(arg0=size) -> ret0=zeroed 8-byte aligned pointer
 alloc:
-    add x0, x0, 7
-    and x0, x0, ~7
-    cbnz x0, .nonz
-    mov x0, 8
-.nonz:
-    ldr x1, [x28, kyogre.ST_ARENA_CUR]
-    add x2, x1, x0
-    ldr x3, [x28, kyogre.ST_ARENA_END]
-    cmp x2, x3
-    b.gt .oom
-    str x2, [x28, kyogre.ST_ARENA_CUR]
-    mov x0, x1
-    ret
-.oom:
-    mov x0, 2
-    adr x1, .s_oom
-    bl write_cstr
-    mov x0, 2
-    b exit
+    do portable
+        let sz @ abi.arg0, cur @ abi.arg1, next @ abi.arg2, endp @ abi.arg3
+        let res @ abi.ret0
+        sz += 7
+        sz &= ~7
+        if sz == 0 then
+            sz = 8
+        end
+        cur = mem64[state + kyogre.ST_ARENA_CUR]
+        next = cur
+        next += sz
+        endp = mem64[state + kyogre.ST_ARENA_END]
+        if next >s endp then
+            sz = 2
+            addr.near @cur, .s_oom
+            invoke write_cstr
+            sz = 2
+            tail_invoke exit
+        end
+        mem64[state + kyogre.ST_ARENA_CUR] = next
+        res = cur
+        ret
+    end
 .s_oom: byte "fatal: out of arena memory\n", 0
 
 align 4
-// write_fd(x0=fd, x1=buf, x2=len)
+// write_fd(arg0=fd, arg1=buf, arg2=len)
 write_fd:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    do
-        let fd @ x19, buf @ x20, rem @ x21
-        let a0 @ x0, a1 @ x1, a2 @ x2
-        fd = a0
-        buf = a1
-        rem = a2
-        while rem ~= 0 do
-            a0 = fd
-            a1 = buf
-            a2 = rem
-            mov x8, kyogre.SYS_WRITE
-            svc 0
-            cmp x0, 0
-            if flags.n then
-                break
-            elseif flags.z then
-                break
+    do portable
+        let fd @ abi.s0, buf @ abi.s1, rem @ abi.s2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, nw @ abi.ret0
+        frame save abi.s0, abi.s1, abi.s2, align 16
+            fd = a0
+            buf = a1
+            rem = a2
+            while rem ~= 0 do
+                a0 = fd
+                a1 = buf
+                a2 = rem
+                if_arch aarch64
+                    mov x8, kyogre.SYS_WRITE
+                    svc 0
+                elseif_arch x86
+                    mov eax, kyogre.SYS_WRITE
+                    syscall
+                end
+                if nw <=s 0 then
+                    break
+                end
+                buf += nw
+                rem -= nw
             end
-            buf = buf + a0
-            rem = rem - a0
         end
-    end
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
-
-// strlen(x0=s) -> x0=len
-strlen:
-    do
-        let start @ x0, p @ x1, ch @ x2
-        p = start
-        ch = mem8[p]
-        if ch ~= 0 then
-            repeat
-                p = p + 1
-                ch = mem8[p]
-            until ch == 0
-        end
-        p = p - start
-        start = p
         ret
     end
 
-// write_cstr(x0=fd, x1=cstr)
-write_cstr:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, x1
-    mov x0, x1
-    bl strlen
-    mov x2, x0
-    mov x0, x19
-    mov x1, x20
-    bl write_fd
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// write_dec(x0=fd, x1=signed i64)
-write_dec:
-    stp x29, x30, [sp, -64]!
-    str x19, [sp, 16]
-    do
-        let fd @ x19, a0 @ x0, val @ x1
-        let ptr @ x2, end_p @ x3, is_neg @ x4, q @ x6
-        fd = a0
-        add x2, sp, 56
-        end_p = ptr
-        mov x4, 0
-        cmp x1, 0
-        if flags.n then
-            neg x1, x1
-            mov x4, 1
+// strlen(arg0=s) -> ret0=len
+strlen:
+    do portable
+        let start @ abi.arg0, cursor @ abi.arg1, byte_val @ abi.arg2
+        let result @ abi.ret0
+        cursor = start
+        byte_val = mem8[cursor]
+        if byte_val ~= 0 then
+            repeat
+                cursor += 1
+                byte_val = mem8[cursor]
+            until byte_val == 0
         end
-        mov x5, 10
-        repeat
-            udiv x6, x1, x5
-            msub x7, x6, x5, x1
-            add w7, w7, '0'
-            strb w7, [x2, -1]!
-            val = q
-        until val == 0
-        if is_neg ~= 0 then
-            mov w7, '-'
-            strb w7, [x2, -1]!
-        end
-        a0 = fd
-        val = ptr
-        end_p = end_p - ptr
-        ptr = end_p
-        bl write_fd
+        cursor -= start
+        result = cursor
+        ret
     end
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
 
-// dep_record(x0=path) — records a read input file path (normalized + deduplicated) for --depfile
+// write_cstr(arg0=fd, arg1=cstr)
+write_cstr:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
+        let fd @ abi.s0, str_p @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            fd = a0
+            str_p = a1
+            a0 = str_p
+            invoke strlen
+            a2 = res
+            a0 = fd
+            a1 = str_p
+            invoke write_fd
+        end
+        ret
+    end
+
+// write_dec(arg0=fd, arg1=signed i64)
+write_dec:
+    do portable
+        let fd @ abi.s0
+        let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2
+        let ptr @ abi.arg4, end_p @ abi.arg5, q @ abi.ret0
+        let ten @ abi.t0, is_neg @ abi.t1
+        assert_distinct val, q
+        assert_distinct val, rem
+        assert_distinct ten, q
+        assert_distinct ten, rem
+        assert_distinct ptr, q
+        assert_distinct ptr, rem
+        assert_distinct end_p, q
+        assert_distinct end_p, rem
+        assert_distinct is_neg, q
+        assert_distinct is_neg, rem
+        frame save abi.lr, abi.s0, locals(buf: u8[33]), align 16
+            fd = a0
+            addr_stack @ptr, frame.buf + 32
+            end_p = ptr
+            is_neg = 0
+            if val <s 0 then
+                val = -val
+                is_neg = 1
+            end
+            ten = 10
+            repeat
+                if_arch aarch64
+                    udiv @q, @val, @ten
+                    msub @rem, @q, @ten, @val
+                elseif_arch x86
+                    mov rax, @val
+                    xor edx, edx
+                    div @ten
+                end
+                rem:32 += '0'
+                ptr -= 1
+                mem8[ptr] = rem
+                val = q
+            until val == 0
+            if is_neg ~= 0 then
+                rem:32 = '-'
+                ptr -= 1
+                mem8[ptr] = rem
+            end
+            a0 = fd
+            val = ptr
+            end_p -= ptr
+            rem = end_p
+            invoke write_fd
+        end
+        ret
+    end
+
+// dep_record(arg0=path) — records a read input file path (normalized + deduplicated) for --depfile
 dep_record:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2, idx @ abi.t0, new_list @ abi.t1
+        let res @ abi.ret0
+        let norm @ abi.s0, list @ abi.s1, len @ abi.s2, i @ abi.s3, cap @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            invoke path_normalize
+            norm = res
+            list = mem64[state + kyogre.ST_DEP_LIST]
+            len = mem64[state + kyogre.ST_DEP_LEN]
+            i = 0
+            while i <s len do
+                a0 = norm
+                a1 = mem64[list + i * 8]
+                invoke streq
+                if res ~= 0 then
+                    break
+                end
+                i += 1
+            end
+            if i >=s len then
+                cap = mem64[state + kyogre.ST_DEP_CAP]
+                if len >=s cap then
+                    if cap == 0 then
+                        cap = 256
+                    else
+                        cap <<= 1
+                    end
+                    a0 = cap
+                    a0 <<= 3
+                    invoke alloc
+                    new_list = res
+                    idx = 0
+                    while idx <s len do
+                        tmp = mem64[list + idx * 8]
+                        mem64[new_list + idx * 8] = tmp
+                        idx += 1
+                    end
+                    list = new_list
+                    mem64[state + kyogre.ST_DEP_LIST] = list
+                    mem64[state + kyogre.ST_DEP_CAP] = cap
+                end
+                mem64[list + len * 8] = norm
+                len += 1
+                mem64[state + kyogre.ST_DEP_LEN] = len
+            end
+        end
+        ret
+    end
 
-    bl path_normalize
-    mov x19, x0                 // normalized path (arena-allocated)
-    ldr x20, [x28, kyogre.ST_DEP_LIST]
-    ldr x21, [x28, kyogre.ST_DEP_LEN]
-    mov x22, 0
-.dr_chk:
-    cmp x22, x21
-    b.ge .dr_add
-    mov x0, x19
-    ldr x1, [x20, x22, lsl 3]
-    bl streq
-    cbnz x0, .dr_ret
-    add x22, x22, 1
-    b .dr_chk
-.dr_add:
-    ldr x23, [x28, kyogre.ST_DEP_CAP]
-    cmp x21, x23
-    b.lt .dr_have
-    lsl x9, x23, 1
-    mov x10, 256
-    cmp x23, 0
-    csel x23, x10, x9, eq
-    lsl x0, x23, 3
-    bl alloc
-    mov x11, x0
-    mov x12, 0
-.dr_cpy:
-    cmp x12, x21
-    b.ge .dr_cpy_done
-    ldr x13, [x20, x12, lsl 3]
-    str x13, [x11, x12, lsl 3]
-    add x12, x12, 1
-    b .dr_cpy
-.dr_cpy_done:
-    mov x20, x11
-    str x20, [x28, kyogre.ST_DEP_LIST]
-    str x23, [x28, kyogre.ST_DEP_CAP]
-.dr_have:
-    str x19, [x20, x21, lsl 3]
-    add x21, x21, 1
-    str x21, [x28, kyogre.ST_DEP_LEN]
-.dr_ret:
-    ldr x23, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
-
-// read_file(x0=path) -> x0=buf (NUL terminated, 0 on error), x1=len
+// read_file(arg0=path) -> ret0=buf (NUL terminated, 0 on error), ret1=len
 read_file:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
-    mov x23, x0                 // save path for --depfile
-    mov x1, x0
-    mov x0, kyogre.AT_FDCWD
-    mov x2, kyogre.O_RDONLY
-    mov x3, 0
-    mov x8, kyogre.SYS_OPENAT
-    svc 0
-    cmp x0, 0
-    b.lt .fail
-    mov x19, x0                 // fd
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, a3 @ abi.arg3
+        let res0 @ abi.ret0, res1 @ abi.ret1
+        let fd @ abi.s0, max_sz @ abi.s1, buf @ abi.s2, total @ abi.s3, path @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            path = a0
+            if_arch aarch64
+                mov x1, @path
+                mov x0, kyogre.AT_FDCWD
+                mov x2, kyogre.O_RDONLY
+                mov x3, 0
+                mov x8, kyogre.SYS_OPENAT
+                svc 0
+            elseif_arch x86
+                mov rdi, kyogre.AT_FDCWD
+                mov rsi, @path
+                mov edx, kyogre.O_RDONLY
+                xor r10d, r10d
+                mov eax, kyogre.SYS_OPENAT
+                syscall
+            end
+            if res0 <s 0 then
+                res0 = 0
+                res1 = 0
+            else
+                fd = res0
+                movi @max_sz, 16 * 1024 * 1024
+                buf = mem64[state + kyogre.ST_ARENA_CUR]
+                a3 = mem64[state + kyogre.ST_ARENA_END]
+                a2 = buf
+                a2 += max_sz
+                if a2 >s a3 then
+                    if_arch aarch64
+                        mov x0, @fd
+                        mov x8, kyogre.SYS_CLOSE
+                        svc 0
+                    elseif_arch x86
+                        mov rdi, @fd
+                        mov eax, kyogre.SYS_CLOSE
+                        syscall
+                    end
+                    res0 = 0
+                    res1 = 0
+                else
+                    total = 0
+                    repeat
+                        a2 = max_sz
+                        a2 -= total
+                        a2 -= 1
+                        if a2 == 0 then
+                            break
+                        end
+                        a1 = buf
+                        a1 += total
+                        if_arch aarch64
+                            mov x0, @fd
+                            mov x8, kyogre.SYS_READ
+                            svc 0
+                        elseif_arch x86
+                            mov rdi, @fd
+                            mov eax, kyogre.SYS_READ
+                            syscall
+                        end
+                        if res0 <=s 0 then
+                            break
+                        end
+                        total += res0
+                    until total == max_sz
+                    a2 = max_sz
+                    a2 -= total
+                    a2 -= 1
+                    if a2 == 0 then
+                        if_arch aarch64
+                            mov x0, @fd
+                            mov x8, kyogre.SYS_CLOSE
+                            svc 0
+                        elseif_arch x86
+                            mov rdi, @fd
+                            mov eax, kyogre.SYS_CLOSE
+                            syscall
+                        end
+                        res0 = 0
+                        res1 = 0
+                    else
+                        a0 = 0
+                        mem8[buf + total] = a0
+                        // Advance arena by (total + 1) aligned to 8
+                        a0 = total
+                        a0 += 8
+                        a0 &= ~7
+                        a0 += buf
+                        mem64[state + kyogre.ST_ARENA_CUR] = a0
+                        if_arch aarch64
+                            mov x0, @fd
+                            mov x8, kyogre.SYS_CLOSE
+                            svc 0
+                        elseif_arch x86
+                            mov rdi, @fd
+                            mov eax, kyogre.SYS_CLOSE
+                            syscall
+                        end
+                        a0 = mem64[state + kyogre.ST_DEP_PATH]
+                        if a0 ~= 0 then
+                            a0 = path
+                            invoke dep_record
+                        end
+                        res0 = buf
+                        res1 = total
+                    end
+                end
+            end
+        end
+        ret
+    end
 
-    // Allocate up to 16 MiB chunk from arena; shrink arena back to actual size after reading
-    mov x20, 16 * 1024 * 1024
-    ldp x21, x3, [x28, kyogre.ST_ARENA_CUR]
-    add x2, x21, x20
-    cmp x2, x3
-    b.gt .fail_close
-    mov x22, 0                  // total read
-.rloop:
-    sub x2, x20, x22
-    sub x2, x2, 1
-    cbz x2, .fail_close         // reject files >= 16 MiB instead of silent truncation
-    mov x0, x19
-    add x1, x21, x22
-    mov x8, kyogre.SYS_READ
-    svc 0
-    cmp x0, 0
-    b.le .rdone
-    add x22, x22, x0
-    b .rloop
-.rdone:
-    strb wzr, [x21, x22]
-    // Advance arena by (x22 + 1) aligned to 8
-    add x0, x22, 8
-    and x0, x0, ~7
-    add x0, x21, x0
-    str x0, [x28, kyogre.ST_ARENA_CUR]
-
-    mov x0, x19
-    mov x8, kyogre.SYS_CLOSE
-    svc 0
-
-    ldr x0, [x28, kyogre.ST_DEP_PATH]
-    cbz x0, .rf_nodep
-    mov x0, x23
-    bl dep_record
-.rf_nodep:
-    mov x0, x21
-    mov x1, x22
-    b .ret
-.fail_close:
-    mov x0, x19
-    mov x8, kyogre.SYS_CLOSE
-    svc 0
-.fail:
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldr x23, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
-
-// write_file(x0=path, x1=buf, x2=len) -> x0=0 on success, -1 on error
+// write_file(arg0=path, arg1=buf, arg2=len) -> ret0=0 on success, -1 on error
 write_file:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    mov x20, x1
-    mov x21, x2
-
-    mov x1, x0
-    mov x0, kyogre.AT_FDCWD
-    mov x2, kyogre.O_WRCREAT
-    mov x3, 0x1a4               // 0644
-    mov x8, kyogre.SYS_OPENAT
-    svc 0
-    cmp x0, 0
-    b.lt .fail
-    mov x19, x0
-
-    mov x0, x19
-    mov x1, x20
-    mov x2, x21
-    bl write_fd
-
-    mov x0, x19
-    mov x8, kyogre.SYS_CLOSE
-    svc 0
-    mov x0, 0
-    b .ret
-.fail:
-    mov x0, -1
-.ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, res @ abi.ret0
+        let fd @ abi.s0, buf @ abi.s1, len @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            buf = a1
+            len = a2
+            if_arch aarch64
+                mov x1, x0
+                mov x0, kyogre.AT_FDCWD
+                mov x2, kyogre.O_WRCREAT
+                mov x3, 0x1a4
+                mov x8, kyogre.SYS_OPENAT
+                svc 0
+            elseif_arch x86
+                mov rsi, rdi
+                mov rdi, kyogre.AT_FDCWD
+                mov edx, kyogre.O_WRCREAT
+                mov r10d, 0x1a4
+                mov eax, kyogre.SYS_OPENAT
+                syscall
+            end
+            if res <s 0 then
+                res = -1
+            else
+                fd = res
+                a0 = fd
+                a1 = buf
+                a2 = len
+                invoke write_fd
+                if_arch aarch64
+                    mov x0, @fd
+                    mov x8, kyogre.SYS_CLOSE
+                    svc 0
+                elseif_arch x86
+                    mov rdi, @fd
+                    mov eax, kyogre.SYS_CLOSE
+                    syscall
+                end
+                res = 0
+            end
+        end
+        ret
+    end
 
 // ---- Output Buffer Helpers (ST_OUT_BUF / ST_OUT_LEN) ----
 
 out_overflow_fatal:
-    mov x0, 2
-    adr x1, .s_out_ovf
-    mov x2, 39
-    mov x8, kyogre.SYS_WRITE
-    svc 0
-    mov x0, 2
-    b exit
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2
+        a0 = 2
+        addr.near @a1, .s_out_ovf
+        a2 = 39
+        if_arch aarch64
+            mov x8, kyogre.SYS_WRITE
+            svc 0
+        elseif_arch x86
+            mov eax, kyogre.SYS_WRITE
+            syscall
+        end
+        a0 = 2
+        tail_invoke exit
+    end
 .s_out_ovf: byte "fatal: output buffer capacity exceeded\n", 0
 
 align 4
-// out_push_byte(w0=byte)
+// out_push_byte(arg0=byte)
 out_push_byte:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
-    cmp x2, x3
-    b.ge out_overflow_fatal
-    strb w0, [x1, x2]
-    add x2, x2, 1
-    str x2, [x28, kyogre.ST_OUT_LEN]
-    ret
+    do portable
+        let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3
+        buf = mem64[state + kyogre.ST_OUT_BUF]
+        len = mem64[state + kyogre.ST_OUT_LEN]
+        cap = mem64[state + kyogre.ST_OUT_CAP]
+        if len >=s cap then
+            tail_invoke out_overflow_fatal
+        end
+        mem8[buf + len] = val
+        len += 1
+        mem64[state + kyogre.ST_OUT_LEN] = len
+        ret
+    end
 
-// out_push_u16(w0=val) — direct little-endian 16-bit leaf store
+// out_push_u16(arg0=val) — direct little-endian 16-bit leaf store
 out_push_u16:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
-    add x4, x2, 2
-    cmp x4, x3
-    b.gt out_overflow_fatal
-    strh w0, [x1, x2]
-    str x4, [x28, kyogre.ST_OUT_LEN]
-    ret
+    do portable
+        let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
+        buf = mem64[state + kyogre.ST_OUT_BUF]
+        len = mem64[state + kyogre.ST_OUT_LEN]
+        cap = mem64[state + kyogre.ST_OUT_CAP]
+        next = len
+        next += 2
+        if next >s cap then
+            tail_invoke out_overflow_fatal
+        end
+        mem16[buf + len] = val:32
+        mem64[state + kyogre.ST_OUT_LEN] = next
+        ret
+    end
 
-// out_push_u32(w0=val) — direct little-endian 32-bit leaf store
+// out_push_u32(arg0=val) — direct little-endian 32-bit leaf store
 out_push_u32:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
-    add x4, x2, 4
-    cmp x4, x3
-    b.gt out_overflow_fatal
-    str w0, [x1, x2]
-    str x4, [x28, kyogre.ST_OUT_LEN]
-    ret
+    do portable
+        let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
+        buf = mem64[state + kyogre.ST_OUT_BUF]
+        len = mem64[state + kyogre.ST_OUT_LEN]
+        cap = mem64[state + kyogre.ST_OUT_CAP]
+        next = len
+        next += 4
+        if next >s cap then
+            tail_invoke out_overflow_fatal
+        end
+        mem32[buf + len] = val:32
+        mem64[state + kyogre.ST_OUT_LEN] = next
+        ret
+    end
 
-// out_push_u64(x0=val) — direct little-endian 64-bit leaf store
+// out_push_u64(arg0=val) — direct little-endian 64-bit leaf store
 out_push_u64:
-    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
-    ldr x3, [x28, kyogre.ST_OUT_CAP]
-    add x4, x2, 8
-    cmp x4, x3
-    b.gt out_overflow_fatal
-    str x0, [x1, x2]
-    str x4, [x28, kyogre.ST_OUT_LEN]
-    ret
+    do portable
+        let val @ abi.arg0, buf @ abi.arg1, len @ abi.arg2, cap @ abi.arg3, next @ abi.arg4
+        buf = mem64[state + kyogre.ST_OUT_BUF]
+        len = mem64[state + kyogre.ST_OUT_LEN]
+        cap = mem64[state + kyogre.ST_OUT_CAP]
+        next = len
+        next += 8
+        if next >s cap then
+            tail_invoke out_overflow_fatal
+        end
+        mem64[buf + len] = val
+        mem64[state + kyogre.ST_OUT_LEN] = next
+        ret
+    end
 
-// out_bytes(x0=ptr, x1=len) — 8-byte word-wide copy + byte tail
+// out_bytes(arg0=ptr, arg1=len) — 8-byte word-wide copy + byte tail
 out_bytes:
-    ldp x2, x3, [x28, kyogre.ST_OUT_BUF]
-    ldr x4, [x28, kyogre.ST_OUT_CAP]
-    add x5, x3, x1
-    cmp x5, x4
-    b.gt out_overflow_fatal
-    add x2, x2, x3
-.w8:
-    cmp x1, 8
-    b.lo .b1
-    ldr x6, [x0], 8
-    str x6, [x2], 8
-    sub x1, x1, 8
-    b .w8
-.b1:
-    cbz x1, .done
-    ldrb w6, [x0], 1
-    strb w6, [x2], 1
-    sub x1, x1, 1
-    b .b1
-.done:
-    str x5, [x28, kyogre.ST_OUT_LEN]
-    ret
+    do portable
+        let src @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
+        let cap @ abi.arg4, end_len @ abi.arg5
+        dst = mem64[state + kyogre.ST_OUT_BUF]
+        cur = mem64[state + kyogre.ST_OUT_LEN]
+        cap = mem64[state + kyogre.ST_OUT_CAP]
+        end_len = cur
+        end_len += cnt
+        if end_len >s cap then
+            tail_invoke out_overflow_fatal
+        end
+        dst += cur
+        while cnt >=u 8 do
+            cap = mem64[src]
+            mem64[dst] = cap
+            src += 8
+            dst += 8
+            cnt -= 8
+        end
+        while cnt ~= 0 do
+            cap = mem8[src]
+            mem8[dst] = cap
+            src += 1
+            dst += 1
+            cnt -= 1
+        end
+        mem64[state + kyogre.ST_OUT_LEN] = end_len
+        ret
+    end
 
-// out_fill(w0=byte, x1=count) — 8-byte word-wide fill + byte tail
+// out_fill(arg0=byte, arg1=count) — 8-byte word-wide fill + byte tail
 out_fill:
-    ldp x2, x3, [x28, kyogre.ST_OUT_BUF]
-    ldr x4, [x28, kyogre.ST_OUT_CAP]
-    add x5, x3, x1
-    cmp x5, x4
-    b.gt out_overflow_fatal
-    add x2, x2, x3
-    and x0, x0, 0xff
-    orr x6, x0, x0, lsl 8
-    orr x6, x6, x6, lsl 16
-    orr x6, x6, x6, lsl 32
-.w8:
-    cmp x1, 8
-    b.lo .b1
-    str x6, [x2], 8
-    sub x1, x1, 8
-    b .w8
-.b1:
-    cbz x1, .done
-    strb w0, [x2], 1
-    sub x1, x1, 1
-    b .b1
-.done:
-    str x5, [x28, kyogre.ST_OUT_LEN]
-    ret
+    do portable
+        let b @ abi.arg0, cnt @ abi.arg1, dst @ abi.arg2, cur @ abi.arg3
+        let wfill @ abi.arg4, end_len @ abi.arg5, tmp @ abi.t0
+        dst = mem64[state + kyogre.ST_OUT_BUF]
+        cur = mem64[state + kyogre.ST_OUT_LEN]
+        wfill = mem64[state + kyogre.ST_OUT_CAP]
+        end_len = cur
+        end_len += cnt
+        if end_len >s wfill then
+            tail_invoke out_overflow_fatal
+        end
+        dst += cur
+        b &= 0xff
+        wfill = b
+        wfill <<= 8
+        wfill |= b
+        tmp = wfill
+        tmp <<= 16
+        wfill |= tmp
+        tmp = wfill
+        tmp <<= 32
+        wfill |= tmp
+        while cnt >=u 8 do
+            mem64[dst] = wfill
+            dst += 8
+            cnt -= 8
+        end
+        while cnt ~= 0 do
+            mem8[dst] = b
+            dst += 1
+            cnt -= 1
+        end
+        mem64[state + kyogre.ST_OUT_LEN] = end_len
+        ret
+    end
 
-// out_cstr(x0=cstr)
+// out_cstr(arg0=cstr)
 out_cstr:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    bl strlen
-    mov x1, x0
-    mov x0, x19
-    bl out_bytes
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, res @ abi.ret0
+        let saved @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            saved = a0
+            invoke strlen
+            a1 = res
+            a0 = saved
+            invoke out_bytes
+        end
+        ret
+    end
 
-// out_hex(x0=u64 val) — prints "0x..." lowercase minimal hex
+// out_hex(arg0=u64 val) — prints "0x..." lowercase minimal hex
 out_hex:
-    stp x29, x30, [sp, -48]!
-    str x19, [sp, 16]
-    mov x19, x0
-    mov w0, '0'
-    bl out_push_byte
-    mov w0, 'x'
-    bl out_push_byte
-    mov x0, x19
-    bl out_hex_raw
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, saved @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            saved = a0
+            a0:32 = '0'
+            invoke out_push_byte
+            a0:32 = 'x'
+            invoke out_push_byte
+            a0 = saved
+            invoke out_hex_raw
+        end
+        ret
+    end
 
-// out_hex_raw(x0=u64 val) — minimal hex without 0x prefix
+// out_hex_raw(arg0=u64 val) — minimal hex without 0x prefix
 out_hex_raw:
-    stp x29, x30, [sp, -48]!
-    do
-        let val @ x0, ptr @ x1, end_p @ x2
-        let nib @ x4, ch @ x5, mask @ x6
-        add x1, sp, 40
-        end_p = ptr
-        adr x3, hex_digits
-        mov x6, 15
-        repeat
-            nib = val
-            nib = nib & mask
-            ldrb w5, [x3, x4]
-            ptr = ptr - 1
-            mem8[ptr] = ch
-            val = val >> 4
-        until val == 0
-        val = ptr
-        end_p = end_p - ptr
-        ptr = end_p
-        bl out_bytes
-    end
-    ldp x29, x30, [sp], 48
-    ret
-
-// out_hex_pad(x0=u64 val, x1=width nibbles)
-out_hex_pad:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    do
-        let val @ x19, rem @ x20
-        let a0 @ x0, a1 @ x1, sh @ x3, nib @ x4, mask @ x5
-        val = a0
-        rem = a1
-        if rem ~= 0 then
+    do portable
+        let val @ abi.arg0, ptr @ abi.arg1, end_p @ abi.arg2
+        let tbl @ abi.arg3, nib @ abi.arg4, c @ abi.arg5
+        frame save abi.lr, locals(buf: u8[33]), align 16
+            addr_stack @ptr, frame.buf + 32
+            end_p = ptr
+            addr.near @tbl, hex_digits
             repeat
-                rem = rem - 1
-                sh = rem
-                sh = sh << 2
-                lsr x4, x19, x3
-                mov x5, 15
-                nib = nib & mask
-                adr x2, hex_digits
-                ldrb w0, [x2, x4]
-                bl out_push_byte
-            until rem == 0
+                nib = val
+                nib &= 15
+                c = mem8[tbl + nib]
+                ptr -= 1
+                mem8[ptr] = c
+                val >>= 4
+            until val == 0
+            val = ptr
+            end_p -= ptr
+            ptr = end_p
+            invoke out_bytes
         end
+        ret
     end
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
 
-// out_dec(x0=signed i64)
+// out_hex_pad(arg0=u64 val, arg1=width nibbles)
+out_hex_pad:
+    do portable
+        let val @ abi.s0, rem @ abi.s1
+        let a0 @ abi.arg0, a1 @ abi.arg1, tbl @ abi.arg2
+        let sh @ abi.arg3, nib @ abi.arg4
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            val = a0
+            rem = a1
+            if rem ~= 0 then
+                repeat
+                    rem -= 1
+                    sh = rem
+                    sh <<= 2
+                    if_arch aarch64
+                        lsr @nib, @val, @sh
+                    elseif_arch x86
+                        mov @nib, @val
+                        shr @nib, cl
+                    end
+                    nib &= 15
+                    addr.near @tbl, hex_digits
+                    a0 = mem8[tbl + nib]
+                    invoke out_push_byte
+                until rem == 0
+            end
+        end
+        ret
+    end
+
+// out_dec(arg0=signed i64)
 out_dec:
-    stp x29, x30, [sp, -48]!
-    do
-        let val @ x0, ptr @ x1, end_p @ x2, is_neg @ x3, q @ x5
-        add x1, sp, 44
-        end_p = ptr
-        mov x3, 0
-        cmp x0, 0
-        if flags.n then
-            neg x0, x0
-            mov x3, 1
+    do portable
+        let a0 @ abi.arg0, val @ abi.arg1, rem @ abi.arg2
+        let ptr @ abi.arg4, end_p @ abi.arg5, q @ abi.ret0
+        let ten @ abi.t0, is_neg @ abi.t1
+        assert_distinct val, q
+        assert_distinct val, rem
+        assert_distinct ten, q
+        assert_distinct ten, rem
+        assert_distinct ptr, q
+        assert_distinct ptr, rem
+        assert_distinct end_p, q
+        assert_distinct end_p, rem
+        assert_distinct is_neg, q
+        assert_distinct is_neg, rem
+        frame save abi.lr, locals(buf: u8[33]), align 16
+            val = a0
+            addr_stack @ptr, frame.buf + 32
+            end_p = ptr
+            is_neg = 0
+            if val <s 0 then
+                val = -val
+                is_neg = 1
+            end
+            ten = 10
+            repeat
+                if_arch aarch64
+                    udiv @q, @val, @ten
+                    msub @rem, @q, @ten, @val
+                elseif_arch x86
+                    mov rax, @val
+                    xor edx, edx
+                    div @ten
+                end
+                rem:32 += '0'
+                ptr -= 1
+                mem8[ptr] = rem
+                val = q
+            until val == 0
+            if is_neg ~= 0 then
+                rem:32 = '-'
+                ptr -= 1
+                mem8[ptr] = rem
+            end
+            a0 = ptr
+            end_p -= ptr
+            val = end_p
+            invoke out_bytes
         end
-        mov x4, 10
-        repeat
-            udiv x5, x0, x4
-            msub x6, x5, x4, x0
-            add w6, w6, '0'
-            strb w6, [x1, -1]!
-            val = q
-        until val == 0
-        if is_neg ~= 0 then
-            mov w6, '-'
-            strb w6, [x1, -1]!
-        end
-        val = ptr
-        end_p = end_p - ptr
-        ptr = end_p
-        bl out_bytes
+        ret
     end
-    ldp x29, x30, [sp], 48
-    ret
 
-// out_shex(x0=signed i64) — prints -0x... if negative, else 0x...
+// out_shex(arg0=signed i64) — prints -0x... if negative, else 0x...
 out_shex:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, x0
-    cmp x19, 0
-    b.ge .pos
-    mov w0, '-'
-    bl out_push_byte
-    neg x19, x19
-.pos:
-    mov x0, x19
-    bl out_hex
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, saved @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            saved = a0
+            if saved <s 0 then
+                a0:32 = '-'
+                invoke out_push_byte
+                saved = -saved
+            end
+            a0 = saved
+            invoke out_hex
+        end
+        ret
+    end
 
 hex_digits: byte "0123456789abcdef"
 
 align 4
 // ---- String Helpers ----
 
-// streq(x0=a, x1=b) -> x0=1 if equal, 0 otherwise
+// streq(arg0=a, arg1=b) -> ret0=1 if equal, 0 otherwise
 streq:
-    do
-        let a @ x0, b @ x1, ca @ x2, cb @ x3
+    do portable
+        let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
+        let result @ abi.ret0
         repeat
             ca = mem8[a]
             cb = mem8[b]
-            cmp x2, x3
-            if flags.z then
+            if ca == cb then
                 if ca == 0 then
-                    mov x0, 1
+                    result = 1
                     ret
                 end
             else
                 break
             end
-            a = a + 1
-            b = b + 1
+            a += 1
+            b += 1
         until ca == 0
-        mov x0, 0
+        result = 0
         ret
     end
 
-// tolower_char(w0) -> w0
+// tolower_char(arg0=c) -> ret0=c
 tolower_char:
-    cmp w0, 'A'
-    b.lt .ret
-    cmp w0, 'Z'
-    b.gt .ret
-    add w0, w0, 32
-.ret:
-    ret
-
-// strcaseeq(x0=a, x1=b) -> x0=1 if ASCII case-insensitive equal, 0 otherwise
-strcaseeq:
-.loop:
-    ldrb w2, [x0]
-    ldrb w3, [x1]
-    cmp w2, 'A'
-    b.lt .c2
-    cmp w2, 'Z'
-    b.gt .c2
-    add w2, w2, 32
-.c2:
-    cmp w3, 'A'
-    b.lt .cmp
-    cmp w3, 'Z'
-    b.gt .cmp
-    add w3, w3, 32
-.cmp:
-    cmp w2, w3
-    b.ne .no
-    cbz w2, .yes
-    add x0, x0, 1
-    add x1, x1, 1
-    b .loop
-.yes:
-    mov x0, 1
-    ret
-.no:
-    mov x0, 0
-    ret
-
-// strndup(x0=src, x1=len) -> x0=new NUL-terminated string (8-byte word-wide copy)
-strndup:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, x1
-    add x0, x20, 1
-    bl alloc
-    mov x1, x0
-.w8:
-    cmp x20, 8
-    b.lo .b1
-    ldr x2, [x19], 8
-    str x2, [x1], 8
-    sub x20, x20, 8
-    b .w8
-.b1:
-    cbz x20, .nul
-    ldrb w2, [x19], 1
-    strb w2, [x1], 1
-    sub x20, x20, 1
-    b .b1
-.nul:
-    strb wzr, [x1]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// strdup_lower(x0=src) -> x0=new lowercased NUL-terminated string
-strdup_lower:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    do
-        let src @ x19, len @ x20
-        let dst @ x0, p @ x1, ch @ x2
-        src = dst
-        bl strlen
-        len = dst
-        dst = dst + 1
-        bl alloc
-        p = dst
-        if len ~= 0 then
-            repeat
-                ch = mem8[src]
-                cmp w2, 'A'
-                b.lt .st
-                cmp w2, 'Z'
-                b.gt .st
-                ch = ch + 32
-            .st:
-                mem8[p] = ch
-                src = src + 1
-                p = p + 1
-                len = len - 1
-            until len == 0
-        end
-        mov x2, 0
-        mem8[p] = ch
-    end
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
-
-// is_ident_start(w0) -> x0=1/0
-is_ident_start:
-    cmp w0, '_'
-    b.eq .yes
-    cmp w0, 'A'
-    b.lt .no
-    cmp w0, 'Z'
-    b.le .yes
-    cmp w0, 'a'
-    b.lt .no
-    cmp w0, 'z'
-    b.le .yes
-.no:
-    mov x0, 0
-    ret
-.yes:
-    mov x0, 1
-    ret
-
-// is_ident_char(w0) -> x0=1/0
-is_ident_char:
-    cmp w0, '0'
-    b.lt .chk_a
-    cmp w0, '9'
-    b.le .yes
-.chk_a:
-    b is_ident_start
-.yes:
-    mov x0, 1
-    ret
-
-// is_valid_ident(x0=s) -> x0=1/0
-is_valid_ident:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    do
-        let p @ x19, ch @ x0
-        p = ch
-        ch = mem8[p]
-        bl is_ident_start
-        if ch == 0 then
-            goto .ret
-        end
-        p = p + 1
-        ch = mem8[p]
-        while ch ~= 0 do
-            bl is_ident_char
-            if ch == 0 then
-                goto .ret
+    do portable
+        let c @ abi.arg0, res @ abi.ret0
+        if c:32 >=s 'A' then
+            if c:32 <=s 'Z' then
+                c:32 += 32
             end
-            p = p + 1
-            ch = mem8[p]
         end
-        mov x0, 1
-    .ret:
+        if_abi sysv_x64
+            mov @res, @c
+        end
+        ret
     end
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
 
-// parse_u64(x0=cstr) -> x0=val, x1=ok(1/0)
+// strcaseeq(arg0=a, arg1=b) -> ret0=1 if ASCII case-insensitive equal, 0 otherwise
+strcaseeq:
+    do portable
+        let a @ abi.arg0, b @ abi.arg1, ca @ abi.arg2, cb @ abi.arg3
+        let res @ abi.ret0
+        repeat
+            ca = mem8[a]
+            cb = mem8[b]
+            if ca:32 >=s 'A' then
+                if ca:32 <=s 'Z' then
+                    ca:32 += 32
+                end
+            end
+            if cb:32 >=s 'A' then
+                if cb:32 <=s 'Z' then
+                    cb:32 += 32
+                end
+            end
+            if ca:32 ~= cb:32 then
+                res = 0
+                ret
+            end
+            a += 1
+            b += 1
+        until ca:32 == 0
+        res = 1
+        ret
+    end
+
+// strndup(arg0=src, arg1=len) -> ret0=new NUL-terminated string (8-byte word-wide copy)
+strndup:
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, tmp @ abi.arg2, res @ abi.ret0
+        let src @ abi.s0, len @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            src = a0
+            len = a1
+            a0 = len
+            a0 += 1
+            invoke alloc
+            a1 = res
+            while len >=u 8 do
+                tmp = mem64[src]
+                mem64[a1] = tmp
+                src += 8
+                a1 += 8
+                len -= 8
+            end
+            while len ~= 0 do
+                tmp = mem8[src]
+                mem8[a1] = tmp
+                src += 1
+                a1 += 1
+                len -= 1
+            end
+            tmp = 0
+            mem8[a1] = tmp
+        end
+        ret
+    end
+
+// strdup_lower(arg0=src) -> ret0=new lowercased NUL-terminated string
+strdup_lower:
+    do portable
+        let a0 @ abi.arg0, p @ abi.arg1, c @ abi.arg2, res @ abi.ret0
+        let src @ abi.s0, len @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            src = a0
+            invoke strlen
+            len = res
+            a0 = len
+            a0 += 1
+            invoke alloc
+            p = res
+            while len ~= 0 do
+                c = mem8[src]
+                if c:32 >=s 'A' then
+                    if c:32 <=s 'Z' then
+                        c:32 += 32
+                    end
+                end
+                mem8[p] = c
+                src += 1
+                p += 1
+                len -= 1
+            end
+            c = 0
+            mem8[p] = c
+        end
+        ret
+    end
+
+// is_ident_start(arg0=c) -> ret0=1/0
+is_ident_start:
+    do portable
+        let c @ abi.arg0, res @ abi.ret0
+        if c:32 == '_' then
+            res = 1
+            ret
+        end
+        if c:32 >=s 'A' then
+            if c:32 <=s 'Z' then
+                res = 1
+                ret
+            end
+        end
+        if c:32 >=s 'a' then
+            if c:32 <=s 'z' then
+                res = 1
+                ret
+            end
+        end
+        res = 0
+        ret
+    end
+
+// is_ident_char(arg0=c) -> ret0=1/0
+is_ident_char:
+    do portable
+        let c @ abi.arg0, res @ abi.ret0
+        if c:32 >=s '0' then
+            if c:32 <=s '9' then
+                res = 1
+                ret
+            end
+        end
+        tail_invoke is_ident_start
+    end
+
+// is_valid_ident(arg0=s) -> ret0=1/0
+is_valid_ident:
+    do portable
+        let a0 @ abi.arg0, res @ abi.ret0, p @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            p = a0
+            a0 = mem8[p]
+            invoke is_ident_start
+            if res ~= 0 then
+                repeat
+                    p += 1
+                    a0 = mem8[p]
+                    if a0 == 0 then
+                        res = 1
+                        break
+                    end
+                    invoke is_ident_char
+                until res == 0
+            end
+        end
+        ret
+    end
+
+// parse_u64(arg0=cstr) -> ret0=val, ret1=ok(1/0)
 parse_u64:
-    mov x2, 0                   // val
-    ldrb w3, [x0]
-    cbz w3, .fail
-    cmp w3, '0'
-    b.ne .dec
-    ldrb w4, [x0, 1]
-    cmp w4, 'x'
-    b.eq .hex
-    cmp w4, 'X'
-    b.eq .hex
-.dec:
-    mov x5, 10
-.dloop:
-    ldrb w3, [x0]
-    cbz w3, .ok
-    sub w3, w3, '0'
-    cmp w3, 9
-    b.hi .fail
-    madd x2, x2, x5, x3
-    add x0, x0, 1
-    b .dloop
-.hex:
-    ldrb w3, [x0, 2]!
-    cbz w3, .fail
-.hloop:
-    ldrb w3, [x0]
-    cbz w3, .ok
-    cmp w3, '0'
-    b.lt .fail
-    cmp w3, '9'
-    b.le .hd
-    orr w3, w3, 32
-    cmp w3, 'a'
-    b.lt .fail
-    cmp w3, 'f'
-    b.gt .fail
-    sub w3, w3, 'a'
-    add w3, w3, 10
-    b .hadd
-.hd:
-    sub w3, w3, '0'
-.hadd:
-    lsl x2, x2, 4
-    orr x2, x2, x3
-    add x0, x0, 1
-    b .hloop
-.ok:
-    mov x0, x2
-    mov x1, 1
-    ret
-.fail:
-    mov x0, 0
-    mov x1, 0
-    ret
+    do portable
+        let s @ abi.arg0, next_c @ abi.arg1
+        let val @ abi.arg3, c @ abi.arg4, ten @ abi.arg5
+        let res0 @ abi.ret0, res1 @ abi.ret1
+        assert_distinct val, res0
+        assert_distinct val, res1
+        val = 0
+        c = mem8[s]
+        if c:32 == 0 then
+            res0 = 0
+            res1 = 0
+            ret
+        end
+        if c:32 == '0' then
+            next_c = mem8[s + 1]
+            next_c:32 |= 32
+            if next_c:32 == 'x' then
+                s += 2
+                c = mem8[s]
+                if c:32 == 0 then
+                    res0 = 0
+                    res1 = 0
+                    ret
+                end
+                while c:32 ~= 0 do
+                    if c:32 >=s '0' then
+                        if c:32 <=s '9' then
+                            c:32 -= '0'
+                        else
+                            c:32 |= 32
+                            if c:32 <s 'a' then
+                                res0 = 0
+                                res1 = 0
+                                ret
+                            end
+                            if c:32 >s 'f' then
+                                res0 = 0
+                                res1 = 0
+                                ret
+                            end
+                            c:32 -= 'a'
+                            c:32 += 10
+                        end
+                    else
+                        res0 = 0
+                        res1 = 0
+                        ret
+                    end
+                    val <<= 4
+                    val |= c
+                    s += 1
+                    c = mem8[s]
+                end
+                res0 = val
+                res1 = 1
+                ret
+            end
+        end
+        ten = 10
+        while c:32 ~= 0 do
+            c:32 -= '0'
+            if c:32 >u 9 then
+                res0 = 0
+                res1 = 0
+                ret
+            end
+            val *= ten
+            val += c
+            s += 1
+            c = mem8[s]
+        end
+        res0 = val
+        res1 = 1
+        ret
+    end
 
 // ---- Path Helpers ----
 
-// path_dirname(x0=path) -> x0=dir string
+// path_dirname(arg0=path) -> ret0=dir string
 path_dirname:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, 0                  // last slash ptr
-.find:
-    ldrb w1, [x0]
-    cbz w1, .found
-    cmp w1, '/'
-    b.ne .nx
-    mov x20, x0
-.nx:
-    add x0, x0, 1
-    b .find
-.found:
-    cbnz x20, .has_slash
-    adr x0, .dot
-    mov x1, 1
-    bl strndup
-    b .ret
-.has_slash:
-    cmp x20, x19
-    b.ne .sub
-    adr x0, .slash
-    mov x1, 1
-    bl strndup
-    b .ret
-.sub:
-    mov x0, x19
-    sub x1, x20, x19
-    bl strndup
-.ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let p @ abi.arg0, c @ abi.arg1, a1 @ abi.arg1
+        let orig @ abi.s0, last_sl @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            orig = p
+            last_sl = 0
+            c = mem8[p]
+            while c:32 ~= 0 do
+                if c:32 == '/' then
+                    last_sl = p
+                end
+                p += 1
+                c = mem8[p]
+            end
+            if last_sl == 0 then
+                addr.near @p, .dot
+                a1 = 1
+                invoke strndup
+            elseif last_sl == orig then
+                addr.near @p, .slash
+                a1 = 1
+                invoke strndup
+            else
+                p = orig
+                a1 = last_sl
+                a1 -= orig
+                invoke strndup
+            end
+        end
+        ret
+    end
 .dot:   byte ".", 0
 .slash: byte "/", 0
 
 align 4
-// path_join(x0=dir, x1=rel) -> x0=joined path
+// path_join(arg0=dir, arg1=rel) -> ret0=joined path
 path_join:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    mov x19, x0
-    mov x20, x1
-    ldrb w2, [x20]
-    cmp w2, '/'
-    b.eq .just_rel
-    ldrb w2, [x19]
-    cmp w2, '.'
-    b.ne .join
-    ldrb w2, [x19, 1]
-    cbz w2, .just_rel
-.join:
-    mov x0, x19
-    bl strlen
-    mov x21, x0                 // dlen
-    mov x0, x20
-    bl strlen
-    mov x22, x0                 // rlen
-    add x0, x21, x22
-    add x0, x0, 2
-    bl alloc
-    mov x2, 0
-.c1:
-    cmp x2, x21
-    b.ge .sl
-    ldrb w3, [x19, x2]
-    strb w3, [x0, x2]
-    add x2, x2, 1
-    b .c1
-.sl:
-    mov w3, '/'
-    strb w3, [x0, x21]
-    add x4, x21, 1
-    mov x2, 0
-.c2:
-    cmp x2, x22
-    b.ge .nul
-    ldrb w3, [x20, x2]
-    add x5, x4, x2
-    strb w3, [x0, x5]
-    add x2, x2, 1
-    b .c2
-.nul:
-    add x5, x4, x22
-    strb wzr, [x0, x5]
-    b .ret
-.just_rel:
-    mov x0, x20
-    bl strlen
-    mov x1, x0
-    mov x0, x20
-    bl strndup
-.ret:
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, idx @ abi.arg2, c @ abi.arg3
+        let off @ abi.arg4, dst_idx @ abi.arg5, res @ abi.ret0
+        let dir @ abi.s0, rel @ abi.s1, dlen @ abi.s2, rlen @ abi.s3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, align 16
+            dir = a0
+            rel = a1
+            c = mem8[rel]
+            a0 = 0
+            if c:32 == '/' then
+                a0 = 1
+            else
+                c = mem8[dir]
+                if c:32 == '.' then
+                    c = mem8[dir + 1]
+                    if c:32 == 0 then
+                        a0 = 1
+                    end
+                end
+            end
+            if a0 ~= 0 then
+                a0 = rel
+                invoke strlen
+                a1 = res
+                a0 = rel
+                invoke strndup
+            else
+                a0 = dir
+                invoke strlen
+                dlen = res
+                a0 = rel
+                invoke strlen
+                rlen = res
+                a0 = dlen
+                a0 += rlen
+                a0 += 2
+                invoke alloc
+                idx = 0
+                while idx <s dlen do
+                    c = mem8[dir + idx]
+                    mem8[res + idx] = c
+                    idx += 1
+                end
+                c:32 = '/'
+                mem8[res + dlen] = c
+                off = dlen
+                off += 1
+                idx = 0
+                while idx <s rlen do
+                    c = mem8[rel + idx]
+                    dst_idx = off
+                    dst_idx += idx
+                    mem8[res + dst_idx] = c
+                    idx += 1
+                end
+                dst_idx = off
+                dst_idx += rlen
+                c = 0
+                mem8[res + dst_idx] = c
+            end
+        end
+        ret
+    end
 
-// path_module_name(x0=path) -> x0=basename without final .ext
+// path_module_name(arg0=path) -> ret0=basename without final .ext
 path_module_name:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0                 // base
-    mov x1, x0
-.fsl:
-    ldrb w2, [x1]
-    cbz w2, .fdot_start
-    cmp w2, '/'
-    b.ne .fnx
-    add x19, x1, 1
-.fnx:
-    add x1, x1, 1
-    b .fsl
-.fdot_start:
-    mov x20, 0                  // last dot ptr
-    mov x1, x19
-.fdot:
-    ldrb w2, [x1]
-    cbz w2, .fdone
-    cmp w2, '.'
-    b.ne .dnx
-    mov x20, x1
-.dnx:
-    add x1, x1, 1
-    b .fdot
-.fdone:
-    cbz x20, .full
-    cmp x20, x19
-    b.eq .full
-    mov x0, x19
-    sub x1, x20, x19
-    bl strndup
-    b .ret
-.full:
-    mov x0, x19
-    sub x1, x1, x19
-    bl strndup
-.ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, p @ abi.arg1, c @ abi.arg2
+        let base @ abi.s0, last_dot @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            base = a0
+            p = a0
+            c = mem8[p]
+            while c:32 ~= 0 do
+                if c:32 == '/' then
+                    base = p
+                    base += 1
+                end
+                p += 1
+                c = mem8[p]
+            end
+            last_dot = 0
+            p = base
+            c = mem8[p]
+            while c:32 ~= 0 do
+                if c:32 == '.' then
+                    last_dot = p
+                end
+                p += 1
+                c = mem8[p]
+            end
+            if last_dot == 0 then
+                a0 = base
+                p -= base
+                invoke strndup
+            elseif last_dot == base then
+                a0 = base
+                p -= base
+                invoke strndup
+            else
+                a0 = base
+                p = last_dot
+                p -= base
+                invoke strndup
+            end
+        end
+        ret
+    end
 
-// path_normalize(x0=path) -> x0=normalized path (collapses ./ and foo/..)
+// path_normalize(arg0=path) -> ret0=normalized path (collapses ./ and foo/..)
 path_normalize:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    mov x19, x0
-    ldrb w20, [x19]             // abs if '/'
-    cmp w20, '/'
-    cset x20, eq
-    // Allocate parts array (up to 128 ptrs) and copy of path
-    mov x0, 128 * 8
-    bl alloc
-    mov x21, x0                 // parts[]
-    mov x22, 0                  // nparts
-    mov x0, x19
-    bl strlen
-    mov x1, x0
-    mov x0, x19
-    bl strndup
-    mov x23, x0                 // p
-.ploop:
-    ldrb w1, [x23]
-    cbz w1, .build
-    cmp w1, '/'
-    b.ne .tok
-    add x23, x23, 1
-    b .ploop
-.tok:
-    mov x24, x23                // start
-.tloop:
-    ldrb w1, [x23]
-    cbz w1, .tend
-    cmp w1, '/'
-    b.eq .tslash
-    add x23, x23, 1
-    b .tloop
-.tslash:
-    strb wzr, [x23], 1
-.tend:
-    // "." -> skip
-    mov x0, x24
-    adr x1, .s_dot
-    bl streq
-    cbnz x0, .ploop
-    // ".." -> pop if possible
-    mov x0, x24
-    adr x1, .s_dotdot
-    bl streq
-    cbz x0, .push_part
-    cbz x22, .dotdot_push
-    sub x2, x22, 1
-    ldr x0, [x21, x2, lsl 3]
-    adr x1, .s_dotdot
-    bl streq
-    cbnz x0, .dotdot_push
-    sub x22, x22, 1
-    b .ploop
-.dotdot_push:
-    cbnz x20, .ploop            // root ignores leading ..
-.push_part:
-    cmp x22, 128
-    b.ge .ploop
-    str x24, [x21, x22, lsl 3]
-    add x22, x22, 1
-    b .ploop
-
-.build:
-    mov x0, x19
-    bl strlen
-    add x0, x0, 4
-    bl alloc
-    mov x19, x0                 // out
-    mov x23, x0                 // cur
-    cbz x20, .bparts
-    mov w1, '/'
-    strb w1, [x23], 1
-.bparts:
-    mov x24, 0
-.bloop:
-    cmp x24, x22
-    b.ge .bdone
-    cbz x24, .bcpy
-    mov w1, '/'
-    strb w1, [x23], 1
-.bcpy:
-    ldr x1, [x21, x24, lsl 3]
-.bcl:
-    ldrb w2, [x1], 1
-    cbz w2, .bnext
-    strb w2, [x23], 1
-    b .bcl
-.bnext:
-    add x24, x24, 1
-    b .bloop
-.bdone:
-    cmp x23, x19
-    b.ne .bterm
-    mov w1, '.'
-    strb w1, [x23], 1
-.bterm:
-    strb wzr, [x23]
-    mov x0, x19
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, c @ abi.arg2, idx @ abi.arg3
+        let res @ abi.ret0
+        let orig @ abi.s0, parts @ abi.s1, nparts @ abi.s2, p @ abi.s3, tok @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(is_abs: u64), align 16
+            orig = a0
+            c = mem8[orig]
+            if c:32 == '/' then
+                a0 = 1
+            else
+                a0 = 0
+            end
+            mem64[stack + frame.is_abs] = a0
+            // Allocate parts array (up to 128 ptrs) and copy of path
+            a0 = 128 * 8
+            invoke alloc
+            parts = res
+            nparts = 0
+            a0 = orig
+            invoke strlen
+            a1 = res
+            a0 = orig
+            invoke strndup
+            p = res
+            // Tokenize by '/'
+            c = mem8[p]
+            while c:32 ~= 0 do
+                while c:32 == '/' do
+                    p += 1
+                    c = mem8[p]
+                end
+                if c:32 == 0 then
+                    break
+                end
+                tok = p
+                while c:32 ~= 0 do
+                    if c:32 == '/' then
+                        a0 = 0
+                        mem8[p] = a0
+                        p += 1
+                        break
+                    end
+                    p += 1
+                    c = mem8[p]
+                end
+                // "." -> skip
+                a0 = tok
+                addr.near @a1, .s_dot
+                invoke streq
+                if res == 0 then
+                    // ".." -> pop if possible
+                    a0 = tok
+                    addr.near @a1, .s_dotdot
+                    invoke streq
+                    if res ~= 0 then
+                        a0 = 0
+                        if nparts ~= 0 then
+                            idx = nparts
+                            idx -= 1
+                            a0 = mem64[parts + idx * 8]
+                            addr.near @a1, .s_dotdot
+                            invoke streq
+                            if res == 0 then
+                                nparts -= 1
+                                a0 = 1
+                            else
+                                a0 = 0
+                            end
+                        end
+                        if a0 == 0 then
+                            a1 = mem64[stack + frame.is_abs]
+                            if a1 == 0 then
+                                if nparts <s 128 then
+                                    mem64[parts + nparts * 8] = tok
+                                    nparts += 1
+                                end
+                            end
+                        end
+                    else
+                        if nparts <s 128 then
+                            mem64[parts + nparts * 8] = tok
+                            nparts += 1
+                        end
+                    end
+                end
+                c = mem8[p]
+            end
+            // Build normalized path
+            a0 = orig
+            invoke strlen
+            idx = res
+            idx += 4
+            a0 = idx
+            invoke alloc
+            orig = res                  // out
+            p = res                     // cur
+            a1 = mem64[stack + frame.is_abs]
+            if a1 ~= 0 then
+                c:32 = '/'
+                mem8[p] = c
+                p += 1
+            end
+            tok = 0                     // part index
+            while tok <s nparts do
+                if tok ~= 0 then
+                    c:32 = '/'
+                    mem8[p] = c
+                    p += 1
+                end
+                a1 = mem64[parts + tok * 8]
+                c = mem8[a1]
+                while c:32 ~= 0 do
+                    mem8[p] = c
+                    p += 1
+                    a1 += 1
+                    c = mem8[a1]
+                end
+                tok += 1
+            end
+            if p == orig then
+                c:32 = '.'
+                mem8[p] = c
+                p += 1
+            end
+            c = 0
+            mem8[p] = c
+            res = orig
+        end
+        ret
+    end
 .s_dot:    byte ".", 0
 .s_dotdot: byte "..", 0
 
 align 4
 // ---- Diagnostics ----
 
-// diag_err(x0=file, x1=line, x2=msg)
+// diag_err(arg0=file, arg1=line, arg2=msg)
 diag_err:
-    stp x29, x30, [sp, -48]!
-    stp x19, x20, [sp, 16]
-    str x21, [sp, 32]
-    do
-        let file @ x19, line @ x20, msg @ x21
-        let a0 @ x0, a1 @ x1, a2 @ x2, errs @ x3
-        file = a0
-        line = a1
-        msg = a2
-
-        ldr x3, [x28, kyogre.ST_ERR_COUNT]
-        errs = errs + 1
-        str x3, [x28, kyogre.ST_ERR_COUNT]
-
-        ldr x4, [x28, kyogre.ST_DIAG_QUIET]
-        cbnz x4, .de_ret
-
-        if file ~= 0 then
-            mov x0, 2
-            a1 = file
-            bl write_cstr
-            mov x0, 2
-            adr x1, .s_colon
-            bl write_cstr
-            mov x0, 2
-            a1 = line
-            bl write_dec
-            mov x0, 2
-            adr x1, .s_colsp
-            bl write_cstr
+    do portable
+        let file @ abi.s0, line @ abi.s1, msg @ abi.s2
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, errs @ abi.arg3
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            file = a0
+            line = a1
+            msg = a2
+            errs = mem64[state + kyogre.ST_ERR_COUNT]
+            errs += 1
+            mem64[state + kyogre.ST_ERR_COUNT] = errs
+            errs = mem64[state + kyogre.ST_DIAG_QUIET]
+            if errs == 0 then
+                if file ~= 0 then
+                    a0 = 2
+                    a1 = file
+                    invoke write_cstr
+                    a0 = 2
+                    addr.near @a1, .s_colon
+                    invoke write_cstr
+                    a0 = 2
+                    a1 = line
+                    invoke write_dec
+                    a0 = 2
+                    addr.near @a1, .s_colsp
+                    invoke write_cstr
+                end
+                a0 = 2
+                addr.near @a1, .s_err
+                invoke write_cstr
+                a0 = 2
+                a1 = msg
+                invoke write_cstr
+                a0 = 2
+                addr.near @a1, .s_nl
+                invoke write_cstr
+            end
         end
-        mov x0, 2
-        adr x1, .s_err
-        bl write_cstr
-        mov x0, 2
-        a1 = msg
-        bl write_cstr
-        mov x0, 2
-        adr x1, .s_nl
-        bl write_cstr
+        ret
     end
-.de_ret:
-    ldr x21, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 48
-    ret
 .s_colon: byte ":", 0
 .s_colsp: byte ": ", 0
 .s_err:   byte "error: ", 0
@@ -1195,193 +1633,273 @@ diag_err:
 
 align 4
 // ---- 128-bit Exact Arithmetic Helpers ----
-// Value is (x0=lo, x1=hi) two's complement signed 128-bit
+// Value is (arg0=lo, arg1=hi) two's complement signed 128-bit
 
-// i128_fits_signed(x0=lo, x1=hi, x2=bits [1..64]) -> x0=1/0
+// i128_fits_signed(arg0=lo, arg1=hi, arg2=nbits [1..64]) -> ret0=1/0
 i128_fits_signed:
-    cmp x2, 64
-    b.eq .f64
-    sub x3, x2, 1
-    mov x4, 1
-    lsl x4, x4, x3              // 2^(bits-1)
-    sub x5, x4, 1               // max = 2^(bits-1)-1
-    neg x6, x4                  // min = -2^(bits-1)
-    // If hi == 0: ok iff lo <= max
-    cbnz x1, .chk_neg
-    cmp x0, x5
-    cset x0, ls
-    ret
-.chk_neg:
-    cmn x1, 1
-    b.ne .no
-    cmp x0, x6
-    cset x0, hs
-    ret
-.f64:
-    cbnz x1, .f64_neg
-    tbnz x0, 63, .no
-    mov x0, 1
-    ret
-.f64_neg:
-    cmn x1, 1
-    b.ne .no
-    tbz x0, 63, .no
-    mov x0, 1
-    ret
-.no:
-    mov x0, 0
-    ret
+    do portable
+        let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
+        let sh @ abi.arg3, pow2 @ abi.arg4, bound @ abi.arg5
+        let res @ abi.ret0
+        if nbits == 64 then
+            if hi == 0 then
+                if lo >=s 0 then
+                    res = 1
+                else
+                    res = 0
+                end
+                ret
+            end
+            bound = -1
+            if hi == bound then
+                if lo <s 0 then
+                    res = 1
+                else
+                    res = 0
+                end
+                ret
+            end
+            res = 0
+            ret
+        end
+        sh = nbits
+        sh -= 1
+        pow2 = 1
+        if_arch aarch64
+            lsl @pow2, @pow2, @sh
+        elseif_arch x86
+            shl @pow2, cl
+        end
+        if hi == 0 then
+            bound = pow2
+            bound -= 1
+            if lo <=u bound then
+                res = 1
+            else
+                res = 0
+            end
+            ret
+        end
+        bound = -1
+        if hi == bound then
+            bound = pow2
+            bound = -bound
+            if lo >=u bound then
+                res = 1
+            else
+                res = 0
+            end
+            ret
+        end
+        res = 0
+        ret
+    end
 
-// i128_fits_unsigned(x0=lo, x1=hi, x2=bits [1..64]) -> x0=1/0
+// i128_fits_unsigned(arg0=lo, arg1=hi, arg2=nbits [1..64]) -> ret0=1/0
 i128_fits_unsigned:
-    cbnz x1, .no
-    cmp x2, 64
-    b.eq .yes
-    mov x3, 1
-    lsl x3, x3, x2
-    sub x3, x3, 1
-    cmp x0, x3
-    cset x0, ls
-    ret
-.yes:
-    mov x0, 1
-    ret
-.no:
-    mov x0, 0
-    ret
+    do portable
+        let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
+        let sh @ abi.arg3, mask @ abi.arg4, res @ abi.ret0
+        if hi ~= 0 then
+            res = 0
+            ret
+        end
+        if nbits == 64 then
+            res = 1
+            ret
+        end
+        sh = nbits
+        mask = 1
+        if_arch aarch64
+            lsl @mask, @mask, @sh
+        elseif_arch x86
+            shl @mask, cl
+        end
+        mask -= 1
+        if lo <=u mask then
+            res = 1
+        else
+            res = 0
+        end
+        ret
+    end
 
-// i128_fits_data_width(x0=lo, x1=hi, x2=bits [8,16,32,64]) -> x0=1/0
+// i128_fits_data_width(arg0=lo, arg1=hi, arg2=nbits [8,16,32,64]) -> ret0=1/0
 // Accepts [-2^(W-1), 2^W - 1]
 i128_fits_data_width:
-    cmp x2, 64
-    b.eq .w64
-    cbnz x1, .wneg
-    mov x3, 1
-    lsl x3, x3, x2
-    sub x3, x3, 1
-    cmp x0, x3
-    cset x0, ls
-    ret
-.wneg:
-    cmn x1, 1
-    b.ne .no
-    sub x3, x2, 1
-    mov x4, 1
-    lsl x4, x4, x3
-    neg x4, x4
-    cmp x0, x4
-    cset x0, hs
-    ret
-.w64:
-    cbz x1, .yes
-    cmn x1, 1
-    b.ne .no
-    tbz x0, 63, .no
-.yes:
-    mov x0, 1
-    ret
-.no:
-    mov x0, 0
-    ret
+    do portable
+        let lo @ abi.arg0, hi @ abi.arg1, nbits @ abi.arg2
+        let sh @ abi.arg3, bound @ abi.arg4, neg1 @ abi.arg5
+        let res @ abi.ret0
+        if nbits == 64 then
+            if hi == 0 then
+                res = 1
+                ret
+            end
+            neg1 = -1
+            if hi == neg1 then
+                if lo <s 0 then
+                    res = 1
+                    ret
+                end
+            end
+            res = 0
+            ret
+        end
+        if hi == 0 then
+            sh = nbits
+            bound = 1
+            if_arch aarch64
+                lsl @bound, @bound, @sh
+            elseif_arch x86
+                shl @bound, cl
+            end
+            bound -= 1
+            if lo <=u bound then
+                res = 1
+            else
+                res = 0
+            end
+            ret
+        end
+        neg1 = -1
+        if hi == neg1 then
+            sh = nbits
+            sh -= 1
+            bound = 1
+            if_arch aarch64
+                lsl @bound, @bound, @sh
+            elseif_arch x86
+                shl @bound, cl
+            end
+            bound = -bound
+            if lo >=u bound then
+                res = 1
+            else
+                res = 0
+            end
+            ret
+        end
+        res = 0
+        ret
+    end
 
-// str_join_dot(x0=a, x1=b) -> x0="a.b" (arena-allocated)
+// str_join_dot(arg0=a, arg1=b) -> ret0="a.b" (arena-allocated)
 str_join_dot:
-    stp x29, x30, [sp, -64]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    str x23, [sp, 48]
-    mov x19, x0                 // a
-    mov x20, x1                 // b
-    bl strlen
-    mov x21, x0                 // la
-    mov x0, x20
-    bl strlen
-    mov x22, x0                 // lb
-    add x0, x21, x22
-    add x0, x0, 2
-    bl alloc
-    mov x23, x0                 // dst
-    mov x1, x19
-    mov x2, x21
-    cbz x2, .dot
-.ca:
-    ldrb w3, [x1], 1
-    strb w3, [x0], 1
-    sub x2, x2, 1
-    cbnz x2, .ca
-.dot:
-    mov w3, '.'
-    strb w3, [x0], 1
-    mov x1, x20
-    mov x2, x22
-    cbz x2, .nul
-.cb:
-    ldrb w3, [x1], 1
-    strb w3, [x0], 1
-    sub x2, x2, 1
-    cbnz x2, .cb
-.nul:
-    strb wzr, [x0]
-    mov x0, x23
-    ldr x23, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 64
-    ret
+    do portable
+        let a0 @ abi.arg0, p @ abi.arg1, cnt @ abi.arg2, c @ abi.arg3, res @ abi.ret0
+        let sa @ abi.s0, sb @ abi.s1, la @ abi.s2, lb @ abi.s3, dst @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, align 16
+            sa = a0
+            sb = p
+            invoke strlen
+            la = res
+            a0 = sb
+            invoke strlen
+            lb = res
+            a0 = la
+            a0 += lb
+            a0 += 2
+            invoke alloc
+            dst = res
+            a0 = dst
+            p = sa
+            cnt = la
+            while cnt ~= 0 do
+                c = mem8[p]
+                mem8[a0] = c
+                p += 1
+                a0 += 1
+                cnt -= 1
+            end
+            c:32 = '.'
+            mem8[a0] = c
+            a0 += 1
+            p = sb
+            cnt = lb
+            while cnt ~= 0 do
+                c = mem8[p]
+                mem8[a0] = c
+                p += 1
+                a0 += 1
+                cnt -= 1
+            end
+            c = 0
+            mem8[a0] = c
+            res = dst
+        end
+        ret
+    end
 
-// str_has_char(x0=s, x1=ch) -> x0=1 if found else 0
+// str_has_char(arg0=s, arg1=c) -> ret0=1 if found else 0
 str_has_char:
-.lp:
-    ldrb w2, [x0], 1
-    cbz w2, .no
-    cmp w2, w1
-    b.ne .lp
-    mov x0, 1
-    ret
-.no:
-    mov x0, 0
-    ret
+    do portable
+        let s @ abi.arg0, target @ abi.arg1, c @ abi.arg2, res @ abi.ret0
+        repeat
+            c = mem8[s]
+            s += 1
+            if c:32 == 0 then
+                res = 0
+                ret
+            end
+        until c:32 == target:32
+        res = 1
+        ret
+    end
 
-// i128_cmp(x0=a.lo, x1=a.hi, x2=b.lo, x3=b.hi) -> x0 = -1, 0, or +1 (signed 128-bit)
+// i128_cmp(arg0=a.lo, arg1=a.hi, arg2=b.lo, arg3=b.hi) -> ret0 = -1, 0, or +1 (signed 128-bit)
 i128_cmp:
-    cmp x1, x3
-    b.lt .lt
-    b.gt .gt
-    cmp x0, x2
-    b.lo .lt
-    b.hi .gt
-    mov x0, 0
-    ret
-.lt:
-    mov x0, -1
-    ret
-.gt:
-    mov x0, 1
-    ret
+    do portable
+        let a_lo @ abi.arg0, a_hi @ abi.arg1, b_lo @ abi.arg2, b_hi @ abi.arg3
+        let res @ abi.ret0
+        if a_hi <s b_hi then
+            res = -1
+            ret
+        end
+        if a_hi >s b_hi then
+            res = 1
+            ret
+        end
+        if a_lo <u b_lo then
+            res = -1
+            ret
+        end
+        if a_lo >u b_lo then
+            res = 1
+            ret
+        end
+        res = 0
+        ret
+    end
 
-// parse_i64(x0=str) -> x0=val, x1=ok(1/0); handles optional leading '-' and 0x/0b/dec
+// parse_i64(arg0=str) -> ret0=val, ret1=ok(1/0); handles optional leading '-' and 0x/dec
 parse_i64:
-    stp x29, x30, [sp, -32]!
-    str x19, [sp, 16]
-    mov x19, 0                  // is_neg
-    ldrb w1, [x0]
-    cbz w1, .fail
-    cmp w1, '-'
-    b.ne .go
-    mov x19, 1
-    add x0, x0, 1
-.go:
-    bl parse_u64
-    cbz x1, .fail
-    cbz x19, .ok
-    neg x0, x0
-.ok:
-    mov x1, 1
-    b .ret
-.fail:
-    mov x0, 0
-    mov x1, 0
-.ret:
-    ldr x19, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let s @ abi.arg0, c @ abi.arg1
+        let val @ abi.ret0, ok @ abi.ret1
+        let is_neg @ abi.s0
+        frame save abi.lr, abi.s0, align 16
+            is_neg = 0
+            c = mem8[s]
+            if c:32 == 0 then
+                val = 0
+                ok = 0
+            else
+                if c:32 == '-' then
+                    is_neg = 1
+                    s += 1
+                end
+                invoke parse_u64
+                if ok == 0 then
+                    val = 0
+                    ok = 0
+                else
+                    if is_neg ~= 0 then
+                        val = -val
+                    end
+                    ok = 1
+                end
+            end
+        end
+        ret
+    end

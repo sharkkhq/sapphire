@@ -48,7 +48,7 @@ SZ_A64="$(wc -c < "$TMP/strlen_a64.bin")"
 
 # Extract src/sys.asm's strlen routine in isolation and verify byte identity on AArch64
 awk '/^strlen:/{flag=1} flag{print} flag && /^    end$/{exit}' src/sys.asm > "$TMP/sys_strlen.asm"
-"$SEED" as --arch aarch64 "$TMP/sys_strlen.asm" -o "$TMP/sys_strlen.bin"
+"$SEED" as --abi aapcs64 "$TMP/sys_strlen.asm" -o "$TMP/sys_strlen.bin"
 cmp "$TMP/strlen_a64.bin" "$TMP/sys_strlen.bin"
 echo "  PASS: AArch64 strlen = 36 bytes ($(hex_of "$TMP/strlen_a64.bin")), matches seed golden & src/sys.asm"
 
@@ -149,7 +149,8 @@ for prof in aapcs64 sysv_x64; do
 done
 
 echo "=== 6. Ordinary 'do ... end' regression check ==="
-"$KY" as --arch aarch64 "$TMP/sys_strlen.asm" -o "$TMP/ord_do_a64.bin"
+awk '/^strlen:/{flag=1} flag{print} flag && /^    end$/{exit}' tests/difftest/ref/sys_a64.asm > "$TMP/ord_do_strlen.asm"
+"$KY" as --arch aarch64 "$TMP/ord_do_strlen.asm" -o "$TMP/ord_do_a64.bin"
 cmp "$TMP/ord_do_a64.bin" "$TMP/sys_strlen.bin"
 echo "  PASS: ordinary 'do ... end' (including alias 'ch' on AArch64) preserves exact bytes"
 

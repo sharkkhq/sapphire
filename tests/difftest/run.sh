@@ -11,7 +11,7 @@ DIFFTEST="python3 $SCRIPT_DIR/difftest.py"
 TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_difftest_run.XXXXXX")"
-trap 'rm -rf "$TMP"' EXIT
+trap 'rm -rf "$TMP" /tmp/opencode/ky_difftest_wf.tmp' EXIT
 
 echo "=== 1. Differential execution specs (portable + reference vs src/) ==="
 for spec in "$SCRIPT_DIR"/specs/*.spec; do
@@ -21,7 +21,7 @@ done
 echo "=== 2. New fixture verification (tests/difftest/fixtures/streq.asm) ==="
 "$KY" as --abi aapcs64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_a64.bin"
 "$KY" as --abi sysv_x64 tests/difftest/fixtures/streq.asm -o "$TMP/streq_port_x64.bin"
-awk '/^streq:/,/^    end$/' src/sys.asm > "$TMP/streq_orig_a64.asm"
+awk '/^streq:/,/^    end$/' tests/difftest/ref/sys_a64.asm > "$TMP/streq_orig_a64.asm"
 "$KY" as --abi aapcs64 "$TMP/streq_orig_a64.asm" -o "$TMP/streq_orig_a64.bin"
 
 sz_port_a64="$(wc -c < "$TMP/streq_port_a64.bin")"
