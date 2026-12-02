@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # WP15: Strict cross-ABI contract verification for ALL 24 routines in src/x86_x87.asm + src/x86_dis.asm
-# (17 contracted in src/ + 7 deferred to WP16/17 verified standalone against contracted mocks).
+# (22 contracted directly in src/ after WP17 + 2 remaining x86_x87 encoder contracts verified standalone).
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -18,77 +18,23 @@ trap 'rm -rf "$TMP"' EXIT
 cp src/x86_x87.asm "$TMP/x86_x87.asm"
 cat >> "$TMP/x86_x87.asm" <<'EOF'
 
-contract emit_fixed_x87
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, flags
-    stack_max 0
-    stack_net 0
-end
-if_abi aapcs64
 contract emit_mem_x87
-    inputs    abi.arg0
+    inputs    abi.arg0, state
     outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6, abi.t0, abi.t1, flags
-    stack_max 32
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 128
     stack_net 0
 end
 contract try_encode
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, x6, abi.t0, abi.t1, flags
-    stack_max 240
-    stack_net 0
-end
-else
-contract emit_mem_x87
-    inputs    abi.arg0
+    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, state
     outputs   abi.ret0, abi.ret1
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 32
+    stack_max 400
     stack_net 0
-end
-contract try_encode
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
-    outputs   abi.ret0, abi.ret1
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 240
-    stack_net 0
-end
 end
 EOF
 
 cp src/x86_dis.asm "$TMP/x86_dis.asm"
-cat >> "$TMP/x86_dis.asm" <<'EOF'
-
-contract disasm_vex
-    inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 480
-    stack_net 0
-end
-contract disasm_0f
-    inputs    abi.arg0, abi.arg1, abi.arg2, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 544
-    stack_net 0
-end
-contract disasm_one
-    inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
-    stack_max 688
-    stack_net 0
-end
-contract disasm_buffer
-    inputs    abi.arg0, abi.arg1, state
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
-    stack_max 768
-    stack_net 0
-end
-EOF
 
 cat > "$TMP/driver.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
