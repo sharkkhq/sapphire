@@ -136,11 +136,9 @@ PC_KW_TEXT    = PftCtx.kw_text
 PC_SIZE       = PftCtx.SIZE
 
 // ============================================================================
-// Portable Contracts (self-contained routines; full set proven in test_wp11_contracts.sh)
-// Deferred in src/core.asm until WP12/WP13/WP16/WP19/WP20:
-//   is_reserved, alloc_unique_mod_name, define_user_label (x86_enc.is_reg)
-//   resolve_sym, try_eval_region_param, eval_layout_int, layout_address_regions (frames.lookup_const)
-//   parse_include, parse_include_ex, parse_file_tokens, and pft_* calling uncontracted callees
+// Portable Contracts (50/54 in src/core.asm; full set proven in test_wp11_contracts.sh)
+// Deferred in src/core.asm until WP13/WP20:
+//   parse_include, parse_include_ex, pft_dir_inc_imp, parse_file_tokens (ext.parse_do_block / core_decl.parse_struct_decl / core_abi.parse_dll_import / parse_pin_decl)
 // ============================================================================
 
 contract mod_ptr
@@ -307,6 +305,22 @@ contract skip_eol
     stack_net 0
 end
 
+contract is_reserved
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.t0, abi.t1, flags
+    stack_max 128
+    stack_net 0
+end
+
+contract alloc_unique_mod_name
+    inputs    abi.arg0, abi.arg1, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 320
+    stack_net 0
+end
+
 if_arch aarch64
     contract fatal_limit
         inputs    abi.arg0
@@ -349,6 +363,7 @@ if_arch aarch64
     end
     contract emit_insn_stmt
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_max 272
         stack_net 0
@@ -375,6 +390,86 @@ if_arch aarch64
         stack_net 0
     end
     contract pft_dir_assert
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract try_eval_region_param
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract resolve_sym
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract define_user_label
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract eval_layout_int
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0, abi.arg1, abi.arg2
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract layout_address_regions
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_parse_labels
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_layout
+        inputs    abi.arg0, abi.arg1, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_alias
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_export_extern
+        inputs    abi.arg0, abi.arg1, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_parse_insn
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_handle_inactive
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_handle_cond
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_reserve
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_region
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract pft_dir_emit
         inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_net 0
@@ -421,6 +516,7 @@ elseif_arch x86
     end
     contract emit_insn_stmt
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
+        outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 272
         stack_net 0
@@ -447,6 +543,86 @@ elseif_arch x86
         stack_net 0
     end
     contract pft_dir_assert
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract try_eval_region_param
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3, abi.arg4
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract resolve_sym
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract define_user_label
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract eval_layout_int
+        inputs    abi.arg0, abi.arg1, abi.arg2, state
+        outputs   abi.ret0, abi.arg1, abi.arg2
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract layout_address_regions
+        inputs    state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_parse_labels
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_layout
+        inputs    abi.arg0, abi.arg1, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_alias
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_export_extern
+        inputs    abi.arg0, abi.arg1, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_parse_insn
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_handle_inactive
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_handle_cond
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_reserve
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_region
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract pft_dir_emit
         inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
@@ -4725,8 +4901,7 @@ pft_parse_insn:
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_ins @ abi.s1
-        // outargs 8: temporary 7th-arg pass to WP12's unported frames.try_expand_mech_insn
-        frame save abi.lr, abi.s0, abi.s1, outargs 8, align 16
+        frame save abi.lr, abi.s0, abi.s1, locals(margs: u8[56]), align 16
             s_ctx = a0
             t0 = mem64[s_ctx + PC_IS_IMP]
             t1 = mem64[state + kyogre.ST_OUT_FMT]
@@ -4753,19 +4928,22 @@ pft_parse_insn:
                     goto .ppi_skip
                 end
             end
-            a0 = mem64[s_ctx + PC_TOKS]
-            a1 = mem64[s_ctx + PC_NTOKS]
-            a2 = s_ctx
-            a2 += PC_POS
-            a3 = mem64[s_ctx + PC_FILE]
-            a4 = mem64[s_ctx + PC_MID]
-            a5 = mem64[s_ctx + PC_SCOPE]
+            t0 = mem64[s_ctx + PC_TOKS]
+            mem64[stack + frame.margs + frames.MA_TOKS] = t0
+            t0 = mem64[s_ctx + PC_NTOKS]
+            mem64[stack + frame.margs + frames.MA_NTOKS] = t0
+            t0 = s_ctx
+            t0 += PC_POS
+            mem64[stack + frame.margs + frames.MA_POS_PTR] = t0
+            t0 = mem64[s_ctx + PC_FILE]
+            mem64[stack + frame.margs + frames.MA_FILE] = t0
+            t0 = mem64[s_ctx + PC_MID]
+            mem64[stack + frame.margs + frames.MA_MOD] = t0
+            t0 = mem64[s_ctx + PC_SCOPE]
+            mem64[stack + frame.margs + frames.MA_SCOPE] = t0
             t0 = mem64[s_ctx + PC_BITS]
-            if_arch aarch64
-                mov x6, @t0
-            elseif_arch x86
-                mov qword [rsp], @t0
-            end
+            mem64[stack + frame.margs + frames.MA_BITS] = t0
+            addr_stack @a0, frame.margs
             invoke frames.try_expand_mech_insn
             if r0 ~= 0 then
                 goto .ppi_ret
@@ -4825,8 +5003,8 @@ parse_file_tokens:
         let a3 @ abi.arg3, a4 @ abi.arg4, a5 @ abi.arg5
         let r0 @ abi.ret0, r1 @ abi.ret1, t0 @ abi.t0, t1 @ abi.t1
         let s_ctx @ abi.s0, s_tok @ abi.s1, s_txt @ abi.s2, s_tmp @ abi.s3, s_tmp2 @ abi.s4
-        // outargs 32: temporary stack args for WP12 frames.parse_open / WP13 ext.parse_do_block
-        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[64]), outargs 32, align 16
+        // outargs 8: temporary 7th-arg pass for WP13 ext.parse_do_block
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ctx: u8[PC_SIZE], args: u8[96]), outargs 8, align 16
             addr_stack @s_ctx, frame.ctx
             mem64[s_ctx + PC_MID] = a0
             mem64[s_ctx + PC_BITS] = a1
@@ -5476,27 +5654,27 @@ parse_file_tokens:
                 t0 = mem64[s_ctx + PC_POS]
                 t0 += 1
                 mem64[s_ctx + PC_POS] = t0
-                a0 = mem64[s_ctx + PC_MID]
-                a1 = mem64[s_ctx + PC_SCOPE]
-                a2 = mem64[s_ctx + PC_BITS]
-                a3 = mem64[s_ctx + PC_TOKS]
-                a4 = mem64[s_ctx + PC_NTOKS]
-                a5 = s_ctx
-                a5 += PC_POS
+                t0 = mem64[s_ctx + PC_MID]
+                mem64[stack + frame.args + frames.POA_MOD] = t0
+                t0 = mem64[s_ctx + PC_SCOPE]
+                mem64[stack + frame.args + frames.POA_SCOPE] = t0
+                t0 = mem64[s_ctx + PC_BITS]
+                mem64[stack + frame.args + frames.POA_BITS] = t0
+                t0 = mem64[s_ctx + PC_TOKS]
+                mem64[stack + frame.args + frames.POA_TOKS] = t0
+                t0 = mem64[s_ctx + PC_NTOKS]
+                mem64[stack + frame.args + frames.POA_NTOKS] = t0
+                t0 = s_ctx
+                t0 += PC_POS
+                mem64[stack + frame.args + frames.POA_POS_PTR] = t0
                 t0 = mem64[s_ctx + PC_FILE]
-                t1 = mem64[s_tok + kyogre.TK_LINE]
-                s_tmp2 = mem64[s_ctx + PC_COND_LEN]
-                if_arch aarch64
-                    mov x6, @t0
-                    mov x7, @t1
-                    str @s_tmp2, [sp]
-                    str @s_tmp, [sp, 8]
-                elseif_arch x86
-                    mov qword [rsp], @t0
-                    mov qword [rsp + 8], @t1
-                    mov qword [rsp + 16], @s_tmp2
-                    mov qword [rsp + 24], @s_tmp
-                end
+                mem64[stack + frame.args + frames.POA_FILE] = t0
+                t0 = mem64[s_tok + kyogre.TK_LINE]
+                mem64[stack + frame.args + frames.POA_KW_LINE] = t0
+                t0 = mem64[s_ctx + PC_COND_LEN]
+                mem64[stack + frame.args + frames.POA_COND_DEPTH] = t0
+                mem64[stack + frame.args + frames.POA_OUT_FR] = s_tmp
+                addr_stack @a0, frame.args
                 invoke frames.parse_open
                 goto .pft_loop
             end
