@@ -129,4 +129,7 @@ bash "$SCRIPT_DIR/test_wp12_contracts.sh"
 echo "=== 18. WP20b Strict contract verification (39/39 advise_contracts on aapcs64 & sysv_x64) ==="
 bash "$SCRIPT_DIR/test_wp20b_advise_contracts.sh"
 
+echo "=== 19. WP20a Cross-ABI strict contracts (63/63 advise + advise_rules + advise_intent on aapcs64 & sysv_x64) ==="
+bash "$SCRIPT_DIR/test_wp20a_advise.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"

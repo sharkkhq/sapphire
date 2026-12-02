@@ -1363,3 +1363,33 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (`module advise_contracts` incl. 2,099 B tables)** | | **23 `if_arch` (22 shift + 1 temp), 0 `if_abi`** | **18,519** | **21,583** | **+3,064** | **26/39 in `src/`, 39/39 both ABIs** | **47** |
 
 *†Net delta for `check_contracts` + its 12 split helpers is `11,360 B → 13,488 B` (`+2,128 B`).*
+
+## WP20a Results (`src/advise.asm` + `src/advise_rules.asm` + `src/advise_intent.asm`)
+
+**Baseline (commit `3b01322`, pre-WP20a):**
+- `./kyogre` (`--abi aapcs64`): **512,720 bytes**
+- Module sizes: `advise` = **12,606 B**, `advise_rules` = **12,299 B**, `advise_intent` = **10,038 B** (**34,943 B** combined)
+
+**Post-WP20a (stage-1 from C17 seed; stage-2 self-host blocked on `src/core.asm:4` `SYM_MAX = 32768`, see below):**
+- `kyogre.s1` (`--abi aapcs64`): **518,344 bytes** (**+5,624 B / +1.10%**; matches combined module delta `34,943 B → 40,567 B` to the exact byte, 0 B external caller delta)
+  - `module advise` (41 routines): `12,606 B → 14,906 B` (**+2,300 B**)
+  - `module advise_rules` (12 routines): `12,299 B → 14,259 B` (**+1,960 B**)
+  - `module advise_intent` (10 routines): `10,038 B → 11,402 B` (**+1,364 B**)
+- **Interface decisions (0 edits to `src/advise_contracts.asm` or any other file outside WP20a):**
+  - **`advise.push_finding_rec(ac @ abi.arg0, rec @ abi.arg1)`:** new portable 2-arg routine taking a pointer to a caller-owned 64-byte `AdviseFinding` (`FD_RULE..FD_CS`) in `frame locals(...)`. Updated all 20 call sites in `src/advise.asm` (2), `src/advise_rules.asm` (11), and `src/advise_intent.asm` (7).
+  - **`advise.push_finding` (9-arg compatibility shim):** retained as a portable 0-stack leaf with 1 `if_arch` arm reading `x6/x7/[sp]` (AArch64) or `[rsp+8..24]` (x86-64) so `src/advise_contracts.asm`'s 5 callers (lines 1402, 1427, 1513, 4682, 4748) work unchanged until WP20b reconciliation.
+  - **`advise_intent.a64_extract_base_bump` (3-reg return):** mapped `(ok, base_num, delta)` to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2)` with `assert_distinct`.
+  - **Removed cross-module data dependency on `advise_contracts.xm_ptest`:** replaced with local `d_f_ptest: byte "ptest", 0` in `src/advise.asm`.
+- **Native arms (2 `if_arch` sites total, 0 `if_abi` sites across all 63 routines):**
+  - `advise.sb_u64`: 1 `if_arch` arm (`udiv`/`msub` vs `div` by 10).
+  - `advise.push_finding`: 1 temporary `if_arch` arm (compatibility shim for WP20b's 5 callers; removable once WP20b switches to `push_finding_rec`).
+  - All other 61 routines (including all 12 in `src/advise_rules.asm` and all 10 in `src/advise_intent.asm`) have **0 `if_arch` arms and 0 `if_abi` arms** (100% pure `do portable`; bit-mask lookups use `d_bit32_tbl`, lane shifts use constant `<<= 16`, `sdiv` by 4/8 uses `>>>= 2/3`).
+- **Contracts:**
+  - **51/63** self-contained routines contracted directly in `src/` (`38` in `advise.asm`, `8` in `advise_rules.asm`, `5` in `advise_intent.asm`), bringing `src/kyogre.asm` from **388 → 439/439 PROVEN** (0 violated, 0 unproven, 0 findings; `tests/test_selfhost.sh` updated to 439).
+  - **12/63** deferred in `src/` (`eval_pure_i64`, `eval_pure_u32`, `run_advise`; `check_zero_branch`, `check_x86_proven_rules`, `check_address_arithmetic`, `check_constant_materialization`; `check_paired_memory`, `a64_extract_base_bump`, `check_indexed_memory`, `check_leaf_frame`, `check_vectorization`) due to uncontracted `expr.eval` / `advise_contracts.check_contracts`.
+  - **63/63** WP20a routines (**119/119** total with stubs/sys) verified **PROVEN (0 violated, 0 unproven, 0 findings)** on both `--abi aapcs64` and `--abi sysv_x64` in `tests/difftest/test_wp20a_advise.sh` (registered in `tests/difftest/run.sh`).
+- **Differential execution (`tests/difftest/specs/wp20a_*.spec`, 10 specs, 86 vectors):** all 86 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP20a AArch64 in `tests/difftest/ref/advise*_a64.asm`) modes.
+- **Byte-identity verification (pre-WP20a `kyogre_base` vs post-WP20a `kyogre_s1`):**
+  - 127/127 sampled advise invocations (pre-WP20a `src/kyogre.asm` `--contracts --strict` / `--intent` / `--intent --explain` / `--hide`, `tools/kdb/main.asm` `--contracts --strict` / `--intent` / `--intent --explain`, `std/`, `examples/`, and all portable fixtures) are **100% byte-identical**.
+  - `tests/test_advise_callbacks.sh`: 29/29 PASS; `tests/kdb/test_advise_gate.sh`: 37/37 KDB entry points PASS.
+- **Blocker requiring owner change outside WP20a scope:** `src/core.asm:4` has `SYM_MAX = 32768`. Pre-WP20a `src/kyogre.asm` already had 19,180 private labels (~31.7k total symbols), so converting `src/advise*.asm` to `do portable` exceeds `SYM_MAX = 32768` at stage 2 (`./kyogre.s1 as --abi aapcs64 src/kyogre.asm` exits with `fatal: symbol table capacity exceeded`). Raising `SYM_MAX = 65536` (and `SYM_HT_CAP = 131072`, `SYM_HT_MASK = 131071`) in `src/core.asm:4-8` unblocks stage-2 self-hosting for WP20a, WP12, WP17, and WP20b.

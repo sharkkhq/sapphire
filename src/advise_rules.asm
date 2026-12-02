@@ -1,217 +1,311 @@
-// Kyogre Advisor — Proven Optimization Rules (AArch64 & x86-64)
+// Kyogre Advisor — Proven Optimization Rules (AArch64 & x86-64, portable assembly)
+
+AO_SIZE2 = 2 * a64_enc.AO_SIZE
+
+// ============================================================================
+// Portable Contracts (8 self-contained routines; check_zero_branch,
+// check_x86_proven_rules, check_address_arithmetic, and
+// check_constant_materialization call uncontracted advise.eval_pure_* and are
+// proven standalone against contracted stubs on both ABIs)
+// ============================================================================
+
+contract check_branch_to_next
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract check_redundant_move
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract check_multiply_add
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract next_insn_idx
+    inputs    abi.arg0, state
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, flags
+    stack_max 64
+    stack_net 0
+end
+
+contract a64_can_single_mov_imm
+    inputs    abi.arg0, abi.arg1
+    outputs   abi.ret0
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+    stack_max 192
+    stack_net 0
+end
+
+contract check_repeat_zero_test
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract check_flag_source
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
+
+contract check_direct_match_dispatch
+    inputs    abi.arg0, state
+    outputs   none
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 512
+    stack_net 0
+end
 
 // ============================================================================
 // Core Proven Optimization Rules
 // ============================================================================
 
 align 4
-// check_zero_branch(x0=AdviseCtx*) — AArch64: cmp Xn/Wn, #0 + b.eq/b.ne -> cbz/cbnz
+// check_zero_branch(arg0=AdviseCtx*) — AArch64: cmp Xn/Wn, #0 + b.eq/b.ne -> cbz/cbnz
 check_zero_branch:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
-    b.ne .czb_ret
-    ldr x1, [x19, advise.AC_CFG_CONV]
-    cbz x1, .czb_ret
-    adr x0, d_r_zbr
-    bl advise.is_rule_hidden
-    cbnz x0, .czb_ret
-
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    ldr x22, [x19, advise.AC_SYM2STMT]
-    mov x23, 0
-.czb_lp:
-    cmp x23, x20
-    b.ge .czb_ret
-    mov x0, x23
-    bl core.stmt_ptr
-    mov x24, x0                 // bs
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .czb_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
-    cbnz x1, .czb_nx
-    ldr x25, [x24, kyogre.SN_ARG1]
-    cbz x25, .czb_nx
-    ldr x0, [x25, a64_enc.AI_MNEM]
-    cbz x0, .czb_nx
-    adr x1, d_m_beq
-    bl sys.streq
-    mov x26, 1                  // is_eq = 1
-    cbnz x0, .czb_chk_op
-    ldr x0, [x25, a64_enc.AI_MNEM]
-    adr x1, d_m_bne
-    bl sys.streq
-    cbz x0, .czb_nx
-    mov x26, 0                  // is_eq = 0
-.czb_chk_op:
-    ldr x1, [x25, a64_enc.AI_NOPS]
-    cmp x1, 1
-    b.ne .czb_nx
-    add x2, x25, a64_enc.AI_OPS
-    ldr x3, [x2, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .czb_nx
-    // Find single-entry previous instruction
-    mov x0, x19
-    mov x1, x23
-    bl advise.find_single_entry_prev_insn
-    cmp x0, 0
-    b.lt .czb_nx
-    bl core.stmt_ptr
-    mov x27, x0                 // cs_st
-    ldr x1, [x27, kyogre.SN_SUGAR]
-    cbnz x1, .czb_nx
-    ldr x9, [x27, kyogre.SN_ARG1]
-    cbz x9, .czb_nx
-    ldr x0, [x9, a64_enc.AI_MNEM]
-    adr x1, advise.m_cmp
-    str x9, [sp, -16]!
-    bl sys.streq
-    ldr x9, [sp], 16
-    cbz x0, .czb_nx
-    ldr x1, [x9, a64_enc.AI_NOPS]
-    cmp x1, 2
-    b.ne .czb_nx
-    add x2, x9, a64_enc.AI_OPS
-    ldr x3, [x2, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .czb_nx
-    ldr x4, [x2, a64_enc.AO_A]  // rcls
-    ldr x5, [x2, a64_enc.AO_B]  // rnum
-    cmp x4, a64_enc.RCLS_X
-    b.eq .czb_r_ok
-    cmp x4, a64_enc.RCLS_W
-    b.ne .czb_nx
-.czb_r_ok:
-    cmp x5, 30
-    b.hi .czb_nx
-    add x6, x2, a64_enc.AO_SIZE
-    ldr x3, [x6, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_IMM
-    b.ne .czb_nx
-    stp x4, x5, [sp, -16]!
-    mov x0, x27
-    ldr x1, [x6, a64_enc.AO_E]
-    bl advise.eval_pure_i64
-    ldp x4, x5, [sp], 16
-    cbz x1, .czb_nx
-    cbnz x0, .czb_nx            // must be #0
-    // Require ALL NZCV dead on exit of b.eq/b.ne
-    mov x6, advise.CF_SIZE
-    madd x7, x23, x6, x21
-    ldr x8, [x7, advise.CF_LIVE_F]
-    lsr x8, x8, 32              // live_out_f
-    tst x8, advise.AF_ALL
-    b.ne .czb_nx
-    // Resolve branch target & check +/- 1 MiB range
-    stp x4, x5, [sp, -16]!
-    add x2, x25, a64_enc.AI_OPS
-    mov x0, x24
-    ldr x1, [x2, a64_enc.AO_E]
-    bl advise.resolve_expr_to_label_sym
-    ldp x4, x5, [sp], 16
-    cmp x0, 0
-    b.lt .czb_nx
-    ldr x6, [x22, x0, lsl 3]
-    cmp x6, 0
-    b.lt .czb_nx
-    stp x4, x5, [sp, -16]!
-    mov x0, x6
-    bl core.stmt_ptr
-    ldp x4, x5, [sp], 16
-    ldr x7, [x0, kyogre.SN_OFFSET]
-    ldr x8, [x27, kyogre.SN_OFFSET]
-    sub x7, x7, x8
-    // Check [-1048576, 1048572]
-    mov x9, 1 << 20
-    cmp x7, x9
-    b.ge .czb_nx
-    neg x9, x9
-    cmp x7, x9
-    b.lt .czb_nx
-    // Check suppression
-    stp x4, x5, [sp, -16]!
-    ldr x0, [x27, kyogre.SN_FILE]
-    ldr x1, [x27, kyogre.SN_LINE]
-    adr x2, d_r_zbr
-    bl advise.is_suppressed_at
-    ldp x4, x5, [sp], 16
-    cbnz x0, .czb_nx
-
-    // Build message: `cbz/cbnz r, tgt` replaces `cmp r, #0` + `b.eq/b.ne tgt`...
-    stp x4, x5, [sp, -16]!
-    bl advise.sb_begin
-    str x0, [sp, -16]!
-    mov w0, '`'
-    bl advise.sb_ch
-    adr x0, advise.m_cbz
-    adr x1, advise.m_cbnz
-    cbnz x26, .czb_m1
-    mov x0, x1
-.czb_m1:
-    bl advise.sb_cstr
-    mov w0, ' '
-    bl advise.sb_ch
-    ldp x0, x1, [sp, 16]
-    bl advise.sb_a64_reg
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    add x2, x25, a64_enc.AI_OPS
-    ldr x0, [x2, a64_enc.AO_E]
-    bl advise.sb_target_expr
-    adr x0, d_s_zb_m2
-    bl advise.sb_cstr
-    ldp x0, x1, [sp, 16]
-    bl advise.sb_a64_reg
-    adr x0, d_s_zb_m3
-    bl advise.sb_cstr
-    ldr x0, [x25, a64_enc.AI_MNEM]
-    bl advise.sb_cstr
-    mov w0, ' '
-    bl advise.sb_ch
-    add x2, x25, a64_enc.AI_OPS
-    ldr x0, [x2, a64_enc.AO_E]
-    bl advise.sb_target_expr
-    adr x0, d_s_zb_m4
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_end
-    mov x4, x0
-    add sp, sp, 16
-
-    adr x0, s_zb_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_zbr
-    ldr x2, [x27, kyogre.SN_FILE]
-    ldr x3, [x27, kyogre.SN_LINE]
-    adr x5, d_s_zb_act
-    adr x6, d_s_zb_can
-    adr x7, d_s_zb_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.czb_nx:
-    add x23, x23, 1
-    b .czb_lp
-
-.czb_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, bs @ abi.s3, bins @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, s2s: u64, is_eq: u64, cs_st: u64, cins: u64, rcls: u64, rnum: u64, sbp: u64, fd: u8[64]), align 16
+            ctx = a0
+            t0 = mem64[state + kyogre.ST_ARCH]
+            if t0 == kyogre.ARCH_AARCH64 then
+                t0 = mem64[ctx + advise.AC_CFG_CONV]
+                if t0 ~= 0 then
+                    addr.near @a0, d_r_zbr
+                    invoke advise.is_rule_hidden
+                    if r0 == 0 then
+                        stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                        t0 = mem64[ctx + advise.AC_CFG]
+                        mem64[stack + frame.cfg] = t0
+                        t0 = mem64[ctx + advise.AC_SYM2STMT]
+                        mem64[stack + frame.s2s] = t0
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            bs = r0
+                            t0 = mem64[bs + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[bs + kyogre.SN_SUGAR]
+                                if t0 == 0 then
+                                    bins = mem64[bs + kyogre.SN_ARG1]
+                                    if bins ~= 0 then
+                                        a0 = mem64[bins + a64_enc.AI_MNEM]
+                                        if a0 ~= 0 then
+                                            t0 = 0
+                                            addr.near @a1, d_m_beq
+                                            invoke sys.streq
+                                            if r0 ~= 0 then
+                                                t0 = 1
+                                                t1 = 1
+                                                mem64[stack + frame.is_eq] = t1
+                                            else
+                                                a0 = mem64[bins + a64_enc.AI_MNEM]
+                                                addr.near @a1, d_m_bne
+                                                invoke sys.streq
+                                                if r0 ~= 0 then
+                                                    t0 = 1
+                                                    t1 = 0
+                                                    mem64[stack + frame.is_eq] = t1
+                                                end
+                                            end
+                                            if t0 ~= 0 then
+                                                t0 = mem64[bins + a64_enc.AI_NOPS]
+                                                if t0 == 1 then
+                                                    t0 = bins
+                                                    t0 += a64_enc.AI_OPS
+                                                    t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                    if t1 == a64_enc.AOP_IMM then
+                                                        a0 = ctx
+                                                        a1 = idx
+                                                        invoke advise.find_single_entry_prev_insn
+                                                        if r0 >=s 0 then
+                                                            a0 := r0
+                                                            invoke core.stmt_ptr
+                                                            mem64[stack + frame.cs_st] = r0
+                                                            t0 = mem64[r0 + kyogre.SN_SUGAR]
+                                                            if t0 == 0 then
+                                                                t1 = mem64[r0 + kyogre.SN_ARG1]
+                                                                if t1 ~= 0 then
+                                                                    mem64[stack + frame.cins] = t1
+                                                                    a0 = mem64[t1 + a64_enc.AI_MNEM]
+                                                                    addr.near @a1, advise.m_cmp
+                                                                    invoke sys.streq
+                                                                    if r0 ~= 0 then
+                                                                        t1 = mem64[stack + frame.cins]
+                                                                        t0 = mem64[t1 + a64_enc.AI_NOPS]
+                                                                        if t0 == 2 then
+                                                                            t1 += a64_enc.AI_OPS
+                                                                            t0 = mem64[t1 + a64_enc.AO_KIND]
+                                                                            if t0 == a64_enc.AOP_REG then
+                                                                                t0 = mem64[t1 + a64_enc.AO_A]
+                                                                                u0 = mem64[t1 + a64_enc.AO_B]
+                                                                                mem64[stack + frame.rcls] = t0
+                                                                                mem64[stack + frame.rnum] = u0
+                                                                                if t0 == a64_enc.RCLS_X then
+                                                                                    t0 = 1
+                                                                                else
+                                                                                    if t0 == a64_enc.RCLS_W then
+                                                                                        t0 = 1
+                                                                                    else
+                                                                                        t0 = 0
+                                                                                    end
+                                                                                end
+                                                                                if t0 ~= 0 then
+                                                                                    if u0 <=u 30 then
+                                                                                        t1 += a64_enc.AO_SIZE
+                                                                                        t0 = mem64[t1 + a64_enc.AO_KIND]
+                                                                                        if t0 == a64_enc.AOP_IMM then
+                                                                                            a0 = mem64[stack + frame.cs_st]
+                                                                                            a1 = mem64[t1 + a64_enc.AO_E]
+                                                                                            invoke advise.eval_pure_i64
+                                                                                            if r1 ~= 0 then
+                                                                                                if r0 == 0 then
+                                                                                                    // Require ALL NZCV dead on exit of b.eq/b.ne
+                                                                                                    t0 = idx
+                                                                                                    t1 = advise.CF_SIZE
+                                                                                                    t0 *= t1
+                                                                                                    t1 = mem64[stack + frame.cfg]
+                                                                                                    t0 += t1
+                                                                                                    t0 = mem64[t0 + advise.CF_LIVE_F]
+                                                                                                    t0 >>= 32
+                                                                                                    t0 &= advise.AF_ALL
+                                                                                                    if t0 == 0 then
+                                                                                                        t0 = bins
+                                                                                                        t0 += a64_enc.AI_OPS
+                                                                                                        a0 = bs
+                                                                                                        a1 = mem64[t0 + a64_enc.AO_E]
+                                                                                                        invoke advise.resolve_expr_to_label_sym
+                                                                                                        if r0 >=s 0 then
+                                                                                                            t0 = mem64[stack + frame.s2s]
+                                                                                                            a0 = mem64[t0 + r0 * 8]
+                                                                                                            if a0 >=s 0 then
+                                                                                                                invoke core.stmt_ptr
+                                                                                                                t0 = mem64[r0 + kyogre.SN_OFFSET]
+                                                                                                                t1 = mem64[stack + frame.cs_st]
+                                                                                                                t1 = mem64[t1 + kyogre.SN_OFFSET]
+                                                                                                                t0 -= t1
+                                                                                                                movi @t1, 1 << 20
+                                                                                                                if t0 <s t1 then
+                                                                                                                    t1 = -t1
+                                                                                                                    if t0 >=s t1 then
+                                                                                                                        t1 = mem64[stack + frame.cs_st]
+                                                                                                                        a0 = mem64[t1 + kyogre.SN_FILE]
+                                                                                                                        a1 = mem64[t1 + kyogre.SN_LINE]
+                                                                                                                        addr.near @a2, d_r_zbr
+                                                                                                                        invoke advise.is_suppressed_at
+                                                                                                                        if r0 == 0 then
+                                                                                                                            invoke advise.sb_begin
+                                                                                                                            mem64[stack + frame.sbp] = r0
+                                                                                                                            a0 = '`'
+                                                                                                                            invoke advise.sb_ch
+                                                                                                                            t0 = mem64[stack + frame.is_eq]
+                                                                                                                            if t0 ~= 0 then
+                                                                                                                                addr.near @a0, advise.m_cbz
+                                                                                                                            else
+                                                                                                                                addr.near @a0, advise.m_cbnz
+                                                                                                                            end
+                                                                                                                            invoke advise.sb_cstr
+                                                                                                                            a0 = ' '
+                                                                                                                            invoke advise.sb_ch
+                                                                                                                            a0 = mem64[stack + frame.rcls]
+                                                                                                                            a1 = mem64[stack + frame.rnum]
+                                                                                                                            invoke advise.sb_a64_reg
+                                                                                                                            addr.near @a0, advise.s_cma
+                                                                                                                            invoke advise.sb_cstr
+                                                                                                                            t0 = bins
+                                                                                                                            t0 += a64_enc.AI_OPS
+                                                                                                                            a0 = mem64[t0 + a64_enc.AO_E]
+                                                                                                                            invoke advise.sb_target_expr
+                                                                                                                            addr.near @a0, d_s_zb_m2
+                                                                                                                            invoke advise.sb_cstr
+                                                                                                                            a0 = mem64[stack + frame.rcls]
+                                                                                                                            a1 = mem64[stack + frame.rnum]
+                                                                                                                            invoke advise.sb_a64_reg
+                                                                                                                            addr.near @a0, d_s_zb_m3
+                                                                                                                            invoke advise.sb_cstr
+                                                                                                                            a0 = mem64[bins + a64_enc.AI_MNEM]
+                                                                                                                            invoke advise.sb_cstr
+                                                                                                                            a0 = ' '
+                                                                                                                            invoke advise.sb_ch
+                                                                                                                            t0 = bins
+                                                                                                                            t0 += a64_enc.AI_OPS
+                                                                                                                            a0 = mem64[t0 + a64_enc.AO_E]
+                                                                                                                            invoke advise.sb_target_expr
+                                                                                                                            addr.near @a0, d_s_zb_m4
+                                                                                                                            invoke advise.sb_cstr
+                                                                                                                            a0 = mem64[stack + frame.sbp]
+                                                                                                                            invoke advise.sb_end
+                                                                                                                            addr_stack @a1, frame.fd
+                                                                                                                            addr.near @t0, d_r_zbr
+                                                                                                                            mem64[a1 + advise.FD_RULE] = t0
+                                                                                                                            t1 = mem64[stack + frame.cs_st]
+                                                                                                                            t0 = mem64[t1 + kyogre.SN_FILE]
+                                                                                                                            mem64[a1 + advise.FD_FILE] = t0
+                                                                                                                            t0 = mem64[t1 + kyogre.SN_LINE]
+                                                                                                                            mem64[a1 + advise.FD_LINE] = t0
+                                                                                                                            mem64[a1 + advise.FD_MSG] = r0
+                                                                                                                            addr.near @t0, d_s_zb_act
+                                                                                                                            mem64[a1 + advise.FD_ACT] = t0
+                                                                                                                            addr.near @t0, d_s_zb_can
+                                                                                                                            mem64[a1 + advise.FD_CAN] = t0
+                                                                                                                            addr.near @t0, d_s_zb_evs
+                                                                                                                            mem64[a1 + advise.FD_EVS] = t0
+                                                                                                                            addr.near @t0, s_zb_cs
+                                                                                                                            mem64[a1 + advise.FD_CS] = t0
+                                                                                                                            a0 = ctx
+                                                                                                                            invoke advise.push_finding_rec
+                                                                                                                        end
+                                                                                                                    end
+                                                                                                                end
+                                                                                                            end
+                                                                                                        end
+                                                                                                    end
+                                                                                                end
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_r_zbr:    byte "zero-branch", 0
 d_m_beq:    byte "b.eq", 0
 d_m_bne:    byte "b.ne", 0
@@ -224,137 +318,158 @@ d_s_zb_evs: byte "single entry through cmp; NZCV is proven dead on both taken an
 s_zb_cs:  byte "local: -1 instruction, -4 bytes (8 -> 4)", 0
 
 align 4
-// check_branch_to_next(x0=AdviseCtx*) — Both architectures
+// check_branch_to_next(arg0=AdviseCtx*) — Both architectures
 check_branch_to_next:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0
-    adr x0, d_r_b2n
-    bl advise.is_rule_hidden
-    cbnz x0, .cbn_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    ldr x22, [x19, advise.AC_SYM2STMT]
-    ldr x26, [x28, kyogre.ST_ARCH]
-    mov x23, 0
-.cbn_lp:
-    cmp x23, x20
-    b.ge .cbn_ret
-    mov x0, x23
-    bl core.stmt_ptr
-    mov x24, x0
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .cbn_nx
-    ldr x1, [x24, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .cbn_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
-    cbnz x1, .cbn_nx
-    ldr x1, [x24, kyogre.SN_SIZE_B]
-    cbz x1, .cbn_nx
-    mov x2, advise.CF_SIZE
-    madd x3, x23, x2, x21
-    ldr x4, [x3, advise.CF_META]
-    tst x4, advise.CFM_UNCOND | advise.CFM_COND
-    b.eq .cbn_nx
-    ldr x25, [x3, advise.CF_BRTGT]
-    cbz x25, .cbn_nx
-    cmp x26, kyogre.ARCH_X86
-    b.ne .cbn_res
-    ldr x5, [x24, kyogre.SN_ARG1]
-    ldr x6, [x5, x86_enc.XI_LOCK]
-    ldr x7, [x5, x86_enc.XI_REP]
-    orr x6, x6, x7
-    ldr x7, [x5, x86_enc.XI_OSZ]
-    orr x6, x6, x7
-    ldr x7, [x5, x86_enc.XI_ASZ]
-    orr x6, x6, x7
-    cbnz x6, .cbn_nx
-    add x8, x5, x86_enc.XI_OPS
-    ldr x6, [x8, x86_enc.XO_BRHINT]
-    cbnz x6, .cbn_nx
-.cbn_res:
-    mov x0, x24
-    mov x1, x25
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .cbn_nx
-    ldr x27, [x22, x0, lsl 3]
-    cmp x27, x23
-    b.le .cbn_nx
-    // Only STMT_LABEL / STMT_ANCHOR between x23+1 and x27-1
-    add x9, x23, 1
-.cbn_gap:
-    cmp x9, x27
-    b.ge .cbn_match
-    mov x0, x9
-    str x9, [sp, -16]!
-    bl core.stmt_ptr
-    ldr x9, [sp], 16
-    ldr x1, [x0, kyogre.SN_KIND]
-    cbz x1, .cbn_gnx            // STMT_LABEL
-    cmp x1, kyogre.STMT_ANCHOR
-    b.ne .cbn_nx
-.cbn_gnx:
-    add x9, x9, 1
-    b .cbn_gap
-.cbn_match:
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
-    adr x2, d_r_b2n
-    bl advise.is_suppressed_at
-    cbnz x0, .cbn_nx
-
-    bl advise.sb_begin
-    str x0, [sp, -16]!
-    mov w0, '`'
-    bl advise.sb_ch
-    ldr x5, [x24, kyogre.SN_ARG1]
-    ldr x0, [x5]                // AI_MNEM == XI_MNEM == 0!
-    bl advise.sb_cstr
-    mov w0, ' '
-    bl advise.sb_ch
-    mov x0, x25
-    bl advise.sb_target_expr
-    adr x0, d_s_b2n_m2
-    bl advise.sb_cstr
-    ldr x0, [x24, kyogre.SN_SIZE_B]
-    bl advise.sb_u64
-    adr x0, s_b2n_m3
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_end
-    mov x4, x0
-
-    adr x0, s_b2n_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_b2n
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
-    adr x5, d_s_b2n_act
-    adr x6, d_s_b2n_can
-    adr x7, d_s_b2n_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.cbn_nx:
-    add x23, x23, 1
-    b .cbn_lp
-.cbn_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, st @ abi.s3, tgt @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, s2s: u64, arch: u64, t_idx: u64, gap_i: u64, sbp: u64, fd: u8[64]), align 16
+            ctx = a0
+            addr.near @a0, d_r_b2n
+            invoke advise.is_rule_hidden
+            if r0 == 0 then
+                stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                t0 = mem64[ctx + advise.AC_CFG]
+                mem64[stack + frame.cfg] = t0
+                t0 = mem64[ctx + advise.AC_SYM2STMT]
+                mem64[stack + frame.s2s] = t0
+                t0 = mem64[state + kyogre.ST_ARCH]
+                mem64[stack + frame.arch] = t0
+                idx = 0
+                while idx <s stmt_len do
+                    a0 = idx
+                    invoke core.stmt_ptr
+                    st = r0
+                    t0 = mem64[st + kyogre.SN_KIND]
+                    if t0 == kyogre.STMT_INSN then
+                        t0 = mem64[st + kyogre.SN_BITS]
+                        if t0 == 64 then
+                            t0 = mem64[st + kyogre.SN_SUGAR]
+                            if t0 == 0 then
+                                t0 = mem64[st + kyogre.SN_SIZE_B]
+                                if t0 ~= 0 then
+                                    t0 = idx
+                                    t1 = advise.CF_SIZE
+                                    t0 *= t1
+                                    t1 = mem64[stack + frame.cfg]
+                                    t0 += t1
+                                    t1 = mem64[t0 + advise.CF_META]
+                                    t1 &= advise.CFM_UNCOND | advise.CFM_COND
+                                    if t1 ~= 0 then
+                                        tgt = mem64[t0 + advise.CF_BRTGT]
+                                        if tgt ~= 0 then
+                                            u0 = 1
+                                            t0 = mem64[stack + frame.arch]
+                                            if t0 == kyogre.ARCH_X86 then
+                                                t0 = mem64[st + kyogre.SN_ARG1]
+                                                t1 = mem64[t0 + x86_enc.XI_LOCK]
+                                                u0 = mem64[t0 + x86_enc.XI_REP]
+                                                t1 |= u0
+                                                u0 = mem64[t0 + x86_enc.XI_OSZ]
+                                                t1 |= u0
+                                                u0 = mem64[t0 + x86_enc.XI_ASZ]
+                                                t1 |= u0
+                                                if t1 ~= 0 then
+                                                    u0 = 0
+                                                else
+                                                    t0 += x86_enc.XI_OPS
+                                                    t1 = mem64[t0 + x86_enc.XO_BRHINT]
+                                                    if t1 ~= 0 then
+                                                        u0 = 0
+                                                    else
+                                                        u0 = 1
+                                                    end
+                                                end
+                                            end
+                                            if u0 ~= 0 then
+                                                a0 = st
+                                                a1 = tgt
+                                                invoke advise.resolve_expr_to_label_sym
+                                                if r0 >=s 0 then
+                                                    t0 = mem64[stack + frame.s2s]
+                                                    t0 = mem64[t0 + r0 * 8]
+                                                    if t0 >s idx then
+                                                        mem64[stack + frame.t_idx] = t0
+                                                        t1 = idx
+                                                        t1 += 1
+                                                        mem64[stack + frame.gap_i] = t1
+                                                        u0 = 1
+                                                        while t1 <s t0 do
+                                                            a0 = t1
+                                                            invoke core.stmt_ptr
+                                                            t0 = mem64[r0 + kyogre.SN_KIND]
+                                                            if t0 ~= 0 then
+                                                                if t0 ~= kyogre.STMT_ANCHOR then
+                                                                    u0 = 0
+                                                                    break
+                                                                end
+                                                            end
+                                                            t1 = mem64[stack + frame.gap_i]
+                                                            t1 += 1
+                                                            mem64[stack + frame.gap_i] = t1
+                                                            t0 = mem64[stack + frame.t_idx]
+                                                        end
+                                                        if u0 ~= 0 then
+                                                            a0 = mem64[st + kyogre.SN_FILE]
+                                                            a1 = mem64[st + kyogre.SN_LINE]
+                                                            addr.near @a2, d_r_b2n
+                                                            invoke advise.is_suppressed_at
+                                                            if r0 == 0 then
+                                                                invoke advise.sb_begin
+                                                                mem64[stack + frame.sbp] = r0
+                                                                a0 = '`'
+                                                                invoke advise.sb_ch
+                                                                t0 = mem64[st + kyogre.SN_ARG1]
+                                                                a0 = mem64[t0]
+                                                                invoke advise.sb_cstr
+                                                                a0 = ' '
+                                                                invoke advise.sb_ch
+                                                                a0 = tgt
+                                                                invoke advise.sb_target_expr
+                                                                addr.near @a0, d_s_b2n_m2
+                                                                invoke advise.sb_cstr
+                                                                a0 = mem64[st + kyogre.SN_SIZE_B]
+                                                                invoke advise.sb_u64
+                                                                addr.near @a0, s_b2n_m3
+                                                                invoke advise.sb_cstr
+                                                                a0 = mem64[stack + frame.sbp]
+                                                                invoke advise.sb_end
+                                                                addr_stack @a1, frame.fd
+                                                                addr.near @t0, d_r_b2n
+                                                                mem64[a1 + advise.FD_RULE] = t0
+                                                                t0 = mem64[st + kyogre.SN_FILE]
+                                                                mem64[a1 + advise.FD_FILE] = t0
+                                                                t0 = mem64[st + kyogre.SN_LINE]
+                                                                mem64[a1 + advise.FD_LINE] = t0
+                                                                mem64[a1 + advise.FD_MSG] = r0
+                                                                addr.near @t0, d_s_b2n_act
+                                                                mem64[a1 + advise.FD_ACT] = t0
+                                                                addr.near @t0, d_s_b2n_can
+                                                                mem64[a1 + advise.FD_CAN] = t0
+                                                                addr.near @t0, d_s_b2n_evs
+                                                                mem64[a1 + advise.FD_EVS] = t0
+                                                                addr.near @t0, s_b2n_cs
+                                                                mem64[a1 + advise.FD_CS] = t0
+                                                                a0 = ctx
+                                                                invoke advise.push_finding_rec
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    idx += 1
+                end
+            end
+        end
+        ret
+    end
 d_r_b2n:     byte "branch-to-next", 0
 d_s_b2n_m2:  byte "` targets the immediately following instruction. Removing it saves 1 instruction (", 0
 s_b2n_m3:  byte " bytes here).", 0
@@ -364,171 +479,188 @@ d_s_b2n_evs: byte "resolved target lies at the exact fallthrough address with no
 s_b2n_cs:  byte "local: -1 instruction", 0
 
 align 4
-// check_redundant_move(x0=AdviseCtx*) — Both architectures (excludes 32-bit zero-extending mov!)
+// check_redundant_move(arg0=AdviseCtx*) — Both architectures (excludes 32-bit zero-extending mov!)
 check_redundant_move:
-    stp x29, x30, [sp, -80]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-
-    mov x19, x0
-    adr x0, d_r_rmov
-    bl advise.is_rule_hidden
-    cbnz x0, .crm_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x28, kyogre.ST_ARCH]
-    mov x22, 0
-.crm_lp:
-    cmp x22, x20
-    b.ge .crm_ret
-    mov x0, x22
-    bl core.stmt_ptr
-    mov x23, x0
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .crm_nx
-    ldr x1, [x23, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .crm_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
-    cbz x24, .crm_nx
-    ldr x0, [x24]               // AI_MNEM == XI_MNEM == 0
-    adr x1, advise.m_mov
-    bl sys.streq
-    cbz x0, .crm_nx
-    cmp x21, kyogre.ARCH_AARCH64
-    b.eq .crm_a64
-    // x86-64
-    ldr x1, [x24, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .crm_nx
-    ldr x2, [x24, x86_enc.XI_LOCK]
-    ldr x3, [x24, x86_enc.XI_REP]
-    orr x2, x2, x3
-    ldr x3, [x24, x86_enc.XI_OSZ]
-    orr x2, x2, x3
-    ldr x3, [x24, x86_enc.XI_ASZ]
-    orr x2, x2, x3
-    cbnz x2, .crm_nx
-    add x4, x24, x86_enc.XI_OPS
-    add x5, x4, x86_enc.XO_SIZE
-    ldr x2, [x4, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .crm_nx
-    ldr x2, [x5, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .crm_nx
-    ldr x25, [x4, x86_enc.XO_RCLS]
-    ldr x26, [x4, x86_enc.XO_RNUM]
-    ldr x2, [x5, x86_enc.XO_RCLS]
-    cmp x25, x2
-    b.ne .crm_nx
-    ldr x2, [x5, x86_enc.XO_RNUM]
-    cmp x26, x2
-    b.ne .crm_nx
-    // Exclude XR_GP32!
-    cmp x25, x86_enc.XR_GP64
-    b.eq .crm_emit
-    cmp x25, x86_enc.XR_GP16
-    b.eq .crm_emit
-    cmp x25, x86_enc.XR_GP8
-    b.eq .crm_emit
-    cmp x25, x86_enc.XR_GP8H
-    b.ne .crm_nx
-    b .crm_emit
-.crm_a64:
-    ldr x1, [x24, a64_enc.AI_NOPS]
-    cmp x1, 2
-    b.ne .crm_nx
-    add x4, x24, a64_enc.AI_OPS
-    add x5, x4, a64_enc.AO_SIZE
-    ldr x2, [x4, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .crm_nx
-    ldr x2, [x5, a64_enc.AO_KIND]
-    cmp x2, a64_enc.AOP_REG
-    b.ne .crm_nx
-    ldr x25, [x4, a64_enc.AO_A]
-    ldr x26, [x4, a64_enc.AO_B]
-    ldr x2, [x5, a64_enc.AO_A]
-    cmp x25, x2
-    b.ne .crm_nx
-    ldr x2, [x5, a64_enc.AO_B]
-    cmp x26, x2
-    b.ne .crm_nx
-    // Exclude RCLS_W! Allow RCLS_X (<=30) and RCLS_SP
-    cmp x25, a64_enc.RCLS_SP
-    b.eq .crm_emit
-    cmp x25, a64_enc.RCLS_X
-    b.ne .crm_nx
-    cmp x26, 30
-    b.hi .crm_nx
-.crm_emit:
-    ldr x0, [x23, kyogre.SN_FILE]
-    ldr x1, [x23, kyogre.SN_LINE]
-    adr x2, d_r_rmov
-    bl advise.is_suppressed_at
-    cbnz x0, .crm_nx
-
-    bl advise.sb_begin
-    str x0, [sp, -16]!
-    adr x0, s_rm_m1
-    bl advise.sb_cstr
-    cmp x21, kyogre.ARCH_AARCH64
-    b.ne .crm_xnm
-    mov x0, x25
-    mov x1, x26
-    bl advise.sb_a64_reg
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    mov x0, x25
-    mov x1, x26
-    bl advise.sb_a64_reg
-    b .crm_m_tail
-.crm_xnm:
-    mov x0, x25
-    mov x1, x26
-    bl advise.x64_reg_name
-    str x0, [sp, -16]!
-    bl advise.sb_cstr
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_cstr
-.crm_m_tail:
-    adr x0, d_s_rm_m2
-    bl advise.sb_cstr
-    ldr x0, [x23, kyogre.SN_SIZE_B]
-    bl advise.sb_u64
-    adr x0, s_b2n_m3
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_end
-    mov x4, x0
-
-    adr x0, s_b2n_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_rmov
-    ldr x2, [x23, kyogre.SN_FILE]
-    ldr x3, [x23, kyogre.SN_LINE]
-    adr x5, d_s_rm_act
-    adr x6, d_s_rm_can
-    adr x7, d_s_rm_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.crm_nx:
-    add x22, x22, 1
-    b .crm_lp
-.crm_ret:
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 80
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3, u1 @ abi.arg4
+        let ctx @ abi.s0, stmt_len @ abi.s1, arch @ abi.s2, idx @ abi.s3, st @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ins: u64, rcls: u64, rnum: u64, rnm: u64, sbp: u64, fd: u8[64]), align 16
+            ctx = a0
+            addr.near @a0, d_r_rmov
+            invoke advise.is_rule_hidden
+            if r0 == 0 then
+                stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                arch = mem64[state + kyogre.ST_ARCH]
+                idx = 0
+                while idx <s stmt_len do
+                    a0 = idx
+                    invoke core.stmt_ptr
+                    st = r0
+                    t0 = mem64[st + kyogre.SN_KIND]
+                    if t0 == kyogre.STMT_INSN then
+                        t0 = mem64[st + kyogre.SN_BITS]
+                        if t0 == 64 then
+                            t0 = mem64[st + kyogre.SN_ARG1]
+                            if t0 ~= 0 then
+                                mem64[stack + frame.ins] = t0
+                                a0 = mem64[t0]
+                                addr.near @a1, advise.m_mov
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    u1 = 0
+                                    t0 = mem64[stack + frame.ins]
+                                    if arch == kyogre.ARCH_AARCH64 then
+                                        t1 = mem64[t0 + a64_enc.AI_NOPS]
+                                        if t1 == 2 then
+                                            t0 += a64_enc.AI_OPS
+                                            t1 = t0
+                                            t1 += a64_enc.AO_SIZE
+                                            u0 = mem64[t0 + a64_enc.AO_KIND]
+                                            if u0 == a64_enc.AOP_REG then
+                                                u0 = mem64[t1 + a64_enc.AO_KIND]
+                                                if u0 == a64_enc.AOP_REG then
+                                                    a0 = mem64[t0 + a64_enc.AO_A]
+                                                    a1 = mem64[t0 + a64_enc.AO_B]
+                                                    u0 = mem64[t1 + a64_enc.AO_A]
+                                                    if a0 == u0 then
+                                                        u0 = mem64[t1 + a64_enc.AO_B]
+                                                        if a1 == u0 then
+                                                            mem64[stack + frame.rcls] = a0
+                                                            mem64[stack + frame.rnum] = a1
+                                                            if a0 == a64_enc.RCLS_SP then
+                                                                u1 = 1
+                                                            else
+                                                                if a0 == a64_enc.RCLS_X then
+                                                                    if a1 <=u 30 then
+                                                                        u1 = 1
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    else
+                                        // x86-64
+                                        t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                        if t1 == 2 then
+                                            t1 = mem64[t0 + x86_enc.XI_LOCK]
+                                            u0 = mem64[t0 + x86_enc.XI_REP]
+                                            t1 |= u0
+                                            u0 = mem64[t0 + x86_enc.XI_OSZ]
+                                            t1 |= u0
+                                            u0 = mem64[t0 + x86_enc.XI_ASZ]
+                                            t1 |= u0
+                                            if t1 == 0 then
+                                                t0 += x86_enc.XI_OPS
+                                                t1 = t0
+                                                t1 += x86_enc.XO_SIZE
+                                                u0 = mem64[t0 + x86_enc.XO_KIND]
+                                                if u0 == x86_enc.XOP_REG then
+                                                    u0 = mem64[t1 + x86_enc.XO_KIND]
+                                                    if u0 == x86_enc.XOP_REG then
+                                                        a0 = mem64[t0 + x86_enc.XO_RCLS]
+                                                        a1 = mem64[t0 + x86_enc.XO_RNUM]
+                                                        u0 = mem64[t1 + x86_enc.XO_RCLS]
+                                                        if a0 == u0 then
+                                                            u0 = mem64[t1 + x86_enc.XO_RNUM]
+                                                            if a1 == u0 then
+                                                                mem64[stack + frame.rcls] = a0
+                                                                mem64[stack + frame.rnum] = a1
+                                                                // Exclude XR_GP32!
+                                                                if a0 == x86_enc.XR_GP64 then
+                                                                    u1 = 1
+                                                                else
+                                                                    if a0 == x86_enc.XR_GP16 then
+                                                                        u1 = 1
+                                                                    else
+                                                                        if a0 == x86_enc.XR_GP8 then
+                                                                            u1 = 1
+                                                                        else
+                                                                            if a0 == x86_enc.XR_GP8H then
+                                                                                u1 = 1
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                    if u1 ~= 0 then
+                                        a0 = mem64[st + kyogre.SN_FILE]
+                                        a1 = mem64[st + kyogre.SN_LINE]
+                                        addr.near @a2, d_r_rmov
+                                        invoke advise.is_suppressed_at
+                                        if r0 == 0 then
+                                            invoke advise.sb_begin
+                                            mem64[stack + frame.sbp] = r0
+                                            addr.near @a0, s_rm_m1
+                                            invoke advise.sb_cstr
+                                            if arch == kyogre.ARCH_AARCH64 then
+                                                a0 = mem64[stack + frame.rcls]
+                                                a1 = mem64[stack + frame.rnum]
+                                                invoke advise.sb_a64_reg
+                                                addr.near @a0, advise.s_cma
+                                                invoke advise.sb_cstr
+                                                a0 = mem64[stack + frame.rcls]
+                                                a1 = mem64[stack + frame.rnum]
+                                                invoke advise.sb_a64_reg
+                                            else
+                                                a0 = mem64[stack + frame.rcls]
+                                                a1 = mem64[stack + frame.rnum]
+                                                invoke advise.x64_reg_name
+                                                mem64[stack + frame.rnm] = r0
+                                                a0 := r0
+                                                invoke advise.sb_cstr
+                                                addr.near @a0, advise.s_cma
+                                                invoke advise.sb_cstr
+                                                a0 = mem64[stack + frame.rnm]
+                                                invoke advise.sb_cstr
+                                            end
+                                            addr.near @a0, d_s_rm_m2
+                                            invoke advise.sb_cstr
+                                            a0 = mem64[st + kyogre.SN_SIZE_B]
+                                            invoke advise.sb_u64
+                                            addr.near @a0, s_b2n_m3
+                                            invoke advise.sb_cstr
+                                            a0 = mem64[stack + frame.sbp]
+                                            invoke advise.sb_end
+                                            addr_stack @a1, frame.fd
+                                            addr.near @t0, d_r_rmov
+                                            mem64[a1 + advise.FD_RULE] = t0
+                                            t0 = mem64[st + kyogre.SN_FILE]
+                                            mem64[a1 + advise.FD_FILE] = t0
+                                            t0 = mem64[st + kyogre.SN_LINE]
+                                            mem64[a1 + advise.FD_LINE] = t0
+                                            mem64[a1 + advise.FD_MSG] = r0
+                                            addr.near @t0, d_s_rm_act
+                                            mem64[a1 + advise.FD_ACT] = t0
+                                            addr.near @t0, d_s_rm_can
+                                            mem64[a1 + advise.FD_CAN] = t0
+                                            addr.near @t0, d_s_rm_evs
+                                            mem64[a1 + advise.FD_EVS] = t0
+                                            addr.near @t0, s_b2n_cs
+                                            mem64[a1 + advise.FD_CS] = t0
+                                            a0 = ctx
+                                            invoke advise.push_finding_rec
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    idx += 1
+                end
+            end
+        end
+        ret
+    end
 d_r_rmov:   byte "redundant-move", 0
 s_rm_m1:  byte "`mov ", 0
 d_s_rm_m2:  byte "` copies a register to itself. Removing it saves 1 instruction (", 0
@@ -537,207 +669,235 @@ d_s_rm_can: byte "(remove self-copy, 0 bytes)", 0
 d_s_rm_evs: byte "full-width self-move leaves all architectural registers and flags unchanged", 0
 
 align 4
-// check_multiply_add(x0=AdviseCtx*) — AArch64: mul tmp, a, b + add dst, acc, tmp -> madd
+// check_multiply_add(arg0=AdviseCtx*) — AArch64: mul tmp, a, b + add dst, acc, tmp -> madd
 check_multiply_add:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
-    b.ne .cma_ret
-    ldr x1, [x19, advise.AC_CFG_CONV]
-    cbz x1, .cma_ret
-    adr x0, d_r_madd
-    bl advise.is_rule_hidden
-    cbnz x0, .cma_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    mov x22, 0
-.cma_lp:
-    cmp x22, x20
-    b.ge .cma_ret
-    mov x0, x22
-    bl core.stmt_ptr
-    mov x23, x0                 // as
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .cma_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
-    cbnz x1, .cma_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
-    cbz x24, .cma_nx
-    ldr x0, [x24, a64_enc.AI_MNEM]
-    adr x1, advise.m_add
-    bl sys.streq
-    cbz x0, .cma_nx
-    ldr x1, [x24, a64_enc.AI_NOPS]
-    cmp x1, 3
-    b.ne .cma_nx
-    add x2, x24, a64_enc.AI_OPS
-    ldr x3, [x2, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .cma_nx
-    ldr x3, [x2, a64_enc.AO_SIZE + a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .cma_nx
-    ldr x3, [x2, 2 * a64_enc.AO_SIZE + a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .cma_nx
-    ldr x4, [x2, a64_enc.AO_A]  // dst.cls
-    ldr x5, [x2, a64_enc.AO_B]  // dst.num
-    cmp x4, a64_enc.RCLS_X
-    b.eq .cma_d_ok
-    cmp x4, a64_enc.RCLS_W
-    b.ne .cma_nx
-.cma_d_ok:
-    cmp x5, 30
-    b.hi .cma_nx
-    ldr x6, [x2, a64_enc.AO_SIZE + a64_enc.AO_A]
-    cmp x6, x4
-    b.ne .cma_nx
-    ldr x6, [x2, 2 * a64_enc.AO_SIZE + a64_enc.AO_A]
-    cmp x6, x4
-    b.ne .cma_nx
-    ldr x7, [x2, a64_enc.AO_SIZE + a64_enc.AO_B]      // a1
-    ldr x8, [x2, 2 * a64_enc.AO_SIZE + a64_enc.AO_B]  // a2
-    cmp x7, 30
-    b.hi .cma_nx
-    cmp x8, 30
-    b.hi .cma_nx
-
-    stp x4, x5, [sp, -32]!
-    stp x7, x8, [sp, 16]
-    mov x0, x19
-    mov x1, x22
-    bl advise.find_single_entry_prev_insn
-    cmp x0, 0
-    b.lt .cma_pop_nx
-    bl core.stmt_ptr
-    mov x25, x0                 // ms
-    ldr x1, [x25, kyogre.SN_SUGAR]
-    cbnz x1, .cma_pop_nx
-    ldr x26, [x25, kyogre.SN_ARG1]
-    cbz x26, .cma_pop_nx
-    ldr x0, [x26, a64_enc.AI_MNEM]
-    adr x1, advise.m_mul
-    bl sys.streq
-    cbz x0, .cma_pop_nx
-    ldr x1, [x26, a64_enc.AI_NOPS]
-    cmp x1, 3
-    b.ne .cma_pop_nx
-    add x2, x26, a64_enc.AI_OPS
-    ldp x4, x5, [sp]
-    ldp x7, x8, [sp, 16]
-    ldr x3, [x2, a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .cma_pop_nx
-    ldr x3, [x2, a64_enc.AO_SIZE + a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .cma_pop_nx
-    ldr x3, [x2, 2 * a64_enc.AO_SIZE + a64_enc.AO_KIND]
-    cmp x3, a64_enc.AOP_REG
-    b.ne .cma_pop_nx
-    ldr x6, [x2, a64_enc.AO_A]
-    cmp x6, x4
-    b.ne .cma_pop_nx
-    ldr x6, [x2, a64_enc.AO_SIZE + a64_enc.AO_A]
-    cmp x6, x4
-    b.ne .cma_pop_nx
-    ldr x6, [x2, 2 * a64_enc.AO_SIZE + a64_enc.AO_A]
-    cmp x6, x4
-    b.ne .cma_pop_nx
-    ldr x9, [x2, a64_enc.AO_B]  // tmp
-    cmp x9, 30
-    b.hi .cma_pop_nx
-    // Exactly one of a1(x7), a2(x8) must be tmp(x9)
-    cmp x7, x9
-    b.ne .cma_chk_a2
-    cmp x8, x9
-    b.eq .cma_pop_nx
-    mov x27, x8                 // acc = a2
-    b .cma_chk_live
-.cma_chk_a2:
-    cmp x8, x9
-    b.ne .cma_pop_nx
-    mov x27, x7                 // acc = a1
-.cma_chk_live:
-    cmp x9, x5                  // tmp == dst?
-    b.eq .cma_sup
-    mov x10, advise.CF_SIZE
-    madd x11, x22, x10, x21
-    ldr x12, [x11, advise.CF_LIVE_R]
-    lsr x12, x12, 32            // reg_live_out
-    mov x13, 1
-    lsl x13, x13, x9
-    tst x12, x13
-    b.ne .cma_pop_nx
-.cma_sup:
-    ldr x0, [x25, kyogre.SN_FILE]
-    ldr x1, [x25, kyogre.SN_LINE]
-    adr x2, d_r_madd
-    bl advise.is_suppressed_at
-    cbnz x0, .cma_pop_nx
-
-    bl advise.sb_begin
-    str x0, [sp, -16]!
-    adr x0, d_s_ma_m1
-    bl advise.sb_cstr
-    ldp x0, x1, [sp, 16]        // dst.cls, dst.num
-    bl advise.sb_a64_reg
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    ldr x0, [sp, 16]
-    add x2, x26, a64_enc.AI_OPS
-    ldr x1, [x2, a64_enc.AO_SIZE + a64_enc.AO_B]
-    bl advise.sb_a64_reg
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    ldr x0, [sp, 16]
-    add x2, x26, a64_enc.AI_OPS
-    ldr x1, [x2, 2 * a64_enc.AO_SIZE + a64_enc.AO_B]
-    bl advise.sb_a64_reg
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    ldr x0, [sp, 16]
-    mov x1, x27
-    bl advise.sb_a64_reg
-    adr x0, d_s_ma_m2
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_end
-    mov x4, x0
-    add sp, sp, 32
-
-    adr x0, s_zb_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_madd
-    ldr x2, [x25, kyogre.SN_FILE]
-    ldr x3, [x25, kyogre.SN_LINE]
-    adr x5, d_s_ma_act
-    adr x6, d_s_ma_can
-    adr x7, d_s_ma_evs
-    bl advise.push_finding
-    add sp, sp, 16
-    b .cma_nx
-.cma_pop_nx:
-    add sp, sp, 32
-.cma_nx:
-    add x22, x22, 1
-    b .cma_lp
-.cma_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3, u1 @ abi.arg4
+        let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, ms @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(ains: u64, mins: u64, dcls: u64, dnum: u64, r_a1: u64, r_a2: u64, acc: u64, sbp: u64, fd: u8[64]), align 16
+            ctx = a0
+            t0 = mem64[state + kyogre.ST_ARCH]
+            if t0 == kyogre.ARCH_AARCH64 then
+                t0 = mem64[ctx + advise.AC_CFG_CONV]
+                if t0 ~= 0 then
+                    addr.near @a0, d_r_madd
+                    invoke advise.is_rule_hidden
+                    if r0 == 0 then
+                        stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                        cfg = mem64[ctx + advise.AC_CFG]
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            t0 = mem64[r0 + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[r0 + kyogre.SN_SUGAR]
+                                if t0 == 0 then
+                                    t0 = mem64[r0 + kyogre.SN_ARG1]
+                                    if t0 ~= 0 then
+                                        mem64[stack + frame.ains] = t0
+                                        a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                        addr.near @a1, advise.m_add
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = mem64[stack + frame.ains]
+                                            t1 = mem64[t0 + a64_enc.AI_NOPS]
+                                            if t1 == 3 then
+                                                t0 += a64_enc.AI_OPS
+                                                u0 = 0
+                                                t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                if t1 == a64_enc.AOP_REG then
+                                                    t1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_KIND]
+                                                    if t1 == a64_enc.AOP_REG then
+                                                        t1 = mem64[t0 + AO_SIZE2 + a64_enc.AO_KIND]
+                                                        if t1 == a64_enc.AOP_REG then
+                                                            a0 = mem64[t0 + a64_enc.AO_A]
+                                                            a1 = mem64[t0 + a64_enc.AO_B]
+                                                            if a0 == a64_enc.RCLS_X then
+                                                                u1 = 1
+                                                            else
+                                                                if a0 == a64_enc.RCLS_W then
+                                                                    u1 = 1
+                                                                else
+                                                                    u1 = 0
+                                                                end
+                                                            end
+                                                            if u1 ~= 0 then
+                                                                if a1 <=u 30 then
+                                                                    t1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_A]
+                                                                    if t1 == a0 then
+                                                                        t1 = mem64[t0 + AO_SIZE2 + a64_enc.AO_A]
+                                                                        if t1 == a0 then
+                                                                            mem64[stack + frame.dcls] = a0
+                                                                            mem64[stack + frame.dnum] = a1
+                                                                            t1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_B]
+                                                                            u1 = mem64[t0 + AO_SIZE2 + a64_enc.AO_B]
+                                                                            if t1 <=u 30 then
+                                                                                if u1 <=u 30 then
+                                                                                    mem64[stack + frame.r_a1] = t1
+                                                                                    mem64[stack + frame.r_a2] = u1
+                                                                                    u0 = 1
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                                if u0 ~= 0 then
+                                                    a0 = ctx
+                                                    a1 = idx
+                                                    invoke advise.find_single_entry_prev_insn
+                                                    if r0 >=s 0 then
+                                                        a0 := r0
+                                                        invoke core.stmt_ptr
+                                                        ms = r0
+                                                        t0 = mem64[ms + kyogre.SN_SUGAR]
+                                                        if t0 == 0 then
+                                                            t0 = mem64[ms + kyogre.SN_ARG1]
+                                                            if t0 ~= 0 then
+                                                                mem64[stack + frame.mins] = t0
+                                                                a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                                                addr.near @a1, advise.m_mul
+                                                                invoke sys.streq
+                                                                if r0 ~= 0 then
+                                                                    t0 = mem64[stack + frame.mins]
+                                                                    t1 = mem64[t0 + a64_enc.AI_NOPS]
+                                                                    if t1 == 3 then
+                                                                        t0 += a64_enc.AI_OPS
+                                                                        u0 = 0
+                                                                        t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                                        if t1 == a64_enc.AOP_REG then
+                                                                            t1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_KIND]
+                                                                            if t1 == a64_enc.AOP_REG then
+                                                                                t1 = mem64[t0 + AO_SIZE2 + a64_enc.AO_KIND]
+                                                                                if t1 == a64_enc.AOP_REG then
+                                                                                    a0 = mem64[stack + frame.dcls]
+                                                                                    t1 = mem64[t0 + a64_enc.AO_A]
+                                                                                    if t1 == a0 then
+                                                                                        t1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_A]
+                                                                                        if t1 == a0 then
+                                                                                            t1 = mem64[t0 + AO_SIZE2 + a64_enc.AO_A]
+                                                                                            if t1 == a0 then
+                                                                                                t1 = mem64[t0 + a64_enc.AO_B]
+                                                                                                if t1 <=u 30 then
+                                                                                                    a0 = mem64[stack + frame.r_a1]
+                                                                                                    a1 = mem64[stack + frame.r_a2]
+                                                                                                    if a0 == t1 then
+                                                                                                        if a1 ~= t1 then
+                                                                                                            mem64[stack + frame.acc] = a1
+                                                                                                            u0 = 1
+                                                                                                        end
+                                                                                                    else
+                                                                                                        if a1 == t1 then
+                                                                                                            mem64[stack + frame.acc] = a0
+                                                                                                            u0 = 1
+                                                                                                        end
+                                                                                                    end
+                                                                                                end
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                        if u0 ~= 0 then
+                                                                            // t1 still holds tmp reg num; check tmp == dst or tmp dead after add
+                                                                            u1 = mem64[stack + frame.dnum]
+                                                                            if t1 ~= u1 then
+                                                                                a0 = a64_enc.RCLS_X
+                                                                                a1 = t1
+                                                                                invoke advise.a64_reg_bit
+                                                                                t0 = idx
+                                                                                t1 = advise.CF_SIZE
+                                                                                t0 *= t1
+                                                                                t0 += cfg
+                                                                                t0 = mem64[t0 + advise.CF_LIVE_R]
+                                                                                t0 >>= 32
+                                                                                t0 &= r0
+                                                                                if t0 ~= 0 then
+                                                                                    u0 = 0
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                        if u0 ~= 0 then
+                                                                            a0 = mem64[ms + kyogre.SN_FILE]
+                                                                            a1 = mem64[ms + kyogre.SN_LINE]
+                                                                            addr.near @a2, d_r_madd
+                                                                            invoke advise.is_suppressed_at
+                                                                            if r0 == 0 then
+                                                                                invoke advise.sb_begin
+                                                                                mem64[stack + frame.sbp] = r0
+                                                                                addr.near @a0, d_s_ma_m1
+                                                                                invoke advise.sb_cstr
+                                                                                a0 = mem64[stack + frame.dcls]
+                                                                                a1 = mem64[stack + frame.dnum]
+                                                                                invoke advise.sb_a64_reg
+                                                                                addr.near @a0, advise.s_cma
+                                                                                invoke advise.sb_cstr
+                                                                                t0 = mem64[stack + frame.mins]
+                                                                                t0 += a64_enc.AI_OPS
+                                                                                a0 = mem64[stack + frame.dcls]
+                                                                                a1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_B]
+                                                                                invoke advise.sb_a64_reg
+                                                                                addr.near @a0, advise.s_cma
+                                                                                invoke advise.sb_cstr
+                                                                                t0 = mem64[stack + frame.mins]
+                                                                                t0 += a64_enc.AI_OPS
+                                                                                a0 = mem64[stack + frame.dcls]
+                                                                                a1 = mem64[t0 + AO_SIZE2 + a64_enc.AO_B]
+                                                                                invoke advise.sb_a64_reg
+                                                                                addr.near @a0, advise.s_cma
+                                                                                invoke advise.sb_cstr
+                                                                                a0 = mem64[stack + frame.dcls]
+                                                                                a1 = mem64[stack + frame.acc]
+                                                                                invoke advise.sb_a64_reg
+                                                                                addr.near @a0, d_s_ma_m2
+                                                                                invoke advise.sb_cstr
+                                                                                a0 = mem64[stack + frame.sbp]
+                                                                                invoke advise.sb_end
+                                                                                addr_stack @a1, frame.fd
+                                                                                addr.near @t0, d_r_madd
+                                                                                mem64[a1 + advise.FD_RULE] = t0
+                                                                                t0 = mem64[ms + kyogre.SN_FILE]
+                                                                                mem64[a1 + advise.FD_FILE] = t0
+                                                                                t0 = mem64[ms + kyogre.SN_LINE]
+                                                                                mem64[a1 + advise.FD_LINE] = t0
+                                                                                mem64[a1 + advise.FD_MSG] = r0
+                                                                                addr.near @t0, d_s_ma_act
+                                                                                mem64[a1 + advise.FD_ACT] = t0
+                                                                                addr.near @t0, d_s_ma_can
+                                                                                mem64[a1 + advise.FD_CAN] = t0
+                                                                                addr.near @t0, d_s_ma_evs
+                                                                                mem64[a1 + advise.FD_EVS] = t0
+                                                                                addr.near @t0, s_zb_cs
+                                                                                mem64[a1 + advise.FD_CS] = t0
+                                                                                a0 = ctx
+                                                                                invoke advise.push_finding_rec
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_r_madd:   byte "multiply-add", 0
 d_s_ma_m1:  byte "`madd ", 0
 d_s_ma_m2:  byte "` computes the same result and preserves NZCV. It saves 1 instruction (4 bytes here).", 0
@@ -746,294 +906,340 @@ d_s_ma_can: byte "madd dst, a, b, acc (4 bytes)", 0
 d_s_ma_evs: byte "single entry through mul; intermediate is overwritten or dead after add; madd preserves NZCV", 0
 
 align 4
-// check_x86_proven_rules(x0=AdviseCtx*) — x86-64: smaller-immediate, zero-idiom, test-immediate-zero
+// check_x86_proven_rules(arg0=AdviseCtx*) — x86-64: smaller-immediate, zero-idiom, test-immediate-zero
 check_x86_proven_rules:
-    stp x29, x30, [sp, -96]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_X86
-    b.ne .cxp_ret
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    ldr x22, [x19, advise.AC_CFG_CONV]
-    mov x23, 0
-.cxp_lp:
-    cmp x23, x20
-    b.ge .cxp_ret
-    mov x0, x23
-    bl core.stmt_ptr
-    mov x24, x0                 // st
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .cxp_nx
-    ldr x1, [x24, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .cxp_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
-    cbnz x1, .cxp_nx
-    ldr x25, [x24, kyogre.SN_ARG1]
-    cbz x25, .cxp_nx
-    ldr x1, [x25, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .cxp_nx
-    ldr x2, [x25, x86_enc.XI_LOCK]
-    ldr x3, [x25, x86_enc.XI_REP]
-    orr x2, x2, x3
-    ldr x3, [x25, x86_enc.XI_OSZ]
-    orr x2, x2, x3
-    ldr x3, [x25, x86_enc.XI_ASZ]
-    orr x2, x2, x3
-    cbnz x2, .cxp_nx
-
-    add x26, x25, x86_enc.XI_OPS
-    ldr x2, [x26, x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_REG
-    b.ne .cxp_nx
-    ldr x2, [x26, x86_enc.XO_SIZE + x86_enc.XO_KIND]
-    cmp x2, x86_enc.XOP_IMM
-    b.ne .cxp_nx
-    ldr x2, [x26, x86_enc.XO_SIZE + x86_enc.XO_SZHINT]
-    cbnz x2, .cxp_nx
-
-    // Check mov vs cmp
-    ldr x0, [x25, x86_enc.XI_MNEM]
-    adr x1, advise.m_mov
-    bl sys.streq
-    cbnz x0, .cxp_mov
-    ldr x0, [x25, x86_enc.XI_MNEM]
-    adr x1, advise.m_cmp
-    bl sys.streq
-    cbnz x0, .cxp_cmp
-    b .cxp_nx
-
-    // ---- mov r64/r32, imm -> zero-idiom or smaller-immediate ----
-.cxp_mov:
-    ldr x4, [x26, x86_enc.XO_RCLS]
-    ldr x5, [x26, x86_enc.XO_RNUM]
-    cmp x5, 4                   // exclude rsp/esp
-    b.eq .cxp_nx
-    cmp x4, x86_enc.XR_GP64
-    b.eq .cxp_mov_eval
-    cmp x4, x86_enc.XR_GP32
-    b.ne .cxp_nx
-.cxp_mov_eval:
-    stp x4, x5, [sp, -16]!
-    mov x0, x24
-    ldr x1, [x26, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_u32
-    ldp x4, x5, [sp], 16
-    cbz x1, .cxp_nx
-    mov x27, x0                 // val (0..0xffffffff)
-
-    // 1. zero-idiom if val == 0 and flags dead
-    cbnz x27, .cxp_try_simm
-    cbz x22, .cxp_try_simm
-    mov x6, advise.CF_SIZE
-    madd x7, x23, x6, x21
-    ldr x8, [x7, advise.CF_LIVE_F]
-    lsr x8, x8, 32
-    tst x8, advise.XF_ALL
-    b.ne .cxp_try_simm
-    stp x4, x5, [sp, -16]!
-    adr x0, d_r_zidiom
-    bl advise.is_rule_hidden
-    cbnz x0, .cxp_zi_skip
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
-    adr x2, d_r_zidiom
-    bl advise.is_suppressed_at
-    cbnz x0, .cxp_zi_skip
-    ldp x4, x5, [sp], 16
-    // xor r32, r32 is 2B (r0..r7) or 3B (r8..r15)
-    cmp x5, 8
-    mov x6, 2
-    mov x7, 3
-    csel x6, x6, x7, lt
-    ldr x8, [x24, kyogre.SN_SIZE_B]
-    cmp x6, x8
-    b.ge .cxp_try_simm
-    sub x9, x8, x6              // saved
-    stp x5, x9, [sp, -16]!
-    bl advise.sb_begin
-    str x0, [sp, -16]!
-    adr x0, d_s_zi_m1
-    bl advise.sb_cstr
-    ldr x0, [sp, 16]
-    bl advise.x64_reg32_name
-    str x0, [sp, -16]!
-    bl advise.sb_cstr
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_cstr
-    adr x0, d_s_zi_m2
-    bl advise.sb_cstr
-    ldr x0, [sp, 24]
-    bl advise.sb_u64
-    adr x0, d_s_bh
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_end
-    mov x4, x0
-    add sp, sp, 16
-    adr x0, d_s_zi_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_zidiom
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
-    adr x5, d_s_zi_act
-    adr x6, d_s_zi_can
-    adr x7, d_s_zi_evs
-    bl advise.push_finding
-    add sp, sp, 16
-    b .cxp_nx
-.cxp_zi_skip:
-    ldp x4, x5, [sp], 16
-
-    // 2. smaller-immediate if rcls == GP64
-.cxp_try_simm:
-    cmp x4, x86_enc.XR_GP64
-    b.ne .cxp_nx
-    // mov r32, imm32 is 5B (r0..r7) or 6B (r8..r15)
-    cmp x5, 8
-    mov x6, 5
-    mov x7, 6
-    csel x6, x6, x7, lt
-    ldr x8, [x24, kyogre.SN_SIZE_B]
-    cmp x6, x8
-    b.ge .cxp_nx
-    sub x9, x8, x6
-    stp x5, x9, [sp, -16]!
-    adr x0, d_r_simm
-    bl advise.is_rule_hidden
-    cbnz x0, .cxp_si_pop
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
-    adr x2, d_r_simm
-    bl advise.is_suppressed_at
-    cbnz x0, .cxp_si_pop
-    bl advise.sb_begin
-    str x0, [sp, -16]!
-    adr x0, s_rm_m1
-    bl advise.sb_cstr
-    ldr x0, [sp, 16]
-    bl advise.x64_reg32_name
-    bl advise.sb_cstr
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    mov x0, x27
-    bl advise.sb_u64
-    adr x0, d_s_si_m2
-    bl advise.sb_cstr
-    ldr x0, [sp, 24]
-    bl advise.sb_u64
-    adr x0, d_s_bh
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_end
-    mov x4, x0
-    add sp, sp, 16
-    adr x0, d_s_si_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_simm
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
-    adr x5, d_s_si_act
-    adr x6, d_s_si_can
-    adr x7, d_s_si_evs
-    bl advise.push_finding
-    add sp, sp, 16
-    b .cxp_nx
-.cxp_si_pop:
-    add sp, sp, 16
-    b .cxp_nx
-
-    // ---- cmp r, 0 -> test r, r when AF dead ----
-.cxp_cmp:
-    cbz x22, .cxp_nx
-    ldr x4, [x26, x86_enc.XO_RCLS]
-    ldr x5, [x26, x86_enc.XO_RNUM]
-    cmp x4, x86_enc.XR_GP64
-    b.eq .cxp_cmp_ok
-    cmp x4, x86_enc.XR_GP32
-    b.eq .cxp_cmp_ok
-    cmp x4, x86_enc.XR_GP16
-    b.eq .cxp_cmp_ok
-    cmp x4, x86_enc.XR_GP8
-    b.ne .cxp_nx
-    cbz x5, .cxp_nx             // cmp al, 0 is 2B == test al, al 2B
-.cxp_cmp_ok:
-    stp x4, x5, [sp, -16]!
-    mov x0, x24
-    ldr x1, [x26, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    ldp x4, x5, [sp], 16
-    cbz x1, .cxp_nx
-    cbnz x0, .cxp_nx            // must be 0
-    mov x6, advise.CF_SIZE
-    madd x7, x23, x6, x21
-    ldr x8, [x7, advise.CF_LIVE_F]
-    lsr x8, x8, 32
-    tst x8, advise.XF_AF
-    b.ne .cxp_nx
-    stp x4, x5, [sp, -16]!
-    adr x0, d_r_tiz
-    bl advise.is_rule_hidden
-    cbnz x0, .cxp_si_pop
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
-    adr x2, d_r_tiz
-    bl advise.is_suppressed_at
-    cbnz x0, .cxp_si_pop
-    bl advise.sb_begin
-    str x0, [sp, -16]!
-    adr x0, d_s_ti_m1
-    bl advise.sb_cstr
-    ldp x0, x1, [sp, 16]
-    bl advise.x64_reg_name
-    str x0, [sp, -16]!
-    bl advise.sb_cstr
-    adr x0, advise.s_cma
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_cstr
-    adr x0, d_s_ti_m2
-    bl advise.sb_cstr
-    ldr x0, [sp], 16
-    bl advise.sb_end
-    mov x4, x0
-    add sp, sp, 16
-    adr x0, d_s_ti_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_tiz
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
-    adr x5, d_s_ti_act
-    adr x6, d_s_ti_can
-    adr x7, d_s_ti_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.cxp_nx:
-    add x23, x23, 1
-    b .cxp_lp
-.cxp_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 96
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, st @ abi.s3, ops @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, conv: u64, ins: u64, rcls: u64, rnum: u64, val: u64, saved: u64, rnm: u64, sbp: u64, emitted: u64, fd: u8[64]), align 16
+            ctx = a0
+            t0 = mem64[state + kyogre.ST_ARCH]
+            if t0 == kyogre.ARCH_X86 then
+                stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                t0 = mem64[ctx + advise.AC_CFG]
+                mem64[stack + frame.cfg] = t0
+                t0 = mem64[ctx + advise.AC_CFG_CONV]
+                mem64[stack + frame.conv] = t0
+                idx = 0
+                while idx <s stmt_len do
+                    a0 = idx
+                    invoke core.stmt_ptr
+                    st = r0
+                    t0 = mem64[st + kyogre.SN_KIND]
+                    if t0 == kyogre.STMT_INSN then
+                        t0 = mem64[st + kyogre.SN_BITS]
+                        if t0 == 64 then
+                            t0 = mem64[st + kyogre.SN_SUGAR]
+                            if t0 == 0 then
+                                t0 = mem64[st + kyogre.SN_ARG1]
+                                if t0 ~= 0 then
+                                    mem64[stack + frame.ins] = t0
+                                    t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                    if t1 == 2 then
+                                        t1 = mem64[t0 + x86_enc.XI_LOCK]
+                                        u0 = mem64[t0 + x86_enc.XI_REP]
+                                        t1 |= u0
+                                        u0 = mem64[t0 + x86_enc.XI_OSZ]
+                                        t1 |= u0
+                                        u0 = mem64[t0 + x86_enc.XI_ASZ]
+                                        t1 |= u0
+                                        if t1 == 0 then
+                                            ops = t0
+                                            ops += x86_enc.XI_OPS
+                                            t1 = mem64[ops + x86_enc.XO_KIND]
+                                            if t1 == x86_enc.XOP_REG then
+                                                t1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                                if t1 == x86_enc.XOP_IMM then
+                                                    t1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_SZHINT]
+                                                    if t1 == 0 then
+                                                        a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                        addr.near @a1, advise.m_mov
+                                                        invoke sys.streq
+                                                        if r0 ~= 0 then
+                                                            // ---- mov r64/r32, imm -> zero-idiom or smaller-immediate ----
+                                                            t0 = mem64[ops + x86_enc.XO_RCLS]
+                                                            t1 = mem64[ops + x86_enc.XO_RNUM]
+                                                            if t1 ~= 4 then
+                                                                u0 = 0
+                                                                if t0 == x86_enc.XR_GP64 then
+                                                                    u0 = 1
+                                                                else
+                                                                    if t0 == x86_enc.XR_GP32 then
+                                                                        u0 = 1
+                                                                    end
+                                                                end
+                                                                if u0 ~= 0 then
+                                                                    mem64[stack + frame.rcls] = t0
+                                                                    mem64[stack + frame.rnum] = t1
+                                                                    a0 = st
+                                                                    a1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+                                                                    invoke advise.eval_pure_u32
+                                                                    if r1 ~= 0 then
+                                                                        mem64[stack + frame.val] = r0
+                                                                        t0 = 0
+                                                                        mem64[stack + frame.emitted] = t0
+                                                                        // 1. zero-idiom if val == 0 and flags dead
+                                                                        if r0 == 0 then
+                                                                            t0 = mem64[stack + frame.conv]
+                                                                            if t0 ~= 0 then
+                                                                                t0 = idx
+                                                                                t1 = advise.CF_SIZE
+                                                                                t0 *= t1
+                                                                                t1 = mem64[stack + frame.cfg]
+                                                                                t0 += t1
+                                                                                t0 = mem64[t0 + advise.CF_LIVE_F]
+                                                                                t0 >>= 32
+                                                                                t0 &= advise.XF_ALL
+                                                                                if t0 == 0 then
+                                                                                    addr.near @a0, d_r_zidiom
+                                                                                    invoke advise.is_rule_hidden
+                                                                                    if r0 == 0 then
+                                                                                        a0 = mem64[st + kyogre.SN_FILE]
+                                                                                        a1 = mem64[st + kyogre.SN_LINE]
+                                                                                        addr.near @a2, d_r_zidiom
+                                                                                        invoke advise.is_suppressed_at
+                                                                                        if r0 == 0 then
+                                                                                            t0 = mem64[stack + frame.rnum]
+                                                                                            if t0 <s 8 then
+                                                                                                t0 = 2
+                                                                                            else
+                                                                                                t0 = 3
+                                                                                            end
+                                                                                            t1 = mem64[st + kyogre.SN_SIZE_B]
+                                                                                            if t0 <s t1 then
+                                                                                                t1 -= t0
+                                                                                                mem64[stack + frame.saved] = t1
+                                                                                                invoke advise.sb_begin
+                                                                                                mem64[stack + frame.sbp] = r0
+                                                                                                addr.near @a0, d_s_zi_m1
+                                                                                                invoke advise.sb_cstr
+                                                                                                a0 = mem64[stack + frame.rnum]
+                                                                                                invoke advise.x64_reg32_name
+                                                                                                mem64[stack + frame.rnm] = r0
+                                                                                                a0 := r0
+                                                                                                invoke advise.sb_cstr
+                                                                                                addr.near @a0, advise.s_cma
+                                                                                                invoke advise.sb_cstr
+                                                                                                a0 = mem64[stack + frame.rnm]
+                                                                                                invoke advise.sb_cstr
+                                                                                                addr.near @a0, d_s_zi_m2
+                                                                                                invoke advise.sb_cstr
+                                                                                                a0 = mem64[stack + frame.saved]
+                                                                                                invoke advise.sb_u64
+                                                                                                addr.near @a0, d_s_bh
+                                                                                                invoke advise.sb_cstr
+                                                                                                a0 = mem64[stack + frame.sbp]
+                                                                                                invoke advise.sb_end
+                                                                                                addr_stack @a1, frame.fd
+                                                                                                addr.near @t0, d_r_zidiom
+                                                                                                mem64[a1 + advise.FD_RULE] = t0
+                                                                                                t0 = mem64[st + kyogre.SN_FILE]
+                                                                                                mem64[a1 + advise.FD_FILE] = t0
+                                                                                                t0 = mem64[st + kyogre.SN_LINE]
+                                                                                                mem64[a1 + advise.FD_LINE] = t0
+                                                                                                mem64[a1 + advise.FD_MSG] = r0
+                                                                                                addr.near @t0, d_s_zi_act
+                                                                                                mem64[a1 + advise.FD_ACT] = t0
+                                                                                                addr.near @t0, d_s_zi_can
+                                                                                                mem64[a1 + advise.FD_CAN] = t0
+                                                                                                addr.near @t0, d_s_zi_evs
+                                                                                                mem64[a1 + advise.FD_EVS] = t0
+                                                                                                addr.near @t0, d_s_zi_cs
+                                                                                                mem64[a1 + advise.FD_CS] = t0
+                                                                                                a0 = ctx
+                                                                                                invoke advise.push_finding_rec
+                                                                                                t0 = 1
+                                                                                                mem64[stack + frame.emitted] = t0
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                        // 2. smaller-immediate if rcls == GP64
+                                                                        t0 = mem64[stack + frame.emitted]
+                                                                        if t0 == 0 then
+                                                                            t0 = mem64[stack + frame.rcls]
+                                                                            if t0 == x86_enc.XR_GP64 then
+                                                                                t0 = mem64[stack + frame.rnum]
+                                                                                if t0 <s 8 then
+                                                                                    t0 = 5
+                                                                                else
+                                                                                    t0 = 6
+                                                                                end
+                                                                                t1 = mem64[st + kyogre.SN_SIZE_B]
+                                                                                if t0 <s t1 then
+                                                                                    t1 -= t0
+                                                                                    mem64[stack + frame.saved] = t1
+                                                                                    addr.near @a0, d_r_simm
+                                                                                    invoke advise.is_rule_hidden
+                                                                                    if r0 == 0 then
+                                                                                        a0 = mem64[st + kyogre.SN_FILE]
+                                                                                        a1 = mem64[st + kyogre.SN_LINE]
+                                                                                        addr.near @a2, d_r_simm
+                                                                                        invoke advise.is_suppressed_at
+                                                                                        if r0 == 0 then
+                                                                                            invoke advise.sb_begin
+                                                                                            mem64[stack + frame.sbp] = r0
+                                                                                            addr.near @a0, s_rm_m1
+                                                                                            invoke advise.sb_cstr
+                                                                                            a0 = mem64[stack + frame.rnum]
+                                                                                            invoke advise.x64_reg32_name
+                                                                                            a0 := r0
+                                                                                            invoke advise.sb_cstr
+                                                                                            addr.near @a0, advise.s_cma
+                                                                                            invoke advise.sb_cstr
+                                                                                            a0 = mem64[stack + frame.val]
+                                                                                            invoke advise.sb_u64
+                                                                                            addr.near @a0, d_s_si_m2
+                                                                                            invoke advise.sb_cstr
+                                                                                            a0 = mem64[stack + frame.saved]
+                                                                                            invoke advise.sb_u64
+                                                                                            addr.near @a0, d_s_bh
+                                                                                            invoke advise.sb_cstr
+                                                                                            a0 = mem64[stack + frame.sbp]
+                                                                                            invoke advise.sb_end
+                                                                                            addr_stack @a1, frame.fd
+                                                                                            addr.near @t0, d_r_simm
+                                                                                            mem64[a1 + advise.FD_RULE] = t0
+                                                                                            t0 = mem64[st + kyogre.SN_FILE]
+                                                                                            mem64[a1 + advise.FD_FILE] = t0
+                                                                                            t0 = mem64[st + kyogre.SN_LINE]
+                                                                                            mem64[a1 + advise.FD_LINE] = t0
+                                                                                            mem64[a1 + advise.FD_MSG] = r0
+                                                                                            addr.near @t0, d_s_si_act
+                                                                                            mem64[a1 + advise.FD_ACT] = t0
+                                                                                            addr.near @t0, d_s_si_can
+                                                                                            mem64[a1 + advise.FD_CAN] = t0
+                                                                                            addr.near @t0, d_s_si_evs
+                                                                                            mem64[a1 + advise.FD_EVS] = t0
+                                                                                            addr.near @t0, d_s_si_cs
+                                                                                            mem64[a1 + advise.FD_CS] = t0
+                                                                                            a0 = ctx
+                                                                                            invoke advise.push_finding_rec
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        else
+                                                            // ---- cmp r, 0 -> test r, r when AF dead ----
+                                                            t0 = mem64[stack + frame.ins]
+                                                            a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                            addr.near @a1, advise.m_cmp
+                                                            invoke sys.streq
+                                                            if r0 ~= 0 then
+                                                                t0 = mem64[stack + frame.conv]
+                                                                if t0 ~= 0 then
+                                                                    t0 = mem64[ops + x86_enc.XO_RCLS]
+                                                                    t1 = mem64[ops + x86_enc.XO_RNUM]
+                                                                    u0 = 0
+                                                                    if t0 == x86_enc.XR_GP64 then
+                                                                        u0 = 1
+                                                                    else
+                                                                        if t0 == x86_enc.XR_GP32 then
+                                                                            u0 = 1
+                                                                        else
+                                                                            if t0 == x86_enc.XR_GP16 then
+                                                                                u0 = 1
+                                                                            else
+                                                                                if t0 == x86_enc.XR_GP8 then
+                                                                                    if t1 ~= 0 then
+                                                                                        u0 = 1
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                    if u0 ~= 0 then
+                                                                        mem64[stack + frame.rcls] = t0
+                                                                        mem64[stack + frame.rnum] = t1
+                                                                        a0 = st
+                                                                        a1 = mem64[ops + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+                                                                        invoke advise.eval_pure_i64
+                                                                        if r1 ~= 0 then
+                                                                            if r0 == 0 then
+                                                                                t0 = idx
+                                                                                t1 = advise.CF_SIZE
+                                                                                t0 *= t1
+                                                                                t1 = mem64[stack + frame.cfg]
+                                                                                t0 += t1
+                                                                                t0 = mem64[t0 + advise.CF_LIVE_F]
+                                                                                t0 >>= 32
+                                                                                t0 &= advise.XF_AF
+                                                                                if t0 == 0 then
+                                                                                    addr.near @a0, d_r_tiz
+                                                                                    invoke advise.is_rule_hidden
+                                                                                    if r0 == 0 then
+                                                                                        a0 = mem64[st + kyogre.SN_FILE]
+                                                                                        a1 = mem64[st + kyogre.SN_LINE]
+                                                                                        addr.near @a2, d_r_tiz
+                                                                                        invoke advise.is_suppressed_at
+                                                                                        if r0 == 0 then
+                                                                                            invoke advise.sb_begin
+                                                                                            mem64[stack + frame.sbp] = r0
+                                                                                            addr.near @a0, d_s_ti_m1
+                                                                                            invoke advise.sb_cstr
+                                                                                            a0 = mem64[stack + frame.rcls]
+                                                                                            a1 = mem64[stack + frame.rnum]
+                                                                                            invoke advise.x64_reg_name
+                                                                                            mem64[stack + frame.rnm] = r0
+                                                                                            a0 := r0
+                                                                                            invoke advise.sb_cstr
+                                                                                            addr.near @a0, advise.s_cma
+                                                                                            invoke advise.sb_cstr
+                                                                                            a0 = mem64[stack + frame.rnm]
+                                                                                            invoke advise.sb_cstr
+                                                                                            addr.near @a0, d_s_ti_m2
+                                                                                            invoke advise.sb_cstr
+                                                                                            a0 = mem64[stack + frame.sbp]
+                                                                                            invoke advise.sb_end
+                                                                                            addr_stack @a1, frame.fd
+                                                                                            addr.near @t0, d_r_tiz
+                                                                                            mem64[a1 + advise.FD_RULE] = t0
+                                                                                            t0 = mem64[st + kyogre.SN_FILE]
+                                                                                            mem64[a1 + advise.FD_FILE] = t0
+                                                                                            t0 = mem64[st + kyogre.SN_LINE]
+                                                                                            mem64[a1 + advise.FD_LINE] = t0
+                                                                                            mem64[a1 + advise.FD_MSG] = r0
+                                                                                            addr.near @t0, d_s_ti_act
+                                                                                            mem64[a1 + advise.FD_ACT] = t0
+                                                                                            addr.near @t0, d_s_ti_can
+                                                                                            mem64[a1 + advise.FD_CAN] = t0
+                                                                                            addr.near @t0, d_s_ti_evs
+                                                                                            mem64[a1 + advise.FD_EVS] = t0
+                                                                                            addr.near @t0, d_s_ti_cs
+                                                                                            mem64[a1 + advise.FD_CS] = t0
+                                                                                            a0 = ctx
+                                                                                            invoke advise.push_finding_rec
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                    end
+                    idx += 1
+                end
+            end
+        end
+        ret
+    end
 d_r_zidiom: byte "zero-idiom", 0
 d_r_simm:   byte "smaller-immediate", 0
 d_r_tiz:    byte "test-immediate-zero", 0
@@ -1062,287 +1268,319 @@ d_s_ti_cs:  byte "local: -1 byte", 0
 // ============================================================================
 
 align 4
-// next_insn_idx(x0=start_idx) -> x0=idx or -1
+// next_insn_idx(arg0=start_idx) -> ret0=idx or -1
 next_insn_idx:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-.ni_lp:
-    cmp x19, x20
-    b.ge .ni_none
-    mov x0, x19
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.eq .ni_hit
-    cbz x1, .ni_nx
-    cmp x1, kyogre.STMT_ANCHOR
-    b.ne .ni_none
-.ni_nx:
-    add x19, x19, 1
-    b .ni_lp
-.ni_hit:
-    mov x0, x19
-    b .ni_ret
-.ni_none:
-    mov x0, -1
-.ni_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, r0 @ abi.ret0, k @ abi.arg1
+        let idx @ abi.s0, slen @ abi.s1, res @ abi.s2
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, align 16
+            idx = a0
+            slen = mem64[state + kyogre.ST_STMT_LEN]
+            res = -1
+            while idx <s slen do
+                a0 = idx
+                invoke core.stmt_ptr
+                k = mem64[r0 + kyogre.SN_KIND]
+                if k == kyogre.STMT_INSN then
+                    res = idx
+                    break
+                end
+                if k ~= 0 then
+                    if k ~= kyogre.STMT_ANCHOR then
+                        break
+                    end
+                end
+                idx += 1
+            end
+            r0 = res
+        end
+        ret
+    end
 
-// a64_can_single_mov_imm(x0=val, x1=is_64) -> x0=1 if fits movz/movn/bitmask else 0
+// a64_can_single_mov_imm(arg0=val, arg1=is_64) -> ret0=1 if fits movz/movn/bitmask else 0
 a64_can_single_mov_imm:
-    stp x29, x30, [sp, -32]!
-    stp x19, x20, [sp, 16]
-    mov x19, x0
-    mov x20, x1
-    cbnz x20, .csm_64
-    mov w19, w19
-.csm_64:
-    // Check movz / movn across 16-bit lanes
-    mvn x2, x19
-    cbnz x20, .csm_l0
-    mov w2, w2
-.csm_l0:
-    mov x3, 0
-    mov x4, 64
-    mov x5, 32
-    cbnz x20, .csm_lim
-    mov x4, x5
-.csm_lim:
-    mov x6, 0xffff
-.csm_lp:
-    cmp x3, x4
-    b.ge .csm_bm
-    lsl x7, x6, x3
-    bic x8, x19, x7
-    cbz x8, .csm_yes
-    bic x8, x2, x7
-    cbz x8, .csm_yes
-    add x3, x3, 16
-    b .csm_lp
-.csm_bm:
-    mov x0, x19
-    mov x1, x4
-    bl a64_enc.encode_bitmask
-    b .csm_ret
-.csm_yes:
-    mov x0, 1
-.csm_ret:
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 32
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, r0 @ abi.ret0
+        let inv @ abi.arg2, mask @ abi.arg3, tmp @ abi.t0, lanes @ abi.t1
+        let val @ abi.s0, nbits @ abi.s1
+        frame save abi.lr, abi.s0, abi.s1, align 16
+            if a1 ~= 0 then
+                val = a0
+                nbits = 64
+                lanes = 4
+            else
+                val:32 = a0:32
+                nbits = 32
+                lanes = 2
+            end
+            inv = val
+            inv = ~inv
+            if nbits == 32 then
+                inv:32 = inv:32
+            end
+            mask = 0xffff
+            r0 = 0
+            while lanes ~= 0 do
+                tmp = mask
+                tmp = ~tmp
+                tmp &= val
+                if tmp == 0 then
+                    r0 = 1
+                    break
+                end
+                tmp = mask
+                tmp = ~tmp
+                tmp &= inv
+                if tmp == 0 then
+                    r0 = 1
+                    break
+                end
+                mask <<= 16
+                lanes -= 1
+            end
+            if r0 == 0 then
+                a0 = val
+                a1 = nbits
+                invoke a64_enc.encode_bitmask
+            end
+        end
+        ret
+    end
 
-// check_repeat_zero_test(x0=AdviseCtx*) — x86-64 proven
+// check_repeat_zero_test(arg0=AdviseCtx*) — x86-64 proven
 // Matches: sub r64, ... ; (sugar) test r64, r64 ; (sugar) jnz <backward> with CF|OF|AF dead
 align 4
 check_repeat_zero_test:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_X86
-    b.ne .crz_ret
-    ldr x1, [x19, advise.AC_CFG_CONV]
-    cbz x1, .crz_ret
-    adr x0, d_r_rzt
-    bl advise.is_rule_hidden
-    cbnz x0, .crz_ret
-
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    mov x22, 0
-.crz_lp:
-    add x0, x22, 1
-    cmp x0, x20
-    b.ge .crz_ret
-    mov x0, x22
-    bl core.stmt_ptr
-    mov x23, x0                 // ts (test)
-    add x0, x22, 1
-    bl core.stmt_ptr
-    mov x24, x0                 // bs (jnz)
-
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .crz_nx
-    ldr x1, [x24, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .crz_nx
-    ldr x1, [x23, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .crz_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
-    cmp x1, 2
-    b.ne .crz_nx
-    ldr x1, [x24, kyogre.SN_SUGAR]
-    cmp x1, 2
-    b.ne .crz_nx
-
-    // bs must have in_branches == 0 and be a backward conditional branch (jnz/jne)
-    add x2, x22, 1
-    mov x3, advise.CF_SIZE
-    madd x4, x2, x3, x21
-    ldr x5, [x4, advise.CF_INBR]
-    cbnz x5, .crz_nx
-    ldr x5, [x4, advise.CF_META]
-    tst x5, advise.CFM_COND
-    b.eq .crz_nx
-    ldr x5, [x4, advise.CF_SUCC1]
-    cmp x5, 0
-    b.lt .crz_nx
-    cmp x5, x22
-    b.ge .crz_nx
-
-    // Check CF|OF|AF dead after bs
-    ldr x5, [x4, advise.CF_LIVE_F]
-    lsr x5, x5, 32
-    mov x6, advise.XF_CF | advise.XF_OF | advise.XF_AF
-    tst x5, x6
-    b.ne .crz_nx
-
-    // ts must be `test r64, r64` (same GP64 reg)
-    ldr x25, [x23, kyogre.SN_ARG1]
-    cbz x25, .crz_nx
-    ldr x0, [x25, x86_enc.XI_MNEM]
-    adr x1, advise.xm_test
-    bl sys.streq
-    cbz x0, .crz_nx
-    ldr x1, [x25, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .crz_nx
-    add x6, x25, x86_enc.XI_OPS
-    ldr x1, [x6, x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .crz_nx
-    ldr x1, [x6, x86_enc.XO_RCLS]
-    cmp x1, x86_enc.XR_GP64
-    b.ne .crz_nx
-    ldr x26, [x6, x86_enc.XO_RNUM]  // reg
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .crz_nx
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RCLS]
-    cmp x1, x86_enc.XR_GP64
-    b.ne .crz_nx
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RNUM]
-    cmp x1, x26
-    b.ne .crz_nx
-
-    // bs mnemonic must be jnz or jne
-    ldr x7, [x24, kyogre.SN_ARG1]
-    cbz x7, .crz_nx
-    ldr x0, [x7, x86_enc.XI_MNEM]
-    adr x1, d_xm_jnz
-    bl sys.streq
-    cbnz x0, .crz_chk_prev
-    ldr x7, [x24, kyogre.SN_ARG1]
-    ldr x0, [x7, x86_enc.XI_MNEM]
-    adr x1, d_xm_jne
-    bl sys.streq
-    cbz x0, .crz_nx
-
-.crz_chk_prev:
-    mov x0, x19
-    mov x1, x22
-    bl advise.find_single_entry_prev_insn
-    cmp x0, 0
-    b.lt .crz_nx
-    bl core.stmt_ptr
-    mov x25, x0                 // ps
-    ldr x1, [x25, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .crz_nx
-    ldr x27, [x25, kyogre.SN_ARG1]
-    cbz x27, .crz_nx
-    ldr x0, [x27, x86_enc.XI_MNEM]
-    adr x1, advise.m_sub
-    bl sys.streq
-    cbz x0, .crz_nx
-    ldr x1, [x27, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .crz_nx
-    ldr x2, [x27, x86_enc.XI_LOCK]
-    ldr x3, [x27, x86_enc.XI_REP]
-    orr x2, x2, x3
-    ldr x3, [x27, x86_enc.XI_OSZ]
-    orr x2, x2, x3
-    ldr x3, [x27, x86_enc.XI_ASZ]
-    orr x2, x2, x3
-    cbnz x2, .crz_nx
-    add x6, x27, x86_enc.XI_OPS
-    ldr x1, [x6, x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .crz_nx
-    ldr x1, [x6, x86_enc.XO_RCLS]
-    cmp x1, x86_enc.XR_GP64
-    b.ne .crz_nx
-    ldr x1, [x6, x86_enc.XO_RNUM]
-    cmp x1, x26
-    b.ne .crz_nx
-
-    ldr x0, [x24, kyogre.SN_FILE]
-    ldr x1, [x24, kyogre.SN_LINE]
-    adr x2, d_r_rzt
-    bl advise.is_suppressed_at
-    cbnz x0, .crz_nx
-
-    // Alias name if available in bs->SN_ARG3[reg], else x64 reg64 name
-    mov x0, x26
-    bl advise.x64_reg64_name
-    mov x27, x0
-    ldr x8, [x24, kyogre.SN_ARG3]
-    cbz x8, .crz_mk
-    ldr x9, [x8, x26, lsl 3]
-    cbz x9, .crz_mk
-    mov x27, x9
-.crz_mk:
-    ldr x25, [x23, kyogre.SN_SIZE_B]    // saved bytes (size of `test r, r`)
-    bl advise.sb_begin
-    str x0, [sp, 88]
-    adr x0, d_s_rzt_m1
-    bl advise.sb_cstr
-    mov x0, x27
-    bl advise.sb_cstr
-    adr x0, d_s_rzt_m2
-    bl advise.sb_cstr
-    mov x0, x25
-    bl advise.sb_u64
-    adr x0, d_s_rzt_m3
-    bl advise.sb_cstr
-    bl advise.sb_end
-
-    adr x0, d_s_rzt_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_rzt
-    ldr x2, [x24, kyogre.SN_FILE]
-    ldr x3, [x24, kyogre.SN_LINE]
-    ldr x4, [sp, 88 + 16]
-    adr x5, d_s_rzt_act
-    adr x6, d_s_rzt_can
-    adr x7, d_s_rzt_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.crz_nx:
-    add x22, x22, 1
-    b .crz_lp
-.crz_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, ts @ abi.s3, bs @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, reg: u64, tins: u64, pins: u64, rnm: u64, sbp: u64, ok: u64, fd: u8[64]), align 16
+            ctx = a0
+            t0 = mem64[state + kyogre.ST_ARCH]
+            if t0 == kyogre.ARCH_X86 then
+                t0 = mem64[ctx + advise.AC_CFG_CONV]
+                if t0 ~= 0 then
+                    addr.near @a0, d_r_rzt
+                    invoke advise.is_rule_hidden
+                    if r0 == 0 then
+                        stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                        t0 = mem64[ctx + advise.AC_CFG]
+                        mem64[stack + frame.cfg] = t0
+                        idx = 0
+                        t0 = 1
+                        while t0 <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            ts = r0
+                            a0 = idx
+                            a0 += 1
+                            invoke core.stmt_ptr
+                            bs = r0
+                            u0 = 0
+                            t0 = mem64[ts + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[bs + kyogre.SN_KIND]
+                                if t0 == kyogre.STMT_INSN then
+                                    t0 = mem64[ts + kyogre.SN_BITS]
+                                    if t0 == 64 then
+                                        t0 = mem64[ts + kyogre.SN_SUGAR]
+                                        if t0 == 2 then
+                                            t0 = mem64[bs + kyogre.SN_SUGAR]
+                                            if t0 == 2 then
+                                                // bs must have in_branches == 0, cond, backward, CF|OF|AF dead
+                                                t0 = idx
+                                                t0 += 1
+                                                t1 = advise.CF_SIZE
+                                                t0 *= t1
+                                                t1 = mem64[stack + frame.cfg]
+                                                t0 += t1
+                                                t1 = mem64[t0 + advise.CF_INBR]
+                                                if t1 == 0 then
+                                                    t1 = mem64[t0 + advise.CF_META]
+                                                    t1 &= advise.CFM_COND
+                                                    if t1 ~= 0 then
+                                                        t1 = mem64[t0 + advise.CF_SUCC1]
+                                                        if t1 >=s 0 then
+                                                            if t1 <s idx then
+                                                                t1 = mem64[t0 + advise.CF_LIVE_F]
+                                                                t1 >>= 32
+                                                                t0 = advise.XF_CF | advise.XF_OF | advise.XF_AF
+                                                                t1 &= t0
+                                                                if t1 == 0 then
+                                                                    u0 = 1
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            if u0 ~= 0 then
+                                // ts must be `test r64, r64`
+                                t0 = 0
+                                mem64[stack + frame.ok] = t0
+                                t0 = mem64[ts + kyogre.SN_ARG1]
+                                if t0 ~= 0 then
+                                    mem64[stack + frame.tins] = t0
+                                    a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                    addr.near @a1, advise.xm_test
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        t0 = mem64[stack + frame.tins]
+                                        t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                        if t1 == 2 then
+                                            t0 += x86_enc.XI_OPS
+                                            t1 = mem64[t0 + x86_enc.XO_KIND]
+                                            if t1 == x86_enc.XOP_REG then
+                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                if t1 == x86_enc.XR_GP64 then
+                                                    t1 = mem64[t0 + x86_enc.XO_RNUM]
+                                                    mem64[stack + frame.reg] = t1
+                                                    t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                                    if t1 == x86_enc.XOP_REG then
+                                                        t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+                                                        if t1 == x86_enc.XR_GP64 then
+                                                            t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+                                                            t0 = mem64[stack + frame.reg]
+                                                            if t1 == t0 then
+                                                                // bs mnemonic must be jnz or jne
+                                                                t0 = mem64[bs + kyogre.SN_ARG1]
+                                                                if t0 ~= 0 then
+                                                                    a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                                    addr.near @a1, d_xm_jnz
+                                                                    invoke sys.streq
+                                                                    if r0 == 0 then
+                                                                        t0 = mem64[bs + kyogre.SN_ARG1]
+                                                                        a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                                        addr.near @a1, d_xm_jne
+                                                                        invoke sys.streq
+                                                                    end
+                                                                    if r0 ~= 0 then
+                                                                        t0 = 1
+                                                                        mem64[stack + frame.ok] = t0
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            else
+                                t0 = 0
+                                mem64[stack + frame.ok] = t0
+                            end
+                            t0 = mem64[stack + frame.ok]
+                            if t0 ~= 0 then
+                                a0 = ctx
+                                a1 = idx
+                                invoke advise.find_single_entry_prev_insn
+                                if r0 >=s 0 then
+                                    a0 := r0
+                                    invoke core.stmt_ptr
+                                    t0 = mem64[r0 + kyogre.SN_BITS]
+                                    if t0 == 64 then
+                                        t0 = mem64[r0 + kyogre.SN_ARG1]
+                                        if t0 ~= 0 then
+                                            mem64[stack + frame.pins] = t0
+                                            a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                            addr.near @a1, advise.m_sub
+                                            invoke sys.streq
+                                            if r0 ~= 0 then
+                                                t0 = mem64[stack + frame.pins]
+                                                t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                                if t1 == 2 then
+                                                    t1 = mem64[t0 + x86_enc.XI_LOCK]
+                                                    u0 = mem64[t0 + x86_enc.XI_REP]
+                                                    t1 |= u0
+                                                    u0 = mem64[t0 + x86_enc.XI_OSZ]
+                                                    t1 |= u0
+                                                    u0 = mem64[t0 + x86_enc.XI_ASZ]
+                                                    t1 |= u0
+                                                    if t1 == 0 then
+                                                        t0 += x86_enc.XI_OPS
+                                                        t1 = mem64[t0 + x86_enc.XO_KIND]
+                                                        if t1 == x86_enc.XOP_REG then
+                                                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                            if t1 == x86_enc.XR_GP64 then
+                                                                t1 = mem64[t0 + x86_enc.XO_RNUM]
+                                                                t0 = mem64[stack + frame.reg]
+                                                                if t1 == t0 then
+                                                                    a0 = mem64[bs + kyogre.SN_FILE]
+                                                                    a1 = mem64[bs + kyogre.SN_LINE]
+                                                                    addr.near @a2, d_r_rzt
+                                                                    invoke advise.is_suppressed_at
+                                                                    if r0 == 0 then
+                                                                        a0 = mem64[stack + frame.reg]
+                                                                        invoke advise.x64_reg64_name
+                                                                        mem64[stack + frame.rnm] = r0
+                                                                        t0 = mem64[bs + kyogre.SN_ARG3]
+                                                                        if t0 ~= 0 then
+                                                                            t1 = mem64[stack + frame.reg]
+                                                                            t0 = mem64[t0 + t1 * 8]
+                                                                            if t0 ~= 0 then
+                                                                                mem64[stack + frame.rnm] = t0
+                                                                            end
+                                                                        end
+                                                                        invoke advise.sb_begin
+                                                                        mem64[stack + frame.sbp] = r0
+                                                                        addr.near @a0, d_s_rzt_m1
+                                                                        invoke advise.sb_cstr
+                                                                        a0 = mem64[stack + frame.rnm]
+                                                                        invoke advise.sb_cstr
+                                                                        addr.near @a0, d_s_rzt_m2
+                                                                        invoke advise.sb_cstr
+                                                                        a0 = mem64[ts + kyogre.SN_SIZE_B]
+                                                                        invoke advise.sb_u64
+                                                                        addr.near @a0, d_s_rzt_m3
+                                                                        invoke advise.sb_cstr
+                                                                        a0 = mem64[stack + frame.sbp]
+                                                                        invoke advise.sb_end
+                                                                        addr_stack @a1, frame.fd
+                                                                        addr.near @t0, d_r_rzt
+                                                                        mem64[a1 + advise.FD_RULE] = t0
+                                                                        t0 = mem64[bs + kyogre.SN_FILE]
+                                                                        mem64[a1 + advise.FD_FILE] = t0
+                                                                        t0 = mem64[bs + kyogre.SN_LINE]
+                                                                        mem64[a1 + advise.FD_LINE] = t0
+                                                                        mem64[a1 + advise.FD_MSG] = r0
+                                                                        addr.near @t0, d_s_rzt_act
+                                                                        mem64[a1 + advise.FD_ACT] = t0
+                                                                        addr.near @t0, d_s_rzt_can
+                                                                        mem64[a1 + advise.FD_CAN] = t0
+                                                                        addr.near @t0, d_s_rzt_evs
+                                                                        mem64[a1 + advise.FD_EVS] = t0
+                                                                        addr.near @t0, d_s_rzt_cs
+                                                                        mem64[a1 + advise.FD_CS] = t0
+                                                                        a0 = ctx
+                                                                        invoke advise.push_finding_rec
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                            t0 = idx
+                            t0 += 1
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_r_rzt:     byte "repeat-zero-test", 0
 d_xm_jnz:    byte "jnz", 0
 d_xm_jne:    byte "jne", 0
@@ -1354,139 +1592,142 @@ d_s_rzt_can: byte "until flags.z -> jnz", 0
 d_s_rzt_evs: byte "single entry from 64-bit `sub` sets ZF identically to `test`; differing CF/OF/AF are proven dead", 0
 d_s_rzt_cs:  byte "local: -1 instruction, -3 bytes", 0
 
-// check_flag_source(x0=AdviseCtx*) — AArch64 --intent
+// check_flag_source(arg0=AdviseCtx*) — AArch64 --intent
 // Matches: plain `sub xN, ...` immediately before sugar `b.ne <backward>` (`until flags.z`)
 align 4
 check_flag_source:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
-    b.ne .cfs_ret
-    ldr x1, [x28, kyogre.ST_ADV_FLAGS]
-    tst x1, kyogre.ADVF_INTENT
-    b.eq .cfs_ret
-    adr x0, d_r_flgs
-    bl advise.is_rule_hidden
-    cbnz x0, .cfs_ret
-
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    mov x22, 0
-.cfs_lp:
-    cmp x22, x20
-    b.ge .cfs_ret
-    mov x0, x22
-    bl core.stmt_ptr
-    mov x23, x0                 // bs
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .cfs_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
-    cmp x1, 2
-    b.ne .cfs_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
-    cbz x24, .cfs_nx
-    ldr x0, [x24, a64_enc.AI_MNEM]
-    adr x1, d_m_bne
-    bl sys.streq
-    cbz x0, .cfs_nx
-    // Must be backward conditional branch (from repeat ... until flags.z)
-    mov x2, advise.CF_SIZE
-    madd x3, x22, x2, x21
-    ldr x4, [x3, advise.CF_SUCC1]
-    cmp x4, 0
-    b.lt .cfs_nx
-    cmp x4, x22
-    b.ge .cfs_nx
-
-    mov x0, x19
-    mov x1, x22
-    bl advise.find_single_entry_prev_insn
-    cmp x0, 0
-    b.lt .cfs_nx
-    bl core.stmt_ptr
-    mov x25, x0                 // ps
-    ldr x26, [x25, kyogre.SN_ARG1]
-    cbz x26, .cfs_nx
-    ldr x0, [x26, a64_enc.AI_MNEM]
-    adr x1, advise.m_sub
-    bl sys.streq
-    cbz x0, .cfs_nx
-    ldr x1, [x26, a64_enc.AI_NOPS]
-    cmp x1, 2
-    b.lt .cfs_nx
-    add x6, x26, a64_enc.AI_OPS
-    ldr x1, [x6, a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_REG
-    b.ne .cfs_nx
-    ldr x1, [x6, a64_enc.AO_A]
-    cmp x1, a64_enc.RCLS_X
-    b.ne .cfs_nx
-    ldr x27, [x6, a64_enc.AO_B] // rnum (0..30)
-    cmp x27, 30
-    b.hi .cfs_nx
-
-    ldr x0, [x23, kyogre.SN_FILE]
-    ldr x1, [x23, kyogre.SN_LINE]
-    adr x2, d_r_flgs
-    bl advise.is_suppressed_at
-    cbnz x0, .cfs_nx
-
-    // Resolve authored alias name from bs->SN_ARG3[rnum], else `x<rnum>`
-    mov x25, 0
-    ldr x8, [x23, kyogre.SN_ARG3]
-    cbz x8, .cfs_mk
-    ldr x25, [x8, x27, lsl 3]
-.cfs_mk:
-    bl advise.sb_begin
-    str x0, [sp, 88]
-    adr x0, d_s_fs_m1
-    bl advise.sb_cstr
-    cbz x25, .cfs_reg_fb
-    mov x0, x25
-    bl advise.sb_cstr
-    b .cfs_m2
-.cfs_reg_fb:
-    mov w0, 'x'
-    bl advise.sb_ch
-    mov x0, x27
-    bl advise.sb_u64
-.cfs_m2:
-    adr x0, d_s_fs_m2
-    bl advise.sb_cstr
-    bl advise.sb_end
-
-    adr x0, d_s_fs_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_flgs
-    ldr x2, [x23, kyogre.SN_FILE]
-    ldr x3, [x23, kyogre.SN_LINE]
-    ldr x4, [sp, 88 + 16]
-    adr x5, d_s_fs_act
-    adr x6, d_s_fs_can
-    adr x7, d_s_fs_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.cfs_nx:
-    add x22, x22, 1
-    b .cfs_lp
-.cfs_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1
+        let ctx @ abi.s0, stmt_len @ abi.s1, cfg @ abi.s2, idx @ abi.s3, bs @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(pins: u64, rnum: u64, anm: u64, sbp: u64, fd: u8[64]), align 16
+            ctx = a0
+            t0 = mem64[state + kyogre.ST_ARCH]
+            if t0 == kyogre.ARCH_AARCH64 then
+                t0 = mem64[state + kyogre.ST_ADV_FLAGS]
+                t0 &= kyogre.ADVF_INTENT
+                if t0 ~= 0 then
+                    addr.near @a0, d_r_flgs
+                    invoke advise.is_rule_hidden
+                    if r0 == 0 then
+                        stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                        cfg = mem64[ctx + advise.AC_CFG]
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            bs = r0
+                            t0 = mem64[bs + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[bs + kyogre.SN_SUGAR]
+                                if t0 == 2 then
+                                    t0 = mem64[bs + kyogre.SN_ARG1]
+                                    if t0 ~= 0 then
+                                        a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                        addr.near @a1, d_m_bne
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = idx
+                                            t1 = advise.CF_SIZE
+                                            t0 *= t1
+                                            t0 += cfg
+                                            t0 = mem64[t0 + advise.CF_SUCC1]
+                                            if t0 >=s 0 then
+                                                if t0 <s idx then
+                                                    a0 = ctx
+                                                    a1 = idx
+                                                    invoke advise.find_single_entry_prev_insn
+                                                    if r0 >=s 0 then
+                                                        a0 := r0
+                                                        invoke core.stmt_ptr
+                                                        t0 = mem64[r0 + kyogre.SN_ARG1]
+                                                        if t0 ~= 0 then
+                                                            mem64[stack + frame.pins] = t0
+                                                            a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                                            addr.near @a1, advise.m_sub
+                                                            invoke sys.streq
+                                                            if r0 ~= 0 then
+                                                                t0 = mem64[stack + frame.pins]
+                                                                t1 = mem64[t0 + a64_enc.AI_NOPS]
+                                                                if t1 >=s 2 then
+                                                                    t0 += a64_enc.AI_OPS
+                                                                    t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                                    if t1 == a64_enc.AOP_REG then
+                                                                        t1 = mem64[t0 + a64_enc.AO_A]
+                                                                        if t1 == a64_enc.RCLS_X then
+                                                                            t1 = mem64[t0 + a64_enc.AO_B]
+                                                                            if t1 <=u 30 then
+                                                                                mem64[stack + frame.rnum] = t1
+                                                                                a0 = mem64[bs + kyogre.SN_FILE]
+                                                                                a1 = mem64[bs + kyogre.SN_LINE]
+                                                                                addr.near @a2, d_r_flgs
+                                                                                invoke advise.is_suppressed_at
+                                                                                if r0 == 0 then
+                                                                                    t0 = 0
+                                                                                    mem64[stack + frame.anm] = t0
+                                                                                    t0 = mem64[bs + kyogre.SN_ARG3]
+                                                                                    if t0 ~= 0 then
+                                                                                        t1 = mem64[stack + frame.rnum]
+                                                                                        t0 = mem64[t0 + t1 * 8]
+                                                                                        mem64[stack + frame.anm] = t0
+                                                                                    end
+                                                                                    invoke advise.sb_begin
+                                                                                    mem64[stack + frame.sbp] = r0
+                                                                                    addr.near @a0, d_s_fs_m1
+                                                                                    invoke advise.sb_cstr
+                                                                                    a0 = mem64[stack + frame.anm]
+                                                                                    if a0 ~= 0 then
+                                                                                        invoke advise.sb_cstr
+                                                                                    else
+                                                                                        a0 = 'x'
+                                                                                        invoke advise.sb_ch
+                                                                                        a0 = mem64[stack + frame.rnum]
+                                                                                        invoke advise.sb_u64
+                                                                                    end
+                                                                                    addr.near @a0, d_s_fs_m2
+                                                                                    invoke advise.sb_cstr
+                                                                                    a0 = mem64[stack + frame.sbp]
+                                                                                    invoke advise.sb_end
+                                                                                    addr_stack @a1, frame.fd
+                                                                                    addr.near @t0, d_r_flgs
+                                                                                    mem64[a1 + advise.FD_RULE] = t0
+                                                                                    t0 = mem64[bs + kyogre.SN_FILE]
+                                                                                    mem64[a1 + advise.FD_FILE] = t0
+                                                                                    t0 = mem64[bs + kyogre.SN_LINE]
+                                                                                    mem64[a1 + advise.FD_LINE] = t0
+                                                                                    mem64[a1 + advise.FD_MSG] = r0
+                                                                                    addr.near @t0, d_s_fs_act
+                                                                                    mem64[a1 + advise.FD_ACT] = t0
+                                                                                    addr.near @t0, d_s_fs_can
+                                                                                    mem64[a1 + advise.FD_CAN] = t0
+                                                                                    addr.near @t0, d_s_fs_evs
+                                                                                    mem64[a1 + advise.FD_EVS] = t0
+                                                                                    addr.near @t0, d_s_fs_cs
+                                                                                    mem64[a1 + advise.FD_CS] = t0
+                                                                                    a0 = ctx
+                                                                                    invoke advise.push_finding_rec
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_r_flgs:   byte "flag-source", 0
 d_s_fs_m1:  byte "The decrement leaves Z alone, so this tests an earlier flag. If you meant to test the new count, use `until ", 0
 d_s_fs_m2:  byte " == 0`.", 0
@@ -1495,315 +1736,404 @@ d_s_fs_can: byte "until reg == 0 -> cbnz xN, head", 0
 d_s_fs_evs: byte "every path into `until flags.z` passes plain `sub`, which preserves NZCV", 0
 d_s_fs_cs:  byte "intent question: no equivalence claimed; same 4-byte branch instruction size", 0
 
-// check_address_arithmetic(x0=AdviseCtx*) — x86-64 proven
+// check_address_arithmetic(arg0=AdviseCtx*) — x86-64 proven
 // Matches: mov dst, base ; add/sub dst, reg/imm32 OR shl dst, 1 with ALL RFLAGS dead -> lea dst, [...]
 align 4
 check_address_arithmetic:
-    stp x29, x30, [sp, -128]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt2 @ abi.s3, stmt1 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, ins2: u64, dst: u64, base: u64, disp: u64, saved: u64, sbp: u64, kind: u64, ok: u64, fd: u8[64]), align 16
+            ctx = a0
+            t0 = mem64[state + kyogre.ST_ARCH]
+            if t0 == kyogre.ARCH_X86 then
+                t0 = mem64[ctx + advise.AC_CFG_CONV]
+                if t0 ~= 0 then
+                    addr.near @a0, d_r_aa
+                    invoke advise.is_rule_hidden
+                    if r0 == 0 then
+                        stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                        t0 = mem64[ctx + advise.AC_CFG]
+                        mem64[stack + frame.cfg] = t0
+                        stmt1 = 0
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            stmt2 = r0
+                            u0 = 0
+                            t0 = mem64[stmt2 + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[stmt2 + kyogre.SN_BITS]
+                                if t0 == 64 then
+                                    t0 = mem64[stmt2 + kyogre.SN_SUGAR]
+                                    if t0 == 0 then
+                                        t0 = idx
+                                        t1 = advise.CF_SIZE
+                                        t0 *= t1
+                                        t1 = mem64[stack + frame.cfg]
+                                        t0 += t1
+                                        t0 = mem64[t0 + advise.CF_LIVE_F]
+                                        t0 >>= 32
+                                        t0 &= advise.XF_ALL
+                                        if t0 == 0 then
+                                            t0 = mem64[stmt2 + kyogre.SN_ARG1]
+                                            if t0 ~= 0 then
+                                                mem64[stack + frame.ins2] = t0
+                                                t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                                if t1 == 2 then
+                                                    t1 = mem64[t0 + x86_enc.XI_LOCK]
+                                                    u0 = mem64[t0 + x86_enc.XI_REP]
+                                                    t1 |= u0
+                                                    u0 = mem64[t0 + x86_enc.XI_OSZ]
+                                                    t1 |= u0
+                                                    u0 = mem64[t0 + x86_enc.XI_ASZ]
+                                                    t1 |= u0
+                                                    u0 = 0
+                                                    if t1 == 0 then
+                                                        t0 += x86_enc.XI_OPS
+                                                        t1 = mem64[t0 + x86_enc.XO_KIND]
+                                                        if t1 == x86_enc.XOP_REG then
+                                                            t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                            if t1 == x86_enc.XR_GP64 then
+                                                                t1 = mem64[t0 + x86_enc.XO_RNUM]
+                                                                mem64[stack + frame.dst] = t1
+                                                                u0 = 1
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            if u0 ~= 0 then
+                                // Single-entry predecessor stmt1 must be `mov dst, base` (GP64)
+                                t0 = 0
+                                mem64[stack + frame.ok] = t0
+                                a0 = ctx
+                                a1 = idx
+                                invoke advise.find_single_entry_prev_insn
+                                if r0 >=s 0 then
+                                    a0 := r0
+                                    invoke core.stmt_ptr
+                                    stmt1 = r0
+                                    t0 = mem64[stmt1 + kyogre.SN_BITS]
+                                    if t0 == 64 then
+                                        t0 = mem64[stmt1 + kyogre.SN_SUGAR]
+                                        if t0 == 0 then
+                                            t0 = mem64[stmt1 + kyogre.SN_ARG1]
+                                            if t0 ~= 0 then
+                                                a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                addr.near @a1, advise.m_mov
+                                                invoke sys.streq
+                                                if r0 ~= 0 then
+                                                    t0 = mem64[stmt1 + kyogre.SN_ARG1]
+                                                    t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                                    if t1 == 2 then
+                                                        t1 = mem64[t0 + x86_enc.XI_LOCK]
+                                                        u0 = mem64[t0 + x86_enc.XI_REP]
+                                                        t1 |= u0
+                                                        u0 = mem64[t0 + x86_enc.XI_OSZ]
+                                                        t1 |= u0
+                                                        u0 = mem64[t0 + x86_enc.XI_ASZ]
+                                                        t1 |= u0
+                                                        if t1 == 0 then
+                                                            t0 += x86_enc.XI_OPS
+                                                            t1 = mem64[t0 + x86_enc.XO_KIND]
+                                                            if t1 == x86_enc.XOP_REG then
+                                                                t1 = mem64[t0 + x86_enc.XO_RCLS]
+                                                                if t1 == x86_enc.XR_GP64 then
+                                                                    t1 = mem64[t0 + x86_enc.XO_RNUM]
+                                                                    a0 = mem64[stack + frame.dst]
+                                                                    if t1 == a0 then
+                                                                        t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                                                        if t1 == x86_enc.XOP_REG then
+                                                                            t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+                                                                            if t1 == x86_enc.XR_GP64 then
+                                                                                t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+                                                                                mem64[stack + frame.base] = t1
+                                                                                t0 = 1
+                                                                                mem64[stack + frame.ok] = t0
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            else
+                                t0 = 0
+                                mem64[stack + frame.ok] = t0
+                            end
+                            t0 = mem64[stack + frame.ok]
+                            if t0 ~= 0 then
+                                // kind: 0=none, 1=imm_disp, 2=reg_idx
+                                t0 = 0
+                                mem64[stack + frame.kind] = t0
+                                t0 = mem64[stack + frame.ins2]
+                                a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                addr.near @a1, advise.m_add
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    t0 = mem64[stack + frame.ins2]
+                                    t0 += x86_enc.XI_OPS
+                                    t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                    if t1 == x86_enc.XOP_REG then
+                                        t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RCLS]
+                                        if t1 == x86_enc.XR_GP64 then
+                                            t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_RNUM]
+                                            a0 = mem64[stack + frame.dst]
+                                            a1 = mem64[stack + frame.base]
+                                            if t1 == a0 then
+                                                t1 = a1
+                                            end
+                                            u0 = 1
+                                            if t1 == 4 then
+                                                if a1 == 4 then
+                                                    u0 = 0
+                                                else
+                                                    mem64[stack + frame.base] = t1
+                                                    t1 = a1
+                                                end
+                                            end
+                                            if u0 ~= 0 then
+                                                mem64[stack + frame.disp] = t1
+                                                t0 = 2
+                                                mem64[stack + frame.kind] = t0
+                                            end
+                                        end
+                                    else
+                                        if t1 == x86_enc.XOP_IMM then
+                                            a0 = stmt2
+                                            a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+                                            invoke advise.eval_pure_i64
+                                            if r1 ~= 0 then
+                                                mem64[stack + frame.disp] = r0
+                                                t0 = 1
+                                                mem64[stack + frame.kind] = t0
+                                            end
+                                        end
+                                    end
+                                else
+                                    t0 = mem64[stack + frame.ins2]
+                                    a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                    addr.near @a1, advise.m_sub
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        t0 = mem64[stack + frame.ins2]
+                                        t0 += x86_enc.XI_OPS
+                                        t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                        if t1 == x86_enc.XOP_IMM then
+                                            a0 = stmt2
+                                            a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+                                            invoke advise.eval_pure_i64
+                                            if r1 ~= 0 then
+                                                r0 = -r0
+                                                mem64[stack + frame.disp] = r0
+                                                t0 = 1
+                                                mem64[stack + frame.kind] = t0
+                                            end
+                                        end
+                                    else
+                                        t0 = mem64[stack + frame.ins2]
+                                        a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                        addr.near @a1, d_xm_shl
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = mem64[stack + frame.base]
+                                            if t0 ~= 4 then
+                                                t0 = mem64[stack + frame.ins2]
+                                                t0 += x86_enc.XI_OPS
+                                                t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                                if t1 == x86_enc.XOP_IMM then
+                                                    a0 = stmt2
+                                                    a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+                                                    invoke advise.eval_pure_i64
+                                                    if r1 ~= 0 then
+                                                        if r0 == 1 then
+                                                            t0 = mem64[stack + frame.base]
+                                                            mem64[stack + frame.disp] = t0
+                                                            t0 = 2
+                                                            mem64[stack + frame.kind] = t0
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
 
-    mov x19, x0
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_X86
-    b.ne .caa_ret
-    ldr x1, [x19, advise.AC_CFG_CONV]
-    cbz x1, .caa_ret
-    adr x0, d_r_aa
-    bl advise.is_rule_hidden
-    cbnz x0, .caa_ret
-
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    mov x22, 0
-.caa_lp:
-    cmp x22, x20
-    b.ge .caa_ret
-    mov x0, x22
-    bl core.stmt_ptr
-    mov x23, x0                 // st2
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .caa_nx
-    ldr x1, [x23, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .caa_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
-    cbnz x1, .caa_nx
-    // All RFLAGS must be dead after st2
-    mov x2, advise.CF_SIZE
-    madd x3, x22, x2, x21
-    ldr x4, [x3, advise.CF_LIVE_F]
-    lsr x4, x4, 32
-    tst x4, advise.XF_ALL
-    b.ne .caa_nx
-
-    ldr x24, [x23, kyogre.SN_ARG1]
-    cbz x24, .caa_nx
-    ldr x1, [x24, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .caa_nx
-    ldr x2, [x24, x86_enc.XI_LOCK]
-    ldr x3, [x24, x86_enc.XI_REP]
-    orr x2, x2, x3
-    ldr x3, [x24, x86_enc.XI_OSZ]
-    orr x2, x2, x3
-    ldr x3, [x24, x86_enc.XI_ASZ]
-    orr x2, x2, x3
-    cbnz x2, .caa_nx
-    add x6, x24, x86_enc.XI_OPS
-    ldr x1, [x6, x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .caa_nx
-    ldr x1, [x6, x86_enc.XO_RCLS]
-    cmp x1, x86_enc.XR_GP64
-    b.ne .caa_nx
-    ldr x25, [x6, x86_enc.XO_RNUM]  // dst
-
-    // Single-entry predecessor st1 must be `mov dst, base` (GP64)
-    mov x0, x19
-    mov x1, x22
-    bl advise.find_single_entry_prev_insn
-    cmp x0, 0
-    b.lt .caa_nx
-    bl core.stmt_ptr
-    mov x26, x0                 // st1
-    ldr x1, [x26, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .caa_nx
-    ldr x1, [x26, kyogre.SN_SUGAR]
-    cbnz x1, .caa_nx
-    ldr x7, [x26, kyogre.SN_ARG1]
-    cbz x7, .caa_nx
-    ldr x0, [x7, x86_enc.XI_MNEM]
-    adr x1, advise.m_mov
-    bl sys.streq
-    cbz x0, .caa_nx
-    ldr x7, [x26, kyogre.SN_ARG1]
-    ldr x1, [x7, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .caa_nx
-    ldr x2, [x7, x86_enc.XI_LOCK]
-    ldr x3, [x7, x86_enc.XI_REP]
-    orr x2, x2, x3
-    ldr x3, [x7, x86_enc.XI_OSZ]
-    orr x2, x2, x3
-    ldr x3, [x7, x86_enc.XI_ASZ]
-    orr x2, x2, x3
-    cbnz x2, .caa_nx
-    add x8, x7, x86_enc.XI_OPS
-    ldr x1, [x8, x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .caa_nx
-    ldr x1, [x8, x86_enc.XO_RCLS]
-    cmp x1, x86_enc.XR_GP64
-    b.ne .caa_nx
-    ldr x1, [x8, x86_enc.XO_RNUM]
-    cmp x1, x25
-    b.ne .caa_nx
-    ldr x1, [x8, x86_enc.XO_SIZE + x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .caa_nx
-    ldr x1, [x8, x86_enc.XO_SIZE + x86_enc.XO_RCLS]
-    cmp x1, x86_enc.XR_GP64
-    b.ne .caa_nx
-    ldr x27, [x8, x86_enc.XO_SIZE + x86_enc.XO_RNUM] // base
-
-    // Match st2: add dst, r64 | add/sub dst, imm32 | shl dst, 1
-    add x6, x24, x86_enc.XI_OPS
-    ldr x9, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
-    ldr x0, [x24, x86_enc.XI_MNEM]
-    adr x1, advise.m_add
-    bl sys.streq
-    cbnz x0, .caa_is_add
-    ldr x0, [x24, x86_enc.XI_MNEM]
-    adr x1, advise.m_sub
-    bl sys.streq
-    cbnz x0, .caa_is_sub
-    ldr x0, [x24, x86_enc.XI_MNEM]
-    adr x1, d_xm_shl
-    bl sys.streq
-    cbz x0, .caa_nx
-    // shl dst, 1 (base != rsp)
-    cmp x27, 4
-    b.eq .caa_nx
-    cmp x9, x86_enc.XOP_IMM
-    b.ne .caa_nx
-    mov x0, x23
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .caa_nx
-    cmp x0, 1
-    b.ne .caa_nx
-    mov x9, x27                 // idx = base
-    b .caa_emit_regidx
-
-.caa_is_add:
-    cmp x9, x86_enc.XOP_REG
-    b.eq .caa_add_reg
-    cmp x9, x86_enc.XOP_IMM
-    b.ne .caa_nx
-    mov x0, x23
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .caa_nx
-    b .caa_imm_chk
-.caa_is_sub:
-    cmp x9, x86_enc.XOP_IMM
-    b.ne .caa_nx
-    mov x0, x23
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .caa_nx
-    neg x0, x0
-.caa_imm_chk:
-    cbz x0, .caa_nx
-    sxtw x1, w0
-    cmp x0, x1
-    b.ne .caa_nx                // must fit signed 32-bit disp
-    str x0, [sp, 96]            // disp
-    // Conservative lea byte length: 4B (disp8, !rsp) / 5B (disp8, rsp) / 7B (disp32, !rsp) / 8B (disp32, rsp)
-    sxtb x2, w0
-    cmp x0, x2
-    mov x3, 4
-    mov x4, 7
-    csel x3, x3, x4, eq
-    and x5, x27, 7
-    cmp x5, 4
-    cinc x3, x3, eq
-    ldr x6, [x26, kyogre.SN_SIZE_B]
-    ldr x7, [x23, kyogre.SN_SIZE_B]
-    add x6, x6, x7
-    cmp x3, x6
-    b.ge .caa_nx
-    sub x8, x6, x3              // saved
-    str x8, [sp, 104]
-    ldr x0, [x26, kyogre.SN_FILE]
-    ldr x1, [x26, kyogre.SN_LINE]
-    adr x2, d_r_aa
-    bl advise.is_suppressed_at
-    cbnz x0, .caa_nx
-    bl advise.sb_begin
-    str x0, [sp, 88]
-    adr x0, d_s_aa_m1
-    bl advise.sb_cstr
-    mov x0, x25
-    bl advise.x64_reg64_name
-    bl advise.sb_cstr
-    adr x0, d_s_aa_lb
-    bl advise.sb_cstr
-    mov x0, x27
-    bl advise.x64_reg64_name
-    bl advise.sb_cstr
-    ldr x9, [sp, 96]
-    cmp x9, 0
-    b.lt .caa_neg
-    adr x0, d_s_aa_pl
-    bl advise.sb_cstr
-    mov x0, x9
-    bl advise.sb_u64
-    b .caa_im_end
-.caa_neg:
-    adr x0, d_s_aa_mn
-    bl advise.sb_cstr
-    neg x0, x9
-    bl advise.sb_u64
-.caa_im_end:
-    adr x0, d_s_aa_m2
-    bl advise.sb_cstr
-    ldr x0, [sp, 104]
-    bl advise.sb_u64
-    adr x0, d_s_rzt_m3
-    bl advise.sb_cstr
-    bl advise.sb_end
-    b .caa_push
-
-.caa_add_reg:
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_RCLS]
-    cmp x1, x86_enc.XR_GP64
-    b.ne .caa_nx
-    ldr x9, [x6, x86_enc.XO_SIZE + x86_enc.XO_RNUM] // idx
-    cmp x9, x25
-    csel x9, x27, x9, eq
-    cmp x9, 4
-    b.ne .caa_emit_regidx
-    cmp x27, 4
-    b.eq .caa_nx
-    mov x10, x27
-    mov x27, x9
-    mov x9, x10
-.caa_emit_regidx:
-    // lea r64, [base + idx] is 4B (or 5B if base&7 == 5)
-    and x5, x27, 7
-    cmp x5, 5
-    mov x3, 4
-    cinc x3, x3, eq
-    ldr x6, [x26, kyogre.SN_SIZE_B]
-    ldr x7, [x23, kyogre.SN_SIZE_B]
-    add x6, x6, x7
-    cmp x3, x6
-    b.ge .caa_nx
-    sub x8, x6, x3
-    str x8, [sp, 104]
-    str x9, [sp, 96]
-    ldr x0, [x26, kyogre.SN_FILE]
-    ldr x1, [x26, kyogre.SN_LINE]
-    adr x2, d_r_aa
-    bl advise.is_suppressed_at
-    cbnz x0, .caa_nx
-    bl advise.sb_begin
-    str x0, [sp, 88]
-    adr x0, d_s_aa_m1
-    bl advise.sb_cstr
-    mov x0, x25
-    bl advise.x64_reg64_name
-    bl advise.sb_cstr
-    adr x0, d_s_aa_lb
-    bl advise.sb_cstr
-    mov x0, x27
-    bl advise.x64_reg64_name
-    bl advise.sb_cstr
-    adr x0, d_s_aa_pl
-    bl advise.sb_cstr
-    ldr x0, [sp, 96]
-    bl advise.x64_reg64_name
-    bl advise.sb_cstr
-    adr x0, d_s_aa_m2
-    bl advise.sb_cstr
-    ldr x0, [sp, 104]
-    bl advise.sb_u64
-    adr x0, d_s_rzt_m3
-    bl advise.sb_cstr
-    bl advise.sb_end
-
-.caa_push:
-    adr x0, d_s_aa_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_aa
-    ldr x2, [x26, kyogre.SN_FILE]
-    ldr x3, [x26, kyogre.SN_LINE]
-    ldr x4, [sp, 88 + 16]
-    adr x5, d_s_aa_act
-    adr x6, d_s_aa_can
-    adr x7, d_s_aa_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.caa_nx:
-    add x22, x22, 1
-    b .caa_lp
-.caa_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 128
-    ret
+                                t0 = mem64[stack + frame.kind]
+                                if t0 == 1 then
+                                    t0 = mem64[stack + frame.disp]
+                                    if t0 ~= 0 then
+                                        t1 = sext32(t0)
+                                        if t0 == t1 then
+                                            t1 = sext8(t0)
+                                            if t0 == t1 then
+                                                u0 = 4
+                                            else
+                                                u0 = 7
+                                            end
+                                            t1 = mem64[stack + frame.base]
+                                            t1 &= 7
+                                            if t1 == 4 then
+                                                u0 += 1
+                                            end
+                                            t0 = mem64[stmt1 + kyogre.SN_SIZE_B]
+                                            t1 = mem64[stmt2 + kyogre.SN_SIZE_B]
+                                            t0 += t1
+                                            if u0 <s t0 then
+                                                t0 -= u0
+                                                mem64[stack + frame.saved] = t0
+                                                a0 = mem64[stmt1 + kyogre.SN_FILE]
+                                                a1 = mem64[stmt1 + kyogre.SN_LINE]
+                                                addr.near @a2, d_r_aa
+                                                invoke advise.is_suppressed_at
+                                                if r0 == 0 then
+                                                    invoke advise.sb_begin
+                                                    mem64[stack + frame.sbp] = r0
+                                                    addr.near @a0, d_s_aa_m1
+                                                    invoke advise.sb_cstr
+                                                    a0 = mem64[stack + frame.dst]
+                                                    invoke advise.x64_reg64_name
+                                                    a0 := r0
+                                                    invoke advise.sb_cstr
+                                                    addr.near @a0, d_s_aa_lb
+                                                    invoke advise.sb_cstr
+                                                    a0 = mem64[stack + frame.base]
+                                                    invoke advise.x64_reg64_name
+                                                    a0 := r0
+                                                    invoke advise.sb_cstr
+                                                    t0 = mem64[stack + frame.disp]
+                                                    if t0 >=s 0 then
+                                                        addr.near @a0, d_s_aa_pl
+                                                        invoke advise.sb_cstr
+                                                        a0 = mem64[stack + frame.disp]
+                                                        invoke advise.sb_u64
+                                                    else
+                                                        addr.near @a0, d_s_aa_mn
+                                                        invoke advise.sb_cstr
+                                                        a0 = mem64[stack + frame.disp]
+                                                        a0 = -a0
+                                                        invoke advise.sb_u64
+                                                    end
+                                                    addr.near @a0, d_s_aa_m2
+                                                    invoke advise.sb_cstr
+                                                    a0 = mem64[stack + frame.saved]
+                                                    invoke advise.sb_u64
+                                                    addr.near @a0, d_s_rzt_m3
+                                                    invoke advise.sb_cstr
+                                                    a0 = mem64[stack + frame.sbp]
+                                                    invoke advise.sb_end
+                                                    addr_stack @a1, frame.fd
+                                                    addr.near @t0, d_r_aa
+                                                    mem64[a1 + advise.FD_RULE] = t0
+                                                    t0 = mem64[stmt1 + kyogre.SN_FILE]
+                                                    mem64[a1 + advise.FD_FILE] = t0
+                                                    t0 = mem64[stmt1 + kyogre.SN_LINE]
+                                                    mem64[a1 + advise.FD_LINE] = t0
+                                                    mem64[a1 + advise.FD_MSG] = r0
+                                                    addr.near @t0, d_s_aa_act
+                                                    mem64[a1 + advise.FD_ACT] = t0
+                                                    addr.near @t0, d_s_aa_can
+                                                    mem64[a1 + advise.FD_CAN] = t0
+                                                    addr.near @t0, d_s_aa_evs
+                                                    mem64[a1 + advise.FD_EVS] = t0
+                                                    addr.near @t0, d_s_aa_cs
+                                                    mem64[a1 + advise.FD_CS] = t0
+                                                    a0 = ctx
+                                                    invoke advise.push_finding_rec
+                                                end
+                                            end
+                                        end
+                                    end
+                                else
+                                    if t0 == 2 then
+                                        t1 = mem64[stack + frame.base]
+                                        t1 &= 7
+                                        u0 = 4
+                                        if t1 == 5 then
+                                            u0 = 5
+                                        end
+                                        t0 = mem64[stmt1 + kyogre.SN_SIZE_B]
+                                        t1 = mem64[stmt2 + kyogre.SN_SIZE_B]
+                                        t0 += t1
+                                        if u0 <s t0 then
+                                            t0 -= u0
+                                            mem64[stack + frame.saved] = t0
+                                            a0 = mem64[stmt1 + kyogre.SN_FILE]
+                                            a1 = mem64[stmt1 + kyogre.SN_LINE]
+                                            addr.near @a2, d_r_aa
+                                            invoke advise.is_suppressed_at
+                                            if r0 == 0 then
+                                                invoke advise.sb_begin
+                                                mem64[stack + frame.sbp] = r0
+                                                addr.near @a0, d_s_aa_m1
+                                                invoke advise.sb_cstr
+                                                a0 = mem64[stack + frame.dst]
+                                                invoke advise.x64_reg64_name
+                                                a0 := r0
+                                                invoke advise.sb_cstr
+                                                addr.near @a0, d_s_aa_lb
+                                                invoke advise.sb_cstr
+                                                a0 = mem64[stack + frame.base]
+                                                invoke advise.x64_reg64_name
+                                                a0 := r0
+                                                invoke advise.sb_cstr
+                                                addr.near @a0, d_s_aa_pl
+                                                invoke advise.sb_cstr
+                                                a0 = mem64[stack + frame.disp]
+                                                invoke advise.x64_reg64_name
+                                                a0 := r0
+                                                invoke advise.sb_cstr
+                                                addr.near @a0, d_s_aa_m2
+                                                invoke advise.sb_cstr
+                                                a0 = mem64[stack + frame.saved]
+                                                invoke advise.sb_u64
+                                                addr.near @a0, d_s_rzt_m3
+                                                invoke advise.sb_cstr
+                                                a0 = mem64[stack + frame.sbp]
+                                                invoke advise.sb_end
+                                                addr_stack @a1, frame.fd
+                                                addr.near @t0, d_r_aa
+                                                mem64[a1 + advise.FD_RULE] = t0
+                                                t0 = mem64[stmt1 + kyogre.SN_FILE]
+                                                mem64[a1 + advise.FD_FILE] = t0
+                                                t0 = mem64[stmt1 + kyogre.SN_LINE]
+                                                mem64[a1 + advise.FD_LINE] = t0
+                                                mem64[a1 + advise.FD_MSG] = r0
+                                                addr.near @t0, d_s_aa_act
+                                                mem64[a1 + advise.FD_ACT] = t0
+                                                addr.near @t0, d_s_aa_can
+                                                mem64[a1 + advise.FD_CAN] = t0
+                                                addr.near @t0, d_s_aa_evs
+                                                mem64[a1 + advise.FD_EVS] = t0
+                                                addr.near @t0, d_s_aa_cs
+                                                mem64[a1 + advise.FD_CS] = t0
+                                                a0 = ctx
+                                                invoke advise.push_finding_rec
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_r_aa:     byte "address-arithmetic", 0
 d_xm_shl:   byte "shl", 0
 d_s_aa_m1:  byte "`lea ", 0
@@ -1816,440 +2146,564 @@ d_s_aa_can: byte "lea dst, [base + ...]", 0
 d_s_aa_evs: byte "single entry through mov; all RFLAGS are proven dead after arithmetic; `lea` produces identical 64-bit result", 0
 d_s_aa_cs:  byte "local: -1 instruction", 0
 
-// check_constant_materialization(x0=AdviseCtx*) — Both architectures proven
+// check_constant_materialization(arg0=AdviseCtx*) — Both architectures proven
 align 4
 check_constant_materialization:
-    stp x29, x30, [sp, -144]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
-
-    mov x19, x0
-    ldr x1, [x19, advise.AC_CFG_CONV]
-    cbz x1, .ccm_ret
-    adr x0, d_r_cmat
-    bl advise.is_rule_hidden
-    cbnz x0, .ccm_ret
-
-    ldr x20, [x28, kyogre.ST_STMT_LEN]
-    ldr x21, [x19, advise.AC_CFG]
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
-    b.ne .ccm_x86
-
-    // ---- AArch64: movz + movk... that fits single 4-byte `mov` ----
-    mov x22, 0
-.ccm_a_lp:
-    cmp x22, x20
-    b.ge .ccm_ret
-    mov x0, x22
-    bl core.stmt_ptr
-    mov x23, x0                 // st0
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .ccm_a_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
-    cbnz x1, .ccm_a_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
-    cbz x24, .ccm_a_nx
-    ldr x0, [x24, a64_enc.AI_MNEM]
-    adr x1, advise.d_m_movz
-    bl sys.streq
-    cbz x0, .ccm_a_nx
-    ldr x1, [x24, a64_enc.AI_NOPS]
-    cmp x1, 2
-    b.lt .ccm_a_nx
-    add x6, x24, a64_enc.AI_OPS
-    ldr x1, [x6, a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_REG
-    b.ne .ccm_a_nx
-    ldr x7, [x6, a64_enc.AO_A]  // cls
-    ldr x8, [x6, a64_enc.AO_B]  // num
-    cmp x7, a64_enc.RCLS_X
-    b.eq .ccm_a_regok
-    cmp x7, a64_enc.RCLS_W
-    b.ne .ccm_a_nx
-.ccm_a_regok:
-    cmp x8, 30
-    b.hi .ccm_a_nx
-    stp x7, x8, [sp, 88]        // [sp,88]=cls, [sp,96]=num
-    // Extract imm16 + optional lsl shift from st0
-    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_IMM
-    b.ne .ccm_a_nx
-    mov x0, x23
-    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_E]
-    bl advise.eval_pure_u32
-    cbz x1, .ccm_a_nx
-    lsr x10, x0, 16
-    cbnz x10, .ccm_a_nx
-    mov x25, x0                 // imm16
-    mov x9, 0                   // sh = 0
-    ldr x1, [x24, a64_enc.AI_NOPS]
-    cmp x1, 3
-    b.lt .ccm_a_sh0
-    add x6, x24, a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
-    ldr x1, [x6, a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_MOD
-    b.ne .ccm_a_nx
-    mov x0, x23
-    ldr x1, [x6, a64_enc.AO_B]
-    bl advise.eval_pure_u32
-    cbz x1, .ccm_a_nx
-    mov x9, x0
-.ccm_a_sh0:
-    lsl x25, x25, x9            // x25 = val
-    mov x26, x22                // end_idx
-    mov x27, 1                  // count
-.ccm_a_k:
-    add x0, x26, 1
-    bl next_insn_idx
-    cmp x0, 0
-    b.lt .ccm_a_kdone
-    str x0, [sp, 104]           // nx
-    mov x1, x0
-    mov x0, x19
-    bl advise.find_single_entry_prev_insn
-    cmp x0, x26
-    b.ne .ccm_a_kdone
-    ldr x0, [sp, 104]
-    bl core.stmt_ptr
-    str x0, [sp, 112]           // stn
-    ldr x1, [x0, kyogre.SN_SUGAR]
-    cbnz x1, .ccm_a_kdone
-    ldr x2, [x0, kyogre.SN_ARG1]
-    cbz x2, .ccm_a_kdone
-    str x2, [sp, 120]           // insn
-    ldr x0, [x2, a64_enc.AI_MNEM]
-    adr x1, advise.d_m_movk
-    bl sys.streq
-    cbz x0, .ccm_a_kdone
-    ldr x2, [sp, 120]
-    add x6, x2, a64_enc.AI_OPS
-    ldr x1, [x6, a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_REG
-    b.ne .ccm_a_kdone
-    ldp x7, x8, [sp, 88]
-    ldr x3, [x6, a64_enc.AO_A]
-    ldr x4, [x6, a64_enc.AO_B]
-    cmp x3, x7
-    b.ne .ccm_a_kdone
-    cmp x4, x8
-    b.ne .ccm_a_kdone
-    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_IMM
-    b.ne .ccm_a_kdone
-    ldr x0, [sp, 112]
-    ldr x1, [x6, a64_enc.AO_SIZE + a64_enc.AO_E]
-    bl advise.eval_pure_u32
-    cbz x1, .ccm_a_kdone
-    lsr x10, x0, 16
-    cbnz x10, .ccm_a_kdone
-    str x0, [sp, 128]           // k16
-    mov x9, 0
-    ldr x2, [sp, 120]
-    ldr x1, [x2, a64_enc.AI_NOPS]
-    cmp x1, 3
-    b.lt .ccm_a_ksh
-    add x6, x2, a64_enc.AI_OPS + 2 * a64_enc.AO_SIZE
-    ldr x1, [x6, a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_MOD
-    b.ne .ccm_a_kdone
-    ldr x0, [sp, 112]
-    ldr x1, [x6, a64_enc.AO_B]
-    bl advise.eval_pure_u32
-    cbz x1, .ccm_a_kdone
-    mov x9, x0
-.ccm_a_ksh:
-    mov x10, 0xffff
-    lsl x10, x10, x9
-    bic x25, x25, x10
-    ldr x11, [sp, 128]
-    lsl x11, x11, x9
-    orr x25, x25, x11
-    ldr x26, [sp, 104]
-    add x27, x27, 1
-    b .ccm_a_k
-.ccm_a_kdone:
-    cmp x27, 2
-    b.lt .ccm_a_nx
-    ldp x7, x8, [sp, 88]
-    cmp x7, a64_enc.RCLS_X
-    cset x1, eq
-    mov x0, x25
-    bl a64_can_single_mov_imm
-    cbz x0, .ccm_a_adv
-    ldr x0, [x23, kyogre.SN_FILE]
-    ldr x1, [x23, kyogre.SN_LINE]
-    adr x2, d_r_cmat
-    bl advise.is_suppressed_at
-    cbnz x0, .ccm_a_adv
-
-    sub x27, x27, 1             // insns_saved
-    bl advise.sb_begin
-    str x0, [sp, 104]
-    adr x0, s_rm_m1             // "`mov "
-    bl advise.sb_cstr
-    ldp x0, x1, [sp, 88]
-    bl advise.sb_a64_reg
-    adr x0, d_s_cm_hx
-    bl advise.sb_cstr
-    mov x0, x25
-    bl advise.sb_u64
-    adr x0, d_s_cm_a2
-    bl advise.sb_cstr
-    mov x0, x27
-    bl advise.sb_u64
-    adr x0, d_s_cm_a3
-    bl advise.sb_cstr
-    lsl x0, x27, 2
-    bl advise.sb_u64
-    adr x0, d_s_rzt_m3
-    bl advise.sb_cstr
-    bl advise.sb_end
-
-    adr x0, d_s_cm_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cmat
-    ldr x2, [x23, kyogre.SN_FILE]
-    ldr x3, [x23, kyogre.SN_LINE]
-    ldr x4, [sp, 104 + 16]
-    adr x5, d_s_cm_aact
-    adr x6, d_s_cm_acan
-    adr x7, d_s_cm_aevs
-    bl advise.push_finding
-    add sp, sp, 16
-.ccm_a_adv:
-    mov x22, x26
-.ccm_a_nx:
-    add x22, x22, 1
-    b .ccm_a_lp
-
-    // ---- x86-64: mov dst, k1 ; add/sub/or/xor dst, k2 (flags dead) -> shorter single mov ----
-.ccm_x86:
-    mov x22, 0
-.ccm_x_lp:
-    cmp x22, x20
-    b.ge .ccm_ret
-    mov x0, x22
-    bl core.stmt_ptr
-    mov x23, x0                 // st2
-    ldr x1, [x23, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .ccm_x_nx
-    ldr x1, [x23, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .ccm_x_nx
-    ldr x1, [x23, kyogre.SN_SUGAR]
-    cbnz x1, .ccm_x_nx
-    mov x2, advise.CF_SIZE
-    madd x3, x22, x2, x21
-    ldr x4, [x3, advise.CF_LIVE_F]
-    lsr x4, x4, 32
-    tst x4, advise.XF_ALL
-    b.ne .ccm_x_nx
-    ldr x24, [x23, kyogre.SN_ARG1]
-    cbz x24, .ccm_x_nx
-    ldr x1, [x24, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .ccm_x_nx
-    ldr x2, [x24, x86_enc.XI_LOCK]
-    ldr x3, [x24, x86_enc.XI_REP]
-    orr x2, x2, x3
-    ldr x3, [x24, x86_enc.XI_OSZ]
-    orr x2, x2, x3
-    ldr x3, [x24, x86_enc.XI_ASZ]
-    orr x2, x2, x3
-    cbnz x2, .ccm_x_nx
-    add x6, x24, x86_enc.XI_OPS
-    ldr x1, [x6, x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .ccm_x_nx
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_IMM
-    b.ne .ccm_x_nx
-    ldr x7, [x6, x86_enc.XO_RCLS]
-    ldr x8, [x6, x86_enc.XO_RNUM]
-    cmp x8, 4
-    b.eq .ccm_x_nx
-    cmp x7, x86_enc.XR_GP64
-    b.eq .ccm_x_op
-    cmp x7, x86_enc.XR_GP32
-    b.ne .ccm_x_nx
-.ccm_x_op:
-    stp x7, x8, [sp, 88]
-    // Identify op: 0=add, 1=sub, 2=or, 3=xor
-    ldr x0, [x24, x86_enc.XI_MNEM]
-    adr x1, advise.m_add
-    bl sys.streq
-    mov x25, 0
-    cbnz x0, .ccm_x_prev
-    ldr x0, [x24, x86_enc.XI_MNEM]
-    adr x1, advise.m_sub
-    bl sys.streq
-    mov x25, 1
-    cbnz x0, .ccm_x_prev
-    ldr x0, [x24, x86_enc.XI_MNEM]
-    adr x1, advise.d_xm_or
-    bl sys.streq
-    mov x25, 2
-    cbnz x0, .ccm_x_prev
-    ldr x0, [x24, x86_enc.XI_MNEM]
-    adr x1, advise.d_xm_xor
-    bl sys.streq
-    mov x25, 3
-    cbz x0, .ccm_x_nx
-.ccm_x_prev:
-    mov x0, x19
-    mov x1, x22
-    bl advise.find_single_entry_prev_insn
-    cmp x0, 0
-    b.lt .ccm_x_nx
-    bl core.stmt_ptr
-    mov x26, x0                 // st1
-    ldr x1, [x26, kyogre.SN_BITS]
-    cmp x1, 64
-    b.ne .ccm_x_nx
-    ldr x1, [x26, kyogre.SN_SUGAR]
-    cbnz x1, .ccm_x_nx
-    ldr x27, [x26, kyogre.SN_ARG1]
-    cbz x27, .ccm_x_nx
-    ldr x0, [x27, x86_enc.XI_MNEM]
-    adr x1, advise.m_mov
-    bl sys.streq
-    cbz x0, .ccm_x_nx
-    ldr x1, [x27, x86_enc.XI_NOPS]
-    cmp x1, 2
-    b.ne .ccm_x_nx
-    ldr x2, [x27, x86_enc.XI_LOCK]
-    ldr x3, [x27, x86_enc.XI_REP]
-    orr x2, x2, x3
-    ldr x3, [x27, x86_enc.XI_OSZ]
-    orr x2, x2, x3
-    ldr x3, [x27, x86_enc.XI_ASZ]
-    orr x2, x2, x3
-    cbnz x2, .ccm_x_nx
-    add x6, x27, x86_enc.XI_OPS
-    ldr x1, [x6, x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_REG
-    b.ne .ccm_x_nx
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_IMM
-    b.ne .ccm_x_nx
-    ldp x7, x8, [sp, 88]
-    ldr x3, [x6, x86_enc.XO_RCLS]
-    ldr x4, [x6, x86_enc.XO_RNUM]
-    cmp x3, x7
-    b.ne .ccm_x_nx
-    cmp x4, x8
-    b.ne .ccm_x_nx
-    // Evaluate k1 and k2
-    mov x0, x26
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .ccm_x_nx
-    str x0, [sp, 104]           // k1
-    add x6, x24, x86_enc.XI_OPS
-    mov x0, x23
-    ldr x1, [x6, x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
-    bl advise.eval_pure_i64
-    cbz x1, .ccm_x_nx
-    ldr x10, [sp, 104]
-    cbnz x25, .ccm_x_s
-    add x10, x10, x0
-    b .ccm_x_c
-.ccm_x_s:
-    cmp x25, 1
-    b.ne .ccm_x_o
-    sub x10, x10, x0
-    b .ccm_x_c
-.ccm_x_o:
-    cmp x25, 2
-    b.ne .ccm_x_xr
-    orr x10, x10, x0
-    b .ccm_x_c
-.ccm_x_xr:
-    eor x10, x10, x0
-.ccm_x_c:
-    // Estimate single mov size: 5/6B if u32, 7B if s32, else 10B
-    ldp x7, x8, [sp, 88]
-    cmp x7, x86_enc.XR_GP32
-    b.ne .ccm_x_sz64
-    mov w10, w10
-.ccm_x_sz64:
-    lsr x11, x10, 32
-    str x11, [sp, 120]          // hi32 == 0 -> uses 32-bit mov r32, imm32
-    cbnz x11, .ccm_x_s32
-    cmp x8, 8
-    mov x3, 5
-    cinc x3, x3, ge
-    b .ccm_x_cmp
-.ccm_x_s32:
-    sxtw x11, w10
-    cmp x10, x11
-    mov x3, 7
-    mov x4, 10
-    csel x3, x3, x4, eq
-.ccm_x_cmp:
-    ldr x5, [x26, kyogre.SN_SIZE_B]
-    ldr x6, [x23, kyogre.SN_SIZE_B]
-    add x5, x5, x6
-    cmp x3, x5
-    b.ge .ccm_x_nx
-    sub x9, x5, x3
-    str x9, [sp, 112]
-    ldr x0, [x26, kyogre.SN_FILE]
-    ldr x1, [x26, kyogre.SN_LINE]
-    adr x2, d_r_cmat
-    bl advise.is_suppressed_at
-    cbnz x0, .ccm_x_nx
-    bl advise.sb_begin
-    str x0, [sp, 104]
-    adr x0, d_s_cm_x1
-    bl advise.sb_cstr
-    ldr x0, [sp, 96]
-    ldr x11, [sp, 120]
-    cbnz x11, .ccm_x_r64n
-    bl advise.x64_reg32_name
-    b .ccm_x_rn
-.ccm_x_r64n:
-    bl advise.x64_reg64_name
-.ccm_x_rn:
-    bl advise.sb_cstr
-    adr x0, d_s_cm_x2
-    bl advise.sb_cstr
-    ldr x0, [sp, 112]
-    bl advise.sb_u64
-    adr x0, d_s_rzt_m3
-    bl advise.sb_cstr
-    bl advise.sb_end
-
-    adr x0, d_s_cm_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_cmat
-    ldr x2, [x26, kyogre.SN_FILE]
-    ldr x3, [x26, kyogre.SN_LINE]
-    ldr x4, [sp, 104 + 16]
-    adr x5, d_s_cm_xact
-    adr x6, d_s_cm_xcan
-    adr x7, d_s_cm_xevs
-    bl advise.push_finding
-    add sp, sp, 16
-.ccm_x_nx:
-    add x22, x22, 1
-    b .ccm_x_lp
-.ccm_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 144
-    ret
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0, r1 @ abi.ret1
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, stmt_len @ abi.s1, idx @ abi.s2, stmt0 @ abi.s3, ins0 @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(cfg: u64, rcls: u64, rnum: u64, val: u64, end_idx: u64, cnt: u64, nx: u64, stn: u64, insn: u64, k16: u64, op_k: u64, stmt1: u64, k1: u64, hi32: u64, saved: u64, sbp: u64, ok: u64, fd: u8[64]), align 16
+            ctx = a0
+            t0 = mem64[ctx + advise.AC_CFG_CONV]
+            if t0 ~= 0 then
+                addr.near @a0, d_r_cmat
+                invoke advise.is_rule_hidden
+                if r0 == 0 then
+                    stmt_len = mem64[state + kyogre.ST_STMT_LEN]
+                    t0 = mem64[ctx + advise.AC_CFG]
+                    mem64[stack + frame.cfg] = t0
+                    ins0 = 0
+                    t0 = mem64[state + kyogre.ST_ARCH]
+                    if t0 == kyogre.ARCH_AARCH64 then
+                        // ---- AArch64: movz + movk... that fits single 4-byte `mov` ----
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            stmt0 = r0
+                            t0 = mem64[stmt0 + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[stmt0 + kyogre.SN_SUGAR]
+                                if t0 == 0 then
+                                    ins0 = mem64[stmt0 + kyogre.SN_ARG1]
+                                    if ins0 ~= 0 then
+                                        a0 = mem64[ins0 + a64_enc.AI_MNEM]
+                                        addr.near @a1, advise.d_m_movz
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = mem64[ins0 + a64_enc.AI_NOPS]
+                                            if t0 >=s 2 then
+                                                t0 = ins0
+                                                t0 += a64_enc.AI_OPS
+                                                t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                if t1 == a64_enc.AOP_REG then
+                                                    a0 = mem64[t0 + a64_enc.AO_A]
+                                                    a1 = mem64[t0 + a64_enc.AO_B]
+                                                    u0 = 0
+                                                    if a0 == a64_enc.RCLS_X then
+                                                        u0 = 1
+                                                    else
+                                                        if a0 == a64_enc.RCLS_W then
+                                                            u0 = 1
+                                                        end
+                                                    end
+                                                    if u0 ~= 0 then
+                                                        if a1 <=u 30 then
+                                                            mem64[stack + frame.rcls] = a0
+                                                            mem64[stack + frame.rnum] = a1
+                                                            t1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_KIND]
+                                                            if t1 == a64_enc.AOP_IMM then
+                                                                a0 = stmt0
+                                                                a1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_E]
+                                                                invoke advise.eval_pure_u32
+                                                                if r1 ~= 0 then
+                                                                    t0 = r0
+                                                                    t0 >>= 16
+                                                                    if t0 == 0 then
+                                                                        mem64[stack + frame.val] = r0
+                                                                        u0 = 1
+                                                                        t0 = mem64[ins0 + a64_enc.AI_NOPS]
+                                                                        if t0 >=s 3 then
+                                                                            t0 = ins0
+                                                                            t0 += a64_enc.AI_OPS + AO_SIZE2
+                                                                            t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                                            if t1 == a64_enc.AOP_MOD then
+                                                                                a0 = stmt0
+                                                                                a1 = mem64[t0 + a64_enc.AO_B]
+                                                                                invoke advise.eval_pure_u32
+                                                                                if r1 ~= 0 then
+                                                                                    t0 = mem64[stack + frame.val]
+                                                                                    if r0 == 16 then
+                                                                                        t0 <<= 16
+                                                                                    else
+                                                                                        if r0 == 32 then
+                                                                                            t0 <<= 32
+                                                                                        else
+                                                                                            if r0 == 48 then
+                                                                                                t0 <<= 48
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                    mem64[stack + frame.val] = t0
+                                                                                    u0 = 1
+                                                                                else
+                                                                                    u0 = 0
+                                                                                end
+                                                                            else
+                                                                                u0 = 0
+                                                                            end
+                                                                        end
+                                                                        if u0 ~= 0 then
+                                                                            mem64[stack + frame.end_idx] = idx
+                                                                            t0 = 1
+                                                                            mem64[stack + frame.cnt] = t0
+                                                                            mem64[stack + frame.ok] = t0
+                                                                            while t0 ~= 0 do
+                                                                                t0 = 0
+                                                                                mem64[stack + frame.ok] = t0
+                                                                                a0 = mem64[stack + frame.end_idx]
+                                                                                a0 += 1
+                                                                                invoke next_insn_idx
+                                                                                if r0 >=s 0 then
+                                                                                    mem64[stack + frame.nx] = r0
+                                                                                    a1 = r0
+                                                                                    a0 = ctx
+                                                                                    invoke advise.find_single_entry_prev_insn
+                                                                                    t0 = mem64[stack + frame.end_idx]
+                                                                                    if r0 == t0 then
+                                                                                        a0 = mem64[stack + frame.nx]
+                                                                                        invoke core.stmt_ptr
+                                                                                        mem64[stack + frame.stn] = r0
+                                                                                        t0 = mem64[r0 + kyogre.SN_SUGAR]
+                                                                                        if t0 == 0 then
+                                                                                            t0 = mem64[r0 + kyogre.SN_ARG1]
+                                                                                            if t0 ~= 0 then
+                                                                                                mem64[stack + frame.insn] = t0
+                                                                                                a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                                                                                addr.near @a1, advise.d_m_movk
+                                                                                                invoke sys.streq
+                                                                                                if r0 ~= 0 then
+                                                                                                    t0 = mem64[stack + frame.insn]
+                                                                                                    t0 += a64_enc.AI_OPS
+                                                                                                    t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                                                                    if t1 == a64_enc.AOP_REG then
+                                                                                                        t1 = mem64[t0 + a64_enc.AO_A]
+                                                                                                        a0 = mem64[stack + frame.rcls]
+                                                                                                        if t1 == a0 then
+                                                                                                            t1 = mem64[t0 + a64_enc.AO_B]
+                                                                                                            a0 = mem64[stack + frame.rnum]
+                                                                                                            if t1 == a0 then
+                                                                                                                t1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_KIND]
+                                                                                                                if t1 == a64_enc.AOP_IMM then
+                                                                                                                    a0 = mem64[stack + frame.stn]
+                                                                                                                    a1 = mem64[t0 + a64_enc.AO_SIZE + a64_enc.AO_E]
+                                                                                                                    invoke advise.eval_pure_u32
+                                                                                                                    if r1 ~= 0 then
+                                                                                                                        t0 = r0
+                                                                                                                        t0 >>= 16
+                                                                                                                        if t0 == 0 then
+                                                                                                                            mem64[stack + frame.k16] = r0
+                                                                                                                            t0 = mem64[stack + frame.insn]
+                                                                                                                            t1 = mem64[t0 + a64_enc.AI_NOPS]
+                                                                                                                            r0 = 0
+                                                                                                                            u0 = 1
+                                                                                                                            if t1 >=s 3 then
+                                                                                                                                t0 += a64_enc.AI_OPS + AO_SIZE2
+                                                                                                                                t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                                                                                                if t1 == a64_enc.AOP_MOD then
+                                                                                                                                    a0 = mem64[stack + frame.stn]
+                                                                                                                                    a1 = mem64[t0 + a64_enc.AO_B]
+                                                                                                                                    invoke advise.eval_pure_u32
+                                                                                                                                    if r1 == 0 then
+                                                                                                                                        u0 = 0
+                                                                                                                                    else
+                                                                                                                                        u0 = 1
+                                                                                                                                    end
+                                                                                                                                else
+                                                                                                                                    u0 = 0
+                                                                                                                                end
+                                                                                                                            end
+                                                                                                                            if u0 ~= 0 then
+                                                                                                                                t0 = 0xffff
+                                                                                                                                t1 = mem64[stack + frame.k16]
+                                                                                                                                if r0 == 16 then
+                                                                                                                                    t0 <<= 16
+                                                                                                                                    t1 <<= 16
+                                                                                                                                else
+                                                                                                                                    if r0 == 32 then
+                                                                                                                                        t0 <<= 32
+                                                                                                                                        t1 <<= 32
+                                                                                                                                    else
+                                                                                                                                        if r0 == 48 then
+                                                                                                                                            t0 <<= 48
+                                                                                                                                            t1 <<= 48
+                                                                                                                                        end
+                                                                                                                                    end
+                                                                                                                                end
+                                                                                                                                t0 = ~t0
+                                                                                                                                a0 = mem64[stack + frame.val]
+                                                                                                                                a0 &= t0
+                                                                                                                                a0 |= t1
+                                                                                                                                mem64[stack + frame.val] = a0
+                                                                                                                                t0 = mem64[stack + frame.nx]
+                                                                                                                                mem64[stack + frame.end_idx] = t0
+                                                                                                                                t0 = mem64[stack + frame.cnt]
+                                                                                                                                t0 += 1
+                                                                                                                                mem64[stack + frame.cnt] = t0
+                                                                                                                                t0 = 1
+                                                                                                                                mem64[stack + frame.ok] = t0
+                                                                                                                            end
+                                                                                                                        end
+                                                                                                                    end
+                                                                                                                end
+                                                                                                            end
+                                                                                                        end
+                                                                                                    end
+                                                                                                end
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                                t0 = mem64[stack + frame.ok]
+                                                                            end
+                                                                            t0 = mem64[stack + frame.cnt]
+                                                                            if t0 >=s 2 then
+                                                                                t0 = mem64[stack + frame.rcls]
+                                                                                if t0 == a64_enc.RCLS_X then
+                                                                                    a1 = 1
+                                                                                else
+                                                                                    a1 = 0
+                                                                                end
+                                                                                a0 = mem64[stack + frame.val]
+                                                                                invoke a64_can_single_mov_imm
+                                                                                if r0 ~= 0 then
+                                                                                    a0 = mem64[stmt0 + kyogre.SN_FILE]
+                                                                                    a1 = mem64[stmt0 + kyogre.SN_LINE]
+                                                                                    addr.near @a2, d_r_cmat
+                                                                                    invoke advise.is_suppressed_at
+                                                                                    if r0 == 0 then
+                                                                                        t0 = mem64[stack + frame.cnt]
+                                                                                        t0 -= 1
+                                                                                        mem64[stack + frame.cnt] = t0
+                                                                                        invoke advise.sb_begin
+                                                                                        mem64[stack + frame.sbp] = r0
+                                                                                        addr.near @a0, s_rm_m1
+                                                                                        invoke advise.sb_cstr
+                                                                                        a0 = mem64[stack + frame.rcls]
+                                                                                        a1 = mem64[stack + frame.rnum]
+                                                                                        invoke advise.sb_a64_reg
+                                                                                        addr.near @a0, d_s_cm_hx
+                                                                                        invoke advise.sb_cstr
+                                                                                        a0 = mem64[stack + frame.val]
+                                                                                        invoke advise.sb_u64
+                                                                                        addr.near @a0, d_s_cm_a2
+                                                                                        invoke advise.sb_cstr
+                                                                                        a0 = mem64[stack + frame.cnt]
+                                                                                        invoke advise.sb_u64
+                                                                                        addr.near @a0, d_s_cm_a3
+                                                                                        invoke advise.sb_cstr
+                                                                                        a0 = mem64[stack + frame.cnt]
+                                                                                        a0 <<= 2
+                                                                                        invoke advise.sb_u64
+                                                                                        addr.near @a0, d_s_rzt_m3
+                                                                                        invoke advise.sb_cstr
+                                                                                        a0 = mem64[stack + frame.sbp]
+                                                                                        invoke advise.sb_end
+                                                                                        addr_stack @a1, frame.fd
+                                                                                        addr.near @t0, d_r_cmat
+                                                                                        mem64[a1 + advise.FD_RULE] = t0
+                                                                                        t0 = mem64[stmt0 + kyogre.SN_FILE]
+                                                                                        mem64[a1 + advise.FD_FILE] = t0
+                                                                                        t0 = mem64[stmt0 + kyogre.SN_LINE]
+                                                                                        mem64[a1 + advise.FD_LINE] = t0
+                                                                                        mem64[a1 + advise.FD_MSG] = r0
+                                                                                        addr.near @t0, d_s_cm_aact
+                                                                                        mem64[a1 + advise.FD_ACT] = t0
+                                                                                        addr.near @t0, d_s_cm_acan
+                                                                                        mem64[a1 + advise.FD_CAN] = t0
+                                                                                        addr.near @t0, d_s_cm_aevs
+                                                                                        mem64[a1 + advise.FD_EVS] = t0
+                                                                                        addr.near @t0, d_s_cm_cs
+                                                                                        mem64[a1 + advise.FD_CS] = t0
+                                                                                        a0 = ctx
+                                                                                        invoke advise.push_finding_rec
+                                                                                    end
+                                                                                end
+                                                                                idx = mem64[stack + frame.end_idx]
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                    else
+                        // ---- x86-64: mov dst, k1 ; add/sub/or/xor dst, k2 (flags dead) -> shorter single mov ----
+                        idx = 0
+                        while idx <s stmt_len do
+                            a0 = idx
+                            invoke core.stmt_ptr
+                            stmt0 = r0
+                            u0 = 0
+                            t0 = mem64[stmt0 + kyogre.SN_KIND]
+                            if t0 == kyogre.STMT_INSN then
+                                t0 = mem64[stmt0 + kyogre.SN_BITS]
+                                if t0 == 64 then
+                                    t0 = mem64[stmt0 + kyogre.SN_SUGAR]
+                                    if t0 == 0 then
+                                        t0 = idx
+                                        t1 = advise.CF_SIZE
+                                        t0 *= t1
+                                        t1 = mem64[stack + frame.cfg]
+                                        t0 += t1
+                                        t0 = mem64[t0 + advise.CF_LIVE_F]
+                                        t0 >>= 32
+                                        t0 &= advise.XF_ALL
+                                        if t0 == 0 then
+                                            ins0 = mem64[stmt0 + kyogre.SN_ARG1]
+                                            if ins0 ~= 0 then
+                                                t1 = mem64[ins0 + x86_enc.XI_NOPS]
+                                                if t1 == 2 then
+                                                    t1 = mem64[ins0 + x86_enc.XI_LOCK]
+                                                    u0 = mem64[ins0 + x86_enc.XI_REP]
+                                                    t1 |= u0
+                                                    u0 = mem64[ins0 + x86_enc.XI_OSZ]
+                                                    t1 |= u0
+                                                    u0 = mem64[ins0 + x86_enc.XI_ASZ]
+                                                    t1 |= u0
+                                                    u0 = 0
+                                                    if t1 == 0 then
+                                                        t0 = ins0
+                                                        t0 += x86_enc.XI_OPS
+                                                        t1 = mem64[t0 + x86_enc.XO_KIND]
+                                                        if t1 == x86_enc.XOP_REG then
+                                                            t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                                            if t1 == x86_enc.XOP_IMM then
+                                                                a0 = mem64[t0 + x86_enc.XO_RCLS]
+                                                                a1 = mem64[t0 + x86_enc.XO_RNUM]
+                                                                if a1 ~= 4 then
+                                                                    if a0 == x86_enc.XR_GP64 then
+                                                                        u0 = 1
+                                                                    else
+                                                                        if a0 == x86_enc.XR_GP32 then
+                                                                            u0 = 1
+                                                                        end
+                                                                    end
+                                                                    if u0 ~= 0 then
+                                                                        mem64[stack + frame.rcls] = a0
+                                                                        mem64[stack + frame.rnum] = a1
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            if u0 ~= 0 then
+                                t0 = -1
+                                mem64[stack + frame.op_k] = t0
+                                a0 = mem64[ins0 + x86_enc.XI_MNEM]
+                                addr.near @a1, advise.m_add
+                                invoke sys.streq
+                                if r0 ~= 0 then
+                                    t0 = 0
+                                    mem64[stack + frame.op_k] = t0
+                                else
+                                    a0 = mem64[ins0 + x86_enc.XI_MNEM]
+                                    addr.near @a1, advise.m_sub
+                                    invoke sys.streq
+                                    if r0 ~= 0 then
+                                        t0 = 1
+                                        mem64[stack + frame.op_k] = t0
+                                    else
+                                        a0 = mem64[ins0 + x86_enc.XI_MNEM]
+                                        addr.near @a1, advise.d_xm_or
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = 2
+                                            mem64[stack + frame.op_k] = t0
+                                        else
+                                            a0 = mem64[ins0 + x86_enc.XI_MNEM]
+                                            addr.near @a1, advise.d_xm_xor
+                                            invoke sys.streq
+                                            if r0 ~= 0 then
+                                                t0 = 3
+                                                mem64[stack + frame.op_k] = t0
+                                            end
+                                        end
+                                    end
+                                end
+                                t0 = mem64[stack + frame.op_k]
+                                if t0 >=s 0 then
+                                    a0 = ctx
+                                    a1 = idx
+                                    invoke advise.find_single_entry_prev_insn
+                                    if r0 >=s 0 then
+                                        a0 := r0
+                                        invoke core.stmt_ptr
+                                        mem64[stack + frame.stmt1] = r0
+                                        t0 = mem64[r0 + kyogre.SN_BITS]
+                                        if t0 == 64 then
+                                            t0 = mem64[r0 + kyogre.SN_SUGAR]
+                                            if t0 == 0 then
+                                                t0 = mem64[r0 + kyogre.SN_ARG1]
+                                                if t0 ~= 0 then
+                                                    mem64[stack + frame.insn] = t0
+                                                    a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                    addr.near @a1, advise.m_mov
+                                                    invoke sys.streq
+                                                    if r0 ~= 0 then
+                                                        t0 = mem64[stack + frame.insn]
+                                                        t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                                        if t1 == 2 then
+                                                            t1 = mem64[t0 + x86_enc.XI_LOCK]
+                                                            u0 = mem64[t0 + x86_enc.XI_REP]
+                                                            t1 |= u0
+                                                            u0 = mem64[t0 + x86_enc.XI_OSZ]
+                                                            t1 |= u0
+                                                            u0 = mem64[t0 + x86_enc.XI_ASZ]
+                                                            t1 |= u0
+                                                            if t1 == 0 then
+                                                                t0 += x86_enc.XI_OPS
+                                                                t1 = mem64[t0 + x86_enc.XO_KIND]
+                                                                if t1 == x86_enc.XOP_REG then
+                                                                    t1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_KIND]
+                                                                    if t1 == x86_enc.XOP_IMM then
+                                                                        a0 = mem64[t0 + x86_enc.XO_RCLS]
+                                                                        t1 = mem64[stack + frame.rcls]
+                                                                        if a0 == t1 then
+                                                                            a0 = mem64[t0 + x86_enc.XO_RNUM]
+                                                                            t1 = mem64[stack + frame.rnum]
+                                                                            if a0 == t1 then
+                                                                                a0 = mem64[stack + frame.stmt1]
+                                                                                a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+                                                                                invoke advise.eval_pure_i64
+                                                                                if r1 ~= 0 then
+                                                                                    mem64[stack + frame.k1] = r0
+                                                                                    t0 = ins0
+                                                                                    t0 += x86_enc.XI_OPS
+                                                                                    a0 = stmt0
+                                                                                    a1 = mem64[t0 + x86_enc.XO_SIZE + x86_enc.XO_BASE_CLS]
+                                                                                    invoke advise.eval_pure_i64
+                                                                                    if r1 ~= 0 then
+                                                                                        t0 = mem64[stack + frame.k1]
+                                                                                        t1 = mem64[stack + frame.op_k]
+                                                                                        if t1 == 0 then
+                                                                                            t0 += r0
+                                                                                        else
+                                                                                            if t1 == 1 then
+                                                                                                t0 -= r0
+                                                                                            else
+                                                                                                if t1 == 2 then
+                                                                                                    t0 |= r0
+                                                                                                else
+                                                                                                    t0 ~= r0
+                                                                                                end
+                                                                                            end
+                                                                                        end
+                                                                                        t1 = mem64[stack + frame.rcls]
+                                                                                        if t1 == x86_enc.XR_GP32 then
+                                                                                            t0:32 = t0:32
+                                                                                        end
+                                                                                        t1 = t0
+                                                                                        t1 >>= 32
+                                                                                        mem64[stack + frame.hi32] = t1
+                                                                                        if t1 == 0 then
+                                                                                            t1 = mem64[stack + frame.rnum]
+                                                                                            if t1 <s 8 then
+                                                                                                u0 = 5
+                                                                                            else
+                                                                                                u0 = 6
+                                                                                            end
+                                                                                        else
+                                                                                            t1 = sext32(t0)
+                                                                                            if t0 == t1 then
+                                                                                                u0 = 7
+                                                                                            else
+                                                                                                u0 = 10
+                                                                                            end
+                                                                                        end
+                                                                                        t1 = mem64[stack + frame.stmt1]
+                                                                                        t0 = mem64[t1 + kyogre.SN_SIZE_B]
+                                                                                        t1 = mem64[stmt0 + kyogre.SN_SIZE_B]
+                                                                                        t0 += t1
+                                                                                        if u0 <s t0 then
+                                                                                            t0 -= u0
+                                                                                            mem64[stack + frame.saved] = t0
+                                                                                            t1 = mem64[stack + frame.stmt1]
+                                                                                            a0 = mem64[t1 + kyogre.SN_FILE]
+                                                                                            a1 = mem64[t1 + kyogre.SN_LINE]
+                                                                                            addr.near @a2, d_r_cmat
+                                                                                            invoke advise.is_suppressed_at
+                                                                                            if r0 == 0 then
+                                                                                                invoke advise.sb_begin
+                                                                                                mem64[stack + frame.sbp] = r0
+                                                                                                addr.near @a0, d_s_cm_x1
+                                                                                                invoke advise.sb_cstr
+                                                                                                a0 = mem64[stack + frame.rnum]
+                                                                                                t1 = mem64[stack + frame.hi32]
+                                                                                                if t1 ~= 0 then
+                                                                                                    invoke advise.x64_reg64_name
+                                                                                                else
+                                                                                                    invoke advise.x64_reg32_name
+                                                                                                end
+                                                                                                a0 := r0
+                                                                                                invoke advise.sb_cstr
+                                                                                                addr.near @a0, d_s_cm_x2
+                                                                                                invoke advise.sb_cstr
+                                                                                                a0 = mem64[stack + frame.saved]
+                                                                                                invoke advise.sb_u64
+                                                                                                addr.near @a0, d_s_rzt_m3
+                                                                                                invoke advise.sb_cstr
+                                                                                                a0 = mem64[stack + frame.sbp]
+                                                                                                invoke advise.sb_end
+                                                                                                addr_stack @a1, frame.fd
+                                                                                                addr.near @t0, d_r_cmat
+                                                                                                mem64[a1 + advise.FD_RULE] = t0
+                                                                                                t1 = mem64[stack + frame.stmt1]
+                                                                                                t0 = mem64[t1 + kyogre.SN_FILE]
+                                                                                                mem64[a1 + advise.FD_FILE] = t0
+                                                                                                t0 = mem64[t1 + kyogre.SN_LINE]
+                                                                                                mem64[a1 + advise.FD_LINE] = t0
+                                                                                                mem64[a1 + advise.FD_MSG] = r0
+                                                                                                addr.near @t0, d_s_cm_xact
+                                                                                                mem64[a1 + advise.FD_ACT] = t0
+                                                                                                addr.near @t0, d_s_cm_xcan
+                                                                                                mem64[a1 + advise.FD_CAN] = t0
+                                                                                                addr.near @t0, d_s_cm_xevs
+                                                                                                mem64[a1 + advise.FD_EVS] = t0
+                                                                                                addr.near @t0, d_s_cm_cs
+                                                                                                mem64[a1 + advise.FD_CS] = t0
+                                                                                                a0 = ctx
+                                                                                                invoke advise.push_finding_rec
+                                                                                            end
+                                                                                        end
+                                                                                    end
+                                                                                end
+                                                                            end
+                                                                        end
+                                                                    end
+                                                                end
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            idx += 1
+                        end
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_r_cmat:    byte "constant-materialization", 0
 d_s_cm_hx:   byte ", ", 0
 d_s_cm_a2:   byte "` materializes the same constant in 1 instruction and preserves NZCV. It saves ", 0
@@ -2264,328 +2718,406 @@ d_s_cm_xcan: byte "mov r, combined_imm", 0
 d_s_cm_xevs: byte "single entry through mov; all RFLAGS are proven dead after arithmetic", 0
 d_s_cm_cs:   byte "local: shorter constant materialization", 0
 
-// check_direct_match_dispatch(x0=AdviseCtx*) — Both architectures proven
+// check_direct_match_dispatch(arg0=AdviseCtx*) — Both architectures proven
 align 4
 check_direct_match_dispatch:
-    stp x29, x30, [sp, -112]!
-    stp x19, x20, [sp, 16]
-    stp x21, x22, [sp, 32]
-    stp x23, x24, [sp, 48]
-    stp x25, x26, [sp, 64]
-    str x27, [sp, 80]
+    do portable
+        let a0 @ abi.arg0, a1 @ abi.arg1, a2 @ abi.arg2, r0 @ abi.ret0
+        let t0 @ abi.t0, t1 @ abi.t1, u0 @ abi.arg3
+        let ctx @ abi.s0, marms @ abi.s1, mlen @ abi.s2, idx @ abi.s3, mam @ abi.s4
+        frame save abi.lr, abi.s0, abi.s1, abi.s2, abi.s3, abi.s4, locals(bi: u64, bend: u64, icnt: u64, bidx: u64, bst: u64, bins: u64, tgt: u64, taddr: u64, orig_b: u64, base_a: u64, cand_b: u64, sbp: u64, cur_st: u64, ok: u64, fd: u8[64]), align 16
+            ctx = a0
+            addr.near @a0, d_r_dmd
+            invoke advise.is_rule_hidden
+            if r0 == 0 then
+                marms = mem64[state + kyogre.ST_MARMS]
+                if marms ~= 0 then
+                    mlen = mem64[state + kyogre.ST_MARM_LEN]
+                    idx = 0
+                    while idx <s mlen do
+                        mam = idx
+                        mam <<= 6
+                        mam += marms
+                        a0 = mem64[mam + kyogre.MAM_FILE]
+                        a1 = mem64[mam + kyogre.MAM_LINE]
+                        addr.near @a2, d_r_dmd
+                        invoke advise.is_suppressed_at
+                        if r0 == 0 then
+                            // Check [body_start, body_end) has NO labels/data and EXACTLY 1 direct jump
+                            t0 = mem64[mam + kyogre.MAM_BODY_START]
+                            t1 = mem64[mam + kyogre.MAM_BODY_END]
+                            mem64[stack + frame.bi] = t0
+                            mem64[stack + frame.bend] = t1
+                            t0 = 0
+                            mem64[stack + frame.icnt] = t0
+                            mem64[stack + frame.bidx] = t0
+                            t0 = 1
+                            mem64[stack + frame.ok] = t0
+                            t0 = mem64[stack + frame.bi]
+                            t1 = mem64[stack + frame.bend]
+                            while t0 <s t1 do
+                                a0 = t0
+                                invoke core.stmt_ptr
+                                t0 = mem64[r0 + kyogre.SN_KIND]
+                                if t0 == kyogre.STMT_INSN then
+                                    t1 = mem64[stack + frame.icnt]
+                                    t1 += 1
+                                    mem64[stack + frame.icnt] = t1
+                                    if t1 >u 1 then
+                                        t0 = 0
+                                        mem64[stack + frame.ok] = t0
+                                        break
+                                    end
+                                    t1 = mem64[stack + frame.bi]
+                                    mem64[stack + frame.bidx] = t1
+                                else
+                                    if t0 ~= kyogre.STMT_ANCHOR then
+                                        t0 = 0
+                                        mem64[stack + frame.ok] = t0
+                                        break
+                                    end
+                                end
+                                t0 = mem64[stack + frame.bi]
+                                t0 += 1
+                                mem64[stack + frame.bi] = t0
+                                t1 = mem64[stack + frame.bend]
+                            end
+                            t0 = mem64[stack + frame.ok]
+                            if t0 ~= 0 then
+                                t0 = mem64[stack + frame.icnt]
+                                if t0 ~= 1 then
+                                    t0 = 0
+                                    mem64[stack + frame.ok] = t0
+                                end
+                            end
+                            t0 = mem64[stack + frame.ok]
+                            if t0 ~= 0 then
+                                t0 = 0
+                                mem64[stack + frame.ok] = t0
+                                a0 = mem64[stack + frame.bidx]
+                                invoke core.stmt_ptr
+                                mem64[stack + frame.bst] = r0
+                                t0 = mem64[r0 + kyogre.SN_ARG1]
+                                if t0 ~= 0 then
+                                    mem64[stack + frame.bins] = t0
+                                    t1 = mem64[state + kyogre.ST_ARCH]
+                                    if t1 == kyogre.ARCH_AARCH64 then
+                                        a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                        addr.near @a1, advise.m_b
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = mem64[stack + frame.bins]
+                                            t1 = mem64[t0 + a64_enc.AI_NOPS]
+                                            if t1 == 1 then
+                                                t0 += a64_enc.AI_OPS
+                                                t1 = mem64[t0 + a64_enc.AO_KIND]
+                                                if t1 == a64_enc.AOP_IMM then
+                                                    t1 = mem64[t0 + a64_enc.AO_E]
+                                                    mem64[stack + frame.tgt] = t1
+                                                    t0 = 1
+                                                    mem64[stack + frame.ok] = t0
+                                                end
+                                            end
+                                        end
+                                    else
+                                        a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                        addr.near @a1, advise.xm_jmp
+                                        invoke sys.streq
+                                        if r0 ~= 0 then
+                                            t0 = mem64[stack + frame.bins]
+                                            t1 = mem64[t0 + x86_enc.XI_NOPS]
+                                            if t1 == 1 then
+                                                t0 += x86_enc.XI_OPS
+                                                t1 = mem64[t0 + x86_enc.XO_KIND]
+                                                if t1 == x86_enc.XOP_IMM then
+                                                    t1 = mem64[t0 + x86_enc.XO_BASE_CLS]
+                                                    mem64[stack + frame.tgt] = t1
+                                                    t0 = 1
+                                                    mem64[stack + frame.ok] = t0
+                                                end
+                                            end
+                                        end
+                                    end
+                                end
+                            end
+                            t0 = mem64[stack + frame.ok]
+                            if t0 ~= 0 then
+                                t0 = mem64[stack + frame.tgt]
+                                u0 = 0
+                                if t0 ~= 0 then
+                                    t1 = mem64[t0 + kyogre.EX_KIND]
+                                    if t1 == kyogre.EXPR_SYM then
+                                        u0 = 1
+                                    else
+                                        if t1 == kyogre.EXPR_LOCAL then
+                                            u0 = 1
+                                        else
+                                            if t1 == kyogre.EXPR_QUAL then
+                                                u0 = 1
+                                            end
+                                        end
+                                    end
+                                end
+                            else
+                                u0 = 0
+                            end
+                            if u0 ~= 0 then
+                                a0 = mem64[stack + frame.bst]
+                                a1 = mem64[stack + frame.tgt]
+                                invoke advise.resolve_expr_to_label_sym
+                                if r0 >=s 0 then
+                                    a0 := r0
+                                    invoke core.sym_ptr
+                                    t0 = mem64[r0 + kyogre.SM_ADDR_DEF]
+                                    if t0 ~= 0 then
+                                        t0 = mem64[r0 + kyogre.SM_ADDR]
+                                        mem64[stack + frame.taddr] = t0
+                                        // Compute orig_bytes across [cmp_start, span_end]
+                                        t0 = mem64[mam + kyogre.MAM_CMP_START]
+                                        mem64[stack + frame.bi] = t0
+                                        t0 = mem64[mam + kyogre.MAM_HAS_EXIT]
+                                        if t0 ~= 0 then
+                                            t1 = mem64[mam + kyogre.MAM_EXIT_IDX]
+                                        else
+                                            t1 = mem64[mam + kyogre.MAM_BODY_END]
+                                            t1 -= 1
+                                        end
+                                        mem64[stack + frame.bend] = t1
+                                        t0 = 0
+                                        mem64[stack + frame.orig_b] = t0
+                                        t0 = mem64[stack + frame.bi]
+                                        while t0 <=s t1 do
+                                            a0 = t0
+                                            invoke core.stmt_ptr
+                                            t0 = mem64[r0 + kyogre.SN_SIZE_B]
+                                            t1 = mem64[stack + frame.orig_b]
+                                            t1 += t0
+                                            mem64[stack + frame.orig_b] = t1
+                                            t0 = mem64[stack + frame.bi]
+                                            t0 += 1
+                                            mem64[stack + frame.bi] = t0
+                                            t1 = mem64[stack + frame.bend]
+                                        end
 
-    mov x19, x0
-    adr x0, d_r_dmd
-    bl advise.is_rule_hidden
-    cbnz x0, .cdm_ret
-    ldr x20, [x28, kyogre.ST_MARMS]
-    cbz x20, .cdm_ret
-    ldr x21, [x28, kyogre.ST_MARM_LEN]
-    mov x22, 0
-.cdm_lp:
-    cmp x22, x21
-    b.ge .cdm_ret
-    lsl x1, x22, 6
-    add x23, x20, x1            // MatchArmMeta*
-    ldr x0, [x23, kyogre.MAM_FILE]
-    ldr x1, [x23, kyogre.MAM_LINE]
-    adr x2, d_r_dmd
-    bl advise.is_suppressed_at
-    cbnz x0, .cdm_nx
+                                        t0 = mem64[state + kyogre.ST_ARCH]
+                                        if t0 == kyogre.ARCH_AARCH64 then
+                                            t0 = 1
+                                            mem64[stack + frame.ok] = t0
+                                            t0 = mem64[mam + kyogre.MAM_CMP_START]
+                                            t1 = mem64[mam + kyogre.MAM_BODY_START]
+                                            mem64[stack + frame.bi] = t0
+                                            mem64[stack + frame.bend] = t1
+                                            while t0 <s t1 do
+                                                a0 = t0
+                                                invoke core.stmt_ptr
+                                                mem64[stack + frame.cur_st] = r0
+                                                t0 = mem64[r0 + kyogre.SN_KIND]
+                                                if t0 == kyogre.STMT_INSN then
+                                                    t0 = mem64[r0 + kyogre.SN_ARG1]
+                                                    if t0 ~= 0 then
+                                                        a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                                        addr.near @a1, advise.m_cbz
+                                                        invoke sys.streq
+                                                        if r0 == 0 then
+                                                            t0 = mem64[stack + frame.cur_st]
+                                                            t0 = mem64[t0 + kyogre.SN_ARG1]
+                                                            a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                                            addr.near @a1, advise.m_cbnz
+                                                            invoke sys.streq
+                                                        end
+                                                        if r0 == 0 then
+                                                            t0 = mem64[stack + frame.cur_st]
+                                                            t0 = mem64[t0 + kyogre.SN_ARG1]
+                                                            a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                                            addr.near @a1, d_m_beq
+                                                            invoke sys.streq
+                                                        end
+                                                        if r0 == 0 then
+                                                            t0 = mem64[stack + frame.cur_st]
+                                                            t0 = mem64[t0 + kyogre.SN_ARG1]
+                                                            a0 = mem64[t0 + a64_enc.AI_MNEM]
+                                                            addr.near @a1, d_m_bne
+                                                            invoke sys.streq
+                                                        end
+                                                        if r0 ~= 0 then
+                                                            t0 = mem64[state + kyogre.ST_ORG]
+                                                            t1 = mem64[stack + frame.cur_st]
+                                                            t1 = mem64[t1 + kyogre.SN_OFFSET]
+                                                            t0 += t1
+                                                            t1 = mem64[stack + frame.taddr]
+                                                            t1 -= t0
+                                                            a0 = t1
+                                                            a0 &= 3
+                                                            if a0 ~= 0 then
+                                                                t0 = 0
+                                                                mem64[stack + frame.ok] = t0
+                                                                break
+                                                            end
+                                                            movi @a0, 1048576
+                                                            a1 = a0
+                                                            a1 = -a1
+                                                            if t1 <s a1 then
+                                                                t0 = 0
+                                                                mem64[stack + frame.ok] = t0
+                                                                break
+                                                            end
+                                                            a0 -= 4
+                                                            if t1 >s a0 then
+                                                                t0 = 0
+                                                                mem64[stack + frame.ok] = t0
+                                                                break
+                                                            end
+                                                        end
+                                                    end
+                                                end
+                                                t0 = mem64[stack + frame.bi]
+                                                t0 += 1
+                                                mem64[stack + frame.bi] = t0
+                                                t1 = mem64[stack + frame.bend]
+                                            end
+                                            u0 = mem64[stack + frame.ok]
+                                            if u0 ~= 0 then
+                                                t0 = mem64[mam + kyogre.MAM_HAS_EXIT]
+                                                t0 += 1
+                                                t0 <<= 2
+                                                t1 = mem64[stack + frame.orig_b]
+                                                if t1 <=s t0 then
+                                                    u0 = 0
+                                                end
+                                            end
+                                        else
+                                            // x86-64: measure cand_bytes across [cmp_start, body_start)
+                                            a0 = mem64[mam + kyogre.MAM_CMP_START]
+                                            invoke core.stmt_ptr
+                                            t0 = mem64[state + kyogre.ST_ORG]
+                                            t1 = mem64[r0 + kyogre.SN_OFFSET]
+                                            t0 += t1
+                                            mem64[stack + frame.base_a] = t0
+                                            t0 = 0
+                                            mem64[stack + frame.cand_b] = t0
+                                            t0 = mem64[mam + kyogre.MAM_CMP_START]
+                                            t1 = mem64[mam + kyogre.MAM_BODY_START]
+                                            mem64[stack + frame.bi] = t0
+                                            mem64[stack + frame.bend] = t1
+                                            while t0 <s t1 do
+                                                a0 = t0
+                                                invoke core.stmt_ptr
+                                                mem64[stack + frame.cur_st] = r0
+                                                t0 = mem64[r0 + kyogre.SN_KIND]
+                                                if t0 == kyogre.STMT_INSN then
+                                                    t0 = mem64[r0 + kyogre.SN_ARG1]
+                                                    r0 = 0
+                                                    if t0 ~= 0 then
+                                                        a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                        addr.near @a1, d_xm_jnz
+                                                        invoke sys.streq
+                                                        if r0 == 0 then
+                                                            t0 = mem64[stack + frame.cur_st]
+                                                            t0 = mem64[t0 + kyogre.SN_ARG1]
+                                                            a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                            addr.near @a1, d_xm_jz
+                                                            invoke sys.streq
+                                                        end
+                                                        if r0 == 0 then
+                                                            t0 = mem64[stack + frame.cur_st]
+                                                            t0 = mem64[t0 + kyogre.SN_ARG1]
+                                                            a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                            addr.near @a1, d_xm_jne
+                                                            invoke sys.streq
+                                                        end
+                                                        if r0 == 0 then
+                                                            t0 = mem64[stack + frame.cur_st]
+                                                            t0 = mem64[t0 + kyogre.SN_ARG1]
+                                                            a0 = mem64[t0 + x86_enc.XI_MNEM]
+                                                            addr.near @a1, d_xm_je
+                                                            invoke sys.streq
+                                                        end
+                                                    end
+                                                    if r0 ~= 0 then
+                                                        t0 = mem64[stack + frame.base_a]
+                                                        t1 = mem64[stack + frame.cand_b]
+                                                        t0 += t1
+                                                        t0 += 2
+                                                        t1 = mem64[stack + frame.taddr]
+                                                        t1 -= t0
+                                                        a0 = -128
+                                                        if t1 <s a0 then
+                                                            t0 = 6
+                                                        else
+                                                            if t1 >s 127 then
+                                                                t0 = 6
+                                                            else
+                                                                t0 = 2
+                                                            end
+                                                        end
+                                                    else
+                                                        t1 = mem64[stack + frame.cur_st]
+                                                        t0 = mem64[t1 + kyogre.SN_SIZE_B]
+                                                    end
+                                                    t1 = mem64[stack + frame.cand_b]
+                                                    t1 += t0
+                                                    mem64[stack + frame.cand_b] = t1
+                                                end
+                                                t0 = mem64[stack + frame.bi]
+                                                t0 += 1
+                                                mem64[stack + frame.bi] = t0
+                                                t1 = mem64[stack + frame.bend]
+                                            end
+                                            t0 = mem64[stack + frame.cand_b]
+                                            t1 = mem64[stack + frame.orig_b]
+                                            if t0 <s t1 then
+                                                u0 = 1
+                                            else
+                                                u0 = 0
+                                            end
+                                        end
 
-    // Check [body_start, body_end) has NO labels/data and EXACTLY 1 direct jump
-    ldr x24, [x23, kyogre.MAM_BODY_START]
-    ldr x25, [x23, kyogre.MAM_BODY_END]
-    mov x26, 0                  // insn_count
-    mov x27, 0                  // body_idx
-.cdm_blp:
-    cmp x24, x25
-    b.ge .cdm_bdone
-    mov x0, x24
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.eq .cdm_binsn
-    cmp x1, kyogre.STMT_ANCHOR
-    b.ne .cdm_nx
-    b .cdm_bnx
-.cdm_binsn:
-    add x26, x26, 1
-    cmp x26, 1
-    b.hi .cdm_nx
-    mov x27, x24
-.cdm_bnx:
-    add x24, x24, 1
-    b .cdm_blp
-.cdm_bdone:
-    cmp x26, 1
-    b.ne .cdm_nx
-
-    mov x0, x27
-    bl core.stmt_ptr
-    mov x24, x0                 // bst
-    ldr x25, [x24, kyogre.SN_ARG1]
-    cbz x25, .cdm_nx
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
-    b.eq .cdm_a64
-    // x86: jmp <imm>
-    ldr x0, [x25, x86_enc.XI_MNEM]
-    adr x1, advise.xm_jmp
-    bl sys.streq
-    cbz x0, .cdm_nx
-    ldr x1, [x25, x86_enc.XI_NOPS]
-    cmp x1, 1
-    b.ne .cdm_nx
-    add x6, x25, x86_enc.XI_OPS
-    ldr x1, [x6, x86_enc.XO_KIND]
-    cmp x1, x86_enc.XOP_IMM
-    b.ne .cdm_nx
-    ldr x26, [x6, x86_enc.XO_BASE_CLS] // tgt_expr
-    b .cdm_tgt
-.cdm_a64:
-    ldr x0, [x25, a64_enc.AI_MNEM]
-    adr x1, advise.m_b
-    bl sys.streq
-    cbz x0, .cdm_nx
-    ldr x1, [x25, a64_enc.AI_NOPS]
-    cmp x1, 1
-    b.ne .cdm_nx
-    add x6, x25, a64_enc.AI_OPS
-    ldr x1, [x6, a64_enc.AO_KIND]
-    cmp x1, a64_enc.AOP_IMM
-    b.ne .cdm_nx
-    ldr x26, [x6, a64_enc.AO_E] // tgt_expr
-.cdm_tgt:
-    cbz x26, .cdm_nx
-    ldr x1, [x26, kyogre.EX_KIND]
-    cmp x1, kyogre.EXPR_SYM
-    b.eq .cdm_eval
-    cmp x1, kyogre.EXPR_LOCAL
-    b.eq .cdm_eval
-    cmp x1, kyogre.EXPR_QUAL
-    b.ne .cdm_nx
-.cdm_eval:
-    // Resolve target label to concrete address (reject unresolved/extern)
-    mov x0, x24
-    mov x1, x26
-    bl advise.resolve_expr_to_label_sym
-    cmp x0, 0
-    b.lt .cdm_nx
-    bl core.sym_ptr
-    ldr x1, [x0, kyogre.SM_ADDR_DEF]
-    cbz x1, .cdm_nx
-    ldr x25, [x0, kyogre.SM_ADDR]       // target_addr
-
-    // Compute orig_bytes across [cmp_start, span_end]
-    ldr x6, [x23, kyogre.MAM_CMP_START]
-    ldr x7, [x23, kyogre.MAM_HAS_EXIT]
-    ldr x8, [x23, kyogre.MAM_EXIT_IDX]
-    ldr x9, [x23, kyogre.MAM_BODY_END]
-    sub x9, x9, 1
-    cbnz x7, .cdm_se_ok
-    mov x8, x9
-.cdm_se_ok:
-    mov x10, 0                          // orig_bytes
-    mov x11, x6
-.cdm_orig_lp:
-    cmp x11, x8
-    b.gt .cdm_orig_done
-    stp x8, x10, [sp, -32]!
-    str x11, [sp, 16]
-    mov x0, x11
-    bl core.stmt_ptr
-    ldr x1, [x0, kyogre.SN_SIZE_B]
-    ldr x11, [sp, 16]
-    ldp x8, x10, [sp], 32
-    add x10, x10, x1
-    add x11, x11, 1
-    b .cdm_orig_lp
-.cdm_orig_done:
-    str x10, [sp, 96]                   // orig_bytes
-
-    ldr x1, [x28, kyogre.ST_ARCH]
-    cmp x1, kyogre.ARCH_AARCH64
-    b.ne .cdm_chk_x86
-
-    // AArch64: verify every conditional branch in [cmp_start, body_start) reaches target_addr within +-1 MiB
-    ldr x11, [x23, kyogre.MAM_CMP_START]
-    ldr x12, [x23, kyogre.MAM_BODY_START]
-.cdm_a_lp:
-    cmp x11, x12
-    b.ge .cdm_a_sz
-    stp x11, x12, [sp, -16]!
-    mov x0, x11
-    bl core.stmt_ptr
-    mov x27, x0
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .cdm_a_nx
-    ldr x2, [x27, kyogre.SN_ARG1]
-    cbz x2, .cdm_a_nx
-    ldr x0, [x2, a64_enc.AI_MNEM]
-    adr x1, advise.m_cbz
-    bl sys.streq
-    cbnz x0, .cdm_a_rng
-    ldr x2, [x27, kyogre.SN_ARG1]
-    ldr x0, [x2, a64_enc.AI_MNEM]
-    adr x1, advise.m_cbnz
-    bl sys.streq
-    cbnz x0, .cdm_a_rng
-    ldr x2, [x27, kyogre.SN_ARG1]
-    ldr x0, [x2, a64_enc.AI_MNEM]
-    adr x1, d_m_beq
-    bl sys.streq
-    cbnz x0, .cdm_a_rng
-    ldr x2, [x27, kyogre.SN_ARG1]
-    ldr x0, [x2, a64_enc.AI_MNEM]
-    adr x1, d_m_bne
-    bl sys.streq
-    cbz x0, .cdm_a_nx
-.cdm_a_rng:
-    ldr x3, [x28, kyogre.ST_ORG]
-    ldr x4, [x27, kyogre.SN_OFFSET]
-    add x3, x3, x4
-    sub x5, x25, x3                     // delta = target_addr - cur_addr
-    tst x5, 3
-    b.ne .cdm_a_bad
-    movi x6, 1048576
-    cmn x5, x6
-    b.lt .cdm_a_bad
-    sub x6, x6, 4
-    cmp x5, x6
-    b.gt .cdm_a_bad
-.cdm_a_nx:
-    ldp x11, x12, [sp], 16
-    add x11, x11, 1
-    b .cdm_a_lp
-.cdm_a_bad:
-    add sp, sp, 16
-    b .cdm_nx
-.cdm_a_sz:
-    ldr x1, [x23, kyogre.MAM_HAS_EXIT]
-    add x1, x1, 1
-    lsl x1, x1, 2                       // insns_saved * 4
-    ldr x10, [sp, 96]
-    cmp x10, x1
-    b.le .cdm_nx
-    b .cdm_emit
-
-.cdm_chk_x86:
-    // x86-64: measure cand_bytes across [cmp_start, body_start) (2B rel8 vs 6B rel32 per jz/jnz)
-    ldr x0, [x23, kyogre.MAM_CMP_START]
-    bl core.stmt_ptr
-    ldr x3, [x28, kyogre.ST_ORG]
-    ldr x4, [x0, kyogre.SN_OFFSET]
-    add x3, x3, x4                      // base_addr
-    str x3, [sp, 104]
-    mov x13, 0                          // cand_bytes
-    ldr x11, [x23, kyogre.MAM_CMP_START]
-    ldr x12, [x23, kyogre.MAM_BODY_START]
-.cdm_x_lp:
-    cmp x11, x12
-    b.ge .cdm_x_done
-    stp x11, x12, [sp, -32]!
-    str x13, [sp, 16]
-    mov x0, x11
-    bl core.stmt_ptr
-    mov x27, x0
-    ldr x1, [x27, kyogre.SN_KIND]
-    cmp x1, kyogre.STMT_INSN
-    b.ne .cdm_x_nins
-    ldr x2, [x27, kyogre.SN_ARG1]
-    cbz x2, .cdm_x_addsz
-    ldr x0, [x2, x86_enc.XI_MNEM]
-    adr x1, d_xm_jnz
-    bl sys.streq
-    cbnz x0, .cdm_x_jcc
-    ldr x2, [x27, kyogre.SN_ARG1]
-    ldr x0, [x2, x86_enc.XI_MNEM]
-    adr x1, d_xm_jz
-    bl sys.streq
-    cbnz x0, .cdm_x_jcc
-    ldr x2, [x27, kyogre.SN_ARG1]
-    ldr x0, [x2, x86_enc.XI_MNEM]
-    adr x1, d_xm_jne
-    bl sys.streq
-    cbnz x0, .cdm_x_jcc
-    ldr x2, [x27, kyogre.SN_ARG1]
-    ldr x0, [x2, x86_enc.XI_MNEM]
-    adr x1, d_xm_je
-    bl sys.streq
-    cbz x0, .cdm_x_addsz
-.cdm_x_jcc:
-    ldr x13, [sp, 16]
-    ldr x3, [sp, 104 + 32]              // base_addr
-    add x4, x3, x13
-    add x4, x4, 2
-    sub x5, x25, x4                     // rel_short
-    cmn x5, 128
-    b.lt .cdm_x_j6
-    cmp x5, 127
-    b.gt .cdm_x_j6
-    mov x1, 2
-    b .cdm_x_acc
-.cdm_x_j6:
-    mov x1, 6
-    b .cdm_x_acc
-.cdm_x_addsz:
-    ldr x1, [x27, kyogre.SN_SIZE_B]
-.cdm_x_acc:
-    ldr x13, [sp, 16]
-    add x13, x13, x1
-    b .cdm_x_nx
-.cdm_x_nins:
-    ldr x13, [sp, 16]
-.cdm_x_nx:
-    ldp x11, x12, [sp], 32
-    add x11, x11, 1
-    b .cdm_x_lp
-.cdm_x_done:
-    ldr x10, [sp, 96]                   // orig_bytes
-    cmp x13, x10
-    b.ge .cdm_nx
-
-.cdm_emit:
-    bl advise.sb_begin
-    str x0, [sp, 88]
-    adr x0, d_s_dm_m1
-    bl advise.sb_cstr
-    mov x0, x26
-    bl advise.sb_target_expr
-    adr x0, d_s_dm_m2
-    bl advise.sb_cstr
-    ldr x1, [x23, kyogre.MAM_HAS_EXIT]
-    add x0, x1, 1
-    bl advise.sb_u64
-    adr x0, d_s_dm_m3
-    bl advise.sb_cstr
-    bl advise.sb_end
-
-    adr x0, d_s_dm_cs
-    str x0, [sp, -16]!
-    mov x0, x19
-    adr x1, d_r_dmd
-    ldr x2, [x23, kyogre.MAM_FILE]
-    ldr x3, [x23, kyogre.MAM_LINE]
-    ldr x4, [sp, 88 + 16]
-    adr x5, d_s_dm_act
-    adr x6, d_s_dm_can
-    adr x7, d_s_dm_evs
-    bl advise.push_finding
-    add sp, sp, 16
-
-.cdm_nx:
-    add x22, x22, 1
-    b .cdm_lp
-.cdm_ret:
-    ldr x27, [sp, 80]
-    ldp x25, x26, [sp, 64]
-    ldp x23, x24, [sp, 48]
-    ldp x21, x22, [sp, 32]
-    ldp x19, x20, [sp, 16]
-    ldp x29, x30, [sp], 112
-    ret
+                                        if u0 ~= 0 then
+                                            invoke advise.sb_begin
+                                            mem64[stack + frame.sbp] = r0
+                                            addr.near @a0, d_s_dm_m1
+                                            invoke advise.sb_cstr
+                                            a0 = mem64[stack + frame.tgt]
+                                            invoke advise.sb_target_expr
+                                            addr.near @a0, d_s_dm_m2
+                                            invoke advise.sb_cstr
+                                            a0 = mem64[mam + kyogre.MAM_HAS_EXIT]
+                                            a0 += 1
+                                            invoke advise.sb_u64
+                                            addr.near @a0, d_s_dm_m3
+                                            invoke advise.sb_cstr
+                                            a0 = mem64[stack + frame.sbp]
+                                            invoke advise.sb_end
+                                            addr_stack @a1, frame.fd
+                                            addr.near @t0, d_r_dmd
+                                            mem64[a1 + advise.FD_RULE] = t0
+                                            t0 = mem64[mam + kyogre.MAM_FILE]
+                                            mem64[a1 + advise.FD_FILE] = t0
+                                            t0 = mem64[mam + kyogre.MAM_LINE]
+                                            mem64[a1 + advise.FD_LINE] = t0
+                                            mem64[a1 + advise.FD_MSG] = r0
+                                            addr.near @t0, d_s_dm_act
+                                            mem64[a1 + advise.FD_ACT] = t0
+                                            addr.near @t0, d_s_dm_can
+                                            mem64[a1 + advise.FD_CAN] = t0
+                                            addr.near @t0, d_s_dm_evs
+                                            mem64[a1 + advise.FD_EVS] = t0
+                                            addr.near @t0, d_s_dm_cs
+                                            mem64[a1 + advise.FD_CS] = t0
+                                            a0 = ctx
+                                            invoke advise.push_finding_rec
+                                        end
+                                    end
+                                end
+                            end
+                        end
+                        idx += 1
+                    end
+                end
+            end
+        end
+        ret
+    end
 d_r_dmd:    byte "direct-match-dispatch", 0
 d_xm_jz:    byte "jz", 0
 d_xm_je:    byte "je", 0
@@ -2596,4 +3128,3 @@ d_s_dm_act: byte "`when ... then` arm dispatching via `goto`", 0
 d_s_dm_can: byte "`when ... goto <label>` direct dispatch", 0
 d_s_dm_evs: byte "single-entry `when` arm body contains only a direct unconditional jump", 0
 d_s_dm_cs:  byte "local: removes intermediate jump(s)", 0
-
