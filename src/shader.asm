@@ -344,9 +344,7 @@ sh_ptr:
         base = mem64[state + kyogre.ST_SHADERS]
         idx <<= 7               // * 128 (SD_SIZE)
         idx += base
-        if_abi sysv_x64
-            mov @res, @idx
-        end
+        res := idx
         ret
     end
 
@@ -3520,9 +3518,7 @@ parse_decl:
                 goto .pd_line_err
             end
             mem64[stack + frame.lo_v] = r0
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             a2 = 32
             invoke sys.i128_fits_data_width
             if r0 == 0 then
@@ -4347,9 +4343,7 @@ emit_as:
             if r0 <s 0 then
                 goto .ea_err_unk
             end
-            if_abi sysv_x64
-                mov @a0, @r0
-            end
+            a0 := r0
             invoke sh_ptr
             sv1 = r0                     // ShaderDecl*
             mem64[stack + frame.sd] = sv1

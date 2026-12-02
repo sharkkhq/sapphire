@@ -1,32 +1,7 @@
-// Minimal kyogre constants environment for WP8 differential testing (src/debug_info.asm)
-import "std/abi/linux.asm" as lsys
+// Difftest kyogre overlay for WP8 (src/debug_info.asm; canonical constants derived from src/kyogre.asm)
+// @extends sys_env.asm
 
-SYS_OPENAT = lsys.SYS_OPENAT
-SYS_CLOSE  = lsys.SYS_CLOSE
-SYS_READ   = lsys.SYS_READ
-SYS_WRITE  = lsys.SYS_WRITE
-SYS_EXIT   = lsys.SYS_EXIT
-SYS_MMAP   = lsys.SYS_MMAP
-AT_FDCWD   = lsys.AT_FDCWD
-O_RDONLY   = lsys.O_RDONLY
-O_WRCREAT  = lsys.O_WRCREAT
-
-FMT_ELF64_OBJ    = 1
-REG_ATTR_NOBITS  = 8
-REG_ATTR_ADDRESS = 64
-
-// Compact State layout (320 bytes; offsets 0..80 match src/sys.asm)
-ST_ARENA_CUR     = 0
-ST_ARENA_END     = 8
-ST_ERR_COUNT     = 16
-ST_OUT_BUF       = 24
-ST_OUT_LEN       = 32
-ST_OUT_CAP       = 40
-ST_DEP_PATH      = 48
-ST_DEP_LIST      = 56
-ST_DEP_LEN       = 64
-ST_DEP_CAP       = 72
-ST_DIAG_QUIET    = 80
+// Compact State layout (352 bytes; extends sys_env.asm)
 ST_ARCH          = 88
 ST_ABI           = 96
 ST_OUT_FMT       = 104
@@ -62,19 +37,10 @@ ST_PMAP_NEW      = 336
 ST_PMAP_LEN      = 344
 ST_SIZE          = 352
 
-// Module (32 bytes)
-MOD_PATH = 0
-MOD_NORM = 8
-MOD_NAME = 16
-MOD_SRC  = 24
+// Compact Module (32 bytes)
 MOD_SIZE = 32
 
-// RegRec (88 bytes)
-RG_MOD      = 0
-RG_NAME     = 8
-RG_EMITTED  = 16
-RG_STMTS    = 24
-RG_STMT_LEN = 32
+// Compact RegRec (80 bytes)
 RG_ALIGN    = 40
 RG_ATTRS    = 48
 RG_DATA_LEN = 56
@@ -82,8 +48,7 @@ RG_REQS     = 64
 RG_FROM_IMP = 72
 RG_SIZE     = 80
 
-// Symbol (88 bytes)
-SYM_LABEL         = 0
+// Compact SymKind & Symbol (88 bytes)
 SYM_CONST         = 1
 SYM_ALIAS         = 2
 SYM_EXTERN        = 3
@@ -102,7 +67,7 @@ SM_REG_IDX  = 72
 SM_SYM_SIZE = 80
 SM_SIZE     = 88
 
-// Stmt (120 bytes)
+// Compact StmtKind & Stmt (112 bytes)
 STMT_INSN    = 0
 STMT_DATA    = 1
 STMT_FILL    = 2
@@ -110,27 +75,13 @@ STMT_ALIGN   = 3
 STMT_PADTO   = 4
 STMT_RESERVE = 5
 
-SN_KIND      = 0
-SN_FILE      = 8
-SN_LINE      = 16
-SN_MOD       = 24
-SN_SCOPE     = 32
-SN_BITS      = 40
-SN_OFFSET    = 48
-SN_SIZE_B    = 56
-SN_ARG1      = 64
-SN_ARG2      = 72
 SN_SRC_REG   = 80
 SN_EXP_ID    = 88
 SN_SUGAR     = 96
 SN_MECH_CALL = 104
 SN_SIZE      = 112
 
-// ContractDecl (112 bytes)
-CT_MOD       = 0
-CT_NAME      = 8
-CT_FILE      = 16
-CT_LINE      = 24
+// Compact ContractDecl (104 bytes)
 CT_FLAGS     = 32
 CT_IN_MASK   = 40
 CT_IN_VEC    = 48
@@ -138,6 +89,3 @@ CT_OUT_MASK  = 56
 CT_OUT_VEC   = 64
 CT_CLOB_MASK = 72
 CT_CLOB_VEC  = 80
-CT_STACK_MAX = 88
-CT_STACK_NET = 96
-CT_SIZE      = 104

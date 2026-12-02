@@ -10,6 +10,7 @@ TMP_BASE="/tmp/opencode"
 mkdir -p "$TMP_BASE" 2>/dev/null || TMP_BASE="/tmp"
 TMP="$(mktemp -d "$TMP_BASE/ky_wp8_sha256.XXXXXX")"
 trap 'rm -rf "$TMP"' EXIT
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp8_kyogre_env.asm
 
 # 1. Cross-ABI strict contract verification for all 33 routines in src/debug_info.asm
 cat > "$TMP/wp8_contracts.asm" <<'EOF'
@@ -25,7 +26,7 @@ include once "src/debug_info.asm" as debug_info
 EOF
 
 for abi in sysv_x64 aapcs64; do
-    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$ROOT" "$TMP/wp8_contracts.asm")"
+    out="$("$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/wp8_contracts.asm")"
     cnt="$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] debug_info\.' || true)"
     if [ "$cnt" -ne 33 ] || ! printf '%s\n' "$out" | grep -q '0 violated, 0 unproven, 0 findings'; then
         echo "FAIL: WP8 strict contracts on $abi (got $cnt/33):"
@@ -165,8 +166,8 @@ align 8
 file_end:
 EOF
 
-"$KY" as --abi sysv_x64 -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_x64"
-"$KY" as --abi aapcs64  -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_a64"
+"$KY" as --abi sysv_x64 -I "$TMP/env" -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_x64"
+"$KY" as --abi aapcs64  -I "$TMP/env" -I "$ROOT" "$TMP/sha256_driver.asm" -o "$TMP/sha256_a64"
 chmod +x "$TMP/sha256_x64" "$TMP/sha256_a64"
 
 python3 - "$TMP/sha256_x64" "$TMP/sha256_a64" <<'PYEOF'

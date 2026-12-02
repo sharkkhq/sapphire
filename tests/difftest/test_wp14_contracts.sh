@@ -71,15 +71,17 @@ emit gpu_rdna.text
 include once "$TMP/shader_all.asm" as shdr
 EOF
 
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp14_env.asm
+
 for abi in aapcs64 sysv_x64; do
-    out=$(./kyogre advise -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm")
+    out=$(./kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts --strict "$TMP/driver.asm")
     sh_p=$(printf '%s\n' "$out" | grep -c '^\[PROVEN  \] shdr\.' || true)
     if [ "$sh_p" -ne 15 ] || printf '%s\n' "$out" | grep -qE '^\[(VIOLATED|UNPROVEN)'; then
         echo "FAIL: selfhost advise --abi $abi --contracts --strict (shdr=$sh_p/15)"
         printf '%s\n' "$out" | grep -E '^\[(VIOLATED|UNPROVEN)|findings' || true
         exit 1
     fi
-    seed_out=$(./bootstrap/kyogre advise -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm")
+    seed_out=$(./bootstrap/kyogre advise -I "$TMP/env" -I "$ROOT" --abi "$abi" --contracts "$TMP/driver.asm")
     s_sh_p=$(printf '%s\n' "$seed_out" | grep -c '^\[PROVEN  \] shdr\.' || true)
     if [ "$s_sh_p" -ne 15 ] || printf '%s\n' "$seed_out" | grep -E '^\[(VIOLATED|UNPROVEN)' | grep -q 'shdr\.'; then
         echo "FAIL: seed advise --abi $abi --contracts (shdr=$s_sh_p/15)"

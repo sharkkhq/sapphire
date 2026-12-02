@@ -31,6 +31,8 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
+import gen_env
+
 MAGIC = 0x5446444B  # "KDFT"
 HDR_FMT = "<IIQQQQ"  # magic, vec_idx, ret0, ret1, sp_delta, clobber_mask
 HDR_SIZE = struct.calcsize(HDR_FMT)  # 40 bytes
@@ -1278,6 +1280,7 @@ def build_and_run(
     abi: str,
     impl_text: str,
     stage_dir: Path,
+    env_root: Path,
     entry_label: str = "",
 ) -> TargetRun:
     runner, mode_label = resolve_runner(abi)
@@ -1289,7 +1292,7 @@ def build_and_run(
     bin_path = stage_dir / f"driver_{abi}"
 
     asm = subprocess.run(
-        [str(kyogre_bin), "as", "--abi", abi, "-I", str(stage_dir), "-I", str(root), str(driver_path), "-o", str(bin_path)],
+        [str(kyogre_bin), "as", "--abi", abi, "-I", str(stage_dir), "-I", str(env_root), "-I", str(root), str(driver_path), "-o", str(bin_path)],
         capture_output=True,
         text=True,
     )
@@ -1356,8 +1359,10 @@ def run_diff_mode(
     tmp_base = Path("/tmp/opencode") if Path("/tmp/opencode").is_dir() else Path(tempfile.gettempdir())
     with tempfile.TemporaryDirectory(prefix="ky_difftest_", dir=tmp_base) as td:
         stage = Path(td)
-        x64_run = build_and_run(root, kyogre_bin, spec, "sysv_x64", portable_text, stage / "x64")
-        a64_run = build_and_run(root, kyogre_bin, spec, "aapcs64", a64_text, stage / "a64", a64_entry)
+        env_root = stage / "env"
+        gen_env.materialize_all(root, env_root)
+        x64_run = build_and_run(root, kyogre_bin, spec, "sysv_x64", portable_text, stage / "x64", env_root)
+        a64_run = build_and_run(root, kyogre_bin, spec, "aapcs64", a64_text, stage / "a64", env_root, a64_entry)
 
     print(
         f"=== difftest [{spec.routine}] mode={mode} "

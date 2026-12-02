@@ -92,7 +92,7 @@ EOF
 
 cat > "$TMP/driver.asm" <<EOF
 pin state @ sysv_x64:r15, aapcs64:x28
-include once "$ROOT/tests/difftest/fixtures/wp15_env.asm" as kyogre
+include once "tests/difftest/fixtures/wp15_env.asm" as kyogre
 include once "$ROOT/src/sys.asm" as sys
 include once "$ROOT/tests/difftest/fixtures/wp15_mock_x86_enc.asm" as x86_enc
 include once "$ROOT/tests/difftest/fixtures/wp15_mock_x86_simd.asm" as x86_simd
@@ -100,9 +100,11 @@ include once "$TMP/x86_x87.asm" as x86_x87
 include once "$TMP/x86_dis.asm" as x86_dis
 EOF
 
+python3 "$SCRIPT_DIR/gen_env.py" --root "$ROOT" --out-dir "$TMP/env" tests/difftest/fixtures/wp15_env.asm
+
 for abi in aapcs64 sysv_x64; do
-    "$KY" advise --abi "$abi" --contracts --strict -I "$ROOT" "$TMP/driver.asm" > "$TMP/adv_${abi}.txt"
-    "$SEED" advise --abi "$abi" --contracts -I "$ROOT" "$TMP/driver.asm" > "$TMP/adv_${abi}_seed.txt"
+    "$KY" advise --abi "$abi" --contracts --strict -I "$TMP/env" -I "$ROOT" "$TMP/driver.asm" > "$TMP/adv_${abi}.txt"
+    "$SEED" advise --abi "$abi" --contracts -I "$TMP/env" -I "$ROOT" "$TMP/driver.asm" > "$TMP/adv_${abi}_seed.txt"
     diff -u <(grep '^\[' "$TMP/adv_${abi}_seed.txt") <(grep '^\[' "$TMP/adv_${abi}.txt")
     if grep -qE '^\[(VIOLATED|UNPROVEN)' "$TMP/adv_${abi}.txt"; then
         echo "FAIL: WP15 contracts ($abi) had VIOLATED/UNPROVEN:"
