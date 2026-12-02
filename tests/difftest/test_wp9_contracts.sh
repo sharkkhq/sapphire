@@ -92,24 +92,10 @@ contract add_cli_define
     stack_net 0
 end
 
-contract find_or_create_region
-    inputs    abi.arg0, abi.arg1, state
-    outputs   abi.ret0
-    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.ret0, abi.t0, flags
-    stack_max 160
-    stack_net 0
-end
-
 if_arch aarch64
     contract eval_const_cond
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, state
         outputs   abi.ret0
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
-    contract add_const_int
-        inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
         stack_max 512
         stack_net 0
@@ -129,12 +115,6 @@ if_arch aarch64
     contract validate_asserts
         inputs    state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
-        stack_max 512
-        stack_net 0
-    end
-    contract emit_region_into_current
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x6, flags
         stack_max 512
         stack_net 0
     end
@@ -160,12 +140,6 @@ elseif_arch x86
         stack_max 512
         stack_net 0
     end
-    contract add_const_int
-        inputs    abi.arg0, state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
     contract parse_struct_decl
         inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
@@ -180,12 +154,6 @@ elseif_arch x86
     end
     contract validate_asserts
         inputs    state
-        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
-        stack_max 512
-        stack_net 0
-    end
-    contract emit_region_into_current
-        inputs    abi.arg0, state
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 512
         stack_net 0

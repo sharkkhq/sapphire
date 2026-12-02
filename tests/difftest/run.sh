@@ -114,4 +114,7 @@ bash "$SCRIPT_DIR/test_wp10_contracts.sh"
 echo "=== 13. WP18b Cross-ABI contracts & A64 encoder cross-host identity ==="
 bash "$SCRIPT_DIR/test_wp18b_a64_enc.sh"
 
+echo "=== 14. WP11 Strict contract verification (54/54 core on aapcs64 & sysv_x64) ==="
+bash "$SCRIPT_DIR/test_wp11_contracts.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"
