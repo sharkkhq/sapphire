@@ -24,6 +24,8 @@ ARR_2S   = 5
 ARR_4S   = 6
 ARR_1D   = 7
 ARR_2D   = 8
+ARR_2H   = 9
+ARR_1Q   = 10
 
 // Operand kinds
 AOP_NONE    = 0
@@ -57,6 +59,7 @@ AMOD_SXTB = 9
 AMOD_SXTH = 10
 AMOD_SXTW = 11
 AMOD_SXTX = 12
+AMOD_MSL  = 13
 
 // A64Op layout (72 bytes)
 AO_KIND = 0
@@ -331,11 +334,13 @@ parse_mod:
 .m_sxth: byte "sxth", 0
 .m_sxtw: byte "sxtw", 0
 .m_sxtx: byte "sxtx", 0
+.m_msl:  byte "msl", 0
 align 8
 .mod_tbl:
     qword .m_lsl, AMOD_LSL, .m_lsr, AMOD_LSR, .m_asr, AMOD_ASR, .m_ror, AMOD_ROR
     qword .m_uxtb, AMOD_UXTB, .m_uxth, AMOD_UXTH, .m_uxtw, AMOD_UXTW, .m_uxtx, AMOD_UXTX
-    qword .m_sxtb, AMOD_SXTB, .m_sxth, AMOD_SXTH, .m_sxtw, AMOD_SXTW, .m_sxtx, AMOD_SXTX, 0, 0
+    qword .m_sxtb, AMOD_SXTB, .m_sxth, AMOD_SXTH, .m_sxtw, AMOD_SXTW, .m_sxtx, AMOD_SXTX
+    qword .m_msl, AMOD_MSL, 0, 0
 
 align 4
 // parse_u_dec(x0=p, x1=max_val) -> x0=val or -1, x1=end_ptr (parses 1-2 decimal digits, no leading zero if >0)
@@ -1226,10 +1231,13 @@ is_cond_mnem:
 .cm_ccmp:  byte "ccmp", 0
 .cm_ccmn:  byte "ccmn", 0
 .cm_fcsel: byte "fcsel", 0
+.cm_fccmp: byte "fccmp", 0
+.cm_fccmpe: byte "fccmpe", 0
 align 8
 .cm_tbl:
     qword .cm_csel, .cm_csinc, .cm_csinv, .cm_csneg, .cm_cset, .cm_csetm
-    qword .cm_cinc, .cm_cinv, .cm_cneg, .cm_ccmp, .cm_ccmn, .cm_fcsel, 0
+    qword .cm_cinc, .cm_cinv, .cm_cneg, .cm_ccmp, .cm_ccmn, .cm_fcsel
+    qword .cm_fccmp, .cm_fccmpe, 0
 
 align 4
 // parse_mem(x0=toks, x1=ntoks, x2=pos_ptr, x3=file, x4=A64Op*) -> x0=ok(1/0)
