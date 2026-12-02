@@ -139,6 +139,19 @@ if_arch aarch64
         stack_max 512
         stack_net 0
     end
+
+    contract parse_contract_reg_list
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+
+    contract parse_contract_decl
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
 elseif_arch x86
     contract err_pin_unmapped
         inputs    abi.arg0, abi.arg1, abi.arg2, state
@@ -160,6 +173,27 @@ elseif_arch x86
         stack_max 512
         stack_net 0
     end
+
+    contract parse_contract_reg_list
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+
+    contract parse_contract_decl
+        inputs    abi.arg0, state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+end
+
+contract parse_contract_reg_num
+    inputs    abi.arg0, state
+    outputs   abi.ret0, abi.arg1, abi.arg2
+    clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
+    stack_max 96
+    stack_net 0
 end
 
 // ============================================================================

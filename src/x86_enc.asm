@@ -142,9 +142,8 @@ XRES_FAIL   = 4                 // already diagnosed or silent fail -> return (0
 XRES_WIDEN  = 5                 // branch needs widening -> return (size=ret1, ok=1, widen=1)
 
 // ============================================================================
-// Portable Contracts (self-contained routines; resolve_mem & encode_stmt
-// helpers calling expr.eval / core.* / x86_simd.try_encode are deferred in
-// src/ and proven standalone against contracted stubs on both ABIs)
+// Portable Contracts (28/29 in src/x86_enc.asm; encode_stmt calling
+// x86_simd.try_encode is deferred until WP17 and proven standalone on both ABIs)
 // ============================================================================
 
 contract parse_reg
@@ -290,6 +289,118 @@ contract enc_zero_op
     clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
     stack_max 128
     stack_net 0
+end
+
+if_arch aarch64
+    contract resolve_mem
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_branches
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_mov
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_alu_grp1
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_test_lea_shift
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_3op_1op_gp
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_ext2_gp
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_io_imul_bt_avx512
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_sys_1op
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+elseif_arch x86
+    contract resolve_mem
+        inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_branches
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_mov
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_alu_grp1
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_test_lea_shift
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_3op_1op_gp
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_ext2_gp
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_io_imul_bt_avx512
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_sys_1op
+        inputs    abi.arg0, state
+        outputs   abi.ret0
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
 end
 
 align 4

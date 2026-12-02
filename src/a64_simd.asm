@@ -113,10 +113,93 @@ contract enc_vec_2op
     stack_max 512
     stack_net 0
 end
-// Note: contracts for enc_ldst_fp, enc_scalar_fp3, enc_scalar_fp2, enc_vec_shift_cmp,
-// enc_vec_4op, enc_vec_modimm, and try_encode are deferred until WP11 contracts
-// expr.eval / core.symbol_needs_reloc / core.emit_obj_reloc; all 7 are verified
-// standalone on both ABIs in tests/difftest/test_wp19_a64_simd.sh.
+if_arch aarch64
+    contract enc_ldst_fp
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_scalar_fp3
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_scalar_fp2
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_vec_shift_cmp
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_vec_4op
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract enc_vec_modimm
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+    contract try_encode
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.arg1, abi.arg2
+        clobbers  abi.arg0, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
+elseif_arch x86
+    contract enc_ldst_fp
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_scalar_fp3
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_scalar_fp2
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_vec_shift_cmp
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_vec_4op
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract enc_vec_modimm
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.ret1
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract try_encode
+        inputs    abi.arg0, abi.arg1, state
+        outputs   abi.ret0, abi.arg1, abi.arg2
+        clobbers  abi.arg0, abi.arg3, abi.arg4, abi.arg5, abi.ret1, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+end
 contract out_freg
     inputs    abi.arg0, abi.arg1, state
     outputs   none

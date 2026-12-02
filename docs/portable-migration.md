@@ -1206,3 +1206,84 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 | **Total (`module x86_enc`)** | | **0 `if_arch` + 0 `if_abi`** | **40,976** | **50,696** | **+9,720** | **19/29 in `src/`, 29/29 both ABIs** | **104 (+232)** |
 
 *\*Includes local trailing string/lookup tables (`reg_tbl` = 2,436 B, `.cc_tbl`, `.m_*`, and `_k_*`/`_*_tbl` = 7,168 B, all unchanged). †Net delta for `encode_stmt` + its 9 split category helpers (excluding unchanged 7,168 B trailing mnemonic/lookup tables) is `23,148 B → 31,432 B` (`+8,284 B`).*
+
+---
+
+## WP12 Results (`src/frames.asm`)
+
+**Baseline (commit `3b01322`, pre-WP12):**
+- `./kyogre` (`--abi aapcs64`): **512,720 bytes** (`module frames`: **13,064 B**)
+
+**Post-WP12:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **515,096 bytes** (**+2,376 B / +0.46%**)
+  - `module frames` (24 original → 31 modular routines + tables): `13,064 B` → `15,248 B` (**+2,184 B**)
+  - Caller parameter-record edits (`src/core.asm` ×2, `src/ext.asm` ×4): **+192 B**
+- **Timing:** Fixed-input timing benchmark skipped per owner process update (`frames.asm` is not a hot path).
+- **Interface & structural decisions:**
+  - **`parse_open` / `parse_open_portable` / `parse_open_impl(ParseOpenArgs*)` (`POA_*`, 88 B):** Replaced the 8-register + 2-stack-arg signature and `x10` fall-through with a single `ParseOpenArgs*` parameter record (`parse_open` sets `POA_PORTABLE=0; tail_invoke parse_open_impl`; `parse_open_portable` sets `POA_PORTABLE=1; tail_invoke parse_open_impl`). Updated `src/core.asm` (`parse_file_tokens`, removing the temporary `if_arch` arm and reducing `outargs 32 → outargs 8` for WP13's `ext.parse_do_block`) and `src/ext.asm` (`ext_parse_port_frame`).
+  - **`try_expand_mech_insn(MechArgs*)` (`MA_*`, 56 B):** Replaced the 7-arg signature with a `MechArgs*` parameter record. Removed the temporary `if_arch` arm and `outargs 8` in `src/core.asm` (`pft_parse_insn`), and updated the 3 native callers in `src/ext.asm`.
+  - **`emit_a64_pair(EmitA64PairArgs*)` (`EPA_*`, 56 B):** Replaced the module-private 7-arg signature with a stack-allocated parameter record inside `emit_prologue` / `emit_epilogue`.
+  - **3-register returns (`parse_mech_gp_reg`, `try_eval_const_quiet`):** Mapped to pairwise-distinct `(abi.ret0, abi.arg1, abi.arg2)` (`x0..x2` / `rax, rsi, rdx`) with `assert_distinct`.
+  - **Modularization:** Split `parse_open_impl` into `parse_open_save` and `parse_open_locals` helpers, and split `try_expand_mech_insn` into `mech_expand_addr_ldsym`, `mech_expand_movi`, `mech_expand_calltail`, `mech_expand_vcall`, and `mech_expand_systrap` sharing a stack-allocated `MechCtx` (`MCX_*`, 96 B). Eliminated all dynamic `stp/ldp [sp, -16]!` pushes and used only `abi.s0..s4` (leaving `abi.s5`/`r15` free for `pin state`).
+  - **Contract fix in `src/core.asm`:** Added missing `outputs abi.ret0` to `core.emit_insn_stmt` (it returns `Stmt*` from `add_stmt`, consumed by `frames.emit_synth_str` / `mech_expand_calltail`).
+- **Native arms (2 `if_arch` sites total, 0 `if_abi` sites — `:=` used everywhere):**
+  - `buf_u64`: 1 `if_arch` arm (`udiv`/`msub` vs `xor edx, edx; div` by 10).
+  - `parse_open_save`: 1 `if_arch` arm (`1 << reg_num` via `lsl` vs `shl cl`).
+  - All other 29 routines have **0 native arms** (`a64_fits_single_mov` and `mech_expand_movi` use constant `<<= 16` / `>>= 16` lane shifts; all 17 `csel`/`cset` sites rewritten with structured `if … else … end`).
+- **Contracts (`src/kyogre.asm`: 388 → 477/477 PROVEN, +89 contracts, 0 violated, 0 unproven, 0 findings, seed == selfhost byte-for-byte):**
+  - `src/frames.asm`: **31/31** unconditionally contracted and PROVEN directly in `src/` (and verified on both `--abi aapcs64` and `--abi sysv_x64` in `tests/difftest/test_wp12_contracts.sh`).
+  - Unlocked and enabled **58** previously-deferred contracts across 9 sibling files:
+    - `src/core.asm` (+17 → **50/54**; only `parse_include`, `parse_include_ex`, `pft_dir_inc_imp`, `parse_file_tokens` remain deferred to WP13/WP20)
+    - `src/expr.asm` (+1 `eval` → **17/17**, 100%)
+    - `src/core_abi.asm` (+3 → **15/17**; only `parse_dll_import`, `parse_pin_decl` remain deferred to WP13)
+    - `src/core_decl.asm` (+6 → **26/27**; only `parse_struct_decl` remains deferred to WP20b)
+    - `src/shader.asm` (+3 → **15/15**, 100%)
+    - `src/core_emit.asm` (+1 `validate_match_cases` → **11/16**; 5 remain deferred to WP13/WP17)
+    - `src/a64_enc.asm` (+11 → **35/35**, 100%)
+    - `src/a64_simd.asm` (+7 → **34/34**, 100%)
+    - `src/x86_enc.asm` (+9 → **28/29**; only `encode_stmt` remains deferred to WP17)
+  - Updated `tests/test_selfhost.sh` (`388 → 477`) and removed duplicated deferred-contract injections from `test_wp9_contracts.sh`, `test_wp10_contracts.sh`, `test_wp11_contracts.sh`, `test_wp14_contracts.sh`, `test_wp16_x86_enc.sh`, `test_wp18b_a64_enc.sh`, and `test_wp19_a64_simd.sh`.
+- **Differential execution (`tests/difftest/specs/wp12_*.spec`, 15 specs, 144 vectors):** All 144 vectors pass both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP12 `tests/difftest/ref/frames_a64.asm`, with `ref_wrap` adapters in `tests/difftest/fixtures/wp12/call_ref.asm`) modes.
+- **Byte-identity verification (pre-WP12 vs post-WP12 `./kyogre`):**
+  - Pre-WP12 `src/kyogre.asm` (`--abi aapcs64`): `.bin` (512,720 B), `--expand` (7,332,212 B), and `--map` (170,290 B) **100% byte-identical**.
+  - `tools/kdb/main.asm` (`--abi sysv_x64`): `.bin` (794,680 B), `--expand` (60,611 B), and `--map` (170,831 B) **100% byte-identical**.
+  - All 141 `tests/fixtures/portable/*.asm` × 2 ABIs: 90/90 positive binaries, 90/90 `--expand` outputs, and 192/192 negative diagnostics **100% byte-identical**.
+
+### Per-Routine AArch64 Byte Deltas (24 Original → 31 Modular Routines: +2,184 B module total)
+
+| Routine | Class | Native Arms | Base (B) | WP12 (B) | Delta (B) | Contract |
+|---|---|---|---:|---:|---:|---|
+| `frames.add_const` | (b) | 0 | 104 | 104 | 0 | PROVEN (`src/`) |
+| `frames.lookup_const` | (c) | 0 | 132 | 160 | +28 | PROVEN (`src/`) |
+| `frames.buf_cstr` | (a) | 0 | 24 | 40 | +16 | PROVEN (`src/`) |
+| `frames.buf_u64` | (d) | 1 (`udiv`/`div` 10) | 72 | 104 | +32 | PROVEN (`src/`) |
+| `frames.emit_synth_str` | (c) | 0 | 208* | 164* | -44 | PROVEN (`src/`) |
+| `frames.parse_a64_dreg` | (b) | 0 | 116 | 172 | +56 | PROVEN (`src/`) |
+| `frames.parse_save_reg` | (b) | 0 | 160 | 188 | +28 | PROVEN (`src/`) |
+| `frames.emit_a64_pair` | (c) | 0 | 232 | 220 | -12 | PROVEN (`src/`) |
+| `frames.emit_a64_single` | (b) | 0 | 132 | 136 | +4 | PROVEN (`src/`) |
+| `frames.emit_prefix_u64` | (a) | 0 | 88 | 88 | 0 | PROVEN (`src/`) |
+| `frames.emit_prefix_str` | (a) | 0 | 88 | 88 | 0 | PROVEN (`src/`) |
+| `frames.emit_x64_xmm` | (c) | 0 | 192 | 204 | +12 | PROVEN (`src/`) |
+| `frames.emit_prologue` | (c) | 0 | 652 | 896 | +244 | PROVEN (`src/`) |
+| `frames.emit_epilogue` | (c) | 0 | 652 | 880 | +228 | PROVEN (`src/`) |
+| `frames.is_portable_save_role` | (a) | 0 | 256 | 292 | +36 | PROVEN (`src/`) |
+| `frames.parse_open` | (a) | 0 | 8 | 12 | +4 | PROVEN (`src/`) |
+| `frames.parse_open_portable` | (a) | 0 | 4 | 12 | +8 | PROVEN (`src/`) |
+| `frames.parse_open_save` | (d) | 1 (`1 << r` var shift) | — | 1,192 | +1,192 | PROVEN (`src/`) |
+| `frames.parse_open_locals` | (c) | 0 | — | 972 | +972 | PROVEN (`src/`) |
+| `frames.parse_open_impl` | (c) | 0 | 3,516* | 1,368* | -2,148 (+16 net†) | PROVEN (`src/`) |
+| `frames.buf_hex` | (b) | 0 | 96 | 128 | +32 | PROVEN (`src/`) |
+| `frames.parse_mech_gp_reg` | (b) | 0 | 284 | 312 | +28 | PROVEN (`src/`) |
+| `frames.format_tok_span` | (c) | 0 | 424 | 544 | +120 | PROVEN (`src/`) |
+| `frames.a64_fits_single_mov` | (b) | 0 | 132 | 144 | +12 | PROVEN (`src/`) |
+| `frames.try_eval_const_quiet` | (b) | 0 | 140 | 140 | 0 | PROVEN (`src/`) |
+| `frames.mech_expand_addr_ldsym` | (c) | 0 | — | 500 | +500 | PROVEN (`src/`) |
+| `frames.mech_expand_movi` | (c) | 0 | — | 960 | +960 | PROVEN (`src/`) |
+| `frames.mech_expand_calltail` | (c) | 0 | — | 1,100 | +1,100 | PROVEN (`src/`) |
+| `frames.mech_expand_vcall` | (c) | 0 | — | 920 | +920 | PROVEN (`src/`) |
+| `frames.mech_expand_systrap` | (c) | 0 | — | 392 | +392 | PROVEN (`src/`) |
+| `frames.try_expand_mech_insn` | (c) | 0 | 4,767* | 1,008* | -3,759 (+113 net†) | PROVEN (`src/`) |
+| **Total (`module frames` incl. tables)** | | **2 `if_arch`, 0 `if_abi`** | **13,064** | **15,248** | **+2,184** | **31/31 in `src/` (+58 sibling = +89)** |
+
+*\*Baseline sizes for `emit_synth_str`, `parse_open_impl`, and `try_expand_mech_insn` included trailing local string literals, now placed under module-level `_s_frame_file`, `_po_*`, and `_tm_*` labels. †Net code+table deltas across `parse_open_impl` + helpers (`+16 B`) and `try_expand_mech_insn` + helpers (`+113 B`) exclude unchanged module string tables.*

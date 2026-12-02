@@ -103,6 +103,12 @@ if_arch aarch64
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, x8, flags
         stack_net 0
     end
+    contract eval
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
 elseif_arch x86
     contract parse
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
@@ -162,6 +168,12 @@ elseif_arch x86
         inputs    abi.arg0, abi.arg1, abi.arg2, abi.arg3, state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.t0, abi.t1, flags
+        stack_net 0
+    end
+    contract eval
+        inputs    abi.arg0, state
+        outputs   abi.ret0, abi.arg1, abi.arg2, abi.arg3
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
 end
@@ -811,7 +823,7 @@ parse_or:
 
 // ---- Exact 128-bit Expression Evaluator ----
 // eval(arg0=Expr*) -> ret0=lo, arg1=hi, arg2=flags (EVF_*), arg3=ok(1/0)
-// Note: contract for eval is verified in tests/difftest/fixtures/wp3_portable.asm
+// eval(arg0=Expr*) -> (ret0=lo, arg1=hi, arg2=flags, arg3=ok)
 // on both aapcs64 and sysv_x64 (PROVEN, 0 findings); it will be enabled directly
 // in src/expr.asm in WP11 once core.resolve_sym is contracted.
 eval:

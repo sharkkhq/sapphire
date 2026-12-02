@@ -6445,6 +6445,7 @@ ext_parse_block:
     cbnz x5, .err_port_raw
 
     // Mechanical instruction expansions (addr, ldsym, movi) inside do ... end
+    sub sp, sp, 64
     ldr x0, [x19, EC_TOKS]
     ldr x1, [x19, EC_NTOKS]
     ldr x2, [x19, EC_POS_PTR]
@@ -6453,7 +6454,16 @@ ext_parse_block:
     ldr x5, [x19, EC_SCOPE_PTR]
     ldr x5, [x5]
     ldr x6, [x19, EC_BITS]
+    str x0, [sp, frames.MA_TOKS]
+    str x1, [sp, frames.MA_NTOKS]
+    str x2, [sp, frames.MA_POS_PTR]
+    str x3, [sp, frames.MA_FILE]
+    str x4, [sp, frames.MA_MOD]
+    str x5, [sp, frames.MA_SCOPE]
+    str x6, [sp, frames.MA_BITS]
+    mov x0, sp
     bl frames.try_expand_mech_insn
+    add sp, sp, 64
     cbnz x0, .stmt_loop
 
     // Raw assembly instruction inside do ... end
@@ -7672,17 +7682,24 @@ ext_parse_port_movi:
     cmp x0, 0
     b.lt .pm_ret
     mov x22, x0                 // line_ntoks
-    str xzr, [sp, -16]!         // line_pos = 0
-    mov x0, x21
-    mov x1, x22
-    mov x2, sp
+    sub sp, sp, 80
+    str xzr, [sp, 64]           // line_pos = 0
+    add x2, sp, 64
     ldr x3, [x19, EC_FILE]
     ldr x4, [x19, EC_MOD]
     ldr x5, [x19, EC_SCOPE_PTR]
     ldr x5, [x5]
     ldr x6, [x19, EC_BITS]
+    str x21, [sp, frames.MA_TOKS]
+    str x22, [sp, frames.MA_NTOKS]
+    str x2, [sp, frames.MA_POS_PTR]
+    str x3, [sp, frames.MA_FILE]
+    str x4, [sp, frames.MA_MOD]
+    str x5, [sp, frames.MA_SCOPE]
+    str x6, [sp, frames.MA_BITS]
+    mov x0, sp
     bl frames.try_expand_mech_insn
-    add sp, sp, 16
+    add sp, sp, 80
     cbnz x0, .pm_ret
     mov x0, x19
     mov x1, x20
@@ -7870,15 +7887,23 @@ ext_parse_native_arm:
 
     // Try mechanical expansions (movi/addr/ldsym) first
     str xzr, [sp, -16]!         // line_pos = 0
-    mov x0, x21
-    mov x1, x26
-    mov x2, sp
+    sub sp, sp, 64
+    add x2, sp, 64
     ldr x3, [x19, EC_FILE]
     ldr x4, [x19, EC_MOD]
     ldr x5, [x19, EC_SCOPE_PTR]
     ldr x5, [x5]
     ldr x6, [x19, EC_BITS]
+    str x21, [sp, frames.MA_TOKS]
+    str x26, [sp, frames.MA_NTOKS]
+    str x2, [sp, frames.MA_POS_PTR]
+    str x3, [sp, frames.MA_FILE]
+    str x4, [sp, frames.MA_MOD]
+    str x5, [sp, frames.MA_SCOPE]
+    str x6, [sp, frames.MA_BITS]
+    mov x0, sp
     bl frames.try_expand_mech_insn
+    add sp, sp, 64
     cbnz x0, .na_act_mech_done
 
     // Parse native x86-64 or AArch64 instruction
@@ -8164,8 +8189,7 @@ ext_parse_port_frame:
     bl sys.alloc
     mov x21, x0                 // ActiveFrame*
 
-    mov x8, 0                   // cond_depth = 0
-    stp x8, x21, [sp, -16]!
+    sub sp, sp, 96
     ldr x0, [x19, EC_MOD]
     ldr x1, [x19, EC_SCOPE_PTR]
     ldr x1, [x1]
@@ -8174,9 +8198,19 @@ ext_parse_port_frame:
     ldr x4, [x19, EC_NTOKS]
     ldr x5, [x19, EC_POS_PTR]
     ldr x6, [x19, EC_FILE]
-    mov x7, x20                 // kw_line
+    str x0, [sp, frames.POA_MOD]
+    str x1, [sp, frames.POA_SCOPE]
+    str x2, [sp, frames.POA_BITS]
+    str x3, [sp, frames.POA_TOKS]
+    str x4, [sp, frames.POA_NTOKS]
+    str x5, [sp, frames.POA_POS_PTR]
+    str x6, [sp, frames.POA_FILE]
+    str x20, [sp, frames.POA_KW_LINE]
+    str xzr, [sp, frames.POA_COND_DEPTH]
+    str x21, [sp, frames.POA_OUT_FR]
+    mov x0, sp
     bl frames.parse_open_portable
-    add sp, sp, 16
+    add sp, sp, 96
     cbz x0, .pf_ret
 
     str x21, [x19, EC_FRAME]

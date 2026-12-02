@@ -2,7 +2,29 @@
 FR_ACTIVE = 0
 FR_CDEPTH = 8
 FR_LINE   = 16
-FR_SIZE   = 128
+FR_SIZE   = 184
+
+POA_MOD        = 0
+POA_SCOPE      = 8
+POA_BITS       = 16
+POA_TOKS       = 24
+POA_NTOKS      = 32
+POA_POS_PTR    = 40
+POA_FILE       = 48
+POA_KW_LINE    = 56
+POA_COND_DEPTH = 64
+POA_OUT_FR     = 72
+POA_PORTABLE   = 80
+POA_SIZE       = 88
+
+MA_TOKS    = 0
+MA_NTOKS   = 8
+MA_POS_PTR = 16
+MA_FILE    = 24
+MA_MOD     = 32
+MA_SCOPE   = 40
+MA_BITS    = 48
+MA_SIZE    = 56
 
 lookup_const:
     do portable

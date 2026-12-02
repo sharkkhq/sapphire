@@ -15,9 +15,9 @@ RMC_FILE    = kyogre.MC_FILE
 RMC_SIZE    = 56
 
 // ============================================================================
-// Contracts (10 self-contained routines; full 16/16 proven in test_wp10_contracts.sh)
-// Deferred until WP11/WP13/WP15/WP16/WP18: assemble_file, layout_and_emit_obj,
-// validate_match_cases, we_emit_one_stmt, write_expand_stdout, write_list_file.
+// Contracts (11/16 in src/core_emit.asm; full 16/16 proven in test_wp10_contracts.sh)
+// Deferred until WP13/WP17: assemble_file, layout_and_emit_obj,
+// we_emit_one_stmt, write_expand_stdout, write_list_file.
 // ============================================================================
 
 if_arch aarch64
@@ -28,12 +28,22 @@ if_arch aarch64
         stack_max 512
         stack_net 0
     end
+    contract validate_match_cases
+        inputs    state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, x8, flags
+        stack_net 0
+    end
 elseif_arch x86
     contract apply_exports
         inputs    state
         outputs   abi.ret0
         clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_max 512
+        stack_net 0
+    end
+    contract validate_match_cases
+        inputs    state
+        clobbers  abi.arg0, abi.arg1, abi.arg2, abi.arg3, abi.arg4, abi.arg5, abi.ret0, abi.ret1, abi.t0, abi.t1, flags
         stack_net 0
     end
 end
