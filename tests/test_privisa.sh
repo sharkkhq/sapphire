@@ -248,7 +248,7 @@ open(p16f, "w").write("""bits 16
     jmp dword 0x08:0x100000
     call 0x08:0x1234
     jmp far [bx]
-    jmp far dword [bx]
+    jmp far fword [bx]
     call far [bx]
 """)
 subprocess.check_call([ky, "as", "--arch", "x86", p16f, "-o", b16f])

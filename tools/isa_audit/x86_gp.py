@@ -1642,12 +1642,8 @@ def check_single_case(c: Case, tmpdir: str, llvm_expected: Optional[bytes]) -> O
             return Failure("roundtrip", c.category, c.bits, c.ky_asm,
                            f"re-assemble failed on {dis_lines}: {rerr} (orig={oracle_bytes.hex()})")
         if rt_bytes != oracle_bytes:
-            # Allow alternate encoding on roundtrip ONLY if llvm-mc disassembles both to identical insn
-            d_orig = llvm_disasm(c.bits, oracle_bytes)
-            d_rt = llvm_disasm(c.bits, rt_bytes)
-            if d_orig is None or d_orig != d_rt:
-                return Failure("roundtrip", c.category, c.bits, c.ky_asm,
-                               f"rt={rt_bytes.hex()} != orig={oracle_bytes.hex()} (dis={dis_lines})")
+            return Failure("roundtrip", c.category, c.bits, c.ky_asm,
+                           f"rt={rt_bytes.hex()} != orig={oracle_bytes.hex()} (dis={dis_lines})")
     elif c.has_label and len(oracle_bytes) > 0:
         # Also verify disasm does not emit raw bytes for branch/loop snippets and round-trips cleanly
         dis_src, derr = kyogre_disasm(c.bits, oracle_bytes, tmpdir, "dis_lbl")

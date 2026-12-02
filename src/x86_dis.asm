@@ -4973,17 +4973,18 @@ disasm_one:
     bl sys.out_cstr
     b .fff_mem
 .fff_n8:
+    // Size hint names the whole far pointer: m16:16 = dword, m16:32 = fword
     cmp x20, 16
     b.eq .fff_16
     cmp x22, 2
     b.ne .fff_mem
-    adr x0, t_sz_w
+    adr x0, t_sz_d
     bl sys.out_cstr
     b .fff_mem
 .fff_16:
     cmp x22, 4
     b.ne .fff_mem
-    adr x0, t_sz_d
+    adr x0, t_sz_f
     bl sys.out_cstr
 .fff_mem:
     ldr x0, [sp], 16
@@ -5452,6 +5453,7 @@ t_sz_b:        byte "byte ",0
 t_sz_w:        byte "word ",0
 t_sz_d:        byte "dword ",0
 t_sz_q:        byte "qword ",0
+t_sz_f:        byte "fword ",0
 t_sz_o:        byte "oword ",0
 t_sz_y:        byte "yword ",0
 t_sz_t:        byte "tword ",0
