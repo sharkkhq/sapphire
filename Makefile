@@ -1,4 +1,4 @@
-.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi fuzz aquarium aquarium-browser
+.PHONY: all bootstrap rebuild selfhost clean test test-asan test-selfhost test-std test-obj test-simd test-isa test-isa-x86-gp test-isa-x86-simd test-isa-a64-base test-isa-a64-fpsimd bench-simd test-gfx test-gpu test-abi test-portable fuzz aquarium aquarium-browser
 
 all: kyogre
 
@@ -65,6 +65,9 @@ test-gpu: kyogre bootstrap/kyogre
 
 test-abi: kyogre
 	bash tests/test_abi.sh
+
+test-portable: kyogre bootstrap/kyogre
+	bash tests/test_portable.sh
 
 test-asan:
 	$(MAKE) -C bootstrap test-asan
