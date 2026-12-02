@@ -68,6 +68,14 @@ PCHK_K_SHIFT = 3
 PCHK_K_SMEM  = 4
 PCHK_K_ASTK  = 5
 
+// ExpandNote record (40 bytes): --expand note for elided `:=`
+EN_REG_IDX  = 0
+EN_STMT_IDX = 8
+EN_FILE     = 16
+EN_LINE     = 24
+EN_REG      = 32
+EN_SIZE     = 40
+
 // Guard struct layout
 struct ExtGuard
     kind:    u64
@@ -3572,6 +3580,474 @@ ext_parse_binop_rhs:
     ldp x29, x30, [sp], 64
     ret
 
+// ext_record_expand_note(x0=file, x1=line, x2=phys_reg)
+// Records an elided `:=` note for `--expand` (only when ST_SHOW_EXPAND != 0).
+ext_record_expand_note:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    ldr x4, [x28, kyogre.ST_SHOW_EXPAND]
+    cbz x4, .ern_ret
+    mov x19, x0                 // file
+    mov x20, x1                 // line
+    mov x21, x2                 // phys_reg
+
+    ldr x8, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+    ldr x9, [x28, kyogre.ST_EXPAND_NOTE_CAP]
+    cmp x8, x9
+    b.lt .ern_store
+    mov x22, 64
+    cbz x9, .ern_alloc
+    lsl x22, x9, 1
+.ern_alloc:
+    mov x11, EN_SIZE
+    mul x0, x22, x11
+    bl sys.alloc
+    mov x23, x0                 // new_buf
+    ldr x8, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+    cbz x8, .ern_set
+    ldr x1, [x28, kyogre.ST_EXPAND_NOTES]
+    mov x11, EN_SIZE
+    mul x2, x8, x11
+    mov x3, x23
+.ern_cp:
+    ldr x4, [x1], 8
+    str x4, [x3], 8
+    sub x2, x2, 8
+    cbnz x2, .ern_cp
+.ern_set:
+    str x23, [x28, kyogre.ST_EXPAND_NOTES]
+    str x22, [x28, kyogre.ST_EXPAND_NOTE_CAP]
+.ern_store:
+    ldr x22, [x28, kyogre.ST_ACT_REG]
+    cmp x22, 0
+    b.lt .ern_top_stmt
+    mov x0, x22
+    bl core.reg_ptr
+    ldr x23, [x0, kyogre.RG_STMT_LEN]
+    b .ern_put
+.ern_top_stmt:
+    ldr x23, [x28, kyogre.ST_STMT_LEN]
+.ern_put:
+    ldr x8, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+    ldr x9, [x28, kyogre.ST_EXPAND_NOTES]
+    mov x10, EN_SIZE
+    madd x7, x8, x10, x9
+    add x8, x8, 1
+    str x8, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+    str x22, [x7, EN_REG_IDX]
+    str x23, [x7, EN_STMT_IDX]
+    str x19, [x7, EN_FILE]
+    str x20, [x7, EN_LINE]
+    str x21, [x7, EN_REG]
+.ern_ret:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+align 4
+
+// ext_emit_one_note(x0=ExpandNote*)
+ext_emit_one_note:
+    stp x29, x30, [sp, -48]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    mov x19, x0
+    mov w0, '\t'
+    bl sys.out_push_byte
+    ldr x20, [x28, kyogre.ST_OUT_LEN]       // col_start
+    adr x0, .eon_pfx
+    bl sys.out_cstr
+    ldr x0, [x19, EN_REG]
+    mov x1, 0
+    bl ext_phys_reg_name
+    mov x21, x0
+    bl sys.out_cstr
+    adr x0, .eon_eq
+    bl sys.out_cstr
+    mov x0, x21
+    bl sys.out_cstr
+    // Pad to 28 bytes from col_start
+    ldr x2, [x28, kyogre.ST_OUT_LEN]
+    sub x2, x2, x20
+    mov x1, 28
+    cmp x2, x1
+    b.ge .eon_span
+    sub x1, x1, x2
+    mov w0, ' '
+    bl sys.out_fill
+.eon_span:
+    adr x0, .eon_cmt
+    bl sys.out_cstr
+    ldr x0, [x19, EN_FILE]
+    adr x1, .eon_mem
+    cbnz x0, .eon_hf
+    mov x0, x1
+    b .eon_pf
+.eon_hf:
+    bl debug_info.map_path
+.eon_pf:
+    bl sys.out_cstr
+    mov w0, ':'
+    bl sys.out_push_byte
+    ldr x0, [x19, EN_LINE]
+    bl sys.out_dec
+    mov w0, '\n'
+    bl sys.out_push_byte
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 48
+    ret
+.eon_pfx: byte "// := elided: ", 0
+.eon_eq:  byte 0xe2, 0x89, 0xa1, 0
+.eon_cmt: byte " // ", 0
+.eon_mem: byte "<mem>", 0
+align 4
+
+// ext_flush_notes_at(x0=reg_idx, x1=stmt_idx, x2=printed_flags)
+ext_flush_notes_at:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0                 // target reg_idx
+    mov x20, x1                 // target stmt_idx
+    mov x21, x2                 // printed_flags
+    mov x22, 0
+    ldr x23, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+.efn_lp:
+    cmp x22, x23
+    b.ge .efn_ret
+    ldrb w4, [x21, x22]
+    cbnz w4, .efn_nx
+    ldr x5, [x28, kyogre.ST_EXPAND_NOTES]
+    mov x6, EN_SIZE
+    madd x24, x22, x6, x5
+    ldr x7, [x24, EN_REG_IDX]
+    cmp x7, x19
+    b.ne .efn_nx
+    ldr x7, [x24, EN_STMT_IDX]
+    cmp x7, x20
+    b.ne .efn_nx
+    mov w4, 1
+    strb w4, [x21, x22]
+    mov x0, x24
+    bl ext_emit_one_note
+.efn_nx:
+    add x22, x22, 1
+    b .efn_lp
+.efn_ret:
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+align 4
+
+// write_expand_with_notes()
+// Interleaves elided `:=` notes with `core_emit.we_emit_one_stmt` for `--expand`.
+write_expand_with_notes:
+    stp x29, x30, [sp, -144]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    stp x25, x26, [sp, 64]
+    str x27, [sp, 80]
+    // [sp, 88]=bin_copy, [sp, 96]=bin_len, [sp, 104]=printed_flags
+    ldp x19, x20, [x28, kyogre.ST_OUT_BUF]
+    str x20, [sp, 96]
+
+    // Snapshot binary bytes into arena before reusing ST_OUT_BUF for stdout text
+    mov x0, x20
+    bl sys.alloc
+    str x0, [sp, 88]
+    mov x1, x19
+    mov x2, x20
+    mov x3, x0
+.wen_cp8:
+    cmp x2, 8
+    b.lo .wen_cp1
+    ldr x4, [x1], 8
+    str x4, [x3], 8
+    sub x2, x2, 8
+    b .wen_cp8
+.wen_cp1:
+    cbz x2, .wen_cp_done
+    ldrb w4, [x1], 1
+    strb w4, [x3], 1
+    sub x2, x2, 1
+    b .wen_cp1
+.wen_cp_done:
+    str xzr, [x28, kyogre.ST_OUT_LEN]
+
+    // Allocate zeroed printed_flags[ST_EXPAND_NOTE_LEN]
+    ldr x0, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+    bl sys.alloc
+    str x0, [sp, 104]
+    mov x1, 0
+    ldr x2, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+.wen_zlp:
+    cmp x1, x2
+    b.ge .wen_zdone
+    strb wzr, [x0, x1]
+    add x1, x1, 1
+    b .wen_zlp
+.wen_zdone:
+    ldr x8, [x28, kyogre.ST_OUT_FMT]
+    cmp x8, kyogre.FMT_ELF64_OBJ
+    b.eq .wen_obj
+
+    // Flat binary mode: walk i = 0 .. ST_STMT_LEN (inclusive for trailing notes)
+    mov x22, 0
+    ldr x23, [x28, kyogre.ST_STMT_LEN]
+.wen_lp:
+    mov x0, -1
+    mov x1, x22
+    ldr x2, [sp, 104]
+    bl ext_flush_notes_at
+    cmp x22, x23
+    b.ge .wen_rem
+    mov x0, x22
+    bl core.stmt_ptr
+    ldr x1, [sp, 88]
+    ldr x2, [sp, 96]
+    ldr x3, [x28, kyogre.ST_ORG]
+    bl core_emit.we_emit_one_stmt
+    add x22, x22, 1
+    b .wen_lp
+.wen_rem:
+    // Flush any remaining unprinted notes (e.g., from region+emit in raw mode)
+    mov x22, 0
+    ldr x23, [x28, kyogre.ST_EXPAND_NOTE_LEN]
+    ldr x24, [sp, 104]
+.wen_remlp:
+    cmp x22, x23
+    b.ge .wen_flush
+    ldrb w4, [x24, x22]
+    cbnz w4, .wen_remnx
+    ldr x5, [x28, kyogre.ST_EXPAND_NOTES]
+    mov x6, EN_SIZE
+    madd x0, x22, x6, x5
+    bl ext_emit_one_note
+.wen_remnx:
+    add x22, x22, 1
+    b .wen_remlp
+
+    // ELF64 object mode: walk each emitted region's RG_STMTS[0..RG_STMT_LEN]
+.wen_obj:
+    mov x22, 0
+    ldr x23, [x28, kyogre.ST_REG_LEN]
+.wen_rlp:
+    cmp x22, x23
+    b.ge .wen_flush
+    mov x0, x22
+    bl core.reg_ptr
+    mov x24, x0
+    ldr x4, [x24, kyogre.RG_EMITTED]
+    cbz x4, .wen_rnx
+    ldr x25, [x24, kyogre.RG_STMTS]
+    ldr x26, [x24, kyogre.RG_STMT_LEN]
+    mov x27, 0
+.wen_rslp:
+    mov x0, x22
+    mov x1, x27
+    ldr x2, [sp, 104]
+    bl ext_flush_notes_at
+    cmp x27, x26
+    b.ge .wen_rnx
+    mov x1, kyogre.SN_SIZE
+    madd x0, x27, x1, x25
+    ldr x1, [x24, kyogre.RG_DATA_BUF]
+    ldr x2, [x24, kyogre.RG_DATA_LEN]
+    mov x3, 0
+    bl core_emit.we_emit_one_stmt
+    add x27, x27, 1
+    b .wen_rslp
+.wen_rnx:
+    add x22, x22, 1
+    b .wen_rlp
+
+.wen_flush:
+    mov x0, 1
+    ldp x1, x2, [x28, kyogre.ST_OUT_BUF]
+    cbz x2, .wen_restore
+    bl sys.write_fd
+.wen_restore:
+    ldr x1, [sp, 88]
+    ldr x2, [sp, 96]
+    ldr x3, [x28, kyogre.ST_OUT_BUF]
+    str x2, [x28, kyogre.ST_OUT_LEN]
+.wen_rcp8:
+    cmp x2, 8
+    b.lo .wen_rcp1
+    ldr x4, [x1], 8
+    str x4, [x3], 8
+    sub x2, x2, 8
+    b .wen_rcp8
+.wen_rcp1:
+    cbz x2, .wen_ret
+    ldrb w4, [x1], 1
+    strb w4, [x3], 1
+    sub x2, x2, 1
+    b .wen_rcp1
+.wen_ret:
+    ldr x27, [sp, 80]
+    ldp x25, x26, [sp, 64]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 144
+    ret
+align 4
+
+// ext_parse_elide_copy(x0=ctx, x1=dst_name, x2=line)
+// Parses `d := s` and `d:32 := s:32` (static-binding-elided copy).
+ext_parse_elide_copy:
+    stp x29, x30, [sp, -64]!
+    stp x19, x20, [sp, 16]
+    stp x21, x22, [sp, 32]
+    stp x23, x24, [sp, 48]
+    mov x19, x0                 // ctx
+    mov x20, x1                 // dst_name
+    mov x21, x2                 // line
+
+    // Restricted to `do portable` blocks
+    ldr x4, [x19, EC_PORTABLE]
+    cbnz x4, .ec_port_ok
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_coloneq_np
+    bl ext_err
+    mov x0, x19
+    bl ext_skip_eol
+    b .ec_ret
+.ec_port_ok:
+    mov x0, x19
+    mov x1, 2
+    mov x4, 4
+    ldr x5, [x19, EC_W32]
+    cmp x5, 0
+    csel x1, x4, x1, ne
+    bl ext_adv                  // consume dst [':32'] ':='
+
+    mov x0, x19
+    mov x1, x20
+    bl ext_resolve_reg
+    cmp x0, 0
+    b.lt .ec_dst_miss
+    mov x22, x0                 // dst_reg
+
+    // RHS must be IDENT (not qualified mod.CONST)
+    mov x0, x19
+    mov x1, 0
+    bl ext_peek_tok
+    cbz x0, .ec_err_rhs
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_IDENT
+    b.ne .ec_err_rhs
+    ldr x23, [x0, kyogre.TK_TEXT]
+    mov x0, x19
+    mov x1, 1
+    bl ext_peek_tok
+    cbz x0, .ec_rhs_res
+    ldr x4, [x0, kyogre.TK_KIND]
+    cmp x4, kyogre.TOK_DOT
+    b.eq .ec_err_rhs
+.ec_rhs_res:
+    mov x0, x19
+    mov x1, x23
+    bl ext_resolve_reg
+    cmp x0, 0
+    b.lt .ec_rhs_miss
+    mov x24, x0                 // src_reg
+
+    // Check matching :32 width
+    mov x0, x19
+    mov x1, 1
+    bl ext_check_w32
+    cmp x0, 0
+    b.lt .ec_err_rhs
+    ldr x5, [x19, EC_W32]
+    cmp x0, x5
+    b.ne .ec_err_rhs
+
+    mov x1, 1
+    mov x4, 3
+    cmp x0, 0
+    csel x1, x4, x1, ne
+    mov x0, x19
+    bl ext_adv
+    mov x0, x19
+    bl ext_expect_eol
+
+    // Elide ONLY for 64-bit self-copy (EC_W32 == 0 && dst == src).
+    // 32-bit write zero-extends [63:32] on both aapcs64 and sysv_x64 -> NOT a no-op.
+    ldr x5, [x19, EC_W32]
+    cbnz x5, .ec_emit
+    cmp x22, x24
+    b.ne .ec_emit
+    ldr x0, [x19, EC_FILE]
+    mov x1, x21
+    mov x2, x22
+    bl ext_record_expand_note
+    b .ec_ret
+.ec_emit:
+    mov x0, x19
+    mov x1, x22
+    mov x2, x24
+    mov x3, x21
+    bl ext_emit_copy
+    b .ec_ret
+
+.ec_dst_miss:
+    mov x0, x19
+    mov x1, x20
+    mov x2, x21
+    bl ext_check_unmapped_pin
+    cbnz x0, .ec_skip
+    mov x0, x20
+    bl ext_is_any_arch_reg
+    cbnz x0, .ec_err_phys
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_bad_dst
+    bl ext_err
+    b .ec_skip
+.ec_rhs_miss:
+    mov x0, x19
+    mov x1, x23
+    mov x2, x21
+    bl ext_check_unmapped_pin
+    cbnz x0, .ec_skip
+    mov x0, x23
+    bl ext_is_any_arch_reg
+    cbnz x0, .ec_err_phys
+    b .ec_err_rhs
+.ec_err_phys:
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_port_phys
+    bl ext_err
+    b .ec_skip
+.ec_err_rhs:
+    mov x0, x19
+    mov x1, x21
+    adr x2, ext_m_bad_rhs
+    bl ext_err
+.ec_skip:
+    mov x0, x19
+    bl ext_skip_eol
+.ec_ret:
+    str xzr, [x19, EC_W32]
+    ldp x23, x24, [sp, 48]
+    ldp x21, x22, [sp, 32]
+    ldp x19, x20, [sp, 16]
+    ldp x29, x30, [sp], 64
+    ret
+align 4
+
 // parse_compound(x0=ctx, x1=dst_name, x2=binop_tok, x3=line)
 // Already checked: tok[0]=IDENT(dst_name), [':', 32], compound_op
 ext_parse_compound:
@@ -5650,12 +6126,12 @@ ext_parse_block:
     ldr x5, [x0, kyogre.TK_KIND]
     cmp x5, kyogre.TOK_COLON
     b.ne .after_labels
-    // In portable blocks, `alias:32 = ...` / `alias:32 += ...` is a 32-bit view statement, not a label
+    // `alias:32 = ...` / `alias:32 := ...` / `alias:32 += ...` is a 32-bit view statement, not a label
     ldr x4, [x21, kyogre.TK_KIND]
     cmp x4, kyogre.TOK_IDENT
     b.ne .lbl_is_lbl
     ldr x5, [x19, EC_PORTABLE]
-    cbz x5, .lbl_is_lbl
+    cbz x5, .lbl_chk_np_ce
     mov x0, x19
     mov x1, 1
     bl ext_check_w32
@@ -5668,9 +6144,32 @@ ext_parse_block:
     ldr x5, [x0, kyogre.TK_KIND]
     cmp x5, kyogre.TOK_EQ
     b.eq .after_labels
+    cmp x5, kyogre.TOK_COLONEQ
+    b.eq .after_labels
     mov x0, x5
     bl ext_compound_to_binop
     cbnz x0, .after_labels
+    b .lbl_is_lbl
+.lbl_chk_np_ce:
+    mov x0, x19
+    mov x1, 2
+    bl ext_peek_tok
+    cbz x0, .lbl_is_lbl
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_INT
+    b.ne .lbl_is_lbl
+    ldr x5, [x0, kyogre.TK_HI]
+    cbnz x5, .lbl_is_lbl
+    ldr x5, [x0, kyogre.TK_LO]
+    cmp x5, 32
+    b.ne .lbl_is_lbl
+    mov x0, x19
+    mov x1, 3
+    bl ext_peek_tok
+    cbz x0, .lbl_is_lbl
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_COLONEQ
+    b.eq .after_labels
 .lbl_is_lbl:
 
     // Consume label + ':' and define user label (preserves normal scoping!)
@@ -5862,14 +6361,16 @@ ext_parse_block:
     ldr x5, [x0, kyogre.TK_KIND]
     cmp x5, kyogre.TOK_EQ
     b.eq .st_assign
+    cmp x5, kyogre.TOK_COLONEQ
+    b.eq .st_elide_copy
     mov x0, x5
     bl ext_compound_to_binop
     cbnz x0, .st_compound
-    // Check `d:32 = ...` / `d:32 <op>= ...` in portable blocks
-    ldr x6, [x19, EC_PORTABLE]
-    cbz x6, .try_raw
+    // Check `d:32 = ...` / `d:32 := ...` / `d:32 <op>= ...`
     cmp x5, kyogre.TOK_COLON
     b.ne .try_raw
+    ldr x6, [x19, EC_PORTABLE]
+    cbz x6, .chk_np_w32_ce
     mov x0, x19
     mov x1, 1
     bl ext_check_w32
@@ -5880,11 +6381,34 @@ ext_parse_block:
     bl ext_peek_tok
     cbz x0, .try_raw
     ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_COLONEQ
+    b.eq .st_elide_copy_w32
     cmp x5, kyogre.TOK_EQ
     b.eq .st_assign_w32
     mov x0, x5
     bl ext_compound_to_binop
     cbnz x0, .st_compound_w32
+    b .try_raw
+.chk_np_w32_ce:
+    mov x0, x19
+    mov x1, 2
+    bl ext_peek_tok
+    cbz x0, .try_raw
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_INT
+    b.ne .try_raw
+    ldr x5, [x0, kyogre.TK_HI]
+    cbnz x5, .try_raw
+    ldr x5, [x0, kyogre.TK_LO]
+    cmp x5, 32
+    b.ne .try_raw
+    mov x0, x19
+    mov x1, 3
+    bl ext_peek_tok
+    cbz x0, .try_raw
+    ldr x5, [x0, kyogre.TK_KIND]
+    cmp x5, kyogre.TOK_COLONEQ
+    b.eq .st_elide_copy_w32
 
 .try_raw:
     // Reject directives inside do ... end
@@ -6258,6 +6782,16 @@ ext_parse_block:
     mov x1, x22
     mov x2, x23
     bl ext_parse_assign
+    b .stmt_loop
+
+.st_elide_copy_w32:
+    mov x5, 1
+    str x5, [x19, EC_W32]
+.st_elide_copy:
+    mov x0, x19
+    mov x1, x22
+    mov x2, x23
+    bl ext_parse_elide_copy
     b .stmt_loop
 
 .st_compound_w32:
@@ -8323,6 +8857,7 @@ ext_m_bad_imm:    byte "expected nonnegative integer literal or active alias", 0
 ext_m_imm_rng:    byte "immediate operand out of single-instruction range", 0
 ext_m_bad_sh:     byte "shift count must be an integer literal in 0..63", 0
 ext_m_bad_rhs:    byte "malformed assignment right-hand side", 0
+ext_m_coloneq_np: byte "':=' is only allowed inside 'do portable' blocks", 0
 ext_m_bad_flag:   byte "invalid flag guard (expected flags.z/c/n/v or ~flags.z/c/n/v)", 0
 ext_m_cmp_sign:   byte "ordered comparison requires explicit signedness (<u, <=u, >u, >=u, <s, <=s, >s, >=s)", 0
 ext_m_guard_kw:   byte "missing expected 'then' or 'do' after guard", 0

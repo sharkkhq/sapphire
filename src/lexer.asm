@@ -470,6 +470,10 @@ lex_source:
                         a0 = kyogre.TOK_PIPEEQ
                         pos += 2
                         goto .emit_tok_simple
+                    elseif a0:32 == ':' then
+                        a0 = kyogre.TOK_COLONEQ
+                        pos += 2
+                        goto .emit_tok_simple
                     end
                 end
             end
@@ -926,9 +930,7 @@ lex_source:
                             goto .hf_bad
                         end
                         mem64[stack + frame.sp_t0] = r0
-                        if_abi sysv_x64
-                            mov @a0, @r0
-                        end
+                        a0 := r0
                         a1 = 0              // f64
                         invoke ieee.parse_float_bits
                         if r1 == 0 then
@@ -1029,9 +1031,7 @@ lex_source:
                 invoke sys.strndup
                 pos = mem64[stack + frame.sp_t0]
                 mem64[stack + frame.sp_t0] = r0
-                if_abi sysv_x64
-                    mov @a0, @r0
-                end
+                a0 := r0
                 a1 = 0              // f64
                 invoke ieee.parse_float_bits
                 if r1 == 0 then

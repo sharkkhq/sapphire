@@ -221,8 +221,11 @@ struct State
     port_chks:       u64
     port_chk_len:    u64
     port_chk_cap:    u64
+    expand_notes:    u64
+    expand_note_len: u64
+    expand_note_cap: u64
 end
-assert State.SIZE == 976
+assert State.SIZE == 1000
 
 ST_ARENA_CUR   = State.arena_cur
 ST_ARENA_END   = State.arena_end
@@ -346,6 +349,9 @@ ST_KDBG_FLC        = State.kdbg_flc
 ST_PCHKS           = State.port_chks
 ST_PCHK_LEN        = State.port_chk_len
 ST_PCHK_CAP        = State.port_chk_cap
+ST_EXPAND_NOTES    = State.expand_notes
+ST_EXPAND_NOTE_LEN = State.expand_note_len
+ST_EXPAND_NOTE_CAP = State.expand_note_cap
 ST_SIZE            = State.SIZE
 
 // MatchArmMeta (64 bytes, recorded during --advise for direct-match-dispatch)
@@ -620,8 +626,9 @@ enum Tok
     RBRACE
     STAREQ
     ASHREQ
+    COLONEQ
 end
-assert Tok.COUNT == 44
+assert Tok.COUNT == 45
 
 TOK_EOF       = Tok.EOF
 TOK_NEWLINE   = Tok.NEWLINE
@@ -667,6 +674,7 @@ TOK_LBRACE    = Tok.LBRACE
 TOK_RBRACE    = Tok.RBRACE
 TOK_STAREQ    = Tok.STAREQ
 TOK_ASHREQ    = Tok.ASHREQ
+TOK_COLONEQ   = Tok.COLONEQ
 
 struct Token
     kind: u64
@@ -1250,7 +1258,12 @@ host_main:
     // Optional --expand output to stdout (restores ST_OUT_BUF/ST_OUT_LEN for --list/--map)
     ldr x0, [x28, ST_SHOW_EXPAND]
     cbz x0, .as_chk_list
+    ldr x0, [x28, ST_EXPAND_NOTE_LEN]
+    cbnz x0, .as_expand_notes
     bl core_emit.write_expand_stdout
+    b .as_chk_list
+.as_expand_notes:
+    bl ext.write_expand_with_notes
 .as_chk_list:
     // Optional --list <file> output (runs before --map so binary bytes are still in ST_OUT_BUF)
     ldr x0, [x28, ST_LIST_PATH]
