@@ -3905,14 +3905,22 @@ emit_as:
     // Record shader provenance for KDBG when --kdbg is active
     ldr x4, [sp, 216]
     cbz x4, .ea_no_prov
-    mov x0, x27                 // data_item_ptr (preserved across region splice & GC)
-    mov x1, x19                 // ShaderDecl*
-    mov x2, x24                 // gpu_target_id
     add x3, sp, 120             // ShaderMeta*
     ldr x5, [sp, 224]           // emit_file
     ldr x6, [sp, 232]           // emit_line
     ldr x7, [x28, kyogre.ST_CUR_EXP]
+    sub sp, sp, debug_info.SEA_SIZE
+    str x27, [sp, debug_info.SEA_DATA_ITEM]
+    str x19, [sp, debug_info.SEA_DECL]
+    str x24, [sp, debug_info.SEA_TARGET]
+    str x3,  [sp, debug_info.SEA_META]
+    str x4,  [sp, debug_info.SEA_PROV]
+    str x5,  [sp, debug_info.SEA_EMIT_FILE]
+    str x6,  [sp, debug_info.SEA_EMIT_LINE]
+    str x7,  [sp, debug_info.SEA_EMIT_EXP]
+    mov x0, sp
     bl debug_info.record_shader_emit
+    add sp, sp, debug_info.SEA_SIZE
 .ea_no_prov:
 
     // Determine metadata prefix: explicit meta= or immediately preceding non-local label
