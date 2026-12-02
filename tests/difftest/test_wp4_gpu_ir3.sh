@@ -485,11 +485,11 @@ if [ "$A64_CAN_RUN" = "1" ]; then
     cmp "$TMP/out_x64.bin" "$TMP/out_a64.bin"
     echo "  PASS: sysv_x64 (NATIVE) == aapcs64 (EMULATED) byte-for-byte (${sz_x64} bytes)"
 
-    # 6. Reference mode vs original pre-WP4 routines from git `main`
-    if git rev-parse --verify main >/dev/null 2>&1; then
+    # 6. Reference mode vs the preserved pre-WP4 native AArch64 lowerers
+    if [ -f tests/difftest/ref/std/gpu/adreno/ir3.asm ]; then
         mkdir -p "$TMP/ref/std/gpu/adreno"
-        git show main:std/gpu/shader_ir.asm > "$TMP/ref/std/gpu/shader_ir.asm"
-        git show main:std/gpu/adreno/ir3.asm > "$TMP/ref/std/gpu/adreno/ir3.asm"
+        cp tests/difftest/ref/std/gpu/shader_ir.asm "$TMP/ref/std/gpu/shader_ir.asm"
+        cp tests/difftest/ref/std/gpu/adreno/ir3.asm "$TMP/ref/std/gpu/adreno/ir3.asm"
         cat > "$TMP/wp4_wrap_ref.asm" << 'EOF'
 import "std/gpu/shader_ir.asm" as shir
 import "std/gpu/adreno/ir3.asm" as ir3
@@ -558,9 +558,10 @@ EOF
         echo "  RUN:  main-ref [EMULATED] -> ${sz_ref} bytes"
         cmp "$TMP/out_x64.bin" "$TMP/out_ref.bin"
         cmp "$TMP/out_a64.bin" "$TMP/out_ref.bin"
-        echo "  PASS: portable (sysv_x64 + aapcs64) == git main reference byte-for-byte (${sz_ref} bytes)"
+        echo "  PASS: portable (sysv_x64 + aapcs64) == pre-WP4 reference byte-for-byte (${sz_ref} bytes)"
     else
-        echo "  SKIP: git ref 'main' not present (reference mode skipped)"
+        echo "FAIL: tests/difftest/ref/std/gpu reference copies missing" >&2
+        exit 1
     fi
 else
     echo "  SKIP: AArch64 cross-compiler/qemu not available"
