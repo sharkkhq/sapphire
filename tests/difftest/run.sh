@@ -90,4 +90,7 @@ bash "$SCRIPT_DIR/test_wp4_gpu_ir3.sh"
 echo "=== 5. WP5 Cross-host GPU lowering identity (amd/rdna: RDNA2 + RDNA3) ==="
 bash "$SCRIPT_DIR/test_wp5_gpu_rdna.sh"
 
+echo "=== 6. WP6 Cross-host GPU lowering identity (std/gpu/spirv.asm) ==="
+bash "$SCRIPT_DIR/test_wp6_gpu_spirv.sh"
+
 echo "PASS: all differential execution tests and self-tests succeeded!"

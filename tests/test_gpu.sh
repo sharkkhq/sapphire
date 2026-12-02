@@ -1592,7 +1592,7 @@ k_spirv_lower: b gspv.spirv_lower_shader_ir
 emit gspv.text
 end
 EOF
-    "$SELFHOST" as --arch aarch64 --format elf64-obj -I . "$TMP/t2_spv_wrap.asm" -o "$TMP/t2_spv.o"
+    "$SELFHOST" as --abi aapcs64 --format elf64-obj -I . "$TMP/t2_spv_wrap.asm" -o "$TMP/t2_spv.o"
     cat > "$TMP/t2_spv_oracle.c" << 'EOF'
 #include <assert.h>
 #include <stdint.h>
