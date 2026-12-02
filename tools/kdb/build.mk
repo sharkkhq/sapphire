@@ -145,6 +145,8 @@ KDB_SRCS := \
 	tools/kdb/capture/gpuperf/ktr_emit.asm \
 	tools/kdb/capture/gpuperf/live.asm \
 	tools/kdb/capture/gpuperf/report.asm \
+	tools/kdb/capture/gpuperf/rgp_fmt.asm \
+	tools/kdb/capture/gpuperf/rgp_writer.asm \
 	tools/kdb/capture/gpuperf/commands.asm
 
 .PHONY: advise-kdb test-kdb clean-kdb

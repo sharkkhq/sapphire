@@ -15,6 +15,8 @@ import "pm4_emit.asm" as gppm4
 import "ktr_emit.asm" as gpktr
 import "live.asm" as gplive
 import "report.asm" as gprep
+import "rgp_fmt.asm" as rgpf
+import "rgp_writer.asm" as rgpw
 
 if_arch x86
     bits 64
@@ -35,6 +37,13 @@ if_arch x86_64
         outputs   rax
         clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
         stack_max 32
+        stack_net 0
+    end
+    contract _gp_do_export_rgp
+        inputs    rdi, rsi, rdx
+        outputs   rax
+        clobbers  rcx, rdx, rsi, rdi, r8..r11, flags
+        stack_max 832
         stack_net 0
     end
     contract gpuperf_dispatch_argv
@@ -63,6 +72,7 @@ s_sub_stat:       byte "stat", 0
 s_sub_record:     byte "record", 0
 s_sub_report:     byte "report", 0
 s_sub_export:     byte "export", 0
+s_sub_exp_rgp:    byte "export-rgp", 0
 s_opt_dev:        byte "--dev", 0
 s_opt_pstate:     byte "--pstate", 0
 s_opt_mutate:     byte "--mutate-dispatch", 0
@@ -74,13 +84,15 @@ s_ps_peak:        byte "peak", 0
 s_def_render:     byte "/dev/dri/renderD128", 0
 s_def_ktr:        byte "gpuperf.ktr", 0
 s_def_pf:         byte "gpuperf.pftrace", 0
+s_def_rgp:        byte "gpuperf.rgp", 0
 
-s_gp_usage:       byte "usage: gpu perf stat|record|report|export [--dev /dev/dri/renderD*] [--pstate standard|peak|none] [--mutate-dispatch] [-o <file>] [-- <prog>...]", 10, 0
+s_gp_usage:       byte "usage: gpu perf stat|record|report|export|export-rgp [--dev /dev/dri/renderD*] [--pstate standard|peak|none] [--mutate-dispatch] [-o <file>] [-- <prog>...]", 10, 0
 s_err_open_dev:   byte "gpu perf: failed to open render node (only /dev/dri/renderD* permitted)", 10, 0
 s_err_read_ktr:   byte "gpu perf: failed to read KTR file", 10, 0
 s_err_write_out:  byte "gpu perf: failed to write output file", 10, 0
 s_msg_rec_ok:     byte "gpu perf: recorded KTR trace", 10, 0
 s_msg_exp_ok:     byte "gpu perf: exported Perfetto trace", 10, 0
+s_msg_rgp_ok:     byte "gpu perf: exported RGP trace", 10, 0
 s_msg_mut_rec:    byte "gpu perf: opt-in CS wrap mutations recorded in effects ledger: ", 0
 end
 
@@ -113,6 +125,94 @@ _gp_pf_write_cb:
     ret
 .pw_err:
     mov rax, -1
+    ret
+
+// _gp_do_export_rgp(rdi=sqtt_path, rsi=out_path, rdx=scratch_64k) -> rax=0 ok, 1 err
+_gp_do_export_rgp:
+    push rbx
+    push r12
+    push r13
+    push r14
+    sub rsp, 512
+    // [rsp+0..256):   RgpAsicInfo (256B)
+    // [rsp+256..448): RgpCaptureDesc (192B)
+    // [rsp+448..472): RgpSeTrace (24B)
+    mov r12, rsi                    // out_path
+    mov r13, rdx                    // scratch_64k
+
+    // Read SQTT binary into scratch_64k[0..32768)
+    mov rsi, r13
+    mov edx, 32768
+    call io.read_file
+    test rdx, rdx
+    jz .rgp_err
+    mov r14, rax                    // sqtt_len
+
+    lea rdi, [rsp + 0]
+    xor esi, esi                    // gfx1032 preset
+    call rgpw.rgp_fill_asic_preset_gfx103
+
+    lea rdi, [rsp + 256]
+    xor eax, eax
+    mov ecx, rgpf.RgpCaptureDesc.SIZE >> 3
+    rep stosq
+    lea rax, [rsp + 0]
+    mov qword [rsp + 256 + rgpf.RgpCaptureDesc.asic_ptr], rax
+    lea rax, [rsp + 448]
+    mov qword [rsp + 256 + rgpf.RgpCaptureDesc.se_traces_ptr], rax
+    mov dword [rsp + 256 + rgpf.RgpCaptureDesc.num_se_traces], 1
+    mov dword [rsp + 256 + rgpf.RgpCaptureDesc.inst_trace_se_mask], 1
+    mov dword [rsp + 256 + rgpf.RgpCaptureDesc.year_since_1900], 126
+    mov dword [rsp + 256 + rgpf.RgpCaptureDesc.month_0_11], 11
+    mov dword [rsp + 256 + rgpf.RgpCaptureDesc.day_in_month], 1
+
+    mov qword [rsp + 448 + rgpf.RgpSeTrace.data_ptr], r13
+    mov dword [rsp + 448 + rgpf.RgpSeTrace.data_len], r14d
+    mov dword [rsp + 448 + rgpf.RgpSeTrace.shader_engine_index], 0
+    mov dword [rsp + 448 + rgpf.RgpSeTrace.compute_unit_index], 0
+
+    lea rdi, [rsp + 256]
+    lea rsi, [r13 + 32768]
+    mov edx, 32768
+    call rgpw.rgp_write_file
+    test rax, rax
+    js .rgp_err
+    mov r14, rax                    // rgp_len
+
+    mov eax, 257                    // openat
+    mov edi, -100
+    mov rsi, r12
+    mov edx, 0x241                  // O_WRONLY|O_CREAT|O_TRUNC
+    mov r10d, 0x1a4                 // 0644
+    syscall
+    test rax, rax
+    js .rgp_err
+    mov ebx, eax
+    mov eax, 1                      // write
+    mov edi, ebx
+    lea rsi, [r13 + 32768]
+    mov rdx, r14
+    syscall
+    mov r12, rax
+    mov eax, 3                      // close
+    mov edi, ebx
+    syscall
+    cmp r12, r14
+    jne .rgp_err
+    lea rdi, [rel s_msg_rgp_ok]
+    call io.write_cstr
+    xor eax, eax
+    jmp .rgp_ret
+.rgp_err:
+    lea rdi, [rel s_err_write_out]
+    call io.write_cstr
+    mov eax, 1
+.rgp_ret:
+    add rsp, 512
+    pop r14
+    pop r13
+    pop r12
+    pop rbx
     ret
 
 // gpuperf_dispatch_argv(rdi=argc, rsi=argv**, rdx=envp**, rcx=scratch_buf (64 KiB)) -> rax=0 ok
@@ -181,6 +281,11 @@ gpuperf_dispatch_argv:
     call str.eq
     test eax, eax
     jnz .gd_m_exp
+    mov rdi, qword [r13]
+    lea rsi, [rel s_sub_exp_rgp]
+    call str.eq
+    test eax, eax
+    jnz .gd_m_rgp
     jmp .gd_usage
 
 .gd_m_stat:
@@ -197,6 +302,11 @@ gpuperf_dispatch_argv:
 .gd_m_exp:
     mov dword [rsp + 816], 3
     lea rax, [rel s_def_pf]
+    mov qword [rsp + 776], rax
+    jmp .gd_parse_opts
+.gd_m_rgp:
+    mov dword [rsp + 816], 4
+    lea rax, [rel s_def_rgp]
     mov qword [rsp + 776], rax
 
 .gd_parse_opts:
@@ -301,6 +411,8 @@ gpuperf_dispatch_argv:
     je .gd_do_report
     cmp eax, 3
     je .gd_do_export
+    cmp eax, 4
+    je .gd_do_rgp
 
     // stat (0) or record (1): requires prog_argv
     cmp qword [rsp + 784], 0
@@ -447,6 +559,15 @@ gpuperf_dispatch_argv:
     lea rdi, [rel s_msg_exp_ok]
     call io.write_cstr
     jmp .gd_ok
+
+.gd_do_rgp:
+    mov rdi, qword [rsp + 824]
+    test rdi, rdi
+    jz .gd_usage
+    mov rsi, qword [rsp + 776]
+    mov rdx, qword [rsp + 800]
+    call _gp_do_export_rgp
+    jmp .gd_ret
 
 .gd_usage:
     lea rdi, [rel s_gp_usage]

@@ -159,6 +159,8 @@ import "capture/gpuperf/ktr_emit.asm" as gpktr
 import "capture/gpuperf/guard.asm" as gpguard
 import "capture/gpuperf/live.asm" as gplive
 import "capture/gpuperf/report.asm" as gprep
+import "capture/gpuperf/rgp_fmt.asm" as rgpf
+import "capture/gpuperf/rgp_writer.asm" as rgpw
 import "capture/gpuperf/commands.asm" as gpcmds
 
 // ---- W^X ELF64 Executable Header ----
@@ -9768,6 +9770,7 @@ emit gpktr.text
 emit gpguard.text
 emit gplive.text
 emit gprep.text
+emit rgpw.text
 emit gpcmds.text
 emit rdnadec.text
 emit rdnafmt.text
@@ -9832,6 +9835,7 @@ emit gpktr.rodata
 emit gpguard.rodata
 emit gplive.rodata
 emit gprep.rodata
+emit rgpw.rodata
 emit gpcmds.rodata
 emit rdnatbl.rodata
 emit rdnafmt.rodata
