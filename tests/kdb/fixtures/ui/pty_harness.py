@@ -189,7 +189,13 @@ class PtySession:
             preexec_fn=os.setsid,
         )
         os.close(slave_fd)
-        drain(self.master_fd, self.screen, 0.25)
+        # Wait for the TUI to initialize and enter alt-screen (up to 3s under load)
+        deadline = time.monotonic() + 3.0
+        while not self.screen.alt_entered and time.monotonic() < deadline:
+            if self.proc.poll() is not None:
+                break
+            drain(self.master_fd, self.screen, 0.05)
+        drain(self.master_fd, self.screen, 0.10)
 
     def send(self, data: bytes, wait_s: float = 0.08):
         os.write(self.master_fd, data)

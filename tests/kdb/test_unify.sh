@@ -39,11 +39,28 @@ fail() {
 wait_for_sock() {
     local sock="$1"
     local i=0
-    while [ ! -S "$sock" ] && [ "$i" -lt 100 ]; do
+    while [ ! -S "$sock" ] && [ "$i" -lt 160 ]; do
         sleep 0.05
         i=$((i + 1))
     done
     [ -S "$sock" ] || fail "socket $sock did not appear"
+}
+
+wait_for_file_gt() {
+    local path="$1"
+    local min_bytes="$2"
+    local max_iters="${3:-160}"
+    local i=0
+    while [ "$i" -lt "$max_iters" ]; do
+        if [ -f "$path" ]; then
+            local sz
+            sz="$(wc -c < "$path" 2>/dev/null || echo 0)"
+            [ "$sz" -gt "$min_bytes" ] && return 0
+        fi
+        sleep 0.05
+        i=$((i + 1))
+    done
+    return 1
 }
 
 echo "=== [1/6] Unified help lists all module command tables ==="
@@ -342,7 +359,7 @@ with open(out, "wb") as f:
 PY
     RR_FILE="$SCRATCH/a64_rr.bin"
 
-    nice -n 10 timeout 6 qemu-system-aarch64 \
+    nice -n 10 timeout 12 qemu-system-aarch64 \
         -machine virt -cpu cortex-a57 -accel tcg,thread=single -smp 1 \
         -display none -net none -nodefaults \
         -icount shift=auto,rr=record,rrfile="$RR_FILE",rrsnapshot=init \
@@ -351,7 +368,8 @@ PY
         </dev/null >/dev/null 2>&1 &
     QPID=$!
     QEMU_PIDS+=("$QPID")
-    sleep 0.6
+    wait_for_file_gt "$RR_FILE" 0 160 || true
+    sleep 0.5
     kill -INT "$QPID" 2>/dev/null || true
     wait "$QPID" 2>/dev/null || true
     QEMU_PIDS=()
