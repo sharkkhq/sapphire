@@ -684,7 +684,7 @@ def generate_invalid_cases() -> List[InvalidCase]:
     inv("add_sub", "imm > 4095", "add x0, x1, #4096")  # Wait: 4096 = 1 << 12! Use 4097!
     cases.pop()
     inv("add_sub", "imm > 4095 unshifted", "add x0, x1, #4097")
-    inv("add_sub", "imm negative", "add x0, x1, #-1", check_oracle=False)  # llvm converts add #-1 to sub #1
+    inv("add_sub", "imm negative out of range", "add x0, x1, #-4097")
     inv("add_sub", "imm lsl bad shift", "add x0, x1, #1, lsl #4")
     inv("add_sub", "imm lsl12 > 4095", "add x0, x1, #4096, lsl #12")
     inv("add_sub", "shift >= 64 on X", "add x0, x1, x2, lsl #64")
@@ -1535,6 +1535,735 @@ def run_decode_sweep_phase(kyogre_bin: str, full: bool = False):
 
 
 # ---------------------------------------------------------------------------
+# Phase 5: Differential Operand Acceptance
+# ---------------------------------------------------------------------------
+
+@dataclass
+class PerturbCase:
+    pclass: str         # imm_bound, mem_offset, branch_range, reg_swap, shift_ext
+    asm: str
+    need_label: bool = False
+    oracle_asm: str = ""  # Optional override when syntax differs slightly
+
+
+# Explicit adjudicated disagreements between llvm-mc and Kyogre (Arm ARM DDI 0487).
+# Each entry is (reason_tag, predicate(asm, ky_ok, llvm_ok, gas_ok) -> bool).
+# All rules are documented in docs/isa-coverage/a64-base.md.
+def _is_adj_adds_wm_ext(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok:
+        return False
+    # Arm ARM C6.2.7/C6.2.354: 64-bit adds/subs/cmp/cmn with uxtx/sxtx/lsl require Xm, not Wm
+    return bool(re.match(r"^(?:adds|subs)\s+(?:x\d+|xzr),\s+(?:x\d+|sp),\s+w\d+,\s+(?:uxtx|sxtx|lsl)\b", asm) or
+                re.match(r"^(?:cmp|cmn)\s+(?:x\d+|sp),\s+w\d+,\s+(?:uxtx|sxtx|lsl)\b", asm))
+
+
+def _is_adj_mov_w_trunc(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok:
+        return False
+    m = re.match(r"^mov\s+(?:w\d+|wzr|wsp),\s*#(-?(?:0x[0-9a-fA-F]+|\d+))$", asm)
+    if not m:
+        return False
+    v = int(m.group(1), 0)
+    return v < -0x80000000 or v > 0xffffffff
+
+
+def _is_adj_sxt_x_src(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok or gas_ok:
+        return False
+    return bool(re.match(r"^sxt[bhw]\s+x\d+,\s*x\d+$", asm))
+
+
+def _is_adj_ldnp_unpred(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok:
+        return False
+    m = re.match(r"^ldnp\s+([xw]\d+),\s*([xw]\d+),", asm)
+    return bool(m and m.group(1) == m.group(2))
+
+
+def _is_adj_sysreg_s1(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    if ky_ok or not llvm_ok:
+        return False
+    return bool(re.match(r"^(?:mrs|msr)\b.*\bs1_", asm))
+
+
+def _is_adj_dsb_xs(asm: str, ky_ok: bool, llvm_ok: bool, gas_ok: bool) -> bool:
+    return (not ky_ok) and llvm_ok and asm.strip() == "dsb #16"
+
+
+ADJUDICATED_ACCEPT_RULES: List[Tuple[str, object]] = [
+    ("arm_arm_64bit_ext_wm", _is_adj_adds_wm_ext),
+    ("kyogre_no_w_imm_trunc", _is_adj_mov_w_trunc),
+    ("arm_arm_sxt_wn_only", _is_adj_sxt_x_src),
+    ("arm_arm_ldnp_unpred_rt_eq_rt2", _is_adj_ldnp_unpred),
+    ("arm_arm_mrs_msr_op0_2_3", _is_adj_sysreg_s1),
+    ("deferred_feat_xs_dsb16", _is_adj_dsb_xs),
+]
+
+
+def _batch_probe_llvm(lines: List[str], add_label: bool = False) -> Tuple[List[bool], Dict[int, str]]:
+    """
+    Fast batch acceptance probe using `llvm-mc -show-encoding`.
+    Returns (accepted_flags, error_msgs_by_index).
+    """
+    n = len(lines)
+    if n == 0:
+        return [], {}
+    accepted = [True] * n
+    errs: Dict[int, str] = {}
+    chunk_sz = 2000
+    for start in range(0, n, chunk_sz):
+        sub = lines[start:start + chunk_sz]
+        header = ".text\n"
+        body = "\n".join(sub) + "\n"
+        if add_label:
+            body += ".L_tgt:\n    nop\n"
+        r = subprocess.run(
+            ["llvm-mc", "-triple=aarch64", "-mattr=+v8.7a,+spe", "-show-encoding"],
+            input=header + body, capture_output=True, text=True
+        )
+        for eln in r.stderr.splitlines():
+            m = re.match(r"^<stdin>:(\d+):\d+:\s*error:\s*(.*)$", eln)
+            if m:
+                line_no = int(m.group(1))
+                idx = (line_no - 2) + start  # line 1 is `.text`
+                if start <= idx < start + len(sub):
+                    accepted[idx] = False
+                    if idx not in errs:
+                        errs[idx] = m.group(2).strip()
+    return accepted, errs
+
+
+def _batch_probe_kyogre(kyogre_bin: str, lines: List[str], add_label: bool = False) -> Tuple[List[bool], Dict[int, str]]:
+    """
+    Fast batch acceptance probe using `./kyogre as --arch aarch64`.
+    Iterates on surviving lines per chunk so pass-2/encoding errors are caught
+    even when pass-1 parse errors exist in the same chunk.
+    Returns (accepted_flags, error_msgs_by_index).
+    """
+    n = len(lines)
+    if n == 0:
+        return [], {}
+    accepted = [True] * n
+    errs: Dict[int, str] = {}
+    chunk_sz = 2000
+    with tempfile.TemporaryDirectory(dir="/tmp/opencode") as d:
+        run_id = 0
+        for start in range(0, n, chunk_sz):
+            active = list(range(start, min(start + chunk_sz, n)))
+            while active:
+                run_id += 1
+                sfile = os.path.join(d, f"p_{run_id}.asm")
+                raw = os.path.join(d, f"p_{run_id}.bin")
+                src = "bits 64\n_audit_start:\n" + "\n".join(lines[i] for i in active) + "\n"
+                if add_label:
+                    src += ".L_tgt:\n    nop\n"
+                with open(sfile, "w") as f:
+                    f.write(src)
+                r = subprocess.run(
+                    [kyogre_bin, "as", "--arch", "aarch64", sfile, "-o", raw],
+                    capture_output=True, text=True
+                )
+                if r.returncode < 0 or r.returncode >= 128:
+                    raise RuntimeError(f"kyogre CRASHED (rc={r.returncode}) on probe batch {run_id}")
+                if r.returncode == 0:
+                    break
+                bad_pos: set = set()
+                for eln in (r.stderr + "\n" + r.stdout).splitlines():
+                    m = re.match(r"^.*?:(\d+):\s*error:\s*(.*)$", eln)
+                    if m:
+                        line_no = int(m.group(1))
+                        pos = line_no - 3  # lines 1-2 are `bits 64` and `_audit_start:`
+                        if 0 <= pos < len(active):
+                            bad_pos.add(pos)
+                            orig_idx = active[pos]
+                            accepted[orig_idx] = False
+                            if orig_idx not in errs:
+                                errs[orig_idx] = m.group(2).strip()
+                if not bad_pos:
+                    # Fallback: bisect if kyogre failed without line-numbered errors
+                    sub_cases = [ValidCase("probe", "", "", lines[i], need_label=add_label) for i in active]
+                    res = batch_assemble_kyogre(kyogre_bin, sub_cases)
+                    for k, orig_idx in enumerate(active):
+                        kb, ke = res[k]
+                        if kb is None:
+                            accepted[orig_idx] = False
+                            errs[orig_idx] = ke
+                    break
+                active = [active[pos] for pos in range(len(active)) if pos not in bad_pos]
+    return accepted, errs
+
+
+def _probe_gas_single(asm: str, add_label: bool = False) -> Tuple[bool, str]:
+    """Cross-check a single instruction against aarch64-linux-gnu-as."""
+    gb, ge = assemble_gas([asm], add_label=add_label)
+    return (gb is not None), ge
+
+
+_GP_REG_RE = re.compile(r"\b(x(?:30|[12]\d|\d)|w(?:30|[12]\d|\d)|xzr|wzr|sp|wsp)\b")
+_IMM_RE = re.compile(r"#(-?(?:0x[0-9a-fA-F]+|\d+))")
+_SHIFT_EXT_RE = re.compile(r"\b(lsl|lsr|asr|ror|uxtb|uxth|uxtw|uxtx|sxtb|sxth|sxtw|sxtx)\b")
+_MEM_OFF_RE = re.compile(r"\[([^,\]]+)(?:,\s*#(-?(?:0x[0-9a-fA-F]+|\d+)))?\](!)?(?:,\s*#(-?(?:0x[0-9a-fA-F]+|\d+)))?")
+
+
+def generate_acceptance_perturbations(valid_cases: List[ValidCase], full: bool = False) -> List[PerturbCase]:
+    """
+    Generate systematic operand perturbations from EVERY valid form in the matrix
+    plus targeted boundary generators for all AArch64 base-ISA operand classes.
+    """
+    seen: set = set()
+    out: List[PerturbCase] = []
+
+    def add(pclass: str, asm: str, need_label: bool = False, oracle_asm: str = ""):
+        key = (asm, need_label)
+        if key in seen:
+            return
+        seen.add(key)
+        out.append(PerturbCase(pclass, asm, need_label=need_label, oracle_asm=oracle_asm))
+
+    # ------------------------------------------------------------------
+    # A. Systematic perturbations applied to EVERY valid form
+    # ------------------------------------------------------------------
+    for vc in valid_cases:
+        line = vc.asm.strip()
+        if not line:
+            continue
+        parts = line.split(None, 1)
+        if len(parts) < 2:
+            continue
+        mn, ops = parts[0], parts[1]
+        nl = vc.need_label
+
+        # 1. Register swaps at EVERY GP register operand position
+        reg_matches = list(_GP_REG_RE.finditer(ops))
+        for m in reg_matches:
+            tok = m.group(1)
+            s, e = m.start(), m.end()
+            swaps: List[str] = []
+            if tok == "sp":
+                swaps = ["xzr", "wsp", "w1"] if full else ["xzr", "wsp"]
+            elif tok == "wsp":
+                swaps = ["wzr", "sp", "x1"] if full else ["wzr", "sp"]
+            elif tok == "xzr":
+                swaps = ["sp", "wzr", "w1"] if full else ["sp", "wzr"]
+            elif tok == "wzr":
+                swaps = ["wsp", "xzr", "x1"] if full else ["wsp", "xzr"]
+            elif tok.startswith("x"):
+                num = tok[1:]
+                swaps = [f"w{num}", "sp", "xzr"]
+            elif tok.startswith("w"):
+                num = tok[1:]
+                swaps = [f"x{num}", "wsp", "wzr"]
+            for sw in swaps:
+                add("reg_swap", f"{mn} {ops[:s]}{sw}{ops[e:]}", need_label=nl)
+
+        # 2. Shift / extend modifier swaps and amount perturbations
+        for m in _SHIFT_EXT_RE.finditer(ops):
+            tok = m.group(1)
+            s, e = m.start(), m.end()
+            if tok in ("lsl", "lsr", "asr", "ror"):
+                alt_mods = (["lsl", "lsr", "asr", "ror", "uxtw", "sxtx"] if full
+                            else ["ror" if tok != "ror" else "lsl", "uxtw"])
+            else:
+                alt_mods = (["uxtb", "uxth", "uxtw", "uxtx", "sxtb", "sxth", "sxtw", "sxtx", "lsl", "ror"] if full
+                            else ["lsl", "ror", "uxtx" if tok != "uxtx" else "uxtw"])
+            for am in alt_mods:
+                if am != tok:
+                    add("shift_ext", f"{mn} {ops[:s]}{am}{ops[e:]}", need_label=nl)
+
+        # 3. Immediate boundary perturbations on every `#imm` in the form
+        for m in _IMM_RE.finditer(ops):
+            raw_v = m.group(1)
+            try:
+                v = int(raw_v, 0)
+            except ValueError:
+                continue
+            s, e = m.start(), m.end()
+            cands = {v - 1, v + 1, -1}
+            if v > 0:
+                cands.add(0)
+            if full:
+                cands.update({v - 2, v + 2})
+            for nv in sorted(cands):
+                add("imm_bound", f"{mn} {ops[:s]}#{nv}{ops[e:]}", need_label=nl)
+
+        # 4. Memory addressing perturbations on every `[...]` form
+        mm = _MEM_OFF_RE.search(ops)
+        if mm:
+            base = mm.group(1).strip()
+            has_bang = bool(mm.group(3))
+            s, e = mm.start(), mm.end()
+            # Toggle writeback / post-index / offset forms
+            if not has_bang and mm.group(4) is None:
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #8]!{ops[e:]}", need_label=nl)
+                add("mem_offset", f"{mn} {ops[:s]}[{base}], #8{ops[e:]}", need_label=nl)
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #1]{ops[e:]}", need_label=nl)
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #-1]{ops[e:]}", need_label=nl)
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #-257]{ops[e:]}", need_label=nl)
+            else:
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #-257]!{ops[e:]}", need_label=nl)
+                add("mem_offset", f"{mn} {ops[:s]}[{base}, #256]!{ops[e:]}", need_label=nl)
+                add("mem_offset", f"{mn} {ops[:s]}[{base}], #-257{ops[e:]}", need_label=nl)
+                add("mem_offset", f"{mn} {ops[:s]}[{base}], #256{ops[e:]}", need_label=nl)
+
+    # ------------------------------------------------------------------
+    # B. Targeted exhaustive boundary generators per operand class
+    # ------------------------------------------------------------------
+
+    # B1. ADD/SUB/CMP/CMN imm12 + lsl #12 boundaries
+    add_imms = [-1, 0, 1, 4094, 4095, 4096, 4097, 0x1001, 0x2000, 0x2001,
+                0xffe000, 0xfff000, 0xfff001, 0xfff002, 0x1000000, 0x100000000]
+    for mn in ("add", "adds", "sub", "subs"):
+        for r0, r1 in (("x0", "x1"), ("w0", "w1")):
+            for v in add_imms:
+                add("imm_bound", f"{mn} {r0}, {r1}, #{v}")
+            for v in (-1, 0, 1, 4095, 4096, 4097):
+                add("imm_bound", f"{mn} {r0}, {r1}, #{v}, lsl #12")
+            for sh in (-1, 0, 1, 11, 12, 13, 16, 24):
+                add("shift_ext", f"{mn} {r0}, {r1}, #1, lsl #{sh}")
+            add("shift_ext", f"{mn} {r0}, {r1}, #1, lsr #12")
+            add("shift_ext", f"{mn} {r0}, {r1}, #1, ror #12")
+    for mn in ("cmp", "cmn"):
+        for r1 in ("x1", "w1", "sp", "wsp"):
+            for v in (-1, 0, 4095, 4096, 4097, 0xfff000, 0xfff001, 0x1000000):
+                add("imm_bound", f"{mn} {r1}, #{v}")
+            for v in (-1, 0, 4095, 4096):
+                add("imm_bound", f"{mn} {r1}, #{v}, lsl #12")
+            for sh in (0, 1, 12, 13, 24):
+                add("shift_ext", f"{mn} {r1}, #1, lsl #{sh}")
+
+    # B2. MOVZ/MOVN/MOVK 16-bit + hw shift boundaries
+    for mn in ("movz", "movn", "movk"):
+        for r0 in ("x0", "w0"):
+            for v in (-1, 0, 1, 0xffff, 0x10000, 0x1ffff, -0x10000):
+                add("imm_bound", f"{mn} {r0}, #{v}")
+            for hw in (-16, 0, 8, 16, 24, 32, 48, 64):
+                add("shift_ext", f"{mn} {r0}, #1, lsl #{hw}")
+            add("shift_ext", f"{mn} {r0}, #1, lsr #16")
+            add("shift_ext", f"{mn} {r0}, #1, ror #16")
+    # MOV imm boundaries
+    for r0 in ("x0", "w0", "sp", "wsp"):
+        for v in (-1, 0, 1, 0xffff, 0x10000, 0x12345678, 0xffffffff, 0x100000000, -0x80000000, -0x80000001):
+            add("imm_bound", f"mov {r0}, #{v}")
+
+    # B3. Bitmask immediate boundaries (encodable neighbours vs non-encodable)
+    bm64 = gen_all_bitmasks(64)
+    bm32 = gen_all_bitmasks(32)
+    sample64 = bm64[::max(1, len(bm64) // (60 if full else 16))]
+    sample32 = bm32[::max(1, len(bm32) // (40 if full else 12))]
+    for mn in ("and", "orr", "eor", "ands"):
+        for v in [0, 1, 2, 3, 5, 6, 7, 0xff, 0x100, 0x101, 0xffffffff, 0x100000000, (1 << 64) - 1, -1]:
+            add("imm_bound", f"{mn} x0, x1, #{hex(v) if v >= 0 else v}")
+            add("imm_bound", f"{mn} w0, w1, #{hex(v) if v >= 0 else v}")
+        for v in sample64:
+            for d in (-1, 0, 1):
+                nv = (v + d) & ((1 << 64) - 1)
+                add("imm_bound", f"{mn} x0, x1, #{hex(nv)}")
+        for v in sample32:
+            for d in (-1, 0, 1):
+                nv = (v + d) & ((1 << 32) - 1)
+                add("imm_bound", f"{mn} w0, w1, #{hex(nv)}")
+    for v in (0, 1, 5, 0xff, 0xffffffff, 0x100000000, -1):
+        add("imm_bound", f"tst x1, #{hex(v) if v >= 0 else v}")
+        add("imm_bound", f"tst w1, #{hex(v) if v >= 0 else v}")
+
+    # B4. Shift amounts (0, width-1, width, -1) & extend amounts (-1, 0, 4, 5)
+    for mn in ("lsl", "lsr", "asr", "ror"):
+        for sh in (-1, 0, 1, 31, 32, 33, 63, 64, 65):
+            add("imm_bound", f"{mn} x0, x1, #{sh}")
+            add("imm_bound", f"{mn} w0, w1, #{sh}")
+    for sh in (-1, 0, 1, 31, 32, 33, 63, 64, 65):
+        add("imm_bound", f"extr x0, x1, x2, #{sh}")
+        add("imm_bound", f"extr w0, w1, w2, #{sh}")
+    for mn in ("add", "sub", "and", "orr", "eor", "bic", "orn", "eon"):
+        for sh_op in ("lsl", "lsr", "asr", "ror"):
+            for sh in (-1, 0, 31, 32, 63, 64):
+                add("shift_ext", f"{mn} x0, x1, x2, {sh_op} #{sh}")
+                add("shift_ext", f"{mn} w0, w1, w2, {sh_op} #{sh}")
+    for mn in ("add", "sub", "adds", "subs"):
+        for ext in ("uxtb", "uxth", "uxtw", "uxtx", "sxtb", "sxth", "sxtw", "sxtx"):
+            for amt in (-1, 0, 4, 5, 8):
+                rm = "x2" if ext in ("uxtx", "sxtx") else "w2"
+                add("shift_ext", f"{mn} x0, x1, {rm}, {ext} #{amt}")
+                add("shift_ext", f"{mn} w0, w1, w2, {ext} #{amt}")
+            # Wrong Rm width for extend
+            add("reg_swap", f"{mn} x0, x1, x2, uxtw #1")
+            add("reg_swap", f"{mn} x0, x1, w2, uxtx #1")
+            add("reg_swap", f"{mn} w0, w1, x2, uxtw #1")
+
+    # B5. Bitfield lsb/width & immr/imms edges
+    for mn in ("sbfm", "ubfm", "bfm"):
+        for r in (-1, 0, 31, 32, 63, 64):
+            for s in (-1, 0, 31, 32, 63, 64):
+                add("imm_bound", f"{mn} x0, x1, #{r}, #{s}")
+                if r <= 33 and s <= 33:
+                    add("imm_bound", f"{mn} w0, w1, #{r}, #{s}")
+    for mn in ("sbfiz", "ubfiz", "sbfx", "ubfx", "bfi", "bfxil"):
+        for lsb, wid in [
+            (-1, 1), (0, 0), (0, 1), (0, 32), (0, 33), (0, 64), (0, 65),
+            (1, 31), (1, 32), (1, 63), (1, 64),
+            (31, 1), (31, 2), (32, 1), (32, 32), (32, 33),
+            (63, 1), (63, 2), (64, 1),
+        ]:
+            add("imm_bound", f"{mn} x0, x1, #{lsb}, #{wid}")
+            if lsb <= 33 and wid <= 33:
+                add("imm_bound", f"{mn} w0, w1, #{lsb}, #{wid}")
+    for lsb, wid in [
+        (-1, 1), (0, 0), (0, 1), (0, 32), (0, 33), (0, 64), (0, 65),
+        (31, 1), (31, 2), (32, 1), (63, 1), (63, 2), (64, 1),
+    ]:
+        add("imm_bound", f"bfc x0, #{lsb}, #{wid}")
+        if lsb <= 33 and wid <= 33:
+            add("imm_bound", f"bfc w0, #{lsb}, #{wid}")
+
+    # B6. CCMP/CCMN imm5 + nzcv, TBZ/TBNZ bit numbers, RMIF, SVC/HVC/SMC/BRK/HLT/UDF, HINT/CLREX/DMB/DSB, SYS/MSR/MRS
+    for mn in ("ccmp", "ccmn"):
+        for r in ("x0", "w0"):
+            for imm5 in (-1, 0, 1, 31, 32):
+                add("imm_bound", f"{mn} {r}, #{imm5}, #0, eq")
+            for nzcv in (-1, 0, 1, 15, 16):
+                add("imm_bound", f"{mn} {r}, #0, #{nzcv}, eq")
+                add("imm_bound", f"{mn} {r}, {r}, #{nzcv}, eq")
+    for mn in ("tbz", "tbnz"):
+        for r in ("x0", "w0"):
+            for bit in (-1, 0, 1, 31, 32, 33, 63, 64):
+                add("imm_bound", f"{mn} {r}, #{bit}, .L_tgt", need_label=True)
+    for imm6 in (-1, 0, 1, 63, 64):
+        add("imm_bound", f"rmif x0, #{imm6}, #0")
+    for nzcv in (-1, 0, 1, 15, 16):
+        add("imm_bound", f"rmif x0, #0, #{nzcv}")
+    for mn in ("svc", "hvc", "smc", "brk", "hlt", "udf", "dcps1", "dcps2", "dcps3"):
+        for v in (-1, 0, 1, 65535, 65536, 0x1ffff):
+            add("imm_bound", f"{mn} #{v}")
+    for v in (-1, 0, 1, 127, 128):
+        add("imm_bound", f"hint #{v}")
+    for v in (-1, 0, 1, 15, 16):
+        add("imm_bound", f"clrex #{v}")
+        add("imm_bound", f"dmb #{v}")
+        add("imm_bound", f"dsb #{v}")
+        add("imm_bound", f"isb #{v}")
+    # SYS/SYSL/MSR/MRS fields
+    for op1 in (-1, 0, 7, 8):
+        add("imm_bound", f"sys #{op1}, c0, c0, #0")
+        add("imm_bound", f"sysl x0, #{op1}, c0, c0, #0")
+    for op2 in (-1, 0, 7, 8):
+        add("imm_bound", f"sys #0, c0, c0, #{op2}")
+        add("imm_bound", f"sysl x0, #0, c0, c0, #{op2}")
+    for cr in ("c0", "c15", "c16"):
+        add("imm_bound", f"sys #0, {cr}, c0, #0")
+        add("imm_bound", f"sys #0, c0, {cr}, #0")
+    for pstate in ("spsel", "daifset", "daifclr"):
+        for v in (-1, 0, 1, 2, 15, 16):
+            add("imm_bound", f"msr {pstate}, #{v}")
+    for sr in ("s3_0_c0_c0_0", "s3_7_c15_c15_7", "s3_8_c0_c0_0", "s3_0_c16_c0_0",
+               "s3_0_c0_c16_0", "s3_0_c0_c0_8", "s2_0_c0_c0_0", "s1_0_c0_c0_0", "s4_0_c0_c0_0"):
+        add("imm_bound", f"mrs x0, {sr}")
+        add("imm_bound", f"msr {sr}, x0")
+    for v in (-1, 0, 31, 32):
+        add("imm_bound", f"prfm #{v}, [x1]")
+        add("imm_bound", f"prfum #{v}, [x1]")
+
+    # B7. Load / store offsets for EVERY size and addressing mode
+    ldst_specs = [
+        # (mnem, reg, size)
+        ("ldrb",  "w0", 1), ("strb",  "w0", 1), ("ldrsb", "w0", 1), ("ldrsb", "x0", 1),
+        ("ldrh",  "w0", 2), ("strh",  "w0", 2), ("ldrsh", "w0", 2), ("ldrsh", "x0", 2),
+        ("ldr",   "w0", 4), ("str",   "w0", 4), ("ldrsw", "x0", 4),
+        ("ldr",   "x0", 8), ("str",   "x0", 8), ("prfm",  "pldl1keep", 8),
+    ]
+    for mn, reg, sz in ldst_specs:
+        max_sc = 4095 * sz
+        offs = sorted(set([
+            -257, -256, -sz, -1, 0, 1, sz - 1, sz, sz + 1,
+            255, 256, 257, max_sc - sz, max_sc - 1, max_sc, max_sc + 1, max_sc + sz,
+        ]))
+        for off in offs:
+            add("mem_offset", f"{mn} {reg}, [x1, #{off}]")
+        # Pre/post-index edges
+        for off in (-257, -256, -1, 0, 1, 255, 256):
+            add("mem_offset", f"{mn} {reg}, [x1, #{off}]!")
+            add("mem_offset", f"{mn} {reg}, [x1], #{off}")
+        # Register offset shift/extend edges
+        for ext, rm in (("lsl", "x2"), ("uxtw", "w2"), ("sxtw", "w2"), ("sxtx", "x2"), ("uxtx", "x2"), ("uxtb", "w2")):
+            for amt in (0, 1, 2, 3, 4):
+                add("shift_ext", f"{mn} {reg}, [x1, {rm}, {ext} #{amt}]")
+        # Writeback overlap (Rt == Rn)
+        if reg in ("w0", "x0"):
+            base_same = "x0"
+            add("reg_swap", f"{mn} {reg}, [{base_same}, #8]!")
+            add("reg_swap", f"{mn} {reg}, [{base_same}], #8")
+
+    # Unscaled (ldur/stur/ldtr/sttr/prfum)
+    unscaled_specs = [
+        ("ldurb", "w0"), ("sturb", "w0"), ("ldursb", "w0"), ("ldursb", "x0"),
+        ("ldurh", "w0"), ("sturh", "w0"), ("ldursh", "w0"), ("ldursh", "x0"),
+        ("ldur",  "w0"), ("stur",  "w0"), ("ldursw", "x0"),
+        ("ldur",  "x0"), ("stur",  "x0"),
+        ("ldtrb", "w0"), ("sttrb", "w0"), ("ldtrsb", "w0"), ("ldtrsb", "x0"),
+        ("ldtrh", "w0"), ("sttrh", "w0"), ("ldtrsh", "w0"), ("ldtrsh", "x0"),
+        ("ldtr",  "w0"), ("sttr",  "w0"), ("ldtrsw", "x0"),
+        ("ldtr",  "x0"), ("sttr",  "x0"),
+        ("prfum", "pldl1keep"),
+    ]
+    for mn, reg in unscaled_specs:
+        for off in (-257, -256, -1, 0, 1, 255, 256):
+            add("mem_offset", f"{mn} {reg}, [x1, #{off}]")
+        add("mem_offset", f"{mn} {reg}, [x1, #8]!")
+        add("mem_offset", f"{mn} {reg}, [x1], #8")
+
+    # Pair offsets (ldp/stp/ldpsw/ldnp/stnp)
+    pair_specs = [
+        ("ldp", "x0", "x1", 8, True), ("stp", "x0", "x1", 8, True),
+        ("ldp", "w0", "w1", 4, True), ("stp", "w0", "w1", 4, True),
+        ("ldpsw", "x0", "x1", 4, True),
+        ("ldnp", "x0", "x1", 8, False), ("stnp", "x0", "x1", 8, False),
+        ("ldnp", "w0", "w1", 4, False), ("stnp", "w0", "w1", 4, False),
+    ]
+    for mn, r0, r1, sz, has_wb in pair_specs:
+        lo, hi = -64 * sz, 63 * sz
+        for off in sorted(set([lo - sz, lo, lo + sz, -sz, -1, 0, 1, sz // 2, sz, hi - sz, hi, hi + 1, hi + sz])):
+            add("mem_offset", f"{mn} {r0}, {r1}, [x2, #{off}]")
+            if has_wb or off in (0, sz, hi + sz):
+                add("mem_offset", f"{mn} {r0}, {r1}, [x2, #{off}]!")
+                add("mem_offset", f"{mn} {r0}, {r1}, [x2], #{off}")
+        # Overlap checks
+        add("reg_swap", f"{mn} {r0}, {r0}, [x2]")
+        add("reg_swap", f"{mn} {r0}, {r1}, [x0, #{sz}]!")
+        add("reg_swap", f"{mn} {r0}, {r1}, [x1, #{sz}]!")
+
+    # PAuth ldraa / ldrab
+    for mn in ("ldraa", "ldrab"):
+        for off in (-4104, -4096, -4088, -8, -4, 0, 4, 8, 4088, 4092, 4096):
+            add("mem_offset", f"{mn} x0, [x1, #{off}]")
+            add("mem_offset", f"{mn} x0, [x1, #{off}]!")
+        add("mem_offset", f"{mn} x0, [x1], #8")
+        add("reg_swap", f"{mn} x0, [x0, #8]!")
+
+    # Exclusives & LSE atomics offset/pair edges
+    for mn, ops in [
+        ("ldxr", "x0, [x1, #0]"), ("ldxr", "x0, [x1, #8]"),
+        ("stxr", "w0, x1, [x2, #0]"), ("stxr", "w0, x1, [x2, #8]"),
+        ("stxr", "w1, x1, [x2]"), ("stxr", "w2, x1, [x2]"),
+        ("ldar", "x0, [x1, #0]"), ("ldar", "x0, [x1, #8]"),
+        ("stlr", "x0, [x1, #0]"), ("stlr", "x0, [x1, #8]"),
+        ("ldapr", "x0, [x1, #0]"), ("ldapr", "x0, [x1, #8]"),
+        ("cas", "x0, x1, [x2, #0]"), ("cas", "x0, x1, [x2, #8]"),
+        ("casp", "x0, x1, x2, x3, [x4]"), ("casp", "x1, x2, x4, x5, [x6]"),
+        ("casp", "x0, x2, x4, x5, [x6]"), ("casp", "w1, w2, w4, w5, [x6]"),
+        ("ldadd", "x0, x1, [x2, #0]"), ("ldadd", "x0, x1, [x2, #8]"),
+        ("swp", "x0, x1, [x2, #0]"), ("swp", "x0, x1, [x2, #8]"),
+    ]:
+        add("mem_offset" if "#" in ops else "reg_swap", f"{mn} {ops}")
+
+    return out
+
+
+def _run_branch_range_acceptance(kyogre_bin: str) -> Tuple[int, Dict[str, int], List[str]]:
+    """
+    Test exact PC-relative branch & literal range boundaries (including misaligned targets)
+    against llvm-mc -filetype=obj.
+    """
+    specs: List[Tuple[str, List[int]]] = [
+        # (instruction prefix before target, list of signed byte deltas from PC)
+        ("adr x0, ", [-1048577, -1048576, -1048575, -1, 0, 1, 1048575, 1048576]),
+        ("b ", [-134217732, -134217728, -134217724, -4, -2, -1, 0, 1, 2, 3, 4, 134217724, 134217728]),
+        ("bl ", [-134217732, -134217728, -134217724, -2, 0, 2, 4, 134217724, 134217728]),
+        ("b.eq ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("cbz x0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("cbnz w0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("tbz x0, #0, ", [-32772, -32768, -32764, -2, 0, 2, 4, 32764, 32768]),
+        ("tbnz w0, #31, ", [-32772, -32768, -32764, -2, 0, 2, 4, 32764, 32768]),
+        ("ldr x0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("ldr w0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("ldrsw x0, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+        ("prfm pldl1keep, ", [-1048580, -1048576, -1048572, -2, 0, 2, 4, 1048572, 1048576]),
+    ]
+    stats = {"acc_both": 0, "rej_both": 0, "byte_mm": 0, "ky_only": 0, "ora_only": 0, "adj": 0}
+    issues: List[str] = []
+    base_org = 0x20000000
+
+    with tempfile.TemporaryDirectory(dir="/tmp/opencode") as d:
+        idx = 0
+        for prefix, deltas in specs:
+            for delta in deltas:
+                idx += 1
+                # Kyogre
+                ksrc = f"bits 64\norg 0x{base_org:x}\ntgt = 0x{base_org + delta:x}\n{prefix}tgt\n"
+                kf = os.path.join(d, f"br_{idx}.asm")
+                ko = os.path.join(d, f"br_{idx}.bin")
+                with open(kf, "w") as f:
+                    f.write(ksrc)
+                rk = subprocess.run([kyogre_bin, "as", "--arch", "aarch64", kf, "-o", ko],
+                                    capture_output=True, text=True)
+                if rk.returncode < 0 or rk.returncode >= 128:
+                    stats["ky_only"] += 1
+                    issues.append(f"KY-CRASH [branch_range] {prefix}delta={delta}: rc={rk.returncode}")
+                    continue
+                ky_ok = (rk.returncode == 0)
+                ky_b = open(ko, "rb").read() if ky_ok else None
+
+                # llvm-mc
+                sign = "+" if delta >= 0 else "-"
+                msrc = f".text\n{prefix}. {sign} {abs(delta)}\n"
+                mo = os.path.join(d, f"br_{idx}.o")
+                mr = os.path.join(d, f"br_{idx}_mc.bin")
+                rm = subprocess.run(
+                    ["llvm-mc", "-triple=aarch64", "-mattr=+v8.7a,+spe", "-filetype=obj", "-o", mo],
+                    input=msrc, capture_output=True, text=True
+                )
+                ora_ok = (rm.returncode == 0)
+                ora_b = None
+                if ora_ok:
+                    subprocess.run(["llvm-objcopy", "-O", "binary", "-j", ".text", mo, mr],
+                                   capture_output=True)
+                    if os.path.exists(mr):
+                        ora_b = open(mr, "rb").read()
+
+                desc = f"{prefix}. {sign} {abs(delta)}"
+                if ky_ok and ora_ok:
+                    if ky_b != ora_b:
+                        stats["byte_mm"] += 1
+                        issues.append(f"BYTE-MM  [branch_range] {desc}: ky={ky_b.hex() if ky_b else None} llvm={ora_b.hex() if ora_b else None}")
+                    else:
+                        stats["acc_both"] += 1
+                elif (not ky_ok) and (not ora_ok):
+                    stats["rej_both"] += 1
+                elif ky_ok and not ora_ok:
+                    stats["ky_only"] += 1
+                    issues.append(f"KY-ACC   [branch_range] {desc}: ky={ky_b.hex()} | llvm_err={rm.stderr.splitlines()[0] if rm.stderr else ''}")
+                else:
+                    stats["ora_only"] += 1
+                    issues.append(f"KY-REJ   [branch_range] {desc}: ky_err={rk.stderr.splitlines()[0] if rk.stderr else ''}")
+
+    fails = stats["byte_mm"] + stats["ky_only"] + stats["ora_only"]
+    return fails, stats, issues
+
+
+def run_differential_acceptance_phase(kyogre_bin: str, valid_cases: List[ValidCase],
+                                      full: bool = False, verbose: bool = False) -> int:
+    """
+    Phase 5: Systematic differential operand acceptance against llvm-mc (with GNU as
+    cross-check on any disagreement). Requires Kyogre to accept iff oracle accepts,
+    and produce identical bytes when both accept.
+    """
+    perturbs = generate_acceptance_perturbations(valid_cases, full=full)
+    # In default mode, keep full targeted coverage and sample generic reg_swap/imm_bound if huge
+    if not full and len(perturbs) > 12000:
+        rng = random.Random(20261202)
+        by_cls: Dict[str, List[PerturbCase]] = {}
+        for p in perturbs:
+            by_cls.setdefault(p.pclass, []).append(p)
+        sampled: List[PerturbCase] = []
+        for cls, items in sorted(by_cls.items()):
+            cap = 4000 if cls == "reg_swap" else 3000
+            if len(items) > cap:
+                # Keep deterministic stratified sample
+                step = len(items) / cap
+                sampled.extend(items[int(i * step)] for i in range(cap))
+            else:
+                sampled.extend(items)
+        perturbs = sampled
+
+    print(f"=== Phase 5: Differential operand acceptance ({len(perturbs)} perturbations + branch ranges, {'FULL' if full else 'DEFAULT'}) ===")
+
+    # Split non-label vs label perturbations
+    no_lbl = [p for p in perturbs if not p.need_label]
+    with_lbl = [p for p in perturbs if p.need_label]
+
+    class_stats: Dict[str, Dict[str, int]] = {}
+    def get_st(cls: str) -> Dict[str, int]:
+        return class_stats.setdefault(cls, {"acc_both": 0, "rej_both": 0, "byte_mm": 0, "ky_only": 0, "ora_only": 0, "adj": 0})
+
+    issues: List[str] = []
+
+    for group, need_lbl in ((no_lbl, False), (with_lbl, True)):
+        if not group:
+            continue
+        lines = [p.asm for p in group]
+        ora_lines = [p.oracle_asm or p.asm for p in group]
+        ora_ok, ora_err = _batch_probe_llvm(ora_lines, add_label=need_lbl)
+        ky_ok, ky_err = _batch_probe_kyogre(kyogre_bin, lines, add_label=need_lbl)
+
+        # Verify byte-identity for all accepted-both in batches
+        both_idx = [i for i in range(len(group)) if ora_ok[i] and ky_ok[i]]
+        if both_idx:
+            both_cases = [ValidCase(group[i].pclass, "", "", group[i].asm,
+                                    oracle_asm=group[i].oracle_asm, need_label=need_lbl)
+                          for i in both_idx]
+            ky_bytes = batch_assemble_kyogre(kyogre_bin, both_cases)
+            ora_bytes = batch_assemble_oracle(both_cases, assemble_llvm_mc)
+            for k, i in enumerate(both_idx):
+                kb, ke = ky_bytes[k]
+                ob, oe = ora_bytes[k]
+                if kb is None and ob is not None:
+                    # Pass-2 rejection in Kyogre
+                    ky_ok[i] = False
+                    ky_err[i] = ke
+                elif ob is None and kb is not None:
+                    ora_ok[i] = False
+                    ora_err[i] = oe
+                elif kb is None and ob is None:
+                    ky_ok[i] = False
+                    ora_ok[i] = False
+                elif kb != ob:
+                    get_st(group[i].pclass)["byte_mm"] += 1
+                    issues.append(f"BYTE-MM  [{group[i].pclass}] {group[i].asm}: ky={kb.hex()} llvm={ob.hex()}")
+                else:
+                    get_st(group[i].pclass)["acc_both"] += 1
+
+        # Classify rejections and disagreements
+        for i, p in enumerate(group):
+            if ora_ok[i] and ky_ok[i]:
+                continue
+            st = get_st(p.pclass)
+            if (not ora_ok[i]) and (not ky_ok[i]):
+                st["rej_both"] += 1
+                continue
+            # Disagreement: cross-check with GNU as
+            gas_ok, _ = _probe_gas_single(p.oracle_asm or p.asm, add_label=need_lbl)
+            adjudicated = False
+            for tag, pred in ADJUDICATED_ACCEPT_RULES:
+                if pred(p.asm, ky_ok[i], ora_ok[i], gas_ok):
+                    st["adj"] += 1
+                    adjudicated = True
+                    break
+            if adjudicated:
+                continue
+            if ky_ok[i] and not ora_ok[i]:
+                st["ky_only"] += 1
+                issues.append(
+                    f"KY-ACC   [{p.pclass}] {p.asm:48s} | llvm=REJ gas={'ACC' if gas_ok else 'REJ'} | llvm_err={ora_err.get(i, '')[:60]}"
+                )
+            else:
+                st["ora_only"] += 1
+                issues.append(
+                    f"KY-REJ   [{p.pclass}] {p.asm:48s} | llvm=ACC gas={'ACC' if gas_ok else 'REJ'} | ky_err={ky_err.get(i, '')[:60]}"
+                )
+
+    # Branch / literal range checks
+    br_fails, br_st, br_issues = _run_branch_range_acceptance(kyogre_bin)
+    class_stats["branch_range"] = br_st
+    issues.extend(br_issues)
+
+    # Print per-class summary
+    total_fails = 0
+    for cls in sorted(class_stats):
+        st = class_stats[cls]
+        f = st["byte_mm"] + st["ky_only"] + st["ora_only"]
+        total_fails += f
+        print(
+            f"  [{cls:12s}] acc_both={st['acc_both']:5d}  rej_both={st['rej_both']:5d}  "
+            f"byte_mm={st['byte_mm']:3d}  ky_only={st['ky_only']:3d}  ora_only={st['ora_only']:3d}  adj={st['adj']:3d}"
+        )
+
+    if issues:
+        limit = len(issues) if verbose else 80
+        print(f"  --- Differential acceptance mismatches ({len(issues)}, showing {min(len(issues), limit)}) ---")
+        for line in issues[:limit]:
+            print(f"    {line}")
+    return total_fails
+
+
+# ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
 
@@ -1543,17 +2272,20 @@ def main():
     ap.add_argument("--kyogre", default="./kyogre", help="Path to kyogre binary")
     ap.add_argument("--full", action="store_true", help="Exhaustive mode")
     ap.add_argument("--family", default="", help="Filter to a single family")
-    ap.add_argument("--only", default="", help="Run only one phase: valid, bitmask, invalid, sweep")
-    ap.add_argument("--verbose", action="store_true", help="Show disassembly text diffs")
+    ap.add_argument("--only", default="", help="Run only one phase: valid, bitmask, invalid, sweep, accept")
+    ap.add_argument("--verbose", action="store_true", help="Show disassembly text diffs / all accept mismatches")
     args = ap.parse_args()
 
     total_fail = 0
-    phases = [args.only] if args.only else ["valid", "bitmask", "invalid", "sweep"]
+    phases = [args.only] if args.only else ["valid", "bitmask", "invalid", "sweep", "accept"]
 
-    if "valid" in phases:
+    vcases: Optional[List[ValidCase]] = None
+    if "valid" in phases or "accept" in phases:
         vcases = generate_valid_cases(full=args.full)
         if args.family:
             vcases = [c for c in vcases if c.family == args.family]
+
+    if "valid" in phases:
         f, _ = run_valid_phase(args.kyogre, vcases, verbose=args.verbose)
         total_fail += f
 
@@ -1569,6 +2301,9 @@ def main():
 
     if "sweep" in phases and not args.family:
         total_fail += run_decode_sweep_phase(args.kyogre, full=args.full)
+
+    if "accept" in phases:
+        total_fail += run_differential_acceptance_phase(args.kyogre, vcases, full=args.full, verbose=args.verbose)
 
     print(f"\n=== SUMMARY: total_failures = {total_fail} ===")
     sys.exit(1 if total_fail > 0 else 0)
