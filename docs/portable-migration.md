@@ -491,3 +491,74 @@ Measured constructs absent from [portable-assembly.md](portable-assembly.md) tha
 - **AArch64 image delta (`wc -c kyogre`):** `439,936 B` → `441,816 B` (**`+1,880 B`**, `+0.43%`; matches `rdna.text` delta to the exact byte; 82,472 B headroom below the 512 KiB ceiling).
 - **Module totals:** `rdna.text` `8,028 B` → `9,908 B` (`+1,880 B` A64; `9,570 B` x64; `rdna_emit_mov_imm`, `rdna_lower_shader_ir`, and `rdna3_lower_shader_ir` at `0 B` delta).
 - **Self-compile time (5-run median, `./kyogre as --abi aapcs64 src/kyogre.asm`):** `0.4343 s` → `0.4529 s` (`+18.6 ms`, `+4.3%`, emulated under `qemu-aarch64`).
+
+---
+
+## WP8 Results (`src/debug_info.asm`)
+
+**Baseline (commit `aa3f9d3`, pre-WP8):**
+- `./kyogre` (`--abi aapcs64`): **444,504 bytes**
+- 5-run median self-compile wall time (`./kyogre as --abi aapcs64 src/kyogre.asm`, emulated under `qemu-aarch64` on x86-64 host): **0.4734 s** (`[0.4734, 0.4696, 0.4814, 0.4683, 0.4790]`)
+
+**Post-WP8:**
+- `./kyogre` (`--abi aapcs64`, fixed point `s1 == s2 == s3` + stage-0 seed parity): **446,088 bytes** (**+1,584 B / +0.36%**; 78.2 KiB headroom under the 512 KiB ceiling; `debug_info` module `+1,556 B` + `src/shader.asm` caller `+28 B`)
+- 5-run median self-compile wall time: **0.5138 s** (`[0.5101, 0.5157, 0.5308, 0.5111, 0.5138]`, **+0.0404 s / +8.5%**, emulated under `qemu-aarch64` — `src/debug_info.asm` is parsed on every self-compile even when `--kdbg` is omitted)
+- **Interface changes (2):**
+  - `debug_info.record_shader_emit(ShaderEmitArgs*)` — 64 B caller-owned parameter record (`SEA_DATA_ITEM..SEA_EMIT_EXP`) replacing the 8-argument (`x0..x7`) signature; sole caller `src/shader.asm:3905` (`emit_as`) updated (`+28 B`).
+  - `debug_info.build_gpu_tables(sbuf*, shbuf*, shrbuf*, shrgbuf*, out_counts*)` — 24 B caller-owned out-struct (`BGT_SH_CNT`, `BGT_SHR_CNT`, `BGT_SHRG_CNT`) replacing the 3-register return (`x0, x1, x2`); sole caller is `write_kdbg_file` in `src/debug_info.asm`.
+  - `debug_info.record_elf_layout(ElfLayoutArgs*)` kept its WP7 56 B parameter record unchanged.
+  - Added internal 124 B portable leaf `fmt_priv_label(dst*, id)` (replaces `write_kdbg_file`'s sole call to unported `frames.buf_u64`, avoiding any uncontracted external callee or edit to `src/frames.asm`).
+- **Native arms (5 routines, 11 `if_arch` / 7 `if_abi` sites):**
+  - `sha256_compress`: 6 `ror` native-arm blocks (10 32-bit rotations). Measured vs portable shift-or-shift on 1 MiB input (5-run median):
+    - `ror` native arms: `584 B` A64 / `534 B` x64; `14.08 ms` A64 (emulated) / `3.16 ms` x64 (native, ~316 MiB/s).
+    - Portable shift-or-shift: `792 B` A64 (+208 B) / `693 B` x64 (+159 B); `18.50 ms` A64 (+31.4%) / `4.39 ms` x64 (+38.9%).
+    - Kept `ror` native arms (23–26% smaller and 24–28% faster on both targets).
+  - `record_frame`: 2 variable left shifts (`1 << reg_num` via `lsl` / `shl cl`).
+  - `record_elf_layout`: 1 unsigned division (`size / 24` via `udiv` / `xor edx, edx; div`).
+  - `emit_range_row`: 1 unsigned division (`DB_LEN / 56` via `udiv` / `xor edx, edx; div`).
+  - `fmt_priv_label`: 1 unsigned divmod (`val / 10, val % 10` via `udiv`+`msub` / `xor edx, edx; div`).
+  - Plus 7 zero-cost `if_abi sysv_x64` `mov @a0/@res, @r0/@path_in` guards (in `map_path`, `emit_range_row`, `build_gpu_tables`, `write_kdbg_file`) eliminating `[redundant-move]` on AArch64.
+- **Contracts:** **33/33** routines in `src/debug_info.asm` pass `kyogre advise --abi <profile> --contracts --strict` with **PROVEN, 0 violated, 0 unproven, 0 findings** on both `aapcs64` and `sysv_x64`. Self-host `src/kyogre.asm` reaches **193/193 PROVEN** (0 findings, byte-identical C17 seed vs self-hosted `advise`).
+- **Differential execution:** all **33/33** routines have `.spec` files (`tests/difftest/specs/debug_info_*.spec`, 86 total vectors) passing both `portable` (`sysv_x64` NATIVE vs `aapcs64` EMULATED) and `reference` (`sysv_x64` portable vs preserved pre-WP8 native AArch64 in `tests/difftest/ref/debug_info_a64.asm`) modes, plus `tests/difftest/test_wp8_sha256.sh` verifying `sha256_compute` against `sha256sum` on 29 vectors (5 NIST FIPS 180-4 vectors incl. `1,000,000 * 'a'` + 24 random inputs `1 B..64 KiB`) on both `sysv_x64` NATIVE and `aapcs64` EMULATED.
+- **Sidecar byte-identity (pre-WP8 vs post-WP8 `./kyogre`):** **11/11** real-world suites (`src/kyogre.asm` `--map`/`--list`, `provenance/main.asm` `--gc`, `provenance/obj_mod.asm` `elf64-obj`, `--path-prefix-map` space and `=` forms, `tools/kdb/main.asm` [9.54 MiB `.kdbg`, 30.26 MiB `.list`], `examples/gpu/aquarium.asm` RDNA2 `--gc` [7.16 MiB `.kdbg`, 36 shaders], `amd_hw_3d_cube.asm` RDNA2 & RDNA3, `adreno_hw_3d_cube.asm`, `adreno_hw_tex_pbr.asm`) are **100% byte-identical** across `.bin`, `.kdbg`, `.map`, and `.list`.
+
+### Per-Routine AArch64 Byte Deltas (33 Routines: +1,532 B code / +1,556 B module)
+
+| Routine | Class | Native Arms | Base (B) | WP8 (B) | Delta (B) | Vectors |
+|---|---|---|---:|---:|---:|---:|
+| `debug_info.db_init` | (a) | none | 48 | 52 | +4 | 2 |
+| `debug_info.db_ensure` | (b) | none | 124 | 120 | -4 | 3 |
+| `debug_info.db_u8` | (a) | none | 56 | 60 | +4 | 2 |
+| `debug_info.db_u16` | (b) | none | 68 | 72 | +4 | 2 |
+| `debug_info.db_u32` | (b) | none | 84 | 76 | -8 | 2 |
+| `debug_info.db_u64` | (b) | none | 84 | 76 | -8 | 2 |
+| `debug_info.db_bytes` | (b) | none | 100 | 96 | -4 | 2 |
+| `debug_info.db_align8` | (b) | none | 52 | 52 | 0 | 3 |
+| `debug_info.sha256_compress` | (d) | 6 (`ror` × 10) | 504 | 584 | +80 | 1 |
+| `debug_info.sha256_compute` | (c) | none | 356 | 408 | +52 | 6 (+29 oracle) |
+| `debug_info.ensure_exp_init` | (b) | none | 48 | 56 | +8 | 2 |
+| `debug_info.push_exp` | (b) | none | 148 | 148 | 0 | 3 |
+| `debug_info.pop_exp` | (a) | none | 16 | 16 | 0 | 2 |
+| `debug_info.pop_frame_exp` | (b) | none | 56 | 60 | +4 | 3 |
+| `debug_info.clone_exp_under` | (c) | none | 220 | 252 | +32 | 3 |
+| `debug_info.record_frame` | (d) | 2 (var `lsl`/`shl cl`) | 296 | 308 | +12 | 2 |
+| `debug_info.push_rec_range` | (c) | none | 216 | 232 | +16 | 2 |
+| `debug_info.push_rec_resv` | (b) | none | 132 | 136 | +4 | 2 |
+| `debug_info.record_raw_stmt` | (b) | none | 104 | 104 | 0 | 3 |
+| `debug_info.record_obj_stmt` | (b) | none | 216 | 232 | +16 | 4 |
+| `debug_info.record_elf_layout` | (d) | 1 (`udiv`/`div` 24) | 220 | 220 | 0 | 2 |
+| `debug_info.is_pmap_eq_opt` | (b) | none | 72 | 68* | -4 | 4 |
+| `debug_info.add_path_prefix_map` | (b) | none | 168 | 212 | +44 | 4 |
+| `debug_info.map_path` | (c) | 2 (`if_abi` ret move) | 392 | 556* | +164 | 6 |
+| `debug_info.str_intern` | (b) | none | 160 | 188 | +28 | 4 |
+| `debug_info.resolve_file_id` | (b) | none | 144 | 184 | +40 | 2 |
+| `debug_info.find_line_cols` | (b) | none | 556 | 872 | +316 | 5 |
+| `debug_info.emit_range_row` | (d) | 1 (`udiv`/`div` 56) + 1 `if_abi` | 672 | 660 | -12 | 2 |
+| `debug_info.record_shader_emit` | (c) | none | 332 | 324 | -8 | 2 |
+| `debug_info.build_gpu_tables` | (c) | 1 (`if_abi` `a0=r0`) | 1,536 | 1,852 | +316 | 1 |
+| `debug_info.fmt_priv_label` | (d) | 1 (`udiv`/`div` 10) | — | 124 | +124 | 3 |
+| `debug_info.write_kdbg_file` | (c) | 3 (`if_abi` `a0=r0`) | 5,144 | 5,452 | +308 | 1 |
+| `debug_info.emit_dir_entry` | (c) | none | 144 | 148 | +4 | 2 |
+| **Total (33 routines, code)** | | **11 `if_arch` + 7 `if_abi`** | **12,468** | **14,000** | **+1,532** | **86 (+29)** |
+
+*\*Excludes trailing module-level string literals `_ipm_pfx` (20 B) and `_mp_dot` (4 B); total module delta including data tables (`sha256_k`, `sha256_iv`, `_ipm_pfx`, `_mp_dot`) is `12,756 B` → `14,312 B` (`+1,556 B`).*
